@@ -5,6 +5,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -373,17 +374,21 @@ class ConnectorSecretMigrationTest {
 
 
     @Test
-    @DisplayName("원격 플러그인 연결은 정의를 바꾸지 않고 대조한 뒤 보관 파일만 지운다")
-    void remoteConnectionDeletesOnlyTheVault() {
+    @DisplayName("칸 있는 원격 연결은 대조한 뒤 보관 파일만 지우고, 사본은 중계로 바꾸는 다음 단계가 지우도록 옮기기 대상으로 남긴다")
+    void remoteConnectionDeletesOnlyTheVaultAndStaysPending() {
         ConnectorConnection connection = legacyConnection(user(), REMOTE);
         when(dashboard.export(connection.vault(), REMOTE, List.of())).thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
         when(connector.deleteVault(connection.vault())).thenReturn(true);
 
         SecretMigrationCounts counts = migration.runOnce();
 
-        assertThat(counts).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 1, 0));
+        assertThat(counts).isEqualTo(new SecretMigrationCounts(0, 0, 0, 1, 1, 1, 0));
+        assertThat(secrets.open(connections.findById(connection.id()).orElseThrow())).contains(Map.of("token", SECRET));
+        assertThat(connections.findById(connection.id()).orElseThrow().vaultStored()).isTrue();
+        assertThat(connections.findMigrationCandidates(ConnectionStatus.DISCONNECTED)).contains(connection.id());
         verify(connector).deleteVault(connection.vault());
         verify(dashboard, never()).purge(eq(connection.vault()), anyString(), anyString(), anyList(), anyBoolean());
+        verify(dashboard, never()).purgeRemote(anyString(), anyString(), anyMap(), anyList());
     }
 
 

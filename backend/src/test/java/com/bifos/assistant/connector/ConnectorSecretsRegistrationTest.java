@@ -39,6 +39,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import org.mockito.ArgumentCaptor;
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
 import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -114,6 +115,9 @@ class ConnectorSecretsRegistrationTest {
 
     @Autowired
     ConnectorRelayProbe relayProbe;
+
+    @Autowired
+    ConnectorBindingService bindingService;
 
 
     @BeforeEach
@@ -219,6 +223,21 @@ class ConnectorSecretsRegistrationTest {
             eq(false), bound.capture());
         assertThat(bound.getValue().values()).isNull();
         assertThat(bound.getValue().relayUrl()).matches("http://cp\\.example\\.test/internal/connector-relay/r" + bindingId + "\\.[A-Za-z0-9_-]{43}");
+    }
+
+
+    @Test
+    @DisplayName("마지막 목록이 없는 옛 원격 연결에 붙이는 바인딩은 옮기기가 목록을 쓸 때까지 지금처럼 값으로 설치한다")
+    void remoteWithoutLastListKeepsValueInstall() {
+        CurrentUser user = user();
+        service.register(user, REMOTE, Map.of("token", TOKEN));
+        jdbc.update("UPDATE connector_connection SET relay_tools = NULL WHERE id = ?", stored(user, REMOTE).id());
+        Agent agent = agent(user);
+
+        bindingService.bind(user, agent.code(), REMOTE);
+
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(REMOTE), anyString(), anyString(), isNull(), isNull(),
+            eq(false), eq(new BindValues(null, Map.of("token", TOKEN))));
     }
 
 
