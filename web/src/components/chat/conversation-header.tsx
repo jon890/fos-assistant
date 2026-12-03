@@ -9,8 +9,8 @@ type Props = {
   answerAgent: AgentIdentity;
   agentLocked: boolean;
   agentMissing: boolean;
-  /** 목록에서 찾은 대화 에이전트의 이름이다. 목록에 없으면 undefined 다 */
-  agentName: string | undefined;
+  /** 목록에서 찾은 대화 에이전트의 이름이다. 목록에 없으면 undefined, 대화나 목록을 아직 읽는 중이면 null 이다 */
+  agentName: string | null | undefined;
   /** 이름 아래 위 막대 한 줄이다. 셀 것이 없으면 null 이다 */
   progress: ReactNode;
   /** 오른쪽 끝의 「할 일」 단추다 */
@@ -58,21 +58,27 @@ export function ConversationHeader({
           className="flex min-h-8 min-w-0 flex-col justify-center"
         >
           {room ? status : null}
-          <div className={room ? "hidden" : "flex min-w-0 items-center gap-2"}>
-            <span
-              className={agentLocked ? "shrink-0 max-md:hidden" : "shrink-0"}
+          {/* 읽는 중에는 이름 칸을 그리지 않는다. 모르는 동안 "등록된 에이전트가 없어요" 가 잠깐 보이지 않게 한다 */}
+          {agentName === null ? null : (
+            <div
+              data-testid="conversation-agent-name"
+              className={room ? "hidden" : "flex min-w-0 items-center gap-2"}
             >
-              에이전트
-            </span>
-            <span
-              className={agentLocked ? "truncate max-md:sr-only" : "truncate"}
-              title={agentMissing ? agentLabel(null) : agentName}
-            >
-              {agentMissing
-                ? agentLabel(null)
-                : (agentName ?? "등록된 에이전트가 없어요")}
-            </span>
-          </div>
+              <span
+                className={agentLocked ? "shrink-0 max-md:hidden" : "shrink-0"}
+              >
+                에이전트
+              </span>
+              <span
+                className={agentLocked ? "truncate max-md:sr-only" : "truncate"}
+                title={agentMissing ? agentLabel(null) : agentName}
+              >
+                {agentMissing
+                  ? agentLabel(null)
+                  : (agentName ?? "등록된 에이전트가 없어요")}
+              </span>
+            </div>
+          )}
           {progress}
         </div>
       </div>

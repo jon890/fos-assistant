@@ -75,6 +75,7 @@ export function ConversationSessionView({
   agentLocked,
   agentMissing,
   currentAgent,
+  agentPending,
   startScreen,
   skillCommandsEnabled,
   skillNames,
@@ -144,7 +145,7 @@ export function ConversationSessionView({
             answerAgent={answerAgent}
             agentLocked={agentLocked}
             agentMissing={agentMissing}
-            agentName={currentAgent?.name}
+            agentName={agentPending ? null : currentAgent?.name}
             progress={todo.progress}
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}

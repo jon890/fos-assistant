@@ -72,3 +72,53 @@ test("기본 대화는 기본 비서의 이름표와 이름을 그리지 않고 
     }
   }
 });
+
+test("대화와 에이전트 목록을 읽는 동안 머리 줄은 '등록된 에이전트가 없어요' 를 그리지 않는다", async ({
+  page,
+  context,
+  isolatedMember,
+}, testInfo) => {
+  await setSession(context, isolatedMember);
+  const chief = await createAgent(page, "로딩 검사 비서");
+  await usePrimary(isolatedMember.email, chief);
+  try {
+    const started = await page.request.post("/api/chat", {
+      data: { text: "안녕", agentCode: chief },
+    });
+    expect(started.ok()).toBeTruthy();
+    const { conversationId } = (await started.json()) as {
+      conversationId: string;
+    };
+
+    // 대화 줄(목록과 한 줄)과 에이전트 목록 응답을 붙잡아, 대화 화면이 아직 그 대화의 에이전트를 모르는 상태를 만든다.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const held = (url: URL) =>
+      url.pathname === "/api/agents" ||
+      url.pathname === "/api/chat/conversations" ||
+      url.pathname === `/api/chat/conversations/${conversationId}`;
+    await page.route(held, async (route) => {
+      await gate;
+      await route.continue();
+    });
+
+    await page.goto(`/chat/${conversationId}`);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByText("등록된 에이전트가 없어요")).toHaveCount(0);
+    await expect(page.getByTestId("conversation-agent-name")).toHaveCount(0);
+
+    release();
+    // 다 읽은 뒤 기본 대화는 이름 줄 대신 상태 줄을 둔다. 휴대폰은 위 막대가 같은 줄을 보인다.
+    if (testInfo.project.name !== "mobile") {
+      await expect(page.getByTestId("conversation-status")).toHaveCount(1);
+    }
+    await expect(page.getByText("등록된 에이전트가 없어요")).toHaveCount(0);
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await clearPrimary(isolatedMember.email);
+    const removed = await page.request.delete(`/api/agents/${chief}`);
+    expect(removed.status()).toBe(204);
+  }
+});
