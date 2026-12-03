@@ -1,0 +1,53 @@
+{
+  "name": "pr2",
+  "description": "플러그인 등급(tier) 선언을 카탈로그, 연결 목록, 연결 화면 구역, 사용 사례 묶음에 쓴다",
+  "pr_scope": "assistant.json 의 tier 칸을 대시보드 plugin 이 정규화해 카탈로그에 내고, Control Plane 이 ConnectorAppearance 와 연결 목록 응답에 넣고 UseCases.board 에서 실험 사례를 빼며, 웹이 /connections 를 안정과 실험 구역, 위쪽 이동 탭으로 그린다.",
+  "deferred": [
+    {
+      "what": "REQ3 의 필터와 저장한 로그인, 탭 이동 뒤 필터 유지, 연결하기의 대화 이동을 등급 구역과 합친다",
+      "why": "대화로 하는 서비스 연결 PR3 이 필터와 저장한 로그인을 만들고, 나중에 머지되는 쪽이 합친다(설계 DECISION7)",
+      "after": "이 PR2 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/connectors/connector-tiers/spec.md",
+  "design": "docs/features/connectors/connector-tiers/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ2",
+    "REQ3",
+    "REQ4",
+    "REQ5"
+  ],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ4",
+        "REQ5"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ3"
+      ]
+    }
+  ]
+}
