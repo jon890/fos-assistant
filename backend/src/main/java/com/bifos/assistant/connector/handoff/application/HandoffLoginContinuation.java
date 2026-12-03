@@ -11,6 +11,8 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -42,6 +44,7 @@ class HandoffLoginContinuation {
     private final ConversationEventHub events;
     private final ConversationNotices notices;
     private final BackgroundTasks tasks;
+    private final DeployIntake intake;
 
 
     boolean requiresServerResume(CurrentUser user, Long conversationId) {
@@ -49,30 +52,42 @@ class HandoffLoginContinuation {
     }
 
 
+    /**
+     * 카드를 닫고 같은 대화에서 이어 간다. 이어 가기는 돌던 일에서 이어지는 실행이라, 배포가 끊길 일이 없다고 답한 뒤면 카드를 닫기 전에
+     * {@code SERVICE_UPDATING} 으로 거절해 카드를 남긴다(무중단 배포 스펙 REQ4). 입장권은 이어 가기가 끝날 때까지 쥐어 배포가 기다리게 한다.
+     */
     HandoffCloseResult resume(CurrentUser user, Long conversationId, HandoffNeed need, BooleanSupplier close) {
         var conversation = access.requireOwn(user, conversationId);
         var agent = agents.requireById(conversation.agentId());
         agents.requireStartable(user, agent.code());
-        TurnHandle handle = turns.open(user.id(), conversationId);
+        Admission admission = intake.admitFollowUp()
+            .orElseThrow(() -> new ApiException(ErrorCode.SERVICE_UPDATING, "the service is updating"));
         boolean started = false;
         try {
-            if (!close.getAsBoolean()) {
-                return HandoffCloseResult.ALREADY_CLOSED;
+            TurnHandle handle = turns.open(user.id(), conversationId);
+            try {
+                if (!close.getAsBoolean()) {
+                    return HandoffCloseResult.ALREADY_CLOSED;
+                }
+                String text = need == HandoffNeed.CONNECTION ? CONNECTION_DONE : LOGIN_DONE;
+                tasks.start("login-continuation-" + conversationId, () -> run(user, conversationId, handle, text, admission));
+                started = true;
+                return HandoffCloseResult.RESUMED;
+            } finally {
+                if (!started) {
+                    turns.close(handle);
+                }
             }
-            String text = need == HandoffNeed.CONNECTION ? CONNECTION_DONE : LOGIN_DONE;
-            tasks.start("login-continuation-" + conversationId, () -> run(user, conversationId, handle, text));
-            started = true;
-            return HandoffCloseResult.RESUMED;
         } finally {
             if (!started) {
-                turns.close(handle);
+                admission.close();
             }
         }
     }
 
 
-    private void run(CurrentUser user, Long conversationId, TurnHandle handle, String text) {
-        try {
+    private void run(CurrentUser user, Long conversationId, TurnHandle handle, String text, Admission admission) {
+        try (admission) {
             chat.runContinuation(user, conversationId, handle, text, event -> events.publish(conversationId, event));
         } catch (RuntimeException ex) {
             log.warn("로그인 뒤 이어 가기에 실패했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());

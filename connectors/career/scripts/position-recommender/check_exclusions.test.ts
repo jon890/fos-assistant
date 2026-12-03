@@ -1,4 +1,4 @@
-// 공고 제외 판정은 모델이 아니라 수집기와 같은 대조 코드가 한다(ADR-142).
+// 공고 제외 판정은 모델이 아니라 수집기와 같은 대조 코드가 한다(ADR-20261204 / career-exclusion-check).
 // 규칙과 공고는 합성 데이터이고 수집기 테스트와 같은 fixture 를 쓴다.
 import { afterEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";

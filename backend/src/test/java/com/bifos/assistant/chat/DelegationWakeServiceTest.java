@@ -7,6 +7,12 @@ import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
+import com.bifos.assistant.deploy.application.DeployIntake;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
+import com.bifos.assistant.deploy.application.dto.Admission;
+import com.bifos.assistant.deploy.application.dto.IntakeStatus.State;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -163,6 +169,15 @@ class DelegationWakeServiceTest {
     @Autowired
     RoomConversations rooms;
 
+    @Autowired
+    DeployIntake intake;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
+
     private CurrentUser dad;
     private Agent worker;
     private Conversation conversation;
@@ -300,6 +315,46 @@ class DelegationWakeServiceTest {
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id()))
             .extracting(ChatMessage::role)
             .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
+    }
+
+
+    @Test
+    @DisplayName("배포가 받지 않기를 켜고 기다리는 동안 도착한 결과는 부모 대화의 turn 을 연다")
+    void opensParentTurnWhileDeployIsWaiting() {
+        // 켜기는 끊길 일이 없으면 곧바로 DRAINED 다. 돌던 요청 하나를 쥐어 기다리는 중으로 둔다.
+        Admission running = intake.admitRequest().orElseThrow();
+        intake.pause(false);
+        AgentExecution done = delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null);
+
+        finished(done);
+        awaitIdle(conversation.id());
+        running.close();
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::role)
+            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
+    }
+
+
+    @Test
+    @DisplayName("끊길 일이 없다고 답한 뒤 도착한 결과는 전하지 않고 두었다가 받지 않기가 풀리면 부모 대화에서 이어 간다")
+    void defersResultAfterDrainedUntilRelease() throws InterruptedException {
+        DeployIntakeTestSupport.settleLeftoverWork(jdbc);
+        Long pauseId = intake.pause(false).pauseId();
+        assertThat(intake.status(pauseId).state()).isEqualTo(State.DRAINED);
+        AgentExecution done = delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null);
+
+        finished(done);
+        awaitIdle(conversation.id());
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).as("풀리기 전").isEmpty();
+        assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt()).isNull();
+
+        intake.release(pauseId);
+        backgroundTasks.awaitIdle(WAIT_LIMIT);
+        awaitIdle(conversation.id());
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::content)
+            .containsExactly("조사원 에이전트의 결과가 도착했어요", "정리한 답");
     }
 
 

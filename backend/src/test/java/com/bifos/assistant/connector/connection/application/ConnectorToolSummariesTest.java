@@ -24,19 +24,18 @@ class ConnectorToolSummariesTest {
 
 
     @Test
-    @DisplayName("금융 보호 선언이 지금 여는 만들기와 취소 도구만 표시하고 정정 도구, 조건주문, 선언 밖의 도구는 표시하지 않는다")
+    @DisplayName("금융 보호 선언의 operations 에 있는 도구만 표시하고 선언 밖의 도구는 표시하지 않는다")
     void marksOpenedGuardOperations() {
         JsonNode guard = JSON.readTree("""
             {"protocol": "approval-claim-v2", "prepare_tool": "prepare_trade", "scope_fields": [],
-             "operations": {"create_order": "CREATE", "cancel_order": "CANCEL", "modify_order": "MODIFY",
-                            "create_conditional": "CREATE"},
+             "operations": {"create_order": "CREATE", "cancel_order": "CANCEL", "create_conditional": "CREATE"},
              "kinds": {"create_conditional": "CONDITIONAL"}}
             """);
 
         List<ConnectorToolSummary> summaries = ConnectorToolPolicies.summaries(manifest(guard));
 
         assertThat(summaries).filteredOn(ConnectorToolSummary::guarded).extracting(ConnectorToolSummary::name)
-            .containsExactlyInAnyOrder("create_order", "cancel_order");
+            .containsExactlyInAnyOrder("create_order", "cancel_order", "create_conditional");
     }
 
 

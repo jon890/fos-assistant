@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.presentation;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.orchestration.application.SkillDelegations;
 import com.bifos.assistant.orchestration.presentation.SkillDelegationDtos.SkillDelegationRequest;
 import com.bifos.assistant.orchestration.presentation.SkillDelegationDtos.SkillDelegationResponse;
@@ -39,6 +40,7 @@ public class SkillDelegationController {
     }
 
 
+    @OpensRun
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
     public SkillDelegationResponse delegate(@Valid @RequestBody SkillDelegationRequest request) {

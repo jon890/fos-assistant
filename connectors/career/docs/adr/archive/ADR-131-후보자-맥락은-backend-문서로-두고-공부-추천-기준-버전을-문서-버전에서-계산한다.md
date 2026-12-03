@@ -25,4 +25,4 @@
 - **결과**:
   - 얻는 것: 관심사를 저장하면 다음 후보 조회부터 새 기준 버전이 적용되고 예전 판정이 조회에서 빠진다. 스킬 본문과 제품 문서는 분야를 적지 않고 문서 키를 가리킨다. 이력 행으로 어느 추천 실행이 어떤 관심사로 판단했는지 되짚을 수 있다.
   - 감당할 것: `learning-interests` 문서가 없으면 후보 조회가 `409 CANDIDATE_CONTEXT_MISSING` 으로 멈춘다. 배포 뒤 첫 추천 전에 문서를 저장해야 한다. 판정만 초기화하려 해도 본문을 고쳐 저장해야 한다. 관심사를 편집기로 열어 고치던 방식이 CLI 로 바뀐다. 개인 지식 기반의 링크와 출처 관리 기능은 이 문서에 없다.
-- **적용 범위**: `services/career-backend/src/candidate-context/`, `services/career-backend/src/study/`, `scripts/candidate-context/`, `scripts/study-topic-recommender/`, `.claude/skills/study-topic-recommender/`, `docs/prd.md`, `docs/flow.md`, `docs/data-schema.md`, `docs/code-architecture.md`. 나머지 세 문서 키를 읽는 스킬의 전환은 별도로 다룬다. [ADR-130](../ADR-130-면접-연습의-후보자-맥락은-memory-공급자-경계로-읽는다.md) 의 면접 연습 계약은 이 결정이 바꾸지 않는다.
+- **적용 범위**: `services/career-backend/src/candidate-context/`, `services/career-backend/src/study/`, `scripts/candidate-context/`, `scripts/study-topic-recommender/`, `.claude/skills/study-topic-recommender/`, `docs/prd.md`, `docs/flow.md`, `docs/data-schema.md`, `docs/code-architecture.md`. 나머지 세 문서 키를 읽는 스킬의 전환은 별도로 다룬다. [ADR-130](ADR-130-면접-연습의-후보자-맥락은-memory-공급자-경계로-읽는다.md) 의 면접 연습 계약은 이 결정이 바꾸지 않는다.
