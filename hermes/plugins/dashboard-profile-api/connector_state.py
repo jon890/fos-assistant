@@ -26,7 +26,7 @@ from .connector_policy import (
 )
 
 from .connector_launch import _is_relay, _launcher_current, _launcher_inner, _launcher_parts, _without_revision
-from .connector_remote import _is_remote, _remote_header_env, _remote_record_ok
+from .connector_remote import _is_remote, _is_remote_relay, _remote_header_env, _remote_record_ok
 
 from .connector_schema import (
     BIND_MODE,
@@ -132,9 +132,10 @@ def _connector_tool_map(state: dict, detached: dict | None = None) -> dict:
             # 상품 고르기 카드 도구는 Control Plane 이 판정 안에서 판매처 화면을 다시 읽으므로 fos-ctx 가 판정을 더 오래 기다린다
             # (fos-assistant purchase-flow 설계 「PR3 상품 고르기 카드」).
             servers[name]["offer_tools"] = [_hermes_tool_name(name, offer)]
-        if _is_relay(entry["server"]):
+        if _is_relay(entry["server"]) or _is_remote_relay(entry["server"]):
             # 중계 정의 서버에만 fos-ctx 가 값 표식(`_fos_credential`)을 넣는다. 옛 정의 서버는 그 인자를 떼어 줄 중계가 없어
             # 닫힌 스키마면 Hermes 가 호출 전에 거절한다(docs/features/platform/user-secret-store/design.md 의 「값 표식」).
+            # 원격 중계 정의는 Control Plane 중계가 그 인자를 떼고 표식을 확인한다(같은 설계의 「PR3 원격 중계」).
             servers[name]["credential"] = True
     return {"v": 1, "isolated": False, "servers": servers}
 
@@ -235,7 +236,10 @@ def _entry_manifest_mismatches(plugin: str, entry: dict) -> tuple[str, ...]:
     expected = manifest["server"]
     # 실행기 칸(python, 실행기, 보관 파일 디렉터리, key 파일, 칸 대응)이 지금 값과 다르면 `launcher` 로 알린다.
     stale = ["launcher"] if recorded is not entry["server"] and not _launcher_current(manifest, entry["server"]) else []
-    if manifest["transport"] == "http" or _is_remote(recorded):
+    if _is_remote_relay(recorded):
+        # 중계 정의의 주소와 헤더는 Control Plane 이 정한다. manifest 와 비교할 칸이 없다.
+        mismatches = [] if manifest["transport"] == "http" else ["transport"]
+    elif manifest["transport"] == "http" or _is_remote(recorded):
         mismatches = [name for name in ("url", "headers", "strict_redirect_headers") if recorded.get(name) != expected.get(name)]
     else:
         mismatches = [name for name in ("command", "args") if recorded.get(name) != expected.get(name)]
