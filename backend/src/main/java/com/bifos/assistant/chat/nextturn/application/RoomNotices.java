@@ -14,11 +14,7 @@ import com.bifos.assistant.notification.application.dto.NotificationCreated;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
-import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.Set;
@@ -60,17 +56,16 @@ public class RoomNotices {
     private final ChatMessageRepository messages;
     private final ConversationEventHub hub;
     private final NotificationService notifications;
-    private final AppUserRepository users;
     private final PlatformTransactionManager transactionManager;
     private final BackgroundTasks background;
     private final Clock clock;
 
 
     /**
-     * 보관함 대화에 남은 사람 없는 turn 의 답을 기본 대화에 옮긴 줄로 다시 적는다.
+     * 기본 대화 밖에서 사람 없이 끝난 결과를 기본 대화에 옮긴 줄로 적는다. 먼저 살펴보기의 요약 줄과 보관함 대화에 남은 사람 없는 turn 의 답이 쓴다.
      *
-     * @param firstLine 「「메일 담당」 이 새 메일을 살펴봤어요」 같은 첫 줄
-     * @param answer 원래 답 전문
+     * @param firstLine 접힌 줄의 제목으로 보이는 첫 줄
+     * @param answer 펼치면 보이는 본문
      */
     public void transfer(Long userId, String firstLine, String answer) {
         // 답에 남은 Hermes 쪽 그림 경로는 답 메시지처럼 가린다. 옮긴 줄은 SYSTEM 이라 응답이 따로 가리지 않는다
@@ -161,17 +156,6 @@ public class RoomNotices {
 
 
     private Optional<Conversation> roomOf(Long userId) {
-        Optional<AppUser> user = users.findById(userId);
-        if (user.isEmpty()) {
-            return Optional.empty();
-        }
-        AppUser found = user.get();
-        CurrentUser current = new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role());
-        try {
-            return Optional.of(rooms.findOrCreate(current));
-        } catch (ApiException ex) {
-            // 기본 비서가 없어 기본 대화를 만들 수 없다. 관리자에게만 가는 알림이 여기 온다
-            return Optional.empty();
-        }
+        return rooms.findOrCreateOf(userId);
     }
 }

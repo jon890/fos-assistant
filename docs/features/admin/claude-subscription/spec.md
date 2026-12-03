@@ -30,7 +30,7 @@ Claude 구독에만 해당하는 것(토큰 형식과 환경 변수 이름, prov
 - profile 의 기본 provider 는 요청보다 먼저 준비되므로 비울 수 없다. 그래서 profile 기본값은 늘 쓸 수 있는 바닥값(지금 그룹이 쓰는 구독)으로 남긴다.
 - Hermes 하위 에이전트는 위임 설정이 비어 있으면 부모의 provider 와 모델을 이어받는다. 제목과 압축 같은 보조 호출은 본 provider 를 먼저 쓴다. 그러나 본 provider 가 결제나 한도 오류로 실패하면 보조 호출은 다른 provider 와 Anthropic 직접 호출로 넘어가고, Anthropic 직접 호출은 profile 에 넣은 Claude 구독 토큰을 읽는다. 그래서 토큰을 넣은 profile 에서는 공용 범주 실행의 보조 호출도 사용자 Claude 구독으로 넘어갈 수 있다. 플러그인 안내도 보조 호출과 넘김 경로는 Hermes 가 정하고, 구독을 쓰게 하려면 그 경로를 따로 정해야 한다고 적는다.
 - 플러그인은 공식 Claude Code CLI 를 띄워 모델을 부른다. CLI 는 Hermes 와 같은 곳에 있어야 하고 모델마다 최소 CLI 버전이 있다. 모델 별칭과 고정 id 를 모두 받는다.
-- 플러그인은 자격증명을 갖지 않는다. profile 환경 파일에 구독 토큰이 있으면 그것을 먼저 쓴다. 여러 profile 을 한 프로세스로 돌리는 공유 gateway 는 자격증명을 그 profile 의 환경 파일에서만 읽는다([Hermes 계약](../../../../hermes/docs/hermes-contract.md)).
+- 플러그인은 자격증명을 갖지 않는다. profile 환경 파일에 구독 토큰이 있으면 그것을 먼저 쓴다. 여러 profile 을 한 프로세스로 돌리는 공유 gateway 는 자격증명을 그 profile 의 환경 파일에서만 읽는다([Hermes 계약](../../../../hermes/docs/contract/upgrade.md)).
 - 플러그인 설정에는 한도 초과 과금 처리(기본은 알리기만 한다), 로그인 격리(기본 꺼짐), 동시 CLI 수(기본 4)가 있다. 공유 gateway 라 동시 수는 모든 profile 이 나눠 쓴다.
 - 자기 토큰도 자기 로그인 폴더도 없는 profile 이 그 provider 를 부르면, gateway 를 띄울 때의 로그인을 함께 쓴다. 로그인 격리를 켜면 그런 profile 은 CLI 를 띄우기 전에 거절된다. 이 설정은 설치 기본 profile 과 Hermes 프로세스를 띄운 profile 에서만 읽고, 요청을 받는 profile 에서는 읽지 않는다. 읽을 수 없으면 켜짐으로 본다.
 - 초과 과금을 「멈춤」 으로 두어도 한도를 넘기는 요청 자체는 막지 못한다. 플러그인 안내는 「한도를 넘기는 요청은 Claude Code 가 알릴 때 이미 청구되고, 설정은 그다음 요청에 적용된다」 고 적는다. 여유 비율 설정(기본 100%)을 낮추면, 계정의 초과 사용이 켜져 있고 세션이나 주간 창이 그 비율에 닿았을 때부터 CLI 를 띄우기 전에 거절한다. 처음 보는 로그인은 사용량을 한 번 묻고, 답을 얻지 못하면 거절한다. 초과 과금을 완전히 없애려면 계정에서 초과 사용을 끄라고 안내한다.
@@ -81,7 +81,7 @@ Claude 구독에만 해당하는 것(토큰 형식과 환경 변수 이름, prov
 - [예약 작업](../../proactive/schedule/README.md) 의 모델 단계: 작업은 지금처럼 단계만 갖고 그룹 기본 범주로 돈다(DECISION28)
 - [서버 비밀값 스펙](../../platform/secret-store/spec.md) 의 구독 로그인을 데이터베이스로 옮기지 않는 규칙: 그룹이 함께 쓰는 로그인에만 남고, 사용자의 Claude 구독 토큰은 주인의 데이터 key 로 감싸 데이터베이스에 둔다(DECISION1, DECISION3)
 - AI 계정을 그룹이 함께 쓰는 규칙: 함께 쓰는 것이 기본이고, 관리자가 켠 개인 구독 범주에서 자기 구독을 쓰는 예외가 생긴다(DECISION21)
-- [Hermes 계약](../../../../hermes/docs/hermes-contract.md) 의 하위 에이전트 모델: v0.23.2 는 위임 설정이 비면 부모의 provider 와 모델을 이어받는다(DECISION12)
+- [Hermes 계약](../../../../hermes/docs/contract/upgrade.md) 의 하위 에이전트 모델: v0.23.2 는 위임 설정이 비면 부모의 provider 와 모델을 이어받는다(DECISION12)
 
 **PR 나눔**
 

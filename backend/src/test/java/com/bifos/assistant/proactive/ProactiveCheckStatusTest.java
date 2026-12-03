@@ -124,7 +124,7 @@ class ProactiveCheckStatusTest {
 
 
     private Conversation checkConversationOf(CurrentUser user, Agent agent) {
-        Conversation saved = conversations.save(Conversation.startedForCheck(user.id(), "점검", agent.id(), NOW));
+        Conversation saved = conversations.save(Conversation.startedForCheckRun(user.id(), "점검", agent.id(), NOW));
         createdConversations.add(saved.id());
         return saved;
     }
@@ -171,7 +171,7 @@ class ProactiveCheckStatusTest {
 
 
     @Test
-    @DisplayName("점검 대화와 살펴보기가 없으면 conversationId 와 lastCheck 가 null 이고 시작할 수 있다")
+    @DisplayName("살펴보기가 없으면 lastCheck 가 null 이고 conversationId 칸이 없으며 시작할 수 있다")
     void noCheckConversationGivesNullIds() throws Exception {
         Agent privateAgent = agent(AgentVisibility.PRIVATE);
         when(currentUser.require()).thenReturn(owner);
@@ -180,7 +180,7 @@ class ProactiveCheckStatusTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.available").value(true))
             .andExpect(jsonPath("$.blockers.length()").value(0))
-            .andExpect(jsonPath("$.conversationId").value(nullValue()))
+            .andExpect(jsonPath("$.conversationId").doesNotExist())
             .andExpect(jsonPath("$.lastCheck").value(nullValue()));
     }
 
@@ -202,7 +202,7 @@ class ProactiveCheckStatusTest {
 
 
     @Test
-    @DisplayName("같은 그룹 공개 에이전트를 다른 사용자가 조회해도 남의 점검 대화와 살펴보기가 보이지 않는다")
+    @DisplayName("같은 그룹 공개 에이전트를 다른 사용자가 조회해도 남의 살펴보기가 보이지 않는다")
     void otherUserDoesNotSeeOwnersCheckConversation() throws Exception {
         Agent groupAgent = agent(AgentVisibility.GROUP);
         Conversation ownersCheck = checkConversationOf(owner, groupAgent);
@@ -211,13 +211,13 @@ class ProactiveCheckStatusTest {
 
         mvc.perform(get("/api/v1/agents/{code}/proactive-check", groupAgent.code()))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.conversationId").value(nullValue()))
+            .andExpect(jsonPath("$.conversationId").doesNotExist())
             .andExpect(jsonPath("$.lastCheck").value(nullValue()));
     }
 
 
     @Test
-    @DisplayName("주인은 자기 점검 대화와 마지막 살펴보기를 받고 실행 번호, session, 오류 코드, profile 은 받지 않는다")
+    @DisplayName("주인은 자기 마지막 살펴보기를 받고 점검 자리 식별자, 실행 번호, session, 오류 코드, profile 은 받지 않는다")
     void ownerSeesOwnCheckWithoutInternalValues() throws Exception {
         Agent groupAgent = agent(AgentVisibility.GROUP);
         Conversation ownersCheck = checkConversationOf(owner, groupAgent);
@@ -227,8 +227,8 @@ class ProactiveCheckStatusTest {
 
         mvc.perform(get("/api/v1/agents/{code}/proactive-check", groupAgent.code()))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.conversationId")
-                .value(ownersCheck.publicId().toString()))
+            .andExpect(jsonPath("$.conversationId").doesNotExist())
+            .andExpect(content().string(not(containsString(ownersCheck.publicId().toString()))))
             .andExpect(jsonPath("$.lastCheck.status").value("FAILED"))
             .andExpect(jsonPath("$.lastCheck.outcome").value(nullValue()))
             .andExpect(jsonPath("$.lastCheck.invalidReason").value(nullValue()))

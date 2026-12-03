@@ -25,12 +25,13 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndTriggerNotOrderByIdDesc(Long userId, Long agentId, CheckTrigger trigger);
 
 
-    /**
-     * 그 점검 대화에 그 계기가 아닌 살펴보기가 남긴 열지 않은 보고가 있는가. 매일 깨우기의 건너뛰기가 사건 실행의 보고로 바뀌지 않게
-     * {@code EVENT} 를 뺀다(ADR-20261105 / event-watch).
-     */
-    boolean existsByConversationIdAndReportIsNotNullAndReportOpenedAtIsNullAndTriggerNot(
-        Long conversationId, CheckTrigger trigger);
+    /** 그 사용자와 에이전트의 그 계기 살펴보기 가운데 열지 않은 보고가 있는가. 매일 깨우기의 건너뛰기가 읽는다. */
+    boolean existsByUserIdAndAgentIdAndReportIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
+        Long userId, Long agentId, Collection<CheckTrigger> triggers);
+
+
+    /** 그 사용자와 에이전트의 그 상태이고 그 계기가 아닌 살펴보기가 있는가. 겹친 시작을 막는다. */
+    boolean existsByUserIdAndAgentIdAndStatusAndTriggerNot(Long userId, Long agentId, CheckStatus status, CheckTrigger trigger);
 
 
     /** 그 루트 실행의 살펴보기가 그 계기인가. 도구 판정이 사건 실행 트리를 가린다(ADR-20261105 / event-watch). */
@@ -91,36 +92,24 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
 
     /**
-     * 그 점검 대화에서 그 상태가 아니고 모델을 부른 마지막 살펴보기. 변화 신호의 「지난 살펴보기」 를 읽는다. 모델 없이 건너뛴 줄은 지난
-     * 결과도 루트 실행도 없으므로 뺀다.
+     * 그 사용자와 에이전트의 그 계기 살펴보기 가운데 그 상태가 아니고 모델을 부른 마지막 것. 변화 신호의 "지난 살펴보기" 를 읽는다. 모델 없이
+     * 건너뛴 줄은 지난 결과도 루트 실행도 없으므로 뺀다.
      */
-    Optional<ProactiveCheck> findFirstByConversationIdAndStatusNotAndSkippedReasonIsNullOrderByIdDesc(
-        Long conversationId, CheckStatus status);
+    Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndStatusNotAndSkippedReasonIsNullAndTriggerInOrderByIdDesc(
+        Long userId, Long agentId, CheckStatus status, Collection<CheckTrigger> triggers);
+
+
+    /** 그 사용자와 에이전트의 그 계기 살펴보기 가운데 그 상태로 끝난 마지막 것. 기억에서 꺼낸 최근 일의 시작 경계를 읽는다. */
+    Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndStatusAndTriggerInOrderByIdDesc(
+        Long userId, Long agentId, CheckStatus status, Collection<CheckTrigger> triggers);
 
 
     /**
-     * 위와 같되 그 계기들의 살펴보기를 뺀다. 새 항목만 보는 사건 실행과 처음 채우기가 변화 신호의 「지난 살펴보기」 를 옮기지 않게 한다
-     * (ADR-20261105 / event-watch).
+     * 그 사용자와 에이전트의 그 계기 살펴보기 가운데 그 시각 뒤에 시작해 보고를 남긴 것을 최근 것부터 읽는다. 되풀이 판정과 입력의 "최근 보고에서
+     * 알린 발견" 이 보고에 담긴 판정 재료를 읽는다.
      */
-    Optional<ProactiveCheck> findFirstByConversationIdAndStatusNotAndSkippedReasonIsNullAndTriggerNotInOrderByIdDesc(
-        Long conversationId, CheckStatus status, Collection<CheckTrigger> triggers);
-
-
-    /** 그 점검 대화에서 그 상태로 끝난 마지막 살펴보기. 기억에서 꺼낸 최근 일의 시작 경계를 읽는다. */
-    Optional<ProactiveCheck> findFirstByConversationIdAndStatusOrderByIdDesc(Long conversationId, CheckStatus status);
-
-
-    /** 위와 같되 그 계기들의 살펴보기를 뺀다. 사건 실행과 처음 채우기가 기억에서 꺼낸 최근 일의 시작 경계를 옮기지 않게 한다. */
-    Optional<ProactiveCheck> findFirstByConversationIdAndStatusAndTriggerNotInOrderByIdDesc(
-        Long conversationId, CheckStatus status, Collection<CheckTrigger> triggers);
-
-
-    /**
-     * 그 점검 대화에서 그 시각 뒤에 시작해 보고를 남긴 살펴보기를 최근 것부터 읽는다. 되풀이 판정과 입력의 「최근 보고에서 알린 발견」 이 보고에
-     * 담긴 판정 재료를 읽는다.
-     */
-    List<ProactiveCheck> findByConversationIdAndReportIsNotNullAndStartedAtAfterOrderByIdDesc(
-        Long conversationId, Instant after);
+    List<ProactiveCheck> findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+        Long userId, Long agentId, Instant after, Collection<CheckTrigger> triggers);
 
 
     /**

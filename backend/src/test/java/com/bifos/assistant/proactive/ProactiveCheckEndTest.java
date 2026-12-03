@@ -147,7 +147,6 @@ class ProactiveCheckEndTest {
     private CurrentUser owner;
     private Agent agent;
     private Agent connector;
-    private Conversation conversation;
 
 
     private StubHermesRunsClient stub() {
@@ -167,8 +166,6 @@ class ProactiveCheckEndTest {
         Agent connected = agent("end-connector-" + suffix, "채용 연결");
 
         connector = agents.save(connected);
-        conversation = conversations.save(
-            Conversation.startedForCheck(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
     }
 
 
@@ -188,8 +185,12 @@ class ProactiveCheckEndTest {
             .toList());
         executions.deleteAll(ownExecutions);
         transactions.executeWithoutResult(status -> {
-            messages.deleteAll(messages.findByConversationIdOrderByIdAsc(conversation.id()));
-            conversations.deleteById(conversation.id());
+            for (Conversation spot : conversations.findAll().stream()
+                .filter(each -> each.userId().equals(owner.id()))
+                .toList()) {
+                messages.deleteAll(messages.findByConversationIdOrderByIdAsc(spot.id()));
+                conversations.deleteById(spot.id());
+            }
         });
         agents.deleteById(connector.id());
         agents.deleteById(agent.id());
@@ -232,14 +233,14 @@ class ProactiveCheckEndTest {
             if (checkTurnAwaiting.compareAndSet(false, true)) {
                 // 이미 접수한 옛 실행이 점검 turn 이 끝난 뒤에도 Hermes 에서 돌아가는 경계를 재현한다.
                 AgentExecution origin = executions
-                    .findById(turns.markOf(conversation.id()).executionId())
+                    .findById(turns.markOf(spotId()).executionId())
                     .orElseThrow();
                 String session = origin.hermesSessionId();
                 Thread.startVirtualThread(() -> {
                     try {
                         ChildResult result = childRunner.delegate(
                             owner,
-                            conversation,
+                            conversations.findById(spotId()).orElseThrow(),
                             origin,
                             childRunner.startableAgent(owner, connector.code()),
                             task,
@@ -247,7 +248,7 @@ class ProactiveCheckEndTest {
                             execution -> childId.set(execution.id()),
                             (execution, runId) -> childSubmitted.countDown(),
                             () -> false);
-                        publisher.publishEvent(new DelegationFinished(conversation.id(), result.executionId()));
+                        publisher.publishEvent(new DelegationFinished(spotId(), result.executionId()));
                         childFinished.complete(result);
                     } catch (Throwable error) {
                         childFinished.completeExceptionally(error);
@@ -259,7 +260,7 @@ class ProactiveCheckEndTest {
                 return;
             }
             // 맡긴 자식은 살펴보기가 끝나 잠금이 풀릴 때까지 Hermes 에서 돈다.
-            waitUntil(() -> !turns.markOf(conversation.id()).running(), "살펴보기 turn 이 닫힌다");
+            waitUntil(() -> !turns.markOf(spotId()).running(), "살펴보기 turn 이 닫힌다");
         });
         stub().willAnswer(command -> task.equals(command.input())
             ? result("커넥터의 답")
@@ -289,9 +290,11 @@ class ProactiveCheckEndTest {
     @Test
     @DisplayName("ProactiveCheckEnded 를 받으면 그 루트의 도는 위임 자식에 중지가 가고 결과를 전했다고 적힌다")
     void stopsRunningChildWhenProactiveCheckEndedIsPublished() {
+        Conversation spot = conversations.save(
+            Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
         AgentExecution root = executions.save(AgentExecution.builder()
             .userId(owner.id())
-            .conversationId(conversation.id())
+            .conversationId(spot.id())
             .agentId(agent.id())
             .profileName(agent.hermesProfile())
             .costMode(CostMode.SUBSCRIPTION)
@@ -340,7 +343,7 @@ class ProactiveCheckEndTest {
      * 살펴보기 turn 의 실행 번호로 잡혀 있다.
      */
     private void leaveChildren(String runningRunId) {
-        Long rootId = turns.markOf(conversation.id()).executionId();
+        Long rootId = turns.markOf(spotId()).executionId();
         child(rootId, ExecutionStatus.SUCCEEDED, "run-done-" + UUID.randomUUID(), "끝난 위임의 답");
         child(rootId, ExecutionStatus.RUNNING, runningRunId, null);
     }
@@ -349,7 +352,7 @@ class ProactiveCheckEndTest {
     private AgentExecution child(Long rootId, ExecutionStatus status, String runId, String output) {
         AgentExecution execution = AgentExecution.builder()
             .userId(owner.id())
-            .conversationId(conversation.id())
+            .conversationId(executions.findById(rootId).orElseThrow().conversationId())
             .agentId(connector.id())
             .parentExecutionId(rootId)
             .rootExecutionId(rootId)
@@ -372,16 +375,16 @@ class ProactiveCheckEndTest {
      * @param sentRuns 살펴보기 turn 과 이 서버가 돌린 위임 자식이 Hermes 에 보낸 실행 수
      */
     private void assertNoAutoTurn(String lastNotice, int sentRuns) {
-        dispatcher.tryNext(conversation.id());
+        dispatcher.tryNext(spotId());
         awaitIdle();
-        assertThat(executions.findUndeliveredResults(conversation.id()))
+        assertThat(executions.findUndeliveredResults(spotId()))
             .as("전하지 않은 위임 결과")
             .isEmpty();
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+        assertThat(messages.findByConversationIdOrderByIdAsc(spotId()))
             .extracting(ChatMessage::content)
             .containsExactly(START_NOTICE, lastNotice);
         assertThat(stub().received()).as("Hermes 에 보낸 실행").hasSize(sentRuns);
-        assertThat(conversations.findById(conversation.id()).orElseThrow().autoTurnCount())
+        assertThat(conversations.findById(spotId()).orElseThrow().autoTurnCount())
             .isZero();
     }
 
@@ -392,11 +395,17 @@ class ProactiveCheckEndTest {
     }
 
 
+    /** 살펴보기가 시작마다 새로 만든 점검 자리다. 그 사용자와 에이전트의 마지막 살펴보기 줄이 가리킨다. */
+    private Long spotId() {
+        return checks.findFirstByUserIdAndAgentIdOrderByIdDesc(owner.id(), agent.id()).orElseThrow().conversationId();
+    }
+
+
     private ProactiveCheck onlyCheck() {
         List<ProactiveCheck> found = checks.findAll().stream()
-            .filter(check -> check.conversationId().equals(conversation.id()))
+            .filter(check -> check.userId().equals(owner.id()))
             .toList();
-        assertThat(found).as("점검 대화의 살펴보기 줄").hasSize(1);
+        assertThat(found).as("그 사용자의 살펴보기 줄").hasSize(1);
         return found.getFirst();
     }
 
@@ -422,7 +431,8 @@ class ProactiveCheckEndTest {
 
     /** 점검 대화에 도는 turn 이 없어질 때까지 기다린다. 제한 시간을 넘으면 실패한다. */
     private void awaitIdle() {
-        waitUntil(() -> !turns.markOf(conversation.id()).running(), "대화 " + conversation.id() + " 의 turn 이 끝난다");
+        checks.findFirstByUserIdAndAgentIdOrderByIdDesc(owner.id(), agent.id()).ifPresent(check -> waitUntil(
+            () -> !turns.markOf(check.conversationId()).running(), "대화 " + check.conversationId() + " 의 turn 이 끝난다"));
     }
 
 

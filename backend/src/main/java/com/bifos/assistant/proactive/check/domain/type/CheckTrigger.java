@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive.check.domain.type;
 
+import java.util.Set;
+
 /** 살펴보기를 연 계기다. */
 public enum CheckTrigger {
     /** 사용자가 단추를 눌러 열었다. */
@@ -12,6 +14,16 @@ public enum CheckTrigger {
     BRIEFING,
     /** 배포 때 있던 사용자마다 한 번, 개인 지식 문서 초안을 제안하려고 처음 채우기 작업이 열었다(ADR-20261203 / personal-knowledge). */
     KNOWLEDGE_SEED;
+
+
+    /**
+     * 사람이 단추를 누르거나 매일 깨우기가 연 계기다. 같은 사용자와 에이전트의 지난 살펴보기, 기억 경계, 열지 않은 보고를 이 계기로만 읽는다. 사건
+     * 실행은 새 항목만 보고, 아침 브리핑은 기본 비서의 번호로 돌아 같은 에이전트의 줄에 섞이므로 뺀다.
+     */
+    public static final Set<CheckTrigger> WAKE_TRIGGERS = Set.of(MANUAL, SCHEDULED);
+
+    /** 사용자에게 알린 보고를 남기는 점검 자리의 계기다. 이미 알린 발견을 읽을 때 사건 실행의 보고도 넣는다. */
+    public static final Set<CheckTrigger> SPOT_TRIGGERS = Set.of(MANUAL, SCHEDULED, EVENT);
 
 
     /** 사람이 지켜보지 않는 실행인가. 사용자 대화 한 자리를 남겨 두는 백그라운드 자리를 쓴다. */

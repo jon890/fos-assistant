@@ -16,6 +16,7 @@ import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.domain.type.FindingKind;
 import com.bifos.assistant.proactive.check.domain.type.FindingReason;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -53,6 +54,8 @@ class ProactiveCheckResults {
     private volatile Long suggestionExecutionId;
     /** 사건 실행이 알릴 항목 수다. 다른 계기와 침묵한 실행은 0 이다. */
     private volatile int notifyCount;
+    /** 점검 자리에 답을 남겼을 때 기본 대화에 남길 요약이다. 알림 줄이나 무소식으로 끝났으면 null 이다. */
+    private volatile CheckRoomSummary summary;
 
 
     /** @param event 사건 실행이 살펴본 새 항목. 다른 계기는 null */
@@ -145,6 +148,10 @@ class ProactiveCheckResults {
         }
         notifyCount = event == null ? 0 : notifiable(judged, event);
         pendingReport = deps.reportFactory().create(block, judged, problems, executionId);
+        summary = new CheckRoomSummary(
+            judged.stream().filter(each -> each.kind() == FindingKind.NEW).map(each -> each.finding().title()).toList(),
+            block.questions(),
+            block.sourceFailures());
         return new CheckAnswer(deps.renderer().render(block, judged, pendingReport), false, false);
     }
 
@@ -211,12 +218,13 @@ class ProactiveCheckResults {
 
 
     /**
-     * 그 시각 뒤에 시작해 보고를 남긴 같은 점검 대화의 살펴보기를 한 번 읽어, 이미 알린 주제 키와 원문 주소, 받아들인 문제 키를 만든다. 보고를
+     * 그 시각 뒤에 시작해 보고를 남긴 같은 사용자와 에이전트의 살펴보기를 한 번 읽어, 이미 알린 주제 키와 원문 주소, 받아들인 문제 키를 만든다. 보고를
      * 남긴 살펴보기만 사용자에게 알린 것이다.
      */
     private Announced announcedSince(Instant after) {
         List<CheckReport> reports = deps.checks()
-            .findByConversationIdAndReportIsNotNullAndStartedAtAfterOrderByIdDesc(check.conversationId(), after)
+            .findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+                check.userId(), check.agentId(), after, CheckTrigger.SPOT_TRIGGERS)
             .stream()
             .map(ProactiveCheck::report)
             .toList();
@@ -255,5 +263,10 @@ class ProactiveCheckResults {
 
     int notifyCount() {
         return notifyCount;
+    }
+
+
+    CheckRoomSummary summary() {
+        return summary;
     }
 }

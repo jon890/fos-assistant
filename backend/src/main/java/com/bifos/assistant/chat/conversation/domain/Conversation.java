@@ -194,9 +194,9 @@ public class Conversation extends CreatedAtEntity {
     }
 
 
-    /** 먼저 살펴보기의 결과가 남는 점검 대화를 만든다. */
-    public static Conversation startedForCheck(Long userId, String title, Long agentId, Instant now) {
-        return new Conversation(userId, title, agentId, ConversationPurpose.CHECK, now);
+    /** 살펴보기 한 번이 도는 점검 자리를 만든다(ADR-20261203 / check-run-spot). */
+    public static Conversation startedForCheckRun(Long userId, String title, Long agentId, Instant now) {
+        return new Conversation(userId, title, agentId, ConversationPurpose.CHECK_RUN, now);
     }
 
 
