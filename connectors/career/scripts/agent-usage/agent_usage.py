@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """에이전트 사용량과 API 환산 비용을 집계한다.
 
-세션 기록을 전수 읽어 월별 토큰과 비용을 낸다.
+세션 기록을 전수 읽어 월별 토큰과 비용, 에이전트 시간을 낸다.
 구독제로 결제했더라도 공개 API 단가로 환산하면 규모가 드러난다.
+토큰은 캐시 읽기까지 포함한 처리량이다.
+
+에이전트 시간은 세션 파일마다 기록 줄의 시각을 정렬해, 이웃한 두 줄의 간격이 ACTIVE_GAP_SECONDS 이하인
+구간을 더한 값이다. 하위 에이전트와 병렬 세션은 겹쳐도 각각 더한다. 주말을 포함한 모든 날을 센다.
+실제 시각은 같은 구간들을 겹치지 않게 합친 길이이고, 에이전트 시간을 이것으로 나누면
+사람 1시간당 에이전트가 일한 시간이 된다. 구간은 시작 시각의 UTC 달에 넣는다.
 
 사용법:
     python3 agent_usage.py                 # 전체 기간
@@ -16,6 +22,7 @@ Claude 단가는 Anthropic 공개 가격 페이지에서, OpenAI 단가는
 `codex exec` 로 물어 공개 가격 페이지를 확인한 값이다.
 """
 import json, os, glob, re, argparse, collections
+from datetime import datetime, timezone
 
 CLAUDE = {  # $/1M — input, output. 캐시 쓰기 5분 1.25배, 1시간 2배, 캐시 읽기 0.1배
     "claude-opus-5": (5.0, 25.0), "claude-opus-4-8": (5.0, 25.0),
@@ -46,6 +53,7 @@ CLAUDE_FIELDS = ("input", "cache_write_5m", "cache_write_1h", "cache_read", "out
 CODEX_FIELDS = ("input", "cached", "output", "total")
 MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 UNKNOWN_MODEL = "unknown"
+ACTIVE_GAP_SECONDS = 300  # 이웃한 기록 줄의 간격이 이 이하이면 그 사이를 일한 시간으로 본다
 
 
 def _int(value):
@@ -87,7 +95,74 @@ def codex_cost(model, t):
 
 
 def empty_month():
-    return dict(claude={}, codex={}, claude_sessions=0, codex_sessions=0)
+    return dict(claude={}, codex={}, claude_sessions=0, codex_sessions=0, agent_seconds=0, wall_seconds=0)
+
+
+def _epoch(value):
+    """기록의 timestamp 를 UTC 초로 바꾼다. 읽지 못하면 None."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
+
+
+def session_intervals(fp):
+    """세션 파일 하나에서 이웃한 기록 줄의 간격이 ACTIVE_GAP_SECONDS 이하인 구간 [시작, 끝] 목록을 낸다."""
+    times = []
+    try:
+        fh = open(fp, encoding="utf-8", errors="ignore")
+    except OSError:
+        return []
+    with fh:
+        for line in fh:
+            if '"timestamp"' not in line:
+                continue
+            try:
+                d = json.loads(line)
+            except Exception:
+                continue
+            t = _epoch(d.get("timestamp")) if isinstance(d, dict) else None
+            if t is not None:
+                times.append(t)
+    times.sort()
+    return [(a, b) for a, b in zip(times, times[1:]) if 0 < b - a <= ACTIVE_GAP_SECONDS]
+
+
+def _month_of(epoch):
+    return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m")
+
+
+def scan_activity(months, files):
+    """세션 파일들의 일한 구간을 달마다 `agent_seconds`(각각 더함)와 `wall_seconds`(겹치지 않게 합침)로 더한다."""
+    by_month = collections.defaultdict(list)
+    for fp in files:
+        for a, b in session_intervals(fp):
+            by_month[_month_of(a)].append((a, b))
+    for month, intervals in by_month.items():
+        acc = months.setdefault(month, empty_month())
+        acc["agent_seconds"] += round(sum(b - a for a, b in intervals))
+        wall, end = 0.0, None
+        for a, b in sorted(intervals):
+            if end is None or a > end:
+                wall += b - a
+                end = b
+            elif b > end:
+                wall += b - end
+                end = b
+        acc["wall_seconds"] += round(wall)
+
+
+def claude_files():
+    return glob.glob(os.path.join(os.path.expanduser("~/.claude/projects"), "**", "*.jsonl"), recursive=True)
+
+
+def codex_files():
+    return glob.glob(os.path.expanduser("~/.codex/sessions/**/*.jsonl"), recursive=True)
 
 
 def _add(models, model, t, fields):
@@ -213,7 +288,7 @@ def load_totals(fp):
     for month, m in d["months"].items():
         if not MONTH.match(month):
             raise ValueError(f"months 의 키는 YYYY-MM 이어야 한다: {month}")
-        _exact(m, ("claude", "codex", "claude_sessions", "codex_sessions"), month)
+        _exact(m, ("claude", "codex", "claude_sessions", "codex_sessions", "agent_seconds", "wall_seconds"), month)
         codex = _models(m["codex"], CODEX_FIELDS, f"{month}.codex")
         for model, t in codex.items():
             if t["cached"] > t["input"] or t["total"] < t["input"] + t["output"]:
@@ -223,6 +298,8 @@ def load_totals(fp):
             codex=codex,
             claude_sessions=_count(m["claude_sessions"], f"{month}.claude_sessions"),
             codex_sessions=_count(m["codex_sessions"], f"{month}.codex_sessions"),
+            agent_seconds=_count(m["agent_seconds"], f"{month}.agent_seconds"),
+            wall_seconds=_count(m["wall_seconds"], f"{month}.wall_seconds"),
         )
     return d["source"], months
 
@@ -237,6 +314,9 @@ def merge_totals(months, extra):
             _add(acc["codex"], model, t, CODEX_FIELDS)
         acc["claude_sessions"] += m["claude_sessions"]
         acc["codex_sessions"] += m["codex_sessions"]
+        acc["agent_seconds"] += m["agent_seconds"]
+        # 다른 기기와 겹친 시각은 합계 파일로 알 수 없어 그대로 더한다. 실제 시각이 커져 배수는 작게 나온다.
+        acc["wall_seconds"] += m["wall_seconds"]
 
 
 def month_row(month, m):
@@ -262,6 +342,8 @@ def month_row(month, m):
         claude_cost=round(cost["claude"], 2), codex_cost=round(cost["codex"], 2),
         sessions=m["claude_sessions"] + m["codex_sessions"],
         unpriced_tokens=unknown,
+        agent_hours=round(m["agent_seconds"] / 3600, 1),
+        wall_hours=round(m["wall_seconds"] / 3600, 1),
     )
 
 
@@ -292,6 +374,7 @@ def main():
     data = {}
     scan_claude(data)
     scan_codex(data)
+    scan_activity(data, claude_files() + codex_files())
     months = sorted(m for m in data if MONTH.match(m))
     if args.months:
         months = months[-args.months:]
@@ -306,7 +389,7 @@ def main():
     if args.months:
         months = months[-args.months:]
 
-    rows, tt = [], dict(tok=0, cc=0.0, cx=0.0, sess=0, unknown=0)
+    rows, tt = [], dict(tok=0, cc=0.0, cx=0.0, sess=0, unknown=0, agent=0.0, wall=0.0)
     for m in months:
         row = month_row(m, data[m])
         rows.append(row)
@@ -315,22 +398,27 @@ def main():
         tt["cx"] += row["codex_cost"]
         tt["sess"] += row["sessions"]
         tt["unknown"] += row["unpriced_tokens"]
+        tt["agent"] += data[m]["agent_seconds"] / 3600
+        tt["wall"] += data[m]["wall_seconds"] / 3600
 
     if args.json:
         print(json.dumps(dict(months=rows, total=dict(
             tokens=tt["tok"], claude_cost=round(tt["cc"], 2), codex_cost=round(tt["cx"], 2),
             total_cost=round(tt["cc"] + tt["cx"], 2), sessions=tt["sess"],
             unpriced_tokens=tt["unknown"],
+            agent_hours=round(tt["agent"], 1), wall_hours=round(tt["wall"], 1),
         )), ensure_ascii=False, indent=1))
         return
 
-    print(f"{'월':9s} {'Claude':>14s} {'Codex':>14s} {'세션':>7s} {'환산 비용':>12s}")
+    print(f"{'월':9s} {'Claude':>14s} {'Codex':>14s} {'세션':>7s} {'환산 비용':>12s} {'에이전트 시간':>10s} {'실제 시각':>8s}")
     for r in rows:
         cost = r["claude_cost"] + r["codex_cost"]
-        print(f"{r['month']:9s} {r['claude_tokens']:>14,} {r['codex_tokens']:>14,} {r['sessions']:>7,} ${cost:>11,.0f}")
+        print(f"{r['month']:9s} {r['claude_tokens']:>14,} {r['codex_tokens']:>14,} {r['sessions']:>7,} ${cost:>11,.0f}"
+              f" {r['agent_hours']:>9,.1f}h {r['wall_hours']:>8,.1f}h")
     print()
     print(f"총 토큰      {tt['tok']:,} ({tt['tok']/1e9:.1f}B)")
     print(f"총 세션      {tt['sess']:,}")
+    print(f"에이전트 시간 {tt['agent']:,.1f}h (실제 시각 {tt['wall']:,.1f}h)")
     print(f"환산 비용    ${tt['cc']+tt['cx']:,.0f}  (Claude ${tt['cc']:,.0f} + Codex ${tt['cx']:,.0f})")
     if tt["unknown"]:
         print(f"단가 미상    {tt['unknown']:,} 토큰 ({tt['unknown']/tt['tok']*100:.1f}%) — 비용에서 제외")

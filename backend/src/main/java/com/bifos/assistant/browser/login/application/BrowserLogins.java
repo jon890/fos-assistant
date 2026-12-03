@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -32,21 +33,21 @@ import org.springframework.stereotype.Service;
 /**
  * 넘기기마다 하나인 카드 로그인의 진행 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」, 설계 DECISION7).
  *
- * <p>기록은 JVM 메모리에 두고 넘기기 공개 번호가 열쇠다. 로그인 호스트와 사이트, 사람이 넣은 아이디와 비밀번호, 로그인 탭과 그 잠금을 갖는다.
- * 값은 로그인이 끝나 저장한 때, 카드가 닫힌 때, 만든 지 10분 가운데 먼저 오는 때 지운다. 로그인이 끝나면 묻지 않고
- * {@link SavedLogins#save} 로 저장한다(스펙 REQ3). 같은 넘기기에 요청이 겹치면 뒤의 것은 {@code BROWSER_LOGIN_BUSY} 다. 부르는 쪽이 주인과
- * 넘기기를 확인한 뒤 트랜잭션 밖에서 부른다.
+ * <p>기록은 JVM 메모리에 두고 넘기기 공개 번호가 열쇠다. 값은 저장한 때, 카드가 닫힌 때, 받은 지 10분 가운데 먼저 오는 때 지우고, 로그인 탭과
+ * 잠금은 마지막 카드 요청부터 10분에 닫는다(설계 DECISION25). 끝나면 묻지 않고 {@link SavedLogins#save} 로 저장한다(스펙 REQ3). 겹친 요청은
+ * {@code BROWSER_LOGIN_BUSY} 다. 부르는 쪽이 주인과 넘기기를 확인한 뒤 트랜잭션 밖에서 부른다.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class BrowserLogins {
 
-    /** 진행 기록을 두는 시간이다. 지나면 값을 지우고 로그인 탭을 닫는다. */
+    /** 받은 값과 마지막 요청 뒤 로그인 탭을 두는 시간이다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
     private static final Set<String> ALL_FIELDS = Set.of("username", "password", "code");
 
     private final BrowserLoginDriver driver;
+    private final BrowserLoginScreen screen;
     private final LoginSubmitWatch watcher;
     private final SavedLogins savedLogins;
     private final Clock clock;
@@ -87,40 +88,20 @@ public class BrowserLogins {
             Judged judged = driver.judge(userId, entry.tab, entry.progress);
             // 승인을 기다리는 사이 새 비밀번호 화면을 거쳤으면 끝나도 저장하지 않는다
             entry.newPassword |= judged.form() != null && judged.form().newPassword();
-            if (judged.step() == LoginStep.DONE && entry.progress.submitted().isPresent()) {
-                entry.step = LoginStep.DONE;
-                finish(entry);
-            } else if (entry.step != LoginStep.SETTLED || judged.step() != LoginStep.UNKNOWN) {
-                // 승인 화면이 잠깐 읽히지 않아도 승인 기다림을 그대로 보인다
-                entry.step = judged.step();
-            }
-            return state(entry, judged.form());
+            return state(entry, judged.form(), settle(entry, judged));
         } finally {
             entry.lock.unlock();
         }
     }
 
 
-    /**
-     * 받은 값을 사이트 칸에 넣고 제출한 뒤 다음 단계를 돌려준다. 처음이면 로그인 잠금을 잡고 새 로그인 탭을 연다. 받은 값은 끝나면 지운다.
-     *
-     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
-     */
+    /** 받은 값을 칸에 넣고 제출한 뒤 다음 단계를 돌려주고 값을 지운다. 처음이면 새 로그인 탭을 연다. 겹치거나 사람이 쥐고 있으면 {@link ApiException} 이다. */
     public LoginCardState submit(Long userId, UUID key, String stuckTab, LoginValues values) {
         try {
-            LoginEntry entry = entries.computeIfAbsent(key, ignored -> new LoginEntry(userId, clock.instant()));
-            if (!Objects.equals(entry.userId, userId)) {
-                throw busy();
-            }
-            if (!entry.lock.tryLock()) {
-                throw busy();
-            }
+            // 카드가 닫힌 뒤 늦게 온 요청이면 다시 만든 기록을 빼고 새 로그인 탭을 열지 않는다
+            LoginEntry entry = lockedLoginEntry(userId, key);
             try {
-                if (closed.containsKey(key)) {
-                    // 카드가 닫힌 뒤 늦게 온 요청이다. 다시 만든 기록을 빼고 새 로그인 탭을 열지 않는다
-                    entries.remove(key, entry);
-                    entry.ended = true;
-                }
+                entry.touchedAt = clock.instant();
                 return submitLocked(entry, userId, stuckTab, values);
             } finally {
                 entry.lock.unlock();
@@ -132,10 +113,6 @@ public class BrowserLogins {
 
 
     private LoginCardState submitLocked(LoginEntry entry, Long userId, String stuckTab, LoginValues values) {
-        if (entry.ended) {
-            // 맵에서 빠진 기록이라 여기서 연 탭과 잠금은 끝이나 만료가 다시 찾지 못한다
-            throw closed();
-        }
         if (entry.finished) {
             return state(entry, null);
         }
@@ -152,9 +129,11 @@ public class BrowserLogins {
         }
         Judged judged = driver.fill(userId, entry.tab, entry.progress, values);
         if (judged.submitted()) {
-            // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다
+            // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
             values.get("username").ifPresent(value -> entry.username = replace(entry.username, value));
             values.get("password").ifPresent(value -> entry.password = replace(entry.password, value));
+            entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
+            entry.forgetApproval();
         }
         entry.progress = judged.progress();
         entry.step = judged.step();
@@ -302,10 +281,11 @@ public class BrowserLogins {
 
 
     /** 제출 감지가 보낸 값을 둔다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. */
-    private static void capture(LoginEntry entry, LoginValues values) {
+    private void capture(LoginEntry entry, LoginValues values) {
         try {
             Optional<byte[]> password = values.get("password");
             if (password.isPresent() && !entry.ended) {
+                entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
                 byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
                 Optional.ofNullable(entry.captured.getAndSet(new LoginCredentials(username, password.get().clone())))
                     .ifPresent(LoginCredentials::wipe);
@@ -333,7 +313,7 @@ public class BrowserLogins {
         try {
             entry.ended = true;
             // 다시 넣어 달라는 중에 닫았거나(「저장 안 함」) 원격 화면을 저장 없이 마쳤으면 저장하지 않는다
-            if (done && !entry.finished && entry.step == LoginStep.SETTLED && !entry.reenter && !entry.unsaved) {
+            if (done && !entry.finished && entry.step == LoginStep.SETTLED && !entry.reenter && !entry.unsaved && !entry.expiredBack) {
                 finish(entry);
                 return;
             }
@@ -345,13 +325,23 @@ public class BrowserLogins {
     }
 
 
-    /** 만든 지 {@link #LIFETIME} 이 지난 기록을 지운다. 브라우저 점검과 같은 간격으로 돈다. */
+    /** 마지막 카드 요청부터 {@link #LIFETIME} 이 지난 기록을 닫고 받은 지 그만큼 지난 값을 지운다(설계 DECISION25). 브라우저 점검 간격으로 돈다. */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
         Instant cutoff = clock.instant().minus(LIFETIME);
         entries.forEach((key, entry) -> {
-            if (entry.createdAt.isBefore(cutoff)) {
-                end(key, false);
+            // 요청이 잠금을 쥔 동안 수명을 바꿀 수 있어 잠금을 잡고 다시 본다. 잡지 못하면 다음 점검에서 본다(rule-68)
+            if ((entry.touchedAt.isBefore(cutoff) || entry.valuesOutlived(cutoff)) && entry.lock.tryLock()) {
+                try {
+                    if (entry.touchedAt.isBefore(cutoff)) {
+                        end(key, false);
+                    } else if (entry.valuesOutlived(cutoff)) {
+                        entry.wipe();
+                        entry.valuesAt = null;
+                    }
+                } finally {
+                    entry.lock.unlock();
+                }
             }
         });
         closed.values().removeIf(at -> at.isBefore(cutoff));
@@ -362,8 +352,14 @@ public class BrowserLogins {
     }
 
 
+    /** 주인의 진행 기록이다. 승인 카드의 단추와 다시 요청({@link LoginApprovals})이 잠근 뒤 쓴다. */
+    Optional<LoginEntry> entry(Long userId, UUID key) {
+        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId));
+    }
+
+
     /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. */
-    private void finish(LoginEntry entry) {
+    void finish(LoginEntry entry) {
         entry.finished = true;
         SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
         try {
@@ -451,11 +447,37 @@ public class BrowserLogins {
     }
 
 
-    private static LoginCardState state(LoginEntry entry, LoginForm form) {
+    static LoginCardState state(LoginEntry entry, LoginForm form) {
+        return state(entry, form, entry.expiredBack ? LoginApproval.expiredOnly() : null);
+    }
+
+
+    /** 이번에 읽은 승인 화면({@code approval})을 넣은 카드 상태다. 안내 글은 이 응답에만 나간다. */
+    static LoginCardState state(LoginEntry entry, LoginForm form, LoginApproval approval) {
         LoginStep step = entry.finished ? LoginStep.DONE : entry.step;
         List<String> fields = form == null ? List.of() : form.cardFields(step);
         String tab = entry.tab == null || entry.finished ? null : entry.tab.tab();
-        return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab);
+        return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval);
+    }
+
+
+    /** 판정으로 단계를 바꾸고 승인 화면을 다시 읽는다. 승인 화면을 본 뒤 로그인 칸으로 돌아왔으면 시간 지남이다(설계 「PR6 승인 화면 읽기」). */
+    LoginApproval settle(LoginEntry entry, Judged judged) {
+        if (judged.step() == LoginStep.DONE && entry.progress.submitted().isPresent()) {
+            entry.step = LoginStep.DONE;
+            finish(entry);
+            return null;
+        }
+        // 로그인 칸이 남아 있는 동안만 시간 지남이다. 화면이 다시 바뀌면 그 화면으로 판정한다
+        entry.expiredBack = entry.timedOutBack(judged.step());
+        if (!entry.expiredBack && (entry.step != LoginStep.SETTLED || judged.step() != LoginStep.UNKNOWN)) {
+            entry.step = judged.step();
+        }
+        if (entry.step != LoginStep.SETTLED) {
+            entry.forgetApproval();
+            return null;
+        }
+        return entry.show(entry.tab.tab(), entry.expiredBack ? Optional.empty() : screen.read(entry.userId, entry.tab.tab()));
     }
 
 

@@ -9,6 +9,7 @@
 | [에이전트와 스킬](agent-skill/README.md) | 구현됨 | [스펙](agent-skill/spec.md), [설계](agent-skill/design.md) |
 | [에이전트 팀](agent-team/README.md) | 구현됨 | [스펙](agent-team/spec.md), [설계](agent-team/design.md) |
 | [에이전트 도구와 실행 공간](agent-tools/README.md) | 설계까지 | [스펙](agent-tools/spec.md), [설계](agent-tools/design.md) |
+| [맡긴 일의 계획과 진행](delegated-work/README.md) | 스펙만 | [스펙](delegated-work/spec.md) |
 | [실행 기록과 한도](execution/README.md) | 구현됨 | 없음 |
 | [실행 추적](run-trace/README.md) | 일부 구현 | [스펙](run-trace/spec.md), [설계](run-trace/design.md) |
 | [서비스 개념](service-concepts/README.md) | 구현됨 | [스펙](service-concepts/spec.md), [설계](service-concepts/design.md) |
