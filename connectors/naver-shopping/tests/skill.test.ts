@@ -45,3 +45,10 @@ test("자주 산 상품은 지난 구매 내역을 먼저 찾고, 못 찾으면 
 test("그만 찾은 때와 까닭을 답에 쓰게 한다", () => {
   expect(SKILL).toContain("그만 찾은 까닭");
 });
+
+test("사겠다고 하면 상품 고르기 카드를 띄우고, 카드를 만들지 못했을 때만 주문서 준비로 이어 간다", () => {
+  expect(SKILL).toContain("사겠다고 하면 상품 고르기 카드를 띄운다");
+  expect(SKILL).toContain("상품 고르기 카드(`prepare_offer`)를 한 번 부른다");
+  expect(SKILL).toContain("그때만 주문서 준비로 이어 간다");
+  expect(MANIFEST.tools.prepare_offer).toBeDefined();
+});

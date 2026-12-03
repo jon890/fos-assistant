@@ -12,6 +12,7 @@ import {
   type ToolDeps,
 } from "./tools.ts";
 import { SEARCH_SORTS, URL_MAX } from "./urls.ts";
+import { readInTab } from "./tab.ts";
 import { takeApproval } from "./approval.ts";
 import {
   CHECKOUT_TOOL,
@@ -22,6 +23,12 @@ import {
 } from "./checkout.ts";
 import { fillCheckout, type FillDeps } from "./fill.ts";
 import {
+  OFFER_SELLERS_MAX,
+  OFFER_TOOL,
+  prepareOffer,
+  type OfferDeps,
+} from "./offer.ts";
+import {
   checkOrder,
   ORDER_CHECK_TOOL,
   type OrderCheckDeps,
@@ -30,6 +37,8 @@ import { findPurchases, PURCHASES_TOOL } from "./purchases.ts";
 
 /** 테스트가 바꿔 끼우는 탭 동작. 운영은 기본값이다. */
 export type ServerDeps = ToolDeps & {
+  /** 상품 고르기 카드의 가격비교 화면 읽기. 테스트가 바꿔 끼운다. */
+  detail?: OfferDeps["detail"];
   checkout?: CheckoutDeps;
   fill?: FillDeps;
   orders?: OrderCheckDeps;
@@ -107,6 +116,39 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
     (request) =>
       guard("prepare_checkout", () =>
         prepareCheckout(env, request, deps?.checkout),
+      ),
+  );
+  server.registerTool(
+    OFFER_TOOL,
+    {
+      description: manifest.tools.prepare_offer.description,
+      // 모양의 마지막 검사는 `checkOfferInput` 이 한다. 여기서는 SDK 가 지나치게 큰 값을 먼저 막는다.
+      inputSchema: {
+        title: z.string().max(400),
+        sellers: z
+          .array(z.string().min(1).max(URL_MAX))
+          .min(1)
+          .max(OFFER_SELLERS_MAX * 2),
+        compare_url: z.string().max(URL_MAX).nullish(),
+        last_purchase: z
+          .object({ amount_krw: z.number().int(), paid_at: z.string().max(80) })
+          .nullish(),
+        defaults: z
+          .object({
+            options: z.array(z.string().max(200)).max(OPTIONS_MAX),
+            quantity: z.number().int().min(1).max(QUANTITY_MAX),
+          })
+          .nullish(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    (input) =>
+      guard(OFFER_TOOL, () =>
+        prepareOffer(env, input, {
+          read: deps?.read ?? readInTab,
+          tab: deps?.tab,
+          detail: deps?.detail,
+        }),
       ),
   );
   server.registerTool(
