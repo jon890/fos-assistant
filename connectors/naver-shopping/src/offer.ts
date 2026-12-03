@@ -145,7 +145,11 @@ export async function prepareOffer(
       image ??= read.image_url ?? null;
       if (read.store === null || read.price_krw === null) continue;
       if (!read.naver_pay_buy) {
-        others.push({ store: read.store, price_krw: read.price_krw, url: read.url });
+        others.push({
+          store: read.store,
+          price_krw: read.price_krw,
+          url: read.url,
+        });
         continue;
       }
       title ??= read.title;

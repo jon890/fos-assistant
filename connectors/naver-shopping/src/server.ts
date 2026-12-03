@@ -139,8 +139,7 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
       },
       annotations: { readOnlyHint: true },
     },
-    (request) =>
-      guard(OFFER_TOOL, () => prepareOffer(env, request, deps)),
+    (request) => guard(OFFER_TOOL, () => prepareOffer(env, request, deps)),
   );
   server.registerTool(
     ORDER_CHECK_TOOL,

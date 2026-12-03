@@ -35,16 +35,32 @@ const product = (name: string, store: string, salePrice: number) => ({
 });
 
 const PAGES: Record<string, unknown> = {
-  [SELLER_A]: { present: true, value: product("합성 두유 24팩", "가게A", 18900) },
+  [SELLER_A]: {
+    present: true,
+    value: product("합성 두유 24팩", "가게A", 18900),
+  },
   [SELLER_B]: {
     present: true,
-    value: { ...product("합성 두유", "가게B", 17900), optionCombinations: [{ optionName1: "담백", price: 0, stockQuantity: 1 }] },
+    value: {
+      ...product("합성 두유", "가게B", 17900),
+      optionCombinations: [{ optionName1: "담백", price: 0, stockQuantity: 1 }],
+    },
   },
   [NOT_BUYABLE]: {
     present: true,
-    value: { ...product("합성 두유", "가게C", 16000), productStatusType: "SUSPENSION" },
+    value: {
+      ...product("합성 두유", "가게C", 16000),
+      productStatusType: "SUSPENSION",
+    },
   },
-  [CATALOG]: [{ nCatalogId: "7", productName: "합성 두유 묶음", lowestPrice: 15000, deliveryFee: 0 }],
+  [CATALOG]: [
+    {
+      nCatalogId: "7",
+      productName: "합성 두유 묶음",
+      lowestPrice: 15000,
+      deliveryFee: 0,
+    },
+  ],
 };
 
 function reader() {
@@ -104,7 +120,10 @@ test("판매처마다 상품 화면을 다시 읽어 가격, 옵션, 배송비�
         url: SELLER_B,
         price_krw: 17900,
         options: [
-          { name: "맛", values: [{ label: "담백", extra_krw: 0, sold_out: false }] },
+          {
+            name: "맛",
+            values: [{ label: "담백", extra_krw: 0, sold_out: false }],
+          },
         ],
         options_unknown: false,
         shipping: { fee_krw: 3000, free_over_krw: 30000 },
@@ -144,7 +163,12 @@ test("판매처 자리에 가격비교 주소나 9곳 이상이 오면 화면을
   await expect(
     prepareOffer(
       ENV,
-      { v: 1, title: "두유", sellers: [SELLER_A], defaults: { options: [], quantity: 100 } },
+      {
+        v: 1,
+        title: "두유",
+        sellers: [SELLER_A],
+        defaults: { options: [], quantity: 100 },
+      },
       deps,
     ),
   ).rejects.toMatchObject({ code: "NAVER_SHOPPING_INVALID_INPUT" });
@@ -155,7 +179,12 @@ test("읽는 시간 예산이 지나면 남은 판매처와 가격비교 화면�
   const { opened, deps } = reader();
   const offer = await prepareOffer(
     ENV,
-    { v: 1, title: "두유", sellers: [NOT_BUYABLE, SELLER_A, SELLER_B], compare_url: CATALOG },
+    {
+      v: 1,
+      title: "두유",
+      sellers: [NOT_BUYABLE, SELLER_A, SELLER_B],
+      compare_url: CATALOG,
+    },
     deps,
     -1,
   );
