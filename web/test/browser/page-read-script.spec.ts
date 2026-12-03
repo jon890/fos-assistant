@@ -90,21 +90,25 @@ test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매
 });
 
 test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식 제출은 사람에게 넘긴다", async ({ page }) => {
-  const html = '<form><button>확인</button><span role="button">계속</span></form><div role="dialog"><button>예</button><button>확인하기</button><button>완료</button><button>다음</button><button>주문하기</button><button>결제하기</button></div>';
+  const html = '<form><button>확인</button><span role="button">계속</span></form><div role="dialog"><button>예</button><button>확인하기</button><button>완료</button><button>다음</button><button>주문하기</button><button>결제하기</button><a href="#confirm" role="button">확인</a></div>';
   for (const [host, protectedHost] of [["trade.tossinvest.com", true], ["tossinvest.com.example.test", false]] as const) {
     const url = `https://${host}/`;
     await page.route(url, (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
     await page.goto(url);
     const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
     expect(rows.filter((row) => row.reason === "financial_submit").map((row) => row.label)).toEqual(
-      protectedHost ? ["확인", "계속", "예", "확인하기", "완료", "다음", "주문하기", "결제하기"] : [],
+      protectedHost ? ["확인", "계속", "예", "확인하기", "완료", "다음", "주문하기", "결제하기", "확인"] : [],
     );
     if (protectedHost) {
-      const confirmation = rows.find((row) => row.label === "확인")!;
-      const submit = SOURCE.replace("__COMMAND__", JSON.stringify({
-        ref: confirmation.ref, op: "click", kind: "button", label: "확인", allow_human: true,
-      }));
-      expect(await page.evaluate(submit)).toMatchObject({ ok: false });
+      for (const kind of ["button", "link"]) {
+        const confirmation = rows.find((row) => row.label === "확인" && row.kind === kind)!;
+        for (const allowHuman of [false, true]) {
+          const submit = SOURCE.replace("__COMMAND__", JSON.stringify({
+            ref: confirmation.ref, op: "click", kind, label: "확인", allow_human: allowHuman,
+          }));
+          expect(await page.evaluate(submit)).toMatchObject({ ok: false });
+        }
+      }
     }
   }
 });

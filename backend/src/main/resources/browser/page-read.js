@@ -89,7 +89,7 @@
       if (type === "password" || SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") || SECRET_LABEL.test(label)) return "secret";
       return null;
     }
-    if (kind === "button" && financialSubmission(el, label)) return "financial_submit";
+    if ((kind === "button" || kind === "link") && financialSubmission(el, label)) return "financial_submit";
     // 결제나 주문 단추처럼 보이는 링크도 사람에게 넘긴다.
     return (kind === "button" || kind === "link") && PAYMENT_LABEL.test(label) ? "payment" : null;
   };
