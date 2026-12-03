@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -38,6 +38,8 @@ export function ProductOfferCard({
   const snapshot = offer.snapshot;
   const [choice, setChoice] = useState(() => initialChoice(snapshot));
   const [sending, setSending] = useState(false);
+  /** 다시 그리기 전에 온 두 번째 누름도 막는다. 같은 카드로 고르기를 두 번 보내지 않는다 */
+  const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const now = useNow(offer);
   const expired = offerExpired(offer, now);
@@ -45,14 +47,17 @@ export function ProductOfferCard({
   const groups = mergedGroups(snapshot.sellers);
 
   async function send(action: () => ReturnType<typeof cancelProductOffer>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSending(true);
     setError(null);
     const result = await action();
+    inFlight.current = false;
     setSending(false);
     if (result.ok) return onChanged(result.data);
+    // 이미 고르거나 끝난 카드면 문구 없이 지금 상태를 다시 읽는다.
+    if (result.code === "PRODUCT_OFFER_NOT_OPEN") return onChanged(null);
     setError(result.message);
-    // 이미 끝난 카드면 지금 상태를 다시 읽는다.
-    if (result.code === "PRODUCT_OFFER_NOT_OPEN") onChanged(null);
   }
 
   const status = expired
