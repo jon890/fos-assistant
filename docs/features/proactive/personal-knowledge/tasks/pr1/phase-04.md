@@ -16,7 +16,7 @@ Control Plane MCP 에 두 도구를 더하고, 기억 지침에 개인 지식 �
 
 - 도구 등록은 `McpToolCatalog`(정의), `McpController`(이름과 처리, 살펴보기 트리 판정)를 따른다. 인자 검사는 `McpTaskCalls` 처럼 presentation 의 `McpKnowledgeCalls` 가 한다.
 - fos-ctx 의 `REQUIRED_TOOLS` 에는 넣지 않는다. 서버가 서명 없는 호출을 거절한다(`memory_forget` 과 같다).
-- 사건 실행과 브리핑 트리는 `McpController` 의 살펴보기 판정만 본다. `EventToolGuard` 는 플러그인 도구를 본다.
+- 사건 실행과 브리핑 트리에서는 fos-ctx 의 `tool_guard` 가 안전 목록 밖의 모든 도구를 `EventToolGuard` 에 묻고, 그 판정이 사건과 브리핑 트리면 도구 이름과 상관없이 막는다. 그래서 두 도구도 그 트리에서 막히고 이 PR 은 그 판정을 고치지 않는다. 그 트리의 지식 제안은 PR2 가 다룬다.
 
 ## 의도 메모
 
@@ -47,6 +47,8 @@ Control Plane MCP 에 두 도구를 더하고, 기억 지침에 개인 지식 �
 - `knowledge_archive` 바로 보관과 보관 제안.
 - `memory_read` 가 링크를 풀고, 다른 사용자의 같은 key 는 풀지 않는다.
 - 실행 사건에 도구 인자가 남지 않는다(`HermesRunEventStream` 판정 단위 테스트).
+- 형식이 틀린 `document_key`, 상한을 넘는 제목과 본문은 인자 오류다. 도구 인자에 `collection` 이나 범위가 있으면 인자 오류이고, 만든 문서는 늘 `USER` 범위의 `knowledge` 다.
+- 보관한 문서를 `memory_read` 로 읽으면 읽을 수 없다는 응답이다.
 
 ## 검증
 

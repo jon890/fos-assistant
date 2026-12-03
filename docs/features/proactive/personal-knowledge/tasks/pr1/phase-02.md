@@ -35,6 +35,7 @@
 - `MemoryService.create` 가 `knowledge` 면 `VALIDATION_FAILED`.
 - `McpMemoryRemember.remember` 가 `collection = knowledge` 면 "지식은 knowledge_write 로 남긴다" 결과 글로 거절한다.
 - `MemoryService.requireOwnDocument` 가 `ACCEPTED` 이고 대체되지 않은 문서만 받고, `documentsOf` 도 같은 조건으로 고른다.
+- `MemoryService.proposalsOf` 는 `MEMORY` 항목만 낸다. 가만 배포된 동안 지식 문서 제안이 지금 화면의 판정 카드에 올라 `/memory` 에서 찾지 못하는 길이 생기지 않게 한다. 가에서 문서 제안을 받아들이는 길은 답 아래 카드뿐이다. 나 PR 이 검토 절과 함께 넓힌다.
 
 ### 3. 테스트 `backend/src/test/java/com/bifos/assistant/memory/KnowledgeCollectionTest.java`
 
@@ -42,6 +43,8 @@
 - 관리자 `replace` 가 `knowledge` 를 붙이거나 떼지 않고 기록을 남기지 않는다.
 - `MemoryService.create` 의 `GROUP`, `USER` 지식 거절. `memory_remember` 의 `knowledge` 거절은 phase 04 의 도구 테스트가 본다.
 - 예산을 넘긴 지식 문서가 빠진 항목으로 세어진다.
+- 다른 사용자의 지식 문서와 문서 제안을 `documentFor` 로 읽으면 `MEMORY_NOT_FOUND` 이고, `memory_search` 와 `memory_read` 는 그 문서를 내지 않는다.
+- `proposalsOf` 에 문서 제안이 없다.
 
 ## 검증
 
