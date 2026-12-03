@@ -230,7 +230,9 @@ export function createBindings(state: FakeHermesState) {
       return;
     }
     const extra = Object.keys(bind).filter((key) => !["vault", "guard", "cycle"].includes(key));
-    if (typeof bind.vault !== "string" || extra.length > 1
+    // 실제 plugin 처럼 `cycle` 은 "off" 만 받는다.
+    const cycle = (bind as { cycle?: unknown }).cycle;
+    if (typeof bind.vault !== "string" || extra.length > 1 || (cycle !== undefined && cycle !== "off")
         || (extra.length === 1 && !["values_url", "values", "relay_url"].includes(extra[0]!))) {
       send(response, 400, { error: "invalid connector request" });
       return;
