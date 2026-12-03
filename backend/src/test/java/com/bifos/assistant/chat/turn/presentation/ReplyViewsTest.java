@@ -49,4 +49,11 @@ class ReplyViewsTest {
         assertThat(ReplyViews.excerpt(broken)).isEqualTo("결론.\n" + "가".repeat(61));
         assertThat(ReplyViews.excerpt("결론.\n<result title=\" \">\n<item>항목</item>\n</result>\n뒤 글")).isEqualTo("결론.\n뒤 글");
     }
+
+
+    @Test
+    @DisplayName("같은 이름의 속성이 두 번이면 웹과 같이 마지막 값을 제목으로 쓴다")
+    void usesLastDuplicateAttribute() {
+        assertThat(ReplyViews.excerpt("<result title=\"앞\" title=\"뒤\">\n<item>항목</item>\n</result>")).isEqualTo("뒤");
+    }
 }

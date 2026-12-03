@@ -85,3 +85,7 @@ test("결과 블록이 어긋나도 제목 속성을 자르지 않고 쓰며, �
   assert.equal(excerptOf(broken), `결론.\n${"가".repeat(61)}`);
   assert.equal(excerptOf('결론.\n<result title=" ">\n<item>항목</item>\n</result>\n뒤 글'), "결론.\n뒤 글");
 });
+
+test("같은 이름의 속성이 두 번이면 서버와 같이 마지막 값을 제목으로 쓴다", () => {
+  assert.equal(excerptOf('<result title="앞" title="뒤">\n<item>항목</item>\n</result>'), "뒤");
+});

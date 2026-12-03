@@ -140,16 +140,20 @@ final class ReplyViews {
     }
 
 
-    /** 속성 값이다. 비었으면 null 이다. */
+    /** 속성 값이다. 비었으면 null 이다. 같은 이름이 두 번이면 웹의 {@code readAttributes} 처럼 마지막 값을 쓴다. */
     private static String attribute(String source, String name) {
         Matcher attribute = ATTRIBUTE.matcher(source);
+        String found = null;
         while (attribute.find()) {
             if (attribute.group(1).equals(name)) {
-                String value = unescape(attribute.group(2)).strip();
-                return value.isEmpty() ? null : value;
+                found = attribute.group(2);
             }
         }
-        return null;
+        if (found == null) {
+            return null;
+        }
+        String value = unescape(found).strip();
+        return value.isEmpty() ? null : value;
     }
 
 
