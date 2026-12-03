@@ -50,7 +50,7 @@ test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 「대화」 �
   await expect(page.getByTestId("user-message")).toHaveCount(0);
   // 대화방은 넓은 화면 머리 줄에 기본 비서의 이름표 대신 상태 줄 자리를 둔다(chat-service-connection spec REQ13). 휴대폰은 위 막대가 앱 이름을 보인다.
   if (testInfo.project.name === "mobile")
-    await expect(page.getByRole("banner").getByTestId("top-bar-title")).not.toHaveText("검사용 비서");
+    await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("검사용 비서");
   else {
     await expect(page.getByTestId("conversation-status")).toHaveCount(1);
     await expect(page.getByRole("main").getByTestId("agent-badge")).toHaveCount(0);

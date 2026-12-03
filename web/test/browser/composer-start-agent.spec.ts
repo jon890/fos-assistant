@@ -59,7 +59,9 @@ test("비어 있는 기본 대화는 휴대폰 위 막대에 앱 이름을 보�
   await waitForStartComposer(page);
 
   if (testInfo.project.name === "mobile") {
-    await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("브라우저 비서");
+    // 기본 대화의 위 막대는 에이전트 이름 대신 비서 얼굴과 앱 이름이다(warm-companion spec REQ9).
+    await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("검사용 비서");
+    await expect(page.getByRole("banner").getByTestId("assistant-face")).toBeVisible();
     // 휴대폰의 기본 대화에는 머리 줄이 없다.
     await expect(page.getByRole("main").getByTestId("agent-badge")).toBeHidden();
   } else {
@@ -82,7 +84,7 @@ test("새 대화에서 보내면 기본 비서의 대화가 시작되고 넓은 
 
   // 메시지가 있는 기본 대화는 머리 줄에 이름표도 목록을 여는 단추도 없다(app-shell 스펙의 REQ10, chat-service-connection 스펙의 REQ13).
   if (testInfo.project.name === "mobile") {
-    await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("브라우저 비서");
+    await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("검사용 비서");
   } else {
     await expect(page.getByRole("main").getByTitle("브라우저 비서")).toBeHidden();
     await expect(page.getByRole("main").getByTestId("agent-badge")).toBeHidden();

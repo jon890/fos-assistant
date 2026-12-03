@@ -46,14 +46,14 @@
 
 ### 5. 기존 테스트의 위 막대 제목
 
-- `web/test/browser/shell.spec.ts` 와 `web/test/browser/agent-team-room.spec.ts` 의 휴대폰 위 막대 제목 단언을 앱 이름("검사용 비서")과 얼굴이 보이는 것으로 바꾼다.
+- `web/test/browser/shell.spec.ts`, `web/test/browser/agent-team-room.spec.ts`, `web/test/browser/composer-start-agent.spec.ts` 의 휴대폰 위 막대 제목 단언을 앱 이름("검사용 비서")과 얼굴이 보이는 것으로 바꾼다.
 
 ## 검증
 
 ```bash
 cd web && pnpm typecheck
 cd web && pnpm lint
-cd web && HEAVY_SLOTS=2 orch slot heavy -- pnpm test:browser test/browser/shell.spec.ts test/browser/agent-team-room.spec.ts test/browser/nav.spec.ts test/browser/mobile-composer.spec.ts
+cd web && HEAVY_SLOTS=2 orch slot heavy -- pnpm test:browser test/browser/shell.spec.ts test/browser/agent-team-room.spec.ts test/browser/nav.spec.ts test/browser/mobile-composer.spec.ts test/browser/composer-start-agent.spec.ts
 ```
 
 ## 변경 파일
@@ -67,3 +67,4 @@ cd web && HEAVY_SLOTS=2 orch slot heavy -- pnpm test:browser test/browser/shell.
 | `web/src/components/chat/composer.tsx` | 수정 |
 | `web/test/browser/shell.spec.ts` | 수정 |
 | `web/test/browser/agent-team-room.spec.ts` | 수정 |
+| `web/test/browser/composer-start-agent.spec.ts` | 수정 |
