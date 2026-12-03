@@ -73,7 +73,13 @@ test("옮긴 줄은 첫 줄과 「펼쳐 보기」 로, 알림 줄은 갈 곳 �
         line(base, first + 1, "USER", "오늘 뉴스를 정리해 줘"),
         line(base, first + 2, "ASSISTANT", "[SILENT]"),
         ...turns,
-        line(base, 9_000_000_010, "SYSTEM", "[옮긴 결과] 「Gmail 담당」 이 새 메일을 살펴봤어요\n\n**새 메일 둘**이 왔어요"),
+        line(
+          base,
+          9_000_000_010,
+          "SYSTEM",
+          // 본문의 결과 블록은 답과 같은 결과 카드로 그린다(warm-companion 설계 "결과 블록(PR3)").
+          '[옮긴 결과] 「Gmail 담당」 이 새 메일을 살펴봤어요\n\n**새 메일 둘**이 왔어요\n\n<result title="새 메일">\n<item emoji="📧" note="오늘 오전">학교 알림</item>\n</result>',
+        ),
         line(base, 9_000_000_011, "SYSTEM", "Gmail 다시 연결이 필요해요", {
           notice: { kind: "CONNECTOR_RECONNECT_REQUIRED", targetType: "CONNECTIONS", targetId: null },
         }),
@@ -91,6 +97,9 @@ test("옮긴 줄은 첫 줄과 「펼쳐 보기」 로, 알림 줄은 갈 곳 �
   await expect(transfer.getByText("새 메일 둘")).toBeHidden();
   await transfer.getByText("펼쳐 보기").click();
   await expect(transfer.locator("strong", { hasText: "새 메일 둘" })).toBeVisible();
+  await expect(transfer.getByTestId("result-card")).toHaveAttribute("data-layout", "lines");
+  await expect(transfer.getByTestId("result-card")).toContainText("학교 알림");
+  await expect(transfer).not.toContainText("<result");
   await transfer.getByTestId("room-transfer-reply").click();
   await expect(page.getByTestId("reply-chip")).toContainText("「Gmail 담당」 이 새 메일을 살펴봤어요");
 

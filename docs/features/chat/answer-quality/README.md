@@ -4,7 +4,7 @@
 
 최신 정보를 검색해 확인하고 출처를 붙여 답하게 하는 지침과, 답변 품질을 운영에서 재는 평가를 다룬다.
 
-covers: `backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/src/main/resources/quality/bundles/answer-quality.json`
+covers: `backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/src/main/resources/quality/bundles/answer-quality.json`
 
 요구와 결정은 스펙 [`answer-quality/spec.md`](spec.md), 구조는 설계 [`answer-quality/design.md`](design.md)가 갖는다.
 지금은 지침과 평가까지 들어갔다. 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하기로 했다. 출처 문항이 기준에 아직 모자라 PR1 은 끝나지 않았고, 「깊이 조사」 와 조사 진행 표시, 맥락과 기억은 뒤 PR 이 한다.
@@ -38,9 +38,11 @@ Control Plane 이 실행마다 넣는 공통 답변 지침에 「최신 정보�
 
 대화 turn 의 범위는 `TurnIntent.scope` 가, 자식 실행의 범위는 `AgentRunner` 가 트리의 루트 실행으로 정한다. 루트 줄을 찾지 못하면 대화로 본다.
 
+**"정리된 결과" 절은 범위와 관계없이 모든 실행에 든다.** "답변 형식" 바로 뒤에 두고, 가져온 기록을 세고 더하는 답(결제, 지출 내역)과 아침 브리핑이 표 대신 결론 문장 뒤에 정리된 결과 블록(`<result>`)을 두게 한다. 답변 형식의 표 줄에도 이 예외가 있다. 살펴보기가 답 끝에 두는 JSON 결과 블록(`<fos-check-result>`)과 다른 것임을 함께 적는다. 글의 원본은 `ResultBlockInstructions` 이고 요구와 결정은 [따뜻한 동반자 스펙](../warm-companion/spec.md) 의 REQ7, DECISION19 와 [ADR-20261203 / result-block](../../../adr/ADR-20261203-result-block.md) 이 갖는다.
+
 **「도구가 실패했을 때」 절은 범위와 관계없이 모든 실행에 든다.** 「도구 호출」 과 「승인 카드」 사이에 두고, 도구 한 번이 실패했을 때 다른 방법을 정한 횟수까지 해 본 뒤에만 묻게 한다. 글의 원본은 `ToolFailureInstructions` 이고 요구와 결정은 [도구 실패 뒤 다른 방법 스펙](../../agent/tool-fallback/spec.md) 이 갖는다.
 
-**서비스 개념 목록은 범위와 관계없이 모든 실행에 든다.** 답변 형식, 도구 호출, 도구가 실패했을 때, 승인 카드 지침 바로 뒤, 범위마다 다른 절 앞에 둔다. 글의 원본은 `ServiceConceptsInstructions` 이고 요구와 결정은 [서비스 개념 스펙](../../agent/service-concepts/spec.md) 이 갖는다.
+**서비스 개념 목록은 범위와 관계없이 모든 실행에 든다.** 답변 형식, 정리된 결과, 도구 호출, 도구가 실패했을 때, 승인 카드 지침 바로 뒤, 범위마다 다른 절 앞에 둔다. 글의 원본은 `ServiceConceptsInstructions` 이고 요구와 결정은 [서비스 개념 스펙](../../agent/service-concepts/spec.md) 이 갖는다.
 
 **절은 에이전트에 검색 도구가 켜졌는지로 나눠 넣지 않는다.** 켜진 toolset 은 Hermes 만 알아, 나누려면 답마다 Hermes 조회가 하나 더 든다.
 그래서 한 벌의 글이 「`web_search` 도구가 있으면」 과 「없으면」 을 함께 말한다. 플러그인이나 브라우저로 그 실행에서 확인한 사실에는 「확인하지 못했다」 를 붙이지 않게 한다.

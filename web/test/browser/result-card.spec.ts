@@ -1,0 +1,119 @@
+import type { Locator, Page, TestInfo } from "@playwright/test";
+import {
+  RESULT_FOLDED_PROBE,
+  RESULT_LINES_PROBE,
+  RESULT_RECEIPT_PROBE,
+} from "../../../test/e2e/fake-hermes.ts";
+import { contrast, readDrawnPair } from "./color.ts";
+import { expect, test } from "./fixtures.ts";
+
+// 답 안의 정리된 결과 블록을 카드로 그리는지 본다(docs/features/chat/warm-companion/spec.md REQ7, REQ8).
+
+/** 가짜 Hermes 에 글을 보내고 답이 끝나 복사 단추가 보일 때까지 기다린 뒤 결과 카드를 돌려준다. */
+async function ask(page: Page, probe: string): Promise<Locator> {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/new");
+  await page.getByRole("textbox", { name: "메시지" }).fill(probe);
+  await page.getByRole("button", { name: "보내기", exact: true }).click();
+  const answer = page.getByTestId("assistant-message").last();
+  await expect(answer.getByRole("button", { name: "답 복사", exact: true })).toBeVisible();
+  return answer.getByTestId("result-card");
+}
+
+test("결제 내역 답은 결론 문장과 합계가 큰 영수증 카드로 보인다", async ({ page }, testInfo) => {
+  const card = await ask(page, RESULT_RECEIPT_PROBE);
+  const answer = page.getByTestId("assistant-message").last();
+
+  await expect(answer).toContainText("이번 달 올리브영에서 47,800원 썼어요.");
+  await expect(card).toHaveAttribute("data-layout", "receipt");
+  await expect(card.getByTestId("result-item")).toHaveCount(3);
+  await expect(card.getByTestId("result-total")).toHaveText("47,800원");
+  await expect(card.getByText("합계", { exact: true })).toBeVisible();
+  await expect(card.getByTestId("result-delta")).toContainText("+12,300원");
+  await expect(card.getByTestId("result-delta")).toContainText("지난달 대비");
+  await expect(card.getByTestId("result-item").first()).toContainText("올리브영 강남점");
+  await expect(card.getByTestId("result-item").first()).toContainText("23,400원");
+  // 태그가 글자로 새지 않는다.
+  await expect(answer).not.toContainText("<result");
+  await expect(answer).not.toContainText("<item");
+
+  await expectReadable(page, [card.getByRole("heading"), card.getByTestId("result-delta"), card.getByText("11월 3일")]);
+  await shoot(page, card, testInfo, "receipt");
+});
+
+test("값이 있는 항목이 여섯을 넘으면 결론 금액과 접힌 내역으로 보이고 누르면 펼쳐진다", async ({ page }, testInfo) => {
+  const card = await ask(page, RESULT_FOLDED_PROBE);
+
+  await expect(card).toHaveAttribute("data-layout", "folded");
+  await expect(card.getByTestId("result-total")).toHaveText("132,600원");
+  await expect(card.getByTestId("result-total")).toBeVisible();
+  const toggle = card.getByTestId("result-toggle");
+  await expect(toggle).toHaveText(/내역 7건/);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(card.getByTestId("result-item").first()).toBeHidden();
+  const box = await toggle.boundingBox();
+  expect(box!.height, "내역 단추 높이").toBeGreaterThanOrEqual(44);
+  await shoot(page, card, testInfo, "folded");
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(card.getByTestId("result-item")).toHaveCount(7);
+  for (const item of await card.getByTestId("result-item").all()) await expect(item).toBeVisible();
+  await expect(card.getByTestId("result-total")).toBeVisible();
+  await shoot(page, card, testInfo, "folded-open");
+});
+
+test("아침 브리핑 모양의 답은 이모지와 한 문장의 줄 목록 카드로 보인다", async ({ page }, testInfo) => {
+  const card = await ask(page, RESULT_LINES_PROBE);
+
+  await expect(page.getByTestId("assistant-message").last()).toContainText("좋은 아침이에요.");
+  await expect(card).toHaveAttribute("data-layout", "lines");
+  await expect(card.getByTestId("result-item")).toHaveCount(3);
+  await expect(card.getByTestId("result-item").first()).toContainText("💳");
+  await expect(card.getByTestId("result-item").first()).toContainText("가계부");
+  await expect(card.getByTestId("result-item").first()).toContainText("어제 카드 결제가 평소보다 많아");
+  await expect(card.getByTestId("result-total")).toHaveCount(0);
+  await expect(card.getByTestId("result-toggle")).toHaveCount(0);
+
+  await expectReadable(page, [card.getByRole("heading"), card.getByText("오후에 비 소식이 있어 우산을 챙기세요")]);
+  await shoot(page, card, testInfo, "lines");
+});
+
+/** 두 밝기에서 글자가 그려진 바탕과 4.5:1 이상이다(스펙 REQ2). 색 값을 박지 않고 그려진 색으로 계산한다. */
+async function expectReadable(page: Page, texts: Locator[]) {
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    for (const text of texts) {
+      const { color, background } = await readDrawnPair(text);
+      expect(contrast(color, background), `${theme}: 글자 ${color} / 바탕 ${background}`).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  await setTheme(page, "light");
+}
+
+async function setTheme(page: Page, theme: "light" | "dark") {
+  await page.evaluate((dark) => {
+    document.documentElement.classList.toggle("dark", dark);
+    for (const element of document.querySelectorAll("*")) (element as HTMLElement).style.transition = "none";
+  }, theme === "dark");
+}
+
+/** 두 폭과 두 밝기에서 카드를 찍어 `warm-` 사진으로 남긴다(warm-companion 설계 "스크린샷 기준"). */
+async function shoot(page: Page, card: Locator, testInfo: TestInfo, name: string) {
+  await page.mouse.move(0, 0);
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ["light", "dark"] as const) {
+      await setTheme(page, theme);
+      await expect(card).toBeVisible();
+      await expect(async () => {
+        await card.screenshot({
+          path: testInfo.outputPath(`warm-result-${name}-${width}-${theme}.png`),
+          animations: "disabled",
+        });
+      }).toPass();
+    }
+  }
+  await setTheme(page, "light");
+  await page.setViewportSize({ width: 360, height: 780 });
+}
