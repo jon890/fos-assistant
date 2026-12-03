@@ -20,6 +20,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.testsupport.MysqlCase;
 import java.util.UUID;
 import java.util.Map;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +45,10 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
 
     @Autowired
     TextCipher cipher;
+    @Autowired
+    ConnectorActionResultSource resultSource;
+    @Autowired
+    ConnectorFinancialSummaries summaries;
 
 
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
@@ -210,6 +215,13 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
         var requested = request();
         var result = approval.approve(user, requested.actionId());
         assertThat(result.status()).isEqualTo(ActionStatus.UNKNOWN);
+        if ("400-unknown".equals(mode)) {
+            var stored = action(requested);
+            assertThat(stored.resultText()).contains("TOSSINVEST_OUTCOME_UNKNOWN", "bad-request");
+            assertThat(resultSource.resultsFor(stored.conversationId(), user.id(), List.of(requested.actionId().toString())))
+                .singleElement().satisfies(delivery -> assertThat(delivery.input())
+                    .contains("<external-data>", "bad-request", "</external-data>"));
+        }
         assertThat(contents.findById(action(requested).id()).orElseThrow().consumedAt()).isNotNull();
         assertThat(counters().path("financial").intValue()).isEqualTo(1);
         assertThat(counters().path("execute").intValue()).isEqualTo(1);
@@ -227,6 +239,31 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
         assertThat(approval.approve(user, requested.actionId()).status()).isEqualTo(ActionStatus.FAILED);
         assertThat(counters().path("financial").intValue()).isEqualTo(1);
         assertThat(counters().path("execute").intValue()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("고액 거절 이유를 외부 글로 전하고 같은 주문의 새 카드에 고액 동의를 표시한다")
+    void highValueRejectionAllowsNewApprovalWithVisibleConsent() {
+        configureMode("high-value");
+        var request = request();
+        assertThat(approval.approve(user, request.actionId()).status()).isEqualTo(ActionStatus.FAILED);
+        var rejected = action(request);
+        assertThat(rejected.resultText()).contains("TOSSINVEST_ORDER_REJECTED", "confirm-high-value-required");
+        assertThat(resultSource.resultsFor(rejected.conversationId(), user.id(), List.of(request.actionId().toString())))
+            .singleElement().satisfies(delivery -> {
+                assertThat(delivery.input()).contains("<external-data>", "고액 동의가 필요해요", "</external-data>");
+                assertThat(delivery.notice()).doesNotContain("고액 동의가 필요해요");
+            });
+        var consent = ((ObjectNode)JSON.readTree(ARGS)).put("confirmHighValueOrder", true);
+        var next = producer.request(profile, session, session, UUID.randomUUID().toString(),
+            "mcp__tossinvest__create_order", "create_order", consent.toString());
+        assertThat(summaries.displays(user, List.of(next.actionId())).get(next.actionId()).notices())
+            .anySatisfy(notice -> assertThat(notice.text()).contains("1억원 이상 주문 동의"));
+        assertThat(counters().path("financial").intValue()).isEqualTo(1);
+        configureMode("ok");
+        assertThat(approval.approve(user, next.actionId()).status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(JSON.readTree(sent.argsJson()).path("confirmHighValueOrder").booleanValue()).isTrue();
     }
 
 

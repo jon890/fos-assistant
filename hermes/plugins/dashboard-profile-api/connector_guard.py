@@ -59,9 +59,14 @@ def _guard_manifest(manifest, declared):
     if guard is None:
         return manifest
     if (declared["schema"] != 2 or not isinstance(guard, dict)
-            or set(guard) - {"kinds", "navigation", "offer_tool"} != {"protocol", "prepare_tool", "scope_fields", "operations"}
+            or set(guard) - {"kinds", "navigation", "offer_tool", "consent_args"} != {"protocol", "prepare_tool", "scope_fields", "operations"}
             or guard["protocol"] != PROTOCOL):
         raise ValueError("지원하지 않는 보호 선언이다")
+    consent = guard.get("consent_args", [])
+    if (not isinstance(consent, list) or len(consent) > 4
+            or any(not isinstance(arg, str) or not IDENTIFIER.fullmatch(arg) for arg in consent)
+            or len(set(consent)) != len(consent)):
+        raise ValueError("consent_args 는 중복 없는 실행 인자 이름이다")
     policies = manifest["tools"]
     prepare = guard["prepare_tool"]
     if not isinstance(prepare, str) or policies.get(prepare, {}).get("risk") != "READ" or policies[prepare]["approval"] != "none":

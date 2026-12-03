@@ -44,6 +44,12 @@ public record ProviderCredential(
     }
 
 
+    /** 지우는 중으로 바꾼 항목이다. 암호문을 비우고 나머지는 그대로 둔다. */
+    public ProviderCredential removing() {
+        return new ProviderCredential(provider, null, null, prefix, savedAt, revision, CredentialState.REMOVING, rejectedNoticeAt, expiryNoticeAt);
+    }
+
+
     @Override
     public String toString() {
         return "ProviderCredential[provider=" + provider + ", state=" + state + ", revision=" + revision + "]";

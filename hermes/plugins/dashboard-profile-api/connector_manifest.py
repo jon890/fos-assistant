@@ -371,8 +371,8 @@ def _connector_catalog_response(include_standard: bool = False):
           "owner_browser_login_url": manifest["owner_browser_login_url"], **_catalog_remote(manifest),
           "single_binding": manifest["single_binding"], "skills": sorted(manifest["skills"]),
           **({"owned_sites": manifest["catalog_owned_sites"]} if manifest["catalog_owned_sites"] else {}), **_catalog_agent_skills(manifest),
-          # 결과를 모르는 코드와 그 재시도 식별자 칸 이름이다. Control Plane 이 504 본문을 이 선언과 대조한다
-          # (ADR-20261013 unknown-retry-key). `retry_key` 를 선언하지 않은 코드는 null 이다.
+          **({"upstream_errors": upstream} if (upstream := [code for code, contract in manifest["error_contracts"].items()
+                                                           if contract.get("upstream")]) else {}),
           "unknown_errors": {code: (manifest["error_contracts"].get(code) or {}).get("retry_key")
                              for code, word in sorted(manifest["errors"].items()) if word == OUTCOME_UNKNOWN},
           # `ask` 일 때만 싣는다. 이 칸을 모르는 옛 Control Plane 은 선언하지 않은 도구를 지금처럼 거절한다(rule-66).

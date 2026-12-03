@@ -70,7 +70,7 @@ final class ConnectorCatalogDecoder {
             item.get("execution_guard"),
             text(item, "execution_guard_manifest_sha256"),
             ConnectorSnapshotDeclaration.read(item.get("snapshot"), readable ? ConnectorCatalogTools.read(tools) : List.of()),
-            ConnectorUnknownErrors.read(item.get("unknown_errors")),
+            ConnectorUnknownErrors.read(item.get("unknown_errors")).withUpstreamCodes(item.get("upstream_errors")),
             readable && schema(schema) == SCHEMA_DECLARING ? defaultToolPolicy(item) : null,
             ConnectorEventWatch.read(item.get("event_watch")),
             oauth(item, fields, standard),

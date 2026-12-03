@@ -46,6 +46,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
+import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -77,6 +78,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -230,13 +232,12 @@ class ConnectorHandoffEndpointTest {
         assertThat(row.get("HANDOFF_TAB")).isEqualTo("TAB1");
         assertThat(row.get("HANDOFF_AT")).isNotNull();
         assertThat(row.get("HANDOFF_CLOSED_AT")).isNull();
-        List<Map<String, Object>> sent = jdbc.queryForList("SELECT kind, title, body, read_at FROM notification");
-        assertThat(sent).hasSize(1);
-        assertThat(sent.get(0).get("KIND")).isEqualTo("HANDOFF_REQUESTED");
-        assertThat(sent.get(0).get("TITLE")).isEqualTo("「내 브라우저」에서 로그인해 주세요");
-        assertThat(sent.get(0).get("BODY")).isEqualTo("「네이버 쇼핑」");
         UUID actionId = handoffs.open(user(), conversation.id()).getFirst().handoffId();
+        // 제목과 본문은 암호문으로 저장되므로 저장소로 읽어 푼 글을 본다(ADR-20261008 / data-encryption).
         assertThat(notifications.findAll()).singleElement().satisfies(notification -> {
+            assertThat(notification.kind().name()).isEqualTo("HANDOFF_REQUESTED");
+            assertThat(notification.title()).isEqualTo("「내 브라우저」에서 로그인해 주세요");
+            assertThat(notification.body()).isEqualTo("「네이버 쇼핑」");
             assertThat(notification.targetType()).isEqualTo(NotificationTargetType.CONVERSATION);
             assertThat(notification.targetPublicId()).isEqualTo(conversation.publicId());
             assertThat(notification.sourcePublicId()).isEqualTo(actionId);
@@ -268,7 +269,7 @@ class ConnectorHandoffEndpointTest {
 
         assertThat(jdbc.queryForList("SELECT handoff_need FROM connector_action ORDER BY id", String.class))
             .containsExactly("BOT_CHECK", "UNEXPECTED_PAGE");
-        assertThat(jdbc.queryForList("SELECT title FROM notification ORDER BY id", String.class))
+        assertThat(notifications.findAll(Sort.by("id"))).extracting(Notification::title)
             .containsExactly("「내 브라우저」에서 자동 접속 확인을 풀어 주세요", "「내 브라우저」에서 화면을 확인해 주세요");
         assertThat(handoffs.open(user(), conversation.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.BOT_CHECK);
         assertThat(handoffs.open(user(), other.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.UNEXPECTED_PAGE);
