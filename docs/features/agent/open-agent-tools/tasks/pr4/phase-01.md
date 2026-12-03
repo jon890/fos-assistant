@@ -102,3 +102,6 @@ node scripts/dev/check-local.ts --fast
 | `web/test/browser/page-read-script.spec.ts` | 수정 |
 | `web/test/node/connector-tools.test.ts` | 수정 |
 | `web/test/unit/connector-tool-label.test.ts` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/action/domain/ConnectorAction.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserToolAccess.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/proactive/check/application/BrowserStartPolicy.java` | 수정 |

@@ -25,7 +25,7 @@
   const SECRET_AUTOCOMPLETE = /current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp/i;
   // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
   const SECRET_LABEL = /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
-  const PAYMENT_LABEL = /결제|구매|주문|송금|이체|매수|매도|충전|checkout|\bpay\b|buy|purchase|place order/i;
+  const PAYMENT_LABEL = /결제|구매|주문|송금|이체|매수|매도|주식|매매|충전|checkout|\bpay\b|buy|purchase|\border\b|\bsell\b|\btrade\b/i;
   const visible = (el) => {
     const box = el.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) return false;

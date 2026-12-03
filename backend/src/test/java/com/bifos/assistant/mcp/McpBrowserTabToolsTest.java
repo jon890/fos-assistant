@@ -233,12 +233,13 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @Test
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = CheckTrigger.class, names = {"MANUAL", "EVENT", "BRIEFING"})
     @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 탭을 읽고 열고 닫고 누르지만, 꺼진 브라우저는 켜지 않는다")
-    void checkTreeAcceptsBrowserTools() throws Exception {
+    void checkTreeAcceptsBrowserTools(CheckTrigger trigger) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);
-        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), trigger, trigger != CheckTrigger.MANUAL, Instant.now());
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         try {
@@ -256,9 +257,10 @@ class McpBrowserTabToolsTest {
             JsonNode clicked = call("browser_page_click", click("TAB1", "e1"));
             assertThat(isError(clicked)).as(text(clicked)).isFalse();
             JsonNode typing = call("browser_page_act", act("TAB1", "e3", "type", "검색어"));
-            assertThat(isError(typing)).as(text(typing)).isFalse();
+            assertThat(isError(typing)).as(text(typing)).isTrue();
+            assertThat(text(typing)).contains("read_only_run");
             assertThat(actions.findAll()).isEmpty();
-            assertThat(cdp.inserted).containsExactly("검색어");
+            assertThat(cdp.inserted).isEmpty();
         } finally {
             checks.delete(saved);
         }

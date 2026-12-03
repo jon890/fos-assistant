@@ -97,10 +97,10 @@ test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다", async (
 });
 
 test("탈퇴와 해지와 계정 설정은 조작할 수 있고 매수와 매도는 사람에게 넘긴다", async ({ page }) => {
-  await page.setContent(`<button>계정 변경</button><button>회원 탈퇴</button><button>구독 해지</button><button>매수</button><button>매도</button>`);
+  await page.setContent(`<button>계정 변경</button><button>회원 탈퇴</button><button>구독 해지</button><button>매수</button><button>매도</button><button>Sell</button><button>Submit Order</button><button>Trade</button><button>주식 매매</button>`);
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
-  expect(rows.filter((row) => row.human_only).map((row) => row.label)).toEqual(["매수", "매도"]);
+  expect(rows.filter((row) => row.human_only).map((row) => row.label)).toEqual(["매수", "매도", "Sell", "Submit Order", "Trade", "주식 매매"]);
 });
 
 test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다", async ({ page }) => {

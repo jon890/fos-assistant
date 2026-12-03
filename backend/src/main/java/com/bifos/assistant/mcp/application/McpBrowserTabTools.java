@@ -170,6 +170,10 @@ public class McpBrowserTabTools {
 
 
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff) {
+        if (access.writeBlocked(caller)) {
+            return McpToolService.jsonFailure(Map.of("status", "read_only_run", "message", "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다."),
+                ToolFailureText.askUser("read_only_run"));
+        }
         Optional<Map<String, Object>> refused = off(caller).or(() -> noConversation(caller)).or(() -> start(caller));
         if (refused.isPresent()) {
             return refused.get();
@@ -472,7 +476,7 @@ public class McpBrowserTabTools {
             return Optional.empty();
         }
         return Optional.of(McpToolService.jsonFailure(
-            Map.of("status", "no_conversation", "message", "카드를 보일 대화가 없는 실행이라 카드를 띄우지 않았다."),
+            Map.of("status", "no_conversation", "message", "조작 결과를 알릴 대화가 없는 실행이라 화면을 조작하지 않았다."),
             ToolFailureText.askUser("no_conversation")));
     }
 

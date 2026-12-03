@@ -99,6 +99,18 @@ class McpBrowserActGrantTest {
 
 
     @Test
+    @DisplayName("구매 탭에서 단추 하나를 넘기면 누를 단계 없이 카드만 띄운다")
+    void singleButtonHandoffSkipsAllSteps() {
+        when(purchase.act(eq(caller), eq("T1"), any(), eq(List.of()), eq(true)))
+            .thenReturn(Optional.of(new PurchaseActOutcome(false, Map.of("status", "handed_off", "done", 0))));
+        when(requests.handOff(user, 31L, "T1")).thenReturn(true);
+
+        assertThat(tools.act(caller, "T1", steps, true).toString()).contains("넘기기 카드", "\"done\":0");
+        verify(requests).handOff(user, 31L, "T1");
+    }
+
+
+    @Test
     @DisplayName("구매 허락이 없으면 일반 화면 조작을 바로 실행하고, 사람이 브라우저를 쥐었으면 하지 않았다고 알린다")
     void noGrantActsDirectlyAndHeldIsReported() {
         when(purchase.act(eq(caller), eq("T1"), any(), eq(steps))).thenReturn(Optional.empty());
