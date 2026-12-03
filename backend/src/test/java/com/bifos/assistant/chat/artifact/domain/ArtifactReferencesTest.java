@@ -15,15 +15,29 @@ class ArtifactReferencesTest {
         for (String declaration : new String[] {
             "background:url(\\68 ttps://example.test/a.png)",
             "background:\\75rl(https://example.test/a.png)",
+            "background:u\\72l(https://example.test/a.png)",
             "background:url(\"\\68 ttps://example.test/a.png\")",
             "background:image-set(\"\\68 ttps://example.test/a.png\" 1x)",
-            "@\\69mport 'https://example.test/a.css'"}) {
+            "@\\69mport 'https://example.test/a.css'",
+            "@im\\70ort 'https://example.test/a.css'"}) {
             assertThatThrownBy(() -> ArtifactReferences.rewriteCss(declaration, (address, image) -> null))
                 .as(declaration)
                 .isInstanceOfSatisfying(ArtifactBundleRejectedException.class,
                     ex -> assertThat(ex.responseReason()).isEqualTo("invalid_css_reference"));
         }
         String css = "/* \\75rl(ignored.png) */ p { content: \"\\2022\"; background: url(a.png) }";
+        assertThat(ArtifactReferences.rewriteCss(css, (address, image) -> "stored.png"))
+            .isEqualTo(css.replace("url(a.png)", "url(stored.png)"));
+    }
+
+
+    @Test
+    @DisplayName("이스케이프한 클래스 선택자를 보존하면서 이미지 주소만 바꾼다")
+    void preservesEscapedSelectors() {
+        String css = """
+            .sm\\:block:hover { background: url(a.png) }
+            :is(.w-1\\/2, .\\32 xl) { width: 50% }
+            """;
         assertThat(ArtifactReferences.rewriteCss(css, (address, image) -> "stored.png"))
             .isEqualTo(css.replace("url(a.png)", "url(stored.png)"));
     }

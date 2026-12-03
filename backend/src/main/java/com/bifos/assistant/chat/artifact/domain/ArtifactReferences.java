@@ -30,14 +30,20 @@ public final class ArtifactReferences {
     /** 주소 맨 앞의 scheme 이다. 있으면 외부 주소다. */
     private static final Pattern SCHEME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:");
 
+    private static final String CSS_NAME_CHAR = "[-\\w\\x80-\\x{10FFFF}]";
+    private static final String CSS_ESCAPE = "\\\\(?:[a-fA-F0-9]{1,6}(?:\\r\\n|[ \\t\\r\\n\\f])?|[^\\r\\n\\f])";
+    private static final String CSS_ESCAPED_NAME = "(?<!" + CSS_NAME_CHAR + ")@?" + CSS_NAME_CHAR + "*"
+        + CSS_ESCAPE + "(?:" + CSS_NAME_CHAR + "|" + CSS_ESCAPE + ")*";
+
     /** CSS 주석, 참조, 문자열, 선언 경계를 순서대로 읽는다. */
     private static final Pattern CSS_TOKEN = Pattern.compile(
         "(?is)/\\*.*?(?:\\*/|$)"
+            + "|(?<escapedName>" + CSS_ESCAPED_NAME + ")"
             + "|(?<url>(?<![\\w-])url\\(\\s*(?:\"(?<doubleUrl>[^\"]*)\"|'(?<singleUrl>[^']*)'|(?<bareUrl>[^)\\s]*))\\s*\\))"
             + "|(?<importRule>@import\\b)|(?<fontSource>\\bsrc\\s*:)"
             + "|(?<imageSet>(?:-[a-z]+-)?image-set\\()"
             + "|\"(?<doubleString>(?:\\\\.|[^\"\\\\])*)\"|'(?<singleString>(?:\\\\.|[^'\\\\])*)'"
-            + "|(?<unsafe>\\\\[^;{}]*|(?<![\\w-])url\\([^;{}]*?\\))"
+            + "|(?<unsafe>(?<![\\w-])url\\([^;{}]*?\\))"
             + "|(?<boundary>[;{}])|(?<open>\\()|(?<close>\\))");
 
     /**
@@ -231,6 +237,11 @@ public final class ArtifactReferences {
         boolean image = true;
         boolean imports = false;
         while (token.find()) {
+            String escapedName = token.group("escapedName");
+            if (escapedName != null
+                && (escapedName.startsWith("@") || (token.end() < css.length() && css.charAt(token.end()) == '('))) {
+                throw new ArtifactBundleRejectedException("invalid_css_reference", escapedName);
+            }
             if (token.group("unsafe") != null) {
                 throw new ArtifactBundleRejectedException("invalid_css_reference", token.group("unsafe"));
             }
