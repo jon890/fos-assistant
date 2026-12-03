@@ -16,7 +16,6 @@ export function grouped(
       action.toolName === null ||
       action.contentDraft ||
       action.financial != null ||
-      action.limitChange != null ||
       action.risk === "FINANCIAL" ||
       action.risk === "PURCHASE"
     ) {

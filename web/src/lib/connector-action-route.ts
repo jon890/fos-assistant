@@ -21,10 +21,6 @@ import {
   type ContentDraftSummary,
 } from "@/lib/content-draft-snapshot";
 import type { FinancialSummary } from "@/lib/financial-summary";
-import {
-  safeLimitChange,
-  safeLimitStatusOrNull,
-} from "@/lib/financial-limits-route";
 import { isPublicId } from "@/lib/conversation-id";
 import { safePreparedDisplay } from "@/lib/prepared-display-route";
 import { safeCheckout } from "@/lib/checkout-summary-route";
@@ -168,8 +164,6 @@ function safeAction(value: unknown): ConnectorAction {
     contentDraft:
       item.contentDraft == null ? null : safeContentDraft(item.contentDraft),
     financial: item.financial == null ? null : safeFinancial(item.financial),
-    limitChange:
-      item.limitChange == null ? null : safeLimitChange(item.limitChange),
     checkout: item.checkout == null ? null : safeCheckout(item.checkout),
     display: item.display == null ? null : safePreparedDisplay(item.display),
     requestedBy:
@@ -234,7 +228,6 @@ const UNAVAILABLE_FINANCIAL: FinancialSummary = {
   timeInForce: null,
   orderId: null,
   normalization: [],
-  limits: null,
 };
 
 /**
@@ -276,7 +269,6 @@ function openFinancial(value: unknown): FinancialSummary {
         after: text(entry.after),
       };
     }),
-    limits: safeLimitStatusOrNull(item.limits),
   };
 }
 
