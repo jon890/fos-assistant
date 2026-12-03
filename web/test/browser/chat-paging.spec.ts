@@ -213,3 +213,45 @@ test("앞선 기록을 붙인 뒤 답이 끝나 끝부분을 다시 읽어도 �
   );
   expect(new Set(ids).size).toBe(ids.length);
 });
+
+test("위로 한 화면 넘게 올려 읽으면 새 메시지가 없어도 최근 대화로 단추가 보이고 누르면 맨 아래로 간다", async ({ page }) => {
+  const conversationId = await createConversation(page);
+  await servePages(page, conversationId, await longHistory(page, conversationId));
+  await page.goto(`/chat/${conversationId}`);
+  await expect(line(page, 80)).toBeVisible();
+  const scroll = page.getByTestId("message-scroll");
+  const latest = page.getByRole("button", { name: "최근 대화로" });
+  const gap = () => scroll.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight);
+  const scrollBy = (delta: number) =>
+    scroll.evaluate((element, by) => {
+      element.scrollTop += by;
+      element.dispatchEvent(new Event("scroll"));
+    }, delta);
+  // 맨 아래에서는 보이지 않는다
+  await expect.poll(gap).toBeLessThanOrEqual(2);
+  await expect(latest).toHaveCount(0);
+
+  // 화면 높이의 절반만 올리면 아직 보이지 않는다
+  const height = await scroll.evaluate((element) => element.clientHeight);
+  await scrollBy(-height / 2);
+  await expect(latest).toHaveCount(0);
+
+  // 한 화면 넘게 올리면 보인다. 앞선 기록을 붙여도 그대로이고, 새 답이 온 것이 아니니 「새 메시지」 는 켜지지 않는다
+  await scrollToTop(page);
+  await expect(line(page, 50)).toHaveCount(1);
+  await expect(latest).toBeVisible();
+  await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
+
+  await latest.click();
+  await expect.poll(gap).toBeLessThanOrEqual(2);
+  await expect(latest).toHaveCount(0);
+
+  // 다시 올렸다가 맨 아래 근처로 직접 돌아와도 숨는다
+  await scrollBy(-height * 2);
+  await expect(latest).toBeVisible();
+  await scroll.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    element.dispatchEvent(new Event("scroll"));
+  });
+  await expect(latest).toHaveCount(0);
+});
