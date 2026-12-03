@@ -2,17 +2,19 @@ package com.bifos.assistant.notification.infra;
 
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface NotificationRepository extends JpaRepository<Notification, Long> {
+public interface NotificationRepository extends JpaRepository<Notification, Long>, NotificationWrites<Notification> {
 
     /** 그 사용자의 알림 한 줄이다. 남의 줄은 없는 줄과 같다. */
     Optional<Notification> findByPublicIdAndUserId(UUID publicId, Long userId);
@@ -98,4 +100,28 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Notification n where n.userId = :userId")
     int deleteAllOfUser(@Param("userId") Long userId);
+
+
+    /** 옛 줄 배치가 한 줄을 고치기 전에 그 줄을 잠그고 다시 읽는다(ADR-20261008 / data-encryption). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select n from Notification n where n.id = :id")
+    Optional<Notification> findByIdForUpdate(@Param("id") Long id);
+
+
+    /** 평문으로 남은 알림의 번호를 번호 순으로 읽는다. 빈 제목과 빈 본문도 대상이다. */
+    @Query("select n.id from Notification n where n.contentKeyId is null and n.id > :after order by n.id")
+    List<Long> findPlainIds(@Param("after") Long after, Pageable pageable);
+
+
+    /** 암호문으로 저장된 알림의 번호를 번호 순으로 읽는다. 풀기 배치가 쓴다. */
+    @Query("select n.id from Notification n where n.contentKeyId is not null and n.id > :after order by n.id")
+    List<Long> findSealedIds(@Param("after") Long after, Pageable pageable);
+
+
+    @Query("select count(n) from Notification n where n.contentKeyId is null")
+    long countPlain();
+
+
+    @Query("select count(n) from Notification n where n.contentKeyId is not null")
+    long countSealed();
 }
