@@ -74,6 +74,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -1275,8 +1276,16 @@ class ConnectorConnectionServiceTest {
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC)),
             approvals,
             new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class)),
-            Mockito.mock(ConnectionOAuth.class),
+            lockingOAuth(),
             secretStore, Clock.systemUTC());
+    }
+
+
+    /** 갱신 잠금은 받은 일을 그대로 돌리는 대역이다. 해제가 그 안에서 돈다. */
+    private static ConnectionOAuth lockingOAuth() {
+        ConnectionOAuth oauth = Mockito.mock(ConnectionOAuth.class);
+        Mockito.when(oauth.underRefreshLock(Mockito.anyLong(), Mockito.any())).thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
+        return oauth;
     }
 
 

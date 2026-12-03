@@ -50,6 +50,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -156,6 +157,34 @@ class ConnectorOAuthRevokeTest {
         assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, INSTALL));
         verify(oauth, never()).revoke(any(), any(), any(), any());
         assertThat(secrets.openSecrets(connection.id(), owner.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("해제는 그 연결의 갱신 잠금을 쥔 채 취소해, 같은 연결의 갱신이 바뀐 refresh token 을 쓰기 전에 옛 값으로 취소하지 않는다")
+    void disconnectHoldsTheRefreshLockWhileRevoking() throws Exception {
+        ConnectorConnection connection = connection(PLUGIN, new ConnectionAuth("github", false));
+        transactions.executeWithoutResult(status -> secrets.seal(connections.findById(connection.id()).orElseThrow(), Map.of(),
+            new OAuthGrant("github", "refresh-token-for-test-1", List.of())));
+        AtomicBoolean refreshed = new AtomicBoolean();
+        AtomicBoolean refreshedDuringRevoke = new AtomicBoolean(true);
+        Thread[] refresh = new Thread[1];
+        when(oauth.revoke(eq(connection.vault()), eq(PLUGIN), any(), isNull(), eq("refresh-token-for-test-1"))).thenAnswer(call -> {
+            refresh[0] = Thread.ofPlatform().start(() -> tokens.underRefreshLock(connection.id(), () -> {
+                refreshed.set(true);
+                return null;
+            }));
+            // 잠금이 없으면 다른 스레드가 곧 들어온다. 기다려도 들어오지 못했으면 해제가 잠금을 쥐고 있다.
+            refresh[0].join(Duration.ofMillis(300));
+            refreshedDuringRevoke.set(refreshed.get());
+            return Outcome.OK;
+        });
+
+        service.disconnect(principal(), PLUGIN);
+        refresh[0].join(Duration.ofSeconds(10));
+
+        assertThat(refreshedDuringRevoke).as("취소하는 동안에는 갱신이 잠금을 얻지 못한다").isFalse();
+        assertThat(refreshed).as("해제가 끝나면 갱신이 잠금을 얻는다").isTrue();
     }
 
 
