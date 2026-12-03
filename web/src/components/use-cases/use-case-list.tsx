@@ -95,7 +95,7 @@ function CategoryChips({
             "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm",
             filter === selected
               ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-card hover:bg-muted",
+              : "border-border bg-card hover:bg-accent",
           )}
         >
           <CategoryIcon filter={filter} />

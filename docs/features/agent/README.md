@@ -11,7 +11,7 @@
 | [에이전트 도구와 실행 공간](agent-tools/README.md) | 설계까지 | [스펙](agent-tools/spec.md), [설계](agent-tools/design.md) |
 | [맡긴 일의 계획과 진행](delegated-work/README.md) | 스펙만 | [스펙](delegated-work/spec.md) |
 | [실행 기록과 한도](execution/README.md) | 구현됨 | 없음 |
-| [에이전트 도구 기본 열기](open-agent-tools/README.md) | 스펙만 | [스펙](open-agent-tools/spec.md) |
+| [에이전트 도구 기본 열기](open-agent-tools/README.md) | 설계까지 | [스펙](open-agent-tools/spec.md), [설계](open-agent-tools/design.md) |
 | [실행 추적](run-trace/README.md) | 일부 구현 | [스펙](run-trace/spec.md), [설계](run-trace/design.md) |
 | [서비스 개념](service-concepts/README.md) | 구현됨 | [스펙](service-concepts/spec.md), [설계](service-concepts/design.md) |
 | [도구 실패 뒤 다른 방법](tool-fallback/README.md) | 일부 구현 | [스펙](tool-fallback/spec.md), [설계](tool-fallback/design.md) |

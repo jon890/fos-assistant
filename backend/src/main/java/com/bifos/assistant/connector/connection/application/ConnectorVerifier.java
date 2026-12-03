@@ -132,6 +132,10 @@ public class ConnectorVerifier {
             return connector.call(manifest.id(), tool, values.get(), ownerBrowser(connection.userId(), manifest), tokenUrl(connection));
         }
         VaultAccess access = connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null;
+        if (access != null) {
+            // 아직 옮기지 않은 단추 연결은 대시보드가 OAuth 파일의 본 연결 표식 주소를 넣는다. 그 표식이 이 호출 동안 토큰을 받게 연다(PR3 이 지운다).
+            oauth.runTokenUrl(connection.id());
+        }
         return callVault(connection.userId(), manifest, tool, connection.vault(), access);
     }
 

@@ -103,14 +103,22 @@ class ConnectorOAuthRoutesTest(VaultKeyTest):
         # declare_oauth 는 같은 env 를 다시 넣으므로 서버 env 는 그대로다.
 
     def begin(self, vault="c1"):
-        status, body = self.oauth("begin", vault=vault, connector=DEMO, values={})
+        status, body = self.oauth("begin", vault=vault, connector=DEMO, values_in_request=True)
         self.assertEqual(status, 200)
         return body["nonce"]
 
-    def exchange(self, nonce, vault="c1"):
+    def exchange(self, nonce, vault="c1", **extra):
         return self.oauth("exchange", vault=vault, connector=DEMO, nonce=nonce, client_id=CLIENT_ID,
                           client_secret=CLIENT_SECRET, code="code-1", code_verifier="verifier-1",
-                          redirect_uri=REDIRECT, token_url=TOKEN_URL)
+                          redirect_uri=REDIRECT, token_url=TOKEN_URL, **extra)
+
+    def commit(self, nonce, vault="c1", token_url=TOKEN_URL):
+        return self.oauth("commit", vault=vault, nonce=nonce, token_url=token_url, values_in_request=True)
+
+    def vault_files(self):
+        """보관 디렉터리의 파일 이름이다. 디렉터리가 없으면 빈 집합이다."""
+        directory = self.hermes_root / "connector-vault"
+        return {path.name for path in directory.iterdir()} if directory.exists() else set()
 
     def connected(self, refresh=REFRESH, provider="github"):
         """본 자리 OAuth 파일을 바로 둔다."""
@@ -157,7 +165,7 @@ class ConnectorOAuthRoutesTest(VaultKeyTest):
                          ("authorization_code", "verifier-1", CLIENT_SECRET))
         pending = self.store._read_oauth("c1", pending=True)
         self.assertEqual((pending["refresh_token"], pending["token_url"]), (REFRESH, TOKEN_URL))
-        self.assertEqual(self.oauth("commit", vault="c1", nonce=nonce, token_url=TOKEN_URL)[0], 200)
+        self.assertEqual(self.commit(nonce)[0], 200)
         self.assertEqual(self.store._read_oauth("c1")["refresh_token"], REFRESH)
 
     def test_commit_needs_the_current_token_url(self):
@@ -166,7 +174,7 @@ class ConnectorOAuthRoutesTest(VaultKeyTest):
         nonce = self.begin()
         self.exchange(nonce)
         for body in ({}, {"token_url": ""}):
-            status, _ = self.oauth("commit", vault="c1", nonce=nonce, **body)
+            status, _ = self.oauth("commit", vault="c1", nonce=nonce, values_in_request=True, **body)
             self.assertEqual(status, 400)
         self.assertFalse((self.hermes_root / "connector-vault/c1.oauth").exists())
         self.assertTrue((self.hermes_root / "connector-vault/c1.oauth.pending").exists())
@@ -195,6 +203,64 @@ class ConnectorOAuthRoutesTest(VaultKeyTest):
         self.assertEqual(self.oauth("begin", vault="c9", connector=DEMO, values_in_request=True, values={})[0], 400)
         self.assertEqual(self.oauth("commit", vault="c9", nonce="n", token_url=TOKEN_URL,
                                     values_in_request="yes")[0], 400)
+
+    def test_begin_and_commit_need_values_in_request(self):
+        """PR1 전 Control Plane 의 begin(칸 값을 대기 보관 파일에)과 표시 없는 commit 은 400 이고 파일을 쓰지 않는다."""
+        before = self.vault_files()
+        self.assertEqual(self.oauth("begin", vault="c1", connector=DEMO, values={})[0], 400)
+        self.assertEqual(self.oauth("commit", vault="c1", nonce="n", token_url=TOKEN_URL)[0], 400)
+        self.assertEqual(self.vault_files(), before)
+
+    def test_stateless_exchange_answers_the_refresh_token_without_files(self):
+        """`stateless` 교환은 대기 파일 없이 돌고 refresh token 과 받은 scope 를 응답으로만 준다."""
+        self.use_google()
+        self.fake.responses[("POST", "/google/token")] = (200, {
+            "access_token": ACCESS, "refresh_token": REFRESH, "expires_in": 3599, "scope": " ".join(GOOGLE_SCOPES)})
+        before = self.vault_files()
+        status, body = self.exchange("nonce-from-control-plane", stateless=True)
+        self.assertEqual((status, body["outcome"], body["access_token"], body["refresh_token"]), (200, "ok", ACCESS, REFRESH))
+        self.assertEqual(body["granted_scopes"], GOOGLE_SCOPES)
+        self.assertEqual(self.vault_files(), before)
+        # 부분 허락은 지금처럼 `scope_denied` 이고 토큰을 주지 않는다.
+        self.fake.responses[("POST", "/google/token")] = (200, {
+            "access_token": ACCESS, "refresh_token": REFRESH, "expires_in": 3599, "scope": GOOGLE_SCOPES[0]})
+        self.assertEqual(self.exchange("nonce-2", stateless=True)[1], {"outcome": "scope_denied"})
+        self.assertEqual(self.exchange("nonce-3", stateless=False)[0], 400)
+
+    def test_refresh_with_a_body_token_uses_no_file(self):
+        """본문에 refresh token 이 있으면 파일을 읽지도 쓰지도 않고, 바뀐 값이나 받은 값을 답한다."""
+        self.connected(refresh="file-refresh-value")
+        refresh = {"vault": "c1", "connector": DEMO, "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET,
+                   "refresh_token": REFRESH}
+        self.fake.responses[("POST", "/github/token")] = (200, {
+            "access_token": ACCESS, "refresh_token": ROTATED, "expires_in": 28800})
+        before = (self.hermes_root / "connector-vault/c1.oauth").read_bytes()
+        status, body = self.oauth("refresh", **refresh)
+        self.assertEqual((status, body["outcome"], body["access_token"], body["refresh_token"]),
+                         (200, "ok", ACCESS, ROTATED))
+        self.assertEqual(self.fake.form()["refresh_token"], REFRESH)
+        self.assertEqual((self.hermes_root / "connector-vault/c1.oauth").read_bytes(), before)
+        # 제공자가 바꾸지 않으면 받은 값을 돌려준다. OAuth 파일이 없어도 돈다.
+        (self.hermes_root / "connector-vault/c1.oauth").unlink()
+        self.fake.responses[("POST", "/github/token")] = (200, {"access_token": ACCESS, "expires_in": 28800})
+        self.assertEqual(self.oauth("refresh", **refresh)[1]["refresh_token"], REFRESH)
+        self.assertNotIn("c1.oauth", self.vault_files())
+        self.fake.responses[("POST", "/github/token")] = (200, {"error": "bad_refresh_token"})
+        self.assertEqual(self.oauth("refresh", **refresh)[1], {"outcome": "grant_revoked"})
+
+    def test_revoke_with_a_body_token_uses_no_file(self):
+        """본문의 refresh token 으로 취소한다. Google 은 그 값을, GitHub 은 그 값으로 받은 access token 을 쓴다."""
+        self.use_google()
+        self.fake.responses[("POST", "/google/revoke")] = (200, {})
+        body = {"vault": "c1", "connector": DEMO, "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET}
+        self.assertEqual(self.oauth("revoke", refresh_token=REFRESH, **body)[1], {"outcome": "ok"})
+        self.assertEqual(self.fake.form(), {"token": REFRESH})
+        self.declare_oauth(self.demo)
+        self.fake.responses[("POST", "/github/token")] = (200, {"access_token": ACCESS, "refresh_token": ROTATED})
+        self.fake.responses[("DELETE", "/github/applications/Iv1.client/grant")] = (204, {})
+        self.assertEqual(self.oauth("revoke", refresh_token=REFRESH, **body)[1], {"outcome": "ok"})
+        self.assertEqual(dict(urllib.parse.parse_qsl(self.fake.requests[-2]["body"]))["refresh_token"], REFRESH)
+        self.assertNotIn("c1.oauth", self.vault_files())
 
     def test_exchange_without_refresh_token_is_an_app_problem(self):
         """refresh token 없는 응답은 `app_rejected` 이고 대기 OAuth 파일에 토큰이 없다."""
@@ -328,12 +394,6 @@ class ConnectorOAuthRoutesTest(VaultKeyTest):
         self.assertFalse(done_before_release)
         self.assertEqual(slow.body["outcome"], "ok")
 
-    def test_begin_refuses_button_field_values(self):
-        """begin 은 단추로 채우는 칸 값을 받지 않는다. 받으면 단추 연결의 보관 파일에 붙여 넣은 토큰이 남는다."""
-        status, _ = self.oauth("begin", vault="c1", connector=DEMO, values={"token": "demo_ok_1111111111"})
-        self.assertEqual(status, 400)
-        self.assertFalse((self.hermes_root / "connector-vault/c1.pending").exists())
-
     def test_shared_fixtures_match_the_routes(self):
         """Control Plane 테스트가 읽을 예시 JSON 이 지금 경로의 본문과 응답 모양과 같다."""
         fixtures = pathlib.Path(__file__).resolve().parent / "fixtures/connector-oauth"
@@ -350,10 +410,20 @@ class ConnectorOAuthRoutesTest(VaultKeyTest):
         refreshed = self.oauth("refresh", vault="c1", connector=DEMO, client_id=CLIENT_ID,
                                client_secret=CLIENT_SECRET)[1]
         self.assertEqual(read("refresh-missing-response.json"), refreshed)
-        self.oauth("commit", vault="c1", nonce=nonce, token_url=TOKEN_URL)
+        self.commit(nonce)
         refreshed = self.oauth("refresh", vault="c1", connector=DEMO, client_id=CLIENT_ID,
                                client_secret=CLIENT_SECRET)[1]
         self.assertEqual(set(read("refresh-response.json")), set(refreshed))
+        # 파일 없는 갈래의 예시도 지금 경로와 같은 모양이다.
+        stateless = read("exchange-stateless-request.json")
+        self.assertTrue(required <= set(stateless) <= required | optional)
+        self.assertIsNone(self.plugin.connector_oauth._body_problem("exchange", stateless))
+        self.assertEqual(set(read("exchange-stateless-response.json")), set(self.exchange("n2", stateless=True)[1]))
+        refresh_request = read("refresh-stateless-request.json")
+        self.assertIsNone(self.plugin.connector_oauth._body_problem("refresh", refresh_request))
+        refreshed = self.oauth("refresh", vault="c1", connector=DEMO, client_id=CLIENT_ID, client_secret=CLIENT_SECRET,
+                               refresh_token=REFRESH)[1]
+        self.assertEqual(set(read("refresh-stateless-response.json")), set(refreshed))
 
     def test_routes_need_the_service_token(self):
         """Control Plane 토큰 없이 부르면 401 이다."""
@@ -369,8 +439,13 @@ class ConnectorOAuthRoutesTest(VaultKeyTest):
         with self.captured() as logs:
             nonce = self.begin()
             self.exchange(nonce)
-            self.oauth("commit", vault="c1", nonce=nonce, token_url=TOKEN_URL)
+            self.commit(nonce)
             self.oauth("refresh", vault="c1", connector=DEMO, client_id=CLIENT_ID, client_secret=CLIENT_SECRET)
+            self.exchange("n2", stateless=True)
+            self.oauth("refresh", vault="c1", connector=DEMO, client_id=CLIENT_ID, client_secret=CLIENT_SECRET,
+                       refresh_token=REFRESH)
+            self.oauth("revoke", vault="c1", connector=DEMO, client_id=CLIENT_ID, client_secret=CLIENT_SECRET,
+                       refresh_token=REFRESH)
         text = "\n".join(logs)
         self.assertIn("connector-oauth exchange", text)
         for secret in (CLIENT_SECRET, REFRESH, ROTATED, ACCESS, TOKEN_URL):

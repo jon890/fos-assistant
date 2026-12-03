@@ -11,6 +11,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Map;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -39,6 +40,8 @@ final class HttpHermesConnectorGuard {
     private static final String PREPARE_STAGE = "[a-z_]{1,32}";
     /** 플러그인이 선언한 오류 코드나 SDK 거절 코드의 모양이다. 없으면 plugin 이 {@code -} 를 싣는다. */
     private static final String PREPARE_CODE = "[A-Za-z0-9_-]{1,64}";
+    /** 준비 도구가 직접 거절한 단계다. 이 단계의 선언된 오류 코드만 모델에게 전한다(ADR-20261013 / financial-order-opening). */
+    static final String PREPARE_TOOL_STAGE = "prepare_tool";
 
 
     static ObjectNode approved(String profile, String tool, ConnectorApprovedExecution execution) {
@@ -137,6 +140,7 @@ final class HttpHermesConnectorGuard {
         String reason;
         String stage = "-";
         String code = "-";
+        ConnectorErrorDetail declared = null;
         try {
             var response = client.post()
                 .uri(base + "/api/connectors/{id}/prepare", connector)
@@ -160,6 +164,13 @@ final class HttpHermesConnectorGuard {
                 // 옛 plugin 은 두 칸을 싣지 않는다. 모양이 다른 값은 로그를 흐리지 않게 버린다.
                 stage = fixed(answer.get("stage"), PREPARE_STAGE);
                 code = fixed(answer.get("code"), PREPARE_CODE);
+                // 준비 도구가 선언된 코드로 거절했을 때만 코드와 복구 어휘를 넘긴다. 대시보드가 errors 표로 거른 코드이고 모양은
+                // ConnectorErrorDetail 이 다시 본다. 소문자인 SDK 거절 코드와 다른 단계의 코드는 로그에만 남는다.
+                if (PREPARE_TOOL_STAGE.equals(stage)) {
+                    declared = ConnectorErrorDetail.fromAnswer(answer)
+                        .map(found -> new ConnectorErrorDetail(found.code(), Map.of(), found.recovery()))
+                        .orElse(null);
+                }
             }
             if (answer.path("ok").isBoolean()
                 && answer.path("ok").booleanValue()
@@ -177,7 +188,7 @@ final class HttpHermesConnectorGuard {
             reason = status == 0 ? "transport" : "unreadable";
         }
         log.warn("금융 준비 HTTP 가 실패했다 status={} reason={} stage={} code={}", status, reason, stage, code);
-        return CallResult.failure(ConnectorCallError.UNAVAILABLE);
+        return CallResult.failure(ConnectorCallError.UNAVAILABLE, declared);
     }
 
 
