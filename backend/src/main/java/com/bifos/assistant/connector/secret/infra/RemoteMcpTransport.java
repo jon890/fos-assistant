@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.secret.infra;
 import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.FilterInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -14,6 +15,10 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Executors;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,19 +38,28 @@ public class RemoteMcpTransport {
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    /** 기한이 지난 답의 본문을 닫는 예약이다. 데몬 스레드 하나라 종료를 막지 않는다. */
+    private static final ScheduledExecutorService DEADLINES = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "remote-mcp-deadline");
+        thread.setDaemon(true);
+        return thread;
+    });
+
     private final HttpClient http = HttpClient.newBuilder()
         .connectTimeout(CONNECT_TIMEOUT).followRedirects(HttpClient.Redirect.NEVER).build();
 
 
     /**
-     * 요청 하나를 보내고 답을 받는다.
+     * 요청 하나를 보내고 답을 받는다. 기한은 답의 머리와 본문 읽기를 함께 묶는다. 기한이 지나면 본문을 닫아 읽던 쪽이 {@link IOException} 으로
+     * 끝난다. 원격 서버가 머리만 보내고 본문을 멈춰도 요청이 남지 않게 하려는 것이다.
      *
      * @param headers 보낼 헤더. 값이 든 헤더가 섞일 수 있어 남기지 않는다
      * @param body {@code POST} 본문. 다른 방법이면 null
-     * @param timeout 답의 머리를 기다리는 시간. null 이면 제한하지 않는다
+     * @param timeout 답의 머리와 본문을 다 받을 때까지의 기한. null 이면 제한하지 않는다(알림 스트림)
      */
     public RemoteMcpReply send(String method, String url, Map<String, String> headers, byte[] body, Duration timeout)
         throws IOException, InterruptedException {
+        long deadline = timeout == null ? 0 : System.nanoTime() + timeout.toNanos();
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url))
             .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body));
         if (timeout != null) {
@@ -53,8 +67,32 @@ public class RemoteMcpTransport {
         }
         headers.forEach(request::header);
         HttpResponse<InputStream> response = http.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+        InputStream stream = timeout == null ? response.body() : bounded(response.body(), deadline);
         return new RemoteMcpReply(response.statusCode(), response.headers().firstValue("Content-Type").orElse(null),
-            response.headers().firstValue(SESSION_HEADER).orElse(null), response.body());
+            response.headers().firstValue(SESSION_HEADER).orElse(null), stream);
+    }
+
+
+    /** 기한이 지나면 본문을 닫는다. 먼저 닫으면 예약을 거둔다. */
+    private static InputStream bounded(InputStream stream, long deadline) {
+        long remaining = Math.max(1, deadline - System.nanoTime());
+        ScheduledFuture<?> expiry = DEADLINES.schedule(() -> closeQuietly(stream), remaining, TimeUnit.NANOSECONDS);
+        return new FilterInputStream(stream) {
+            @Override
+            public void close() throws IOException {
+                expiry.cancel(false);
+                super.close();
+            }
+        };
+    }
+
+
+    private static void closeQuietly(InputStream stream) {
+        try {
+            stream.close();
+        } catch (IOException ex) {
+            // 기한이 지나 버리는 답이다.
+        }
     }
 
 

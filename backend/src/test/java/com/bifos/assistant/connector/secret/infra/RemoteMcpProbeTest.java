@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.secret.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
 import com.sun.net.httpserver.HttpExchange;
@@ -8,6 +10,9 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -81,6 +86,38 @@ class RemoteMcpProbeTest {
 
         assertThat(output).contains("relay snapshot failed: status_401").contains("relay snapshot failed: missing_values")
             .doesNotContain(SECRET).doesNotContain("127.0.0.1");
+    }
+
+
+    @Test
+    @DisplayName("원격 서버가 머리만 보내고 본문을 멈추면 기한이 지난 뒤 본문 읽기가 실패로 끝난다")
+    void stalledBodyEndsAtTheDeadline() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        CountDownLatch release = new CountDownLatch(1);
+        server.createContext("/mcp", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().flush();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
+        server.start();
+        try {
+            long started = System.nanoTime();
+            assertThatThrownBy(() -> assertTimeoutPreemptively(Duration.ofSeconds(8), () -> {
+                try (RemoteMcpReply reply = new RemoteMcpTransport().send("POST", remote().url(), Map.of(), new byte[0],
+                    Duration.ofSeconds(1))) {
+                    reply.body().readAllBytes();
+                }
+            })).isInstanceOf(IOException.class);
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(6));
+        } finally {
+            release.countDown();
+        }
     }
 
 
