@@ -67,6 +67,7 @@
     "secret-store": "platform",
     "service-timezone": "platform",
     "users": "platform",
+    "zero-downtime-deploy": "platform",
     "attention": "proactive",
     "briefing-lines": "proactive",
     "proactive": "proactive",
