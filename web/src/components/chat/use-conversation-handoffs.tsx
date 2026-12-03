@@ -119,7 +119,7 @@ export function useConversationHandoffs({
         seen.current?.conversationId === conversationId ? seen.current : null;
       // 처음 성공한 읽기의 카드는 이미 있던 것이라 건너뛴다. 그 뒤에 처음 보인 것 가운데 가장 최근 것이 로그인이면 그 카드로 간다.
       const fresh = known ? newHandoffs(known.ids, shown)[0] : undefined;
-      if (writable && fresh?.need === "LOGIN") setLoginJump(fresh.handoffId);
+      if (writable && fresh?.need === "LOGIN") setLoginJump(handoffKey(fresh));
       seen.current = {
         conversationId,
         ids: new Set([
@@ -159,9 +159,9 @@ export function useConversationHandoffs({
     ready &&
     writable &&
     latest?.need === "LOGIN" &&
-    loginJump !== latest.handoffId
+    loginJump !== handoffKey(latest)
   )
-    setLoginJump(latest.handoffId);
+    setLoginJump(handoffKey(latest));
 
   // 알림에서 들어왔다. 같은 대화를 보는 중에 눌러도 검색어가 바뀌어 여기로 온다. 성공한 읽기가 있을 때 처리한다.
   useEffect(() => {
@@ -228,7 +228,7 @@ export function useConversationHandoffs({
         key={handoff.handoffId}
         conversationId={conversationId}
         handoff={handoff}
-        jump={handoff.handoffId === loginJump}
+        jump={loginJump?.startsWith(`${handoff.handoffId}@`) ? loginJump : null}
         jumpFromNotice={entry && handoff.handoffId === latest?.handoffId}
         screenOpen={handoff.handoffId === loginScreen}
         error={

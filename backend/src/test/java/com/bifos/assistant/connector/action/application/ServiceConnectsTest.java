@@ -14,12 +14,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
@@ -57,6 +60,7 @@ class ServiceConnectsTest {
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final ConnectorActionBodies bodies = mock(ConnectorActionBodies.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final BrowserLeftTabs leftTabs = mock(BrowserLeftTabs.class);
     private final BrowserSiteBlocks siteBlocks = mock(BrowserSiteBlocks.class);
     private final LoginPages pages = mock(LoginPages.class);
     private final ConnectorSiteOwners owners = mock(ConnectorSiteOwners.class);
@@ -64,7 +68,7 @@ class ServiceConnectsTest {
     private final BrowserLoginRequester requester = mock(BrowserLoginRequester.class);
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
-    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, siteBlocks, pages, owners, connectTabs, requester,
+    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, leftTabs, siteBlocks, pages, owners, connectTabs, requester,
         conversations, mock(NotificationService.class), mock(ApplicationEventPublisher.class), transactions,
         Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC));
     private AgentExecution origin;
@@ -130,7 +134,8 @@ class ServiceConnectsTest {
         when(owners.owner(OWNER, "https://other.example/")).thenThrow(new IllegalStateException("catalog"));
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.UNAVAILABLE);
 
-        verify(tabs, times(3)).close(eq(7L), any());
+        // 막는 사이트로 옮겨 간 탭도 닫히도록 일반 닫기가 아니라 연 쪽이 회수하는 길로 닫는다
+        verify(leftTabs, times(3)).close(eq(7L), eq("T1"), any());
         verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean());
     }
 
@@ -168,6 +173,25 @@ class ServiceConnectsTest {
 
 
     @Test
+    @DisplayName("찾은 카드를 잠그고 보니 그사이 닫혔으면 다시 쓰지 않고 새로 연다")
+    void closedWhileLockingOpensNew() {
+        UUID id = UUID.randomUUID();
+        ConnectorAction found = card(id, new ServiceConnectArgs("timetreeapp.com", false));
+        ConnectorAction locked = card(id, new ServiceConnectArgs("timetreeapp.com", false));
+        ActionHandoff closed = mock(ActionHandoff.class);
+        when(closed.closedAt()).thenReturn(Instant.parse("2026-12-03T00:01:00Z"));
+        when(locked.handoff()).thenReturn(closed);
+        when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(found));
+        when(actions.findByPublicIdForUpdate(id)).thenReturn(Optional.of(locked));
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com", false)));
+
+        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
+        verify(tabs).open(7L, URL, true);
+        verify(actions, never()).touchHandoff(anyLong(), any());
+    }
+
+
+    @Test
     @DisplayName("다른 대화에 남은 같은 사이트 카드는 지금 대화에 보이지 않으므로 다시 쓰지 않고 새로 연다")
     void otherConversationCardIsNotReused() {
         ConnectorAction elsewhere = card(UUID.randomUUID(), new ServiceConnectArgs("timetreeapp.com", false));
@@ -193,6 +217,7 @@ class ServiceConnectsTest {
         when(action.publicId()).thenReturn(id);
         when(action.id()).thenReturn(99L);
         when(action.conversationId()).thenReturn(40L);
+        when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "T0", Instant.parse("2026-12-03T00:00:00Z")));
         when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(action.toolName()).thenReturn(ControlPlaneActions.SERVICE_CONNECT);
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));

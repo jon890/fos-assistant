@@ -28,6 +28,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -55,7 +56,7 @@ class HandoffButtonsConnectTest {
         when(action.argsJson()).thenReturn(new ServiceConnectArgs("timetreeapp.com", then).json());
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.parse("2026-12-03T00:00:00Z")));
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
-        when(handoffs.close(action, false, HandoffOutcome.DONE)).thenReturn(true);
+        when(handoffs.closeConnectOnly(action)).thenReturn(true);
         return id;
     }
 
@@ -70,6 +71,7 @@ class HandoffButtonsConnectTest {
 
         verify(conversations).post(40L, "연결됐어요. 이제 timetreeapp.com 일을 맡겨 주세요.");
         verify(continuation, never()).resume(eq(OWNER), anyLong(), any());
+        verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE));
     }
 
 
@@ -92,7 +94,17 @@ class HandoffButtonsConnectTest {
     void alreadyClosedLeavesNoNotice() {
         UUID id = card(false);
         when(logins.loggedIn(7L, id)).thenReturn(true);
-        when(handoffs.close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE))).thenReturn(false);
+        ConnectorAction action = repository.findByPublicId(id).orElseThrow();
+        ActionHandoff open = action.handoff();
+        ActionHandoff closed = mock(ActionHandoff.class);
+        when(closed.need()).thenReturn(HandoffNeed.LOGIN);
+        when(closed.closedAt()).thenReturn(Instant.parse("2026-12-03T00:01:00Z"));
+        AtomicBoolean raced = new AtomicBoolean();
+        when(handoffs.closeConnectOnly(action)).thenAnswer(call -> {
+            raced.set(true);
+            return false;
+        });
+        when(action.handoff()).thenAnswer(call -> raced.get() ? closed : open);
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
         verify(conversations, never()).post(anyLong(), anyString());

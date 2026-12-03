@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.action.application.dto.ConnectorActionChang
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -303,6 +304,20 @@ public class ConnectorHandoffs {
                 scheduler.getClock().instant().plus(TAB_RELEASE_DELAY)));
         }
         return true;
+    }
+
+
+    /**
+     * 연결만 부탁한 사이트 연결 카드를 닫는다. 그 줄을 잠그고 인자의 {@code then} 을 다시 읽어, 그사이 이어 할 일이 생겼으면(같은 카드를 다시 부탁) 닫지
+     * 않고 거짓이다. 연결을 다시 부탁하는 쪽도 같은 줄을 잠그고 {@code then} 을 고치므로 둘이 겹치지 않는다(rule-68).
+     */
+    @Transactional
+    public boolean closeConnectOnly(ConnectorAction action) {
+        ConnectorAction locked = actionRows.findByPublicIdForUpdate(action.publicId()).orElse(null);
+        if (locked == null || ServiceConnectArgs.of(locked).filter(args -> !args.then()).isEmpty()) {
+            return false;
+        }
+        return close(locked, false, HandoffOutcome.DONE);
     }
 
 

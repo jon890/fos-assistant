@@ -1,9 +1,9 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
@@ -30,8 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -49,10 +49,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class ServiceConnects implements ServiceConnectRequests {
 
+    private static final int LOCK_STRIPES = 64;
+
     private final AgentExecutionRepository executions;
     private final ConnectorActionRepository actions;
     private final ConnectorActionBodies bodies;
     private final BrowserTabControl tabs;
+    private final BrowserLeftTabs leftTabs;
     private final BrowserSiteBlocks siteBlocks;
     private final LoginPages pages;
     private final ConnectorSiteOwners owners;
@@ -63,7 +66,8 @@ class ServiceConnects implements ServiceConnectRequests {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    private final Map<String, ReentrantLock> locks = new ConcurrentHashMap<>();
+    /** 사용자와 사이트 열쇠를 나눠 거는 고정 잠금이다. 잠금을 지우지 않아 같은 열쇠에 서로 다른 잠금이 함께 쓰이지 않는다. */
+    private final ReentrantLock[] locks = IntStream.range(0, LOCK_STRIPES).mapToObj(ignored -> new ReentrantLock()).toArray(ReentrantLock[]::new);
 
 
     @Override
@@ -78,18 +82,14 @@ class ServiceConnects implements ServiceConnectRequests {
         if (siteBlocks.forUser(user.id()).test(url)) {
             return status(BLOCKED_SITE);
         }
-        String key = user.id() + ":" + site;
-        ReentrantLock lock = locks.computeIfAbsent(key, ignored -> new ReentrantLock());
+        ReentrantLock lock = locks[Math.floorMod((user.id() + ":" + site).hashCode(), LOCK_STRIPES)];
         lock.lock();
         try {
             Optional<ConnectorAction> open = openCard(user, origin, site);
-            if (open.isPresent()) {
-                return reopen(open.get(), site, then);
-            }
-            return open(user, origin, url, site, then, start);
+            Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, site, then));
+            return reopened.orElseGet(() -> open(user, origin, url, site, then, start));
         } finally {
             lock.unlock();
-            locks.remove(key, lock);
         }
     }
 
@@ -110,9 +110,13 @@ class ServiceConnects implements ServiceConnectRequests {
      * 열린 카드를 다시 펼친다. 줄을 잠그고 {@code then} 이 참으로 바뀌면 인자와 해시를 함께 고친다. 넘기기 시각을 새로 적어 웹이 그 카드를 새로 펼칠 카드로 보게
      * 하고, 늘 변경 사건을 낸다.
      */
-    private Map<String, Object> reopen(ConnectorAction found, String site, boolean then) {
+    private Optional<Map<String, Object>> reopen(ConnectorAction found, String site, boolean then) {
         ConnectorAction action = transactions.execute(status -> {
-            ConnectorAction locked = actions.findByPublicIdForUpdate(found.publicId()).orElseThrow();
+            ConnectorAction locked = actions.findByPublicIdForUpdate(found.publicId()).orElse(null);
+            if (locked == null || locked.handoff() == null || locked.handoff().closedAt() != null) {
+                // 찾은 뒤 사람이 그 카드를 닫았다. 다시 펼칠 카드가 없으므로 새로 연다
+                return null;
+            }
             ServiceConnectArgs args = ServiceConnectArgs.of(locked).orElse(new ServiceConnectArgs(site, true));
             if (then && !args.then()) {
                 ServiceConnectArgs next = new ServiceConnectArgs(args.site().isEmpty() ? site : args.site(), true);
@@ -124,10 +128,13 @@ class ServiceConnects implements ServiceConnectRequests {
             new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(locked));
             return locked;
         });
+        if (action == null) {
+            return Optional.empty();
+        }
         Map<String, Object> body = status(LOGIN_REQUESTED);
         body.put("handoff_id", action.publicId().toString());
         body.put("reused", true);
-        return body;
+        return Optional.of(body);
     }
 
 
@@ -186,17 +193,14 @@ class ServiceConnects implements ServiceConnectRequests {
             log.warn("service connect moved check failed kind={}", ex.getClass().getSimpleName());
             body = status(UNAVAILABLE);
         }
-        close(user, tab, now);
+        close(user, tab);
         return Optional.of(body);
     }
 
 
-    private void close(CurrentUser user, String tab, String url) {
-        try {
-            tabs.close(user.id(), List.of(new TabRef(tab, BrowserTabControl.urlHash(url))));
-        } catch (RuntimeException ex) {
-            log.warn("service connect tab close failed kind={}", ex.getClass().getSimpleName());
-        }
+    /** 이 연결 요청이 연 탭을 닫는다. 막는 사이트로 옮겨 간 탭도 닫아야 하므로 일반 닫기(막는 사이트를 건너뜀)가 아니라 연 쪽이 회수하는 길을 쓴다. */
+    private void close(CurrentUser user, String tab) {
+        leftTabs.close(user.id(), tab, clock.instant());
     }
 
 
