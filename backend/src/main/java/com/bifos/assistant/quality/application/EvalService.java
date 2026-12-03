@@ -11,6 +11,7 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.quality.application.dto.EvalBundleView;
 import com.bifos.assistant.quality.application.dto.EvalMessageView;
+import com.bifos.assistant.quality.application.dto.EvalModelPin;
 import com.bifos.assistant.quality.application.dto.EvalPage;
 import com.bifos.assistant.quality.application.dto.EvalView;
 import com.bifos.assistant.quality.application.dto.StartedEval;
@@ -75,7 +76,8 @@ public class EvalService {
     }
 
 
-    public StartedEval start(CurrentUser admin, List<String> bundleIds, ModelTier tier, ModelChoice model) {
+    public StartedEval start(CurrentUser admin, List<String> bundleIds, ModelTier tier, EvalModelPin pin) {
+        ModelChoice model = pin == null ? null : ModelChoice.of(pin.provider(), pin.model(), pin.reasoningEffort());
         if (model != null && (tier != null || model.usesDefaultModel())) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a pinned model needs provider and model and no tier");
         }

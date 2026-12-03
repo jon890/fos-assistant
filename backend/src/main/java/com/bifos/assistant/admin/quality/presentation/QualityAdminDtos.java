@@ -1,9 +1,9 @@
 package com.bifos.assistant.admin.quality.presentation;
 
+import com.bifos.assistant.quality.application.dto.EvalModelPin;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
-import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import java.util.List;
 import lombok.AccessLevel;
@@ -40,19 +40,6 @@ public final class QualityAdminDtos {
      * @param tier 모델 단계. 없으면 평가 사용자에게 걸리는 기본 단계다. 모르는 값이면 400
      * @param model 고정할 모델. 있으면 단계 없이 문항 대화의 모든 실행이 이 값으로 돈다. 단계와 함께 주거나 provider 나 모델이 비면 400
      */
-    public record StartEvalRequest(List<String> bundles, ModelTier tier, PinModelRequest model) {
-
-        /** 요청의 고정 모델을 검증해 만든다. 없으면 null 이다. */
-        public ModelChoice modelChoice() {
-            return model == null ? null : ModelChoice.of(model.provider(), model.model(), model.reasoningEffort());
-        }
-    }
-
-    /**
-     * 평가가 고정할 모델이다. 값의 길이와 강도는 대화의 모델 고르기와 같은 규칙({@link ModelChoice#of})으로 본다.
-     *
-     * @param reasoningEffort 없으면 그 모델의 기본 강도다
-     */
-    public record PinModelRequest(String provider, String model, String reasoningEffort) {
+    public record StartEvalRequest(List<String> bundles, ModelTier tier, EvalModelPin model) {
     }
 }

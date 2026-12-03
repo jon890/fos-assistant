@@ -100,7 +100,7 @@ public class QualityAdminController {
         CurrentUser admin = currentUser.requireAdmin();
         StartedEval started = request == null
             ? evals.start(admin, List.of(), null)
-            : evals.start(admin, request.bundles(), request.tier(), request.modelChoice());
+            : evals.start(admin, request.bundles(), request.tier(), request.model());
         return ResponseEntity.status(started.created() ? HttpStatus.ACCEPTED : HttpStatus.OK).body(started.eval());
     }
 
