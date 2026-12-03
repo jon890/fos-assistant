@@ -21,7 +21,7 @@ class TruncatedJsonTest {
         assertThat(JSON.readTree(TruncatedJson.close("{\"a\":[\"x\",")).path("a").size()).isEqualTo(1);
         assertThat(JSON.readTree(TruncatedJson.close("{\"a\":")).path("a").isNull()).isTrue();
         assertThat(JSON.readTree(TruncatedJson.close("{\"a\":{\"b\":\"say \\\"hi")).path("a").path("b").asString())
-            .isEqualTo("say \"hi");
+            .as("열린 따옴표 뒤는 가린다").isEqualTo("say [가림]");
     }
 
 
@@ -31,6 +31,20 @@ class TruncatedJsonTest {
         String redacted = ToolDetailRedactor.redactArguments(TruncatedJson.close("{\"password\":\"hunter2-secret\",\"command\":\"ls -al"));
 
         assertThat(redacted).contains("ls -al").doesNotContain("hunter2-secret");
+    }
+
+
+    @Test
+    @DisplayName("공백이 든 비밀값의 따옴표 안에서 잘리면 열린 따옴표부터 끝까지 가린다")
+    void hidesFromOpenShellQuote() {
+        String single = ToolDetailRedactor.redactArguments(
+            TruncatedJson.close("{\"command\":\"curl -u x password='firstword secondword"));
+        String dbl = ToolDetailRedactor.redactArguments(
+            TruncatedJson.close("{\"command\":\"export TOKEN=\\\"alpha beta"));
+
+        assertThat(single).contains("curl -u x").doesNotContain("firstword").doesNotContain("secondword");
+        assertThat(dbl).contains("export").doesNotContain("alpha").doesNotContain("beta");
+        assertThat(TruncatedJson.close("{\"command\":\"echo 'done' and more")).contains("echo 'done' and more");
     }
 
 

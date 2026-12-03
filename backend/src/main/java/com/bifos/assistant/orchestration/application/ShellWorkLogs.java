@@ -13,6 +13,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
+import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.List;
@@ -48,6 +49,8 @@ public class ShellWorkLogs {
     static final String KEY_PREFIX = WorkLogResults.HOOK_PREFIX + "shell:";
     static final String TARGET = "실행 공간";
     static final String SUMMARY = "실행 공간에서 명령을 실행했다";
+    /** fos-ctx 가 코드 실행 안의 호출에 만드는 호출 번호의 앞붙임이다. 실행 기록 hook 은 이 번호로 결과를 보내지 않는다. */
+    static final String CODE_EXEC_PREFIX = "code-exec:";
 
     private final WorkLogContexts contexts;
     private final WorkLogWriter writer;
@@ -78,9 +81,13 @@ public class ShellWorkLogs {
         // 잘린 인자는 닫아서 가린다. 손상된 JSON 은 가림이 통째로 가려 앞부분이 사라진다
         String raw = args == null ? null
             : ToolDetailRedactor.redactArguments(args.totalBytes() == null ? args.text() : TruncatedJson.close(args.text()));
-        writer.record(new WorkLogEntry(contexts.of(execution), WorkLogKind.SHELL, TARGET, SUMMARY,
+        WorkLog row = writer.record(new WorkLogEntry(contexts.of(execution), WorkLogKind.SHELL, TARGET, SUMMARY,
             key(profileName, rootSessionId, sessionId, toolCallId), raw,
             args == null ? null : args.totalBytes(), args == null ? null : args.totalSha256()));
+        if (execution.status() != ExecutionStatus.RUNNING && toolCallId.startsWith(CODE_EXEC_PREFIX)) {
+            // 끝난 실행이 맡긴 자식의 코드 실행 안 호출이다. hook 결과가 오지 않고 실행 마무리도 이미 지나 결과 모름으로 바로 채운다
+            results.settle(row.id(), WorkLogResult.UNKNOWN);
+        }
     }
 
 
