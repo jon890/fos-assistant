@@ -33,6 +33,8 @@ import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -134,6 +136,7 @@ class ConnectorFinancialApproval {
         var tx = new TransactionTemplate(transactionManager);
         var expectedTotal = snapshot.expectedTotalKrw();
         CallResult result = null;
+        ConnectorUnknownDetail unknown = null;
         String ticket = null;
         try {
             ticket = tickets.issue(actionId);
@@ -146,12 +149,15 @@ class ConnectorFinancialApproval {
             try {
                 result = hermes.executeApproved(context.profile(), context.connectorId(), context.hermesTool(),
                     new ConnectorApprovedExecution(ticket, snapshot.executionArgsJson(), snapshot.executionArgsSha256(), sent(manifest, snapshot, resume)));
+            } catch (ConnectorExecutionUnknown failure) {
+                unknown = failure.detail().flatMap(manifest.unknownErrors()::admit).orElse(null);
             } catch (RuntimeException failure) {
                 // 전송 응답을 잃으면 UNKNOWN으로 남기고 다시 실행하지 않는다.
                 log.warn("금융 실행 결과 불명 actionId={} kind={}", actionId, failure.getClass().getSimpleName());
             }
         }
-        CallResult executed = result;
+        CallResult executed = manifest.unknownErrors().admitUpstream(result);
+        ConnectorUnknownDetail received = unknown;
         return tx.execute(status -> {
             users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
             var action = actions.findByPublicIdForUpdate(actionId).orElseThrow(ConnectorActionDetails::notFound);
@@ -170,7 +176,7 @@ class ConnectorFinancialApproval {
                     bodies.succeed(action, clip(executed.result().toString()), clock.instant());
                     feedback.record(entry(action, FeedbackEventType.EXECUTION_SUCCEEDED, FeedbackActor.SYSTEM));
                 } else {
-                    ConnectorFinancialOutcome.settle(action, row, executed, bodies, clock.instant());
+                    ConnectorFinancialOutcome.settle(action, row, executed, received, bodies, clock.instant());
                     if (action.status() == ActionStatus.FAILED) {
                         feedback.record(entry(action, FeedbackEventType.EXECUTION_FAILED, FeedbackActor.SYSTEM).reason(action.errorCode()));
                     }
