@@ -76,9 +76,10 @@ export function PlaceNav({
             }}
             data-selected-pill={rail && selected ? "" : undefined}
             className={cn(
-              "relative flex flex-col items-center justify-center text-xs",
+              // 초점 테두리도 골라진 알약처럼 둥글다.
+              "relative flex flex-col items-center justify-center rounded-full text-xs",
               // 탭은 누르는 자리 44px 를 지키며 위아래 여백만 줄인다(warm-companion 스펙 DECISION24).
-              rail ? "gap-1 rounded-full py-2.5" : "min-h-11 gap-0.5 py-1",
+              rail ? "gap-1 py-2.5" : "min-h-11 gap-0.5 py-1",
               selected
                 ? "font-semibold text-foreground"
                 : "text-muted-foreground hover:text-foreground",
