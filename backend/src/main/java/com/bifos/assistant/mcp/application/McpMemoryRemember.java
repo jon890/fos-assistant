@@ -29,7 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * Control Plane MCP 도구 {@code memory_remember} 의 정의와 처리다(ADR-20261007 / memory-remember). 계약은 {@code docs/features/memory/memory/README.md} 의
+ * Control Plane MCP 도구 {@code memory_remember} 의 정의와 처리다(ADR-20261204 / memory-direct-save). 계약은 {@code docs/features/memory/memory/README.md} 의
  * 「에이전트가 기억을 남기는 길」 이 갖는다.
  */
 @Service
@@ -46,7 +46,7 @@ public class McpMemoryRemember {
     private static final int REPLACES_MAX = 10;
 
     /**
-     * 바깥 글을 읽지 않는다고 보는 도구다. 실행이 이 밖의 도구를 시작했으면 {@code memory_remember} 를 바로 저장하지 않는다(ADR-20261007 / memory-remember).
+     * 바깥 글을 읽지 않는다고 보는 도구다. 실행이 이 밖의 도구를 시작했으면 {@code memory_remember} 를 바로 저장하지 않는다(ADR-20261204 / memory-direct-save).
      *
      * <p>{@code agent_status} 와 {@code agent_stop} 은 맡긴 실행의 답을 돌려주므로 넣지 않는다. 그 답에 바깥 글이 실릴 수 있다.
      * {@code skill_view} 도 넣지 않는다. 같은 toolset 의 {@code skill_manage} 가 다른 대화에서 읽은 글을 스킬에 써 둘 수 있다.
@@ -153,11 +153,11 @@ public class McpMemoryRemember {
 
 
     /**
-     * 사람에 관한 사실 하나를 바로 저장하거나 제안으로 남기고 그 결과를 한 줄 글로 돌려준다(ADR-20261007 / memory-remember). 결과마다의
+     * 사람에 관한 사실 하나를 바로 저장하거나 제안으로 남기고 그 결과를 한 줄 글로 돌려준다(ADR-20261204 / memory-direct-save). 결과마다의
      * 글과 {@code isError} 는 이 메서드 끝의 {@code switch} 가 갖는다.
      *
      * <p>주인은 origin 실행의 사용자다. 바로 저장할지는 실행의 출처로 정하고 {@code propose_only} 는 제안으로 낮추기만 한다. 사람이 보낸 turn 의 루트
-     * 실행이고, 부정 표지가 질문과 본문에 함께 있거나 함께 없고(ADR-20261008 / memory-remember-guard), 그 실행이 아직 바깥
+     * 실행이고, 부정 표지가 질문과 본문에 함께 있거나 함께 없고(ADR-20261204 / memory-direct-save), 그 실행이 아직 바깥
      * 도구를 부르지 않았어야 한다. 하나라도 어긋나면 제안으로 내린다.
      *
      * @param summary 매 실행의 요약 구역에 들 한 줄 요약. 주지 않았으면 null 이고, 빈 글이면 요약이 없다
@@ -263,11 +263,11 @@ public class McpMemoryRemember {
 
 
     /**
-     * 바로 저장 조건 가운데 실행의 출처로 정하는 것이다(ADR-20261007 / memory-remember). 민감도와 collection 과 상한은 {@link MemoryCaptureService} 가
+     * 바로 저장 조건 가운데 실행의 출처로 정하는 것이다(ADR-20261204 / memory-direct-save). 민감도와 collection 과 상한은 {@link MemoryCaptureService} 가
      * 본다.
      *
-     * <p>사람이 보낸 turn 의 루트 실행이어야 하고, 부정 표지가 질문과 본문에 함께 있거나 함께 없어야 한다(ADR-20261008 /
-     * memory-remember-guard). 모델이 본문을 다듬어도 되지만 「못 먹는다」 를 「좋아한다」 로 뒤집은 본문은 바로 저장하지 않는다.
+     * <p>사람이 보낸 turn 의 루트 실행이어야 하고, 부정 표지가 질문과 본문에 함께 있거나 함께 없어야 한다(ADR-20261204 /
+     * memory-direct-save). 모델이 본문을 다듬어도 되지만 「못 먹는다」 를 「좋아한다」 로 뒤집은 본문은 바로 저장하지 않는다.
      *
      * <p>바깥 글은 대화 단위로 본다. Hermes session 이 앞 turn 의 도구 결과와 맡긴 일의 결과를 이력으로 이어 가므로, 지금
      * 실행이 바깥 도구를 부르지 않았어도 앞 turn 에서 읽은 글이 이 호출을 시킬 수 있다. 그 판정은 호출한 쪽이 먼저 하고 기록에도 남긴다.

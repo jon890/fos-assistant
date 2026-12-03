@@ -35,11 +35,11 @@ public interface ExecutionQuestionRepository extends Repository<AgentExecution, 
 
 
     /**
-     * 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 몇 개인가(ADR-20261007 / memory-remember).
+     * 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 몇 개인가(ADR-20261204 / memory-direct-save).
      *
      * <p>맡긴 일의 결과를 전하는 turn, 예약 작업 turn, 먼저 살펴보기 turn 이 여기 걸린다. 그 입력에 바깥 글이 실려 같은
      * session 의 이력으로 남는다. 질문을 남기지 못한 실행과 질문 칸이 생기기 전의 실행도 센다. 그 입력에 무엇이 실렸는지
-     * 기록으로 가릴 수 없다(ADR-20261008 / memory-remember-guard).
+     * 기록으로 가릴 수 없다(ADR-20261204 / memory-direct-save).
      */
     @Query(
         value = """

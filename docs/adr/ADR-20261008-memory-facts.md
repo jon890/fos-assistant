@@ -2,7 +2,7 @@
 
 - **status**: `accepted` 민감 허용과 민감도 `NORMAL` 조건은 [ADR-20261103 / memory-sensitivity-removal](ADR-20261103-memory-sensitivity-removal.md) 이 없앤다. 결정 표의 대상, 구역 예산, 한 줄의 모양은 아래 2026-11-20 갱신 줄이 대체한다.
 - Date: 2026-10-08
-- [ADR-20261007 / memory-remember](ADR-20261007-memory-remember.md) 의 「꺼내는 방식은 `SEARCH` 로 둔다. 다음 실행의 색인에 제목이 실리고 본문은 `memory_read` 로 읽는다」 를 개정한다.
+- [ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md) 의 "꺼내는 방식은 `SEARCH` 로 둔다. 다음 실행의 색인에 제목을 넣고 본문은 `memory_read` 로 읽는다" 를 개정한다.
   `memory_remember` 가 남기는 항목의 `retrieval` 은 그대로 `SEARCH` 다. 그 가운데 짧은 항목은 본문까지 실린다.
   [ADR-015](../../backend/docs/adr/ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md) 의 "`SEARCH` 는 제목만 넣는다" 에 예외를 둔다. 층을 나눠 넣고 나머지는 도구로 읽는다는 결정은 그대로다.
   [ADR-071](../../backend/docs/adr/ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) 의 `source` 목록에 `MEMORY_FACTS` 와 `MEMORY_READ` 를 더한다.
@@ -40,11 +40,11 @@
 ### 맥락
 
 2026-10-08 사용자는 「자동으로 나를 기억하고 다음 대화에서 알고 있어 대화를 이어 가기 편해야 한다」 고 요구했다(#310).
-[ADR-20261007 / memory-remember](ADR-20261007-memory-remember.md) 로 대화에서 바로 저장하는 길은 열렸지만, 남긴 항목은 `SEARCH` 라 다음 대화에 **제목만** 들어갔다.
+[ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md) 로 대화에서 바로 저장하는 길은 열렸지만, 남긴 항목은 `SEARCH` 라 다음 대화에 **제목만** 들어갔다.
 「딸 이름」 이라는 제목만 보고는 이름을 모른다. 모델이 `memory_read` 를 부르면 알지만, 부르지 않는 경우가 있고 부르면 API 콜이 늘어 입력 비용과 지연이 커진다([`docs/features/platform/mcp/README.md`](../features/platform/mcp/README.md) 의 「입력 비용은 API 콜 수가 정한다」).
 본문을 매번 싣게 하려면 사용자가 `/memory` 에서 항상 싣기를 켜야 했다. 사용자가 원한 「화면에 가지 않고 대화에서 끝나는 흐름」 과 어긋난다.
 
-[ADR-20261007 / memory-remember](ADR-20261007-memory-remember.md) 가 `SEARCH` 로 고정한 까닭은 에이전트가 많이 남겨도 실행마다 넣는 양이 늘지 않게 하는 것이었다.
+[ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md) 가 `SEARCH` 로 고정한 까닭은 에이전트가 많이 남겨도 실행마다 넣는 양이 늘지 않게 하는 것이었다.
 개인 사실 구역은 예산이 고정이라 그 의도를 지킨다. 항목이 아무리 늘어도 실리는 양은 2,000자를 넘지 않는다.
 
 상용 서비스(ChatGPT 의 저장된 기억, Claude 메모리)도 짧은 사실 목록을 매 대화에 싣는다.

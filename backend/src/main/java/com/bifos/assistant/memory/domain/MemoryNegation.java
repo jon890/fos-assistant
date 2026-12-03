@@ -6,7 +6,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 글에 부정 표지가 있는지 본다(ADR-20261008 / memory-remember-guard). {@code memory_remember} 의 바로 저장 판정과 대체 후보 탐지가 함께 쓴다.
+ * 글에 부정 표지가 있는지 본다(ADR-20261204 / memory-direct-save). {@code memory_remember} 의 바로 저장 판정과 대체 후보 탐지가 함께 쓴다.
  *
  * <p>「안」 은 「안경」, 「안녕」, 「안방」 을 부정으로 보지 않도록 낱말로 떨어진 것과, 낱말 처음의 「안」 뒤에 정한 동사 첫 글자가 붙은 것만 본다.
  * 「못」 은 「잘못」 을 부정으로 보지 않도록 낱말 처음에 있거나 「지못」 으로 붙은 것만 본다.
