@@ -54,8 +54,9 @@ export type Props = {
   room?: boolean;
   /** 메시지나 그림을 집어 입력창 위에 둔다(스펙 chat-reference REQ1) */
   onReply?(target: ReplyTarget): void;
+  /** 답에 붙지 않은 로그인 카드와 승인 카드다. 대화 맨 아래에 그린다 */
+  looseCards?: ReactNode[];
   /** 그 실행의 답 아래에 맡긴 일 카드를 그린다 */
-  looseLogins?: ReactNode[];
   renderLogins?(executionId: number | null | undefined): ReactNode;
   renderTasks?(executionId: number | null | undefined): ReactNode;
   /** 맡긴 일 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
