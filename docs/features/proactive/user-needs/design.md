@@ -58,7 +58,7 @@ needs 문서를 모델이 쓰는 길과 모든 에이전트가 받는 결정은 
 
 - 주인은 origin 실행의 사용자, 범위는 `USER`, collection 은 `needs` 다. 인자로 받지 않는다. 그래서 모델이 needs 밖 collection 에 문서를 쓰는 길이 없다(REQ3, 스펙 DECISION19). 그 사실을 MCP 도구 목록 전체에 대한 테스트로 지킨다.
 - 바로 저장 판정은 [기억](../../memory/memory/README.md) 의 "바로 저장 판정" 일곱 조건 그대로다. 조건 1\~5 를 `McpMemoryRemember` 에서 꺼낸 판정기 하나로 두 도구가 쓰고, 6\~7 은 제목과 본문에 같은 민감 글 판정을 건다. 끝났다는 말의 보관도 같은 조건이다(스펙 DECISION20).
-- 살펴보기 트리에서는 `memory_remember` 와 달리 받는다. 늘 제안으로 내린다(조건 2 가 이미 막는다). 무인 실행이 needs 문서를 바로 바꾸지 않게 하고, REQ9 의 고치기와 보관 제안을 낼 수 있게 하기 위해서다.
+- 살펴보기 트리에서는 `memory_remember` 와 달리 받는다. 늘 제안으로 내린다(조건 2 가 이미 막는다). 무인 실행이 needs 문서를 바로 바꾸지 않게 하고, REQ9 의 고치기와 보관 제안을 낼 수 있게 하기 위해서다. 사건 실행과 브리핑 트리의 Control Plane MCP 판정(`McpController`, `EventToolGuard`)이 두 도구를 받는지는 구현 계획에서 확인한다.
 - `document_key` 형식과 본문 상한은 문서 API(ADR-057)와 같다. 받아들인 같은 key 문서가 있으면 새 문서 대신 "그 문서를 memory_id 로 고친다" 는 결과 글을 준다. 같은 key 의 새 문서 제안이 이미 있으면 "같은 제안이 이미 있다" 다.
 - 한 실행의 기록 상한(`MemoryCaptureService.PER_EXECUTION_MAX`)을 함께 센다.
 - 도구 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`HermesRunEventStream` 의 비우기 목록에 더한다).
@@ -126,7 +126,7 @@ needs 문서 본문은 다른 문서를 key 로 가리키지만 모델은 번호
 - 작업 `NeedsSeedRunner` 가 짧은 주기로 `PENDING` 줄 하나를 골라 그 사용자의 기본 비서로 살펴보기 계기 `NEEDS_SEED` 를 연다. 한 번에 하나만 돌려 배포 직후 모델 비용과 사용자 자리가 몰리지 않게 한다. 주기는 구현 계획에서 정함.
 - 기본 비서가 없거나 허용 목록에서 꺼진 사용자는 돌리지 않고 `SKIPPED` 로 끝낸다. 그 사용자의 대화에 도는 turn 이 있으면 이번 차례를 건너뛴다(REQ13 과 같은 판정).
 - `NEEDS_SEED` 는 지금 살펴보기 시작 경로(`ProactiveCheckService.open`)를 쓰고 그때의 자리를 받는다. 지난 대화 정리 PR1 전에는 점검 대화, 뒤에는 `CHECK_RUN` 자리다. 그래서 이 PR 은 그 설계에 묶이지 않는다. 쓰기 허용은 거짓, 사용자 하루 발화 상한과 하루 3번에 세지 않는다. 답과 보고, 무소식 줄은 남기지 않는다.
-- 지시는 그 사용자의 기억 색인과 할 일, 붙은 연결의 읽기 도구를 보고 needs 문서 초안을 `needs_write` 제안으로 5개까지 내라고 한다. 단서가 없으면 아무것도 내지 않는다. Control Plane 이 `NEEDS_SEED` 트리의 `needs_write` 를 다섯 번째 제안 뒤에 거절한다.
+- 입력에 그 사용자의 열린 할 일 제목을 Control Plane 이 넣는다(`<external-data>`). 지시는 기억 색인과 그 할 일, 붙은 연결의 읽기 도구를 보고 needs 문서 초안을 `needs_write` 제안으로 5개까지 내라고 한다. 단서가 없으면 아무것도 내지 않는다. Control Plane 이 `NEEDS_SEED` 트리의 `needs_write` 를 다섯 번째 제안 뒤에 거절한다.
 - 끝나면 그 트리가 만든 needs 제안 수를 세어 하나 이상이면 기본 대화에 `SYSTEM` 알림 줄 하나("검토할 needs 제안 N개가 있어요" 와 `/memory` 의 검토 절 링크)를 남기고 `DONE` 으로 적는다. 0 이면 줄 없이 `DONE` 이다. 문구와 링크를 그리는 법은 구현 계획에서 정함.
 - 실패하거나 멈추면 `attempts` 를 올리고 `PENDING` 으로 둔다. 상한 횟수를 넘으면 `FAILED` 로 끝낸다. 상한은 구현 계획에서 정함. 한 번이라도 제안을 만든 실행은 실패여도 `DONE` 으로 끝내 같은 제안이 두 번 생기지 않게 한다.
 
