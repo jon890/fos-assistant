@@ -23,6 +23,11 @@ public enum HandoffNeed {
      * 없다.
      */
     HUMAN_BROWSER("human_browser", "「내 브라우저」를 직접 쓰는 동안 멈췄어요", true),
+    /**
+     * 플러그인 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈췄다. 탭이 없다. 대화의 연결 카드가 지금 연결 저장 경로로 받는다
+     * (docs/features/browser/in-chat-login/design.md 의 「PR5 연결 칸을 대화에서 받기」).
+     */
+    CONNECTION("connection", "서비스 연결이 필요해요", true),
     /** 주문서까지 채웠고 최종 금액이 승인한 예상 합계 안이다. 결제는 사람이 한다(ADR-20261113 / purchase-checkout). */
     PAYMENT("payment", "「내 브라우저」에서 결제해 주세요", false),
     /** 주문서를 채운 결과를 모른다. 다시 보내지 않고 사람이 열린 탭을 본다(spec DECISION33). 탭이 없을 수 있다. */
