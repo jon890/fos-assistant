@@ -40,7 +40,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
-import com.bifos.assistant.testsupport.FinancialExecutionOpen;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.ConnectorExecutionClaimTestSupport;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -63,7 +62,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** 실제 HTTP 와 별도 DB 연결로 claim 을 관측하는 검사의 공용 준비다. 검사 클래스는 이것을 상속하고 다른 검사 클래스는 상속하지 않는다. */
-@FinancialExecutionOpen
 abstract class ConnectorExecutionClaimBase extends ConnectorExecutionClaimTestSupport {
     static final JsonNode VECTOR = vectors();
 
@@ -206,9 +204,7 @@ abstract class ConnectorExecutionClaimBase extends ConnectorExecutionClaimTestSu
             action.beginExecution(NOW);
             // 허용 목록 항목은 계좌와 그 주인 메일이다. 공용 vector 의 계좌를 글자 그대로 이 fixture 의 사용자에게 연다.
             var open = gate.current();
-            OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(List.of("000007:" + user.email()),
-                open.maxOrderAmountKrw(), open.maxOrderAmountUsd(), open.maxOrderQuantity(), open.maxDailyAmountKrw(),
-                open.maxDailyAmountUsd(), open.digestKeyFile()));
+            OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(List.of("000007:" + user.email()), open.digestKeyFile()));
             return new Fixture(
                 action.publicId(),
                 action.id(),

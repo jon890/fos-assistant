@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 「내 브라우저」 의 「저장한 로그인」 경로다. 계약은 docs/features/browser/in-chat-login/design.md 의 「PR2 목록 API」 가 갖는다.
@@ -35,19 +36,30 @@ public class SavedLoginController {
     }
 
 
-    /** 본문 {@code {enabled}} 로 그 사이트의 「저장과 자동 다시 로그인」 스위치를 바꾼다. */
+    /**
+     * 본문 {@code {enabled?, method?}} 가운데 온 것만 바꾼다. {@code enabled} 는 「저장과 자동 다시 로그인」 스위치, {@code method} 는 로그인 방식의
+     * 단추 글이나 {@code "SITE"}, 지우기면 {@code null} 이다(설계 「PR7 로그인 방식 저장」 의 목록 API). 둘 다 없거나 모양이 틀리면 400 이다.
+     */
     @PatchMapping("/{site}")
-    public SavedLoginList setEnabled(@PathVariable String site, @RequestBody(required = false) SavedLoginSwitchRequest body) {
+    public SavedLoginList change(@PathVariable String site, @RequestBody(required = false) JsonNode body) {
         Long userId = currentUser.require().id();
-        if (body == null || body.enabled() == null) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "enabled is required");
+        JsonNode enabled = body == null || !body.isObject() ? null : body.get("enabled");
+        JsonNode method = body == null || !body.isObject() ? null : body.get("method");
+        if ((enabled == null && method == null) || (enabled != null && !enabled.isBoolean())
+            || (method != null && !method.isNull() && !method.isString())) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "enabled or method is required");
         }
-        savedLogins.setEnabled(userId, site, body.enabled());
+        if (enabled != null) {
+            savedLogins.setEnabled(userId, site, enabled.booleanValue());
+        }
+        if (method != null) {
+            savedLogins.setMethod(userId, site, method.isNull() ? null : method.asString());
+        }
         return savedLogins.list(userId);
     }
 
 
-    /** 그 사이트의 아이디와 비밀번호를 지운다. 스위치와 기록은 남는다. */
+    /** 그 사이트의 아이디와 비밀번호, 로그인 방식을 지운다. 스위치와 기록은 남는다. */
     @DeleteMapping("/{site}")
     public SavedLoginList delete(@PathVariable String site) {
         Long userId = currentUser.require().id();

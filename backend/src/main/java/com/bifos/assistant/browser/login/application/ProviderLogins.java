@@ -58,10 +58,13 @@ public class ProviderLogins {
                 log.info("card provider login step site={} step={}", entry.site, pressed.get().step());
                 return logins.applied(entry, pressed.get());
             }
+            // 같은 글의 단추가 없다. 기억한 방식으로 왔어도 이 흐름에서는 선택지를 다시 보인다(스펙 REQ21)
+            entry.methodMissing = true;
             Judged judged = driver.judge(userId, entry.tab, entry.progress);
             entry.step = judged.step();
             LoginCardState state = LoginCards.state(entry, judged.form());
-            return judged.form() == null ? state : cards.offer(userId, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), entry.tab.tab());
+            return judged.form() == null ? state
+                : cards.offer(userId, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), entry.tab.tab(), true);
         } finally {
             entry.lock.unlock();
         }

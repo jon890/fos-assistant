@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.ProviderButton;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -74,8 +75,8 @@ public class ProviderSteps {
         Long userId = entry.userId;
         Optional<RunningBrowser> running = tabs.running(userId);
         Optional<LoginForm> before = driver.inspect(userId, entry.tab.tab());
-        Optional<ProviderButton> chosen = screen.providers(userId, entry.tab.tab()).orElse(List.of()).stream()
-            .filter(button -> button.label().equals(label)).findFirst();
+        List<ProviderButton> found = screen.providers(userId, entry.tab.tab()).orElse(List.of());
+        Optional<ProviderButton> chosen = found.stream().filter(button -> button.label().equals(label)).findFirst();
         if (running.isEmpty() || before.isEmpty() || chosen.isEmpty()) {
             return Optional.empty();
         }
@@ -90,7 +91,8 @@ public class ProviderSteps {
             if (!screen.pressProvider(userId, entry.tab, label)) {
                 return Optional.empty();
             }
-            entry.provider = new ProviderStage(label, chosen.get().name(), before.get().timeOrigin());
+            entry.provider = new ProviderStage(label, chosen.get().name(),
+                found.stream().map(button -> new LoginMethod.Option(button.name(), button.label())).toList(), before.get().timeOrigin());
             log.info("provider login pressed site={}", entry.site);
             return Optional.of(follow(entry, browser, watch, count));
         }

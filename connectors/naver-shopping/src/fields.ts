@@ -175,6 +175,10 @@ export const SCREEN_OPTIONS = {
  * `button[role=radio]` 칩이다. 처음엔 모두 `aria-checked="false"` 다. 색상 칩은 글이 없고 안의 `img` 의 `alt` 가 「<값>false」 꼴이며,
  * 사이즈 칩은 글이 값이다. 고르기 전에는 「바로구매」 가 `disabled` 다. 드롭다운(`optionButton`)·`role=option`·수량 칸은 이 층에 없었다.
  * 드롭다운 경로와 수량 칸은 아직 재지 않은 조합형 옵션 층을 위한 가설로 남긴다.
+ *
+ * 옵션이 하나뿐인 상품의 좁은 화면 층(2026-12-03 실측, 구조만): 층은 `div[role=dialog]` 이고 `a[role=button]` 드롭다운 하나가
+ * `aria-controls` 없이 `aria-expanded="true"` 로 펼쳐진 채 올라온다. 값은 층 안의 `a[role=option]` 이다. 누르면 펼침과 접힘이 바뀌고
+ * 접혀도 값 요소는 크기 0 으로 남는다. 고르기 전에는 수량 칸이 없고 「바로구매」 가 막혀 있다.
  */
 export const PURCHASE_LAYER = {
   buyLabel: "구매하기",
