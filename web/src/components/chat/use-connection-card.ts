@@ -30,6 +30,8 @@ export function useConnectionCard(
   handoffId: string,
   expanded: boolean,
   onFinished: () => void,
+  /** 거짓이면 저장을 알아채도 저절로 닫지 않는다. 앞선 닫기가 실패해 오류를 보이는 동안 닫기를 되풀이하지 않게 한다 */
+  autoClose = true,
 ) {
   const [card, setCard] = useState<ConnectionCard | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -38,9 +40,11 @@ export function useConnectionCard(
   const [finished, setFinished] = useState(false);
   const finishing = useRef(false);
   const finishedRef = useRef(onFinished);
+  const autoCloseRef = useRef(autoClose);
   useEffect(() => {
     finishedRef.current = onFinished;
-  }, [onFinished]);
+    autoCloseRef.current = autoClose;
+  }, [onFinished, autoClose]);
 
   /** 다시 읽은 결과를 받는다. 저장을 마쳤으면 참이다. */
   const accept = useCallback(
@@ -53,7 +57,8 @@ export function useConnectionCard(
       if (result.data.saved && !finishing.current) {
         finishing.current = true;
         setFinished(true);
-        window.setTimeout(() => finishedRef.current(), DONE_DELAY_MS);
+        if (autoCloseRef.current)
+          window.setTimeout(() => finishedRef.current(), DONE_DELAY_MS);
       }
       return result.data.saved;
     },

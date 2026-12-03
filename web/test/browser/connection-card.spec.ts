@@ -187,3 +187,39 @@ test("단추 연결이 실패하면 그 까닭을 보이고 카드를 남긴다"
   await expect(card).toContainText("연결하지 않았어요.");
   expect(state.closes).toEqual([]);
 });
+
+test("저장 뒤 카드 닫기가 실패하면 되풀이하지 않고 오류와 다시 닫을 단추를 보인다", async ({ page }) => {
+  const { conversationId, state } = await openConversation(page, CARD);
+  await page.route("**/api/connections/career", (route) => {
+    state.saved = true;
+    return route.fulfill({ json: { connectorId: "career", status: "READY" } });
+  });
+  let fail = true;
+  await page.unroute(`**/handoffs/${ID}/close`);
+  await page.route(`**/handoffs/${ID}/close`, (route) => {
+    state.closes.push(route.request().postDataJSON());
+    if (fail) return route.fulfill({ status: 409, json: { code: "CONVERSATION_BUSY" } });
+    state.open = false;
+    return route.fulfill({ json: { result: "CONTINUE" } });
+  });
+
+  await page.clock.install();
+  await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
+  const card = page.getByTestId("connection-card");
+  await card.getByLabel("GitHub token").fill(TOKEN);
+  await card.getByRole("button", { name: "저장" }).click();
+  await expect(card.getByTestId("connection-card-done")).toBeVisible();
+  await page.clock.runFor(1500);
+
+  const again = card.getByRole("button", { name: "다 했어요" });
+  await expect(again).toBeVisible();
+  await expect(card.locator("[data-slot=notice]")).toBeVisible();
+  // 오류를 보이는 동안 저절로 다시 닫지 않는다
+  await page.clock.runFor(5000);
+  expect(state.closes).toHaveLength(1);
+
+  fail = false;
+  await again.click();
+  await expect(page.getByTestId("user-message").last()).toContainText("연결을 마쳤어요");
+  expect(state.closes).toHaveLength(2);
+});

@@ -56,8 +56,12 @@ export function ConnectionCard({
     save,
     connect,
     recheck,
-  } = useConnectionCard(conversationId, handoff.handoffId, expanded, () =>
-    onDone(handoff, done),
+  } = useConnectionCard(
+    conversationId,
+    handoff.handoffId,
+    expanded,
+    () => onDone(handoff, done),
+    error === undefined,
   );
 
   useEffect(() => {
@@ -95,8 +99,16 @@ export function ConnectionCard({
       title={title}
       status={handoff.connectorTitle}
     >
-      {shown && !finished ? <Notice variant="error">{shown}</Notice> : null}
-      {finished ? (
+      {shown ? <Notice variant="error">{shown}</Notice> : null}
+      {finished && error ? (
+        // 저장은 끝났는데 카드를 닫지 못했다(다른 대화의 이어 가기 거절 등). 다시 닫을 단추를 둔다
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => onDone(handoff, done)}>
+            {done.label}
+          </Button>
+          {stopButton}
+        </div>
+      ) : finished ? (
         <p data-testid="connection-card-done" className="text-sm">
           연결했어요. 맡긴 일을 이어 갈게요.
         </p>
