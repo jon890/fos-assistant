@@ -17,7 +17,9 @@ import com.bifos.assistant.mcp.application.McpFileSpaceTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
+import com.bifos.assistant.mcp.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
+import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpTaskTools;
@@ -72,7 +74,7 @@ public class McpController {
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
     private static final String MEMORY_REMEMBER = "memory_remember";
     private static final String WAIT_SECONDS = "wait_seconds";
-    /** 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 할 일 제안, 승인 카드만 띄우는 도구를 받는다. */
+    /** 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 할 일 제안, 승인 카드만 띄우는 도구를 받는다. 지식 문서 도구는 검토 목록이 생길 때까지 받지 않는다. */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
         MEMORY_READ,
         MEMORY_SEARCH,
@@ -108,6 +110,8 @@ public class McpController {
     private final McpTaskCalls taskCalls;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
+    private final McpMemoryRemember memoryRemember;
+    private final McpKnowledgeCalls knowledgeCalls;
     private final McpConnectorAttachTool connectorAttach;
     private final McpBrowserTabCalls browserTabs;
     private final ProactiveCheckGuard checkGuard;
@@ -153,6 +157,7 @@ public class McpController {
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
+            Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
             Map.entry(McpConnectorAttachTool.NAME, (caller, id, args) -> McpConnectorAttachTool.connectorOf(args)
                 .map(connector -> response(id, connectorAttach.attach(caller, connector)))
                 .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS))),
@@ -471,7 +476,7 @@ public class McpController {
         MemoryRememberArguments value = MemoryRememberArguments.from(arguments);
         return response(
             id,
-            tools.remember(
+            memoryRemember.remember(
                 caller,
                 value.title(),
                 value.content(),

@@ -50,6 +50,7 @@ class McpToolCatalogTest {
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
+            new McpKnowledgeTools(null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class)),
             new McpServiceConnectTool(null, null, null, null, null, null));
@@ -65,7 +66,7 @@ class McpToolCatalogTest {
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME,
                 McpServiceConnectTool.NAME,
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
-                McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT);
+                McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE);
         assertThat(first).contains(list, record, memory);
         assertThat(description(first, McpTaskTools.CREATE)).contains("시각은 Asia/Seoul 기준이고");
         assertThat(description(first, "agent_delegate"))
@@ -114,7 +115,7 @@ class McpToolCatalogTest {
 
     private static McpToolCatalog catalog(LiveProperties<DelegationProperties> properties) {
         return new McpToolCatalog(properties,
-            new McpMemoryRemember(null, null, null, null, null, List.of()),
+            new McpMemoryRemember(null, null, null),
             new McpMediaObservationTools(null, null, null, null, null),
             new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null),
@@ -124,6 +125,7 @@ class McpToolCatalogTest {
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
+            new McpKnowledgeTools(null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class)),
             new McpServiceConnectTool(null, null, null, null, null, null));

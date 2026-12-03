@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
@@ -15,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -74,7 +76,7 @@ public class MemoryReplacements {
 
 
     /**
-     * 받아들인 제안이 합치기였으면 그 기록의 번호로 옛 기억을 대신하게 하고, 기록을 실제로 대신한 번호로 고친다. 대신하지 않은 제목이 「합쳤어요」 에 보이지
+     * 받아들인 제안이 합치기였으면 그 기록의 번호로 옛 기억을 대신하게 하고(지식 문서는 {@link #supersedeDocument}), 기록을 실제로 대신한 번호로 고친다. 대신하지 않은 제목이 「합쳤어요」 에 보이지
      * 않게 한다. 이 경로에는 에이전트의 collection 범위가 없어 주인의 범위로 본다(대신할 옛 기억도 주인 자신의 기억이다).
      */
     @Transactional
@@ -82,9 +84,28 @@ public class MemoryReplacements {
         captures.findFirstByMemoryIdAndKindOrderByIdDesc(memoryId, MemoryCaptureKind.PROPOSED)
             .filter(capture -> !capture.replacedMemoryIds().isEmpty())
             .ifPresent(capture -> {
-                capture.replacing(supersede(user, MemoryAccess.owner(), memoryId, capture.replacedMemoryIds()));
+                boolean document = memories.findById(memoryId).filter(memory -> memory.entryType() == MemoryEntryType.DOCUMENT).isPresent();
+                capture.replacing(document
+                    ? supersedeDocument(user, memoryId, capture.replacedMemoryIds().getFirst())
+                    : supersede(user, MemoryAccess.owner(), memoryId, capture.replacedMemoryIds()));
                 captures.save(capture);
             });
+    }
+
+
+    /**
+     * 받아들인 지식 문서의 고치기나 보관 제안이 옛 문서를 대신하고 그 key 를 넘겨받는다(ADR-20261203 / personal-knowledge). 옛 key 를 먼저 비워야 문서
+     * key 의 유일 색인에 걸리지 않는다. 옛 문서가 지워졌거나 이미 대체됐으면 대신할 것이 없어 새 문서는 key 없이 남는다.
+     *
+     * @return 실제로 대신한 번호. 없으면 빈 목록
+     */
+    private List<Long> supersedeDocument(CurrentUser user, Long newId, Long oldId) {
+        Optional<String> key = memories.findById(oldId).map(Memory::documentKey);
+        if (memories.supersedeDocument(newId, oldId, user.id(), MemoryCollection.KNOWLEDGE.key()) == 0) {
+            return List.of();
+        }
+        key.ifPresent(documentKey -> memories.assignDocumentKey(newId, documentKey));
+        return List.of(oldId);
     }
 
 
@@ -103,6 +124,28 @@ public class MemoryReplacements {
                 .ifPresent(target -> {
                     throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the memory to update has changed after the proposal");
                 }));
+    }
+
+
+    /**
+     * 받아들이기 전 제안이 지금 대신할 수 있는 번호다. 제안 카드가 대신할 옛 항목의 제목을 보일 때 쓴다. 지식 문서 제안은 주인의 받아들인 지식 문서이고 대체되지
+     * 않은 줄만, 그 밖의 제안은 {@link #replaceable} 의 판정을 주인의 범위로 본다.
+     */
+    public List<Long> stillReplaceable(CurrentUser user, Memory proposal, Collection<Long> ids) {
+        if (proposal.entryType() != MemoryEntryType.DOCUMENT) {
+            return replaceable(user, MemoryAccess.owner(), ids, proposal.id());
+        }
+        return memories.findAllById(ids).stream()
+            .filter(memory -> memory.scope() == MemoryScope.USER
+                && Objects.equals(memory.ownerUserId(), user.id())
+                && memory.entryType() == MemoryEntryType.DOCUMENT
+                && MemoryCollection.KNOWLEDGE.key().equals(memory.collection())
+                && memory.status() == MemoryStatus.ACCEPTED
+                && memory.supersededByMemoryId() == null
+                && !memory.id().equals(proposal.id()))
+            .map(Memory::id)
+            .sorted()
+            .toList();
     }
 
 

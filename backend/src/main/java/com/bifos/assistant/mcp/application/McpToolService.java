@@ -16,7 +16,9 @@ import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.followup.application.FollowUpDueAt;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
+import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.memory.application.dto.MemorySearchPage;
 import com.bifos.assistant.memory.application.QueryEmbedder;
@@ -104,8 +106,8 @@ public class McpToolService {
     private final AgentRepository agents;
     private final AgentConnectorBindings bindings;
     private final McpFollowUpTools followUpTools;
-    private final McpMemoryRemember memoryRemember;
     private final McpToolCatalog catalog;
+    private final KnowledgeDocuments knowledge;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
 
@@ -133,9 +135,10 @@ public class McpToolService {
     public Map<String, Object> readMemory(McpCaller caller, Long id) {
         CurrentUser user = caller.user();
         try {
-            Memory memory = memories.bodyFor(
-                user, memories.accessOf(caller.originExecution().agentId()), id);
-            String content = memories.contentOf(memory);
+            MemoryAccess access = memories.accessOf(caller.originExecution().agentId());
+            Memory memory = memories.bodyFor(user, access, id);
+            // 지식 문서면 본문의 [[key]] 를 번호로 푼 줄을 덧붙인다
+            String content = memories.contentOf(memory) + knowledge.appendixOf(user, access, memory);
             log.info("memory read userId={} memoryId={} executionId={}", user.id(), id, caller.executionId());
             // 본문을 낸 호출만 도구 호출 id 와 함께 남긴다. 작업 과정의 「기억을 떠올렸어요」 줄이 이 줄로 제목을 붙인다
             ContextSourceRef read = new ContextSourceRef("MEMORY_READ", "memory:" + id, "INLINE", "UNKNOWN");
@@ -343,24 +346,6 @@ public class McpToolService {
                 ? "이번 답에서 이미 할 일을 많이 적었다. 더 적지 않았다. 남은 것은 사용자에게 알린다."
                 : "이 대화에 받아들이기를 기다리는 제안이 많다. 사용자가 정한 뒤에 제안한다."));
         };
-    }
-
-
-    /** {@link McpMemoryRemember#remember} 에 넘긴다. */
-    public Map<String, Object> remember(
-        McpCaller caller,
-        String title,
-        String content,
-        String summary,
-        String evidence,
-        Long memoryId,
-        String collection,
-        boolean sensitive,
-        boolean archivable,
-        boolean proposeOnly,
-        List<Long> replaces) {
-        return memoryRemember.remember(
-            caller, title, content, summary, evidence, memoryId, collection, sensitive, archivable, proposeOnly, replaces);
     }
 
 

@@ -46,6 +46,15 @@ const LABELS: Record<string, Label> = {
     running: "기억해 두고 있어요",
     done: "기억해 뒀어요",
   },
+  // 바로 남기거나 제안으로 남긴다. 둘 다 맞게 읽히도록 쓴다.
+  knowledge_write: {
+    running: "지식을 정리하고 있어요",
+    done: "지식을 정리했어요",
+  },
+  knowledge_archive: {
+    running: "끝난 지식을 정리하고 있어요",
+    done: "끝난 지식을 정리했어요",
+  },
   // 대체는 제안만 남긴다. 바꾼 것처럼 읽히지 않게 쓴다.
   memory_link: {
     running: "기억을 서로 잇고 있어요",

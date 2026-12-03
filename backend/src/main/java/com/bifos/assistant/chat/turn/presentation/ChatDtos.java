@@ -26,6 +26,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -392,9 +394,10 @@ public final class ChatDtos {
 
     /**
      * 대화의 답 아래에 그릴 기억 기록 하나다(ADR-20261007 / memory-remember).
-     * <p>{@code kind} 는 {@code CREATED}, {@code UPDATED}, {@code PROPOSED} 이고 {@code status} 는 항목의 지금 승인 상태다. 풀지
+     * <p>{@code kind} 는 {@code CREATED}, {@code UPDATED}, {@code PROPOSED}, {@code ARCHIVED} 이고 {@code status} 는 항목의 지금 승인 상태다. 풀지
      * 못한 항목은 본문을 싣지 않는다. {@code replacedTitles} 는 합치기에서 대신한(제안이면 대신할) 옛 기억 가운데 요청자가 지금 읽을 수 있는 것의
-     * 제목이고 합치기가 아니면 빈 배열이다.
+     * 제목이고 합치기가 아니면 빈 배열이다. {@code document} 는 개인 지식 문서의 기록이고, {@code archive} 는 그 항목이 보관(제안이면 보관 제안)이다
+     * (ADR-20261203 / personal-knowledge).
      */
     public record MemoryCaptureView(
         Long id,
@@ -408,7 +411,10 @@ public final class ChatDtos {
         boolean alwaysInject,
         boolean externalRead,
         Instant createdAt,
-        List<String> replacedTitles) {
+        List<String> replacedTitles,
+        boolean document,
+        String documentKey,
+        boolean archive) {
         static MemoryCaptureView from(CapturedMemory captured, Long answerExecutionId) {
             var capture = captured.capture();
             var memory = captured.memory();
@@ -424,7 +430,10 @@ public final class ChatDtos {
                 memory.alwaysInject(),
                 capture.externalRead(),
                 capture.createdAt(),
-                captured.replacedTitles());
+                captured.replacedTitles(),
+                memory.entryType() == MemoryEntryType.DOCUMENT,
+                memory.documentKey(),
+                memory.retrieval() == MemoryRetrieval.ARCHIVE);
         }
     }
 

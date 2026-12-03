@@ -45,7 +45,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 class RepositoryQueryMysqlTest {
 
     /** 실행하지 않을 메서드다. 더할 때는 그 줄에 까닭을 주석으로 적는다. 건너뛴 메서드는 검사되지 않은 채 통과로 보인다. */
-    private static final Set<String> EXCLUDED = Set.of();
+    private static final Set<String> EXCLUDED = Set.of(
+        // 작업 기록 저장소는 바꾸는 길을 막으려고 저장 메서드를 직접 선언한다. 질의가 아니라 엔티티 저장이고, 엔티티와 MySQL 스키마는
+        // 이 테스트의 ddl-auto=validate 가 맞춰 본다.
+        "WorkLogRepository.saveAndFlush");
 
     private static final String BASE_PACKAGE = "com.bifos.assistant";
 

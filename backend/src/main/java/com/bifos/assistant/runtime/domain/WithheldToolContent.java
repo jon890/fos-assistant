@@ -30,6 +30,9 @@ public final class WithheldToolContent {
     /** 기억을 남기는 Control Plane MCP 도구 이름의 끝이다. 인자에 사람에 관한 사실이 실린다(ADR-20261007 / memory-remember). */
     public static final String MEMORY_REMEMBER_TOOL_SUFFIX = "memory_remember";
 
+    /** 지식 문서를 쓰는 도구다. 인자에 사용자의 목표와 선호가 실린다(ADR-20261203 / personal-knowledge). 정확한 이름과 {@code __} 뒤 이름만 가린다. */
+    public static final List<String> KNOWLEDGE_TOOLS = List.of("knowledge_write", "knowledge_archive");
+
     /** 사진과 OCR 본문을 다루는 도구다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<String> MEDIA_OBSERVATION_TOOLS = List.of("list_media_observations", "record_media_observation");
 
@@ -59,6 +62,12 @@ public final class WithheldToolContent {
     }
 
 
+    /** 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember} 와 지식 문서 도구)인가. 시작과 끝 사건 모두 내용을 남기지 않는다. */
+    public static boolean remembers(String toolName) {
+        return toolName != null && (toolName.endsWith(MEMORY_REMEMBER_TOOL_SUFFIX) || named(toolName, KNOWLEDGE_TOOLS));
+    }
+
+
     /** 이 도구의 오류 글을 실행 기록에 남기지 않는가. 사건 스트림이 어느 사건에서든 내용을 버리는 도구 전부다. */
     public static boolean withholdsErrorText(String toolName) {
         if (toolName == null) {
@@ -69,7 +78,7 @@ public final class WithheldToolContent {
             || browser(toolName)
             || toolName.endsWith(MEMORY_READ_TOOL_SUFFIX)
             || toolName.endsWith(MEMORY_SEARCH_TOOL_SUFFIX)
-            || toolName.endsWith(MEMORY_REMEMBER_TOOL_SUFFIX)
+            || remembers(toolName)
             || toolName.contains(FOLLOW_UP_TOOL_MARK);
     }
 

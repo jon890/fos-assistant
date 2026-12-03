@@ -27,6 +27,7 @@ import com.bifos.assistant.chat.turn.presentation.ChatDtos.SendMessageResponse;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.StartConversationRequest;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.StartConversationResponse;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.StopResponse;
+import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -95,6 +96,7 @@ public class ChatController {
     }
 
 
+    @OpensRun
     @PostMapping("/messages")
     public SendMessageResponse send(@Valid @RequestBody SendMessageRequest request) {
         CurrentUser user = currentUser.require();
@@ -122,6 +124,7 @@ public class ChatController {
     }
 
 
+    @OpensRun
     @PostMapping(path = "/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@Valid @RequestBody SendMessageRequest request) {
         CurrentUser user = currentUser.require();
@@ -139,6 +142,7 @@ public class ChatController {
     }
 
 
+    @OpensRun
     @PostMapping(
         path = "/conversations/{conversationId}/regenerate/stream",
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -154,6 +158,7 @@ public class ChatController {
 
 
     /** 저장된 결과만 다시 읽어 그 전달 묶음을 부모 에이전트에 다시 넘긴다(ADR-075). 사건은 요청한 창에만 간다. */
+    @OpensRun
     @PostMapping(
         path = "/conversations/{conversationId}/deliveries/{deliveryId}/retry/stream",
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)

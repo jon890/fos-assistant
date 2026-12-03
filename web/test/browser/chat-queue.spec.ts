@@ -542,3 +542,37 @@ async function longPress(target: ReturnType<Page["getByTestId"]>) {
     bubbles: true,
   });
 }
+
+test("배포 중이라 보내기를 거절하면 대기 메시지로 넣지 않고 글을 입력창에 남긴다", async ({
+  page,
+}) => {
+  // 무중단 배포 스펙 REQ1. 대화 잠금(`CONVERSATION_BUSY`)과 달리 업데이트 중 거절은 대기 메시지로 넣지 않는다.
+  const created = await page.request.post("/api/chat", {
+    data: { text: `배포 중 보내기 ${Date.now()}`, agentCode: "browser" },
+  });
+  expect(created.ok(), "대화를 만든 응답의 상태").toBeTruthy();
+  const { conversationId } = (await created.json()) as {
+    conversationId: string;
+  };
+  let enqueued = 0;
+  await page.route(PENDING_ROUTE, async (route) => {
+    if (route.request().method() === "POST") enqueued += 1;
+    await route.fallback();
+  });
+  await page.route("**/api/chat/stream", (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: "SERVICE_UPDATING", message: "the service is updating" },
+    }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+
+  await messageBox(page).fill("배포 중에 쓴 글");
+  await sendButton(page).click();
+  await expect(
+    page.getByText("업데이트 중이에요. 잠시 뒤 다시 보내 주세요."),
+  ).toBeVisible();
+  await expect(messageBox(page)).toHaveValue("배포 중에 쓴 글");
+  await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
+  expect(enqueued, "대기 메시지를 더한 요청 수").toBe(0);
+});
