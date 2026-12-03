@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useReplyTarget } from "./use-reply-target";
 import { Composer } from "./composer";
 import { ConversationHeader } from "./conversation-header";
@@ -13,6 +12,7 @@ import { ActivityPanel } from "./activity/activity-panel";
 import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
 import { ReadOnlyNotice } from "./read-only-notice";
+import { ConversationNotFound } from "./conversation-not-found";
 import { TopBarSlot } from "@/components/shell/chat-chrome";
 import { cn } from "cn";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
@@ -118,20 +118,7 @@ export function ConversationSessionView({
   });
 
   if (notFound) {
-    return (
-      <section
-        data-testid="conversation-not-found"
-        className="mx-auto max-w-3xl py-12 text-center"
-      >
-        <h1 className="text-lg font-semibold">대화를 찾을 수 없어요</h1>
-        <Link
-          href="/"
-          className="mt-4 inline-block rounded-md bg-muted px-3 py-2 text-sm"
-        >
-          대화로
-        </Link>
-      </section>
-    );
+    return <ConversationNotFound />;
   }
 
   // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 앞뒤 형제만 조건부로 그리고, 가운데에서 아래로
