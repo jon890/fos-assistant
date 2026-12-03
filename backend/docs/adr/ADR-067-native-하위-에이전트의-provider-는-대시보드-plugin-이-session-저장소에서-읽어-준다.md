@@ -5,7 +5,7 @@
   이 경로는 그 profile 의 session 저장소를 읽기 전용으로 열어 자식 session 한 줄의 provider 와 모델만 돌려준다.
   Control Plane 은 session 응답에 provider 가 없는 종료 자식마다 이 경로를 한 번 불러 원장 줄에 provider 를 적고 가격표로 환산한다.
   읽지 못한 자식은 지금처럼 `PROVIDER_UNKNOWN` 으로 남긴다.
-- **맥락**: [ADR-062](ADR-062-native-하위-에이전트-사용량은-재조회-작업-줄을-원장으로-넓혀-합계에-더한다.md) 가 native 자식의 토큰을 원장에 적지만,
+- **맥락**: [ADR-062](ADR-062-native-하위-에이전트의-사용량과-금액은-재조회-작업-행에-적어-합계에-더한다.md) 가 native 자식의 토큰을 원장에 적지만,
   v0.21.5 의 `GET /api/sessions/{id}` 는 provider 를 내보내지 않아 금액이 모두 비었다.
   Hermes 는 그 값을 session 저장소의 `sessions.billing_provider` 에 적는다([`hermes/docs/hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 의 「자식 session 의 provider 는 저장소에만 있다」).
   2026-10-02 에 운영 Hermes v0.21.5 에서 자식 session 115줄을 읽기 전용으로 집계했다. 115줄 모두 `billing_provider` 가 채워져 있었고, 줄마다 모델과 provider 의 짝이 하나였다.

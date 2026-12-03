@@ -291,7 +291,7 @@ profile 에도 강도 설정이 없으면 실제 강도를 모르므로 출처�
 
 부모 실행이 끝나면 `SUBAGENT_STARTED` 가 남은 child session 마다 재조회 작업 줄을 하나 만들고 session 을 조회한다.
 완료 사건이 부모 스트림으로 이미 왔어도 조회한다. 사건에는 cache 구분과 provider 가 없기 때문이다.
-이 줄이 native 자식 한 명의 사용량 원장이다. 근거는 [ADR-062](../../../../backend/docs/adr/ADR-062-native-하위-에이전트-사용량은-재조회-작업-줄을-원장으로-넓혀-합계에-더한다.md) 에 있다.
+이 줄이 native 자식 한 명의 사용량 원장이다. 근거는 [ADR-062](../../../../backend/docs/adr/ADR-062-native-하위-에이전트의-사용량과-금액은-재조회-작업-행에-적어-합계에-더한다.md) 에 있다.
 사건의 토큰은 자식 표시용이다. 합계에는 작업 줄의 값만 더한다.
 
 재조회 작업은 DB 에 저장해 서버 재기동 뒤에도 이어 간다. 간격과 기한, 동시 조회 수는 `SubagentUsageJob` 과 `SubagentUsageReconciler` 가 갖는다.

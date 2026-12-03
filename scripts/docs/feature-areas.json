@@ -60,6 +60,7 @@
     "naver-shopping": "connectors",
     "tossinvest-conditional-order": "connectors",
     "tossinvest-connector": "connectors",
+    "tossinvest-transactions": "connectors",
     "memory": "memory",
     "task-knowledge": "memory",
     "hermes-upgrade": "platform",

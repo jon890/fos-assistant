@@ -207,7 +207,7 @@ Hermes wire의 상세 계약과 확인 범위는 [Hermes 계약](../../../../her
 **실행의 시작과 끝은 두 경로 모두 남는다.**
 `RUN_STARTED` 와 `RUN_COMPLETED` 와 `RUN_FAILED` 는 Hermes 사건을 옮겨 적은 것이 아니라 Control Plane 이 직접 적는다.
 그래서 사건 스트림을 읽지 못한 실행에도 시작과 끝이 남는다.
-한 번에 받는 경로도 사건 스트림을 열어 도구와 하위 에이전트 사건을 실행 기록에 쌓고, 답 조각 시각(`first_delta_at`)은 적지 않는다([ADR-090](../../../../backend/docs/adr/ADR-090-한-번에-받는-경로도-hermes-사건-스트림을-열어-도구-사건을-남긴다.md)).
+한 번에 받는 경로도 사건 스트림을 열어 도구와 하위 에이전트 사건을 실행 기록에 쌓고, 답 조각 시각(`first_delta_at`)은 적지 않는다([ADR-090](../../../../backend/docs/adr/ADR-090-스트리밍하지-않는-메시지-경로도-hermes-사건-스트림을-열어-도구-사건을-남긴다.md)).
 
 **사건 저장이 실패해도 대화는 성공으로 끝난다.**
 사건은 관측용이고 그것 때문에 답이 사라지면 안 된다.
@@ -315,7 +315,7 @@ turn 이 돌면 보는 창이 되고, 끝나 답이 있으면 오류 없이 답�
 
 ## 다시 생성
 
-다시 생성 단추는 마지막 답 아래에만 있다. 원래 사용자 메시지의 글과 첨부로 새 실행을 돌리고, 새 답이 이전 답을 `replaces_message_id` 로 가리키는 판으로 쌓인다([ADR-022](../../../adr/ADR-022-다시-생성과-수정은-같은-session-에-판으로-쌓는다.md)).
+다시 생성 단추는 마지막 답 아래에만 있다. 원래 사용자 메시지의 글과 첨부로 새 실행을 돌리고, 새 답이 이전 답을 `replaces_message_id` 로 가리키는 버전으로 쌓인다([ADR-022](../../../adr/ADR-022-답을-다시-생성하거나-메시지를-고치면-같은-session-에-새-버전으로-쌓는다.md)).
 
 **사용자 메시지의 글은 고치지 않는다.** 앞의 답을 되풀이하지 말라는 한 줄(`TurnIntent.REGENERATE_INSTRUCTION`)을 `instructions` 끝에 덧붙인다.
 
@@ -617,7 +617,7 @@ turn 이 중지로 끝나면 `ChatTurnStopper` 가 `TurnCancellation.markStopped
 ### 기동할 때 남은 실행 정리
 
 이전 프로세스가 남긴 `RUNNING` 실행을 Hermes 에 물어 정하고, 도는 실행에는 다시 붙는다.
-Hermes 의 답마다 적는 상태와 `error_code`, 기다리는 상한, 서버 한 대 전제는 [ADR-061](../../../../backend/docs/adr/ADR-061-재기동-때-남은-실행은-hermes-에-물어-정하고-도는-실행에는-다시-붙는다.md) 이 갖는다.
+Hermes 의 답마다 적는 상태와 `error_code`, 기다리는 상한, 서버 한 대 전제는 [ADR-061](../../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 갖는다.
 Hermes 의 실행 조회가 무엇을 얼마 동안 답하는지는 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「실행 조회가 답하는 기간」 이 갖는다.
 `RUNNING` 으로 남은 예약 발화(`task_run`)는 다시 돌리지 않고 닫는다([`docs/features/proactive/schedule/README.md`](../../proactive/schedule/README.md) 의 「기동할 때」).
 `RestartReconciler` 가 정하고 `RecoveredRunRecorder` 가 적는다. 켜고 끄는 값과 기다리는 상한은 `RestartReconcileProperties` 가 갖는다.

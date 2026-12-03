@@ -134,7 +134,7 @@ Chief 가 번호를 받아 두고 다른 일을 하다가 다시 묻는다.
 그 profile 로 지금 도는 실행이 여럿이면 어느 것인지 가릴 수 없다.
 
 그래서 부모를 잇는 값을 Control Plane 이 따로 만들어야 한다.
-그 방법은 [ADR-031](../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-잇는다.md) 이 정했다(2026-09-29).
+그 방법은 [ADR-031](../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) 이 정했다(2026-09-29).
 profile 플러그인의 hook 이 루트 session 과 `tool_call_id` 를 도구 인자에 넣고 MCP 토큰으로 서명하며, 서버는 그 루트 session 을 가진 도는 실행을 부모로 쓴다.
 
 ### 도구 넷과 한도 (2026-09-29)

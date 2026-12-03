@@ -86,7 +86,8 @@ public class UseCases {
         List<UseCaseCard> available = new ArrayList<>(GENERAL_CARDS);
         List<UseCaseCard> connectable = new ArrayList<>();
         for (ConnectorSummary summary : catalog) {
-            if (!summary.available()) {
+            // 실험 플러그인의 사례는 연결 여부와 관계없이 두 묶음 모두에 넣지 않는다(connector-tiers 설계).
+            if (!summary.available() || !summary.appearance().stable()) {
                 continue;
             }
             List<UseCaseCard> cards = summary.useCases().stream().map(found -> card(summary, found)).toList();
