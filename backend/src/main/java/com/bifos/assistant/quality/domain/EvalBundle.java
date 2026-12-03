@@ -78,7 +78,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
     /**
      * 문항의 한 차례다.
      *
-     * @param attachment 함께 올릴 리소스 사진 이름. 없으면 null
+     * @param attachment 함께 올릴 리소스 파일 이름. 문서 확장자면 서버가 문서로 받는다. 없으면 null
      * @param card 이 차례가 띄운 승인 카드를 어떻게 할지. 없으면 누르지 않는다
      * @param newConversation 이 차례부터 새 대화로 보낸다. 앞 대화의 이력 없이 기억만으로 답하는지 볼 때 쓴다. 첫 차례에서는 뜻이 없다
      */

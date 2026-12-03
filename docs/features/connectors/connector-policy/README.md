@@ -27,7 +27,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 
 | 때 | 화면 |
 | --- | --- |
-| `approval` 사건을 받거나 대화를 연다 | 승인 줄을 다시 읽어 `PENDING` 인 줄마다 카드를 보인다. 상시 허락을 줄 수 있는 줄(`grantAllowed`)에는 「승인하고 묻지 않기」 가, 대화 허락을 줄 수 있는 줄(`conversationGrantAllowed`)에는 기간을 함께 적은 「이 대화에서 계속 허용 (24시간)」 이 더 있다. 대화 허락 목록도 다시 읽는다 |
+| `approval` 사건을 받거나 대화를 연다 | 승인 줄을 다시 읽어 `PENDING` 인 줄마다 카드를 보인다. 카드 아래에는 같은 높이와 폭의 두 단추가 있다. 왼쪽이 "그만두기"(거절), 오른쪽이 승인이고, 승인 단추 글은 동작마다 정한 행동 이름(주문서까지 채우기, 매수 주문 넣기 같은 것)이며 정하지 않은 동작은 "승인" 이다. 글은 `web/src/lib/approve-label.ts` 의 `approveLabel` 이 화면이 받는 요약 칸으로 고른다. 상시 허락을 줄 수 있는 줄(`grantAllowed`)에는 "승인하고 묻지 않기" 가, 대화 허락을 줄 수 있는 줄(`conversationGrantAllowed`)에는 기간을 함께 적은 "이 대화에서 계속 허용 (24시간)" 이 두 단추 아래 줄에 더 있다. 대화 허락 목록도 다시 읽는다 |
 | 그 대화에 유효한 대화 허락이 있다 | 입력창 위에 「이 대화에서 묻지 않고 실행해요: 「제목」」 과 「다시 묻기」 를 한 줄씩 보인다. 코드는 `components/chat/conversation-grant-list.tsx` 가 갖는다 |
 | 승인 줄이 하나도 없다 | 카드 자리를 그리지 않는다. 다른 할 일도 없으면 「할 일 N건」 줄도 없다 |
 | 같은 플러그인의 같은 도구로 기다리는 줄이 둘 이상이다 | 한 묶음으로 접어 보인다. 펼치면 건마다 단추가 있고, 한 건만 남으면 한 장의 카드가 된다 |
@@ -35,7 +35,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 | 실행 중이거나 실행했는지 모르는 줄, `toolName` 이 없는 줄 | 묶지 않는다. 이름이 없는 줄을 제목으로 묶으면 다른 도구가 섞일 수 있다 |
 | 도구가 제목을 선언하지 않았고 원래 이름(`toolName`)이 확인됐다 | 「이름 없는 동작」 대신 원래 도구 이름을 제목으로 보인다. 표준 플러그인의 도구가 여기에 든다. 상시 허락 목록도 같다. 규칙은 `web/src/lib/connector-action-title.ts` 가 갖는다 |
 | 줄이 `EXECUTING` 이다 | 단추 없이 실행하는 중이라고 보인다 |
-| `PENDING` 인 줄의 `hiddenArgs` 가 참이다 | 승인 단추 없이 가려진 내용 때문에 승인할 수 없다는 안내. 「거절」 은 남긴다 |
+| `PENDING` 인 줄의 `hiddenArgs` 가 참이다 | 승인 단추 없이 가려진 내용 때문에 승인할 수 없다는 안내. "그만두기" 하나가 단추 줄의 폭을 채운다 |
 | 줄이 `UNKNOWN` 이고 주인이 확인하지 않았다 | 승인 단추 없이 실행했는지 모른다는 안내와 「확인했어요」 를 보인다. 그 서비스에서 확인한 사용자가 누르면 확인 시각(`acknowledged_at`)만 남고 상태는 `UNKNOWN` 그대로다. 카드가 닫히고 그 대화의 할 일 수, 기본 대화의 「다른 대화에서 기다리는 것」, 맡긴 일 카드의 확인 필요에서 빠진다. 원고 저장 카드는 접지 않고 같은 단추를 보인다. 코드는 `components/chat/unknown-acknowledge.tsx` 가 갖는다 |
 | 줄이 `UNKNOWN` 이고 주인이 확인했다 | 일반 승인 카드는 그리지 않는다. 원고 저장 카드는 다른 끝난 저장처럼 「끝난 저장 N건 보기」 뒤에 단추 없이 접힌다 |
 | 승인이나 거절의 응답이 끝난 줄이다 | 카드가 사라진다. 결과는 알림 줄과 이어지는 답으로 이미 대화에 있다 |
@@ -47,6 +47,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 - 화면은 인자를 스스로 가리지 않는다. 가림은 Control Plane 이 응답에서 한 번만 한다. 두 곳의 규칙이 다르면 화면만 가린 값이 승인될 수 있다
 - 화면은 `toolName`, `actionId`, `errorCode` 를 그리지 않는다. web 의 서버 라우트는 `resultText` 를 브라우저로 옮기지 않는다
 - 외부 서비스 연결 화면의 도구 목록은 도구마다 바로 실행하는지, 실행 전에 묻는지, 실행할 때마다 묻는지, 아직 쓸 수 없는지를 한 줄로 보인다
+- 금융 보호 선언이 준비 도구와 승인 카드로 여는 구매와 금융 도구(응답의 `guarded`)는 위험도와 상관없이 "실행할 때마다 물어봐요" 다(사용자 결정 2026-12-03). 그 밖의 구매, 금융, 삭제 도구는 "아직 쓸 수 없어요" 다. 화면에 어느 도구를 그렇게 보일지는 `ConnectorToolPolicies.guardedTools` 가, 그 호출을 실제로 열지는 `ConnectorFinancialIntake` 가 정하고 둘은 같은 동작과 종류 값을 쓴다
 
 #### 승인 인자 표시 이름
 
@@ -471,7 +472,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 - [ ] [배포 뒤 원격 확인](../../chat/content-draft/README.md#배포-뒤-원격-확인) 표를 그 테스트 글로 돌았다. start 는 1회, 재접속과 재시작 뒤 추가 start 와 저장 클릭은 0회, claim 뒤의 불확실한 결과는 `UNKNOWN` 이다
 - [ ] [읽기 부작용 확인](../naver-blog-connector/README.md#읽기-부작용-확인) 을 같은 자리에서 돌아 `read_draft` 를 `WRITE` 로 둘지 정했다
 - [x] `UNKNOWN` 뒤 새 snapshot 재저장을 감수할지 정했다. 감수(2026-10-13 사용자 결정)했고, 그 뒤 결과를 기다리는 `UNKNOWN` 은 #526 이 막았다([승인 요청과 조회 port](../../chat/content-draft/README.md#승인-요청과-조회-port) 의 `CONTENT_DRAFT_RESULT_UNKNOWN`)
-- [ ] 두 확인의 결과를 [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 적었다
+- [ ] 두 확인의 결과를 [ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 적었다
 
 토스 매매 개방은 아래가 모두 채워지고 소유자가 개방을 명시적으로 승인해야 Go 다.
 

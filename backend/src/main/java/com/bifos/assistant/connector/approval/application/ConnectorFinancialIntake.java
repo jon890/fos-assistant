@@ -1,10 +1,10 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
 import com.bifos.assistant.connector.approval.application.port.ProductOfferIntake;
+import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -66,8 +66,8 @@ class ConnectorFinancialIntake {
     static final Set<FinancialPrepareStage> CONNECTION_STAGES = Set.of(FinancialPrepareStage.BINDING_STATE,
         FinancialPrepareStage.CONNECTION_STATE, FinancialPrepareStage.CONNECTOR_STATE, FinancialPrepareStage.GUARD_STATE,
         FinancialPrepareStage.GUARD_REVISION, FinancialPrepareStage.GUARD_MANIFEST);
-    /** 지금 여는 금융 동작이다. 정정과 조건주문은 열지 않는다. */
-    private static final Set<String> OPEN_OPERATIONS = Set.of("CREATE", "CANCEL");
+    /** 지금 여는 금융 동작이다. 정정과 조건주문은 열지 않는다. 연결 화면의 실행 방식 문구도 같은 값을 쓴다. */
+    private static final Set<String> OPEN_OPERATIONS = ConnectorToolPolicies.OPENED_GUARD_OPERATIONS;
     /** 준비 도구 인자를 읽는다. 중복 키와 뒤에 붙은 값은 거절한다. 서명한 글과 다른 값으로 읽히지 않게 한다. */
     private static final JsonMapper STRICT_JSON = JsonMapper.builder(JsonFactory.builder()
         .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -159,7 +159,7 @@ class ConnectorFinancialIntake {
             String operation = tool == null ? null : contract.operations().get(tool);
             // 일반 주문과 주문서 준비(ADR-20261113 / purchase-checkout)만 연다. 조건주문은 열지 않는다.
             if (operation == null || !OPEN_OPERATIONS.contains(operation)
-                || !Set.of(ConnectorExecutionSnapshot.ORDER, ConnectorExecutionSnapshot.CHECKOUT).contains(contract.kind(tool))) {
+                || !ConnectorToolPolicies.OPENED_GUARD_KINDS.contains(contract.kind(tool))) {
                 log.warn("금융 준비를 거절했다 stage=input kind=-");
                 return new ConnectorPolicyAnswer(false, FINANCIAL_UNAVAILABLE_MESSAGE.text(), null);
             }
@@ -168,7 +168,7 @@ class ConnectorFinancialIntake {
         } catch (RuntimeException ex) {
             // 예외 메시지에는 원격 응답과 인자가 섞일 수 있어 단계 코드와 종류만 남긴다.
             log.warn("금융 준비를 거절했다 stage={} kind={}", stageOf(ex), ex.getClass().getSimpleName());
-            return new ConnectorPolicyAnswer(false, rejectedMessage(ex), null);
+            return ConnectorPolicyAnswer.blocked(rejectedMessage(ex), rejectedNote(ex));
         }
     }
 
@@ -192,6 +192,23 @@ class ConnectorFinancialIntake {
                 .orElse(FINANCIAL_UNAVAILABLE_MESSAGE).text();
             default -> FINANCIAL_UNAVAILABLE_MESSAGE.text();
         };
+    }
+
+
+    /**
+     * 작업 과정의 막힌 줄에 관리자용으로 남길 까닭 요약이다. 모델에게 밝히는 것과 같은 범위로, 연결 상태 단계와 준비 도구의 선언된 거절
+     * 코드만 적고 나머지 검사는 null 로 숨긴다.
+     */
+    static String rejectedNote(RuntimeException ex) {
+        if (!(ex instanceof FinancialPrepareRejected rejected)) {
+            return null;
+        }
+        if (CONNECTION_STAGES.contains(rejected.stage())) {
+            return ConnectorPolicyAnswer.CONNECTION_NOTE;
+        }
+        return rejected.stage() == FinancialPrepareStage.PREPARE_TOOL
+            ? rejected.declared().map(declared -> "준비 도구가 거절했다: " + declared.code()).orElse(null)
+            : null;
     }
 
 

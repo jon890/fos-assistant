@@ -11,6 +11,7 @@ import {
   readableArgs,
 } from "../../src/lib/connector-action.ts";
 import { connectorActionErrorMessage } from "../../src/lib/connector-action-error.ts";
+import { approveLabel } from "../../src/lib/approve-label.ts";
 
 test("인자 이름은 도구별이며 모르는 키와 가린 키는 유지한다", () => {
   assert.equal(approvalArgLabel("body", { body: "본문" }), "본문");
@@ -322,4 +323,20 @@ test("사람이 브라우저를 쥐고 있으면 돌려준 뒤 승인하라는 �
     connectorActionErrorMessage("CONNECTOR_BROWSER_HELD"),
     "직접 쓰고 계신 브라우저를 돌려준 뒤 승인해 주세요.",
   );
+});
+
+test("승인 단추 글은 화면이 받는 요약 칸으로 고르고 정하지 않은 동작은 승인이다", () => {
+  const order = (operation: "CREATE" | "CANCEL", side: "BUY" | "SELL" | null) =>
+    ({ operation, side }) as ConnectorAction["financial"];
+  const cases: [Pick<ConnectorAction, "checkout" | "financial">, string][] = [
+    [{ checkout: { available: true } as ConnectorAction["checkout"], financial: null }, "주문서까지 채우기"],
+    [{ financial: order("CREATE", "BUY") }, "매수 주문 넣기"],
+    [{ financial: order("CREATE", "SELL") }, "매도 주문 넣기"],
+    [{ financial: order("CANCEL", null) }, "주문 취소하기"],
+    // 플러그인이 만든 카드 요약만 있는 줄과 요약이 없는 줄은 단추 글을 정하지 않았다.
+    [{ financial: null, checkout: null }, "승인"],
+    [{ financial: order("CREATE", null) }, "승인"],
+  ];
+  for (const [action, label] of cases)
+    assert.equal(approveLabel(action), label, JSON.stringify(action));
 });

@@ -224,7 +224,7 @@ export function useConversationTodo({
         <AskCard
           key={JSON.stringify(ask)}
           ask={ask}
-          active
+          state="open"
           answered={null}
           onSubmit={submit}
         />

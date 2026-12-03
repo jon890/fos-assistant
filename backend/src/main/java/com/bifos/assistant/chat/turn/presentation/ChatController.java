@@ -19,7 +19,6 @@ import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationPageView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationRefView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.MessagePageView;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.MessageView;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.RenameConversationRequest;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.RunningTurnView;
@@ -296,15 +295,6 @@ public class ChatController {
     public RunningTurnView running(@PathVariable UUID conversationId) {
         CurrentUser user = currentUser.require();
         return RunningTurnView.from(chat.running(user, access.requireOwnId(user, conversationId)));
-    }
-
-
-    /** 대화의 저장된 기록 전체다. 나눠 받기 전의 웹이 쓴다. 웹이 나눠 받는 조회로 옮긴 뒤 지운다(chat-paging 설계 「남는 것」). */
-    @GetMapping("/conversations/{conversationId}/messages")
-    public List<MessageView> messages(@PathVariable UUID conversationId) {
-        CurrentUser user = currentUser.require();
-        Long number = access.requireOwnId(user, conversationId);
-        return views.of(user, number, chat.history(user, number, MessageCursor.ALL).messages());
     }
 
 

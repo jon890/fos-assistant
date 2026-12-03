@@ -5,7 +5,7 @@
  * 플러그인 서버에 닿는 호출 없이 그 에이전트의 답이 이어진다. 앞의 시나리오처럼 연결을 등록해 비공개 에이전트에 붙이고,
  * 끝에서 그 에이전트를 지우고 연결을 해제한다.
  */
-import { call, expect, expectStatus, fail, seedConversation, step, type Context, type Response, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, fail, history, seedConversation, step, type Context, type Response, type Scenario } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 import { CONNECTOR_TOOL_PROBE, DEMO_CONNECTOR, type ConnectorToolCall } from "../fake-hermes.ts";
 import { ConnectorSetup, useConnectorPolicy } from "../connector-support.ts";
@@ -36,11 +36,7 @@ async function events(response: Response): Promise<ChatEvent[]> {
 }
 
 async function messagesOf(context: Context, conversationId: string): Promise<Message[]> {
-  return expectStatus(
-    await call(context, `/chat/conversations/${conversationId}/messages`, { token: context.tokens.dad }),
-    200,
-    "대화 이력 조회",
-  ).json<Message[]>();
+  return await history<Message>(context, conversationId, context.tokens.dad, "대화 이력 조회");
 }
 
 /** 대화의 메시지 목록을 조건이 참이 될 때까지 다시 읽는다. 고정 시간 sleep 으로 기다리지 않는다. */

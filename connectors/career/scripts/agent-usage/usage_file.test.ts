@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { MonthlyMeasurement } from "./measure.ts";
-import { createUsageFileStore, readUsageFile, resolveUsageFilePath } from "./usage_file.ts";
+import { createUsageFileStore, readUsageFile, resolveUsageFilePath, UsageShrinkError } from "./usage_file.ts";
 
 const directories: string[] = [];
 
@@ -55,9 +55,40 @@ describe("createUsageFileStore", () => {
     expect(readUsageFile(file)[0]).toMatchObject({ claudeTokens: 1000, measuredOn: "2026-03-01" });
 
     expect(await store.putMeasured(measurement("2026-02", 7000), "2026-03-03", { replaceNote: "다른 기기 합계를 더했다" })).toEqual({ created: false, replaced: true });
+    const { month: _month, ...firstValues } = measurement("2026-02", 1000);
     expect(readUsageFile(file)).toEqual([
-      { ...measurement("2026-02", 7000), measuredOn: "2026-03-03", source: "MEASURED", note: "다른 기기 합계를 더했다" },
+      {
+        ...measurement("2026-02", 7000),
+        measuredOn: "2026-03-03",
+        source: "MEASURED",
+        note: "다른 기기 합계를 더했다",
+        previous: { ...firstValues, measuredOn: "2026-03-01", source: "MEASURED" },
+      },
     ]);
+  });
+
+  test("사유를 줘도 다시 잰 Claude 나 Codex 토큰이 기록보다 작으면 던지고 파일을 건드리지 않는다", async () => {
+    const file = usageFile();
+    const store = createUsageFileStore(file);
+    await store.putMeasured(measurement("2026-02", 1000), "2026-03-01");
+    const before = readFileSync(file, "utf8");
+
+    await expect(store.putMeasured(measurement("2026-02", 999), "2026-03-03", { replaceNote: "다시 쟀다" })).rejects.toThrow(UsageShrinkError);
+    await expect(
+      store.putMeasured({ ...measurement("2026-02", 5000), codexTokens: 1999 }, "2026-03-03", { replaceNote: "다시 쟀다" }),
+    ).rejects.toThrow("Codex 기록 2,000, 다시 잰 값 1,999");
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  test("바꾸기 전 값은 한 단계만 남는다", async () => {
+    const file = usageFile();
+    const store = createUsageFileStore(file);
+    await store.putMeasured(measurement("2026-02", 1000), "2026-03-01");
+    await store.putMeasured(measurement("2026-02", 2000), "2026-03-02", { replaceNote: "첫째" });
+    await store.putMeasured(measurement("2026-02", 3000), "2026-03-03", { replaceNote: "둘째" });
+    const [snapshot] = readUsageFile(file);
+    expect(snapshot?.previous).toMatchObject({ claudeTokens: 2000, note: "첫째", measuredOn: "2026-03-02" });
+    expect(snapshot?.previous).not.toHaveProperty("previous");
   });
 
   test("사유를 주고 없는 달을 쓰면 새로 만들고 사유를 함께 남긴다", async () => {
@@ -75,6 +106,44 @@ describe("createUsageFileStore", () => {
     const [snapshot] = readUsageFile(file);
     expect(snapshot?.month).toBe("2026-02");
     expect(snapshot?.agentHours).toBeUndefined();
+  });
+
+  test("fillMissing 은 없던 칸만 채우고 토큰과 기존 값은 그대로 두며, 바꾸기 전 값과 사유를 남긴다", async () => {
+    const file = usageFile();
+    mkdirSync(dirname(file), { recursive: true });
+    const { agentHours: _agent, wallHours: _wall, ...old } = measurement("2026-02", 1000);
+    const oldSnapshot = { ...old, measuredOn: "2026-03-01", source: "MEASURED" as const, note: "처음 기록" };
+    writeFileSync(file, JSON.stringify({ schemaVersion: 1, snapshots: [oldSnapshot] }));
+    const store = createUsageFileStore(file);
+
+    expect(await store.fillMissing(measurement("2026-02", 1000), { note: "시간을 채운다" })).toEqual({ filled: ["agentHours", "wallHours"] });
+    const { month: _month, ...previous } = oldSnapshot;
+    expect(readUsageFile(file)).toEqual([
+      { ...oldSnapshot, agentHours: 120.5, wallHours: 40.2, note: "처음 기록 / 시간을 채운다 (채운 칸: agentHours, wallHours)", previous },
+    ]);
+
+    const filledOnce = readFileSync(file, "utf8");
+    expect(await store.fillMissing(measurement("2026-02", 9000), { note: "다시" })).toEqual({ filled: [] });
+    expect(readFileSync(file, "utf8")).toBe(filledOnce);
+  });
+
+  test("fillMissing 의 다시 잰 토큰이 기록보다 작으면 일부 세션 기록 기준이라고 note 에 남긴다", async () => {
+    const file = usageFile();
+    mkdirSync(dirname(file), { recursive: true });
+    const { agentHours: _agent, ...old } = measurement("2026-02", 1000);
+    writeFileSync(file, JSON.stringify({ schemaVersion: 1, snapshots: [{ ...old, measuredOn: "2026-03-01", source: "MEASURED" }] }));
+    const store = createUsageFileStore(file);
+
+    expect(await store.fillMissing({ ...measurement("2026-02", 10), wallHours: 1 }, { note: "시간을 채운다" })).toEqual({ filled: ["agentHours"] });
+    const [snapshot] = readUsageFile(file);
+    expect(snapshot).toMatchObject({ claudeTokens: 1000, agentHours: 120.5, wallHours: 40.2 });
+    expect(snapshot?.note).toBe("시간을 채운다 (채운 칸: agentHours. 다시 잰 토큰이 기록보다 작아 일부 세션 기록 기준이다)");
+  });
+
+  test("fillMissing 은 기록이 없는 달이면 던지고 파일을 만들지 않는다", async () => {
+    const file = usageFile();
+    await expect(createUsageFileStore(file).fillMissing(measurement("2026-02"), { note: "사유" })).rejects.toThrow("기록이 없어");
+    expect(() => statSync(file)).toThrow();
   });
 
   test("깨진 JSON, 모르는 꼴, 겹친 달은 던지고 파일을 건드리지 않는다", async () => {

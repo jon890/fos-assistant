@@ -414,7 +414,8 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         for (JsonNode tool : tools) {
             names.add(requiredText(tool, "name"));
         }
-        return new ProbeResult(requiredBoolean(response, "ok"), List.copyOf(names));
+        boolean ok = requiredBoolean(response, "ok");
+        return new ProbeResult(ok, List.copyOf(names), ok ? null : ProbeFailures.of(response.get("error")));
     }
 
 

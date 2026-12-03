@@ -1,3 +1,4 @@
+import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -18,9 +19,7 @@ import {
 
 useSkippedWaits();
 
-const fixture = JSON.parse(
-  readFileSync(`${import.meta.dir}/fixtures/openapi-1.2.24.json`, "utf8"),
-);
+const fixture = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const allowed = new Set([
   "issueOAuth2Token",
   "getRankings",

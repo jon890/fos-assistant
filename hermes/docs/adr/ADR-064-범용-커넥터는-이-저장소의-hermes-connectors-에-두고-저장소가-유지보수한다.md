@@ -4,6 +4,9 @@
 - Date: 2026-10-02
 - [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 「커넥터는 plugin 이 선언한다」 를 그대로 두고, 그 plugin 가운데 누구나 쓸 수 있는 것을 어디에 두는지 정한다.
 - **대체된 부분**: 디렉터리 자리 `hermes/connectors/` 는 [ADR-20261201 / connectors-root](../../../docs/adr/ADR-20261201-connectors-root.md) 가 저장소 루트 `connectors/` 로 대체한다. 무엇을 이 저장소에 두는지와 갖출 것은 그대로다.
+- **대체된 부분**: "커넥터 하나가 갖출 것" 의 선언 파일 `connector.json` 은 [ADR-20261026 / plugin-standard-format](ADR-20261026-plugin-standard-format.md) 이 플러그인 root 의 `assistant.json` 으로 바꿨다. `.mcp.json` 과 `.claude-plugin/plugin.json` 은 그대로다.
+- **대체된 부분**: "계약 검사" 의 대상은 루트 `connectors/` 아래 플러그인이다. `hermes/tests/test_connectors_contract.py` 가 선언을 보고, `scripts/checks/check-connectors.ts` 가 플러그인마다 빌드와 테스트를 돌린다. 목록과 기준은 [플러그인 만들기](../../../connectors/README.md) 의 "공통 검사" 가 갖는다.
+- **대체된 부분**: "감당할 것" 의 "`mcp` SDK 밖의 의존성을 더하지 않는다" 는 [ADR-084](../../../connectors/gmail/docs/adr/ADR-084-gmail-typescript-filters.md) 와 [ADR-20261011 / connector-source-build](ADR-20261011-connector-source-build.md) 가 바꿨다. 플러그인은 TypeScript 로 쓰고 의존성까지 Bun 으로 묶은 실행 파일 하나로 돈다.
 
 ### 결정
 

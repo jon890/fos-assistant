@@ -2,8 +2,13 @@
 
 import { stripMediaPaths } from "@/lib/media-path";
 import { useMemo, useSyncExternalStore } from "react";
-import { recoverAnswers, splitAnswer, type AnswerSegment } from "@/lib/ask";
-import { AskCard } from "./ask-card";
+import {
+  recoverAnswers,
+  splitAnswer,
+  type AnswerSegment,
+  type Ask,
+} from "@/lib/ask";
+import { AskCard, type AskCardState } from "./ask-card";
 import { Markdown } from "./markdown";
 import type { AnswerReveal, RevealFade, RevealSnapshot } from "./answer-reveal";
 import type { TailFade } from "./reveal-fade";
@@ -16,12 +21,14 @@ const notRevealing = () => NOT_REVEALING;
  * 에이전트의 답을 그린다. 본문은 마크다운으로, 답 끝의 `<ask>` 는 선택 카드로 그린다.
  *
  * 카드가 여럿이면 마지막 것만 누를 수 있다. 에이전트에게는 한 번만 두라고 알리지만 어겨도 답이 하나로 모인다.
+ * 카드 상태(열림, 답함, 닫힘, 읽기 전용)는 `askCardState` 가 정한다.
  */
 export function AnswerBody({
   content,
   reveal,
   streaming,
   nextUserMessage,
+  superseded = false,
   onAnswer,
 }: {
   /** 저장된 글이거나, 흐르는 답이면 지금까지 받은 글이다 */
@@ -29,8 +36,10 @@ export function AnswerBody({
   /** 흐르는 답이 받은 글을 풀어 보이는 장치다. 있으면 `content` 가 아니라 이 장치가 정한 글을 그린다 */
   reveal?: AnswerReveal;
   streaming: boolean;
-  /** 바로 다음 메시지가 사용자 글일 때만 준다. 지난 카드의 답을 이 글에서 되찾는다 */
+  /** 알림 줄을 건너뛴 다음 메시지가 사용자 글일 때만 준다. 지난 카드의 답을 이 글에서 되찾는다 */
   nextUserMessage?: string;
+  /** 이 답 뒤에 다른 비서 답이 있다. 답하지 않은 카드는 닫힌다 */
+  superseded?: boolean;
   /** 이 답의 카드에 답할 수 있으면 준다. 없으면 카드는 읽기만 된다 */
   onAnswer?(text: string): void;
 }) {
@@ -58,21 +67,69 @@ export function AnswerBody({
             {stripMediaPaths(segment.text)}
           </Markdown>
         ) : (
-          <AskCard
+          <AskSegment
             key={index}
             ask={segment.ask}
-            active={onAnswer !== undefined && index === lastAsk}
-            answered={
-              index === lastAsk && nextUserMessage !== undefined
-                ? recoverAnswers(segment.ask, nextUserMessage)
-                : null
-            }
+            last={index === lastAsk}
+            answerable={onAnswer !== undefined}
+            superseded={superseded}
+            nextUserMessage={nextUserMessage}
             onSubmit={(text) => onAnswer?.(text)}
           />
         ),
       )}
     </>
   );
+}
+
+function AskSegment({
+  ask,
+  last,
+  answerable,
+  superseded,
+  nextUserMessage,
+  onSubmit,
+}: {
+  ask: Ask;
+  last: boolean;
+  answerable: boolean;
+  superseded: boolean;
+  nextUserMessage?: string;
+  onSubmit(text: string): void;
+}) {
+  const answered =
+    last && nextUserMessage !== undefined
+      ? recoverAnswers(ask, nextUserMessage)
+      : null;
+  return (
+    <AskCard
+      ask={ask}
+      state={askCardState({ last, answerable, superseded, answered })}
+      answered={answered}
+      onSubmit={onSubmit}
+    />
+  );
+}
+
+/**
+ * 카드 상태를 정한다(warm-companion 설계 "선택 카드(PR2)" 의 상태 표).
+ * 답을 되찾은 카드는 뒤에 다른 답이 와도 답함이다. 같은 답 안의 앞 카드는 마지막 카드에 밀려 닫힌다.
+ */
+function askCardState({
+  last,
+  answerable,
+  superseded,
+  answered,
+}: {
+  last: boolean;
+  answerable: boolean;
+  superseded: boolean;
+  answered: string[][] | null;
+}): AskCardState {
+  if (last && answerable) return "open";
+  if (answered) return "answered";
+  if (superseded || !last) return "closed";
+  return "readonly";
 }
 
 /**

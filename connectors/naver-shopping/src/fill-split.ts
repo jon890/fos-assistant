@@ -69,7 +69,7 @@ export async function startSplit(
       trace.end("done");
       return { status: "NAVIGATE" as const, tab: page.id };
     },
-    { ...deps.tab, ...(tab ? { tab } : {}), wide: false },
+    { ...deps.tab, ...(tab ? { tab } : {}) },
   );
 }
 

@@ -59,11 +59,12 @@ token 을 사용자에게 묻거나 대화에 붙여 넣도록 요청하지 않�
 
 GitHub 프로필을 읽거나 고치는 요청이면 먼저 `check_connection` 을 부른다.
 도구를 부르지 않고 GitHub 연결을 쓸 수 없다고 답하지 않는다. 연결 상태는 도구 결과만 정한다.
-결과가 `github: not_configured` 면 GitHub 이 아직 연결되지 않은 것이다.
-「외부 서비스 연결 → 커리어」 에서 「GitHub 으로 연결」 단추로 연결해 달라고 안내한다.
-단추가 없으면 같은 화면의 GitHub token 칸에 넣고 「값 바꾸기」(처음이면 「연결하기」)를 누르게 한다. 단추가 있는 화면에서는 그 칸이 접힌 「직접 입력」 안에 있다.
-연결 화면의 요약에 「GitHub token: 입력 안 함」 이 보이면 아직 들어가지 않은 것이다.
-프로필 저장소는 연결한 GitHub 계정의 이름과 같은 이름의 저장소(`<계정>/<계정>`)이고 도구가 정한다. `CAREER_GITHUB_NOT_CONFIGURED` 나 `not_configured` 에 사용자에게 프로필 주소나 저장소 링크를 묻지 않는다. 연결이 없다는 뜻이라 위 연결 안내만 한다.
+결과가 `github: not_configured` 면 GitHub 이 아직 연결되지 않은 것이다. 이때 `get_github_profile` 을 한 번 부른다.
+연결이 없거나 token 이 거절되면 그 도구가 `need` 가 `connection` 인 넘기기를 내고, 대화의 답 아래에 「GitHub 연결이 필요해요」 카드가 뜬다.
+카드에서 「GitHub 으로 연결」 단추나 token 칸으로 연결해 달라고 안내하고, 연결을 마칠 때까지 GitHub 도구를 다시 부르지 않는다. 연결을 마치면 정해 둔 글이 다음 메시지로 와서 이어 간다.
+token 을 대화에 써 달라고 하지 않는다. 사용자가 대화에 token 을 붙여 넣으면 그 값을 쓰지 않고 카드에 넣어 달라고 안내한다.
+카드가 보이지 않는다고 하면 「외부 서비스 연결 → 커리어」 에서 「GitHub 으로 연결」 단추나 GitHub token 칸으로 연결해 달라고 안내한다. 단추가 있는 화면에서는 token 칸이 접힌 「직접 입력」 안에 있다.
+프로필 저장소는 연결한 GitHub 계정의 이름과 같은 이름의 저장소(`<계정>/<계정>`)이고 도구가 정한다. `CAREER_GITHUB_NOT_CONFIGURED`, `not_configured`, 연결 넘기기에 사용자에게 프로필 주소나 저장소 링크를 묻지 않는다. 연결이 없다는 뜻이라 위 연결 안내만 한다.
 `CAREER_GITHUB_FORBIDDEN` 이면 그 저장소가 없거나 token 에 권한이 없다. 저장소를 대신 만들지 않는다. 오류의 `repo` 이름으로 GitHub 에서 그 저장소를 만들거나, 연결한 token 에 그 저장소의 내용 읽기와 쓰기 권한이 있는지 확인해 달라고 안내한다.
 
 ## GitHub 프로필 갱신
@@ -81,6 +82,7 @@ GitHub 프로필을 읽거나 고치는 요청이면 먼저 `check_connection` �
 달이 끝나면 사용자의 노트북 수집기가 지난달 사용량을 잰다. 비서는 노트북 파일을 읽지 못하므로, 사용자가 노트북에서 만든 사용량 묶음을 대화에 붙여 넣어야 시작한다.
 매달 초 프로필을 갱신하는 대화에서 묶음이 없으면 노트북에서 `bun connectors/career/scripts/agent-usage/profile_bundle.ts | pbcopy` 로 복사해 붙여 넣어 달라고 안내한다.
 다른 기기(회사 노트북 등)의 기록은 그 기기에서 `agent_usage.py --totals-json --source <기기 이름>` 으로 내보내, 노트북에서 `collect_usage.ts --merge <파일>` 로 합친 뒤 묶음을 만든다고 안내한다. 이미 기록한 달에 더하려면 `--replace <YYYY-MM> --note <사유>` 를 함께 준다.
+`--replace` 는 다시 잰 Claude 나 Codex 토큰이 기록보다 작으면 세션 기록이 지워졌을 수 있어 바꾸지 않고 `REJECTED` 로 끝난다. 그때는 기록을 고치지 않는다. 에이전트 시간처럼 기록에 없던 칸만 채우려면 `--fill-missing <YYYY-MM> --note <사유>` 를 준다고 안내한다. 바꾸거나 채운 달은 바꾸기 전 값이 사용량 파일의 그 달 `previous` 칸에 남는다.
 
 1. 붙여 넣은 묶음은 `kind` 가 `fos-career-agent-usage` 이고 `schemaVersion` 이 1 인 JSON 이다. 다르면 쓰지 않고 다시 만들어 달라고 한다.
 2. `get_github_profile` 로 지금 README 와 `branch`, `head` 를 읽는다.

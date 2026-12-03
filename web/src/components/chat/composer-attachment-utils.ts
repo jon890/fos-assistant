@@ -7,17 +7,33 @@ export const ACCEPTED_TYPES = [
   "image/webp",
 ];
 /**
- * 대화에 올릴 수 있는 문서의 확장자다. 서버가 확장자로 형식을 정하고 본문 머리로 확인한다(docs/features/connectors/career-evidence/design.md 의
- * 「대화 문서 첨부」). 브라우저가 MD 의 형식을 일정하게 보내지 않아 화면도 확장자로 고른다.
+ * 대화에 올릴 수 있는 문서의 확장자다. 서버가 확장자로 형식을 정하고 본문 머리로 확인한다(docs/features/chat/attachment/spec.md,
+ * docs/features/connectors/career-evidence/design.md 의 「대화 문서 첨부」). 브라우저가 MD 와 CSV 의 형식을 일정하게 보내지 않아
+ * 화면도 확장자로 고른다. 화면은 이 파일들을 「파일」 이라고 부른다.
  */
-export const DOCUMENT_EXTENSIONS = ["pdf", "docx", "md", "txt"];
-/** 문서 고르기 창이 보일 파일이다. 확장자와 형식을 함께 적어 휴대폰 고르기 창도 문서를 보인다 */
+export const DOCUMENT_EXTENSIONS = [
+  "pdf",
+  "docx",
+  "pptx",
+  "xlsx",
+  "md",
+  "txt",
+  "csv",
+];
+/** 고르기 안내와 거절 문구에 쓰는 받는 형식 목록이다. 예: 「PDF, DOCX, … CSV」 */
+export const DOCUMENT_FORMATS_LABEL = DOCUMENT_EXTENSIONS.map((extension) =>
+  extension.toUpperCase(),
+).join(", ");
+/** 「파일」 고르기 창이 보일 파일이다. 확장자와 형식을 함께 적어 휴대폰 고르기 창도 이 파일들을 보인다 */
 export const DOCUMENT_ACCEPT = [
   ...DOCUMENT_EXTENSIONS.map((extension) => `.${extension}`),
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "text/markdown",
   "text/plain",
+  "text/csv",
 ].join(",");
 
 /** 파일 이름의 확장자가 문서 확장자인가 */
@@ -31,7 +47,7 @@ export function isDocumentName(name: string): boolean {
 /** 문서 칩에 보일 짧은 형식 이름이다. 확장자를 대문자로 쓴다 */
 export function documentLabel(name: string): string {
   const dot = name.lastIndexOf(".");
-  return dot >= 0 ? name.slice(dot + 1).toUpperCase() : "문서";
+  return dot >= 0 ? name.slice(dot + 1).toUpperCase() : "파일";
 }
 
 /** 서버가 준 형식이 사진인가. 옛 응답에는 형식이 없고 그때는 모두 사진이었다 */

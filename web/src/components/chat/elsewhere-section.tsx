@@ -3,11 +3,16 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Notice } from "@/components/ui/notice";
-import type { Handoff, HandoffOutcome } from "@/lib/handoff";
+import {
+  inChatHandoff,
+  type Handoff,
+  type HandoffOutcome,
+} from "@/lib/handoff";
 import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
 import type { ElsewhereWaiting } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
 import { HandoffCard } from "./handoff-list";
+import { ConnectionCard } from "./connection-card";
 import { LoginCard } from "./login-card";
 
 /**
@@ -124,7 +129,15 @@ function ElsewhereConversation({
       </Link>
       {approvals.view}
       {handoffs.map((handoff) =>
-        handoff.need === "LOGIN" ? (
+        handoff.need === "CONNECTION" ? (
+          <ConnectionCard
+            key={handoff.handoffId}
+            handoff={handoff}
+            conversationId={line.conversationId}
+            error={error?.id === handoff.handoffId ? error.message : undefined}
+            onDone={(_, action) => void close(handoff, action.outcome)}
+          />
+        ) : handoff.need === "LOGIN" ? (
           <LoginCard
             key={handoff.handoffId}
             handoff={handoff}
@@ -146,7 +159,8 @@ function ElsewhereConversation({
       )}
       {error &&
       handoffs.some(
-        (handoff) => handoff.handoffId === error.id && handoff.need !== "LOGIN",
+        (handoff) =>
+          handoff.handoffId === error.id && !inChatHandoff(handoff.need),
       ) ? (
         <Notice variant="error">{error.message}</Notice>
       ) : null}
