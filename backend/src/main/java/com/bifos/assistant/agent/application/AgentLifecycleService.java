@@ -73,6 +73,7 @@ public class AgentLifecycleService {
     private final AgentConnectorDetacher connectorDetacher;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final AgentProfileChanges profileChanges;
 
 
     /**
@@ -157,7 +158,9 @@ public class AgentLifecycleService {
             agent.changeIntroduction(introduction);
             agent.markManagedProfile();
             // 제약 위반이 커밋 때가 아니라 여기서 드러나야 profile 을 거둘 수 있다.
-            return agents.saveAndFlush(agent);
+            Agent saved = agents.saveAndFlush(agent);
+            profileChanges.created(saved);
+            return saved;
         } catch (RuntimeException failure) {
             withdraw(profileName);
             throw failure;
@@ -183,7 +186,13 @@ public class AgentLifecycleService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a visibility is required");
         }
         Long agentId = agents.findIdByCode(code).orElseThrow(AgentLifecycleService::notFound);
-        return transactions.execute(status -> changeVisibilityLocked(user, agentId, visibility));
+        return profileChanges.locked(agentId, current -> {
+            requireManageable(user, current);
+            if (current.visibility() == AgentVisibility.PRIVATE && visibility == AgentVisibility.GROUP) {
+                profileChanges.clearWhileIdle(current);
+            }
+            return transactions.execute(status -> changeVisibilityLocked(user, agentId, visibility));
+        });
     }
 
 
@@ -250,8 +259,14 @@ public class AgentLifecycleService {
         if (reservedProfileNames.reservedByPerson(found.hermesProfile())) {
             throw new ApiException(ErrorCode.PRIMARY_AGENT_PROTECTED, "the primary assistant cannot be deleted");
         }
-        Long ownerId = found.ownerUserId();
-        transactions.executeWithoutResult(status -> deleteLocked(user, found.id(), ownerId));
+        profileChanges.locked(found.id(), current -> {
+            requireDeletable(user, current);
+            if (!current.profileManaged() && current.visibility() == AgentVisibility.PRIVATE) {
+                profileChanges.clearWhileIdle(current);
+            }
+            transactions.executeWithoutResult(status -> deleteLocked(user, current.id(), current.ownerUserId()));
+            return null;
+        });
     }
 
 

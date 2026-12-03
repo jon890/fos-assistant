@@ -2,7 +2,9 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -37,14 +39,9 @@ public class BrowserPurchaseGrant {
     private final BrowserPageActs acts;
 
 
-    /** 허락 안이면 단계를 하고 도구 결과 본문을 돌려준다. 허락이 없으면 빈 값이고 부르는 쪽이 일반 화면 조작을 맡는다. */
-    public Optional<PurchaseActOutcome> act(McpCaller caller, String tabId, PageRead read, List<PageStep> steps) {
-        return act(caller, tabId, read, steps, false);
-    }
-
-
-    /** 모델이 넘기기를 요청했으면 판단이 어려운 마지막 단추를 뺀 단계만 구매 범위에서 실행한다. */
-    public Optional<PurchaseActOutcome> act(McpCaller caller, String tabId, PageRead read, List<PageStep> steps, boolean handoff) {
+    /** 구매 탭 허락으로 조작하고, 허락 밖이면 부르는 쪽이 일반 조작을 맡는다. 넘길 마지막 단추는 받지 않는다. */
+    public Optional<PurchaseActOutcome> act(McpCaller caller, String tabId, PageRead read, List<PageStep> steps, boolean handoff,
+        PageActLog actLog) {
         Long userId = caller.user().id();
         Optional<Grant> grant = grants.find(userId, caller.originExecution().conversationId(), tabId);
         if (grant.isEmpty()) {
@@ -68,13 +65,15 @@ public class BrowserPurchaseGrant {
             return Optional.of(new PurchaseActOutcome(true, decision.refusal()));
         }
         String screen = read.screen(steps.stream().map(PageStep::ref).toList());
-        PageActResult result = acts.act(userId, tabId, screen, steps, handoff, !handoff && decision.allowHuman(), url);
+        PageActResult result = acts.act(userId, tabId, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", result.status().name().toLowerCase(Locale.ROOT));
         body.put("done", result.done());
         body.put("grant", "purchase");
-        body.put("message", "구매 탭 허락으로 승인 카드 없이 했다. 바뀐 화면은 browser_page_read 로 다시 읽는다.");
-        return Optional.of(new PurchaseActOutcome(false, body));
+        boolean refused = result.status() == PageActStatus.NOT_LOGGED;
+        body.put("message", refused ? "작업 기록을 남기지 못해 그 단계부터 멈췄다. 화면에서 완료한 단계를 확인한다."
+            : "구매 탭 허락으로 승인 카드 없이 했다. 바뀐 화면은 browser_page_read 로 다시 읽는다.");
+        return Optional.of(new PurchaseActOutcome(refused, body));
     }
 
 

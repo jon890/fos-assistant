@@ -1,5 +1,7 @@
 package com.bifos.assistant.agent;
 
+import com.bifos.assistant.agent.application.AgentProfileChanges;
+import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
 import com.bifos.assistant.quality.application.EvaluationUserService;
@@ -76,7 +78,7 @@ class AgentApiBaseUrlUpdateTest {
         mock(AgentConnectorBindings.class),
         mock(AgentConnectorDetacher.class),
         mock(TransactionTemplate.class),
-        Clock.systemUTC());
+        Clock.systemUTC(), mock(AgentProfileChanges.class));
 
     private final AgentAdminController controller = new AgentAdminController(
         new AgentAdminService(
@@ -86,7 +88,7 @@ class AgentApiBaseUrlUpdateTest {
             endpointProbe,
             mock(AgentConnectorBindings.class),
             new AgentRuntimeSetting(new AgentRuntimes(List.of())),
-            mock(EvaluationUserService.class)),
+            mock(EvaluationUserService.class), TestAgentProfileChanges.passthrough()),
         currentUser,
         mock(AgentCapabilitiesReader.class));
 

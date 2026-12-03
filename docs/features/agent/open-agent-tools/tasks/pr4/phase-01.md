@@ -63,7 +63,7 @@ node scripts/dev/check-local.ts --fast
 | `backend/src/main/java/com/bifos/assistant/mcp/domain/BrowserToolNotices.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java` | 수정 |
 | `backend/src/main/resources/browser/page-read.js` | 수정 |
-| `backend/src/main/resources/db/migration/V20261201234839__revoke_legacy_connector_grants.sql` | 신규 |
+| `backend/src/main/resources/db/migration/V20261201234846__revoke_legacy_connector_grants.sql` | 신규 |
 | `backend/src/main/resources/quality/bundles/open-agent-tools.json` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/MysqlMigrationTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/browser/application/BrowserPageActsTest.java` | 수정 |

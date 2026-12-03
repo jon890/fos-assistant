@@ -158,7 +158,10 @@ export function createContentSnapshotRoutes(state: FakeHermesState) {
     } catch {
       return answer(400, "snapshot 입력이 올바르지 않다");
     }
-    if (!sameKeys(body, ["profile", "operation", "args"]) || typeof body.operation !== "string") {
+    // 실제 plugin 처럼 Control Plane 이 실행 밖 호출에 넣는 값 칸(`values`, `oauth_token_url`)은 빼고 나머지 칸을 본다.
+    // 붙은 연결에 암호문이 있으면 Control Plane 이 `values` 를 늘 넣는다(docs/features/platform/user-secret-store/design.md).
+    const { values: _values, oauth_token_url: _tokenUrl, ...rest } = (typeof body === "object" && body !== null ? body : {}) as Json;
+    if (!sameKeys(rest, ["profile", "operation", "args"]) || typeof body.operation !== "string") {
       return answer(400, "profile, operation, args만 필요하다");
     }
     const operation = body.operation;

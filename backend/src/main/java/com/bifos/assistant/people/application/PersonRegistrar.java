@@ -81,8 +81,8 @@ public class PersonRegistrar {
             people.delete(person);
         } catch (RuntimeException rollbackFailure) {
             log.error(
-                "profile 을 만들지 못해 허용 목록 행을 거두려 했으나 그것도 실패했다. 그 주소로 다시 더할 수 없다 email={}",
-                person.email(),
+                "profile 을 만들지 못해 허용 목록 행을 거두려 했으나 그것도 실패했다. 그 주소로 다시 더할 수 없다 id={}",
+                person.id(),
                 rollbackFailure);
         }
         return failure;

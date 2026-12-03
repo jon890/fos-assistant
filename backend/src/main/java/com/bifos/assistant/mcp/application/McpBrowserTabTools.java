@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -27,9 +28,11 @@ import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.orchestration.application.WorkLogContexts;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -86,6 +89,7 @@ public class McpBrowserTabTools {
     private final BrowserToolAccess access;
     private final BrowserLoginSignal loginSignal;
     private final BrowserPurchaseGrant purchase;
+    private final WorkLogContexts workLogContexts;
 
 
     /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
@@ -190,8 +194,10 @@ public class McpBrowserTabTools {
         }
         try {
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
-            Optional<PurchaseActOutcome> granted = handoff
-                ? purchase.act(caller, tabId, read, steps.subList(0, steps.size() - 1), true) : purchase.act(caller, tabId, read, steps);
+            String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());
+            var actLog = new PageActLog(workLogContexts.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
+            List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
+            Optional<PurchaseActOutcome> granted = purchase.act(caller, tabId, read, purchaseSteps, handoff, actLog);
             if (granted.isPresent()) {
                 if ("handed_off".equals(granted.get().body().get("status"))) {
                     return McpBrowserActPlan.handOff(requests, caller, tabId, granted.get().body().get("done"));
@@ -200,7 +206,7 @@ public class McpBrowserTabTools {
                     String.valueOf(granted.get().body().get("status")), "승인한 상품 화면에서 승인한 옵션과 수량으로만 다시 부른다"))
                     : McpToolService.success(JSON.writeValueAsString(granted.get().body()));
             }
-            return McpBrowserActPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff));
+            return McpBrowserActPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff), actLog);
         } catch (ApiException ex) {
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld("하지 않았다") : unavailable();
         } catch (RuntimeException ex) {

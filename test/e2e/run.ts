@@ -292,6 +292,9 @@ function startControlPlane(
       ASSISTANT_DATA_ENCRYPTION_ACTIVE_KEK_ID: "test-kek-1",
       // 검사는 같은 사용자로 짧은 시간에 플러그인을 여러 번 부른다. 기본값 10회에 걸리지 않게 올린다.
       ASSISTANT_CONNECTOR_CALLS_PER_MINUTE: "1000",
+      // 실제 대시보드처럼 방식을 아는 카탈로그면 로컬 플러그인은 값 받기 주소로 붙는다. 그 주소를 이 중계 주소에서 만든다.
+      // 비면 바인딩 설치가 값 받기 주소를 만들지 못해 실패한다. 대역은 이 주소를 부르지 않는다.
+      ASSISTANT_BROWSER_GATEWAY_BASE_URL: `http://127.0.0.1:${appPort}/internal/browser-gateway`,
       // 답이 없는 승인 요청이 만료되는 것을 기본값 24시간을 기다리지 않고 본다. 승인과 거절을 보는 단계는
       // 요청을 만든 직후에 답하므로 이 시간 안에 끝난다. 만료 정리도 1분이 아니라 1초마다 돌린다.
       ASSISTANT_CONNECTOR_POLICY_APPROVAL_TTL: "15s",
