@@ -77,7 +77,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 - **자기 것이다.** 에이전트가 쓰는 도구와 기억, 대화가 쓰는 모델 단계를 그 사람이 정한다.
 - **이 비서가 사용자에 대한 장기 지식의 기준 원본이다.** 에이전트는 허용된 collection 만 읽고, 모든 항목의 제목과 본문은 암호화해 저장한다.
 
-범용 플러그인은 이 저장소의 `connectors/` 에 두고 여기서 유지보수한다([ADR-064](hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
+범용 플러그인은 이 저장소의 `connectors/` 에 두고 여기서 유지보수한다([ADR-20261203 / general-purpose-plugins](hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)).
 지금 있는 플러그인은 아래와 같다.
 
 - **Gmail**: 메일과 필터를 찾고 읽는 것은 묻지 않고 하고, 초안 만들기와 보내기와 답장, 라벨 관리와 필터 변경은 승인한 뒤에만 한다. 메일을 휴지통으로 옮기거나 지우지 않는다.
