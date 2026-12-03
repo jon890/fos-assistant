@@ -1,0 +1,42 @@
+package com.bifos.assistant.connector.offer.infra;
+
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long> {
+
+    Optional<ProductOffer> findByDedupeKey(String dedupeKey);
+
+
+    Optional<ProductOffer> findByPublicIdAndUserId(UUID publicId, Long userId);
+
+
+    /** 그 대화의 카드를 만든 차례로 읽는다. */
+    List<ProductOffer> findByConversationIdAndUserIdOrderByIdAsc(Long conversationId, Long userId);
+
+
+    /** 카드 상태를 바꾸기 전에 잠그고 읽는다. 같은 카드의 고르기와 취소가 차례로 처리된다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from ProductOffer o where o.publicId = :publicId and o.userId = :userId")
+    Optional<ProductOffer> findByPublicIdAndUserIdForUpdate(@Param("publicId") UUID publicId, @Param("userId") Long userId);
+
+
+    /** 사용자 정리가 지운다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from ProductOffer o where o.userId = :userId")
+    int deleteAllOfUser(@Param("userId") Long userId);
+
+
+    /** 대화 정리가 지운다. 카드 원문에 지난 구매가가 있어 감사 기록으로 남기지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from ProductOffer o where o.conversationId = :conversationId")
+    int deleteAllOfConversation(@Param("conversationId") Long conversationId);
+}

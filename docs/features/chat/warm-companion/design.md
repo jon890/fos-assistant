@@ -32,7 +32,7 @@
 | 승인 줄과 그 요약 | Control Plane 승인 줄 응답(ADR-050). 바뀌지 않는다 | 화면이 이미 받는 칸으로 단추 글을 고른다 |
 
 의존 방향은 그대로다. 웹은 에이전트 답을 믿지 않는 글로 읽고(ADR-009), 정해 둔 모양만 글자로 골라낸다. Control Plane 은 블록을 읽거나 고치지 않고 답을 그대로 저장한다.
-답 본문을 조각으로 나누는 일(`splitAnswer`)은 지금 `lib/ask.ts` 에 있다. 결과 블록이 더해지면 두 블록을 함께 나눠야 하므로 PR3 이 나누는 함수를 `web/src/lib/answer-blocks.ts` 로 옮긴다. 옮기는 커밋과 결과 블록을 더하는 커밋을 나눈다. 블록마다의 파서는 각자 파일(`ask.ts`, `result-block.ts`)에 남는다.
+답 본문을 조각으로 나누는 일(`splitAnswer`)은 지금 `lib/ask.ts` 에 있다. 결과 블록이 더해지면 두 블록을 함께 나눠야 하므로 PR3 이 나누는 함수를 `web/src/lib/answer-blocks.ts` 로 옮긴다. 옮기는 커밋과 결과 블록을 더하는 커밋을 나눈다. 블록마다의 파서는 각자 파일(`ask.ts`, `result-block.ts`)에 남고, 두 파서가 함께 쓰는 글자 읽기는 `block-text.ts` 에 둔다.
 
 ## 인터페이스와 데이터
 
@@ -186,7 +186,7 @@
 - `parseResult(raw)` 는 여는 줄, 닫는 줄, 그 사이 `item` 줄만 받는다. 다른 줄이 있거나, 필수 칸(`title`, 항목 이름)이 비었거나, 숫자 칸(`total`, `value`, `delta`)이 상한을 넘거나, 항목이 50개를 넘으면 `null` 이고 조각은 원문 코드 블록이 된다(스펙 DECISION13).
 - 글 칸(`title`, 항목 이름, `note`, `since`)이 상한을 넘으면 상한에서 자르고 끝에 `…` 를 붙인다. 이모지가 어긋나면 그 이모지만 버린다. 매일 아침 보이는 브리핑이 설명 한 줄 때문에 통째로 코드 블록이 되지 않게 한다.
 - `resultLayout(block)` 은 값이 있는 항목이 없으면 `lines`, 5개 이하면 `receipt`, 6개 이상이면 `folded` 다. 값이 없는 항목은 값 칸이 빈 줄로 남는다.
-- 두 파서가 함께 쓰는 글자 읽기(`readAttributes`, `unescape`, `asCodeBlock`)는 PR3 의 옮기는 커밋이 `answer-blocks.ts` 로 옮기고 `ask.ts` 와 `result-block.ts` 가 가져다 쓴다.
+- 두 파서가 함께 쓰는 글자 읽기(`readAttributes`, `unescape`, `asCodeBlock`, 이모지 판정 `emojiOf`)는 PR3 이 `web/src/lib/block-text.ts` 로 옮기고 `ask.ts`, `result-block.ts`, `answer-blocks.ts` 가 가져다 쓴다. `answer-blocks.ts` 가 두 파서를 가져오므로, 글자 읽기까지 그 파일에 두면 `ask.ts` 와 서로 가져오는 순환이 생긴다.
 - `answer-blocks.ts` 의 `splitAnswer` 는 `<ask>` 와 `<result ...>` 를 같은 방법으로 찾는다. 코드 블록 안과 네 칸 들여쓴 줄은 예시로 보고, 흐르는 중에 닫히지 않은 블록과 여는 줄의 앞부분은 그리지 않는다. 흐름이 끝났는데 닫히지 않은 블록은 원문 코드 블록이다. 블록은 쓴 순서대로 그 자리에 조각으로 남는다.
 
 결과 카드(`web/src/components/chat/result-card.tsx`, 새 파일)의 모양은 이렇다.
