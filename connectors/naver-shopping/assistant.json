@@ -51,6 +51,13 @@
       "summary": "결제 화면을 넘긴 뒤 네이버페이 결제 내역에서 그 상품의 주문이 생겼는지와 결제 금액을 확인해요. 읽는 동안 내 브라우저에 새 탭이 잠깐 열려요.",
       "description": "Check Naver shopping order payment after the payment handoff. 결제 넘기기 카드에서 사용자가 결제했다고 한 뒤 한 번 부릅니다. 입력 인자는 없습니다(_fos_payment는 시스템이 채우므로 비워 둡니다). 이 대화에서 결제 화면을 넘긴 시각 뒤에 생긴 그 상품의 주문을 네이버페이 결제 내역 첫 페이지에서 찾아 status를 돌려줍니다. CONFIRMED는 결제 금액까지 맞음, AMOUNT_MISMATCH는 주문은 있으나 금액이 다름, NOT_FOUND는 결제가 확인되지 않음, NO_PAYMENT_HANDOFF는 이 대화에 결제를 넘긴 주문이 없음입니다. order에는 status, paid_amount_krw, ordered_at만 있고 이름, 주소, 상품명은 없습니다. 사용자가 사지 않겠다고 했으면 부르지 않습니다. 로그인, 캡차, 기기 인증, 예상 밖 화면에서는 아무것도 누르지 않고 그 탭을 남긴 채 status가 HUMAN_ACTION_REQUIRED인 결과(handoff 칸)로 끝납니다. 주문을 취소하거나 바꾸지 않습니다."
     },
+    "prepare_offer": {
+      "risk": "READ",
+      "attended_only": true,
+      "title": "상품 고르기 카드 띄우기",
+      "summary": "판매처마다 상품 화면을 다시 읽어 가격, 옵션, 배송비를 담은 상품 고르기 카드를 대화에 띄워요. 읽는 동안 내 브라우저에 새 탭이 잠깐 열려요.",
+      "description": "Show a product choice card with buyable sellers. 판매처를 비교해 알린 뒤 사용자가 고르고 살 수 있게 카드를 띄울 때 한 번 부릅니다. 입력은 {v: 1, title, sellers, compare_url, last_purchase, defaults}입니다. title은 상품 이름 짐작(100자까지), sellers는 네이버페이로 바로 살 수 있는 스마트스토어·브랜드스토어 상품 주소 목록(1~8개, get_product_detail의 store url이나 catalog sellers 가운데 naver_pay_buy가 참인 url), compare_url은 선택인 가격비교(catalog) 주소, last_purchase는 지난 구매 내역에서 찾았을 때만 {amount_krw, paid_at}, defaults는 선택인 미리 고를 값 {options: 옵션 값 글 배열, quantity: 1~99}입니다. 판매처마다 상품 화면을 다시 읽어 카드의 금액을 정하므로 가격을 넣지 않습니다. 카드에서 사용자가 옵션과 수량, 판매처를 고르면 그 판매처의 주문서 승인 카드가 뜹니다. 이 호출은 주문서를 열지 않습니다. 카드를 띄웠다는 답이 오면 사용자에게 카드에서 골라 달라고 알리고 같은 요청을 다시 부르지 않습니다."
+    },
     "prepare_checkout": {
       "risk": "READ",
       "attended_only": true,
@@ -71,6 +78,7 @@
   "execution_guard": {
     "protocol": "approval-claim-v2",
     "prepare_tool": "prepare_checkout",
+    "offer_tool": "prepare_offer",
     "scope_fields": [],
     "operations": {
       "fill_checkout": "CREATE"

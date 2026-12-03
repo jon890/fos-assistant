@@ -81,7 +81,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 ## 주문서 준비와 채우기
 
-`execution_guard` 는 `{protocol: "approval-claim-v2", prepare_tool: "prepare_checkout", scope_fields: [], operations: {fill_checkout: "CREATE"}, kinds: {fill_checkout: "CHECKOUT"}, navigation: {checkout_pages, avoid_labels}}` 다. `navigation` 은 구매 탭 허락이 주문서로 보는 주소 앞부분과 허락 안에서도 누르지 않을 단추 이름이다([구매 흐름 설계](../purchase-flow/design.md) "PR1 구매 탭 허락"). 준비, 승인, ticket, claim 은 금융 승인의 틀을 그대로 쓰고, 승인 카드와 결과 판정은 Control Plane 이 한다. 칸과 판정 표는 [설계](design.md)의 "PR3 승인 카드와 주문서(REQ9~REQ13)" 가 갖는다.
+`execution_guard` 는 `{protocol: "approval-claim-v2", prepare_tool: "prepare_checkout", offer_tool: "prepare_offer", scope_fields: [], operations: {fill_checkout: "CREATE"}, kinds: {fill_checkout: "CHECKOUT"}, navigation: {checkout_pages, avoid_labels}}` 다. `navigation` 은 구매 탭 허락이 주문서로 보는 주소 앞부분과 허락 안에서도 누르지 않을 단추 이름이다([구매 흐름 설계](../purchase-flow/design.md) "PR1 구매 탭 허락"). `offer_tool` 은 판매처마다 상품 화면을 다시 읽어 상품 고르기 카드 원문을 내는 도구다([구매 흐름 설계](../purchase-flow/design.md) "PR3 상품 고르기 카드"). 준비, 승인, ticket, claim 은 금융 승인의 틀을 그대로 쓰고, 승인 카드와 결과 판정은 Control Plane 이 한다. 칸과 판정 표는 [설계](design.md)의 "PR3 승인 카드와 주문서(REQ9~REQ13)" 가 갖는다.
 
 - **준비**: 상품 화면을 새로 읽어 옵션 글을 상태의 조합 하나로 맞추고 상품 금액((판매가 + 옵션 추가 금액) × 수량), 무료 조건을 반영한 기본 배송비, 예상 합계를 계산한다. 표준옵션 상품은 묶음마다 값 하나로 맞추고 추가 금액을 0 으로 본다(승인보다 큰 주문서 금액은 결과 판정이 넘기지 않는다). 필수 옵션 묶음마다 값이 하나뿐이면 옵션 글 없이도 그 값으로 맞춘다. 쿠폰과 포인트는 넣지 않는다. 사람이 해야 하는 화면은 넘기기가 아니라 그 코드의 오류로 끝내고 탭을 남긴다. 대시보드의 준비 경로가 넘기기 결과를 받지 않기 때문이다
 - **나눈 채우기**: Control Plane 이 이어 가기 단계 `start` 나 `sheet` 를 보내면 둘로 나눠 돈다([구매 흐름 설계](../purchase-flow/design.md) "PR1 주문서 채우기를 둘로 나눈다").

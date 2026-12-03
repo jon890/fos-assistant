@@ -27,6 +27,12 @@ import {
   type OrderCheckDeps,
 } from "./order-check.ts";
 import { findPurchases, PURCHASES_TOOL } from "./purchases.ts";
+import {
+  OFFER_GROUPS_MAX,
+  OFFER_SELLERS_MAX,
+  OFFER_TOOL,
+  prepareOffer,
+} from "./offer.ts";
 
 /** 테스트가 바꿔 끼우는 탭 동작. 운영은 기본값이다. */
 export type ServerDeps = ToolDeps & {
@@ -108,6 +114,33 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
       guard("prepare_checkout", () =>
         prepareCheckout(env, request, deps?.checkout),
       ),
+  );
+  server.registerTool(
+    OFFER_TOOL,
+    {
+      description: manifest.tools.prepare_offer.description,
+      inputSchema: {
+        v: z.literal(1),
+        title: z.string().max(200),
+        sellers: z.array(z.string().max(URL_MAX)).min(1).max(OFFER_SELLERS_MAX),
+        compare_url: z.string().max(URL_MAX).optional(),
+        last_purchase: z
+          .object({
+            amount_krw: z.number().int().min(0).max(999_999_999),
+            paid_at: z.string().max(80),
+          })
+          .optional(),
+        defaults: z
+          .object({
+            options: z.array(z.string().max(200)).max(OFFER_GROUPS_MAX),
+            quantity: z.number().int().min(1).max(QUANTITY_MAX),
+          })
+          .optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    (request) =>
+      guard(OFFER_TOOL, () => prepareOffer(env, request, deps)),
   );
   server.registerTool(
     ORDER_CHECK_TOOL,
