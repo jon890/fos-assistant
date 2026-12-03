@@ -136,7 +136,7 @@ class EvalRunner {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
                     }
-                    QuestionEnd end = runNamed(question, evaluation, () -> runQuestion(runId, bundle, question, evaluation, primary, tier, slots, timeout));
+                    QuestionEnd end = runNamed(runId, bundle.id(), question, evaluation, () -> runQuestion(runId, bundle, question, evaluation, primary, tier, slots, timeout));
                     cleanedAll &= end.cleaned();
                     if (end.environment()) {
                         log.warn("평가 비서의 Control Plane MCP 연결이 끊겨 남은 문항을 보내지 않는다 runId={} profile={}", runId,
@@ -155,16 +155,31 @@ class EvalRunner {
     }
 
 
-    /** 문항이 기본 비서 이름을 정했으면 그 이름으로 돌리고, 어떻게 끝나든 기본 이름으로 되돌린다(agent-avatar design 의 「품질 묶음」). */
-    private QuestionEnd runNamed(EvalQuestion question, CurrentUser evaluation, Supplier<QuestionEnd> body) {
+    /**
+     * 문항이 기본 비서 이름을 정했으면 그 이름으로 돌리고, 어떻게 끝나든 기본 이름으로 되돌린다(agent-avatar design 의 「품질 묶음」).
+     *
+     * <p>이름을 바꾸지 못하면 그 문항만 실패로 적고 다음 문항으로 간다. 되돌리기가 실패해도 문항 결과를 가리지 않고 경고만 남긴다. 다음 평가가 시작할 때 다시 되돌린다.
+     */
+    private QuestionEnd runNamed(Long runId, String bundleId, EvalQuestion question, CurrentUser evaluation, Supplier<QuestionEnd> body) {
         if (question.primaryName() == null) {
             return body.get();
         }
-        evaluationUsers.namePrimary(evaluation, question.primaryName());
+        try {
+            evaluationUsers.namePrimary(evaluation, question.primaryName());
+        } catch (RuntimeException ex) {
+            log.warn("평가 비서의 이름을 바꾸지 못해 문항을 실패로 적는다 bundle={} question={}", bundleId, question.id(), ex);
+            runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.FAILED, RUN_FAILED, List.of(), 0, null, null, null,
+                List.of(), question.keepConversation()), 0);
+            return new QuestionEnd(true, false);
+        }
         try {
             return body.get();
         } finally {
-            evaluationUsers.namePrimary(evaluation, null);
+            try {
+                evaluationUsers.namePrimary(evaluation, null);
+            } catch (RuntimeException ex) {
+                log.warn("평가 비서의 이름을 되돌리지 못했다 bundle={} question={}", bundleId, question.id(), ex);
+            }
         }
     }
 

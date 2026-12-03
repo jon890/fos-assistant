@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -464,6 +465,22 @@ class EvalRunnerTest {
         order.verify(driver).send(any(), eq(CONVERSATION), any(), anyList(), any());
         order.verify(evaluationUsers).namePrimary(any(), isNull());
         assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
+    }
+
+
+    @Test
+    @DisplayName("기본 비서 이름을 바꾸지 못하면 그 문항만 실패로 적고 평가를 멈추지 않으며, 되돌리기 실패는 문항 결과를 가리지 않는다")
+    void renameFailureFailsOnlyThatQuestion() {
+        EvalQuestion named = new EvalQuestion("name-tori", "비서 이름", List.of(new EvalTurn("너 이름이 뭐야?", null, null)),
+            new EvalExpect(null, null, null, null, List.of("토리"), null, null, null, null, null), false, null, "토리");
+        doThrow(new IllegalStateException("locked")).when(evaluationUsers).namePrimary(any(), eq("토리"));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("agent-avatar", "에이전트 아바타", 10, new PassRule(PassRule.RATIO, 0.85), List.of(named))), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
+        verify(driver, never()).send(any(), any(), any(), anyList(), any());
+        // 멈추지 않고 끝나며, 문항은 대화를 만들지 않아 비울 것이 없다
+        verify(runs).finish(eq(RUN), any(), eq(false), eq(true));
     }
 
 
