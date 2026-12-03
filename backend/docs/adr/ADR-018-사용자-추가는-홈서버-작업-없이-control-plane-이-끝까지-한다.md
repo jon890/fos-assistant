@@ -54,9 +54,7 @@ Hermes 대시보드에 profile 관리 API 가 있고, 기계용 인증 자리가
 - 위 표의 「경로 둘만 토큰으로 연다」 와 아래 「여는 경로를 둘로 한정한다」 는 당시의 서술이다.
   지금 plugin 은 `register_token_route` 로 둘만 여는 것이 아니라 미들웨어를 감싸 profile 관리, env, 도구 설정, 스킬, 커넥터 경로를 더 많이 받는다.
   지금 열려 있는 경로의 목록은 [`hermes/README.md`](../../../hermes/plugins/dashboard-profile-api/README.md) 의 「dashboard-profile-api 가 여는 것」 이 갖는다.
-- 「첫 로그인에 에이전트가 안 생길 수 있다」 는 [ADR-030](ADR-030-모델과-effort-는-대화가-고르고-기본값은-hermes-profile-이-갖는다.md) 이 대체했다.
-  [ADR-030](ADR-030-모델과-effort-는-대화가-고르고-기본값은-hermes-profile-이-갖는다.md) 뒤로 첫 로그인은 모델을 읽지 않고 에이전트를 만든다. 모델을 읽지 못해 에이전트가 안 생기는 경우는 없어졌다.
-- 이 결정은 [ADR-007](ADR-007-에이전트가-모델과-도구를-함께-정한다.md) 의 「결과」 가운데 profile 을 웹이 만들지 않는다는 한 줄을 뒤집는다.
+- 첫 로그인은 모델을 조회하기 전에 기본 비서를 등록한다. 에이전트와 profile 의 관계는 [ADR-20261204 / agent-profile-binding](ADR-20261204-agent-profile-binding.md) 에 있다.
 
 ### 여는 경로를 둘로 한정한다
 

@@ -33,7 +33,7 @@ READ_COMMITTED 새 트랜잭션에서 주인과 대상 상태를 다시 확인�
 `MediaObservationService`는 보낸 첨부의 관찰을 저장하고 목록으로 읽는 동기 서비스다.
 REST 조회·사용자 정정과 서명된 MCP 조회·기록을 제공한다.
 전용 UI와 실제 분석 호출은 아직 제공하지 않는다.
-결정과 기각 근거는 [ADR-20261010 / media-observation-storage](../../../../backend/docs/adr/ADR-20261010-media-observation-storage.md)가 갖는다.
+사진과 함께 관찰을 지우는 이유는 [관찰 보관 ADR](../../../../backend/docs/adr/ADR-20261204-media-observation-retention.md), 본문 저장의 근거는 [관찰 암호화 ADR](../../../../backend/docs/adr/ADR-20261204-media-observation-body-encryption.md)에 있다.
 
 쓰기 전에 현재 대화 주인과 업로더, 삭제·만료 상태를 확인하고 원본의 SHA-256과 크기를 직접 계산한다.
 사용자·대화·첨부 잠금을 잡은 같은 트랜잭션에서 관찰 revision과 암호화한 본문, 요청 UUID와 hash를 한 줄에 저장한다.
@@ -59,7 +59,7 @@ summary와 claim·uncertainty의 글자 수는 Unicode code point로 세고 관�
 
 ## 같은 조건의 제출과 응답 검사
 
-완료 결과 재사용은 없다. 같은 분석 조건의 다른 실행 제출도 새 revision을 만든다. 까닭은 [ADR-20261102 / media-observation-request-merge](../../../../backend/docs/adr/ADR-20261102-media-observation-request-merge.md)가 갖는다.
+완료 결과 재사용은 없다. 같은 분석 조건의 다른 실행 제출도 새 revision을 만든다. 까닭은 [ADR-20261204 / media-observation-revision](../../../../backend/docs/adr/ADR-20261204-media-observation-revision.md)가 갖는다.
 provider 또는 model을 확인하지 못한 제출은 대문자 예약 표식 `UNKNOWN`을 쓴다.
 executionId를 가짜 provider/modelVersion이나 promptVersion에 넣거나 USER 출처로 바꾸어 미확인 정체성을 숨기지 않는다.
 
