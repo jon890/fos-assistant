@@ -640,4 +640,28 @@ class ProviderLoginsTest {
         assertThat(loginHold.guarded(OWNER)).isEmpty();
         assertThat(loginHold.held(OWNER)).isFalse();
     }
+
+
+    @Test
+    @DisplayName("계정 팝업의 화면 전환이 늦어 제출 뒤 판정이 알 수 없음이어도 제출한 진행을 남겨 뒤이은 승인 화면을 승인 카드로 보인다")
+    void slowAccountScreenKeepsSubmittedProgress() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        // 제출 뒤 계정 화면이 새 문서로 바뀌는 중에 머문다
+        onFormSubmit = () -> {
+            pages.put(POPUP, page("about:blank", List.of(), List.of()));
+            replaceTarget(POPUP, "about:blank");
+        };
+
+        LoginCardState submitted = logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET));
+        assertThat(submitted.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(cdp.closed).doesNotContain(POPUP);
+
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        replaceTarget(POPUP, ACCOUNT_LOGIN);
+        LoginCardState waiting = logins.view(OWNER, KEY, "STUCK");
+
+        assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(waiting.approval()).isNotNull();
+    }
 }

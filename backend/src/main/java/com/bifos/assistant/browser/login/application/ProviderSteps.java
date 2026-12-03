@@ -106,9 +106,14 @@ public class ProviderSteps {
         if (entry.provider == null || sameSiteDone || (judged.step() != LoginStep.DONE && judged.step() != LoginStep.UNKNOWN)) {
             return judged;
         }
-        // 받은 값을 넣고 제출했는지는 끝을 본 판정에도 그대로 둔다. 진행 기록이 제출한 값만 저장 후보로 삼는다
-        return tabs.running(entry.userId).map(browser -> awaitEnd(entry, browser, deadline(timing.limit())))
-            .map(end -> new Judged(end.step(), end.form(), end.progress(), judged.submitted())).orElse(judged);
+        Optional<RunningBrowser> running = tabs.running(entry.userId);
+        if (running.isEmpty() || (judged.step() == LoginStep.UNKNOWN && !accountEnded(entry.provider, targets.list(running.get().cdp())))) {
+            // 계정 화면이 아직 바뀌는 중이다. 제출한 진행을 그대로 돌려줘 뒤이은 승인 화면을 알아보게 한다
+            return judged;
+        }
+        // 받은 값을 넣고 제출했는지와 제출한 진행은 끝을 본 판정에도 그대로 둔다. 진행 기록이 제출한 값만 저장 후보로 삼는다
+        Judged end = awaitEnd(entry, running.get(), deadline(timing.limit()));
+        return new Judged(end.step(), end.form(), judged.progress(), judged.submitted());
     }
 
 
@@ -283,13 +288,14 @@ public class ProviderSteps {
 
     /**
      * 계정 단계가 끝났는가. 계정 로그인 탭이 없으면 계정 단계가 있었는지, 있으면 그 탭이 닫혔거나 계정 사이트 밖으로 나갔는지다(설계 「끝」 의 조건 1).
+     * 새 문서로 바뀌는 중이라 호스트가 없는 주소는 아직 나가지 않은 것으로 본다.
      */
     private static boolean accountEnded(ProviderStage stage, List<CdpTarget> pages) {
         if (stage.account == null) {
             return stage.accountStep;
         }
         return pages.stream().filter(page -> page.id().equals(stage.account.tab())).findFirst()
-            .map(page -> !LoginSites.belongs(BlockedSites.host(page.url()), stage.accountSite)).orElse(true);
+            .map(page -> BlockedSites.host(page.url())).map(host -> !host.isEmpty() && !LoginSites.belongs(host, stage.accountSite)).orElse(true);
     }
 
 
