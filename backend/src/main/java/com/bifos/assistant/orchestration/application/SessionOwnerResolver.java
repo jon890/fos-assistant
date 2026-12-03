@@ -7,6 +7,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -71,6 +72,30 @@ public class SessionOwnerResolver {
             return parents.resolve(profileName, rootSessionId);
         }
         throw reject(profileName, "등록이 없는 하위 session 이다 SUBAGENT_SESSION_UNREGISTERED");
+    }
+
+
+    /**
+     * {@link #resolve} 와 같고, 그 session 이 지금 도는지까지 본다. 연결 값 받기가 쓴다(docs/features/platform/user-secret-store/design.md 의
+     * 「지금 도는 실행」). 루트 session 은 {@code RUNNING} 인 실행만 받는 판정이 이미 본다. 등록된 하위 에이전트 session 은 끝 소식이 없고
+     * 등록 뒤 내장 위임 기한({@link NativeDelegationSweep#DEADLINE})이 지나지 않았을 때만 돈다고 본다.
+     *
+     * @return 정하지 못했거나 지금 돌지 않으면 빈 값이다. 까닭은 {@link #resolve} 가 로그에 남긴다
+     */
+    public Optional<AgentExecution> resolveRunning(String profileName, String rootSessionId, String sessionId, Instant now) {
+        final AgentExecution origin;
+        try {
+            origin = resolve(profileName, rootSessionId, sessionId);
+        } catch (ApiException ex) {
+            return Optional.empty();
+        }
+        Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
+        if (binding.isEmpty()) {
+            return Optional.of(origin);
+        }
+        boolean live = binding.get().stoppedAt() == null
+            && binding.get().createdAt().plus(NativeDelegationSweep.DEADLINE).isAfter(now);
+        return live ? Optional.of(origin) : Optional.empty();
     }
 
 

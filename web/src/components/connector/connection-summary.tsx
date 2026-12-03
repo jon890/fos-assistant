@@ -1,5 +1,7 @@
 "use client";
 
+import { ManualReconnectNotice } from "@/components/connector/manual-reconnect-notice";
+import { safeAuth } from "@/lib/connection-oauth";
 import { ConnectionBadge } from "@/components/connector/connection-badge";
 import { CONNECTION_BACK } from "@/components/connector/connector-not-found";
 import { PageFrame } from "@/components/ui/page-frame";
@@ -114,6 +116,7 @@ export function ConnectionSummary({
           마지막 확인: {formatChecked(connection.checkedAt)}
         </p>
       ) : null}
+      <ManualReconnectNotice auth={safeAuth(connection.auth)} />
     </>
   );
 }

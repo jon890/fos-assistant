@@ -1,7 +1,9 @@
 package com.bifos.assistant.connector.approval.presentation;
 
 import com.bifos.assistant.connector.approval.application.dto.ConnectorPolicyRequest;
+import com.bifos.assistant.connector.secret.application.ConnectorPolicyCredentials;
 import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.ConnectorPolicyResponse;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.shared.error.ApiException;
@@ -31,6 +33,7 @@ public class ConnectorPolicyController {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ConnectorPolicyService policies;
+    private final ConnectorPolicyCredentials credentials;
 
 
     @PostMapping("/internal/hermes/connector-policy")
@@ -40,14 +43,18 @@ public class ConnectorPolicyController {
             throw reject("MCP 토큰으로 인증한 요청이 아니다");
         }
         ConnectorPolicyRequest request = ConnectorPolicyRequest.verify(read(body), mcp.tokenHash());
-        return ConnectorPolicyResponse.from(policies.decide(
+        ConnectorPolicyAnswer answer = policies.decide(
             mcp.profileName(),
             request.rootSessionId(),
             request.sessionId(),
             request.toolCallId(),
             request.hermesTool(),
             request.tool(),
-            request.argsJson()));
+            request.argsJson());
+        // 허용 답에만 값 표식을 더한다(docs/features/platform/user-secret-store/design.md 의 「값 표식」).
+        String credential = credentials.issue(
+            answer, mcp.profileName(), request.rootSessionId(), request.sessionId(), request.toolCallId()).orElse(null);
+        return ConnectorPolicyResponse.from(answer, credential);
     }
 
 

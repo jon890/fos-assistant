@@ -33,7 +33,7 @@ function runScript(home: string, args: string[] = []): { exitCode: number; stdou
   return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
 }
 
-type Row = { month: string; claude_tokens: number; codex_tokens: number; claude_cost: number; codex_cost: number; sessions: number; unpriced_tokens: number };
+type Row = { month: string; claude_tokens: number; codex_tokens: number; claude_cost: number; codex_cost: number; sessions: number; unpriced_tokens: number; agent_hours: number; wall_hours: number };
 
 function rowsOf(home: string, args: string[] = []): Row[] {
   const { exitCode, stdout, stderr } = runScript(home, args);
@@ -186,12 +186,16 @@ describe("agent_usage.py --json", () => {
             codex: { "gpt-5.5": { input: 1_000_000, cached: 0, output: 0, total: 1_000_000 } },
             claude_sessions: 3,
             codex_sessions: 2,
+            agent_seconds: 7200,
+            wall_seconds: 3600,
           },
           "2026-04": {
             claude: { "mystery-model": { input: 70, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0, output: 0 } },
             codex: {},
             claude_sessions: 1,
             codex_sessions: 0,
+            agent_seconds: 0,
+            wall_seconds: 0,
           },
         },
       }),
@@ -199,7 +203,7 @@ describe("agent_usage.py --json", () => {
     const rows = rowsOf(home, ["--merge", totals]);
     expect(rows).toHaveLength(2);
     // 이 기기의 output 1000 → $0.025, 회사 input $5 + 1시간 cache 쓰기 $10
-    expect(rows[0]).toMatchObject({ month: "2026.03", claude_tokens: 2_001_000, codex_tokens: 1_000_000, claude_cost: 15.03, codex_cost: 5, sessions: 6 });
+    expect(rows[0]).toMatchObject({ month: "2026.03", claude_tokens: 2_001_000, codex_tokens: 1_000_000, claude_cost: 15.03, codex_cost: 5, sessions: 6, agent_hours: 2, wall_hours: 1 });
     expect(rows[1]).toMatchObject({ month: "2026.04", claude_tokens: 70, unpriced_tokens: 70, sessions: 1 });
   }, SUBPROCESS_TEST_TIMEOUT_MS);
 
@@ -276,9 +280,34 @@ describe("agent_usage.py --json", () => {
     expect(rowsOf(home, ["--merge", totalsFile])).toEqual(rowsOf(company));
   }, SUBPROCESS_TEST_TIMEOUT_MS);
 
+  test("에이전트 시간은 세션마다 5분 이하 간격만 더하고, 겹친 세션은 각각 더하되 실제 시각은 한 번만 센다", () => {
+    const home = tempHome();
+    const at = (minute: number, second = 0) => `2026-03-10T01:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}Z`;
+    // 세션 1: 01:00 → 01:04 → 01:06 (6분), 01:12 는 6분 떨어져 끊긴다, 01:12 → 01:15 → 01:18 (6분). 합계 12분
+    writeLines(join(home, ".claude/projects/sample/s1.jsonl"), [0, 4, 6, 12, 15, 18].map((minute, index) =>
+      claudeLine({ id: `s${index}`, sessionId: "s1", output: 1, timestamp: at(minute) }),
+    ));
+    // 하위 에이전트: 01:01 → 01:03 → 01:05 → 01:06 (5분). 세션 1 과 겹치지만 에이전트 시간에는 따로 더한다
+    writeLines(join(home, ".claude/projects/sample/s1/subagents/agent-1.jsonl"), [1, 3, 5, 6].map((minute, index) =>
+      claudeLine({ id: `a${index}`, sessionId: "s1", output: 1, timestamp: at(minute) }),
+    ));
+    // Codex: 01:30 → 01:36 은 6분이라 세지 않고, 01:36 → 01:37 (1분)만 센다
+    writeLines(join(home, ".codex/sessions/2026/03/session.jsonl"), [
+      { timestamp: at(30), model: "gpt-5.5" },
+      { timestamp: at(36) },
+      {
+        timestamp: at(37),
+        payload: { info: { total_token_usage: { total_tokens: 2, input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } } },
+      },
+    ]);
+    const [row] = rowsOf(home);
+    // 에이전트 12 + 5 + 1 = 18분(0.3h). 실제 시각은 하위 에이전트가 세션 1 안에 들어 12 + 1 = 13분(0.2h)
+    expect(row).toMatchObject({ agent_hours: 0.3, wall_hours: 0.2 });
+  }, SUBPROCESS_TEST_TIMEOUT_MS);
+
   test("--merge 는 정해진 칸 밖의 키, 어긋난 Codex 칸, 겹치는 source 를 거절한다", () => {
     const home = tempHome();
-    const month = (claude: object, codex: object = {}) => ({ claude, codex, claude_sessions: 1, codex_sessions: 0 });
+    const month = (claude: object, codex: object = {}) => ({ claude, codex, claude_sessions: 1, codex_sessions: 0, agent_seconds: 0, wall_seconds: 0 });
     const claudeModel = { input: 1, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0, output: 1 };
     const cases: Record<string, object> = {
       typo: { source: "a", months: { "2026-03": { ...month({}), cluade: {} } } },
@@ -286,6 +315,9 @@ describe("agent_usage.py --json", () => {
       cachedOverInput: { source: "a", months: { "2026-03": month({}, { "gpt-5.5": { input: 10, cached: 20, output: 0, total: 30 } }) } },
       totalUnder: { source: "a", months: { "2026-03": month({}, { "gpt-5.5": { input: 10, cached: 0, output: 10, total: 15 } }) } },
     };
+    // 에이전트 시간을 넣기 전에 내보낸 합계 파일은 시간이 없어 거절한다. 다시 내보내야 한다.
+    const { agent_seconds: _agent, wall_seconds: _wall, ...withoutTime } = month({});
+    cases.withoutTime = { source: "a", months: { "2026-03": withoutTime } };
     for (const [name, body] of Object.entries(cases)) {
       const file = join(home, `${name}.json`);
       writeFileSync(file, JSON.stringify(body));

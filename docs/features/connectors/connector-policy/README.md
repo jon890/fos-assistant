@@ -252,6 +252,7 @@ manifest 와 맞는 서버 항목은 그 플러그인이 `errors` 표에 선언�
 - `dedupe_key` 가 같아도 `hermes_tool` 이나 인자의 해시가 처음 줄과 다르면 막고 새 줄을 남기지 않는다. 앞의 허용이 다른 도구나 다른 인자에 나가지 않게 한다
 - 허용한 호출이 다시 왔을 때 그 연결과 바인딩이 이제 `READY` 가 아니면 막는다. 해제하거나 뗀 연결에 앞의 허용이 나가지 않게 한다
 - `payment_context` 를 선언한 도구를 허용할 때는 응답에 `payment_context`(`{v: 1, handed_off_at_ms, final_amount_krw, expected_total_krw, url}`)를 싣는다. 호출한 실행의 대화와 사용자, 그 플러그인이 같은 승인 줄 가운데 결제 넘기기(`payment`)를 적은 `SUCCEEDED` 줄을 넘긴 시각이 늦은 것부터 하나 고른다(`ConnectorPaymentContexts`). 찾지 못하면 칸 없이 허용한다. 같은 호출의 다시 오기는 맥락을 다시 찾지 않는다. hook 은 그 맥락을 도구 인자 `_fos_payment` 로 덮어 넣고, 칸이 없는데 모델이 그 인자를 보냈으면 `null` 로 덮는다. 모양과 까닭은 [네이버 쇼핑 설계](../naver-shopping/design.md)의 「PR4 주문 확인(REQ14)」 이 갖는다
+- 허용하는 호출의 플러그인이 칸이나 단추 연결을 선언했고 그 연결 값이 암호문 칸에 있으면 응답에 `credential`(일회용 값 표식)을 넣는다(`ConnectorPolicyCredentials`). 표식은 그 판정 줄, 연결, profile, session, `tool_call_id` 에 묶이고 5분 뒤나 한 번 쓰면 끝난다. 같은 호출의 다시 오기에도 새 표식을 준다. hook 은 이름 대응에 `credential: true` 인 서버의 호출에만 그 표식을 인자 `_fos_credential` 로 넣고, 실행기가 그 인자를 떼어 `POST /internal/connector-values` 로 값을 받는다. 판정 조건과 순서는 바뀌지 않는다. 모양과 확인 순서는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "값 표식", "값 받기 경로" 가 갖는다
 
 `NOT_READY` 로 막을 때 모델에게 주는 글은 바인딩마다 다르다.
 
@@ -344,7 +345,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 코드는 `ConnectorActionService`, `ConnectorActionApproval`, `ConnectorActionLifecycle` 이 갖는다.
 새로고침 뒤 승인 대기 상태와 가짜 Hermes 호출 수는 [승인·거절 탐색 QA](../../../../web/test/browser/README.md#승인거절-탐색-qa)에서 확인한다.
 
-바뀔 예정: 위험도 `PURCHASE` 의 구매 단계는 결제 카드를 승인한 뒤 결제까지 가고, 결제 맥락(`payment_context`)은 결제 넘기기 대신 결제 카드의 승인 줄에서 찾는다([대화로 하는 서비스 연결 스펙](../chat-service-connection/spec.md) REQ14, DECISION67, DECISION73, 사용자 2026-12-01. 구조는 [설계](../chat-service-connection/design.md) 의 「PR7 네이버 쇼핑 결제 카드」). 아직 구현하지 않았다.
+바뀔 예정. 쇼핑 구매에서는 판매처 단추를 누를 때 구매를 승인하고, 플러그인이 주문서를 확인한 뒤 결제 단계까지 진행한다. [쇼핑 구매 설계](../purchase-flow/design.md#pr4-단추-한-번)
 
 ### 승인의 불변식
 

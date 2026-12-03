@@ -38,6 +38,12 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
 
 
     @Override
+    public Optional<String> tokenUrl(long connectionId) {
+        return signer.currentUrl(connectionId);
+    }
+
+
+    @Override
     public Optional<ConnectorCallError> refreshForCheck(long connectionId) {
         return switch (tokens.refresh(connectionId, null).outcome()) {
             // 다시 연결 필요였으면 갱신이 이미 표시를 지우고 끊김 알림을 읽음으로 바꿨다.

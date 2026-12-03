@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorCallLimiter
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorInstallAttempts;
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.config.ConnectorProperties;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
@@ -83,6 +84,9 @@ import tools.jackson.databind.node.ObjectNode;
 /** 실제 Spring MVC·DB와 Python 설치·상태·support 소비자의 순서와 금융 차단을 함께 검증한다. */
 @BackendIntegrationTest
 class ConnectorGuardBindingRoundTripTest {
+    @Autowired
+    private ConnectorSecretStore secretStore;
+
     private static final Instant NOW = Instant.parse("2026-10-11T00:00:00.123456Z");
     private static final String CONNECTOR = "demo-notes";
     @LocalServerPort
@@ -152,8 +156,8 @@ class ConnectorGuardBindingRoundTripTest {
         assertThat(catalogSha()).as("앞 검사를 되돌린 뒤 선언").isEqualTo(initialSha);
         remote.delegate(hermes);
         concurrent = new ConnectorConnectionService(connections, bindings, users, bindingService, hermes, manager,
-            new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(hermes, tokens),
-            Mockito.mock(ConnectionOAuth.class), clock);
+            new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(hermes, tokens, secretStore, Mockito.mock(ConnectionOAuth.class)),
+            Mockito.mock(ConnectionOAuth.class), secretStore, clock);
         target = new TransactionTemplate(manager).execute(status -> {
             String email = UUID.randomUUID() + "@example.test";
             var user = users.saveAndFlush(AppUser.of(email, "검사 주인", 1L, UserRole.MEMBER));
