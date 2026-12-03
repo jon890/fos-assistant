@@ -821,6 +821,7 @@ claim 응답의 v·allowed·ticketId·expiresAt을 검사하며 redirect나 재�
 금융 fetch를 시작하는 quota queue callback에서 계좌와 ticket 만료를 마지막으로 검사한다.
 POST·DELETE는 GET 재시도 루프를 공유하지 않는다. 전송 전 실패와 공식 명백한 거절은 FAILED,
 429·5xx·timeout·불량2xx와 불분명한 오류는 UNKNOWN이며 자동 재전송하지 않는다.
+일반 주문의 공식 거절은 `TOSSINVEST_ORDER_REJECTED` 로 전달한다. 인증과 권한 거절은 기존 오류 코드와 복구 안내를 쓴다. 토스 오류의 코드와 설명은 승인 결과의 외부 글로 전달한다. 고액 동의를 요구한 거절 뒤에는 사용자가 원할 때 동의 경고가 있는 새 카드를 준비한다.
 MODIFY·CANCEL도 UNKNOWN이면 새 권한이나 UUID로 자동 재전송하지 않는다.
 공식 해당 operation의 명백한 거절 401은 FAILED, 미지·해석 불가 401은 UNKNOWN이다.
 두 경우 모두 토큰 재발급과 금융 재전송은 없다.

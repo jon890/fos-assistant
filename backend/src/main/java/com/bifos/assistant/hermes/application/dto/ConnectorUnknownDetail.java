@@ -13,14 +13,13 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>대시보드 plugin 이 manifest 의 {@code errors} 표로 걸러 504 본문에 싣지만 Control Plane 도 같은 규칙으로 다시 본다. 코드는
  * {@link ConnectorErrorDetail} 과 같은 형식이다. 식별자 칸은 하나뿐이고, 칸 이름은 영문자로 시작하는 32자까지, 값은 영문자나 숫자로
- * 시작하고 영문자, 숫자, 밑줄, 하이픈만 쓴 64자까지다. 공백과 {@code @} 가 든 글은 받지 않으므로 오류 원문과 개인 정보가 이 길로
- * 들어오지 못한다.
+ * 시작하고 영문자, 숫자, 밑줄, 하이픈만 쓴 64자까지다. 외부 오류의 설명은 별도 칸에 두고 선언과 대조한다.
  *
  * @param code 커넥터가 선언한 오류 코드
  * @param retryKey 식별자 칸 이름. 없으면 null
  * @param retryValue 식별자 값. {@code retryKey} 가 null 이면 null
  */
-public record ConnectorUnknownDetail(String code, String retryKey, String retryValue) {
+public record ConnectorUnknownDetail(String code, String retryKey, String retryValue, String upstream) {
 
 
     /** 승인 줄의 {@code result_text} 에 저장한 글이 이 형식임을 밝히는 {@code kind} 값이다. */
@@ -33,6 +32,11 @@ public record ConnectorUnknownDetail(String code, String retryKey, String retryV
     private static final Pattern RETRY_VALUE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+    public ConnectorUnknownDetail(String code, String retryKey, String retryValue) {
+        this(code, retryKey, retryValue, null);
+    }
+
 
     /** 형식에 맞지 않는 값은 저장 글을 만들 수 없어 여기서 막는다. */
     public ConnectorUnknownDetail {
@@ -60,18 +64,19 @@ public record ConnectorUnknownDetail(String code, String retryKey, String retryV
         if (code == null || !code.isString() || !CODE.matcher(code.asString()).matches()) {
             return Optional.empty();
         }
+        String upstream = ConnectorUpstreamError.read(answer.get("upstream"));
         JsonNode retry = answer.get("retry");
         if (retry == null || !retry.isObject() || retry.size() != 1) {
-            return Optional.of(new ConnectorUnknownDetail(code.asString(), null, null));
+            return Optional.of(new ConnectorUnknownDetail(code.asString(), null, null, upstream));
         }
         Map.Entry<String, JsonNode> entry = retry.properties().iterator().next();
         JsonNode value = entry.getValue();
         if (!RETRY_KEY.matcher(entry.getKey()).matches()
             || !value.isString()
             || !RETRY_VALUE.matcher(value.asString()).matches()) {
-            return Optional.of(new ConnectorUnknownDetail(code.asString(), null, null));
+            return Optional.of(new ConnectorUnknownDetail(code.asString(), null, null, upstream));
         }
-        return Optional.of(new ConnectorUnknownDetail(code.asString(), entry.getKey(), value.asString()));
+        return Optional.of(new ConnectorUnknownDetail(code.asString(), entry.getKey(), value.asString(), upstream));
     }
 
 
@@ -105,6 +110,7 @@ public record ConnectorUnknownDetail(String code, String retryKey, String retryV
         if (retryKey != null) {
             stored.putObject("retry").put(retryKey, retryValue);
         }
+        ConnectorUpstreamError.write(stored, upstream);
         return stored.toString();
     }
 }

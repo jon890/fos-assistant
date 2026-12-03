@@ -12,7 +12,7 @@
 이하 본문은 당시 결정과 그 근거를 보존한 기록이다.
 
 - Date: 2026-10-08
-- 커넥터 계약은 [ADR-043](../../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 과 [ADR-049](../../../../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 를 따른다. 바인딩 제한은 [ADR-20261008 / connector-binding-guards](../../../../../docs/adr/ADR-20261008-connector-binding-guards.md) 의 것이다.
+- 커넥터 계약은 [ADR-043](../../../../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 과 [ADR-049](../../../../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 를 따른다. 바인딩 제한은 [ADR-20261008 / connector-binding-guards](../../../../../docs/adr/ADR-20261008-connector-binding-guards.md) 의 것이다.
 
 ### 결정
 

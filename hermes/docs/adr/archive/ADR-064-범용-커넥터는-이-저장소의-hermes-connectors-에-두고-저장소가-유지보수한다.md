@@ -2,7 +2,7 @@
 
 - **status**: `superseded`
 - Date: 2026-10-02
-- [ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 "커넥터는 plugin 이 선언한다" 를 그대로 두고, 그 plugin 가운데 누구나 쓸 수 있는 것을 어디에 두는지 정한다.
+- [ADR-043](../../../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 "커넥터는 plugin 이 선언한다" 를 그대로 두고, 그 plugin 가운데 누구나 쓸 수 있는 것을 어디에 두는지 정한다.
 
 **전체 대체** (2026-12-03). 여기 둘 플러그인의 기준은 [ADR-20261203 / general-purpose-plugins](../ADR-20261203-general-purpose-plugins.md) 이 갖는다.
 저장소의 배치는 [ADR-20261201 / connectors-root](../../../../docs/adr/ADR-20261201-connectors-root.md), 선언 형식은 [ADR-20261026 / plugin-standard-format](../ADR-20261026-plugin-standard-format.md), 실행 파일의 빌드는 [ADR-20261011 / connector-source-build](../ADR-20261011-connector-source-build.md) 가 각각 갖는다. 검사와 PR 기준은 [플러그인 만들기](../../../../connectors/README.md) 에 있다.
