@@ -115,7 +115,7 @@ class ApprovalBrowserUnavailableTest {
     @Test
     @DisplayName("브라우저 플러그인의 쓰기 줄은 켜지 못하면 거절되고 줄과 피드백이 그대로이며, 켤 수 있게 되면 다시 승인된다")
     void refusesWriteWithoutTouchingRowAndAllowsRetry() {
-        UUID action = pending("naver-shopping", "WRITE", "write_note", "mcp__naver_shopping__write_note", null);
+        UUID action = pending("naver-shopping", "WRITE", "write_note", "mcp__naver_shopping__write_note");
 
         assertUnavailable(() -> service.approve(user(), action, null, false));
         assertThat(status(action)).isEqualTo("PENDING");
@@ -133,7 +133,7 @@ class ApprovalBrowserUnavailableTest {
     @Test
     @DisplayName("구매 줄도 금융 승인으로 넘기기 전에 거절되고 오늘 구매 합계에 들지 않는다")
     void refusesPurchaseBeforeFinancialApproval() {
-        UUID action = pending("naver-shopping", "PURCHASE", "fill_checkout", "mcp__naver_shopping__fill_checkout", null);
+        UUID action = pending("naver-shopping", "PURCHASE", "fill_checkout", "mcp__naver_shopping__fill_checkout");
 
         assertUnavailable(() -> service.approve(user(), action, null, false));
 
@@ -146,7 +146,7 @@ class ApprovalBrowserUnavailableTest {
     @Test
     @DisplayName("원고 저장 승인도 켜지 못하면 거절되고 줄이 그대로다")
     void refusesContentDraftSave() {
-        UUID action = pending("naver-blog", "WRITE", "save_draft", "mcp__naver_blog__save_draft", null);
+        UUID action = pending("naver-blog", "WRITE", "save_draft", "mcp__naver_blog__save_draft");
 
         assertUnavailable(() -> contentDrafts.approve(user(), action, null, false));
 
@@ -155,31 +155,26 @@ class ApprovalBrowserUnavailableTest {
 
 
     @Test
-    @DisplayName("상한 변경 줄은 브라우저를 쓰지 않아 켜지 않는다")
-    void skipsLimitChange() {
-        UUID action = pending("naver-shopping", "WRITE", FinancialLimitChanges.TOOL, "fos_order_limit_change", "ORDER_AMOUNT_KRW");
-
-        try {
-            service.approve(user(), action, null, false);
-        } catch (ApiException ex) {
-            assertThat(ex.code()).isNotEqualTo(ErrorCode.CONNECTOR_BROWSER_UNAVAILABLE);
-        } catch (RuntimeException ex) {
-            // 상한 값을 채우지 않은 대역 줄이라 상한 변경 판정이 실패할 수 있다. 이 테스트는 그 판정까지 가며 브라우저를 켜지 않았는지만 본다
-        }
-
-        assertThat(browsers.findByUserId(owner.id())).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("브라우저를 쓰지 않는 플러그인의 줄은 켜지 않는다")
     void skipsPluginWithoutBrowser() {
-        UUID action = pending("gmail", "WRITE", "send_mail", "mcp__gmail__send_mail", null);
+        UUID action = pending("gmail", "WRITE", "send_mail", "mcp__gmail__send_mail");
 
         service.approve(user(), action, null, false);
 
         // 바인딩이 없는 대역 줄이라 실행하지 않고 끝나지만, 켜기 실패 대역에 걸리지 않고 승인 판정까지 갔다
         assertThat(status(action)).isNotEqualTo("PENDING");
+        assertThat(browsers.findByUserId(owner.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기한을 당긴 예전 상한 변경 카드는 브라우저 없이 만료로 끝난다")
+    void expiredLegacyLimitChangeUsesOrdinaryApproval() {
+        UUID action = pending("tossinvest", "WRITE", "order_limit_change", "fos_order_limit_change");
+        jdbc.update("UPDATE connector_action SET expires_at = created_at WHERE dedupe_key = ?", "approval-browser-" + action);
+
+        assertThat(service.approve(user(), action, null, false).status().name()).isEqualTo("EXPIRED");
+        assertThat(status(action)).isEqualTo("EXPIRED");
         assertThat(browsers.findByUserId(owner.id())).isEmpty();
     }
 
@@ -192,7 +187,7 @@ class ApprovalBrowserUnavailableTest {
     }
 
 
-    private UUID pending(String connectorId, String risk, String tool, String hermesTool, String limitKind) {
+    private UUID pending(String connectorId, String risk, String tool, String hermesTool) {
         UUID publicId = UUID.randomUUID();
         byte[] bytes = ByteBuffer.allocate(16)
             .putLong(publicId.getMostSignificantBits())
@@ -201,8 +196,8 @@ class ApprovalBrowserUnavailableTest {
         jdbc.update(
             "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk,"
                 + " approval_mode, decision, passed, status, origin_execution_id, conversation_id, dedupe_key,"
-                + " args_json, args_sha256, expires_at, limit_kind, created_at)"
-                + " VALUES (?, ?, ?, ?, ?, ?, ?, 'REQUIRED', 'NEEDS_APPROVAL', FALSE, 'PENDING', 0, ?, ?, '{}', ?, ?, ?, ?)",
+                + " args_json, args_sha256, expires_at, created_at)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, 'REQUIRED', 'NEEDS_APPROVAL', FALSE, 'PENDING', 0, ?, ?, '{}', ?, ?, ?)",
             bytes,
             owner.id(),
             agent.id(),
@@ -214,7 +209,6 @@ class ApprovalBrowserUnavailableTest {
             "approval-browser-" + publicId,
             "0".repeat(64),
             Timestamp.from(clock.instant().plus(Duration.ofMinutes(10))),
-            limitKind,
             Timestamp.from(clock.instant()));
         return publicId;
     }

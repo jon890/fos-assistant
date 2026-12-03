@@ -3,7 +3,6 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
-import com.bifos.assistant.mcp.application.port.FinancialLimitRequests;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorAttachRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorListing;
@@ -44,7 +43,6 @@ class McpToolCatalogTest {
         when(remember.definition()).thenReturn(memory);
         when(properties.current()).thenReturn(settings(20), settings(40));
         var catalog = new McpToolCatalog(properties, remember, observations, drafts, snapshots,
-            new McpFinancialLimitTools(mock(FinancialLimitRequests.class)),
             new McpApprovalResumeTool(mock(ApprovalResumes.class)),
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
@@ -61,7 +59,7 @@ class McpToolCatalogTest {
             .containsExactly("memory_read", "artifact_write", "agent_list", "agent_delegate", "agent_status",
                 "agent_stop", "follow_up_propose", McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD,
                 McpContentDraftTools.WRITE, McpContentDraftTools.READ, McpContentDraftTools.IMAGE, McpContentDraftSnapshots.PREVIEW, McpContentDraftSnapshots.SAVE,
-                McpFinancialLimitTools.READ, McpFinancialLimitTools.CHANGE, McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
+                McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME,
                 McpServiceConnectTool.NAME,
@@ -119,7 +117,6 @@ class McpToolCatalogTest {
             new McpMediaObservationTools(null, null, null, null, null),
             new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null),
-            new McpFinancialLimitTools(mock(FinancialLimitRequests.class)),
             new McpApprovalResumeTool(mock(ApprovalResumes.class)),
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),

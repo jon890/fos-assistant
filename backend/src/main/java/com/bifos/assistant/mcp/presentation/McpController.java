@@ -15,7 +15,6 @@ import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpFileSpaceTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.application.McpFinancialLimitTools;
 import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
@@ -104,7 +103,6 @@ public class McpController {
     private final McpMediaObservationTools mediaObservations;
     private final McpContentDraftTools contentDrafts;
     private final McpContentDraftSnapshots contentSnapshots;
-    private final McpFinancialLimitTools financialLimits;
     private final McpApprovalResumeTool approvalResume;
     private final McpConnectorListTool connectorList;
     private final McpTaskCalls taskCalls;
@@ -145,10 +143,6 @@ public class McpController {
                 value -> this.contentSnapshots.preview(caller, value.draftId(), value.revision(), value.bindingId()))),
             Map.entry(McpContentDraftSnapshots.SAVE, (caller, id, args) -> validated(id, args,
                 McpDtos.ContentDraftSaveArguments::from, value -> this.contentSnapshots.save(caller, value.snapshotId()))),
-            Map.entry(McpFinancialLimitTools.READ, (caller, id, args) -> validated(id, args,
-                McpDtos.OrderLimitReadArguments::from, value -> this.financialLimits.read(caller))),
-            Map.entry(McpFinancialLimitTools.CHANGE, (caller, id, args) -> validated(id, args,
-                McpDtos.OrderLimitChangeArguments::from, value -> this.financialLimits.change(caller, value.name(), value.value()))),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
                 McpDtos.ApprovalResumeArguments::from, value -> this.approvalResume.resume(caller))),
             Map.entry(McpTaskTools.LIST, (caller, id, args) -> taskCalls.list(caller, id, args)),
