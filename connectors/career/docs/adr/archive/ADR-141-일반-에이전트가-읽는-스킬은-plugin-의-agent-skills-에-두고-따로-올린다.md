@@ -15,7 +15,7 @@
 > 아래 결정은 이 폴더에 스킬을 다시 둘 때의 규칙으로만 남는다. 「지금 이 폴더에 올릴 스킬은 없다」 는 2026-11-20 개정으로 바뀌었다.
 
 - **status**: `superseded`
-- **대체된 부분**: 결정 전체가 대체됐다. 스킬을 따로 올리는 대신 붙이기로 설치하는 것은 [ADR-20261120 / plugin-agent-skills](../ADR-20261120-plugin-agent-skills.md) 가, 스킬 원본을 모두 `agent-skills/` 에 두고 셸 실행 공간에서 돌리는 것은 [ADR-148](../ADR-148-지원-준비는-비서의-셸-실행-공간에서-하고-작업본-동기화와-노트북-전용-스킬을-두지-않는다.md) 이 정한다. `connector-skills/` 와 `skills/` 디렉터리는 없어졌다. 아래 본문은 당시의 맥락이다.
+- **대체된 부분**: 결정 전체가 대체됐다. 스킬을 따로 올리는 대신 붙이기로 설치하는 것은 [ADR-20261120 / plugin-agent-skills](../../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) 가, 스킬 원본을 모두 `agent-skills/` 에 두고 셸 실행 공간에서 돌리는 것은 [ADR-148](../ADR-148-지원-준비는-비서의-셸-실행-공간에서-하고-작업본-동기화와-노트북-전용-스킬을-두지-않는다.md) 이 정한다. `connector-skills/` 와 `skills/` 디렉터리는 없어졌다. 아래 본문은 당시의 맥락이다.
 - **결정**:
   - **fos-assistant 의 일반 커리어 에이전트가 읽는 스킬은 `plugin/agent-skills/` 에 둔다.** 첫 스킬이던 먼저 살펴보기의 커리어 지침 `proactive-check` 는 개정으로 지웠다.
     `plugin.json` 의 `skills` 는 `connector-skills/` 그대로 둔다. 그래서 이 디렉터리는 연결용 에이전트의 지침에도, Claude Code 의 plugin 스킬에도 실리지 않는다.
