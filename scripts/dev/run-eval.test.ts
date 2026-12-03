@@ -65,8 +65,16 @@ test("모델을 고정하면 provider, 모델, 강도를 보내고 단계와 함
     model: "frontier",
     reasoningEffort: null,
   });
+  assert.deepEqual((parseOptions(["--provider", " openrouter ", "--model", " vendor/model:free "]) as { model: unknown }).model, {
+    provider: "openrouter",
+    model: "vendor/model:free",
+    reasoningEffort: null,
+  });
   for (const args of [
     ["--provider", "openrouter", "--model", "vendor/model"],
+    ["--provider", " openrouter ", "--model", "vendor/model"],
+    ["--provider", "OpenRouter", "--model", "vendor/model"],
+    ["--provider", " ", "--model", "vendor/model:free"],
     ["--provider", "openrouter"],
     ["--model", "vendor/model:free"],
     ["--tier", "HIGH", "--provider", "openrouter", "--model", "vendor/model:free"],

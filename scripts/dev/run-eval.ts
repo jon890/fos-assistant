@@ -119,15 +119,19 @@ export function parseOptions(argv: string[]): Options | "help" {
   };
 }
 
-function pinnedModel(provider: string | undefined, model: string | undefined, effort: string | undefined, allowPaid: boolean): PinnedModel | null {
-  if (provider === undefined && model === undefined) {
+function pinnedModel(rawProvider: string | undefined, rawModel: string | undefined, rawEffort: string | undefined, allowPaid: boolean): PinnedModel | null {
+  // 서버의 ModelChoice 처럼 앞뒤 공백을 지운 값으로 검사한다. 지우기 전 값으로 보면 " openrouter " 가 무료 경로 검사를 빠져나간다
+  const provider = rawProvider?.trim();
+  const model = rawModel?.trim();
+  const effort = rawEffort?.trim() || undefined;
+  if (rawProvider === undefined && rawModel === undefined) {
     if (effort !== undefined) throw new UsageError("--reasoning-effort 는 --model 과 함께 쓴다");
     if (allowPaid) throw new UsageError("--allow-paid 는 --model 과 함께 쓴다");
     return null;
   }
   if (!provider || !model) throw new UsageError("--provider 와 --model 은 함께 준다");
   if (effort !== undefined && !EFFORTS.includes(effort)) throw new UsageError(`모르는 강도다: ${effort}`);
-  if (FREE_ONLY_PROVIDERS.includes(provider) && !model.endsWith(":free") && !allowPaid)
+  if (FREE_ONLY_PROVIDERS.includes(provider.toLowerCase()) && !model.endsWith(":free") && !allowPaid)
     throw new UsageError(`${provider} 의 모델 id 가 ":free" 로 끝나지 않는다. 유료 경로로 돌리려면 --allow-paid 를 준다`);
   return { provider, model, reasoningEffort: effort ?? null };
 }
