@@ -24,7 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -69,18 +68,14 @@ class HttpHermesConnectorOAuthClientTest {
 
 
     @Test
-    @DisplayName("교환과 갱신은 Hermes 공유 예시의 키와 만료 시각을 그대로 사용한다")
-    void consumesSharedExchangeAndRefreshFixtures() throws IOException {
-        expect("exchange", fixture("exchange-request.json"))
-            .andRespond(withSuccess(fixture("exchange-response.json"), MediaType.APPLICATION_JSON));
+    @DisplayName("아직 옮기지 않은 연결의 파일 갈래 갱신은 Hermes 공유 예시의 키와 만료 시각을 그대로 사용한다")
+    void consumesSharedRefreshFixtures() throws IOException {
         expect("refresh", APP_BODY)
             .andRespond(withSuccess(fixture("refresh-response.json"), MediaType.APPLICATION_JSON));
         expect("refresh", APP_BODY)
             .andRespond(withSuccess(fixture("refresh-missing-response.json"), MediaType.APPLICATION_JSON));
         Token expected = new Token(Outcome.OK, "access-token-example", Instant.ofEpochSecond(1795000000));
 
-        assertThat(client.exchange(new Exchange(VAULT, DEMO, NONCE, APP,
-            "code-from-redirect", "pkce-verifier-example", REDIRECT, PENDING_URL))).isEqualTo(expected);
         assertThat(client.refresh(VAULT, DEMO, APP)).isEqualTo(expected);
         assertThat(client.refresh(VAULT, DEMO, APP)).isEqualTo(new Token(Outcome.MISSING, null, null));
         assertThat(expected.toString()).doesNotContain(expected.accessToken());
@@ -124,43 +119,31 @@ class HttpHermesConnectorOAuthClientTest {
 
 
     @Test
-    @DisplayName("대기 파일과 로그인 주소를 만들고 commit 에 본 연결 주소를 넣는다")
-    void startsAndCommitsUsingTheDocumentedBodies() {
-        expect("begin", """
-            {"vault":"c1","connector":"demo-notes","values":{"scope":"example"}}
-            """).andRespond(withSuccess("{\"nonce\":\"nonce-from-begin\"}", MediaType.APPLICATION_JSON));
+    @DisplayName("로그인 주소는 문서의 본문으로 만든다")
+    void buildsTheAuthorizeUrlUsingTheDocumentedBody() {
         expect("authorize-url", """
             {"connector":"demo-notes","mode":"install","client_id":"Iv1.example","app_slug":"example-app",
             "redirect_uri":"%s","state":"state-example"}
             """.formatted(REDIRECT)).andRespond(withSuccess("{\"url\":\"https://accounts.example.test/install\"}", MediaType.APPLICATION_JSON));
-        expect("commit", """
-            {"vault":"c1","nonce":"nonce-from-begin","token_url":"%s"}
-            """.formatted(CURRENT_URL)).andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.begin(VAULT, DEMO, Map.of("scope", "example"))).isEqualTo(NONCE);
         assertThat(client.authorizeUrl(new Authorization(DEMO, Mode.INSTALL, APP.clientId(),
             "example-app", REDIRECT, "state-example", null))).isEqualTo("https://accounts.example.test/install");
-        client.commit(VAULT, NONCE, CURRENT_URL);
         server.verify();
     }
 
 
     @Test
-    @DisplayName("대기 정리와 허락 취소는 토큰 유무에 맞게 보내고 주소 교체는 앱 자격을 보내지 않는다")
-    void discardsRevokesAndReplacesUrlWithSeparateBodies() {
+    @DisplayName("대기 정리와 허락 취소는 토큰 유무에 맞게 보낸다")
+    void discardsAndRevokesWithSeparateBodies() {
         expect("discard", """
             {"vault":"c1","connector":"demo-notes","nonce":"nonce-from-begin",
             "client_id":"Iv1.example","client_secret":"client-secret-example","access_token":"access-token-example"}
             """).andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
         expect("revoke", APP_BODY)
             .andRespond(withSuccess("{\"outcome\":\"grant_revoked\"}", MediaType.APPLICATION_JSON));
-        expect("token-url", """
-            {"vault":"c1","token_url":"%s"}
-            """.formatted(CURRENT_URL)).andRespond(withSuccess("{\"outcome\":\"ok\"}", MediaType.APPLICATION_JSON));
 
         client.discard(VAULT, DEMO, NONCE, APP, "access-token-example");
         assertThat(client.revoke(VAULT, DEMO, APP, null)).isEqualTo(Outcome.GRANT_REVOKED);
-        assertThat(client.replaceTokenUrl(VAULT, CURRENT_URL)).isEqualTo(Outcome.OK);
         server.verify();
     }
 
@@ -209,14 +192,15 @@ class HttpHermesConnectorOAuthClientTest {
     @DisplayName("대기 흐름 충돌은 구분하고 원격 오류의 비밀값은 예외에 남기지 않는다")
     void reportsConflictWithoutRemoteBody() {
         String body = """
-            {"vault":"c1","nonce":"nonce-from-begin","token_url":"%s"}
-            """.formatted(CURRENT_URL);
-        expect("commit", body).andRespond(withStatus(HttpStatus.CONFLICT).body("secret-from-upstream"));
-        expect("commit", body).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE).body("secret-from-upstream"));
+            {"vault":"c1","connector":"demo-notes","nonce":"nonce-from-begin",
+            "client_id":"Iv1.example","client_secret":"client-secret-example"}
+            """;
+        expect("discard", body).andRespond(withStatus(HttpStatus.CONFLICT).body("secret-from-upstream"));
+        expect("discard", body).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE).body("secret-from-upstream"));
 
-        assertThatThrownBy(() -> client.commit(VAULT, NONCE, CURRENT_URL))
+        assertThatThrownBy(() -> client.discard(VAULT, DEMO, NONCE, APP, null))
             .isInstanceOf(ConnectorOAuthFlowConflict.class).hasNoCause();
-        assertThatThrownBy(() -> client.commit(VAULT, NONCE, CURRENT_URL))
+        assertThatThrownBy(() -> client.discard(VAULT, DEMO, NONCE, APP, null))
             .isInstanceOf(IllegalStateException.class).hasNoCause().hasMessageNotContaining("secret-from-upstream");
         server.verify();
     }

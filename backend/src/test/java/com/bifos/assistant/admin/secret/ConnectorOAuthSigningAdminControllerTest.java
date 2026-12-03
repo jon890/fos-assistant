@@ -47,7 +47,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -101,8 +100,6 @@ class ConnectorOAuthSigningAdminControllerTest {
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(controller, passage).setControllerAdvice(new GlobalExceptionHandler()).build();
         when(hermes.readCatalog()).thenReturn(List.of(manifest()));
-        // 다른 검사가 남긴 단추 연결도 대상이다. 그 연결의 쓰기는 성공으로 둔다.
-        when(oauth.replaceTokenUrl(anyString(), anyString())).thenReturn(Outcome.OK);
         admin = signIn(UserRole.ADMIN);
         apps.save(CONNECTOR, "example-client", "client-secret-for-test-123", "demo-app", admin.id());
     }
@@ -115,8 +112,8 @@ class ConnectorOAuthSigningAdminControllerTest {
 
 
     @Test
-    @DisplayName("새로 만들면 단추 연결마다 새 통로 주소를 쓰고 옛 주소는 401 이며 붙여 넣은 연결과 해제한 연결에는 쓰지 않는다")
-    void regenerateRewritesEveryOAuthConnection() throws Exception {
+    @DisplayName("새로 만들면 대시보드에 다시 쓸 파일 없이 옛 표식은 401 이고 새 표식은 받으며, 대상 수는 해제하지 않은 단추 연결 수다")
+    void regenerateInvalidatesOldMarksWithoutDashboardWrites() throws Exception {
         ConnectorConnection ready = connection(new ConnectionAuth("github", false));
         ConnectorConnection revoked = connection(new ConnectionAuth("github", false));
         revoked.reconnectRequired(clock.instant());
@@ -144,38 +141,15 @@ class ConnectorOAuthSigningAdminControllerTest {
 
         String newSecret = secrets.read(ConnectorOAuthSigner.SECRET_NAME).orElseThrow();
         assertThat(newSecret).matches("[0-9a-f]{64}").isNotEqualTo(oldSecret);
-        ArgumentCaptor<String> written = ArgumentCaptor.forClass(String.class);
-        verify(oauth).replaceTokenUrl(eq(ready.vault()), written.capture());
-        String newUrl = written.getValue();
-        assertThat(newUrl).isNotEqualTo(oldUrl).isEqualTo(signer.currentUrl(ready.id()).orElseThrow());
+        String newUrl = signer.currentUrl(ready.id()).orElseThrow();
+        assertThat(newUrl).isNotEqualTo(oldUrl);
         assertThat(body).doesNotContain(newSecret).doesNotContain(newUrl);
-        verify(oauth).replaceTokenUrl(eq(revoked.vault()), anyString());
-        verify(oauth, never()).replaceTokenUrl(eq(manual.vault()), anyString());
-        verify(oauth, never()).replaceTokenUrl(eq(disconnected.vault()), anyString());
-        verify(oauth, never()).replaceTokenUrl(eq(reserved.vault()), anyString());
+        // 통로 주소는 값 받기와 실행 밖 호출마다 새로 만들어 다시 쓸 OAuth 파일이 없다. 갱신 말고는 대시보드를 부르지 않는다.
+        verify(oauth, never()).discard(anyString(), anyString(), anyString(), any(), any());
         mvc.perform(get(newUrl.substring(TOKEN_BASE.length())))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.access_token").value(ACCESS_TOKEN));
         mvc.perform(get(oldUrl.substring(TOKEN_BASE.length()))).andExpect(status().isUnauthorized());
-    }
-
-
-    @Test
-    @DisplayName("한 연결의 주소 쓰기가 실패해도 나머지는 쓰고 실패한 수를 답한다")
-    void countsFailedRewritesAndContinues() throws Exception {
-        ConnectorConnection broken = connection(new ConnectionAuth("github", false));
-        ConnectorConnection missing = connection(new ConnectionAuth("github", false));
-        ConnectorConnection fine = connection(new ConnectionAuth("github", false));
-        when(oauth.replaceTokenUrl(eq(broken.vault()), anyString())).thenThrow(new IllegalStateException("boom"));
-        when(oauth.replaceTokenUrl(eq(missing.vault()), anyString())).thenReturn(Outcome.MISSING);
-        int before = statusCount();
-
-        mvc.perform(post(SIGNING + "/regenerate"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.rewrite.total").value(before))
-            .andExpect(jsonPath("$.rewrite.failed").value(2));
-
-        verify(oauth).replaceTokenUrl(eq(fine.vault()), anyString());
     }
 
 
@@ -201,7 +175,6 @@ class ConnectorOAuthSigningAdminControllerTest {
         mvc.perform(get(SIGNING)).andExpect(status().isForbidden());
         mvc.perform(post(SIGNING + "/regenerate")).andExpect(status().isForbidden());
         assertThat(secrets.read(ConnectorOAuthSigner.SECRET_NAME)).contains(secret);
-        verify(oauth, never()).replaceTokenUrl(anyString(), anyString());
     }
 
 

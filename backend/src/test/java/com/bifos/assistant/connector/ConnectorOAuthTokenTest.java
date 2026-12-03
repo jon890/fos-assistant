@@ -15,9 +15,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthApps;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthSigner;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthTokens;
@@ -26,6 +28,7 @@ import com.bifos.assistant.connector.oauth.presentation.ConnectorTokenController
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
@@ -53,15 +56,20 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /** 토큰 통로와 갱신, 끊김 알림을 대시보드 대역으로 확인한다(스펙 REQ6, REQ7). */
 @BackendIntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 @OverrideProperties("assistant.browser.gateway-base-url=http://cp.example.test/internal/browser-gateway")
 class ConnectorOAuthTokenTest {
     private static final String TOKEN_BASE = "http://cp.example.test";
@@ -98,6 +106,12 @@ class ConnectorOAuthTokenTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ConnectorSecretStore secrets;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     Clock clock;
@@ -394,6 +408,61 @@ class ConnectorOAuthTokenTest {
         verify(oauth, never()).refresh(eq(manual.vault()), any(), any());
         verify(oauth, never()).refresh(eq(revoked.vault()), any(), any());
         assertThat(tokens.current(empty.id())).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("암호문의 refresh token 으로 갱신하고 바뀐 값을 암호문에 써서 다음 갱신이 그 값을 보낸다. 파일 갈래는 부르지 않는다")
+    void refreshUsesAndRotatesTheSealedRefreshToken(CapturedOutput output) {
+        ConnectorConnection connection = sealedOAuthConnection("refresh-token-for-test-a");
+        Instant expiresAt = clock.instant().plus(Duration.ofHours(1));
+        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq("refresh-token-for-test-a")))
+            .thenReturn(new Grant(new Token(Outcome.OK, ACCESS_TOKEN, expiresAt), "refresh-token-for-test-b", List.of()));
+        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq("refresh-token-for-test-b")))
+            .thenReturn(new Grant(new Token(Outcome.OK, "access-token-for-test-2", expiresAt), "refresh-token-for-test-b", List.of()));
+
+        assertThat(tokens.refresh(connection.id(), null).outcome()).isEqualTo(Outcome.OK);
+        assertThat(storedRefreshToken(connection)).isEqualTo("refresh-token-for-test-b");
+        assertThat(tokens.refresh(connection.id(), null).token().accessToken()).isEqualTo("access-token-for-test-2");
+        assertThat(storedRefreshToken(connection)).isEqualTo("refresh-token-for-test-b");
+        verify(oauth).refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq("refresh-token-for-test-b"));
+        verify(oauth, never()).refresh(any(), any(), any());
+        assertThat(output.getAll()).doesNotContain("refresh-token-for-test-a", "refresh-token-for-test-b", ACCESS_TOKEN);
+    }
+
+
+    @Test
+    @DisplayName("바뀐 refresh token 을 쓰지 못하면 그 갱신은 UNAVAILABLE 이고 현재 칸이 비며 그 사이 바뀐 저장 값을 덮지 않는다")
+    void rotatedTokenThatCannotBeStoredGivesNoAccessToken() {
+        ConnectorConnection connection = sealedOAuthConnection("refresh-token-for-test-a");
+        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq("refresh-token-for-test-a"))).thenAnswer(call -> {
+            // 갱신 응답을 기다리는 사이 저장 값이 바뀌었다(다른 경로가 쓴 값). 보낸 값과 달라 덮지 않는다.
+            seal(connection, "refresh-token-for-test-x");
+            return new Grant(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(1))),
+                "refresh-token-for-test-b", List.of());
+        });
+
+        assertThat(tokens.refresh(connection.id(), null).outcome()).isEqualTo(Outcome.UNAVAILABLE);
+        assertThat(tokens.current(connection.id())).isEmpty();
+        assertThat(storedRefreshToken(connection)).isEqualTo("refresh-token-for-test-x");
+    }
+
+
+    private ConnectorConnection sealedOAuthConnection(String refreshToken) {
+        ConnectorConnection connection = oauthConnection();
+        seal(connection, refreshToken);
+        return connection;
+    }
+
+
+    private void seal(ConnectorConnection connection, String refreshToken) {
+        transactions.executeWithoutResult(status -> secrets.seal(
+            connections.findById(connection.id()).orElseThrow(), Map.of(), new OAuthGrant("github", refreshToken, List.of())));
+    }
+
+
+    private String storedRefreshToken(ConnectorConnection connection) {
+        return secrets.openSecrets(connection.id(), connection.userId()).orElseThrow().oauth().refreshToken();
     }
 
 

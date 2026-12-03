@@ -21,8 +21,7 @@ public final class ConnectorOAuth {
     }
 
     public enum VaultAccess {
-        CURRENT,
-        PENDING;
+        CURRENT;
 
 
         public String word() {

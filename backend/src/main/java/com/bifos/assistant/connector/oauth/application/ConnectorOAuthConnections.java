@@ -3,9 +3,12 @@ package com.bifos.assistant.connector.oauth.application;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke.Status;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthApp;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
@@ -29,6 +32,7 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
     private final ConnectorOAuthSigner signer;
     private final ConnectorOAuthTokens tokens;
     private final ConnectorOAuthAlerts alerts;
+    private final ConnectorSecretStore secrets;
 
 
     @Override
@@ -77,9 +81,12 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
             if (app == null || (declared.appScope() == AppScope.SHARED && sharedByAnother(connection))) {
                 return failed;
             }
-            // 메모리의 access token 은 넘기지 않는다. 그 사이 갱신으로 무효가 됐거나 만료됐을 수 있다. 대시보드가 보관 파일 잠금 안에서
-            // 최신 refresh token 으로 새로 받아 취소한다.
-            Outcome outcome = oauth.revoke(connection.vault(), connection.connectorId(), app.credentials(), null);
+            // 메모리의 access token 은 넘기지 않는다. 그 사이 갱신으로 무효가 됐거나 만료됐을 수 있다. 대시보드가 최신 refresh token 으로
+            // 새로 받아 취소한다. refresh token 은 암호문의 oauth 칸에서 꺼내 보내고, 아직 옮기지 않은 연결이면 대시보드가 OAuth 파일을 읽는다.
+            OAuthGrant grant = secrets.openSecrets(connection).map(ConnectionSecrets::oauth).orElse(null);
+            Outcome outcome = grant == null
+                ? oauth.revoke(connection.vault(), connection.connectorId(), app.credentials(), null)
+                : oauth.revoke(connection.vault(), connection.connectorId(), app.credentials(), null, grant.refreshToken());
             if (outcome != Outcome.OK) {
                 log.warn("connector OAuth revoke did not succeed connection={} outcome={}", connection.id(), outcome);
                 return failed;

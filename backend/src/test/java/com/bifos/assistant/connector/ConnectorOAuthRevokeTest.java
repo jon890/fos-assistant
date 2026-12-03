@@ -23,11 +23,13 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapsh
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthApps;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthTokens;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
@@ -55,6 +57,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 단추 연결을 해제할 때 서비스 쪽 허락을 취소하는지 대시보드 대역으로 확인한다(스펙 REQ8). */
 @BackendIntegrationTest
@@ -97,6 +100,12 @@ class ConnectorOAuthRevokeTest {
     @Autowired
     Clock clock;
 
+    @Autowired
+    ConnectorSecretStore secrets;
+
+    @Autowired
+    TransactionTemplate transactions;
+
     private AppUser owner;
 
 
@@ -131,6 +140,22 @@ class ConnectorOAuthRevokeTest {
         order.verify(oauth).revoke(eq(connection.vault()), eq(PLUGIN), any(), isNull());
         order.verify(hermes).deleteVault(connection.vault());
         assertThat(tokens.current(connection.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("refresh token 이 암호문에 있으면 그 값으로 취소하고 해제 뒤 두 칸이 비어 있다. 파일 갈래 취소는 부르지 않는다")
+    void revokesWithTheSealedRefreshToken() {
+        ConnectorConnection connection = connection(PLUGIN, new ConnectionAuth("github", false));
+        transactions.executeWithoutResult(status -> secrets.seal(connections.findById(connection.id()).orElseThrow(), Map.of(),
+            new OAuthGrant("github", "refresh-token-for-test-1", List.of())));
+        when(oauth.revoke(eq(connection.vault()), eq(PLUGIN), any(), isNull(), eq("refresh-token-for-test-1"))).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), PLUGIN);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, INSTALL));
+        verify(oauth, never()).revoke(any(), any(), any(), any());
+        assertThat(secrets.openSecrets(connection.id(), owner.id())).isEmpty();
     }
 
 

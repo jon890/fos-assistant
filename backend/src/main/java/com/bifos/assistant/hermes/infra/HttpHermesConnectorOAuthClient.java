@@ -34,7 +34,6 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
     private static final String VAULT = "vault";
     private static final String CONNECTOR = "connector";
     private static final String NONCE = "nonce";
-    private static final String VALUES_IN_REQUEST = "values_in_request";
     private static final String CLIENT_ID = "client_id";
     private static final String ACCESS_TOKEN = "access_token";
     private static final String REDIRECT_URI = "redirect_uri";
@@ -71,24 +70,6 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
 
 
     @Override
-    public String begin(String vault, String connectorId, Map<String, String> values) {
-        return requiredText(post("begin", Map.of(VAULT, vault, CONNECTOR, connectorId, "values", values)), NONCE);
-    }
-
-
-    @Override
-    public String beginValuesInRequest(String vault, String connectorId) {
-        return requiredText(post("begin", Map.of(VAULT, vault, CONNECTOR, connectorId, VALUES_IN_REQUEST, true)), NONCE);
-    }
-
-
-    @Override
-    public Token exchange(Exchange request) {
-        return token(post("exchange", exchangeBody(request)));
-    }
-
-
-    @Override
     public Grant exchangeStateless(Exchange request) {
         Map<String, Object> body = exchangeBody(request);
         body.put("stateless", true);
@@ -104,18 +85,6 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
         body.put(TOKEN_URL, request.tokenUrl());
         optional(body, "code_verifier", request.codeVerifier());
         return body;
-    }
-
-
-    @Override
-    public void commit(String vault, String nonce, String tokenUrl) {
-        requireOk(post("commit", Map.of(VAULT, vault, NONCE, nonce, TOKEN_URL, tokenUrl)));
-    }
-
-
-    @Override
-    public void commitValuesInRequest(String vault, String nonce, String tokenUrl) {
-        requireOk(post("commit", Map.of(VAULT, vault, NONCE, nonce, TOKEN_URL, tokenUrl, VALUES_IN_REQUEST, true)));
     }
 
 
@@ -156,12 +125,6 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
         optional(body, ACCESS_TOKEN, accessToken);
         body.put(REFRESH_TOKEN, refreshToken);
         return outcome(post("revoke", body));
-    }
-
-
-    @Override
-    public Outcome replaceTokenUrl(String vault, String tokenUrl) {
-        return outcome(post("token-url", Map.of(VAULT, vault, TOKEN_URL, tokenUrl)));
     }
 
 

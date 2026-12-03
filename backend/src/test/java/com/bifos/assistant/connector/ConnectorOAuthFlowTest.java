@@ -2,11 +2,10 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -20,9 +19,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.presentation.ConnectorConnectionController;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthApps;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthSigner;
@@ -36,10 +38,10 @@ import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Authorization;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Exchange;
+import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Mode;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.VaultAccess;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.application.port.ConnectorOAuthFlowConflict;
@@ -73,7 +75,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -94,7 +95,8 @@ class ConnectorOAuthFlowTest {
     private static final String CLIENT_SECRET = "client-secret-for-test-123";
     private static final String ACCESS_TOKEN = "access-token-for-test-1";
     private static final String CODE = "code-for-test-1";
-    private static final String NONCE = "nonce-for-test-1";
+    private static final String REFRESH_TOKEN = "refresh-token-for-test-1";
+    private static final String LEGACY = "demo-legacy";
     private static final String LOGIN = "https://accounts.example.test/login";
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -120,6 +122,9 @@ class ConnectorOAuthFlowTest {
     ConnectorConnectionRepository connections;
 
     @Autowired
+    ConnectorSecretStore secrets;
+
+    @Autowired
     NotificationRepository notifications;
 
     @Autowired
@@ -134,8 +139,6 @@ class ConnectorOAuthFlowTest {
     @Autowired
     TestClock clock;
 
-    @Autowired
-    JdbcTemplate jdbc;
 
     private MockMvc mvc;
     private AppUser owner;
@@ -146,12 +149,12 @@ class ConnectorOAuthFlowTest {
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(controller, connectionController, tokenController)
             .setControllerAdvice(new GlobalExceptionHandler()).build();
-        when(hermes.readCatalog()).thenReturn(List.of(manifest(CONNECTOR, true), manifest(PLAIN, false)));
-        when(hermes.callWithVault(eq(CONNECTOR), eq("verify"), any(), any(), any()))
-            .thenReturn(CallResult.success(JSON.createObjectNode()));
-        when(oauth.begin(any(), eq(CONNECTOR), any())).thenReturn(NONCE);
+        when(hermes.readCatalog()).thenReturn(List.of(
+            manifest(CONNECTOR, true, ConnectorManifest.TRANSPORT_LOCAL), manifest(PLAIN, false, ConnectorManifest.TRANSPORT_LOCAL),
+            manifest(LEGACY, true, null)));
+        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
         when(oauth.authorizeUrl(any())).thenReturn(LOGIN);
-        when(oauth.exchange(any())).thenReturn(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))));
+        when(oauth.exchangeStateless(any())).thenReturn(granted());
         // 다른 검사가 남긴 관리자와 섞이지 않게 검사마다 그룹을 따로 쓴다.
         long group = 800_000L + Math.floorMod(UUID.randomUUID().getLeastSignificantBits(), 90_000L);
         admin = user(UserRole.ADMIN, group);
@@ -169,7 +172,7 @@ class ConnectorOAuthFlowTest {
 
 
     @Test
-    @DisplayName("MEMBER 역할 사용자가 단추로 연결하면 교환, 확인, commit 순서로 돌고 토큰은 통로로만 나간다")
+    @DisplayName("MEMBER 역할 사용자가 단추로 연결하면 교환과 확인 뒤 refresh token 을 암호문에 쓰고 대시보드 begin, commit 은 없다")
     void memberConnectsThroughButton(CapturedOutput output) throws Exception {
         mvc.perform(get("/api/v1/connectors")).andExpect(status().isOk()).andExpect(jsonPath("$[0].oauth.ready").value(true));
 
@@ -179,7 +182,6 @@ class ConnectorOAuthFlowTest {
             .andReturn().getResponse().getContentAsString();
         ConnectorConnection reserved = connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow();
         assertThat(reserved.status()).as("끝나기 전에는 연결로 보이지 않는다").isEqualTo(ConnectionStatus.DISCONNECTED);
-        verify(oauth).begin(reserved.vault(), CONNECTOR, Map.of("repo", "me/notes"));
         Authorization sent = authorization();
         assertThat(sent.mode()).isEqualTo(Mode.INSTALL);
         assertThat(sent.appSlug()).isEqualTo("demo-app");
@@ -196,18 +198,21 @@ class ConnectorOAuthFlowTest {
 
         ArgumentCaptor<Exchange> exchange = ArgumentCaptor.forClass(Exchange.class);
         InOrder order = inOrder(oauth, hermes);
-        order.verify(oauth).exchange(exchange.capture());
-        order.verify(hermes).callWithVault(CONNECTOR, "verify", reserved.vault(), null, VaultAccess.PENDING);
-        ArgumentCaptor<String> currentUrl = ArgumentCaptor.forClass(String.class);
-        order.verify(oauth).commit(eq(reserved.vault()), eq(NONCE), currentUrl.capture());
+        order.verify(oauth).exchangeStateless(exchange.capture());
+        String nonce = exchange.getValue().nonce();
+        String pendingUrl = TOKEN_BASE + "/internal/connector-token/p" + reserved.id() + "." + nonce + ".";
+        assertThat(exchange.getValue().tokenUrl()).startsWith(pendingUrl);
+        order.verify(hermes).call(CONNECTOR, "verify", Map.of("repo", "me/notes"), null, exchange.getValue().tokenUrl());
         assertThat(exchange.getValue().code()).isEqualTo(CODE);
-        assertThat(exchange.getValue().nonce()).isEqualTo(NONCE);
+        assertThat(nonce).isNotBlank();
         assertThat(exchange.getValue().codeVerifier()).isNull();
         assertThat(exchange.getValue().redirectUri()).isEqualTo(REDIRECT);
         assertThat(exchange.getValue().credentials().clientSecret()).isEqualTo(CLIENT_SECRET);
-        assertThat(exchange.getValue().tokenUrl()).startsWith(TOKEN_BASE + "/internal/connector-token/p" + reserved.id() + "." + NONCE + ".");
-        assertThat(currentUrl.getValue()).isEqualTo(signer.currentUrl(reserved.id()).orElseThrow());
         verify(oauth, never()).discard(any(), any(), any(), any(), any());
+        ConnectionSecrets sealed = secrets.openSecrets(reserved.id(), owner.id()).orElseThrow();
+        assertThat(sealed.values()).isEqualTo(Map.of("repo", "me/notes"));
+        assertThat(sealed.oauth()).isEqualTo(new OAuthGrant("github", REFRESH_TOKEN, List.of("repo")));
+        String currentUrl = signer.currentUrl(reserved.id()).orElseThrow();
 
         String view = mvc.perform(get("/api/v1/connections/" + CONNECTOR))
             .andExpect(status().isOk())
@@ -218,17 +223,17 @@ class ConnectorOAuthFlowTest {
             .andExpect(jsonPath("$.values.repo").value("me/notes"))
             .andExpect(jsonPath("$.secretPrefixes.token").doesNotExist())
             .andReturn().getResponse().getContentAsString();
-        mvc.perform(get(currentUrl.getValue().substring(TOKEN_BASE.length())))
+        mvc.perform(get(currentUrl.substring(TOKEN_BASE.length())))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.access_token").value(ACCESS_TOKEN));
         verify(oauth, never()).refresh(any(), any(), any());
 
-        assertThat(startBody + completeBody + view).doesNotContain(ACCESS_TOKEN, CLIENT_SECRET, CODE);
-        assertThat(output.getAll()).doesNotContain(ACCESS_TOKEN, CLIENT_SECRET, CODE);
+        assertThat(startBody + completeBody + view).doesNotContain(ACCESS_TOKEN, CLIENT_SECRET, CODE, REFRESH_TOKEN);
+        assertThat(output.getAll()).doesNotContain(ACCESS_TOKEN, CLIENT_SECRET, CODE, REFRESH_TOKEN);
         mvc.perform(complete(sent.state(), CODE, null, null))
             .andExpect(jsonPath("$.outcome").value("INVALID_STATE"))
             .andExpect(jsonPath("$.connectorId").isEmpty());
-        verify(oauth, times(1)).exchange(any());
+        verify(oauth, times(1)).exchangeStateless(any());
     }
 
 
@@ -243,13 +248,13 @@ class ConnectorOAuthFlowTest {
 
         signIn(user(UserRole.MEMBER, owner.groupId()));
         mvc.perform(complete(state, CODE, null, null)).andExpect(jsonPath("$.outcome").value("INVALID_STATE"));
-        verify(oauth, never()).exchange(any());
+        verify(oauth, never()).exchangeStateless(any());
         verify(oauth, never()).discard(any(), any(), any(), any(), any());
 
         signIn(owner);
         clock.set(clock.instant().plus(ConnectorOAuthSigner.STATE_TTL));
         mvc.perform(complete(state, CODE, null, null)).andExpect(jsonPath("$.outcome").value("INVALID_STATE"));
-        verify(oauth, never()).exchange(any());
+        verify(oauth, never()).exchangeStateless(any());
         clock.reset();
 
         mvc.perform(complete(state, CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
@@ -267,8 +272,8 @@ class ConnectorOAuthFlowTest {
 
         ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow();
         assertThat(connection.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
-        verify(oauth).discard(eq(connection.vault()), eq(CONNECTOR), eq(NONCE), any(), isNull());
-        verify(oauth, never()).exchange(any());
+        verify(oauth).discard(eq(connection.vault()), eq(CONNECTOR), anyString(), any(), isNull());
+        verify(oauth, never()).exchangeStateless(any());
         mvc.perform(get("/api/v1/connectors")).andExpect(jsonPath("$[0].myStatus").value("DISCONNECTED"));
         mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), null, null, null)).andExpect(jsonPath("$.outcome").value("DENIED"));
     }
@@ -277,21 +282,20 @@ class ConnectorOAuthFlowTest {
     @Test
     @DisplayName("교환이 실패하면 까닭을 구분해 답하고 앱 거절은 관리자에게 알린다")
     void exchangeFailuresAreToldApart() throws Exception {
-        when(oauth.exchange(any())).thenReturn(new Token(Outcome.SCOPE_DENIED, null, null));
+        when(oauth.exchangeStateless(any())).thenReturn(Grant.failed(Outcome.SCOPE_DENIED));
         mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("SCOPE_DENIED"));
-        when(oauth.exchange(any())).thenReturn(new Token(Outcome.GRANT_REVOKED, null, null));
+        when(oauth.exchangeStateless(any())).thenReturn(Grant.failed(Outcome.GRANT_REVOKED));
         mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("DENIED"));
-        when(oauth.exchange(any())).thenReturn(new Token(Outcome.UNAVAILABLE, null, null));
+        when(oauth.exchangeStateless(any())).thenReturn(Grant.failed(Outcome.UNAVAILABLE));
         mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("UNAVAILABLE"));
-        when(oauth.exchange(any())).thenThrow(new IllegalStateException("boom " + CLIENT_SECRET));
+        when(oauth.exchangeStateless(any())).thenThrow(new IllegalStateException("boom " + CLIENT_SECRET));
         mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("UNAVAILABLE"));
         assertThat(notificationsOf(admin)).isEmpty();
-        verify(oauth, times(4)).discard(any(), eq(CONNECTOR), eq(NONCE), any(), isNull());
+        verify(oauth, times(4)).discard(any(), eq(CONNECTOR), anyString(), any(), isNull());
 
         Mockito.reset(oauth);
-        when(oauth.begin(any(), eq(CONNECTOR), any())).thenReturn(NONCE);
         when(oauth.authorizeUrl(any())).thenReturn(LOGIN);
-        when(oauth.exchange(any())).thenReturn(new Token(Outcome.APP_REJECTED, null, null));
+        when(oauth.exchangeStateless(any())).thenReturn(Grant.failed(Outcome.APP_REJECTED));
         mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("APP_REJECTED"));
         mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("APP_REJECTED"));
         List<Notification> sent = notificationsOf(admin);
@@ -299,10 +303,9 @@ class ConnectorOAuthFlowTest {
         assertThat(sent.getFirst().kind()).isEqualTo(NotificationKind.CONNECTOR_OAUTH_APP_REJECTED);
         assertThat(notificationsOf(owner)).isEmpty();
 
-        when(oauth.exchange(any())).thenThrow(new ConnectorOAuthFlowConflict());
+        when(oauth.exchangeStateless(any())).thenThrow(new ConnectorOAuthFlowConflict());
         mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("SUPERSEDED"));
         verify(oauth, times(2)).discard(any(), any(), any(), any(), any());
-        verify(oauth, never()).commit(any(), any(), any());
         assertThat(connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow().status())
             .isEqualTo(ConnectionStatus.DISCONNECTED);
     }
@@ -311,7 +314,7 @@ class ConnectorOAuthFlowTest {
     @Test
     @DisplayName("확인 도구가 실패하면 저장하지 않고 받은 토큰을 취소하며 까닭을 답한다")
     void verifyFailureDiscardsTheToken() throws Exception {
-        when(hermes.callWithVault(eq(CONNECTOR), eq("verify"), any(), any(), any()))
+        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any(), any()))
             .thenReturn(CallResult.failure(ConnectorCallError.CREDENTIAL_REJECTED));
         String state = started("{\"repo\":\"me/notes\"}");
 
@@ -321,10 +324,11 @@ class ConnectorOAuthFlowTest {
 
         ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow();
         assertThat(connection.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
-        verify(oauth).discard(eq(connection.vault()), eq(CONNECTOR), eq(NONCE), any(), eq(ACCESS_TOKEN));
-        verify(oauth, never()).commit(any(), any(), any());
-        assertThat(tokens.pending(connection.id(), NONCE)).isEmpty();
+        String nonce = exchangedNonce();
+        verify(oauth).discard(eq(connection.vault()), eq(CONNECTOR), eq(nonce), any(), eq(ACCESS_TOKEN));
+        assertThat(tokens.pending(connection.id(), nonce)).isEmpty();
         assertThat(tokens.current(connection.id())).isEmpty();
+        assertThat(secrets.openSecrets(connection.id(), owner.id())).isEmpty();
     }
 
 
@@ -344,50 +348,33 @@ class ConnectorOAuthFlowTest {
         assertThat(again.mode()).isEqualTo(Mode.AUTHORIZE);
         assertThat(again.codeChallenge()).isNotBlank();
         assertThat(again.state()).isNotEqualTo(state);
-        verify(oauth, times(1)).begin(any(), any(), any());
 
         mvc.perform(complete(again.state(), CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
         ArgumentCaptor<Exchange> exchange = ArgumentCaptor.forClass(Exchange.class);
-        verify(oauth).exchange(exchange.capture());
-        assertThat(exchange.getValue().nonce()).isEqualTo(NONCE);
+        verify(oauth).exchangeStateless(exchange.capture());
         assertThat(ConnectorOAuthSigner.pkceChallenge(exchange.getValue().codeVerifier())).isEqualTo(again.codeChallenge());
     }
 
 
     @Test
-    @DisplayName("commit 이 409 면 기존 연결을 그대로 두고 그 밖의 commit 실패는 준비 안 됨으로 남긴다")
-    void commitConflictKeepsExistingConnection() throws Exception {
+    @DisplayName("같은 연결로 흐름 둘을 시작하면 나중 흐름이 이기고 앞 흐름은 SUPERSEDED 로 기존 연결을 그대로 둔다")
+    void laterFlowWinsAndEarlierFlowIsSuperseded() throws Exception {
         ConnectorConnection manual = manualConnection();
-        doThrow(new ConnectorOAuthFlowConflict()).when(oauth).commit(any(), any(), any());
+        String earlier = started("{\"repo\":\"me/earlier\"}");
+        String later = started("{\"repo\":\"me/later\"}");
 
-        mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("SUPERSEDED"));
-
+        mvc.perform(complete(earlier, CODE, null, null)).andExpect(jsonPath("$.outcome").value("SUPERSEDED"));
         ConnectorConnection kept = connections.findById(manual.id()).orElseThrow();
         assertThat(kept.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(kept.fields()).isEqualTo(manual.fields());
         assertThat(tokens.current(manual.id())).isEmpty();
-        assertThat(tokens.pending(manual.id(), NONCE)).isEmpty();
+        assertThat(secrets.openSecrets(manual.id(), owner.id())).isEmpty();
 
-        doThrow(new IllegalStateException("boom")).when(oauth).commit(any(), any(), any());
-        mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("UNAVAILABLE"));
-        assertThat(connections.findById(manual.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.PENDING);
-    }
-
-
-    @Test
-    @DisplayName("대시보드 commit 뒤 연결 저장이 되돌려지면 기존 연결을 준비 안 됨으로 남긴다")
-    void rolledBackStoreAfterCommitLeavesConnectionPending() throws Exception {
-        ConnectorConnection manual = manualConnection();
-        // commit 은 성공하고, 같은 트랜잭션에서 행을 지워 뒤이은 연결 저장이 실패하게 한다. 되돌려지면 행은 앞 상태로 남는다.
-        doAnswer(call -> jdbc.update("delete from connector_connection where id = ?", manual.id()))
-            .when(oauth).commit(any(), any(), any());
-
-        mvc.perform(complete(started("{\"repo\":\"me/other\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("UNAVAILABLE"));
-
-        ConnectorConnection kept = connections.findById(manual.id()).orElseThrow();
-        assertThat(kept.status()).as("파일은 새 토큰이라 옛 계정 정보로 쓸 수 있다고 보이면 안 된다").isEqualTo(ConnectionStatus.PENDING);
-        assertThat(kept.fields().auth()).isEqualTo(ConnectionAuth.MANUAL);
-        assertThat(tokens.pending(manual.id(), NONCE)).isEmpty();
+        mvc.perform(complete(later, CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
+        assertThat(connections.findById(manual.id()).orElseThrow().fields().values()).containsEntry("repo", "me/later");
+        assertThat(secrets.openSecrets(manual.id(), owner.id()).orElseThrow().oauth()).isNotNull();
+        // 끝난 흐름은 다시 받지 않는다.
+        mvc.perform(complete(earlier, CODE, null, null)).andExpect(jsonPath("$.outcome").value("INVALID_STATE"));
     }
 
 
@@ -411,6 +398,7 @@ class ConnectorOAuthFlowTest {
             .andExpect(jsonPath("$.auth.method").value("manual"))
             .andExpect(jsonPath("$.secretPrefixes.token").value("demo"));
         assertThat(tokens.current(manual.id())).isEmpty();
+        assertThat(secrets.openSecrets(manual.id(), owner.id()).orElseThrow().oauth()).as("붙여 넣으면 refresh token 이 남지 않는다").isNull();
         mvc.perform(get(mark)).andExpect(status().isNotFound());
         verify(oauth, never()).refresh(any(), any(), any());
     }
@@ -421,7 +409,7 @@ class ConnectorOAuthFlowTest {
     void reconnectClearsTheFlagAndTheNotification() throws Exception {
         mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
         ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow();
-        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any())).thenReturn(new Token(Outcome.GRANT_REVOKED, null, null));
+        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN))).thenReturn(Grant.failed(Outcome.GRANT_REVOKED));
         tokens.refresh(connection.id(), null);
         assertThat(notificationsOf(owner)).hasSize(1).allMatch(Notification::unread);
         mvc.perform(get("/api/v1/connections/" + CONNECTOR))
@@ -444,16 +432,20 @@ class ConnectorOAuthFlowTest {
         mvc.perform(complete(started("{\"repo\":\"me/notes\"}"), CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
         ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR).orElseThrow();
         String mark = signer.currentUrl(connection.id()).orElseThrow().substring(TOKEN_BASE.length());
-        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any()))
-            .thenReturn(new Token(Outcome.OK, "access-token-after-check", clock.instant().plusSeconds(3600)));
+        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN))).thenReturn(new Grant(
+            new Token(Outcome.OK, "access-token-after-check", clock.instant().plusSeconds(3600)), REFRESH_TOKEN, List.of()));
 
         mvc.perform(post("/api/v1/connections/" + CONNECTOR + "/check"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("READY"))
             .andExpect(jsonPath("$.auth.method").value("oauth"));
-        verify(hermes).callWithVault(CONNECTOR, "verify", connection.vault(), null, VaultAccess.CURRENT);
+        // 연결할 때의 확인은 대기 표식, 다시 확인은 본 연결 표식 주소를 넣는다.
+        ArgumentCaptor<String> checkedUrl = ArgumentCaptor.forClass(String.class);
+        verify(hermes, times(2)).call(eq(CONNECTOR), eq("verify"), eq(Map.of("repo", "me/notes")), isNull(), checkedUrl.capture());
+        assertThat(checkedUrl.getAllValues().getLast()).startsWith(TOKEN_BASE + "/internal/connector-token/k" + connection.id() + ".");
+        verify(oauth, never()).refresh(any(), any(), any());
 
-        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any())).thenReturn(new Token(Outcome.GRANT_REVOKED, null, null));
+        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN))).thenReturn(Grant.failed(Outcome.GRANT_REVOKED));
         tokens.refresh(connection.id(), null);
         assertThat(notificationsOf(owner)).hasSize(1).allMatch(Notification::unread);
 
@@ -462,6 +454,8 @@ class ConnectorOAuthFlowTest {
             .andExpect(jsonPath("$.status").value("DISCONNECTED"))
             .andExpect(jsonPath("$.auth.method").value("manual"));
         verify(hermes).deleteVault(connection.vault());
+        verify(oauth).revoke(eq(connection.vault()), eq(CONNECTOR), any(), isNull(), eq(REFRESH_TOKEN));
+        assertThat(secrets.openSecrets(connection.id(), owner.id())).isEmpty();
         assertThat(tokens.current(connection.id())).isEmpty();
         assertThat(notificationsOf(owner)).hasSize(1).noneMatch(Notification::unread);
         mvc.perform(get(mark)).andExpect(status().isNotFound());
@@ -485,8 +479,14 @@ class ConnectorOAuthFlowTest {
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("CONNECTOR_OAUTH_NOT_CONFIGURED"));
 
-        verify(oauth, never()).begin(any(), any(), any());
+        verify(oauth, never()).authorizeUrl(any());
         assertThat(connections.findByUserIdAndConnectorId(owner.id(), CONNECTOR)).isEmpty();
+
+        // 로컬인지 원격인지 알려 주지 않는 옛 대시보드는 파일 없는 흐름을 몰라 시작하지 않는다.
+        apps.save(LEGACY, "example-client", CLIENT_SECRET, "demo-app", admin.id());
+        mvc.perform(start(LEGACY, REDIRECT, "{\"repo\":\"me/notes\"}"))
+            .andExpect(jsonPath("$.code").value("CONNECTOR_UNAVAILABLE"));
+        verify(oauth, never()).authorizeUrl(any());
     }
 
 
@@ -494,6 +494,19 @@ class ConnectorOAuthFlowTest {
     private String started(String values) throws Exception {
         mvc.perform(start(CONNECTOR, REDIRECT, values)).andExpect(status().isOk());
         return authorization().state();
+    }
+
+
+    private Grant granted() {
+        return new Grant(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))), REFRESH_TOKEN, List.of("repo"));
+    }
+
+
+    /** 마지막 교환에 보낸 흐름의 nonce 다. Control Plane 이 만든다. */
+    private String exchangedNonce() {
+        ArgumentCaptor<Exchange> sent = ArgumentCaptor.forClass(Exchange.class);
+        verify(oauth, atLeastOnce()).exchangeStateless(sent.capture());
+        return sent.getAllValues().getLast().nonce();
     }
 
 
@@ -541,13 +554,14 @@ class ConnectorOAuthFlowTest {
     }
 
 
-    private static ConnectorManifest manifest(String id, boolean button) {
+    private static ConnectorManifest manifest(String id, boolean button, String transport) {
         List<ConnectorField> fields = List.of(
             new ConnectorField("repo", "DEMO_REPO", "저장소", "", false, true, null, null),
             new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null));
         return new ConnectorManifest(
             id, "데모 노트", "", fields, "verify", "demo", 1, List.of(), List.of(),
             ConnectorAppearance.NONE, false, false, null, null, null, null, null, null, null,
-            button ? new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), "https://accounts.example.test/settings", null) : null);
+            button ? new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), "https://accounts.example.test/settings", null) : null,
+            List.of(), List.of(), null, null, false, transport);
     }
 }
