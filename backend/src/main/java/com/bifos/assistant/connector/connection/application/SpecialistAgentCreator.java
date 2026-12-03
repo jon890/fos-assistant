@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.PersonaService;
+import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.application.dto.PersonaSnapshot;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
@@ -23,6 +24,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -35,9 +37,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 연결 하나만 맡는 전문 에이전트를 한 요청으로 만든다(docs/features/agent/agent-team/spec.md 의 REQ5, REQ6).
  *
- * <p>에이전트 만들기(소개 포함), 성격 틀 쓰기, 셸 켜기, 붙이기, 다른 에이전트에서 떼기를 차례로 부르고, 중간에 실패하면 역순으로 거둔다.
- * 순서와 까닭은 docs/features/agent/agent-team/design.md 의 「PR3 마법사」 가 갖는다. 셸 켜기는 셸이 필요한 플러그인만 하고, 정책이 받지
- * 않거나 실패하면 셸 없이 이어 간다(ADR-20261201 / specialist-sandbox).
+ * <p>에이전트 만들기(소개 포함), 성격 틀 쓰기, 기본 도구 켜기, 붙이기, 다른 에이전트에서 떼기를 차례로 부르고, 중간에 실패하면 역순으로 거둔다.
+ * 순서와 까닭은 docs/features/agent/agent-team/design.md 의 「PR3 마법사」 가 갖는다. 셸 계열은 셸이 필요한 플러그인이면 운영 목록과
+ * 상관없이 더하고, 정책이 받지 않거나 실패하면 셸 없이 이어 간다(ADR-20261201 / specialist-sandbox, ADR-20261203 / open-tool-tiers).
  *
  * <p>자기 트랜잭션을 두지 않는다. 부르는 단계가 저마다 잠그고 커밋하고, profile 만들기와 설치는 트랜잭션 밖의 외부 호출이다.
  * 하나로 묶으면 외부 호출 동안 잠금을 쥔다.
@@ -50,8 +52,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class SpecialistAgentCreator {
 
-    /** 셸이 필요한 플러그인의 전문 에이전트에 붙이기 전에 켜 보는 도구다. 실행 공간 안에서만 켠다. */
-    static final List<String> SHELL_TOOLSETS = List.of(AgentToolPolicy.TERMINAL, "file", "code_execution");
+    /**
+     * 셸이 필요한 플러그인의 전문 에이전트에 붙이기 전에 켜 보는 도구다. 실행 공간 안에서만 켠다. 운영자가 기본 도구 목록에서 셸을
+     * 빼도 그 플러그인의 스킬 설치가 깨지지 않게 기본 도구와 따로 더한다(ADR-20261203 / open-tool-tiers).
+     */
+    static final List<String> SHELL_TOOLSETS =
+        List.of(AgentToolPolicy.TERMINAL, AgentToolPolicy.FILE, AgentToolPolicy.CODE_EXECUTION);
 
     private final AgentLifecycleService lifecycle;
     private final PersonaService personas;
@@ -61,6 +67,7 @@ public class SpecialistAgentCreator {
     private final ConnectorBindingRepository bindings;
     private final HermesConnectorClient connector;
     private final TransactionTemplate transactions;
+    private final PeopleProperties peopleProperties;
     /** 사용자와 플러그인마다 저절로 만들기를 한 줄로 세운다. Control Plane 한 대 전제다. */
     private final ConcurrentMap<String, ReentrantLock> autoLocks = new ConcurrentHashMap<>();
 
@@ -118,9 +125,9 @@ public class SpecialistAgentCreator {
         List<BoundAgentSummary> detached = new ArrayList<>();
         try {
             writePersona(user, agent.code(), introduction, manifest.title());
-            // 붙이기 앞에 켠다. 대시보드가 붙이기 때 셸 설정으로 스킬 설치를 판정한다. 실패는 기본 도구와 같이 로그만 남긴다.
-            boolean shellEnabled = manifest.needsShell()
-                && toolsets.apply(agent, SHELL_TOOLSETS).contains(AgentToolPolicy.TERMINAL);
+            // 붙이기 앞에 기본 도구를 켠다. 대시보드가 붙이기 때 셸 설정으로 스킬 설치를 판정한다. 실패는 로그만 남긴다.
+            List<String> written = toolsets.apply(agent, defaultToolsets(manifest.needsShell()));
+            boolean shellEnabled = manifest.needsShell() && written.contains(AgentToolPolicy.TERMINAL);
             if (detach && manifest.singleBinding()) {
                 // 붙어 있으면 새 에이전트에 붙일 수 없으므로 먼저 뗀다.
                 detachFrom(user, connectorId, others, detached);
@@ -135,6 +142,16 @@ public class SpecialistAgentCreator {
             withdraw(user, agent.code(), connectorId, detached);
             throw failure;
         }
+    }
+
+
+    /** 운영 설정의 기본 도구다. 셸이 필요한 플러그인이면 셸 계열을 더한다. */
+    private List<String> defaultToolsets(boolean needsShell) {
+        LinkedHashSet<String> names = new LinkedHashSet<>(peopleProperties.defaultToolsets());
+        if (needsShell) {
+            names.addAll(SHELL_TOOLSETS);
+        }
+        return List.copyOf(names);
     }
 
 

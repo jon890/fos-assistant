@@ -21,7 +21,9 @@ import com.bifos.assistant.admin.agent.application.AgentAdminService;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminController;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
+import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
+import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -76,7 +78,9 @@ class AgentProactiveCheckWritesAdminTest {
             mock(AgentEndpointProbe.class),
             mock(AgentConnectorBindings.class),
             new AgentRuntimeSetting(new AgentRuntimes(List.of())),
-            mock(EvaluationUserService.class)),
+            mock(EvaluationUserService.class),
+            mock(AgentDefaultToolsets.class),
+            new PeopleProperties(null, null, null)),
         new CurrentUserProvider(),
         mock(AgentCapabilitiesReader.class)))
         .setControllerAdvice(new GlobalExceptionHandler())

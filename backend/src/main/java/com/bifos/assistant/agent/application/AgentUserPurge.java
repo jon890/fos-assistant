@@ -42,7 +42,8 @@ public class AgentUserPurge {
     /**
      * 그 사용자의 그룹 공개 에이전트를 {@code newOwnerId} 에게 넘긴다. 공개 범위와 켜짐은 그대로 둔다.
      *
-     * <p>셸이나 파일 도구가 켜져 있으면 주인을 바꾸지 않고 실패한다(ADR-086). 새 주인의 실행 공간이 옛 에이전트에 열리기 때문이다.
+     * <p>실행 공간 도구가 켜져 있으면 같은 정리 트랜잭션 안에서 새 주인의 공간으로 다시 저장한다(ADR-20261203 / open-tool-tiers).
+     * 다시 쓰지 못하면 정리가 실패하고 다음 차례에 다시 본다.
      *
      * @return 넘긴 에이전트 수
      */
@@ -51,8 +52,8 @@ public class AgentUserPurge {
             .filter(agent -> agent.visibility() == AgentVisibility.GROUP)
             .toList();
         for (Agent agent : shared) {
-            lifecycle.requireOwnerChangeSafe(agent.apiBaseUrl(), agent.hermesProfile());
             agent.changeAccess(agent.enabled(), AgentVisibility.GROUP, newOwnerId);
+            lifecycle.rewriteSandboxForOwner(agent);
             agents.save(agent);
         }
         return shared.size();

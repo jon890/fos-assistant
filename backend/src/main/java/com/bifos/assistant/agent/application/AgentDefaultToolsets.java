@@ -9,6 +9,7 @@ import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.LinkedHashSet;
@@ -17,9 +18,13 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 첫 로그인에 만든 기본 에이전트에 운영이 정한 기본 도구를 켠다(ADR-20261008-default-toolsets).
+ * 새로 만든 에이전트에 운영이 정한 기본 도구를 켠다(ADR-20261008-default-toolsets, ADR-20261203 / open-tool-tiers).
+ *
+ * <p>첫 로그인의 기본 비서, 사용자가 만든 에이전트, 관리자가 등록한 에이전트, 플러그인 전문 에이전트가 모두 이 쓰기를 쓴다.
  *
  * <p>사람이 고르지 않은 도구라 등급 판정 대신 운영 설정을 허락으로 본다. 대신 셸·파일·사진 도구는 실행 공간 정책에 등록된
  * profile 에서만 켠다. 등록되지 않았으면 그 도구를 빼고 나머지만 켜며 경고를 남긴다. local 로 켜면 그 셸이 다른 profile 의
@@ -35,6 +40,30 @@ public class AgentDefaultToolsets {
     private final HermesToolsetClient toolsets;
     private final ProfileSkillFiles skillFiles;
     private final AgentConnectorBindings connectorBindings;
+    private final BackgroundTasks backgroundTasks;
+
+
+    /**
+     * 부르는 쪽의 트랜잭션이 커밋된 뒤 요청 밖에서 {@link #apply} 를 부른다. 트랜잭션이 없으면 곧바로 요청 밖에서 시작한다.
+     *
+     * <p>만들기 응답이 Hermes 쓰기를 기다리지 않고, 되돌려진 만들기의 profile 에는 도구를 켜지 않는다.
+     */
+    public void applyAfterCommit(Agent agent, List<String> defaults) {
+        if (defaults.isEmpty()) {
+            return;
+        }
+        Runnable start = () -> backgroundTasks.start("default-toolsets-" + agent.code(), () -> apply(agent, defaults));
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            start.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                start.run();
+            }
+        });
+    }
 
 
     /**
@@ -77,7 +106,9 @@ public class AgentDefaultToolsets {
         if (agent.visibility() == AgentVisibility.GROUP || agent.ownerUserId() == null) {
             return PendingToolsetOutcome.NOT_ALLOWED;
         }
-        if (!skillFiles.uploadedRequestingSecrets(agent.hermesProfile()).isEmpty()) {
+        // 셸 계열만 비밀값 요청 스킬과 함께 켜지 않는다. 그림과 영상 만들기는 스킬과 상관없이 켠다(ADR-20261203 / open-tool-tiers).
+        if (names.stream().anyMatch(AgentToolPolicy::isShellToolset)
+            && !skillFiles.uploadedRequestingSecrets(agent.hermesProfile()).isEmpty()) {
             return PendingToolsetOutcome.SKILL_REQUESTS_SECRETS;
         }
         List<String> enabled = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
@@ -229,14 +260,15 @@ public class AgentDefaultToolsets {
                 .filter(name -> !AgentToolPolicy.requiresPrivate(name))
                 .toList();
         }
-        // 셸 도구가 켜지면 Hermes 가 스킬이 요청한 profile 의 환경 값과 파일을 실행 공간에 넣는다(ADR-086).
-        if (AgentToolPolicy.hasSandboxToolset(result)
+        // 셸 도구가 켜지면 Hermes 가 스킬이 요청한 profile 의 환경 값과 파일을 실행 공간에 넣는다(ADR-086). 그 값에 닿는 셸 계열만
+        // 뺀다(ADR-20261203 / open-tool-tiers).
+        if (result.stream().anyMatch(AgentToolPolicy::isShellToolset)
             && !skillFiles.uploadedRequestingSecrets(agent.hermesProfile()).isEmpty()) {
             log.warn(
-                "비밀 요청 칸이 있는 올린 스킬이 있어 기본 도구에서 셸·파일·사진 도구를 뺐다 agent={} profile={}",
+                "비밀 요청 칸이 있는 올린 스킬이 있어 기본 도구에서 셸 계열을 뺐다 agent={} profile={}",
                 agent.code(),
                 agent.hermesProfile());
-            result = AgentToolPolicy.withoutSandboxToolsets(result);
+            result = result.stream().filter(name -> !AgentToolPolicy.isShellToolset(name)).toList();
         }
         return result;
     }

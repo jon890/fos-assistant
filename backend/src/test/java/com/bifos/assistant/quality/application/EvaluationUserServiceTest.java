@@ -119,7 +119,12 @@ class EvaluationUserServiceTest {
             new ToolsetCatalogEntry("file", "파일", ""),
             new ToolsetCatalogEntry("code_execution", "코드 실행", ""),
             new ToolsetCatalogEntry("image_gen", "그림 만들기", ""),
-            new ToolsetCatalogEntry("vision", "사진 보기", "")));
+            new ToolsetCatalogEntry("vision", "사진 보기", ""),
+            new ToolsetCatalogEntry("todo", "할 일", ""),
+            new ToolsetCatalogEntry("clarify", "되묻기", ""),
+            new ToolsetCatalogEntry("skills", "스킬", ""),
+            new ToolsetCatalogEntry("delegation", "맡기기", ""),
+            new ToolsetCatalogEntry("video_gen", "동영상 만들기", "")));
         when(toolsets.readEnabled(anyString(), anyString()))
             .thenAnswer(invocation -> enabled.getOrDefault(invocation.<String>getArgument(1), List.of("web", "skills")));
         // 실제 대시보드처럼 목록을 통째로 바꾼다. 나중에 쓴 쪽이 이긴다.

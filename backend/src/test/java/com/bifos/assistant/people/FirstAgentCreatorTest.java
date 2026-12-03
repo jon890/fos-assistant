@@ -102,7 +102,8 @@ class FirstAgentCreatorTest {
         verify(toolsets)
             .writeApiServerInSandbox(
                 PROFILE,
-                List.of("delegation", "web", "terminal", "file", "code_execution", "image_gen", "fos-assistant"),
+                List.of("delegation", "web", "vision", "todo", "clarify", "skills", "terminal", "file", "code_execution",
+                    "image_gen", "video_gen", "fos-assistant"),
                 "u" + userId);
     }
 
@@ -132,7 +133,7 @@ class FirstAgentCreatorTest {
         provisioning.resolve(EMAIL, NAME);
         backgroundTasks.awaitIdle(Duration.ofSeconds(5));
 
-        verify(toolsets).writeApiServer(eq(PROFILE), eq(List.of("delegation", "web", "fos-assistant")), anyString());
+        verify(toolsets).writeApiServer(eq(PROFILE), eq(List.of("delegation", "web", "todo", "clarify", "skills", "fos-assistant")), anyString());
         assertThat(agents.findByCode(PROFILE).orElseThrow().pendingToolsets()).containsExactly("image_gen");
     }
 

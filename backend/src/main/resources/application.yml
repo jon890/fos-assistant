@@ -52,15 +52,22 @@ assistant:
     # 끝내지 못한 에이전트는 pending-toolsets-cron 주기에 다시 본다
     sandbox-sweep-on-start: true
   people:
-    # 첫 로그인에 만든 기본 에이전트에 켜는 도구다. 셸 계열은 실행 공간 정책에 등록된 profile 에서만 켜고,
-    # 등록되지 않았으면 빼고 나머지만 켠다(ADR-20261008-default-toolsets).
-    # image_gen 은 빠졌어도 실행 공간이 준비되면 Control Plane 이 스스로 켠다(ADR-20261119 / image-gen-defaults)
+    # 새로 만드는 모든 에이전트(첫 로그인의 기본 비서, 사용자가 만든 에이전트, 관리자 등록, 플러그인 전문 에이전트)에 켜는 도구다.
+    # 격리된 도구 전체이고, 운영자가 빼면 새 에이전트에 켜지지 않는다(ADR-20261203 / open-tool-tiers).
+    # 실행 공간 도구는 실행 공간 정책에 등록된 profile 에서만 켜고, 등록되지 않았으면 빼고 나머지만 켠다(ADR-20261008-default-toolsets).
+    # 기본 비서의 image_gen 은 빠졌어도 실행 공간이 준비되면 Control Plane 이 스스로 켠다(ADR-20261119 / image-gen-defaults)
     default-toolsets:
       - web
+      - vision
+      - todo
+      - clarify
+      - skills
+      - delegation
       - terminal
       - file
       - code_execution
       - image_gen
+      - video_gen
     # 정리를 예약한 지 30일이 지난 사용자의 데이터를 지우는 시각(ADR-20261101 / user-purge). 실패한 사람은 다음 차례에 다시 본다
     purge-cron: "50 * * * * *"
   chat:

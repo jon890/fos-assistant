@@ -1,5 +1,6 @@
 package com.bifos.assistant.agent.application;
 
+import com.bifos.assistant.agent.application.dto.SandboxReapplyOutcome;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.port.AgentConnectorDetacher;
 import com.bifos.assistant.agent.application.port.ProfileProvisioning;
@@ -71,6 +72,7 @@ public class AgentLifecycleService {
     private final ProfileSkillFiles skillFiles;
     private final AgentConnectorBindings connectorBindings;
     private final AgentConnectorDetacher connectorDetacher;
+    private final AgentDefaultToolsets defaultToolsets;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -96,6 +98,8 @@ public class AgentLifecycleService {
      * 커밋 실패는 드물어 여기서 거두지 않는다. 남은 profile 은 운영에서 지운다.
      * </ul>
      *
+     * <p>커밋한 뒤 요청 밖에서 운영 설정의 기본 도구를 켠다(ADR-20261203 / open-tool-tiers). 켜지 못해도 만들기는 성공한다.
+     *
      * @param visibility 비어 있으면 {@code PRIVATE}
      */
     @Transactional
@@ -104,7 +108,9 @@ public class AgentLifecycleService {
             requireBelowLimit(user);
         }
         String agentName = AgentIntroduction.requireName(name);
-        return provisionAgent(user, new AgentIntroduction(agentName, null, null, null), visibility);
+        Agent created = provisionAgent(user, new AgentIntroduction(agentName, null, null, null), visibility);
+        defaultToolsets.applyAfterCommit(created, peopleProperties.defaultToolsets());
+        return created;
     }
 
 
@@ -112,6 +118,8 @@ public class AgentLifecycleService {
      * 소개까지 채운 에이전트를 만든다. 잠금과 상한, profile 을 거두는 규칙은 {@link #create(CurrentUser, String, AgentVisibility)}
      * 와 같다. 행을 저장하기 전에 소개를 적으므로 소개 저장이 따로 실패하지 않는다(전문 에이전트 만들기,
      * docs/features/agent/agent-team/design.md 의 「PR3 마법사」).
+     *
+     * <p>기본 도구는 켜지 않는다. 부르는 전문 에이전트 만들기가 연결을 붙이기 전에 같은 요청 안에서 켠다.
      *
      * @param introduction {@link AgentIntroduction#of} 로 판정한 값
      */
@@ -298,16 +306,19 @@ public class AgentLifecycleService {
 
 
     /**
-     * 그 profile 의 주인을 바꿔도 되는지 본다. 셸이나 파일 등급의 도구가 켜져 있으면 거절한다(ADR-086).
+     * 주인이 바뀐 에이전트의 실행 공간 도구를 새 주인의 공간으로 다시 저장한다(ADR-20261203 / open-tool-tiers).
      *
-     * <p>도구를 켤 때 profile 의 실행 공간이 그때 주인의 디렉터리로 정해지고, 오래 가는 컨테이너도 재사용된다. 주인만 바꾸면 새
-     * 주인의 에이전트가 옛 주인의 파일을 읽고 쓴다. 그룹 공개 검사와 같은 목록을 읽는다.
+     * <p>도구를 쓸 때 profile 의 실행 공간이 그때 주인의 디렉터리로 정해진다. 주인만 바꾸면 새 주인의 에이전트가 옛 주인의 파일을
+     * 읽고 쓴다. 부르는 쪽이 에이전트 행을 잠근 트랜잭션 안에서 주인을 바꾼 엔티티로 부른다. plugin 은 도구 목록을 쓸 때 실행 공간
+     * 설정(스크립트 스킬의 마운트 포함)을 새 주인 키로 다시 쓴다. 실행 공간 도구가 꺼져 있으면 아무것도 하지 않는다. 사진 첨부는
+     * 실행 때 주인 키로 고르므로 다음 실행부터 새 주인의 것만 붙는다.
+     *
+     * @throws ApiException 정책 밖 profile 이라 새 공간으로 다시 쓰지 못했다. 부르는 쪽의 주인 바꾸기도 되돌린다
      */
-    public void requireOwnerChangeSafe(String apiBaseUrl, String profileName) {
-        if (AgentToolPolicy.hasSandboxToolset(hermesToolsets.readEnabled(apiBaseUrl, profileName))) {
+    public void rewriteSandboxForOwner(Agent agent) {
+        if (defaultToolsets.reapplySandbox(agent, false) == SandboxReapplyOutcome.UNLISTED_KEPT) {
             throw new ApiException(
-                ErrorCode.AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF,
-                "turn off shell and file toolsets before changing the owner");
+                ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "the sandbox could not be moved to the new owner");
         }
     }
 

@@ -49,24 +49,34 @@ public final class AgentToolPolicy {
      * {@code web} 을 켠 profile 에만 켜지도록 Hermes 쓰기({@code HttpHermesToolsetClient})가 목록을 맞춘다.
      */
     public static final String PRODUCT_PAGE = "fos-product-page";
+    /** 실행 공간의 파일 toolset 이다. */
+    public static final String FILE = "file";
+    /** 실행 공간의 코드 실행 toolset 이다. */
+    public static final String CODE_EXECUTION = "code_execution";
+    /** 「영상 만들기」 toolset 이다. */
+    public static final String VIDEO_GEN = "video_gen";
     private static final String WEB = "web";
 
-    private static final Set<String> OWNER_TOOLSETS = Set.of(WEB, "vision", "todo", "clarify", "skills", "delegation");
+    /**
+     * 주인이 켜고 끄는 toolset 이다. 실행 공간 안에서 돌거나 다른 사용자의 데이터에 닿지 않는다(ADR-20261203 / open-tool-tiers).
+     */
+    private static final Set<String> OWNER_TOOLSETS = Set.of(
+        WEB, VISION, "todo", "clarify", SKILLS, "delegation", TERMINAL, FILE, CODE_EXECUTION, IMAGE_GEN, VIDEO_GEN);
+    /**
+     * 격리 장치가 없어 다른 사용자의 데이터나 운영자 계정에 닿아 관리자만 켜는 toolset 이다.
+     */
     // tts 는 출력 파일을 실행 공간 밖에서 Hermes 프로세스 권한으로 쓴다(docs/code-architecture.md 「경계 없음」 3).
     private static final Set<String> ADMIN_TOOLSETS = Set.of(
         "tts",
-        "terminal",
-        "file",
-        "code_execution",
         "browser",
         "computer_use",
         "cronjob",
-        "image_gen",
-        "video_gen",
         "homeassistant",
         "spotify",
         "discord",
         "session_search");
+    /** 실행 공간에서 셸 명령과 파일에 닿는 toolset 이다. */
+    private static final Set<String> SHELL_TOOLSETS = Set.of(TERMINAL, FILE, CODE_EXECUTION);
     // session_search 는 그 profile 의 모든 플랫폼 대화와, `profile` 인자로 다른 profile 의 대화까지 읽는다.
     private static final Set<String> PRIVATE_ONLY_TOOLSETS = Set.of(
         "terminal",
@@ -79,7 +89,7 @@ public final class AgentToolPolicy {
         "computer_use",
         "session_search");
     /**
-     * 사용자별 실행 공간에서 도는 toolset 이다. 켜진 동안은 주인을 바꾸지 못한다(ADR-086).
+     * 사용자별 실행 공간에서 도는 toolset 이다. 주인이 바뀌면 새 주인의 공간으로 다시 저장한다(ADR-20261203 / open-tool-tiers).
      */
     private static final Set<String> SANDBOX_TOOLSETS = Set.of("terminal", "file", "code_execution", "vision", "image_gen", "video_gen");
 
@@ -247,6 +257,12 @@ public final class AgentToolPolicy {
      * 연결을 붙일 때 셸과 파일 접근 위험을 알려야 하는 도구가 켜졌는가.
      */
     public static boolean hasShellOrFileToolset(List<String> enabled) {
-        return enabled.contains("terminal") || enabled.contains("file") || enabled.contains("code_execution");
+        return enabled.stream().anyMatch(SHELL_TOOLSETS::contains);
+    }
+
+
+    /** 실행 공간에서 셸 명령과 파일에 닿는 셸 계열({@code terminal}, {@code file}, {@code code_execution})인가. */
+    public static boolean isShellToolset(String name) {
+        return SHELL_TOOLSETS.contains(name);
     }
 }

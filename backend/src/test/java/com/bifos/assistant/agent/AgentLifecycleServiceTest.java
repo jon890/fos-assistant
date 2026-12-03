@@ -3,8 +3,10 @@ package com.bifos.assistant.agent;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -40,10 +42,12 @@ import com.bifos.assistant.skill.library.domain.SkillBundle;
 import com.bifos.assistant.skill.library.config.SkillProperties;
 import com.bifos.assistant.skill.library.infra.SkillStore;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -125,6 +129,9 @@ class AgentLifecycleServiceTest {
     @Autowired
     SkillProperties skillProperties;
 
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
+
     /** 이 테스트가 실제 key 디렉터리에 남긴 파일을 지우려고 적어 둔다. */
     private final List<String> createdProfiles = new ArrayList<>();
 
@@ -145,6 +152,39 @@ class AgentLifecycleServiceTest {
 
 
     @Test
+    @DisplayName("사용자가 만든 에이전트는 커밋 뒤 운영 설정의 기본 도구를 주인의 실행 공간으로 켠다")
+    void appliesDefaultToolsetsAfterCreate() {
+        CurrentUser kid = member();
+
+        Agent created = create(kid, "기본 도구", null);
+
+        verify(toolsets).writeApiServerInSandbox(
+            created.hermesProfile(),
+            List.of("web", "skills", "todo", "vision", "clarify", "delegation", "terminal", "file", "code_execution",
+                "image_gen", "video_gen", "fos-assistant"),
+            "u" + kid.id());
+    }
+
+
+    @Test
+    @DisplayName("실행 공간을 쓰지 못하면 실행 공간 도구만 빼고 켜고 만들기는 성공한다")
+    void appliesNonSandboxDefaultsWhenSandboxUnavailable() {
+        CurrentUser kid = member();
+        doThrow(new ApiException(ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "no sandbox"))
+            .when(toolsets)
+            .writeApiServerInSandbox(anyString(), anyList(), anyString());
+
+        Agent created = create(kid, "실행 공간 없음", null);
+
+        assertThat(agents.findByCode(created.code())).isPresent();
+        verify(toolsets).writeApiServer(
+            created.hermesProfile(),
+            List.of("web", "skills", "todo", "clarify", "delegation", "fos-assistant"),
+            "u" + kid.id());
+    }
+
+
+    @Test
     @DisplayName("만들면 profile 과 토큰이 생기고 요청자가 주인인 관리 대상 행이 남는다")
     void createsProfileAndTokenAndManagedRowOwnedByRequester() {
         CurrentUser kid = member();
@@ -156,7 +196,7 @@ class AgentLifecycleServiceTest {
         assertThat(profile).matches("ua-[a-z0-9]{10}");
         verify(dashboard).createProfile(profile);
         verify(dashboard).putEnv(eq(profile), eq(MCP_TOKEN_ENV), anyString());
-        verify(toolsets).readEnabled(LISTENER + "/p/" + profile, profile);
+        verify(toolsets, atLeastOnce()).readEnabled(LISTENER + "/p/" + profile, profile);
         assertThat(tokens.findByProfileNameAndRevokedAtIsNull(profile))
             .as("profile %s 에 묶인 폐기 안 된 토큰", profile)
             .hasSize(1);
@@ -365,19 +405,6 @@ class AgentLifecycleServiceTest {
         assertCode(
             () -> lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP),
             ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE);
-    }
-
-
-    @Test
-    @DisplayName("사진을 읽는 도구가 켜졌으면 주인을 바꾸기 전에 꺼야 한다")
-    void cannotChangeOwnerWhilePhotoToolsAreEnabled() {
-        for (String toolset : List.of("vision", "image_gen", "video_gen")) {
-            when(toolsets.readEnabled(LISTENER, "photo-profile")).thenReturn(List.of(toolset));
-
-            assertCode(
-                () -> lifecycle.requireOwnerChangeSafe(LISTENER, "photo-profile"),
-                ErrorCode.AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF);
-        }
     }
 
 
@@ -640,9 +667,16 @@ class AgentLifecycleServiceTest {
     }
 
 
+    /** 만들고 커밋 뒤 요청 밖에서 켜는 기본 도구까지 끝나기를 기다린다. 뒤의 스텁과 검증이 그 쓰기와 겹치지 않게 한다. */
     private Agent create(CurrentUser user, String name, AgentVisibility visibility) {
         Agent created = lifecycle.create(user, name, visibility);
         createdProfiles.add(created.hermesProfile());
+        try {
+            backgroundTasks.awaitIdle(Duration.ofSeconds(30));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
         return created;
     }
 

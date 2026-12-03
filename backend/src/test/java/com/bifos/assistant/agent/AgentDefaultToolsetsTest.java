@@ -18,7 +18,9 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.application.dto.PendingToolsetOutcome;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
@@ -35,7 +37,7 @@ class AgentDefaultToolsetsTest {
     private final HermesToolsetClient toolsets = mock(HermesToolsetClient.class);
     private final ProfileSkillFiles skillFiles = mock(ProfileSkillFiles.class);
     private final AgentConnectorBindings connectorBindings = mock(AgentConnectorBindings.class);
-    private final AgentDefaultToolsets service = new AgentDefaultToolsets(toolsets, skillFiles, connectorBindings);
+    private final AgentDefaultToolsets service = new AgentDefaultToolsets(toolsets, skillFiles, connectorBindings, mock(BackgroundTasks.class));
     private final Agent agent = agent(AgentVisibility.PRIVATE);
 
 
@@ -165,6 +167,25 @@ class AgentDefaultToolsetsTest {
 
         verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("delegation", "web", "fos-assistant"), "u1");
         verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("기다리는 셸 계열은 비밀값 요청 스킬이 있으면 켜지 않고, 그림과 동영상 만들기는 스킬과 상관없이 켠다")
+    void pendingShellWaitsOnSecretSkillsButImageToolsDoNot() {
+        when(skillFiles.uploadedRequestingSecrets(agent.hermesProfile())).thenReturn(List.of("leaky"));
+
+        assertThat(service.enablePending(agent, List.of("terminal", "image_gen")))
+            .isEqualTo(PendingToolsetOutcome.SKILL_REQUESTS_SECRETS);
+        verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
+
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(List.of("delegation"))
+            .thenReturn(List.of("delegation", "image_gen", "video_gen"));
+        assertThat(service.enablePending(agent, List.of("image_gen", "video_gen")))
+            .isEqualTo(PendingToolsetOutcome.ENABLED);
+        verify(toolsets).writeApiServerInSandbox(
+            agent.hermesProfile(), List.of("delegation", "image_gen", "video_gen", "fos-assistant"), "u1");
     }
 
 

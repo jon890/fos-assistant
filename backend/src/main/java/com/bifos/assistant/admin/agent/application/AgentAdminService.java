@@ -5,7 +5,9 @@ import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
+import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
+import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -34,8 +36,14 @@ public class AgentAdminService {
     private final AgentConnectorBindings connectorBindings;
     private final AgentRuntimeSetting runtimeSetting;
     private final EvaluationUserService evaluationUsers;
+    private final AgentDefaultToolsets defaultToolsets;
+    private final PeopleProperties peopleProperties;
 
 
+    /**
+     * 관리자가 이미 있는 profile 을 에이전트로 등록한다. 커밋한 뒤 요청 밖에서 운영 설정의 기본 도구를 켠다(ADR-20261203 /
+     * open-tool-tiers). 그룹 공개로 등록하면 그룹 공개에 켤 수 없는 도구는 빠진다.
+     */
     @Transactional
     public Agent create(AgentCreateCommand command) {
         if (agents.findByCode(command.code()).isPresent()) {
@@ -56,7 +64,9 @@ public class AgentAdminService {
             command.credentialScope(),
             command.visibility(),
             ownerId);
-        return agents.save(agent);
+        Agent saved = agents.save(agent);
+        defaultToolsets.applyAfterCommit(saved, peopleProperties.defaultToolsets());
+        return saved;
     }
 
 
@@ -98,14 +108,11 @@ public class AgentAdminService {
         if (command.enabled() && command.visibility() == AgentVisibility.GROUP) {
             lifecycle.requireGroupSafe(apiBaseUrl, agent.hermesProfile());
         }
-        // 셸이나 파일 도구가 켜진 profile 은 실행 공간이 지금 주인의 디렉터리를 가리킨다(ADR-086). 주인이 바뀔 때만 본다.
-        if (!Objects.equals(ownerId, agent.ownerUserId())) {
-            lifecycle.requireOwnerChangeSafe(apiBaseUrl, agent.hermesProfile());
-        }
         agent.changeAccess(command.enabled(), command.visibility(), ownerId);
         if (!apiBaseUrl.equals(agent.apiBaseUrl())) {
             agent.changeApiBaseUrl(apiBaseUrl);
         }
+
         // 비어 있으면 그대로 둔다. 주소나 사용 여부만 고치는 요청이 이 설정을 끄지 않게 한다.
         if (command.proactiveCheckWritesAllowed() != null) {
             agent.changeProactiveCheckWritesAllowed(command.proactiveCheckWritesAllowed());
@@ -115,6 +122,12 @@ public class AgentAdminService {
             ? null : evaluationUsers.idIn(command.admin().groupId()).orElse(null);
         runtimeSetting.apply(
             agent, command.runtime(), command.admin() == null ? null : command.admin().id(), evaluationUserId);
+        // 실행 공간 도구가 켜진 profile 은 실행 공간이 지금 주인의 디렉터리를 가리킨다. 같은 잠금 안에서 새 주인의 공간으로 옮긴다.
+        // 거절될 수 있는 검사를 모두 마친 뒤 저장 바로 앞에서 부른다. 앞에서 쓰고 뒤 검사가 되돌리면 옛 주인의 에이전트가 새 주인의
+        // 공간을 본다. 주소를 바꾼 뒤라야 새 주소의 Hermes 를 읽는다.
+        if (ownerChanges) {
+            lifecycle.rewriteSandboxForOwner(agent);
+        }
         return agents.save(agent);
     }
 
