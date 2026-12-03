@@ -85,4 +85,16 @@ class HandoffButtonsConnectTest {
 
         verify(conversations, never()).post(anyLong(), anyString());
     }
+
+
+    @Test
+    @DisplayName("다른 요청이 먼저 닫았으면 연결 알림 줄 없이 이미 닫혔다고 답한다")
+    void alreadyClosedLeavesNoNotice() {
+        UUID id = card(false);
+        when(logins.loggedIn(7L, id)).thenReturn(true);
+        when(handoffs.close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE))).thenReturn(false);
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
+        verify(conversations, never()).post(anyLong(), anyString());
+    }
 }

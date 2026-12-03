@@ -213,6 +213,26 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("로그인 마침 확인은 그 주인의 진행 기록이 끝을 보았을 때만 참이고, 기록이 없거나 승인을 기다리거나 다른 사용자면 거짓이다")
+    void loggedInOnlyWhenOwnRecordFinished() {
+        UUID done = UUID.randomUUID();
+        when(driver.fill(eq(OWNER), eq(tab), any(), any()))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 2), submitted(LoginStep.CREDENTIALS)));
+        logins.submit(OWNER, done, STUCK, values("username", USER, "password", SECRET));
+
+        assertThat(logins.loggedIn(OWNER, done)).isTrue();
+        assertThat(logins.loggedIn(OWNER + 1, done)).as("다른 사용자").isFalse();
+        assertThat(logins.loggedIn(OWNER, UUID.randomUUID())).as("진행 기록 없음").isFalse();
+
+        UUID settled = UUID.randomUUID();
+        when(driver.fill(eq(OWNER), eq(tab), any(), any()))
+            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+        logins.submit(OWNER, settled, STUCK, values("username", USER, "password", SECRET));
+        assertThat(logins.loggedIn(OWNER, settled)).as("휴대폰 승인 기다림").isFalse();
+    }
+
+
+    @Test
     @DisplayName("휴대폰 승인을 기다리다 「로그인을 마쳤어요」 로 닫으면 저장하고, 그만두면 칸을 비우고 탭을 닫기만 한다")
     void settledEndsWithSaveOnlyWhenDone() {
         UUID settled = UUID.randomUUID();
