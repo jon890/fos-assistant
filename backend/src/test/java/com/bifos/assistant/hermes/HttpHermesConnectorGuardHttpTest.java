@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -191,6 +192,31 @@ class HttpHermesConnectorGuardHttpTest {
         assertThat(output.getOut().split("reason=not_ok stage=- code=-", -1)).hasSize(3);
         assertThat(output.getOut()).doesNotContain("forged").doesNotContain("000007");
         assertThat(calls.get()).isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("준비 도구의 선언된 거절만 코드와 복구 어휘를 넘기고 다른 단계, SDK 거절, 모양이 다른 코드는 넘기지 않는다")
+    void prepareToolRejectionCarriesDeclaredCode() {
+        answer = "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"prepare_tool\","
+            + "\"code\":\"DEMO_OPTION_MISMATCH\",\"recovery\":\"fix_input\"}";
+        var rejected = client.prepare("test-profile", "demo", "tool", "{}");
+        assertThat(rejected.error()).isEqualTo(ConnectorCallError.UNAVAILABLE);
+        assertThat(rejected.detail().code()).isEqualTo("DEMO_OPTION_MISMATCH");
+        assertThat(rejected.detail().recovery()).isEqualTo(ConnectorRecovery.FIX_INPUT);
+        // 옛 plugin 은 복구 어휘를 싣지 않는다. 코드만 넘긴다.
+        answer = "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"prepare_tool\",\"code\":\"DEMO_SOLD_OUT\"}";
+        rejected = client.prepare("test-profile", "demo", "tool", "{}");
+        assertThat(rejected.detail().code()).isEqualTo("DEMO_SOLD_OUT");
+        assertThat(rejected.detail().recovery()).isNull();
+        for (String other : new String[] {
+            "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"support\",\"code\":\"DEMO_SOLD_OUT\"}",
+            "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"prepare_tool\",\"code\":\"sdk_invalid_params\"}",
+            "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"prepare_tool\",\"code\":\"-\"}",
+            "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"prepare_tool\",\"code\":\"account 000007\"}"}) {
+            answer = other;
+            assertThat(client.prepare("test-profile", "demo", "tool", "{}").detail()).as(other).isNull();
+        }
     }
 
 

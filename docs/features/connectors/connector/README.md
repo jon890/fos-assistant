@@ -343,7 +343,7 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 | 갈리는 지점 | 처리 |
 | --- | --- |
 | 설치 상태를 읽지 못한다 | 경고 로그를 남기고 건너뛴다 |
-| 「바인딩의 반영 맞추기」 의 설치 판정을 통과한다 | 어긋나지 않았다. 연속으로 센 값을 지운다 |
+| "바인딩의 반영 맞추기" 의 설치 판정을 통과하고, 금융 보호를 선언한 플러그인이면 설치된 guard 의 선언 해시가 지금 카탈로그와 같다 | 어긋나지 않았다. 연속으로 센 값을 지운다. 해시가 다르면 `GUARD_STALE` 로 어긋남이다 |
 | 어긋났다 | 플러그인 id 와 어긋난 조건 이름을 로그에 남기고, 반영 예정 확인과 같은 차례로 잠근 뒤 다시 맞춘다. 서버 정의가 바뀌므로 대개 껐다 켜기 단계가 되고, `fos-ctx` 가 바뀌었으면 재시작 대기가 된다 |
 | 잠근 뒤 다시 읽으니 지워졌거나 `READY` 가 아니다 | 건너뛴다 |
 | 다시 맞춰 `READY` 가 된 뒤 또 어긋나기를 연속 상한만큼 되풀이했다 | 설치를 보내지 않고 `PENDING` 과 실패 표시로 둔다. 상한은 `ConnectorBindingApplier` 가 갖는다 |
@@ -507,7 +507,7 @@ Hermes 처리기가 목록을 통째로 바꾸므로 조용히 지워지는 길�
 대시보드 plugin 은 운영 목록의 디렉터리를 Claude Code 플러그인이나 Codex 플러그인으로 읽고, assistant 쪽 정보는 `assistant.json`(옛 이름 `connector.json`)에서 읽는다([ADR-20261026 / plugin-standard-format](../../../../hermes/docs/adr/ADR-20261026-plugin-standard-format.md)).
 MCP 서버가 `type: http` 이면 자식 프로세스 대신 그 원격 서버에 붙고, 연결의 칸 값은 헤더로만 간다([ADR-20261026 / remote-mcp-plugin](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 Control Plane 이 보는 카탈로그, 연결, 바인딩, 승인의 흐름은 전송과 무관하게 같다.
-도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 어느 모양이든 선언한 코드와 정수 세부만 넘기고 원문 메시지는 버린다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md)).
+도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 어느 모양이든 선언한 코드와 정수 세부만 넘기고 원문 메시지는 버린다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)).
 읽기 규칙과 운영 목록 항목은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 다른 저장소의 원격 플러그인을 받은 예는 [금융 워크벤치 플러그인](../financial-workbench/README.md) 이다.
 

@@ -75,7 +75,7 @@ sequenceDiagram
 
 맡긴 일의 결과를 부모 에이전트가 정리하지 못했으면, 그 결과의 알림 줄 아래에 상태와 「결과 다시 전달」 이 보인다.
 누르면 저장된 결과만 다시 넘겨 답을 받는다. 맡긴 일이나 승인한 동작을 다시 실행하지 않는다.
-결정은 [ADR-075](../../../adr/ADR-075-결과-전달은-묶음과-시도로-남기고-사용자가-저장된-결과만-다시-전달한다.md), 서버의 판정은 아래 「결과 전달이 끝나지 않았을 때」 에 있다.
+결정은 [ADR-075](../../../adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md), 서버의 판정은 아래 "결과 전달이 끝나지 않았을 때" 에 있다.
 
 이력 API 의 `SYSTEM` 줄에는 `delivery`(`{ "id": 12, "status": "FAILED" }` 모양)가 그 묶음의 마지막 알림 줄에만 붙는다. 오류 코드는 싣지 않고, 원인은 관리자 영역의 실행 상세에서 본다.
 
@@ -212,7 +212,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 
 요청자를 정하는 앞부분과 하위 에이전트 session 등록은 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md#mcp-호출의-요청자를-정할-때) 의 「MCP 호출의 요청자를 정할 때」 가 갖는다.
 하위 에이전트가 `agent_delegate` 를 부르면 새 FOS 자식의 부모는 그 하위 에이전트의 origin 실행이다. 하위 에이전트 몫의 실행 줄은 만들지 않는다.
-결정은 [ADR-017](../../../adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md), [ADR-031](../../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-잇는다.md), [ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 에 있다. 조회와 중지의 권한 판정은 `AgentDelegationService` 한 곳이 갖는다.
+결정은 [ADR-017](../../../adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md), [ADR-031](../../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md), [ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 에 있다. 조회와 중지의 권한 판정은 `AgentDelegationService` 한 곳이 갖는다.
 
 **MCP 쪽은 Hermes 를 부르지 않는다.** 실행을 시작하고 멈추는 것은 `orchestration` 이 기존 `AgentRunner` 와 실행 port(`AgentRuntimes` 로 고른 `AgentRuntime`)로 한다.
 검사: `ArchitectureRules.MCP_DOES_NOT_CALL_HERMES`
@@ -310,7 +310,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 ### 결과 전달이 끝나지 않았을 때
 
 자동 turn 이 부모에 넘긴 결과들은 전달 묶음 하나로 남고, 넘긴 한 번 한 번이 전달 시도다. 묶음은 마지막 시도 하나만 남기고 다시 전달하면 새 시도가 덮는다.
-결정은 [ADR-075](../../../adr/ADR-075-결과-전달은-묶음과-시도로-남기고-사용자가-저장된-결과만-다시-전달한다.md), 표의 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `result_delivery` 에 있다.
+결정은 [ADR-075](../../../adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md), 표의 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `result_delivery` 에 있다.
 
 **「도착 알림 줄 저장」 과 「부모 결과 정리 완료」 는 다른 상태다.**
 알림 줄과 `result_delivered_at` 은 결과가 부모 대화에 도착했다는 뜻이다. 부모가 그 결과로 답을 남겼는지는 묶음의 상태가 갖고, 상태의 뜻은 위 「결과 다시 전달」 의 표가 갖는다.
