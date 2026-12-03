@@ -98,14 +98,16 @@ async function probe(page: Page): Promise<Probe> {
 /** 저장된 메시지 번호와 실행 번호를 센다. 본문이나 시각으로 대화를 추측하지 않는다. */
 async function stored(page: Page, id: string) {
   const response = await page.request.get(
-    `/api/chat/conversations/${id}/messages`,
+    `/api/chat/conversations/${id}/messages/page`,
   );
   expect(response.ok()).toBeTruthy();
-  const messages = (await response.json()) as Array<{
-    id: number;
-    role: string;
-    executionId: number | null;
-  }>;
+  const { messages } = (await response.json()) as {
+    messages: Array<{
+      id: number;
+      role: string;
+      executionId: number | null;
+    }>;
+  };
   const pending = await page.request.get(
     `/api/chat/conversations/${id}/pending`,
   );

@@ -118,11 +118,11 @@ test("보낸 답이 전송에 실패하면 카드를 다시 누를 수 있다", 
   expect(sends).toBe(1);
   expect(fallbackSends).toBe(0);
   const beforeRetry = await page.request.get(
-    `/api/chat/conversations/${conversationId}/messages`,
+    `/api/chat/conversations/${conversationId}/messages/page`,
   );
   expect(beforeRetry.ok()).toBeTruthy();
   expect(
-    (await beforeRetry.json()).map((message: { role: string }) => message.role),
+    (await beforeRetry.json()).messages.map((message: { role: string }) => message.role),
   ).toEqual(["USER", "ASSISTANT"]);
   await card.getByTestId("ask-submit").click();
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
@@ -184,11 +184,11 @@ test("수락한 카드 답의 응답이 유실되면 저장된 답을 복구하�
   expect(sends).toBe(1);
   expect(fallbackSends).toBe(0);
   const history = await page.request.get(
-    `/api/chat/conversations/${conversationId}/messages`,
+    `/api/chat/conversations/${conversationId}/messages/page`,
   );
   expect(history.ok()).toBeTruthy();
   expect(
-    (await history.json()).map((message: { role: string }) => message.role),
+    (await history.json()).messages.map((message: { role: string }) => message.role),
   ).toEqual(["USER", "ASSISTANT", "USER", "ASSISTANT"]);
   const pending = await page.request.get(
     `/api/chat/conversations/${conversationId}/pending`,
