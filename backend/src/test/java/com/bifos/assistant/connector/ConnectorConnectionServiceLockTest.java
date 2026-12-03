@@ -2,6 +2,7 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
@@ -22,6 +23,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorConnectionS
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
 import com.bifos.assistant.connector.connection.config.ConnectorProperties;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingInstalls;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
@@ -143,7 +145,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     @BeforeEach
     void configureConcurrentRequests() {
         requests = new ConnectorConnectionService(connections, bindings, users, service, connector,
-            transactionManager, new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class)),
+            transactionManager, new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
             Mockito.mock(ConnectionOAuth.class), secretStore, clock);
     }
 
@@ -216,7 +218,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         Target target = readyTarget();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        when(connector.callWithVault(anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree("{}")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenAnswer(invocation -> {
@@ -259,7 +261,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         requests.register(owner, DEMO, VALUES);
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        when(connector.callWithVault(anyString(), anyString(), anyString(), nullable(String.class))).thenAnswer(invocation -> {
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class))).thenAnswer(invocation -> {
             assertNoTransaction();
             entered.countDown();
             await(release);
@@ -631,7 +633,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
 
 
     private void allowCheck() {
-        when(connector.callWithVault(anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree("{}")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class))).thenReturn(INSTALLED);
     }

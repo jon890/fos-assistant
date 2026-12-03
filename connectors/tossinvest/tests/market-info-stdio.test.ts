@@ -6,10 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { buildBundle } from "../scripts/build.ts";
+import { buildBundle as buildPluginBundle } from "../../plugin-build.ts";
 import { OPERATIONS, matchesOperation } from "../src/api-contract.ts";
 import { proxyFreeEnvironment } from "../src/runtime.ts";
 import { FakeToss, credentials, expectFailure, json, tool } from "./support.ts";
+
+// 공용 빌더로 이 플러그인의 MCP entry 를 만든다.
+const buildBundle = (outdir: string) =>
+  buildPluginBundle(join(import.meta.dir, ".."), outdir);
 
 const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const cases = [
