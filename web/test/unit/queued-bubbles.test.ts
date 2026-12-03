@@ -280,3 +280,16 @@ test("사용자 행이 없으면 읽음을 붙이지 않는다", () => {
     null,
   );
 });
+
+test("취소 응답보다 user 사건이 먼저 와 행이 이미 화면에 있으면 확인 읽기 없이 읽은 것으로 본다", async () => {
+  // `after` 커서는 그 번호를 빼고 읽어, 화면의 마지막 저장 줄이 그 행이면 기록에서 찾지 못한다.
+  // 그래서 확인 읽기(`useQueuedConfirm.confirm`)는 먼저 화면의 행 경계를 보고 "읽음" 으로 끝낸다.
+  const turns = [turn(1, "USER"), splitRow(10, [7, 8])];
+  assert.equal(rowPendingIds(turns).has(7), true);
+  const afterRow = await findRowAcrossPages(
+    pages([{ messages: [], hasOlder: true, hasNewer: false }], []),
+    lastSavedId(turns),
+    7,
+  );
+  assert.equal(afterRow, null);
+});

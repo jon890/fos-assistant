@@ -40,26 +40,30 @@ export function useQueuedConfirm({
   setTurns,
   conversationIdRef,
 }: Context) {
-  /** 확인 읽기 중인 대기 번호다. 같은 글을 두 번 읽지 않는다 */
-  const inFlight = useRef(new Set<number>());
+  /** 확인 읽기 중인 대기 번호와 그 결과다. 같은 글을 두 번 읽지 않고, 취소가 도는 확인 읽기의 결과를 함께 기다린다 */
+  const inFlight = useRef(new Map<number, Promise<ConfirmResult>>());
   /** 읽지 못한 글을 다시 읽어 볼 시각이다. 답이 흐르는 동안 줄이 바뀔 때마다 다시 읽지 않는다 */
   const retryAt = useRef(new Map<number, number>());
 
-  async function confirm(pendingId: number): Promise<ConfirmResult> {
+  function confirm(pendingId: number): Promise<ConfirmResult> {
+    // 사건이 먼저 와 그 행이 이미 화면에 있다. `after` 커서는 그 행 뒤부터 읽어 찾지 못한다.
+    if (rowPendingIds(turnsRef.current).has(pendingId))
+      return Promise.resolve("read");
     const conversationId = conversationIdRef.current;
-    if (conversationId === null || inFlight.current.has(pendingId))
-      return "unknown";
-    inFlight.current.add(pendingId);
-    let result: ConfirmResult = "unknown";
-    try {
-      result = await confirmOnce(conversationId, pendingId);
-      return result;
-    } finally {
-      inFlight.current.delete(pendingId);
-      if (result === "unknown")
-        retryAt.current.set(pendingId, Date.now() + RETRY_MS);
-      else retryAt.current.delete(pendingId);
-    }
+    if (conversationId === null) return Promise.resolve("unknown");
+    const running = inFlight.current.get(pendingId);
+    if (running) return running;
+    const task = confirmOnce(conversationId, pendingId)
+      .catch((): ConfirmResult => "unknown")
+      .then((result) => {
+        inFlight.current.delete(pendingId);
+        if (result === "unknown")
+          retryAt.current.set(pendingId, Date.now() + RETRY_MS);
+        else retryAt.current.delete(pendingId);
+        return result;
+      });
+    inFlight.current.set(pendingId, task);
+    return task;
   }
 
   async function confirmOnce(

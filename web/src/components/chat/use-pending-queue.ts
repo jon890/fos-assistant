@@ -79,7 +79,11 @@ export function usePendingQueue(
       return {
         conversationId: id,
         queue: latest ? data : before.queue,
-        known: learn(before.known, [...data.items, data.added]),
+        // 늦게 온 응답의 줄에는 그 사이 취소했거나 행으로 바뀐 글이 남아 있을 수 있어 방금 더한 글만 배운다.
+        known: learn(
+          before.known,
+          latest ? [...data.items, data.added] : [data.added],
+        ),
       };
     });
   }

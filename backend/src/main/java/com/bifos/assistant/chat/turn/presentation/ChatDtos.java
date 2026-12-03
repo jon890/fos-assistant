@@ -219,8 +219,10 @@ public final class ChatDtos {
         }
     }
 
-    /** @param held 멈춰 두었다. 사용자가 「보내기」 를 누를 때까지 보내지 않는다 */
-    /** @param added 대기 저장 응답에만 있는 방금 더한 글. 응답의 줄에서 이미 빠졌어도 화면이 그 글을 안다(instant-bubble 설계) */
+    /**
+     * @param held 멈춰 두었다. 사용자가 「보내기」 를 누를 때까지 보내지 않는다
+     * @param added 대기 저장 응답에만 있는 방금 더한 글. 응답의 줄에서 이미 빠졌어도 화면이 그 글을 안다(instant-bubble 설계)
+     */
     public record PendingQueueView(
         boolean held,
         List<PendingMessageView> items,
