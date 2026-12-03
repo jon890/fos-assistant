@@ -56,6 +56,7 @@ export function ConnectionCard({
     save,
     connect,
     recheck,
+    reload,
   } = useConnectionCard(
     conversationId,
     handoff.handoffId,
@@ -119,7 +120,17 @@ export function ConnectionCard({
           </Button>
           {stopButton}
         </div>
-      ) : card === null ? null : (
+      ) : card === null ? (
+        // 처음 읽기가 실패해도 다시 읽거나 그만둘 수 있게 단추를 둔다
+        failure ? (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={reload}>
+              다시 읽기
+            </Button>
+            {stopButton}
+          </div>
+        ) : null
+      ) : (
         <div className="space-y-3">
           {inputs.map((field) => (
             <FieldInput

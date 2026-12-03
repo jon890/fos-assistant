@@ -223,3 +223,25 @@ test("저장 뒤 카드 닫기가 실패하면 되풀이하지 않고 오류와 
   await expect(page.getByTestId("user-message").last()).toContainText("연결을 마쳤어요");
   expect(state.closes).toHaveLength(2);
 });
+
+test("카드를 처음 읽지 못하면 다시 읽기와 그만할래요가 보이고, 다시 읽으면 칸이 보인다", async ({ page }) => {
+  const { conversationId } = await openConversation(page, CARD);
+  let broken = true;
+  await page.context().unroute(`**/handoffs/${ID}/connection`);
+  await page.context().route(`**/handoffs/${ID}/connection`, (route) =>
+    broken
+      ? route.fulfill({ status: 502, json: { code: "INTERNAL_ERROR" } })
+      : route.fulfill({ json: CARD }),
+  );
+
+  await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
+  const card = page.getByTestId("connection-card");
+  await expect(card.getByRole("button", { name: "그만할래요" })).toBeVisible();
+  const reload = card.getByRole("button", { name: "다시 읽기" });
+  await expect(reload).toBeVisible();
+
+  broken = false;
+  await reload.click();
+  await expect(card.getByLabel("GitHub token")).toBeVisible();
+  await expect(card.locator("[data-slot=notice]")).toHaveCount(0);
+});

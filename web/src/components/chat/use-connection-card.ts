@@ -152,5 +152,10 @@ export function useConnectionCard(
     save,
     connect,
     recheck,
+    /** 카드를 처음 읽지 못했을 때 다시 읽는다 */
+    reload: () => {
+      setFailure(null);
+      void refresh();
+    },
   };
 }
