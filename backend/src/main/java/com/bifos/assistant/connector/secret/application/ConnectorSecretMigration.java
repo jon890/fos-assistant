@@ -260,7 +260,7 @@ public class ConnectorSecretMigration {
                 log.warn("연결 값 옮기기: 값 받기 주소 설정이 없어 {} 의 정의를 바꾸지 않는다", manifest.id());
                 return false;
             }
-            List<Purged> purged = dashboard.purge(connection.vault(), manifest.id(), url.get(), profiles);
+            List<Purged> purged = dashboard.purge(connection.vault(), manifest.id(), url.get(), profiles, false);
             files[0]++;
             List<String> restart = uncertain ? profiles : purged.stream().filter(Purged::restartRequired).map(Purged::profile).toList();
             files[1] += restart.size();

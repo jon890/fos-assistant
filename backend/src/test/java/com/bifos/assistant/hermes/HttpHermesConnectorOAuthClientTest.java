@@ -12,6 +12,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Authorization;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Credentials;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Exchange;
+import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Mode;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
@@ -22,6 +23,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -82,6 +84,41 @@ class HttpHermesConnectorOAuthClientTest {
         assertThat(client.refresh(VAULT, DEMO, APP)).isEqualTo(expected);
         assertThat(client.refresh(VAULT, DEMO, APP)).isEqualTo(new Token(Outcome.MISSING, null, null));
         assertThat(expected.toString()).doesNotContain(expected.accessToken());
+        server.verify();
+    }
+
+
+    @Test
+    @DisplayName("파일 없는 교환과 갱신, 취소는 refresh token 을 본문과 응답으로만 주고받고 Hermes 공유 예시와 같은 모양이다")
+    void consumesSharedStatelessFixtures() throws IOException {
+        expect("exchange", fixture("exchange-stateless-request.json"))
+            .andRespond(withSuccess(fixture("exchange-stateless-response.json"), MediaType.APPLICATION_JSON));
+        expect("refresh", fixture("refresh-stateless-request.json"))
+            .andRespond(withSuccess(fixture("refresh-stateless-response.json"), MediaType.APPLICATION_JSON));
+        expect("refresh", fixture("refresh-stateless-request.json"))
+            .andRespond(withSuccess(fixture("refresh-response.json"), MediaType.APPLICATION_JSON));
+        expect("refresh", fixture("refresh-stateless-request.json"))
+            .andRespond(withSuccess("{\"outcome\":\"grant_revoked\"}", MediaType.APPLICATION_JSON));
+        expect("exchange", fixture("exchange-stateless-request.json"))
+            .andRespond(withSuccess(fixture("exchange-response.json"), MediaType.APPLICATION_JSON));
+        expect("revoke", """
+            {"vault":"c1","connector":"demo-notes","client_id":"Iv1.example","client_secret":"client-secret-example",
+            "refresh_token":"refresh-token-example"}
+            """).andRespond(withSuccess("{\"outcome\":\"ok\"}", MediaType.APPLICATION_JSON));
+        Token token = new Token(Outcome.OK, "access-token-example", Instant.ofEpochSecond(1795000000));
+        Exchange exchange = new Exchange(VAULT, DEMO, NONCE, APP, "code-from-redirect", "pkce-verifier-example", REDIRECT, PENDING_URL);
+
+        Grant exchanged = client.exchangeStateless(exchange);
+        assertThat(exchanged).isEqualTo(new Grant(token, "refresh-token-example", List.of("scope-a")));
+        assertThat(exchanged.toString()).doesNotContain("refresh-token-example");
+        assertThat(client.refresh(VAULT, DEMO, APP, "refresh-token-example"))
+            .isEqualTo(new Grant(token, "rotated-refresh-token-example", List.of()));
+        // 바꾸지 않은 갱신의 답에 refresh token 이 없으면 보낸 값이다.
+        assertThat(client.refresh(VAULT, DEMO, APP, "refresh-token-example").refreshToken()).isEqualTo("refresh-token-example");
+        assertThat(client.refresh(VAULT, DEMO, APP, "refresh-token-example").outcome()).isEqualTo(Outcome.GRANT_REVOKED);
+        // 교환 답에 refresh token 이 없으면 받을 수 없는 답이다.
+        assertThat(client.exchangeStateless(exchange).outcome()).isEqualTo(Outcome.UNAVAILABLE);
+        assertThat(client.revoke(VAULT, DEMO, APP, null, "refresh-token-example")).isEqualTo(Outcome.OK);
         server.verify();
     }
 

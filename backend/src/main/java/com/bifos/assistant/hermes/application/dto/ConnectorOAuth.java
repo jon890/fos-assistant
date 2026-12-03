@@ -1,6 +1,7 @@
 package com.bifos.assistant.hermes.application.dto;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -66,6 +67,36 @@ public final class ConnectorOAuth {
         @Override
         public String toString() {
             return "Token[outcome=" + outcome + "]";
+        }
+    }
+
+    /**
+     * 파일 없는 교환과 갱신의 결과다(docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」). refresh token 의 원본은 Control
+     * Plane 이 갖고, 대시보드는 응답으로만 돌려준다.
+     *
+     * @param refreshToken {@code OK} 일 때만 있다. 갱신이면 제공자가 바꾼 값이거나, 바꾸지 않았으면 보낸 값이다
+     * @param grantedScopes 교환이 받은 scope. 갱신이면 빈 목록이다
+     */
+    public record Grant(Token token, String refreshToken, List<String> grantedScopes) {
+
+        public Grant {
+            grantedScopes = grantedScopes == null ? List.of() : List.copyOf(grantedScopes);
+        }
+
+
+        public static Grant failed(Outcome outcome) {
+            return new Grant(new Token(outcome, null, null), null, List.of());
+        }
+
+
+        public Outcome outcome() {
+            return token.outcome();
+        }
+
+
+        @Override
+        public String toString() {
+            return "Grant[outcome=" + token.outcome() + "]";
         }
     }
 }
