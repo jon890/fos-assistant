@@ -23,7 +23,7 @@ HERMES_COMMIT = "a428f5344f777ccafe389c79d5b09384abef1437"
 HERMES_REPOSITORY = "https://github.com/NousResearch/hermes-agent"
 
 # plugin 이 import 하는 최상위 이름 중 Hermes 의 것이다. 이 이름으로 시작하는 import 는 모두 아래 표에 있어야 한다.
-HERMES_PACKAGES = frozenset({"hermes_cli", "hermes_constants", "hermes_state", "gateway", "toolsets", "plugins"})
+HERMES_PACKAGES = frozenset({"hermes_cli", "hermes_constants", "hermes_state", "gateway", "toolsets", "plugins", "agent"})
 # plugin 이 import 해도 되는 제3자 패키지다. 표준 라이브러리와 이것과 Hermes 밖의 import 가 생기면 시험이 실패한다.
 # Hermes 의 다른 최상위 패키지(`agent`, `tools` 등)를 쓰기 시작하면 HERMES_PACKAGES 에 더하고 지점을 선언한다.
 # GIF/WebP helper는 Hermes core가 이미 고정한 Pillow를 쓴다. 새 의존성을 추가하지 않는다.
@@ -114,6 +114,10 @@ SYMBOLS = {
     ("hermes_cli.tools_config", "PLATFORMS"): Value(),
     ("hermes_cli.web_server_profiles", "_config_profile_scope"): Call(positional=1),
     ("toolsets", "TOOLSETS"): Value(),
+    # 개인 구독 토큰을 쓰기 전에 쓸 설정으로 사진 두 판정을 부른다(Claude 구독 설계 「보조 호출과 하위 에이전트」 의 사진 입력).
+    # 둘 가운데 하나라도 원본 전달이 아니면 Hermes 가 사진을 보조 vision 호출로 다른 provider 에 보낸다.
+    ("agent.image_routing", "decide_image_input_mode"): Call(positional=3, returns="str"),
+    ("agent.image_routing", "_lookup_supports_vision"): Call(positional=3, returns="Optional[bool]"),
 }
 
 # fos-ctx 원본 도구가 기대는 native 이미지 반환 경로다. 함수 본문을 분리 실행하는 검사가 판 변경을 거른다.

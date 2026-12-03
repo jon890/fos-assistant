@@ -133,3 +133,11 @@ describe("readTokensBadge", () => {
 test("chart.ts 는 아무것도 import 하지 않는다", () => {
   expect(readFileSync(join(import.meta.dir, "chart.ts"), "utf8")).not.toMatch(/^import /m);
 });
+
+test("추정 막대에만 흐린 색을 쓰고 범례와 달 이름에 추정을 표시한다", () => {
+  const first = { month: "2026-09", claudeTenths: 100, codexTenths: 200 };
+  const svg = renderUsageChart([first, { ...first, month: "2026-10", estimated: true }]);
+  expect(svg).toContain(">추정</text>");
+  expect(svg).toContain(">2026.10 추정</text>");
+  expect(svg.match(/rx="4" opacity="0.55"/g)).toHaveLength(2);
+});
