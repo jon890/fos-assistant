@@ -92,7 +92,8 @@ public class ConnectorRelay {
                 case "POST" -> post(target, request, relaySession);
                 default -> RelayAnswer.status(405);
             };
-        } catch (IOException ex) {
+        } catch (IOException | IllegalArgumentException ex) {
+            // 원격 주소를 읽지 못한 예외의 메시지에는 주소가 들어 있어 응답과 로그에 넣지 않는다.
             log.warn("connector-relay failed binding={} reason=transport", target.bindingId());
             return RelayAnswer.status(502);
         }

@@ -80,6 +80,7 @@ class ConnectorSecretsRegistrationTest {
     private static final String REMOTE = "remote-notes";
     private static final String LEGACY = "legacy-notes";
     private static final String BARE_REMOTE = "bare-remote";
+    private static final String UNDECLARED_REMOTE = "undeclared-remote";
     private static final String SNAPSHOT = "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[]}}";
     private static final ConnectorRemote REMOTE_SERVER = new ConnectorRemote("https://remote.example.test/mcp",
         List.of(new ConnectorRemote.Header("Authorization", "Bearer ", "token")));
@@ -125,6 +126,9 @@ class ConnectorSecretsRegistrationTest {
         when(connector.readCatalog()).thenReturn(List.of(
             manifest(DEMO, "demo", ConnectorManifest.TRANSPORT_LOCAL),
             remoteManifest(REMOTE, "remote", true), remoteManifest(BARE_REMOTE, "bare", false),
+            new ConnectorManifest(UNDECLARED_REMOTE, "검사용", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null,
+                null)), "list_scopes", "undeclared", 1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null,
+                null, List.of(), List.of(), null, null, false, ConnectorManifest.TRANSPORT_REMOTE),
             manifest(LEGACY, "legacy", null)));
         reset(relayProbe);
         when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.of(SNAPSHOT));
@@ -255,6 +259,24 @@ class ConnectorSecretsRegistrationTest {
         verify(relayProbe, never()).snapshot(eq(BARE_REMOTE), any(), anyMap());
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(BARE_REMOTE), anyString(), anyString(), isNull(),
             isNull(), eq(false), eq(new BindValues(null, Map.of())));
+    }
+
+
+    @Test
+    @DisplayName("카탈로그가 원격 선언을 내지 않은 칸 있는 원격 플러그인은 중계하지 않아 등록과 확인이 원격 서버에 붙지 않고 값으로 설치한다")
+    void remoteWithoutDeclarationIsNotRelayed() {
+        CurrentUser user = user();
+        service.register(user, UNDECLARED_REMOTE, Map.of("token", TOKEN));
+        Agent agent = agent(user);
+        readyBinding(agent, stored(user, UNDECLARED_REMOTE), "undeclared");
+
+        service.check(user, UNDECLARED_REMOTE);
+
+        assertThat(stored(user, UNDECLARED_REMOTE).status()).isEqualTo(ConnectionStatus.READY);
+        assertThat(stored(user, UNDECLARED_REMOTE).relayTools()).isNull();
+        verify(relayProbe, never()).snapshot(eq(UNDECLARED_REMOTE), any(), anyMap());
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(UNDECLARED_REMOTE), anyString(), anyString(),
+            isNull(), isNull(), eq(false), eq(new BindValues(null, Map.of("token", TOKEN))));
     }
 
 

@@ -28,6 +28,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient;
@@ -481,7 +482,8 @@ class ConnectorSecretMigrationTest {
         return new ConnectorManifest(
             id, "검사용", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)), "list_scopes", "demo",
             1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false,
-            transport);
+            transport, ConnectorManifest.TRANSPORT_REMOTE.equals(transport) ? new ConnectorRemote("https://remote.example.test/mcp",
+                List.of(new ConnectorRemote.Header("Authorization", "Bearer ", "token"))) : null);
     }
 
 

@@ -94,7 +94,7 @@ class HttpHermesConnectorValuesTest {
 
 
     @Test
-    @DisplayName("카탈로그의 remote 는 주소와 칸 key 로 쓴 헤더 틀을 읽고, 로컬 항목과 모양이 틀린 항목은 null 이며 칸 없는 원격은 중계하지 않는다")
+    @DisplayName("카탈로그의 remote 는 주소와 칸 key 로 쓴 헤더 틀을 읽고, 로컬 항목과 모양이 틀린 항목은 null 이며 칸 없거나 원격 선언이 없는 원격은 중계하지 않는다")
     void readsRemote() {
         String field = "{\"key\":\"api_key\",\"env\":\"API_KEY\",\"secret\":true,\"required\":true}";
         String item = "{\"id\":\"%s\",\"title\":\"t\",\"fields\":[%s],\"verify\":{\"tool\":\"v\"},\"mcp_server\":\"%s\""
@@ -115,7 +115,7 @@ class HttpHermesConnectorValuesTest {
         assertThat(catalog.get(0).remoteServer().toString()).doesNotContain("remote.example.test");
         assertThat(catalog.get(1).remoteServer()).isNull();
         assertThat(catalog.get(2).remoteServer()).isNull();
-        assertThat(catalog).extracting(ConnectorManifest::relayed).containsExactly(true, false, true, false);
+        assertThat(catalog).extracting(ConnectorManifest::relayed).containsExactly(true, false, false, false);
     }
 
 
