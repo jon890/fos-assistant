@@ -159,7 +159,12 @@ export function ActivityBlock(props: Props) {
     <div
       data-testid="activity-block"
       data-mode={props.mode}
-      className="min-w-0 rounded-lg border border-border bg-card text-foreground-soft"
+      data-pill={running ? "" : undefined}
+      className={cn(
+        "min-w-0 text-foreground-soft",
+        // 도는 동안은 상자 없이 청록 알약 한 줄이고, 끝나면 접힌 상자 줄이다(warm-companion 스펙 REQ10).
+        !running && "rounded-lg border border-border bg-card",
+      )}
     >
       <button
         type="button"
@@ -170,7 +175,10 @@ export function ActivityBlock(props: Props) {
             ? props.onExpandedChange(!expanded)
             : setSavedExpanded(!expanded)
         }
-        className="flex min-h-11 w-full min-w-0 items-center gap-2 px-3 text-left text-[0.8125rem] font-medium"
+        className={cn(
+          "flex min-h-11 w-full min-w-0 items-center gap-2 px-3 text-left text-[0.8125rem] font-medium",
+          running && "rounded-full bg-pill px-4 text-pill-foreground",
+        )}
       >
         <span className="sr-only">작업 과정: </span>
         {props.mode === "live" && props.state.endedAt === null ? (
@@ -191,7 +199,8 @@ export function ActivityBlock(props: Props) {
         <ChevronRight
           aria-hidden="true"
           className={cn(
-            "size-4 shrink-0 text-muted-foreground transition-transform duration-base ease-out",
+            "size-4 shrink-0 transition-transform duration-base ease-out",
+            running ? "text-pill-foreground" : "text-muted-foreground",
             expanded && "rotate-90",
           )}
         />
@@ -205,7 +214,14 @@ export function ActivityBlock(props: Props) {
       {/* 높이가 움직이도록 접힌 동안에도 그려 둔다. 접힌 내용에는 초점과 화면 읽기가 닿지 않게 한다. */}
       <div className="collapsible" data-open={expanded}>
         <div aria-hidden={!expanded} inert={!expanded}>
-          <div className="min-w-0 border-t border-border px-3 py-2">
+          <div
+            className={cn(
+              "min-w-0 px-3 py-2",
+              running
+                ? "mt-2 rounded-lg border border-border bg-card"
+                : "border-t border-border",
+            )}
+          >
             {items ? (
               <div
                 ref={scrollRef}

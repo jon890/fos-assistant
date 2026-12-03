@@ -33,7 +33,10 @@ export function OutcomeIcon({ outcome }: { outcome: ActivityOutcome }) {
   );
 }
 
-/** 도는 동안의 한 줄이다. 가장 최근 항목의 종류 아이콘, 지금 문장, 읽어도 되는 대상, 걸린 시간이다. */
+/**
+ * 도는 동안의 한 줄이다. 가장 최근 항목의 종류 아이콘, 지금 문장, 읽어도 되는 대상, 걸린 시간이다.
+ * 청록 알약 안에 그려지므로 글자는 모두 알약 위 글자색(`pill-foreground`)을 물려받는다(warm-companion 스펙 REQ10).
+ */
 export function RunningLine({
   latest,
   label,
@@ -62,19 +65,22 @@ export function RunningLine({
         data-testid="activity-current"
         className="flex min-w-0 flex-1 items-baseline gap-2"
       >
-        <span className="activity-shimmer min-w-0 shrink truncate">
+        <span className="activity-shimmer-pill min-w-0 shrink truncate">
           {label}
         </span>
         {target ? (
           <span
             data-testid="activity-current-target"
-            className="min-w-0 flex-1 truncate font-normal text-muted-foreground"
+            className="min-w-0 flex-1 truncate font-normal"
           >
             {target}
           </span>
         ) : null}
       </span>
-      <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+      <span
+        data-testid="activity-elapsed"
+        className="shrink-0 font-normal tabular-nums"
+      >
         {elapsed}
       </span>
     </>
