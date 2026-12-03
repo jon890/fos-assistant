@@ -1,7 +1,7 @@
 # dashboard-profile-api plugin
 
 Hermes 대시보드에 설치하는 plugin 이다. Control Plane 이 profile 과 도구, 스킬, 플러그인을 HTTP 로 다루는 경로를 연다.
-설치와 운영 값은 [`hermes/README.md`](../../README.md), Hermes 쪽 동작은 [`hermes/docs/hermes-contract.md`](../../docs/hermes-contract.md) 가 갖는다.
+설치와 운영 값은 [`hermes/README.md`](../../README.md), Hermes 쪽 동작은 [`hermes/docs/contract/INDEX.md`](../../docs/contract/INDEX.md) 가 갖는다.
 
 ## dashboard-profile-api 가 여는 것
 
@@ -58,7 +58,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 
 API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Hermes 의 session 저장소에만 있다.
 이 경로는 그 값을 Control Plane 에 읽어 준다. 근거는 [ADR-067](../../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md) 에,
-저장소의 어느 칸이 무엇을 뜻하는지는 [`hermes/docs/hermes-contract.md`](../../docs/hermes-contract.md) 의 「자식 session 의 provider 는 저장소에만 있다」 에 있다.
+저장소의 어느 칸이 무엇을 뜻하는지는 [`hermes/docs/contract/delegation.md`](../../docs/contract/delegation.md#자식-session-의-provider-는-저장소에만-있다) 의 "자식 session 의 provider 는 저장소에만 있다" 에 있다.
 
 | 항목 | 값 |
 | --- | --- |
@@ -181,7 +181,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 - `Accept-Encoding: identity` 를 보내고 이 헤더를 플러그인이 덮어쓰지 못하게 한다. `content-encoding` 이 없거나 `identity` 인 응답만 받고 다른 압축 응답은 읽기 전에 닫는다
 - 허용한 응답은 SDK 가 모으기 전에 일반 본문과 SSE 이벤트 하나마다 10 MiB 로 제한한다. SSE 연결의 누적 크기는 제한하지 않는다
 - 원격 호출 동안 SDK 와 HTTP 라이브러리의 로그는 수준과 상관없이 남기지 않는다. 주소와 인자가 WARNING 이상의 예외 문구에도 실리기 때문이다
-- probe 는 Hermes 가 붙는다. redirect 처리는 [Hermes 계약](../../docs/hermes-contract.md) 의 「원격 MCP 서버」 를 따른다
+- probe 는 Hermes 가 붙는다. redirect 처리는 [Hermes 계약](../../docs/contract/mcp-connectors.md#원격-mcp-서버) 의 "원격 MCP 서버" 를 따른다
 
 **`POST /api/connectors/<id>/call` 은 자식 프로세스를 띄운다.** 원격 MCP 플러그인은 위 규칙대로 그 주소에 붙는다.
 
@@ -311,7 +311,7 @@ plugin 이 올라올 때 보관 파일 이관 뒤에 옛 정의의 로컬 바인
 
 #### 이미지 서비스
 
-`image_gen` toolset 만 켜면 Hermes 가 `image_generate` 를 모델에 보이지 않는다. profile 설정에 이미지 서비스(`image_gen.provider`)가 있어야 한다([`hermes-contract.md`](../../docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」).
+`image_gen` toolset 만 켜면 Hermes 가 `image_generate` 를 모델에 보이지 않는다. profile 설정에 이미지 서비스(`image_gen.provider`)가 있어야 한다([`sandbox.md`](../../docs/contract/sandbox.md#image_generate-의-결과와-그림-파일) 의 "`image_generate` 의 결과와 그림 파일").
 Control Plane 은 `image_gen` 이 든 도구 저장에 `ensure_image_service: true` 를 넣어 보낸다(fos-assistant [ADR-20261119 / image-gen-defaults](../../../docs/adr/ADR-20261119-image-gen-defaults.md)).
 
 - 참이면 `api_server` 목록에 `image_gen` 이 있어야 한다. 없거나 도구 목록 없이 오면 400 이다. 참 거짓 값이 아니어도 400 이다
@@ -345,7 +345,7 @@ Hermes 는 허용 목록을 계산한 뒤 `agent.disabled_toolsets` 를 마지�
 **상품 페이지 toolset(`fos-product-page`)은 웹 검색(`web`)과 함께만 켠다.**
 API 목록을 쓸 때마다 `known_plugin_toolsets.api_server` 에 이 이름을 적어, 목록에 없으면 꺼지게 한다. 요청 목록의 이 이름은 `web` 에 맞춰 넣거나 빼고, 그 목록으로 검사한다.
 Hermes 처리기는 본문 목록을 그대로 쓰므로, 보정한 목록이 다르면 처리기가 성공한 뒤 경로가 파일의 목록을 보정한 목록으로 바꾼다. 새 이름을 모르는 이전 Control Plane 이 `web` 만 보내도 상품 페이지가 함께 켜진다.
-기동 때 `_migrate_product_page_toolset` 이 이미 있는 profile 의 기록을 채우고, 목록의 이 이름을 Hermes 가 최종 계산한 웹 검색 권한(`agent.disabled_toolsets` 포함)에 맞춘다. 까닭은 [Hermes 계약](../../docs/hermes-contract.md)의 「plugin toolset 이름」 이 갖는다.
+기동 때 `_migrate_product_page_toolset` 이 이미 있는 profile 의 기록을 채우고, 목록의 이 이름을 Hermes 가 최종 계산한 웹 검색 권한(`agent.disabled_toolsets` 포함)에 맞춘다. 까닭은 [Hermes 계약](../../docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름" 이 갖는다.
 
 Hermes 처리기의 병합은 본문의 키만 쓰므로, plugin 이 검사를 마친 설정 전체를 처리기보다 먼저 쓴다.
 검사한 뒤 파일이 바뀌었으면 쓰지 않고 409 를 돌려준다. 처리기가 실패하면 파일이 plugin 이 쓴 그대로일 때만 원래 바이트로 되돌린다.
@@ -544,7 +544,7 @@ enabled: true
 - 칸 env 는 정의에도 `.env` 에도 없다. 실행기가 띄울 때 채운다.
 - **단추 연결을 선언한 플러그인은 연결 방식과 상관없이 `@oauth=<token_env>` 인자를 둔다**([ADR-20261120 / connector-oauth](../../../docs/adr/ADR-20261120-connector-oauth.md)). 실행기가 OAuth 파일의 토큰 통로 주소를 그 env 에 넣고, 파일이 없으면(붙여 넣기 연결) 빈 값이다. 정의 env 의 그 이름은 빈 값이라 profile `.env` 를 거치지 않는다. 방식을 바꿔도 정의가 같고, refresh token 이 바뀌어도 리비전이 그대로라 재시작 대기가 생기지 않는다. 직접 실행과 금융 준비(`_binding_env`)도 같은 주소를 넣는다.
 - 경로 값은 모두 설치할 때 대시보드 프로세스에서 읽는다(`sys.executable`, 이 plugin 의 디렉터리, `_vault_dir()`, 운영 env). 코드에 경로 상수나 기본값을 두지 않으므로 공개 저장소에는 이름만 있다.
-- **보관 파일 디렉터리를 정의로 넘긴다.** Hermes 는 자식 env 를 `PATH`, `HOME` 같은 몇 이름과 정의의 `env` 로만 만든다(`_build_safe_env`, [`hermes-contract.md`](../../docs/hermes-contract.md) 의 「MCP 프로세스의 환경 값」). `HERMES_HOME` 이 오지 않아 실행기가 Hermes 루트를 스스로 구하지 못한다.
+- **보관 파일 디렉터리를 정의로 넘긴다.** Hermes 는 자식 env 를 `PATH`, `HOME` 같은 몇 이름과 정의의 `env` 로만 만든다(`_build_safe_env`, [`mcp-connectors.md`](../../docs/contract/mcp-connectors.md#mcp-프로세스의-환경-값) 의 "MCP 프로세스의 환경 값"). `HERMES_HOME` 이 오지 않아 실행기가 Hermes 루트를 스스로 구하지 못한다.
 - **활성 key id 는 넘기지 않는다.** 실행기는 읽기만 하고, 읽기는 활성 id 와 상관없이 key 파일의 key 로 푼다(위 DECISION7). 넘기면 key 를 회전할 때마다 모든 정의가 낡는다.
 - **보관 파일 리비전(`REVISION`)을 정의에 둔다(REQ8).** 리비전은 파일의 inode, 수정 시각(ns), 크기의 SHA-256 이다. 파일 내용을 해시하지 않아 v1 평문에서도 값의 단서가 정의와 설정 백업에 남지 않는다. 토큰을 바꾸면 파일이 바뀌어 리비전이 달라지고, 다시 설치가 쓰는 정의가 달라져 지금 규칙(`previous != server`) 그대로 `restart_required` 가 참이다. 소유 기록의 모양은 바꾸지 않는다. 그래서 이전 이미지도 그 기록을 읽는다(아래 「되돌리기」).
 - **같은 값의 보관 파일은 다시 쓰지 않는다.** v2 는 IV 를 매번 새로 뽑아 같은 값도 다른 바이트가 된다. `_write_vault` 는 이미 있는 파일이 활성 key 의 v2(key 가 준비되지 않았으면 v1)이고 값이 같으면 쓰지 않는다. 같은 값으로 다시 등록해도 리비전이 그대로라 붙은 바인딩이 재시작 대기가 되지 않는다. key 회전과 v1 이관은 파일을 다시 쓰므로 그 뒤 첫 다시 설치는 재시작 대기를 답한다.

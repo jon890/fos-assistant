@@ -17,7 +17,7 @@
 
 2026-11-21 운영에서 비서가 쇼핑 담당에게 맡기면 「맡겼어」 답과 결과로 연 자동 답이 따로 생기고 내용이 겹쳤다.
 사용자는 늘 비서와만 대화하기로 했고(같은 스펙 DECISION3), 맡기는 일이 늘면 이 나뉨이 더 자주 보인다.
-기다리는 길은 먼저 살펴보기에만 있었다(ADR-080 의 `agent_status` `wait_seconds`). Hermes 의 MCP 도구 호출 제한은 기본 300초다(`hermes/docs/hermes-contract.md`).
+기다리는 길은 먼저 살펴보기에만 있었다(ADR-080 의 `agent_status` `wait_seconds`). Hermes 의 MCP 도구 호출 제한은 기본 300초다(`hermes/docs/contract/delegation.md`).
 
 ### 대안 기각
 
