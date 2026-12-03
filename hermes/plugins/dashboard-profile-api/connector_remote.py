@@ -211,6 +211,25 @@ def _remote_header_env(server) -> set:
             if isinstance(value, str) and (match := REMOTE_HEADER_VALUE_RE.fullmatch(value))}
 
 
+def _catalog_remote(manifest: dict) -> dict:
+    """카탈로그 항목에 펼칠 `{"remote": {"url", "headers"}}` 다. Control Plane 중계가 원격 서버에 붙을 주소와 헤더 틀이다.
+
+    로컬 플러그인은 빈 dict 라 칸이 없다. 옛 Control Plane 은 이 칸을 읽지 않는다(rule-66).
+
+    헤더 틀은 `{"name", "prefix", "field"}` 목록이고 `field` 는 칸 `key` 다. Control Plane 은 값을 칸 key 로 갖고 있어 env 이름을 거치지 않는다.
+    칸이 없는 원격 플러그인은 빈 목록이다. 주소는 운영 목록의 값이고 로그에 쓰지 않는다
+    (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
+    """
+    if manifest["transport"] != "http":
+        return {}
+    keys = {field["env"]: field["key"] for field in manifest["fields"]}
+    headers = []
+    for name, template in sorted(manifest["server"]["headers"].items()):
+        match = REMOTE_HEADER_VALUE_RE.fullmatch(template)
+        headers.append({"name": name, "prefix": match.group(1) or "", "field": keys[match.group(2)]})
+    return {"remote": {"url": manifest["server"]["url"], "headers": headers}}
+
+
 def _is_remote(server) -> bool:
     """서버 정의가 원격 MCP 의 것인지 본다. 소유 기록과 manifest 의 정의 모두 `url` 을 가지면 원격이다."""
     return isinstance(server, dict) and "url" in server

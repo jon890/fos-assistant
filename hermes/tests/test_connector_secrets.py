@@ -4,6 +4,7 @@ import contextlib
 import json
 import logging
 import os
+import pathlib
 from unittest import mock
 
 from dashboard_profile_api_support import (DEMO, DEMO_VALUE, OTHER, OTHER_VALUE, REMOTE, REMOTE_URL, REMOTE_VALUE,
@@ -16,7 +17,9 @@ VALUES_URL = "http://127.0.0.1:9/internal/connector-values"
 VALUES_URL_ENV = "FOS_ASSISTANT_CONNECTOR_VALUES_URL"
 
 
-class ConnectorSecretsTest(support.ProfileApiRouteTest):
+class SecretsFixture(support.ProfileApiRouteTest):
+    """로컬 플러그인 둘(`c1`, `c2`)과 원격 플러그인 하나(`c3`, `.env` 사본 정의)를 붙인 profile 이다."""
+
     def setUp(self):
         super().setUp()
         self.bind_fixture()
@@ -96,6 +99,14 @@ class ConnectorSecretsTest(support.ProfileApiRouteTest):
                     texts.append(path.read_text(encoding="utf-8", errors="replace"))
         return "\n".join(texts)
 
+    def write_oauth(self, vault="c1", connector=DEMO, refresh="ghr_export_value"):
+        """그 연결의 본 자리 OAuth 파일을 둔다(PR1 이 칸 값만 옮긴 단추 연결)."""
+        self.plugin.connector_oauth_store._write_oauth(vault, connector, {
+            "provider": "github", "refresh_token": refresh, "granted_scopes": ["repo"],
+            "token_url": "https://assistant.test/internal/connector-token/k1.sig"})
+
+
+class ConnectorSecretsTest(SecretsFixture):
     def test_export_gives_vault_values(self):
         """보관 파일이 있으면 그 값을 준다. 다른 플러그인의 파일과 풀 수 없는 파일은 `unreadable` 이다."""
         self.assertEqual(self.export(), (200, {"source": "vault", "values": {"token": DEMO_VALUE}}))
@@ -127,12 +138,6 @@ class ConnectorSecretsTest(support.ProfileApiRouteTest):
         with mock.patch.object(self.plugin.connector_secrets, "_read_vault",
                                side_effect=self.plugin.connector_vault_key.VaultKeyUnavailable()):
             self.assertEqual(self.export()[0], 503)
-
-    def write_oauth(self, vault="c1", connector=DEMO, refresh="ghr_export_value"):
-        """그 연결의 본 자리 OAuth 파일을 둔다(PR1 이 칸 값만 옮긴 단추 연결)."""
-        self.plugin.connector_oauth_store._write_oauth(vault, connector, {
-            "provider": "github", "refresh_token": refresh, "granted_scopes": ["repo"],
-            "token_url": "https://assistant.test/internal/connector-token/k1.sig"})
 
     def test_export_gives_the_oauth_file_with_or_without_the_vault(self):
         """단추 연결은 OAuth 파일의 refresh token 을 `oauth` 로 준다. 보관 파일이 없어 `none` 이어도 준다."""
@@ -240,3 +245,123 @@ class ConnectorSecretsTest(support.ProfileApiRouteTest):
         response = self.request(EXPORT, "POST", token="wrong", full_response=True,
                                 body={"vault": "c1", "connector": DEMO, "profiles": []})
         self.assertEqual(response.status_code, 401)
+
+
+RELAY_URL = "http://127.0.0.1:9/internal/connector-relay/r7.c2lnbmF0dXJlX3NpZ25hdHVyZQ"
+RELAY_TOKEN = "r7.c2lnbmF0dXJlX3NpZ25hdHVyZQ"
+OTHER_RELAY_URL = "http://127.0.0.1:9/internal/connector-relay/r8.b3RoZXJfc2lnbmF0dXJl"
+
+
+class RemoteSecretsTest(SecretsFixture):
+    """원격 사본의 export 와 purge 다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
+
+    setUp 이 원격 플러그인을 옛 보관 파일 설치로 붙여, 원격 바인딩은 `.env` 사본 정의다.
+    """
+
+    def remote_purge(self, relay_urls=None, profiles=("alice",), **extra):
+        relay_urls = relay_urls if relay_urls is not None else {"alice": RELAY_URL}
+        return self.call(PURGE, vault="c3", connector=REMOTE, relay_urls=relay_urls, profiles=list(profiles), **extra)
+
+    def remote_definition(self, profile="alice"):
+        return self.load_config(profile)["mcp_servers"]["remote"]
+
+    def test_export_gives_the_remote_copy_when_the_vault_is_gone(self):
+        """보관 파일이 없으면 원격 사본 정의 바인딩의 `.env` 칸 값을 준다. 지금 운영 중인 Control Plane 의 옮기기도 같은 답을 받는다."""
+        (self.vault_dir / "c3.json").unlink()
+        self.assertEqual(self.export("c3", REMOTE), (200, {"source": "env", "values": {"token": REMOTE_VALUE}}))
+        self.assertEqual(self.export("c3", REMOTE, profiles=()), (200, {"source": "none"}))
+
+    def test_remote_purge_switches_to_relay_and_removes_the_copy(self):
+        """원격 purge 는 정의를 중계 정의로 바꾸고 `.env` 사본과 남은 보관 파일을 지운다. 다시 보내면 바뀌는 것이 없다."""
+        with self.logs() as logs:
+            status, body = self.remote_purge(oauth_moved=True)
+        self.assertEqual((status, body), (200, {"ok": True, "profiles": [{"profile": "alice", "restart_required": True}]}))
+        self.assertEqual(self.remote_definition(), {"url": RELAY_URL, "headers": {}, "strict_redirect_headers": True,
+                                                    "enabled": True, "tools": {"exclude": ["purge"]}})
+        self.assertIs(self.tool_map()["servers"]["remote"]["credential"], True)
+        self.assertNotIn("REMOTE_TOKEN", self.env_text())
+        self.assertFalse((self.vault_dir / "c3.json").exists())
+        # 로컬 바인딩은 건드리지 않는다.
+        self.assertTrue((self.vault_dir / "c1.json").exists())
+        self.assertNotIn(REMOTE_VALUE, self.all_text())
+        for text in ("\n".join(logs), json.dumps(body), self.env_text(), json.dumps(self.tool_map())):
+            self.assertNotIn(REMOTE_VALUE, text)
+            self.assertNotIn(RELAY_TOKEN, text)
+
+        before = self.tree("alice")
+        self.assertEqual(self.remote_purge(), (200, {"ok": True, "profiles": [{"profile": "alice", "restart_required": False}]}))
+        self.assertEqual(self.tree("alice"), before)
+
+    def test_remote_purge_finishes_a_stop_before_the_env(self):
+        """정의만 바뀌고 `.env` 사본이 남은 바인딩은 다시 보내면 사본을 지우고 재시작이 필요하다고 답한다."""
+        state = json.loads(self.state_path.read_text(encoding="utf-8"))
+        migration = self.plugin.connector_binding_migration
+        env_before = self.env_text()
+        migration._migrate_binding(self.root / "alice", REMOTE, state[REMOTE], relay_url=RELAY_URL)
+        (self.root / "alice/.env").write_text(env_before, encoding="utf-8")
+        self.assertIn("REMOTE_TOKEN=" + REMOTE_VALUE, self.env_text().splitlines())
+        self.assertEqual(self.remote_purge(), (200, {"ok": True, "profiles": [{"profile": "alice", "restart_required": True}]}))
+        self.assertNotIn("REMOTE_TOKEN", self.env_text())
+
+    def test_remote_purge_restores_the_tool_map_after_a_stop(self):
+        """이름 대응을 쓰기 전에 멈췄으면 다음 purge 가 `credential` 을 다시 쓴다."""
+        tool_map_path = self.root / "alice" / self.plugin.CONNECTOR_TOOL_MAP
+        before = tool_map_path.read_bytes()
+        state = json.loads(self.state_path.read_text(encoding="utf-8"))
+        self.plugin.connector_binding_migration._migrate_binding(self.root / "alice", REMOTE, state[REMOTE],
+                                                                 relay_url=RELAY_URL)
+        tool_map_path.write_bytes(before)
+        self.assertNotIn("credential", self.tool_map()["servers"]["remote"])
+        self.assertEqual(self.remote_purge()[0], 200)
+        self.assertIs(self.tool_map()["servers"]["remote"]["credential"], True)
+
+    def test_remote_purge_rewrites_a_relay_definition_with_another_address(self):
+        """다른 중계 주소로 바뀐 정의는 새 주소로 다시 쓰고 재시작이 필요하다고 답한다."""
+        self.assertEqual(self.remote_purge({"alice": OTHER_RELAY_URL})[0], 200)
+        self.assertEqual(self.remote_purge(), (200, {"ok": True, "profiles": [{"profile": "alice", "restart_required": True}]}))
+        self.assertEqual(self.remote_definition()["url"], RELAY_URL)
+
+    def test_remote_purge_writes_nothing_when_any_binding_is_blocked(self):
+        """운영자가 바꾼 원격 정의가 섞이면 409 이고 어느 profile 도 바뀌지 않는다."""
+        self.make_profile("bob")
+        self.plugin._apply_template("bob")
+        config = self.load_config("bob")
+        config["platform_toolsets"]["api_server"] = ["delegation", "fos-assistant", "terminal"]
+        self.write_config("bob", config)
+        self.assertEqual(self.bind(REMOTE, "c3", profile="bob").status_code, 200)
+        config = self.load_config("bob")
+        config["mcp_servers"]["remote"] = {**config["mcp_servers"]["remote"], "timeout": 5}
+        self.write_config("bob", config)
+        before = self.tree("alice")
+        status, _ = self.remote_purge({"alice": RELAY_URL, "bob": OTHER_RELAY_URL}, profiles=("alice", "bob"))
+        self.assertEqual(status, 409)
+        self.assertEqual(self.tree("alice"), before)
+        self.assertTrue((self.vault_dir / "c3.json").exists())
+
+    def test_remote_purge_shapes(self):
+        """본문과 플러그인 방식이 맞지 않거나 중계 주소가 틀리면 400 이다. 아무것도 쓰지 않는다."""
+        before = self.tree("alice")
+        for status, _ in (
+                self.call(PURGE, vault="c3", connector=REMOTE, values_url=VALUES_URL, profiles=["alice"]),
+                self.call(PURGE, vault="c1", connector=DEMO, relay_urls={"alice": RELAY_URL}, profiles=["alice"]),
+                self.remote_purge({}),
+                self.remote_purge({"alice": RELAY_URL, "bob": OTHER_RELAY_URL}),
+                self.remote_purge({"alice": RELAY_URL, "bob": RELAY_URL}, profiles=("alice", "bob")),
+                self.remote_purge({"alice": "http://127.0.0.1:9/internal/connector-values"}),
+                self.remote_purge({"alice": RELAY_URL + "#x"}),
+                self.call(PURGE, vault="c3", connector=REMOTE, relay_urls={"alice": RELAY_URL}, values_url=VALUES_URL,
+                          profiles=["alice"])):
+            self.assertEqual(status, 400)
+        self.assertEqual(self.tree("alice"), before)
+
+    def test_fieldless_remote_plugin_is_not_relayed(self):
+        """칸이 없는 원격 플러그인은 지킬 값이 없어 purge 로 중계 정의로 바꾸지 않는다."""
+        root = pathlib.Path(json.loads(os.environ["FOS_ASSISTANT_CONNECTOR_ROOTS"])[REMOTE]["root"])
+        declared = json.loads((root / "assistant.json").read_text(encoding="utf-8"))
+        declared["fields"] = []
+        (root / "assistant.json").write_text(json.dumps(declared), encoding="utf-8")
+        mcp = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))
+        mcp["mcpServers"]["remote"].pop("headers")
+        (root / ".mcp.json").write_text(json.dumps(mcp), encoding="utf-8")
+        self.assertEqual(self.plugin._connector_manifest(REMOTE)["fields"], [])
+        self.assertEqual(self.remote_purge()[0], 400)

@@ -43,7 +43,7 @@ Control Plane 의 옮기기가 원격 연결의 `.env` 사본을 export 로 받�
 
 ### 3. `hermes/plugins/dashboard-profile-api/connector_manifest.py`
 
-`_connector_catalog_response` 의 원격 항목에 `remote` 칸을 더하는 `_catalog_remote(manifest)`.
+`_connector_catalog_response` 의 원격 항목에 `remote` 칸을 더한다. 헤더 틀을 만드는 `_catalog_remote(manifest)` 는 원격 정의를 아는 `connector_remote.py` 에 둔다(`connector_manifest.py` 는 파일 길이 상한에 닿아 있다).
 
 ### 4. 테스트
 
@@ -60,7 +60,7 @@ Control Plane 의 옮기기가 원격 연결의 `.env` 사본을 export 로 받�
 
 `hermes/tests/test_connector_manifest.py`: 칸이 없는 원격 플러그인은 `remote.headers` 가 빈 목록이다. 원격 카탈로그 항목의 `remote` 가 `{"url": REMOTE_URL, "headers": [{"name": "Authorization", "prefix": "Bearer ", "field": "token"}]}` 이고 로컬 항목에는 `remote` 가 없다. 지금의 `assertNotIn(REMOTE_URL, ...)` 은 `remote` 칸 밖에 주소가 없는지로 바꾼다.
 
-`hermes/tests/test_connector_relay_binding.py`: 기동 이관이 원격 중계 정의를 되돌리지 않는다.
+기동 이관이 원격 중계 정의를 되돌리지 않는 사례는 phase 01 의 `test_connector_relay_binding.py` 가 이미 본다.
 
 ### 5. 문서
 
@@ -87,7 +87,7 @@ node scripts/dev/check-local.ts --fast
 | `hermes/plugins/dashboard-profile-api/connector_manifest.py` | 수정 (카탈로그 remote) |
 | `hermes/tests/test_connector_secrets.py` | 수정 |
 | `hermes/tests/test_connector_manifest.py` | 수정 |
-| `hermes/tests/test_connector_relay_binding.py` | 수정 |
+| `hermes/plugins/dashboard-profile-api/connector_remote.py` | 수정 (카탈로그 헤더 틀 `_catalog_remote`) |
 | `hermes/plugins/dashboard-profile-api/README.md` | 수정 |
 | `docs/features/platform/user-secret-store/design.md` | 수정 (PR3 구현 개정, PR 나눔, 결정 기록) |
 | `docs/features/connectors/connector/README.md` | 수정 (대시보드 plugin 계약) |
