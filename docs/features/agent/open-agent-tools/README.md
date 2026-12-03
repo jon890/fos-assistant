@@ -5,10 +5,10 @@
 에이전트가 쓸 수 있는 도구를 기본으로 모두 열고, 위험은 사용자마다 격리된 실행 공간으로 막는 기능이다. 같은 사용자의 에이전트끼리는 파일과 작업 공간을 함께 쓰고 위임으로 일을 넘긴다.
 요구와 결정은 [스펙](spec.md), 모듈 책임과 PR 마다의 구조는 [설계](design.md) 가 갖는다.
 
+covers: `docs/features/agent/open-agent-tools/spec.md`, `docs/features/agent/open-agent-tools/design.md`, `backend/src/main/java/com/bifos/assistant/worklog/`
+
 ## 작업 기록
 
 에이전트가 실행한 플러그인 쓰기와 보내기, "내 브라우저" 화면 조작의 쓰기 단계는 실행 직전에 작업 기록(`work_log`) 한 줄을 남긴다. 기록을 남기지 못하면 그 동작을 하지 않는다. 카드 없이 허용된 플러그인 호출은 막는 답을 받고, 승인 카드는 실행하지 않고 기다리는 채로 남으며, 화면 조작은 그 단계부터 멈춘다.
 줄에는 사람 말 요약, 에이전트, 대상, 시각, 결과가 남고 인자 원문은 가린 뒤 주인의 데이터 key 로 봉인한다. 결과는 한 번만 채운다. 대화를 지우면 그 대화 줄의 원문만, 사용자를 지우면 줄이 지워진다. 칸과 바꾸는 길은 [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 `work_log` 가 갖는다.
 셸 명령과 비밀값 꺼내기의 기록, 사용자가 기록을 보는 "작업 기록" 화면은 아직 없다.
-
-covers: `docs/features/agent/open-agent-tools/spec.md`, `docs/features/agent/open-agent-tools/design.md`
