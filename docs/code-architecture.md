@@ -57,7 +57,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 ## 사용자별 실행 경계
 
 사용자 요청이 Hermes 를 거쳐 실행 공간, 플러그인, 「내 브라우저」 에 닿을 때 구간마다 누가 인증하고 무엇이 막는지를 적는다.
-**profile 을 나눈 것은 Hermes 안의 논리 경계다. OS 권한 경계가 아니다.** 공유 gateway 는 모든 profile 을 한 프로세스, 한 OS 계정으로 돌리고, 플러그인 MCP 서버는 그 프로세스의 자식이다([`hermes-contract.md`](../hermes/docs/hermes-contract.md) 의 「공유 listener 가 바꾸는 경계」 와 「무엇이 실행 공간 안에서 도는가」, [ADR-20261008 / browser-gateway-token](../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 의 「맥락」).
+**profile 을 나눈 것은 Hermes 안의 논리 경계다. OS 권한 경계가 아니다.** 공유 gateway 는 모든 profile 을 한 프로세스, 한 OS 계정으로 돌리고, 플러그인 MCP 서버는 그 프로세스의 자식이다([`hermes-contract.md`](../hermes/docs/hermes-contract.md) 의 "공유 listener 가 바꾸는 경계" 와 "무엇이 실행 공간 안에서 도는가", [ADR-20261008 / browser-gateway-token](../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 의 "맥락").
 그래서 아래 표는 OS 권한과 서버의 권한 판정을 따로 적는다.
 
 확인 수준은 셋이다.
@@ -74,7 +74,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 | Hermes → AI 모델 | **의도적으로 공유한다.** `SHARED_HOUSEHOLD` 에이전트는 그룹이 함께 쓰는 AI 계정이다. `DEDICATED` 만 그 profile 의 계정이다 | Hermes gateway | 해당 없음 | 그룹의 AI 계정이나 그 profile 의 계정 | 경계를 두지 않기로 했다([ADR-002](../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)). 사용량은 Control Plane 실행 기록이 사용자별로 센다. 개인 연동 권한과 다른 줄이다 | 소스·구성 확인([「OAuth credential 은 여기서 빠진다」](../hermes/docs/hermes-contract.md#oauth-credential-은-여기서-빠진다)) |
 | Hermes → Control Plane MCP | profile 의 `agent_token` 과 루트 session 서명. 사용자는 실행 기록에서 정한다 | Hermes gateway | 해당 없음 | profile 토큰 | `McpCallerResolver` 가 origin 실행의 사용자로만 기억, 결과물, 파일 공간, 위임을 연다([MCP 요청자](features/platform/mcp/README.md#mcp-요청자)) | 합성 검사: `McpPrincipalTest`, `McpAgentToolsTest`, `McpArtifactWriteToolTest`, `McpFileSpacePutToolTest`, `RunTraceEndpointTest` |
 | 셸과 파일 도구(실행 공간) | 실행 공간 정책이 받는 profile 과 그 주인. 목록에 적은 profile 과, `isolate_unlisted` 를 켜면 목록 밖 named profile 도 공통 설정으로 받는다 | 사용자나 profile 마다 docker 컨테이너. 컨테이너 안은 root 이고 capability 를 줄였다 | 그 주인의 `/workspace`, 그 주인의 첨부(읽기 전용), 그 profile 의 스킬과 media cache, 플러그인 출력(읽기 전용), 운영 정책이 정한 읽기 전용 마운트 | 없음. 컨테이너에 비밀 env 를 넣지 않는다. 예외는 운영 정책이 그 profile 에 붙인 token 파일이고, 그 셸은 그 token 의 권한을 모두 쓴다([「profile 별 적용」](../hermes/docs/hermes-contract.md#profile-별-적용)) | 대시보드 plugin 의 정책이 마운트를 정하고, 컨테이너 생성 본문을 검사하는 Docker proxy 가 bind 와 권한을 막는다. local 셸은 켜지 않고 `default` profile 은 거절한다([ADR-20261121 / sandbox-default-policy](../hermes/docs/adr/ADR-20261121-sandbox-default-policy.md)) | 합성 검사: `test_dashboard_profile_api_sandbox_attachments.py`, `test_dashboard_profile_api_sandbox_terminal.py`, `test_dashboard_profile_api_sandbox_policy.py`. 측정: [「측정 결과」](../hermes/docs/hermes-contract.md#측정-결과). 운영 확인 필요: Docker proxy 정책, 전용 망, 같은 LAN 으로 나가는 길의 방화벽 |
-| 로컬 플러그인 MCP 프로세스 | 연결의 주인. 실행기가 도구 호출의 일회용 값 표식으로 Control Plane 에서 그 연결의 값을 받아 그 프로세스 env 에만 넣는다. 옮기기 전 연결은 보관 파일을 푼다 | **Hermes 의 자식 프로세스. Hermes 와 모든 사용자의 플러그인이 같은 OS 계정이다.** 실행 공간 밖이다 | **Hermes 컨테이너의 파일 전체** | 연결 주인의 자격증명 | 호출마다 fos-ctx 가 Control Plane 에 묻고, 연결 주인과 실행의 사용자가 다르면 막는다. **OS 권한 경계는 없다**(아래 "경계 없음" 1) | 합성 검사: `ConnectorPolicyEndpointTest`, `ConnectorGuardSupportTest`, `ConnectorActionExecutionTest`, `test_connector_launcher.py`, `test_fos_ctx.py` |
+| 로컬 플러그인 MCP 프로세스 | 연결의 주인. 실행기가 도구 호출의 일회용 값 표식으로 Control Plane 에서 그 연결의 값을 받아 그 프로세스 env 에만 넣는다 | **Hermes 의 자식 프로세스. Hermes 와 모든 사용자의 플러그인이 같은 OS 계정이다.** 실행 공간 밖이다 | **Hermes 컨테이너의 파일 전체** | 연결 주인의 자격증명 | 호출마다 fos-ctx 가 Control Plane 에 묻고, 연결 주인과 실행의 사용자가 다르면 막는다. **OS 권한 경계는 없다**(아래 "경계 없음" 1) | 합성 검사: `ConnectorPolicyEndpointTest`, `ConnectorGuardSupportTest`, `ConnectorActionExecutionTest`, `test_connector_launcher.py`, `test_fos_ctx.py` |
 | 원격 플러그인 | 연결의 주인. 칸 있는 원격 플러그인은 바인딩마다 서명한 Control Plane 중계 주소로 붙고 값 사본이 없다. 중계로 옮기기 전의 옛 연결은 붙인 에이전트 profile 의 `.env` 에 사본이 있다 | Hermes gateway 가 Control Plane 중계에, 중계가 원격 서버에 붙는다. 옛 연결은 gateway 가 직접 붙는다 | 해당 없음 | 연결 주인의 자격증명 | 위와 같은 호출 판정. 중계는 주인의 실행이 받은 값 표식이 있는 도구 호출에만 값을 넣는다. **옛 연결의 사본은 profile `.env` 에 있어 같은 OS 계정의 프로세스가 읽는다**(아래 "경계 없음" 1) | 소스와 구성 확인(["플러그인 비밀값을 두는 곳"](#플러그인-비밀값을-두는-곳)) |
 | 「내 브라우저」 중계 | 접근 표식. 바인딩 표식은 그 연결의 주인, 호출 표식은 그 사용자다. HMAC 서명이고 호출 표식은 5분 뒤 만료된다 | 사용자마다 브라우저 컨테이너 하나. 프로필 디렉터리도 사용자마다 따로다 | 그 사용자의 브라우저 프로필 | 표식의 주인 | Control Plane 중계가 서명, 바인딩, 만료, 허용 목록, 사람 잠금을 본 뒤 그 주인의 브라우저에만 넘긴다. 브라우저 망에서 브라우저에 닿는 것은 Control Plane 하나다 | 합성 검사: `BrowserGatewayTest`(합성 사용자 둘), `BrowserGatewayTokensTest`, `UserBrowserScreenControllerTest`. 운영 확인 필요: 브라우저 망에 Hermes 와 실행 공간이 닿지 않는 것 |
 | 에이전트의 「내 브라우저」 도구(`McpBrowserTabCalls.NAMES`) | Hermes → Control Plane MCP 구간이 정한 사용자. 사용자 스위치와 관리자 전체 스위치가 모두 켜져야 쓴다 | Control Plane 이 그 사용자 브라우저의 CDP 에 직접 닿는다. Hermes 쪽에는 브라우저 주소와 표식을 주지 않는다 | 그 사용자의 브라우저 탭 | 없음 | 도구는 요청자의 `user_browser` 줄만 고른다. 목록과 화면 읽기는 그 브라우저에서만 하고, 닫기, 열기, 화면 조작은 승인 카드로만 하고, 승인한 사람의 브라우저에서 한 번 돈다. **강제 경계는 MCP 토큰과 서명이다**(아래 「경계 없음」 1) | 합성 검사: `BrowserTabControlTest`(합성 사용자 둘), `McpBrowserTabToolsTest`(남의 카드 승인 거절, 스위치), `BrowserPageActsTest`(승인 때 화면에서만 조작) |
@@ -86,17 +86,18 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 가족 밖 사용자를 받거나 새 개인 연동을 열기 전에 모든 항목을 다시 본다.
 
 1. **로컬 플러그인 MCP 프로세스는 다른 사용자의 비밀과 같은 OS 계정에서 돈다.**
-   위치는 Hermes 가 띄우는 stdio MCP 서버와 대시보드 plugin 의 보관 파일이다.
-   같은 계정이라 파일 권한이 막지 않는 것은 보관 key, 아직 옮기지 못한 보관 파일과 OAuth 파일, 다른 profile 의 `.env`(원격 플러그인 사본 포함), 다른 바인딩의 서버 정의, 떠 있는 다른 플러그인 프로세스가 받은 값이다. 서버 정의에는 만료 없는 바인딩 표식이 든 중계 주소가 있다.
-   로컬 플러그인의 칸 값은 Control Plane 데이터베이스로 옮겼고, 플러그인은 주인의 실행 중 도구를 부를 때만 값을 받는다([사용자 비밀값 보관](features/platform/user-secret-store/design.md)). 단추 연결의 refresh token 도 같은 암호문으로 옮겼다. 원격 플러그인은 Control Plane 중계로 붙고, 이미 사본으로 붙은 원격 연결은 옮기기가 중계 정의로 바꾸고 사본을 지운다.
+   위치는 Hermes 가 띄우는 stdio MCP 서버다.
+   플러그인 연결 값(칸 값, 단추 연결의 refresh token, 원격 플러그인 값)은 Control Plane 데이터베이스에 주인의 데이터 key 로 감싸 두고, 주인의 실행이 도는 동안 판정이 허용한 도구 호출에만 내준다([사용자 비밀값 보관](features/platform/user-secret-store/design.md)). 로컬 플러그인은 값 없이 뜨고 그 호출에서만 값을 받으며, 원격 플러그인은 Control Plane 중계로 붙는다. Hermes 쪽에는 연결 값을 푸는 key 도 코드도 없다.
+   그래도 같은 계정이라 파일 권한이 막지 않고 남는 것은 이렇다. 떠 있는 다른 플러그인 프로세스가 이미 받아 쥔 값, 다른 profile 의 `.env`(아래 profile 값과 중계 대상이 아닌 원격 플러그인의 사본), 다른 바인딩의 서버 정의(만료 없는 바인딩 표식이 든 중계 주소), 옮기지 못해 남았을 수 있는 옛 보관 파일과 OAuth 파일(대시보드가 기동 때 세어 알린다. 풀 key 는 Hermes 쪽에 없다)이다.
    profile `.env` 에는 그 profile 의 `API_SERVER_KEY`, AI provider key, Control Plane MCP 토큰도 있다.
    영향은 플러그인 하나의 코드나 의존이 뚫리면 모든 사용자의 플러그인 자격증명과 「내 브라우저」 로그인에 닿고, 다른 profile 로 실행을 띄우거나 그 profile 의 이름으로 Control Plane MCP 를 부를 수 있다는 것이다.
    그 이름으로 부르는 Control Plane MCP 에는 「내 브라우저」 도구도 든다. 그 profile 에서 도는 실행이 있고 스위치를 켠 사용자의 탭 목록과 화면 내용(글과 사진)에 닿고, 닫기, 열기, 화면 조작은 그 사용자의 승인을 거친다.
-   지금 막는 것은 이 저장소가 검토한 플러그인 코드뿐이다([ADR-20261008 / browser-gateway-token](../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 의 「맥락」). 보관 key 와 보관 파일을 같은 계정이 읽는다는 것은 [ADR-20261103 / connector-vault-key](../hermes/docs/adr/ADR-20261103-connector-vault-key.md) 의 「결과」 가 적는다.
+   지금 막는 것은 이 저장소가 검토한 플러그인 코드뿐이다([ADR-20261008 / browser-gateway-token](../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 의 "맥락").
    호출 판정(연결 주인과 실행 사용자 비교)은 모델이 부르는 도구만 막고 프로세스 자체를 막지 않는다.
    설계 중인 개인 Claude 구독([Claude 구독 스펙](features/admin/claude-subscription/spec.md) DECISION8)은 사용자의 구독 토큰을 profile 환경 파일에 두어 이 범위에 든다.
    저장한 사이트 로그인과 간편인증은 아직 구현하지 않았고, 설계는 Control Plane 데이터베이스에 두어 이 범위 밖이다. 멈춘 탭에 남을 수 있는 플러그인 스크립트는 [로그인 설계](features/browser/in-chat-login/design.md) DECISION5 가 다룬다.
-   **처리: 사용자 결정 대기(2026-12-01).** 사용자별 플러그인 실행 단위로 나눌지, 그때까지 개인 자격증명을 Hermes 쪽 파일에 새로 두는 기능을 미룰지, 가족만 쓰는 동안 받아들일지를 정한다.
+   **처리: 연결 값은 사용자 비밀값 보관 기능이 정한 수준이다(스펙 REQ11, 2026-12-04).** 주인의 실행 중 도구 호출에만 값을 내주고, 떠 있는 프로세스가 이미 받은 값과 위에 적은 남는 구멍은 받아들인다.
+   다음 기능 후보는 사용자별 플러그인 실행 단위로 프로세스를 나누는 것과, profile `.env` 의 AI credential 과 Control Plane MCP 토큰을 Hermes 쪽 파일 밖으로 옮기는 것이다. 사용자별 실행 단위로 나눌지, 그때까지 개인 자격증명을 Hermes 쪽 파일에 새로 두는 기능을 미룰지는 사용자 결정을 기다린다(2026-12-01).
 2. **Hermes gateway 의 profile 경계는 한 프로세스 안의 scope 다.**
    모든 profile 의 설정과 `.env` 를 한 OS 계정이 읽는다. Hermes core 의 scope 처리에 결함이 있으면 다른 profile 의 값이 섞일 수 있고 OS 가 막지 않는다.
    Control Plane 을 모든 사용자가 함께 쓰는 것과 같은 이미지를 profile 마다 다시 쓰는 것은 이 문제가 아니다. 이 항목은 실행하는 프로세스의 OS 권한이 사용자마다 나뉘지 않는다는 것만 말한다.
@@ -173,20 +174,19 @@ profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있�
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록과 로그에는 싣지 않는다.
 
 **칸 값의 원본은 `connector_connection` 의 암호문 칸이다.** 주인의 데이터 key 로 감싸 둔다([ADR-20261202 / connector-secrets](adr/ADR-20261202-connector-secrets.md), [사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md)).
-배포 뒤 옮기기를 마치기 전의 연결(그 보관 파일과 OAuth 파일)과 원격 플러그인 사본은 아직 Hermes 쪽에 남는다.
+중계 대상이 아닌 원격 플러그인(칸이 없거나 카탈로그가 원격 선언을 내지 않음)의 사본만 Hermes 쪽에 남는다. 대시보드 plugin 은 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 않는다.
 
 | 어디 | 무엇 | 언제 지워지는가 |
 | --- | --- | --- |
 | `connector_connection.secrets_sealed` | 연결마다 하나인 원본. 칸 값 JSON 과 단추 연결의 refresh token, 받은 scope(`oauth` 칸)를 주인의 데이터 key 로 감싼 암호문이다. 교환, 갱신, 취소 때 Control Plane 이 refresh token 을 대시보드 요청 본문으로 넘기고 대시보드는 저장하지 않는다 | 해제할 때. 사용자 정리는 데이터 key 를 지워 남은 암호문도 풀리지 않는다 |
 | 로컬 플러그인 MCP 프로세스의 env | 실행기가 도구 호출의 값 표식으로 Control Plane 에서 받아 그 프로세스 env 에만 넣은 값. 서버 정의와 `.env` 에는 없다. 값 받기는 주인의 실행이 지금 돌 때만 된다([설계](features/platform/user-secret-store/design.md) 의 "값 받기 경로") | 프로세스가 끝날 때 |
 | 대시보드 요청 본문 | Control Plane 이 실행 밖 호출(확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비)에 넣는 값 | 요청이 끝날 때 |
-| 보관 파일 | 옮기기 전 연결의 옛 원본. Control Plane 이 뜬 뒤 옮기고 대조한 뒤 지운다. 옮기지 못한 연결은 "다시 연결 필요" 로 두고 남긴다 | 옮기기를 마치거나 연결을 해제할 때 |
 | 원격 플러그인을 붙인 에이전트 profile 의 `.env` | 중계로 옮기기 전의 옛 원격 연결(`relay_tools` 가 빈 연결)과 칸 없는 원격 플러그인만 붙일 때 Control Plane 이 설치 본문에 넣은 값의 사본을 갖는다. 서버 정의의 헤더는 `${이름}` 참조만 갖고 그 profile 의 secret scope 에서 풀린다. 중계 정의로 설치하면 대시보드가 남은 사본 줄을 지운다 | 그 에이전트에서 뗄 때. 연결 해제는 붙은 바인딩을 모두 떼므로 함께 지워진다 |
-| OAuth 파일 | 옮기기 전 단추 연결의 옛 refresh token. 대시보드 plugin 이 보관 key 로 암호화해 둔다([ADR-20261120 / connector-oauth](adr/ADR-20261120-connector-oauth.md)). 옮기기가 암호문의 `oauth` 칸으로 옮기고 대조한 뒤 지운다 | 옮기기를 마치거나 연결을 해제할 때 |
+| 옛 보관 파일과 OAuth 파일 | 옮기기 전의 옛 원본. 새로 생기지 않는다. 옮기지 못하고 남았으면 대시보드가 기동 때 세어 경고하고 지우지 않는다. 연결 값 purge 가 그 연결의 남은 파일을 이름으로 지운다([사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md) 의 "PR3c 구현 개정") | 옮기기의 purge 나 운영의 확인 뒤 |
 | access token | 플러그인이 도구를 부를 때 토큰 통로에서 받는 값. Control Plane 메모리와 통로 응답에만 있다. 통로 주소는 값 받기 응답이나 실행 밖 호출 본문으로 가고, 값 받기 뒤 2분 안이거나 5분짜리 실행 밖 표식일 때만 토큰을 준다([사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md) 의 "PR2 단추 연결") | 만료되거나 연결을 해제할 때 |
 
 값을 바꾸면 암호문을 다시 쓴다. 로컬 바인딩은 정의가 그대로라 재설치와 재시작 대기가 없고, 실행기가 다음 도구 호출에서 받은 값의 지문이 달라진 것을 보고 그 서버를 다시 띄운다. 중계로 붙은 원격 바인딩은 정의가 그대로이고 중계가 다음 도구 호출에 새 값을 넣는다. 옛 원격 바인딩은 다시 설치해 `.env` 사본을 바꾼다.
-설정 백업은 `.env` 와 보관 파일을 담지 않는다. 그래서 떼거나 해제한 뒤에는 그 profile 디렉터리의 어느 파일에도 칸 값의 원문이 남지 않는다.
+설정 백업은 `.env` 를 담지 않는다. 그래서 떼거나 해제한 뒤에는 그 profile 디렉터리의 어느 파일에도 칸 값의 원문이 남지 않는다.
 
 ## 운영 로그
 

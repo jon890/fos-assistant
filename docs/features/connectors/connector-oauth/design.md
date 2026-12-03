@@ -6,7 +6,8 @@
 **사용자 비밀값 보관 PR2 개정(2026-12-03).** refresh token 의 자리와 토큰 통로는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR2 단추 연결" 이 대체했다. 지금 동작은 이렇다.
 
 - refresh token 과 받은 scope 는 연결 줄 암호문의 `oauth` 칸에 있다. 새 Control Plane 은 OAuth 파일과 대기 파일을 쓰지 않는다. 교환은 `stateless: true` 로 refresh token 을 답으로 받고, 갱신과 취소는 본문 `refresh_token` 으로 넘긴다
-- begin, commit, token-url 은 부르지 않는다. 대시보드의 그 경로와 파일 갈래는 옛 Control Plane 을 받으려고 PR3 까지 남는다. discard 는 GitHub access token 취소에 쓴다
+- begin, commit, token-url 은 부르지 않는다. 대시보드의 그 경로와 OAuth 파일 갈래는 사용자 비밀값 보관 PR3c 에서 지웠다. 교환은 `stateless: true` 만, 갱신과 취소는 본문 `refresh_token` 이 있을 때만 받는다. discard 는 GitHub access token 취소에 쓴다
+- 아래 "OAuth 파일", "실행기와 직접 실행", "대시보드 plugin 경로" 의 파일 이야기는 그때의 설계 기록이다. 지금 경로의 계약은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 경로 표가 갖는다
 - `k` 표식 주소는 OAuth 파일이 아니라 값 받기 응답으로 건넨다. 그 연결의 값 받기 뒤 2분 안에만 토큰을 준다. 실행 밖 호출은 5분짜리 `d` 표식을 쓴다
 - 「새로 만들기」 는 Hermes 쪽 파일을 다시 쓰지 않는다. 통로 주소는 요청마다 새로 만든다
 - 같은 연결의 흐름이 둘 돌면 Control Plane 메모리가 마지막에 시작한 흐름만 연결을 쓰게 한다

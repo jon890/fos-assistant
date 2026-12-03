@@ -29,7 +29,7 @@
 | 데이터베이스 비밀번호 | 데이터베이스를 열기 전에 필요하다 |
 | 웹과 Control Plane 이 나눠 가지는 HMAC 비밀값, 웹 로그인 비밀값 | 웹은 데이터베이스를 읽지 않고 이 값으로 Control Plane 을 부른다 |
 | Hermes 대시보드 토큰 | Control Plane 이 Hermes 로 값을 써 주는 통로 자체를 여는 값이다 |
-| 플러그인 보관 파일 key | Control Plane KEK 와 일부러 나눈 key 다([ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md)) |
+| 플러그인 보관 파일 key | Control Plane KEK 와 일부러 나눈 key 다([ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md)) |
 | 금융 해시 key | 바꾸면 기존 해시가 모두 어긋나 바꿀 일이 없다 |
 | 구독 로그인(OAuth `auth.json`) | 사람이 브라우저로 로그인해 Hermes 가 만드는 파일이다 |
 
