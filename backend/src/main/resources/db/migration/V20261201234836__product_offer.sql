@@ -13,7 +13,7 @@ CREATE TABLE product_offer (
     snapshot_key_id BIGINT NOT NULL COMMENT 'snapshot 암호화에 쓴 사용자 데이터 key 번호',
     status VARCHAR(16) NOT NULL COMMENT 'OPEN, CHOSEN, CANCELLED, EXPIRED',
     expires_at DATETIME(6) NOT NULL COMMENT '판매처 단추를 끄는 시각. 만든 때부터 30분',
-    choice VARCHAR(2048) NULL COMMENT '고른 판매처 번호, 옵션 글, 수량, 서버가 계산한 예상 합계 JSON. CHOSEN 일 때만',
+    choice VARCHAR(4096) NULL COMMENT '고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 계산한 예상 합계, 시도 표식 JSON. CHOSEN 일 때만',
     action_id BIGINT NULL COMMENT '고른 뒤 열린 승인 줄(connector_action.id). 하나뿐이다',
     created_at DATETIME(6) NOT NULL COMMENT '카드를 저장한 시각',
     PRIMARY KEY (id),

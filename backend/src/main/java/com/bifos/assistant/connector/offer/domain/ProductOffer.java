@@ -81,7 +81,7 @@ public class ProductOffer extends CreatedAtEntity {
     private Instant expiresAt;
 
     /** 고른 값의 JSON 이다. 판매처 번호, 옵션 글, 수량, 서버가 계산한 예상 합계를 담는다 */
-    @Column(name = "choice", length = 2048)
+    @Column(name = "choice", length = 4096)
     private String choice;
 
     @Column(name = "action_id")
@@ -147,19 +147,11 @@ public class ProductOffer extends CreatedAtEntity {
     }
 
 
-    /**
-     * 열린 승인 줄을 적는다. 같은 줄을 다시 적어도 그대로다. 그 사이 다른 고르기가 준비 실패로 카드를 되돌렸어도 승인 줄은 이미 있으므로
-     * 고른 상태로 적는다. 다른 승인 줄은 받지 않는다.
-     */
-    public void settle(Long actionId, String choice) {
-        if (this.actionId != null) {
-            if (!this.actionId.equals(actionId)) {
-                throw new IllegalStateException("product offer action already attached");
-            }
-            return;
+    /** 이 카드의 고르기 시도가 연 승인 줄을 적는다. 부르는 쪽이 지금 적힌 시도가 그 시도인지 본다. */
+    public void attach(Long actionId) {
+        if (!awaitingCheckout()) {
+            throw new IllegalStateException("product offer is not awaiting checkout");
         }
-        this.status = OfferStatus.CHOSEN;
-        this.choice = choice;
         this.actionId = actionId;
     }
 

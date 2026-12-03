@@ -1022,7 +1022,7 @@ action을 지우면 실행 내용도 지운다.
 | `snapshot`, `snapshot_key_id` | MEDIUMTEXT, BIGINT NOT NULL. 플러그인이 낸 카드 원문 JSON 의 암호문과 그 key. 지난 구매가가 있어 늘 암호화하고, 암호화가 꺼져 있으면 카드를 만들지 않는다. AAD 는 `product_offer:<id>:column:snapshot:user:<주인>` |
 | `status` | `OPEN`, `CHOSEN`, `CANCELLED`, `EXPIRED`. 줄을 잠그고 `OPEN` 에서 한 번만 바뀐다. 수명이 지난 `OPEN` 은 읽을 때 `EXPIRED` 로 보이고, 고르기가 오면 `EXPIRED` 로 적는다. 준비가 승인 카드를 열지 못하면 `CHOSEN` 을 `OPEN` 으로 되돌린다 |
 | `expires_at` | 만든 때부터 30분 |
-| `choice` | VARCHAR(2048) NULL. 고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 원문으로 다시 계산한 예상 합계(`total_krw`) JSON |
+| `choice` | VARCHAR(4096) NULL. 고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 원문으로 다시 계산한 예상 합계(`total_krw`), 고르기 시도 표식(`attempt`) JSON. 준비 HTTP 뒤에는 적힌 시도가 자기 것일 때만 승인 줄을 적거나 카드를 되돌린다. 고른 뒤 승인 줄을 적기 전에 끊긴 카드는 다시 고르기가 적어 둔 값과 시도로 이어 연다 |
 | `action_id` | BIGINT NULL, FK 없음. 고른 뒤 열린 승인 줄(`connector_action.id`). 하나뿐이다 |
 
 사용자 정리와 대화 정리가 줄째 지운다(`ProductOfferPurge`). 승인 줄은 카드를 가리키지 않는다.

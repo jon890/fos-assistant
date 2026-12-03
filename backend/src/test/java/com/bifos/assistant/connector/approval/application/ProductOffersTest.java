@@ -61,6 +61,8 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     final AtomicInteger prepareCalls = new AtomicInteger();
     volatile String preparedArgs;
     volatile boolean prepareFails;
+    /** 준비 대역이 응답하기 전에 한 번 할 일이다. HTTP 를 기다리는 동안 다른 고르기가 카드를 바꾼 상태를 만든다. */
+    volatile Runnable duringPrepare;
 
 
     @BeforeEach
@@ -85,6 +87,11 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         doAnswer(invocation -> {
             prepareCalls.incrementAndGet();
             preparedArgs = invocation.getArgument(3);
+            Runnable hook = duringPrepare;
+            duringPrepare = null;
+            if (hook != null) {
+                hook.run();
+            }
             if (prepareFails) {
                 return CallResult.failure(ConnectorCallError.UNAVAILABLE);
             }
@@ -228,6 +235,31 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
             .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_PREPARE_FAILED);
         assertThat(onlyCard().status()).isEqualTo("OPEN");
+    }
+
+
+    @Test
+    @DisplayName("준비를 기다리는 동안 다른 고르기 시도가 카드를 차지하면 늦게 끝난 시도는 카드를 되돌리거나 확정하지 않는다")
+    void staleAttemptLeavesNewerChoiceAlone() {
+        showCard(UUID.randomUUID().toString());
+        UUID id = onlyCard().offerId();
+        String newer = "{\"seller\":0,\"store\":\"가게A\",\"url\":\"" + SELLER_URL
+            + "\",\"quantity\":2,\"total_krw\":23000,\"attempt\":\"newer\",\"options\":[\"빨강\"]}";
+        duringPrepare = () -> jdbc.update("update product_offer set choice = ? where public_id = ?", newer, uuidBytes(id));
+        prepareFails = true;
+        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_PREPARE_FAILED);
+        assertThat(onlyCard().status()).as("새 시도의 선택을 지우지 않는다").isEqualTo("CHOSEN");
+        assertThat(onlyCard().choice().get("attempt").stringValue()).isEqualTo("newer");
+
+        // 새 시도가 이어 열면 그 시도의 값으로 승인 줄을 연다. 앞 시도의 늦은 성공은 카드를 바꾸지 않는다.
+        prepareFails = false;
+        String stale = "{\"seller\":0,\"store\":\"가게A\",\"url\":\"" + SELLER_URL
+            + "\",\"quantity\":2,\"total_krw\":23000,\"attempt\":\"stale\",\"options\":[\"빨강\"]}";
+        duringPrepare = () -> jdbc.update("update product_offer set choice = ? where public_id = ?", stale, uuidBytes(id));
+        offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2));
+        assertThat(onlyCard().actionId()).as("시도가 바뀐 뒤 늦게 연 승인 줄은 카드에 적지 않는다").isNull();
+        assertThat(onlyCard().choice().get("attempt").stringValue()).isEqualTo("stale");
     }
 
 

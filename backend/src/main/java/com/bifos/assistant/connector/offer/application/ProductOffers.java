@@ -107,7 +107,10 @@ public class ProductOffers {
                 .put("store", seller.get("store").stringValue())
                 .put("url", seller.get("url").stringValue())
                 .put("quantity", choice.quantity())
-                .put("total_krw", priced.totalKrw());
+                .put("total_krw", priced.totalKrw())
+                // 고르기 시도마다 다른 표식이다. HTTP 를 기다리는 동안 다른 시도가 카드를 되돌리거나 새로 고르면, 늦게 끝난 시도는
+                // 지금 적힌 시도가 자기 것일 때만 카드를 확정하거나 되돌린다.
+                .put("attempt", UUID.randomUUID().toString());
             written.putArray("options").addAll(priced.labels().stream().map(JSON.getNodeFactory()::textNode).toList());
             offer.choose(JSON.writeValueAsString(written));
             ProductOfferIntakeService.publishAfterCommit(events, offer);
@@ -122,9 +125,10 @@ public class ProductOffers {
             written.get("options").valueStream().map(JsonNode::stringValue).toList(), written.get("quantity").intValue());
         tx.executeWithoutResult(status -> {
             var offer = locked(user, offerId);
-            if (checkout.isPresent()) {
-                offer.settle(checkout.get().actionId(), chosen.choice());
-            } else if (offer.awaitingCheckout()) {
+            boolean current = offer.awaitingCheckout() && chosen.choice().equals(offer.choice());
+            if (checkout.isPresent() && current) {
+                offer.attach(checkout.get().actionId());
+            } else if (checkout.isEmpty() && current) {
                 offer.reopen();
             }
             ProductOfferIntakeService.publishAfterCommit(events, offer);
