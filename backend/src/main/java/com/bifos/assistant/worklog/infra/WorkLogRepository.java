@@ -31,16 +31,23 @@ public interface WorkLogRepository extends Repository<WorkLog, Long> {
     int settle(@Param("id") Long id, @Param("result") WorkLogResult result, @Param("at") Instant at);
 
 
-    /** 같은 키의 빈 결과를 채운다. 실행 기록 hook 이 보낸 도구 호출의 끝이 쓴다. */
+    /** 같은 사용자와 키의 빈 결과를 채운다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE WorkLog w SET w.result = :result, w.resultAt = :at WHERE w.sourceKey = :sourceKey AND w.result IS NULL")
-    int settleBySource(@Param("sourceKey") String sourceKey, @Param("result") WorkLogResult result, @Param("at") Instant at);
+    @Query("UPDATE WorkLog w SET w.result = :result, w.resultAt = :at "
+        + "WHERE w.userId = :userId AND w.sourceKey = :sourceKey AND w.result IS NULL")
+    int settleBySource(@Param("userId") Long userId, @Param("sourceKey") String sourceKey, @Param("result") WorkLogResult result,
+        @Param("at") Instant at);
 
 
-    /** 끝난 실행의 빈 결과를 모두 채운다. */
+    /**
+     * 끝난 실행에서 결과를 실행 기록 hook 으로 받는 줄 가운데 빈 것을 채운다. 키가 {@code prefix} 로 시작하는 줄만 본다. 승인 카드와 화면 조작처럼
+     * Control Plane 이 스스로 결과를 채우는 줄은 실행이 끝난 뒤에도 실행 중일 수 있어 건드리지 않는다.
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE WorkLog w SET w.result = :result, w.resultAt = :at WHERE w.executionId = :executionId AND w.result IS NULL")
-    int settleExecution(@Param("executionId") Long executionId, @Param("result") WorkLogResult result, @Param("at") Instant at);
+    @Query("UPDATE WorkLog w SET w.result = :result, w.resultAt = :at "
+        + "WHERE w.executionId = :executionId AND w.sourceKey LIKE CONCAT(:prefix, '%') AND w.result IS NULL")
+    int settleExecution(@Param("executionId") Long executionId, @Param("prefix") String prefix, @Param("result") WorkLogResult result,
+        @Param("at") Instant at);
 
 
     /** 지운 대화에서 생긴 줄의 원문만 지운다. 요약과 대상, 결과는 남는다. */

@@ -3,7 +3,7 @@
 CREATE TABLE work_log (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '작업 기록 번호',
     public_id BINARY(16) NOT NULL COMMENT '화면과 API 에 보이는 공개 번호(UUID v7)',
-    user_id BIGINT NOT NULL COMMENT '그 동작을 실행한 실행의 사용자. 그룹 공개 에이전트면 요청한 사람이다',
+    user_id BIGINT NOT NULL COMMENT '그 동작을 실행한 실행의 사용자. 그룹 공개 에이전트면 요청한 사람이다. 사용자 줄을 지우면 함께 지워진다',
     agent_id BIGINT NULL COMMENT '그 실행의 에이전트 번호. 에이전트가 지워져도 남아 외래 키를 두지 않는다. 실행이 없으면 비어 있다',
     agent_name VARCHAR(255) NULL COMMENT '기록할 때의 에이전트 이름. 실행이 없으면 비어 있다',
     conversation_public_id BINARY(16) NULL COMMENT '그 실행의 대화 공개 번호. 지운 대화가 있어 외래 키를 두지 않는다',
@@ -24,5 +24,5 @@ CREATE TABLE work_log (
     KEY idx_work_log_user_occurred (user_id, occurred_at),
     KEY idx_work_log_execution (execution_id),
     KEY idx_work_log_conversation (conversation_public_id),
-    CONSTRAINT fk_work_log_user FOREIGN KEY (user_id) REFERENCES app_user(id)
+    CONSTRAINT fk_work_log_user FOREIGN KEY (user_id) REFERENCES app_user(id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '에이전트가 실행한 동작의 고칠 수 없는 작업 기록';

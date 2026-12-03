@@ -38,6 +38,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.worklog.application.WorkLogUnavailable;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -107,8 +108,7 @@ public class ConnectorPolicyService {
     private final ConnectorPaymentContexts paymentContexts;
 
 
-    // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 여기서 만들고,
-    // 검사가 시각을 고정할 수 있게 Clock 을 받는 생성자를 따로 둔다.
+    // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 만들고, 검사가 시각을 고정하게 Clock 을 받는 생성자를 따로 둔다.
     @Autowired
     public ConnectorPolicyService(
         ConnectorActionRepository actions,
@@ -250,8 +250,7 @@ public class ConnectorPolicyService {
         // 등록 이름과 맞는 것을 확인한 원래 이름만 쓴다. manifest 가 없으면 확인할 수 없어 비운다.
         String confirmedTool = manifest.map(value -> confirmedTool(value, hermesTool, toolName))
             .orElse(null);
-        // 승인 카드와 알림이 같은 도구 제목을 쓰도록 선언을 한 번 찾아 둔다.
-        Optional<ToolPolicy> declared = manifest.flatMap(value -> ConnectorToolPolicies.find(value, confirmedTool));
+        Optional<ToolPolicy> declared = manifest.flatMap(value -> ConnectorToolPolicies.find(value, confirmedTool)); // 카드와 알림, 기록이 같은 제목을 쓴다
         boolean unattended = owners.unattendedTree(origin);
         // 금융 준비 도구의 호출과 같은 키의 금융 줄은 금융 준비가 맡는다(ADR-20261013 / financial-order-opening).
         // 사람이 연 대화에서만 부르라고 선언한 준비 도구를 사람이 없는 실행이 부르면 넘기지 않고 아래 판정이 ATTENDED_ONLY 로
@@ -315,7 +314,7 @@ public class ConnectorPolicyService {
                 // 승인 줄은 인자 원문을 봉인해 저장하고, 앞 카드를 닫는 도구면 같은 트랜잭션에서 앞 카드를 닫는다.
                 ConnectorAction stored = needsApproval
                     ? approvalRows.storePending(action, argsJson, declared, now)
-                    : actions.saveAndFlush(action);
+                    : approvalRows.storeDecided(action, origin, declared, argsJson);
                 // 알림은 승인 줄과 한 트랜잭션이다. 알림 저장이 실패하면 승인 줄도 남지 않는다(ADR-070).
                 if (needsApproval && stored.conversationId() != null && checkNotifications.allows(origin, now)) {
                     signals.notifyRequested(stored, ConnectorActionView.titleOf(declared));
@@ -339,6 +338,9 @@ public class ConnectorPolicyService {
             return actions.findByDedupeKey(dedupeKey)
                 .map(first -> replayed(first, hermesTool, argsSha256))
                 .orElseThrow(() -> ex);
+        } catch (WorkLogUnavailable ex) {
+            log.warn("작업 기록을 남기지 못해 판정 줄과 함께 되돌리고 막았다(DECISION30) reason={}", ex.getMessage());
+            return new ConnectorPolicyAnswer(false, POLICY_UNAVAILABLE_MESSAGE.text(), null);
         }
     }
 

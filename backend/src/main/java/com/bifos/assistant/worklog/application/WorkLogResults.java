@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -18,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class WorkLogResults {
 
+    /** 결과를 실행 기록 hook 이 보내는 줄의 키 앞붙임이다. 실행이 끝나면 빈 결과를 결과 모름으로 채운다. */
+    public static final String HOOK_PREFIX = "hook:";
+
     private final WorkLogRepository logs;
     private final Clock clock;
 
@@ -29,17 +33,19 @@ public class WorkLogResults {
     }
 
 
-    /** 도구 호출 키로 빈 결과를 채운다. */
+    /** 키로 빈 결과를 채운다. */
     @Transactional
-    public int settleBySource(String sourceKey, WorkLogResult result) {
-        return logs.settleBySource(sourceKey, result, clock.instant());
+    public int settleBySource(Long userId, String sourceKey, WorkLogResult result) {
+        return logs.settleBySource(userId, sourceKey, result, clock.instant());
     }
 
 
-    /** 끝난 실행에서 결과가 오지 않은 줄을 결과 모름으로 채운다. */
-    @Transactional
+    /**
+     * 끝난 실행에서 hook 결과가 오지 않은 줄({@link #HOOK_PREFIX} 키)을 결과 모름으로 채운다. 실행 마무리를 되돌리지 않도록 새 트랜잭션에서 한다.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public int settleUnfinished(Long executionId) {
-        return logs.settleExecution(executionId, WorkLogResult.UNKNOWN, clock.instant());
+        return logs.settleExecution(executionId, HOOK_PREFIX, WorkLogResult.UNKNOWN, clock.instant());
     }
 
 

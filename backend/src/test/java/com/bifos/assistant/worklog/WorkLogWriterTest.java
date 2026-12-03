@@ -106,19 +106,23 @@ class WorkLogWriterTest {
 
 
     @Test
-    @DisplayName("결과는 한 번만 채우고 끝난 실행의 빈 결과는 결과 모름이 된다")
+    @DisplayName("결과는 한 번만 채우고 끝난 실행의 hook 결과 줄만 결과 모름이 된다")
     void settlesOnce() {
         WorkLog done = writer.record(entry(owner, null, "key-settle", "{}"));
         WorkLog open = writer.record(new WorkLogEntry(new WorkLogContext(owner, null, null, null, 4242L), WorkLogKind.WRITE, "Gmail",
-            "Gmail 에서 메일 보내기를 했다", "key-open", "{}"));
+            "Gmail 에서 메일 보내기를 했다", WorkLogResults.HOOK_PREFIX + "key-open", "{}"));
+        WorkLog card = writer.record(new WorkLogEntry(new WorkLogContext(owner, null, null, null, 4242L), WorkLogKind.WRITE, "Gmail",
+            "Gmail 에서 메일 보내기를 했다", "card-key", "{}"));
 
         assertThat(results.settle(done.id(), WorkLogResult.DONE)).isTrue();
         assertThat(results.settle(done.id(), WorkLogResult.FAILED)).isFalse();
         assertThat(results.settleUnfinished(4242L)).isEqualTo(1);
-        assertThat(results.settleBySource("key-open", WorkLogResult.DONE)).isZero();
+        assertThat(results.settleBySource(owner, WorkLogResults.HOOK_PREFIX + "key-open", WorkLogResult.DONE)).isZero();
 
         assertThat(resultOf(done.id())).isEqualTo("DONE");
         assertThat(resultOf(open.id())).isEqualTo("UNKNOWN");
+        // 승인 카드처럼 Control Plane 이 결과를 채우는 줄은 실행이 끝나도 그대로 둔다
+        assertThat(resultOf(card.id())).isNull();
     }
 
 

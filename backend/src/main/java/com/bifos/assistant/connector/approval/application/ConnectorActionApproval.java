@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
@@ -71,6 +74,7 @@ class ConnectorActionApproval {
     private final Clock clock;
     private final ConnectorActionBodies bodies;
     private final ServiceTimeProperties serviceTime;
+    private final ConnectorWorkLogs workLogs;
 
 
     ConnectorActionApproval(
@@ -88,7 +92,9 @@ class ConnectorActionApproval {
         TransactionTemplate transactions,
         ConnectorActionBodies bodies,
         Clock clock,
-        ServiceTimeProperties serviceTime) {
+        ServiceTimeProperties serviceTime,
+        ConnectorWorkLogs workLogs) {
+        this.workLogs = workLogs;
         this.actions = actions;
         this.grants = grants;
         this.conversationGrants = conversationGrants;
@@ -266,6 +272,8 @@ class ConnectorActionApproval {
                 action.userId(), action.conversationId(), action.agentId(), action.connectorId(), action.toolName(), now);
             action.grantConversation(now.plus(CONVERSATION_GRANT_TTL));
         }
+        // 실행하지 않고 끝나는 갈래를 모두 지난 뒤 실행 직전에 작업 기록을 쓴다. 실패하면 승인 전체가 되돌려지고 카드는 기다리는 채로 남는다.
+        workLogs.recordApproved(action, manifest.flatMap(value -> ConnectorToolPolicies.find(value, action.toolName())));
         action.beginExecution(now);
         return new Approval(actions.save(action), binding.get().agent().hermesProfile());
     }
@@ -360,6 +368,7 @@ class ConnectorActionApproval {
             // 사용자가 본 실행이 끝나지 않았는데 뒤 호출이 묻지 않고 나가지 않게 함께 준 대화 허락을 거둔다.
             action.revokeConversationGrant(now);
         }
+        workLogs.settleApproved(action, result == null ? WorkLogResult.UNKNOWN : result.ok() ? WorkLogResult.DONE : WorkLogResult.FAILED);
         if (result == null) {
             // 실행됐는지 모르는 줄은 성공도 실패도 아니라 판단 피드백 사건을 남기지 않는다.
             // 커넥터가 선언한 코드와 재시도 식별자만 남긴다. 에이전트가 같은 식별자로 확인 호출을 하게 한다.

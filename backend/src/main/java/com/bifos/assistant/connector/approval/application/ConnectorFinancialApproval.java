@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
@@ -75,6 +77,7 @@ class ConnectorFinancialApproval {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ConnectorActionBodies bodies;
+    private final ConnectorWorkLogs workLogs;
 
 
     ConnectorActionView approve(CurrentUser user, UUID actionId) {
@@ -105,6 +108,8 @@ class ConnectorFinancialApproval {
             if (checked.expectedTotalKrw().isEmpty()) {
                 gate.requireScope(user.id(), checked.scopeJson());
             }
+            // 실행 직전에 작업 기록을 쓴다. 실패하면 승인이 되돌려지고 주문은 나가지 않는다(스펙 open-agent-tools DECISION30).
+            workLogs.recordApproved(action, ConnectorToolPolicies.find(manifest, action.toolName()), checked.executionArgsJson());
             action.beginExecution(clock.instant());
             feedback.record(entry(action, FeedbackEventType.APPROVED, FeedbackActor.USER));
             return checked;
@@ -174,6 +179,7 @@ class ConnectorFinancialApproval {
                     log.warn("금융 실행이 성공 없이 끝났다 actionId={} status={} errorCode={} claimed={} responded={}", actionId,
                         action.status(), action.errorCode(), row.consumedAt() != null, executed != null);
                 }
+                workLogs.settleApproved(action);
                 if (toolDelivers && action.resultDeliveredAt() == null) {
                     action.markDelivered(clock.instant());
                 }

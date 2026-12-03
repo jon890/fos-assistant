@@ -1030,7 +1030,7 @@ action을 지우면 실행 내용도 지운다.
 
 에이전트가 실행한 쓰기, 보내기, 화면 조작, 셸 명령, 비밀값 꺼내기를 한 줄씩 남긴다. 결정은 [ADR-20261203 / work-log](../../docs/adr/ADR-20261203-work-log.md), 쓰는 자리와 키는 [에이전트 도구 기본 열기 설계](../../docs/features/agent/open-agent-tools/design.md) 의 "PR5 작업 기록" 이 갖는다.
 줄은 실행 직전에 커밋하고, 커밋하지 못하면 그 동작을 하지 않는다. 쓰는 길은 `WorkLogWriter.record` 하나다.
-`user_id` 는 그 동작을 실행한 실행의 사용자이고 외래 키가 있다. `agent_id`, `conversation_public_id`, `execution_id` 는 지운 에이전트와 대화, 실행이 있어 외래 키를 두지 않는다. `agent_name` 은 기록할 때의 이름이다.
+`user_id` 는 그 동작을 실행한 실행의 사용자이고 외래 키(ON DELETE CASCADE)가 있다. 사용자 정리가 먼저 줄을 지우고, 사용자 줄을 지우면 남은 줄도 함께 지워진다. `agent_id`, `conversation_public_id`, `execution_id` 는 지운 에이전트와 대화, 실행이 있어 외래 키를 두지 않는다. `agent_name` 은 기록할 때의 이름이다.
 `(user_id, source_key)` 가 유일하다. 같은 동작을 다시 기록하면 새 줄 없이 앞 줄을 쓴다.
 `summary` 는 인자를 읽지 않고 선언한 제목과 대상으로 만든다. 받는 사람, 본문, 명령처럼 인자에서 온 것은 원문에만 둔다.
 `raw_sealed` 는 ADR-047 의 가림을 거친 인자 원문을 주인의 데이터 key 로 감싼 암호문이고 AAD 는 `work_log:user:<user_id>:source:<source_key>` 다. 평문은 `{"text": 원문}` 이고, 64 KiB(UTF-8)를 넘으면 `{"head": 앞 64 KiB, "bytes": 전체 바이트 수, "sha256": 전체의 해시}` 다. 비밀값 줄은 비어 있다.
