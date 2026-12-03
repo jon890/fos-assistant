@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.purge.application.ConversationPurger;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
@@ -18,6 +20,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,6 +53,12 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
     @Autowired
     ConversationPurger purger;
 
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
     private final List<Long> owners = new ArrayList<>();
 
 
@@ -63,7 +72,7 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("깨우면 결과 블록의 제안이 그 사용자와 점검 대화의 PROPOSED 줄로 저장되고 본문을 열 수 있다")
+    @DisplayName("깨우면 결과 블록의 제안이 점검 자리가 아니라 그 사용자의 기본 대화에 PROPOSED 줄로 저장되고 본문을 열 수 있다")
     void storesSuggestionsAsProposedRows() throws InterruptedException {
         CurrentUser user = owner();
         Agent agent = newAgent(user);
@@ -76,7 +85,9 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
         assertThat(rows).allSatisfy(row -> {
             assertThat(row.status()).isEqualTo(FollowUpStatus.PROPOSED);
             assertThat(row.userId()).isEqualTo(user.id());
-            assertThat(row.conversationId()).isEqualTo(check.conversationId());
+            assertThat(row.conversationId()).as("점검 자리가 아니다").isNotEqualTo(check.conversationId());
+            assertThat(conversations.findById(row.conversationId()).orElseThrow().purpose())
+                .isEqualTo(ConversationPurpose.ROOM);
             assertThat(row.proposedByExecutionId()).isNotNull();
             assertThat(row.dedupeKey()).hasSize(64);
             assertThat(row.expiresAt()).isAfter(clock.instant());
@@ -128,13 +139,13 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("대화를 지우면 그 대화의 제안 줄과 본문이 지워지고 받아들인 할 일은 남기되 제안 본문만 비운다")
+    @DisplayName("제안이 놓인 대화를 지우면 그 대화의 제안 줄과 본문이 지워지고 받아들인 할 일은 남기되 제안 본문만 비운다")
     void deletingConversationErasesSuggestions() throws InterruptedException {
         CurrentUser user = owner();
         Agent agent = newAgent(user);
-        Long checkId = wake(user, agent, suggestionOutput());
-        Long conversationId = checks.findById(checkId).orElseThrow().conversationId();
+        wake(user, agent, suggestionOutput());
         FollowUp withDetail = rowsOf(user).stream().filter(row -> row.detailJson() != null).findFirst().orElseThrow();
+        Long conversationId = withDetail.conversationId();
         followUps.accept(user, withDetail.publicId());
 
         conversationWriter.deleteIfActive(conversationId, user.id(), clock.instant().minusSeconds(60));
@@ -229,9 +240,11 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
     }
 
 
+    /** 살펴보기 제안은 기본 대화에 놓이므로 기본 대화를 만들 수 있게 기본 비서를 둔다. */
     private CurrentUser owner() {
         CurrentUser user = newUser();
         owners.add(user.id());
+        primaries.make(user, newAgent(user));
         return user;
     }
 

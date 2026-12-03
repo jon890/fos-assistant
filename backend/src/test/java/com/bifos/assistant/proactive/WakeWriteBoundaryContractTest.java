@@ -127,7 +127,7 @@ class WakeWriteBoundaryContractTest {
         owner = users.save(AppUser.of("wake-write-" + UUID.randomUUID() + "@example.com", "깨우기", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE);
         token = tokens.issue(PROFILE, "wake").rawToken();
-        conversation = conversations.save(Conversation.startedForCheck(owner.id(), "점검 대화", agent.id(), Instant.now()));
+        conversation = conversations.save(Conversation.startedForCheckRun(owner.id(), "점검 대화", agent.id(), Instant.now()));
         root = "fos-" + UUID.randomUUID();
         McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
         ConnectorConnection connection = ConnectorConnection.pending(owner.id(), CONNECTOR, Instant.now());

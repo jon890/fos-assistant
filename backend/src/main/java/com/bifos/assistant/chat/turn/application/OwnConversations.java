@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.turn.application;
 import com.bifos.assistant.chat.delivery.application.dto.FailedDelivery;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -46,6 +47,21 @@ public class OwnConversations {
         return conversations.findAllById(ids).stream()
             .filter(conversation -> user.id().equals(conversation.userId()))
             .filter(conversation -> conversation.deletedAt() == null)
+            .collect(Collectors.toMap(Conversation::id, Function.identity()));
+    }
+
+
+    /**
+     * 번호들 가운데 요청자의 것이고 살펴보기 보고를 보일 대화를 번호로 묶어 낸다. 지우지 않은 대화와, 정리기가 지운 점검 자리다. 점검 자리는 다 쓰면
+     * 지운 것이 되지만 그 보고는 사용자가 지운 것이 아니라서다. 사용자가 지운 다른 대화의 보고는 뺀다.
+     */
+    public Map<Long, Conversation> reportHomesOf(CurrentUser user, Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return conversations.findAllById(ids).stream()
+            .filter(conversation -> user.id().equals(conversation.userId()))
+            .filter(conversation -> conversation.deletedAt() == null || conversation.purpose() == ConversationPurpose.CHECK_RUN)
             .collect(Collectors.toMap(Conversation::id, Function.identity()));
     }
 

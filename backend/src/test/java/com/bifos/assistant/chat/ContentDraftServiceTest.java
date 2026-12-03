@@ -283,7 +283,7 @@ class ContentDraftServiceTest extends ContentDraftFixture {
     @Test
     @DisplayName("살펴보기와 메시지 없는 자동 대화는 원고 없이 기존 삭제 경로를 유지한다")
     void blocksCheckAndEmptyTaskConversationsWithoutLeavingForeignKeys() {
-        var check = conversations.save(Conversation.startedForCheck(owner.id(), "살펴보기", null, NOW));
+        var check = conversations.save(Conversation.startedForCheckRun(owner.id(), "살펴보기", null, NOW));
         var task = conversations.save(Conversation.startedForTask(owner.id(), "자동", null, null, NOW));
         jdbc.update("update conversation set task_id=7 where id=?", task.id());
         code(() -> drafts.create(owner, check.id(), inputDraft("새", false)), ErrorCode.CONVERSATION_NOT_FOUND);

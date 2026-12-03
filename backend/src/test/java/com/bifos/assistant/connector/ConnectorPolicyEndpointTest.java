@@ -1027,7 +1027,7 @@ class ConnectorPolicyEndpointTest {
      * @param writesAllowed 그 살펴보기 줄에 옮겨 적은 쓰기 허용 값
      */
     private String startCheckTreeChild(boolean writesAllowed) {
-        Conversation conversation = conversations.save(Conversation.startedForCheck(owner.id(), "점검 대화", agent.id(), Instant.now()));
+        Conversation conversation = conversations.save(Conversation.startedForCheckRun(owner.id(), "점검 대화", agent.id(), Instant.now()));
         AgentExecution checkTurn = executions.save(AgentExecution.builder()
             .userId(owner.id())
             .conversationId(conversation.id())
@@ -1065,7 +1065,7 @@ class ConnectorPolicyEndpointTest {
      * @param writesAllowed 그 살펴보기 줄에 옮겨 적은 쓰기 허용 값
      */
     private String startDirectCheckTurn(Agent target, boolean writesAllowed) {
-        Conversation conversation = conversations.save(Conversation.startedForCheck(owner.id(), "점검 대화", target.id(), Instant.now()));
+        Conversation conversation = conversations.save(Conversation.startedForCheckRun(owner.id(), "점검 대화", target.id(), Instant.now()));
         AgentExecution checkTurn = executions.save(AgentExecution.builder()
             .userId(owner.id())
             .agentId(target.id())

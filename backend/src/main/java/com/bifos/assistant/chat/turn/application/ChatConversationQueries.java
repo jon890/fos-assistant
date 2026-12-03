@@ -52,6 +52,9 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @RequiredArgsConstructor
 class ChatConversationQueries {
+    /** 지난 대화 목록에서 빼는 목적이다. 기본 대화는 따로 보이고 점검 자리는 사용자에게 보이지 않는다. */
+    private static final Set<ConversationPurpose> NOT_LISTED = Set.of(ConversationPurpose.ROOM, ConversationPurpose.CHECK_RUN);
+
     private final ConversationRepository conversations;
     private final ConversationAccess access;
     private final MessagePages pages;
@@ -267,7 +270,7 @@ class ChatConversationQueries {
      */
     void markCheckReportsRead(CurrentUser user, Conversation conversation) {
         boolean room = conversation.purpose() == ConversationPurpose.ROOM;
-        if (conversation.purpose() != ConversationPurpose.CHECK && !room) {
+        if (!conversation.purpose().isCheck() && !room) {
             return;
         }
         for (CheckReportReads reads : checkReportReads) {
@@ -319,11 +322,11 @@ class ChatConversationQueries {
         PageRequest window = PageRequest.ofSize(size + 1);
         List<Conversation> rows;
         if (cursor == null) {
-            rows = conversations.findByUserIdAndPurposeNotAndDeletedAtIsNullAndHiddenAtIsNullOrderByUpdatedAtDescIdDesc(
-                user.id(), ConversationPurpose.ROOM, window);
+            rows = conversations.findByUserIdAndPurposeNotInAndDeletedAtIsNullAndHiddenAtIsNullOrderByUpdatedAtDescIdDesc(
+                user.id(), NOT_LISTED, window);
         } else {
             ConversationCursor from = ConversationCursor.decode(cursor);
-            rows = conversations.findPageAfter(user.id(), ConversationPurpose.ROOM, from.updatedAt(), from.id(), window);
+            rows = conversations.findPageAfter(user.id(), NOT_LISTED, from.updatedAt(), from.id(), window);
         }
         if (rows.size() <= size) {
             return new ConversationPage(rows, null);
