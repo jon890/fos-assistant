@@ -158,12 +158,18 @@ describe("GitHub 프로필 도구", () => {
     });
   }
 
-  test("GitHub 연결이 없으면 GitHub 도구는 fetch 없이 CAREER_GITHUB_NOT_CONFIGURED 이고 연결 확인은 성공한다", async () => {
+  test("GitHub 연결이 없으면 읽기는 fetch 없이 연결 넘기기, 갱신은 CAREER_GITHUB_NOT_CONFIGURED 이고 연결 확인은 성공한다", async () => {
     const { calls, tools } = connected({ github: false });
     const update = await tools.call("update_github_profile", { readme, ...reviewed });
     expect(parse(update).error.code).toBe("CAREER_GITHUB_NOT_CONFIGURED");
     const read = await tools.call("get_github_profile", {});
-    expect(parse(read).error.code).toBe("CAREER_GITHUB_NOT_CONFIGURED");
+    // 오류가 아닌 결과라 Hermes 의 연속 실패에 세지 않고, fos-ctx 가 탭 없이 Control Plane 에 알린다
+    expect(read.isError).toBeUndefined();
+    expect(parse(read)).toMatchObject({
+      status: "HUMAN_ACTION_REQUIRED",
+      handoff: { code: "CAREER_GITHUB_NOT_CONFIGURED", need: "connection" },
+    });
+    expect(parse(read).handoff.tab).toBeUndefined();
     const check = await tools.call("check_connection", {});
     expect(check.isError).toBeUndefined();
     expect(parse(check)).toEqual({ github: "not_configured" });
@@ -222,6 +228,14 @@ describe("GitHub 프로필 도구", () => {
         expect(calls.filter((call) => call.method !== "GET")).toHaveLength(0);
       }
     }
+  });
+
+  test("get_github_profile 은 GitHub 가 401 이면 연결 넘기기이고 결과에 token 이 없다", async () => {
+    const { tools } = connected({ githubStatus: 401 });
+    const result = await tools.call("get_github_profile", {});
+    expect(result.isError).toBeUndefined();
+    expect(parse(result).handoff).toEqual({ code: "CAREER_GITHUB_UNAUTHORIZED", need: "connection" });
+    expect(result.content[0].text).not.toContain(githubToken);
   });
 
   test("check_connection 은 GitHub 가 401 이면 CAREER_GITHUB_UNAUTHORIZED 다", async () => {

@@ -856,7 +856,7 @@ v0.21.5 의 `agent/tool_executor.py` 가 도구 하나를 실행하기 전에 `t
 | `tool.started` 의 `preview` | 주요 인자 하나의 값. 도구마다 정한 인자가 있고, 모르는 도구는 `query`, `text`, `command`, `path`, `name`, `prompt`, `code`, `goal` 중 처음 있는 인자다. 그것이 없으면 null 이다. 비밀값을 가리지 않고 `tool_preview_length` 로만 자른다 |
 | `tool.completed` 의 `preview` | 비밀값을 가리고 500자로 자른 결과. 외부 서비스의 글이 실린다 |
 | 모든 사건의 `run_id`, `timestamp` | 있다 |
-| 정책 hook 이 막은 호출 | 시작도 완료도 오지 않는다 |
+| 정책 hook 이 막은 호출 | 시작도 완료도 오지 않는다. Control Plane 이 막은 호출은 Control Plane 이 대신 줄을 넣는다([실행 추적의 막힌 도구 호출](../../docs/features/agent/run-trace/README.md#막힌-도구-호출)) |
 
 그 결과 글이 실행 기록과 화면에 남지 않게 Control Plane 이 붙은 서버의 도구 내용을 통째로 가린다([ADR-083](../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 도구 이름, 걸린 시간, 실패 여부만 남는다.

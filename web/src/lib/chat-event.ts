@@ -60,6 +60,7 @@ export type ChatEvent = {
   conversationId?: string | null;
   messageId?: number | null;
   executionId?: number | null;
+  /** `error` 사건의 오류 코드다. 도구 끝 사건이면 Control Plane 이 막아 실행하지 않은 호출일 때만 `blocked` 다 */
   code?: string | null;
   message?: string | null;
   phase?: "started" | "completed" | null;
