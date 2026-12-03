@@ -8,7 +8,7 @@ covers: `connectors/gmail/`
 
 코드는 [`connectors/gmail/`](../../../../connectors/gmail) 에 있다.
 이 문서는 도구와 정책, 보안, 연결 값의 수명, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [Gmail 플러그인 README](../../../../connectors/gmail/README.md) 가 갖는다.
-초기 결정은 [ADR-066](../../../../hermes/docs/adr/ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md), TypeScript 전환과 필터 권한은 [ADR-084](../../../../hermes/docs/adr/ADR-084-gmail-typescript-filters.md) 에 있다.
+초기 결정은 [ADR-066](../../../../connectors/gmail/docs/adr/ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md), TypeScript 전환과 필터 권한은 [ADR-084](../../../../connectors/gmail/docs/adr/ADR-084-gmail-typescript-filters.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
 ## 등록 칸

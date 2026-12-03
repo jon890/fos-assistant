@@ -4,7 +4,7 @@
 
 > **대체(2026-11-21, 사용자 결정, [ADR-146](ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md))**: 공고 추천과 공부 추천 실행기는 `CAREER_WORKSPACE_ROOT`(없으면 `/workspace/career`) 아래의 SQLite 와 `runs/` 를 쓴다. 작업본 위치와 동기화 조항은 그 스킬을 지우는 단계에서 대체된다.
 
-> **대체(2026-12-02, 사용자 결정, [커리어 근거 설계](../../../docs/features/connectors/career-evidence/design.md))**: 프로젝트 근거 위치 `CAREER_EVIDENCE_DIR` 조항은 쓰지 않는다. 근거는 사용자가 대화로 준 문서를 `career-evidence` 스킬이 `<작업 폴더>/evidence` 에 두고, 실행기는 그 자리만 낸다.
+> **대체(2026-12-02, 사용자 결정, [커리어 근거 설계](../../../../docs/features/connectors/career-evidence/design.md))**: 프로젝트 근거 위치 `CAREER_EVIDENCE_DIR` 조항은 쓰지 않는다. 근거는 사용자가 대화로 준 문서를 `career-evidence` 스킬이 `<작업 폴더>/evidence` 에 두고, 실행기는 그 자리만 낸다.
 
 - **status**: `accepted`
 - **대체된 부분**: 연결값(`CAREER_BACKEND_URL`, `CAREER_BACKEND_TOKEN`)은 [ADR-146](ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md) 이 커리어 Backend 를 걷어 내며, 작업본 위치의 기본값과 홈서버 동기화 조항은 [ADR-148](ADR-148-지원-준비는-비서의-셸-실행-공간에서-하고-작업본-동기화와-노트북-전용-스킬을-두지-않는다.md) 이 작업본 동기화를 없애며 대체했다. 실행기가 `scripts/` 원본을 번들해 부르고 `.env` 를 읽지 않는 결정은 그대로다.

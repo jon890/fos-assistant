@@ -4,7 +4,7 @@
 - **decision-type**: `architecture`
 - **areas**: `data`
 - Date: 2026-12-02
-- **현재 규칙의 원본**: 테이블은 [`career-store/ddl.ts`](../../../connectors/career/scripts/lib/career-store/ddl.ts) 의 `company_evidence` 와 `position_exclusions`, 제외 규칙을 바꾸는 순서는 [`positions/service.ts`](../../../connectors/career/scripts/lib/career-store/positions/service.ts) 와 [`positions/repository.ts`](../../../connectors/career/scripts/lib/career-store/positions/repository.ts) 의 `lockExclusions`, 수집 전에 규칙을 읽는 곳은 [`collect_live_postings.ts`](../../../connectors/career/scripts/position-recommender/collect_live_postings.ts), 사람이 고치는 방법은 [`career-connector/SKILL.md`](../../../connectors/career/plugin/agent-skills/career-connector/SKILL.md) 의 "자리" 표가 갖는다
+- **현재 규칙의 원본**: 테이블은 [`career-store/ddl.ts`](../../scripts/lib/career-store/ddl.ts) 의 `company_evidence` 와 `position_exclusions`, 제외 규칙을 바꾸는 순서는 [`positions/service.ts`](../../scripts/lib/career-store/positions/service.ts) 와 [`positions/repository.ts`](../../scripts/lib/career-store/positions/repository.ts) 의 `lockExclusions`, 수집 전에 규칙을 읽는 곳은 [`collect_live_postings.ts`](../../scripts/position-recommender/collect_live_postings.ts), 사람이 고치는 방법은 [`career-connector/SKILL.md`](../../plugin/agent-skills/career-connector/SKILL.md) 의 "자리" 표가 갖는다
 - **결정**:
   - 회사 근거는 `company_evidence`, 개인 공고 제외 규칙은 `position_exclusions` 테이블 하나가 원본이다. 파일로 따로 두지 않는다. 지금 두 테이블은 작업 폴더의 SQLite 저장소에 있다([ADR-146](ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md)).
   - 수집기는 외부 소스에 요청하기 전에 저장소에서 제외 규칙을 읽는다. 회사 근거는 회사 tier 실행 단위로 저장소에 저장한다.

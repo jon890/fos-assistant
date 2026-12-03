@@ -3,12 +3,12 @@
 - **status**: `accepted`
 - Date: 2026-10-07
 - 바뀐 부분: 연결 칸의 CDP 주소와 CDP 주소마다의 작업 잠금은 [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 가 바꿨다. 커넥터는 바인딩 주인의 「내 브라우저」 에 Control Plane 중계로 붙고, 잠금은 블로그 아이디마다 하나다
-- 바뀐 부분: 임시저장 글을 읽는 도구 둘을 더하고 문체를 사용자의 Memory 에 두는 것은 [ADR-20261009 / naver-blog-primitives](../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 가 정한다
+- 바뀐 부분: 임시저장 글을 읽는 도구 둘을 더하고 문체를 사용자의 Memory 에 두는 것은 [ADR-20261009 / naver-blog-primitives](../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 가 정한다
 - **결정**: 네이버 블로그 임시저장을 범용 커넥터 `naver-blog` 로 만든다. 블로그 전용 profile 과 전용 에이전트를 두지 않고, 사용자가 연결을 자기 에이전트에 붙인다([ADR-083](ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 
   | 항목 | 정한 것 |
   | --- | --- |
-  | 자리 | `hermes/connectors/naver-blog/`. TypeScript 묶음 파일을 Bun 으로 실행한다([ADR-084](../../hermes/docs/adr/ADR-084-gmail-typescript-filters.md) 와 같은 방식) |
+  | 자리 | `hermes/connectors/naver-blog/`. TypeScript 묶음 파일을 Bun 으로 실행한다([ADR-084](../../connectors/gmail/docs/adr/ADR-084-gmail-typescript-filters.md) 와 같은 방식) |
   | 계정에 닿는 길 | 사용자가 로그인해 둔 Chrome 의 원격 디버깅(CDP) 주소와 블로그 아이디를 연결 칸으로 받는다. 네이버 비밀번호와 쿠키는 받지 않는다. CDP 주소는 그 브라우저를 조작하는 권한이라 비밀 칸이다 |
   | 운영 값 | 없다. `operator_env` 와 `operator_secrets` 를 두지 않는다 |
   | 사진 | 대화에 첨부한 사진만 쓴다. 에이전트가 사진을 본다(2026-10-09 부터 이번 메시지의 사진은 실행 입력에 실리고, 지난 메시지의 사진만 `vision_analyze` 로 읽는다. [ADR-20261009 / native-image-input](../../backend/docs/adr/ADR-20261009-native-image-input.md)). 올릴 때는 커넥터가 파일을 읽어 바이트를 CDP 로 편집기의 파일 입력에 넣는다. 사진 저장소(S3)와 아이폰 업로드 경로는 두지 않는다 |

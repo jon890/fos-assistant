@@ -7,7 +7,7 @@
 
 ### 부분 대체
 
-[ADR-084](ADR-084-gmail-typescript-filters.md) 의 실행 파일 커밋 결정과 커밋 파일 대조 검사를 대체한다. 서버 언어와 실행 방식, 자격 증명과 승인 정책은 바꾸지 않는다.
+[ADR-084](../../../connectors/gmail/docs/adr/ADR-084-gmail-typescript-filters.md) 의 실행 파일 커밋 결정과 커밋 파일 대조 검사를 대체한다. 서버 언어와 실행 방식, 자격 증명과 승인 정책은 바꾸지 않는다.
 
 ### 검사와 배포 계약
 

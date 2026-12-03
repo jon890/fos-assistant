@@ -8,7 +8,16 @@ import test from "node:test";
 const REPO_ROOT = join(import.meta.dirname, "../../");
 
 /** ADR 을 두는 디렉터리다. 둘 곳의 규칙은 `docs/adr/INDEX.md` 「둘 곳」 이 갖는다. */
-const ADR_DIRECTORIES = ["docs/adr", "backend/docs/adr", "web/docs/adr", "hermes/docs/adr"];
+const ADR_DIRECTORIES = [
+  "docs/adr",
+  "backend/docs/adr",
+  "web/docs/adr",
+  "hermes/docs/adr",
+  "connectors/career/docs/adr",
+  "connectors/gmail/docs/adr",
+  "connectors/naver-blog/docs/adr",
+  "connectors/tossinvest/docs/adr",
+];
 const ROOT_DIRECTORY = "docs/adr";
 
 export interface IndexRow {

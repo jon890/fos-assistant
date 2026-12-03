@@ -8,7 +8,7 @@ covers: `connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-eval/cont
 
 코드는 [`connectors/naver-blog/`](../../../../connectors/naver-blog) 에 있다.
 이 문서는 도구와 정책, 초안의 모양, 임시저장 글 읽기와 덮어쓰기, 보안, 설정 안내, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [네이버 블로그 플러그인 README](../../../../connectors/naver-blog/README.md) 가 갖는다.
-결정과 근거는 [ADR-20261007 / naver-blog-connector](../../../adr/ADR-20261007-naver-blog-connector.md), [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md), [ADR-20261009 / naver-blog-overwrite](../../../../hermes/docs/adr/ADR-20261009-naver-blog-overwrite.md) 에 있다.
+결정과 근거는 [ADR-20261007 / naver-blog-connector](../../../adr/ADR-20261007-naver-blog-connector.md), [ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md), [ADR-20261009 / naver-blog-overwrite](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-overwrite.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
 **발행하지 않는다.** 글은 임시저장 상태로 남고, 공개는 사용자가 네이버에서 직접 한다.
@@ -111,7 +111,7 @@ MCP 서버 이름은 `naver-blog` 다.
 ## 임시저장 글 읽기
 
 두 도구 모두 그 블로그의 글쓰기 화면을 새 탭에 열고, 끝나면 그 탭만 닫는다. 같은 블로그에 살아 있는 저장 작업이 있으면 탭을 열지 않고 `NAVER_BLOG_BUSY` 다. 읽기는 잠금을 잡지 않는다.
-한 번의 읽기는 2분이 지나면 멈춘다. 근거와 실측한 편집기 동작은 [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 가 갖는다.
+한 번의 읽기는 2분이 지나면 멈춘다. 근거와 실측한 편집기 동작은 [ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 가 갖는다.
 
 「작성 중인 글이 있습니다」 알림은 닫지 않는다. `list_drafts` 는 그 알림이 있어도 읽고, `read_draft` 는 글을 불러오지 않고 `NAVER_BLOG_EDITOR_IN_USE` 로 멈춘다.
 알림이 없어도 새 탭의 편집기 제목이나 글 문단에 글자가 있거나, 사진처럼 글이 아닌 구성요소가 있거나, 문서 번호가 목록에 있는 글 번호이면 같은 코드로 멈춘다. 모르는 구성요소 종류는 편집기 모양 오류로 처리한다.
@@ -200,7 +200,7 @@ MCP 서버 이름은 `naver-blog` 다.
 
 ## 임시저장 글 덮어쓰기
 
-`read_draft` 로 읽은 글을 고쳐 같은 글에 저장한다. 근거는 [ADR-20261009 / naver-blog-overwrite](../../../../hermes/docs/adr/ADR-20261009-naver-blog-overwrite.md) 가 갖는다.
+`read_draft` 로 읽은 글을 고쳐 같은 글에 저장한다. 근거는 [ADR-20261009 / naver-blog-overwrite](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-overwrite.md) 가 갖는다.
 
 ### 고친 글의 모양
 
@@ -581,7 +581,7 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 
 ### 읽기 부작용 확인
 
-`read_draft` 가 사용자의 다른 글과 자동저장본을 바꾸는지 확인하는 절차다. [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 의 위험도 판단이 이 결과를 근거로 삼는다.
+`read_draft` 가 사용자의 다른 글과 자동저장본을 바꾸는지 확인하는 절차다. [ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 의 위험도 판단이 이 결과를 근거로 삼는다.
 소유자가 승인한 자기 계정에서만 하고, 발행하지 않는다. 로그인과 캡차는 사람이 하고 우회하지 않는다. 결과에는 계정, 주소, 글 원문을 적지 않고 아래 관측값만 적는다.
 
 준비:
@@ -606,7 +606,7 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 - 1 과 3 에서 목록 수와 A 의 내용이 그대로이고, 4 와 5 에서 B 의 미저장 문장과 저장본이 그대로이면 「자동저장은 돌지만 사용자 글을 바꾸지 않는다」 로 적는다. 승인 경계를 낮출지는 그 기록을 근거로 따로 정한다
 - 어느 단계에서든 A 나 B 의 내용, 미저장 문장, 다른 글의 자동저장본이 바뀌면 그 단계를 적고 승인 경계를 유지한다. 읽기를 막을 조건을 플러그인에 더할지 정한다
 - 2 의 알림이 매번 뜨면 연속 읽기는 사용자가 알림을 정리해야만 된다. 그 안내를 스킬에 둘지 정한다
-- 4 에서 읽기가 멈추면 오류 코드와 함께 서버 표준 오류의 진단 줄(알림 종류, 열기 진단의 사유)을 적는다. 2026-11-10 에는 `NAVER_BLOG_EDITOR_IN_USE` 가 아닌 `NAVER_BLOG_UNAVAILABLE` 이 났고 원인을 가르지 못했다([ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md))
+- 4 에서 읽기가 멈추면 오류 코드와 함께 서버 표준 오류의 진단 줄(알림 종류, 열기 진단의 사유)을 적는다. 2026-11-10 에는 `NAVER_BLOG_EDITOR_IN_USE` 가 아닌 `NAVER_BLOG_UNAVAILABLE` 이 났고 원인을 특정하지 못했다([ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md))
 
 실측할 때 「내 브라우저」 화면의 한계:
 

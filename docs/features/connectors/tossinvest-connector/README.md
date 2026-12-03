@@ -8,7 +8,7 @@ covers: `connectors/tossinvest/`
 
 코드는 [`connectors/tossinvest/`](../../../../connectors/tossinvest) 에 있다.
 이 문서는 도구와 정책, 보안, 연결 유지, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [토스증권 플러그인 README](../../../../connectors/tossinvest/README.md) 가 갖는다.
-결정은 [ADR-20261008 / tossinvest-connector](../../../../hermes/docs/adr/ADR-20261008-tossinvest-connector.md) 에 있다.
+결정은 [ADR-20261008 / tossinvest-connector](../../../../connectors/tossinvest/docs/adr/ADR-20261008-tossinvest-connector.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
 서비스는 [토스증권 공식 사이트](https://www.tossinvest.com/) 에 있다. API 설정 근거는 [토스증권 개발자 문서](https://developers.tossinvest.com/)다.
