@@ -11,6 +11,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
@@ -192,8 +193,8 @@ class McpKnowledgeToolTest {
             .hasSize(2)
             .allMatch(memory -> memory.status() == MemoryStatus.PROPOSED)
             .filteredOn(memory -> memory.retrieval() == MemoryRetrieval.ARCHIVE)
-            .extracting(knowledge::proposedDocumentTarget)
-            .containsExactly(currentId);
+            .extracting(knowledge::proposalOf)
+            .containsExactly(new KnowledgeProposal(KnowledgeProposal.Kind.ARCHIVE, currentId));
         assertThat(memoryService.proposalsOf(owner)).isEmpty();
         assertThat(memories.findById(currentId).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
     }

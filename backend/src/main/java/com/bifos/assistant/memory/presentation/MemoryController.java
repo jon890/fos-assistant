@@ -51,7 +51,7 @@ public class MemoryController {
         List<Memory> readable = memories.readableBy(user);
         Map<Long, MemorySource> bySource = sources.of(user, readable);
         return readable.stream()
-            .map(memory -> MemoryView.from(memory, omitted.contains(memory.id()), bySource.get(memory.id()), knowledge.proposedDocumentTarget(memory)))
+            .map(memory -> MemoryView.from(memory, omitted.contains(memory.id()), bySource.get(memory.id()), knowledge.proposalOf(memory)))
             .toList();
     }
 

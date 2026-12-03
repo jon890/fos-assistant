@@ -4,6 +4,7 @@ import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
+import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
@@ -108,14 +109,33 @@ public class KnowledgeDocuments {
     }
 
 
-    /** 화면에서 검토하는 지식 제안이 대신할 문서의 번호다. */
-    public Long proposedDocumentTarget(Memory proposal) {
+    /** 제안이 만들어진 때 대상이 이미 보관돼 있었다면 보관 상태를 유지하는 수정 제안이다. */
+    public KnowledgeProposal proposalOf(Memory proposal) {
         if (proposal.entryType() != MemoryEntryType.DOCUMENT || proposal.status() != MemoryStatus.PROPOSED) {
             return null;
         }
-        return captures.findFirstByMemoryIdAndKindOrderByIdDesc(proposal.id(), MemoryCaptureKind.PROPOSED)
-            .flatMap(capture -> capture.replacedMemoryIds().stream().findFirst())
-            .orElse(null);
+        Optional<MemoryCapture> capture = captures.findFirstByMemoryIdAndKindOrderByIdDesc(proposal.id(), MemoryCaptureKind.PROPOSED)
+            .filter(row -> !row.replacedMemoryIds().isEmpty());
+        if (capture.isEmpty()) {
+            return new KnowledgeProposal(KnowledgeProposal.Kind.NEW, null);
+        }
+        MemoryCapture row = capture.get();
+        Long targetId = row.replacedMemoryIds().getFirst();
+        boolean archive = isArchiveProposal(proposal, targetId, row.baseRevision());
+        return new KnowledgeProposal(archive ? KnowledgeProposal.Kind.ARCHIVE : KnowledgeProposal.Kind.UPDATE, targetId);
+    }
+
+
+    private boolean isArchiveProposal(Memory proposal, Long targetId, Integer baseRevision) {
+        if (proposal.retrieval() != MemoryRetrieval.ARCHIVE || baseRevision == null) {
+            return false;
+        }
+        // 대상이 사라졌거나 버전이 바뀌면 화면에는 공통 동작인 문서 대체를 안내한다.
+        return memories.findById(targetId)
+            .filter(target -> Objects.equals(target.ownerUserId(), proposal.ownerUserId()))
+            .filter(target -> target.supersededByMemoryId() == null && target.revision() == baseRevision)
+            .filter(target -> target.retrieval() != MemoryRetrieval.ARCHIVE)
+            .isPresent();
     }
 
 

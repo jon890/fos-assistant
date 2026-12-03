@@ -1,12 +1,11 @@
 package com.bifos.assistant.memory.presentation;
 
+import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.application.dto.MemorySource;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -67,11 +66,7 @@ public final class MemoryDtos {
         }
 
 
-        static MemoryView from(Memory memory, boolean omittedFromContext, MemorySource source, Long proposedDocumentTargetId) {
-            String proposal = null;
-            if (memory.entryType() == MemoryEntryType.DOCUMENT && memory.status() == MemoryStatus.PROPOSED) {
-                proposal = memory.retrieval() == MemoryRetrieval.ARCHIVE ? "ARCHIVE" : proposedDocumentTargetId == null ? "NEW" : "UPDATE";
-            }
+        static MemoryView from(Memory memory, boolean omittedFromContext, MemorySource source, KnowledgeProposal proposal) {
             return new MemoryView(
                 memory.id(),
                 memory.scope().name(),
@@ -91,8 +86,8 @@ public final class MemoryDtos {
                 source != null && source.agentDeleted(),
                 memory.archivable(),
                 !memory.readable(),
-                proposal,
-                proposedDocumentTargetId);
+                proposal == null ? null : proposal.kind().name(),
+                proposal == null ? null : proposal.targetId());
         }
     }
 
