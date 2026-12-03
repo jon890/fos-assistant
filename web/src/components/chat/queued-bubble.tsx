@@ -6,7 +6,7 @@ import { TooltipButton } from "@/components/ui/tooltip-button";
 import type { QueuedItem } from "./queued-bubbles";
 import { queuedKey } from "./queued-bubbles";
 import { BubbleStatus, UserBubbleBox, UserBubbleText } from "./user-bubble";
-import { ReplyPreview } from "./reply-box";
+import { CardQuote } from "./card-quote";
 import type { ReplyQuote } from "./ask-replies";
 
 /** 대화 맨 아래 대기 말풍선이 받는 값이다 */
@@ -56,19 +56,11 @@ export function QueuedBubbles({
           data-queued-id={item.id}
           className="group/bubble relative flex w-full min-w-0 flex-col items-end"
         >
-          {quotes?.get(item.id) ? (
-            <ReplyPreview
-              reply={quotes.get(item.id)!.view}
-              conversationId={conversationId}
-              onJump={
-                onJump
-                  ? (messageId) =>
-                      onJump(messageId, quotes.get(item.id)!.askIndex)
-                  : undefined
-              }
-              className="mb-1 max-w-[70%]"
-            />
-          ) : null}
+          <CardQuote
+            quote={quotes?.get(item.id)}
+            conversationId={conversationId}
+            onJump={onJump}
+          />
           <div className="flex w-full items-center justify-end gap-1">
             {item.read ? null : (
               <TooltipButton

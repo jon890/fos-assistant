@@ -42,6 +42,7 @@ import { useReplyMenu } from "./reply-menu";
 import type { MemoryUse } from "@/lib/memory-use-api";
 import { sameRowProps } from "./row-memo";
 import type { ReplyQuote } from "./ask-replies";
+import { CardQuote } from "./card-quote";
 
 /**
  * 메시지 한 줄이다. 긴 대화에서 답을 받는 동안 목록이 자주 다시 그려지므로, 넘겨받은 값이 그대로면 이 줄은 다시 그리지 않는다.
@@ -93,17 +94,12 @@ function MessageBubbleRow({
   onVersionChange?(slotId: number, index: number): void;
   canRegenerate?: boolean;
   onRegenerate?(): void;
-  /** 이 답의 선택 카드에 답할 수 있을 때만 준다. `answerReplyTo` 와 함께 부른다(open-ask-cards 설계) */
+  /** 선택 카드 값이다(`useListAskCards`). 답할 수 있을 때만 `onAnswer` 를 주고 `answerReplyTo`(지난 카드면 이 답 번호)와 부른다 */
   onAnswer?(text: string, replyTo: number | null): void;
-  /** 지난 카드면 이 답의 번호, 마지막 카드면 null 이다 */
   answerReplyTo?: number | null;
-  /** 이 답의 카드의 답함을 찾을 내 글이다(`askReplies`) */
   askReplies?: string[];
-  /** 이 답의 카드가 닫히는 서버 시각이다 */
   askOpenUntil?: number | null;
-  /** 답장 상자 대신 그릴 선택 카드 인용 상자다(open-ask-cards 스펙 REQ8) */
   replyQuote?: ReplyQuote;
-  /** 합친 행의 나눈 말풍선마다 선택 카드 인용 상자다 */
   bubbleQuotes?: (ReplyQuote | null)[];
   /** 답 아래 결과물 줄을 누르면 옆 패널에 그 파일을 연다 */
   onOpenArtifact?(messageId: Turn["id"], path: string, name: string): void;
@@ -168,19 +164,7 @@ function MessageBubbleRow({
       skillCommandChip && !turn.delegatedTo
         ? parseSkillCommand(bubbles[0].text)
         : null;
-    const quoteBox = (quote: ReplyQuote | null | undefined) =>
-      quote ? (
-        <ReplyPreview
-          reply={quote.view}
-          conversationId={conversationId}
-          onJump={
-            onJump
-              ? (messageId) => onJump(messageId, quote.askIndex)
-              : undefined
-          }
-          className="mb-1 max-w-[70%]"
-        />
-      ) : null;
+    const quoteAt = { conversationId, onJump };
     const rendered = bubbles.map((bubble, index) => {
       const last = index === bubbles.length - 1;
       const box = (
@@ -226,16 +210,9 @@ function MessageBubbleRow({
           ) : null}
         </UserBubbleBox>
       );
-      if (!split)
-        return (
-          <Fragment key="whole">
-            {quoteBox(bubbleQuotes?.[index])}
-            {box}
-          </Fragment>
-        );
-      // 경계로 나눈 말풍선은 저마다 복사와 답장 단추를 둔다. 복사는 그 말풍선의 글, 답장은 행 전체다(설계 DECISION8).
-      // 지난 선택 카드의 답인 말풍선은 저마다 인용 상자를 위에 둔다(open-ask-cards 스펙 REQ7).
-      const quote = quoteBox(bubbleQuotes?.[index]);
+      if (!split) return <Fragment key="whole">{box}</Fragment>;
+      // 경계로 나눈 말풍선은 저마다 복사와 답장 단추, 카드 답이면 인용 상자를 둔다. 복사는 그 말풍선의 글, 답장은 행 전체다(설계 DECISION8).
+      const quote = bubbleQuotes?.[index];
       return (
         <div
           key={bubble.pendingId ?? index}
@@ -244,7 +221,7 @@ function MessageBubbleRow({
             quote && "flex-col items-end",
           )}
         >
-          {quote}
+          <CardQuote quote={quote} {...quoteAt} />
           {box}
           {canReply ? (
             <UserBubbleActions
@@ -274,8 +251,8 @@ function MessageBubbleRow({
         tabIndex={0}
         data-message-id={turn.id}
       >
-        {replyQuote ? (
-          quoteBox(replyQuote)
+        {replyQuote || (!split && bubbleQuotes?.[0]) ? (
+          <CardQuote quote={replyQuote ?? bubbleQuotes?.[0]} {...quoteAt} />
         ) : turn.reply ? (
           <ReplyPreview
             reply={turn.reply}
