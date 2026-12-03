@@ -135,6 +135,11 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     link = _appearance_or_none(connector_id, "link", lambda: _connector_link(declared.get("link")))
     readme_url = _appearance_or_none(connector_id, "readme_url", lambda: _connector_link(declared.get("readme_url")))
     link_kind = "project" if declared.get("link_kind") == "project" else "service"
+    # 등급은 `stable` 만 안정이다. 없거나 그 밖의 값은 실험이고, 틀린 값 하나로 플러그인을 빼지 않는다
+    # (docs/features/connectors/connector-tiers/design.md 의 DECISION2).
+    tier = "stable" if declared.get("tier") == "stable" else "experimental"
+    if declared.get("tier", "experimental") != tier:
+        logger.warning("dashboard-profile-api: 플러그인 %r 의 tier 칸을 실험으로 읽었다", connector_id)
     release = _release_fields(lambda name, read: _appearance_or_none(connector_id, name, read), manifests, root, declared)
     fields = _connector_fields(declared.get("fields"))
     # 표준 플러그인에는 확인 도구가 없다. 연결 확인은 그 서버가 낸 도구 목록으로 한다.
@@ -279,6 +284,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "link": link,
         "readme_url": readme_url,
         "link_kind": link_kind,
+        "tier": tier,
         **release,
         "fields": fields,
         "verify": None if standard else {"tool": verify["tool"]},
@@ -366,6 +372,8 @@ def _connector_catalog_response(include_standard: bool = False):
         [{"id": manifest["id"], "schema": manifest["schema"], "title": manifest["title"],
           "description": manifest["description"], "icon": manifest["icon"], "link": manifest["link"],
           "readme_url": manifest["readme_url"], "link_kind": manifest["link_kind"],
+          # 등급은 늘 낸다. 이 칸을 모르는 옛 Control Plane 은 읽지 않는다(rule-66).
+          "tier": manifest["tier"],
           "fields": manifest["fields"], "verify": manifest["verify"], "mcp_server": manifest["mcp_server"],
           "owner_browser": manifest["owner_browser_env"] is not None, "transport": manifest["transport"],
           "owner_browser_login_url": manifest["owner_browser_login_url"],
