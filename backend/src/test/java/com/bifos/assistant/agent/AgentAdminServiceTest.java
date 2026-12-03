@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -149,7 +150,7 @@ class AgentAdminServiceTest {
         service.update("dad", privateUpdate("next@example.com"));
 
         assertThat(agent.ownerUserId()).isEqualTo(2L);
-        verify(lifecycle).rewriteSandboxForOwner(argThat(changed -> changed.ownerUserId().equals(2L)));
+        verify(lifecycle).rewriteSandboxForOwner(argThat(changed -> changed.ownerUserId().equals(2L)), eq("u1"));
         verify(agents).save(agent);
     }
 
@@ -195,7 +196,7 @@ class AgentAdminServiceTest {
         assertThat(saved.enabled()).isFalse();
         assertThat(saved.ownerUserId()).isEqualTo(1L);
         verify(agents).save(agent);
-        verify(lifecycle, never()).rewriteSandboxForOwner(any(Agent.class));
+        verify(lifecycle, never()).rewriteSandboxForOwner(any(Agent.class), any());
     }
 
 

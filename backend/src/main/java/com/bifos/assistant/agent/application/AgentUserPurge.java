@@ -52,8 +52,9 @@ public class AgentUserPurge {
             .filter(agent -> agent.visibility() == AgentVisibility.GROUP)
             .toList();
         for (Agent agent : shared) {
+            String previousSandboxOwner = agent.sandboxOwner();
             agent.changeAccess(agent.enabled(), AgentVisibility.GROUP, newOwnerId);
-            lifecycle.rewriteSandboxForOwner(agent);
+            lifecycle.rewriteSandboxForOwner(agent, previousSandboxOwner);
             agents.save(agent);
         }
         return shared.size();

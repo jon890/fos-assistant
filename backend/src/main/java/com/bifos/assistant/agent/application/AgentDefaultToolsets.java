@@ -83,6 +83,11 @@ public class AgentDefaultToolsets {
     /**
      * 지금 켜진 도구에 기본 도구를 더해 쓴다.
      *
+     * <p>에이전트 행을 잠그지 않고 Hermes 에서 읽고 쓴다. 만든 직후 이 쓰기가 끝나기 전에 주인이 도구 화면에서 저장하면 그 저장을
+     * 덮을 수 있다(rule-68). 더하는 도구는 운영 설정의 기본 도구와 지금 켜진 도구뿐이고 등급 판정({@link #allowedFor})을 거치므로
+     * 권한 경계는 넘지 않는다. 주인이 다시 저장하면 바로잡힌다. 잠그면 Hermes 를 기다리는 동안 만들기 직후의 다른 저장도 같이
+     * 기다리게 되어 잠그지 않는다.
+     *
      * @return Hermes 에 쓴 목록. 쓸 것이 없었거나 쓰지 못했으면 빈 목록이다
      */
     public List<String> apply(Agent agent, List<String> defaults) {
@@ -162,6 +167,21 @@ public class AgentDefaultToolsets {
      * @throws ApiException 정책 밖 거절이 아닌 실패. 아무것도 바꾸지 않았다
      */
     public SandboxReapplyOutcome reapplySandbox(Agent agent, boolean mayRemoveShell) {
+        return reapplySandbox(agent, mayRemoveShell, agent.sandboxOwner());
+    }
+
+
+    /**
+     * {@link #reapplySandbox(Agent, boolean)} 와 같되 실행 공간 주인 키를 정해 준다. 셸을 끄지 않는다.
+     *
+     * <p>되돌려진 주인 바꾸기가 Hermes 를 옛 주인의 공간으로 돌릴 때 쓴다. 엔티티는 되돌려지지 않아 새 주인 키를 갖고 있다.
+     */
+    public SandboxReapplyOutcome reapplySandboxAs(Agent agent, String sandboxOwner) {
+        return reapplySandbox(agent, false, sandboxOwner);
+    }
+
+
+    private SandboxReapplyOutcome reapplySandbox(Agent agent, boolean mayRemoveShell, String sandboxOwner) {
         List<String> enabled = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
         if (!AgentToolPolicy.hasSandboxToolset(enabled)) {
             return SandboxReapplyOutcome.NOT_NEEDED;
@@ -179,7 +199,7 @@ public class AgentDefaultToolsets {
             return removeShell(agent, desired, "그룹 공개 에이전트의 실행 공간이 주인 공간이라");
         }
         try {
-            toolsets.writeApiServerInSandbox(agent.hermesProfile(), List.copyOf(desired), agent.sandboxOwner());
+            toolsets.writeApiServerInSandbox(agent.hermesProfile(), List.copyOf(desired), sandboxOwner);
             return SandboxReapplyOutcome.REWRITTEN;
         } catch (HermesRequestRejected rejected) {
             if (!rejected.profileUnlisted()) {

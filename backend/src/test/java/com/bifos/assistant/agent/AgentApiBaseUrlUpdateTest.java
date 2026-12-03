@@ -9,7 +9,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -31,6 +33,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.application.port.ProfileProvisioning;
 import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
+import com.bifos.assistant.hermes.application.port.HermesProfileRunGate;
 import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
@@ -50,10 +53,14 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.mockito.InOrder;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
 
@@ -67,6 +74,7 @@ class AgentApiBaseUrlUpdateTest {
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final HermesToolsetClient hermesToolsets = mock(HermesToolsetClient.class);
     private final AgentEndpointProbe endpointProbe = mock(AgentEndpointProbe.class);
+    private final HermesProfileRunGate runGate = mock(HermesProfileRunGate.class);
 
     /** 그룹 공개 검사는 실제 서비스가 한다. 도구 목록을 읽는 대역만 이 테스트가 정한다. */
     private final AgentLifecycleService lifecycle = new AgentLifecycleService(
@@ -88,6 +96,7 @@ class AgentApiBaseUrlUpdateTest {
             mock(AgentConnectorBindings.class),
             mock(BackgroundTasks.class),
             mock(PeopleProperties.class)),
+        runGate,
         mock(TransactionTemplate.class),
         Clock.systemUTC());
 
@@ -121,6 +130,16 @@ class AgentApiBaseUrlUpdateTest {
         when(agents.findByCode("dad")).thenReturn(Optional.of(agent));
         when(agents.findByCodeForUpdate("dad")).thenAnswer(call -> Optional.of(agent));
         when(agents.save(any(Agent.class))).thenAnswer(call -> call.getArgument(0));
+        // 운영에서는 관리 요청의 트랜잭션이 연다. 끝나는 때는 각 테스트가 complete 로 정한다
+        TransactionSynchronizationManager.initSynchronization();
+    }
+
+
+    @AfterEach
+    void clearSynchronization() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
 
@@ -368,6 +387,86 @@ class AgentApiBaseUrlUpdateTest {
 
 
     @Test
+    @DisplayName("주인 바꾸기는 Hermes 를 쓰기 전에 그 profile 의 새 실행을 막고 커밋한 뒤에 푼다")
+    void blocksRunsUntilOwnerChangeCommits() {
+        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
+        AppUser next = owner(2L);
+        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
+        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
+
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+
+        InOrder order = inOrder(runGate, hermesToolsets);
+        order.verify(runGate).close("dad");
+        order.verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u2");
+        verify(runGate, never()).open(anyString());
+
+        complete(TransactionSynchronization.STATUS_COMMITTED);
+
+        verify(runGate).open("dad");
+        verify(hermesToolsets, never()).writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
+    }
+
+
+    @Test
+    @DisplayName("주인 바꾸기를 커밋하지 못하면 옛 주인의 실행 공간으로 다시 저장한 뒤 실행을 푼다")
+    void restoresPreviousOwnerSandboxWhenCommitFails() {
+        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
+        AppUser next = owner(2L);
+        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
+        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
+
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+
+        InOrder order = inOrder(runGate, hermesToolsets);
+        order.verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u2");
+        order.verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u1");
+        order.verify(runGate).open("dad");
+    }
+
+
+    @Test
+    @DisplayName("옛 주인의 실행 공간으로 되돌리지 못하면 그 profile 의 실행을 막은 채 둔다")
+    void keepsRunsBlockedWhenRestoreFails() {
+        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
+        AppUser next = owner(2L);
+        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
+        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
+        doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"))
+            .when(hermesToolsets)
+            .writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
+
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+
+        verify(runGate).close("dad");
+        verify(runGate, never()).open(anyString());
+    }
+
+
+    @Test
+    @DisplayName("Hermes 쓰기가 실패해 되돌려진 주인 바꾸기도 옛 주인 키로 다시 저장하고 실행을 푼다")
+    void reopensRunsWhenSandboxWriteFails() {
+        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
+        AppUser next = owner(2L);
+        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
+        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
+        doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"))
+            .when(hermesToolsets)
+            .writeApiServerInSandbox(anyString(), anyList(), eq("u2"));
+
+        assertThatThrownBy(() -> controller.update(
+            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null)))
+                .isInstanceOf(ApiException.class);
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+
+        verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u1");
+        verify(runGate).open("dad");
+    }
+
+
+    @Test
     @DisplayName("셸 도구가 꺼진 에이전트는 주인을 바꿔 저장한다")
     void changesOwnerWhenShellToolsetsOff() {
         agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
@@ -393,6 +492,14 @@ class AgentApiBaseUrlUpdateTest {
         controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
 
         assertThat(agent.ownerUserId()).isEqualTo(2L);
+    }
+
+
+    /** 관리 요청의 트랜잭션이 끝난 것처럼 등록된 동기화를 부른다. */
+    private static void complete(int status) {
+        List<TransactionSynchronization> registered = TransactionSynchronizationManager.getSynchronizations();
+        TransactionSynchronizationManager.clearSynchronization();
+        registered.forEach(sync -> sync.afterCompletion(status));
     }
 
 

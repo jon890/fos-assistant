@@ -15,6 +15,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.hermes.application.port.HermesProfileRunGate;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -28,6 +29,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -73,6 +76,7 @@ public class AgentLifecycleService {
     private final AgentConnectorBindings connectorBindings;
     private final AgentConnectorDetacher connectorDetacher;
     private final AgentDefaultToolsets defaultToolsets;
+    private final HermesProfileRunGate runGate;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -313,12 +317,42 @@ public class AgentLifecycleService {
      * 설정(스크립트 스킬의 마운트 포함)을 새 주인 키로 다시 쓴다. 실행 공간 도구가 꺼져 있으면 아무것도 하지 않는다. 사진 첨부는
      * 실행 때 주인 키로 고르므로 다음 실행부터 새 주인의 것만 붙는다.
      *
+     * <p>Hermes 를 먼저 쓰고 데이터베이스를 나중에 커밋한다. 그 사이 옛 주인이 새 주인의 공간을 보는 실행을 시작하지 못하게 트랜잭션이
+     * 끝날 때까지 그 profile 의 새 실행을 막는다. 커밋하지 못하면 옛 주인 키로 다시 저장한 뒤 푼다. 되돌리기마저 실패하면 막은 채로
+     * 두고 오류 로그를 남긴다. 그 에이전트는 Control Plane 을 다시 띄우거나 주인 바꾸기를 다시 할 때까지 실행되지 않는다.
+     *
+     * @param previousSandboxOwner 주인을 바꾸기 전 {@link Agent#sandboxOwner()}
      * @throws ApiException 정책 밖 profile 이라 새 공간으로 다시 쓰지 못했다. 부르는 쪽의 주인 바꾸기도 되돌린다
      */
-    public void rewriteSandboxForOwner(Agent agent) {
+    public void rewriteSandboxForOwner(Agent agent, String previousSandboxOwner) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("the owner change must run inside a transaction");
+        }
+        String profile = agent.hermesProfile();
+        runGate.close(profile);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_COMMITTED || restoreSandbox(agent, previousSandboxOwner)) {
+                    runGate.open(profile);
+                }
+            }
+        });
         if (defaultToolsets.reapplySandbox(agent, false) == SandboxReapplyOutcome.UNLISTED_KEPT) {
             throw new ApiException(
                 ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "the sandbox could not be moved to the new owner");
+        }
+    }
+
+
+    /** 되돌려진 주인 바꾸기의 실행 공간을 옛 주인 키로 다시 저장한다. 되돌렸거나 되돌릴 것이 없었으면 참이다. */
+    private boolean restoreSandbox(Agent agent, String previousSandboxOwner) {
+        try {
+            defaultToolsets.reapplySandboxAs(agent, previousSandboxOwner);
+            return true;
+        } catch (RuntimeException failure) {
+            log.error("되돌린 주인 바꾸기의 실행 공간을 옛 주인으로 돌리지 못해 새 실행을 막아 둔다 agent={}", agent.code(), failure);
+            return false;
         }
     }
 

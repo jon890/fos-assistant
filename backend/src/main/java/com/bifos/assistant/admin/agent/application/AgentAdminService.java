@@ -106,6 +106,7 @@ public class AgentAdminService {
         if (command.enabled() && command.visibility() == AgentVisibility.GROUP) {
             lifecycle.requireGroupSafe(apiBaseUrl, agent.hermesProfile());
         }
+        String previousSandboxOwner = agent.sandboxOwner();
         agent.changeAccess(command.enabled(), command.visibility(), ownerId);
         if (!apiBaseUrl.equals(agent.apiBaseUrl())) {
             agent.changeApiBaseUrl(apiBaseUrl);
@@ -124,7 +125,7 @@ public class AgentAdminService {
         // 거절될 수 있는 검사를 모두 마친 뒤 저장 바로 앞에서 부른다. 앞에서 쓰고 뒤 검사가 되돌리면 옛 주인의 에이전트가 새 주인의
         // 공간을 본다. 주소를 바꾼 뒤라야 새 주소의 Hermes 를 읽는다.
         if (ownerChanges) {
-            lifecycle.rewriteSandboxForOwner(agent);
+            lifecycle.rewriteSandboxForOwner(agent, previousSandboxOwner);
         }
         return agents.save(agent);
     }
