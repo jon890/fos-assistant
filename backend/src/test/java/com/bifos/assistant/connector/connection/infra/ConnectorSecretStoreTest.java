@@ -12,6 +12,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
@@ -19,11 +21,13 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 연결 값의 감싸기와 풀기, 저장 거절을 본다(docs/features/platform/user-secret-store/design.md 의 「값 보관」). */
@@ -75,6 +79,38 @@ class ConnectorSecretStoreTest {
 
         when(connections.readSecrets(7L)).thenReturn(Optional.of(row(null, null)));
         assertThat(store.open(7L, 5L)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("단추 연결의 refresh token 을 oauth 칸에 함께 감싸 풀고, 값만 감싸면 그 칸이 남지 않는다. 틀린 oauth 모양은 오류다")
+    void oauthGrantRoundTripsAndPlainSealDropsIt() {
+        ArgumentCaptor<String> plain = ArgumentCaptor.forClass(String.class);
+        when(cipher.seal(eq(KeyOwner.user(5L)), eq("connector_connection.secrets:7:5"), plain.capture()))
+            .thenReturn(Optional.of(new SealedText("sealed", 3L)));
+        store.seal(connection(), Map.of("scope", "a"), new OAuthGrant("github", "synthetic-refresh", List.of("repo")));
+        store.seal(connection(), Map.of("scope", "a"));
+        assertThat(plain.getAllValues().get(0)).contains("\"oauth\"").contains("synthetic-refresh");
+        assertThat(plain.getAllValues().get(1)).doesNotContain("oauth").doesNotContain("synthetic-refresh");
+
+        when(connections.readSecrets(7L)).thenReturn(Optional.of(row("sealed", 3L)));
+        when(cipher.open(3L, KeyOwner.user(5L), "connector_connection.secrets:7:5", "sealed"))
+            .thenReturn(Optional.of(plain.getAllValues().get(0)));
+        ConnectionSecrets opened = store.openSecrets(7L, 5L).orElseThrow();
+        assertThat(opened.values()).isEqualTo(Map.of("scope", "a"));
+        assertThat(opened.oauth()).isEqualTo(new OAuthGrant("github", "synthetic-refresh", List.of("repo")));
+        assertThat(opened.toString() + opened.oauth()).doesNotContain("synthetic-refresh");
+        assertThat(store.open(7L, 5L)).contains(Map.of("scope", "a"));
+
+        // PR1b 가 쓴 모양(oauth 칸 없음)은 refresh token 없이 풀린다.
+        when(cipher.open(anyLong(), any(), anyString(), anyString())).thenReturn(Optional.of("{\"v\":1,\"values\":{}}"));
+        assertThat(store.openSecrets(7L, 5L).orElseThrow().oauth()).isNull();
+        for (String broken : List.of("{\"v\":1,\"values\":{},\"oauth\":{\"provider\":\"github\",\"granted_scopes\":[]}}",
+            "{\"v\":1,\"values\":{},\"oauth\":{\"provider\":\"github\",\"refresh_token\":\"r\",\"granted_scopes\":[1]}}",
+            "{\"v\":1,\"values\":{},\"oauth\":\"text\"}")) {
+            when(cipher.open(anyLong(), any(), anyString(), anyString())).thenReturn(Optional.of(broken));
+            assertThatThrownBy(() -> store.openSecrets(7L, 5L)).isInstanceOf(IllegalStateException.class);
+        }
     }
 
 

@@ -24,7 +24,6 @@ from .common import (
 )
 
 from .connector_launch import REQUEST_VALUE_KEYS, _binding_env, _oauth_token_url, _token_url_ok
-from .connector_oauth_store import _read_pending_values
 
 from .connector_manifest import (
     _connector_manifest,
@@ -101,8 +100,8 @@ async def _connector_call_request(request, connector_id: str, listing=False):
     본문은 `values` 와 `vault` 가운데 정확히 하나를 갖는다. `listing` 이면 `tool` 이 없다. `vault` 는 그 플러그인의 보관 파일이어야 한다.
     보관 파일의 키 가운데 지금 manifest 의 칸에 없는 것은 버린다. 칸을 뺀 플러그인의 옛 연결도 확인된다.
     `owner_browser` 는 선택이다. 요청자의 호출 표식을 실은 중계 주소이고, `owner_browser_env` 를 선언한 플러그인만 쓴다.
-    `oauth` 는 선택이고 `vault` 와만 받는다. `current` 면 본 자리 보관 파일과 OAuth 파일의 통로 주소를, `pending` 이면 대기 보관 파일의
-    칸 값과 대기 OAuth 파일의 통로 주소를 넣는다. `pending` 은 본 자리 보관 파일이 없어도 된다(docs/features/connectors/connector-oauth/design.md).
+    `oauth` 는 선택이고 `vault` 와만 받는다. `current` 만 받고, 본 자리 보관 파일과 OAuth 파일의 통로 주소를 넣는다. 아직 옮기지 않은
+    연결의 PR1b Control Plane 호출이다. 대기 보관 파일을 읽던 `pending` 은 지웠다(docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」).
     """
     from starlette.responses import JSONResponse
     global _connector_calls
@@ -120,9 +119,8 @@ async def _connector_call_request(request, connector_id: str, listing=False):
             or ("vault" in body and (not isinstance(body["vault"], str) or not VAULT_ID_RE.match(body["vault"])))):
         return _rejected("tool 과, values 나 vault 가운데 하나만 필요하다")
     oauth_mode = body.get("oauth")
-    if "oauth" in body and ("vault" not in body or oauth_mode not in ("current", "pending")
-                            or manifest.get("oauth") is None):
-        return _rejected("oauth 는 단추로 연결하는 플러그인의 vault 와 함께 current 나 pending 으로만 받는다")
+    if "oauth" in body and ("vault" not in body or oauth_mode != "current" or manifest.get("oauth") is None):
+        return _rejected("oauth 는 단추로 연결하는 플러그인의 vault 와 함께 current 로만 받는다")
     # 새 Control Plane 은 단추 연결의 통로 주소를 값과 함께 본문으로 보낸다. 대기 중 확인이면 exchange 에 보낸 대기 표식 주소다
     # (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
     if "oauth_token_url" in body and ("values" not in body or manifest.get("oauth") is None
@@ -137,13 +135,9 @@ async def _connector_call_request(request, connector_id: str, listing=False):
     token_url = ""
     if "vault" in body:
         try:
-            if oauth_mode == "pending":
-                stored = await asyncio.to_thread(_read_pending_values, body["vault"])
-            else:
-                stored = await asyncio.to_thread(_read_vault, body["vault"])
+            stored = await asyncio.to_thread(_read_vault, body["vault"])
             if oauth_mode is not None:
-                token_url = await asyncio.to_thread(_oauth_token_url, body["vault"], connector_id,
-                                                    oauth_mode == "pending")
+                token_url = await asyncio.to_thread(_oauth_token_url, body["vault"], connector_id)
         except Exception as error:
             logger.warning("dashboard-profile-api: 플러그인 %s 의 보관 파일을 읽지 못했다: %s",
                            connector_id, type(error).__name__)

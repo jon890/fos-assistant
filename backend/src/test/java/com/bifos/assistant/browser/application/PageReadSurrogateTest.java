@@ -11,6 +11,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -106,7 +107,7 @@ class PageReadSurrogateTest {
         when(control.status(user())).thenReturn(AgentControlStatus.ALLOWED);
         when(tabs.read(7L, "A1")).thenReturn(read);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
-            new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null), mock(BrowserLoginSignal.class));
+            new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null), mock(BrowserLoginSignal.class), mock(BrowserPurchaseGrant.class));
     }
 
 

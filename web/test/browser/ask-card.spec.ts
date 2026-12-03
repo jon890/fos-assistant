@@ -1,4 +1,5 @@
 import { ASK_CARD_PROBE } from "../../../test/e2e/fake-hermes.ts";
+import { contrast, readDrawnPair } from "./color.ts";
 import { conversationIdOf, expect, test } from "./fixtures.ts";
 import { progressLine, todoEntry } from "./helpers.ts";
 
@@ -48,6 +49,33 @@ test("답 끝의 질문을 카드로 그리고 고른 답을 다음 메시지로
     restored.getByRole("checkbox", { name: "직접 입력" }),
   ).toBeChecked();
   await expect(restored).toContainText("만두");
+});
+
+test("두 밝기에서 고른 선택지의 설명 글자가 옅은 주색 바탕과 대비 4.5 이상이다", async ({
+  page,
+}) => {
+  // 고른 선택지는 옅은 주색 바탕이다. 보조 글자는 그 위에서 4.1:1 이라 foreground-soft 로 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
+  await page.goto("/new");
+  await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
+  await page.getByRole("button", { name: "보내기", exact: true }).click();
+  const card = page.getByTestId("ask-card");
+  await card.getByRole("radio", { name: /행복한 담벼락/ }).check();
+  const option = card.getByTestId("ask-option").filter({ hasText: "행복한 담벼락" });
+  const description = option.getByText("사진의 간판 글자");
+  await expect(description).toBeVisible();
+
+  for (const theme of ["light", "dark"] as const) {
+    await option.evaluate((node, dark) => {
+      document.documentElement.classList.toggle("dark", dark);
+      for (const element of [node, ...node.querySelectorAll("*")])
+        (element as HTMLElement).style.transition = "none";
+    }, theme === "dark");
+    const { color, background } = await readDrawnPair(description);
+    expect(
+      contrast(color, background),
+      `${theme}: 설명 글자 ${color} / 바탕 ${background}`,
+    ).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 test("카드 대신 입력창으로 답해도 된다", async ({ page }) => {
@@ -118,11 +146,11 @@ test("보낸 답이 전송에 실패하면 카드를 다시 누를 수 있다", 
   expect(sends).toBe(1);
   expect(fallbackSends).toBe(0);
   const beforeRetry = await page.request.get(
-    `/api/chat/conversations/${conversationId}/messages`,
+    `/api/chat/conversations/${conversationId}/messages/page`,
   );
   expect(beforeRetry.ok()).toBeTruthy();
   expect(
-    (await beforeRetry.json()).map((message: { role: string }) => message.role),
+    (await beforeRetry.json()).messages.map((message: { role: string }) => message.role),
   ).toEqual(["USER", "ASSISTANT"]);
   await card.getByTestId("ask-submit").click();
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
@@ -184,11 +212,11 @@ test("수락한 카드 답의 응답이 유실되면 저장된 답을 복구하�
   expect(sends).toBe(1);
   expect(fallbackSends).toBe(0);
   const history = await page.request.get(
-    `/api/chat/conversations/${conversationId}/messages`,
+    `/api/chat/conversations/${conversationId}/messages/page`,
   );
   expect(history.ok()).toBeTruthy();
   expect(
-    (await history.json()).map((message: { role: string }) => message.role),
+    (await history.json()).messages.map((message: { role: string }) => message.role),
   ).toEqual(["USER", "ASSISTANT", "USER", "ASSISTANT"]);
   const pending = await page.request.get(
     `/api/chat/conversations/${conversationId}/pending`,

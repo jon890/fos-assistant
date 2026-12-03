@@ -117,6 +117,7 @@ public final class ConnectionDtos {
      * @param changelogUrl 전체 변경 기록의 {@code https://} 주소. 없으면 null
      * @param startUseCase 연결 완료 안내의 시작 단추가 쓰는 사례. 고르지 않았으면 null
      * @param needsShell 셸이 필요한 플러그인인가. 연결 완료 안내가 전문 에이전트의 셸 상태를 읽는다
+     * @param tier {@code stable} 또는 {@code experimental}. 화면이 안정과 실험 구역을 고른다. 운영 목록에서 빠진 연결은 실험이다
      */
     public record ConnectorView(
         String id,
@@ -139,7 +140,8 @@ public final class ConnectionDtos {
         List<ConnectorChange> changes,
         String changelogUrl,
         StartUseCaseView startUseCase,
-        boolean needsShell) {
+        boolean needsShell,
+        String tier) {
         static ConnectorView from(ConnectorSummary value) {
             return new ConnectorView(
                 value.id(),
@@ -162,7 +164,8 @@ public final class ConnectionDtos {
                 value.appearance().release().changes(),
                 value.appearance().release().changelogUrl(),
                 StartUseCaseView.from(value.startUseCase()),
-                value.needsShell());
+                value.needsShell(),
+                value.appearance().tier());
         }
     }
 

@@ -63,7 +63,7 @@ export function ExecutionTable({
           return (
             <TableRow
               key={execution.id}
-              className="cursor-pointer align-top hover:bg-muted"
+              className="cursor-pointer align-top hover:bg-accent"
               onClick={() => router.push(executionPath(execution.id))}
             >
               <TableCell className="py-3">

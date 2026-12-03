@@ -23,20 +23,20 @@ class ConnectorOAuthStoreTest(VaultKeyTest):
     def directory(self):
         return self.hermes_root / "connector-vault"
 
-    def connect(self, vault="c1", values=None, refresh=REFRESH):
-        """begin → fill → commit 을 한 번 돈다."""
-        nonce = self.store._begin(vault, DEMO, values if values is not None else {}, "github")
+    def connect(self, vault="c1", refresh=REFRESH):
+        """begin → fill → commit 을 한 번 돈다(PR1b Control Plane 의 `values_in_request` 흐름)."""
+        nonce = self.store._begin(vault, DEMO, "github")
         self.store._fill_pending(vault, nonce, {"refresh_token": refresh, "granted_scopes": [],
                                                 "token_url": TOKEN_URL})
         self.store._commit(vault, nonce, TOKEN_URL)
 
-    def test_commit_moves_pending_files_and_keeps_the_vault_revision(self):
-        """commit 뒤 OAuth 파일이 있고 대기 파일 둘이 없다. 같은 칸 값이면 보관 파일의 inode·수정 시각이 그대로다."""
+    def test_commit_moves_the_pending_oauth_file_and_leaves_the_vault_alone(self):
+        """commit 뒤 OAuth 파일이 있고 대기 파일 둘이 없다. 보관 파일은 읽지도 쓰지도 않는다."""
         self.vault("PUT", vault="c1", connector=DEMO, values={}, oauth=True)
-        before = os.stat(self.directory() / "c1.json")
+        before = (self.directory() / "c1.json").read_bytes()
+        (self.directory() / "c1.pending").write_bytes(b"left by an old flow")
         self.connect()
-        after = os.stat(self.directory() / "c1.json")
-        self.assertEqual((before.st_ino, before.st_mtime_ns), (after.st_ino, after.st_mtime_ns))
+        self.assertEqual((self.directory() / "c1.json").read_bytes(), before)
         self.assertTrue((self.directory() / "c1.oauth").exists())
         self.assertFalse((self.directory() / "c1.oauth.pending").exists())
         self.assertFalse((self.directory() / "c1.pending").exists())
@@ -48,7 +48,7 @@ class ConnectorOAuthStoreTest(VaultKeyTest):
         """다른 nonce 의 fill 과 commit 은 `NonceMismatch` 이고 본 자리 파일은 그대로다."""
         self.connect()
         before = (self.directory() / "c1.oauth").read_bytes()
-        self.store._begin("c1", DEMO, {}, "github")
+        self.store._begin("c1", DEMO, "github")
         with self.assertRaises(self.store.NonceMismatch):
             self.store._fill_pending("c1", "wrong", {"refresh_token": "x", "granted_scopes": [], "token_url": ""})
         with self.assertRaises(self.store.NonceMismatch):
@@ -59,14 +59,14 @@ class ConnectorOAuthStoreTest(VaultKeyTest):
 
     def test_commit_without_a_token_is_refused(self):
         """교환이 채우지 않은 대기 파일은 commit 하지 않는다."""
-        nonce = self.store._begin("c1", DEMO, {}, "github")
+        nonce = self.store._begin("c1", DEMO, "github")
         with self.assertRaises(self.store.NonceMismatch):
             self.store._commit("c1", nonce, TOKEN_URL)
 
     def test_failed_oauth_write_keeps_the_pasted_values(self):
         """붙여 넣기 연결을 단추로 바꾸는 commit 에서 OAuth 파일 쓰기가 실패하면 보관 파일의 칸 값이 그대로다."""
         before = (self.directory() / "c1.json").read_bytes()
-        nonce = self.store._begin("c1", DEMO, {}, "github")
+        nonce = self.store._begin("c1", DEMO, "github")
         self.store._fill_pending("c1", nonce, {"refresh_token": REFRESH, "granted_scopes": [], "token_url": TOKEN_URL})
         with mock.patch.object(self.store, "_durable_private_write", side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
@@ -74,27 +74,18 @@ class ConnectorOAuthStoreTest(VaultKeyTest):
         self.assertEqual((self.directory() / "c1.json").read_bytes(), before)
         self.assertFalse((self.directory() / "c1.oauth").exists())
 
-    def test_failed_vault_write_restores_the_previous_oauth_file(self):
-        """보관 파일 쓰기가 실패하면 OAuth 파일이 앞 상태(없음, 또는 앞 내용)로 돌아간다."""
-        nonce = self.store._begin("c1", DEMO, {}, "github")
-        self.store._fill_pending("c1", nonce, {"refresh_token": REFRESH, "granted_scopes": [], "token_url": TOKEN_URL})
-        with mock.patch.object(self.store, "_write_vault", side_effect=OSError("disk full")):
-            with self.assertRaises(OSError):
-                self.store._commit("c1", nonce, TOKEN_URL)
-        self.assertFalse((self.directory() / "c1.oauth").exists())
-        self.connect()
-        before = (self.directory() / "c1.oauth").read_bytes()
-        nonce = self.store._begin("c1", DEMO, {}, "github")
-        self.store._fill_pending("c1", nonce, {"refresh_token": "other", "granted_scopes": [], "token_url": TOKEN_URL})
-        with mock.patch.object(self.store, "_write_vault", side_effect=OSError("disk full")):
-            with self.assertRaises(OSError):
-                self.store._commit("c1", nonce, TOKEN_URL)
-        self.assertEqual((self.directory() / "c1.oauth").read_bytes(), before)
+    def test_begin_writes_no_pending_vault_and_drops_an_old_one(self):
+        """begin 은 칸 값을 받지 않고 대기 보관 파일을 쓰지 않는다. 앞 흐름이 남긴 것은 지운다."""
+        self.directory().mkdir(exist_ok=True)
+        (self.directory() / "c1.pending").write_bytes(b"left by an old flow")
+        self.store._begin("c1", DEMO, "github")
+        self.assertFalse((self.directory() / "c1.pending").exists())
+        self.assertTrue((self.directory() / "c1.oauth.pending").exists())
 
     def test_vault_delete_removes_oauth_and_pending_files(self):
         """보관 파일 `DELETE` 가 OAuth 파일과 대기 파일까지 지운다."""
         self.connect()
-        self.store._begin("c1", DEMO, {}, "github")
+        self.store._begin("c1", DEMO, "github")
         response = self.vault("DELETE", vault="c1")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(sorted(path.name for path in self.directory().glob("c1*")), [])
@@ -117,8 +108,11 @@ class ConnectorOAuthStoreTest(VaultKeyTest):
 
     def test_sweep_removes_only_old_pending_files(self):
         """10분 지난 대기 파일만 지운다."""
-        self.store._begin("c1", DEMO, {}, "github")
-        self.store._begin("c2", "other-notes", {}, "github")
+        self.store._begin("c1", DEMO, "github")
+        self.store._begin("c2", "other-notes", "github")
+        # 옛 흐름이 남긴 대기 보관 파일도 같은 규칙으로 지운다.
+        for name in ("c1.pending", "c2.pending"):
+            (self.directory() / name).write_bytes(b"left by an old flow")
         old = time.time() - 700
         for name in ("c1.pending", "c1.oauth.pending"):
             os.utime(self.directory() / name, (old, old))
@@ -130,13 +124,13 @@ class ConnectorOAuthStoreTest(VaultKeyTest):
         """key 를 바꿔 기동하면 OAuth 파일과 대기 파일도 새 key 로 다시 쓰이고 옛 key 파일 수에 들어간다."""
         self.use_keys(active="old")
         self.connect()
-        self.store._begin("c1", DEMO, {}, "github")
+        self.store._begin("c1", DEMO, "github")
         self.use_keys(active="new")
         with self.captured():
             counts = self.plugin._migrate_vault_files()
-        # c2 의 보관 파일은 key 없이 쓴 v1 이다. commit 이 옛 key 로 다시 쓴 c1 보관 파일과 OAuth 파일, 대기 파일 둘이 옛 key 다.
-        self.assertEqual((counts["from_old_key"], counts["from_plain"]), (4, 1))
-        for name in ("c1.oauth", "c1.oauth.pending", "c1.pending"):
+        # 보관 파일 둘(c1, c2)은 key 없이 쓴 v1 이다. commit 은 보관 파일을 쓰지 않아 옛 key 파일은 OAuth 파일과 대기 OAuth 파일이다.
+        self.assertEqual((counts["from_old_key"], counts["from_plain"]), (2, 2))
+        for name in ("c1.oauth", "c1.oauth.pending"):
             self.assertIn('"key_id": "new"', (self.directory() / name).read_text(encoding="utf-8"))
         self.assertEqual(self.store._read_oauth("c1")["refresh_token"], REFRESH)
 

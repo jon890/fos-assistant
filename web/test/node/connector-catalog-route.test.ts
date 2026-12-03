@@ -29,6 +29,7 @@ function summary(change: Record<string, unknown> = {}) {
     bindings: [],
     readmeUrl: null,
     linkKind: "service",
+    tier: "experimental",
     standardPlugin: false,
     singleBinding: false,
     ownerBrowser: false,
@@ -124,6 +125,23 @@ test("아이콘과 링크, README 칸이 없는 옛 카탈로그도 빈 값으�
   assert.deepEqual(await response.json(), [
     summary({ icon: null, link: null }),
   ]);
+});
+
+test("등급은 stable 만 안정이고 칸이 없거나 모르는 값이면 실험으로 내려준다", async () => {
+  const legacy = summary();
+  Reflect.deleteProperty(legacy, "tier");
+  const response = await getCatalog([
+    summary({ tier: "stable" }),
+    legacy,
+    summary({ tier: "Stable" }),
+    summary({ tier: 1 }),
+    summary({ tier: null }),
+  ]);
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    ((await response.json()) as { tier: unknown }[]).map((item) => item.tier),
+    ["stable", "experimental", "experimental", "experimental", "experimental"],
+  );
 });
 
 test("장식 칸이 틀려도 플러그인은 유지하고 해당 칸만 비운다", async () => {

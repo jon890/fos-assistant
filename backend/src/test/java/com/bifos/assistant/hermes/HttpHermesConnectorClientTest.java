@@ -1398,18 +1398,12 @@ class HttpHermesConnectorClientTest {
 
 
     @Test
-    @DisplayName("OAuth 확인 호출은 대기와 본 연결의 보관 파일 모드를 구분한다")
+    @DisplayName("아직 옮기지 않은 OAuth 연결의 확인 호출은 본 연결의 보관 파일 모드를 보낸다")
     void specifiesVaultAccessForOAuthVerification() {
-        server.expect(requestTo(BASE + "/api/connectors/demo-notes/call"))
-            .andExpect(content().json("""
-                {"tool":"list_scopes","vault":"c7","oauth":"pending","owner_browser":"https://browser.example.test/call"}
-                """, JsonCompareMode.STRICT))
-            .andRespond(withSuccess("{\"ok\":true,\"result\":[]}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/api/connectors/demo-notes/call"))
             .andExpect(content().json("{\"tool\":\"list_scopes\",\"vault\":\"c7\",\"oauth\":\"current\"}", JsonCompareMode.STRICT))
             .andRespond(withSuccess("{\"ok\":true,\"result\":[]}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.callWithVault(DEMO, "list_scopes", "c7", "https://browser.example.test/call", VaultAccess.PENDING).ok()).isTrue();
         assertThat(client.callWithVault(DEMO, "list_scopes", "c7", null, VaultAccess.CURRENT).ok()).isTrue();
         server.verify();
     }

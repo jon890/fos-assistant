@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.secret.application;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -37,6 +38,13 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
+import com.bifos.assistant.connector.oauth.application.ConnectorOAuthTokens;
+import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.ExportedOAuth;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +73,7 @@ class ConnectorSecretMigrationTest {
     private static final String LOCAL = "demo-notes";
     private static final String REMOTE = "remote-notes";
     private static final String SECRET = "synthetic-vault-value-01";
+    private static final String REFRESH = "synthetic-refresh-value-01";
 
     @Autowired
     ConnectorSecretMigration migration;
@@ -91,6 +100,9 @@ class ConnectorSecretMigrationTest {
     HermesConnectorClient connector;
 
     @Autowired
+    ConnectorOAuthTokens tokens;
+
+    @Autowired
     PlatformTransactionManager transactionManager;
 
 
@@ -102,7 +114,7 @@ class ConnectorSecretMigrationTest {
         reset(dashboard);
         when(connector.readCatalog()).thenReturn(List.of(
             manifest(LOCAL, ConnectorManifest.TRANSPORT_LOCAL), manifest(REMOTE, ConnectorManifest.TRANSPORT_REMOTE)));
-        when(dashboard.purge(anyString(), anyString(), anyString(), anyList())).thenReturn(List.of());
+        when(dashboard.purge(anyString(), anyString(), anyString(), anyList(), anyBoolean())).thenReturn(List.of());
     }
 
 
@@ -123,7 +135,7 @@ class ConnectorSecretMigrationTest {
         bind(agent, connection);
         when(dashboard.export(connection.vault(), LOCAL, List.of(agent.hermesProfile())))
             .thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
-        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, List.of(agent.hermesProfile())))
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, List.of(agent.hermesProfile()), true))
             .thenReturn(List.of(new Purged(agent.hermesProfile(), true)));
 
         SecretMigrationCounts first = migration.runOnce();
@@ -155,7 +167,7 @@ class ConnectorSecretMigrationTest {
         assertThat(waiting.status()).isEqualTo(ConnectionStatus.PENDING);
         assertThat(waiting.fields().auth().reconnectRequired()).isTrue();
         assertThat(waiting.vaultStored()).isTrue();
-        verify(dashboard, never()).purge(anyString(), anyString(), anyString(), anyList());
+        verify(dashboard, never()).purge(anyString(), anyString(), anyString(), anyList(), anyBoolean());
 
         when(dashboard.export(connection.vault(), LOCAL, List.of())).thenReturn(new Exported(Source.ENV, Map.of("token", SECRET)));
         SecretMigrationCounts recovered = migration.runOnce();
@@ -177,14 +189,14 @@ class ConnectorSecretMigrationTest {
 
         reset(dashboard);
         when(dashboard.export(connection.vault(), LOCAL, List.of())).thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
-        when(dashboard.purge(anyString(), anyString(), anyString(), anyList())).thenThrow(DashboardCallFailed.emptyBody());
+        when(dashboard.purge(anyString(), anyString(), anyString(), anyList(), anyBoolean())).thenThrow(DashboardCallFailed.emptyBody());
         SecretMigrationCounts purgeFailed = migration.runOnce();
         assertThat(purgeFailed.remaining()).isEqualTo(1);
         assertThat(connections.findById(connection.id()).orElseThrow().vaultStored()).isTrue();
 
         reset(dashboard);
         when(dashboard.export(connection.vault(), LOCAL, List.of())).thenReturn(new Exported(Source.NONE, null));
-        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, List.of())).thenReturn(List.of());
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, List.of(), true)).thenReturn(List.of());
         SecretMigrationCounts resumed = migration.runOnce();
 
         assertThat(resumed.already()).isEqualTo(1);
@@ -207,7 +219,7 @@ class ConnectorSecretMigrationTest {
         ConnectorConnection kept = connections.findById(connection.id()).orElseThrow();
         assertThat(secrets.open(kept)).contains(Map.of("token", "synthetic-newer-value-02"));
         assertThat(kept.fields().auth().reconnectRequired()).isFalse();
-        verify(dashboard).purge(connection.vault(), LOCAL, VALUES_URL, List.of());
+        verify(dashboard).purge(connection.vault(), LOCAL, VALUES_URL, List.of(), true);
     }
 
 
@@ -221,18 +233,18 @@ class ConnectorSecretMigrationTest {
         List<String> both = Stream.of(first.hermesProfile(), late.hermesProfile()).sorted().toList();
         when(dashboard.export(connection.vault(), LOCAL, List.of(first.hermesProfile())))
             .thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
-        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, List.of(first.hermesProfile()))).thenAnswer(invocation -> {
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, List.of(first.hermesProfile()), true)).thenAnswer(invocation -> {
             bind(late, connection);
             return List.of(new Purged(first.hermesProfile(), true));
         });
-        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, both))
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, both, true))
             .thenReturn(List.of(new Purged(first.hermesProfile(), false), new Purged(late.hermesProfile(), true)));
 
         SecretMigrationCounts counts = migration.runOnce();
 
         assertThat(counts.moved()).isEqualTo(1);
         assertThat(counts.remaining()).isZero();
-        verify(dashboard).purge(connection.vault(), LOCAL, VALUES_URL, both);
+        verify(dashboard).purge(connection.vault(), LOCAL, VALUES_URL, both, true);
         assertThat(connections.findById(connection.id()).orElseThrow().vaultStored()).isFalse();
         assertThat(bindings.findByConnectionId(connection.id())).allSatisfy(binding -> assertThat(binding.restartRequired()).isTrue());
     }
@@ -246,7 +258,7 @@ class ConnectorSecretMigrationTest {
         bind(agent, connection);
         List<String> profiles = List.of(agent.hermesProfile());
         when(dashboard.export(connection.vault(), LOCAL, profiles)).thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
-        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, profiles)).thenThrow(DashboardCallFailed.emptyBody());
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, profiles, true)).thenThrow(DashboardCallFailed.emptyBody());
 
         assertThat(migration.runOnce().remaining()).isEqualTo(1);
         assertThat(bindings.findByConnectionId(connection.id())).singleElement()
@@ -254,7 +266,7 @@ class ConnectorSecretMigrationTest {
 
         reset(dashboard);
         when(dashboard.export(connection.vault(), LOCAL, profiles)).thenReturn(new Exported(Source.NONE, null));
-        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, profiles)).thenReturn(List.of(new Purged(agent.hermesProfile(), false)));
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, profiles, true)).thenReturn(List.of(new Purged(agent.hermesProfile(), false)));
         SecretMigrationCounts resumed = migration.runOnce();
 
         assertThat(resumed.already()).isEqualTo(1);
@@ -276,7 +288,7 @@ class ConnectorSecretMigrationTest {
         bindings.save(binding);
         List<String> profiles = List.of(agent.hermesProfile());
         when(dashboard.export(connection.vault(), LOCAL, profiles)).thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
-        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, profiles)).thenReturn(List.of(new Purged(agent.hermesProfile(), true)));
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, profiles, true)).thenReturn(List.of(new Purged(agent.hermesProfile(), true)));
 
         assertThat(migration.runOnce().moved()).isEqualTo(1);
 
@@ -299,7 +311,87 @@ class ConnectorSecretMigrationTest {
 
         assertThat(counts).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 1, 0));
         verify(connector).deleteVault(connection.vault());
-        verify(dashboard, never()).purge(eq(connection.vault()), anyString(), anyString(), anyList());
+        verify(dashboard, never()).purge(eq(connection.vault()), anyString(), anyString(), anyList(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("칸 값만 옮긴 단추 연결은 OAuth 파일의 refresh token 을 암호문에 더해 쓰고, 대시보드가 바꿀 정의가 없다고 하면 재시작 대기로 두지 않는다")
+    void buttonConnectionGetsRefreshTokenFromTheOAuthFile() {
+        ConnectorConnection connection = buttonConnection(user());
+        secretsInTransaction(connection, Map.of("token", SECRET));
+        Agent agent = agent(connection.userId());
+        bind(agent, connection);
+        List<String> profiles = List.of(agent.hermesProfile());
+        when(dashboard.export(connection.vault(), LOCAL, profiles))
+            .thenReturn(new Exported(Source.NONE, null, new ExportedOAuth("github", REFRESH, List.of("repo"))));
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, profiles, true)).thenReturn(List.of(new Purged(agent.hermesProfile(), false)));
+
+        SecretMigrationCounts first = migration.runOnce();
+        SecretMigrationCounts second = migration.runOnce();
+
+        assertThat(first.moved()).isEqualTo(1);
+        assertThat(first.remaining()).isZero();
+        assertThat(second).isEqualTo(new SecretMigrationCounts(0, 0, 0, 0, 0, 0, 0));
+        ConnectorConnection moved = connections.findById(connection.id()).orElseThrow();
+        assertThat(moved.vaultStored()).isFalse();
+        assertThat(moved.fields().auth().reconnectRequired()).isFalse();
+        ConnectionSecrets sealed = secrets.openSecrets(moved).orElseThrow();
+        assertThat(sealed.values()).isEqualTo(Map.of("token", SECRET));
+        assertThat(sealed.oauth()).isEqualTo(new OAuthGrant("github", REFRESH, List.of("repo")));
+        assertThat(bindings.findByConnectionId(connection.id())).singleElement()
+            .satisfies(binding -> assertThat(binding.restartRequired()).isFalse());
+    }
+
+
+    @Test
+    @DisplayName("암호문에도 OAuth 파일에도 refresh token 이 없는 단추 연결은 다시 연결 필요로 두고 지우지 않는다")
+    void buttonConnectionWithoutRefreshTokenWaitsForReconnect() {
+        ConnectorConnection connection = buttonConnection(user());
+        secretsInTransaction(connection, Map.of("token", SECRET));
+        when(dashboard.export(connection.vault(), LOCAL, List.of())).thenReturn(new Exported(Source.NONE, null));
+
+        SecretMigrationCounts counts = migration.runOnce();
+
+        assertThat(counts.mismatch()).isEqualTo(1);
+        assertThat(counts.remaining()).isEqualTo(1);
+        ConnectorConnection waiting = connections.findById(connection.id()).orElseThrow();
+        assertThat(waiting.fields().auth().reconnectRequired()).isTrue();
+        assertThat(waiting.vaultStored()).isTrue();
+        verify(dashboard, never()).purge(anyString(), anyString(), anyString(), anyList(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("단추 연결을 옮기는 동안 그 연결의 토큰 갱신 잠금을 쥐어, 같은 연결의 갱신은 옮기기가 끝난 뒤에 돈다")
+    void buttonMigrationHoldsTheRefreshLock() throws Exception {
+        ConnectorConnection connection = buttonConnection(user());
+        AtomicBoolean refreshed = new AtomicBoolean();
+        AtomicBoolean refreshedDuringExport = new AtomicBoolean(true);
+        Thread[] refresh = new Thread[1];
+        when(dashboard.export(connection.vault(), LOCAL, List.of())).thenAnswer(call -> {
+            refresh[0] = Thread.ofPlatform().start(() -> tokens.underRefreshLock(connection.id(), () -> {
+                refreshed.set(true);
+                return null;
+            }));
+            // 잠금이 없으면 다른 스레드가 곧 들어온다. 기다려도 들어오지 못했으면 옮기기가 잠금을 쥐고 있다.
+            refresh[0].join(Duration.ofMillis(300));
+            refreshedDuringExport.set(refreshed.get());
+            return new Exported(Source.VAULT, Map.of("token", SECRET), new ExportedOAuth("github", REFRESH, List.of()));
+        });
+
+        assertThat(migration.runOnce().moved()).isEqualTo(1);
+        refresh[0].join(Duration.ofSeconds(10));
+
+        assertThat(refreshedDuringExport).as("옮기는 동안에는 갱신이 잠금을 얻지 못한다").isFalse();
+        assertThat(refreshed).as("옮기기가 끝나면 갱신이 돈다").isTrue();
+    }
+
+
+    private ConnectorConnection buttonConnection(AppUser owner) {
+        ConnectorConnection connection = ConnectorConnection.pending(owner.id(), LOCAL, NOW);
+        connection.connected(new ConnectionFields(Map.of(), Map.of(), new ConnectionAuth("github", false)), NOW);
+        return connections.save(connection);
     }
 
 

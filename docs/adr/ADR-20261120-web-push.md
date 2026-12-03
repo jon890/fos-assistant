@@ -1,11 +1,11 @@
-## ADR-20261120 / web-push: 알림을 그대로 웹 푸시로 보내고 기기는 사용자 줄의 JSON 칸에 두며 암호화는 JDK 로 한다
+## ADR-20261120 / web-push: 알림을 그대로 웹 푸시로 보내고, 등록한 기기는 사용자 행의 JSON 컬럼에 두며, 암호화는 JDK 로 한다
 
 - **status**: `accepted`
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `security`, `data`, `operations`
 - **현재 규칙의 원본**: 설계 [`docs/features/proactive/attention/design.md`](../features/proactive/attention/design.md), 스펙 [`spec.md`](../features/proactive/attention/spec.md)(사용자 확인 2026-11-20), 칸의 뜻은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 `app_user`
-- [ADR-070](ADR-070-알림은-control-plane-의-notification-표가-원장이고-웹은-사용자-단위-SSE-로-받는다.md) 의 알림 원장에 바깥 채널 하나를 더한다. [ADR-072](ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md) 가 남긴 열린 질문 셋에 답한다. 먼저 알리기의 판정은 여전히 화면 안에서만 보인다
+- [ADR-070](ADR-070-알림은-control-plane-의-notification-테이블이-원장이고-웹은-사용자-단위-sse-로-받는다.md) 의 알림 원장에 바깥 채널 하나를 더한다. [ADR-072](ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md) 가 남긴 열린 질문 셋에 답한다. 먼저 알리기의 판정은 여전히 화면 안에서만 보인다
 
 ### 결정
 

@@ -1,4 +1,4 @@
-## ADR-20261013 / financial-digest-key-rotation: 금융 해시 key 를 바꾸면 이전 key 의 열린 줄이 끝날 때까지 금융 관문을 닫는다
+## ADR-20261013 / financial-digest-key-rotation: 금융 해시 key 를 바꾸면 이전 key 로 만든 열린 줄이 끝날 때까지 금융 실행을 막는다
 
 - **status**: `accepted`
 - Date: 2026-10-13
