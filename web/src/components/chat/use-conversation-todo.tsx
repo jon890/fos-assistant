@@ -9,7 +9,9 @@ import {
 } from "react";
 import { ListTodo } from "lucide-react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
-import { activeAsk, progressLine } from "@/lib/todo";
+import { activeAskAnswer, progressLine } from "@/lib/todo";
+import { askDeadline } from "@/lib/ask-state";
+import { useAskExpired } from "./use-ask-expired";
 import {
   focusVisible,
   scrollToFlowApproval,
@@ -161,10 +163,13 @@ export function useConversationTodo({
     onGivenBack: handoffs.givenBack,
   });
   const offers = useProductOffers({ conversationId, refreshKey, shownAnswers });
-  const ask =
+  const askAnswer =
     conversation?.writable === false
       ? null
-      : activeAsk(turns, selectedVersions, sending);
+      : activeAskAnswer(turns, selectedVersions, sending);
+  // 하루가 지나 닫힌 마지막 카드는 세지 않는다(open-ask-cards 스펙 DECISION15).
+  const askExpired = useAskExpired(askDeadline(askAnswer?.createdAt));
+  const ask = askAnswer && !askExpired ? askAnswer.ask : null;
   const activeTasks = tasks.cards.filter(taskActive);
   // 숨은 답의 카드에 딸린 승인은 패널에 따로 보이지만 그 맡긴 일은 이미 한 건으로 셌다. 두 번 세지 않는다.
   const hiddenCardApprovals = activeTasks
