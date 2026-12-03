@@ -93,7 +93,7 @@ flowchart LR
 | `credential.env`, `credential.pattern` | 토큰을 쓸 env 이름과 형식 정규식. 넣을 때 확인은 이 정규식뿐이다(스펙 DECISION9) |
 | `credential.lifetimeDays`, `credential.noticeBeforeDays` | 365 와 30. 만료 미리 알림의 날짜 계산에 쓴다 |
 | `credential.guide.howTo`, `credential.guide.notices` | "AI 구독" 화면이 그대로 보이는 토큰 만드는 방법과 늘 보이는 안내(한도를 함께 쓴다, 초과 사용을 꺼 둔다). Control Plane 과 웹이 서비스 이름을 모르게 선언이 갖는다(2026-12-02 개정, PR3) |
-| `pluginSettings` | 토큰을 쓸 때 함께 쓸 provider 플러그인 설정. 초과 과금 멈춤과 여유 비율 95, 로그인 폴더를 profile 아래로 두는 값이 여기 있다. 대시보드 plugin 은 `models` 의 모델마다 profile `config.yaml` 의 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 도 함께 쓰고 지운다(아래 「보조 호출과 하위 에이전트」 의 사진 입력). key 와 값의 정확한 모양은 PR4 가 고정 플러그인 버전에서 정한다 |
+| `pluginSettings` | 토큰을 쓸 때 함께 쓸 provider 플러그인 설정. 초과 과금 멈춤과 여유 비율 95, 로그인 폴더를 profile 아래로 두는 값이 여기 있다. 대시보드 plugin 은 `models` 의 모델마다 profile `config.yaml` 의 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 도 함께 쓰고 지운다(아래 "보조 호출과 하위 에이전트" 의 사진 입력). 고정 플러그인(`claude-subscription-directsdk`)은 profile `config.yaml` 의 `plugins.entries.<hermesProvider>.settings` 에서 읽으므로 그 자리에 쓴다. 값은 `extra_usage: stop`, `extra_usage_reserve_percent: "95"`, `claude_config_dir` 이고, 값 안의 `{profileHome}` 은 대시보드 plugin 이 그 profile 디렉터리로 바꾼다(2026-12-03, PR4) |
 | `models` | 관리자가 단계에 고를 수 있는 모델 id 와 표시 이름, 받는 강도 목록. 사진을 받는 모델만 둔다. 선언 검사가 이것을 지킨다 |
 | `pricing.provider`, `pricing.stripSuffixes` | 가격표에서 찾을 provider 이름과 모델 이름에서 뗄 꼬리(긴 맥락 표시) |
 | `tokenReaders` | 토큰이 profile `.env` 에 있으면 그 토큰을 읽는 다른 Hermes provider 이름. Anthropic 직접 호출 provider 를 둔다. 아래 「공용 실행이 사용자 토큰으로 가는 길」 의 실행 막기에만 쓴다. 공용 목록과 관리자 저장은 바꾸지 않는다 |
@@ -207,7 +207,7 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 | --- | --- |
 | 넣거나 바꿨다 | 커밋한 뒤 그 사용자가 주인인 비공개 에이전트 profile 마다 `PUT`. 도는 실행을 기다리지 않는다(스펙 DECISION23). 실패한 profile 은 경고만 남기고 맞추기 주기가 다시 쓴다 |
 | 새 비공개 에이전트를 만들었다 | 만든 직후 같은 `PUT` |
-| 지웠다 | 항목을 `REMOVING` 으로 두고 암호문을 비운다. 반영 주기가 profile 마다 그 에이전트에 `RUNNING` 실행 줄이 없을 때 `DELETE` 를 보내고, 모두 성공하면 항목을 지운다. PR3 은 profile 에 쓰지 않아 지울 사본이 없으므로 항목을 바로 지우고, PR4 가 반영 주기와 함께 이 줄대로 바꾼다(2026-12-02 개정) |
+| 지웠다 | 항목을 `REMOVING` 으로 두고 암호문을 비운다. 반영 주기가 profile 마다 그 에이전트에 `RUNNING` 실행 줄이 없을 때 `DELETE` 를 보내고, 모두 성공하면 항목을 지운다. PR4 부터 이 줄대로 돈다 |
 | 공개로 바꾸거나 주인을 바꾼다 | 사용자 경로(`AgentLifecycleService`)와 관리자 경로(`AgentAdminService`)가 같은 port 를 트랜잭션 밖에서 부른다. 그 에이전트에 `RUNNING` 인 실행 줄이 있으면(`agent_execution` 의 에이전트 번호와 상태로 세는 쿼리를 더한다) `CONFLICT` 로 거절하고 다시 해 달라고 안내한다. 없으면 `DELETE` 가 성공한 뒤 바꾼다 |
 | 비공개 에이전트를 지운다 | 관리형 profile 은 profile 째 지워진다. 관리형이 아니면 지우기 전에 `DELETE` |
 | Control Plane 이 떴다, 10분마다 | 선언마다 그룹의 지우지 않은 에이전트 모두를 본다. 비공개이고 주인에게 「입력됨」 이나 「거절됨」 항목이 있으면 `PUT` 이다. 비공개이고 주인의 항목이 「지우는 중」 이면 그 에이전트에 `RUNNING` 실행 줄이 없을 때만 `DELETE` 하고, 있으면 이번 주기에는 건너뛴다. 그 밖(공개, 주인 항목 없음)은 늘 `DELETE` 다. `DELETE` 는 없으면 성공이라 매번 보내도 된다. 자격을 잃은 profile 에 남은 토큰을 이 주기가 지운다 |
@@ -287,7 +287,7 @@ v0.23.2 소스를 읽어 확인한 것이다. 스펙 「Hermes 와 플러그인�
 
 선언을 배포해도 토큰 항목이 하나도 없는 설치는 공용 실행이 지금과 같다(스펙 REQ1). 지금 운영의 공용 provider 는 Anthropic 직접 호출도 아니다. backend 검사는 공용 단계가 Anthropic 직접 호출인 그룹에서 세 경우를 본다. 항목이 없는 사용자의 실행은 지금처럼 돈다. 범주를 끈 뒤 토큰 항목이 남은 사용자의 비공개 에이전트 실행은 `MODEL_HIDDEN` 이다. 같은 사용자의 공개 에이전트 실행은 돈다. 실측 검사는 profile 기본 provider 를 Anthropic 직접 호출로 둔 profile 에 `PUT` 이 거절되는 것과, 토큰이 있는 profile 의 공용 실행에서 가짜 Anthropic endpoint 가 토큰이 든 요청을 받지 않는 것을 본다.
 
-선언의 `credential.env` 는 provider 플러그인이 받는다면 Hermes 의 Anthropic 자격증명 목록(`ANTHROPIC_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`)에 없는 이름을 고른다. 그러면 위 길이 처음부터 생기지 않는다. 고정 플러그인이 다른 이름을 받는지는 PR4 가 확인하고, 받지 않으면 위 표가 막는다.
+선언의 `credential.env` 는 provider 플러그인이 받는다면 Hermes 의 Anthropic 자격증명 목록(`ANTHROPIC_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`)에 없는 이름을 고른다. 고정 플러그인은 `CLAUDE_CODE_OAUTH_TOKEN` 만 받는다(2026-12-03 확인). 그래서 위 표가 막는다.
 
 **남은 위험.** provider 플러그인이 보조 호출용 클라이언트를 만들어 주지 않으면 Claude 실행의 제목과 압축이 실패한다. 다른 경로로 넘어가지는 않지만, 압축이 실패하면 긴 대화가 막힐 수 있다. PR4 의 실측 검사가 이것을 가장 먼저 확인한다. 실패하면 구현을 멈추고 대안(그 profile 의 보조 호출만 공용 provider 로 명시하는 것 등)을 사용자에게 묻는다. 스펙 REQ20 의 「막을 수 없으면 묻는다」 와 같은 자리다.
 
