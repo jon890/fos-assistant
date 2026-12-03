@@ -209,7 +209,7 @@ public class BrowserLogins {
             if (judged.form() == null && !ended) {
                 throw new ApiException(ErrorCode.INTERNAL_ERROR, "login tab could not be judged");
             }
-            if (entry.provider != null && entry.provider.account != null && !ended) {
+            if (entry.provider != null && entry.provider.account != null && !entry.provider.sameSite && !ended) {
                 // 간편 로그인은 계정 단계가 끝나고 사이트로 돌아와야 끝이다. 받은 값과 팝업을 그대로 두고 다시 누르게 한다
                 throw busy();
             }

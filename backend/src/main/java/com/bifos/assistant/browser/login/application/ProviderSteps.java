@@ -102,7 +102,8 @@ public class ProviderSteps {
      * 돌아왔는지 기다린다. 그 밖의 단계(인증번호, 틀림, 휴대폰 승인)는 그대로다.
      */
     Judged afterFill(LoginEntry entry, Judged judged) {
-        if (entry.provider == null || (judged.step() != LoginStep.DONE && judged.step() != LoginStep.UNKNOWN)) {
+        boolean sameSiteDone = entry.provider != null && entry.provider.sameSite && judged.step() == LoginStep.DONE;
+        if (entry.provider == null || sameSiteDone || (judged.step() != LoginStep.DONE && judged.step() != LoginStep.UNKNOWN)) {
             return judged;
         }
         // 받은 값을 넣고 제출했는지는 끝을 본 판정에도 그대로 둔다. 진행 기록이 제출한 값만 저장 후보로 삼는다
@@ -123,7 +124,7 @@ public class ProviderSteps {
         if (running.isPresent() && accountEnded(entry.provider, targets.list(running.get().cdp()))) {
             return awaitEnd(entry, running.get(), deadline(timing.ended().plus(timing.stable())));
         }
-        return judged.step() == LoginStep.DONE ? new Judged(LoginStep.UNKNOWN, judged.form(), judged.progress(), judged.submitted()) : judged;
+        return judged.step() == LoginStep.DONE && !entry.provider.sameSite ? new Judged(LoginStep.UNKNOWN, judged.form(), judged.progress(), judged.submitted()) : judged;
     }
 
 
@@ -133,6 +134,7 @@ public class ProviderSteps {
         if (stage == null) {
             return;
         }
+        adoptLate(entry);
         stage.popups.entrySet().removeIf(popup -> {
             boolean gone;
             try {
@@ -146,12 +148,14 @@ public class ProviderSteps {
             }
             return gone;
         });
-        closeLate(entry, clear);
     }
 
 
-    /** 따라가기가 끝난 뒤 늦게 열려 지킬 탭에 들지 못한 팝업과 새 탭(로그인 탭이 연 탭)도 칸을 비우고 닫는다. 던지지 않는다. */
-    private void closeLate(LoginEntry entry, Set<String> clear) {
+    /**
+     * 따라가기가 끝난 뒤 늦게 열려 지킬 탭에 들지 못한 팝업과 새 탭(로그인 탭이 연 탭)을 지킬 탭에 넣어, 닫기가 함께 닫고 닫힌 것을 확인할 때까지 잠금과
+     * 다시 닫기를 쥐게 한다. 던지지 않는다.
+     */
+    private void adoptLate(LoginEntry entry) {
         Optional<RunningBrowser> running = tabs.running(entry.userId);
         if (running.isEmpty() || entry.tab == null) {
             return;
@@ -159,11 +163,11 @@ public class ProviderSteps {
         try {
             connector.openers(running.get().cdp()).forEach((tab, opener) -> {
                 if (opener.equals(entry.tab.tab()) && !entry.provider.popups.containsKey(tab)) {
-                    driver.close(entry.userId, tab, clear);
+                    entry.provider.popups.put(tab, loginHold.guard(entry.userId, tab));
                 }
             });
         } catch (RuntimeException ex) {
-            log.warn("provider late popup close failed kind={}", ex.getClass().getSimpleName());
+            log.warn("provider late popup lookup failed kind={}", ex.getClass().getSimpleName());
         }
     }
 
@@ -223,6 +227,7 @@ public class ProviderSteps {
                     stage.account = new LoginTab(page.id(), BlockedSites.host(page.url()), () -> {
                     }, null);
                     stage.accountSite = entry.site;
+                    stage.sameSite = true;
                     entry.progress = driver.progress(entry.userId, stage.account.loginHost(), Optional.empty(), 0, Set.of());
                     return driver.judge(entry.userId, stage.account, entry.progress);
                 }

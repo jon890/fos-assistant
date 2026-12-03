@@ -22,6 +22,8 @@ final class ProviderStage {
     LoginTab account;
     /** 계정 로그인 탭의 사이트(등록 도메인)다. */
     String accountSite;
+    /** 계정 단계 없이 사이트 도메인에 남은 팝업을 작업 탭으로 삼았다. 간편 로그인이 아니라 그 팝업의 일반 로그인으로 끝을 본다. */
+    boolean sameSite;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
     boolean accountStep;
 

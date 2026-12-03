@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.domain.CdpTargets;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -34,6 +35,9 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
     public final List<String> activated = new CopyOnWriteArrayList<>();
     /** 닫은 탭 번호다. 닫으면 {@link #pages} 에서도 뺀다. */
     public final List<String> closed = new CopyOnWriteArrayList<>();
+
+    /** 닫기 요청을 받아도 닫히지 않는 탭 번호다. 닫기 실패를 흉내 낸다. */
+    public final Set<String> unclosable = ConcurrentHashMap.newKeySet();
 
     /** 연 탭 표다. {@link #openers(URI)} 가 돌려준다. */
     public final Map<String, String> openers = new ConcurrentHashMap<>();
@@ -90,6 +94,9 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
 
     @Override
     public void close(URI cdp, String id) {
+        if (unclosable.contains(id)) {
+            throw new IllegalStateException("cdp close failed");
+        }
         if (!pages.removeIf(page -> page.id().equals(id))) {
             throw new IllegalStateException("cdp close returned status 404");
         }

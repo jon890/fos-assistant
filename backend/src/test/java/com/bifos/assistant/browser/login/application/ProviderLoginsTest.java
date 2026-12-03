@@ -601,4 +601,43 @@ class ProviderLoginsTest {
 
         assertThat(cdp.closed).contains("LATE1", LOGIN_TAB).doesNotContain("OTHER1");
     }
+
+
+    @Test
+    @DisplayName("같은 사이트 팝업으로 원격 화면 로그인을 마치면 「다 했어요」 는 일반 로그인처럼 끝내고 받은 값을 그 사이트에 저장한다")
+    void sameSitePopupDoneLikeNormalLogin() {
+        onProviderPress = () -> openPopup(POPUP, page("https://login.shop.example.com/form", List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        logins.screen(OWNER, KEY, "STUCK");
+        captured.accept(values("username", USER, "password", SECRET));
+        pages.put(POPUP, page("https://login.shop.example.com/welcome", List.of(), List.of()));
+
+        assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("example.com@login.shop.example.com");
+    }
+
+
+    @Test
+    @DisplayName("늦게 열린 팝업을 닫지 못하면 지킴과 로그인 잠금을 쥔 채 다음 점검에서 다시 닫는다")
+    void latePopupKeepsHoldUntilClosed() {
+        onProviderPress = () -> {
+        };
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        cdp.pages.add(new CdpTarget("LATE1", "", ACCOUNT_LOGIN));
+        cdp.openers.put("LATE1", LOGIN_TAB);
+        cdp.unclosable.add("LATE1");
+
+        logins.end(KEY, false);
+
+        assertThat(cdp.closed).contains(LOGIN_TAB).doesNotContain("LATE1");
+        assertThat(loginHold.guarded(OWNER)).contains("LATE1");
+        assertThat(loginHold.held(OWNER)).isTrue();
+
+        cdp.unclosable.clear();
+        logins.expire();
+
+        assertThat(cdp.closed).contains("LATE1");
+        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(OWNER)).isFalse();
+    }
 }
