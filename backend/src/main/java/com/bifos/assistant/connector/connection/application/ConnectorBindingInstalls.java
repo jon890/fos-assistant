@@ -239,6 +239,29 @@ public class ConnectorBindingInstalls {
 
 
     /**
+     * 설치된 금융 보호 맥락이 지금 선언보다 낡았는가. 바인딩 guard 의 선언 해시는 설치할 때만 쓰이고, 선언({@code assistant.json})이
+     * 바뀐 배포 뒤에는 다시 설치해야 새 해시가 된다. 그 전에는 대시보드가 지원 확인을 묻지 않고 {@code pending} 으로 답해 금융 준비가
+     * 거절된다. 대시보드가 guard 해시를 내지 않거나 선언에 금융 보호가 없으면 낡지 않은 것으로 본다.
+     *
+     * @param declaredSha256 지금 카탈로그 선언의 금융 보호 해시({@link ConnectorManifest#executionGuardManifestSha256()}). 없으면 null
+     */
+    static boolean guardStale(ConnectorState state, String declaredSha256) {
+        JsonNode guard = state.executionGuard();
+        if (declaredSha256 == null || guard == null || !guard.isObject() || !guard.path("manifestSha256").isString()) {
+            return false;
+        }
+        return !declaredSha256.equals(guard.path("manifestSha256").stringValue());
+    }
+
+
+    /** 설치 상태에 바인딩 guard 가 실렸는가. 선언 해시를 대조할 바인딩만 카탈로그를 읽게 한다. */
+    static boolean carriesGuard(ConnectorState state) {
+        JsonNode guard = state.executionGuard();
+        return guard != null && guard.isObject() && guard.path("manifestSha256").isString();
+    }
+
+
+    /**
      * 바인딩 설치와 반영 확인을 실행한다.
      *
      * <p>새 붙이기의 명시적 거절만 호출자에게 넘겨 해당 시도의 행을 지우게 한다. 그 밖의 실패는 결과로 돌려주고,

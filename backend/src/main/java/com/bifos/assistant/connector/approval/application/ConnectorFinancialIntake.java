@@ -3,12 +3,15 @@ package com.bifos.assistant.connector.approval.application;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
+import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -50,6 +53,18 @@ class ConnectorFinancialIntake {
     /** 같은 의도의 줄이 실행 중이거나 결과를 모른다. 다시 보내면 두 번 나갈 수 있어 새로 준비하지 않는다. */
     static final ToolFailureText INTENT_BUSY_MESSAGE = ToolFailureText.askUser("같은 주문이 이미 실행 중이거나 결과를 확인하는 중이라 새로 준비하지 않았다. 승인 카드를 만들지 않았다. "
         + "다시 부르지 말고 사용자에게 그 서비스의 주문 내역에서 주문 상태를 확인해 달라고 안내한다.");
+    /**
+     * 연결 상태 때문에 준비하지 못했다. 바인딩, 연결, Hermes 설치, 금융 보호 확인 가운데 어느 검사인지는 밝히지 않는다. 그 상태는
+     * 사용자의 연결 화면에 보이고 연결 확인이 바인딩을 지금 선언으로 다시 설치해 풀 수 있다(ADR-20261013 / financial-order-opening 의
+     * 2026-12-03 개정). 대시보드 일시 장애와 재시작 대기도 같은 단계로 와서 연결 확인으로 풀리지 않으므로 잠시 뒤 다시 요청하라는 안내를 붙인다.
+     */
+    static final ToolFailureText CONNECTION_NOT_READY_MESSAGE = ToolFailureText.askUser("연결 설정이 맞춰지지 않아 준비하지 못했다. "
+        + "승인 카드를 만들지 않았고 실행하지도 않았다. 사용자에게 외부 서비스 연결 화면에서 그 서비스의 연결 확인을 눌러 달라고 안내한다. "
+        + "사용자가 연결을 확인했다고 하면 다시 불러도 된다. 연결 확인 뒤에도 같으면 서비스가 잠시 준비 중일 수 있으니 잠시 뒤 다시 요청해 달라고 안내한다.");
+    /** 연결 상태 단계다. 사용자가 연결 확인으로 풀 수 있어 {@link #CONNECTION_NOT_READY_MESSAGE} 로 답한다. */
+    static final Set<FinancialPrepareStage> CONNECTION_STAGES = Set.of(FinancialPrepareStage.BINDING_STATE,
+        FinancialPrepareStage.CONNECTION_STATE, FinancialPrepareStage.CONNECTOR_STATE, FinancialPrepareStage.GUARD_STATE,
+        FinancialPrepareStage.GUARD_REVISION, FinancialPrepareStage.GUARD_MANIFEST);
     /** 지금 여는 금융 동작이다. 정정과 조건주문은 열지 않는다. */
     private static final Set<String> OPEN_OPERATIONS = Set.of("CREATE", "CANCEL");
     /** 준비 도구 인자를 읽는다. 중복 키와 뒤에 붙은 값은 거절한다. 서명한 글과 다른 값으로 읽히지 않게 한다. */
@@ -148,17 +163,49 @@ class ConnectorFinancialIntake {
 
 
     /**
-     * 거절의 답이다. 같은 의도의 줄이 막은 경우만 그 상태를 밝히고(ADR-20261013 / financial-order-opening), 나머지 검사는 숨긴다.
+     * 거절의 답이다. 같은 의도의 줄이 막은 경우, 준비 도구가 선언된 코드로 거절한 경우, 연결 상태 때문인 경우만 그 사실을 밝히고
+     * (ADR-20261013 / financial-order-opening), 나머지 검사는 숨긴다.
      */
     static String rejectedMessage(RuntimeException ex) {
         if (!(ex instanceof FinancialPrepareRejected rejected)) {
             return FINANCIAL_UNAVAILABLE_MESSAGE.text();
         }
+        if (CONNECTION_STAGES.contains(rejected.stage())) {
+            return CONNECTION_NOT_READY_MESSAGE.text();
+        }
         return switch (rejected.stage()) {
             case CONFLICT_PENDING -> INTENT_PENDING_MESSAGE;
             case CONFLICT_PENDING_ELSEWHERE -> INTENT_PENDING_ELSEWHERE_MESSAGE.text();
             case CONFLICT -> INTENT_BUSY_MESSAGE.text();
+            case PREPARE_TOOL -> rejected.declared().map(ConnectorFinancialIntake::declaredMessage)
+                .orElse(FINANCIAL_UNAVAILABLE_MESSAGE).text();
             default -> FINANCIAL_UNAVAILABLE_MESSAGE.text();
+        };
+    }
+
+
+    /**
+     * 준비 도구가 플러그인이 선언한 코드로 거절했을 때의 답이다. 코드는 대시보드가 {@code errors} 표로 거르고
+     * {@link ConnectorErrorDetail} 이 모양을 본 값이라 외부 글이 아니다. 무엇을 할지는 플러그인 스킬의 그 코드 안내가 정한다.
+     */
+    static ToolFailureText declaredMessage(ConnectorErrorDetail declared) {
+        var failure = new StringBuilder("준비 도구가 요청을 거절했다. 오류 코드: ").append(declared.code())
+            .append(". 승인 카드를 만들지 않았고 실행하지도 않았다. 같은 인자로 다시 부르지 않는다.");
+        if (declared.recovery() != null) {
+            failure.append('\n').append(recoveryLine(declared.recovery()));
+        }
+        return ToolFailureText.alternative(failure.toString(),
+            "플러그인 스킬에 이 오류 코드의 안내가 있으면 그대로 따르고, 없으면 준비하지 못한 까닭으로 오류 코드를 사용자에게 알린다");
+    }
+
+
+    /** 복구 어휘를 준비 거절의 안내 한 줄로 바꾼다. 승인한 실행의 안내({@code ConnectorActionResultSource})와 달리 아직 승인 전이다. */
+    static String recoveryLine(ConnectorRecovery recovery) {
+        return switch (recovery) {
+            case FIX_INPUT -> "복구: 인자가 대상과 맞지 않았다. 대상을 다시 읽어 인자를 고치고, 바꾼 값을 사용자에게 확인받은 뒤 다시 부른다.";
+            case RECHECK -> "복구: 대상의 지금 상태가 요청과 맞지 않았다. 다시 조회해 지금 상태를 사용자에게 알리고 어떻게 할지 묻는다.";
+            case RECONNECT -> "복구: 연결의 권한이나 로그인이 모자라다. 사용자에게 연결이나 로그인을 다시 확인해 달라고 안내한다.";
+            case RETRY_LATER -> "복구: 서비스가 잠시 응답하지 않았다. 잠시 뒤 다시 시도할지 사용자에게 묻는다.";
         };
     }
 
