@@ -11,7 +11,7 @@ import {
   setSession,
   test,
 } from "./fixtures.ts";
-import { openConversationWith, openTodo, restorePrimaries } from "./helpers.ts";
+import { openConversationWith, restorePrimaries } from "./helpers.ts";
 import type { AgentConnectionsView } from "../../../test/e2e/connector-support.ts";
 
 const tool = `mcp__${DEMO_CONNECTOR.mcp_server}__write_note`;
@@ -58,7 +58,6 @@ for (const decision of ["approve", "reject"] as const) {
         `${CONNECTOR_TOOL_PROBE}\n${tool} ${JSON.stringify({ text: note })}`,
       );
       await page.getByRole("button", { name: "보내기" }).click();
-      await openTodo(page);
       const card = page.getByTestId("approval-card");
       await expect(card).toContainText(note);
 
@@ -72,7 +71,6 @@ for (const decision of ["approve", "reject"] as const) {
       expect(pending?.status).toBe("PENDING");
 
       await page.reload();
-      await openTodo(page);
       await expect(card).toContainText(note);
       await expect(card).toHaveAttribute("data-status", "PENDING");
       expect(await actions()).toEqual(expect.arrayContaining([pending]));
