@@ -39,6 +39,9 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 
 ## 작성과 정렬 규칙
 
+- ADR 하나에는 따로 바꿀 수 있는 결정 하나를 담는다.
+- 결정을 대체할 때는 그 결정을 가리키거나 되풀이하는 문서와 코드 주석을 함께 확인해 고친다. 부분 대체가 겹쳐 지금 결정이 흩어져 있으면 현행 결정을 관심사별로 새 ADR 에 쓰고, 기존 ADR 은 전체 대체로 표시해 보관한다.
+
 새 ADR 은 `ADR-<YYYYMMDD>-<슬러그>.md` 로 만든다. 날짜는 결정한 날이며 `Date` 와 같다.
 제목 머리는 `## ADR-YYYYMMDD / <슬러그>: <제목>` 이다. 슬러그는 내용을 나타내는 짧은 소문자 영문과 숫자, 하이픈으로 쓴다.
 같은 날의 ADR 은 서로 다른 슬러그로 구분한다. 기존 `ADR-001` 부터의 번호와 식별자는 유지하고, 제목을 고치면 슬러그도 새 제목을 따른다. 제목 머리는 `## ADR-NNN: <제목>` 이다.
@@ -150,7 +153,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261130 / plugin-routines](ADR-20261130-plugin-routines.md) | 플러그인이 정기 작업과 브리핑 줄 도구를 선언하면 Control Plane 이 서비스를 모른 채 작업을 만들고 그 줄을 브리핑에 꼭 넣는다 | backend, hermes | Accepted. 아직 구현하지 않았다 |
 | [ADR-20261130 / room-results](ADR-20261130-room-results.md) | 사람이 없을 때 생긴 결과와 확인할 일은 기본 대화 하나에 모은다 | backend, frontend | Accepted. ADR-078 을 대체한다. 예약 작업의 자리와 옮긴 줄, 알림 줄, 할 일 카드와 옆 패널의 두 절, 대화를 하나로 좁히는 일을 구현했다. ADR-085 의 보고 카드는 기본 대화의 옮긴 줄이 대신한다. 살펴보기 옮긴 줄은 [ADR-20261203 / check-run-spot](ADR-20261203-check-run-spot.md) 이 요약 알림 줄로 바꾼다(아직 구현하지 않았다). |
 | [ADR-20261201 / connector-upstream-rejection](ADR-20261201-connector-upstream-rejection.md) | 승인 실행의 외부 오류 설명은 선언을 확인하고 외부 글로 전달한다 | backend, hermes | Accepted |
-| [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) | 플러그인은 모두 저장소 루트 `connectors/` 에 두고, 배포 묶음 안의 자리는 바꾸지 않는다 | backend, frontend, hermes | Accepted. [ADR-064](../../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 의 디렉터리 자리를 대체하고 [ADR-20261009 / docs-per-module](ADR-20261009-docs-per-module.md) 의 모듈에 `connectors/` 를 더한다 |
+| [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) | 플러그인은 모두 저장소 루트 `connectors/` 에 두고, 배포 묶음 안의 자리는 바꾸지 않는다 | backend, frontend, hermes | Accepted. [ADR-064](../../hermes/docs/adr/archive/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 의 디렉터리 자리를 대체하고 [ADR-20261009 / docs-per-module](ADR-20261009-docs-per-module.md) 의 모듈에 `connectors/` 를 더한다 |
 | [ADR-20261201 / feature-areas](ADR-20261201-feature-areas.md) | 기능 문서는 영역 폴더 아래 기능 폴더 하나에 두고 README 맨 위에 진행 상태를 적는다 | 공통 | Accepted. [ADR-20261009 / feature-docs](ADR-20261009-feature-docs.md) 의 기능 파일 자리와 [ADR-20261102 / feature-loop](ADR-20261102-feature-loop.md) 의 기능 폴더 자리를 대체한다 |
 | [ADR-20261201 / financial-no-limits](ADR-20261201-financial-no-limits.md) | 금융 주문의 금액 상한을 없애고 주문마다 승인받는다 | backend, frontend, hermes | Accepted |
 | [ADR-20261201 / memory-propose-only](ADR-20261201-memory-propose-only.md) | 기억 도구의 `propose_only` 는 바로 저장을 제안으로 낮추기만 하고, 맡긴 일이 남긴 기억 기록은 결과를 받은 비서 답 아래에 보인다 | backend, frontend, hermes | Accepted. 아직 구현하지 않았다([블로그 문체 설계](../features/connectors/naver-blog-connector/design.md)). [ADR-20261007 / memory-remember](ADR-20261007-memory-remember.md) 에 낮추기만 하는 인자를 더한다 |
