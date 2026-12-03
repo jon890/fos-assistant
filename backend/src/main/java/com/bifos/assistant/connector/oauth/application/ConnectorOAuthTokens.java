@@ -38,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 갱신이 다시 채운다(서버 한 대 전제). 토큰은 로그와 예외 메시지에 쓰지 않는다.
  *
  * <p>refresh token 의 원본은 연결 줄 암호문의 {@code oauth} 칸이다(docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」).
- * 갱신은 그 값을 대시보드에 보내고 바뀐 값을 같은 칸에 쓴다. 그 칸이 없는 연결은 아직 옮기지 않은 것이라 대시보드 OAuth 파일로 갱신한다.
+ * 갱신은 그 값을 대시보드에 보내고 바뀐 값을 같은 칸에 쓴다. 그 칸이 없는 연결은 대시보드를 부르지 않고 {@code MISSING} 이다.
  */
 @Slf4j
 @Component
@@ -154,8 +154,8 @@ public class ConnectorOAuthTokens {
 
 
     /**
-     * 그 연결의 갱신 잠금 안에서 일을 한다. 그동안 그 연결의 갱신과 토큰 통로 요청은 기다린다. 옮기기가 OAuth 파일의 refresh token 을 옮기는
-     * 동안 파일 갈래 갱신이 그 값을 바꾸지 않게 하려는 것이다(설계 「배포 때 옮기기」).
+     * 그 연결의 갱신 잠금 안에서 일을 한다. 그동안 그 연결의 갱신과 토큰 통로 요청은 기다린다. 옮기기와 해제가 암호문의 refresh token 을
+     * 읽고 쓰는 동안 갱신이 그 값을 바꾸지 않게 하려는 것이다(설계 「배포 때 옮기기」).
      */
     public <T> T underRefreshLock(long connectionId, Supplier<T> work) {
         synchronized (lock(connectionId)) {

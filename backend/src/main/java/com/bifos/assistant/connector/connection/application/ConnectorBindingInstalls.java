@@ -102,8 +102,8 @@ public class ConnectorBindingInstalls {
 
     /**
      * 값의 자리다. 값이 암호문 칸에 있고 대시보드가 방식을 알려 줬으면 로컬은 값 받기 주소, 칸 있는 원격은 Control Plane 중계 주소, 칸 없는 원격은
-     * 푼 값(빈 값)이다. 아니면 null 이라 보관 파일로 설치한다(docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는
-     * 경로」, 「PR3 원격 중계」).
+     * 푼 값(빈 값)이다. 아니면 null 이라 {@code bind.vault} 만 보내고, 보관 파일로 설치하지 않는 대시보드가 400 으로 거절해 설치 실패로 남는다
+     * (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」, 「PR3 원격 중계」, 「PR3c 구현 개정」).
      *
      * @throws IllegalStateException 값 받기 주소나 중계 주소를 만들 수 없거나 암호문을 풀지 못했다. 설치하지 않는다
      */
