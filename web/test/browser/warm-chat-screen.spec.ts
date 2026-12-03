@@ -118,6 +118,20 @@ test("사람 말풍선은 주색으로 오른쪽, 답 글은 흰 말풍선으로
 
   await expectReadable(page, [user.locator("p"), bubbles.first()]);
   await shoot(page, testInfo, "bubbles");
+
+  // 휴대폰에서 사람 말풍선을 길게 누르면 뜨는 메뉴는 말풍선의 주색 면 위 글자색을 물려받지 않는다.
+  if (testInfo.project.name === "mobile") {
+    const rect = (await user.boundingBox())!;
+    await user.dispatchEvent("pointerdown", {
+      pointerType: "touch",
+      bubbles: true,
+      clientX: rect.x + rect.width / 2,
+      clientY: rect.y + rect.height / 2,
+    });
+    const items = page.getByTestId("reply-menu").getByRole("menuitem");
+    await expect(items.first()).toBeVisible();
+    await expectReadable(page, await items.all());
+  }
 });
 
 test("결과 카드가 든 답은 결론 문장만 말풍선이고 카드는 말풍선 아래 대화 폭이다", async ({ page }, testInfo) => {
