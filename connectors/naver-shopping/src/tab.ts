@@ -340,6 +340,11 @@ export async function listTabs(cdpUrl: string, timeoutMs: number) {
       id: item.id as string,
       url: typeof item.url === "string" ? (item.url as string) : "",
       webSocketDebuggerUrl: item.webSocketDebuggerUrl as string,
+      /** 이 탭을 연 탭의 id. 브라우저가 알려 주지 않으면 없다. */
+      openerId:
+        typeof item.openerId === "string"
+          ? (item.openerId as string)
+          : undefined,
     }));
 }
 

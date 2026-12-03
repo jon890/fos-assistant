@@ -65,7 +65,7 @@
       "attended_only": true,
       "title": "주문서 채우기",
       "summary": "승인한 상품 하나를 내 브라우저에서 네이버 주문서까지 채워요. 결제 단추는 누르지 않아요.",
-      "description": "Fill Naver shopping checkout after user approval. 모델이 직접 부르지 않습니다. 사용자가 승인한 뒤 Control Plane만 준비한 실행 인자로 부릅니다. 실행 원문과 일회성 권한을 검증한 뒤 상품 화면에서 구매하기와 바로구매를 눌러 주문서까지 가고 최종 결제 금액을 읽습니다. 결제 단추는 누르지 않습니다. 결과를 알 수 없으면 다시 보내지 않습니다."
+      "description": "Fill Naver shopping checkout after user approval. 모델이 직접 부르지 않습니다. 사용자가 승인한 뒤 Control Plane만 준비한 실행 인자로 부릅니다. 실행 원문과 일회성 권한을 검증한 뒤 상품 화면에서 가격을 다시 보고 그 탭을 남깁니다. 주문서까지 가는 누르기는 에이전트가 화면 도구로 하고, 이어 가면 주문서의 상품, 옵션, 수량과 최종 결제 금액을 읽어 승인과 맞춰 봅니다. Control Plane 이 단계를 주지 않은 옛 요청은 구매하기와 바로구매를 눌러 주문서까지 갑니다. 결제 단추는 누르지 않습니다. 결과를 알 수 없으면 다시 보내지 않습니다."
     }
   },
   "execution_guard": {
@@ -77,6 +77,10 @@
     },
     "kinds": {
       "fill_checkout": "CHECKOUT"
+    },
+    "navigation": {
+      "checkout_pages": ["https://orders.pay.naver.com/"],
+      "avoid_labels": ["장바구니", "선물하기", "찜"]
     }
   },
   "errors": {
