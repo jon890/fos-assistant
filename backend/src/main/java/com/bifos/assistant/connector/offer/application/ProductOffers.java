@@ -86,6 +86,11 @@ public class ProductOffers {
                 ProductOfferIntakeService.publishAfterCommit(events, offer);
                 return null;
             }
+            // 앞 고르기가 승인 카드를 열기 전에 끊긴 카드다. 새로 고른 값이 아니라 적어 둔 값으로 같은 승인 줄을 다시 연다.
+            // 승인 줄의 중복 키가 카드 번호라 앞 고르기가 이미 만든 줄이 있으면 그 줄을 받는다.
+            if (offer.awaitingCheckout()) {
+                return offer;
+            }
             requireOpen(offer, now);
             JsonNode snapshot = snapshot(offer).orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer unreadable"));
             JsonNode sellers = snapshot.get("sellers");
@@ -118,8 +123,8 @@ public class ProductOffers {
         tx.executeWithoutResult(status -> {
             var offer = locked(user, offerId);
             if (checkout.isPresent()) {
-                offer.attach(checkout.get().actionId());
-            } else {
+                offer.settle(checkout.get().actionId(), chosen.choice());
+            } else if (offer.awaitingCheckout()) {
                 offer.reopen();
             }
             ProductOfferIntakeService.publishAfterCommit(events, offer);

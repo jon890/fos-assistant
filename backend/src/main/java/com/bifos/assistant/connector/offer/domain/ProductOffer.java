@@ -141,10 +141,25 @@ public class ProductOffer extends CreatedAtEntity {
     }
 
 
-    public void attach(Long actionId) {
-        if (status != OfferStatus.CHOSEN || this.actionId != null) {
-            throw new IllegalStateException("product offer action already attached");
+    /** 골랐는데 아직 승인 줄을 적지 못한 카드인가. 앞 고르기가 승인 카드를 열기 전에 끊기면 이 상태로 남고, 다시 고르기가 이어서 연다. */
+    public boolean awaitingCheckout() {
+        return status == OfferStatus.CHOSEN && actionId == null;
+    }
+
+
+    /**
+     * 열린 승인 줄을 적는다. 같은 줄을 다시 적어도 그대로다. 그 사이 다른 고르기가 준비 실패로 카드를 되돌렸어도 승인 줄은 이미 있으므로
+     * 고른 상태로 적는다. 다른 승인 줄은 받지 않는다.
+     */
+    public void settle(Long actionId, String choice) {
+        if (this.actionId != null) {
+            if (!this.actionId.equals(actionId)) {
+                throw new IllegalStateException("product offer action already attached");
+            }
+            return;
         }
+        this.status = OfferStatus.CHOSEN;
+        this.choice = choice;
         this.actionId = actionId;
     }
 

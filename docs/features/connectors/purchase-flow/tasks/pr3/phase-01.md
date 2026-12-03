@@ -6,7 +6,7 @@
 
 대시보드 plugin 이 준비 경로에서 선언의 카드 도구를 부르고 원문(`{v: 1}`)의 모양을 검사하며, fos-ctx 가 그 판정만 25초까지 기다린다. 플러그인의 `prepare_offer` 는 PR3b 다.
 
-**범위 외**: Control Plane 의 저장과 API(phase 2), 웹 카드(phase 3), 모델의 `prepare_checkout` 막기(PR4).
+**범위 외**: Control Plane 의 저장과 API(phase 2), 플러그인의 카드 도구와 웹 카드(PR3b), 모델의 `prepare_checkout` 막기(PR4).
 
 ## 컨텍스트
 

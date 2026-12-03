@@ -206,6 +206,32 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("고른 뒤 승인 카드를 적기 전에 끊긴 카드는 다시 고르면 적어 둔 값으로 같은 승인 줄을 열고, 이미 열린 줄이 있으면 그 줄을 받는다")
+    void resumesCardInterruptedBeforeCheckoutWasRecorded() {
+        showCard(UUID.randomUUID().toString());
+        UUID id = onlyCard().offerId();
+        var chosen = offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2));
+        // 승인 줄은 열렸는데 카드에 적는 트랜잭션이 실패한 상태를 만든다.
+        jdbc.update("update product_offer set action_id = null where public_id = ?", (Object)uuidBytes(id));
+        assertThat(onlyCard().status()).isEqualTo("CHOSEN");
+
+        var resumed = offers.choose(user, id, new OfferChoice(0, Map.of("색상", "파랑"), 1));
+        assertThat(resumed.actionId()).isEqualTo(chosen.actionId());
+        assertThat(resumed.choice()).isEqualTo(chosen.choice());
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
+            user.id())).isEqualTo(1L);
+
+        // 승인 줄을 열기 전에 끊겼으면 다시 고르기가 적어 둔 값으로 새로 연다. 준비가 실패하면 카드를 되돌린다.
+        jdbc.update("delete from connector_action where user_id = ?", user.id());
+        jdbc.update("update product_offer set action_id = null where public_id = ?", (Object)uuidBytes(id));
+        prepareFails = true;
+        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_PREPARE_FAILED);
+        assertThat(onlyCard().status()).isEqualTo("OPEN");
+    }
+
+
+    @Test
     @DisplayName("30분이 지나면 카드는 EXPIRED 로 보이고 고르기를 거절한다")
     void expiresAfterThirtyMinutes() {
         showCard(UUID.randomUUID().toString());
