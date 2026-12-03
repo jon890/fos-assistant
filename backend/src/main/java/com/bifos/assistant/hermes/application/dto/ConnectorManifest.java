@@ -140,7 +140,7 @@ public record ConnectorManifest(
         List<ConnectorScheduledTask> scheduledTasks, Briefing briefing, ConnectorUseCase startUseCase, boolean needsShell) {
         this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
             appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
-            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, null, List.of());
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, null);
     }
 
 
