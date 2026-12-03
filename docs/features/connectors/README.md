@@ -7,11 +7,11 @@
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
 | [커리어 근거 문서](career-evidence/README.md) | 일부 구현 | [스펙](career-evidence/spec.md), [설계](career-evidence/design.md) |
-| [대화로 하는 서비스 연결과 브라우저 카드](chat-service-connection/README.md) | 설계까지 | [스펙](chat-service-connection/spec.md), [설계](chat-service-connection/design.md) |
+| [대화로 하는 서비스 연결과 브라우저 카드](chat-service-connection/README.md) | 일부 구현 | [스펙](chat-service-connection/spec.md), [설계](chat-service-connection/design.md) |
 | [플러그인 연결](connector/README.md) | 구현됨 | [스펙](connector/spec.md), [설계](connector/design.md) |
 | [플러그인 계정 연결 단추](connector-oauth/README.md) | 구현됨 | [스펙](connector-oauth/spec.md), [설계](connector-oauth/design.md) |
 | [플러그인 도구 정책과 승인](connector-policy/README.md) | 구현됨 | [스펙](connector-policy/spec.md) |
-| [안정 플러그인과 실험 플러그인](connector-tiers/README.md) | 설계까지 | [스펙](connector-tiers/spec.md), [설계](connector-tiers/design.md) |
+| [안정 플러그인과 실험 플러그인](connector-tiers/README.md) | 일부 구현 | [스펙](connector-tiers/spec.md), [설계](connector-tiers/design.md) |
 | [금융 워크벤치 근거를 담은 주문 제안](financial-evidence-order-proposal/README.md) | 스펙만 | [스펙](financial-evidence-order-proposal/spec.md) |
 | [금융 워크벤치 플러그인](financial-workbench/README.md) | 구현됨 | [스펙](financial-workbench/spec.md) |
 | [Gmail 플러그인](gmail-connector/README.md) | 구현됨 | 없음 |

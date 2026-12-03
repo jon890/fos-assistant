@@ -505,6 +505,51 @@ test("채우기는 층에서 옵션을 단계마다 고르고 수량을 맞춘 �
   expectSafe(shop!);
 });
 
+test("층 드롭다운의 목록이 접힌 채로 이어지면 한 번만 다시 열고 고른다", async () => {
+  const args = {
+    ...PLAIN_ARGS,
+    optionLabels: ["검정", "L"],
+    quantity: 1,
+    expectedTotalKrw: 14000,
+  };
+  const { body } = await fill(
+    {
+      product: OPTION_PRODUCT,
+      productAfterOpen: OPENED_PRODUCT,
+      layerOptions: 2,
+      layerValues: ["검정", "L"],
+      // 첫 드롭다운은 두 번째 열기에서야 펼쳐진다.
+      layerOpensAfter: 2,
+      amounts: { total: 14000, summary: 14000 },
+    },
+    args,
+  );
+  expect(body).toEqual({
+    status: "ORDER_SHEET_READY",
+    finalAmountKrw: 14000,
+    tab: "TAB1",
+  });
+  const calls = shop!
+    .cdpLines()
+    .filter(
+      (line) =>
+        line.source === OPEN_LAYER_OPTION || line.source === CHOOSE_OPTION,
+    )
+    .map((line) => (line.source === OPEN_LAYER_OPTION ? "open" : "choose"));
+  // 접힌 답이 세 번 이어진 뒤 한 번 다시 열고, 두 번째 드롭다운은 한 번만 연다.
+  expect(calls).toEqual([
+    "open",
+    "choose",
+    "choose",
+    "choose",
+    "open",
+    "choose",
+    "open",
+    "choose",
+  ]);
+  expectSafe(shop!);
+});
+
 test("표준옵션 상품의 채우기는 층에서 색상과 사이즈를 차례로 고르고, 주문서 금액이 승인보다 크면 그 금액을 내고 새 주문서 탭을 닫는다", async () => {
   const args = {
     ...PLAIN_ARGS,

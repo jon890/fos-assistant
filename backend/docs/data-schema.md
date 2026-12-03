@@ -217,7 +217,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 판단 피드백 사건(`decision_feedback_event`)은 그 대화의 사건과, 그 사건이 가리키는 제안의 다른 사건까지 지운다. 사용자의 기록이라 대화와 함께 없앤다. 「참고한 기억」 단추 사건은 그 대화의 것만 지우고 넓히지 않는다.
 까닭과 예외는 [`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md) 의 「보관과 삭제」 가 갖는다.
 그 뒤 정리 작업이 메시지, 첨부와 결과물의 파일과 행, 실행의 답 본문과 질문 메시지 번호, 사건의 `detail`, Hermes session 을 지우고 `purged_at` 을 적는다.
-승인 줄과 금융 실행 원장의 본문도 지우되 열린 줄과 당일 금융 합계가 읽는 성공 줄은 본문 삭제를 미룬다.
+승인 줄과 금융 실행 원장의 본문도 지우되 실행과 복구에 필요한 열린 줄은 본문 삭제를 미룬다.
 이미 purge한 대화도 주기적으로 다시 찾아 지울 수 있는 승인 본문을 정리하므로 `purged_at`과 승인 본문 삭제 시각은 다를 수 있다.
 실행 줄과 사건 줄은 본문 없이 남는다. 사용량 화면은 지운 대화의 실행도 센다. 돈은 이미 나갔다.
 무엇을 언제 지우고 무엇을 기다리는지는 [ADR-20261008 / conversation-purge](adr/ADR-20261008-conversation-purge.md) 가 갖는다.
@@ -242,7 +242,7 @@ Memory 는 줄을 지운다. 지우기 전에 마지막 값을 `memory_revision`
 
 예약 작업은 지우면 `task.state` 를 `ARCHIVED` 로 둔다. 작업과 시각과 발화 기록의 줄은 남는다. 작업이 만든 대화와 그 실행 기록이 이 줄을 가리킨다.
 
-저장한 로그인(`browser_saved_login`)은 사용자가 지우면 두 암호문과 key 번호만 비우고 줄, 스위치, 기록은 남긴다. 「내 브라우저」 를 지워도 남는다. 기록은 90일이 지난 항목을 빼고, 값도 기록도 없고 스위치가 켜진 줄은 주기 정리가 지운다.
+저장한 로그인(`browser_saved_login`)은 사용자가 지우면 두 암호문과 key 번호만 비우고 줄, 스위치, 기록은 남긴다. "내 브라우저" 를 지워도 남는다. 지우기는 로그인 방식(`login_method`)도 함께 비운다. 기록은 90일이 지난 항목을 빼고, 값도 방식도 기록도 없고 스위치가 켜진 줄은 주기 정리가 지운다.
 
 알림(`notification`)은 보관 기간이 지나면 줄을 지운다. 알림은 다른 표의 사실을 알리는 사본이라, 원인이 된 승인 줄과 실행 기록이 남아 있다.
 
@@ -283,7 +283,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 `connector_action`과 `connector_action_execution`은 대화에 묶인 `SCRUB` 대상이다.
 두 줄의 본문과 key 참조만 지우고 상태·시각·도구·위험도·해시·ticket과 중복 방지 식별자는 남긴다.
 검사는 삭제 전 본문과 key가 모두 있었는지 확인하고 나머지 모든 칸과 다른 사용자의 줄을 비교한다.
-`PENDING`, `EXECUTING`, `UNKNOWN`, `WAITING`과 KST 당일 승인된 금융 `SUCCEEDED` 줄은 본문을 보존한다.
+`PENDING`, `EXECUTING`, `UNKNOWN`, `WAITING` 줄은 본문을 보존한다. 성공한 금융 주문의 본문은 대화 삭제 때 지운다.
 지연한 본문과 기존 purge의 남은 본문은 다음 주기에 같은 사용자·대화 잠금과 트랜잭션으로 다시 검사한다.
 상태와 KST 날짜 경계, 롤백도 실제 MySQL 검사가 확인한다.
 자세한 지연 조건은 [플러그인 도구 정책과 승인](../../docs/features/connectors/connector-policy/README.md#대화-삭제-뒤-승인-본문-정리)이 갖는다.
@@ -308,20 +308,6 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 기존 `created_at`은 변경하지 않고 DB 기본값과 ON UPDATE도 두지 않는다.
 순수 저장 시각의 전체 범위와 업무 시각의 제외 목록은
 [ADR-20261016 / jpa-auditing-base](adr/ADR-20261016-jpa-auditing-base.md)가 갖는다.
-
-#### 주문 상한 컬럼
-
-`limit_` 로 시작하는 컬럼은 계좌 주인이 운영 최대치 안에서 정한 금융 주문 상한이다. 근거는 [ADR-20261015 / financial-user-limits](../../docs/adr/ADR-20261015-financial-user-limits.md)가 갖는다.
-
-| 컬럼 | 타입과 제약 |
-| --- | --- |
-| `limit_order_amount_krw`, `limit_order_amount_usd`, `limit_order_quantity`, `limit_daily_amount_krw`, `limit_daily_amount_usd` | DECIMAL(20,6) NULL. 비면 그 상한은 운영 최대치를 따른다. 0 은 그 종류의 주문을 받지 않는다 |
-| `limit_updated_at` | DATETIME(6) NULL. 다섯 컬럼 가운데 하나라도 바꾼 마지막 시각이다. 한 번도 바꾸지 않았으면 비어 있다 |
-
-적용하는 값은 이 컬럼과 운영 최대치 가운데 작은 것이다. 운영 최대치가 내려가도 이 컬럼은 고치지 않는다.
-**이 컬럼은 전용 `UPDATE` 로만 바꾼다.** `AppUser` 엔티티는 이 컬럼을 넣기와 고치기에서 빼므로, 먼저 읽어 둔 사용자를 나중에 저장해도 상한을 옛 값으로 덮지 않는다. 읽기도 엔티티를 거치지 않는 전용 쿼리로 한다.
-쓰는 쪽은 같은 트랜잭션에서 그 사용자의 `app_user` 행을 먼저 잠그고 다시 읽은 뒤 쓴다. 금융 준비와 금융 승인이 같은 행을 잠그고 상한을 읽는다.
-전용 금융 UPDATE는 `limit_updated_at`과 일반 감사 `updated_at`을 함께 적는다. 두 칸의 의미를 합치지 않는다.
 
 #### 결과물 자동 보관 컬럼
 
@@ -467,7 +453,9 @@ AAD 에 줄 번호와 대화, 대화 주인이 들어가 암호문을 다른 줄
 
 ### chat_attachment
 
-대화에 올린 사진 한 장이 한 행이다. 본문은 파일로 두고 여기에는 그 사진을 가리키는 것만 둔다([ADR-020](adr/ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md)).
+대화에 올린 사진 한 장이나 문서 하나가 한 행이다. 본문은 파일로 두고 여기에는 그 파일을 가리키는 것만 둔다([ADR-020](adr/ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md)).
+
+`content_type` 은 사진이면 `image/jpeg`, `image/png`, `image/gif`, `image/webp` 이고, 문서면 `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `text/markdown`, `text/plain` 이다. 문서 형식은 올린 이름의 확장자로 정해 적는다. `agent_delegate` 의 `with_user_message` 가 만든 원문 첨부도 `text/plain` 이고 올린 이름은 "보낸 글.txt" 다. 규칙은 [사진 첨부](../../docs/features/chat/attachment/README.md) 의 "대화 문서 첨부" 가 갖는다.
 
 `message_id` 가 비어 있으면 올렸지만 보내지 않은 것이고, 그 행도 `expires_at` 이 지나면 함께 지운다.
 `position` 은 같은 메시지에 붙인 사진의 고른 순서다. 화면, Hermes 입력, 사용자가 보는 사진 순번에 함께 쓰고, 지운 사진도 그 자리를 차지한다.
@@ -876,12 +864,13 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 
 - `briefing_enabled` 는 사용자가 이 연결을 아침 브리핑에 넣는지다. 기존 연결과 새 연결 모두 기본으로 켜지고, 끊었다 다시 이어도 설정이 남는다. 이 값은 설정 API만 전용 쿼리로 바꾼다
 - `fields` 는 JSON 텍스트 `{"values": {key: 값}, "secretPrefixes": {key: 앞 4자}}` 다. 비밀 칸의 원문과 해시는 넣지 않는다. 비밀이 아닌지는 DB 가 아니라 Control Plane 이 manifest 의 `secret` 으로 판정해 지킨다
-- 단추 연결의 `fields.auth` 에는 `method: "oauth"`, `provider`, `reconnectRequired` 를 저장할 수 있다. 수동 연결은 `auth` 가 없거나 `method: "manual"` 이다. 수동 연결을 다시 쓰면 이전 JSON 모양을 유지해 열의 길이 한도에 찬 행도 다시 쓸 수 있다. 토큰은 이 열에 두지 않는다
+- 단추 연결의 `fields.auth` 에는 `method: "oauth"`, `provider`, `reconnectRequired` 를 저장할 수 있다. 수동 연결은 `auth` 가 없거나 `method: "manual"` 이다. 옮기기가 값을 옮기지 못한 수동 연결만 `{"method": "manual", "reconnectRequired": true}` 를 둔다. 수동 연결을 다시 쓰면 이전 JSON 모양을 유지해 열의 길이 한도에 찬 행도 다시 쓸 수 있다. 토큰은 이 열에 두지 않는다
 - 앞부분은 값이 16자 이상일 때만 넣는다. 16자 미만인 값은 앞 4자가 원문의 큰 부분이기 때문이다. V40 이전에 저장한 행은 원래 길이를 알 수 없어 `secretPrefixes` 가 비어 있다
 - `fields` 를 MySQL `JSON` 타입이 아니라 문자열로 둔다. 칸 안을 SQL 로 찾을 일이 없고, 검사가 쓰는 H2 와 MySQL 의 JSON 리터럴 문법이 달라 이관 SQL 을 한 벌로 쓸 수 없다
-- `undeclared_tools` 는 마지막 확인에서 MCP 서버가 낸 도구 가운데 manifest 의 `tools` 에 없던 수다. `vault_stored` 는 칸 값을 대시보드 plugin 의 보관 파일에 둔 적이 있는가다
+- `undeclared_tools` 는 마지막 확인에서 MCP 서버가 낸 도구 가운데 manifest 의 `tools` 에 없던 수다. `vault_stored` 는 Hermes 쪽(보관 파일)에 옮길 값이 남아 있을 수 있는가다. 옮기기가 대조하고 지우기까지 마치면 거짓이 된다. 재등록은 이 값을 거짓으로 바꾸지 않는다. 값을 어디서 읽는지는 따로 정한다. 암호문이 있으면 Control Plane 이 요청 본문에 값을 넣고, 없으면 대시보드가 지금처럼 보관 파일을 읽는다
 - `listed_tools` 는 표준 플러그인(`schema: 3`) 연결의 마지막 확인에서 MCP 서버가 낸 도구의 JSON 텍스트 `{"<도구 이름>": <readOnlyHint 가 참인가>}` 다. 표준 플러그인이 아니거나 확인하기 전, 해제한 연결은 null 이다. 값을 다시 등록하면 새로 받은 목록으로 바꾼다. 참인 도구만 상시 허락을 줄 수 있고, 뜻은 [플러그인 정책](../../docs/features/connectors/connector-policy/README.md) 의 「도구 정책」 이 갖는다([ADR-20261101 / plugin-without-assistant-json](../../hermes/docs/adr/ADR-20261101-plugin-without-assistant-json.md))
-- 해제해도 행은 남기고 `fields` 를 빈 `values` 와 빈 `secretPrefixes` 로 비운다. 지우는 경로는 없다
+- `secrets_sealed` 는 연결 값 JSON `{"v": 1, "values": {<칸 key>: <값>}}` 을 주인의 데이터 key 로 감싼 암호문이고, `secrets_key_id` 는 감쌀 때 쓴 데이터 key 번호다. AAD 는 `connector_connection.secrets:<연결 번호>:<사용자 번호>` 라 다른 줄이나 다른 사용자로 옮긴 암호문은 풀리지 않는다. 칸이 없는 플러그인도 빈 `values` 를 감싸 둔다. 엔티티는 두 칸을 읽기만 하고 저장소의 전용 update(`ConnectorConnectionRepository.writeSecrets`, `clearSecrets`)만 쓴다. 오래된 엔티티 저장이 새 암호문을 덮지 않게 하려는 것이다. 단추 연결의 refresh token 을 둘 `oauth` 칸은 그 기능의 다음 PR 이 더한다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "값 보관")
+- 해제해도 행은 남기고 `fields` 를 빈 `values` 와 빈 `secretPrefixes` 로 비운다. 지우는 경로는 없다. 해제는 두 암호문 칸도 비운다
 - `settings_changed_at` 은 값을 등록할 때 `values` 나 `secretPrefixes` 가 앞의 값과 달랐던 마지막 시각(UTC)이다. 같은 값으로 다시 등록하거나 단추 연결을 다시 해 토큰만 바뀐 것은 적지 않는다. 해제는 값을 비우므로 해제 뒤 다시 연결은 늘 적는다. 연결이 만든 예약 작업은 이 시각 뒤에 시작해 성공한 발화만 「직전 실행 시각」 으로 넘긴다([월말 지출 리뷰 설계](../../docs/features/proactive/spending-review/design.md) 의 「발화」). 이 칸을 더하기 전의 연결은 비어 있고 비면 경계가 없다
 
 옛 전용 에이전트의 이관을 마쳐 `agent_id`, `restart_required`, `desired_enabled`와 관련 FK·유일 색인을 제거했다([ADR-083](../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)). 연결 행과 바인딩은 유지한다.
@@ -918,11 +907,10 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - `status` 가 `WAITING` 이면 승인한 주문서 채우기가 "구매하기" 전에 사람이 해야 하는 화면에서 멈춰 사람을 기다린다. 승인은 끝나지 않았고, 이어 가면 `EXECUTING`, 표식이 끝나면 `FAILED`(`resume_ended`)다. `waiting_since` 는 처음 멈춘 시각이고 다시 멈춰도 바꾸지 않는다. `resume_step` 은 플러그인이 낸 이어 갈 단계이고 Control Plane 은 뜻을 모른다. `resumed_at` 은 마지막으로 이어 간 시각이고, 오래 남은 `EXECUTING` 줄의 정리는 이 칸이 있으면 `decided_at` 대신 이 칸으로 본다. `WAITING` 동안 `expires_at` 은 `waiting_since` 뒤 30분, 표식이 끝나는 시각이고 이어 갈 탭은 `handoff_tab` 이다. 멈춘 적 없는 줄은 세 칸이 비어 있다([browser-cowork 설계](../../docs/features/browser/browser-cowork/design.md) "PR4 이어 가기"). `resume_step` 이 `agent` 면 플러그인이 아니라 Control Plane 이 적은 값이고, 주문서 채우기가 claim 뒤 탭을 에이전트에게 넘겨 에이전트를 기다린다. 그 탭은 `handoff_need` 가 빈 `handoff_tab` 이고, `result_text` 에 Control Plane 이 정한 에이전트 안내를 봉인한다. 이 동안 그 탭의 화면 조작은 구매 탭 허락으로 카드 없이 돈다([구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) "PR1 구매 탭 허락")
 - `check_tree` 는 먼저 살펴보기 트리의 실행에서 나온 줄인가다. 그 트리의 쓰기는 허락과 상관없이 승인 줄로 가므로, 참인 승인 줄은 대화 허락을 주지 않는다. 칸을 더하기 전의 줄은 거짓이다
 - 시스템이 실행하지 않고 끝낸 `REJECTED` 줄은 `error_code` 로 까닭을 남긴다. 값과 뜻은 `ConnectorAction` 의 상수가 갖는다. 맡긴 일 카드를 그만둬 닫은 기다리는 승인도 여기 들고, 그 값 `task_stopped` 는 `ConnectorActionService.TASK_STOPPED` 가 갖는다. `pending: "replace"` 를 선언한 도구의 새 승인 줄이 닫은 앞 줄의 값 `replaced` 는 `ConnectorApprovalRows.REPLACED` 가 갖는다
-- `limit_kind`, `limit_requested`, `limit_previous` 는 대화로 올리기를 요청한 주문 상한 변경 승인 줄만 채운다([ADR-20261015 / financial-user-limits](../../docs/adr/ADR-20261015-financial-user-limits.md)). 종류(`ORDER_AMOUNT_KRW`, `ORDER_AMOUNT_USD`, `ORDER_QUANTITY`, `DAILY_AMOUNT_KRW`, `DAILY_AMOUNT_USD`)와 요청 값, 요청할 때 적용하던 상한이다. 값은 DECIMAL(20,6) 이고 0 이상이다. `order_limit_change` 가 PENDING 줄을 넣을 때 서버가 적고 그 뒤로 바꾸지 않는다. 엔티티도 이 컬럼을 고치기에서 뺀다. 공개 승인 API 는 도구 이름이 맞고 `limit_kind` 가 있는 줄만 상한 변경 승인으로 보낸다. 승인 줄의 위험도는 `WRITE`, 승인 방식은 `always` 다. 낮추기와 같은 값, 최대치를 넘는 값은 줄을 만들지 않는다
 - `connector_id` 가 `fos-assistant` 인 줄은 플러그인 도구가 아니라 Control Plane 동작(예약 작업 지우기 등)의 승인 줄이다([ADR-20261120 / agent-service-writes](adr/ADR-20261120-agent-service-writes.md)). `tool_name` 은 그 동작 이름, `hermes_tool` 은 `fos_` 를 붙인 이름이고 Hermes 는 쓰지 않는다. `dedupe_key` 는 동작, 사용자, origin 실행, 대상의 SHA-256 이다. 승인하면 profile 에서 실행하지 않고 Control Plane 이 한 번 하며, `result_text` 는 대화에 남길 알림 줄의 글이다. 위험도는 `WRITE`, 승인 방식은 `always` 다
 - 외래 키는 `user_id` 와 `agent_id` 에만 둔다. 실행과 대화는 지워져도 이 줄을 남긴다. 에이전트 행을 정리해도 `agent_id` 만 비운다. 외부 서비스에 무엇을 쓰려 했고 누가 승인했는지의 이력이기 때문이다
 - 인자와 결과 원문은 주인에게만 보인다. 관리자 목록과 로그에는 싣지 않는다
-- `handoff_need`, `handoff_tab`, `handoff_at`, `handoff_closed_at`, `handoff_outcome` 은 플러그인이 그 호출에서 사람에게 "내 브라우저" 화면을 넘긴 기록이다([ADR-20261111 / connector-handoff](../../docs/adr/ADR-20261111-connector-handoff.md)). fos-ctx 의 알림이 hook 에 통과로 답한 같은 호출의 줄에만, 비어 있을 때 한 번 적는다. `handoff_need` 는 `LOGIN`, `CAPTCHA`, `DEVICE_CHECK`, `BOT_CHECK`, `UNEXPECTED_PAGE`, `HUMAN_BROWSER`, `PAYMENT`, `TAB_CHECK`, `HUMAN_STEP` 이고(마이그레이션의 칸 설명은 처음 셋만 적는다. 적용한 파일은 고치지 않는다) `handoff_tab` 은 남긴 탭의 CDP target id 다. `PAYMENT` 와 `TAB_CHECK` 는 fos-ctx 알림으로 받지 않고, 주문서 채우기의 결과 판정이 잠근 `PURCHASE` 승인 줄에 직접 적는다. 그 결과 판정이 채우기 전에 사람이 해야 하는 화면을 만난 줄에도 그 단계를 적는다. 응답을 잃은 `TAB_CHECK` 는 `handoff_tab` 이 비어 있다([ADR-20261113 / purchase-checkout](../../docs/adr/ADR-20261113-purchase-checkout.md)). 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 `HUMAN_BROWSER` 도 비어 있다([ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md)). `HUMAN_STEP` 은 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘 것이고, 승인 결과를 적는 트랜잭션이 Control Plane 의 화면 조작 승인 줄(`connector_id` 가 `fos-assistant`)에 직접 적는다([에이전트 브라우저 설계](../../docs/features/browser/agent-browser/design.md) "PR3 사람 몫 자동 멈춤"). `handoff_closed_at` 은 카드를 닫은 시각이다. 카드의 단추가 닫거나, 같은 대화에서 같은 플러그인의 다음 호출이 넘기기 없이 끝나거나 새 넘기기를 내면 닫는다. 사람이 보낸 turn 은 닫지 않는다([휴대폰 기본 대화 설계](../../docs/features/chat/mobile-default-chat/design.md) "넘기기의 상태", 2026-11-28 바꿈. 마이그레이션의 칸 설명은 옛 규칙이다). `handoff_outcome` 은 닫은 까닭이다(`DONE`, `STOPPED`, `UNAVAILABLE`, `SUPERSEDED`, `PLUGIN_SUCCEEDED`, `RELOGGED`). `RELOGGED` 는 Control Plane 이 저장한 로그인으로 다시 로그인해 같은 실행이 이어 간 로그인 넘기기다(마이그레이션의 칸 설명에는 없다). 닫을 때 `handoff_closed_at` 과 함께 적고, 맡긴 일 카드가 끝 상태를 정할 때 읽는다(같은 설계의 "맡긴 일 카드의 상태 모델"). 열려 있거나 이 칸이 생기기 전(`V20261105074447`)에 닫은 줄은 비어 있다. 플러그인 알림은 `connector.handoff` 의 저장소 쿼리로, 결과 판정은 승인 줄 엔티티로 쓴다. 넘기지 않은 줄은 다섯 칸이 다 비어 있다. `handoff_note` 는 카드에 보일 한 줄(평문 200자 이하)이고 `handoff_note_key_id` 가 있으면 사용자 데이터 key 로 봉인한 글이다. 에이전트가 주문서에 닿지 못해 `approval_resume` 의 `stuck` 으로 적은 글이나, 주문서 칸을 읽지 못한 결제 넘기기의 Control Plane 확인 안내다. 없으면 둘 다 비어 있다([구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) "PR1 구매 탭 허락")
+- `handoff_need`, `handoff_tab`, `handoff_at`, `handoff_closed_at`, `handoff_outcome` 은 플러그인이 그 호출에서 사람에게 "내 브라우저" 화면을 넘긴 기록이다([ADR-20261111 / connector-handoff](../../docs/adr/ADR-20261111-connector-handoff.md)). fos-ctx 의 알림이 hook 에 통과로 답한 같은 호출의 줄에만, 비어 있을 때 한 번 적는다. `handoff_need` 는 `LOGIN`, `CAPTCHA`, `DEVICE_CHECK`, `BOT_CHECK`, `UNEXPECTED_PAGE`, `HUMAN_BROWSER`, `PAYMENT`, `TAB_CHECK`, `HUMAN_STEP` 이고(마이그레이션의 칸 설명은 처음 셋만 적는다. 적용한 파일은 고치지 않는다) `handoff_tab` 은 남긴 탭의 CDP target id 다. `PAYMENT` 와 `TAB_CHECK` 는 fos-ctx 알림으로 받지 않고, 주문서 채우기의 결과 판정이 잠근 `PURCHASE` 승인 줄에 직접 적는다. 그 결과 판정이 채우기 전에 사람이 해야 하는 화면을 만난 줄에도 그 단계를 적는다. 응답을 잃은 `TAB_CHECK` 는 `handoff_tab` 이 비어 있다([ADR-20261113 / purchase-checkout](../../docs/adr/ADR-20261113-purchase-checkout.md)). 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 `HUMAN_BROWSER` 도 비어 있다([ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md)). `HUMAN_STEP` 은 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘 것이고, 승인 결과를 적는 트랜잭션이 Control Plane 의 화면 조작 승인 줄(`connector_id` 가 `fos-assistant`)에 직접 적는다([에이전트 브라우저 설계](../../docs/features/browser/agent-browser/design.md) "PR3 사람 몫 자동 멈춤"). `handoff_closed_at` 은 카드를 닫은 시각이다. 카드의 단추가 닫거나, 같은 대화에서 같은 플러그인의 다음 호출이 넘기기 없이 끝나거나 새 넘기기를 내면 닫는다. 사람이 보낸 turn 은 닫지 않는다([휴대폰 기본 대화 설계](../../docs/features/chat/mobile-default-chat/design.md) "넘기기의 상태", 2026-11-28 바꿈. 마이그레이션의 칸 설명은 옛 규칙이다). `handoff_outcome` 은 닫은 까닭이다(`DONE`, `STOPPED`, `UNAVAILABLE`, `SUPERSEDED`, `PLUGIN_SUCCEEDED`, `RELOGGED`). `RELOGGED` 는 Control Plane 이 저장한 로그인으로 다시 로그인해 같은 실행이나 같은 승인이 이어 간 로그인 넘기기다(마이그레이션의 칸 설명에는 없다). 승인한 주문서 채우기의 것은 이어 가는 전이와 같은 행 잠금 아래에서 승인 줄 저장소의 조건부 갱신으로 닫는다. 닫을 때 `handoff_closed_at` 과 함께 적고, 맡긴 일 카드가 끝 상태를 정할 때 읽는다(같은 설계의 "맡긴 일 카드의 상태 모델"). 열려 있거나 이 칸이 생기기 전(`V20261105074447`)에 닫은 줄은 비어 있다. 플러그인 알림은 `connector.handoff` 의 저장소 쿼리로, 결과 판정은 승인 줄 엔티티로 쓴다. 넘기지 않은 줄은 다섯 칸이 다 비어 있다. `handoff_note` 는 카드에 보일 한 줄(평문 200자 이하)이고 `handoff_note_key_id` 가 있으면 사용자 데이터 key 로 봉인한 글이다. 에이전트가 주문서에 닿지 못해 `approval_resume` 의 `stuck` 으로 적은 글이나, 주문서 칸을 읽지 못한 결제 넘기기의 Control Plane 확인 안내다. 없으면 둘 다 비어 있다([구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) "PR1 구매 탭 허락")
 - `acknowledged_at` 은 결과를 모르는(`UNKNOWN`) 줄을 주인이 「확인했어요」 로 확인한 시각이다. 상태는 `UNKNOWN` 그대로라 같은 의도 차단, 하루 합계, 재시도 식별자 판정은 이 칸을 보지 않는다. 기다림 셈(다른 대화의 기다림, 맡긴 일 카드의 확인 필요)과 승인 카드만 이 칸으로 확인한 줄을 뺀다([connector-policy 스펙](../../docs/features/connectors/connector-policy/spec.md))
 - `body_erased_at`은 대화 purge가 본문을 지운 시각이다. `args_json`, `result_text`와 두 key 참조를 NULL로 비운다. 조회는 「본문 삭제됨」을 표시하고 실행 인자를 제공하지 않는다
 - `grant_scope`, `grant_expires_at`, `grant_revoked_at` 은 승인하면서 함께 준 허락이다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 아래 "상시 허락과 대화 허락" 이 뜻을 갖는다
@@ -1026,10 +1014,11 @@ action을 지우면 실행 내용도 지운다.
 
 사용자가 사이트마다 저장한 로그인 정보다. 사용자 하나에 사이트(로그인 화면의 등록 도메인)마다 한 줄이고 `(user_id, site)` 가 유일하다. 결정은 [ADR-20261201 / saved-login](../../docs/adr/ADR-20261201-saved-login.md), 판정과 흐름은 [로그인 정보 보관과 대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 「PR2 저장 표」 가 갖는다.
 `user_browser` 와 수명이 달라 브라우저를 지워도 남는다. `user_id` 에 외래 키를 두어 사용자 줄이 지워지면 함께 지워진다.
-`username_sealed`, `password_sealed` 는 주인의 데이터 key 로 감싼 암호문이고 AAD 는 `browser_saved_login:<id>:column:<칸>:user:<user_id>` 다. 줄 번호가 AAD 에 들어가 값 없이 줄을 넣은 뒤 같은 트랜잭션에서 채운다. 두 칸과 `content_key_id` 가 비면 사용자가 지운 줄이다.
+`username_sealed`, `password_sealed` 는 주인의 데이터 key 로 감싼 암호문이고 AAD 는 `browser_saved_login:<id>:column:<칸>:user:<user_id>` 다. 줄 번호가 AAD 에 들어가 값 없이 줄을 넣은 뒤 같은 트랜잭션에서 채운다. 두 칸과 `content_key_id` 가 비고 `login_method` 도 비면 사용자가 지운 줄이다.
 `content_key_id` 는 `user_data_key.id` 이지만 다른 암호문 칸과 같이 외래 키를 두지 않는다.
 `login_host` 는 저장할 때의 로그인 화면 호스트이고 저장한 값은 이 호스트에만 넣는다. 「막힌 사이트」 표시는 읽을 때 이 호스트로 판정한다.
 `enabled` 는 「저장과 자동 다시 로그인」 스위치다. 값을 지워도 남아 꺼 둔 저장이 지우기로 다시 켜지지 않는다.
+`login_method` 는 그 사이트의 로그인 방식 JSON 이다. 간편 로그인이면 `{"kind": "PROVIDER", "label", "name", "options": [{"name", "label"}]}`, 사이트 자체 아이디면 `{"kind": "SITE"}` 이고, 비면 방식을 모른다. 간편 로그인으로 들어온 사이트는 값 칸이 빈 채 이 칸만 있는 줄이고, 그 줄의 `login_host` 는 방식을 기록할 때의 사이트 로그인 호스트다. 스위치가 꺼진 줄은 이 칸을 쓰지도 새로 기록하지도 않는다. 판정과 흐름은 같은 설계의 "PR7 로그인 방식 저장" 이 갖는다.
 `history` 는 `{"days": [...], "attempts": [...]}` 이다. `days` 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶어 항목 수가 90일 × 종류와 까닭의 쌍 수를 넘지 않는다. `attempts` 는 최근 1시간의 다시 로그인 시도 시각이다. 값, 아이디, 대화와 실행 번호는 넣지 않는다.
 갱신은 같은 트랜잭션에서 새로 읽은 줄로 하고 `version` 으로 조건을 건다. 어긋나면 새 트랜잭션에서 한 번 더 한다.
 

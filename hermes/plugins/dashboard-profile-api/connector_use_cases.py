@@ -10,7 +10,9 @@ from .common import logger
 
 USE_CASE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 USE_CASE_MAX = 8
-USE_CASE_KEYS = frozenset({"id", "title", "prompt", "description"})
+USE_CASE_KEYS = frozenset({"id", "title", "prompt", "description", "category", "icon"})
+# 범주와 아이콘은 이름만 본다. 어느 이름을 알아보는지는 화면이 정하고, 모르는 이름은 화면이 「그 밖」 과 기본 아이콘으로 보인다.
+USE_CASE_NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 # 칸마다 앞뒤 빈칸을 뺀 글자 수의 상한이다. 필수 칸은 비어 있으면 안 된다.
 USE_CASE_LIMITS = {"title": 40, "prompt": 300, "description": 80}
 
@@ -42,6 +44,12 @@ def _use_case(item) -> dict:
     description = _text(item, "description", False)
     if description is not None:
         result["description"] = description
+    for key in ("category", "icon"):
+        if key not in item:
+            continue
+        if not isinstance(item[key], str) or not USE_CASE_NAME_RE.fullmatch(item[key]):
+            raise ValueError("%s 가 올바르지 않다" % key)
+        result[key] = item[key]
     return result
 
 
@@ -71,3 +79,25 @@ def _use_cases(connector_id: str, declared) -> list[dict]:
                        connector_id, USE_CASE_MAX, USE_CASE_MAX)
         accepted = accepted[:USE_CASE_MAX]
     return accepted
+
+
+def _start_use_case(connector_id: str, declared, use_cases: list[dict]) -> str | None:
+    """`start_use_case` 가 고른 사례의 `id` 다. 선언하지 않았으면 None 이다.
+
+    연결 완료 안내의 시작 단추가 그 사례의 제목과 글을 쓴다(`docs/features/connectors/career-evidence/design.md` 의 「시작 단추」).
+    문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 한 줄을 남긴다.
+    """
+    if declared is None:
+        return None
+    if isinstance(declared, str) and any(case["id"] == declared for case in use_cases):
+        return declared
+    logger.warning("dashboard-profile-api: 플러그인 %r 의 start_use_case 가 사례의 id 가 아니라 쓰지 않는다", connector_id)
+    return None
+
+
+def _declared_use_cases(connector_id: str, declared: dict | None) -> tuple[list[dict], str | None]:
+    """사례와 시작 사례다. 선언 파일이 없는 표준 플러그인(`declared` 가 None)은 둘 다 두지 못한다."""
+    if declared is None:
+        return [], None
+    cases = _use_cases(connector_id, declared.get("use_cases"))
+    return cases, _start_use_case(connector_id, declared.get("start_use_case"), cases)

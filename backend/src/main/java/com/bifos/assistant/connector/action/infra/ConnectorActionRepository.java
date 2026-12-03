@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.action.infra;
 import com.bifos.assistant.connector.action.domain.ActionDelivery;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import jakarta.persistence.LockModeType;
@@ -258,6 +259,29 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
+     * Control Plane 이 다시 로그인한 기다림의 열린 넘기기를 닫고, 새 결과를 자동 turn 으로 전하게 전한 표시를 비운다(docs/features/browser/in-chat-login/design.md
+     * 의 「PR3 승인한 주문서 채우기」). 이어 가면 {@code RELOGGED}, 끝내면 {@code UNAVAILABLE} 로 닫는다. 같은 행 잠금 아래에서 엔티티를 바꾼 뒤 부른다.
+     *
+     * @return 닫은 줄 수. 그사이 닫혔으면 0
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.resultDeliveredAt = null
+            where a.id = :id and a.handoff.need is not null and a.handoff.closedAt is null
+            """)
+    int closeAndRedeliver(@Param("id") Long id, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
+
+
+    /**
+     * 결과를 다시 자동 turn 으로 전하게 전한 표시를 비운다. 다시 로그인하는 동안 기다림을 전하지 않으려고 둔 표시를 카드로 넘기거나 기다림을 끝낼 때 쓴다
+     * (docs/features/browser/in-chat-login/design.md 의 「PR3 승인한 주문서 채우기」). 부르는 쪽의 트랜잭션 안에서 엔티티를 바꾼 뒤에 부른다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ConnectorAction a set a.resultDeliveredAt = null where a.id = :id")
+    int reopenDelivery(@Param("id") Long id);
+
+
+    /**
      * 결과를 모르는 줄에 주인이 확인한 시각을 적는다. 상태는 {@code UNKNOWN} 그대로다(docs/features/connectors/connector-policy/spec.md 의 DECISION2). 이미 적힌
      * 시각은 덮지 않는다.
      *
@@ -293,18 +317,15 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     int eraseBodiesOf(@Param("ids") Collection<Long> ids, @Param("now") Instant now);
 
 
-    /** 열린 승인과 복구용 UNKNOWN, 당일 금융 합계에 필요한 성공 줄은 본문을 남긴다. */
+    /** 실행과 복구에 필요한 열린 줄의 본문을 남긴다. */
     @Query("""
             select a.id from ConnectorAction a
             where a.conversationId = :conversationId and a.bodyErasedAt is null
                 and (a.status is null or a.status not in :open)
-                and (a.risk is null or a.risk not in :spending or a.status is null or a.status <> :succeeded
-                    or a.decidedAt is null or a.decidedAt < :dayStart)
             order by a.id
             """)
     List<Long> findErasableBodyIds(@Param("conversationId") Long conversationId,
-        @Param("open") Collection<ActionStatus> open, @Param("spending") Collection<ToolRisk> spending,
-        @Param("succeeded") ActionStatus succeeded, @Param("dayStart") Instant dayStart);
+        @Param("open") Collection<ActionStatus> open);
 
 
     /** 본문 삭제 도입 전에 purge한 대화에서 아직 지우지 않은 승인 본문을 찾는다. */
@@ -313,13 +334,10 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             where a.conversationId = c.id and c.deletedAt is not null and c.purgedAt is not null
                 and a.bodyErasedAt is null and a.conversationId not in :skipped
                 and (a.status is null or a.status not in :open)
-                and (a.risk is null or a.risk not in :spending or a.status is null or a.status <> :succeeded
-                    or a.decidedAt is null or a.decidedAt < :dayStart)
             order by a.conversationId
             """)
     List<Long> findPurgedConversationsWithBodies(@Param("skipped") List<Long> skipped,
-        @Param("open") Collection<ActionStatus> open, @Param("spending") Collection<ToolRisk> spending,
-        @Param("succeeded") ActionStatus succeeded, @Param("dayStart") Instant dayStart, Pageable pageable);
+        @Param("open") Collection<ActionStatus> open, Pageable pageable);
 
 
     /** 그 연결에 그 상태의 승인 줄이 있는가. */
@@ -360,10 +378,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("need") HandoffNeed need,
         @Param("status") ActionStatus status,
         Pageable page);
-
-
-    /** 금융 하루 상한이 서비스 시간대의 하루 안에 승인으로 넘어간 금융 줄을 읽는다. 호출자가 상태로 다시 거른다. */
-    List<ConnectorAction> findByUserIdAndRiskAndDecidedAtGreaterThanEqual(Long userId, ToolRisk risk, Instant from);
 
 
     /**

@@ -1,10 +1,12 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.PersonaService;
 import com.bifos.assistant.agent.application.dto.PersonaSnapshot;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
+import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
@@ -33,8 +35,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 연결 하나만 맡는 전문 에이전트를 한 요청으로 만든다(docs/features/agent/agent-team/spec.md 의 REQ5, REQ6).
  *
- * <p>에이전트 만들기(소개 포함), 성격 틀 쓰기, 붙이기, 다른 에이전트에서 떼기를 차례로 부르고, 중간에 실패하면 역순으로 거둔다.
- * 순서와 까닭은 docs/features/agent/agent-team/design.md 의 「PR3 마법사」 가 갖는다.
+ * <p>에이전트 만들기(소개 포함), 성격 틀 쓰기, 셸 켜기, 붙이기, 다른 에이전트에서 떼기를 차례로 부르고, 중간에 실패하면 역순으로 거둔다.
+ * 순서와 까닭은 docs/features/agent/agent-team/design.md 의 「PR3 마법사」 가 갖는다. 셸 켜기는 셸이 필요한 플러그인만 하고, 정책이 받지
+ * 않거나 실패하면 셸 없이 이어 간다(ADR-20261201 / specialist-sandbox).
  *
  * <p>자기 트랜잭션을 두지 않는다. 부르는 단계가 저마다 잠그고 커밋하고, profile 만들기와 설치는 트랜잭션 밖의 외부 호출이다.
  * 하나로 묶으면 외부 호출 동안 잠금을 쥔다.
@@ -47,8 +50,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class SpecialistAgentCreator {
 
+    /** 셸이 필요한 플러그인의 전문 에이전트에 붙이기 전에 켜 보는 도구다. 실행 공간 안에서만 켠다. */
+    static final List<String> SHELL_TOOLSETS = List.of(AgentToolPolicy.TERMINAL, "file", "code_execution");
+
     private final AgentLifecycleService lifecycle;
     private final PersonaService personas;
+    private final AgentDefaultToolsets toolsets;
     private final ConnectorBindingService bindingService;
     private final ConnectorConnectionRepository connections;
     private final ConnectorBindingRepository bindings;
@@ -71,7 +78,7 @@ public class SpecialistAgentCreator {
         lock.lock();
         try {
             Boolean unbound = transactions.execute(status -> connections.findByUserIdAndConnectorId(user.id(), connectorId)
-                .filter(found -> found.status() == ConnectionStatus.READY && found.vaultStored())
+                .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
                 .map(found -> bindings.findByConnectionId(found.id()).isEmpty())
                 .orElse(null));
             if (unbound == null) {
@@ -111,6 +118,9 @@ public class SpecialistAgentCreator {
         List<BoundAgentSummary> detached = new ArrayList<>();
         try {
             writePersona(user, agent.code(), introduction, manifest.title());
+            // 붙이기 앞에 켠다. 대시보드가 붙이기 때 셸 설정으로 스킬 설치를 판정한다. 실패는 기본 도구와 같이 로그만 남긴다.
+            boolean shellEnabled = manifest.needsShell()
+                && toolsets.apply(agent, SHELL_TOOLSETS).contains(AgentToolPolicy.TERMINAL);
             if (detach && manifest.singleBinding()) {
                 // 붙어 있으면 새 에이전트에 붙일 수 없으므로 먼저 뗀다.
                 detachFrom(user, connectorId, others, detached);
@@ -120,7 +130,7 @@ public class SpecialistAgentCreator {
                 // 붙인 뒤에 떼야 붙이기가 실패해도 쓰던 에이전트가 그대로다.
                 detachFrom(user, connectorId, others, detached);
             }
-            return new SpecialistAgent(agent.code(), agent.name(), view, detached);
+            return new SpecialistAgent(agent.code(), agent.name(), view, detached, shellEnabled);
         } catch (RuntimeException failure) {
             withdraw(user, agent.code(), connectorId, detached);
             throw failure;
@@ -133,7 +143,7 @@ public class SpecialistAgentCreator {
         return transactions.execute(status -> {
             ConnectorConnection connection = connections
                 .findByUserIdAndConnectorId(user.id(), connectorId)
-                .filter(found -> found.status() == ConnectionStatus.READY && found.vaultStored())
+                .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
                 .orElseThrow(() -> new ApiException(ErrorCode.CONNECTOR_NOT_CONNECTED, "connect this connector first"));
             return bindings.findByConnectionId(connection.id()).stream().map(BoundAgentSummary::from).toList();
         });

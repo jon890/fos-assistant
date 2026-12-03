@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 // 1x1 PNG 다.
 const PNG = Buffer.from(
@@ -17,16 +18,16 @@ async function openConversation(page: Page): Promise<string> {
 
 /** 마지막 답에 그림 두 장이 묶인 것처럼 메시지와 파일 응답을 바꾼다. 그림 올리기는 Control Plane 테스트가 본다. */
 async function withImages(page: Page, conversationId: string) {
-  await page.route(`**/api/chat/conversations/${conversationId}/messages`, async (route) => {
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route) => {
     const response = await route.fetch();
-    const messages = (await response.json()) as { role: string; artifacts: unknown[] }[];
+    const messages = (await response.json()).messages as { role: string; artifacts: unknown[] }[];
     const answer = messages.findLast((message) => message.role === "ASSISTANT");
     if (answer)
       answer.artifacts = ["수채화 고양이", "수채화 강아지"].map((title) => ({
         path: `generated/${title}.png`, byteSize: PNG.length, deleted: false, autoVault: null, autoVaultError: null,
         kind: "IMAGE", prompt: "지시문", vaultItemId: null, sourceLinks: [],
       }));
-    await route.fulfill({ response, json: messages });
+    await route.fulfill({ response, json: asPage(messages) });
   });
   await page.route(`**/api/chat/conversations/${conversationId}/files/generated/**`, (route) =>
     route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
@@ -138,9 +139,9 @@ test("답을 만드는 중에는 집은 것이 있으면 보내기가 꺼지고 
 
 /** 첫 내 메시지에 사진 한 장을, 둘째 내 메시지에 그 답을 집은 상자를 붙인 것처럼 이력 응답을 바꾼다. */
 async function withPhotoAndReply(page: Page, conversationId: string, imageGone = false) {
-  await page.route(`**/api/chat/conversations/${conversationId}/messages`, async (route) => {
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route) => {
     const response = await route.fetch();
-    const messages = (await response.json()) as { id: number; role: string; attachments: unknown[]; reply?: unknown }[];
+    const messages = (await response.json()).messages as { id: number; role: string; attachments: unknown[]; reply?: unknown }[];
     const users = messages.filter((message) => message.role === "USER");
     const answer = messages.find((message) => message.role === "ASSISTANT");
     users[0].attachments = [
@@ -151,7 +152,7 @@ async function withPhotoAndReply(page: Page, conversationId: string, imageGone =
         messageId: answer.id, role: "ASSISTANT", excerpt: "앞 줄", available: true,
         images: [{ kind: "GENERATED", path: "generated/지운 그림.png", attachmentId: null, deleted: imageGone }],
       };
-    await route.fulfill({ response, json: messages });
+    await route.fulfill({ response, json: asPage(messages) });
   });
   await page.route(`**/api/chat/conversations/${conversationId}/attachments/**`, (route) =>
     route.fulfill({ status: 200, contentType: "image/png", body: PNG }));

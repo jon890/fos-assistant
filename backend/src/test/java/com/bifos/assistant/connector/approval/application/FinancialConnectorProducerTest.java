@@ -13,10 +13,13 @@ import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareSt
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.DisplayName;
@@ -91,6 +94,23 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("준비 도구가 선언된 코드로 거절하면 그 코드를 실은 거절로 끝나고 승인과 snapshot을 남기지 않는다")
+    void declaredPrepareRejectionCarriesCode() {
+        long count = actions.count();
+        long snapshots = contents.count();
+        var declared = new ConnectorErrorDetail("TOSSINVEST_INVALID_INPUT", Map.of(), ConnectorRecovery.FIX_INPUT);
+        doReturn(CallResult.failure(ConnectorCallError.UNAVAILABLE, declared))
+            .when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
+        assertThatThrownBy(this::request).isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> {
+            assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.PREPARE_TOOL);
+            assertThat(rejected.declared()).contains(declared);
+        });
+        assertThat(actions.count()).isEqualTo(count);
+        assertThat(contents.count()).isEqualTo(snapshots);
+    }
+
+
+    @Test
     @DisplayName("새 clientOrderId로도 같은 금융 의도를 중복 생성하지 못한다")
     void rejectsDuplicateIntentWithAnotherGeneratedClientOrderId() {
         var first = request();
@@ -105,7 +125,7 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
     @DisplayName("keyed hash key 파일이 없으면 prepare 전에 거절하고 아무것도 저장하지 않는다")
     void missingDigestKeyRejectsBeforePrepare() {
         long count = actions.count();
-        OverridableLiveProperties.during(gate, financial(false, owned("7"), "1000000"));
+        OverridableLiveProperties.during(gate, financial(false, owned("7")));
         assertRejectedAt(FinancialPrepareStage.GATE);
         assertThat(actions.count()).isEqualTo(count);
         assertThat(counters().path("prepare").intValue()).isZero();
@@ -117,7 +137,7 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
     @DisplayName("허용 목록 밖의 계좌는 prepare 전에 거절한다")
     void accountOutsideAllowListRejectsBeforePrepare() {
         long count = actions.count();
-        OverridableLiveProperties.during(gate, financial(true, owned("9"), "1000000"));
+        OverridableLiveProperties.during(gate, financial(true, owned("9")));
         assertRejectedAt(FinancialPrepareStage.ACCOUNTS);
         assertThat(actions.count()).isEqualTo(count);
         assertThat(counters().path("prepare").intValue()).isZero();
@@ -125,23 +145,10 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("한 건 금액 상한을 넘는 주문은 승인 줄과 snapshot 을 남기지 않는다")
-    void orderOverLimitStoresNothing() {
-        long count = actions.count();
-        long snapshots = contents.count();
-        OverridableLiveProperties.during(gate, financial(true, owned("7"), "1"));
-        assertThatThrownBy(this::request).isInstanceOf(ApiException.class);
-        assertThat(actions.count()).isEqualTo(count);
-        assertThat(contents.count()).isEqualTo(snapshots);
-        assertThat(counters().path("financial").intValue()).isZero();
-    }
-
-
-    @Test
     @DisplayName("승인 전에 설정에서 key 파일을 비우면 승인을 거절하고 PENDING 으로 남긴다")
     void approvalAfterDigestKeyUnsetKeepsPending() {
         var requested = request();
-        OverridableLiveProperties.during(gate, financial(false, owned("7"), "1000000"));
+        OverridableLiveProperties.during(gate, financial(false, owned("7")));
         assertThatThrownBy(() -> approval.approve(user, requested.actionId())).isInstanceOf(ApiException.class);
         assertThat(action(requested).status()).isEqualTo(ActionStatus.PENDING);
         assertThat(counters().path("financial").intValue()).isZero();

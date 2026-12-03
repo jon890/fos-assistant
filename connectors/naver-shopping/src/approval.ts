@@ -263,11 +263,15 @@ export function verifyApproval(
    * 모델에게는 `NAVER_SHOPPING_CLAIM_REJECTED` 하나로 가므로, 어느 단계에서 거절했는지 진단 줄(`claim.<까닭>`)로 남긴다.
    * 줄에는 단계와 HTTP 상태, 예외 종류만 싣고 ticket 과 주소, 응답 본문은 싣지 않는다.
    */
+  // 진단 줄의 실행 연결 키. ticket 의 일회성 발급 식별자에서 `-` 를 뺀 32자리 소문자 16진수다.
+  // Control Plane 실행 줄의 `ticket_id`(BINARY(16))를 16진수로 읽은 값과 같다. 권한이 아니라 식별자라 ticket 과 달리 남겨도 된다.
+  const run = (payload.ticketId as string).replaceAll("-", "");
   const refuse = (reason: string, code?: string): never => {
-    logDiagnostic(tool, `claim.${reason}`, [], code);
+    logDiagnostic(tool, `claim.${reason}`, [], code, { run });
     return reject();
   };
-  return async function claim() {
+  return Object.assign(claim, { run });
+  async function claim() {
     if (now() >= expires) refuse("expired");
     let response: Response;
     try {
@@ -300,7 +304,9 @@ export function verifyApproval(
       result = strictJson(await bounded(response), RESPONSE_MAX, true);
     } catch (error) {
       // 상한을 넘거나 모양이 틀린 응답은 거절(`reject`)이고, 읽다 끊긴 예외는 지금처럼 그대로 던진다. 어느 쪽이든 단계를 남긴다.
-      logDiagnostic(tool, "claim.response", [], diagnosticCode(error));
+      logDiagnostic(tool, "claim.response", [], diagnosticCode(error), {
+        run,
+      });
       throw error;
     }
     if (
@@ -318,5 +324,5 @@ export function verifyApproval(
       refuse("response", "mismatch");
     // 응답을 기다리는 사이 만료됐으면 소비했어도 누르지 않는다.
     if (now() >= expires) refuse("expired");
-  };
+  }
 }

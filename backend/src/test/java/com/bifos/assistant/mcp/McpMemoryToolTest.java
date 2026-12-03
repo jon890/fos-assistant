@@ -180,8 +180,6 @@ class McpMemoryToolTest {
                 "content_draft_image",
                 "content_draft_preview",
                 "content_draft_save",
-                "order_limit_read",
-                "order_limit_change",
                 "approval_resume",
                 "file_space_put",
                 "connector_list",

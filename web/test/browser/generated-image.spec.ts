@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 // 1x1 PNG 다. 깨진 그림이 아닌지 naturalWidth 로 본다.
 const PNG = Buffer.from(
@@ -44,15 +45,15 @@ async function openWithImages(page: Page, artifacts: Artifact[], content = "그�
   const created = await page.request.post("/api/chat", { data: { text: `그림 검사 ${Date.now()}`, agentCode: "browser" } });
   expect(created.ok(), `대화를 만들지 못했다: ${created.status()}`).toBeTruthy();
   const { conversationId } = (await created.json()) as { conversationId: string };
-  await page.route(`**/api/chat/conversations/${conversationId}/messages`, async (route) => {
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route) => {
     const response = await route.fetch();
-    const messages = (await response.json()) as { role: string; content: string; artifacts: Artifact[] }[];
+    const messages = (await response.json()).messages as { role: string; content: string; artifacts: Artifact[] }[];
     const answer = messages.findLast((message) => message.role === "ASSISTANT");
     if (answer) {
       answer.artifacts = artifacts;
       answer.content = content;
     }
-    await route.fulfill({ response, json: messages });
+    await route.fulfill({ response, json: asPage(messages) });
   });
   await page.route(`**/api/chat/conversations/${conversationId}/files/generated/**`, (route) =>
     route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
@@ -224,12 +225,12 @@ test("답이 도는 중 그림이 저장되면 끝 사건 전에 흐르는 답�
     }));
   await page.route("**/api/chat/conversations/*/files/generated/**", (route) =>
     route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
-  await page.route("**/api/chat/conversations/*/messages", async (route) => {
+  await page.route("**/api/chat/conversations/*/messages/page*", async (route) => {
     const response = await route.fetch();
-    const messages = (await response.json()) as { role: string; artifacts: Artifact[] }[];
+    const messages = (await response.json()).messages as { role: string; artifacts: Artifact[] }[];
     const answer = messages.findLast((message) => message.role === "ASSISTANT");
     if (answer) answer.artifacts = [image("수채화 고양이")];
-    await route.fulfill({ response, json: messages });
+    await route.fulfill({ response, json: asPage(messages) });
   });
 
   await hermes.holdNextRun();

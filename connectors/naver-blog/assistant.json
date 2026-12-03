@@ -2,7 +2,7 @@
   "schema": 2,
   "id": "naver-blog",
   "title": "네이버 블로그",
-  "description": "「내 브라우저」 에 로그인해 둔 네이버 계정의 임시저장 글을 읽고 고치며, 승인한 글을 임시저장합니다. 발행하지 않습니다.",
+  "description": "네이버 블로그의 임시저장 글과 카테고리, 공개 글을 읽습니다. 사용자가 승인한 글을 새 임시저장 글로 만들거나 기존 임시저장 글을 고칩니다. 발행하지 않습니다.",
   "icon": "icon.svg",
   "link": "https://blog.naver.com/",
   "readme_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/naver-blog/README.md",
@@ -137,7 +137,7 @@
     }
   },
   "use_cases": [
-    {"id": "list-drafts", "title": "임시저장 글 둘러보기", "prompt": "내 네이버 블로그 임시저장 글 목록을 보여 주고 각각 무슨 내용인지 한 줄로 알려 줘", "description": "쌓인 임시저장 글을 한눈에 봐요"},
-    {"id": "polish-draft", "title": "임시저장 글 다듬기", "prompt": "네이버 블로그의 가장 최근 임시저장 글을 불러와서 문장을 자연스럽게 다듬고 다시 임시저장해 줘", "description": "글을 고쳐 승인한 뒤 임시저장해요"}
+    {"id": "list-drafts", "title": "임시저장 글 둘러보기", "prompt": "내 네이버 블로그 임시저장 글 목록을 보여 주고 각각 무슨 내용인지 한 줄로 알려 줘", "description": "쌓인 임시저장 글을 한눈에 봐요", "category": "writing", "icon": "file-text"},
+    {"id": "polish-draft", "title": "임시저장 글 다듬기", "prompt": "네이버 블로그의 가장 최근 임시저장 글을 불러와서 문장을 자연스럽게 다듬고 다시 임시저장해 줘", "description": "글을 고쳐 승인한 뒤 임시저장해요", "category": "writing", "icon": "pen-line"}
   ]
 }

@@ -19,7 +19,6 @@ public class McpToolCatalog {
     private final McpMediaObservationTools mediaObservations;
     private final McpContentDraftTools contentDrafts;
     private final McpContentDraftSnapshots contentSnapshots;
-    private final McpFinancialLimitTools financialLimits;
     private final McpApprovalResumeTool approvalResume;
     private final McpFileSpaceTools fileSpace;
     private final McpConnectorListTool connectorList;
@@ -97,7 +96,8 @@ public class McpToolCatalog {
                     "properties",
                     Map.of(
                         "agent_code", Map.of("type", "string"),
-                        "task", Map.of("type", "string", "minLength", 1, "maxLength", McpToolService.TASK_MAX_CHARS)),
+                        "task", Map.of("type", "string", "minLength", 1, "maxLength", McpToolService.TASK_MAX_CHARS),
+                        "with_user_message", Map.of("type", "boolean")),
                     "required",
                     List.of("agent_code", "task"))),
             Map.of(
@@ -174,8 +174,6 @@ public class McpToolCatalog {
             contentDrafts.imageDefinition(),
             contentSnapshots.previewDefinition(),
             contentSnapshots.saveDefinition(),
-            financialLimits.readDefinition(),
-            financialLimits.changeDefinition(),
             approvalResume.definition(),
             fileSpace.definition(),
             connectorList.definition(),
@@ -224,7 +222,9 @@ public class McpToolCatalog {
     private static String delegateDescription(DelegationProperties delegation) {
         String target = "agent_code 에는 agent_list 나 지시문의 「맡길 수 있는 에이전트」 구역에서 받은 code 를, task 에는 그 에이전트에게 줄 지시를 넣는다. "
             + "구매를 맡길 때 결제 금액처럼 승인 전에 확인할 수 없는 값은 준비를 시작하는 조건으로 붙이지 않는다. "
-            + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 주고, 최종 가격 판단과 결제는 사용자가 한다. ";
+            + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 주고, 최종 가격 판단과 결제는 사용자가 한다. "
+            + "사용자가 붙여 넣은 글을 근거나 원문으로 넘길 때는 task 에 옮겨 적거나 요약하지 말고 with_user_message 를 true 로 켠다. "
+            + "그러면 이번 사용자 메시지가 원문 그대로 파일로 저장되고 그 경로가 맡은 에이전트에게 간다. 요청자의 비공개 에이전트에게만 쓸 수 있다. ";
         long waitSeconds = delegation.delegateWaitMax().toSeconds();
         if (waitSeconds <= 0) {
             return "다른 에이전트에게 일을 맡기고 실행 번호를 바로 돌려받는다. 끝날 때까지 기다리지 않는다. " + target

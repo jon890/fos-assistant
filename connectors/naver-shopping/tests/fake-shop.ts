@@ -16,6 +16,8 @@ import {
   BUY_VISIBLE,
   LAYER_OPEN,
   LAYER_OPTION_FORM,
+  LAYER_SHAPE,
+  LIST_SHAPE,
   OPEN_LAYER_OPTION,
   OPEN_OPTION_LISTS,
   ORDER_SHEET_AMOUNT,
@@ -81,6 +83,8 @@ export type ShopConfig = {
   /** 층 안의 옵션 드롭다운 수와 고를 수 있는 값. */
   layerOptions?: number;
   layerValues?: string[];
+  /** 층의 드롭다운을 이만큼 연 뒤에야 값 목록이 펼쳐진다. 그 전의 값 고르기는 `closed` 다. 없으면 처음 열 때 펼쳐진다. */
+  layerOpensAfter?: number;
   /** 층 안의 옵션 묶음(radio 칩)마다 칩의 값. 있으면 묶음을 모두 고르기 전까지 「바로구매」 가 막혀 있다. */
   layerRadios?: string[][];
   /** 칩을 눌러도 골라지지 않는다. */
@@ -150,6 +154,8 @@ export function startFakeShop(config: ShopConfig = {}) {
   const checked: (string | undefined)[] = [];
   /** 실제로 누른 칩의 묶음 차례. */
   const radioPresses: number[] = [];
+  let layerOpens = 0;
+  const listExpanded = () => layerOpens >= (config.layerOpensAfter ?? 1);
   const buyNowBlocked = () =>
     config.buyNowDisabled === true ||
     (config.layerRadios ?? []).some((_, index) => checked[index] === undefined);
@@ -364,11 +370,15 @@ export function startFakeShop(config: ShopConfig = {}) {
           } else if (source === OPEN_LAYER_OPTION) {
             if (config.sheetOnLayerOption) newTab("sheet", SHEET_URL);
             out = inLayer && (value as number) < (config.layerOptions ?? 0);
+            if (out === true) layerOpens += 1;
           } else if (source === CHOOSE_OPTION)
             out =
-              inLayer && (config.layerValues ?? []).includes(value as string)
-                ? "ok"
-                : "missing";
+              inLayer && !listExpanded()
+                ? "closed"
+                : inLayer &&
+                    (config.layerValues ?? []).includes(value as string)
+                  ? "ok"
+                  : "missing";
           else if (source === SET_QUANTITY) {
             if (!inLayer || config.quantityInput === false) out = null;
             else {
@@ -477,6 +487,32 @@ export function startFakeShop(config: ShopConfig = {}) {
               ? {
                   radios: config.layerRadios?.length ?? 0,
                   lists: config.layerOptions ?? 0,
+                }
+              : null,
+          );
+        if (source === LAYER_SHAPE)
+          return value(
+            tab.screen === "layer"
+              ? {
+                  scoped: true,
+                  radios: config.layerRadios?.length ?? 0,
+                  lists: config.layerOptions ?? 0,
+                  roleLists: 0,
+                  quantities: config.quantityInput === false ? 0 : 1,
+                  buyNow: !buyNowBlocked(),
+                  width: tab.width ?? DEFAULT_WIDTH,
+                  height: tab.height ?? DEFAULT_HEIGHT,
+                }
+              : null,
+          );
+        if (source === LIST_SHAPE)
+          return value(
+            tab.screen === "layer"
+              ? {
+                  expanded: listExpanded(),
+                  values: listExpanded()
+                    ? (config.layerValues ?? []).length
+                    : 0,
                 }
               : null,
           );

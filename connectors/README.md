@@ -182,10 +182,11 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 
 - `path` 는 plugin 안의 링크 없는 디렉터리다. 파일, 앞머리, 상한 규칙은 위 스킬과 같고 `scripts/` 는 복사하지 않는다. `plugin.json` 의 스킬과 이름이 겹치면 카탈로그에서 빠진다
 - `sandbox_env` 는 선택이다. 키는 스킬 이름(앞머리 `name`, 없으면 디렉터리 이름)이고, 값은 그 스킬이 셸에서 실행기를 부를 때 필요한 env 이름이다. 운영 정책 `profiles[*].env` 가 받는 이름(`sandbox.py` 의 `SANDBOX_ALLOWED_ENV`)만 쓸 수 있다. 새 이름이 필요하면 그 목록을 넓히는 PR 을 먼저 머지하고 운영 정책에 값을 넣은 뒤 플러그인에서 선언한다. 목록 밖 이름을 선언하면 그 플러그인이 카탈로그에서 빠진다
-- 요구 env 가 없는 스킬은 붙이면 늘 설치된다. 요구 env 가 있는 스킬은 그 에이전트의 API 도구에 `terminal` 이 있고, 셸 설정이 docker 실행 공간이며, 셸 설정의 `docker_env` 가 그 이름을 모두 넘길 때만 설치된다. assistant 는 실행기와 비밀값을 셸에 넣지 않는다. 운영이 정책으로 붙인 것을 스킬 본문의 `${이름}` 으로 셸이 찾는다
+- 요구 env 가 없는 스킬은 붙이면 늘 설치된다. 요구 env 가 있는 스킬은 그 에이전트의 API 도구에 `terminal` 이 있고, 셸 설정이 docker 실행 공간이며, 셸 설정의 `docker_env` 가 그 이름을 모두 넘길 때만 설치된다. 설치본 마운트를 설정하면 대시보드가 연결한 플러그인의 설치본을 읽기 전용으로 붙이고 `CLAUDE_PLUGIN_ROOT` 로 그 경로를 준다. 스킬 본문은 그 경로에서 실행기를 찾는다. 비밀값은 별도 보관 파일에 두며 그 파일은 셸에 붙이지 않는다
 - 조건이 바뀌면 설치 상태 판정이 어긋남으로 보고 Control Plane 의 정의 어긋남 점검이 다시 설치해 맞춘다
 - 처음 붙일 때 그 에이전트의 다른 스킬과 이름이 겹치면 붙이지 못한다. 붙인 뒤 생긴 겹침(올린 스킬, 모델이 만든 스킬)은 그 에이전트용 스킬만 뺀다
 - 빠진 스킬과 까닭(`terminal_off`, `sandbox_unregistered`, `sandbox_env_missing`, `name_taken`)은 붙이기 응답의 `skipped_skills` 로 나온다
+- `sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인이다. Control Plane 이 그 플러그인의 전문 에이전트를 만들 때 붙이기 전에 셸, 파일, 코드 실행 도구를 실행 공간 필수로 켜 보고, 정책이 받지 않으면 셸 없이 만든다([ADR-20261201 / specialist-sandbox](../docs/adr/ADR-20261201-specialist-sandbox.md))
 
 스킬 파일의 크기와 개수 상한은 `connector_schema.py`가 갖고, 카탈로그가 상한과 경로·앞머리 조건을 확인한다. 바인딩은 스킬 파일을 복사하고 에이전트의 성격은 바꾸지 않는다.
 도구를 언제 쓰는지와 함께 아래를 적는다.
@@ -253,7 +254,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 `assistant.json`이 있는 각 플러그인 디렉터리의 git 추적 파일 전체와 생성 파일을 포함한다. 생성 파일은 `.mcp.json`이 선언한 정확한 entry와 `distBuilds`가 정한 `dist/` 파일이다. 커리어는 entry `dist/career-mcp.js`와 로컬 실행기 번들 `dist/career-local.js`를 만든다.
 plugin manifest, `.mcp.json`, 아이콘, 스킬, 전체 source와 테스트도 설치 파일이다.
 플러그인 밖의 root `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`, `README.md`는 포함하지 않는다.
-`node_modules`는 설치 파일이 아니며 추적하면 실패한다.
+`node_modules`는 설치 파일이 아니며 추적하면 실패한다. 묶음을 만들고 검증할 때 환경 파일, 연결 보관 디렉터리, key 파일 경로와 링크를 거절한다.
 
 `Dockerfile.dockerignore`는 `connectors`만 context에 넣고, 그 안의 `node_modules`와 생성 파일을 제외한다.
 `dist` 전체를 제외하지 않으므로 그 아래 다른 추적 파일도 보존한다.
@@ -424,7 +425,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `schema` | `1` 이나 `2`. `2` 는 [플러그인 도구 정책](../docs/features/connectors/connector-policy/README.md) 의 「도구 정책」 이 적은 `tools` 를 선언한다 |
 | `tools.<이름>.arg_labels` | 선택. 도구별 승인 인자의 표시 이름 객체다. 누락·불량 metadata는 빈 객체로 읽고 원래 키로 표시한다 |
 | `id` | 플러그인 번호. `^[a-z0-9][a-z0-9-]{0,63}$`. 운영 목록의 이름과 같아야 한다 |
-| `title`, `description` | 화면에 그대로 보인다 |
+| `title`, `description` | 화면에 그대로 보인다. `description` 은 "외부 서비스 연결" 목록 카드와 상세 머리에 함께 보이는 대표 설명이다. 지금 구현된 동작으로 할 수 있는 일을 읽기와 쓰기로 나눠 쓰고, 사용자 승인이 필요한 중요한 작업과 하지 않는 일(발행하지 않음, 결제는 사용자가 함)을 밝힌다. 로그인 절차나 로그인한 브라우저를 전제로 하는 문구는 쓰지 않는다. 사이트 로그인 안내는 [대화 안 로그인 카드](../docs/features/browser/in-chat-login/spec.md)가 맡고, `hermes/tests/test_connectors_contract.py` 가 `로그인`, `내 브라우저` 를 막는다. 도구마다의 세부 규칙은 도구 설명과 README 에 둔다 |
 | `tools.<이름>.title`, `tools.<이름>.summary` | 화면에 보일 한글 도구 이름과 「~해요」체 한두 문장의 요약. 모든 도구에 둔다. 화면은 도구 이름을 보이지 않는다. 쓰는 법은 [플러그인 연결](../docs/features/connectors/connector/README.md) 의 「도구 이름과 요약」 이 갖는다 |
 | `tools.<이름>.description` | 모델이 읽는 설명. 화면에 보이지 않는다 |
 | `icon` | 선택. 플러그인 카드의 아이콘 파일. plugin 디렉터리 기준 상대 경로이고 `.svg` 나 `.png` 다. 아래 「아이콘과 링크」 가 규칙을 갖는다 |
@@ -448,6 +449,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `sandbox_required` | 선택 boolean. 참이면 실행 공간 정책이 적용되는 profile 에만 붙는다. 없으면 거짓이다. 키에 권한 범위가 없어 셸이 읽으면 안 되는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `event_watch` | 선택. 사건 감지 선언이다. Control Plane 이 모델 없이 새 항목이 있는지 볼 때 대시보드의 `POST /api/connectors/<id>/events` 가 이 선언대로 조회 도구를 부른다. 칸과 검증은 아래 「사건 감지 선언」 이 갖는다([ADR-20261105 / event-watch](../docs/adr/ADR-20261105-event-watch.md)) |
 | `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
+| `start_use_case` | 선택. `use_cases` 의 `id` 하나다. 연결 완료 안내가 그 사례의 제목으로 시작 단추를 그리고, 누르면 사례의 글을 기본 대화에 보낸다. 문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 로그를 남긴다 |
 | `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
 | `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github` 나 `google` 이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 받지 않는다([ADR-20261120 / connector-oauth](../docs/adr/ADR-20261120-connector-oauth.md)) |
 | `errors` | 도구 오류 코드를 공통 어휘로 바꾸는 표. 키는 `^[A-Z][A-Z0-9_]{0,63}$` 이다. 값은 공통 어휘 글이거나 아래 「오류 복구 계약」 의 객체다. 표에 없는 코드는 `unavailable` 이다. `outcome_unknown` 은 쓰기를 보냈는데 됐는지 모른다는 뜻이다 |
@@ -467,12 +469,17 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `title` | 필수. 카드 제목이고 앞뒤 빈칸을 뺀 40자까지다 |
 | `prompt` | 필수. 「시작하기」 가 기본 대화에 사람이 보낸 글로 보낸다. 300자까지다 |
 | `description` | 선택. 카드의 한 줄 설명이고 80자까지다 |
+| `category` | 선택. 범주 이름이고 `^[a-z0-9][a-z0-9-]{0,39}$` 다. 화면이 아는 이름은 `daily`, `mail`, `writing`, `shopping`, `money`, `other` 이고 목록은 [`web/src/lib/use-cases.ts`](../web/src/lib/use-cases.ts) 의 `USE_CASE_CATEGORIES` 가 갖는다. 모르는 이름은 "그 밖" 으로 보인다 |
+| `icon` | 선택. 카드 아이콘의 lucide 이름이고 `category` 와 같은 형식이다. 쓸 수 있는 이름은 같은 파일의 `USE_CASE_ICONS` 가 갖고, 모르는 이름은 기본 아이콘으로 보인다 |
 
 - 한 플러그인에 8개까지다. 넘으면 앞 8개만 쓴다
 - 다른 칸이 있거나 위 검사에 어긋난 사례는 그 사례만 빼고 경고 로그를 남긴다. 플러그인은 카탈로그에 남는다
 - 글은 사람이 보내는 말투로 쓰고, 그 플러그인의 도구로 바로 할 수 있는 일만 둔다. 되돌리기 어려운 쓰기(금융 주문 같은 것)는 두지 않는다
 - `assistant.json` 이 없는 표준 플러그인은 사례를 선언하지 못한다
-- 이 저장소의 플러그인은 사례를 하나 이상 둔다. `test_connectors_contract.py` 가 본다
+- 이 저장소의 플러그인은 사례를 하나 이상 둔다. `test_connectors_contract.py` 가 보고, 고른 `start_use_case` 가 검사를 통과하는지도 본다
+- `start_use_case` 로 고른 사례는 연결 완료 안내의 시작 단추가 된다. 그 에이전트가 바로 쓸 수 있고 실행 공간 까닭으로 빠진 스킬이 없을 때만 누를 수 있다([커리어 근거 설계](../docs/features/connectors/career-evidence/design.md) 의 "시작 단추" 절)
+- 이 저장소의 사례는 화면이 아는 `category` 와 `icon` 을 선언한다. `test/repo/use-case-looks.test.ts` 가 본다. 목록에 없는 아이콘이 필요하면 그 파일과 `web/src/components/use-cases/use-case-look.tsx` 에 함께 더한다
+- `category`, `icon` 을 모르는 옛 대시보드 plugin 은 두 칸이 있는 사례를 뺀다. 대시보드 plugin 을 먼저 배포한다
 
 ### 정기 작업 선언
 

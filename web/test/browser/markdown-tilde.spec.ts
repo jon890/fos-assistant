@@ -1,5 +1,6 @@
 import type { Locator } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
+import { asPage } from "./message-pages.ts";
 
 const RANGE = "항공권 40만~70만 원, 숙박 30만~55만 원";
 const SOURCE = `${RANGE}\n\n| 경비 |\n| --- |\n| ${RANGE} |\n\n~~취소~~`;
@@ -18,13 +19,13 @@ test("채팅의 문단과 표는 범위 물결을 보존하고 두 물결만 취
   });
   expect(created.ok()).toBeTruthy();
   const { conversationId } = await created.json() as { conversationId: string };
-  await page.route(`**/api/chat/conversations/${conversationId}/messages`, async (route) => {
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route) => {
     const response = await route.fetch();
-    const messages = await response.json() as { role: string; content: string }[];
+    const messages = (await response.json()).messages as { role: string; content: string }[];
     const answer = messages.findLast((message) => message.role === "ASSISTANT");
     expect(answer).toBeTruthy();
     answer!.content = SOURCE;
-    await route.fulfill({ response, json: messages });
+    await route.fulfill({ response, json: asPage(messages) });
   });
   await page.goto(`/chat/${conversationId}`);
   const answer = page.getByTestId("assistant-message").last();

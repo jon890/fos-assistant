@@ -13,7 +13,11 @@ public enum SavedLoginReason {
     RATE_LIMITED,
     NOT_LOGIN_PAGE,
     UNRELATED_RUN,
-    SITE_BLOCKED;
+    SITE_BLOCKED,
+    /** 로그인 방식을 기록하거나 바꾸거나 지웠다. */
+    METHOD,
+    /** 기억한 간편 로그인과 같은 글의 단추를 화면에서 찾지 못했다. */
+    METHOD_MISSING;
 
 
     /** 기록과 응답에 쓰는 소문자 코드다. */

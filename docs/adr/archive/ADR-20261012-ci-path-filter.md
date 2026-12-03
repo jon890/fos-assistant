@@ -38,10 +38,10 @@ GitHub 문서는 merge queue 를 organization 이 소유한 공개 저장소와 
      workflow 와 경로 판정 자체를 바꾸면 전체 검사를 돌린다.
 4. 정기 실행과 수동 실행(`workflow_dispatch`)은 언제나 모든 job 을 돌린다. 규칙이 놓친 의존은 정기 실행에서 드러난다.
    main push 는 가벼운 검사만 돈다(아래 「main push 는 가벼운 검사만 돈다」).
-5. `backend`, `web`, `e2e`, `hermes`와 폭별 브라우저 필수 검사 job은 결과를 판정한다.
+5. 필수 검사 이름 `backend`, `web`, `e2e`, `hermes`, `browser-mobile`, `browser-desktop` 은 `required` job 의 matrix 가 이름마다 job 하나로 판정한다. job 결과가 그 이름의 check run 이다(2026-12-02 개정, 아래 "판정 job 을 한 정의로 모으고, 캐시를 main 에서만 저장한다").
    `web`은 quality에 합친 웹 단계의 결과를 받고, quality job 자체도 성공했는지 확인한다.
-   규칙은 `ci-paths.mjs gate`가 갖는다.
-   checkout 과 Node 설정을 각각 수행하고 `if: always()` 를 유지한다. 취소 때문에 판정까지 생략해 통과로 보고하지 않기 위해서다.
+   규칙은 `ci-paths.mjs` 의 `gate` 함수가, 이름과 묶는 job 은 `scripts/ci/ci-required.ts` 가 갖는다.
+   `required` job 은 `if: always()` 를 유지한다. 취소 때문에 판정까지 생략해 통과로 보고하지 않기 위해서다.
    - `changes` job 이 성공하지 않았으면 실패다. 판정 job 이 실패하면 뒤 job 이 생략되는데, 그것을 건너뛴 것으로 읽지 않으려는 것이다.
    - 돌려야 했던 job 은 `success` 만 통과다.
    - 건너뛰기로 한 job 은 `skipped` 만 통과다.
@@ -179,10 +179,10 @@ main 에 들어오는 커밋은 최신 main 을 포함한 head 로 PR CI 를 통
 
 | 실행 | 도는 것 | 실제 job 수 |
 | --- | --- | ---: |
-| main push | `public-safe`, `unit`, `quality`(웹 테스트·typecheck·빌드 포함)와 판정 job 6개 | 9 |
+| main push | `public-safe`, `unit`, `quality`(웹 테스트, typecheck, 빌드 포함)와 판정 job 6개(`required` 의 matrix) | 9 |
 | 정기 실행, 수동 실행 | 모든 검사 | 전체 검사 PR 과 같다 |
 
-- 판정 job 은 `backend`, `e2e`, `hermes`, `browser-*` 가 생략되면 통과로 보고하는 짧은 job 이다. push 의 실제 job 은 전체 검사 때의 19개에서 9개로 줄고, 그중 오래 도는 것은 quality 하나다.
+- 판정 job 은 `backend`, `e2e`, `hermes`, `browser-*` 가 생략되면 통과로 보고하는 짧은 job 이다. push 의 실제 job 은 전체 검사 때의 19개에서 9개로 줄었다. 그중 오래 도는 것은 quality 하나다.
 - 정기 실행은 하루 한 번(한국 시간 04:23)으로 둔다. 전체 검사가 한 번 도는 데 30분 안팎이 걸리고, 이 시간대는 PR 이 거의 없어 PR CI 와 한도를 다투지 않는다.
   push 에서 뺀 검사가 깨지면 늦어도 하루 안에 드러난다. 더 자주 돌릴 이유는 아직 없다.
 - 필수 검사 이름 9개는 PR 에서 그대로 결과를 낸다. main push 는 필수 검사 대상이 아니므로 브랜치 보호는 바꾸지 않는다.
@@ -240,11 +240,11 @@ runner 를 하나 더 쓰지만 공개 저장소라 비용이 없고 동시 job 
 | `hermes-connectors` | Chrome 설치 확인, 커넥터 배포 묶음과 기존 HTTP 대역 검사 |
 | `hermes-python` | 커넥터 의존성과 entry 준비, Python unittest, Hermes 계약 검사 |
 
-- 필수 검사 이름은 `hermes` 그대로다. 판정 job 이 두 job 을 `needs` 에 두고, 둘이 모두 `success` 일 때만 통과시킨다. 건너뛰는 경우는 두 job 이 함께 건너뛴다. 브랜치 보호는 바꾸지 않는다.
+- 필수 검사 이름은 `hermes` 그대로다. 판정 job(지금은 `required`)이 두 job 을 `needs` 에 두고, 둘이 모두 `success` 일 때만 통과시킨다. 건너뛰는 경우는 두 job 이 함께 건너뛴다. 브랜치 보호는 바꾸지 않는다.
 - 나누면서 드러난 의존: Python 테스트는 커넥터의 `dist` entry 와 `node_modules` 를 읽는다. 전에는 같은 job 에서 앞서 도는 배포 묶음 검사가 그것을 남겼다. 새 checkout 에서 도는 `hermes-python` 은 `bun install --frozen-lockfile` 과 `bun run build` 로 직접 만든다(PR 682 의 CI 에서 1초 안에 끝났다).
 - 측정(PR 682 의 CI): `hermes-connectors` 264초, `hermes-python` 257초, 판정 7초. job 하나가 가장 오래 걸리던 시간이 중앙값 516초에서 264초로 줄었다.
 - 감수할 것: 전체 검사 job 이 19개에서 20개가 된다. 동시 job 한도를 채우는 PR 이 겹치면 대기가 늘 수 있다.
-- 되돌릴 때는 두 job 을 합치고 판정 job 의 `needs` 와 `JOB_RESULT` 를 하나로 되돌린다. `ci-paths.test.ts` 의 `GATED` 를 함께 고친다.
+- 되돌릴 때는 두 job 을 합치고 `ci-required.ts` 의 `REQUIRED` 에서 `hermes` 의 `works` 와 `required` job 의 `needs` 를 함께 고친다.
 
 ### 두 job 안의 검사를 병렬로 돌린다 (2026-11-03)
 
@@ -315,3 +315,18 @@ PR 이 브라우저 shard 를 건너뛰어, `page.setContent` 만 쓰는 spec(`p
 - 필수 검사로 더하지 않았다. 브랜치 보호를 바꾸지 않고, 실패하면 `merge-ready.mjs` 가 claude-review 밖의 실패로 머지를 막는다.
 - 같은 spec 은 전체 설정의 shard 에서도 돈다. 반복 검사(`browser-stability.mjs`)가 바뀐 spec 이름을 전체 설정에 넘기므로 빼지 않았다.
 - 되돌릴 때는 `ci.yml` 의 `browser-pure` job 과 출력, `ci-paths.mjs` 의 `PURE_OUTPUT` 줄을 지운다.
+
+### 판정 job 을 한 정의로 모으고, 캐시를 main 에서만 저장한다 (2026-12-02)
+
+2026-12-02 의 CI 실행 86건(`node scripts/ci/ci-timing.ts --since 2026-12-02 --until 2026-12-02`)에서 실행 하나의 벽시계 중앙값은 15.5분이었다.
+동시에 돈 job 은 한도 20개를 채웠고, runner 를 기다린 시간이 실행마다 중앙값 6.3분이었다. 판정 job 6개는 마지막 검사 job 뒤 중앙값 0.9분, 최대 16.6분을 더 썼다.
+같은 날 PR 의 Gradle job 13개가 Maven Central 에서 429 로 막혔고, 저장소 캐시는 10.71GB 로 한도 10GB 를 넘었다.
+
+- **판정 job 을 한 정의로 모은다.** 이름마다 따로 쓰던 판정 job 6개를 `required` job 의 matrix 하나로 바꿨다. 판정 규칙과 이름 목록은 `scripts/ci/ci-required.ts` 가 갖고, job 은 `scripts/ci` 만 받아 준비를 줄였다.
+  하나의 job 이 check run 6개를 API 로 만드는 방식은 버렸다. GitHub 문서("Check runs created with GITHUB_TOKEN stay Expected")대로 GITHUB_TOKEN 으로 만든 check run 은 다른 실행의 check suite 에 붙을 수 있어, 같은 commit 에 새 실행이 생기면 필수 검사가 Expected 로 남는다. Dependabot 과 fork PR 의 읽기 전용 토큰으로는 만들 수도 없다. job 결과는 언제나 자기 실행의 check suite 에 붙는다.
+- **Chromium 캐시는 PR 에서 읽기만 한다.** PR 마다 같은 키(약 280MB)를 따로 저장해 30개 8.5GB 가 쌓였다. 저장은 main(정기 실행, 수동 실행)에서만 한다.
+- **Gradle 을 쓰는 job 이 같은 캐시를 읽는다.** setup-gradle 은 같은 job 이 저장한 것을 먼저 복원한다. main push 에서 Gradle 을 돌리는 job 은 quality 뿐이라 backend 테스트와 브라우저, E2E 는 정기 실행이 저장한 묵은 것을 받았고, 그 뒤 바뀐 의존성을 Maven Central 에서 한꺼번에 받다 막혔다.
+  `GRADLE_BUILD_ACTION_CACHE_KEY_JOB` 과 `..._JOB_INSTANCE` 를 모든 job 에 같게 줘 main 이 가장 최근에 저장한 것을 받는다. 저장은 main 의 quality 와 backend unit 만 한다.
+- **Gradle 빌드 캐시를 켠다.** 컴파일 같은 태스크의 결과를 다시 쓴다. Test 태스크는 backend 밖의 파일을 입력으로 선언하지 않고 읽으므로 캐시하지 않는다.
+- **MySQL 검사 컨테이너는 일회용 설정으로 띄운다.** 데이터 디렉터리를 tmpfs 에 두고 commit 마다 디스크에 동기화하지 않으며 binlog 를 끈다. 정렬 규칙과 SQL 동작은 그대로다. 성능 통계(performance_schema)는 잠금 대기를 확인하는 검사가 읽어 켜 둔다.
+- 되돌릴 때는 `ci.yml` 의 `required` matrix 를 이름마다의 job 으로 나누고 `ci-required.ts` 의 규칙을 각 job 에 옮긴다.

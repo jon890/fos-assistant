@@ -2,6 +2,7 @@ import { conversationIdOf, expect, hermesBaseUrl, test } from "./fixtures.ts";
 import { waitForStartComposer } from "./helpers.ts";
 import { LONG_ACTIVITY_PROBE } from "../../../test/e2e/fake-hermes.ts";
 import type { Locator } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 async function pausedToolScript(input: string) {
   const response = await fetch((await hermesBaseUrl()) + "/__test/script", {
@@ -227,11 +228,11 @@ for (const { durationMs, duration } of [
 ]) {
   test(`끝난 답의 작업 과정은 수와 모델과 토큰 없이 한 줄로 접히고 펼치면 걸린 시간 ${durationMs}ms 를 ${duration ?? "그리지 않는다"}`, async ({ page }) => {
   // 걸린 시간은 실행마다 달라, 저장된 답의 요약에서 그 값만 고정한다.
-  await page.route("**/api/chat/conversations/*/messages", async (route) => {
+  await page.route("**/api/chat/conversations/*/messages/page*", async (route) => {
     const response = await route.fetch();
-    const turns = (await response.json()) as { activity: { durationMs: number | null } | null }[];
+    const turns = (await response.json()).messages as { activity: { durationMs: number | null } | null }[];
     for (const turn of turns) if (turn.activity) turn.activity.durationMs = durationMs;
-    await route.fulfill({ response, json: turns });
+    await route.fulfill({ response, json: asPage(turns) });
   });
   await page.goto("/new");
   await waitForStartComposer(page);
@@ -339,11 +340,11 @@ test("기다림 점이 있던 자리에 답이 들어와 얼굴과 첫 줄이 �
     }).join("\n\n");
     await route.fulfill({ response, body });
   });
-  await page.route("**/api/chat/conversations/*/messages", async (route) => {
+  await page.route("**/api/chat/conversations/*/messages/page*", async (route) => {
     const response = await route.fetch();
-    const turns = (await response.json()) as { role: string; activity: unknown }[];
+    const turns = (await response.json()).messages as { role: string; activity: unknown }[];
     for (const turn of turns) if (turn.role === "ASSISTANT") turn.activity = null;
-    await route.fulfill({ response, json: turns });
+    await route.fulfill({ response, json: asPage(turns) });
   });
   await hermes.holdNextRun();
   let released = false;

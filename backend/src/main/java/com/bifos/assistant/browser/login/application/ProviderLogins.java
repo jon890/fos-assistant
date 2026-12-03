@@ -1,0 +1,72 @@
+package com.bifos.assistant.browser.login.application;
+
+import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.error.ApiException;
+import java.time.Clock;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+/**
+ * 로그인 카드에서 고른 간편 로그인이다(docs/features/browser/in-chat-login/design.md 의 「PR7 고른 단추와 새 탭, 팝업」, 스펙 REQ20, DECISION55).
+ *
+ * <p>사람이 카드에서 고른 글의 단추만, Control Plane 이 연 로그인 탭에서 누른다. 멈춘 탭의 단추는 누르지 않는다. 이미 단추를 누른 진행 기록이면 다시
+ * 누르지 않아, 카드를 다시 펼치거나 다른 기기에서 불러도 승인 요청이 다시 가지 않는다. 같은 단추를 다시 누르는 길은 「다시 요청」 뿐이다. 부르는 쪽이
+ * 주인과 넘기기를 확인한 뒤 트랜잭션 밖에서 부른다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ProviderLogins {
+
+    private final BrowserLogins logins;
+    private final BrowserLoginDriver driver;
+    private final ProviderSteps steps;
+    private final LoginCards cards;
+    private final Clock clock;
+
+
+    /**
+     * 고른 글({@code label})의 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간 단계를 돌려준다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 연다. 같은 글의
+     * 단추가 없으면 누르지 않고 새 선택지를 돌려준다.
+     *
+     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 카드가 닫혔으면 {@code CONVERSATION_NOT_FOUND}, 사람이 쥐고
+     * 있으면 {@code BROWSER_HUMAN_HELD}
+     */
+    public LoginCardState method(Long userId, UUID key, String stuckTab, String label) {
+        LoginEntry entry = logins.lockedLoginEntry(userId, key);
+        try {
+            entry.touchedAt = clock.instant();
+            if (entry.finished) {
+                return LoginCards.state(entry, null);
+            }
+            if (entry.provider != null) {
+                return LoginCards.state(entry, driver.judge(userId, entry.working(), entry.progress).form());
+            }
+            if (entry.tab == null && !logins.openTab(entry, userId, stuckTab)) {
+                entry.step = LoginStep.UNKNOWN;
+                return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
+            }
+            Optional<Judged> pressed = steps.press(entry, label, true);
+            if (pressed.isPresent()) {
+                log.info("card provider login step site={} step={}", entry.site, pressed.get().step());
+                return logins.applied(entry, pressed.get());
+            }
+            // 같은 글의 단추가 없다. 기억한 방식으로 왔어도 이 흐름에서는 선택지를 다시 보인다(스펙 REQ21)
+            entry.methodMissing = true;
+            Judged judged = driver.judge(userId, entry.tab, entry.progress);
+            entry.step = judged.step();
+            LoginCardState state = LoginCards.state(entry, judged.form());
+            return judged.form() == null ? state
+                : cards.offer(userId, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), entry.tab.tab(), true);
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+}

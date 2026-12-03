@@ -175,6 +175,10 @@ export const SCREEN_OPTIONS = {
  * `button[role=radio]` 칩이다. 처음엔 모두 `aria-checked="false"` 다. 색상 칩은 글이 없고 안의 `img` 의 `alt` 가 「<값>false」 꼴이며,
  * 사이즈 칩은 글이 값이다. 고르기 전에는 「바로구매」 가 `disabled` 다. 드롭다운(`optionButton`)·`role=option`·수량 칸은 이 층에 없었다.
  * 드롭다운 경로와 수량 칸은 아직 재지 않은 조합형 옵션 층을 위한 가설로 남긴다.
+ *
+ * 옵션이 하나뿐인 상품의 좁은 화면 층(2026-12-03 실측, 구조만): 층은 `div[role=dialog]` 이고 `a[role=button]` 드롭다운 하나가
+ * `aria-controls` 없이 `aria-expanded="true"` 로 펼쳐진 채 올라온다. 값은 층 안의 `a[role=option]` 이다. 누르면 펼침과 접힘이 바뀌고
+ * 접혀도 값 요소는 크기 0 으로 남는다. 고르기 전에는 수량 칸이 없고 「바로구매」 가 막혀 있다.
  */
 export const PURCHASE_LAYER = {
   buyLabel: "구매하기",
@@ -188,8 +192,20 @@ export const PURCHASE_LAYER = {
   radio: '[role="radio"]',
   radioImage: "img",
   optionButton: 'button[aria-haspopup="listbox"]',
+  /**
+   * 층을 찾았을 때 그 안의 옵션 드롭다운. `button` 과 함께 `a[role=button]` 드롭다운도 센다. 12-01 개편 뒤 같은 사이트가 상품 화면의
+   * 드롭다운을 `a[role=button][aria-haspopup=listbox]`(`BUY_AREA.optionButton`)로 그리고, 좁은 화면의 구매 층도 같은 꼴일 수 있다
+   * (가설. 층 안은 실측하지 못했다). 층을 찾지 못해 문서 전체를 볼 때는 본문과 떠 있는 구매 영역의 두 벌을 세지 않게 `optionButton` 만 쓴다.
+   */
+  layerOptionButtons:
+    'button[aria-haspopup="listbox"], [role="button"][aria-haspopup="listbox"]',
+  /** `a[role=button]` 꼴 옵션 드롭다운. 층 진단(`LAYER_SHAPE`)이 따로 센다. */
+  roleOptionButton: '[role="button"][aria-haspopup="listbox"]',
   /** 펼쳐진 옵션 드롭다운 단추. `aria-controls` 가 값 목록을 가리킨다. */
   openedOptionButton: 'button[aria-haspopup="listbox"][aria-expanded="true"]',
+  /** 층을 찾았을 때 그 안의 펼쳐진 드롭다운. `layerOptionButtons` 와 같은 두 꼴이다. */
+  layerOpenedOptionButtons:
+    'button[aria-haspopup="listbox"][aria-expanded="true"], [role="button"][aria-haspopup="listbox"][aria-expanded="true"]',
   optionItem: '[role="option"]',
   quantityInput: 'input[type="number"], input[inputmode="numeric"]',
 };

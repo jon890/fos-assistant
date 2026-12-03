@@ -1,3 +1,4 @@
+import type { SkippedSkill } from "@/lib/skipped-skill";
 import type { ScheduledTaskState } from "@/lib/connection-scheduled-tasks";
 import type { ConnectorRelease } from "@/lib/connection-release";
 import type {
@@ -29,7 +30,12 @@ export type BoundAgent = {
   status: BindingStatus;
   restartRequired: boolean;
   applyFailed: boolean;
+  /** 이 에이전트에 설치하지 못한 에이전트용 스킬이다. 옛 Control Plane 은 내지 않고 빈 목록으로 읽는다. */
+  skippedSkills?: SkippedSkill[];
 };
+
+/** 연결 완료 안내의 시작 단추가 쓰는 사례다. 누르면 `prompt` 를 기본 대화에 보낸다. */
+export type StartUseCase = { title: string; prompt: string };
 
 /** 플러그인 manifest 의 칸 한 개다. 입력 칸은 이 목록으로 그린다. */
 export type ConnectorField = {
@@ -88,6 +94,10 @@ export type ConnectorSummary = {
   ownerBrowser?: boolean;
   /** 단추 연결(OAuth)을 선언한 플러그인만 있다. 옛 Control Plane 과 선언하지 않은 플러그인은 null 이다. */
   oauth?: ConnectorOAuth | null;
+  /** 플러그인이 고른 시작 사례다. 고르지 않았거나 옛 Control Plane 이면 null 이다. */
+  startUseCase?: StartUseCase | null;
+  /** 셸이 필요한 플러그인인가. 연결 완료 안내가 전문 에이전트의 셸 상태를 읽는다. 옛 Control Plane 은 내지 않고 거짓으로 읽는다. */
+  needsShell?: boolean;
 } & Partial<ConnectorRelease>;
 
 export type ConnectorOption = { value: string; label: string };
@@ -148,6 +158,9 @@ export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
   CONNECTOR_ACTION_EXECUTING:
     "승인한 동작을 실행하는 중이에요. 끝난 뒤 다시 시도해 주세요.",
   CONNECTOR_NOT_CONNECTED: "서비스 연결에서 연결을 확인해 주세요.",
+  // 연결 값을 암호화해 저장할 수 없다(KEK 가 없다). 다시 해도 같으니 관리자에게 알리게 한다.
+  SECRET_STORE_UNAVAILABLE:
+    "지금은 연결 값을 저장할 수 없어요. 관리자에게 알려 주세요.",
   CONNECTOR_OAUTH_NOT_CONFIGURED:
     "관리자가 아직 단추 연결을 설정하지 않았어요. 값을 직접 입력해 연결해 주세요.",
   CONNECTOR_PROFILE_NOT_READY:

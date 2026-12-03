@@ -6,13 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
+import { ApprovalPanel } from "./approval-panel";
 import { ChatCardFrame } from "./chat-card-frame";
 import {
   handoffActions,
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
-import { loginCardText, type LoginField } from "@/lib/handoff-login";
+import { loginCardText, withRo, type LoginField } from "@/lib/handoff-login";
 import { useLoginCard } from "./use-login-card";
 
 const noop = () => {};
@@ -61,17 +62,18 @@ export function LoginCard({
   const card = useRef<HTMLElement>(null);
   const [screenKey, setScreenKey] = useState(0);
   const [done, stop] = handoffActions("LOGIN");
+  const [expanded, setExpanded] = useState(Boolean(jump || jumpFromNotice));
+  // 펼치라는 신호가 뒤에 와도 펼친다. 한 번 펼친 카드는 신호가 꺼져도 접지 않는다
+  if ((jump || jumpFromNotice) && !expanded) setExpanded(true);
   const login = useLoginCard(
     conversationId,
     handoff.handoffId,
     () => onDone(handoff, done),
     () => onScreenChange(true),
+    expanded,
   );
   const { state } = login;
   const close = () => onScreenChange(false);
-  const [expanded, setExpanded] = useState(Boolean(jump || jumpFromNotice));
-  // 펼치라는 신호가 뒤에 와도 펼친다. 한 번 펼친 카드는 신호가 꺼져도 접지 않는다
-  if ((jump || jumpFromNotice) && !expanded) setExpanded(true);
 
   useEffect(() => {
     if (jump) card.current?.scrollIntoView({ block: "nearest" });
@@ -84,7 +86,9 @@ export function LoginCard({
   const title = state?.siteName
     ? `${state.siteName} 로그인이 필요해요`
     : "로그인이 필요해요";
-  const text = state ? loginCardText(state) : null;
+  // 승인 시간이 지나면 「로그인을 마쳤어요」 를 가리키는 문구 대신 승인 부분의 「시간이 지났어요」 가 알린다
+  const text =
+    state && !(login.approval && login.expired) ? loginCardText(state) : null;
   const shown = error ?? login.failure;
 
   return (
@@ -193,8 +197,15 @@ function LoginForm({
   onScreen: () => void;
   onStop: () => void;
 }) {
-  const fields = login.state?.fields ?? [];
-  const { settled, sending, reenter } = login;
+  const { settled, sending, reenter, approval, expired } = login;
+  // 간편 로그인 선택지가 있으면 고르기 전에는 칸을 숨긴다. 사이트 아이디를 고르면 지금처럼 칸을 보인다
+  const [siteChosen, setSiteChosen] = useState(false);
+  const options = login.state?.options ?? [];
+  const choosing = options.length > 0 && !siteChosen;
+  // 기억한 간편 로그인은 고르지 않고 바로 간다. 그동안 사이트 칸은 숨긴다
+  const remembered = login.state?.method ?? null;
+  const fields = choosing || remembered ? [] : (login.state?.fields ?? []);
+  const provider = login.state?.provider ?? null;
   return (
     <form
       className="space-y-2"
@@ -203,6 +214,51 @@ function LoginForm({
         void login.submit();
       }}
     >
+      {choosing ? (
+        <div data-testid="login-card-options" className="space-y-2">
+          <p className="text-sm">어떤 계정으로 로그인할까요?</p>
+          <div className="flex flex-wrap gap-2">
+            {(login.state?.fields ?? []).length > 0 ? (
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={() => setSiteChosen(true)}
+              >
+                {login.state?.siteName} 아이디로
+              </Button>
+            ) : null}
+            {options.map((option) => (
+              <Button
+                key={option.label}
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={() => login.chooseProvider(option)}
+              >
+                {withRo(option.name)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {remembered ? (
+        <RememberedMethod
+          name={remembered.name}
+          retry={
+            login.failure && !sending
+              ? () => login.chooseProvider(remembered)
+              : null
+          }
+        />
+      ) : null}
+      {provider ? (
+        <p data-testid="login-card-provider" className="text-sm font-medium">
+          {provider.name} 계정으로 로그인
+        </p>
+      ) : null}
       {fields.map((field) => (
         <div key={field} className="space-y-1">
           <Label htmlFor={`${handoffId}-${field}`}>{FIELD_LABEL[field]}</Label>
@@ -221,6 +277,16 @@ function LoginForm({
           />
         </div>
       ))}
+      {approval ? (
+        <ApprovalPanel
+          approval={approval}
+          remainingSeconds={login.remainingSeconds}
+          expired={expired}
+          busy={sending}
+          onAction={login.pressApproval}
+          onRetry={login.retryApproval}
+        />
+      ) : null}
       {sending ? (
         <p className="text-sm text-muted-foreground" role="status">
           {reenter ? "저장하는 중이에요" : "로그인하는 중이에요"}
@@ -238,7 +304,7 @@ function LoginForm({
             저장 안 함
           </Button>
         ) : null}
-        {settled ? (
+        {settled && !(approval && expired) ? (
           <Button size="sm" type="button" onClick={onFinished}>
             로그인을 마쳤어요
           </Button>
@@ -248,7 +314,11 @@ function LoginForm({
             <Button
               size="sm"
               type="button"
-              variant={fields.length > 0 || settled ? "outline" : "default"}
+              variant={
+                fields.length > 0 || settled || choosing || remembered
+                  ? "outline"
+                  : "default"
+              }
               onClick={onScreen}
             >
               화면 보기
@@ -260,5 +330,25 @@ function LoginForm({
         )}
       </div>
     </form>
+  );
+}
+
+/** 기억한 간편 로그인으로 바로 가는 안내다. 자동으로 고른 요청이 실패하면 사람이 다시 누를 단추를 둔다. */
+function RememberedMethod({
+  name,
+  retry,
+}: {
+  name: string;
+  retry: (() => void) | null;
+}) {
+  return (
+    <div data-testid="login-card-method" className="space-y-2">
+      <p className="text-sm font-medium">{withRo(name)} 로그인할게요</p>
+      {retry ? (
+        <Button size="sm" type="button" variant="outline" onClick={retry}>
+          {withRo(name)} 다시 로그인
+        </Button>
+      ) : null}
+    </div>
   );
 }

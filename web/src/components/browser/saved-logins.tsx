@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
+import { SavedLoginMethod } from "@/components/browser/saved-login-method";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -14,8 +15,10 @@ import {
   fetchSavedLogins,
   RECENT_HISTORY,
   savedLoginHistoryText,
+  providerMethod,
   savedLoginStatusView,
   setSavedLoginEnabled,
+  setSavedLoginMethod,
   type DeletedSavedLogin,
   type SavedLoginHistory,
   type SavedLoginItem,
@@ -103,6 +106,9 @@ export function SavedLogins() {
             void change(site, () => setSavedLoginEnabled(site, enabled))
           }
           onDelete={setConfirming}
+          onMethod={(site, method) =>
+            void change(site, () => setSavedLoginMethod(site, method))
+          }
         />
       ) : null}
       {list && list.deleted.length > 0 ? (
@@ -141,11 +147,13 @@ function SavedLoginItems({
   pending,
   onToggle,
   onDelete,
+  onMethod,
 }: {
   items: SavedLoginItem[];
   pending: string | null;
   onToggle(site: string, enabled: boolean): void;
   onDelete(item: SavedLoginItem): void;
+  onMethod(site: string, method: string | null): void;
 }) {
   if (items.length === 0)
     return (
@@ -157,6 +165,9 @@ function SavedLoginItems({
     <ul className="space-y-3">
       {items.map((item) => {
         const status = savedLoginStatusView(item);
+        // 간편 로그인으로 들어온 사이트는 아이디와 비밀번호가 없다. 지우기는 「방식 지우기」 하나다
+        const methodOnly =
+          item.username === "" && providerMethod(item) !== null;
         return (
           <li
             key={item.site}
@@ -166,9 +177,18 @@ function SavedLoginItems({
             <SiteName site={item.site} siteName={item.siteName}>
               <Badge variant={status.variant}>{status.label}</Badge>
             </SiteName>
+            <SavedLoginMethod
+              item={item}
+              locked={pending !== null}
+              onChange={onMethod}
+            />
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-              <dt className="text-muted-foreground">아이디</dt>
-              <dd className="break-all">{item.username || "-"}</dd>
+              {methodOnly ? null : (
+                <>
+                  <dt className="text-muted-foreground">아이디</dt>
+                  <dd className="break-all">{item.username || "-"}</dd>
+                </>
+              )}
               <dt className="text-muted-foreground">저장한 때</dt>
               <dd>{formatWhen(item.savedAt)}</dd>
               <dt className="text-muted-foreground">마지막으로 쓴 때</dt>
@@ -183,15 +203,17 @@ function SavedLoginItems({
               onToggle={onToggle}
             />
             <RecentHistory history={item.history} />
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pending !== null}
-              onClick={() => onDelete(item)}
-              aria-label={`${item.siteName} 로그인 지우기`}
-            >
-              지우기
-            </Button>
+            {methodOnly ? null : (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pending !== null}
+                onClick={() => onDelete(item)}
+                aria-label={`${item.siteName} 로그인 지우기`}
+              >
+                지우기
+              </Button>
+            )}
           </li>
         );
       })}

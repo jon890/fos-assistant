@@ -48,6 +48,16 @@ export class ToolError extends Error {
   }
 }
 
+/**
+ * 채우기가 주문서 단계에서 멈춘 실패다. 결과는 `NAVER_SHOPPING_CHECKOUT_FAILED` 와 같고, 멈춘 지점의 고정 낱말(`reason`)을 진단 줄에만 싣는다.
+ * 낱말은 코드가 정한 어휘이고 화면 글을 담지 않는다. 관문(`DIAGNOSTIC_WORD`)에 맞지 않으면 진단 줄에서 버려진다.
+ */
+export class StepFailed extends ToolError {
+  constructor(readonly reason: string) {
+    super("NAVER_SHOPPING_CHECKOUT_FAILED");
+  }
+}
+
 /** 사람이 브라우저를 넘겨받아 멈췄을 때의 고정 안내다. 사용자가 돌려줄 때까지 다시 부르지 않게 한다. */
 const HUMAN_BROWSER_MESSAGE =
   "사용자가 「내 브라우저」를 직접 쓰고 있어 멈췄다. 요청한 일은 아직 끝나지 않았고 결과가 없다. " +
@@ -142,12 +152,14 @@ export function diagnosticCode(error: unknown) {
 /**
  * 표준 오류에 한 줄 JSON 을 남긴다. 모델에게 가는 오류는 코드만 싣는다.
  * 도구 이름, 단계, 찾지 못한 칸 이름, 오류 이름(`diagnosticCode`)만 싣고 주소, 검색어, 화면 글, ticket 은 싣지 않는다.
+ * `extra` 는 같은 관문을 지나는 고정 칸이다. 채우기의 실행 시각(`at`), 실행 연결 키(`run`), 멈춘 지점(`reason`)이 쓴다.
  */
 export function logDiagnostic(
   tool: string,
   stage: string,
   missing: string[] = [],
   code?: string,
+  extra: Record<string, string | undefined> = {},
 ) {
   const safe = (value: string) => (DIAGNOSTIC_WORD.test(value) ? value : null);
   const entry = {
@@ -155,6 +167,14 @@ export function logDiagnostic(
     stage: safe(stage),
     missing: missing.map(safe).filter(Boolean).slice(0, 10),
     ...(code === undefined ? {} : { code: safe(code) }),
+    ...Object.fromEntries(
+      Object.entries(extra)
+        .filter(
+          (pair): pair is [string, string] =>
+            pair[1] !== undefined && DIAGNOSTIC_WORD.test(pair[0]),
+        )
+        .map(([name, value]) => [name, safe(value)]),
+    ),
   };
   try {
     process.stderr.write(

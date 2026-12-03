@@ -1,17 +1,27 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.ApprovalScreen;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.util.Sha256;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** {@link BrowserLogins} 의 진행 기록 하나다. {@link #lock} 을 쥔 쪽만 칸을 바꾼다. {@link #toString()} 은 값을 내지 않는다. */
 final class LoginEntry {
+    private static final SecureRandom RANDOM = new SecureRandom();
     final ReentrantLock lock = new ReentrantLock();
     final Long userId;
     final Instant createdAt;
@@ -34,11 +44,106 @@ final class LoginEntry {
     boolean reenter;
     /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
     boolean unsaved;
+    /** 사람이 카드에서 마지막으로 보낸 요청의 때다. 로그인 탭과 잠금은 이때부터 10분 뒤 닫는다(설계 DECISION25). 점검이 잠금 없이 읽는다. */
+    volatile Instant touchedAt;
+    /** 카드나 원격 화면에서 값을 처음 받은 때다. 받은 값은 이때부터 10분 뒤 지운다. 받은 값이 없으면 null 이다. */
+    volatile Instant valuesAt;
+    /** 이 로그인 흐름에서 승인 화면을 본 적이 있다. 시간이 지나 로그인 화면으로 돌아온 것을 알아보는 데 쓴다. */
+    boolean approvalSeen;
+    /** 승인 시간이 지나 로그인 화면으로 돌아왔다. 카드는 시간 지남만 보인다. */
+    boolean expiredBack;
+    /** 사람이 마지막으로 다시 요청한 때다. 10초 안에 다시 오면 아무것도 하지 않는다. */
+    Instant retriedAt;
+    /** 카드에 보인 승인 화면 문서의 {@code timeOrigin} 이다. */
+    double approvalOrigin;
+    /** 카드에 보인 단추 번호와 그 단추다. 누를 때까지 단추 글만 둔다. */
+    final Map<String, ApprovalScreen.Button> actions = new HashMap<>();
+    /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
+    boolean methodMissing;
+    /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
+    ProviderStage provider;
+    /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
+    private final String salt = HexFormat.of().formatHex(randomBytes());
 
 
     LoginEntry(Long userId, Instant createdAt) {
         this.userId = userId;
         this.createdAt = createdAt;
+        this.touchedAt = createdAt;
+    }
+
+
+    private static byte[] randomBytes() {
+        byte[] bytes = new byte[16];
+        RANDOM.nextBytes(bytes);
+        return bytes;
+    }
+
+
+    /** 칸을 판정하고 값을 넣을 탭이다. 간편 로그인의 계정 로그인 탭이 있으면 그 탭, 아니면 로그인 탭이다. */
+    LoginTab working() {
+        return provider != null && provider.account != null ? provider.account : tab;
+    }
+
+
+    /** 받은 값을 저장할 사이트다. 간편 로그인이면 계정 사이트다. */
+    String workingSite() {
+        return provider != null && provider.account != null ? provider.accountSite : site;
+    }
+
+
+    /** 받은 값이 그 때보다 먼저 왔는가. 잠금 없이 읽는 점검이 다른 요청의 바꾸기와 겹쳐도 한 번만 읽는다. */
+    boolean valuesOutlived(Instant cutoff) {
+        Instant at = valuesAt;
+        return at != null && at.isBefore(cutoff);
+    }
+
+
+    /** 승인 화면을 본 뒤 제출 없이 로그인 칸이 다시 보이는가. 승인 시간이 지나 로그인 화면으로 돌려보낸 사이트다(설계 「PR6 승인 화면 읽기」). */
+    boolean timedOutBack(LoginStep judged) {
+        return approvalSeen && step == LoginStep.SETTLED && Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG).contains(judged);
+    }
+
+
+    /**
+     * 카드에 보일 승인 화면을 정해 돌려준다. 시간이 지나 돌아왔으면 시간 지남만, 승인 화면이면 안내, 남은 초, 단추를, 아니면 null 이다. 단추 번호는
+     * (탭, 문서, 차례, 글)과 이 기록의 임의 값으로 만들어 같은 문서의 같은 단추는 다시 읽어도 같다. 기록에는 단추만 두고 안내 글은 두지 않는다(설계
+     * 「PR6 승인 화면 읽기」).
+     */
+    LoginApproval show(String tab, Optional<ApprovalScreen> read) {
+        actions.clear();
+        if (expiredBack) {
+            return LoginApproval.expiredOnly();
+        }
+        if (read.isEmpty() || !read.get().approval(approvalSeen)) {
+            return null;
+        }
+        ApprovalScreen screen = read.get();
+        approvalSeen = true;
+        approvalOrigin = screen.timeOrigin();
+        List<LoginApproval.Action> shown = screen.buttons().stream().map(button -> {
+            String id = Sha256.hex16(salt + "\n" + tab + "\n" + screen.timeOrigin() + "\n" + button.n() + "\n" + button.label());
+            actions.put(id, button);
+            return new LoginApproval.Action(id, button.label(), button.resend());
+        }).toList();
+        return new LoginApproval(screen.guide(), screen.remaining(), screen.expired(), shown);
+    }
+
+
+    /** 승인 화면의 기억을 모두 지운다. 사람이 값을 다시 넣었거나 처음부터 다시 할 때다. */
+    void forgetApproval() {
+        approvalSeen = false;
+        expiredBack = false;
+        actions.clear();
+    }
+
+
+    /** 앞선 값을 지우고 새 값의 사본을 돌려준다. */
+    static byte[] replace(byte[] old, byte[] value) {
+        if (old != null) {
+            Arrays.fill(old, (byte)0);
+        }
+        return value.clone();
     }
 
 

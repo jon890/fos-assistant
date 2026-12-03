@@ -533,6 +533,24 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 끝 줄의 `code` 는 돌려주기 전의 원래 오류 코드를 소문자로 바꾼 것(`naver_shopping_browser_unreachable`)이다. 선언하지 않은 예외는 예외 종류 이름만 소문자로 싣는다(`typeerror`). 오류 없이 `UNKNOWN` 으로 끝나면 까닭 낱말(`not_seen`, `sheet_without_layer`, `sheet_not_seen`, `amount_unread`)이다. `sheet_without_layer` 는 주문서가 열렸어도 금액을 읽지 않고 끝나므로 `buy.unknown` 에 붙는다.
 `tab` 단계에서 전체 제한 시간을 넘기면 `workInTab` 이 바꾼 `naver_shopping_unavailable` 이 남는다. 사람이 해야 하는 화면에서 멈춘 넘기기도 결과는 오류가 아니지만 진단 줄은 `<단계>.failed` 와 그 코드(`naver_shopping_login_required` 등)로 남는다.
 `claim` 단계에서 ticket 소비가 거절되면 끝 줄 앞에 거절 단계 줄 하나를 더 남긴다. `stage` 는 `claim.expired`(ticket 만료), `claim.transport`(claim 창구에 닿지 못함, `code` 는 예외 종류), `claim.status`(200 이 아님, `code` 는 `http_<상태>`), `claim.response`(응답 모양이 틀림, `code` 는 `mismatch` 나 예외 종류) 가운데 하나다.
+채우기의 모든 줄에는 실행을 시작한 시각 `at`(UTC `yyyymmdd.hhmmss`)이 붙고, 승인 대조를 지난 뒤의 줄과 claim 거절 줄에는 실행 연결 키 `run` 이 붙는다. `run` 은 ticket 의 발급 식별자에서 `-` 를 뺀 32자리 소문자 16진수이고, Control Plane 실행 줄의 `ticket_id` 를 16진수로 읽은 값과 같다. 같은 profile 기록에 여러 실행이 섞여도 승인 줄과 바로 맞춰 보려는 것이다. 발급 식별자는 권한이 아니라서 남겨도 되고, ticket 원문은 남기지 않는다.
+끝 줄에는 입력의 모양도 붙는다. `options` 는 옵션 글 수, `quantity` 는 수량, `product` 는 상품 주소 SHA-256 의 앞 16자리다. 운영은 실행 인자를 복호화하지 않으므로(사용자 결정 2026-12-03) 이 칸으로 옵션이 있던 실행인지, 같은 상품인지를 본다. 옵션 글과 주소는 남기지 않는다.
+`layer` 단계의 끝 줄에는 멈춘 지점 `reason` 과 층의 모양이 붙는다. 모양은 `missing` 에 든다. 이때 칸이 10개라 대시보드 plugin 이 받는 칸 수의 상한과 같다. 칸을 더하려면 그 상한을 먼저 본다. `missing` 의 낱말도 대시보드가 10개까지 받는다.
+
+| `reason` | 뜻 |
+| --- | --- |
+| `option_form_missing` | 층에 옵션 묶음도 드롭다운도 그려지지 않았다 |
+| `radio_count_mismatch` | 옵션 묶음 수가 옵션 글 수와 다르다 |
+| `radio_<상태>`, `radio_<상태>_timeout` | 칩을 고르지 못했다. 상태는 `CHOOSE_LAYER_RADIO` 의 답(`missing`, `ambiguous`, `disabled`, `unchecked`) |
+| `radio_released` | 뒤 묶음을 고르며 앞 묶음이 풀렸다 |
+| `list_open_failed` | 그 차례의 드롭다운을 찾지 못했다 |
+| `list_<상태>` | 드롭다운 값을 고르지 못했다. 상태는 `CHOOSE_OPTION` 의 답(`missing` 은 보이는 값 가운데 같은 글이 없음, `closed` 는 보이는 값이 없음, `ambiguous`, `disabled`) |
+| `quantity_none`, `quantity_multiple`, `quantity_mismatch` | 수량 칸이 없는데 수량이 1 이 아니다, 칸이 둘 이상이다, 넣은 값이 읽히지 않는다 |
+| `buy_now_blocked` | 고른 뒤에도 "바로구매" 가 막혀 있다 |
+| `buy_now_not_pressed` | "바로구매" 를 누르지 못했다 |
+
+층의 모양 낱말은 `scope_layer`("바로구매" 가 든 층을 찾음)나 `scope_document`, `radios_<수>`, `lists_<수>`(층 안의 드롭다운), `role_lists_<수>`(그 가운데 `a[role=button]` 꼴), `quantities_<수>`, `buy_now_enabled` 나 `buy_now_blocked`, `viewport_<너비>x<높이>` 다. 층을 찾으면 드롭다운은 `button` 과 `a[role=button]` 두 꼴을 함께 센다(`PURCHASE_LAYER.layerOptionButtons`). 12-02 운영에서 좁은 화면의 층 단계가 이유 없이 실패해, 같은 사이트의 상품 화면 드롭다운 꼴(`BUY_AREA.optionButton`)을 층에도 받게 했다. 드롭다운이 있으면 그 뒤에 `list_expanded` 나 `list_collapsed`(층 안에 펼친 드롭다운 단추가 있는지)와 보이는 값 수 `list_values_<수>` 를 더한다.
+12-03 운영 측정(옵션이 하나뿐인 상품, 780x493)에서 좁은 화면의 구매 층은 `div[role=dialog]` 안에 `a[role=button]` 드롭다운 하나를 `aria-controls` 없이 `aria-expanded="true"` 로 펼친 채 올렸다. 그 드롭다운을 누르면 접히고 값은 크기 0 으로 남아, 열려고 누른 한 번이 목록을 닫아 `list_missing` 으로 멈췄다. 그래서 층의 드롭다운은 이미 펼쳐져 있으면 누르지 않는다. 접힌 답이 이어지면 한 번만 다시 연다.
 선언하지 않은 예외로 끝나면 끝 줄 뒤에 도구 공통 guard 가 `stage: "unknown"` 줄을 하나 더 남긴다. 이 줄과 서버 시작 실패의 `start` 줄은 [플러그인 만들기](../../../../connectors/README.md) 의 「MCP 서버」 가 정한 공통 줄이다.
 예외 메시지, 주소, 화면 글, 옵션 글, ticket 은 싣지 않는다. 마지막 관문은 다른 진단 줄과 같은 낱말 검사(`DIAGNOSTIC_WORD`)다.
 

@@ -15,7 +15,6 @@ import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpFileSpaceTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.application.McpFinancialLimitTools;
 import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
@@ -104,7 +103,6 @@ public class McpController {
     private final McpMediaObservationTools mediaObservations;
     private final McpContentDraftTools contentDrafts;
     private final McpContentDraftSnapshots contentSnapshots;
-    private final McpFinancialLimitTools financialLimits;
     private final McpApprovalResumeTool approvalResume;
     private final McpConnectorListTool connectorList;
     private final McpTaskCalls taskCalls;
@@ -145,10 +143,6 @@ public class McpController {
                 value -> this.contentSnapshots.preview(caller, value.draftId(), value.revision(), value.bindingId()))),
             Map.entry(McpContentDraftSnapshots.SAVE, (caller, id, args) -> validated(id, args,
                 McpDtos.ContentDraftSaveArguments::from, value -> this.contentSnapshots.save(caller, value.snapshotId()))),
-            Map.entry(McpFinancialLimitTools.READ, (caller, id, args) -> validated(id, args,
-                McpDtos.OrderLimitReadArguments::from, value -> this.financialLimits.read(caller))),
-            Map.entry(McpFinancialLimitTools.CHANGE, (caller, id, args) -> validated(id, args,
-                McpDtos.OrderLimitChangeArguments::from, value -> this.financialLimits.change(caller, value.name(), value.value()))),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
                 McpDtos.ApprovalResumeArguments::from, value -> this.approvalResume.resume(caller, value.stuck(), value.end()))),
             Map.entry(McpTaskTools.LIST, (caller, id, args) -> taskCalls.list(caller, id, args)),
@@ -391,18 +385,21 @@ public class McpController {
 
 
     /**
-     * 인자는 {@code agent_code} 와 {@code task} 둘뿐이다. 다른 키가 오면 인자 오류다.
+     * 인자는 {@code agent_code} 와 {@code task}, 선택 boolean {@code with_user_message} 뿐이다. 다른 키가 오면 인자 오류이고 선택 인자의 {@code null} 은 없는 것으로 본다.
      * profile, 사용자, 부모를 인자로 받지 않는다. 모델이 준 값으로 그것을 정하지 않는다(ADR-017).
      */
     private Map<String, Object> agentDelegate(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (arguments.size() != 2 || !text(arguments, "agent_code") || !text(arguments, "task")) {
+        int size = arguments.has("with_user_message") ? 3 : 2;
+        if (arguments.size() != size || !nullOr(arguments, "with_user_message", JsonNode::isBoolean)
+            || !text(arguments, "agent_code") || !text(arguments, "task")) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         String task = arguments.get("task").asString();
         if (task.isBlank() || task.length() > McpToolService.TASK_MAX_CHARS) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.delegate(caller, arguments.get("agent_code").asString(), task));
+        boolean withUserMessage = arguments.path("with_user_message").asBoolean(false);
+        return response(id, tools.delegate(caller, arguments.get("agent_code").asString(), task, withUserMessage));
     }
 
 

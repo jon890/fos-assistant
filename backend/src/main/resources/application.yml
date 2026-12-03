@@ -183,13 +183,6 @@ assistant:
       # 계좌 순번은 실행 scope 의 값과 글자 그대로 견준다(앞의 0 도 다르게 본다). 메일은 대소문자를 가리지 않는다
       # 한 계좌는 한 번만 적는다. 옛 형식(계좌 순번만)이면 기동이 멈춘다
       allowed-accounts: ${ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS:}
-      # 한 건 상한. 0 이면 그 통화나 수량 주문을 받지 않는다
-      max-order-amount-krw: ${ASSISTANT_FINANCIAL_MAX_ORDER_AMOUNT_KRW:0}
-      max-order-amount-usd: ${ASSISTANT_FINANCIAL_MAX_ORDER_AMOUNT_USD:0}
-      max-order-quantity: ${ASSISTANT_FINANCIAL_MAX_ORDER_QUANTITY:0}
-      # 한 사용자가 서비스 시간대의 하루에 승인한 금액 합의 상한. 결과를 모르는 주문도 센다
-      max-daily-amount-krw: ${ASSISTANT_FINANCIAL_MAX_DAILY_AMOUNT_KRW:0}
-      max-daily-amount-usd: ${ASSISTANT_FINANCIAL_MAX_DAILY_AMOUNT_USD:0}
       # 금융 줄의 DB 해시 칸을 keyed hash 하는 key 파일. 32바이트 이상을 base64 한 줄로 둔다. 없으면 금융 관문이 닫힌다
       digest-key-file: ${ASSISTANT_FINANCIAL_DIGEST_KEY_FILE:}
     binding:
@@ -205,6 +198,10 @@ assistant:
     oauth:
       # 단추로 만든 연결의 access token 을 만료 전에 갱신하는 주기(ADR-20261120 / connector-oauth)
       refresh-cron: "0 5/10 * * * *"
+    secrets:
+      # Hermes 쪽 보관 파일의 연결 값을 암호문 칸으로 옮기는 주기. 기동 뒤 한 번 돌고, 남은 대상이 있으면 이 주기에 다시 옮긴다
+      # (docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」)
+      migrate-cron: "0 3/10 * * * *"
     ops:
       # 운영 정기 작업이 공유 gateway 재시작 조회에 보내는 서비스 Bearer 토큰. 비어 있으면 조회는 늘 거절한다
       token: ${CONNECTOR_OPS_TOKEN:}

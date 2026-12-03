@@ -5,6 +5,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { OPEN_LAYER_OPTION } from "../src/expressions.ts";
 import { createServer } from "../src/server.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
 import { forgetLeftTabs, readInTab, workInTab } from "../src/tab.ts";
@@ -95,6 +96,17 @@ async function fill(
     body: JSON.parse((result.content as { text: string }[])[0]!.text),
     ticket: approval.FOS_APPROVAL_TICKET,
   };
+}
+
+/** 실행 시각 낱말의 모양(UTC `yyyymmdd.hhmmss`). */
+const RUN_TIME = /^[0-9]{8}\.[0-9]{6}$/;
+
+/** ticket 의 발급 식별자에서 `-` 를 뺀 연결 키. Control Plane 실행 줄의 `ticket_id` 를 16진수로 읽은 값과 같다. */
+function runOf(ticket: string) {
+  const payload = JSON.parse(
+    Buffer.from(ticket.split(".")[0]!, "base64url").toString("utf8"),
+  );
+  return (payload.ticketId as string).replaceAll("-", "");
 }
 
 /** 채우기가 남긴 진단 줄의 `[stage, code]`. code 가 없으면 단계만 싣는다. */
@@ -275,7 +287,11 @@ test("알 수 없는 예외는 예외 종류 이름만 남기고 메시지를 �
 });
 
 test("구매 단추 대기 실패에 화면 모양과 크기를 남긴다", async () => {
-  await fill({ product: PLAIN_PRODUCT, responsive: true, noBuyButton: true });
+  const { ticket } = await fill({
+    product: PLAIN_PRODUCT,
+    responsive: true,
+    noBuyButton: true,
+  });
   const entry = written
     .flatMap((chunk) => chunk.split("\n"))
     .filter(Boolean)
@@ -286,7 +302,130 @@ test("구매 단추 대기 실패에 화면 모양과 크기를 남긴다", asyn
     stage: "buy_ready.failed",
     code: "naver_shopping_checkout_failed",
     missing: ["layout_unknown", "viewport_780x900"],
+    at: expect.stringMatching(RUN_TIME),
+    run: runOf(ticket),
+    options: "0",
+    quantity: "1",
+    product: expect.stringMatching(/^[0-9a-f]{16}$/),
   });
+});
+
+/** 채우기 줄 전체. */
+function fillEntries() {
+  return written
+    .flatMap((chunk) => chunk.split("\n"))
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).naver_shopping_diagnostic)
+    .filter((entry) => entry?.tool === "fill_checkout");
+}
+
+test("모든 채우기 줄에 같은 실행 시각을, 승인 대조 뒤의 줄에는 Control Plane 의 ticket_id 와 같은 연결 키를 싣는다", async () => {
+  const { ticket } = await fill({ product: PLAIN_PRODUCT });
+  const entries = fillEntries();
+  expect(entries.at(-1).stage).toBe("done");
+  const times = new Set(entries.map((entry) => entry.at));
+  expect(times.size).toBe(1);
+  expect([...times][0]).toMatch(RUN_TIME);
+  expect(entries[0]).not.toHaveProperty("run");
+  for (const entry of entries.slice(1)) expect(entry.run).toBe(runOf(ticket));
+});
+
+for (const [name, config, args, reason, shape] of [
+  [
+    "층에 옵션 묶음도 드롭다운도 없음",
+    { product: OPTION_PRODUCT, productAfterOpen: OPENED_PRODUCT },
+    OPTION_ARGS,
+    "option_form_missing",
+    "lists_0",
+  ],
+  [
+    "드롭다운에 고를 값이 없음",
+    {
+      product: OPTION_PRODUCT,
+      productAfterOpen: OPENED_PRODUCT,
+      layerOptions: 2,
+      layerValues: ["검정"],
+    },
+    OPTION_ARGS,
+    "list_missing",
+    "lists_2",
+  ],
+  [
+    "드롭다운 목록이 끝내 접혀 있음",
+    {
+      product: OPTION_PRODUCT,
+      productAfterOpen: OPENED_PRODUCT,
+      layerOptions: 2,
+      layerValues: ["검정", "L"],
+      layerOpensAfter: 99,
+    },
+    OPTION_ARGS,
+    "list_closed",
+    "list_collapsed",
+  ],
+  [
+    "수량 칸이 없는데 수량이 2",
+    { product: PLAIN_PRODUCT, quantityInput: false },
+    { ...PLAIN_ARGS, quantity: 2, expectedTotalKrw: 6800 },
+    "quantity_none",
+    "quantities_0",
+  ],
+  [
+    "바로구매가 끝내 막혀 있음",
+    { product: PLAIN_PRODUCT, buyNowDisabled: true },
+    PLAIN_ARGS,
+    "buy_now_blocked",
+    "buy_now_blocked",
+  ],
+] as const) {
+  test(`층 단계에서 ${name}이면 멈춘 지점 ${reason} 과 층의 모양을 남긴다`, async () => {
+    await fill(config as ShopConfig, args);
+    const end = fillEntries().at(-1);
+    expect(end.stage).toBe("layer.failed");
+    expect(end.code).toBe("naver_shopping_checkout_failed");
+    expect(end.reason).toBe(reason);
+    // 입력의 모양만 남는다. 옵션 글과 주소는 남지 않는다.
+    expect(end.options).toBe(String(args.optionLabels.length));
+    expect(end.quantity).toBe(String(args.quantity));
+    expect(end.product).toMatch(/^[0-9a-f]{16}$/);
+    expect(end.missing).toContain("scope_layer");
+    expect(end.missing).toContain(shape);
+    expect(
+      end.missing.some((word: string) => word.startsWith("viewport_")),
+    ).toBe(true);
+  });
+}
+
+test("드롭다운에서 멈추면 층의 모양 뒤에 목록이 펼쳐졌는지와 보이는 값 수를 남기고 다시 열기는 한 번뿐이다", async () => {
+  await fill(
+    {
+      product: OPTION_PRODUCT,
+      productAfterOpen: OPENED_PRODUCT,
+      layerOptions: 2,
+      layerValues: ["흰색"],
+    },
+    OPTION_ARGS,
+  );
+  let end = fillEntries().at(-1);
+  expect(end.reason).toBe("list_missing");
+  expect(end.missing.slice(-2)).toEqual(["list_expanded", "list_values_1"]);
+  shop!.stop();
+  forgetLeftTabs();
+  written = [];
+  await fill(
+    {
+      product: OPTION_PRODUCT,
+      productAfterOpen: OPENED_PRODUCT,
+      layerOptions: 2,
+      layerValues: ["검정", "L"],
+      layerOpensAfter: 99,
+    },
+    OPTION_ARGS,
+  );
+  end = fillEntries().at(-1);
+  expect(end.reason).toBe("list_closed");
+  expect(end.missing.slice(-2)).toEqual(["list_collapsed", "list_values_0"]);
+  expect(shop!.count(OPEN_LAYER_OPTION)).toBe(2);
 });
 
 test("진단 줄에 주소, ticket, 화면 글이 섞이지 않는다", async () => {
