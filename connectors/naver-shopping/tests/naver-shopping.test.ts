@@ -199,6 +199,7 @@ test("선언은 입력 칸이 없고 구매 내역 찾기 밖의 도구는 사�
   expect(manifest.execution_guard).toEqual({
     protocol: "approval-claim-v2",
     prepare_tool: "prepare_checkout",
+    offer_tool: "prepare_offer",
     scope_fields: [],
     operations: { fill_checkout: "CREATE" },
     kinds: { fill_checkout: "CHECKOUT" },
