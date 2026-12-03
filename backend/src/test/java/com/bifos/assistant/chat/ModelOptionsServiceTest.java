@@ -253,6 +253,24 @@ class ModelOptionsServiceTest {
 
 
     @Test
+    @DisplayName("무효화는 다시 읽기 간격 안이어도 Hermes 를 다시 불러 새 목록으로 바꾼다")
+    void invalidateRereadsWithinInterval() {
+        when(hermes.readCatalog(anyString(), anyString(), eq(true)))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "a")))
+            .thenReturn(catalog("openai-codex", provider("openai-codex", "a"), provider("personal-sub", "m1")));
+        Agent agent = agentRepository.findByCode("dad").orElseThrow();
+        service.refresh(agent);
+        clock.advance(Duration.ofSeconds(1));
+
+        CatalogRefresh result = service.invalidate(agent);
+
+        assertThat(result.status()).isEqualTo(CatalogRefresh.Status.REFRESHED);
+        verify(hermes, times(2)).readCatalog(anyString(), anyString(), eq(true));
+        assertThat(service.unfilteredForAgent(agent).providers()).extracting(Provider::slug).contains("personal-sub");
+    }
+
+
+    @Test
     @DisplayName("한 번도 읽지 못한 profile 의 다시 읽기가 실패해도 예외 없이 FAILED 와 null 시각을 답한다")
     void refreshOfNeverReadProfileFailsWithoutThrowing() {
         when(hermes.readCatalog(anyString(), anyString(), eq(true)))

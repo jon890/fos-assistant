@@ -28,6 +28,8 @@ final class HermesConnectorBodies {
         bind.put("vault", vault);
         if (values != null && values.valuesUrl() != null) {
             bind.put("values_url", values.valuesUrl());
+        } else if (values != null && values.relayUrl() != null) {
+            bind.put("relay_url", values.relayUrl());
         } else if (values != null) {
             bind.put("values", values.values());
         }

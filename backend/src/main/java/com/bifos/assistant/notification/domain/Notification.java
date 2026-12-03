@@ -11,6 +11,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -20,6 +21,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
@@ -29,8 +31,13 @@ import org.hibernate.type.SqlTypes;
  *
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖는다. 받는 사람은 번호로만 둔다. 갈 곳은 지워져도 이 줄을
  * 남기므로 갈 곳에는 외래 키를 걸지 않는다.
+ *
+ * <p>제목과 본문은 받는 사람의 데이터 key 로 암호화해 저장한다(ADR-20261008 / data-encryption). 옛 줄 배치가 다른 트랜잭션에서
+ * 두 칸을 암호문으로 바꾸므로, 바꾼 칸만 쓰는 {@code @DynamicUpdate} 로 그 사이 읽어 둔 알림의 읽음 표시가 두 칸을 옛 평문으로 되돌리지
+ * 않게 한다.
  */
 @Entity
+@DynamicUpdate
 @Table(
     name = "notification",
     uniqueConstraints = @UniqueConstraint(name = "uk_notification_public_id", columnNames = "public_id"))
@@ -39,11 +46,20 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Notification extends CreatedAtEntity {
 
-    /** {@code title} 칸의 길이다. 넘으면 잘라 저장한다. */
+    /** 제목 평문의 길이 상한이다. 넘으면 잘라 저장한다. */
     public static final int TITLE_MAX = 200;
 
-    /** {@code body} 칸의 길이다. 넘으면 잘라 저장한다. */
+    /** 본문 평문의 길이 상한이다. 넘으면 잘라 저장한다. */
     public static final int BODY_MAX = 500;
+
+    /** 풀지 못한 알림의 제목과 본문이다(ADR-20261008 / data-encryption). */
+    public static final String UNREADABLE_CONTENT = "읽을 수 없는 알림입니다.";
+
+    /** {@code title} 칸의 길이다. 평문 상한을 채운 글의 암호문도 들어간다. */
+    private static final int TITLE_COLUMN = 1024;
+
+    /** {@code body} 칸의 길이다. 평문 상한을 채운 글의 암호문도 들어간다. */
+    private static final int BODY_COLUMN = 2560;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -67,12 +83,35 @@ public class Notification extends CreatedAtEntity {
     @Column(name = "kind", nullable = false, length = 32)
     private NotificationKind kind;
 
-    @Column(name = "title", nullable = false, length = TITLE_MAX)
-    private String title;
+    /** 칸에 저장된 제목 그대로다. {@link #contentKeyId} 가 있으면 암호문이다. 제목을 내는 곳은 {@link #title()} 을 쓴다. */
+    @Column(name = "title", nullable = false, length = TITLE_COLUMN)
+    private String storedTitle;
 
-    /** 빈 글을 받는다. 도구 인자 원문, 비밀값, 모델 답 전문을 넣지 않는다. */
-    @Column(name = "body", nullable = false, length = BODY_MAX)
-    private String body;
+    /**
+     * 칸에 저장된 본문 그대로다. 규칙은 {@link #storedTitle} 과 같다. 빈 글을 받는다. 도구 인자 원문, 비밀값, 모델 답 전문을 넣지
+     * 않는다.
+     */
+    @Column(name = "body", nullable = false, length = BODY_COLUMN)
+    private String storedBody;
+
+    /** 제목과 본문을 암호화한 데이터 key({@code user_data_key.id}). 비어 있으면 두 칸 모두 평문이다. */
+    @Column(name = "content_key_id")
+    private Long contentKeyId;
+
+    /** 푼 제목이다. 처음 꺼낼 때 채운다. 저장하지 않는다. */
+    @Transient
+    @Getter(AccessLevel.NONE)
+    private volatile String plainTitle;
+
+    /** 푼 본문이다. 처음 꺼낼 때 채운다. 저장하지 않는다. */
+    @Transient
+    @Getter(AccessLevel.NONE)
+    private volatile String plainBody;
+
+    /** 읽어 올 때 붙인 복호화 도구다. 새로 만든 알림은 비어 있다. */
+    @Transient
+    @Getter(AccessLevel.NONE)
+    private NotificationContentOpener opener;
 
     /**
      * 갈 곳이 없으면 비운다. {@code targetPublicId} 와 함께 채우거나 함께 비운다. 목록 화면을 가리키는 종류
@@ -109,13 +148,86 @@ public class Notification extends CreatedAtEntity {
         Notification notification = new Notification();
         notification.userId = Objects.requireNonNull(userId, "userId");
         notification.kind = Objects.requireNonNull(kind, "kind");
-        notification.title = clip(Objects.requireNonNull(title, "title"), TITLE_MAX);
-        notification.body = clip(Objects.requireNonNull(body, "body"), BODY_MAX);
+        notification.storedTitle = clip(Objects.requireNonNull(title, "title"), TITLE_MAX);
+        notification.storedBody = clip(Objects.requireNonNull(body, "body"), BODY_MAX);
         if (target != null) {
             notification.targetType = target.type();
             notification.targetPublicId = target.publicId();
         }
         return notification;
+    }
+
+
+    /**
+     * 제목을 낸다. 암호문이면 처음 부를 때 풀어 둔다. 풀지 못하면 {@link #UNREADABLE_CONTENT} 다.
+     *
+     * <p>제목을 내는 곳은 모두 이 메서드를 거친다. 저장된 글이 필요하면 {@code storedTitle()} 을 쓴다.
+     */
+    public String title() {
+        String opened = plainTitle;
+        if (opened != null) {
+            return opened;
+        }
+        if (contentKeyId == null) {
+            return storedTitle;
+        }
+        opened = opener == null ? UNREADABLE_CONTENT : opener.openTitle(this);
+        plainTitle = opened;
+        return opened;
+    }
+
+
+    /** 본문을 낸다. 규칙은 {@link #title()} 과 같다. */
+    public String body() {
+        String opened = plainBody;
+        if (opened != null) {
+            return opened;
+        }
+        if (contentKeyId == null) {
+            return storedBody;
+        }
+        opened = opener == null ? UNREADABLE_CONTENT : opener.openBody(this);
+        plainBody = opened;
+        return opened;
+    }
+
+
+    public void attachOpener(NotificationContentOpener opener) {
+        this.opener = opener;
+    }
+
+
+    /**
+     * 처음 저장하기 전에 평문 제목과 본문을 칸에서 빼 두고 두 칸에 빈 글을 넣는다.
+     *
+     * <p>줄 번호가 생긴 뒤에야 AAD 를 만들 수 있어, 비워 넣은 다음 같은 트랜잭션에서 {@link #sealContent} 로 암호문을 적는다.
+     * 데이터베이스에 평문이 한 번도 쓰이지 않는다. 푼 글은 이 객체가 계속 들고 있다.
+     */
+    public void detachPlainForSealing() {
+        this.plainTitle = storedTitle;
+        this.plainBody = storedBody;
+        this.storedTitle = "";
+        this.storedBody = "";
+    }
+
+
+    /** 두 칸의 암호문과 그 데이터 key 를 적는다. */
+    public void sealContent(String sealedTitle, String sealedBody, Long keyId) {
+        this.plainTitle = title();
+        this.plainBody = body();
+        this.storedTitle = sealedTitle;
+        this.storedBody = sealedBody;
+        this.contentKeyId = keyId;
+    }
+
+
+    /** 암호문을 풀어 평문과 빈 key 칸으로 되돌린다. 옛 버전으로 내리기 전의 풀기 배치만 쓴다. */
+    public void unsealContent(String title, String body) {
+        this.plainTitle = title;
+        this.plainBody = body;
+        this.storedTitle = title;
+        this.storedBody = body;
+        this.contentKeyId = null;
     }
 
 

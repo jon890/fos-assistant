@@ -1,7 +1,7 @@
 # 저장 모델
 
 Control Plane 의 표에서 칸 이름과 타입으로 알 수 없는 칸의 뜻을 갖는다. 표는 주제별로 아래 절에 나눠 적는다.
-MySQL 8.4 에 둔다. 표와 칸, 타입, 색인(index)은 마이그레이션 `backend/src/main/resources/db/migration/` 이 소유하고, 상태 값은 엔티티의 enum 이 갖는다.
+MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-migration.ts` 의 이미지가 갖는다. 표와 칸, 타입, 색인(index)은 마이그레이션 `backend/src/main/resources/db/migration/` 이 소유하고, 상태 값은 엔티티의 enum 이 갖는다.
 이 문서는 비었을 때의 뜻, 유일 제약과 FK 를 두거나 두지 않는 까닭, 지울 때 함께 지워지는 것처럼 코드만으로 알 수 없는 것만 적는다.
 
 비밀값은 어느 표에도 넣지 않는다. 어디에 두는지는 [`docs/code-architecture.md`](../../docs/code-architecture.md) 의 「비밀값을 두는 곳」 이 갖는다.
@@ -91,7 +91,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `connector_action` | `args_json`, `result_text` | 함. 옆 칸은 각각 `args_key_id`, `result_key_id`. 금융은 암호화 필수 |
 | `connector_action_execution` | `execution_args_json`, `summary_json`, `scope_json` | 함. 세 칸이 같은 `content_key_id`를 사용하며 key가 없던 줄은 평문이다 |
 | `product_offer` | `snapshot` | 함. 옆 칸 `snapshot_key_id`. KEK 를 쓸 수 없으면 줄을 만들지 않아 평문 줄이 없다 |
-| `notification` | `title`, `body` | 아직 |
+| `notification` | `title`, `body` | 함. 두 칸이 같은 `content_key_id` 를 쓰고 빈 본문도 암호화한다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `follow_up` | `title` | 아직 |
 | `task` | `title`, `instruction` | 함. 옆 칸은 각각 `title_key_id`, `instruction_key_id`. 점검 작업의 지시문은 없어 옆 칸도 비어 있다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `proactive_check` | `report_json` | 아직 |
@@ -170,7 +170,7 @@ MySQL 의 DDL 은 되돌려지지 않는다.
 운영 배포 뒤 `test/repo/migration-checksums.json`에 `comments/파일명.tsv`와 SHA-256을 등록한다.
 `migration-immutable.test.ts`가 기존 SQL 파일과 함께 수정과 삭제를 막는다.
 MySQL은 `SHOW CREATE TABLE`의 컬럼 정의를 그대로 사용해 테이블마다 한 번의 `ALTER TABLE`로 묶는다.
-MySQL 8.4에서는 CHECK 제약이 참조하는 컬럼의 COMMENT 변경도 `INPLACE`를 거절할 수 있다.
+운영과 CI 의 MySQL 에서는 CHECK 제약이 참조하는 컬럼의 COMMENT 변경도 `INPLACE`를 거절할 수 있다.
 알고리즘은 MySQL이 고르며 `COPY`로 처리하는 테이블은 데이터를 복사하는 동안 쓰기가 막힌다.
 운영 반영 전에 테이블별 행 수와 장기 트랜잭션을 확인한다.
 이미 설명이 있는 테이블·컬럼과 뒤의 마이그레이션이 지운 테이블·컬럼은 보존하거나 건너뛴다.
@@ -187,7 +187,7 @@ Flyway가 관리하는 `flyway_schema_history`만 제외하며 새 테이블과 
 node scripts/checks/check-mysql-migration.ts
 ```
 
-Docker 로 일회용 MySQL 8.4 를 운영처럼 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 `backend-tests` 의 `mysql` 갈래도 이 스크립트를 돌린다.
+Docker 로 일회용 MySQL 을 운영과 같은 버전으로 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 `backend-tests` 의 `mysql` 갈래도 이 스크립트를 돌린다.
 저장소 쿼리 검사는 [rule-51](../../docs/code-rules/rule-51.md)이 갖는다.
 **H2 에서 도는 검사를 MySQL 에서 되풀이하지 않는다.** MySQL 은 행 잠금, 정렬 규칙, 마이그레이션 DDL 처럼 H2 와 다르게 동작하는 것만 본다.
 그런 H2 검사만 `@MysqlCase` 로 표시하고, 근거와 이유 목록은 [ADR-20261007 / test-context-base](adr/ADR-20261007-test-context-base.md) 의 「MySQL 검사」 가 갖는다.
@@ -879,6 +879,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - `undeclared_tools` 는 마지막 확인에서 MCP 서버가 낸 도구 가운데 manifest 의 `tools` 에 없던 수다. `vault_stored` 는 Hermes 쪽(보관 파일, 단추 연결의 OAuth 파일)에 옮길 값이 남아 있을 수 있는가다. 옮기기가 대조하고 지우기까지 마치면 거짓이 된다. `V20261201234824` 가 해제하지 않은 단추 연결을 다시 참으로 열어 OAuth 파일을 옮기게 한다. 재등록은 이 값을 거짓으로 바꾸지 않는다. 값을 어디서 읽는지는 따로 정한다. 암호문이 있으면 Control Plane 이 요청 본문에 값을 넣고, 없으면 대시보드가 지금처럼 보관 파일을 읽는다
 - `listed_tools` 는 표준 플러그인(`schema: 3`) 연결의 마지막 확인에서 MCP 서버가 낸 도구의 JSON 텍스트 `{"<도구 이름>": <readOnlyHint 가 참인가>}` 다. 표준 플러그인이 아니거나 확인하기 전, 해제한 연결은 null 이다. 값을 다시 등록하면 새로 받은 목록으로 바꾼다. 참인 도구만 상시 허락을 줄 수 있고, 뜻은 [플러그인 정책](../../docs/features/connectors/connector-policy/README.md) 의 「도구 정책」 이 갖는다([ADR-20261101 / plugin-without-assistant-json](../../hermes/docs/adr/ADR-20261101-plugin-without-assistant-json.md))
 - `secrets_sealed` 는 연결 값 JSON `{"v": 1, "values": {<칸 key>: <값>}, "oauth": {"provider", "refresh_token", "granted_scopes"}}` 을 주인의 데이터 key 로 감싼 암호문이고, `secrets_key_id` 는 감쌀 때 쓴 데이터 key 번호다. AAD 는 `connector_connection.secrets:<연결 번호>:<사용자 번호>` 라 다른 줄이나 다른 사용자로 옮긴 암호문은 풀리지 않는다. 칸이 없는 플러그인도 빈 `values` 를 감싸 둔다. 엔티티는 두 칸을 읽기만 하고 저장소의 전용 update(`ConnectorConnectionRepository.writeSecrets`, `clearSecrets`)만 쓴다. 오래된 엔티티 저장이 새 암호문을 덮지 않게 하려는 것이다. `oauth` 는 단추 연결에만 있고, 붙여 넣기 연결과 아직 옮기지 않은 단추 연결은 없다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "값 보관", "PR2 단추 연결")
+- `relay_tools` 는 칸 있는 원격 플러그인 연결의 마지막 확인에서 Control Plane 이 원격 서버에 값을 넣어 받은 `{"v": 1, "initialize": <initialize 결과>, "tools": <tools/list 결과>}` JSON 이다. 비밀이 아니다. 원격 서버가 값 없는 목록 요청을 거절하면 중계가 이것으로 답한다. 등록, 연결 확인, 옮기기가 쓰고 해제가 비운다. 값이 있던 원격 연결에 처음 쓸 때 `vault_stored` 를 참으로 두어 옮기기가 남은 `.env` 사본을 지우게 한다. 로컬 연결, 칸 없는 원격 연결, 아직 중계로 옮기지 않은 원격 연결은 비어 있다. 옮기기는 이 칸이 빈 칸 있는 원격 연결을 다시 뽑아 중계로 바꾼다. TEXT 라 65535 바이트를 넘는 목록은 받지 않는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "PR3 원격 중계")
 - 해제해도 행은 남기고 `fields` 를 빈 `values` 와 빈 `secretPrefixes` 로 비운다. 지우는 경로는 없다. 해제는 두 암호문 칸도 비운다
 - `settings_changed_at` 은 값을 등록할 때 `values` 나 `secretPrefixes` 가 앞의 값과 달랐던 마지막 시각(UTC)이다. 같은 값으로 다시 등록하거나 단추 연결을 다시 해 토큰만 바뀐 것은 적지 않는다. 해제는 값을 비우므로 해제 뒤 다시 연결은 늘 적는다. 연결이 만든 예약 작업은 이 시각 뒤에 시작해 성공한 발화만 「직전 실행 시각」 으로 넘긴다([월말 지출 리뷰 설계](../../docs/features/proactive/spending-review/design.md) 의 「발화」). 이 칸을 더하기 전의 연결은 비어 있고 비면 경계가 없다
 

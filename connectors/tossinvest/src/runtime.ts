@@ -18,7 +18,7 @@ export function clearProxyEnvironment() {
   for (const key of PROXY_ENVIRONMENT_KEYS) delete process.env[key];
 }
 
-/** 최소 Bun 1.3.14 release 이상인지 SemVer 숫자로 비교한다. */
+/** 실행 하한 MINIMUM_BUN_VERSION 의 release 이상인지 SemVer 숫자로 비교한다. */
 export function isSupportedBunVersion(version: string) {
   const match =
     /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
