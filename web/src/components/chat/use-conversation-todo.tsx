@@ -10,7 +10,9 @@ import {
 import { ListTodo } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TooltipButton } from "@/components/ui/tooltip-button";
-import { activeAsk, progressLine } from "@/lib/todo";
+import { activeAskAnswer, progressLine } from "@/lib/todo";
+import { askDeadline } from "@/lib/ask-state";
+import { useAskExpired } from "./use-ask-expired";
 import {
   focusVisible,
   scrollToFlowTodo,
@@ -165,10 +167,13 @@ export function useConversationTodo({
     approvals: approvals.actions,
     onGivenBack: handoffs.givenBack,
   });
-  const ask =
+  const askAnswer =
     conversation?.writable === false
       ? null
-      : activeAsk(turns, selectedVersions, sending);
+      : activeAskAnswer(turns, selectedVersions, sending);
+  // 하루가 지나 닫힌 마지막 카드는 세지 않는다(open-ask-cards 스펙 DECISION15).
+  const askExpired = useAskExpired(askDeadline(askAnswer?.createdAt));
+  const ask = askAnswer && !askExpired ? askAnswer.ask : null;
   const activeTasks = tasks.cards.filter(taskActive);
   const looseTasks = activeTasks.filter(
     (card) => !shownAnswers.has(card.answerExecutionId),
