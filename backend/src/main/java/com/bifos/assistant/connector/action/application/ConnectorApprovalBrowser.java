@@ -25,7 +25,6 @@ import org.springframework.stereotype.Component;
  * {@code docs/features/browser/browser-cowork/spec.md} 의 REQ2 와 설계의 「PR1 승인할 때 브라우저를 켜지 못하면」 이 갖는다.
  *
  * <p>승인 트랜잭션보다 먼저 부른다. 켜기는 {@code start-timeout} 까지 걸려 그동안 DB 연결과 사용자 행 잠금을 쥐지 않게 한다.
- * 브라우저를 쓰지 않는 상한 변경 줄은 부르는 쪽이 먼저 가른다.
  */
 @Slf4j
 @Component

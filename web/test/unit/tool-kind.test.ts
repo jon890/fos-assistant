@@ -60,7 +60,7 @@ test("지금 문장 표의 도구는 모두 종류가 있다", () => {
   const tools = [
     "terminal", "read_file", "write_file", "patch", "search_files", "skill_view", "vision_analyze", "web_search",
     "web_extract", "artifact_write", "file_space_put", "memory_read", "memory_search", "memory_remember", "memory_link",
-    "follow_up_propose", "content_draft_preview", "content_draft_save", "order_limit_read", "order_limit_change",
+    "follow_up_propose", "content_draft_preview", "content_draft_save",
     "approval_resume",
   ];
   for (const name of tools) assert.notEqual(toolKind(name).id, "other", name);

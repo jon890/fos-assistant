@@ -199,8 +199,13 @@ class ConditionalSdkCase(execute_base.ConnectorExecuteTest):
 
     def execution(self, tool, args, seconds=50, raw=None):
         raw = json.dumps(args, ensure_ascii=False, separators=(",", ":")) if raw is None else raw
-        now = datetime.datetime.now(datetime.UTC)
-        stamp = lambda value: value.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        # 합성 티켓은 초 단위로 만든다. Instant 는 소수부가 0 이면 생략한다.
+        now = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
+
+        def stamp(value):
+            return value.isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
         claims = {"v": 1, "ticketId": str(uuid.uuid4()), "actionId": str(uuid.uuid4()), "userId": 901, "agentId": 801,
                   "connectionId": 13, "bindingId": 14, "profile": PROFILE, "connectorId": "tossinvest", "tool": tool,
                   "argsSha256": hashlib.sha256(raw.encode()).hexdigest(),
