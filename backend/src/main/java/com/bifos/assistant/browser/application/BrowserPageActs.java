@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -46,6 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 단계의 대상 요소가 그대로일 때만 한다. 사람만 할 요소({@code human_only})는 누르지도 채우지도 않는다.
  * 결과에 화면 글과 넣은 글을 넣지 않는다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BrowserPageActs {
@@ -68,11 +70,11 @@ public class BrowserPageActs {
      *
      * @param screen 승인 때의 승인 지문({@link PageRead#screen(List)})
      * @param stop 모든 단계 뒤에 사람에게 넘길 사람만 할 단추가 있는가
-     * @param log 단계마다 실행 직전에 남길 작업 기록의 맥락(ADR-20261203 / work-log)
+     * @param actLog 단계마다 실행 직전에 남길 작업 기록의 맥락(ADR-20261203 / work-log)
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
      */
-    public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, PageActLog log) {
+    public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, PageActLog actLog) {
         if (holds.held(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
@@ -92,7 +94,7 @@ public class BrowserPageActs {
             if (!readable.test(page.get().url())) {
                 return new PageActResult(PageActStatus.BLOCKED_SITE, 0);
             }
-            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop, log), readable);
+            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop, actLog), readable);
             browsers.touch(userId);
             return result;
         }
@@ -194,7 +196,7 @@ public class BrowserPageActs {
 
 
     /** 승인 때의 승인 지문과 단계, 끝에 넘길지, 작업 기록의 맥락이다. */
-    private record Approved(String screen, List<PageStep> steps, boolean stop, PageActLog log) {
+    private record Approved(String screen, List<PageStep> steps, boolean stop, PageActLog actLog) {
     }
 
 
@@ -237,7 +239,7 @@ public class BrowserPageActs {
                 if (element.isEmpty() || Boolean.TRUE.equals(element.get().get("human_only"))) {
                     return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
-                Performed performed = performLogged(approved.log(), done, now.site(), connection, context, ref.get(), step, element.get());
+                Performed performed = performLogged(approved.actLog(), done, now.site(), connection, context, ref.get(), step, element.get());
                 if (performed == Performed.NOT_LOGGED) {
                     return new PageActResult(PageActStatus.NOT_LOGGED, done);
                 }
@@ -268,11 +270,11 @@ public class BrowserPageActs {
      * 작업 기록을 남긴 뒤 단계 하나를 하고 그 결과를 채운다. 기록하지 못하면 하지 않는다(스펙 open-agent-tools DECISION30). 식이 요소를 찾지 못했으면
      * 아무것도 하지 않은 실패이고, 문단 사이에 글이 비었거나 연결이 끊기면 일부가 들어갔을 수 있어 결과를 모른다.
      */
-    private Performed performLogged(PageActLog log, int index, String host, CdpConnection connection, long context, String ref, PageStep step,
+    private Performed performLogged(PageActLog actLog, int index, String host, CdpConnection connection, long context, String ref, PageStep step,
         Map<String, Object> element) {
         Long logged;
         try {
-            logged = logBefore(log, index, host, step, element.get("label"));
+            logged = logBefore(actLog, index, host, step, element.get("label"));
         } catch (RuntimeException ex) {
             return Performed.NOT_LOGGED;
         }
@@ -280,12 +282,22 @@ public class BrowserPageActs {
         try {
             performed = perform(connection, context, ref, step, element);
         } catch (RuntimeException ex) {
-            workLogResults.settle(logged, WorkLogResult.UNKNOWN);
+            settle(logged, WorkLogResult.UNKNOWN);
             throw ex;
         }
-        workLogResults.settle(logged, performed == Performed.OK ? WorkLogResult.DONE
+        settle(logged, performed == Performed.OK ? WorkLogResult.DONE
             : performed == Performed.CHANGED ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
         return performed;
+    }
+
+
+    /** 결과 채우기가 실패해도 이미 한 조작을 실패로 바꾸지 않는다. 줄은 확인 중으로 남는다. */
+    private void settle(Long workLogId, WorkLogResult result) {
+        try {
+            workLogResults.settle(workLogId, result);
+        } catch (RuntimeException ex) {
+            log.warn("화면 조작 단계의 작업 기록 결과를 채우지 못했다 workLogId={} kind={}", workLogId, ex.getClass().getSimpleName());
+        }
     }
 
 
@@ -296,7 +308,7 @@ public class BrowserPageActs {
      * @return 작업 기록 줄 번호
      * @throws RuntimeException 기록하지 못했을 때. 그 단계를 하지 않는다
      */
-    private Long logBefore(PageActLog log, int index, String host, PageStep step, Object label) {
+    private Long logBefore(PageActLog actLog, int index, String host, PageStep step, Object label) {
         Map<String, Object> raw = new LinkedHashMap<>();
         raw.put("action", step.action().name().toLowerCase(Locale.ROOT));
         raw.put("label", label == null ? "" : String.valueOf(label));
@@ -312,7 +324,7 @@ public class BrowserPageActs {
             case TYPE -> "글자를 넣었다";
             case SELECT -> "고르기를 했다";
         };
-        return workLogs.record(new WorkLogEntry(log.context(), WorkLogKind.BROWSER, target, target + " 에서 " + verb, log.keyPrefix() + ":" + index,
+        return workLogs.record(new WorkLogEntry(actLog.context(), WorkLogKind.BROWSER, target, target + " 에서 " + verb, actLog.keyPrefix() + ":" + index,
             ToolDetailRedactor.redactArguments(JSON.writeValueAsString(raw)))).id();
     }
 

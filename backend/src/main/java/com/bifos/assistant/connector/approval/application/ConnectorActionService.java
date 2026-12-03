@@ -132,7 +132,7 @@ public class ConnectorActionService {
             serviceTime,
             workLogs);
         this.lifecycle = new ConnectorActionLifecycle(
-            actions, contents, users, grants, conversationGrants, conversationRows, agents, details, signals, transactions, bodies, clock);
+            actions, contents, users, grants, conversationGrants, conversationRows, agents, details, signals, transactions, bodies, clock, workLogs);
     }
 
 
