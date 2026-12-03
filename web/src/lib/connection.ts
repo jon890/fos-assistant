@@ -80,8 +80,7 @@ export type ConnectorSummary = {
   readmeUrl?: string | null;
   /** 첫 링크의 종류다. 옛 응답은 service로 읽는다. */
   linkKind?: "service" | "project";
-  /** 플러그인 등급이다. 연결 화면이 안정과 실험 구역을 고른다. 옛 응답은 실험으로 읽는다. */
-  tier?: "stable" | "experimental";
+  tier?: "stable" | "experimental"; // 연결 화면의 구역이다. 옛 응답은 실험으로 읽는다.
   fields: ConnectorField[];
   tools: ConnectorTool[];
   myStatus: ConnectionStatus;
