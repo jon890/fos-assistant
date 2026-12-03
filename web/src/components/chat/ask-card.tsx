@@ -154,7 +154,7 @@ function QuestionField({
           key={option.label}
           data-testid="ask-option"
           className={cn(
-            "flex cursor-pointer items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm",
+            "group/option flex cursor-pointer items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm",
             "has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:text-primary-soft-foreground",
             "has-[:disabled]:cursor-default",
           )}
@@ -169,7 +169,8 @@ function QuestionField({
           <span className="min-w-0">
             <span className="block break-words">{option.label}</span>
             {option.description ? (
-              <span className="block break-words text-xs text-muted-foreground">
+              // 고른 선택지는 옅은 주색 바탕이라 보조 글자 대신 foreground-soft 로 쓴다(4.5:1).
+              <span className="block break-words text-xs text-muted-foreground group-has-checked/option:text-foreground-soft">
                 {option.description}
               </span>
             ) : null}

@@ -21,11 +21,18 @@ public interface HermesConnectorSecretsClient {
 
     /**
      * 대시보드가 준 값이다. {@code values} 는 {@link Source#VAULT} 나 {@link Source#ENV} 일 때만 있다.
+     *
+     * @param oauth 단추 연결의 OAuth 파일이 있으면 그 refresh token 이다. {@code source} 가 {@link Source#NONE} 이어도 있을 수 있다
      */
-    record Exported(Source source, Map<String, String> values) {
+    record Exported(Source source, Map<String, String> values, ExportedOAuth oauth) {
 
         public Exported {
             values = values == null ? null : Map.copyOf(values);
+        }
+
+
+        public Exported(Source source, Map<String, String> values) {
+            this(source, values, null);
         }
 
 
@@ -33,6 +40,21 @@ public interface HermesConnectorSecretsClient {
         @Override
         public String toString() {
             return "Exported[" + source + "]";
+        }
+    }
+
+    /** 대시보드 OAuth 파일의 값이다(설계 「PR2 단추 연결」 의 옮기기). */
+    record ExportedOAuth(String provider, String refreshToken, List<String> grantedScopes) {
+
+        public ExportedOAuth {
+            grantedScopes = List.copyOf(grantedScopes);
+        }
+
+
+        /** 값을 문자열 표현에 넣지 않는다. */
+        @Override
+        public String toString() {
+            return "ExportedOAuth[provider=" + provider + "]";
         }
     }
 
@@ -57,7 +79,8 @@ public interface HermesConnectorSecretsClient {
     /**
      * 그 연결의 로컬 바인딩을 중계 정의로 바꾸고 Hermes 쪽 값을 지운다. 값을 옮기고 대조한 뒤에만 부른다.
      *
+     * @param oauthMoved 참이면 OAuth 파일과 대기 OAuth 파일도 지운다({@code oauth_moved: true})
      * @throws PurgeBlocked 대시보드가 409 로 답했다
      */
-    List<Purged> purge(String vault, String connectorId, String valuesUrl, List<String> profiles);
+    List<Purged> purge(String vault, String connectorId, String valuesUrl, List<String> profiles, boolean oauthMoved);
 }

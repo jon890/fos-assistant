@@ -1,4 +1,4 @@
-## ADR-20261120 / connector-auto-apply: 재시작 대기는 그 서버만 껐다 켜거나 gateway 재기동을 알아채 스스로 반영하고, 재시작은 운영 정기 작업이 한다
+## ADR-20261120 / connector-auto-apply: 재시작을 기다리던 플러그인 설치는 그 서버만 껐다 켜거나 gateway 재기동을 알아채 스스로 반영하고, 공유 gateway 재시작은 운영 정기 작업이 한다
 
 - **status**: `accepted`
 - Date: 2026-11-20

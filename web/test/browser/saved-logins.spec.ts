@@ -43,6 +43,21 @@ function item(site: string, siteName: string, extra: object = {}) {
   };
 }
 
+/** 서버처럼 방식을 고를 거리 안에서 바꾸고, `null` 이면 지운다. 방식만 있던 줄은 지운 줄로 옮긴다. */
+function changeMethod(state: FakeSavedLogins, found: Record<string, unknown>, method: string | null) {
+  const current = found.method as { options: { name: string; label: string }[] } | null;
+  if (method === null) {
+    found.method = null;
+    if (found.username === "") {
+      state.items = state.items.filter((entry) => entry !== found);
+      state.deleted.push({ site: found.site, siteName: found.siteName, enabled: found.enabled, history: [] });
+    }
+    return;
+  }
+  const chosen = current?.options.find((option) => option.label === method);
+  if (chosen) found.method = { ...current, kind: "PROVIDER", name: chosen.name, label: chosen.label };
+}
+
 async function fakeRoutes(page: Page, state: FakeSavedLogins) {
   // 브라우저가 없는 사용자다. 저장한 로그인은 브라우저와 따로 보인다
   await page.route("**/api/browser", (route) =>
@@ -66,7 +81,9 @@ async function fakeRoutes(page: Page, state: FakeSavedLogins) {
         404,
       );
     if (request.method() === "PATCH") {
-      found.enabled = (request.postDataJSON() as { enabled: boolean }).enabled;
+      const body = request.postDataJSON() as { enabled?: boolean; method?: string | null };
+      if (body.enabled !== undefined) found.enabled = body.enabled;
+      if (body.method !== undefined) changeMethod(state, found, body.method);
     }
     if (request.method() === "DELETE" && state.items.includes(found)) {
       state.items = state.items.filter((entry) => entry !== found);
@@ -189,3 +206,65 @@ test("기능이 꺼졌거나 key 를 쓸 수 없으면 안내를 보이고 목�
     section.getByRole("button", { name: "네이버 로그인 지우기" }),
   ).toBeEnabled();
 });
+
+const KAKAO = {
+  kind: "PROVIDER",
+  label: "카카오로 로그인",
+  name: "카카오",
+  options: [
+    { name: "카카오", label: "카카오로 로그인" },
+    { name: "네이버", label: "네이버로 로그인" },
+  ],
+};
+
+test("간편 로그인으로 들어온 사이트는 아이디 없이 방식을 보이고, 방식을 바꾸거나 지울 수 있다", async ({ page }) => {
+  await fakeRoutes(page, {
+    available: true,
+    items: [item("oliveyoung.co.kr", "올리브영", { username: "", method: KAKAO })],
+    deleted: [],
+  });
+  await page.goto("/browser");
+  const section = page.getByRole("region", { name: "저장한 로그인" });
+  const method = section.getByTestId("saved-login-method");
+  await expect(method).toContainText("카카오로 로그인");
+  // 아이디와 비밀번호가 없는 줄이라 아이디 칸과 줄 지우기가 없다
+  await expect(section.getByTestId("saved-login")).not.toContainText("아이디");
+  await expect(section.getByRole("button", { name: "올리브영 로그인 지우기" })).toHaveCount(0);
+
+  await method.getByRole("button", { name: "방식 바꾸기" }).click();
+  await expect(method.getByRole("group", { name: "바꿀 로그인 방식" })).toBeVisible();
+  // 아이디가 없는 줄은 사이트 아이디로 바꿀 수 없다
+  await expect(method.getByRole("button", { name: "올리브영 아이디로" })).toHaveCount(0);
+  await clickAndWaitForResponse(
+    page,
+    method.getByRole("button", { name: "네이버로" }),
+    "PATCH",
+    /^\/api\/browser\/saved-logins\/oliveyoung\.co\.kr$/,
+  );
+  await expect(method).toContainText("네이버로 로그인");
+
+  await clickAndWaitForResponse(
+    page,
+    method.getByRole("button", { name: "올리브영 로그인 방식 지우기" }),
+    "PATCH",
+    /^\/api\/browser\/saved-logins\/oliveyoung\.co\.kr$/,
+  );
+  await expect(section.getByTestId("saved-login")).toHaveCount(0);
+  await expect(section.getByTestId("deleted-saved-login")).toContainText("올리브영");
+});
+
+test("스위치가 꺼진 사이트의 방식은 흐리게 쓰지 않는다고 보이고 바꾸기 없이 지우기만 둔다", async ({ page }) => {
+  await fakeRoutes(page, {
+    available: true,
+    items: [item("oliveyoung.co.kr", "올리브영", { username: "", method: KAKAO, enabled: false })],
+    deleted: [],
+  });
+  await page.goto("/browser");
+  const method = page.getByRole("region", { name: "저장한 로그인" }).getByTestId("saved-login-method");
+
+  await expect(method).toContainText("꺼져 있어 쓰지 않아요");
+  await expect(method.getByText("카카오로 로그인")).toHaveClass(/opacity-50/);
+  await expect(method.getByRole("button", { name: "방식 바꾸기" })).toHaveCount(0);
+  await expect(method.getByRole("button", { name: "올리브영 로그인 방식 지우기" })).toBeEnabled();
+});
+

@@ -9,6 +9,7 @@ import {
   LAYER_OPEN,
   LAYER_OPTION_FORM,
   LAYER_SHAPE,
+  LIST_SHAPE,
   OPEN_LAYER_OPTION,
   OPEN_OPTION_LISTS,
   ORDER_SHEET_AMOUNT,
@@ -327,8 +328,9 @@ test("층의 옵션은 층 안의 n 번째 단추를 열고, 같은 글을 먼�
     run(CHOOSE_OPTION, { host: STORE, elements: [soldOut] }, ["파랑"]),
   ).toBe("disabled");
   expect(soldOut.clicked).toBe(0);
+  // 보이는 값이 하나도 없으면 목록이 아직 펼쳐지지 않은 것으로 본다.
   expect(run(CHOOSE_OPTION, { host: STORE, elements: [] }, ["없음"])).toBe(
-    "missing",
+    "closed",
   );
 });
 
@@ -389,6 +391,67 @@ test("aria-controls 없이 펼친 a[role=button] 드롭다운은 층 안에서 �
     run(CHOOSE_OPTION, { host: STORE, elements: [buyNow, outside] }, ["M"]),
   ).toBe("ok");
   expect([value.clicked, outside.clicked]).toEqual([1, 0]);
+});
+
+/**
+ * 옵션이 하나뿐인 상품의 좁은 화면 구매 층(2026-12-03 운영 측정, 780x493, 구조만): `div[role=dialog]` 안에 `a[role=button]` 드롭다운
+ * 하나가 `aria-controls` 없이 `aria-expanded="true"` 로 펼쳐진 채 올라오고, 값 `a[role=option]` 하나가 층 안에 보인다. 수량 칸은 없고
+ * 「바로구매」 는 막혀 있다. 누르면 접히고 값은 크기 0 으로 남는다. 글은 합성이다.
+ */
+function openedSingleLayer(expanded = true) {
+  const list = el({
+    matches: [
+      PURCHASE_LAYER.layerOptionButtons,
+      PURCHASE_LAYER.roleOptionButton,
+      ...(expanded ? [PURCHASE_LAYER.layerOpenedOptionButtons] : []),
+    ],
+    attrs: { "aria-expanded": String(expanded) },
+  });
+  const value = el({
+    matches: [PURCHASE_LAYER.optionItem],
+    text: SINGLE_LABEL,
+    hidden: !expanded,
+  });
+  const layer = el({ matches: [], children: [list, value] });
+  const buyNow = el({
+    matches: [BUTTONS],
+    text: "바로구매",
+    layer,
+    blocked: true,
+  });
+  return { page: { host: STORE, elements: [buyNow] }, list, value };
+}
+
+const SINGLE_LABEL = "[새벽배송]두유 24팩";
+
+test("펼친 채 올라온 층 드롭다운은 다시 누르지 않고 그 안의 값을 고른다", () => {
+  const { page, list, value } = openedSingleLayer();
+  expect(run(LAYER_OPTION_FORM, page)).toEqual({ radios: 0, lists: 1 });
+  // 누르면 접히므로 열기는 누르지 않고 참을 준다.
+  expect(run(OPEN_LAYER_OPTION, page, [0])).toBe(true);
+  expect(list.clicked).toBe(0);
+  expect(run(CHOOSE_OPTION, page, [SINGLE_LABEL])).toBe("ok");
+  expect(value.clicked).toBe(1);
+});
+
+test("접힌 층 드롭다운은 열기가 한 번 누르고, 값이 크기 0 으로 남아 있으면 고르기는 closed 다", () => {
+  const { page, list, value } = openedSingleLayer(false);
+  expect(run(CHOOSE_OPTION, page, [SINGLE_LABEL])).toBe("closed");
+  expect(value.clicked).toBe(0);
+  expect(run(OPEN_LAYER_OPTION, page, [0])).toBe(true);
+  expect(list.clicked).toBe(1);
+});
+
+test("목록 모양 식은 누르지 않고 펼친 드롭다운이 있는지와 보이는 값 수를 세고 글은 돌려주지 않는다", () => {
+  const open = openedSingleLayer();
+  expect(run(LIST_SHAPE, open.page)).toEqual({ expanded: true, values: 1 });
+  const shut = openedSingleLayer(false);
+  expect(run(LIST_SHAPE, shut.page)).toEqual({ expanded: false, values: 0 });
+  expect(
+    [open.list, open.value, shut.list, shut.value].every(
+      (e) => e.clicked === 0,
+    ),
+  ).toBe(true);
 });
 
 test("층 모양 식은 층을 찾았는지와 옵션 묶음, 두 꼴 드롭다운, 수량 칸 수, 바로구매 상태를 누르지 않고 센다", () => {

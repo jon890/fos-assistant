@@ -149,9 +149,11 @@ public class LoginApprovals {
         }
         Judged judged = driver.judge(entry.userId, entry.working(), entry.progress);
         entry.step = judged.step();
+        // 다시 연 화면에 같은 글의 단추가 없다. 기억한 방식이 있어도 선택지를 다시 보인다
+        entry.methodMissing = entry.provider == null;
         LoginCardState state = LoginCards.state(entry, judged.form());
         return entry.provider != null || judged.form() == null ? state
-            : cards.offer(entry.userId, entry.site, state, judged.form(), false, entry.tab.tab());
+            : cards.offer(entry.userId, entry.site, state, judged.form(), false, entry.tab.tab(), true);
     }
 
 

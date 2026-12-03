@@ -23,7 +23,7 @@ const badgeVariants = cva(
         outline: "border-border bg-muted text-muted-foreground",
         ghost:
           // 고침: 밝기 모드는 토큰이 나누므로 dark: 덮어쓰기를 뺐다.
-          "hover:bg-muted hover:text-muted-foreground",
+          "hover:bg-accent hover:text-muted-foreground",
         // 고침: 링크는 강조 색을 쓰지 않는다. 글자색에 밑줄로 그린다.
         link: "text-foreground underline underline-offset-4 hover:text-foreground-soft",
       },
