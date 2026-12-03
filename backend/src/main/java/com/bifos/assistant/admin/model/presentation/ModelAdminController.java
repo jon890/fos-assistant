@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 관리자가 그룹의 모델 숨김을 정하고(ADR-054) 그룹의 단계 정의와 모델 목록을 읽는다(ADR-063). */
+/** 관리자가 그룹의 모델 숨김을 정하고(ADR-20261204 / group-model-visibility) 그룹의 단계 정의와 모델 목록을 읽는다(ADR-063). */
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/admin")

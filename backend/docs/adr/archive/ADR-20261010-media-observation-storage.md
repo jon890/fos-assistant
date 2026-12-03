@@ -1,17 +1,25 @@
 ## ADR-20261010 / media-observation-storage: 관찰은 암호화한 불변 revision과 영속 요청 alias로 저장하고 첨부와 함께 지운다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - Date: 2026-10-10
+
+**전체 대체** (2026-12-04). 현행 결정은 아래에서 확인한다.
+
+- [ADR-20261204 / media-observation-revision](../ADR-20261204-media-observation-revision.md)
+- [ADR-20261204 / media-observation-body-encryption](../ADR-20261204-media-observation-body-encryption.md)
+- [ADR-20261204 / media-observation-retention](../ADR-20261204-media-observation-retention.md)
+
+이하 본문은 당시 결정과 그 근거를 보존한 기록이다.
 
 ### 맥락
 
 같은 사진의 모델 관찰과 사용자 정정을 구분하고, 응답이 끊긴 요청도 원래 저장 결과로 재시도할 수 있어야 한다.
 사진이 지워지거나 만료된 뒤에는 관찰의 본문과 요청 alias로 그 내용을 다시 꺼낼 수 없어야 한다.
-첨부 삭제의 사용자·대화·첨부 잠금과 요청 커밋 순서는 [ADR-20261010 / attachment-deletion-request](ADR-20261010-attachment-deletion-request.md)를 따른다.
+첨부 삭제의 사용자, 대화, 첨부 잠금과 요청 커밋 순서는 [ADR-20261010 / attachment-deletion-request](../ADR-20261010-attachment-deletion-request.md)를 따른다.
 
 ### 결정
 
-- **대체된 부분**: 요청 UUID 를 `media_observation_request` 테이블의 alias 줄로 두던 부분은 [ADR-20261102 / media-observation-request-merge](ADR-20261102-media-observation-request-merge.md)가 대체한다. 요청 UUID 와 hash 는 그 요청이 만든 관찰 줄에 두고, 새 UUID 는 늘 새 revision 을 만든다. 이 사이에 있던 [완료 결과 재사용 ADR](archive/ADR-20261011-media-observation-cache.md)도 그 결정이 대체했다.
+- **당시 개정**: 요청 UUID 를 `media_observation_request` 테이블의 alias 줄로 두던 부분은 [ADR-20261102 / media-observation-request-merge](ADR-20261102-media-observation-request-merge.md)가 대체한다. 요청 UUID 와 hash 는 그 요청이 만든 관찰 줄에 두고, 새 UUID 는 늘 새 revision 을 만든다. 이 사이에 있던 [완료 결과 재사용 ADR](ADR-20261011-media-observation-cache.md)도 그 결정이 대체했다.
 나머지 저장·UUID·암호화·삭제 계약은 유지한다. 아래 본문의 alias 는 이제 관찰 줄의 `request_id`, `request_hash` 다.
 
 `media_observation`은 첨부별 불변 revision이다. 새 요청 UUID는 현재 revision에 대한 CAS를 통과하면 같은 모델 결과라도 새 revision을 만든다.
@@ -19,7 +27,7 @@
 같은 UUID와 같은 내용은 CAS에 앞서 그 revision을 반환하고, 내용이 다르면 현재 revision만 담은 409를 낸다.
 서버 관측 시각은 새 revision의 마이크로초 단위 생성 시각이다. 요청 hash에 넣지 않으며 재시도에서도 최초 값을 유지한다.
 
-관찰 본문 JSON은 [사용자별 암호화](ADR-20261008-data-encryption.md)의 `TextCipher`를 쓴다.
+관찰 본문 JSON은 [사용자별 암호화](../ADR-20261008-data-encryption.md)의 `TextCipher`를 쓴다.
 AAD는 `media_observation:<id>:conversation:<conversation_id>:user:<owner_user_id>`다.
 행 번호를 얻고 같은 트랜잭션에서 암호문과 key ID를 채운 뒤 alias까지 저장한다.
 새 쓰기에서 암호화할 수 없으면 503으로 거절하고 관찰과 alias를 모두 되돌린다.

@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 /**
  * 요청이 준 칸 값을 manifest 로 검사하고, 저장할 모양으로 바꾼다.
  *
- * <p>비밀 칸의 원문이 저장되지 않게 하는 규칙이 여기 한 곳에 있다(ADR-043).
+ * <p>연결 행에 저장할 표시값을 만들 때 비밀 칸은 앞부분만 남긴다(ADR-20261202 / connector-secrets).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ConnectorValues {
