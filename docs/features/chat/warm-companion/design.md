@@ -139,7 +139,7 @@
 
 - 승인 카드의 단추 줄은 `grid grid-cols-2 gap-2` 이다. 왼쪽 "그만두기"(`variant="outline"`), 오른쪽 승인 단추(`primary`)이고 둘 다 높이 44px, 폭은 칸을 채운다. 승인할 수 없는 줄(`approvalBlocked`)은 "그만두기" 하나가 두 칸을 채운다.
 - "이 대화에서 계속 허용 (24시간)" 과 "승인하고 묻지 않기" 는 그 아래 줄에 지금의 작은 글 단추(`variant="ghost"`)로 남기고 높이만 44px 로 둔다.
-- 승인 단추 글은 `web/src/lib/connector-action.ts` 의 `approveLabel(action)` 이 지금 받는 칸으로 고른다. 새 응답 칸은 없다.
+- 승인 단추 글은 `web/src/lib/approve-label.ts` 의 `approveLabel(action)` 이 지금 받는 칸으로 고른다(`connector-action.ts` 가 파일 길이 상한에 닿아 따로 둔다). 새 응답 칸은 없다.
 
 | 줄 | 글 |
 | --- | --- |

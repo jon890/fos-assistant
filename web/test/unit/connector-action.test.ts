@@ -6,12 +6,12 @@ import {
   approvalArgLabels,
   visibleApprovalArgLabels,
   bulkApprovable,
-  approveLabel,
   type ConnectorAction,
   hiddenArgKeys,
   readableArgs,
 } from "../../src/lib/connector-action.ts";
 import { connectorActionErrorMessage } from "../../src/lib/connector-action-error.ts";
+import { approveLabel } from "../../src/lib/approve-label.ts";
 
 test("인자 이름은 도구별이며 모르는 키와 가린 키는 유지한다", () => {
   assert.equal(approvalArgLabel("body", { body: "본문" }), "본문");
