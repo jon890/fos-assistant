@@ -5,7 +5,6 @@ import com.bifos.assistant.proactive.check.application.dto.CheckStatusView;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -23,27 +22,25 @@ public final class ProactiveCheckDtos {
      *
      * @param available 지금 살펴보기를 시작할 수 있다. {@code blockers} 가 비었을 때만 참이다
      * @param blockers 막는 까닭. 화면이 까닭마다 안내를 그린다
-     * @param conversationId 요청자의 점검 대화의 공개 식별자. 없으면 null
      * @param lastCheck 요청자가 그 에이전트로 연 마지막 살펴보기. 없으면 null
      */
     public record StatusResponse(
-        boolean available, List<BlockerView> blockers, UUID conversationId, LastCheckView lastCheck) {
+        boolean available, List<BlockerView> blockers, LastCheckView lastCheck) {
 
         static StatusResponse from(CheckStatusView view) {
             return new StatusResponse(
                 view.readiness().available(),
                 view.readiness().blockers().stream().map(BlockerView::from).toList(),
-                view.conversationId(),
                 view.lastCheck() == null ? null : LastCheckView.from(view.lastCheck()));
         }
     }
 
     /**
-     * 살펴보기를 시작했다.
+     * 살펴보기를 시작했다. 결과는 끝난 뒤 기본 대화의 요약 줄로 남고, 점검 자리는 사용자에게 보이지 않아 식별자를 주지 않는다.
      *
-     * @param conversationId 결과가 남는 점검 대화의 공개 식별자
+     * @param started 늘 참이다
      */
-    public record StartedResponse(UUID conversationId) {
+    public record StartedResponse(boolean started) {
     }
 
     /**

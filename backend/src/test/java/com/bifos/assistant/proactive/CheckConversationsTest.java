@@ -9,7 +9,6 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.application.CheckConversations;
-import com.bifos.assistant.chat.conversation.application.dto.OpenedCheck;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -21,15 +20,16 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.SmallExecutionLimit;
 import com.bifos.assistant.usage.execution.application.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 점검 대화를 찾고 만드는 동작을 실제 저장소로 본다.
+ * 점검 자리를 만드는 동작과 겹친 시작 판정을 실제 저장소로 본다.
  *
  * <p>사용자 자리가 없을 때를 보려고 동시 실행 한도를 2 로 두고 자리를 모두 쥔다. 자리를 쥐지 않은 검사는 한도에 걸리지 않는다. 검사들이 H2 를 함께 쓰므로 사용자
  * 번호는 다른 검사와 겹치지 않는 값을 쓰고, 만든 줄은 끝날 때 지운다.
@@ -46,8 +46,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @BackendIntegrationTest
 @SmallExecutionLimit
 class CheckConversationsTest {
-
-    private static final Instant NOW = Instant.parse("2026-10-01T00:00:00Z");
 
     @Autowired
     CheckConversations checkConversations;
@@ -97,69 +95,72 @@ class CheckConversationsTest {
     }
 
 
-    /** 그 사용자와 에이전트의 점검 대화. 지운 것까지 넣을지 고른다. */
+    /** 그 사용자와 에이전트의 점검 자리. 지운 것까지 넣을지 고른다. */
     private List<Conversation> checkConversationsOf(boolean withDeleted) {
         return conversations.findAll().stream()
             .filter(c -> user.id().equals(c.userId()) && agent.id().equals(c.agentId()))
-            .filter(c -> c.purpose() == ConversationPurpose.CHECK)
+            .filter(c -> c.purpose() == ConversationPurpose.CHECK_RUN)
             .filter(c -> withDeleted || c.deletedAt() == null)
             .toList();
     }
 
 
     @Test
-    @DisplayName("점검 대화가 없으면 만들고, 있으면 같은 것을 돌려준다")
-    void createsWhenAbsentThenReturnsSameOne() {
-        OpenedCheck first = checkConversations.findOrCreate(user, agent);
-        OpenedCheck second = checkConversations.findOrCreate(user, agent);
+    @DisplayName("부를 때마다 새 점검 자리를 만들고 잠금 안의 일에 넘긴다")
+    void createsNewSpotEveryTime() {
+        Conversation first = checkConversations.openSpot(user, agent, () -> false, spot -> spot);
+        Conversation second = checkConversations.openSpot(user, agent, () -> false, spot -> spot);
 
-        assertThat(first.created()).as("처음 부를 때 만든다").isTrue();
-        Conversation created = first.conversation();
-        assertThat(created.purpose()).isEqualTo(ConversationPurpose.CHECK);
-        assertThat(created.title()).isEqualTo("먼저 살펴보기 · 커리어");
-        assertThat(created.userId()).isEqualTo(user.id());
-        assertThat(created.agentId()).isEqualTo(agent.id());
-        assertThat(second.created()).as("두 번째는 만들지 않는다").isFalse();
-        assertThat(second.conversation().id()).as("같은 점검 대화").isEqualTo(created.id());
-        assertThat(checkConversations.find(user.id(), agent.id()))
-            .map(Conversation::id)
-            .contains(created.id());
+        assertThat(first.purpose()).isEqualTo(ConversationPurpose.CHECK_RUN);
+        assertThat(first.title()).isEqualTo("먼저 살펴보기 · 커리어");
+        assertThat(first.userId()).isEqualTo(user.id());
+        assertThat(first.agentId()).isEqualTo(agent.id());
+        assertThat(second.id()).as("이어 쓰지 않는다").isNotEqualTo(first.id());
+        assertThat(checkConversationsOf(false)).hasSize(2);
     }
 
 
     @Test
-    @DisplayName("지운 점검 대화는 다시 쓰지 않고 새로 만든다")
-    void deletedCheckConversationIsNotReused() {
-        Long deletedId = checkConversations.findOrCreate(user, agent).conversation().id();
-        transactions.executeWithoutResult(status -> conversations.deleteIfActive(deletedId, user.id(), NOW));
-
-        OpenedCheck reopened = checkConversations.findOrCreate(user, agent);
-
-        assertThat(reopened.created()).isTrue();
-        assertThat(reopened.conversation().id()).as("새 점검 대화").isNotEqualTo(deletedId);
+    @DisplayName("같은 에이전트의 살펴보기가 돌면 자리를 만들지 않고 CONVERSATION_BUSY 다")
+    void rejectsWhenCheckRunning() {
+        assertThatThrownBy(() -> checkConversations.openSpot(user, agent, () -> true, spot -> spot))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.CONVERSATION_BUSY);
+        assertThat(checkConversationsOf(true)).isEmpty();
     }
 
 
     @Test
-    @DisplayName("두 스레드가 동시에 불러도 점검 대화는 하나만 생긴다")
-    void concurrentCallsCreateOnlyOne() throws Exception {
+    @DisplayName("두 스레드가 동시에 시작해도 잠금 안에서 남긴 기록을 다음 쪽이 보고 하나만 시작한다")
+    void concurrentStartsLetOnlyOneThrough() throws Exception {
+        AtomicBoolean running = new AtomicBoolean(false);
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            List<Future<OpenedCheck>> results = new ArrayList<>();
+            List<Future<Long>> results = new ArrayList<>();
             for (int i = 0; i < 2; i++) {
                 results.add(pool.submit(() -> {
                     start.await();
-                    return checkConversations.findOrCreate(user, agent);
+                    return checkConversations.openSpot(user, agent, running::get, spot -> {
+                        running.set(true);
+                        return spot.id();
+                    });
                 }));
             }
             start.countDown();
-            OpenedCheck one = results.get(0).get(10, TimeUnit.SECONDS);
-            OpenedCheck other = results.get(1).get(10, TimeUnit.SECONDS);
+            List<String> outcomes = new ArrayList<>();
+            for (Future<Long> result : results) {
+                try {
+                    result.get(10, TimeUnit.SECONDS);
+                    outcomes.add("started");
+                } catch (ExecutionException ex) {
+                    outcomes.add(((ApiException)ex.getCause()).code().name());
+                }
+            }
 
-            assertThat(checkConversationsOf(false)).as("만든 점검 대화").hasSize(1);
-            assertThat(one.conversation().id()).isEqualTo(other.conversation().id());
-            assertThat(List.of(one.created(), other.created())).as("한쪽만 만들었다").containsExactlyInAnyOrder(true, false);
+            assertThat(outcomes).containsExactlyInAnyOrder("started", "CONVERSATION_BUSY");
+            assertThat(checkConversationsOf(false)).as("만든 점검 자리").hasSize(1);
         } finally {
             pool.shutdownNow();
         }
@@ -167,15 +168,15 @@ class CheckConversationsTest {
 
 
     @Test
-    @DisplayName("사용자 자리가 없으면 점검 대화를 만들지 않고 USER_BUSY 다")
+    @DisplayName("사용자 자리가 없으면 점검 자리를 만들지 않고 USER_BUSY 다")
     void rejectsWithoutCreatingWhenUserHasNoRoom() {
         List<TurnSlot> held = holdAllSlots();
         try {
-            assertThatThrownBy(() -> checkConversations.findOrCreate(user, agent))
+            assertThatThrownBy(() -> checkConversations.openSpot(user, agent, () -> false, spot -> spot))
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException)ex).code())
                 .isEqualTo(ErrorCode.USER_BUSY);
-            assertThat(checkConversationsOf(true)).as("만든 점검 대화").isEmpty();
+            assertThat(checkConversationsOf(true)).as("만든 점검 자리").isEmpty();
         } finally {
             held.forEach(TurnSlot::release);
         }
@@ -183,29 +184,12 @@ class CheckConversationsTest {
 
 
     @Test
-    @DisplayName("이미 있는 점검 대화는 사용자 자리가 없어도 돌려준다")
-    void returnsExistingEvenWhenUserHasNoRoom() {
-        Long existingId = checkConversations.findOrCreate(user, agent).conversation().id();
-        List<TurnSlot> held = holdAllSlots();
-        try {
-            OpenedCheck found = checkConversations.findOrCreate(user, agent);
-
-            assertThat(found.created()).isFalse();
-            assertThat(found.conversation().id()).isEqualTo(existingId);
-        } finally {
-            held.forEach(TurnSlot::release);
-        }
-    }
-
-
-    @Test
-    @DisplayName("방금 만든 점검 대화를 지우면 다시 찾지 못한다")
+    @DisplayName("방금 만든 점검 자리를 지우면 줄이 남지 않는다")
     void deleteCreatedRemovesConversation() {
-        Long createdId = checkConversations.findOrCreate(user, agent).conversation().id();
+        Long createdId = checkConversations.openSpot(user, agent, () -> false, Conversation::id);
 
         checkConversations.deleteCreated(createdId);
 
         assertThat(conversations.findById(createdId)).isEmpty();
-        assertThat(checkConversations.find(user.id(), agent.id())).isEmpty();
     }
 }
