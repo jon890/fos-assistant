@@ -1,5 +1,6 @@
 package com.bifos.assistant.people.application;
 
+import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.agent.application.AgentUserPurge;
 import com.bifos.assistant.browser.application.UserBrowserPurge;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
@@ -48,6 +49,7 @@ public class UserPurgeWriter {
     private final List<UserPurgeParticipant> participants;
     private final UserConversationPurge conversations;
     private final DataKeyService keys;
+    private final WorkLogResults workLogs;
 
 
     /**
@@ -114,6 +116,8 @@ public class UserPurgeWriter {
         proactive.purgeUser(userId);
         participants.forEach(participant -> participant.purgeUser(userId));
         browsers.purgeUser(userId);
+        // 작업 기록은 사용자를 지울 때까지 남는다(ADR-20261203 / work-log). 사용자 줄을 지우기 전 단계에서 한 번 더 불린다.
+        workLogs.purgeUser(userId);
     }
 
 

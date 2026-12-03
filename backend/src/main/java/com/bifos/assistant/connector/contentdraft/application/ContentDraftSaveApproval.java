@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.contentdraft.application;
 
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
@@ -86,6 +87,7 @@ public class ContentDraftSaveApproval {
     private final PlatformTransactionManager transactionManager;
     private final ConnectorApprovalBrowser approvalBrowser;
     private final Clock clock;
+    private final ConnectorWorkLogs workLogs;
 
 
     /**
@@ -240,6 +242,8 @@ public class ContentDraftSaveApproval {
             throw new ContentDraftRefusal("stale");
         }
         UUID jobId = UUID.randomUUID();
+        // 저장 클릭 전에 작업 기록을 쓴다. 실패하면 이 예약이 되돌려지고 저장을 시작하지 않는다(ADR-20261203 / work-log).
+        workLogs.recordApproved(action, ConnectorToolPolicies.find(prepared.manifest(), SAVE_TOOL));
         action.beginExecution(now);
         actions.save(action);
         var job = locked.job();
@@ -269,6 +273,7 @@ public class ContentDraftSaveApproval {
         } else {
             action.refuse(ConnectorAction.NOT_EXECUTABLE, now);
         }
+        // 거절은 작업 기록을 남기기 전에 정해지므로 채울 줄이 없다.
         job.stale(code.equals("stale") ? ErrorCode.CONTENT_DRAFT_STALE.name() : ConnectorAction.NOT_EXECUTABLE);
         snapshotRows.save(snapshot);
         return actions.save(action);
@@ -298,6 +303,7 @@ public class ContentDraftSaveApproval {
                 action.fail("unavailable", null, null, now);
             }
         }
+        workLogs.settleApproved(action);
         snapshotRows.save(snapshot);
         return actions.save(action);
     }
