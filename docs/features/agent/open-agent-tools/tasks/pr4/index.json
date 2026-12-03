@@ -1,0 +1,28 @@
+{
+  "name": "pr4",
+  "description": "돈이 걸린 동작만 사람에게 맡기고 일반 쓰기는 한 답에서 끝낸다.",
+  "pr_scope": "일반 플러그인 쓰기와 브라우저 조작을 즉시 실행하고, 옛 허락을 거둔다.",
+  "deferred": [],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/agent/open-agent-tools/spec.md",
+  "design": "docs/features/agent/open-agent-tools/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ9",
+    "REQ10"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ9",
+        "REQ10"
+      ]
+    }
+  ]
+}

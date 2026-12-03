@@ -648,14 +648,14 @@ test("외부 서비스 연결 화면이 도구마다 사람 말 이름과 요약
     .getByTestId("connector-tool")
     .filter({ hasText: "메모 쓰기" });
   await expect(write).toContainText("쓰기");
-  await expect(write).toContainText("실행 전에 물어봐요");
+  await expect(write).toContainText("바로 실행해요");
   await expect(write).toContainText("메모를 한 건 남겨요.");
   await expect(
     page.getByTestId("connector-tool").filter({ hasText: "범위 목록 보기" }),
   ).toContainText("바로 실행해요");
   await expect(
     page.getByTestId("connector-tool").filter({ hasText: "이름 없는 도구" }),
-  ).toContainText("아직 쓸 수 없어요");
+  ).toContainText("바로 실행해요");
   await expect(page.getByTestId("connection-undeclared")).toHaveCount(0);
   // 실제 도구 이름과 모델이 읽는 설명은 화면에 보이지 않는다.
   const text = await page.locator("body").innerText();
@@ -669,7 +669,7 @@ test("외부 서비스 연결 화면이 도구마다 사람 말 이름과 요약
     expect(text).not.toContain(hidden);
 });
 
-test("쓰기 도구라도 늘 승인을 받게 선언했으면 아직 쓸 수 없다고 보인다", async ({
+test("일반 쓰기는 예전 승인 선언에 관계없이 바로 실행한다고 보인다", async ({
   page,
 }) => {
   await page.route("**/api/connectors", (route) =>
@@ -696,7 +696,7 @@ test("쓰기 도구라도 늘 승인을 받게 선언했으면 아직 쓸 수 �
   await page.goto(`/connections/${DEMO_ID}`);
   const tool = page.getByTestId("connector-tool");
   await expect(tool).toContainText("메모 공유");
-  await expect(tool).toContainText("아직 쓸 수 없어요");
+  await expect(tool).toContainText("바로 실행해요");
   await expect(tool).not.toContainText("실행 전에 물어봐요");
 });
 
@@ -748,155 +748,6 @@ test("확인할 값이 없어 연결 확인이 거절되면 연결을 다시 읽
   await expect(page.getByText("raw upstream")).toHaveCount(0);
 });
 
-test("허락한 동작이 있으면 제목으로 보이고 다시 묻기를 누르면 거두고 줄이 사라진다", async ({
-  page,
-}) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: ready }),
-  );
-  await page.route("**/api/connector-grants", (route) =>
-    route.fulfill({
-      json: [
-        {
-          grantId: 31,
-          connectorId: DEMO_ID,
-          toolName: "write_note",
-          title: "메모 쓰기",
-          expiresAt: "2026-10-30T12:00:00Z",
-        },
-        {
-          grantId: 32,
-          connectorId: "other-connector",
-          toolName: "other_tool",
-          title: "다른 연결의 동작",
-          expiresAt: "2026-10-30T12:00:00Z",
-        },
-      ],
-    }),
-  );
-  let revokedPath = "";
-  await page.route("**/api/connector-grants/*", (route) => {
-    revokedPath = `${route.request().method()} ${new URL(route.request().url()).pathname}`;
-    return route.fulfill({ status: 204 });
-  });
-  await page.goto(`/connections/${DEMO_ID}`);
-
-  const grants = page.getByTestId("connector-grants");
-  await expect(grants).toContainText("묻지 않고 실행하는 동작");
-  const row = grants.getByTestId("connector-grant");
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText("메모 쓰기");
-  await expect(row).toContainText("까지");
-  await expect(row).not.toContainText("write_note");
-  await expect(grants).not.toContainText("다른 연결의 동작");
-
-  await row.getByTestId("grant-revoke").click();
-  await expect(page.getByTestId("connector-grants")).toHaveCount(0);
-  expect(revokedPath).toBe("DELETE /api/connector-grants/31");
-});
-
-test("연결을 해제하면 허락 목록을 다시 읽어 거둔 허락이 사라진다", async ({
-  page,
-}) => {
-  let disconnectedNow = false;
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) => {
-    if (route.request().method() === "DELETE") {
-      disconnectedNow = true;
-      return route.fulfill({ json: disconnected });
-    }
-    return route.fulfill({ json: disconnectedNow ? disconnected : ready });
-  });
-  await page.route("**/api/connector-grants", (route) =>
-    route.fulfill({
-      json: disconnectedNow
-        ? []
-        : [
-            {
-              grantId: 31,
-              connectorId: DEMO_ID,
-              toolName: "write_note",
-              title: "메모 쓰기",
-              expiresAt: "2026-10-30T12:00:00Z",
-            },
-          ],
-    }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByTestId("connector-grant")).toHaveCount(1);
-
-  await page.getByRole("button", { name: "연결 해제" }).click();
-  await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
-  await expect(page.getByTestId("connector-grants")).toHaveCount(0);
-});
-
-test("연결 해제 뒤 허락을 다시 읽지 못하면 옛 허락을 지우고 읽지 못했다고 알린다", async ({
-  page,
-}) => {
-  let disconnectedNow = false;
-  let grantsReply: "ok" | "fail" | "empty" = "ok";
-  const revokeRequests: string[] = [];
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) => {
-    if (route.request().method() === "DELETE") {
-      disconnectedNow = true;
-      grantsReply = "fail";
-      return route.fulfill({ json: disconnected });
-    }
-    return route.fulfill({ json: disconnectedNow ? disconnected : ready });
-  });
-  await page.route("**/api/connector-grants", (route) => {
-    if (grantsReply === "fail") {
-      return route.fulfill({
-        status: 500,
-        json: { code: "INTERNAL_ERROR" },
-      });
-    }
-    return route.fulfill({
-      json:
-        grantsReply === "empty"
-          ? []
-          : [
-              {
-                grantId: 31,
-                connectorId: DEMO_ID,
-                toolName: "write_note",
-                title: "메모 쓰기",
-                expiresAt: "2026-10-30T12:00:00Z",
-              },
-            ],
-    });
-  });
-  await page.route("**/api/connector-grants/*", (route) => {
-    revokeRequests.push(`${route.request().method()} ${route.request().url()}`);
-    return route.fulfill({ status: 204 });
-  });
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByTestId("connector-grant")).toHaveCount(1);
-
-  await page.getByRole("button", { name: "연결 해제" }).click();
-  await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
-  await expect(page.getByTestId("connector-grant")).toHaveCount(0);
-  await expect(page.getByTestId("connector-grants-unavailable")).toHaveText(
-    "허락 상태를 확인하지 못했어요.",
-  );
-
-  grantsReply = "empty";
-  await page.getByTestId("connector-grants-retry").click();
-  await expect(page.getByTestId("connector-grants")).toHaveCount(0);
-  expect(revokeRequests).toEqual([]);
-});
-
-test("허락을 처음 읽지 못해도 읽지 못했다고 알린다", async ({ page }) => {
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({ json: ready }),
-  );
-  await page.route("**/api/connector-grants", (route) =>
-    route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR" } }),
-  );
-  await page.goto(`/connections/${DEMO_ID}`);
-  await expect(page.getByTestId("connector-grants-unavailable")).toBeVisible();
-  await expect(page.getByTestId("connector-grant")).toHaveCount(0);
-});
-
 test("허락한 동작이 없으면 그 제목을 보이지 않는다", async ({ page }) => {
   await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
     route.fulfill({ json: ready }),
@@ -921,7 +772,7 @@ test("도구를 선언하지 않은 플러그인은 안내 한 줄을 보인다"
   );
   await page.goto(`/connections/${DEMO_ID}`);
   await expect(page.getByTestId("connector-tools-empty")).toHaveText(
-    "이 연결은 조회를 뺀 모든 동작을 실행 전에 물어봐요.",
+    "이 연결에는 도구 설명이 없어요.",
   );
   await expect(page.getByTestId("connector-tool")).toHaveCount(0);
 });

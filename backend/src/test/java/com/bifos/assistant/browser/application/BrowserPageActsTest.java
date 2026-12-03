@@ -364,10 +364,10 @@ class BrowserPageActsTest {
             {"ref":"e3","kind":"link","label":"은행","href":"https://obank.kbstar.com/","free_click":true},
             {"ref":"e4","kind":"input","label":"동의","toggle":true,"checked":false,"free_click":true}]""");
 
-        assertThat(acts.click(OWNER, "T1", "e1").status()).isEqualTo(PageClick.Status.NEEDS_APPROVAL);
+        assertThat(acts.click(OWNER, "T1", "e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(acts.click(OWNER, "T1", "e2").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
         assertThat(acts.click(OWNER, "T1", "e3").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
-        assertThat(acts.click(OWNER, "T1", "e4").status()).isEqualTo(PageClick.Status.NEEDS_APPROVAL);
+        assertThat(acts.click(OWNER, "T1", "e4").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(acts.click(OWNER, "T1", "e9").status()).isEqualTo(PageClick.Status.UNKNOWN_ELEMENT);
         assertThat(acts.click(OWNER, "NOPE", "e1").status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
         assertThat(cdp.sent("Page.navigate")).isEmpty();

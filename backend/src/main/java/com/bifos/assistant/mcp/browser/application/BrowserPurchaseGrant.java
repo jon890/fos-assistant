@@ -25,8 +25,7 @@ import org.springframework.stereotype.Service;
  * {@code McpBrowserTabTools#act} 가 {@code McpBrowserActPlan#refusal} 을 지난 뒤 부른다. 도구 결과의 꼴은 부르는 쪽이 만든다.
  *
  * <p>허락이 지키는 조건만 본다. 탭 주소가 승인한 상품 주소여야 하고, 주문서 주소에서는 어떤 조작도 거절한다. 고르기 칸은 승인한 옵션 글을 품은
- * 선택지만, 글자 넣기는 승인한 수량 글만 받는다. 피할 이름의 단추와 결제가 아닌 사람 몫 단추는 거절한다. 그 밖의 탭과 주소는 허락이 없어 지금처럼
- * 승인 카드를 띄운다. 서비스 이름을 모른다.
+ * 선택지만, 글자 넣기는 승인한 수량 글만 받는다. 피할 이름의 단추와 결제가 아닌 사람 몫 단추는 거절한다. 그 밖의 탭과 주소는 일반 화면 조작의 규칙을 따른다. 서비스 이름을 모른다.
  */
 @Slf4j
 @Service
@@ -38,8 +37,14 @@ public class BrowserPurchaseGrant {
     private final BrowserPageActs acts;
 
 
-    /** 허락 안이면 단계를 하고 도구 결과 본문을 돌려준다. 허락이 없으면 빈 값이고 부르는 쪽이 지금처럼 카드를 띄운다. */
+    /** 허락 안이면 단계를 하고 도구 결과 본문을 돌려준다. 허락이 없으면 빈 값이고 부르는 쪽이 일반 화면 조작을 맡는다. */
     public Optional<PurchaseActOutcome> act(McpCaller caller, String tabId, PageRead read, List<PageStep> steps) {
+        return act(caller, tabId, read, steps, false);
+    }
+
+
+    /** 모델이 넘기기를 요청했으면 판단이 어려운 마지막 단추를 뺀 단계만 구매 범위에서 실행한다. */
+    public Optional<PurchaseActOutcome> act(McpCaller caller, String tabId, PageRead read, List<PageStep> steps, boolean handoff) {
         Long userId = caller.user().id();
         Optional<Grant> grant = grants.find(userId, caller.originExecution().conversationId(), tabId);
         if (grant.isEmpty()) {
@@ -50,7 +55,10 @@ public class BrowserPurchaseGrant {
             url = tabs.list(userId).tabs().stream().filter(tab -> tab.id().equals(tabId)).map(CdpTarget::url).findFirst().orElse(null);
         } catch (RuntimeException ex) {
             log.warn("구매 탭 주소를 읽지 못했다 executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            return Optional.empty();
+            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
+        }
+        if (url == null) {
+            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
         }
         PurchaseGrantDecision decision = judge(grant.get(), url, read, steps);
         if (!decision.granted()) {
@@ -60,7 +68,7 @@ public class BrowserPurchaseGrant {
             return Optional.of(new PurchaseActOutcome(true, decision.refusal()));
         }
         String screen = read.screen(steps.stream().map(PageStep::ref).toList());
-        PageActResult result = acts.act(userId, tabId, screen, steps, false, decision.allowHuman(), url);
+        PageActResult result = acts.act(userId, tabId, screen, steps, handoff, !handoff && decision.allowHuman(), url);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", result.status().name().toLowerCase(Locale.ROOT));
         body.put("done", result.done());

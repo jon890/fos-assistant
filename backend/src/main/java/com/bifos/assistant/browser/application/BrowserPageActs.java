@@ -167,7 +167,7 @@ public class BrowserPageActs {
             return PageClick.Status.HUMAN_ONLY;
         }
         if (!Boolean.TRUE.equals(element.get().get("free_click"))) {
-            return PageClick.Status.NEEDS_APPROVAL;
+            return PageClick.Status.WRITE_REQUIRED;
         }
         try (BrowserUsageHandle held = agentTabs.hold(browser.browser().id(), page.id());
             BrowserUsageHandle watched = holds.watch(browser.browser().id(), takeOver)) {

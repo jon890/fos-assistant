@@ -432,28 +432,13 @@ test("승인했지만 실행하지 않고 끝난 줄도 카드가 사라진다",
   await expect(page.getByText("not_executable")).toHaveCount(0);
 });
 
-test("승인하고 묻지 않기에서 고른 기간으로 승인한다", async ({ page }) => {
-  const { state } = await openWith(page, "묻지 않기 검사", action());
-  let body: unknown;
-  await page.route(
-    `**/api/connector-actions/${ACTION_ID}/approve`,
-    (route: Route) => {
-      body = route.request().postDataJSON();
-      state.actions = [action({ status: "SUCCEEDED" })];
-      return route.fulfill({ json: state.actions[0] });
-    },
-  );
+test("옛 승인 줄에서 허락을 줄 수 있다고 해도 승인과 거절만 보인다", async ({ page }) => {
+  await openWith(page, "옛 승인 카드", action({ grantAllowed: true, conversationGrantAllowed: true }));
 
-  await page.getByTestId("approval-grant").click();
-  await expect(page.getByRole("menuitem")).toHaveText([
-    "1시간 동안",
-    "오늘 하루",
-    "30일 동안",
-  ]);
-  await page.getByRole("menuitem", { name: "오늘 하루" }).click();
-
-  await expect(page.getByTestId("approval-list")).toHaveCount(0);
-  expect(body).toEqual({ grant: "TODAY" });
+  await expect(page.getByTestId("approval-approve")).toBeVisible();
+  await expect(page.getByTestId("approval-reject")).toBeVisible();
+  await expect(page.getByTestId("approval-grant")).toHaveCount(0);
+  await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
 test("허락을 줄 수 없는 동작에는 묻지 않기 단추가 없다", async ({ page }) => {
@@ -1171,7 +1156,7 @@ test("모두 승인 중 묶음이 한 장이 되어도 남은 줄의 단추는 �
   await expect(card).toHaveCount(1);
   await expect(card.getByTestId("approval-approve")).toBeDisabled();
   await expect(card.getByTestId("approval-reject")).toBeDisabled();
-  await expect(card.getByTestId("approval-grant")).toBeDisabled();
+  await expect(card.getByTestId("approval-grant")).toHaveCount(0);
   release();
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
 });

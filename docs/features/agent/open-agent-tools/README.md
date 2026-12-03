@@ -6,3 +6,7 @@
 요구와 결정은 [스펙](spec.md), 모듈 책임과 PR 마다의 구조는 [설계](design.md) 가 갖는다.
 
 covers: `docs/features/agent/open-agent-tools/spec.md`, `docs/features/agent/open-agent-tools/design.md`
+
+## 도구로 쓰기
+
+일반 플러그인 쓰기와 내 브라우저의 화면 조작은 바로 실행한다. 에이전트는 쓰기 뒤 화면이나 조회로 결과를 확인하고 마지막 답에 한 번 알린다. 일반 사이트의 결제와 증권 주문 단추는 사람에게 넘긴다. 금융 승인과 구매 흐름의 판매처 승인은 계속 쓴다. 화면과 도구의 쓰기 결과는 작업 기록에서 볼 수 있다. 예전에 부여한 상시 허락과 대화 허락은 거둔다.

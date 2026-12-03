@@ -34,7 +34,7 @@ public class McpBrowserTabCalls {
     static final String CLICK = McpBrowserTabTools.CLICK;
     /**
      * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록, 읽기, 사진은 화면을 바꾸지 않고, 열기, 닫기, 쓰기가 아닌 누르기는 승인
-     * 없이 하며 화면 조작은 카드만 띄운다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
+     * 없이 한다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
      */
     static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT, CLICK);
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
@@ -83,13 +83,15 @@ public class McpBrowserTabCalls {
 
     Map<String, Object> act(McpCaller caller, JsonNode id, JsonNode arguments) {
         JsonNode tabValue = arguments.get("tab_id");
-        Optional<String> tab = arguments.size() == 2 && tabValue != null && tabValue.isString() && !tabValue.asString().isBlank()
+        JsonNode handoff = arguments.get("handoff_required");
+        boolean validFields = handoff == null ? arguments.size() == 2 : arguments.size() == 3 && handoff.isBoolean();
+        Optional<String> tab = validFields && tabValue != null && tabValue.isString() && !tabValue.asString().isBlank()
             && tabValue.asString().length() <= MAX_TAB_ID ? Optional.of(tabValue.asString().strip()) : Optional.empty();
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
         if (tab.isEmpty() || steps.isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.act(caller, tab.get(), steps.get()));
+        return response(id, tools.act(caller, tab.get(), steps.get(), handoff != null && handoff.asBoolean()));
     }
 
 

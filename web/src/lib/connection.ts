@@ -321,25 +321,19 @@ export function toolRiskLabel(risk: ToolRisk): string {
   return TOOL_RISK_LABELS[risk];
 }
 
-/** 도구를 쓸 수 없으면 참이다. 막힌 위험도이거나 승인 방식이 `ALWAYS` 라 설치가 모델에게서 뺀 도구다. 금융 보호로 여는 도구(`guarded`, 옛 응답에는 없다)는 준비 뒤 승인 카드로 실행하므로 막힌 도구가 아니다. */
+/** 금융 보호 흐름으로 준비할 수 없는 돈 도구는 목록에서 실행할 수 없다. */
 export function toolBlocked(tool: ConnectorTool): boolean {
-  if (tool.guarded === true) return false;
   return (
-    tool.risk === "DESTRUCTIVE" ||
-    tool.risk === "FINANCIAL" ||
-    tool.risk === "PURCHASE" ||
-    tool.approval === "ALWAYS"
+    tool.guarded !== true &&
+    (tool.risk === "FINANCIAL" || tool.risk === "PURCHASE")
   );
 }
 
-/**
- * 도구를 호출할 때 일어나는 일을 사용자에게 보이는 말로 바꾼다. 쓸 수 없는 도구가 승인 방식보다 앞선다.
- * 상시 허락을 줄 수 없는 도구는 호출마다 승인을 받는다.
- */
+/** 플러그인 도구가 실행 직전에 사용자에게 무엇을 요청하는지 보여 준다. */
 export function toolPolicyLabel(tool: ConnectorTool): string {
   if (toolBlocked(tool)) return "아직 쓸 수 없어요";
-  if (tool.approval === "NONE") return "바로 실행해요";
-  return tool.grant ? "실행 전에 물어봐요" : "실행할 때마다 물어봐요";
+  if (tool.guarded === true) return "실행 전에 확인해요";
+  return "바로 실행해요";
 }
 
 const ICON_DATA_URL =

@@ -484,7 +484,7 @@ test("일반 승인 줄에 밀린 끝난 원고도 job 목록에서 다시 찾�
   await expect(group).toHaveAttribute("data-count", "20");
   await group.getByTestId("approval-group-toggle").click();
   await expect(group.getByTestId("approval-approve-all")).toBeVisible();
-  await expect(group.getByTestId("approval-grant").first()).toBeVisible();
+  await expect(group.getByTestId("approval-grant")).toHaveCount(0);
   const pendingCards = flow.getByTestId("content-draft-card");
   await expect(pendingCards).toHaveCount(1);
   await expect(pendingCards).toHaveAttribute("data-status", "PREVIEW_READY");

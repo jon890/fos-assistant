@@ -2,10 +2,8 @@ package com.bifos.assistant.mcp.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +33,9 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.dto.PageActStatus;
+import com.bifos.assistant.browser.application.dto.PageActResult;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +45,7 @@ import org.junit.jupiter.api.Test;
 
 /** 화면 조작 도구가 구매 탭 허락이 있으면 카드 없이 그 결과를, 없으면 지금처럼 카드를 돌려주는지 본다(purchase-flow 설계 「PR1 구매 탭 허락」). */
 class McpBrowserActGrantTest {
+    private final BrowserPageActs acts = mock(BrowserPageActs.class);
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
@@ -63,9 +65,8 @@ class McpBrowserActGrantTest {
         when(execution.conversationId()).thenReturn(40L);
         when(tabs.read(7L, "T1")).thenReturn(new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "팝업 닫기")), false, "S1"));
-        when(requests.requestAct(any(), anyLong(), any())).thenReturn(Map.of("status", BrowserTabRequests.REQUESTED));
         tools = new McpBrowserTabTools(control, tabs, requests, new BrowserSiteBlocks(mock(GroupSettingStore.class),
-            mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), null,
+            mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
             new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserService.class), mock(BrowserRefusalNotices.class)),
             mock(BrowserLoginSignal.class), purchase);
     }
@@ -81,7 +82,6 @@ class McpBrowserActGrantTest {
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(result.toString()).contains("\"grant\":\"purchase\"");
-        verify(requests, never()).requestAct(any(), anyLong(), any());
     }
 
 
@@ -95,17 +95,17 @@ class McpBrowserActGrantTest {
 
         assertThat(result.get("isError")).isEqualTo(true);
         assertThat(result.toString()).contains("purchase_option");
-        verify(requests, never()).requestAct(any(), anyLong(), any());
     }
 
 
     @Test
-    @DisplayName("허락이 없으면 지금처럼 승인 카드를 요청하고, 사람이 브라우저를 쥐었으면 하지 않았다고 알린다")
-    void noGrantRequestsCardAndHeldIsReported() {
+    @DisplayName("구매 허락이 없으면 일반 화면 조작을 바로 실행하고, 사람이 브라우저를 쥐었으면 하지 않았다고 알린다")
+    void noGrantActsDirectlyAndHeldIsReported() {
         when(purchase.act(eq(caller), eq("T1"), any(), eq(steps))).thenReturn(Optional.empty());
 
+        when(acts.act(eq(7L), eq("T1"), any(), eq(steps), eq(false))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
         assertThat(tools.act(caller, "T1", steps).get("isError")).isEqualTo(false);
-        verify(requests).requestAct(eq(user), eq(31L), any());
+        verify(acts).act(eq(7L), eq("T1"), any(), eq(steps), eq(false));
 
         when(purchase.act(eq(caller), eq("T1"), any(), eq(steps))).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
         assertThat(tools.act(caller, "T1", steps).toString()).contains("human_held");

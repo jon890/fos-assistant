@@ -51,10 +51,20 @@ async function routeBrowsingAnswers(
             ? {
                 ...turn,
                 activity: {
-                  toolCount: 1,
+                  toolCount: 3,
                   subagentCount: 0,
                   durationMs: 1000,
                   uses: [
+                    {
+                      kind: "TOOL",
+                      toolName: "mcp__fos__browser_page_act",
+                      site: "saved.example.com",
+                    },
+                    {
+                      kind: "TOOL",
+                      toolName: "mcp__fos__browser_page_act",
+                      site: "saved.example.com",
+                    },
                     {
                       kind: "TOOL",
                       toolName: "mcp__fos__browser_page_read",
@@ -106,6 +116,7 @@ test("브라우저 도구를 쓴 답에만 카드가 생기고, 끝난 카드는
   const answers = page.getByTestId("assistant-message");
   await expect(answers).toHaveCount(2);
   const card = answers.first().getByTestId("browser-card");
+  await expect(card).toHaveCount(1);
   // 끝난 카드의 이름은 저장된 작업 과정의 사이트에서 읽는다.
   await expect(card).toContainText("saved.example.com");
   await expect(card.getByTestId("browser-card-state")).toHaveAttribute(

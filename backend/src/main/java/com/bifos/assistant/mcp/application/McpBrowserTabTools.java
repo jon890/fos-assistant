@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.application;
 
-import static com.bifos.assistant.mcp.domain.BrowserToolNotices.HUMAN_STEP;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.PAGE_NOTICE;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.SENSITIVE_ACTION;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.SHOT_NOTICE;
@@ -46,12 +45,12 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 요청자의 「내 브라우저」 탭을 보고 읽고 열고 닫으며, 쓰기가 아닌 누르기를 하고, 화면 조작 승인 카드를 띄우는 MCP 도구다
+ * 요청자의 「내 브라우저」 탭을 보고 읽고 열고 닫으며, 쓰기가 아닌 누르기를 하고, 화면을 조작하는 MCP 도구다
  * (docs/features/browser/agent-browser/design.md 의 「PR1 도구」, 「PR2 페이지 읽기」, 「PR4 화면 사진」, docs/features/browser/profile-browser-sync/design.md
  * 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
  *
  * <p>브라우저는 늘 요청자({@link McpCaller#user()})의 것이고 인자로 사용자나 브라우저를 받지 않는다. 사용자와 관리자의 스위치가 모두 켜져야
- * 쓴다. 탭 열기와 닫기, 쓰기가 아닌 누르기는 카드 없이 바로 하고, 화면 안의 쓰기 단계만 카드를 띄운다. 먼저 살펴보기 트리에서는 꺼진 브라우저를
+ * 쓴다. 탭 열기와 닫기, 화면 안의 조작은 바로 하고, 결제와 증권 주문 단추는 사람에게 넘긴다. 먼저 살펴보기 트리에서는 꺼진 브라우저를
  * 켜지 않는다. 실패 글에 탭 제목과 주소를 넣지 않는다.
  */
 @Slf4j
@@ -65,7 +64,7 @@ public class McpBrowserTabTools {
     public static final String ACT = "browser_page_act";
     public static final String CLICK = "browser_page_click";
     public static final String SCREENSHOT = "browser_page_screenshot";
-    /** 한 카드로 묶을 단계 수의 상한이다. */
+    /** 한 번에 묶을 단계 수의 상한이다. */
     public static final int MAX_STEPS = 20;
     /** 고를 선택지 이름의 글자 수 상한이다. 읽기 결과의 선택지 이름 상한과 같다. */
     public static final int MAX_OPTION = 80;
@@ -164,11 +163,13 @@ public class McpBrowserTabTools {
     }
 
 
-    /**
-     * 한 탭에서 할 누르기와 글자 넣기를 묶은 카드를 띄운다. 지금 화면을 다시 읽어 단계를 맞춰 보고, 카드에 그 화면의 요소 이름과 넣을 글을
-     * 보인다. 비밀번호·인증 칸에 넣거나 사람만 할 단추가 마지막이 아니면 카드 없이 거절한다.
-     */
+    /** 한 탭에서 조작을 하고, 마지막 단계가 사람 몫이면 그 앞에서 멈춘다. */
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps) {
+        return act(caller, tabId, steps, false);
+    }
+
+
+    public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff) {
         Optional<Map<String, Object>> refused = off(caller).or(() -> noConversation(caller)).or(() -> start(caller));
         if (refused.isPresent()) {
             return refused.get();
@@ -178,25 +179,30 @@ public class McpBrowserTabTools {
         if (read == null) {
             return failure;
         }
-        Optional<Map<String, Object>> invalid = McpBrowserActPlan.refusal(read, steps);
+        Optional<Map<String, Object>> invalid = McpBrowserActPlan.refusal(read, steps, handoff);
         if (invalid.isPresent()) {
             return McpToolService.jsonFailure(invalid.get(), ToolFailureText.alternative(String.valueOf(invalid.get().get("status")),
                 "browser_page_read 로 화면을 다시 읽고 사람만 할 일은 사용자에게 넘긴다"));
         }
         try {
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
-            Optional<PurchaseActOutcome> granted = purchase.act(caller, tabId, read, steps);
+            Optional<PurchaseActOutcome> granted = handoff
+                ? purchase.act(caller, tabId, read, steps.subList(0, steps.size() - 1), true) : purchase.act(caller, tabId, read, steps);
             if (granted.isPresent()) {
+                if ("handed_off".equals(granted.get().body().get("status"))) {
+                    return McpBrowserActPlan.handOff(requests, caller, tabId, granted.get().body().get("done"));
+                }
                 return granted.get().refused() ? McpToolService.jsonFailure(granted.get().body(), ToolFailureText.alternative(
                     String.valueOf(granted.get().body().get("status")), "승인한 상품 화면에서 승인한 옵션과 수량으로만 다시 부른다"))
                     : McpToolService.success(JSON.writeValueAsString(granted.get().body()));
             }
-            return answer(requests.requestAct(caller.user(), caller.originExecution().id(), McpBrowserActPlan.request(read, tabId, steps)));
+            return McpBrowserActPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff));
         } catch (ApiException ex) {
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld("하지 않았다") : unavailable();
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            return unavailable();
+            return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", "조작을 어디까지 했는지 화면에서 확인한다."),
+                ToolFailureText.alternative("act_unavailable", "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다"));
         }
     }
 
@@ -237,7 +243,7 @@ public class McpBrowserTabTools {
 
     /**
      * 쓰기가 아닌 누르기({@code free_click}) 하나를 카드 없이 한다. 링크는 누르지 않고 그 주소로 탭을 옮기고, 펼치기 단추는 누른다. 그 밖의
-     * 요소는 누르지 않고 {@code needs_approval} 로 {@code browser_page_act} 를 안내한다. 결과에 새 화면을 넣지 않는다.
+     * 요소는 누르지 않고 {@code write_required} 로 {@code browser_page_act} 를 안내한다. 결과에 새 화면을 넣지 않는다.
      */
     public Map<String, Object> click(McpCaller caller, String tabId, String ref) {
         Optional<Map<String, Object>> off = ready(caller);
@@ -265,9 +271,9 @@ public class McpBrowserTabTools {
         return switch (click.status()) {
             case CLICKED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "site", click.site(),
                 "message", "눌렀다. 바뀐 화면은 browser_page_read 로 다시 읽는다.")));
-            case NEEDS_APPROVAL -> McpToolService.jsonFailure(Map.of("status", status, "message",
-                "쓰기일 수 있는 누르기라 카드 없이 누르지 않았다. free_click 이 참인 요소만 이 도구로 누른다."),
-                ToolFailureText.alternative(status, "같은 ref 로 browser_page_act 를 불러 승인 카드를 띄운다"));
+            case WRITE_REQUIRED -> McpToolService.jsonFailure(Map.of("status", status, "message",
+                "쓰기 단계다. 같은 ref 로 browser_page_act 를 부른다."),
+                ToolFailureText.alternative(status, "같은 ref 로 browser_page_act 를 불러 조작한 뒤 화면을 확인한다"));
             case HUMAN_ONLY -> McpToolService.jsonFailure(Map.of("status", status, "message", "사람만 할 요소라 누르지 않았다."),
                 ToolFailureText.alternative(status, "그 ref 를 마지막 단계로 browser_page_act 를 불러 사람에게 넘긴다"));
             case UNKNOWN_ELEMENT, PAGE_CHANGED -> McpToolService.jsonFailure(Map.of("status", status, "message",
@@ -393,25 +399,26 @@ public class McpBrowserTabTools {
                 List.of("tab_ids")),
             definition(OPEN,
                 "사용자의 「내 브라우저」 에 그 주소로 새 탭을 바로 열고 새 tab_id 를 돌려준다. 승인 카드 없이 연다. http, https 의 공개 웹 주소만 받는다. "
-                    + "그 tab_id 로 browser_page_read 를 불러 읽는다. 결제, 로그인, 게시는 사람이 한다.",
+                    + "그 tab_id 로 browser_page_read 를 불러 읽는다. 결제와 로그인은 사람에게 넘긴다.",
                 Map.of("url", Map.of("type", "string", "minLength", 1, "maxLength", MAX_URL)),
                 List.of("url")),
             definition(CLICK,
                 "browser_page_read 의 elements 가운데 free_click 이 참인 요소 하나를 승인 카드 없이 누른다. 다른 문서로 가는 링크(그 주소로 탭을 옮긴다), "
-                    + "접힌 글과 메뉴를 펴는 단추가 여기 든다. free_click 이 아닌 요소는 누르지 않고 needs_approval 을 돌려주므로 browser_page_act 로 "
-                    + "카드를 띄운다. 누른 뒤 바뀐 화면은 browser_page_read 로 다시 읽는다. " + SENSITIVE_ACTION,
+                    + "접힌 글과 메뉴를 펴는 단추가 여기 든다. free_click 이 아닌 요소는 누르지 않고 쓰기 도구로 안내하므로 browser_page_act 로 "
+                    + "조작한다. 누른 뒤 바뀐 화면은 browser_page_read 로 다시 읽는다. " + SENSITIVE_ACTION,
                 Map.of("tab_id", Map.of("type", "string", "minLength", 1, "maxLength", MAX_TAB_ID),
                     "ref", Map.of("type", "string", "pattern", "^e[1-9][0-9]{0,3}$")),
                 List.of("tab_id", "ref")),
             definition(ACT,
                 "browser_page_read 의 tab_id 와 elements 의 ref 로, 그 화면에서 할 누르기(click), 글자 넣기(type), 고르기 칸의 선택지 고르기(select, option 에 "
                     + "options 의 이름 하나)를 차례대로 묶어 "
-                    + "「브라우저 화면 조작」 승인 카드 한 장을 띄운다. 양식의 여러 칸을 한 카드로 채운다. 이 도구는 아무것도 하지 않는다. 사용자가 "
-                    + "승인해야 그 순서대로만 하므로 했다고 말하지 않는다. 승인 때 화면이 바뀌었으면 하지 않는다. 비밀번호·인증 칸(human_only)에는 "
-                    + "넣지 않는다. 결제·주문·게시·전송·제출·삭제 같은 human_only 단추는 마지막 단계로만 두면 그 앞에서 멈추고 사람에게 넘긴다. "
-                    + HUMAN_STEP + " 누르면 화면이 바뀌는 단추 뒤의 단계는 다음 카드로 나눈다. text 의 \\n 은 편집기와 여러 줄 칸에서 문단 나눔이 되고, "
+                    + "바로 실행한다. 비밀번호·인증·카드 칸에는 넣지 않는다. 결제나 증권 주문 단추이거나 판단이 어려우면 "
+                    + "마지막 click 단계로 지정하고 handoff_required 를 true 로 보낸다. 그 단추 앞에서 멈춰 넘기기 카드를 띄운다. "
+                    + "쓰기를 마치면 browser_page_read 나 조회로 결과를 확인한다. 확인한 사실과 함께 한 번만 알린다. 확인할 수 없으면 그렇게 알린다. "
+                    + "화면이 바뀌면 다음 조작 전에 새로 읽는다. text 의 \\n 은 편집기와 여러 줄 칸에서 문단 나눔이 되고, "
                     + "한 줄 입력 칸에는 넣지 않는다. 체크 칸과 스위치는 지금 checked 가 원하는 상태와 다를 때만 누른다. " + SENSITIVE_ACTION,
                 Map.of("tab_id", Map.of("type", "string", "minLength", 1, "maxLength", MAX_TAB_ID),
+                    "handoff_required", Map.of("type", "boolean"),
                     "steps", Map.of("type", "array", "minItems", 1, "maxItems", MAX_STEPS, "items", Map.of("type", "object",
                         "additionalProperties", false, "required", List.of("ref", "action"),
                         "properties", Map.of("ref", Map.of("type", "string", "pattern", "^e[1-9][0-9]{0,3}$"),
@@ -474,14 +481,6 @@ public class McpBrowserTabTools {
         return McpToolService.jsonFailure(
             Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이다. " + done + "."),
             ToolFailureText.askUser("human_held"));
-    }
-
-
-    private static Map<String, Object> answer(Map<String, Object> body) {
-        if (BrowserTabRequests.REQUESTED.equals(body.get("status"))) {
-            return McpToolService.success(JSON.writeValueAsString(body));
-        }
-        return McpToolService.jsonFailure(body, ToolFailureText.askUser(String.valueOf(body.get("status"))));
     }
 
 

@@ -81,26 +81,26 @@ test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매
   );
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
-  expect(rows.filter((row) => row.label === "리뷰 등록")).toHaveLength(20);
+  expect(rows.filter((row) => row.label === "리뷰 등록")).toHaveLength(0);
   expect(rows.find((row) => row.label === "구매하기")).toMatchObject({ ref: "e192", reason: "payment" });
   // 양식을 제출하는 구매 단추도 결제 단추 몫으로 남는다
   expect(rows.find((row) => row.label === "바로 구매")).toMatchObject({ ref: "e193", human_only: true, reason: "payment" });
   expect(rows.find((row) => row.label === "비밀번호")).toBeUndefined();
 });
 
-test("양식을 제출하는 단추는 이름과 관계없이 사람만 할 요소다", async ({ page }) => {
+test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다", async ({ page }) => {
   await page.setContent(`<form><input name="q"><button>확인</button><button type="button">다른 날짜</button></form>`);
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
-  expect(rows.find((row) => row.label === "확인")).toMatchObject({ human_only: true, reason: "publish" });
+  expect(rows.find((row) => row.label === "확인")?.human_only).toBeUndefined();
   expect(rows.find((row) => row.label === "다른 날짜")?.human_only).toBeUndefined();
 });
 
-test("계정·보안 설정을 바꾸는 단추는 사람만 할 요소다", async ({ page }) => {
-  await page.setContent(`<button type="button">계정 변경</button><button type="button">보안 설정 저장</button>`);
+test("탈퇴와 해지와 계정 설정은 조작할 수 있고 매수와 매도는 사람에게 넘긴다", async ({ page }) => {
+  await page.setContent(`<button>계정 변경</button><button>회원 탈퇴</button><button>구독 해지</button><button>매수</button><button>매도</button>`);
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
-  expect(rows.map((row) => row.reason)).toEqual(["account", "account"]);
+  expect(rows.filter((row) => row.human_only).map((row) => row.label)).toEqual(["매수", "매도"]);
 });
 
 test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다", async ({ page }) => {
