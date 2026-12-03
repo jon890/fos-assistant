@@ -277,6 +277,26 @@ test("맡긴 일 카드가 없는 답이 띄운 승인은 패널을 열지 않�
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
+test("답 아래 승인을 승인해 실행 중이 되어도 카드는 그 답 아래에 남는다", async ({ page }) => {
+  // 승인 응답에는 그 줄을 띄운 루트가 없다. 앞 값을 지키지 않으면 카드가 대화 맨 아래로 옮겨 간다.
+  const { conversationId, executionId } = await createConversation(page, `승인 뒤 자리 ${Date.now()}`);
+  const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201ee";
+  const pending = directApproval(actionId, executionId);
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: [pending] }),
+  );
+  await page.route(`**/api/connector-actions/${actionId}/approve`, (route: Route) =>
+    route.fulfill({ json: { ...pending, status: "EXECUTING", rootExecutionId: null } }),
+  );
+  await routeTasks(page, conversationId, () => []);
+  await page.goto(`/chat/${conversationId}`);
+
+  const answerApprovals = page.getByTestId("message-scroll").getByTestId("answer-approvals");
+  await answerApprovals.getByTestId("approval-approve").click();
+  await expect(answerApprovals.getByTestId("approval-card")).toHaveAttribute("data-status", "EXECUTING");
+  await expect(page.getByTestId("approval-list")).toHaveCount(0);
+});
+
 test("승인을 띄운 답이 아직 받지 않은 앞 기록이면 승인은 대화 맨 아래에 보인다", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(page, `앞 기록 승인 ${Date.now()}`);
   const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201dd";

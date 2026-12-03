@@ -5,7 +5,7 @@ import { ApprovalCard } from "@/components/chat/approval-card";
 import { ApprovalGroup } from "@/components/chat/approval-group";
 import { grouped } from "@/components/chat/approval-grouping";
 import { ContentDraftSaveCard } from "@/components/chat/content-draft-save-card";
-import { Button } from "@/components/ui/button";
+import { ContentDraftHistory } from "@/components/chat/content-draft-history";
 import { Notice } from "@/components/ui/notice";
 import {
   bulkApprovable,
@@ -109,10 +109,15 @@ export function useApprovalList({
       (current) =>
         current && {
           ...current,
-          // 승인과 거절 응답은 대화를 몰라 요청한 에이전트를 싣지 않는다. 앞 값을 지킨다.
+          // 승인과 거절 응답은 대화를 몰라 요청한 에이전트와 그 줄을 띄운 루트를 내지 않는다. 앞 값을 지켜 카드가 답 아래 자리에 남는다.
           actions: current.actions.map((action) =>
             action.actionId === next.actionId
-              ? { ...next, requestedBy: next.requestedBy ?? action.requestedBy }
+              ? {
+                  ...next,
+                  requestedBy: next.requestedBy ?? action.requestedBy,
+                  rootExecutionId:
+                    next.rootExecutionId ?? action.rootExecutionId,
+                }
               : action,
           ),
         },
@@ -354,37 +359,17 @@ export function useApprovalList({
   const history =
     conversationId === null ||
     (hiddenCount === 0 && jobs.next === null) ? null : (
-      <div data-testid="content-draft-history" className="flex flex-col gap-3">
-        {finishedOpen ? cards("history", finishedActions) : null}
-        {finishedOpen ? finishedJobs.map((job) => draftJobCard(job)) : null}
-        {!finishedOpen ? (
-          <div>
-            <Button
-              size="sm"
-              variant="ghost"
-              data-testid="content-draft-finished"
-              onClick={() => setOpenedFor(conversationId)}
-            >
-              {hiddenCount > 0
-                ? `끝난 저장 ${hiddenCount}건 보기`
-                : "이전 저장 보기"}
-            </Button>
-          </div>
-        ) : null}
-        {finishedOpen && jobs.next !== null ? (
-          <div>
-            <Button
-              size="sm"
-              variant="ghost"
-              data-testid="content-draft-more"
-              loading={jobs.loadingMore}
-              onClick={() => void jobs.loadMore()}
-            >
-              이전 저장 더 보기
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      <ContentDraftHistory
+        open={finishedOpen}
+        hiddenCount={hiddenCount}
+        hasMore={jobs.next !== null}
+        loadingMore={jobs.loadingMore}
+        onOpen={() => setOpenedFor(conversationId)}
+        onMore={() => void jobs.loadMore()}
+      >
+        {cards("history", finishedActions)}
+        {finishedJobs.map((job) => draftJobCard(job))}
+      </ContentDraftHistory>
     );
   return {
     view,

@@ -10,7 +10,7 @@ import {
 import { ListTodo } from "lucide-react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { activeAsk, progressLine } from "@/lib/todo";
-import { focusVisible } from "./todo-entry-focus";
+import { focusVisible, scrollToFlowApproval } from "./todo-entry-focus";
 import { taskActive, type TaskCard } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
 import { visibleTurns } from "./visible-turns";
@@ -164,6 +164,12 @@ export function useConversationTodo({
   const hiddenCardApprovals = activeTasks
     .filter((card) => !shownAnswers.has(card.answerExecutionId))
     .reduce((sum, card) => sum + card.approvalIds.length, 0);
+  const panelOnly =
+    handoffs.count +
+    tasks.elsewhere.reduce(
+      (sum, waiting) => sum + waiting.approvals + waiting.handoffs,
+      0,
+    );
   const line = progressLine({
     running: activeTasks
       .filter((card) => card.state === "RUNNING")
@@ -173,11 +179,7 @@ export function useConversationTodo({
       .map((card) => card.taskId),
     loose:
       Math.max(approvals.count - hiddenCardApprovals, 0) +
-      handoffs.count +
-      tasks.elsewhere.reduce(
-        (sum, waiting) => sum + waiting.approvals + waiting.handoffs,
-        0,
-      ) +
+      panelOnly +
       (ask ? 1 : 0),
   });
   const hasContent =
@@ -217,6 +219,7 @@ export function useConversationTodo({
     hasContent,
     // 이 대화의 승인은 대화 흐름에 보이므로 알림 진입은 다른 대화에서 기다리는 것이 있을 때만 패널을 연다.
     entryContent: tasks.elsewhere.length > 0,
+    onEntryInFlow: scrollToFlowApproval,
     openTodo,
     setPanelTarget,
   });
@@ -294,12 +297,8 @@ export function useConversationTodo({
       onClick={() => {
         const card = activeTasks.find((row) => row.taskId === line.card);
         if (card) return goTo(card);
-        // 승인 카드는 대화 흐름에 있다. 있으면 맨 위의 것으로 가고, 없으면 패널을 연다.
-        const inFlow = document.querySelector<HTMLElement>(
-          '[data-testid="message-scroll"] [data-approvals-in-flow]',
-        );
-        if (inFlow) inFlow.scrollIntoView({ block: "nearest" });
-        else openTodo();
+        // 셈에 패널에만 있는 것(넘기기, 다른 대화에서 기다리는 것)이 있으면 패널을 연다. 아니면 대화 흐름의 승인 카드로 간다.
+        if (panelOnly > 0 || !scrollToFlowApproval()) openTodo();
       }}
       className="block max-w-full truncate rounded-sm text-left text-xs text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
     >

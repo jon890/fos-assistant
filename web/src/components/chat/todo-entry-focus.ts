@@ -7,3 +7,14 @@ export function focusVisible(testId: string): void {
   ].find((node) => node.getClientRects().length > 0);
   found?.focus();
 }
+
+/**
+ * 대화 흐름에 그린 승인 카드 가운데 맨 위의 것으로 간다. 승인 카드는 패널이 아니라 대화 흐름에 있다(사용자 2026-12-03). 없으면 거짓이다.
+ */
+export function scrollToFlowApproval(): boolean {
+  const found = document.querySelector<HTMLElement>(
+    '[data-testid="message-scroll"] [data-approvals-in-flow]',
+  );
+  found?.scrollIntoView({ block: "nearest" });
+  return found !== null;
+}

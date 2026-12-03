@@ -115,8 +115,10 @@ test("승인은 대화 흐름에, 넘기기는 「할 일」 탭에 보이고, �
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(inFlow).toHaveCount(1);
 
-  await openTodo(page);
+  // 셈에 패널에만 있는 넘기기가 섞였으니 한 줄을 누르면 패널을 연다.
+  await summary.click();
   const todo = page.getByTestId("todo-tab-todo");
+  await expect(todo).toBeVisible();
   await expect(todo.getByTestId("handoff-card")).toHaveCount(1);
   // 패널에는 같은 승인 카드를 다시 그리지 않는다.
   await expect(todo.getByTestId("approval-card")).toHaveCount(0);
@@ -152,11 +154,11 @@ test("이 대화의 승인 알림으로 들어오면 패널을 열지 않고 대
   await routeTodo(page, conversationId, { handoffs: [], actions: [action(0)] });
   await page.goto(`/chat/${conversationId}?todo=open`);
 
-  await expect(
-    page.getByTestId("message-scroll").getByTestId("approval-card"),
-  ).toContainText("메모 쓰기");
+  const card = page.getByTestId("message-scroll").getByTestId("approval-card");
+  await expect(card).toContainText("메모 쓰기");
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  await expect(card).toBeInViewport();
 });
 
 test("기다리는 일이 없는 대화에 승인 알림으로 들어오면 대화만 연다", async ({

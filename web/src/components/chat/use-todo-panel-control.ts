@@ -23,6 +23,7 @@ export function useTodoPanelControl({
   ready,
   hasContent,
   entryContent,
+  onEntryInFlow,
   openTodo,
   setPanelTarget,
 }: {
@@ -31,6 +32,8 @@ export function useTodoPanelControl({
   hasContent: boolean;
   /** 알림 진입이 패널을 열 만한 것이 있는가. 이 대화의 승인은 대화 흐름에 보이므로 다른 대화에서 기다리는 것만 본다 */
   entryContent: boolean;
+  /** 알림 진입이 패널을 열지 않을 때 부른다. 대화 흐름의 승인 카드로 간다 */
+  onEntryInFlow?: () => void;
   openTodo: () => void;
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
 }): (tab: TodoTab) => void {
@@ -46,6 +49,8 @@ export function useTodoPanelControl({
   useEffect(() => {
     if (!entry || !ready) return;
     if (entryContent) openTodo();
+    // 이 대화의 승인 카드는 대화 흐름에 있다. 그린 뒤 그 카드로 간다.
+    else if (onEntryInFlow) window.requestAnimationFrame(onEntryInFlow);
     // 경로는 그대로라 대화 화면이 다시 만들어지지 않는다. 다른 검색어는 둔다.
     const rest = new URLSearchParams(searchParams.toString());
     rest.delete(TODO_ENTRY_PARAM);
@@ -57,6 +62,7 @@ export function useTodoPanelControl({
     elsewhereHandoff,
     ready,
     entryContent,
+    onEntryInFlow,
     openTodo,
     router,
     pathname,
