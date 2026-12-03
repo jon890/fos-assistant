@@ -156,6 +156,13 @@ def description_problems(declared: dict) -> list[str]:
             for word in DESCRIPTION_BANNED_WORDS if word in description]
 
 
+def tier_problems(declared: dict) -> list[str]:
+    """등급(`tier`)은 선언하면 `stable` 이나 `experimental` 이다. 대시보드는 그 밖의 값을 실험으로 읽지만 저장소 플러그인은 틀리지 않는다."""
+    if "tier" not in declared or declared["tier"] in ("stable", "experimental"):
+        return []
+    return ["tier 는 stable 이나 experimental 이다"]
+
+
 def repo_manifests(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
     """저장소 플러그인의 `assistant.json` 이다. `connector_dirs` 가 빼는 서비스 전용 모듈(커리어)의 선언도 든다."""
     return sorted([*connectors.glob("*/assistant.json"), *connectors.glob("*/plugin/assistant.json")])
@@ -195,6 +202,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     if declared.get("schema") != 2:
         problems.append("schema 가 2 가 아니다: %r" % declared.get("schema"))
     problems.extend(description_problems(declared))
+    problems.extend(tier_problems(declared))
 
     # 이 저장소의 플러그인은 카드의 아이콘과 링크를 갖춘다(ADR-20261008 connector-card).
     # manifest 검증은 틀린 칸을 예외 없이 None 으로 버리므로, 선언했는데 None 이면 여기서 위반으로 센다.
@@ -345,6 +353,7 @@ class ConnectorsContractTest(base.ConnectorGateCase):
         for path in manifests:
             with self.subTest(manifest=str(path.relative_to(REPO))):
                 self.assertEqual(description_problems(read_json(path)), [])
+                self.assertEqual(tier_problems(read_json(path)), [])
 
     def test_tool_names_do_not_repeat_across_connectors(self):
         self.assertEqual(cross_connector_problems(connector_dirs()), [])
@@ -494,6 +503,12 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
             with self.subTest(description=description):
                 problems = self.broken_copy(self.edit_declaration(lambda v: v.update(description=description)))
                 self.assert_reported(problems, "대표 설명에")
+
+    def test_unknown_tier_is_reported(self):
+        for tier in ("beta", "Stable", None, 1):
+            with self.subTest(tier=tier):
+                problems = self.broken_copy(self.edit_declaration(lambda v: v.update(tier=tier)))
+                self.assert_reported(problems, "tier 는")
 
     def test_tool_without_english_lead_is_reported(self):
         """새 플러그인의 설명이 영어 요지로 시작하지 않거나 도구 이름의 낱말이 없으면 위반이다."""
