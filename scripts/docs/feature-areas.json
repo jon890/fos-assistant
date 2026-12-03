@@ -16,6 +16,7 @@
     "dev-overview": "admin",
     "model-usage": "admin",
     "scenario-checks": "admin",
+    "shared-instructions": "admin",
     "agent-skill": "agent",
     "agent-team": "agent",
     "agent-tools": "agent",

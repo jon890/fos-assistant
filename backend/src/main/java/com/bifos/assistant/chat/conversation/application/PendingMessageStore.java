@@ -22,7 +22,9 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>JSON 은 {@code {"version":1,"held":false,"items":[{"id":1,"content":"글","createdAt":"ISO-8601"}]}} 이다. 빈 줄은 칸을
  * 비워 저장한다. 글에 steer 칸({@code messageId}, {@code steering})이 하나라도 차면 {@code version} 2 로 그 칸을 함께 쓰고,
- * 없으면 버전 1 그대로 쓴다. 그래서 steer 설정을 끈 동안 저장한 값은 앞 이미지도 읽는다(ADR-20261116 / run-steer). 바꾸는 일은 모두 {@link #change} 를 지나고, 대화 줄을 잠근 뒤 읽고 쓴다. 그래서 더하기, 취소, 멈춤, 보낸 글
+ * 없으면 버전 1 그대로 쓴다. 그래서 steer 설정을 끈 동안 저장한 값은 앞 이미지도 읽는다(ADR-20261116 / run-steer). 글이 메시지를 가리키면
+ * 그 글에 {@code replyMessageId} 칸을 버전을 올리지 않고 더한다(open-ask-cards 설계). 앞 이미지는 모르는 칸을 버리고 그 글을
+ * 평범한 글로 보낸다. 바꾸는 일은 모두 {@link #change} 를 지나고, 대화 줄을 잠근 뒤 읽고 쓴다. 그래서 더하기, 취소, 멈춤, 보낸 글
  * 빼기가 같은 대화에서 차례로 돌고 서버가 여럿이어도 서로의 변경을 덮지 않는다.
  *
  * <p>부르는 쪽의 트랜잭션이 있으면 그 안에서 바꾼다. 보낸 글을 빼는 것과 사용자 메시지 저장이 함께 남거나 함께 빠진다.
@@ -122,13 +124,14 @@ public class PendingMessageStore {
         boolean steer = queue.items().stream().anyMatch(item -> item.carried() || item.steering());
         if (!steer) {
             List<StoredItem> items = queue.items().stream()
-                .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString()))
+                .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId()))
                 .toList();
             return JSON.writeValueAsString(new Stored(VERSION, queue.held(), items));
         }
         List<StoredSteerItem> items = queue.items().stream()
             .map(item -> new StoredSteerItem(
-                item.id(), item.content(), item.createdAt().toString(), item.messageId(), item.steering() ? true : null))
+                item.id(), item.content(), item.createdAt().toString(), item.messageId(), item.steering() ? true : null,
+                item.replyMessageId()))
             .toList();
         return JSON.writeValueAsString(new StoredSteer(STEER_VERSION, queue.held(), items));
     }
@@ -165,7 +168,8 @@ public class PendingMessageStore {
                     item.content(),
                     Instant.parse(item.createdAt()),
                     stored.version() == STEER_VERSION ? item.messageId() : null,
-                    stored.version() == STEER_VERSION && Boolean.TRUE.equals(item.steering())))
+                    stored.version() == STEER_VERSION && Boolean.TRUE.equals(item.steering()),
+                    item.replyMessageId()))
                 .toList();
             return new PendingMessages(stored.held(), items);
         } catch (DateTimeParseException ex) {
@@ -178,16 +182,18 @@ public class PendingMessageStore {
     private record Stored(Integer version, Boolean held, List<StoredItem> items) {
     }
 
-    private record StoredItem(Long id, String content, String createdAt) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private record StoredItem(Long id, String content, String createdAt, Long replyMessageId) {
     }
 
-    /** 버전 2 의 모양이다. 버전 1 도 이 모양으로 읽고 새 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */
+    /** 버전 2 의 모양이다. 버전 1 도 이 모양으로 읽고 steer 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredSteer(Integer version, Boolean held, List<StoredSteerItem> items) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record StoredSteerItem(Long id, String content, String createdAt, Long messageId, Boolean steering) {
+    private record StoredSteerItem(
+        Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId) {
 
         boolean incomplete() {
             return id == null || content == null || createdAt == null;
