@@ -1,0 +1,67 @@
+{
+  "name": "pr2-choice-approval",
+  "description": "선택 카드를 상황별 모양과 빠른 답으로, 승인 단추 묶음을 같은 크기 두 단추와 행동 이름으로 바꾼다",
+  "pr_scope": "따뜻한 동반자 PR2. 선택 카드의 모양 판정과 카드 상태, 빠른 답, 승인과 확인 단추 묶음, 구매 요약, AskFormat 안내와 품질 묶음을 완성한다.",
+  "deferred": [
+    {
+      "what": "PR3 정리된 결과(REQ7, REQ8)",
+      "why": "에이전트 지시가 바뀌어 배포 뒤 품질 묶음으로 따로 확인한다(스펙 DECISION1)",
+      "after": "PR1 머지. 설계 design.md 의 PR3 행"
+    },
+    {
+      "what": "PR4 대화 화면(REQ9, REQ10, REQ11)",
+      "why": "스펙 범위 표의 별도 PR 이다(스펙 DECISION1)",
+      "after": "PR1 머지. 설계 design.md 의 PR4 행"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/chat/warm-companion/spec.md",
+  "design": "docs/features/chat/warm-companion/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ3",
+    "REQ4",
+    "REQ5",
+    "REQ6"
+  ],
+  "total_phases": 4,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ3"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ3",
+        "REQ4"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ3",
+        "REQ4",
+        "REQ5"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6"
+      ]
+    }
+  ]
+}
