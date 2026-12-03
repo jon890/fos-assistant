@@ -1,0 +1,55 @@
+{
+  "name": "pr5b",
+  "description": "셸 명령과 비밀값 꺼내기를 작업 기록에 남긴다",
+  "pr_scope": "도구 판정 질의에 셸 인자와 새 서명을 더하고, 셸 명령, 저장한 로그인 꺼내기, 플러그인 연결 값 꺼내기를 실행 전에 작업 기록에 남기며, 저장한 로그인 사용 기록의 90일 자르기를 없앤다.",
+  "deferred": [
+    {
+      "what": "PR5c: 작업 기록 조회 API 와 \"작업 기록\" 화면",
+      "why": "운영 코드 줄 수 상한으로 PR5 를 셋으로 나눴다(설계 PR5 표)",
+      "after": "머지: 이 PR"
+    },
+    {
+      "what": "옛 도구 판정 서명(v1) 수락 빼기",
+      "why": "전환 배포 동안 옛 fos-ctx 의 셸이 막히지 않게 한다(rule-66)",
+      "after": "배포: 운영에 새 fos-ctx 가 배포된 것을 확인한 뒤"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/agent/open-agent-tools/spec.md",
+  "design": "docs/features/agent/open-agent-tools/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ12",
+    "REQ13"
+  ],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ12"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ12"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ12",
+        "REQ13"
+      ]
+    }
+  ]
+}
