@@ -298,8 +298,8 @@ public class ConnectorBindingInstalls {
                 : scheduled ? ResyncOutcome.APPLY_SCHEDULED : ResyncOutcome.NOT_INSTALLED;
             // 값 교체는 바뀐 것이 없다는 답이면 반영을 기다릴 것이 없으니 지금 확인한다. 값 받기 주소나 중계 주소로 붙은 바인딩은 값이 바뀌어도
             // 정의가 그대로라 대시보드가 바뀐 것 없이 답한다. 여기서 끝내면 반영 예정도 없이 PENDING 으로 남는다
-            // (docs/features/platform/user-secret-store/design.md 의 REQ10).
-            boolean checkNow = attempt.checkInstallation() || attempt.replaceValues();
+            // (docs/features/platform/user-secret-store/design.md 의 REQ10). 시작할 때 남은 대기가 있었으면 확인하지 않고 그 대기를 둔다.
+            boolean checkNow = attempt.checkInstallation() || attempt.checkAfterReplace();
             if (!checkNow || restart || scheduled) {
                 return new ConnectorInstallResult(installed, outcome, null);
             }

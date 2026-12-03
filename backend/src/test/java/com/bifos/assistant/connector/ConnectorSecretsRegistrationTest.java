@@ -208,6 +208,46 @@ class ConnectorSecretsRegistrationTest {
 
 
     @Test
+    @DisplayName("재시작 대기인 바인딩은 값을 바꿔 다시 설치해 바뀐 것이 없다는 답을 받아도 확인하지 않고 재시작 대기로 남는다")
+    void replacingValuesKeepsRestartWait() {
+        CurrentUser user = user();
+        service.register(user, DEMO, Map.of("token", TOKEN));
+        Agent agent = agent(user);
+        ConnectorBinding waiting = ConnectorBinding.pending(agent, stored(user, DEMO), "demo", NOW);
+        waiting.installed(true, NOW);
+        long bindingId = bindings.save(waiting).id();
+
+        service.register(user, DEMO, Map.of("token", NEW_TOKEN));
+
+        ConnectorBinding binding = bindings.findById(bindingId).orElseThrow();
+        assertThat(binding.status()).isEqualTo(BindingStatus.PENDING);
+        assertThat(binding.restartRequired()).isTrue();
+        verify(connector, never()).probe(agent.hermesProfile(), "demo");
+    }
+
+
+    @Test
+    @DisplayName("반영 예정이 남은 바인딩은 값을 바꿔 다시 설치해 바뀐 것이 없다는 답을 받아도 확인하지 않고 그 예정을 둔다")
+    void replacingValuesKeepsScheduledApply() {
+        CurrentUser user = user();
+        service.register(user, DEMO, Map.of("token", TOKEN));
+        Agent agent = agent(user);
+        Instant due = Instant.parse("2099-01-01T00:00:00Z");
+        ConnectorBinding scheduled = ConnectorBinding.pending(agent, stored(user, DEMO), "demo", NOW);
+        scheduled.installed(false, NOW);
+        scheduled.scheduleApply(due);
+        long bindingId = bindings.save(scheduled).id();
+
+        service.register(user, DEMO, Map.of("token", NEW_TOKEN));
+
+        ConnectorBinding binding = bindings.findById(bindingId).orElseThrow();
+        assertThat(binding.status()).isEqualTo(BindingStatus.PENDING);
+        assertThat(binding.applyDueAt()).isEqualTo(due);
+        verify(connector, never()).probe(agent.hermesProfile(), "demo");
+    }
+
+
+    @Test
     @DisplayName("아직 옮기지 않은 연결을 다시 등록하면 붙은 바인딩을 값 받기 주소로 다시 설치하고, 남은 보관 파일은 옮기기 대상으로 둔다")
     void reregisteringLegacyConnectionReinstallsWithValuesUrl() {
         CurrentUser user = user();
