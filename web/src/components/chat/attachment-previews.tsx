@@ -72,7 +72,7 @@ export function AttachmentPreviews({
           )}
           <TooltipButton
             label={
-              isDocumentName(item.file.name) ? "문서 지우기" : "사진 지우기"
+              isDocumentName(item.file.name) ? "파일 지우기" : "사진 지우기"
             }
             variant="outline"
             size="icon-xs"

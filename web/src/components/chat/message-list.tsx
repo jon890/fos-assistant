@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
-import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AssistantRow, MessageBubble } from "./message-bubble";
 import type { Props } from "./message-list-types";
@@ -13,11 +12,12 @@ import { WaitingIndicator } from "./waiting-indicator";
 import { OutgoingMessageView } from "./outgoing-message";
 import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
-import { pagedVisibleTurns } from "./visible-turns";
+import { lastSavedAnswerIndex, pagedVisibleTurns } from "./visible-turns";
 import { isSteerTurn } from "./steer";
 import { tailTurns } from "@/lib/message-pages";
 import { usePageAnchors } from "./use-page-anchors";
 import { PageGap, PageTop } from "./page-gap";
+import { JumpToLatest } from "./jump-to-latest";
 import { GeneratedImages } from "./artifact/generated-images";
 import { unboundLiveImages, withLiveImages } from "./artifact/live-images";
 import { sameRowProps, useStableHandler } from "./row-memo";
@@ -96,6 +96,8 @@ export function MessageList({
   const reply = useStableHandler(onReply);
   const capturesChanged = useStableHandler(onMemoryCapturesChanged);
   const lastRegularId = visible.findLast((line) => !line.interjected)?.turn.id;
+  // 이 위치보다 앞의 답은 답하지 않은 선택 카드를 닫는다(`lastSavedAnswerIndex`)
+  const lastAnswerIndex = lastSavedAnswerIndex(visible);
   // 대기 말풍선은 행 말풍선으로 보이는 글을 빼고 목록 맨 끝에 그린다. 보통 보내기의 띄운 말풍선은 차례가 열린 뒤에 "읽음" 이 된다.
   const queuedItems = visibleQueued(queued?.items ?? [], rowPendingIds(turns));
   const marker = readMarkerTarget(
@@ -204,7 +206,10 @@ export function MessageList({
                     typeof turn.id === "string" &&
                     turn.id.startsWith("assistant-");
                   const isLastRegular = lastRegularId === turn.id;
-                  const nextTurn = visible[index + 1]?.turn;
+                  // 카드와 사용자 답 사이에 알림 줄(맡긴 결과 도착 같은 것)이 끼어도 답을 되찾게 알림 줄은 건너뛴다.
+                  const nextTurn = visible
+                    .slice(index + 1)
+                    .find((line) => line.turn.role !== "SYSTEM")?.turn;
                   return (
                     <Fragment key={turn.id}>
                       <MessageBubble
@@ -249,6 +254,9 @@ export function MessageList({
                           !isSteerTurn(nextTurn)
                             ? nextTurn.content
                             : undefined
+                        }
+                        superseded={
+                          turn.role === "ASSISTANT" && index < lastAnswerIndex
                         }
                         onOpenArtifact={openArtifact}
                         skillCommandChip={skillCommandChips}
@@ -375,18 +383,11 @@ export function MessageList({
           원래 메시지를 불러오지 못했어요
         </p>
       ) : null}
-      {anchors.hasNewMessage ? (
-        <button
-          type="button"
-          onClick={anchors.scrollToBottom}
-          className={cn(
-            "absolute bottom-3 left-1/2 -translate-x-1/2",
-            "rounded-full border border-border bg-background px-3 py-1.5 text-xs shadow",
-          )}
-        >
-          새 메시지
-        </button>
-      ) : null}
+      <JumpToLatest
+        hasNewMessage={anchors.hasNewMessage}
+        awayFromLatest={anchors.awayFromLatest}
+        onClick={anchors.scrollToBottom}
+      />
     </div>
   );
 }

@@ -27,6 +27,7 @@ from .connector_binding import (
 )
 
 from .connector_launch import _values_url_ok, _vault_revision
+from .connector_remote import _remote_relay_url_ok
 
 from .connector_manifest import (
     _connector_manifest,
@@ -101,7 +102,8 @@ from .sandbox import (
 
 
 # 바인딩 설치 요청의 `bind` 모양이다(`guard`, `cycle` 은 선택). 옛 Control Plane 은 `vault` 만 보낸다.
-BIND_SHAPES = ({"vault"}, {"vault", "values_url"}, {"vault", "values"})
+# `relay_url` 은 원격 플러그인을 Control Plane 중계로 붙이는 주소다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
+BIND_SHAPES = ({"vault"}, {"vault", "values_url"}, {"vault", "values"}, {"vault", "relay_url"})
 
 # 설치한 플러그인의 MCP 서버 probe 다. 서버 이름은 그 profile 의 소유 기록과 manifest 로 확인한다.
 PROBE_ROUTE_RE = re.compile(r"^/api/mcp/servers/([^/]+)/test$")
@@ -133,8 +135,9 @@ async def _connector_request(request):
                                         or not isinstance(bind["vault"], str) or not VAULT_ID_RE.match(bind["vault"])
                                         or bind.get("cycle", "off") != "off"
                                         or ("values_url" in bind and not _values_url_ok(bind["values_url"]))
+                                        or ("relay_url" in bind and not _remote_relay_url_ok(bind["relay_url"]))
                                         or ("values" in bind and not isinstance(bind["values"], dict))))):
-            return _rejected("profile, 알려진 plugin, enabled와 설치할 bind.vault(와 values_url 이나 values), bind.cycle, "
+            return _rejected("profile, 알려진 plugin, enabled와 설치할 bind.vault(와 values_url, values, relay_url 가운데 하나), bind.cycle, "
                              "sandbox_owner, owner_browser만 받는다")
         if isinstance(bind, dict) and "guard" in bind:
             try:
@@ -212,9 +215,10 @@ async def _connector_request(request):
             return JSONResponse({"profile": body["profile"], "connectors": connectors,
                                  "policy_hook": failure is None, "tool_guard": failure is None}, status_code=200)
         response = {key: body[key] for key in ("profile", "plugin", "enabled", "bind") if key in body}
-        if isinstance(response.get("bind"), dict) and "values" in response["bind"]:
-            # 원격 설치의 칸 값은 응답에 돌려주지 않는다(스펙 REQ8).
-            response["bind"] = {key: value for key, value in response["bind"].items() if key != "values"}
+        if isinstance(response.get("bind"), dict) and {"values", "relay_url"} & set(response["bind"]):
+            # 원격 설치의 칸 값과 중계 주소(끝 조각이 표식이다)는 응답에 돌려주지 않는다(스펙 REQ8).
+            response["bind"] = {key: value for key, value in response["bind"].items()
+                                if key not in ("values", "relay_url")}
         if body["enabled"] and "bind" in body:
             # 붙이는 요청 안에서 보관 파일을 읽는다. 보관 파일 쓰기와 같은 잠금 안이라 그 사이에 바뀌지 않는다.
             # 파일을 읽는 동안 이벤트 루프를 막지 않는다.
@@ -247,12 +251,21 @@ async def _connector_request(request):
             stage = "vault"
             remote = manifest["transport"] == "http"
             values_url = body["bind"].get("values_url")
+            relay_url = body["bind"].get("relay_url")
             revision = None
             # 새 Control Plane 은 로컬 플러그인에 값 받기 주소를, 원격 플러그인에 값을 보낸다. 값은 보관 파일에서 읽지 않는다
             # (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」). 옛 요청은 보관 파일을 읽는다.
             if values_url is not None:
                 if remote:
                     return _rejected("원격 플러그인은 values_url 로 설치하지 않는다")
+                values = {}
+            elif relay_url is not None:
+                # 값은 Hermes 쪽에 두지 않는다. Control Plane 중계가 주인의 도구 호출에만 헤더 값을 넣는다.
+                # 칸이 없는 원격 플러그인은 지킬 값이 없어 중계하지 않는다(설계 「값 표식」 의 발급 조건).
+                if not remote:
+                    return _rejected("로컬 플러그인은 relay_url 로 설치하지 않는다")
+                if not manifest["fields"]:
+                    return _rejected("칸이 없는 원격 플러그인은 relay_url 로 설치하지 않는다")
                 values = {}
             else:
                 if "values" in body["bind"]:
@@ -294,6 +307,7 @@ async def _connector_request(request):
                                              body["bind"]["vault"], values, owner_attachments, owner_output,
                                              body.get("owner_browser"), body["bind"].get("guard"), revision,
                                              cycle_off=body["bind"].get("cycle") == "off", values_url=values_url,
+                                             relay_url=relay_url,
                                              sandbox_owner=owner)
             if manifest.get("execution_guard") is not None:
                 installed = _connector_state(json.loads((profile_dir / CONNECTOR_STATE).read_text(encoding="utf-8")))
