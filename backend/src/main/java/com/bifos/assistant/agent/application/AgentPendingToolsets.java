@@ -25,10 +25,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 기본 비서에 켜 주기로 했지만 아직 켜지 못한 기본 도구를 요청 밖에서 다시 켠다(ADR-20261119 / image-gen-defaults).
+ * 켜 주기로 했지만 아직 켜지 못한 기본 도구를 요청 밖에서 다시 켠다(ADR-20261119 / image-gen-defaults, ADR-20261203 / open-tool-tiers).
  *
- * <p>기다리는 이름은 {@code agent.pending_default_toolsets} 에 있다. 이미 있던 기본 비서는 마이그레이션이 한 번, 새 기본 비서는
- * 첫 로그인이 적는다. 켜졌거나 관리자가 그 도구를 끄면 비운다. 비운 뒤에는 배포와 재시작이 다시 켜지 않는다.
+ * <p>기다리는 이름은 {@code agent.pending_default_toolsets} 에 있다. 이미 있던 에이전트는 마이그레이션이 한 번, 새 기본 비서는
+ * 첫 로그인이 적는다. 켜졌거나 주인이나 관리자가 그 도구를 끄면 비운다. 비운 뒤에는 배포와 재시작이 다시 켜지 않는다.
+ * 비밀값을 요청하는 올린 스킬이 있으면 셸 계열 이름만 알리지 않고 비운다.
  *
  * <p>실행 공간 정책에 profile 을 등록하는 일은 Control Plane 이 하지 못한다. 그 단계가 남으면 주인 그룹의 관리자에게 알림을 한 번
  * 남기고, 등록이 끝난 뒤의 차례에 스스로 켠다. 에이전트 하나는 행을 잠근 한 트랜잭션 안에서 본다. 사람의 도구 저장과 겹치지 않게
@@ -127,7 +128,7 @@ public class AgentPendingToolsets {
     /**
      * 사람이 도구를 저장한 뒤에 부른다. 켜진 이름과 관리자가 끈 이름을 기다리는 목록에서 뺀다(스펙 generated-image DECISION23).
      *
-     * <p>기다리는 도구는 관리자 등급이라 켜짐이 바뀌었으면 관리자가 정한 것이다. 꺼진 채 그대로인 이름은 계속 기다린다.
+     * <p>켜짐이 바뀌었으면 그 도구를 바꿀 수 있는 주인이나 관리자가 정한 것이다. 꺼진 채 그대로인 이름은 계속 기다린다.
      *
      * @param before 저장 전에 켜져 있던 도구
      * @param after 저장 뒤에 켜진 도구
@@ -170,7 +171,21 @@ public class AgentPendingToolsets {
                 resolveNotices(agent);
             }
             case SANDBOX_UNAVAILABLE -> notice(agent, names, Cause.SANDBOX);
-            case SKILL_REQUESTS_SECRETS -> notice(agent, names, Cause.SKILL);
+            case SKILL_REQUESTS_SECRETS -> skipShell(agent, names);
+        }
+    }
+
+
+    /**
+     * 비밀값 요청 스킬이 있는 에이전트의 셸 계열을 알리지 않고 더 기다리지 않는다(스펙 open-agent-tools REQ8). 남은 이름은 다음
+     * 차례에 켠다.
+     */
+    private void skipShell(Agent agent, List<String> names) {
+        List<String> remaining = names.stream().filter(name -> !AgentToolPolicy.isShellToolset(name)).toList();
+        log.info("비밀값 요청 스킬이 있어 기다리던 셸 계열을 켜지 않는다 agent={} remaining={}", agent.code(), remaining);
+        agents.writePendingDefaultToolsets(agent.id(), remaining.isEmpty() ? null : String.join(",", remaining));
+        if (remaining.isEmpty()) {
+            resolveNotices(agent);
         }
     }
 
@@ -194,7 +209,7 @@ public class AgentPendingToolsets {
         if (owner == null || owner.evaluation()) {
             return;
         }
-        String body = owner.displayName() + " 님의 기본 비서에 " + labels(names) + " 를 켜지 못했어요. " + cause.reason;
+        String body = owner.displayName() + " 님의 「" + agent.name() + "」 에 " + labels(names) + " 를 켜지 못했어요. " + cause.reason;
         for (AppUser admin : admins(owner)) {
             notifications.notifyOnce(
                 admin.id(), NotificationKind.DEFAULT_TOOLS_PENDING, TITLE, body, null, source(agent, cause));
@@ -238,14 +253,24 @@ public class AgentPendingToolsets {
 
     private static String labels(List<String> names) {
         return names.stream()
-            .map(name -> AgentToolPolicy.IMAGE_GEN.equals(name) ? "「그림 만들기」" : "「" + name + "」")
+            .map(name -> "「" + LABELS.getOrDefault(name, name) + "」")
             .collect(Collectors.joining(", "));
     }
+
+
+    /** 알림에 보이는 도구 이름이다. 화면의 도구 이름과 맞춘다. */
+    private static final Map<String, String> LABELS = Map.of(
+        AgentToolPolicy.TERMINAL, "명령 실행",
+        AgentToolPolicy.FILE, "파일",
+        AgentToolPolicy.CODE_EXECUTION, "코드 실행",
+        AgentToolPolicy.IMAGE_GEN, "그림 만들기",
+        AgentToolPolicy.VIDEO_GEN, "동영상 만들기");
 
 
     /** 켜지 못한 까닭과 관리자에게 보일 글이다. 이름은 알림의 원인 식별자에 들어가므로 바꾸지 않는다. */
     private enum Cause {
         SANDBOX("실행 공간이 아직 준비되지 않았어요. 운영에서 그 profile 을 실행 공간 정책에 등록하면 스스로 켜요."),
+        /** 더는 남기지 않는다. 배포 전에 남긴 알림을 읽음으로 바꾸려고 이름을 둔다. */
         SKILL("비밀값을 요청하는 올린 스킬이 있어요. 그 스킬을 지우면 스스로 켜요."),
         FAILED("Hermes 가 도구 설정을 받지 않았어요. Hermes 와 대시보드 plugin 의 상태를 확인해 주세요. 계속 다시 시도해요.");
 

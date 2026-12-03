@@ -299,6 +299,39 @@ class AgentPendingToolsetsTest {
     }
 
 
+    @Test
+    @DisplayName("PR1 배포 마이그레이션은 비공개 에이전트에 새로 내려온 도구를 기존 기다림과 합쳐 넣고, 그룹 공개와 지운 에이전트는 두지 않는다")
+    void openToolsBackfillMergesIntoPrivateAgentsOnly() throws IOException {
+        Agent group = agents.save(Agent.of(
+            PROFILE + "-group", "그룹", PROFILE + "-group", "http://listener.test/p/" + PROFILE + "-group",
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, owner.id()));
+        Agent deleted = agents.save(Agent.of(
+            PROFILE + "-gone", "지움", PROFILE + "-gone", "http://listener.test/p/" + PROFILE + "-gone",
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+        jdbc.update("UPDATE agent SET deleted_at = ? WHERE id = ?", Timestamp.from(Instant.parse("2026-12-01T00:00:00Z")),
+            deleted.id());
+        jdbc.update("UPDATE agent SET pending_default_toolsets = 'image_gen,web' WHERE id = ?", agent.id());
+        String sql = new ClassPathResource("db/migration/V20261201234826__agent_pending_open_toolsets_backfill.sql")
+            .getContentAsString(StandardCharsets.UTF_8)
+            .lines()
+            .filter(line -> !line.startsWith("--"))
+            .collect(Collectors.joining("\n"))
+            .replace(";", "");
+
+        jdbc.update(sql);
+
+        assertThat(waiting()).containsExactly("image_gen", "web", "terminal", "file", "code_execution", "video_gen");
+        assertThat(agents.findById(group.id()).orElseThrow().pendingToolsets()).isEmpty();
+        assertThat(agents.findById(deleted.id()).orElseThrow().pendingToolsets()).isEmpty();
+        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL WHERE id = ?", agent.id());
+        jdbc.update(sql);
+        assertThat(waiting()).as("빈 칸이면 다섯 도구만 들어간다")
+            .containsExactly("terminal", "file", "code_execution", "image_gen", "video_gen");
+        jdbc.update("DELETE FROM agent WHERE id IN (?, ?)", group.id(), deleted.id());
+        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL");
+    }
+
+
     private List<String> waiting() {
         return agents.findById(agent.id()).orElseThrow().pendingToolsets();
     }
