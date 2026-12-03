@@ -13,6 +13,14 @@ import {
   type TradeTool,
 } from "./trading-body.ts";
 
+const NORMALIZED_LABELS = {
+  symbol: "종목 변경",
+  timeInForce: "주문 유효 시간 변경",
+  quantity: "수량 변경",
+  orderAmount: "주문 금액 변경",
+  price: "가격 변경",
+};
+
 export const orderPath = (id: string) =>
   `/api/v1/orders/${encodeURIComponent(id)}`;
 
@@ -45,11 +53,11 @@ export async function prepareTrade(
   const input: Args = { ...raw };
   if (input.confirmHighValueOrder !== true) delete input.confirmHighValueOrder;
   const normalization: Array<{
-    field: string;
+    field: keyof typeof NORMALIZED_LABELS;
     before: string | null;
     after: string;
   }> = [];
-  const normalize = (field: string, after: string) => {
+  const normalize = (field: keyof typeof NORMALIZED_LABELS, after: string) => {
     if (input[field] !== after)
       normalization.push({ field, before: input[field] ?? null, after });
     input[field] = after;
@@ -58,7 +66,7 @@ export async function prepareTrade(
     normalize("symbol", input.symbol.toUpperCase());
     normalize("timeInForce", input.timeInForce ?? "DAY");
   }
-  for (const field of ["quantity", "orderAmount", "price"])
+  for (const field of ["quantity", "orderAmount", "price"] as const)
     if (Object.hasOwn(input, field))
       normalize(field, canonicalDecimal(input[field]));
 
@@ -174,6 +182,9 @@ export async function prepareTrade(
   }
   addRow("원주문 상태", originalDisplay?.status ?? null);
   addRow("체결 수량", originalDisplay?.filledQuantity ?? null);
+  for (const { field, before, after } of normalization) {
+    addRow(NORMALIZED_LABELS[field], `${before ?? "입력 생략"} → ${after}`);
+  }
   const notices =
     input.confirmHighValueOrder === true
       ? [

@@ -142,6 +142,14 @@ for (const name of [
           { field: "quantity", before: "002", after: "2" },
           { field: "price", before: "0012.3400", after: "12.34" },
         ]);
+        expect(summary.display.rows).toEqual(
+          expect.arrayContaining([
+            { label: "종목 변경", value: "abc → ABC" },
+            { label: "주문 유효 시간 변경", value: "입력 생략 → DAY" },
+            { label: "수량 변경", value: "002 → 2" },
+            { label: "가격 변경", value: "0012.3400 → 12.34" },
+          ]),
+        );
       } else
         expect(args.expected_order.execution).toEqual({ filledQuantity: "0" });
       const path =
