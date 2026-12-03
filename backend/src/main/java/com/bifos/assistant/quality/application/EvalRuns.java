@@ -82,11 +82,16 @@ class EvalRuns {
     }
 
 
-    /** 문항 결과를 적는다. 같은 문항의 앞 줄(시작 때 적은 줄)을 바꾼다. */
-    @Transactional
+    /**
+     * 문항 결과를 적는다. 같은 문항의 앞 줄(시작 때 적은 줄)을 바꾼다. 마감으로 줄을 끝내는 쪽과 덮어쓰지 않게 공통 시작 잠금 안에서 적는다(rule-68). 줄이 이미
+     * 끝났으면 {@code IllegalStateException} 이고 실행기가 멈춘다.
+     */
     public void record(Long runId, ItemResult item, int modelCalls) {
-        QualityRun run = runs.findById(runId).orElseThrow();
-        run.recordEval(run.evalResult().withItem(item), modelCalls);
+        slot.underLock(() -> {
+            QualityRun run = runs.findById(runId).orElseThrow();
+            run.recordEval(run.evalResult().withItem(item), modelCalls);
+            return null;
+        });
     }
 
 

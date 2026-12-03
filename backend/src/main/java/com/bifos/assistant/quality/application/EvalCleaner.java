@@ -10,6 +10,7 @@ import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
@@ -54,6 +55,7 @@ class EvalCleaner {
     private final ArtifactVaultService vault;
     private final DeployCheckCleaner deployCheckCleaner;
     private final EvalRuns evalRuns;
+    private final ScenarioRuns scenarioRuns;
     private final QualityRunSlot slot;
     private final QualityRunRepository runs;
     private final EvaluationUserService evaluationUsers;
@@ -184,6 +186,30 @@ class EvalCleaner {
                 log.warn("끝난 평가를 다시 비우지 못했다 runId={}", runId, ex);
             }
         }
+        recleanScenarios();
+    }
+
+
+    /** 비우기가 끝나지 않은 끝난 시나리오 줄의 대화를 대화 번호로 다시 비운다. 다 비우면 비우기 끝남을 적고 슬롯을 놓는다. */
+    private void recleanScenarios() {
+        for (Long runId : scenarioRuns.uncleaned()) {
+            try {
+                QualityRun run = runs.findById(runId).orElseThrow();
+                Optional<AppUser> evaluation = evaluationUsers.find(run.groupId());
+                boolean all = true;
+                if (evaluation.isPresent()) {
+                    CurrentUser user = EvaluationUserService.asCurrentUser(evaluation.get());
+                    for (Long conversationId : run.scenarioResult().conversationIds()) {
+                        all &= cleanQuestion(user, conversationId, run.startedAt(), run.finishedAt());
+                    }
+                }
+                if (all) {
+                    scenarioRuns.markCleaned(runId);
+                }
+            } catch (RuntimeException ex) {
+                log.warn("끝난 시나리오를 다시 비우지 못했다 runId={}", runId, ex);
+            }
+        }
     }
 
 
@@ -196,7 +222,7 @@ class EvalCleaner {
 
 
     /**
-     * 하루 한 번 비우기가 끝나지 않은 평가를 다시 비우고, 그래도 정리 기한이 지나 실행 슬롯을 쥔 줄은 격리한다. 보관 기간이 지난 실패·남긴 문항의 대화를 지운 뒤
+     * 하루 한 번 비우기가 끝나지 않은 평가와 시나리오를 다시 비우고, 그래도 정리 기한이 지나 실행 슬롯을 쥔 줄은 격리한다. 보관 기간이 지난 실패·남긴 문항의 대화를 지운 뒤
      * 링크를 비운다. 줄과 숫자는 남는다.
      */
     @Scheduled(cron = "${assistant.quality.cleanup-cron}")
@@ -223,6 +249,26 @@ class EvalCleaner {
                 }
                 evalRuns.dropLinks(run.id(), removed);
             }
+            for (QualityRun run : runs.findByKindAndStatusAndStartedAtBefore(QualityRunKind.SCENARIO, status, before)) {
+                Set<UUID> conversations = new HashSet<>();
+                run.scenarioResult().steps().stream().map(StepResult::conversationPublicId).filter(Objects::nonNull).forEach(conversations::add);
+                if (!conversations.isEmpty()) {
+                    scenarioRuns.dropLinks(run.id(), drop(run.groupId(), conversations));
+                }
+            }
         }
+    }
+
+
+    /** 평가 사용자의 대화를 지운다. 지웠거나 평가 사용자가 없어 이미 없는 대화의 공개 식별자를 낸다. */
+    private Set<UUID> drop(Long groupId, Set<UUID> conversations) {
+        Optional<AppUser> evaluation = evaluationUsers.find(groupId);
+        if (evaluation.isEmpty()) {
+            return conversations;
+        }
+        CurrentUser user = EvaluationUserService.asCurrentUser(evaluation.get());
+        Set<UUID> removed = new HashSet<>();
+        conversations.stream().filter(publicId -> deployCheckCleaner.dropConversation(user, publicId)).forEach(removed::add);
+        return removed;
     }
 }
