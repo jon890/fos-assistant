@@ -30,6 +30,14 @@ type Options = {
 /** 화면 맨 위에 걸친 메시지와 스크롤 상자 위쪽에서 그 메시지까지의 거리다. */
 type Anchor = { id: string; offset: number };
 
+/** 맨 아래에서 화면 높이보다 더 위에 있는가. 이만큼 위로 올려 읽으면 「최근 대화로」 단추를 보인다. */
+function farFromBottom(element: HTMLElement): boolean {
+  return (
+    element.scrollHeight - element.scrollTop - element.clientHeight >
+    element.clientHeight
+  );
+}
+
 /** 감시 요소의 `data-page-edge` 값을 커서로 읽는다. */
 function cursorOf(value: string | undefined): EdgeCursor | null {
   const match = /^(before|after):(\d+)$/.exec(value ?? "");
@@ -40,7 +48,7 @@ function cursorOf(value: string | undefined): EdgeCursor | null {
 }
 
 /**
- * 메시지 목록의 스크롤을 맡는다. 맨 아래 따라가기와 「새 메시지」 단추, 앞에 붙이거나 구간을 채운 뒤 읽던 위치 유지,
+ * 메시지 목록의 스크롤을 맡는다. 맨 아래 따라가기와 「새 메시지」, 「최근 대화로」 단추, 앞에 붙이거나 구간을 채운 뒤 읽던 위치 유지,
  * 맨 위와 빈 구간 끝의 감시 요소, 그린 뒤 원문으로 옮기기다(chat-paging 설계 「스크롤」).
  *
  * <p>위치는 직접 맞춘다. iOS Safari 가 `overflow-anchor` 를 지원하지 않는다. 화면 맨 위에 걸친 메시지의 거리를
@@ -62,11 +70,16 @@ export function usePageAnchors({
   const shouldFollow = useRef(true);
   const anchor = useRef<Anchor | null>(null);
   const [hasNewMessage, setHasNewMessage] = useState(false);
-  // 대화가 바뀌면 그리는 중에 「새 메시지」 표시를 지운다.
+  // 위로 올려 읽는 중이다. 새 메시지가 없어도 「최근 대화로」 단추를 보인다. 맨 아래 근처로 돌아오면 끈다.
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+  // 직전 스크롤 위치다. 위로 올린 스크롤만 단추를 켠다. 맨 아래로 부드럽게 내려가는 동안 다시 켜지지 않게 한다.
+  const lastTop = useRef(0);
+  // 대화가 바뀌면 그리는 중에 「새 메시지」, 「최근 대화로」 표시를 지운다.
   const [seenConversationId, setSeenConversationId] = useState(conversationId);
   if (seenConversationId !== conversationId) {
     setSeenConversationId(conversationId);
     setHasNewMessage(false);
+    setAwayFromLatest(false);
   }
 
   const remember = () => {
@@ -178,9 +191,15 @@ export function usePageAnchors({
   return {
     hasNewMessage,
     setHasNewMessage,
+    awayFromLatest,
     onScroll: (element: HTMLDivElement) => {
       shouldFollow.current = nearBottom(element);
-      if (shouldFollow.current) setHasNewMessage(false);
+      if (shouldFollow.current) {
+        setHasNewMessage(false);
+        setAwayFromLatest(false);
+      } else if (element.scrollTop < lastTop.current && farFromBottom(element))
+        setAwayFromLatest(true);
+      lastTop.current = element.scrollTop;
       remember();
     },
     scrollToBottom: () => {
@@ -194,6 +213,7 @@ export function usePageAnchors({
           : "smooth",
       });
       setHasNewMessage(false);
+      setAwayFromLatest(false);
     },
   };
 }
