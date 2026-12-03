@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -152,8 +153,9 @@ class AgentMemorySettingTest {
         assertThat(view.ownerName()).isEqualTo("사용자A");
         assertThat(view.collections())
             .extracting(AgentMemoryCollectionView::key)
-            .as("그룹의 collection 목록 순서로 받지 않는 collection 까지 낸다")
-            .containsExactlyElementsOf(MemoryCollection.DEFAULT_KEYS);
+            .as("그룹의 collection 목록 순서로 받지 않는 collection 까지 내고 끝에 개인 지식이 붙는다")
+            .containsExactlyElementsOf(Stream.concat(
+                MemoryCollection.DEFAULT_KEYS.stream(), Stream.of(MemoryCollection.KNOWLEDGE.key())).toList());
         assertThat(collection(view, "career"))
             .extracting(
                 AgentMemoryCollectionView::displayName,

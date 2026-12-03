@@ -243,7 +243,7 @@ public class HermesRunEventStream {
         if (toolName != null
             && (toolName.contains(WithheldToolContent.FOLLOW_UP_TOOL_MARK)
                 || toolName.endsWith(WithheldToolContent.MEMORY_SEARCH_TOOL_SUFFIX)
-                || toolName.endsWith(WithheldToolContent.MEMORY_REMEMBER_TOOL_SUFFIX))) {
+                || WithheldToolContent.remembers(toolName))) {
             // 시작의 preview 에 할 일 제목이나 기억할 사실이 실린다. 관리자가 실행 기록에서 남의 글을 읽지 못하게
             // 시작과 끝 모두 남기지 않는다
             detail = null;
