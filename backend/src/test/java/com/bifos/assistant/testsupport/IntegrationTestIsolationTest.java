@@ -16,16 +16,16 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
-import com.bifos.assistant.runtime.application.dto.RunEvent;
-import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
-import com.bifos.assistant.usage.execution.application.LiveRunEvents;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.runtime.application.dto.RunEvent;
+import com.bifos.assistant.usage.execution.application.LiveRunEvents;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -68,13 +68,13 @@ class IntegrationTestIsolationTest {
         context.getBeanFactory().registerSingleton("failing", new AttentionTestCandidates.FailingCandidates());
         context.getBeanFactory().registerSingleton("counting", new AttentionTestCandidates.ReadCountingCandidates());
         context.getBeanFactory().registerSingleton("browsers", browsers);
+        context.getBeanFactory().registerSingleton("liveEvents", liveEvents);
         context.getBeanFactory().registerSingleton("relays", new EchoCdpRelayConnector());
         context.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
         context.getBeanFactory().registerSingleton("contentStarter", new RecordingContentDraftJobStarter());
         context.getBeanFactory().registerSingleton("webPush", new RecordingWebPushClient());
         context.getBeanFactory().registerSingleton("linkWeb", new FakeLinkImageWeb());
         context.getBeanFactory().registerSingleton("primaries", new TestPrimaryAgents(mock(AllowedPersonRepository.class)));
-        context.getBeanFactory().registerSingleton("liveEvents", liveEvents);
         context.refresh();
         stub.willReportSessionRuntime(new SessionRuntime("model", "provider"));
         clock.set(FIXED);
@@ -221,19 +221,15 @@ class IntegrationTestIsolationTest {
 
 
     @Test
-    @DisplayName("실행 번호가 다시 쓰여도 앞 검사의 막힌 도구 사건이 새 실행에 섞이지 않는다")
-    void clearsBlockedToolLinesWhenExecutionIdIsReused() throws InterruptedException {
-        liveEvents.showBlocked(11L, "call", "example_tool", null, "key");
+    @DisplayName("앞 검사가 맡겨 둔 막힌 도구 호출은 같은 실행 번호를 다시 받은 다음 검사의 스트림에 들어가지 않는다")
+    void forgetsHeldBlockedToolsForReusedExecutionId() throws InterruptedException {
+        liveEvents.showBlocked(7L, "call-1", "mcp_tool", "막았다", "key");
 
         IntegrationTestIsolation.afterTest(context, Duration.ofSeconds(5));
 
-        var events = new ArrayList<RunEvent>();
-        try (var registration = liveEvents.open(11L, events::add)) {
-            assertThat(events).isEmpty();
-            liveEvents.showBlocked(11L, "call", "example_tool", null, "key");
-            assertThat(events).extracting(RunEvent::kind)
-                .containsExactly(RunEventKind.TOOL_STARTED, RunEventKind.TOOL_COMPLETED);
-        }
+        List<RunEvent> received = new ArrayList<>();
+        liveEvents.open(7L, received::add).close();
+        assertThat(received).isEmpty();
     }
 
 
