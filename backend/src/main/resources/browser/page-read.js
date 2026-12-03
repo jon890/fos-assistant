@@ -69,11 +69,7 @@
     return clip(el.innerText || el.getAttribute("title") || el.getAttribute("alt"));
   };
   // 서버가 배포하는 금융 도메인 목록이다. 모델이 도구 인자로 바꿀 수 없다.
-  const FINANCIAL_DOMAINS = [
-    "tossinvest.com", "miraeasset.com", "miraeasset.co.kr", "samsungpop.com", "kiwoom.com", "truefriend.com",
-    "kbstar.com", "shinhan.com", "wooribank.com", "kebhana.com", "banking.nonghyup.com",
-    "tosspayments.com", "inicis.com", "kcp.co.kr", "nicepay.co.kr",
-  ];
+  const FINANCIAL_DOMAINS = __FINANCIAL_DOMAINS__;
   const financialHost = (host) => {
     const normalized = host.toLowerCase().replace(/\.$/, "");
     return FINANCIAL_DOMAINS.some((domain) => normalized === domain || normalized.endsWith("." + domain));

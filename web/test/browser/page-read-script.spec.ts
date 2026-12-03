@@ -11,6 +11,7 @@ const SOURCE = readFileSync(
   join(import.meta.dirname, "../../../backend/src/main/resources/browser/page-read.js"),
   "utf8",
 )
+  .replace("__FINANCIAL_DOMAINS__", readFileSync(new URL("../../../backend/src/main/resources/browser/financial-domains.json", import.meta.url), "utf8"))
   .replace("__MAX_TEXT__", "20000")
   .replace("__MAX_ELEMENTS__", "150")
   .replace("__MAX_HUMAN_EXTRA__", "30")

@@ -105,3 +105,7 @@ node scripts/dev/check-local.ts --fast
 | `backend/src/main/java/com/bifos/assistant/connector/action/domain/ConnectorAction.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserToolAccess.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/proactive/check/application/BrowserStartPolicy.java` | 수정 |
+| `backend/src/main/resources/browser/financial-domains.json` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/browser/application/PageReadScript.java` | 수정 |
+| `docs/code-rules/rule-65.md` | 수정 |
+| `test/repo/connector-neutral.test.ts` | 수정 |
