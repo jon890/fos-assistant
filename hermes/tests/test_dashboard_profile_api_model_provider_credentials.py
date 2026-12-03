@@ -191,6 +191,25 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertEqual(self.delete().body["changed"], False)
         self.assertEqual(self.delete(profile="nobody").body["changed"], False)
 
+    def test_delete_works_after_the_declaration_is_gone(self):
+        self.put()
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        empty = pathlib.Path(self.tmp.name).resolve() / "no-declarations"
+
+        with mock.patch.object(module, "DECLARATION_ROOT", empty):
+            self.assertEqual(self.put().status_code, 404)
+            response = self.delete()
+            self.assertEqual(self.delete(profile="bob-missing").body["changed"], False)
+            other = {"profile": "alice", "provider": "never-written"}
+            self.assertEqual(self.request(PATH, "DELETE", token="valid", body=other, full_response=True).body["changed"],
+                             False)
+
+        self.assertEqual(response.body["changed"], True)
+        self.assertEqual(self.env(), "OTHER_SETTING=kept\n")
+        self.assertFalse(self.plugin_dir().exists())
+        self.assertNotIn("providers", self.profile_config())
+        self.assertFalse(list(self.home.glob(".fos-model-provider-*")))
+
     def test_token_never_appears_in_answers_or_logs(self):
         with self.assertLogs("profile_api_route_test", level="DEBUG") as logs:
             import logging

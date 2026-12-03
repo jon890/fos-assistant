@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import os
 import pathlib
 import re
@@ -28,7 +29,7 @@ from .common import (
     _rejected,
     logger,
 )
-from .model_providers import DECLARATION_ROOT, PLUGIN_ROOT_ENV, _load_declarations
+from .model_providers import DECLARATION_ID_RE, DECLARATION_ROOT, PLUGIN_ROOT_ENV, _load_declarations
 
 CREDENTIAL_PATH = "/api/model-provider-credentials"
 CREDENTIAL_ROUTES = frozenset({(CREDENTIAL_PATH, "PUT"), (CREDENTIAL_PATH, "DELETE")})
@@ -40,8 +41,26 @@ PROVIDER_READS_TOKEN = "PROVIDER_READS_TOKEN"
 IMAGE_NOT_NATIVE = "IMAGE_NOT_NATIVE"
 
 
-def _revision_marker(home: pathlib.Path, declaration: dict) -> pathlib.Path:
-    return home / (".fos-model-provider-%s.revision" % declaration["id"])
+def _revision_marker(home: pathlib.Path, provider: str) -> pathlib.Path:
+    return home / (".fos-model-provider-%s.json" % provider)
+
+
+def _marker_value(declaration: dict, revision: str) -> bytes:
+    """표식 파일의 글이다. 번호와, 선언이 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸만 담는다. 비밀은 없다."""
+    kept = {"id": declaration["id"], "hermesProvider": declaration["hermesProvider"], "plugin": declaration["plugin"],
+            "credential": {"env": declaration["credential"]["env"]}, "pluginSettings": declaration["pluginSettings"],
+            "models": [{"id": model["id"]} for model in declaration["models"]]}
+    return json.dumps({"revision": revision, "declaration": kept}, ensure_ascii=False, sort_keys=True).encode()
+
+
+def _marked_declaration(home: pathlib.Path, provider: str):
+    """표식 파일에 남긴 선언이다. 없거나 읽지 못하면 None 이다."""
+    try:
+        value = json.loads(_revision_marker(home, provider).read_text(encoding="utf-8"))
+        declaration = value["declaration"]
+        return declaration if isinstance(declaration, dict) and declaration.get("id") == provider else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def _plugin_target(home: pathlib.Path, declaration: dict) -> pathlib.Path:
@@ -235,21 +254,26 @@ def _put(profile: str, declaration: dict, value: str, revision: str):
         changed = True
     # 토큰 원문이 든 파일이다. 이전 권한이 넓었어도 주인만 읽게 좁힌다.
     os.chmod(env_path, 0o600)
-    marker = _revision_marker(home, declaration)
-    if not marker.is_file() or marker.read_text(encoding="utf-8") != revision:
+    marker = _revision_marker(home, declaration["id"])
+    expected = _marker_value(declaration, revision)
+    if not marker.is_file() or marker.read_bytes() != expected:
         # 표식은 마지막에 쓴다. 표식이 맞으면 앞의 셋도 그 번호의 값이다.
-        _atomic_private_write(marker, revision.encode())
+        _atomic_private_write(marker, expected)
         changed = True
     return _answer(changed)
 
 
-def _delete(profile: str, declaration: dict):
+def _delete(profile: str, provider: str, declaration):
     home, _ = _home(profile)
     if home is None:
         # 없는 profile 과 관리 표식이 없는 profile 에는 쓰기가 쓴 적이 없다. 지울 것이 없으므로 성공으로 답한다.
         return _answer(False)
+    # 선언이 묶음에서 사라졌으면 쓸 때 표식에 남긴 선언으로 지운다. 표식도 없으면 이 profile 에 쓴 적이 없다.
+    declaration = declaration or _marked_declaration(home, provider)
+    if declaration is None:
+        return _answer(False)
     changed = False
-    marker = _revision_marker(home, declaration)
+    marker = _revision_marker(home, provider)
     if marker.is_file():
         # 표식을 먼저 지운다. 중간에 멈추면 다음 쓰기가 같은 번호여도 다시 쓴다.
         marker.unlink()
@@ -292,8 +316,10 @@ async def _model_provider_credential_request(request, lock):
     rejected = _profile_rejection(body["profile"], request)
     if rejected is not None:
         return rejected
+    if not isinstance(body["provider"], str) or not DECLARATION_ID_RE.fullmatch(body["provider"]):
+        return _rejected("provider 가 올바르지 않다")
     declaration = _declaration(body["provider"])
-    if declaration is None:
+    if declaration is None and method == "PUT":
         return _rejected("없는 provider 선언이다", 404)
     if method == "PUT":
         value, revision = body["value"], body["revision"]
@@ -306,7 +332,7 @@ async def _model_provider_credential_request(request, lock):
         async with lock:
             if method == "PUT":
                 return await asyncio.to_thread(_put, body["profile"], declaration, body["value"], body["revision"])
-            return await asyncio.to_thread(_delete, body["profile"], declaration)
+            return await asyncio.to_thread(_delete, body["profile"], body["provider"], declaration)
     except Exception as error:
         logger.error("dashboard-profile-api: 개인 구독 토큰을 %s 못했다: %s",
                      "쓰지" if method == "PUT" else "지우지", _failure_kind(error))

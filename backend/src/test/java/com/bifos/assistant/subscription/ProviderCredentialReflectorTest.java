@@ -244,6 +244,23 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
+    @DisplayName("선언이 사라진 provider 의 지우는 중 항목도 주인의 에이전트에서 사본을 지운 뒤 항목을 지운다")
+    void removalFinishesAfterDeclarationIsGone() {
+        saveToken(owner);
+        store.markRemoving(owner, PROVIDER);
+        when(declarations.current()).thenReturn(Optional.of(List.of()));
+
+        reflector.reconcileAll();
+
+        verify(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
+        verify(profiles).deleteCredential(shared.hermesProfile(), PROVIDER);
+        verify(profiles, never()).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
+        verify(profiles, never()).putCredential(anyString(), anyString(), anyString(), anyString());
+        assertThat(store.read(owner).find(PROVIDER)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("대시보드 plugin 이 쓰기를 거절하면 그 profile 에서는 도는 실행이 없을 때 지운다")
     void refusedWriteDeletes() {
         saveToken(owner);

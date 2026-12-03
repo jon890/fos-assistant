@@ -20,6 +20,7 @@ import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -112,12 +113,13 @@ public class ProviderCredentialReflector {
         }
         Map<Long, Map<String, Result>> outcomes = new HashMap<>();
         Set<Long> owners = new LinkedHashSet<>(credentialRows.findUserIdsWithCredentials());
+        Map<String, ModelProviderDeclaration> providers = providers(current.get(), owners);
         for (Agent agent : agents.findByDeletedAtIsNullOrderByCodeAsc()) {
-            reflect(agent.id(), current.get(), outcomes);
+            reflect(agent.id(), providers, outcomes);
         }
         for (Long owner : owners) {
             try {
-                finishRemovals(owner, current.get(), outcomes);
+                finishRemovals(owner, outcomes);
             } catch (RuntimeException ex) {
                 log.warn("지우는 중인 개인 구독 토큰 항목을 마무리하지 못했다 user={} kind={}", owner, ex.getClass().getSimpleName());
             }
@@ -136,23 +138,42 @@ public class ProviderCredentialReflector {
             return;
         }
         Map<Long, Map<String, Result>> outcomes = new HashMap<>();
+        Map<String, ModelProviderDeclaration> providers = providers(current.get(), List.of(userId));
         for (Agent agent : agents.findByOwnerUserIdAndDeletedAtIsNullOrderByIdAsc(userId)) {
-            reflect(agent.id(), current.get(), outcomes);
+            reflect(agent.id(), providers, outcomes);
         }
-        finishRemovals(userId, current.get(), outcomes);
+        finishRemovals(userId, outcomes);
     }
 
 
-    private void reflect(Long agentId, List<ModelProviderDeclaration> current, Map<Long, Map<String, Result>> outcomes) {
-        for (ModelProviderDeclaration declaration : current) {
-            Result result = locks.with(agentId, () -> reflectLocked(agentId, declaration));
-            outcomes.computeIfAbsent(agentId, id -> new HashMap<>()).put(declaration.id(), result);
+    /**
+     * 맞출 provider 와 그 선언이다. 지금 선언 모두에, 그 사용자들의 항목 가운데 선언이 사라진 provider 를 선언 없이(null) 더한다. 선언이 사라진
+     * 「지우는 중」 항목도 대시보드 plugin 이 쓸 때 남긴 표식으로 사본을 지우고 마무리한다.
+     */
+    private Map<String, ModelProviderDeclaration> providers(List<ModelProviderDeclaration> current, Iterable<Long> owners) {
+        Map<String, ModelProviderDeclaration> result = new LinkedHashMap<>();
+        current.forEach(declaration -> result.put(declaration.id(), declaration));
+        for (Long owner : owners) {
+            try {
+                store.read(owner).items().forEach(item -> result.putIfAbsent(item.provider(), null));
+            } catch (RuntimeException ex) {
+                log.warn("개인 구독 토큰 항목을 읽지 못해 그 사용자의 선언 없는 항목은 이번에 건너뛴다 user={} kind={}", owner, ex.getClass().getSimpleName());
+            }
         }
+        return result;
     }
 
 
-    /** 잠금 안에서 에이전트와 주인 항목을 다시 읽고 보낸다. */
-    private Result reflectLocked(Long agentId, ModelProviderDeclaration declaration) {
+    private void reflect(Long agentId, Map<String, ModelProviderDeclaration> providers, Map<Long, Map<String, Result>> outcomes) {
+        providers.forEach((provider, declaration) -> {
+            Result result = locks.with(agentId, () -> reflectLocked(agentId, provider, declaration));
+            outcomes.computeIfAbsent(agentId, id -> new HashMap<>()).put(provider, result);
+        });
+    }
+
+
+    /** 잠금 안에서 에이전트와 주인 항목을 다시 읽고 보낸다. 선언이 사라진 provider({@code declaration} 이 null)는 「지우는 중」 항목의 사본만 지운다. */
+    private Result reflectLocked(Long agentId, String provider, ModelProviderDeclaration declaration) {
         Agent agent = agents.findById(agentId).orElse(null);
         if (agent == null || agent.isDeleted() || agent.runtime() != RuntimeKind.HERMES || agent.hermesProfile() == null) {
             return new Result(Outcome.NOT_APPLICABLE, null);
@@ -161,23 +182,28 @@ public class ProviderCredentialReflector {
         try {
             Optional<ProviderCredential> owned = agent.ownerUserId() == null
                 ? Optional.empty()
-                : store.read(agent.ownerUserId()).find(declaration.id());
+                : store.read(agent.ownerUserId()).find(provider);
             revision = owned.map(ProviderCredential::revision).orElse(null);
+            if (declaration == null) {
+                return new Result(owned.filter(item -> item.state() == CredentialState.REMOVING).isPresent()
+                    ? deleteWhenIdle(agent, provider)
+                    : Outcome.NOT_APPLICABLE, revision);
+            }
             Optional<ProviderCredential> credential = agent.visibility() == AgentVisibility.PRIVATE ? owned : Optional.empty();
             if (credential.isPresent() && credential.get().state().usable()) {
                 return new Result(write(agent, declaration, credential.get()), revision);
             }
             if (credential.isPresent()) {
-                return new Result(deleteWhenIdle(agent, declaration), revision);
+                return new Result(deleteWhenIdle(agent, provider), revision);
             }
-            hermes.deleteCredential(agent.hermesProfile(), declaration.id());
+            hermes.deleteCredential(agent.hermesProfile(), provider);
             return new Result(Outcome.DELETED, revision);
         } catch (ApiException ex) {
-            log.debug("개인 구독 토큰을 profile 에 반영하지 못했다 agent={} provider={} code={}", agentId, declaration.id(), ex.code());
+            log.debug("개인 구독 토큰을 profile 에 반영하지 못했다 agent={} provider={} code={}", agentId, provider, ex.code());
             return new Result(Outcome.FAILED, revision);
         } catch (RuntimeException ex) {
             // 한 사용자의 깨진 항목이 나머지 에이전트의 맞추기를 멈추지 않게 한다. 메시지는 값을 담을 수 있어 종류만 남긴다.
-            log.warn("개인 구독 토큰을 profile 에 반영하지 못했다 agent={} provider={} kind={}", agentId, declaration.id(), ex.getClass().getSimpleName());
+            log.warn("개인 구독 토큰을 profile 에 반영하지 못했다 agent={} provider={} kind={}", agentId, provider, ex.getClass().getSimpleName());
             return new Result(Outcome.FAILED, revision);
         }
     }
@@ -202,7 +228,7 @@ public class ProviderCredentialReflector {
         ModelProviderCredentialWrite answer = hermes.putCredential(agent.hermesProfile(), declaration.id(), value.get(), credential.revision());
         if (answer.refused()) {
             log.warn("대시보드 plugin 이 개인 구독 토큰 쓰기를 거절했다 agent={} provider={} reason={}", agent.id(), declaration.id(), answer.reason());
-            deleteWhenIdle(agent, declaration);
+            deleteWhenIdle(agent, declaration.id());
             return Outcome.DEFERRED;
         }
         if (answer.changed()) {
@@ -214,20 +240,19 @@ public class ProviderCredentialReflector {
     }
 
 
-    private Outcome deleteWhenIdle(Agent agent, ModelProviderDeclaration declaration) {
+    private Outcome deleteWhenIdle(Agent agent, String provider) {
         if (executions.existsByAgentIdAndStatus(agent.id(), ExecutionStatus.RUNNING)) {
             return Outcome.DEFERRED;
         }
-        hermes.deleteCredential(agent.hermesProfile(), declaration.id());
+        hermes.deleteCredential(agent.hermesProfile(), provider);
         return Outcome.DELETED;
     }
 
 
     /** 이번에 본 주인의 에이전트 모두에서 같은 번호로 지우기가 끝난 「지우는 중」 항목을 지운다. 이번에 보지 못한 에이전트가 있으면 다음 주기로 미룬다. */
-    private void finishRemovals(Long ownerId, List<ModelProviderDeclaration> current, Map<Long, Map<String, Result>> outcomes) {
+    private void finishRemovals(Long ownerId, Map<Long, Map<String, Result>> outcomes) {
         List<ProviderCredential> removing = store.read(ownerId).items().stream()
             .filter(item -> item.state() == CredentialState.REMOVING)
-            .filter(item -> current.stream().anyMatch(declaration -> declaration.id().equals(item.provider())))
             .toList();
         if (removing.isEmpty()) {
             return;
