@@ -71,6 +71,7 @@ class UseCaseControllerTest {
     private static final Map<String, String> VALUES = Map.of("token", "demo_ok_0123456789");
     private static final String MAIL = "demo-mail";
     private static final String SHOP = "demo-shop";
+    private static final String TRIAL = "demo-trial";
 
     @Autowired
     UseCases useCases;
@@ -160,6 +161,28 @@ class UseCaseControllerTest {
 
         assertThat(connectorsOf(board.available())).containsExactly(MAIL);
         assertThat(connectorsOf(board.connectable())).containsOnly(SHOP);
+    }
+
+
+    @Test
+    @DisplayName("실험 플러그인의 사례는 연결 여부와 관계없이 두 묶음 모두에 없고, 플러그인이 필요 없는 사례는 남는다")
+    void experimentalConnectorCasesAreLeftOut() {
+        when(connector.readCatalog()).thenReturn(List.of(
+            manifest(MAIL, "검사용 메일"), manifest(SHOP, "검사용 쇼핑"), manifest(TRIAL, "검사용 실험", "experimental")));
+        CurrentUser owner = member();
+
+        UseCaseBoard before = useCases.board(owner);
+        assertThat(before.available()).isEqualTo(useCases.general());
+        assertThat(connectorsOf(before.connectable())).containsOnly(MAIL, SHOP);
+
+        Agent specialist = plainAgent(owner, "실험 담당");
+        connectionService.register(owner, TRIAL, VALUES);
+        bindingService.bind(owner, specialist.code(), TRIAL);
+        markBindingsReady(specialist);
+
+        UseCaseBoard after = useCases.board(owner);
+        assertThat(after.available()).isEqualTo(useCases.general());
+        assertThat(connectorsOf(after.connectable())).containsOnly(MAIL, SHOP);
     }
 
 
@@ -259,10 +282,16 @@ class UseCaseControllerTest {
 
 
     private static ConnectorManifest manifest(String id, String title) {
+        return manifest(id, title, "stable");
+    }
+
+
+    private static ConnectorManifest manifest(String id, String title, String tier) {
         return new ConnectorManifest(
             id, title, "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)),
             "list_scopes", id.replace("-", ""), 2, List.of(new ConnectorTool("list_scopes", "READ", "none", null, null)),
-            List.of(), ConnectorAppearance.NONE, false, false, null, null, null, null, null, null, null, null,
+            List.of(), new ConnectorAppearance(null, null, null, null, null, tier), false, false, null, null, null, null,
+            null, null, null, null,
             List.of(
                 new ConnectorUseCase("first", "첫째", title + " 로 첫째 일을 해 줘", "첫째 설명", "mail", "inbox"),
                 new ConnectorUseCase("second", "둘째", title + " 로 둘째 일을 해 줘", null, null, null)));
