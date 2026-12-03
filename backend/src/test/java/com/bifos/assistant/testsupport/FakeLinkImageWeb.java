@@ -39,6 +39,12 @@ public class FakeLinkImageWeb implements PinnedTransport {
     }
 
 
+    /** 주소 하나를 다른 주소로 넘긴다. */
+    public void redirect(String url, String target) {
+        pages.put(key(URI.create(url)), response(302, Map.of("Location", target), new byte[0]));
+    }
+
+
     /** 주소 하나에 상태만 있는 답을 둔다. */
     public void status(String url, int status) {
         pages.put(key(URI.create(url)), response(status, Map.of("Content-Type", "text/html"), new byte[0]));
