@@ -16,8 +16,4 @@ public interface ConnectorSiteOwners {
      * @throws RuntimeException 카탈로그를 읽지 못했다. 부르는 쪽은 맡는지 알 수 없으므로 열지 않는다
      */
     Optional<SiteOwner> owner(CurrentUser user, String url);
-
-
-    /** 관리자가 쓰지 않게 한 플러그인의 사이트라 열지 않았다는 알림 줄을 그 실행의 대화에 남긴다(스펙 DECISION12). 던지지 않는다. */
-    void noticeDisabled(Long originExecutionId);
 }

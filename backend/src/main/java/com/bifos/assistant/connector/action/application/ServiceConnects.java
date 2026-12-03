@@ -139,7 +139,7 @@ class ServiceConnects implements ServiceConnectRequests {
         String tab = opened.get();
         Optional<LoginPage> page = pages.settle(user.id(), tab);
         if (page.isPresent()) {
-            Optional<Map<String, Object>> moved = moved(user, origin, tab, page.get().url());
+            Optional<Map<String, Object>> moved = moved(user, tab, page.get().url());
             if (moved.isPresent()) {
                 return moved.get();
             }
@@ -163,7 +163,7 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     /** 옮겨 간 주소가 공개 웹이 아니거나, 관리자가 막았거나, 플러그인이 맡으면 그 탭을 닫고 까닭이다. 맡는지 알 수 없으면 닫고 판정하지 못했다고 한다. */
-    private Optional<Map<String, Object>> moved(CurrentUser user, AgentExecution origin, String tab, String now) {
+    private Optional<Map<String, Object>> moved(CurrentUser user, String tab, String now) {
         Map<String, Object> body;
         try {
             BrowserTabControl.requireWebAddress(now);
@@ -174,14 +174,11 @@ class ServiceConnects implements ServiceConnectRequests {
                 if (owner.isEmpty()) {
                     return Optional.empty();
                 }
-                body = status(owner.get().available() ? PLUGIN_SITE : PLUGIN_DISABLED);
+                body = status(PLUGIN_SITE);
                 body.put("connector", owner.get().connectorId());
                 body.put("title", owner.get().title());
                 body.put("connected", owner.get().connected());
                 body.put("link", owner.get().link());
-                if (!owner.get().available()) {
-                    owners.noticeDisabled(origin.id());
-                }
             }
         } catch (IllegalArgumentException ex) {
             body = status(INVALID_URL);

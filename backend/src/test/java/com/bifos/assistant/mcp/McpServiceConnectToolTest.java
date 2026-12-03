@@ -91,26 +91,13 @@ class McpServiceConnectToolTest {
     @DisplayName("플러그인이 맡는 사이트면 브라우저를 열지 않고 plugin_site 와 번호, 상태, 연결 화면 주소를 준다")
     void ownedSiteGoesToPlugin() {
         when(owners.owner(OWNER, "https://mail.google.com/mail/u/0/"))
-            .thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", true, false, "/connections/gmail")));
+            .thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", false, "/connections/gmail")));
 
         Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://mail.google.com/mail/u/0/", false));
 
         assertThat(text(result)).contains("plugin_site", "\"connector\":\"gmail\"", "\"connected\":false", "/connections/gmail");
         verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
         verify(control, never()).status(any());
-    }
-
-
-    @Test
-    @DisplayName("관리자가 쓰지 않게 한 플러그인의 사이트면 열지 않고 plugin_disabled 와 알림 줄이다")
-    void disabledPluginLeavesNotice() {
-        when(owners.owner(OWNER, "https://tossinvest.com/")).thenReturn(Optional.of(new SiteOwner("tossinvest", "토스증권", false, false, "/x")));
-
-        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://tossinvest.com/", false));
-
-        assertThat(text(result)).contains("plugin_disabled");
-        verify(owners).noticeDisabled(31L);
-        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
     }
 
 

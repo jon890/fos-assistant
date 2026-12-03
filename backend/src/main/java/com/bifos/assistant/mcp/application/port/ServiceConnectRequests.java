@@ -24,8 +24,6 @@ public interface ServiceConnectRequests {
     String BROWSER_STOPPED = "browser_stopped";
     /** 옮겨 간 주소를 플러그인이 맡는다. */
     String PLUGIN_SITE = "plugin_site";
-    /** 옮겨 간 주소를 맡는 플러그인을 관리자가 쓰지 않게 했다. */
-    String PLUGIN_DISABLED = "plugin_disabled";
     /** 옮겨 간 주소가 공개 웹 주소가 아니다. */
     String INVALID_URL = "invalid_url";
     /** 관리자가 막은 사이트다. */

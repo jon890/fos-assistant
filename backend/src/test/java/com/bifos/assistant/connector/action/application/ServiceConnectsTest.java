@@ -119,7 +119,7 @@ class ServiceConnectsTest {
     @DisplayName("옮겨 간 주소를 플러그인이 맡으면 탭을 닫고 plugin_site 이고, 막은 사이트면 blocked_site 이며, 판정하지 못하면 닫고 unavailable 이다")
     void movedAddressIsCheckedAgain() {
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://mail.google.com/", "mail.google.com", true)));
-        when(owners.owner(OWNER, "https://mail.google.com/")).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", true, false, "/connections/gmail")));
+        when(owners.owner(OWNER, "https://mail.google.com/")).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", false, "/connections/gmail")));
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.PLUGIN_SITE)
             .containsEntry("connector", "gmail");
 

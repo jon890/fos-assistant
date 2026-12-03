@@ -118,12 +118,6 @@ public class McpServiceConnectTool {
 
 
     private Map<String, Object> plugin(McpCaller caller, SiteOwner owner) {
-        if (!owner.available()) {
-            owners.noticeDisabled(caller.originExecution().id());
-            return McpToolService.jsonFailure(Map.of("status", ServiceConnectRequests.PLUGIN_DISABLED, "message",
-                "이 사이트는 " + owner.title() + " 플러그인이 맡는데 관리자가 이 서비스를 쓰지 않게 해 두었다. 브라우저로 열지 않았다. " + NOT_DONE),
-                ToolFailureText.askUser(ServiceConnectRequests.PLUGIN_DISABLED));
-        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", ServiceConnectRequests.PLUGIN_SITE);
         body.put("connector", owner.connectorId());
@@ -175,7 +169,6 @@ public class McpServiceConnectTool {
             case ServiceConnectRequests.CLOSED -> "이 실행에서 띄운 연결 카드가 이미 닫혔다. " + NOT_DONE;
             case ServiceConnectRequests.NO_CONVERSATION -> "카드를 보일 대화가 없는 실행이라 연결하지 않았다.";
             case ServiceConnectRequests.BROWSER_STOPPED -> "「내 브라우저」 가 꺼져 있어 열지 않았다.";
-            case ServiceConnectRequests.PLUGIN_DISABLED -> "옮겨 간 주소의 서비스를 관리자가 쓰지 않게 해 두어 탭을 닫았다. " + NOT_DONE;
             case ServiceConnectRequests.BLOCKED_SITE -> "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다.";
             case ServiceConnectRequests.INVALID_URL -> "옮겨 간 주소가 공개 웹 주소가 아니라 탭을 닫았다.";
             default -> "지금 연결하지 못했다. " + NOT_DONE;
