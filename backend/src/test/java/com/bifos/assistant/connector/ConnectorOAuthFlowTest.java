@@ -139,7 +139,6 @@ class ConnectorOAuthFlowTest {
     @Autowired
     TestClock clock;
 
-
     private MockMvc mvc;
     private AppUser owner;
     private AppUser admin;
@@ -223,6 +222,7 @@ class ConnectorOAuthFlowTest {
             .andExpect(jsonPath("$.values.repo").value("me/notes"))
             .andExpect(jsonPath("$.secretPrefixes.token").doesNotExist())
             .andReturn().getResponse().getContentAsString();
+        tokens.opened(reserved.id());
         mvc.perform(get(currentUrl.substring(TOKEN_BASE.length())))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.access_token").value(ACCESS_TOKEN));
@@ -389,6 +389,7 @@ class ConnectorOAuthFlowTest {
         assertThat(switched.fields().secretPrefixes()).doesNotContainKey("token");
         assertThat(switched.fields().values()).containsEntry("repo", "me/other");
         String mark = signer.currentUrl(manual.id()).orElseThrow().substring(TOKEN_BASE.length());
+        tokens.opened(manual.id());
         mvc.perform(get(mark)).andExpect(status().isOk());
 
         when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
@@ -439,10 +440,10 @@ class ConnectorOAuthFlowTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("READY"))
             .andExpect(jsonPath("$.auth.method").value("oauth"));
-        // 연결할 때의 확인은 대기 표식, 다시 확인은 본 연결 표식 주소를 넣는다.
+        // 연결할 때의 확인은 대기 표식, 다시 확인은 실행 밖 호출 표식 주소를 넣는다.
         ArgumentCaptor<String> checkedUrl = ArgumentCaptor.forClass(String.class);
         verify(hermes, times(2)).call(eq(CONNECTOR), eq("verify"), eq(Map.of("repo", "me/notes")), isNull(), checkedUrl.capture());
-        assertThat(checkedUrl.getAllValues().getLast()).startsWith(TOKEN_BASE + "/internal/connector-token/k" + connection.id() + ".");
+        assertThat(checkedUrl.getAllValues().getLast()).startsWith(TOKEN_BASE + "/internal/connector-token/d" + connection.id() + ".");
         verify(oauth, never()).refresh(any(), any(), any());
 
         when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN))).thenReturn(Grant.failed(Outcome.GRANT_REVOKED));

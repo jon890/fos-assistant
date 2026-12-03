@@ -3,6 +3,16 @@
 스펙: [`spec.md`](spec.md). 장기 결정은 [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) 가 갖는다.
 서버 비밀값 저장소(`server_secret`, `ServerSecrets`)는 서버 비밀값 기능의 PR1a 가 만든다. 이 설계는 그 인터페이스를 이름으로만 쓴다.
 
+**사용자 비밀값 보관 PR2 개정(2026-12-03).** refresh token 의 자리와 토큰 통로는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR2 단추 연결" 이 대체했다. 지금 동작은 이렇다.
+
+- refresh token 과 받은 scope 는 연결 줄 암호문의 `oauth` 칸에 있다. 새 Control Plane 은 OAuth 파일과 대기 파일을 쓰지 않는다. 교환은 `stateless: true` 로 refresh token 을 답으로 받고, 갱신과 취소는 본문 `refresh_token` 으로 넘긴다
+- begin, commit, token-url 은 부르지 않는다. 대시보드의 그 경로와 파일 갈래는 옛 Control Plane 을 받으려고 PR3 까지 남는다. discard 는 GitHub access token 취소에 쓴다
+- `k` 표식 주소는 OAuth 파일이 아니라 값 받기 응답으로 건넨다. 그 연결의 값 받기 뒤 2분 안에만 토큰을 준다. 실행 밖 호출은 5분짜리 `d` 표식을 쓴다
+- 「새로 만들기」 는 Hermes 쪽 파일을 다시 쓰지 않는다. 통로 주소는 요청마다 새로 만든다
+- 같은 연결의 흐름이 둘 돌면 Control Plane 메모리가 마지막에 시작한 흐름만 연결을 쓰게 한다
+
+아래 절의 OAuth 파일, 대기 파일, commit, token-url 서술은 옛 Control Plane 의 갈래로 읽는다.
+
 ## 요구사항 연결
 
 | ID | 해결 방법 |
@@ -143,12 +153,13 @@ begin 이 단추 밖 칸을 담은 대기 보관 파일 `<보관 파일 id>.pend
 시작은 보관 파일 이름이 필요해 연결 행이 없으면 `DISCONNECTED` 상태의 행을 먼저 만든다. 로그인 주소의 방식은 앱 줄에 App 이름이 있으면 `install`, 없으면 `authorize` 다. Control Plane 은 제공자 이름으로 나누지 않는다.
 `complete` 는 실패도 HTTP 200 의 결과 값으로 답한다. 값의 목록은 [`connector.md`](../connector/README.md) 의 「단추 연결(OAuth)」 이 갖는다.
 
-**토큰 통로 표식**은 두 가지다. 서명할 글은 `v1`, 종류, 번호, (대기면) `nonce` 다.
+**토큰 통로 표식**은 세 가지다. 서명할 글은 `v1`, 종류, 번호, (대기면) `nonce` 다.
 
 | 표식 | 담는 곳 | 주는 토큰 |
 | --- | --- | --- |
-| `k<연결 번호>.<HMAC>` | OAuth 파일. 연결마다 고정 | 메모리의 현재 칸. `auth.reconnectRequired` 면 409. 확인 도구 실패로 `PENDING` 인 연결은 받는다(「연결 다시 확인」 이 이 표식으로 확인 도구를 부른다) |
-| `p<연결 번호>.<nonce>.<HMAC>` | 대기 OAuth 파일 | 메모리의 대기 칸. 연결 상태를 보지 않는다. 대기 칸이 없으면 404 |
+| `k<연결 번호>.<HMAC>` | 값 받기 응답(PR2 전에는 OAuth 파일). 연결마다 고정 | 그 연결의 값 받기 뒤 2분 안에만 준다. 그 밖이면 409. 메모리의 현재 칸. `auth.reconnectRequired` 면 409. 확인 도구 실패로 `PENDING` 인 연결은 받는다(「연결 다시 확인」 이 이 표식으로 확인 도구를 부른다) |
+| `p<연결 번호>.<nonce>.<HMAC>` | 확인 도구 호출 본문(PR2 전에는 대기 OAuth 파일) | 메모리의 대기 칸. 연결 상태를 보지 않는다. 대기 칸이 없으면 404 |
+| `d<연결 번호>.<만료 epoch 초>.<HMAC>` | 실행 밖 호출 본문. 요청마다 만들고 5분 산다(PR2) | `k` 와 같되 값 받기를 보지 않는다. 만료 뒤 401 |
 
 표식이 틀리면 401, 연결이 없거나 해제됐으면 404, 갱신이 `unavailable` 이면 503 이다.
 표식은 가진 쪽이 곧 권한이다. 통로가 막는 것은 번호를 바꾸거나 위조한 표식이고, 커넥터 코드 자체를 막는 경계는 아니다(browser-gateway-token 과 같음). 표식이 서버 정의와 `config.yaml` 에 없고 실행기가 띄운 프로세스 env 에만 들어가, 지금 붙여 넣은 토큰과 같은 자리에 있다.
@@ -236,8 +247,8 @@ Control Plane 의 예약 작업이 10분마다 `READY` 인 OAuth 연결을 훑�
 
 - **돌아오기의 순서**: begin(대기 보관 파일) → 교환(대기 OAuth 파일, 메모리 대기 칸) → 확인 도구 → commit → 연결 커밋 → 바인딩 다시 설치. 확인 도구가 실패하면 discard 한다. commit 전에는 본 자리의 옛 파일과 메모리 현재 칸이 그대로라 실패가 기존 연결을 깨지 않는다
 - **commit 뒤 연결 커밋 실패**: 파일은 새 토큰, 연결은 옛 상태다. 연결을 `PENDING` 으로 두고 `CONNECTOR_OPERATION_FAILED` 로 끝낸다. 지금 등록의 「보관 파일 쓰기가 실패한다」 와 같은 복구(다시 연결)다
-- **동시 돌아오기**: 나중 begin 이 대기 파일과 `nonce` 를 덮는다. 앞 흐름의 commit 은 `nonce` 가 달라 409 로 끝나고 화면에 「다시 시도」 를 보인다. 나중 흐름이 이긴다(스펙 DECISION16). commit 과 연결 커밋은 지금 등록의 사용자 행 잠금 안에서 한다
-- **갱신 중 Control Plane 종료**: 대시보드는 바뀐 refresh token 을 OAuth 파일에 쓴 뒤 답한다. 답을 못 받아도 다음 갱신이 새 refresh token 으로 돈다
+- **동시 돌아오기**: 나중 begin 이 대기 파일과 `nonce` 를 덮는다. 앞 흐름의 commit 은 `nonce` 가 달라 409 로 끝나고 화면에 「다시 시도」 를 보인다. PR2 부터는 대기 파일 대신 Control Plane 메모리가 마지막에 시작한 흐름을 기억하고, 앞 흐름은 연결을 쓰기 전에 같은 결과로 끝난다. 나중 흐름이 이긴다(스펙 DECISION16). commit 과 연결 커밋은 지금 등록의 사용자 행 잠금 안에서 한다
+- **갱신 중 Control Plane 종료**: 대시보드는 바뀐 refresh token 을 OAuth 파일에 쓴 뒤 답한다. 답을 못 받아도 다음 갱신이 새 refresh token 으로 돈다. PR2 부터는 Control Plane 이 답을 받은 즉시 암호문에 쓰고, 쓰지 못하면 access token 을 주지 않는다
 - **OAuth 파일 쓰기 실패**: 갱신은 받은 refresh token 을 쓰지 못하면 `unavailable` 로 답하고 access token 을 주지 않는다. GitHub 은 옛 refresh token 이 이미 무효라 다음 갱신이 `grant_revoked` 가 된다. 이 경우를 로그로 구분한다
 - **해제**: 바인딩 떼기 → 취소 → 보관 파일 지우기 → 연결 `DISCONNECTED`. 바인딩을 떼지 못했는데 허락만 사라지지 않게 취소는 모두 뗀 뒤에 한다. 취소 실패는 해제를 막지 않는다. 대시보드의 결과가 `ok` 일 때만 `revoked` 이고, 다른 결과와 예외, 건너뛴 경우(카탈로그에서 빠짐, 앱 값 없음, 공유 앱을 다른 연결이 씀)는 `failed` 다. 카탈로그에서 빠진 플러그인은 설정 주소도 알 수 없어 주소 없이 답한다. 취소 뒤 보관 파일 지우기가 실패하면 연결은 `PENDING` 으로 남고, 다시 해제하면 취소는 `failed` 로 끝나 안내가 보인다. 메모리 칸을 지운다
 - **배포 순서**: 대시보드 plugin 이 먼저다. 옛 plugin 은 카탈로그에 `oauth` 가 없어 Control Plane 이 단추를 내지 않는다. 옛 Control Plane 은 새 카탈로그의 `oauth` 값을 무시한다. 실행기 인자 `@oauth` 는 새 plugin 이 만든 정의에만 있다. 이미 바인딩이 있는 플러그인에 `oauth` 선언을 더하면(PR2 의 Gmail, 저장소 밖 커리어) 붙여 넣기 바인딩의 정의도 인자가 늘어 한 번 재시작 대기가 된다. 연결 반영 자동화가 없으면 관리자가 반영 완료를 누른다

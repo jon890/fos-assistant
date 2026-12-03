@@ -20,6 +20,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthApps;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthSigner;
+import com.bifos.assistant.connector.oauth.application.ConnectorOAuthTokens;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorTokenController;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
@@ -90,6 +91,9 @@ class ConnectorOAuthSigningAdminControllerTest {
     HermesConnectorOAuthClient oauth;
 
     @Autowired
+    ConnectorOAuthTokens tokens;
+
+    @Autowired
     Clock clock;
 
     private MockMvc mvc;
@@ -127,6 +131,8 @@ class ConnectorOAuthSigningAdminControllerTest {
         String oldSecret = secrets.read(ConnectorOAuthSigner.SECRET_NAME).orElseThrow();
         when(oauth.refresh(eq(ready.vault()), eq(CONNECTOR), any()))
             .thenReturn(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))));
+        // 본 연결 표식은 값 받기 뒤에만 토큰을 받는다. 값 받기가 막 값을 내준 것처럼 연다.
+        tokens.opened(ready.id());
         mvc.perform(get(oldUrl.substring(TOKEN_BASE.length()))).andExpect(status().isOk());
         int before = statusCount();
 

@@ -19,6 +19,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorOAuthClient;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -57,9 +58,17 @@ public class ConnectorOAuthTokens {
     /** 이 시간 안에 만료되는 토큰을 예약 갱신이 새로 받는다. 주기(10분)보다 길어 한 주기를 놓쳐도 만료 전에 다시 본다. */
     static final Duration AHEAD = Duration.ofMinutes(15);
 
+    /**
+     * 값 받기 뒤 본 연결 표식이 토큰을 받는 시간이다. 플러그인은 도구를 부르는 동안 통로를 부르고 그 직전에 값 받기가 있다
+     * (docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」, 설계 DECISION10).
+     */
+    public static final Duration RUN_WINDOW = Duration.ofMinutes(2);
+
     private final Map<Long, ConnectorOAuthToken> current = new ConcurrentHashMap<>();
     private final Map<String, ConnectorOAuthToken> pending = new ConcurrentHashMap<>();
     private final Map<Long, Object> locks = new ConcurrentHashMap<>();
+    /** 값 받기가 그 연결의 값을 내준 마지막 시각이다. 본 연결 표식({@code k})은 이 뒤 {@link #RUN_WINDOW} 안에만 토큰을 받는다. */
+    private final Map<Long, Instant> opened = new ConcurrentHashMap<>();
     /** 다시 연결하거나 칸을 지울 때마다 오른다. 그 전에 시작한 갱신의 늦은 응답이 새 칸을 덮지 못하게 한다. */
     private final Map<Long, Integer> generations = new ConcurrentHashMap<>();
 
@@ -94,10 +103,24 @@ public class ConnectorOAuthTokens {
     }
 
 
-    /** 해제했거나 붙여 넣기로 바꾼 연결의 현재 칸을 지운다. */
+    /** 해제했거나 붙여 넣기로 바꾼 연결의 현재 칸과 열림을 지운다. */
     public void forget(long connectionId) {
         generations.merge(connectionId, 1, Integer::sum);
         current.remove(connectionId);
+        opened.remove(connectionId);
+    }
+
+
+    /** 값 받기가 그 연결의 값을 내줬다. 본 연결 표식이 {@link #RUN_WINDOW} 동안 토큰을 받는다. */
+    public void opened(long connectionId) {
+        opened.put(connectionId, clock.instant());
+    }
+
+
+    /** 그 연결의 값 받기가 {@link #RUN_WINDOW} 안에 있었는가. */
+    public boolean openedRecently(long connectionId) {
+        Instant at = opened.get(connectionId);
+        return at != null && !clock.instant().isAfter(at.plus(RUN_WINDOW));
     }
 
 

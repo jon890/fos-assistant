@@ -51,7 +51,7 @@
 - `tokenUrl(connectionId)` 의 뜻을 "실행 밖 호출의 `d` 주소" 로 바꾸고 `ConnectorOAuthConnections` 가 `signer.callUrl` 을 준다
 - `runTokenUrl(connectionId)` 를 더한다. 열림을 기록하고 `k` 주소를 준다
 - `<T> T underRefreshLock(long connectionId, Supplier<T> work)` 를 더하고 `ConnectorOAuthConnections` 가 `tokens.underRefreshLock` 으로 넘긴다
-- `ConnectorCredentials.redeem` 은 단추 연결이면 `runTokenUrl` 을 쓴다. `ConnectorVerifier` 와 `ConnectorBindingValues` 는 `tokenUrl` 그대로다
+- `ConnectorCredentials.redeem` 은 단추 연결이면 `runTokenUrl` 을 쓴다. `ConnectorVerifier` 와 `ConnectorBindingValues` 는 `tokenUrl` 그대로이되, 아직 암호문에 refresh token 이 없는 단추 연결(보관 파일 정의로 값을 읽는 연결)은 값 받기를 거치지 않으므로 `runTokenUrl` 로 통로를 연다. PR3 에서 지운다
 
 ### 4. `ConnectorSecretMigration`
 
@@ -72,8 +72,8 @@ UPDATE connector_connection SET vault_stored = TRUE WHERE status <> 'DISCONNECTE
 
 - `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthSignerTest.java`: `d` 표식의 서명, 만료, 다른 번호, 위조
 - `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthTokenTest.java`: `k` 는 값 받기 전 409, 값 받기 뒤 2분 안 200, 2분 뒤 409. `d` 는 열림 없이 200, 만료 뒤 401
-- `backend/src/test/java/com/bifos/assistant/connector/ConnectorCredentialsTest.java`: 단추 연결의 값 받기 응답 `oauth_token_url` 이 `k` 이고 열림을 남긴다
-- `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthCheckTest.java`: 다시 확인의 통로 주소가 `d` 다
+- `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthTokenTest.java`: 값 받기 쪽 `runTokenUrl` 이 `k` 이고 열림을 남기며, `tokenUrl` 은 `d` 이고 열지 않는다
+- `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthFlowTest.java`: 암호문을 가진 연결의 다시 확인 통로 주소가 `d` 다. `k` 를 받는 사례는 먼저 통로를 연다
 - `backend/src/test/java/com/bifos/assistant/connector/secret/application/ConnectorSecretMigrationTest.java`: 암호문에 `oauth` 가 없는 단추 연결이 export 의 `oauth` 로 채워지고 `oauth_moved` purge 뒤 `vault_stored` 가 거짓이다. 재시작 대기가 생기지 않는다. 암호문과 export 모두 `oauth` 가 없으면 다시 연결 필요다. 다시 돌리면 바뀌는 것이 없다. 직접 입력 연결은 지금 사례 그대로다
 - 새 마이그레이션 파일은 `test/repo/migration-immutable.test.ts` 와 `node scripts/checks/check-migration-versions.mjs` 가 본다. `test/repo/migration-checksums.json` 갱신이 필요하면 그 검사의 안내를 따른다
 - `ConnectorSecretMigrationTest` 에 겹침 사례: export 를 흉내 내는 mock 이 답하기 전에 다른 스레드가 같은 연결의 `ConnectorOAuthTokens.refresh` 를 부르면, 그 갱신은 옮기기가 끝난 뒤에 돌고 암호문의 refresh token 으로 간다
@@ -110,11 +110,13 @@ HEAVY_SLOTS=2 orch slot heavy -- node scripts/dev/check-local.ts --fast
 | `backend/src/main/java/com/bifos/assistant/connector/connection/application/port/ConnectionOAuth.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/secret/application/ConnectorCredentials.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/secret/application/ConnectorSecretMigration.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorVerifier.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/secret/application/ConnectorBindingValues.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthFlowTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/admin/secret/ConnectorOAuthSigningAdminControllerTest.java` | 수정 |
 | `backend/src/main/resources/db/migration/V20261201234824__reopen_oauth_connection_migration.sql` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthSignerTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthTokenTest.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/connector/ConnectorCredentialsTest.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthCheckTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/connector/secret/application/ConnectorSecretMigrationTest.java` | 수정 |
 | `docs/features/platform/user-secret-store/design.md` | 수정 |
 | `docs/features/platform/user-secret-store/README.md` | 수정 |
@@ -122,3 +124,5 @@ HEAVY_SLOTS=2 orch slot heavy -- node scripts/dev/check-local.ts --fast
 | `docs/adr/ADR-20261120-connector-oauth.md` | 수정 |
 | `docs/code-architecture.md` | 수정 |
 | `backend/docs/data-schema.md` | 수정 |
+| `docs/features/connectors/connector-oauth/README.md` | 수정 |
+| `docs/features/connectors/gmail-connector/README.md` | 수정 |

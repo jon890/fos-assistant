@@ -6,6 +6,9 @@ import com.bifos.assistant.connector.connection.application.ConnectorBindingInst
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.secret.application.dto.SecretMigrationCounts;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
@@ -21,6 +24,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
@@ -40,6 +44,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>기동 뒤 한 번 돌고, 남은 대상이 있으면 다음 주기에 다시 돈다. 연결마다 대시보드에서 값을 받아 주인 행을 잠근 트랜잭션에서 감싸고 다시
  * 풀어 대조한다. 커밋한 뒤에야 대시보드에 지우기와 정의 바꾸기를 시킨다. 옮기지 못한 연결은 "다시 연결 필요" 로 두고 파일은 남긴다. 한 연결의
  * 실패는 다음 연결을 막지 않는다. 로그에는 플러그인 id 와 수만 남긴다.
+ *
+ * <p>단추 연결은 refresh token 도 OAuth 파일에서 암호문의 {@code oauth} 칸으로 옮긴다(설계 「PR2 단추 연결」). 옮기는 동안 그 연결의 토큰 갱신
+ * 잠금을 쥐어 파일 갈래 갱신이 값을 바꾸지 않게 한다.
  */
 @Slf4j
 @Component
@@ -51,6 +58,7 @@ public class ConnectorSecretMigration {
     private final ConnectorBindingInstalls installs;
     private final HermesConnectorSecretsClient dashboard;
     private final HermesConnectorClient connector;
+    private final ConnectionOAuth oauth;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean();
@@ -87,6 +95,7 @@ public class ConnectorSecretMigration {
         ConnectorBindingInstalls installs,
         HermesConnectorSecretsClient dashboard,
         HermesConnectorClient connector,
+        ConnectionOAuth oauth,
         PlatformTransactionManager transactionManager,
         Clock clock) {
         this.connections = connections;
@@ -96,6 +105,7 @@ public class ConnectorSecretMigration {
         this.installs = installs;
         this.dashboard = dashboard;
         this.connector = connector;
+        this.oauth = oauth;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -142,7 +152,11 @@ public class ConnectorSecretMigration {
             }
             targets++;
             // 로컬인지 원격인지 알려 주지 않는 옛 대시보드면 정의를 바꿀 수 없어 옮기지 않는다.
-            Outcome outcome = manifest.transportKnown() ? migrate(found.get(), manifest, files) : Outcome.SKIPPED;
+            ConnectorConnection connection = found.get();
+            Outcome outcome = !manifest.transportKnown() ? Outcome.SKIPPED
+                : connection.fields().auth().usesOAuth()
+                    ? oauth.underRefreshLock(connection.id(), () -> migrate(connection, manifest, files))
+                    : migrate(connection, manifest, files);
             counts[outcome.ordinal()]++;
         }
         if (targets == 0) {
@@ -214,8 +228,12 @@ public class ConnectorSecretMigration {
     /**
      * 주인 행을 잠그고 값을 감싸 쓴 뒤 다시 풀어 대조한다. 대조가 틀리면 되돌린다.
      *
-     * @return 감싸 썼으면 {@link Outcome#MOVED}, 암호문이 이미 있으면 {@link Outcome#ALREADY}, 옮길 값이 없거나 대조가 틀리면
-     * {@link Outcome#MISMATCH}. 그 사이 해제됐으면 빈 값이다
+     * <p>단추 연결은 refresh token 도 함께 옮긴다. 암호문이 이미 있는데 {@code oauth} 칸이 없으면(칸 값만 옮긴 PR1 의 연결) 값은 그대로 두고
+     * OAuth 파일의 refresh token 만 더해 쓴다. 이번 주기에 쓴 것이라 {@link Outcome#MOVED} 다. refresh token 을 찾을 곳이 없으면 그 연결은
+     * 쓸 수 없어 {@link Outcome#MISMATCH} 다.
+     *
+     * @return 감싸 썼으면 {@link Outcome#MOVED}, 이번 주기에 쓸 것 없이 암호문이 이미 있으면 {@link Outcome#ALREADY}, 옮길 값이 없거나 대조가
+     * 틀리면 {@link Outcome#MISMATCH}. 그 사이 해제됐으면 빈 값이다
      */
     private Optional<Outcome> seal(long connectionId, long userId, Exported exported) {
         bindingService.lockOwner(userId);
@@ -224,20 +242,39 @@ public class ConnectorSecretMigration {
         if (current.isEmpty()) {
             return Optional.empty();
         }
-        Optional<Map<String, String>> existing = secrets.open(current.get());
+        boolean button = current.get().fields().auth().usesOAuth();
+        OAuthGrant exportedGrant = exported.oauth() == null ? null
+            : new OAuthGrant(exported.oauth().provider(), exported.oauth().refreshToken(), exported.oauth().grantedScopes());
+        Optional<ConnectionSecrets> existing = secrets.openSecrets(current.get());
         if (existing.isPresent()) {
-            // 암호문이 이미 있으면 그것이 원본이다. 확인 도구를 통과한 등록이나 앞 주기의 대조가 쓴 값이다. 받은 값이 다르면 옮기기 전에 다시
+            // 암호문이 있으면 그것이 원본이다. 확인 도구를 통과한 등록이나 앞 주기의 대조가 쓴 값이다. 받은 값이 다르면 옮기기 전에 다시
             // 등록해 Hermes 쪽 파일이 낡은 것이고, 앞 주기가 파일을 지운 뒤 멈췄으면 받은 값이 없다. 어느 쪽이든 남은 지우기와 정의 바꾸기만 한다.
-            return Optional.of(Outcome.ALREADY);
+            if (!button || existing.get().oauth() != null) {
+                return Optional.of(Outcome.ALREADY);
+            }
+            if (exportedGrant == null) {
+                return Optional.of(Outcome.MISMATCH);
+            }
+            return Optional.of(write(current.get(), existing.get().withOAuth(exportedGrant)));
         }
         if (exported.source() != Source.VAULT && exported.source() != Source.ENV) {
             return Optional.of(Outcome.MISMATCH);
         }
-        secrets.seal(current.get(), exported.values());
-        if (!secrets.open(current.get()).map(exported.values()::equals).orElse(false)) {
+        if (button && exportedGrant == null) {
+            return Optional.of(Outcome.MISMATCH);
+        }
+        return Optional.of(write(current.get(), new ConnectionSecrets(exported.values(), button ? exportedGrant : null)));
+    }
+
+
+    /** 감싸 쓰고 같은 트랜잭션에서 다시 풀어 대조한다. 다르면 되돌린다. */
+    private Outcome write(ConnectorConnection connection, ConnectionSecrets wanted) {
+        secrets.seal(connection, wanted.values(), wanted.oauth());
+        ConnectionSecrets reopened = secrets.openSecrets(connection).orElse(null);
+        if (reopened == null || !reopened.values().equals(wanted.values()) || !Objects.equals(reopened.oauth(), wanted.oauth())) {
             throw new SealMismatch();
         }
-        return Optional.of(Outcome.MOVED);
+        return Outcome.MOVED;
     }
 
 
@@ -260,7 +297,8 @@ public class ConnectorSecretMigration {
                 log.warn("연결 값 옮기기: 값 받기 주소 설정이 없어 {} 의 정의를 바꾸지 않는다", manifest.id());
                 return false;
             }
-            List<Purged> purged = dashboard.purge(connection.vault(), manifest.id(), url.get(), profiles, false);
+            // refresh token 은 이미 암호문에 있다(단추 연결이면 seal 이 넣었다). 남은 OAuth 파일도 함께 지운다.
+            List<Purged> purged = dashboard.purge(connection.vault(), manifest.id(), url.get(), profiles, true);
             files[0]++;
             List<String> restart = uncertain ? profiles : purged.stream().filter(Purged::restartRequired).map(Purged::profile).toList();
             files[1] += restart.size();
@@ -326,6 +364,16 @@ public class ConnectorSecretMigration {
     }
 
 
+    /** 암호문에 단추 연결의 refresh token 이 없는가. 풀지 못하면 표시하지 않는다(그 연결은 값 받기가 이미 막는다). */
+    private boolean lacksRefreshToken(ConnectorConnection connection) {
+        try {
+            return secrets.openSecrets(connection).map(found -> found.oauth() == null).orElse(true);
+        } catch (IllegalStateException ex) {
+            return false;
+        }
+    }
+
+
     /** 그 연결이 붙은 profile 을 이름 순으로 읽는다. 트랜잭션 안에서 부른다. */
     private List<String> profiles(long connectionId) {
         return bindings.findByConnectionId(connectionId).stream()
@@ -336,14 +384,15 @@ public class ConnectorSecretMigration {
     /**
      * 옮기지 못했다. 다시 연결할 때까지 판정이 그 연결의 호출을 막는다. 파일은 남긴다(스펙 DECISION18).
      *
-     * <p>대조와 이 표시 사이에 사용자가 다시 등록했을 수 있다. 같은 잠금 안에서 암호문이 여전히 없을 때만 표시한다. 다시 등록한 연결은 다음 주기가
-     * 암호문을 원본으로 보고 남은 파일을 지운다.
+     * <p>대조와 이 표시 사이에 사용자가 다시 등록했을 수 있다. 같은 잠금 안에서 암호문이 여전히 없거나, 단추 연결인데 refresh token 이 여전히
+     * 없을 때만 표시한다. 다시 등록한 연결은 다음 주기가 암호문을 원본으로 보고 남은 파일을 지운다. 단추 연결의 이 표시는 사용자가 단추로 다시
+     * 연결해야 풀린다. 갱신 거절의 표시와 같은 칸이라 {@link #finish} 가 풀지 않는다.
      */
     private void markReconnect(long connectionId, long userId) {
         bindingService.lockOwner(userId);
         connections.findById(connectionId)
             .filter(found -> found.status() != ConnectionStatus.DISCONNECTED && !found.fields().auth().reconnectRequired())
-            .filter(found -> found.secretsSealed() == null)
+            .filter(found -> found.secretsSealed() == null || (found.fields().auth().usesOAuth() && lacksRefreshToken(found)))
             .ifPresent(connection -> {
                 connection.reconnectRequired(clock.instant());
                 connections.save(connection);

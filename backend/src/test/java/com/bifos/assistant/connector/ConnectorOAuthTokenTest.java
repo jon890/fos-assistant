@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthApps;
+import com.bifos.assistant.connector.oauth.application.ConnectorOAuthConnections;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthSigner;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthTokens;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthToken;
@@ -42,6 +43,7 @@ import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -82,6 +84,9 @@ class ConnectorOAuthTokenTest {
 
     @Autowired
     ConnectorOAuthTokens tokens;
+
+    @Autowired
+    ConnectorOAuthConnections oauthConnections;
 
     @Autowired
     ConnectorOAuthSigner signer;
@@ -151,6 +156,46 @@ class ConnectorOAuthTokenTest {
         String stored = jdbc.queryForObject("select fields from connector_connection where id = ?", String.class, connection.id());
         assertThat(stored).doesNotContain(ACCESS_TOKEN);
         assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
+    }
+
+
+    @Test
+    @DisplayName("본 연결 표식은 값 받기 뒤 2분 안에만 토큰을 주고, 실행 밖 호출 표식은 열림 없이 받으며 만료 뒤 401 이다")
+    void currentMarkNeedsARecentValueFetchAndCallMarkExpires() throws Exception {
+        ConnectorConnection connection = oauthConnection();
+        whenRefresh(connection).thenReturn(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))));
+        String current = signer.currentUrl(connection.id()).orElseThrow().substring(TOKEN_BASE.length());
+        String call = signer.callUrl(connection.id()).orElseThrow().substring(TOKEN_BASE.length());
+
+        mvc.perform(get(current)).andExpect(status().isConflict()).andExpect(content().string(""));
+        mvc.perform(get(call)).andExpect(status().isOk()).andExpect(jsonPath("$.access_token").value(ACCESS_TOKEN));
+        tokens.opened(connection.id());
+        mvc.perform(get(current)).andExpect(status().isOk());
+        ((TestClock)clock).set(clock.instant().plus(ConnectorOAuthTokens.RUN_WINDOW).plusSeconds(1));
+        try {
+            mvc.perform(get(current)).andExpect(status().isConflict());
+            ((TestClock)clock).set(clock.instant().plus(ConnectorOAuthSigner.CALL_TTL));
+            mvc.perform(get(call)).andExpect(status().isUnauthorized());
+        } finally {
+            ((TestClock)clock).reset();
+        }
+        assertThat(connections.findById(connection.id()).orElseThrow().status()).as("거절해도 연결 상태는 그대로다").isEqualTo(ConnectionStatus.READY);
+    }
+
+
+    @Test
+    @DisplayName("값 받기 쪽이 받는 실행 주소는 본 연결 표식이고 통로를 열며, 실행 밖 호출 주소는 실행 밖 호출 표식이다")
+    void runTokenUrlOpensTheCurrentMarkAndCallUrlIsTheCallMark() throws Exception {
+        ConnectorConnection connection = oauthConnection();
+        whenRefresh(connection).thenReturn(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))));
+
+        String call = oauthConnections.tokenUrl(connection.id()).orElseThrow();
+        assertThat(call).startsWith(TOKEN_BASE + "/internal/connector-token/d" + connection.id() + ".");
+        assertThat(tokens.openedRecently(connection.id())).as("실행 밖 호출 주소는 통로를 열지 않는다").isFalse();
+        String run = oauthConnections.runTokenUrl(connection.id()).orElseThrow();
+
+        assertThat(run).startsWith(TOKEN_BASE + "/internal/connector-token/k" + connection.id() + ".");
+        mvc.perform(get(run.substring(TOKEN_BASE.length()))).andExpect(status().isOk());
     }
 
 
@@ -471,7 +516,9 @@ class ConnectorOAuthTokenTest {
     }
 
 
+    /** 본 연결 표식의 통로 경로다. 값 받기가 그 연결의 값을 막 내준 것처럼 열어 둔다. */
     private String currentPath(ConnectorConnection connection) {
+        tokens.opened(connection.id());
         return signer.currentUrl(connection.id()).orElseThrow().substring(TOKEN_BASE.length());
     }
 
