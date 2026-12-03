@@ -74,6 +74,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -89,7 +90,6 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -1151,8 +1151,8 @@ class ConnectorConnectionServiceTest {
         // 등록의 확인 한 번과 받아들인 선택지 조회 한 번이다.
         verify(connector, times(2)).call(DEMO, "list_scopes", VALUES, null);
         verify(connector, never()).callWithVault(anyString(), anyString(), anyString(), nullable(String.class));
-        // 직접 만든 서비스는 프록시를 거치지 않아 해제의 트랜잭션을 여기서 연다.
-        ConnectionSnapshot disconnected = new TransactionTemplate(transactionManager).execute(status -> limited.disconnect(user, DEMO));
+        // 해제는 갱신 잠금 안에서 스스로 트랜잭션을 열어 직접 만든 서비스도 그대로 부른다.
+        ConnectionSnapshot disconnected = limited.disconnect(user, DEMO);
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
     }
 
@@ -1275,8 +1275,16 @@ class ConnectorConnectionServiceTest {
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC)),
             approvals,
             new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class)),
-            Mockito.mock(ConnectionOAuth.class),
+            lockingOAuth(),
             secretStore, Clock.systemUTC());
+    }
+
+
+    /** 갱신 잠금은 받은 일을 그대로 돌리는 대역이다. 해제가 그 안에서 돈다. */
+    private static ConnectionOAuth lockingOAuth() {
+        ConnectionOAuth oauth = Mockito.mock(ConnectionOAuth.class);
+        Mockito.when(oauth.underRefreshLock(Mockito.anyLong(), Mockito.any())).thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
+        return oauth;
     }
 
 
