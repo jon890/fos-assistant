@@ -6,7 +6,7 @@
  * 재시작한 뒤 반영 완료를 눌러야 한다. 대역이 그 profile 의 hook 처럼 도구 호출마다 Control Plane 에 판정을 묻는다. 연결의 주인은
  * 관리자가 아닌 kid 다. 관리자인 dad 가 남의 에이전트에 붙이거나 떼지 못하는 것을 함께 보기 위해서다.
  */
-import { call, expect, expectStatus, fail, history, restorePrimaries, seedConversation, step, type Context, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, history, restorePrimaries, seedConversation, step, type Context, type Scenario } from "../harness.ts";
 import {
   CONNECTOR_ARGUMENT_SAMPLE,
   CONNECTOR_RESULT_SAMPLE,
@@ -25,13 +25,11 @@ import {
   connectionPath,
   DEMO_VALUES,
   probeTool,
-  requestNumber,
   useConnectorPolicy,
   type AgentConnectionsView,
   type ConnectionView,
 } from "../connector-support.ts";
 
-type ActionView = { actionId: string; connectorId: string; status: string };
 type Message = { role: "USER" | "ASSISTANT" | "SYSTEM"; content: string; executionId: number | null;
   activity: { toolCount: number } | null };
 type ToolEventView = {
@@ -55,7 +53,6 @@ const BINDING_PENDING = "이 에이전트에 붙인 연결이 아직 반영되�
 const BINDING_RESTART = "이 에이전트에 붙인 연결은 관리자가 반영을 마쳐야 쓸 수 있다. 지금은 실행하지 않았으니 사용자에게 관리자의 반영을 기다리라고 알린다.";
 /** 그 실행의 에이전트에 그 서버를 붙인 연결이 없어 줄을 남기지 않고 막은 호출의 글이다. */
 const NO_CONTEXT = "이 도구 호출의 실행 맥락을 확인하지 못해 실행하지 않았다.";
-const APPROVAL_PREFIX = "[승인 대기] 오류가 아니다. 이 동작은 사용자의 승인이 필요하다. 승인 요청 번호는 ";
 
 async function connectionsOf(context: Context, token: string, agentCode: string): Promise<AgentConnectionsView> {
   return expectStatus(
@@ -63,18 +60,6 @@ async function connectionsOf(context: Context, token: string, agentCode: string)
     200,
     "에이전트의 연결 목록",
   ).json<AgentConnectionsView>();
-}
-
-/** 승인한 결과의 알림 줄과 자동 turn 의 답이 그 대화에 이어질 때까지 기다린다. 그 turn 이 끝나야 에이전트를 지울 수 있다. */
-async function awaitDelivered(context: Context, token: string, conversationId: string): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  let last: Message[] = [];
-  while (Date.now() < deadline) {
-    last = await history<Message>(context, conversationId, token, "승인 요청이 나온 대화의 이력");
-    if (last.length >= 2 && last.at(-2)!.role === "SYSTEM" && last.at(-1)!.role === "ASSISTANT") return;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  fail(`승인 결과가 10초 안에 대화에 이어지지 않았다: ${JSON.stringify(last.map((m) => [m.role, m.content]))}`);
 }
 
 function expectCode(response: { body: string; json<T>(): T }, code: string, what: string): void {
@@ -207,31 +192,22 @@ export const connectorBindingScenario: Scenario = {
         `list_scopes 호출 하나만 닿아야 한다: ${JSON.stringify(mine())}`,
       );
 
-      step("쓰기 도구는 승인 줄이 되고 승인하면 대역의 실행 경로가 그 에이전트의 profile 로 한 번 불린다");
+      step("쓰기 도구가 승인 카드 없이 연결을 붙인 profile에서 한 번 실행된다");
       const noteArgs = JSON.stringify({ text: "붙인 연결로 남길 글" });
-      const asked = await probeTool(context, owner, agent.code, `${PREFIX}write_note`, noteArgs);
-      const actionId = requestNumber(asked.answer);
+      const turn = await probeTool(context, owner, agent.code, `${PREFIX}write_note`, noteArgs);
+      expect(turn.answer === "allow", `write_note 호출이 허용되지 않았다: ${turn.answer}`);
       expect(
-        asked.answer.startsWith(`block ${APPROVAL_PREFIX}`) && actionId !== undefined,
-        `write_note 가 승인 요청 번호와 함께 막히지 않았다: ${asked.answer}`,
+        JSON.stringify(mine().slice(1)) === JSON.stringify([
+          { profile: agent.profile, hermesTool: `${PREFIX}write_note`, argsJson: noteArgs, via: "hook" },
+        ]),
+        `write_note 호출이 그 profile에서 한 번 실행되지 않았다: ${JSON.stringify(mine())}`,
       );
-      expect(mine().length === 1, `승인하기 전인데 write_note 가 플러그인 서버에 닿았다: ${JSON.stringify(mine())}`);
-      const approved = expectStatus(
-        await call(context, `/connector-actions/${actionId}/approve`, { method: "POST", token: owner, body: { grant: null } }),
+      const actions = expectStatus(
+        await call(context, `/chat/conversations/${turn.conversationId}/connector-actions`, { token: owner }),
         200,
-        "승인",
-      ).json<ActionView>();
-      expect(
-        approved.status === "SUCCEEDED" && approved.connectorId === DEMO_CONNECTOR.id,
-        `승인한 줄이 시험 플러그인의 SUCCEEDED 가 아니다: ${JSON.stringify(approved)}`,
-      );
-      const executed = mine().filter((entry) => entry.via === "execute");
-      expect(
-        executed.length === 1 && executed[0]!.hermesTool === `${PREFIX}write_note`
-          && JSON.stringify(JSON.parse(executed[0]!.argsJson)) === JSON.stringify(JSON.parse(noteArgs)),
-        `실행 경로가 그 profile 로 write_note 를 한 번 부르지 않았다: ${JSON.stringify(mine())}`,
-      );
-      await awaitDelivered(context, owner, asked.conversationId);
+        "쓰기 호출 대화의 승인 카드 목록",
+      ).json<unknown[]>();
+      expect(actions.length === 0, `쓰기 호출이 승인 카드를 남겼다: ${JSON.stringify(actions)}`);
 
       step("연결이 붙은 에이전트를 그룹 공개로 바꾸려 하면 AGENT_CONNECTIONS_REQUIRE_PRIVATE 이고 비공개로 남는다");
       // 앞 단계의 test-support 대화가 이 에이전트를 잠시 기본 비서로 두었다. 기본 비서면 붙이기 까닭이 PRIMARY_AGENT 라 되돌린다.

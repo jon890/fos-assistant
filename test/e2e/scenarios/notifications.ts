@@ -1,16 +1,16 @@
 /**
  * 승인이 필요한 플러그인 호출이 승인 요청을 만들면 그 사용자의 알림이 생기고, 사용자 단위 SSE 로 알려지는지 전체 흐름으로 본다.
  *
- * <p>승인 요청은 플러그인 도구 정책 시나리오와 같은 방법으로 만든다. 시작에서 연결을 등록해 비공개 에이전트에 붙이고 반영
+ * <p>승인 요청은 쓰기 허용 살펴보기 실행에서 만든다. 시작에서 연결을 등록해 비공개 에이전트에 붙이고 반영
  * 완료까지 한 뒤, 끝에서 그 에이전트를 지우고 연결을 해제한다. 앞 시나리오가 남긴 알림이 있을 수 있어 수를 세지 않고 이
  * 시나리오가 만든 줄을 찾아 본다.
  */
-import { call, expect, expectStatus, fail, seedConversation, step, type Context, type Scenario } from "../harness.ts";
-import { CONNECTOR_TOOL_PROBE, DEMO_CONNECTOR } from "../fake-hermes.ts";
-import { ConnectorSetup, useConnectorPolicy } from "../connector-support.ts";
+import { call, expect, expectStatus, fail, step, type Context, type Scenario } from "../harness.ts";
+import { within } from "../delegation-support.ts";
+import { DEMO_CONNECTOR, proactiveOutput } from "../fake-hermes.ts";
+import { ConnectorSetup, requestNumber, useConnectorPolicy, type AgentRef } from "../connector-support.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 
-type Turn = { conversationId: string; assistantText: string };
 type NotificationView = {
   id: string;
   kind: string;
@@ -24,28 +24,51 @@ type NotificationView = {
 type NotificationPageView = { items: NotificationView[]; nextCursor: string | null; unreadCount: number };
 type NotificationEvent = { type: string; notificationId?: string; unreadCount: number };
 
-const PREFIX = `mcp__${DEMO_CONNECTOR.mcp_server}__`;
 const SSE_TIMEOUT_MS = 10_000;
 
-/** 연결을 붙인 에이전트에게 승인이 필요한 도구 호출을 시켜 승인 요청을 하나 만들고, 그 요청이 나온 대화를 돌려준다. */
-async function requestApproval(context: Context, agentCode: string, text: string): Promise<string> {
-  const hermesTool = `${PREFIX}write_note`;
-  const turn = expectStatus(
-    await call(context, "/chat/messages", {
-      method: "POST",
-      token: context.tokens.dad,
-      // 새 대화는 기본 비서로만 열리므로 이 에이전트와의 지난 대화를 만들어 보낸다(스펙 assistant-hub REQ4).
-      body: {
-        conversationId: await seedConversation(context, context.tokens.dad, agentCode),
-        text: `${CONNECTOR_TOOL_PROBE}\n${hermesTool} ${JSON.stringify({ text })}`,
-      },
-    }),
-    200,
-    "승인이 필요한 도구 호출 대화",
-  ).json<Turn>();
-  const line = turn.assistantText.split("\n").find((candidate) => candidate.startsWith(`${hermesTool}: `));
-  expect(line?.startsWith(`${hermesTool}: block `) === true, `write_note 가 승인 요청으로 막히지 않았다: ${turn.assistantText}`);
-  return turn.conversationId;
+/** 알림 테스트는 승인이 남는 쓰기 허용 살펴보기에서 메모 쓰기 승인 요청을 만든다. */
+async function requestWriteApproval(
+  context: Context, agent: AgentRef, text: string,
+): Promise<string> {
+  const token = context.tokens.dad;
+  expectStatus(await call(context, `/admin/agents/${agent.code}`, {
+    method: "PATCH", token,
+    body: { enabled: true, visibility: "PRIVATE", ownerEmail: null, proactiveCheckWritesAllowed: true },
+  }), 200, "살펴보기 쓰기 허용");
+  const check = `/agents/${agent.code}/proactive-check`;
+  context.hermes.setProactiveScript({
+    hold: true,
+    output: proactiveOutput({ version: 1, outcome: "NOTHING_NEW", findings: [] }),
+  });
+  const conversationId = expectStatus(
+    await call(context, `${check}/runs`, { method: "POST", token }), 202, "살펴보기 시작",
+  ).json<{ conversationId: string }>().conversationId;
+  try {
+    await within(context.hermes.waitForHeldRun(), 10_000, "살펴보기 실행을 받지 못했다");
+    const session = context.hermes.heldRun()?.sessionId;
+    const profileToken = context.hermes.profileEnv(agent.profile).MCP_FOS_ASSISTANT_API_KEY;
+    if (!session || !profileToken) fail("살펴보기 세션 또는 profile 토큰이 없다");
+    const tool = `mcp__${DEMO_CONNECTOR.mcp_server}__write_note`;
+    const answer = await context.hermes.callConnectorTools(
+      agent.profile, session, [`${tool} ${JSON.stringify({ text })}`], profileToken,
+    );
+    if (!answer.startsWith(`${tool}: block `) || requestNumber(answer) === undefined) {
+      fail(`메모 쓰기가 승인 요청을 만들지 않았다: ${answer}`);
+    }
+  } finally {
+    context.hermes.releaseHeldRun();
+  }
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const status = expectStatus(await call(context, check, { token }), 200, "살펴보기 상태")
+      .json<{ lastCheck: { status: string } | null }>().lastCheck;
+    if (status !== null && status.status !== "RUNNING") {
+      expect(status.status === "SUCCEEDED", `살펴보기가 완료되지 않았다: ${status.status}`);
+      return conversationId;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  fail("살펴보기가 끝나지 않았다");
 }
 
 async function notificationsOf(context: Context): Promise<NotificationPageView> {
@@ -93,10 +116,10 @@ export const notificationsScenario: Scenario = {
     let failed = false;
     try {
       step("시험 플러그인을 등록하고 비공개 에이전트에 붙여 반영 완료까지 한다");
-      const agentCode = (await setup.attachedAgent("알림 시험 비서")).code;
+      const agent = await setup.attachedAgent("알림 시험 비서");
 
       step("승인 요청을 만들면 그 사용자의 알림 목록에 그 대화를 가리키는 APPROVAL_REQUESTED 가 생긴다");
-      const firstConversation = await requestApproval(context, agentCode, "알림으로 알릴 글");
+      const firstConversation = await requestWriteApproval(context, agent, "알림으로 알릴 글");
       const listed = await notificationsOf(context);
       const requested = listed.items.find(
         (item) => item.kind === "APPROVAL_REQUESTED" && item.targetId === firstConversation,
@@ -137,7 +160,7 @@ export const notificationsScenario: Scenario = {
 
       step("알림 SSE 를 열어 둔 채 승인 요청을 하나 더 만들면 그 요청의 created 사건을 받는다");
       stream = await openNotificationStream(context);
-      const secondConversation = await requestApproval(context, agentCode, "SSE 로 알릴 글");
+      const secondConversation = await requestWriteApproval(context, agent, "SSE 로 알릴 글");
       // 만료 정리가 1초마다 돌아 앞선 요청의 APPROVAL_EXPIRED 사건이 먼저 올 수 있다. 받은 번호를 목록에서 찾아 대조한다.
       const deadline = Date.now() + SSE_TIMEOUT_MS;
       let matched: NotificationView | undefined;
