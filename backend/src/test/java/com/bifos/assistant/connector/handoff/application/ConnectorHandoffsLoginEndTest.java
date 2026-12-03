@@ -4,6 +4,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +18,8 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
@@ -42,7 +47,8 @@ class ConnectorHandoffsLoginEndTest {
     private final ConnectorHandoffRepository repository = mock(ConnectorHandoffRepository.class);
     private final TaskScheduler scheduler = mock(TaskScheduler.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
-    private final ConnectorHandoffs handoffs = new ConnectorHandoffs(repository, mock(NotificationService.class), mock(ConversationNotices.class),
+    private final ConversationNotices conversations = mock(ConversationNotices.class);
+    private final ConnectorHandoffs handoffs = new ConnectorHandoffs(repository, mock(NotificationService.class), conversations,
         mock(ConnectorCatalogCache.class), mock(BrowserHumanHold.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
         scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC),
         mock(ConnectorActionRoots.class), logins);
@@ -94,5 +100,32 @@ class ConnectorHandoffsLoginEndTest {
         handoffs.close(action(HandoffNeed.LOGIN, UUID.randomUUID()), false, HandoffOutcome.DONE);
 
         verify(logins, never()).end(any(), anyBoolean());
+    }
+
+
+    /** 대화에서 부탁한 사이트 연결의 로그인 카드 줄이다. */
+    private ConnectorAction connectCard(boolean then) {
+        ConnectorAction action = action(HandoffNeed.LOGIN, UUID.randomUUID());
+        when(action.conversationId()).thenReturn(40L);
+        when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
+        when(action.toolName()).thenReturn(ControlPlaneActions.SERVICE_CONNECT);
+        when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));
+        when(action.argsJson()).thenReturn(new ServiceConnectArgs("timetreeapp.com", then).json());
+        return action;
+    }
+
+
+    @Test
+    @DisplayName("연결만 부탁한 사이트 연결 카드가 끝나면 연결 알림 줄을 한 번 남기고, 이어 갈 일이 있거나 그만두면 남기지 않는다")
+    void connectedNoticeOnlyForConnectOnly() {
+        runScheduled();
+        when(repository.close(anyList(), any(), any())).thenReturn(1);
+
+        handoffs.close(connectCard(false), false, HandoffOutcome.DONE);
+        handoffs.close(connectCard(true), false, HandoffOutcome.DONE);
+        handoffs.close(connectCard(false), false, HandoffOutcome.STOPPED);
+
+        verify(conversations, times(1)).post(40L, "연결됐어요. 이제 timetreeapp.com 일을 맡겨 주세요.");
+        verify(conversations, times(1)).post(anyLong(), anyString());
     }
 }

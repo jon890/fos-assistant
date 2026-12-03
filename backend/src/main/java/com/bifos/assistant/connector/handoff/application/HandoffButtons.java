@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -56,6 +57,10 @@ public class HandoffButtons {
             .orElseThrow(HandoffButtons::notFound);
         if (action.handoff().closedAt() != null) {
             return HandoffCloseResult.ALREADY_CLOSED;
+        }
+        if (outcome == HandoffCloseOutcome.DONE && ServiceConnectArgs.of(action).filter(args -> !args.then()).isPresent()) {
+            // 연결만 부탁한 카드다. 로그인을 마쳤으면 탭이 없어도 연결은 끝났고 이어 갈 일이 없다. 닫기가 연결 알림 줄을 남긴다
+            return handoffs.close(action, false, HandoffOutcome.DONE) ? HandoffCloseResult.CONNECTED : HandoffCloseResult.ALREADY_CLOSED;
         }
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED

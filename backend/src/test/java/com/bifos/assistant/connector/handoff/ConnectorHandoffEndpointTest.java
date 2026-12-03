@@ -25,6 +25,9 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -461,6 +464,43 @@ class ConnectorHandoffEndpointTest {
         assertThat(handoffs.open(user(), conversation.id())).isEmpty();
         assertThat(systemLines()).containsExactly(
             "연결이 끊겨 이어 갈 수 없어요. 「외부 서비스 연결」을 확인한 뒤 다시 맡겨 주세요.", "화면이 닫혀 이어 갈 수 없어요. 다시 맡겨 주세요.");
+    }
+
+
+    @Test
+    @DisplayName("연결만 부탁한 사이트 연결 카드는 탭이 없어도 연결로 닫고 글 없이 연결 알림 줄을 남기며, 이어 갈 일이 있으면 지금처럼 이어 간다")
+    void connectCardEndsWithNotice() {
+        doReturn(true).when(tabs).gone(anyLong(), anyString(), any());
+        UUID only = connectCard(false);
+        UUID then = connectCard(true);
+        asOwner();
+
+        assertThat(controller.close(conversation.publicId(), only, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
+            .isEqualTo(HandoffCloseResult.CONNECTED);
+        doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
+        // 이 대화는 읽기 전용이라 서버가 같은 대화에서 이어 간다. 쓸 수 있는 대화면 CONTINUE 다
+        assertThat(controller.close(conversation.publicId(), then, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
+            .isEqualTo(HandoffCloseResult.RESUMED);
+
+        assertThat(systemLines()).containsExactly("연결됐어요. 이제 timetreeapp.com 일을 맡겨 주세요.");
+    }
+
+
+    /** 대화에서 부탁한 사이트 연결의 로그인 카드 줄이다. 암호화를 쓰지 않는 시험 설치라 인자는 원문 칸에 둔다. */
+    private UUID connectCard(boolean then) {
+        clock.advance(Duration.ofSeconds(1));
+        UUID publicId = UUID.randomUUID();
+        byte[] bytes = ByteBuffer.allocate(16).putLong(publicId.getMostSignificantBits()).putLong(publicId.getLeastSignificantBits()).array();
+        String args = new ServiceConnectArgs("timetreeapp.com", then).json();
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk,"
+                + " decision, passed, origin_execution_id, conversation_id, dedupe_key, args_json, args_sha256, created_at,"
+                + " handoff_need, handoff_tab, handoff_at)"
+                + " VALUES (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', true, 1, ?, ?, ?, ?, ?, 'LOGIN', 'TAB9', ?)",
+            bytes, owner.id(), agent.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), conversation.id(), Sha256.hex(publicId.toString()), args,
+            Sha256.hex(args), Timestamp.from(clock.instant()), Timestamp.from(clock.instant()));
+        return publicId;
     }
 
 
