@@ -82,7 +82,7 @@ from .connector_server_match import _server_matches
 from .connector_agent_skills import _catalog_agent_skills, _plugin_and_agent_skills
 from .connector_skills import _connector_skills, _skill_name
 from .connector_scheduled_tasks import _scheduled_tasks
-from .connector_use_cases import _use_cases
+from .connector_use_cases import _declared_use_cases
 from .connector_briefing import _briefing
 
 
@@ -103,7 +103,7 @@ def _appearance_or_none(connector_id: str, name: str, read):
 def _load_connector(connector_id: str, entry: dict) -> dict:
     """plugin 디렉터리의 플러그인 manifest 와 `assistant.json`(옛 이름 `connector.json`), MCP 정의를 읽어 검증한다. 틀리면 예외다.
 
-    형식 규칙은 `hermes/connectors/README.md` 의 「assistant.json」 이 소유한다(ADR-043).
+    형식 규칙은 `connectors/README.md` 의 「assistant.json」 이 소유한다(ADR-043).
     """
     root = entry["root"]
     if not CONNECTOR_ID_RE.match(connector_id):
@@ -241,6 +241,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
             raise ValueError("스킬은 plugin 안의 링크 없는 디렉터리여야 한다")
         skill_dirs.append(path.resolve())
     installed_skills, agent_skills = _plugin_and_agent_skills(root, declared, skill_dirs)
+    use_cases, start_use_case = _declared_use_cases(connector_id, None if standard else declared)
 
     option_tools = {field["options"]["tool"] for field in fields if "options" in field}
     # 표준 플러그인은 도구 정책을 선언하지 않는다. Control Plane 이 그 서버의 도구를 모두 호출마다 승인으로 판정한다.
@@ -307,8 +308,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "tool_descriptions": _tool_descriptions(declared),
         "tool_summaries": _tool_summaries(declared),
         "tool_arg_labels": {name: _tool_arg_labels(tool) for name, tool in declared.get("tools", {}).items()},
-        # 표준 플러그인은 선언 파일이 없어 사례를 두지 못한다.
-        "use_cases": [] if standard else _use_cases(connector_id, declared.get("use_cases")),
+        "use_cases": use_cases, "start_use_case": start_use_case,
         # 정기 작업의 스킬은 이 플러그인이 설치하는 스킬이어야 한다. 표준 플러그인은 선언 파일이 없다.
         "scheduled_tasks": [] if standard else _scheduled_tasks(connector_id, declared.get("scheduled_tasks"), set(installed_skills)),
         "server": definition,
@@ -367,7 +367,7 @@ def _connector_catalog_response(include_standard: bool = False):
           "description": manifest["description"], "icon": manifest["icon"], "link": manifest["link"],
           "readme_url": manifest["readme_url"], "link_kind": manifest["link_kind"],
           "fields": manifest["fields"], "verify": manifest["verify"], "mcp_server": manifest["mcp_server"],
-          "owner_browser": manifest["owner_browser_env"] is not None,
+          "owner_browser": manifest["owner_browser_env"] is not None, "transport": manifest["transport"],
           "owner_browser_login_url": manifest["owner_browser_login_url"],
           "single_binding": manifest["single_binding"], "skills": sorted(manifest["skills"]),
           **_catalog_agent_skills(manifest),
@@ -379,9 +379,9 @@ def _connector_catalog_response(include_standard: bool = False):
           # 단추로 연결할 수 있는 플러그인만 싣는다. 이 칸을 모르는 옛 Control Plane 은 단추를 내지 않는다(rule-66).
           **({"oauth": _catalog_oauth(manifest["oauth"])} if manifest.get("oauth") is not None else {}),
           **({"default_tool_policy": "ask"} if manifest["default_tool_policy"] == "ask" else {}),
-          # 사례가 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane 은 읽지 않는다(rule-66).
+          # 사례와 시작 사례가 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane 은 읽지 않는다(rule-66).
           **({"briefing": manifest["briefing"]} if manifest.get("briefing") else {}),
-          **({"use_cases": manifest["use_cases"]} if manifest.get("use_cases") else {}),
+          **{key: manifest[key] for key in ("use_cases", "start_use_case") if manifest.get(key)},
           # 정기 작업도 있을 때만 넣는다. 옛 Control Plane 은 읽지 않는다(rule-66).
           **({"scheduled_tasks": manifest["scheduled_tasks"]} if manifest.get("scheduled_tasks") else {}),
           **{key: manifest[key] for key in RELEASE_FIELDS if manifest.get(key) is not None},

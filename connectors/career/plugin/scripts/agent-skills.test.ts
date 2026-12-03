@@ -313,8 +313,10 @@ test("면접 연습과 문서 관리 스킬이 적은 실행기 명령은 실제
     expect(positionHelp, match[1]).toContain(match[1]!);
   expect(connectorSkill).toContain("library/profiles/");
   expect(connectorSkill).toContain("memory_remember");
-  // 사용량 차트와 Tokens 배지는 README 에서 뺀다.
-  expect(connectorSkill).toContain("Tokens 배지를 넣지 않는다");
+  // 사용량 배지와 차트는 노트북 묶음의 값으로만 바꾸고, 묶음 스크립트가 실제로 있다.
+  expect(connectorSkill).toContain("fos-career-agent-usage");
+  expect(connectorSkill).toContain("캐시 읽기 포함");
+  expect(existsSync(join(import.meta.dir, "../../scripts/agent-usage/profile_bundle.ts"))).toBe(true);
 });
 
 test("비서용 스킬에는 Claude Code 전용 안내와 복사되지 않는 파일이 없다", () => {

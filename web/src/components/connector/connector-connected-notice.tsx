@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { CircleCheck } from "lucide-react";
 import { SpecialistAgentOffer } from "@/components/agent/specialist-agent-offer";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { SpecialistStart } from "@/components/connector/specialist-start";
 import { primaryCode, type AgentView } from "@/lib/agent";
 import { fetchChatAgents } from "@/lib/chat-api";
 import type {
   AutoSpecialist,
   BoundAgent,
   ConnectionStatus,
+  StartUseCase,
 } from "@/lib/connection";
 import { boundReadiness, connectedNotice } from "@/lib/connector-onboarding";
 import {
@@ -57,6 +59,8 @@ export function ConnectorConnectedNotice({
   bindings,
   autoSpecialist,
   justConnected,
+  startUseCase = null,
+  needsShell = false,
   onBindingsChanged,
   onClose,
 }: {
@@ -69,6 +73,10 @@ export function ConnectorConnectedNotice({
   /** 마지막 등록이나 확인 응답의 결과다. 단추 연결로 돌아왔거나 화면을 새로 열었으면 null 이다. */
   autoSpecialist: AutoSpecialist | null;
   justConnected: boolean;
+  /** 플러그인이 고른 시작 사례다. 있으면 붙인 안내에 그 제목의 단추를 그린다. */
+  startUseCase?: StartUseCase | null;
+  /** 셸이 필요한 플러그인이다. 붙인 전문 에이전트의 셸 상태를 읽어 알린다. */
+  needsShell?: boolean;
   /** 만들었거나 다시 만들었다. 연결 화면이 붙인 에이전트 목록을 다시 읽는다. */
   onBindingsChanged(): void;
   onClose(): void;
@@ -87,14 +95,14 @@ export function ConnectorConnectedNotice({
   if (retry.kind === "made") {
     const { agentCode, agentName, connection } = retry.result;
     // 만든 응답은 그때의 상태다. 서버가 반영을 마쳐 목록이 바뀌면 그 상태를 따른다.
-    const readiness = boundReadiness(
-      bindings.find((binding) => binding.agentCode === agentCode) ?? connection,
-    );
+    const binding =
+      bindings.find((item) => item.agentCode === agentCode) ?? connection;
     return (
       <AttachedLine
         text={`「${agentName}」에 붙였어요.`}
-        readiness={readiness}
+        readiness={boundReadiness(binding)}
         onClose={onClose}
+        start={{ agentCode, binding, startUseCase, needsShell }}
       />
     );
   }
@@ -117,6 +125,8 @@ export function ConnectorConnectedNotice({
         )}
         singleBinding={singleBinding}
         justConnected={justConnected}
+        startUseCase={startUseCase}
+        needsShell={needsShell}
         onCreated={() => {
           setKeepOffer(true);
           onBindingsChanged();
@@ -189,6 +199,12 @@ export function ConnectorConnectedNotice({
       }
       readiness={notice.readiness}
       onClose={onClose}
+      start={{
+        agentCode: notice.binding.agentCode,
+        binding: notice.binding,
+        startUseCase,
+        needsShell,
+      }}
     />
   );
 }
@@ -198,10 +214,13 @@ function AttachedLine({
   text,
   readiness,
   onClose,
+  start,
 }: {
   text: string;
   readiness: string;
   onClose(): void;
+  /** 셸 안내와 시작 단추의 입력이다. */
+  start: ComponentProps<typeof SpecialistStart>;
 }) {
   return (
     <section
@@ -217,6 +236,7 @@ function AttachedLine({
           {text} 비서에게 부탁하면 이 에이전트에게 맡겨요. {readiness}
         </span>
       </p>
+      <SpecialistStart {...start} />
       <Button variant="outline" size="sm" onClick={onClose}>
         닫기
       </Button>

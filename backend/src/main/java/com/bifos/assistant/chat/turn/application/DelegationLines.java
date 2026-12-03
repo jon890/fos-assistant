@@ -75,8 +75,8 @@ public class DelegationLines {
      *
      * @param conversationId 주인인 것을 이미 확인한 대화의 번호
      */
-    public Map<Long, List<DelegationLine>> byResultNotice(CurrentUser user, Long conversationId) {
-        Map<Long, List<Long>> byNotice = deliveries.delegationResultsByNotice(conversationId);
+    public Map<Long, List<DelegationLine>> byResultNotice(CurrentUser user, Long conversationId, List<Long> noticeIds) {
+        Map<Long, List<Long>> byNotice = deliveries.delegationResultsByNotice(conversationId, noticeIds);
         if (byNotice.isEmpty()) {
             return Map.of();
         }

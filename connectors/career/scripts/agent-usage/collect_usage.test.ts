@@ -9,7 +9,7 @@ import { createUsageFileStore } from "./usage_file.ts";
 const LINE = /^(\d{4}-\d{2}|-) [A-Z_]+$/;
 
 function measurement(month: string, claudeTokens = 123_456_789, codexTokens = 987_654_321): MonthlyMeasurement {
-  return { month, claudeTokens, codexTokens, claudeCostUsd: 4321.09, codexCostUsd: 876.54, sessions: 77, unpricedTokens: 5555 };
+  return { month, claudeTokens, codexTokens, claudeCostUsd: 4321.09, codexCostUsd: 876.54, sessions: 77, unpricedTokens: 5555, agentHours: 321.4, wallHours: 98.7 };
 }
 
 type PutResult = { created: boolean; replaced: boolean };

@@ -8,6 +8,7 @@ import type { ConversationQueue } from "./use-conversation-queue";
 import type { ConversationSend } from "./use-conversation-send";
 import type { ConversationRetry } from "./use-conversation-retry";
 import type { ConversationControls } from "./use-conversation-controls";
+import type { MessagePaging } from "./use-message-pages";
 
 export type Props = Pick<
   ConversationSessionState,
@@ -47,8 +48,8 @@ export type Props = Pick<
   | "unknownSkill"
   | "composerBlocking"
   | "panelTarget"
-> &
-  Pick<
+  | "jumpTarget"
+> & { paging: MessagePaging } & Pick<
     ConversationSessionProps,
     | "conversationId"
     | "currentConversation"

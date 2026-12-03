@@ -16,7 +16,43 @@ export type LoginStep =
 export type LoginField = "username" | "password" | "code";
 
 export type LoginNotice =
-  "wrong" | "saved" | "save_unavailable" | "save_skipped" | "reenter";
+  | "wrong"
+  | "saved"
+  | "save_unavailable"
+  | "save_skipped"
+  | "reenter"
+  | "relogging";
+
+/** 승인 카드의 단추다. `id` 는 그 문서와 단추에 묶인 번호이고, 누르면 서버가 같은 문서의 같은 단추를 누른다. */
+export type LoginApprovalAction = {
+  id: string;
+  label: string;
+  resend: boolean;
+};
+
+/**
+ * 휴대폰 앱 승인 화면에서 서버가 읽은 안내, 남은 초, 단추다. 사이트 화면의 글이라 글자 그대로 그린다. 계약은
+ * `docs/features/browser/in-chat-login/design.md` 의 「PR6 승인 화면 읽기」 가 갖는다.
+ */
+export type LoginApproval = {
+  guide: string[];
+  remaining: number | null;
+  expired: boolean;
+  actions: LoginApprovalAction[];
+};
+
+/** 로그인 화면의 간편 로그인 단추다. `label` 은 화면의 단추 글이고 고르면 서버가 같은 글의 단추를 누른다. */
+export type LoginOption = {
+  name: string;
+  label: string;
+};
+
+/** 고른 간편 로그인으로 넘어간 계정 사이트다. 계정 로그인 칸을 보이는 동안만 있다. */
+export type LoginProvider = {
+  site: string;
+  siteName: string;
+  name: string;
+};
 
 export type LoginCardState = {
   site: string;
@@ -26,7 +62,19 @@ export type LoginCardState = {
   notice: LoginNotice | null;
   /** 원격 화면으로 열 탭이다. 로그인 탭이 있으면 그 탭, 없으면 멈춘 탭이다. */
   tab: string | null;
+  /** 승인 화면이면 그 안내와 단추, 아니면 `null` 이다. */
+  approval: LoginApproval | null;
+  /** 간편 로그인 선택지다. 계약은 `docs/features/browser/in-chat-login/design.md` 의 「PR7 간편 로그인 단추 알아보기」 가 갖는다. */
+  options: LoginOption[];
+  /** 고른 간편 로그인의 계정 사이트다. 없으면 `null` 이다. */
+  provider: LoginProvider | null;
 };
+
+/** 간편 로그인 단추 글과 이름의 글자 상한이다. Control Plane 의 상한과 같다. */
+export const LOGIN_OPTION_LENGTH = 40;
+
+/** 승인 카드 단추 번호의 모양이다. */
+export const LOGIN_ACTION_ID_PATTERN = /^[0-9a-f]{8,64}$/;
 
 const STEPS: readonly LoginStep[] = [
   "CREDENTIALS",
@@ -44,14 +92,98 @@ const NOTICES: readonly LoginNotice[] = [
   "save_unavailable",
   "save_skipped",
   "reenter",
+  "relogging",
 ];
 
-/** 칸 API 아래의 본문 없는 동작이다. 카드 자리에 원격 화면을 열거나(`screen`) 원격 화면에서 로그인을 마쳤다고 알린다(`done`). */
-export const LOGIN_STEPS = ["screen", "done"] as const;
+/**
+ * 칸 API 아래의 동작이다. 카드 자리에 원격 화면을 열거나(`screen`), 원격 화면에서 로그인을 마쳤다고 알리거나(`done`), 승인 카드의 단추를
+ * 누르거나(`action`, 본문 `{action}`), 시간이 지난 승인을 다시 요청한다(`retry`). `action` 밖에는 본문이 없다.
+ * 카드에서 고른 간편 로그인(`method`, 본문 `{name, label}`)은 서버가 같은 글의 단추를 눌러 계정 로그인 화면을 따라간다.
+ */
+export const LOGIN_STEPS = [
+  "screen",
+  "done",
+  "action",
+  "retry",
+  "method",
+] as const;
 export type LoginStepCall = (typeof LOGIN_STEPS)[number];
 
 /** 웹 서버 라우트가 받는 본문의 바이트 상한이다. Control Plane 의 상한과 같다. */
 export const LOGIN_BODY_LIMIT = 4096;
+/** 승인 카드 단추 누르기(`action`) 본문의 바이트 상한이다. Control Plane 의 상한과 같다. */
+export const LOGIN_ACTION_BODY_LIMIT = 1024;
+
+const isText = (value: unknown, max: number): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= max;
+
+/** 승인 칸의 모양을 본다. 없으면 `null`, 계약 밖이면 `undefined` 다. */
+function safeApproval(value: unknown): LoginApproval | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "object") return undefined;
+  const row = value as Record<string, unknown>;
+  const { guide, actions } = row;
+  const remaining = row.remaining ?? null;
+  if (
+    !Array.isArray(guide) ||
+    guide.length > 3 ||
+    !guide.every((line) => isText(line, 100)) ||
+    (remaining !== null &&
+      (!Number.isInteger(remaining) ||
+        (remaining as number) < 0 ||
+        (remaining as number) > 1800)) ||
+    typeof row.expired !== "boolean" ||
+    !Array.isArray(actions) ||
+    actions.length > 4 ||
+    !actions.every(
+      (action) =>
+        typeof action === "object" &&
+        action !== null &&
+        typeof action.id === "string" &&
+        LOGIN_ACTION_ID_PATTERN.test(action.id) &&
+        isText(action.label, 30) &&
+        typeof action.resend === "boolean",
+    )
+  )
+    return undefined;
+  return {
+    guide: guide as string[],
+    remaining: remaining as number | null,
+    expired: row.expired,
+    actions: (actions as LoginApprovalAction[]).map(
+      ({ id, label, resend }) => ({
+        id,
+        label,
+        resend,
+      }),
+    ),
+  };
+}
+
+/** 간편 로그인 선택지 하나가 계약 안인가. 이름은 단추 글 안에 있어야 한다. */
+export function isLoginOption(value: unknown): value is LoginOption {
+  if (typeof value !== "object" || value === null) return false;
+  const { name, label } = value as Record<string, unknown>;
+  return (
+    isText(name, LOGIN_OPTION_LENGTH) &&
+    isText(label, LOGIN_OPTION_LENGTH) &&
+    label.includes(name)
+  );
+}
+
+/** 계정 사이트 칸의 모양을 본다. 없으면 `null`, 계약 밖이면 `undefined` 다. */
+function safeProvider(value: unknown): LoginProvider | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "object") return undefined;
+  const { site, siteName, name } = value as Record<string, unknown>;
+  if (
+    !isText(site, 253) ||
+    !isText(siteName, 253) ||
+    !isText(name, LOGIN_OPTION_LENGTH)
+  )
+    return undefined;
+  return { site, siteName, name };
+}
 
 /** 응답의 모양을 보고 계약 안이면 그 값을, 아니면 `null` 을 돌려준다. */
 export function safeLoginCardState(value: unknown): LoginCardState | null {
@@ -60,7 +192,15 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const fields = row.fields;
   const tab = row.tab ?? null;
   const notice = row.notice ?? null;
+  const approval = safeApproval(row.approval);
+  const options = row.options ?? [];
+  const provider = safeProvider(row.provider);
   if (
+    approval === undefined ||
+    provider === undefined ||
+    !Array.isArray(options) ||
+    options.length > 5 ||
+    !options.every(isLoginOption) ||
     typeof row.site !== "string" ||
     typeof row.siteName !== "string" ||
     !STEPS.includes(row.step as LoginStep) ||
@@ -78,7 +218,24 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     fields: fields as LoginField[],
     notice: notice as LoginNotice | null,
     tab: tab as string | null,
+    approval,
+    options: (options as LoginOption[]).map(({ name, label }) => ({
+      name,
+      label,
+    })),
+    provider,
   };
+}
+
+/**
+ * 간편 로그인 이름 뒤에 붙일 조사다. 끝 글자에 받침이 있으면 "으로", 없거나 ㄹ 받침이면 "로" 다. 한글이 아니면 "로" 다.
+ * 예: 카카오로, 구글로, 페이스북으로.
+ */
+export function withRo(name: string): string {
+  const last = name.charCodeAt(name.length - 1);
+  if (last < 0xac00 || last > 0xd7a3) return `${name}로`;
+  const final = (last - 0xac00) % 28;
+  return final === 0 || final === 8 ? `${name}로` : `${name}으로`;
 }
 
 /** 브라우저에 그대로 넘기는 오류 코드와 그 문구다. 그 밖의 코드는 `INTERNAL_ERROR` 다. */
@@ -98,6 +255,8 @@ export function loginErrorMessage(code: string): string {
 
 /** 단계와 직전 결과로 카드에 보일 안내다. 모델이 쓴 글로 그리지 않는다(설계 DECISION19). */
 export function loginCardText(state: LoginCardState): string | null {
+  if (state.notice === "relogging")
+    return "저장한 로그인 정보로 다시 로그인하고 있어요. 잠시만 기다려 주세요.";
   if (state.notice === "reenter")
     return "로그인 정보를 저장하려면 방금 넣은 아이디와 비밀번호를 한 번 더 넣어 주세요.";
   if (state.notice === "wrong" || state.step === "WRONG")
@@ -138,15 +297,26 @@ export function callLoginCard(
   );
 }
 
-/** 카드 자리에 원격 화면을 열거나 원격 화면에서 로그인을 마쳤다고 알린다. 돌려준 상태의 `tab` 이 화면으로 열 탭이다. */
+/**
+ * 칸 API 아래 동작을 부른다. 원격 화면을 열면 돌려준 상태의 `tab` 이 화면으로 열 탭이다. 승인 카드 단추(`action`)는 그 단추 번호를,
+ * 간편 로그인(`method`)은 고른 선택지를 본문으로 보낸다.
+ */
 export function callLoginStep(
   conversationId: string,
   handoffId: string,
   step: LoginStepCall,
+  body?: { action: string } | LoginOption,
 ): Promise<LoginCallResult> {
   return loginRequest(
     `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/login/${step}`,
-    { method: "POST", cache: "no-store" },
+    body === undefined
+      ? { method: "POST", cache: "no-store" }
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          cache: "no-store",
+        },
   );
 }
 

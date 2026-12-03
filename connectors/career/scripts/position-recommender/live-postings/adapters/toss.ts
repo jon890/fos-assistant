@@ -372,14 +372,9 @@ function tossHiddenForList(job: TossJob): boolean {
   return /true|yes/i.test(tossMetadata(job, ["미노출", "ShouldHiddenForList"]));
 }
 
-function tossRoleSpecificityReject(company: string, title: string, content: string): string | null {
+function tossRoleSpecificityReject(company: string, title: string): string | null {
   const normalizedCompany = norm(company).toLowerCase();
   const normalizedTitle = norm(title);
-  const text = `${normalizedCompany} ${normalizedTitle} ${content}`.toLowerCase();
-
-  if (/tech\s*lead|server\s*lead|technical\s*lead|테크\s*리드|기술\s*리드/.test(text)) {
-    return "seniority_lead_gap";
-  }
 
   const isTossRootCompany = normalizedCompany === "토스" || normalizedCompany === "toss";
   const isGenericServerDeveloper = /^server developer(?:\s*\([^)]+\)|\s*\[[^\]]+\].*)?$/i.test(
@@ -447,7 +442,7 @@ export function postingFromTossApiJob(
   const fullText = `${company} ${title} ${category} ${keywords} ${employment} ${content}`;
 
   if (isIneligibleEmployment(title, employment)) return { reject: "contract_intern_freelance" };
-  const specificityReject = tossRoleSpecificityReject(company, title, content);
+  const specificityReject = tossRoleSpecificityReject(company, title);
   if (specificityReject) return { reject: specificityReject };
   const sections = parseTossJDSections(content);
   if (
@@ -550,7 +545,7 @@ function parseTossJobDetail(url: string, res: TossFetchResult, targetRoleOnly: b
   const company = deepFindStringAny(roots, ["companyName", "company"]) || "Toss";
   const fullText = `${title} ${content} ${employment}`;
   if (isIneligibleEmployment(title, employment)) return { reject: "contract_intern_freelance" };
-  const specificityReject = tossRoleSpecificityReject(company, title, content);
+  const specificityReject = tossRoleSpecificityReject(company, title);
   if (specificityReject) return { reject: specificityReject };
 
   const sections = parseTossJDSections(content);

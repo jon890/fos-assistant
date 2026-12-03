@@ -169,8 +169,10 @@ class ConnectorCatalogTest(ConnectorGateCase):
         self.assertEqual(len(body), 1)
         entry = body[0]
         self.assertEqual(set(entry), {"id", "schema", "title", "description", "icon", "link", "readme_url", "link_kind", "fields", "verify",
-                                      "mcp_server", "single_binding", "owner_browser",
+                                      "mcp_server", "transport", "single_binding", "owner_browser",
                                       "owner_browser_login_url", "tools", "skills", "unknown_errors"})
+        # Control Plane 이 바인딩 설치에 값 받기 주소와 값 가운데 무엇을 보낼지 고르는 칸이다(사용자 비밀값 보관 PR1b).
+        self.assertEqual(entry["transport"], "stdio")
         # 글로 선언한 `outcome_unknown` 코드는 재시도 식별자 칸이 없다.
         self.assertEqual(entry["unknown_errors"], {"DEMO_UNKNOWN": None})
         # `icon` 과 `link` 를 선언하지 않은 플러그인은 두 칸이 null 이다.
@@ -915,7 +917,7 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
 
     def test_toss_stock_tools_are_read_without_approval_or_grant(self):
         """실제 종목 참조 선언을 카탈로그 reader로 읽어 READ/none을 확인한다."""
-        declared = json.loads((ROOT / "connectors/tossinvest/assistant.json").read_text())
+        declared = json.loads((ROOT.parent / "connectors/tossinvest/assistant.json").read_text())
         names = {"get_stocks", "list_stocks", "get_stock_warnings"}
         tools = {"list_scopes": {"risk": "READ"}, **{name: declared["tools"][name] for name in names}}
         self.rewrite("connector.json", lambda value: value.update(schema=2, tools=tools))
@@ -927,8 +929,8 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
             self.assertFalse(policy["grant"])
 
     def test_toss_read_union_preserves_descriptions_and_read_policy(self):
-        """조회 합집합 33개를 실제 reader로 읽어 설명을 보존하고, 금융 셋은 주문 준비와 주문, 취소만 둔다."""
-        declared = json.loads((ROOT / "connectors/tossinvest/assistant.json").read_text())
+        """조회 합집합 33개와 브리핑 줄 도구를 실제 reader로 읽어 설명을 보존하고, 금융 셋은 주문 준비와 주문, 취소만 둔다."""
+        declared = json.loads((ROOT.parent / "connectors/tossinvest/assistant.json").read_text())
         trading = {"prepare_trade": "READ", "create_order": "FINANCIAL", "cancel_order": "FINANCIAL"}
         names = {
             "list_accounts", "get_quotes", "get_holdings", "get_buying_power", "list_orders",
@@ -939,7 +941,7 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
             "get_rankings", "get_market_indicator_prices", "get_market_indicator_candles",
             "get_market_indicator_investor_trading", "get_order", "get_commissions",
             "get_stock_investor_trading", "get_stock_program_trades", "get_stock_short_selling",
-            "get_stock_credit_trades", "get_stock_securities_lending",
+            "get_stock_credit_trades", "get_stock_securities_lending", "get_briefing_lines",
         }
         self.assertEqual({name for name in declared["tools"] if name not in trading}, names)
         self.assertEqual({name: declared["tools"][name]["risk"] for name in trading}, trading)
@@ -1711,7 +1713,7 @@ class RemoteMcpServerTest(ConnectorGateCase):
             self.assertIsNone(manifest[key], key)
         entry = self.catalog()[0]
         self.assertEqual(entry["id"], REMOTE)
-        self.assertNotIn("transport", entry)
+        self.assertEqual(entry["transport"], "http")
         self.assertNotIn(REMOTE_URL, json.dumps(entry))
 
     def test_operator_url_replaces_the_definition_url(self):

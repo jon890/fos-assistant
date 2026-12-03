@@ -60,7 +60,7 @@ test("배포 묶음은 commit 과 두 digest 를 받아 채우고, 운영 값은
   assert.match(publish, /node scripts\/ci\/release-bundle\.ts --out "\$RUNNER_TEMP\/release-bundle" --commit "\$GITHUB_SHA"/);
   assert.match(publish, /BACKEND_DIGEST: \$\{\{ steps\.backend\.outputs\.digest \}\}/);
   assert.match(publish, /WEB_DIGEST: \$\{\{ steps\.web\.outputs\.digest \}\}/);
-  assert.match(publish, /--file hermes\/connectors\/Dockerfile --target bundle/);
+  assert.match(publish, /--file connectors\/Dockerfile --target bundle/);
   assert.doesNotMatch(text, /mcp-url|MCP_URL|vars\./);
   // 묶음 이미지는 backend 와 web 의 digest 가 정해진 뒤 만든다.
   assert.ok(publish.indexOf("id: bundle") > publish.indexOf("release-bundle.ts"));

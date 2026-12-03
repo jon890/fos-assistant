@@ -121,11 +121,11 @@ jobs:
           bun-version-file: .tool-versions
       - name: 원고 snapshot 합성 fixture 준비
         run: |
-          bun install --cwd hermes/connectors/naver-blog --frozen-lockfile
-          bun run --cwd hermes/connectors/naver-blog build
+          bun install --cwd connectors/naver-blog --frozen-lockfile
+          bun run --cwd connectors/naver-blog build
       # 금융 producer 왕복 검사가 tossinvest 테스트 원본을 생성하고 금융 SDK를 bundle한다.
       - name: 금융 producer 왕복 fixture 의존성
-        run: bun install --cwd hermes/connectors/tossinvest --frozen-lockfile
+        run: bun install --cwd connectors/tossinvest --frozen-lockfile
       # ContentDraftJobLoopbackTest 의 합성 runner 가 첫 검사에서 Chrome image 를 빌드한다(66~76초). 그 image 의 태그는
       # 최종 Dockerfile(test.Dockerfile 에 runner 가 줄을 덧붙인 것), package.json, bun.lock 의 hash 다. 캐시 키는
       # 이 입력 파일들에 runner 파일을 더한 hash 라서 태그보다 넓게 바뀐다.
@@ -136,7 +136,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/loopback-image.tar
-          key: loopback-image-${{ runner.os }}-${{ hashFiles('hermes/connectors/naver-blog/scripts/test.Dockerfile', 'hermes/connectors/naver-blog/tests/content-snapshot-loopback-runner.ts', 'hermes/connectors/naver-blog/package.json', 'hermes/connectors/naver-blog/bun.lock') }}
+          key: loopback-image-${{ runner.os }}-${{ hashFiles('connectors/naver-blog/scripts/test.Dockerfile', 'connectors/naver-blog/tests/content-snapshot-loopback-runner.ts', 'connectors/naver-blog/package.json', 'connectors/naver-blog/bun.lock') }}
       - name: 합성 loopback image 복원
         if: matrix.suite == 'unit' && steps.loopback-image.outputs.cache-hit == 'true'
         run: docker load --input "${{ runner.temp }}/loopback-image.tar"
@@ -494,7 +494,7 @@ jobs:
           # PR 은 main 의 base, push 는 직전 main, 정기 실행은 현재 main 과 비교한다.
           MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: node scripts/checks/check-migration-versions.mjs "$MIGRATION_BASE"
-      # 설치되는 파일을 바꾼 저장소 플러그인이 버전을 올렸는지 PR 의 base 와 비교한다(hermes/connectors/README.md 의 「버전과 바뀐 점」).
+      # 설치되는 파일을 바꾼 저장소 플러그인이 버전을 올렸는지 PR 의 base 와 비교한다(connectors/README.md 의 「버전과 바뀐 점」).
       - name: 플러그인 버전 올림 검사
         if: github.event_name == 'pull_request'
         env:
@@ -600,7 +600,7 @@ jobs:
       # 커넥터 묶음 검사가 남긴 것을 썼지만, job 을 나눈 뒤에는 새 checkout 에서 직접 만든다.
       - name: Python 테스트가 쓰는 커넥터 의존성과 entry 준비
         run: |
-          for connector in hermes/connectors/*/; do
+          for connector in connectors/*/; do
             [ -f "$connector/assistant.json" ] || continue
             bun install --cwd "$connector" --frozen-lockfile
             bun run --cwd "$connector" build

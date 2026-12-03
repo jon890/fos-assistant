@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Fragment,
-  memo,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -22,9 +15,11 @@ import { WaitingIndicator } from "./waiting-indicator";
 import { OutgoingMessageView } from "./outgoing-message";
 import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
-import { visibleTurns } from "./visible-turns";
+import { pagedVisibleTurns } from "./visible-turns";
 import { isSteerTurn } from "./steer";
-import { jumpToMessage } from "./use-reply-target";
+import { tailTurns } from "@/lib/message-pages";
+import { usePageAnchors } from "./use-page-anchors";
+import { PageGap, PageTop } from "./page-gap";
 import { GeneratedImages } from "./artifact/generated-images";
 import { unboundLiveImages, withLiveImages } from "./artifact/live-images";
 import { sameRowProps, useStableHandler } from "./row-memo";
@@ -60,31 +55,30 @@ export function MessageList({
   liveDelegations = [],
   liveImages = [],
   liveExecutionId = null,
+  room = false,
   onReply,
   renderTasks,
   looseLogins,
   renderLogins,
   tasksVersion = "",
+  paging,
+  jumpTarget,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const shouldFollow = useRef(true);
-  const [hasNewMessage, setHasNewMessage] = useState(false);
-  // 대화가 바뀌면 그리는 중에 「새 메시지」 표시를 지운다.
-  const [seenConversationId, setSeenConversationId] = useState(conversationId);
-  if (seenConversationId !== conversationId) {
-    setSeenConversationId(conversationId);
-    setHasNewMessage(false);
-  }
+  /** 받지 않은 원문을 열지 못했다. 목록 아래에 잠시 알린다(chat-paging 설계 DECISION6) */
+  const [openFailed, setOpenFailed] = useState(false);
+  const openFailedTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(openFailedTimer.current), []);
   const streamedAnswer = turns.some(
     (turn) =>
       typeof turn.id === "string" &&
       turn.id.startsWith("assistant-") &&
       turn.content,
   );
-  const { visible, latestView } = useMemo(
-    () => visibleTurns(turns, selectedVersions),
-    [turns, selectedVersions],
+  const { visible, latestView, gapAfter } = useMemo(
+    () => pagedVisibleTurns(turns, paging.pages.ranges, selectedVersions),
+    [turns, paging.pages.ranges, selectedVersions],
   );
   // 메시지 줄은 넘겨받은 값이 그대로면 다시 그리지 않는다(`MessageBubble`). 부모가 매번 새로 만드는 함수도 같은 참조로 넘긴다.
   const openSaved = useStableHandler(onOpenSaved)!;
@@ -106,14 +100,19 @@ export function MessageList({
     latestView &&
     !sending &&
     !outgoing;
+  // 끝부분 신호다. 앞선 기록을 붙이거나 구간을 채워도, 그 답에 늦게 온 기억 사용도 「새 메시지」 를 켜지 않는다(chat-paging 스펙 REQ6).
+  const tail = tailTurns(turns, paging.tailStart);
+  const tailIds = new Set(tail.map((turn) => turn.executionId));
   // 기억 기록은 turn 이 끝난 뒤 따로 읽혀 답 아래에 들어오므로 맨 아래 따라가기도 그 줄을 본다. 참고한 기억은 작업 과정 안에 있지만, 진행 중 블록을 펼친 채 끝난 답은 펼친 채로 저장되어 높이가 늘 수 있으므로 같이 본다. 펼침 상태는 넣지 않는다.
   const capturesVersion = memoryCaptures
+    .filter((capture) => tailIds.has(capture.executionId))
     .map((capture) => `${capture.id}:${capture.status}`)
     .join(",");
   const usesVersion = memoryUses
+    .filter((use) => tailIds.has(use.executionId))
     .map((use) => `${use.executionId}:${use.memoryId}`)
     .join(",");
-  const contentVersion = `${turns.map((turn) => `${turn.id}:${turn.content.length}`).join("|")}:${sending}:${activity?.items.length}:${turnError}:${capturesVersion}:${usesVersion}:${outgoing?.items.map((item) => `${item.key}:${item.status}`).join("|")}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join("|")}:${liveImages.length}:${tasksVersion}`;
+  const tailVersion = `${tail.map((turn) => `${turn.id}:${turn.content.length}`).join("|")}:${sending}:${activity?.items.length}:${turnError}:${capturesVersion}:${usesVersion}:${outgoing?.items.map((item) => `${item.key}:${item.status}`).join("|")}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join("|")}:${liveImages.length}:${tasksVersion}`;
   const pendingImages = unboundLiveImages(liveImages, turns);
   const hasLiveActivity = activity !== null && activity.items.length > 0;
   // 답이 아직 없으면 기다림 점이나 진행 중 블록이 비서 줄 하나에 들어온다. 답이 흘러나오면 그 답의 줄이 블록을 받는다.
@@ -128,63 +127,37 @@ export function MessageList({
       onOpenPanel={onOpenLive}
     />
   ) : null;
-  // 아래 스크롤 맞춤보다 먼저 돌아야 바뀐 대화의 첫 그림부터 맨 아래를 따라간다.
-  useLayoutEffect(() => {
-    shouldFollow.current = true;
-  }, [conversationId]);
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (!element || loading) return;
-    if (shouldFollow.current) {
-      element.scrollTop = element.scrollHeight;
-      setHasNewMessage(false);
-    } else {
-      setHasNewMessage(true);
-    }
-  }, [contentVersion, loading]);
-  // 답을 풀어 그리는 동안 실제 높이는 뒤늦게 늘어난다. 끝난 답의 작업 과정을 펼친 것은 따라가지 않는다.
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    const content = contentRef.current;
-    if (!element || !content || loading || (!sending && !streamedAnswer))
-      return;
-    const observer = new ResizeObserver(() => {
-      if (shouldFollow.current) element.scrollTop = element.scrollHeight;
+  const anchors = usePageAnchors({
+    scrollRef,
+    contentRef,
+    conversationId,
+    loading,
+    sending,
+    streamedAnswer,
+    tailVersion,
+    turns,
+    paging,
+    jumpTarget,
+    onVersionChange,
+  });
+  // 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6). 받지 않은 원문은 주변을 받아 연다(chat-paging REQ4).
+  const jumpTo = useStableHandler((messageId: number) => {
+    void paging.openMessage({ messageId }).then((loaded) => {
+      if (loaded) return paging.jumpTo(messageId);
+      setOpenFailed(true);
+      window.clearTimeout(openFailedTimer.current);
+      openFailedTimer.current = window.setTimeout(
+        () => setOpenFailed(false),
+        3000,
+      );
     });
-    observer.observe(content);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [loading, sending, streamedAnswer]);
-  // 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6, DECISION19).
-  const jumpTo = useStableHandler((messageId: number) =>
-    jumpToMessage(messageId, turns, onVersionChange, contentRef.current, () => {
-      shouldFollow.current = false;
-    }),
-  );
-  const scrollToBottom = () => {
-    const element = scrollRef.current;
-    if (!element) return;
-    shouldFollow.current = true;
-    element.scrollTo({
-      top: element.scrollHeight,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "auto"
-        : "smooth",
-    });
-    setHasNewMessage(false);
-  };
+  });
   return (
     <div className="relative min-h-0 flex-1">
       <div
         ref={scrollRef}
         data-testid="message-scroll"
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          shouldFollow.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight <=
-            100;
-          if (shouldFollow.current) setHasNewMessage(false);
-        }}
+        onScroll={(event) => anchors.onScroll(event.currentTarget)}
         // relative 가 없으면 안쪽의 sr-only(absolute) 기준 상자가 스크롤 상자 바깥이 되어 바깥 main 의 스크롤 높이를 늘린다.
         className="relative h-full overflow-y-auto px-1 py-3"
       >
@@ -200,6 +173,10 @@ export function MessageList({
             </p>
           ) : (
             <ol className="flex flex-col gap-6">
+              <PageTop paging={paging} />
+              {gapAfter.get(-1)?.map((gap) => (
+                <PageGap key={gap.after} {...gap} paging={paging} />
+              ))}
               {/* 끼어든 옮긴 줄과 알림 줄은 마지막 답 판정에서 뺀다. 그 뒤에 와도 다시 생성과 답하기가 남는다 */}
               {visible.map(
                 (
@@ -226,6 +203,7 @@ export function MessageList({
                         userVersion={userVersion}
                         answerVersion={answerVersion}
                         onVersionChange={changeVersion}
+                        room={room}
                         answerAgent={answerAgentOf(
                           turn,
                           pendingAssistant ? pendingLabel : null,
@@ -331,6 +309,9 @@ export function MessageList({
                           ) : null}
                         </li>
                       ) : null}
+                      {gapAfter.get(index)?.map((gap) => (
+                        <PageGap key={gap.after} {...gap} paging={paging} />
+                      ))}
                     </Fragment>
                   );
                 },
@@ -339,6 +320,7 @@ export function MessageList({
               {pendingActivity || waiting ? (
                 <AssistantRow
                   data-testid="pending-assistant"
+                  room={room}
                   agent={answerAgentOf({}, pendingLabel)}
                   className="animate-message-assistant"
                 >
@@ -383,10 +365,18 @@ export function MessageList({
           )}
         </div>
       </div>
-      {hasNewMessage ? (
+      {openFailed ? (
+        <p
+          role="status"
+          className="absolute bottom-12 left-1/2 -translate-x-1/2 rounded-md bg-muted px-3 py-1.5 text-xs"
+        >
+          원래 메시지를 불러오지 못했어요
+        </p>
+      ) : null}
+      {anchors.hasNewMessage ? (
         <button
           type="button"
-          onClick={scrollToBottom}
+          onClick={anchors.scrollToBottom}
           className={cn(
             "absolute bottom-3 left-1/2 -translate-x-1/2",
             "rounded-full border border-border bg-background px-3 py-1.5 text-xs shadow",

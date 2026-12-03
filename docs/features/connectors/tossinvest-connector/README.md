@@ -4,10 +4,10 @@
 
 사용자의 토스증권 계좌를 읽고 승인한 일반 주문을 넣는 플러그인의 개발 문서다.
 
-covers: `hermes/connectors/tossinvest/`
+covers: `connectors/tossinvest/`
 
-코드는 [`hermes/connectors/tossinvest/`](../../../../hermes/connectors/tossinvest) 에 있다.
-이 문서는 도구와 정책, 보안, 연결 유지, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [토스증권 플러그인 README](../../../../hermes/connectors/tossinvest/README.md) 가 갖는다.
+코드는 [`connectors/tossinvest/`](../../../../connectors/tossinvest) 에 있다.
+이 문서는 도구와 정책, 보안, 연결 유지, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [토스증권 플러그인 README](../../../../connectors/tossinvest/README.md) 가 갖는다.
 결정은 [ADR-20261008 / tossinvest-connector](../../../../hermes/docs/adr/ADR-20261008-tossinvest-connector.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
@@ -35,7 +35,7 @@ covers: `hermes/connectors/tossinvest/`
 
 ## 도구와 정책
 
-MCP 서버 이름은 `tossinvest` 다. 도구 36개 가운데 조회 33개와 준비 도구 `prepare_trade` 는 `READ` 이고 승인 없이 돈다. 실행 도구 `create_order` 와 `cancel_order` 는 `FINANCIAL` 이고 호출마다 승인을 받는다. SDK 설명은 assistant.json의 본문을 그대로 쓴다. 조회 도구와 준비 도구의 `readOnlyHint` 는 참이고 실행 도구 둘은 거짓이다.
+MCP 서버 이름은 `tossinvest` 다. 조회 도구와 준비 도구 `prepare_trade`, 브리핑 줄 도구 `get_briefing_lines` 는 `READ` 이고 승인 없이 돈다. 실행 도구 `create_order` 와 `cancel_order` 는 `FINANCIAL` 이고 호출마다 승인을 받는다. SDK 설명은 assistant.json의 본문을 그대로 쓴다. 조회 도구와 준비 도구의 `readOnlyHint` 는 참이고 실행 도구 둘은 거짓이다.
 
 | 도구 | 부르는 API | 하는 일 |
 | --- | --- | --- |
@@ -67,6 +67,7 @@ MCP 서버 이름은 `tossinvest` 다. 도구 36개 가운데 조회 33개와 �
 | `get_market_indicator_investor_trading` | `GET /api/v1/market-indicators/{symbol}/investor-trading` | 코스피·코스닥 투자자별 KRW 매매대금을 읽는다 |
 | `get_order` | `GET /api/v1/orders/{orderId}` | 주문 하나의 상세와 체결을 읽는다 |
 | `get_commissions` | `GET /api/v1/commissions` | 전체 시장의 수수료 비율과 적용 날짜를 읽는다 |
+| `get_briefing_lines` | `GET /api/v1/holdings`, `GET /api/v1/orders`, 필요할 때 `GET /api/v1/market-calendar/KR`, `US`, `GET /api/v1/exchange-rate`, `GET /api/v1/conditional-orders`, `GET /api/v1/stocks` | 아침 브리핑에 넣을 자산 변동 참고 줄과 조건주문 발동 줄을 만든다. 아래 "브리핑 줄" |
 | `get_stock_investor_trading` | `GET /api/v1/stocks/{symbol}/investor-trading` | 투자자별 매매와 외국인 보유, CFD를 읽는다 |
 | `get_stock_program_trades` | `GET /api/v1/stocks/{symbol}/program-trades` | KRX 프로그램 매매를 읽는다 |
 | `get_stock_short_selling` | `GET /api/v1/stocks/{symbol}/short-selling` | 공매도 수량과 금액, 비중을 읽는다 |
@@ -150,7 +151,7 @@ get_order는 list_orders의 페이지와 별개로 주문 하나를 반환한다
 ### 시세와 캔들
 
 네 시세 도구의 `symbol`은 국내 종목 코드(`005930`, `0101N0`)나 미국 티커(`AAPL`, `BRK.B`) 한 개다. 계좌 헤더를 보내지 않는다. 조회 시점의 REST 응답을 읽으며 실시간 구독이나 자동 폴링은 하지 않는다.
-호가와 잔량, 체결가와 수량, 캔들의 OHLCV는 공식 필드의 decimal 문자열 그대로다. 미국 가격제한의 null과 빈 배열, 데이터 미제공 시 호가 시각의 null도 보존한다. 필드 정본은 [공식 fixture](../../../../hermes/connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)와 생성된 계약이다.
+호가와 잔량, 체결가와 수량, 캔들의 OHLCV는 공식 필드의 decimal 문자열 그대로다. 미국 가격제한의 null과 빈 배열, 데이터 미제공 시 호가 시각의 null도 보존한다. 필드 정본은 [공식 fixture](../../../../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)와 생성된 계약이다.
 
 캔들의 `adjusted`는 기본 true이고 false도 query로 전달한다. `before`는 타임존이 있는 ISO 8601 시각이며 그 시각과 같거나 이전인 봉을 읽는다. 예를 들어 `2026-03-25T09:00:00+09:00`을 인자로 넣으면 플러그인이 `+`를 인코딩한다.
 다음 페이지는 `result.nextBefore`를 다음 호출의 `before`로 그대로 넣는다. 마지막 페이지는 null이다. 한 호출에서 다음 페이지를 자동으로 모으지 않는다.
@@ -161,7 +162,7 @@ get_order는 list_orders의 페이지와 별개로 주문 하나를 반환한다
 시장 일정은 API가 반환한 3영업일 정보 그대로다. 모든 응답 시각은 KST(+09:00)이며 날짜를 계산하거나 세션을 합치지 않는다. 국내는 KRX+NXT 통합 세션이고 장전·장후 시간외종가는 제외된다. 미국은 `dayMarket`, `preMarket`, `regularMarket`, `afterMarket`을 각각 보존한다. 휴장과 부분 휴장의 null도 바꾸지 않는다.
 세 조회는 `MARKET_INFO` 그룹의 공용 큐를 사용하며 최소 간격은 334ms다. 두 도구의 metadata는 현재 빈 객체다. 인자 검증은 HTTP 전송 전에 끝나며 같은 통화 쌍, 실제로 없는 날짜, 초를 생략하거나 시간대가 없는 시각과 추가 인자를 거절한다.
 
-`connector_guard.py`는 `execution_guard`가 있을 때만 전체 선언 원문인 `declared`를 재귀 키 정렬·공백 없는 UTF-8 JSON으로 직렬화해 SHA-256을 계산한다. 도구 추가도 그 SHA를 바꾸므로 보호 선언이 있는 플러그인에서는 이전 SHA에 묶인 승인 ticket이 무효가 된다. 이 플러그인은 `execution_guard`(`protocol` 은 `approval-claim-v2`, `prepare_tool` 은 `prepare_trade`, `operations` 는 `create_order`=`CREATE` 와 `cancel_order`=`CANCEL`, `scope_fields` 는 `account_seq`=`account`)를 선언하므로 해시 값이 있다. 도구 목록이나 선언을 바꾸면 이전 해시에 묶인 승인 ticket 이 무효가 된다. 조회 도구 33개와 준비 도구의 승인 정책은 `none`, 실행 도구 둘은 `always` 다. 도구 목록 반영은 운영 저장소의 절차에 따라 연결을 수동으로 다시 동기화해야 한다. 다시 동기화하지 않으면 바인딩이 새 manifest 의 보호 선언을 받지 못해 준비가 모두 거절된다.
+`connector_guard.py`는 `execution_guard`가 있을 때만 전체 선언 원문인 `declared`를 재귀 키 정렬, 공백 없는 UTF-8 JSON으로 직렬화해 SHA-256을 계산한다. 도구 추가도 그 SHA를 바꾸므로 보호 선언이 있는 플러그인에서는 이전 SHA에 묶인 승인 ticket이 무효가 된다. 이 플러그인은 `execution_guard`(`protocol` 은 `approval-claim-v2`, `prepare_tool` 은 `prepare_trade`, `operations` 는 `create_order`=`CREATE` 와 `cancel_order`=`CANCEL`, `scope_fields` 는 `account_seq`=`account`)를 선언하므로 해시 값이 있다. 도구 목록이나 선언을 바꾸면 이전 해시에 묶인 승인 ticket 이 무효가 된다. 조회 도구 33개와 브리핑 줄 도구, 준비 도구의 승인 정책은 `none`, 실행 도구 둘은 `always` 다. 도구 목록 반영은 운영 저장소의 절차에 따라 연결을 수동으로 다시 동기화해야 한다. 다시 동기화하지 않으면 바인딩이 새 manifest 의 보호 선언을 받지 못해 준비가 모두 거절된다.
 
 ### 섹터 조회
 
@@ -176,6 +177,27 @@ depth 0/1/2와 parentSectorId를 보존하고 대분류의 parentSectorId와 상
 SINGLE/OCO/OTO, STOP/PROFIT_RATE와 최상위·leg 상태를 구분한다. HOLDING이나 CANCELED인 leg를 최상위 상태로 바꾸지 않는다. nullable 가격과 `second=null`, 없는 `expireDate`와 decimal 문자열을 보존한다. `targetProfitRate="10.5"`는 10.5%다. WATCHING은 체결 완료를 뜻하지 않는다. 조건주문 생성·수정·취소와 WebSocket은 지원하지 않는다.
 
 조건조회 결과는 공식 schema의 알려진 필드만 반환한다. 최상위와 leg, 중첩 배열의 확장 키는 제거하며 서비스가 추가한 정보는 누락될 수 있다. 공식 필드의 unknown enum 값은 보존한다. 지원하지 않는 객체 schema는 원문을 반환하지 않고 전체 오류로 거절한다. metadata는 현재 `{}`이며 upstream metadata를 그대로 노출하지 않는다. 계좌번호 표시는 기존 `list_accounts`의 끝 네 자리 마스킹을 따른다.
+
+### 브리핑 줄
+
+`assistant.json` 의 `briefing` 이 줄 도구 `get_briefing_lines` 와 뉴스 안내 글을 선언한다. 선언 계약은 [플러그인 계약](../../../../connectors/README.md)의 "브리핑 선언", 고른 값의 근거는 [브리핑 줄 설계](../../proactive/briefing-lines/design.md)의 "토스증권의 줄 도구와 안내(PR2)" 가 갖는다.
+
+- 인자는 없고 결과는 `{lines}` 다. 계좌번호와 뉴스 글을 넣지 않는다.
+- 줄 글자 수(코드 포인트)의 합을 Control Plane 의 플러그인당 상한 2,000자 안으로 맞춘다. 넘으면 그 플러그인의 줄이 모두 버려지기 때문이다. 자산 줄, 확인한 발동 줄, 확인하지 못한 주문 줄 차례로 넣고, 넣지 못한 주문은 건수만 한 줄로 알린다.
+- 자산 줄은 보유 종목이 있을 때 참고 줄(`reference: true`) 하나다.
+  - 공식 합계의 `krw` 는 국내 종목만의 합이고 `usd` 는 미국 종목만의 합이다. 원화 총액은 `usd` 를 환율의 매매기준율(`midRate`)로 바꿔 더한다. 환율을 읽지 못하면 통화별 금액을 따로 쓴다.
+  - 전체 비율은 개요의 `dailyProfitLoss.rate`(원화 환산 기준 소수비율)를 그대로 쓴다.
+  - 많이 오르내린 종목은 전일 대비 비율의 절댓값이 큰 3종목이다. 비율이 0 인 종목은 뺀다.
+  - 기준 거래일은 보유 종목이 있는 시장마다 장 일정으로 구한다. 국내는 Asia/Seoul 날짜, 미국은 미국 동부 현지 날짜를 `date` 로 넘긴다. 오늘 정규장이 끝났으면 오늘, 아니면 `previousBusinessDay` 이고, 일정을 읽지 못하면 "모름" 이다.
+- 조건주문 줄은 참고 줄이 아닌 줄이다.
+  - 주문 목록을 어제와 오늘(Asia/Seoul) 범위로 읽어(`CLOSED` 는 쪽마다 100건) 주문 시각이 직전 24시간 안인 주문을 모은다. 없으면 조건주문 목록을 읽지 않는다.
+  - 조건주문 목록을 `OPEN`, `CLOSED` 차례로 쪽마다 100건 읽어 `first`, `second` 의 `triggeredOrderId` 와 맞춘다. 공식 문서에 목록의 정렬 순서가 없어 순서에 기대지 않는다.
+  - 두 목록을 끝까지 읽고도 맞추지 못한 주문은 사람이 넣은 주문으로 보고 줄을 내지 않는다.
+  - 체결 여부는 상태와 체결 수량(`execution.filledQuantity`)으로 정한다. `FILLED` 이거나 주문 수량만큼 체결됐으면 체결, 일부만 체결됐으면 일부 체결이다. `CANCELED`, `REJECTED`, `REPLACED` 로 끝난 주문은 "끝남" 을 붙이고, 체결이 없으면 아직 체결되지 않음이다. 공식 `OrderStatus` 설명이 끝난 주문의 부분 체결을 체결 수량으로 보라고 한다.
+- 시간 예산은 도구가 불린 시각부터 잰다(`BRIEFING_BUDGET`). 대시보드가 도구 하나를 10초 기다리기 때문이다.
+  - 장 일정, 환율, 조건주문 쪽 읽기와 끝난 주문 목록의 둘째 쪽부터는 7초에 끊는다. 진행 중인 요청도 끊는다. 끝난 주문은 이미 모은 것으로 넘어가고, 조건주문을 끝까지 맞추지 못하고 끊기면 남은 주문을 "조건주문으로 나간 주문인지 확인하지 못함" 과 함께 낸다.
+  - 종목 이름 조회는 8초에 끊고 종목 코드를 쓴다.
+  - 보유 종목과 주문 목록을 읽지 못하면 도구가 실패하고 Control Plane 이 이 플러그인의 줄 없이 브리핑한다.
 
 ### 랭킹과 시장 지표
 
@@ -248,7 +270,7 @@ GET이 429로 거절되면 같은 그룹의 큐에서 최소 1초 기다려 한 
 ## 서버와 검사
 
 `src/server.ts` 가 stdio MCP 서버이고 `dist/tossinvest-mcp.js` 로 묶는다. 생성 entry는 Git에서 추적하지 않고 테스트와 배포 묶음 생산 때 소스에서 빌드한다. 검사는 `tests/` 에서 로컬 HTTP 대역으로 돈다. 실제 서비스에 닿지 않는다.
-공식 JSON fixture의 41 operation 중 인증 1개와 조회 GET 34개를 연결한다. MCP 도구는 조회 READ 33개와 준비 도구 하나, 실행 도구 둘이다. `getStocks`를 사용하는 `get_quotes`와 `get_stocks`, `getSellableQuantity`를 공유하는 두 도구는 고유 operation으로 한 번만 센다. 일반 주문 생성과 취소 둘을 등록했고 정정과 조건주문 쓰기 넷은 등록하지 않았다. `hermes/connectors/tossinvest/scripts/generate-contract.ts --check`가 원문 고정 계약의 재현성을 검사한다.
+공식 JSON fixture의 41 operation 중 인증 1개와 조회 GET 34개를 연결한다. MCP 도구는 조회 READ 33개와 준비 도구 하나, 실행 도구 둘, 여러 조회를 묶은 브리핑 줄 도구 하나다. `getStocks`를 사용하는 `get_quotes`와 `get_stocks`, `getSellableQuantity`를 공유하는 두 도구는 고유 operation으로 한 번만 센다. 일반 주문 생성과 취소 둘을 등록했고 정정과 조건주문 쓰기 넷은 등록하지 않았다. `connectors/tossinvest/scripts/generate-contract.ts --check`가 원문 고정 계약의 재현성을 검사한다.
 도구와 고유 operation은 다른 수치다. coverage 테스트는 모든 도구와 한국·미국 시장 일정을 호출해 인증 1회와 조회 36회를 수신한다. `getStocks`와 `getSellableQuantity`는 여러 도구가 공유한다.
 
 SDK 설명과 manifest의 tools.description은 모든 도구에서 같은 평문이다. 설명은 표시 정보이며 위험도와 승인 정책과 분리된다. 설명을 넣은 manifest의 운영 설치는 새 reader가 실제 plugin에 로드된 것을 확인한 뒤 진행한다.
@@ -472,8 +494,8 @@ schema 위반은 명확한 오류로 끝내며 누락을 null로 바꾸거나 �
 ### 공식 operation과 producer
 
 입력 parameter, 성공·오류 응답과 필드 제약의 정본은 [공식 OpenAPI JSON](https://openapi.tossinvest.com/openapi-docs/latest/openapi.json)이다.
-확인한 원문은 [1.2.24 fixture](../../../../hermes/connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)에 그대로 보존한다.
-[생성된 계약](../../../../hermes/connectors/tossinvest/src/api-contract.ts)은 이 fixture의 method/path, 입력, 응답과 schema를 사용한다.
+확인한 원문은 [1.2.24 fixture](../../../../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)에 그대로 보존한다.
+[생성된 계약](../../../../connectors/tossinvest/src/api-contract.ts)은 이 fixture의 method/path, 입력, 응답과 schema를 사용한다.
 아래 표는 operationId와 MCP 도구, 권한·호출 한도 그룹, 현재 구현 상태만 연결한다. 단계는 구현 관심사의 구분이며 PR 개수가 아니다.
 
 | 공식 operationId | 도구 또는 인증 | 권한과 한도 그룹 | 현재 상태 | 단계 |

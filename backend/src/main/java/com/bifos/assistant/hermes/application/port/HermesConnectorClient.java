@@ -160,6 +160,29 @@ public interface HermesConnectorClient {
     record ProbeResult(boolean ok, List<String> tools) {
     }
 
+    /**
+     * 바인딩 설치에 값의 자리를 알리는 칸이다(docs/features/platform/user-secret-store/design.md 의 「실행기 정의」). 둘 가운데 하나만 있다.
+     *
+     * @param valuesUrl 로컬 플러그인의 값 받기 주소. 대시보드가 값 없는 중계 정의를 쓴다
+     * @param values 원격 플러그인의 칸 값. 대시보드가 {@code .env} 사본을 쓴다(PR3 전까지)
+     */
+    record BindValues(String valuesUrl, Map<String, String> values) {
+
+        public BindValues {
+            if ((valuesUrl == null) == (values == null)) {
+                throw new IllegalArgumentException("exactly one of valuesUrl and values is required");
+            }
+            values = values == null ? null : Map.copyOf(values);
+        }
+
+
+        /** 값을 문자열 표현에 넣지 않는다. */
+        @Override
+        public String toString() {
+            return valuesUrl != null ? "BindValues[valuesUrl]" : "BindValues[values]";
+        }
+    }
+
 
     /** 운영 목록에 있고 검증을 통과한 커넥터의 manifest 다. 요청마다 대시보드에서 읽는다. */
     List<ConnectorManifest> readCatalog();
@@ -172,6 +195,17 @@ public interface HermesConnectorClient {
      * 키를 싣지 않는다. 사용자 브라우저를 쓰는 커넥터에만 넘긴다
      */
     CallResult call(String connectorId, String tool, Map<String, String> values, String ownerBrowser);
+
+
+    /**
+     * {@link #call} 과 같고 단추 연결의 토큰 통로 주소를 함께 보낸다({@code oauth_token_url}). 주소가 null 이면 {@link #call} 과 같다.
+     */
+    default CallResult call(String connectorId, String tool, Map<String, String> values, String ownerBrowser, String oauthTokenUrl) {
+        if (oauthTokenUrl != null) {
+            throw new IllegalStateException();
+        }
+        return call(connectorId, tool, values, ownerBrowser);
+    }
 
 
     /**
@@ -299,12 +333,31 @@ public interface HermesConnectorClient {
 
 
     /**
-     * 그 profile 에 붙인 커넥터를 뗀다. 요청은 옛 설치를 끄는 것과 같다. 대시보드가 소유 기록의 방식으로 떼는 법을 고른다.
+     * 값의 자리를 함께 보내는 설치다. {@code values} 가 null 이면 보관 파일 설치({@code bind.vault} 만)와 같다.
+     */
+    default InstallResult bindConnector(
+        String profile,
+        String connectorId,
+        String vault,
+        String sandboxOwner,
+        String ownerBrowser,
+        JsonNode guard,
+        boolean cycleOff,
+        BindValues values) {
+        if (values != null) {
+            throw new IllegalStateException();
+        }
+        return bindConnector(profile, connectorId, vault, sandboxOwner, ownerBrowser, guard, cycleOff);
+    }
+
+
+    /**
+     * 그 profile 에 붙인 커넥터를 뗀다. 실행 공간 주인을 보내 대시보드가 docker 셸의 마운트도 갱신할 수 있게 한다.
      *
      * @throws ConnectorInstallConflict 대시보드가 409 로 답했을 때
      * @throws ConnectorProfileRejected 대시보드가 401 로 답했을 때
      */
-    InstallResult unbindConnector(String profile, String connectorId);
+    InstallResult unbindConnector(String profile, String connectorId, String sandboxOwner);
 
 
     /** 그 profile 의 설치 상태다. 대시보드의 목록에 그 커넥터가 없으면 설치되지 않은 것으로 돌려준다. */

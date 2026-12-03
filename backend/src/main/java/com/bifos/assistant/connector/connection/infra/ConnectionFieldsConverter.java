@@ -38,6 +38,9 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
         if (fields.auth().usesOAuth()) {
             root.putObject(AUTH).put(METHOD, "oauth").put(PROVIDER, fields.auth().provider())
                 .put(RECONNECT_REQUIRED, fields.auth().reconnectRequired());
+        } else if (fields.auth().reconnectRequired()) {
+            // 옮기지 못한 직접 입력 연결만 표시를 둔다. 표시가 없는 직접 입력 연결은 옛 모양 그대로다.
+            root.putObject(AUTH).put(METHOD, "manual").put(RECONNECT_REQUIRED, true);
         }
         return MAPPER.writeValueAsString(root);
     }
@@ -59,8 +62,11 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
 
 
     private static ConnectionAuth auth(JsonNode node) {
-        if (node == null || node.isNull() || "manual".equals(node.path(METHOD).stringValue())) {
+        if (node == null || node.isNull()) {
             return ConnectionAuth.MANUAL;
+        }
+        if ("manual".equals(node.path(METHOD).stringValue())) {
+            return node.path(RECONNECT_REQUIRED).asBoolean(false) ? ConnectionAuth.MANUAL_RECONNECT : ConnectionAuth.MANUAL;
         }
         String provider = node.path(PROVIDER).stringValue();
         JsonNode reconnect = node.path(RECONNECT_REQUIRED);

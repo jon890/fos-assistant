@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 다른 항목이 대신한 기억을 조립의 모든 층에서 빼고, 대신한 칸을 비우면 다시 싣는지 확인한다(ADR-20261102 / table-reduce-r2). */
+/** 다른 항목이 대신한 기억을 조립의 모든 층에서 빼고, 대신한 칸을 비우면 다시 싣는지 확인한다(ADR-20261202 / table-drop-steps). */
 @BackendIntegrationTest
 class ContextAssemblerSupersedeTest {
 

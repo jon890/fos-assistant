@@ -1,4 +1,6 @@
-"""`assistant.json` 의 `use_cases` 를 검사해 카탈로그에 내는 규칙을 본다(`hermes/connectors/README.md` 「사용 사례 선언」)."""
+"""`assistant.json` 의 `use_cases` 를 검사해 카탈로그에 내는 규칙을 본다(`connectors/README.md` 「사용 사례 선언」)."""
+
+import logging
 
 from test_connector_manifest import ConnectorGateCase
 
@@ -36,6 +38,20 @@ class ConnectorUseCasesTest(ConnectorGateCase):
                 self.assertEqual(len(body), 1)
                 self.assertEqual([found["id"] for found in body[0]["use_cases"]], ["case-1", "case-2"])
 
+    def test_category_and_icon_names_reach_the_catalog(self):
+        """범주와 아이콘 이름은 그대로 나온다. 화면이 모르는 이름도 형식만 맞으면 받는다."""
+        self.declare([case(1, category="mail", icon="inbox"), case(2, category="future-kind", icon="x" * 40)])
+        found = self.catalog()[0]["use_cases"]
+        self.assertEqual([(item["category"], item["icon"]) for item in found], [("mail", "inbox"), ("future-kind", "x" * 40)])
+
+    def test_wrong_category_or_icon_leaves_the_case_out(self):
+        """범주나 아이콘이 문자열이 아니거나 이름 형식이 아니면 그 사례만 빠진다."""
+        for changed in ({"category": "Mail"}, {"category": ""}, {"category": None}, {"icon": 3},
+                        {"icon": "cloud sun"}, {"icon": "x" * 41}, {"category": "mail\n"}):
+            with self.subTest(changed=changed):
+                self.declare([case(1), case(3, **changed), case(2)])
+                self.assertEqual([found["id"] for found in self.catalog()[0]["use_cases"]], ["case-1", "case-2"])
+
     def test_boundary_lengths_are_accepted(self):
         """제목 40자, 글 300자, 설명 80자는 받는다."""
         self.declare([case(1, title="가" * 40, prompt="가" * 300, description="가" * 80)])
@@ -64,3 +80,36 @@ class ConnectorUseCasesTest(ConnectorGateCase):
         body = self.catalog()
         self.assertNotIn("use_cases", body[0])
         self.assertEqual(self.plugin._connector_manifest("demo-notes")["use_cases"], [])
+
+
+class ConnectorStartUseCaseTest(ConnectorGateCase):
+    """`start_use_case` 는 사례의 id 하나를 고르고, 틀리면 그 칸만 버린다(career-evidence 설계 「시작 단추」)."""
+
+    def declare(self, **changed):
+        self.rewrite("connector.json", lambda value: value.update(use_cases=[case(1), case(2)], **changed))
+
+    def test_declared_case_id_reaches_the_catalog(self):
+        """사례가 있는 id 는 카탈로그에 그 id 로 나온다."""
+        self.declare(start_use_case="case-2")
+        self.assertEqual(self.catalog()[0]["start_use_case"], "case-2")
+
+    def test_wrong_value_drops_only_the_field(self):
+        """없는 id, 빠진 사례의 id, 문자열이 아닌 값은 칸만 빠지고 경고가 남으며 플러그인과 사례는 남는다."""
+        # 준비가 로그를 꺼 둔다. 경고를 읽는 동안만 켠다.
+        logging.disable(logging.NOTSET)
+        self.addCleanup(logging.disable, logging.CRITICAL)
+        for value in ("case-9", "Upper", 2, ["case-1"], {"id": "case-1"}):
+            with self.subTest(value=value):
+                self.declare(start_use_case=value)
+                with self.assertLogs(self.plugin.logger, level="WARNING") as logs:
+                    body = self.catalog()
+                self.assertEqual(len(body), 1)
+                self.assertNotIn("start_use_case", body[0])
+                self.assertEqual(len(body[0]["use_cases"]), 2)
+                self.assertTrue(any("start_use_case" in line for line in logs.output))
+
+    def test_without_declaration_there_is_no_field(self):
+        """선언하지 않으면 칸이 없다. 옛 칸 모양을 그대로 둔다."""
+        self.declare()
+        self.assertNotIn("start_use_case", self.catalog()[0])
+        self.assertIsNone(self.plugin._connector_manifest("demo-notes")["start_use_case"])

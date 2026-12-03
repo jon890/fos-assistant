@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
+import { ApprovalPanel } from "./approval-panel";
+import { ChatCardFrame } from "./chat-card-frame";
 import {
   handoffActions,
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
-import { loginCardText, type LoginField } from "@/lib/handoff-login";
+import { loginCardText, withRo, type LoginField } from "@/lib/handoff-login";
 import { useLoginCard } from "./use-login-card";
 
 const noop = () => {};
@@ -83,22 +85,20 @@ export function LoginCard({
   const title = state?.siteName
     ? `${state.siteName} 로그인이 필요해요`
     : "로그인이 필요해요";
-  const text = state ? loginCardText(state) : null;
+  // 승인 시간이 지나면 「로그인을 마쳤어요」 를 가리키는 문구 대신 승인 부분의 「시간이 지났어요」 가 알린다
+  const text =
+    state && !(login.approval && login.expired) ? loginCardText(state) : null;
   const shown = error ?? login.failure;
 
   return (
-    <section
+    <ChatCardFrame
       ref={card}
-      data-testid="login-card"
-      data-expanded={expanded}
-      className="mt-2 space-y-2 rounded-lg border border-border bg-card p-3 text-card-foreground"
+      testId="login-card"
+      expanded={expanded}
+      className="mt-2"
+      title={title}
+      status={handoff.connectorTitle}
     >
-      <div>
-        <h3 className="text-sm font-semibold">{title}</h3>
-        <p className="text-xs text-muted-foreground">
-          {handoff.connectorTitle}
-        </p>
-      </div>
       {!screenOpen && shown ? <Notice variant="error">{shown}</Notice> : null}
       {text && !screenOpen && (expanded || state?.step === "DONE") ? (
         <p data-testid="login-card-text" className="text-sm">
@@ -176,7 +176,7 @@ export function LoginCard({
           onStop={() => onDone(handoff, stop)}
         />
       )}
-    </section>
+    </ChatCardFrame>
   );
 }
 
@@ -196,8 +196,13 @@ function LoginForm({
   onScreen: () => void;
   onStop: () => void;
 }) {
-  const fields = login.state?.fields ?? [];
-  const { settled, sending, reenter } = login;
+  const { settled, sending, reenter, approval, expired } = login;
+  // 간편 로그인 선택지가 있으면 고르기 전에는 칸을 숨긴다. 사이트 아이디를 고르면 지금처럼 칸을 보인다
+  const [siteChosen, setSiteChosen] = useState(false);
+  const options = login.state?.options ?? [];
+  const choosing = options.length > 0 && !siteChosen;
+  const fields = choosing ? [] : (login.state?.fields ?? []);
+  const provider = login.state?.provider ?? null;
   return (
     <form
       className="space-y-2"
@@ -206,6 +211,41 @@ function LoginForm({
         void login.submit();
       }}
     >
+      {choosing ? (
+        <div data-testid="login-card-options" className="space-y-2">
+          <p className="text-sm">어떤 계정으로 로그인할까요?</p>
+          <div className="flex flex-wrap gap-2">
+            {(login.state?.fields ?? []).length > 0 ? (
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={() => setSiteChosen(true)}
+              >
+                {login.state?.siteName} 아이디로
+              </Button>
+            ) : null}
+            {options.map((option) => (
+              <Button
+                key={option.label}
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={() => login.chooseProvider(option)}
+              >
+                {withRo(option.name)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {provider ? (
+        <p data-testid="login-card-provider" className="text-sm font-medium">
+          {provider.name} 계정으로 로그인
+        </p>
+      ) : null}
       {fields.map((field) => (
         <div key={field} className="space-y-1">
           <Label htmlFor={`${handoffId}-${field}`}>{FIELD_LABEL[field]}</Label>
@@ -224,6 +264,16 @@ function LoginForm({
           />
         </div>
       ))}
+      {approval ? (
+        <ApprovalPanel
+          approval={approval}
+          remainingSeconds={login.remainingSeconds}
+          expired={expired}
+          busy={sending}
+          onAction={login.pressApproval}
+          onRetry={login.retryApproval}
+        />
+      ) : null}
       {sending ? (
         <p className="text-sm text-muted-foreground" role="status">
           {reenter ? "저장하는 중이에요" : "로그인하는 중이에요"}
@@ -241,7 +291,7 @@ function LoginForm({
             저장 안 함
           </Button>
         ) : null}
-        {settled ? (
+        {settled && !(approval && expired) ? (
           <Button size="sm" type="button" onClick={onFinished}>
             로그인을 마쳤어요
           </Button>
@@ -251,7 +301,9 @@ function LoginForm({
             <Button
               size="sm"
               type="button"
-              variant={fields.length > 0 || settled ? "outline" : "default"}
+              variant={
+                fields.length > 0 || settled || choosing ? "outline" : "default"
+              }
               onClick={onScreen}
             >
               화면 보기

@@ -27,6 +27,11 @@ import tools.jackson.databind.JsonNode;
  * @param oauth 단추 연결 선언. 선언하지 않았거나 읽을 수 없으면 null
  * @param useCases 사용 사례 카드(docs/features/chat/single-chat-ui/design.md 의 「사용 사례(PR1, PR2)」). 선언하지 않았거나 옛 대시보드 plugin 이면 빈 목록
  * @param scheduledTasks 정기 작업 선언(docs/features/proactive/spending-review/design.md 의 「정기 작업 선언」). 선언하지 않았거나 옛 대시보드 plugin 이면 빈 목록
+ * @param startUseCase 연결 완료 안내의 시작 단추가 쓰는 사례(docs/features/connectors/career-evidence/design.md 의 「시작 단추」). {@code useCases}
+ * 가운데 하나이고, 선언하지 않았거나 찾지 못했거나 옛 대시보드 plugin 이면 null
+ * @param needsShell 에이전트용 스킬 가운데 셸 env 를 요구하는 것이 있다. 참이면 전문 에이전트를 셸과 함께 만든다
+ * (ADR-20261201 / specialist-sandbox). 기존 {@code sandbox_required} 와 뜻이 다르다
+ * @param transport MCP 서버의 방식({@code stdio} 나 {@code http}). 칸을 내지 않는 옛 대시보드 plugin 이면 null
  */
 public record ConnectorManifest(
     String id,
@@ -51,7 +56,10 @@ public record ConnectorManifest(
     ConnectorOAuthDeclaration oauth,
     List<ConnectorUseCase> useCases,
     List<ConnectorScheduledTask> scheduledTasks,
-    Briefing briefing) {
+    Briefing briefing,
+    ConnectorUseCase startUseCase,
+    boolean needsShell,
+    String transport) {
 
     /** 브리핑에 줄이나 안내를 주는 선언이다. */
     public record Briefing(String tool, String instruction) {
@@ -71,6 +79,60 @@ public record ConnectorManifest(
         appearance = appearance == null ? ConnectorAppearance.NONE : appearance;
         useCases = useCases == null ? List.of() : List.copyOf(useCases);
         scheduledTasks = scheduledTasks == null ? List.of() : List.copyOf(scheduledTasks);
+    }
+
+    /** MCP 서버의 방식이다. 로컬 서버는 {@code stdio}, 원격 서버는 {@code http} 다. */
+    public static final String TRANSPORT_LOCAL = "stdio";
+
+    /** 원격 MCP 서버의 방식이다. */
+    public static final String TRANSPORT_REMOTE = "http";
+
+
+    /**
+     * 방식을 모르는 기존 생성자다. 카탈로그에 {@code transport} 칸을 내기 전의 대시보드와 같다. {@link #transport()} 는 null 이다.
+     */
+    public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
+        String verifyTool, String mcpServer, int schema,
+        List<ConnectorTool> tools, List<String> skills, ConnectorAppearance appearance, boolean singleBinding,
+        boolean ownerBrowser, String ownerBrowserLoginUrl, JsonNode executionGuard, String executionGuardManifestSha256,
+        ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
+        ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases,
+        List<ConnectorScheduledTask> scheduledTasks, Briefing briefing, ConnectorUseCase startUseCase, boolean needsShell) {
+        this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
+            appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, null);
+    }
+
+
+    /** 대시보드가 로컬인지 원격인지 알려 준 플러그인인가. 옛 대시보드는 칸을 내지 않는다. */
+    public boolean transportKnown() {
+        return TRANSPORT_LOCAL.equals(transport) || TRANSPORT_REMOTE.equals(transport);
+    }
+
+
+    /** 원격 MCP 서버의 플러그인인가. 방식을 모르면 거짓이다. */
+    public boolean remote() {
+        return TRANSPORT_REMOTE.equals(transport);
+    }
+
+
+    /** 연결 값(칸이나 단추 연결)을 갖는 플러그인인가. 둘 다 없으면 값 표식과 옮기기의 대상이 아니다. */
+    public boolean holdsValues() {
+        return !fields.isEmpty() || oauth != null;
+    }
+
+
+    /** 시작 사례와 셸 필요 여부를 모르는 기존 생성자다. 누락은 선언하지 않은 것이다. */
+    public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
+        String verifyTool, String mcpServer, int schema,
+        List<ConnectorTool> tools, List<String> skills, ConnectorAppearance appearance, boolean singleBinding,
+        boolean ownerBrowser, String ownerBrowserLoginUrl, JsonNode executionGuard, String executionGuardManifestSha256,
+        ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
+        ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases,
+        List<ConnectorScheduledTask> scheduledTasks, Briefing briefing) {
+        this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
+            appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, null, false, null);
     }
 
 

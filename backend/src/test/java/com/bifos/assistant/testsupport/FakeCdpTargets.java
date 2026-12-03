@@ -109,6 +109,12 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
 
 
     @Override
+    public CdpConnection connectBrowser(URI cdp, Consumer<CdpEvent> events, Runnable closed) {
+        return connect(cdp, "BROWSER", events, closed);
+    }
+
+
+    @Override
     public Map<String, String> openers(URI cdp) {
         return Map.of();
     }

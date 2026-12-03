@@ -269,6 +269,18 @@ public enum ErrorCode {
      * <p>실행 줄에 남는 이름이기도 하다.
      */
     MODEL_HIDDEN(HttpStatus.CONFLICT),
+    /**
+     * 대화가 고른 개인 구독 범주를 토큰이 없어 쓸 수 없다. Hermes 를 부르지 않고 실행을 실패로 남긴다(Claude 구독 스펙 REQ17).
+     *
+     * <p>실행 줄에 남는 이름이기도 하다.
+     */
+    MODEL_CATEGORY_UNAVAILABLE(HttpStatus.CONFLICT),
+    /**
+     * 대화가 고른 개인 구독 범주의 provider 선언을 Control Plane 이 뜬 뒤 한 번도 읽지 못했다. 말없이 공용 계정으로 돌리지 않는다.
+     *
+     * <p>실행 줄에 남는 이름이기도 하다.
+     */
+    MODEL_PROVIDER_UNREADABLE(HttpStatus.SERVICE_UNAVAILABLE),
     /** 커넥터의 확인 도구가 입력한 값을 거절했다. 공통 어휘 {@code credential_rejected} 다(ADR-043). */
     CONNECTOR_CREDENTIAL_REJECTED(HttpStatus.BAD_REQUEST),
     /** 입력한 값으로는 그 대상에 접근할 수 없다. 공통 어휘 {@code forbidden} 이다. */

@@ -8,7 +8,7 @@
 
 지금은 연결의 비밀 칸을 사람이 붙여 넣는다.
 커리어 플러그인의 GitHub token 칸(`github_token`)은 사용자가 GitHub 에서 저장소 하나만 쓰는 token 을 만들어 넣어야 하고, 넣지 않으면 GitHub 도구가 돌지 않는다. 운영 커리어 에이전트가 GitHub 프로필 변경안을 만들 때 이 칸이 비어 공개본을 읽지 못했다(2026-11-20).
-Gmail 도 OAuth 클라이언트 ID, secret, refresh token 을 사용자가 직접 만들어 붙여 넣는다([`hermes/connectors/gmail/assistant.json`](../../../../hermes/connectors/gmail/assistant.json)).
+Gmail 도 OAuth 클라이언트 ID, secret, refresh token 을 사용자가 직접 만들어 붙여 넣는다([`connectors/gmail/assistant.json`](../../../../connectors/gmail/assistant.json)).
 
 이 기능은 한 플러그인 전용이 아니라 연결 기능의 공통 장치다. 플러그인이 선언에 OAuth 를 적으면 그 플러그인의 연결 화면에 단추가 생긴다.
 
@@ -16,7 +16,7 @@ Gmail 도 OAuth 클라이언트 ID, secret, refresh token 을 사용자가 직�
 
 **이번에 하는 것**
 
-- 플러그인 선언(`assistant.json`)에 OAuth 제공자와 권한을 적는 모양. 계약은 [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 의 「assistant.json」 에 더한다
+- 플러그인 선언(`assistant.json`)에 OAuth 제공자와 권한을 적는 모양. 계약은 [`connectors/README.md`](../../../../connectors/README.md) 의 「assistant.json」 에 더한다
 - 「외부 서비스 연결」 화면의 연결 단추, 서비스 로그인에서 돌아오는 흐름, 그 결과로 연결을 만드는 것
 - 받은 토큰을 지금처럼 Hermes 쪽 보관 파일에만 두는 것
 - 만료하는 토큰을 우리 쪽이 갱신하고 플러그인이 지금 유효한 토큰을 받아 가는 통로
@@ -105,14 +105,14 @@ PR1 이 운영 코드 크기 상한을 넘으면 plan 이 단계별 PR 로 나�
 
 | 계약 | 바꿀 내용 | 결정 상태 | 제안자 | 확정 근거 | 외부 검토 |
 | --- | --- | --- | --- | --- | --- |
-| [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 「assistant.json」 과 「비밀값과 권한」 | OAuth 선언 칸과, 단추 연결 플러그인이 토큰을 로컬 주소에서 받는 규칙을 더한다 | 확정 | 사용자 | 사용자 2026-11-20(DECISION4, DECISION9) | 저장소 밖 플러그인(커리어)이 따라야 한다 |
+| [`connectors/README.md`](../../../../connectors/README.md) 「assistant.json」 과 「비밀값과 권한」 | OAuth 선언 칸과, 단추 연결 플러그인이 토큰을 로컬 주소에서 받는 규칙을 더한다 | 확정 | 사용자 | 사용자 2026-11-20(DECISION4, DECISION9) | 저장소 밖 플러그인(커리어)이 따라야 한다 |
 | [`code-architecture.md`](../../../code-architecture.md) 「플러그인 비밀값을 두는 곳」 | refresh token 이 보관 파일에만 있고 플러그인 프로세스에는 지금 유효한 토큰만 간다는 줄을 더한다 | 확정 | 사용자 | 사용자 2026-11-20(DECISION4) | 해당 없음 |
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION4, DECISION14 | security-policy | 새 ADR(만료 토큰은 우리 쪽이 갱신하고 플러그인은 로컬 통로로 받는다). 기술 설계가 쓰고 걸치는 모듈에 따라 자리를 정한다 | `hermes/connectors/README.md` 「비밀값과 권한」 |
+| DECISION4, DECISION14 | security-policy | 새 ADR(만료 토큰은 우리 쪽이 갱신하고 플러그인은 로컬 통로로 받는다). 기술 설계가 쓰고 걸치는 모듈에 따라 자리를 정한다 | `connectors/README.md` 「비밀값과 권한」 |
 | DECISION10 | architecture | 새 ADR(OAuth 제공자 주소와 방식은 이 저장소 코드가 갖는다). ADR-043 의 일부를 대체한다고 적고 ADR-043 에 「대체된 부분」 을 더한다 | ADR-043 과 새 ADR |
 | DECISION3, DECISION9, DECISION21 | integration | 같은 ADR 에 앱 종류와 앱 단위를 적는다 | 이 스펙 |
 | DECISION2 | scope | 필요 없음 | 이 스펙의 PR 나눔 |

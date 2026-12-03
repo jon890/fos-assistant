@@ -95,7 +95,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 ## 지난 `@` 맡김
 
 **입력창의 `@` 로 다른 에이전트에게 바로 맡기는 길은 없앴다**([비서 중심 대화](../../chat/assistant-hub/README.md) 의 「입구를 비서로 모으기」). 보내기 요청의 `delegateTo` 는 `VALIDATION_FAILED` 이고, 입력창의 `@` 는 목록을 띄우지 않는다. 다른 에이전트의 일은 비서가 맡긴다.
-그 전에 남은 맡김은 지금처럼 보이고 대화의 에이전트에게 전한다([ADR-20261112 / mention-delegation](../../../adr/ADR-20261112-mention-delegation.md)).
+그 전에 남은 맡김은 지금처럼 보이고 대화의 에이전트에게 전한다([ADR-20261112 / mention-delegation](../../../adr/archive/ADR-20261112-mention-delegation.md)).
 
 | 자리 | 무엇을 하나 |
 | --- | --- |
@@ -141,7 +141,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 
 ## 전문 에이전트 만들기
 
-연결 하나와 그 플러그인의 스킬만 담은 비공개 에이전트를 한 요청으로 만든다(`POST /api/v1/connections/{connectorId}/specialist`, `SpecialistAgentCreator`). 도구는 새 에이전트 기본값이다.
+연결 하나와 그 플러그인의 스킬만 담은 비공개 에이전트를 한 요청으로 만든다(`POST /api/v1/connections/{connectorId}/specialist`, `SpecialistAgentCreator`). 도구는 새 에이전트 기본값이고, 셸이 필요한 플러그인이면 아래처럼 셸을 켜 본다.
 요청은 이름, 소개, 아이콘, 색과 `detach` 이고, 응답은 새 에이전트의 번호와 이름, 새 에이전트에서 본 그 연결(`connection`), 연결을 뗀 에이전트들(`detachedFrom`)이다.
 
 | 자리 | 무엇을 하나 |
@@ -150,7 +150,9 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 | 에이전트 목록 | 「전문 에이전트 만들기」 가 준비된 내 연결을 고르게 하고 같은 만들기 화면을 연다. 만들면 그 에이전트 상세로 간다 |
 | 만들기 화면 | 이름 「{플러그인} 담당」, 소개 「{플러그인} 일을 맡아요」, 아이콘 🤖 를 미리 채운다. 그 연결이 붙은 다른 에이전트가 있으면 「「{이름}」에서는 떼고 맡기기만」 칸을 켜 둔다. 기본 비서는 이름이 「비서」 라 「「비서」에서는…」 으로 보인다. `single_binding` 플러그인은 칸을 켠 채 잠근다 |
 
-**순서는 만들기(소개 포함), 성격 틀 쓰기, 붙이기, 떼기다.** `single_binding` 이면 붙이기 전에 떼고, 아니면 붙인 뒤에 뗀다. 붙이기가 실패해도 쓰던 에이전트가 그대로이게 하려는 것이다.
+**순서는 만들기(소개 포함), 성격 틀 쓰기, 셸 켜기, 붙이기, 떼기다.** `single_binding` 이면 붙이기 전에 떼고, 아니면 붙인 뒤에 뗀다. 붙이기가 실패해도 쓰던 에이전트가 그대로이게 하려는 것이다.
+셸 켜기는 셸이 필요한 플러그인(카탈로그의 `agent_skills` 가운데 `sandbox_env` 를 요구하는 스킬이 있다)만 한다. 기본 도구와 같은 쓰기(`AgentDefaultToolsets.apply`)로 `terminal`, `file`, `code_execution` 을 실행 공간 안에서 켜 보고, 정책이 받지 않거나(409) 쓰기가 실패하면 셸 없이 이어 간다. 붙이기 앞에 두는 것은 대시보드가 붙이기 때 셸 설정으로 스킬 설치를 판정하기 때문이다([ADR-20261201 / specialist-sandbox](../../../adr/ADR-20261201-specialist-sandbox.md)).
+연결 뒤 자동 만들기, "다시 만들기", 만들기 제안, 대화의 승인 카드(`ConnectorAttachRunner`)가 모두 이 순서를 지나 같은 규칙이다. 이미 있는 에이전트의 도구는 바꾸지 않는다. 만들기 결과의 `shellEnabled`(`SpecialistAgent`)는 셸을 실제로 켰는지이고, 승인 카드는 켰을 때만 결과 줄 끝에 "이 에이전트에 명령 실행, 파일, 코드 실행 도구를 켰어요. 에이전트 도구 화면에서 끌 수 있어요" 를 붙인다. 연결 화면의 안내는 [플러그인 연결](../../connectors/connector/README.md) 의 "연결 뒤 전문 에이전트에 붙이기" 가 갖는다.
 목록 밖 플러그인, 준비되지 않은 연결, 떼기 없는 `single_binding`, 개수 상한은 아무것도 만들기 전에 거절한다.
 그 뒤 단계에서 실패하면 새 에이전트를 지우고(바인딩, profile, 성격 틀이 함께 거둬진다) 먼저 뗀 에이전트에 다시 붙인 뒤 원래 오류를 돌려준다. 화면은 그 까닭에 「만들던 에이전트를 거뒀어요」 와, 거두기도 실패했을 때를 위해 목록에 남아 있으면 지우라는 안내를 붙인다. 아무것도 만들기 전의 거절에는 붙이지 않는다.
 
@@ -166,3 +168,14 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 전문 에이전트와 바로 대화해도 구역이 들어간다. 그 성격 틀은 서비스 밖의 일을 할 수 없다고 답하라고 하지만, 맡길 곳이 있으면 맡기는 것이 사용자에게 낫다고 보고 따로 빼지 않는다.
 먼저 살펴보기 turn 에는 넣지 않는다. 그 turn 은 자기 지침을 따른다. 맡은 에이전트가 도는 자식 실행(`AgentRunner`)에는 넣지 않는다. 다시 맡기기보다 받은 일을 직접 하게 하려는 것이다.
 읽기에 실패하면 구역을 빼고 turn 을 이어 간다. 구역은 실행 기록의 문맥 길이와 지문에 든다.
+
+### 보낸 글의 원문 넘기기
+
+**사용자가 붙여 넣은 글은 모델이 옮겨 적지 않는다.** `agent_delegate` 의 선택 boolean 인자 `with_user_message` 를 켜면 Control Plane 이 원문을 파일로 넘긴다.
+메시지 상한과 `task` 상한이 같아 맡기는 지시를 더하면 넘치고, 글자 수가 같아도 모델이 낱말을 바꾼 것을 가려낼 수 없기 때문이다. 결정은 [커리어 근거 설계](../../connectors/career-evidence/design.md) 의 "근거를 맡기는 길" 이 갖는다.
+
+- 대상이 요청자 소유의 `PRIVATE` 에이전트인지 먼저 본다(`Agent.acceptsAttachmentsFrom`, ADR-091). 아니면 `NOT_ALLOWED` 로 거절하고 첨부를 만들거나 다시 쓰지 않으며 경로도 넘기지 않는다.
+- 루트 실행의 질문 메시지(`agent_execution.question_message_id`)가 없으면(먼저 살펴보기, 예약 작업) `INVALID_INPUT` 이다.
+- 통과하면 그 메시지 본문을 UTF-8 원문 그대로 "보낸 글.txt" TXT 문서 첨부로 저장해 그 메시지의 끝자리에 묶고(`SentTextAttachments`), 맡긴 실행의 입력 앞에 그 파일의 실행 공간 경로를 적는다. 화면에서는 그 메시지에 문서 칩이 생긴다.
+- 같은 실행에서 다시 부르면 내용까지 같은 첨부를 다시 쓴다. 저장하지 못하면 `NOT_SAVED` 로 맡기지 않는다.
+- 도구 설명과 위 구역 머리에 "붙여 넣은 글을 근거나 원문으로 넘길 때는 요약하지 말고 `with_user_message` 를 켠다" 를 적는다. 인자를 빼거나 끄면 지금 그대로다.

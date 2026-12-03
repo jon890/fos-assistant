@@ -102,7 +102,7 @@ public class BrowserLoginDriver {
                 created = targets.create(browser.cdp(), "about:blank").id();
                 guard = loginHold.guard(userId, created);
                 LoginForm form = load(browser, created, url.get());
-                return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard)));
+                return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard), url.get()));
             } catch (RuntimeException ex) {
                 log.warn("login tab open failed kind={}", ex.getClass().getSimpleName());
                 closeQuietly(browser, created);
@@ -120,10 +120,38 @@ public class BrowserLoginDriver {
      */
     public Judged fill(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values) {
         requireNotHeld(userId);
-        BrowserUsageHandle held = tabs.running(userId).map(browser -> agentTabs.hold(browser.browser().id(), tab.tab())).orElse(() -> {
-        });
-        try (held) {
+        try (BrowserUsageHandle ignored = agentHold(userId, tab.tab())) {
             return fillHeld(userId, tab, before, values);
+        }
+    }
+
+
+    /** 그 탭을 에이전트가 쥔 탭으로 두어 원격 화면의 사람 입력을 버린다. 브라우저가 꺼졌으면 아무것도 하지 않는다. */
+    BrowserUsageHandle agentHold(Long userId, String tab) {
+        return tabs.running(userId).map(browser -> agentTabs.hold(browser.browser().id(), tab)).orElse(() -> {
+        });
+    }
+
+
+    /** 카드 단추를 누른 뒤 판정이 바뀌어 그대로 이어질 때까지(상한 안에서) 기다린다. 읽지 못하면 {@link LoginStep#UNKNOWN} 이다. */
+    Judged settle(Long userId, LoginTab tab, LoginForm.Progress progress) {
+        return onTab(userId, tab.tab(), connection -> await(connection, progress, Double.NaN))
+            .orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, progress));
+    }
+
+
+    /** 로그인 탭을 처음 주소로 캐시와 서비스 워커 없이 다시 연다. 처음 주소를 모르거나 열지 못하면 거짓이다. */
+    boolean reopen(Long userId, LoginTab tab) {
+        Optional<RunningBrowser> running = tabs.running(userId);
+        if (tab.startUrl() == null || running.isEmpty()) {
+            return false;
+        }
+        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
+            load(running.get(), tab.tab(), tab.startUrl());
+            return true;
+        } catch (RuntimeException ex) {
+            log.warn("login tab reopen failed kind={}", ex.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -163,6 +191,30 @@ public class BrowserLoginDriver {
             }
             return new Judged(judged.step(), judged.form(), judged.progress(), true);
         }).orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, before));
+    }
+
+
+    /**
+     * 그 탭을 새로 고치고 문서를 다 읽을 때까지(상한 안에서) 기다린다. 다시 로그인한 뒤 에이전트 도구가 같은 탭을 다시 읽기 전에 쓴다. 읽지 못하면 거짓이다.
+     */
+    public boolean reload(Long userId, String tab) {
+        return onTab(userId, tab, connection -> {
+            connection.send("Page.reload", Map.of()).join();
+            long deadline = System.nanoTime() + timing.limit().toNanos();
+            while (System.nanoTime() < deadline) {
+                sleep(timing.poll());
+                try {
+                    JsonNode state = connection.send("Runtime.evaluate", Map.of("expression", "document.readyState", "returnByValue", true)).join();
+                    if ("complete".equals(state.path("result").path("value").asString(""))) {
+                        return true;
+                    }
+                } catch (CompletionException ex) {
+                    // 새 문서로 바뀌는 중이다. 다음 차례에 다시 본다
+                    log.debug("reload state read failed kind={}", ex.getClass().getSimpleName());
+                }
+            }
+            return false;
+        }).orElse(false);
     }
 
 
@@ -283,8 +335,11 @@ public class BrowserLoginDriver {
             try {
                 form = read(connection);
             } catch (IllegalStateException | CompletionException ex) {
-                // 문서가 바뀌는 중이면 격리 공간이 사라진다. 다음 차례에 다시 읽는다
+                // 문서가 바뀌는 중이면 격리 공간이 사라진다. 다음 차례에 다시 읽는다. 탭이 닫혀 연결이 끊겼으면(간편 로그인 팝업) 더 기다리지 않는다
                 last = null;
+                if (!connection.open()) {
+                    break;
+                }
                 continue;
             }
             seen = form;
@@ -344,7 +399,7 @@ public class BrowserLoginDriver {
 
 
     /** 그 탭에 붙어 일을 한다. 브라우저가 꺼졌거나 탭이 없으면 빈 값이다. */
-    private <T> Optional<T> onTab(Long userId, String tab, Function<CdpConnection, T> work) {
+    <T> Optional<T> onTab(Long userId, String tab, Function<CdpConnection, T> work) {
         Optional<RunningBrowser> running = tabs.running(userId);
         if (running.isEmpty()) {
             return Optional.empty();
@@ -365,7 +420,7 @@ public class BrowserLoginDriver {
     }
 
 
-    private static long isolatedContext(CdpConnection connection) {
+    static long isolatedContext(CdpConnection connection) {
         String frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString("");
         long context = connection.send("Page.createIsolatedWorld", Map.of("frameId", frame, "worldName", WORLD)).join().path("executionContextId").asLong(0);
         if (frame.isEmpty() || context == 0) {
@@ -375,7 +430,7 @@ public class BrowserLoginDriver {
     }
 
 
-    private static JsonNode evaluate(CdpConnection connection, long context, String expression) {
+    static JsonNode evaluate(CdpConnection connection, long context, String expression) {
         return connection.send("Runtime.evaluate", Map.of("expression", expression, "returnByValue", true, "contextId", context)).join();
     }
 

@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -73,6 +76,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @BackendIntegrationTest
 class ReadOnlyConversationTest {
+
+    @Autowired
+    ResultDeliveryRecorder resultDeliveries;
+
+    @Autowired
+    MessagePages messagePages;
 
     @Autowired
     TestPrimaryAgents primaries;
@@ -160,19 +169,7 @@ class ReadOnlyConversationTest {
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(dad);
         controller = new ChatController(
-            chat,
-            currentUser,
-            new UserDisplayNameService(users),
-            agentService,
-            access,
-            new ChatEventStreams(Duration.ofSeconds(20)),
-            mock(ModelTierService.class),
-            List.of(),
-            mock(SourceReadSummaries.class),
-            new AutoTurnNoticeStatuses(List.of()),
-            mock(GeneratedImageService.class),
-            mock(ArtifactPutFiles.class),
-            entry, mock(NotificationService.class));
+            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), entry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
         pendingController = new PendingMessageController(pending, currentUser, access, entry);
     }
 

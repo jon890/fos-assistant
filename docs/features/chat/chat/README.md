@@ -19,7 +19,7 @@ covers: `backend/src/main/java/com/bifos/assistant/chat/`, `web/src/components/c
 - 보관함 목록은 최근에 고친 순서이고 날짜로 묶는다. 기본 대화는 목록에서 빠진다. 찾기는 제목만 보고 메시지 본문은 찾지 않는다.
 - `MEMBER` 역할은 화면이 그리지 않는 내부 값을 응답으로도 받지 않는다. 아래 「역할에 따라 응답에서 빼는 값」 이 그 표다.
 
-바뀔 예정: 기본 대화의 머리 줄과 휴대폰 위 막대, 기본 비서가 쓴 답에는 에이전트 이름표와 이름이 보이지 않고, 비서가 맡긴 줄은 「쇼핑 담당에게 맡김」 처럼 앞 이름을 뺀다. 전문 에이전트의 답과 보관함 대화는 그대로다. 비서가 브라우저로 일한 답에는 브라우저 카드가 끼고, 대화 위에 상태 줄이 보인다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ9, REQ10, REQ13, DECISION44, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 「PR5 카드 틀과 이름」). 아직 구현하지 않았다.
+기본 대화의 머리 줄과 기본 비서가 쓴 답에는 에이전트 이름표와 이름을 그리지 않고, 비서가 맡긴 줄은 「쇼핑 담당에게 맡김」 처럼 앞 이름을 뺀다. 다른 에이전트가 쓴 답과 보관함 대화는 이름을 그린다. 답 아래 카드(로그인 카드, 넘기기 카드, 브라우저 카드)는 같은 틀(머리, 내용, 단추 자리)을 쓴다. 비서가 브라우저로 일한 답에는 브라우저 카드가 끼고, 대화 위에 상태 줄이 보인다. 카드와 상태 줄의 판정은 [대화로 하는 서비스 연결](../../connectors/chat-service-connection/README.md) 이 갖는다.
 
 ## 흐름
 
@@ -223,6 +223,8 @@ Hermes wire의 상세 계약과 확인 범위는 [Hermes 계약](../../../../her
 상태를 하나씩 되돌리지 않으므로 대화별 상태를 더해도 되돌리는 자리를 따로 고치지 않는다.
 대화 식별자가 새로 생긴 것은 여기 들지 않는다. 그때 새로 만들면 흘러오던 답과 올리던 사진을 잃는다.
 없어진 `ConversationSession` 이 받던 스트림은 서버에서 계속 돌지만, 늦게 온 사건은 화면과 주소를 바꾸지 않는다.
+
+화면은 이력을 30개 단위로 나눠 받는다. 대화를 열면 최근 30개를 받고, 위로 스크롤하면 앞선 기록을 이어 받는다. 답이 끝나거나 연결이 다시 붙어 이력을 다시 읽을 때도 최근 30개만 받아 끝부분을 바꾸고, 앞서 받은 기록은 그대로 둔다. 범위와 빈 구간, 위치 유지는 [대화 기록 나눠 불러오기](../chat-paging/README.md) 가 갖는다.
 
 ### 갈리는 지점
 
@@ -443,9 +445,11 @@ Hermes 에 보낼 때 비어 있는 모델과 effort 는 `/v1/runs` 에서 빼�
 | `GET /api/v1/usage/executions/{id}/tree` 의 실행 노드 | `agentCode`, `provider`, `model`, `reasoningEffort`, `reasoningEffortSource`, `inputTokens`, `cachedInputTokens`, `outputTokens`, `totalTokens`, `estimatedCostMicros`, `requestReceivedAt`, `submittedAt`, `firstDeltaAt`, `finishedAt`, `contextSources` |
 | 같은 응답의 사건 | `model`, `inputTokens`, `outputTokens`, 실패한 도구의 `errorType`, `errorSummary`([실행 추적](../../agent/run-trace/spec.md) REQ3). `PROVIDER_SWITCHED` 사건은 사건째 뺀다 |
 | `GET /api/v1/chat/conversations/{id}/messages` 의 메시지 | `switchedTo` |
+| `GET /api/v1/chat/conversations/{id}/messages/page` 의 `messages` 메시지([대화 기록 나눠 불러오기](../chat-paging/design.md)) | `switchedTo` |
 | 대화 스트림과 대화 단위 SSE 의 `subagent` 사건 | `model`, `inputTokens`, `outputTokens` |
 | 같은 흐름의 `switched` 사건 | 사건째 보내지 않는다 |
 | `GET /api/v1/chat/model-tiers` 의 단계 한 줄 | `provider`. `model` 과 `reasoningEffort` 는 단계를 고르는 곳에 보이므로 모두에게 준다([ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md)) |
+| `GET /api/v1/chat/model-tiers` 의 범주(`categories[]`) 안 단계 한 줄 | `provider`. 범주의 `id`, `name`, `nameSource` 는 범주를 고르는 곳에 이름을 그리는 데 쓰므로 모두에게 준다 |
 
 | 빼지 않는 값 | 까닭 |
 | --- | --- |

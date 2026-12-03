@@ -19,6 +19,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
 import com.bifos.assistant.connector.connection.application.dto.SpecialistAgent;
 import com.bifos.assistant.hermes.application.dto.ConnectorChange;
+import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
@@ -90,12 +91,17 @@ public final class ConnectionDtos {
      *
      * @param restartRequired 그 에이전트의 profile 이 공유 gateway 재시작을 기다린다
      * @param applyFailed 자동 반영이 실패했다
+     * @param skippedSkills 이 에이전트에 설치하지 못한 에이전트용 스킬과 까닭 낱말. {@link AgentConnectionResponse} 와 같은 꼴이다
      */
     public record BoundAgentView(
-        String agentCode, String agentName, String status, boolean restartRequired, boolean applyFailed) {
+        String agentCode, String agentName, String status, boolean restartRequired, boolean applyFailed,
+        List<SkippedSkillResponse> skippedSkills) {
         static BoundAgentView from(BoundAgentSummary value) {
             return new BoundAgentView(
-                value.agentCode(), value.agentName(), value.status().name(), value.restartRequired(), value.applyFailed());
+                value.agentCode(), value.agentName(), value.status().name(), value.restartRequired(), value.applyFailed(),
+                value.skippedSkills().stream()
+                    .map(skipped -> new SkippedSkillResponse(skipped.name(), skipped.reasons()))
+                    .toList());
         }
     }
 
@@ -109,6 +115,8 @@ public final class ConnectionDtos {
      * @param version 운영에 설치된 플러그인 버전. 없거나 틀렸거나 운영 목록에서 빠진 연결이면 null
      * @param changes 새것부터 최근 1~3개 버전의 바뀐 점. 없으면 null
      * @param changelogUrl 전체 변경 기록의 {@code https://} 주소. 없으면 null
+     * @param startUseCase 연결 완료 안내의 시작 단추가 쓰는 사례. 고르지 않았으면 null
+     * @param needsShell 셸이 필요한 플러그인인가. 연결 완료 안내가 전문 에이전트의 셸 상태를 읽는다
      */
     public record ConnectorView(
         String id,
@@ -129,7 +137,9 @@ public final class ConnectionDtos {
         ConnectorOAuthSummary oauth,
         String version,
         List<ConnectorChange> changes,
-        String changelogUrl) {
+        String changelogUrl,
+        StartUseCaseView startUseCase,
+        boolean needsShell) {
         static ConnectorView from(ConnectorSummary value) {
             return new ConnectorView(
                 value.id(),
@@ -150,7 +160,16 @@ public final class ConnectionDtos {
                 value.oauth(),
                 value.appearance().release().version(),
                 value.appearance().release().changes(),
-                value.appearance().release().changelogUrl());
+                value.appearance().release().changelogUrl(),
+                StartUseCaseView.from(value.startUseCase()),
+                value.needsShell());
+        }
+    }
+
+    /** 시작 단추의 사례다. 누르면 화면이 {@code prompt} 를 기본 대화에 보낸다. */
+    public record StartUseCaseView(String id, String title, String prompt) {
+        static StartUseCaseView from(ConnectorUseCase value) {
+            return value == null ? null : new StartUseCaseView(value.id(), value.title(), value.prompt());
         }
     }
 
@@ -245,18 +264,34 @@ public final class ConnectionDtos {
      * @param message {@code block} 일 때 모델에게 보일 글. {@code allow} 이면 빈 글이다
      * @param actionId 승인 요청 번호. 승인 요청을 만들지 않았으면 null
      * @param paymentContext 허용한 호출에 hook 이 도구 인자 {@code _fos_payment} 로 넣을 결제 넘기기 맥락. 없으면 칸이 없다
+     * @param credential 허용한 호출에 hook 이 도구 인자 {@code _fos_credential} 로 넣을 일회용 값 표식
+     * (docs/features/platform/user-secret-store/design.md 의 「값 표식」). 없으면 칸이 없다
      */
     public record ConnectorPolicyResponse(
         String decision,
         String message,
         @JsonProperty("action_id") String actionId,
-        @JsonProperty("payment_context") @JsonInclude(JsonInclude.Include.NON_NULL) PaymentContextBody paymentContext) {
+        @JsonProperty("payment_context") @JsonInclude(JsonInclude.Include.NON_NULL) PaymentContextBody paymentContext,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String credential) {
         public static ConnectorPolicyResponse from(ConnectorPolicyAnswer value) {
+            return from(value, null);
+        }
+
+
+        /** 허용 답에 일회용 값 표식을 더한다. 허용이 아니면 표식을 넣지 않는다. 표식은 문자열 표현에 넣지 않는다. */
+        public static ConnectorPolicyResponse from(ConnectorPolicyAnswer value, String credential) {
             return new ConnectorPolicyResponse(
                 value.allowed() ? "allow" : "block",
                 value.message(),
                 value.actionId() == null ? null : value.actionId().toString(),
-                value.paymentContext() == null ? null : PaymentContextBody.from(value.paymentContext()));
+                value.paymentContext() == null ? null : PaymentContextBody.from(value.paymentContext()),
+                value.allowed() ? credential : null);
+        }
+
+
+        @Override
+        public String toString() {
+            return "ConnectorPolicyResponse[decision=" + decision + "]";
         }
     }
 

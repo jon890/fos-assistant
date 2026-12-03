@@ -1,0 +1,44 @@
+package com.bifos.assistant.browser.login.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 간편 로그인 단추를 알아보는 코드에 서비스 이름 목록이 없는지 본다(스펙 DECISION55, 설계 DECISION26). 서버는 사이트 이름을 모르는 공통 장치라 단추 글의
+ * 모양으로만 알아본다. 주석까지 본다. 카드 제목의 사이트 이름표({@code LoginSites})와 막는 사이트 묶음({@code BlockedSites})은 간편 로그인 판정이
+ * 아니라 빼고, 지어낸 이름(모모, Zeta)을 찾는 길은 {@code web/test/browser/login-screen-script.spec.ts} 가 실제 Chromium 에서 본다.
+ */
+@DisplayName("간편 로그인 판정 코드의 서비스 이름")
+class ProviderNamesTest {
+
+    /** 간편 로그인 단추를 찾고 고르고 따라가는 코드다. */
+    private static final List<String> FILES = List.of(
+        "src/main/resources/browser/login-screen.js",
+        "src/main/java/com/bifos/assistant/browser/login/application/LoginScreenScript.java",
+        "src/main/java/com/bifos/assistant/browser/login/domain/ProviderButton.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/LoginCards.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/ProviderLogins.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/ProviderSteps.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/ProviderStage.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/ProviderWatch.java");
+    /** 간편 로그인을 내주는 흔한 서비스 이름이다. 이 테스트만 이 목록을 갖는다. */
+    private static final List<String> SERVICES = List.of("카카오", "kakao", "네이버", "naver", "구글", "google", "애플", "apple", "페이스북", "facebook",
+        "페이코", "payco", "토스", "toss", "깃허브", "github", "라인", "line.me", "microsoft", "x.com", "twitter");
+
+
+    @Test
+    @DisplayName("간편 로그인 판정 코드와 주석에 서비스 이름이 없다")
+    void noServiceNames() throws IOException {
+        for (String file : FILES) {
+            String text = Files.readString(Path.of(file)).toLowerCase(Locale.ROOT);
+            assertThat(SERVICES).as(file).noneMatch(text::contains);
+        }
+    }
+}
