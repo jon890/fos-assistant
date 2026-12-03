@@ -1,0 +1,406 @@
+package com.bifos.assistant.connector.secret.application;
+
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
+import com.bifos.assistant.connector.secret.application.dto.CredentialRedeemed;
+import com.bifos.assistant.connector.secret.application.dto.RelayAnswer;
+import com.bifos.assistant.connector.secret.application.dto.RelayRequest;
+import com.bifos.assistant.connector.secret.infra.RemoteMcpFailure;
+import com.bifos.assistant.connector.secret.infra.RemoteMcpProbe;
+import com.bifos.assistant.connector.secret.infra.RemoteMcpReply;
+import com.bifos.assistant.connector.secret.infra.RemoteMcpTransport;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
+import java.io.IOException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 원격 플러그인 바인딩의 Control Plane 중계다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」, 스펙 DECISION16).
+ *
+ * <p>Hermes 의 Streamable HTTP 요청을 원격 서버로 넘긴다. 도구 호출에만 값 표식을 값 받기와 같이 확인하고 헤더 틀에 값을 넣는다. 목록 요청은 값
+ * 없이 보내고, 원격 서버가 401 이나 403 으로 거절하면 마지막 목록({@code relay_tools})으로 답한다. 그때 원격 session 이 없으므로 중계가 만든
+ * {@value #RELAY_SESSION} session 을 주고, 그 session 의 도구 호출은 원격 session 을 따로 열어 보낸다. 값, 표식, 주소, 본문은 로그에 남기지
+ * 않는다.
+ */
+@Slf4j
+@Component
+public class ConnectorRelay {
+    static final String RELAY_SESSION = "fos-relay-";
+    static final String CREDENTIAL_ARG = "_fos_credential";
+    private static final Duration CALL_TIMEOUT = Duration.ofMinutes(5);
+    private static final Set<String> CACHED = Set.of("initialize", "tools/list", "ping");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final ConnectorRelayTokens tokens;
+    private final ConnectorBindingRepository bindings;
+    private final ConnectorCatalogCache catalog;
+    private final ConnectorCredentials credentials;
+    private final RemoteMcpTransport transport;
+    private final TransactionTemplate transactions;
+
+
+    public ConnectorRelay(ConnectorRelayTokens tokens, ConnectorBindingRepository bindings, ConnectorCatalogCache catalog,
+        ConnectorCredentials credentials, RemoteMcpTransport transport, PlatformTransactionManager transactionManager) {
+        this.tokens = tokens;
+        this.bindings = bindings;
+        this.catalog = catalog;
+        this.credentials = credentials;
+        this.transport = transport;
+        this.transactions = new TransactionTemplate(transactionManager);
+        this.transactions.setReadOnly(true);
+    }
+
+
+    /** 중계 바인딩이 가리키는 것이다. */
+    private record Target(long bindingId, long connectionId, String connectorId, String profile, ConnectorRemote remote, JsonNode cached) {
+    }
+
+
+    /**
+     * 요청 하나를 처리한다. 표식이 틀렸거나 바인딩이 없거나 해제됐거나 중계 대상이 아니면 404 다.
+     *
+     * @throws InterruptedException 원격 요청을 기다리다 끊겼다
+     */
+    public RelayAnswer handle(RelayRequest request) throws InterruptedException {
+        Optional<Target> found = tokens.verify(request.token()).flatMap(this::target);
+        if (found.isEmpty()) {
+            return RelayAnswer.status(404);
+        }
+        Target target = found.get();
+        boolean relaySession = request.sessionId() != null && request.sessionId().startsWith(RELAY_SESSION);
+        try {
+            return switch (request.method()) {
+                case "GET" -> relaySession ? RelayAnswer.status(405) : forward(target, request, "GET", Map.of(), null, null);
+                case "DELETE" -> relaySession ? RelayAnswer.status(200) : forward(target, request, "DELETE", Map.of(), null, null);
+                case "POST" -> post(target, request, relaySession);
+                default -> RelayAnswer.status(405);
+            };
+        } catch (IOException | IllegalArgumentException ex) {
+            // 원격 주소를 읽지 못한 예외의 메시지에는 주소가 들어 있어 응답과 로그에 넣지 않는다.
+            log.warn("connector-relay failed binding={} reason=transport", target.bindingId());
+            return RelayAnswer.status(502);
+        }
+    }
+
+
+    private RelayAnswer post(Target target, RelayRequest request, boolean relaySession) throws IOException, InterruptedException {
+        JsonNode message;
+        try {
+            message = request.body() == null ? null : JSON.readTree(request.body());
+        } catch (RuntimeException ex) {
+            message = null;
+        }
+        // Hermes 의 MCP 클라이언트는 묶음을 보내지 않는다. 묶음 안의 도구 호출을 따로 확인하지 않으려고 받지 않는다.
+        if (message == null || !message.isObject()) {
+            return RelayAnswer.status(400);
+        }
+        String method = message.path("method").asString("");
+        JsonNode id = message.get("id");
+        if ("tools/call".equals(method) && id != null) {
+            return call(target, request, (ObjectNode)message, relaySession);
+        }
+        if (relaySession) {
+            return cachedAnswer(target, method, id).orElseGet(() -> id == null ? RelayAnswer.status(202)
+                : json(error(id, -32601, "Method not found"), request.sessionId()));
+        }
+        RelayAnswer answer = forward(target, request, "POST", Map.of(), JSON.writeValueAsBytes(message), method);
+        if ((answer.status() == 401 || answer.status() == 403) && CACHED.contains(method) && id != null && target.cached() != null) {
+            closeQuietly(answer);
+            String session = "initialize".equals(method) ? RELAY_SESSION + random() : request.sessionId();
+            return cachedAnswer(target, method, id).map(found -> new RelayAnswer(200, found.contentType(), session, found.body(), null))
+                .orElseThrow();
+        }
+        if ("tools/list".equals(method) && id != null && answer.status() / 100 == 2 && answer.stream() != null) {
+            return listed(target, answer, id);
+        }
+        return answer;
+    }
+
+
+    /** 원격 서버의 {@code tools/list} 답에서 그 id 의 응답을 읽어 스키마를 열고 JSON 으로 답한다. */
+    private RelayAnswer listed(Target target, RelayAnswer answer, JsonNode id) throws IOException {
+        try (RemoteMcpReply reply = new RemoteMcpReply(answer.status(), answer.contentType(), answer.sessionId(), answer.stream())) {
+            JsonNode response = RemoteMcpTransport.message(reply, id.asString());
+            if (response.path("result").isObject()) {
+                openSchemas((ObjectNode)response.get("result"));
+            }
+            return json(response, answer.sessionId());
+        } catch (RemoteMcpFailure ex) {
+            log.warn("connector-relay failed binding={} reason={}", target.bindingId(), ex.getMessage());
+            return RelayAnswer.status(502);
+        }
+    }
+
+
+    /** 마지막 목록으로 답한다. 답할 수 없는 메서드면 빈 값이다. */
+    private Optional<RelayAnswer> cachedAnswer(Target target, String method, JsonNode id) {
+        if (target.cached() == null || id == null) {
+            return Optional.empty();
+        }
+        ObjectNode result = switch (method) {
+            case "initialize" -> {
+                ObjectNode initialize = (ObjectNode)target.cached().path("initialize").deepCopy();
+                // 중계는 도구만 넘긴다. 다른 기능을 알리면 Hermes 가 그 목록을 물어 -32601 을 받는다.
+                JsonNode tools = initialize.path("capabilities").get("tools");
+                ObjectNode capabilities = initialize.putObject("capabilities");
+                capabilities.set("tools", tools == null ? JSON.createObjectNode() : tools);
+                yield initialize;
+            }
+            case "tools/list" -> {
+                ObjectNode listed = (ObjectNode)target.cached().path("tools").deepCopy();
+                openSchemas(listed);
+                yield listed;
+            }
+            case "ping" -> JSON.createObjectNode();
+            default -> null;
+        };
+        if (result == null) {
+            return Optional.empty();
+        }
+        ObjectNode response = base(id);
+        response.set("result", result);
+        return Optional.of(json(response, null));
+    }
+
+
+    /**
+     * 도구 호출이다. 인자의 값 표식을 떼고 값 받기와 같이 확인한다. 통과하면 헤더 틀에 값을 넣어 보내고, 아니면 원격 서버에 보내지 않고 오류 결과를
+     * 답한다. 원격 서버가 값을 거절하면 상태를 넘기지 않고 오류 결과로 답한다.
+     */
+    private RelayAnswer call(Target target, RelayRequest request, ObjectNode message, boolean relaySession)
+        throws IOException, InterruptedException {
+        JsonNode id = message.get("id");
+        JsonNode arguments = message.path("params").get("arguments");
+        JsonNode ticket = arguments instanceof ObjectNode args ? args.remove(CREDENTIAL_ARG) : null;
+        if (ticket == null || !ticket.isString()) {
+            return refused(target, id, "ticket", request.sessionId());
+        }
+        CredentialRedeemed redeemed = credentials.redeem(ticket.asString(), ConnectorConnection.vaultOf(target.connectionId()),
+            target.connectorId(), target.profile());
+        if (redeemed.rejection() != null) {
+            return refused(target, id, redeemed.rejection().word(), request.sessionId());
+        }
+        Optional<Map<String, String>> headers = RemoteMcpTransport.credentialHeaders(target.remote(), redeemed.values());
+        if (headers.isEmpty()) {
+            return refused(target, id, "reconnect_required", request.sessionId());
+        }
+        byte[] body = JSON.writeValueAsBytes(message);
+        RelayAnswer answer = relaySession
+            ? separateSession(target, request, headers.get(), body, id)
+            : forward(target, request, "POST", headers.get(), body, "tools/call");
+        if (answer.status() == 401 || answer.status() == 403) {
+            closeQuietly(answer);
+            return refused(target, id, "credential_rejected", request.sessionId());
+        }
+        return answer;
+    }
+
+
+    /**
+     * 중계가 대신 연 session 의 도구 호출이다. 원격 서버에는 session 이 없어, 값을 넣은 {@code initialize} 와 {@code notifications/initialized}
+     * 로 원격 session 을 따로 열고 호출한 뒤 닫는다. 답은 JSON 으로 돌려준다.
+     */
+    private RelayAnswer separateSession(Target target, RelayRequest request, Map<String, String> credentials, byte[] call, JsonNode id)
+        throws IOException, InterruptedException {
+        String version = request.protocolVersion() != null ? request.protocolVersion() : target.cached() == null
+            ? RemoteMcpProbe.PROTOCOL_VERSION : target.cached().path("initialize").path("protocolVersion").asString(RemoteMcpProbe.PROTOCOL_VERSION);
+        ObjectNode initialize = base(JSON.getNodeFactory().stringNode("fos-relay-open"));
+        initialize.put("method", "initialize");
+        ObjectNode params = initialize.putObject("params").put("protocolVersion", version);
+        params.putObject("capabilities");
+        params.putObject("clientInfo").put("name", "fos-connector-relay").put("version", "1");
+        String session;
+        try (RemoteMcpReply opened = send(target, credentials, null, version, JSON.writeValueAsBytes(initialize))) {
+            if (opened.status() / 100 != 2) {
+                return RelayAnswer.status(opened.status());
+            }
+            RemoteMcpTransport.message(opened, "fos-relay-open");
+            session = opened.sessionId();
+        } catch (RemoteMcpFailure ex) {
+            return RelayAnswer.status(502);
+        }
+        try {
+            ObjectNode notice = JSON.createObjectNode().put("jsonrpc", "2.0").put("method", "notifications/initialized");
+            try (RemoteMcpReply ignored = send(target, credentials, session, version, JSON.writeValueAsBytes(notice))) {
+                ignored.body().readNBytes(RemoteMcpTransport.MESSAGE_MAX_BYTES);
+            }
+            try (RemoteMcpReply reply = send(target, credentials, session, version, call)) {
+                if (reply.status() / 100 != 2) {
+                    return RelayAnswer.status(reply.status());
+                }
+                return json(RemoteMcpTransport.message(reply, id.asString()), request.sessionId());
+            } catch (RemoteMcpFailure ex) {
+                return RelayAnswer.status(502);
+            }
+        } finally {
+            if (session != null) {
+                Map<String, String> headers = new LinkedHashMap<>(credentials);
+                headers.put(RemoteMcpTransport.SESSION_HEADER, session);
+                try (RemoteMcpReply closed = transport.send("DELETE", target.remote().url(), headers, null, CALL_TIMEOUT)) {
+                    closed.body().readNBytes(RemoteMcpTransport.MESSAGE_MAX_BYTES);
+                } catch (IOException ex) {
+                    // 원격 서버가 session 을 스스로 만료한다.
+                }
+            }
+        }
+    }
+
+
+    private RemoteMcpReply send(Target target, Map<String, String> credentials, String session, String version, byte[] body)
+        throws IOException, InterruptedException {
+        Map<String, String> headers = new LinkedHashMap<>(credentials);
+        headers.put("Content-Type", "application/json");
+        headers.put("Accept", RemoteMcpTransport.ACCEPT);
+        if (session != null) {
+            headers.put(RemoteMcpTransport.SESSION_HEADER, session);
+        }
+        headers.put(RemoteMcpTransport.PROTOCOL_HEADER, version);
+        return transport.send("POST", target.remote().url(), headers, body, CALL_TIMEOUT);
+    }
+
+
+    /**
+     * 요청을 원격 서버로 넘기고 답을 흘려보낸다. redirect 는 따라가지 않고 502 로 답한다. {@code WWW-Authenticate} 같은 다른 답 헤더는 넘기지
+     * 않는다. Hermes 가 OAuth 로그인을 시작하지 않게 하려는 것이다.
+     *
+     * @param credentials 도구 호출이면 값을 넣은 헤더, 아니면 빈 값
+     */
+    private RelayAnswer forward(Target target, RelayRequest request, String method, Map<String, String> credentials, byte[] body,
+        String rpcMethod) throws IOException, InterruptedException {
+        Map<String, String> headers = new LinkedHashMap<>(credentials);
+        if (body != null) {
+            headers.put("Content-Type", "application/json");
+        }
+        headers.put("Accept", "GET".equals(method) ? "text/event-stream" : RemoteMcpTransport.ACCEPT);
+        if (request.sessionId() != null) {
+            headers.put(RemoteMcpTransport.SESSION_HEADER, request.sessionId());
+        }
+        if (request.protocolVersion() != null) {
+            headers.put(RemoteMcpTransport.PROTOCOL_HEADER, request.protocolVersion());
+        }
+        if (request.lastEventId() != null) {
+            headers.put("Last-Event-ID", request.lastEventId());
+        }
+        RemoteMcpReply reply = transport.send(method, target.remote().url(), headers, body, "GET".equals(method) ? null : CALL_TIMEOUT);
+        if (reply.status() / 100 == 3) {
+            reply.close();
+            log.warn("connector-relay failed binding={} reason=redirect method={}", target.bindingId(), rpcMethod);
+            return RelayAnswer.status(502);
+        }
+        return new RelayAnswer(reply.status(), reply.contentType(), reply.sessionId(), null, reply.body());
+    }
+
+
+    /** 원격 서버에 보내지 않은 도구 호출의 오류 결과다. 실행기의 실패 글과 같은 글이다. */
+    private RelayAnswer refused(Target target, JsonNode id, String reason, String session) {
+        log.warn("connector-relay rejected binding={} reason={}", target.bindingId(), reason);
+        String next = "reconnect_required".equals(reason) || "credential_rejected".equals(reason)
+            ? "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다" : "사용자에게 연결 화면에서 연결을 확인해 달라고 알린다";
+        ObjectNode result = JSON.createObjectNode().put("isError", true);
+        result.putArray("content").addObject().put("type", "text")
+            .put("text", "connector-relay: 연결 값을 받지 못했다(" + reason + ").\n다음 방법: " + next);
+        ObjectNode response = base(id);
+        response.set("result", result);
+        return json(response, session);
+    }
+
+
+    /** 바인딩과 연결, 카탈로그의 원격 선언을 읽는다. 해제했거나 중계 대상이 아니면 빈 값이다. */
+    private Optional<Target> target(long bindingId) {
+        Optional<Target> read = transactions.execute(status -> bindings.findById(bindingId)
+            .filter(binding -> binding.connection().status() != ConnectionStatus.DISCONNECTED)
+            .map(binding -> new Target(bindingId, binding.connection().id(), binding.connection().connectorId(),
+                binding.agent().hermesProfile(), null, cached(binding.connection().relayTools()))));
+        if (read == null || read.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ConnectorManifest> manifest;
+        try {
+            manifest = catalog.find(read.get().connectorId());
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
+        return manifest.filter(ConnectorManifest::relayed).filter(found -> found.remoteServer() != null)
+            .map(found -> new Target(bindingId, read.get().connectionId(), read.get().connectorId(), read.get().profile(),
+                found.remoteServer(), read.get().cached()));
+    }
+
+
+    private static JsonNode cached(String relayTools) {
+        if (relayTools == null) {
+            return null;
+        }
+        try {
+            JsonNode node = JSON.readTree(relayTools);
+            return node.path("initialize").isObject() && node.path("tools").isObject() ? node : null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+
+    /** 도구마다 {@code inputSchema} 의 루트 {@code additionalProperties: false} 를 지운다. Hermes 가 닫힌 스키마의 값 표식 인자를 막기 때문이다. */
+    static void openSchemas(ObjectNode result) {
+        for (JsonNode tool : result.path("tools")) {
+            JsonNode schema = tool.get("inputSchema");
+            if (schema instanceof ObjectNode open && open.path("additionalProperties").isBoolean()
+                && !open.get("additionalProperties").asBoolean()) {
+                open.remove("additionalProperties");
+            }
+        }
+    }
+
+
+    private static ObjectNode base(JsonNode id) {
+        ObjectNode response = JSON.createObjectNode().put("jsonrpc", "2.0");
+        response.set("id", id);
+        return response;
+    }
+
+
+    private static ObjectNode error(JsonNode id, int code, String message) {
+        ObjectNode response = base(id);
+        response.putObject("error").put("code", code).put("message", message);
+        return response;
+    }
+
+
+    private static RelayAnswer json(JsonNode response, String session) {
+        return RelayAnswer.json(JSON.writeValueAsBytes(response), session);
+    }
+
+
+    private static void closeQuietly(RelayAnswer answer) {
+        if (answer.stream() != null) {
+            try {
+                answer.stream().close();
+            } catch (IOException ex) {
+                // 버린 답이다.
+            }
+        }
+    }
+
+
+    private static String random() {
+        byte[] bytes = new byte[18];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+}
