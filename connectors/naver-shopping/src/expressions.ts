@@ -304,17 +304,37 @@ export const LAYER_SHAPE = `(() => { try { ${HELPERS} const blocked = ${BLOCKED}
  */
 export const CHOOSE_LAYER_RADIO = `function (index, label, press) { try { ${ON_STORE} ${HELPERS} const blocked = ${BLOCKED}; const scope = layerScope(); if (scope === document) return "missing"; const group = layerGroups(scope)[index]; if (!group) return "missing"; const norm = (s) => (s ?? "").replace(/\\s+/g, " ").trim(); const name = (e) => { const text = norm(e.textContent); if (text) return text; const img = e.querySelector(${JSON.stringify(PURCHASE_LAYER.radioImage)}); return norm(norm(img?.getAttribute("alt")).replace(/(true|false)$/, "")); }; const hits = [...group.querySelectorAll(${JSON.stringify(PURCHASE_LAYER.radio)})].filter(visible).filter((e) => name(e) === label); if (hits.length === 0) return "missing"; if (hits.length > 1) return "ambiguous"; const chip = hits[0]; if (chip.getAttribute("aria-checked") === "true") return "checked"; if (blocked(chip)) return "disabled"; if (press !== true) return "unchecked"; chip.click(); return "pressed"; } catch { return "missing"; } }`;
 
-/** 층 안의 `index` 번째 옵션 드롭다운을 연다. 열면 참이다. */
-export const OPEN_LAYER_OPTION = `function (index) { try { ${ON_STORE} ${HELPERS} const scope = layerScope(); const b = [...scope.querySelectorAll(layerLists(scope, false))].filter(visible)[index]; if (!b) return false; b.click(); return true; } catch { return false; } }`;
+/**
+ * 층 안의 `index` 번째 옵션 드롭다운을 연다. 열었거나 이미 펼쳐져 있으면 참이다.
+ * 이미 펼쳐진 드롭다운(`aria-expanded="true"`)은 누르지 않는다. 누르면 펼침과 접힘이 바뀌어 목록이 닫힌다.
+ * 2026-12-03 운영 측정(옵션 하나뿐인 상품, 780x493): 구매 층이 목록을 펼친 채(`aria-expanded="true"`) 올라왔고, 한 번 누르면 접혀
+ * 값(`role=option`)이 크기 0 으로 남아 값을 찾지 못했다.
+ */
+export const OPEN_LAYER_OPTION = `function (index) { try { ${ON_STORE} ${HELPERS} const scope = layerScope(); const b = [...scope.querySelectorAll(layerLists(scope, false))].filter(visible)[index]; if (!b) return false; if (b.getAttribute("aria-expanded") === "true") return true; b.click(); return true; } catch { return false; } }`;
+
+/**
+ * 열린 목록의 보이는 값 요소를 찾는 도우미. `{ opened, items }` 를 주고, 펼친 단추의 `aria-controls` 가 가리키는 요소가 없으면 `items` 가 `null` 이다.
+ * 목록은 층 안에서 펼친 드롭다운 단추의 `aria-controls` 가 가리키는 요소 안에서 찾는다.
+ * 그 단추가 없거나 `aria-controls` 없이 값을 묶음 안에 그리는 드롭다운이면 층 안에서 먼저 찾고,
+ * 층 안에 값이 없거나 층을 찾지 못했을 때만 문서 전체를 본다. `a[role=button]` 드롭다운은 값 목록을 묶음 안에 처음부터 둔다(2026-11-29 실측).
+ * 층 밖 상품 화면의 드롭다운 값을 고르지 않게 하려는 것이다.
+ */
+const LIST_ITEMS = `(scope) => { const opened = scope.querySelector(layerLists(scope, true)); const listId = opened?.getAttribute("aria-controls"); const root = listId ? document.getElementById(listId) : null; if (listId && !root) return { opened, items: null }; const pick = (r) => [...r.querySelectorAll(${JSON.stringify(PURCHASE_LAYER.optionItem)})].filter(visible); let items = pick(root ?? scope); if (!root && scope !== document && items.length === 0) items = pick(document); return { opened, items }; }`;
+
+const LIST_HELPERS = `${HELPERS} const listItems = ${LIST_ITEMS}; const norm = (e) => (e.textContent ?? "").replace(/\\s+/g, " ").trim();`;
 
 /**
  * 열린 목록에서 글이 `label` 과 같은 값 하나를 고른다. 같은 것이 없으면 `label` 뒤에 「 (」 나 「(」 가 이어지는 것(추가 금액 표시)만 본다.
- * 목록은 층 안에서 펼친 드롭다운 단추의 `aria-controls` 가 가리키는 요소 안에서 찾고, 가리키는 요소가 없으면 `missing` 이다.
- * 그 단추가 없거나 `aria-controls` 없이 값을 묶음 안에 그리는 드롭다운이면 층 안에서 먼저 찾고,
- * 층 안에 값이 없거나 층을 찾지 못했을 때만 문서 전체를 본다. `a[role=button]` 드롭다운은 값 목록을 묶음 안에 처음부터 둔다(2026-11-29 실측).
- * 층 밖 상품 화면의 드롭다운 값을 고르지 않게 하려는 것이다. `ok`, `missing`, `ambiguous`, `disabled` 가운데 하나를 준다.
+ * 목록을 찾는 곳은 `LIST_ITEMS` 가 정한다. 보이는 값이 하나도 없으면 목록이 접혀 있는 것으로 보고 `closed` 다(접힌 목록도 값 요소는
+ * 크기 0 으로 남는다. 2026-12-03 측정). `ok`, `missing`, `closed`, `ambiguous`, `disabled` 가운데 하나를 준다.
  */
-export const CHOOSE_OPTION = `function (label) { try { ${ON_STORE} ${HELPERS} const scope = layerScope(); const opened = scope.querySelector(layerLists(scope, true)); const listId = opened?.getAttribute("aria-controls"); const root = listId ? document.getElementById(listId) : null; if (listId && !root) return "missing"; const pick = (r) => [...r.querySelectorAll(${JSON.stringify(PURCHASE_LAYER.optionItem)})].filter(visible); let items = pick(root ?? scope); if (!root && scope !== document && items.length === 0) items = pick(document); const norm = (e) => (e.textContent ?? "").replace(/\\s+/g, " ").trim(); let hits = items.filter((e) => norm(e) === label); if (hits.length === 0) hits = items.filter((e) => norm(e).startsWith(label + " (") || norm(e).startsWith(label + "(")); if (hits.length === 0) return "missing"; if (hits.length > 1) return "ambiguous"; if (hits[0].getAttribute("aria-disabled") === "true") return "disabled"; hits[0].click(); return "ok"; } catch { return "missing"; } }`;
+export const CHOOSE_OPTION = `function (label) { try { ${ON_STORE} ${LIST_HELPERS} const { items } = listItems(layerScope()); if (items === null) return "missing"; if (items.length === 0) return "closed"; let hits = items.filter((e) => norm(e) === label); if (hits.length === 0) hits = items.filter((e) => norm(e).startsWith(label + " (") || norm(e).startsWith(label + "(")); if (hits.length === 0) return "missing"; if (hits.length > 1) return "ambiguous"; if (hits[0].getAttribute("aria-disabled") === "true") return "disabled"; hits[0].click(); return "ok"; } catch { return "missing"; } }`;
+
+/**
+ * 층 단계가 실패했을 때 드롭다운 목록의 모양을 누르지 않고 센다. `expanded` 는 층 안에 펼친 드롭다운 단추가 있는지, `values` 는
+ * `CHOOSE_OPTION` 이 보는 보이는 값 수다. 글은 돌려주지 않는다.
+ */
+export const LIST_SHAPE = `(() => { try { ${ON_STORE} ${LIST_HELPERS} const { opened, items } = listItems(layerScope()); return { expanded: opened !== null, values: (items ?? []).length }; } catch { return null; } })()`;
 
 /**
  * 층 안의 수량 칸 하나에 `quantity` 를 넣고 지금 값을 준다. 같으면 넣지 않고 읽기만 한다.
@@ -328,6 +348,7 @@ export const FILL_EXPRESSIONS = new Set([
   LAYER_OPEN,
   LAYER_OPTION_FORM,
   LAYER_SHAPE,
+  LIST_SHAPE,
   BUY_NOW_ENABLED,
   PRESS_BUY_NOW,
   ORDER_SHEET_AMOUNT,

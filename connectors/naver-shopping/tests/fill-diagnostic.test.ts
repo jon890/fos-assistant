@@ -5,6 +5,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { OPEN_LAYER_OPTION } from "../src/expressions.ts";
 import { createServer } from "../src/server.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
 import { forgetLeftTabs, readInTab, workInTab } from "../src/tab.ts";
@@ -350,6 +351,19 @@ for (const [name, config, args, reason, shape] of [
     "lists_2",
   ],
   [
+    "드롭다운 목록이 끝내 접혀 있음",
+    {
+      product: OPTION_PRODUCT,
+      productAfterOpen: OPENED_PRODUCT,
+      layerOptions: 2,
+      layerValues: ["검정", "L"],
+      layerOpensAfter: 99,
+    },
+    OPTION_ARGS,
+    "list_closed",
+    "list_collapsed",
+  ],
+  [
     "수량 칸이 없는데 수량이 2",
     { product: PLAIN_PRODUCT, quantityInput: false },
     { ...PLAIN_ARGS, quantity: 2, expectedTotalKrw: 6800 },
@@ -381,6 +395,38 @@ for (const [name, config, args, reason, shape] of [
     ).toBe(true);
   });
 }
+
+test("드롭다운에서 멈추면 층의 모양 뒤에 목록이 펼쳐졌는지와 보이는 값 수를 남기고 다시 열기는 한 번뿐이다", async () => {
+  await fill(
+    {
+      product: OPTION_PRODUCT,
+      productAfterOpen: OPENED_PRODUCT,
+      layerOptions: 2,
+      layerValues: ["흰색"],
+    },
+    OPTION_ARGS,
+  );
+  let end = fillEntries().at(-1);
+  expect(end.reason).toBe("list_missing");
+  expect(end.missing.slice(-2)).toEqual(["list_expanded", "list_values_1"]);
+  shop!.stop();
+  forgetLeftTabs();
+  written = [];
+  await fill(
+    {
+      product: OPTION_PRODUCT,
+      productAfterOpen: OPENED_PRODUCT,
+      layerOptions: 2,
+      layerValues: ["검정", "L"],
+      layerOpensAfter: 99,
+    },
+    OPTION_ARGS,
+  );
+  end = fillEntries().at(-1);
+  expect(end.reason).toBe("list_closed");
+  expect(end.missing.slice(-2)).toEqual(["list_collapsed", "list_values_0"]);
+  expect(shop!.count(OPEN_LAYER_OPTION)).toBe(2);
+});
 
 test("진단 줄에 주소, ticket, 화면 글이 섞이지 않는다", async () => {
   const runs: Array<[ShopConfig, Record<string, unknown>]> = [

@@ -30,7 +30,7 @@ import org.springframework.stereotype.Service;
  * 끊긴 로그인을 저장한 값으로 다시 한다(docs/features/browser/in-chat-login/design.md 의 「PR3 꺼내기 전 확인」, 스펙 REQ4, REQ5).
  *
  * <p>값을 풀기 전에 설계 표의 순서(설정과 key, 쓸 수 있는 줄, 사람 잠금과 진행 중인 카드, 시도 상한, 로그인 화면)로 확인하고, 모두 지나면 카드와 같은
- * 운전기로 Control Plane 이 새로 연 로그인 탭에 넣는다. 결과에 따라 줄의 상태와 기록을 바꾸고 결과만 돌려준다. 넘기기 닫기, 알림, 대화의 알림 줄은
+ * 운전기로 Control Plane 이 새로 연 로그인 탭에 넣는다. 간편 로그인 방식을 기억한 사이트는 {@link ProviderRelogin} 이 같은 글의 단추를 누른다. 결과에 따라 줄의 상태와 기록을 바꾸고 결과만 돌려준다. 넘기기 닫기, 알림, 대화의 알림 줄은
  * 부르는 쪽({@code connector})이 한다. 트랜잭션 밖에서 부른다. 값과 주소를 로그에 남기지 않는다.
  */
 @Slf4j
@@ -51,6 +51,7 @@ public class BrowserRelogin {
     private final ReloginGate gate;
     private final BrowserLogins logins;
     private final SavedLoginFill fill;
+    private final ProviderRelogin providers;
     private final Clock clock;
     /** 다시 로그인을 시도한 사용자, 사이트, 실행과 그 시각이다. 같은 실행의 두 번째 로그인 화면은 시도하지 않는다(설계 「PR3 꺼내기 전 확인」 의 4). */
     private final Map<String, Instant> origins = new ConcurrentHashMap<>();
@@ -123,6 +124,14 @@ public class BrowserRelogin {
         if ((originKey != null && origins.containsKey(originKey)) || target.recentAttempts() >= MAX_ATTEMPTS) {
             savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
             return Relogin.skipped(site);
+        }
+        if (target.method() != null) {
+            // 기억한 간편 로그인 방식으로 같은 글의 단추를 누른다(설계 「PR7 기억한 방식으로 다시 로그인」)
+            return providers.attempt(userId, tab, form, site, target, () -> {
+                if (originKey != null) {
+                    origins.put(originKey, now);
+                }
+            });
         }
         boolean blockedSite = sites.loginForUser(userId).test(form.url());
         // 저장한 로그인 호스트를 기준으로 판정해야 그 호스트 밖의 화면이 로그인 화면이 아닌 것(DONE)으로 읽힌다

@@ -1,6 +1,7 @@
 ## ADR-086: 셸과 파일 도구는 사용자별 docker 실행 공간에서만 돈다
 
 - **status**: `accepted`
+- **개정(2026-12-03)**: 실행 공간 도구가 켜진 에이전트의 주인 바꾸기 금지를 없애고 주인이 바뀌면 새 주인의 공간으로 다시 저장한다([ADR-20261203 / open-tool-tiers](ADR-20261203-open-tool-tiers.md), 아직 구현하지 않았다).
 - **대체된 부분(2026-11-20)**: 「정책에 없는 profile 은 도구 저장을 허용하고 local 로 둔다」 와 그에 딸린 local 되돌리기는 [ADR-20261120 / no-local-shell](ADR-20261120-no-local-shell.md) 이 대체한다. 정책 밖 profile 의 실행 공간 도구 저장은 409 로 거절된다
 - **대체된 부분(2026-11-21)**: 등록 profile 만 격리하는 조건은 [실행 공간 기본 정책](../../hermes/docs/adr/ADR-20261121-sandbox-default-policy.md)이 확장한다. 기본 정책이 켜지면 목록 밖 named profile 에도 공통 Docker 설정을 적용한다.
 - **결정**: 운영자가 신뢰한 정책(`FOS_ASSISTANT_SANDBOX`)의 `profiles` 에 등록한 profile 만 Hermes 의 docker terminal backend 로 보낸다.

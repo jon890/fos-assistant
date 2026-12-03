@@ -1,6 +1,7 @@
 ## ADR-20261201 / saved-login: 사이트 로그인 정보는 주인의 데이터 key 로 감싸 보관하고, 꺼낼 때마다 값 없이 기록한다
 
 - **status**: `accepted`
+- **개정(2026-12-03)**: 꺼내기마다의 줄은 작업 기록이 갖고 사용 기록을 90일로 자르지 않는다([ADR-20261203 / work-log](ADR-20261203-work-log.md), 아직 구현하지 않았다).
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `security, browser`
