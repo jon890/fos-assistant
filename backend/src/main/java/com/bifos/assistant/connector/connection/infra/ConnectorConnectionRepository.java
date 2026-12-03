@@ -61,6 +61,14 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
     List<Long> findMigrationCandidates(@Param("disconnected") ConnectionStatus disconnected);
 
 
+    /**
+     * 원격 옮기기를 다시 여는 후보다. 해제하지 않았고 마지막 목록({@code relay_tools})이 빈 연결이다. 로컬 연결도 담기므로 부르는 쪽이 카탈로그로
+     * 칸 있는 원격 플러그인만 고른다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
+     */
+    @Query("select c.id from ConnectorConnection c where c.status <> :disconnected and c.relayTools is null order by c.id")
+    List<Long> findRelayCandidates(@Param("disconnected") ConnectionStatus disconnected);
+
+
     /** 암호문 칸 둘이다. 엔티티를 읽지 않고 지금 값을 본다. 연결이 없으면 빈 값이다. */
     @Query(value = "select secrets_sealed as sealed, secrets_key_id as keyId from connector_connection where id = :id", nativeQuery = true)
     Optional<SealedSecrets> readSecrets(@Param("id") Long id);
