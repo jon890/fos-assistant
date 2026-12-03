@@ -19,6 +19,7 @@ const STATE: LoginCardState = {
   approval: null,
   options: [],
   provider: null,
+  method: null,
 };
 
 const APPROVAL = {
@@ -131,6 +132,16 @@ test("간편 로그인 선택지와 계정 사이트는 계약 안의 모양만 
     { provider: "momo.example" },
   ]) {
     assert.equal(safeLoginCardState({ ...STATE, ...broken }), null, JSON.stringify(broken));
+  }
+});
+
+test("기억한 간편 로그인은 선택지와 같은 모양만 받고, 빠지면 null 이다", () => {
+  const method = { name: "모모", label: "모모로 로그인" };
+  assert.deepEqual(safeLoginCardState({ ...STATE, method }), { ...STATE, method });
+  const { method: _method, ...old } = STATE;
+  assert.deepEqual(safeLoginCardState(old), STATE);
+  for (const broken of [{ name: "모모", label: "다른 글" }, { name: "모모" }, "모모로 로그인"]) {
+    assert.equal(safeLoginCardState({ ...STATE, method: broken }), null, JSON.stringify(broken));
   }
 });
 
