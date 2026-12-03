@@ -204,15 +204,14 @@ export type ReadMarker =
  * "읽음" 을 붙일 자리를 고른다. 비서가 읽은 내 말 가운데 가장 최근 것이다(스펙 DECISION2, DECISION16).
  *
  * <p>확인 읽기로 읽음 표시한 대기 말풍선이 있으면 그 가운데 마지막 것이다. 없으면 보이는 줄 가운데 마지막 사용자 행이다. steer 말풍선은
- * 끼워 넣은 글이라 뺀다. 보통 보내기의 띄운 말풍선(`pending-`)은 차례가 열린 뒤(`tempStarted`)에만 고른다. 앞쪽 기록을 보는 중이면
- * 고르지 않는다. 그 화면의 마지막 행은 가장 최근 내 말이 아니다.
+ * 끼워 넣은 글이라 뺀다. 보통 보내기의 띄운 말풍선(`pending-`)은 차례가 열린 뒤(`tempStarted`)에만 고른다. 나눠 받은 기록은 맨 끝
+ * 범위를 늘 갖고 있어 목록의 마지막 사용자 행이 가장 최근 내 말이다.
  */
 export function readMarkerTarget(
   turns: Turn[],
   queued: QueuedItem[],
-  { latestView, tempStarted }: { latestView: boolean; tempStarted: boolean },
+  { tempStarted }: { tempStarted: boolean },
 ): ReadMarker | null {
-  if (!latestView) return null;
   const readQueued = queued.filter((item) => item.read).at(-1);
   if (readQueued) return { kind: "queued", id: readQueued.id };
   for (let index = turns.length - 1; index >= 0; index--) {

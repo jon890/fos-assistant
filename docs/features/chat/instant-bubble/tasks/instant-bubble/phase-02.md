@@ -45,7 +45,7 @@ Node 테스트가 읽으므로 `web/eslint.config.mjs` 의 `NODE_TEST_READ_FILES
 - `applyConfirm(turns, items, pendingId, row)`: 행이 없으면 말풍선을 지운다. 행이 있고 화면에 저장되지 않은 줄(문자열 id)이 없으면 그 행 하나만 번호 순서 자리에 넣는다(이미 있으면 넣지 않는다). 저장되지 않은 줄이 있으면 turns 를 그대로 두고 말풍선을 `read` 로 표시한다.
 - `adoptQueued(turns, tempIds)`: 보통 보내기가 대기로 넘어갈 때 띄운 말풍선과 기다림 줄을 뺀다. 대기 줄 훅의 `enqueue(text, steer, onAccepted)` 가 `added` 를 대기 글에 더하는 같은 동기 구간에서 `onAccepted` 로 부르므로 두 상태가 같은 렌더에 반영된다.
 - 입력창 위 상자(`pending-queue.tsx`)는 `steerBoxItems` 로 steer 글만 그린다(타입 검사가 옛 `visiblePendingItems` 를 지운 것을 요구한다).
-- `readMarkerTarget(visibleTurns, items)`: 보이는 줄 가운데 마지막 `USER` 행(steer 말풍선 제외, 보통 보내기의 띄운 말풍선은 `started` 뒤에만)을 고른다. `read` 인 대기 말풍선이 있으면 그 가운데 마지막 것을 고른다. 최신 화면(`latestView`)이 아니면 고르지 않는다.
+- `readMarkerTarget(visibleTurns, items)`: 보이는 줄 가운데 마지막 `USER` 행(steer 말풍선 제외, 보통 보내기의 띄운 말풍선은 `started` 뒤에만)을 고른다. `read` 인 대기 말풍선이 있으면 그 가운데 마지막 것을 고른다.
 
 ### 3. 훅
 
@@ -58,7 +58,7 @@ Node 테스트가 읽으므로 `web/eslint.config.mjs` 의 `NODE_TEST_READ_FILES
 ### 4. 테스트 `web/test/unit/queued-bubbles.test.ts`(신규)
 
 - `sentBubbles`: 빈 줄이 든 글, 이모지 같은 UTF-16 두 단위 글, 길이가 어긋난 칸, 칸 없는 행.
-- `readMarkerTarget`: 읽은 행과 읽기 전 말풍선이 섞인 목록, steer 말풍선, 행 없는 대화, 확인 읽기로 읽음 표시한 대기 말풍선, 최신 화면이 아닌 경우.
+- `readMarkerTarget`: 읽은 행과 읽기 전 말풍선이 섞인 목록, steer 말풍선, 행 없는 대화, 확인 읽기로 읽음 표시한 대기 말풍선.
 - 세 빈틈: 대기 줄 다시 읽기가 `user` 사건보다 먼저 와도 말풍선이 남고(`missingFrom` 이 확인 읽기를 부른다), 다시 붙어 이력을 읽지 않고 보는 중으로 넘어가도 `applyConfirm` 이 행을 넣고, 저장 응답의 줄이 이미 비어도 `added` 로 말풍선이 생긴다. `learn` 은 끼우는 중인 글과 말풍선이 있는 글을 빼고, `visibleQueued` 는 행에 나타난 글을 뺀다(겹침 막기).
 - 확인 읽기: `findRowAcrossPages` 가 둘째 페이지의 행을 찾고, 마지막 페이지까지 없으면 null, 저장 줄이 없으면 최근 페이지를 읽는다. `applyConfirm` 이 흐르는 답(저장되지 않은 줄)을 그대로 두고, 같은 행이 이미 있으면 두 번 넣지 않는다.
 - 취소 경합: 행이 있으면 말풍선이 남고 되돌릴 글이 없다. 행이 없으면 말풍선이 사라진다.

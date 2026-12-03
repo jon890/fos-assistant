@@ -247,7 +247,6 @@ test("읽음은 읽은 내 말 가운데 가장 최근 행에만 붙고 steer �
   const turns = [turn(1, "USER"), turn(2, "ASSISTANT"), turn(3, "USER"), steer];
   assert.deepEqual(
     readMarkerTarget(turns, [queued(9)], {
-      latestView: true,
       tempStarted: false,
     }),
     { kind: "turn", id: 3 },
@@ -257,7 +256,6 @@ test("읽음은 읽은 내 말 가운데 가장 최근 행에만 붙고 steer �
 test("확인 읽기로 읽음 표시한 대기 말풍선이 있으면 그 가운데 마지막에 읽음을 붙인다", () => {
   assert.deepEqual(
     readMarkerTarget([turn(1, "USER")], [queued(7, true), queued(8, true)], {
-      latestView: true,
       tempStarted: true,
     }),
     { kind: "queued", id: 8 },
@@ -266,30 +264,19 @@ test("확인 읽기로 읽음 표시한 대기 말풍선이 있으면 그 가운
 
 test("보통 보내기의 띄운 말풍선은 차례가 열린 뒤에만 읽음이 된다", () => {
   const turns = [turn(1, "USER"), turn("pending-1", "USER")];
-  const options = { latestView: true };
   assert.deepEqual(
-    readMarkerTarget(turns, [], { ...options, tempStarted: false }),
+    readMarkerTarget(turns, [], { tempStarted: false }),
     { kind: "turn", id: 1 },
   );
   assert.deepEqual(
-    readMarkerTarget(turns, [], { ...options, tempStarted: true }),
+    readMarkerTarget(turns, [], { tempStarted: true }),
     { kind: "turn", id: "pending-1" },
   );
 });
 
-test("사용자 행이 없거나 앞쪽 기록을 보는 중이면 읽음을 붙이지 않는다", () => {
+test("사용자 행이 없으면 읽음을 붙이지 않는다", () => {
   assert.equal(
-    readMarkerTarget([turn(1, "SYSTEM")], [], {
-      latestView: true,
-      tempStarted: true,
-    }),
-    null,
-  );
-  assert.equal(
-    readMarkerTarget([turn(1, "USER")], [], {
-      latestView: false,
-      tempStarted: true,
-    }),
+    readMarkerTarget([turn(1, "SYSTEM")], [], { tempStarted: true }),
     null,
   );
 });

@@ -10,18 +10,36 @@ function touchOnly(): boolean {
   return window.matchMedia("(hover: none)").matches;
 }
 
+/** 길게 누르기 메뉴의 항목 하나다 */
+export type PressMenuItem = { label: string; onSelect(): void };
+
 /**
  * 휴대폰에서 메시지나 그림을 길게 누르면 「답장」 과 「복사」 메뉴를 연다(스펙 chat-reference REQ3, DECISION23).
  *
- * <p>`bind` 를 누를 요소에 펼친다. 같은 요소의 브라우저 글 선택과 그림 저장 메뉴를 끈다. 「복사」 는 그 메시지의 글 전체를 복사한다.
+ * <p>`bind` 를 누를 요소에 펼친다. 같은 요소의 브라우저 글 선택과 그림 저장 메뉴를 끈다. 「복사」 는 `copyText` 를 복사한다.
+ * `items` 를 주면 그 항목만 보인다. 읽기 전 대기 말풍선은 「보내기 취소」 하나다(instant-bubble 스펙 REQ9).
  */
 export function useReplyMenu({
   onReply,
   copyText,
+  items,
 }: {
   onReply?(): void;
   copyText: string;
+  items?: PressMenuItem[];
 }) {
+  const entries: PressMenuItem[] =
+    items ??
+    (onReply
+      ? [
+          { label: "답장", onSelect: onReply },
+          {
+            label: "복사",
+            onSelect: () => void navigator.clipboard?.writeText(copyText),
+          },
+        ]
+      : []);
+  const enabled = entries.length > 0;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   // 길게 누른 손가락을 뗄 때 생기는 클릭이 바로 메뉴를 닫지 않게 연 시각을 둔다.
@@ -37,7 +55,7 @@ export function useReplyMenu({
   const cancelPress = (event: React.PointerEvent) => {
     if (event.pointerId === pressing.current) cancel();
   };
-  const bind = onReply
+  const bind = enabled
     ? {
         // 터치로 누른 것만 센다. 마우스는 단추 줄을 쓴다(설계 chat-reference DECISION5).
         onPointerDown: (event: React.PointerEvent) => {
@@ -80,7 +98,7 @@ export function useReplyMenu({
     if (Date.now() - openedAt.current > 400) close();
   };
   const menu =
-    at && onReply ? (
+    at && enabled ? (
       <div
         className="fixed inset-0 z-50"
         data-testid="reply-menu-backdrop"
@@ -98,28 +116,20 @@ export function useReplyMenu({
           }}
           className="absolute flex w-36 flex-col rounded-md border border-border bg-popover p-1 text-sm shadow-md"
         >
-          <button
-            type="button"
-            role="menuitem"
-            className="rounded px-3 py-2 text-left hover:bg-accent"
-            onClick={() => {
-              close();
-              onReply();
-            }}
-          >
-            답장
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="rounded px-3 py-2 text-left hover:bg-accent"
-            onClick={() => {
-              close();
-              void navigator.clipboard?.writeText(copyText);
-            }}
-          >
-            복사
-          </button>
+          {entries.map((entry) => (
+            <button
+              key={entry.label}
+              type="button"
+              role="menuitem"
+              className="rounded px-3 py-2 text-left hover:bg-accent"
+              onClick={() => {
+                close();
+                entry.onSelect();
+              }}
+            >
+              {entry.label}
+            </button>
+          ))}
         </div>
       </div>
     ) : null;

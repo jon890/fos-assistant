@@ -77,7 +77,7 @@ test("사진 네 장을 천천히 올려도 보내자마자 입력창이 비고 
   // 답을 만드는 중에는 사진을 새로 붙이지 못하지만 글은 기존 대기 경로로 보낸다.
   await expect(page.getByTestId("attachment-input")).toBeDisabled();
   await send(page).click();
-  await expect(page.getByTestId("pending-item")).toContainText("다음에 쓸 글");
+  await expect(page.getByTestId("queued-bubble")).toContainText("다음에 쓸 글");
   await expect(input(page)).toHaveValue("");
   await hermes.releaseHeldRun();
   await expect(page.getByTestId("assistant-message")).toHaveCount(2, {

@@ -6,6 +6,7 @@ import { Composer } from "./composer";
 import { ConversationHeader } from "./conversation-header";
 import { StartScreenHeader, StarterPrompts } from "./start-screen";
 import { PendingQueueView } from "./pending-queue";
+import { queuedListProps } from "./queued-list-props";
 import { ConversationGrantList } from "./conversation-grant-list";
 import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
@@ -90,6 +91,13 @@ export function ConversationSessionView({
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
     setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));
+  const { queued, boxRelease } = queuedListProps({
+    pending,
+    busy: pendingBusy,
+    readOnly,
+    onCancel: (pendingId) => void cancelPendingMessage(pendingId),
+    onRelease: () => void releasePendingMessages(),
+  });
   const todo = useConversationTodo({
     conversationId,
     refreshKey: approvalRefresh,
@@ -155,6 +163,7 @@ export function ConversationSessionView({
             {...todo.messageCards}
             paging={paging}
             jumpTarget={jumpTarget}
+            queued={queued}
             turns={turns}
             liveDelegations={liveDelegations}
             liveImages={liveImages}
@@ -275,16 +284,15 @@ export function ConversationSessionView({
             conversationId={conversationId}
             refreshKey={approvalRefresh}
           />
+          {/* steer 글만 그린다. 읽기 전용 대화의 대기 글은 보이고 취소할 수 있게 두고, 보내기는 서버가 거절하므로 그리지 않는다. */}
+          <PendingQueueView
+            queue={pending.queue}
+            onCancel={queued.onCancel}
+            onRelease={boxRelease}
+            busy={pendingBusy}
+          />
           {readOnly ? (
             <>
-              {/* 배포 전에 쌓인 대기 메시지는 보이고 취소할 수 있게 둔다. 보내기는 서버가 거절하므로 그리지 않는다. */}
-              <PendingQueueView
-                queue={pending.queue}
-                onCancel={(pendingId) => {
-                  void cancelPendingMessage(pendingId);
-                }}
-                busy={pendingBusy}
-              />
               <ReadOnlyNotice
                 canStop={executionId !== null && !stopRequested}
                 onStop={() => {
@@ -294,16 +302,6 @@ export function ConversationSessionView({
             </>
           ) : (
             <>
-              <PendingQueueView
-                queue={pending.queue}
-                onCancel={(pendingId) => {
-                  void cancelPendingMessage(pendingId);
-                }}
-                onRelease={() => {
-                  void releasePendingMessages();
-                }}
-                busy={pendingBusy}
-              />
               <Composer
                 value={draft}
                 onChange={setDraft}

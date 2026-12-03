@@ -1,8 +1,15 @@
 "use client";
 
-import { memo } from "react";
+import { Fragment, memo } from "react";
 import { cn } from "cn";
 import { revealedTime } from "./variants";
+import { sentBubbles } from "./queued-bubbles";
+import {
+  BubbleStatus,
+  UserBubbleActions,
+  UserBubbleBox,
+  UserBubbleText,
+} from "./user-bubble";
 import { ArtifactList, AttachmentGallery } from "./message-media";
 import type { AgentIdentity } from "@/components/agent/agent-badge";
 import { AssistantRow } from "./assistant-row";
@@ -68,6 +75,7 @@ function MessageBubbleRow({
   room = false,
   onReply,
   onJump,
+  readMarker = false,
 }: {
   turn: Turn;
   conversationId: string | null;
@@ -109,6 +117,8 @@ function MessageBubbleRow({
   onReply?(target: ReplyTarget): void;
   /** 보낸 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6) */
   onJump?(messageId: number): void;
+  /** 비서가 읽은 내 말 가운데 가장 최근 것이라 마지막 말풍선 아래에 "읽음" 을 둔다(instant-bubble 스펙 REQ2) */
+  readMarker?: boolean;
 }) {
   const user = turn.role === "USER";
   const sentAt = turn.createdAt ? formatWhen(turn.createdAt) : null;
@@ -137,18 +147,90 @@ function MessageBubbleRow({
   }
 
   if (user) {
-    // 맡김 질문은 글 그대로 맡겼으므로 스킬 칩으로 그리지 않는다.
+    const bubbles = sentBubbles(turn);
+    const split = bubbles.length > 1;
+    const replyRow = canReply && !streaming ? () => pick() : undefined;
+    // 맡김 질문은 글 그대로 맡겼으므로 스킬 칩으로 그리지 않는다. 칩은 본문 머리를 읽으므로 첫 말풍선에 둔다.
     const command =
       skillCommandChip && !turn.delegatedTo
-        ? parseSkillCommand(turn.content)
+        ? parseSkillCommand(bubbles[0].text)
         : null;
+    const rendered = bubbles.map((bubble, index) => {
+      const last = index === bubbles.length - 1;
+      const box = (
+        <UserBubbleBox
+          sentAt={bubble.sentAt}
+          appear={unsaved}
+          copyText={bubble.text}
+          onReply={replyRow}
+        >
+          <UserBubbleText>
+            {index === 0 && command ? (
+              <>
+                <span
+                  data-testid="skill-chip"
+                  className="mr-1.5 inline-block rounded-full border border-border bg-background px-2 text-xs font-medium leading-5"
+                >
+                  /{command.name}
+                </span>
+                {command.rest}
+              </>
+            ) : (
+              bubble.text
+            )}
+          </UserBubbleText>
+          {last && userVersion && userVersion.count > 1 && onVersionChange ? (
+            <div className="mt-2 flex gap-2">
+              <VersionSwitcher
+                slot={userVersion}
+                onChange={(index) => onVersionChange(userVersion.slotId, index)}
+                className="text-foreground-soft"
+              />
+            </div>
+          ) : null}
+          {last ? (
+            <AttachmentGallery
+              conversationId={conversationId}
+              attachments={attachments}
+              onReply={
+                canReply ? (attachmentId) => pick({ attachmentId }) : undefined
+              }
+              copyText={turn.content}
+            />
+          ) : null}
+        </UserBubbleBox>
+      );
+      if (!split) return <Fragment key="whole">{box}</Fragment>;
+      // 경계로 나눈 말풍선은 저마다 복사와 답장 단추를 둔다. 복사는 그 말풍선의 글, 답장은 행 전체다(설계 DECISION8).
+      return (
+        <div
+          key={bubble.pendingId ?? index}
+          className="group/bubble relative flex w-full justify-end"
+        >
+          {box}
+          {canReply ? (
+            <UserBubbleActions
+              content={bubble.text}
+              onReply={() => pick()}
+              own
+            />
+          ) : null}
+        </div>
+      );
+    });
     return (
       <li
         className={cn(
           "group relative flex min-w-0 justify-end rounded-lg focus-visible:outline-none data-[highlight=true]:bg-accent",
-          // 맡김 질문은 말풍선 아래에 맡긴 줄을, steer 말풍선은 상태 글을 둔다. 오른쪽 정렬은 그대로다.
-          (turn.delegatedTo || turn.steer || turn.reply || canReply) &&
+          // 맡김 질문은 말풍선 아래에 맡긴 줄을, steer 말풍선과 읽은 말은 상태 글을 둔다. 오른쪽 정렬은 그대로다.
+          (turn.delegatedTo ||
+            turn.steer ||
+            turn.reply ||
+            canReply ||
+            split ||
+            readMarker) &&
             "flex-col items-end",
+          split && "gap-1",
         )}
         tabIndex={0}
         data-message-id={turn.id}
@@ -161,77 +243,15 @@ function MessageBubbleRow({
             className="mb-1 max-w-[70%]"
           />
         ) : null}
-        <div
-          data-testid="user-message"
-          {...replyMenu.bind}
-          className={cn(
-            "relative max-w-[70%] rounded-xl rounded-br-sm bg-primary-soft px-4 py-2.5",
-            "group-focus-visible:outline-2 group-focus-visible:outline-ring",
-            unsaved && "animate-message-user",
-            replyMenu.bind.className,
-          )}
-        >
-          <p className="whitespace-pre-wrap break-words text-sm leading-6">
-            {command ? (
-              <>
-                <span
-                  data-testid="skill-chip"
-                  className="mr-1.5 inline-block rounded-full border border-border bg-background px-2 text-xs font-medium leading-5"
-                >
-                  /{command.name}
-                </span>
-                {command.rest}
-              </>
-            ) : (
-              turn.content
-            )}
-          </p>
-          {userVersion && userVersion.count > 1 && onVersionChange ? (
-            <div className="mt-2 flex gap-2">
-              <VersionSwitcher
-                slot={userVersion}
-                onChange={(index) => onVersionChange(userVersion.slotId, index)}
-                className="text-foreground-soft"
-              />
-            </div>
-          ) : null}
-          <AttachmentGallery
-            conversationId={conversationId}
-            attachments={attachments}
-            onReply={
-              canReply ? (attachmentId) => pick({ attachmentId }) : undefined
-            }
-            copyText={turn.content}
-          />
-          {sentAt ? (
-            // 말풍선 바깥 왼쪽에 겹쳐 둔다. 안에 두면 보일 때마다 말풍선이 한 줄 늘어 아래가 밀린다.
-            <time
-              dateTime={turn.createdAt}
-              className={cn(
-                revealedTime(),
-                "absolute bottom-2 right-full mr-2 whitespace-nowrap",
-              )}
-            >
-              {sentAt}
-            </time>
-          ) : null}
-        </div>
+        {rendered}
         {turn.delegatedTo ? <MentionLine line={turn.delegatedTo} /> : null}
         {turn.steer ? <SteerStatus steer={turn.steer} /> : null}
-        {canReply ? (
-          // 자리를 차지하지 않게 말풍선 아래 틈에 띄운다. 질문이 저장될 때 아래 답이 밀리지 않는다.
-          // 휴대폰은 길게 누르기 메뉴를 쓴다(스펙 chat-reference REQ3).
-          // 휴대폰 화면에는 보이지 않지만 화면 낭독기로는 찾을 수 있게 남긴다.
-          <div className="max-md:sr-only md:absolute md:right-0 md:top-full md:-mt-1.5">
-            <MessageActions
-              content={turn.content}
-              latest={false}
-              copyLabel="메시지 복사"
-              onReply={() => pick()}
-            />
-          </div>
+        {readMarker ? (
+          <BubbleStatus testId="read-marker">읽음</BubbleStatus>
         ) : null}
-        {replyMenu.menu}
+        {canReply && !split ? (
+          <UserBubbleActions content={turn.content} onReply={() => pick()} />
+        ) : null}
       </li>
     );
   }

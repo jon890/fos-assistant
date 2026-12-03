@@ -39,7 +39,7 @@
 - `message-list-types.ts`: 대기 말풍선과 취소, 보내기 콜백 속성.
 - `pending-queue.tsx`: steer 글(`messageId` 가 찬 글, `steering`)만 그린다. "보내기" 는 보통 대기 글이 없을 때만 상자에 둔다.
 - `conversation-session-view.tsx`: 상자에 steer 글만, 목록에 대기 말풍선을 넘긴다. 줄이 400을 넘지 않게 목록에 넘기는 대기 말풍선 속성을 `web/src/components/chat/queued-list-props.ts`(신규) 로 뺀다. `message-list.tsx` 도 400을 넘으면 대기 말풍선 그리기를 `queued-bubble.tsx` 에 둔다.
-- 앞쪽 기록을 보는 중(`latestView` 가 거짓)에는 대기 말풍선과 "읽음" 을 그리지 않는다. 최신으로 돌아오면 보인다. 설계 "화면" 에 이 줄을 더한다.
+- 나눠 받은 기록은 맨 끝 범위를 늘 갖고 있어 목록 끝이 최신이다. 그래서 대기 말풍선과 "읽음" 은 앞쪽 기록을 보는 중에도 목록 끝 기준으로 그린다. 목록의 `latestView` 는 고른 버전이 최신인지라 답이 흐르는 동안 거짓이므로 이 판정에 쓰지 않는다.
 
 ### 3. 브라우저 테스트
 
@@ -83,7 +83,6 @@ node scripts/checks/check-file-length.mjs
 | `web/test/browser/read-only-conversation.spec.ts` | 수정 |
 | `web/test/browser/composer-send-flow.spec.ts` | 수정 |
 | `web/src/components/chat/queued-list-props.ts` | 신규 |
-| `docs/features/chat/instant-bubble/design.md` | 수정 |
 | `docs/features/chat/instant-bubble/README.md` | 수정 |
 | `docs/features/chat/chat/README.md` | 수정 |
 | `docs/features/chat/README.md` | 수정 |

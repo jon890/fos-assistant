@@ -164,11 +164,14 @@ test("지난 전문 에이전트 대화에 배포 전에 쌓인 대기 메시지
 
     await page.goto(`/chat/${past.conversationId}`);
     await expect(page.getByTestId("read-only-notice")).toBeVisible();
-    await expect(page.getByTestId("pending-item")).toHaveText("배포 전에 쌓인 글");
+    await expect(page.getByTestId("queued-bubble").locator("p")).toHaveText("배포 전에 쌓인 글");
     await expect(page.getByTestId("pending-release")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "대기 메시지 취소" }).click();
-    await expect(page.getByTestId("pending-item")).toHaveCount(0);
+    // 휴대폰의 단추는 화면 낭독기용이라 초점을 두고 누른다.
+    const cancel = page.getByRole("button", { name: "보내기 취소" });
+    await cancel.focus();
+    await cancel.press("Enter");
+    await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
   } finally {
     await removeAgent(page, code);
   }

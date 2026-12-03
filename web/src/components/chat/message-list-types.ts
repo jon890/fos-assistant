@@ -7,6 +7,7 @@ import type { MemoryCapture } from "@/lib/memory-capture-api";
 import type { MemoryUse } from "@/lib/memory-use-api";
 import type { ReplyTarget } from "@/lib/reply";
 import type { MessagePaging } from "./use-message-pages";
+import type { QueuedBubblesProps } from "./queued-bubble";
 
 /** 메시지 목록(`MessageList`)이 받는 값이다. */
 export type Props = {
@@ -63,4 +64,9 @@ export type Props = {
   paging: MessagePaging;
   /** 그린 뒤 스크롤해 강조할 메시지 번호다 */
   jumpTarget: number | null;
+  /**
+   * 답이 도는 중 보낸 글의 대기 말풍선이다. `items` 는 화면이 아는 대기 글 전체이고 목록이 행 말풍선으로 보이는 글을 뺀다.
+   * 대화 맨 아래, 도는 답과 턴 오류 줄 뒤에 그린다(instant-bubble 설계 「화면」)
+   */
+  queued?: Omit<QueuedBubblesProps, "readMarkerId">;
 };
