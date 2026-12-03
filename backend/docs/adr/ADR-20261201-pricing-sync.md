@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **현재 규칙의 원본**: 코드는 `usage/pricing/application/PriceCatalogSync` 와 `usage/pricing/infra/ModelsDevCatalogDownloader`, 값은 `application.yml` 의 `assistant.pricing`
-- [ADR-004](ADR-004-구독제에서도-api-가격으로-환산해-보인다.md) 의 「가격표를 두는 곳」 가운데 「배포할 때 카탈로그 파일만 중립 경로로 복사하고 그쪽을 읽기 전용으로 붙인다」 를 대체한다. 파일의 수정 시각이 `pricing_version` 이 되고 내용이 같으면 다시 쓰지 않는다는 부분은 그대로다.
+- [ADR-004](ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md) 의 "가격표를 두는 곳" 가운데 "배포할 때 카탈로그 파일만 중립 경로로 복사하고 그쪽을 읽기 전용으로 붙인다" 를 대체한다. 파일의 수정 시각이 `pricing_version` 이 되고 내용이 같으면 다시 쓰지 않는다는 부분은 그대로다.
 
 ### 결정
 

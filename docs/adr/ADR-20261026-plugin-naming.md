@@ -1,4 +1,4 @@
-## ADR-20261026 / plugin-naming: 「커넥터」 는 화면과 문서에서 「플러그인」 이고, 코드 식별자는 `connector` 를 그대로 쓴다
+## ADR-20261026 / plugin-naming: "커넥터" 는 화면과 문서에서 "플러그인" 이고, 코드 식별자는 `connector` 를 그대로 쓴다
 
 - **status**: `accepted`
 - Date: 2026-10-26

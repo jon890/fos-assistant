@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-11-03
-- [ADR-052](../../backend/docs/adr/ADR-052-memory-는-collection-종류-꺼내는-방식-민감도-판-출처를-가진다.md) 의 민감도(`sensitivity`)와 「민감 항목은 `ALWAYS` 로 둘 수 없다」 를 이 결정이 대체한다. 나머지 칸은 그대로다.
+- [ADR-052](../../backend/docs/adr/ADR-052-memory-는-collection-종류-꺼내는-방식-민감도-버전-출처를-가진다.md) 의 민감도(`sensitivity`)와 "민감 항목은 `ALWAYS` 로 둘 수 없다" 를 이 결정이 대체한다. 나머지 칸은 그대로다.
 - [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 의 세 번째 조건(민감 항목은 그 collection 의 민감 허용을 받은 에이전트만)을 이 결정이 대체한다. 범위와 collection 조건은 그대로다.
 - [ADR-20261008 / agent-memory-grants-admin](ADR-20261008-agent-memory-grants-admin.md) 의 collection 마다의 민감 허용과 `SENSITIVE_CHANGED` 기록을 이 결정이 대체한다.
 - [ADR-055](../../backend/docs/adr/archive/ADR-055-민감-memory-본문은-저장할-때-암호화하고-key-는-환경-변수로-받는다.md) 의 남은 부분(옛 환경 변수 key 로 읽기)을 이 결정이 거둔다. 그 ADR 은 전체가 대체됐다.

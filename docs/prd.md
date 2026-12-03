@@ -122,7 +122,7 @@
   근거는 [ADR-001](adr/ADR-001-hermes를-런타임으로-두고-core를-고치지-않는다.md) 에 있다.
 - **Hermes 내장 memory 도구를 에이전트에 주지 않는다.**
   기억에 닿는 길을 Control Plane 하나로 둔다.
-  근거는 [ADR-003](../backend/docs/adr/ADR-003-memory-권한은-주입으로-강제한다.md) 에 있다.
+  근거는 [ADR-003](../backend/docs/adr/ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md) 에 있다.
 - **사람이 보지 않은 것을 기억에 남기지 않는다.**
   근거는 [ADR-012](../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 에 있다.
 - **비밀값을 데이터베이스에 원문으로 넣지 않는다.** 서버 비밀값은 KEK 로 감싸 `server_secret` 에 두고, KEK 는 홈서버 파일에 둔다. profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있다([ADR-20261120 / server-secret](adr/ADR-20261120-server-secret.md), [`code-architecture.md`](code-architecture.md) 의 「비밀값을 두는 곳」).
@@ -135,7 +135,7 @@
 - **지난 turn 으로 되감지 않는다.** 다시 생성은 마지막 답에만 열고, 보낸 메시지는 고치지 않는다.
   질문을 바꾸려면 중지하고 새로 보낸다. 근거는 [ADR-024](adr/ADR-024-메시지-수정을-없애고-중지한-뒤-다시-보낸다.md) 에 있다.
   대화의 맥락을 Hermes session 이 갖고 있어 이 저장소가 되감을 수 없다.
-  근거는 [ADR-022](adr/ADR-022-다시-생성과-수정은-같은-session-에-판으로-쌓는다.md) 에 있다.
+  근거는 [ADR-022](adr/ADR-022-답을-다시-생성하거나-메시지를-고치면-같은-session-에-새-버전으로-쌓는다.md) 에 있다.
 - **Hermes 가 스스로 띄운 background 하위 에이전트는 중지로 멈추지 않는다.**
   `delegate_task` 의 background 자식은 부모 run 에서 떨어져 돌고, Hermes API server 에 그 자식을 멈추는 HTTP 경로가 없다.
   그 사실은 [`hermes/docs/hermes-contract.md`](../hermes/docs/hermes-contract.md#native-하위-에이전트를-멈추는-길) 의 「native 하위 에이전트를 멈추는 길」 절이 갖는다.
@@ -168,7 +168,7 @@
 - Hermes 안의 `delegate_task` 하위 에이전트가 자기 실행 줄을 남기는 경로.
   그 하위 에이전트는 Hermes 안에서만 돌고 사건으로만 보인다.
   우리 실행 줄이 생기는 자식은 `agent_delegate`와 흐름의 하위 실행이다.
-  사용량과 금액은 실행 줄 없이 `subagent_usage_job` 줄에 남겨 합계에 더한다([ADR-062](../backend/docs/adr/ADR-062-native-하위-에이전트-사용량은-재조회-작업-줄을-원장으로-넓혀-합계에-더한다.md)).
+  사용량과 금액은 실행 줄 없이 `subagent_usage_job` 줄에 남겨 합계에 더한다([ADR-062](../backend/docs/adr/ADR-062-native-하위-에이전트의-사용량과-금액은-재조회-작업-행에-적어-합계에-더한다.md)).
   그 자식의 provider 는 대시보드 plugin 의 읽기 경로로 받는다([ADR-067](../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md))
 - `agent_stop` 이 그 실행 아래의 실행까지 멈추는 것. 지금은 그 실행만 멈춘다
 - 사용자가 turn 을 중지할 때 Hermes `delegate_task` 하위 에이전트를 실제로 멈추는 것.

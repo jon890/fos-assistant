@@ -1,4 +1,4 @@
-## ADR-20261011 / media-observation-cache: 현재 최신 MODEL 완료 결과를 분석 조건으로 재사용하고 새 요청 alias만 저장한다
+## ADR-20261011 / media-observation-cache: 사진 관찰은 첨부의 최신 MODEL 완료 결과를 분석 조건이 같을 때 재사용하고 새 요청 alias 만 저장한다
 
 - **status**: `superseded`
 - Date: 2026-10-11
