@@ -2,6 +2,7 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient;
+import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.ExportedOAuth;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -44,8 +45,9 @@ public class HttpHermesConnectorSecretsClient implements HermesConnectorSecretsC
         } catch (IllegalArgumentException ex) {
             throw DashboardCallFailed.malformed("source");
         }
+        ExportedOAuth oauth = oauth(body.get("oauth"));
         if (source != Source.VAULT && source != Source.ENV) {
-            return new Exported(source, null);
+            return new Exported(source, null, oauth);
         }
         JsonNode values = body.get("values");
         if (values == null || !values.isObject()) {
@@ -58,15 +60,42 @@ public class HttpHermesConnectorSecretsClient implements HermesConnectorSecretsC
             }
             read.put(entry.getKey(), entry.getValue().asString());
         }
-        return new Exported(source, read);
+        return new Exported(source, read, oauth);
+    }
+
+
+    /** 답의 {@code oauth} 칸이다. 없으면 null 이다. 값은 예외 메시지에 넣지 않는다. */
+    private static ExportedOAuth oauth(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        JsonNode scopes = node.get("granted_scopes");
+        if (!node.isObject() || scopes == null || !scopes.isArray()) {
+            throw DashboardCallFailed.malformed("oauth");
+        }
+        List<String> granted = new ArrayList<>();
+        for (JsonNode scope : scopes) {
+            if (!scope.isString()) {
+                throw DashboardCallFailed.malformed("oauth");
+            }
+            granted.add(scope.asString());
+        }
+        String provider = DashboardFields.requiredText(node, "provider");
+        String refreshToken = DashboardFields.requiredText(node, "refresh_token");
+        return new ExportedOAuth(provider, refreshToken, granted);
     }
 
 
     @Override
-    public List<Purged> purge(String vault, String connectorId, String valuesUrl, List<String> profiles) {
+    public List<Purged> purge(String vault, String connectorId, String valuesUrl, List<String> profiles, boolean oauthMoved) {
+        Map<String, Object> request = new LinkedHashMap<>(
+            Map.of("vault", vault, "connector", connectorId, "values_url", valuesUrl, "profiles", profiles));
+        if (oauthMoved) {
+            request.put("oauth_moved", true);
+        }
         final JsonNode body;
         try {
-            body = post("purge", Map.of("vault", vault, "connector", connectorId, "values_url", valuesUrl, "profiles", profiles));
+            body = post("purge", request);
         } catch (HttpClientErrorException.Conflict ex) {
             throw new PurgeBlocked();
         }

@@ -1,4 +1,4 @@
-## ADR-20261008 / agent-memory-grants-admin: 관리자가 에이전트의 Memory collection 을 한 번에 바꾸고, 바꾼 것은 누가 언제를 표에 남긴다
+## ADR-20261008 / agent-memory-grants-admin: 관리자가 에이전트의 Memory collection 을 한 번에 바꾸고, 누가 언제 무엇을 바꿨는지 테이블에 남긴다
 
 - **status**: `accepted` collection 마다의 민감 허용과 `SENSITIVE_CHANGED` 기록은 [ADR-20261103 / memory-sensitivity-removal](ADR-20261103-memory-sensitivity-removal.md) 이 대체한다.
 - Date: 2026-10-08

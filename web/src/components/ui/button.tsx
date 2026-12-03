@@ -13,18 +13,18 @@ const buttonVariants = cva(
       variant: {
         // 고침: 마우스 올림과 누름을 primary-strong 으로 칠한다.
         default:
-          "bg-primary text-primary-foreground hover:bg-primary-strong active:bg-primary-strong disabled:not-data-loading:bg-muted disabled:not-data-loading:text-muted-foreground",
+          "bg-primary text-primary-foreground hover:bg-primary-strong active:bg-primary-strong disabled:not-data-loading:bg-accent disabled:not-data-loading:text-muted-foreground",
         // 고침: 두 밝기 모드 모두 테두리는 border, 바탕은 비워 둔다. dark: 덮어쓰기와 bg-background 를 뺐다.
         outline:
-          "border border-border hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground disabled:not-data-loading:border-border disabled:not-data-loading:text-muted-foreground",
+          "border border-border hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground disabled:not-data-loading:border-border disabled:not-data-loading:text-muted-foreground",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground disabled:not-data-loading:bg-muted disabled:not-data-loading:text-muted-foreground",
+          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground disabled:not-data-loading:bg-accent disabled:not-data-loading:text-muted-foreground",
         // 고침: 밝기 모드는 토큰이 나누므로 dark: 마우스 올림 덮어쓰기를 뺐다.
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground disabled:not-data-loading:text-muted-foreground",
+          "hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground disabled:not-data-loading:text-muted-foreground",
         // 고침: destructive 바탕에 destructive-foreground 글자로 칠한다. 두 밝기 모드의 대비를 토큰 짝이 보장한다.
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20 disabled:not-data-loading:bg-muted disabled:not-data-loading:text-muted-foreground",
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20 disabled:not-data-loading:bg-accent disabled:not-data-loading:text-muted-foreground",
         // 고침: 링크는 강조 색을 쓰지 않는다. 글자색에 밑줄로 그린다.
         link: "text-foreground underline underline-offset-4 hover:text-foreground-soft disabled:not-data-loading:text-muted-foreground",
       },

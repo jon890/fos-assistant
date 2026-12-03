@@ -36,6 +36,8 @@ class WorkbenchPluginTest(base.ConnectorGateCase):
         entry = self.entry()
         self.assertEqual((entry["schema"], entry["title"], entry["verify"]),
                          (2, "금융 워크벤치", {"tool": "get_connection"}))
+        # 다른 저장소의 플러그인은 등급을 선언하지 않아 실험이다(connector-tiers 설계).
+        self.assertEqual(entry["tier"], "experimental")
         self.assertEqual([(field["key"], field["env"], field["secret"], field.get("required", True))
                           for field in entry["fields"]], [("token", "FINANCIAL_WORKBENCH_TOKEN", True, True)])
         self.assertEqual(sorted(entry["skills"]),

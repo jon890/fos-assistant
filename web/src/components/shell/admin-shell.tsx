@@ -166,7 +166,7 @@ export function AdminShell({
         </div>
         <Link
           href="/"
-          className="flex min-w-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
+          className="flex min-w-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
         >
           <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
           <span className="truncate">사용 화면으로 돌아가기</span>

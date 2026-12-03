@@ -76,7 +76,7 @@ export function ReplyPreview({
         data-testid="reply-box"
         aria-label={`원래 메시지로 가기: ${reply.excerpt || "사진이나 그림"}`}
         onClick={() => onJump(reply.messageId)}
-        className={cn(frame, "hover:bg-muted")}
+        className={cn(frame, "hover:bg-accent")}
       >
         {body}
       </button>

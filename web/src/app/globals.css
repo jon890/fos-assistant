@@ -65,11 +65,12 @@
   --text-answer--line-height: 1.75;
   --radius-sm: 0.25rem;
   --radius-md: 0.75rem;
-  --radius-lg: 1rem;
-  --radius-xl: 1.25rem;
-  --radius-2xl: 1.5rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.375rem;
+  --radius-2xl: 1.75rem;
   --radius-full: 9999px;
   --shadow-card: var(--card-shadow);
+  --shadow-float: var(--float-shadow);
   --duration-fast: 120ms;
   --duration-base: 200ms;
   --duration-slow: 260ms;
@@ -94,41 +95,43 @@
 
 :root {
   --radius: 0.75rem;
-  --background: #faf8ff;
-  --foreground: #17131f;
-  --foreground-soft: #4a4458;
-  --muted: #f1eefa;
-  --muted-foreground: #625b70;
-  --accent: #e6e1f2;
-  --accent-foreground: #17131f;
-  --secondary: #e6e1f2;
-  --secondary-foreground: #17131f;
+  --background: #fff8f0;
+  --foreground: #3a2e28;
+  --foreground-soft: #5b4c43;
+  --muted: #fdf5ec;
+  --muted-foreground: #7d6e65;
+  --accent: #f5e7d9;
+  --accent-foreground: #3a2e28;
+  --secondary: #f5e7d9;
+  --secondary-foreground: #3a2e28;
   --card: #ffffff;
-  --card-foreground: #17131f;
+  --card-foreground: #3a2e28;
   --popover: #ffffff;
-  --popover-foreground: #17131f;
-  --border: #e6e1f2;
-  --input: #918aa2;
-  --ring: #6d4aff;
-  --primary: #6d4aff;
+  --popover-foreground: #3a2e28;
+  --border: #ebdccd;
+  --input: #a08c7e;
+  --ring: #b4501f;
+  --primary: #b4501f;
   --primary-foreground: #ffffff;
-  --primary-strong: #5b39e8;
-  --primary-soft: #ece6ff;
-  --primary-soft-foreground: #3d23c2;
-  --signal: #b6f23a;
-  --pill: #17131f;
-  --pill-foreground: #ffffff;
-  --destructive: #c8243f;
+  --primary-strong: #9a4318;
+  --primary-soft: #ffe6d6;
+  --primary-soft-foreground: #3a2e28;
+  --signal: #437672;
+  --pill: #e6f2f0;
+  --pill-foreground: #2f5d59;
+  --destructive: #c2412f;
   --destructive-foreground: #ffffff;
-  --destructive-soft: #fde9ec;
-  --success: #18794a;
-  --success-soft: #e6f5ec;
-  --warning: #9a5b00;
-  --warning-soft: #fff3df;
-  --info: #2563c9;
-  --info-soft: #e7effc;
+  --destructive-soft: #feefeb;
+  --success: #357a54;
+  --success-soft: #eaf6ee;
+  --warning: #946118;
+  --warning-soft: #fff4e0;
+  --info: #5b4c43;
+  --info-soft: #fdf5ec;
   --card-shadow:
-    0 1px 2px rgba(23, 19, 31, 0.06), 0 8px 24px rgba(61, 35, 194, 0.06);
+    0 1px 2px rgba(80, 50, 30, 0.08), 0 6px 18px rgba(80, 50, 30, 0.06);
+  /* 입력창처럼 바탕 위에 떠 있는 상자의 그림자다. */
+  --float-shadow: 0 6px 18px -10px rgba(120, 60, 20, 0.35);
   --code-keyword: #6d28d9;
   --code-string: #166534;
   --code-number: #9a3412;
@@ -155,40 +158,41 @@
 }
 
 .dark {
-  --background: #0e0b16;
-  --foreground: #f1eef8;
-  --foreground-soft: #cfc8de;
-  --muted: #1e1a2a;
-  --muted-foreground: #a79fb8;
-  --accent: #2a2438;
-  --accent-foreground: #f1eef8;
-  --secondary: #2a2438;
-  --secondary-foreground: #f1eef8;
-  --card: #17131f;
-  --card-foreground: #f1eef8;
-  --popover: #17131f;
-  --popover-foreground: #f1eef8;
-  --border: #2a2438;
-  --input: #706886;
-  --ring: #8b70ff;
-  --primary: #6f51f5;
-  --primary-foreground: #ffffff;
-  --primary-strong: #5f42e3;
-  --primary-soft: #2b2350;
-  --primary-soft-foreground: #cbbeff;
-  --signal: #c4f55a;
-  --pill: #26213a;
-  --pill-foreground: #f1eef8;
-  --destructive: #ff7a8e;
-  --destructive-foreground: #2a0a10;
-  --destructive-soft: #301a20;
-  --success: #5ad08d;
-  --success-soft: #1a2a22;
-  --warning: #f2b54c;
-  --warning-soft: #2d2416;
-  --info: #79a8ff;
-  --info-soft: #18213a;
+  --background: #1f1a17;
+  --foreground: #f6ebe1;
+  --foreground-soft: #dccdc0;
+  --muted: #26201c;
+  --muted-foreground: #b5a598;
+  --accent: #352d28;
+  --accent-foreground: #f6ebe1;
+  --secondary: #352d28;
+  --secondary-foreground: #f6ebe1;
+  --card: #2a2420;
+  --card-foreground: #f6ebe1;
+  --popover: #2a2420;
+  --popover-foreground: #f6ebe1;
+  --border: #3d342e;
+  --input: #85766b;
+  --ring: #f2976a;
+  --primary: #f2976a;
+  --primary-foreground: #1f1a17;
+  --primary-strong: #f6b08d;
+  --primary-soft: #4a2e20;
+  --primary-soft-foreground: #f6ebe1;
+  --signal: #82bdb8;
+  --pill: #1e3533;
+  --pill-foreground: #a6d6d1;
+  --destructive: #f08a78;
+  --destructive-foreground: #1f1a17;
+  --destructive-soft: #3d211c;
+  --success: #7cc79a;
+  --success-soft: #1d3326;
+  --warning: #e3b35c;
+  --warning-soft: #3a2c14;
+  --info: #dccdc0;
+  --info-soft: #26201c;
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --float-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.6);
   --code-keyword: #c4b5fd;
   --code-string: #86efac;
   --code-number: #fdba74;
@@ -442,5 +446,5 @@ html[data-keyboard="open"] [data-tab-bar] {
   }
 }
 
-/* 모서리는 코드 조각(sm), 단추·입력칸·알림 상자(md), 카드·대화상자(lg), 말풍선(xl), 대화 입력창(2xl), 알약과 원형 단추(full)에 쓴다. */
+/* 모서리는 코드 조각(sm), 단추·입력칸·목록 행·알림 상자(md), 카드·작업 과정 상자·대화상자(lg), 말풍선(xl), 대화 입력창(2xl), 알약·칩·원형 단추·얼굴(full)에 쓴다. */
 /* 조작 요소의 가로·세로 여백은 control 토큰만 써서 같은 크기끼리 리듬을 맞춘다. */

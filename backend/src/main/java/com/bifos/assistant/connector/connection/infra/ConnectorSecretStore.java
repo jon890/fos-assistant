@@ -1,12 +1,16 @@
 package com.bifos.assistant.connector.connection.infra;
 
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +18,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -28,6 +33,7 @@ public class ConnectorSecretStore {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int VERSION = 1;
     private static final String VALUES = "values";
+    private static final String OAUTH = "oauth";
 
     private final OwnedTextCipher cipher;
     private final ConnectorConnectionRepository connections;
@@ -46,14 +52,31 @@ public class ConnectorSecretStore {
 
 
     /**
-     * 값을 감싸 그 연결 줄에 쓰고, 넘긴 엔티티도 새 암호문을 보게 한다. 저장한 뒤에만 부른다.
+     * 값을 감싸 그 연결 줄에 쓰고, 넘긴 엔티티도 새 암호문을 보게 한다. 저장한 뒤에만 부른다. 단추 연결의 refresh token 은 남기지 않는다.
+     * 붙여 넣기 등록이 단추 연결을 붙여 넣기로 바꿀 때 refresh token 이 남지 않게 하려는 것이다.
      *
      * @throws ApiException {@link ErrorCode#SECRET_STORE_UNAVAILABLE}. KEK 가 없거나 데이터 key 를 풀지 못했다
      */
     public void seal(ConnectorConnection connection, Map<String, String> values) {
+        seal(connection, values, null);
+    }
+
+
+    /**
+     * 칸 값과 단추 연결의 refresh token 을 함께 감싸 쓴다(설계 「PR2 단추 연결」).
+     *
+     * @param oauth 단추 연결의 허락. 없으면 null
+     * @throws ApiException {@link ErrorCode#SECRET_STORE_UNAVAILABLE}. KEK 가 없거나 데이터 key 를 풀지 못했다
+     */
+    public void seal(ConnectorConnection connection, Map<String, String> values, OAuthGrant oauth) {
         ObjectNode root = JSON.createObjectNode().put("v", VERSION);
         ObjectNode fields = root.putObject(VALUES);
         values.forEach(fields::put);
+        if (oauth != null) {
+            ObjectNode grant = root.putObject(OAUTH).put("provider", oauth.provider()).put("refresh_token", oauth.refreshToken());
+            ArrayNode scopes = grant.putArray("granted_scopes");
+            oauth.grantedScopes().forEach(scopes::add);
+        }
         final Optional<SealedText> sealed;
         try {
             sealed = cipher.seal(KeyOwner.user(connection.userId()), aad(connection.id(), connection.userId()), JSON.writeValueAsString(root));
@@ -89,6 +112,23 @@ public class ConnectorSecretStore {
 
     /** {@link #open(ConnectorConnection)} 와 같다. 엔티티 없이 연결 번호와 주인 번호로 푼다. 트랜잭션 밖의 설치와 값 받기가 쓴다. */
     public Optional<Map<String, String>> open(long connectionId, long userId) {
+        return openSecrets(connectionId, userId).map(ConnectionSecrets::values);
+    }
+
+
+    /**
+     * 칸 값과 단추 연결의 refresh token 을 함께 푼다. 줄을 지금 다시 읽는다.
+     *
+     * @return 암호문이 없으면 빈 값이다
+     * @throws IllegalStateException 풀리지 않거나 모르는 모양이다
+     */
+    public Optional<ConnectionSecrets> openSecrets(ConnectorConnection connection) {
+        return openSecrets(connection.id(), connection.userId());
+    }
+
+
+    /** {@link #openSecrets(ConnectorConnection)} 와 같다. 엔티티 없이 연결 번호와 주인 번호로 푼다. */
+    public Optional<ConnectionSecrets> openSecrets(long connectionId, long userId) {
         Optional<SealedSecrets> row = connections.readSecrets(connectionId);
         if (row.isEmpty() || row.get().getSealed() == null) {
             return Optional.empty();
@@ -99,24 +139,52 @@ public class ConnectorSecretStore {
     }
 
 
-    private static Map<String, String> parse(String plain) {
+    private static ConnectionSecrets parse(String plain) {
         try {
             JsonNode root = JSON.readTree(plain);
             JsonNode values = root == null ? null : root.get(VALUES);
             if (root == null || root.path("v").asInt(0) != VERSION || values == null || !values.isObject()) {
-                throw new IllegalStateException("connector secrets have an unknown shape");
+                throw unknownShape();
             }
             Map<String, String> result = new LinkedHashMap<>();
             for (Map.Entry<String, JsonNode> entry : values.properties()) {
                 if (!entry.getValue().isString()) {
-                    throw new IllegalStateException("connector secrets have an unknown shape");
+                    throw unknownShape();
                 }
                 result.put(entry.getKey(), entry.getValue().asString());
             }
-            return result;
+            return new ConnectionSecrets(result, oauth(root.get(OAUTH)));
         } catch (JacksonException ex) {
             throw new IllegalStateException("connector secrets are not JSON");
         }
+    }
+
+
+    /** {@code oauth} 칸이다. 없으면 null 이다. PR1b 가 쓴 암호문은 이 칸이 없다. */
+    private static OAuthGrant oauth(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        JsonNode provider = node.get("provider");
+        JsonNode refresh = node.get("refresh_token");
+        JsonNode scopes = node.get("granted_scopes");
+        if (!node.isObject() || provider == null || !provider.isString() || provider.asString().isBlank()
+            || refresh == null || !refresh.isString() || refresh.asString().isBlank() || scopes == null || !scopes.isArray()) {
+            throw unknownShape();
+        }
+        List<String> granted = new ArrayList<>();
+        for (JsonNode scope : scopes) {
+            if (!scope.isString()) {
+                throw unknownShape();
+            }
+            granted.add(scope.asString());
+        }
+        return new OAuthGrant(provider.asString(), refresh.asString(), granted);
+    }
+
+
+    private static IllegalStateException unknownShape() {
+        return new IllegalStateException("connector secrets have an unknown shape");
     }
 
 

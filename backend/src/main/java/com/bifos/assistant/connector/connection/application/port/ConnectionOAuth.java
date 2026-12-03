@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * 연결의 등록, 확인, 해제가 단추 연결(OAuth)에 맡기는 일이다(ADR-20261120 / connector-oauth).
@@ -18,10 +19,23 @@ public interface ConnectionOAuth {
 
 
     /**
-     * 본 연결의 토큰 통로 주소다. Control Plane 이 실행 밖 호출 본문의 {@code oauth_token_url} 로 넣는다. 서명 비밀이나 중계 주소 설정이 없으면
-     * 빈 값이다.
+     * 실행 밖 호출 하나의 토큰 통로 주소({@code d} 표식, 5분)다. Control Plane 이 실행 밖 호출 본문의 {@code oauth_token_url} 로 넣는다. 서명 비밀이나
+     * 중계 주소 설정이 없으면 빈 값이다.
      */
     Optional<String> tokenUrl(long connectionId);
+
+
+    /**
+     * 값 받기 응답에 넣는 본 연결의 토큰 통로 주소({@code k} 표식)다. 이 연결의 값을 내준 것으로 적어, 통로가 그 뒤 잠깐만 토큰을 주게 한다
+     * (docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」).
+     */
+    Optional<String> runTokenUrl(long connectionId);
+
+
+    /**
+     * 그 연결의 토큰 갱신 잠금 안에서 일을 한다. 옮기기가 OAuth 파일의 refresh token 을 옮기는 동안 파일 갈래 갱신이 그 값을 바꾸지 않게 한다.
+     */
+    <T> T underRefreshLock(long connectionId, Supplier<T> work);
 
 
     /**

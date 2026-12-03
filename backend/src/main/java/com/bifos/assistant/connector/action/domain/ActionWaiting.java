@@ -21,6 +21,8 @@ import lombok.experimental.Accessors;
 @Accessors(fluent = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ActionWaiting {
+    /** 비서를 기다리는 이어 가기 단계다. 플러그인이 아니라 Control Plane 이 적는다(docs/features/connectors/purchase-flow/design.md 의 DECISION4). */
+    public static final String AGENT = "agent";
 
     /** 처음 멈춘 시각이다. 다시 멈춰도 바꾸지 않는다. 표식의 수명은 이 시각부터 센다. */
     @Column(name = "waiting_since")

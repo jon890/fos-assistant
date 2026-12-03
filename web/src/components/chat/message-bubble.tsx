@@ -145,7 +145,7 @@ function MessageBubbleRow({
     return (
       <li
         className={cn(
-          "group relative flex min-w-0 justify-end rounded-lg focus-visible:outline-none data-[highlight=true]:bg-muted",
+          "group relative flex min-w-0 justify-end rounded-lg focus-visible:outline-none data-[highlight=true]:bg-accent",
           // 맡김 질문은 말풍선 아래에 맡긴 줄을, steer 말풍선은 상태 글을 둔다. 오른쪽 정렬은 그대로다.
           (turn.delegatedTo || turn.steer || turn.reply || canReply) &&
             "flex-col items-end",
@@ -191,6 +191,7 @@ function MessageBubbleRow({
               <VersionSwitcher
                 slot={userVersion}
                 onChange={(index) => onVersionChange(userVersion.slotId, index)}
+                className="text-foreground-soft"
               />
             </div>
           ) : null}
@@ -241,7 +242,7 @@ function MessageBubbleRow({
       data-message-id={turn.id}
       agent={answerAgent}
       room={room}
-      className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring data-[highlight=true]:bg-muted"
+      className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring data-[highlight=true]:bg-accent"
       tabIndex={0}
       header={
         sentAt ? (

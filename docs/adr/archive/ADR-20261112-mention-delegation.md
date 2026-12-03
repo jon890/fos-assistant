@@ -1,4 +1,4 @@
-## ADR-20261112 / mention-delegation: 사용자가 `@` 로 고른 에이전트에게는 Control Plane 이 바로 맡기고, 그 주고받음을 대화 에이전트의 다음 turn 에 싣는다
+## ADR-20261112 / mention-delegation: 사용자가 `@` 로 고른 에이전트에게는 Control Plane 이 바로 맡기고, 그 주고받음을 대화 에이전트의 다음 turn 에 넣는다
 
 - **status**: `superseded`
 - Date: 2026-11-12

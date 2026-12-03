@@ -59,7 +59,7 @@ export function MemoryFilterBar({
             "rounded-full border px-3 py-1 text-sm transition-colors duration-fast ease-out outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             value === option.key
               ? "border-primary bg-primary text-primary-foreground"
-              : "border-border text-muted-foreground hover:bg-muted",
+              : "border-border text-muted-foreground hover:bg-accent",
           )}
         >
           {option.label}

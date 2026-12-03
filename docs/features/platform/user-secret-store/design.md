@@ -17,6 +17,16 @@
 - 옮기기 전에 다시 등록한 연결은 값이 바로 암호문 칸에서 나가고, `vault_stored` 가 참으로 남아 다음 옮기기 주기가 암호문을 원본으로 보고 남은 옛 보관 파일과 사본을 지운다. 옮기기는 다시 연결 필요 표시를 남기기 전에도 같은 잠금 안에서 암호문이 아직 없는지 확인한다
 - 값 표식, 값 받기, 실행 밖 호출의 값 찾기, 옮기기는 새 하위 기능 `connector.secret` 에 둔다. `connector.connection.application` 과 `connector.approval.application` 이 클래스 상한에 닿아 있었다([ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md)). 실행 밖 호출의 값은 대시보드 클라이언트가 `hermes.application.port.ConnectorRequestValuesSource` 로 바인딩마다 찾는다
 
+**PR2 구현 개정(2026-12-03).** 구현하며 아래를 정했다. 해당 절에도 적었다.
+
+- PR2 의 데이터 마이그레이션은 해제하지 않은 단추 연결만 다시 연다. 이미 옮긴 직접 입력 연결까지 열면 이번 주기에 쓸 것이 없어 그 바인딩이 모두 재시작 대기로 묶이고, PR2 에서 Hermes 쪽에 새로 지울 것은 OAuth 파일뿐이다
+- export 답에 `oauth`(`{provider, refresh_token, granted_scopes}` 나 `unreadable`)를 더했다. 보관 파일이 없어도(`none`) OAuth 파일이 있으면 준다. 암호문에 `oauth` 가 없는 단추 연결은 값은 그대로 두고 `oauth` 만 더해 쓴 뒤 대조하며 이번 주기에 쓴 것이라 "옮김" 으로 센다. 둘 다 없으면 대조 실패로 "다시 연결 필요" 다. 이 표시는 사용자가 단추로 다시 연결해야 풀린다
+- purge 는 `oauth_moved: true` 일 때만 OAuth 파일과 대기 OAuth 파일을 지운다. 옛 Control Plane 이 refresh token 을 옮기지 않은 채 부르면 파일을 남기려는 것이다. PR2 Control Plane 은 늘 보낸다
+- 단추 연결 하나의 옮기기(export 부터 끝까지)는 그 연결의 토큰 갱신 잠금 안에서 돈다. 파일 갈래 갱신이 그 사이 refresh token 을 바꾸면 암호문에 옛 값이 들어가고 새 값의 파일이 지워지기 때문이다
+- 새 Control Plane 도 흐름을 버릴 때 discard 는 부른다. 대기 파일이 없으면 대시보드는 GitHub access token 취소만 한다. 같은 연결의 흐름이 둘 돌면 대시보드의 대기 파일 409 대신 Control Plane 메모리가 마지막에 시작한 흐름만 연결을 쓰게 한다
+- 아직 암호문이 없는 단추 연결(PR1b 옮기기 전)의 실행 밖 호출과 다시 확인은 보관 파일 정의로 값을 읽어 값 받기를 거치지 않는다. 그 연결만 호출 직전에 `k` 를 연다. 칸 값만 옮긴 단추 연결은 `d` 를 쓰고 `d` 통로가 OAuth 파일로 갱신한다. 옮기기가 끝나면 생기지 않고 PR3 이 지운다
+- 서명 비밀을 새로 만들 때 Hermes 쪽 OAuth 파일과 정의를 다시 쓰지 않는다. 통로 주소는 값 받기와 실행 밖 호출이 요청마다 새로 만든다
+
 ## 요구사항 연결
 
 | ID | 해결 방법 |
@@ -217,9 +227,9 @@ Control Plane 도 아직 옮기지 못한 연결(암호문이 없고 `vault_stor
 Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대상이 있으면 10분마다 다시 돈다(스펙 DECISION19 의 "기동할 때마다" 를 넓힌 것이다). 대상은 해제하지 않았고, 칸이나 OAuth 를 선언한 플러그인의 연결 가운데 `vault_stored` 가 참이거나 암호문이 없는 것이다.
 연결마다 주인 행을 잠그고 아래를 한다. 한 연결의 실패는 다음 연결을 막지 않는다.
 
-1. 대시보드 `POST /api/connector-secrets/export` 에 `{vault, connector, profiles}` 를 보낸다. `profiles` 는 그 연결이 붙은 바인딩의 profile 이다. 대시보드는 보관 파일을 풀어 주고, 없으면 그 profile 들의 옛 `.env` 사본을 준다(스펙 DECISION20). 사본은 필수 칸이 모두 있어야 하고, profile 마다 값이 다르면 고르지 않고 `unreadable` 로 답한다. 답은 `{source: "vault" | "env" | "none" | "unreadable", values}` 다. 대시보드에 닿지 못하면 이 연결은 건너뛰고 다음 주기에 다시 한다
+1. 대시보드 `POST /api/connector-secrets/export` 에 `{vault, connector, profiles}` 를 보낸다. `profiles` 는 그 연결이 붙은 바인딩의 profile 이다. 대시보드는 보관 파일을 풀어 주고, 없으면 그 profile 들의 옛 `.env` 사본을 준다(스펙 DECISION20). 사본은 필수 칸이 모두 있어야 하고, profile 마다 값이 다르면 고르지 않고 `unreadable` 로 답한다. 답은 `{source: "vault" | "env" | "none" | "unreadable", values, oauth}` 다. `oauth` 는 단추 연결의 OAuth 파일에서 읽은 provider, refresh token, scope 이고, 파일이 없으면 빠지며 풀 수 없으면 `unreadable` 이다(PR2). 대시보드에 닿지 못하면 이 연결은 건너뛰고 다음 주기에 다시 한다
 2. 이미 암호문이 있으면 풀어 받은 값과 비교만 한다. `none` 인데 암호문이 있으면 앞 주기가 파일을 지운 뒤 멈춘 것이라 3 으로 간다. 암호문이 없으면 감싸 쓰고, 같은 트랜잭션 안에서 다시 읽어 풀어 받은 값과 같은지 본다. 다르면 되돌린다
-3. 커밋한 뒤 대시보드 `POST /api/connector-secrets/purge` 에 `{vault, connector, values_url, profiles}` 를 보낸다. 대시보드는 쓰기 전에 설정 백업을 남기고, 이 순서로 쓴다. 그 profile 들의 그 플러그인 stdio 바인딩을 새 실행기 정의로 바꾸고 이름 대응에 `credential: true` 를 쓴다. 그다음 `.env` 의 그 칸 줄을 지우고, 마지막에 보관 파일과 대기 파일을 지운다. 앞에서 멈추면 파일이 남고 다음 주기가 다시 한다. PR3 전까지 원격 바인딩의 사본은 두고, PR2 전까지 OAuth 파일도 둔다. 답은 profile 마다 정의를 바꿨는지(`restart_required`)다
+3. 커밋한 뒤 대시보드 `POST /api/connector-secrets/purge` 에 `{vault, connector, values_url, profiles}` 를 보낸다. 대시보드는 쓰기 전에 설정 백업을 남기고, 이 순서로 쓴다. 그 profile 들의 그 플러그인 stdio 바인딩을 새 실행기 정의로 바꾸고 이름 대응에 `credential: true` 를 쓴다. 그다음 `.env` 의 그 칸 줄을 지우고, 마지막에 보관 파일과 대기 파일을 지운다. 앞에서 멈추면 파일이 남고 다음 주기가 다시 한다. PR3 전까지 원격 바인딩의 사본은 두고, OAuth 파일과 대기 OAuth 파일은 본문에 `oauth_moved: true` 가 있을 때만 지운다(PR2 Control Plane 은 늘 보낸다). 답은 profile 마다 정의를 바꿨는지(`restart_required`)다
 4. 정의를 바꾼 바인딩은 지금 재설치와 같이 재시작 대기로 둔다. 같은 이름의 정의를 바꾸면 gateway 재시작 전까지 옛 연결이 남기 때문이다([설정 저장과 gateway 연결 확인](../../../../hermes/docs/hermes-contract.md#설정-저장과-gateway-연결-확인)). 그동안 판정이 그 바인딩의 호출을 지금처럼 "관리자의 반영을 기다리라" 로 막아, 옛 프로세스에 표식이 가지 않는다. 바인딩 어긋남 맞추기(`ConnectorBindingApplier`)는 재시작 대기인 바인딩을 다시 설치하지 않는 지금 규칙 그대로다. 암호문이 이번 주기 전에 이미 있었으면 앞 주기의 purge 가 정의를 바꾼 뒤 응답만 잃었을 수 있어, 답과 상관없이 그 profile 들을 모두 재시작 대기로 둔다. 대기로 둘 때 진행 중인 설치 시도를 버려, 대기 전에 보낸 설치와 확인의 응답이 늦게 와도 `READY` 로 대기를 지우지 못하게 한다
 5. purge 가 성공하면 주인 행을 잠근 채 바인딩을 다시 읽어, 1 뒤에 붙은 로컬 바인딩이 없을 때 `vault_stored` 를 거짓으로 바꾼다. 있으면 그 profile 까지 넣어 3 을 다시 한다. 실패하면 참으로 두어 다음 주기가 2 의 비교부터 다시 한다
 6. `none`(암호문도 없음), `unreadable`, 2 의 대조 실패면 연결을 `PENDING` 과 "다시 연결 필요" 로 두고 파일은 지우지 않는다(스펙 DECISION18). 판정이 `READY` 가 아닌 연결의 호출을 막으므로 남은 파일과 옛 정의로 값이 나가지 않는다. 다음 주기에 옮겨지면 표시를 지우고 `READY` 로 돌린다(스펙 DECISION19)
@@ -231,7 +241,7 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 
 옮기기와 등록이 겹치지 않는 것은 주인 행 잠금이 지킨다.
 
-**단계마다 다시 옮기기.** PR1 에서 다 옮긴 연결은 `vault_stored` 가 거짓이라 PR2 의 OAuth 파일과 PR3 의 원격 사본이 남아도 다시 뽑히지 않는다. 그래서 PR2 와 PR3 은 각자 데이터만 바꾸는 마이그레이션을 하나 두어, 해제하지 않은 모든 연결의 `vault_stored` 를 참으로 되돌린다. 옮기기는 그 연결들을 한 번 더 돌며, 이미 옮긴 값은 2 에서 비교만 하고 3 에서 그 단계의 파일과 사본을 지운다. purge 가 성공해야 다시 거짓이 되므로, 그 단계의 Hermes 쪽 값이 남은 연결은 다음 주기에 다시 뽑힌다. 단추 연결은 PR2 부터 2 의 대조에 `oauth` 칸이 들어가, OAuth 파일이 있는데 `oauth` 칸이 없으면 감싸 쓴다.
+**단계마다 다시 옮기기.** PR1 에서 다 옮긴 연결은 `vault_stored` 가 거짓이라 PR2 의 OAuth 파일과 PR3 의 원격 사본이 남아도 다시 뽑히지 않는다. 그래서 PR2 와 PR3 은 각자 데이터만 바꾸는 마이그레이션을 하나 두어, 그 단계에 Hermes 쪽 값이 남을 수 있는 연결의 `vault_stored` 를 참으로 되돌린다. PR2 는 해제하지 않은 단추 연결만 연다. 이미 옮긴 직접 입력 연결까지 열면 2 에서 쓸 것이 없어 4 가 그 바인딩을 모두 재시작 대기로 두기 때문이다. 옮기기는 그 연결들을 한 번 더 돌며, 이미 옮긴 값은 2 에서 비교만 하고 3 에서 그 단계의 파일과 사본을 지운다. purge 가 성공해야 다시 거짓이 되므로, 그 단계의 Hermes 쪽 값이 남은 연결은 다음 주기에 다시 뽑힌다. 단추 연결은 PR2 부터 2 의 대조에 `oauth` 칸이 들어가, 암호문에 `oauth` 칸이 없으면 export 의 `oauth` 를 더해 감싸 쓰고 이번 주기에 쓴 것으로 센다. 둘 다 없으면 대조 실패다. 단추 연결 하나의 옮기기는 그 연결의 토큰 갱신 잠금 안에서 돈다.
 
 ### 값 없이 도구 목록을 내지 못하는 플러그인
 
@@ -258,9 +268,11 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 | commit | 대시보드를 부르지 않는다. 연결 커밋과 같은 트랜잭션에서 `oauth` 칸을 쓴다 |
 | 갱신(`refresh`) | 본문에 `refresh_token` 을 더한다. 그 칸이 있으면 대시보드는 파일을 쓰지 않고, 그 값으로 제공자를 부르고, 바뀐 refresh token 을 응답에 담는다(바뀌지 않으면 받은 값). Control Plane 은 연결의 갱신 잠금과 주인 행 잠금 안에서 바뀐 값을 쓴다. 쓰기 전에 Control Plane 이 멈추면 GitHub 처럼 매번 바뀌는 제공자는 옛 refresh token 이 거절되어 "다시 연결 필요" 가 된다. 지금 대시보드가 파일 쓰기 전에 멈출 때와 같은 위험이고, 응답을 받은 즉시 쓰는 것으로 줄인다 |
 | 취소(`revoke`) | 본문에 `refresh_token` 을 더한다 |
-| begin, commit, discard, token-url | 새 Control Plane 은 부르지 않는다. 옛 Control Plane 이 부르면 지금처럼 대기 파일과 OAuth 파일을 쓴다. 이 배포 동안 남기고 PR3 이 지운다 |
+| begin, commit, token-url | 새 Control Plane 은 부르지 않는다. 옛 Control Plane 이 부르면(`values_in_request` 가 있는 begin 과 commit) 지금처럼 대기 파일과 OAuth 파일을 쓴다. 이 배포 동안 남기고 PR3 이 지운다 |
+| discard | 새 Control Plane 도 흐름을 버릴 때 부른다. 대기 파일이 없으면 GitHub access token 취소만 한다. 같은 연결의 흐름이 둘 돌면 Control Plane 메모리가 마지막에 시작한 흐름만 연결을 쓰게 한다 |
 | 토큰 통로 | `k` 표식의 access token 은 값 받기 경로가 그 연결의 표식을 받은 뒤 2분 안에만 준다. 없으면 409 다. 통로 주소는 값을 받은 자식 env 에 남지만, 플러그인은 도구를 부르는 동안 통로를 부르고 그 직전에 값 받기가 있다. 실행 밖 호출은 `k` 를 열지 않고, 요청마다 5분짜리 `d<연결 번호>.<만료 epoch 초>.<HMAC>` 표식 주소를 `oauth_token_url` 로 넣는다. 사건 감지처럼 주기로 도는 호출이 `k` 를 열어 두지 않게 하려는 것이다(스펙 DECISION1) |
-| 옮기기 | export 가 OAuth 파일의 refresh token 과 scope 를 함께 주고, 2 의 대조가 `oauth` 칸까지 본다. purge 가 OAuth 파일과 대기 파일을 지운다. PR1 에서 이미 옮긴 단추 연결도 다시 뽑히도록 PR2 의 데이터 마이그레이션이 대상을 다시 연다(위 "배포 때 옮기기" 의 "단계마다 다시 옮기기") |
+| 옮기기 | export 가 OAuth 파일의 refresh token 과 scope 를 `oauth` 로 함께 주고, 2 의 대조가 `oauth` 칸까지 본다. purge 가 `oauth_moved: true` 를 받아 OAuth 파일과 대기 파일을 지운다. PR1 에서 이미 옮긴 단추 연결도 다시 뽑히도록 PR2 의 데이터 마이그레이션이 해제하지 않은 단추 연결을 다시 연다(위 "배포 때 옮기기" 의 "단계마다 다시 옮기기") |
+| 옮기기 전 단추 연결 | 암호문에 `oauth` 가 없는 단추 연결은 이 배포 동안 지금처럼 OAuth 파일로 갱신한다. 암호문이 아예 없는 연결의 실행 밖 호출과 다시 확인은 값 받기를 거치지 않으므로 호출 직전에 `k` 를 연다. PR3 이 지운다 |
 | 대시보드 | 새 요청(본문에 `refresh_token` 이 있는 갱신과 취소, 대기 파일 없이 답하라는 `stateless: true` 교환)은 파일을 읽지도 쓰지도 않는다. 그 칸이 없는 옛 Control Plane 의 요청은 지금처럼 OAuth 파일과 대기 파일을 읽고 쓴다. 바뀐 refresh token 을 파일에 쓰는 것도 이 갈래에서 지금 그대로다. 옛 갈래는 PR2 배포 동안만 남기고 PR3 이 지운다(rule-66). 실행기의 옛 보관 파일 동작은 PR2 가 지운다 |
 
 제공자 표와 제공자 호출은 그대로 대시보드에 둔다([ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) 의 "Control Plane 은 서비스 주소를 모른다"). 바뀌는 것은 refresh token 의 자리뿐이다.
@@ -366,7 +378,8 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | --- | --- |
 | PR1a 배포 전 | 운영 목록의 로컬 플러그인마다 값 없이 도구 목록이 되는지 본다 |
 | PR1b 배포 뒤 | 옮기기 로그의 수(남음 0, 대조 실패 0)를 보고 gateway 를 재시작한다. 연결된 로컬 플러그인마다 도구 한 번 왕복 |
-| PR2 배포 뒤 | 단추 연결의 도구 한 번 왕복. Hermes 쪽에 OAuth 파일이 남지 않았는지 본다 |
+| PR2 배포 전 | 대시보드를 올리기 전에 PR1b 옮기기 로그의 남음 0 을 본다. 남은 연결의 옛 보관 파일 정의는 PR2 실행기가 띄우지 않는다 |
+| PR2 배포 뒤 | 옮기기 로그의 수(남음 0, 대조 실패 0)를 본다. 재시작 대기 바인딩이 남았으면 gateway 를 재시작한다. 단추 연결의 도구 한 번 왕복. Hermes 쪽에 OAuth 파일이 남지 않았는지 보고, 붙여 넣기로 바꾼 연결에 남은 OAuth 파일이 있으면 알린다 |
 | PR3 배포 뒤 | 대시보드의 보관 key 환경 변수 셋과 key 파일 마운트를 빼고 다시 띄운다. 로컬, 단추, 원격 도구 왕복 |
 
 ## 결정

@@ -24,6 +24,8 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -84,6 +86,7 @@ public class McpBrowserTabTools {
     private final BrowserPageActs acts;
     private final BrowserToolAccess access;
     private final BrowserLoginSignal loginSignal;
+    private final BrowserPurchaseGrant purchase;
 
 
     /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
@@ -181,7 +184,16 @@ public class McpBrowserTabTools {
                 "browser_page_read 로 화면을 다시 읽고 사람만 할 일은 사용자에게 넘긴다"));
         }
         try {
+            // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
+            Optional<PurchaseActOutcome> granted = purchase.act(caller, tabId, read, steps);
+            if (granted.isPresent()) {
+                return granted.get().refused() ? McpToolService.jsonFailure(granted.get().body(), ToolFailureText.alternative(
+                    String.valueOf(granted.get().body().get("status")), "승인한 상품 화면에서 승인한 옵션과 수량으로만 다시 부른다"))
+                    : McpToolService.success(JSON.writeValueAsString(granted.get().body()));
+            }
             return answer(requests.requestAct(caller.user(), caller.originExecution().id(), McpBrowserActPlan.request(read, tabId, steps)));
+        } catch (ApiException ex) {
+            return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld("하지 않았다") : unavailable();
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable();
