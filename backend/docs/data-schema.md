@@ -90,6 +90,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `hermes_session_binding` | `result_text` | 함. 옆 칸 `result_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `connector_action` | `args_json`, `result_text` | 함. 옆 칸은 각각 `args_key_id`, `result_key_id`. 금융은 암호화 필수 |
 | `connector_action_execution` | `execution_args_json`, `summary_json`, `scope_json` | 함. 세 칸이 같은 `content_key_id`를 사용하며 key가 없던 줄은 평문이다 |
+| `product_offer` | `snapshot` | 함. 옆 칸 `snapshot_key_id`. KEK 를 쓸 수 없으면 줄을 만들지 않아 평문 줄이 없다 |
 | `notification` | `title`, `body` | 아직 |
 | `follow_up` | `title` | 아직 |
 | `task` | `title`, `instruction` | 함. 옆 칸은 각각 `title_key_id`, `instruction_key_id`. 점검 작업의 지시문은 없어 옆 칸도 비어 있다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
@@ -1005,6 +1006,26 @@ action을 지우면 실행 내용도 지운다.
 연결·바인딩과 이전 UNKNOWN의 번호는 당시 이력 값이며 해당 행 삭제에 따라 실행 내용을 지우지 않는다.
 `supersedes_unknown_action_id`는 명시적 새 요청 경로를 구현하기 전까지 NULL로 둔다.
 근거는 [ADR-20261010 / financial-execution-guard](../../docs/adr/ADR-20261010-financial-execution-guard.md)다.
+
+### product_offer
+
+상품 고르기 카드 한 장이다. 모델의 카드 도구 호출을 정책 판정이 가로채, 대시보드 준비 경로로 그 도구를 한 번 부른 결과를 남긴다.
+카드는 승인 줄보다 먼저 생기고 승인 없이 끝나거나(취소, 30분) 승인 줄 하나를 낳아 수명이 승인 줄과 달라 따로 둔다.
+흐름과 결정은 [구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) 의 "PR3 상품 고르기 카드" 가 갖는다.
+
+| 컬럼 | 타입과 제약 |
+| --- | --- |
+| `public_id` | BINARY(16) NOT NULL UNIQUE, 화면과 API 의 카드 번호 |
+| `user_id`, `conversation_id`, `origin_execution_id` | BIGINT NOT NULL, FK 없음. 카드 도구를 부른 실행과 그 대화, 주인 |
+| `connector_id`, `binding_id` | 그 호출의 플러그인과 바인딩. 고를 때 이 바인딩으로 주문서 준비를 부른다 |
+| `dedupe_key` | VARCHAR(64) NOT NULL UNIQUE. 같은 도구 호출의 다시 오기를 한 카드로 묶는다. 승인 줄의 `dedupe_key` 와 같은 식이다 |
+| `snapshot`, `snapshot_key_id` | MEDIUMTEXT, BIGINT NOT NULL. 플러그인이 낸 카드 원문 JSON 의 암호문과 그 key. 지난 구매가가 있어 늘 암호화하고, 암호화가 꺼져 있으면 카드를 만들지 않는다. AAD 는 `product_offer:<id>:column:snapshot:user:<주인>` |
+| `status` | `OPEN`, `CHOSEN`, `CANCELLED`, `EXPIRED`. 줄을 잠그고 `OPEN` 에서 한 번만 바뀐다. 수명이 지난 `OPEN` 은 읽을 때 `EXPIRED` 로 보이고, 고르기가 오면 `EXPIRED` 로 적는다. 준비가 승인 카드를 열지 못하면 `CHOSEN` 을 `OPEN` 으로 되돌린다 |
+| `expires_at` | 만든 때부터 30분 |
+| `choice` | VARCHAR(4096) NULL. 고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 원문으로 다시 계산한 예상 합계(`total_krw`), 고르기 시도 표식(`attempt`) JSON. 준비 HTTP 뒤에는 적힌 시도가 자기 것일 때만 승인 줄을 적거나 카드를 되돌린다. 고른 뒤 승인 줄을 적기 전에 끊긴 카드는 다시 고르기가 적어 둔 값과 시도로 이어 연다 |
+| `action_id` | BIGINT NULL, FK 없음. 고른 뒤 열린 승인 줄(`connector_action.id`). 하나뿐이다 |
+
+사용자 정리와 대화 정리가 줄째 지운다(`ProductOfferPurge`). 승인 줄은 카드를 가리키지 않는다.
 
 ## 사용자 브라우저 표
 
