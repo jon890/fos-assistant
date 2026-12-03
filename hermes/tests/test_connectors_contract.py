@@ -36,6 +36,9 @@ ENGLISH_LEAD_RE = re.compile(r"([A-Za-z0-9 ,'()/-]+)\.(\s|$)")
 # 토스증권은 설명을 바꾸면 manifest SHA 가 바뀌어 열린 금융 승인이 무효가 되고, Gmail 과 네이버 블로그는 설명이 모델 지시문이라
 # 따로 동작을 확인해야 한다.
 ENGLISH_LEAD_EXEMPT = frozenset({"gmail", "naver-blog", "tossinvest"})
+# 대표 설명은 할 수 있는 일과 승인 범위를 쓴다. 사이트 로그인 안내는 대화 안 로그인 카드가 맡으므로 로그인 절차나
+# 로그인한 브라우저를 전제로 하는 낱말을 쓰지 않는다(docs/features/connectors/connector-tiers/design.md 의 DECISION6).
+DESCRIPTION_BANNED_WORDS = ("로그인", "내 브라우저")
 
 
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
@@ -146,6 +149,18 @@ def tool_search_problems(name: str, tools: dict) -> list[str]:
     return problems
 
 
+def description_problems(declared: dict) -> list[str]:
+    """대표 설명(`description`)이 로그인 문구를 담으면 위반이다."""
+    description = str(declared.get("description", ""))
+    return ["대표 설명에 %r 가 있다. 로그인 안내는 대화 안 로그인 카드가 맡는다" % word
+            for word in DESCRIPTION_BANNED_WORDS if word in description]
+
+
+def repo_manifests(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
+    """저장소 플러그인의 `assistant.json` 이다. `connector_dirs` 가 빼는 서비스 전용 모듈(커리어)의 선언도 든다."""
+    return sorted([*connectors.glob("*/assistant.json"), *connectors.glob("*/plugin/assistant.json")])
+
+
 def cross_connector_problems(roots: list[pathlib.Path]) -> list[str]:
     """플러그인 사이의 위반이다. 도구 검색이 서버 이름 없이 걸리므로 같은 도구 이름이 두 플러그인에 있으면 안 된다."""
     owners: dict[str, list[str]] = {}
@@ -179,6 +194,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
         problems.append("이름 불일치: 디렉터리 %r, id %r, plugin name %r" % (name, declared.get("id"), plugin.get("name")))
     if declared.get("schema") != 2:
         problems.append("schema 가 2 가 아니다: %r" % declared.get("schema"))
+    problems.extend(description_problems(declared))
 
     # 이 저장소의 플러그인은 카드의 아이콘과 링크를 갖춘다(ADR-20261008 connector-card).
     # manifest 검증은 틀린 칸을 예외 없이 None 으로 버리므로, 선언했는데 None 이면 여기서 위반으로 센다.
@@ -322,6 +338,14 @@ class ConnectorsContractTest(base.ConnectorGateCase):
             with self.subTest(connector=root.name):
                 self.assertEqual(check_connector(root, REPO, self.plugin._load_connector), [])
 
+    def test_descriptions_do_not_assume_login(self):
+        """커리어처럼 `connector_dirs` 밖의 저장소 플러그인도 대표 설명에 로그인 문구를 쓰지 않는다."""
+        manifests = repo_manifests()
+        self.assertIn(CONNECTORS / "career/plugin/assistant.json", manifests)
+        for path in manifests:
+            with self.subTest(manifest=str(path.relative_to(REPO))):
+                self.assertEqual(description_problems(read_json(path)), [])
+
     def test_tool_names_do_not_repeat_across_connectors(self):
         self.assertEqual(cross_connector_problems(connector_dirs()), [])
 
@@ -464,6 +488,12 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         self.assert_reported(gmail, "operator_env 가 비어 있지 않다")
         self.assert_reported(self.broken_copy(self.edit_declaration(
             lambda v: v.update(operator_secrets=["GMAIL_API_SECRET"]))), "operator_secrets")
+
+    def test_description_with_login_words_is_reported(self):
+        for description in ("「내 브라우저」 에 로그인해 둔 계정으로 메일을 읽습니다.", "로그인한 계정의 메일을 읽습니다."):
+            with self.subTest(description=description):
+                problems = self.broken_copy(self.edit_declaration(lambda v: v.update(description=description)))
+                self.assert_reported(problems, "대표 설명에")
 
     def test_tool_without_english_lead_is_reported(self):
         """새 플러그인의 설명이 영어 요지로 시작하지 않거나 도구 이름의 낱말이 없으면 위반이다."""
