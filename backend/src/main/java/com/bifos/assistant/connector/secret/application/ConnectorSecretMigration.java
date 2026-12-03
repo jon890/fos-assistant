@@ -22,10 +22,13 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.
 import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Source;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -47,6 +50,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>단추 연결은 refresh token 도 OAuth 파일에서 암호문의 {@code oauth} 칸으로 옮긴다(설계 「PR2 단추 연결」). 옮기는 동안 그 연결의 토큰 갱신
  * 잠금을 쥐어 파일 갈래 갱신이 값을 바꾸지 않게 한다.
+ *
+ * <p>칸 있는 원격 플러그인 연결은 {@link ConnectorRemoteMigration} 이 마지막 목록을 먼저 쓰고 원격 바인딩을 중계 정의로 바꾼다. 사본으로 붙어
+ * 암호문은 있고 {@code vault_stored} 가 거짓인 원격 연결도 마지막 목록이 비었으면 다시 뽑는다(설계 「배포 때 옮기기」). 기동 때는 대상이 없어도 수를
+ * 남겨 운영이 남은 대상 0 을 확인하게 한다.
  */
 @Slf4j
 @Component
@@ -56,6 +63,7 @@ public class ConnectorSecretMigration {
     private final ConnectorBindingService bindingService;
     private final ConnectorSecretStore secrets;
     private final ConnectorBindingInstalls installs;
+    private final ConnectorRemoteMigration remote;
     private final HermesConnectorSecretsClient dashboard;
     private final HermesConnectorClient connector;
     private final ConnectionOAuth oauth;
@@ -93,6 +101,7 @@ public class ConnectorSecretMigration {
         ConnectorBindingService bindingService,
         ConnectorSecretStore secrets,
         ConnectorBindingInstalls installs,
+        ConnectorRemoteMigration remote,
         HermesConnectorSecretsClient dashboard,
         HermesConnectorClient connector,
         ConnectionOAuth oauth,
@@ -103,6 +112,7 @@ public class ConnectorSecretMigration {
         this.bindingService = bindingService;
         this.secrets = secrets;
         this.installs = installs;
+        this.remote = remote;
         this.dashboard = dashboard;
         this.connector = connector;
         this.oauth = oauth;
@@ -111,14 +121,26 @@ public class ConnectorSecretMigration {
     }
 
 
+    /** 기동 뒤 한 번 돈다. 대상이 없어도 수를 남긴다. 운영이 이 줄로 남은 대상 0 을 확인한다. */
     @EventListener(ApplicationReadyEvent.class)
+    public void runAtStartup() {
+        run(true);
+    }
+
+
+    /** 예약 주기다. 대상이 있을 때만 수를 남긴다. */
     @Scheduled(cron = "${assistant.connector.secrets.migrate-cron}")
     public void runScheduled() {
+        run(false);
+    }
+
+
+    private void run(boolean alwaysLog) {
         if (!running.compareAndSet(false, true)) {
             return;
         }
         try {
-            runOnce();
+            runOnce(alwaysLog);
         } catch (RuntimeException ex) {
             log.warn("연결 값 옮기기 주기를 끝내지 못했다: {}", ex.getClass().getSimpleName());
         } finally {
@@ -129,26 +151,57 @@ public class ConnectorSecretMigration {
 
     /** 한 주기를 돈다. 대상이 없으면 로그를 남기지 않는다. */
     public SecretMigrationCounts runOnce() {
-        List<Long> candidates = transactions.execute(status -> connections.findMigrationCandidates(ConnectionStatus.DISCONNECTED));
-        if (candidates == null || candidates.isEmpty()) {
-            return new SecretMigrationCounts(0, 0, 0, 0, 0, 0, 0);
+        return runOnce(false);
+    }
+
+
+    /**
+     * 한 주기를 돈다. 후보는 지금 후보 조회(Hermes 쪽 값이 남았거나 암호문 없음)와 마지막 목록이 빈 연결 조회를 합친 것이다. 뒤 조회는 로컬 연결도
+     * 담아 카탈로그가 칸 있는 원격으로 내는 플러그인만 대상으로 고른다. 카탈로그에 없는 연결은 앞 조회에서 온 것만 "카탈로그 없음" 으로 센다. 뒤 조회만
+     * 의 연결은 원격인지 알 수 없어 세지 않는다.
+     *
+     * @param alwaysLog 참이면 대상이 없어도 수를 남긴다
+     */
+    SecretMigrationCounts runOnce(boolean alwaysLog) {
+        List<Long> stored = transactions.execute(status -> connections.findMigrationCandidates(ConnectionStatus.DISCONNECTED));
+        List<Long> unrelayed = transactions.execute(status -> connections.findRelayCandidates(ConnectionStatus.DISCONNECTED));
+        Set<Long> first = stored == null ? Set.of() : new LinkedHashSet<>(stored);
+        Set<Long> candidates = new TreeSet<>(first);
+        if (unrelayed != null) {
+            candidates.addAll(unrelayed);
+        }
+        if (candidates.isEmpty()) {
+            return report(new SecretMigrationCounts(0, 0, 0, 0, 0, 0, 0, 0), alwaysLog, false);
         }
         final Map<String, ConnectorManifest> manifests;
         try {
             manifests = ConnectorManifests.read(connector).stream()
-                .collect(Collectors.toMap(ConnectorManifest::id, Function.identity(), (first, second) -> first));
+                .collect(Collectors.toMap(ConnectorManifest::id, Function.identity(), (left, right) -> left));
         } catch (RuntimeException ex) {
             log.warn("연결 값 옮기기: 카탈로그를 읽지 못해 건너뛴다: {}", ex.getClass().getSimpleName());
-            return new SecretMigrationCounts(0, 0, 0, candidates.size(), candidates.size(), 0, 0);
+            // 뒤 조회만의 연결은 대상인지 알 수 없어 앞 조회의 수만 남은 대상으로 세고, 후보 모두를 건너뜀으로 센다. 남음이 0 이어도
+            // 대상을 세지 못한 주기라 줄에 그 표시를 넣는다. 운영이 이 줄을 남은 대상 0 으로 읽지 않게 하려는 것이다.
+            return report(new SecretMigrationCounts(0, 0, 0, first.size(), candidates.size(), 0, 0, 0), true, true);
         }
         int[] counts = new int[Outcome.values().length];
         int[] files = new int[2];
         int targets = 0;
+        int catalogMissing = 0;
         for (Long id : candidates) {
             Optional<ConnectorConnection> found = transactions.execute(status -> connections.findById(id));
-            ConnectorManifest manifest = found.map(connection -> manifests.get(connection.connectorId())).orElse(null);
-            // 칸 없는 플러그인도 대상이다. 보관 파일 정의는 PR2 실행기가 띄우지 않아 중계 정의로 바꿔야 한다.
+            if (found == null || found.isEmpty()) {
+                continue;
+            }
+            ConnectorManifest manifest = manifests.get(found.get().connectorId());
+            boolean storedCandidate = first.contains(id);
             if (manifest == null) {
+                // 카탈로그에서 빠진 플러그인이다. Hermes 쪽 값이 남았을 수 있어 PR3c 앞 확인에서 빠지지 않게 따로 센다.
+                catalogMissing += storedCandidate ? 1 : 0;
+                continue;
+            }
+            // 칸 없는 플러그인도 대상이다. 보관 파일 정의는 PR2 실행기가 띄우지 않아 중계 정의로 바꿔야 한다.
+            // 마지막 목록만 빈 연결은 칸 있는 원격 플러그인일 때만 대상이다. 로컬과 칸 없는 원격은 중계로 바꾸지 않는다.
+            if (!storedCandidate && !manifest.relayed()) {
                 continue;
             }
             targets++;
@@ -160,14 +213,26 @@ public class ConnectorSecretMigration {
                     : migrate(connection, manifest, files);
             counts[outcome.ordinal()]++;
         }
-        if (targets == 0) {
-            return new SecretMigrationCounts(0, 0, 0, 0, 0, 0, 0);
-        }
         int done = counts[Outcome.MOVED.ordinal()] + counts[Outcome.ALREADY.ordinal()];
-        SecretMigrationCounts result = new SecretMigrationCounts(counts[Outcome.MOVED.ordinal()], counts[Outcome.ALREADY.ordinal()], counts[Outcome.MISMATCH.ordinal()],
-            targets - done, counts[Outcome.SKIPPED.ordinal()], files[0], files[1]);
-        log.info("연결 값 옮기기: 옮김 {}, 이미 옮김 {}, 대조 실패 {}, 남음 {}, 건너뜀 {}, 지운 파일 {}, 정의 바꿈 {}",
-            result.moved(), result.already(), result.mismatch(), result.remaining(), result.skipped(), result.purged(), result.redefined());
+        return report(new SecretMigrationCounts(counts[Outcome.MOVED.ordinal()], counts[Outcome.ALREADY.ordinal()],
+            counts[Outcome.MISMATCH.ordinal()], targets - done, counts[Outcome.SKIPPED.ordinal()], catalogMissing, files[0], files[1]),
+            alwaysLog, false);
+    }
+
+
+    /**
+     * 수를 남긴다. 대상도 카탈로그 없음도 없으면 {@code alwaysLog} 일 때만 남긴다. 플러그인 id 와 값은 쓰지 않는다.
+     *
+     * @param catalogUnreadable 카탈로그를 읽지 못해 대상을 세지 못했다. 줄 끝에 그 표시를 붙인다
+     */
+    private static SecretMigrationCounts report(SecretMigrationCounts result, boolean alwaysLog, boolean catalogUnreadable) {
+        boolean empty = result.moved() + result.already() + result.remaining() + result.catalogMissing() == 0;
+        if (empty && !alwaysLog) {
+            return result;
+        }
+        log.info("연결 값 옮기기: 옮김 {}, 이미 옮김 {}, 대조 실패 {}, 남음 {}, 건너뜀 {}, 카탈로그 없음 {}, 지운 파일 {}, 정의 바꿈 {}{}",
+            result.moved(), result.already(), result.mismatch(), result.remaining(), result.skipped(), result.catalogMissing(),
+            result.purged(), result.redefined(), catalogUnreadable ? ", 카탈로그 못 읽음" : "");
         if (result.redefined() > 0) {
             log.warn("연결 값 옮기기가 바인딩 정의를 바꿨다. gateway 재시작이 필요하다");
         }
@@ -210,6 +275,10 @@ public class ConnectorSecretMigration {
         // 옮기는 사이 붙은 바인딩은 처음 목록에 없어 보관 파일 방식으로 설치됐다. 완료 전에 다시 읽어 그 profile 까지 정의를 바꾼다.
         // 암호문이 이미 있었으면 앞 주기의 purge 가 정의를 바꾼 뒤 응답만 잃었을 수 있다. 그 답은 믿지 않고 모두 재시작 대기로 둔다.
         boolean uncertain = sealed.get() == Outcome.ALREADY;
+        // 칸 있는 원격 연결은 중계가 답할 마지막 목록을 먼저 쓴다. 받지 못하면 옛 정의와 사본으로 둔 채 다음 주기에 다시 한다.
+        if (manifest.relayed() && !remote.prepare(connection.id(), connection.userId(), manifest)) {
+            return Outcome.SKIPPED;
+        }
         List<String> covered = profiles;
         for (int round = 0; round < PURGE_ROUNDS; round++) {
             if (!purge(connection, manifest, covered, files, uncertain)) {
@@ -286,8 +355,8 @@ public class ConnectorSecretMigration {
 
 
     /**
-     * 대시보드에 Hermes 쪽 값을 지우게 한다. 로컬 플러그인은 정의를 중계 정의로 바꾸고 보관 파일과 사본을 지운다. 원격 플러그인은 보관 파일만
-     * 지운다. 원격 사본은 PR3 이 중계로 바꿀 때까지 둔다.
+     * 대시보드에 Hermes 쪽 값을 지우게 한다. 로컬 플러그인은 정의를 값 받기 정의로, 칸 있는 원격 플러그인은 원격 바인딩을 중계 정의로 바꾸고 보관
+     * 파일과 사본을 지운다. 그 밖의 원격 플러그인(칸 없음, 카탈로그가 원격 선언을 내지 않음)은 중계로 바꾸지 않고 보관 파일만 지운다.
      *
      * @param uncertain 앞 주기가 이미 정의를 바꿨을 수 있다. 참이면 답의 {@code restart_required} 와 상관없이 모든 profile 을 재시작
      * 대기로 둔다. 바꾼 정의를 이미 바꾼 것으로 답하는 재시도가 재시작 대기를 빠뜨리지 않게 하려는 것이다
@@ -295,18 +364,22 @@ public class ConnectorSecretMigration {
      */
     private boolean purge(ConnectorConnection connection, ConnectorManifest manifest, List<String> profiles, int[] files, boolean uncertain) {
         try {
-            if (manifest.remote()) {
+            if (manifest.remote() && !manifest.relayed()) {
                 files[0] += connector.deleteVault(connection.vault()) ? 1 : 0;
-                // 칸 있는 원격 연결의 .env 사본은 중계로 바꾸는 다음 단계가 지운다. 그때까지 옮기기 대상으로 남긴다(설계 「PR3 원격 중계」).
-                return !manifest.relayed();
+                return true;
             }
-            Optional<String> url = installs.valuesUrl();
-            if (url.isEmpty()) {
-                log.warn("연결 값 옮기기: 값 받기 주소 설정이 없어 {} 의 정의를 바꾸지 않는다", manifest.id());
-                return false;
+            final List<Purged> purged;
+            if (manifest.relayed()) {
+                purged = remote.purge(connection, manifest, profiles);
+            } else {
+                Optional<String> url = installs.valuesUrl();
+                if (url.isEmpty()) {
+                    log.warn("연결 값 옮기기: 값 받기 주소 설정이 없어 {} 의 정의를 바꾸지 않는다", manifest.id());
+                    return false;
+                }
+                // refresh token 은 이미 암호문에 있다(단추 연결이면 seal 이 넣었다). 남은 OAuth 파일도 함께 지운다.
+                purged = dashboard.purge(connection.vault(), manifest.id(), url.get(), profiles, true);
             }
-            // refresh token 은 이미 암호문에 있다(단추 연결이면 seal 이 넣었다). 남은 OAuth 파일도 함께 지운다.
-            List<Purged> purged = dashboard.purge(connection.vault(), manifest.id(), url.get(), profiles, true);
             files[0]++;
             List<String> restart = uncertain ? profiles : purged.stream().filter(Purged::restartRequired).map(Purged::profile).toList();
             files[1] += restart.size();
@@ -348,7 +421,8 @@ public class ConnectorSecretMigration {
      * 지우기까지 마쳤다. 옮기기가 둔 "다시 연결 필요" 였으면 표시를 지우고 쓸 수 있는 연결로 돌린다(스펙 DECISION19).
      *
      * <p>주인 행을 잠근 채 바인딩을 다시 읽는다. 바인딩 붙이기도 같은 잠금을 쓰므로, 여기서 완료한 뒤 붙는 바인딩은 값 받기 방식으로 설치된다.
-     * 로컬 플러그인에 정의를 바꾸지 않은 profile 이 생겼으면 완료하지 않는다. 원격 플러그인은 설치 때 값을 사본으로 받아 두므로 다시 볼 것이 없다.
+     * 로컬이나 칸 있는 원격 플러그인에 정의를 바꾸지 않은 profile 이 생겼으면 완료하지 않는다. 마지막 목록을 쓰기 전에 붙은 원격 바인딩은 값
+     * 사본으로 설치됐기 때문이다. 그 밖의 원격 플러그인은 중계로 바꾸지 않아 다시 볼 것이 없다.
      *
      * @param purged 정의를 바꾼 profile
      * @return 완료했거나 그 사이 해제됐으면 빈 목록, 아니면 정의를 다시 바꿀 지금의 profile 전체
@@ -360,7 +434,7 @@ public class ConnectorSecretMigration {
         if (found.isEmpty()) {
             return List.of();
         }
-        if (!manifest.remote()) {
+        if (!manifest.remote() || manifest.relayed()) {
             List<String> current = profiles(connectionId);
             if (!purged.containsAll(current)) {
                 return current;
