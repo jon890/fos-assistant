@@ -15,6 +15,7 @@ public record AgentMemoryGrants(Set<String> collections) {
      */
     public static final String KNOWLEDGE = "knowledge";
 
+
     public AgentMemoryGrants {
         collections = Set.copyOf(collections);
     }

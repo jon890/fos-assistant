@@ -224,7 +224,7 @@ class McpToolServiceTest {
             mock(AgentRepository.class),
             mock(AgentConnectorBindings.class),
             mock(McpFollowUpTools.class),
-                mock(McpToolCatalog.class),
+            mock(McpToolCatalog.class),
             mock(KnowledgeLinks.class, invocation -> ""),
             Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
     }
