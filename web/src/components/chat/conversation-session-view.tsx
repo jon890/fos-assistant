@@ -87,6 +87,7 @@ export function ConversationSessionView({
   // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
+  const assistantName = assistantNameOf(agents);
   // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69). 대화 줄은 기다리지 않는다.
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
@@ -148,13 +149,7 @@ export function ConversationSessionView({
             progress={todo.progress}
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
-            {...(room
-              ? {
-                  room,
-                  status: todo.status,
-                  assistantName: assistantNameOf(agents),
-                }
-              : {})}
+            {...(room ? { room, status: todo.status, assistantName } : {})}
           />
         )}
         {room ? (
@@ -204,9 +199,7 @@ export function ConversationSessionView({
             }
             // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
             skillCommandChips={skillCommandsEnabled}
-            assistantName={
-              currentAgent?.primary === true ? assistantNameOf(agents) : null
-            }
+            assistantName={currentAgent?.primary ? assistantName : null}
             selectedVersions={selectedVersions}
             onVersionChange={changeVersion}
             onRegenerate={
