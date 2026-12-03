@@ -1,10 +1,10 @@
-## ADR-20261203 / needs-wiki: needs 문서는 모델이 쓰는 유일한 문서이고, 고치기는 새 문서의 대체로 받으며, 모든 에이전트가 받는다
+## ADR-20261203 / personal-knowledge: needs 문서는 모델이 쓰는 유일한 문서이고, 고치기는 새 문서의 대체로 받으며, 모든 에이전트가 받는다
 
 - **status**: `accepted`
 - Date: 2026-12-03
 - **decision-type**: `domain-policy`
 - **areas**: `memory`, `security`
-- **현재 규칙의 원본**: [사용자 needs wiki 스펙](../features/proactive/user-needs/spec.md) 의 DECISION2, DECISION4, DECISION5, DECISION12, DECISION25 와 [설계](../features/proactive/user-needs/design.md) 의 "needs collection", "모델이 needs 문서를 쓰는 길", "고치기 제안과 대체". 구현한 뒤에는 [기억](../features/memory/memory/README.md) 의 "에이전트가 기억을 남기는 길"
+- **현재 규칙의 원본**: [사용자 needs wiki 스펙](../features/proactive/personal-knowledge/spec.md) 의 DECISION2, DECISION4, DECISION5, DECISION12, DECISION25 와 [설계](../features/proactive/personal-knowledge/design.md) 의 "needs collection", "모델이 needs 문서를 쓰는 길", "고치기 제안과 대체". 구현한 뒤에는 [기억](../features/memory/memory/README.md) 의 "에이전트가 기억을 남기는 길"
 - [ADR-057](ADR-057-문서는-사람이-화면에서-직접-쓰고-고친다.md) 의 "에이전트가 문서를 쓰는 길은 두지 않는다" 를 `needs` collection 에 한해 개정하고, [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 의 사용자가 직접 말한 사실의 예외를 needs 문서에 넓힌다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 와 [ADR-20261008 / agent-memory-grants-admin](ADR-20261008-agent-memory-grants-admin.md) 에 `needs` 예외를 둔다. 아직 구현하지 않았다.
 
 ### 결정

@@ -1,7 +1,7 @@
 # 사용자 needs wiki 기술 설계
 
 스펙은 [`spec.md`](spec.md)(확인 2026-12-03)다. 아직 구현하지 않았다.
-needs 문서를 모델이 쓰는 길과 모든 에이전트가 받는 결정은 [ADR-20261203 / needs-wiki](../../../adr/ADR-20261203-needs-wiki.md) 가, 무인 살펴보기의 하루 상한과 조용한 시간, 대화 중 미루기는 [ADR-20261203 / unattended-check-pacing](../../../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md) 가 갖는다.
+needs 문서를 모델이 쓰는 길과 모든 에이전트가 받는 결정은 [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md) 가, 무인 살펴보기의 하루 상한과 조용한 시간, 대화 중 미루기는 [ADR-20261203 / unattended-check-pacing](../../../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md) 가 갖는다.
 
 ## 요구사항 연결
 
@@ -222,7 +222,7 @@ needs 문서 본문은 다른 문서를 key 로 가리키지만 모델은 번호
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 모델이 needs 문서를 쓰는 길, 대체로 받는 고치기, 모든 에이전트가 받기 | domain-policy | [ADR-20261203 / needs-wiki](../../../adr/ADR-20261203-needs-wiki.md) | 이 설계, 구현 뒤 기억 README |
+| 모델이 needs 문서를 쓰는 길, 대체로 받는 고치기, 모든 에이전트가 받기 | domain-policy | [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md) | 이 설계, 구현 뒤 기억 README |
 | 무인 살펴보기의 하루 3번, 조용한 시간의 브리핑 보류, 대화 중 미루기 | domain-policy | [ADR-20261203 / unattended-check-pacing](../../../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md) | 이 설계, 구현 뒤 먼저 살펴보기 README |
 
 | ID | 결정 | 답 | 누가 | 근거 |

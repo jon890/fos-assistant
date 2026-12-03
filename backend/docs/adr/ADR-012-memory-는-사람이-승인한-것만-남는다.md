@@ -1,7 +1,7 @@
 ## ADR-012: Memory 는 사람이 승인한 것만 남는다
 
 - **status**: `accepted`
-- **개정(2026-12-03, 사용자 결정)**: 사용자가 직접 말한 사실을 바로 저장하는 예외를 `needs` collection 의 문서에도 넓힌다. 짐작한 needs 는 제안으로 남는다. 결정은 [ADR-20261203 / needs-wiki](../../../docs/adr/ADR-20261203-needs-wiki.md) 가 갖는다(아직 구현하지 않았다)
+- **개정(2026-12-03, 사용자 결정)**: 사용자가 직접 말한 사실을 바로 저장하는 예외를 `needs` collection 의 문서에도 넓힌다. 짐작한 needs 는 제안으로 남는다. 결정은 [ADR-20261203 / personal-knowledge](../../../docs/adr/ADR-20261203-personal-knowledge.md) 가 갖는다(아직 구현하지 않았다)
 - **결정**: Memory 항목은 에이전트가 제안하고 사람이 받아들여야 저장된다.
   범위가 `USER` 든 `GROUP` 이든 같다. 에이전트가 스스로 쓰는 경로를 두지 않는다.
   범위는 `USER` 와 `GROUP` 둘뿐이고, 어느 쪽인지 정하지 않으면 등록이 거절된다.
