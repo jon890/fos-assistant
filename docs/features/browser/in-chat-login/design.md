@@ -482,9 +482,9 @@ PR6 은 로그인 카드의 앱 승인 단계만 바꾼다. 문자 인증번호 
 
 | 칸 | 뜻 |
 | --- | --- |
-| `login_method` | `VARCHAR(1000) NULL` 의 JSON. `{"kind": "PROVIDER", "label": "카카오로 로그인", "name": "카카오", "options": ["카카오로 로그인", "네이버로 로그인"]}` 이나 `{"kind": "SITE"}`. 비면 방식을 모른다 |
+| `login_method` | `VARCHAR(1000) NULL` 의 JSON. `{"kind": "PROVIDER", "label": "카카오로 로그인", "name": "카카오", "options": [{"name": "카카오", "label": "카카오로 로그인"}, {"name": "네이버", "label": "네이버로 로그인"}]}` 이나 `{"kind": "SITE"}`. 비면 방식을 모른다 |
 
-- `label` 은 고른 단추의 글이다. 다시 로그인은 같은 글의 단추를 찾는다(스펙 REQ21 의 "같은 글자의 단추"). `options` 는 고를 때 화면에 있던 다른 간편 로그인 단추의 글이고, 목록에서 방식을 바꿀 때 고를 거리다
+- `label` 은 고른 단추의 글이다. 다시 로그인은 같은 글의 단추를 찾는다(스펙 REQ21 의 "같은 글자의 단추"). `options` 는 고를 때 화면에 있던 간편 로그인 단추(고른 것이 맨 앞, 최대 5개)의 이름과 글이고, 목록에서 방식을 바꿀 때 고를 거리다. 이름을 함께 두어 방식을 바꾼 뒤에도 카드가 "네이버로" 를 보인다
 - 지우기(`DELETE`)는 값과 함께 `login_method` 도 비운다. 그래서 지운 줄은 방식이 무엇이었든 `deleted` 로 가고 목록에서 사라진다(스펙 REQ9). 방식만 지우는 것은 아래 `PATCH` 다
 - 값 칸은 그대로다. 줄이 없던 사이트에 방식을 기록하면 값 없이(`username_sealed`, `password_sealed`, `content_key_id` 가 비고) `login_method` 만 있는 줄을 만든다(스펙 DECISION59). 지금 "값이 빈 줄" 은 지운 줄이라, 목록은 값이 있거나 `login_method` 가 있는 줄을 `items` 로, 둘 다 빈 줄을 `deleted` 로 나눈다
 - 지금 90일 정리(`SavedLogins.prune`)는 값이 없고 스위치가 켜져 있고 기록이 빈 줄을 지운다. 여기에 `login_method` 가 빈 줄이라는 조건을 더해 방식만 있는 줄이 쓰이지 않는 사이에 사라지지 않게 한다
@@ -497,7 +497,7 @@ PR6 은 로그인 카드의 앱 승인 단계만 바꾼다. 문자 인증번호 
 
 **판정 순서.** 사이트의 방식은 `login_method` 가 있으면 그것, 없고 자기 아이디 저장값이 있으면 `SITE`, 둘 다 없으면 모름이다. 스위치가 꺼졌으면 모름이다.
 
-**목록 API.** `GET /api/v1/browser/saved-logins` 의 `items[]` 에 `method: {kind, name, label, options}` 을 더한다. `PATCH /api/v1/browser/saved-logins/{site}` 의 본문을 `{enabled?, method?}` 로 넓힌다. `method` 는 `options` 안의 글 하나, `"SITE"`, 또는 `null`(지우기)이다. 다른 글은 400 이다. `"SITE"` 는 자기 아이디 저장값이 있는 줄에만 받는다. 값 없는 줄에 `SITE` 만 남으면 지운 줄과 구분되지 않기 때문이다.
+**목록 API.** `GET /api/v1/browser/saved-logins` 의 `items[]` 에 `method: {kind, name, label, options}` 을 더한다. `PATCH /api/v1/browser/saved-logins/{site}` 의 본문을 `{enabled?, method?}` 로 넓힌다. `method` 는 `options` 안의 글 하나, `"SITE"`, 또는 `null`(지우기)이다. 다른 글은 400 이다. `"SITE"` 는 자기 아이디 저장값이 있는 줄에만 받는다. 값 없는 줄에 `SITE` 만 남으면 지운 줄과 구분되지 않기 때문이다. 스위치가 꺼진 줄은 방식을 쓰지 않으므로 지우기만 받는다.
 목록 화면은 사이트 줄에 "카카오로 로그인" 을 보이고 "방식 바꾸기" 와 "방식 지우기" 를 둔다. 지우면 다음 로그인에 다시 선택지가 보인다. 목록이 [대화로 하는 서비스 연결](../../connectors/chat-service-connection/spec.md) PR3 으로 "외부 서비스 연결" 에 옮겨 간 뒤면 그 화면의 같은 줄에 둔다(스펙 DECISION59).
 
 **기억한 방식의 카드.** 방식이 `PROVIDER` 인 사이트의 카드 `GET` 은 `options` 대신 `method: {name, label}` 을 돌려준다. 웹은 카드가 펼쳐지면 선택지 없이 "카카오로 로그인할게요" 를 보이며 `POST .../login/method` 를 한 번 부른다(스펙 REQ21 의 "선택지 없이 고른 방식으로 바로 간다"). 서버가 그 화면에서 같은 글의 단추를 찾지 못하면 `options` 를 돌려줘 카드가 선택지를 다시 보인다.

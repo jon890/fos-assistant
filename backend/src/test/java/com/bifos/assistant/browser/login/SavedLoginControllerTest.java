@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -149,6 +150,45 @@ class SavedLoginControllerTest {
         mvc.perform(patch("/api/v1/browser/saved-logins/naver.com").contentType(MediaType.APPLICATION_JSON)
             .content("{}"))
             .andExpect(status().isBadRequest());
+    }
+
+
+    @Test
+    @DisplayName("방식만 있는 줄도 목록에 방식과 함께 보이고, PATCH 의 method 로 고를 거리 안에서 바꾸거나 지우며 다른 글과 잘못된 본문은 400 이다")
+    void changesMethod() throws Exception {
+        CurrentUser owner = user(UserRole.MEMBER);
+        savedLogins.rememberProvider(owner.id(), "oliveyoung.co.kr", "www.oliveyoung.co.kr", LoginMethod.provider("카카오로 로그인", "카카오",
+            List.of(new LoginMethod.Option("네이버", "네이버로 로그인"))));
+        signIn(owner);
+        MockMvc mvc = mvc(savedLogins);
+
+        mvc.perform(get("/api/v1/browser/saved-logins"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].site").value("oliveyoung.co.kr"))
+            .andExpect(jsonPath("$.items[0].username").value(""))
+            .andExpect(jsonPath("$.items[0].method.kind").value("PROVIDER"))
+            .andExpect(jsonPath("$.items[0].method.label").value("카카오로 로그인"))
+            .andExpect(jsonPath("$.items[0].method.name").value("카카오"))
+            .andExpect(jsonPath("$.items[0].method.options[1].label").value("네이버로 로그인"))
+            .andExpect(jsonPath("$.items[0].history[0].result").value("method"));
+        mvc.perform(patch("/api/v1/browser/saved-logins/oliveyoung.co.kr").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"method\":\"네이버로 로그인\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].method.name").value("네이버"));
+        mvc.perform(patch("/api/v1/browser/saved-logins/oliveyoung.co.kr").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"method\":\"구글로 로그인\"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/v1/browser/saved-logins/oliveyoung.co.kr").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"method\":3}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/v1/browser/saved-logins/oliveyoung.co.kr").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"enabled\":\"no\"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/v1/browser/saved-logins/oliveyoung.co.kr").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"method\":null}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items.length()").value(0))
+            .andExpect(jsonPath("$.deleted[0].site").value("oliveyoung.co.kr"));
     }
 
 
