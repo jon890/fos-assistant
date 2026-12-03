@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { asPage } from "./message-pages.ts";
 
 const MISSING_ID = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
 const MISSING_AGENT_LABEL = "지운 에이전트";
@@ -38,8 +39,8 @@ test("에이전트 행이 없는 대화는 지운 에이전트로 보이고 다�
     }),
   );
   await page.route(
-    `**/api/chat/conversations/${MISSING_ID}/messages`,
-    (route) => route.fulfill({ json: [] }),
+    `**/api/chat/conversations/${MISSING_ID}/messages/page*`,
+    (route) => route.fulfill({ json: asPage([]) }),
   );
 
   // 에이전트 목록이 대화 목록보다 늦게 도착하게 붙든다. 빈 코드가 첫 에이전트의 코드로 채워지는 경쟁을 만든다.

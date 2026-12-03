@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
+import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -33,6 +34,7 @@ public class HandoffLogins {
     private final ReloginGate gate;
     private final HandoffRelogins relogins;
     private final LoginApprovals approvals;
+    private final ProviderLogins providers;
 
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -95,6 +97,13 @@ public class HandoffLogins {
     public LoginCardState retry(CurrentUser user, Long conversationId, UUID handoffId) {
         String tab = open(user, conversationId, handoffId).handoff().tab();
         return card(user, handoffId, () -> approvals.retry(user.id(), handoffId, tab));
+    }
+
+
+    /** 카드에서 고른 간편 로그인 단추를 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String label) {
+        String tab = open(user, conversationId, handoffId).handoff().tab();
+        return card(user, handoffId, () -> providers.method(user.id(), handoffId, tab, label));
     }
 
 

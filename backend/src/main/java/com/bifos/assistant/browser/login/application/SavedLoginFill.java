@@ -62,6 +62,33 @@ public class SavedLoginFill {
 
 
     /**
+     * 사람이 카드에서 고른 간편 로그인 단추로 넘어간 계정 로그인 탭에 계정 사이트 줄의 저장값을 넣는다(설계 「PR7 고른 단추와 새 탭, 팝업」, 스펙
+     * DECISION58). 계정 로그인 호스트가 그 줄의 로그인 호스트이고 {@code https} 로그인 화면일 때만 넣는다. 넣지 않을 때는 그 실행의 로그인 화면이라
+     * {@code BLOCKED} 를 기록하지 않고 막음 알림도 내지 않는다. {@code count} 면 시도를 계정 사이트 줄에 세고 그 줄의 상한(1시간 3번)을 본다. 사람이
+     * 「다시 요청」 으로 다시 넣을 때는 세지 않는다. 넣지 않으면 빈 값이고 카드가 계정 로그인 칸을 보인다. 팝업이 닫히는 것까지 보아야 끝을 알므로 결과
+     * 기록은 부르는 쪽이 끝을 본 뒤 {@link #result} 로 한다.
+     */
+    public Optional<Judged> provider(Long userId, LoginTab account, String accountSite, LoginForm form, LoginStep step, boolean count) {
+        if (!savedLogins.available()) {
+            return Optional.empty();
+        }
+        Optional<SavedLoginTarget> target = savedLogins.target(userId, accountSite);
+        if (target.isEmpty() || sites.loginForUser(userId).test(form.url()) || !form.https() || !form.host().equals(target.get().loginHost())
+            || !form.host().equals(account.loginHost()) || (step != LoginStep.CREDENTIALS && step != LoginStep.USERNAME)) {
+            return Optional.empty();
+        }
+        if (count) {
+            if (target.get().recentAttempts() >= BrowserRelogin.MAX_ATTEMPTS) {
+                record(userId, accountSite, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+                return Optional.empty();
+            }
+            savedLogins.markAttempt(userId, accountSite);
+        }
+        return Optional.of(fillAll(userId, account, accountSite));
+    }
+
+
+    /**
      * 단계가 아이디나 아이디·비밀번호면 넣고 제출하기를 되풀이한다. 비밀번호만 받는 화면에는 같은 시도에서 아이디를 넣었을 때만 넣는다(설계 DECISION4).
      * 값은 넣을 때마다 풀고 바로 지운다.
      */

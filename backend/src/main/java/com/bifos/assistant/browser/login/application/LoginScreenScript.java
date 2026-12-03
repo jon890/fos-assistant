@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.domain.ApprovalScreen;
+import com.bifos.assistant.browser.login.domain.ProviderButton;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -96,6 +97,39 @@ final class LoginScreenScript {
         JsonNode value = LoginFormScript.value(result);
         boolean ok = value.path("ok").asBoolean(false) && value.path("x").isNumber() && value.path("y").isNumber();
         return new Pressed(screen, ok, value.path("x").asDouble(), value.path("y").asDouble());
+    }
+
+
+    /** 간편 로그인 단추를 찾는 식이다(설계 「PR7 간편 로그인 단추 알아보기」). */
+    static final String PROVIDERS = command(Map.of("op", "providers"));
+
+
+    /** 같은 글의 간편 로그인 단추를 화면 안으로 옮기고, 그 가운데가 맨 위 요소일 때 좌표를 돌려주는 식이다. */
+    static String provider(String label) {
+        return command(Map.of("op", "provider", "label", label));
+    }
+
+
+    /**
+     * 간편 로그인 단추 찾기의 답을 읽는다. 글이 상한을 넘거나 이름이 비었거나 글에 이름이 없는 줄은 버린다.
+     *
+     * @throws IllegalStateException 식이 예외로 끝났거나, 최상위 문서가 아니거나, 답의 모양이 다르다. 메시지에 페이지 글을 넣지 않는다
+     */
+    static List<ProviderButton> providers(JsonNode result) {
+        JsonNode value = LoginFormScript.value(result);
+        if (!value.path("top").asBoolean(false) || !value.path("providers").isArray()) {
+            throw new IllegalStateException("login screen script answered an unexpected shape");
+        }
+        List<ProviderButton> found = new ArrayList<>();
+        for (JsonNode row : value.path("providers")) {
+            String label = row.path("label").asString("").strip();
+            String name = row.path("name").asString("").strip();
+            if (row.path("n").isInt() && !name.isEmpty() && label.length() <= ProviderButton.LABEL_LENGTH && label.contains(name)
+                && found.size() < ProviderButton.MAX && found.stream().noneMatch(each -> each.name().equals(name))) {
+                found.add(new ProviderButton(row.path("n").asInt(), label, name));
+            }
+        }
+        return found;
     }
 
 
