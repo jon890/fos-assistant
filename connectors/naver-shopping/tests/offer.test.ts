@@ -189,6 +189,22 @@ test("옵션을 읽지 못했거나 묶음이 셋을 넘으면 그 판매처는 
   }
 });
 
+test("한 판매처 안에 묶음 이름이 겹치면 고를 수 없는 판매처다", async () => {
+  const twice = ["색", "색"].map((name) => ({
+    name,
+    values: [{ label: "빨강", extra_krw: 0, sold_out: false }],
+  }));
+  const { read } = reader({ [A]: store(A, { options: twice }) });
+  const offer = await prepareOffer(
+    ENV,
+    { title: "합성 두유", sellers: [A] },
+    { read },
+  );
+  expect(offer.sellers[0]!.options_unknown).toBe(true);
+  expect(offer.sellers[0]!.options).toEqual([]);
+  expect(validOffer(offer)).toBe(true);
+});
+
 test("한 곳을 읽지 못하면 빼고, 한 곳도 읽지 못하면 첫 오류 코드로 거절한다", async () => {
   const missing = () => {
     throw new MissingFields(["price"]);

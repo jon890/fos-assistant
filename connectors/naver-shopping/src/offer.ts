@@ -128,7 +128,8 @@ export function checkOfferInput(input: OfferInput) {
 }
 
 /**
- * 옵션 묶음을 카드 원문 꼴로 바꾼다. 옵션을 읽지 못했거나, 묶음이 3개를 넘거나, 값이 빈 묶음이 있으면 고를 수 없는 판매처다.
+ * 옵션 묶음을 카드 원문 꼴로 바꾼다. 옵션을 읽지 못했거나, 묶음이 3개를 넘거나, 값이 빈 묶음이 있거나, 묶음 이름이 겹치면
+ * 고를 수 없는 판매처다. 고른 값은 묶음 이름으로 보내므로 이름이 겹치면 두 묶음을 가리지 못한다.
  * 값이 50개를 넘으면 앞 50개만 둔다.
  */
 function offerOptions(read: StoreRead) {
@@ -136,7 +137,8 @@ function offerOptions(read: StoreRead) {
   if (
     read.product.options_unknown ||
     groups.length > GROUPS_MAX ||
-    groups.some((group) => group.values.length === 0)
+    groups.some((group) => group.values.length === 0) ||
+    new Set(groups.map((group) => group.name)).size !== groups.length
   )
     return { options: [] as OptionGroup[], options_unknown: true };
   return {
