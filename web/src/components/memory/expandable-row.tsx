@@ -43,7 +43,7 @@ export function ExpandableRow({
       data-open={open || undefined}
       className={cn(
         "list-none scroll-mt-4 overflow-hidden rounded-md border border-border",
-        tone === "review" && "bg-muted",
+        tone === "review" && "bg-accent",
         entering && "animate-message-assistant",
       )}
     >
@@ -56,7 +56,7 @@ export function ExpandableRow({
           aria-labelledby={`${id}-title`}
           aria-describedby={`${id}-meta`}
           onClick={onToggle}
-          className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50"
+          className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50"
         >
           <span className="min-w-0 flex-1">
             <span
@@ -67,7 +67,13 @@ export function ExpandableRow({
             </span>
             <span
               id={`${id}-meta`}
-              className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+              className={cn(
+                "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs",
+                // 살펴볼 줄은 accent 바탕이라 보조 글자 대신 foreground-soft 로 쓴다.
+                tone === "review"
+                  ? "text-foreground-soft"
+                  : "text-muted-foreground",
+              )}
             >
               {meta}
             </span>

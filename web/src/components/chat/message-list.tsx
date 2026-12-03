@@ -368,7 +368,7 @@ export function MessageList({
       {openFailed ? (
         <p
           role="status"
-          className="absolute bottom-12 left-1/2 -translate-x-1/2 rounded-md bg-muted px-3 py-1.5 text-xs"
+          className="absolute bottom-12 left-1/2 -translate-x-1/2 rounded-md bg-accent px-3 py-1.5 text-xs"
         >
           원래 메시지를 불러오지 못했어요
         </p>

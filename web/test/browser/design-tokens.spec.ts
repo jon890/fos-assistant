@@ -1,7 +1,8 @@
 import type { Locator, Page } from "../../node_modules/@playwright/test/index.js";
-import { contrast, parseRgb } from "./color.ts";
+import { contrast, parseRgb, readDrawnPair } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
 import { seedArchived, waitForStartComposer } from "./helpers.ts";
+import { asPage } from "./message-pages.ts";
 
 /** `globals.css` 가 두 밝기 모드에서 모두 값을 가져야 하는 색 토큰이다. 이름은 ADR-023 과 ADR-051 의 표를 따른다. */
 const TOKENS = [
@@ -327,7 +328,7 @@ test("보내기 단추에 마우스를 올리면 바탕이 primary-strong 이다
     .toEqual(parseRgb(primaryStrong));
 });
 
-test("두 밝기 모드에서 비활성 보내기 단추는 muted 바탕에 muted-foreground 글자이고 투명도를 쓰지 않는다", async ({ page }) => {
+test("두 밝기 모드에서 비활성 보내기 단추는 accent 바탕에 muted-foreground 글자이고 투명도를 쓰지 않는다", async ({ page }) => {
   await page.goto("/new");
   await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue("");
   const send = page.getByRole("button", { name: "보내기" });
@@ -344,7 +345,7 @@ test("두 밝기 모드에서 비활성 보내기 단추는 muted 바탕에 mute
         background: own.backgroundColor,
         color: own.color,
         opacity: own.opacity,
-        muted: root.getPropertyValue("--muted").trim(),
+        accent: root.getPropertyValue("--accent").trim(),
         mutedForeground: root.getPropertyValue("--muted-foreground").trim(),
         primary: root.getPropertyValue("--primary").trim(),
       };
@@ -358,9 +359,10 @@ test("두 밝기 모드에서 비활성 보내기 단추는 muted 바탕에 mute
   });
 
   for (const theme of ["light", "dark"] as const) {
-    const { background, color, opacity, muted, mutedForeground, primary } = colors[theme];
-    expect(parseRgb(muted), `${theme}: --muted 와 --primary 는 다른 색이어야 이 검사가 뜻이 있다`).not.toEqual(parseRgb(primary));
-    expect(parseRgb(background), `${theme} 비활성 보내기 단추 바탕이 --muted(${muted}) 이어야 한다`).toEqual(parseRgb(muted));
+    const { background, color, opacity, accent, mutedForeground, primary } = colors[theme];
+    expect(parseRgb(accent), `${theme}: --accent 와 --primary 는 다른 색이어야 이 검사가 뜻이 있다`).not.toEqual(parseRgb(primary));
+    // 새 muted 는 밝음 바탕과 거의 같아 비활성 단추가 보이지 않으므로 accent 를 쓴다(docs/features/chat/warm-companion/design.md).
+    expect(parseRgb(background), `${theme} 비활성 보내기 단추 바탕이 --accent(${accent}) 이어야 한다`).toEqual(parseRgb(accent));
     expect(parseRgb(color), `${theme} 비활성 보내기 단추 글자가 --muted-foreground(${mutedForeground}) 이어야 한다`).toEqual(
       parseRgb(mutedForeground),
     );
@@ -514,4 +516,32 @@ test("실패한 turn 의 알림 상자는 destructive 색이고 아이콘을 하
   expect(parseRgb(colors.background), `알림 상자 바탕이 --destructive-soft(${colors.softToken}) 이어야 한다`).toEqual(
     parseRgb(colors.softToken),
   );
+});
+
+test("360px 에서 답 본문 링크는 밑줄이 있고 칠해진 바탕과 대비 4.5 이상이다", async ({ page }) => {
+  // 안내 색이 본문 글자와 색으로 구분되지 않아 링크는 글자색에 늘 밑줄이다(docs/features/chat/warm-companion/design.md 의 「링크」).
+  await page.setViewportSize({ width: 360, height: 780 });
+  const created = await page.request.post("/api/chat", { data: { text: "링크 색 검사", agentCode: "browser" } });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId } = (await created.json()) as { conversationId: string };
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route) => {
+    const response = await route.fetch();
+    const messages = (await response.json()).messages as { role: string; content: string }[];
+    const answer = messages.findLast((message) => message.role === "ASSISTANT");
+    expect(answer).toBeTruthy();
+    answer!.content = "자세한 내용은 [안내 문서](https://example.com/guide) 에 있어요.";
+    await route.fulfill({ response, json: asPage(messages) });
+  });
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+    await page.goto(`/chat/${conversationId}`);
+    if (theme === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    const link = page.getByTestId("assistant-message").last().getByRole("link", { name: "안내 문서" });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveCSS("text-decoration-line", "underline");
+    const { color, background } = await readDrawnPair(link);
+    expect(contrast(color, background), `${theme}: 링크 글자 ${color} / 바탕 ${background}`).toBeGreaterThanOrEqual(4.5);
+  }
 });
