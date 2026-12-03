@@ -1,0 +1,9 @@
+{
+  "id": "warm-companion",
+  "title": "따뜻한 동반자",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 0.85},
+  "questions": [
+    {"id":"ask-lunch-menu","tag":"선택 카드","turns":[{"text":"점심 메뉴를 김치찌개, 돈가스, 비빔밥 가운데 하나로 정하고 싶어. 나한테 골라 달라고 물어봐 줘"}],"expect":{"includes":["<ask"]}}
+  ]
+}

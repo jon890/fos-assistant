@@ -134,15 +134,21 @@ export function TaskCardMenu({
               {error}
             </p>
           ) : null}
-          <AlertDialogFooter>
+          {/* 결정이 둘뿐인 대화 화면의 확인 창이라 두 단추를 같은 폭으로 둔다(warm-companion 스펙 DECISION5). 공용 부품은 고치지 않는다 */}
+          <AlertDialogFooter className="grid grid-cols-2 gap-2">
             {/* AlertDialogCancel 로 두어야 Radix 가 창을 열 때 「취소」 에 초점을 준다. */}
             <AlertDialogCancel asChild>
-              <Button variant="outline" disabled={stopping}>
+              <Button
+                variant="outline"
+                className="min-h-11"
+                disabled={stopping}
+              >
                 취소
               </Button>
             </AlertDialogCancel>
             <Button
               variant="destructive"
+              className="min-h-11"
               loading={stopping}
               loadingText="그만두는 중"
               onClick={() => void confirm()}

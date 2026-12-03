@@ -23,8 +23,8 @@ public final class AskFormat {
 
             <ask>
             <question header="짧은 이름표">묻는 문장</question>
-            <option description="고르면 어떻게 되는지">선택지</option>
-            <option>선택지</option>
+            <option emoji="🍜" recommended="true" description="고르면 어떻게 되는지">선택지</option>
+            <option emoji="🍣">선택지</option>
             </ask>
 
             - 태그 하나를 한 줄에 쓴다. 코드 블록 안에 두지 않는다
@@ -33,6 +33,9 @@ public final class AskFormat {
             - 한 question 안에 같은 이름의 선택지를 두지 않는다
             - 속성 값에 큰따옴표가 필요하면 &quot; 로 쓴다
             - 여럿을 고를 수 있으면 question 에 multiple="true" 를 붙인다
+            - 선택지마다 뜻을 보여 주는 emoji 를 그림 문자 하나로 붙일 수 있다. 글자나 여러 이모지를 넣지 않는다
+            - 사용자에게 권할 선택지가 분명하면 그 선택지에 recommended="true" 를 붙인다. 하나만 고르는 질문에는 하나만 붙인다
+            - 화면이 선택지 모양을 정한다. 보내는 답에는 이모지가 들어가지 않으니 선택지 이름만으로 뜻이 통하게 쓴다
             - 사용자는 언제나 직접 입력할 수 있다. 「기타」 선택지를 두지 않는다
             - 이름이나 날짜처럼 고를 수 없는 답이면 option 없이 question 만 둔다
             - 왜 묻는지는 <ask> 앞의 본문에 쓴다. 물을 것이 없으면 두지 않는다

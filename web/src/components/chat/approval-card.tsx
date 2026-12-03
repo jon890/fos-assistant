@@ -3,13 +3,6 @@
 import { useState } from "react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Notice } from "@/components/ui/notice";
 import {
   UNKNOWN_ACTION_NOTICE,
@@ -36,14 +29,7 @@ import {
   type GrantPeriod,
 } from "@/lib/connector-action";
 import { ApprovalRejected } from "./approval-rejected";
-
-const GRANT_CHOICES: { period: GrantPeriod; label: string }[] = [
-  { period: "HOUR", label: "1시간 동안" },
-  { period: "TODAY", label: "오늘 하루" },
-  { period: "DAYS_30", label: "30일 동안" },
-];
-
-type Sending = "approve" | "reject" | "grant" | "conversation" | null;
+import { ApprovalButtons, type Sending } from "./approval-buttons";
 
 function ArgRows({
   rows,
@@ -80,7 +66,7 @@ function HiddenArgsNotice({ action }: { action: ConnectorAction }) {
         실행하지 않아요.
       </p>
       <p data-testid="approval-hidden-args-next" className="mt-1">
-        거절한 뒤 에이전트에게 그 부분을 빼거나 풀어 쓰게 해 주세요. 가려진 것이
+        그만둔 뒤 에이전트에게 그 부분을 빼거나 풀어 쓰게 해 주세요. 가려진 것이
         지우거나 바꿀 대상의 id 라면 플러그인이 그 칸을 식별자로 선언해야 하니
         관리자에게 알려 주세요.
       </p>
@@ -186,44 +172,6 @@ function ApprovalContent({ action }: { action: ConnectorAction }) {
   );
 }
 
-/** 「승인하고 묻지 않기」 단추와 기간 메뉴다. */
-function GrantMenu({
-  disabled,
-  loading,
-  onPick,
-}: {
-  disabled: boolean;
-  loading: boolean;
-  onPick(period: GrantPeriod): void;
-}) {
-  return (
-    // 모달로 두면 열린 동안 메뉴 바깥을 누른 첫 클릭이 그 자리에 닿지 않는다.
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          size="sm"
-          variant="ghost"
-          data-testid="approval-grant"
-          disabled={disabled}
-          loading={loading}
-        >
-          승인하고 묻지 않기
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" aria-label="묻지 않을 기간">
-        {GRANT_CHOICES.map((choice) => (
-          <DropdownMenuItem
-            key={choice.period}
-            onSelect={() => onPick(choice.period)}
-          >
-            {choice.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 /**
  * 에이전트가 하려는 동작 하나를 보이고 승인이나 거절을 받는다.
  *
@@ -317,49 +265,13 @@ export function ApprovalCard({
       ) : null}
       <ApprovalContent action={action} />
       {action.status === "PENDING" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {blocked ? null : (
-            <Button
-              size="sm"
-              data-testid="approval-approve"
-              disabled={busy}
-              loading={sending === "approve"}
-              onClick={() => void send("approve", null)}
-            >
-              승인
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            data-testid="approval-reject"
-            disabled={busy}
-            loading={sending === "reject"}
-            onClick={() => void send("reject", null)}
-          >
-            거절
-          </Button>
-          {action.conversationGrantAllowed && !blocked ? (
-            // 밖으로 나가는 도구와 금융 도구는 서버가 이 칸을 거짓으로 내서 단추가 없다.
-            <Button
-              size="sm"
-              variant="ghost"
-              data-testid="approval-conversation-grant"
-              disabled={busy}
-              loading={sending === "conversation"}
-              onClick={() => void send("conversation", null)}
-            >
-              이 대화에서 계속 허용 (24시간)
-            </Button>
-          ) : null}
-          {action.grantAllowed && !blocked ? (
-            <GrantMenu
-              disabled={busy}
-              loading={sending === "grant"}
-              onPick={(period) => void send("grant", period)}
-            />
-          ) : null}
-        </div>
+        <ApprovalButtons
+          action={action}
+          blocked={blocked}
+          busy={busy}
+          sending={sending}
+          onSend={(kind, grant) => void send(kind, grant)}
+        />
       ) : null}
       {action.status === "EXECUTING" ? (
         <Notice variant="info" role="status">
