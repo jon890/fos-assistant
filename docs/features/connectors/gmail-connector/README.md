@@ -8,7 +8,7 @@ covers: `connectors/gmail/`
 
 코드는 [`connectors/gmail/`](../../../../connectors/gmail) 에 있다.
 이 문서는 도구와 정책, 보안, 연결 값의 수명, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [Gmail 플러그인 README](../../../../connectors/gmail/README.md) 가 갖는다.
-초기 결정은 [ADR-066](../../../../connectors/gmail/docs/adr/ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md), TypeScript 전환과 필터 권한은 [ADR-084](../../../../connectors/gmail/docs/adr/ADR-084-gmail-typescript-filters.md) 에 있다.
+서버 구현, 메일 삭제 차단, OAuth 권한과 필터 승인 근거는 [Gmail ADR 목록](../../../../connectors/gmail/docs/adr/INDEX.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
 ## 등록 칸
@@ -134,7 +134,7 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 | --- | --- | --- |
 | 읽기, 검색, 초안, 보내기, 라벨 바꾸기 | 된다 | |
 | 휴지통으로 옮기기 | **된다** | 서버 코드. 휴지통 endpoint 를 부르지 않고 라벨 바꾸기에서 `TRASH` 와 `SPAM` 을 더하는 것도 떼는 것도 거절한다 |
-| 영구 삭제 | 안 된다 | scope. `https://mail.google.com/` 을 받아야 한다 |
+| 영구 삭제 | 안 된다 | 서버 코드에 호출이 없다. OAuth 연결도 영구 삭제에 필요한 `https://mail.google.com/` 을 요청하지 않는다 |
 
 보관(`INBOX` 라벨 떼기)에 `gmail.modify` 가 필요해 더 작은 scope 를 고를 수 없다.
 [`플러그인 테스트`](../../../../connectors/gmail/tests)가 `TRASH` 와 `SPAM` 의 거절을 보고, 대역이 받은 요청이 허용 목록 안에만 있는지 본다.
