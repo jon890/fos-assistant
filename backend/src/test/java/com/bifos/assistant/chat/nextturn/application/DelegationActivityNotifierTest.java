@@ -104,7 +104,7 @@ class DelegationActivityNotifierTest {
     @DisplayName("MEMBER 역할에게는 공개하지 않는 도구의 detail 을 비우고 ADMIN 에게는 싣는다")
     void hidesNonPublicToolDetailFromMember() {
         ChatEvent event = DelegationActivityEvents.of(
-            PUBLIC_ID, LINE, "terminal", "rm -rf build", ChatEvent.STARTED, null, null, null);
+            PUBLIC_ID, LINE, "terminal", "rm -rf build", ChatEvent.STARTED, null, null, null, false);
 
         assertThat(event.forViewer(viewer(UserRole.MEMBER)).orElseThrow().detail()).isNull();
         assertThat(event.forViewer(viewer(UserRole.ADMIN)).orElseThrow().detail()).isEqualTo("rm -rf build");

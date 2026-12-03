@@ -13,6 +13,7 @@ import {
   giveBackSends,
   handoffCloseSends,
   HUMAN_BROWSER_DONE,
+  inChatHandoff,
   newHandoffs,
   type Handoff,
   type HandoffAction,
@@ -22,6 +23,7 @@ import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
 import type { SidePanelTarget } from "./conversation-session-types";
 import { HandoffList } from "./handoff-list";
 import { HandoffBrowser } from "./handoff-browser";
+import { ConnectionCard } from "./connection-card";
 import { LoginCard } from "./login-card";
 
 /** 대화마다 마지막으로 읽은 목록이다. `ok` 는 읽기에 성공했는지다. 실패한 첫 읽기는 빈 목록으로 둔다. */
@@ -40,7 +42,7 @@ function idsFor(current: Ids | null, conversationId: string): Set<string> {
  * 대화의 화면 넘기기 카드와 옆 패널의 「내 브라우저」 탭을 잇는다. 동작은 `docs/features/browser/user-browser/README.md` 의 「대화 위 화면」 이 갖는다.
  *
  * <p>카드 목록은 `refreshKey` 가 바뀌면 다시 읽는다. 넘기기를 적거나 닫을 때 오는 대화 사건이 올린다. 처음 성공한 읽기의
- * 번호를 기억해, 그 뒤에 처음 보인 로그인 넘기기에서만 대화 안 로그인 카드로 간다. 새 넘기기가 와도 옆 패널은 열지 않고
+ * 번호를 기억해, 그 뒤에 처음 보인 로그인과 연결 넘기기에서만 답 아래 카드로 간다. 새 넘기기가 와도 옆 패널은 열지 않고
  * 사람이 카드의 단추로 연다(user-browser spec REQ2 개정, 사용자 2026-12-02). 주소의 `handoff=<이 대화 번호>`(알림 진입,
  * 옛 주소는 `handoff=open`)는 가장 최근 넘기기를 연다. 로그인 알림은 해당 대화의 로그인 카드로 옮기고 주소에서 진입 값을 지운다.
  */
@@ -91,7 +93,7 @@ export function useConversationHandoffs({
 
   const open = useCallback(
     (handoff: Handoff) => {
-      if (handoff.need !== "LOGIN")
+      if (!inChatHandoff(handoff.need))
         setPanelTarget({ kind: "todo", tab: "browser", handoff });
     },
     [setPanelTarget],
@@ -118,7 +120,8 @@ export function useConversationHandoffs({
         seen.current?.conversationId === conversationId ? seen.current : null;
       // 처음 성공한 읽기의 카드는 이미 있던 것이라 건너뛴다. 그 뒤에 처음 보인 것 가운데 가장 최근 것이 로그인이면 그 카드로 간다.
       const fresh = known ? newHandoffs(known.ids, shown)[0] : undefined;
-      if (writable && fresh?.need === "LOGIN") setLoginJump(fresh.handoffId);
+      if (writable && fresh && inChatHandoff(fresh.need))
+        setLoginJump(fresh.handoffId);
       seen.current = {
         conversationId,
         ids: new Set([
@@ -157,7 +160,8 @@ export function useConversationHandoffs({
     entry &&
     ready &&
     writable &&
-    latest?.need === "LOGIN" &&
+    latest !== undefined &&
+    inChatHandoff(latest.need) &&
     loginJump !== latest.handoffId
   )
     setLoginJump(latest.handoffId);
@@ -179,19 +183,19 @@ export function useConversationHandoffs({
     (handoff: Handoff, action: HandoffAction) => {
       if (conversationId === null) return;
       const id = handoff.handoffId;
-      if (handoff.need === "LOGIN") setLoginError(null);
+      if (inChatHandoff(handoff.need)) setLoginError(null);
       setHidden((previous) => ({
         conversationId,
         ids: new Set([...idsFor(previous, conversationId), id]),
       }));
-      if (handoff.need !== "LOGIN") {
+      if (!inChatHandoff(handoff.need)) {
         setPanelTarget((previous) =>
           previous?.kind === "todo" ? null : previous,
         );
       }
       void closeHandoff(conversationId, id, action.outcome).then((result) => {
         if (!result.ok) {
-          if (handoff.need === "LOGIN")
+          if (inChatHandoff(handoff.need))
             setLoginError({ id, message: result.message });
           setHidden((previous) => {
             const ids = idsFor(previous, conversationId);
@@ -209,20 +213,32 @@ export function useConversationHandoffs({
   // 패널의 「돌려주기」 다. 결제 밖의 열린 넘기기가 있을 때만 정해 둔 글을 보낸다(user-browser spec DECISION12, DECISION24).
   // 카드는 닫지 않는다. 플러그인의 다음 호출이 넘기기 없이 끝나면 서버가 닫는다(mobile-default-chat spec DECISION23).
   const givenBack = useCallback(() => {
-    if (giveBackSends(shown.filter((handoff) => handoff.need !== "LOGIN")))
+    if (giveBackSends(shown.filter((handoff) => !inChatHandoff(handoff.need))))
       submit(HUMAN_BROWSER_DONE);
   }, [shown, submit]);
 
   const panelHandoff =
     panelTarget?.kind === "todo" ? panelTarget.handoff : null;
-  const others = shown.filter((handoff) => handoff.need !== "LOGIN");
+  const others = shown.filter((handoff) => !inChatHandoff(handoff.need));
   const loose = others.filter((handoff) => !attached.has(handoff.handoffId));
   const logins = writable
-    ? shown.filter((handoff) => handoff.need === "LOGIN")
+    ? shown.filter((handoff) => inChatHandoff(handoff.need))
     : [];
   const loginCards = logins.map((handoff) => ({
     executionId: handoff.originExecutionId,
-    card: conversationId ? (
+    card: !conversationId ? null : handoff.need === "CONNECTION" ? (
+      <ConnectionCard
+        key={handoff.handoffId}
+        conversationId={conversationId}
+        handoff={handoff}
+        jump={handoff.handoffId === loginJump}
+        jumpFromNotice={entry && handoff.handoffId === latest?.handoffId}
+        error={
+          loginError?.id === handoff.handoffId ? loginError.message : undefined
+        }
+        onDone={done}
+      />
+    ) : (
       <LoginCard
         key={handoff.handoffId}
         conversationId={conversationId}
@@ -238,7 +254,7 @@ export function useConversationHandoffs({
         }
         onDone={done}
       />
-    ) : null,
+    ),
   }));
   return {
     count: loose.length,

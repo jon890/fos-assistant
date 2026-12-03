@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import canonical from "./fixtures/openapi-1.2.24.json";
+import { official as canonical } from "./official-fixture.ts";
 import { Tossinvest } from "../src/client.ts";
 import { clock } from "../src/rate-limit.ts";
 import { registerConditionalReadTools } from "../src/conditional-read-tools.ts";

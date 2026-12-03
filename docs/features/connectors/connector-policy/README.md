@@ -47,6 +47,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 - 화면은 인자를 스스로 가리지 않는다. 가림은 Control Plane 이 응답에서 한 번만 한다. 두 곳의 규칙이 다르면 화면만 가린 값이 승인될 수 있다
 - 화면은 `toolName`, `actionId`, `errorCode` 를 그리지 않는다. web 의 서버 라우트는 `resultText` 를 브라우저로 옮기지 않는다
 - 외부 서비스 연결 화면의 도구 목록은 도구마다 바로 실행하는지, 실행 전에 묻는지, 실행할 때마다 묻는지, 아직 쓸 수 없는지를 한 줄로 보인다
+- 금융 보호 선언이 준비 도구와 승인 카드로 여는 구매와 금융 도구(응답의 `guarded`)는 위험도와 상관없이 "실행할 때마다 물어봐요" 다(사용자 결정 2026-12-03). 그 밖의 구매, 금융, 삭제 도구는 "아직 쓸 수 없어요" 다. 화면에 어느 도구를 그렇게 보일지는 `ConnectorToolPolicies.guardedTools` 가, 그 호출을 실제로 열지는 `ConnectorFinancialIntake` 가 정하고 둘은 같은 동작과 종류 값을 쓴다
 
 #### 승인 인자 표시 이름
 
@@ -469,7 +470,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 - [ ] [배포 뒤 원격 확인](../../chat/content-draft/README.md#배포-뒤-원격-확인) 표를 그 테스트 글로 돌았다. start 는 1회, 재접속과 재시작 뒤 추가 start 와 저장 클릭은 0회, claim 뒤의 불확실한 결과는 `UNKNOWN` 이다
 - [ ] [읽기 부작용 확인](../naver-blog-connector/README.md#읽기-부작용-확인) 을 같은 자리에서 돌아 `read_draft` 를 `WRITE` 로 둘지 정했다
 - [x] `UNKNOWN` 뒤 새 snapshot 재저장을 감수할지 정했다. 감수(2026-10-13 사용자 결정)했고, 그 뒤 결과를 기다리는 `UNKNOWN` 은 #526 이 막았다([승인 요청과 조회 port](../../chat/content-draft/README.md#승인-요청과-조회-port) 의 `CONTENT_DRAFT_RESULT_UNKNOWN`)
-- [ ] 두 확인의 결과를 [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 적었다
+- [ ] 두 확인의 결과를 [ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 적었다
 
 토스 매매 개방은 아래가 모두 채워지고 소유자가 개방을 명시적으로 승인해야 Go 다.
 
@@ -603,12 +604,13 @@ snapshot의 세 원문을 실제 복호화하고 저장 원문 해시와 표시 
 발급 함수를 운영 승인이나 controller에서 호출하지 않으며 금융 위험도 판정을 바꾸지 않는다.
 
 카탈로그의 nullable `execution_guard`는 누락되면 미지원이다.
-정확한 키는 `protocol,prepare_tool,scope_fields,operations`이고 선택 키 `kinds` 하나만 더 받는다. protocol은 `approval-claim-v2`이다.
+정확한 키는 `protocol,prepare_tool,scope_fields,operations`이고 선택 키 `kinds` 와 `navigation` 만 더 받는다. protocol은 `approval-claim-v2`이다.
 prepare_tool은 실제 선언된 `READ/NONE`, operations의 1~8개 도구는 `FINANCIAL/ALWAYS`이어야 한다. 주문서 준비 선언만 예외로 `PURCHASE/ALWAYS` 다(아래).
 operations 값은 `CREATE/MODIFY/CANCEL`이며 저장 summary의 operation과 같다.
 kinds 는 비지 않은 객체이고, 키는 operations 의 도구, 값은 `ORDER/CONDITIONAL/CHECKOUT` 이다. 선언하지 않은 도구는 `ORDER` 이며 저장 summary 의 종류와 같아야 한다.
 주문서 준비(`CHECKOUT`)를 선언한 보호 선언은 모든 operations 도구가 `CHECKOUT` 이고 `PURCHASE/ALWAYS` 의 `CREATE` 이며 scope_fields 가 빈 배열이다. 한 선언에 `FINANCIAL` 과 `PURCHASE` 를 섞지 않는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)).
 scope_fields는 위의 예약 이름과 공개 칸 검증을 그대로 사용한다. 주문서 준비가 아니면 1~8개다.
+navigation 은 주문서 준비 선언에만 두는 구매 탭 허락의 선언 `{checkout_pages, avoid_labels}` 다. `checkout_pages` 는 허락을 두지 않을 주문서 주소의 `https://` 앞부분 1~8개, `avoid_labels` 는 허락 안에서도 누르지 않을 단추 이름 낱말 0~16개(1~40자)다. 대시보드와 Control Plane 은 모양만 보고, 보호 계약(승인 줄 snapshot 비교)에는 넣지 않는다. 판정은 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 구매 탭 허락" 이 갖는다.
 카탈로그 원문에서 중복 키와 뒤따르는 JSON을 먼저 거절하고, 보호 선언의 타입이나 키를 보충하지 않는다.
 이 읽기 계약은 plugin producer나 설치 지원 확인, 금융 노출의 근거가 아니다.
 

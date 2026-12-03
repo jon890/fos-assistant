@@ -3,12 +3,16 @@ package com.bifos.assistant.connector.approval.application;
 import static com.bifos.assistant.connector.approval.application.ConnectorFinancialProducer.require;
 
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
 import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -73,6 +77,13 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     static final String ENDED = ToolFailureText.askUser(ENDED_LEAD).text();
     static final String RUNNING = "이미 이어 가는 중이다. 새로 준비하지 말고 그 결과를 기다린다.";
     static final String RETRY = ToolFailureText.askUser("지금은 플러그인 상태를 확인하지 못해 이어 가지 않았다. 승인은 그대로다. 사용자에게 잠시 뒤 다시 하겠다고 알리고 새로 준비하지 않는다.").text();
+    static final String NOT_ANSWERED = ToolFailureText.askUser("멈춘 단계를 넘긴 카드에 사용자가 아직 답하지 않았다. 사용자가 「내 브라우저」 의 그 탭에서 풀고"
+        + " 카드의 「다 했어요」 를 누르거나 이 대화에 답한 뒤 다시 부른다.").text();
+    static final String STUCK = ToolFailureText.askUser("멈춘 단계를 적어 「내 브라우저」 의 그 탭을 사용자에게 넘기는 카드를 띄웠다. 승인은 그대로다."
+        + " 사용자에게 멈춘 단계를 알리고 다른 판매처로 다시 할지 묻는다. 묻기 전에 다른 판매처로 채우지 않는다. 사용자가 그 탭에서 풀었다고 하면"
+        + " approval_resume 을 다시 부른다. 다른 판매처로 하자고 하면 end 를 참으로 불러 이 승인을 끝낸 뒤 새로 준비한다.").text();
+    /** 비서를 기다리던 줄이 이어 갈 때 플러그인에 보내는 단계다. 플러그인이 주문서를 읽어 승인과 맞춰 본다. */
+    static final String SHEET_STEP = "sheet";
     static final String SENT = ToolFailureText.askUser("같은 승인으로 이어 가기를 보냈지만 결과를 읽지 못했다. 새로 준비하지 말고 사용자에게 승인 카드와 「내 브라우저」 를 확인해 달라고 한다.").text();
 
     private final ConnectorFinancialApproval approval;
@@ -89,13 +100,14 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private final ConnectorActionBodies bodies;
     private final NotificationService notifications;
     private final ConversationNotices conversations;
+    private final ChatMessageRepository messages;
     private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
 
     @Override
-    public String resume(CurrentUser user, Long conversationId) {
+    public String resume(CurrentUser user, Long conversationId, String stuck, boolean end) {
         require(!TransactionSynchronizationManager.isActualTransactionActive());
         Optional<ConnectorAction> found = conversationId == null ? Optional.empty()
             : actions.findFirstByUserIdAndConversationIdAndStatusOrderByIdDesc(user.id(), conversationId, ActionStatus.WAITING);
@@ -111,8 +123,19 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             // 수명이 다했거나 남긴 탭이 있던 브라우저가 꺼졌다. 표식과 승인을 함께 끝낸다(spec REQ9).
             return ended(user, conversationId, actionId);
         }
-        if (waiting.handoff() == null || waiting.handoff().closedAt() == null) {
-            return NOT_YET;
+        if (end) {
+            // 비서가 이 승인을 그만둔다. 다른 판매처로 하려면 새로 준비한다(purchase-flow 설계 「PR1 구매 탭 허락」).
+            return ended(user, conversationId, actionId);
+        }
+        boolean agent = ActionWaiting.AGENT.equals(waiting.waiting().step());
+        if (agent && stuck != null) {
+            return stuck(user, conversationId, actionId, stuck);
+        }
+        // 비서를 기다리는 줄은 사람의 「다 했어요」 를 요구하지 않는다. 멈춘 단계를 넘긴 카드가 열려 있으면 사람이 그 카드를 닫거나 그 뒤 대화로
+        // 답했어야 한다(purchase-flow 설계 「실패와 일관성」).
+        if (!agent && (waiting.handoff() == null || waiting.handoff().closedAt() == null)
+            || agent && stuckOpen(waiting) && !repliedSince(user.id(), conversationId, waiting.handoff().at())) {
+            return agent ? NOT_ANSWERED : NOT_YET;
         }
         if (browsers.held(user.id())) {
             return HELD;
@@ -139,6 +162,9 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         }
         if (started.isEmpty()) {
             return render(user, conversationId, actionId, RUNNING);
+        }
+        if (started.get() == Started.NOT_ANSWERED) {
+            return NOT_ANSWERED;
         }
         approval.run(user, actionId, prepared.context(), prepared.manifest(), started.get().snapshot(), started.get().resume(), true);
         return render(user, conversationId, actionId, SENT);
@@ -232,7 +258,10 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
         var action = actions.findByPublicIdForUpdate(actionId).orElseThrow(ConnectorActionDetails::notFound);
         Instant now = clock.instant();
-        boolean handoffReady = relogged ? openLogin(action) : action.handoff() != null && action.handoff().closedAt() != null;
+        boolean agent = action.waiting() != null && ActionWaiting.AGENT.equals(action.waiting().step());
+        // 비서를 기다리는 줄은 사람의 닫기 없이 그 탭으로 이어 간다. 그 밖은 사람이 닫았거나 다시 로그인한 넘기기여야 한다
+        boolean handoffReady = relogged ? openLogin(action)
+            : agent ? action.handoff() != null && action.handoff().tab() != null : action.handoff() != null && action.handoff().closedAt() != null;
         if (action.status() != ActionStatus.WAITING || !Objects.equals(action.userId(), user.id())
             || !Objects.equals(action.conversationId(), conversationId) || !action.expiresAt().isAfter(now) || !handoffReady) {
             return Optional.empty();
@@ -242,7 +271,15 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         conflicts.requireAvailable(row.requestKey(), action.id());
         gate.requireOpen();
         require(checked.expectedTotalKrw().isPresent());
-        var resume = new ConnectorApprovedExecution.Resume(action.handoff().tab(), action.waiting().step());
+        // 잠금 밖 검사 뒤 stuck 이 카드를 열었을 수 있다. 같은 사용자 잠금 아래에서 다시 본다(rule-68).
+        if (agent && stuckOpen(action) && !repliedSince(user.id(), conversationId, action.handoff().at())) {
+            return Optional.of(Started.NOT_ANSWERED);
+        }
+        // 비서를 기다리던 줄은 주문서 확인 단계로 간다. 열린 멈춤 넘기기는 사람이 답한 것으로 닫는다(purchase-flow 설계 「PR1 구매 탭 허락」).
+        var resume = new ConnectorApprovedExecution.Resume(action.handoff().tab(), agent ? SHEET_STEP : action.waiting().step());
+        if (agent) {
+            action.handoff().closeByReply(now);
+        }
         action.resume(now);
         if (relogged) {
             // 두 갱신은 바꾼 줄을 먼저 내보낸 뒤 영속성 맥락을 비우므로 엔티티를 바꾼 뒤에 부른다
@@ -250,6 +287,41 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             notifications.resolve(user.id(), NotificationKind.HANDOFF_REQUESTED, actionId);
         }
         return Optional.of(new Started(checked, resume));
+    }
+
+
+    /** 멈춘 단계를 사람에게 넘긴 카드가 아직 열려 있는가. */
+    private static boolean stuckOpen(ConnectorAction action) {
+        return action.handoff() != null && action.handoff().need() != null && action.handoff().closedAt() == null;
+    }
+
+
+    /** 그 시각 뒤에 승인 줄의 주인이 그 대화에 메시지를 보냈는가. */
+    private boolean repliedSince(Long userId, Long conversationId, Instant since) {
+        return since != null
+            && messages.countByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(conversationId, MessageRole.USER, userId, since) > 0;
+    }
+
+
+    /**
+     * 비서가 주문서에 닿지 못했다. 플러그인을 부르지 않고 그 탭을 사람에게 넘기며 비서가 쓴 한 줄을 카드에 보인다. 줄은 비서 기다림 그대로다
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」).
+     */
+    private String stuck(CurrentUser user, Long conversationId, UUID actionId, String note) {
+        boolean opened = Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> {
+            users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
+            return actions.findByPublicIdForUpdate(actionId)
+                .filter(action -> action.status() == ActionStatus.WAITING && Objects.equals(action.conversationId(), conversationId)
+                    && action.waiting() != null && ActionWaiting.AGENT.equals(action.waiting().step()) && action.handoff() != null)
+                .map(action -> {
+                    action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, action.handoff().tab(), clock.instant()));
+                    bodies.noteHandoff(action, note);
+                    new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+                    return true;
+                })
+                .orElse(false);
+        }));
+        return opened ? STUCK : RUNNING;
     }
 
 
@@ -331,5 +403,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     }
 
     private record Started(ConnectorExecutionSnapshot snapshot, ConnectorApprovedExecution.Resume resume) {
+        /** 잠근 뒤 보니 멈춤 카드에 사람이 아직 답하지 않았다. 이어 가지 않는다. */
+        static final Started NOT_ANSWERED = new Started(null, null);
     }
 }

@@ -43,8 +43,8 @@ test("pinned Hermes wire의 안내는 순서대로 한 번 보이고 최종 답�
   await expect(live).toHaveCount(0);
   await expect(page.locator('[data-kind="interim"]')).toHaveCount(0);
   const id = conversationIdOf(page.url());
-  const history = await page.request.get(`/api/chat/conversations/${id}/messages`);
-  const messages = await history.json() as { role: string; content: string }[];
+  const history = await page.request.get(`/api/chat/conversations/${id}/messages/page`);
+  const { messages } = await history.json() as { messages: { role: string; content: string }[] };
   expect(messages.filter((message) => message.role === "ASSISTANT").map((message) => message.content))
     .toEqual(["확인한 최종 답이에요."]);
   await page.reload();
@@ -65,8 +65,8 @@ test("중지 결과가 비어도 안내로 재분류한 prefix는 저장하지 �
   await expect(page.locator('[data-testid="activity-block"][data-mode="live"]')).toHaveCount(0);
   await expect(page.locator('[data-kind="interim"]')).toHaveCount(0);
   await expect(page.getByTestId("assistant-message").last()).toContainText("확인한 최종 답이에요.");
-  const history = await page.request.get(`/api/chat/conversations/${conversationIdOf(page.url())}/messages`);
-  const messages = await history.json() as { role: string; content: string }[];
+  const history = await page.request.get(`/api/chat/conversations/${conversationIdOf(page.url())}/messages/page`);
+  const { messages } = await history.json() as { messages: { role: string; content: string }[] };
   expect(messages.filter((message) => message.role === "ASSISTANT").map((message) => message.content))
     .toEqual(["확인한 최종 답이에요."]);
 });

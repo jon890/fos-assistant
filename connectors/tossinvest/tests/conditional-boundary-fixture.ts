@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import canonical from "./fixtures/openapi-1.2.24.json";
+import { official as canonical } from "./official-fixture.ts";
 
 export const sensitiveMarker = "sensitive-extension-synthetic-only";
 export const sensitiveExtension = {

@@ -41,7 +41,7 @@ export const conversationManageScenario: Scenario = {
       token: context.tokens.dad,
     }), 200, "삭제 뒤 목록").json<{ items: Conversation[] }>().items;
     expect(!listed.some((conversation) => conversation.id === id), "지운 대화가 목록에 남았다");
-    expectStatus(await call(context, `/chat/conversations/${id}/messages`, {
+    expectStatus(await call(context, `/chat/conversations/${id}/messages/page`, {
       token: context.tokens.dad,
     }), 404, "지운 대화 메시지");
     expectStatus(await call(context, "/chat/messages", {

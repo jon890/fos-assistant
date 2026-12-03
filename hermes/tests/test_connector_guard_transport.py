@@ -316,8 +316,14 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
         env = validation._execution_env(body["execution"], body["args"])
         self.assertEqual(json.loads(env["FOS_APPROVAL_RESUME_JSON"]), {"tab": "TAB1", "step": "product"})
         self.assertNotIn("FOS_APPROVAL_RESUME_JSON", validation._execution_env(self.body(execution=True)["execution"], body["args"]))
+        # 나눈 주문서 채우기의 첫 단계는 남긴 탭 없이 단계만 보낸다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」).
+        start = copy.deepcopy(body)
+        start["execution"]["resume"] = {"step": "start"}
+        self.assertEqual(json.loads(validation._execution_env(start["execution"], body["args"])["FOS_APPROVAL_RESUME_JSON"]),
+                         {"step": "start"})
         for label, resume in (("extra", {"tab": "TAB1", "step": "product", "x": 1}), ("tab", {"tab": "../a", "step": "product"}),
-                              ("step", {"tab": "TAB1", "step": "Product"}), ("type", ["TAB1", "product"])):
+                              ("step", {"tab": "TAB1", "step": "Product"}), ("type", ["TAB1", "product"]),
+                              ("only tab", {"tab": "TAB1"}), ("empty", {})):
             with self.subTest(label=label):
                 changed = copy.deepcopy(body)
                 changed["execution"]["resume"] = resume

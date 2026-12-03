@@ -51,6 +51,42 @@ test("답 끝의 질문을 카드로 그리고 고른 답을 다음 메시지로
   await expect(restored).toContainText("만두");
 });
 
+test("대기 줄이 멈춘 동안 고른 카드의 답은 입력창 글처럼 대기 말풍선이 된다", async ({
+  page,
+}) => {
+  await page.goto("/new");
+  await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
+  await page.getByRole("button", { name: "보내기", exact: true }).click();
+  const card = page.getByTestId("ask-card");
+  await expect(card).toBeVisible();
+
+  // 멈춘 대기 줄을 응답 대역으로 둔다. 카드의 답은 입력창의 보내기와 같은 대기 경로로 간다(instant-bubble 스펙 REQ7).
+  const held = { id: 91_000_001, text: "멈춘 글", createdAt: new Date().toISOString() };
+  const items = [held];
+  await page.route("**/api/chat/conversations/*/pending", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { held: true, items } });
+    const { text } = route.request().postDataJSON() as { text: string };
+    const added = { id: 91_000_002, text, createdAt: new Date().toISOString() };
+    items.push(added);
+    return route.fulfill({ status: 201, json: { held: true, items, added } });
+  });
+  await page.reload();
+  await expect(page.getByTestId("queued-bubble").locator("p")).toHaveText(["멈춘 글"]);
+
+  await card.getByRole("radio", { name: "행복담" }).check();
+  await card.getByRole("checkbox", { name: "국밥" }).check();
+  await card.getByTestId("ask-submit").click();
+
+  await expect(page.getByTestId("queued-bubble").locator("p")).toHaveText([
+    "멈춘 글",
+    "식당 이름: 행복담\n먹은 메뉴: 국밥",
+  ]);
+  await expect(page.getByTestId("queued-status")).toHaveCount(1);
+  await expect(page.getByTestId("queued-status")).toContainText("멈춰 뒀어요");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("두 밝기에서 고른 선택지의 설명 글자가 옅은 주색 바탕과 대비 4.5 이상이다", async ({
   page,
 }) => {
@@ -146,11 +182,11 @@ test("보낸 답이 전송에 실패하면 카드를 다시 누를 수 있다", 
   expect(sends).toBe(1);
   expect(fallbackSends).toBe(0);
   const beforeRetry = await page.request.get(
-    `/api/chat/conversations/${conversationId}/messages`,
+    `/api/chat/conversations/${conversationId}/messages/page`,
   );
   expect(beforeRetry.ok()).toBeTruthy();
   expect(
-    (await beforeRetry.json()).map((message: { role: string }) => message.role),
+    (await beforeRetry.json()).messages.map((message: { role: string }) => message.role),
   ).toEqual(["USER", "ASSISTANT"]);
   await card.getByTestId("ask-submit").click();
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
@@ -212,11 +248,11 @@ test("수락한 카드 답의 응답이 유실되면 저장된 답을 복구하�
   expect(sends).toBe(1);
   expect(fallbackSends).toBe(0);
   const history = await page.request.get(
-    `/api/chat/conversations/${conversationId}/messages`,
+    `/api/chat/conversations/${conversationId}/messages/page`,
   );
   expect(history.ok()).toBeTruthy();
   expect(
-    (await history.json()).map((message: { role: string }) => message.role),
+    (await history.json()).messages.map((message: { role: string }) => message.role),
   ).toEqual(["USER", "ASSISTANT", "USER", "ASSISTANT"]);
   const pending = await page.request.get(
     `/api/chat/conversations/${conversationId}/pending`,

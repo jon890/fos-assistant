@@ -1,5 +1,5 @@
 /** 마지막 답을 판으로 쌓아 다시 생성하는 경로를 검사한다. */
-import { call, expect, expectStatus, step, type Response, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, history, step, type Response, type Scenario } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 
 type ChatEvent = {
@@ -46,11 +46,7 @@ export const regenerateScenario: Scenario = {
       `원래 대화의 done 사건이 다르다: ${JSON.stringify(original)}`);
 
     // 기본 대화에는 앞 시나리오의 질문이 남아 있어 다시 생성 앞뒤의 사용자 메시지 수를 비교한다.
-    const usersBefore = expectStatus(await call(
-      context,
-      `/chat/conversations/${original.conversationId}/messages`,
-      { token: context.tokens.dad },
-    ), 200, "다시 생성 전 메시지 조회").json<Message[]>().filter((message) => message.role === "USER").length;
+    const usersBefore = (await history<Message>(context, original.conversationId, context.tokens.dad, "다시 생성 전 메시지 조회")).filter((message) => message.role === "USER").length;
 
     const regeneratedEvents = await events(expectStatus(await call(
       context,
@@ -68,11 +64,7 @@ export const regenerateScenario: Scenario = {
       "다시 생성 안내 문구와 오늘 날짜 줄을 Hermes instructions 끝에 붙이지 않았다",
     );
 
-    const regeneratedHistory = expectStatus(await call(
-      context,
-      `/chat/conversations/${original.conversationId}/messages`,
-      { token: context.tokens.dad },
-    ), 200, "다시 생성 뒤 메시지 조회").json<Message[]>();
+    const regeneratedHistory = await history<Message>(context, original.conversationId, context.tokens.dad, "다시 생성 뒤 메시지 조회");
     const originalAnswer = regeneratedHistory.find((message) => message.id === original.messageId);
     const regeneratedAnswer = regeneratedHistory.find((message) => message.id === regenerated.messageId);
     expect(originalAnswer?.role === "ASSISTANT", "원래 답을 찾지 못했다");

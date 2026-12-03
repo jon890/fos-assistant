@@ -11,6 +11,8 @@ import static org.mockito.Mockito.doThrow;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -29,6 +31,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -83,6 +86,8 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     @Autowired
     UserBrowserRepository browserRows;
     @Autowired
+    PurchaseTabGrants grants;
+    @Autowired
     TrackingBackgroundTasks tasks;
     @Autowired
     ConnectorHandoffRepository handoffRows;
@@ -92,12 +97,28 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     Function<ConnectorApprovedExecution, CallResult> fill;
     final AtomicInteger fills = new AtomicInteger();
 
+    /** 다음 카탈로그 읽기 때 한 번 할 일이다. 이어 가기의 잠금 밖 검사와 잠금 사이에 다른 호출을 끼운다. */
+    volatile Runnable onCatalog;
+    @Autowired
+    ChatMessageRepository chatMessages;
+    /** 선언이 구매 탭 허락(navigation)을 갖는가. 나눈 흐름의 검사만 켠다. */
+    static volatile boolean navigation;
+
 
     @BeforeEach
     void checkoutCatalog() throws Exception {
+        navigation = false;
         base = JSON.readTree(Files.readString(Path.of("../test/resources/checkout-snapshot-v1.json"))).get("cases").get(0);
         expected = base.get("executionArgs").get("expectedTotalKrw").longValue();
-        doAnswer(invocation -> client.readCatalog().stream().map(CheckoutApprovalTest::checkout).toList()).when(hermes).readCatalog();
+        onCatalog = null;
+        doAnswer(invocation -> {
+            Runnable hook = onCatalog;
+            onCatalog = null;
+            if (hook != null) {
+                hook.run();
+            }
+            return client.readCatalog().stream().map(CheckoutApprovalTest::checkout).toList();
+        }).when(hermes).readCatalog();
         doAnswer(invocation -> {
             ObjectNode prepared = JSON.createObjectNode().put("v", 1);
             prepared.set("executionArgs", base.get("executionArgs"));
@@ -610,6 +631,189 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("구매 탭 허락을 선언하지 않은 플러그인의 첫 채우기는 지금처럼 이어 가기 단계 없이 보낸다")
+    void undeclaredSendsNoStep() {
+        var answer = prepare(UUID.randomUUID().toString());
+        fill = claimThen(sheet(expected));
+        publicApproval.approve(user, answer.actionId(), null, false);
+        assertThat(sent.resume()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("구매 탭 허락을 선언했으면 첫 채우기가 start 를 보내고, NAVIGATE 면 카드 없이 비서를 기다리며 안내를 자동 turn 으로 전한다")
+    void startWaitsForAgent() {
+        Long conversation = startAgentWait();
+        var action = action(lastAnswer);
+        assertThat(sent.resume()).isEqualTo(new ConnectorApprovedExecution.Resume(null, "start"));
+        assertThat(action.waiting().step()).isEqualTo("agent");
+        assertThat(action.handoff().tab()).isEqualTo(TAB);
+        assertThat(handoffs.open(user, conversation)).as("넘기기 카드는 뜨지 않는다").isEmpty();
+        assertThat(results.undelivered(conversation)).singleElement().satisfies(result -> assertThat(result.input())
+            .contains("탭: " + TAB).contains("approval_resume").contains("stuck").doesNotContain(ConnectorActionResultSource.WAITING_INPUT));
+        assertThat(claims()).isEqualTo(1L);
+    }
+
+
+    @Test
+    @DisplayName("비서의 이어 가기는 사람의 닫기 없이 같은 줄을 sheet 로 이어 claim 을 다시 쓰지 않고, 확인한 주문서면 결제를 넘긴다")
+    void sheetAfterAgentHandsOffPayment() {
+        Long conversation = startAgentWait();
+        fill = execution -> CallResult.success(checkedSheet(expected, true));
+        String text = resumes.resume(user, conversation);
+        assertThat(sent.resume()).isEqualTo(new ConnectorApprovedExecution.Resume(TAB, "sheet"));
+        assertThat(action(lastAnswer).status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(text).contains("상태: SUCCEEDED");
+        assertThat(onlyHandoff(lastAnswer).need()).isEqualTo(HandoffNeed.PAYMENT);
+        assertThat(onlyHandoff(lastAnswer).note()).isNull();
+        assertThat(claims()).isEqualTo(1L);
+    }
+
+
+    @Test
+    @DisplayName("아직 주문서가 아니면 다시 비서를 기다리고, 주문서 칸을 읽지 못한 결제 넘기기는 확인 안내를 카드에 보인다")
+    void notSheetWaitsAgainAndUncheckedNotes() {
+        Long conversation = startAgentWait();
+        Instant end = action(lastAnswer).expiresAt();
+        fill = execution -> CallResult.success(JSON.createObjectNode().put("status", "NOT_SHEET").put("tab", TAB));
+        assertThat(resumes.resume(user, conversation)).contains(ConnectorCheckoutOutcome.GUIDE_NOT_SHEET);
+        assertThat(action(lastAnswer).status()).isEqualTo(ActionStatus.WAITING);
+        assertThat(action(lastAnswer).expiresAt()).as("수명은 처음 넘긴 때부터다").isEqualTo(end);
+
+        fill = execution -> CallResult.success(checkedSheet(expected, false));
+        resumes.resume(user, conversation);
+        assertThat(onlyHandoff(lastAnswer).need()).isEqualTo(HandoffNeed.PAYMENT);
+        assertThat(onlyHandoff(lastAnswer).note()).isEqualTo(ConnectorCheckoutOutcome.UNCHECKED_NOTE);
+    }
+
+
+    @Test
+    @DisplayName("주문서의 상품, 옵션, 수량이 승인과 다르면 결제를 넘기지 않고 실패로 끝낸다")
+    void sheetMismatchFails() {
+        Long conversation = startAgentWait();
+        fill = execution -> CallResult.success(JSON.createObjectNode().put("status", "SHEET_MISMATCH").put("tab", TAB));
+        resumes.resume(user, conversation);
+        assertThat(action(lastAnswer).status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(action(lastAnswer).errorCode()).isEqualTo(ConnectorCheckoutOutcome.SHEET_MISMATCH);
+        assertThat(handoffs.open(user, conversation)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("stuck 은 플러그인을 부르지 않고 그 탭을 비서의 설명과 함께 넘기며, 사람이 카드를 닫기 전에는 이어 가지 않고 닫은 뒤에는 주문서를 확인한다")
+    void stuckHandsOffWithNote() {
+        Long conversation = startAgentWait();
+        assertThat(resumes.resume(user, conversation, "구매하기 단추를 찾지 못했어요", false)).isEqualTo(ConnectorApprovalResume.STUCK);
+        assertThat(fills.get()).isEqualTo(1);
+        var stuck = onlyHandoff(lastAnswer);
+        assertThat(stuck.need()).isEqualTo(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(stuck.tab()).isEqualTo(TAB);
+        assertThat(stuck.note()).isEqualTo("구매하기 단추를 찾지 못했어요");
+        assertThat(action(lastAnswer).status()).isEqualTo(ActionStatus.WAITING);
+        assertThat(resumes.resume(user, conversation)).as("사람이 답하기 전에는 카드를 닫고 이어 가지 않는다")
+            .isEqualTo(ConnectorApprovalResume.NOT_ANSWERED);
+        assertThat(fills.get()).isEqualTo(1);
+
+        handoffs.close(action(lastAnswer), false, HandoffOutcome.DONE);
+        fill = execution -> CallResult.success(checkedSheet(expected, true));
+        resumes.resume(user, conversation);
+        assertThat(sent.resume()).isEqualTo(new ConnectorApprovedExecution.Resume(TAB, "sheet"));
+        assertThat(onlyHandoff(lastAnswer).need()).isEqualTo(HandoffNeed.PAYMENT);
+    }
+
+
+    @Test
+    @DisplayName("구매 탭 허락은 비서를 기다리는 줄의 그 탭에만 있고, 승인한 상품과 선언의 주문서 주소를 담으며, 멈춤 카드가 열렸거나 수명이 지나면 없다")
+    void grantFollowsWaitingRow() {
+        Long conversation = startAgentWait();
+        var grant = grants.find(user.id(), conversation, TAB).orElseThrow();
+        assertThat(grant.productUrl()).isEqualTo(base.get("executionArgs").get("url").stringValue());
+        assertThat(grant.quantity()).isEqualTo(base.get("executionArgs").get("quantity").intValue());
+        assertThat(grant.checkoutPages()).containsExactly("https://orders.example.test/");
+        assertThat(grant.avoidLabels()).containsExactly("장바구니");
+        assertThat(grants.find(user.id(), conversation, "OTHER")).isEmpty();
+        assertThat(grants.find(user.id(), conversation + 1_000_000, TAB)).isEmpty();
+        assertThat(grants.find(user.id(), null, TAB)).isEmpty();
+
+        resumes.resume(user, conversation, "팝업을 닫지 못했어요", false);
+        assertThat(grants.find(user.id(), conversation, TAB)).as("사람에게 넘긴 동안은 허락이 없다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비서를 기다리는 수명이 지나면 구매 탭 허락이 끝난다")
+    void grantEndsWithLifetime() {
+        Long conversation = startAgentWait();
+        clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
+        assertThat(grants.find(user.id(), conversation, TAB)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("멈춤 카드를 연 뒤 주인이 대화로 답했으면 카드를 닫고 이어 가고, 카드 전의 답이나 다른 사람의 답으로는 이어 가지 않는다")
+    void ownerReplyAfterStuckResumes() {
+        Long conversation = startAgentWait();
+        chatMessages.save(ChatMessage.fromUser(conversation, user.id(), "전에 보낸 말", clock.instant().minusSeconds(1)));
+        resumes.resume(user, conversation, "팝업을 닫지 못했어요", false);
+        clock.set(clock.instant().plusSeconds(5));
+        chatMessages.save(ChatMessage.fromUser(conversation, user.id() + 1_000_000, "다른 사람", clock.instant()));
+        assertThat(resumes.resume(user, conversation)).isEqualTo(ConnectorApprovalResume.NOT_ANSWERED);
+
+        chatMessages.save(ChatMessage.fromUser(conversation, user.id(), "풀었어요", clock.instant()));
+        fill = execution -> CallResult.success(checkedSheet(expected, true));
+        resumes.resume(user, conversation);
+        assertThat(sent.resume()).isEqualTo(new ConnectorApprovedExecution.Resume(TAB, "sheet"));
+        assertThat(action(lastAnswer).handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
+    }
+
+
+    @Test
+    @DisplayName("이어 가기의 잠금 밖 검사 뒤에 stuck 이 카드를 열면 잠근 뒤 다시 보고 그 카드를 닫지 않으며 이어 가지 않는다")
+    void stuckBetweenCheckAndLockIsNotClosed() {
+        Long conversation = startAgentWait();
+        onCatalog = () -> resumes.resume(user, conversation, "팝업을 닫지 못했어요", false);
+
+        assertThat(resumes.resume(user, conversation)).isEqualTo(ConnectorApprovalResume.NOT_ANSWERED);
+        assertThat(fills.get()).isEqualTo(1);
+        assertThat(onlyHandoff(lastAnswer).need()).isEqualTo(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(action(lastAnswer).status()).isEqualTo(ActionStatus.WAITING);
+    }
+
+
+    @Test
+    @DisplayName("end 는 비서를 기다리는 승인을 플러그인을 부르지 않고 끝낸다")
+    void endStopsAgentWait() {
+        Long conversation = startAgentWait();
+        assertThat(resumes.resume(user, conversation, null, true)).startsWith(ConnectorApprovalResume.ENDED_LEAD);
+        assertThat(action(lastAnswer).status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(action(lastAnswer).errorCode()).isEqualTo(ConnectorCheckoutOutcome.RESUME_ENDED);
+        assertThat(fills.get()).isEqualTo(1);
+    }
+
+
+    ConnectorPolicyAnswer lastAnswer;
+
+
+    /** 구매 탭 허락을 선언한 플러그인으로 승인하고 start 가 NAVIGATE 로 끝난 대화다. */
+    private Long startAgentWait() {
+        navigation = true;
+        resetCache();
+        browserRunning();
+        lastAnswer = prepare(UUID.randomUUID().toString());
+        fill = claimThen(execution -> CallResult.success(JSON.createObjectNode().put("status", "NAVIGATE").put("tab", TAB)));
+        assertThat(publicApproval.approve(user, lastAnswer.actionId(), null, false).status()).isEqualTo(ActionStatus.WAITING);
+        return action(lastAnswer).conversationId();
+    }
+
+
+    private static ObjectNode checkedSheet(long finalAmount, boolean checked) {
+        ObjectNode body = JSON.createObjectNode().put("status", "ORDER_SHEET_READY").put("finalAmountKrw", finalAmount).put("tab", TAB);
+        body.putObject("checked").put("product", true).put("options", checked).put("quantity", true);
+        return body;
+    }
+
+
     private ConnectorPolicyAnswer orderCheck(String tool) {
         resetCache();
         return publicPolicy.decide(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__" + tool, tool, "{}");
@@ -730,6 +934,11 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         guard.putArray("scope_fields");
         guard.putObject("operations").put("create_order", "CREATE");
         guard.putObject("kinds").put("create_order", "CHECKOUT");
+        if (navigation) {
+            ObjectNode declared = guard.putObject("navigation");
+            declared.putArray("checkout_pages").add("https://orders.example.test/");
+            declared.putArray("avoid_labels").add("장바구니");
+        }
         return new ConnectorManifest(manifest.id(), manifest.title(), manifest.description(), manifest.fields(), manifest.verifyTool(),
             manifest.mcpServer(), manifest.schema(), tools, manifest.skills(), manifest.appearance(), manifest.singleBinding(),
             manifest.ownerBrowser(), manifest.ownerBrowserLoginUrl(), guard, manifest.executionGuardManifestSha256(),

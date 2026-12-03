@@ -35,9 +35,9 @@ async function createConversation(page: Page, text: string) {
   expect(created.ok()).toBeTruthy();
   const conversationId = ((await created.json()) as { conversationId: string })
     .conversationId;
-  const messages = (await (
-    await page.request.get(`/api/chat/conversations/${conversationId}/messages`)
-  ).json()) as { role: string; executionId: number | null }[];
+  const { messages } = (await (
+    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+  ).json()) as { messages: { role: string; executionId: number | null }[] };
   const executionId = messages.find(
     (message) => message.role === "ASSISTANT",
   )?.executionId;
