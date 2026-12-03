@@ -2,6 +2,7 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.usage.execution.application.LiveRunEvents;
 import com.bifos.assistant.usage.execution.application.TurnSlot;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageContents;
@@ -181,6 +182,17 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
     }
 
 
+    /** 받는 곳, 맡아 둔 막힌 호출, 이미 넣은 호출을 비운다. {@link LiveRunEvents} 가 고칠 때 쓰는 잠금을 잡고 비운다. */
+    private static void clearLiveEvents(LiveRunEvents live) {
+        Object lock = ReflectionTestUtils.getField(live, "lock");
+        synchronized (lock) {
+            for (String field : List.of("sinks", "held", "shown")) {
+                ((Map<?, ?>)ReflectionTestUtils.getField(live, field)).clear();
+            }
+        }
+    }
+
+
     private static void reset(ApplicationContext context) {
         List<Throwable> failures = new ArrayList<>();
         attempt(failures, () -> overridables(context).forEach(OverridableLiveProperties::reset));
@@ -218,6 +230,9 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         // 검사는 대화 줄을 실제로 지워 H2 가 그 번호를 다시 쓸 수 있다. 앞 검사의 turn 이 메모리에 남으면 같은 번호를 받은 새 대화가 바쁘다고
         // 거절된다. 운영은 대화를 지운 것으로만 적어 번호를 다시 쓰지 않는다. 남은 turn 의 자리를 돌려주고 비운다.
         attempt(failures, () -> context.getBeanProvider(TurnCancellation.class).ifAvailable(IntegrationTestIsolation::clearTurns));
+        // 새 컨텍스트가 뜨면 create-drop 이 같은 H2 의 표를 다시 만들어 실행 번호가 1 부터 다시 매겨진다. 앞 검사가 맡겨 둔 막힌 도구
+        // 호출이 같은 번호를 받은 다음 검사의 실행에 들어가지 않게 비운다. 운영은 실행 번호를 다시 쓰지 않는다.
+        attempt(failures, () -> context.getBeanProvider(LiveRunEvents.class).ifAvailable(IntegrationTestIsolation::clearLiveEvents));
         attempt(failures, () -> context.getBean(EchoCdpRelayConnector.class).reset());
         attempt(
             failures,

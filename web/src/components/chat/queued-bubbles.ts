@@ -20,6 +20,8 @@ export type QueuedItem = {
   text: string;
   createdAt: string;
   read: boolean;
+  /** 지난 선택 카드에 한 답이면 그 카드가 든 답의 번호다(open-ask-cards 설계) */
+  replyMessageId?: number | null;
 };
 
 /** 대기 말풍선과 행 말풍선의 React key 다. 보통 보내기가 띄우는 말풍선의 `pending-` 접두어와 겹치지 않는다 */
@@ -45,6 +47,9 @@ export function learn(
       text: item.text,
       createdAt: item.createdAt,
       read: false,
+      ...(item.replyMessageId != null
+        ? { replyMessageId: item.replyMessageId }
+        : {}),
     });
   return [...items, ...unique.values()].sort((a, b) => a.id - b.id);
 }
@@ -83,6 +88,8 @@ export type SentBubble = {
   text: string;
   sentAt: string | undefined;
   pendingId?: number;
+  /** 그 글이 가리킨 메시지 번호다. 경계로 나눈 말풍선에만 있다 */
+  replyMessageId?: number | null;
 };
 
 /** 경계 사이의 구분자다. 서버의 `PendingMessages.SEPARATOR` 와 같다 */
@@ -108,7 +115,14 @@ export function sentBubbles(turn: Turn): SentBubble[] {
     }
     const text = turn.content.slice(offset, offset + part.length);
     if (text.length !== part.length) return whole;
-    bubbles.push({ text, sentAt: part.sentAt, pendingId: part.pendingId });
+    bubbles.push({
+      text,
+      sentAt: part.sentAt,
+      pendingId: part.pendingId,
+      ...(part.replyMessageId != null
+        ? { replyMessageId: part.replyMessageId }
+        : {}),
+    });
     offset += part.length;
   }
   return offset === turn.content.length ? bubbles : whole;

@@ -22,6 +22,7 @@ export function useReplyTarget() {
  * 원래 메시지로 스크롤하고 잠시 강조한다. 이전 버전이면 먼저 그 버전으로 넘긴다(설계 chat-reference DECISION19).
  *
  * @param onScroll 맨 아래 따라가기를 끄는 등 스크롤하기 직전에 할 일
+ * @param askIndex 원래 답 안의 몇 번째 선택 카드로 갈지. 없으면 메시지 줄로 간다
  */
 export function jumpToMessage(
   messageId: number,
@@ -29,13 +30,21 @@ export function jumpToMessage(
   onVersionChange: (slotId: number, index: number) => void,
   content: HTMLElement | null,
   onScroll: () => void,
+  askIndex: number | null = null,
 ) {
   const version = versionOf(turns, messageId);
   if (version) onVersionChange(version.slotId, version.index);
   requestAnimationFrame(() => {
-    const element = content?.querySelector<HTMLElement>(
+    const row = content?.querySelector<HTMLElement>(
       `[data-message-id="${messageId}"]`,
     );
+    // 선택 카드의 답에서 왔으면 답 본문이 아니라 그 카드로 간다(open-ask-cards 스펙 REQ8).
+    const element =
+      (askIndex === null
+        ? null
+        : row?.querySelector<HTMLElement>(
+            `[data-testid="ask-card"][data-ask-index="${askIndex}"]`,
+          )) ?? row;
     if (!element) return;
     onScroll();
     element.scrollIntoView({ block: "center" });

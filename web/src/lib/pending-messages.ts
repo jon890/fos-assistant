@@ -10,6 +10,8 @@ export type PendingMessage = {
   createdAt: string;
   messageId?: number | null;
   steering?: boolean;
+  /** 지난 선택 카드에 한 답이면 그 카드가 든 답의 번호다. 대기 말풍선이 인용 상자를 그린다(open-ask-cards 설계) */
+  replyMessageId?: number | null;
 };
 
 /**
@@ -102,10 +104,14 @@ export function enqueuePending(
   conversationId: string,
   text: string,
   steer: boolean,
+  replyMessageId: number | null = null,
 ): Promise<PendingResult<PendingQueue>> {
   return call<PendingQueue>(pendingPath(conversationId), {
     method: "POST",
-    body: { text, steer },
+    body:
+      replyMessageId === null
+        ? { text, steer }
+        : { text, steer, replyMessageId },
   });
 }
 

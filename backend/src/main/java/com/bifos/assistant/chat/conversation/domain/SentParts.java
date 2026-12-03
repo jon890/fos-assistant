@@ -1,7 +1,9 @@
 package com.bifos.assistant.chat.conversation.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -12,7 +14,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>본문은 글을 {@link PendingMessages#SEPARATOR} 로 이은 것이라 길이로 다시 자를 수 있다. 글 내용은 담지 않는다. 화면이
  * 보낸 대로 말풍선을 나누고, 대기 말풍선과 행 말풍선을 대기 번호로 같은 글로 알아본다.
  *
- * <p>JSON 은 {@code {"version":1,"parts":[{"pendingId":1,"length":3,"sentAt":"ISO-8601"}]}} 이다. 모르는 버전이나 깨진 값은
+ * <p>JSON 은 {@code {"version":1,"parts":[{"pendingId":1,"length":3,"sentAt":"ISO-8601"}]}} 이다. 글이 메시지를 가리키면 그 칸에
+ * {@code replyMessageId} 가 더 있다(open-ask-cards 설계). 앞 이미지는 모르는 칸을 버리고 읽는다. 모르는 버전이나 깨진 값은
  * 칸이 없는 것으로 읽는다. 표시에만 쓰는 칸이라 오류로 올려 이력을 못 읽게 하지 않는다.
  *
  * @param parts 대기 줄 순서다. 비지 않는다
@@ -38,14 +41,50 @@ public record SentParts(List<Part> parts) {
      * @param pendingId 그 글의 대기 번호({@link PendingMessage#id()})
      * @param length 그 글의 UTF-16 길이({@code String.length()})
      * @param sentAt 서버가 그 글을 받은 시각
+     * @param replyMessageId 그 글이 가리킨 메시지 번호. 지난 선택 카드에 한 답이면 그 카드가 든 답이다. 아니면 null 이다
      */
-    public record Part(long pendingId, int length, Instant sentAt) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId) {
+
+        public Part(long pendingId, int length, Instant sentAt) {
+            this(pendingId, length, sentAt, null);
+        }
+    }
+
+    /** 가리킨 메시지가 있는 글과 그 글이다. */
+    public record PartReply(Long replyMessageId, String text) {
+    }
+
+
+    /**
+     * 가리킨 메시지가 있는 글마다 그 번호와 글이다. 줄 순서다.
+     *
+     * <p>글은 {@code content} 를 경계 길이로 자른 것이다. 본문과 경계가 맞지 않으면 글 대신 빈 글을 둔다. 번호는 실행 입력에 꼭 들어가야 한다.
+     */
+    public List<PartReply> replies(String content) {
+        List<PartReply> replies = new ArrayList<>();
+        int offset = 0;
+        boolean aligned = content != null;
+        for (int index = 0; index < parts.size(); index++) {
+            Part part = parts.get(index);
+            if (index > 0) {
+                offset += PendingMessages.SEPARATOR.length();
+            }
+            String text = aligned && offset + part.length() <= content.length()
+                ? content.substring(offset, offset + part.length())
+                : "";
+            offset += part.length();
+            if (part.replyMessageId() != null) {
+                replies.add(new PartReply(part.replyMessageId(), text));
+            }
+        }
+        return replies;
     }
 
 
     public String encode() {
         List<StoredPart> stored = parts.stream()
-            .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString()))
+            .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId()))
             .toList();
         return JSON.writeValueAsString(new Stored(VERSION, stored));
     }
@@ -63,7 +102,7 @@ public record SentParts(List<Part> parts) {
                 return null;
             }
             return new SentParts(stored.parts().stream()
-                .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt())))
+                .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId()))
                 .toList());
         } catch (JacksonException | DateTimeParseException ex) {
             return null;
@@ -75,7 +114,8 @@ public record SentParts(List<Part> parts) {
     private record Stored(Integer version, List<StoredPart> parts) {
     }
 
-    private record StoredPart(Long pendingId, Integer length, String sentAt) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId) {
 
         boolean incomplete() {
             return pendingId == null || length == null || length < 0 || sentAt == null;

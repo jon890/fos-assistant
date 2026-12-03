@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 그룹이 숨긴 provider 와 모델을 읽고 저장한다.
  *
  * <p>숨김은 고를 수 있는 목록, 저장 검증, 실행 직전 검증에 같은 규칙으로 걸린다. 숨긴 모델을 가리키는
- * 대화와 정의는 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절한다(ADR-054).
+ * 대화와 정의는 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절한다(ADR-20261204 / group-model-visibility).
  */
 @Service
 @RequiredArgsConstructor
