@@ -30,6 +30,8 @@ import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
+import com.bifos.assistant.usage.execution.application.LiveRunEvents;
+import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
@@ -73,9 +75,10 @@ class ChildRunEventsTest {
     private final ConversationRepository conversations = mock(ConversationRepository.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final BrowserToolSites browserSites = new BrowserToolSites();
+    private final LiveRunEvents liveEvents = new LiveRunEvents(mock(ToolTraceWriter.class));
     private final ChildRunEvents events = new ChildRunEvents(
         bindings, connectorCalls, runtimes, browserSites, executions, recorder, progress, repository, tasks, publisher, conversations,
-        transactions);
+        transactions, liveEvents);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final Agent agent = mock(Agent.class);
     private final Conversation conversation = mock(Conversation.class);
@@ -165,6 +168,45 @@ class ChildRunEventsTest {
         verify(publisher).publishEvent(new DelegatedRunActivity(7L, 10L, 11L, completed));
         verify(executions).finishEventObservation(execution, false);
         verify(executions, never()).completeLateEventObservation(11L);
+    }
+
+
+    @Test
+    @DisplayName("스트림을 읽는 동안 Control Plane 이 막은 도구 호출은 그 실행의 다음 번호로 시작과 실패한 끝 두 줄을 남기고 화면에 알린다")
+    void recordsBlockedToolCallWhileStreaming() throws Exception {
+        ChildRunRecording recording = events.start(execution);
+        events.relay(recording, agent, "run-1", conversation);
+        awaitStreamOpened();
+        onEvent.accept(toolCall(RunEventKind.TOOL_STARTED, "call-1"));
+        onEvent.accept(toolCall(RunEventKind.TOOL_COMPLETED, "call-1"));
+
+        liveEvents.showBlocked(11L, "call-2", "mcp_naver_shopping_prepare_checkout", null);
+        events.end(recording, () -> execution, ExecutionEventType.RUN_COMPLETED, null);
+        releaseStream();
+
+        assertThat(recorded).containsExactly("TOOL_STARTED#1", "TOOL_COMPLETED#2", "TOOL_STARTED#3", "TOOL_COMPLETED#4",
+            "RUN_COMPLETED#5");
+        verify(publisher).publishEvent(argThat((Object event) -> event instanceof DelegatedRunActivity activity
+            && activity.event().blocked() && activity.event().kind() == RunEventKind.TOOL_COMPLETED
+            && Boolean.TRUE.equals(activity.event().failed()) && "call-2".equals(activity.event().toolCallId())));
+    }
+
+
+    @Test
+    @DisplayName("스트림이 끝난 실행에는 막힌 도구 줄을 넣지 않는다")
+    void skipsBlockedToolCallAfterStreamEnds() throws Exception {
+        ChildRunRecording recording = events.start(execution);
+        events.relay(recording, agent, "run-1", conversation);
+        awaitStreamOpened();
+        events.end(recording, () -> execution, ExecutionEventType.RUN_FAILED, null);
+        releaseStream();
+        for (Thread worker : workers) {
+            worker.join(5_000);
+        }
+
+        liveEvents.showBlocked(11L, "call-2", "mcp_naver_shopping_prepare_checkout", null);
+
+        assertThat(recorded).containsExactly("RUN_FAILED#1");
     }
 
 

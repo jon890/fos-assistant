@@ -54,7 +54,7 @@ public class BrowserToolSites {
         return new RunEvent(event.kind(), event.text(), event.toolName(), site(executionId, event.toolCallId()).orElse(null), event.durationMs(),
             event.failed(), event.subagentId(), event.goal(), event.model(), event.childSessionId(), event.inputTokens(),
             event.outputTokens(), event.status(), event.skillName(), event.alreadyStreamed(), event.streamedPrefixLength(),
-            event.interimId(), event.toolCallId());
+            event.interimId(), event.toolCallId(), event.blocked());
     }
 
 

@@ -56,7 +56,8 @@ public class DelegationActivityNotifier {
                             phase,
                             started ? null : event.durationMs(),
                             started ? null : event.failed(),
-                            connectorToolNames.nameOf(event.toolName())))));
+                            connectorToolNames.nameOf(event.toolName()),
+                            !started && event.blocked()))));
         } catch (RuntimeException ex) {
             log.warn(
                 "맡긴 실행의 도구 사건을 화면에 알리지 못했다 executionId={} kind={}",

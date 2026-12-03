@@ -46,6 +46,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
+import com.bifos.assistant.usage.execution.application.LiveRunEvents;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.orchestration.application.ChildRunEvents;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -131,7 +132,8 @@ class AgentRunnerConnectorContextTest {
                 mock(BackgroundTasks.class),
                 mock(ApplicationEventPublisher.class),
                 mock(ConversationRepository.class),
-                mock(TransactionTemplate.class)),
+                mock(TransactionTemplate.class),
+                mock(LiveRunEvents.class)),
             new DelegationOutput(LiveProperties.fixed(
                 DelegationProperties.class,
                 new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), Duration.ZERO))),

@@ -12,9 +12,22 @@ import java.util.UUID;
  * 찾지 못했으면 null
  * @param decisionId 허용한 판정 줄의 번호. 값 표식을 이 줄에 묶는다(docs/features/platform/user-secret-store/design.md 의 「값 표식」). 허용이
  * 아니면 null 이다. 응답에는 나가지 않는다
+ * @param blockNote 막은 답의 까닭 요약. 작업 과정의 막힌 도구 줄에 관리자용 오류 요약으로만 남는다. 연결 상태와 플러그인이 선언한 거절
+ * 코드만 담고 보안 검사의 까닭은 담지 않는다. 그 밖의 답은 null 이다. 응답에는 나가지 않는다
  */
 public record ConnectorPolicyAnswer(
-    boolean allowed, String message, UUID actionId, ConnectorPaymentContext paymentContext, Long decisionId) {
+    boolean allowed, String message, UUID actionId, ConnectorPaymentContext paymentContext, Long decisionId, String blockNote) {
+
+
+    /** 연결과 바인딩, 금융 보호 확인 같은 연결 상태 때문에 막은 답의 요약이다. */
+    public static final String CONNECTION_NOTE = "연결 상태가 맞지 않아 막았다";
+
+    /** 까닭 요약이 없는 답이다. */
+    public ConnectorPolicyAnswer(
+        boolean allowed, String message, UUID actionId, ConnectorPaymentContext paymentContext, Long decisionId) {
+        this(allowed, message, actionId, paymentContext, decisionId, null);
+    }
+
 
     /** 결제 넘기기 맥락이 없는 답이다. */
     public ConnectorPolicyAnswer(boolean allowed, String message, UUID actionId) {
@@ -31,6 +44,12 @@ public record ConnectorPolicyAnswer(
     /** 허용한 판정 줄의 답이다. */
     public static ConnectorPolicyAnswer allowedBy(Long decisionId) {
         return new ConnectorPolicyAnswer(true, "", null, null, decisionId);
+    }
+
+
+    /** 까닭 요약을 붙여 막은 답이다. */
+    public static ConnectorPolicyAnswer blocked(String message, String blockNote) {
+        return new ConnectorPolicyAnswer(false, message, null, null, null, blockNote);
     }
 
 

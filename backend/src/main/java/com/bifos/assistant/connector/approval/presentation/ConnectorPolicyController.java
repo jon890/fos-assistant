@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.presentation;
 
 import com.bifos.assistant.connector.approval.application.dto.ConnectorPolicyRequest;
 import com.bifos.assistant.connector.secret.application.ConnectorPolicyCredentials;
+import com.bifos.assistant.connector.approval.application.BlockedToolLines;
 import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.ConnectorPolicyResponse;
@@ -34,6 +35,7 @@ public class ConnectorPolicyController {
 
     private final ConnectorPolicyService policies;
     private final ConnectorPolicyCredentials credentials;
+    private final BlockedToolLines blockedLines;
 
 
     @PostMapping("/internal/hermes/connector-policy")
@@ -51,6 +53,9 @@ public class ConnectorPolicyController {
             request.hermesTool(),
             request.tool(),
             request.argsJson());
+        // 막은 호출은 Hermes 가 도구 사건을 내지 않으므로 그 실행의 작업 과정에 줄을 직접 넣는다.
+        blockedLines.show(mcp.profileName(), request.rootSessionId(), request.sessionId(), request.toolCallId(), request.hermesTool(),
+            answer);
         // 허용 답에만 값 표식을 더한다(docs/features/platform/user-secret-store/design.md 의 「값 표식」).
         String credential = credentials.issue(
             answer, mcp.profileName(), request.rootSessionId(), request.sessionId(), request.toolCallId()).orElse(null);

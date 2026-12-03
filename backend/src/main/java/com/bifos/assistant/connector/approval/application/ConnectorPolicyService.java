@@ -330,7 +330,7 @@ public class ConnectorPolicyService {
                 events.publishEvent(new ConnectorActionChanged(saved.conversationId(), saved.publicId()));
             }
             if (bindingPending && saved.denyReason() == ActionDenyReason.NOT_READY) {
-                return new ConnectorPolicyAnswer(false, bindingPendingMessage(binding).text(), null);
+                return ConnectorPolicyAnswer.blocked(bindingPendingMessage(binding).text(), ConnectorPolicyAnswer.CONNECTION_NOTE);
             }
             // 결제 넘기기 맥락을 선언한 도구는 허용할 때 그 대화의 마지막 결제 넘기기를 싣는다. 다시 오기(replayed)는 싣지 않는다.
             return paymentContexts.attach(answer(saved), declared, origin, connection.connectorId());
@@ -467,7 +467,8 @@ public class ConnectorPolicyService {
         if (action.passed()) {
             return ConnectorPolicyAnswer.allowedBy(action.id());
         }
-        return new ConnectorPolicyAnswer(false, message(action.denyReason()).text(), null);
+        String note = action.denyReason() == ActionDenyReason.NOT_READY ? ConnectorPolicyAnswer.CONNECTION_NOTE : null;
+        return ConnectorPolicyAnswer.blocked(message(action.denyReason()).text(), note);
     }
 
 

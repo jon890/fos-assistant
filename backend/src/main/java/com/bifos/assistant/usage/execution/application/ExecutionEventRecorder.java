@@ -95,6 +95,10 @@ public class ExecutionEventRecorder {
             .occurredAt(clock.instant())
             .toolCallId(type.isTool() ? event.toolCallId() : null)
             .build();
+        if (event.blocked() && type == ExecutionEventType.TOOL_COMPLETED) {
+            // 막힘 표시는 도구 기록 장부를 거치지 않아도 남긴다. 장부의 요약이 있으면 아래에서 덧붙인다.
+            built.recordToolTrace(null, ExecutionEvent.BLOCKED_ERROR_TYPE, null);
+        }
         if (toolTraces != null) {
             toolTraces.fill(built);
         }

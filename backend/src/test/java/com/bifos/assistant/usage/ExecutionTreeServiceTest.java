@@ -455,6 +455,43 @@ class ExecutionTreeServiceTest {
 
 
     @Test
+    @DisplayName("Control Plane 이 막은 도구 줄은 막혔다는 표시를 MEMBER 에게도 보내고 까닭 요약은 ADMIN 에게만 보낸다")
+    void blockedToolMarkForMemberAndNoteForAdmin() {
+        AgentExecution execution = execution(OWNER_ID, null, null);
+        ExecutionEvent completed = ExecutionEvent.builder()
+            .executionId(execution.id())
+            .sequence(1)
+            .eventType(ExecutionEventType.TOOL_COMPLETED)
+            .toolName("mcp_naver_shopping_prepare_checkout")
+            .toolCallId("call_1")
+            .failed(true)
+            .occurredAt(Instant.now())
+            .build();
+        completed.recordToolTrace(null, ExecutionEvent.BLOCKED_ERROR_TYPE, "연결 상태가 맞지 않아 막았다");
+        ExecutionEvent failed = ExecutionEvent.builder()
+            .executionId(execution.id())
+            .sequence(2)
+            .eventType(ExecutionEventType.TOOL_COMPLETED)
+            .toolName("terminal")
+            .toolCallId("call_2")
+            .failed(true)
+            .occurredAt(Instant.now())
+            .build();
+        failed.recordToolTrace(null, "tool_error", "명령을 찾지 못했다");
+        events.save(completed);
+        events.save(failed);
+
+        List<ExecutionEventView> member = trees.of(ownerAs(UserRole.MEMBER), execution.id()).root().events();
+        ExecutionEventView admin = trees.of(ownerAs(UserRole.ADMIN), execution.id()).root().events().getFirst();
+
+        assertThat(member).extracting(ExecutionEventView::blocked).containsExactly(true, false);
+        assertThat(member.getFirst().errorSummary()).isNull();
+        assertThat(admin.blocked()).isTrue();
+        assertThat(admin.errorSummary()).isEqualTo("연결 상태가 맞지 않아 막았다");
+    }
+
+
+    @Test
     @DisplayName("중계 도구 줄은 실제로 부른 도구 이름과 호출 id 를 MEMBER 에게도 보내고 인자는 보내지 않는다")
     void bridgeEventCarriesCalledToolNameForMember() {
         AgentExecution execution = execution(OWNER_ID, null, null);
