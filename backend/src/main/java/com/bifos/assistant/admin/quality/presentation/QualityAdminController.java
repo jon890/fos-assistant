@@ -4,7 +4,6 @@ import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.Evaluatio
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.PrepareEvaluationUserRequest;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.StartEvalRequest;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.StartScenarioRequest;
-import com.bifos.assistant.quality.application.ScenarioService;
 import com.bifos.assistant.quality.application.dto.ScenarioDefinitionView;
 import com.bifos.assistant.quality.application.dto.ScenarioPage;
 import com.bifos.assistant.quality.application.dto.ScenarioRunView;
@@ -52,7 +51,6 @@ public class QualityAdminController {
     private final EvaluationUserService evaluationUsers;
     private final DeployCheckService checks;
     private final EvalService evals;
-    private final ScenarioService scenarios;
     private final CurrentUserProvider currentUser;
 
 
@@ -140,7 +138,7 @@ public class QualityAdminController {
     @GetMapping("/scenarios")
     public List<ScenarioDefinitionView> scenarios() {
         CurrentUser admin = currentUser.requireAdmin();
-        return scenarios.definitions(admin);
+        return evals.scenarios(admin);
     }
 
 
@@ -149,7 +147,7 @@ public class QualityAdminController {
     @PostMapping("/scenario-runs")
     public ResponseEntity<ScenarioRunView> startScenario(@Valid @RequestBody StartScenarioRequest request) {
         CurrentUser admin = currentUser.requireAdmin();
-        StartedScenario started = scenarios.start(admin, request.scenario());
+        StartedScenario started = evals.startScenario(admin, request.scenario());
         return ResponseEntity.status(started.created() ? HttpStatus.ACCEPTED : HttpStatus.OK).body(started.run());
     }
 
@@ -157,14 +155,14 @@ public class QualityAdminController {
     @GetMapping("/scenario-runs")
     public ScenarioPage scenarioRuns(@RequestParam(required = false) String cursor) {
         CurrentUser admin = currentUser.requireAdmin();
-        return scenarios.list(admin, cursor);
+        return evals.scenarioRuns(admin, cursor);
     }
 
 
     @GetMapping("/scenario-runs/{publicId}")
     public ScenarioRunView scenarioRun(@PathVariable UUID publicId) {
         CurrentUser admin = currentUser.requireAdmin();
-        return scenarios.get(admin, publicId);
+        return evals.scenarioRun(admin, publicId);
     }
 
 

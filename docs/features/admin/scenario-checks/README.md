@@ -4,7 +4,7 @@
 
 사용자가 거치는 대화와 카드, 외부 서비스, 브리핑, 휴대폰 화면을 평가 전용 환경에서 확인하는 기능이다. 검증 범위와 인수 조건은 [스펙](spec.md)이 갖는다.
 
-covers: `backend/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java`, `backend/src/main/java/com/bifos/assistant/quality/application/QualityRunSlot.java`, `backend/src/main/java/com/bifos/assistant/quality/application/ScenarioRunner.java`, `backend/src/main/java/com/bifos/assistant/quality/application/ScenarioService.java`
+covers: `backend/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java`, `backend/src/main/java/com/bifos/assistant/quality/application/QualityRunSlot.java`, `backend/src/main/java/com/bifos/assistant/quality/application/ScenarioRunner.java`, `backend/src/main/java/com/bifos/assistant/quality/application/EvalService.java`
 
 지금은 관리자가 관리자 API 로 대화와 할 일 카드 시나리오 하나를 골라 돌리고 단계별 결과를 읽을 수 있다. 품질 화면의 시나리오 절, 승인 카드, 외부 서비스, 브리핑, 휴대폰 화면, 하루 한 번 예약과 알림, 모델 호출 집계는 아직 없다.
 
