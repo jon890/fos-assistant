@@ -87,8 +87,8 @@ test("빌드한 stdio 서버는 SDK와 raw JSON-RPC에서 시세·시장 7 opera
     expect(tools.map((t) => t.name).sort()).toEqual(
       Object.keys(manifest.tools).sort(),
     );
-    // READ 33개와 주문 준비 READ 하나, 브리핑 줄 READ 하나, 실행 FINANCIAL 둘이다.
-    expect(tools).toHaveLength(37);
+    // READ 34개와 주문 준비 READ 하나, 브리핑 줄 READ 하나, 실행 FINANCIAL 둘이다.
+    expect(tools).toHaveLength(38);
     expect(
       tools
         .filter((t) => !t.annotations?.readOnlyHint)

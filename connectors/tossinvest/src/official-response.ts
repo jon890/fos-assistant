@@ -50,8 +50,16 @@ export function officialFields(value: any, schema: any): any {
   }
   if (schema.$ref)
     return officialFields(value, SCHEMAS[schema.$ref.split("/").pop()]);
-  if (schema.allOf)
+  if (schema.allOf) {
+    // 설명을 달려고 기본형 하나를 감싼 allOf(예: Transaction.currency)는 그 기본형으로 읽는다.
+    const [only] = schema.allOf;
+    if (schema.allOf.length === 1 && only.$ref && !schema.properties) {
+      const target = SCHEMAS[only.$ref.split("/").pop()];
+      if (target && !target.properties && !target.allOf)
+        return officialFields(value, target);
+    }
     return officialFields(value, { properties: objectProperties(schema) });
+  }
   if (Array.isArray(value))
     return value.map((entry) => officialFields(entry, schema.items));
   if (schema.properties)

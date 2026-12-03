@@ -19,10 +19,10 @@ import {
 } from "./read-union-cases.ts";
 
 for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
-  test(`${entry}의 READ 33개가 공식 GET 34개와 인증에 도달한다`, async () => {
+  test(`${entry}의 READ 34개가 공식 GET 35개와 인증에 도달한다`, async () => {
     const expected = new Set(["issueOAuth2Token", ...readOperationIds]);
-    expect(expected.size).toBe(35);
-    expect(readToolNames).toHaveLength(33);
+    expect(expected.size).toBe(36);
+    expect(readToolNames).toHaveLength(34);
     expect(CURRENT_OPERATIONS).toEqual(expected);
     const fake = new FakeToss(expected);
     const directory = await mkdtemp(join(tmpdir(), "toss-read-union-"));
@@ -61,7 +61,7 @@ for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
         }),
       );
       const listed = (await client.listTools()).tools;
-      // READ 33개는 그대로이고 주문 준비 READ 하나와 실행 FINANCIAL 둘이 따로 있다.
+      // READ 34개는 그대로이고 주문 준비 READ 하나와 실행 FINANCIAL 둘이 따로 있다.
       const financial = ["cancel_order", "create_order"];
       // 브리핑 줄 도구는 여러 operation 을 묶은 도구라 공식 operation 대응표 밖이다.
       const trading = [...financial, "prepare_trade", "get_briefing_lines"];
@@ -139,13 +139,13 @@ for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
           );
         }
       }
-      expect(fake.seen("GET")).toHaveLength(36);
+      expect(fake.seen("GET")).toHaveLength(37);
       expect(fake.seen("POST", "/oauth2/token")).toHaveLength(1);
       expect(
         fake.seen("POST").filter(({ path }) => path !== "/oauth2/token"),
       ).toHaveLength(0);
       expect(fake.seen("DELETE")).toHaveLength(0);
-      expect(fake.requests).toHaveLength(37);
+      expect(fake.requests).toHaveLength(38);
       expect(
         new Set(
           fake.requests.map(

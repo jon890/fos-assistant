@@ -34,7 +34,7 @@ useSkippedWaits();
 const raw = readFileSync(OFFICIAL_OPENAPI_URL);
 export const canonical = JSON.parse(raw.toString());
 
-test("현재 34개 READ operation의 공식 성공 예시 78개를 그대로 읽는다", () => {
+test("현재 35개 READ operation의 공식 성공 예시 84개를 그대로 읽는다", () => {
   const reads = new Set(readOperationIds);
   let count = 0;
   for (const methods of Object.values(canonical.paths) as any[]) {
@@ -65,7 +65,7 @@ test("현재 34개 READ operation의 공식 성공 예시 78개를 그대로 읽
       count++;
     }
   }
-  expect(count).toBe(78);
+  expect(count).toBe(84);
 });
 
 test("ETF 영문명 누락 호환은 해당 분류와 필드에만 적용한다", () => {
@@ -171,10 +171,10 @@ test("공식 43 operation의 method/path/group과 SHA-256이 일치하고 미구
     43,
   );
   expect(new Set(OPERATIONS.map((op) => op.group)).size).toBe(20);
-  expect(CURRENT_OPERATIONS.size).toBe(35);
+  expect(CURRENT_OPERATIONS.size).toBe(36);
   expect(
     OPERATIONS.filter((op) => !CURRENT_OPERATIONS.has(op.id)),
-  ).toHaveLength(8);
+  ).toHaveLength(7);
 });
 
 test("READ 허용 집합은 금융 POST와 DELETE를 거절한다", async () => {
@@ -196,7 +196,7 @@ test("READ 허용 집합은 금융 POST와 DELETE를 거절한다", async () => 
   ).toBe(false);
 });
 
-test("production SDK의 33개 도구가 35 operation에 도달하고 GET body는 없다", async () => {
+test("production SDK의 34개 도구가 36 operation에 도달하고 GET body는 없다", async () => {
   const allowed = new Set(["issueOAuth2Token", ...readOperationIds]);
   const fake = new FakeToss(allowed);
   for (const [path, result] of Object.entries({
@@ -307,13 +307,13 @@ test("production SDK의 33개 도구가 35 operation에 도달하고 GET body는
     );
     expect(received).toEqual(allowed);
     expect(CURRENT_OPERATIONS).toEqual(received);
-    expect(fake.seen("GET")).toHaveLength(36);
+    expect(fake.seen("GET")).toHaveLength(37);
     expect(fake.seen("POST", "/oauth2/token")).toHaveLength(1);
     expect(
       fake.seen("POST").filter((request) => request.path !== "/oauth2/token"),
     ).toHaveLength(0);
     expect(fake.seen("DELETE")).toHaveLength(0);
-    expect(fake.requests).toHaveLength(37);
+    expect(fake.requests).toHaveLength(38);
     for (const request of fake.seen("GET")) {
       expect(request.body).toBe("");
       expect(request.headers.get("authorization")).toBe(
@@ -451,8 +451,8 @@ test("빌드한 production stdio bundle의 계좌·시세 도구가 실제 HTTP 
     );
     for (const entry of listed)
       expect(entry.description).toBe(manifest.tools[entry.name].description);
-    // READ 33개와 주문 준비 READ 하나, 브리핑 줄 READ 하나, 실행 FINANCIAL 둘이다.
-    expect(listed).toHaveLength(37);
+    // READ 34개와 주문 준비 READ 하나, 브리핑 줄 READ 하나, 실행 FINANCIAL 둘이다.
+    expect(listed).toHaveLength(38);
     expect(
       listed
         .filter((item) => !item.annotations?.readOnlyHint)

@@ -109,6 +109,7 @@ for (const [path, name, args] of [
               "list_orders",
               "list_sectors",
               "list_stocks",
+              "list_transactions",
               "prepare_trade",
               "create_order",
               "cancel_order",

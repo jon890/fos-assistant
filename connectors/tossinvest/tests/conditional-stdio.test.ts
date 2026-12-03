@@ -125,6 +125,7 @@ test("standalone stdio의 설명·READ 정책·조건조회 GET과 계좌 마스
         "list_orders",
         "list_sectors",
         "list_stocks",
+        "list_transactions",
         "prepare_trade",
         "create_order",
         "cancel_order",
