@@ -157,7 +157,7 @@ class ConnectorFinancialIntake {
         } catch (RuntimeException ex) {
             // 예외 메시지에는 원격 응답과 인자가 섞일 수 있어 단계 코드와 종류만 남긴다.
             log.warn("금융 준비를 거절했다 stage={} kind={}", stageOf(ex), ex.getClass().getSimpleName());
-            return new ConnectorPolicyAnswer(false, rejectedMessage(ex), null);
+            return ConnectorPolicyAnswer.blocked(rejectedMessage(ex), rejectedNote(ex));
         }
     }
 
@@ -181,6 +181,23 @@ class ConnectorFinancialIntake {
                 .orElse(FINANCIAL_UNAVAILABLE_MESSAGE).text();
             default -> FINANCIAL_UNAVAILABLE_MESSAGE.text();
         };
+    }
+
+
+    /**
+     * 작업 과정의 막힌 줄에 관리자용으로 남길 까닭 요약이다. 모델에게 밝히는 것과 같은 범위로, 연결 상태 단계와 준비 도구의 선언된 거절
+     * 코드만 적고 나머지 검사는 null 로 숨긴다.
+     */
+    static String rejectedNote(RuntimeException ex) {
+        if (!(ex instanceof FinancialPrepareRejected rejected)) {
+            return null;
+        }
+        if (CONNECTION_STAGES.contains(rejected.stage())) {
+            return ConnectorPolicyAnswer.CONNECTION_NOTE;
+        }
+        return rejected.stage() == FinancialPrepareStage.PREPARE_TOOL
+            ? rejected.declared().map(declared -> "준비 도구가 거절했다: " + declared.code()).orElse(null)
+            : null;
     }
 
 

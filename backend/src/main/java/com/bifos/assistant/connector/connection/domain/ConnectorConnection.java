@@ -10,14 +10,18 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import org.hibernate.annotations.ColumnDefault;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.springframework.data.domain.AfterDomainEventPublication;
+import org.springframework.data.domain.DomainEvents;
 
 /**
  * 사용자 한 사람과 커넥터 하나의 연결이다(ADR-043).
@@ -103,6 +107,11 @@ public class ConnectorConnection extends CreatedAtEntity {
      */
     @Column(name = "settings_changed_at")
     private Instant settingsChangedAt;
+
+    /** 이번 저장에서 값을 저장한 시각이다. 저장하지 않는 칸이고 사건을 낸 뒤 지운다. */
+    @Transient
+    @Getter(AccessLevel.NONE)
+    private Instant storedAt;
 
 
     private ConnectorConnection(Long userId, String connectorId, Instant now) {
@@ -218,6 +227,20 @@ public class ConnectorConnection extends CreatedAtEntity {
         this.status = ConnectionStatus.READY;
         this.checkedAt = now;
         this.updatedAt = now;
+        this.storedAt = now;
+    }
+
+
+    /** 값을 저장했다는 사건이다. 저장소의 {@code save} 가 커밋 전에 한 번 낸다. */
+    @DomainEvents
+    List<ConnectionValuesStored> storedEvents() {
+        return storedAt == null ? List.of() : List.of(new ConnectionValuesStored(userId, connectorId, storedAt));
+    }
+
+
+    @AfterDomainEventPublication
+    void clearStoredEvents() {
+        storedAt = null;
     }
 
 

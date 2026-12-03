@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
@@ -71,5 +72,23 @@ class FinancialPrepareReplyTest {
         assertThat(ConnectorToolPolicies.OPENED_GUARD_KINDS)
             .containsExactlyInAnyOrder(ConnectorExecutionSnapshot.ORDER, ConnectorExecutionSnapshot.CHECKOUT)
             .doesNotContain(ConnectorExecutionSnapshot.CONDITIONAL);
+    }
+
+
+    @Test
+    @DisplayName("막힌 도구 줄의 관리자용 요약은 연결 상태 단계와 선언된 거절 코드만 밝히고 나머지 단계는 비운다")
+    void blockNoteDisclosesOnlyConnectionAndDeclaredCode() {
+        for (FinancialPrepareStage stage : FinancialPrepareStage.values()) {
+            String note = ConnectorFinancialIntake.rejectedNote(new FinancialPrepareRejected(stage));
+            if (CONNECTION.contains(stage)) {
+                assertThat(note).as(stage.code()).isEqualTo(ConnectorPolicyAnswer.CONNECTION_NOTE);
+            } else {
+                assertThat(note).as(stage.code()).isNull();
+            }
+        }
+        assertThat(ConnectorFinancialIntake.rejectedNote(new FinancialPrepareRejected(FinancialPrepareStage.PREPARE_TOOL,
+            new ConnectorErrorDetail("NAVER_SHOPPING_OPTION_MISMATCH", Map.of(), ConnectorRecovery.FIX_INPUT))))
+                .isEqualTo("준비 도구가 거절했다: NAVER_SHOPPING_OPTION_MISMATCH");
+        assertThat(ConnectorFinancialIntake.rejectedNote(new IllegalStateException("x"))).isNull();
     }
 }
