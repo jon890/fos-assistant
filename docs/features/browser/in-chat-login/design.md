@@ -534,9 +534,9 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 | --- | --- | --- |
 | [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" | 간편 로그인의 팝업과 새 탭(설계 DECISION27) | PR7a |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `browser_saved_login` | `login_method` 칸과 값만 있는 줄의 뜻 | PR7b |
-| [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면" | 저장한 로그인 줄에 방식과 "방식 바꾸기", "방식 지우기"(스펙 DECISION59). 방식만 있는 줄도 "연결함" 이다 | PR7b 나 그 기능의 PR3 가운데 뒤에 머지하는 쪽 |
-| 같은 설계의 "PR3 연결 관리 화면" 의 끊기 | 방식만 있는 줄의 "끊기" 도 이 설계의 지우기처럼 `login_method` 를 함께 비운다 | PR7b 나 그 기능의 PR3 가운데 뒤에 머지하는 쪽 |
-| 같은 설계의 "PR8 본인 정보 저장" | 줄의 열쇠가 (사용자, `kind`, 사이트)가 된 뒤 `SavedLogins.target`, 방식의 `PATCH`, 목록의 `items` 와 `deleted` 나눔, 90일 정리의 조건이 `LOGIN` 줄만 본다 | PR7b 나 그 기능의 PR8 가운데 뒤에 머지하는 쪽 |
+| [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면" | 저장한 로그인 줄에 방식과 "방식 바꾸기", "방식 지우기"(스펙 DECISION59). 방식만 있는 줄도 "연결함" 이다 | 그 기능의 PR3. PR7b 가 먼저 머지됐다 |
+| 같은 설계의 "PR3 연결 관리 화면" 의 끊기 | 방식만 있는 줄의 "끊기" 도 이 설계의 지우기처럼 `login_method` 를 함께 비운다 | 그 기능의 PR3. PR7b 가 먼저 머지됐다 |
+| 같은 설계의 "PR8 본인 정보 저장" | 줄의 열쇠가 (사용자, `kind`, 사이트)가 된 뒤 `SavedLogins.target`, 방식의 `PATCH`, 목록의 `items` 와 `deleted` 나눔, 90일 정리의 조건이 `LOGIN` 줄만 본다 | 그 기능의 PR8. PR7b 가 먼저 머지됐다 |
 | 같은 설계의 "PR8 간편인증 카드" | 휴대폰 승인 기다림에 이 설계의 `approval` 칸과 카드 부품을 쓴다(스펙 DECISION57) | 그 기능의 PR8 |
 | 이 기능의 [README](README.md) | 승인 카드, 간편 로그인, 기억한 방식 | 각 구현 PR |
 
