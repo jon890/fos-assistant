@@ -273,8 +273,8 @@ public class ContentDraftSaveApproval {
         } else {
             action.refuse(ConnectorAction.NOT_EXECUTABLE, now);
         }
+        // 거절은 작업 기록을 남기기 전에 정해지므로 채울 줄이 없다.
         job.stale(code.equals("stale") ? ErrorCode.CONTENT_DRAFT_STALE.name() : ConnectorAction.NOT_EXECUTABLE);
-        workLogs.settleApproved(action);
         snapshotRows.save(snapshot);
         return actions.save(action);
     }

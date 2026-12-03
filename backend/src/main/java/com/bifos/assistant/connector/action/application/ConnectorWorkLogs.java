@@ -97,9 +97,6 @@ public class ConnectorWorkLogs {
 
     /** 승인 줄의 끝난 상태로 결과를 채운다. 로그인 뒤 이어 갈 기다림처럼 아직 끝나지 않은 상태면 채우지 않는다. */
     public void settleApproved(ConnectorAction action) {
-        if (action.status() == null) {
-            return;
-        }
         WorkLogResult result = switch (action.status()) {
             case SUCCEEDED -> WorkLogResult.DONE;
             case FAILED -> WorkLogResult.FAILED;
