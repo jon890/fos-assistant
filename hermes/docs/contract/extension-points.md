@@ -15,7 +15,7 @@ handler에는 session과 task는 전달하지만 실제 tool call id는 전달�
 registry가 dict를 보존하고 executor가 긴 text만 spill하며 image 파트는 그대로 둔다.
 활성 모델의 vision과 tool 이미지 지원이 참이면 tool content list가 유지되고,
 Responses adapter가 `image_url`을 native `input_image`로 옮기며 detail을 보존한다.
-v2026.9.24 에서는 MCP ImageContent 가 MEDIA 글로 바뀌어 이 native 경로를 대신하지 못했다. v0.23.2 의 처리는 아래 「MCP 서버의 tools/call 결과 모양」 이 갖는다.
+v2026.9.24 에서는 MCP ImageContent 가 MEDIA 글로 바뀌어 이 native 경로를 대신하지 못했다. v0.23.2 의 처리는 [MCP 서버의 tools/call 결과 모양](tool-hooks.md#mcp-서버의-toolscall-결과-모양)에 있다.
 이 계약은 `hermes/tests/hermes_contract.py`의 `NATIVE_ATTACHMENT_FUNCTIONS`와 소스 실행 검사가 고정한다.
 
 지원 판정에서 이미지가 빠지면 `text_summary`가 모델에 전달된다. 원본 도구의 요약은

@@ -172,7 +172,7 @@ Hermes 는 MCP 서버의 `tools/call` 결과를 `mcp` 패키지의 `CallToolResu
 2026-10-17 운영 로그에서 `order_limit_read` 가 값 객체를 그대로 냈을 때 확인했다. 소스로는 읽지 않았다.
 
 Control Plane MCP 도구는 `{content: [{type: "text", text}], isError}` 로 답한다. 화면 사진 도구(`browser_page_screenshot`)만 글 조각 뒤에 그림 조각 `{type: "image", mimeType: "image/jpeg", data}` 을 하나 더 붙인다.
-v0.23.2 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에 파일로 쓰고 글에 `MEDIA:` 경로를 남긴다. 지금 모델이 도구 결과의 그림을 받으면 같은 그림을 `_multimodal` 결과의 native 이미지로 붙인다. 받지 못하면 `MEDIA:` 경로 글만 간다. 근거는 [`tools/mcp_tool_content.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.2/tools/mcp_tool_content.py) 의 `_cache_mcp_image_block`, `_mcp_result_with_native_images` 와 [`tools/mcp_tool_handlers.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.2/tools/mcp_tool_handlers.py) 의 `_make_tool_handler` 다(2026-11-29 소스로 확인). 위 「plugin 도구의 native 이미지 결과」 의 「MCP ImageContent 는 MEDIA 글로 바뀐다」 는 v2026.9.24 기준이다.
+v0.23.2 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에 파일로 쓰고 글에 `MEDIA:` 경로를 남긴다. 지금 모델이 도구 결과의 그림을 받으면 같은 그림을 `_multimodal` 결과의 native 이미지로 붙인다. 받지 못하면 `MEDIA:` 경로 글만 간다. 근거는 [`tools/mcp_tool_content.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.2/tools/mcp_tool_content.py) 의 `_cache_mcp_image_block`, `_mcp_result_with_native_images` 와 [`tools/mcp_tool_handlers.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.2/tools/mcp_tool_handlers.py) 의 `_make_tool_handler` 다(2026-11-29 소스로 확인). [plugin 도구의 native 이미지 결과](extension-points.md#plugin-도구의-native-이미지-결과)에서 MCP ImageContent 를 MEDIA 글로 바꾼다고 적은 것은 v2026.9.24 기준이다.
 판정의 기준은 [`test/fixtures/mcp-call-tool-result-v1.json`](../../../test/fixtures/mcp-call-tool-result-v1.json) 이다.
 [`test_control_plane_tool_result.py`](../../tests/test_control_plane_tool_result.py) 가 실제 `mcp` 패키지로, `McpToolResultShapeTest` 가 backend 의 모양 검사로 그 fixture 를 같은 결과로 판정하는지 본다.
 
@@ -250,7 +250,7 @@ hook 이 `{"action": "approve", "message": "<사유>", "rule_key": "<키>"}` 를
 
 **v0.23.2 에서는 사람이 없는 실행에서 이 승인이 profile 설정으로 바로 정해진다.**
 `/v1/runs` 실행에 승인 알림 경로가 등록돼 있지 않으면 `_presence` 가 ask 문맥을 끄고, 관문(`_run_approval_gate`)이 `approvals.unattended_mode` 로 정한다. docker profile 은 그 값이 `approve` 라 사람 없이 통과한다.
-fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 관문을 쓰는 셸 위험 명령, 승인 경로 쓰기, `computer_use` 는 아래 「`execute_code` 의 승인 판정」 대로 fos-ctx 가 먼저 막는다.
+fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는 셸 위험 명령, 승인 경로 쓰기, `computer_use` 는 [`execute_code` 의 승인 판정](sandbox.md#execute_code-의-승인-판정)에 따라 fos-ctx 가 먼저 막는다.
 
 근거: [approve directive](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins.py#L1934),
 [임의 도구 승인 함수](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/approval.py#L1095),
