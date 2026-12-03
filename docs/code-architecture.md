@@ -88,7 +88,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 1. **로컬 플러그인 MCP 프로세스는 다른 사용자의 비밀과 같은 OS 계정에서 돈다.**
    위치는 Hermes 가 띄우는 stdio MCP 서버와 대시보드 plugin 의 보관 파일이다.
    같은 계정이라 파일 권한이 막지 않는 것은 보관 key, 아직 옮기지 못한 보관 파일과 OAuth 파일, 다른 profile 의 `.env`(원격 플러그인 사본 포함), 다른 바인딩의 서버 정의, 떠 있는 다른 플러그인 프로세스가 받은 값이다. 서버 정의에는 만료 없는 바인딩 표식이 든 중계 주소가 있다.
-   로컬 플러그인의 칸 값은 Control Plane 데이터베이스로 옮겼고, 플러그인은 주인의 실행 중 도구를 부를 때만 값을 받는다([사용자 비밀값 보관](features/platform/user-secret-store/design.md)). 단추 연결의 refresh token 도 같은 암호문으로 옮겼다. 원격 플러그인은 Control Plane 중계로 붙고, 이미 사본으로 붙은 원격 연결은 그 기능의 다음 PR 이 옮긴다.
+   로컬 플러그인의 칸 값은 Control Plane 데이터베이스로 옮겼고, 플러그인은 주인의 실행 중 도구를 부를 때만 값을 받는다([사용자 비밀값 보관](features/platform/user-secret-store/design.md)). 단추 연결의 refresh token 도 같은 암호문으로 옮겼다. 원격 플러그인은 Control Plane 중계로 붙고, 이미 사본으로 붙은 원격 연결은 옮기기가 중계 정의로 바꾸고 사본을 지운다.
    profile `.env` 에는 그 profile 의 `API_SERVER_KEY`, AI provider key, Control Plane MCP 토큰도 있다.
    영향은 플러그인 하나의 코드나 의존이 뚫리면 모든 사용자의 플러그인 자격증명과 「내 브라우저」 로그인에 닿고, 다른 profile 로 실행을 띄우거나 그 profile 의 이름으로 Control Plane MCP 를 부를 수 있다는 것이다.
    그 이름으로 부르는 Control Plane MCP 에는 「내 브라우저」 도구도 든다. 그 profile 에서 도는 실행이 있고 스위치를 켠 사용자의 탭 목록과 화면 내용(글과 사진)에 닿고, 닫기, 열기, 화면 조작은 그 사용자의 승인을 거친다.
