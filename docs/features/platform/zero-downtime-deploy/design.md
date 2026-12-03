@@ -57,8 +57,8 @@
 | `ChatController` 메시지 보내기(`POST /messages`, `POST /messages/stream`)와 다시 생성, 결과 다시 전하기 | 막음 | 대화 turn 을 연다. 다시 생성과 다시 전하기 메서드는 구현 계획에서 경로로 확정한다 |
 | `PendingMessageController` 대기 글 더하기(`POST`)와 지금 보내기(`POST /send`) | 막음 | 지금 보내기는 turn 을 바로 연다. 더하기는 다음 차례에 turn 을 연다 |
 | `ConnectorActionController` 승인(`/approve`) | 막음 | 승인한 외부 호출을 시작한다 |
-| `ConnectorActionController` 거절(`/reject`)과 결과 확인(`/acknowledge`) | 막음 | 둘 다 상태를 저장한 뒤 `ConnectorActionSignals.publish` 로 변경 사건을 내고, 그 사건이 부모 대화의 turn 을 열 수 있다 |
-| `ConnectorHandoffController` 넘기기의 로그인 마침과 다시 시도 | 막음 | 승인한 호출을 이어 간다. 메서드는 구현 계획에서 확정한다 |
+| `ConnectorActionController` 거절(`/reject`)과 결과 확인(`/acknowledge`) | 막음 | 둘 다 상태를 저장한 뒤 `ConnectorActionSignals.publish` 로 변경 사건을 내고, 그 사건이 부모 대화의 turn 을 열 수 있다. 거절 직후 열리는 turn 은 요청 갈래가 아니라 이어지는 실행 갈래(`admitFollowUp`)가 받는다 |
+| `ConnectorHandoffController` 넘기기의 로그인 요청(`/login`, `/login/done`, `/login/action`, `/login/method`, `/login/retry`) | 계획에서 확정 | 승인한 호출을 이어 가는 요청만 막는다. 구현 계획이 다섯 경로를 하나씩 막음 또는 막지 않음으로 정하고 까닭을 이 표에 적는다 |
 | `SkillDelegationController` 위임 다시 시도(`POST`) | 막음 | 위임 실행을 연다 |
 | `ProactiveCheckController` 살펴보기 수동 시작(`POST /runs`) | 막음 | 살펴보기 실행을 연다 |
 | `QualityAdminController` 배포 뒤 확인(`POST /checks`), 다시 확인(`POST /checks/{publicId}/retry`), 평가 시작(`POST /evals`) | 막음 | 평가 사용자로 실행을 연다 |
