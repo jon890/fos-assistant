@@ -47,7 +47,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SmallExecutionLimit
 class CheckConversationsTest {
 
-
     @Autowired
     CheckConversations checkConversations;
 

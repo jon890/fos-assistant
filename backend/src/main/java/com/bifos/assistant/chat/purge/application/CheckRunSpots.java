@@ -48,13 +48,20 @@ public class CheckRunSpots {
     public boolean tryClose(Long conversationId) {
         try {
             boolean[] closed = {false};
-            turns.runIfIdle(conversationId, () -> closed[0] = Boolean.TRUE.equals(transactions.execute(status ->
-                !holds.holds(conversationId) && conversations.closeCheckRun(conversationId, clock.instant()) == 1)));
+            turns.runIfIdle(conversationId, () -> closed[0] = closeIfReleased(conversationId));
             return closed[0];
         } catch (RuntimeException ex) {
             log.warn("점검 자리를 지우지 못했다 conversationId={}", conversationId, ex);
             return false;
         }
+    }
+
+
+    /** 붙잡는 승인과 넘기기가 없으면 한 트랜잭션에서 지운다. */
+    private boolean closeIfReleased(Long conversationId) {
+        Boolean closed = transactions.execute(
+            status -> !holds.holds(conversationId) && conversations.closeCheckRun(conversationId, clock.instant()) == 1);
+        return Boolean.TRUE.equals(closed);
     }
 
 

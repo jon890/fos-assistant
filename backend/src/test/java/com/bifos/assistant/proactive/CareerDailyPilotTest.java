@@ -340,9 +340,9 @@ class CareerDailyPilotTest {
         assertThat(conversations.findAll().stream()
             .filter(conversation -> conversation.userId().equals(owner.id())
                 && conversation.purpose() == ConversationPurpose.CHECK_RUN))
-            .as("다 쓴 점검 자리는 모두 지운 것이다")
-            .hasSize(5)
-            .allMatch(conversation -> conversation.deletedAt() != null);
+                    .as("다 쓴 점검 자리는 모두 지운 것이다")
+                    .hasSize(5)
+                    .allMatch(conversation -> conversation.deletedAt() != null);
         assertThat(notifications.findByUserIdOrderByCreatedAtDescIdDesc(owner.id(), PageRequest.of(0, 10)))
             .as("깨우기는 실행 알림을 만들지 않는다")
             .isEmpty();

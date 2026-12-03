@@ -899,7 +899,7 @@ class ProactiveCheckTurnTest {
         service.start(owner, agent.code(), trigger);
         Long spotId = checks.findAll().stream()
             .filter(check -> check.userId().equals(owner.id()) && check.agentId().equals(agent.id()))
-            .max(java.util.Comparator.comparing(ProactiveCheck::id))
+            .max(Comparator.comparing(ProactiveCheck::id))
             .orElseThrow()
             .conversationId();
         awaitIdle(spotId);
