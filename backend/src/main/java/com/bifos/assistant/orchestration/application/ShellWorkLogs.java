@@ -70,6 +70,10 @@ public class ShellWorkLogs {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(AgentExecution execution, String profileName, String rootSessionId, String sessionId, String toolCallId,
         ShellArgs args) {
+        if (args == null) {
+            // 옛 fos-ctx(v1) 질의다. 운영의 fos-ctx 가 모두 1.25.0 이상이 된 것을 이 로그로 확인한 뒤 v1 셸 허용을 뺀다(rule-66)
+            log.warn("옛 fos-ctx 의 셸 질의라 원문 없이 기록했다 profile={}", profileName);
+        }
         String raw = args == null ? null : ToolDetailRedactor.redactArguments(args.text());
         writer.record(new WorkLogEntry(contexts.of(execution), WorkLogKind.SHELL, TARGET, SUMMARY,
             key(profileName, rootSessionId, sessionId, toolCallId), raw,
