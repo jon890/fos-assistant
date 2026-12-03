@@ -21,6 +21,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.ByteBuffer;
+import java.sql.Timestamp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -288,6 +289,20 @@ class ProductOffersTest extends FinancialConnectorTestBase {
             .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
         assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
             user.id())).isZero();
+        assertThat(prepareCalls.get()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("카드가 뜬 대화를 지우면 그 카드는 고르거나 취소할 수 없고 승인 줄을 만들지 않는다")
+    void deletedConversationHidesCard() {
+        showCard(UUID.randomUUID().toString());
+        UUID id = onlyCard().offerId();
+        jdbc.update("update conversation set deleted_at = ? where id = ?", Timestamp.from(now), conversationId());
+        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND);
+        assertThatThrownBy(() -> offers.cancel(user, id))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND);
         assertThat(prepareCalls.get()).isZero();
     }
 

@@ -1,6 +1,19 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.approval.application.dto.OfferCheckout;
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
+import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.ObjectNode;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
 import com.bifos.assistant.connector.approval.application.port.ProductOfferIntake;
@@ -36,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class ConnectorFinancialIntake {
+public class ConnectorFinancialIntake {
     /**
      * 금융 준비를 거절한 답이다. 어느 검사에 걸렸는지 밝히지 않는다. 같은 주문의 요청이 있을 수 있다고 짐작하게 하지 않는다.
      * 그 짐작이 대화 기록에 남아 뒤의 다시 요청까지 막았다(2026-11-02 운영). 같은 의도의 줄이 있으면 아래 답들이 따로 밝힌다.
@@ -79,6 +92,11 @@ class ConnectorFinancialIntake {
     private final ConnectorExecutionGuard guard;
     private final ProactiveCheckGuard checks;
     private final ProductOfferIntake offers;
+    private final ConnectorBindingRepository bindings;
+    private final AgentExecutionRepository executions;
+    private final ConnectorActionRepository actions;
+    private final HermesConnectorClient hermes;
+    private final PlatformTransactionManager transactionManager;
 
 
     /**
@@ -238,8 +256,50 @@ class ConnectorFinancialIntake {
     }
 
 
+    /**
+     * 상품 고르기 카드의 판매처 단추가 그 판매처의 상품 하나로 주문서 승인 카드를 연다(docs/features/connectors/purchase-flow/design.md 의
+     * 「PR3 상품 고르기 카드」). 준비는 카드를 띄운 실행의 것으로 부르고 주인, 바인딩, 연결, 금융 보호 확인은 모델의 준비 호출과 같게 다시
+     * 본다. 중복 키가 카드 번호라 같은 카드의 다시 오기는 같은 승인 줄로 묶인다. 트랜잭션 밖에서 부른다.
+     *
+     * @return 연 승인 줄. 준비가 거절되거나 승인 카드를 만들지 못했으면 빈 값이다
+     */
+    public Optional<OfferCheckout> open(UUID offerId, Long originExecutionId, Long bindingId, String url, List<String> options,
+        int quantity) {
+        try {
+            var read = new TransactionTemplate(transactionManager);
+            read.setReadOnly(true);
+            var binding = read.execute(status -> bindings.findById(bindingId)
+                .map(found -> new Target(found.connection().connectorId(), found.mcpServer(), found.agent().hermesProfile()))
+                .orElseThrow());
+            var manifest = ConnectorManifests.find(hermes, binding.connectorId()).orElseThrow();
+            var contract = guard.read(manifest);
+            String tool = contract.operations().keySet().stream()
+                .filter(name -> ConnectorExecutionSnapshot.CHECKOUT.equals(contract.kind(name)))
+                .findFirst().orElseThrow();
+            ObjectNode args = JSON.createObjectNode().put("url", url).put("quantity", quantity);
+            args.putArray("options").addAll(options.stream().map(JSON.getNodeFactory()::textNode).toList());
+            var answer = producer.request(Sha256.hex("v1-product-offer\n" + offerId), () -> executions.findById(originExecutionId)
+                .orElseThrow(), binding.profile(), HermesToolName.of(binding.mcpServer(), tool), tool,
+                JSON.writeValueAsString(args));
+            return Optional.ofNullable(answer.actionId())
+                .flatMap(actions::findByPublicId)
+                .map(action -> new OfferCheckout(action.id(), action.publicId()));
+        } catch (RuntimeException ex) {
+            // 예외 메시지에는 원격 응답과 인자가 섞일 수 있어 단계 코드와 종류만 남긴다.
+            log.warn("상품 고르기 카드의 승인 카드를 열지 못했다 offerId={} stage={} kind={}", offerId,
+                stageOf(ex), ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    private record Target(String connectorId, String mcpServer, String profile) {
+    }
+
+
     /** 준비가 붙인 단계 코드다. 단계 밖에서 던진 예외는 {@code unclassified} 다. */
     static String stageOf(RuntimeException ex) {
         return ex instanceof FinancialPrepareRejected rejected ? rejected.stage().code() : "unclassified";
     }
+
 }

@@ -1,9 +1,10 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.approval.application.ConnectorOfferCheckouts;
+import com.bifos.assistant.connector.approval.application.ConnectorFinancialIntake;
 import com.bifos.assistant.connector.approval.application.dto.OfferCheckout;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.OfferView;
@@ -41,9 +42,10 @@ import tools.jackson.databind.node.ObjectNode;
 public class ProductOffers {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
+    private final ConversationAccess conversations;
     private final ConnectorActionRepository actions;
     private final ConnectorActionRoots roots;
-    private final ConnectorOfferCheckouts checkouts;
+    private final ConnectorFinancialIntake checkouts;
     private final TextCipher cipher;
     private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
@@ -169,9 +171,18 @@ public class ProductOffers {
     }
 
 
+    /**
+     * 카드 줄을 잠그고 읽는다. 카드가 뜬 대화가 지워졌으면 없는 카드와 같다. 대화 줄을 공유 잠금으로 함께 읽어 대화 삭제와 차례를 맞춘다.
+     */
     private ProductOffer locked(CurrentUser user, UUID offerId) {
-        return offers.findByPublicIdAndUserIdForUpdate(offerId, user.id())
+        var offer = offers.findByPublicIdAndUserIdForUpdate(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
+        try {
+            conversations.requireOwnForShare(user, offer.conversationId());
+        } catch (ApiException ex) {
+            throw new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found");
+        }
+        return offer;
     }
 
 
