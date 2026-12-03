@@ -51,7 +51,6 @@ public record SentParts(List<Part> parts) {
         }
     }
 
-
     /** 가리킨 메시지가 있는 글과 그 글이다. */
     public record PartReply(Long replyMessageId, String text) {
     }

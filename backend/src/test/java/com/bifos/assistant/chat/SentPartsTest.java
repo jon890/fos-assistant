@@ -56,7 +56,7 @@ class SentPartsTest {
     void ignoresUnknownField() {
         assertThat(SentParts.decode(
             "{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,\"sentAt\":\"2026-12-03T00:00:00Z\",\"later\":7}]}"))
-            .isEqualTo(new SentParts(List.of(new SentParts.Part(1L, 1, Instant.parse("2026-12-03T00:00:00Z")))));
+                .isEqualTo(new SentParts(List.of(new SentParts.Part(1L, 1, Instant.parse("2026-12-03T00:00:00Z")))));
     }
 
 
