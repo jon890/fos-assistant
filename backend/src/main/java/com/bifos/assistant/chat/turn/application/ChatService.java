@@ -110,6 +110,14 @@ public class ChatService {
     }
 
 
+    /** 답장으로 보내고 끝나기를 기다린다. 평가 문항이 앞 차례의 답을 가리켜 보낼 때 쓴다(open-ask-cards 설계 「검증 전략」). */
+    public ChatTurn sendReply(CurrentUser user, Long conversationId, String text, List<Long> attachmentIds, ReplyPick reply) {
+        Routed routed = chatTurnRouting.routeSend(user, conversationId, text, null, attachmentIds, null, reply);
+        return chatTurnRunner.runTurn(user, routed, text, new TurnIntent.Fresh(), event -> {
+        }, false, null);
+    }
+
+
     public void stream(
         CurrentUser user, Long conversationId, String text, String agentCode, Consumer<ChatEvent> onEvent) {
         stream(user, conversationId, text, agentCode, List.of(), null, null, onEvent);

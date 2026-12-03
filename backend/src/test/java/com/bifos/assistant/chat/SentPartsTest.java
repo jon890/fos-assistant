@@ -37,4 +37,38 @@ class SentPartsTest {
         assertThat(SentParts.decode("{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,\"sentAt\":\"어제\"}]}"))
             .isNull();
     }
+
+
+    @Test
+    @DisplayName("글이 가리킨 메시지 번호는 저장했다 같은 값으로 읽히고, 없는 글은 칸을 쓰지 않는다")
+    void roundTripsReplyMessageId() {
+        SentParts parts = new SentParts(List.of(
+            new SentParts.Part(1L, 6, Instant.parse("2026-12-03T01:02:03Z"), 42L),
+            new SentParts.Part(2L, 2, Instant.parse("2026-12-03T01:02:04Z"))));
+
+        assertThat(parts.encode()).contains("\"replyMessageId\":42").containsOnlyOnce("replyMessageId");
+        assertThat(SentParts.decode(parts.encode())).isEqualTo(parts);
+    }
+
+
+    @Test
+    @DisplayName("모르는 칸이 있어도 읽는다. 앞 이미지가 새 칸을 버리고 읽는 것과 같은 해석이다")
+    void ignoresUnknownField() {
+        assertThat(SentParts.decode(
+            "{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,\"sentAt\":\"2026-12-03T00:00:00Z\",\"later\":7}]}"))
+            .isEqualTo(new SentParts(List.of(new SentParts.Part(1L, 1, Instant.parse("2026-12-03T00:00:00Z")))));
+    }
+
+
+    @Test
+    @DisplayName("가리킨 번호가 있는 글만 본문을 경계 길이로 잘라 그 글과 함께 낸다")
+    void repliesSliceContent() {
+        SentParts parts = new SentParts(List.of(
+            new SentParts.Part(1L, 6, Instant.parse("2026-12-03T01:02:03Z"), 42L),
+            new SentParts.Part(2L, 2, Instant.parse("2026-12-03T01:02:04Z")),
+            new SentParts.Part(3L, 3, Instant.parse("2026-12-03T01:02:05Z"), 43L)));
+
+        assertThat(parts.replies("가게: 마트\n\n우산\n\n날짜!")).containsExactly(
+            new SentParts.PartReply(42L, "가게: 마트"), new SentParts.PartReply(43L, "날짜!"));
+    }
 }
