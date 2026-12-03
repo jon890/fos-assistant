@@ -7,6 +7,7 @@ import {
   proxyFreeEnvironment,
   isSupportedBunVersion,
 } from "./runtime.ts";
+import { MINIMUM_BUN_VERSION } from "./constants.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerReadTools } from "./read-tools.ts";
 import { registerStockTools } from "./stock-tools.ts";
@@ -74,7 +75,7 @@ export async function runTossinvestServer(options: TossinvestOptions = {}) {
 if (import.meta.main) {
   if (!isSupportedBunVersion(Bun.version)) {
     process.stderr.write(
-      `TOSSINVEST_MCP_UNSUPPORTED_BUN_VERSION: expected Bun 1.3.14 or later, got ${Bun.version}\n`,
+      `TOSSINVEST_MCP_UNSUPPORTED_BUN_VERSION: expected Bun ${MINIMUM_BUN_VERSION.join(".")} or later, got ${Bun.version}\n`,
     );
     process.exitCode = 1;
   } else {

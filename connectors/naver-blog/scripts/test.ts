@@ -96,7 +96,7 @@ async function main() {
     ]);
     if (packed !== 0) return packed;
     const chrome = process.env.FOS_TEST_CHROME;
-    console.info("macOS 합성 회귀: Linux Chrome · Bun 1.3.14 (Docker)");
+    console.info(`macOS 합성 회귀: Linux Chrome, Bun ${Bun.version} (Docker)`);
     started = true;
     return await run(
       [
