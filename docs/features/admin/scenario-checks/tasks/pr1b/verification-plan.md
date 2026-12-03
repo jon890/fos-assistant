@@ -14,6 +14,5 @@
 | REQ5, REQ8 | 마감이 지난 RUNNING 평가와 시나리오가 슬롯을 쥠 | `EvalApiTest`, `ScenarioApiTest` 의 마감 사례 | 새 시작이 202, 앞 줄은 `FAILED` 와 격리 시각, 슬롯은 새 줄이 쥠 | 실제 DB 통합 테스트 | worker | 없음 | PR 전 |
 | REQ8 | `MEMBER` 와 다른 그룹 관리자 | `ScenarioApiTest` 의 권한 사례 | `MEMBER` 는 모든 경로 403, 다른 그룹 관리자는 상세 404, 응답에 대화 번호와 정리 상태 없음 | 실제 DB 통합 테스트 | worker | 없음 | PR 전 |
 | REQ8 | 비우기를 마치지 못한 끝난 시나리오 줄 | `EvalCleanerTest` 의 시나리오 다시 비우기 사례 | 줄의 대화를 대화 번호로 비우고 비우기 끝남과 슬롯 반납을 적음 | 대역 단위 테스트 | worker | 없음 | PR 전 |
-| REQ5, REQ6 | 경로를 가로챈 관리자 화면 | `web/test/browser/admin-quality.spec.ts` 의 시나리오 사례 | 고른 id 만 보내고, 진행 중 안내, 실패 단계의 기대와 관측, 중단 표시가 보임 | 로컬 웹 브라우저 테스트 | worker | 없음 | PR 전 |
 | REQ1 | 웹의 할 일 카드 | `web/test/browser/room-follow-ups.spec.ts` 와 `ScenarioRunnerTest` | 웹 "받아들이기" 와 시나리오 `accept` 가 같은 서버 동작(`FollowUpService.accept`)을 부름 | 로컬 웹 브라우저 테스트, 대역 단위 테스트 | worker | 없음 | PR 전 |
-| REQ5, REQ6 | 배포된 운영과 준비된 평가 사용자 | 관리자 품질 화면에서 `follow-up-card` 하나를 실행하고 결과를 펼친다 | 실행이 끝나고 단계마다 상태가 보이며, 실패하면 실패 단계의 기대와 관측이 보임 | 운영 품질 화면 | 코디네이터 | 배포 | PR 뒤 |
+| REQ5, REQ6 | 배포된 운영과 준비된 평가 사용자 | 관리자 권한으로 `POST /api/v1/admin/quality/scenario-runs` 에 `follow-up-card` 를 보내고 끝난 뒤 `GET /scenario-runs/{publicId}` 로 결과를 읽는다 | 실행이 끝나고 단계마다 상태가 있으며, 실패하면 실패 단계의 기대와 관측이 있음 | 운영 관리자 API | 코디네이터 | 배포 | PR 뒤 |

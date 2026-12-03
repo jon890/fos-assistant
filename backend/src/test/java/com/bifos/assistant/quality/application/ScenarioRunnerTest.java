@@ -226,6 +226,19 @@ class ScenarioRunnerTest {
     }
 
 
+    @Test
+    @DisplayName("대화를 열기 전에 멈추면 첫 단계를 실행 오류로 적어 까닭이 보이게 한다")
+    void preparationFailureIsRecordedOnTheFirstStep() {
+        when(chat.startEmpty(any(), eq("eval-primary"))).thenThrow(new IllegalStateException("no primary assistant"));
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("ask").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        assertThat(finalStep("ask").reason()).isEqualTo(ScenarioRunner.RUN_FAILED);
+        verify(runs).finish(RUN, true);
+    }
+
+
     private static ScenarioDefinition scenario() {
         return new ScenarioDefinition("follow-up-card", "할 일 카드", 1, false, "chat", null, List.of(
             new Step("ask", "보험 서류 챙겨 줘", null, new Expect("follow-up", null, null)),

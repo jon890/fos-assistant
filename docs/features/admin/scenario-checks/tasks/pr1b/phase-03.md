@@ -52,20 +52,21 @@
 
 ### 5. `ScenarioApiTest`(신규, `@BackendIntegrationTest`)
 
-실제 DB 와 `StubHermesRunsClient` 로 본다. 실행기가 끝나기를 `TrackingBackgroundTasks.awaitIdle` 로 기다린다. 스텁은 `willAnswer` 로 입력이 `[시나리오 의미 판정]` 으로 시작하면 `{"match":true,"reason":"같은 뜻"}` 을, 그 밖에는 카드를 띄우지 않는 일반 답을 낸다.
+실제 DB 와 `StubHermesRunsClient` 로 본다. 실행기가 끝나기를 `TrackingBackgroundTasks.awaitIdle` 로 기다린다. 스텁의 기본 답은 할 일 제안을 띄우지 않는다. 평가 사용자의 기본 에이전트는 `TestPrimaryAgents.ensure` 로 등록한다. 뜻 판정 경로는 phase 02 의 대역 테스트가 본다.
 
 - `MEMBER` 는 목록, 시작, 실행 목록, 상세가 모두 403 이고 줄이 생기지 않는다. 다른 그룹 관리자는 상세가 404 다.
 - 평가 사용자 없음 409, 모르는 시나리오 400.
 - `follow-up-card` 를 시작하면 202 이고, 실행기가 끝난 뒤 상세에 단계가 정의 순서(`ask`, `accept`, `recall`)대로 있다. 스텁이 할 일 제안을 띄우지 않으므로 `ask` 는 `FAILED`(`CARD_MISMATCH`), 뒤 두 단계는 `NOT_RUN`, 줄은 `FAILED` 다. 응답에 `conversationId"` 와 `cleaned` 가 없다. 줄은 비우기를 끝내 슬롯을 놓았다.
 - 같은 그룹의 RUNNING 시나리오가 슬롯을 쥐었으면 200 과 그 줄, 같은 그룹의 RUNNING 평가가 쥐었으면 409 `QUALITY_RUN_BUSY` 이고 그 줄이 응답에 없다.
 - 끊긴 실행의 표시: `INTERRUPTED` 단계가 있는 끝난 줄의 상세에서 `interrupted` 가 참이다. 복구 동작 자체는 phase 02 의 `EvalCleanerTest` 가 본다.
-- `EvalApiTest`: 같은 그룹의 RUNNING 시나리오가 슬롯을 쥐었으면 묶음 평가 시작은 409 `QUALITY_RUN_BUSY` 다.
+- 같은 그룹의 RUNNING 시나리오가 슬롯을 쥐었으면 묶음 평가 시작은 409 `QUALITY_RUN_BUSY` 다(같은 테스트에서 본다).
+- 통합 테스트에서 대화를 열기 전에 실행기가 멈추면 단계가 모두 미실행으로만 남아 까닭이 보이지 않았다. `ScenarioRunner` 가 그때 첫 단계를 `ERROR`(`RUN_FAILED`)로 적고 `ScenarioRunnerTest` 가 본다.
 - 마감이 지난 RUNNING 시나리오가 슬롯을 쥐었으면 새 시작이 202 다.
 
 ## 검증
 
 ```bash
-cd backend && ./gradlew test --tests 'com.bifos.assistant.admin.quality.ScenarioApiTest' --tests 'com.bifos.assistant.admin.quality.EvalApiTest'
+cd backend && ./gradlew test --tests 'com.bifos.assistant.admin.quality.ScenarioApiTest' --tests 'com.bifos.assistant.admin.quality.EvalApiTest' --tests 'com.bifos.assistant.quality.application.ScenarioRunnerTest'
 ```
 
 ## 변경 파일
@@ -81,5 +82,6 @@ cd backend && ./gradlew test --tests 'com.bifos.assistant.admin.quality.Scenario
 | `backend/src/main/java/com/bifos/assistant/admin/quality/presentation/QualityAdminController.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/admin/quality/presentation/QualityAdminDtos.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/admin/quality/ScenarioApiTest.java` | 신규 |
-| `backend/src/test/java/com/bifos/assistant/admin/quality/EvalApiTest.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/quality/application/ScenarioRunner.java` | 수정 (대화를 열기 전에 멈추면 첫 단계를 실행 오류로 적는다) |
+| `backend/src/test/java/com/bifos/assistant/quality/application/ScenarioRunnerTest.java` | 수정 |
 | `docs/features/admin/scenario-checks/README.md` | 수정 (API, 정의 파일, 단계 상태) |

@@ -97,6 +97,12 @@ class ScenarioRunner {
             }
         } catch (RuntimeException ex) {
             log.error("시나리오가 도중에 멈췄다 runId={}", runId, ex);
+            if (conversation == null) {
+                // 대화를 열기 전에 멈추면 단계가 모두 미실행으로만 남아 까닭이 보이지 않는다. 첫 단계를 실행 오류로 적는다
+                Step first = definition.steps().getFirst();
+                runs.record(runId, new StepResult(first.id(), first.action(), ScenarioStepStatus.ERROR, RUN_FAILED, expected(first), List.of(), startedAt,
+                    clock.instant(), null, null), 0);
+            }
         } finally {
             finish(runId, evaluation, conversation, startedAt);
         }
