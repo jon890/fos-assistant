@@ -272,6 +272,15 @@ public interface HermesConnectorClient {
     }
 
 
+    /**
+     * 상품 고르기 카드 도구(선언의 {@code execution_guard.offer_tool})를 대시보드 준비 경로로 한 번 부른다. 결과는 카드 원문이다
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」). 옛 구현의 미지원은 카드를 만들지 않는 것으로 읽는다.
+     */
+    default CallResult prepareOffer(String profile, String connectorId, String hermesTool, String argsJson) {
+        return CallResult.failure(ConnectorCallError.UNAVAILABLE);
+    }
+
+
     /** 원문과 일회성 권한을 단 한 번 전송한다. 기존 execute로 우회하지 않는다. */
     default CallResult executeApproved(
         String profile, String connectorId, String hermesTool, ConnectorApprovedExecution execution) {

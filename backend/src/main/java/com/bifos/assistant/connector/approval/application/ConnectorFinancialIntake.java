@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.financial.application.ConnectorExecutionSna
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
+import com.bifos.assistant.connector.approval.application.port.ProductOfferIntake;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -77,6 +78,7 @@ class ConnectorFinancialIntake {
     private final ConnectorFinancialProducer producer;
     private final ConnectorExecutionGuard guard;
     private final ProactiveCheckGuard checks;
+    private final ProductOfferIntake offers;
 
 
     /**
@@ -97,6 +99,15 @@ class ConnectorFinancialIntake {
     Optional<ConnectorPolicyAnswer> intercept(Optional<ConnectorAction> recorded, Optional<ConnectorManifest> manifest,
         String confirmedTool, ConnectorBinding binding, AgentExecution origin, String profileName, String rootSessionId,
         String sessionId, String toolCallId, String argsJson) {
+        if (recorded.isEmpty()) {
+            // 상품 고르기 카드 도구는 카드를 만드는 쪽이 맡는다. 카드는 승인 줄이 아니라 같은 키의 금융 줄과 겹치지 않는다.
+            var offer = offers.intercept(manifest, confirmedTool, binding, origin,
+                new ProductOfferIntake.OfferCall(profileName, rootSessionId, sessionId, toolCallId,
+                    HermesToolName.of(binding.mcpServer(), confirmedTool == null ? "" : confirmedTool), argsJson));
+            if (offer.isPresent()) {
+                return offer;
+            }
+        }
         if (recorded.isEmpty() && manifest.filter(value -> prepares(value, confirmedTool)).isEmpty()) {
             return Optional.empty();
         }
