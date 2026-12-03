@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { openTodo, progressLine } from "./helpers.ts";
+import { progressLine } from "./helpers.ts";
 import { readFileSync } from "node:fs";
 import type {
   Locator,
@@ -90,7 +90,7 @@ async function openWith(page: Page, label: string, first: Action) {
   await holdEvents(page, conversationId);
   const reads = await routeActions(page, conversationId, () => state.actions);
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
+  // 승인 카드는 패널을 열지 않아도 대화 흐름에 보인다(사용자 2026-12-03).
   return { conversationId, state, reads };
 }
 
@@ -719,11 +719,12 @@ test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 셈에 �
 
   await page.goto(`/chat/${conversationId}`);
 
-  // 대화를 연 뒤에 생긴 승인도 옆 패널을 열지 않는다. 셈이 바뀌고, 사람이 「할 일」 을 눌러야 패널이 열린다.
+  // 대화를 연 뒤에 생긴 승인도 옆 패널을 열지 않는다. 셈이 바뀌고 카드는 대화 맨 아래에 보인다.
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  await openTodo(page);
-  await expect(page.getByTestId("approval-card")).toContainText("메모 쓰기");
+  await expect(
+    page.getByTestId("message-scroll").getByTestId("approval-card"),
+  ).toContainText("메모 쓰기");
 });
 
 test("390px 폭에서 긴 인자도 가로로 넘치지 않는다", async ({ page }) => {
@@ -808,7 +809,7 @@ async function openWithMany(
   await holdEvents(page, conversationId);
   const reads = await routeActions(page, conversationId, () => state.actions);
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
+  // 승인 카드는 패널을 열지 않아도 대화 흐름에 보인다(사용자 2026-12-03).
   return { conversationId, state, reads };
 }
 
@@ -835,7 +836,7 @@ for (const [project, size] of [
   ["desktop", { width: 1040, height: 600 }],
   ["mobile", { width: 390, height: 844 }],
 ] as const) {
-  test(`${size.width}px 에서 승인 줄이 넷 이상이어도 메시지 목록이 보이고 「할 일」 탭 안에서 스크롤된다`, async ({
+  test(`${size.width}px 에서 승인 줄이 넷 이상이어도 대화 맨 아래에 보이고 메시지 목록 안에서 스크롤된다`, async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== project, `${project} 에서만 돈다`);
@@ -850,25 +851,15 @@ for (const [project, size] of [
       4,
     );
 
-    // 「할 일」 탭은 패널 높이를 다 쓰고 안에서 스크롤해 마지막 카드까지 닿는다.
-    const panel = page.getByTestId("todo-panel");
-    const body = page.getByTestId("todo-tab-todo").locator("> div");
-    const scroll = await body.evaluate((element) => ({
-      scrollHeight: element.scrollHeight,
-      clientHeight: element.clientHeight,
-    }));
-    expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight);
-    const last = page.getByTestId("approval-card").last();
+    // 카드는 대화 맨 아래에 있고 메시지 목록을 스크롤해 마지막 카드까지 닿는다. 옆 패널은 열리지 않는다.
+    await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+    const last = page
+      .getByTestId("message-scroll")
+      .getByTestId("approval-card")
+      .last();
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport();
-    if (project === "desktop") {
-      // 넓은 화면은 패널을 연 채 대화와 입력창이 옆에 보인다.
-      await expect(
-        page.getByRole("textbox", { name: "메시지" }),
-      ).toBeInViewport();
-    }
-    await page.getByRole("button", { name: "옆 패널 닫기" }).click();
-    await expect(panel).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "메시지" })).toBeInViewport();
 
     // 입력창 위에는 한 줄만 남아 메시지 목록이 자리를 갖는다.
     const summary = progressLine(page);
@@ -1489,8 +1480,7 @@ test("금융 주문 줄을 「할 일」 탭에서 승인하고 거절해도 같
   await cards.first().getByTestId("approval-approve").click();
   await expect(cards).toHaveCount(1);
   await cards.first().getByTestId("approval-reject").click();
-  // 마지막 카드가 끝나면 빈 패널을 닫는다.
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  await expect(cards).toHaveCount(0);
   await expect(progressLine(page)).toHaveCount(0);
 
   expect(calls).toEqual([

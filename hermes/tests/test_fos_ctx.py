@@ -806,6 +806,17 @@ class ConnectorPolicyTest(PluginFixture):
         self.assertBlocked(self.call("mcp__demo__write_note"), self.plugin.POLICY_BLOCK_MESSAGE)
         self.assertEqual(len(self.requests), 1)
 
+    def test_offer_tool_waits_longer_than_other_tools(self):
+        """이름 대응의 `offer_tools` 에 있는 호출만 카드 판정 시간까지 기다린다(purchase-flow 설계 「PR3 상품 고르기 카드」)."""
+        set_plugin(self.plugin, "POLICY_TIMEOUT", 0.2)
+        set_plugin(self.plugin, "OFFER_POLICY_TIMEOUT", 5.0)
+        offer_map = json.loads(json.dumps(TOOL_MAP))
+        offer_map["servers"]["demo"]["offer_tools"] = ["mcp__demo__list_scopes"]
+        self.write_map(offer_map)
+        self.answer = (200, b'{"decision": "allow"}', 0.6)
+        self.assertIsNone(self.call("mcp__demo__list_scopes"))
+        self.assertBlocked(self.call("mcp__demo__write_note"), self.plugin.POLICY_BLOCK_MESSAGE)
+
     def test_unreachable_server_blocks(self):
         """서버에 붙지 못하면 막는다."""
         os.environ["FOS_CTX_POLICY_URL"] = "http://127.0.0.1:1/unreachable"
@@ -923,6 +934,10 @@ class ConnectorPolicyTest(PluginFixture):
             "no tools": json.dumps({"v": 1, "servers": {"demo": {"prefix": "mcp__demo__"}}}),
             "tool not a string": json.dumps(
                 {"v": 1, "servers": {"demo": {"prefix": "mcp__demo__", "tools": {"mcp__demo__x": 1}}}}),
+            "offer tool not in tools": json.dumps(
+                {"v": 1, "servers": {"demo": {"prefix": "mcp__demo__", "tools": {}, "offer_tools": ["mcp__demo__x"]}}}),
+            "offer tools not a list": json.dumps(
+                {"v": 1, "servers": {"demo": {"prefix": "mcp__demo__", "tools": {}, "offer_tools": "mcp__demo__x"}}}),
         }
         for label, text in broken.items():
             with self.subTest(label=label):

@@ -207,7 +207,6 @@ test("승인 전 원고는 버전과 넣는 사진, 넣지 않는 사진을 보�
     },
   );
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
 
   const card = page.getByTestId("content-draft-card");
   await expect(card.getByTestId("content-draft-revision")).toHaveText(
@@ -264,7 +263,6 @@ for (const [name, status, code] of [
       snapshot: { status, json: { code } },
     });
     await page.goto(`/chat/${conversationId}`);
-    await openTodo(page);
 
     const card = page.getByTestId("content-draft-card");
     await expect(card).toHaveAttribute("data-status", "STALE");
@@ -297,7 +295,6 @@ test("확인하지 않은 UNKNOWN 원고는 접지 않고 「확인했어요」 
     },
   );
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
 
   const card = page.getByTestId("content-draft-card");
   await expect(card.getByTestId("content-draft-result")).toHaveText(
@@ -383,7 +380,6 @@ test("시작 지원이 없어 실행 없이 거절되면 저장할 수 없다는
     },
   );
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
 
   const card = page.getByTestId("content-draft-card");
   await card.getByTestId("content-draft-approve").click();
@@ -417,7 +413,6 @@ test("사용자가 거절하면 새 미리보기 안내 대신 거절했다는 �
     },
   );
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
 
   const card = page.getByTestId("content-draft-card");
   // 거절이 왼쪽, 승인이 오른쪽이고 같은 폭이다(warm-companion 스펙 REQ6).
@@ -447,12 +442,10 @@ test("재접속과 중복 승인 사건에서는 GET 만 보내고 끝난 카드
     events: event + event,
   });
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
 
   const card = page.getByTestId("content-draft-card");
   await expect(card).toHaveAttribute("data-status", "SUCCEEDED");
   await page.reload();
-  await openTodo(page);
   await expect(card).toHaveAttribute("data-status", "SUCCEEDED");
   expect(counts.job).toBeGreaterThan(0);
   expect(counts.snapshot).toBe(0);
@@ -484,23 +477,27 @@ test("일반 승인 줄에 밀린 끝난 원고도 job 목록에서 다시 찾�
     pages: { "": { items: [job(1)], next: null } },
   });
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
 
-  const group = page.getByTestId("approval-group");
+  // 기다리는 줄은 대화 흐름에, 끝난 저장은 옆 패널의 지난 저장에 보인다.
+  const flow = page.getByTestId("message-scroll");
+  const group = flow.getByTestId("approval-group");
   await expect(group).toHaveAttribute("data-count", "20");
   await group.getByTestId("approval-group-toggle").click();
   await expect(group.getByTestId("approval-approve-all")).toBeVisible();
   await expect(group.getByTestId("approval-grant").first()).toBeVisible();
-  const cards = page.getByTestId("content-draft-card");
-  await expect(cards).toHaveCount(1);
-  await expect(page.getByTestId("content-draft-finished")).toHaveText(
+  const pendingCards = flow.getByTestId("content-draft-card");
+  await expect(pendingCards).toHaveCount(1);
+  await expect(pendingCards).toHaveAttribute("data-status", "PREVIEW_READY");
+  await openTodo(page);
+  const history = page.getByTestId("todo-tab-todo");
+  await expect(history.getByTestId("content-draft-finished")).toHaveText(
     "끝난 저장 1건 보기",
   );
-  await page.getByTestId("content-draft-finished").click();
-  await expect(cards).toHaveCount(2);
-  await expect(cards.nth(0)).toHaveAttribute("data-status", "PREVIEW_READY");
-  await expect(cards.nth(1)).toHaveAttribute("data-status", "SUCCEEDED");
-  await expect(cards.nth(1).getByTestId("content-draft-revision")).toHaveText(
+  await history.getByTestId("content-draft-finished").click();
+  const finished = history.getByTestId("content-draft-card");
+  await expect(finished).toHaveCount(1);
+  await expect(finished).toHaveAttribute("data-status", "SUCCEEDED");
+  await expect(finished.getByTestId("content-draft-revision")).toHaveText(
     "원고 1번째 버전",
   );
 });
