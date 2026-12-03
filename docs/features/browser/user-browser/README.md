@@ -194,7 +194,7 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 
 플러그인이 사람이 해야 하는 화면에서 멈춰 대화에 화면 넘기기 카드가 생기면([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md)), 사람은 대화를 떠나지 않고 옆 패널에서 그 탭을 다룬다.
 옆 패널은 "맡긴 일" 과 "내 브라우저" 두 탭이다. "맡긴 일" 에는 그 대화의 묻는 카드, 진행 중이거나 확인 필요인 맡긴 일 카드, 어느 맡긴 일에도 딸리지 않은 넘기기가 이 차례로 모이고, 위 막대(넓은 화면은 대화 머리 줄)에는 맡긴 일 한 줄과 "할 일" 단추만 남는다. 맡긴 일 카드는 그 일을 맡긴 답 아래에도 있고, 카드에 딸린 넘기기와 승인은 그 카드 안에 보인다([휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 "맡긴 일 카드의 상태 모델"). 승인 카드는 패널에 그리지 않고 늘 대화 흐름에 보인다. 자리는 [플러그인 도구 정책과 승인](../../connectors/connector-policy/README.md) 의 "화면" 이 갖는다(사용자 2026-12-03).
-결정은 [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/ADR-20261112-handoff-drawer.md) 와 [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md), 요구와 결정 표는 [스펙](spec.md), 구조는 [설계](design.md)가 갖는다.
+결정은 [ADR-20261204 / handoff-panel](../../../../web/docs/adr/ADR-20261204-handoff-panel.md) 와 [ADR-20261204 / side-panel-tasks](../../../../web/docs/adr/ADR-20261204-side-panel-tasks.md), 요구와 결정 표는 [스펙](spec.md), 구조는 [설계](design.md)가 갖는다.
 
 | 경우 | 화면 |
 | --- | --- |
