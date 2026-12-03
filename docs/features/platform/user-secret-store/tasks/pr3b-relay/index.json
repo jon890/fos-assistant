@@ -1,0 +1,61 @@
+{
+  "name": "pr3b-relay",
+  "description": "Control Plane 원격 중계 경로와 원격 연결 다시 옮기기, Control Plane 의 옛 보관 파일 갈래 지우기",
+  "pr_scope": "원격 플러그인의 바인딩을 Control Plane 중계로 붙이고, 사본이 남은 원격 연결을 옮기기가 다시 뽑아 중계 정의로 바꾸며, Control Plane 이 보관 파일로 값을 보내던 옛 갈래를 지운다. phase 02 부터 04 는 나누지 않는다. 02 가 원격 설치를 중계 주소로 바꾸므로 03 의 중계 경로와 04 의 옮기기 없이 배포하면 원격 바인딩이 끊긴다(critic 2026-12-03).",
+  "deferred": [
+    {
+      "what": "PR3c: 대시보드의 보관 파일과 OAuth 파일 읽기, OAuth 경로의 옛 갈래, 보관 key 코드 지우기와 code-architecture 의 경계 없음 1번 개정",
+      "why": "옛 경로를 지우기 전에 PR3b 옮기기가 원격 사본까지 남은 대상 0 으로 끝나야 한다(#1156 재발 방지)",
+      "after": "PR3b 배포 뒤 옮기기 기동 로그의 남음 0 과 카탈로그 없음 0 을 운영이 확인한 뒤"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/platform/user-secret-store/spec.md",
+  "design": "docs/features/platform/user-secret-store/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ5",
+    "REQ7",
+    "REQ8"
+  ],
+  "total_phases": 4,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ7"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ7",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ7",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ5",
+        "REQ8"
+      ]
+    }
+  ]
+}
