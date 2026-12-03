@@ -11,7 +11,11 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 공용 실행이 그룹에서 숨긴 모델이나 사용자의 개인 토큰을 읽는 provider 로 가는 것을 막는다. */
+/**
+ * 공용 실행이 그룹에서 숨긴 모델이나 사용자의 개인 토큰을 읽는 provider 로 가는 것을 막는다.
+ *
+ * <p>profile 기본 모델에도 그룹의 숨김 설정을 적용한다(ADR-20261204 / group-model-visibility).
+ */
 @Component
 @RequiredArgsConstructor
 public class SharedModelPolicy {

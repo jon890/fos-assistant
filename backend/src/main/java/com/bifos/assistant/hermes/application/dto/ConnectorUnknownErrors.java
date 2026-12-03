@@ -3,6 +3,8 @@ package com.bifos.assistant.hermes.application.dto;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 
@@ -15,7 +17,7 @@ import tools.jackson.databind.JsonNode;
  *
  * @param retryKeys 코드마다 선언한 재시도 식별자 칸 이름. 선언하지 않은 코드는 빈 글이다
  */
-public record ConnectorUnknownErrors(Map<String, String> retryKeys) {
+public record ConnectorUnknownErrors(Map<String, String> retryKeys, Set<String> upstreamCodes) {
 
     /** 선언이 없다. 옛 대시보드 plugin 의 카탈로그이거나 칸의 모양이 틀렸다. 어느 코드도 받지 않는다. */
     public static final ConnectorUnknownErrors NONE = new ConnectorUnknownErrors(Map.of());
@@ -25,8 +27,14 @@ public record ConnectorUnknownErrors(Map<String, String> retryKeys) {
     private static final Pattern RETRY_KEY = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,31}");
 
 
+    public ConnectorUnknownErrors(Map<String, String> retryKeys) {
+        this(retryKeys, Set.of());
+    }
+
+
     public ConnectorUnknownErrors {
         retryKeys = Map.copyOf(retryKeys);
+        upstreamCodes = Set.copyOf(upstreamCodes);
     }
 
 
@@ -49,6 +57,29 @@ public record ConnectorUnknownErrors(Map<String, String> retryKeys) {
     }
 
 
+    public ConnectorUnknownErrors withUpstreamCodes(JsonNode declared) {
+        Set<String> codes = new HashSet<>();
+        if (declared != null && declared.isArray()) {
+            for (JsonNode code : declared) {
+                if (!code.isString() || !CODE.matcher(code.stringValue()).matches()) {
+                    return this;
+                }
+                codes.add(code.stringValue());
+            }
+        }
+        return new ConnectorUnknownErrors(retryKeys, codes);
+    }
+
+
+    /** 승인된 실행의 실패 상세에서 선언한 외부 글만 남긴다. */
+    public CallResult admitUpstream(CallResult result) {
+        if (result == null || result.detail() == null || upstreamCodes.contains(result.detail().code())) {
+            return result;
+        }
+        return new CallResult(result.result(), result.error(), result.detail().withoutUpstream(), result.readOnly());
+    }
+
+
     /**
      * 받은 코드와 식별자를 선언과 대조한다. 선언하지 않은 코드면 빈 값이고, 식별자 칸 이름이 선언과 다르면 식별자만 버린다.
      */
@@ -57,9 +88,8 @@ public record ConnectorUnknownErrors(Map<String, String> retryKeys) {
         if (declaredKey == null) {
             return Optional.empty();
         }
-        if (received.retryKey() == null || declaredKey.equals(received.retryKey())) {
-            return Optional.of(received);
-        }
-        return Optional.of(new ConnectorUnknownDetail(received.code(), null, null));
+        boolean matches = declaredKey.equals(received.retryKey());
+        return Optional.of(new ConnectorUnknownDetail(received.code(), matches ? received.retryKey() : null,
+            matches ? received.retryValue() : null, upstreamCodes.contains(received.code()) ? received.upstream() : null));
     }
 }
