@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.action.application;
+package com.bifos.assistant.connector.site.application;
 
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.login.domain.LoginSites;
