@@ -21,7 +21,7 @@ import {
 import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
 import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
 import type { SidePanelTarget } from "./conversation-session-types";
-import { HandoffList } from "./handoff-list";
+import { HandoffCard } from "./handoff-list";
 import { HandoffBrowser } from "./handoff-browser";
 import { ConnectionCard } from "./connection-card";
 import { LoginCard } from "./login-card";
@@ -63,7 +63,7 @@ export function useConversationHandoffs({
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
   closePanel: () => void;
   submit: (text: string) => void;
-  /** 맡긴 일 카드 안에 그리는 넘기기다. 「할 일」 탭의 따로 선 카드와 수에서 뺀다 */
+  /** 맡긴 일 카드 안에 그리는 넘기기다. 답 아래나 대화 맨 아래의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
   shownAnswers: ReadonlySet<number>;
   writable: boolean;
@@ -204,10 +204,12 @@ export function useConversationHandoffs({
           });
           return;
         }
-        if (handoffCloseSends(result.data.result)) submit(action.text);
+        // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 로그인은 서버가 원래 대화에서 이어 간다.
+        if (writable && handoffCloseSends(result.data.result))
+          submit(action.text);
       });
     },
-    [conversationId, setPanelTarget, submit],
+    [conversationId, setPanelTarget, submit, writable],
   );
 
   // 패널의 「돌려주기」 다. 결제 밖의 열린 넘기기가 있을 때만 정해 둔 글을 보낸다(user-browser spec DECISION12, DECISION24).
@@ -221,9 +223,28 @@ export function useConversationHandoffs({
     panelTarget?.kind === "todo" ? panelTarget.handoff : null;
   const others = shown.filter((handoff) => !inChatHandoff(handoff.need));
   const loose = others.filter((handoff) => !attached.has(handoff.handoffId));
-  const logins = writable
-    ? shown.filter((handoff) => inChatHandoff(handoff.need))
-    : [];
+  // 보관함 대화의 로그인과 연결 카드도 그 대화에 그린다. 기본 대화의 「다른 대화에서 기다리는 것」 줄이 이리로 온다(chat-flow-only spec REQ3).
+  const logins = shown.filter((handoff) => inChatHandoff(handoff.need));
+  // 넘기기 카드는 승인 카드처럼 대화 흐름에 그린다(chat-flow-only spec REQ1). 위 막대 한 줄과 알림 진입이 찾는 표시를 단다.
+  const otherCard = (handoff: Handoff) => (
+    <div key={handoff.handoffId} data-flow-todo="true">
+      {writable ? (
+        <HandoffCard
+          handoff={handoff}
+          onOpen={() => open(handoff)}
+          onDone={(action) => done(handoff, action)}
+        />
+      ) : (
+        // 보관함 대화에는 이어 가는 글을 보낼 수 없어 「그만할래요」 만 둔다(single-chat-ui design DECISION9).
+        <HandoffCard
+          handoff={handoff}
+          onStop={() =>
+            done(handoff, { label: "그만할래요", outcome: "STOP", text: "" })
+          }
+        />
+      )}
+    </div>
+  );
   const loginCards = logins.map((handoff) => ({
     executionId: handoff.originExecutionId,
     card: !conversationId ? null : handoff.need === "CONNECTION" ? (
@@ -276,7 +297,25 @@ export function useConversationHandoffs({
         .map(({ card }) => card),
     open,
     done,
-    cards: <HandoffList handoffs={loose} onOpen={open} onDone={done} />,
+    /** 그 답 아래에 그릴, 맡긴 일 카드에 묶이지 않은 로그인과 연결 밖의 넘기기 카드다 */
+    othersFor: (executionId: number | null | undefined) =>
+      loose
+        .filter(
+          (handoff) =>
+            executionId != null &&
+            handoff.originExecutionId === executionId &&
+            shownAnswers.has(executionId),
+        )
+        .map(otherCard),
+    /** 띄운 답이 화면에 없는 넘기기 카드다. 대화 맨 아래에 그린다 */
+    looseOthers: loose
+      .filter(
+        (handoff) =>
+          handoff.originExecutionId == null ||
+          !shownAnswers.has(handoff.originExecutionId),
+      )
+      .map(otherCard),
+    othersVersion: loose.map((handoff) => handoff.handoffId).join(","),
     browser: panelHandoff ? (
       <HandoffBrowser
         key={panelHandoff.handoffId}
