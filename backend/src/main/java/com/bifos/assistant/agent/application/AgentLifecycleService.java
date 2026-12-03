@@ -1,6 +1,5 @@
 package com.bifos.assistant.agent.application;
 
-import com.bifos.assistant.agent.application.dto.SandboxReapplyOutcome;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.port.AgentConnectorDetacher;
 import com.bifos.assistant.agent.application.port.ProfileProvisioning;
@@ -24,7 +23,9 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -317,9 +318,11 @@ public class AgentLifecycleService {
      * 설정(스크립트 스킬의 마운트 포함)을 새 주인 키로 다시 쓴다. 실행 공간 도구가 꺼져 있으면 아무것도 하지 않는다. 사진 첨부는
      * 실행 때 주인 키로 고르므로 다음 실행부터 새 주인의 것만 붙는다.
      *
-     * <p>Hermes 를 먼저 쓰고 데이터베이스를 나중에 커밋한다. 그 사이 옛 주인이 새 주인의 공간을 보는 실행을 시작하지 못하게 트랜잭션이
-     * 끝날 때까지 그 profile 의 새 실행을 막는다. 커밋하지 못하면 옛 주인 키로 다시 저장한 뒤 푼다. 되돌리기마저 실패하면 막은 채로
-     * 두고 오류 로그를 남긴다. 그 에이전트는 Control Plane 을 다시 띄우거나 주인 바꾸기를 다시 할 때까지 실행되지 않는다.
+     * <p>Hermes 를 먼저 쓰고 데이터베이스를 나중에 커밋한다. 그 사이 옛 주인이 새 주인의 공간을 보는 실행을 시작하지 못하게, 다시 저장할
+     * 목록을 읽은 뒤 트랜잭션이 끝날 때까지 그 profile 의 새 실행을 막는다. 되돌려졌고 Hermes 쓰기를 시도했으면 미리 읽은 목록을
+     * 옛 주인 키로 다시 쓴 뒤 푼다. 쓰기를 시도하기 전에 실패했으면 되돌릴 것이 없어 바로 푼다. 되돌리기가 실패하거나 커밋 여부를
+     * 모르면 오류 로그를 남기고 푼다. 그 에이전트를 아예 못 쓰게 두는 것보다 낫다고 정했다. 그때 Hermes 의 키와 데이터베이스의 주인이
+     * 다를 수 있다(설계 open-agent-tools 의 "주인 바꾸기의 Hermes 쓰기와 커밋 사이").
      *
      * @param previousSandboxOwner 주인을 바꾸기 전 {@link Agent#sandboxOwner()}
      * @throws ApiException 정책 밖 profile 이라 새 공간으로 다시 쓰지 못했다. 부르는 쪽의 주인 바꾸기도 되돌린다
@@ -328,31 +331,48 @@ public class AgentLifecycleService {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             throw new IllegalStateException("the owner change must run inside a transaction");
         }
+        List<String> desired = defaultToolsets.sandboxRewriteList(agent);
+        if (desired.isEmpty()) {
+            return;
+        }
+        Long agentId = agent.id();
         String profile = agent.hermesProfile();
+        AtomicBoolean writeAttempted = new AtomicBoolean();
         runGate.close(profile);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
-                if (status == STATUS_COMMITTED || restoreSandbox(agent, previousSandboxOwner)) {
+                try {
+                    if (status == STATUS_UNKNOWN) {
+                        log.error("주인 바꾸기의 커밋 여부를 몰라 실행 공간 키를 맞추지 못했다 agentId={} profile={}", agentId, profile);
+                    } else if (status == STATUS_ROLLED_BACK && writeAttempted.get()) {
+                        restoreSandbox(agentId, profile, desired, previousSandboxOwner);
+                    }
+                } finally {
                     runGate.open(profile);
                 }
             }
         });
-        if (defaultToolsets.reapplySandbox(agent, false) == SandboxReapplyOutcome.UNLISTED_KEPT) {
+        writeAttempted.set(true);
+        if (!defaultToolsets.writeSandbox(profile, desired, agent.sandboxOwner())) {
+            // 정책 밖 거절이라 Hermes 는 바뀌지 않았다. 되돌릴 것이 없다.
+            writeAttempted.set(false);
             throw new ApiException(
                 ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "the sandbox could not be moved to the new owner");
         }
     }
 
 
-    /** 되돌려진 주인 바꾸기의 실행 공간을 옛 주인 키로 다시 저장한다. 되돌렸거나 되돌릴 것이 없었으면 참이다. */
-    private boolean restoreSandbox(Agent agent, String previousSandboxOwner) {
+    /** 되돌려진 주인 바꾸기의 실행 공간을 옛 주인 키로 다시 쓴다. 실패하면 오류 로그만 남긴다. */
+    private void restoreSandbox(Long agentId, String profile, List<String> desired, String previousSandboxOwner) {
         try {
-            defaultToolsets.reapplySandboxAs(agent, previousSandboxOwner);
-            return true;
+            defaultToolsets.writeSandbox(profile, desired, previousSandboxOwner);
         } catch (RuntimeException failure) {
-            log.error("되돌린 주인 바꾸기의 실행 공간을 옛 주인으로 돌리지 못해 새 실행을 막아 둔다 agent={}", agent.code(), failure);
-            return false;
+            log.error(
+                "되돌린 주인 바꾸기의 실행 공간을 옛 주인 키로 돌리지 못했다 agentId={} profile={} 까닭={}",
+                agentId,
+                profile,
+                failure.toString());
         }
     }
 

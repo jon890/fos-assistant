@@ -167,44 +167,16 @@ public class AgentDefaultToolsets {
      * @throws ApiException 정책 밖 거절이 아닌 실패. 아무것도 바꾸지 않았다
      */
     public SandboxReapplyOutcome reapplySandbox(Agent agent, boolean mayRemoveShell) {
-        return reapplySandbox(agent, mayRemoveShell, agent.sandboxOwner());
-    }
-
-
-    /**
-     * {@link #reapplySandbox(Agent, boolean)} 와 같되 실행 공간 주인 키를 정해 준다. 셸을 끄지 않는다.
-     *
-     * <p>되돌려진 주인 바꾸기가 Hermes 를 옛 주인의 공간으로 돌릴 때 쓴다. 엔티티는 되돌려지지 않아 새 주인 키를 갖고 있다.
-     */
-    public SandboxReapplyOutcome reapplySandboxAs(Agent agent, String sandboxOwner) {
-        return reapplySandbox(agent, false, sandboxOwner);
-    }
-
-
-    private SandboxReapplyOutcome reapplySandbox(Agent agent, boolean mayRemoveShell, String sandboxOwner) {
-        List<String> enabled = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
-        if (!AgentToolPolicy.hasSandboxToolset(enabled)) {
+        List<String> desired = sandboxRewriteList(agent);
+        if (desired.isEmpty()) {
             return SandboxReapplyOutcome.NOT_NEEDED;
-        }
-        LinkedHashSet<String> desired = new LinkedHashSet<>(
-            desired(
-                enabled.stream().filter(AgentToolPolicy::isKnown).toList(),
-                List.of(),
-                connectorBindings.connectorServers(agent.id())));
-        if (enabled.contains(AgentToolPolicy.ATTACHMENT_INSPECTION)) {
-            desired.add(AgentToolPolicy.ATTACHMENT_INSPECTION);
         }
         if (mayRemoveShell && agent.visibility() == AgentVisibility.GROUP && agent.ownerUserId() != null) {
             // 옛 데이터로 셸이 켜진 그룹 공개 에이전트다. 실행 공간이 주인의 것이라 그룹 사용자가 주인의 파일을 본다.
             return removeShell(agent, desired, "그룹 공개 에이전트의 실행 공간이 주인 공간이라");
         }
-        try {
-            toolsets.writeApiServerInSandbox(agent.hermesProfile(), List.copyOf(desired), sandboxOwner);
+        if (writeSandbox(agent.hermesProfile(), desired, agent.sandboxOwner())) {
             return SandboxReapplyOutcome.REWRITTEN;
-        } catch (HermesRequestRejected rejected) {
-            if (!rejected.profileUnlisted()) {
-                throw rejected;
-            }
         }
         if (!mayRemoveShell) {
             log.warn(
@@ -217,9 +189,50 @@ public class AgentDefaultToolsets {
     }
 
 
-    private SandboxReapplyOutcome removeShell(Agent agent, Set<String> desired, String reason) {
+    /**
+     * 실행 공간으로 다시 저장할 지금 목록이다. 실행 공간 도구가 꺼져 있으면 빈 목록이다.
+     *
+     * <p>Hermes 의 켜진 도구와 붙은 플러그인 서버를 읽기만 한다. 지금 켜진 원본 조회 도구는 사람의 저장처럼 남긴다.
+     */
+    public List<String> sandboxRewriteList(Agent agent) {
+        List<String> enabled = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
+        if (!AgentToolPolicy.hasSandboxToolset(enabled)) {
+            return List.of();
+        }
+        LinkedHashSet<String> desired = new LinkedHashSet<>(
+            desired(
+                enabled.stream().filter(AgentToolPolicy::isKnown).toList(),
+                List.of(),
+                connectorBindings.connectorServers(agent.id())));
+        if (enabled.contains(AgentToolPolicy.ATTACHMENT_INSPECTION)) {
+            desired.add(AgentToolPolicy.ATTACHMENT_INSPECTION);
+        }
+        return List.copyOf(desired);
+    }
+
+
+    /**
+     * {@link #sandboxRewriteList} 의 목록을 그 주인 키의 실행 공간 쓰기로 저장한다.
+     *
+     * @return 정책 밖 profile 이라 거절됐으면 거짓이다. 그때 목록은 바뀌지 않았다
+     * @throws ApiException 정책 밖 거절이 아닌 실패
+     */
+    public boolean writeSandbox(String profileName, List<String> desired, String sandboxOwner) {
+        try {
+            toolsets.writeApiServerInSandbox(profileName, desired, sandboxOwner);
+            return true;
+        } catch (HermesRequestRejected rejected) {
+            if (!rejected.profileUnlisted()) {
+                throw rejected;
+            }
+            return false;
+        }
+    }
+
+
+    private SandboxReapplyOutcome removeShell(Agent agent, List<String> desired, String reason) {
         toolsets.writeApiServer(
-            agent.hermesProfile(), AgentToolPolicy.withoutSandboxToolsets(List.copyOf(desired)), agent.sandboxOwner());
+            agent.hermesProfile(), AgentToolPolicy.withoutSandboxToolsets(desired), agent.sandboxOwner());
         log.warn("{} 셸·파일·코드 실행·사진 도구를 껐다 agent={} profile={}", reason, agent.code(), agent.hermesProfile());
         return SandboxReapplyOutcome.SHELL_REMOVED;
     }

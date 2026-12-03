@@ -427,8 +427,8 @@ class AgentApiBaseUrlUpdateTest {
 
 
     @Test
-    @DisplayName("옛 주인의 실행 공간으로 되돌리지 못하면 그 profile 의 실행을 막은 채 둔다")
-    void keepsRunsBlockedWhenRestoreFails() {
+    @DisplayName("옛 주인의 실행 공간으로 되돌리지 못해도 그 profile 의 실행 막기를 푼다")
+    void reopensRunsWhenRestoreFails() {
         agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
         AppUser next = owner(2L);
         when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
@@ -440,8 +440,64 @@ class AgentApiBaseUrlUpdateTest {
         controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
-        verify(runGate).close("dad");
-        verify(runGate, never()).open(anyString());
+        verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u1");
+        verify(runGate).open("dad");
+    }
+
+
+    @Test
+    @DisplayName("Hermes 를 읽지 못해 실패한 주인 바꾸기는 실행을 막지 않고 아무것도 쓰지 않는다")
+    void doesNotBlockRunsWhenReadFails() {
+        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
+        AppUser next = owner(2L);
+        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
+        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+
+        assertThatThrownBy(() -> controller.update(
+            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null)))
+                .isInstanceOf(ApiException.class);
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+
+        verify(runGate, never()).close(anyString());
+        verify(hermesToolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("정책 밖이라 Hermes 가 바뀌지 않은 주인 바꾸기는 되돌리는 쓰기 없이 실행을 푼다")
+    void reopensRunsWithoutRestoreWhenUnlisted() {
+        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
+        AppUser next = owner(2L);
+        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
+        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
+        doThrow(new HermesRequestRejected(
+            ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "unlisted", new HttpClientErrorException(HttpStatus.CONFLICT), true))
+                .when(hermesToolsets)
+                .writeApiServerInSandbox(anyString(), anyList(), anyString());
+
+        assertThatThrownBy(() -> controller.update(
+            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null)))
+                .isInstanceOf(ApiException.class);
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+
+        verify(hermesToolsets, never()).writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
+        verify(runGate).open("dad");
+    }
+
+
+    @Test
+    @DisplayName("커밋 여부를 모르면 되돌리는 쓰기 없이 실행을 푼다")
+    void reopensRunsWithoutRestoreWhenOutcomeUnknown() {
+        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
+        AppUser next = owner(2L);
+        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
+        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
+
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+        complete(TransactionSynchronization.STATUS_UNKNOWN);
+
+        verify(hermesToolsets, never()).writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
+        verify(runGate).open("dad");
     }
 
 
