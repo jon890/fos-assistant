@@ -256,6 +256,7 @@ function safeTools(value: unknown): ConnectorTool[] {
         approval: item.approval as ToolApproval,
         grant: item.grant === true,
         summary: toolText(item.summary),
+        guarded: item.guarded === true,
       },
     ];
   });

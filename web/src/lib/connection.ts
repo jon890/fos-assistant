@@ -65,6 +65,7 @@ export type ConnectorTool = {
   grant: boolean;
   /** 옛 응답은 요약이 없을 수 있다. */
   summary?: string | null;
+  guarded?: boolean;
 };
 
 /** 연결 목록의 카드 한 장이다. `available` 이 거짓이면 운영 목록에서 빠진 플러그인다. */
@@ -319,10 +320,9 @@ export function toolRiskLabel(risk: ToolRisk): string {
   return TOOL_RISK_LABELS[risk];
 }
 
-/**
- * 도구를 쓸 수 없으면 참이다. 막힌 위험도이거나, 승인 방식이 `ALWAYS` 라 설치가 모델에게서 뺀 도구다.
- */
+/** 도구를 쓸 수 없으면 참이다. 막힌 위험도이거나 승인 방식이 `ALWAYS` 라 설치가 모델에게서 뺀 도구다. 금융 보호로 여는 도구(`guarded`, 옛 응답에는 없다)는 준비 뒤 승인 카드로 실행하므로 막힌 도구가 아니다. */
 export function toolBlocked(tool: ConnectorTool): boolean {
+  if (tool.guarded === true) return false;
   return (
     tool.risk === "DESTRUCTIVE" ||
     tool.risk === "FINANCIAL" ||

@@ -153,6 +153,7 @@ test("두 링크는 독립적으로 정제하고 정책을 유지한다", async 
       risk: "WRITE",
       approval: "REQUIRED",
       grant: true,
+      guarded: false,
     },
   ];
   const change = { tools };
@@ -259,10 +260,28 @@ test("실제 GET은 공통 경계마다 정책을 보존하고 요약만 정제�
     const body = await response.json();
     assert.deepEqual(
       body[0].tools,
-      [{ ...tool, summary: vector.expected }],
+      [{ ...tool, summary: vector.expected, guarded: false }],
       vector.name,
     );
   }
+});
+
+test("실제 GET은 금융 보호 표시를 참일 때만 옮기고 다른 값은 거짓으로 읽는다", async () => {
+  const tool = { title: "주문서 채우기", risk: "PURCHASE", approval: "ALWAYS", grant: false };
+  const response = await getCatalog([
+    summary({
+      tools: [
+        { ...tool, name: "a", guarded: true },
+        { ...tool, name: "b", guarded: "true" },
+        { ...tool, name: "c" },
+      ],
+    }),
+  ]);
+  const body = await response.json();
+  assert.deepEqual(
+    body[0].tools.map((item: { guarded: boolean }) => item.guarded),
+    [true, false, false],
+  );
 });
 
 test("웹 카탈로그 라우트는 표준 플러그인 표시를 참일 때만 옮기고 다른 값은 거짓으로 읽는다", async () => {
