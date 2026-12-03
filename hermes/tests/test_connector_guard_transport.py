@@ -169,29 +169,14 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
         self.assertEqual(before, ((self.profile / ".env").read_bytes(), (self.profile / self.plugin.CONNECTOR_STATE).read_bytes()))
         self.assertNotIn(body["execution"]["ticket"], json.dumps(answer))
 
-    def test_launcher_binding_prepares_and_executes_with_vault_scope(self):
-        """실행기 정의의 바인딩은 scope 검사와 실행이 보관 파일 값을 쓴다(REQ6). `.env` 에 값이 없어도 된다."""
+    def test_old_vault_definition_binding_stops_at_the_profile_stage(self):
+        """옛 보관 파일 정의의 바인딩은 보관 파일을 읽지 않는다. 본문에 값이 없으면 profile 단계에서 멈추고 자식을 띄우지 않는다."""
         launcher_support.use_vault_root(self, self.base / "hermes")
-        self.entry = launcher_support.launcher_entry(self, self.profile, base.DEMO,
-                                                     {"token": "demo_ok_0123456789", "scope": "000007"}, entry=self.entry)
+        self.entry = launcher_support.vault_definition_entry(self, self.profile, base.DEMO, entry=self.entry)
         (self.profile / ".env").write_text("", encoding="utf-8")
         status, answer = self.request(PREPARE, "POST", self.body())
-        self.assertEqual(status, 200, answer)
-        self.assertTrue(answer["ok"], answer)
-        status, answer = self.request(EXECUTE, "POST", self.body(execution=True))
-        self.assertEqual(status, 200, answer)
-        self.assertEqual(len(self.claims), 1)
-        # 실행을 시작한 뒤 보관 파일의 scope 가 바뀌면 다시 읽은 값이 달라 scope 단계에서 거절한다.
-        launch = importlib.import_module(self.plugin.__name__ + ".connector_launch")
-        changed = {"DEMO_TOKEN": "demo_ok_0123456789", "DEMO_SCOPE": "000008"}
-        with mock.patch.object(launch, "_binding_env", return_value=changed):
-            self.assertEqual(self.request(PREPARE, "POST", self.body())[0], 409)
-        self.assertEqual(len(self.claims), 1)
-        # 보관 파일을 풀지 못하면 칸 값을 읽는 profile 단계에서 멈추고 자식을 띄우지 않는다.
-        (self.base / "hermes/connector-vault/c1.json").write_text("{}", encoding="utf-8")
-        status, answer = self.request(PREPARE, "POST", self.body())
         self.assertEqual((status, answer), (200, {"ok": False, "error": "unavailable", "stage": "profile", "code": "-"}))
-        self.assertEqual(len(self.claims), 1)
+        self.assertEqual(self.claims, [])
 
     def test_relay_binding_prepares_and_executes_with_request_values(self):
         """중계 정의의 바인딩은 값을 본문 `values` 로만 받는다. 보관 파일 없이 scope 검사와 실행이 돌고, 본문이 없으면 멈춘다."""

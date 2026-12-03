@@ -31,9 +31,6 @@ plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `defaul
 | 플러그인 묶음 루트 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` | Hermes 에서 본 플러그인 묶음의 절대 경로다. Docker 호스트의 `connector_root` 와 같은 설치본을 가리킨다 |
 | 플러그인 실행 파일 기본값 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_COMMAND` | 절대 경로다. 목록 항목에 `command` 가 없을 때 쓴다 |
 | 대시보드 서비스 토큰 | 환경 변수 `HERMES_DASHBOARD_PROFILE_API_SECRET` | |
-| 보관 파일 key | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_VAULT_KEY_FILE`, `FOS_ASSISTANT_CONNECTOR_VAULT_ACTIVE_KEY_ID` | key 파일의 절대 경로와 새로 암호화할 key 의 id 다. 파일은 한 줄에 `<id>:<base64 32바이트>` 이고 빈 줄과 `#` 줄을 건너뛴다. Control Plane 의 KEK 파일과 모양만 같고, 값은 Control Plane KEK 와 다른 key 를 쓴다. 둘 다 비우면 「key 필수」 가 꺼져 있을 때만 보관 파일을 평문으로 쓴다. **key 를 잃으면 연결을 다시 등록해야 한다.** key 파일의 자리와 사본은 `fos-home-infra` 가 갖는다([ADR-20261103 / connector-vault-key](docs/adr/ADR-20261103-connector-vault-key.md)) |
-| 실행기에 넘기는 key 파일 위치 | 바인딩 설치가 대시보드의 `FOS_ASSISTANT_CONNECTOR_VAULT_KEY_FILE` 값과 보관 파일 디렉터리를 로컬 플러그인의 서버 정의 env 에 넣는다 | gateway 의 MCP 자식이 그 경로로 key 파일과 보관 파일을 읽는다. 대시보드와 gateway 가 같은 파일 시스템과 계정에서 돌아야 한다. key 파일 자리를 바꾸면 상태 조회가 그 바인딩들을 「설치 안 됨」 으로 답하므로 연결 확인으로 다시 설치하고 gateway 를 재시작한다 |
-| 「key 필수」 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_VAULT_KEY_REQUIRED` | `true` 면 key 를 쓸 수 없을 때 보관 파일 쓰기를 503 으로 거절한다. 비우거나 `false` 면 평문으로 쓰고 경고한다. 그 밖의 값은 켠 것으로 본다. 운영은 켠다 |
 | 스킬 루트 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_SKILL_AGENT_ROOT` | |
 | provider 플러그인 원본 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT` | 절대 경로다. 그 아래에 provider 선언의 `plugin` 이름으로 된 폴더가 있으면 `GET /api/model-providers` 가 그 선언을 `installable` 로 답한다. 없거나 절대 경로가 아니면 모든 선언이 설치할 수 없음이다 |
 | 셸 실행 공간 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_SANDBOX` | 값의 모양은 아래 「셸 실행 공간」 에 있다. 없거나 읽지 못하면 `terminal`, `file`, `code_execution`, `vision`, `image_gen`, `video_gen` 을 켜는 도구 저장을 409 로 거절한다 |
@@ -84,7 +81,7 @@ token 과 API key 값 자체는 받지 않는다. 파일을 읽게 할 경우 �
 `skill_root` 는 `workspace_root`, `attachment_root`, `connector_output_root` 와 겹칠 수 없다. `skill_root` 가 있으면 Hermes 쪽 스킬 루트 `FOS_ASSISTANT_SKILL_AGENT_ROOT` 도 있어야 하고 다른 경로 칸과 같은 형식 검사를 통과해야 한다. 그 경로가 `/workspace`, `/root`, `attachment_agent_root`, `connector_output_root` 와 겹치면 정책 전체를 읽지 못한 것으로 본다. 스킬 마운트의 대상이 그 경로다. 공통 또는 profile 별 마운트의 원본이 `skill_root` 와 겹치거나 대상이 Hermes 스킬 루트와 겹쳐도 정책 전체를 읽지 못한 것으로 본다. 다른 profile 의 스킬이 보이기 때문이다.
 스킬 마운트는 Hermes 쪽 `<FOS_ASSISTANT_SKILL_AGENT_ROOT>/<profile>` 이 링크 없는 디렉터리일 때만 붙인다. 없는 원본을 붙이면 Docker 가 빈 디렉터리를 만들거나 socket proxy 가 컨테이너 생성을 거절하기 때문이다. Control Plane 은 스킬을 처음 저장할 때 그 디렉터리를 만들고 에이전트를 지울 때까지 남긴다.
 `connector_root` 와 Hermes 쪽 묶음 루트는 workspace, 첨부, 출력, 스킬 루트와 `/workspace`, `/root` 를 피한다. 공통 또는 profile 별 읽기 전용 마운트는 전환 중에도 함께 둘 수 있다. 설치본과 대상이 같으면 새 마운트가 그 자리를 쓴다.
-바인딩을 붙이거나 떼면 기존 docker 셸 설정을 갱신한다. `CLAUDE_PLUGIN_ROOT` 는 묶음 바로 아래의 링크 없는 플러그인 디렉터리를 가리킨다. 보관 파일 디렉터리나 key 파일이 그 안에 있거나, 해당 경로를 검증하지 못하거나, 둘 이상의 플러그인이 같은 env 를 요구하면 새 마운트와 정책의 같은 env 를 적용하지 않는다. 새 키를 두지 않은 정책은 충돌이 없을 때 기존 env 를 계속 쓴다.
+바인딩을 붙이거나 떼면 기존 docker 셸 설정을 갱신한다. `CLAUDE_PLUGIN_ROOT` 는 묶음 바로 아래의 링크 없는 플러그인 디렉터리를 가리킨다. 옛 보관 파일 디렉터리가 그 안에 있거나, 해당 경로를 검증하지 못하거나, 둘 이상의 플러그인이 같은 env 를 요구하면 새 마운트와 정책의 같은 env 를 적용하지 않는다. 새 키를 두지 않은 정책은 충돌이 없을 때 기존 env 를 계속 쓴다.
 대시보드 배포를 확인한 뒤 운영 정책에 `connector_root` 를 넣는다. 이 변경을 되돌릴 때는 키를 먼저 뺀다([ADR-20261201 / plugin-sandbox-mount](docs/adr/ADR-20261201-plugin-sandbox-mount.md)).
 `connector_output_root` 를 넣거나 빼면 정책이 적용되는 profile 의 `terminal:` 이 바뀌어 다음 셸 저장에서 컨테이너 키가 바뀐다. 그 저장 전까지는 출력 디렉터리가 붙지 않는다.
 셸 저장과 사진 도구 옛 설치는 그 profile 의 출력 디렉터리를 링크 없이 만들지 못하면 409 로 거절한다. 바인딩 설치는 같은 실패를 빈 값으로 넘긴다.

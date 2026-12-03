@@ -23,7 +23,7 @@ from .common import (
     logger,
 )
 
-from .connector_launch import REQUEST_VALUE_KEYS, _binding_env, _oauth_token_url, _token_url_ok
+from .connector_launch import REQUEST_VALUE_KEYS, _binding_env, _token_url_ok
 
 from .connector_manifest import (
     _connector_manifest,
@@ -61,11 +61,6 @@ from .connector_state import (
     _connector_state,
 )
 
-from .connector_vault import (
-    VAULT_ID_RE,
-    _read_vault,
-)
-
 from .connector_installed_env import (
     _installed_owner_attachments,
     _installed_owner_browser,
@@ -95,15 +90,13 @@ TOOL_LIST_SCHEMA = 3
 
 
 async def _connector_call_request(request, connector_id: str, listing=False):
-    """후보 값이나 보관 파일의 값으로 선택지 도구나 확인 도구를 한 번 부른다. 값을 디스크와 응답과 로그에 남기지 않는다.
+    """Control Plane 이 본문에 넣은 값으로 선택지 도구나 확인 도구를 한 번 부른다. 값을 디스크와 응답과 로그에 남기지 않는다.
 
     `listing` 이 참이면 도구를 부르지 않고 `tools/list` 만 받아 `{"ok": true, "tools": [{"name", "read_only"}]}` 로 답한다.
     `schema: 3` 플러그인만 받는다. 원격 서버가 401 이나 403 으로 답하면 `credential_rejected` 다. 시간 제한과 동시 한도는 같다.
-    본문은 `values` 와 `vault` 가운데 정확히 하나를 갖는다. `listing` 이면 `tool` 이 없다. `vault` 는 그 플러그인의 보관 파일이어야 한다.
-    보관 파일의 키 가운데 지금 manifest 의 칸에 없는 것은 버린다. 칸을 뺀 플러그인의 옛 연결도 확인된다.
+    본문은 `values` 를 갖는다. `listing` 이면 `tool` 이 없다. 보관 파일을 읽던 `vault` 본문과 `oauth` 는 지웠다
+    (docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」).
     `owner_browser` 는 선택이다. 요청자의 호출 표식을 실은 중계 주소이고, `owner_browser_env` 를 선언한 플러그인만 쓴다.
-    `oauth` 는 선택이고 `vault` 와만 받는다. `current` 만 받고, 본 자리 보관 파일과 OAuth 파일의 통로 주소를 넣는다. 아직 옮기지 않은
-    연결의 PR1b Control Plane 호출이다. 대기 보관 파일을 읽던 `pending` 은 지웠다(docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」).
     """
     from starlette.responses import JSONResponse
     global _connector_calls
@@ -115,15 +108,11 @@ async def _connector_call_request(request, connector_id: str, listing=False):
     if manifest is None:
         return _rejected("없는 connector 다", 404)
     body = await _json_object(request)
-    shapes = ({"values"}, {"vault"}) if listing else ({"tool", "values"}, {"tool", "vault"})
-    if (body is None or set(body) - {"owner_browser", "oauth", "oauth_token_url"} not in shapes
-            or ("values" in body and not isinstance(body["values"], dict))
-            or ("vault" in body and (not isinstance(body["vault"], str) or not VAULT_ID_RE.match(body["vault"])))):
-        return _rejected("tool 과, values 나 vault 가운데 하나만 필요하다")
-    oauth_mode = body.get("oauth")
-    if "oauth" in body and ("vault" not in body or oauth_mode != "current" or manifest.get("oauth") is None):
-        return _rejected("oauth 는 단추로 연결하는 플러그인의 vault 와 함께 current 로만 받는다")
-    # 새 Control Plane 은 단추 연결의 통로 주소를 값과 함께 본문으로 보낸다. 대기 중 확인이면 exchange 에 보낸 대기 표식 주소다
+    shape = {"values"} if listing else {"tool", "values"}
+    if (body is None or set(body) - {"owner_browser", "oauth_token_url"} != shape
+            or not isinstance(body["values"], dict)):
+        return _rejected("tool 과 values 만 필요하다")
+    # Control Plane 은 단추 연결의 통로 주소를 값과 함께 본문으로 보낸다. 대기 중 확인이면 exchange 에 보낸 대기 표식 주소다
     # (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
     if "oauth_token_url" in body and ("values" not in body or manifest.get("oauth") is None
                                       or not _token_url_ok(body["oauth_token_url"])):
@@ -134,23 +123,8 @@ async def _connector_call_request(request, connector_id: str, listing=False):
     tool = "tools/list" if listing else body["tool"]
     if not listing and (not isinstance(tool, str) or tool not in manifest["call_tools"]):
         return _rejected("이 플러그인이 선택지나 확인에 쓰는 도구가 아니다")
-    token_url = ""
-    if "vault" in body:
-        try:
-            stored = await asyncio.to_thread(_read_vault, body["vault"])
-            if oauth_mode is not None:
-                token_url = await asyncio.to_thread(_oauth_token_url, body["vault"], connector_id)
-        except Exception as error:
-            logger.warning("dashboard-profile-api: 플러그인 %s 의 보관 파일을 읽지 못했다: %s",
-                           connector_id, type(error).__name__)
-            return failed("unavailable")
-        if stored is None or stored["connector"] != connector_id:
-            return _rejected("이 플러그인의 보관 파일이 없다")
-        known = {field["key"] for field in manifest["fields"]}
-        candidates = {key: value for key, value in stored["values"].items() if key in known}
-    else:
-        candidates = body["values"]
-        token_url = body.get("oauth_token_url", "")
+    candidates = body["values"]
+    token_url = body.get("oauth_token_url", "")
     fields = {field["key"]: field for field in manifest["fields"]}
     env = {}
     for key, value in candidates.items():
@@ -164,7 +138,7 @@ async def _connector_call_request(request, connector_id: str, listing=False):
     server = manifest["server"]
     env.update({name: server["env"][name] for name in manifest["operator_env"]})
     if manifest.get("oauth_env") is not None:
-        # `oauth` 를 주지 않은 호출은 붙여 넣은 칸 값을 쓴다. 통로 주소는 빈 값이다.
+        # 통로 주소를 주지 않은 호출은 붙여 넣은 칸 값을 쓴다. 통로 주소는 빈 값이다.
         env[manifest["oauth_env"]] = token_url
     if manifest["owner_attachments_env"] is not None:
         # 이 경로에는 바인딩 주인이 없다. 빈 값을 주어 플러그인이 사용자 첨부를 읽지 않게 한다(ADR-20261007 connector-owner-attachments).

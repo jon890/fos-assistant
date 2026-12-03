@@ -11,12 +11,11 @@ import urllib.error
 from contextlib import redirect_stderr
 from unittest import mock
 
-from dashboard_profile_api_support import DEMO
+import launcher_support
+from dashboard_profile_api_support import DEMO, ProfileApiRouteTest
 from plugin_loading import patch_plugin
 from test_connector_call import collected_logs
 import test_connector_launcher as launcher_tests
-from test_connector_oauth_launch import TOKEN_ENV, TOKEN_URL
-from test_connector_vault_encryption import VaultKeyTest
 
 # 예외 메시지에 넣는 값이다. 어느 로그에도 나오면 안 된다.
 SECRET = "secret_value_0123"
@@ -24,7 +23,7 @@ GUARD = {"v": 1, "protocol": "approval-claim-v2", "bindingId": "14", "connection
          "connectionUpdatedAt": "2026-10-10T00:00:00.123456Z", "manifestSha256": "a" * 64}
 
 
-class DashboardFailureLogTest(VaultKeyTest):
+class DashboardFailureLogTest(ProfileApiRouteTest):
     run_definition = launcher_tests.ConnectorLauncherTest.run_definition
 
     def setUp(self):
@@ -92,24 +91,14 @@ class DashboardFailureLogTest(VaultKeyTest):
                 self.assertEqual(guard._guard_support("alice", manifest, entry)["state"], "pending")
             self.assert_kind(lines, pattern)
 
-    def test_unreadable_oauth_file_logs_in_dashboard_and_vault_definition_in_launcher(self):
-        self.use_keys()
+    def test_old_vault_definition_logs_one_reason_word_in_launcher(self):
         demo, _ = self.bind_fixture()
         self.declare_oauth(demo)
-        store = self.plugin.connector_oauth_store
         response = self.bind()
         self.assertEqual(response.status_code, 200, response.body)
-        definition = self.alice_config()["mcp_servers"]["demo"]
-        store._write_oauth("c1", DEMO, {"provider": "github", "refresh_token": SECRET, "granted_scopes": [],
-                                        "token_url": TOKEN_URL})
-        store._side_path("c1", store.OAUTH_SUFFIX).write_bytes(b"{" + SECRET.encode())
+        definition = launcher_support.vault_definition_entry(self, self.root / "alice", DEMO)["server"]
 
-        # 대시보드 직접 실행은 빈 값으로 이어 가고 종류를 남긴다.
-        with collected_logs() as lines:
-            self.assertEqual(self.module("connector_launch")._oauth_token_url("c1", DEMO), "")
-        self.assert_kind(lines, r"oauth_unreadable \w+@connector_\w+\.py:\d+")
-
-        # 실행기는 보관 파일 정의를 띄우지 않고(PR2) 자식 로그가 옮기는 모양의 이유 낱말 한 줄만 쓴다.
+        # 실행기는 옛 보관 파일 정의를 띄우지 않고(PR2) 자식 로그가 옮기는 모양의 이유 낱말 한 줄만 쓴다.
         finished = self.run_definition(definition)
         self.assertEqual(finished.returncode, 78, finished.stderr)
         launcher_lines = [line for line in finished.stderr.splitlines() if line.startswith("connector-launcher:")]

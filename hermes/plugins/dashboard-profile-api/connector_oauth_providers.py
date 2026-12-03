@@ -9,7 +9,7 @@ from __future__ import annotations
 from .common import BASE_ENV_KEYS
 from .connector_schema import ENV_NAME_RE
 
-# 실행기가 자기 일에 쓰는 env 앞머리다. 플러그인 env 이름으로 받지 않는다(connector_launch.py 의 LAUNCHER_ENV_PREFIX).
+# 실행기가 자기 일에 쓰는 env 앞머리다. 플러그인 env 이름으로 받지 않는다(connector_launcher.py 의 LAUNCHER_ENV_PREFIX).
 _LAUNCHER_PREFIX = "FOS_ASSISTANT_CONNECTOR_VAULT_"
 
 PROVIDERS: dict[str, dict] = {

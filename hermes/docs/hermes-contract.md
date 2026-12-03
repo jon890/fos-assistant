@@ -442,7 +442,7 @@ token provider 하나만 있어도 이 조건을 채운다.
 
 Hermes 대시보드 앞에는 우리 대시보드 plugin 이 있다. plugin 은 이 저장소의 [`hermes/plugins/dashboard-profile-api/`](../plugins/dashboard-profile-api) 에 있고, 서비스 토큰으로 오는 요청을 정해 둔 경로로만 받는다.
 2026-09-29 에 정했다. 사용자의 에이전트 만들기와 스킬([ADR-033](../../backend/docs/adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md), [ADR-034](../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md))이 이 계약에 기댄다.
-경로마다의 요청과 응답과 인증은 [`hermes/plugins/dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 "dashboard-profile-api 가 여는 것" 표가 갖는다. 플러그인 API는 상태 조회 `GET /api/connectors`, 바인딩을 붙이거나 떼는 `PUT /api/connectors`, 보관 파일의 `PUT DELETE /api/connector-vault`, 연결 값 옮기기의 `POST /api/connector-secrets/export`, `POST /api/connector-secrets/purge` 를 둔다. 붙이기는 `enabled: true`와 `bind: {vault}`를 함께 보내고(새 Control Plane 은 로컬 플러그인에 `values_url`, 칸 있는 원격 플러그인에 중계 주소 `relay_url`, 그 밖의 원격 플러그인에 `values` 를 더한다), 떼기는 `enabled: false`와 에이전트의 `sandbox_owner` 를 보낸다. 대시보드는 주인 값이 없는 옛 떼기 요청도 받되 셸 설정은 유지한다. 대시보드를 먼저 배포한 뒤 Control Plane 을 배포한다. 상태 조회의 설치 항목은 에이전트용 스킬이 있으면 `skipped_skills: [{name, reasons}]` 도 낸다. 지금 profile 기준으로 설치되지 않은 스킬과 까닭이고, Control Plane 은 칸이 없으면 기록을 두고 빈 목록이면 비운다. 플러그인 경로를 Control Plane 이 쓰는 방법은 [플러그인 설치](../../docs/features/connectors/connector/README.md) 의 "대시보드 plugin 계약" 이 갖는다.
+경로마다의 요청과 응답과 인증은 [`hermes/plugins/dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 "dashboard-profile-api 가 여는 것" 표가 갖는다. 플러그인 API는 상태 조회 `GET /api/connectors`, 바인딩을 붙이거나 떼는 `PUT /api/connectors`, 연결 값 옮기기의 `POST /api/connector-secrets/export`, `POST /api/connector-secrets/purge` 를 둔다. 붙이기는 `enabled: true`와 `bind: {vault}`에 값의 자리 하나를 함께 보내고(로컬 플러그인은 `values_url`, 칸 있는 원격 플러그인은 중계 주소 `relay_url`, 그 밖의 원격 플러그인은 `values`), 떼기는 `enabled: false`와 에이전트의 `sandbox_owner` 를 보낸다. 대시보드는 주인 값이 없는 옛 떼기 요청도 받되 셸 설정은 유지한다. 대시보드를 먼저 배포한 뒤 Control Plane 을 배포한다. 상태 조회의 설치 항목은 에이전트용 스킬이 있으면 `skipped_skills: [{name, reasons}]` 도 낸다. 지금 profile 기준으로 설치되지 않은 스킬과 까닭이고, Control Plane 은 칸이 없으면 기록을 두고 빈 목록이면 비운다. 플러그인 경로를 Control Plane 이 쓰는 방법은 [플러그인 설치](../../docs/features/connectors/connector/README.md) 의 "대시보드 plugin 계약" 이 갖는다.
 이 절은 그 경로를 지날 때 Hermes 가 어떻게 동작하는지만 적는다.
 
 **틀이 MCP 와 서명 plugin 을 붙인다.** `POST /api/profiles` 본문의 `mcp_servers` 는 쓰지 않는다. plugin 이 처리 뒤에 설정 틀로 `config.yaml` 전체를 다시 써서, 본문으로 넣은 등록이 사라진다.
@@ -1802,11 +1802,11 @@ MCP 서버의 `env`에 그 이름의 `${이름}` 참조가 있어야 한다. 가
 선택 값을 쓰지 않을 때에는 MCP 설정의 해당 env 항목을 빼거나 값으로 빈 문자열을 직접 쓴다.
 profile `.env`의 빈 값을 참조하면 보간 함수가 `${VAR}` 원문을 남긴다.
 
-로컬 플러그인의 바인딩은 이 참조 대신 실행기 정의를 쓴다. 정의 모양은 [보관 파일 암호화 설계](../plugins/dashboard-profile-api/README.md) 의 「PR2: 실행기와 사본 제거(REQ6, REQ7, REQ8)」 가 갖는다. 2026-11-04 에 `v0.21.6` 의 `tools/mcp_tool_config.py` 를 읽어 기대는 점을 확인했다.
+로컬 플러그인의 바인딩은 이 참조 대신 실행기 정의를 쓴다. 정의 모양은 [사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "실행기 정의" 가 갖는다. 2026-11-04 에 `v0.21.6` 의 `tools/mcp_tool_config.py` 를 읽어 기대는 점을 확인했다.
 
-- 자식 env 는 `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TERM`, `SHELL`, `TMPDIR`, `XDG_*` 와 정의의 `env` 다(`_build_safe_env`). `HERMES_HOME` 은 오지 않는다. 그래서 실행기가 쓸 보관 파일 디렉터리와 key 파일 위치를 정의의 `env` 에 값으로 넣는다
+- 자식 env 는 `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TERM`, `SHELL`, `TMPDIR`, `XDG_*` 와 정의의 `env` 다(`_build_safe_env`). `HERMES_HOME` 은 오지 않는다. 그래서 실행기가 쓸 값 받기 주소를 정의의 `env` 에 값으로 넣는다
 - command 가 절대 경로면 그대로 쓰고, 그 디렉터리를 자식 `PATH` 앞에 붙인다(`_resolve_stdio_command`). 실행기도 실제 command 에 같은 일을 한다
-- Hermes 를 올릴 때 이 두 함수가 정의의 `env` 를 그대로 넘기는지 다시 본다. 바뀌면 로컬 플러그인 서버가 모두 `vault_missing` 으로 뜨지 않는다
+- Hermes 를 올릴 때 이 두 함수가 정의의 `env` 를 그대로 넘기는지 다시 본다. 바뀌면 실행기가 값 받기 주소를 받지 못해 로컬 플러그인 서버가 모두 뜨지 않는다
 다른 profile의 값을 기본값으로 쓰지 않는다.
 
 새 profile의 MCP 발견은 profile 문맥을 복사해 별도 실행 스레드로 전달한다.
@@ -2857,9 +2857,8 @@ PyYAML이 없으면 plugin 진입점이 필요한 패키지와 버전을 오류�
 근거는 [plugins_manifest.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_cli/plugins_manifest.py)와
 [plugins_loader.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_cli/plugins_loader.py)의 `_warn_python_dependencies`다.
 
-dashboard plugin 은 보관 파일을 암호화하는 데 `cryptography` 의 `AESGCM` 을 쓴다([ADR-20261103 / connector-vault-key](adr/ADR-20261103-connector-vault-key.md)).
-v0.21.6 의 core 의존성이 `cryptography==50.0.1` 을 고정하므로 `python_dependencies` 에 선언하지 않는다([pyproject.toml](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/pyproject.toml)).
-Hermes 를 올릴 때 core 의존성에 남아 있는지 본다. 빠지면 보관 파일을 읽고 쓰지 못한다.
+dashboard plugin 은 `cryptography` 를 쓰지 않는다. 보관 파일을 암호화하던 코드는 사용자 비밀값 보관 PR3c 에서 지웠다
+([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "PR3c 구현 개정").
 
 관리 bootstrap의 source 계약도 바뀐다. constructor에 `setup_choose_callback`을 더하고,
 secret scope는 관리 env를 마지막에 합쳐 사용자 값을 덮어쓴다.

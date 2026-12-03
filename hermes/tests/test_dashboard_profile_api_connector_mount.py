@@ -11,7 +11,6 @@ import dashboard_profile_api_support as support
 ROOT_ENV = "CLAUDE_PLUGIN_ROOT"
 AGENT_ROOT_ENV = "FOS_ASSISTANT_CONNECTOR_AGENT_ROOT"
 ROOTS_ENV = "FOS_ASSISTANT_CONNECTOR_ROOTS"
-KEY_FILE_ENV = "FOS_ASSISTANT_CONNECTOR_VAULT_KEY_FILE"
 
 
 class ConnectorMountTest(support.ProfileApiRouteTest):
@@ -142,11 +141,6 @@ class ConnectorMountTest(support.ProfileApiRouteTest):
         self.attach_demo(skipped)
         self.assert_mount_missing()
         linked.unlink()
-        key = self.demo / "test-key"
-        key.touch()
-        with mock.patch.dict(os.environ, {KEY_FILE_ENV: str(key)}):
-            self.attach_demo(skipped)
-            self.assert_mount_missing()
         # 실제 경로 이름이 같아도 중간 링크를 따라 설치본을 열지 않는다.
         alias = self.bundle.with_name("linked-bundle")
         alias.symlink_to(self.bundle, target_is_directory=True)
