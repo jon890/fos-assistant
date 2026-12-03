@@ -717,7 +717,7 @@ Alpine 위험 수용, 원본 파일 순서 실증의 미완료 상태, 실제 �
 | 만료·purge·암호화 실패 | 만료 즉시 차단, purge 원고·revision 0개와 생성 tombstone 유지, 실패 시 쓰기 전체 rollback |
 | 실제 REST | 내부 경로·storedName·원문 오류 미노출, typed currentRevision |
 | MCP·실행 사건 | origin 실행 재검사, 도구 사건 본문 없음 |
-| H2·Flyway MySQL 8.4 | CHECK와 FK 유효, CAS 경쟁·삭제 실제 갱신·새 저장소 SQL 실행 |
+| H2, Flyway MySQL | CHECK와 FK 유효, CAS 경쟁, 삭제 실제 갱신, 새 저장소 SQL 실행 |
 
 운영 계정의 새 표 권한과 배포 뒤 실제 MCP 왕복은 `fos-home-infra`에서 확인한다.
 

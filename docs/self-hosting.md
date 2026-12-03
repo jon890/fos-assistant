@@ -7,13 +7,15 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 
 ## 기술 스택
 
+버전은 이 문서에 적지 않는다. 런타임은 루트 `.tool-versions`, backend 라이브러리는 `backend/gradle/libs.versions.toml`, web 라이브러리는 `web/package.json`, MySQL 은 `scripts/checks/check-mysql-migration.ts` 의 이미지가 갖는다.
+
 | 대상 | 선택 |
 | --- | --- |
-| Backend | Spring Boot 4.0, Java 25, Gradle Kotlin DSL |
-| DB | MySQL 8.4 (운영), H2 (테스트) |
+| Backend | Spring Boot, Java, Gradle Kotlin DSL |
+| DB | MySQL (운영), H2 (테스트) |
 | Migration | Flyway |
-| Web | Next.js 16, React 19, TypeScript, Tailwind v4 |
-| 로그인 | NextAuth v5 Google OAuth |
+| Web | Next.js, React, TypeScript, Tailwind |
+| 로그인 | NextAuth Google OAuth |
 
 ## 개별 실행
 
