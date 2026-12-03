@@ -21,6 +21,9 @@ from .context import (
 POLICY_URL_ENV = "FOS_CTX_POLICY_URL"
 # 판정을 기다리는 동안 run 의 스레드가 묶인다. 한 번만 부르고 이 시간 안에 답이 없으면 막는다.
 POLICY_TIMEOUT = 3.0
+# 상품 고르기 카드 도구의 판정은 Control Plane 이 판매처 화면을 다시 읽은 뒤 답한다. 이름 대응의 `offer_tools` 에 있는 호출만 이만큼 기다린다.
+# Hermes 의 hook callback 상한(기본 30초)보다 짧아야 한다. Control Plane 의 준비 HTTP(22초)와 대시보드(20초)가 이 안에 든다.
+OFFER_POLICY_TIMEOUT = 25.0
 # 판정에 보내는 인자 글의 UTF-8 바이트 상한이다. Control Plane 은 이보다 작은 글도 크다고 거절하므로,
 # 이 상한은 판정할 수 없는 큰 본문을 보내 Control Plane 이 요청째로 버리는 일을 막는 값이다.
 POLICY_ARGS_MAX_BYTES = 60 * 1024
@@ -83,6 +86,9 @@ def read_tool_map(home=None):
         if not isinstance(tools, dict) or not all(
                 isinstance(name, str) and isinstance(tool, str) for name, tool in tools.items()):
             raise ValueError("tool map tools")
+        offers = server.get("offer_tools", [])
+        if not isinstance(offers, list) or not all(isinstance(name, str) and name in tools for name in offers):
+            raise ValueError("tool map offer tools")
     return servers, isolated
 
 
@@ -151,7 +157,8 @@ def connector_policy(tool_name: str, args, session_id: str, tool_call_id: str, s
         "args_json": args_json,
         "sig": sign_policy(signing_key(token), tool_name, root, session_id, tool_call_id, args_json),
     }
-    status, answer = _post_json(url, body, token, POLICY_TIMEOUT)
+    timeout = OFFER_POLICY_TIMEOUT if tool_name in server.get("offer_tools", []) else POLICY_TIMEOUT
+    status, answer = _post_json(url, body, token, timeout)
     if status != 200 or not isinstance(answer, dict):
         logger.warning("fos-ctx: 플러그인 정책 질의가 쓸 수 있는 답을 주지 않았다: HTTP %d", status)
         return _block(POLICY_BLOCK_MESSAGE)

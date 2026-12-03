@@ -303,6 +303,14 @@ public enum ErrorCode {
     CONNECTOR_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 승인 줄은 이미 승인, 거절, 만료 가운데 하나로 끝났다. 같은 승인을 두 번 눌러도 실행은 한 번이다. */
     CONNECTOR_ACTION_NOT_PENDING(HttpStatus.CONFLICT),
+    /** 없는 상품 고르기 카드와 남의 카드를 같은 응답으로 숨긴다. */
+    PRODUCT_OFFER_NOT_FOUND(HttpStatus.NOT_FOUND),
+    /** 그 상품 고르기 카드는 이미 골랐거나 취소했거나 수명이 지났다. 같은 카드로 주문서를 두 번 채우지 않는다. */
+    PRODUCT_OFFER_NOT_OPEN(HttpStatus.CONFLICT),
+    /** 고른 판매처, 옵션, 수량으로는 그 판매처에서 살 수 없다. 카드는 그대로 열려 있다. */
+    PRODUCT_OFFER_INVALID_CHOICE(HttpStatus.BAD_REQUEST),
+    /** 고른 판매처의 주문서 승인 카드를 열지 못했다. 카드는 다시 고를 수 있게 열려 있다. */
+    PRODUCT_OFFER_PREPARE_FAILED(HttpStatus.CONFLICT),
     /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 그 사용자의 브라우저를 켜지 못했다. 줄은 기다림 그대로라 다시 승인할 수 있다. */
     CONNECTOR_BROWSER_UNAVAILABLE(HttpStatus.CONFLICT),
     /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 사람이 그 브라우저를 쥐고 있다. 줄은 기다림 그대로라 돌려준 뒤 다시 승인할 수 있다. */

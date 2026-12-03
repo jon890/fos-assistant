@@ -1,4 +1,5 @@
-import { splitAnswer, type Ask } from "./ask.ts";
+import type { Ask } from "./ask.ts";
+import { splitAnswer } from "./answer-blocks.ts";
 import { foldVersions, isLatestView } from "./message-versions.ts";
 
 /** 「할 일」 탭이 묻는 카드를 고르는 데 쓰는 메시지 모양이다. 저장 전 줄은 번호가 문자열이다. */

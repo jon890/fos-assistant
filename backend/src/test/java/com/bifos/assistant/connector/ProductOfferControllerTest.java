@@ -1,0 +1,110 @@
+package com.bifos.assistant.connector;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.connector.offer.application.ProductOffers;
+import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
+import com.bifos.assistant.connector.offer.application.dto.OfferView;
+import com.bifos.assistant.connector.offer.presentation.ProductOfferController;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.json.JsonMapper;
+
+class ProductOfferControllerTest {
+    private static final CurrentUser MEMBER = new CurrentUser(7L, "member@example.com", "사용자", 1L, UserRole.MEMBER);
+    private static final UUID CONVERSATION = UUID.fromString("019a0000-0000-7000-8000-000000000001");
+    private static final UUID OFFER = UUID.fromString("019a0000-0000-7000-8000-000000000003");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final OfferView OPEN = new OfferView(OFFER, "OPEN", Instant.parse("2026-12-03T00:30:00Z"), 11L,
+        JSON.readTree("{\"v\":1,\"title\":\"두유\"}"), null, null);
+
+    private final ProductOffers offers = mock(ProductOffers.class);
+    private final ConversationAccess conversations = mock(ConversationAccess.class);
+    private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ProductOfferController(offers, conversations, currentUser))
+        .setControllerAdvice(new GlobalExceptionHandler())
+        .build();
+
+
+    @BeforeEach
+    void setUp() {
+        when(currentUser.require()).thenReturn(MEMBER);
+    }
+
+
+    @Test
+    @DisplayName("대화의 카드 목록은 공개 식별자를 대화 번호로 바꿔 읽고 카드 칸을 낸다")
+    void listsCardsOfOwnConversation() throws Exception {
+        when(conversations.requireOwnId(MEMBER, CONVERSATION)).thenReturn(42L);
+        when(offers.list(MEMBER, 42L)).thenReturn(List.of(OPEN));
+
+        mvc.perform(get("/api/v1/chat/conversations/{id}/product-offers", CONVERSATION))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].offerId").value(OFFER.toString()))
+            .andExpect(jsonPath("$[0].status").value("OPEN"))
+            .andExpect(jsonPath("$[0].expiresAt").exists())
+            .andExpect(jsonPath("$[0].rootExecutionId").value(11))
+            .andExpect(jsonPath("$[0].snapshot.title").value("두유"))
+            .andExpect(jsonPath("$[0].choice").isEmpty())
+            .andExpect(jsonPath("$[0].actionId").isEmpty());
+    }
+
+
+    @Test
+    @DisplayName("고르기는 판매처 번호와 옵션, 수량만 넘기고 서비스의 거절 코드를 그대로 낸다")
+    void choosePassesChoiceAndMapsRefusal() throws Exception {
+        when(offers.choose(eq(MEMBER), eq(OFFER), eq(new OfferChoice(0, Map.of("맛", "담백"), 2))))
+            .thenThrow(new ApiException(ErrorCode.PRODUCT_OFFER_NOT_OPEN, "product offer not open"));
+
+        mvc.perform(post("/api/v1/product-offers/{id}/choose", OFFER).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"seller\":0,\"options\":{\"맛\":\"담백\"},\"quantity\":2}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("PRODUCT_OFFER_NOT_OPEN"));
+    }
+
+
+    @Test
+    @DisplayName("읽을 수 없는 고르기 본문은 서비스를 부르지 않고 입력 오류다")
+    void unreadableChoiceIsValidationError() throws Exception {
+        mvc.perform(post("/api/v1/product-offers/{id}/choose", OFFER).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"seller\":\"첫째\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        verify(offers, never()).choose(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("취소는 카드를 취소한 상태로 돌려준다")
+    void cancelReturnsCancelledCard() throws Exception {
+        when(offers.cancel(MEMBER, OFFER)).thenReturn(new OfferView(OFFER, "CANCELLED", OPEN.expiresAt(), 11L, OPEN.snapshot(), null,
+            null));
+        mvc.perform(post("/api/v1/product-offers/{id}/cancel", OFFER))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+}

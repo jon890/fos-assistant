@@ -1737,7 +1737,18 @@ class RemoteMcpServerTest(ConnectorGateCase):
         entry = self.catalog()[0]
         self.assertEqual(entry["id"], REMOTE)
         self.assertEqual(entry["transport"], "http")
-        self.assertNotIn(REMOTE_URL, json.dumps(entry))
+        # Control Plane 중계가 원격 서버에 붙을 주소와 칸 key 로 쓴 헤더 틀이다. 그 밖의 칸에는 주소가 없다.
+        self.assertEqual(entry["remote"], {"url": REMOTE_URL,
+                                           "headers": [{"name": "Authorization", "prefix": "Bearer ", "field": "token"}]})
+        self.assertNotIn(REMOTE_URL, json.dumps({key: value for key, value in entry.items() if key != "remote"}))
+        self.assertNotIn("REMOTE_TOKEN", json.dumps(entry["remote"]))
+
+    def test_fieldless_remote_catalog_has_no_header_template(self):
+        """칸이 없는 원격 플러그인의 카탈로그 `remote` 는 헤더 틀이 빈 목록이다. 운영 목록 주소는 그대로 싣는다."""
+        self.remote_entry({})
+        self.rewrite_remote("assistant.json", lambda value: value.update(fields=[]))
+        self.rewrite_server(lambda server: server.pop("headers"))
+        self.assertEqual(self.catalog()[0]["remote"], {"url": REMOTE_URL, "headers": []})
 
     def test_operator_url_replaces_the_definition_url(self):
         """운영 목록에 `url` 이 있으면 그 주소를 쓴다. 정의의 주소는 무시한다."""
