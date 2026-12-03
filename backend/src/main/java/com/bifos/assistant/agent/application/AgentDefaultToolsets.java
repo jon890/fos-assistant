@@ -8,6 +8,7 @@ import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -21,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 새로 만든 에이전트에 운영이 정한 기본 도구를 켠다(ADR-20261008-default-toolsets, ADR-20261203 / open-tool-tiers).
@@ -43,6 +45,8 @@ public class AgentDefaultToolsets {
     private final AgentConnectorBindings connectorBindings;
     private final BackgroundTasks backgroundTasks;
     private final PeopleProperties peopleProperties;
+    private final AgentRepository agents;
+    private final TransactionTemplate transactions;
 
 
     /** 운영 설정 {@code assistant.people.default-toolsets} 의 기본 도구다. */
@@ -83,10 +87,10 @@ public class AgentDefaultToolsets {
     /**
      * 지금 켜진 도구에 기본 도구를 더해 쓴다.
      *
-     * <p>에이전트 행을 잠그지 않고 Hermes 에서 읽고 쓴다. 만든 직후 이 쓰기가 끝나기 전에 주인이 도구 화면에서 저장하면 그 저장을
-     * 덮을 수 있다(rule-68). 더하는 도구는 운영 설정의 기본 도구와 지금 켜진 도구뿐이고 등급 판정({@link #allowedFor})을 거치므로
-     * 권한 경계는 넘지 않는다. 주인이 다시 저장하면 바로잡힌다. 잠그면 Hermes 를 기다리는 동안 만들기 직후의 다른 저장도 같이
-     * 기다리게 되어 잠그지 않는다.
+     * <p>에이전트 행을 잠그고 최신 주인과 공개 범위를 다시 읽은 뒤 Hermes 에 쓴다(rule-68). 만든 직후 이 쓰기가 늦는 동안 주인이 그룹
+     * 공개로 바꾸거나 관리자가 주인을 바꾸면, 만들 때의 엔티티로 쓰면 그룹 공개 에이전트에 셸을 켜거나 옛 주인 키로 새 주인의 공간
+     * 설정을 덮는다. 도구 저장과 공개 범위 바꾸기, 주인 바꾸기가 같은 행 잠금을 쥐고 Hermes 를 쓰므로 그 사이에 끼지 않는다. 지운
+     * 에이전트면 쓰지 않는다.
      *
      * @return Hermes 에 쓴 목록. 쓸 것이 없었거나 쓰지 못했으면 빈 목록이다
      */
@@ -95,11 +99,17 @@ public class AgentDefaultToolsets {
             return List.of();
         }
         try {
-            List<String> written = write(agent, defaults);
-            if (!written.isEmpty()) {
-                warnIfNotApplied(agent, written);
-            }
-            return written;
+            return transactions.execute(status -> {
+                Agent current = agents.findByIdForUpdate(agent.id()).orElse(null);
+                if (current == null || current.isDeleted()) {
+                    return List.<String>of();
+                }
+                List<String> written = write(current, defaults);
+                if (!written.isEmpty()) {
+                    warnIfNotApplied(current, written);
+                }
+                return written;
+            });
         } catch (RuntimeException failure) {
             log.warn(
                 "기본 도구를 켜지 못했다. 관리자가 에이전트 도구 화면에서 켜야 한다 agent={} profile={}",

@@ -95,7 +95,9 @@ class AgentApiBaseUrlUpdateTest {
             mock(ProfileSkillFiles.class),
             mock(AgentConnectorBindings.class),
             mock(BackgroundTasks.class),
-            mock(PeopleProperties.class)),
+            mock(PeopleProperties.class),
+            agents,
+            mock(TransactionTemplate.class)),
         runGate,
         mock(TransactionTemplate.class),
         Clock.systemUTC());
