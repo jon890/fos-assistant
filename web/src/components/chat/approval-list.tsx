@@ -302,6 +302,7 @@ export function useApprovalList({
     if (mine.length === 0) return null;
     return (
       <div
+        key="answer-approvals"
         data-testid="answer-approvals"
         data-approvals-in-flow="true"
         role="region"
