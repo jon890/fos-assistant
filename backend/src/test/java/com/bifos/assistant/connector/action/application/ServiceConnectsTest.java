@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -29,6 +30,7 @@ import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
@@ -90,7 +92,7 @@ class ServiceConnectsTest {
         UUID handoff = UUID.randomUUID();
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com", true)));
         when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true))
-            .thenReturn(new BrowserLoginRequester.Requested(ServiceConnectRequests.LOGIN_REQUESTED, handoff));
+            .thenReturn(new ConnectRequested(ServiceConnectRequests.LOGIN_REQUESTED, handoff));
 
         Map<String, Object> body = connects.connect(OWNER, 31L, URL, true, true);
 
@@ -154,7 +156,7 @@ class ServiceConnectsTest {
         assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("handoff_id", id.toString())
             .containsEntry("reused", true);
         verify(tabs, never()).open(anyLong(), anyString(), anyBoolean());
-        verify(open).replaceArgsHash(anyString());
+        verify(actions).replaceArgsHash(99L, Sha256.hex(new ServiceConnectArgs("timetreeapp.com", true).json()));
         verify(bodies).sealArgs(open, new ServiceConnectArgs("timetreeapp.com", true).json());
         verify(actions).touchHandoff(eq(99L), any());
 

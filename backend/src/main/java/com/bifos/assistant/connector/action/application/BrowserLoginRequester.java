@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.dto.RememberedConnect;
+import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -31,7 +33,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -77,7 +78,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         if (origin.conversationId() == null) {
             return NO_CONVERSATION;
         }
-        Optional<ServiceConnectTabs.Remembered> connecting = connectTabs.take(user, originExecutionId, tabId);
+        Optional<RememberedConnect> connecting = connectTabs.take(user, originExecutionId, tabId);
         if (connecting.isPresent()) {
             // 사이트 연결이 연 탭에서 비서가 로그인 화면으로 옮겼다. 연결 카드로 적고 연결의 then 을 이어받는다(chat-service-connection 설계 「PR2 연결 도구」 의 3)
             return requestConnect(user, origin, tabId, connecting.get().site(), connecting.get().then()).status();
@@ -91,23 +92,18 @@ class BrowserLoginRequester implements BrowserLoginRequests {
      * 대화에서 부탁한 사이트 연결의 로그인 카드다. 같은 실행과 사이트면 줄은 하나다. 줄을 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치면 줄을 적지
      * 않는다. {@code then} 이 거짓이면 그때 연결 알림 줄도 남긴다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
      */
-    Requested requestConnect(CurrentUser user, AgentExecution origin, String tabId, String site, boolean then) {
+    ConnectRequested requestConnect(CurrentUser user, AgentExecution origin, String tabId, String site, boolean then) {
         String target = ControlPlaneActions.SERVICE_CONNECT + ":" + user.id() + ":" + origin.id() + ":" + site;
         return request(user, origin, tabId, Sha256.hex("fos-control-plane:" + target), ControlPlaneActions.SERVICE_CONNECT,
             new ServiceConnectArgs(site, then));
     }
 
 
-    /** 카드 요청의 결과와 적은 줄의 공개 번호다. 줄을 적지 않았으면 번호는 null 이다. */
-    record Requested(String status, UUID handoffId) {
-    }
-
-
-    private Requested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect) {
+    private ConnectRequested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect) {
         Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
         if (existing.isPresent()) {
             ActionHandoff handoff = existing.get().handoff();
-            return new Requested(handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED, existing.get().publicId());
+            return new ConnectRequested(handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED, existing.get().publicId());
         }
         Relogin result = relogin.attempt(user.id(), tabId, origin.id());
         if (result.done()) {
@@ -116,7 +112,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
                 notice(origin, ServiceConnectArgs.connectedNotice(connect.site()));
             }
             relogin.reload(user.id(), tabId);
-            return new Requested(RELOGGED, null);
+            return new ConnectRequested(RELOGGED, null);
         }
         alerts.blocked(user.id(), result);
         ConnectorAction written;
@@ -127,7 +123,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             throw ex;
         }
         logins.adopt(written.publicId(), user.id(), result);
-        return new Requested(REQUESTED, written.publicId());
+        return new ConnectRequested(REQUESTED, written.publicId());
     }
 
 

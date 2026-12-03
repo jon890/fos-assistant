@@ -1,8 +1,9 @@
-package com.bifos.assistant.connector.connection.application;
+package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;

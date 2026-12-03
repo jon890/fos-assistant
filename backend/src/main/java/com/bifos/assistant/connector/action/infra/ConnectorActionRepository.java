@@ -389,6 +389,12 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("userId") Long userId, @Param("connectorId") String connectorId, @Param("toolName") String toolName);
 
 
+    /** 열린 연결 카드의 인자 해시를 새 인자의 것으로 바꾼다. 봉인한 인자를 저장한 뒤 부른다(chat-service-connection 설계 「PR2 연결 도구」 의 4). */
+    @Modifying(flushAutomatically = true)
+    @Query("update ConnectorAction a set a.argsSha256 = :argsSha256 where a.id = :id")
+    int replaceArgsHash(@Param("id") Long id, @Param("argsSha256") String argsSha256);
+
+
     /** 열린 넘기기의 시각을 새로 적는다. 다시 부탁한 연결 카드를 웹이 새로 펼칠 카드로 알아본다. 닫힌 줄은 바꾸지 않는다. */
     @Modifying(flushAutomatically = true)
     @Query("update ConnectorAction a set a.handoff.at = :at where a.id = :id and a.handoff.closedAt is null")

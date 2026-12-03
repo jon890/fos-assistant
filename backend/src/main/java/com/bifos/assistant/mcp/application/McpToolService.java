@@ -465,7 +465,7 @@ public class McpToolService {
     }
 
 
-    static Map<String, Object> success(String text) {
+    public static Map<String, Object> success(String text) {
         return toolResult(text, false);
     }
 
@@ -477,7 +477,7 @@ public class McpToolService {
 
 
     /** 실패를 JSON 글로 돌려주는 도구의 결과다. 글 끝에 줄을 붙이면 JSON 이 깨지므로 같은 끝 줄을 {@code next} 칸에 넣는다. */
-    static Map<String, Object> jsonFailure(Map<String, ?> fields, ToolFailureText next) {
+    public static Map<String, Object> jsonFailure(Map<String, ?> fields, ToolFailureText next) {
         return jsonFailure(fields, next, false);
     }
 

@@ -14,9 +14,10 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
-import com.bifos.assistant.mcp.application.McpServiceConnectTool;
+import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.ServiceConnectRequest;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
@@ -66,8 +67,8 @@ class McpServiceConnectToolTest {
     @DisplayName("인자는 url 과 불리언 then 만 받고, 다른 키나 빈 주소는 인자 오류다")
     void parsesArguments() {
         assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"url\":\" https://timetreeapp.com/ \",\"then\":true}")))
-            .contains(new McpServiceConnectTool.Request("https://timetreeapp.com/", true));
-        assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"url\":\"https://a.example/\"}"))).map(McpServiceConnectTool.Request::then)
+            .contains(new ServiceConnectRequest("https://timetreeapp.com/", true));
+        assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"url\":\"https://a.example/\"}"))).map(ServiceConnectRequest::then)
             .contains(false);
         assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"url\":\"\"}"))).isEmpty();
         assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"url\":\"https://a.example/\",\"then\":\"yes\"}"))).isEmpty();
@@ -76,9 +77,9 @@ class McpServiceConnectToolTest {
 
 
     @Test
-    @DisplayName("내부 주소는 열지 않고 invalid_url 이다")
+    @DisplayName("공개 웹 주소가 아니면 열지 않고 invalid_url 이다")
     void refusesInternalAddress() {
-        Map<String, Object> result = tool.connect(caller, new McpServiceConnectTool.Request("http://127.0.0.1:8080/", false));
+        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("file:///etc/hosts", false));
 
         assertThat(text(result)).contains("invalid_url");
         assertThat(result.get("isError")).isEqualTo(true);
@@ -92,7 +93,7 @@ class McpServiceConnectToolTest {
         when(owners.owner(OWNER, "https://mail.google.com/mail/u/0/"))
             .thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", true, false, "/connections/gmail")));
 
-        Map<String, Object> result = tool.connect(caller, new McpServiceConnectTool.Request("https://mail.google.com/mail/u/0/", false));
+        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://mail.google.com/mail/u/0/", false));
 
         assertThat(text(result)).contains("plugin_site", "\"connector\":\"gmail\"", "\"connected\":false", "/connections/gmail");
         verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
@@ -105,7 +106,7 @@ class McpServiceConnectToolTest {
     void disabledPluginLeavesNotice() {
         when(owners.owner(OWNER, "https://tossinvest.com/")).thenReturn(Optional.of(new SiteOwner("tossinvest", "토스증권", false, false, "/x")));
 
-        Map<String, Object> result = tool.connect(caller, new McpServiceConnectTool.Request("https://tossinvest.com/", false));
+        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://tossinvest.com/", false));
 
         assertThat(text(result)).contains("plugin_disabled");
         verify(owners).noticeDisabled(31L);
@@ -118,7 +119,7 @@ class McpServiceConnectToolTest {
     void catalogFailureDoesNotOpen() {
         when(owners.owner(eq(OWNER), anyString())).thenThrow(new IllegalStateException("catalog"));
 
-        Map<String, Object> result = tool.connect(caller, new McpServiceConnectTool.Request("https://mail.google.com/", false));
+        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://mail.google.com/", false));
 
         assertThat(text(result)).contains("unavailable");
         verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
@@ -131,7 +132,7 @@ class McpServiceConnectToolTest {
         when(control.status(OWNER)).thenReturn(AgentControlStatus.USER_OFF);
         when(access.refusal(caller, AgentControlStatus.USER_OFF)).thenReturn(new LinkedHashMap<>(Map.of("status", "user_off")));
 
-        assertThat(text(tool.connect(caller, new McpServiceConnectTool.Request("https://timetreeapp.com/", false)))).contains("user_off");
+        assertThat(text(tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false)))).contains("user_off");
         verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
     }
 
@@ -142,7 +143,7 @@ class McpServiceConnectToolTest {
         Map<String, Object> body = new LinkedHashMap<>(Map.of("status", ServiceConnectRequests.LOGIN_REQUESTED, "tab_id", "T1", "site", "timetreeapp.com"));
         when(requests.connect(OWNER, 31L, "https://timetreeapp.com/", true, true)).thenReturn(body);
 
-        Map<String, Object> result = tool.connect(caller, new McpServiceConnectTool.Request("https://timetreeapp.com/", true));
+        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", true));
 
         assertThat(text(result)).contains("login_requested", "연결했다고 말하지 않는다").doesNotContain("password");
         verify(toolSites).record(any(), eq("call_1"), eq("timetreeapp.com"));
@@ -156,7 +157,7 @@ class McpServiceConnectToolTest {
         when(requests.connect(OWNER, 31L, "https://timetreeapp.com/", false, true))
             .thenReturn(new LinkedHashMap<>(Map.of("status", ServiceConnectRequests.NOT_LOGIN_PAGE, "tab_id", "T1", "site", "timetreeapp.com")));
 
-        Map<String, Object> result = tool.connect(caller, new McpServiceConnectTool.Request("https://timetreeapp.com/", false));
+        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false));
 
         assertThat(text(result)).contains("not_login_page", "\"tab_id\":\"T1\"", "browser_page_read");
         assertThat(result.get("isError")).isEqualTo(false);

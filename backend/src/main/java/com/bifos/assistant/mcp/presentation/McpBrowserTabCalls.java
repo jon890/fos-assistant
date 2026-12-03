@@ -6,7 +6,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
-import com.bifos.assistant.mcp.application.McpServiceConnectTool;
+import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.dto.RememberedConnect;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -130,7 +131,7 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("사이트 연결이 연 탭의 로그인 신호는 then 을 이어받은 service_connect 줄을 적고, 인자를 암호문 칸으로 봉인한다")
     void connectTabWritesServiceConnectRow() {
-        when(connectTabs.take(OWNER, ORIGIN, "TAB1")).thenReturn(Optional.of(new ServiceConnectTabs.Remembered("timetreeapp.com", true)));
+        when(connectTabs.take(OWNER, ORIGIN, "TAB1")).thenReturn(Optional.of(new RememberedConnect("timetreeapp.com", true)));
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("timetreeapp.com"));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);

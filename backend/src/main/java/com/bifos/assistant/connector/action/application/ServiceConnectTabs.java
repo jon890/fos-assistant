@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.dto.RememberedConnect;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.LoginPages;
@@ -26,9 +27,9 @@ public class ServiceConnectTabs {
 
     /** 기억할 탭 수의 상한이다. */
     static final int MAX = 256;
-    private final Map<String, Remembered> tabs = new LinkedHashMap<>(16, 0.75f, false) {
+    private final Map<String, RememberedConnect> tabs = new LinkedHashMap<>(16, 0.75f, false) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Remembered> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, RememberedConnect> eldest) {
             return size() > MAX;
         }
     };
@@ -37,21 +38,9 @@ public class ServiceConnectTabs {
     private final BrowserSiteBlocks siteBlocks;
 
 
-    /** 연결한 사이트와 이어 할 일이 있는가다. */
-    public record Remembered(String site, boolean then) {
-    }
-
-
     public void remember(Long userId, Long originExecutionId, String tabId, String site, boolean then) {
         synchronized (tabs) {
-            tabs.put(key(userId, originExecutionId, tabId), new Remembered(site, then));
-        }
-    }
-
-
-    public void forget(Long userId, Long originExecutionId, String tabId) {
-        synchronized (tabs) {
-            tabs.remove(key(userId, originExecutionId, tabId));
+            tabs.put(key(userId, originExecutionId, tabId), new RememberedConnect(site, then));
         }
     }
 
@@ -60,8 +49,8 @@ public class ServiceConnectTabs {
      * 그 실행의 연결 탭이면 기억을 꺼내 지운다. 그 탭의 지금 주소가 공개 웹 주소이고 관리자가 막지 않았으며 플러그인이 맡지 않을 때만 준다. 아니면 지우고
      * 빈 값이다. CDP 를 부르므로 트랜잭션 밖에서 부른다.
      */
-    public Optional<Remembered> take(CurrentUser user, Long originExecutionId, String tabId) {
-        Remembered found;
+    public Optional<RememberedConnect> take(CurrentUser user, Long originExecutionId, String tabId) {
+        RememberedConnect found;
         synchronized (tabs) {
             found = tabs.remove(key(user.id(), originExecutionId, tabId));
         }

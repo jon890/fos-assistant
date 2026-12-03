@@ -1,15 +1,17 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.ServiceConnectRequest;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
-import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -48,7 +50,7 @@ public class McpServiceConnectTool {
 
 
     /** 인자는 {@code url}(필수)과 {@code then}(선택, 불리언)이다. 다른 키가 있거나 모양이 틀리면 빈 값이고 인자 오류다. */
-    public static Optional<Request> requestOf(JsonNode arguments) {
+    public static Optional<ServiceConnectRequest> requestOf(JsonNode arguments) {
         JsonNode url = arguments.get("url");
         JsonNode then = arguments.get("then");
         boolean onlyKnown = arguments.propertyNames().stream().allMatch(name -> "url".equals(name) || "then".equals(name));
@@ -56,16 +58,11 @@ public class McpServiceConnectTool {
             || then != null && !then.isBoolean()) {
             return Optional.empty();
         }
-        return Optional.of(new Request(url.asString().strip(), then != null && then.asBoolean()));
+        return Optional.of(new ServiceConnectRequest(url.asString().strip(), then != null && then.asBoolean()));
     }
 
 
-    /** 연결 요청 인자다. */
-    public record Request(String url, boolean then) {
-    }
-
-
-    public Map<String, Object> connect(McpCaller caller, Request request) {
+    public Map<String, Object> connect(McpCaller caller, ServiceConnectRequest request) {
         try {
             BrowserTabControl.requireWebAddress(request.url());
         } catch (IllegalArgumentException ex) {

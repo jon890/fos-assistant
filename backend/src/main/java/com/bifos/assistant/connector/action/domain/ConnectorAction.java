@@ -439,12 +439,6 @@ public class ConnectorAction {
     }
 
 
-    /** 열린 연결 카드의 인자를 바꾼다(chat-service-connection 설계 「PR2 연결 도구」 의 4). 해시를 먼저 바꾸고 부르는 쪽이 새 인자를 봉인한다. */
-    public void replaceArgsHash(String nextArgsSha256) {
-        this.argsSha256 = nextArgsSha256;
-    }
-
-
     /** key가 null이면 이관 전이거나 암호화를 쓰지 않은 저장이다. 푼 글은 저장할 때마다 버린다. */
     public void sealArgs(String stored, Long keyId) {
         this.storedArgsJson = stored;

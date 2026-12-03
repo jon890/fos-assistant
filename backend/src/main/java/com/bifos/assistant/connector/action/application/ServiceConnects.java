@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.TabRef;
@@ -110,9 +111,9 @@ class ServiceConnects implements ServiceConnectRequests {
             ServiceConnectArgs args = ServiceConnectArgs.of(locked).orElse(new ServiceConnectArgs(site, true));
             if (then && !args.then()) {
                 ServiceConnectArgs next = new ServiceConnectArgs(args.site().isEmpty() ? site : args.site(), true);
-                locked.replaceArgsHash(Sha256.hex(next.json()));
                 bodies.sealArgs(locked, next.json());
                 actions.saveAndFlush(locked);
+                actions.replaceArgsHash(locked.id(), Sha256.hex(next.json()));
             }
             actions.touchHandoff(locked.id(), clock.instant());
             new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(locked));
@@ -143,7 +144,7 @@ class ServiceConnects implements ServiceConnectRequests {
             connectTabs.remember(user.id(), origin.id(), tab, site, then);
             body = status(NOT_LOGIN_PAGE);
         } else {
-            BrowserLoginRequester.Requested requested = requester.requestConnect(user, origin, tab, site, then);
+            ConnectRequested requested = requester.requestConnect(user, origin, tab, site, then);
             body = status(requested.status());
             if (requested.handoffId() != null) {
                 body.put("handoff_id", requested.handoffId().toString());
