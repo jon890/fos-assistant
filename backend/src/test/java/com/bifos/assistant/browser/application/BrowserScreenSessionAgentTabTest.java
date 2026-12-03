@@ -210,6 +210,23 @@ class BrowserScreenSessionAgentTabTest {
     }
 
 
+    @Test
+    @DisplayName("사람 화면 크기를 보낸 탭을 에이전트가 쥐면 그 크기 덮어쓰기를 거둔다")
+    void clearsResizeWhenAgentHoldsTab() throws InterruptedException {
+        BrowserScreenSession session = open(FAST, null);
+        session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 390, 844));
+        await(() -> !cdp.sent("Emulation.setDeviceMetricsOverride").isEmpty());
+        assertThat(cdp.sent("Emulation.clearDeviceMetricsOverride")).isEmpty();
+
+        BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
+        await(() -> !cdp.sent("Emulation.clearDeviceMetricsOverride").isEmpty());
+        assertThat(cdp.sent("Emulation.clearDeviceMetricsOverride"))
+            .extracting(FakeCdp.Sent::targetId)
+            .containsExactly("T1");
+        relay.close();
+    }
+
+
     private BrowserScreenSession open(Duration tabInterval, String url) {
         BrowserScreenSession session = new BrowserScreenSession(
             BROWSER_ID, 201L, CDP, cdp, cdp, new BrowserUsage().open(BROWSER_ID), sink, agentTabs, scheduler, closed -> {

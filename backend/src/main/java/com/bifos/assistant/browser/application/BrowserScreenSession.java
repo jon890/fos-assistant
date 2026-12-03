@@ -333,7 +333,7 @@ public class BrowserScreenSession {
     }
 
 
-    /** 탭 목록을 본다. 바뀌면 알리고, 따라갈 새 탭이나 붙은 탭이 사라졌으면 옮기고, 쥔 탭을 놓았으면 화면 크기를 다시 보낸다. */
+    /** 탭 목록을 본다. 바뀌면 알리고, 따라갈 새 탭이나 붙은 탭이 사라졌으면 옮기고, 붙은 탭을 쥐면 보낸 화면 크기를 거두고 놓으면 다시 보낸다. */
     private void pollTabs() {
         guard("tab check", () -> {
             List<CdpTarget> pages = listTabs();
@@ -358,6 +358,9 @@ public class BrowserScreenSession {
                 moveTo(next);
             } else if (attached != null && metrics != null && heldBefore.contains(current) && !held.contains(current)) {
                 command(attached, "Emulation.setDeviceMetricsOverride", metrics);
+            } else if (attached != null && metrics != null && !heldBefore.contains(current) && held.contains(current)) {
+                // 사람 화면의 폭을 이미 보낸 탭을 에이전트가 쥐었다. 그 폭이 에이전트가 읽는 배치를 바꾸지 않게 거둔다
+                command(attached, "Emulation.clearDeviceMetricsOverride", Map.of());
             }
             if (next != null || !pages.equals(before) || !held.equals(heldBefore)) {
                 sendTabs();
@@ -464,10 +467,7 @@ public class BrowserScreenSession {
     /** 비율 좌표를 마지막 프레임의 CSS 픽셀로 바꾼 인자다. 프레임이 아직 없으면 {@code null} 이다. */
     private Map<String, Object> point(BrowserScreenInput input) {
         Viewport size = viewport;
-        if (size == null) {
-            return null;
-        }
-        return BrowserScreenInputParams.point(input, size.width(), size.height());
+        return size == null ? null : BrowserScreenInputParams.point(input, size.width(), size.height());
     }
 
 
