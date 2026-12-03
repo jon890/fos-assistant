@@ -204,7 +204,7 @@ def _upstream_error(value):
     if isinstance(code, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", code):
         found["code"] = code
     if isinstance(message, str):
-        clean = "".join(ch for ch in message if unicodedata.category(ch) != "Cc")
+        clean = "".join(ch for ch in message if unicodedata.category(ch) not in {"Cc", "Cf"})
         if len(clean) <= 500:
             found["message"] = clean
     if isinstance(data, dict) and 0 < len(data) <= 8:

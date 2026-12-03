@@ -96,7 +96,7 @@ class ConnectorErrorDetailTest {
     void upstreamRequiresDeclaration() {
         var body = JSON.readTree("""
             {"code":"DEMO_REJECTED","upstream":{"code":"confirm-high-value-required",
-              "message":"토스의 설명", "data":{"tick":"0.5","object":{},"flag":true}}}
+              "message":"토스의 \u202e\u200b설명", "data":{"tick":"0.5","object":{},"flag":true}}}
             """);
         var detail = ConnectorErrorDetail.fromAnswer(body).orElseThrow();
         var result = CallResult.failure(ConnectorCallError.INVALID_INPUT, detail);

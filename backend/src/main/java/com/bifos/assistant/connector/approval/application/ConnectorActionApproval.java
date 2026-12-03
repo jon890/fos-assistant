@@ -373,7 +373,7 @@ class ConnectorActionApproval {
         }
         if (result == null) {
             // 실행됐는지 모르는 줄은 성공도 실패도 아니라 판단 피드백 사건을 남기지 않는다.
-            // 커넥터가 선언한 코드와 재시도 식별자만 남긴다. 에이전트가 같은 식별자로 확인 호출을 하게 한다.
+            // 선언한 코드, 재시도 식별자와 외부 오류를 남긴다. 결과 turn 은 외부 오류를 감싸 전달한다.
             if (unknown == null) {
                 action.unknown(now);
             } else {

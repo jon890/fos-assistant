@@ -658,7 +658,7 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         self.rewrite("connector.json", lambda value: value["errors"].update(
             DEMO_REJECTED={"category": "invalid_input", "upstream": True},
             DEMO_UNKNOWN={"category": "outcome_unknown", "upstream": True}))
-        upstream = {"code": "confirm-high-value-required", "message": "고액\t동의가 필요해요",
+        upstream = {"code": "confirm-high-value-required", "message": "고액\t\u202e\u200b동의가 필요해요",
                     "data": {"tick": "0.5", "object": {}, "oversize": "x" * 101, "flag": True}}
         for code, expected_status in (("DEMO_REJECTED", 200), ("DEMO_UNKNOWN", 504)):
             with self.subTest(code):

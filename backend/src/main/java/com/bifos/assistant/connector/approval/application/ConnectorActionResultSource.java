@@ -269,7 +269,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
                         .collect(Collectors.joining(", ")));
             }
         });
-        // 결과를 모르는 줄의 글은 Control Plane 이 검증해 저장한 코드와 재시도 식별자뿐이다. 본문으로 옮기지 않는다.
+        // 코드와 재시도 식별자는 머리줄에, 검증해 저장한 외부 오류는 감싼 본문에 넣는다.
         Optional<ConnectorUnknownDetail> unknown = result.status() == ActionStatus.UNKNOWN
             ? ConnectorUnknownDetail.fromStored(result.resultText())
             : Optional.empty();

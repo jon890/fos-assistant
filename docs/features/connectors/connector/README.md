@@ -493,6 +493,7 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 - 카탈로그의 `icon`, `link`, `readme_url`은 Control Plane이 [플러그인 만들기](../../../../connectors/README.md)의 「아이콘과 링크」 규칙으로 다시 검사하고, 어긋난 칸만 null로 읽는다
 - Control Plane은 웹에 `readmeUrl`, `linkKind`를 전달한다. 옛 응답의 README 주소는 null이고, `link_kind`가 없거나 `project`가 아니면 `service`로 읽는다. 목록 카드와 상세 머리는 `link`를 「공식 사이트」 또는 「프로젝트 GitHub」로, `readmeUrl`을 「플러그인 README」로 표시하고 각각 새 탭으로 연다. 두 링크와 카드의 도구 수·위험도별 수는 「자세히」 로 접어 두고 펼쳐야 보인다. 에이전트 화면의 연결 줄에 있는 도구 수도 같다
 - 카탈로그의 `single_binding` 이 없으면 거짓으로 읽고, boolean 이 아니면 카탈로그 읽기를 실패로 다룬다
+- 카탈로그의 `upstream_errors` 는 `errors` 에서 `upstream: true` 를 선언한 코드 목록이다. 없거나 모양이 틀리면 외부 오류를 전달하지 않는다.
 - 카탈로그의 `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 없거나 모양이 틀리면 어느 코드도 받지 않는 것으로 읽고 플러그인은 카탈로그에 남긴다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md))
 - 운영 목록에서 빠진 플러그인도 그 profile 에 소유 기록이 남아 있으면 `enabled: false` 를 받고 그 기록이 참조하던 env 를 지운다. 소유 기록도 없으면 끌 것이 없어 `changed: false` 로 성공한다. 카탈로그에서 빠진 연결의 해제와 관리자 다시 확인이 끝까지 가게 하기 위해서다
 - `GET /api/connectors` 의 `mode` 는 설치 여부와 관계없이 `bind` 다. 목록에 없는 플러그인은 설치 안 됨으로 읽는다
@@ -508,7 +509,7 @@ Hermes 처리기가 목록을 통째로 바꾸므로 조용히 지워지는 길�
 대시보드 plugin 은 운영 목록의 디렉터리를 Claude Code 플러그인이나 Codex 플러그인으로 읽고, assistant 쪽 정보는 `assistant.json`(옛 이름 `connector.json`)에서 읽는다([ADR-20261026 / plugin-standard-format](../../../../hermes/docs/adr/ADR-20261026-plugin-standard-format.md)).
 MCP 서버가 `type: http` 이면 자식 프로세스 대신 그 원격 서버에 붙고, 연결의 칸 값은 헤더로만 간다([ADR-20261026 / remote-mcp-plugin](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 Control Plane 이 보는 카탈로그, 연결, 바인딩, 승인의 흐름은 전송과 무관하게 같다.
-도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 어느 모양이든 선언한 코드와 정수 세부만 넘기고 원문 메시지는 버린다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)).
+도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 선언한 코드와 복구 계약을 넘긴다. `upstream: true` 를 선언한 코드는 제한한 외부 오류도 전한다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)).
 읽기 규칙과 운영 목록 항목은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 다른 저장소의 원격 플러그인을 받은 예는 [금융 워크벤치 플러그인](../financial-workbench/README.md) 이다.
 

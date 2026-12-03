@@ -23,7 +23,7 @@ final class ConnectorUpstreamError {
         }
         JsonNode message = value.path("message");
         if (message.isString()) {
-            String clean = message.stringValue().replaceAll("\\p{Cc}", "");
+            String clean = message.stringValue().replaceAll("[\\p{Cc}\\p{Cf}]", "");
             if (clean.codePointCount(0, clean.length()) <= 500) {
                 found.put("message", clean);
             }
