@@ -22,7 +22,7 @@ import lombok.experimental.Accessors;
  * 사용자가 사이트 하나에 저장한 로그인 정보와 그 사용 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR2 저장 표」).
  *
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖는다. 아이디와 비밀번호는 암호문만 두고, 원문은 이 객체에도 없다. 지운 줄은 두
- * 암호문과 key 번호가 비고 스위치와 기록은 남는다.
+ * 암호문과 key 번호가 비고 스위치와 기록은 남는다. 로그인 방식({@code login_method})만 있고 값은 없는 줄도 있다(설계 「PR7 로그인 방식 저장」).
  *
  * <p>모든 갱신은 같은 트랜잭션에서 새로 읽은 엔티티로 하고 {@link Version} 으로 조건을 건다(rule-68).
  */
@@ -70,6 +70,9 @@ public class BrowserSavedLogin {
     @Column(name = "last_used_at")
     private Instant lastUsedAt;
 
+    @Column(name = "login_method", length = 1000)
+    private String loginMethod;
+
     @Column(name = "history", nullable = false, columnDefinition = "MEDIUMTEXT")
     private String history;
 
@@ -114,6 +117,27 @@ public class BrowserSavedLogin {
         this.usernameSealed = null;
         this.passwordSealed = null;
         this.contentKeyId = null;
+    }
+
+
+    /** 로그인 방식이 있는가. 값 없이 방식만 있는 줄도 목록에 보인다. */
+    public boolean hasMethod() {
+        return loginMethod != null;
+    }
+
+
+    /** 로그인 방식을 둔다. 값이 없는 줄이면 로그인 호스트도 방식을 기록할 때의 것으로 바꾼다. 값이 있는 줄의 호스트는 그 값을 넣을 곳이라 그대로 둔다. */
+    public void rememberMethod(String methodJson, String host) {
+        this.loginMethod = methodJson;
+        if (!hasValues()) {
+            this.loginHost = host;
+        }
+    }
+
+
+    /** 로그인 방식을 지운다. 다음 로그인에 다시 선택지가 보인다. */
+    public void clearMethod() {
+        this.loginMethod = null;
     }
 
 
