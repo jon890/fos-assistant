@@ -25,6 +25,10 @@ public interface QualityRunRepository extends JpaRepository<QualityRun, Long> {
         Long groupId, QualityRunKind kind, QualityRunStatus status);
 
 
+    /** 그 상태의 줄 수다. 배포가 진행 중인 확인과 평가를 셀 때 쓴다. */
+    long countByStatus(QualityRunStatus status);
+
+
     /** 서버가 다시 떴을 때 끝내지 못한 그 종류의 줄이다. */
     List<QualityRun> findByKindAndStatus(QualityRunKind kind, QualityRunStatus status);
 

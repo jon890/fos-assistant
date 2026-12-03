@@ -138,10 +138,9 @@ export async function generateTradingFixture(destination: string) {
   manifest.tools.prepare_trade = { risk: "READ" };
   for (const tool of Object.keys(TRADE_OPERATIONS))
     manifest.tools[tool] = { risk: "FINANCIAL", approval: "always" };
-  manifest.execution_guard = {
-    ...manifest.execution_guard,
-    operations: TRADE_OPERATIONS,
-  };
+  // 이 사본은 일반 주문 세 쓰기만 선언한다. 운영 선언의 조건주문 종류(kinds)는 함께 뺀다.
+  const { kinds: _kinds, ...guard } = manifest.execution_guard;
+  manifest.execution_guard = { ...guard, operations: TRADE_OPERATIONS };
   await writeFile(
     join(root, "assistant.json"),
     JSON.stringify(manifest, null, 2) + "\n",

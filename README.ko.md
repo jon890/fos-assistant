@@ -83,7 +83,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 - **Gmail**: 메일과 필터를 찾고 읽는 것은 묻지 않고 하고, 초안 만들기와 보내기와 답장, 라벨 관리와 필터 변경은 승인한 뒤에만 한다. 메일을 휴지통으로 옮기거나 지우지 않는다.
 - **네이버 블로그**: 「내 브라우저」 에 로그인해 둔 네이버 계정으로, 승인한 글을 대화에 올린 사진과 함께 네이버 블로그에 임시저장한다. 발행하지 않는다.
 - **네이버 쇼핑**: 「내 브라우저」 에 로그인해 둔 네이버 계정으로 상품과 지난 구매 내역을 찾고 상품 정보를 읽으며, 승인한 상품 하나를 네이버 주문서까지 채운다. 결제 단추는 누르지 않고 결제는 사람이 하며, 결제 뒤 주문이 들어갔는지 확인한다.
-- **토스증권**: 자기 계좌의 보유 종목과 시세, 주문 가능 현금, 주문 내역, 조건주문을 읽고, 업종과 순위, 시장 지표를 조회한다. 승인한 일반 주문만 한 건씩 넣거나 취소하고, 정정과 조건주문은 하지 않는다. 연결 하나는 실행 공간이 있는 에이전트 하나에만 붙는다.
+- **토스증권**: 자기 계좌의 보유 종목과 시세, 주문 가능 현금, 주문 내역, 조건주문을 읽고, 업종과 순위, 시장 지표를 조회한다. 승인한 일반 주문과 조건주문만 한 건씩 넣거나 취소하고, 정정은 하지 않는다. 연결 하나는 실행 공간이 있는 에이전트 하나에만 붙는다.
 
 한 집이나 한 조직만 쓰는 서비스의 플러그인은 그 서비스의 저장소에 둔다. 지금 붙어 있는 가계부가 그렇다.
 커리어 플러그인만 예외다. 이 서비스 전용이지만 이 저장소의 `connectors/career/` 에 둔다. GitHub 프로필 README 와 원티드 이력서를 읽고 승인받아 반영하며, 지원 준비를 돕는 스킬을 갖는다([`docs/features/connectors/connector/README.md`](docs/features/connectors/connector/README.md), [커리어 ADR 목록](connectors/career/docs/adr/INDEX.md)).
@@ -168,7 +168,7 @@ collection 목록을 고치는 화면과 항목의 이전 버전을 읽는 화�
 
 ### 실행 공간과 브라우저
 
-- **사용자별 docker 실행 공간.** 셸, 파일, 코드 실행 도구는 운영 정책에 등록한 profile 에서 docker 실행 공간에서 돈다. 컨테이너는 profile 마다 하나이고, 작업 디렉터리는 사용자마다 따로 붙는다. 그 안에서는 다른 사용자의 파일과 다른 profile 의 비밀값, Hermes 설정에 닿지 않는다. 운영자가 읽기 전용으로 붙인 경로만 예외다. 정책에 등록하지 않은 profile 은 셸과 파일 도구를 아예 쓰지 못하고, 운영자는 `isolate_unlisted` 설정으로 모든 profile 을 격리할 수 있다([ADR-086](docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), [ADR-20261120 / no-local-shell](docs/adr/ADR-20261120-no-local-shell.md), [`hermes/README.md`](hermes/README.md), [`hermes/docs/hermes-contract.md`](hermes/docs/hermes-contract.md)).
+- **사용자별 docker 실행 공간.** 셸, 파일, 코드 실행 도구는 운영 정책에 등록한 profile 에서 docker 실행 공간에서 돈다. 컨테이너는 profile 마다 하나이고, 작업 디렉터리는 사용자마다 따로 붙는다. 그 안에서는 다른 사용자의 파일과 다른 profile 의 비밀값, Hermes 설정에 닿지 않는다. 운영자가 읽기 전용으로 붙인 경로만 예외다. 정책에 등록하지 않은 profile 은 셸과 파일 도구를 아예 쓰지 못하고, 운영자는 `isolate_unlisted` 설정으로 모든 profile 을 격리할 수 있다([ADR-086](docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), [ADR-20261120 / no-local-shell](docs/adr/ADR-20261120-no-local-shell.md), [`hermes/README.md`](hermes/README.md), [`hermes/docs/contract/sandbox.md`](hermes/docs/contract/sandbox.md)).
 - **계산은 스크립트가 한다.** 플러그인이 기간 전체의 목록을 그 에이전트의 실행 공간에 읽기 전용 파일로 내고 경로만 돌려주면, 합계와 통계는 모델이 어림하지 않고 스크립트가 계산한다. 이 기능을 쓰려면 그 플러그인이 파일 출력을 선언하고, 그 profile 이 출력 경로를 둔 실행 공간 정책에 등록돼 있고, 그 에이전트에 코드 실행 도구가 켜져 있어야 한다. 이 저장소의 플러그인은 아직 파일 출력을 선언하지 않는다([ADR-20261008 / connector-output-files](hermes/docs/adr/ADR-20261008-connector-output-files.md)).
 - **사용자별 브라우저.** 사용자마다 브라우저 하나를 Control Plane 이 관리하고, 웹의 「내 브라우저」 화면에서 사용자가 직접 서비스에 로그인한다. 플러그인은 그 브라우저에 Control Plane 의 중계로만 닿는다. 사용자가 켜면 에이전트가 탭을 읽고, 승인한 화면에서만 양식을 채운다. 일이 로그인이나 결제에서 멈추면 대화의 카드가 그 화면을 사람에게 넘기고, 사람이 마치면 일을 이어 간다([`docs/features/browser/user-browser/README.md`](docs/features/browser/user-browser/README.md), [`docs/features/browser/agent-browser/README.md`](docs/features/browser/agent-browser/README.md), [`docs/features/browser/in-chat-login/README.md`](docs/features/browser/in-chat-login/README.md), [`docs/features/chat/mobile-default-chat/README.md`](docs/features/chat/mobile-default-chat/README.md)).
 
@@ -186,7 +186,7 @@ collection 목록을 고치는 화면과 항목의 이전 버전을 읽는 화�
 - **Hermes core 를 고치지 않는다.** profile, API server, plugin hook 이라는 공식 확장 지점만 쓴다.
 - **사용자가 말하지 않은 것을 바로 기억하지 않는다.** 바로 저장하는 것은 사람이 보낸 대화에서 사용자가 직접 말한 사실뿐이고, 나머지는 사람이 받아들여야 쓰인다. Hermes 내장 memory 도구를 에이전트에 주지 않는다. 기억에 닿는 길은 Control Plane 하나다.
 - **모델의 판단만으로 행동 범위를 넓히지 않는다.** 스스로 시작하는 것은 아침 브리핑, 사용자가 켠 매일 깨우기와 사건 감지, 예약 작업뿐이다. 플러그인의 쓰기 호출은 늘 승인 카드나 사용자가 준 상시 허락을 거친다([ADR-20261101 / proactive-suggestion](docs/adr/ADR-20261101-proactive-suggestion.md), [ADR-20261130 / morning-briefing](docs/adr/ADR-20261130-morning-briefing.md)).
-- **비밀값을 원문으로 데이터베이스에 넣지 않는다.** 서버 비밀값은 KEK 로 감싸 `server_secret` 에 둔다([ADR-20261120 / server-secret](docs/adr/ADR-20261120-server-secret.md)). 구독 로그인 파일과 플러그인 보관 파일은 Hermes 쪽에 둔다. 브라우저의 로그인 세션도 데이터베이스에 넣지 않는다. profile 을 나눴다고 AI 계정이 갈리지는 않는다. OAuth 로그인은 여러 profile 이 함께 쓸 수 있다. 무엇이 갈리고 무엇을 함께 쓰는지는 [`hermes/docs/hermes-contract.md`](hermes/docs/hermes-contract.md) 의 「OAuth credential 은 여기서 빠진다」 에 있다.
+- **비밀값을 원문으로 데이터베이스에 넣지 않는다.** 서버 비밀값은 KEK 로 감싸 `server_secret` 에 둔다([ADR-20261120 / server-secret](docs/adr/ADR-20261120-server-secret.md)). 구독 로그인 파일과 플러그인 보관 파일은 Hermes 쪽에 둔다. 브라우저의 로그인 세션도 데이터베이스에 넣지 않는다. profile 을 나눴다고 AI 계정이 갈리지는 않는다. OAuth 로그인은 여러 profile 이 함께 쓸 수 있다. 무엇이 갈리고 무엇을 함께 쓰는지는 [`hermes/docs/contract/extension-points.md`](hermes/docs/contract/extension-points.md#oauth-credential-은-여기서-빠진다) 의 "OAuth credential 은 여기서 빠진다" 에 있다.
 - **누구나 가입하는 서비스가 아니다.** 그룹에 사람을 더하는 것은 관리자가 한다.
 - **에이전트가 만든 페이지의 스크립트를 돌리지 않는다.**
 - **운영 절차를 갖지 않는다.** 배포와 환경마다 다른 값은 운영하는 쪽이 갖는다.
@@ -269,7 +269,7 @@ hermes/bundle.sh --out <디렉터리> --mcp-url <Control Plane MCP 주소>
 
 이슈와 PR 은 영어와 한국어를 모두 받는다.
 내부 문서(`docs/`, `AGENTS.md`, 커밋 메시지)는 한국어로 쓴다. 이 글이 가리키는 문서도 한국어다.
-이 프로젝트가 Hermes 를 어떻게 쓰는지는 [`hermes/docs/hermes-contract.md`](hermes/docs/hermes-contract.md) 에 있다.
+이 프로젝트가 Hermes 를 어떻게 쓰는지는 [`hermes/docs/contract/INDEX.md`](hermes/docs/contract/INDEX.md) 에 있다.
 
 - [`AGENTS.md`](AGENTS.md) 에 저장소의 규칙이 있다. 공개 저장소에 적으면 안 되는 것도 거기 있다.
 - 문서를 읽는 순서는 [`AGENTS.md`](AGENTS.md) 의 「읽기 순서」 절에 있다. 모듈마다 자기 `docs/` 디렉터리에 문서를 둔다.

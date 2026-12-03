@@ -43,7 +43,7 @@
 
 ### 모델 호출 집계
 
-[현재 집계](../../../../backend/src/main/java/com/bifos/assistant/quality/application/DeployCheckObserver.java)는 실행 줄 수를 센다. 실제 모델 호출 집계는 별도 PR에서 [Hermes 호출 hook](../../../../hermes/docs/hermes-contract.md)의 `post_llm_call`을 fos-ctx에 연결한다. 플러그인은 Control Plane이 발급한 실행 식별자와 그 실행 안에서 한 번 정한 호출 순번을 묶어 호출 완료를 전송한다. Control Plane은 실행이 평가에서 시작했는지 확인하고 그 식별자와 순번으로 재전송을 한 번만 센다. 루트, 자식, 자동 후속 실행을 시나리오에 묶는다. 자연어 판정의 공급자 호출도 같은 기준으로 센다.
+[현재 집계](../../../../backend/src/main/java/com/bifos/assistant/quality/application/DeployCheckObserver.java)는 실행 줄 수를 센다. 실제 모델 호출 집계는 별도 PR에서 [Hermes 호출 hook](../../../../hermes/docs/contract/extension-points.md)의 `post_llm_call`을 fos-ctx에 연결한다. 플러그인은 Control Plane이 발급한 실행 식별자와 그 실행 안에서 한 번 정한 호출 순번을 묶어 호출 완료를 전송한다. Control Plane은 실행이 평가에서 시작했는지 확인하고 그 식별자와 순번으로 재전송을 한 번만 센다. 루트, 자식, 자동 후속 실행을 시나리오에 묶는다. 자연어 판정의 공급자 호출도 같은 기준으로 센다.
 
 호출별 전송은 HTTP 대기와 자식 hook의 불확실성 때문에 일반 실행에 적용하지 않기로 했다. 평가 실행에서만 확인 응답을 받는 내부 경로로 보내고, PR1c는 자식 호출에도 hook이 불리는지 먼저 계약 테스트로 확인한다. 종료 때 실행별 완료 호출 수와 수집된 건수를 대조한다. 이벤트가 끊겼거나 집계 범위를 확인할 수 없으면 확인된 수와 집계 미완료를 표시한다. 모델을 쓰지 않는 화면 확인은 0회다. 집계 PR 전의 대화 시나리오 결과는 집계 전으로 표시한다. [ADR-067](../../../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md)
 
