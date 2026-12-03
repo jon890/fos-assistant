@@ -114,6 +114,13 @@ Hermes session 은 살펴보기마다 새로 연다. 같은 session 을 `session
 - 줄은 `SYSTEM` 알림 줄이고 Hermes session 에 들어가지 않는다. 쓰다 실패하면 로그만 남긴다.
 - 웹의 옮긴 줄 렌더링(`roomTransferOf`)은 이미 남은 옛 줄을 위해 그대로 둔다. 새 요약 줄을 그리는 방법은 구현 계획에서 정함.
 
+### 살펴보기 스펙과 맞물리는 곳
+
+같은 날 시작한 [사용자 needs 스펙](../../proactive/user-needs/spec.md) 과 아래 두 곳이 맞물린다.
+
+- 그 스펙 REQ13 의 "그 사용자의 어느 대화든 turn 이 도는 동안" 에서 `CHECK_RUN` 자리의 turn 은 세지 않는다. 그 turn 은 살펴보기 자신이고, 세면 살펴보기가 다른 살펴보기를 막는다. 겹친 시작은 이 문서의 "살펴보기가 도는 자리(PR1)" 가 `CONVERSATION_BUSY` 로 막는다.
+- 요약 알림 줄은 그 스펙이 결과에 보이기로 한 근거 needs 이름을 칸 하나로 더할 수 있게 만든다. 이 문서는 칸을 정하지 않고, 형식을 바꾸는 쪽은 그 스펙의 PR2 다.
+
 ### 매일 깨우기 건너뛰기(PR1)
 
 **규칙을 남기고 열쇠만 바꾼다.** 그 사용자와 에이전트의 `MANUAL`, `SCHEDULED` 보고 가운데 열지 않은 것이 있으면 매일 깨우기를 `UNREAD_REPORT` 로 건너뛴다.
@@ -135,8 +142,9 @@ Hermes session 은 살펴보기마다 새로 연다. 같은 session 을 `session
 | 소비자 | 지금 | 바꾼 뒤 |
 | --- | --- | --- |
 | `ConversationsProvider`(앱 공통) | 목록 첫 쪽과 이어 읽기, 한 줄 고정, 지우기. 대화 화면은 여기서 지금 대화의 줄(`currentConversation`)을 얻는다 | provider 를 지운다. 대화 화면은 지금 대화 한 줄을 한 줄 읽기로 얻는다. 화면이 쓰던 `replace`, `refresh`(`use-conversation-session-state.ts`)는 그 한 줄 상태로 옮기거나 지운다. 구현 계획에서 정함 |
+| 대화 화면 틀(`chat-panel.tsx`) | `useConversation` 으로 provider 의 줄을 직접 읽는다 | 위 대화 화면과 같은 한 줄 상태를 쓴다 |
 | 에이전트 화면 살펴보기 절 | 시작 뒤 목록 다시 읽기 | PR1 에서 이미 지웠다 |
-| 지금 화면의 판정 | `RecentConversationCandidates` 가 최근 대화를 "이어서 하기" 후보로 낸다 | 후보 구현을 지운다. 카드 열쇠 `CONTINUE` 와 설정 `continue-count` 를 남길지는 구현 계획에서 정함 |
+| 지금 화면의 판정 | `RecentConversationCandidates` 가 최근 대화를 "이어서 하기" 후보로 낸다 | 후보 구현을 지운다. 웹 `web/src/lib/attention.ts` 의 `CONVERSATION_RECENT` 문구와 갈래도 함께 지운다. 카드 열쇠 `CONTINUE` 와 설정 `continue-count` 를 남길지는 구현 계획에서 정함 |
 
 대화 한 줄 읽기는 REQ2 의 판정과 평가 실행이 쓰므로 남긴다. 이름 바꾸기와 지우기 API 를 부르는 웹 코드가 지난 대화 화면뿐이면 그 API 도 지울지는 구현 계획에서 정함.
 
@@ -163,7 +171,7 @@ Hermes session 은 살펴보기마다 새로 연다. 같은 session 을 `session
 1. 대상 대화를 고른다. `purpose` 가 `ROOM`, `CHECK_RUN` 이 아니고, `deleted_at IS NULL` 이고, 주인이 평가 전용 사용자가 아닌 대화다. 옛 점검 대화(`CHECK`)는 PR1 이 다시 쓰지 않으므로 모두 여기 든다.
 2. 그 대화의 판단 피드백 사건을 지운다. `DecisionFeedbackRecorder.forgetConversation` 과 같은 범위를 SQL 로 옮긴다. 그 대화의 사건, 그 사건이 가리키는 제안의 다른 사건이고, 기억 정리 사건(`deleteOfSubjectsKeepingMaintenance` 가 남기는 종류)은 남긴다.
 3. 그 대화의 할 일 줄 가운데 `PROPOSED`, `REJECTED` 를 중복 열쇠와 상관없이 지운다. 정리 작업(`FollowUpSuggestionPurge`)은 중복 열쇠가 있는 줄만 지우므로 `follow_up_propose` 로 낸 제안이 남아 제안 카드에 계속 보이기 때문이다. 받아들인 할 일은 남긴다.
-4. 그 대화를 `conversation_id` 로 가리키는 살펴보기 줄의 `report_json` 을 비운다.
+4. 그 대화를 `conversation_id` 로 가리키는 살펴보기 줄의 `report_json` 을 비운다. 그 줄 가운데 열지 않은 것은 `report_opened_at` 도 적는다. 비우기만 하면 PR1 의 열지 않은 보고 질의(사용자와 에이전트 기준)에 계속 잡혀 매일 깨우기가 `UNREAD_REPORT` 로 건너뛰기 때문이다. 열지 않은 보고 질의가 본문이 빈 줄을 빼도록 해도 같으며, 어느 쪽으로 할지는 구현 계획에서 정함.
 5. 그 대화에 `deleted_at` 을 적는다. 대기 메시지와 찾은 주소 기록은 정리 작업이 지운다(`ConversationPurgeWriter`).
 
 배포 뒤 정리 작업이 매분 50개씩, 지운 순서대로 메시지, 첨부, 결과물, Hermes session, 실행 본문을 지운다([ADR-20261008 / conversation-purge](../../../../backend/docs/adr/ADR-20261008-conversation-purge.md)). 다른 주기 작업을 막지 않는 지금 예산(한 차례 20초)을 그대로 쓴다.
@@ -229,7 +237,7 @@ PR1 이 운영 코드 변경 줄 상한을 넘으면 웹 절을 먼저 떼어 PR
 | [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) | 이 설계 PR | 개정 줄. "점검 대화 하나를 이어 쓰고 결과가 그 대화에 남는다" 를 [ADR-20261203 / check-run-spot](../../../adr/ADR-20261203-check-run-spot.md) 이 바꾼다 |
 | [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) | 이 설계 PR | 개정 줄. 결과물은 자리와 함께 지워지고, 승인 결과를 전하는 turn 은 그 자리에서 돈다 |
 | [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md) | 이 설계 PR | 개정 줄. 살펴보기의 옮긴 줄이 요약 알림 줄로 바뀐다 |
-| [ADR-085](../../../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md) | 이 설계 PR | 개정 줄. 열지 않은 보고를 점검 대화가 아니라 사용자와 에이전트로 본다 |
+| [ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) | 이 설계 PR | 개정 줄. 열지 않은 보고를 점검 대화가 아니라 사용자와 에이전트로 본다 |
 | [먼저 살펴보기 README](../../proactive/proactive/README.md) | PR1 | "요구" 의 점검 대화 줄, "점검 대화", "Control Plane 지시", "대화에 남는 것", "끝날 때", "매일 깨우기" 의 열지 않은 보고 |
 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) | PR2 | REQ2 와 DECISION22 를 이 기능이 대체한다는 줄 |
 | [`docs/features/chat/chat/README.md`](../chat/README.md) | PR2 | "대화 목록" 과 지난 대화 화면의 절 |
