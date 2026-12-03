@@ -100,6 +100,8 @@ Control Plane 이 아는 것은 이름과 그 이름의 앱 줄 이름 규칙(Gi
 
 ### OAuth 파일
 
+사용자 비밀값 보관 PR3c 에서 지웠다. 아래는 그때의 설계 기록이고 지금 코드에는 `connector_vault_format.py` 와 `_vault_revision` 이 없다.
+
 보관 파일(`<보관 파일 id>`) 옆에 **OAuth 파일** `<보관 파일 id>.oauth` 을 둔다. 보관 파일과 같은 key 로 암호화하고 형식은 따로다. 풀기는 실행기가 plugin 패키지 없이 읽는 `connector_vault_format.py` 에 둔다. 보관 파일 key 를 바꿀 때 기동 이관이 OAuth 파일과 대기 파일도 새 key 로 다시 쓰고 「옛 key 파일 수」 에 센다.
 보관 파일의 `values` 는 문자열 사전만 받고(`connector_vault_format.py`) 리비전이 파일 메타데이터의 해시(`connector_launch.py` 의 `_vault_revision`)라 둘 다 OAuth 상태를 담기에 맞지 않는다.
 
