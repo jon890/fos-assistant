@@ -40,6 +40,8 @@ export function AgentProactiveCheckSection({ code, initialStatus }: Props) {
   const [status, setStatus] = useState(initialStatus);
   const [starting, setStarting] = useState(false);
   const [started, setStarted] = useState(false);
+  // 시작이 받아들여졌지만 아직 이번 살펴보기를 담은 상태를 읽지 못했다. 그동안은 도는 중으로 보고 계속 다시 읽는다
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async (): Promise<string | null> => {
@@ -61,14 +63,19 @@ export function AgentProactiveCheckSection({ code, initialStatus }: Props) {
     }
   }, [code]);
 
-  const running = status.lastCheck?.status === "RUNNING";
+  const running = unconfirmed || status.lastCheck?.status === "RUNNING";
   // 다시 읽기를 마친 횟수다. 읽지 못해 상태가 그대로여도 다음 읽기를 예약하게 한다
   const [reloads, setReloads] = useState(0);
   useEffect(() => {
     if (!running) return;
     // 도는 동안만 다시 읽는다. 화면을 떠나면 예약을 지운다
     const timer = setTimeout(() => {
-      void reload().finally(() => setReloads((count) => count + 1));
+      void reload()
+        .then((failure) => {
+          // 시작 뒤 저장된 줄을 읽었으니 이제 상태가 이번 살펴보기를 가리킨다
+          if (failure === null) setUnconfirmed(false);
+        })
+        .finally(() => setReloads((count) => count + 1));
     }, RELOAD_INTERVAL_MS);
     return () => clearTimeout(timer);
   }, [running, reloads, reload]);
@@ -81,8 +88,11 @@ export function AgentProactiveCheckSection({ code, initialStatus }: Props) {
       const response = await startProactiveCheck(code);
       if (response.ok) {
         setStarted(true);
-        // 시작 직후 한 번 읽어 마지막 살펴보기를 도는 중으로 그린다. 읽지 못해도 살펴보기는 이미 돌므로 읽기 오류만 보인다
-        setError(await reload());
+        // 시작 직후 한 번 읽어 마지막 살펴보기를 도는 중으로 그린다.
+        // 읽지 못하면 이전 상태가 남으므로 도는 중으로 두고 읽을 때까지 다시 읽는다
+        const failure = await reload();
+        setUnconfirmed(failure !== null);
+        setError(failure);
         setStarting(false);
         return;
       }
