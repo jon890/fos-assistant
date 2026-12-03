@@ -10,7 +10,7 @@
 
 ## 컨텍스트
 
-**요구사항**: REQ4, REQ11, REQ12
+**요구사항**: REQ4, REQ11, REQ12, REQ13
 
 **근거 문서**: `docs/features/admin/claude-subscription/design.md` 의 "토큰 반영", "실패와 일관성".
 
@@ -29,7 +29,7 @@
 
 ### 1. hermes port
 
-`HermesModelProviderClient` 에 `putCredential(profile, provider, value, revision)` 과 `deleteCredential(profile, provider)` 를 더하고, 답 record `ModelProviderCredentialWrite(changed, refused, reason)` 를 `hermes.application.dto` 에 둔다. 실패는 `HERMES_UNAVAILABLE`.
+새 port `HermesModelProviderCredentialClient` 에 `putCredential(profile, provider, value, revision)` 과 `deleteCredential(profile, provider)` 를 두고(선언 읽기 port 와 나눠 기존 대역을 건드리지 않는다), 답 record `ModelProviderCredentialWrite(changed, refused, reason)` 를 `hermes.application.dto` 에 둔다. 실패는 `HERMES_UNAVAILABLE`.
 
 ### 2. 저장소
 
@@ -45,14 +45,18 @@
 
 저장한 뒤 `reflectOwner` 를 부른다(실패는 경고). 지우기는 `markRemoving` 뒤 `reflectOwner` 를 부른다.
 
-### 5. 테스트 `backend/src/test/java/com/bifos/assistant/subscription/ProviderCredentialReflectorTest.java` (신규)
+### 5. 사용자 정리 `ProviderCredentialUserPurge`
 
-대역 클라이언트로 본다. 비공개 에이전트에만 `PUT` 이 가고 값이 원문, 공개 에이전트와 다른 사용자 에이전트는 `DELETE`, `RUNNING` 실행이 있으면 지우기를 미루고 끝난 뒤 지우며 항목이 사라짐, 지우는 중에 새로 넣으면 지우지 않음, `refused` 면 `DELETE`, 선언을 읽지 못하면 아무것도 보내지 않음, 로그에 값이 없음.
+저장된 항목의 선언마다 그 사용자의 지우지 않은 에이전트 profile 에 `DELETE` 를 보낸 뒤 칸을 비운다. 정리 트랜잭션 안이라 에이전트 잠금은 시도만 하고, 잡지 못하거나 지우기가 실패하면 예외를 던져 정리가 다음 차례에 다시 한다.
+
+### 6. 테스트 `backend/src/test/java/com/bifos/assistant/subscription/ProviderCredentialReflectorTest.java` (신규)
+
+대역 클라이언트로 본다. 비공개 에이전트에만 `PUT` 이 가고 값이 원문, 공개 에이전트와 다른 사용자 에이전트는 `DELETE`, `RUNNING` 실행이 있으면 지우기를 미루고 끝난 뒤 지우며 항목이 사라짐, 지우는 중에 새로 넣으면 지우지 않음, `refused` 면 `DELETE`, 선언을 읽지 못하면 아무것도 보내지 않음, 로그에 값이 없음, 정리 참여자가 에이전트마다 `DELETE` 를 보낸 뒤 칸을 비우고 실패하면 칸을 남김. `HttpHermesModelProviderCredentialClientTest` 가 HTTP 모양을 본다.
 
 ## 검증
 
 ```bash
-cd backend && ./gradlew test --tests '*subscription*' --tests '*HttpHermesModelProviderClient*'
+cd backend && ./gradlew test --tests '*subscription*' --tests '*HttpHermesModelProvider*'
 cd backend && ./gradlew archTest
 ```
 
@@ -60,9 +64,14 @@ cd backend && ./gradlew archTest
 
 | 파일 | 변경 |
 |---|---|
-| `backend/src/main/java/com/bifos/assistant/hermes/application/port/HermesModelProviderClient.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/hermes/application/port/HermesModelProviderCredentialClient.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/hermes/application/dto/ModelProviderCredentialWrite.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesModelProviderClient.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesModelProviderCredentialClient.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/subscription/config/SubscriptionProperties.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialUserPurge.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/subscription/infra/ProviderCredentialRepository.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/testsupport/BackendIntegrationTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/hermes/HttpHermesModelProviderCredentialClientTest.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/subscription/domain/ProviderCredential.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialStore.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialService.java` | 수정 |

@@ -27,6 +27,7 @@ import com.bifos.assistant.hermes.infra.HermesModelClient;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderClient;
+import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.infra.MemoryRepository;
@@ -100,6 +101,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         HermesSkillClient.class,
         HermesModelClient.class,
         HermesModelProviderClient.class,
+        HermesModelProviderCredentialClient.class,
         HermesDashboardClient.class
     })
 @MockitoSpyBean(

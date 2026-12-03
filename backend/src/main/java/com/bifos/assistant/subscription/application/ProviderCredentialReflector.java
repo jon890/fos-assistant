@@ -1,0 +1,223 @@
+package com.bifos.assistant.subscription.application;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
+import com.bifos.assistant.crypto.domain.KeyOwner;
+import com.bifos.assistant.crypto.domain.OwnedTextCipher;
+import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.subscription.config.SubscriptionProperties;
+import com.bifos.assistant.subscription.domain.ProviderCredential;
+import com.bifos.assistant.subscription.domain.type.CredentialState;
+import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * 개인 구독 토큰을 에이전트 profile 에 쓰고 지운다(Claude 구독 설계 「토큰 반영」, 스펙 REQ4, REQ11, REQ12).
+ *
+ * <p>에이전트 하나는 {@link AgentCredentialLocks} 의 잠금 안에서 에이전트와 주인 항목을 다시 읽고 무엇을 보낼지 정한다.
+ *
+ * <ul>
+ * <li>비공개이고 주인의 항목이 「입력됨」 이나 「거절됨」 이면 쓴다. 대시보드 plugin 이 거절하면 도는 실행이 없을 때 지운다
+ * <li>비공개이고 주인의 항목이 「지우는 중」 이면 그 에이전트에 {@code RUNNING} 실행이 없을 때만 지운다
+ * <li>그 밖(공개, 주인 항목 없음)은 늘 지운다. 대시보드 plugin 은 없는 것을 지워도 성공으로 답한다
+ * </ul>
+ *
+ * <p>주인의 모든 에이전트에서 지우기가 성공한 「지우는 중」 항목은 같은 번호일 때만 지운다. 대시보드 호출은 트랜잭션 밖에서 하고, 값과 예외
+ * 메시지는 로그에 남기지 않는다. 선언을 한 번도 읽지 못했으면 아무것도 보내지 않는다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ProviderCredentialReflector {
+
+    private final ProviderCredentialStore store;
+    private final ProviderCredentialRepository credentialRows;
+    private final ModelProviderDeclarations declarations;
+    private final HermesModelProviderCredentialClient hermes;
+    private final AgentRepository agents;
+    private final AgentExecutionRepository executions;
+    private final ModelOptionsService modelOptions;
+    private final OwnedTextCipher cipher;
+    private final AgentCredentialLocks locks;
+    private final BackgroundTasks backgroundTasks;
+    private final SubscriptionProperties properties;
+
+
+    /** 에이전트 하나, 선언 하나를 맞춘 결과다. */
+    private enum Outcome {
+        /** 토큰을 썼거나 이미 같았다. */
+        WRITTEN,
+        /** 사본을 지웠다(없었던 것 포함). */
+        DELETED,
+        /** profile 이 없거나 지운 에이전트라 할 일이 없다. */
+        NOT_APPLICABLE,
+        /** 도는 실행이 있어 지우기를 미뤘거나, 플러그인 원본이 없어 쓰지 않았다. */
+        DEFERRED,
+        /** 대시보드를 부르지 못했거나 토큰을 풀지 못했다. 다음 주기가 다시 한다. */
+        FAILED
+    }
+
+
+    /** 기동을 늦추지 않게 백그라운드에서 한 번 맞춘다. 검사에서는 설정으로 끄고 {@link #reconcileAll} 을 직접 부른다. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void onReady() {
+        if (properties.reconcileOnStart()) {
+            backgroundTasks.start("subscription-credential-reconcile", this::reconcileAll);
+        }
+    }
+
+
+    /** 10분마다 돈다. 검사에서는 {@code -} 로 끈다. */
+    @Scheduled(cron = "${assistant.subscription.reconcile-cron}")
+    public void runScheduled() {
+        reconcileAll();
+    }
+
+
+    /** 지우지 않은 모든 에이전트를 있어야 할 상태로 맞추고, 사본을 모두 지운 「지우는 중」 항목을 지운다. */
+    public void reconcileAll() {
+        Optional<List<ModelProviderDeclaration>> current = declarations.current();
+        if (current.isEmpty()) {
+            return;
+        }
+        Map<Long, Map<String, Outcome>> outcomes = new HashMap<>();
+        Set<Long> owners = new LinkedHashSet<>(credentialRows.findUserIdsWithCredentials());
+        for (Agent agent : agents.findByDeletedAtIsNullOrderByCodeAsc()) {
+            reflect(agent.id(), current.get(), outcomes);
+        }
+        owners.forEach(owner -> finishRemovals(owner, current.get(), outcomes));
+        long failed = outcomes.values().stream().flatMap(map -> map.values().stream()).filter(Outcome.FAILED::equals).count();
+        if (failed > 0) {
+            log.warn("개인 구독 토큰 맞추기에서 반영하지 못한 profile 이 있다 failed={}", failed);
+        }
+    }
+
+
+    /** 그 사용자가 주인인 에이전트를 모두 맞춘다. 토큰을 넣거나 지운 직후에 부른다. 예외를 내지 않는다. */
+    public void reflectOwner(Long userId) {
+        Optional<List<ModelProviderDeclaration>> current = declarations.current();
+        if (current.isEmpty()) {
+            return;
+        }
+        Map<Long, Map<String, Outcome>> outcomes = new HashMap<>();
+        for (Agent agent : agents.findByOwnerUserIdAndDeletedAtIsNullOrderByIdAsc(userId)) {
+            reflect(agent.id(), current.get(), outcomes);
+        }
+        finishRemovals(userId, current.get(), outcomes);
+    }
+
+
+    private void reflect(Long agentId, List<ModelProviderDeclaration> current, Map<Long, Map<String, Outcome>> outcomes) {
+        for (ModelProviderDeclaration declaration : current) {
+            Outcome outcome = locks.with(agentId, () -> reflectLocked(agentId, declaration));
+            outcomes.computeIfAbsent(agentId, id -> new HashMap<>()).put(declaration.id(), outcome);
+        }
+    }
+
+
+    /** 잠금 안에서 에이전트와 주인 항목을 다시 읽고 보낸다. */
+    private Outcome reflectLocked(Long agentId, ModelProviderDeclaration declaration) {
+        Agent agent = agents.findById(agentId).orElse(null);
+        if (agent == null || agent.isDeleted() || agent.runtime() != RuntimeKind.HERMES || agent.hermesProfile() == null) {
+            return Outcome.NOT_APPLICABLE;
+        }
+        Optional<ProviderCredential> credential = agent.visibility() == AgentVisibility.PRIVATE && agent.ownerUserId() != null
+            ? store.read(agent.ownerUserId()).find(declaration.id())
+            : Optional.empty();
+        try {
+            if (credential.isPresent() && credential.get().state().usable()) {
+                return write(agent, declaration, credential.get());
+            }
+            if (credential.isPresent()) {
+                return deleteWhenIdle(agent, declaration);
+            }
+            hermes.deleteCredential(agent.hermesProfile(), declaration.id());
+            return Outcome.DELETED;
+        } catch (ApiException ex) {
+            log.debug("개인 구독 토큰을 profile 에 반영하지 못했다 agent={} provider={} code={}", agentId, declaration.id(), ex.code());
+            return Outcome.FAILED;
+        }
+    }
+
+
+    private Outcome write(Agent agent, ModelProviderDeclaration declaration, ProviderCredential credential) {
+        if (!declaration.installable()) {
+            return Outcome.DEFERRED;
+        }
+        Optional<String> value;
+        try {
+            value = cipher.open(credential.keyId(), KeyOwner.user(agent.ownerUserId()),
+                ProviderCredentialService.aad(agent.ownerUserId(), declaration.id()), credential.sealed());
+        } catch (RuntimeException ex) {
+            log.warn("개인 구독 토큰을 풀지 못해 쓰지 않는다 agent={} provider={} kind={}", agent.id(), declaration.id(), ex.getClass().getSimpleName());
+            return Outcome.FAILED;
+        }
+        if (value.isEmpty()) {
+            log.warn("개인 구독 토큰을 풀지 못해 쓰지 않는다 agent={} provider={}", agent.id(), declaration.id());
+            return Outcome.FAILED;
+        }
+        ModelProviderCredentialWrite answer = hermes.putCredential(agent.hermesProfile(), declaration.id(), value.get(), credential.revision());
+        if (answer.refused()) {
+            log.warn("대시보드 plugin 이 개인 구독 토큰 쓰기를 거절했다 agent={} provider={} reason={}", agent.id(), declaration.id(), answer.reason());
+            deleteWhenIdle(agent, declaration);
+            return Outcome.DEFERRED;
+        }
+        if (answer.changed()) {
+            log.info("개인 구독 토큰을 profile 에 썼다 agent={} provider={} revision={}", agent.id(), declaration.id(), credential.revision());
+            modelOptions.refresh(agent);
+        }
+        return Outcome.WRITTEN;
+    }
+
+
+    private Outcome deleteWhenIdle(Agent agent, ModelProviderDeclaration declaration) {
+        if (executions.existsByAgentIdAndStatus(agent.id(), ExecutionStatus.RUNNING)) {
+            return Outcome.DEFERRED;
+        }
+        hermes.deleteCredential(agent.hermesProfile(), declaration.id());
+        return Outcome.DELETED;
+    }
+
+
+    /** 이번에 본 주인의 에이전트 모두에서 지우기가 끝난 「지우는 중」 항목을 지운다. 이번에 보지 못한 에이전트가 있으면 다음 주기로 미룬다. */
+    private void finishRemovals(Long ownerId, List<ModelProviderDeclaration> current, Map<Long, Map<String, Outcome>> outcomes) {
+        List<ProviderCredential> removing = store.read(ownerId).items().stream()
+            .filter(item -> item.state() == CredentialState.REMOVING)
+            .filter(item -> current.stream().anyMatch(declaration -> declaration.id().equals(item.provider())))
+            .toList();
+        if (removing.isEmpty()) {
+            return;
+        }
+        List<Agent> owned = agents.findByOwnerUserIdAndDeletedAtIsNullOrderByIdAsc(ownerId);
+        for (ProviderCredential item : removing) {
+            boolean done = owned.stream().allMatch(agent -> {
+                Outcome outcome = outcomes.getOrDefault(agent.id(), Map.of()).get(item.provider());
+                return outcome == Outcome.DELETED || outcome == Outcome.NOT_APPLICABLE;
+            });
+            if (done && store.removeIfRemoving(ownerId, item.provider(), item.revision())) {
+                log.info("개인 구독 토큰의 profile 사본을 모두 지워 항목을 지웠다 user={} provider={}", ownerId, item.provider());
+            }
+        }
+    }
+}

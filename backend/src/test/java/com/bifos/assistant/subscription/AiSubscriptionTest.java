@@ -9,6 +9,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
+import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.subscription.application.AgentCredentialLocks;
+import com.bifos.assistant.subscription.application.ProviderCredentialReflector;
+import com.bifos.assistant.subscription.config.SubscriptionProperties;
+import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
@@ -86,6 +95,27 @@ class AiSubscriptionTest {
 
     @Autowired
     PersonalCredentials personalCredentials;
+
+    @Autowired
+    ProviderCredentialRepository credentialRows;
+
+    @Autowired
+    HermesModelProviderCredentialClient profileWriter;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ModelOptionsService modelOptions;
+
+    @Autowired
+    AgentCredentialLocks locks;
+
+    @Autowired
+    BackgroundTasks backgroundTasks;
 
     private final ModelProviderDeclarations declarations = mock(ModelProviderDeclarations.class);
     private final ModelSettingStore settings = mock(ModelSettingStore.class);
@@ -250,7 +280,9 @@ class AiSubscriptionTest {
 
 
     private MockMvc mvcWith(OwnedTextCipher used) {
-        ProviderCredentialService service = new ProviderCredentialService(store, declarations, settings, used, CLOCK);
+        ProviderCredentialReflector reflector = new ProviderCredentialReflector(store, credentialRows, declarations, profileWriter,
+            agents, executions, modelOptions, used, locks, backgroundTasks, new SubscriptionProperties(false));
+        ProviderCredentialService service = new ProviderCredentialService(store, declarations, settings, used, CLOCK, reflector);
         return MockMvcBuilders.standaloneSetup(new AiSubscriptionController(currentUser, service))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
