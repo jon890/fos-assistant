@@ -44,7 +44,7 @@ connectors/<id>/
 
 `<id>` 는 `assistant.json` 의 `id`, `plugin.json` 의 `name`, 디렉터리 이름이 모두 같다.
 
-빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. `test/repo/connector-shared-build.test.ts` 가 복사본(`scripts/build.ts`, `scripts/check-bundle.ts`)을 막는다.
+빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. 플러그인 안에 빌드나 묶음 검사 스크립트의 복사본을 다시 두면 `test/repo/connector-shared-build.test.ts` 가 막는다.
 
 ```json
 "build": "bun run ../plugin-build.ts",
@@ -248,7 +248,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 | 기본 이미지 | `.tool-versions` 의 Bun 과 같은 태그의 `oven/bun:<버전>-alpine`, amd64와 arm64를 포함한 공식 이미지 index digest를 Dockerfile에 고정 |
 | 출력 | `/bundle/manifest.json`, `/bundle/hermes/connectors/<id>/`. `<id>`는 `assistant.json`의 `id`이고 커리어는 `fos-career`다. 묶음 안 자리는 저장소의 `connectors/` 와 달리 옮기기 전 자리 그대로다. 운영 배포가 이 자리를 읽으므로 `package.ts`의 `BUNDLE_DIR`로 따로 둔다 |
 | 실행 방식 | 최종 이미지는 `scratch`. `docker create`와 `docker cp`로 꺼내고 실행하지 않음. `/none`은 create를 위한 자리표시 명령 |
-| 재현성 | 같은 프로세스와 의존성에서 생성 파일마다 출력 디렉터리만 나눠 두 번 빌드하고 바이트가 같을 때만 출력. 생성 파일과 빌드 함수는 플러그인에 `scripts/build.ts`가 있으면 그 파일이 내보내는 `distBuilds`(없으면 `buildBundle(outdir)` 하나)가 정한다. 파일이 없으면 공용 `plugin-build.ts`가 entry 하나를 만든다. 실행 파일이 둘인 커리어만 `scripts/build.ts`를 둔다 |
+| 재현성 | 같은 프로세스와 의존성에서 생성 파일마다 출력 디렉터리만 나눠 두 번 빌드하고 바이트가 같을 때만 출력. 생성 파일과 빌드 함수는 공용 `plugin-build.ts`가 entry 하나를 만드는 것이 기본이다. 실행 파일이 둘인 커리어만 자기 빌드 스크립트 [`career/plugin/scripts/build.ts`](career/plugin/scripts/build.ts)를 두고, 묶음 빌더는 그 파일이 내보내는 `distBuilds`(없으면 `buildBundle(outdir)` 하나)를 쓴다 |
 | 파일 권한 | 소스 git mode `100644`는 `0644`, `100755`는 `0755`. git 없는 context는 실행 비트 유무로 같은 두 권한으로 정규화. 생성 entry는 추적 mode가 있으면 보존하고 없으면 `0644` |
 | 디렉터리 권한 | `0755`. symlink와 특수 파일, 추가 빈 디렉터리, setuid 등 다른 권한은 거절 |
 
