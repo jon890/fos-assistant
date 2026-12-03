@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { SCHEMAS } from "../src/api-contract.ts";
+import { CURRENT_OPERATIONS, SCHEMAS } from "../src/api-contract.ts";
 import { officialFields } from "../src/official-response.ts";
-import canonical from "./fixtures/openapi-1.2.24.json";
+import { official as canonical } from "./official-fixture.ts";
 import {
   boundaryCases,
   withExtensions,
@@ -28,11 +28,14 @@ test("공용 투영은 공식 조건조회 $ref·allOf·배열·nullable와 선�
   }
 });
 
-test("공용 투영은 공식 1.2.24 랭킹 응답 예시의 모든 알려진 값을 보존한다", () => {
+test("공용 투영은 고정한 공식 랭킹 응답 예시의 모든 알려진 값을 보존한다", () => {
   let count = 0;
   for (const [path, operations] of Object.entries(canonical.paths)) {
-    if (!path.includes("ranking")) continue;
-    const response = (operations as any).get?.responses?.["200"]?.content?.[
+    const read = (operations as any).get;
+    // 등록하지 않은 투자자별 매매 랭킹(getInvestorTradingRankings)은 도구가 없다.
+    if (!path.includes("ranking") || !CURRENT_OPERATIONS.has(read?.operationId))
+      continue;
+    const response = read?.responses?.["200"]?.content?.[
       "application/json"
     ];
     for (const example of Object.values(response.examples) as any[]) {

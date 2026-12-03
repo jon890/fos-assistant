@@ -1,3 +1,7 @@
+import {
+  OFFICIAL_OPENAPI_URL,
+  OFFICIAL_OPENAPI_VERSION,
+} from "../scripts/official-openapi.ts";
 import { readUnionCases, readOperationIds } from "./read-union-cases.ts";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
@@ -27,7 +31,7 @@ import {
 
 useSkippedWaits();
 
-const raw = readFileSync(`${import.meta.dir}/fixtures/openapi-1.2.24.json`);
+const raw = readFileSync(OFFICIAL_OPENAPI_URL);
 export const canonical = JSON.parse(raw.toString());
 
 test("현재 34개 READ operation의 공식 성공 예시 78개를 그대로 읽는다", () => {
@@ -141,8 +145,8 @@ test("공식 ETF와 일반 종목 예시를 실제 SDK get_quotes로 보존한�
   }
 });
 
-test("공식 41 operation의 method/path/group과 SHA-256이 일치하고 미구현을 구분한다", () => {
-  expect(canonical.info.version).toBe("1.2.24");
+test("공식 43 operation의 method/path/group과 SHA-256이 일치하고 미구현을 구분한다", () => {
+  expect(canonical.info.version).toBe(OFFICIAL_OPENAPI_VERSION);
   expect(createHash("sha256").update(raw).digest("hex")).toBe(CONTRACT_SHA256);
   const expected = Object.entries(canonical.paths).flatMap(
     ([path, methods]: [string, any]) =>
@@ -164,13 +168,13 @@ test("공식 41 operation의 method/path/group과 SHA-256이 일치하고 미구
     })),
   ).toEqual(expected);
   expect(new Set(OPERATIONS.map((op) => `${op.method} ${op.path}`)).size).toBe(
-    41,
+    43,
   );
-  expect(new Set(OPERATIONS.map((op) => op.group)).size).toBe(19);
+  expect(new Set(OPERATIONS.map((op) => op.group)).size).toBe(20);
   expect(CURRENT_OPERATIONS.size).toBe(35);
   expect(
     OPERATIONS.filter((op) => !CURRENT_OPERATIONS.has(op.id)),
-  ).toHaveLength(6);
+  ).toHaveLength(8);
 });
 
 test("READ 허용 집합은 금융 POST와 DELETE를 거절한다", async () => {

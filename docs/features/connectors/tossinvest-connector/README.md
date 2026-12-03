@@ -151,7 +151,7 @@ get_order는 list_orders의 페이지와 별개로 주문 하나를 반환한다
 ### 시세와 캔들
 
 네 시세 도구의 `symbol`은 국내 종목 코드(`005930`, `0101N0`)나 미국 티커(`AAPL`, `BRK.B`) 한 개다. 계좌 헤더를 보내지 않는다. 조회 시점의 REST 응답을 읽으며 실시간 구독이나 자동 폴링은 하지 않는다.
-호가와 잔량, 체결가와 수량, 캔들의 OHLCV는 공식 필드의 decimal 문자열 그대로다. 미국 가격제한의 null과 빈 배열, 데이터 미제공 시 호가 시각의 null도 보존한다. 필드 정본은 [공식 fixture](../../../../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)와 생성된 계약이다.
+호가와 잔량, 체결가와 수량, 캔들의 OHLCV는 공식 필드의 decimal 문자열 그대로다. 미국 가격제한의 null과 빈 배열, 데이터 미제공 시 호가 시각의 null도 보존한다. 필드 정본은 [공식 fixture](../../../../connectors/tossinvest/tests/fixtures/openapi-1.2.32.json)와 생성된 계약이다.
 
 캔들의 `adjusted`는 기본 true이고 false도 query로 전달한다. `before`는 타임존이 있는 ISO 8601 시각이며 그 시각과 같거나 이전인 봉을 읽는다. 예를 들어 `2026-03-25T09:00:00+09:00`을 인자로 넣으면 플러그인이 `+`를 인코딩한다.
 다음 페이지는 `result.nextBefore`를 다음 호출의 `before`로 그대로 넣는다. 마지막 페이지는 null이다. 한 호출에서 다음 페이지를 자동으로 모으지 않는다.
@@ -445,7 +445,7 @@ schema 위반은 명확한 오류로 끝내며 누락을 null로 바꾸거나 �
 ### 공식 operation과 producer
 
 입력 parameter, 성공·오류 응답과 필드 제약의 정본은 [공식 OpenAPI JSON](https://openapi.tossinvest.com/openapi-docs/latest/openapi.json)이다.
-확인한 원문은 [1.2.24 fixture](../../../../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)에 그대로 보존한다.
+확인한 원문은 [1.2.32 fixture](../../../../connectors/tossinvest/tests/fixtures/openapi-1.2.32.json)에 그대로 보존한다. 파일 이름과 버전은 `connectors/tossinvest/scripts/official-openapi.ts` 한 곳이 갖는다.
 [생성된 계약](../../../../connectors/tossinvest/src/api-contract.ts)은 이 fixture의 method/path, 입력, 응답과 schema를 사용한다.
 아래 표는 operationId와 MCP 도구, 권한·호출 한도 그룹, 현재 구현 상태만 연결한다. 단계는 구현 관심사의 구분이며 PR 개수가 아니다.
 

@@ -7,7 +7,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { buildBundle } from "../scripts/build.ts";
 import { CURRENT_OPERATIONS } from "../src/api-contract.ts";
 import manifest from "../assistant.json";
-import fixture from "./fixtures/openapi-1.2.24.json";
+import { official as fixture } from "./official-fixture.ts";
 import { FakeToss, credentials, sampleOrder, tool } from "./support.ts";
 
 const sentinel = "synthetic-sensitive-stdio-extension";

@@ -9,7 +9,7 @@ import {
   OPERATIONS,
   matchesOperation,
 } from "../src/api-contract.ts";
-import canonical from "./fixtures/openapi-1.2.24.json";
+import { official as canonical } from "./official-fixture.ts";
 import manifest from "../assistant.json";
 import { FakeToss, credentials, tool } from "./support.ts";
 import {

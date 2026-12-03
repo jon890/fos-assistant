@@ -1,3 +1,4 @@
+import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
 import { expect, setSystemTime, test } from "bun:test";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -199,7 +200,7 @@ for (const name of Object.keys(PATHS) as ConditionalTool[]) {
 test("공식 fixture 의 세 operation method·path·본문·응답 schema 를 원문에서 직접 읽는다", async () => {
   const source = JSON.parse(
     await readFile(
-      join(import.meta.dir, "fixtures/openapi-1.2.24.json"),
+      OFFICIAL_OPENAPI_URL,
       "utf8",
     ),
   );

@@ -7,7 +7,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { createTossinvestServer } from "../src/server.ts";
 import { registerIndicatorTools } from "../src/indicator-tools.ts";
 import { Tossinvest } from "../src/client.ts";
-import canonical from "./fixtures/openapi-1.2.24.json";
+import { official as canonical } from "./official-fixture.ts";
 import { FakeToss, credentials, tool, withMcp } from "./support.ts";
 
 const name = "get_market_indicator_prices";
@@ -87,7 +87,7 @@ async function verify(client: Client, fake: FakeToss) {
   expect(fake.requests).toHaveLength(0);
   fake.on("GET", path, {
     ...example,
-    result: example.result.map((row) => ({
+    result: example.result.map((row: any) => ({
       ...row,
       access_token: "synthetic-extra-secret",
     })),

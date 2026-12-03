@@ -1,3 +1,4 @@
+import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -11,7 +12,7 @@ import { proxyFreeEnvironment } from "../src/runtime.ts";
 import { FakeToss, credentials, expectFailure, json, tool } from "./support.ts";
 
 const canonical = JSON.parse(
-  readFileSync(`${import.meta.dir}/fixtures/openapi-1.2.24.json`, "utf8"),
+  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
 );
 const cases = [
   [
