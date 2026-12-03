@@ -1,8 +1,10 @@
 package com.bifos.assistant.subscription;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -227,7 +229,7 @@ class ProviderCredentialReflectorTest {
     void staleDeleteResultDoesNotFinishNewRemoval() {
         saveToken(owner);
         store.markRemoving(owner, PROVIDER);
-        org.mockito.Mockito.doAnswer(invocation -> {
+        doAnswer(invocation -> {
             saveToken(owner);
             store.markRemoving(owner, PROVIDER);
             return null;
