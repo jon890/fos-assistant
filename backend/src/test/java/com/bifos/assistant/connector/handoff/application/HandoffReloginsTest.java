@@ -221,7 +221,7 @@ class HandoffReloginsTest {
     void readOnlyConversationBusyKeepsCard() throws Exception {
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
         when(continuation.requiresServerResume(any(), eq(CONVERSATION))).thenReturn(true);
-        when(continuation.resume(any(), eq(CONVERSATION), any())).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
+        when(continuation.resume(any(), eq(CONVERSATION), any(), any())).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
 
         assertThat(relogins.run(action, false, Instant.now())).isFalse();
         tasks.awaitIdle(Duration.ofSeconds(5));

@@ -244,9 +244,8 @@ public class ChatService {
     }
 
 
-    /** 기존 로그인 카드의 완료 단추가 그 대화의 맥락으로 작업을 잇는다. 대화 잠금은 부르는 쪽이 쥔다. */
-    public void runLoginContinuation(CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
-        String text = "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
+    /** 읽기 전용 대화의 카드 완료 단추가 정해 둔 글로 그 대화의 맥락에서 작업을 잇는다. 글은 웹 카드의 「다 했어요」 글과 같다. 대화 잠금은 부르는 쪽이 쥔다. */
+    public void runContinuation(CurrentUser owner, Long conversationId, TurnHandle handle, String text, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
         ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.Fresh(), onEvent, true, handle);
         onEvent.accept(ChatTurnCompletion.eventOf(turn));

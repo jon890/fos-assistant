@@ -1,0 +1,207 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/ui/notice";
+import { ChatCardFrame } from "./chat-card-frame";
+import { useConnectionCard } from "./use-connection-card";
+import { providerName } from "@/lib/connection-oauth";
+import {
+  handoffActions,
+  type Handoff,
+  type HandoffAction,
+} from "@/lib/handoff";
+import {
+  cardTakesFields,
+  cardUsesButton,
+  type ConnectionCardField,
+} from "@/lib/handoff-connection";
+
+const LINK = "text-foreground underline underline-offset-4";
+
+/**
+ * 답 아래의 연결 카드다. 플러그인 연결 칸이 비었거나 거절돼 멈추면 뜬다. 단추 연결을 쓸 수 있으면 단추만, 아니면 선언한 칸과 「만드는 방법」 을
+ * 보인다(스펙 DECISION45). 값은 지금 연결 등록 API 와 단추 연결로만 저장하고, 카드가 뜬 뒤 저장해 확인을 통과했을 때만 닫기 API 를 `DONE` 으로
+ * 불러 정해 둔 글을 보낸다(스펙 DECISION46). 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR5 연결 칸을 대화에서 받기」 가 갖는다.
+ */
+export function ConnectionCard({
+  conversationId,
+  handoff,
+  jump,
+  jumpFromNotice,
+  error,
+  onDone,
+}: {
+  conversationId: string;
+  handoff: Handoff;
+  jump?: boolean;
+  jumpFromNotice?: boolean;
+  error?: string;
+  onDone: (handoff: Handoff, action: HandoffAction) => void;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const [done, stop] = handoffActions("CONNECTION");
+  const [expanded, setExpanded] = useState(Boolean(jump || jumpFromNotice));
+  if ((jump || jumpFromNotice) && !expanded) setExpanded(true);
+  const {
+    card,
+    values,
+    setValues,
+    busy,
+    failure,
+    finished,
+    save,
+    connect,
+    recheck,
+  } = useConnectionCard(conversationId, handoff.handoffId, expanded, () =>
+    onDone(handoff, done),
+  );
+
+  useEffect(() => {
+    if (jump || jumpFromNotice)
+      ref.current?.scrollIntoView({ block: "nearest" });
+  }, [jump, jumpFromNotice]);
+
+  const title = `${card?.connectorTitle ?? handoff.connectorTitle} 연결이 필요해요`;
+  const button = card !== null && cardUsesButton(card);
+  const inputs =
+    card === null
+      ? []
+      : card.fields.filter(
+          (field) =>
+            !field.options &&
+            !(button && card.oauth?.fields.includes(field.key)),
+        );
+  const filled =
+    inputs.every((field) => !field.required || values[field.key]?.trim()) &&
+    (button || inputs.some((field) => values[field.key]?.trim()));
+
+  const shown = error ?? failure;
+  const stopButton = (
+    <Button size="sm" variant="ghost" onClick={() => onDone(handoff, stop)}>
+      {stop.label}
+    </Button>
+  );
+
+  return (
+    <ChatCardFrame
+      ref={ref}
+      testId="connection-card"
+      expanded={expanded}
+      className="mt-2"
+      title={title}
+      status={handoff.connectorTitle}
+    >
+      {shown && !finished ? <Notice variant="error">{shown}</Notice> : null}
+      {finished ? (
+        <p data-testid="connection-card-done" className="text-sm">
+          연결했어요. 맡긴 일을 이어 갈게요.
+        </p>
+      ) : !expanded ? (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setExpanded(true)}>
+            연결하기
+          </Button>
+          {stopButton}
+        </div>
+      ) : card === null ? null : (
+        <div className="space-y-3">
+          {inputs.map((field) => (
+            <FieldInput
+              key={field.key}
+              id={`${handoff.handoffId}-${field.key}`}
+              field={field}
+              value={values[field.key] ?? ""}
+              readOnly={busy}
+              onChange={(value) =>
+                setValues((current) => ({ ...current, [field.key]: value }))
+              }
+            />
+          ))}
+          <div className="flex flex-wrap gap-2">
+            {button ? (
+              <Button
+                size="sm"
+                disabled={busy || !filled}
+                onClick={() => void connect()}
+              >
+                {`${providerName(card.oauth?.provider)} 으로 연결`}
+              </Button>
+            ) : cardTakesFields(card) ? (
+              <Button
+                size="sm"
+                disabled={busy || !filled}
+                onClick={() => void save()}
+              >
+                저장
+              </Button>
+            ) : (
+              <>
+                <Link
+                  href={`/connections/${card.connectorId}`}
+                  target="_blank"
+                  className={LINK}
+                >
+                  「외부 서비스 연결」에서 연결하기
+                </Link>
+                <Button size="sm" variant="outline" onClick={recheck}>
+                  연결을 마쳤어요
+                </Button>
+              </>
+            )}
+            {stopButton}
+          </div>
+        </div>
+      )}
+    </ChatCardFrame>
+  );
+}
+
+/** 선언한 칸 하나와 「만드는 방법」 이다. 비밀 칸은 가린다. */
+function FieldInput({
+  id,
+  field,
+  value,
+  readOnly,
+  onChange,
+}: {
+  id: string;
+  field: ConnectionCardField;
+  value: string;
+  readOnly: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id}>{field.label}</Label>
+      <Input
+        id={id}
+        name={field.key}
+        type={field.secret ? "password" : "text"}
+        autoComplete="off"
+        value={value}
+        readOnly={readOnly}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {field.description ? (
+        <p className="text-xs text-muted-foreground">{field.description}</p>
+      ) : null}
+      {field.guideUrl ? (
+        <p data-testid="connection-card-guide" className="text-xs">
+          <a
+            href={field.guideUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={LINK}
+          >
+            만드는 방법
+          </a>
+          {field.guideText ? ` ${field.guideText}` : null}
+        </p>
+      ) : null}
+    </div>
+  );
+}

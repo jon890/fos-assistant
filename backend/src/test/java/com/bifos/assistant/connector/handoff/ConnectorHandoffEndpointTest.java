@@ -335,8 +335,10 @@ class ConnectorHandoffEndpointTest {
         jdbc.update("UPDATE connector_connection SET checked_at = ? WHERE connector_id = 'demo-token'",
             Timestamp.from(clock.instant().plusSeconds(5)));
         assertThat(controller.connection(conversation.publicId(), card.handoffId()).saved()).isTrue();
+        // 이 대화는 기본 대화가 아니라 읽기 전용이므로 서버가 연결을 마쳤다는 글로 이어 간다
         assertThat(controller.close(conversation.publicId(), card.handoffId(), new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
-            .isEqualTo(HandoffCloseResult.CONTINUE);
+            .isEqualTo(HandoffCloseResult.RESUMED);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(handoffs.open(user(), conversation.id())).isEmpty();
         // 닫힌 카드는 연결 카드 API 로도 없는 대화다
         assertThatThrownBy(() -> controller.connection(conversation.publicId(), card.handoffId()))

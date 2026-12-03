@@ -1,0 +1,153 @@
+import { callConnectorApi } from "./connector-action.ts";
+import { FIELD_KEY_PATTERN, type ConnectionStatus } from "./connection.ts";
+
+/**
+ * 연결 카드 API(`/api/chat/conversations/:id/handoffs/:handoffId/connection`)가 돌려주는 것이다. 플러그인 선언과 연결 상태만 있고 연결 값은 없다.
+ * 계약은 `docs/features/browser/in-chat-login/design.md` 의 「PR5 연결 칸을 대화에서 받기」 가 갖는다.
+ */
+export type ConnectionCardField = {
+  key: string;
+  label: string;
+  description: string;
+  secret: boolean;
+  required: boolean;
+  pattern: string | null;
+  /** 선택지 칸이다. 카드는 선택지 칸을 그리지 않고 연결 화면으로 보낸다 */
+  options: boolean;
+  /** 값을 만드는 화면의 `https://` 주소다 */
+  guideUrl: string | null;
+  guideText: string | null;
+};
+
+export type ConnectionCard = {
+  connectorId: string;
+  connectorTitle: string;
+  status: ConnectionStatus;
+  /** 카드가 뜬 뒤 값을 저장해 확인을 통과했다. 카드는 이 값이 참일 때만 닫는다 */
+  saved: boolean;
+  /** 카탈로그에 그 플러그인이 있다. 거짓이면 칸과 단추 없이 연결 화면으로 보낸다 */
+  available: boolean;
+  oauth: { provider: string; ready: boolean; fields: string[] } | null;
+  fields: ConnectionCardField[];
+};
+
+const STATUSES: readonly ConnectionStatus[] = [
+  "DISCONNECTED",
+  "PENDING",
+  "READY",
+];
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+/** 만드는 방법 주소는 `https://` 만 받는다. 아니면 링크를 그리지 않는다. */
+function httpsUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function field(value: unknown): ConnectionCardField | null {
+  const row = record(value);
+  if (!row) return null;
+  const key = text(row.key);
+  const label = text(row.label);
+  if (
+    !key ||
+    !FIELD_KEY_PATTERN.test(key) ||
+    !label ||
+    typeof row.secret !== "boolean" ||
+    typeof row.required !== "boolean"
+  )
+    return null;
+  const guideUrl = httpsUrl(row.guideUrl);
+  const guideText = text(row.guideText);
+  return {
+    key,
+    label,
+    description: text(row.description) ?? "",
+    secret: row.secret,
+    required: row.required,
+    pattern: text(row.pattern),
+    options: row.options === true,
+    guideUrl,
+    guideText: guideUrl ? guideText : null,
+  };
+}
+
+/** 응답을 계약대로 읽는다. 모양이 틀리면 null 이다. 틀린 칸 하나가 있으면 칸을 믿지 않고 null 이다. */
+export function safeConnectionCard(value: unknown): ConnectionCard | null {
+  const row = record(value);
+  if (!row) return null;
+  const connectorId = text(row.connectorId);
+  const connectorTitle = text(row.connectorTitle);
+  const status = text(row.status) as ConnectionStatus | null;
+  if (
+    !connectorId ||
+    !connectorTitle ||
+    !status ||
+    !STATUSES.includes(status) ||
+    typeof row.saved !== "boolean" ||
+    typeof row.available !== "boolean" ||
+    !Array.isArray(row.fields)
+  )
+    return null;
+  const fields = row.fields.map(field);
+  if (fields.some((item) => item === null)) return null;
+  const oauthRow = record(row.oauth);
+  const oauth =
+    oauthRow &&
+    typeof oauthRow.provider === "string" &&
+    typeof oauthRow.ready === "boolean" &&
+    Array.isArray(oauthRow.fields)
+      ? {
+          provider: oauthRow.provider,
+          ready: oauthRow.ready,
+          fields: oauthRow.fields.filter(
+            (key): key is string => typeof key === "string",
+          ),
+        }
+      : null;
+  return {
+    connectorId,
+    connectorTitle,
+    status,
+    saved: row.saved,
+    available: row.available,
+    oauth,
+    fields: fields as ConnectionCardField[],
+  };
+}
+
+/** 카드가 칸으로 받을 수 있는가. 선택지 칸이 있거나 칸이 없으면 연결 화면으로 보낸다. */
+export function cardTakesFields(card: ConnectionCard): boolean {
+  return (
+    card.available &&
+    card.fields.length > 0 &&
+    card.fields.every((item) => !item.options)
+  );
+}
+
+/** 단추 연결만 보일 것인가. 관리자가 앱 값을 넣어 단추를 쓸 수 있을 때다(스펙 DECISION45). */
+export function cardUsesButton(card: ConnectionCard): boolean {
+  return card.available && card.oauth?.ready === true;
+}
+
+/** 연결 카드의 지금 내용을 읽는다. */
+export const readConnectionCard = (conversationId: string, handoffId: string) =>
+  callConnectorApi<ConnectionCard>(
+    `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/connection`,
+  );

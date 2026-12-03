@@ -10,6 +10,7 @@ export type HandoffNeed =
   | "BOT_CHECK"
   | "UNEXPECTED_PAGE"
   | "HUMAN_BROWSER"
+  | "CONNECTION"
   | "PAYMENT"
   | "TAB_CHECK"
   | "HUMAN_STEP";
@@ -21,6 +22,7 @@ export const HANDOFF_NEEDS: readonly HandoffNeed[] = [
   "BOT_CHECK",
   "UNEXPECTED_PAGE",
   "HUMAN_BROWSER",
+  "CONNECTION",
   "PAYMENT",
   "TAB_CHECK",
   "HUMAN_STEP",
@@ -34,7 +36,10 @@ export type Handoff = {
   need: HandoffNeed;
   /** 그 넘기기를 띄운 실행 트리의 루트 번호다. 카드가 달릴 답의 실행 번호다 */
   originExecutionId?: number | null;
-  /** 플러그인이 남긴 「내 브라우저」 탭의 id 다. 응답을 잃은 탭 확인(`TAB_CHECK`)과 탭을 만들기 전에 멈춘 `HUMAN_BROWSER` 에서만 null 이다. */
+  /**
+   * 플러그인이 남긴 「내 브라우저」 탭의 id 다. 응답을 잃은 탭 확인(`TAB_CHECK`), 탭을 만들기 전에 멈춘 `HUMAN_BROWSER`, 탭을 쓰지 않는 연결 칸
+   * 넘기기(`CONNECTION`)에서만 null 이다.
+   */
   tab: string | null;
   createdAt: string;
   /** 결제 넘기기에서 확인한 최종 결제 금액(원)이다. 다른 단계이거나 읽지 못했으면 null 이다. */
@@ -81,6 +86,10 @@ export const HANDOFF_TEXT: Record<
   HUMAN_BROWSER: {
     title: "「내 브라우저」를 직접 쓰는 동안 멈췄어요",
     done: HUMAN_BROWSER_DONE,
+  },
+  CONNECTION: {
+    title: "서비스 연결이 필요해요",
+    done: "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   },
   PAYMENT: {
     title: "「내 브라우저」에서 결제해 주세요",
@@ -171,6 +180,14 @@ export function handoffDoneHint(need: HandoffNeed): string {
     : "마친 뒤 「다 했어요」를, 그만둘 거면 「그만할래요」를 눌러 주세요.";
 }
 
+/**
+ * 옆 패널 대신 그 실행의 답 아래 카드로 그리는 단계다. 로그인은 로그인 카드, 연결 칸은 연결 카드다
+ * (`docs/features/browser/in-chat-login/design.md` 의 「PR1 카드의 자리(웹)」, 「PR5 연결 칸을 대화에서 받기」).
+ */
+export function inChatHandoff(need: HandoffNeed): boolean {
+  return need === "LOGIN" || need === "CONNECTION";
+}
+
 /** 화면 입력 `tab` 의 `id` 와 같은 모양이다. */
 export const HANDOFF_TAB_PATTERN = /^[A-Za-z0-9]{1,128}$/;
 
@@ -200,7 +217,10 @@ export function safeHandoff(value: unknown): Handoff | null {
     !createdAt ||
     !HANDOFF_NEEDS.includes(need as HandoffNeed) ||
     (tab === null
-      ? row.tab !== null || (need !== "TAB_CHECK" && need !== "HUMAN_BROWSER")
+      ? row.tab !== null ||
+        (need !== "TAB_CHECK" &&
+          need !== "HUMAN_BROWSER" &&
+          need !== "CONNECTION")
       : !HANDOFF_TAB_PATTERN.test(tab))
   )
     return null;

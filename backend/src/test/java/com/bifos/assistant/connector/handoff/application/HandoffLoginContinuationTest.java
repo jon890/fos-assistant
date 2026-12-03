@@ -23,6 +23,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -73,15 +74,29 @@ class HandoffLoginContinuationTest {
         when(close.getAsBoolean()).thenReturn(true);
         assertThat(continuation.requiresServerResume(OWNER, CONVERSATION_ID)).isTrue();
 
-        assertThat(continuation.resume(OWNER, CONVERSATION_ID, close)).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close)).isEqualTo(HandoffCloseResult.RESUMED);
         var order = inOrder(turns, close);
         order.verify(turns).open(OWNER.id(), CONVERSATION_ID);
         order.verify(close).getAsBoolean();
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
         verify(tasks).start(anyString(), task.capture());
         task.getValue().run();
-        verify(chat).runLoginContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), any());
+        verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle),
+            eq("「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."), any());
         verify(turns).close(handle);
+    }
+
+
+    @Test
+    @DisplayName("읽기 전용 대화의 연결 카드는 연결을 마쳤다는 글로 이어 간다")
+    void resumesConnectionWithConnectionText() {
+        when(close.getAsBoolean()).thenReturn(true);
+
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.CONNECTION, close)).isEqualTo(HandoffCloseResult.RESUMED);
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(tasks).start(anyString(), task.capture());
+        task.getValue().run();
+        verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), eq("연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."), any());
     }
 
 
@@ -90,8 +105,8 @@ class HandoffLoginContinuationTest {
     void reportsFailedContinuation() {
         when(close.getAsBoolean()).thenReturn(true);
         doThrow(new ApiException(ErrorCode.HERMES_RUN_FAILED, "Hermes 요청 상세"))
-            .when(chat).runLoginContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), any());
-        assertThat(continuation.resume(OWNER, CONVERSATION_ID, close)).isEqualTo(HandoffCloseResult.RESUMED);
+            .when(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), any());
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close)).isEqualTo(HandoffCloseResult.RESUMED);
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
         verify(tasks).start(anyString(), task.capture());
 
@@ -109,7 +124,7 @@ class HandoffLoginContinuationTest {
     void leavesCardOpenWhileConversationIsBusy() {
         when(turns.open(OWNER.id(), CONVERSATION_ID)).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
 
-        assertThatThrownBy(() -> continuation.resume(OWNER, CONVERSATION_ID, close))
+        assertThatThrownBy(() -> continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CONVERSATION_BUSY));
         verifyNoInteractions(close, chat, tasks);
     }
@@ -118,7 +133,7 @@ class HandoffLoginContinuationTest {
     @Test
     @DisplayName("다른 요청이 먼저 카드를 닫았으면 실행 자리를 놓고 작업을 이어 가지 않는다")
     void releasesSlotWithoutRepeatingClosedCard() {
-        assertThat(continuation.resume(OWNER, CONVERSATION_ID, close)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
         verify(turns).close(handle);
         verifyNoInteractions(chat, tasks);
     }

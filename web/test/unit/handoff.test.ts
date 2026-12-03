@@ -9,6 +9,7 @@ import {
   handoffBrowserHref,
   handoffDoneHint,
   giveBackSends,
+  inChatHandoff,
   HUMAN_BROWSER_DONE,
   newHandoffs,
   rebaseHandoffWatch,
@@ -80,7 +81,9 @@ test("「내 브라우저 열기」 는 그 탭을 고른 채 내 브라우저 �
 
 test("단계마다 카드 제목과 「다 했어요」 글이 있고 사람 화면의 글은 이어 가 달라는 말로 끝난다", () => {
   for (const need of HANDOFF_NEEDS) {
-    assert.ok(HANDOFF_TEXT[need].title.startsWith("「내 브라우저」"));
+    // 연결 카드는 「내 브라우저」 를 쓰지 않는다
+    if (need !== "CONNECTION")
+      assert.ok(HANDOFF_TEXT[need].title.startsWith("「내 브라우저」"));
     if (need === "PAYMENT" || need === "TAB_CHECK" || need === "HUMAN_STEP")
       continue;
     assert.ok(
@@ -192,4 +195,28 @@ test("화면 조작이 멈춘 카드의 「다 했어요」 는 사람이 마지
   );
   assert.ok(HANDOFF_TEXT.HUMAN_STEP.done.includes("직접 눌렀어요"));
   assert.ok(safeHandoff({ ...row, need: "HUMAN_STEP" }));
+});
+
+
+test("연결 넘기기는 탭 없이 받고 로그인과 함께 답 아래 카드로 그린다", () => {
+  const row = {
+    handoffId: "0190f5b4-0000-7000-8000-0000000000c1",
+    connectorId: "career",
+    connectorTitle: "커리어",
+    need: "CONNECTION",
+    tab: null,
+    createdAt: "2026-12-03T00:00:00Z",
+  };
+  const connection = safeHandoff(row);
+  assert.equal(connection?.need, "CONNECTION");
+  assert.equal(connection?.tab, null);
+  // 연결 넘기기는 탭을 남기지 않는다. 탭이 오면 다른 단계처럼 모양을 본다
+  assert.equal(safeHandoff({ ...row, tab: "../x" }), null);
+  assert.equal(inChatHandoff("CONNECTION"), true);
+  assert.equal(inChatHandoff("LOGIN"), true);
+  assert.equal(inChatHandoff("CAPTCHA"), false);
+  assert.equal(
+    HANDOFF_TEXT.CONNECTION.done,
+    "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+  );
 });

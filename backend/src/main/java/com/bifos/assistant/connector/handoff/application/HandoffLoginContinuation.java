@@ -9,6 +9,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -19,13 +20,19 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/** 읽기 전용 대화에서 사용자가 로그인을 마쳤다고 알리면 같은 대화에서 이어 간다. */
+/**
+ * 읽기 전용 대화에서 사용자가 로그인이나 연결을 마쳤다고 알리면 같은 대화에서 이어 간다. 이어 가는 글은 웹 카드의 「다 했어요」 글과 같다
+ * (in-chat-login 설계 「PR1 카드의 자리(웹)」, 「PR5 연결 칸을 대화에서 받기」).
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 class HandoffLoginContinuation {
 
     private static final String RESUME_FAILED = "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요.";
+    private static final String LOGIN_DONE = "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
+    /** 웹 {@code handoff.ts} 의 {@code CONNECTION} 「다 했어요」 글과 같다. */
+    private static final String CONNECTION_DONE = "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
 
     private final ConversationAccess access;
     private final ConversationEntry entry;
@@ -42,7 +49,7 @@ class HandoffLoginContinuation {
     }
 
 
-    HandoffCloseResult resume(CurrentUser user, Long conversationId, BooleanSupplier close) {
+    HandoffCloseResult resume(CurrentUser user, Long conversationId, HandoffNeed need, BooleanSupplier close) {
         var conversation = access.requireOwn(user, conversationId);
         var agent = agents.requireById(conversation.agentId());
         agents.requireStartable(user, agent.code());
@@ -52,7 +59,8 @@ class HandoffLoginContinuation {
             if (!close.getAsBoolean()) {
                 return HandoffCloseResult.ALREADY_CLOSED;
             }
-            tasks.start("login-continuation-" + conversationId, () -> run(user, conversationId, handle));
+            String text = need == HandoffNeed.CONNECTION ? CONNECTION_DONE : LOGIN_DONE;
+            tasks.start("login-continuation-" + conversationId, () -> run(user, conversationId, handle, text));
             started = true;
             return HandoffCloseResult.RESUMED;
         } finally {
@@ -63,9 +71,9 @@ class HandoffLoginContinuation {
     }
 
 
-    private void run(CurrentUser user, Long conversationId, TurnHandle handle) {
+    private void run(CurrentUser user, Long conversationId, TurnHandle handle, String text) {
         try {
-            chat.runLoginContinuation(user, conversationId, handle, event -> events.publish(conversationId, event));
+            chat.runContinuation(user, conversationId, handle, text, event -> events.publish(conversationId, event));
         } catch (RuntimeException ex) {
             log.warn("로그인 뒤 이어 가기에 실패했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
             ErrorCode code = ex instanceof ApiException api ? api.code() : ErrorCode.INTERNAL_ERROR;

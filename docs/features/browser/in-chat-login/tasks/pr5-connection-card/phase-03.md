@@ -50,7 +50,7 @@
 
 ### 4. 카드 자리
 
-`use-conversation-handoffs.tsx` 가 `inChatHandoff` 로 나눠 연결 카드도 답 아래에 그린다. `elsewhere-section.tsx` 도 `CONNECTION` 이면 연결 카드다. `use-browser-cards.tsx` 의 기다림은 `CONNECTION` 을 사람 기다림으로 본다.
+`use-conversation-handoffs.tsx` 가 `inChatHandoff` 로 나눠 연결 카드도 답 아래에 그린다. `elsewhere-section.tsx` 도 `CONNECTION` 이면 연결 카드다. `use-browser-cards.tsx` 의 기다림은 `LOGIN` 밖을 이미 사람 기다림으로 보므로 고치지 않는다. 읽기 전용 대화의 카드는 지금 로그인처럼 서버가 이어 간다. `HandoffButtons` 가 `CONNECTION` 도 `HandoffLoginContinuation` 으로 보내고, 이어 가는 글은 단계마다 웹의 "다 했어요" 글과 같다(`ChatService.runContinuation`).
 
 ### 5. 돌아오는 화면
 
@@ -69,6 +69,7 @@
 ## 검증
 
 ```bash
+cd backend && ./gradlew test --tests '*HandoffLoginContinuationTest' --tests '*HandoffReloginsTest' --tests '*ConnectorHandoffEndpointTest' --tests '*EvalBundlesTest'
 cd web && npm run typecheck && npm run lint
 cd web && node --test test/unit/handoff.test.ts test/unit/handoff-connection.test.ts
 cd web && npx playwright test --config test/browser/playwright.config.ts test/browser/connection-card.spec.ts test/browser/login-card.spec.ts
@@ -82,12 +83,19 @@ cd web && npx playwright test --config test/browser/playwright.config.ts test/br
 | `web/src/lib/handoff-connection.ts` | 신규 |
 | `web/src/app/api/chat/conversations/[conversationId]/handoffs/[handoffId]/connection/route.ts` | 신규 |
 | `web/src/components/chat/connection-card.tsx` | 신규 |
+| `web/src/components/chat/use-connection-card.ts` | 신규 |
 | `web/src/components/chat/use-conversation-handoffs.tsx` | 수정 |
 | `web/src/components/chat/elsewhere-section.tsx` | 수정 |
-| `web/src/components/chat/use-browser-cards.tsx` | 수정 |
 | `web/src/lib/connection-oauth.ts` | 수정 |
 | `web/src/components/connector/oauth-callback.tsx` | 수정 |
 | `web/test/unit/handoff.test.ts` | 수정 |
 | `web/test/unit/handoff-connection.test.ts` | 신규 |
 | `web/test/browser/connection-card.spec.ts` | 신규 |
 | `backend/src/main/resources/quality/bundles/in-chat-login.json` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffButtons.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffLoginContinuation.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffRelogins.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/chat/turn/application/ChatService.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffLoginContinuationTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffReloginsTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/handoff/ConnectorHandoffEndpointTest.java` | 수정 |

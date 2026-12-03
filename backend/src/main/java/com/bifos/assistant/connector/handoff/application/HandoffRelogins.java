@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -228,7 +229,8 @@ public class HandoffRelogins {
         Optional<CurrentUser> owner = sync ? Optional.empty() : owner(action);
         if (owner.isPresent() && resumesOnServer(owner.get(), action)) {
             try {
-                if (continuation.resume(owner.get(), action.conversationId(), () -> handoffs.close(action, false, HandoffOutcome.DONE)) == HandoffCloseResult.ALREADY_CLOSED) {
+                if (continuation.resume(owner.get(), action.conversationId(), HandoffNeed.LOGIN,
+                    () -> handoffs.close(action, false, HandoffOutcome.DONE)) == HandoffCloseResult.ALREADY_CLOSED) {
                     return false;
                 }
             } catch (RuntimeException ex) {

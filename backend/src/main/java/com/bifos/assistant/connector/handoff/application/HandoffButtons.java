@@ -60,9 +60,10 @@ public class HandoffButtons {
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
             : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : HandoffOutcome.DONE;
-        if (closed == HandoffOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
+        HandoffNeed need = action.handoff().need();
+        if (closed == HandoffOutcome.DONE && (need == HandoffNeed.LOGIN || need == HandoffNeed.CONNECTION)
             && loginContinuation.requiresServerResume(user, conversationId)) {
-            return loginContinuation.resume(user, conversationId, () -> handoffs.close(action, false, closed));
+            return loginContinuation.resume(user, conversationId, need, () -> handoffs.close(action, false, closed));
         }
         if (!handoffs.close(action, false, closed)) {
             return HandoffCloseResult.ALREADY_CLOSED;
