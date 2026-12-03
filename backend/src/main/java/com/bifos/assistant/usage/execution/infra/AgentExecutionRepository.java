@@ -437,6 +437,10 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     boolean existsByConversationIdAndStatus(Long conversationId, ExecutionStatus status);
 
 
+    /** 그 에이전트에 그 상태의 실행이 있는가. 개인 구독 토큰 지우기가 도는 실행이 없는 틈을 볼 때 쓴다. */
+    boolean existsByAgentIdAndStatus(Long agentId, ExecutionStatus status);
+
+
     /** 그 대화의 실행이 보낸 Hermes session 을 겹치지 않게 읽는다. 지운 대화의 session 을 Hermes 에서 지울 때 쓴다. */
     @Query("""
             select distinct new com.bifos.assistant.usage.execution.domain.ExecutionSessionRef(e.agentId, e.runtime, e.profileName, e.hermesSessionId)

@@ -27,12 +27,12 @@ plugins {
 
 group = "com.bifos"
 version = "0.1.0-SNAPSHOT"
-java.sourceCompatibility = JavaVersion.VERSION_21
+java.sourceCompatibility = JavaVersion.VERSION_25
 
-// 로컬 JDK 가 21 보다 새로워도 Java 21 API 로만 컴파일한다.
-// sourceCompatibility 만으로는 22 이상에만 있는 API 가 로컬에서 통과하고 CI(JDK 21)에서만 깨진다.
+// 로컬 JDK 가 25 보다 새로워도 Java 25 API 로만 컴파일한다.
+// sourceCompatibility 만으로는 26 이상에만 있는 API 가 로컬에서 통과하고 CI(JDK 25)에서만 깨진다.
 tasks.withType<JavaCompile>().configureEach {
-    options.release = 21
+    options.release = 25
 }
 
 springBoot {

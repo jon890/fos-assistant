@@ -251,6 +251,9 @@ Hermes 가 스트림으로 보내는 사건을 우리 이름으로 옮겨 `execu
 SSE 와 실행 기록은 같은 가린 값을 쓰며, 대화의 작업 과정도 이 실행 기록을 조회한다.
 근거는 [ADR-047](../../../../backend/docs/adr/ADR-047-도구-내용은-비밀값과-UUID를-가린-뒤-중계하고-저장한다.md) 에 있다.
 비밀 키 이름, 토큰 접두, 글자 상한은 `ToolDetailRedactor` 가 갖는다.
+`github.com`, `raw.githubusercontent.com`, `gist.github.com`, `api.github.com` 의 HTTP(S) 주소에서
+경로 한 조각이 40자 또는 64자의 16진수이면 커밋 해시로 보고 길이 검사에서 제외한다.
+쿼리 값, 다른 호스트의 경로, 비밀 키에 대입한 값에는 기존 가림 규칙을 적용한다.
 
 | 대상 | 처리 |
 | --- | --- |
