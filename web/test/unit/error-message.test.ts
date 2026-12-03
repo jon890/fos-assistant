@@ -66,3 +66,9 @@ test("비밀 요청 스킬이 있는 에이전트의 셸 도구 저장 실패는
   assert.equal(describeError("AGENT_SKILL_REQUESTS_SECRETS", "uploaded skills request secrets"),
     "이 에이전트의 스킬 가운데 환경 값이나 파일을 요청하는 것이 있어 이 도구를 켤 수 없어요. 그 스킬을 먼저 고치거나 지워 주세요.");
 });
+
+test("구독 토큰을 넣다 거절되면 형식, 저장할 수 없음, 넣을 수 없음을 해요체로 알린다", () => {
+  assert.match(describeError("SUBSCRIPTION_TOKEN_FORMAT", "x"), /^토큰 형식이 맞지 않아요/);
+  assert.match(describeError("SUBSCRIPTION_TOKEN_UNSTORABLE", "x"), /^지금은 토큰을 저장할 수 없어요/);
+  assert.match(describeError("SUBSCRIPTION_NOT_OFFERED", "x"), /^이 구독은 지금 넣을 수 없어요/);
+});
