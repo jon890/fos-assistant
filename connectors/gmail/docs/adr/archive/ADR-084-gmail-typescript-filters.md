@@ -1,6 +1,7 @@
 ## ADR-084: Gmail 커넥터는 TypeScript 묶음 파일로 실행하고 필터 권한을 따로 받는다
 
 - **status**: `superseded`
+
 **전체 대체** (2026-12-03). 현행 결정과 세부 계약은 아래에서 확인한다.
 
 - [ADR-20261203 / gmail-mcp-server](../ADR-20261203-gmail-mcp-server.md) — Gmail 플러그인은 자체 TypeScript MCP 서버를 쓴다
