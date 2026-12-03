@@ -171,8 +171,11 @@ class ConnectorFinancialProducer {
         String summary = JSON.writeValueAsString(result.get("summary"));
         String scopeJson = JSON.writeValueAsString(scope);
         String operation = contract.operations().get(toolName);
-        var snapshot = at(FinancialPrepareStage.SNAPSHOT, () -> ConnectorExecutionSnapshot.validate(
-            argsJson, executionArgs, summary, scopeJson, operation, contract.kind(toolName)));
+        var snapshot = at(FinancialPrepareStage.SNAPSHOT, () -> {
+            var candidate = ConnectorExecutionSnapshot.validate(argsJson, executionArgs, summary, scopeJson, operation, contract.kind(toolName));
+            candidate.validateConsents(contract.consentArgs());
+            return candidate;
+        });
         var tx = new TransactionTemplate(transactionManager);
         ConnectorAction saved = tx.execute(status -> {
             require(users.findByIdForUpdate(before.user()).isPresent(), FinancialPrepareStage.USER);

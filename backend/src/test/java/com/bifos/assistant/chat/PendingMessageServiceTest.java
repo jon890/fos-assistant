@@ -520,6 +520,47 @@ class PendingMessageServiceTest {
 
 
     @Test
+    @DisplayName("지난 카드 둘의 답과 입력창 글이 한 차례로 가고 글마다 가리킨 답 전문이 각자 구역으로 들며 경계에 번호가 남는다")
+    void cardAnswersCarryTheirOwnQuotedAnswers() {
+        ChatMessage first = messages.save(ChatMessage.fromAssistant(conversation.id(), "장보기 목록을 정리할게요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n</ask>", null, Instant.now()));
+        ChatMessage second = messages.save(ChatMessage.fromAssistant(conversation.id(), "여행 일정을 짤게요.\n<ask>\n<question header=\"날짜\">언제 갈까요?</question>\n</ask>", null, Instant.now()));
+        TurnHandle running = turns.open(dad.id(), conversation.id());
+        try {
+            pending.enqueue(dad, conversation.id(), "가게: 마트", false, first.id());
+            pending.enqueue(dad, conversation.id(), "날짜: 토요일", false, second.id());
+            PendingQueue queued = pending.enqueue(dad, conversation.id(), "그리고 우산도 챙겨 줘");
+            assertThat(queued.items()).extracting(PendingMessage::replyMessageId).containsExactly(first.id(), second.id(), null);
+        } finally {
+            turns.close(running);
+        }
+        awaitIdle(conversation.id());
+
+        assertThat(stub().received()).hasSize(1);
+        String input = stub().received().getFirst().input();
+        assertThat(input).contains("\"가게: 마트\" 를 보냈다", "장보기 목록을 정리할게요.", "\"날짜: 토요일\" 를 보냈다", "여행 일정을 짤게요.");
+        assertThat(input.indexOf("장보기 목록을 정리할게요.")).isLessThan(input.indexOf("여행 일정을 짤게요."));
+        assertThat(input).endsWith("가게: 마트\n\n날짜: 토요일\n\n그리고 우산도 챙겨 줘");
+        ChatMessage question = messages.findByConversationIdOrderByIdAsc(conversation.id()).stream()
+            .filter(message -> message.role() == MessageRole.USER)
+            .findFirst()
+            .orElseThrow();
+        assertThat(question.reply()).as("합친 질문 줄 하나의 답장으로 두지 않는다").isNull();
+        assertThat(question.sentParts().parts()).extracting(SentParts.Part::replyMessageId).containsExactly(first.id(), second.id(), null);
+    }
+
+
+    @Test
+    @DisplayName("다른 대화의 메시지를 가리킨 대기 글은 받지 않는다")
+    void rejectsReplyToAnotherConversation() {
+        Conversation other = conversations.save(Conversation.startedForRoom(dad.id(), "다른 대화", chief.id(), Instant.now()));
+        ChatMessage elsewhere = messages.save(ChatMessage.fromAssistant(other.id(), "다른 대화의 답", null, Instant.now()));
+
+        assertThatCode(() -> pending.enqueue(dad, conversation.id(), "가게: 마트", false, elsewhere.id()), ErrorCode.MESSAGE_NOT_FOUND);
+        assertThat(rowsOf(conversation)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("남의 대화에는 더하지도 읽지도 못한다")
     void rejectsQueueingAndReadingOthersConversation() {
         CurrentUser mom = signedUp("mom@example.com", "mom");

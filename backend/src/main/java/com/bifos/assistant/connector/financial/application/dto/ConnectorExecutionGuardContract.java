@@ -8,17 +8,20 @@ import java.util.Map;
  * 타입과 키를 검증한 보호 선언이다. 선언이 있다는 이유만으로 금융 호출을 허용하지 않는다.
  *
  * @param kinds 도구가 받는 summary 종류. 선언하지 않은 도구는 일반 주문이다
+ * @param consentArgs 참으로 보낼 때 카드에 경고를 표시해야 하는 인자 이름
  */
 public record ConnectorExecutionGuardContract(
     String protocol,
     String prepareTool,
     List<ScopeField> scopeFields,
     Map<String, String> operations,
-    Map<String, String> kinds) {
+    Map<String, String> kinds,
+    List<String> consentArgs) {
     public ConnectorExecutionGuardContract {
         scopeFields = List.copyOf(scopeFields);
         operations = Map.copyOf(operations);
         kinds = Map.copyOf(kinds);
+        consentArgs = List.copyOf(consentArgs);
     }
 
 

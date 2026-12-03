@@ -42,6 +42,7 @@
 | `pendingId` | 그 글의 대기 줄 번호(`PendingMessage.id`). 화면이 대기 말풍선과 행 말풍선을 같은 것으로 알아보는 열쇠다 |
 | `length` | 그 글의 길이. Java `String.length()`, 곧 UTF-16 단위라 화면의 `string.length` 와 같다 |
 | `sentAt` | 서버가 그 글을 받은 시각(`PendingMessage.createdAt`) |
+| `replyMessageId` | 그 글이 가리킨 메시지 번호. 지난 선택 카드의 답에만 있다([지난 선택 카드 설계](../open-ask-cards/design.md)). 비면 칸을 쓰지 않는다 |
 
 - 순서는 대기 줄 순서다. 본문은 `PendingMessages.questionText()` 그대로 글 사이에 `SEPARATOR`(빈 줄 하나)를 둔다. 그래서 `length` 의 합과 `(글 수 - 1) * 2` 의 합이 본문 길이다.
 - 이미 말풍선이 있는 steer 글(`messageId` 가 찬 글)은 본문에 들어가지 않으므로 경계에도 넣지 않는다. 경계로 자르는 저장 본문은 `questionText()` 이고, 비서에게 가는 글은 steer 글까지 이은 `merged()` 라 둘이 다를 수 있다. 경계는 저장 본문만 따른다.
