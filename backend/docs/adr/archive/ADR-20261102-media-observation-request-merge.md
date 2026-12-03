@@ -1,12 +1,18 @@
 ## ADR-20261102 / media-observation-request-merge: 관찰 저장 요청은 관찰 줄에 두고 완료 결과 재사용을 없앤다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - Date: 2026-11-02
+
+**전체 대체** (2026-12-04). 현행 결정은 아래에서 확인한다.
+
+- [ADR-20261204 / media-observation-revision](../ADR-20261204-media-observation-revision.md)
+
+이하 본문은 당시 결정과 그 근거를 보존한 기록이다.
 
 ### 맥락
 
 [관찰 저장 ADR](ADR-20261010-media-observation-storage.md)은 요청 UUID 를 `media_observation_request` 테이블의 alias 줄로 두었다.
-[완료 결과 재사용 ADR](archive/ADR-20261011-media-observation-cache.md)은 새 UUID 를 이미 있는 관찰에 alias 줄로 이어, 같은 분석 조건의 제출이 revision 을 늘리지 않게 했다.
+[완료 결과 재사용 ADR](ADR-20261011-media-observation-cache.md)은 새 UUID 를 이미 있는 관찰에 alias 줄로 이어, 같은 분석 조건의 제출이 revision 을 늘리지 않게 했다.
 사용자는 쓰지 않는 테이블을 줄이기로 하고(2026-11-01, 2026-11-02), 사진 관찰 두 테이블을 하나로 합치기로 정했다.
 운영의 두 테이블은 0행이다. MCP 기록은 provider 와 model 이 `UNKNOWN` 이라 재사용 대상이 아니고, 재사용을 쓰는 다른 경로는 없다.
 

@@ -41,7 +41,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 - 그 연결을 자기 에이전트의 상세에서 붙이고 뗀다. 이것이 **바인딩**이고 에이전트와 연결은 다대다다
 - 붙인 에이전트는 그 플러그인의 도구를 같은 turn 에서 직접 부른다. 호출의 판정과 승인은 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다
 - 붙이고 떼는 사람은 그 에이전트의 주인이고 자기 연결만 붙인다. 관리자도 남의 에이전트에 붙이거나 떼지 못하고 「다시 확인」 만 누른다
-- 어떤 플러그인이 있고 무엇을 입력받는지는 plugin 의 `assistant.json` 이 선언하고, Control Plane 은 서비스 이름과 주소를 모른다([ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md))
+- 어떤 플러그인이 있고 무엇을 입력받는지는 plugin 의 `assistant.json` 이 선언하고, Control Plane 은 연결의 공통 흐름을 맡는다. 원격 서버 주소는 대시보드 카탈로그에서 받는다([ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md))
 - 임의 plugin 을 설치하는 화면은 없다. 연결할 수 있는 플러그인은 운영자가 대시보드 plugin 에 준 목록뿐이다
 - 이 저장소가 갖는 범용 플러그인은 `connectors/` 에 있다([ADR-20261203 / general-purpose-plugins](../../../../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)). 만드는 방법과 칸은 [플러그인 만들기](../../../../connectors/README.md) 가, 도구 목록은 플러그인마다의 `assistant.json` 이 갖는다. 플러그인 하나의 개발 내용은 [Gmail 플러그인](../gmail-connector/README.md), [토스증권 플러그인](../tossinvest-connector/README.md) 처럼 `<id>-connector.md` 가 갖는다
 
