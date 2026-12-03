@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
-import { describeError } from "@/components/error-message";
 import { fromTree } from "./activity/activity-state";
 import type { Turn } from "./message-bubble";
-import { fetchConversationMessages, fetchRunningTurn } from "@/lib/chat-api";
+import { fetchRunningTurn } from "@/lib/chat-api";
+import {
+  applyMessagePage,
+  PageError,
+  readMessagePage,
+} from "./use-message-pages";
 import { fetchExecutionTree } from "@/lib/usage-api";
 import type { ExecutionTreeResponse } from "@/components/execution/execution-tree";
 import {
@@ -26,6 +30,10 @@ type Context = Pick<
   | "selectionVersion"
   | "setNotFound"
   | "setTurns"
+  | "turnsRef"
+  | "setPages"
+  | "tailLow"
+  | "setTailStart"
   | "setError"
   | "setMessagesLoading"
   | "observing"
@@ -44,6 +52,10 @@ export function useConversationObservation({
   selectionVersion,
   setNotFound,
   setTurns,
+  turnsRef,
+  setPages,
+  tailLow,
+  setTailStart,
   setError,
   setMessagesLoading,
   observing,
@@ -83,30 +95,26 @@ export function useConversationObservation({
         if (selectionVersion.current !== version) return;
         if (running?.running)
           beginObserving(initialConversationId, version, running);
-        const response = await fetchConversationMessages(initialConversationId);
-        if (!response.ok) {
-          const payload = await readPayload<ErrorPayload>(response);
-          if (payload.code === "CONVERSATION_NOT_FOUND") {
+        let page;
+        try {
+          page = await readMessagePage(initialConversationId, null);
+        } catch (reason) {
+          if (
+            reason instanceof PageError &&
+            reason.code === "CONVERSATION_NOT_FOUND"
+          ) {
             if (selectionVersion.current === version) setNotFound(true);
             return;
           }
-          throw new Error(describeError(payload.code, payload.message));
+          throw reason;
         }
-        const messages = await readPayload<Turn[]>(response);
-        // 이력을 읽는 동안 대화 단위 SSE 로 먼저 받은 줄이 있으면 덮지 않고 이어 둔다.
-        if (selectionVersion.current === version) {
-          setTurns((previous) => {
-            const loadedIds = new Set(messages.map((turn) => turn.id));
-            // 서버 번호가 있는 줄만 잇는다. 문자열 번호의 임시 줄은 저장된 줄과 겹쳐 보일 수 있어 버린다.
-            return [
-              ...messages,
-              ...previous.filter(
-                (turn) =>
-                  typeof turn.id === "number" && !loadedIds.has(turn.id),
-              ),
-            ];
-          });
-        }
+        // 최근 30개만 받는다(chat-paging 스펙 REQ1). 읽는 동안 대화 단위 SSE 로 먼저 받은 줄은 덮지 않고 이어 둔다.
+        if (selectionVersion.current === version)
+          applyMessagePage(
+            { setTurns, turnsRef, setPages, tailLow, setTailStart },
+            page,
+            null,
+          );
       } catch (reason) {
         if (selectionVersion.current === version) {
           setError(

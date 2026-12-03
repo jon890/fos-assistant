@@ -5,6 +5,7 @@ import {
   loginCardText,
   loginErrorMessage,
   safeLoginCardState,
+  withRo,
   type LoginCardState,
 } from "../../src/lib/handoff-login.ts";
 
@@ -16,6 +17,8 @@ const STATE: LoginCardState = {
   notice: null,
   tab: "ABC123",
   approval: null,
+  options: [],
+  provider: null,
 };
 
 const APPROVAL = {
@@ -105,6 +108,35 @@ test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
   assert.equal(loginErrorMessage("SOMETHING"), loginErrorMessage("INTERNAL_ERROR"));
 });
 
-test("칸 API 아래 동작은 원격 화면, 마치기, 승인 카드 단추, 다시 요청이다", () => {
-  assert.deepEqual([...LOGIN_STEPS], ["screen", "done", "action", "retry"]);
+test("칸 API 아래 동작은 원격 화면, 마치기, 승인 카드 단추, 다시 요청, 간편 로그인 고르기다", () => {
+  assert.deepEqual([...LOGIN_STEPS], ["screen", "done", "action", "retry", "method"]);
+});
+
+test("간편 로그인 선택지와 계정 사이트는 계약 안의 모양만 받고, 빠지면 빈 선택지와 null 이다", () => {
+  const options = [
+    { name: "모모", label: "모모로 로그인" },
+    { name: "Zeta", label: "Continue with Zeta" },
+  ];
+  const provider = { site: "momo.example", siteName: "momo.example", name: "모모" };
+  assert.deepEqual(safeLoginCardState({ ...STATE, options, provider }), { ...STATE, options, provider });
+  const { options: _options, provider: _provider, ...old } = STATE;
+  assert.deepEqual(safeLoginCardState(old), STATE);
+  for (const broken of [
+    { options: [{ name: "모모", label: "다른 글" }] },
+    { options: [{ name: "", label: "로그인" }] },
+    { options: [{ name: "모모", label: `모모로 로그인${"x".repeat(40)}` }] },
+    { options: Array.from({ length: 6 }, (_, i) => ({ name: `n${i}`, label: `n${i} login` })) },
+    { options: "모모" },
+    { provider: { site: "momo.example", siteName: "모모" } },
+    { provider: "momo.example" },
+  ]) {
+    assert.equal(safeLoginCardState({ ...STATE, ...broken }), null, JSON.stringify(broken));
+  }
+});
+
+test("간편 로그인 이름 뒤 조사는 받침을 따른다", () => {
+  assert.deepEqual(
+    ["모모", "구글", "페이스북", "Zeta", "열"].map(withRo),
+    ["모모로", "구글로", "페이스북으로", "Zeta로", "열로"],
+  );
 });

@@ -1,11 +1,15 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
 import com.bifos.assistant.browser.application.BrowserGatewayTokens;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.CycleStep;
 import com.bifos.assistant.connector.connection.domain.type.CyclePhase;
+import java.util.Optional;
 import java.util.Set;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorInstallResult;
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
@@ -15,6 +19,7 @@ import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
@@ -40,6 +45,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class ConnectorBindingInstalls {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String STEP_INSTALL = "install";
+    private static final String BROWSER_PATH = "/internal/browser-gateway";
+    /** 값 받기 경로다. 보안 설정이 JWT 없이 받는다. */
+    private static final String VALUES_PATH = "/internal/connector-values";
     private static final String STEP_INSTALL_STATE = "install-state";
     private static final String STEP_PROBE = "probe";
     /** 자동 경로가 이 까닭으로 끝나면 실패 표시를 남긴다(스펙 DECISION10). 기다림을 뜻하는 까닭은 들지 않는다. */
@@ -50,12 +58,33 @@ public class ConnectorBindingInstalls {
     private final HermesConnectorClient connector;
     private final ConnectorBindingProperties properties;
     private final BrowserGatewayTokens tokens;
+    private final ConnectorSecretStore secrets;
+    private final LiveProperties<BrowserProperties> browser;
     /** 재시작 대기 시각을 결과 트랜잭션 시각으로 적는다. */
     private final Clock clock;
 
 
+    /**
+     * 실행기가 값을 받는 Control Plane 주소다(docs/features/platform/user-secret-store/design.md 의 「실행기 정의」). 플러그인 프로세스에서
+     * Control Plane 에 닿는 주소는 브라우저 중계 설정 하나라, 토큰 통로와 같이 그 호스트에 경로만 바꿔 붙인다. 설정이 비었거나 모양이 다르면 빈
+     * 값이고, 그때 값이 있는 로컬 플러그인은 설치하지 않는다.
+     */
+    public Optional<String> valuesUrl() {
+        String gateway = browser.current().gatewayBaseUrl();
+        if (gateway == null || !gateway.endsWith(BROWSER_PATH)) {
+            return Optional.empty();
+        }
+        return Optional.of(gateway.substring(0, gateway.length() - BROWSER_PATH.length()) + VALUES_PATH);
+    }
+
+
     /** 설치를 그 방식대로 한 번 보내고 대시보드의 답을 돌려준다. 엔티티를 외부 호출로 넘기지 않는다. */
     private InstallResult sendAgain(ConnectorBindingAttempt attempt) {
+        BindValues values = bindValues(attempt);
+        if (values != null) {
+            return connector.bindConnector(attempt.profile(), attempt.connectorId(), attempt.vault(),
+                attempt.sandboxOwner(), attempt.ownerBrowser(), guard(attempt), attempt.cycleStep() == CycleStep.OFF, values);
+        }
         if (attempt.cycleStep() == CycleStep.OFF) {
             return connector.bindConnector(attempt.profile(), attempt.connectorId(), attempt.vault(),
                 attempt.sandboxOwner(), attempt.ownerBrowser(), guard(attempt), true);
@@ -66,6 +95,23 @@ public class ConnectorBindingInstalls {
         }
         return connector.bindConnector(attempt.profile(), attempt.connectorId(), attempt.vault(),
             attempt.sandboxOwner(), attempt.ownerBrowser());
+    }
+
+
+    /**
+     * 값의 자리다. 값이 암호문 칸에 있고 대시보드가 방식을 알려 줬으면 로컬은 값 받기 주소, 원격은 푼 값이다. 아니면 null 이라 보관 파일로
+     * 설치한다(docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
+     *
+     * @throws IllegalStateException 값 받기 주소 설정이 비었거나 암호문을 풀지 못했다. 설치하지 않는다
+     */
+    private BindValues bindValues(ConnectorBindingAttempt attempt) {
+        if (!attempt.sealed() || attempt.transport() == null) {
+            return null;
+        }
+        if (!ConnectorManifest.TRANSPORT_REMOTE.equals(attempt.transport())) {
+            return new BindValues(valuesUrl().orElseThrow(() -> new IllegalStateException("values url is not configured")), null);
+        }
+        return new BindValues(null, secrets.open(attempt.connectionId(), attempt.ownerId()).orElseThrow(IllegalStateException::new));
     }
 
 

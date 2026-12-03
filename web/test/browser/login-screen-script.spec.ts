@@ -144,3 +144,74 @@ test("누르기는 같은 번호와 글의 패널 단추에만 좌표를 주고,
   });
   expect(((await page.evaluate(press(button.n, button.label))) as Screen).ok).toBe(false);
 });
+
+type Provider = { n: number; label: string; name: string };
+type Providers = { top: boolean; timeOrigin: number; providers: Provider[]; ok?: boolean; x?: number; y?: number };
+
+function providers() {
+  return SOURCE.replace("__COMMAND__", JSON.stringify({ op: "providers" }));
+}
+
+function provider(label: string) {
+  return SOURCE.replace("__COMMAND__", JSON.stringify({ op: "provider", label }));
+}
+
+const LOGIN_WITH_PROVIDERS = `
+  <form><input name="id" aria-label="아이디"><input type="password" value="fos-test-secret-P2"><button>가나로 로그인</button></form>
+  <button>모모로 로그인</button>
+  <a href="/oauth/zeta">Continue with Zeta</a>
+  <button aria-label="누리 아이디로 로그인"><span class="logo"></span></button>
+  <a href="/oauth/kite"><img alt="카이트 계정으로 로그인" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40"></a>
+  <button>오리온으로 시작하기</button>
+  <button>이메일로 로그인</button>
+  <button>간편 로그인</button>
+  <button>휴대폰 번호로 로그인</button>
+  <button>QR 로그인</button>
+  <button>다른 방법으로 로그인</button>
+  <button>Sign in with email</button>
+  <button style="display:none">숨은로 로그인</button>
+  <button>모모로 로그인</button>
+  <iframe srcdoc="<button>안쪽으로 로그인</button>"></iframe>`;
+
+test("간편 로그인 단추는 서비스 이름 목록 없이 글 모양으로 찾고 일반 낱말과 사이트 제출 단추는 뺀다", async ({ page }) => {
+  await page.setContent(LOGIN_WITH_PROVIDERS);
+  const read = (await page.evaluate(providers())) as Providers;
+
+  expect(read.top).toBe(true);
+  expect(read.providers.map(({ label, name }) => [label, name])).toEqual([
+    ["모모로 로그인", "모모"],
+    ["Continue with Zeta", "Zeta"],
+    ["누리 아이디로 로그인", "누리"],
+    ["카이트 계정으로 로그인", "카이트"],
+    ["오리온으로 시작하기", "오리온"],
+  ]);
+  expect(JSON.stringify(read)).not.toContain("fos-test-secret");
+});
+
+test("간편 로그인 단추는 다섯 개까지만 돌려주고 영어 모양도 찾는다", async ({ page }) => {
+  await page.setContent(
+    ["Sign in with Alpha", "Log in with Beta", "Gamma login", "델타 로그인", "엡실론로 계속하기", "Continue with Zeta"]
+      .map((label) => `<button>${label}</button>`)
+      .join(""),
+  );
+  const read = (await page.evaluate(providers())) as Providers;
+
+  expect(read.providers.map((each) => each.name)).toEqual(["Alpha", "Beta", "Gamma", "델타", "엡실론"]);
+});
+
+test("고른 간편 로그인 단추는 같은 글이고 맨 위 요소일 때만 좌표를 준다", async ({ page }) => {
+  await page.setContent(`<div style="height:2000px"></div><button id="momo">모모로 로그인</button>`);
+
+  const pressed = (await page.evaluate(provider("모모로 로그인"))) as Providers;
+  expect(pressed.ok).toBe(true);
+  const box = await page.locator("#momo").boundingBox();
+  expect(pressed.y).toBeCloseTo(box!.y + box!.height / 2, 0);
+  expect(((await page.evaluate(provider("다른로 로그인"))) as Providers).ok).toBe(false);
+
+  await page.evaluate(() => {
+    const cover = document.createElement("div");
+    cover.style.cssText = "position:fixed;inset:0;background:transparent";
+    document.body.append(cover);
+  });
+  expect(((await page.evaluate(provider("모모로 로그인"))) as Providers).ok).toBe(false);
+});

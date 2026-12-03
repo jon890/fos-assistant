@@ -58,6 +58,8 @@ final class LoginEntry {
     double approvalOrigin;
     /** 카드에 보인 단추 번호와 그 단추다. 누를 때까지 단추 글만 둔다. */
     final Map<String, ApprovalScreen.Button> actions = new HashMap<>();
+    /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
+    ProviderStage provider;
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
     private final String salt = HexFormat.of().formatHex(randomBytes());
 
@@ -73,6 +75,18 @@ final class LoginEntry {
         byte[] bytes = new byte[16];
         RANDOM.nextBytes(bytes);
         return bytes;
+    }
+
+
+    /** 칸을 판정하고 값을 넣을 탭이다. 간편 로그인의 계정 로그인 탭이 있으면 그 탭, 아니면 로그인 탭이다. */
+    LoginTab working() {
+        return provider != null && provider.account != null ? provider.account : tab;
+    }
+
+
+    /** 받은 값을 저장할 사이트다. 간편 로그인이면 계정 사이트다. */
+    String workingSite() {
+        return provider != null && provider.account != null ? provider.accountSite : site;
     }
 
 

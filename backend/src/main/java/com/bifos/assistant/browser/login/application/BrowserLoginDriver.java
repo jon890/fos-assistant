@@ -335,8 +335,11 @@ public class BrowserLoginDriver {
             try {
                 form = read(connection);
             } catch (IllegalStateException | CompletionException ex) {
-                // 문서가 바뀌는 중이면 격리 공간이 사라진다. 다음 차례에 다시 읽는다
+                // 문서가 바뀌는 중이면 격리 공간이 사라진다. 다음 차례에 다시 읽는다. 탭이 닫혀 연결이 끊겼으면(간편 로그인 팝업) 더 기다리지 않는다
                 last = null;
+                if (!connection.open()) {
+                    break;
+                }
                 continue;
             }
             seen = form;

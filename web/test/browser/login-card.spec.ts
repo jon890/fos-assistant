@@ -531,3 +531,37 @@ test("단추를 보내기 전에 시작한 상태 읽기가 늦게 와도 단추
   await expect(card.getByLabel("인증번호")).toBeVisible();
   await expect(card.getByTestId("login-approval")).toHaveCount(0);
 });
+
+test("간편 로그인 선택지에서 사이트 아이디를 고르면 칸을 보이고, 간편 로그인을 고르면 고른 글을 보내 계정 로그인 칸을 보인다", async ({ page }) => {
+  const options = [
+    { name: "모모", label: "모모로 로그인" },
+    { name: "페이스북", label: "페이스북으로 로그인" },
+  ];
+  const { card } = await cardWithLogin(page, { ...STATE, options, provider: null }, []);
+  const choices = card.getByTestId("login-card-options");
+  await expect(choices).toBeVisible();
+  // 고르기 전에는 칸을 숨긴다
+  await expect(card.getByLabel("아이디")).toHaveCount(0);
+  await expect(choices.getByRole("button")).toHaveText(["네이버 아이디로", "모모로", "페이스북으로"]);
+
+  await choices.getByRole("button", { name: "네이버 아이디로" }).click();
+  await expect(card.getByLabel("아이디")).toBeVisible();
+  await expect(choices).toHaveCount(0);
+
+  await page.reload();
+  const again = page.getByTestId("assistant-message").last().getByTestId("login-card");
+  await again.getByRole("button", { name: "로그인하기" }).click();
+  const methods: unknown[] = [];
+  await page.route(`**/handoffs/${ID}/login/method`, (route) => {
+    methods.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { ...STATE, site: "naver.com", options: [], provider: { site: "momo-id.net", siteName: "momo-id.net", name: "모모" }, tab: "POP1" },
+    });
+  });
+  await again.getByTestId("login-card-options").getByRole("button", { name: "모모로" }).click();
+
+  await expect(again.getByTestId("login-card-provider")).toHaveText("모모 계정으로 로그인");
+  await expect(again.getByLabel("아이디")).toBeVisible();
+  await expect(again.getByTestId("login-card-options")).toHaveCount(0);
+  expect(methods).toEqual([{ name: "모모", label: "모모로 로그인" }]);
+});

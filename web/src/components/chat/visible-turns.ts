@@ -10,6 +10,7 @@ import {
   scheduledStartOf,
 } from "../../lib/room.ts";
 import type { Turn } from "./message-types";
+import { splitByRanges, type PageRange } from "../../lib/message-pages.ts";
 import { isSteerTurn } from "./steer.ts";
 
 /** 대화 목록에 그릴 줄 하나와 그 줄에 붙는 판 정보다. */
@@ -119,6 +120,42 @@ export function visibleTurns(
     visible: [...shown, ...pendingVisible],
     latestView: isLatestView(folded),
   };
+}
+
+/** 빈 구간의 위 끝(`after`)과 아래 끝(`before`)의 단위 번호다. */
+export type PageGapEdges = { after: number; before: number };
+
+/**
+ * 받은 범위마다 따로 줄을 배치해 순서대로 붙인다. 끼어든 줄의 자리와 다시 생성 판정이 빈 구간 건너편 질문을
+ * 기준으로 삼지 않게 한다(chat-paging 설계 「웹 상태」). `gapAfter` 는 빈 구간을 그릴 자리로, 키는 그 앞 줄의
+ * `visible` 자리다. 앞 줄이 없으면 -1 이다.
+ */
+export function pagedVisibleTurns(
+  turns: Turn[],
+  ranges: PageRange[],
+  selectedVersions: Record<number, number>,
+): {
+  visible: VisibleTurn[];
+  latestView: boolean;
+  gapAfter: Map<number, PageGapEdges[]>;
+} {
+  const segments = splitByRanges(turns, ranges);
+  const visible: VisibleTurn[] = [];
+  const gapAfter = new Map<number, PageGapEdges[]>();
+  let latestView = true;
+  segments.forEach((segment, index) => {
+    const result = visibleTurns(segment, selectedVersions);
+    visible.push(...result.visible);
+    latestView = result.latestView;
+    const next = ranges[index + 1];
+    if (next === undefined || index + 1 >= segments.length) return;
+    const at = visible.length - 1;
+    gapAfter.set(at, [
+      ...(gapAfter.get(at) ?? []),
+      { after: ranges[index].high, before: next.low },
+    ]);
+  });
+  return { visible, latestView, gapAfter };
 }
 
 /**

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -108,12 +109,30 @@ class BrowserLoginsTest {
     }
 
 
+    /** 간편 로그인 단계가 받은 판정을 그대로 돌려주는 대역이다. */
+    static ProviderSteps passthroughSteps() {
+        ProviderSteps steps = mock(ProviderSteps.class);
+        when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(steps.afterFill(any(), any())).thenAnswer(call -> call.getArgument(1));
+        return steps;
+    }
+
+
+    /** 막는 사이트가 없는 판정과 받은 대역으로 만든 카드 상태다. */
+    static LoginCards cards(BrowserLoginDriver driver, BrowserLoginScreen screen, SavedLogins saved) {
+        BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
+        when(sites.loginForUser(any())).thenReturn(url -> false);
+        when(sites.forUser(any())).thenReturn(url -> false);
+        return new LoginCards(driver, screen, saved, sites);
+    }
+
+
     @BeforeEach
     void setUp() {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        logins = new BrowserLogins(driver, screen, watcher, saved, clock);
+        logins = new BrowserLogins(driver, screen, watcher, saved, cards(driver, screen, saved), passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));

@@ -13,7 +13,7 @@ import {
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
-import { loginCardText, type LoginField } from "@/lib/handoff-login";
+import { loginCardText, withRo, type LoginField } from "@/lib/handoff-login";
 import { useLoginCard } from "./use-login-card";
 
 const noop = () => {};
@@ -196,8 +196,13 @@ function LoginForm({
   onScreen: () => void;
   onStop: () => void;
 }) {
-  const fields = login.state?.fields ?? [];
   const { settled, sending, reenter, approval, expired } = login;
+  // 간편 로그인 선택지가 있으면 고르기 전에는 칸을 숨긴다. 사이트 아이디를 고르면 지금처럼 칸을 보인다
+  const [siteChosen, setSiteChosen] = useState(false);
+  const options = login.state?.options ?? [];
+  const choosing = options.length > 0 && !siteChosen;
+  const fields = choosing ? [] : (login.state?.fields ?? []);
+  const provider = login.state?.provider ?? null;
   return (
     <form
       className="space-y-2"
@@ -206,6 +211,41 @@ function LoginForm({
         void login.submit();
       }}
     >
+      {choosing ? (
+        <div data-testid="login-card-options" className="space-y-2">
+          <p className="text-sm">어떤 계정으로 로그인할까요?</p>
+          <div className="flex flex-wrap gap-2">
+            {(login.state?.fields ?? []).length > 0 ? (
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={() => setSiteChosen(true)}
+              >
+                {login.state?.siteName} 아이디로
+              </Button>
+            ) : null}
+            {options.map((option) => (
+              <Button
+                key={option.label}
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={() => login.chooseProvider(option)}
+              >
+                {withRo(option.name)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {provider ? (
+        <p data-testid="login-card-provider" className="text-sm font-medium">
+          {provider.name} 계정으로 로그인
+        </p>
+      ) : null}
       {fields.map((field) => (
         <div key={field} className="space-y-1">
           <Label htmlFor={`${handoffId}-${field}`}>{FIELD_LABEL[field]}</Label>
@@ -261,7 +301,9 @@ function LoginForm({
             <Button
               size="sm"
               type="button"
-              variant={fields.length > 0 || settled ? "outline" : "default"}
+              variant={
+                fields.length > 0 || settled || choosing ? "outline" : "default"
+              }
               onClick={onScreen}
             >
               화면 보기
