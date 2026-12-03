@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - **decision-type**: `engineering-process`
 - Date: 2026-12-02
-- **현재 규칙의 원본**: 경로 규칙과 판정은 `scripts/ci/ci-paths.mjs`, job 구성은 `.github/workflows/ci.yml`, 머지 직전 판정은 `scripts/pr/merge-ready.mjs` 가 갖는다. 규칙의 대표 경우는 `scripts/ci/ci-paths.test.ts` 가 확인한다
+- **현재 규칙의 원본**: 경로 규칙과 판정은 `scripts/ci/ci-paths.mjs`, 필수 검사별 입력과 판정은 `scripts/ci/ci-required.ts`, job 구성은 `.github/workflows/ci.yml`, 머지 직전 판정은 `scripts/pr/merge-ready.mjs` 가 갖는다. 규칙의 대표 경우는 `scripts/ci/ci-paths.test.ts` 가 확인한다
 - **결정**: PR 의 바뀐 경로로 job 마다 돌릴지를 고른다. 필수 검사의 이름은 그대로 두고, 판정 job 이 돌려야 했던 job 은 `success` 만, 건너뛰기로 한 job 은 `skipped` 만 통과로 본다. 규칙은 보수적으로 두어 모르면 전체를 돌린다. 정기 실행과 수동 실행은 전체를, main push 는 가벼운 검사만 돌린다. PR 은 브라우저와 E2E 를 기본으로 건너뛴다. merge queue 와 auto-merge 대신 `merge-ready.mjs` 의 판정으로 머지한다
 - **옮겨 온 곳**: [ADR-20261012 / ci-path-filter](archive/ADR-20261012-ci-path-filter.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록, 측정은 원본에 남는다
 
@@ -17,7 +17,7 @@ GitHub 은 merge queue 를 organization 이 소유한 저장소에만 연다.
 ### 결정의 세부
 
 - **보수적인 규칙**: 어느 규칙에도 맞지 않는 파일, CI 설정과 경로 판정 자체, 여러 job 이 함께 읽는 공유 테스트 지원 파일을 바꾸면 모든 job 을 돌린다. 바뀐 파일을 하나도 찾지 못해도 모든 job 을 돌린다. 간접 의존을 모르는 상태에서 검사를 생략하지 않으려는 것이다.
-- **판정 job**: 경로 판정 job 이 성공하지 않았으면 판정은 실패다. 판정 job 이 실패해 뒤 job 이 생략된 것을 규칙대로 건너뛴 것으로 읽지 않는다. 취소 때문에 판정까지 생략되어 통과로 보고되지 않게 판정 job 은 언제나 돈다.
+- **판정 job**: `required` matrix 는 필수 검사 이름마다 job 을 하나씩 실행한다. 각 결과는 자기 CI 실행에 보고된다. 경로 판정 job 이 성공하지 않았으면 판정은 실패다. 판정 job 이 실패해 뒤 job 이 생략된 것을 규칙대로 건너뛴 것으로 읽지 않는다. 취소 때문에 판정까지 생략되어 통과로 보고되지 않게 판정 job 은 언제나 돈다.
 - **실행 종류**: 정기 실행과 수동 실행은 모든 job 을 돌려, 규칙이 놓친 의존을 드러낸다. main 에 들어오는 커밋은 이미 PR CI 나 `merge-ready.mjs` 의 예외 조건을 지났으므로, main push 는 가벼운 검사만 돌린다.
 - **라벨 이벤트**: `labeled` 이벤트로는 CI 를 돌리지 않는다. `pr-size` workflow 가 PR 마다 규모 라벨을 붙여서, 받으면 진행 중인 CI 가 취소되고 처음부터 다시 돈다. 라벨만 붙이고 바로 돌려야 하면 빈 커밋을 push 한다.
 
