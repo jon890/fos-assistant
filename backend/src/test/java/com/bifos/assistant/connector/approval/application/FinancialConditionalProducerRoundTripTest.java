@@ -17,6 +17,7 @@ import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.MysqlCase;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -43,7 +44,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 실제 producer 의 조건주문 request·approve 와 Spring claim HTTP, Python 처리기, 조건 SDK, loopback 목적지를 왕복한다.
  *
  * <p>목적지만 loopback 이고 승인 caller 는 이 검사가 producer 를 직접 부른다. 공개 승인 API 를 지나는 E2E 가 아니다.
- * 조건주문 도구는 테스트 설치 원본에만 선언하고 운영 assistant.json 은 금융 도구를 갖지 않는다.
+ * 설치 원본은 운영 assistant.json 의 선언에 테스트용 정정 도구만 더한 것이고, 준비 도구도 운영과 같은 {@code prepare_trade} 다.
  */
 class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBase {
     static final String CREATE = "create_conditional_order";
@@ -55,6 +56,8 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
     ConnectorActionService publicApproval;
     @Autowired
     ConnectorExecutionTicket tickets;
+    @Autowired
+    ConnectorPolicyService publicPolicy;
 
 
     @Override
@@ -527,13 +530,39 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
 
 
     @Test
-    @DisplayName("운영 assistant.json 은 조건주문 쓰기 도구를 선언하지 않는다")
-    void productionManifestDeclaresNoConditionalWrite() throws Exception {
+    @DisplayName("운영 assistant.json 은 조건주문 만들기와 취소만 FINANCIAL 로 선언하고 정정은 선언하지 않는다")
+    void productionManifestOpensConditionalCreateAndCancelOnly() throws Exception {
         JsonNode manifest = JSON.readTree(Files.readString(Path.of("../connectors/tossinvest/assistant.json")));
-        for (String tool : List.of(CREATE, MODIFY, CANCEL)) {
-            assertThat(manifest.path("tools").has(tool)).as(tool).isFalse();
-            assertThat(manifest.path("execution_guard").path("operations").has(tool)).as(tool).isFalse();
+        JsonNode guard = manifest.path("execution_guard");
+        assertThat(guard.path("prepare_tool").stringValue()).isEqualTo("prepare_trade");
+        for (String tool : List.of(CREATE, CANCEL)) {
+            assertThat(manifest.path("tools").path(tool).path("risk").stringValue()).as(tool).isEqualTo("FINANCIAL");
+            assertThat(manifest.path("tools").path(tool).path("approval").stringValue()).as(tool).isEqualTo("always");
+            assertThat(guard.path("kinds").path(tool).stringValue()).as(tool).isEqualTo("CONDITIONAL");
         }
+        assertThat(guard.path("operations").path(CREATE).stringValue()).isEqualTo("CREATE");
+        assertThat(guard.path("operations").path(CANCEL).stringValue()).isEqualTo("CANCEL");
+        assertThat(manifest.path("tools").has(MODIFY)).isFalse();
+        assertThat(guard.path("operations").has(MODIFY)).isFalse();
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("공개 정책 판정이 받은 prepare_trade 조건주문 호출은 PENDING 금융 줄을 만들고 승인한 뒤에만 한 번 보낸다")
+    @ValueSource(strings = {CREATE, CANCEL})
+    void publicPrepareCallOpensConditionalCard(String tool) {
+        String toolCallId = UUID.randomUUID().toString();
+        var answer = publicPolicy.decide(profile, session, session, toolCallId, "mcp__tossinvest__prepare_trade", "prepare_trade",
+            "{\"v\":1,\"tool\":\"" + tool + "\",\"args\":" + model(tool) + "}");
+        assertThat(answer.allowed()).isFalse();
+        assertThat(answer.actionId()).isNotNull();
+        var stored = action(answer);
+        assertThat(stored.status()).isEqualTo(ActionStatus.PENDING);
+        assertThat(stored.risk()).isEqualTo(ToolRisk.FINANCIAL);
+        assertThat(stored.toolName()).isEqualTo(tool);
+        assertThat(counters().path("financial").intValue()).isZero();
+        assertThat(approval.approve(user, answer.actionId()).status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(counters().path("financial").intValue()).isEqualTo(1);
     }
 
 

@@ -518,7 +518,7 @@ test("DELETE 단일전송 transport의 합성 204·불량204: 조건주문 도�
   }
 });
 
-test("운영 SDK·manifest는 주문과 취소만 금융으로 열고 정정은 열지 않는다", async () => {
+test("운영 SDK·manifest는 주문과 조건주문의 만들기와 취소만 금융으로 열고 정정은 열지 않는다", async () => {
   const { fake, env, claims } = setup();
   try {
     const manifest = JSON.parse(
@@ -529,7 +529,16 @@ test("운영 SDK·manifest는 주문과 취소만 금융으로 열고 정정은 
       prepare_tool: "prepare_trade",
       consent_args: ["confirmHighValueOrder"],
       scope_fields: [{ arg: "account_seq", field: "account" }],
-      operations: { create_order: "CREATE", cancel_order: "CANCEL" },
+      operations: {
+        create_order: "CREATE",
+        cancel_order: "CANCEL",
+        create_conditional_order: "CREATE",
+        cancel_conditional_order: "CANCEL",
+      },
+      kinds: {
+        create_conditional_order: "CONDITIONAL",
+        cancel_conditional_order: "CONDITIONAL",
+      },
     });
     expect(manifest.errors.TOSSINVEST_OUTCOME_UNKNOWN).toEqual({
       category: "outcome_unknown",
@@ -540,14 +549,25 @@ test("운영 SDK·manifest는 주문과 취소만 금융으로 열고 정정은 
         .filter(([, policy]: [string, any]) => policy.risk !== "READ")
         .map(([name]) => name)
         .sort(),
-    ).toEqual(["cancel_order", "create_order"]);
-    for (const name of ["create_order", "cancel_order"])
+    ).toEqual([
+      "cancel_conditional_order",
+      "cancel_order",
+      "create_conditional_order",
+      "create_order",
+    ]);
+    for (const name of [
+      "create_order",
+      "cancel_order",
+      "create_conditional_order",
+      "cancel_conditional_order",
+    ])
       expect(manifest.tools[name]).toMatchObject({
         risk: "FINANCIAL",
         approval: "always",
         outbound: false,
       });
     expect(manifest.tools.modify_order).toBeUndefined();
+    expect(manifest.tools.modify_conditional_order).toBeUndefined();
     await withMcp(
       createTossinvestServer({ apiBase: fake.url, env }),
       async (sdk) => {
@@ -556,6 +576,7 @@ test("운영 SDK·manifest는 주문과 취소만 금융으로 열고 정정은 
           .sort();
         expect(names).toEqual(Object.keys(manifest.tools).sort());
         expect(names).not.toContain("modify_order");
+        expect(names).not.toContain("modify_conditional_order");
       },
     );
     expect(fake.requests).toHaveLength(0);
