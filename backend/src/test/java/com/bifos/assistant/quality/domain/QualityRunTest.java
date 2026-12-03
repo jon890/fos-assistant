@@ -9,6 +9,7 @@ import com.bifos.assistant.quality.domain.type.QualityFeature;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
+import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -206,5 +207,67 @@ class QualityRunTest {
         assertThat(run.holdsSlot()).isFalse();
         assertThat(run.evalResult().isolatedAt()).isEqualTo(START.plusSeconds(60));
         assertThat(EvalResult.read(EvalResult.write(run.evalResult())).isolatedAt()).isEqualTo(START.plusSeconds(60));
+    }
+
+
+    private static ScenarioDefinition definition() {
+        return new ScenarioDefinition("card", "카드", 2, false, "chat", null, List.of(
+            new ScenarioDefinition.Step("ask", "물어", null, null),
+            new ScenarioDefinition.Step("press", null, new ScenarioDefinition.Press("follow-up", "accept"), null)));
+    }
+
+
+    @Test
+    @DisplayName("시나리오 줄은 단계를 모두 미실행으로 두고 시작하며, 결과를 적고 다시 읽으면 같은 값이다")
+    void scenarioRunStartsWithNotRunSteps() {
+        QualityRun run = QualityRun.startScenario(1L, QualityRunTrigger.ADMIN, 7L, ScenarioResult.started(definition()), START.plusSeconds(600), START);
+
+        assertThat(run.kind()).isEqualTo(QualityRunKind.SCENARIO);
+        assertThat(run.itemCount()).isEqualTo(2);
+        assertThat(run.scenarioResult().steps()).extracting(ScenarioResult.StepResult::status)
+            .containsExactly(ScenarioStepStatus.NOT_RUN, ScenarioStepStatus.NOT_RUN);
+        run.recordScenario(run.scenarioResult().withStep(new ScenarioResult.StepResult("ask", "send", ScenarioStepStatus.PASSED, null, List.of("card=follow-up"),
+            List.of("card=follow-up"), START, START.plusSeconds(3), 31L, UUID.randomUUID())), 2);
+
+        assertThat(run.modelCallCount()).isEqualTo(2);
+        assertThat(run.scenarioResult().conversationIds()).containsExactly(31L);
+        assertThat(run.scenarioResult().version()).isEqualTo(2);
+        assertThatThrownBy(run::evalResult).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("마감이 지난 도는 시나리오를 끝내면 시작한 단계는 끊김, 시작하지 않은 단계는 미실행으로 남고 줄은 실패다")
+    void expireClosesRunningSteps() {
+        QualityRun run = QualityRun.startScenario(1L, QualityRunTrigger.ADMIN, 7L, ScenarioResult.started(definition()), START.plusSeconds(600), START);
+        run.recordScenario(run.scenarioResult().withStep(new ScenarioResult.StepResult("ask", "send", ScenarioStepStatus.RUNNING, null, List.of(),
+            List.of(), START, null, 31L, null)), 0);
+
+        assertThat(run.pastDeadline(START.plusSeconds(599))).isFalse();
+        assertThat(run.pastDeadline(START.plusSeconds(600))).isTrue();
+        run.expire("INTERRUPTED", START.plusSeconds(601));
+        run.markIsolated(START.plusSeconds(601));
+
+        assertThat(run.status()).isEqualTo(QualityRunStatus.FAILED);
+        assertThat(run.scenarioResult().steps()).extracting(ScenarioResult.StepResult::status)
+            .containsExactly(ScenarioStepStatus.INTERRUPTED, ScenarioStepStatus.NOT_RUN);
+        assertThat(run.scenarioResult().isolatedAt()).isEqualTo(START.plusSeconds(601));
+    }
+
+
+    @Test
+    @DisplayName("마감이 없는 평가 줄은 오래 돌아도 마감이 지나지 않고, 마감이 지난 평가는 도는 문항을 끊김으로 닫는다")
+    void evalDeadline() {
+        QualityRun old = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 1, EvalResult.started("MEDIUM", List.of("b")), START);
+        assertThat(old.pastDeadline(START.plusSeconds(365L * 24 * 3600))).isFalse();
+
+        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 1, EvalResult.started("MEDIUM", List.of("b")), START);
+        run.limitUntil(START.plusSeconds(60));
+        run.recordEval(run.evalResult().withItem(new EvalResult.ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, START, 31L,
+            UUID.randomUUID(), List.of(), false)), 0);
+        run.expire("INTERRUPTED", START.plusSeconds(61));
+
+        assertThat(run.status()).isEqualTo(QualityRunStatus.FAILED);
+        assertThat(run.evalResult().items()).singleElement().extracting(EvalResult.ItemResult::reasonCode).isEqualTo("INTERRUPTED");
     }
 }

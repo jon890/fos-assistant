@@ -15,6 +15,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -49,19 +50,21 @@ class EvalRuns {
 
     /**
      * 실행 슬롯이 비었으면 새 줄을 만들고 슬롯을 쥔다. 공통 시작 잠금 아래 슬롯을 쥔 줄을 읽으므로 두 요청이 겹쳐도 하나만 만든다. 같은 그룹의 도는 평가가 쥐었으면 그
-     * 줄을 돌려준다. 정리 기한이 지난 끝난 줄이 쥐었으면 격리하고 새 줄을 만든다. 도는 배포 뒤 확인은 막지 않는다(스펙 DECISION23).
+     * 줄을 돌려준다. 정리 기한이 지난 끝난 줄이나 실행 마감이 지난 도는 줄이 쥐었으면 격리하고 새 줄을 만든다. 도는 배포 뒤 확인은 막지 않는다(스펙 DECISION23).
      *
+     * @param deadline 실행 마감. 지나도 돌면 다음 시작이 끝내고 슬롯을 놓는다. 없으면 null
      * @throws ApiException {@code EVALUATION_USER_MISSING}. 평가 사용자 행이 없다. {@code QUALITY_RUN_BUSY}. 다른 그룹의 실행이나 비우기를 마치지
      * 못한 실행이 슬롯을 쥐었다. 그 줄은 응답에 넣지 않는다
      */
-    public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, int itemCount, Long requestedByUserId) {
+    public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, int itemCount, Long requestedByUserId, Instant deadline) {
         return slot.underLock(() -> {
             AppUser evaluation = users.findById(evaluationUserId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVALUATION_USER_MISSING, "the evaluation user is missing"));
             Optional<QualityRun> holder = slot.holder();
             if (holder.isPresent()) {
                 QualityRun held = holder.get();
-                if (held.running() && held.kind() == QualityRunKind.EVAL && held.groupId().equals(evaluation.groupId())) {
+                if (held.running() && !held.pastDeadline(clock.instant()) && held.kind() == QualityRunKind.EVAL
+                    && held.groupId().equals(evaluation.groupId())) {
                     return new OpenedEval(held, false);
                 }
                 if (!slot.isolateIfExpired(held)) {
@@ -72,6 +75,7 @@ class EvalRuns {
             }
             QualityRun created = QualityRun.startEval(evaluation.groupId(), QualityRunTrigger.ADMIN, requestedByUserId, itemCount,
                 EvalResult.started(tier, bundleIds), clock.instant());
+            created.limitUntil(deadline);
             created.occupySlot();
             return new OpenedEval(runs.save(created), true);
         });

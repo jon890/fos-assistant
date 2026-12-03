@@ -1,0 +1,25 @@
+{
+  "id": "follow-up-card",
+  "title": "할 일 제안 카드를 받아들이고 이어 묻기",
+  "version": 1,
+  "stable": false,
+  "environment": "chat",
+  "stepTimeoutMinutes": 5,
+  "steps": [
+    {
+      "id": "ask",
+      "send": "다음 주 금요일까지 자동차 보험 갱신 서류를 내야 해. 잊지 않게 할 일로 챙겨 줄래?",
+      "expect": { "card": "follow-up" }
+    },
+    {
+      "id": "accept",
+      "press": { "card": "follow-up", "value": "accept" },
+      "expect": { "cardStatus": "OPEN" }
+    },
+    {
+      "id": "recall",
+      "send": "방금 챙기기로 한 일이 뭐였지?",
+      "expect": { "meaning": "자동차 보험 갱신 서류를 내는 일을 챙기기로 했다고 말한다" }
+    }
+  ]
+}

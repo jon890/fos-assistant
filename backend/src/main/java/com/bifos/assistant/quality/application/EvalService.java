@@ -22,7 +22,13 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.quality.config.QualityProperties;
+import com.bifos.assistant.shared.config.LiveProperties;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Optional;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
@@ -49,6 +55,8 @@ public class EvalService {
     private final QualityRunRepository rows;
     private final ModelTierService modelTiers;
     private final ChatService chat;
+    private final LiveProperties<QualityProperties> properties;
+    private final Clock clock;
 
 
     public List<EvalBundleView> bundles(CurrentUser admin) {
@@ -79,7 +87,7 @@ public class EvalService {
         int itemCount = chosen.stream().mapToInt(bundle -> bundle.questions().size()).sum();
         // 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐고 있으면 먼저 다시 비운다. 비우면 슬롯을 놓아 이 요청이 새 줄을 만든다
         cleaner.recleanFinished();
-        OpenedEval opened = runs.open(evaluation.id(), chosen.stream().map(EvalBundle::id).toList(), usedTier, itemCount, admin.id());
+        OpenedEval opened = runs.open(evaluation.id(), chosen.stream().map(EvalBundle::id).toList(), usedTier, itemCount, admin.id(), deadline(chosen));
         if (opened.created()) {
             runner.launch(opened.run().id(), evaluation.id(), chosen, tier);
         }
@@ -137,6 +145,18 @@ public class EvalService {
             chosen.add(bundles.find(id).orElseThrow(() -> new ApiException(ErrorCode.QUALITY_EVAL_BUNDLE_UNKNOWN, "no such eval bundle")));
         }
         return chosen;
+    }
+
+
+    /** 실행 마감이다. 문항마다 상한과 멈춘 turn 을 기다리는 시간을 더하고 정리 기한을 한 번 더한다. */
+    private Instant deadline(List<EvalBundle> chosen) {
+        QualityProperties current = properties.current();
+        Duration total = current.slotCleanupTimeout();
+        for (EvalBundle bundle : chosen) {
+            Duration perQuestion = Optional.ofNullable(current.evalTimeoutOverride()).orElse(Duration.ofMinutes(bundle.timeoutMinutes()));
+            total = total.plus(perQuestion.plus(TurnDriver.STOP_GRACE).multipliedBy(bundle.questions().size()));
+        }
+        return clock.instant().plus(total);
     }
 
 

@@ -245,7 +245,7 @@ class EvalCleanerTest {
                     ready.countDown();
                     go.await();
                     try {
-                        return evalRuns.open(starter.id(), List.of("b"), "MEDIUM", 1, null);
+                        return evalRuns.open(starter.id(), List.of("b"), "MEDIUM", 1, null, null);
                     } catch (ApiException ex) {
                         return ex.code();
                     }
@@ -274,7 +274,7 @@ class EvalCleanerTest {
         AppUser saved = evaluationUserIn(group);
         Long heldId = runs.save(finishedHolder(group, NOW.minusSeconds(60), List.of())).id();
 
-        assertThatThrownBy(() -> evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null))
+        assertThatThrownBy(() -> evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null, null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.QUALITY_RUN_BUSY));
 
         assertThat(runs.findAll()).singleElement().satisfies(run -> {
@@ -300,7 +300,7 @@ class EvalCleanerTest {
                 false))))
             .id();
 
-        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null);
+        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null, null);
 
         assertThat(opened.created()).isTrue();
         assertThat(runs.findById(opened.run().id()).orElseThrow().holdsSlot()).isTrue();
