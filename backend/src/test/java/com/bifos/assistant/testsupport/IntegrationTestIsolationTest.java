@@ -19,9 +19,13 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.runtime.application.dto.RunEvent;
+import com.bifos.assistant.usage.execution.application.LiveRunEvents;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +48,7 @@ class IntegrationTestIsolationTest {
     private final FailingAccessRevoker revoker = new FailingAccessRevoker();
     private final ConnectorChangeRecorder recorder = new ConnectorChangeRecorder();
     private final FakeBrowserRuntime browsers = new FakeBrowserRuntime();
+    private final LiveRunEvents liveEvents = new LiveRunEvents();
     private final StaticApplicationContext context = new StaticApplicationContext();
 
 
@@ -63,6 +68,7 @@ class IntegrationTestIsolationTest {
         context.getBeanFactory().registerSingleton("failing", new AttentionTestCandidates.FailingCandidates());
         context.getBeanFactory().registerSingleton("counting", new AttentionTestCandidates.ReadCountingCandidates());
         context.getBeanFactory().registerSingleton("browsers", browsers);
+        context.getBeanFactory().registerSingleton("liveEvents", liveEvents);
         context.getBeanFactory().registerSingleton("relays", new EchoCdpRelayConnector());
         context.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
         context.getBeanFactory().registerSingleton("contentStarter", new RecordingContentDraftJobStarter());
@@ -211,6 +217,19 @@ class IntegrationTestIsolationTest {
         IntegrationTestIsolation.afterTest(context, Duration.ofSeconds(5));
 
         assertThat(messageContents.open(message)).isEqualTo("owner=22");
+    }
+
+
+    @Test
+    @DisplayName("앞 검사가 맡겨 둔 막힌 도구 호출은 같은 실행 번호를 다시 받은 다음 검사의 스트림에 들어가지 않는다")
+    void forgetsHeldBlockedToolsForReusedExecutionId() throws InterruptedException {
+        liveEvents.showBlocked(7L, "call-1", "mcp_tool", "막았다", "key");
+
+        IntegrationTestIsolation.afterTest(context, Duration.ofSeconds(5));
+
+        List<RunEvent> received = new ArrayList<>();
+        liveEvents.open(7L, received::add).close();
+        assertThat(received).isEmpty();
     }
 
 
