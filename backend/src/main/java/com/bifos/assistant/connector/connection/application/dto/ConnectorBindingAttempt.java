@@ -19,6 +19,7 @@ import java.util.UUID;
  * @param transport 카탈로그가 알려 준 MCP 서버의 방식. 옛 대시보드거나 카탈로그에서 빠졌으면 null
  * @param sealed 연결 값을 요청 본문으로 보내는 연결인가(암호문이 있고 보관 파일을 다 옮겼다). 참이고 방식을 알면 보관 파일 대신 값의 자리를 보낸다
  * (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」)
+ * @param relayed 칸 있는 원격 플러그인인가. 참이고 암호문이 있으면 값 대신 Control Plane 중계 주소로 설치한다(같은 설계의 「PR3 원격 중계」)
  */
 public record ConnectorBindingAttempt(
     Long bindingId,
@@ -50,7 +51,8 @@ public record ConnectorBindingAttempt(
     boolean resumedFailure,
     CycleStep cycleStep,
     String transport,
-    boolean sealed) {
+    boolean sealed,
+    boolean relayed) {
 
     public ConnectorBindingAttempt {
         declaredTools = List.copyOf(declaredTools);

@@ -18,6 +18,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.reset;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -35,6 +37,9 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import org.mockito.ArgumentCaptor;
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
+import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
 import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;
@@ -73,6 +78,10 @@ class ConnectorSecretsRegistrationTest {
     private static final String DEMO = "demo-notes";
     private static final String REMOTE = "remote-notes";
     private static final String LEGACY = "legacy-notes";
+    private static final String BARE_REMOTE = "bare-remote";
+    private static final String SNAPSHOT = "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[]}}";
+    private static final ConnectorRemote REMOTE_SERVER = new ConnectorRemote("https://remote.example.test/mcp",
+        List.of(new ConnectorRemote.Header("Authorization", "Bearer ", "token")));
     private static final String TOKEN = "synthetic-token-0001";
     private static final String NEW_TOKEN = "synthetic-token-0002";
 
@@ -103,13 +112,18 @@ class ConnectorSecretsRegistrationTest {
     @Autowired
     HermesConnectorClient connector;
 
+    @Autowired
+    ConnectorRelayProbe relayProbe;
+
 
     @BeforeEach
     void setUp() {
         when(connector.readCatalog()).thenReturn(List.of(
             manifest(DEMO, "demo", ConnectorManifest.TRANSPORT_LOCAL),
-            manifest(REMOTE, "remote", ConnectorManifest.TRANSPORT_REMOTE),
+            remoteManifest(REMOTE, "remote", true), remoteManifest(BARE_REMOTE, "bare", false),
             manifest(LEGACY, "legacy", null)));
+        reset(relayProbe);
+        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.of(SNAPSHOT));
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class))).thenReturn(CallResult.success(MAPPER.readTree("{}")));
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{}")));
@@ -189,31 +203,82 @@ class ConnectorSecretsRegistrationTest {
 
 
     @Test
-    @DisplayName("원격 플러그인의 바인딩은 푼 값을 설치 본문에 넣는다")
-    void remoteBindingCarriesValues() {
+    @DisplayName("칸 있는 원격 플러그인의 등록은 마지막 목록을 쓰고, 붙은 바인딩은 값 대신 그 바인딩의 중계 주소로 설치한다")
+    void remoteBindingUsesRelayUrl() {
         CurrentUser user = user();
         service.register(user, REMOTE, Map.of("token", TOKEN));
         Agent agent = agent(user);
-        readyBinding(agent, stored(user, REMOTE), "remote");
+        long bindingId = readyBinding(agent, stored(user, REMOTE), "remote");
 
         service.register(user, REMOTE, Map.of("token", NEW_TOKEN));
 
+        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(SNAPSHOT);
+        verify(relayProbe).snapshot(REMOTE, REMOTE_SERVER, Map.of("token", NEW_TOKEN));
+        ArgumentCaptor<BindValues> bound = ArgumentCaptor.forClass(BindValues.class);
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(REMOTE), anyString(), anyString(), isNull(), isNull(),
-            eq(false), eq(new BindValues(null, Map.of("token", NEW_TOKEN))));
+            eq(false), bound.capture());
+        assertThat(bound.getValue().values()).isNull();
+        assertThat(bound.getValue().relayUrl()).matches("http://cp\\.example\\.test/internal/connector-relay/r" + bindingId + "\\.[A-Za-z0-9_-]{43}");
     }
 
 
     @Test
-    @DisplayName("카탈로그가 방식을 알려 주지 않는 옛 대시보드면 암호문 없이 지금처럼 보관 파일에만 쓰고 보관 파일로 설치한다")
-    void legacyDashboardKeepsVault() {
+    @DisplayName("칸 없는 원격 플러그인은 중계하지 않아 마지막 목록을 받지 않고 빈 값으로 설치한다")
+    void fieldlessRemoteIsNotRelayed() {
+        CurrentUser user = user();
+        service.register(user, BARE_REMOTE, Map.of());
+        Agent agent = agent(user);
+        readyBinding(agent, stored(user, BARE_REMOTE), "bare");
+
+        service.register(user, BARE_REMOTE, Map.of());
+
+        assertThat(stored(user, BARE_REMOTE).relayTools()).isNull();
+        verify(relayProbe, never()).snapshot(eq(BARE_REMOTE), any(), anyMap());
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(BARE_REMOTE), anyString(), anyString(), isNull(),
+            isNull(), eq(false), eq(new BindValues(null, Map.of())));
+    }
+
+
+    @Test
+    @DisplayName("원격 서버에 값과 함께 붙지 못하면 등록이 실패하고 암호문을 쓰지 않는다")
+    void remoteRegistrationFailsWithoutSnapshot() {
+        CurrentUser user = user();
+        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.register(user, REMOTE, Map.of("token", TOKEN))).isInstanceOfSatisfying(
+            ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_UNAVAILABLE));
+
+        assertThat(connections.findByUserIdAndConnectorId(user.id(), REMOTE)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("원격 연결의 확인은 마지막 목록을 새로 받아 쓰고, 받지 못하면 확인 실패다")
+    void remoteCheckRefreshesSnapshot() {
+        CurrentUser user = user();
+        service.register(user, REMOTE, Map.of("token", TOKEN));
+        String refreshed = "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[{\"name\":\"search\"}]}}";
+        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.of(refreshed));
+
+        service.check(user, REMOTE);
+
+        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(refreshed);
+        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.check(user, REMOTE)).isInstanceOf(ApiException.class);
+        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(refreshed);
+    }
+
+
+    @Test
+    @DisplayName("카탈로그가 방식을 알려 주지 않아도 보관 파일에 쓰지 않고 암호문 칸에 쓴다")
+    void unknownTransportStillSeals() {
         CurrentUser user = user();
 
         service.register(user, LEGACY, Map.of("token", TOKEN));
 
-        verify(connector).putVault(stored(user, LEGACY).vault(), LEGACY, Map.of("token", TOKEN));
-        assertThat(stored(user, LEGACY).vaultStored()).isTrue();
-        assertThat(secrets.open(stored(user, LEGACY))).isEmpty();
-        assertThat(requestValues.forBinding("p", LEGACY)).isEmpty();
+        verify(connector, never()).putVault(anyString(), anyString(), anyMap());
+        assertThat(stored(user, LEGACY).vaultStored()).isFalse();
+        assertThat(secrets.open(stored(user, LEGACY))).contains(Map.of("token", TOKEN));
     }
 
 
@@ -249,6 +314,26 @@ class ConnectorSecretsRegistrationTest {
             assertThat(values.toString()).doesNotContain(TOKEN);
         });
         assertThat(requestValues.forBinding("no-such-profile", DEMO)).isEmpty();
+        jdbc.update("UPDATE connector_connection SET secrets_sealed = NULL, secrets_key_id = NULL, vault_stored = TRUE WHERE id = ?",
+            stored(user, DEMO).id());
+        assertThat(requestValues.forBinding(agent.hermesProfile(), DEMO)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("암호문이 없는 연결의 확인은 보관 파일로 확인하지 않고 다시 등록하라고 답한다")
+    void checkWithoutSealedValuesAsksToRegisterAgain() {
+        CurrentUser user = user();
+        service.register(user, DEMO, Map.of("token", TOKEN));
+        jdbc.update("UPDATE connector_connection SET secrets_sealed = NULL, secrets_key_id = NULL, vault_stored = TRUE WHERE id = ?",
+            stored(user, DEMO).id());
+        clearInvocations(connector);
+
+        assertThatThrownBy(() -> service.check(user, DEMO)).isInstanceOfSatisfying(
+            ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_NOT_CONNECTED));
+
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
+        verify(connector, never()).callWithVault(anyString(), anyString(), anyString(), nullable(String.class), any());
     }
 
 
@@ -295,11 +380,19 @@ class ConnectorSecretsRegistrationTest {
     }
 
 
-    private void readyBinding(Agent agent, ConnectorConnection connection, String server) {
+    private static ConnectorManifest remoteManifest(String id, String server, boolean withField) {
+        return new ConnectorManifest(
+            id, "검사용", "", withField ? List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)) : List.of(),
+            "list_scopes", server, 1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(),
+            List.of(), null, null, false, ConnectorManifest.TRANSPORT_REMOTE, withField ? REMOTE_SERVER : null);
+    }
+
+
+    private long readyBinding(Agent agent, ConnectorConnection connection, String server) {
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection, server, NOW);
         binding.installed(false, NOW);
         binding.ready(NOW);
-        bindings.save(binding);
+        return bindings.save(binding).id();
     }
 
 

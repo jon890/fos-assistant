@@ -168,7 +168,7 @@ public class ConnectorInstallAttempts {
             binding.restartRequired(), checkInstallation, replaceValues, waiting,
             declared == null ? List.of() : declared.tools().stream().map(ConnectorTool::name).toList(),
             declared != null && ConnectorToolPolicies.partialAsk(declared), automatic, wasFailed, cycleStep,
-            declared == null ? null : declared.transport(), connection.valuesInBody());
+            declared == null ? null : declared.transport(), connection.valuesInBody(), declared != null && declared.relayed());
     }
 
 

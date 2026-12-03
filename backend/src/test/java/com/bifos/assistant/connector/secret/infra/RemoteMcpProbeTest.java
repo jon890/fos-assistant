@@ -1,0 +1,119 @@
+package com.bifos.assistant.connector.secret.infra;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 마지막 목록 받기를 대역 원격 서버로 본다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). */
+@ExtendWith(OutputCaptureExtension.class)
+class RemoteMcpProbeTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String SECRET = "synthetic-remote-key-01";
+
+    private final RemoteMcpProbe probe = new RemoteMcpProbe(new RemoteMcpTransport());
+    private final List<String> seen = new CopyOnWriteArrayList<>();
+    private HttpServer server;
+
+
+    @AfterEach
+    void tearDown() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+
+    @Test
+    @DisplayName("헤더 틀에 값을 넣어 initialize 와 tools/list 를 받고, SSE 응답과 다음 쪽을 읽으며 session 을 닫는다")
+    void snapshotReadsJsonSseAndPages(CapturedOutput output) throws IOException {
+        start(request -> switch (request.path("method").asString("")) {
+            case "initialize" -> new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-initialize\","
+                + "\"result\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{}}}}");
+            case "tools/list" -> request.path("params").has("cursor")
+                ? new Answer(200, "text/event-stream", "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-tools-1\","
+                    + "\"result\":{\"tools\":[{\"name\":\"b\"}]}}\n\n")
+                : new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-tools-0\","
+                    + "\"result\":{\"tools\":[{\"name\":\"a\"}],\"nextCursor\":\"next\"}}");
+            default -> new Answer(202, null, "");
+        });
+
+        Optional<String> snapshot = probe.snapshot("remote-notes", remote(), Map.of("api_key", SECRET));
+
+        assertThat(snapshot).isPresent();
+        JsonNode read = JSON.readTree(snapshot.get());
+        assertThat(read.path("v").asInt()).isEqualTo(1);
+        assertThat(read.path("initialize").path("protocolVersion").asString()).isEqualTo("2025-03-26");
+        assertThat(read.path("tools").path("tools").findValuesAsString("name")).containsExactly("a", "b");
+        assertThat(read.path("tools").has("nextCursor")).isFalse();
+        assertThat(snapshot.get()).doesNotContain(SECRET);
+        assertThat(seen).allSatisfy(line -> assertThat(line).contains("auth=Bearer " + SECRET));
+        assertThat(seen).anySatisfy(line -> assertThat(line).startsWith("DELETE session=s-1"));
+        assertThat(seen).anySatisfy(line -> assertThat(line).contains("version=2025-03-26"));
+        assertThat(output).doesNotContain(SECRET);
+    }
+
+
+    @Test
+    @DisplayName("원격 서버가 거절하거나 칸 값이 비면 빈 값이고 로그에 값과 주소가 없다")
+    void snapshotFailsQuietly(CapturedOutput output) throws IOException {
+        start(request -> new Answer(401, "application/json", "{\"error\":\"unauthorized\"}"));
+
+        assertThat(probe.snapshot("remote-notes", remote(), Map.of("api_key", SECRET))).isEmpty();
+        assertThat(probe.snapshot("remote-notes", remote(), Map.of())).isEmpty();
+
+        assertThat(output).contains("relay snapshot failed: status_401").contains("relay snapshot failed: missing_values")
+            .doesNotContain(SECRET).doesNotContain("127.0.0.1");
+    }
+
+
+    private record Answer(int status, String contentType, String body) {
+    }
+
+
+    private ConnectorRemote remote() {
+        return new ConnectorRemote("http://127.0.0.1:" + server.getAddress().getPort() + "/mcp",
+            List.of(new ConnectorRemote.Header("Authorization", "Bearer ", "api_key")));
+    }
+
+
+    private void start(Function<JsonNode, Answer> answer) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/mcp", exchange -> handle(exchange, answer));
+        server.start();
+    }
+
+
+    private void handle(HttpExchange exchange, Function<JsonNode, Answer> answer) throws IOException {
+        String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        seen.add(exchange.getRequestMethod() + " session=" + exchange.getRequestHeaders().getFirst("Mcp-Session-Id")
+            + " version=" + exchange.getRequestHeaders().getFirst("MCP-Protocol-Version")
+            + " auth=" + exchange.getRequestHeaders().getFirst("Authorization"));
+        Answer reply = "DELETE".equals(exchange.getRequestMethod()) ? new Answer(200, null, "") : answer.apply(JSON.readTree(body));
+        if (reply.contentType() != null) {
+            exchange.getResponseHeaders().add("Content-Type", reply.contentType());
+        }
+        exchange.getResponseHeaders().add("Mcp-Session-Id", "s-1");
+        byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(reply.status(), bytes.length == 0 ? -1 : bytes.length);
+        exchange.getResponseBody().write(bytes);
+        exchange.close();
+    }
+}

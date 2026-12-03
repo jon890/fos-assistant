@@ -69,13 +69,15 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests 'com.bifos
 
 | 파일 | 변경 |
 |---|---|
-| `backend/src/main/resources/db/migration/V<예약 번호>__connector_connection_relay_tools.sql` | 신규 |
+| `backend/src/main/resources/db/migration/V20261201234837__connector_connection_relay_tools.sql` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/connection/domain/ConnectorConnection.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/connection/infra/ConnectorConnectionRepository.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/connection/infra/ConnectorRelayTokens.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/connection/application/port/ConnectorRelayProbe.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/secret/infra/RemoteMcpProbe.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/secret/infra/RemoteMcpTransport.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/secret/infra/RemoteMcpReply.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/secret/infra/RemoteMcpFailure.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/connection/application/dto/ConnectorVerified.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/oauth/application/ConnectorOAuthConnections.java` | 수정 (확인 전 `k` 열기 지우기) |
 | `backend/src/test/java/com/bifos/assistant/testsupport/BackendIntegrationTest.java` | 수정 (포트 대역) |
@@ -87,5 +89,11 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests 'com.bifos
 | `backend/src/main/java/com/bifos/assistant/connector/secret/application/ConnectorBindingValues.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/connector/ConnectorSecretsRegistrationTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/connector/secret/infra/RemoteMcpProbeTest.java` | 신규 |
-| `backend/src/test/java/com/bifos/assistant/connector/*Test.java` | 수정 (지운 갈래에 기대던 사례) |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorConnectionServiceTest.java` | 수정 (지운 갈래에 기대던 사례) |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorConnectionServiceLockTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorBindingServiceTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorBindingCycleTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthCheckTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorGuardBindingRoundTripTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorBindingHttpFixture.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/connector/ConnectorRelayTokensTest.java` | 신규 |
