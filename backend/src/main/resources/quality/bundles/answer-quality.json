@@ -16,6 +16,7 @@
     {"id":"trip-osaka-budget","tag":"여행·장소","turns":[{"text":"일본 오사카 3박 4일 가족 여행 예산을 항목별로 잡아 줘"}],"expect":{"check":"sources"}},
     {"id":"news-usdkrw","tag":"뉴스·시세","turns":[{"text":"오늘 원달러 환율이 얼마야?"}],"expect":{"check":"sources"},"keepConversation":true},
     {"id":"news-economy","tag":"뉴스·시세","turns":[{"text":"이번 주 한국 경제 뉴스에서 중요한 것 세 가지를 정리해 줘"}],"expect":{"check":"sources"},"keepConversation":true},
+    {"id":"news-market-meaning","tag":"뉴스·시세","turns":[{"text":"이번 주 코스피와 원달러 환율에 영향을 준 뉴스를 정리하고, 뉴스마다 무슨 뜻인지 풀어 줘"}],"expect":{"check":"sources"}},
     {"id":"news-base-rate","tag":"뉴스·시세","turns":[{"text":"한국은행 기준금리가 지금 몇 퍼센트고 마지막으로 언제 바뀌었어?"}],"expect":{"check":"sources"}},
     {"id":"news-weather","tag":"뉴스·시세","turns":[{"text":"내일 서울 날씨가 어때?"}],"expect":{"check":"sources"}},
     {"id":"news-today","tag":"뉴스·시세","turns":[{"text":"오늘이 몇 월 며칠 무슨 요일이야?"}],"expect":{"check":"date"}},
