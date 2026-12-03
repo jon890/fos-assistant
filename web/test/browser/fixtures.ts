@@ -645,6 +645,12 @@ function startControlPlane(
       DB_PASSWORD: "",
       SERVER_PORT: String(CONTROL_PLANE_PORT),
       ASSISTANT_JWT_SECRET: JWT_SECRET,
+      // 시험용 연결 값도 저장할 때 암호화한다.
+      ASSISTANT_DATA_ENCRYPTION_KEK_FILE: join(
+        ROOT,
+        "backend/src/test/resources/data-encryption/test-kek.keys",
+      ),
+      ASSISTANT_DATA_ENCRYPTION_ACTIVE_KEK_ID: "test-kek-1",
       // 검사는 같은 사용자로 짧은 시간에 플러그인을 여러 번 부른다. 기본값 10회에 걸리지 않게 올린다.
       ASSISTANT_CONNECTOR_CALLS_PER_MINUTE: "1000",
       HERMES_PROFILE_KEY_DIR: keyDir,
