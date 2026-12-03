@@ -25,6 +25,8 @@ import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
+import com.bifos.assistant.usage.execution.application.LiveRunEvents;
+import com.bifos.assistant.usage.execution.application.dto.LiveRunRegistration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -48,6 +50,7 @@ class ChatRunEvents {
     private final LiveProperties<HermesProperties> hermesProperties;
     private final ExecutionRecorder executions;
     private final ExecutionEventRecorder eventRecorder;
+    private final LiveRunEvents liveEvents;
     private final ExecutionEventRepository executionEvents;
     private final TurnCancellation turns;
     private final UserExecutionLimiter limiter;
@@ -89,28 +92,30 @@ class ChatRunEvents {
         ToolDetailScope detailScope = toolDetailScope(pending.agent())
             .withTreeHistory(
                 at -> connectorCalls.calledBefore(pending.execution().treeRootId(), at));
+        Consumer<RunEvent> receive = raw -> {
+            // 브라우저 도구의 끝 사건에 서버가 본 사이트 이름만 둔다(agent-browser 「PR4 도구 줄의 사이트 이름」)
+            RunEvent event = browserSites.withSite(pending.execution().id(), raw);
+            synchronized (pending) {
+                if (!handle.cancelled().get() || !turns.isStopConfirmed(handle)) {
+                    if (event.kind().terminal()) {
+                        terminalSeen.set(true);
+                    }
+                    countSubagent(handle, event);
+                    if (onEvent == null) {
+                        append(pending, event);
+                    } else {
+                        forward(pending, event, onEvent);
+                    }
+                }
+            }
+        };
         backgroundTasks.start("turn-event-stream-" + runId, () -> {
-            try {
+            // Control Plane 이 막은 도구 호출도 같은 곳으로 받아 번호와 저장, 중계를 런타임 사건과 같게 한다
+            try (LiveRunRegistration ignored = liveEvents.open(pending.execution().id(), receive)) {
                 runtimes.of(pending.command().target()).openEvents(
                     pending.command().target(),
                     runId,
-                    raw -> {
-                        // 브라우저 도구의 끝 사건에 서버가 본 사이트 이름만 둔다(agent-browser 「PR4 도구 줄의 사이트 이름」)
-                        RunEvent event = browserSites.withSite(pending.execution().id(), raw);
-                        synchronized (pending) {
-                            if (!handle.cancelled().get() || !turns.isStopConfirmed(handle)) {
-                                if (event.kind().terminal()) {
-                                    terminalSeen.set(true);
-                                }
-                                countSubagent(handle, event);
-                                if (onEvent == null) {
-                                    append(pending, event);
-                                } else {
-                                    forward(pending, event, onEvent);
-                                }
-                            }
-                        }
-                    },
+                    receive,
                     stream -> turns.attachStream(handle, stream),
                     detailScope);
             } catch (ApiException ex) {
@@ -203,14 +208,14 @@ class ChatRunEvents {
             }
         } else if (kind == RunEventKind.TOOL_STARTED) {
             onEvent.accept(ChatEvent.tool(event.toolName(), event.detail(), ChatEvent.STARTED, null, null,
-                connectorToolNames.nameOf(event.toolName())));
+                connectorToolNames.nameOf(event.toolName()), false));
             if (check != null) {
                 check.toolStarted(pending.execution().id());
             }
         } else if (kind == RunEventKind.TOOL_COMPLETED) {
             onEvent.accept(ChatEvent.tool(
                 event.toolName(), event.detail(), ChatEvent.COMPLETED, event.durationMs(), event.failed(),
-                connectorToolNames.nameOf(event.toolName())));
+                connectorToolNames.nameOf(event.toolName()), event.blocked()));
         } else if (kind == RunEventKind.SUBAGENT_STARTED) {
             onEvent.accept(ChatEvent.subagent(
                 event.subagentId(),
