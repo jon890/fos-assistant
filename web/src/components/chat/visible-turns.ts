@@ -122,6 +122,17 @@ export function visibleTurns(
   };
 }
 
+/**
+ * 마지막으로 저장된 정규 비서 답의 위치다. 그보다 앞의 답에 남은 답하지 않은 선택 카드는 닫힌다.
+ * 끼어든 옮긴 줄은 세지 않고, 흐르는 답은 저장된 뒤에 센다. 흐르는 동안 이미 그린 줄을 다시 그리지 않게 하려는 것이다.
+ */
+export function lastSavedAnswerIndex(visible: VisibleTurn[]): number {
+  return visible.findLastIndex(
+    ({ turn, interjected }) =>
+      !interjected && turn.role === "ASSISTANT" && typeof turn.id === "number",
+  );
+}
+
 /** 빈 구간의 위 끝(`after`)과 아래 끝(`before`)의 단위 번호다. */
 export type PageGapEdges = { after: number; before: number };
 

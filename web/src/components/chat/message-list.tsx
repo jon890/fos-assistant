@@ -15,7 +15,7 @@ import { WaitingIndicator } from "./waiting-indicator";
 import { OutgoingMessageView } from "./outgoing-message";
 import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
-import { pagedVisibleTurns } from "./visible-turns";
+import { lastSavedAnswerIndex, pagedVisibleTurns } from "./visible-turns";
 import { isSteerTurn } from "./steer";
 import { tailTurns } from "@/lib/message-pages";
 import { usePageAnchors } from "./use-page-anchors";
@@ -90,10 +90,8 @@ export function MessageList({
   const reply = useStableHandler(onReply);
   const capturesChanged = useStableHandler(onMemoryCapturesChanged);
   const lastRegularId = visible.findLast((line) => !line.interjected)?.turn.id;
-  // 이 줄 뒤에 다른 비서 답이 있으면 답하지 않은 선택 카드를 닫는다. 끼어든 옮긴 줄은 새 답으로 세지 않는다.
-  const lastAnswerIndex = visible.findLastIndex(
-    (line) => !line.interjected && line.turn.role === "ASSISTANT",
-  );
+  // 이 위치보다 앞의 답은 답하지 않은 선택 카드를 닫는다(`lastSavedAnswerIndex`)
+  const lastAnswerIndex = lastSavedAnswerIndex(visible);
   const pendingLabel = pendingAnswerLabel(visible.map(({ turn }) => turn));
   const lastVisible = visible.at(-1)?.turn;
   // 맡긴 질문은 맡긴 일 줄에서 상태를 보인다. steer 말풍선도 다시 시도할 질문에서 뺀다.
