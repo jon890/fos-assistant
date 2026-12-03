@@ -24,6 +24,8 @@ export type Sources = {
 
 const VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const ROOT_EXCLUDED = new Set(["README.md", "CHANGELOG.md", "ICON-SOURCE.md", ".gitignore"]);
+// 플러그인 root 의 docs/ 는 묶음 빌더(connectors/package.ts 의 DOCS_DIR)가 설치본에 넣지 않는다.
+const ROOT_EXCLUDED_DIR = "docs/";
 const MANIFEST = ".claude-plugin/plugin.json";
 
 function isTest(relative: string): boolean {
@@ -34,7 +36,7 @@ function isTest(relative: string): boolean {
 export function isInstalled(plugin: Plugin, path: string): boolean {
   if (path.startsWith(plugin.root + "/")) {
     const relative = path.slice(plugin.root.length + 1);
-    return !isTest(relative) && !ROOT_EXCLUDED.has(relative);
+    return !isTest(relative) && !ROOT_EXCLUDED.has(relative) && !relative.startsWith(ROOT_EXCLUDED_DIR);
   }
   const extra = plugin.extra;
   if (extra && path.startsWith(extra.dir + "/") && !path.startsWith(extra.skip + "/")) {

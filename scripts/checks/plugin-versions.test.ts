@@ -94,12 +94,14 @@ test("버전을 올리면 통과한다", () => {
   });
 });
 
-test("테스트와 README 와 CHANGELOG.md 만 바꾸면 통과한다", () => {
+test("테스트와 README, CHANGELOG.md, 플러그인 root 의 docs/ 만 바꾸면 통과한다", () => {
   withRepository(RECORDED, (repo) => {
     repo.write(`${MAIL}/tests/mail.test.ts`, "export const changed = 1;\n");
     repo.write(`${MAIL}/README.md`, "# 메일 설명\n");
     repo.write(`${MAIL}/CHANGELOG.md`, "# 바뀐 점\n\n## 0.1.0 - 2026-12-01\n\n- 고쳐 쓴 줄\n");
     repo.write(`${CAREER}/README.md`, "# 커리어 설명\n");
+    repo.write(`${MAIL}/docs/adr/ADR-20261203-mail.md`, "## ADR-20261203 / mail: 결정\n");
+    repo.write(`${CAREER}/docs/adr/ADR-20261203-career.md`, "## ADR-20261203 / career: 결정\n");
     repo.commit();
     assert.equal(repo.check().code, 0, repo.check().output);
   });

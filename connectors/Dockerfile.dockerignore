@@ -6,3 +6,5 @@
 connectors/*/dist/*-mcp.js
 connectors/career/plugin/dist/career-mcp.js
 connectors/career/plugin/dist/career-local.js
+# 플러그인 root 와 서비스 전용 모듈의 docs/ 는 저장소 문서다. 묶음 빌더도 넣지 않는다.
+connectors/*/docs

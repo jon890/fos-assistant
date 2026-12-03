@@ -20,6 +20,8 @@ export const BUN_VERSION = "1.3.14";
 export const EXTERNAL_SOURCES = ["career/plugin"];
 // 묶음 안에서 플러그인을 두는 자리다. 운영 배포가 이 자리를 읽으므로 저장소의 디렉터리를 옮겨도 바꾸지 않는다.
 export const BUNDLE_DIR = "hermes/connectors";
+// 플러그인 root 의 docs/ 는 그 플러그인의 ADR 같은 저장소 문서다. 설치본에 넣지 않아 문서만 고쳐도 묶음이 바뀌지 않는다.
+export const DOCS_DIR = "docs";
 type Mode = "0644" | "0755";
 type Connector = {
   entry: string;
@@ -258,6 +260,7 @@ function inventory(dir: string): Map<string, Mode> {
       stage === "0" && (mode === "100644" || mode === "100755"),
       "UNSUPPORTED_GIT_MODE",
     );
+    if (name.startsWith(`${DOCS_DIR}/`)) continue;
     bundlePath(name);
     requireValue(!name.startsWith("node_modules/"), "TRACKED_NODE_MODULES");
     result.set(name, mode === "100755" ? "0755" : "0644");
@@ -297,7 +300,7 @@ export async function buildPackage(
       const builds = await distBuilds(dir, entry);
       const generated = Object.keys(builds).map((name) => `dist/${name}`);
       let sourceFiles = (
-        await walk(dir, new Set(["node_modules", ...generated]))
+        await walk(dir, new Set(["node_modules", DOCS_DIR, ...generated]))
       ).files;
       const built = new Map<string, Buffer>();
       for (const [filename, build] of Object.entries(builds)) {
