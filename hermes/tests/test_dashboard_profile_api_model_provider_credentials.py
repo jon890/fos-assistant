@@ -64,7 +64,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.addCleanup(modules.stop)
         self.make_profile("alice")
         (self.root / "alice" / ".fos-assistant-managed").write_text("", encoding="utf-8")
-        (self.root / "alice" / ".env").write_text("API_SERVER_KEY=kept\n", encoding="utf-8")
+        (self.root / "alice" / ".env").write_text("OTHER_SETTING=kept\n", encoding="utf-8")
         self.home = self.root / "alice"
 
     def put(self, value=TOKEN, revision="r1", profile="alice", token="valid", **extra):
@@ -122,7 +122,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertEqual({name for name, value in models.items() if value == {"supports_vision": True}},
                          {model["id"] for model in self.declaration["models"]})
         self.assertEqual(self.profile_config()["model"]["provider"], "openai-codex")
-        self.assertIn("API_SERVER_KEY=kept\n", self.env())
+        self.assertIn("OTHER_SETTING=kept\n", self.env())
         self.assertIn("%s=%s\n" % (self.declaration["credential"]["env"], TOKEN), self.env())
         self.assertEqual(oct((self.home / ".env").stat().st_mode & 0o777), oct(0o600))
         self.assertEqual(self.put().body["changed"], False)
@@ -177,7 +177,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         response = self.delete()
 
         self.assertEqual(response.body, {"changed": True, "refused": False, "reason": None})
-        self.assertEqual(self.env(), "API_SERVER_KEY=kept\n")
+        self.assertEqual(self.env(), "OTHER_SETTING=kept\n")
         self.assertFalse(self.plugin_dir().exists())
         self.assertFalse((self.home / "claude-subscription-login").exists())
         self.assertFalse(list(self.home.glob(".fos-model-provider-*")))

@@ -66,25 +66,16 @@ from .connector_manifest import (
     _entry_mode,
 )
 
-from .connector_run import (
-    _connector_call_request,
-    _connector_execute_request,
-)
+from .connector_run import _connector_call_request, _connector_execute_request
 from .connector_snapshot import _connector_snapshot_request
 from .connector_events import _connector_events_request
 from .gateway_status import GATEWAY_PATH, _gateway_response
 
-from .connector_vault import (
-    VAULT_ROUTES,
-    _connector_vault_request,
-)
+from .connector_vault import VAULT_ROUTES, _connector_vault_request
 from .connector_oauth import OAUTH_ACTIONS, OAUTH_PREFIX, _connector_oauth_request
 from .connector_secrets import SECRETS_ACTIONS, SECRETS_PREFIX, _connector_secrets_request
 
-from .env import (
-    _check_env_delete,
-    _check_env_update,
-)
+from .env import _check_env_delete, _check_env_update
 
 from .skill_list import _with_skill_owners
 from .profiles import (
@@ -334,12 +325,9 @@ def _install_gate() -> bool:
             # 본문을 읽은 뒤 요청 처리가 두 잠금을 잡는다. 설치는 전역 잠금만 잡아 순서가 거꾸로 되지 않는다.
             return await _connector_vault_request(request, PROFILE_WRITE_LOCK)
 
-        if (path, method) in CREDENTIAL_ROUTES:
-            if not _service_token(request):
-                return _rejected("Control Plane 토큰이 필요하다", 401)
-            # 개인 구독 토큰 쓰기와 지우기다. profile 의 env 와 설정을 쓰므로 profile 쓰기 잠금 안에서 한다.
-            return await _model_provider_credential_request(request, PROFILE_WRITE_LOCK)
-
+        if (path, method) in CREDENTIAL_ROUTES:  # 개인 구독 토큰 쓰기와 지우기다. profile 쓰기 잠금 안에서 한다
+            return (await _model_provider_credential_request(request, PROFILE_WRITE_LOCK) if _service_token(request)
+                    else _rejected("Control Plane 토큰이 필요하다", 401))
         for prefix, actions, handler in ((OAUTH_PREFIX, OAUTH_ACTIONS, _connector_oauth_request),
                                          (SECRETS_PREFIX, SECRETS_ACTIONS, _connector_secrets_request)):
             if method == "POST" and path.startswith(prefix) and path[len(prefix):] in actions:
