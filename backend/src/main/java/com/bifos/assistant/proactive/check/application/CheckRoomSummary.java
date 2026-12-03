@@ -29,6 +29,8 @@ record CheckRoomSummary(List<String> findings, List<String> questions, List<Stri
 
     private static final String NO_TITLE = "(제목 없음)";
 
+    private static final String NOTHING_NEW = "새로 알릴 것은 없어요";
+
     CheckRoomSummary {
         findings = List.copyOf(findings);
         questions = List.copyOf(questions);
@@ -49,8 +51,11 @@ record CheckRoomSummary(List<String> findings, List<String> questions, List<Stri
     }
 
 
-    /** 본문이다. 칸마다 제목과 항목 몇 개를 적는다. */
+    /** 본문이다. 칸마다 제목과 항목 몇 개를 적는다. 칸이 없으면(이미 알린 것만 다시 본 단추 살펴보기) 새로 알릴 것이 없다고 적는다. */
     String body() {
+        if (sections().isEmpty()) {
+            return NOTHING_NEW;
+        }
         String body = sections().stream()
             .map(section -> "**" + section.heading() + "**\n" + section.items().stream()
                 .limit(MAX_ITEMS)

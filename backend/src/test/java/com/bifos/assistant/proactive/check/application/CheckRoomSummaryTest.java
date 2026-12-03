@@ -71,4 +71,14 @@ class CheckRoomSummaryTest {
 
         assertThat(summary.firstLine("커리어")).endsWith("확인해 보시는 게 좋겠어요: (제목 없음)");
     }
+
+
+    @Test
+    @DisplayName("칸이 하나도 없으면 첫 줄은 살펴봤다는 말뿐이고 본문은 새로 알릴 것이 없다고 적는다")
+    void saysNothingNewWithoutSections() {
+        CheckRoomSummary summary = new CheckRoomSummary(List.of(), List.of(), List.of());
+
+        assertThat(summary.firstLine("커리어")).isEqualTo("\"커리어\" 이 살펴봤어요");
+        assertThat(summary.body()).isEqualTo("새로 알릴 것은 없어요");
+    }
 }
