@@ -1,0 +1,207 @@
+"use client";
+
+import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
+import { useId, useState } from "react";
+import {
+  deltaDirection,
+  resultLayout,
+  type ResultBlock,
+  type ResultItem,
+} from "@/lib/result-block";
+import { cn } from "@/lib/utils";
+
+/**
+ * 답 안의 정리된 결과 블록을 카드로 그린다. 모양은 `resultLayout` 이 값이 있는 항목 수로 고른다(warm-companion 설계 "결과 블록(PR3)").
+ *
+ * 합계와 값은 에이전트가 쓴 글자 그대로다. 차이 알약은 늘고 줄음을 좋고 나쁨으로 칠하지 않고 중립색의 화살표와 글자로 보인다.
+ * 카드는 마크다운 조각 밖에 대화 폭으로 놓인다.
+ */
+export function ResultCard({ block }: { block: ResultBlock }) {
+  const layout = resultLayout(block);
+  return (
+    <section
+      data-testid="result-card"
+      data-layout={layout}
+      aria-label={block.title}
+      className="my-3 flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
+    >
+      {layout === "lines" ? (
+        <LinesBody block={block} />
+      ) : layout === "receipt" ? (
+        <ReceiptBody block={block} />
+      ) : (
+        <FoldedBody block={block} />
+      )}
+    </section>
+  );
+}
+
+/** 제목과, 합계가 있으면 큰 합계와 차이 알약이다 */
+function Summary({ block }: { block: ResultBlock }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <h3 className="text-sm font-medium text-foreground-soft">
+        {block.title}
+      </h3>
+      {block.total !== null ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <p
+            data-testid="result-total"
+            className="text-3xl font-bold tabular-nums text-foreground"
+          >
+            {block.total}
+          </p>
+          {block.delta !== null ? (
+            <DeltaPill delta={block.delta} since={block.since} />
+          ) : null}
+        </div>
+      ) : block.delta !== null ? (
+        <DeltaPill delta={block.delta} since={block.since} />
+      ) : null}
+    </div>
+  );
+}
+
+function DeltaPill({ delta, since }: { delta: string; since: string | null }) {
+  const direction = deltaDirection(delta);
+  const Arrow =
+    direction === "up" ? ArrowUp : direction === "down" ? ArrowDown : null;
+  return (
+    <span
+      data-testid="result-delta"
+      className="inline-flex w-fit items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-xs font-semibold tabular-nums text-foreground-soft"
+    >
+      {Arrow ? <Arrow aria-hidden className="size-3.5" /> : null}
+      {delta}
+      {since !== null ? <span>{since} 대비</span> : null}
+    </span>
+  );
+}
+
+function ReceiptBody({ block }: { block: ResultBlock }) {
+  return (
+    <>
+      <Summary block={block} />
+      <ItemRows items={block.items} />
+      {block.total !== null ? (
+        <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2.5 text-sm font-semibold">
+          <span>합계</span>
+          <span className="tabular-nums">{block.total}</span>
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function FoldedBody({ block }: { block: ResultBlock }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  return (
+    <>
+      <Summary block={block} />
+      <button
+        type="button"
+        data-testid="result-toggle"
+        aria-expanded={expanded}
+        aria-controls={listId}
+        onClick={() => setExpanded((open) => !open)}
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-border px-3 text-sm font-semibold transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        내역 {block.items.length}건
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            "size-4 transition-transform",
+            expanded && "rotate-180",
+          )}
+        />
+      </button>
+      {/* 높이가 움직이도록 접힌 동안에도 그려 둔다. 접힌 내용에는 초점과 화면 읽기가 닿지 않게 한다. */}
+      <div className="collapsible" data-open={expanded}>
+        <div id={listId} aria-hidden={!expanded} inert={!expanded}>
+          <ItemRows items={block.items} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** 점선 아래 항목 줄이다. 값이 없는 항목은 값 칸이 빈 줄이다 */
+function ItemRows({ items }: { items: ResultItem[] }) {
+  return (
+    <ul className="flex flex-col gap-2.5 border-t border-dashed border-border pt-3">
+      {items.map((item, index) => (
+        <li
+          key={index}
+          data-testid="result-item"
+          className="flex min-w-0 items-center gap-3"
+        >
+          {item.emoji !== null ? <EmojiDot emoji={item.emoji} small /> : null}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="break-words text-sm font-medium">
+              {item.label}
+            </span>
+            {item.note !== null ? (
+              <span className="break-words text-xs text-foreground-soft">
+                {item.note}
+              </span>
+            ) : null}
+          </div>
+          <span className="shrink-0 text-sm font-semibold tabular-nums">
+            {item.value ?? ""}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LinesBody({ block }: { block: ResultBlock }) {
+  return (
+    <>
+      <Summary block={block} />
+      <ul className="flex flex-col gap-3">
+        {block.items.map((item, index) => (
+          <li
+            key={index}
+            data-testid="result-item"
+            className="flex min-w-0 items-start gap-3"
+          >
+            {item.emoji !== null ? <EmojiDot emoji={item.emoji} /> : null}
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="break-words text-sm font-semibold">
+                {item.label}
+              </span>
+              {item.note !== null ? (
+                <span className="break-words text-sm text-foreground-soft">
+                  {item.note}
+                </span>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** 이모지 동그라미다. 줄 목록은 36px, 영수증과 접힌 내역의 항목 줄은 32px 이다 */
+function EmojiDot({
+  emoji,
+  small = false,
+}: {
+  emoji: string;
+  small?: boolean;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full bg-primary-soft",
+        small ? "size-8 text-base" : "size-9 text-lg",
+      )}
+    >
+      {emoji}
+    </span>
+  );
+}
