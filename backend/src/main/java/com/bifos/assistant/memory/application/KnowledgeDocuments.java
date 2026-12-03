@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 모델이 개인 지식 문서를 쓰고 고치고 보관하는 길이다(ADR-20261203 / personal-knowledge). 계약은
- * {@code docs/features/proactive/personal-knowledge/design.md} 의 「모델이 지식 문서를 쓰는 길」 이 갖는다.
+ * {@code docs/features/memory/memory/README.md} 의 「지식 문서」 가 갖는다.
  *
  * <p>바로 저장 조건(부르는 쪽 판정)이고 제목과 본문이 민감해 보이지 않으면 바로 쓰고, 아니면 제안으로 남긴다. 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새
  * 문서이고, 받아들이면 {@link MemoryReplacements} 가 key 를 넘긴다. 한 실행의 기록 상한은 기억과 함께 센다.

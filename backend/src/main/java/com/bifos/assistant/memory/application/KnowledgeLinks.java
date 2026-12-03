@@ -17,8 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 지식 문서 본문의 {@code [[key]]} 링크를 그 실행이 읽을 수 있는 문서 번호로 푼다(docs/features/proactive/personal-knowledge/design.md 의
- * 「{@code memory_read} 의 링크 풀이」). 모델은 key 가 아니라 번호로 문서를 읽기 때문이다.
+ * 지식 문서 본문의 {@code [[key]]} 링크를 그 실행이 읽을 수 있는 문서 번호로 푼다({@code docs/features/memory/memory/README.md} 의 「지식 문서」). 모델은 key 가 아니라 번호로 문서를 읽기 때문이다.
  */
 @Service
 @RequiredArgsConstructor
