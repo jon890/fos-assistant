@@ -36,6 +36,7 @@ import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NotificationTarget;
@@ -145,7 +146,7 @@ class ConnectorFinancialProducer {
         }
         // prepare는 재호출하지 않는다. DB 잠금과 연결을 놓은 뒤 읽기 전용 HTTP를 한 번 보낸다.
         var prepared = at(FinancialPrepareStage.PREPARE_HTTP, () -> hermes.prepare(profileName, before.connector(), hermesTool, argsJson));
-        require(prepared != null && prepared.ok(), FinancialPrepareStage.PREPARE_HTTP);
+        requirePrepared(prepared);
         JsonNode result = prepared.result();
         require(result != null && result.isObject()
             && result.propertyNames().equals(Set.of("v", "executionArgs", "summary"))
@@ -267,6 +268,18 @@ class ConnectorFinancialProducer {
         require(manifest.executionGuardManifestSha256() != null
             && manifest.executionGuardManifestSha256().matches("[0-9a-f]{64}")
             && manifest.executionGuardManifestSha256().equals(node.path("manifestSha256").asString()), FinancialPrepareStage.GUARD_MANIFEST);
+    }
+
+
+    /**
+     * 준비 HTTP 가 성공했는지 본다. 준비 도구가 선언된 코드로 거절했으면 상품이나 주문의 상태라 그 코드와 복구 어휘를 실은 거절이고,
+     * 그 밖의 실패는 {@link FinancialPrepareStage#PREPARE_HTTP} 다.
+     */
+    private static void requirePrepared(CallResult prepared) {
+        if (prepared != null && !prepared.ok() && prepared.detail() != null) {
+            throw new FinancialPrepareRejected(FinancialPrepareStage.PREPARE_TOOL, prepared.detail());
+        }
+        require(prepared != null && prepared.ok(), FinancialPrepareStage.PREPARE_HTTP);
     }
 
 

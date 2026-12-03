@@ -13,10 +13,13 @@ import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareSt
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.DisplayName;
@@ -87,6 +90,23 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
         assertThat(actions.count()).isEqualTo(count);
         assertThat(contents.count()).isEqualTo(snapshots);
         assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("준비 도구가 선언된 코드로 거절하면 그 코드를 실은 거절로 끝나고 승인과 snapshot을 남기지 않는다")
+    void declaredPrepareRejectionCarriesCode() {
+        long count = actions.count();
+        long snapshots = contents.count();
+        var declared = new ConnectorErrorDetail("TOSSINVEST_INVALID_INPUT", Map.of(), ConnectorRecovery.FIX_INPUT);
+        doReturn(CallResult.failure(ConnectorCallError.UNAVAILABLE, declared))
+            .when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
+        assertThatThrownBy(this::request).isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> {
+            assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.PREPARE_TOOL);
+            assertThat(rejected.declared()).contains(declared);
+        });
+        assertThat(actions.count()).isEqualTo(count);
+        assertThat(contents.count()).isEqualTo(snapshots);
     }
 
 
