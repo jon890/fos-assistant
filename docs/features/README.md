@@ -8,7 +8,7 @@
 | 영역 | 기능 수 |
 | --- | --- |
 | [대화](chat/README.md) | 17 |
-| [에이전트와 실행](agent/README.md) | 10 |
+| [에이전트와 실행](agent/README.md) | 11 |
 | [플러그인과 연결](connectors/README.md) | 16 |
 | [내 브라우저](browser/README.md) | 5 |
 | [기억](memory/README.md) | 2 |
