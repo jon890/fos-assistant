@@ -10,9 +10,9 @@ type Props = {
   onPrimary?: boolean;
 };
 
-/** 주색 면 위 단추다. 마우스를 올리면 한 단계 진한 주색 바탕이고, 막힌 단추는 흐린 같은 글자색이다 */
+/** 주색 면 위 단추다. 마우스를 올리면 한 단계 진한 주색 바탕이고, 초점 테두리는 주색 위에서 보이는 글자색, 막힌 단추는 흐린 같은 글자색이다 */
 const ON_PRIMARY_BUTTON =
-  "text-primary-foreground hover:bg-primary-strong hover:text-primary-foreground disabled:not-data-loading:text-primary-foreground/60";
+  "text-primary-foreground hover:bg-primary-strong hover:text-primary-foreground focus-visible:ring-primary-foreground/70 disabled:not-data-loading:text-primary-foreground/60";
 
 /** 같은 자리에 쌓인 메시지 버전을 앞뒤로 넘긴다. */
 export function VersionSwitcher({ slot, onChange, onPrimary = false }: Props) {

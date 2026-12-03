@@ -111,7 +111,8 @@ export function ConversationSession(props: ConversationSessionProps) {
     turns.length === 0 &&
     !sending &&
     outgoing === null;
-  useShellTitle(startScreen && !room ? null : (selectedAgent ?? null));
+  // 기본 대화의 휴대폰 위 막대는 에이전트 이름 대신 앱 이름과 비서 얼굴이다(warm-companion 스펙 REQ9, chat-service-connection 스펙 DECISION44).
+  useShellTitle(room || startScreen ? null : (selectedAgent ?? null));
   useShellChatPurpose(currentConversation?.purpose ?? null);
   const currentAgent = agentMissing
     ? undefined
