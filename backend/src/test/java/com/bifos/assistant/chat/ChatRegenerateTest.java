@@ -1,5 +1,10 @@
 package com.bifos.assistant.chat;
 
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
+import com.bifos.assistant.chat.turn.presentation.ChatDtos.MessageView;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -123,6 +128,12 @@ class ChatRegenerateTest {
     @Autowired
     HermesModelClient modelClient;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    MessageHistoryViews historyViews;
+
 
     private StubHermesRunsClient stub() {
         return (StubHermesRunsClient)hermes;
@@ -172,6 +183,33 @@ class ChatRegenerateTest {
         assertThat(stub().received().getLast().instructions())
             .contains("사용자가 바로 앞 질문에 대한 답을 다시 받기를 원한다. 앞의 답을 되풀이하지 말고 새로 답한다.\n\n오늘은 ");
         assertThat(events.getLast().type()).isEqualTo("done");
+    }
+
+
+    @Test
+    @DisplayName("대기 글 둘로 만든 질문의 답을 다시 만들면 같은 합친 글이 가고 질문의 경계는 그대로 이력에 남는다")
+    void regeneratingAnswerOfSplitQuestionResendsMergedTextAndKeepsParts() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturnInOrder(result("first", "첫 답"), result("second", "새 답"));
+        Long conversationId = chat.send(dad, null, "창가로\n\n2명", "dad").conversationId();
+        Long questionId = messages.findByConversationIdOrderByIdAsc(conversationId).getFirst().id();
+        SentParts parts = new SentParts(List.of(
+            new SentParts.Part(1L, 3, Instant.parse("2026-12-03T01:00:00Z")),
+            new SentParts.Part(2L, 2, Instant.parse("2026-12-03T01:00:05Z"))));
+        // 대기 줄로 연 turn 이 적는 칸을 그대로 적는다. 엔티티는 저장한 뒤 이 칸을 고치지 않는다.
+        jdbc.update("update chat_message set sent_parts = ? where id = ?", parts.encode(), questionId);
+
+        chat.regenerate(dad, conversationId, event -> {
+        });
+
+        String expected = artifactService.agentPreamble(
+            conversations.findById(conversationId).orElseThrow(), false) + "창가로\n\n2명";
+        assertThat(stub().received()).extracting(HermesRunCommand::input).containsExactly(expected, expected);
+        List<MessageView> views = historyViews.of(
+            dad, conversationId, chat.history(dad, conversationId, MessageCursor.ALL).messages());
+        assertThat(views).extracting(MessageView::role).containsExactly("USER", "ASSISTANT", "ASSISTANT");
+        assertThat(views.getFirst().parts()).as("질문 행의 경계").isEqualTo(parts.parts());
+        assertThat(views.get(1).parts()).isNull();
     }
 
 
