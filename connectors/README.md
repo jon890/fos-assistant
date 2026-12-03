@@ -32,10 +32,8 @@ connectors/<id>/
   CHANGELOG.md              버전마다 사용자가 읽는 바뀐 점. 아래 "버전과 바뀐 점" 이 꼴을 갖는다
   src/server.ts            TypeScript stdio MCP 서버
   dist/<id>-mcp.js          의존성까지 묶은 생성 실행 파일. Git 추적 제외
-  package.json, bun.lock    빌드와 시험의 의존성
+  package.json, bun.lock    빌드와 시험의 의존성. build 와 check:bundle 은 공용 스크립트를 부른다
   tsconfig.json             타입 검사 설정
-  scripts/build.ts          묶음 파일 빌드
-  scripts/check-bundle.ts   독립 빌드 두 번과 로컬 entry의 바이트 비교
   tests/<id>.test.ts        로컬 HTTP 대역으로 도는 검사
   skills/<이름>/SKILL.md    붙인 에이전트에 스킬로 설치된다
   agent-skills/<이름>/      assistant.json 의 agent_skills 가 가리키는 일반 에이전트용 스킬. 선택
@@ -45,6 +43,13 @@ connectors/<id>/
 ```
 
 `<id>` 는 `assistant.json` 의 `id`, `plugin.json` 의 `name`, 디렉터리 이름이 모두 같다.
+
+빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. `test/repo/connector-shared-build.test.ts` 가 복사본(`scripts/build.ts`, `scripts/check-bundle.ts`)을 막는다.
+
+```json
+"build": "bun run ../plugin-build.ts",
+"check:bundle": "bun run build && bun run ../plugin-check-bundle.ts"
+```
 
 `connectors/career/` 는 범용 플러그인이 아니라 서비스 전용 모듈이다. 설치 단위는 그 안의 `plugin/` 이고, 노트북 실행기 소스(`scripts/`)와 설정, 공개 자료를 함께 둔다. 까닭은 [플러그인 연결](../docs/features/connectors/connector/README.md) 의 「커리어 플러그인 이전 설계」 가 갖는다. 아래 「공통 검사」 와 바로 아래 플러그인을 도는 검사는 이 모듈을 뺀다.
 
@@ -151,7 +156,7 @@ Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `ove
 
 - TypeScript 로 쓰고 `@modelcontextprotocol/sdk` 와 `zod` 를 포함해 의존성을 한 JavaScript 파일로 묶는다. 생성 entry는 Git에 커밋하지 않는다. 실행할 때 패키지를 내려받지 않는다
 - `.mcp.json` 의 `command` 는 `bun`, 인자는 `${CLAUDE_PLUGIN_ROOT}/dist/<id>-mcp.js` 하나다. 실제 실행 파일은 운영 목록이 정한다. Python MCP 서버는 허용하지 않는다
-- 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. `connectors/<id>/scripts/build.ts` 는 `target: "bun"` 을 쓰고 `connectors/<id>/scripts/check-bundle.ts` 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
+- 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. 공용 [`plugin-build.ts`](plugin-build.ts) 는 `target: "bun"` 을 쓰고 [`plugin-check-bundle.ts`](plugin-check-bundle.ts) 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
 - 변경된 TypeScript 는 `node scripts/checks/quality.ts check` 와 `fix` 가 web 에 설치한 Prettier 로 검사하고 고친다. 토스증권의 생성 구간은 [생성기](tossinvest/scripts/generate-contract.ts)의 `--check` 로 재현성을 검사한다. 원문 fixture 와 minify 한 묶음 파일은 소스 포맷 대상이 아니다
 - 사용자 컴퓨터에서 한 번 돌리는 자격 증명 발급 스크립트는 Python 표준 라이브러리를 써도 된다. 서버 실행 의존성에는 포함하지 않는다
 - 외부 호출에는 제한 시간을 둔다. 대시보드가 확인 도구를 기다리는 시간은 10초, 승인한 호출을 기다리는 시간은 60초다
@@ -243,7 +248,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 | 기본 이미지 | `.tool-versions` 의 Bun 과 같은 태그의 `oven/bun:<버전>-alpine`, amd64와 arm64를 포함한 공식 이미지 index digest를 Dockerfile에 고정 |
 | 출력 | `/bundle/manifest.json`, `/bundle/hermes/connectors/<id>/`. `<id>`는 `assistant.json`의 `id`이고 커리어는 `fos-career`다. 묶음 안 자리는 저장소의 `connectors/` 와 달리 옮기기 전 자리 그대로다. 운영 배포가 이 자리를 읽으므로 `package.ts`의 `BUNDLE_DIR`로 따로 둔다 |
 | 실행 방식 | 최종 이미지는 `scratch`. `docker create`와 `docker cp`로 꺼내고 실행하지 않음. `/none`은 create를 위한 자리표시 명령 |
-| 재현성 | 같은 프로세스와 의존성에서 생성 파일마다 출력 디렉터리만 나눠 두 번 빌드하고 바이트가 같을 때만 출력. 생성 파일과 빌드 함수는 플러그인의 `<플러그인>/scripts/build.ts`가 내보내는 `distBuilds`가 정하고, 없으면 `buildBundle(outdir)`이 entry 하나를 만든다 |
+| 재현성 | 같은 프로세스와 의존성에서 생성 파일마다 출력 디렉터리만 나눠 두 번 빌드하고 바이트가 같을 때만 출력. 생성 파일과 빌드 함수는 플러그인에 `scripts/build.ts`가 있으면 그 파일이 내보내는 `distBuilds`(없으면 `buildBundle(outdir)` 하나)가 정한다. 파일이 없으면 공용 `plugin-build.ts`가 entry 하나를 만든다. 실행 파일이 둘인 커리어만 `scripts/build.ts`를 둔다 |
 | 파일 권한 | 소스 git mode `100644`는 `0644`, `100755`는 `0755`. git 없는 context는 실행 비트 유무로 같은 두 권한으로 정규화. 생성 entry는 추적 mode가 있으면 보존하고 없으면 `0644` |
 | 디렉터리 권한 | `0755`. symlink와 특수 파일, 추가 빈 디렉터리, setuid 등 다른 권한은 거절 |
 
