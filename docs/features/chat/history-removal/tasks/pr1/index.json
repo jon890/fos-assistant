@@ -1,0 +1,50 @@
+{
+  "name": "pr1",
+  "description": "살펴보기를 점검 자리(CHECK_RUN)에서 돌리고 결과를 기본 대화 요약 알림 줄로 남긴다",
+  "pr_scope": "설계 「PR 나눔」 의 PR1 행. CHECK_RUN 자리와 정리기, 겹친 시작 판정, 입력과 중복과 건너뛰기의 열쇠, 제안의 자리, 요약 알림 줄, 보고 후보, 에이전트 화면의 살펴보기 절, 지난 대화 목록에서 CHECK_RUN 빼기, 먼저 살펴보기 README 절.",
+  "deferred": [
+    {
+      "what": "PR2: 목록 API 와 지난 대화 화면, provider, 이어서 하기 후보 제거, 주소 넘기기, 목록 화면 링크, 보고 열기 API 제거, 예전 대화 정리 마이그레이션",
+      "why": "스펙 DECISION11 이 PR 둘로 나눴다",
+      "after": "PR1 이 운영에 배포됐다"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/chat/history-removal/spec.md",
+  "design": "docs/features/chat/history-removal/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ6",
+    "REQ7"
+  ],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6",
+        "REQ7"
+      ]
+    }
+  ]
+}
