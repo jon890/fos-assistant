@@ -18,6 +18,8 @@ class ConnectorHandoffRequestTest {
     private static final String SIG = "b335ba30659f0bc2396026c66f20ee5643e6fd7989e3a0fa8c7c601498befee3";
     /** 탭 없는 {@code human_browser} 의 확인 값이다. {@code hermes/tests/test_fos_ctx.py} 의 {@code HANDOFF_TABLESS_SIG} 와 같다. */
     private static final String TABLESS_SIG = "19ead4bb3f5a9ae30dd75e7abf896c9fed9db0f4ee6939f58ce5d3a4ff7105a1";
+    /** 탭 없는 {@code connection} 의 확인 값이다. {@code hermes/tests/test_fos_ctx.py} 의 {@code HANDOFF_CONNECTION_SIG} 와 같다. */
+    private static final String CONNECTION_SIG = "24b418da6b462c3ac87c879e3f27ec2833c81d4baafdc68b5c3705cfb742aafa";
 
 
     @Test
@@ -39,10 +41,14 @@ class ConnectorHandoffRequestTest {
         assertThat(HandoffNeed.fromWire("bot_check")).contains(HandoffNeed.BOT_CHECK);
         assertThat(HandoffNeed.fromWire("unexpected_page")).contains(HandoffNeed.UNEXPECTED_PAGE);
         assertThat(HandoffNeed.fromWire("human_browser")).contains(HandoffNeed.HUMAN_BROWSER);
+        assertThat(HandoffNeed.fromWire("connection")).contains(HandoffNeed.CONNECTION);
         assertThat(HandoffNeed.fromWire("BOT_CHECK")).isEmpty();
         assertThat(HandoffNeed.fromWire("payment")).isEmpty();
         assertThat(HandoffNeed.fromWire("tab_check")).isEmpty();
-        assertThat(HandoffNeed.values()).allSatisfy(need -> assertThat(need.title()).startsWith("「내 브라우저」"));
+        // 연결 카드는 「내 브라우저」 를 쓰지 않는다
+        assertThat(HandoffNeed.values()).filteredOn(need -> need != HandoffNeed.CONNECTION)
+            .allSatisfy(need -> assertThat(need.title()).startsWith("「내 브라우저」"));
+        assertThat(HandoffNeed.CONNECTION.title()).isNotBlank();
     }
 
 
@@ -61,12 +67,24 @@ class ConnectorHandoffRequestTest {
 
 
     @Test
-    @DisplayName("탭 없는 넘기기는 human_browser 만 받고, 탭 없는 서명으로 탭을 붙이면 거절한다")
+    @DisplayName("탭 없는 connection 은 빈 글로 서명을 확인하고 탭 없이 돌려준다")
+    void acceptsTablessConnection() {
+        ConnectorHandoffRequest request = ConnectorHandoffRequest.verify(connection(), KEY);
+
+        assertThat(request.need()).isEqualTo(HandoffNeed.CONNECTION);
+        assertThat(request.code()).isEqualTo("DEMO_CONNECTION_REQUIRED");
+        assertThat(request.tab()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("탭 없는 넘기기는 human_browser 와 connection 만 받고, 탭 없는 서명으로 탭을 붙이거나 connection 에 탭이 있으면 거절한다")
     void rejectsTablessOtherNeedsAndAddedTab() {
         ObjectNode login = body();
         login.remove("tab");
         ObjectNode addedTab = tabless().put("tab", "TAB1");
-        for (ObjectNode bad : new ObjectNode[] {login, addedTab}) {
+        ObjectNode connectionTab = connection().put("tab", "TAB1");
+        for (ObjectNode bad : new ObjectNode[] {login, addedTab, connectionTab}) {
             assertThatThrownBy(() -> ConnectorHandoffRequest.verify(bad, KEY)).isInstanceOf(ApiException.class);
         }
     }
@@ -112,6 +130,16 @@ class ConnectorHandoffRequestTest {
         body.put("code", "DEMO_BROWSER_IN_USE");
         body.put("need", "human_browser");
         body.put("sig", TABLESS_SIG);
+        return body;
+    }
+
+
+    private static ObjectNode connection() {
+        ObjectNode body = body();
+        body.remove("tab");
+        body.put("code", "DEMO_CONNECTION_REQUIRED");
+        body.put("need", "connection");
+        body.put("sig", CONNECTION_SIG);
         return body;
     }
 }

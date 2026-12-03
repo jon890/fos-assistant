@@ -14,7 +14,7 @@
       "after": "이 PR 머지"
     }
   ],
-  "status": "pending",
+  "status": "in_progress",
   "created_at": "2026-12-03",
   "spec": "docs/features/browser/in-chat-login/spec.md",
   "design": "docs/features/browser/in-chat-login/design.md",
@@ -23,7 +23,7 @@
     "REQ17"
   ],
   "total_phases": 4,
-  "current_phase": 1,
+  "current_phase": 2,
   "phases": [
     {
       "number": 1,

@@ -26,6 +26,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.application.dto.ConnectorFieldGuide;
 import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.VaultAccess;
@@ -320,6 +321,33 @@ class HttpHermesConnectorClientTest {
                 "demo",
                 1,
                 List.of()));
+        server.verify();
+    }
+
+
+    @DisplayName("칸의 만드는 방법을 읽고, https 가 아니거나 글이 비었거나 길면 그 칸의 방법만 버린다")
+    @Test
+    void readsFieldGuideAndDropsOnlyBrokenOne() {
+        String long201 = "가".repeat(201);
+        String catalog = """
+            [{"id":"demo-notes","title":"검사용 메모","description":"",
+              "fields":[
+                {"key":"a","env":"DEMO_A","label":"A","secret":true,
+                 "guide":{"url":"https://example.com/tokens/new","text":"읽기 권한만 고른다"}},
+                {"key":"b","env":"DEMO_B","label":"B","guide":{"url":"http://example.com/tokens","text":"글"}},
+                {"key":"c","env":"DEMO_C","label":"C","guide":{"url":"https://example.com/tokens","text":" "}},
+                {"key":"d","env":"DEMO_D","label":"D","guide":{"url":"https://example.com/tokens","text":"%s"}},
+                {"key":"e","env":"DEMO_E","label":"E","guide":"https://example.com/tokens"}],
+              "verify":{"tool":"list_scopes"},"mcp_server":"demo"}]
+            """.formatted(long201);
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(catalog, MediaType.APPLICATION_JSON));
+
+        List<ConnectorField> fields = client.readCatalog().getFirst().fields();
+
+        assertThat(fields).extracting(ConnectorField::key).containsExactly("a", "b", "c", "d", "e");
+        assertThat(fields.getFirst().guide()).isEqualTo(new ConnectorFieldGuide("https://example.com/tokens/new", "읽기 권한만 고른다"));
+        assertThat(fields.subList(1, 5)).allSatisfy(field -> assertThat(field.guide()).isNull());
         server.verify();
     }
 
