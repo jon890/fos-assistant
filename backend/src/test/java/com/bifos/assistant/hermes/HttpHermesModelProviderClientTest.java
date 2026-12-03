@@ -69,6 +69,27 @@ class HttpHermesModelProviderClientTest {
 
 
     @Test
+    @DisplayName("토큰 칸의 형식과 수명, 안내를 읽고, Java 정규식으로 읽히지 않으면 토큰 칸만 비운다")
+    void readsCredential() {
+        String withCredential = CLAUDE.replace("\"pluginSettings\":{}", "\"pluginSettings\":{},\"credential\":{"
+            + "\"env\":\"X_TOKEN\",\"pattern\":\"^sk-[a-z]{4,}$\",\"lifetimeDays\":365,\"noticeBeforeDays\":30,"
+            + "\"guide\":{\"howTo\":\"만드는 법\",\"notices\":[\"안내 하나\"]}}");
+        String badPattern = withCredential.replace("^sk-[a-z]{4,}$", "(?P<x>a)").replace("claude-subscription", "bad");
+        server.expect(requestTo(URL))
+            .andRespond(withSuccess("{\"providers\":[" + withCredential + "," + badPattern + "]}", MediaType.APPLICATION_JSON));
+
+        List<ModelProviderDeclaration> providers = client.listProviders();
+
+        assertThat(providers.get(0).credential())
+            .isEqualTo(new ModelProviderDeclaration.Credential("^sk-[a-z]{4,}$", 365, 30, "만드는 법", List.of("안내 하나")));
+        assertThat(providers.get(0).credential().accepts("sk-abcd")).isTrue();
+        assertThat(providers.get(0).credential().accepts("sk-ab")).isFalse();
+        assertThat(providers.get(1).id()).isEqualTo("bad");
+        assertThat(providers.get(1).credential()).isNull();
+    }
+
+
+    @Test
     @DisplayName("필수 칸이 빠진 선언은 버리고 나머지를 낸다")
     void dropsIncompleteDeclarations() {
         String broken = CLAUDE.replace("\"hermesProvider\":\"claude-subscription\",", "").replace("claude-subscription", "broken");

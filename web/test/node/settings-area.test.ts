@@ -10,7 +10,7 @@ test("설정 묶음에 지난 대화와 예약 작업, 기억이 들고 외부 �
   assert.deepEqual(
     SETTINGS_GROUPS.map((group) => [group.label, group.links.map((link) => link.href)]),
     [
-      ["비서", ["/agents"]],
+      ["비서", ["/agents", "/settings/ai-subscription"]],
       ["대화", ["/settings/history", "/tasks", "/memory"]],
       ["알림", ["/settings/notifications", "/settings/briefing"]],
       ["연결", ["/browser"]],
@@ -30,6 +30,16 @@ test("설정 화면만 설정 틀이며 실행 상세와 사용량 주소는 들
 test("데이터 보관 안내는 로그인했을 때만 설정 틀이다", () => {
   assert.equal(isSettingsArea("/privacy", true), true);
   assert.equal(isSettingsArea("/privacy", false), false);
+});
+
+test("「AI 구독」 줄은 목록이 있을 때만 그리는 조건부 줄이고 자기 주소를 고른다", () => {
+  const links = SETTINGS_GROUPS.flatMap((group) => group.links);
+  assert.deepEqual(
+    links.filter((link) => link.when !== undefined).map((link) => [link.href, link.when]),
+    [["/settings/ai-subscription", "aiSubscription"]],
+  );
+  assert.equal(isSettingsArea("/settings/ai-subscription", true), true);
+  assert.equal(selectedSettingsHref("/settings/ai-subscription"), "/settings/ai-subscription");
 });
 
 test("설정 첫 줄은 에이전트이며 실행 상세는 설정 줄을 고르지 않는다", () => {
