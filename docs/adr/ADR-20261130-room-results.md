@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-11-30
+- **개정(2026-12-03)**: 먼저 살펴보기가 남긴 답을 기본 대화에 옮긴 줄로 다시 적는 부분은 [ADR-20261203 / check-run-spot](ADR-20261203-check-run-spot.md) 이 바꾼다. 답 전문 대신 보고로 만든 요약 알림 줄 하나를 남기고, 점검 대화는 남지 않는다(아직 구현하지 않았다).
 - **decision-type**: `domain-policy`
 - **areas**: `chat`, `schedule`, `proactive`, `notification`
 - **현재 규칙의 원본**: [기본 대화 하나 설계](../features/chat/single-chat-ui/design.md) 의 「사람이 없을 때 생긴 결과의 자리」 와 「할 일과 알림의 새 자리」, 구현한 뒤에는 [`docs/features/proactive/schedule/README.md`](../features/proactive/schedule/README.md) 와 [`docs/features/proactive/proactive/README.md`](../features/proactive/proactive/README.md)
