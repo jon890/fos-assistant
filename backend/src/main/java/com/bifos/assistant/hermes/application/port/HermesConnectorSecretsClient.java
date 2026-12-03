@@ -83,4 +83,14 @@ public interface HermesConnectorSecretsClient {
      * @throws PurgeBlocked 대시보드가 409 로 답했다
      */
     List<Purged> purge(String vault, String connectorId, String valuesUrl, List<String> profiles, boolean oauthMoved);
+
+
+    /**
+     * 칸 있는 원격 플러그인 연결의 원격 바인딩을 Control Plane 중계 정의로 바꾸고 {@code .env} 사본과 남은 보관 파일을 지운다
+     * (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 값을 옮기고 대조한 뒤에만 부른다.
+     *
+     * @param relayUrls profile 마다의 중계 주소. 키가 {@code profiles} 와 같다
+     * @throws PurgeBlocked 대시보드가 409 로 답했다
+     */
+    List<Purged> purgeRemote(String vault, String connectorId, Map<String, String> relayUrls, List<String> profiles);
 }
