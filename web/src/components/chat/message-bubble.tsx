@@ -191,6 +191,7 @@ function MessageBubbleRow({
               <VersionSwitcher
                 slot={userVersion}
                 onChange={(index) => onVersionChange(userVersion.slotId, index)}
+                className="text-foreground-soft"
               />
             </div>
           ) : null}
