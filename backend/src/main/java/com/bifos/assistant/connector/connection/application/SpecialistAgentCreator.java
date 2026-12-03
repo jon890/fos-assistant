@@ -3,7 +3,6 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.PersonaService;
-import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.application.dto.PersonaSnapshot;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
@@ -67,7 +66,6 @@ public class SpecialistAgentCreator {
     private final ConnectorBindingRepository bindings;
     private final HermesConnectorClient connector;
     private final TransactionTemplate transactions;
-    private final PeopleProperties peopleProperties;
     /** 사용자와 플러그인마다 저절로 만들기를 한 줄로 세운다. Control Plane 한 대 전제다. */
     private final ConcurrentMap<String, ReentrantLock> autoLocks = new ConcurrentHashMap<>();
 
@@ -147,7 +145,7 @@ public class SpecialistAgentCreator {
 
     /** 운영 설정의 기본 도구다. 셸이 필요한 플러그인이면 셸 계열을 더한다. */
     private List<String> defaultToolsets(boolean needsShell) {
-        LinkedHashSet<String> names = new LinkedHashSet<>(peopleProperties.defaultToolsets());
+        LinkedHashSet<String> names = new LinkedHashSet<>(toolsets.configured());
         if (needsShell) {
             names.addAll(SHELL_TOOLSETS);
         }

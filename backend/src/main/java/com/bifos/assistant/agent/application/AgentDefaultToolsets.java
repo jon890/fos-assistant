@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.application.dto.PendingToolsetOutcome;
 import com.bifos.assistant.agent.application.dto.SandboxReapplyOutcome;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
+import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -41,6 +42,19 @@ public class AgentDefaultToolsets {
     private final ProfileSkillFiles skillFiles;
     private final AgentConnectorBindings connectorBindings;
     private final BackgroundTasks backgroundTasks;
+    private final PeopleProperties peopleProperties;
+
+
+    /** 운영 설정 {@code assistant.people.default-toolsets} 의 기본 도구다. */
+    public List<String> configured() {
+        return peopleProperties.defaultToolsets();
+    }
+
+
+    /** 운영 설정의 기본 도구를 {@link #applyAfterCommit} 으로 켠다. */
+    public void applyConfiguredAfterCommit(Agent agent) {
+        applyAfterCommit(agent, configured());
+    }
 
 
     /**

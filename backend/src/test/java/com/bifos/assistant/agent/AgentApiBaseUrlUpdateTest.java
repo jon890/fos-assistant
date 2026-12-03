@@ -83,7 +83,11 @@ class AgentApiBaseUrlUpdateTest {
         mock(AgentConnectorBindings.class),
         mock(AgentConnectorDetacher.class),
         new AgentDefaultToolsets(
-            hermesToolsets, mock(ProfileSkillFiles.class), mock(AgentConnectorBindings.class), mock(BackgroundTasks.class)),
+            hermesToolsets,
+            mock(ProfileSkillFiles.class),
+            mock(AgentConnectorBindings.class),
+            mock(BackgroundTasks.class),
+            mock(PeopleProperties.class)),
         mock(TransactionTemplate.class),
         Clock.systemUTC());
 
@@ -96,8 +100,7 @@ class AgentApiBaseUrlUpdateTest {
             mock(AgentConnectorBindings.class),
             new AgentRuntimeSetting(new AgentRuntimes(List.of())),
             mock(EvaluationUserService.class),
-            mock(AgentDefaultToolsets.class),
-            mock(PeopleProperties.class)),
+            mock(AgentDefaultToolsets.class)),
         currentUser,
         mock(AgentCapabilitiesReader.class));
 

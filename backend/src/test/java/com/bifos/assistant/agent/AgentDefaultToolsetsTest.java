@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
+import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -37,7 +38,8 @@ class AgentDefaultToolsetsTest {
     private final HermesToolsetClient toolsets = mock(HermesToolsetClient.class);
     private final ProfileSkillFiles skillFiles = mock(ProfileSkillFiles.class);
     private final AgentConnectorBindings connectorBindings = mock(AgentConnectorBindings.class);
-    private final AgentDefaultToolsets service = new AgentDefaultToolsets(toolsets, skillFiles, connectorBindings, mock(BackgroundTasks.class));
+    private final AgentDefaultToolsets service = new AgentDefaultToolsets(
+        toolsets, skillFiles, connectorBindings, mock(BackgroundTasks.class), new PeopleProperties(null, null, null));
     private final Agent agent = agent(AgentVisibility.PRIVATE);
 
 

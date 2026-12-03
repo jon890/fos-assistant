@@ -25,7 +25,6 @@ import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
-import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -58,8 +57,6 @@ class AgentAdminServiceTest {
     private final AgentRuntime acp = mock(AgentRuntime.class);
     private final EvaluationUserService evaluationUsers = mock(EvaluationUserService.class);
     private final AgentDefaultToolsets defaultToolsets = mock(AgentDefaultToolsets.class);
-    private final PeopleProperties peopleProperties =
-        new PeopleProperties(null, null, List.of("web", "terminal", "image_gen"));
 
     private AgentAdminService service;
 
@@ -91,7 +88,7 @@ class AgentAdminServiceTest {
         verify(agents).save(created);
         verify(endpointProbe).requireReachable(API_BASE_URL, "group-profile");
         verify(lifecycle).requireGroupSafe(API_BASE_URL, "group-profile");
-        verify(defaultToolsets).applyAfterCommit(created, List.of("web", "terminal", "image_gen"));
+        verify(defaultToolsets).applyConfiguredAfterCommit(created);
     }
 
 
@@ -300,7 +297,7 @@ class AgentAdminServiceTest {
     private AgentAdminService serviceWith(List<AgentRuntime> runtimes) {
         return new AgentAdminService(
             agents, users, lifecycle, endpointProbe, connectorBindings,
-            new AgentRuntimeSetting(new AgentRuntimes(runtimes)), evaluationUsers, defaultToolsets, peopleProperties);
+            new AgentRuntimeSetting(new AgentRuntimes(runtimes)), evaluationUsers, defaultToolsets);
     }
 
 

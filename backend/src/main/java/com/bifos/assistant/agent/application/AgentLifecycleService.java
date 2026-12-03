@@ -109,7 +109,7 @@ public class AgentLifecycleService {
         }
         String agentName = AgentIntroduction.requireName(name);
         Agent created = provisionAgent(user, new AgentIntroduction(agentName, null, null, null), visibility);
-        defaultToolsets.applyAfterCommit(created, peopleProperties.defaultToolsets());
+        defaultToolsets.applyConfiguredAfterCommit(created);
         return created;
     }
 

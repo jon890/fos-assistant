@@ -7,7 +7,6 @@ import com.bifos.assistant.agent.application.AgentEndpointProbe;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
-import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -37,7 +36,6 @@ public class AgentAdminService {
     private final AgentRuntimeSetting runtimeSetting;
     private final EvaluationUserService evaluationUsers;
     private final AgentDefaultToolsets defaultToolsets;
-    private final PeopleProperties peopleProperties;
 
 
     /**
@@ -65,7 +63,7 @@ public class AgentAdminService {
             command.visibility(),
             ownerId);
         Agent saved = agents.save(agent);
-        defaultToolsets.applyAfterCommit(saved, peopleProperties.defaultToolsets());
+        defaultToolsets.applyConfiguredAfterCommit(saved);
         return saved;
     }
 
