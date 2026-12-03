@@ -234,7 +234,7 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
         self.assertEqual(self.request(PREPARE, "POST", body)[0], 404)
         self.assertEqual(self.request("/api/connectors/%s/call" % base.DEMO, "POST", {"tool": "prepare_order", "values": {}})[0], 400)
 
-    def assert_stage(self, body, status, stage, code="-"):
+    def assert_stage(self, body, status, stage, code="-", recovery=None):
         # 기반 fixture 가 로그를 꺼 두므로 이 호출 동안만 켠다.
         logging.disable(logging.NOTSET)
         try:
@@ -248,7 +248,11 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
         if status == 200:
             self.assertIn("code=" + code, text)
             # Control Plane 이 로그에 남길 고정 코드만 응답에 싣는다. 플러그인 오류 문구와 값은 싣지 않는다.
-            self.assertEqual(answer, {"ok": False, "error": "unavailable", "stage": stage, "code": code})
+            # 복구 어휘는 준비 도구가 선언된 코드로 거절했고 그 코드가 어휘를 선언했을 때만 싣는다.
+            expected = {"ok": False, "error": "unavailable", "stage": stage, "code": code}
+            if recovery is not None:
+                expected["recovery"] = recovery
+            self.assertEqual(answer, expected)
         # 계좌, 인자, 플러그인 오류 문구, profile 의 값은 남기지 않는다.
         for value in ("000007", "demo_ok_0123456789", "거절", json.dumps(body["args"])):
             self.assertNotIn(value, text)
@@ -274,6 +278,17 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
         summary["account"] = "12"
         (self.connector_root / "prepare-case.json").write_text(json.dumps(dict(self.case, summaryJson=json.dumps(summary))))
         self.assert_stage(self.body(), 200, "prepare_result")
+        self.assertEqual(self.claims + self.trades, [])
+
+    def test_prepare_rejection_carries_declared_recovery(self):
+        # 복구 어휘를 선언한 코드를 더한다. 선언 해시가 바뀌므로 바인딩 guard 도 새 해시로 다시 쓴다.
+        self.rewrite("connector.json", lambda value: value["errors"].update(
+            DEMO_STALE={"category": "invalid_input", "recovery": "recheck"}))
+        self.manifest = self.plugin._connector_manifest(base.DEMO)
+        self.guard["manifestSha256"] = self.manifest["execution_guard_manifest_sha256"]
+        self.write_state()
+        (self.connector_root / "prepare-error.json").write_text(json.dumps({"code": "DEMO_STALE"}))
+        self.assert_stage(self.body(), 200, "prepare_tool", "DEMO_STALE", "recheck")
         self.assertEqual(self.claims + self.trades, [])
 
     def test_original_hash_strict_sdk_keys_and_types(self):

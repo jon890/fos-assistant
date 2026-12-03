@@ -1,11 +1,11 @@
-## ADR-20261113 / purchase-checkout: 구매는 사용자 상한 안에서 매번 승인한 주문서까지만 채우고, 금융 승인 틀에 위험도 `PURCHASE` 로 얹는다
+## ADR-20261113 / purchase-checkout: 구매는 사용자 상한 안에서 매번 승인한 주문서까지만 채우고, 금융 승인 흐름을 위험도 `PURCHASE` 로 함께 쓴다
 
 - **status**: `accepted`
 - Date: 2026-11-13
 - **decision-type**: `architecture`
 - **areas**: `security, operations`
 - **현재 규칙의 원본**: 스펙 [`docs/features/connectors/naver-shopping/spec.md`](../features/connectors/naver-shopping/spec.md)(사용자 확인 2026-11-10)의 DECISION8, DECISION9, DECISION10, 설계 [`design.md`](../features/connectors/naver-shopping/design.md) 의 「PR3 승인 카드와 주문서」, [플러그인 도구 정책](../features/connectors/connector-policy/README.md)
-- [ADR-20261010 / financial-execution-guard](ADR-20261010-financial-execution-guard.md) 와 [ADR-20261013 / financial-order-opening](ADR-20261013-financial-order-opening.md) 의 준비·승인·ticket·claim 틀을 그대로 쓴다. [ADR-20261015 / financial-user-limits](ADR-20261015-financial-user-limits.md) 의 사용자 상한과 같은 잠금 원칙이다. [ADR-20261110 / naver-shopping-connector](ADR-20261110-naver-shopping-connector.md) 의 「읽기 도구는 누르지 않는다」 에 예외 하나를 둔다
+- [ADR-20261010 / financial-execution-guard](ADR-20261010-financial-execution-guard.md) 와 [ADR-20261013 / financial-order-opening](ADR-20261013-financial-order-opening.md) 의 준비, 승인, ticket, claim의 공통 흐름을 그대로 쓴다. [ADR-20261015 / financial-user-limits](archive/ADR-20261015-financial-user-limits.md) 의 사용자 상한과 같은 잠금 원칙이다. [ADR-20261110 / naver-shopping-connector](ADR-20261110-naver-shopping-connector.md) 의 "읽기 도구는 누르지 않는다" 규칙에 예외를 둔다
 
 ### 결정
 

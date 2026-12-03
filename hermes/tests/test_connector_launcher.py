@@ -1,7 +1,7 @@
-"""로컬 플러그인 서버를 실행기로 띄우는 바인딩을 검사한다(hermes/plugins/dashboard-profile-api/README.md 의 「보관 파일 암호화와 실행기 설계」).
+"""로컬 플러그인 서버의 실행기 정의를 검사한다(docs/features/platform/user-secret-store/design.md 의 「실행기」).
 
-실행기는 실제 자식 프로세스로 띄운다. Hermes 처럼 몇 기본 env 에 서버 정의의 `env` 만 얹어 넘기고,
-실제 서버 대신 받은 env 를 파일로 내는 셸 스크립트를 둔다.
+실행기는 실제 자식 프로세스로 띄운다. Hermes 처럼 몇 기본 env 에 서버 정의의 `env` 만 얹어 넘긴다.
+보관 파일 정의는 PR2 부터 띄우지 않는다. 중계 동작은 `test_connector_launcher_relay.py` 가 본다.
 """
 
 import json
@@ -43,8 +43,8 @@ class ConnectorLauncherTest(encryption.VaultKeyTest):
         self.assertNotIn(str(self.root.parent), text)
         self.assertNotIn(encryption.encoded(encryption.NEW_KEY), text)
 
-    def test_installed_definition_starts_the_server_with_vault_values_only_in_its_env(self):
-        """설치한 정의대로 띄우면 실제 서버가 보관 파일 값을 받는다. 정의와 `.env` 에는 값이 없고 실행기 env 는 넘어가지 않는다."""
+    def test_installed_vault_definition_does_not_start_and_leaks_nothing(self):
+        """보관 파일 정의는 띄우지 않고 `vault_definition` 하나로 끝난다(PR2). 정의와 `.env` 에도 값이 없다."""
         definition = self.bound()
         config_text = (self.root / "alice/config.yaml").read_text(encoding="utf-8")
         self.assert_no_secret(self.env_text())
@@ -52,45 +52,21 @@ class ConnectorLauncherTest(encryption.VaultKeyTest):
         self.assertNotIn(encryption.encoded(encryption.NEW_KEY), config_text)
         self.assertEqual(definition["args"][0], "-I")
         out = self.env_dump_server()
-
-        # 활성 key id 는 정의에 없다. 실행기는 key 파일만으로 v2 를 푼다.
-        self.assertNotIn(encryption.ACTIVE_ENV, definition["env"])
         finished = self.run_definition(definition)
+        self.assertEqual((finished.returncode, finished.stderr), (78, "connector-launcher: vault_definition\n"))
+        self.assert_no_secret(finished.stderr + finished.stdout)
+        self.assertFalse(out.exists())
 
-        self.assertEqual(finished.returncode, 0, finished.stderr)
-        child = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines() if "=" in line)
-        self.assertEqual((child["DEMO_TOKEN"], child["DEMO_SCOPE"], child["DEMO_BASE"]), (DEMO_VALUE, "", DEMO_BASE))
-        self.assertEqual([name for name in child if name.startswith(LAUNCHER_PREFIX)], [])
-        self.assertEqual(child["PATH"].split(os.pathsep)[0], os.path.dirname(self.connector_command))
-
-    def test_launcher_failures_exit_without_values_or_paths(self):
-        """풀지 못하거나 다른 플러그인의 파일이거나 띄울 수 없으면 78 로 끝나고 stderr 에 이유 단어만 남는다."""
+    def test_relay_definition_failures_exit_without_values_or_paths(self):
+        """중계 정의의 인자가 틀리면 78 로 끝나고 stderr 에 이유 단어만 남는다."""
         definition = self.bound()
-        self.env_dump_server()
-        vault = self.hermes_root / "connector-vault" / "c1.json"
-        original = vault.read_bytes()
-
-        def failure(prepare, word, args=None, environ=None):
-            prepare()
-            finished = self.run_definition(definition if args is None else {**definition, "args": args}, environ)
-            vault.write_bytes(original)
-            self.assertEqual((finished.returncode, finished.stderr), (78, "connector-launcher: %s\n" % word), word)
-            self.assert_no_secret(finished.stderr + finished.stdout)
-
-        failure(vault.unlink, "vault_missing")
-        failure(lambda: shutil.copyfile(vault.parent / "c2.json", vault), "connector_mismatch")
-        failure(lambda: vault.write_text("{", encoding="utf-8"), "vault_unreadable")
-        # 다른 연결 이름으로 옮긴 v2 파일은 AAD 가 맞지 않아 풀리지 않는다.
-        failure(lambda: vault.write_bytes((vault.parent / "c2.json").read_bytes().replace(
-            OTHER.encode(), DEMO.encode())), "vault_unreadable")
-        key_text = self.key_file.read_text(encoding="utf-8")
-        failure(lambda: self.key_file.write_text("", encoding="utf-8"), "vault_unreadable")
-        self.key_file.write_text(key_text, encoding="utf-8")
+        relay = {**definition, "env": {**definition["env"],
+                                       "FOS_ASSISTANT_CONNECTOR_VALUES_URL": "http://127.0.0.1:9/internal/connector-values"}}
         args = definition["args"]
-        failure(lambda: None, "arguments", args=args[:args.index("--")])
-        failure(lambda: None, "arguments", args=[*args[:4], "token=BAD-NAME", *args[args.index("--"):]])
-        os.unlink(self.connector_command)
-        failure(lambda: None, "exec_failed")
+        for broken in (args[:args.index("--")], [*args[:4], "token=BAD-NAME", *args[args.index("--"):]]):
+            finished = self.run_definition({**relay, "args": broken})
+            self.assertEqual((finished.returncode, finished.stderr), (78, "connector-launcher: arguments\n"))
+            self.assert_no_secret(finished.stderr + finished.stdout)
 
     def test_definition_comparison_knows_launcher_and_legacy_definitions(self):
         """실행기 정의와 옛 정의를 모두 맞다고 보고, 경로나 칸이 바뀐 실행기 정의는 맞지 않다고 본다."""

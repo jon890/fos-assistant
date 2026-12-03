@@ -13,6 +13,8 @@ import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
 import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;
 import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Exported;
+import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.ExportedOAuth;
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.PurgeBlocked;
 import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Purged;
 import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Source;
@@ -159,14 +161,32 @@ class HttpHermesConnectorValuesTest {
             .andRespond(withSuccess("{\"ok\":true,\"profiles\":[{\"profile\":\"p1\",\"restart_required\":true}]}",
                 MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/api/connector-secrets/purge")).andRespond(withStatus(HttpStatus.CONFLICT));
+        server.expect(requestTo(BASE + "/api/connector-secrets/export"))
+            .andRespond(withSuccess("{\"source\":\"none\",\"oauth\":{\"provider\":\"github\",\"refresh_token\":\"" + SECRET
+                + "\",\"granted_scopes\":[\"repo\"]}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/api/connector-secrets/export"))
+            .andRespond(withSuccess("{\"source\":\"none\",\"oauth\":{\"provider\":\"github\",\"granted_scopes\":[]}}",
+                MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/api/connector-secrets/purge"))
+            .andExpect(content().json("{\"vault\":\"c1\",\"connector\":\"demo-notes\",\"values_url\":\"https://cp.example.test/v\","
+                + "\"profiles\":[],\"oauth_moved\":true}", true))
+            .andRespond(withSuccess("{\"ok\":true,\"profiles\":[]}", MediaType.APPLICATION_JSON));
 
         Exported exported = secrets.export("c1", DEMO, List.of("p1"));
         assertThat(exported.source()).isEqualTo(Source.VAULT);
         assertThat(exported.values()).isEqualTo(Map.of("token", SECRET));
         assertThat(exported.toString()).doesNotContain(SECRET);
         assertThat(secrets.export("c1", DEMO, List.of("p1"))).isEqualTo(new Exported(Source.UNREADABLE, null));
-        assertThat(secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of("p1"))).containsExactly(new Purged("p1", true));
-        assertThatThrownBy(() -> secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of("p1"))).isInstanceOf(PurgeBlocked.class);
+        assertThat(secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of("p1"), false)).containsExactly(new Purged("p1", true));
+        assertThatThrownBy(() -> secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of("p1"), false))
+            .isInstanceOf(PurgeBlocked.class);
+        // 단추 연결은 보관 파일이 없어도 OAuth 파일의 refresh token 을 준다. 모양이 틀리면 원문 없는 실패다.
+        Exported oauth = secrets.export("c1", DEMO, List.of());
+        assertThat(oauth.source()).isEqualTo(Source.NONE);
+        assertThat(oauth.oauth()).isEqualTo(new ExportedOAuth("github", SECRET, List.of("repo")));
+        assertThat(oauth.toString() + oauth.oauth()).doesNotContain(SECRET);
+        assertThatThrownBy(() -> secrets.export("c1", DEMO, List.of())).isInstanceOf(DashboardCallFailed.class);
+        assertThat(secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of(), true)).isEmpty();
         server.verify();
     }
 

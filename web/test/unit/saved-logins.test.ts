@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  providerMethod,
   savedLoginHistoryText,
   savedLoginStatusView,
   type SavedLoginItem,
@@ -17,6 +18,7 @@ function item(extra: Partial<SavedLoginItem>): SavedLoginItem {
     blocked: false,
     enabled: true,
     history: [],
+    method: null,
     ...extra,
   };
 }
@@ -57,4 +59,35 @@ test("기록 문구는 종류와 까닭, 횟수를 보이고 모르는 코드는
     }),
     "기록",
   );
+});
+
+test("로그인 방식의 기록은 방식 문구로, 단추를 못 찾은 다시 로그인은 그 까닭으로 보인다", () => {
+  const base = { day: "2026-12-03", lastAt: "2026-12-03T00:00:00Z" };
+  assert.equal(
+    savedLoginHistoryText({ ...base, kind: "SAVED", result: "method", count: 1 }),
+    "로그인 방식을 기억했어요",
+  );
+  assert.equal(
+    savedLoginHistoryText({ ...base, kind: "DELETED", result: "method", count: 2 }),
+    "로그인 방식을 지웠어요 2번",
+  );
+  assert.equal(
+    savedLoginHistoryText({ ...base, kind: "FAILED", result: "method_missing", count: 1 }),
+    "다시 로그인하지 못했어요(같은 로그인 단추를 찾지 못함)",
+  );
+});
+
+test("간편 로그인 방식만 화면의 방식 줄로 보이고 사이트 아이디 방식은 보이지 않는다", () => {
+  const kakao = {
+    kind: "PROVIDER" as const,
+    label: "카카오로 로그인",
+    name: "카카오",
+    options: [{ name: "카카오", label: "카카오로 로그인" }],
+  };
+  assert.deepEqual(providerMethod(item({ method: kakao })), kakao);
+  assert.equal(
+    providerMethod(item({ method: { kind: "SITE", label: null, name: null, options: [] } })),
+    null,
+  );
+  assert.equal(providerMethod(item({})), null);
 });

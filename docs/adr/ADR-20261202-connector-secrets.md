@@ -1,10 +1,11 @@
 ## ADR-20261202 / connector-secrets: 사용자 연결 값은 주인의 데이터 key 로 데이터베이스에 두고, 주인의 실행 중 도구 호출에만 내준다
 
 - **status**: `accepted`
+- **개정(2026-12-03)**: 연결 값을 내주기 전에 작업 기록 한 줄을 남기고, 남기지 못하면 내주지 않는다([ADR-20261203 / work-log](ADR-20261203-work-log.md), 아직 구현하지 않았다).
 - Date: 2026-12-02
 - **decision-type**: `architecture`
 - **areas**: `security, data`
-- **현재 규칙의 원본**: [`docs/code-architecture.md`](../code-architecture.md) 의 "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음", 설계 [`user-secret-store/design.md`](../features/platform/user-secret-store/design.md) 의 "값 보관", "값 표식", "실행기", "PR2 단추 연결". 아직 구현하지 않았다
+- **현재 규칙의 원본**: [`docs/code-architecture.md`](../code-architecture.md) 의 "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음", 설계 [`user-secret-store/design.md`](../features/platform/user-secret-store/design.md) 의 "값 보관", "값 표식", "실행기", "PR2 단추 연결". PR3 의 원격 중계와 원격 사본 지우기는 아직 구현하지 않았다
 - 스펙 [`user-secret-store/spec.md`](../features/platform/user-secret-store/spec.md) 의 DECISION1, DECISION2, DECISION8, DECISION12, DECISION13, DECISION17, DECISION23 과 설계 DECISION1, DECISION2, DECISION4, DECISION9, DECISION10, DECISION11 을 옮긴다.
 
 ### 결정

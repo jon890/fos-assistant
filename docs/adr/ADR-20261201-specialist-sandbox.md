@@ -1,6 +1,7 @@
-## ADR-20261201 / specialist-sandbox: 셸 실행 공간을 선언한 플러그인의 전문 에이전트는 정책이 받을 때 셸·파일·코드 실행을 켜고 만든다
+## ADR-20261201 / specialist-sandbox: 셸 실행 공간을 선언한 플러그인의 전문 에이전트는 정책이 받을 때 셸, 파일, 코드 실행을 켜고 만든다
 
 - **status**: `accepted`
+- **개정(2026-12-03)**: 전문 에이전트의 예외가 모든 에이전트의 기본 켜기에 흡수된다([ADR-20261203 / open-tool-tiers](ADR-20261203-open-tool-tiers.md), 아직 구현하지 않았다).
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `security`, `connector`

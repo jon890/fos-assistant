@@ -24,8 +24,10 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -95,6 +97,7 @@ class ProviderLoginsTest {
     private ProviderLogins providers;
     private BrowserLogins logins;
     private LoginApprovals approvals;
+    private BrowserRelogin relogin;
 
 
     /** 탭 하나의 화면이다. 칸 종류와 간편 로그인 단추 글이다. */
@@ -145,6 +148,8 @@ class ProviderLoginsTest {
         });
         providers = new ProviderLogins(logins, driver, steps, cards, Clock.systemUTC());
         approvals = new LoginApprovals(logins, screen, driver, fill, steps, cards, Clock.systemUTC());
+        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, new ReloginGate(), logins, fill,
+            new ProviderRelogin(driver, screen, sites, steps, logins, fill, saved, Clock.systemUTC()), Clock.systemUTC());
         when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenAnswer(call -> {
             savedSites.add(call.getArgument(1) + "@" + call.getArgument(2));
             ((LoginCredentials)call.getArgument(3)).wipe();
@@ -297,7 +302,7 @@ class ProviderLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(state.options()).extracting(LoginCardState.Option::name).containsExactly("모모", "Zeta");
 
-        when(saved.ownValues(OWNER, "example.com")).thenReturn(true);
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
         assertThat(logins.view(OWNER, KEY, "STUCK").options()).isEmpty();
     }
 
@@ -355,7 +360,7 @@ class ProviderLoginsTest {
     @DisplayName("계정 사이트 저장값은 그 줄의 로그인 호스트일 때만 넣고 계정 줄에 시도와 사용을 남긴다. 막음 기록은 남기지 않는다")
     void savedAccountValuesFillOnlyTheirHost() {
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0)));
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
         when(saved.open(OWNER, "momo-id.net")).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
             SECRET.getBytes(StandardCharsets.UTF_8))));
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
@@ -380,7 +385,7 @@ class ProviderLoginsTest {
     @DisplayName("계정 로그인 호스트가 저장값의 호스트가 아니면 넣지 않고 카드가 칸을 보이며 막음 기록과 시도를 남기지 않는다")
     void otherHostIsNotFilled() {
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("login.momo-id.net", 0)));
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("login.momo-id.net", 0, null)));
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
 
         LoginCardState state = providers.method(OWNER, KEY, "STUCK", LABEL);
@@ -397,7 +402,7 @@ class ProviderLoginsTest {
     @DisplayName("계정 사이트 줄의 시도가 상한이면 넣지 않고 그 줄에 상한 기록만 남긴다")
     void accountRowRateLimit() {
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 3)));
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 3, null)));
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
 
         LoginCardState state = providers.method(OWNER, KEY, "STUCK", LABEL);
@@ -511,7 +516,7 @@ class ProviderLoginsTest {
     @DisplayName("계정 로그인 탭의 앱 승인 카드에서 다시 요청하면 팝업을 닫고 로그인 화면을 다시 열어 같은 글의 단추를 다시 누르며 시도로 세지 않는다")
     void retryPressesSameProviderAgain() {
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("login.momo-id.net", 0)));
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("login.momo-id.net", 0, null)));
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         providers.method(OWNER, KEY, "STUCK", LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
@@ -614,6 +619,8 @@ class ProviderLoginsTest {
 
         assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("example.com@login.shop.example.com");
+        // 같은 사이트 팝업은 간편 로그인이 아니라 방식을 기록하지 않는다
+        verify(saved, never()).rememberProvider(anyLong(), anyString(), anyString(), any());
     }
 
 
@@ -687,5 +694,205 @@ class ProviderLoginsTest {
         assertThat(cdp.closed).contains("LATE1");
         assertThat(loginHold.held(OWNER)).isFalse();
         assertThat(loginHold.guarded(OWNER)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인이 끝나면 사이트 줄에 고른 단추와 화면에 있던 단추들을 방식으로 기록한다")
+    void finishedProviderLoginRemembersMethod() {
+        onProviderPress = () -> {
+            documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
+            loginTabReturns();
+        };
+
+        assertThat(providers.method(OWNER, KEY, "STUCK", LABEL).step()).isEqualTo(LoginStep.DONE);
+
+        verify(saved).rememberProvider(OWNER, "example.com", "www.shop.example.com",
+            LoginMethod.provider(LABEL, "모모", List.of(new LoginMethod.Option("모모", LABEL), new LoginMethod.Option("Zeta", "Continue with Zeta"))));
+    }
+
+
+    @Test
+    @DisplayName("방식을 기억한 사이트의 카드는 단추를 읽지 않고 선택지 없이 그 방식을 돌려주고, 사이트 아이디 방식이면 둘 다 없다")
+    void rememberedMethodCard() {
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of())));
+
+        LoginCardState state = logins.view(OWNER, KEY, "STUCK");
+
+        assertThat(state.method()).isEqualTo(new LoginCardState.Option("모모", LABEL));
+        assertThat(state.options()).isEmpty();
+        assertThat(state.fields()).containsExactly("username", "password");
+        assertThat(cdp.sent("Runtime.evaluate")).noneMatch(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"providers\""));
+
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
+        LoginCardState site = logins.view(OWNER, KEY, "STUCK");
+        assertThat(site.method()).isNull();
+        assertThat(site.options()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기억한 글의 단추가 화면에 없으면 누르지 않고 선택지를 다시 보이고, 뒤이은 카드 읽기도 기억한 방식 대신 선택지를 보인다")
+    void rememberedButtonMissingShowsOptionsAgain() {
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider("없는로 로그인", "없는", List.of())));
+        assertThat(logins.view(OWNER, KEY, "STUCK").method()).isNotNull();
+
+        LoginCardState missing = providers.method(OWNER, KEY, "STUCK", "없는로 로그인");
+
+        assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
+        assertThat(missing.method()).isNull();
+        assertThat(missing.options()).extracting(LoginCardState.Option::label).containsExactly(LABEL, "Continue with Zeta");
+        LoginCardState later = logins.view(OWNER, KEY, "STUCK");
+        assertThat(later.method()).isNull();
+        assertThat(later.options()).extracting(LoginCardState.Option::label).containsExactly(LABEL, "Continue with Zeta");
+    }
+
+
+    @Test
+    @DisplayName("끊긴 로그인은 기억한 방식과 같은 글의 단추를 눌러 계정 쪽 세션으로 돌아오면 사이트 줄에 사용을 남기고 탭을 닫는다")
+    void reloginPressesRememberedButton() {
+        remembered(LABEL);
+        onProviderPress = () -> {
+            documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
+            loginTabReturns();
+        };
+
+        Relogin result = relogin.attempt(OWNER, "STUCK", 41L);
+
+        assertThat(result.done()).isTrue();
+        assertThat(result.tab()).isNull();
+        assertThat(providerPresses()).isEqualTo(1);
+        verify(saved).markAttempt(OWNER, "example.com");
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
+        verify(saved, never()).open(anyLong(), anyString());
+        assertThat(cdp.closed).contains(LOGIN_TAB);
+        assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("멈춘 화면에 기억한 글의 단추가 없으면 누르지 않고 시도로 세지 않으며 method_missing 을 남긴다")
+    void reloginWithoutSameButtonDoesNotPress() {
+        remembered("없는로 로그인");
+
+        Relogin result = relogin.attempt(OWNER, "STUCK", 42L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(result.reason()).isEqualTo(SavedLoginReason.METHOD_MISSING);
+        assertThat(result.tab()).isNull();
+        assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+        assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("기억한 방식으로 누른 뒤 계정 로그인 칸에서 멈추면 카드가 로그인 탭과 계정 팝업을 함께 이어받고, 닫으면 둘 다 닫는다")
+    void reloginHandsAccountPopupToCard() {
+        remembered(LABEL);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        Relogin result = relogin.attempt(OWNER, "STUCK", 43L);
+
+        assertThat(result.reason()).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+        logins.adopt(KEY, OWNER, result);
+        LoginCardState card = logins.view(OWNER, KEY, "STUCK");
+        assertThat(card.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "모모"));
+        assertThat(card.tab()).isEqualTo(POPUP);
+        assertThat(card.fields()).containsExactly("username", "password");
+
+        logins.end(KEY, false);
+
+        assertThat(cdp.closed).contains(POPUP, LOGIN_TAB);
+        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("카드가 이어받지 않는 다시 로그인 결과를 버리면 계정 팝업도 함께 닫는다")
+    void discardedReloginClosesAccountPopup() {
+        remembered(LABEL);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        relogin.discard(OWNER, relogin.attempt(OWNER, "STUCK", 44L));
+
+        assertThat(cdp.closed).contains(POPUP, LOGIN_TAB);
+        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("기억한 방식으로 누른 계정 로그인 칸에 카카오 줄 저장값을 넣어 끝나면 시도는 두 줄에 세고 결과는 계정 줄과 사이트 줄 사용으로 남는다")
+    void reloginFillsAccountValues() {
+        remembered(LABEL);
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
+        when(saved.open(OWNER, "momo-id.net")).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+            SECRET.getBytes(StandardCharsets.UTF_8))));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+
+        Relogin result = relogin.attempt(OWNER, "STUCK", 45L);
+
+        assertThat(result.done()).isTrue();
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+        verify(saved).markAttempt(OWNER, "example.com");
+        verify(saved).markAttempt(OWNER, "momo-id.net");
+        verify(saved).record(OWNER, "momo-id.net", SavedLoginEvent.USED, null);
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
+        verify(saved, never()).open(OWNER, "example.com");
+        assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("기억한 방식의 다시 로그인도 사이트 줄의 시도 상한(1시간 3번)에 이르면 누르지 않고 상한 기록만 남긴다")
+    void reloginByMethodRespectsRateLimit() {
+        when(saved.available()).thenReturn(true);
+        when(saved.target(OWNER, "example.com")).thenReturn(Optional.of(new SavedLoginTarget("www.shop.example.com", 3,
+            LoginMethod.provider(LABEL, "모모", List.of()))));
+
+        Relogin result = relogin.attempt(OWNER, "STUCK", 46L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(result.tab()).isNull();
+        assertThat(providerPresses()).isZero();
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+    }
+
+
+    @Test
+    @DisplayName("기억한 방식으로 다시 요청했는데 다시 연 화면에 같은 글의 단추가 없으면 기억한 방식 대신 선택지를 보인다")
+    void retryWithoutSameButtonShowsOptions() {
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of())));
+        when(saved.available()).thenReturn(true);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        assertThat(logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(logins.view(OWNER, KEY, "STUCK").approval()).isNotNull();
+        // 다시 연 로그인 화면에는 그 단추가 사라지고 다른 단추만 남는다
+        pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of("Continue with Zeta")));
+
+        LoginCardState again = approvals.retry(OWNER, KEY, "STUCK");
+
+        assertThat(again.method()).isNull();
+        assertThat(again.options()).extracting(LoginCardState.Option::label).containsExactly("Continue with Zeta");
+    }
+
+
+    /** 사이트 줄에 그 글의 간편 로그인 방식만 기억해 둔다. */
+    private void remembered(String label) {
+        when(saved.available()).thenReturn(true);
+        when(saved.target(OWNER, "example.com")).thenReturn(Optional.of(new SavedLoginTarget("www.shop.example.com", 0,
+            LoginMethod.provider(label, label.split("로 ")[0], List.of()))));
     }
 }

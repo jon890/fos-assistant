@@ -4,7 +4,6 @@ import contextlib
 import json
 import logging
 import os
-import sys
 from unittest import mock
 
 from dashboard_profile_api_support import (DEMO, DEMO_VALUE, OTHER, OTHER_VALUE, REMOTE, REMOTE_URL, REMOTE_VALUE,
@@ -60,45 +59,27 @@ class ConnectorBindingMigrationTest(support.ProfileApiRouteTest):
             logging.getLogger().setLevel(previous)
             logging.disable(logging.CRITICAL)
 
-    def test_legacy_binding_moves_to_the_launcher_and_its_copies_are_removed(self):
-        """풀 수 있는 옛 바인딩은 실행기 정의가 되고 `.env` 사본이 지워진다. 풀지 못한 것과 원격은 그대로이고, 다시 돌리면 바뀌는 것이 없다."""
+    def test_legacy_binding_is_left_for_the_control_plane_migration(self):
+        """옛 `${이름}` 바인딩은 보관 파일 정의로 바꾸지 않고 사본과 함께 남긴다(PR2). 원격은 그대로이고, 다시 돌려도 바뀌는 것이 없다."""
         self.make_legacy(DEMO, ["DEMO_TOKEN=" + DEMO_VALUE, "OPERATOR_NOTE=keep"])
         self.make_legacy(OTHER, ["OTHER_TOKEN=" + OTHER_VALUE, "OTHER_SCOPE=a"])
-        # 다른 연결 이름에서 복사한 v1 파일처럼 그 플러그인의 파일이 아니면 풀지 못한 것과 같이 남긴다.
-        (self.hermes_root / "connector-vault/c2.json").write_text(json.dumps(
-            {"v": 1, "connector": DEMO, "values": {"token": DEMO_VALUE}}), encoding="utf-8")
-        other_before = self.alice_config()["mcp_servers"]["other"]
+        before = self.tree("alice")
 
         with self.logs() as logs:
             counts = self.plugin._migrate_bindings()
 
-        self.assertEqual(counts, {"moved": 1, "kept": 0, "left": 1, "remote": 1, "unreadable": 0})
-        config = self.alice_config()
-        self.assertEqual(config["mcp_servers"]["demo"]["args"][0], "-I")
-        record = json.loads(self.state_path.read_text(encoding="utf-8"))
-        self.assertEqual(record[DEMO]["server"], config["mcp_servers"]["demo"])
-        self.assertEqual(config["mcp_servers"]["other"], other_before)
-        self.assertEqual(record[OTHER]["server"], other_before)
-        self.assertEqual(self.env_text().splitlines(),
-                         ["REMOTE_TOKEN=" + REMOTE_VALUE, "OPERATOR_NOTE=keep", "OTHER_TOKEN=" + OTHER_VALUE,
-                          "OTHER_SCOPE=a"])
-        self.assertEqual(self.launched()[1]["env"]["DEMO_TOKEN"], DEMO_VALUE)
-        connectors = {item["plugin"]: item for item in self.status_of()["connectors"]}
-        self.assertIs(connectors[DEMO]["configured"], True)
-        self.assertIn("mcp__demo__list_scopes", self.tool_map()["servers"]["demo"]["tools"])
+        self.assertEqual(counts, {"moved": 0, "kept": 0, "left": 2, "remote": 1, "unreadable": 0})
+        self.assertEqual(self.tree("alice"), before)
         text = "\n".join(logs)
-        self.assertIn("실행기로 옮김 1, 그대로 둔 실행기 바인딩 0, 남은 사본 1, 원격 1", text)
-        self.assertIn("%s 1" % OTHER, text)
-        self.assertIn("gateway 재시작이 필요하다", text)
+        self.assertIn("실행기로 옮김 0, 그대로 둔 실행기 바인딩 0, 남은 사본 2, 원격 1", text)
+        self.assertNotIn("gateway 재시작이 필요하다", text)
         for secret in (DEMO_VALUE, OTHER_VALUE, REMOTE_VALUE, "alice", str(self.root)):
             self.assertNotIn(secret, text)
-
-        before = self.tree("alice")
-        self.assertEqual(self.plugin._migrate_bindings(), {"moved": 0, "kept": 1, "left": 1, "remote": 1, "unreadable": 0})
+        self.assertEqual(self.plugin._migrate_bindings(), counts)
         self.assertEqual(self.tree("alice"), before)
 
-    def test_stale_launcher_definition_is_rewritten_and_operator_definition_is_left(self):
-        """경로가 바뀐 실행기 정의는 지금 경로로 다시 쓰고, 운영자가 바꾼 정의는 손대지 않는다."""
+    def test_stale_vault_definition_and_operator_definition_are_left(self):
+        """경로가 바뀐 보관 파일 정의는 다시 쓰지 않고(PR2), 운영자가 바꾼 정의도 손대지 않는다."""
         state = json.loads(self.state_path.read_text(encoding="utf-8"))
         stale = {**state[DEMO]["server"], "command": "/old/image/python"}
         state[DEMO]["server"] = stale
@@ -115,11 +96,9 @@ class ConnectorBindingMigrationTest(support.ProfileApiRouteTest):
 
         counts = self.plugin._migrate_bindings()
 
-        self.assertEqual(counts, {"moved": 1, "kept": 0, "left": 1, "remote": 1, "unreadable": 0})
-        self.assertEqual(self.alice_config()["mcp_servers"]["demo"]["command"], sys.executable)
-        self.assertEqual(json.loads(self.state_path.read_text(encoding="utf-8"))[DEMO]["server"],
-                         self.alice_config()["mcp_servers"]["demo"])
-        self.assertIs({item["plugin"]: item for item in self.status_of()["connectors"]}[DEMO]["configured"], True)
+        self.assertEqual(counts, {"moved": 0, "kept": 0, "left": 2, "remote": 1, "unreadable": 0})
+        self.assertEqual(self.alice_config()["mcp_servers"]["demo"], stale)
+        self.assertEqual(json.loads(self.state_path.read_text(encoding="utf-8"))[DEMO]["server"], stale)
         self.assertEqual(self.alice_config()["mcp_servers"]["other"], operator_definition)
         self.assertIn("OTHER_TOKEN=" + OTHER_VALUE, self.env_text().splitlines())
 
