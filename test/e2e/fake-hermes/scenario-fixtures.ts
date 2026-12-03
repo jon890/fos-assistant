@@ -487,6 +487,25 @@ export function withoutDelegationTargets(instructions: string): string {
   return before && after ? `${before}\n\n${after}` : before + after;
 }
 
+/** Control Plane `AssistantNameInstructions.HEADER` 와 같은 글이다. 이름을 지은 기본 비서의 turn 끝에 붙는다(agent-avatar spec REQ3). */
+export const ASSISTANT_NAME_HEADER = "# 너의 이름";
+
+/**
+ * 비서 이름 구역(머리와 그 아래 두 줄)을 뺀다. 테스트 사용자의 기본 비서는 이름이 profile 이름이라 지은 이름으로 취급되고, 답에 지시를 되돌려 넣는 검사가
+ * 이 구역 때문에 흔들리지 않게 한다.
+ */
+export function withoutAssistantName(instructions: string): string {
+  const start = instructions.indexOf(ASSISTANT_NAME_HEADER);
+  if (start < 0) return instructions;
+  let end = start;
+  for (let line = 0; line < 3 && end >= 0; line++) {
+    end = instructions.indexOf("\n", end + 1);
+  }
+  const before = instructions.slice(0, start).replace(/\n+$/, "");
+  const after = end < 0 ? "" : instructions.slice(end).replace(/^\n+/, "");
+  return before && after ? `${before}\n\n${after}` : before + after;
+}
+
 /**
  * 입력의 마지막 단락이다. 기본 대화의 turn 은 앞에 맥락 단락(대화방 요약 알림 줄, 이어 받은 결과 등)이 붙을 수 있어, 검사 글은 마지막 단락으로 알아본다.
  */

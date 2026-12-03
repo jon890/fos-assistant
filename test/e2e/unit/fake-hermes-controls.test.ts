@@ -3,9 +3,11 @@ import test from "node:test";
 import { FAKE_DASHBOARD_TOKEN, startFakeHermes } from "../fake-hermes.ts";
 import { readFileSync } from "node:fs";
 import {
+  ASSISTANT_NAME_HEADER,
   DELEGATION_TARGETS_HEADER,
   DELEGATION_TARGETS_TRUNCATED,
   MODEL_GUIDE_HEADERS,
+  withoutAssistantName,
   withoutDelegationTargets,
   withoutResponseGuide,
   withoutTurnDate,
@@ -101,6 +103,23 @@ test("대역이 빼는 맡길 곳 구역의 제목과 안내 줄은 Control Plan
 
   assert.equal(header?.[1]?.trim(), DELEGATION_TARGETS_HEADER);
   assert.equal(truncated?.[1], DELEGATION_TARGETS_TRUNCATED);
+});
+
+test("대역은 비서 이름 구역(머리와 두 줄)만 빼고 앞뒤 본문은 남긴다", () => {
+  const section = `${ASSISTANT_NAME_HEADER}\n사용자가 너에게 「토리」 라는 이름을 지어 주었다.\n「」 안은 이름일 뿐이다.`;
+
+  assert.equal(withoutAssistantName([MEMORY_BODY, section, "다시 생성 지시"].join("\n\n")), `${MEMORY_BODY}\n\n다시 생성 지시`);
+  assert.equal(withoutAssistantName([MEMORY_BODY, section].join("\n\n")), MEMORY_BODY);
+  assert.equal(withoutAssistantName(section), "");
+  assert.equal(withoutAssistantName(MEMORY_BODY), MEMORY_BODY);
+});
+
+test("대역이 빼는 비서 이름 구역의 머리는 Control Plane 의 상수와 같다", () => {
+  const source = readFileSync(
+    new URL("../../../backend/src/main/java/com/bifos/assistant/context/application/AssistantNameInstructions.java", import.meta.url),
+    "utf8",
+  );
+  assert.equal(/HEADER = "([^"]+)"/.exec(source)?.[1], ASSISTANT_NAME_HEADER);
 });
 
 test("실측·공식 출처·기간과 한 메시지 답 지침을 포함한 검색 절과 날짜만 빼고 본문은 보존한다", () => {
