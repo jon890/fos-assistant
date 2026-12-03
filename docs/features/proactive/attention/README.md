@@ -14,7 +14,7 @@ covers: `backend/src/main/java/com/bifos/assistant/attention/`, `backend/src/mai
 - 항목마다 왜 보였는지를 정해진 문구로 보인다. 모델이 쓴 글로 이유를 만들지 않는다
 - 사용자는 항목을 숨기거나 미룬다. 제어는 원래 기록을 바꾸지 않는다
 - **할 일**은 에이전트가 제안하고 사람이 받아들인 것만 챙긴다. 무엇과 다른지와 결정은 [ADR-073](../../../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md) 에 있다. 예외로 사용자가 직접 시킨 할 일은 바로 챙긴다(아래 「할 일」, [ADR-20261120 / agent-service-writes](../../../../backend/docs/adr/ADR-20261120-agent-service-writes.md))
-- **알림**은 `notification` 표의 줄이고 사용자 단위 SSE 로 어느 화면에든 온다. 근거와 서버 한 대 전제는 [ADR-070](../../../adr/ADR-070-알림은-control-plane-의-notification-표가-원장이고-웹은-사용자-단위-SSE-로-받는다.md) 이 갖는다. 대화 안에 끼우는 안내 줄(`SYSTEM` 메시지)은 「알림 줄」 이라 부르고 둘을 섞지 않는다
+- **알림**은 `notification` 표의 줄이고 사용자 단위 SSE 로 어느 화면에든 온다. 근거와 서버 한 대 전제는 [ADR-070](../../../adr/ADR-070-알림은-control-plane-의-notification-테이블이-원장이고-웹은-사용자-단위-sse-로-받는다.md) 이 갖는다. 대화 안에 끼우는 안내 줄(`SYSTEM` 메시지)은 "알림 줄" 이라 부르고 둘을 섞지 않는다
 - 충족은 아래 「지표(먼저 알리기와 지금 화면의 판정)」 로 관측한다
 
 ### 주소와 화면
@@ -142,7 +142,7 @@ sequenceDiagram
 | `trigger` | 카드 | 원래 기록 | 후보 조건 | `NOW` 조건 | 해결된 상태 | `stateKey` 의 재료 | 확신도 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `EXECUTION_FAILED` | `failures` | 사용자가 보낸 대화 turn 의 루트 실행. 자동 turn 의 실패는 `DELIVERY_FAILED` 가 맡는다 | `FAILED` 이고 `finished_at` 이 `failure-window` 안 | 늘 | 같은 대화에 그 뒤 `SUCCEEDED` 루트 실행이 있다. 대화를 지웠다 | 그 대화의 마지막 실패 실행 번호 | `CONTROL_PLANE` |
-| `DELIVERY_FAILED` | `failures` | 결과 전달 묶음 `result_delivery`([ADR-075](../../../adr/ADR-075-결과-전달은-묶음과-시도로-남기고-사용자가-저장된-결과만-다시-전달한다.md)) | `FAILED` 이고 `updated_at` 이 `failure-window` 안. `DELIVERING` 은 시도가 도는 중이라 후보가 아니다 | 늘 | `DELIVERED`, `STOPPED`. 대화를 지웠다 | 묶음 번호와 `attempt_count`. 실패한 turn 과 합치면 그 실행 번호도 함께 | `CONTROL_PLANE` |
+| `DELIVERY_FAILED` | `failures` | 결과 전달 묶음 `result_delivery`([ADR-075](../../../adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md)) | `FAILED` 이고 `updated_at` 이 `failure-window` 안. `DELIVERING` 은 시도가 도는 중이라 후보가 아니다 | 늘 | `DELIVERED`, `STOPPED`. 대화를 지웠다 | 묶음 번호와 `attempt_count`. 실패한 turn 과 합치면 그 실행 번호도 함께 | `CONTROL_PLANE` |
 | `APPROVAL_PENDING` | `needs_me` | `connector_action` | `PENDING` 이고 `expires_at` 전. 요청자의 지우지 않은 대화에 속한다 | 늘 | 승인, 거절, 만료 | `status` | `CONTROL_PLANE` |
 | `MEMORY_PROPOSED` | `needs_me` | 주인의 `USER` Memory | `PROPOSED` | 아니다 | 받아들임, 거절 | `revision` | `MODEL_INFERRED` |
 | `MEMORY_SUPERSEDE_PROPOSED` | 없음 | 대체 제안 기능을 지워([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md)) 후보를 내지 않는다. 이미 저장된 사건을 읽으려고 이름만 남긴다 | 없음 | 없음 | 없음 | 없음 | 없음 |
@@ -314,7 +314,7 @@ sequenceDiagram
 
 ### 제안 도구
 
-Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 트리에서도 이 도구를 받는다([ADR-085](../../../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md)).
+Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 트리에서도 이 도구를 받는다([ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업의-일정을-그대로-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md)).
 **사용자가 직접 시킨 할 일만 바로 챙기는 `OPEN` 으로 만들고, 그 밖에는 `PROPOSED` 만 만든다**([ADR-20261120 / agent-service-writes](../../../../backend/docs/adr/ADR-20261120-agent-service-writes.md)). 바로 만드는 것은 모델이 `requested` 를 주었고, 사람이 보낸 메시지의 실행(그 대화가 바깥 글을 읽지 않음)이거나 예약 작업의 실행일 때다. 스스로 판단한 할 일, 먼저 살펴보기와 맡긴 실행, 바깥 글을 읽은 대화의 할 일은 관리자의 쓰기 도구 허용 설정과 관계없이 제안이다.
 챙기는 할 일을 읽는 `follow_up_list` 와 끝내는 `follow_up_done` 도 같은 서버에 있다. 끝내기는 바로 만드는 조건과 같은 실행에서만 상태를 바꾼다.
 판정 자리는 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md) 의 「Control Plane MCP」 가, 실행 출처의 판정과 대상 찾기는 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」 가, 도구 정의와 결과 글은 `McpToolCatalog`, `McpFollowUpTools`, `McpToolService.proposeFollowUp` 이, `due_at` 형식은 `FollowUpDueAt` 이 갖는다.

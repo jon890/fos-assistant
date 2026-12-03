@@ -6,7 +6,7 @@
 - Date: 2026-12-01
 - **현재 규칙의 원본**: 스펙 [`service-timezone/spec.md`](../features/platform/service-timezone/spec.md)(사용자 확인 2026-12-01), 설계 [`service-timezone/design.md`](../features/platform/service-timezone/design.md). 서버 값은 `ServiceTimeProperties`(`assistant.service-time.zone`), 화면 값은 `web/src/lib/service-time.ts` 가 갖는다
 - **결정**: 예약 작업, 매일 깨우기, 새 항목 살펴보기, 아침 브리핑, 조용한 시간을 포함한 서비스의 모든 시각을 서버 설정 값 하나로 해석한다. 값은 `Asia/Seoul` 이다. 작업과 사건 감지 상태에 시간대를 저장하지 않고, `task.time_zone` 컬럼을 지운다. 화면은 같은 값을 한 곳에 두고 저장소 테스트가 두 값이 같은지 본다
-- **대체된 부분**: [ADR-085](ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md) 의 「시각과 IANA 시간대를 고른다」 와 「사용자가 고른 시간대의 22시」, [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 의 켤 때 받은 시간대, [ADR-20261016 / task-schedule-columns](../../backend/docs/adr/ADR-20261016-task-schedule-columns.md) 의 작업 본체가 갖는 시간대
+- **대체된 부분**: [ADR-085](ADR-085-매일-깨우기는-기존-예약-작업의-일정을-그대로-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) 의 "시각과 IANA 시간대를 고른다" 와 "사용자가 고른 시간대의 22시", [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 의 켤 때 받은 시간대, [ADR-20261016 / task-schedule-columns](../../backend/docs/adr/ADR-20261016-task-schedule-columns.md) 의 작업 본체가 갖는 시간대
 
 ### 맥락
 

@@ -5,7 +5,7 @@
 - **decision-type**: `domain-policy`
 - **areas**: `security`
 - **현재 규칙의 원본**: [에이전트 도구 기본 열기 스펙](../features/agent/open-agent-tools/spec.md) 의 REQ6, REQ7, REQ11 과 DECISION9, DECISION16, DECISION20, DECISION23, DECISION24, [설계](../features/agent/open-agent-tools/design.md) 의 "PR3 사람이 없는 실행". 구현한 뒤에는 [먼저 살펴보기](../features/proactive/proactive/README.md) 의 "시작 전 점검"
-- [ADR-080](ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 맡기기 거절과 시작 막기 목록, [ADR-082](ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 의 관리자 설정, [ADR-085](ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md) 와 [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 의 셸 계열 차단, [ADR-20261130 / morning-briefing](ADR-20261130-morning-briefing.md) 의 쓰기 승인 카드를 대체한다. 아직 구현하지 않았다.
+- [ADR-080](ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 맡기기 거절과 시작 막기 목록, [ADR-082](ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 의 관리자 설정, [ADR-085](ADR-085-매일-깨우기는-기존-예약-작업의-일정을-그대로-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) 와 [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 의 셸 계열 차단, [ADR-20261130 / morning-briefing](ADR-20261130-morning-briefing.md) 의 쓰기 승인 카드를 대체한다. 아직 구현하지 않았다.
 
 ### 결정
 

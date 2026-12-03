@@ -183,7 +183,7 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 - 제목 검색을 포함한 읽기와 위임 도구는 받는다. 플러그인 목록 읽기(`connector_list`)도 읽기라 받는다
 - 쓰기 도구를 허용한 살펴보기는 점검 대화에 쓰는 `artifact_write` 와 `file_space_put` 을 더 받는다. `file_space_put` 은 대화 인자가 없어 origin 실행의 대화가 점검 대화인지로 본다([ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md))
 - 예약 작업 목록(`task_list`)과, 지우지 않고 승인 카드만 띄우는 `task_delete` 는 늘 받는다. 바로 바꾸는 `task_create`, `task_update`, `task_set_state` 는 쓰기 도구를 허용한 살펴보기만 받고 점검 대화로 묶지 않는다(서비스 개념 스펙 DECISION32)
-- `follow_up_propose` 와 챙기는 할 일을 읽는 `follow_up_list` 는 쓰기 도구 허용과 관계없이 받는다. 살펴보기의 할 일은 제안만 하고 사람이 받아들여야 챙긴다. 할 일을 끝내는 `follow_up_done` 은 쓰기 도구를 허용한 살펴보기만 받고, 받더라도 살펴보기 트리에서는 상태를 바꾸지 않는다([ADR-085](../../../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md))
+- `follow_up_propose` 와 챙기는 할 일을 읽는 `follow_up_list` 는 쓰기 도구 허용과 관계없이 받는다. 살펴보기의 할 일은 제안만 하고 사람이 받아들여야 챙긴다. 할 일을 끝내는 `follow_up_done` 은 쓰기 도구를 허용한 살펴보기만 받고, 받더라도 살펴보기 트리에서는 상태를 바꾸지 않는다([ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업의-일정을-그대로-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md))
 - 지우지 않고 승인 카드만 띄우는 `memory_forget` 과, 붙이지 않고 승인 카드만 띄우는 `connector_attach` 는 늘 받는다
 - 「내 브라우저」 의 `browser_tabs`, `browser_page_read`, `browser_page_screenshot`, `browser_tab_close`, `browser_tab_open`, `browser_page_act` 는 쓰기 도구 허용과 관계없이 받는다. 목록, 화면 읽기, 사진은 화면을 바꾸지 않고 닫기, 열기, 화면 조작은 승인 카드만 띄운다([ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md)). 이름 목록은 `McpBrowserTabCalls.NAMES` 다
 - `memory_remember` 는 쓰기 도구를 허용한 살펴보기에서도 받지 않는다. 살펴보기는 바깥 글을 읽는 실행이라 기억을 남기면 프롬프트 주입의 길이 된다([ADR-20261007 / memory-remember](../../../adr/ADR-20261007-memory-remember.md))

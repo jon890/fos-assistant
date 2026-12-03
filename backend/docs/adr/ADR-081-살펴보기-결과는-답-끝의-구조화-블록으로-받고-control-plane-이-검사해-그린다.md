@@ -1,7 +1,7 @@
 ## ADR-081: 살펴보기 결과는 답 끝의 구조화 블록으로 받고 Control Plane 이 검사해 그린다
 
 - **status**: `accepted`
-- **다섯 칸 보고 개정**: [ADR-085](../../../docs/adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md)에 따라 결과 버전 2의 보고를 저장하고, 버전 1도 같은 보고로 바꿔 읽는다.
+- **다섯 칸 보고 개정**: [ADR-085](../../../docs/adr/ADR-085-매일-깨우기는-기존-예약-작업의-일정을-그대로-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md)에 따라 결과 버전 2의 보고를 저장하고, 버전 1도 같은 보고로 바꿔 읽는다.
   남은 승인 칸은 모델이 아니라 실행 트리의 실제 승인 카드에서 채운다.
 - **문제 후보 추가**: [ADR-093](ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md)에 따라 결과 버전 3의 `problemCandidates` 를 읽어 검사한다. 후보는 대화에 그리지 않는다.
 - **발견 저장 개정(2026-11-05)**: 발견을 `proactive_check_finding` 에 저장하지 않는다. 「이미 알린 것」 판정은 같은 점검 대화의 최근 보고(`proactive_check.report_json`)가 담은 알린 발견의 주제 키와 원문 주소로 한다. 「관심 없음」 주제를 내리던 예외는 없앴다. 설계는 [`docs/features/proactive/proactive/design.md`](../../../docs/features/proactive/proactive/design.md), 대체한 결정은 [ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md) 의 「발견과 문제 후보 테이블을 지운다」 다.

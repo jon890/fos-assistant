@@ -1,4 +1,4 @@
-## ADR-20261007 / background-tasks: 운영의 백그라운드 작업은 한 빈으로 띄우고, 검사는 끝날 때 모두 join 한다
+## ADR-20261007 / background-tasks: Control Plane 의 백그라운드 작업은 `BackgroundTasks` 빈 하나로 띄우고, 테스트는 끝날 때 모두 join 한다
 
 - **status**: `accepted`
 - Date: 2026-10-07

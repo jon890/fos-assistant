@@ -1,4 +1,4 @@
-## ADR-023: 화면 부품은 shadcn/ui 를 저장소에 복사해 쓴다
+## ADR-023: 화면 컴포넌트는 shadcn/ui 를 저장소에 복사해 쓴다
 
 - **status**: `accepted`
 - **결정**: 버튼, 입력, 대화상자, 메뉴, 서랍 같은 화면 부품을 shadcn/ui 에서 가져와 `web/src/components/ui/` 에 소스로 둔다.
