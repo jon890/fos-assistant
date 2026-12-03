@@ -335,6 +335,16 @@ jobs:
           path: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
           if-no-files-found: ignore
           retention-days: 7
+      # 화면 PR 의 모양 증거다. 테스트가 warm- 으로 시작하는 이름으로 남긴 사진만 통과해도 올린다(docs/features/chat/warm-companion/design.md 의 「스크린샷 기준」).
+      # Playwright 는 실행마다 결과 폴더를 비우므로 바뀐 spec 반복 단계가 다시 찍은 사진만 남는다.
+      - name: 통과한 브라우저 검사의 화면 사진
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: warm-screenshots-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: /tmp/fos-assistant-playwright-results-*/**/warm-*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: 실패하거나 취소된 브라우저 검사 결과
         if: failure() || cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
