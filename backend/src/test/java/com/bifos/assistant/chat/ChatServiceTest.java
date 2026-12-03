@@ -806,7 +806,7 @@ class ChatServiceTest {
         ChatTurn turn = chat.send(dad, null, "안녕", "dad");
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(dad, null));
 
-        assertThat(controller.messages(turn.conversationPublicId()))
+        assertThat(controller.page(turn.conversationPublicId(), null, null, null, null).messages())
             .satisfiesExactly(
                 message -> {
                     assertThat(message.role()).isEqualTo("USER");

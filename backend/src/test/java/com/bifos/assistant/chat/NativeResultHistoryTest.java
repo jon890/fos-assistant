@@ -176,7 +176,7 @@ class NativeResultHistoryTest {
     void otherConversationIsRejected() {
         when(currentUser.require()).thenReturn(new CurrentUser(dad.id() + 1000, "other@example.com", "남", 1L, UserRole.MEMBER));
 
-        assertThatThrownBy(() -> controller().messages(conversation.publicId())).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> controller().page(conversation.publicId(), null, null, null, null)).isInstanceOf(ApiException.class);
     }
 
 
@@ -206,7 +206,7 @@ class NativeResultHistoryTest {
 
 
     private List<Object[]> statuses() {
-        return controller().messages(conversation.publicId()).stream()
+        return controller().page(conversation.publicId(), null, null, null, null).messages().stream()
             .map(view -> new Object[] {view.id(), view.nativeResult() == null ? null : view.nativeResult().status()})
             .toList();
     }

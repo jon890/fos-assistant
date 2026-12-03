@@ -4,7 +4,7 @@
  * <p>화면이 쓰는 스트림 경로로 보낸다. 대역은 입력 맨 앞의 결과물 폴더 단락에 적힌 폴더에 `초안/index.html` 과
  * `초안/photo.png` 를 쓴다.
  */
-import { call, expect, expectStatus, step, type Context, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, history, step, type Context, type Scenario } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 import { ARTIFACT_PROBE, ARTIFACT_WRITE_PROBE, IMAGE_GENERATE_PROBE, IMAGE_GENERATE_PROMPT, IMAGE_GENERATE_TITLE } from "../fake-hermes.ts";
 import { ONE_PIXEL_PNG } from "../fake-hermes/scenario-fixtures.ts";
@@ -98,11 +98,7 @@ export const artifactScenario: Scenario = {
       "파일 도구만 있는 에이전트에게 직접 저장할 폴더를 안내하지 않는다");
     expect(input.includes("[스킬 관리]\n"), `Hermes 입력에 스킬 관리 단락이 없다: ${input}`);
 
-    const messages = expectStatus(
-      await call(context, `/chat/conversations/${conversationId}/messages`, { token: context.tokens.dad }),
-      200,
-      "결과물 대화 이력",
-    ).json<Message[]>();
+    const messages = await history<Message>(context, conversationId, context.tokens.dad, "결과물 대화 이력");
     const answer = messages.find((message) => message.id === done!.messageId);
     expect(
       answer?.artifacts.length === 1 &&
@@ -177,11 +173,7 @@ export const artifactScenario: Scenario = {
       expect((context.hermes.lastSubmittedInput() ?? "").includes("artifact_write 도구가 있으면 그것으로 저장한다."),
         "MCP 도구가 있는 에이전트에게 저장 방법을 안내하지 않는다");
       const mcpConversationId = mcpDone!.conversationId!;
-      const mcpMessages = expectStatus(
-        await call(context, `/chat/conversations/${mcpConversationId}/messages`, { token: context.tokens.dad }),
-        200,
-        "MCP 결과물 대화 이력",
-      ).json<Message[]>();
+      const mcpMessages = await history<Message>(context, mcpConversationId, context.tokens.dad, "MCP 결과물 대화 이력");
       const mcpAnswer = mcpMessages.find((message) => message.id === mcpDone!.messageId);
       expect(mcpAnswer?.artifacts.length === 1 && mcpAnswer.artifacts[0]?.path === "test/index.html",
         `MCP HTML 결과물이 답에 묶이지 않았다: ${JSON.stringify(mcpAnswer?.artifacts)}`);
@@ -210,11 +202,7 @@ export const artifactScenario: Scenario = {
       const imageInput = context.hermes.lastSubmittedInput() ?? "";
       expect(imageInput.includes("지시문의 첫 줄에 「제목: <짧은 한국어 제목>」 을 적고"),
         `Hermes 입력에 그림 지시문 규칙이 없다: ${imageInput}`);
-      const imageMessages = expectStatus(
-        await call(context, `/chat/conversations/${imageDone!.conversationId!}/messages`, { token: context.tokens.dad }),
-        200,
-        "그림 대화 이력",
-      ).json<ImageMessage[]>();
+      const imageMessages = await history<ImageMessage>(context, imageDone!.conversationId!, context.tokens.dad, "그림 대화 이력");
       const imageAnswer = imageMessages.find((message) => message.id === imageDone!.messageId);
       const made = imageAnswer?.artifacts[0];
       expect(
@@ -275,11 +263,7 @@ export const artifactScenario: Scenario = {
         context.hermes.releaseHeldRun();
         const events = await within(held.turn.completed, 15_000, "그림 turn 의 스트림이 끝나지 않았다");
         const liveDone = events.find((event) => event.type === "done") as ChatEvent | undefined;
-        const liveMessages = expectStatus(
-          await call(context, `/chat/conversations/${imageConversationId}/messages`, { token: context.tokens.dad }),
-          200,
-          "바로 보인 그림의 대화 이력",
-        ).json<ImageMessage[]>();
+        const liveMessages = await history<ImageMessage>(context, imageConversationId, context.tokens.dad, "바로 보인 그림의 대화 이력");
         const liveAnswer = liveMessages.find((message) => message.id === liveDone?.messageId);
         expect(liveAnswer?.artifacts.some((artifact) => artifact.path === livePath) === true,
           `바로 보인 그림이 끝난 답에 묶이지 않았다: ${JSON.stringify(liveAnswer?.artifacts)}`);

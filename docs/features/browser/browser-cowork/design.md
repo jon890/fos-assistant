@@ -182,6 +182,7 @@ POST /api/v1/browser/give-back
 | `expires_at` | `WAITING` 동안은 `waiting_since` + 30분, 표식이 끝나는 시각이다. 이어 간 실행의 ticket 만료도 이 시각을 넘지 않는다 |
 | `handoff_*` | 이어 갈 탭은 `handoff_tab` 이다. 다시 멈추면 닫힌 넘기기를 새 넘기기로 바꾼다. 열린 넘기기는 그대로 둔다 |
 
+- **에이전트를 기다리는 단계**: 승인한 주문서 채우기가 claim 뒤 상품 탭을 에이전트에게 넘기면 `resume_step` 이 `agent` 인 `WAITING` 이다. 사람의 "다 했어요" 를 요구하지 않고 에이전트의 `approval_resume` 이 `sheet` 로 이어 간다. 에이전트가 주문서에 닿지 못하면 `stuck` 으로 넘기기 카드를 연다. 이 단계는 claim 뒤에도 이어 간다(아래 줄의 예외. [구매 흐름 설계](../../connectors/purchase-flow/design.md) "실패와 일관성").
 - **어디서 멈추면 이어 가는가**: claim 전뿐이다. claim 뒤(「구매하기」 를 누른 뒤)의 사람 화면은 지금처럼 결과를 모르는 것(`UNKNOWN`)이다(spec REQ8 의 「결과를 모를 때의 처리는 그대로」). 그래서 이어 갈 수 있는 줄은 claim 을 소비하지 않은 줄이다.
 - **ticket**: 멈출 때 쓰지 않은 ticket 을 거둔다(`ConnectorActionExecution.releaseTicket`). 기다리는 동안 어떤 ticket 도 claim 되지 않는다. 이어 갈 때 새 ticket 을 낸다. claim 소비는 승인 하나에 한 번 그대로다. 「멈출 때마다 한 번」 은 `WAITING` 에서 `EXECUTING` 으로 가는 전이가 행 잠금 아래에서 한 번만 일어나 지킨다.
 - **플러그인 계약**: 결과의 `resume` 은 정확히 `{step}` 이고 `step` 은 `[a-z][a-z0-9_]{0,31}` 이다. 없거나 모양이 틀리면 지금처럼 `FAILED`(`human_action_required`)다. 이어 갈 때 Control Plane 은 대시보드 execute 본문의 `execution.resume` 에 `{tab, step}` 을 싣고, 대시보드가 같은 모양을 다시 보고 플러그인에 env `FOS_APPROVAL_RESUME_JSON` 으로 넘긴다. 플러그인은 새 탭 대신 그 탭에 붙어 상품 화면부터 다시 간다. 탭이 없으면 `NAVER_SHOPPING_TAB_GONE`(claim 전 실패라 `FAILED`)이다.

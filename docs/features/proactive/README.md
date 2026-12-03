@@ -11,3 +11,4 @@
 | [먼저 살펴보기 기능](proactive/README.md) | 구현됨 | [스펙](proactive/spec.md), [설계](proactive/design.md) |
 | [예약 작업 기능](schedule/README.md) | 구현됨 | 없음 |
 | [월말 지출 리뷰와 절감 목표](spending-review/README.md) | 구현됨 | [스펙](spending-review/spec.md), [설계](spending-review/design.md) |
+| [사용자 needs wiki](user-needs/README.md) | 스펙만 | [스펙](user-needs/spec.md) |

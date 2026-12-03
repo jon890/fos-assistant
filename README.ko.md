@@ -234,13 +234,12 @@ flowchart LR
 
 ### 요구 버전
 
-Java, Node.js, pnpm, Bun 의 버전은 저장소 root 의 [`.tool-versions`](.tool-versions) 가 정하고 CI 도 같은 파일을 읽는다.
+Java, Node.js, pnpm, Bun, Python 의 버전은 저장소 root 의 [`.tool-versions`](.tool-versions) 가 정하고 CI 도 같은 파일을 읽는다.
 저장소 root 에서 `mise install`(또는 `asdf install`)로 그 버전을 맞춘다.
 
 | 도구 | 버전 |
 | --- | --- |
-| Java, Node.js, pnpm, Bun | [`.tool-versions`](.tool-versions) |
-| Python | 3.14 (Hermes plugin 검사에 쓴다) |
+| Java, Node.js, pnpm, Bun, Python | [`.tool-versions`](.tool-versions). Python 은 Hermes plugin 검사에 쓰고 메이저.마이너만 고정한다 |
 | Hermes Agent | [`hermes/tests/hermes_contract.py`](hermes/tests/hermes_contract.py) 의 `HERMES_VERSION` 버전 |
 
 ### 서버 없이 전체 흐름 보기

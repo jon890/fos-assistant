@@ -225,6 +225,52 @@ test("구분 줄 없는 에이전트 답을 표로 그린다", async ({ page }) 
   ).toBe(true);
 });
 
+test("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고 열이 많을 때만 가로로 민다", async ({ page }, testInfo) => {
+  await page.goto("/new");
+  await page.getByRole("textbox", { name: "메시지" }).fill("긴 칸 표 검사");
+  await page.getByRole("button", { name: "보내기" }).click();
+
+  // 흐르는 동안에는 표가 다시 그려진다. 답이 끝나 복사 단추가 보인 뒤에 잰다.
+  await expect(page.getByTestId("assistant-message").last().getByRole("button", { name: "답 복사", exact: true })).toBeVisible();
+  const answer = page.getByTestId("assistant-body").last();
+  const tables = answer.getByRole("table");
+  await expect(tables).toHaveCount(2);
+  const measure = (index: number) =>
+    tables.nth(index).evaluate((table) => {
+      const wrapper = table.parentElement!;
+      return {
+        overflow: wrapper.scrollWidth - wrapper.clientWidth,
+        // 머리 줄은 짧은 글 한 줄이라 한 줄 높이의 기준이다. 같은 줄의 칸은 높이가 같아 칸끼리 비교하지 않는다.
+        line: table.querySelector("th")!.getBoundingClientRect().height,
+        cells: Array.from(table.querySelectorAll("td")).map((cell) => {
+          const box = cell.getBoundingClientRect();
+          return { text: cell.textContent ?? "", width: box.width, height: box.height };
+        }),
+      };
+    });
+
+  // 문장이 든 표는 감싸개 폭을 넘지 않고, 긴 칸이 여러 줄로 꺾인다.
+  const sentences = await measure(0);
+  expect(sentences.overflow, "문장 표가 감싸개보다 넓다").toBeLessThanOrEqual(0);
+  const long = sentences.cells.find((cell) => cell.text.startsWith("외국인 순매수"))!;
+  // 칸 위아래 여백이 있어 두 줄이면 머리 줄 높이의 1.5배를 넘는다.
+  expect(long.height, "긴 칸이 줄바꿈되지 않았다").toBeGreaterThan(sentences.line * 1.5);
+
+  // 짧은 값이 든 표는 칸마다 최소 폭이 있어 값이 한 줄에 남는다. 열 여덟 개의 최소 폭 합은 휴대폰 본문 폭보다 넓어 가로로 민다.
+  const values = await measure(1);
+  for (const cell of values.cells) {
+    expect(cell.width, `「${cell.text}」 칸 폭`).toBeGreaterThanOrEqual(64);
+    expect(cell.height, `「${cell.text}」 칸이 꺾였다`).toBeLessThan(values.line * 1.5);
+  }
+  if (testInfo.project.name === "mobile") {
+    expect(values.overflow, "열이 많은 표는 휴대폰에서 가로로 민다").toBeGreaterThan(0);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // 모양 증거다. CI 가 warm- 으로 시작하는 사진을 통과해도 올린다.
+  await answer.screenshot({ path: testInfo.outputPath(`warm-table-wrap-${testInfo.project.name}.png`), animations: "disabled" });
+});
+
 test("코드 블록의 역할별 색을 밝음과 어두움에서 구분한다", async ({ page }) => {
   await page.goto("/new");
   const composer = page.getByRole("textbox", { name: "메시지" });

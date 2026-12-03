@@ -168,7 +168,7 @@ class ConnectorCatalogTest(ConnectorGateCase):
         body = self.catalog()
         self.assertEqual(len(body), 1)
         entry = body[0]
-        self.assertEqual(set(entry), {"id", "schema", "title", "description", "icon", "link", "readme_url", "link_kind", "fields", "verify",
+        self.assertEqual(set(entry), {"id", "schema", "title", "description", "icon", "link", "readme_url", "link_kind", "tier", "fields", "verify",
                                       "mcp_server", "transport", "single_binding", "owner_browser",
                                       "owner_browser_login_url", "tools", "skills", "unknown_errors"})
         # Control Plane 이 바인딩 설치에 값 받기 주소와 값 가운데 무엇을 보낼지 고르는 칸이다(사용자 비밀값 보관 PR1b).
@@ -180,6 +180,8 @@ class ConnectorCatalogTest(ConnectorGateCase):
         self.assertIsNone(entry["link"])
         self.assertIsNone(entry["readme_url"])
         self.assertEqual(entry["link_kind"], "service")
+        # 등급을 선언하지 않은 플러그인은 실험이다.
+        self.assertEqual(entry["tier"], "experimental")
         self.assertEqual(entry["id"], DEMO)
         self.assertEqual(entry["title"], "검사용 메모")
         self.assertEqual(entry["mcp_server"], "demo")
@@ -1415,6 +1417,26 @@ class ConnectorAppearanceTest(ConnectorGateCase):
             self.assertEqual(self.catalog_entry()["link_kind"], "service")
         self.declare(link_kind="project")
         self.assertEqual(self.catalog_entry()["link_kind"], "project")
+
+    def test_tier_is_stable_only_when_declared_stable(self):
+        """`stable` 만 안정이다. 없거나 `experimental` 이면 실험이고, 그 밖의 값은 경고 한 줄과 함께 실험으로 읽는다.
+
+        틀린 값 하나로 플러그인을 빼지 않는다. 카탈로그는 도구 정책과 바인딩 설치에도 쓰인다(connector-tiers 설계 DECISION2).
+        """
+        before = self.catalog_entry()
+        self.declare(tier="stable")
+        self.assertEqual(self.catalog_entry()["tier"], "stable")
+        self.declare(tier="experimental")
+        self.assertEqual(self.catalog_entry()["tier"], "experimental")
+        for value in ("Stable", "beta", 7, None, {}, ["stable"]):
+            with self.subTest(tier=value):
+                self.declare(tier=value)
+                entries = []
+                output = self.warnings_while(lambda: entries.append(self.catalog_entry()))
+                self.assertEqual(entries[0]["tier"], "experimental")
+                self.assertEqual(entries[0]["tools"], before["tools"])
+                self.assertIn("플러그인 %r 의 tier 칸을 실험으로 읽었다" % DEMO, output)
+                self.assertNotIn("beta", output)
 
     def test_declared_svg_icon_and_link_reach_the_catalog(self):
         """선언한 SVG 아이콘은 `media_type` 과 파일 원본의 base64 로, 링크는 그대로 나온다."""
