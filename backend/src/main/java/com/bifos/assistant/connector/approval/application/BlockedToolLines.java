@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.approval.application;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.application.LiveRunEvents;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,15 +26,20 @@ public class BlockedToolLines {
     private final LiveRunEvents liveEvents;
 
 
-    /** 판정의 답이 막음이면 그 호출을 한 실행에 막힌 도구 줄을 넣는다. 인자는 판정이 받은 서명을 확인한 값이다. */
+    /**
+     * 판정의 답이 막음이면 그 호출을 한 실행에 막힌 도구 줄을 넣는다. 인자는 판정이 받은 서명을 확인한 값이다. 같은 호출 번호를 다시 쓰는
+     * 런타임에서도 호출한 session, 도구, 인자가 다르면 다른 줄이다.
+     */
     public void show(String profileName, String rootSessionId, String sessionId, String toolCallId, String hermesTool,
-        ConnectorPolicyAnswer answer) {
+        String argsJson, ConnectorPolicyAnswer answer) {
         if (!blocked(answer)) {
             return;
         }
         try {
             Long executionId = owners.resolve(profileName, rootSessionId, sessionId).id();
-            liveEvents.showBlocked(executionId, toolCallId, hermesTool, answer.blockNote() == null ? HIDDEN_NOTE : answer.blockNote());
+            String callKey = sessionId + "|" + hermesTool + "|" + Sha256.hex(argsJson == null ? "" : argsJson);
+            liveEvents.showBlocked(executionId, toolCallId, hermesTool, answer.blockNote() == null ? HIDDEN_NOTE : answer.blockNote(),
+                callKey);
         } catch (ApiException ex) {
             // 까닭은 찾는 쪽이 이미 로그에 남겼다. 붙일 실행이 없다.
             log.debug("막힌 도구 줄을 붙일 실행을 찾지 못했다");

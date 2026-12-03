@@ -179,7 +179,7 @@ class ChildRunEventsTest {
         onEvent.accept(toolCall(RunEventKind.TOOL_STARTED, "call-1"));
         onEvent.accept(toolCall(RunEventKind.TOOL_COMPLETED, "call-1"));
 
-        liveEvents.showBlocked(11L, "call-2", "mcp_naver_shopping_prepare_checkout", null);
+        liveEvents.showBlocked(11L, "call-2", "mcp_naver_shopping_prepare_checkout", null, "key");
         events.end(recording, () -> execution, ExecutionEventType.RUN_COMPLETED, null);
         releaseStream();
 
@@ -203,7 +203,7 @@ class ChildRunEventsTest {
             worker.join(5_000);
         }
 
-        liveEvents.showBlocked(11L, "call-2", "mcp_naver_shopping_prepare_checkout", null);
+        liveEvents.showBlocked(11L, "call-2", "mcp_naver_shopping_prepare_checkout", null, "key");
 
         assertThat(recorded).containsExactly("RUN_FAILED#1");
     }

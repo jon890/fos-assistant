@@ -55,7 +55,7 @@ public class ConnectorPolicyController {
             request.argsJson());
         // 막은 호출은 Hermes 가 도구 사건을 내지 않으므로 그 실행의 작업 과정에 줄을 직접 넣는다.
         blockedLines.show(mcp.profileName(), request.rootSessionId(), request.sessionId(), request.toolCallId(), request.hermesTool(),
-            answer);
+            request.argsJson(), answer);
         // 허용 답에만 값 표식을 더한다(docs/features/platform/user-secret-store/design.md 의 「값 표식」).
         String credential = credentials.issue(
             answer, mcp.profileName(), request.rootSessionId(), request.sessionId(), request.toolCallId()).orElse(null);
