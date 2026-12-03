@@ -1,7 +1,7 @@
 # fos-ctx plugin
 
 profile 에 설치하는 plugin 이다. MCP 호출에 실행 맥락을 서명해 붙이고, 하위 에이전트 session 을 Control Plane 에 등록하고, 플러그인 도구 호출을 Control Plane 에 묻는다.
-설치와 운영 값은 [`hermes/README.md`](../../README.md), Hermes 쪽 동작은 [`hermes/docs/hermes-contract.md`](../../docs/hermes-contract.md) 가 갖는다.
+설치와 운영 값은 [`hermes/README.md`](../../README.md), Hermes 쪽 동작은 [`hermes/docs/contract/INDEX.md`](../../docs/contract/INDEX.md) 가 갖는다.
 
 ## 원본 사진 조회 계약
 
@@ -187,7 +187,7 @@ fos-ctx 의 `transform_tool_result` hook 이 대응 파일의 서버와 맞는 �
 안내 문장 한 줄, `<external-data>` 줄, 본문, `</external-data>` 줄이다. 본문 안의 닫는 표시는 대소문자와 안쪽 공백에 상관없이 `<\/external-data>` 로 바꾼다.
 오류 글도 감싼다. 판정이 막은 호출은 이 hook 에 닿지 않으므로 여기 닿은 오류 글은 플러그인 서버가 낸 것이다.
 글이 아닌 결과, 다른 도구, 옛 설치 profile 은 바꾸지 않는다. 대응 파일을 읽지 못하거나 예외가 나면 바꾸지 않고, Hermes 의 `<untrusted_tool_result>` 감싸기만 남는다.
-Hermes 가 이 hook 을 언제 부르는지는 [`hermes/docs/hermes-contract.md`](../../docs/hermes-contract.md) 의 「도구 결과를 바꾸는 hook」 이 갖는다.
+Hermes 가 이 hook 을 언제 부르는지는 [`hermes/docs/contract/tool-hooks.md`](../../docs/contract/tool-hooks.md#도구-결과를-바꾸는-hook) 의 "도구 결과를 바꾸는 hook" 이 갖는다.
 
 hook 은 등록 이름이 대응 파일의 `tools` 에 있는 서버를 먼저 고르고, 없을 때만 `prefix` 가 맞는 서버를 고른다. `prefix` 가 여럿 맞으면 가장 긴 것을 고른다.
 서버 이름이 다른 서버 이름의 앞부분일 때 원래 도구 이름을 엉뚱한 서버에서 찾지 않게 한다.
@@ -310,20 +310,20 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 `_fos_ctx` 는 도구 이름 `found_links` 로 서명한다. 검색 결과처럼 기준 주소가 없으면 `base` 는 null 이다. `typed` 는 적어 넣은 주소가 있을 때만 붙는다.
 
-1.18.0부터 `product_page_read`로 상품 페이지를 한 번 읽고 사진 후보만 결과에 담는다. 결과 hook은 사진의 출처(`product`, `og`, `body`), 주소, 크기 점수(`size`)를 페이지의 선택 칸 `images`에 보내고, 한 변이 200px 보다 작다고 알려진 본문 그림과 크기가 적히지 않았고 이름이나 `alt` 가 배지·아이콘·로고·스프라이트인 본문 그림은 빼며, 주소를 `links`에도 담는다. 이동 전 주소인 `requested`는 `typed`로도 보낸다. 원본 HTML은 도구 결과와 Control Plane에 전달하지 않는다. 모델에 가는 결과의 사진 주소는 외부 데이터로 감싼다. 이 도구는 자기 toolset `fos-product-page`에 등록하고 웹 검색을 허락한 profile에서만 켜진다([Hermes 계약](../../docs/hermes-contract.md)의 「plugin toolset 이름」). 후보 형식과 받기는 [비서가 찾은 사진 기술 설계](../../../docs/features/chat/agent-found-image/design.md)의 「상품 페이지에서 대표 사진 고르기」에 있다.
+1.18.0부터 `product_page_read`로 상품 페이지를 한 번 읽고 사진 후보만 결과에 담는다. 결과 hook은 사진의 출처(`product`, `og`, `body`), 주소, 크기 점수(`size`)를 페이지의 선택 칸 `images`에 보내고, 한 변이 200px 보다 작다고 알려진 본문 그림과 크기가 적히지 않았고 이름이나 `alt` 가 배지, 아이콘, 로고, 스프라이트인 본문 그림은 빼며, 주소를 `links`에도 담는다. 이동 전 주소인 `requested`는 `typed`로도 보낸다. 원본 HTML은 도구 결과와 Control Plane에 전달하지 않는다. 모델에 가는 결과의 사진 주소는 외부 데이터로 감싼다. 이 도구는 자기 toolset `fos-product-page`에 등록하고 웹 검색을 허락한 profile에서만 켜진다([Hermes 계약](../../docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름"). 후보 형식과 받기는 [비서가 찾은 사진 기술 설계](../../../docs/features/chat/agent-found-image/design.md)의 "상품 페이지에서 대표 사진 고르기"에 있다.
 
 | 응답 | fos-ctx 가 하는 일 |
 | --- | --- |
 | 204 | 없다 |
 | 그 밖의 응답과 연결 실패 | 경고 로그에 상태 코드나 예외 종류만 남기고 넘어간다. 알릴 주소나 토큰, 맥락이 없을 때도 경고로 남긴다. 이 경로를 모르는 옛 Control Plane 은 인증 거절로 답한다 |
 
-두 도구의 결과 모양은 [`hermes-contract.md`](../../docs/hermes-contract.md) 의 「웹 도구의 결과」 가 갖고, `hermes/tests/test_found_links_contract.py` 가 Hermes 소스와 대조한다.
+두 도구의 결과 모양은 [`settings-api.md`](../../docs/contract/settings-api.md#웹-도구의-결과) 의 "웹 도구의 결과" 가 갖고, `hermes/tests/test_found_links_contract.py` 가 Hermes 소스와 대조한다.
 
 ### 승인 관문으로 가는 동작을 막는다
 
 Hermes 가 위험하다고 분류한 `terminal` 명령, Hermes 가 승인을 요구하는 경로(`~/.ssh/config`, 셸 시작 파일)의 `write_file` 과 `patch`, 모든 `computer_use` 호출을 맨 먼저 막는다(1.11.0 부터, fos-assistant [Hermes 업그레이드 스펙](../../../docs/features/platform/hermes-upgrade/spec.md) 의 REQ5).
 profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전이라 Control Plane 을 부르지 않는다.
-까닭과 Hermes 쪽 판정은 [`hermes-contract.md`](../../docs/hermes-contract.md) 의 「`execute_code` 의 승인 판정」 이 갖는다.
+까닭과 Hermes 쪽 판정은 [`sandbox.md`](../../docs/contract/sandbox.md#execute_code-의-승인-판정) 의 "`execute_code` 의 승인 판정" 이 갖는다.
 
 | 도구 | 막는 조건 | 모델이 받는 글 |
 | --- | --- | --- |
@@ -364,7 +364,7 @@ profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전�
 이 판정은 1.5.0 부터다. 대시보드의 설치 상태는 이 묶음의 `fos-ctx` 가 그 profile 에 깔려 있을 때 `tool_guard: true` 를 낸다. Control Plane 은 그 값이 참일 때만 사건 실행을 연다.
 
 **서명은 그 profile 의 모델이 셸로 파일을 읽지 못하는 동안만 위조를 막는다.**
-key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 `local` 이면 terminal 도구는 Hermes 프로세스의 사용자가 읽을 수 있는 파일을 모두 읽는다. docker 실행 공간이 적용된 profile 은 [실행 공간](../../docs/hermes-contract.md) 이 갖는다. 스킬 앞머리의 비밀 요청 칸이 그 토큰을 실행 공간에 넣을 수 있어 올린 스킬과 플러그인 스킬은 그 칸을 거절한다.
+key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 `local` 이면 terminal 도구는 Hermes 프로세스의 사용자가 읽을 수 있는 파일을 모두 읽는다. docker 실행 공간이 적용된 profile 은 [실행 공간](../../docs/contract/sandbox.md) 이 갖는다. 스킬 앞머리의 비밀 요청 칸이 그 토큰을 실행 공간에 넣을 수 있어 올린 스킬과 플러그인 스킬은 그 칸을 거절한다.
 셸을 여는 profile 의 목록은 운영 저장소의 live 검사가 소유한다.
 그 목록에 Control Plane MCP 를 등록한 profile 을 더할 때는 이 제약을 함께 판단한다.
 
@@ -460,7 +460,7 @@ v0.21.5(`v2026.9.24`) 격리 환경에서 측정했다. 결정은 [ADR-031](../.
 
 | 확인 | 결과 |
 | --- | --- |
-| hook 이 넣은 키가 MCP `arguments` 에 도착한다 | v0.21.5에서는 도착했다. v0.23.2는 루트가 `additionalProperties: false`인 도구의 선언되지 않은 키를 호출 전에 거절하므로, Control Plane 카탈로그는 루트의 이 제한을 제거한다([입력 스키마 계약](../../docs/hermes-contract.md#mcp-입력-스키마와-실행-맥락)) |
+| hook 이 넣은 키가 MCP `arguments` 에 도착한다 | v0.21.5에서는 도착했다. v0.23.2는 루트가 `additionalProperties: false`인 도구의 선언되지 않은 키를 호출 전에 거절하므로, Control Plane 카탈로그는 루트의 이 제한을 제거한다([입력 스키마 계약](../../docs/contract/tool-hooks.md#mcp-입력-스키마와-실행-맥락)) |
 | 모델이 같은 키를 넣었을 때 | hook 의 값이 이긴다 |
 | hook 에서 그 profile 의 비밀값 읽기 | `get_secret` 으로 scope 오류 없이 읽힌다 |
 | 같은 profile 에서 run 둘을 동시에 | 호출마다 자기 run 의 session 이 붙고 섞이지 않는다 |
@@ -645,7 +645,7 @@ profile 플러그인이 `subagent_start` hook 에서 부른다. 모델 도구가
 ##### 하위 에이전트 끝 소식 계약
 
 profile 플러그인이 `subagent_stop` hook 에서 부른다. 등록 때 `reports_stop` 을 `true` 로 보낸 플러그인만 보낸다. Control Plane 은 이 소식으로 부모 대화의 다음 답을 연다([ADR-20261117 / native-delegation-wake](../../../docs/adr/ADR-20261117-native-delegation-wake.md)).
-hook 은 결과 줄이 부모 session 에 남기 전에 불린다([`hermes/docs/hermes-contract.md`](../../docs/hermes-contract.md) 「하위 에이전트의 끝 hook 은 결과 줄보다 먼저 온다」).
+hook 은 결과 줄이 부모 session 에 남기 전에 불린다([`hermes/docs/contract/delegation.md`](../../docs/contract/delegation.md#하위-에이전트의-끝-hook-은-결과-줄보다-먼저-온다) "하위 에이전트의 끝 hook 은 결과 줄보다 먼저 온다").
 
 | 항목 | 값 |
 | --- | --- |
@@ -682,7 +682,7 @@ hook 은 결과 줄이 부모 session 에 남기 전에 불린다([`hermes/docs/
 
 ##### 모든 토큰이 profile 에 묶여 있다
 
-등록과 origin 판정, [위임](../../docs/hermes-contract.md#취소가-아래로-내려가지-않는다) 의 「취소가 아래로 내려가지 않는다」 가 적은 취소 차단은 토큰이 profile 을 증명하는 것을 전제로 한다.
+등록과 origin 판정, [위임](../../docs/contract/delegation.md#취소가-아래로-내려가지-않는다) 의 "취소가 아래로 내려가지 않는다" 가 적은 취소 차단은 토큰이 profile 을 증명하는 것을 전제로 한다.
 `agent_token` 에는 사용자 칸이 없고, 폐기되지 않은 토큰은 늘 `profile_name` 을 갖는다. profile 이 빈 토큰은 `/mcp` 와 등록 경로 모두 인증에서 `401` 이다.
 
 사용자 기준으로 발급하던 옛 토큰의 경로는 지웠다. 순서와 근거는 [ADR-032](../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 의 「옛 토큰에서 옮겨 가는 길」 에 있다.
@@ -723,4 +723,4 @@ Control Plane MCP 호출에는 지금처럼 `_fos_ctx` 를 붙이고, 플러그�
 뗀 서버도 빈 `tools` 로 남는다. 떼기 전에 시작한 실행이 그 서버를 쥐고 있기 때문이다.
 
 플러그인 도구의 결과는 `transform_tool_result` hook 이 Control Plane 의 `ExternalData` 와 같은 `<external-data>` 로 감싼다.
-hook 이 무엇을 묻고 막고 감싸는지 전체 표는 [`hermes/plugins/fos-ctx/README.md`](README.md) 의 「플러그인 도구 호출을 묻는다」 가, Hermes 가 그 hook 을 언제 부르는지는 [도구 hook 과 승인](../../docs/hermes-contract.md) 의 「도구 결과를 바꾸는 hook」 이 갖는다.
+hook 이 무엇을 묻고 막고 감싸는지 전체 표는 [`hermes/plugins/fos-ctx/README.md`](README.md) 의 "플러그인 도구 호출을 묻는다" 가, Hermes 가 그 hook 을 언제 부르는지는 [도구 hook 과 승인](../../docs/contract/tool-hooks.md#도구-결과를-바꾸는-hook) 의 "도구 결과를 바꾸는 hook" 이 갖는다.

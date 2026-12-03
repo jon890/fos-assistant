@@ -69,7 +69,7 @@
 웹 푸시 등록 요청(#817 의 `/api/v1/push`)에 구독한 공개 키 칸을 더한다. #817 의 웹 화면(PR1b)이 아직 없어 이 칸을 처음부터 넣는다.
 
 **대시보드 plugin**(PR3, 토큰은 기존 대시보드 토큰): `GET`·`PUT /api/credential-pool/<공급자>`, `POST /api/credential-pool/<공급자>/<번호>/reset`, `DELETE /api/env/provider-keys`.
-`PUT` 은 버전 번호가 지금 것보다 작으면 거절한다. 응답과 로그에 key 원문을 넣지 않는다. 계약은 PR3 이 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 에 적는다.
+`PUT` 은 버전 번호가 지금 것보다 작으면 거절한다. 응답과 로그에 key 원문을 넣지 않는다. 계약은 PR3 이 [`upgrade.md`](../../../../hermes/docs/contract/upgrade.md) 에 적는다.
 
 ## 실패와 일관성
 
@@ -119,5 +119,5 @@
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 스펙 DECISION1, 이 설계 DECISION1 | architecture | [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) | `AGENTS.md` 「지켜야 할 것」, `docs/code-architecture.md` 「비밀값을 두는 곳」 |
-| 이 설계 DECISION6 | architecture | PR3 이 `hermes/docs/adr/` 에 쓴다. Hermes 목록의 원문 사본을 받아들인 까닭을 남긴다 | `hermes/docs/hermes-contract.md` |
+| 이 설계 DECISION6 | architecture | PR3 이 `hermes/docs/adr/` 에 쓴다. Hermes 목록의 원문 사본을 받아들인 까닭을 남긴다 | `hermes/docs/contract/upgrade.md` |
 | 이 설계 DECISION2-DECISION5, DECISION7, DECISION8 | 필요 없음 | 기존 모듈 경계와 관례를 따르는 내부 선택이다 | 이 설계 |
