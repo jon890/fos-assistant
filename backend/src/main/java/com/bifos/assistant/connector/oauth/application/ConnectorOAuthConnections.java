@@ -64,10 +64,6 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
 
     @Override
     public Optional<ConnectorCallError> refreshForCheck(long connectionId) {
-        if (connections.findById(connectionId).filter(found -> found.secretsSealed() == null).isPresent()) {
-            // 아직 옮기지 않은 연결의 확인은 대시보드가 OAuth 파일의 본 연결 표식 주소를 넣는다. 확인 동안 그 표식이 토큰을 받게 연다(PR3 이 지운다).
-            tokens.opened(connectionId);
-        }
         return switch (tokens.refresh(connectionId, null).outcome()) {
             // 다시 연결 필요였으면 갱신이 이미 표시를 지우고 끊김 알림을 읽음으로 바꿨다.
             case OK -> Optional.empty();

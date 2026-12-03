@@ -10,10 +10,19 @@
 실제 시각은 같은 구간들을 겹치지 않게 합친 길이이고, 에이전트 시간을 이것으로 나누면
 사람 1시간당 에이전트가 일한 시간이 된다. 구간은 시작 시각의 UTC 달에 넣는다.
 
+`--daily-json` 은 같은 값을 이 기기의 현지 날짜별로 낸다. Claude Code 는 기본값으로 30일이 지난 세션 기록을
+지우므로, 수집기가 날마다 이 출력을 받아 날짜별로 쌓아야 지난 기록을 잃지 않는다.
+날짜별 세션 수는 그날 기록이 있는 세션 수라, 여러 날에 걸친 세션은 날마다 센다.
+Codex 토큰은 세션의 누적 합계가 늘어난 만큼을 그 기록 줄의 날짜(달)에 넣는다.
+
+Claude 기록은 `~/.claude/projects` 와 Orca 계정 프로필 폴더(`~/Library/Application Support/orca/claude-profiles/*/home/projects`)를
+함께 읽는다. 프로필 폴더가 `~/.claude/projects` 를 가리키는 링크일 수 있어 같은 실제 파일은 한 번만 읽는다.
+
 사용법:
     python3 agent_usage.py                 # 전체 기간
     python3 agent_usage.py --months 3      # 최근 3개월
     python3 agent_usage.py --json          # 기계 판독용
+    python3 agent_usage.py --daily-json    # 이 기기 기록을 현지 날짜별로 낸다
     python3 agent_usage.py --totals-json --source company  # 이 기기 기록을 합계 파일로 내보낸다
     python3 agent_usage.py --merge company.json  # 내보낸 다른 기기의 합계를 더한다
 
@@ -137,12 +146,36 @@ def _month_of(epoch):
     return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m")
 
 
-def scan_activity(months, files):
-    """세션 파일들의 일한 구간을 달마다 `agent_seconds`(각각 더함)와 `wall_seconds`(겹치지 않게 합침)로 더한다."""
+def _local_day_of(epoch):
+    return datetime.fromtimestamp(epoch, timezone.utc).astimezone().strftime("%Y-%m-%d")
+
+
+def month_bucket(timestamp):
+    """기록 줄 timestamp 의 UTC 달. 기존 월별 측정과 같게 문자열 앞 일곱 글자를 쓴다."""
+    return str(timestamp or "")[:7]
+
+
+def day_bucket(timestamp):
+    """기록 줄 timestamp 의 현지 날짜. 읽지 못하면 빈 문자열이다."""
+    t = _epoch(timestamp)
+    return _local_day_of(t) if t is not None else ""
+
+
+def scan_activity(months, files, by_day=False):
+    """세션 파일들의 일한 구간을 묶음(달이나 날짜)마다 `agent_seconds`(각각 더함)와 `wall_seconds`(겹치지 않게 합침)로 더한다."""
+    epoch_bucket = _local_day_of if by_day else _month_of
     by_month = collections.defaultdict(list)
     for fp in files:
         for a, b in session_intervals(fp):
-            by_month[_month_of(a)].append((a, b))
+            start = epoch_bucket(a)
+            end = epoch_bucket(b)
+            if by_day and start != end:
+                midnight = datetime.fromisoformat(end).timestamp()
+                by_month[start].append((a, midnight))
+                if midnight < b:
+                    by_month[end].append((midnight, b))
+            else:
+                by_month[start].append((a, b))
     for month, intervals in by_month.items():
         acc = months.setdefault(month, empty_month())
         acc["agent_seconds"] += round(sum(b - a for a, b in intervals))
@@ -157,8 +190,27 @@ def scan_activity(months, files):
         acc["wall_seconds"] += round(wall)
 
 
+def claude_roots():
+    """Claude 세션 기록 폴더들. `~/.claude/projects` 와 Orca 계정 프로필마다의 projects 폴더다."""
+    profiles = os.path.expanduser("~/Library/Application Support/orca/claude-profiles")
+    return [os.path.expanduser("~/.claude/projects")] + sorted(glob.glob(os.path.join(glob.escape(profiles), "*", "home", "projects")))
+
+
+def claude_entries():
+    """(root, 파일) 목록. 링크로 같은 실제 파일을 가리키면 처음 본 것만 남긴다."""
+    seen, out = set(), []
+    for root in claude_roots():
+        for fp in sorted(glob.glob(os.path.join(glob.escape(root), "**", "*.jsonl"), recursive=True)):
+            real = os.path.realpath(fp)
+            if real in seen:
+                continue
+            seen.add(real)
+            out.append((root, fp))
+    return out
+
+
 def claude_files():
-    return glob.glob(os.path.join(os.path.expanduser("~/.claude/projects"), "**", "*.jsonl"), recursive=True)
+    return [fp for _, fp in claude_entries()]
 
 
 def codex_files():
@@ -171,19 +223,18 @@ def _add(models, model, t, fields):
         acc[f] += t[f]
 
 
-def scan_claude(months):
-    """~/.claude/projects 의 세션에서 달·모델별 칸 합계와 세션 수를 `months` 에 더한다.
+def scan_claude(months, bucket=month_bucket):
+    """Claude 세션 기록에서 묶음(달이나 날짜)·모델별 칸 합계와 세션 수를 `months` 에 더한다.
 
     Claude Code 는 응답 하나를 여러 줄에 나눠 쓰고 줄마다 같은 usage 를 다시 적는다.
     그래서 응답 하나를 `message.id`(없으면 `requestId`)로 한 번만 세고, 칸마다 최댓값을 쓴다.
     뒤 줄일수록 output 만 늘어나기 때문이다. 둘 다 없는 줄은 줄마다 따로 센다.
-    응답의 달은 처음 본 줄의 UTC 시각으로 정한다.
+    응답의 묶음은 처음 본 줄의 시각으로 정한다.
     세션 수는 `sessionId` 로 세고, 하위 에이전트 기록(`subagents/` 아래)은 세션으로 치지 않는다.
     """
     responses = {}  # 키 → [달, 모델, 칸별 토큰]
     sessions = collections.defaultdict(set)
-    root = os.path.expanduser("~/.claude/projects")
-    for fp in glob.glob(os.path.join(root, "**", "*.jsonl"), recursive=True):
+    for root, fp in claude_entries():
         is_subagent = "subagents" in os.path.relpath(fp, root).split(os.sep)
         try:
             fh = open(fp, encoding="utf-8", errors="ignore")
@@ -199,7 +250,7 @@ def scan_claude(months):
                     u = msg.get("usage")
                     if not isinstance(u, dict):
                         continue
-                    ts = str(d.get("timestamp") or "")[:7]
+                    ts = bucket(d.get("timestamp"))
                     if not is_subagent:
                         sessions[ts].add(d.get("sessionId") or fp)
                     key = msg.get("id") or d.get("requestId") or (fp, n)
@@ -217,10 +268,22 @@ def scan_claude(months):
         months.setdefault(ts, empty_month())["claude_sessions"] += len(ids)
 
 
-def scan_codex(months):
-    """~/.codex/sessions 의 세션마다 마지막 total_token_usage 를 달·모델별로 `months` 에 더한다."""
+def _codex_totals(last):
+    inp = _int(last.get("input_tokens"))
+    out = _int(last.get("output_tokens"))
+    return dict(input=inp, cached=min(_int(last.get("cached_input_tokens")), inp), output=out,
+                total=max(_int(last.get("total_tokens")), inp + out))
+
+
+def scan_codex(months, bucket=month_bucket, sessions_by_day=False):
+    """~/.codex/sessions 의 세션마다 누적 total_token_usage 가 늘어난 만큼을 그 줄의 묶음·모델별로 `months` 에 더한다.
+
+    누적값이 줄지 않으면 묶음마다 더한 값의 합은 마지막 누적값과 같다. 날짜별로 잴 때는 기록이 있는 날마다 세션을 센다.
+    """
     for fp in glob.glob(os.path.expanduser("~/.codex/sessions/**/*.jsonl"), recursive=True):
         last, ts, model = None, None, None
+        prev = {f: 0 for f in CODEX_FIELDS}
+        deltas = collections.defaultdict(lambda: {f: 0 for f in CODEX_FIELDS})
         try:
             with open(fp, encoding="utf-8", errors="ignore") as fh:
                 for line in fh:
@@ -235,18 +298,21 @@ def scan_codex(months):
                             continue
                         t = ((d.get("payload") or {}).get("info") or {}).get("total_token_usage")
                         if isinstance(t, dict):
-                            last, ts = t, str(d.get("timestamp") or "")[:7]
+                            last, ts = t, bucket(d.get("timestamp"))
+                            cur = _codex_totals(t)
+                            acc = deltas[ts or "?"]
+                            for f in CODEX_FIELDS:
+                                acc[f] += max(cur[f] - prev[f], 0)
+                            prev = cur
         except Exception:
             continue
         if not last:
             continue
-        inp = _int(last.get("input_tokens"))
-        out = _int(last.get("output_tokens"))
-        t = dict(input=inp, cached=min(_int(last.get("cached_input_tokens")), inp), output=out,
-                 total=max(_int(last.get("total_tokens")), inp + out))
-        m = months.setdefault(ts or "?", empty_month())
-        _add(m["codex"], model or UNKNOWN_MODEL, t, CODEX_FIELDS)
-        m["codex_sessions"] += 1
+        for key, t in deltas.items():
+            if any(t.values()):
+                _add(months.setdefault(key, empty_month())["codex"], model or UNKNOWN_MODEL, t, CODEX_FIELDS)
+        for key in deltas if sessions_by_day else [ts or "?"]:
+            months.setdefault(key, empty_month())["codex_sessions"] += 1
 
 
 def _count(value, where):
@@ -347,6 +413,28 @@ def month_row(month, m):
     )
 
 
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def daily_rows():
+    """이 기기 기록을 현지 날짜별 측정 줄로 낸다. 시간은 반올림 없이 초로 둔다."""
+    data = {}
+    scan_claude(data, day_bucket)
+    scan_codex(data, day_bucket, sessions_by_day=True)
+    scan_activity(data, claude_files() + codex_files(), by_day=True)
+    rows = []
+    for day in sorted(d for d in data if DAY.match(d)):
+        row = month_row(day, data[day])
+        rows.append(dict(
+            date=day,
+            claude_tokens=row["claude_tokens"], codex_tokens=row["codex_tokens"],
+            claude_cost=row["claude_cost"], codex_cost=row["codex_cost"],
+            sessions=row["sessions"], unpriced_tokens=row["unpriced_tokens"],
+            agent_seconds=data[day]["agent_seconds"], wall_seconds=data[day]["wall_seconds"],
+        ))
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--months", type=int, default=0, help="최근 N개월만 (0이면 전체)")
@@ -356,7 +444,14 @@ def main():
     ap.add_argument("--totals-json", action="store_true",
                     help="이 기기 기록을 --merge 가 읽는 합계 파일 꼴로 낸다. --source 가 필요하다")
     ap.add_argument("--source", help="--totals-json 이 적을 기기 이름")
+    ap.add_argument("--daily-json", action="store_true", help="이 기기 기록을 현지 날짜별로 낸다. 다른 옵션과 같이 쓰지 않는다")
     args = ap.parse_args()
+
+    if args.daily_json:
+        if args.merge or args.json or args.totals_json or args.months:
+            ap.error("--daily-json 은 다른 옵션과 같이 쓰지 않는다")
+        print(json.dumps(dict(days=daily_rows()), ensure_ascii=False, indent=1))
+        return
 
     if args.totals_json and (args.merge or args.json or not args.source):
         ap.error("--totals-json 은 --source 와 함께 쓰고 --merge, --json 과 같이 쓰지 않는다")

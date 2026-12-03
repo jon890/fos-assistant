@@ -69,6 +69,13 @@ public class SecurityConfig {
                 // 실행기가 부르는 연결 값 받기다. 본문의 일회용 값 표식이 인증이고 ConnectorCredentials 가 확인한다.
                 .requestMatchers(HttpMethod.POST, "/internal/connector-values")
                 .permitAll()
+                // 원격 플러그인의 Control Plane 중계다. 경로의 서명한 표식과 도구 호출의 값 표식이 인증이고 ConnectorRelay 가 확인한다.
+                .requestMatchers(HttpMethod.POST, "/internal/connector-relay/*")
+                .permitAll()
+                .requestMatchers(HttpMethod.GET, "/internal/connector-relay/*")
+                .permitAll()
+                .requestMatchers(HttpMethod.DELETE, "/internal/connector-relay/*")
+                .permitAll()
                 // 원고 저장 worker 의 범위 ticket 은 authorize controller 가 직접 인증한다.
                 .requestMatchers(HttpMethod.POST, "/internal/content-draft-jobs/authorize")
                 .permitAll()

@@ -48,6 +48,7 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
     private static final String BEARER = "Bearer ";
     private static final String BROWSER_GATEWAY_PREFIX = "/internal/browser-gateway/";
     private static final String DEPLOY_INTAKE_PREFIX = "/internal/ops/deploy-intake/";
+    private static final String CONNECTOR_RELAY_PREFIX = "/internal/connector-relay/";
     private static final String CONNECTOR_TOKEN_PREFIX = "/internal/connector-token/";
 
     /**
@@ -117,6 +118,8 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
             || ("GET".equals(request.getMethod()) && "/internal/ops/connector-restart".equals(uri))
             // 운영 배포의 받지 않기 요청이다. controller 가 서비스 Bearer 를 인증한다(무중단 배포 설계).
             || uri.startsWith(DEPLOY_INTAKE_PREFIX)
+            // 원격 플러그인의 Control Plane 중계다. 경로의 서명한 표식이 바인딩을 정한다.
+            || uri.startsWith(CONNECTOR_RELAY_PREFIX)
             || uri.startsWith(BROWSER_GATEWAY_PREFIX)
             || uri.startsWith(CONNECTOR_TOKEN_PREFIX);
     }

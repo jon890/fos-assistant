@@ -8,6 +8,7 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 | `<id>/` | 범용 플러그인 하나. 디렉터리 이름이 `assistant.json` 의 `id` 다 |
 | `career/` | 서비스 전용 모듈. 설치 단위는 `plugin/` 이고 노트북 실행기 소스와 설정을 함께 둔다 |
 | `package.ts`, `Dockerfile` | 플러그인을 모아 Hermes 에 설치할 배포 묶음을 만든다 |
+| `plugin-build.ts`, `plugin-check-bundle.ts` | 바로 아래 플러그인이 함께 쓰는 빌드와 묶음 검사. 플러그인마다 복사하지 않는다 |
 
 | 문서 | 언제 보는지 |
 | --- | --- |

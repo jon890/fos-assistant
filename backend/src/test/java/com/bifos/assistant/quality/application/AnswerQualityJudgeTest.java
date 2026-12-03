@@ -193,6 +193,23 @@ class AnswerQualityJudgeTest {
 
 
     @Test
+    @DisplayName("답 안의 정리된 결과 블록은 문장이 여럿이어도 긴 문단으로 세지 않는다")
+    void resultBlockIsNotLongParagraph() {
+        String answer = String.join("\n",
+            "이번 달 47,800원 썼어요.",
+            "",
+            "<result title=\"오늘 볼 것\">",
+            "<item note=\"결제가 많아요.\">가계부</item>",
+            "<item note=\"종목이 올랐어요.\">증권</item>",
+            "<item note=\"비가 와요.\">날씨</item>",
+            "<item note=\"회의가 있어요.\">일정</item>",
+            "</result>");
+
+        assertThat(AnswerQualityJudge.formatCheck(List.of(answer)).longParagraphs()).isZero();
+    }
+
+
+    @Test
     @DisplayName("형식 참고 칸: 메시지가 여럿이면 수를 더하고 출처 절이 있는 메시지만 꼴을 본다")
     void formatAcrossMessages() {
         assertThat(AnswerQualityJudge.formatCheck(List.of("앞 메시지 https://example.org/a", "### 출처\n\n- [이름](https://example.org/b)")))

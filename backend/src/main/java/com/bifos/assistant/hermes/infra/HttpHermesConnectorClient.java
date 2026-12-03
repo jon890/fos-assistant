@@ -65,6 +65,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
     private final RestClient executeClient;
     private final RestClient prepareClient;
+    private final RestClient offerClient;
     private final String baseUrl;
     private final String token;
     private final SandboxAttachmentDirectory attachmentDirectory;
@@ -93,6 +94,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         // 읽기 제한만 다르다. 나머지 구성은 위의 클라이언트와 함께 쓴다.
         this.executeClient = client.mutate().requestFactory(executeFactory).build();
         this.prepareClient = HttpHermesConnectorGuard.prepareClient(client, properties);
+        this.offerClient = HttpHermesConnectorGuard.offerClient(client, properties);
         this.baseUrl = properties.dashboardBaseUrl().replaceAll("/$", "");
         this.token = properties.dashboardToken();
         this.attachmentDirectory = attachmentDirectory;
@@ -216,6 +218,13 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     public CallResult prepare(String profile, String connectorId, String hermesTool, String argsJson) {
         return HttpHermesConnectorGuard.prepare(
             prepareClient, baseUrl, token, connectorId, withValues(HttpHermesConnectorGuard.body(profile, hermesTool, argsJson), profile, connectorId));
+    }
+
+
+    @Override
+    public CallResult prepareOffer(String profile, String connectorId, String hermesTool, String argsJson) {
+        return HttpHermesConnectorGuard.offer(
+            offerClient, baseUrl, token, connectorId, withValues(HttpHermesConnectorGuard.body(profile, hermesTool, argsJson), profile, connectorId));
     }
 
 

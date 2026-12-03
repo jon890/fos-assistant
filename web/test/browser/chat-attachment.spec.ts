@@ -333,7 +333,7 @@ test("20MB 를 넘는 파일은 올라가지 않고 알린다", async ({ page },
   await expect(page.getByTestId("attachment-notice")).toContainText("20MB");
 });
 
-test("사진과 문서가 아닌 파일은 고르기에서 걸린다", async ({ page }, testInfo) => {
+test("사진과 받는 파일 형식이 아닌 파일은 고르기에서 걸린다", async ({ page }, testInfo) => {
   await openNewConversation(page, testInfo);
 
   await page.getByTestId("attachment-input").setInputFiles([
@@ -346,7 +346,7 @@ test("사진과 문서가 아닌 파일은 고르기에서 걸린다", async ({ 
 
   await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
   await expect(page.getByTestId("attachment-notice")).toContainText(
-    "PDF, DOCX, MD, TXT",
+    "PDF, DOCX, PPTX, XLSX, MD, TXT, CSV 파일만",
   );
 });
 
