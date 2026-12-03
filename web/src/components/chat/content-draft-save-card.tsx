@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import {
@@ -246,11 +247,22 @@ export function ContentDraftSaveCard({
               원고를 불러오지 못했어요. 잠시 뒤 대화를 다시 열어 주세요.
             </Notice>
           ) : null}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* 거절이 왼쪽, 승인이 오른쪽이고 같은 높이와 폭이다(warm-companion 스펙 DECISION5) */}
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="outline"
+              className={cn("min-h-11", !loaded && "col-span-2")}
+              data-testid="content-draft-reject"
+              disabled={sending !== null}
+              loading={sending === "reject"}
+              onClick={() => void send("reject")}
+            >
+              그만두기
+            </Button>
             {/* 원고를 읽지 못했으면 보지 않은 글을 승인하지 않게 거절만 남긴다. */}
             {loaded ? (
               <Button
-                size="sm"
+                className="min-h-11"
                 data-testid="content-draft-approve"
                 disabled={sending !== null}
                 loading={sending === "approve"}
@@ -259,16 +271,6 @@ export function ContentDraftSaveCard({
                 승인
               </Button>
             ) : null}
-            <Button
-              size="sm"
-              variant="outline"
-              data-testid="content-draft-reject"
-              disabled={sending !== null}
-              loading={sending === "reject"}
-              onClick={() => void send("reject")}
-            >
-              거절
-            </Button>
           </div>
         </>
       ) : null}

@@ -369,6 +369,11 @@ test("그만두기는 확인 창을 거치고, 취소하면 부르지 않고 확
   await page.getByRole("menuitem", { name: "그만두기" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("이 일을 그만둘까요?");
+  // 결정이 둘뿐인 확인 창은 두 단추가 같은 폭이다(warm-companion 스펙 REQ6).
+  const cancelBox = await dialog.getByRole("button", { name: "취소" }).boundingBox();
+  const stopBox = await dialog.getByRole("button", { name: "그만두기" }).boundingBox();
+  expect(Math.abs(cancelBox!.width - stopBox!.width)).toBeLessThanOrEqual(1);
+  expect(cancelBox!.x).toBeLessThan(stopBox!.x);
   await dialog.getByRole("button", { name: "취소" }).click();
   await expect(dialog).toHaveCount(0);
   expect(calls).toHaveLength(0);

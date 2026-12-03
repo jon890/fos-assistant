@@ -28,6 +28,7 @@ import { actionDisplayTitle } from "@/lib/connector-action-title";
 import {
   approvalArgs,
   approvalArgLabel,
+  approveLabel,
   readableArgs,
   approveConnectorAction,
   hiddenArgKeys,
@@ -80,7 +81,7 @@ function HiddenArgsNotice({ action }: { action: ConnectorAction }) {
         실행하지 않아요.
       </p>
       <p data-testid="approval-hidden-args-next" className="mt-1">
-        거절한 뒤 에이전트에게 그 부분을 빼거나 풀어 쓰게 해 주세요. 가려진 것이
+        그만둔 뒤 에이전트에게 그 부분을 빼거나 풀어 쓰게 해 주세요. 가려진 것이
         지우거나 바꿀 대상의 id 라면 플러그인이 그 칸을 식별자로 선언해야 하니
         관리자에게 알려 주세요.
       </p>
@@ -203,6 +204,7 @@ function GrantMenu({
         <Button
           size="sm"
           variant="ghost"
+          className="min-h-11"
           data-testid="approval-grant"
           disabled={disabled}
           loading={loading}
@@ -221,6 +223,77 @@ function GrantMenu({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/**
+ * 기다리는 줄의 단추 묶음이다. 거절이 왼쪽, 승인이 오른쪽이고 같은 높이와 폭이다. 승인을 넓히면 손이 그쪽으로
+ * 쏠린다(warm-companion 스펙 DECISION5). 막힌 줄은 거절 하나가 폭을 채우고, 계속 허용과 묻지 않기는 그 아래에 남는다.
+ */
+function ApprovalButtons({
+  action,
+  blocked,
+  busy,
+  sending,
+  onSend,
+}: {
+  action: ConnectorAction;
+  blocked: boolean;
+  busy: boolean;
+  sending: Sending;
+  onSend(kind: Exclude<Sending, null>, grant: GrantPeriod | null): void;
+}) {
+  return (
+    <>
+      <div data-testid="approval-decision" className="grid grid-cols-2 gap-2">
+        <Button
+          variant="outline"
+          className={cn("min-h-11", blocked && "col-span-2")}
+          data-testid="approval-reject"
+          disabled={busy}
+          loading={sending === "reject"}
+          onClick={() => onSend("reject", null)}
+        >
+          그만두기
+        </Button>
+        {blocked ? null : (
+          <Button
+            className="min-h-11"
+            data-testid="approval-approve"
+            disabled={busy}
+            loading={sending === "approve"}
+            onClick={() => onSend("approve", null)}
+          >
+            {approveLabel(action)}
+          </Button>
+        )}
+      </div>
+      {(action.conversationGrantAllowed || action.grantAllowed) && !blocked ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {action.conversationGrantAllowed ? (
+            // 밖으로 나가는 도구와 금융 도구는 서버가 이 칸을 거짓으로 내서 단추가 없다.
+            <Button
+              size="sm"
+              variant="ghost"
+              className="min-h-11"
+              data-testid="approval-conversation-grant"
+              disabled={busy}
+              loading={sending === "conversation"}
+              onClick={() => onSend("conversation", null)}
+            >
+              이 대화에서 계속 허용 (24시간)
+            </Button>
+          ) : null}
+          {action.grantAllowed ? (
+            <GrantMenu
+              disabled={busy}
+              loading={sending === "grant"}
+              onPick={(period) => onSend("grant", period)}
+            />
+          ) : null}
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -317,49 +390,13 @@ export function ApprovalCard({
       ) : null}
       <ApprovalContent action={action} />
       {action.status === "PENDING" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {blocked ? null : (
-            <Button
-              size="sm"
-              data-testid="approval-approve"
-              disabled={busy}
-              loading={sending === "approve"}
-              onClick={() => void send("approve", null)}
-            >
-              승인
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            data-testid="approval-reject"
-            disabled={busy}
-            loading={sending === "reject"}
-            onClick={() => void send("reject", null)}
-          >
-            거절
-          </Button>
-          {action.conversationGrantAllowed && !blocked ? (
-            // 밖으로 나가는 도구와 금융 도구는 서버가 이 칸을 거짓으로 내서 단추가 없다.
-            <Button
-              size="sm"
-              variant="ghost"
-              data-testid="approval-conversation-grant"
-              disabled={busy}
-              loading={sending === "conversation"}
-              onClick={() => void send("conversation", null)}
-            >
-              이 대화에서 계속 허용 (24시간)
-            </Button>
-          ) : null}
-          {action.grantAllowed && !blocked ? (
-            <GrantMenu
-              disabled={busy}
-              loading={sending === "grant"}
-              onPick={(period) => void send("grant", period)}
-            />
-          ) : null}
-        </div>
+        <ApprovalButtons
+          action={action}
+          blocked={blocked}
+          busy={busy}
+          sending={sending}
+          onSend={(kind, grant) => void send(kind, grant)}
+        />
       ) : null}
       {action.status === "EXECUTING" ? (
         <Notice variant="info" role="status">

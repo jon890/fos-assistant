@@ -47,7 +47,7 @@ export function financialView(action: ConnectorAction) {
   };
 }
 
-/** 금융 줄과 주문서 준비 줄의 본문이다. 요약을 열지 못한 줄은 거절만 할 수 있다고 알린다. */
+/** 금융 줄과 주문서 준비 줄의 본문이다. 요약을 열지 못한 줄은 그만두기만 할 수 있다고 알린다. */
 export function FinancialLineView({ action }: { action: ConnectorAction }) {
   const { display, summary, checkout, purchase, closed } =
     financialView(action);
@@ -63,8 +63,8 @@ export function FinancialLineView({ action }: { action: ConnectorAction }) {
           data-testid="approval-financial-unavailable"
         >
           {purchase
-            ? "주문서 내용을 열지 못해 승인할 수 없어요. 거절만 할 수 있어요."
-            : "주문 내용을 열지 못해 승인할 수 없어요. 거절만 할 수 있어요."}
+            ? "주문서 내용을 열지 못해 승인할 수 없어요. 그만두기만 할 수 있어요."
+            : "주문 내용을 열지 못해 승인할 수 없어요. 그만두기만 할 수 있어요."}
         </Notice>
       ) : null}
     </>

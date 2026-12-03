@@ -420,7 +420,16 @@ test("사용자가 거절하면 새 미리보기 안내 대신 거절했다는 �
   await openTodo(page);
 
   const card = page.getByTestId("content-draft-card");
-  await card.getByTestId("content-draft-reject").click();
+  // 거절이 왼쪽, 승인이 오른쪽이고 같은 폭이다(warm-companion 스펙 REQ6).
+  const reject = card.getByTestId("content-draft-reject");
+  const approve = card.getByTestId("content-draft-approve");
+  await expect(approve).toHaveText("승인");
+  await expect(reject).toHaveText("그만두기");
+  const [rejectBox, approveBox] = [await reject.boundingBox(), await approve.boundingBox()];
+  expect(rejectBox!.x).toBeLessThan(approveBox!.x);
+  expect(Math.abs(rejectBox!.width - approveBox!.width)).toBeLessThanOrEqual(1);
+  expect(rejectBox!.height).toBeGreaterThanOrEqual(44);
+  await reject.click();
   await expect(card.getByTestId("content-draft-result")).toHaveText(
     "임시저장을 거절했어요.",
   );
