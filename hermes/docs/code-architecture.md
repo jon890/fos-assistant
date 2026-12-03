@@ -87,6 +87,7 @@ hermes/
 
 **plugin 은 한 배포 동안 옛 Control Plane 의 호출도 받는다.** 운영은 plugin 을 먼저 올리고 Control Plane 을 올린다.
 경로나 요청 모양을 바꿀 때는 새 것을 더하고, 옛 것은 그다음 배포에서 뺀다.
+예외로, 플러그인 선언(`assistant.json`)에 옛 Control Plane 이 모르는 보호 선언 칸을 더하는 배포는 대시보드 plugin, Control Plane, 플러그인 묶음 차례로 올린다. 옛 Control Plane 은 모르는 칸의 선언을 거절해 그 플러그인의 구매와 금융 준비가 닫히기 때문이다(구매 흐름 PR1 의 `execution_guard.navigation`, [구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) "실패와 일관성").
 
 ## 토스증권 REST 전체 지원의 배치
 

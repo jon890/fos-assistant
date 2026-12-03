@@ -32,6 +32,7 @@ import {
   layerWords,
   readSheet,
 } from "./fill-sheet.ts";
+import { sheetSplit, startSplit } from "./fill-split.ts";
 import { layoutWords } from "./product-read.ts";
 import { browserUrl, hasLoginCookies, type Env } from "./session.ts";
 import {
@@ -98,6 +99,7 @@ export async function fillCheckout(
 ) {
   const trace = new FillTrace();
   let claimed = false;
+  let split = false;
   try {
     trace.enter("approval");
     const verified = verifyApproval(authority, CHECKOUT_TOOL, input);
@@ -116,6 +118,13 @@ export async function fillCheckout(
       claimed = true;
       await verified();
     };
+    // 새 Control Plane 이 단계를 적었을 때만 나눈 흐름이다(purchase-flow 설계 「실패와 일관성」). `sheet` 는 claim 을 다시 쓰지 않는다.
+    if (resume?.step === "sheet")
+      return await sheetSplit(env, input, resume.tab!, deps, trace);
+    if (resume?.step === "start") {
+      split = true;
+      return await startSplit(env, input, resume.tab, claim, deps, trace);
+    }
     trace.enter("tab");
     const cdpUrl = browserUrl(env);
     return await deps.work(
@@ -123,14 +132,16 @@ export async function fillCheckout(
       input.url,
       (page) => fillOnPage(cdpUrl, page, input, claim, deps, trace),
       // 「구매하기」 뒤 층과 주문서는 넓은 화면에서 재지 않았다. 채우기 탭은 화면 크기를 걸지 않고 지금 동작을 지킨다.
-      { ...deps.tab, ...(resume ? { tab: resume.tab } : {}), wide: false },
+      { ...deps.tab, ...(resume?.tab ? { tab: resume.tab } : {}), wide: false },
     );
   } catch (error) {
     trace.end("failed", error);
     // claim 전에 사람이 해야 하는 화면에서 멈췄다. 남긴 탭에서 상품 화면부터 다시 가면 되므로 이어 갈 단계를 함께 낸다.
     // Control Plane 은 승인을 끝내지 않고 사람을 기다리고, 사람이 풀면 같은 승인으로 이 도구를 그 탭에서 한 번 더 부른다.
     if (error instanceof ToolError && error.handoff?.tab && !claimed)
-      throw new ToolError(error.code, error.handoff, { step: "product" });
+      throw new ToolError(error.code, error.handoff, {
+        step: split ? "start" : "product",
+      });
     throw error;
   }
 }

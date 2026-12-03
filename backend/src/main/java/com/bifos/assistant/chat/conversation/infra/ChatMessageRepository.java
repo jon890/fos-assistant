@@ -121,6 +121,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     long countByConversationIdAndRoleAndCreatedAtAfter(Long conversationId, MessageRole role, Instant after);
 
 
+    /** 그 사람이 그 시각 뒤에 그 대화에 보낸 그 역할의 메시지 수다. 멈춘 구매를 사람이 답했는지 본다. */
+    long countByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(Long conversationId, MessageRole role, Long senderUserId,
+        Instant after);
+
+
     /** 그 실행이 남긴 메시지가 이미 있는지 본다. */
     boolean existsByExecutionId(Long executionId);
 

@@ -20,6 +20,7 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -43,7 +44,7 @@ class McpBrowserReloginReadTest {
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserLoginSignal loginSignal = mock(BrowserLoginSignal.class);
     private final McpBrowserTabTools tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), mock(BrowserSiteBlocks.class),
-        mock(BrowserToolSites.class), mock(BrowserRunFrames.class), mock(BrowserPageActs.class), mock(BrowserToolAccess.class), loginSignal);
+        mock(BrowserToolSites.class), mock(BrowserRunFrames.class), mock(BrowserPageActs.class), mock(BrowserToolAccess.class), loginSignal, mock(BrowserPurchaseGrant.class));
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
 
 

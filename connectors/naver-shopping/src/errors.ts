@@ -33,8 +33,9 @@ export type Handoff =
 /**
  * 승인한 채우기가 사람이 해야 하는 화면에서 claim 전에 멈췄을 때 이어 갈 단계다. Control Plane 은 뜻을 모르고 이어 갈 때 그대로 돌려준다.
  * `product` 는 남긴 탭에서 상품 화면부터 다시 가는 것이다(fos-assistant browser-cowork 설계 「PR4 이어 가기」).
+ * `start` 는 나눈 흐름의 첫 단계를 그 탭에서 다시 하는 것이다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」).
  */
-export type Resume = { step: "product" };
+export type Resume = { step: "product" | "start" };
 
 /** 코드만 싣는 오류. 중계 주소, 검색어, 화면의 글, 브라우저가 준 원문을 담지 않는다. 넘기기 칸은 어휘와 탭 id 뿐이다. */
 export class ToolError extends Error {

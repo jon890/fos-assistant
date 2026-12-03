@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
@@ -139,7 +140,7 @@ class ConnectorFinancialApproval {
         if (ticket != null) {
             try {
                 result = hermes.executeApproved(context.profile(), context.connectorId(), context.hermesTool(),
-                    new ConnectorApprovedExecution(ticket, snapshot.executionArgsJson(), snapshot.executionArgsSha256(), resume));
+                    new ConnectorApprovedExecution(ticket, snapshot.executionArgsJson(), snapshot.executionArgsSha256(), sent(manifest, snapshot, resume)));
             } catch (RuntimeException failure) {
                 // 전송 응답을 잃으면 UNKNOWN으로 남기고 다시 실행하지 않는다.
                 log.warn("금융 실행 결과 불명 actionId={} kind={}", actionId, failure.getClass().getSimpleName());
@@ -153,7 +154,7 @@ class ConnectorFinancialApproval {
                 var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorFinancialProducer::rejected);
                 boolean deferred = false;
                 if (expectedTotal.isPresent()) {
-                    deferred = settleCheckout(action, row, executed, expectedTotal.getAsLong(), manifest.title());
+                    deferred = settleCheckout(action, row, executed, expectedTotal.getAsLong(), snapshot.executionArgsJson(), manifest.title());
                 } else if (executed != null && executed.ok() && row.consumedAt() == null) {
                     // claim 없이 온 성공은 「claim 성공 없이 금융 POST 를 보내지 않는다」 는 계약과 어긋난다. 보냈는지 가릴 수 없으므로
                     // 성공과 실패 어느 쪽으로도 확정하지 않고 UNKNOWN 으로 남긴다(ADR-20261012 / financial-unsent-proof 개정).
@@ -195,13 +196,31 @@ class ConnectorFinancialApproval {
 
 
     /**
+     * 플러그인에 보낼 이어 가기 칸이다. 처음 승인한 주문서 채우기는 플러그인이 구매 탭 허락을 선언했으면 나눈 흐름의 첫 단계 {@code start} 를 탭 없이
+     * 보낸다(docs/features/connectors/purchase-flow/design.md 의 「실패와 일관성」). 선언이 없거나 읽지 못하면 지금처럼 단계 없이 보낸다.
+     */
+    private static ConnectorApprovedExecution.Resume sent(ConnectorManifest manifest, ConnectorExecutionSnapshot snapshot,
+        ConnectorApprovedExecution.Resume resume) {
+        if (resume != null || snapshot.expectedTotalKrw().isEmpty()) {
+            return resume;
+        }
+        try {
+            return ConnectorPurchaseNavigation.read(manifest).map(found -> new ConnectorApprovedExecution.Resume(null, "start")).orElse(null);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+
+    /**
      * 주문서 채우기는 결과 판정이 끝내고 결제나 탭 확인을 넘긴다(ADR-20261113 / purchase-checkout). 잠근 줄만 받는다.
      *
      * @return 로그인 화면에서 멈춰 넘기기 알림과 변경 사건을 다시 로그인 뒤로 미뤘으면 참
      */
     private boolean settleCheckout(ConnectorAction action, ConnectorActionExecution row, CallResult executed, long expectedTotalKrw,
-        String connectorTitle) {
-        Optional<HandoffNeed> need = ConnectorCheckoutOutcome.settle(action, row, executed, expectedTotalKrw, bodies, clock.instant());
+        String executionArgsJson, String connectorTitle) {
+        Optional<HandoffNeed> need = ConnectorCheckoutOutcome.settle(action, row, executed, expectedTotalKrw, executionArgsJson, bodies,
+            clock.instant());
         boolean relogin = need.filter(HandoffNeed.LOGIN::equals).isPresent() && action.status() == ActionStatus.WAITING
             && action.conversationId() != null;
         if (!relogin) {

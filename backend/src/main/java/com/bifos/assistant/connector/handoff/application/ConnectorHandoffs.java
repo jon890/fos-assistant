@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ConnectorActionBodyOpener;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -75,6 +76,7 @@ public class ConnectorHandoffs {
     private final ConnectorActionRoots actionRoots;
     private final BrowserLogins logins;
     private final ConnectorActionRepository actionRows;
+    private final ConnectorActionBodyOpener opener;
 
 
     /**
@@ -222,6 +224,16 @@ public class ConnectorHandoffs {
     }
 
 
+    /** 카드에 보일 한 줄이다(purchase-flow 설계 「PR1 구매 탭 허락」). 없거나 풀지 못하면 null 이다. */
+    private String note(ConnectorAction action) {
+        var handoff = action.handoff();
+        if (handoff.note() == null) {
+            return null;
+        }
+        return handoff.noteKeyId() == null ? handoff.note() : opener.open(action, "handoff_note", handoff.noteKeyId(), handoff.note());
+    }
+
+
     /** 결제 넘기기는 금액을 새 칸 없이 그 승인 줄의 결과 글에서 읽어 붙인다(spec DECISION25). 읽지 못하면 금액 없이 낸다. */
     private HandoffView view(ConnectorAction action, Long rootExecutionId) {
         var amounts = action.handoff().need() == HandoffNeed.PAYMENT
@@ -235,7 +247,8 @@ public class ConnectorHandoffs {
             action.handoff().at(),
             amounts.map(PaymentHandoffResult::finalAmountKrw).orElse(null),
             amounts.map(PaymentHandoffResult::expectedTotalKrw).orElse(null),
-            rootExecutionId);
+            rootExecutionId,
+            note(action));
     }
 
 

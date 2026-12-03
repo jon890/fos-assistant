@@ -144,7 +144,7 @@ public class McpController {
             Map.entry(McpContentDraftSnapshots.SAVE, (caller, id, args) -> validated(id, args,
                 McpDtos.ContentDraftSaveArguments::from, value -> this.contentSnapshots.save(caller, value.snapshotId()))),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
-                McpDtos.ApprovalResumeArguments::from, value -> this.approvalResume.resume(caller))),
+                McpDtos.ApprovalResumeArguments::from, value -> this.approvalResume.resume(caller, value.stuck(), value.end()))),
             Map.entry(McpTaskTools.LIST, (caller, id, args) -> taskCalls.list(caller, id, args)),
             Map.entry(McpTaskTools.CREATE, (caller, id, args) -> taskCalls.create(caller, id, args)),
             Map.entry(McpTaskTools.UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),

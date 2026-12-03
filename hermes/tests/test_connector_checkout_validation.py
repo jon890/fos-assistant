@@ -16,6 +16,7 @@ class ConnectorCheckoutValidationTest(ConnectorGateCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.validation = importlib.import_module(cls.plugin.__name__ + ".connector_guard_validation")
+        cls.guard = importlib.import_module(cls.plugin.__name__ + ".connector_guard")
         cls.cases = json.loads((REPO / "test/resources/checkout-snapshot-v1.json").read_text())["cases"]
 
     def consume(self, case, manifest=MANIFEST):
@@ -41,3 +42,19 @@ class ConnectorCheckoutValidationTest(ConnectorGateCase):
             MANIFEST["execution_guard"], scope_fields=[{"arg": "account_seq", "field": "account"}])}
         with self.assertRaises(ValueError):
             self.consume(base, scoped)
+
+    def test_navigation_declares_checkout_pages_and_avoided_labels_only_for_checkout(self):
+        # 구매 탭 허락의 선언(purchase-flow 설계 「PR1 구매 탭 허락」). 대시보드는 모양만 보고 판정은 Control Plane 이 한다.
+        good = {"checkout_pages": ["https://orders.pay.naver.com/"], "avoid_labels": ["장바구니"]}
+        self.guard._guard_navigation(good, True)
+        self.guard._guard_navigation(dict(good, avoid_labels=[]), True)
+        for label, navigation, checkout in (
+                ("not checkout", good, False),
+                ("http", dict(good, checkout_pages=["http://orders.pay.naver.com/"]), True),
+                ("no path", dict(good, checkout_pages=["https://orders.pay.naver.com"]), True),
+                ("empty pages", dict(good, checkout_pages=[]), True),
+                ("blank label", dict(good, avoid_labels=[" "]), True),
+                ("extra", dict(good, x=1), True),
+                ("type", ["https://orders.pay.naver.com/"], True)):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                self.guard._guard_navigation(navigation, checkout)

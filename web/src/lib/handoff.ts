@@ -26,7 +26,7 @@ export const HANDOFF_NEEDS: readonly HandoffNeed[] = [
   "HUMAN_STEP",
 ];
 
-/** 대화의 화면 넘기기 카드 하나다. 카드는 이 응답으로만 그린다. 모델이 쓴 글은 들어 있지 않다. */
+/** 대화의 화면 넘기기 카드 하나다. 카드는 이 응답으로만 그린다. 모델이 쓴 글은 `note` 하나뿐이고 글로만 보인다. */
 export type Handoff = {
   handoffId: string;
   connectorId: string;
@@ -41,6 +41,8 @@ export type Handoff = {
   finalAmountKrw: number | null;
   /** 결제 넘기기에서 승인한 예상 합계(원)다. 다른 단계이거나 읽지 못했으면 null 이다. */
   expectedTotalKrw: number | null;
+  /** 카드에 보일 한 줄이다. 비서가 멈춘 단계를 쓴 글이나 확인 안내다. 없으면 칸이 없다. */
+  note?: string;
 };
 
 /**
@@ -213,6 +215,9 @@ export function safeHandoff(value: unknown): Handoff | null {
     createdAt,
     finalAmountKrw: won(row.finalAmountKrw),
     expectedTotalKrw: won(row.expectedTotalKrw),
+    ...(typeof row.note === "string" && row.note.trim()
+      ? { note: row.note.slice(0, 200) }
+      : {}),
     ...(typeof row.originExecutionId === "number"
       ? { originExecutionId: won(row.originExecutionId) }
       : {}),

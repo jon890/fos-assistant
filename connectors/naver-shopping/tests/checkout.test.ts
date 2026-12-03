@@ -11,6 +11,7 @@ import {
   OPEN_LAYER_OPTION,
   OPEN_OPTION_LISTS,
   ORDER_SHEET_AMOUNT,
+  ORDER_SHEET_ITEMS,
   PAGE_PROBE,
   PRESS_BUY,
   PRESS_BUY_NOW,
@@ -18,6 +19,7 @@ import {
   READY_STATE,
   SET_QUANTITY,
 } from "../src/expressions.ts";
+import { compare, hasOption } from "../src/fill-split.ts";
 import { createServer } from "../src/server.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
 import { forgetLeftTabs, readInTab, workInTab } from "../src/tab.ts";
@@ -25,6 +27,7 @@ import {
   approvalEnv,
   PLAIN_PRODUCT,
   PRODUCT_URL,
+  SHEET_URL,
   startFakeShop,
   type FakeShop,
   type ShopConfig,
@@ -418,9 +421,12 @@ function expectSafe(fake: FakeShop) {
     if (line.method === "Runtime.callFunctionOn")
       expect(FILL_FUNCTIONS.has(line.source!)).toBe(true);
     if (line.screen === "sheet" && line.source !== undefined)
-      expect([READY_STATE, PAGE_PROBE, ORDER_SHEET_AMOUNT]).toContain(
-        line.source,
-      );
+      expect([
+        READY_STATE,
+        PAGE_PROBE,
+        ORDER_SHEET_AMOUNT,
+        ORDER_SHEET_ITEMS,
+      ]).toContain(line.source);
   }
 }
 
@@ -842,7 +848,9 @@ test("이어 갈 탭이 사라졌으면 claim 없이 TAB_GONE 이고, 모양이 
     body: { error: { code: "NAVER_SHOPPING_TAB_GONE" } },
   });
   for (const raw of [
-    JSON.stringify({ tab: "TAB1", step: "sheet" }),
+    JSON.stringify({ step: "sheet" }),
+    JSON.stringify({ step: "product" }),
+    JSON.stringify({ tab: "TAB1", step: "agent" }),
     JSON.stringify({ tab: "../x", step: "product" }),
     JSON.stringify({ tab: "TAB1", step: "product", extra: 1 }),
     "not json",
@@ -1024,4 +1032,183 @@ test("층 없이 주문서가 바로 열렸는데 옵션이나 수량 2 이상�
   expect(body).toEqual({ status: "UNKNOWN", tab: "TAB1" });
   expect(shop!.count(ORDER_SHEET_AMOUNT)).toBe(0);
   expect(shop!.tabs.has("TAB1")).toBe(true);
+});
+
+// 나눈 흐름(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」). 새 Control Plane 만 단계를 적어 보낸다.
+const START = JSON.stringify({ step: "start" });
+const sheetOf = (tab: string) => JSON.stringify({ tab, step: "sheet" });
+
+/** 비서가 그 탭에서 주문서까지 간 것처럼 탭을 주문서로 옮긴다. */
+function reachSheet(tab: string) {
+  const found = shop!.tabs.get(tab)!;
+  found.screen = "sheet";
+  found.href = SHEET_URL;
+}
+
+test("start 는 가격을 다시 보고 claim 한 뒤 구매하기를 누르지 않고 상품 탭을 남겨 NAVIGATE 로 끝난다", async () => {
+  shop = startFakeShop({ product: PLAIN_PRODUCT });
+  const started = await fillAgain(PLAIN_ARGS, START);
+  expect(started).toEqual({
+    isError: false,
+    body: { status: "NAVIGATE", tab: "TAB1" },
+  });
+  expect(steps(shop!)).toEqual(["price", "claim"]);
+  for (const clicking of CLICKING) expect(shop!.count(clicking)).toBe(0);
+  expect(shop!.tabs.has("TAB1")).toBe(true);
+  expectSafe(shop!);
+});
+
+test("start 에서 다시 계산한 합계가 승인보다 크면 claim 없이 PRICE_CHANGED 다", async () => {
+  shop = startFakeShop({ product: PLAIN_PRODUCT });
+  const started = await fillAgain(
+    { ...PLAIN_ARGS, expectedTotalKrw: 3399 },
+    START,
+  );
+  expect(started.body).toEqual({
+    error: { code: "NAVER_SHOPPING_PRICE_CHANGED" },
+  });
+  expect(shop!.log.some((line) => line.kind === "claim")).toBe(false);
+});
+
+test("start 가 로그인 화면에서 멈추면 이어 갈 단계도 start 이고, 그 탭에서 다시 하면 claim 한 번으로 NAVIGATE 다", async () => {
+  const config: ShopConfig = { product: PLAIN_PRODUCT, loggedIn: false };
+  shop = startFakeShop(config);
+  const first = await fillAgain(PLAIN_ARGS, START);
+  expect(first.body).toMatchObject({
+    status: "HUMAN_ACTION_REQUIRED",
+    handoff: { need: "login", tab: "TAB1" },
+    resume: { step: "start" },
+  });
+  config.loggedIn = true;
+  const again = await fillAgain(
+    PLAIN_ARGS,
+    JSON.stringify({ tab: "TAB1", step: "start" }),
+  );
+  expect(again.body).toEqual({ status: "NAVIGATE", tab: "TAB1" });
+  expect(shop!.log.filter((line) => line.kind === "claim")).toHaveLength(1);
+});
+
+test("sheet 는 claim 없이 그 탭의 주문서를 읽어 승인과 맞으면 금액과 확인한 칸을 낸다", async () => {
+  shop = startFakeShop({
+    product: PLAIN_PRODUCT,
+    sheetItems: [{ product: "123", options: null, quantity: 1 }],
+  });
+  await fillAgain(PLAIN_ARGS, START);
+  reachSheet("TAB1");
+  const before = shop!.log.length;
+  const sheet = await fillAgain(PLAIN_ARGS, sheetOf("TAB1"));
+  expect(sheet).toEqual({
+    isError: false,
+    body: {
+      status: "ORDER_SHEET_READY",
+      finalAmountKrw: 3300,
+      tab: "TAB1",
+      checked: { product: true, options: true, quantity: true },
+    },
+  });
+  const later = shop!.log.slice(before);
+  expect(later.some((line) => line.kind === "claim")).toBe(false);
+  expect(
+    later.some(
+      (line) => line.kind === "http" && line.line.startsWith("PUT /json/new"),
+    ),
+  ).toBe(false);
+  expect(shop!.tabs.has("TAB1")).toBe(true);
+  expectSafe(shop!);
+});
+
+test("sheet 는 새 탭에 열린 주문서 하나를 읽고, 주문 상품 줄을 읽지 못하면 확인하지 못한 칸으로 낸다", async () => {
+  shop = startFakeShop({ product: OPTION_PRODUCT });
+  const args = { ...PLAIN_ARGS, optionLabels: ["검정"], expectedTotalKrw: 0 };
+  shop.tabs.set("TAB1", {
+    id: "TAB1",
+    screen: "product",
+    href: PRODUCT_URL,
+    quantity: 1,
+  });
+  shop.tabs.set("TAB2", {
+    id: "TAB2",
+    screen: "sheet",
+    href: SHEET_URL,
+    quantity: 1,
+    opener: "TAB1",
+  });
+  // 앞선 구매에서 남은 주문서 탭은 이 탭이 연 것이 아니라 고르지 않는다.
+  shop.tabs.set("TAB3", {
+    id: "TAB3",
+    screen: "sheet",
+    href: SHEET_URL,
+    quantity: 1,
+  });
+  const sheet = await fillAgain(args, sheetOf("TAB1"));
+  expect(sheet.body).toEqual({
+    status: "ORDER_SHEET_READY",
+    finalAmountKrw: 3300,
+    tab: "TAB2",
+    checked: { product: false, options: false, quantity: false },
+  });
+});
+
+test("sheet 는 주문서가 아니면 NOT_SHEET, 주문서의 상품이나 수량이 승인과 다르면 SHEET_MISMATCH 다", async () => {
+  const config: ShopConfig = { product: PLAIN_PRODUCT };
+  shop = startFakeShop(config);
+  await fillAgain(PLAIN_ARGS, START);
+  const notYet = await fillAgain(PLAIN_ARGS, sheetOf("TAB1"));
+  expect(notYet.body).toEqual({ status: "NOT_SHEET", tab: "TAB1" });
+  reachSheet("TAB1");
+  for (const items of [
+    [{ product: "999", options: null, quantity: 1 }],
+    [{ product: "123", options: null, quantity: 2 }],
+    [
+      { product: "123", options: null, quantity: 1 },
+      { product: "124", options: null, quantity: 1 },
+    ],
+  ]) {
+    config.sheetItems = items;
+    const mismatch = await fillAgain(PLAIN_ARGS, sheetOf("TAB1"));
+    expect(mismatch.body).toEqual({ status: "SHEET_MISMATCH", tab: "TAB1" });
+  }
+  expect(shop!.log.filter((line) => line.kind === "claim")).toHaveLength(1);
+});
+
+test("sheet 에서 남긴 탭이 사라졌으면 TAB_GONE 이다", async () => {
+  shop = startFakeShop({ product: PLAIN_PRODUCT });
+  const gone = await fillAgain(PLAIN_ARGS, sheetOf("TAB9"));
+  expect(gone.body).toEqual({ error: { code: "NAVER_SHOPPING_TAB_GONE" } });
+});
+
+test("주문서 옵션 글은 승인한 옵션 값을 낱말 경계로 품어야 맞고, L 을 승인했는데 XL 이면 다르다", () => {
+  expect(hasOption("색상: 검정 / 사이즈: L", "L")).toBe(true);
+  expect(hasOption("색상: 검정 / 사이즈: XL", "L")).toBe(false);
+  expect(hasOption("블랙 L(+1,000원)", "블랙 L")).toBe(true);
+  const input = {
+    ...PLAIN_ARGS,
+    checkout: 1 as const,
+    optionLabels: ["검정", "L"],
+  };
+  expect(
+    compare([{ product: "123", options: "검정 / XL", quantity: 1 }], input),
+  ).toBe("mismatch");
+  expect(
+    compare([{ product: "123", options: "검정 / L", quantity: 1 }], input),
+  ).toEqual({ product: true, options: true, quantity: true });
+});
+
+test("sheet 는 이 탭이 열지 않은 주문서 탭(앞선 구매의 남은 탭)을 고르지 않고 NOT_SHEET 다", async () => {
+  shop = startFakeShop({ product: PLAIN_PRODUCT });
+  shop.tabs.set("TAB1", {
+    id: "TAB1",
+    screen: "product",
+    href: PRODUCT_URL,
+    quantity: 1,
+  });
+  shop.tabs.set("TAB2", {
+    id: "TAB2",
+    screen: "sheet",
+    href: SHEET_URL,
+    quantity: 1,
+  });
+  const sheet = await fillAgain(PLAIN_ARGS, sheetOf("TAB1"));
+  expect(sheet.body).toEqual({ status: "NOT_SHEET", tab: "TAB1" });
+  expect(shop!.count(ORDER_SHEET_AMOUNT)).toBe(0);
 });
