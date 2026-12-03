@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.financial.application.ConnectorExecutionSna
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
+import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -65,8 +66,8 @@ class ConnectorFinancialIntake {
     static final Set<FinancialPrepareStage> CONNECTION_STAGES = Set.of(FinancialPrepareStage.BINDING_STATE,
         FinancialPrepareStage.CONNECTION_STATE, FinancialPrepareStage.CONNECTOR_STATE, FinancialPrepareStage.GUARD_STATE,
         FinancialPrepareStage.GUARD_REVISION, FinancialPrepareStage.GUARD_MANIFEST);
-    /** 지금 여는 금융 동작이다. 정정과 조건주문은 열지 않는다. */
-    private static final Set<String> OPEN_OPERATIONS = Set.of("CREATE", "CANCEL");
+    /** 지금 여는 금융 동작이다. 정정과 조건주문은 열지 않는다. 연결 화면의 실행 방식 문구도 같은 값을 쓴다. */
+    private static final Set<String> OPEN_OPERATIONS = ConnectorToolPolicies.OPENED_GUARD_OPERATIONS;
     /** 준비 도구 인자를 읽는다. 중복 키와 뒤에 붙은 값은 거절한다. 서명한 글과 다른 값으로 읽히지 않게 한다. */
     private static final JsonMapper STRICT_JSON = JsonMapper.builder(JsonFactory.builder()
         .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)

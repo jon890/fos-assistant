@@ -11,8 +11,16 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
  * @param title 사람에게 보일 이름. 선언하지 않았으면 null 이고 화면이 대체 문구를 보인다
  * @param grant 그 도구에 상시 허락을 줄 수 있는가(ADR-065)
  * @param summary 화면에 보일 한두 문장의 요약. 선언하지 않았으면 null
+ * @param guarded 금융 보호 선언이 준비 도구와 승인 카드로 여는 도구인가. 참이면 위험도가 구매나 금융이어도 화면이 막힌 도구로 보이지 않는다
  */
-public record ConnectorToolSummary(String name, String title, ToolRisk risk, ToolApproval approval, boolean grant, String summary) {
+public record ConnectorToolSummary(
+    String name, String title, ToolRisk risk, ToolApproval approval, boolean grant, String summary, boolean guarded) {
+    /** 금융 보호로 열지 않는 도구다. */
+    public ConnectorToolSummary(String name, String title, ToolRisk risk, ToolApproval approval, boolean grant, String summary) {
+        this(name, title, risk, approval, grant, summary, false);
+    }
+
+
     /** 요약이 없는 옛 도구 선언이다. */
     public ConnectorToolSummary(String name, String title, ToolRisk risk, ToolApproval approval, boolean grant) {
         this(name, title, risk, approval, grant, null);

@@ -8,12 +8,14 @@ import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.JsonNode;
 
 /**
  * manifest 의 도구 정책을 읽고 하한을 검사한다(ADR-049).
@@ -30,6 +32,9 @@ public final class ConnectorToolPolicies {
 
     /** {@code assistant.json} 이 없는 표준 플러그인의 schema 값이다. 도구를 선언하지 않고 확인 도구가 없다. */
     public static final int STANDARD_SCHEMA = 3;
+
+    /** 금융 보호 선언의 동작 가운데 지금 여는 것이다. 정정은 열지 않는다. 금융 준비({@code ConnectorFinancialIntake})도 이 값으로 연다. */
+    public static final Set<String> OPENED_GUARD_OPERATIONS = Set.of("CREATE", "CANCEL");
 
 
     /**
@@ -106,14 +111,35 @@ public final class ConnectorToolPolicies {
         if (manifest.schema() != DECLARING_SCHEMA) {
             return List.of();
         }
+        Set<String> guarded = guardedTools(manifest);
         List<ConnectorToolSummary> summaries = new ArrayList<>();
         for (ConnectorTool tool : manifest.tools()) {
             policy(tool)
-                .map(policy -> new ConnectorToolSummary(
-                    tool.name(), policy.title(), policy.risk(), policy.approval(), policy.grantable(), tool.summary()))
+                .map(policy -> new ConnectorToolSummary(tool.name(), policy.title(), policy.risk(), policy.approval(),
+                    policy.grantable(), tool.summary(), guarded.contains(tool.name())))
                 .ifPresent(summaries::add);
         }
         return List.copyOf(summaries);
+    }
+
+
+    /**
+     * 금융 보호 선언({@code execution_guard})이 준비 도구와 승인 카드로 여는 도구다(ADR-20261013 / financial-order-opening). 선언의
+     * {@code operations} 가운데 지금 여는 동작({@link #OPENED_GUARD_OPERATIONS})의 도구만 든다. 화면의 실행 방식 문구에만 쓰고, 호출을
+     * 열지는 금융 준비가 선언 전체를 검증해 다시 정한다.
+     */
+    static Set<String> guardedTools(ConnectorManifest manifest) {
+        JsonNode guard = manifest.executionGuard();
+        if (guard == null || !guard.isObject() || !guard.path("prepare_tool").isString() || !guard.path("operations").isObject()) {
+            return Set.of();
+        }
+        Set<String> tools = new HashSet<>();
+        for (var entry : guard.get("operations").properties()) {
+            if (entry.getValue().isString() && OPENED_GUARD_OPERATIONS.contains(entry.getValue().stringValue())) {
+                tools.add(entry.getKey());
+            }
+        }
+        return Set.copyOf(tools);
     }
 
 
