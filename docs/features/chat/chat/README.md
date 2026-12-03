@@ -198,7 +198,7 @@ reset과 완료·중지·오류에서 지우고, 대화 선택·새 실행·재�
 중간 안내는 신뢰하지 않는 모델 텍스트다. 비밀값과 플러그인 호출 뒤의 민감 출력은 기존 도구 설명 정책으로 가린다.
 think 블록과 reasoning 사건의 원문은 전달하지 않는다. 이 정책이 모든 민감한 문장을 판별한다는 보장은 없다.
 이미 흘린 delta는 뒤의 안내 사건으로 재분류되기 전까지 답 영역에 잠시 보일 수 있다.
-Hermes wire의 상세 계약과 확인 범위는 [Hermes 계약](../../../../hermes/docs/hermes-contract.md)의 「Runs 응답과 사건의 버전 차이」가 갖는다.
+Hermes wire의 상세 계약과 확인 범위는 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md#runs-응답과-사건의-버전-차이)의 "Runs 응답과 사건의 버전 차이"가 갖는다.
 
 **사건이 없는 동안에도 스트림에 바이트를 흘린다.**
 모델이 도구 없이 생각만 하는 동안에는 보낼 사건이 없다. 실제 실행에서 사건 사이가 229초 벌어졌고, 앞단 프록시가 약 100초 만에 연결을 끊어 화면이 끊김을 알렸다.
@@ -595,7 +595,7 @@ turn 이 끝난 뒤에 맡긴 자식은 붙일 표시가 없어 `agent_stop` 으
 멈춘 turn 의 루트 줄은 이미 `SUCCEEDED` 였어도 `CANCELLED` 로 덮어쓰고, 토큰과 비용은 그대로 둔다.
 멈춘 자리까지의 답은 남긴다([ADR-021](../../../../backend/docs/adr/ADR-021-중지한-답은-멈춘-자리까지-남긴다.md)).
 같은 대화에서 이어 보낸 글은 기존 Hermes session 으로 간다. Hermes 는 모델이 답을 내는 중에 중지하면 받은 답 조각을 session 에 남기고, 다음 turn 은 그 session 에 남은 맥락을 읽는다. [Hermes 의 중지 처리](https://github.com/NousResearch/hermes-agent/blob/ae2a81ccc00e9b7c06301523e5bb09608397149c/agent/turn_api_call.py#L177-L217), [다음 실행의 이력 조회](https://github.com/NousResearch/hermes-agent/blob/ae2a81ccc00e9b7c06301523e5bb09608397149c/gateway/platforms/api_server_runs.py#L842-L852).
-session 이 달라지는 경우는 [Hermes 계약의 「취소한 실행의 조회 응답」](../../../../hermes/docs/hermes-contract.md#취소한-실행의-조회-응답) 에 있다.
+session 이 달라지는 경우는 [Hermes 계약의 「취소한 실행의 조회 응답」](../../../../hermes/docs/contract/delegation.md#취소한-실행의-조회-응답) 에 있다.
 
 **다른 창이 도는 turn 을 물을 때도 이 표시를 본다.** 줄 상태로 보면 자식이 도는 동안 「돌지 않는다」 고 답하게 된다.
 `running` 경로는 표시가 가진 루트 실행 번호와 그 실행 줄의 `startedAt` 을 돌려준다.
@@ -627,7 +627,7 @@ turn 이 중지로 끝나면 `ChatTurnStopper` 가 `TurnCancellation.markStopped
 
 이전 프로세스가 남긴 `RUNNING` 실행을 Hermes 에 물어 정하고, 도는 실행에는 다시 붙는다.
 Hermes 의 답마다 적는 상태와 `error_code`, 기다리는 상한, 서버 한 대 전제는 [ADR-061](../../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 갖는다.
-Hermes 의 실행 조회가 무엇을 얼마 동안 답하는지는 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「실행 조회가 답하는 기간」 이 갖는다.
+Hermes 의 실행 조회가 무엇을 얼마 동안 답하는지는 [`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md#실행-조회가-답하는-기간) 의 "실행 조회가 답하는 기간" 이 갖는다.
 `RUNNING` 으로 남은 예약 발화(`task_run`)는 다시 돌리지 않고 닫는다([`docs/features/proactive/schedule/README.md`](../../proactive/schedule/README.md) 의 「기동할 때」).
 `RestartReconciler` 가 정하고 `RecoveredRunRecorder` 가 적는다. 켜고 끄는 값과 기다리는 상한은 `RestartReconcileProperties` 가 갖는다.
 배포 중 받지 않기가 열린 채 뜨면 그 상태로 시작한다. 끊길 일이 없다고 답한 받지 않기면 기동 뒤 깨우기(`NextTurnDispatcher.dispatchAfterStartup`)가 대화를 열지 않고, 받지 않기가 풀릴 때 같은 깨우기를 다시 한다([무중단 배포 설계](../../platform/zero-downtime-deploy/design.md)).

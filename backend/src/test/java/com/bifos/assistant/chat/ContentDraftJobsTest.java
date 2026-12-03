@@ -19,6 +19,11 @@ import java.nio.charset.StandardCharsets;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.dao.TransientDataAccessException;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.crypto.domain.OwnedTextCipher;
+import com.bifos.assistant.worklog.application.WorkLogWriter;
+import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import java.time.Clock;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftJob;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
@@ -40,10 +45,47 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 원고 저장 요청, 승인과 jobId 예약, worker 허가를 실제 Spring 트랜잭션과 저장소로 확인한다. */
 class ContentDraftJobsTest extends ContentDraftJobFixture {
+    @Autowired
+    private ConnectorWorkLogs workLogs;
+    @Autowired
+    private WorkLogRepository workLogRows;
+
+
+    @Test
+    @DisplayName("작업 기록을 남기지 못하면 원고 저장을 시작하지 않고 승인 줄은 기다리는 채로, job 은 미리보기 상태로 남는다")
+    void doesNotStartSaveWithoutWorkLog() {
+        UUID snapshotId = preview();
+        var request = saves.requestSave(owner, origin.id(), snapshotId);
+        Object writer = ReflectionTestUtils.getField(workLogs, "writer");
+        OwnedTextCipher broken = Mockito.mock(OwnedTextCipher.class);
+        when(broken.enabled()).thenReturn(true);
+        when(broken.seal(any(), Mockito.anyString(), Mockito.anyString())).thenThrow(new IllegalStateException("data key"));
+        ReflectionTestUtils.setField(workLogs, "writer", new WorkLogWriter(workLogRows, broken, Clock.systemUTC()));
+        try {
+            assertThatThrownBy(() -> contentApproval.approve(owner, request.actionId(), null))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_UNAVAILABLE));
+        } finally {
+            ReflectionTestUtils.setField(workLogs, "writer", writer);
+        }
+        assertThat(actionRows.findByPublicId(request.actionId()).orElseThrow().status()).isEqualTo(ActionStatus.PENDING);
+        assertThat(jobRows.findAll().getFirst().status()).isEqualTo(ContentDraftJobStatus.PREVIEW_READY);
+        assertThat(starter.started()).as("기록하지 못한 저장은 시작을 보내지 않는다").isEmpty();
+        assertThat(workLogCount(request.actionId())).isZero();
+    }
+
+
+    /** 공유 컨텍스트라 다른 테스트의 줄이 있어 이 승인 줄의 키로만 센다. */
+    private long workLogCount(UUID actionId) {
+        return jdbc.queryForObject("select count(*) from work_log where source_key = ?", Long.class, "connector-card:" + actionId);
+    }
+
+
     @Test
     @DisplayName("늦은 terminal 조회는 UNKNOWN job을 해소하고 UNKNOWN 승인 줄과 시작 횟수는 보존한다")
     void resolvesUnknownJobWithoutRestartingUnknownAction() {
@@ -416,6 +458,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         attachmentCleaner.delete(photo, NOW);
         assertThat(contentApproval.approve(owner, next.actionId(), null).status()).isEqualTo(ActionStatus.REJECTED);
         assertThat(starter.started()).isEmpty();
+        assertThat(workLogCount(next.actionId())).as("거절은 작업 기록을 남기기 전에 정해져 줄이 없다").isZero();
     }
 
 

@@ -43,8 +43,8 @@ const PRODUCT_PATHS = [
   "web/docs/code-architecture.md",
   "hermes/docs/code-architecture.md",
   "backend/docs/data-schema.md",
-  "hermes/docs/hermes-contract.md",
 ];
+const HERMES_CONTRACT_DIR = "hermes/docs/contract";
 
 const DECISION_INDEXES = [
   { label: "공통", path: "docs/adr/INDEX.md" },
@@ -112,6 +112,20 @@ async function productSection(root: string): Promise<DocSection> {
   for (const repoPath of PRODUCT_PATHS) {
     if (await exists(docPath(root, repoPath)))
       entries.push(await entryOf(root, repoPath));
+  }
+  const contractIndex = `${HERMES_CONTRACT_DIR}/INDEX.md`;
+  if (await exists(docPath(root, contractIndex))) {
+    entries.push(await entryOf(root, contractIndex));
+    const markdown = await readFile(docPath(root, contractIndex), "utf8");
+    for (const line of markdown.split(/\r?\n/)) {
+      const topic = /^\| \[[^\]]+\]\(([a-z0-9]+(?:-[a-z0-9]+)*\.md)\) \|/.exec(
+        line,
+      )?.[1];
+      if (!topic) continue;
+      const repoPath = `${HERMES_CONTRACT_DIR}/${topic}`;
+      if (await exists(docPath(root, repoPath)))
+        entries.push(await entryOf(root, repoPath));
+    }
   }
   return { label: "제품", entries };
 }

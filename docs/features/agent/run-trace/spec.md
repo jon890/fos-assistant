@@ -10,10 +10,10 @@
 지금은 아래와 같다(2026-11-24).
 
 - 실행 줄에는 실행 한 번의 토큰 합계와 네 시각만 남는다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「agent_execution」). 합계는 Hermes 가 끝난 실행에만 주므로, 시간 제한에 걸려 끝난 실행은 토큰이 비어 있다
-- 모델을 몇 번 불렀는지, 한 번에 얼마나 걸렸는지는 어디에도 없다. Runs API 의 `usage` 는 합계뿐이고 사건 스트림에도 모델 호출 사건이 없다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「plugin hook」, 「실행 이벤트가 실제로 오는 형태」)
+- 모델을 몇 번 불렀는지, 한 번에 얼마나 걸렸는지는 어디에도 없다. Runs API 의 `usage` 는 합계뿐이고 사건 스트림에도 모델 호출 사건이 없다([`extension-points.md`](../../../../hermes/docs/contract/extension-points.md#plugin-hook) 의 "plugin hook", "실행 이벤트가 실제로 오는 형태")
 - 실행 상세의 도구 줄이 모두 0ms 로 보인다. Hermes v0.23.2 의 실행 대기열 경로는 `tool.completed` 의 `duration` 을 늘 0 으로 보내고(같은 문서), 화면은 값이 없을 때도 0 으로 그린다(`web/src/components/execution/execution-event-row.tsx`)
 - 실패한 도구는 실패했다는 것만 남는다. v0.23.2 의 완료 사건에는 결과 `preview` 가 없어 오류 내용이 오지 않는다(상류 `gateway/platforms/api_server_runs.py`)
-- Hermes 내장 하위 에이전트(`delegate_task`)가 쓴 도구와 코드 실행(`execute_code`) 안에서 부른 도구는 실행 기록에 줄이 없다. v0.23.2 의 실행 대기열 경로는 하위 에이전트 사건을 보내지 않고(`hermes-contract.md` 의 같은 절), 코드 실행 안의 호출은 사건 없이 도구를 바로 부른다(상류 `tools/code_execution_rpc.py`)
+- Hermes 내장 하위 에이전트(`delegate_task`)가 쓴 도구와 코드 실행(`execute_code`) 안에서 부른 도구는 실행 기록에 줄이 없다. v0.23.2 의 실행 대기열 경로는 하위 에이전트 사건을 보내지 않고(`hermes/docs/contract/delegation.md` 의 같은 절), 코드 실행 안의 호출은 사건 없이 도구를 바로 부른다(상류 `tools/code_execution_rpc.py`)
 - 플러그인 도구를 부른 트리의 뒤쪽 도구는 「[도구 내용 가림: 0자]」 로 보인다. 플러그인 호출 뒤에는 내용의 길이만 남기는 규칙(#319)이 빈 내용에도 그 문구를 붙인다(`ToolDetailRedactor`)
 - 실제 사례: 커리어 브리핑 실행 1981 은 모델 왕복 약 21번(한 번에 10~26초)과 collect 도구 78초로 5분을 넘겼다. 호출마다의 시간과 토큰이 없어 무엇을 망설였는지 보지 못했다
 

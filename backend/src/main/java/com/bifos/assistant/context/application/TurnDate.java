@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * 대화 실행의 turn 전용 지시에 붙이는 오늘 날짜 한 줄이다.
  *
  * <p>공통 답변 지침에 넣지 않는다. 넣으면 {@code instructions_hash} 가 날마다 바뀌어 지문으로 지침 변경을 찾지 못한다. Hermes 가 넣는 날짜는
- * 문맥을 마지막으로 다시 만든 때의 것이라 turn 마다 갱신되지 않는다({@code hermes/docs/hermes-contract.md} 의 「웹 검색 서비스」).
+ * 문맥을 마지막으로 다시 만든 때의 것이라 turn 마다 갱신되지 않는다({@code hermes/docs/contract/settings-api.md} 의 「웹 검색 서비스」).
  */
 @Component
 @RequiredArgsConstructor

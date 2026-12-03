@@ -200,7 +200,7 @@ public class MemoryCaptureService {
         if (row.replacedMemoryIds().isEmpty() || memory.status() != MemoryStatus.PROPOSED) {
             return row.replacedMemoryIds();
         }
-        return replacements.replaceable(user, MemoryAccess.owner(), row.replacedMemoryIds(), memory.id());
+        return replacements.stillReplaceable(user, memory, row.replacedMemoryIds());
     }
 
 
@@ -222,7 +222,7 @@ public class MemoryCaptureService {
         switch (capture.kind()) {
             case PROPOSED -> throw conflict("a proposal is decided, not undone");
             case CREATED -> removeCreated(user, capture);
-            case UPDATED -> restore(user, capture);
+            case UPDATED, ARCHIVED -> restore(user, capture);
         }
         capture.undo(clock.instant());
         captures.save(capture);
@@ -234,7 +234,7 @@ public class MemoryCaptureService {
      * 한 기억을 고친 기록 여럿을 한 번에 되돌린다. 가장 먼저 고치기 전의 판으로 돌리고 그 기록들을 모두 되돌린 것으로 적는다. 평가 전용 사용자의 평가 대화가 고친
      * 것을 비울 때 쓴다(docs/features/admin/agent-quality/design.md 의 「비우기」). 하나씩 되돌리면 앞 기록을 되돌릴 때 판이 맞지 않아 막힌다.
      *
-     * @param captureIds 같은 기억을 고친({@code UPDATED}) 요청자의 기록
+     * @param captureIds 같은 기억을 고친({@code UPDATED}, {@code ARCHIVED}) 요청자의 기록
      * @throws ApiException 남의 기록이거나 없거나 다른 기억의 기록이면 MEMORY_NOT_FOUND, 돌아갈 판이 없거나 읽을 수 없으면 MEMORY_REVISION_CONFLICT
      */
     @Transactional
@@ -246,7 +246,7 @@ public class MemoryCaptureService {
             return;
         }
         for (MemoryCapture row : rows) {
-            if (!row.userId().equals(user.id()) || !row.memoryId().equals(memoryId) || row.kind() != MemoryCaptureKind.UPDATED) {
+            if (!row.userId().equals(user.id()) || !row.memoryId().equals(memoryId) || !MemoryCaptureKind.revised(row.kind())) {
                 throw notFound();
             }
         }
@@ -289,7 +289,7 @@ public class MemoryCaptureService {
             }
             memory.restoreProposal(clock.instant());
             Memory restored = memories.save(memory);
-            memories.clearSupersededBy(memory.id());
+            memories.releaseSupersededBy(restored);
             // 받아들임을 무른 것이다. 첫 반응은 그대로 두고, 오래 가는 선호로 읽히지 않게 사용자의 마지막 결정을 남긴다.
             feedback.record(MemoryProposalFeedback.of(
                 user, restored, FeedbackEventType.DISMISSED, FeedbackActor.USER, clock.instant())
