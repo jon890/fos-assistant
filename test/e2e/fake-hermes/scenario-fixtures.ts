@@ -246,6 +246,49 @@ const ASK_PROBE_OUTPUTS: Record<string, string[]> = {
   ],
 };
 
+/** 결론 한 문장과 결제 3건, 합계, 차이가 담긴 영수증 결과 카드가 되는 답을 받는 글이다(warm-companion 스펙 REQ7). */
+export const RESULT_RECEIPT_PROBE = "결과 카드 검사";
+
+/** 값이 있는 항목 7개라 접힌 내역 결과 카드가 되는 답을 받는 글이다. */
+export const RESULT_FOLDED_PROBE = "접힌 결과 카드 검사";
+
+/** 아침 브리핑 모양처럼 값 없는 항목만 있어 줄 목록 결과 카드가 되는 답을 받는 글이다. */
+export const RESULT_LINES_PROBE = "브리핑 결과 카드 검사";
+
+const RESULT_PROBE_OUTPUTS: Record<string, string[]> = {
+  [RESULT_RECEIPT_PROBE]: [
+    "이번 달 올리브영에서 47,800원 썼어요.",
+    "",
+    '<result title="11월 올리브영 결제" total="47,800원" delta="+12,300원" since="지난달">',
+    '<item emoji="🧴" note="11월 3일" value="23,400원">올리브영 강남점</item>',
+    '<item note="11월 12일" value="15,200원">올리브영 온라인몰</item>',
+    '<item note="11월 25일" value="9,200원">올리브영 역삼점</item>',
+    "</result>",
+  ],
+  [RESULT_FOLDED_PROBE]: [
+    "이번 달 장보기에 132,600원 썼어요.",
+    "",
+    '<result title="11월 장보기" total="132,600원" delta="-8,400원" since="지난달">',
+    '<item note="11월 2일" value="18,200원">동네 마트</item>',
+    '<item note="11월 6일" value="24,900원">온라인 장보기</item>',
+    '<item note="11월 9일" value="12,300원">정육점</item>',
+    '<item note="11월 14일" value="21,700원">동네 마트</item>',
+    '<item note="11월 18일" value="9,800원">채소 가게</item>',
+    '<item note="11월 23일" value="27,400원">온라인 장보기</item>',
+    '<item note="11월 28일" value="18,300원">동네 마트</item>',
+    "</result>",
+  ],
+  [RESULT_LINES_PROBE]: [
+    "좋은 아침이에요. 오늘 챙길 것 세 가지예요.",
+    "",
+    '<result title="오늘 아침에 볼 것">',
+    '<item emoji="💳" note="어제 카드 결제가 평소보다 많아 확인해 보면 좋아요">가계부</item>',
+    '<item emoji="📈" note="보유 종목 하나가 어제 5% 넘게 올랐어요">증권</item>',
+    '<item emoji="🌧️" note="오후에 비 소식이 있어 우산을 챙기세요">날씨</item>',
+    "</result>",
+  ],
+};
+
 /** Control Plane 이 추천 질문을 만들 때 입력 첫 줄에 두는 표지다. */
 export const STARTER_MARK = "[추천 질문 만들기]";
 
@@ -258,6 +301,9 @@ export function specialOutputFor(input: string): string | null {
   }
   if (ASK_PROBE_OUTPUTS[input]) {
     return ASK_PROBE_OUTPUTS[input].join("\n");
+  }
+  if (RESULT_PROBE_OUTPUTS[input]) {
+    return RESULT_PROBE_OUTPUTS[input].join("\n");
   }
   if (input === ASK_CARD_PROBE) {
     return [

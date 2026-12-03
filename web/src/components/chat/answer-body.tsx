@@ -5,7 +5,8 @@ import { useMemo, useSyncExternalStore } from "react";
 import { recoverAnswers, type Ask } from "@/lib/ask";
 import { splitAnswer, type AnswerSegment } from "@/lib/answer-blocks";
 import { AskCard, type AskCardState } from "./ask-card";
-import { Markdown } from "./markdown";
+import { Markdown, type MarkdownDensity } from "./markdown";
+import { ResultCard } from "./result-card";
 import type { AnswerReveal, RevealFade, RevealSnapshot } from "./answer-reveal";
 import type { TailFade } from "./reveal-fade";
 
@@ -14,7 +15,7 @@ const noSubscription = () => () => {};
 const notRevealing = () => NOT_REVEALING;
 
 /**
- * 에이전트의 답을 그린다. 본문은 마크다운으로, 답 끝의 `<ask>` 는 선택 카드로 그린다.
+ * 에이전트의 답을 그린다. 본문은 마크다운으로, `<ask>` 는 선택 카드로, `<result>` 는 결과 카드로 그린다.
  *
  * 카드가 여럿이면 마지막 것만 누를 수 있다. 에이전트에게는 한 번만 두라고 알리지만 어겨도 답이 하나로 모인다.
  * 카드 상태(열림, 답함, 닫힘, 읽기 전용)는 `askCardState` 가 정한다.
@@ -25,6 +26,7 @@ export function AnswerBody({
   streaming,
   nextUserMessage,
   superseded = false,
+  density,
   onAnswer,
 }: {
   /** 저장된 글이거나, 흐르는 답이면 지금까지 받은 글이다 */
@@ -36,6 +38,8 @@ export function AnswerBody({
   nextUserMessage?: string;
   /** 이 답 뒤에 다른 비서 답이 있다. 답하지 않은 카드는 닫힌다 */
   superseded?: boolean;
+  /** 글자와 간격의 묶음이다. 기본 대화의 옮긴 줄 본문은 `compact` 다 */
+  density?: MarkdownDensity;
   /** 이 답의 카드에 답할 수 있으면 준다. 없으면 카드는 읽기만 된다 */
   onAnswer?(text: string): void;
 }) {
@@ -57,12 +61,15 @@ export function AnswerBody({
         segment.kind === "markdown" ? (
           <Markdown
             key={index}
+            density={density}
             fades={index === segments.length - 1 ? fades : undefined}
             streaming={streaming && index === segments.length - 1}
           >
             {stripMediaPaths(segment.text)}
           </Markdown>
-        ) : segment.kind === "result" ? null : (
+        ) : segment.kind === "result" ? (
+          <ResultCard key={index} block={segment.result} />
+        ) : (
           <AskSegment
             key={index}
             ask={segment.ask}

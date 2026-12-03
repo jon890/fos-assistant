@@ -28,6 +28,10 @@ phase 02 의 결과 조각을 영수증, 접힌 내역, 줄 목록 카드로 그
 
 ## 의도 메모
 
+- 옮긴 줄 본문을 `AnswerBody` 로 바꾸면 그 본문에도 `stripMediaPaths` 가 걸린다. 답과 같은 규칙이라 의도한 동작이다. `density` 의 타입은 이미 있는 `MarkdownDensity` 다.
+- 옮긴 줄 변경은 `web/test/browser/room-results.spec.ts` 의 옮긴 줄 본문에 결과 블록을 넣어, 펼친 뒤 결과 카드가 보이고 원문 태그가 없는지 본다.
+- 접힌 카드 테스트는 접힌 동안과 펼친 뒤 모두 합계가 보이는지 본다. 영수증 테스트는 360px 에서 돈다.
+
 - 차이 알약은 늘고 줄음을 좋고 나쁨으로 칠하지 않는다. `bg-accent` 바탕, `text-foreground-soft` 글자, 화살표 아이콘(`lucide-react` 의 `ArrowUp`, `ArrowDown`)이다. `muted` 는 카드 면과 거의 같아 쓰지 않는다.
 - 이모지 동그라미는 `bg-primary-soft` 위 이모지라 글자 대비 대상이 아니다. 이모지 없는 항목은 동그라미를 두지 않는다.
 - 주색 면은 쓰지 않는다(rule-56). 결과 카드에는 주 단추가 없다.
@@ -78,11 +82,13 @@ phase 02 의 결과 조각을 영수증, 접힌 내역, 줄 목록 카드로 그
 
 ### 7. 기능 문서
 
-- `docs/features/chat/warm-companion/README.md` 의 `covers:` 줄에 이 PR 이 고친 부품(`web/src/lib/answer-blocks.ts`, `web/src/lib/block-text.ts`, `web/src/lib/result-block.ts`, `web/src/components/chat/result-card.tsx`, `backend/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java`)을 더하고, 지금 동작에 결과 카드 한 줄을 더한다. 상태 줄은 "일부 구현" 그대로다(마지막 PR 이 바꾼다).
+- `docs/features/chat/warm-companion/README.md` 의 `covers:` 줄에 이 PR 이 고친 부품(웹 `answer-blocks.ts`, `block-text.ts`, `result-block.ts`, `reply.ts`, `result-card.tsx`, `system-message.tsx`, Control Plane `ResultBlockInstructions`, `AnswerFormatInstructions`, `ProactiveCheckInstructions`, `ReplyViews`)을 더하고, "PR3 은 구현 전이다" 문장을 지금 동작으로 바꾼다. 상태 줄은 "일부 구현" 그대로다(마지막 PR 이 바꾼다).
 - 구현이 설계와 달라진 곳이 있으면 `docs/features/chat/warm-companion/design.md` 의 해당 줄을 고친다.
 - `node scripts/docs/move-features.ts` 를 돌려 영역 목록이 바뀌지 않았는지 본다.
 
 ## 검증
+
+줄마다 저장소 root 에서 실행한다.
 
 ```bash
 cd web && pnpm typecheck
@@ -90,7 +96,7 @@ cd web && pnpm lint
 cd web && node --test test/unit/answer-blocks.test.ts test/unit/result-block.test.ts
 node scripts/checks/check-file-length.mjs
 node --test test/repo/doc-files.test.ts test/repo/doc-links.test.ts test/repo/doc-code-references.test.ts
-cd web && HEAVY_SLOTS=2 orch slot heavy -- pnpm test:browser test/browser/result-card.spec.ts test/browser/chat.spec.ts test/browser/room-results.spec.ts test/browser/ask-card.spec.ts
+cd web && HEAVY_SLOTS=2 orch slot heavy -- pnpm test:browser result-card.spec.ts chat.spec.ts room-results.spec.ts ask-card.spec.ts
 ```
 
 ## 변경 파일
@@ -105,5 +111,6 @@ cd web && HEAVY_SLOTS=2 orch slot heavy -- pnpm test:browser test/browser/result
 | `test/e2e/fake-hermes.ts` | 수정 |
 | `web/test/browser/result-card.spec.ts` | 신규 |
 | `web/test/browser/chat.spec.ts` | 수정 |
+| `web/test/browser/room-results.spec.ts` | 수정 |
 | `docs/features/chat/warm-companion/README.md` | 수정 |
 | `docs/features/chat/warm-companion/design.md` | 수정 |
