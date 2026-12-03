@@ -126,11 +126,15 @@ public class BrowserSavedLogin {
     }
 
 
-    /** 로그인 방식을 둔다. 값이 없는 줄이면 로그인 호스트도 방식을 기록할 때의 것으로 바꾼다. 값이 있는 줄의 호스트는 그 값을 넣을 곳이라 그대로 둔다. */
+    /**
+     * 로그인 방식을 둔다. 값이 없는 줄이면 로그인 호스트도 방식을 기록할 때의 것으로 바꾸고, 지운 비밀번호의 다시 확인 상태를 풀어 쓸 수 있음으로 둔다. 값이
+     * 있는 줄의 호스트와 상태는 그 값의 것이라 그대로 둔다.
+     */
     public void rememberMethod(String methodJson, String host) {
         this.loginMethod = methodJson;
         if (!hasValues()) {
             this.loginHost = host;
+            this.status = SavedLoginStatus.READY;
         }
     }
 

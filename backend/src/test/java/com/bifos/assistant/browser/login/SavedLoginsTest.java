@@ -437,6 +437,22 @@ class SavedLoginsTest {
 
 
     @Test
+    @DisplayName("비밀번호가 틀려 다시 확인을 기다리던 줄의 값을 지운 뒤 간편 로그인을 마치면 방식으로 다시 로그인에 쓰인다")
+    void providerAfterRecheckIsReady() {
+        Long owner = user();
+        savedLogins.save(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", credentials(USERNAME, PASSWORD));
+        savedLogins.record(owner, "oliveyoung.co.kr", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
+        savedLogins.delete(owner, "oliveyoung.co.kr");
+
+        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
+
+        assertThat(repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow().status()).isEqualTo(SavedLoginStatus.READY);
+        assertThat(savedLogins.target(owner, "oliveyoung.co.kr")).hasValueSatisfying(target -> assertThat(target.method()).isEqualTo(KAKAO));
+        assertThat(savedLogins.anyReady(owner)).isTrue();
+    }
+
+
+    @Test
     @DisplayName("스위치를 끈 사이트는 방식을 기록하지 않고 방식을 몰라 선택지가 다시 보이며, 남아 있던 방식은 지우지 않고 목록에 남는다")
     void disabledSiteDoesNotRememberMethod() {
         Long owner = user();
