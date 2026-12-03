@@ -16,4 +16,10 @@ class StoredPersonalCredentials implements PersonalCredentials {
     public boolean usable(Long userId, String declarationId) {
         return store.read(userId).find(declarationId).map(credential -> credential.state().usable()).orElse(false);
     }
+
+
+    @Override
+    public boolean contains(Long userId, String declarationId) {
+        return store.read(userId).find(declarationId).isPresent();
+    }
 }

@@ -1,0 +1,46 @@
+{
+  "name": "pr4b",
+  "description": "개인 구독의 profile 전환과 실행 시작 보호",
+  "pr_scope": "에이전트 변경과 구독 실행을 직렬화하고 사진과 공용 실행을 보내기 전에 검사한다.",
+  "deferred": [
+    {
+      "what": "고정 Hermes 실측과 틀 검사",
+      "why": "PR4c 범위",
+      "after": "PR4b 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/admin/claude-subscription/spec.md",
+  "design": "docs/features/admin/claude-subscription/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ1",
+    "REQ4",
+    "REQ5",
+    "REQ11",
+    "REQ12",
+    "REQ17",
+    "REQ18",
+    "REQ20"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ4",
+        "REQ5",
+        "REQ11",
+        "REQ12",
+        "REQ17",
+        "REQ18",
+        "REQ20"
+      ]
+    }
+  ]
+}

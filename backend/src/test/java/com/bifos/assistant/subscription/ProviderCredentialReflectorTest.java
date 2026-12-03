@@ -5,18 +5,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.admin.agent.application.AgentAdminService;
+import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
+import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
@@ -24,8 +29,11 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.people.application.port.UserPurgeParticipant;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -38,11 +46,13 @@ import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,6 +67,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 개인 구독 토큰을 에이전트 profile 에 쓰고 지우는 반영과 맞추기 주기를 본다(Claude 구독 설계 「토큰 반영」, 스펙 REQ4, REQ11, REQ12, REQ13).
@@ -108,7 +119,18 @@ class ProviderCredentialReflectorTest {
     @Autowired
     List<UserPurgeParticipant> purgeParticipants;
 
-    private final ModelProviderDeclarations declarations = mock(ModelProviderDeclarations.class);
+    @Autowired
+    AgentLifecycleService lifecycle;
+
+    @Autowired
+    AgentAdminService administration;
+
+    @Autowired
+    ModelExecutionStart modelExecutionStart;
+
+    @Autowired
+    ModelProviderDeclarations declarations;
+
     private ProviderCredentialReflector reflector;
     private final List<Long> userIds = new ArrayList<>();
     private final List<Long> agentIds = new ArrayList<>();
@@ -185,6 +207,111 @@ class ProviderCredentialReflectorTest {
 
         verify(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
         assertThat(store.read(owner).find(PROVIDER)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사용자와 관리자 경로 모두 도는 실행이 있으면 공개 전환과 주인 변경을 거절한다")
+    void rejectsAccessChangesWhileRunning() {
+        saveToken(owner);
+        execution(first, ExecutionStatus.RUNNING);
+        AgentUpdateCommand transfer = new AgentUpdateCommand(
+            true, AgentVisibility.PRIVATE, userOf(someoneElses.ownerUserId()).email(), null, null, null, null);
+        AgentUpdateCommand publish = new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null, null);
+
+        for (Runnable change : List.<Runnable>of(
+            () -> lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP),
+            () -> administration.update(first.code(), transfer),
+            () -> administration.update(first.code(), publish))) {
+            assertThatThrownBy(change::run)
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.AGENT_BUSY));
+        }
+        verify(profiles, never()).deleteCredential(first.hermesProfile(), PROVIDER);
+        assertThat(agents.findById(first.id()).orElseThrow().visibility()).isEqualTo(AgentVisibility.PRIVATE);
+    }
+
+
+    @Test
+    @DisplayName("공개 전환과 주인 변경, 수동 등록 에이전트 삭제는 사본을 트랜잭션 밖에서 먼저 지운다")
+    void clearsCopiesBeforeAccessChangesAndUnmanagedDeletion() {
+        saveToken(owner);
+        for (Agent original : List.of(first, second, someoneElses)) {
+            doAnswer(call -> {
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                Agent current = agents.findById(original.id()).orElseThrow();
+                assertThat(current.visibility()).isEqualTo(AgentVisibility.PRIVATE);
+                assertThat(current.ownerUserId()).isEqualTo(original.ownerUserId());
+                assertThat(current.isDeleted()).isFalse();
+                return null;
+            }).when(profiles).deleteCredential(original.hermesProfile(), PROVIDER);
+        }
+        saveToken(someoneElses.ownerUserId());
+
+        Agent published = lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP);
+        AgentUpdateCommand transfer = new AgentUpdateCommand(
+            true, AgentVisibility.PRIVATE, userOf(someoneElses.ownerUserId()).email(), null, null, null, null);
+        Agent transferred = administration.update(second.code(), transfer);
+        lifecycle.delete(userOf(someoneElses.ownerUserId()), someoneElses.code());
+
+        assertThat(published.visibility()).isEqualTo(AgentVisibility.GROUP);
+        assertThat(transferred.ownerUserId()).isEqualTo(someoneElses.ownerUserId());
+        assertThat(agents.findById(someoneElses.id()).orElseThrow().isDeleted()).isTrue();
+        verify(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
+        verify(profiles).deleteCredential(second.hermesProfile(), PROVIDER);
+        verify(profiles).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
+    }
+
+
+    @Test
+    @DisplayName("새 비공개 에이전트는 커밋을 마친 행과 지금 토큰으로 사본을 만든다")
+    void writesCredentialAfterPrivateCreationCommits() throws InterruptedException {
+        saveToken(owner);
+        String revision = store.read(owner).find(PROVIDER).orElseThrow().revision();
+        doAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            assertThat(agents.findByHermesProfileAndDeletedAtIsNull(call.getArgument(0))).isPresent();
+            return WRITTEN;
+        }).when(profiles).putCredential(anyString(), anyString(), anyString(), anyString());
+
+        Agent created = lifecycle.create(userOf(owner), "개인 구독 비서", AgentVisibility.PRIVATE);
+        agentIds.add(0, created.id());
+        ((TrackingBackgroundTasks)backgroundTasks).awaitIdle(Duration.ofSeconds(10));
+
+        verify(profiles).putCredential(created.hermesProfile(), PROVIDER, TOKEN, revision);
+        verify(profiles, never()).putCredential(first.hermesProfile(), PROVIDER, TOKEN, revision);
+    }
+
+
+    @Test
+    @DisplayName("개인 구독으로 해석한 뒤 공개됐으면 잠금 안에서 읽은 자격으로 공용 실행 줄을 시작한다")
+    void checksCurrentVisibilityInsideTheExecutionStartLock() {
+        saveToken(owner);
+        CurrentUser user = userOf(owner);
+        ResolvedModelTier personal = new ResolvedModelTier(
+            ModelChoice.of("personal-sub-provider", "m1", null), ModelTier.MEDIUM, PROVIDER);
+        ResolvedModelTier sharedModel = new ResolvedModelTier(ModelChoice.defaults(), null);
+
+        var started = modelExecutionStart.start(user, first, agent -> {
+            if (agent.visibility() == AgentVisibility.GROUP) {
+                return sharedModel;
+            }
+            lifecycle.changeVisibility(user, first.code(), AgentVisibility.GROUP);
+            return personal;
+        }, (agent, model) -> {
+            assertThat(agent.visibility()).isEqualTo(AgentVisibility.GROUP);
+            assertThat(model).isEqualTo(sharedModel);
+            return execution(agent, ExecutionStatus.RUNNING);
+        });
+
+        assertThat(started.model()).isEqualTo(sharedModel);
+        verify(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
+    }
+
+
+    private CurrentUser userOf(Long id) {
+        AppUser user = users.findById(id).orElseThrow();
+        return new CurrentUser(id, user.email(), "구독", 1L, UserRole.MEMBER);
     }
 
 
@@ -320,8 +447,8 @@ class ProviderCredentialReflectorTest {
             List.of(new ModelProviderDeclaration.Model("m1", "M1", List.of("low"))),
             List.of(), installable,
             new ModelProviderDeclaration.Credential("^sk-ant-oat01-[A-Za-z0-9_-]{20,}$", 365, 30, "만드는 방법", List.of()));
-        when(declarations.current()).thenReturn(Optional.of(List.of(declaration)));
-        when(declarations.find(PROVIDER)).thenReturn(Optional.of(declaration));
+        doReturn(Optional.of(List.of(declaration))).when(declarations).current();
+        doReturn(Optional.of(declaration)).when(declarations).find(PROVIDER);
     }
 
 

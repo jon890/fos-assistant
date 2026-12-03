@@ -76,4 +76,22 @@ public class HttpHermesModelProviderCredentialClient implements HermesModelProvi
             throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "provider credential delete failed: " + ex.getClass().getSimpleName());
         }
     }
+
+
+    @Override
+    public boolean allowsNativeImages(String profile, String provider, String model) {
+        try {
+            JsonNode body = client.post()
+                .uri(baseUrl + PATH + "/image-check")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("profile", profile, "provider", provider, "model", model))
+                .retrieve()
+                .body(JsonNode.class);
+            return body != null && "native".equals(body.path("mode").asText())
+                && body.path("supportsVision").isBoolean() && body.path("supportsVision").booleanValue();
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
 }
