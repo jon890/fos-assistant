@@ -103,7 +103,7 @@ jobs:
           java-version-file: .tool-versions
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
-          python-version: '3.14'
+          python-version-file: .tool-versions
       - name: 실제 plugin 왕복 시험의 Python 의존성
         run: python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.3'
       # gradle/actions v6 의 기본 캐시(cache-provider: enhanced)는 비공개 라이선스 컴포넌트라 쓰면 Gradle 이용 약관에 동의한다.
@@ -564,7 +564,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
-          python-version: '3.14'
+          python-version-file: .tool-versions
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .tool-versions
@@ -601,7 +601,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
-          python-version: '3.14'
+          python-version-file: .tool-versions
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .tool-versions

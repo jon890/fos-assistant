@@ -1,4 +1,4 @@
-# ADR-018: 사람을 더하는 것을 Control Plane 이 끝낸다
+# ADR-018: 사용자 추가는 홈서버 작업 없이 Control Plane 이 끝까지 한다
 
 - **status**: `accepted`
 

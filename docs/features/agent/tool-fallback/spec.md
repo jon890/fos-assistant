@@ -24,7 +24,7 @@ REQ7 과 DECISION12 는 2026-11-21 사용자 결정으로 더했다.
 | 비서가 찾은 사진 주소 | `link:` 는 사용자가 그 대화에 보낸 주소만 받는다. 비서가 웹 페이지 읽기로 찾은 사진 주소는 받지 않는다. 내부망 요청 위조를 막으려고 정한 것이다 | [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md) |
 | 공통 지침 | 도구 호출 형식과 승인 카드만 말한다. 도구가 실패했을 때 무엇을 할지는 없다 | `ContextAssembler.TOOL_CALL_INSTRUCTIONS` |
 | Control Plane MCP 도구의 실패 글 | 도구마다 다르다. 「memory_id 없이 새로 남긴다」 처럼 다음 방법을 주는 글과 「결과물을 저장할 수 없습니다」 처럼 끝나는 글이 섞여 있다 | `McpMemoryRemember`, `McpToolService` |
-| 플러그인의 실패 | 승인한 실행의 실패만 플러그인이 선언한 복구 어휘(`recheck`, `reconnect`, `fix_input`, `retry_later`)를 에이전트에 전한다 | [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md) |
+| 플러그인의 실패 | 승인한 실행의 실패만 플러그인이 선언한 복구 어휘(`recheck`, `reconnect`, `fix_input`, `retry_later`)를 에이전트에 전한다 | [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) |
 | Hermes 의 MCP 일시 정지 | 같은 MCP 서버의 도구 호출이 연속 3번 실패하면 Hermes 가 60초 동안 그 서버의 호출을 막는다. Control Plane MCP 도구는 한 서버라, 서로 다른 도구라도 실패가 이어지면 기억, 할 일 같은 다른 도구까지 막힌다 | [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md#mcp-서버-일시-정지) |
 
 ## 범위

@@ -16,6 +16,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +28,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 평가 한 줄({@code kind} {@code EVAL})의 쓰기를 맡는다. 쓰기마다 짧은 트랜잭션 하나다.
+ * 평가 한 줄({@code kind} {@code EVAL})의 쓰기를 맡는다. 쓰기마다 짧은 트랜잭션 하나다. 실행 슬롯을 바꾸는 쓰기는 {@link QualityRunSlot} 의 공통 시작
+ * 잠금 아래에서 한다.
  *
  * <p>실행기는 Hermes 를 기다리는 동안 트랜잭션을 쥐지 않는다. 문항을 시작할 때 대화 번호를 먼저 적고 끝날 때 결과를 적어, 도중에 서버가 다시 떠도
  * 비울 대상이 남는다(docs/features/admin/agent-quality/design.md 의 「비우기」).
@@ -41,22 +43,38 @@ class EvalRuns {
 
     private final QualityRunRepository runs;
     private final AppUserRepository users;
+    private final QualityRunSlot slot;
     private final Clock clock;
 
 
     /**
-     * 도는 평가가 없으면 새 줄을 만든다. 평가 사용자 행을 잠근 뒤 찾으므로 두 요청이 겹쳐도 하나만 만든다. 도는 배포 뒤 확인은 막지 않는다(스펙 DECISION23).
+     * 실행 슬롯이 비었으면 새 줄을 만들고 슬롯을 쥔다. 공통 시작 잠금 아래 슬롯을 쥔 줄을 읽으므로 두 요청이 겹쳐도 하나만 만든다. 같은 그룹의 도는 평가가 쥐었으면 그
+     * 줄을 돌려준다. 정리 기한이 지난 끝난 줄이 쥐었으면 격리하고 새 줄을 만든다. 도는 배포 뒤 확인은 막지 않는다(스펙 DECISION23).
      *
-     * @throws ApiException {@code EVALUATION_USER_MISSING}. 평가 사용자 행이 없다
+     * @throws ApiException {@code EVALUATION_USER_MISSING}. 평가 사용자 행이 없다. {@code QUALITY_RUN_BUSY}. 다른 그룹의 실행이나 비우기를 마치지
+     * 못한 실행이 슬롯을 쥐었다. 그 줄은 응답에 넣지 않는다
      */
-    @Transactional
     public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, int itemCount, Long requestedByUserId) {
-        AppUser evaluation = users.findByIdForUpdate(evaluationUserId)
-            .orElseThrow(() -> new ApiException(ErrorCode.EVALUATION_USER_MISSING, "the evaluation user is missing"));
-        return runs.findFirstByGroupIdAndKindAndStatusOrderByIdDesc(evaluation.groupId(), QualityRunKind.EVAL, QualityRunStatus.RUNNING)
-            .map(running -> new OpenedEval(running, false))
-            .orElseGet(() -> new OpenedEval(runs.save(QualityRun.startEval(evaluation.groupId(), QualityRunTrigger.ADMIN, requestedByUserId,
-                itemCount, EvalResult.started(tier, bundleIds), clock.instant())), true));
+        return slot.underLock(() -> {
+            AppUser evaluation = users.findById(evaluationUserId)
+                .orElseThrow(() -> new ApiException(ErrorCode.EVALUATION_USER_MISSING, "the evaluation user is missing"));
+            Optional<QualityRun> holder = slot.holder();
+            if (holder.isPresent()) {
+                QualityRun held = holder.get();
+                if (held.running() && held.kind() == QualityRunKind.EVAL && held.groupId().equals(evaluation.groupId())) {
+                    return new OpenedEval(held, false);
+                }
+                if (!slot.isolateIfExpired(held)) {
+                    throw new ApiException(ErrorCode.QUALITY_RUN_BUSY, "another quality run holds the slot");
+                }
+                // 놓은 슬롯을 같은 트랜잭션에서 다시 쥐면 쓰기 순서에 따라 유일 제약에 걸릴 수 있어 먼저 반영한다
+                runs.flush();
+            }
+            QualityRun created = QualityRun.startEval(evaluation.groupId(), QualityRunTrigger.ADMIN, requestedByUserId, itemCount,
+                EvalResult.started(tier, bundleIds), clock.instant());
+            created.occupySlot();
+            return new OpenedEval(runs.save(created), true);
+        });
     }
 
 
@@ -74,14 +92,19 @@ class EvalRuns {
      * <p>비우기 끝남도 같은 트랜잭션에서 적는다. 따로 적으면 끝난 줄을 읽은 쪽이 비우기 끝남이 적히기 전 상태를 볼 수 있다.
      *
      * @param stopped 실행기가 도중에 멈췄으면 참. 묶음 결과와 상관없이 {@code FAILED} 다
-     * @param cleaned 모든 문항이 만든 것을 지웠으면 참. 줄에 비우기 끝남을 함께 적는다
+     * @param cleaned 모든 문항이 만든 것을 지웠으면 참. 줄에 비우기 끝남을 함께 적고 실행 슬롯을 놓는다
      */
-    @Transactional
     public QualityRun finish(Long runId, List<BundleResult> bundles, boolean stopped, boolean cleaned) {
+        return slot.underLock(() -> finishLocked(runId, bundles, stopped, cleaned));
+    }
+
+
+    private QualityRun finishLocked(Long runId, List<BundleResult> bundles, boolean stopped, boolean cleaned) {
         QualityRun run = runs.findById(runId).orElseThrow();
         if (!run.running()) {
             if (cleaned) {
                 run.replaceEval(run.evalResult().markCleaned());
+                run.releaseSlot();
             }
             return run;
         }
@@ -95,16 +118,24 @@ class EvalRuns {
             || AnswerQualityJudge.PENDING_COMPARE.equals(bundle.status()));
         if (cleaned) {
             run.replaceEval(run.evalResult().markCleaned());
+            run.releaseSlot();
         }
         run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
         return run;
     }
 
 
-    /** 모든 문항이 만든 것을 지웠다고 적는다. 끝난 줄에도 적는다. */
-    @Transactional
+    /** 모든 문항이 만든 것을 지웠다고 적고 실행 슬롯을 같은 트랜잭션에서 놓는다. 끝난 줄에 적는다. */
     public void markCleaned(Long runId) {
-        runs.findById(runId).ifPresent(run -> run.replaceEval(run.evalResult().markCleaned()));
+        slot.underLock(() -> {
+            runs.findById(runId).ifPresent(run -> {
+                run.replaceEval(run.evalResult().markCleaned());
+                if (!run.running()) {
+                    run.releaseSlot();
+                }
+            });
+            return null;
+        });
     }
 
 
@@ -127,7 +158,7 @@ class EvalRuns {
 
     /**
      * 서버가 다시 떠 끊긴 평가를 끝낸다. 끝내지 못한 문항은 실패, 까닭 {@code INTERRUPTED} 로 적고 다시 돌리지 않는다(스펙 DECISION37). 알림은 보내지
-     * 않는다. 남은 것은 {@link EvalCleaner} 가 이어 비운다.
+     * 않는다. 실행 슬롯은 쥔 채 두고, 남은 것은 {@link EvalCleaner} 가 이어 비운 뒤 비우기 끝남과 함께 놓는다.
      */
     @EventListener(ApplicationReadyEvent.class)
     @Order(0)

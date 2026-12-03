@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -159,17 +160,57 @@ class EvalApiTest {
 
 
     @Test
-    @DisplayName("도는 평가가 있으면 새로 만들지 않고 200 과 그 줄을 돌려준다")
+    @DisplayName("같은 그룹의 도는 평가가 실행 슬롯을 쥐었으면 새로 만들지 않고 200 과 그 줄을 돌려준다")
     void runningEvalIsReused() throws Exception {
         primaryAgentOf(evaluationUser());
-        QualityRun running = runs.save(QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1,
-            EvalResult.started("MEDIUM", List.of("service-concepts")), Instant.now()));
+        QualityRun held = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1,
+            EvalResult.started("MEDIUM", List.of("service-concepts")), Instant.now());
+        held.occupySlot();
+        QualityRun running = runs.save(held);
 
         HttpResponse<String> second = api("POST", EVALS, admin, "{}");
 
         assertThat(second.statusCode()).isEqualTo(200);
         assertThat(json.readTree(second.body()).path("publicId").asString()).isEqualTo(running.publicId().toString());
         assertThat(runs.findAll()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("다른 그룹의 도는 평가가 실행 슬롯을 쥐었으면 409 QUALITY_RUN_BUSY 이고 그 줄은 응답에 없다")
+    void otherGroupHolderIsBusy() throws Exception {
+        AppUser otherAdmin = users.save(AppUser.of("admin2@example.com", "관리자2", 2L, UserRole.ADMIN));
+        primaryAgentOf(evaluationUser(2L));
+        QualityRun held = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1,
+            EvalResult.started("MEDIUM", List.of("service-concepts")), Instant.now());
+        held.occupySlot();
+        QualityRun running = runs.save(held);
+
+        HttpResponse<String> busy = api("POST", EVALS, otherAdmin, "{}");
+
+        assertThat(busy.statusCode()).isEqualTo(409);
+        assertThat(busy.body()).contains("QUALITY_RUN_BUSY").doesNotContain(running.publicId().toString());
+        assertThat(runs.findAll()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("비우기를 마치지 못한 지난 줄이 슬롯을 쥐었어도 시작이 먼저 다시 비워 슬롯을 놓으면 202 로 새로 시작한다")
+    void startRecleansPreviousHolder() throws Exception {
+        primaryAgentOf(evaluationUser(1L));
+        QualityRun previous = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 0, EvalResult.started("MEDIUM", List.of("service-concepts")),
+            Instant.now().minusSeconds(120));
+        previous.occupySlot();
+        previous.finish(QualityRunStatus.FAILED, Instant.now().minusSeconds(60));
+        Long previousId = runs.save(previous).id();
+
+        HttpResponse<String> started = api("POST", EVALS, admin, "{\"bundles\":[\"service-concepts\"]}");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(120));
+
+        assertThat(started.statusCode()).isEqualTo(202);
+        QualityRun recleaned = runs.findById(previousId).orElseThrow();
+        assertThat(recleaned.evalResult().cleaned()).isTrue();
+        assertThat(recleaned.holdsSlot()).isFalse();
     }
 
 
@@ -195,7 +236,12 @@ class EvalApiTest {
 
     /** 에이전트 없는 평가 사용자 행이다. */
     private AppUser evaluationUser() {
-        AppUser saved = users.save(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER));
+        return evaluationUser(1L);
+    }
+
+
+    private AppUser evaluationUser(Long groupId) {
+        AppUser saved = users.save(AppUser.of("evaluation-" + groupId + "@quality.invalid", "평가 사용자", groupId, UserRole.MEMBER));
         transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), Instant.now()));
         return users.findById(saved.id()).orElseThrow();
     }

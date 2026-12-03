@@ -1,4 +1,4 @@
-## ADR-20261120 / connector-oauth: 플러그인 OAuth 는 대시보드 plugin 이 아는 제공자만 쓰고, 만료 토큰은 Control Plane 의 토큰 통로로 받는다
+## ADR-20261120 / connector-oauth: 플러그인 OAuth 는 대시보드 plugin 이 아는 제공자만 쓰고, 플러그인은 지금 유효한 access token 을 Control Plane 에서 받는다
 
 - **status**: `accepted`
 - Date: 2026-11-20

@@ -60,6 +60,7 @@
     "naver-shopping": "connectors",
     "tossinvest-conditional-order": "connectors",
     "tossinvest-connector": "connectors",
+    "tossinvest-transactions": "connectors",
     "memory": "memory",
     "task-knowledge": "memory",
     "hermes-upgrade": "platform",
@@ -73,6 +74,7 @@
     "briefing-lines": "proactive",
     "proactive": "proactive",
     "schedule": "proactive",
-    "spending-review": "proactive"
+    "spending-review": "proactive",
+    "user-needs": "proactive"
   }
 }

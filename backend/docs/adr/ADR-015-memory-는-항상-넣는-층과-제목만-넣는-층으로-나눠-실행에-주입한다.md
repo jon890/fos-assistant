@@ -1,4 +1,4 @@
-## ADR-015: Memory 는 층을 나눠 싣는다
+## ADR-015: Memory 는 항상 넣는 층과 제목만 넣는 층으로 나눠 실행에 주입한다
 
 - **status**: `accepted`
 - **결정**: Memory 를 전부 주입하지 않는다.
@@ -6,7 +6,7 @@
   에이전트가 요청할 때 준다.
   그 요청은 Control Plane 이 여는 MCP 도구로 받고, 권한은 Control Plane 이 강제한다.
   **항상 층만으로 기본 대화가 성립해야 한다.** 도구는 보조다.
-- **대체된 부분**: 「적용 범위」 의 `always_inject` 한 칸은 [ADR-052](ADR-052-memory-는-collection-종류-꺼내는-방식-민감도-판-출처를-가진다.md) 이 `retrieval`(`ALWAYS`, `SEARCH`, `ARCHIVE`)로 넓혔다.
+- **대체된 부분**: "적용 범위" 의 `always_inject` 한 칸은 [ADR-052](ADR-052-memory-는-collection-종류-꺼내는-방식-민감도-버전-출처를-가진다.md) 이 `retrieval`(`ALWAYS`, `SEARCH`, `ARCHIVE`)로 넓혔다.
   참은 `ALWAYS`, 거짓은 `SEARCH` 다. 층을 나눠 싣는 결정은 그대로다.
   `SEARCH` 가운데 본문이 짧은 개인 항목은 예산이 고정된 개인 사실 구역에 본문까지 싣는 예외를 [ADR-20261008 / memory-facts](../../../docs/adr/ADR-20261008-memory-facts.md) 이 둔다.
   2026-11-20 갱신: 지금은 요약 줄이 있는 개인 항목의 요약만 넣는 「요약 구역」 이다. 규칙은 [`docs/features/memory/memory/README.md`](../../../docs/features/memory/memory/README.md) 의 「요약 구역」 이 갖는다.
@@ -15,7 +15,7 @@
 
 ### 맥락
 
-[ADR-003](ADR-003-memory-권한은-주입으로-강제한다.md) 이
+[ADR-003](ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md) 이
 요청자가 볼 수 있는 항목을 `instructions` 로 넣기로 했고,
 「memory 가 많아지면 도구 방식으로 옮긴다」 와
 「그때도 권한 검사는 도구 구현이 아니라 Control Plane 이 맡는다」 를 함께 적었다.

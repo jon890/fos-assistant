@@ -45,6 +45,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ConnectorActionResultSource implements AutoTurnResultSource {
 
+    /** 비서 안내의 첫 글이다. {@code ConnectorCheckoutOutcome#agentGuide} 의 두 머리 글이 모두 이 글로 시작한다. */
+    private static final String AGENT_GUIDE_PREFIX = "승인한 주문서 채우기";
     static final String UNKNOWN_INPUT = "실행 여부를 알 수 없다. 다시 실행하지 말고 사용자에게 확인을 부탁한다.";
 
     /**
@@ -197,11 +199,18 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
     }
 
 
+    /** 비서를 기다리는 줄인가. 그 줄만 결과 글에 Control Plane 이 정한 안내가 있다. */
+    private static boolean agentGuide(ConnectorActionResult result) {
+        return result.status() == ActionStatus.WAITING && result.resultText() != null && result.resultText().startsWith(AGENT_GUIDE_PREFIX);
+    }
+
+
     private static String statusNotice(ConnectorActionResult result) {
         return switch (result.status()) {
             case SUCCEEDED -> "승인한 「" + result.title() + "」 실행이 끝났어요";
             case FAILED -> "승인한 「" + result.title() + "」 실행이 실패했어요";
-            case WAITING -> "승인한 「" + result.title() + "」 실행이 「내 브라우저」 에서 멈췄어요. 마치면 이어서 해요";
+            case WAITING -> agentGuide(result) ? "승인한 「" + result.title() + "」 을 비서가 「내 브라우저」 에서 이어서 하고 있어요"
+                : "승인한 「" + result.title() + "」 실행이 「내 브라우저」 에서 멈췄어요. 마치면 이어서 해요";
             default -> "승인한 「" + result.title() + "」 실행 결과를 알 수 없어요. 그 서비스에서 확인해 주세요";
         };
     }
@@ -277,8 +286,9 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
                 .append(CONVERSATION_GRANT_INPUT.formatted(GRANT_UNTIL.withZone(serviceTime.zone()).format(result.conversationGrantExpiresAt())));
         }
         if (result.status() == ActionStatus.WAITING) {
-            // 멈춘 줄의 결과 글은 비어 있다. 플러그인의 글을 옮기지 않고 정해 둔 안내만 잇는다.
-            return input.append('\n').append(WAITING_INPUT).toString();
+            // 사람을 기다리는 줄의 결과 글은 비어 있어 정해 둔 안내만 붙인다. 비서를 기다리는 줄은 Control Plane 이 정한 안내를 결과 글에
+            // 봉인해 두었다(purchase-flow 설계 「PR1 구매 탭 허락」). 어느 쪽도 플러그인의 글이 아니다.
+            return input.append('\n').append(agentGuide(result) ? result.resultText() : WAITING_INPUT).toString();
         }
         if (result.status() == ActionStatus.UNKNOWN) {
             input.append('\n').append(UNKNOWN_INPUT);

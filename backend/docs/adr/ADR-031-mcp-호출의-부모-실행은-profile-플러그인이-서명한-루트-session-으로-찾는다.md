@@ -1,4 +1,4 @@
-## ADR-031: MCP 호출의 부모 실행은 profile 플러그인이 서명한 루트 session 으로 잇는다
+## ADR-031: MCP 호출의 부모 실행은 profile 플러그인이 서명한 루트 session 으로 찾는다
 
 - **status**: `accepted`
 - **결정**: Control Plane MCP 의 `agent_*` 도구는 **Hermes profile 플러그인이 도구 인자에 덮어쓴 `_fos_ctx`** 로 부모 실행을 찾는다.

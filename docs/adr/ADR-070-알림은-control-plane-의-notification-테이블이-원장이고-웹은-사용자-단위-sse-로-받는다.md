@@ -1,4 +1,4 @@
-## ADR-070: 알림은 Control Plane 의 notification 표가 원장이고 웹은 사용자 단위 SSE 로 받는다
+## ADR-070: 알림은 Control Plane 의 `notification` 테이블이 원장이고 웹은 사용자 단위 SSE 로 받는다
 
 - **status**: `accepted`
 - **결정**: 사용자에게 알릴 일은 Control Plane 이 `notification` 표에 한 줄로 남긴다. 이 줄을 「알림」 이라 부른다. 대화 안에 끼우는 안내 줄인 「알림 줄」 과 다르다. 그 줄을 만든 것과 같은 트랜잭션에서 알릴 일의 원인(승인 줄 저장, 승인 줄 만료)을 적는다.

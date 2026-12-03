@@ -1,4 +1,4 @@
-## ADR-003: Memory 권한은 주입으로 강제한다
+## ADR-003: Memory 권한은 요청자가 볼 수 있는 항목만 주입해 강제한다
 
 - **status**: `accepted`
 - Date: 2026-09-17
@@ -22,7 +22,7 @@ Runs API 의 `instructions` 로 넣는다.
 `instructions` 는 에이전트의 기본 프롬프트를 지우지 않고 그 위에 얹힌다.
 
 Hermes 내장 memory 조회 도구는 주지 않는다.
-제목만 주입한 항목은 [ADR-015](ADR-015-memory-는-층을-나눠-싣는다.md)에서 정한
+제목만 주입한 항목은 [ADR-015](ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md)에서 정한
 Control Plane MCP 도구로만 읽는다.
 Control Plane 이 토큰의 사용자를 먼저 정하고 그 사용자가 볼 수 있는 본문만 응답한다.
 

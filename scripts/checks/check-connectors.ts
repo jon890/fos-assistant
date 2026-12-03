@@ -10,7 +10,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const EXPECTED_BUN = "1.3.14";
+// 빌드와 검사에 쓰는 Bun 은 저장소 root .tool-versions 의 bun 이 정한다. CI 의 setup-bun 도 같은 파일을 읽는다.
+const EXPECTED_BUN = readFileSync(join(ROOT, ".tool-versions"), "utf8").match(/^bun\s+(\S+)/m)?.[1];
 
 class Exit extends Error {
   readonly code: number;
@@ -52,6 +53,10 @@ async function main(): Promise<number> {
   const version = spawnSync("bun", ["--version"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
   if (version.error) throw new Exit(127);
   const actualBun = (version.stdout ?? "").trim();
+  if (!EXPECTED_BUN) {
+    console.error(".tool-versions 에서 bun 버전을 찾지 못했다.");
+    return 2;
+  }
   if (actualBun !== EXPECTED_BUN) {
     console.error(`커넥터 검사는 Bun ${EXPECTED_BUN}이 필요하다. 현재는 ${actualBun}이다.`);
     return 2;

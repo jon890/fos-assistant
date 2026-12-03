@@ -1,4 +1,4 @@
-## ADR-20261007 / decision-feedback: 판단 피드백은 제안 열쇠에 덧붙이는 사건으로 남기고 반응은 읽을 때 정한다
+## ADR-20261007 / decision-feedback: 판단 피드백은 제안 key 에 덧붙이는 사건으로 남기고 반응은 읽을 때 정한다
 
 - **status**: `accepted`
 - **대체된 부분**: 숨김, 미루기, 복원 사건은 [ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md) 이 반드시 저장하고 실패하면 조작 API 도 실패하게 바꿨다. 아래 "기록이 사용자의 동작을 막지 않는다" 는 승인, 기억, 할 일의 관측 사건에만 남는다. 반응을 읽을 때 정하던 replay 읽기 모델은 부르는 운영 코드가 없어 지웠다. 열쇠의 `proactive_check:` 와 `autonomy_decision:` 은 지운 기능의 것이다.

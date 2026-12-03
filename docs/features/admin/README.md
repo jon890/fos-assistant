@@ -11,4 +11,4 @@
 | [Claude 구독으로 에이전트 돌리기](claude-subscription/README.md) | 일부 구현 | [스펙](claude-subscription/spec.md), [설계](claude-subscription/design.md) |
 | [개발 현황](dev-overview/README.md) | 구현됨 | [스펙](dev-overview/spec.md), [설계](dev-overview/design.md) |
 | [모델과 사용량](model-usage/README.md) | 구현됨 | [스펙](model-usage/spec.md), [설계](model-usage/design.md) |
-| [시나리오 검증](scenario-checks/README.md) | 설계까지 | [스펙](scenario-checks/spec.md), [설계](scenario-checks/design.md) |
+| [시나리오 검증](scenario-checks/README.md) | 일부 구현 | [스펙](scenario-checks/spec.md), [설계](scenario-checks/design.md) |
