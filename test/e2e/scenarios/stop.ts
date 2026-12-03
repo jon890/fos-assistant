@@ -1,5 +1,5 @@
 /** 실행을 멈추면 Hermes, 스트림, 저장된 대화가 함께 취소 상태로 끝나는지 본다. */
-import { call, expect, expectStatus, step, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, history, step, type Scenario } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 
 type ChatEvent = {
@@ -139,13 +139,7 @@ export const stopScenario: Scenario = {
     const emptyStopped = empty.received.at(-1);
     expect(emptyStopped?.type === "stopped", "빈 답 검사의 마지막 사건이 stopped 가 아니다");
     expect(emptyStopped.conversationId !== undefined, "빈 답 검사 대화 번호가 없다");
-    const messages = expectStatus(
-      await call(context, `/chat/conversations/${emptyStopped.conversationId}/messages`, {
-        token: context.tokens.dad,
-      }),
-      200,
-      "중지한 빈 답 대화 이력 조회",
-    ).json<Message[]>();
+    const messages = await history<Message>(context, emptyStopped.conversationId, context.tokens.dad, "중지한 빈 답 대화 이력 조회");
     const answer = messages.find((message) => message.id === emptyStopped.messageId);
     expect(answer?.content === "화면에서만 ", `첫 스트림 조각이 남지 않았다: ${answer?.content}`);
     expect(answer.executionId === emptyStopped.executionId, "저장한 답과 중지 실행이 연결되지 않았다");

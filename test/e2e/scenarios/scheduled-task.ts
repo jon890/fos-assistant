@@ -6,7 +6,7 @@ import { serviceLocalDateTime } from "../../../web/src/lib/service-time.ts";
  * <p>승인이 필요한 플러그인 도구는 플러그인 도구 정책 시나리오와 같은 방법으로 부른다. 시작에서 연결을 등록해 비공개 에이전트에
  * 붙이고 반영 완료까지 한 뒤, 끝에서 작업과 그 에이전트를 지우고 연결을 해제한다. 발화기는 `run.ts` 가 1초마다 돌게 해 두었다.
  */
-import { call, expect, expectStatus, fail, step, usePrimaryTemporarily, type Context, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, fail, history, step, usePrimaryTemporarily, type Context, type Scenario } from "../harness.ts";
 import { CONNECTOR_TOOL_PROBE, DEMO_CONNECTOR } from "../fake-hermes.ts";
 import { ConnectorSetup, useConnectorPolicy } from "../connector-support.ts";
 
@@ -38,11 +38,7 @@ async function runsOf(context: Context, taskId: string): Promise<TaskRunView[]> 
 }
 
 async function messagesOf(context: Context, conversationId: string): Promise<Message[]> {
-  return expectStatus(
-    await call(context, `/chat/conversations/${conversationId}/messages`, { token: context.tokens.dad }),
-    200,
-    "예약 작업 대화의 이력",
-  ).json<Message[]>();
+  return await history<Message>(context, conversationId, context.tokens.dad, "예약 작업 대화의 이력");
 }
 
 export const scheduledTaskScenario: Scenario = {

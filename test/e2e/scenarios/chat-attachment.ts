@@ -1,6 +1,6 @@
 /** 사진을 올려 메시지에 붙이고, 에이전트에게 그 자리가 알려지고, 지운 뒤에도 자리가 남는 것을 검사한다. */
 import { crc32, deflateSync } from "node:zlib";
-import { call, expect, expectStatus, step, upload, type Context, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, history, step, upload, type Context, type Scenario } from "../harness.ts";
 
 /** run.ts 가 Control Plane 에 넘긴 에이전트 쪽 경로다. */
 const AGENT_ROOT = "/agent-side/attachments";
@@ -70,7 +70,7 @@ export const chatAttachmentScenario: Scenario = {
     );
 
     step("대화를 다시 읽으면 그 메시지에 첨부가 달려 있고 본문은 사용자가 쓴 그대로다");
-    const sent = userMessage(await history(context, token, conversationId), text);
+    const sent = userMessage(await history<Message>(context, conversationId, token, "메시지 이력 조회"), text);
     expect(sent.content === text, `저장된 본문이 달라졌다: ${sent.content}`);
     expect(
       sent.attachments.length === 1 && sent.attachments[0]?.id === photo.id && sent.attachments[0].visible,
@@ -86,7 +86,7 @@ export const chatAttachmentScenario: Scenario = {
       200,
       "첨부 지우기",
     );
-    const after = userMessage(await history(context, token, conversationId), text);
+    const after = userMessage(await history<Message>(context, conversationId, token, "메시지 이력 조회"), text);
     expect(
       after.attachments.length === 1 && after.attachments[0]?.id === photo.id && !after.attachments[0].visible,
       `지운 첨부의 자리가 다르다: ${JSON.stringify(after.attachments)}`,
@@ -104,18 +104,6 @@ export const chatAttachmentScenario: Scenario = {
     );
   },
 };
-
-async function history(
-  context: Context,
-  token: string,
-  conversationId: string,
-): Promise<Message[]> {
-  return expectStatus(
-    await call(context, `/chat/conversations/${conversationId}/messages`, { token }),
-    200,
-    "메시지 이력 조회",
-  ).json<Message[]>();
-}
 
 function userMessage(messages: Message[], content: string): Message {
   const found = messages.find((message) => message.role === "USER" && message.content === content);

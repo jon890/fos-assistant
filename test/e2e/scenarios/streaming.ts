@@ -1,5 +1,5 @@
 /** 스트림 조각은 화면에만 쓰고, 최종 상태의 답과 실행 기록을 저장하는지 본다. */
-import { call, expect, expectStatus, step, type Response, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, history, step, type Response, type Scenario } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 import { DAD_BINDING } from "./binding.ts";
 import { SUBAGENT_PROVIDER_PROBE, TOOL_DETAIL_SECRETS } from "../fake-hermes.ts";
@@ -111,13 +111,7 @@ async function events(response: Response): Promise<ChatEvent[]> {
 async function assertSaved(context: Parameters<Scenario["run"]>[0], done: ChatEvent, expected: string,
   withActivity = false) {
   expect(done.conversationId !== undefined, "done 에 대화 번호가 없다");
-  const messages = expectStatus(
-    await call(context, `/chat/conversations/${done.conversationId}/messages`, {
-      token: context.tokens.dad,
-    }),
-    200,
-    "스트림 대화 이력 조회",
-  ).json<Message[]>();
+  const messages = await history<Message>(context, done.conversationId, context.tokens.dad, "스트림 대화 이력 조회");
   const assistant = messages.find((message) => message.id === done.messageId);
   expect(assistant?.content === expected, `최종 상태의 답이 저장되지 않았다: ${assistant?.content}`);
   expect(assistant?.executionId === done.executionId, "저장된 메시지와 실행 기록이 연결되지 않았다");

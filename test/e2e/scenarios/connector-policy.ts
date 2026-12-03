@@ -4,7 +4,7 @@
  * <p>대역이 그 에이전트 profile 의 hook 처럼 도구 호출마다 판정을 묻고, 허용된 호출만 플러그인 서버에 닿은 것으로 친다.
  * 시작에서 연결을 등록하고 비공개 에이전트에 붙여 반영 완료까지 한 뒤, 끝에서 그 에이전트를 지우고 연결을 해제한다.
  */
-import { call, expect, expectStatus, fail, seedConversation, step, type Context, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, fail, history, seedConversation, step, type Context, type Scenario } from "../harness.ts";
 import {
   AGENDA_CONNECTOR,
   CONNECTOR_TOOL_PROBE,
@@ -55,11 +55,7 @@ async function probeIn(context: Context, agentCode: string, hermesTool: string, 
 }
 
 async function messagesOf(context: Context, conversationId: string): Promise<Message[]> {
-  return expectStatus(
-    await call(context, `/chat/conversations/${conversationId}/messages`, { token: context.tokens.dad }),
-    200,
-    "승인 요청이 나온 대화의 이력 조회",
-  ).json<Message[]>();
+  return await history<Message>(context, conversationId, context.tokens.dad, "승인 요청이 나온 대화의 이력 조회");
 }
 
 /** 대화의 메시지 목록을 조건이 참이 될 때까지 다시 읽는다. */

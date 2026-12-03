@@ -1,7 +1,7 @@
 /** 실제 Control Plane MCP와 TX를 fake Hermes 실행의 서명으로 왕복한다. */
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { call, expect, expectStatus, fail, restorePrimaries, seedConversation, step, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, fail, history, restorePrimaries, seedConversation, step, type Scenario } from "../harness.ts";
 import { callTool, contextFor, within, type ToolResult } from "../delegation-support.ts";
 import { NEW_PERSON } from "./people.ts";
 
@@ -92,8 +92,8 @@ export const contentDraftMcpScenario: Scenario = {
       expect(context.hermes.connectorToolCalls().length === writesBefore, "원고 저장이 외부 서비스 도구를 호출했다");
       context.hermes.releaseHeldRun();
       expectStatus(await turn, 200, "원고 turn 완료");
-      const history = expectStatus(await call(context, `/chat/conversations/${conversationId}/messages`, { token: ownerToken }), 200, "대화 이력");
-      expect(!history.body.includes(MARKER), "원고 본문이 대화 이력에 남았다");
+      const lines = await history(context, conversationId, ownerToken, "대화 이력");
+      expect(!JSON.stringify(lines).includes(MARKER), "원고 본문이 대화 이력에 남았다");
       // 원고 대화는 그 에이전트를 잠시 기본 비서로 둔 기본 대화라 사람이 지울 수 없다. 기본 비서를 되돌리면 그 기본 대화가 지운 것으로 접힌다.
       await restorePrimaries(context);
       expectStatus(await call(context, `${base}/${first.draft.draftId}`, { token: ownerToken }), 404, "삭제 대화 원고 차단");

@@ -7,7 +7,7 @@
  *
  * <p>기본 한도 하나만 잰다. `E2E_MEASURE_USER_LIMITS=2,6` 처럼 주면 그 한도들을 더 잰다.
  */
-import { call, clearPrimary, expect, expectStatus, seedConversation, step, usePrimary, type Context, type Scenario } from "../harness.ts";
+import { call, clearPrimary, expect, expectStatus, history, seedConversation, step, usePrimary, type Context, type Scenario } from "../harness.ts";
 
 /** 설정의 기본값이다. 이 값은 환경 변수를 주지 않고 잰다. */
 const DEFAULT_LIMIT = 4;
@@ -52,11 +52,7 @@ async function send(context: Context, token: string, text: string, conversationI
 }
 
 async function messageCount(context: Context, token: string, conversationId: string): Promise<number> {
-  return expectStatus(
-    await call(context, `/chat/conversations/${conversationId}/messages`, { token }),
-    200,
-    "대화 메시지",
-  ).json<unknown[]>().length;
+  return (await history<unknown>(context, conversationId, token, "대화 메시지")).length;
 }
 
 /**
