@@ -1,7 +1,7 @@
 # 저장 모델
 
 Control Plane 의 표에서 칸 이름과 타입으로 알 수 없는 칸의 뜻을 갖는다. 표는 주제별로 아래 절에 나눠 적는다.
-MySQL 8.4 에 둔다. 표와 칸, 타입, 색인(index)은 마이그레이션 `backend/src/main/resources/db/migration/` 이 소유하고, 상태 값은 엔티티의 enum 이 갖는다.
+MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-migration.ts` 의 이미지가 갖는다. 표와 칸, 타입, 색인(index)은 마이그레이션 `backend/src/main/resources/db/migration/` 이 소유하고, 상태 값은 엔티티의 enum 이 갖는다.
 이 문서는 비었을 때의 뜻, 유일 제약과 FK 를 두거나 두지 않는 까닭, 지울 때 함께 지워지는 것처럼 코드만으로 알 수 없는 것만 적는다.
 
 비밀값은 어느 표에도 넣지 않는다. 어디에 두는지는 [`docs/code-architecture.md`](../../docs/code-architecture.md) 의 「비밀값을 두는 곳」 이 갖는다.
@@ -91,7 +91,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `connector_action` | `args_json`, `result_text` | 함. 옆 칸은 각각 `args_key_id`, `result_key_id`. 금융은 암호화 필수 |
 | `connector_action_execution` | `execution_args_json`, `summary_json`, `scope_json` | 함. 세 칸이 같은 `content_key_id`를 사용하며 key가 없던 줄은 평문이다 |
 | `product_offer` | `snapshot` | 함. 옆 칸 `snapshot_key_id`. KEK 를 쓸 수 없으면 줄을 만들지 않아 평문 줄이 없다 |
-| `notification` | `title`, `body` | 아직 |
+| `notification` | `title`, `body` | 함. 두 칸이 같은 `content_key_id` 를 쓰고 빈 본문도 암호화한다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `follow_up` | `title` | 아직 |
 | `task` | `title`, `instruction` | 함. 옆 칸은 각각 `title_key_id`, `instruction_key_id`. 점검 작업의 지시문은 없어 옆 칸도 비어 있다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `proactive_check` | `report_json` | 아직 |
@@ -170,7 +170,7 @@ MySQL 의 DDL 은 되돌려지지 않는다.
 운영 배포 뒤 `test/repo/migration-checksums.json`에 `comments/파일명.tsv`와 SHA-256을 등록한다.
 `migration-immutable.test.ts`가 기존 SQL 파일과 함께 수정과 삭제를 막는다.
 MySQL은 `SHOW CREATE TABLE`의 컬럼 정의를 그대로 사용해 테이블마다 한 번의 `ALTER TABLE`로 묶는다.
-MySQL 8.4에서는 CHECK 제약이 참조하는 컬럼의 COMMENT 변경도 `INPLACE`를 거절할 수 있다.
+운영과 CI 의 MySQL 에서는 CHECK 제약이 참조하는 컬럼의 COMMENT 변경도 `INPLACE`를 거절할 수 있다.
 알고리즘은 MySQL이 고르며 `COPY`로 처리하는 테이블은 데이터를 복사하는 동안 쓰기가 막힌다.
 운영 반영 전에 테이블별 행 수와 장기 트랜잭션을 확인한다.
 이미 설명이 있는 테이블·컬럼과 뒤의 마이그레이션이 지운 테이블·컬럼은 보존하거나 건너뛴다.
@@ -187,7 +187,7 @@ Flyway가 관리하는 `flyway_schema_history`만 제외하며 새 테이블과 
 node scripts/checks/check-mysql-migration.ts
 ```
 
-Docker 로 일회용 MySQL 8.4 를 운영처럼 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 `backend-tests` 의 `mysql` 갈래도 이 스크립트를 돌린다.
+Docker 로 일회용 MySQL 을 운영과 같은 버전으로 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 `backend-tests` 의 `mysql` 갈래도 이 스크립트를 돌린다.
 저장소 쿼리 검사는 [rule-51](../../docs/code-rules/rule-51.md)이 갖는다.
 **H2 에서 도는 검사를 MySQL 에서 되풀이하지 않는다.** MySQL 은 행 잠금, 정렬 규칙, 마이그레이션 DDL 처럼 H2 와 다르게 동작하는 것만 본다.
 그런 H2 검사만 `@MysqlCase` 로 표시하고, 근거와 이유 목록은 [ADR-20261007 / test-context-base](adr/ADR-20261007-test-context-base.md) 의 「MySQL 검사」 가 갖는다.

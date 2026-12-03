@@ -13,10 +13,14 @@ import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorEventListing;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.task.application.EventWatchService;
+import com.bifos.assistant.notification.domain.Notification;
+import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -39,6 +43,9 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
 
     @Autowired
     EventWatchService service;
+
+    @Autowired
+    NotificationRepository notifications;
 
     /** 서울 23시 15분 전이다. 확인 한 번이 15분을 더해 23시에 깨운다. */
     private static final Instant SEOUL_NIGHT = Instant.parse("2026-11-02T13:45:00Z");
@@ -236,10 +243,21 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
     }
 
 
+    /** 제목과 본문은 암호문으로 저장되므로 저장소로 읽어 푼 글을 본다(ADR-20261008 / data-encryption). */
     private List<Map<String, Object>> notices() {
-        return jdbc.queryForList(
-            "SELECT kind, title, body, target_type, target_public_id FROM notification WHERE user_id = ? ORDER BY id",
-            user.id());
+        return notifications.findAll().stream()
+            .filter(notification -> notification.userId().equals(user.id()))
+            .sorted(Comparator.comparing(Notification::id))
+            .map(notification -> {
+                Map<String, Object> row = new HashMap<>();
+                row.put("KIND", notification.kind().name());
+                row.put("TITLE", notification.title());
+                row.put("BODY", notification.body());
+                row.put("TARGET_TYPE", notification.targetType() == null ? null : notification.targetType().name());
+                row.put("TARGET_PUBLIC_ID", notification.targetPublicId());
+                return row;
+            })
+            .toList();
     }
 
 
