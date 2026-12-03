@@ -21,6 +21,7 @@
 
 - 기존 값과 합친다. 한 문장의 `UPDATE` 로 `CONCAT_WS` 와 `LIKE` 를 쓴다. H2 와 MySQL 이 모두 받는다.
 - 비밀값 요청 스킬이 있으면 셸 계열 이름만 칸에서 비우고 알리지 않는다. 그림과 영상은 스킬과 상관없이 켠다. 그래서 `enablePending` 의 스킬 검사는 셸 계열 이름이 있을 때만 한다.
+- 옛 커넥터 에이전트는 남아 있지 않다(ADR-083 의 2026-10-15 줄, `agent.connector_managed` 삭제). 그래서 따로 제외하지 않는다.
 - 옛 `SKILL` 알림을 읽음으로 바꾸는 길을 남기려고 알림 까닭 이름은 지우지 않는다.
 
 ## 작업 항목
@@ -42,7 +43,7 @@
 ## 검증
 
 ```bash
-cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests 'com.bifos.assistant.agent.AgentPendingToolsetsTest'
+cd backend && orch slot heavy -- ./gradlew test --tests 'com.bifos.assistant.agent.AgentPendingToolsetsTest' --tests 'com.bifos.assistant.agent.AgentPendingSkipShellTest'
 ```
 
 ## 변경 파일

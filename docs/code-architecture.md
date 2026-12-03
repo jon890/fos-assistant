@@ -103,7 +103,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
    **처리: 받아들인다(2026-12-01).** 고치려면 profile 마다 gateway 프로세스와 OS 계정을 나눠야 하고 Hermes core 의 동작이다. 가족 밖 사용자를 받을 때 다시 본다.
 3. **실행 공간 밖에서 Hermes 프로세스 권한으로 도는 도구 경로가 남아 있다.**
    파일 도구의 존재 확인과 `text_to_speech` 의 출력 경로 쓰기다. 상한은 Hermes 의 경로 검사뿐이고 OS 계정 경계는 없다. 목록과 지금 상태는 [「같은 프로세스에 남는 구멍」](../hermes/docs/hermes-contract.md#같은-프로세스에-남는-구멍) 이 갖는다.
-   **처리(2026-12-01).** `tts` 는 관리자만 켠다(`AgentToolPolicy`, `AgentToolPolicyTest`). 이미 켠 에이전트는 그대로 두고 주인은 끄거나 새로 켜지 못한다. 파일 도구의 존재 확인은 내용을 읽지 않고 `file` 이 관리자 등급이며 실행 공간이 있어야 켜져 받아들인다.
+   **처리(2026-12-01).** `tts` 는 관리자만 켠다(`AgentToolPolicy`, `AgentToolPolicyTest`). 이미 켠 에이전트는 그대로 두고 주인은 끄거나 새로 켜지 못한다. 파일 도구의 존재 확인은 실행 공간이 있어야 켜지고 내용은 읽지 않아 받아들인다. `file` 은 주인 등급이다([ADR-20261203 / open-tool-tiers](adr/ADR-20261203-open-tool-tiers.md)).
 
 ## 모델 판단을 구조로 정하는 범위
 

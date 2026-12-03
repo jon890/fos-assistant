@@ -40,7 +40,8 @@
 ## 검증
 
 ```bash
-cd web && pnpm lint && pnpm typecheck && pnpm format:check
+cd web && pnpm lint && pnpm typecheck && pnpm format:check && pnpm test:node
+cd web && orch slot heavy -- pnpm test:browser agent-tools agent-connections
 node scripts/dev/check-local.ts --fast
 ```
 

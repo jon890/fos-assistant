@@ -5,7 +5,7 @@
 - **decision-type**: `domain-policy`
 - **areas**: `security`
 - **현재 규칙의 원본**: [에이전트 도구 기본 열기 스펙](../features/agent/open-agent-tools/spec.md) 의 REQ1 부터 REQ5 까지와 REQ8 과 DECISION1, DECISION3, DECISION5, DECISION7, DECISION8, DECISION14, [설계](../features/agent/open-agent-tools/design.md) 의 "PR1 주인 등급과 기본 켜기", "PR2 그룹 공개 에이전트 전용 공간". 구현한 뒤에는 `AgentToolPolicy` 와 [`agent-skill`](../features/agent/agent-skill/README.md) 의 "에이전트 도구"
-- [ADR-029](../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 의 등급 표, [ADR-20261008 / default-toolsets](ADR-20261008-default-toolsets.md) 의 기본 비서 한정, [ADR-20261201 / specialist-sandbox](ADR-20261201-specialist-sandbox.md) 의 전문 에이전트 예외, [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 주인 바꾸기 금지를 대체한다. 아직 구현하지 않았다.
+- [ADR-029](../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 의 등급 표, [ADR-20261008 / default-toolsets](ADR-20261008-default-toolsets.md) 의 기본 비서 한정, [ADR-20261201 / specialist-sandbox](ADR-20261201-specialist-sandbox.md) 의 전문 에이전트 예외, [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 주인 바꾸기 금지를 대체한다. 등급, 기본 켜기, 주인 바꾸기(설계의 PR1)는 구현했고 그룹 공개 전용 공간(PR2)은 아직 구현하지 않았다.
 
 ### 결정
 
