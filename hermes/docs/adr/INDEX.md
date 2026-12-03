@@ -1,14 +1,14 @@
 # hermes ADR 목록
 
-Hermes 에 설치하는 plugin 과 profile 틀, 커넥터(`hermes/`) 한 층의 코드가 지키는 결정이다.
-커리어 플러그인(`connectors/career/`)은 Hermes 에 설치하는 서비스 전용 플러그인이라 그 결정도 여기 둔다. ADR-122 부터 ADR-148 까지는 삭제한 fos-agents 저장소 career-os 에서 번호를 그대로 옮긴 것이다.
+Hermes 에 설치하는 plugin 과 profile 틀(`hermes/`), 그리고 여러 플러그인에 걸친 플러그인 규칙이 지키는 결정이다.
+플러그인 하나에만 속한 결정은 그 플러그인의 `docs/adr/` 에 있다. 커리어는 [`connectors/career/docs/adr/INDEX.md`](../../../connectors/career/docs/adr/INDEX.md) 다.
 여러 모듈에 걸친 결정과 둘 곳, 작성 규칙은 [`docs/adr/INDEX.md`](../../../docs/adr/INDEX.md) 가 갖는다.
 
 ## 결정 목록
 
 | 식별자 | 제목 | 상태 |
 | --- | --- | --- |
-| [ADR-064](ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) | 범용 커넥터는 이 저장소의 `hermes/connectors/` 에 두고 저장소가 유지보수한다 | Accepted. ADR-043 의 plugin 가운데 누구나 쓸 수 있는 것의 자리를 정한다. 운영 값이 있어야 도는 플러그인은 그 서비스의 저장소에 두고 원격 MCP 로 받는다([ADR-20261026 / remote-mcp-plugin](ADR-20261026-remote-mcp-plugin.md)). 디렉터리 자리 `hermes/connectors/` 는 [ADR-20261201 / connectors-root](../../../docs/adr/ADR-20261201-connectors-root.md) 가 루트 `connectors/` 로 대체한다 |
+| [ADR-064](ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) | 범용 커넥터는 이 저장소의 `hermes/connectors/` 에 두고 저장소가 유지보수한다 | Accepted. ADR-043 의 plugin 가운데 누구나 쓸 수 있는 것의 자리를 정한다. 운영 값이 있어야 도는 플러그인은 그 서비스의 저장소에 두고 원격 MCP 로 받는다([ADR-20261026 / remote-mcp-plugin](ADR-20261026-remote-mcp-plugin.md)). 디렉터리 자리 `hermes/connectors/` 는 [ADR-20261201 / connectors-root](../../../docs/adr/ADR-20261201-connectors-root.md) 가 루트 `connectors/` 로 대체한다. 선언 파일 `connector.json` 은 [ADR-20261026 / plugin-standard-format](ADR-20261026-plugin-standard-format.md) 이 `assistant.json` 으로, 검사 자리와 의존성 조항은 지금 플러그인 형식으로 바뀌었다(파일의 대체된 부분 줄) |
 | [ADR-088](ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-테스트로-확인한다.md) | 대시보드 plugin 은 감싸는 경로의 바꿔 끼우기를 두고, 기대는 Hermes 내부 지점을 계약 테스트로 확인한다 | Accepted. ADR-041 의 plugin 을 기능 모듈로 나누는 경계를 정한다 |
 | [ADR-20261008 / connector-output-files](ADR-20261008-connector-output-files.md) | 커넥터는 계산할 목록을 그 에이전트 실행 공간에 읽기 전용으로 붙는 파일로 내고, 계산은 스크립트가 한다 | Accepted. ADR-086 의 실행 공간에 커넥터 출력 디렉터리를 더한다 |
 | [ADR-20261008 / execute-code-unattended](ADR-20261008-execute-code-unattended.md) | docker 실행 공간을 쓰는 profile 은 API 경로의 `execute_code` 를 승인 없이 컨테이너에서 돌린다 | Accepted. ADR-086 의 실행 공간 설정에 `approvals.unattended_mode` 를 더한다. local 로 되돌릴 때 지우는 경로는 [ADR-20261120 / no-local-shell](../../../docs/adr/ADR-20261120-no-local-shell.md) 로 없어졌다 |

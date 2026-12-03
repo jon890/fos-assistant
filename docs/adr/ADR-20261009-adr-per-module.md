@@ -3,6 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-10-09
 - [ADR-20261007 / numbering-scheme](ADR-20261007-numbering-scheme.md) 의 ADR 제목 머리와 「기존 파일을 다시 이름 붙이지 않는다」 를 개정한다. 파일 이름과 식별자는 그대로 두고 자리만 옮긴다.
+- 개정 2026-12-03: 플러그인 하나의 코드만 지키는 결정은 그 플러그인의 `docs/adr/` 에 둔다. Gmail, 토스증권, 네이버 블로그, 커리어의 ADR 을 `hermes/docs/adr/` 에서 옮겼다. 근거는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 의 개정 줄이 갖는다.
 
 ### 결정
 

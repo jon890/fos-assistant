@@ -8,6 +8,10 @@ ADR 은 그 결정을 지키는 코드가 있는 모듈의 `docs/adr/` 에 둔�
 | backend | [`backend/docs/adr/INDEX.md`](../../backend/docs/adr/INDEX.md) |
 | web | [`web/docs/adr/INDEX.md`](../../web/docs/adr/INDEX.md) |
 | hermes | [`hermes/docs/adr/INDEX.md`](../../hermes/docs/adr/INDEX.md) |
+| career 플러그인 | [`connectors/career/docs/adr/INDEX.md`](../../connectors/career/docs/adr/INDEX.md) |
+| gmail 플러그인 | [`connectors/gmail/docs/adr/INDEX.md`](../../connectors/gmail/docs/adr/INDEX.md) |
+| naver-blog 플러그인 | [`connectors/naver-blog/docs/adr/INDEX.md`](../../connectors/naver-blog/docs/adr/INDEX.md) |
+| tossinvest 플러그인 | [`connectors/tossinvest/docs/adr/INDEX.md`](../../connectors/tossinvest/docs/adr/INDEX.md) |
 
 ## 둘 곳
 
@@ -18,9 +22,13 @@ ADR 은 그 결정을 지키는 코드가 있는 모듈의 `docs/adr/` 에 둔�
 | `backend` 하나 | `backend/docs/adr/` |
 | `frontend` 하나 | `web/docs/adr/` |
 | `hermes` 하나 | `hermes/docs/adr/` |
+| 플러그인 하나의 코드만 | 그 플러그인의 `docs/adr/`. 범용 플러그인은 `connectors/<id>/docs/adr/`, 커리어는 `connectors/career/docs/adr/` 다 |
 | 둘 이상이거나 `공통` | 이 디렉터리. 아래 목록의 층 칸에 적는다 |
 
 모듈 목록에는 층 칸을 두지 않는다. 디렉터리가 층이다.
+
+플러그인 하나의 코드만 지키는 결정은 서비스 이름이 붙고 그 플러그인을 고치는 사람이 함께 읽으므로 플러그인 곁에 둔다. 여러 플러그인에 걸친 규칙(선언 형식, 묶음, 공통 검사)은 `hermes` 층으로 보고, Control Plane 이나 화면도 함께 지키는 결정은 서비스 이름이 붙어도 위 표대로 둔다.
+플러그인 root 의 `docs/` 는 설치 묶음과 버전 올림 검사에서 빠지므로 ADR 만 고쳐도 플러그인 버전이 바뀌지 않는다. 플러그인에 ADR 폴더를 처음 만들면 `INDEX.md` 를 함께 두고 위 모듈 표와 `test/repo/adr-index.test.ts` 의 디렉터리 목록에 더한다.
 
 결정 전체가 대체되거나 퇴역하면 status 를 `superseded` 나 `retired` 로 바꾸고, 같은 디렉터리의 `archive/` 로 옮겨 목록의 「보관」 표에 둔다.
 일부만 대체된 ADR 은 옮기지 않는다.
