@@ -65,7 +65,9 @@ class TurnDriver {
                 if (replyTo == null) {
                     chat.send(evaluation, conversationId, text, null, attachmentIds);
                 } else {
-                    chat.sendReply(evaluation, conversationId, text, attachmentIds, new ReplyPick(replyTo, null, null));
+                    // 답장은 흐르는 경로만 받는다. 사건은 쓰지 않는다.
+                    chat.stream(evaluation, conversationId, text, null, attachmentIds, null, new ReplyPick(replyTo, null, null), event -> {
+                    });
                 }
                 sent.complete(null);
             } catch (RuntimeException ex) {
