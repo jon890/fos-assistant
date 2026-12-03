@@ -21,6 +21,7 @@
     "agent-tools": "agent",
     "open-agent-tools": "agent",
     "delegated-work": "agent",
+    "multi-task-card": "agent",
     "execution": "agent",
     "infer-and-continue": "agent",
     "run-trace": "agent",

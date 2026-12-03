@@ -124,6 +124,7 @@ Hermes 주석에 따르면 복사하면 갱신 토큰이 둘로 갈라지고 한
 - profile 마다 `fallback_providers` 를 비워 둔다. 한 사람의 요청이 다른 모델로 넘어가지 않는다.
 - Control Plane 은 대화를 시작할 때 사용자가 쓸 수 있는 에이전트에서 profile 이름을 꺼낸다.
   이어지는 요청은 에이전트나 profile 을 바꾸지 못한다.
+- 개인 구독 범주는 이 공유의 예외다. 사용자가 넣은 토큰을 그 사용자의 비공개 에이전트 profile `.env` 에만 쓰고, 대시보드 plugin 이 provider 플러그인을 그 profile 의 `plugins/model-providers/<이름>/` 에 복사한다. v0.23.5 는 profile 마다 이 자리를 짧은 주기로 다시 훑어 provider 플러그인을 적재하므로(`providers/__init__.py` 의 `_scan_home_layer`) gateway 를 다시 띄우지 않는다. 그 플러그인의 설정은 profile `config.yaml` 의 `plugins.entries.<provider 이름>.settings` 에서 매 호출 읽힌다. 쓰기 전에 그 설정으로 Hermes 의 두 사진 판정(`agent/image_routing.py` 의 `decide_image_input_mode`, `_lookup_supports_vision`)을 불러 사진이 다른 provider 로 가지 않는지 본다. 경로와 칸은 [대시보드 plugin README](../plugins/dashboard-profile-api/README.md) 와 [Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) 의 "토큰 반영" 절이 갖는다.
 
 ### API server
 
@@ -441,7 +442,7 @@ token provider 하나만 있어도 이 조건을 채운다.
 
 Hermes 대시보드 앞에는 우리 대시보드 plugin 이 있다. plugin 은 이 저장소의 [`hermes/plugins/dashboard-profile-api/`](../plugins/dashboard-profile-api) 에 있고, 서비스 토큰으로 오는 요청을 정해 둔 경로로만 받는다.
 2026-09-29 에 정했다. 사용자의 에이전트 만들기와 스킬([ADR-033](../../backend/docs/adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md), [ADR-034](../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md))이 이 계약에 기댄다.
-경로마다의 요청과 응답과 인증은 [`hermes/plugins/dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 "dashboard-profile-api 가 여는 것" 표가 갖는다. 플러그인 API는 상태 조회 `GET /api/connectors`, 바인딩을 붙이거나 떼는 `PUT /api/connectors`, 보관 파일의 `PUT DELETE /api/connector-vault`, 연결 값 옮기기의 `POST /api/connector-secrets/export`, `POST /api/connector-secrets/purge` 를 둔다. 붙이기는 `enabled: true`와 `bind: {vault}`를 함께 보내고(새 Control Plane 은 로컬 플러그인에 `values_url`, 원격 플러그인에 `values` 를 더한다), 떼기는 `enabled: false`와 에이전트의 `sandbox_owner` 를 보낸다. 대시보드는 주인 값이 없는 옛 떼기 요청도 받되 셸 설정은 유지한다. 대시보드를 먼저 배포한 뒤 Control Plane 을 배포한다. 상태 조회의 설치 항목은 에이전트용 스킬이 있으면 `skipped_skills: [{name, reasons}]` 도 낸다. 지금 profile 기준으로 설치되지 않은 스킬과 까닭이고, Control Plane 은 칸이 없으면 기록을 두고 빈 목록이면 비운다. 플러그인 경로를 Control Plane 이 쓰는 방법은 [플러그인 설치](../../docs/features/connectors/connector/README.md) 의 "대시보드 plugin 계약" 이 갖는다.
+경로마다의 요청과 응답과 인증은 [`hermes/plugins/dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 "dashboard-profile-api 가 여는 것" 표가 갖는다. 플러그인 API는 상태 조회 `GET /api/connectors`, 바인딩을 붙이거나 떼는 `PUT /api/connectors`, 보관 파일의 `PUT DELETE /api/connector-vault`, 연결 값 옮기기의 `POST /api/connector-secrets/export`, `POST /api/connector-secrets/purge` 를 둔다. 붙이기는 `enabled: true`와 `bind: {vault}`를 함께 보내고(새 Control Plane 은 로컬 플러그인에 `values_url`, 칸 있는 원격 플러그인에 중계 주소 `relay_url`, 그 밖의 원격 플러그인에 `values` 를 더한다), 떼기는 `enabled: false`와 에이전트의 `sandbox_owner` 를 보낸다. 대시보드는 주인 값이 없는 옛 떼기 요청도 받되 셸 설정은 유지한다. 대시보드를 먼저 배포한 뒤 Control Plane 을 배포한다. 상태 조회의 설치 항목은 에이전트용 스킬이 있으면 `skipped_skills: [{name, reasons}]` 도 낸다. 지금 profile 기준으로 설치되지 않은 스킬과 까닭이고, Control Plane 은 칸이 없으면 기록을 두고 빈 목록이면 비운다. 플러그인 경로를 Control Plane 이 쓰는 방법은 [플러그인 설치](../../docs/features/connectors/connector/README.md) 의 "대시보드 plugin 계약" 이 갖는다.
 이 절은 그 경로를 지날 때 Hermes 가 어떻게 동작하는지만 적는다.
 
 **틀이 MCP 와 서명 plugin 을 붙인다.** `POST /api/profiles` 본문의 `mcp_servers` 는 쓰지 않는다. plugin 이 처리 뒤에 설정 틀로 `config.yaml` 전체를 다시 써서, 본문으로 넣은 등록이 사라진다.

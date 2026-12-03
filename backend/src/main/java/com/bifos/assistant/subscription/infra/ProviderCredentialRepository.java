@@ -30,4 +30,9 @@ public interface ProviderCredentialRepository extends Repository<AppUser, Long> 
     @Modifying(flushAutomatically = true)
     @Query(nativeQuery = true, value = "UPDATE app_user SET provider_credentials = :json WHERE id = :userId")
     int storeJson(@Param("userId") Long userId, @Param("json") String json);
+
+
+    /** 토큰 칸이 비지 않은 사용자 번호다. 맞추기 주기가 에이전트 없이 「지우는 중」 항목만 남은 사용자도 보려고 쓴다. */
+    @Query(nativeQuery = true, value = "SELECT id FROM app_user WHERE provider_credentials IS NOT NULL ORDER BY id")
+    List<Long> findUserIdsWithCredentials();
 }
