@@ -4,7 +4,7 @@ Hermes 가 바인딩의 중계 정의대로 `python -I connector_launcher.py c<�
 로 연다. 정의 env 의 값 받기 주소(`FOS_ASSISTANT_CONNECTOR_VALUES_URL`)로 도구 호출마다 Control Plane 에서 값을 받는다. 값 없이 자식을 띄우고
 그 앞의 중계로 남는다(`connector_launcher_relay.py`). 보관 파일과 key 를 읽지 않는다.
 
-보관 파일을 풀어 `execve` 하던 옛 정의의 동작은 지웠다. 옛 정의는 PR1b 옮기기가 바꾸지 못한 바인딩에만 남고, 그 연결은 판정이 막는다.
+보관 파일을 풀어 `execve` 하던 옛 정의의 동작은 지웠다. 옛 정의는 PR1b 옮기기가 아직 바꾸지 못한 바인딩에만 남는다. 그 바인딩의 서버는 뜨지 않으므로, 운영은 PR2 대시보드를 배포하기 전에 옮기기 남음 0 을 확인한다.
 그 정의를 받으면 까닭 낱말 `vault_definition` 을 stderr 에 쓰고 `EXIT_CONFIG` 로 끝난다. 그 MCP 서버만 뜨지 않는다.
 
 plugin 패키지의 `__init__.py` 를 실행하지 않는다. 이 디렉터리를 하위 모듈 검색 경로로 둔 빈 패키지를 만들어 표준 라이브러리만 쓰는

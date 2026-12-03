@@ -4,7 +4,7 @@
 - Date: 2026-12-02
 - **decision-type**: `architecture`
 - **areas**: `security, data`
-- **현재 규칙의 원본**: [`docs/code-architecture.md`](../code-architecture.md) 의 "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음", 설계 [`user-secret-store/design.md`](../features/platform/user-secret-store/design.md) 의 "값 보관", "값 표식", "실행기", "PR2 단추 연결". 아직 구현하지 않았다
+- **현재 규칙의 원본**: [`docs/code-architecture.md`](../code-architecture.md) 의 "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음", 설계 [`user-secret-store/design.md`](../features/platform/user-secret-store/design.md) 의 "값 보관", "값 표식", "실행기", "PR2 단추 연결". PR3 의 원격 중계와 원격 사본 지우기는 아직 구현하지 않았다
 - 스펙 [`user-secret-store/spec.md`](../features/platform/user-secret-store/spec.md) 의 DECISION1, DECISION2, DECISION8, DECISION12, DECISION13, DECISION17, DECISION23 과 설계 DECISION1, DECISION2, DECISION4, DECISION9, DECISION10, DECISION11 을 옮긴다.
 
 ### 결정

@@ -211,8 +211,11 @@ public class ConnectorOAuthTokens {
                 if (answer.outcome() == Outcome.OK && !answer.refreshToken().equals(grant.refreshToken())
                     && !persistRotated(connection, generation, grant.refreshToken(), answer.refreshToken())) {
                     // 옛 refresh token 은 제공자가 이미 거뒀을 수 있다. access token 을 두지 않아 다음 갱신이 그 결과를 드러낸다.
+                    // 그 사이 다시 연결했으면 새 흐름이 넣은 칸은 건드리지 않는다.
                     log.warn("connector OAuth rotated refresh token was not stored connection={}", connection.id());
-                    current.remove(connection.id());
+                    if (Objects.equals(generation, generations.get(connection.id()))) {
+                        current.remove(connection.id());
+                    }
                     return Outcome.UNAVAILABLE;
                 }
             }

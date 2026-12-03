@@ -551,7 +551,7 @@ enabled: true
 
 대시보드 plugin 디렉터리 안의 독립 스크립트다. Hermes 의 python 이 스크립트로 연다.
 
-**사용자 비밀값 보관 PR2 부터 실행기는 아래 중계 동작만 한다.** 정의 env 에 `FOS_ASSISTANT_CONNECTOR_VALUES_URL` 이 없는 보관 파일 정의를 받으면 `vault_definition` 을 stderr 에 쓰고 78 로 끝난다. 그 정의는 PR1b 옮기기가 바꾸지 못한 바인딩에만 남고, 그 연결은 판정이 막는다. 아래 1부터 6까지의 순서는 지운 옛 동작의 기록이다.
+**사용자 비밀값 보관 PR2 부터 실행기는 아래 중계 동작만 한다.** 정의 env 에 `FOS_ASSISTANT_CONNECTOR_VALUES_URL` 이 없는 보관 파일 정의를 받으면 `vault_definition` 을 stderr 에 쓰고 78 로 끝난다. 그 정의는 PR1b 옮기기가 아직 바꾸지 못한 바인딩에만 남고 그 서버는 뜨지 않는다. 그래서 PR2 대시보드는 옮기기 남음 0 을 확인한 뒤 배포한다. 아래 1부터 6까지의 순서는 지운 옛 동작의 기록이다.
 
 - python 은 격리 모드(`-I`)로 연다. `PYTHON` 으로 시작하는 env, 사용자 site, 스크립트 디렉터리를 import 경로에 넣지 않는다. 실행기는 표준 라이브러리와 venv 의 `cryptography` 만 쓴다. Hermes 가 자기 프로세스에 더하는 site 경로에 기대지 않는다.
 
