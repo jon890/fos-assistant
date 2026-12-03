@@ -2,6 +2,7 @@ package com.bifos.assistant.hermes.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,5 +27,16 @@ class HermesConnectorBodiesTest {
         assertThat(HermesConnectorBodies.arguments("{\"q\":1}").get("q").asInt()).isEqualTo(1);
         assertThat(HermesConnectorBodies.arguments("[1]")).isNull();
         assertThat(HermesConnectorBodies.arguments("{")).isNull();
+    }
+
+
+    @Test
+    @DisplayName("설치 본문은 값의 자리 셋 가운데 하나만 싣고, 중계 주소면 relay_url 이다")
+    void bindCarriesOneValuePlace() {
+        assertThat(HermesConnectorBodies.bind("c1", null, false, BindValues.relay("https://cp.example.test/r")))
+            .containsExactly(Map.entry("vault", "c1"), Map.entry("relay_url", "https://cp.example.test/r"));
+        assertThat(HermesConnectorBodies.bind("c1", null, false, new BindValues("https://cp.example.test/v", null)))
+            .containsOnlyKeys("vault", "values_url");
+        assertThat(HermesConnectorBodies.bind("c1", null, true, null)).containsOnlyKeys("vault", "cycle");
     }
 }
