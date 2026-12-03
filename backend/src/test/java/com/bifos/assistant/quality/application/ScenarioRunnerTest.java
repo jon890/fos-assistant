@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,6 +41,8 @@ import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -90,6 +93,7 @@ class ScenarioRunnerTest {
     private final AtomicInteger sent = new AtomicInteger();
     private final AtomicReference<FollowUpStatus> cardStatus = new AtomicReference<>();
     private final AtomicReference<String> lastAnswer = new AtomicReference<>("네, 챙길게요");
+    private final AtomicReference<String> lastStatus = new AtomicReference<>("SUCCEEDED");
     private final QualityRun finished = mock(QualityRun.class);
     private ScenarioRunner runner;
 
@@ -318,6 +322,46 @@ class ScenarioRunnerTest {
     }
 
 
+    @Test
+    @DisplayName("대화 실행이 카드를 만든 뒤 실패로 끝나면 카드가 맞아도 그 단계는 실패이고 누르기는 하지 않는다")
+    void failedRunFailsTheStepEvenWithACard() {
+        lastStatus.set("FAILED");
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(statuses()).containsExactly(Map.entry("ask", ScenarioStepStatus.FAILED));
+        assertThat(finalStep("ask").reason()).isEqualTo(ScenarioRunner.RUN_FAILED);
+        assertThat(finalStep("ask").observed()).containsExactly("run=FAILED");
+        verify(followUps, never()).accept(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("판정 실행의 결과를 기다리다 실패하면 보낸 원격 실행을 멈추고 실행 오류로 적는다")
+    void judgeWaitFailureStopsTheRemoteRun() {
+        when(runtime.awaitCompletion(any(), eq("judge-run"))).thenThrow(new IllegalStateException("poll timed out"));
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        verify(runtime).stop(any(), eq("judge-run"));
+        verify(executions).fail(eq(judgeExecution), eq("SCENARIO_JUDGE_INVALID"));
+    }
+
+
+    @Test
+    @DisplayName("그룹이 숨긴 모델이면 판정 실행을 보내지 않고 그 오류 코드로 실행 줄을 실패로 남긴다")
+    void hiddenModelIsNotSubmitted() {
+        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "hidden")).when(modelTiers).requireRunnable(any(), any(), any());
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        verify(runtime, never()).submit(any());
+        verify(executions).fail(eq(judgeExecution), eq("VALIDATION_FAILED"));
+    }
+
+
     private void judgeAnswers(String output) {
         when(judged.output()).thenReturn(output);
     }
@@ -363,7 +407,7 @@ class ScenarioRunnerTest {
     private List<TurnObservation> turns(int count) {
         List<TurnObservation> turns = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            turns.add(new TurnObservation(i + 1 == count ? lastAnswer.get() : "앞 답", "SUCCEEDED", null, List.of(), List.of(), List.of(), false));
+            turns.add(new TurnObservation(i + 1 == count ? lastAnswer.get() : "앞 답", i + 1 == count ? lastStatus.get() : "SUCCEEDED", null, List.of(), List.of(), List.of(), false));
         }
         return turns;
     }

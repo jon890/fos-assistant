@@ -49,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 시나리오 관리자 API 의 권한, 응답 모양과 시작 규칙을 실제 DB 로 본다.
  *
- * <p>가짜 Hermes 의 기본 답은 할 일 제안을 띄우지 않으므로 첫 시나리오는 첫 단계에서 카드가 없어 실패한다. 단계마다의 판정은 {@code ScenarioRunnerTest},
+ * <p>가짜 Hermes 의 기본 답은 실패한 실행이라 첫 시나리오는 첫 단계에서 실행 실패로 끝난다. 단계마다의 판정은 {@code ScenarioRunnerTest},
  * 재기동 복구는 {@code EvalCleanerTest} 가 본다.
  */
 @BackendIntegrationTest
@@ -133,7 +133,7 @@ class ScenarioApiTest {
 
 
     @Test
-    @DisplayName("시작하면 202 이고, 카드가 뜨지 않으면 첫 단계가 실패하고 뒤 단계는 미실행으로 남아 실행이 실패로 끝나며 슬롯을 놓는다")
+    @DisplayName("시작하면 202 이고, 대화 실행이 실패하면 첫 단계가 실패하고 뒤 단계는 미실행으로 남아 실행이 실패로 끝나며 슬롯을 놓는다")
     void startsAndRecordsSteps() throws Exception {
         primaryAgentOf(evaluationUser(1L));
 
@@ -149,8 +149,9 @@ class ScenarioApiTest {
         JsonNode steps = body.path("steps");
         assertThat(steps).extracting(step -> step.path("id").asString()).containsExactly("ask", "accept", "recall");
         assertThat(steps).extracting(step -> step.path("status").asString()).containsExactly("FAILED", "NOT_RUN", "NOT_RUN");
-        assertThat(steps.get(0).path("reason").asString()).isEqualTo("CARD_MISMATCH");
-        assertThat(steps.get(0).path("observed").toString()).contains("card=none");
+        // 가짜 Hermes 의 기본 답은 실패한 실행이다. 카드보다 먼저 실행 실패로 잡는다
+        assertThat(steps.get(0).path("reason").asString()).isEqualTo("RUN_FAILED");
+        assertThat(steps.get(0).path("observed").toString()).contains("run=");
         assertThat(read.body()).doesNotContain("conversationId\"").doesNotContain("cleaned");
         assertThat(runs.findAll()).singleElement().satisfies(run -> assertThat(run.holdsSlot()).isFalse());
         JsonNode listed = json.readTree(api("GET", RUNS, admin, null).body());

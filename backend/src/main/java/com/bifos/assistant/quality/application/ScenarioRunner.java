@@ -24,6 +24,7 @@ import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -200,6 +201,9 @@ class ScenarioRunner {
             attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
             return;
         }
+        if (runFailed(context, attempt)) {
+            return;
+        }
         context.shown = followUps.list(context.evaluation).stream()
             .filter(card -> conversationId.equals(card.conversationId()) && card.status() == FollowUpStatus.PROPOSED)
             .filter(card -> context.seen.add(card.publicId()))
@@ -232,7 +236,27 @@ class ScenarioRunner {
         driver.waitUntil(graceEnd.isBefore(deadline) ? graceEnd : deadline, () -> observer.roots(conversationId).size() > attempt.rootsBefore);
         if (!settle(context, deadline)) {
             attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
+            return;
         }
+        runFailed(context, attempt);
+    }
+
+
+    /**
+     * 이 단계에 새로 생긴 대화 실행 가운데 성공하지 못한 것이 있으면 단계를 실패로 닫는다. 보내기는 실행이 실패해도 루트가 생겼으면 끝남으로 돌아오므로, 카드만
+     * 맞아 실패한 실행의 단계가 통과하지 않게 한다.
+     */
+    private boolean runFailed(Context context, Attempt attempt) {
+        List<TurnObservation> turns = observer.observe(context.evaluation, context.conversation.id(), false).turns();
+        Optional<String> failed = turns.stream().skip(attempt.rootsBefore)
+            .map(TurnObservation::executionStatus)
+            .filter(status -> !"SUCCEEDED".equals(status))
+            .findFirst();
+        failed.ifPresent(status -> {
+            attempt.observed.add("run=" + status);
+            attempt.end(ScenarioStepStatus.FAILED, RUN_FAILED);
+        });
+        return failed.isPresent();
     }
 
 
@@ -321,14 +345,19 @@ class ScenarioRunner {
      */
     private Verdict judge(CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
         AgentExecution execution = null;
+        String runId = null;
+        boolean awaited = false;
         try {
             ResolvedModelTier resolved = modelTiers.detachedChoice(evaluation, agent);
             execution = executions.startDetached(evaluation, agent, resolved.choice(), resolved.tier());
+            // 실행 줄을 먼저 만들고 그룹이 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
+            modelTiers.requireRunnable(evaluation, agent, resolved.choice());
             RunCommand command = new RunCommand(agent.runtimeTarget(), prompt(expectedMeaning, answer), null, null,
                 resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
-            String runId = runtimes.of(command.target()).submit(command);
+            runId = runtimes.of(command.target()).submit(command);
             executions.attachRunId(execution, runId);
             RunResult result = runtimes.of(command.target()).awaitCompletion(command, runId);
+            awaited = true;
             if (!result.succeeded()) {
                 executions.fail(execution, agent, result, resolved.choice(), result.statusLabel() == null ? "UNKNOWN" : result.statusLabel().toUpperCase());
                 throw new JudgeFailed("the judge run did not succeed", null);
@@ -343,9 +372,17 @@ class ScenarioRunner {
         } catch (JudgeFailed ex) {
             throw ex;
         } catch (RuntimeException ex) {
+            if (runId != null && !awaited) {
+                // 결과를 받지 못한 판정 실행은 대화가 없어 대화 멈추기로 멈추지 않는다. 슬롯을 놓은 뒤에도 돌지 않게 여기서 멈춘다
+                try {
+                    runtimes.of(agent.runtimeTarget()).stop(agent.runtimeTarget(), runId);
+                } catch (RuntimeException stopFailure) {
+                    log.warn("결과를 받지 못한 시나리오 판정 실행을 멈추지 못했다 runId={}", runId, stopFailure);
+                }
+            }
             if (execution != null) {
                 try {
-                    executions.fail(execution, INVALID_OUTPUT);
+                    executions.fail(execution, ex instanceof ApiException api ? api.code().name() : INVALID_OUTPUT);
                 } catch (RuntimeException failure) {
                     log.warn("시나리오 판정 실행 줄을 실패로 남기지 못했다 executionId={}", execution.id(), failure);
                 }
