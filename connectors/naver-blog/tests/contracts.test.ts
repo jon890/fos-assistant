@@ -217,11 +217,12 @@ test("READ 도구만 readOnlyHint 가 참이고 모든 도구에 설명이 있�
 });
 
 test.each([
-  ["1.3.13", false],
-  ["1.3.14-canary.1", false],
-  ["1.3.14", true],
-  ["1.4.0", true],
+  ["1.3.14", false],
+  ["1.4.4", false],
+  ["1.4.5-canary.1", false],
+  ["1.4.5", true],
+  ["1.5.0", true],
   ["2.0.0", true],
-])("Bun %s 의 최소 1.3.14 지원 여부를 숫자로 비교한다", (version, expected) => {
+])("Bun %s 의 최소 1.4.5 지원 여부를 숫자로 비교한다", (version, expected) => {
   expect(isSupportedBunVersion(version)).toBe(expected);
 });
