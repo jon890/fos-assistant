@@ -55,8 +55,7 @@ public class SpecialistAgentCreator {
      * 셸이 필요한 플러그인의 전문 에이전트에 붙이기 전에 켜 보는 도구다. 실행 공간 안에서만 켠다. 운영자가 기본 도구 목록에서 셸을
      * 빼도 그 플러그인의 스킬 설치가 깨지지 않게 기본 도구와 따로 더한다(ADR-20261203 / open-tool-tiers).
      */
-    static final List<String> SHELL_TOOLSETS =
-        List.of(AgentToolPolicy.TERMINAL, AgentToolPolicy.FILE, AgentToolPolicy.CODE_EXECUTION);
+    static final List<String> SHELL_TOOLSETS = List.of(AgentToolPolicy.TERMINAL, AgentToolPolicy.FILE, AgentToolPolicy.CODE_EXECUTION);
 
     private final AgentLifecycleService lifecycle;
     private final PersonaService personas;

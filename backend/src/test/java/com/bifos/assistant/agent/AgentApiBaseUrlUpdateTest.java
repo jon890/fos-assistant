@@ -354,8 +354,8 @@ class AgentApiBaseUrlUpdateTest {
         when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
         doThrow(new HermesRequestRejected(
             ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "unlisted", new HttpClientErrorException(HttpStatus.CONFLICT), true))
-            .when(hermesToolsets)
-            .writeApiServerInSandbox(anyString(), anyList(), anyString());
+                .when(hermesToolsets)
+                .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
         assertThatThrownBy(() -> controller.update(
             "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null)))
