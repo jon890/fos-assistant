@@ -14,7 +14,7 @@ import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
+import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -364,7 +364,7 @@ class McpFollowUpDirectToolTest {
     @Test
     @DisplayName("할 일 목록을 읽은 대화에서도 기억의 바로 저장 판정은 넓어지지 않고, 살펴보기는 목록을 읽는다")
     void listKeepsMemoryJudgmentAndWorksInCheck() throws Exception {
-        assertThat(ReflectionTestUtils.getField(McpMemoryRemember.class, "INTERNAL_TOOLS"))
+        assertThat(ReflectionTestUtils.getField(McpCaptureJudge.class, "INTERNAL_TOOLS"))
             .asInstanceOf(InstanceOfAssertFactories.collection(String.class))
             .doesNotContain("mcp__fos_assistant__follow_up_list", "mcp__fos_assistant__follow_up_done");
         ProactiveCheck check = ProactiveCheck.started(dad.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());

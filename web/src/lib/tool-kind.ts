@@ -51,6 +51,8 @@ const KINDS: Record<
       "memory_remember",
       "memory_link",
       "memory_forget",
+      "knowledge_write",
+      "knowledge_archive",
     ],
   },
   files: {

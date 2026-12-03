@@ -228,25 +228,10 @@ public class Memory extends CreatedAtEntity {
     }
 
 
+    /** core collection 의 색인 항목으로 둔 {@link #proposed} 다. */
     public static Memory proposedUser(
-        Long ownerUserId,
-        String title,
-        String content,
-        Long proposedByExecutionId,
-        String proposalDedupKey,
-        Instant now) {
-        Memory memory = new Memory(
-            MemoryScope.USER,
-            ownerUserId,
-            null,
-            title,
-            content,
-            MemoryPlacement.core(MemoryRetrieval.SEARCH),
-            MemoryStatus.PROPOSED,
-            proposedByExecutionId,
-            now);
-        memory.proposalDedupKey = proposalDedupKey;
-        return memory;
+        Long ownerUserId, String title, String content, Long proposedByExecutionId, String proposalDedupKey, Instant now) {
+        return proposed(ownerUserId, title, content, MemoryPlacement.core(MemoryRetrieval.SEARCH), proposedByExecutionId, proposalDedupKey, now);
     }
 
 
@@ -290,6 +275,14 @@ public class Memory extends CreatedAtEntity {
         memory.proposedByExecutionId = proposedByExecutionId;
         memory.proposalDedupKey = proposalDedupKey;
         return memory;
+    }
+
+
+    /** 넣기 전의 새 개인 항목을 지식 문서로 바꾼다. 모델이 쓰는 지식 문서가 쓴다(ADR-20261203 / personal-knowledge). key 는 대체 제안이면 null 이다. */
+    public Memory asDocument(String key) {
+        this.entryType = MemoryEntryType.DOCUMENT;
+        this.documentKey = key;
+        return this;
     }
 
 

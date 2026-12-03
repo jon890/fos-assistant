@@ -27,7 +27,7 @@
 - 꺼내는 방식은 `SEARCH` 로 둔다. 에이전트가 실행마다 넣는 양을 늘리지 못한다. 고칠 항목이 `ALWAYS` 면 고치기 제안도 `ALWAYS` 다.
 - 남길 것(가족 구성, 이름과 관계, 선호, 상황, 결정)과 남기지 않을 것(작업 기록, 한 번만 쓰일 요청, 대화 요약)은 공통 지침과 도구 설명에 적고, 이 도구를 받는 실행에만 넣는다. 먼저 살펴보기 트리는 이 도구를 받지 않는다.
 
-판정 순서와 도구 계약은 [기억](../features/memory/memory/README.md) 의 "에이전트가 기억을 남기는 길" 이 갖고, 부정 표지와 민감 낱말 목록은 코드(`NegationMarkers`, `MemorySensitiveHints`)가 갖는다.
+판정 순서와 도구 계약은 [기억](../features/memory/memory/README.md) 의 "에이전트가 기억을 남기는 길" 이 갖고, 부정 표지와 민감 낱말 목록은 코드(`MemoryNegation`, `MemorySensitiveHints`)가 갖는다.
 
 ### 맥락
 

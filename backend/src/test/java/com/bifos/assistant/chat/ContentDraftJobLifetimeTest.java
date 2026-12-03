@@ -62,6 +62,7 @@ class ContentDraftJobLifetimeTest extends ContentDraftJobFixture {
         assertThat(job.status()).isEqualTo(ContentDraftJobStatus.FAILED);
         assertThat(job.errorCode()).isEqualTo(ContentDraftJob.EXPIRED);
         assertThat(actionRows.findByPublicId(actionId).orElseThrow().status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(workLogResult(actionId)).isEqualTo("FAILED");
     }
 
 
@@ -75,7 +76,14 @@ class ContentDraftJobLifetimeTest extends ContentDraftJobFixture {
         assertThat(contentJobs.closeOverdue(clock.instant().plus(Duration.ofHours(1)))).isOne();
         assertThat(jobRows.findAll().getFirst().status()).isEqualTo(ContentDraftJobStatus.UNKNOWN);
         assertThat(actionRows.findByPublicId(actionId).orElseThrow().status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(workLogResult(actionId)).isEqualTo("UNKNOWN");
         assertThat(contentJobs.closeOverdue(clock.instant().plus(Duration.ofHours(1)))).isZero();
+    }
+
+
+    /** 저장 클릭 전에 남긴 작업 기록 줄의 결과다(ADR-20261203 / work-log). */
+    private String workLogResult(UUID actionId) {
+        return jdbc.queryForObject("select result from work_log where source_key = ?", String.class, "connector-card:" + actionId);
     }
 
 
