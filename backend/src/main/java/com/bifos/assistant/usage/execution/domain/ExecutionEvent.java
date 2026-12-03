@@ -56,6 +56,12 @@ public class ExecutionEvent {
     /** 오류 요약 칸의 길이다. 가린 요약은 {@link ToolDetailRedactor#ERROR_LIMIT} 를 넘지 않는다. */
     public static final int ERROR_SUMMARY_LIMIT = 255;
 
+    /**
+     * Control Plane 이 막아 실행하지 않은 도구 완료 줄의 오류 종류다. 화면은 이 값으로 실패와 막힘을 나눈다. plugin 의 오류 종류와 겹치지
+     * 않는 이름이다.
+     */
+    public static final String BLOCKED_ERROR_TYPE = "policy_blocked";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Getter
@@ -172,6 +178,10 @@ public class ExecutionEvent {
         if (durationMs == null && traceDurationMs != null && traceDurationMs >= 0) {
             durationMs = traceDurationMs;
         }
+        if (BLOCKED_ERROR_TYPE.equals(errorType)) {
+            // Control Plane 이 막은 줄이다. 막은 뒤 plugin 이 보내는 기록(blocked)이 막힘 표시와 까닭 요약을 덮지 않게 한다.
+            return;
+        }
         if (traceErrorType != null) {
             errorType = traceErrorType.length() <= ERROR_TYPE_LIMIT ? traceErrorType : traceErrorType.substring(0, ERROR_TYPE_LIMIT);
         }
@@ -180,6 +190,12 @@ public class ExecutionEvent {
                 ? traceErrorSummary
                 : traceErrorSummary.substring(0, ERROR_SUMMARY_LIMIT);
         }
+    }
+
+
+    /** Control Plane 이 막아 실행하지 않은 도구의 완료 줄인가. */
+    public boolean blockedTool() {
+        return eventType == ExecutionEventType.TOOL_COMPLETED && BLOCKED_ERROR_TYPE.equals(errorType);
     }
 
 

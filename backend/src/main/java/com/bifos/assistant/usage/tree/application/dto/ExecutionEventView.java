@@ -21,6 +21,9 @@ import java.time.Instant;
  *
  * <p>{@code calledToolName} 은 중계 도구 {@code tool_call} 이 실제로 부른 도구의 등록 이름이다. plugin 의 도구 기록이 채운 값이고 모델의
  * 인자가 아니다. 도구 이름 칸과 같은 정보라 누구에게나 보낸다. 이 줄의 {@code connector} 는 그 이름으로 찾은 것이다.
+ *
+ * <p>{@code blocked} 는 Control Plane 이 막아 실행하지 않은 도구의 완료 줄이면 참이다. 오류 종류는 관리자에게만 보내지만 막혔다는 사실은
+ * 작업 과정이 실패와 나눠 그리도록 누구에게나 보낸다. 막은 까닭은 담지 않는다.
  */
 public record ExecutionEventView(
     int sequence,
@@ -41,7 +44,8 @@ public record ExecutionEventView(
     String errorType,
     String errorSummary,
     String toolCallId,
-    String calledToolName) {
+    String calledToolName,
+    boolean blocked) {
 
     /**
      * 사건 한 줄을 보는 사람에게 맞춰 옮긴다.
@@ -93,6 +97,7 @@ public record ExecutionEventView(
             internal ? event.errorType() : null,
             internal ? event.errorSummary() : null,
             event.toolCallId(),
-            event.calledToolName());
+            event.calledToolName(),
+            event.blockedTool());
     }
 }

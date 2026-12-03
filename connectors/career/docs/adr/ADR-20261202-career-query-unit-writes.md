@@ -4,7 +4,7 @@
 - **decision-type**: `architecture`
 - **areas**: `data`
 - Date: 2026-12-02
-- **현재 규칙의 원본**: 쓰기 transaction 과 잠금은 [`career-store/database.ts`](../../../connectors/career/scripts/lib/career-store/database.ts), 실행 단위를 먼저 잡는 함수와 질의의 순서는 [`positions/repository.ts`](../../../connectors/career/scripts/lib/career-store/positions/repository.ts), 그 호출 순서와 분석 계약 버전은 [`positions/service.ts`](../../../connectors/career/scripts/lib/career-store/positions/service.ts) 가 갖는다
+- **현재 규칙의 원본**: 쓰기 transaction 과 잠금은 [`career-store/database.ts`](../../scripts/lib/career-store/database.ts), 실행 단위를 먼저 잡는 함수와 질의의 순서는 [`positions/repository.ts`](../../scripts/lib/career-store/positions/repository.ts), 그 호출 순서와 분석 계약 버전은 [`positions/service.ts`](../../scripts/lib/career-store/positions/service.ts) 가 갖는다
 - **결정**:
   - 커리어 저장소 전체를 메모리에 올리지 않는다. 요청마다 필요한 행만 질의로 읽고 바뀐 행만 쓴다. 큐를 고르는 순서와 개수는 질의의 `ORDER BY` 와 `LIMIT` 이 정한다. 저장소를 열 때는 연결과 스키마 버전만 확인하고 행을 미리 읽지 않는다.
   - 동시 쓰기의 안전은 프로세스 안의 잠금이 아니라 저장소의 잠금이 지킨다. 지금은 쓰기 transaction 을 SQLite `BEGIN IMMEDIATE` 로 열어 파일 전체의 쓰기 잠금을 잡는다([ADR-146](ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md)).

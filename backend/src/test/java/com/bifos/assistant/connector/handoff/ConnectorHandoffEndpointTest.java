@@ -32,9 +32,14 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import com.bifos.assistant.connector.handoff.presentation.ConnectorHandoffController;
+import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.application.dto.ConnectorFieldGuide;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -140,6 +145,9 @@ class ConnectorHandoffEndpointTest {
     SavedLogins savedLogins;
 
     @Autowired
+    ConnectorConnectionRepository connectionRows;
+
+    @Autowired
     TrackingBackgroundTasks backgroundTasks;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -158,7 +166,11 @@ class ConnectorHandoffEndpointTest {
         when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
             "naver-shopping", "네이버 쇼핑", "", List.of(), "check_shopping_login", "naver-shopping", 2,
             List.of(new ConnectorTool("check_shopping_login", "READ", "none", null, null),
-                new ConnectorTool("search_products", "READ", "required", null, null)))));
+                new ConnectorTool("search_products", "READ", "required", null, null))),
+            new ConnectorManifest(
+                "demo-token", "데모 토큰", "", List.of(new ConnectorField("api_token", "DEMO_API_TOKEN", "API token", "토큰", true, false,
+                    null, null, new ConnectorFieldGuide("https://example.com/tokens/new", "읽기 권한만 고른다"))),
+                "check_demo", "demo-token", 2, List.of(new ConnectorTool("check_demo", "READ", "none", null, null)))));
         owner = users.save(AppUser.of("handoff-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE);
         token = tokens.issue(PROFILE, "owner").rawToken();
@@ -287,6 +299,97 @@ class ConnectorHandoffEndpointTest {
         assertThat(notifications.findAll()).singleElement()
             .satisfies(notification -> assertThat(notification.targetPublicId()).isEqualTo(other.publicId()));
         holds.giveBack(owner.id());
+    }
+
+
+    @Test
+    @DisplayName("탭 없는 connection 을 적어 알림 한 건과 카드를 내고, 연결 카드 API 는 주인에게만 선언과 상태를 주며 연결 값은 주지 않는다. 카드가 뜬 뒤 저장해야 saved 다")
+    void recordsTablessConnectionAndServesConnectionCard() throws Exception {
+        // 연결 칸이 선택인 플러그인은 칸이 빈 채로 이미 연결돼 있다
+        jdbc.update("INSERT INTO connector_connection (user_id, connector_id, status, fields, checked_at, created_at, updated_at,"
+            + " undeclared_tools, vault_stored) VALUES (?, 'demo-token', 'READY', '{}', ?, ?, ?, 0, 0)", owner.id(), Timestamp.from(NOW),
+            Timestamp.from(NOW), Timestamp.from(NOW));
+        insertAction("root-30", "call-30", true, conversation.id(), "demo-token");
+
+        assertThat(post(McpCallSigner.handoffBody(
+            token, TOOL, "root-30", "root-30", "call-30", "DEMO_CONNECTION_REQUIRED", "connection", null)).statusCode())
+                .isEqualTo(200);
+
+        HandoffView card = handoffs.open(user(), conversation.id()).getFirst();
+        assertThat(card.need()).isEqualTo(HandoffNeed.CONNECTION);
+        assertThat(card.tab()).isNull();
+        assertThat(notifications.findAll()).singleElement()
+            .satisfies(notification -> assertThat(notification.title()).isEqualTo("서비스 연결이 필요해요"));
+
+        asOwner();
+        ConnectionCardView view = controller.connection(conversation.publicId(), card.handoffId());
+        assertThat(view.connectorTitle()).isEqualTo("데모 토큰");
+        assertThat(view.status()).isEqualTo("READY");
+        assertThat(view.saved()).as("카드가 뜨기 전의 연결").isFalse();
+        assertThat(view.available()).isTrue();
+        assertThat(view.oauth()).isNull();
+        assertThat(view.fields()).singleElement().satisfies(field -> {
+            assertThat(field.key()).isEqualTo("api_token");
+            assertThat(field.secret()).isTrue();
+            assertThat(field.options()).isFalse();
+            assertThat(field.guideUrl()).isEqualTo("https://example.com/tokens/new");
+            assertThat(field.guideText()).isEqualTo("읽기 권한만 고른다");
+        });
+        // 다른 대화의 주소로는 읽지 못한다
+        assertThatThrownBy(() -> controller.connection(other.publicId(), card.handoffId()))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+
+        // 「연결 다시 확인」 은 확인 시각만 바꾼다. 칸이 선택이라 값 없이도 통과하므로 저장으로 보지 않는다
+        jdbc.update("UPDATE connector_connection SET checked_at = ? WHERE connector_id = 'demo-token'",
+            Timestamp.from(clock.instant().plusSeconds(5)));
+        assertThat(controller.connection(conversation.publicId(), card.handoffId()).saved()).isFalse();
+
+        // 등록이나 단추 연결의 돌아오기는 값을 저장하며 저장 사건을 낸다. 같은 값이어도 저장으로 본다
+        ConnectorConnection stored = connectionRows.findByUserIdAndConnectorId(owner.id(), "demo-token").orElseThrow();
+        stored.connected(stored.fields(), clock.instant().plusSeconds(6), false);
+        connectionRows.save(stored);
+        assertThat(controller.connection(conversation.publicId(), card.handoffId()).saved()).isTrue();
+        // 이 대화는 기본 대화가 아니라 읽기 전용이므로 서버가 연결을 마쳤다는 글로 이어 간다
+        assertThat(controller.close(conversation.publicId(), card.handoffId(), new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
+            .isEqualTo(HandoffCloseResult.RESUMED);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(handoffs.open(user(), conversation.id())).isEmpty();
+        // 닫힌 카드는 연결 카드 API 로도 없는 대화다
+        assertThatThrownBy(() -> controller.connection(conversation.publicId(), card.handoffId()))
+            .isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("연결 카드는 같은 플러그인의 다른 도구가 성공해도 닫히지 않고, 같은 도구가 성공해야 닫힌다")
+    void connectionCardClosesOnlyOnSameToolSuccess() throws Exception {
+        insertAction("root-32", "call-32", true, conversation.id(), "demo-token");
+        post(McpCallSigner.handoffBody(token, TOOL, "root-32", "root-32", "call-32", "DEMO_CONNECTION_REQUIRED", "connection", null));
+        insertAction("root-32", "call-33", true, conversation.id(), "demo-token");
+        jdbc.update("UPDATE connector_action SET hermes_tool = 'mcp__demo__check_demo' WHERE dedupe_key = ?",
+            ConnectorActionKey.of(PROFILE, "root-32", "root-32", "call-33").value());
+
+        ended("root-32", "call-33", false);
+        assertThat(handoffs.open(user(), conversation.id())).as("연결 칸을 쓰지 않는 다른 도구의 성공").hasSize(1);
+
+        insertAction("root-32", "call-34", true, conversation.id(), "demo-token");
+        ended("root-32", "call-34", false);
+        assertThat(handoffs.open(user(), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("연결 카드 API 는 로그인 넘기기와 남의 대화에는 없는 대화와 같은 오류다")
+    void connectionCardOnlyForOwnConnectionHandoff() throws Exception {
+        UUID login = handoffOf("root-31", "call-31", "TAB1", "naver-shopping");
+        AppUser stranger = users.save(AppUser.of("handoff-stranger@example.com", "남", 1L, UserRole.MEMBER));
+        asOwner();
+
+        assertThatThrownBy(() -> controller.connection(conversation.publicId(), login))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            new CurrentUser(stranger.id(), stranger.email(), "남", 1L, UserRole.MEMBER), null));
+        assertThatThrownBy(() -> controller.connection(conversation.publicId(), login)).isInstanceOf(ApiException.class);
     }
 
 
@@ -607,7 +710,7 @@ class ConnectorHandoffEndpointTest {
 
     private void cleanup() {
         jdbc.update("DELETE FROM connector_action");
-        jdbc.update("DELETE FROM connector_connection WHERE connector_id = 'naver-shopping'");
+        jdbc.update("DELETE FROM connector_connection WHERE connector_id IN ('naver-shopping', 'demo-token')");
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title IN ('쇼핑 대화', '다른 대화'))");
         jdbc.update("DELETE FROM user_browser");
         jdbc.update("DELETE FROM browser_saved_login");

@@ -15,7 +15,7 @@
 | 공개된 서비스에 사용자 자신의 자격 증명으로 붙는다 | 한 집이나 한 조직만 쓰는 서비스다 |
 | 운영자가 줄 값 없이 돈다 | 주소나 계정 같은 운영 값이 있어야 돈다 |
 
-커리어 플러그인(`connectors/career/`)은 예외다. 이 서비스 전용이지만 이 저장소에 둔다. 까닭과 구조는 [플러그인 연결](../docs/features/connectors/connector/README.md) 의 「커리어 플러그인 이전 설계」 가 갖고, 커리어의 결정은 [Hermes ADR 목록](../hermes/docs/adr/INDEX.md) 에 있다.
+커리어 플러그인(`connectors/career/`)은 예외다. 이 서비스 전용이지만 이 저장소에 둔다. 까닭과 구조는 [플러그인 연결](../docs/features/connectors/connector/README.md) 의 "커리어 플러그인 이전 설계" 가 갖고, 커리어의 결정은 [커리어 ADR 목록](career/docs/adr/INDEX.md) 에 있다.
 
 여기 두지 않는 플러그인도 같은 `assistant.json` 으로 붙는다. 그 서비스의 저장소에 두고 운영 목록에 올리면 된다.
 서비스가 MCP 를 직접 열면 그 저장소의 플러그인을 원격 MCP 플러그인으로 받는다. 주소는 운영 목록의 `url` 이 갖는다([ADR-20261026 / remote-mcp-plugin](../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)). 금융 워크벤치가 그렇다.
@@ -40,6 +40,7 @@ connectors/<id>/
   skills/<이름>/SKILL.md    붙인 에이전트에 스킬로 설치된다
   agent-skills/<이름>/      assistant.json 의 agent_skills 가 가리키는 일반 에이전트용 스킬. 선택
   README.md                 도구와 정책, 보안, 설정 안내, 실제 계정 확인
+  docs/adr/                 이 플러그인 하나에만 속한 결정. 선택. 설치 묶음과 버전 올림에서 빠진다
 .github/CODEOWNERS                      `/connectors/<id>/` 한 줄
 ```
 
@@ -144,6 +145,7 @@ Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `ove
 - 주소와 표식을 결과와 로그와 오류 글에 싣지 않는다
 - 사용자가 로그인할 곳이 있으면 `owner_browser_login_url` 에 `https://` 주소로 적을 수 있다. 외부 서비스 연결 화면은 이 주소로 로그인 링크나 안내를 그리지 않는다. 로그인은 대화에서 Control Plane 이 맡고, 플러그인은 로그인 화면을 만나면 아래처럼 넘기기 결과를 낸다
 - 로그인, 캡차, 기기 인증, 봇 탐지, 예상 밖 화면처럼 사람이 해야 하는 화면을 만나면 아무것도 누르지 않고 그 탭을 남긴 채 `isError` 없는 결과로 끝내고, 결과에 `status: "HUMAN_ACTION_REQUIRED"`, 끝나지 않았다는 안내 `message`, `handoff: {code, need, tab}` 을 싣는다. 오류로 돌려주면 Hermes 가 연속 3회 실패로 세어 그 서버를 60초 막는다. fos-ctx 가 그 칸을 Control Plane 에 알려 대화에 화면 넘기기 카드가 뜬다. `code` 는 `errors` 에 선언한 코드다. 모양은 [네이버 쇼핑 설계](../docs/features/connectors/naver-shopping/design.md)의 「플러그인 결과(공통 계약)」, 어휘는 [ADR-20261111 / connector-handoff](../docs/adr/ADR-20261111-connector-handoff.md) 의 「결정」 이 갖는다. 다음 호출에서 남긴 탭을 닫는다. 사람이 「직접 할게요」 로 브라우저를 쥔 동안 중계는 HTTP 창구를 423 으로, WebSocket 을 close code 4423 으로 거절한다. 그 신호는 `<플러그인>_BROWSER_IN_USE` 와 `handoff: {code, need: "human_browser", tab?}` 로 끝낸다. 탭을 만들기 전에 거절됐으면 `tab` 이 없고, 붙어 있던 탭은 닫지 않고 남긴다([ADR-20261116 / browser-lock](../docs/adr/ADR-20261116-browser-lock.md))
+- 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈추면, 승인 없이 도는 읽기 도구는 오류 대신 `isError` 없는 결과에 `status: "HUMAN_ACTION_REQUIRED"`, `message`, 탭 없는 `handoff: {code, need: "connection"}` 을 넣는다. 대화에 연결 카드가 떠서 지금 연결 저장 경로로 값을 받는다. 어느 칸이 필요한지는 Control Plane 이 선언과 연결 상태로 정한다. 승인을 거쳐 Control Plane 이 실행하는 도구는 결과가 fos-ctx 를 지나지 않아 지금처럼 오류로 둔다([대화 안 로그인 설계](../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기")
 
 ### MCP 서버
 
@@ -253,6 +255,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 
 `assistant.json`이 있는 각 플러그인 디렉터리의 git 추적 파일 전체와 생성 파일을 포함한다. 생성 파일은 `.mcp.json`이 선언한 정확한 entry와 `distBuilds`가 정한 `dist/` 파일이다. 커리어는 entry `dist/career-mcp.js`와 로컬 실행기 번들 `dist/career-local.js`를 만든다.
 plugin manifest, `.mcp.json`, 아이콘, 스킬, 전체 source와 테스트도 설치 파일이다.
+플러그인 root 의 `docs/` 는 저장소 문서라 묶지 않는다. `package.ts` 의 `DOCS_DIR` 이 빌드와 검증에서 빼고, `Dockerfile.dockerignore` 도 context 에 넣지 않는다.
 플러그인 밖의 root `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`, `README.md`는 포함하지 않는다.
 `node_modules`는 설치 파일이 아니며 추적하면 실패한다. 묶음을 만들고 검증할 때 환경 파일, 연결 보관 디렉터리, key 파일 경로와 링크를 거절한다.
 
@@ -350,7 +353,7 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 커리어는 `plugin/package.json` 의 `version` 과 `plugin/src/server.ts` 의 서버 버전도 같은 값이어야 한다. 정의 파일과 함께 올린다. 다른 플러그인의 MCP 서버가 스스로 알리는 버전은 이 버전과 따로 두고 맞추지 않는다.
 
 **올리는 때**: PR 이 설치되는 파일을 바꾸면 버전을 올리고 그 버전의 항목을 쓴다. `scripts/checks/check-plugin-versions.ts` 가 PR 의 base 와 비교해 막는다.
-설치되는 파일은 플러그인 폴더의 파일 가운데 `tests/` 아래, `*.test.ts`, 폴더 root 의 `README.md`, `CHANGELOG.md`, `ICON-SOURCE.md`, `.gitignore` 가 아닌 것 모두다. 스킬의 `.md` 와 의존성 파일도 든다.
+설치되는 파일은 플러그인 폴더의 파일 가운데 `tests/` 아래, `*.test.ts`, 폴더 root 의 `README.md`, `CHANGELOG.md`, `ICON-SOURCE.md`, `.gitignore`, `docs/` 아래가 아닌 것 모두다. 스킬의 `.md` 와 의존성 파일도 든다.
 커리어는 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)도 로컬 실행기 묶음에 들어가 같이 본다. 그쪽은 테스트 파일과 `.md` 만 뺀다.
 `package.ts` 같은 여러 플러그인이 함께 쓰는 묶음 도구는 대상이 아니다. 버전은 내려가지 못한다. base 에 그 플러그인의 버전이나 `CHANGELOG.md` 가 없으면 비교하지 않는다(새 플러그인과 첫 기록).
 
@@ -439,6 +442,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `fields[].secret` | 참이면 화면이 가리고 응답에 원문을 담지 않는다. 저장하는 것은 아래 「저장과 비밀값」 이 갖는다 |
 | `fields[].required` | 거짓이면 비워 둘 수 있다. 비우면 그 env 를 지운다 |
 | `fields[].pattern` | 있으면 Control Plane 과 대시보드가 모두 검사한다 |
+| `fields[].guide` | 선택. 사람이 그 값을 서비스에서 만드는 방법 `{url, text}`. `url` 은 만드는 화면의 `https://` 주소, `text` 는 고를 권한과 범위의 200자 안 짧은 글이다. 대화의 연결 카드가 "만드는 방법" 으로 보인다. 틀리면 Control Plane 이 그 칸의 방법만 버린다 |
 | `fields[].options` | 선택지 칸. `tool` 을 불러 결과의 `items` 배열에서 `value`, `label` 칸을 꺼낸다. `auto_select_single` 이 참이면 하나뿐일 때 화면이 고른다 |
 | `verify.tool` | 등록 전에 후보 값으로 부르는 확인 도구. 성공하면 값이 유효하다고 본다 |
 | `operator_env` | 사용자가 넣지 않고 운영자가 주는 env 이름. 값은 운영 설정이 갖는다. **비밀이 아닌 운영 설정만 둔다.** 값이 profile 설정과 소유 기록에 그대로 복제된다 |
