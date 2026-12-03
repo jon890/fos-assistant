@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { ConnectionBadge } from "@/components/connector/connection-badge";
 import { STANDARD_PLUGIN_NOTICE } from "@/components/connector/connector-tools";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,46 @@ function toolSummary(tools: ConnectorSummary["tools"]): string {
     ({ label, count }) => `${label} ${count}`,
   );
   return [`도구 ${tools.length}개`, ...parts].join(" · ");
+}
+
+/** 등급 구역이다. 순서는 안정, 실험이다(connector-tiers 설계 "PR2 연결 화면"). */
+const TIER_SECTIONS = [
+  { tier: "stable", title: "안정" },
+  { tier: "experimental", title: "실험" },
+] as const;
+
+/** 구역 제목의 id 다. 탭이 이 제목으로 스크롤하고 초점을 옮긴다. */
+function tierHeadingId(tier: string): string {
+  return `connector-tier-${tier}`;
+}
+
+/** 등급 구역마다 플러그인을 나눈다. 구역 안은 연결한 것을 먼저 둔다. 항목이 없는 구역은 뺀다. */
+function tierSections(connectors: ConnectorSummary[]) {
+  return TIER_SECTIONS.map(({ tier, title }) => {
+    const items = connectors.filter(
+      (item) => (item.tier === "stable" ? "stable" : "experimental") === tier,
+    );
+    return {
+      tier,
+      title,
+      items: [
+        ...items.filter((item) => item.myStatus !== "DISCONNECTED"),
+        ...items.filter((item) => item.myStatus === "DISCONNECTED"),
+      ],
+    };
+  }).filter((section) => section.items.length > 0);
+}
+
+/**
+ * 같은 화면의 구역 제목으로 스크롤하고 초점을 옮긴다.
+ * 주소의 해시와 질의를 바꾸지 않으려고 기본 이동을 막는다(connector-tiers 설계 DECISION9).
+ */
+function moveToSection(event: MouseEvent<HTMLAnchorElement>, tier: string) {
+  const heading = document.getElementById(tierHeadingId(tier));
+  if (!heading) return;
+  event.preventDefault();
+  heading.scrollIntoView({ block: "start" });
+  heading.focus({ preventScroll: true });
 }
 
 /** 연결 하나의 화면 주소다. */
@@ -174,6 +214,8 @@ export function ConnectorCatalog() {
 
   useEffect(load, [load]);
 
+  const sections = connectors ? tierSections(connectors) : [];
+
   /** 다시 읽는 동안 뼈대를 보여 눌린 것이 보이게 한다. */
   function retry() {
     setError(null);
@@ -208,37 +250,46 @@ export function ConnectorCatalog() {
         />
       ) : (
         <div className="space-y-6">
-          {[
-            {
-              title: "연결한 서비스",
-              items: connectors.filter(
-                (item) => item.myStatus !== "DISCONNECTED",
-              ),
-            },
-            {
-              title: "연결할 수 있는 서비스",
-              items: connectors.filter(
-                (item) => item.myStatus === "DISCONNECTED",
-              ),
-            },
-          ]
-            .filter((section) => section.items.length > 0)
-            .map(({ title, items }) => (
-              <section key={title} aria-label={title} className="space-y-3">
-                <h2 className="text-lg font-semibold">{title}</h2>
-                {/* 본문 폭(max-w-4xl)에서 세 열은 카드 설명이 잘려 두 열까지만 둔다(app-shell spec DECISION26). */}
-                <ul
-                  data-testid="connector-grid"
-                  className="grid auto-rows-fr grid-cols-1 gap-4 md:grid-cols-2"
-                >
-                  {items.map((connector) => (
-                    <li key={connector.id} className="min-w-0">
-                      <ConnectorCard connector={connector} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
+          {/* 탭은 같은 화면의 구역으로 옮기는 링크다. 내용을 바꾸지 않으므로 탭 목록 역할을 쓰지 않는다. */}
+          <nav aria-label="플러그인 구역" className="flex gap-2">
+            {sections.map(({ tier, title }) => (
+              <a
+                key={tier}
+                href={`#${tierHeadingId(tier)}`}
+                data-testid="connector-tier-tab"
+                onClick={(event) => moveToSection(event, tier)}
+                className="rounded-md border border-border px-3 py-1 text-sm text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                {title}
+              </a>
             ))}
+          </nav>
+          {sections.map(({ tier, title, items }) => (
+            <section
+              key={tier}
+              aria-labelledby={tierHeadingId(tier)}
+              className="space-y-3"
+            >
+              <h2
+                id={tierHeadingId(tier)}
+                tabIndex={-1}
+                className="scroll-mt-4 rounded-sm text-lg font-semibold focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                {title}
+              </h2>
+              {/* 본문 폭(max-w-4xl)에서 세 열은 카드 설명이 잘려 두 열까지만 둔다(app-shell spec DECISION26). */}
+              <ul
+                data-testid="connector-grid"
+                className="grid auto-rows-fr grid-cols-1 gap-4 md:grid-cols-2"
+              >
+                {items.map((connector) => (
+                  <li key={connector.id} className="min-w-0">
+                    <ConnectorCard connector={connector} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       )}
     </PageFrame>

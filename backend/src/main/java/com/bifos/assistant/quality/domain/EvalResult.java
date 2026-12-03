@@ -18,8 +18,9 @@ import tools.jackson.databind.json.JsonMapper;
  * @param bundles 고른 묶음과, 끝난 뒤의 묶음 결과
  * @param items 문항 결과. 문항을 시작할 때 대화 번호와 함께 먼저 더한다
  * @param cleaned 모든 문항이 만든 것을 지웠으면 참. 거짓인 끝난 줄은 다음 시작과 하루 정리가 다시 비운다
+ * @param isolatedAt 정리 기한이 지나 실행 슬롯을 놓은 시각. 남은 것은 문항 대화로 묶여 다시 비우기가 계속 찾는다. 관리자 응답에는 넣지 않는다
  */
-public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResult> items, boolean cleaned) {
+public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResult> items, boolean cleaned, Instant isolatedAt) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -32,7 +33,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
 
     /** 시작할 때의 빈 결과다. 묶음은 고른 id 만 적힌다. */
     public static EvalResult started(String tier, List<String> bundleIds) {
-        return new EvalResult(tier, bundleIds.stream().map(BundleResult::pending).toList(), List.of(), false);
+        return new EvalResult(tier, bundleIds.stream().map(BundleResult::pending).toList(), List.of(), false, null);
     }
 
 
@@ -40,22 +41,28 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         List<ItemResult> next = new ArrayList<>(items);
         next.removeIf(existing -> existing.sameQuestion(item));
         next.add(Objects.requireNonNull(item, "item"));
-        return new EvalResult(tier, bundles, next, cleaned);
+        return new EvalResult(tier, bundles, next, cleaned, isolatedAt);
     }
 
 
     public EvalResult withItems(UnaryOperator<ItemResult> change) {
-        return new EvalResult(tier, bundles, items.stream().map(change).toList(), cleaned);
+        return new EvalResult(tier, bundles, items.stream().map(change).toList(), cleaned, isolatedAt);
     }
 
 
     public EvalResult withBundles(List<BundleResult> results) {
-        return new EvalResult(tier, results, items, cleaned);
+        return new EvalResult(tier, results, items, cleaned, isolatedAt);
     }
 
 
     public EvalResult markCleaned() {
-        return new EvalResult(tier, bundles, items, true);
+        return new EvalResult(tier, bundles, items, true, isolatedAt);
+    }
+
+
+    /** 정리 기한이 지나 슬롯을 놓았다고 적는다. 처음 적은 시각을 남긴다. */
+    public EvalResult markIsolated(Instant at) {
+        return new EvalResult(tier, bundles, items, cleaned, isolatedAt != null ? isolatedAt : Objects.requireNonNull(at, "at"));
     }
 
 
@@ -70,7 +77,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
 
     static EvalResult read(String json) {
         if (json == null || json.isBlank()) {
-            return new EvalResult(null, List.of(), List.of(), false);
+            return new EvalResult(null, List.of(), List.of(), false, null);
         }
         try {
             return JSON.readValue(json, EvalResult.class);
