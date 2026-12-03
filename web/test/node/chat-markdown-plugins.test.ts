@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "../../node_modules/react-dom/server.js";
 import ReactMarkdown from "../../node_modules/react-markdown/index.js";
 import {
   isOpenFence,
+  rehypeAnswerBubbles,
   rehypeSoftBreaks,
   rehypeSourceSection,
   remarkOpenFence,
@@ -122,4 +123,67 @@ test("흐림 구간의 경계가 줄바꿈에 걸려도 두 줄 사이의 br 이
     ),
   );
   assert.match(html, /앞 줄<br\/><\/span><span[^>]*>뒤 줄/);
+});
+
+// 답 말풍선 묶기다. 기준은 docs/features/chat/warm-companion/design.md 의 "말풍선으로 묶기" 표다.
+function renderBubbles(text: string, fades?: { startFromEnd: number; endFromEnd: number; progress: number }[]): string {
+  return renderToStaticMarkup(
+    createElement(
+      ReactMarkdown,
+      {
+        remarkPlugins: [...MARKDOWN_SYNTAX_PLUGINS],
+        rehypePlugins: [
+          rehypeSourceSection,
+          ...(fades ? [[rehypeRevealFade, { fades, sourceLength: text.length }] as never] : []),
+          rehypeSoftBreaks,
+          [rehypeAnswerBubbles, { className: "bubble" }],
+        ],
+      },
+      text,
+    ),
+  );
+}
+
+/** 맨 위 요소를 차례로 적는다. 말풍선은 안의 태그와 상관없이 `bubble` 이다. */
+function outline(html: string): string[] {
+  const pattern = /<div data-answer-bubble="" class="bubble">[\s\S]*?<\/div>|<(table|pre|p)\b[\s\S]*?<\/\1>/g;
+  return [...html.matchAll(pattern)].map((match) => match[1] ?? "bubble");
+}
+
+test("글 문단은 말풍선으로 묶고 표는 말풍선 밖에 둔다", () => {
+  const html = renderBubbles("결론이에요.\n\n| 가 | 나 |\n| --- | --- |\n| 1 | 2 |\n\n끝 문장이에요.");
+  assert.deepEqual(outline(html), ["bubble", "table", "bubble"]);
+});
+
+test("제목, 목록, 인용, 가로줄, 출처 절은 한 말풍선 안에 있다", () => {
+  const html = renderBubbles("## 정리\n\n- 하나\n- 둘\n\n> 인용\n\n---\n\n### 출처\n\n- [A](https://example.com/a)");
+  const bubbles = html.match(/data-answer-bubble/g) ?? [];
+  assert.equal(bubbles.length, 1);
+  assert.match(html, /^<div data-answer-bubble="" class="bubble"><h2>정리<\/h2>/);
+  assert.match(html, /<blockquote>[\s\S]*<hr\/>[\s\S]*<section class="answer-sources">[\s\S]*<\/section>\n?<\/div>$/);
+});
+
+test("코드 블록과 그림 하나뿐인 문단은 말풍선 밖이다", () => {
+  const html = renderBubbles("앞 문장\n\n```js\nconst a = 1;\n```\n\n![사진](https://example.com/a.png)\n\n뒤 문장");
+  assert.deepEqual(outline(html), ["bubble", "pre", "p", "bubble"]);
+  assert.match(html, /<\/pre>\n?<p><img/);
+});
+
+test("글과 그림이 함께 있는 문단은 말풍선 안이다", () => {
+  const html = renderBubbles("사진 ![사진](https://example.com/a.png) 이에요");
+  // React 가 그림 앞에 미리 읽기 link 를 붙이므로 맨 앞에 맞추지 않는다.
+  assert.match(html, /<div data-answer-bubble="" class="bubble"><p>사진 <img/);
+  assert.equal(html.match(/data-answer-bubble/g)?.length, 1);
+});
+
+test("표만 있는 답에는 말풍선이 없다", () => {
+  const html = renderBubbles("| 가 | 나 |\n| --- | --- |\n| 1 | 2 |");
+  assert.doesNotMatch(html, /data-answer-bubble/);
+});
+
+test("흐림 효과와 함께 써도 흐린 글이 말풍선 안에 남는다", () => {
+  const text = "앞 문장\n\n뒤 문장";
+  const html = renderBubbles(text, [{ startFromEnd: 4, endFromEnd: 0, progress: 0.5 }]);
+  assert.equal(html.match(/data-answer-bubble/g)?.length, 1);
+  assert.match(html, /data-answer-bubble[^>]*>[\s\S]*opacity[\s\S]*<\/div>$/);
 });

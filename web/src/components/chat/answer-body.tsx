@@ -16,6 +16,7 @@ const notRevealing = () => NOT_REVEALING;
 
 /**
  * 에이전트의 답을 그린다. 본문은 마크다운으로, `<ask>` 는 선택 카드로, `<result>` 는 결과 카드로 그린다.
+ * 카드는 마크다운 조각 밖이라 `bubbles` 를 켜도 말풍선 아래 대화 폭에 놓인다.
  *
  * 카드가 여럿이면 마지막 것만 누를 수 있다. 에이전트에게는 한 번만 두라고 알리지만 어겨도 답이 하나로 모인다.
  * 카드 상태(열림, 답함, 닫힘, 읽기 전용)는 `askCardState` 가 정한다.
@@ -27,6 +28,7 @@ export function AnswerBody({
   nextUserMessage,
   superseded = false,
   density,
+  bubbles = false,
   onAnswer,
 }: {
   /** 저장된 글이거나, 흐르는 답이면 지금까지 받은 글이다 */
@@ -40,6 +42,8 @@ export function AnswerBody({
   superseded?: boolean;
   /** 글자와 간격의 묶음이다. 기본 대화의 옮긴 줄 본문은 `compact` 다 */
   density?: MarkdownDensity;
+  /** 글 문단을 흰 말풍선으로 묶는다. 대화의 비서 답만 켜고 옮긴 줄 본문은 켜지 않는다 */
+  bubbles?: boolean;
   /** 이 답의 카드에 답할 수 있으면 준다. 없으면 카드는 읽기만 된다 */
   onAnswer?(text: string): void;
 }) {
@@ -62,6 +66,7 @@ export function AnswerBody({
           <Markdown
             key={index}
             density={density}
+            bubbles={bubbles}
             fades={index === segments.length - 1 ? fades : undefined}
             streaming={streaming && index === segments.length - 1}
           >
