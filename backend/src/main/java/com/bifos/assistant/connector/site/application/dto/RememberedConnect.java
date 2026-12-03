@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.action.application.dto;
+package com.bifos.assistant.connector.site.application.dto;
 
 /**
  * 사이트 연결이 연 탭에 남긴 연결이다.

@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.connector.action.application.dto.RememberedConnect;
+import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
+import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
