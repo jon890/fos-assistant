@@ -1,8 +1,6 @@
 "use client";
 
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown } from "lucide-react";
-import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AssistantRow, MessageBubble } from "./message-bubble";
 import type { Props } from "./message-list-types";
@@ -19,6 +17,7 @@ import { isSteerTurn } from "./steer";
 import { tailTurns } from "@/lib/message-pages";
 import { usePageAnchors } from "./use-page-anchors";
 import { PageGap, PageTop } from "./page-gap";
+import { JumpToLatest } from "./jump-to-latest";
 import { GeneratedImages } from "./artifact/generated-images";
 import { unboundLiveImages, withLiveImages } from "./artifact/live-images";
 import { sameRowProps, useStableHandler } from "./row-memo";
@@ -384,28 +383,11 @@ export function MessageList({
           원래 메시지를 불러오지 못했어요
         </p>
       ) : null}
-      {/* 새 메시지가 오면 「새 메시지」 글을, 없어도 위로 올려 읽는 중이면 같은 자리에 아래 화살표를 보인다 */}
-      {anchors.hasNewMessage || anchors.awayFromLatest ? (
-        <button
-          type="button"
-          onClick={anchors.scrollToBottom}
-          aria-label={anchors.hasNewMessage ? undefined : "최근 대화로"}
-          title={anchors.hasNewMessage ? undefined : "최근 대화로"}
-          className={cn(
-            "absolute bottom-3 left-1/2 -translate-x-1/2",
-            "rounded-full border border-border bg-background shadow",
-            anchors.hasNewMessage
-              ? "px-3 py-1.5 text-xs"
-              : "grid size-9 place-items-center text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {anchors.hasNewMessage ? (
-            "새 메시지"
-          ) : (
-            <ArrowDown className="size-4" aria-hidden />
-          )}
-        </button>
-      ) : null}
+      <JumpToLatest
+        hasNewMessage={anchors.hasNewMessage}
+        awayFromLatest={anchors.awayFromLatest}
+        onClick={anchors.scrollToBottom}
+      />
     </div>
   );
 }

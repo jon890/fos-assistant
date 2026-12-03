@@ -30,11 +30,12 @@ type Options = {
 /** 화면 맨 위에 걸친 메시지와 스크롤 상자 위쪽에서 그 메시지까지의 거리다. */
 type Anchor = { id: string; offset: number };
 
-/** 맨 아래에서 화면 높이보다 더 위에 있는가. 이만큼 위로 올려 읽으면 「최근 대화로」 단추를 보인다. */
-function farFromBottom(element: HTMLElement): boolean {
+/** 직전 위치(`lastTop`)보다 위로 올렸고 맨 아래에서 화면 높이보다 더 위에 있는가. 그러면 「최근 대화로」 단추를 켠다. */
+function movedUpFar(element: HTMLElement, lastTop: number): boolean {
   return (
+    element.scrollTop < lastTop &&
     element.scrollHeight - element.scrollTop - element.clientHeight >
-    element.clientHeight
+      element.clientHeight
   );
 }
 
@@ -70,9 +71,8 @@ export function usePageAnchors({
   const shouldFollow = useRef(true);
   const anchor = useRef<Anchor | null>(null);
   const [hasNewMessage, setHasNewMessage] = useState(false);
-  // 위로 올려 읽는 중이다. 새 메시지가 없어도 「최근 대화로」 단추를 보인다. 맨 아래 근처로 돌아오면 끈다.
+  // 위로 올려 읽는 중이면 새 메시지가 없어도 「최근 대화로」 단추를 보인다. 위로 올린 스크롤만 켜서 맨 아래로 부드럽게 내려가는 동안 다시 켜지지 않는다.
   const [awayFromLatest, setAwayFromLatest] = useState(false);
-  // 직전 스크롤 위치다. 위로 올린 스크롤만 단추를 켠다. 맨 아래로 부드럽게 내려가는 동안 다시 켜지지 않게 한다.
   const lastTop = useRef(0);
   // 대화가 바뀌면 그리는 중에 「새 메시지」, 「최근 대화로」 표시를 지운다.
   const [seenConversationId, setSeenConversationId] = useState(conversationId);
@@ -197,8 +197,7 @@ export function usePageAnchors({
       if (shouldFollow.current) {
         setHasNewMessage(false);
         setAwayFromLatest(false);
-      } else if (element.scrollTop < lastTop.current && farFromBottom(element))
-        setAwayFromLatest(true);
+      } else if (movedUpFar(element, lastTop.current)) setAwayFromLatest(true);
       lastTop.current = element.scrollTop;
       remember();
     },
