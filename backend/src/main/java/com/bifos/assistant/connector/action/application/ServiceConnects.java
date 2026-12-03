@@ -28,6 +28,7 @@ import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -81,7 +82,7 @@ class ServiceConnects implements ServiceConnectRequests {
         ReentrantLock lock = locks.computeIfAbsent(key, ignored -> new ReentrantLock());
         lock.lock();
         try {
-            Optional<ConnectorAction> open = openCard(user, site);
+            Optional<ConnectorAction> open = openCard(user, origin, site);
             if (open.isPresent()) {
                 return reopen(open.get(), site, then);
             }
@@ -93,9 +94,13 @@ class ServiceConnects implements ServiceConnectRequests {
     }
 
 
-    /** 그 사용자의 같은 사이트 연결 카드 가운데 열린 것이다. 인자가 암호문이라 줄을 읽어 사이트로 맞춘다. */
-    private Optional<ConnectorAction> openCard(CurrentUser user, String site) {
+    /**
+     * 그 대화에서 같은 사이트의 열린 연결 카드다. 다른 대화(예약 작업이 남긴 카드 등)의 카드는 지금 대화에 보이지 않으므로 다시 쓰지 않는다. 인자가 암호문이라
+     * 줄을 읽어 사이트로 맞춘다.
+     */
+    private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, String site) {
         return actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT).stream()
+            .filter(action -> Objects.equals(action.conversationId(), origin.conversationId()))
             .filter(action -> ServiceConnectArgs.of(action).filter(args -> args.site().equals(site)).isPresent())
             .findFirst();
     }

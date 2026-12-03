@@ -102,6 +102,16 @@ public class BrowserLogins {
 
 
     /**
+     * 그 카드 로그인이 끝난 것을 서버가 확인했는가. 진행 기록이 끝(저장 포함)을 보았거나 판정이 끝 단계였을 때만 참이다. 원격 화면에서 값 없이 마쳤으면
+     * 거짓이다(chat-service-connection 설계 「PR2 연결 도구」 의 3, 로그인 상태를 확인하지 못하면 연결됐다고 말하지 않는다).
+     */
+    public boolean loggedIn(Long userId, UUID key) {
+        LoginEntry entry = entries.get(key);
+        return entry != null && Objects.equals(entry.userId, userId) && (entry.finished || entry.step == LoginStep.DONE);
+    }
+
+
+    /**
      * 받은 값을 사이트 칸에 넣고 제출한 뒤 다음 단계를 돌려준다. 처음이면 로그인 잠금을 잡고 새 로그인 탭을 연다. 받은 값은 끝나면 지운다.
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}

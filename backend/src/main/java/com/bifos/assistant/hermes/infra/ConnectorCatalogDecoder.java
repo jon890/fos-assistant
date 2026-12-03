@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -215,14 +216,19 @@ final class ConnectorCatalogDecoder {
     /**
      * 맡는 사이트다. 대시보드가 검사했지만 문자열이 아닌 항목은 버리고 소문자로 맞춘다. 칸 모양이 틀려도 카탈로그 전체를 버리지 않고 빈 목록이다.
      */
+    private static final Pattern OWNED_SITE = Pattern.compile("^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$");
+
+
     private static List<String> ownedSites(JsonNode declared) {
         if (declared == null || !declared.isArray()) {
             return List.of();
         }
         List<String> sites = new ArrayList<>();
         for (JsonNode site : declared) {
-            if (site.isString() && !site.asString().isBlank()) {
-                sites.add(site.asString().strip().toLowerCase(Locale.ROOT));
+            String host = site.isString() ? site.asString().strip().toLowerCase(Locale.ROOT) : "";
+            // 대시보드가 검사했지만 라벨 하나(`com`)처럼 최상위 도메인 전체를 맡는 값은 여기서도 버린다
+            if (OWNED_SITE.matcher(host).matches()) {
+                sites.add(host);
             }
         }
         return List.copyOf(sites);

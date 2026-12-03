@@ -394,13 +394,13 @@ class HttpHermesConnectorClientTest {
     }
 
 
-    @DisplayName("카탈로그의 owned_sites 를 소문자로 읽고, 칸이 없거나 모양이 틀리면 빈 목록이다")
+    @DisplayName("카탈로그의 owned_sites 를 소문자로 읽고 호스트 모양이 아닌 항목은 버리며, 칸이 없거나 모양이 틀리면 빈 목록이다")
     @Test
     void readsOwnedSites() {
         String url = BASE + "/api/connectors/catalog?include=standard";
         String tail = "\"mcp_server\":\"demo\"";
         server.expect(requestTo(url))
-            .andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"owned_sites\":[\"Mail.Google.com\",1,\"tossinvest.com\"]"),
+            .andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"owned_sites\":[\"Mail.Google.com\",1,\"com\",\"tossinvest.com\"]"),
                 MediaType.APPLICATION_JSON));
         server.expect(requestTo(url)).andRespond(withSuccess(CATALOG, MediaType.APPLICATION_JSON));
         server.expect(requestTo(url))

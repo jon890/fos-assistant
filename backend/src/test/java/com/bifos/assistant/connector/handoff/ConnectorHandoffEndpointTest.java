@@ -468,21 +468,21 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
-    @DisplayName("연결만 부탁한 사이트 연결 카드는 탭이 없어도 연결로 닫고 글 없이 연결 알림 줄을 남기며, 이어 갈 일이 있으면 지금처럼 이어 간다")
-    void connectCardEndsWithNotice() {
+    @DisplayName("연결만 부탁한 카드라도 서버가 로그인 마침을 확인하지 못하면 연결됐다고 남기지 않고 지금 닫기 규칙을 따르며, 이어 갈 일이 있으면 지금처럼 이어 간다")
+    void connectCardWithoutConfirmedLoginFollowsUsualRules() {
         doReturn(true).when(tabs).gone(anyLong(), anyString(), any());
         UUID only = connectCard(false);
         UUID then = connectCard(true);
         asOwner();
 
         assertThat(controller.close(conversation.publicId(), only, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
-            .isEqualTo(HandoffCloseResult.CONNECTED);
+            .isEqualTo(HandoffCloseResult.UNAVAILABLE);
         doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
         // 이 대화는 읽기 전용이라 서버가 같은 대화에서 이어 간다. 쓸 수 있는 대화면 CONTINUE 다
         assertThat(controller.close(conversation.publicId(), then, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.RESUMED);
 
-        assertThat(systemLines()).containsExactly("연결됐어요. 이제 timetreeapp.com 일을 맡겨 주세요.");
+        assertThat(systemLines()).containsExactly("화면이 닫혀 이어 갈 수 없어요. 다시 맡겨 주세요.");
     }
 
 

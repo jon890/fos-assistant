@@ -9,7 +9,6 @@ import com.bifos.assistant.connector.action.application.dto.ConnectorActionChang
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
-import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -235,12 +234,6 @@ public class ConnectorHandoffs {
         if (action.handoff().need() == HandoffNeed.LOGIN) {
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
             runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), outcome == HandoffOutcome.DONE), scheduler.getClock().instant()));
-        }
-        if (outcome == HandoffOutcome.DONE) {
-            // 연결만 부탁한 사이트 연결 카드는 이어 가지 않고 연결 알림 줄을 남긴다. 저장 안내는 카드 응답이 먼저 보였다(chat-service-connection 설계 「PR2 연결 끝과 이어 가기」)
-            // 같은 트랜잭션에서 남겨 닫기가 되돌아가면 알림 줄도 남지 않는다
-            ServiceConnectArgs.of(action).filter(args -> !args.then() && action.conversationId() != null)
-                .ifPresent(args -> conversations.post(action.conversationId(), ServiceConnectArgs.connectedNotice(args.site())));
         }
         if (releaseTab && action.handoff().tab() != null) {
             String tab = action.handoff().tab();

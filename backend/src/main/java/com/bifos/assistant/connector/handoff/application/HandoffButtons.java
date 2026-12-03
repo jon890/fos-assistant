@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -43,6 +44,7 @@ public class HandoffButtons {
     private final BrowserLeftTabs tabs;
     private final ConversationNotices conversations;
     private final HandoffLoginContinuation loginContinuation;
+    private final BrowserLogins logins;
 
 
     /**
@@ -58,9 +60,14 @@ public class HandoffButtons {
         if (action.handoff().closedAt() != null) {
             return HandoffCloseResult.ALREADY_CLOSED;
         }
-        if (outcome == HandoffCloseOutcome.DONE && ServiceConnectArgs.of(action).filter(args -> !args.then()).isPresent()) {
-            // 연결만 부탁한 카드다. 로그인을 마쳤으면 탭이 없어도 연결은 끝났고 이어 갈 일이 없다. 닫기가 연결 알림 줄을 남긴다
-            return handoffs.close(action, false, HandoffOutcome.DONE) ? HandoffCloseResult.CONNECTED : HandoffCloseResult.ALREADY_CLOSED;
+        Optional<ServiceConnectArgs> connectOnly = ServiceConnectArgs.of(action).filter(args -> !args.then());
+        if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && logins.loggedIn(user.id(), handoffId)) {
+            // 연결만 부탁했고 서버가 로그인 마침을 확인했다. 탭이 없어도 연결은 끝났고 이어 갈 일이 없다. 확인하지 못했으면 아래처럼 이어 가 비서가 화면을 본다
+            if (!handoffs.close(action, false, HandoffOutcome.DONE)) {
+                return HandoffCloseResult.ALREADY_CLOSED;
+            }
+            notice(conversationId, ServiceConnectArgs.connectedNotice(connectOnly.get().site()));
+            return HandoffCloseResult.CONNECTED;
         }
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED

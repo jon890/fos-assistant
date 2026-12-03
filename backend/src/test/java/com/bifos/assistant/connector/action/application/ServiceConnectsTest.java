@@ -168,6 +168,19 @@ class ServiceConnectsTest {
 
 
     @Test
+    @DisplayName("다른 대화에 남은 같은 사이트 카드는 지금 대화에 보이지 않으므로 다시 쓰지 않고 새로 연다")
+    void otherConversationCardIsNotReused() {
+        ConnectorAction elsewhere = card(UUID.randomUUID(), new ServiceConnectArgs("timetreeapp.com", false));
+        when(elsewhere.conversationId()).thenReturn(41L);
+        when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(elsewhere));
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com", false)));
+
+        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
+        verify(tabs).open(7L, URL, true);
+    }
+
+
+    @Test
     @DisplayName("브라우저가 꺼져 있고 켜지 않았으면 browser_stopped 다")
     void stoppedBrowser() {
         when(tabs.open(7L, URL, false)).thenReturn(Optional.empty());
@@ -179,6 +192,7 @@ class ServiceConnectsTest {
         ConnectorAction action = mock(ConnectorAction.class);
         when(action.publicId()).thenReturn(id);
         when(action.id()).thenReturn(99L);
+        when(action.conversationId()).thenReturn(40L);
         when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(action.toolName()).thenReturn(ControlPlaneActions.SERVICE_CONNECT);
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));
