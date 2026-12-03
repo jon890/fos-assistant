@@ -96,8 +96,9 @@ class LoginApprovalsTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        logins = new BrowserLogins(driver, screen, mock(LoginSubmitWatch.class), saved, clock);
-        approvals = new LoginApprovals(logins, screen, driver, fill, clock);
+        logins = new BrowserLogins(driver, screen, mock(LoginSubmitWatch.class), saved, BrowserLoginsTest.cards(driver, screen, saved),
+            BrowserLoginsTest.passthroughSteps(), clock);
+        approvals = new LoginApprovals(logins, screen, driver, fill, BrowserLoginsTest.passthroughSteps(), BrowserLoginsTest.cards(driver, screen, saved), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));

@@ -14,6 +14,12 @@ public interface CdpConnection extends AutoCloseable {
     CompletableFuture<JsonNode> send(String method, Map<String, Object> params);
 
 
+    /** 아직 열려 있는가. 상대가 끊었거나(탭이 닫힘) 이쪽이 닫았으면 거짓이다. */
+    default boolean open() {
+        return true;
+    }
+
+
     /** 연결을 닫는다. 기다리던 명령은 실패로 끝난다. 두 번 닫아도 된다. 이렇게 닫으면 닫힘 알림을 부르지 않는다. */
     @Override
     void close();

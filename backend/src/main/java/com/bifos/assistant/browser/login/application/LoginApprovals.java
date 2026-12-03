@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.ApprovalScreen;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -40,6 +41,8 @@ public class LoginApprovals {
     private final BrowserLoginScreen screen;
     private final BrowserLoginDriver driver;
     private final SavedLoginFill fill;
+    private final ProviderSteps steps;
+    private final LoginCards cards;
     private final Clock clock;
 
 
@@ -58,7 +61,7 @@ public class LoginApprovals {
         try {
             ApprovalScreen.Button button = entry.actions.get(actionId);
             if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED || button == null) {
-                return BrowserLogins.state(entry, null);
+                return LoginCards.state(entry, null);
             }
             return pressAndSettle(entry, button);
         } finally {
@@ -84,11 +87,11 @@ public class LoginApprovals {
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
             if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED || !(entry.approvalSeen || entry.expiredBack)
                 || (entry.retriedAt != null && entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
-                return BrowserLogins.state(entry, null);
+                return LoginCards.state(entry, null);
             }
             entry.retriedAt = now;
             if (!entry.expiredBack) {
-                Optional<ApprovalScreen> read = screen.read(userId, entry.tab.tab());
+                Optional<ApprovalScreen> read = screen.read(userId, entry.working().tab());
                 Optional<ApprovalScreen.Button> resend = read.filter(each -> each.approval(entry.approvalSeen))
                     .flatMap(each -> each.buttons().stream().filter(ApprovalScreen.Button::resend).findFirst());
                 if (resend.isPresent()) {
@@ -106,10 +109,13 @@ public class LoginApprovals {
     /** 로그인 화면으로 돌아가 처음부터 한다. 로그인 칸이 이미 보이면 그 화면을 쓰고, 아니면 로그인 탭을 처음 주소로 다시 연다. */
     private LoginCardState restart(LoginEntry entry) {
         Long userId = entry.userId;
+        if (entry.provider != null) {
+            return restartProvider(entry);
+        }
         LoginForm.Progress fresh = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         Judged judged = driver.judge(userId, entry.tab, fresh);
         if ((judged.form() == null || judged.form().cardFields(judged.step()).isEmpty()) && !driver.reopen(userId, entry.tab)) {
-            return BrowserLogins.state(entry, null);
+            return LoginCards.state(entry, null);
         }
         entry.progress = fresh;
         entry.forgetApproval();
@@ -128,16 +134,38 @@ public class LoginApprovals {
     }
 
 
+    /**
+     * 간편 로그인으로 들어간 승인 기다림을 처음부터 다시 한다. 팝업을 닫고 로그인 탭을 처음 주소로 다시 연 뒤 같은 글의 단추를 다시 누른다. 같은 글의 단추가
+     * 없으면 누르지 않고 간편 로그인 선택지를 다시 보인다.
+     */
+    private LoginCardState restartProvider(LoginEntry entry) {
+        entry.forgetApproval();
+        entry.wipe();
+        entry.valuesAt = null;
+        Optional<Judged> again = steps.again(entry);
+        log.info("card provider login restarted site={} pressed={}", entry.site, again.isPresent());
+        if (again.isPresent()) {
+            return logins.applied(entry, again.get());
+        }
+        Judged judged = driver.judge(entry.userId, entry.working(), entry.progress);
+        entry.step = judged.step();
+        LoginCardState state = LoginCards.state(entry, judged.form());
+        return entry.provider != null || judged.form() == null ? state
+            : cards.offer(entry.userId, entry.site, state, judged.form(), false, entry.tab.tab());
+    }
+
+
     /** 사람이 고른 단추를 누르고 단계가 바뀔 때까지 기다린다. 누르기 직전 확인이 어긋나면 누르지 않고 다시 읽은 상태를 돌려준다. */
     private LoginCardState pressAndSettle(LoginEntry entry, ApprovalScreen.Button button) {
-        if (!screen.press(entry.userId, entry.tab, entry.approvalOrigin, button, entry.approvalSeen)) {
+        LoginTab tab = entry.working();
+        if (!screen.press(entry.userId, tab, entry.approvalOrigin, button, entry.approvalSeen)) {
             log.info("card approval press skipped site={}", entry.site);
-            return BrowserLogins.state(entry, null, entry.show(entry.tab.tab(), screen.read(entry.userId, entry.tab.tab())));
+            return LoginCards.state(entry, null, entry.show(tab.tab(), screen.read(entry.userId, tab.tab())));
         }
         log.info("card approval pressed site={}", entry.site);
         // 사람이 고른 단추로 바뀐 화면이다. 로그인 칸이 보여도 시간 지남이 아니라 그 화면의 단계다. 다시 승인 화면이면 다시 본 것으로 둔다
         entry.approvalSeen = false;
-        return apply(entry, driver.settle(entry.userId, entry.tab, entry.progress));
+        return apply(entry, steps.afterFill(entry, driver.settle(entry.userId, tab, entry.progress)));
     }
 
 
@@ -145,7 +173,7 @@ public class LoginApprovals {
     private LoginCardState apply(LoginEntry entry, Judged judged) {
         entry.progress = judged.progress();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
-        return BrowserLogins.state(entry, judged.form(), logins.settle(entry, judged));
+        return LoginCards.state(entry, judged.form(), logins.settle(entry, judged));
     }
 
 

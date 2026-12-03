@@ -184,6 +184,31 @@ class WebSocketCdpConnectorTest {
 
 
     @Test
+    @DisplayName("브라우저 수준 연결은 json/version 의 브라우저 경로로 붙어 Target 사건을 받고, 끊기면 열려 있지 않다")
+    void connectsBrowserForTargetEvents() throws Exception {
+        server.acceptVersionThenSocket(
+            "{\"webSocketDebuggerUrl\":\"ws://chrome.internal:9222/devtools/browser/0a1b-2c3d\"}");
+        BlockingQueue<CdpEvent> events = new LinkedBlockingQueue<>();
+        CompletableFuture<CdpConnection> opened = CompletableFuture.supplyAsync(
+            () -> connector.connectBrowser(server.address(), events::add, () -> {
+            }));
+        CdpConnection connection = opened.get(5, TimeUnit.SECONDS);
+        try {
+            server.sendText("{\"method\":\"Target.targetCreated\",\"params\":{\"targetInfo\":{\"targetId\":\"T2\",\"openerId\":\"T1\"}}}");
+
+            CdpEvent event = events.poll(2, TimeUnit.SECONDS);
+            assertThat(event.method()).isEqualTo("Target.targetCreated");
+            assertThat(event.params().path("targetInfo").path("openerId").asString()).isEqualTo("T1");
+            assertThat(server.headers()).contains("GET /devtools/browser/0a1b-2c3d HTTP/1.1");
+            assertThat(connection.open()).isTrue();
+        } finally {
+            connection.close();
+        }
+        assertThat(connection.open()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("번호 없는 메시지는 사건으로 넘기고 조각난 큰 메시지는 모아서 한 사건으로 읽는다")
     void deliversEventsAndJoinsFragments() throws Exception {
         BlockingQueue<CdpEvent> events = new LinkedBlockingQueue<>();
