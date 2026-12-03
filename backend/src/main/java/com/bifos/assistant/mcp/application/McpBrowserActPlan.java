@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -153,6 +154,18 @@ final class McpBrowserActPlan {
             "browser_page_read 로 화면을 다시 읽어 작업 결과를 확인한다. 끝나지 않았으면 현재 화면을 보고 이어서 한다.");
         return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, "browser_page_read 로 작업 결과와 현재 화면을 확인한다"));
+    }
+
+
+    /** 구매 탭 조작 결과를 일반 조작과 같은 도구 응답으로 옮긴다. */
+    static Map<String, Object> purchaseResult(BrowserTabRequests requests, McpCaller caller, String tabId, PurchaseActOutcome outcome) {
+        String status = String.valueOf(outcome.body().get("status"));
+        if ("handed_off".equals(status)) {
+            return handOff(requests, caller, tabId, outcome.body().get("done"));
+        }
+        return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
+            "승인한 상품 화면을 다시 읽고 완료한 단계와 다음 조작을 확인한다"))
+            : McpToolService.success(JSON.writeValueAsString(outcome.body()));
     }
 
 

@@ -199,12 +199,7 @@ public class McpBrowserTabTools {
             List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
             Optional<PurchaseActOutcome> granted = purchase.act(caller, tabId, read, purchaseSteps, handoff, actLog);
             if (granted.isPresent()) {
-                if ("handed_off".equals(granted.get().body().get("status"))) {
-                    return McpBrowserActPlan.handOff(requests, caller, tabId, granted.get().body().get("done"));
-                }
-                return granted.get().refused() ? McpToolService.jsonFailure(granted.get().body(), ToolFailureText.alternative(
-                    String.valueOf(granted.get().body().get("status")), "승인한 상품 화면에서 승인한 옵션과 수량으로만 다시 부른다"))
-                    : McpToolService.success(JSON.writeValueAsString(granted.get().body()));
+                return McpBrowserActPlan.purchaseResult(requests, caller, tabId, granted.get());
             }
             return McpBrowserActPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff), actLog);
         } catch (ApiException ex) {
