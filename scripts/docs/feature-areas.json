@@ -22,6 +22,7 @@
     "open-agent-tools": "agent",
     "delegated-work": "agent",
     "execution": "agent",
+    "infer-and-continue": "agent",
     "run-trace": "agent",
     "service-concepts": "agent",
     "tool-fallback": "agent",
