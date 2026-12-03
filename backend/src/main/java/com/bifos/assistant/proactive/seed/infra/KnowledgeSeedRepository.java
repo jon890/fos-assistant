@@ -50,12 +50,12 @@ public interface KnowledgeSeedRepository extends JpaRepository<KnowledgeSeed, Lo
 
     /**
      * 시도 하나를 센다. 지금 상태가 {@code from} 인 줄의 시도 수를 올리고, 상한에 닿았으면 {@code last}, 아니면 {@code retry} 로 둔다. 다른 차례가 먼저
-     * 바꿨으면 0 이다.
+     * 바꿨으면 0 이다. MySQL 은 SET 의 대입을 왼쪽부터 평가해 앞에서 올린 값을 뒤가 읽으므로, 상태를 시도 수보다 먼저 정한다.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-        update KnowledgeSeed s set s.attempts = s.attempts + 1,
-            s.state = case when s.attempts + 1 >= :maxAttempts then :last else :retry end,
+        update KnowledgeSeed s set s.state = case when s.attempts + 1 >= :maxAttempts then :last else :retry end,
+            s.attempts = s.attempts + 1,
             s.updatedAt = :now
         where s.userId = :userId and s.state = :from""")
     int countAttempt(
