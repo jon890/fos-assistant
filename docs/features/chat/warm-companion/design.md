@@ -72,7 +72,7 @@
 
 **링크.** 답 본문의 링크(`markdown-components.tsx` 의 `a`)는 지금 `text-info` 에 마우스를 올릴 때만 밑줄이다. 새 `info` 는 본문 글자와 1.6:1 이라 색으로 구분되지 않으므로, PR1 이 링크를 본문 글자색에 늘 밑줄(`underline underline-offset-2`)로 바꾼다. ADR-051 의 "링크는 글자색에 밑줄" 과 같은 규칙이고 새 팔레트 ADR 에도 적는다.
 
-**낮은 표면으로 상태를 보이던 곳.** 새 `muted` 는 라이트 바탕과 거의 같아, 바탕 위에서 `bg-muted` 로 상태를 보이던 곳이 보이지 않는다. PR1 은 `hover:bg-muted`, `data-[...]:bg-muted`(원래 메시지로 갔을 때의 강조), 뼈대 표시, `components/ui/tabs.tsx` 의 탭 목록, `components/ui/button.tsx` 의 `ghost` 와 `outline` 마우스 올림과 비활성 단추의 바탕(`disabled:...:bg-muted`)을 `accent` 로 옮긴다. 비활성 단추 글자(`muted-foreground`)는 `accent` 위 4.04:1 이지만 비활성 요소라 대비 기준에서 빠진다. 카드 안의 낮은 상자(승인 인자 같은 것)는 흰 면 위라 그대로 둔다(1.08:1, 지금 1.13:1).
+**낮은 표면으로 상태를 보이던 곳.** 새 `muted` 는 라이트 바탕과 거의 같아, 바탕 위에서 `bg-muted` 로 상태를 보이던 곳이 보이지 않는다. PR1 은 `hover:bg-muted`, `data-[...]:bg-muted`(원래 메시지로 갔을 때의 강조), 뼈대 표시, `components/ui/tabs.tsx` 의 탭 목록, `components/ui/button.tsx` 의 `ghost` 와 `outline` 마우스 올림과 비활성 단추의 바탕(`disabled:...:bg-muted`)을 `accent` 로 옮긴다. 비활성 단추 글자(`muted-foreground`)는 `accent` 위 4.04:1 이지만 비활성 요소라 대비 기준에서 빠진다. 카드 안의 낮은 상자(승인 인자 같은 것)는 흰 면 위 옅은 미색 상자로 그대로 둔다(1.08:1, 지금 1.13:1). 시안도 카드 안 구역을 바탕색 상자로 옅게 나눴고, 그 상자는 글을 묶을 뿐 상태를 알리지 않는다. 띠와 알약처럼 바탕이 보여야 하는 것은 `muted` 를 쓰지 않는다(아래 차이 알약).
 
 | 토큰 | 지금 | 바뀐 값 | 쓰는 곳 |
 | --- | --- | --- | --- |
@@ -155,7 +155,7 @@
 
 - 구매 요약(`checkout-summary.tsx`)은 상품 이름과 예상 합계를 큰 글자(상품 `text-base font-semibold`, 합계 `text-2xl font-bold tabular-nums`)로 맨 위에 두고, 판매처, 옵션, 수량, 상품 금액, 배송비를 그 아래 `dl` 에 작게 둔다. 지금의 결제 안내 문단은 초록 띠(`bg-success-soft`, `text-success`, 아이콘과 굵은 "결제는 직접 해 주세요" 뒤에 지금 안내 문장) 안으로 옮긴다. 띠는 이 부품에만 있으므로 금융 승인에는 붙지 않는다.
 - 원고 저장 승인 카드(`content-draft-save-card.tsx`)는 지금 승인이 왼쪽, "거절" 이 오른쪽이다. 같은 두 칸 줄로 바꿔 "그만두기" 를 왼쪽, "승인" 을 오른쪽에 둔다. 원고를 읽지 못해 거절만 남는 경우는 한 단추가 두 칸을 채운다.
-- 묶음 승인(`approval-group.tsx`)의 머리 단추는 높이만 44px 로 맞추고 배치는 그대로 둔다. 묶음은 같은 도구의 여러 줄이라 두 단추 묶음의 기준(줄 하나의 결정)에 들지 않는다.
+- 묶음 승인(`approval-group.tsx`)의 머리 단추는 높이만 44px 로 맞추고 배치는 그대로 둔다. 묶음 머리의 "모두 승인" 은 같은 도구의 여러 줄을 한꺼번에 다루는 단추라, 스펙의 두 단추 기준(줄 하나를 승인하거나 그만두는 결정)에 들지 않는다. 묶음 안의 줄 하나하나는 승인 카드라 위 두 칸 줄을 그대로 받는다.
 - 맡긴 일 그만두기 확인 창(`task-card-menu.tsx`)의 바닥 줄에만 `grid grid-cols-2` 를 준다. 공용 부품(`components/ui/alert-dialog`)은 고치지 않는다. 대화 밖 확인 창은 모양을 바꾸지 않는다(스펙 DECISION22).
 
 ### 결과 블록(PR3)
@@ -197,16 +197,16 @@
 | `folded` | 제목, 큰 합계와 차이 알약, "내역 N건" 단추(`aria-expanded`). 누르면 `collapsible` 유틸리티로 항목 줄을 펼친다 |
 | `lines` | 제목, 줄마다 이모지 동그라미(36px, `bg-primary-soft`), 굵은 이름, 그 아래 설명 한 줄 |
 
-차이 알약은 `bg-muted` 바탕에 `foreground-soft` 글자와 화살표 아이콘이다. 늘고 줄음을 색으로 판단하지 않는다.
+차이 알약은 `bg-accent` 바탕에 `foreground-soft` 글자(6.8:1, 8.7:1)와 화살표 아이콘이다. 바탕은 카드 면 위 1.21:1, 1.14:1 로 알약의 모양이 보인다. `muted` 는 카드 면과 거의 같아 쓰지 않는다. 늘고 줄음을 색으로 판단하지 않는다.
 카드는 `rounded-lg border bg-card shadow-card` 이고 말풍선 밖 대화 폭에 둔다. 마크다운 표의 감싸개(`markdown-components.tsx`)는 `rounded-md border` 에서 `rounded-lg border bg-card` 로 바꾸고 가로 넘김은 그대로다.
 
 Control Plane 의 안내는 이렇게 둔다.
 
 - `context/application/ResultBlockInstructions` 를 새로 두고 `ContextAssembler.withResponseInstructions` 가 "답변 형식" 절 바로 뒤에 넣는다. 모든 실행(대화, 전문 에이전트, 살펴보기, 브리핑)에 같은 글이 들어가므로 프롬프트 캐시와 `instructions_hash` 가 실행마다 같다.
 - `AnswerFormatInstructions` 의 "셋 이상을 두 기준 이상으로 비교하면 표로 쓴다" 줄에 "가져온 기록을 세고 더하는 답은 표 대신 결과 블록을 쓴다" 는 예외를 같은 PR 에서 더한다. 그러지 않으면 결제 3건을 날짜와 금액으로 보이는 답이 두 지시에 함께 걸린다.
-- 안내 글은 형식, 상한, 쓰는 자리(가져온 기록을 세고 더하는 답과 아침 브리핑), 쓰지 않는 자리(계획 답의 비용 표, 비교 표, 바뀐 내용 표는 지금처럼 표), 결론 문장을 블록 앞에 쓴다는 것, 합계와 차이는 계산한 값을 쓴다는 것을 담는다. 기준은 이 기능의 스펙이고, 답 모양의 나머지 규칙은 지금처럼 `AnswerFormatInstructions` 가 갖는다.
+- 안내 글은 형식, 상한, 쓰는 자리(도구로 가져오거나 사용자가 대화에 준 기록을 세고 더하는 답과 아침 브리핑), 쓰지 않는 자리(계획 답의 비용 표, 비교 표, 바뀐 내용 표는 지금처럼 표), 결론 문장을 블록 앞에 쓴다는 것, 합계와 차이는 계산한 값을 쓴다는 것을 담는다. 기준은 이 기능의 스펙이고, 답 모양의 나머지 규칙은 지금처럼 `AnswerFormatInstructions` 가 갖는다.
 - `ProactiveCheckInstructions.BRIEFING_RULES` 의 답 줄을 "짧은 인사 한 줄 뒤에 고른 것을 결과 블록 하나에 중요한 순서로 담는다. 항목은 값 없이 이모지, 이름, 왜 지금 봐야 하는지 한 문장이다" 로 바꾼다. 모델이 비우거나 `[SILENT]` 로 답해 Control Plane 이 브리핑 줄로 만드는 답은 지금처럼 글 목록이다.
-- 옮긴 줄(`system-message.tsx`)의 펼친 본문도 `AnswerBody` 를 답할 수 없는 상태로 써서 결과 카드와 선택 카드가 원문 태그로 보이지 않게 한다. `AnswerBody` 에 `density` 와 `bubbles` 속성을 두고, 옮긴 줄은 지금처럼 `compact` 이고 말풍선을 켜지 않는다. 관리자 품질 화면의 대화(`quality-eval-conversation.tsx`)는 모델이 쓴 원문을 보는 곳이라 그대로 둔다.
+- 옮긴 줄(`system-message.tsx`)의 펼친 본문도 `AnswerBody` 를 답할 수 없는 상태로 써서 결과 카드와 선택 카드가 원문 태그로 보이지 않게 한다. PR3 은 `AnswerBody` 에 `density` 속성만 더하고 옮긴 줄은 지금처럼 `compact` 로 그린다. 말풍선을 고르는 `bubbles` 속성은 PR4 가 더하고 옮긴 줄에서는 켜지 않는다. 관리자 품질 화면의 대화(`quality-eval-conversation.tsx`)는 모델이 쓴 원문을 보는 곳이라 그대로 둔다.
 
 ### 대화 화면(PR4)
 
@@ -236,8 +236,9 @@ Control Plane 의 안내는 이렇게 둔다.
 - **되돌리기.** PR3 을 되돌리면 이미 저장된 답의 `<result>` 가 원문으로 보인다. 그래서 되돌릴 때는 안내만 빼고 파서는 남긴다. 이 비용과 선택 이유는 아래 결정 기록(ADR)이 갖는다.
 - **모델이 형식을 어길 때.** 어긋난 블록은 코드 블록으로 보여 내용은 잃지 않는다. 이모지 하나가 어긋나면 그 이모지만 빠진다. 블록이 결론 문장 없이 답 맨 앞에 오면 그대로 그린다. 답 본문의 첫 줄을 읽는 알림이 없어 미리보기에 태그가 나오는 길은 없다(아침 브리핑 알림은 정해진 문장이다).
 - **바깥 글이 끼워 넣은 블록.** 도구가 읽어 온 메일이나 웹 글에 `<result>` 나 `<ask>` 가 들어 있고 에이전트가 그것을 옮기면 화면이 카드로 그린다. 결과 카드의 합계는 에이전트가 쓴 다른 글과 같은 신뢰 수준이고, 빠른 답은 평범한 사용자 메시지를 보낼 뿐 돈이나 바깥 쓰기는 승인 카드를 따로 거친다(스펙 DECISION3). ADR-026 이 받아들인 위험을 이 두 경우로 넓힌다는 것을 PR3 의 새 ADR 에 적는다. 바깥 글 속 지시를 따르지 않는다는 지금 지시(`<external-data>`)는 그대로다.
+- **답장 인용과 복사.** 답장으로 집은 답의 인용 미리보기(`ReplyViews.excerpt`)는 지금 `<ask>` 도 원문 그대로 자른다. PR3 은 이 함수가 `<ask>` 블록을 빼고 `<result>` 블록을 제목 한 줄로 바꾸게 한다. 답 복사 단추는 지금처럼 원문 그대로 복사한다. 붙여 넣는 곳에서 블록이 보여 무엇을 정리했는지 알 수 있고, 같은 글을 다시 보내도 같은 카드로 읽힌다.
 - **브리핑 줄 판정.** 브리핑 품질 묶음(`briefing-lines`)은 답에 든 낱말을 본다. 결과 블록의 항목 이름과 설명에도 같은 낱말이 들어가므로 판정이 바뀌지 않는다.
-- **배포 순서.** PR1 이 먼저 간다. PR2, PR3, PR4 는 서로 다른 파일을 고쳐 순서와 상관없이 머지된다. 겹치는 파일은 `answer-body.tsx`(PR2 의 카드 상태, PR3 의 조각 나누기, PR4 의 말풍선), `message-bubble.tsx`(PR2 의 `superseded`, PR4 의 사람 말풍선), `web/src/lib/ask.ts`(PR2 의 판정 함수, PR3 의 `splitAnswer` 옮기기)이고, 뒤에 머지하는 PR 이 앞 PR 의 변경 위에 합친다.
+- **배포 순서.** PR1 이 먼저 간다. PR2, PR3, PR4 는 서로 기대는 동작이 없어 어느 순서로든 머지된다. 같은 파일을 고치는 곳은 `answer-body.tsx`(PR2 의 카드 상태, PR3 의 조각 나누기, PR4 의 말풍선), `message-bubble.tsx`(PR2 의 `superseded`, PR4 의 사람 말풍선), `web/src/lib/ask.ts`(PR2 의 판정 함수, PR3 의 `splitAnswer` 옮기기)이고, 뒤에 머지하는 PR 이 앞 PR 의 변경 위에 합친다.
 
 ## 검증 전략
 
@@ -262,9 +263,9 @@ PR1 은 모든 화면을 바꾸므로 브라우저 검사 전체를 돌리게 `�
 
 | PR | 문항 | 판정 |
 | --- | --- | --- |
-| PR2 | 고를 것이 분명한 질문(예: 점심 메뉴 셋 가운데 고르기) | `includes` 에 `<ask>`, `instructionIncludes` 에 `emoji="`. 이모지는 고를 수 있는 칸이라 답에 늘 있지 않으므로 답에서 찾지 않는다 |
-| PR3 | 결제 세 건을 글로 주고 이번 달 올리브영 지출을 묻는다 | `includes` 에 `<result` 와 합계 금액 |
-| PR3 | 여행 비용 계획 질문 | `includes` 에 `근거` 와 `합계`, `absent` 에 `<result`. 표 머리 줄을 띄어쓰기까지 맞춰 찾지 않는다 |
+| PR2 | 고를 것이 분명한 질문(예: 점심 메뉴 셋 가운데 고르기) | `includes` 에 `<ask` 만 둔다. 이모지 속성 안내가 지시에 들어가는지는 `AskFormat` 단위 테스트가 본다(`instructionIncludes` 는 시스템 지시가 아니라 답이 연결한 예약 작업의 지시를 본다, `EvalJudge`) |
+| PR3 | 결제 세 건을 글로 주고 이번 달 올리브영 지출을 묻는다 | `includes` 에 `<result` 만 둔다. `includes` 는 낱말 하나만 있어도 통과하므로 금액을 함께 넣으면 블록을 증명하지 못한다. 합계와 항목 수는 가짜 Hermes 브라우저 테스트(REQ7)가 본다 |
+| PR3 | 여행 비용 계획 질문 | `includes` 에 `근거`, `absent` 에 `<result`. 판정의 중심은 결과 블록이 없다는 `absent` 다 |
 
 브리핑은 정한 시각에 도는 일이라 묶음으로 돌리지 못한다. PR3 을 배포한 뒤 코디네이터가 사람 계정의 브리핑을 한 번 왕복해 줄 목록 카드를 보고, 까닭을 PR3 본문에 적는다. 360px 의 실제 휴대폰 모양은 PR4 배포 뒤 한 번 본다.
 
@@ -274,9 +275,9 @@ PR1 은 모든 화면을 바꾸므로 브라우저 검사 전체를 돌리게 `�
 
 | PR | 바꾸는 모듈 | 함께 고치는 문서 |
 | --- | --- | --- |
-| PR1 | `web/src/app/globals.css`(값, `float-shadow`), `chat/markdown-components.tsx`(링크 밑줄), 낮은 표면으로 상태를 보이던 곳(`hover:bg-muted`, 강조 줄, 뼈대, `ui/tabs.tsx`, `ui/button.tsx` 의 마우스 올림), `web/test/unit/design-tokens.test.ts`, `web/test/browser/design-tokens.spec.ts`, `.github/workflows/ci.yml`(스크린샷 올리기). 라임 점을 전제로 한 클래스(`text-signal`, `ring-pill`)가 새 값에서 어긋나는 곳만 고친다 | 새 ADR `web/docs/adr/ADR-20261203-warm-palette.md`, ADR-051 의 대체된 부분 줄, `web/docs/adr/INDEX.md`, `web/docs/code-architecture.md` 의 "우리 화면의 정체성"(팔레트 이름, 토큰 표, 비서 얼굴 바탕), rule-56 의 사례 문장(바뀌면) |
+| PR1 | `web/src/app/globals.css`(값, `float-shadow`), `chat/markdown-components.tsx`(링크 밑줄), 낮은 표면으로 상태를 보이던 곳(`hover:bg-muted`, 강조 줄, 뼈대, `ui/tabs.tsx`, `ui/button.tsx` 의 마우스 올림), `web/test/unit/design-tokens.test.ts`, `web/test/browser/design-tokens.spec.ts`, `.github/workflows/ci.yml`(스크린샷 올리기). 라임 점을 전제로 한 클래스(`text-signal`, `ring-pill`)가 새 값에서 어긋나는 곳만 고친다 | 새 ADR `web/docs/adr/ADR-20261203-warm-palette.md`, ADR-051 의 대체된 부분 줄, `web/docs/adr/INDEX.md`, `web/docs/code-architecture.md` 의 "우리 화면의 정체성"(팔레트 이름, 토큰 표, 비서 얼굴 바탕), `docs/code-rules/rule-56.md` 의 primary 쓰임(주 단추, 선택, 초점에 사람 말풍선을 더한다). 말풍선을 칠하는 PR4 보다 먼저 규칙이 바뀌어 있게 PR1 이 고친다 |
 | PR2 | `web/src/lib/ask.ts`, `chat/ask-card.tsx`, `chat/answer-body.tsx`, `chat/message-list.tsx`, `chat/message-bubble.tsx`, `chat/approval-card.tsx`, `chat/checkout-summary.tsx`, `chat/content-draft-save-card.tsx`, `chat/approval-group.tsx`, `chat/task-card-menu.tsx`, `web/src/lib/connector-action.ts`, Control Plane `AskFormat`, 품질 묶음 | `docs/features/chat/chat/README.md` 의 선택 카드, `docs/features/connectors/connector-policy/README.md` 의 승인 카드 단추, `docs/features/connectors/naver-shopping/README.md` 의 구매 승인 카드 문장 |
-| PR3 | `web/src/lib/answer-blocks.ts`(옮김), 새 `web/src/lib/result-block.ts`, 새 `chat/result-card.tsx`, `chat/answer-body.tsx`, `chat/markdown-components.tsx`, `chat/system-message.tsx`, `web/src/lib/todo.ts`(import 경로), Control Plane 새 `ResultBlockInstructions`, `ContextAssembler`, `ProactiveCheckInstructions`, 품질 묶음 | 새 ADR `docs/adr/ADR-20261203-result-block.md`, `docs/adr/INDEX.md`, `docs/features/proactive/proactive/README.md` 의 "아침 브리핑" 지시와 입력 줄, `docs/features/chat/answer-quality/README.md` 에 결과 블록 안내를 가리키는 한 줄 |
+| PR3 | `web/src/lib/answer-blocks.ts`(옮김), 새 `web/src/lib/result-block.ts`, 새 `chat/result-card.tsx`, `chat/answer-body.tsx`, `chat/markdown-components.tsx`, `chat/system-message.tsx`, `web/src/lib/todo.ts`(import 경로), Control Plane 새 `ResultBlockInstructions`, `ContextAssembler`, `AnswerFormatInstructions`(표 줄의 예외), `ProactiveCheckInstructions`, `ReplyViews`(인용 미리보기), 품질 묶음 | 새 ADR `docs/adr/ADR-20261203-result-block.md`, `docs/adr/INDEX.md`, `docs/features/proactive/proactive/README.md` 의 "아침 브리핑" 지시와 입력 줄, `docs/features/chat/answer-quality/README.md` 에 결과 블록 안내를 가리키는 한 줄 |
 | PR4 | `shell/mobile-top-bar.tsx`, `shell/app-shell.tsx`, 새 `shell/assistant-face.tsx`, `shell/places.tsx`, `chat/message-bubble.tsx`, `chat/version-switcher.tsx`, `chat/markdown.tsx`, `chat/markdown-plugins.ts`, `chat/answer-body.tsx`, `chat/activity/activity-block.tsx`, `globals.css`(알약 반짝임), `chat/composer.tsx` | `web/docs/code-architecture.md` 의 "화면 틀" 그림과 위 막대 문단, 대화 화면 구조 표(내가 보낸 줄, 비서가 답한 줄, 입력창, 작업 과정), `docs/features/chat/single-chat-ui/README.md` 의 위 막대 한 줄 |
 
 PR 마다 이 기능 README 의 `covers:` 줄에 고친 부품을 더한다. PR1 이 상태를 "일부 구현" 으로, 네 PR 가운데 마지막에 머지하는 PR 이 "구현됨" 으로 바꾸고 `node scripts/docs/move-features.ts` 를 돌린다.
@@ -297,7 +298,7 @@ ADR 은 결정을 지키는 코드와 한 PR 로 간다(저장소 `AGENTS.md` "�
 | DECISION3 | 둥글기와 그림자 | 카드 20px, 말풍선 22px, 입력창 28px, 단추와 행 12px, 알약은 원. 카드 그림자는 따뜻한 갈색, 입력창에 새 떠 있는 그림자 | 작성자 | 시안 값에서 카드만 줄였다. 360px 에서 카드 안 행과 모서리 차이가 커지지 않게 한다 |
 | DECISION4 | 결과 블록의 형식 | 선택 카드와 같은 꼴의 `<result>` 와 `<item>` 줄이다. 값과 합계, 차이는 글자 그대로 받는다 | 작성자 | 같은 꼴이면 파서와 안내의 규칙(한 줄에 태그 하나, 이스케이프)을 함께 쓴다. 금액 형식을 화면이 해석하면 통화와 단위마다 규칙이 늘고, 스펙은 화면이 더하지 않는다고 정했다 |
 | DECISION5 | 결과 블록 안내의 자리 | 모든 실행의 공통 지시에 새 절로 넣는다 | 작성자 | 브리핑, 전문 에이전트, 대화가 같은 형식을 써야 하고, 실행마다 같은 글이라 프롬프트 캐시를 깨지 않는다. 선택 카드 안내처럼 대화 turn 에만 넣으면 맡긴 전문 에이전트가 블록을 모른다 |
-| DECISION6 | 승인 단추 글을 고르는 곳 | 웹이 지금 받는 요약 칸(구매, 금융, 상한 변경)으로 고르고 나머지는 "승인" 이다. 플러그인이 선언하는 단추 글은 만들지 않는다 | 작성자 | 새 응답 칸과 플러그인 선언 계약 없이 스펙이 든 예(주문서까지 채우기, 매수 주문 넣기)를 모두 얻는다. 선언 칸은 필요한 플러그인이 생길 때 그 기능에서 정한다 |
+| DECISION6 | 승인 단추 글을 고르는 곳 | 웹이 지금 받는 요약 칸(구매, 금융, 상한 변경)으로 고르고 나머지는 "승인" 이다. 플러그인이 선언하는 단추 글은 만들지 않는다 | 작성자 | 새 응답 칸과 플러그인 선언 계약 없이 스펙이 든 예 가운데 구매와 금융(주문서까지 채우기, 매수 주문 넣기)을 얻는다. 스펙이 든 "메일 보내기" 처럼 플러그인 도구의 동작은 화면이 알 칸이 없어 "승인" 으로 남는다. 선언 칸은 필요한 플러그인이 생길 때 그 기능에서 정한다 |
 | DECISION7 | 답한 카드와 닫힌 카드의 흐림 | 고르지 않은 선택지와 닫힌 카드는 투명도로 흐린다 | 작성자 | 스펙 REQ5 와 DECISION21 이 시안의 흐린 모양을 정했다. ADR-051 의 "비활성 단추는 바래게 하지 않는다" 와 다르므로 새 팔레트 ADR 이 이 예외를 적는다 |
 | DECISION8 | 답 말풍선을 만드는 자리 | 마크다운을 한 번 읽은 트리에서 rehype 플러그인이 맨 위 글 요소를 묶는다 | 작성자 | 글을 줄 단위로 다시 나누면 표와 목록, 코드 펜스를 두 번 해석해야 하고, 흐름 중 흐림 효과의 위치 계산과 어긋난다. 한 트리에서 묶으면 지금 플러그인 순서를 그대로 쓴다 |
 | DECISION9 | 이모지가 어긋난 선택지 | 그 이모지만 버리고 카드는 그린다 | 작성자 | 이모지는 꾸밈이라 하나가 틀렸다고 카드 전체를 코드 블록으로 바꾸면 고를 수 없게 된다. 구조가 어긋난 블록은 지금처럼 코드 블록이다 |
