@@ -15,6 +15,7 @@
     "claude-subscription": "admin",
     "dev-overview": "admin",
     "model-usage": "admin",
+    "scenario-checks": "admin",
     "agent-skill": "agent",
     "agent-team": "agent",
     "agent-tools": "agent",

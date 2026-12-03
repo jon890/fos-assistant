@@ -13,5 +13,5 @@
 | [내 브라우저](browser/README.md) | 5 |
 | [기억](memory/README.md) | 2 |
 | [예약과 먼저 살펴보기, 브리핑](proactive/README.md) | 5 |
-| [관리와 품질, 사용량](admin/README.md) | 5 |
+| [관리와 품질, 사용량](admin/README.md) | 6 |
 | [실행 기반과 비밀값, 사용자](platform/README.md) | 7 |
