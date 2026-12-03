@@ -139,7 +139,12 @@ test("카드 대신 입력창으로 답해도 된다", async ({ page }) => {
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
     "잘 모르겠어",
   );
-  await expect(page.getByTestId("ask-submit")).toHaveCount(0);
+  // 입력창으로 한 답은 화면이 알아보지 않아 카드는 하루 동안 열려 있다(open-ask-cards 스펙 DECISION6).
+  await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+  await expect(page.getByTestId("ask-card")).toHaveAttribute(
+    "data-state",
+    "open",
+  );
   await expect(
     page.getByTestId("ask-card").getByRole("radio", { name: "행복담" }),
   ).not.toBeChecked();
@@ -506,25 +511,6 @@ test("빠른 답 카드는 누르면 바로 보내고 답한 카드는 고른 �
   await expect(other).toHaveCSS("opacity", "0.5");
   for (const option of await answered.getByTestId("ask-option").all())
     await expect(option).toBeDisabled();
-});
-
-test("답하지 않고 다른 글을 보내 새 답이 오면 지난 카드는 닫힌다", async ({
-  page,
-}) => {
-  await page.goto("/new");
-  await askWith(page, ASK_QUICK_PROBE);
-  await page.getByRole("textbox", { name: "메시지" }).fill("그냥 아무거나");
-  await page.getByRole("button", { name: "보내기", exact: true }).click();
-  await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-
-  const closed = page.getByTestId("ask-card").first();
-  await expect(closed).toHaveAttribute("data-state", "closed");
-  await expect(closed.getByTestId("ask-closed")).toHaveText(
-    "새 질문이 와서 지난 카드는 닫혔어요",
-  );
-  await expect(closed.getByTestId("ask-option").first()).toBeDisabled();
-  // 답하지 않은 카드라 처음 골라 둔 추천도 고른 모양으로 남기지 않는다.
-  await expect(closed.getByTestId("ask-option-check")).toHaveCount(0);
 });
 
 test("카드와 사용자 답 사이에 알림 줄이 끼어도 답한 카드로 보인다", async ({
