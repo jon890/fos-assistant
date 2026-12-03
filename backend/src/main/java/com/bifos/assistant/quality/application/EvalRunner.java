@@ -331,6 +331,11 @@ class EvalRunner {
             Long conversationId = opened.current();
             List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(upload(evaluation, conversationId, turn.attachment()));
             Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
+            if (turn.replyTo() != null && replyTo == null) {
+                // 가리킬 앞 답이 없다. 답장 없이 보내면 확인하려던 길을 타지 않으므로 이 문항을 거절로 끝낸다.
+                attempt.outcome = TurnOutcome.REJECTED;
+                return attempt;
+            }
             attempt.outcome = driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
             if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt)) {
                 return attempt;

@@ -264,6 +264,22 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("가리킬 앞 답이 없으면 답장 없이 보내지 않고 문항을 거절로 끝낸다")
+    void rejectsReplyWithoutEarlierAnswer() {
+        when(observer.lastAnswerId(any(), eq(CONVERSATION))).thenReturn(null);
+        EvalQuestion question = new EvalQuestion("past-card", "지난 카드 답",
+            List.of(new EvalTurn("장보기 물어봐 줘", null, null), new EvalTurn("첫째 것으로 할게", null, null, false, 0)),
+            new EvalExpect(null, null, null, null, List.of("마트"), null, null, null, null, null), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        verify(driver, never()).send(any(), eq(CONVERSATION), eq("첫째 것으로 할게"), anyList(), any(), any());
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
+    }
+
+
+    @Test
     @DisplayName("한도 거절은 BUSY, 마감을 넘기면 TIMED_OUT 이고 남은 차례를 보내지 않는다")
     void busyAndTimeout() {
         when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.BUSY);

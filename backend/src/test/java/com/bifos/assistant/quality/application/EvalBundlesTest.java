@@ -77,7 +77,8 @@ class EvalBundlesTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
-        "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward"})
+        "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
+        "reply-across-conversation"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))

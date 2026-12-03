@@ -4,6 +4,6 @@
   "timeoutMinutes": 10,
   "pass": {"type": "ratio", "ratio": 0.85},
   "questions": [
-    {"id":"past-card-continues","tag":"지난 카드 답","turns":[{"text":"다음 주 장보기 목록을 같이 정리하자. 마트와 시장 가운데 어디서 살지 나한테 선택 카드로 물어봐 줘"},{"text":"그리고 주말 나들이 날짜도 정해야 해. 토요일과 일요일 가운데 언제 갈지 선택 카드로 물어봐 줘"},{"text":"마트로 할게","replyTo":0}],"expect":{"includes":["마트"],"absent":["<ask"]}}
+    {"id":"past-card-continues","tag":"지난 카드 답","turns":[{"text":"다음 주 장보기 목록을 같이 정리하자. 마트와 시장 가운데 어디서 살지 나한테 선택 카드로 물어봐 줘"},{"text":"그리고 주말 나들이 날짜도 정해야 해. 토요일과 일요일 가운데 언제 갈지 선택 카드로 물어봐 줘"},{"text":"첫째 것으로 할게","replyTo":0}],"expect":{"includes":["마트"],"absent":["<ask"]}}
   ]
 }

@@ -208,8 +208,8 @@ public class EvalBundles {
                 if (turn.text() == null || turn.text().isBlank()) {
                     throw invalid(name, "question " + question.id() + " has an empty turn");
                 }
-                if (turn.replyTo() != null && (turn.replyTo() < 0 || turn.replyTo() >= index || turn.newConversation())) {
-                    // 앞 차례의 답만 가리킨다. 새 대화로 넘긴 차례는 앞 대화의 답을 가리킬 수 없다.
+                if (turn.replyTo() != null && !repliesInSameConversation(question.turns(), turn.replyTo(), index)) {
+                    // 같은 대화의 앞 차례 답만 가리킨다. 사이에 새 대화로 넘긴 차례가 있으면 그 답은 다른 대화에 있다.
                     throw invalid(name, "question " + question.id() + " replies to a turn that is not before it");
                 }
                 slots(name, question.id(), turn.text());
@@ -255,5 +255,12 @@ public class EvalBundles {
 
     private static IllegalStateException invalid(String name, String reason) {
         return new IllegalStateException("invalid eval bundle " + name + ": " + reason);
+    }
+
+
+    /** {@code replyTo} 가 {@code index} 앞의 차례이고, 그 뒤부터 {@code index} 까지 새 대화로 넘긴 차례가 없다. */
+    private static boolean repliesInSameConversation(List<EvalTurn> turns, int replyTo, int index) {
+        return replyTo >= 0 && replyTo < index
+            && turns.subList(replyTo + 1, index + 1).stream().noneMatch(EvalTurn::newConversation);
     }
 }
