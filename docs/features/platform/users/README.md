@@ -266,7 +266,7 @@ Hermes 쪽을 먼저 지우고 우리 표를 나중에 지운다. 반대로 하�
 `ASSISTANT_FIRST_ADMIN_EMAIL`, `ASSISTANT_FIRST_ADMIN_DISPLAY_NAME`, `ASSISTANT_FIRST_ADMIN_HERMES_PROFILE` 셋을 주고 기동하면, Control Plane 이 허용 목록이 비었을 때만 한 번 그 사람을 넣는다.
 넣는 길은 관리 화면과 같은 `PersonRegistrar` 라서 profile 과 key, MCP 토큰도 함께 만든다. 그 사람이 그룹의 첫 로그인 사용자가 되어 `ADMIN` 역할을 받는다.
 
-| 상황 | 어떻게 되나 |
+| 상황 | 동작 |
 | --- | --- |
 | 목록에 한 사람이라도 있다 | 설정값이 있어도 아무것도 하지 않는다 |
 | 설정값 셋 가운데 일부만 있다 | 넣지 않고 값 없이 경고 한 줄을 남긴다 |
