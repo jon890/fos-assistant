@@ -109,7 +109,9 @@ function controlPlaneTools(): string[] {
   for (const [call, field, method, args] of body.matchAll(/\b([a-z]\w*)\.(\w+)\(([^)]*)\)/g)) {
     if (CATALOG_NON_TOOL_FIELDS.has(field!) || !fields.has(field!)) continue;
     assert.equal(args!.trim(), "", `${call} 는 인자를 받아 정의를 읽지 못한다`);
-    const file = join(MCP_DIR, `${fields.get(field!)}.java`);
+    // 도구 클래스는 mcp/application 이나 그 하위 기능(mcp/browser/application)에 있다
+    const file = [join(MCP_DIR, `${fields.get(field!)}.java`), join(MCP_DIR, "..", "browser", "application", `${fields.get(field!)}.java`)]
+      .find((candidate) => existsSync(join(ROOT, candidate))) ?? join(MCP_DIR, `${fields.get(field!)}.java`);
     assert.ok(existsSync(join(ROOT, file)), `${call} 의 정의 파일 ${file} 이 없다`);
     const source = read(file);
     const defined = definedNames(methodBody(source, method!), source);
