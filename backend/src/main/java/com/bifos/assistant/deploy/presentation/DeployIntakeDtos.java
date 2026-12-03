@@ -13,7 +13,6 @@ public final class DeployIntakeDtos {
     public record PauseRequest(Boolean force) {
     }
 
-
     /**
      * @param state {@code WAITING}, {@code DRAINED}, {@code ABORTED}, {@code RELEASED} 가운데 하나
      * @param work 기다리는 중일 때 끊길 일의 종류별 수

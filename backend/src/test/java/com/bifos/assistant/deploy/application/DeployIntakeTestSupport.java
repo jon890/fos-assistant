@@ -7,6 +7,8 @@ import com.bifos.assistant.deploy.infra.DeployPauseRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationContext;
@@ -15,11 +17,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /** 통합 검사가 끝날 때 받지 않기 줄과 메모리 사본을 비운다. 남으면 다음 검사의 요청을 모두 거절한다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class DeployIntakeTestSupport {
-
-    private DeployIntakeTestSupport() {
-    }
-
 
     public static void reset(ApplicationContext context) {
         context.getBean(JdbcTemplate.class).update("DELETE FROM deploy_pause");
