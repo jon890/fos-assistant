@@ -105,6 +105,7 @@ from .sandbox import (
 
 from .session import _session_provider_response
 from .model_providers import _model_providers_response
+from .model_provider_credentials import CREDENTIAL_ROUTES, _model_provider_credential_request
 from .product_page_toolset import _keep_api_toolsets
 
 from .toolconfig import (
@@ -332,6 +333,12 @@ def _install_gate() -> bool:
             # 바인딩 설치가 보관 파일을 읽는 것과 같은 잠금 안에서 쓰고 지운다. 보관 파일 잠금을 먼저 잡으므로
             # 본문을 읽은 뒤 요청 처리가 두 잠금을 잡는다. 설치는 전역 잠금만 잡아 순서가 거꾸로 되지 않는다.
             return await _connector_vault_request(request, PROFILE_WRITE_LOCK)
+
+        if (path, method) in CREDENTIAL_ROUTES:
+            if not _service_token(request):
+                return _rejected("Control Plane 토큰이 필요하다", 401)
+            # 개인 구독 토큰 쓰기와 지우기다. profile 의 env 와 설정을 쓰므로 profile 쓰기 잠금 안에서 한다.
+            return await _model_provider_credential_request(request, PROFILE_WRITE_LOCK)
 
         for prefix, actions, handler in ((OAUTH_PREFIX, OAUTH_ACTIONS, _connector_oauth_request),
                                          (SECRETS_PREFIX, SECRETS_ACTIONS, _connector_secrets_request)):
