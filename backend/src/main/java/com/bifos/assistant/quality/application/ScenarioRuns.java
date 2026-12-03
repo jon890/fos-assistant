@@ -107,8 +107,7 @@ class ScenarioRuns {
                 run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, now);
             }
             if (cleaned) {
-                run.markCleaned();
-                run.releaseSlot();
+                markCleaned(run);
             }
             return run;
         });
@@ -118,14 +117,17 @@ class ScenarioRuns {
     /** 실행이 만든 것을 모두 지웠다고 적는다. 끝난 줄이면 슬롯도 놓는다. */
     void markCleaned(Long runId) {
         slot.underLock(() -> {
-            runs.findById(runId).ifPresent(run -> {
-                run.markCleaned();
-                if (!run.running()) {
-                    run.releaseSlot();
-                }
-            });
+            runs.findById(runId).ifPresent(ScenarioRuns::markCleaned);
             return null;
         });
+    }
+
+
+    private static void markCleaned(QualityRun run) {
+        run.markCleaned();
+        if (!run.running()) {
+            run.releaseSlot();
+        }
     }
 
 

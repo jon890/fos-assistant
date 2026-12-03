@@ -435,6 +435,7 @@ class ScenarioRunner {
     }
 
     /** 실행 한 번이 단계 사이에 넘기는 값이다. */
+    @RequiredArgsConstructor
     private static final class Context {
         private final CurrentUser evaluation;
         private final Agent primary;
@@ -445,28 +446,15 @@ class ScenarioRunner {
         private List<FollowUpSnapshot> shown = List.of();
         private FollowUpSnapshot pressed;
         private int judgeCalls;
-
-
-        private Context(CurrentUser evaluation, Agent primary, Conversation conversation, ScenarioDefinition definition, Instant runDeadline) {
-            this.evaluation = evaluation;
-            this.primary = primary;
-            this.conversation = conversation;
-            this.definition = definition;
-            this.runDeadline = runDeadline;
-        }
     }
 
     /** 단계 하나가 도는 동안 모으는 값이다. */
+    @RequiredArgsConstructor
     private static final class Attempt {
         private final int rootsBefore;
         private final List<String> observed = new ArrayList<>();
         private ScenarioStepStatus status = ScenarioStepStatus.PASSED;
         private String reason;
-
-
-        private Attempt(int rootsBefore) {
-            this.rootsBefore = rootsBefore;
-        }
 
 
         private void end(ScenarioStepStatus ended, String why) {

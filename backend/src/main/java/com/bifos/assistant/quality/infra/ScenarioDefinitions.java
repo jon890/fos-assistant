@@ -5,14 +5,12 @@ import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -41,14 +39,8 @@ public class ScenarioDefinitions {
     private final Map<String, ScenarioDefinition> definitions;
 
 
-    @Autowired
     public ScenarioDefinitions(ResourceLoader loader) {
-        this(new PathMatchingResourcePatternResolver(loader), LOCATION);
-    }
-
-
-    ScenarioDefinitions(ResourcePatternResolver resolver, String location) {
-        this.definitions = load(resolver, location);
+        this.definitions = load(new PathMatchingResourcePatternResolver(loader), LOCATION);
     }
 
 
@@ -80,7 +72,7 @@ public class ScenarioDefinitions {
         if (byId.isEmpty()) {
             throw new IllegalStateException("no scenarios at " + location);
         }
-        return new LinkedHashMap<>(byId);
+        return byId;
     }
 
 
