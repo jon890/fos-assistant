@@ -13,7 +13,7 @@
   - 플러그인은 `briefing.tool` 로 승인 없는 읽기 도구 하나를 선언할 수 있다. 아침 브리핑을 시작하기 전에 Control Plane 이 그 도구를 실행 밖의 `call` 로 부르고, 돌려받은 줄을 브리핑 답에 꼭 넣는다. 답이 빠뜨리면 덧붙이고, 다른 고를 것이 없어도 그 줄로 답과 푸시를 만든다.
 - **맥락**:
   - 사용자는 가계부를 연결하면 말일 저녁 리뷰를 부탁하지 않아도 받고, 달 중간에 목표의 80% 를 넘으면 아침 브리핑에 한 줄을 늘 받기로 했다(spec DECISION11, DECISION21).
-  - Control Plane 은 플러그인의 서비스 이름과 의미를 모른다([ADR-043](../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md), rule-65). 그래서 가계부 전용 계기 대신 어느 플러그인이든 쓰는 선언이 필요하다. 사용 사례(`use_cases`)를 플러그인 선언에 둔 결정과 같은 방향이다.
+  - Control Plane 은 플러그인의 서비스 이름과 의미를 모른다([ADR-043](../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md), rule-65). 그래서 가계부 전용 계기 대신 어느 플러그인이든 쓰는 선언이 필요하다. 사용 사례(`use_cases`)를 플러그인 선언에 둔 결정과 같은 방향이다.
   - 아침 브리핑은 무엇을 넣을지와 어느 전문 에이전트에게 맡길지를 모델이 고른다([ADR-20261130 / morning-briefing](ADR-20261130-morning-briefing.md)). 지시만으로는 그날 가계부를 읽는다는 보장이 없다.
   - 대시보드의 `call` 은 이미 보관 파일 값으로 플러그인 도구를 한 번 부르는 실행 밖의 길이다. 지금은 확인 도구와 선택지 도구만 받는다.
   - [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 는 「`call` 로 조회 도구를 불러 메일 제목과 요약이 Control Plane 에 온다」 를 기각했다. 바깥 사람이 쓴 글이 실행 밖 경로로 오기 때문이다. 브리핑 줄은 플러그인이 사용자의 데이터로 만든 글만 담고 바깥 글을 옮기지 않는다는 계약으로 그 기각과 갈라선다. 계약은 선언 형식의 원본 [`hermes/connectors/README.md`](../../connectors/README.md) 에 둔다.

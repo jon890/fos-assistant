@@ -123,6 +123,7 @@ public class ConnectorExecutionCurrent {
             require(operation != null
                 && operation.equals(snapshot.operation())
                 && catalog.guard().kind(action.toolName()).equals(snapshot.kind()));
+            snapshot.validateConsents(catalog.guard().consentArgs());
             require(catalog.guard().scopeFields().stream()
                 .allMatch(f -> catalog.publicFieldNames().contains(f.field())));
             snapshot.validateDeclaredScope(
