@@ -63,7 +63,7 @@ export function MessageList({
   room = false,
   onReply,
   renderTasks,
-  looseLogins,
+  looseCards,
   renderLogins,
   tasksVersion = "",
   paging,
@@ -357,7 +357,7 @@ export function MessageList({
                   {renderTasks?.(liveExecutionId)}
                 </AssistantRow>
               ) : null}
-              {looseLogins?.length ? <li>{looseLogins}</li> : null}
+              {looseCards?.some(Boolean) ? <li>{looseCards}</li> : null}
               {turnError ? (
                 <TurnErrorRow
                   message={turnError}

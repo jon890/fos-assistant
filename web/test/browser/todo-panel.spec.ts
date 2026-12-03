@@ -98,7 +98,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("승인과 넘기기가 「할 일」 탭에 함께 보이고, 「내 브라우저」 를 보는 중에 새 승인이 와도 탭을 바꾸지 않는다", async ({
+test("승인은 대화 흐름에, 넘기기는 「할 일」 탭에 보이고, 「내 브라우저」 를 보는 중에 새 승인이 와도 탭을 바꾸지 않는다", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -108,23 +108,18 @@ test("승인과 넘기기가 「할 일」 탭에 함께 보이고, 「내 브�
   const events = await routeEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
 
-  // 처음 열 때 이미 있던 승인과 넘기기는 한 줄 요약만 보인다.
+  // 처음 열 때 이미 있던 승인은 대화 맨 아래에 보이고 패널은 열지 않는다(사용자 2026-12-03).
   const summary = progressLine(page);
+  const inFlow = page.getByTestId("message-scroll").getByTestId("approval-card");
   await expect(summary).toHaveText("확인할 일 2건");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  await expect(page.getByTestId("approval-list")).toHaveCount(0);
+  await expect(inFlow).toHaveCount(1);
 
   await openTodo(page);
   const todo = page.getByTestId("todo-tab-todo");
   await expect(todo.getByTestId("handoff-card")).toHaveCount(1);
-  await expect(todo.getByTestId("approval-card")).toHaveCount(1);
-  // 넘기기가 승인보다 위다.
-  const order = await todo.evaluate((element) =>
-    [...element.querySelectorAll("[data-testid]")]
-      .map((node) => node.getAttribute("data-testid"))
-      .filter((id) => id === "handoff-card" || id === "approval-card"),
-  );
-  expect(order).toEqual(["handoff-card", "approval-card"]);
+  // 패널에는 같은 승인 카드를 다시 그리지 않는다.
+  await expect(todo.getByTestId("approval-card")).toHaveCount(0);
   // 넘기기를 고르기 전에는 「내 브라우저」 탭을 누를 수 없다.
   await expect(page.getByRole("tab", { name: "내 브라우저" })).toBeDisabled();
 
@@ -143,23 +138,25 @@ test("승인과 넘기기가 「할 일」 탭에 함께 보이고, 「내 브�
   await expect(todo).toHaveCount(0);
 
   await page.getByRole("tab", { name: "맡긴 일" }).click();
-  await expect(todo.getByTestId("approval-card")).toHaveCount(2);
+  await expect(inFlow).toHaveCount(2);
 
   // 보던 넘기기는 기억해 「내 브라우저」 탭으로 돌아간다.
   await page.getByRole("tab", { name: "내 브라우저" }).click();
   await expect(page.getByTestId("handoff-panel")).toBeVisible();
 });
 
-test("승인 알림으로 들어오면 「할 일」 탭을 열고 주소에서 표시를 지운다", async ({
+test("이 대화의 승인 알림으로 들어오면 패널을 열지 않고 대화의 승인 카드를 보이며 주소에서 표시를 지운다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
   await routeTodo(page, conversationId, { handoffs: [], actions: [action(0)] });
   await page.goto(`/chat/${conversationId}?todo=open`);
 
-  await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
-  await expect(page.getByTestId("approval-card")).toContainText("메모 쓰기");
+  await expect(
+    page.getByTestId("message-scroll").getByTestId("approval-card"),
+  ).toContainText("메모 쓰기");
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
 test("기다리는 일이 없는 대화에 승인 알림으로 들어오면 대화만 연다", async ({
@@ -204,7 +201,7 @@ async function holdApprovals(
   };
 }
 
-test("승인을 보내는 중에 패널을 닫았다 다시 열어도 같은 줄을 다시 보낼 수 없고 끝나면 카드가 사라진다", async ({
+test("승인을 보내는 중에 패널을 열었다 닫아도 같은 줄을 다시 보낼 수 없고 끝나면 카드가 사라진다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -212,16 +209,15 @@ test("승인을 보내는 중에 패널을 닫았다 다시 열어도 같은 줄
   await routeTodo(page, conversationId, state);
   const approvals = await holdApprovals(page, state);
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
 
   const first = page
     .getByTestId("approval-card")
     .filter({ hasText: "메모 쓰기" });
   await first.getByTestId("approval-approve").click();
   await expect.poll(() => approvals.posts.length).toBe(1);
-  await page.getByRole("button", { name: "옆 패널 닫기" }).click();
   await openTodo(page);
-  // 카드가 다시 만들어져도 보내는 중인 줄의 단추는 막혀 있다.
+  await page.getByRole("button", { name: "옆 패널 닫기" }).click();
+  // 패널을 오가도 보내는 중인 줄의 단추는 막혀 있다.
   await expect(first.getByTestId("approval-approve")).toBeDisabled();
 
   await approvals.release();
@@ -230,7 +226,7 @@ test("승인을 보내는 중에 패널을 닫았다 다시 열어도 같은 줄
   expect(approvals.posts).toEqual([action(0).actionId]);
 });
 
-test("「모두 승인」 중에 패널을 닫아도 끝까지 보내고, 다시 열면 펼친 묶음과 남은 결과가 그대로다", async ({
+test("「모두 승인」 중에 패널을 열었다 닫아도 끝까지 보내고, 펼친 묶음과 남은 결과가 그대로다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -241,25 +237,24 @@ test("「모두 승인」 중에 패널을 닫아도 끝까지 보내고, 다시
   await routeTodo(page, conversationId, state);
   const approvals = await holdApprovals(page, state);
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
   const group = page.getByTestId("approval-group");
   await group.getByTestId("approval-group-toggle").click();
   await group.getByTestId("approval-approve-all").click();
   await expect.poll(() => approvals.posts.length).toBe(1);
 
+  await openTodo(page);
   await page.getByRole("button", { name: "옆 패널 닫기" }).click();
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await approvals.release();
   await approvals.release();
   await expect.poll(() => approvals.posts.length).toBe(3);
-  await openTodo(page);
-  // 패널이 닫힌 동안에도 차례로 보냈고, 남은 한 건은 막힌 채 보인다.
+  // 패널을 오가는 동안에도 차례로 보냈고, 남은 한 건은 막힌 채 보인다.
   await expect(page.getByTestId("approval-card")).toHaveCount(1);
   await expect(
     page.getByTestId("approval-card").getByTestId("approval-approve"),
   ).toBeDisabled();
   await approvals.release();
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  await expect(page.getByTestId("approval-card")).toHaveCount(0);
   expect(approvals.posts).toEqual([0, 1, 2].map((i) => sameTool(i).actionId));
 });
 
@@ -315,24 +310,25 @@ test("「할 일」 탭을 보는 중에 기억한 넘기기가 닫히면 패널
 }) => {
   await fakeScreen(page);
   const conversationId = await createConversation(page);
-  const state = { handoffs: [HANDOFF] as unknown[], actions: [action(0)] };
+  const other = { ...HANDOFF, handoffId: "0190f5b4-0000-7000-8000-0000000000dd" };
+  const state = { handoffs: [HANDOFF, other] as unknown[], actions: [] };
   await routeTodo(page, conversationId, state);
   const events = await routeEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
   await openTodo(page);
   await page
     .getByTestId("handoff-card")
+    .first()
     .getByRole("button", { name: "내 브라우저 열기" })
     .click();
   await page.getByRole("tab", { name: "맡긴 일" }).click();
   await expect(page.getByRole("tab", { name: "내 브라우저" })).toBeEnabled();
 
-  state.handoffs = [];
+  state.handoffs = [other];
   await events.bump();
-  await expect(page.getByTestId("handoff-card")).toHaveCount(0, {
+  await expect(page.getByTestId("handoff-card")).toHaveCount(1, {
     timeout: 15_000,
   });
   await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
-  await expect(page.getByTestId("approval-card")).toHaveCount(1);
   await expect(page.getByRole("tab", { name: "내 브라우저" })).toBeDisabled();
 });

@@ -31,12 +31,13 @@ import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
 
 /**
- * 맡긴 일 카드와, 어느 맡긴 일에도 딸리지 않은 묻는 카드, 화면 넘기기, 승인을 옆 패널의 「맡긴 일」 탭에 모으고 위 막대 한 줄
+ * 맡긴 일 카드와, 어느 맡긴 일에도 딸리지 않은 묻는 카드, 화면 넘기기를 옆 패널의 「할 일」 탭에 모으고 위 막대 한 줄
  * (`progress`)과 「할 일」 단추(`entry`)를 만든다(single-chat-ui spec REQ6, design 「위 막대 한 줄」). 맡긴 일 카드는 그 일을 맡긴 답 아래에도 그린다(`tasksFor`). 동작은
  * `docs/features/chat/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 과 `docs/features/browser/user-browser/design.md` 의
  * 「PR3 할 일 탭」 이 갖는다.
  *
- * <p>새 승인 줄이 보이거나 주소의 `todo=open`(승인 알림 진입)이 오면 「할 일」 탭을 연다. 「할 일」 탭을 보는 중에
+ * <p>승인 카드는 패널이 아니라 대화 흐름에 그린다(사용자 2026-12-03). 맡긴 일 카드 안, 그 줄을 띄운 답 아래, 아니면 대화 맨 아래다. 패널에는 지난 저장만 남는다.
+ * <p>주소의 `todo=open`(승인 알림 진입)은 다른 대화에서 기다리는 것이 있을 때만 「할 일」 탭을 연다. 「할 일」 탭을 보는 중에
  * 카드가 모두 사라지면 패널을 닫는다. 넘기기와 「내 브라우저」 탭은 `useConversationHandoffs` 가 갖는다.
  */
 export function useConversationTodo({
@@ -130,6 +131,7 @@ export function useConversationTodo({
     conversationId,
     refreshKey,
     attached: attachedApprovals,
+    shownAnswers,
   });
   const handoffs = useConversationHandoffs({
     conversationId,
@@ -180,7 +182,7 @@ export function useConversationTodo({
   });
   const hasContent =
     activeTasks.length > 0 ||
-    approvals.view !== null ||
+    approvals.history !== null ||
     handoffs.count > 0 ||
     tasks.elsewhere.length > 0 ||
     followUps.panelCount > 0 ||
@@ -213,6 +215,8 @@ export function useConversationTodo({
     // 승인과 넘기기 알림은 보관함 대화의 것일 수 있다. 그것은 맡긴 일 응답의 `elsewhere` 로 오므로 그것까지 읽은 뒤 진입을 처리한다.
     ready: approvals.ready && tasks.ready,
     hasContent,
+    // 이 대화의 승인은 대화 흐름에 보이므로 알림 진입은 다른 대화에서 기다리는 것이 있을 때만 패널을 연다.
+    entryContent: tasks.elsewhere.length > 0,
     openTodo,
     setPanelTarget,
   });
@@ -239,7 +243,7 @@ export function useConversationTodo({
         />
       ))}
       {handoffs.cards}
-      {approvals.view}
+      {approvals.history}
       <ElsewhereSection
         lines={tasks.elsewhere}
         refreshKey={refreshKey}
@@ -260,9 +264,17 @@ export function useConversationTodo({
       (card) => card.answerExecutionId === executionId,
     );
     const followUpCards = followUps.forAnswer(executionId);
-    if (mine.length === 0 && followUpCards.length === 0) return null;
+    const answerApprovals = approvals.renderForAnswer(executionId);
+    if (
+      mine.length === 0 &&
+      followUpCards.length === 0 &&
+      answerApprovals === null
+    )
+      return null;
 
     return [
+      // 맡긴 일 카드에 붙지 않은 그 답의 승인 카드다. 답 바로 아래, 맡긴 일 카드보다 먼저 그린다.
+      answerApprovals,
       ...mine.map((card) => (
         <TaskCardView
           key={card.taskId}
@@ -281,7 +293,12 @@ export function useConversationTodo({
       data-testid="task-progress"
       onClick={() => {
         const card = activeTasks.find((row) => row.taskId === line.card);
-        if (card) goTo(card);
+        if (card) return goTo(card);
+        // 승인 카드는 대화 흐름에 있다. 있으면 맨 위의 것으로 가고, 없으면 패널을 연다.
+        const inFlow = document.querySelector<HTMLElement>(
+          '[data-testid="message-scroll"] [data-approvals-in-flow]',
+        );
+        if (inFlow) inFlow.scrollIntoView({ block: "nearest" });
         else openTodo();
       }}
       className="block max-w-full truncate rounded-sm text-left text-xs text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
@@ -318,8 +335,9 @@ export function useConversationTodo({
         browserCards.cardFor(executionId),
         ...handoffs.loginCardsFor(executionId),
       ],
-      looseLogins: handoffs.looseLogins,
-      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${browserCards.version}`,
+      // 답에 붙지 않은 로그인 카드와 승인 카드는 대화 맨 아래에 그린다.
+      looseCards: [...handoffs.looseLogins, approvals.view],
+      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${browserCards.version}|${approvals.version}`,
     },
     progress,
     entry,
