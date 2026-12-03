@@ -1638,7 +1638,7 @@ test.describe("360px 의 승인 단추 묶음", () => {
     await expectTwinButtons(card.getByTestId("approval-reject"), card.getByTestId("approval-approve"));
   });
 
-  test("글을 정하지 않은 동작은 그만두기와 승인이고 계속 허용과 묻지 않기가 아래에 남는다", async ({
+  test("일반 승인 카드에는 그만두기와 승인만 같은 크기로 보인다", async ({
     page,
   }) => {
     await openWith(page, "일반 단추 검사", action({ conversationGrantAllowed: true }));
@@ -1648,12 +1648,8 @@ test.describe("360px 의 승인 단추 묶음", () => {
     await expect(reject).toHaveText("그만두기");
     await expect(approve).toHaveText("승인");
     await expectTwinButtons(reject, approve);
-    const approveBox = (await approve.boundingBox())!;
-    for (const id of ["approval-conversation-grant", "approval-grant"]) {
-      const box = (await card.getByTestId(id).boundingBox())!;
-      expect(box.y, id).toBeGreaterThan(approveBox.y + approveBox.height - 1);
-      expect(box.height, id).toBeGreaterThanOrEqual(44);
-    }
+    await expect(card.getByTestId("approval-conversation-grant")).toHaveCount(0);
+    await expect(card.getByTestId("approval-grant")).toHaveCount(0);
   });
 
   test("승인할 수 없는 줄은 그만두기 하나가 단추 줄의 폭을 채운다", async ({ page }) => {

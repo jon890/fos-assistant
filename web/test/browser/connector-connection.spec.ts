@@ -748,7 +748,7 @@ test("확인할 값이 없어 연결 확인이 거절되면 연결을 다시 읽
   await expect(page.getByText("raw upstream")).toHaveCount(0);
 });
 
-test("허락한 동작이 없으면 그 제목을 보이지 않는다", async ({ page }) => {
+test("연결 상세에서 허락 목록을 불러오거나 표시하지 않는다", async ({ page }) => {
   await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
     route.fulfill({ json: ready }),
   );
@@ -759,7 +759,7 @@ test("허락한 동작이 없으면 그 제목을 보이지 않는다", async ({
   });
   await page.goto(`/connections/${DEMO_ID}`);
   await expect(page.getByTestId("connector-tool")).toHaveCount(3);
-  await expect.poll(() => read).toBe(true);
+  expect(read).toBe(false);
   await expect(page.getByText("묻지 않고 실행하는 동작")).toHaveCount(0);
 });
 
