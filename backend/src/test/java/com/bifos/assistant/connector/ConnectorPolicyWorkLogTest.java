@@ -232,6 +232,22 @@ class ConnectorPolicyWorkLogTest {
 
 
     @Test
+    @DisplayName("실행하는 동안 기동 정리가 승인 줄을 끝내면 작업 기록도 결과 모름으로 채우고 늦게 온 결과는 덮지 않는다")
+    void interruptedApprovalSettlesLog() {
+        UUID actionId = ask("call_" + UUID.randomUUID(), WRITE).actionId();
+        when(connector.execute(anyString(), anyString(), anyString(), anyString())).thenAnswer(call -> {
+            service.markInterrupted(Instant.now());
+            return CallResult.success(JSON.readTree("{\"saved\":true}"));
+        });
+
+        service.approve(me, actionId, null, false);
+
+        assertThat(actions.findByPublicId(actionId).orElseThrow().status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(rows()).singleElement().satisfies(row -> assertThat(row.get("result")).isEqualTo("UNKNOWN"));
+    }
+
+
+    @Test
     @DisplayName("밖으로 보내는 도구는 보내기 종류로 남는다")
     void outboundToolIsSend() {
         service.approve(me, ask("call_" + UUID.randomUUID(), MAIL).actionId(), null, false);
