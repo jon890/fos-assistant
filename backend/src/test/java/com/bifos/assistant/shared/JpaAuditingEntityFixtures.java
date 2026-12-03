@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.crypto.domain.entity.ServerSecret;
 import com.bifos.assistant.crypto.domain.entity.UserDataKey;
 import com.bifos.assistant.mcp.domain.AgentToken;
@@ -108,6 +109,8 @@ final class JpaAuditingEntityFixtures {
             execution.id(), execution.id(), "root", unique, new byte[32], unique));
         add(entityManager, rows, new ContentDraftSnapshot(UUID.randomUUID(), 1L, user.id(), conversation.id(), execution.id(), agent.id(),
             connection.id(), binding.id(), BUSINESS, BUSINESS, "f".repeat(64), 1, "audit", "f".repeat(64), "f".repeat(64), "f".repeat(64), BUSINESS.plusSeconds(60)));
+        add(entityManager, rows, ProductOffer.open(user.id(), conversation.id(), execution.id(), "audit", binding.id(), unique,
+            BUSINESS.plusSeconds(1800)));
         add(entityManager, rows, MemoryCapture.of(memory.id(), user.id(), conversation.id(), execution.id(), MemoryCaptureKind.CREATED, 1, null, false));
         Task task = Task.check(user.id(), agent.id(), "예약");
         task.reschedule(TriggerType.ONCE, null, BUSINESS.plusSeconds(60), BUSINESS.plusSeconds(60));

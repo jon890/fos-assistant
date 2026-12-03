@@ -5,6 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 
@@ -42,6 +45,10 @@ import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import java.util.Map;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
@@ -79,6 +86,12 @@ class BriefingRunTest extends EventWatchTestSupport {
 
     @Autowired
     NotificationRepository notifications;
+
+    @Autowired
+    ConnectorSecretStore secretStore;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @Autowired
     BriefingSchedules briefings;
@@ -153,7 +166,8 @@ class BriefingRunTest extends EventWatchTestSupport {
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul)", agent.code())
             .doesNotContain(primary.code() + ",");
-        assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트").doesNotContain("<fos-check-result>");
+        assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트", "정리된 결과 블록(<result>) 하나에", "# 정리된 결과")
+            .doesNotContain("<fos-check-result>");
         ProactiveCheck check = checks.findById(finished.proactiveCheckId()).orElseThrow();
         assertThat(check.trigger()).isEqualTo(CheckTrigger.BRIEFING);
         assertThat(check.conversationId()).isEqualTo(room.id());
@@ -207,7 +221,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         TaskRun finished = fire(SEVEN);
 
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        verify(connector).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
+        verify(connector).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull());
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).contains("어제: 2026-11-02", "<external-data>\n플러그인 브리핑 줄",
             "기본 비서가 직접 읽는다", "[참고] 기준 날짜", "플러그인 브리핑 안내", "새 소식을 읽는다.", "code: 없음");
@@ -229,13 +243,13 @@ class BriefingRunTest extends EventWatchTestSupport {
         TaskRun skipped = fire(SEVEN);
 
         assertThat(skipped.reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
-        verify(connector, never()).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
+        verify(connector, never()).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull());
         briefings.updateConnector(user.id(), CONNECTOR, true);
         answerWith(BRIEFING);
         TaskRun finished = fire(SEVEN.plusSeconds(86_400));
 
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        verify(connector).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
+        verify(connector).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull());
         assertThat(checks.findById(finished.proactiveCheckId()).orElseThrow().delegateAgentIds()).containsExactly(agent.id());
         assertThat(messages.findByConversationIdOrderByIdAsc(rooms.find(user.id()).orElseThrow().id()))
             .filteredOn(message -> message.role() == MessageRole.ASSISTANT)
@@ -249,7 +263,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         lineTool("{\"lines\":[]}");
         ConnectorConnection second = ConnectorConnection.pending(user.id(), SECOND, SEVEN);
         second.ready(SEVEN);
-        connections.save(second);
+        seal(connections.save(second));
         ConnectorBinding secondBinding = ConnectorBinding.pending(primary, second, "agenda", SEVEN);
         secondBinding.installed(false, SEVEN);
         secondBinding.ready(SEVEN);
@@ -262,7 +276,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         var catalog = new ArrayList<>(connector.readCatalog());
         catalog.add(secondManifest);
         when(connector.readCatalog()).thenReturn(catalog);
-        when(connector.callWithVault(SECOND, "agenda_lines", second.vault(), null))
+        when(connector.call(eq(SECOND), eq("agenda_lines"), anyMap(), isNull(), isNull()))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree("{\"lines\":[\"오늘 10시 회의\"]}")));
         answerWith(BRIEFING);
         briefings.updateConnector(user.id(), CONNECTOR, false);
@@ -327,6 +341,12 @@ class BriefingRunTest extends EventWatchTestSupport {
     }
 
 
+    /** 실행 밖 호출은 암호문 칸의 값만 쓴다. 칸이 없는 플러그인이라 빈 값을 감싼다. */
+    private void seal(ConnectorConnection connection) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> secretStore.seal(connection, Map.of()));
+    }
+
+
     private ConnectorConnection lineTool(String output) {
         var manifest = new ConnectorManifest(CONNECTOR, "메모", "", List.of(), LIST_TOOL, "notes", 2,
             List.of(new ConnectorTool(LIST_TOOL, "READ", "none", null, null),
@@ -336,7 +356,8 @@ class BriefingRunTest extends EventWatchTestSupport {
             new ConnectorManifest.Briefing("briefing_lines", "새 소식을 읽는다."));
         when(connector.readCatalog()).thenReturn(List.of(manifest));
         ConnectorConnection connection = connections.findByUserIdAndConnectorId(user.id(), CONNECTOR).orElseThrow();
-        when(connector.callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null))
+        seal(connection);
+        when(connector.call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull()))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree(output)));
         return connection;
     }
@@ -422,7 +443,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         try {
             starter.startQueued(SEVEN);
             assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.QUEUED);
-            verify(connector, never()).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
+            verify(connector, never()).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull());
         } finally {
             turns.close(busy);
         }
@@ -432,7 +453,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         starter.startQueued(SEVEN.plusSeconds(31));
 
         assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        verify(connector).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
+        verify(connector).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull());
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).extracting(ChatMessage::content).contains(BRIEFING);
     }
 

@@ -126,7 +126,7 @@ export function markdownComponents(density: MarkdownDensity): Components {
     table: ({ children: tableChildren, ...props }) => (
       <div
         className={cn(
-          "max-w-full overflow-x-auto rounded-md border border-border",
+          "max-w-full overflow-x-auto rounded-lg border border-border bg-card",
           size.table,
         )}
       >

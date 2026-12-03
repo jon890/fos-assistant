@@ -4,7 +4,7 @@ import { AgentBadge, useAnswerAgent } from "@/components/agent/agent-badge";
 import { Button } from "@/components/ui/button";
 import { ResultArrivalLines } from "./delegation-lines";
 import Link from "next/link";
-import { Markdown } from "./markdown";
+import { AnswerBody } from "./answer-body";
 import type { Turn } from "./message-types";
 import { notificationHref } from "@/lib/notification";
 import { ROOM_SUMMARY_TITLE, roomSummaryOf, roomTransferOf } from "@/lib/room";
@@ -14,7 +14,7 @@ import { ROOM_SUMMARY_TITLE, roomSummaryOf, roomTransferOf } from "@/lib/room";
  *
  * <p>위임 결과 알림 줄은 저장된 글 대신 결과마다 맡은 에이전트의 이름표 줄을 그린다. 결과 전달이 끝나지 않은 묶음의 마지막 알림
  * 줄에는 상태와 「결과 다시 전달」 을 둔다. 대화방의 요약 줄은 첫 줄만 보이고 요약은 펼쳐 본다.
- * 기본 대화의 옮긴 줄은 첫 줄과 「펼쳐 보기」 로 그리고 답 전문은 답과 같은 Markdown 으로 그린다. 답장으로 집을 수 있다.
+ * 기본 대화의 옮긴 줄은 첫 줄과 「펼쳐 보기」 로 그리고 답 전문은 답과 같은 `AnswerBody` 로 그려 선택 카드와 결과 카드가 원문 태그로 보이지 않게 한다. 답할 수는 없다. 답장으로 집을 수 있다.
  * 알림 줄은 그 알림의 갈 곳으로 가는 링크를 붙인다(single-chat-ui 설계 「사람이 없을 때 생긴 결과의 자리」).
  * Hermes 내장 위임 결과 줄(`nativeResult`)은 대화 에이전트의 이름표를 앞에 붙이고 저장된 글을 그대로 쓴다.
  */
@@ -70,7 +70,11 @@ export function SystemMessage({
             {transfer.title} · 펼쳐 보기
           </summary>
           <div className="mt-2 text-sm text-foreground">
-            <Markdown density="compact">{transfer.body}</Markdown>
+            <AnswerBody
+              content={transfer.body}
+              streaming={false}
+              density="compact"
+            />
           </div>
           {onReply ? (
             <div className="mt-1 flex justify-end">

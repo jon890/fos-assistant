@@ -486,6 +486,7 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 설치는 일반 에이전트의 profile 에 연결을 붙이는 **바인딩 설치** 하나다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 `PUT /api/connectors` 는 `enabled: true` 일 때 `bind: {vault}` 를 반드시 받고, 없거나 모양이 맞지 않으면 400 이다. `enabled: false` 는 `bind` 없이 그 바인딩을 뗀다.
 
+- 원격 플러그인의 `bind.relay_url` 은 그 바인딩의 Control Plane 중계 주소다. plugin 은 값 사본 없이 그 주소를 가리키는 헤더 없는 정의를 쓴다. 중계가 원격 서버에 붙을 주소와 헤더 틀은 카탈로그의 `remote` 로 받는다. 모양과 옮기기의 purge 본문은 plugin README 와 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR3 원격 중계" 가 갖는다
 - `bind.cycle` 은 `"off"` 만 받는다. 답의 `cycle_available`, `cycle_off` 가 없는 옛 응답은 거짓으로 읽는다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)). 뜻은 위 「껐다 켜기」 와 plugin README 가 갖는다
 - `call` 은 `options.tool` 과 `verify.tool` 만 받고 디스크에 쓰지 않는다. 칸 값은 본문의 `values` 나 보관 파일 가운데 정확히 하나에서 온다
 - `call` 과 `tools` 의 시간 제한과 동시 한도는 `CONNECTOR_CALL_TIMEOUT_SECONDS`, `CONNECTOR_CALL_LIMIT` 이다. 넘거나 차 있으면 기다리지 않고 `unavailable` 이다
@@ -560,9 +561,9 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 모양, 실행기가 값을 받는 길, 배포 때 옮기기는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 가 갖는다.
 
 - **로컬 플러그인**: 바인딩 설치에 값 대신 값 받기 주소(`bind.values_url`)를 보내 값 없는 중계 정의로 붙인다. 실행기는 도구 호출의 일회용 값 표식으로 `POST /internal/connector-values` 에서 값을 받는다. 값을 바꿔도 정의가 그대로라 재설치와 재시작 대기가 없다
-- **원격 플러그인**: 설치 본문에 값(`bind.values`)을 넣고 대시보드가 `.env` 사본을 쓴다. Control Plane 중계로 바꿀 때까지의 예외다
+- **원격 플러그인**: 칸 있는 원격 플러그인은 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`, `/internal/connector-relay/r<바인딩 번호>.<서명>`)로 붙여 사본이 없다. 중계는 도구 호출의 값 표식을 값 받기와 같이 확인한 뒤에만 헤더 값을 넣는다. 등록과 연결 확인이 원격 서버의 `initialize` 와 `tools/list` 결과를 `relay_tools` 에 둔다. 마지막 목록이 없는 옛 원격 연결과 칸 없는 원격 플러그인은 지금처럼 설치 본문에 값(`bind.values`)을 넣는다
 - **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다
-- **옛 대시보드**: 카탈로그가 `transport` 를 내지 않으면 원격 여부를 몰라 암호문 없이 지금처럼 보관 파일에만 쓰고 `bind.vault` 로 설치하며, 옮기기를 건너뛴다
+- **옛 대시보드**: 카탈로그가 `transport` 를 내지 않아도 등록은 암호문 칸에 쓴다. 바인딩은 원격 여부를 몰라 `bind.vault` 로 설치하고 옮기기를 건너뛴다. 암호문이 없는 연결은 보관 파일로 확인하거나 실행 밖에서 부르지 않는다
 
 보관 파일은 배포 뒤 옮기기가 지울 때까지 남는 옛 원본이다. 경로와 형식, `PUT`, `DELETE` 경로의 검사는 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "플러그인" 이, 암호화는 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md) 가 갖는다.
 옮기기 전에 다시 등록한 연결은 값이 바로 암호문 칸에서 나가고, 남은 보관 파일과 사본은 다음 옮기기 주기가 지운다.
