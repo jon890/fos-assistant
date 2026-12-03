@@ -244,10 +244,9 @@ def _put(profile: str, declaration: dict, value: str, revision: str):
 
 
 def _delete(profile: str, declaration: dict):
-    home, rejected = _home(profile)
-    if rejected is not None:
-        return rejected
+    home, _ = _home(profile)
     if home is None:
+        # 없는 profile 과 관리 표식이 없는 profile 에는 쓰기가 쓴 적이 없다. 지울 것이 없으므로 성공으로 답한다.
         return _answer(False)
     changed = False
     marker = _revision_marker(home, declaration)

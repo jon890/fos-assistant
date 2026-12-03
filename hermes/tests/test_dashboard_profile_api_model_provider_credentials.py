@@ -98,6 +98,10 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
     def test_rejects_unmanaged_profile_and_bad_bodies(self):
         self.make_profile("bob")
         self.assertEqual(self.put(profile="bob").status_code, 401)
+        (self.root / "bob" / ".env").write_text("CLAUDE_CODE_OAUTH_TOKEN=operator\n", encoding="utf-8")
+        self.assertEqual(self.delete(profile="bob").body["changed"], False)
+        self.assertEqual((self.root / "bob" / ".env").read_text(encoding="utf-8"), "CLAUDE_CODE_OAUTH_TOKEN=operator\n")
+        (self.root / "bob" / ".env").unlink()
         self.assertEqual(self.put(profile="default").status_code, 400)
         self.assertEqual(self.put(value="not-a-token").status_code, 400)
         self.assertEqual(self.put(value=TOKEN + "\nOTHER=1").status_code, 400)
