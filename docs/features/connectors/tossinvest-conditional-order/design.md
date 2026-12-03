@@ -43,7 +43,7 @@
 
 | 자리 | 책임 | PR |
 | --- | --- | --- |
-| `hermes/connectors/tossinvest/` | 준비, 본문, 송신, 결과 판정. 조건주문 도구 등록, 승인 카드의 표시 블록, 거절 code 와 설명을 담은 오류, 동의 칸, 만료일 기본값 | PR3a, PR3b, PR4 |
+| `connectors/tossinvest/` | 준비, 본문, 송신, 결과 판정. 조건주문 도구 등록, 승인 카드의 표시 블록, 거절 code 와 설명을 담은 오류, 동의 칸, 만료일 기본값 | PR3a, PR3b, PR4 |
 | 대시보드 plugin `dashboard-profile-api` | manifest 의 보호 선언과 오류 선언 검증, 준비 결과의 summary 검증(`connector_guard_validation.py`, `connector_conditional_validation.py`), 실행 실패 답에 외부 글 칸을 옮기기 | PR3a, PR3b, PR4 |
 | Control Plane `connector.financial` | 관문(`ConnectorFinancialGate`), 보호 선언 읽기(`ConnectorExecutionGuard`), snapshot 검증(`ConnectorOrderSnapshot`, `ConnectorConditionalSnapshot`), claim | PR3a, PR3b, PR4 |
 | Control Plane `connector.approval` | 금융 준비 가로채기(`ConnectorFinancialIntake`), 표시 블록을 여는 카드 요약(`ConnectorFinancialSummaries`), 승인 갈래(`ConnectorActionService`), 결과 turn 입력(`ConnectorActionResultSource`) | PR2, PR3a, PR3b, PR4 |
@@ -294,7 +294,7 @@ ADR 은 그 결정을 지키는 코드와 한 PR 에 넣는다. 이 설계 PR �
 | [플러그인 도구 정책](../connector-policy/README.md) 의 `ConnectorFinancialGate` 문단 | 한 건과 하루 상한, 시장가 수량 주문과 일반 정정의 금액 거절, 조건주문 금액 규칙(사용자 결정 2026-11-12)을 거둔다. key 파일과 허용 목록만 남는다. 금융 줄 본문을 하루 상한 때문에 늦게 지우던 보존 규칙도 기술 설계가 다시 정한다. 「첫 개방은 `create_order` 와 `cancel_order` 뿐이다」 점검 줄을 고친다 | 사용자 2026-12-01(DECISION10, DECISION14) |
 | [토스증권 플러그인](../tossinvest-connector/README.md) | 머리의 「정정과 조건주문은 하지 않는다」, 「매매 개방 조건」 표의 주문 상한 행, 「주문 상한」 절 전체, 「첫 실제 호출 절차」 의 상한 단계, 「되돌리기」 의 상한 0, 「조건주문 조회」 의 「생성·수정·취소는 지원하지 않는다」 를 고친다. 「일회 실행과 HTTP 예산」 에서 409 처리 중을 `UNKNOWN` 으로 묶은 문장을, 조건주문 취소와 정정의 409 `already-processing` 은 `FAILED` 라고 고친다 | 사용자 2026-12-01(DECISION4, DECISION10), 작성자(DECISION30) |
 | [`prd.md`](../../../prd.md) 의 「토스증권 REST 확장」 | 「고액 확인은 서버가 계산한 금액을 사용자가 명시적으로 확인할 때만 허용한다」 를 토스가 요구하는 동의를 사용자 확인으로 따른다는 뜻으로 고친다. 「조건주문 쓰기는 아직 열지 않았다」 를 고친다 | 사용자 2026-12-01(DECISION12) |
-| [`mcp.md`](../../platform/mcp/README.md) 의 `order_limit_read`, `order_limit_change` 행, `backend/docs/data-schema.md` 의 「주문 상한 컬럼」 과 상한 변경 컬럼, 토스 플러그인 스킬 `hermes/connectors/tossinvest/skills/tossinvest/SKILL.md` 의 「주문 상한」 절, `hermes/plugins/fos-ctx/README.md` 의 상한 도구 서술 | 기술 설계가 정한 지우는 범위대로 고친다 | 사용자 2026-12-01(DECISION10), 작성자(DECISION11) |
+| [`mcp.md`](../../platform/mcp/README.md) 의 `order_limit_read`, `order_limit_change` 행, `backend/docs/data-schema.md` 의 「주문 상한 컬럼」 과 상한 변경 컬럼, 토스 플러그인 스킬 `connectors/tossinvest/skills/tossinvest/SKILL.md` 의 「주문 상한」 절, `hermes/plugins/fos-ctx/README.md` 의 상한 도구 서술 | 기술 설계가 정한 지우는 범위대로 고친다 | 사용자 2026-12-01(DECISION10), 작성자(DECISION11) |
 
 ## 결정
 

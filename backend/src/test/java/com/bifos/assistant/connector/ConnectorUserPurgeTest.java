@@ -81,7 +81,7 @@ class ConnectorUserPurgeTest {
         Instant now = Instant.parse("2026-11-02T00:00:00Z");
         connection = connections.saveAndFlush(ConnectorConnection.pending(owner.id(), CONNECTOR, now));
         binding = bindings.saveAndFlush(ConnectorBinding.pending(agent, connection, CONNECTOR, now));
-        when(connector.unbindConnector(anyString(), anyString())).thenReturn(new InstallResult(false, false));
+        when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.deleteVault(anyString())).thenReturn(true);
     }
 
@@ -95,21 +95,21 @@ class ConnectorUserPurgeTest {
 
         assertThat(bindings.findById(binding.id())).as("되돌려진 트랜잭션의 바인딩 행은 남는다").isPresent();
         assertThat(connections.findById(connection.id())).isPresent();
-        verify(connector, times(1)).unbindConnector(anyString(), anyString());
+        verify(connector, times(1)).unbindConnector(anyString(), anyString(), anyString());
 
         reset(connector);
-        when(connector.unbindConnector(anyString(), anyString())).thenReturn(new InstallResult(false, false));
+        when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.deleteVault(anyString())).thenReturn(false);
         assertThat(purge()).isEqualTo(1);
 
         assertThat(bindings.findById(binding.id())).isEmpty();
         assertThat(connections.findById(connection.id())).isEmpty();
-        verify(connector).unbindConnector(anyString(), anyString());
+        verify(connector).unbindConnector(anyString(), anyString(), anyString());
         verify(connector).deleteVault(connection.vault());
 
         reset(connector);
         assertThat(purge()).as("지울 것이 없으면 Hermes 를 부르지 않는다").isZero();
-        verify(connector, never()).unbindConnector(anyString(), anyString());
+        verify(connector, never()).unbindConnector(anyString(), anyString(), anyString());
         verify(connector, never()).deleteVault(anyString());
     }
 

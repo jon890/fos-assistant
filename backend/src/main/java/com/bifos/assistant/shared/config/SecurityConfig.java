@@ -63,6 +63,9 @@ public class SecurityConfig {
                 // 운영 정기 작업의 재시작 조회는 controller 에서 서비스 Bearer 만 인증한다.
                 .requestMatchers(HttpMethod.GET, "/internal/ops/connector-restart")
                 .permitAll()
+                // 실행기가 부르는 연결 값 받기다. 본문의 일회용 값 표식이 인증이고 ConnectorCredentials 가 확인한다.
+                .requestMatchers(HttpMethod.POST, "/internal/connector-values")
+                .permitAll()
                 // 원고 저장 worker 의 범위 ticket 은 authorize controller 가 직접 인증한다.
                 .requestMatchers(HttpMethod.POST, "/internal/content-draft-jobs/authorize")
                 .permitAll()

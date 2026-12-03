@@ -49,11 +49,30 @@ export function tierModelLine(
     : `${tier.model} · ${tier.reasoningEffort}`;
 }
 
+/**
+ * 입력창에서 고르는 범주 하나다. `id` 가 null 이면 공용 범주다.
+ * `available` 이 거짓이면 대화가 고른 범주를 토큰이 없어 쓸 수 없다. 고른 상태로만 보이고 다시 고를 수 없다.
+ * `defaultTier` 는 단계가 빈 대화가 이 범주에서 도는 단계다.
+ */
+export type ModelCategory = {
+  id: string | null;
+  name: string | null;
+  nameSource: string | null;
+  kind: "SHARED" | "PERSONAL";
+  available: boolean;
+  defaultTier: ModelTierCode | null;
+  tiers: ModelTier[];
+};
+
 export type ModelTiers = {
   tiers: ModelTier[];
   userDefaultTier: ModelTierCode | null;
   groupDefaultTier: ModelTierCode | null;
   admin: boolean;
+  /** 그 대화에서 고를 수 있는 범주. 공용 범주가 맨 앞이다. 옛 응답에는 없어 빈 목록으로 읽는다 */
+  categories: ModelCategory[];
+  /** 그 대화가 지금 도는 범주. null 이면 공용 범주다 */
+  selectedCategory: string | null;
 };
 
 type RequestResult<T> = { ok: true; data: T } | { ok: false; message: string };
@@ -75,12 +94,22 @@ async function request<T>(
 
 export async function getModelTiers(
   agentCode: string,
+  conversationId: string | null = null,
 ): Promise<RequestResult<ModelTiers>> {
+  const query = new URLSearchParams({ agentCode });
+  if (conversationId !== null) query.set("conversationId", conversationId);
   const result = await request<ModelTiers>(
-    `/api/chat/model-tiers?agentCode=${encodeURIComponent(agentCode)}`,
+    `/api/chat/model-tiers?${query.toString()}`,
   );
   return result.ok && result.data !== null
-    ? { ok: true, data: result.data }
+    ? {
+        ok: true,
+        data: {
+          ...result.data,
+          categories: result.data.categories ?? [],
+          selectedCategory: result.data.selectedCategory ?? null,
+        },
+      }
     : {
         ok: false,
         message: result.ok ? "단계를 읽지 못했어요." : result.message,
@@ -157,15 +186,20 @@ export async function saveGroupTiers(
   });
 }
 
+/**
+ * 대화의 범주와 단계를 저장한다. `category` 가 빈 글이면 공용 범주다.
+ * 범주를 바꾸면 서버가 바꾼 범주에서 이어 쓸 단계를 정한다.
+ */
 export function saveConversationTier<T>(
   conversationId: string,
   mode: "TIER",
-  tier: ModelTierCode,
+  tier: ModelTierCode | null,
+  category: string,
 ): Promise<RequestResult<T>> {
   return request<T>(`/api/chat/conversations/${conversationId}/model-tier`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode, tier }),
+    body: JSON.stringify({ mode, tier, category }),
   }).then((result) =>
     result.ok && result.data !== null
       ? { ok: true, data: result.data }

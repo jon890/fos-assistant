@@ -65,6 +65,7 @@ function MessageBubbleRow({
   deliveryRetrying = false,
   delegations = [],
   answerAgent,
+  room = false,
   onReply,
   onJump,
 }: {
@@ -102,6 +103,8 @@ function MessageBubbleRow({
   delegations?: DelegationLine[];
   /** 이 답을 쓴 에이전트가 대화의 에이전트가 아니면 그 에이전트다. `@` 로 맡긴 답이 그렇다 */
   answerAgent?: AgentIdentity;
+  /** 기본 대화의 답이다. 기본 비서의 답이면 이름을 그리지 않는다 */
+  room?: boolean;
   /** 메시지나 그 안의 사진, 그림을 집는다. 저장된 사용자 메시지와 답에만 준다(스펙 chat-reference REQ1) */
   onReply?(target: ReplyTarget): void;
   /** 보낸 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6) */
@@ -237,6 +240,7 @@ function MessageBubbleRow({
       data-testid="assistant-message"
       data-message-id={turn.id}
       agent={answerAgent}
+      room={room}
       className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring data-[highlight=true]:bg-muted"
       tabIndex={0}
       header={

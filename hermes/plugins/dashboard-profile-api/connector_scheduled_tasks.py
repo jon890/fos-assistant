@@ -1,6 +1,6 @@
 """`assistant.json` 의 `scheduled_tasks`(정기 작업)를 읽는다.
 
-형식 규칙은 `hermes/connectors/README.md` 의 「정기 작업 선언」 이 갖는다. 틀린 항목은 그 항목만 빼고 경고 한 줄을 남긴다.
+형식 규칙은 `connectors/README.md` 의 「정기 작업 선언」 이 갖는다. 틀린 항목은 그 항목만 빼고 경고 한 줄을 남긴다.
 cron 은 칸이 다섯인지만 본다. 뜻은 Control Plane 이 작업을 만들 때 검사한다(`docs/features/proactive/spending-review/design.md` 의 「정기 작업 선언」).
 """
 

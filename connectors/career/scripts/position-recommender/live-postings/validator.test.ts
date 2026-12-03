@@ -75,10 +75,12 @@ test("비대상 직무와 비정규 고용은 모든 소스의 공통 경계에�
   const result = filterEligiblePostings([
     posting({ title: "Business Partnership Manager", mainTasks: "서버 조직과 협업" }),
     posting({ title: "백엔드 개발자 인턴" }),
+    posting({ title: "Sales Manager", mainTasks: "결제 플랫폼을 판매한다" }),
+    // 연구직은 기술 직무라 후보로 남는다.
     posting({ title: "AI Research Engineer", mainTasks: "모델 연구" }),
   ]);
 
-  expect(result.eligible).toHaveLength(0);
+  expect(result.eligible.map((item) => item.title)).toEqual(["AI Research Engineer"]);
   expect(result.rejectedCounts).toEqual({
     not_target_role: 2,
     ineligible_employment: 1,

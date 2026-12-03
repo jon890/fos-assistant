@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
+import { ApprovalPanel } from "./approval-panel";
+import { ChatCardFrame } from "./chat-card-frame";
 import {
   handoffActions,
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
-import { loginCardText, type LoginField } from "@/lib/handoff-login";
+import { loginCardText, withRo, type LoginField } from "@/lib/handoff-login";
 import { useLoginCard } from "./use-login-card";
 
 const noop = () => {};
@@ -34,6 +36,9 @@ const FIELD_INPUT: Record<
 /**
  * 답 아래의 로그인 카드다. 카드의 칸에 넣은 값은 Control Plane 이 사이트 로그인 칸에 넣어 제출하고, 2단계 인증은 같은 카드의 다음 칸으로
  * 받는다. 칸을 알아보지 못하는 화면만 그 자리에 원격 화면을 연다. 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다.
+ *
+ * <p>보던 중 새로 생긴 카드(`jump`)와 알림으로 들어온 카드(`jumpFromNotice`)는 저절로 펼친다. 대화를 열 때 이미 있던 카드는 접어 두고
+ * 「로그인하기」 로 펼친다(스펙 DECISION41, 설계 「PR1 카드의 자리(웹)」).
  */
 export function LoginCard({
   conversationId,
@@ -65,6 +70,9 @@ export function LoginCard({
   );
   const { state } = login;
   const close = () => onScreenChange(false);
+  const [expanded, setExpanded] = useState(Boolean(jump || jumpFromNotice));
+  // 펼치라는 신호가 뒤에 와도 펼친다. 한 번 펼친 카드는 신호가 꺼져도 접지 않는다
+  if ((jump || jumpFromNotice) && !expanded) setExpanded(true);
 
   useEffect(() => {
     if (jump) card.current?.scrollIntoView({ block: "nearest" });
@@ -77,23 +85,22 @@ export function LoginCard({
   const title = state?.siteName
     ? `${state.siteName} 로그인이 필요해요`
     : "로그인이 필요해요";
-  const text = state ? loginCardText(state) : null;
+  // 승인 시간이 지나면 「로그인을 마쳤어요」 를 가리키는 문구 대신 승인 부분의 「시간이 지났어요」 가 알린다
+  const text =
+    state && !(login.approval && login.expired) ? loginCardText(state) : null;
   const shown = error ?? login.failure;
 
   return (
-    <section
+    <ChatCardFrame
       ref={card}
-      data-testid="login-card"
-      className="mt-2 space-y-2 rounded-lg border border-border bg-card p-3 text-card-foreground"
+      testId="login-card"
+      expanded={expanded}
+      className="mt-2"
+      title={title}
+      status={handoff.connectorTitle}
     >
-      <div>
-        <h3 className="text-sm font-semibold">{title}</h3>
-        <p className="text-xs text-muted-foreground">
-          {handoff.connectorTitle}
-        </p>
-      </div>
       {!screenOpen && shown ? <Notice variant="error">{shown}</Notice> : null}
-      {text && !screenOpen ? (
+      {text && !screenOpen && (expanded || state?.step === "DONE") ? (
         <p data-testid="login-card-text" className="text-sm">
           {text}
         </p>
@@ -106,7 +113,7 @@ export function LoginCard({
           <BrowserScreen
             key={screenKey}
             startUrl={null}
-            startTab={state?.tab ?? handoff.tab}
+            startTab={login.screenTab ?? state?.tab ?? handoff.tab}
             conversationId={conversationId}
             onOpen={noop}
             onClose={close}
@@ -114,7 +121,11 @@ export function LoginCard({
           />
           {shown ? <Notice variant="error">{shown}</Notice> : null}
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => onDone(handoff, done)}>
+            <Button
+              size="sm"
+              disabled={login.sending}
+              onClick={() => void login.finishScreen(close)}
+            >
               {done.label}
             </Button>
             <Button
@@ -126,7 +137,7 @@ export function LoginCard({
             </Button>
           </div>
         </div>
-      ) : state?.step === "DONE" ? (
+      ) : state?.step === "DONE" && !login.reenter ? (
         // 끝난 뒤 저절로 닫기가 실패했을 때만 다시 누를 단추를 둔다
         shown ? (
           <div className="flex flex-wrap gap-2">
@@ -142,17 +153,30 @@ export function LoginCard({
             </Button>
           </div>
         ) : null
+      ) : !expanded ? (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setExpanded(true)}>
+            로그인하기
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onDone(handoff, stop)}
+          >
+            {stop.label}
+          </Button>
+        </div>
       ) : (
         <LoginForm
           handoffId={handoff.handoffId}
           login={login}
           stopLabel={stop.label}
           onFinished={() => onDone(handoff, done)}
-          onScreen={() => onScreenChange(true)}
+          onScreen={login.openScreen}
           onStop={() => onDone(handoff, stop)}
         />
       )}
-    </section>
+    </ChatCardFrame>
   );
 }
 
@@ -172,8 +196,13 @@ function LoginForm({
   onScreen: () => void;
   onStop: () => void;
 }) {
-  const fields = login.state?.fields ?? [];
-  const { settled, sending } = login;
+  const { settled, sending, reenter, approval, expired } = login;
+  // 간편 로그인 선택지가 있으면 고르기 전에는 칸을 숨긴다. 사이트 아이디를 고르면 지금처럼 칸을 보인다
+  const [siteChosen, setSiteChosen] = useState(false);
+  const options = login.state?.options ?? [];
+  const choosing = options.length > 0 && !siteChosen;
+  const fields = choosing ? [] : (login.state?.fields ?? []);
+  const provider = login.state?.provider ?? null;
   return (
     <form
       className="space-y-2"
@@ -182,6 +211,41 @@ function LoginForm({
         void login.submit();
       }}
     >
+      {choosing ? (
+        <div data-testid="login-card-options" className="space-y-2">
+          <p className="text-sm">어떤 계정으로 로그인할까요?</p>
+          <div className="flex flex-wrap gap-2">
+            {(login.state?.fields ?? []).length > 0 ? (
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={() => setSiteChosen(true)}
+              >
+                {login.state?.siteName} 아이디로
+              </Button>
+            ) : null}
+            {options.map((option) => (
+              <Button
+                key={option.label}
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={() => login.chooseProvider(option)}
+              >
+                {withRo(option.name)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {provider ? (
+        <p data-testid="login-card-provider" className="text-sm font-medium">
+          {provider.name} 계정으로 로그인
+        </p>
+      ) : null}
       {fields.map((field) => (
         <div key={field} className="space-y-1">
           <Label htmlFor={`${handoffId}-${field}`}>{FIELD_LABEL[field]}</Label>
@@ -200,33 +264,55 @@ function LoginForm({
           />
         </div>
       ))}
+      {approval ? (
+        <ApprovalPanel
+          approval={approval}
+          remainingSeconds={login.remainingSeconds}
+          expired={expired}
+          busy={sending}
+          onAction={login.pressApproval}
+          onRetry={login.retryApproval}
+        />
+      ) : null}
       {sending ? (
         <p className="text-sm text-muted-foreground" role="status">
-          로그인하는 중이에요
+          {reenter ? "저장하는 중이에요" : "로그인하는 중이에요"}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
         {fields.length > 0 ? (
           <Button size="sm" type="submit" disabled={!login.ready || sending}>
-            로그인
+            {reenter ? "저장" : "로그인"}
           </Button>
         ) : null}
-        {settled ? (
+        {reenter ? (
+          // 원격 화면으로 로그인을 마쳤다. 저장하지 않고 맡긴 일을 이어 간다
+          <Button size="sm" type="button" variant="ghost" onClick={onFinished}>
+            저장 안 함
+          </Button>
+        ) : null}
+        {settled && !(approval && expired) ? (
           <Button size="sm" type="button" onClick={onFinished}>
             로그인을 마쳤어요
           </Button>
         ) : null}
-        <Button
-          size="sm"
-          type="button"
-          variant={fields.length > 0 || settled ? "outline" : "default"}
-          onClick={onScreen}
-        >
-          화면 보기
-        </Button>
-        <Button size="sm" type="button" variant="ghost" onClick={onStop}>
-          {stopLabel}
-        </Button>
+        {reenter ? null : (
+          <>
+            <Button
+              size="sm"
+              type="button"
+              variant={
+                fields.length > 0 || settled || choosing ? "outline" : "default"
+              }
+              onClick={onScreen}
+            >
+              화면 보기
+            </Button>
+            <Button size="sm" type="button" variant="ghost" onClick={onStop}>
+              {stopLabel}
+            </Button>
+          </>
+        )}
       </div>
     </form>
   );

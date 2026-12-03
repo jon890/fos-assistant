@@ -24,6 +24,14 @@ NEEDS = frozenset({"login", "captcha", "device_check", "bot_check", "unexpected_
 # 탭 없이 보낼 수 있는 단계다. 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 호출이다(ADR-20261116 / browser-lock).
 TABLESS_NEEDS = frozenset({"human_browser"})
 CODE_RE = re.compile(r"^[A-Z0-9_]{1,64}$")
+# 로그인 넘기기는 Control Plane 이 저장한 로그인으로 다시 로그인하는 동안 기다린다. Hermes 의 hook callback 상한(기본 30초)보다 짧아야 한다.
+# 넘기면 같은 manager 의 hook 이 60초 동안 억제된다(hermes-contract.md 「제한 시간」).
+RELOGIN_TIMEOUT = 25.0
+# report_handoff 의 결과다. 알리지 않았으면 빈 글이다.
+REPORTED = "reported"
+RELOGGED = "relogged"
+# 다시 로그인한 뒤 모델이 받는 결과 글이다. 공통 실행 지침이 `<external-data>` 밖의 이 머리표를 Control Plane 의 판정으로 읽게 한다.
+RELOGGED_RESULT = "[다시 로그인] 저장한 로그인으로 다시 로그인했다. 같은 도구를 같은 인자로 한 번 더 부른다."
 # 화면 입력 `tab` 의 `id` 와 같은 모양이다.
 TAB_RE = re.compile(r"^[A-Za-z0-9]{1,128}$")
 
@@ -76,19 +84,21 @@ def handoff_url() -> str:
     return urllib.parse.urljoin(guard, HANDOFF_PATH) if guard else ""
 
 
-def report_handoff(tool_name: str, result, session_id, tool_call_id) -> bool:
-    """결과에 넘기기 칸이 있으면 한 번 알린다. 알렸으면 참이다. 실패는 로그만 남기고 결과를 바꾸지 않는다.
+def report_handoff(tool_name: str, result, session_id, tool_call_id) -> str:
+    """결과에 넘기기 칸이 있으면 한 번 알린다. 알렸으면 `REPORTED`, Control Plane 이 다시 로그인했으면 `RELOGGED`, 아니면 빈 글이다.
 
-    카드가 뜨지 않아도 모델은 결과의 안내 글을 받아 사람에게 「내 브라우저」 에서 풀어 달라고 안내한다.
+    실패는 로그만 남기고 결과를 바꾸지 않는다. 카드가 뜨지 않아도 모델은 결과의 안내 글을 받아 사람에게 「내 브라우저」 에서 풀어 달라고 안내한다.
+    로그인 넘기기는 `relogin: true` 를 더하고 `RELOGIN_TIMEOUT` 까지 응답을 기다린다. 이 칸은 서명하지 않는다. 옛 Control Plane 은 모르는 칸을
+    무시하고 `{}` 로 답해 지금 동작이다(rule-66).
     """
     try:
         found = handoff_of(result) if isinstance(result, str) else None
         if found is None or not session_id or not tool_call_id:
-            return False
+            return ""
         url, token = handoff_url(), _read_token()
         if not url or not token:
             logger.warning("fos-ctx: 화면 넘기기를 알릴 주소나 토큰이 없다")
-            return False
+            return ""
         try:
             root = root_session(session_id)
         except sqlite3.Error as exc:
@@ -103,12 +113,15 @@ def report_handoff(tool_name: str, result, session_id, tool_call_id) -> bool:
         # 탭 없는 넘기기는 칸을 뺀다. 옛 Control Plane 은 이 알림을 거절하고 카드만 뜨지 않는다(전환 배포, rule-66).
         if tab is not None:
             body["tab"] = tab
-        status, _ = _post_json(url, body, token, POLICY_TIMEOUT)
+        login = need == "login"
+        if login:
+            body["relogin"] = True
+        status, answer = _post_json(url, body, token, RELOGIN_TIMEOUT if login else POLICY_TIMEOUT)
         if status != 200:
             logger.warning("fos-ctx: 화면 넘기기 알림이 받아지지 않았다: HTTP %d", status)
-            return False
-        return True
+            return ""
+        return RELOGGED if login and isinstance(answer, dict) and answer.get("relogged") is True else REPORTED
     except Exception as exc:  # noqa: BLE001 - 알리지 못해도 결과는 그대로 간다
         # 예외 본문에 비밀값이 섞일 수 있어 종류만 남긴다.
         logger.warning("fos-ctx: 화면 넘기기를 알리지 못했다: %s", type(exc).__name__)
-        return False
+        return ""

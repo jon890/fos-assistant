@@ -5,6 +5,7 @@ import type {
   Route,
   TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 /**
  * 기본 비서와 늘 이어지는 대화방을 본다(docs/features/agent/agent-team/spec.md 의 REQ8).
@@ -47,13 +48,13 @@ test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 「대화」 �
   const roomId = new URL(roomUrl).pathname.split("/").at(-1);
   // 배포 뒤 처음 열면 빈 방이다.
   await expect(page.getByTestId("user-message")).toHaveCount(0);
-  // 대화방은 메시지가 없어도 넓은 화면 머리 줄에 기본 비서의 이름표가 있다(app-shell 스펙의 REQ10). 휴대폰은 위 막대가 이름을 보인다.
+  // 대화방은 넓은 화면 머리 줄에 기본 비서의 이름표 대신 상태 줄 자리를 둔다(chat-service-connection spec REQ13). 휴대폰은 위 막대가 앱 이름을 보인다.
   if (testInfo.project.name === "mobile")
     await expect(page.getByRole("banner").getByTestId("top-bar-title")).not.toHaveText("검사용 비서");
-  else
-    await expect(
-      page.getByRole("main").getByTestId("agent-badge").first(),
-    ).toBeVisible();
+  else {
+    await expect(page.getByTestId("conversation-status")).toHaveCount(1);
+    await expect(page.getByRole("main").getByTestId("agent-badge")).toHaveCount(0);
+  }
 
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("대화방에 처음 보내는 글");
@@ -90,13 +91,13 @@ test("대화방의 요약 알림 줄은 첫 줄과 「요약 보기」 로 보�
 
   // 날짜 경계는 서버 시계로 정해 화면 검사에서 만들 수 없다. 이력 응답 끝에 서버가 남기는 모양의 요약 줄을 더한다.
   await page.route(
-    `**/api/chat/conversations/${roomId}/messages`,
+    `**/api/chat/conversations/${roomId}/messages/page*`,
     async (route: Route) => {
       const response = await route.fetch();
-      const turns = (await response.json()) as Record<string, unknown>[];
+      const turns = (await response.json()).messages as Record<string, unknown>[];
       await route.fulfill({
         response,
-        json: [
+        json: asPage([
           ...turns,
           {
             ...turns[0],
@@ -109,7 +110,7 @@ test("대화방의 요약 알림 줄은 첫 줄과 「요약 보기」 로 보�
             delegations: [],
             deliveredResults: [],
           },
-        ],
+        ]),
       });
     },
   );

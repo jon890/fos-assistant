@@ -35,6 +35,19 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     int record(@Param("id") Long id, @Param("need") HandoffNeed need, @Param("tab") String tab, @Param("now") Instant now);
 
 
+    /** 그 루트 실행의 트리가 띄운 열린 사람 카드(승인 대기나 승인 뒤 실행 중인 줄, 닫히지 않은 넘기기)가 있는가. 브라우저 카드가 그림을 남길지 본다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a
+            where (a.status in :open or (a.handoff.need is not null and a.handoff.closedAt is null))
+              and exists (
+                select e.id from AgentExecution e
+                where e.id = a.originExecutionId and e.userId = a.userId
+                  and (e.id = :rootId or e.rootExecutionId = :rootId)
+              )
+            """)
+    boolean existsOpenCardInTree(@Param("rootId") Long rootId, @Param("open") Collection<ActionStatus> open);
+
+
     /** 그 사용자의 그 대화에서 닫히지 않은 넘기기다. 최신 것부터다. */
     @Query("""
             select a from ConnectorAction a
@@ -46,6 +59,24 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
 
     Optional<ConnectorAction> findByPublicId(UUID publicId);
+
+
+    /** 그 단계의 닫히지 않은 넘기기가 있는 사용자다. */
+    @Query("""
+            select distinct a.userId from ConnectorAction a
+            where a.handoff.need = :need and a.handoff.closedAt is null
+            """)
+    List<Long> findUsersWithOpen(@Param("need") HandoffNeed need);
+
+
+    /** 대화에서 그 시각 전에 적혀 아직 닫히지 않은 그 단계의 넘기기다. 기동 뒤 점검이 알림이 빠진 넘기기를 고른다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.handoff.need = :need and a.handoff.closedAt is null and a.handoff.at < :before
+              and a.conversationId is not null
+            order by a.id
+            """)
+    List<ConnectorAction> findOpenBefore(@Param("need") HandoffNeed need, @Param("before") Instant before);
 
 
     /** 그 사용자의 그 대화에서 그 플러그인의 닫히지 않은 넘기기다. 같은 플러그인의 다음 호출이 닫을 줄을 고른다. */

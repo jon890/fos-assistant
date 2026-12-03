@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -964,7 +966,9 @@ class ModelTierServiceTest {
         ModelOptionsService options,
         ModelVisibilityService visibility,
         GroupModelCatalogService catalog) {
-        return new ModelTierService(store, users, options, visibility, catalog, Clock.systemUTC());
+        ModelCategoryAvailability availability = mock(ModelCategoryAvailability.class);
+        return new ModelTierService(
+            store, users, options, visibility, catalog, availability, new ModelCategoryChoices(availability), Clock.systemUTC());
     }
 
 

@@ -28,6 +28,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorBindingServ
 import com.bifos.assistant.connector.connection.application.ConnectorCallLimiter;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.config.ConnectorProperties;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
@@ -99,6 +100,9 @@ import tools.jackson.databind.json.JsonMapper;
 @BackendIntegrationTest
 @ExtendWith(OutputCaptureExtension.class)
 class ConnectorConnectionServiceTest {
+    @Autowired
+    private ConnectorSecretStore secretStore;
+
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final Instant NOW = Instant.parse("2026-10-01T00:00:00Z");
     private static final String DEMO = "demo-notes";
@@ -203,7 +207,7 @@ class ConnectorConnectionServiceTest {
             .thenReturn(CallResult.success(MAPPER.readTree("{\"scopes\":[]}")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenReturn(new InstallResult(false, false));
-        when(connector.unbindConnector(anyString(), anyString())).thenReturn(new InstallResult(false, false));
+        when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString())).thenReturn(state(HermesConnectorClient.MODE_BIND));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
     }
@@ -808,10 +812,10 @@ class ConnectorConnectionServiceTest {
         ConnectionSnapshot disconnected = service.disconnect(user, DEMO);
 
         InOrder ordinaryOrder = inOrder(connector);
-        ordinaryOrder.verify(connector).unbindConnector(ordinary.hermesProfile(), DEMO);
+        ordinaryOrder.verify(connector).unbindConnector(ordinary.hermesProfile(), DEMO, ordinary.sandboxOwner());
         ordinaryOrder.verify(connector).deleteVault(connection.vault());
         InOrder otherOrder = inOrder(connector);
-        otherOrder.verify(connector).unbindConnector(other.hermesProfile(), DEMO);
+        otherOrder.verify(connector).unbindConnector(other.hermesProfile(), DEMO, other.sandboxOwner());
         otherOrder.verify(connector).deleteVault(connection.vault());
         assertThat(bindings.count()).isZero();
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
@@ -842,7 +846,7 @@ class ConnectorConnectionServiceTest {
         ConnectionSnapshot disconnected = service.disconnect(user, DEMO);
 
         verify(connector, never()).deleteEnv(anyString(), anyString());
-        verify(connector).unbindConnector(other.hermesProfile(), DEMO);
+        verify(connector).unbindConnector(other.hermesProfile(), DEMO, other.sandboxOwner());
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(service.read(user, DEMO).status()).isEqualTo(ConnectionStatus.DISCONNECTED);
     }
@@ -1270,9 +1274,9 @@ class ConnectorConnectionServiceTest {
                 new ConnectorProperties(maxConcurrentCalls, callsPerMinute),
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC)),
             approvals,
-            new ConnectorVerifier(connector, tokens),
+            new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class)),
             Mockito.mock(ConnectionOAuth.class),
-            Clock.systemUTC());
+            secretStore, Clock.systemUTC());
     }
 
 

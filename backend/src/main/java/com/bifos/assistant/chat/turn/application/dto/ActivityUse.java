@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application.dto;
 
+import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -17,8 +18,9 @@ import java.util.Map;
  * @param kind {@code TOOL} 이나 {@code SUBAGENT}
  * @param toolName 도구의 등록 이름. 도우미는 null
  * @param connector 플러그인 도구의 서비스 이름과 도구 제목. 플러그인 도구가 아니거나 찾지 못했으면 null
+ * @param site 「내 브라우저」 도구면 그 도구가 마지막으로 다룬 사이트 이름. 끝난 브라우저 카드가 이름을 보인다. 그 밖이면 null
  */
-public record ActivityUse(String kind, String toolName, ConnectorToolName connector) {
+public record ActivityUse(String kind, String toolName, ConnectorToolName connector, String site) {
 
 
     public static final String TOOL = "TOOL";
@@ -43,7 +45,7 @@ public record ActivityUse(String kind, String toolName, ConnectorToolName connec
             }
             for (ExecutionEvent event : events) {
                 ActivityUse use = event.eventType().isTool()
-                    ? new ActivityUse(TOOL, event.toolName(), null)
+                    ? new ActivityUse(TOOL, nameOf(event), null, siteOf(event))
                     : event.eventType() == ExecutionEventType.SUBAGENT_STARTED ? subagent() : null;
                 if (use != null) {
                     marks.add(new Mark(event.occurredAt(), execution.id(), event.sequence(), use));
@@ -55,13 +57,43 @@ public record ActivityUse(String kind, String toolName, ConnectorToolName connec
             .thenComparingInt(Mark::sequence));
         Map<String, ActivityUse> distinct = new LinkedHashMap<>();
         for (Mark mark : marks) {
-            distinct.putIfAbsent(mark.use().kind() + ":" + mark.use().toolName(), mark.use());
+            String key = mark.use().kind() + ":" + mark.use().toolName();
+            ActivityUse first = distinct.putIfAbsent(key, mark.use());
+            if (mark.use().site() != null) {
+                // 차례는 처음 쓴 때로 두고, 사이트는 답 전체에서 마지막으로 다룬 것 하나만 그 도구 줄에 둔다.
+                distinct.replaceAll((k, use) -> use.site() == null ? use : use.withSite(null));
+                ActivityUse base = first == null ? mark.use() : first;
+                distinct.put(key, base.withSite(mark.use().site()));
+            }
         }
         return List.copyOf(distinct.values());
     }
 
 
+    /** 다리 도구({@code tool_call}) 줄은 plugin 기록이 본 실제 도구 이름이다. 진행 중 작업 과정과 같은 이름이다. */
+    private static String nameOf(ExecutionEvent event) {
+        return event.calledToolName() != null ? event.calledToolName() : event.toolName();
+    }
+
+
+    /** 그 도구 사건이 적은 사이트 이름이다. 「내 브라우저」 도구의 끝 사건만 {@code detail} 에 사이트를 둔다. */
+    private static String siteOf(ExecutionEvent event) {
+        return WithheldToolContent.browser(nameOf(event)) && event.detail() != null && !event.detail().isBlank() ? event.detail() : null;
+    }
+
+
+    private ActivityUse withSite(String value) {
+        return new ActivityUse(kind, toolName, connector, value);
+    }
+
+
+    /** 플러그인 서비스 이름과 도구 제목을 붙인다. */
+    public ActivityUse withConnector(ConnectorToolName name) {
+        return new ActivityUse(kind, toolName, name, site);
+    }
+
+
     private static ActivityUse subagent() {
-        return new ActivityUse(SUBAGENT, null, null);
+        return new ActivityUse(SUBAGENT, null, null, null);
     }
 }

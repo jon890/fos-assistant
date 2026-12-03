@@ -21,6 +21,9 @@ const snapshotSchema = z.object({
   codexCostUsd: cost,
   sessions: count,
   unpricedTokens: count,
+  /** 에이전트 시간을 재기 전에 기록한 달에는 없다. 없으면 그 달의 시간은 기록 없음이다. */
+  agentHours: cost.optional(),
+  wallHours: cost.optional(),
   measuredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   source: z.literal("MEASURED"),
   /** 기록을 바꿨을 때의 사유다. */

@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, LoaderCircle, Square, X } from "lucide-react";
+import { ArrowUp, Square } from "lucide-react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { cn } from "cn";
-import { attachmentPlaceholder } from "./variants";
 import { ReplyPreview } from "./reply-box";
 import { SkillCommandMenu } from "./skill-command-menu";
 import { skillOptionId } from "./skill-command";
 import { ModelTierPicker } from "./model-picker";
 import { Props } from "./composer-types";
 import { AttachMenu } from "./attach-menu";
+import { AttachmentPreviews } from "./attachment-previews";
+import { useAgentReadsDocuments } from "./use-agent-reads-documents";
 import { useComposerState } from "./use-composer-state";
 import { useComposerModel } from "./use-composer-model";
 import { useComposerAttachments } from "./use-composer-attachments";
@@ -22,6 +23,10 @@ export function Composer(props: Props) {
   const composing = useRef(false);
   const [tierFailed, setTierFailed] = useState(false);
   const state = useComposerState(props);
+  const readsDocuments = useAgentReadsDocuments(
+    props.agentCode,
+    props.acceptsAttachments,
+  );
   const {
     onBlockingChange,
     disabled,
@@ -56,6 +61,7 @@ export function Composer(props: Props) {
     ...state,
     ...props,
     ...composerModel,
+    readsDocuments,
   });
   const { handleFiles, removeItem } = composerAttachments;
   const { trySend } = useComposerOutgoing({
@@ -94,53 +100,11 @@ export function Composer(props: Props) {
       }}
       className="mx-auto w-full max-w-3xl pt-3"
     >
-      {items.length > 0 ? (
-        <div
-          data-testid="attachment-previews"
-          className="mb-2 flex items-center gap-2 overflow-x-auto pb-1"
-        >
-          {items.map((item) => (
-            <div key={item.key} className="relative shrink-0">
-              {item.status === "error" ? (
-                <div className={attachmentPlaceholder({ size: "preview" })}>
-                  <span>{item.errorMessage}</span>
-                </div>
-              ) : (
-                <div className="relative h-16 w-16 overflow-hidden rounded-md border border-border bg-muted">
-                  {item.previewUrl ? (
-                    // eslint 설정이 없는 저장소라 next/image 대신 object URL 을 바로 그린다.
-                    <img
-                      src={item.previewUrl}
-                      alt=""
-                      className="h-full w-full object-cover"
-                    />
-                  ) : null}
-                  {item.status === "uploading" ? (
-                    <span
-                      data-testid="attachment-uploading"
-                      aria-hidden="true"
-                      className="absolute inset-0 flex items-center justify-center bg-background/60"
-                    >
-                      <LoaderCircle className="size-4 animate-spin text-foreground motion-reduce:animate-none" />
-                    </span>
-                  ) : null}
-                </div>
-              )}
-              <TooltipButton
-                label="사진 지우기"
-                variant="outline"
-                size="icon-xs"
-                onClick={() => removeItem(item.key)}
-                // 보내는 동안 지우면 막 메시지에 묶인 첨부에 DELETE 가 간다.
-                disabled={disabled || running}
-                className="absolute -right-1.5 -top-1.5 size-5 rounded-full bg-background"
-              >
-                <X aria-hidden="true" />
-              </TooltipButton>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      <AttachmentPreviews
+        items={items}
+        removeDisabled={disabled || running}
+        onRemove={removeItem}
+      />
 
       {reply ? (
         <div className="mb-2">
@@ -227,11 +191,13 @@ export function Composer(props: Props) {
               fileInputRef={fileInputRef}
               disabled={disabled || running || outgoing !== null}
               onFiles={(event) => void handleFiles(event)}
+              documentsBlocked={readsDocuments === false}
             />
           ) : null}
           <div className="flex min-w-0 shrink">
             <ModelTierPicker
               agentCode={agentCode}
+              conversationId={props.conversationId}
               mode={modelSelectionMode}
               tier={modelTier}
               onChange={saveModelTier}

@@ -80,7 +80,7 @@ helper 의 stderr 는 버린다. traceback 에 원격 응답 글이 섞일 수 �
 hook 이 서명 전에 막은 호출은 모델에게 정해 둔 글만 주고 단계 코드는 경고에만 남긴다.
 사진별 3회, 같은 호출 2회, 실행 전체 90회까지이며 30장 모두 전체·영역 조회를 할 수 있다.
 
-근거는 [ADR-20261010 / attachment-inspect](../../../docs/adr/ADR-20261010-attachment-inspect.md)다.
+근거는 [ADR-20261202 / attachment-inspect-tool](../../../docs/adr/ADR-20261202-attachment-inspect-tool.md)다.
 등록·서명·HTTP 실패는 `test_attachment_inspect.py`, 실제 Hermes 함수의 native 변환과 오류 사건은
 `test_attachment_native_contract.py`가 `HERMES_SOURCE`를 받아 확인한다. 실제 provider 수용은 배포 뒤 왕복으로 확인한다.
 
@@ -173,7 +173,7 @@ profile 디렉터리에 이름 대응 파일 `.fos-connector-tools.json` 이 있
 | `session_id` 나 `tool_call_id` 가 없거나 인자가 객체가 아니다 | 막는다. Control Plane 에 묻지 않는다 | 같다 |
 | 직렬화한 인자 글이 UTF-8 로 60KB 를 넘는다 | 막는다. Control Plane 에 묻지 않는다 | 같다 |
 | 대응 파일에 없는 도구 | `tool` 을 `null` 로 묻는다 | 같다. manifest 를 읽지 못해 `tools` 가 빈 서버의 도구도 여기 온다 |
-| 답이 200 의 `allow` | 통과한다. 답에 결제 넘기기 맥락 `payment_context` 가 모양대로 있으면 `{"action": "modify", "args": {"_fos_payment": <맥락>}}` 로 넣고, 없거나 모양이 틀린데 모델 인자에 `_fos_payment` 가 있으면 `null` 로 덮는다(1.9.0 부터) | 같다 |
+| 답이 200 의 `allow` | 통과한다. 답에 결제 넘기기 맥락 `payment_context` 가 모양대로 있으면 `{"action": "modify", "args": {"_fos_payment": <맥락>}}` 로 넣고, 없거나 모양이 틀린데 모델 인자에 `_fos_payment` 가 있으면 `null` 로 덮는다(1.9.0 부터). 이름 대응에서 그 서버가 `credential: true`(실행기 중계 정의)이고 답에 일회용 값 표식 `credential` 이 모양대로 있으면 `_fos_credential` 로 넣고, 아니면 모델 인자의 `_fos_credential` 을 `null` 로 덮는다. 두 인자는 한 `modify` 에 함께 넣는다(1.23.0 부터, [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "값 표식") | 같다 |
 | 답이 200 의 `block` 이고 글이 있다 | 그 글로 막는다 | 같다 |
 | 주소나 토큰이 없다, 제한 시간 안에 답이 없다, 200 이 아니다, 답을 읽지 못한다, 예외가 났다 | 정해 둔 글로 막는다 | 같다 |
 
@@ -219,10 +219,11 @@ Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버
 | --- | --- |
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `connector-handoff` 로 바꾼 것(`/internal/hermes/connector-handoff`). http(s) 가 아니거나 없으면 보내지 않는다 |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>` |
-| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "code", "need", "tab", "sig"}`. 탭 없는 `human_browser` 는 `tab` 칸을 뺀다 |
+| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "code", "need", "tab", "sig"}`. 탭 없는 `human_browser` 는 `tab` 칸을 뺀다. `need` 가 `login` 이면 서명하지 않는 `"relogin": true` 를 더한다 |
 | 서명할 글 | `v1-connector-handoff`, `hermes_tool`, 루트 session, session, `tool_call_id`, `code`, `need`, `tab` 을 `\n` 하나로 이은 UTF-8. 탭이 없으면 그 자리는 빈 글이다. key 는 `_fos_ctx` 와 같다 |
 | 보내지 않는 것 | `need` 가 `login`, `captcha`, `device_check`, `bot_check`, `unexpected_page`, `human_browser` 밖이거나, `code` 가 대문자·숫자·밑줄 64자 밖이거나, `tab` 이 영문자·숫자 128자 밖이다. 탭이 없으면 `human_browser` 만 보낸다 |
-| 제한 시간 | `POLICY_TIMEOUT`. 한 번만 부른다 |
+| 제한 시간 | `POLICY_TIMEOUT`. `login` 은 `RELOGIN_TIMEOUT`(25초)이다. Hermes 의 hook callback 상한(기본 30초)보다 짧다. 한 번만 부른다 |
+| 다시 로그인 | `login` 에 `{"relogged": true}` 로 답하면 Control Plane 이 저장한 로그인으로 다시 로그인한 것이다. 결과를 `<external-data>` 로 감싸지 않은 `RELOGGED_RESULT`(`[다시 로그인]` 으로 시작) 로 바꾼다. 격리 profile 도 같다. 다른 답이면 결과는 그대로다 |
 | 실패 | 상태 코드나 예외 종류만 로그에 남기고 결과는 바꾸지 않는다. 카드가 없을 뿐 모델은 결과의 안내 글을 받는다 |
 
 확인 값: 위 「도구 판정」 의 key, 등록 이름 `mcp__demo__write_note`, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1`, 코드 `DEMO_LOGIN_REQUIRED`, `login`, 탭 `TAB1` 의 서명은 `b335ba30659f0bc2396026c66f20ee5643e6fd7989e3a0fa8c7c601498befee3` 다. backend 의 `ConnectorHandoffRequestTest` 도 같은 값을 쓴다. 같은 칸에 코드 `DEMO_BROWSER_IN_USE`, `human_browser`, 탭 없음의 서명은 `19ead4bb3f5a9ae30dd75e7abf896c9fed9db0f4ee6939f58ce5d3a4ff7105a1` 이다.

@@ -44,7 +44,7 @@ public final class ConversationTierChoice {
         Long userId,
         ModelTier tier) {
         Integer changed = transactions.execute(
-            status -> conversations.chooseModelTierIfActive(conversationId, userId, ModelSelectionMode.TIER, tier));
+            status -> conversations.chooseModelIfActive(conversationId, userId, ModelSelectionMode.TIER, tier, null));
         if (changed == null || changed != 1) {
             throw new IllegalStateException("conversation " + conversationId + " was not changed");
         }

@@ -11,9 +11,8 @@ import { ListTodo } from "lucide-react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { activeAsk, progressLine } from "@/lib/todo";
 import { focusVisible } from "./todo-entry-focus";
-import { originalRequest, taskActive, type TaskCard } from "@/lib/task-card";
+import { taskActive, type TaskCard } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
-import { jumpToMessage } from "./use-reply-target";
 import { visibleTurns } from "./visible-turns";
 import { AskCard } from "./ask-card";
 import type { SidePanelTarget } from "./conversation-session-types";
@@ -21,10 +20,12 @@ import type { Turn } from "./message-types";
 import { TodoPanel } from "./todo-panel";
 import { useTodoPanelControl } from "./use-todo-panel-control";
 import { useConversationHandoffs } from "./use-conversation-handoffs";
-import { AgentBrowser, useAgentBrowserButton } from "./agent-browser";
+import { useBrowserCards } from "./use-browser-cards";
 import type { ActivityState } from "./activity/activity-state";
 import { TaskCardView, type TaskCardActions } from "./task-card";
-import { scrollToTask, taskStopActions } from "./task-stop-actions";
+import { taskStopActions } from "./task-stop-actions";
+import { taskCardNavigation } from "./task-card-navigation";
+import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
 import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
@@ -51,8 +52,8 @@ export function useConversationTodo({
   conversation,
   taskRefresh,
   setDraft,
-  onVersionChange,
   liveExecutionId,
+  paging,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -72,10 +73,10 @@ export function useConversationTodo({
   taskRefresh: string;
   /** 「다시 맡기기」 가 원래 요청을 입력창에 채운다 */
   setDraft: (text: string) => void;
-  /** 「결과 보기」 가 지난 버전의 답으로 갈 때 그 버전을 고른다 */
-  onVersionChange: (slotId: number, index: number) => void;
   /** 지금 도는 turn 의 실행 번호다. 아직 저장되지 않은 답 아래에도 카드를 그린다 */
   liveExecutionId: number | null;
+  /** 카드가 달린 답과 결과가 받지 않은 줄이면 주변을 받아 연다 */
+  paging: MessagePaging;
 }) {
   const openTodo = useCallback(
     () =>
@@ -141,10 +142,16 @@ export function useConversationTodo({
     shownAnswers,
     writable: conversation?.writable !== false,
   });
-  const agentButton = useAgentBrowserButton({
+  const browserCards = useBrowserCards({
+    conversationId,
+    turns,
+    shownAnswers,
+    sending,
     activity,
-    executing: approvals.executing,
-    setPanelTarget,
+    liveExecutionId,
+    handoffs: handoffs.all,
+    approvals: approvals.actions,
+    onGivenBack: handoffs.givenBack,
   });
   const ask =
     conversation?.writable === false
@@ -178,6 +185,12 @@ export function useConversationTodo({
     tasks.elsewhere.length > 0 ||
     followUps.panelCount > 0 ||
     ask !== null;
+  const navigation = taskCardNavigation({
+    paging,
+    shownAnswers,
+    setPanelTarget,
+    setDraft,
+  });
   const taskActions: TaskCardActions = {
     ...taskStopActions({
       conversationId,
@@ -190,58 +203,10 @@ export function useConversationTodo({
       ),
     onOpenHandoff: handoffs.open,
     onDoneHandoff: handoffs.done,
-    onResult: (card) => {
-      const target =
-        card.resultMessageId ??
-        turns.find(
-          (turn) =>
-            turn.role === "ASSISTANT" &&
-            turn.executionId === card.resultExecutionId &&
-            typeof turn.id === "number",
-        )?.id;
-      if (typeof target === "number")
-        jumpToMessage(
-          target,
-          turns,
-          onVersionChange,
-          document.querySelector<HTMLElement>('[data-testid="message-scroll"]'),
-          () => undefined,
-        );
-    },
-    onRetry: (card) => {
-      const request = originalRequest(turns, card.answerExecutionId);
-      if (request === null) return;
-      setDraft(request);
-      document
-        .querySelector<HTMLElement>('textarea[aria-label="메시지"]')
-        ?.focus();
-    },
+    onResult: (card) => void navigation.onResult(card),
+    onRetry: (card) => void navigation.onRetry(card),
   };
-  /** 그 카드로 간다. 카드가 달린 답이 이전 버전으로 숨어 있으면 그 버전을 먼저 고른다. */
-  const goTo = (card: TaskCard) => {
-    setPanelTarget(null);
-    const answer = turns.find(
-      (turn) =>
-        turn.role === "ASSISTANT" &&
-        turn.executionId === card.answerExecutionId &&
-        typeof turn.id === "number",
-    );
-    if (
-      !shownAnswers.has(card.answerExecutionId) &&
-      typeof answer?.id === "number"
-    )
-      jumpToMessage(
-        answer.id,
-        turns,
-        onVersionChange,
-        document.querySelector<HTMLElement>('[data-testid="message-scroll"]'),
-        () => undefined,
-      );
-    // 버전을 바꿨으면 카드가 그려진 다음 그림에서 찾는다.
-    window.requestAnimationFrame(() =>
-      window.requestAnimationFrame(() => scrollToTask(card.taskId)),
-    );
-  };
+  const goTo = (card: TaskCard) => void navigation.goTo(card);
 
   const changeTab = useTodoPanelControl({
     conversationId,
@@ -345,20 +310,20 @@ export function useConversationTodo({
   );
   return {
     messageCards: {
+      // 기본 대화면 기본 비서 답의 이름을 숨긴다(chat-service-connection spec REQ13).
+      room: conversation?.purpose === "ROOM",
       renderTasks: tasksFor,
-      renderLogins: handoffs.loginCardsFor,
+      // 답 안에는 브라우저 카드를 먼저, 그 아래 로그인 카드를 그린다.
+      renderLogins: (executionId: number | null | undefined) => [
+        browserCards.cardFor(executionId),
+        ...handoffs.loginCardsFor(executionId),
+      ],
       looseLogins: handoffs.looseLogins,
-      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}`,
+      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${browserCards.version}`,
     },
     progress,
     entry,
-    agentButton: agentButton ? (
-      <div className="px-1">
-        <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap gap-2">
-          {agentButton}
-        </div>
-      </div>
-    ) : null,
+    status: browserCards.status,
     panel:
       panelTarget?.kind === "todo" ? (
         <TodoPanel
@@ -368,20 +333,6 @@ export function useConversationTodo({
           onClose={closePanel}
         >
           {panelTarget.tab === "todo" ? todo : handoffs.browser}
-        </TodoPanel>
-      ) : panelTarget?.kind === "agent-browser" ? (
-        <TodoPanel
-          tab="browser"
-          browserEnabled
-          onTabChange={changeTab}
-          onClose={closePanel}
-        >
-          <AgentBrowser
-            nonce={panelTarget.nonce}
-            onClose={closePanel}
-            conversationId={conversationId}
-            onGivenBack={handoffs.givenBack}
-          />
         </TodoPanel>
       ) : null,
   };

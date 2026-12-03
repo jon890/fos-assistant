@@ -23,6 +23,15 @@ public interface CdpConnector {
 
 
     /**
+     * 브라우저 수준 CDP 에 붙는다. {@code Target} 사건처럼 탭 하나에 묶이지 않는 사건을 받을 때 쓴다(docs/features/browser/in-chat-login/design.md
+     * 의 「PR7 고른 단추와 새 탭, 팝업」). 처리기 규칙은 {@link #connect} 와 같다. 붙지 못하면 런타임 예외다.
+     *
+     * @param cdp {@link BrowserRuntime#cdpAddress(String)} 가 준 주소
+     */
+    CdpConnection connectBrowser(URI cdp, Consumer<CdpEvent> events, Runnable closed);
+
+
+    /**
      * 다른 탭이 연 탭과 그 연 탭이다. 브라우저 수준 CDP 의 {@code Target.getTargets} 가운데 {@code openerId} 가 있는 {@code page} 만
      * 담는다. 닿지 못하거나 답이 틀리면 런타임 예외다.
      *

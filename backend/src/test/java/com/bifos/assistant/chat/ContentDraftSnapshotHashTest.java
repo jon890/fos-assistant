@@ -18,7 +18,7 @@ class ContentDraftSnapshotHashTest {
     @Test
     @DisplayName("공유 golden의 비BMP slash null tuple과 두 해시가 일치한다")
     void matchesSharedGolden() throws Exception {
-        var golden = json.readTree(Path.of("../hermes/connectors/naver-blog/tests/fixtures/content-snapshot-v1.json").toFile());
+        var golden = json.readTree(Path.of("../connectors/naver-blog/tests/fixtures/content-snapshot-v1.json").toFile());
         var actual = ContentDraftSnapshotHash.compile(golden.get("draft"), golden.get("assets"));
         assertThat(actual).isEqualTo(golden.get("snapshot"));
         assertThat(ContentDraftSnapshotHash.payloadBytes(actual)).isEqualTo(HexFormat.of().parseHex(golden.get("payloadUtf8Hex").stringValue()));

@@ -236,7 +236,7 @@ class ConnectorBindingServiceTest {
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenReturn(new InstallResult(true, false));
-        when(connector.unbindConnector(anyString(), anyString())).thenReturn(new InstallResult(false, false));
+        when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
@@ -943,14 +943,14 @@ class ConnectorBindingServiceTest {
 
         service.unbind(owner, agent.code(), DEMO);
 
-        verify(connector).unbindConnector(agent.hermesProfile(), DEMO);
+        verify(connector).unbindConnector(agent.hermesProfile(), DEMO, agent.sandboxOwner());
         assertThat(jdbc.queryForList("SELECT agent_id FROM agent_connector_binding", Long.class))
             .containsExactly(other.id());
         assertThat(actionStatus(mine)).isEqualTo(tuple("REJECTED", "connection_changed"));
         assertThat(actionStatus(theirs)).isEqualTo(tuple("PENDING", null));
 
         service.unbind(owner, agent.code(), DEMO);
-        verify(connector, times(1)).unbindConnector(anyString(), anyString());
+        verify(connector, times(1)).unbindConnector(anyString(), anyString(), anyString());
     }
 
 
@@ -966,7 +966,7 @@ class ConnectorBindingServiceTest {
         assertCode(() -> service.unbind(owner, agent.code(), DEMO), ErrorCode.CONNECTOR_ACTION_EXECUTING);
 
         assertThat(bindings.count()).isEqualTo(1);
-        verify(connector, never()).unbindConnector(anyString(), anyString());
+        verify(connector, never()).unbindConnector(anyString(), anyString(), anyString());
     }
 
 
@@ -1247,7 +1247,7 @@ class ConnectorBindingServiceTest {
         service.bind(owner, first.code(), DEMO);
         service.bind(owner, second.code(), DEMO);
         List<String> unbound = new ArrayList<>();
-        when(connector.unbindConnector(anyString(), eq(DEMO))).thenAnswer(invocation -> {
+        when(connector.unbindConnector(anyString(), eq(DEMO), anyString())).thenAnswer(invocation -> {
             unbound.add(invocation.getArgument(0));
             if (unbound.size() == 2) {
                 throw new IllegalStateException();

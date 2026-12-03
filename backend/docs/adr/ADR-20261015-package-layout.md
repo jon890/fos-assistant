@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-15
-- **보완하는 결정**: [ADR-068](ADR-068-최상위-패키지는-한-방향-층-순서를-따르고-거꾸로-가는-의존은-port-나-이동으로-끊는다.md) 이 정한 최상위 패키지의 층 순서는 그대로 둔다.
+- **보완하는 결정**: [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 이 정한 최상위 패키지의 층 순서는 그대로 둔다.
   이 결정은 그 안쪽의 배치와 기능 안의 층 방향을 정하고, `admin` 을 그 순서의 맨 위에 더한다.
 
 ### 결정
@@ -35,7 +35,7 @@
 | 기능 | 하위 기능(아래에서 위로) |
 | --- | --- |
 | `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `contentdraft`, `reply`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
-| `connector` | `connection`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `approval`, `handoff` |
+| `connector` | `connection`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `handoff` |
 | `proactive` | `check` |
 | `usage` | `pricing`, `execution`, `subagent`, `tree`, `summary` |
 | `skill` | `usage`, `library`, `upload` |
@@ -62,6 +62,7 @@
 | `connector.action` | 도구 호출 한 줄과 허락 기록, 판정 결과 값 |
 | `connector.financial` | 금융 준비, 주문 상한, 실행 보증(claim, ticket, guard) |
 | `connector.contentdraft` | 원고 작업의 시작과 저장 승인 |
+| `connector.secret` | 연결 값의 일회용 값 표식과 값 받기 경로, 실행 밖 호출에 넣을 값 찾기, 배포 때 옮기기(2026-12-02 사용자 비밀값 보관 PR1b 에서 더함. `connector.connection.application` 과 `connector.approval.application` 이 클래스 상한에 닿아 있었다) |
 | `connector.approval` | 도구 호출의 판정, 승인 흐름의 조율, 승인 API |
 | `connector.handoff` | 플러그인이 사람에게 화면을 넘긴 호출의 기록, 알림과 대화의 카드, 다음 turn 에서 닫기 |
 | `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고와 되풀이 판정 |

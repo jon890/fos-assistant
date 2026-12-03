@@ -7,3 +7,4 @@
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
 | [기억](memory/README.md) | 구현됨 | [스펙](memory/spec.md), [설계](memory/design.md) |
+| [작업 지식](task-knowledge/README.md) | 스펙만 | [스펙](task-knowledge/spec.md) |

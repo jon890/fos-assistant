@@ -15,9 +15,13 @@ export type MemoryUse = {
 
 const READ_FAILED = "참고한 기억을 읽지 못했어요.";
 
-export const readMemoryUses = (conversationId: string) =>
+/** 그 대화에서 고른 실행(최대 100개)의 답이 참고한 기억을 읽는다. 그 대화 답 줄의 실행이 아닌 번호는 서버가 뺀다. */
+export const readMemoryUses = (
+  conversationId: string,
+  executionIds: number[],
+) =>
   memoryRequest<MemoryUse[]>(
-    `/api/chat/conversations/${conversationId}/memory-uses`,
+    `/api/chat/conversations/${conversationId}/memory-uses?executionIds=${executionIds.join(",")}`,
     READ_FAILED,
   );
 

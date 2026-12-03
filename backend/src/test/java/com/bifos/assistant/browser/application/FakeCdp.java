@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.domain.CdpTargets;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -21,6 +22,9 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    /** 브라우저 수준 연결의 번호다. */
+    public static final String BROWSER = "BROWSER";
+
     /** 탭 목록이 돌려줄 탭이다. */
     public final List<CdpTarget> pages = new CopyOnWriteArrayList<>();
     /** 보낸 명령이다. 연결이 닫힌 뒤에 보낸 것은 담지 않는다. */
@@ -31,6 +35,9 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
     public final List<String> activated = new CopyOnWriteArrayList<>();
     /** 닫은 탭 번호다. 닫으면 {@link #pages} 에서도 뺀다. */
     public final List<String> closed = new CopyOnWriteArrayList<>();
+
+    /** 닫기 요청을 받아도 닫히지 않는 탭 번호다. 닫기 실패를 흉내 낸다. */
+    public final Set<String> unclosable = ConcurrentHashMap.newKeySet();
 
     /** 연 탭 표다. {@link #openers(URI)} 가 돌려준다. */
     public final Map<String, String> openers = new ConcurrentHashMap<>();
@@ -53,7 +60,8 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
 
     private volatile CompletableFuture<JsonNode> heldScreencast;
 
-    private final Map<String, Connection> connections = new ConcurrentHashMap<>();
+    /** 탭마다 붙은 연결이다. 한 탭에 여러 연결이 붙을 수 있다. */
+    private final Map<String, List<Connection>> connections = new ConcurrentHashMap<>();
 
 
     /** 보낸 명령 하나다. */
@@ -86,6 +94,9 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
 
     @Override
     public void close(URI cdp, String id) {
+        if (unclosable.contains(id)) {
+            throw new IllegalStateException("cdp close failed");
+        }
         if (!pages.removeIf(page -> page.id().equals(id))) {
             throw new IllegalStateException("cdp close returned status 404");
         }
@@ -99,9 +110,16 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
             throw new IllegalStateException("cdp connect failed");
         }
         Connection connection = new Connection(targetId, events, closed);
-        connections.put(targetId, connection);
+        connections.computeIfAbsent(targetId, id -> new CopyOnWriteArrayList<>()).add(connection);
         attached.add(targetId);
         return connection;
+    }
+
+
+    /** 브라우저 수준 연결은 {@link #BROWSER} 번호의 연결로 흉내 낸다. 사건은 {@link #event} 에 그 번호를 주어 보낸다. */
+    @Override
+    public CdpConnection connectBrowser(URI cdp, Consumer<CdpEvent> events, Runnable closed) {
+        return connect(cdp, BROWSER, events, closed);
     }
 
 
@@ -119,19 +137,36 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
     public void frame(String targetId, int width, int height, int sessionId) {
         JsonNode params = JSON.readTree("{\"data\":\"AAAA\",\"sessionId\":" + sessionId
             + ",\"metadata\":{\"deviceWidth\":" + width + ",\"deviceHeight\":" + height + "}}");
-        connections.get(targetId).events.accept(new CdpEvent("Page.screencastFrame", params));
+        last(targetId).events.accept(new CdpEvent("Page.screencastFrame", params));
     }
 
 
-    /** 그 탭이 CDP 사건 하나를 보낸다. {@code params} 는 JSON 글이다. */
+    /** 그 탭이 CDP 사건 하나를 보낸다. {@code params} 는 JSON 글이다. 그 탭에 열린 연결마다 보내고, 없으면 버린다. */
     public void event(String targetId, String method, String params) {
-        connections.get(targetId).events.accept(new CdpEvent(method, JSON.readTree(params)));
+        for (Connection connection : connections.getOrDefault(targetId, List.of())) {
+            if (connection.open) {
+                connection.events.accept(new CdpEvent(method, JSON.readTree(params)));
+            }
+        }
+    }
+
+
+    /** 그 탭에 지금 열린 연결이 있는가. */
+    public boolean connected(String targetId) {
+        return connections.getOrDefault(targetId, List.of()).stream().anyMatch(connection -> connection.open);
+    }
+
+
+    /** 그 탭에 마지막으로 붙은 연결이다. 없으면 null 이다. */
+    private Connection last(String targetId) {
+        List<Connection> attachedTo = connections.get(targetId);
+        return attachedTo == null || attachedTo.isEmpty() ? null : attachedTo.getLast();
     }
 
 
     /** 그 탭의 연결이 상대 쪽에서 끊긴다. */
     public void drop(String targetId) {
-        Connection connection = connections.get(targetId);
+        Connection connection = last(targetId);
         connection.open = false;
         connection.closed.run();
     }
@@ -139,7 +174,7 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
 
     /** 그 탭의 연결을 이쪽이 닫았는가. */
     public boolean closedByUs(String targetId) {
-        Connection connection = connections.get(targetId);
+        Connection connection = last(targetId);
         return connection != null && connection.closedByUs;
     }
 
@@ -205,6 +240,12 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
             }
             String response = responses.get(method);
             return CompletableFuture.completedFuture(response == null ? JSON.createObjectNode() : JSON.readTree(response));
+        }
+
+
+        @Override
+        public boolean open() {
+            return open;
         }
 
 

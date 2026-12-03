@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 /** 화면이 대화 단위 SSE 를 다시 열기까지 기다리는 시간이다. 화면의 값과 같아야 한다. */
 const EVENTS_RECONNECT_MS = 5_000;
@@ -65,9 +66,9 @@ async function routeMessagesWithWake(
   ready: () => boolean,
   onServed?: () => void,
 ) {
-  await page.route(`**/api/chat/conversations/${conversationId}/messages`, async (route: Route) => {
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route: Route) => {
     const response = await route.fetch();
-    const turns = (await response.json()) as Record<string, unknown>[];
+    const turns = (await response.json()).messages as Record<string, unknown>[];
     if (ready()) {
       const createdAt = new Date().toISOString();
       turns.push(
@@ -79,7 +80,7 @@ async function routeMessagesWithWake(
           attachments: [], artifacts: [], activity: null, status: "SUCCEEDED" },
       );
     }
-    await route.fulfill({ response, json: turns });
+    await route.fulfill({ response, json: asPage(turns) });
     onServed?.();
   });
 }
@@ -345,9 +346,9 @@ test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓�
 
 /** 저장된 메시지 끝에 Hermes 내장 위임 결과 알림 줄 하나와 보통 알림 줄 하나를 덧붙인다. */
 async function routeMessagesWithNativeResult(page: Page, conversationId: string, notice: string) {
-  await page.route(`**/api/chat/conversations/${conversationId}/messages`, async (route: Route) => {
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route: Route) => {
     const response = await route.fetch();
-    const turns = (await response.json()) as Record<string, unknown>[];
+    const turns = (await response.json()).messages as Record<string, unknown>[];
     const createdAt = new Date().toISOString();
     const base = { senderName: null, executionId: null, hasChildren: false, switchedTo: null, replacesMessageId: null,
       createdAt, attachments: [], artifacts: [], activity: null, status: null };
@@ -355,7 +356,7 @@ async function routeMessagesWithNativeResult(page: Page, conversationId: string,
       { ...base, id: SYSTEM_MESSAGE_ID, role: "SYSTEM", content: notice, nativeResult: { status: "SUCCEEDED" } },
       { ...base, id: AUTO_ANSWER_ID, role: "SYSTEM", content: NOTICE, nativeResult: null },
     );
-    await route.fulfill({ response, json: turns });
+    await route.fulfill({ response, json: asPage(turns) });
   });
 }
 
@@ -383,7 +384,7 @@ test("대화 단위 SSE 의 내장 위임 결과 알림 줄은 이력을 다시 
   const messagesServed = new Promise<void>((resolve) => {
     firstMessagesServed = resolve;
   });
-  await page.route(`**/api/chat/conversations/${conversationId}/messages`, async (route: Route) => {
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route: Route) => {
     await route.continue();
     firstMessagesServed();
   });

@@ -15,7 +15,7 @@ from email.utils import parsedate_to_datetime
 
 from . import connector_run
 from .common import CONNECTOR_HOST_MARKER, MANAGED_MARKER, _json_object, _missing_profile, _profile_rejection, _rejected, logger
-from .connector_launch import _binding_env
+from .connector_launch import REQUEST_VALUE_KEYS, _binding_env
 from .connector_manifest import _connector_manifest, _entry_mode
 from .connector_mcp import (_UNREADABLE, _leaf_error_types, _mcp_sdk_problem, _mcp_sdk_version, _open_connector_session,
                             _tool_error, _tool_payload)
@@ -36,7 +36,7 @@ EVENT_LABELS_MAX = 50
 async def _connector_events_request(request, connector_id: str):
     """그 profile 의 값으로 조회 도구를 불러 `{"ok": true, "items", "truncated"}` 나 `{"ok": false, "error"}` 로 답한다.
 
-    본문은 `profile` 과 `since`(0 이상의 정수 초)만 갖는다. 확인은 `execute` 와 같다. 관리 표식이 없는 profile 은 바인딩 설치만 받는다.
+    본문은 `profile` 과 `since`(0 이상의 정수 초)를 갖고, 새 Control Plane 은 그 연결의 `values` 와 `oauth_token_url` 을 더한다. 확인은 `execute` 와 같다. 관리 표식이 없는 profile 은 바인딩 설치만 받는다.
     동시 호출 한도는 `call`, `execute` 와 함께 쓴다.
     """
     from starlette.responses import JSONResponse
@@ -48,7 +48,7 @@ async def _connector_events_request(request, connector_id: str):
     if manifest is None or manifest.get("event_watch") is None:
         return _rejected("사건 감지를 선언한 connector 가 아니다", 404)
     body = await _json_object(request)
-    if (body is None or set(body) != {"profile", "since"} or type(body["since"]) is not int
+    if (body is None or set(body) - REQUEST_VALUE_KEYS != {"profile", "since"} or type(body["since"]) is not int
             or not 0 <= body["since"] < 2 ** 40):
         return _rejected("profile 과 0 이상의 정수 since 만 필요하다")
     rejected = _profile_rejection(body["profile"], request)
@@ -70,7 +70,7 @@ async def _connector_events_request(request, connector_id: str):
             return _rejected("설치하지 않은 connector 다", 404)
         if not managed and _entry_mode(state[connector_id]) != BIND_MODE:
             return _rejected("관리 표식이 없는 profile 이다", 401)
-        env = dict(_binding_env(profile_dir, manifest, state[connector_id]))
+        env = dict(_binding_env(profile_dir, manifest, state[connector_id], body))
     except Exception as error:
         # profile 의 값이 섞일 수 있어 예외의 종류만 남긴다.
         logger.warning("dashboard-profile-api: 플러그인 %s 의 사건 조회 profile 을 확인하지 못했다: %s",

@@ -155,3 +155,43 @@ class ConnectorOAuthLaunchTest(VaultKeyTest):
         response, env = self.call_with(vault="c1")
         self.assertEqual(env[TOKEN_ENV], "")
 
+    def test_call_takes_the_token_url_with_request_values(self):
+        """새 Control Plane 은 값과 통로 주소를 본문으로 보낸다. 대기 중 확인은 exchange 에 보낸 대기 표식 주소다. 파일을 읽지 않는다."""
+        self.bound()
+        response, env = self.call_with(values={"scope": "a"}, oauth_token_url=PENDING_URL)
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertEqual((env[TOKEN_ENV], env["DEMO_SCOPE"]), (PENDING_URL, "a"))
+        self.assertNotIn("DEMO_TOKEN", env)
+        for body in ({"vault": "c1", "oauth_token_url": TOKEN_URL},
+                     {"values": {}, "oauth_token_url": "file:///x"},
+                     {"values": {}, "oauth_token_url": TOKEN_URL, "oauth": "current"}):
+            with self.subTest(body=body):
+                self.assertEqual(self.call_with(**body)[0].status_code, 400)
+
+    def test_tools_listing_takes_request_values(self):
+        """표준 플러그인 확인(`tools`)도 본문 값과 통로 주소 모양을 같이 받는다. 단추 선언이 없는 플러그인은 통로 주소를 받지 않는다."""
+        self.bound(declare=False)
+        response, _ = self.call_with(values={}, oauth_token_url=TOKEN_URL)
+        self.assertEqual(response.status_code, 400)
+
+    def test_binding_env_prefers_request_values_and_relay_needs_them(self):
+        """본문 `values` 가 있으면 그 값과 통로 주소를 쓴다. 중계 정의 바인딩은 본문 없이 값을 읽지 않는다."""
+        import launcher_support
+
+        self.bound()
+        self.write_oauth()
+        manifest = self.plugin._connector_manifest(DEMO)
+        launch = self.plugin.connector_launch
+        state = json.loads((self.root / "alice" / self.plugin.CONNECTOR_STATE).read_text(encoding="utf-8"))
+        env = launch._binding_env(self.root / "alice", manifest, state[DEMO],
+                                  {"values": {"token": "demo_ok_9999999999", "gone": "x"}, "oauth_token_url": PENDING_URL})
+        self.assertEqual(env, {"DEMO_TOKEN": "demo_ok_9999999999", "DEMO_SCOPE": "", TOKEN_ENV: PENDING_URL})
+        self.assertEqual(launch._binding_env(self.root / "alice", manifest, state[DEMO], {"values": {}})[TOKEN_ENV], "")
+        for body in ({"values": {"token": 1}}, {"values": {"token": "a\rb"}}, {"oauth_token_url": TOKEN_URL},
+                     {"values": [], "oauth_token_url": TOKEN_URL}):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                launch._binding_env(self.root / "alice", manifest, state[DEMO], body)
+        entry = launcher_support.relay_entry(self, self.root / "alice", DEMO, "http://127.0.0.1:9/values")
+        with self.assertRaises(ValueError):
+            launch._binding_env(self.root / "alice", manifest, entry)
+        self.assertEqual(launch._binding_env(self.root / "alice", manifest, entry, {"values": {"token": "t"}})["DEMO_TOKEN"], "t")

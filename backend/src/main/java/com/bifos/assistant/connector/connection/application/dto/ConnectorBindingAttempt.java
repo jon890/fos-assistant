@@ -16,6 +16,9 @@ import java.util.UUID;
  * @param resumedFailure 사람이 자동 반영이 실패한 바인딩을 다시 이은 시도인가. 이 시도도 실패하면 실패 표시를 다시 남겨 사용자 화면이 실패를
  * 계속 보인다
  * @param cycleStep 껐다 켜기의 걸음
+ * @param transport 카탈로그가 알려 준 MCP 서버의 방식. 옛 대시보드거나 카탈로그에서 빠졌으면 null
+ * @param sealed 연결 값을 요청 본문으로 보내는 연결인가(암호문이 있고 보관 파일을 다 옮겼다). 참이고 방식을 알면 보관 파일 대신 값의 자리를 보낸다
+ * (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」)
  */
 public record ConnectorBindingAttempt(
     Long bindingId,
@@ -45,7 +48,9 @@ public record ConnectorBindingAttempt(
     boolean undeclaredAsk,
     boolean automatic,
     boolean resumedFailure,
-    CycleStep cycleStep) {
+    CycleStep cycleStep,
+    String transport,
+    boolean sealed) {
 
     public ConnectorBindingAttempt {
         declaredTools = List.copyOf(declaredTools);
