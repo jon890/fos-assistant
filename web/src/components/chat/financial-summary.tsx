@@ -1,19 +1,8 @@
 import { PreparedDisplayView } from "@/components/chat/prepared-display";
 import { Notice } from "@/components/ui/notice";
-import { LimitChangeSummaryView } from "@/components/chat/limit-change-summary";
 import { CheckoutSummaryView } from "@/components/chat/checkout-summary";
 import type { ConnectorAction } from "@/lib/connector-action";
-import {
-  compareDecimal,
-  decimalExceeds,
-  multiplyDecimal,
-  parseDecimal,
-  type Decimal,
-} from "@/lib/decimal";
-import type {
-  FinancialLimitStatus,
-  FinancialSummary,
-} from "@/lib/financial-summary";
+import type { FinancialSummary } from "@/lib/financial-summary";
 
 const OPERATION_LABELS = { CREATE: "주문", CANCEL: "주문 취소" } as const;
 const SIDE_LABELS = { BUY: "매수", SELL: "매도" } as const;
@@ -29,28 +18,24 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * 금융 줄, 주문 상한 변경 줄, 주문서 준비 줄(구매)은 모델 인자가 아니라 Control Plane 이 만든 요약을 보고 승인한다. 요약이 없거나
+ * 금융 줄과 주문서 준비 줄(구매)은 모델 인자가 아니라 Control Plane 이 만든 요약을 보고 승인한다. 요약이 없거나
  * 열지 못했으면 인자만 보고 승인하지 못하게 한다. `closed` 는 기다리는 그런 줄이 요약 없이 남은 경우다.
  */
 export function financialView(action: ConnectorAction) {
-  const change = action.limitChange ?? null;
   const purchase = action.checkout != null || action.risk === "PURCHASE";
   const line =
     action.display != null ||
     action.financial != null ||
     action.risk === "FINANCIAL" ||
-    change != null ||
     purchase;
   const display = action.display?.available ? action.display : null;
   const summary =
     !display && action.financial?.available ? action.financial : null;
-  const limitChange = change?.available ? change : null;
   const checkout = action.checkout?.available ? action.checkout : null;
   return {
     line,
     display,
     summary,
-    limitChange,
     checkout,
     purchase,
     closed:
@@ -58,20 +43,18 @@ export function financialView(action: ConnectorAction) {
       line &&
       display === null &&
       summary === null &&
-      limitChange === null &&
       checkout === null,
   };
 }
 
-/** 금융 줄과 상한 변경 줄의 본문이다. 요약을 열지 못한 줄은 거절만 할 수 있다고 알린다. */
+/** 금융 줄과 주문서 준비 줄의 본문이다. 요약을 열지 못한 줄은 거절만 할 수 있다고 알린다. */
 export function FinancialLineView({ action }: { action: ConnectorAction }) {
-  const { display, summary, limitChange, checkout, purchase, closed } =
+  const { display, summary, checkout, purchase, closed } =
     financialView(action);
   return (
     <>
       {display ? <PreparedDisplayView display={display} /> : null}
       {summary ? <FinancialSummaryView summary={summary} /> : null}
-      {limitChange ? <LimitChangeSummaryView summary={limitChange} /> : null}
       {checkout ? <CheckoutSummaryView summary={checkout} /> : null}
       {closed ? (
         <Notice
@@ -79,70 +62,12 @@ export function FinancialLineView({ action }: { action: ConnectorAction }) {
           role="status"
           data-testid="approval-financial-unavailable"
         >
-          {action.limitChange
-            ? "상한 변경 내용을 열지 못해 승인할 수 없어요. 거절만 할 수 있어요."
-            : purchase
-              ? "주문서 내용을 열지 못해 승인할 수 없어요. 거절만 할 수 있어요."
-              : "주문 내용을 열지 못해 승인할 수 없어요. 거절만 할 수 있어요."}
+          {purchase
+            ? "주문서 내용을 열지 못해 승인할 수 없어요. 거절만 할 수 있어요."
+            : "주문 내용을 열지 못해 승인할 수 없어요. 거절만 할 수 있어요."}
         </Notice>
       ) : null}
     </>
-  );
-}
-
-/** 지정가는 수량과 가격의 곱, 금액 주문은 그 금액이다. 정할 수 없으면 null 이다. 부동소수점 없이 계산한다. */
-function orderValue(summary: FinancialSummary): Decimal | null {
-  if (summary.orderAmount) return parseDecimal(summary.orderAmount);
-  const quantity = summary.quantity ? parseDecimal(summary.quantity) : null;
-  const price = summary.price ? parseDecimal(summary.price) : null;
-  return quantity && price ? multiplyDecimal(quantity, price) : null;
-}
-
-/** 이 주문이 넘는 상한의 안내다. 넘지 않으면 null 이다. 판정은 승인할 때 서버가 다시 한다. */
-function exceededLimit(
-  summary: FinancialSummary,
-  limits: FinancialLimitStatus,
-): string | null {
-  if (
-    summary.quantity &&
-    decimalExceeds(summary.quantity, limits.quantityLimit)
-  )
-    return "이 주문은 한 건 수량 상한을 넘어요.";
-  const value = orderValue(summary);
-  const over = (limit: string) => {
-    const parsed = parseDecimal(limit);
-    return (
-      value !== null && parsed !== null && compareDecimal(value, parsed) > 0
-    );
-  };
-  if (over(limits.orderLimit)) return "이 주문은 한 건 금액 상한을 넘어요.";
-  if (over(limits.remainingToday)) return "이 주문은 오늘 남은 한도를 넘어요.";
-  return null;
-}
-
-/** 주문 카드의 상한과 오늘 남은 한도다. 넘는 상한이 있으면 경고로 알린다. */
-function LimitStatusView({ summary }: { summary: FinancialSummary }) {
-  const limits = summary.limits;
-  if (!limits) return null;
-  const unit = ` ${limits.currency}`;
-  const exceeded = exceededLimit(summary, limits);
-  return (
-    <div
-      data-testid="approval-financial-limits"
-      className="flex flex-col gap-2"
-    >
-      <dl className="grid gap-2 rounded-md bg-muted px-3 py-2 text-sm sm:grid-cols-2">
-        <Row label="오늘 남은 한도" value={`${limits.remainingToday}${unit}`} />
-        <Row label="하루 상한" value={`${limits.dailyLimit}${unit}`} />
-        <Row label="한 건 상한" value={`${limits.orderLimit}${unit}`} />
-        <Row label="오늘 쓴 금액" value={`${limits.spentToday}${unit}`} />
-      </dl>
-      {exceeded ? (
-        <Notice variant="warning" role="status">
-          {exceeded} 승인하면 거절될 거예요.
-        </Notice>
-      ) : null}
-    </div>
   );
 }
 
@@ -211,7 +136,6 @@ export function FinancialSummaryView({
           </ul>
         </div>
       ) : null}
-      <LimitStatusView summary={summary} />
     </div>
   );
 }

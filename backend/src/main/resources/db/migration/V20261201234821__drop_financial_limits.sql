@@ -1,0 +1,9 @@
+ALTER TABLE app_user DROP COLUMN limit_order_amount_krw;
+ALTER TABLE app_user DROP COLUMN limit_order_amount_usd;
+ALTER TABLE app_user DROP COLUMN limit_order_quantity;
+ALTER TABLE app_user DROP COLUMN limit_daily_amount_krw;
+ALTER TABLE app_user DROP COLUMN limit_daily_amount_usd;
+ALTER TABLE app_user DROP COLUMN limit_updated_at;
+ALTER TABLE connector_action DROP COLUMN limit_kind;
+ALTER TABLE connector_action DROP COLUMN limit_requested;
+ALTER TABLE connector_action DROP COLUMN limit_previous;

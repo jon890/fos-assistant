@@ -17,7 +17,6 @@ export type ToolKindId =
   | "follow-up"
   | "skill"
   | "draft"
-  | "order-limit"
   | "approval"
   | "image-gen"
   | "video-gen"
@@ -93,10 +92,6 @@ const KINDS: Record<
       "content_draft_preview",
       "content_draft_save",
     ],
-  },
-  "order-limit": {
-    name: "주문 상한",
-    tools: ["order_limit_read", "order_limit_change"],
   },
   approval: { name: "승인한 작업", tools: ["approval_resume"] },
   "image-gen": { name: "그림 만들기", tools: ["image_generate"] },

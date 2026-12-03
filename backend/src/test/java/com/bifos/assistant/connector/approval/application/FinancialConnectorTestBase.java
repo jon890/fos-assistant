@@ -37,7 +37,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
-import com.bifos.assistant.testsupport.FinancialExecutionOpen;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -47,7 +46,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.net.URI;
@@ -88,7 +86,6 @@ import tools.jackson.databind.node.ObjectNode;
  * 묶음이 늘어난다.
  */
 @BackendIntegrationTest
-@FinancialExecutionOpen
 abstract class FinancialConnectorTestBase {
     static final JsonMapper JSON = JsonMapper.builder().build();
     /** {@code /fixture/configure} 가 되돌리는 대역 카운터의 처음 값이다. {@code url} 은 프로세스마다 다르므로 비교할 때 채운다. */
@@ -209,7 +206,7 @@ abstract class FinancialConnectorTestBase {
                 .hermesSessionId(session).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(now).build());
         });
         // 허용 목록 항목은 계좌와 그 주인 메일이다. 이 fixture 의 대역 계좌를 이 사용자에게 연다.
-        OverridableLiveProperties.during(gate, financial(true, List.of("7:" + user.email()), gate.current()));
+        OverridableLiveProperties.during(gate, financial(true, List.of("7:" + user.email())));
         control("configure", Map.of("profile", profile, "guard", Map.of("v", 1, "protocol", "approval-claim-v2",
             "bindingId", bindingId.toString(), "connectionId", connectionId.toString(), "connectionUpdatedAt", connectionRevision.toString(), "manifestSha256", sha)));
         // 앞 검사가 같은 프로세스에 남긴 카운터가 이 검사의 판정에 섞이지 않았는지 매번 확인한다.
@@ -236,8 +233,6 @@ abstract class FinancialConnectorTestBase {
             // 다음 대화 테스트가 사용자를 지울 수 있도록 이 fixture의 연결과 FK를 먼저 정리한다.
             if (user != null) {
                 jdbc.update("delete from connector_action where user_id = ?", user.id());
-                jdbc.update("update app_user set limit_order_amount_krw = null, limit_order_amount_usd = null, limit_order_quantity = null, "
-                    + "limit_daily_amount_krw = null, limit_daily_amount_usd = null, limit_updated_at = null where id = ?", user.id());
             }
             if (bindingId != null) {
                 bindings.deleteById(bindingId);
@@ -340,17 +335,9 @@ abstract class FinancialConnectorTestBase {
     }
 
 
-    /** 상한은 {@code base} 그대로 두고 허용 목록과 key 파일만 바꾼다. */
-    static ConnectorFinancialProperties financial(boolean keyed, List<String> accounts, ConnectorFinancialProperties base) {
-        return new ConnectorFinancialProperties(accounts, base.maxOrderAmountKrw(), base.maxOrderAmountUsd(),
-            base.maxOrderQuantity(), base.maxDailyAmountKrw(), base.maxDailyAmountUsd(), keyed ? TEST_DIGEST_KEY : "");
-    }
-
-
-    static ConnectorFinancialProperties financial(boolean keyed, List<String> accounts, String maxOrder) {
-        BigDecimal order = new BigDecimal(maxOrder);
-        return new ConnectorFinancialProperties(accounts, order, order, new BigDecimal("1000"),
-            new BigDecimal("10000000"), new BigDecimal("100000"), keyed ? TEST_DIGEST_KEY : "");
+    /** 계좌 허용 목록과 테스트 key 파일 경로를 담는다. */
+    static ConnectorFinancialProperties financial(boolean keyed, List<String> accounts) {
+        return new ConnectorFinancialProperties(accounts, keyed ? TEST_DIGEST_KEY : "");
     }
 
 
