@@ -27,7 +27,6 @@ export type MemoryCapture = {
   archive?: boolean;
 };
 
-
 const READ_FAILED = "기억 기록을 읽지 못했어요.";
 const ACT_FAILED = "처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 const UNDO_CONFLICT =

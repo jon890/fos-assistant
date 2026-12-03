@@ -9,7 +9,10 @@ import {
   undoMemoryCapture,
   type MemoryCapture,
 } from "@/lib/memory-capture-api";
-import { captureHeadline, documentCapture } from "@/lib/memory-capture-headline";
+import {
+  captureHeadline,
+  documentCapture,
+} from "@/lib/memory-capture-headline";
 
 /** 그리는 줄이다. 거절한 기록은 그리지 않는다. */
 export function shownCaptures(captures: MemoryCapture[]): MemoryCapture[] {
@@ -171,7 +174,9 @@ function ProposalCard({
       data-status={capture.status}
       className="rounded-md border border-border bg-muted p-3 text-sm"
     >
-      <p className="text-xs text-muted-foreground">{captureHeadline(capture)}</p>
+      <p className="text-xs text-muted-foreground">
+        {captureHeadline(capture)}
+      </p>
       {capture.externalRead ? (
         <p
           data-testid="memory-capture-external-read"
@@ -238,8 +243,7 @@ function RememberedLine({
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 break-words">
-          {captureHeadline(capture)}:{" "}
-          {capture.title}
+          {captureHeadline(capture)}: {capture.title}
         </span>
         {actions.mode === null ? (
           <>

@@ -13,7 +13,9 @@ export function captureHeadline(capture: MemoryCapture): string {
   if (capture.status === "PROPOSED") {
     if (!documentCapture(capture)) return "받아들이면 기억해요";
     if (capture.archive) return "받아들이면 보관해요";
-    return replacing ? "받아들이면 이 문서를 대신해요" : "받아들이면 지식에 남겨요";
+    return replacing
+      ? "받아들이면 이 문서를 대신해요"
+      : "받아들이면 지식에 남겨요";
   }
   if (capture.kind === "ARCHIVED") return "지식을 보관했어요";
   if (documentCapture(capture)) {
