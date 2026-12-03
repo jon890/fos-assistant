@@ -46,6 +46,8 @@ const MESSAGES: Record<string, string> = {
   // 답장으로 집은 메시지나 그림을 쓸 수 없다(스펙 chat-reference REQ9, REQ14).
   MESSAGE_NOT_FOUND: "원래 메시지를 찾을 수 없어요. 다시 집어 주세요.",
   REPLY_SOURCE_UNAVAILABLE: "원래 메시지를 찾을 수 없어요. 다시 집어 주세요.",
+  // 배포 중이라 새 실행을 잠깐 받지 않는다. 글과 사진은 입력창에 남는다(무중단 배포 스펙 REQ1).
+  SERVICE_UPDATING: "업데이트 중이에요. 잠시 뒤 다시 보내 주세요.",
   USER_BUSY:
     "진행 중인 작업이 많아요. 진행 중인 작업이 끝난 뒤 다시 보내 주세요.",
   PENDING_QUEUE_FULL:

@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import java.util.Arrays;
+import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.orchestration.application.dto.AgentRun;
@@ -84,6 +85,7 @@ public class AgentRunner {
     private final ProactiveCheckRepository proactiveChecks;
     private final AgentExecutionRepository executionRepository;
     private final TurnDate turnDate;
+    private final DeployIntake intake;
     private final ModelExecutionStart modelExecutionStart;
 
 
@@ -192,6 +194,8 @@ public class AgentRunner {
         // 제출 표시 저장이 실패해도 실행 줄을 FAILED 로 닫도록 기록은 관측 없이 먼저 만든다
         ChildRunRecording recording = childRunEvents.unobserved(execution);
         try {
+            // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
+            intake.checkSubmit("agent-runner");
             executions.markSubmitted(execution);
             recording = childRunEvents.start(execution);
             lostRunRelease.beforeSubmit(command);

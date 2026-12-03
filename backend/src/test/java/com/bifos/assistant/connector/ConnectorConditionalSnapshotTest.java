@@ -173,6 +173,55 @@ class ConnectorConditionalSnapshotTest {
     }
 
 
+    @Test
+    @DisplayName("만료일을 뺀 만들기는 정규화 끝의 기본값 기록이 실행 원문과 같을 때만 받는다")
+    void acceptsDefaultExpireDateOnlyWithTrailingRecord() {
+        ObjectNode model = (ObjectNode)JSON.readTree(value(BASE, "modelArgsJson"));
+        model.remove("expireDate");
+        ObjectNode summary = (ObjectNode)JSON.readTree(value(BASE, "summaryJson"));
+        ObjectNode recorded = JSON.createObjectNode().put("field", "expireDate").putNull("before").put("after", "2026-10-12");
+        summary.withArray("normalization").add(recorded);
+        assertThat(validateWith(model, BASE, summary).kind()).isEqualTo(ConnectorExecutionSnapshot.CONDITIONAL);
+        // 기록이 없거나 날짜가 다르면 거절한다. 만료일을 말한 입력에 기본값 기록이 붙어도 거절한다.
+        ObjectNode missing = (ObjectNode)JSON.readTree(value(BASE, "summaryJson"));
+        assertThatThrownBy(() -> validateWith(model, BASE, missing)).isInstanceOf(IllegalArgumentException.class);
+        ObjectNode other = summary.deepCopy();
+        ((ObjectNode)other.withArray("normalization").get(0)).put("after", "2026-10-13");
+        assertThatThrownBy(() -> validateWith(model, BASE, other)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> validateWith((ObjectNode)JSON.readTree(value(BASE, "modelArgsJson")), BASE, summary))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+
+    @Test
+    @DisplayName("만들기의 고액 동의 참은 실행 원문에도 참이고 카드의 동의 경고가 있어야 한다")
+    void acceptsCreateConsentOnlyWithExecutionTrueAndWarning() {
+        ObjectNode model = (ObjectNode)JSON.readTree(value(BASE, "modelArgsJson"));
+        model.put("confirmHighValueOrder", true);
+        ObjectNode args = (ObjectNode)JSON.readTree(value(BASE, "executionArgsJson"));
+        args.put("confirmHighValueOrder", true);
+        ObjectNode summary = (ObjectNode)JSON.readTree(value(BASE, "summaryJson"));
+        ObjectNode warned = summary.deepCopy();
+        ((ObjectNode)warned.get("display")).withArray("notices").add(JSON.createObjectNode().put("tone", "warning")
+            .put("text", "1억원 이상 주문 동의를 함께 보내요").put("consent", "confirmHighValueOrder"));
+        ConnectorExecutionSnapshot snapshot = validateWith(model, args, warned);
+        assertThatCode(() -> snapshot.validateConsents(List.of("confirmHighValueOrder"))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> validateWith(model, args, summary).validateConsents(List.of("confirmHighValueOrder")))
+            .isInstanceOf(IllegalArgumentException.class);
+        // 모델의 참이 실행 원문에 없거나, 모델 없이 실행 원문에만 참이 있으면 거절한다.
+        assertThatThrownBy(() -> validateWith(model, BASE, warned)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> validateWith((ObjectNode)JSON.readTree(value(BASE, "modelArgsJson")), args, warned))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+
+    private static ConnectorExecutionSnapshot validateWith(JsonNode model, JsonNode sampleOrArgs, JsonNode summary) {
+        String args = sampleOrArgs.has("executionArgsJson") ? value(sampleOrArgs, "executionArgsJson") : sampleOrArgs.toString();
+        return ConnectorExecutionSnapshot.validate(model.toString(), args, summary.toString(), value(BASE, "scopeJson"),
+            value(BASE, "operation"), ConnectorExecutionSnapshot.CONDITIONAL);
+    }
+
+
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
     @Test
     @DisplayName("저장한 표시 블록은 실행 범위 값과 manifest 의 칸 이름으로 열린다")

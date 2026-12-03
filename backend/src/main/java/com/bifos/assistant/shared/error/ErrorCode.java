@@ -21,6 +21,8 @@ public enum ErrorCode {
     CONVERSATION_BUSY(HttpStatus.CONFLICT),
     /** 그 사용자가 여러 대화와 위임으로 동시 실행 한도를 모두 쓰고 있다(ADR-069). */
     USER_BUSY(HttpStatus.CONFLICT),
+    /** 배포 중이라 Hermes 실행을 새로 여는 요청을 잠깐 받지 않는다. 시작 전 거절이라 화면은 글을 입력창에 되돌린다(무중단 배포 설계). */
+    SERVICE_UPDATING(HttpStatus.CONFLICT),
     /** 먼저 살펴보기를 막는 까닭이 있다. 까닭은 싣지 않고 화면이 상태를 다시 읽어 그린다(ADR-080). */
     PROACTIVE_CHECK_UNAVAILABLE(HttpStatus.CONFLICT),
     /** 사건 조회 중 감지를 끄거나 바인딩을 떼어 실행 예약을 정상 취소했다. */

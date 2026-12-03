@@ -85,7 +85,7 @@ sequenceDiagram
 
 **기다림 점, 작업 과정 블록, 답 본문은 같은 줄의 같은 자리에 차례로 들어온다.**
 기다림 줄이 사라지고 답 줄이 새로 생기면 높이가 튄다.
-움직임의 길이와 줄인 움직임 설정은 [ADR-051](../../../../web/docs/adr/ADR-051-화면-색은-새벽-보라로-바꾸고-강조-색은-누를-것과-고른-것과-초점에만-쓴다.md) 이 정한다.
+움직임의 길이와 줄인 움직임 설정은 [ADR-20261204 / motion-tokens](../../../../web/docs/adr/ADR-20261204-motion-tokens.md) 가 정한다.
 
 **화면을 옮길 때 이전 화면을 그대로 두지 않는다.**
 화면마다 서버가 데이터를 다 읽은 뒤에 그리므로, 뼈대가 없으면 이전 화면이 멈춘 채 남아 누른 것이 먹혔는지 알 수 없다.
@@ -630,6 +630,7 @@ Hermes 의 답마다 적는 상태와 `error_code`, 기다리는 상한, 서버 
 Hermes 의 실행 조회가 무엇을 얼마 동안 답하는지는 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「실행 조회가 답하는 기간」 이 갖는다.
 `RUNNING` 으로 남은 예약 발화(`task_run`)는 다시 돌리지 않고 닫는다([`docs/features/proactive/schedule/README.md`](../../proactive/schedule/README.md) 의 「기동할 때」).
 `RestartReconciler` 가 정하고 `RecoveredRunRecorder` 가 적는다. 켜고 끄는 값과 기다리는 상한은 `RestartReconcileProperties` 가 갖는다.
+배포 중 받지 않기가 열린 채 뜨면 그 상태로 시작한다. 끊길 일이 없다고 답한 받지 않기면 기동 뒤 깨우기(`NextTurnDispatcher.dispatchAfterStartup`)가 대화를 열지 않고, 받지 않기가 풀릴 때 같은 깨우기를 다시 한다([무중단 배포 설계](../../platform/zero-downtime-deploy/design.md)).
 
 **다른 복구가 먼저 돈다.** `ProactiveCheckRecovery` 가 `RestartReconciler.PHASE - 1` 에서 돈다.
 남은 살펴보기를 이 정리가 잡기 전에 닫기 위해서다. 그래야 이 정리가 끝낸 위임 자식이 점검 대화에 자동 turn 을 열지 않는다.
