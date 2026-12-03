@@ -1,6 +1,6 @@
 # 사용자 개인 지식 그래프 기술 설계
 
-스펙은 [`spec.md`](spec.md)(확인 2026-12-03)다. 아직 구현하지 않았다.
+스펙은 [`spec.md`](spec.md)(확인 2026-12-03)다. 구현한 범위는 [기능 README](README.md) 의 "지금 동작" 이 갖는다.
 지식 문서를 모델이 쓰는 길과 모든 에이전트가 받는 결정은 [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md) 가, 무인 살펴보기의 하루 상한과 조용한 시간, 대화 중 미루기는 [ADR-20261203 / unattended-check-pacing](../../../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md) 가 갖는다.
 
 ## 요구사항 연결

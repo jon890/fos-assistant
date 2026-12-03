@@ -91,7 +91,7 @@ PR1 은 운영 코드 상한 때문에 #817 을 기다리는 선에서 PR1a 와 
 | DECISION7 | VAPID 키를 바꾸거나 지울 때 | 확인 창을 거친 뒤 모든 사용자의 등록 기기를 비운다 | 사용자 2026-11-20 | 키가 바뀌면 푸시 서비스가 403 을 답해 자동 정리가 기기를 지우지 않는다. 받는 줄 알았는데 안 오는 상태를 만들지 않는다 |
 | DECISION8 | 옛 값 옮기기 | 기동 때 데이터베이스에 없고 옛 설정에 있으면 한 번 가져온다. 옛 설정은 운영이 로그를 보고 지운다. provider key 는 화면에서 새로 넣는다. profile key 는 「N개(자동 관리)」 한 줄로만 보인다 | 사용자 2026-11-20 | provider key 의 원문은 Control Plane 이 Hermes 에서 읽을 길이 없다 |
 | DECISION9 | 바꾼 기록과 KEK | 마지막 변경만 줄에 두고 이름과 사람을 로그에 남긴다. 이력 테이블은 없다. KEK 교체는 기존 기동 작업이 `server_secret` 줄도 다시 감싼다. KEK 를 잃으면 다시 넣는다(VAPID 는 새로 만들고 기기 재등록, profile key 는 새로 만들어 Hermes 에 다시 씀, provider key 는 다시 넣기). KEK 가 없으면 저장을 거절한다 | 사용자 2026-11-20 | 관리자가 사실상 한 명이다. 원문 저장 금지를 지킨다 |
-| DECISION10 | provider key 를 Hermes 에 넘기는 방식 | Hermes 루트의 공급자별 credential 목록에 대시보드 plugin 으로 맞춰 넣는다. 넘어가기와 막힘 기억은 Hermes 가 한다. Hermes 가 그 목록을 `auth.json` 에 원문으로 저장해 Hermes 쪽에 원문 사본이 남는 것은 받아들인다(지금 `.env` 와 같은 수준) | 사용자 2026-11-20 | Hermes v0.23.2 `agent/credential_pool.py`, [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 「한 provider 안에서 계정을 돌려 쓰는 것은 Hermes 가 한다」. core 는 고치지 않는다(ADR-001) |
+| DECISION10 | provider key 를 Hermes 에 넘기는 방식 | Hermes 루트의 공급자별 credential 목록에 대시보드 plugin 으로 맞춰 넣는다. 넘어가기와 막힘 기억은 Hermes 가 한다. Hermes 가 그 목록을 `auth.json` 에 원문으로 저장해 Hermes 쪽에 원문 사본이 남는 것은 받아들인다(지금 `.env` 와 같은 수준) | 사용자 2026-11-20 | Hermes v0.23.2 `agent/credential_pool.py`, [`runs-api.md`](../../../../hermes/docs/contract/runs-api.md) "한 provider 안에서 계정을 돌려 쓰는 것은 Hermes 가 한다". core 는 고치지 않는다(ADR-001) |
 | DECISION11 | 넘어가는 때와 순서 | 구독 로그인 먼저, API key 는 화면 순서대로 뒤. 기본은 막힐 때까지 앞 key(Hermes `fill_first`), 화면에서 「차례로 나눠 쓰기」(`round_robin`)로 바꾼다. 무작위와 가장 덜 쓴 것은 보이지 않는다. 쉬는 시간은 Hermes 값(한도 초과 1시간, 인증 실패 5분)을 그대로 쓴다 | 사용자 2026-11-20 | 구독은 이미 낸 돈이라 먼저 쓰고 넘칠 때만 API key 비용이 든다 |
 | DECISION12 | key 별 상태 | 상태, 사용 횟수(대략), 마지막으로 막히거나 풀린 시각을 화면을 열 때 Hermes 에서 읽는다. 못 읽으면 그 칸만 「상태를 읽지 못했어요」. 막힌 key 에 「다시 쓰기」. 마지막 사용 시각은 Hermes 에 없어 보이지 않는다 | 사용자 2026-11-20(설계 뒤 고침) | 여러 key 를 넣는 까닭이 막힘 대비다. Hermes credential 줄에는 `request_count` 와 `last_status_at` 만 있다 |
 | DECISION14 | 두 관리자가 같은 값을 함께 바꿀 때 | 나중 저장이 이긴다. 줄의 마지막 변경 칸이 그 사람을 보인다 | 작성자 | 관리자가 사실상 한 명이고 값 하나가 한 줄이다 |
@@ -123,5 +123,5 @@ PR1 은 운영 코드 상한 때문에 #817 을 기다리는 선에서 PR1a 와 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | DECISION1, DECISION2, DECISION9 | security-policy | 새 ADR(서버 비밀값은 KEK 로 암호화해 데이터베이스에 둔다). 여러 모듈에 걸쳐 PR1 의 기술 설계가 루트 `docs/adr/` 에 쓴다 | `AGENTS.md` 「지켜야 할 것」, `code-architecture.md` 「비밀값을 두는 곳」 |
-| DECISION10, DECISION11 | integration | PR3 의 기술 설계가 Hermes credential 목록 계약을 `hermes/docs/hermes-contract.md` 에 적고, 필요하면 `hermes/docs/adr/` 에 ADR 을 쓴다 | `hermes/docs/hermes-contract.md` |
+| DECISION10, DECISION11 | integration | PR3 의 기술 설계가 Hermes credential 목록 계약을 `hermes/docs/contract/upgrade.md` 에 적고, 필요하면 `hermes/docs/adr/` 에 ADR 을 쓴다 | `hermes/docs/contract/upgrade.md` |
 | DECISION3 | scope | 필요 없음 | 이 스펙의 PR 나눔 |

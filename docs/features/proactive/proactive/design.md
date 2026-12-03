@@ -113,7 +113,7 @@ JSON 컬럼이 아니라 `TEXT` 인 까닭은 H2 의 `JSON` 컬럼이 글 인자
 
 ### 사건 실행의 도구 판정
 
-Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같다). 그래서 켜 둔 도구를 시작 전에 보는 대신 호출마다 막는다. fos-ctx 의 `pre_tool_call` 은 `{"action": "block", "message"}` 로 호출 하나를 막을 수 있다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「막히는 것과 통과하는 것」).
+Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같다). 그래서 켜 둔 도구를 시작 전에 보는 대신 호출마다 막는다. fos-ctx 의 `pre_tool_call` 은 `{"action": "block", "message"}` 로 호출 하나를 막을 수 있다([`tool-hooks.md`](../../../../hermes/docs/contract/tool-hooks.md#막히는-것과-통과하는-것) 의 "막히는 것과 통과하는 것").
 
 **안전 목록 밖의 도구만 묻는다.** 안전 목록은 `web_search`, `web_extract`, `vision_analyze`, `skills_list`, `skill_view`, `todo_list`, `tool_search`, `tool_describe` 다. 지금의 읽기 경계 toolset(`web`, `vision`, `todo`, `skills`)의 도구와 부작용 없는 도구 찾기다. `vision_analyze` 는 이미지가 원격 주소나 data URL 일 때만 안전 목록이다. 로컬 경로를 받으면 Hermes 쪽 다른 사용자의 사진을 읽을 수 있어 묻는다. 다음은 지금 길을 그대로 쓰고 이 질의를 하지 않는다.
 

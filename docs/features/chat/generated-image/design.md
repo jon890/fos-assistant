@@ -43,11 +43,11 @@
 | `backend` 의 `chat.artifact` | 그림 형식과 크기 검사, 이름 정하기, 파일 쓰기, 행 만들기, 답에 묶기, 지시문 암호화, 보관본 찾기 |
 | `web` | 답 안의 그림, 크게 보기, 지시문 접힌 칸, 보관 상태와 단추, 보관함의 작은 그림 |
 
-**그림을 옮기는 주체는 fos-ctx 다.** `image_generate` 는 Hermes 프로세스 안에서 돌고 그림을 그 profile 의 캐시 폴더에 쓴다. Control Plane 은 그 폴더를 읽지 못하고, `/v1/runs` 는 `MEDIA:` 를 그림으로 바꾸지 않는다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「같은 프로세스에 남는 구멍」). 운영 테스트에서 모델이 `artifact_write` 로 옮기려다 실패한 까닭은 그 도구가 그림을 HTTPS 주소로만 받고 바이트를 받지 않아서다.
+**그림을 옮기는 주체는 fos-ctx 다.** `image_generate` 는 Hermes 프로세스 안에서 돌고 그림을 그 profile 의 캐시 폴더에 쓴다. Control Plane 은 그 폴더를 읽지 못하고, `/v1/runs` 는 `MEDIA:` 를 그림으로 바꾸지 않는다([`sandbox.md`](../../../../hermes/docs/contract/sandbox.md#같은-프로세스에-남는-구멍) 의 "같은 프로세스에 남는 구멍"). 운영 테스트에서 모델이 `artifact_write` 로 옮기려다 실패한 까닭은 그 도구가 그림을 HTTPS 주소로만 받고 바이트를 받지 않아서다.
 근거와 기각한 대안은 [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md) 가 갖는다.
 
 **Hermes core 는 고치지 않는다.** fos-ctx 가 이미 쓰는 `pre_tool_call` 의 인자 병합과 `transform_tool_result` 만 쓰고 Hermes 의 이름을 새로 import 하지 않는다.
-대신 Hermes 의 동작 셋에 새로 기댄다. `image_generate` 결과의 `success` 값과 `image` 값, 그림을 쓰는 캐시 폴더, 내장 도구에도 `modify` 의 `args` 가 원래 인자를 덮는다는 것이다. 이 셋을 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 에 적고 `hermes/tests` 의 계약 검사에 넣어, Hermes 를 올릴 때 다시 확인하게 한다.
+대신 Hermes 의 동작 셋에 새로 기댄다. `image_generate` 결과의 `success` 값과 `image` 값, 그림을 쓰는 캐시 폴더, 내장 도구에도 `modify` 의 `args` 가 원래 인자를 덮는다는 것이다. 이 셋을 [`extension-points.md`](../../../../hermes/docs/contract/extension-points.md) 에 적고 `hermes/tests` 의 계약 검사에 넣어, Hermes 를 올릴 때 다시 확인하게 한다.
 
 **요청 본문이 사용자나 대화를 정하지 못한다.** 올리기 요청에는 대화 식별자가 없다. Control Plane 이 서명한 session 에서 origin 실행을 찾고 그 실행의 사용자와 대화를 쓴다. 다른 에이전트에게 맡긴 실행과 Hermes 내장 위임의 자식도 같은 길로 부모 대화에 닿는다.
 
@@ -515,7 +515,7 @@ PR3 의 `POST /internal/hermes/image-source` 에 오류 코드를 더한다. 200
 - `aspect_ratio` 는 늘 적는다. 사용자가 말했거나 쓰임새로 분명하면(프로필은 얼굴 위주 `square`, 블로그 대표 사진은 `landscape`) 그것을 따른다. 아니면 사람이나 동물 여럿, 풍경, 물건 여럿은 `landscape`, 한 사람이나 동물 하나, 물건 하나는 `square` 다. 얼굴 위주로 정한 때가 아니면 사람은 머리부터 발까지 들어오고 얼굴이 잘 보이게 지시문에 적는다(스펙 REQ26, DECISION47, DECISION51)
 - 올린 사진이나 만든 그림을 바탕으로 고칠 때는 인물 수와 사람별 줄을 적지 않고 바탕에 없는 사람을 더할 때만 그 사람의 줄을 적는다. 비율은 바탕 사진에 가까운 것을 고른다(스펙 DECISION49). 만든 그림을 바탕으로 고치는 것도 원래 모습을 지키는 고치기라 같은 규칙을 쓴다
 
-**비율을 빼면 가로가 된다.** 한 사람의 정사각을 지키려면 모델이 늘 적어야 한다. 비율 값과 기본값은 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」 이 갖는다.
+**비율을 빼면 가로가 된다.** 한 사람의 정사각을 지키려면 모델이 늘 적어야 한다. 비율 값과 기본값은 [`sandbox.md`](../../../../hermes/docs/contract/sandbox.md#image_generate-의-결과와-그림-파일) 의 "`image_generate` 의 결과와 그림 파일" 이 갖는다.
 
 ### 앞 그림의 링크
 

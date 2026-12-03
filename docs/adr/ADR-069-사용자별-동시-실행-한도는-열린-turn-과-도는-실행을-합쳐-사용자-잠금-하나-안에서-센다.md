@@ -26,7 +26,7 @@
   Hermes 에 중지를 한 번 보내고, 실행 조회가 끝났다거나 그 run 을 모른다(404)고 답할 때 돌려준다.
   `assistant.user-execution.remote-end-max-wait` 를 넘기면 경고 로그를 남기고 돌려준다.
 - **맥락**: 기존 한도는 대화 하나에 turn 하나, 루트 하나에 위임 자식 4개, 서버 전체에 위임 16개였다.
-  한 사용자가 여러 대화를 열고 대화마다 루트당 한도 안에서 위임하면 그 합이 Hermes 의 공유 listener 자리를 모두 차지할 수 있다([`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「동시 실행 한도는 listener 단위다」).
+  한 사용자가 여러 대화를 열고 대화마다 루트당 한도 안에서 위임하면 그 합이 Hermes 의 공유 listener 자리를 모두 차지할 수 있다([`hermes/docs/contract/concurrency.md`](../../hermes/docs/contract/concurrency.md#동시-실행-한도는-listener-단위다) 의 "동시 실행 한도는 listener 단위다").
   listener 에는 profile 단위의 한도가 없어, 다른 사용자의 turn 이 같은 자리를 두고 다투다 429 로 실패한다.
   흐름은 Chief 의 루트 줄이 `SUCCEEDED` 가 된 뒤 자식이 돌고, 대화 turn 은 질문을 저장한 뒤에야 루트 줄이 생긴다.
   실행 줄만 세면 두 틈에서 그 turn 이 쥔 자리가 0 으로 보인다.

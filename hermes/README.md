@@ -43,7 +43,7 @@ plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `defaul
 
 ### 셸 실행 공간
 
-`FOS_ASSISTANT_SANDBOX` 는 JSON object 다. 결정은 [ADR-086](../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), Hermes 의 동작은 [실행 공간](docs/hermes-contract.md) 이 갖는다.
+`FOS_ASSISTANT_SANDBOX` 는 JSON object 다. 결정은 [ADR-086](../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), Hermes 의 동작은 [실행 공간](docs/contract/sandbox.md) 이 갖는다.
 
 | 키 | 필수 | 모양 |
 | --- | --- | --- |
@@ -146,12 +146,12 @@ terminal:
 docker `terminal:` 을 쓰는 같은 설정 쓰기에서 `approvals.unattended_mode: approve` 도 쓴다. `approvals` 의 다른 키는 그대로 둔다.
 도구 저장은 `backend: local` 을 쓰지 않는다. 정책에서 빠진 profile 은 셸 계열이 꺼진 뒤에도 이전 docker `terminal:` 과 이 값이 남지만, 셸 계열과 `execute_code` 가 꺼져 쓰이지 않는다.
 그래서 API 경로의 `execute_code` 는 docker 실행 공간에서만 승인 없이 돈다. 셸 위험 명령, 승인 파일 쓰기와 `computer_use` 는 fos-ctx 가 먼저 막는다. 플러그인 승인은 Control Plane 의 승인 경로를 쓴다.
-판정 경로는 [실행 공간](docs/hermes-contract.md) 의 「`execute_code` 의 승인 판정」, 결정은 [ADR-20261008 / execute-code-unattended](docs/adr/ADR-20261008-execute-code-unattended.md) 가 갖는다.
+판정 경로는 [실행 공간](docs/contract/sandbox.md#execute_code-의-승인-판정) 의 "`execute_code` 의 승인 판정", 결정은 [ADR-20261008 / execute-code-unattended](docs/adr/ADR-20261008-execute-code-unattended.md) 가 갖는다.
 
 **기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다.**
 예약 작업은 기본 비서의 profile 로 돌고, 매일 깨우기는 그 에이전트의 profile 을 쓴다.
 `cronjob` 도구 차단은 유지하며, 쓰이지 않는 예약 설정 키는 profile 틀에서 제거했다.
-키를 제거한 소스 근거는 [Hermes 예약 작업](docs/hermes-contract.md#hermes-예약-작업)이 갖는다.
+키를 제거한 소스 근거는 [Hermes 예약 작업](docs/contract/sandbox.md#hermes-예약-작업)이 갖는다.
 적용과 확인, profile 별 실제 값은 `fos-home-infra` 가 갖는다.
 
 ## 검사

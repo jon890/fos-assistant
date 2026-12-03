@@ -693,7 +693,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 
 ### 지금 구조
 
-- 모델이 부른 최상위 `delegate_task` 는 늘 background 로 떨어져 나가 부모 run 보다 오래 돈다. 끝나면 Hermes 는 새 run 이나 사건을 만들지 않는다. `default` profile 은 부모 session 에 `display_kind=async_delegation_complete` 줄을 한 번 남겨 다음 run 이 이력으로 읽지만, 이름을 붙인 profile 은 그 줄도 남기지 않는다(`hermes/docs/hermes-contract.md` 「API 위임 결과는 delivery 기록으로 남는다」).
+- 모델이 부른 최상위 `delegate_task` 는 늘 background 로 떨어져 나가 부모 run 보다 오래 돈다. 끝나면 Hermes 는 새 run 이나 사건을 만들지 않는다. `default` profile 은 부모 session 에 `display_kind=async_delegation_complete` 줄을 한 번 남겨 다음 run 이 이력으로 읽지만, 이름을 붙인 profile 은 그 줄도 남기지 않는다(`hermes/docs/contract/delegation.md` "API 위임 결과는 delivery 기록으로 남는다").
 - fos-ctx 는 `subagent_start` 에서 자식 session 을 `hermes_session_binding` 에 등록한다(ADR-037). 끝을 알리는 hook 은 쓰지 않는다.
 - ADR-040 의 자동 turn 은 `DelegationWakeService` 가 열고, 위임 결과 말고 다른 결과는 `AutoTurnResultSource` 의 구현이 같은 turn 에 넣는다. 지금 구현은 승인한 플러그인 호출의 결과(`ConnectorActionResultSource`) 하나다. 다음 turn 을 정하는 자리는 `NextTurnDispatcher.tryNext` 하나다(ADR-048).
 

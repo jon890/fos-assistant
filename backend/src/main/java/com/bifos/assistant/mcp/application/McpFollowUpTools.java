@@ -49,7 +49,7 @@ public class McpFollowUpTools {
      * (스펙 DECISION5).
      */
     private static final Set<String> INTERNAL_TOOLS = Stream.concat(
-        McpMemoryRemember.INTERNAL_TOOLS.stream(),
+        McpCaptureJudge.INTERNAL_TOOLS.stream(),
         Stream.of("mcp__fos_assistant__" + LIST, "mcp__fos_assistant__" + DONE)).collect(Collectors.toUnmodifiableSet());
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final DateTimeFormatter DUE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
