@@ -199,9 +199,16 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
         @Param("purposes") Collection<ConversationPurpose> purposes);
 
 
-    /** 지우지 않은 점검 자리의 번호다. 정리기가 매분 다 쓴 자리를 찾는다. */
-    @Query("select c.id from Conversation c where c.purpose = :purpose and c.deletedAt is null order by c.id")
-    List<Long> findOpenIdsOfPurpose(@Param("purpose") ConversationPurpose purpose);
+    /** {@code createdBefore} 전에 만든 지우지 않은 그 목적의 대화 번호다. 정리기가 매분 다 쓴 점검 자리를 찾는다. */
+    @Query("""
+            select c.id from Conversation c
+             where c.purpose = :purpose and c.deletedAt is null and c.createdAt < :createdBefore
+             order by c.id
+            """)
+    List<Long> findOpenIdsOfPurpose(
+        @Param("purpose") ConversationPurpose purpose,
+        @Param("createdBefore") Instant createdBefore,
+        Pageable page);
 
 
     /**

@@ -5,9 +5,11 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.purge.application.port.CheckRunHolds;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -31,11 +33,21 @@ public class CheckRunSpots {
     private final TransactionTemplate transactions;
     private final Clock clock;
 
+    /**
+     * 정리기가 훑을 때 건너뛰는 갓 만든 자리의 나이다. 살펴보기는 자리를 저장한 뒤 turn 잠금을 잡는데, 그 사이에는 잠금도 도는 실행도 없어 정리기가
+     * 먼저 지울 수 있다(rule-68). 갓 만든 자리는 그 살펴보기가 끝날 때 부르는 {@link #tryClose} 가 지운다.
+     */
+    static final Duration SCAN_GRACE = Duration.ofMinutes(10);
 
-    /** 매분 지우지 않은 점검 자리를 모두 본다. 한 자리가 실패해도 다음 자리로 넘어가고 다음 차례에 다시 본다. */
+    /** 정리기가 한 차례에 보는 자리 수의 상한이다. 남은 자리는 다음 차례에 본다. */
+    static final int SCAN_LIMIT = 200;
+
+
+    /** 매분 지우지 않은 점검 자리를 본다. 한 자리가 실패해도 다음 자리로 넘어가고 다음 차례에 다시 본다. */
     @Scheduled(cron = "${assistant.chat.purge-cron}")
     public void runScheduled() {
-        List<Long> open = conversations.findOpenIdsOfPurpose(ConversationPurpose.CHECK_RUN);
+        List<Long> open = conversations.findOpenIdsOfPurpose(
+            ConversationPurpose.CHECK_RUN, clock.instant().minus(SCAN_GRACE), PageRequest.of(0, SCAN_LIMIT));
         open.forEach(this::tryClose);
     }
 

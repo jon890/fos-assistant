@@ -21,6 +21,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -103,7 +104,7 @@ class CheckRunSpotsTest {
     @Test
     @DisplayName("열린 승인이 있으면 남고, 결정한 뒤 다음 turn 으로 전했다고 적어야 지운 것이 된다")
     void keepsSpotUntilApprovalIsDecidedAndDelivered() {
-        Conversation spot = spot();
+        Conversation spot = agedSpot();
         UUID action = insertAction(spot, "PENDING");
 
         spots.runScheduled();
@@ -117,6 +118,19 @@ class CheckRunSpotsTest {
             Timestamp.from(Instant.now()), bytes(action));
         spots.runScheduled();
         assertThat(deletedAt(spot)).as("결과를 전한 승인").isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("정리기는 갓 만들어 아직 turn 잠금을 잡지 않은 자리를 지우지 않는다")
+    void scanSkipsFreshSpotBeforeTurnLock() {
+        Conversation fresh = spot();
+        Conversation aged = agedSpot();
+
+        spots.runScheduled();
+
+        assertThat(deletedAt(fresh)).as("살펴보기가 곧 잠금을 잡을 자리").isNull();
+        assertThat(deletedAt(aged)).isNotNull();
     }
 
 
@@ -205,6 +219,15 @@ class CheckRunSpotsTest {
 
     private Conversation spot() {
         return conversations.save(Conversation.startedForCheckRun(user.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
+    }
+
+
+    /** 정리기가 훑는 나이를 넘긴 자리다. */
+    private Conversation agedSpot() {
+        Conversation spot = spot();
+        jdbc.update("UPDATE conversation SET created_at = ? WHERE id = ?",
+            Timestamp.from(Instant.now().minus(Duration.ofHours(1))), spot.id());
+        return spot;
     }
 
 

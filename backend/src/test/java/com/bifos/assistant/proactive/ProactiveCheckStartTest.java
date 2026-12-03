@@ -23,7 +23,6 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
-import com.bifos.assistant.chat.purge.application.CheckRunSpots;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
@@ -35,6 +34,7 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
+import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -82,9 +82,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ProactiveCheckStartTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
-
-    @Autowired
-    CheckRunSpots spots;
 
     @Autowired
     ProactiveCheckService service;
@@ -208,21 +205,25 @@ class ProactiveCheckStartTest {
 
 
     @Test
-    @DisplayName("시작하면 202 를 주고, 살펴보기마다 새 점검 자리에서 돌며 끝난 자리는 정리기가 지운다")
+    @DisplayName("단추, 매일 깨우기, 사건 감지 모두 살펴보기마다 새 점검 자리에서 돌고 끝나면 그 자리가 지운 것이 된다")
     void startsWith202InNewSpotEachTime() throws Exception {
         started();
-        awaitIdle(latestSpot().id());
         Long firstSpot = latestSpot().id();
+        awaitClosed(firstSpot);
 
-        started();
-        awaitIdle(latestSpot().id());
-        spots.runScheduled();
+        service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
+        awaitClosed(latestSpot().id());
+
+        service.startEvent(owner, agent.code(), new EventBatch(1L, "메일", "메일", "https://mail.test/{id}", 1, List.of("m1")),
+            check -> {
+            });
+        awaitClosed(latestSpot().id());
 
         List<Conversation> owned = ownersConversations();
-        assertThat(owned).as("두 살펴보기의 자리").hasSize(2)
+        assertThat(owned).as("세 살펴보기의 자리").hasSize(3)
             .allSatisfy(conversation -> {
                 assertThat(conversation.purpose()).isEqualTo(ConversationPurpose.CHECK_RUN);
-                assertThat(conversation.deletedAt()).as("정리기가 지운 자리").isNotNull();
+                assertThat(conversation.deletedAt()).as("끝난 살펴보기가 지운 자리").isNotNull();
             });
         assertThat(latestSpot().id()).as("이어 쓰지 않는다").isNotEqualTo(firstSpot);
     }
@@ -411,6 +412,23 @@ class ProactiveCheckStartTest {
 
 
     /** 그 대화에 도는 turn 이 없어질 때까지 기다린다. 제한 시간을 넘으면 실패한다. */
+    /** 살펴보기가 끝나 그 자리를 지운 것으로 적을 때까지 기다린다. 잠금을 푼 뒤 지우므로 잠금이 풀린 것만으로는 부족하다. */
+    private void awaitClosed(Long conversationId) {
+        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        while (conversations.findById(conversationId).orElseThrow().deletedAt() == null) {
+            if (System.nanoTime() > deadline) {
+                fail("자리 %d 가 %s 안에 지운 것이 되지 않았다", conversationId, WAIT_LIMIT);
+            }
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                fail("기다리다 끊겼다");
+            }
+        }
+    }
+
+
     private void awaitIdle(Long conversationId) {
         long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
         while (turns.markOf(conversationId).running()) {
