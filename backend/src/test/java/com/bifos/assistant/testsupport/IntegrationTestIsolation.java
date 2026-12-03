@@ -3,6 +3,7 @@ package com.bifos.assistant.testsupport;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.usage.execution.application.TurnSlot;
+import com.bifos.assistant.usage.execution.application.LiveRunEvents;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageContents;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
@@ -218,6 +219,14 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         // 검사는 대화 줄을 실제로 지워 H2 가 그 번호를 다시 쓸 수 있다. 앞 검사의 turn 이 메모리에 남으면 같은 번호를 받은 새 대화가 바쁘다고
         // 거절된다. 운영은 대화를 지운 것으로만 적어 번호를 다시 쓰지 않는다. 남은 turn 의 자리를 돌려주고 비운다.
         attempt(failures, () -> context.getBeanProvider(TurnCancellation.class).ifAvailable(IntegrationTestIsolation::clearTurns));
+        // 지운 실행의 번호를 H2가 다시 쓰면 앞 검사의 막힌 도구 사건이 새 스트림에 섞일 수 있다.
+        attempt(failures, () -> context.getBeanProvider(LiveRunEvents.class).ifAvailable(live -> {
+            synchronized (ReflectionTestUtils.getField(live, "lock")) {
+                for (String field : List.of("sinks", "held", "shown")) {
+                    ((Map<?, ?>)ReflectionTestUtils.getField(live, field)).clear();
+                }
+            }
+        }));
         attempt(failures, () -> context.getBean(EchoCdpRelayConnector.class).reset());
         attempt(
             failures,

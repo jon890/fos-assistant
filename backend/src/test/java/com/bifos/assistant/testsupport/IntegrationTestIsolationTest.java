@@ -16,11 +16,15 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.runtime.application.dto.RunEvent;
+import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
+import com.bifos.assistant.usage.execution.application.LiveRunEvents;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.UUID;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -44,6 +48,7 @@ class IntegrationTestIsolationTest {
     private final FailingAccessRevoker revoker = new FailingAccessRevoker();
     private final ConnectorChangeRecorder recorder = new ConnectorChangeRecorder();
     private final FakeBrowserRuntime browsers = new FakeBrowserRuntime();
+    private final LiveRunEvents liveEvents = new LiveRunEvents();
     private final StaticApplicationContext context = new StaticApplicationContext();
 
 
@@ -69,6 +74,7 @@ class IntegrationTestIsolationTest {
         context.getBeanFactory().registerSingleton("webPush", new RecordingWebPushClient());
         context.getBeanFactory().registerSingleton("linkWeb", new FakeLinkImageWeb());
         context.getBeanFactory().registerSingleton("primaries", new TestPrimaryAgents(mock(AllowedPersonRepository.class)));
+        context.getBeanFactory().registerSingleton("liveEvents", liveEvents);
         context.refresh();
         stub.willReportSessionRuntime(new SessionRuntime("model", "provider"));
         clock.set(FIXED);
@@ -211,6 +217,23 @@ class IntegrationTestIsolationTest {
         IntegrationTestIsolation.afterTest(context, Duration.ofSeconds(5));
 
         assertThat(messageContents.open(message)).isEqualTo("owner=22");
+    }
+
+
+    @Test
+    @DisplayName("실행 번호가 다시 쓰여도 앞 검사의 막힌 도구 사건이 새 실행에 섞이지 않는다")
+    void clearsBlockedToolLinesWhenExecutionIdIsReused() throws InterruptedException {
+        liveEvents.showBlocked(11L, "call", "example_tool", null, "key");
+
+        IntegrationTestIsolation.afterTest(context, Duration.ofSeconds(5));
+
+        var events = new ArrayList<RunEvent>();
+        try (var registration = liveEvents.open(11L, events::add)) {
+            assertThat(events).isEmpty();
+            liveEvents.showBlocked(11L, "call", "example_tool", null, "key");
+            assertThat(events).extracting(RunEvent::kind)
+                .containsExactly(RunEventKind.TOOL_STARTED, RunEventKind.TOOL_COMPLETED);
+        }
     }
 
 

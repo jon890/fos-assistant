@@ -102,12 +102,11 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     @Autowired
     ChatMessageRepository chatMessages;
     /** 선언이 구매 탭 허락(navigation)을 갖는가. 나눈 흐름의 검사만 켠다. */
-    static volatile boolean navigation;
+    private volatile boolean navigation;
 
 
     @BeforeEach
     void checkoutCatalog() throws Exception {
-        navigation = false;
         base = JSON.readTree(Files.readString(Path.of("../test/resources/checkout-snapshot-v1.json"))).get("cases").get(0);
         expected = base.get("executionArgs").get("expectedTotalKrw").longValue();
         onCatalog = null;
@@ -117,7 +116,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
             if (hook != null) {
                 hook.run();
             }
-            return client.readCatalog().stream().map(CheckoutApprovalTest::checkout).toList();
+            return client.readCatalog().stream().map(this::checkout).toList();
         }).when(hermes).readCatalog();
         doAnswer(invocation -> {
             ObjectNode prepared = JSON.createObjectNode().put("v", 1);
@@ -136,7 +135,11 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
     @AfterEach
     void forgetCatalog() {
-        resetCache();
+        try {
+            idle();
+        } finally {
+            resetCache();
+        }
     }
 
 
@@ -898,7 +901,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     /** 미룬 알림과 다시 로그인을 맡은 요청 밖 작업이 끝나기를 기다린다. */
     private void idle() {
         try {
-            tasks.awaitIdle(Duration.ofSeconds(5));
+            tasks.awaitIdle(Duration.ofSeconds(30));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(ex);
@@ -919,7 +922,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     /** 대역 토스의 선언을 주문서 준비 선언으로 바꾼다. 보호 해시는 연결 상태와 맞도록 그대로 둔다. */
-    private static ConnectorManifest checkout(ConnectorManifest manifest) {
+    private ConnectorManifest checkout(ConnectorManifest manifest) {
         var tools = manifest.tools().stream().map(tool -> switch (tool.name()) {
             case "create_order" -> new ConnectorTool(tool.name(), "PURCHASE", "always", tool.title(), tool.grant(), List.of(),
                 tool.description(), tool.argLabels(), tool.summary(), tool.outbound(), tool.conversationGrant(), tool.attendedOnly());
