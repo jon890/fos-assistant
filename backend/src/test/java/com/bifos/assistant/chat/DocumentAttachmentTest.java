@@ -102,12 +102,16 @@ class DocumentAttachmentTest {
 
 
     @Test
-    @DisplayName("네 문서 형식을 확장자로 받고, 브라우저가 MD 를 빈 형식이나 text/plain 으로 보내도 받는다")
-    void acceptsFourDocumentFormats() throws Exception {
+    @DisplayName("문서 형식을 확장자로 받고, 브라우저가 MD 와 CSV 를 빈 형식이나 text/plain 으로 보내도 받는다")
+    void acceptsDocumentFormats() throws Exception {
         assertThat(upload("이력서.pdf", "application/pdf", PDF).statusCode()).isEqualTo(200);
         assertThat(upload("경력.docx", "application/octet-stream", docx()).statusCode()).isEqualTo(200);
         assertThat(upload("notes.md", "", "# 경력".getBytes(StandardCharsets.UTF_8)).statusCode()).isEqualTo(200);
         assertThat(upload("memo.txt", "text/plain", "메모".getBytes(StandardCharsets.UTF_8)).statusCode()).isEqualTo(200);
+        assertThat(upload("발표.pptx", "application/octet-stream",
+            zip(List.of("[Content_Types].xml", "ppt/presentation.xml"))).statusCode()).isEqualTo(200);
+        assertThat(upload("가계부.xlsx", "", zip(List.of("[Content_Types].xml", "xl/workbook.xml"))).statusCode()).isEqualTo(200);
+        assertThat(upload("거래.csv", "text/plain", "날짜,금액".getBytes(StandardCharsets.UTF_8)).statusCode()).isEqualTo(200);
 
         assertThat(attachments.findByConversationIdOrderByIdAsc(conversationId))
             .extracting(ChatAttachment::contentType)
@@ -115,7 +119,13 @@ class DocumentAttachmentTest {
                 "application/pdf",
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 "text/markdown",
-                "text/plain");
+                "text/plain",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "text/csv");
+        assertThat(attachments.findByConversationIdOrderByIdAsc(conversationId))
+            .extracting(ChatAttachment::storedName)
+            .allSatisfy(stored -> assertThat(stored).matches("\\d+\\.(pdf|docx|md|txt|pptx|xlsx|csv)"));
         assertThat(attachments.findByConversationIdOrderByIdAsc(conversationId))
             .allSatisfy(row -> assertThat(conversationDirectory().resolve(row.storedName())).exists())
             .allSatisfy(row -> assertThat(conversationDirectory().resolve(row.id() + ".small.jpg")).doesNotExist());
@@ -127,6 +137,9 @@ class DocumentAttachmentTest {
     void rejectsWrongDocumentsWithoutRowsOrFiles() throws Exception {
         for (HttpResponse<String> response : List.of(
             upload("plain.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", zip(List.of("a.txt"))),
+            upload("renamed.xlsx", "application/octet-stream", docx()),
+            upload("old.xls", "application/vnd.ms-excel", PDF),
+            upload("문서.hwp", "application/x-hwp", PDF),
             upload("fake.pdf", "application/pdf", "<html></html>".getBytes(StandardCharsets.UTF_8)),
             upload("setup.exe", "application/octet-stream", PDF),
             upload("old.doc", "application/msword", PDF))) {

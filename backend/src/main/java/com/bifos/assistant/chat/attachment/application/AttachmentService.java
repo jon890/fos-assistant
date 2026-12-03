@@ -134,7 +134,7 @@ public class AttachmentService {
         String extension = AttachmentStore.extensionFor(normalizedType)
             .filter(ignored -> documentType != null || normalizedType.startsWith("image/"))
             .orElseThrow(() -> new ApiException(
-                ErrorCode.VALIDATION_FAILED, "only jpeg, png, gif and webp images and pdf, docx, md and txt documents are accepted"));
+                ErrorCode.VALIDATION_FAILED, "only jpeg, png, gif and webp images and pdf, docx, pptx, xlsx, md, txt and csv files are accepted"));
         if (byteSize > properties.maxBytes()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the image is larger than the limit");
         }

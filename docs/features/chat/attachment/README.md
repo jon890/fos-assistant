@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-대화에 사진과 문서를 올려 에이전트에게 보내고, 에이전트가 만든 HTML 결과물을 보관하고 보이는 기능이다.
+대화에 사진과 파일을 올려 에이전트에게 보내고, 에이전트가 만든 HTML 결과물을 보관하고 보이는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/mcp/application/AttachmentInspectService.java`, `test/support/media-pipeline-log.ts`, `backend/src/main/java/com/bifos/assistant/chat/**/Artifact*`, `backend/src/main/java/com/bifos/assistant/chat/**/*Attachment*`, `backend/src/main/java/com/bifos/assistant/chat/**/ChatContentMutation*`, `backend/src/main/java/com/bifos/assistant/chat/**/MediaObservation*`, `backend/src/main/java/com/bifos/assistant/chat/**/MediaPipeline*`, `backend/src/main/java/com/bifos/assistant/chat/**/Observation*`, `web/src/components/chat/artifact/`, `web/src/components/chat/use-composer-attachments.ts`, `web/src/components/chat/composer-attachment-utils.ts`, `web/src/components/chat/document-chip.tsx`, `web/src/components/chat/attachment-previews.tsx`, `web/src/components/chat/use-agent-reads-documents.ts`, `web/src/lib/artifact-name.ts`, `web/src/app/files/`
 
@@ -325,7 +325,7 @@ main 의 저장 job 은 사진을 첨부 번호가 아니라 파일로 받아 �
 - 사진과 결과물은 그 대화의 주인만 본다. 남의 대화의 첨부와 결과물은 없는 것과 같은 응답을 준다.
 - 에이전트가 turn 안에 만든 HTML 은 답 아래에 파일로 보이고, 누르면 옆 패널에서 스크립트 없이 뜬다.
 - 사진과 결과물은 보관 기간이 지나면 지워지고, 화면은 보관 기간이 지나 볼 수 없다고 알린다.
-- PDF, DOCX, MD, TXT 문서도 사진처럼 올린다. 셸이나 파일 도구가 없는 에이전트에서는 고르기 전에 읽을 수 없다고 알린다. 아래 "대화 문서 첨부" 가 갖는다.
+- PDF, DOCX, PPTX, XLSX, MD, TXT, CSV 파일도 사진처럼 올린다. 셸이나 파일 도구가 없는 에이전트에서는 고르기 전에 읽을 수 없다고 알린다. 아래 "대화 문서 첨부" 가 갖는다.
 
 상한과 보관 기간은 `application.yml` 의 `assistant.attachment` 와 `assistant.artifact` 가 갖는다.
 
@@ -406,16 +406,19 @@ sequenceDiagram
 ## 대화 문서 첨부
 
 사진과 같은 저장 경로, 장수와 크기 상한, 보관 기간, 대화 주인과 `PRIVATE` 에이전트 규칙(ADR-091)을 쓴다. 장수는 사진과 문서를 함께 센다.
-구조와 결정은 [커리어 근거 설계](../../connectors/career-evidence/design.md) 의 "대화 문서 첨부" 가 갖는다.
+구조와 결정은 [커리어 근거 설계](../../connectors/career-evidence/design.md) 의 "대화 문서 첨부" 가 갖고, PPTX, XLSX, CSV 를 더한 결정은 [스펙](spec.md) 이 갖는다.
+코드와 실행 입력은 이 첨부를 "문서" 라고 부르고, 화면은 "파일" 이라고 부른다.
 
 | 무엇 | 어떻게 되나 |
 | --- | --- |
-| 받는 형식 | 올린 이름의 확장자 `pdf`, `docx`, `md`, `txt` 로 정하고 본문 머리로 확인한다. PDF 는 `%PDF-`, MD 와 TXT 는 NUL 없는 UTF-8 이다. DOCX 는 ZIP 중앙 디렉터리에 `[Content_Types].xml` 과 `word/document.xml` 이 있어야 하고 압축은 풀지 않는다. 어긋나면 `VALIDATION_FAILED` 이고 행과 파일을 남기지 않는다 |
+| 받는 형식 | 올린 이름의 확장자 `pdf`, `docx`, `pptx`, `xlsx`, `md`, `txt`, `csv` 로 정하고 본문 머리로 확인한다. PDF 는 `%PDF-`, MD, TXT, CSV 는 NUL 없는 UTF-8 이다. DOCX, PPTX, XLSX 는 ZIP 중앙 디렉터리에 `[Content_Types].xml` 과 각각 `word/document.xml`, `ppt/presentation.xml`, `xl/workbook.xml` 이 있어야 하고 압축은 풀지 않는다. 어긋나면 `VALIDATION_FAILED` 이고 행과 파일을 남기지 않는다 |
 | 사진 전용 처리 | 줄인 사본, 원본 조회(`attachment_inspect`), 이미지 파트, 답장 집기, 관찰, 원고의 사진 순번은 사진만 본다 |
 | 실행 입력 | 사진 구역 뒤에 "[이 대화의 문서 참조]" 구역을 둔다. 몇 번째 문서인지, 실행 공간의 파일 경로, 올린 이름, 형식을 적고 셸이나 파일 도구로 읽게 한다. 보관이 끝난 문서는 보관 종료로 적는다. 순번은 사진과 따로 센다. 문서가 없으면 구역을 넣지 않는다 |
 | 내려받기 | 문서에는 `Content-Disposition: attachment` 와 `X-Content-Type-Options: nosniff` 를 단다. 화면은 대화 안에서 펼치지 않고 파일 이름과 형식의 칩으로 내려받게 한다 |
-| 실행 공간 없는 에이전트 | 화면이 대화 에이전트의 도구(`/api/agents/{code}/tools` 의 `shellOrFileEnabled`)를 읽어 셸과 파일 도구가 모두 꺼졌으면 "문서" 메뉴를 막고 까닭을 보인다. 모르면 막지 않는다 |
+| 실행 공간 없는 에이전트 | 화면이 대화 에이전트의 도구(`/api/agents/{code}/tools` 의 `shellOrFileEnabled`)를 읽어 셸과 파일 도구가 모두 꺼졌으면 "파일" 메뉴를 막고 까닭을 보인다. 모르면 막지 않는다 |
 | 보낸 글의 원문 | `agent_delegate` 의 `with_user_message` 가 루트 실행의 사용자 메시지를 원문 그대로 "보낸 글.txt" 문서 첨부로 저장해 그 메시지에 묶는다. 규칙은 [에이전트 팀](../../agent/agent-team/README.md) 의 "보낸 글의 원문 넘기기" 가 갖는다 |
+
+배포 뒤 품질 묶음 `attachment` 가 XLSX, PPTX, CSV 를 올려 에이전트가 심은 값을 읽어 답하는지 본다.
 
 ### 파일을 읽고 지울 때
 

@@ -18,8 +18,9 @@ import lombok.NoArgsConstructor;
 /**
  * 대화에 올린 문서의 형식을 정하고 본문 머리로 확인한다(docs/features/connectors/career-evidence/design.md 의 「대화 문서 첨부」).
  *
- * <p>형식은 올린 이름의 확장자로 정한다. 브라우저가 MD 를 {@code text/plain} 이나 빈 형식으로 보내기 때문이다. 확장자만 믿으면 다른
- * 파일이 들어오므로 본문 머리를 함께 본다. DOCX 는 ZIP 중앙 디렉터리의 항목 이름만 읽고 압축은 풀지 않는다(설계 DECISION14).
+ * <p>형식은 올린 이름의 확장자로 정한다. 브라우저가 MD 와 CSV 를 {@code text/plain} 이나 빈 형식으로 보내기 때문이다. 확장자만
+ * 믿으면 다른 파일이 들어오므로 본문 머리를 함께 본다. DOCX, PPTX, XLSX 는 ZIP 중앙 디렉터리의 항목 이름만 읽고 압축은 풀지 않는다(설계
+ * DECISION14, docs/features/chat/attachment/spec.md).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class AttachmentDocuments {
@@ -28,10 +29,21 @@ public final class AttachmentDocuments {
     private static final Map<String, String> TYPES = Map.of(
         "pdf", "application/pdf",
         "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "md", "text/markdown",
-        "txt", "text/plain");
+        "txt", "text/plain",
+        "csv", "text/csv");
 
-    /** 중앙 디렉터리에서 읽는 항목 수의 상한이다. 보통 DOCX 는 수십 개다. */
+    /**
+     * Office 형식마다 ZIP 중앙 디렉터리에 있어야 하는 항목 이름이다. 일반 ZIP 이나 다른 Office 형식의 확장자만 바꾼 파일을 거절한다.
+     */
+    private static final Map<String, Set<String>> ZIP_REQUIRED = Map.of(
+        TYPES.get("docx"), Set.of("[Content_Types].xml", "word/document.xml"),
+        TYPES.get("pptx"), Set.of("[Content_Types].xml", "ppt/presentation.xml"),
+        TYPES.get("xlsx"), Set.of("[Content_Types].xml", "xl/workbook.xml"));
+
+    /** 중앙 디렉터리에서 읽는 항목 수의 상한이다. 보통 DOCX 는 수십 개이고 슬라이드나 시트가 많은 파일도 수백 개다. */
     static final int MAX_ZIP_ENTRIES = 4096;
 
     private static final int EOCD_SIGNATURE = 0x06054b50;
@@ -39,7 +51,6 @@ public final class AttachmentDocuments {
     private static final int EOCD_MIN = 22;
     private static final int EOCD_SEARCH = EOCD_MIN + 0xFFFF;
     private static final int CENTRAL_HEADER = 46;
-    private static final Set<String> DOCX_REQUIRED = Set.of("[Content_Types].xml", "word/document.xml");
 
 
     /** 올린 이름이 문서 확장자면 저장할 형식을, 아니면 빈 값을 돌려준다. */
@@ -75,8 +86,8 @@ public final class AttachmentDocuments {
     public static void requireBody(String contentType, byte[] body) {
         boolean valid = switch (contentType) {
             case "application/pdf" -> startsWith(body, "%PDF-".getBytes(StandardCharsets.US_ASCII));
-            case "text/markdown", "text/plain" -> utf8WithoutNul(body);
-            default -> TYPES.get("docx").equals(contentType) && docx(body);
+            case "text/markdown", "text/plain", "text/csv" -> utf8WithoutNul(body);
+            default -> ZIP_REQUIRED.containsKey(contentType) && officeZip(body, ZIP_REQUIRED.get(contentType));
         };
         if (!valid) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the document does not match its file extension");
@@ -116,7 +127,7 @@ public final class AttachmentDocuments {
 
 
     /** ZIP 머리와 중앙 디렉터리의 필수 항목 이름을 본다. 항목 본문은 읽지 않는다. */
-    private static boolean docx(byte[] body) {
+    private static boolean officeZip(byte[] body, Set<String> required) {
         if (!startsWith(body, new byte[] {'P', 'K', 3, 4})) {
             return false;
         }
@@ -144,12 +155,12 @@ public final class AttachmentDocuments {
                 return false;
             }
             String name = new String(body, position + CENTRAL_HEADER, nameLength, StandardCharsets.UTF_8);
-            if (DOCX_REQUIRED.contains(name)) {
+            if (required.contains(name)) {
                 found.add(name);
             }
             position += CENTRAL_HEADER + nameLength + extraLength + commentLength;
         }
-        return found.size() == DOCX_REQUIRED.size();
+        return found.size() == required.size();
     }
 
 
