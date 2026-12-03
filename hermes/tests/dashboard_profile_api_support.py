@@ -379,24 +379,37 @@ class ProfileApiRouteTest(unittest.TestCase):
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
     def launched(self, server="demo", profile="alice", base=None):
-        """그 profile 의 실행기 정의대로 실행기를 열어 실제 서버가 받을 command, argv, env 를 돌려준다.
+        """그 profile 의 보관 파일 정의가 띄울 서버의 command, argv, env 를 돌려준다.
 
-        Hermes 가 하듯 몇 기본 이름(`base`)에 정의의 `env` 를 얹어 넘긴다. `execve` 를 바꿔 끼워 서버는 띄우지 않는다.
-        `(종료 코드, {"command", "argv", "env"})` 를 돌려준다. 종료 코드가 0 이 아니면 dict 는 비어 있다.
+        실행기는 PR2 부터 보관 파일 정의를 띄우지 않는다(`vault_definition`). 이 도우미는 설치가 쓴 정의와 보관 파일의 값이 맞는지 보려고
+        옛 실행기가 하던 일(보관 파일을 풀어 칸 env 를 채우고 실행기 env 를 빼기)을 대시보드 함수로 다시 한다.
+        Hermes 가 하듯 몇 기본 이름(`base`)에 정의의 `env` 를 얹는다. `(종료 코드, {"command", "argv", "env"})` 를 돌려준다.
+        보관 파일이 없거나 풀지 못하거나 다른 플러그인의 것이면 종료 코드가 78 이고 dict 는 비어 있다.
         """
         definition = yaml.safe_load((self.root / profile / "config.yaml").read_text(encoding="utf-8"))["mcp_servers"][server]
         self.assertEqual(definition["command"], sys.executable)
         self.assertEqual(definition["args"][0], "-I")
-        spec = importlib.util.spec_from_file_location("connector_launcher_under_test", definition["args"][1])
-        launcher = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(launcher)
-        captured = {}
-
-        def execve(command, argv, env):
-            captured.update(command=command, argv=list(argv), env=dict(env))
-
+        launch = self.plugin.connector_launch
+        parts = launch._launcher_parts(definition)
+        self.assertIsNotNone(parts)
+        try:
+            stored = self.plugin.connector_vault._read_vault(parts["vault"])
+        except Exception:
+            stored = None
+        if stored is None or stored["connector"] != parts["connector"]:
+            return 78, {}
         environ = {"PATH": "/usr/bin:/bin", "HOME": "/home/test", **(base or {}), **definition["env"]}
-        return launcher.launch(definition["args"][2:], environ, execve), captured
+        env = {name: value for name, value in environ.items() if not name.startswith("FOS_ASSISTANT_CONNECTOR_VAULT_")}
+        for key, env_name in parts["fields"].items():
+            value = stored["values"].get(key, "")
+            env[env_name] = value if isinstance(value, str) else ""
+        if parts["oauth_env"]:
+            env[parts["oauth_env"]] = launch._oauth_token_url(parts["vault"], parts["connector"])
+        command_dir = os.path.dirname(parts["command"])
+        if command_dir:
+            rest = [item for item in env.get("PATH", "").split(os.pathsep) if item and item != command_dir]
+            env["PATH"] = os.pathsep.join([command_dir, *rest])
+        return 0, {"command": parts["command"], "argv": [parts["command"], *parts["args"]], "env": env}
 
     @contextlib.contextmanager
     def without_environment(self, *names):

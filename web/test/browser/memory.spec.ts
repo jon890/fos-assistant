@@ -1,4 +1,5 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { contrast, parseRgb, readDrawnPair } from "./color.ts";
 import { expect, setSession, test } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import {
@@ -237,6 +238,46 @@ test("제안을 열어 받아들이면 목록과 머리의 미처리 수가 함�
   );
   await expect(page.getByTestId("memory-proposal-count")).toHaveCount(0);
   await expect(memoryRow(page, "검토할 제안")).toBeVisible();
+});
+
+test("두 밝기에서 제안 줄은 머리 줄만 accent 이고 글자가 그린 바탕과 대비 4.5 이상이다", async ({
+  page,
+}) => {
+  // 펼친 내용의 보조 글자와 오류 글자는 accent 위에서 4.5:1 에 못 미친다(docs/features/chat/warm-companion/design.md DECISION13).
+  const proposed = stub(912, "대비 볼 제안", {
+    status: "PROPOSED",
+    proposedByExecutionId: 22,
+    sourceAgentName: "가족 비서",
+  });
+  await showStubMemories(page, () => [proposed]);
+  const row = memoryRow(page, "대비 볼 제안");
+  await openRow(page, "대비 볼 제안");
+  const body = row.getByText("대비 볼 제안 내용");
+  await expect(body).toBeVisible();
+
+  for (const theme of ["light", "dark"] as const) {
+    const accent = await row.evaluate((node, dark) => {
+      document.documentElement.classList.toggle("dark", dark);
+      for (const element of [node, ...node.querySelectorAll("*")])
+        (element as HTMLElement).style.transition = "none";
+      return getComputedStyle(document.documentElement)
+        .getPropertyValue("--accent")
+        .trim();
+    }, theme === "dark");
+    const source = await readDrawnPair(row.getByTestId("memory-source"));
+    expect(parseRgb(source.background), `${theme} 제안 머리 줄 바탕`).toEqual(
+      parseRgb(accent),
+    );
+    expect(
+      contrast(source.color, source.background),
+      `${theme}: 남긴 곳 글자 ${source.color} / 바탕 ${source.background}`,
+    ).toBeGreaterThanOrEqual(4.5);
+    const content = await readDrawnPair(body);
+    expect(
+      parseRgb(content.background),
+      `${theme} 펼친 내용은 accent 위에 두지 않는다`,
+    ).not.toEqual(parseRgb(accent));
+  }
 });
 
 test("제안을 거절하면 제안 절과 머리의 미처리 수가 사라진다", async ({

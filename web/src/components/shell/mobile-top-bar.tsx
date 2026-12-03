@@ -41,7 +41,7 @@ export function MobileTopBar({
         <Link
           href={HISTORY_PATH}
           aria-label="지난 대화로"
-          className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+          className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent"
         >
           <ArrowLeft aria-hidden="true" className="size-5" />
         </Link>

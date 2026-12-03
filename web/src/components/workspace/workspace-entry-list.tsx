@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cn } from "cn";
 import {
   File,
   FileQuestion,
@@ -65,6 +66,8 @@ function EntryRow({
       : openable
         ? explorerHref(path, target)
         : null;
+  // 고른 줄은 accent 바탕이라 보조 글자가 4.5:1 에 못 미친다. 그 줄의 보조 글자는 foreground-soft 로 쓴다.
+  const quiet = selected ? "text-foreground-soft" : "text-muted-foreground";
   return (
     <TableRow
       data-testid="workspace-entry"
@@ -73,7 +76,10 @@ function EntryRow({
       <TableCell className="space-x-2 whitespace-normal">
         <Icon
           aria-hidden="true"
-          className="inline size-4 align-text-bottom text-muted-foreground"
+          className={cn(
+            "inline size-4 align-text-bottom",
+            selected ? "text-foreground-soft" : "text-muted-foreground",
+          )}
         />
         {href === null ? (
           <span className="break-all">{entry.name}</span>
@@ -93,10 +99,10 @@ function EntryRow({
           <Badge variant="warning">주소로 열 수 없는 이름</Badge>
         ) : null}
       </TableCell>
-      <TableCell className="text-right text-muted-foreground tabular-nums">
+      <TableCell className={cn("text-right tabular-nums", quiet)}>
         {entry.size === null ? "" : formatSize(entry.size)}
       </TableCell>
-      <TableCell className="hidden text-muted-foreground sm:table-cell">
+      <TableCell className={cn("hidden sm:table-cell", quiet)}>
         {formatFullTime(entry.modifiedAt)}
       </TableCell>
       <TableCell className="space-x-3">
@@ -114,7 +120,13 @@ function EntryRow({
             variant="link"
             size="xs"
             aria-label={`${entry.name} 지우기`}
-            className="px-0 text-sm text-destructive hover:text-destructive/80"
+            // 고른 줄은 accent 바탕이라 위험 색 글자가 4.5:1 에 못 미친다. 그 줄에서는 본문 글자색에 밑줄로 쓴다.
+            className={cn(
+              "px-0 text-sm",
+              selected
+                ? "text-foreground hover:text-foreground-soft"
+                : "text-destructive hover:text-destructive/80",
+            )}
             onClick={() => onDelete(target, entry)}
           >
             지우기

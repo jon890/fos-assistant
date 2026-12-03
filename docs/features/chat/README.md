@@ -20,4 +20,4 @@
 | [답이 도는 중 보낸 글의 말풍선과 읽음 표시](instant-bubble/README.md) | 스펙만 | [스펙](instant-bubble/spec.md) |
 | [휴대폰의 기본 대화와 맡긴 일 카드](mobile-default-chat/README.md) | 구현됨 | [스펙](mobile-default-chat/spec.md), [설계](mobile-default-chat/design.md) |
 | [기본 대화 하나와 아래 탭 바](single-chat-ui/README.md) | 구현됨 | [스펙](single-chat-ui/spec.md), [설계](single-chat-ui/design.md) |
-| [따뜻한 동반자 화면](warm-companion/README.md) | 설계까지 | [스펙](warm-companion/spec.md), [설계](warm-companion/design.md) |
+| [따뜻한 동반자 화면](warm-companion/README.md) | 일부 구현 | [스펙](warm-companion/spec.md), [설계](warm-companion/design.md) |
