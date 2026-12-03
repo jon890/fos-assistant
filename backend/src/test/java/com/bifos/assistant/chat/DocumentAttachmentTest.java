@@ -28,6 +28,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -129,6 +130,21 @@ class DocumentAttachmentTest {
         assertThat(attachments.findByConversationIdOrderByIdAsc(conversationId))
             .allSatisfy(row -> assertThat(conversationDirectory().resolve(row.storedName())).exists())
             .allSatisfy(row -> assertThat(conversationDirectory().resolve(row.id() + ".small.jpg")).doesNotExist());
+    }
+
+
+    @Test
+    @DisplayName("엑셀의 기본 CSV 저장(CP949)을 올리면 UTF-8 로 바꿔 저장하고 크기도 바꾼 본문으로 적는다")
+    void storesCp949CsvAsUtf8() throws Exception {
+        String text = "날짜,금액\n2026-11-02,6400\n";
+        assertThat(upload("거래.csv", "application/vnd.ms-excel", text.getBytes(Charset.forName("x-windows-949"))).statusCode())
+            .isEqualTo(200);
+
+        ChatAttachment row = attachments.findByConversationIdOrderByIdAsc(conversationId).getFirst();
+        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+        assertThat(row.contentType()).isEqualTo("text/csv");
+        assertThat(row.byteSize()).isEqualTo(utf8.length);
+        assertThat(Files.readAllBytes(conversationDirectory().resolve(row.storedName()))).isEqualTo(utf8);
     }
 
 

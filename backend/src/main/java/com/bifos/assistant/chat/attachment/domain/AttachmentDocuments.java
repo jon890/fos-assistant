@@ -5,6 +5,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
@@ -46,6 +47,9 @@ public final class AttachmentDocuments {
     /** 중앙 디렉터리에서 읽는 항목 수의 상한이다. 보통 DOCX 는 수십 개이고 슬라이드나 시트가 많은 파일도 수백 개다. */
     static final int MAX_ZIP_ENTRIES = 4096;
 
+    /** 엑셀의 기본 「CSV」 저장이 쓰는 한국어 Windows 문자셋이다. */
+    private static final Charset CP949 = Charset.forName("x-windows-949");
+
     private static final int EOCD_SIGNATURE = 0x06054b50;
     private static final int CENTRAL_SIGNATURE = 0x02014b50;
     private static final int EOCD_MIN = 22;
@@ -82,16 +86,32 @@ public final class AttachmentDocuments {
     }
 
 
-    /** 본문이 그 형식인지 본다. 아니면 {@code VALIDATION_FAILED} 다. */
-    public static void requireBody(String contentType, byte[] body) {
+    /**
+     * 본문이 그 형식인지 보고 저장할 본문을 돌려준다. 아니면 {@code VALIDATION_FAILED} 다.
+     *
+     * <p>CSV 만 UTF-8 이 아니면 CP949 로 읽어 UTF-8 로 바꾼다. 엑셀이 기본 「CSV」 저장에 CP949 를 쓰기 때문이다(docs/features/chat/attachment/spec.md
+     * 의 DECISION3). 둘 다 아니면 거절한다. 나머지 형식은 받은 본문을 그대로 돌려준다.
+     */
+    public static byte[] acceptBody(String contentType, byte[] body) {
+        if ("text/csv".equals(contentType) && withoutNul(body) && decode(body, StandardCharsets.UTF_8).isEmpty()) {
+            return decode(body, CP949)
+                .map(text -> text.getBytes(StandardCharsets.UTF_8))
+                .orElseThrow(AttachmentDocuments::mismatch);
+        }
         boolean valid = switch (contentType) {
             case "application/pdf" -> startsWith(body, "%PDF-".getBytes(StandardCharsets.US_ASCII));
-            case "text/markdown", "text/plain", "text/csv" -> utf8WithoutNul(body);
+            case "text/markdown", "text/plain", "text/csv" -> withoutNul(body) && decode(body, StandardCharsets.UTF_8).isPresent();
             default -> ZIP_REQUIRED.containsKey(contentType) && officeZip(body, ZIP_REQUIRED.get(contentType));
         };
         if (!valid) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "the document does not match its file extension");
+            throw mismatch();
         }
+        return body;
+    }
+
+
+    private static ApiException mismatch() {
+        return new ApiException(ErrorCode.VALIDATION_FAILED, "the document does not match its file extension");
     }
 
 
@@ -108,20 +128,26 @@ public final class AttachmentDocuments {
     }
 
 
-    private static boolean utf8WithoutNul(byte[] body) {
+    private static boolean withoutNul(byte[] body) {
         for (byte value : body) {
             if (value == 0) {
                 return false;
             }
         }
+        return true;
+    }
+
+
+    /** 그 문자셋으로 빠짐없이 읽히면 글을, 깨진 바이트가 있으면 빈 값을 돌려준다. */
+    private static Optional<String> decode(byte[] body, Charset charset) {
         try {
-            StandardCharsets.UTF_8.newDecoder()
+            return Optional.of(charset.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(body));
-            return true;
+                .decode(ByteBuffer.wrap(body))
+                .toString());
         } catch (CharacterCodingException ex) {
-            return false;
+            return Optional.empty();
         }
     }
 

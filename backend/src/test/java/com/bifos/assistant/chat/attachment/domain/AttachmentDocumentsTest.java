@@ -51,17 +51,17 @@ class AttachmentDocumentsTest {
     @Test
     @DisplayName("본문 머리가 형식과 맞는 PDF, DOCX, PPTX, XLSX, MD, TXT, CSV 는 받는다")
     void acceptsMatchingBodies() throws IOException {
-        assertThatCode(() -> AttachmentDocuments.requireBody("application/pdf", "%PDF-1.7\n...".getBytes(StandardCharsets.US_ASCII)))
+        assertThatCode(() -> AttachmentDocuments.acceptBody("application/pdf", "%PDF-1.7\n...".getBytes(StandardCharsets.US_ASCII)))
             .doesNotThrowAnyException();
-        assertThatCode(() -> AttachmentDocuments.requireBody(DOCX, docx())).doesNotThrowAnyException();
-        assertThatCode(() -> AttachmentDocuments.requireBody(PPTX, pptx())).doesNotThrowAnyException();
-        assertThatCode(() -> AttachmentDocuments.requireBody(XLSX, xlsx())).doesNotThrowAnyException();
+        assertThatCode(() -> AttachmentDocuments.acceptBody(DOCX, docx())).doesNotThrowAnyException();
+        assertThatCode(() -> AttachmentDocuments.acceptBody(PPTX, pptx())).doesNotThrowAnyException();
+        assertThatCode(() -> AttachmentDocuments.acceptBody(XLSX, xlsx())).doesNotThrowAnyException();
         // 엑셀의 「CSV UTF-8」 저장은 BOM 을 앞에 둔다. BOM 도 UTF-8 이라 받는다
-        assertThatCode(() -> AttachmentDocuments.requireBody("text/csv", "\uFEFF날짜,금액\n2026-12-01,1200\n".getBytes(StandardCharsets.UTF_8)))
+        assertThatCode(() -> AttachmentDocuments.acceptBody("text/csv", "\uFEFF날짜,금액\n2026-12-01,1200\n".getBytes(StandardCharsets.UTF_8)))
             .doesNotThrowAnyException();
-        assertThatCode(() -> AttachmentDocuments.requireBody("text/markdown", "# 경력\n- 백엔드".getBytes(StandardCharsets.UTF_8)))
+        assertThatCode(() -> AttachmentDocuments.acceptBody("text/markdown", "# 경력\n- 백엔드".getBytes(StandardCharsets.UTF_8)))
             .doesNotThrowAnyException();
-        assertThatCode(() -> AttachmentDocuments.requireBody("text/plain", new byte[0])).doesNotThrowAnyException();
+        assertThatCode(() -> AttachmentDocuments.acceptBody("text/plain", new byte[0])).doesNotThrowAnyException();
     }
 
 
@@ -78,11 +78,24 @@ class AttachmentDocumentsTest {
         assertRejected(XLSX, pptx());
         assertRejected(DOCX, xlsx());
         assertRejected("text/csv", new byte[] {'a', ',', 0});
-        // 엑셀의 기본 「CSV」 저장이 쓰는 CP949 는 UTF-8 이 아니라 TXT 와 같이 거절한다(스펙 DECISION3)
-        assertRejected("text/csv", "날짜,금액".getBytes(Charset.forName("MS949")));
+        // CP949 로 읽지 못하는 바이트(0xFF)가 든 CSV 는 UTF-8 도 CP949 도 아니라 거절한다
+        assertRejected("text/csv", new byte[] {'a', ',', (byte)0xFF, (byte)0xFF});
+        // CSV 밖의 글 형식은 CP949 를 받지 않는다
+        assertRejected("text/plain", "메모".getBytes(Charset.forName("x-windows-949")));
         assertRejected("application/pdf", "<html>%PDF-</html>".getBytes(StandardCharsets.UTF_8));
         assertRejected("text/plain", new byte[] {'a', 0, 'b'});
         assertRejected("text/markdown", new byte[] {(byte)0xC3, (byte)0x28});
+    }
+
+
+    @Test
+    @DisplayName("엑셀의 기본 CSV 저장(CP949)은 UTF-8 로 바꿔 받고, UTF-8 CSV 는 그대로 둔다")
+    void convertsCp949CsvToUtf8() {
+        String text = "날짜,가맹점,금액\n2026-11-02,빵집,6400\n";
+        byte[] cp949 = text.getBytes(Charset.forName("x-windows-949"));
+        assertThat(AttachmentDocuments.acceptBody("text/csv", cp949)).isEqualTo(text.getBytes(StandardCharsets.UTF_8));
+        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+        assertThat(AttachmentDocuments.acceptBody("text/csv", utf8)).isSameAs(utf8);
     }
 
 
@@ -126,7 +139,7 @@ class AttachmentDocumentsTest {
 
 
     private static void assertRejected(String type, byte[] body) {
-        assertThatThrownBy(() -> AttachmentDocuments.requireBody(type, body))
+        assertThatThrownBy(() -> AttachmentDocuments.acceptBody(type, body))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
     }
 }

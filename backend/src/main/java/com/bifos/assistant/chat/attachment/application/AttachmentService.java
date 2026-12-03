@@ -154,7 +154,7 @@ public class AttachmentService {
                 if (documentType == null) {
                     bytes = MpoJpegNormalizer.normalize(bytes);
                 } else {
-                    AttachmentDocuments.requireBody(documentType, bytes);
+                    bytes = AttachmentDocuments.acceptBody(documentType, bytes);
                 }
                 byteSize = bytes.length;
             } catch (IOException ex) {
