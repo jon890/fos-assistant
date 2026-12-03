@@ -111,16 +111,19 @@ public class ProviderSteps {
     }
 
 
-    /** 카드가 되풀이해 읽는 사이 계정 단계가 끝났으면(팝업이 닫혔거나 계정 사이트를 떠났으면) 사이트로 돌아왔는지 잠깐 본다. 아니면 받은 판정 그대로다. */
+    /**
+     * 카드가 읽은 계정 로그인 탭의 판정을 간편 로그인의 끝 규칙으로 바꾼다. 계정 단계가 끝났으면(팝업이 닫혔거나 계정 사이트를 떠났으면) 사이트로 돌아왔는지
+     * 잠깐 본다. 끝나지 않았는데 계정 로그인 호스트를 떠나 끝으로 읽힌 판정(같은 계정 사이트의 다른 인증 호스트)은 끝이 아니라 알 수 없음으로 돌려준다.
+     */
     Judged settle(LoginEntry entry, Judged judged) {
         if (entry.provider == null || entry.provider.account == null) {
             return judged;
         }
         Optional<RunningBrowser> running = tabs.running(entry.userId);
-        if (running.isEmpty() || !accountEnded(entry.provider, targets.list(running.get().cdp()))) {
-            return judged;
+        if (running.isPresent() && accountEnded(entry.provider, targets.list(running.get().cdp()))) {
+            return awaitEnd(entry, running.get(), deadline(timing.ended().plus(timing.stable())));
         }
-        return awaitEnd(entry, running.get(), deadline(timing.ended().plus(timing.stable())));
+        return judged.step() == LoginStep.DONE ? new Judged(LoginStep.UNKNOWN, judged.form(), judged.progress(), judged.submitted()) : judged;
     }
 
 

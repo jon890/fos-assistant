@@ -42,6 +42,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,6 +74,9 @@ class ProviderLoginsTest {
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
     private final SavedLogins saved = mock(SavedLogins.class);
     private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
+    private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
+    /** 원격 화면의 제출 감지가 받은 값을 넘길 곳이다. */
+    private volatile Consumer<LoginValues> captured;
     private final Map<String, Page> pages = new ConcurrentHashMap<>();
     private final AtomicInteger origins = new AtomicInteger(1000);
     private final List<String> typed = new ArrayList<>();
@@ -130,7 +134,12 @@ class ProviderLoginsTest {
         steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, screen, fill);
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         LoginCards cards = new LoginCards(driver, screen, saved, sites);
-        logins = new BrowserLogins(driver, screen, mock(LoginSubmitWatch.class), saved, cards, steps, Clock.systemUTC());
+        logins = new BrowserLogins(driver, screen, watcher, saved, cards, steps, Clock.systemUTC());
+        when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
+            captured = call.getArgument(2);
+            return (Runnable)() -> {
+            };
+        });
         providers = new ProviderLogins(logins, driver, steps, cards, Clock.systemUTC());
         approvals = new LoginApprovals(logins, screen, driver, fill, steps, cards, Clock.systemUTC());
         when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenAnswer(call -> {
@@ -517,5 +526,38 @@ class ProviderLoginsTest {
         assertThat(cdp.closed).contains(POPUP);
         assertThat(loginHold.guarded(OWNER)).containsExactlyInAnyOrder(LOGIN_TAB, "POP2");
         verify(saved, never()).markAttempt(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("계정 탭이 같은 계정 사이트의 다른 인증 호스트로 옮겨 가도 카드 읽기는 끝으로 보지 않고 팝업을 닫지 않는다")
+    void accountSubdomainIsNotDone() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        pages.put(POPUP, page("https://auth.momo-id.net/approve", List.of(), List.of()));
+        replaceTarget(POPUP, "https://auth.momo-id.net/approve");
+
+        LoginCardState state = logins.view(OWNER, KEY, "STUCK");
+
+        assertThat(state.step()).isNotEqualTo(LoginStep.DONE);
+        assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
+        assertThat(loginHold.guarded(OWNER)).contains(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("원격 화면으로 계정에 로그인하고 팝업이 스스로 닫히면 「로그인을 마쳤어요」 가 사이트로 돌아온 화면으로 끝을 보고 받은 값을 계정 사이트에 저장한다")
+    void doneAfterPopupClosed() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
+        captured.accept(values("username", USER, "password", SECRET));
+        closePopup(POPUP);
+        loginTabReturns();
+
+        LoginCardState state = logins.done(OWNER, KEY);
+
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
     }
 }
