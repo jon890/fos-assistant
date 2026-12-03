@@ -163,7 +163,7 @@ class ShellWorkLogEndpointTest {
     @DisplayName("64 KiB 를 넘어 앞부분만 온 인자는 전체 바이트 수와 해시를 함께 봉인한다")
     void truncatedArgsKeepLengthAndHash() throws Exception {
         String root = room();
-        String head = "{\"command\":\"" + "a".repeat(100);
+        String head = "{\"password\":\"hunter2-secret\",\"command\":\"echo " + "hello world ".repeat(10);
         String total = "b".repeat(64);
 
         assertAllowed(send(v2("write_file", root, root, "call_" + UUID.randomUUID(), head, 70_000L, total)));
@@ -171,7 +171,9 @@ class ShellWorkLogEndpointTest {
         JsonNode packed = json.readTree(opened(rows().getFirst()));
         assertThat(packed.path("bytes").asLong()).isEqualTo(70_000L);
         assertThat(packed.path("sha256").asString()).isEqualTo(total);
-        assertThat(packed.has("head")).isTrue();
+        JsonNode kept = json.readTree(packed.path("head").asString());
+        assertThat(kept.path("command").asString()).as("잘린 앞부분이 가림에 통째로 사라지지 않는다").startsWith("echo hello world");
+        assertThat(packed.path("head").asString()).doesNotContain("hunter2-secret");
     }
 
 

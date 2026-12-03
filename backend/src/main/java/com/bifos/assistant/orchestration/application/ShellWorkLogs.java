@@ -5,6 +5,7 @@ import com.bifos.assistant.orchestration.application.dto.ShellArgs;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
+import com.bifos.assistant.runtime.domain.TruncatedJson;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -74,7 +75,9 @@ public class ShellWorkLogs {
             // 옛 fos-ctx(v1) 질의다. 운영의 fos-ctx 가 모두 1.25.0 이상이 된 것을 이 로그로 확인한 뒤 v1 셸 허용을 뺀다(rule-66)
             log.warn("옛 fos-ctx 의 셸 질의라 원문 없이 기록했다 profile={}", profileName);
         }
-        String raw = args == null ? null : ToolDetailRedactor.redactArguments(args.text());
+        // 잘린 인자는 닫아서 가린다. 손상된 JSON 은 가림이 통째로 가려 앞부분이 사라진다
+        String raw = args == null ? null
+            : ToolDetailRedactor.redactArguments(args.totalBytes() == null ? args.text() : TruncatedJson.close(args.text()));
         writer.record(new WorkLogEntry(contexts.of(execution), WorkLogKind.SHELL, TARGET, SUMMARY,
             key(profileName, rootSessionId, sessionId, toolCallId), raw,
             args == null ? null : args.totalBytes(), args == null ? null : args.totalSha256()));
