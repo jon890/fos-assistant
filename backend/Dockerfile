@@ -1,5 +1,5 @@
 # Stage 1: build
-FROM gradle:9.5-jdk21-alpine AS builder
+FROM gradle:9.5-jdk25-alpine AS builder
 
 WORKDIR /app
 
@@ -13,7 +13,7 @@ RUN gradle clean assemble --no-daemon
 # Stage 2: runtime
 # glibc 이미지다. 파일 읽기와 결과물 저장이 SecureDirectoryStream(openat+O_NOFOLLOW)으로 링크 바꿔치기 경쟁을
 # 막으려면 glibc 가 있어야 한다(musl 은 SecureDirectoryStream 을 주지 않는다). #359.
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 

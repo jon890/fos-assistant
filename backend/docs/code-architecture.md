@@ -515,6 +515,7 @@ class UserExecutionLimitBackgroundTest { ... }
 Java 포맷의 규칙 정본은 `config/spotless/eclipse-formatter.xml`이다.
 Spotless 8.10.3의 공식 `eclipse(version).configFile(...)` 통합을 쓰고 JDT 4.35를 version catalog로 고정한다.
 이 버전의 공식 lockfile은 JDT core와 ecj 3.41.0을 고정하며 Java 21 소스를 처리한다.
+컴파일 대상은 Java 25 지만 포맷 설정의 compliance 는 21 이다. Java 22 이상에만 있는 문법을 쓰려면 JDT 버전과 compliance 를 함께 올린다.
 제품 실행 의존에는 추가하지 않는다. Gradle이 포맷에 필요한 Maven 의존만 받으므로 IDE 설치와 별도 배치·설치 검증 코드가 필요하지 않다.
 
 사용자가 IntelliJ에서 정리한 표본의 규칙 목표를 JDT 설정으로 옮겼다.
@@ -679,7 +680,7 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 | 중간 조각이 디렉터리가 아니거나 심볼릭 링크다 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
 | 없는 경로 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
 
-중간 조각은 링크를 따라가지 않고 연다. `SecureDirectoryStream` 으로 조각마다 디렉터리 핸들을 열어(`openat` + `O_NOFOLLOW`), 판정한 뒤 다른 것으로 바뀐 경로를 따라가지 않는다. 핸들로 따라오므로 확인과 열기 사이에 중간 조각이 링크로 바뀌어도 열려 있는 핸들이 가리키는 파일은 바뀌지 않아 링크 바꿔치기 경쟁(#359)이 막힌다. 운영 이미지(`eclipse-temurin:21-jre`)와 CI(Linux)가 glibc 라 이 경로를 탄다.
+중간 조각은 링크를 따라가지 않고 연다. `SecureDirectoryStream` 으로 조각마다 디렉터리 핸들을 열어(`openat` + `O_NOFOLLOW`), 판정한 뒤 다른 것으로 바뀐 경로를 따라가지 않는다. 핸들로 따라오므로 확인과 열기 사이에 중간 조각이 링크로 바뀌어도 열려 있는 핸들이 가리키는 파일은 바뀌지 않아 링크 바꿔치기 경쟁(#359)이 막힌다. 운영 이미지(`eclipse-temurin:25-jre`)와 CI(Linux)가 glibc 라 이 경로를 탄다.
 `SecureDirectoryStream` 을 쓸 수 없는 운영체제(musl)에서는 파일 공간을 끈다(fail-closed). 그 경우 모든 경로가 503 `WORKSPACE_UNAVAILABLE` 로 실패해 다른 사용자의 목록이나 본문이 새지 않는다. 개발 기계(macOS)도 `SecureDirectoryStream` 을 주므로 핸들 경로를 탄다.
 하드 링크 수와 읽기 권한은 경로로 다시 본다. 본문은 위 방법으로 연 것만 준다.
 하드 링크 수(`unix:nlink`)를 읽지 못하는 파일 시스템이면 1 로 본다.
