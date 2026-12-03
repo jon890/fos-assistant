@@ -3,7 +3,6 @@ package com.bifos.assistant.chat.modelchoice.application;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryListing;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryUse;
-import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
@@ -62,6 +61,7 @@ public class ModelTierService {
     private final ModelCategoryAvailability availability;
     private final ModelCategoryChoices categoryChoices;
     private final Clock clock;
+    private final SharedModelPolicy sharedPolicy;
 
 
     /**
@@ -285,27 +285,7 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public void requireRunnable(CurrentUser user, Agent agent, ModelChoice choice) {
-        requireRunnable(user.groupId(), agent, choice);
-    }
-
-
-    /** 숨긴 모델로의 실행을 거절한다. profile 기본값도 검사한다(ADR-20261204 / group-model-visibility). */
-    private void requireRunnable(Long groupId, Agent agent, ModelChoice choice) {
-        HiddenModels hidden = visibility.hiddenFor(groupId);
-        if (hidden.isEmpty()) {
-            return;
-        }
-        if (!choice.usesDefaultModel()) {
-            if (hidden.hides(choice.provider(), choice.model())) {
-                throw new ApiException(ErrorCode.MODEL_HIDDEN, "the selected model is hidden for this group");
-            }
-            return;
-        }
-        // 숨김이 있는 그룹만 여기에 온다. Hermes 를 실행마다 부르지 않도록 들고 있는 목록에서 읽는다.
-        ModelChoice profile = modelOptions.profileDefaultOf(agent);
-        if (hidden.hidesProfileDefault(profile.provider(), profile.model())) {
-            throw new ApiException(ErrorCode.MODEL_HIDDEN, "the profile default model is hidden for this group");
-        }
+        sharedPolicy.requireRunnable(user.groupId(), agent, choice);
     }
 
 
@@ -314,7 +294,7 @@ public class ModelTierService {
         ResolvedModelTier resolved = tier == null
             ? new ResolvedModelTier(ModelChoice.defaults(), null)
             : resolveTier(user, tier, agent, false, false);
-        requireRunnable(user.groupId(), agent, resolved.choice());
+        sharedPolicy.requireRunnable(user.groupId(), agent, resolved.choice());
         return resolved;
     }
 
@@ -382,7 +362,7 @@ public class ModelTierService {
         if (definition.isEmpty()) {
             ModelChoice fallback = ModelChoice.defaults();
             if (!deferHidden) {
-                requireRunnable(user.groupId(), agent, fallback);
+                sharedPolicy.requireRunnable(user.groupId(), agent, fallback);
             }
             return new ResolvedModelTier(fallback, tier);
         }

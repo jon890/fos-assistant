@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration;
 
 import java.util.Optional;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -143,7 +144,7 @@ class AgentRunnerConnectorContextTest {
             mock(UserExecutionLimiter.class),
             proactiveChecks,
             executionRepository,
-            new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")));
+            new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")), new ModelExecutionStart(null));
     }
 
 
