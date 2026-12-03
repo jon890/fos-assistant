@@ -435,6 +435,7 @@ class EvalRunner {
         } catch (IOException ex) {
             throw new IllegalStateException("cannot read the eval attachment " + name, ex);
         }
+        // 문서(xlsx, pptx, csv 등)는 서버가 올린 이름의 확장자로 형식을 정하므로 이 형식은 사진에만 쓰인다
         String type = name.endsWith(".png") ? "image/png" : "image/jpeg";
         return attachments.upload(evaluation, conversationId, name, type, bytes.length, new ByteArrayResource(bytes)).id();
     }
