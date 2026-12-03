@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -28,6 +29,8 @@ import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -559,5 +562,43 @@ class ProviderLoginsTest {
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("계정 팝업이 아직 승인을 기다리면 「다 했어요」 는 끝내지 않고 받은 값과 팝업을 그대로 둔다")
+    void doneWaitsForProviderEnd() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        logins.screen(OWNER, KEY, "STUCK");
+        captured.accept(values("username", USER, "password", SECRET));
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+
+        assertThatThrownBy(() -> logins.done(OWNER, KEY))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThat(cdp.closed).doesNotContain(POPUP);
+        assertThat(savedSites).isEmpty();
+
+        closePopup(POPUP);
+        loginTabReturns();
+        assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("따라가기가 끝난 뒤 늦게 열린 팝업도 카드가 닫히면 함께 닫는다")
+    void latePopupIsClosed() {
+        onProviderPress = () -> {
+        };
+        assertThat(providers.method(OWNER, KEY, "STUCK", LABEL).step()).isEqualTo(LoginStep.UNKNOWN);
+        cdp.pages.add(new CdpTarget("LATE1", "", ACCOUNT_LOGIN));
+        cdp.openers.put("LATE1", LOGIN_TAB);
+        cdp.pages.add(new CdpTarget("OTHER1", "", ACCOUNT_LOGIN));
+        cdp.openers.put("OTHER1", "STUCK");
+
+        logins.end(KEY, false);
+
+        assertThat(cdp.closed).contains("LATE1", LOGIN_TAB).doesNotContain("OTHER1");
     }
 }

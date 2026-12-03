@@ -209,6 +209,10 @@ public class BrowserLogins {
             if (judged.form() == null && !ended) {
                 throw new ApiException(ErrorCode.INTERNAL_ERROR, "login tab could not be judged");
             }
+            if (entry.provider != null && entry.provider.account != null && !ended) {
+                // 간편 로그인은 계정 단계가 끝나고 사이트로 돌아와야 끝이다. 받은 값과 팝업을 그대로 두고 다시 누르게 한다
+                throw busy();
+            }
             LoginCredentials got = entry.captured.getAndSet(null);
             // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
             LoginForm form = judged.form();

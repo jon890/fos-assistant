@@ -146,6 +146,25 @@ public class ProviderSteps {
             }
             return gone;
         });
+        closeLate(entry, clear);
+    }
+
+
+    /** 따라가기가 끝난 뒤 늦게 열려 지킬 탭에 들지 못한 팝업과 새 탭(로그인 탭이 연 탭)도 칸을 비우고 닫는다. 던지지 않는다. */
+    private void closeLate(LoginEntry entry, Set<String> clear) {
+        Optional<RunningBrowser> running = tabs.running(entry.userId);
+        if (running.isEmpty() || entry.tab == null) {
+            return;
+        }
+        try {
+            connector.openers(running.get().cdp()).forEach((tab, opener) -> {
+                if (opener.equals(entry.tab.tab()) && !entry.provider.popups.containsKey(tab)) {
+                    driver.close(entry.userId, tab, clear);
+                }
+            });
+        } catch (RuntimeException ex) {
+            log.warn("provider late popup close failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 
