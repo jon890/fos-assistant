@@ -3,7 +3,9 @@
 새 Control Plane 은 로컬 플러그인의 바인딩 설치에 `bind.values_url` 을 보내고 값을 보내지 않는다. 옛 Control Plane 은 `bind.vault` 만 보낸다.
 """
 
+import contextlib
 import json
+import logging
 import os
 import pathlib
 import sys
@@ -18,7 +20,9 @@ VALUES_URL = "http://127.0.0.1:9/internal/connector-values"
 VALUES_URL_ENV = "FOS_ASSISTANT_CONNECTOR_VALUES_URL"
 
 
-class RelayBindingTest(support.ProfileApiRouteTest):
+class RelayFixture(support.ProfileApiRouteTest):
+    """로컬 플러그인 둘과 원격 플러그인 하나를 둔 profile 이다. 원격은 보관 파일 `c3` 를 갖는다."""
+
     def setUp(self):
         super().setUp()
         self.bind_fixture()
@@ -43,6 +47,8 @@ class RelayBindingTest(support.ProfileApiRouteTest):
                 texts.append(path.read_text(encoding="utf-8", errors="replace"))
         return "\n".join(texts)
 
+
+class RelayBindingTest(RelayFixture):
     def test_values_url_install_writes_relay_definition_without_values(self):
         """`values_url` 설치는 칸 env 가 빈 중계 정의를 쓰고 이름 대응에 `credential` 을 둔다. 값은 어디에도 없다(REQ1)."""
         response = self.install(values_url=VALUES_URL)
@@ -133,3 +139,131 @@ class RelayBindingTest(support.ProfileApiRouteTest):
         self.assertNotIn("demo", self.alice_config()["mcp_servers"])
         self.assertEqual(self.tool_map()["servers"]["demo"]["tools"], {})
         self.assertNotIn(OTHER_VALUE, self.files_text())
+
+
+RELAY_URL = "http://127.0.0.1:9/internal/connector-relay/r7.c2lnbmF0dXJlX3NpZ25hdHVyZQ"
+RELAY_TOKEN = "r7.c2lnbmF0dXJlX3NpZ25hdHVyZQ"
+
+
+class RemoteRelayBindingTest(RelayFixture):
+    """원격 바인딩을 Control Plane 중계 주소로 설치한다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」)."""
+
+    def remote_definition(self):
+        return self.alice_config()["mcp_servers"]["remote"]
+
+    @contextlib.contextmanager
+    def logs(self):
+        records = []
+
+        class Collect(logging.Handler):
+            def emit(self, record):
+                records.append(record.getMessage())
+
+        handler = Collect()
+        logging.disable(logging.NOTSET)
+        logging.getLogger().addHandler(handler)
+        previous = logging.getLogger().level
+        logging.getLogger().setLevel(logging.DEBUG)
+        try:
+            yield records
+        finally:
+            logging.getLogger().removeHandler(handler)
+            logging.getLogger().setLevel(previous)
+            logging.disable(logging.CRITICAL)
+
+    def test_relay_url_install_writes_headerless_definition_without_values(self):
+        """`relay_url` 설치는 헤더 없는 중계 정의를 쓰고 이름 대응에 `credential` 을 둔다. 값은 어디에도 없다(REQ7, REQ8)."""
+        with self.logs() as records:
+            response = self.install(REMOTE, "c3", relay_url=RELAY_URL)
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertEqual(self.remote_definition(), {"url": RELAY_URL, "headers": {}, "strict_redirect_headers": True,
+                                                    "enabled": True, "tools": {"exclude": ["purge"]}})
+        self.assertIs(self.tool_map()["servers"]["remote"]["credential"], True)
+        self.assertIs({item["plugin"]: item for item in self.status_of()["connectors"]}[REMOTE]["configured"], True)
+        self.assertEqual(self.connector_probe("remote"), 204)
+        self.assertNotIn(REMOTE_VALUE, self.files_text())
+        self.assertNotIn("REMOTE_TOKEN", self.env_text())
+        for text in (json.dumps(response.body), "\n".join(records), self.env_text(), json.dumps(self.tool_map())):
+            self.assertNotIn(RELAY_TOKEN, text)
+            self.assertNotIn(REMOTE_VALUE, text)
+
+        again = self.install(REMOTE, "c3", relay_url=RELAY_URL)
+        self.assertEqual(again.status_code, 200)
+        self.assertIs(again.body["changed"], False)
+
+    def test_switching_from_copy_to_relay_removes_the_copy_and_requires_restart(self):
+        """옛 Control Plane 의 사본 정의를 중계 정의로 바꾸면 `.env` 사본 줄이 지워지고 재시작 대기를 답한다."""
+        self.assertEqual(self.install(REMOTE, "c3", values={"token": REMOTE_VALUE}).status_code, 200)
+        self.assertIn("REMOTE_TOKEN=" + REMOTE_VALUE, self.env_text().splitlines())
+        self.assertNotIn("credential", self.tool_map()["servers"]["remote"])
+        response = self.install(REMOTE, "c3", relay_url=RELAY_URL)
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertIs(response.body["restart_required"], True)
+        self.assertNotIn("REMOTE_TOKEN", self.env_text())
+
+    def test_reinstall_removes_a_copy_left_next_to_a_relay_definition(self):
+        """purge 가 `.env` 를 쓰기 전에 멈춰 사본 줄이 남은 중계 정의 바인딩도 다시 설치하면 그 줄을 지운다."""
+        self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL).status_code, 200)
+        env = self.root / "alice" / ".env"
+        env.write_text(self.env_text() + "REMOTE_TOKEN=" + REMOTE_VALUE + "\n", encoding="utf-8")
+        response = self.install(REMOTE, "c3", relay_url=RELAY_URL)
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertNotIn("REMOTE_TOKEN", self.env_text())
+
+    def test_relay_url_accepts_a_base_path(self):
+        """Control Plane 의 기준 주소에 앞 경로가 있어도 끝 조각이 중계 모양이면 받는다."""
+        url = "https://gateway.test/base/internal/connector-relay/r12.abc_DEF-123"
+        response = self.install(REMOTE, "c3", relay_url=url)
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertEqual(self.remote_definition()["url"], url)
+
+    def test_relay_url_shape_and_transport_are_checked(self):
+        """로컬 플러그인, 모양이 틀린 주소는 400 이다. 정의와 `.env` 는 그대로다."""
+        before = self.tree("alice")
+        for plugin, vault, url in (
+                (DEMO, "c1", RELAY_URL),
+                (REMOTE, "c3", RELAY_URL + "?x=1"),
+                (REMOTE, "c3", "http://127.0.0.1:9/internal/connector-values"),
+                (REMOTE, "c3", "http://127.0.0.1:9/internal/connector-relay/r7.${TOKEN}"),
+                (REMOTE, "c3", "http://127.0.0.1:9/internal/connector-relay/x7.abc"),
+                (REMOTE, "c3", "file:///internal/connector-relay/r7.abc"),
+                (REMOTE, "c3", "http://user@127.0.0.1/internal/connector-relay/r7.abc")):
+            self.assertEqual(self.install(plugin, vault, relay_url=url).status_code, 400, url)
+        self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL, values={}).status_code, 400)
+        self.assertEqual(self.tree("alice"), before)
+
+    def test_fieldless_remote_plugin_is_not_relayed(self):
+        """칸이 없는 원격 플러그인은 지킬 값이 없어 중계로 설치하지 않는다."""
+        root = pathlib.Path(json.loads(os.environ["FOS_ASSISTANT_CONNECTOR_ROOTS"])[REMOTE]["root"])
+        declared = json.loads((root / "assistant.json").read_text(encoding="utf-8"))
+        declared["fields"] = []
+        (root / "assistant.json").write_text(json.dumps(declared), encoding="utf-8")
+        mcp = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))
+        mcp["mcpServers"]["remote"].pop("headers")
+        (root / ".mcp.json").write_text(json.dumps(mcp), encoding="utf-8")
+        self.assertEqual(self.plugin._connector_manifest(REMOTE)["fields"], [])
+        self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL).status_code, 400)
+
+    def test_startup_migration_keeps_remote_definitions(self):
+        """기동 이관은 원격 중계 정의를 손대지 않는다."""
+        self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL).status_code, 200)
+        before = self.tree("alice")
+        counts = self.plugin._migrate_bindings()
+        self.assertEqual((counts["moved"], counts["remote"]), (0, 1))
+        self.assertEqual(self.tree("alice"), before)
+
+    def test_relay_definition_values_are_never_read_from_env(self):
+        """원격 중계 정의 바인딩의 값을 `.env` 에서 읽지 않는다. 실행 밖 호출은 Control Plane 이 본문에 넣는다."""
+        self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL).status_code, 200)
+        state = json.loads(self.state_path.read_text(encoding="utf-8"))
+        manifest = self.plugin._connector_manifest(REMOTE)
+        with self.assertRaises(ValueError):
+            self.plugin.connector_launch._binding_env(self.root / "alice", manifest, state[REMOTE])
+
+    def test_detaching_remote_relay_binding_removes_definition(self):
+        """원격 중계 정의 바인딩을 떼면 서버와 이름 대응의 도구가 빠진다."""
+        self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL).status_code, 200)
+        response = self.bind(REMOTE, "c3", enabled=False)
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertNotIn("remote", self.alice_config()["mcp_servers"])
+        self.assertEqual(self.tool_map()["servers"]["remote"]["tools"], {})
