@@ -1,4 +1,4 @@
-import { createDailyFileStore, dailyFilePathFor, localDate, parseDailyMeasurement, totalFromDays } from "./daily_file.ts";
+import { createDailyFileStore, dailyFilePathFor, localDate, parseDailyMeasurement, totalFromDays, withInactiveDays } from "./daily_file.ts";
 import os from "node:os";
 import { measureUsage, runAgentUsageScript, type MonthlyMeasurement } from "./measure.ts";
 import { createUsageFileStore, resolveUsageFilePath, USAGE_FILE_ENV, UsageShrinkError, readUsageFile, type DailyMonthTotal, type UsageSnapshot, type UsageSnapshotStore } from "./usage_file.ts";
@@ -214,18 +214,8 @@ async function collectDaily(filePath: string, now: Date, estimateMonth?: string)
   const snapshots = createUsageFileStore(filePath);
   const today = localDate(now);
   const measured = parseDailyMeasurement(await runAgentUsageScript(["--daily-json"]));
-  const previousDate = new Date(now);
-  previousDate.setDate(previousDate.getDate() - 1);
-  const yesterday = localDate(previousDate);
-  // 어제까지 기록이 제때 읽히면 사용하지 않은 날도 날짜별 파일에 남긴다.
-  if (measured.length > 0 && !measured.some((day) => day.date === yesterday)) {
-    measured.push({
-      date: yesterday,
-      claudeTokens: 0, codexTokens: 0, claudeCostUsd: 0, codexCostUsd: 0,
-      sessions: 0, unpricedTokens: 0, agentSeconds: 0, wallSeconds: 0,
-    });
-  }
-  const { added, updated, kept } = await daily.merge(measured, today);
+  const storedDays = await daily.list();
+  const { added, updated, kept } = await daily.merge(withInactiveDays(measured, storedDays, now), today);
   process.stdout.write(`날짜별 기록 추가 ${added}, 갱신 ${updated}, 보존 ${kept}\n`);
   const stored = readUsageFile(filePath);
   const totals = totalFromDays(await daily.list(), today);

@@ -176,3 +176,30 @@ export function totalFromDays(days: readonly DailyMeasurement[], today: string):
     };
   });
 }
+
+/** 마지막 정상 수집 이후 보존 기간 안에서 사용하지 않은 날을 0으로 남긴다. */
+export function withInactiveDays(
+  measured: readonly DailyMeasurement[],
+  stored: readonly DailyRecord[],
+  now: Date,
+): DailyMeasurement[] {
+  if (measured.length === 0 && stored.length === 0) return [];
+  const known = new Set([...measured, ...stored].map((day) => day.date));
+  const lastCollection = stored.reduce((latest, day) => day.measuredOn > latest ? day.measuredOn : latest, "");
+  const days = [...measured];
+  // Claude Code 기본 보존 기간인 30일의 경계 당일은 일부 기록부터 지워질 수 있다.
+  const cursor = new Date(now);
+  for (let age = 1; age < 30; age += 1) {
+    cursor.setDate(cursor.getDate() - 1);
+    const date = localDate(cursor);
+    if (age > 1 && date < lastCollection) break;
+    if (age > 1 && !lastCollection) break;
+    if (known.has(date)) continue;
+    days.push({
+      date,
+      claudeTokens: 0, codexTokens: 0, claudeCostUsd: 0, codexCostUsd: 0,
+      sessions: 0, unpricedTokens: 0, agentSeconds: 0, wallSeconds: 0,
+    });
+  }
+  return days;
+}
