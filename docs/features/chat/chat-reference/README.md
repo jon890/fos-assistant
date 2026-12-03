@@ -24,7 +24,8 @@ covers: `backend/src/main/java/com/bifos/assistant/chat/reply/`, `web/src/compon
 기본 대화의 옮긴 줄(`[옮긴 결과]`, [에이전트 팀](../../agent/agent-team/README.md) 의 「대화방」)은 집을 수 있다. 입력 구역은 쓴 사람을 「다른 대화에서 사람 없이 돈 실행」 으로 적고 글을 `<external-data>` 로 감싼다. 그 대화는 기억 판정에서 바깥 글을 읽은 대화가 된다([기억](../../memory/memory/README.md) 의 「바로 저장 판정」 조건 4).
 
 통과하면 질문 줄의 세 칸에 적는다([`data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_message」).
-답을 만드는 중에는 화면이 답장을 보내지 않는다. 대기 줄은 글만 받기 때문이다(스펙 DECISION18).
+답을 만드는 중에는 화면이 답장을 보내지 않는다(스펙 DECISION18).
+예외는 지난 선택 카드의 답이다. 대기 글이 가리킨 메시지 번호를 받아 대기 말풍선으로 쌓이고, 인용 상자는 앞 두 줄 대신 카드의 첫 질문 글을 보인다([지난 선택 카드](../open-ask-cards/README.md)).
 
 ## 실행 입력
 

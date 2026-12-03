@@ -20,6 +20,6 @@
 | [지난 대화 화면 없애기와 예전 대화 정리](history-removal/README.md) | 설계까지 | [스펙](history-removal/spec.md), [설계](history-removal/design.md) |
 | [답이 도는 중 보낸 글의 말풍선과 읽음 표시](instant-bubble/README.md) | 구현됨 | [스펙](instant-bubble/spec.md), [설계](instant-bubble/design.md) |
 | [휴대폰의 기본 대화와 맡긴 일 카드](mobile-default-chat/README.md) | 구현됨 | [스펙](mobile-default-chat/spec.md), [설계](mobile-default-chat/design.md) |
-| [지난 선택 카드 열어 두기](open-ask-cards/README.md) | 스펙만 | [스펙](open-ask-cards/spec.md) |
+| [지난 선택 카드 열어 두기](open-ask-cards/README.md) | 구현됨 | [스펙](open-ask-cards/spec.md), [설계](open-ask-cards/design.md) |
 | [기본 대화 하나와 아래 탭 바](single-chat-ui/README.md) | 구현됨 | [스펙](single-chat-ui/spec.md), [설계](single-chat-ui/design.md) |
 | [따뜻한 동반자 화면](warm-companion/README.md) | 구현됨 | [스펙](warm-companion/spec.md), [설계](warm-companion/design.md) |

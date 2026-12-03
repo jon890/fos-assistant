@@ -12,7 +12,9 @@ import { WaitingIndicator } from "./waiting-indicator";
 import { OutgoingMessageView } from "./outgoing-message";
 import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
-import { lastSavedAnswerIndex, pagedVisibleTurns } from "./visible-turns";
+import { pagedVisibleTurns } from "./visible-turns";
+import { useListAskCards } from "./use-list-ask-cards";
+import type { ReplyQuote } from "./ask-replies";
 import { isSteerTurn } from "./steer";
 import { tailTurns } from "@/lib/message-pages";
 import { usePageAnchors } from "./use-page-anchors";
@@ -90,16 +92,21 @@ export function MessageList({
   const openSaved = useStableHandler(onOpenSaved)!;
   const changeVersion = useStableHandler(onVersionChange)!;
   const regenerateLatest = useStableHandler(onRegenerate);
-  const answerLatest = useStableHandler(onAnswer);
   const openArtifact = useStableHandler(onOpenArtifact);
   const retryDelivery = useStableHandler(onRetryDelivery);
   const reply = useStableHandler(onReply);
   const capturesChanged = useStableHandler(onMemoryCapturesChanged);
   const lastRegularId = visible.findLast((line) => !line.interjected)?.turn.id;
-  // 이 위치보다 앞의 답은 답하지 않은 선택 카드를 닫는다(`lastSavedAnswerIndex`)
-  const lastAnswerIndex = lastSavedAnswerIndex(visible);
   // 대기 말풍선은 행 말풍선으로 보이는 글을 빼고 목록 맨 끝에 그린다. 보통 보내기의 띄운 말풍선은 차례가 열린 뒤에 "읽음" 이 된다.
   const queuedItems = visibleQueued(queued?.items ?? [], rowPendingIds(turns));
+  const cards = useListAskCards({
+    visible,
+    turns,
+    queued: queued?.items,
+    sending,
+    latestView,
+    onAnswer,
+  });
   const marker = readMarkerTarget(
     visible.map(({ turn }) => turn),
     queuedItems,
@@ -153,10 +160,12 @@ export function MessageList({
     turns,
     paging,
     jumpTarget,
+    takeJumpAsk: cards.takeJumpAsk,
     onVersionChange,
   });
   // 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6). 받지 않은 원문은 주변을 받아 연다(chat-paging REQ4).
-  const jumpTo = useStableHandler((messageId: number) => {
+  const jumpTo = useStableHandler((messageId: number, card?: ReplyQuote) => {
+    cards.setJumpAsk(card ?? null);
     void paging.openMessage({ messageId }).then((loaded) => {
       if (loaded) return paging.jumpTo(messageId);
       setOpenFailed(true);
@@ -206,10 +215,6 @@ export function MessageList({
                     typeof turn.id === "string" &&
                     turn.id.startsWith("assistant-");
                   const isLastRegular = lastRegularId === turn.id;
-                  // 카드와 사용자 답 사이에 알림 줄(맡긴 결과 도착 같은 것)이 끼어도 답을 되찾게 알림 줄은 건너뛴다.
-                  const nextTurn = visible
-                    .slice(index + 1)
-                    .find((line) => line.turn.role !== "SYSTEM")?.turn;
                   return (
                     <Fragment key={turn.id}>
                       <MessageBubble
@@ -240,24 +245,7 @@ export function MessageList({
                           !sending
                         }
                         onRegenerate={regenerateLatest}
-                        onAnswer={
-                          isLastRegular &&
-                          turn.role === "ASSISTANT" &&
-                          latestView &&
-                          !sending
-                            ? answerLatest
-                            : undefined
-                        }
-                        nextUserMessage={
-                          turn.role === "ASSISTANT" &&
-                          nextTurn?.role === "USER" &&
-                          !isSteerTurn(nextTurn)
-                            ? nextTurn.content
-                            : undefined
-                        }
-                        superseded={
-                          turn.role === "ASSISTANT" && index < lastAnswerIndex
-                        }
+                        {...cards.rowProps(turn, isLastRegular, answerVersion)}
                         onOpenArtifact={openArtifact}
                         skillCommandChip={skillCommandChips}
                         onRetryDelivery={retryDelivery}
@@ -368,6 +356,9 @@ export function MessageList({
                 <QueuedBubbles
                   {...queued}
                   items={queuedItems}
+                  quotes={cards.queuedQuotes}
+                  conversationId={conversationId}
+                  onJump={jumpTo}
                   readMarkerId={marker?.kind === "queued" ? marker.id : null}
                 />
               ) : null}

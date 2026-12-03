@@ -62,7 +62,7 @@ export type Props = Pick<
   Pick<ConversationHistory, "ensureConversation"> &
   Pick<
     ConversationQueue,
-    "submit" | "cancelPendingMessage" | "releasePendingMessages"
+    "submit" | "answerCard" | "cancelPendingMessage" | "releasePendingMessages"
   > &
   ConversationSend &
   ConversationRetry &

@@ -65,7 +65,7 @@ export function parseMeasurement(stdout: string): MonthlyMeasurement[] {
 
 /** `extraArguments` 는 `--merge <파일>` 처럼 측정 스크립트에 그대로 넘길 인자다. */
 export function agentUsageCommand(extraArguments: readonly string[] = []): string[] {
-  return ["python3", "-", "--json", ...extraArguments];
+  return ["python3", "-", ...(extraArguments[0] === "--daily-json" ? extraArguments : ["--json", ...extraArguments])];
 }
 
 export async function runAgentUsageScript(extraArguments: readonly string[] = []): Promise<string> {

@@ -2,13 +2,15 @@
 
 import { stripMediaPaths } from "@/lib/media-path";
 import { useMemo, useSyncExternalStore } from "react";
-import { recoverAnswers, type Ask } from "@/lib/ask";
+import type { Ask } from "@/lib/ask";
+import { answeredFrom, askCardState } from "@/lib/ask-state";
 import { splitAnswer, type AnswerSegment } from "@/lib/answer-blocks";
-import { AskCard, type AskCardState } from "./ask-card";
+import { AskCard } from "./ask-card";
 import { Markdown, type MarkdownDensity } from "./markdown";
 import { ResultCard } from "./result-card";
 import type { AnswerReveal, RevealFade, RevealSnapshot } from "./answer-reveal";
 import type { TailFade } from "./reveal-fade";
+import { useAskExpired } from "./use-ask-expired";
 
 const NOT_REVEALING: RevealSnapshot = { text: "", fades: [] };
 const noSubscription = () => () => {};
@@ -18,15 +20,15 @@ const notRevealing = () => NOT_REVEALING;
  * 에이전트의 답을 그린다. 본문은 마크다운으로, `<ask>` 는 선택 카드로, `<result>` 는 결과 카드로 그린다.
  * 카드는 마크다운 조각 밖이라 `bubbles` 를 켜도 말풍선 아래 대화 폭에 놓인다.
  *
- * 카드가 여럿이면 마지막 것만 누를 수 있다. 에이전트에게는 한 번만 두라고 알리지만 어겨도 답이 하나로 모인다.
+ * 카드가 여럿이면 각각 누를 수 있다(open-ask-cards 스펙 DECISION10).
  * 카드 상태(열림, 답함, 닫힘, 읽기 전용)는 `askCardState` 가 정한다.
  */
 export function AnswerBody({
   content,
   reveal,
   streaming,
-  nextUserMessage,
-  superseded = false,
+  replies,
+  openUntil,
   density,
   bubbles = false,
   onAnswer,
@@ -36,10 +38,10 @@ export function AnswerBody({
   /** 흐르는 답이 받은 글을 풀어 보이는 장치다. 있으면 `content` 가 아니라 이 장치가 정한 글을 그린다 */
   reveal?: AnswerReveal;
   streaming: boolean;
-  /** 알림 줄을 건너뛴 다음 메시지가 사용자 글일 때만 준다. 지난 카드의 답을 이 글에서 되찾는다 */
-  nextUserMessage?: string;
-  /** 이 답 뒤에 다른 비서 답이 있다. 답하지 않은 카드는 닫힌다 */
-  superseded?: boolean;
+  /** 카드의 답함을 찾을 내 글이다(`askReplies`). 이 글에서 카드의 답을 되찾는다 */
+  replies?: readonly string[];
+  /** 카드가 닫히는 서버 시각이다. 답할 수 있는 카드에만 준다(open-ask-cards 스펙 REQ1) */
+  openUntil?: number | null;
   /** 글자와 간격의 묶음이다. 기본 대화의 옮긴 줄 본문은 `compact` 다 */
   density?: MarkdownDensity;
   /** 글 문단을 흰 말풍선으로 묶는다. 대화의 비서 답만 켜고 옮긴 줄 본문은 켜지 않는다 */
@@ -58,7 +60,11 @@ export function AnswerBody({
     [text, streaming],
   );
   const fades = reveal ? tailFades(text, segments, revealed.fades) : undefined;
-  const lastAsk = segments.findLastIndex((segment) => segment.kind === "ask");
+  const expired = useAskExpired(onAnswer ? openUntil : null);
+  const askIndexes = segments.map(
+    (segment, index) =>
+      segments.slice(0, index).filter((it) => it.kind === "ask").length,
+  );
   return (
     <>
       {segments.map((segment, index) =>
@@ -78,10 +84,10 @@ export function AnswerBody({
           <AskSegment
             key={index}
             ask={segment.ask}
-            last={index === lastAsk}
+            askIndex={askIndexes[index]}
             answerable={onAnswer !== undefined}
-            superseded={superseded}
-            nextUserMessage={nextUserMessage}
+            expired={expired}
+            replies={replies}
             onSubmit={(text) => onAnswer?.(text)}
           />
         ),
@@ -92,52 +98,29 @@ export function AnswerBody({
 
 function AskSegment({
   ask,
-  last,
+  askIndex,
   answerable,
-  superseded,
-  nextUserMessage,
+  expired,
+  replies,
   onSubmit,
 }: {
   ask: Ask;
-  last: boolean;
+  askIndex: number;
   answerable: boolean;
-  superseded: boolean;
-  nextUserMessage?: string;
+  expired: boolean;
+  replies?: readonly string[];
   onSubmit(text: string): void;
 }) {
-  const answered =
-    last && nextUserMessage !== undefined
-      ? recoverAnswers(ask, nextUserMessage)
-      : null;
+  const answered = replies ? answeredFrom(ask, replies) : null;
   return (
     <AskCard
       ask={ask}
-      state={askCardState({ last, answerable, superseded, answered })}
+      askIndex={askIndex}
+      state={askCardState({ answerable, expired, answered })}
       answered={answered}
       onSubmit={onSubmit}
     />
   );
-}
-
-/**
- * 카드 상태를 정한다(warm-companion 설계 "선택 카드(PR2)" 의 상태 표).
- * 답을 되찾은 카드는 뒤에 다른 답이 와도 답함이다. 같은 답 안의 앞 카드는 마지막 카드에 밀려 닫힌다.
- */
-function askCardState({
-  last,
-  answerable,
-  superseded,
-  answered,
-}: {
-  last: boolean;
-  answerable: boolean;
-  superseded: boolean;
-  answered: string[][] | null;
-}): AskCardState {
-  if (last && answerable) return "open";
-  if (answered) return "answered";
-  if (superseded || !last) return "closed";
-  return "readonly";
 }
 
 /**
