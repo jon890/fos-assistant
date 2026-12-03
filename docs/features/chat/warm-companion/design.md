@@ -198,7 +198,7 @@
 | `lines` | 제목, 줄마다 이모지 동그라미(36px, `bg-primary-soft`), 굵은 이름, 그 아래 설명 한 줄 |
 
 차이 알약은 `bg-accent` 바탕에 `foreground-soft` 글자(6.8:1, 8.7:1)와 화살표 아이콘이다. 바탕은 카드 면 위 1.21:1, 1.14:1 로 알약의 모양이 보인다. `muted` 는 카드 면과 거의 같아 쓰지 않는다. 늘고 줄음을 색으로 판단하지 않는다.
-카드는 `rounded-lg border bg-card shadow-card` 이고 말풍선 밖 대화 폭에 둔다. 마크다운 표의 감싸개(`markdown-components.tsx`)는 `rounded-md border` 에서 `rounded-lg border bg-card` 로 바꾸고 가로 넘김은 그대로다.
+카드는 `rounded-lg border bg-card shadow-card` 이고 말풍선 밖 대화 폭에 둔다. 마크다운 표의 감싸개(`markdown-components.tsx`)는 `rounded-md border` 에서 `rounded-lg border bg-card` 로 바꾼다. 표는 감싸개 폭 안에서 칸 글을 줄바꿈하고, 칸 최소 폭의 합이 감싸개보다 넓을 때만 가로로 넘긴다(answer-quality 스펙 DECISION45).
 
 Control Plane 의 안내는 이렇게 둔다.
 
