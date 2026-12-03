@@ -80,17 +80,19 @@
     "cancel_order": {"risk": "FINANCIAL", "approval": "always", "outbound": false, "title": "주문 취소하기", "summary": "승인한 대로 주문 한 건을 취소해요.", "description": "모델이 직접 부르지 않습니다. 사용자가 승인한 뒤 Control Plane만 준비한 실행 인자로 부릅니다. 실행 원문과 일회성 권한, 원주문과 체결 수량을 검증한 뒤 일반 주문을 한 번 취소합니다. quantity는 주 단위 수량, KR price는 원, US price와 orderAmount는 달러입니다. 수량 주문은 quantity를, US MARKET 금액 주문은 orderAmount를 사용하며 둘을 함께 넣지 않습니다. UNKNOWN이면 새 권한이나 UUID로 자동 재전송하지 않습니다."}
   },
   "execution_guard": {
+    "consent_args": ["confirmHighValueOrder"],
     "protocol": "approval-claim-v2",
     "prepare_tool": "prepare_trade",
     "scope_fields": [{ "arg": "account_seq", "field": "account" }],
     "operations": { "create_order": "CREATE", "cancel_order": "CANCEL" }
   },
   "errors": {
-    "TOSSINVEST_OUTCOME_UNKNOWN": "outcome_unknown",
-    "TOSSINVEST_UNAUTHORIZED": { "category": "credential_rejected", "recovery": "reconnect" },
-    "TOSSINVEST_IP_NOT_ALLOWED": { "category": "forbidden", "recovery": "reconnect" },
-    "TOSSINVEST_FORBIDDEN": "forbidden",
-    "TOSSINVEST_ACCOUNT_NOT_FOUND": { "category": "invalid_input", "recovery": "reconnect" },
+    "TOSSINVEST_ORDER_REJECTED": { "category": "invalid_input", "upstream": true },
+    "TOSSINVEST_OUTCOME_UNKNOWN": { "category": "outcome_unknown", "upstream": true },
+    "TOSSINVEST_UNAUTHORIZED": { "category": "credential_rejected", "recovery": "reconnect", "upstream": true },
+    "TOSSINVEST_IP_NOT_ALLOWED": { "category": "forbidden", "recovery": "reconnect", "upstream": true },
+    "TOSSINVEST_FORBIDDEN": { "category": "forbidden", "upstream": true },
+    "TOSSINVEST_ACCOUNT_NOT_FOUND": { "category": "invalid_input", "recovery": "reconnect", "upstream": true },
     "TOSSINVEST_INVALID_INPUT": { "category": "invalid_input", "recovery": "fix_input" },
     "TOSSINVEST_RATE_LIMITED": { "category": "unavailable", "recovery": "retry_later" },
     "TOSSINVEST_NETWORK": { "category": "unavailable", "recovery": "retry_later" },

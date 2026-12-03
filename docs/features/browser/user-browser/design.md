@@ -267,6 +267,7 @@ Control Plane 과 웹 → fos-ctx 1.8.0 → 플러그인. 순서를 어겨도 �
 묻는 카드는 답 안에 그대로 둔다(ADR-026). 「할 일」 탭에는 지금 누를 수 있는 카드 하나만 더 그린다. 누를 수 있는지는 답 안의 카드와 같은 조건이다(마지막으로 보이는 줄이 에이전트 답이고, 최신 버전을 보고 있고, 돌고 있는 turn 이 없다). 두 카드는 고른 것을 따로 들고, 어느 쪽에서 보내도 같은 `submit` 으로 다음 메시지가 된다. 보내면 turn 이 돌아 둘 다 꺼진다.
 
 판정은 순수 함수 `activeAsk(turns, selectedVersions, sending)` 이 `foldVersions`, `isLatestView`, `splitAnswer` 로 한다. 아직 저장되지 않은 줄(문자열 번호)이 있으면 없다고 본다.
+그 카드가 든 답이 저장된 지 하루가 지났으면 세지 않는다. 기한은 `activeAskAnswer` 가 함께 내는 저장 시각으로 잰다([지난 선택 카드 설계](../../chat/open-ask-cards/design.md)).
 
 ### 책임과 경계
 

@@ -1,6 +1,7 @@
+import { createDailyFileStore, dailyFilePathFor, localDate, parseDailyMeasurement, totalFromDays, withInactiveDays } from "./daily_file.ts";
 import os from "node:os";
 import { measureUsage, runAgentUsageScript, type MonthlyMeasurement } from "./measure.ts";
-import { createUsageFileStore, resolveUsageFilePath, USAGE_FILE_ENV, UsageShrinkError, type UsageSnapshotStore } from "./usage_file.ts";
+import { createUsageFileStore, resolveUsageFilePath, USAGE_FILE_ENV, UsageShrinkError, readUsageFile, type DailyMonthTotal, type UsageSnapshot, type UsageSnapshotStore } from "./usage_file.ts";
 
 export type { UsageSnapshotStore } from "./usage_file.ts";
 
@@ -8,10 +9,11 @@ export type CollectResult = { month: string; code: "CREATED" | "EXISTS" | "REPLA
 
 const usage = `사용법: collect_usage.ts [--merge <파일>]... [--replace <YYYY-MM> | --fill-missing <YYYY-MM>] [--note <사유>]
 
-기록이 없는 끝난 달만 측정해 노트북의 사용량 파일에 쓴다. 커리어 Backend 를 부르지 않는다.
+인자 없이 실행하면 현지 날짜별 사용량을 쌓고, 끝난 달의 합계를 노트북에 쓴다. 커리어 Backend 를 부르지 않는다.
 파일은 ${USAGE_FILE_ENV}(절대 경로)이고 없으면 ~/.fos-career/agent-usage/snapshots.json 이다.
 
 옵션:
+  --estimate <YYYY-MM>       일부만 남은 기존 월을 날짜별 기록으로 다시 추정한다.
   --merge <파일>              다른 기기에서 agent_usage.py --totals-json 으로 내보낸 합계 파일을 더해 측정한다. 여러 번 줄 수 있다
   --replace <YYYY-MM>         이미 기록한 끝난 달을 다시 측정한 값으로 바꾼다. --note 가 있어야 한다.
                               다시 잰 Claude 나 Codex 토큰이 기록보다 작으면 세션 기록이 지워졌을 수 있어 바꾸지 않는다(REJECTED)
@@ -179,12 +181,78 @@ export function parseCollectArguments(
   return mode === "--replace" ? { merge, replace: target } : { merge, fillMissing: target };
 }
 
+export function estimateFromNeighbor(total: DailyMonthTotal, snapshots: readonly UsageSnapshot[]): DailyMonthTotal {
+  const index = monthIndex(total.month);
+  const neighbor = snapshots.find((snapshot) => !snapshot.estimated && Math.abs(monthIndex(snapshot.month) - index) === 1);
+  if (!neighbor) return total;
+  const daysInMonth = (month: string) => {
+    const index = monthIndex(month);
+    return new Date(Date.UTC(Math.floor(index / 12), index % 12 + 1, 0)).getUTCDate();
+  };
+  const factor = daysInMonth(total.month) / daysInMonth(neighbor.month);
+  const adjacent = (key: "claudeCostUsd" | "codexCostUsd" | "agentHours" | "wallHours", decimals: number) => {
+    const value = neighbor[key];
+    return value === undefined ? total[key] : Number((value * factor).toFixed(decimals));
+  };
+  return {
+    ...total,
+    claudeTokens: Math.round(neighbor.claudeTokens * factor),
+    codexTokens: Math.round(neighbor.codexTokens * factor),
+    claudeCostUsd: adjacent("claudeCostUsd", 2),
+    codexCostUsd: adjacent("codexCostUsd", 2),
+    sessions: Math.round(neighbor.sessions * factor),
+    unpricedTokens: Math.round(neighbor.unpricedTokens * factor),
+    agentHours: adjacent("agentHours", 1),
+    wallHours: adjacent("wallHours", 1),
+  };
+}
+
+const NEIGHBOR_NOTE = "인접 월의 하루 평균으로 추정했다";
+
+async function collectDaily(filePath: string, now: Date, estimateMonth?: string): Promise<void> {
+  const daily = createDailyFileStore(dailyFilePathFor(filePath));
+  const snapshots = createUsageFileStore(filePath);
+  const today = localDate(now);
+  const measured = parseDailyMeasurement(await runAgentUsageScript(["--daily-json"]));
+  const storedDays = await daily.list();
+  const { added, updated, kept } = await daily.merge(withInactiveDays(measured, storedDays, now), today);
+  process.stdout.write(`날짜별 기록 추가 ${added}, 갱신 ${updated}, 보존 ${kept}\n`);
+  const stored = readUsageFile(filePath);
+  const totals = totalFromDays(await daily.list(), today);
+  if (estimateMonth && !totals.some((month) => month.month === estimateMonth && month.estimated)) {
+    throw new CollectUsageArgumentError("--estimate 는 날짜별 기록이 일부 남은 끝난 달만 받는다.");
+  }
+  for (const month of totals) {
+    const existing = stored.find((snapshot) => snapshot.month === month.month);
+    const requested = month.month === estimateMonth;
+    // 이미 한 달 단위로 모아 둔 값에는 다른 기기나 지워진 기록이 들어 있을 수 있다.
+    if (!requested && (existing?.source === "MEASURED" || (month.estimated && existing?.note === NEIGHBOR_NOTE))) continue;
+    const total = requested ? estimateFromNeighbor(month, stored) : month;
+    const result = await snapshots.putFromDays(total, today, total !== month ? NEIGHBOR_NOTE : undefined);
+    if (requested && result.kept) throw new Error(`${month.month} 추정치가 기존 기록보다 작아 기록을 보존했다.`);
+    const code = result.created ? "CREATED" : result.replaced ? "REPLACED" : "EXISTS";
+    if (result.created || result.replaced) process.stdout.write(`${month.month} ${code}\n`);
+  }
+}
+
 export async function main(args: readonly string[]): Promise<number> {
   if (args.length === 1 && ["help", "--help", "-h"].includes(args[0]!)) {
     process.stdout.write(usage);
     return 0;
   }
   const now = new Date();
+  if (args.length === 0 || args[0] === "--estimate") {
+    try {
+      if (args.length !== 0 && (args.length !== 2 || !MONTH_PATTERN.test(args[1]!) || args[1]! >= localDate(now).slice(0, 7))) {
+        throw new CollectUsageArgumentError("--estimate 에 끝난 달을 YYYY-MM 으로 준다.");
+      }
+      await collectDaily(resolveUsageFilePath(process.env, os.homedir()), now, args[1]);
+      return 0;
+    } catch (error) {
+      process.stderr.write(`${messageOf(error)}\n`);
+      return error instanceof CollectUsageArgumentError ? 2 : 1;
+    }
+  }
   let parsed: ReturnType<typeof parseCollectArguments>;
   try {
     parsed = parseCollectArguments(args, now);
@@ -193,7 +261,8 @@ export async function main(args: readonly string[]): Promise<number> {
     return 2;
   }
   try {
-    const store = createUsageFileStore(resolveUsageFilePath(process.env, os.homedir()));
+    const filePath = resolveUsageFilePath(process.env, os.homedir());
+    const store = createUsageFileStore(filePath);
     const mergeArguments = mergeScriptArguments(parsed.merge);
     const { exitCode } = await collectUsage({
       store,

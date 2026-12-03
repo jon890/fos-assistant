@@ -200,24 +200,34 @@ public final class ChatDtos {
      * 응답 중에 보내는 메시지다. 글만 받는다.
      *
      * @param steer 입력창에 쓴 글이다. 참이면 도는 실행에 끼워 넣어 본다(ADR-20261116 / run-steer). 카드 답은 싣지 않는다
+     * @param replyMessageId 지난 선택 카드에 한 답이면 그 카드가 든 답의 번호(open-ask-cards 설계). 아니면 null
      */
     public record PendingMessageRequest(
         @NotBlank @Size(max = 8000) String text,
-        Boolean steer) {
+        Boolean steer,
+        Long replyMessageId) {
 
         public PendingMessageRequest(String text) {
-            this(text, null);
+            this(text, null, null);
+        }
+
+
+        public PendingMessageRequest(String text, Boolean steer) {
+            this(text, steer, null);
         }
     }
 
     /**
      * @param messageId 이미 대화에 보인 steer 말풍선의 번호. 화면은 멈추지 않은 줄에서 이 글을 그리지 않는다. 보통 글은 null
      * @param steering 끼우기 답을 기다리는 중이다. 취소할 수 없다
+     * @param replyMessageId 지난 선택 카드에 한 답이면 그 카드가 든 답의 번호. 대기 말풍선이 인용 상자를 그린다. 아니면 null
      */
-    public record PendingMessageView(Long id, String text, Instant createdAt, Long messageId, boolean steering) {
+    public record PendingMessageView(
+        Long id, String text, Instant createdAt, Long messageId, boolean steering, Long replyMessageId) {
         static PendingMessageView from(PendingMessage message) {
             return new PendingMessageView(
-                message.id(), message.content(), message.createdAt(), message.messageId(), message.steering());
+                message.id(), message.content(), message.createdAt(), message.messageId(), message.steering(),
+                message.replyMessageId());
         }
     }
 

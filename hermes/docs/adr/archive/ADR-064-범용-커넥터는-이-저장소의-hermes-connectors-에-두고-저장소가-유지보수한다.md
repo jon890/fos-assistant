@@ -1,12 +1,13 @@
 ## ADR-064: 범용 커넥터는 이 저장소의 `hermes/connectors/` 에 두고 저장소가 유지보수한다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - Date: 2026-10-02
-- [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 「커넥터는 plugin 이 선언한다」 를 그대로 두고, 그 plugin 가운데 누구나 쓸 수 있는 것을 어디에 두는지 정한다.
-- **대체된 부분**: 디렉터리 자리 `hermes/connectors/` 는 [ADR-20261201 / connectors-root](../../../docs/adr/ADR-20261201-connectors-root.md) 가 저장소 루트 `connectors/` 로 대체한다. 무엇을 이 저장소에 두는지와 갖출 것은 그대로다.
-- **대체된 부분**: "커넥터 하나가 갖출 것" 의 선언 파일 `connector.json` 은 [ADR-20261026 / plugin-standard-format](ADR-20261026-plugin-standard-format.md) 이 플러그인 root 의 `assistant.json` 으로 바꿨다. `.mcp.json` 과 `.claude-plugin/plugin.json` 은 그대로다.
-- **대체된 부분**: "계약 검사" 의 대상은 루트 `connectors/` 아래 플러그인이다. `hermes/tests/test_connectors_contract.py` 가 선언을 보고, `scripts/checks/check-connectors.ts` 가 플러그인마다 빌드와 테스트를 돌린다. 목록과 기준은 [플러그인 만들기](../../../connectors/README.md) 의 "공통 검사" 가 갖는다.
-- **대체된 부분**: "감당할 것" 의 "`mcp` SDK 밖의 의존성을 더하지 않는다" 는 [ADR-084](../../../connectors/gmail/docs/adr/ADR-084-gmail-typescript-filters.md) 와 [ADR-20261011 / connector-source-build](ADR-20261011-connector-source-build.md) 가 바꿨다. 플러그인은 TypeScript 로 쓰고 의존성까지 Bun 으로 묶은 실행 파일 하나로 돈다.
+- [ADR-043](../../../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 "커넥터는 plugin 이 선언한다" 를 그대로 두고, 그 plugin 가운데 누구나 쓸 수 있는 것을 어디에 두는지 정한다.
+
+**전체 대체** (2026-12-03). 여기 둘 플러그인의 기준은 [ADR-20261203 / general-purpose-plugins](../ADR-20261203-general-purpose-plugins.md) 이 갖는다.
+저장소의 배치는 [ADR-20261201 / connectors-root](../../../../docs/adr/ADR-20261201-connectors-root.md), 선언 형식은 [ADR-20261026 / plugin-standard-format](../ADR-20261026-plugin-standard-format.md), 실행 파일의 빌드는 [ADR-20261011 / connector-source-build](../ADR-20261011-connector-source-build.md) 가 각각 갖는다. 검사와 PR 기준은 [플러그인 만들기](../../../../connectors/README.md) 에 있다.
+
+이하 본문은 당시 결정과 그 근거를 보존한 기록이다.
 
 ### 결정
 
@@ -23,16 +24,16 @@
 | 소유자 | `.github/CODEOWNERS` 에 커넥터 디렉터리마다 한 줄을 둔다 |
 | 설치 | 운영자가 대시보드의 커넥터 목록에 그 디렉터리를 올린다. 저장소에 있다는 것만으로 켜지지 않는다 |
 
-커넥터를 만드는 방법과 PR 에 필요한 것은 [커넥터 만들기](../../../connectors/README.md) 가 갖는다.
+커넥터를 만드는 방법과 PR 에 필요한 것은 [커넥터 만들기](../../../../connectors/README.md) 가 갖는다.
 
 ### 맥락
 
-제품의 목적은 범용 커넥터를 이어 자기만의 agentic workflow 를 만드는 것이다([`docs/prd.md`](../../../docs/prd.md)).
+제품의 목적은 범용 커넥터를 이어 자기만의 agentic workflow 를 만드는 것이다([`docs/prd.md`](../../../../docs/prd.md)).
 지금까지 붙은 커넥터는 다른 저장소에 있는 것 하나였고, 이 저장소에는 검사용 커넥터만 있었다.
 이 저장소를 받아 띄운 사람은 쓸 수 있는 커넥터가 없었다.
 
 커넥터는 외부 서비스의 글을 모델에게 주고 그 서비스에 쓰기도 한다.
-도구마다 위험도를 고르고 쓰기에 승인을 거는 일을 만든 사람의 판단에 맡기고 있다([ADR-049](../../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
+도구마다 위험도를 고르고 쓰기에 승인을 거는 일을 만든 사람의 판단에 맡기고 있다([ADR-049](../../../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
 기여를 받으려면 그 판단을 검토할 기준과 기계로 보는 검사가 한곳에 있어야 한다.
 
 ### 대안 기각

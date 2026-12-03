@@ -66,6 +66,7 @@ export function ConversationSessionView({
   onRetryAgents,
   ensureConversation,
   submit,
+  answerCard,
   cancelPendingMessage,
   releasePendingMessages,
   regenerate,
@@ -231,11 +232,12 @@ export function ConversationSessionView({
             }}
             memoryUses={memoryUses.uses}
             // 질문 카드는 답이 오는 중에도 보인다. 그때 고른 답은 입력창의 보내기와 같이 대기 메시지로 들어간다.
+            // 지난 카드의 답은 그 카드가 든 답을 가리킨다(open-ask-cards 설계).
             onAnswer={
               readOnly
                 ? undefined
-                : (text) => {
-                    void submit([], text);
+                : (text, replyMessageId) => {
+                    void answerCard(text, replyMessageId);
                   }
             }
             onReply={readOnly ? undefined : setReplyTo}
@@ -259,7 +261,7 @@ export function ConversationSessionView({
               onRetryAgents={onRetryAgents}
             />
           ) : null}
-          {error || observing ? (
+          {error || observing?.sentHere ? (
             <div className="px-1">
               <div className="mx-auto w-full max-w-3xl">
                 {error ? (
@@ -267,14 +269,14 @@ export function ConversationSessionView({
                     {error}
                   </Notice>
                 ) : null}
-                {observing ? (
+                {/* 다른 창이 보낸 turn 을 보는 중이면 안내 없이 기다리는 표시만 보인다(사용자 결정 2026-12-03). */}
+                {observing?.sentHere ? (
                   <p
                     data-testid="observing-notice"
                     className="mb-2 text-xs text-muted-foreground"
                   >
-                    {observing.sentHere
-                      ? "응답 연결이 끊겨 답을 기다리고 있어요. 답이 완성되면 여기에 나타나요."
-                      : "다른 창에서 답을 만들고 있어요. 완성되면 이 창에도 나타나요."}
+                    응답 연결이 끊겨 답을 기다리고 있어요. 답이 완성되면 여기에
+                    나타나요.
                   </p>
                 ) : null}
               </div>
