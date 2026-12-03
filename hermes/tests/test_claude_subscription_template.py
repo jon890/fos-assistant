@@ -13,7 +13,13 @@ class ClaudeSubscriptionTemplateTest(unittest.TestCase):
 
         self.assertEqual(config["model"]["provider"], "__PROVIDER__")
         self.assertEqual(config["fallback_providers"], [])
-        self.assertNotIn("provider", config.get("delegation") or {})
+        delegation = config.get("delegation") or {}
+        self.assertNotIn("provider", delegation)
+        self.assertNotIn("model", delegation)
+        api_toolsets = config["platform_toolsets"]["api_server"]
+        # 복합 도구 묶음도 vision_analyze 를 포함한다.
+        vision_toolsets = {"vision", "vision_analyze", "safe", "hermes-api-server"}
+        self.assertFalse(vision_toolsets.intersection(api_toolsets))
         for task, settings in (config.get("auxiliary") or {}).items():
             with self.subTest(task=task):
                 self.assertIsInstance(settings, dict)

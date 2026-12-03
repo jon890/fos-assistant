@@ -289,7 +289,8 @@ def check(root, plugin_source, proxy, calls):
         endpoint, key, _ = live
         catalog = request(f"{endpoint}/p/removed/api/model/options", key)
         subscription_rows = [row for row in catalog["providers"] if row["slug"] == PROVIDER]
-        assert all(not row["authenticated"] for row in subscription_rows), subscription_rows
+        assert not subscription_rows or all(row["authenticated"] is False for row in subscription_rows), subscription_rows
+        assert not (home / "profiles/removed" / provider_dir).exists()
 
 
 if __name__ == "__main__":
