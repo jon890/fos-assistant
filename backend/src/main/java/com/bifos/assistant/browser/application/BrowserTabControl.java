@@ -51,9 +51,9 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class BrowserTabControl {
 
-    /** 0 으로 시작하지 않는 네 마디 십진 IPv4 표기다. */
     /** 연 탭을 따라 올라가는 깊이의 상한이다. */
     private static final int MAX_LOGIN_OPENER_DEPTH = 5;
+    /** 0 으로 시작하지 않는 네 마디 십진 IPv4 표기다. */
     private static final Pattern IPV4 = Pattern.compile("^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$");
     /** 마디가 모두 숫자나 0x 16진수인 호스트다. 브라우저가 IP 로 읽는다. */
     /** 받는 호스트 모양이다. 괄호 든 IPv6 이거나 소문자 ASCII 이름이다. */
