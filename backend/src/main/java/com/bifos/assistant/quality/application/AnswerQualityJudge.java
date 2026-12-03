@@ -95,7 +95,8 @@ final class AnswerQualityJudge {
     private static final Pattern FENCED_CODE = Pattern.compile("^" + S + "{0,3}(`{3,}|~{3,})[\\s\\S]*?^" + S + "{0,3}\\1" + S + "*$", Pattern.MULTILINE);
     private static final Pattern INLINE_CODE = Pattern.compile("`[^`\\n]*`");
     private static final Pattern PARAGRAPH_BREAK = Pattern.compile("\\n" + S + "*\\n");
-    private static final Pattern NOT_PARAGRAPH = Pattern.compile("^(?:[-*+]" + S + "|\\d+[.)]" + S + "|\\||>|#)");
+    /** 목록, 표, 인용, 제목과 답 안의 태그 블록(선택 카드, 정리된 결과)은 문단으로 세지 않는다. */
+    private static final Pattern NOT_PARAGRAPH = Pattern.compile("^(?:[-*+]" + S + "|\\d+[.)]" + S + "|\\||>|#|<)");
     private static final Pattern SAME_URL = Pattern.compile("^(https?://[^/?]+)(" + ANY + "*)\\z", Pattern.CASE_INSENSITIVE);
     /** 보충 글을 볼 때 첫 줄 앞에서 지우는 표시다. 제목, 인용, 굵은 글, 목록 표시가 든다. */
     private static final Pattern LEAD_MARKS = Pattern.compile("^[" + SP + ">*_\\-•·#]+");
