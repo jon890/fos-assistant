@@ -8,7 +8,7 @@ covers: `connectors/tossinvest/`
 
 코드는 [`connectors/tossinvest/`](../../../../connectors/tossinvest) 에 있다.
 이 문서는 도구와 정책, 보안, 연결 유지, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [토스증권 플러그인 README](../../../../connectors/tossinvest/README.md) 가 갖는다.
-결정은 [ADR-20261008 / tossinvest-connector](../../../../hermes/docs/adr/ADR-20261008-tossinvest-connector.md) 에 있다.
+결정은 [ADR-20261008 / tossinvest-connector](../../../../connectors/tossinvest/docs/adr/ADR-20261008-tossinvest-connector.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
 서비스는 [토스증권 공식 사이트](https://www.tossinvest.com/) 에 있다. API 설정 근거는 [토스증권 개발자 문서](https://developers.tossinvest.com/)다.
@@ -68,7 +68,7 @@ MCP 서버 이름은 `tossinvest` 다. 조회 도구와 준비 도구 `prepare_t
 | `get_order` | `GET /api/v1/orders/{orderId}` | 주문 하나의 상세와 체결을 읽는다 |
 | `get_commissions` | `GET /api/v1/commissions` | 전체 시장의 수수료 비율과 적용 날짜를 읽는다 |
 | `list_transactions` | `GET /api/v1/transactions` | 매매, 입출금, 환전, 배당, 이자, 수수료, 증권 입출고 거래내역을 결제일 기간과 유형으로 한 쪽 읽는다 |
-| `get_briefing_lines` | `GET /api/v1/holdings`, `GET /api/v1/orders`, 필요할 때 `GET /api/v1/market-calendar/KR`, `US`, `GET /api/v1/exchange-rate`, `GET /api/v1/conditional-orders`, `GET /api/v1/stocks` | 아침 브리핑에 넣을 자산 변동 참고 줄과 조건주문 발동 줄을 만든다. 아래 "브리핑 줄" |
+| `get_briefing_lines` | `GET /api/v1/holdings`, `GET /api/v1/orders`, `GET /api/v1/transactions`, 필요할 때 `GET /api/v1/market-calendar/KR`, `US`, `GET /api/v1/exchange-rate`, `GET /api/v1/conditional-orders`, `GET /api/v1/stocks` | 아침 브리핑에 넣을 자산 변동 참고 줄과 배당 입금 줄, 조건주문 발동 줄을 만든다. 아래 "브리핑 줄" |
 | `get_stock_investor_trading` | `GET /api/v1/stocks/{symbol}/investor-trading` | 투자자별 매매와 외국인 보유, CFD를 읽는다 |
 | `get_stock_program_trades` | `GET /api/v1/stocks/{symbol}/program-trades` | KRX 프로그램 매매를 읽는다 |
 | `get_stock_short_selling` | `GET /api/v1/stocks/{symbol}/short-selling` | 공매도 수량과 금액, 비중을 읽는다 |
@@ -185,12 +185,18 @@ SINGLE/OCO/OTO, STOP/PROFIT_RATE와 최상위·leg 상태를 구분한다. HOLDI
 `assistant.json` 의 `briefing` 이 줄 도구 `get_briefing_lines` 와 뉴스 안내 글을 선언한다. 선언 계약은 [플러그인 계약](../../../../connectors/README.md)의 "브리핑 선언", 고른 값의 근거는 [브리핑 줄 설계](../../proactive/briefing-lines/design.md)의 "토스증권의 줄 도구와 안내(PR2)" 가 갖는다.
 
 - 인자는 없고 결과는 `{lines}` 다. 계좌번호와 뉴스 글을 넣지 않는다.
-- 줄 글자 수(코드 포인트)의 합을 Control Plane 의 플러그인당 상한 2,000자 안으로 맞춘다. 넘으면 그 플러그인의 줄이 모두 버려지기 때문이다. 자산 줄, 확인한 발동 줄, 확인하지 못한 주문 줄 차례로 넣고, 넣지 못한 주문은 건수만 한 줄로 알린다.
+- 줄 글자 수(코드 포인트)의 합을 Control Plane 의 플러그인당 상한 2,000자 안으로 맞춘다. 넘으면 그 플러그인의 줄이 모두 버려지기 때문이다. 자산 줄, 배당 줄, 확인한 발동 줄, 확인하지 못한 주문 줄 차례로 넣고, 넣지 못한 주문은 건수만 한 줄로 알린다. 배당 줄은 주문 생략 줄이 들어갈 자리를 남기고 줄인다.
 - 자산 줄은 보유 종목이 있을 때 참고 줄(`reference: true`) 하나다.
   - 공식 합계의 `krw` 는 국내 종목만의 합이고 `usd` 는 미국 종목만의 합이다. 원화 총액은 `usd` 를 환율의 매매기준율(`midRate`)로 바꿔 더한다. 환율을 읽지 못하면 통화별 금액을 따로 쓴다.
   - 전체 비율은 개요의 `dailyProfitLoss.rate`(원화 환산 기준 소수비율)를 그대로 쓴다.
   - 많이 오르내린 종목은 전일 대비 비율의 절댓값이 큰 3종목이다. 비율이 0 인 종목은 뺀다.
   - 기준 거래일은 보유 종목이 있는 시장마다 장 일정으로 구한다. 국내는 Asia/Seoul 날짜, 미국은 미국 동부 현지 날짜를 `date` 로 넘긴다. 오늘 정규장이 끝났으면 오늘, 아니면 `previousBusinessDay` 이고, 일정을 읽지 못하면 "모름" 이다.
+- 배당 줄은 참고 줄이 아닌 줄 하나다. 근거는 [거래내역 기능 설계](../tossinvest-transactions/design.md)의 "브리핑 배당 줄(PR2)" 이다.
+  - 거래내역을 `transactionTypes=DIVIDEND`, 어제와 오늘(Asia/Seoul 결제일), 쪽마다 100건씩 다섯 쪽까지 읽고 처리 시각(`transactionTime`)이 직전 24시간 안인 건을 고른다. 취소 내역도 든다.
+  - `배당 입금: 애플 10.49달러, 삼성전자 3,054원. 배당 취소: 삼성전자 3,054원` 꼴이다. 금액은 공식 실수령액(`netAmount`)을 그 통화로 쓰고 세전 금액, 세금, 원화 환산은 넣지 않는다. 같은 종목과 통화, 취소 여부의 건은 decimal 글을 부동소수로 바꾸지 않고 정확히 더한다. 정수 부분에만 자릿점을 넣고 소수 부분은 받은 자릿수 그대로 둔다.
+  - 이름은 보유 종목의 이름, 없으면 종목 조회, 그래도 없으면 종목 기호, 기호가 없으면 ISIN 이다.
+  - 줄이 남은 글자 수를 넘으면 앞 항목부터 넣고 `외 N종목` 으로 줄인다. N 은 입금과 취소 항목을 함께 세고, 잘린 항목에 취소가 있으면 `(배당 취소 포함)` 을 붙인다.
+  - 배당이 없거나 첫 쪽을 읽지 못하면 배당 줄이 없다. 실패 줄은 내지 않는다. 둘째 쪽부터 끊기면 읽은 건으로 줄을 만들고 일부만 읽었다는 표시는 붙이지 않는다.
 - 조건주문 줄은 참고 줄이 아닌 줄이다.
   - 주문 목록을 어제와 오늘(Asia/Seoul) 범위로 읽어(`CLOSED` 는 쪽마다 100건) 주문 시각이 직전 24시간 안인 주문을 모은다. 없으면 조건주문 목록을 읽지 않는다.
   - 조건주문 목록을 `OPEN`, `CLOSED` 차례로 쪽마다 100건 읽어 `first`, `second` 의 `triggeredOrderId` 와 맞춘다. 공식 문서에 목록의 정렬 순서가 없어 순서에 기대지 않는다.
@@ -198,7 +204,8 @@ SINGLE/OCO/OTO, STOP/PROFIT_RATE와 최상위·leg 상태를 구분한다. HOLDI
   - 체결 여부는 상태와 체결 수량(`execution.filledQuantity`)으로 정한다. `FILLED` 이거나 주문 수량만큼 체결됐으면 체결, 일부만 체결됐으면 일부 체결이다. `CANCELED`, `REJECTED`, `REPLACED` 로 끝난 주문은 "끝남" 을 붙이고, 체결이 없으면 아직 체결되지 않음이다. 공식 `OrderStatus` 설명이 끝난 주문의 부분 체결을 체결 수량으로 보라고 한다.
 - 시간 예산은 도구가 불린 시각부터 잰다(`BRIEFING_BUDGET`). 대시보드가 도구 하나를 10초 기다리기 때문이다.
   - 장 일정, 환율, 조건주문 쪽 읽기와 끝난 주문 목록의 둘째 쪽부터는 7초에 끊는다. 진행 중인 요청도 끊는다. 끝난 주문은 이미 모은 것으로 넘어가고, 조건주문을 끝까지 맞추지 못하고 끊기면 남은 주문을 "조건주문으로 나간 주문인지 확인하지 못함" 과 함께 낸다.
-  - 종목 이름 조회는 8초에 끊고 종목 코드를 쓴다.
+  - 거래내역은 다른 호출 한도 그룹(`TRANSACTION`)이라 보유, 주문 읽기와 나란히 돈다. 첫 쪽부터 7초에 끊고, 이름 조회 바로 앞에서만 기다려 자산 줄과 조건주문 맞추기를 늦추지 않는다.
+  - 종목 이름 조회는 조건주문 줄과 배당 줄의 모르는 기호를 모아 한 번 부른다. 배당 쪽은 `assetClass` 가 `STOCK` 이고 공식 기호 꼴에 맞는 기호만 넣는다. 8초에 끊고 종목 코드를 쓴다.
   - 보유 종목과 주문 목록을 읽지 못하면 도구가 실패하고 Control Plane 이 이 플러그인의 줄 없이 브리핑한다.
 
 ### 랭킹과 시장 지표

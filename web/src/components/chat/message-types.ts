@@ -4,6 +4,7 @@ import type { AutoVaultState } from "@/lib/artifact-vault-api";
 import type {
   ActivitySummary,
   NativeResult,
+  SentPart,
   SteerInfo,
 } from "@/lib/chat-event";
 import type { AnswerReveal } from "./answer-reveal";
@@ -104,4 +105,6 @@ export type Turn = {
   reply?: ReplyView | null;
   /** 기본 대화의 알림 줄이면 그 알림의 종류와 갈 곳이다. `ChatDtos.NoticeLink` 를 그대로 받는다. 옛 서버 응답과 흐르는 사건에는 없다 */
   notice?: Pick<NotificationView, "kind" | "targetType" | "targetId"> | null;
+  /** 대기 줄에서 합쳐 저장한 사용자 메시지면 글마다의 경계다. 보낸 대로 말풍선을 나눈다. 옛 서버 응답과 다른 줄에는 없다 */
+  parts?: SentPart[] | null;
 };

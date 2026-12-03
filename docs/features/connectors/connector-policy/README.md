@@ -47,6 +47,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 - 화면은 인자를 스스로 가리지 않는다. 가림은 Control Plane 이 응답에서 한 번만 한다. 두 곳의 규칙이 다르면 화면만 가린 값이 승인될 수 있다
 - 화면은 `toolName`, `actionId`, `errorCode` 를 그리지 않는다. web 의 서버 라우트는 `resultText` 를 브라우저로 옮기지 않는다
 - 외부 서비스 연결 화면의 도구 목록은 도구마다 바로 실행하는지, 실행 전에 묻는지, 실행할 때마다 묻는지, 아직 쓸 수 없는지를 한 줄로 보인다
+- 금융 보호 선언이 준비 도구와 승인 카드로 여는 구매와 금융 도구(응답의 `guarded`)는 위험도와 상관없이 "실행할 때마다 물어봐요" 다(사용자 결정 2026-12-03). 그 밖의 구매, 금융, 삭제 도구는 "아직 쓸 수 없어요" 다. 화면에 어느 도구를 그렇게 보일지는 `ConnectorToolPolicies.guardedTools` 가, 그 호출을 실제로 열지는 `ConnectorFinancialIntake` 가 정하고 둘은 같은 동작과 종류 값을 쓴다
 
 #### 승인 인자 표시 이름
 
@@ -469,7 +470,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 - [ ] [배포 뒤 원격 확인](../../chat/content-draft/README.md#배포-뒤-원격-확인) 표를 그 테스트 글로 돌았다. start 는 1회, 재접속과 재시작 뒤 추가 start 와 저장 클릭은 0회, claim 뒤의 불확실한 결과는 `UNKNOWN` 이다
 - [ ] [읽기 부작용 확인](../naver-blog-connector/README.md#읽기-부작용-확인) 을 같은 자리에서 돌아 `read_draft` 를 `WRITE` 로 둘지 정했다
 - [x] `UNKNOWN` 뒤 새 snapshot 재저장을 감수할지 정했다. 감수(2026-10-13 사용자 결정)했고, 그 뒤 결과를 기다리는 `UNKNOWN` 은 #526 이 막았다([승인 요청과 조회 port](../../chat/content-draft/README.md#승인-요청과-조회-port) 의 `CONTENT_DRAFT_RESULT_UNKNOWN`)
-- [ ] 두 확인의 결과를 [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 적었다
+- [ ] 두 확인의 결과를 [ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 적었다
 
 토스 매매 개방은 아래가 모두 채워지고 소유자가 개방을 명시적으로 승인해야 Go 다.
 

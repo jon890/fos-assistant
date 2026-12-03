@@ -24,6 +24,7 @@ import { useConversationSessionState } from "./use-conversation-session-state";
 import { useConversationHistory } from "./use-conversation-history";
 import { useConversationEvents } from "./use-conversation-events";
 import { useConversationQueue } from "./use-conversation-queue";
+import { useQueuedConfirm } from "./use-queued-confirm";
 import { useConversationSend } from "./use-conversation-send";
 import { useConversationRetry } from "./use-conversation-retry";
 import { useConversationControls } from "./use-conversation-controls";
@@ -50,9 +51,11 @@ export function ConversationSession(props: ConversationSessionProps) {
     ...props,
     ...conversationHistory,
   });
+  const queuedConfirm = useQueuedConfirm(state);
   const conversationQueue = useConversationQueue({
     ...state,
     ...props,
+    ...queuedConfirm,
     send: (attachmentIds, replacementText, attachments, reply) =>
       send(attachmentIds, replacementText, attachments, reply),
   });

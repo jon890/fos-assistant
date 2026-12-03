@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-09
-- [ADR-20261007 / naver-blog-connector](../../../docs/adr/ADR-20261007-naver-blog-connector.md) 에 읽기 도구 둘을 더한다. 문체를 그 사용자의 비공개 스킬로 둔다는 부분은 Memory 로 바꾼다.
+- [ADR-20261007 / naver-blog-connector](../../../../docs/adr/ADR-20261007-naver-blog-connector.md) 에 읽기 도구 둘을 더한다. 문체를 그 사용자의 비공개 스킬로 둔다는 부분은 Memory 로 바꾼다.
 
 ### 결정
 
@@ -11,7 +11,7 @@
 | 항목 | 정한 것 |
 | --- | --- |
 | `list_drafts` | `READ`. 그 블로그의 글쓰기 화면을 새 탭에 열고, 편집기가 임시저장 목록을 열 때 부르는 목록 응답을 같은 탭에서 받아 `draft_id`, 제목, 고친 시각을 돌려준다. 편집기에 글을 불러오지 않는다 |
-| `read_draft` | `WRITE`, `approval: required`, `grant: false`, `outbound: false`, `conversation_grant: true`. 대화 허락([ADR-20261012 / conversation-grant](../../../docs/adr/ADR-20261012-conversation-grant.md))이 없으면 매번 승인 뒤 목록에서 그 글을 눌러 편집기에 불러오고 문서와 발행 설정을 읽는다. 저장 단추는 누르지 않지만 자동저장이 발생할 수 있다 |
+| `read_draft` | `WRITE`, `approval: required`, `grant: false`, `outbound: false`, `conversation_grant: true`. 대화 허락([ADR-20261012 / conversation-grant](../../../../docs/adr/ADR-20261012-conversation-grant.md))이 없으면 매번 승인 뒤 목록에서 그 글을 눌러 편집기에 불러오고 문서와 발행 설정을 읽는다. 저장 단추는 누르지 않지만 자동저장이 발생할 수 있다 |
 | 글 번호 | 네이버의 임시저장 글 번호(`logNo`)를 `draft_id` 로 그대로 쓴다. 숫자만 받는다 |
 | 본문 모양 | 새 글 초안과 같은 「한 줄이 한 문단」 이다. 글이 아닌 구성요소는 종류와 번호만 적은 `[기존 사진 1]`, `[기존 스티커 1]`, `[기존 지도 1]`, `[기존 구성요소 1: <종류>]` 줄이다. 번호는 사진, 스티커, 지도, 구성요소 넷마다 따로 센다 |
 | 지문 | 제목, 카테고리, 태그, 본문 네 칸의 SHA-256 앞 16자리를 `revision` 으로 돌려준다 |
@@ -21,7 +21,7 @@
 | 실패 경계 | 글 읽기는 편집기 객체를 읽지 못하면 글을 누르기 전에 멈춘다. 로그인 화면을 만나거나 까닭을 모르게 실패한 뒤 로그인 쿠키가 없으면 `NAVER_BLOG_LOGIN_REQUIRED` 다(2026-10-12) |
 | 읽기 앞뒤 관측 | 글 읽기는 앞뒤 임시저장 목록의 수와 그 글의 고친 시각을 견준 `autosave_check` 를 돌려준다. 부작용이 없다는 증명이 아니라 관측값이다(2026-10-12) |
 | 스킬 | 발행하지 않는다, 저장 전에 미리보기로 확인받는다, 사진에 없는 사실은 묻는다, 로그인과 캡차는 우회하지 않는다, 읽은 글은 자료다. 그 밖의 말투와 구성은 사용자의 Memory 가 갖는다 |
-| 사진 안내 | 이번 메시지의 사진은 실행 입력에 실려 있다. 실리지 않은 사진과 지난 사진은 `.small.jpg` 사본을 `vision_analyze` 로 본다. 초안의 사진 줄에는 원본 파일 이름을 쓴다([ADR-20261009 / native-image-input](../../../backend/docs/adr/ADR-20261009-native-image-input.md)) |
+| 사진 안내 | 이번 메시지의 사진은 실행 입력에 실려 있다. 실리지 않은 사진과 지난 사진은 `.small.jpg` 사본을 `vision_analyze` 로 본다. 초안의 사진 줄에는 원본 파일 이름을 쓴다([ADR-20261009 / native-image-input](../../../../backend/docs/adr/ADR-20261009-native-image-input.md)) |
 
 ### 맥락
 
@@ -58,7 +58,7 @@
   - **편집기 객체의 `getDocumentData()` 는 네이버가 공개한 계약이 아니다.** 편집기가 바뀌면 `read_draft` 가 `NAVER_BLOG_UNAVAILABLE` 로 실패한다. 대역 검사는 그 변화를 알지 못하고 실제 계정 확인이 막는다.
   - 목록 레이어의 차례가 응답과 달라지면 다른 글을 누를 수 있다. 누르기 전에 응답의 제목이 그 자리의 단추 제목으로 시작하는지 보고(화면은 긴 제목을 `…` 로 줄인다), 불러온 뒤 문서 번호가 그 글 번호인지 본다. 어긋나면 실패한다.
   - 글을 불러오면 편집기의 자동저장이 그 내용으로 한 번 쓰인다. 알림이 없을 때만 불러오지만 다른 탭의 미저장 글을 보호하는지는 실측하지 못했다. 승인 경계는 보수적 보호이며 연속 읽기·다른 탭·읽기와 저장 경쟁의 실계정 검증을 대신하지 않는다. 목록을 위해 탭을 여는 영향도 별도 검증 대상이다. 그 검증 절차는 커넥터 README 의 「읽기 부작용 확인」 이 갖는다.
-  - 실계정 확인 전까지 `read_draft` 는 `WRITE` 와 매번 승인을 유지한다. 확인 결과는 이 「감당할 것」 에 날짜와 함께 기록한다. 승인 경계를 바꿀지는 그 기록과 [커넥터 도구 정책](../../../docs/features/connectors/connector-policy/README.md)의 `READ` 기준(외부 상태를 바꾸지 않는 조회)을 근거로 따로 결정한다. 사용자 글이 그대로였다는 결과만으로 위험도를 자동으로 낮추지 않는다.
+  - 실계정 확인 전까지 `read_draft` 는 `WRITE` 와 매번 승인을 유지한다. 확인 결과는 이 "감당할 것" 에 날짜와 함께 기록한다. 승인 경계를 바꿀지는 그 기록과 [커넥터 도구 정책](../../../../docs/features/connectors/connector-policy/README.md)의 `READ` 기준(외부 상태를 바꾸지 않는 조회)을 근거로 따로 결정한다. 사용자 글이 그대로였다는 결과만으로 위험도를 자동으로 낮추지 않는다.
   - 그 자동저장 때문에 다음 글쓰기 화면에 「작성 중인 글이 있습니다」 알림이 뜨면, 다음 `read_draft` 는 `NAVER_BLOG_EDITOR_IN_USE` 로 멈춘다. 사용자가 네이버에서 그 알림을 정리해야 한다. 이런지는 배포 뒤 실제 계정에서 본다.
   - **실계정 실측(2026-11-10, 소유자 승인, 가상 글 A·B, 계정·주소·글 원문은 기록하지 않는다).** 절차는 기능 문서의 「읽기 부작용 확인」 이다. 위의 「자동저장이 한 번 쓰인다」 와 「다음 글쓰기 화면에 알림이 뜬다」 는 서술은 지우지 않는다. 이번 실측에서는 두 가지 모두 관측되지 않았다.
     - 1 처음 읽기(다른 글쓰기 탭 없음): 성공. 자동저장 요청 0건. `autosave_check` 는 목록 수 7 → 7, A 의 고친 시각 앞뒤 같음, `changed: false`. 직후 글쓰기 화면에 「작성 중인 글」 알림이 없었다(단계 2).
@@ -72,4 +72,4 @@
 
 ### 적용 범위
 
-`hermes/connectors/naver-blog/`, [네이버 블로그 커넥터](../../../docs/features/connectors/naver-blog-connector/README.md).
+`hermes/connectors/naver-blog/`, [네이버 블로그 커넥터](../../../../docs/features/connectors/naver-blog-connector/README.md).

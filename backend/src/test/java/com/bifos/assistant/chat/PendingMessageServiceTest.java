@@ -22,6 +22,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -181,10 +182,11 @@ class PendingMessageServiceTest {
     void sendsTwoQueuedMessagesMergedAfterRunningTurnEnds() throws InterruptedException {
         List<ChatEvent> received = new CopyOnWriteArrayList<>();
         Runnable unsubscribe = hub.subscribe(conversation.id(), received::add);
+        PendingQueue queued;
         try {
             Thread running = startHeldTurn("질문");
             pending.enqueue(dad, conversation.id(), "첫째 글");
-            PendingQueue queued = pending.enqueue(dad, conversation.id(), "둘째 글");
+            queued = pending.enqueue(dad, conversation.id(), "둘째 글");
             assertThat(queued.held()).isFalse();
             assertThat(queued.items()).extracting(PendingMessage::content).containsExactly("첫째 글", "둘째 글");
             assertThat(stub().received()).as("앞 turn 이 도는 동안 Hermes 에 보낸 것").hasSize(1);
@@ -204,6 +206,10 @@ class PendingMessageServiceTest {
             .extracting(ChatMessage::role)
             .containsExactly(MessageRole.USER, MessageRole.ASSISTANT, MessageRole.USER, MessageRole.ASSISTANT);
         assertThat(history.get(2).content()).isEqualTo(merged);
+        List<SentParts.Part> expectedParts = queued.items().stream()
+            .map(item -> new SentParts.Part(item.id(), item.content().length(), item.createdAt()))
+            .toList();
+        assertThat(history.get(2).sentParts().parts()).as("글마다의 경계").isEqualTo(expectedParts);
         assertThat(rowsOf(conversation)).as("보낸 뒤 남은 대기 행").isEmpty();
         assertThat(conversations.findById(conversation.id()).orElseThrow().autoTurnCount())
             .isZero();
@@ -219,6 +225,7 @@ class PendingMessageServiceTest {
         assertThat(user.text()).isEqualTo(merged);
         assertThat(user.messageId()).isEqualTo(history.get(2).id());
         assertThat(user.conversationId()).isEqualTo(conversation.publicId());
+        assertThat(user.parts()).as("user 사건의 경계").isEqualTo(expectedParts);
     }
 
 
@@ -230,9 +237,12 @@ class PendingMessageServiceTest {
 
         assertThat(stub().received()).hasSize(1);
         assertThat(stub().received().getFirst().input()).endsWith("바로 갈 글");
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
-            .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.USER, MessageRole.ASSISTANT);
+        List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversation.id());
+        assertThat(history).extracting(ChatMessage::role).containsExactly(MessageRole.USER, MessageRole.ASSISTANT);
+        assertThat(history.getFirst().sentParts().parts())
+            .as("글이 하나여도 보낸 시각을 남긴다")
+            .extracting(SentParts.Part::length)
+            .containsExactly("바로 갈 글".length());
         assertThat(rowsOf(conversation)).isEmpty();
     }
 

@@ -8,6 +8,10 @@ ADR 은 그 결정을 지키는 코드가 있는 모듈의 `docs/adr/` 에 둔�
 | backend | [`backend/docs/adr/INDEX.md`](../../backend/docs/adr/INDEX.md) |
 | web | [`web/docs/adr/INDEX.md`](../../web/docs/adr/INDEX.md) |
 | hermes | [`hermes/docs/adr/INDEX.md`](../../hermes/docs/adr/INDEX.md) |
+| career 플러그인 | [`connectors/career/docs/adr/INDEX.md`](../../connectors/career/docs/adr/INDEX.md) |
+| gmail 플러그인 | [`connectors/gmail/docs/adr/INDEX.md`](../../connectors/gmail/docs/adr/INDEX.md) |
+| naver-blog 플러그인 | [`connectors/naver-blog/docs/adr/INDEX.md`](../../connectors/naver-blog/docs/adr/INDEX.md) |
+| tossinvest 플러그인 | [`connectors/tossinvest/docs/adr/INDEX.md`](../../connectors/tossinvest/docs/adr/INDEX.md) |
 
 ## 둘 곳
 
@@ -18,9 +22,13 @@ ADR 은 그 결정을 지키는 코드가 있는 모듈의 `docs/adr/` 에 둔�
 | `backend` 하나 | `backend/docs/adr/` |
 | `frontend` 하나 | `web/docs/adr/` |
 | `hermes` 하나 | `hermes/docs/adr/` |
+| 플러그인 하나의 코드만 | 그 플러그인의 `docs/adr/`. 범용 플러그인은 `connectors/<id>/docs/adr/`, 커리어는 `connectors/career/docs/adr/` 다 |
 | 둘 이상이거나 `공통` | 이 디렉터리. 아래 목록의 층 칸에 적는다 |
 
 모듈 목록에는 층 칸을 두지 않는다. 디렉터리가 층이다.
+
+플러그인 하나의 코드만 지키는 결정은 서비스 이름이 붙고 그 플러그인을 고치는 사람이 함께 읽으므로 플러그인 곁에 둔다. 여러 플러그인에 걸친 규칙(선언 형식, 묶음, 공통 검사)은 `hermes` 층으로 보고, Control Plane 이나 화면도 함께 지키는 결정은 서비스 이름이 붙어도 위 표대로 둔다.
+플러그인 root 의 `docs/` 는 설치 묶음과 버전 올림 검사에서 빠지므로 ADR 만 고쳐도 플러그인 버전이 바뀌지 않는다. 플러그인에 ADR 폴더를 처음 만들면 `INDEX.md` 를 함께 두고 위 모듈 표, `test/repo/adr-index.test.ts` 의 디렉터리 목록, 개발 문서 화면의 `web/src/lib/dev-docs/catalog.ts` 와 `web/Dockerfile` 의 복사 목록에 더한다.
 
 결정 전체가 대체되거나 퇴역하면 status 를 `superseded` 나 `retired` 로 바꾸고, 같은 디렉터리의 `archive/` 로 옮겨 목록의 「보관」 표에 둔다.
 일부만 대체된 ADR 은 옮기지 않는다.
@@ -78,7 +86,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261007 / connector-live-reload](ADR-20261007-connector-live-reload.md) | 커넥터를 붙여도 공유 gateway 를 재시작하지 않고 MCP 설정의 주기적 맞추기로 반영하며, Control Plane 이 두 주기 뒤 스스로 확인한다 | backend, hermes | Accepted. ADR-083 의 "붙이면 재시작 뒤 관리자 반영 완료로 READY" 를 첫 붙이기와 스킬 변경에서 대체한다. 값 교체와 다시 붙이기의 재시작 대기는 [ADR-20261120 / connector-auto-apply](ADR-20261120-connector-auto-apply.md) 가 대체한다 |
 | [ADR-20261007 / connector-owner-attachments](ADR-20261007-connector-owner-attachments.md) | 사용자 첨부를 읽는 커넥터는 바인딩 주인의 첨부 디렉터리를 설치가 정한 env 로만 받는다 | backend, hermes | Accepted. ADR-091 의 사용자별 첨부 경계를 커넥터 MCP 서버까지 넓힌다. 확인하지 못했을 때의 붙이기 오류 코드는 [ADR-20261008 / connector-binding-guards](ADR-20261008-connector-binding-guards.md) 가 바꾼다 |
 | [ADR-20261007 / memory-remember](ADR-20261007-memory-remember.md) | 사용자가 대화에서 직접 말한 사실은 에이전트가 바로 기억하고 그 밖은 제안으로 남긴다 | backend, frontend, hermes | Accepted. ADR-012 의 「사람이 받아들여야 저장된다」 와 「에이전트가 스스로 쓰는 경로를 두지 않는다」 를 개정한다. 바로 저장 조건의 근거 대조와 민감도, 오래된 대화 판정은 [ADR-20261008 / memory-remember-guard](ADR-20261008-memory-remember-guard.md) 이 개정한다. 색인에 제목만 실린다는 부분은 [ADR-20261008 / memory-facts](ADR-20261008-memory-facts.md) 이 개정한다. 조건이 어긋난 고치기를 확인으로 돌려준다는 부분은 2026-11-23 에 고치기 제안으로 바꿨다(본문에 적음). 낮추기만 하는 「제안만」 인자는 [ADR-20261201 / memory-propose-only](ADR-20261201-memory-propose-only.md) 가 더한다 |
-| [ADR-20261007 / naver-blog-connector](ADR-20261007-naver-blog-connector.md) | 네이버 블로그 커넥터는 사용자의 Chrome 에 CDP 로 붙고, 임시저장은 승인한 뒤 백그라운드 작업으로 돈다 | backend, hermes | Accepted. ADR-083 의 바인딩으로 블로그 전용 profile 을 대신한다. 연결 칸의 CDP 주소와 CDP 주소마다의 잠금은 [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 가 바꾼다. 읽기 도구와 문체를 두는 곳은 [ADR-20261009 / naver-blog-primitives](../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 가 바꾼다 |
+| [ADR-20261007 / naver-blog-connector](ADR-20261007-naver-blog-connector.md) | 네이버 블로그 커넥터는 사용자의 Chrome 에 CDP 로 붙고, 임시저장은 승인한 뒤 백그라운드 작업으로 돈다 | backend, hermes | Accepted. ADR-083 의 바인딩으로 블로그 전용 profile 을 대신한다. 연결 칸의 CDP 주소와 CDP 주소마다의 잠금은 [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 가 바꾼다. 읽기 도구와 문체를 두는 곳은 [ADR-20261009 / naver-blog-primitives](../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 가 바꾼다 |
 | [ADR-20261007 / numbering-scheme](ADR-20261007-numbering-scheme.md) | Flyway 는 UTC 시각 버전을 쓰고 ADR 은 결정 날짜와 슬러그로 구분한다 | 공통 | Accepted. ADR 제목 머리와 파일을 옮기지 않는다는 부분은 [ADR-20261009 / adr-per-module](ADR-20261009-adr-per-module.md) 이 개정한다 |
 | [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) | 사용자마다 브라우저 하나를 Control Plane 이 관리하고, 커넥터는 바인딩이 준 중계 주소로만 닿는다 | backend, frontend, hermes | Accepted. [ADR-20261007 / naver-blog-connector](ADR-20261007-naver-blog-connector.md) 의 CDP 주소 연결 칸을 바꾼다. 접근 표식을 만드는 방법은 [ADR-20261008 / browser-gateway-token](../../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 이 바꾼다 |
 | [ADR-20261008 / agent-memory-grants-admin](ADR-20261008-agent-memory-grants-admin.md) | 관리자가 에이전트의 Memory collection 을 한 번에 바꾸고, 누가 언제 무엇을 바꿨는지 테이블에 남긴다 | backend, frontend | Accepted. ADR-053 의 "다음" 에 적은 관리 경로를 정한다. 기록을 지우지 않는다는 부분은 지운 에이전트를 정리할 때에 한해 [ADR-20261009 / agent-purge](../../backend/docs/adr/ADR-20261009-agent-purge.md) 가 대체한다. 민감 허용과 `SENSITIVE_CHANGED` 기록은 [ADR-20261103 / memory-sensitivity-removal](ADR-20261103-memory-sensitivity-removal.md) 이 대체한다. |

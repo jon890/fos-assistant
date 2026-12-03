@@ -186,6 +186,80 @@ export function recallOAuthStart(
   }
 }
 
+const CARD_KEY = "connector-oauth-card";
+
+/** 대화의 연결 카드가 연 새 창이 결과를 알리는 채널 이름이다. */
+export const CARD_OAUTH_CHANNEL = "connector-oauth-card";
+
+/**
+ * 돌아오는 화면이 카드에 알리는 결과다. 플러그인 번호와 결과만 담고 서비스가 준 `code`, `state` 는 담지 않는다
+ * (`docs/features/browser/in-chat-login/design.md` 의 「PR5 연결 칸을 대화에서 받기」).
+ */
+export type CardOAuthResult = {
+  connectorId: string;
+  outcome: OAuthOutcome;
+  reason: string | null;
+};
+
+/**
+ * 대화의 연결 카드가 새 창으로 단추 연결을 시작했다는 기억이다. 창이 서로 다른 탭이라 세션 저장소가 아니라 이 기기의 저장소에 둔다.
+ * 새 창을 연 때만 남긴다. 지금 창으로 갔으면 돌아오는 화면이 지금처럼 연결 화면으로 간다.
+ */
+export function rememberCardOAuth(id: string): void {
+  try {
+    window.localStorage.setItem(
+      CARD_KEY,
+      JSON.stringify({ id, at: Date.now() }),
+    );
+  } catch {
+    // 저장소를 쓸 수 없으면 돌아오는 화면이 연결 화면으로 간다. 카드는 창이 다시 보일 때 상태를 다시 읽는다.
+  }
+}
+
+/** 그 플러그인을 카드에서 15분 안에 시작했으면 참이고 기억을 지운다. */
+export function takeCardOAuth(id: string): boolean {
+  try {
+    const memo = object(
+      JSON.parse(window.localStorage.getItem(CARD_KEY) ?? "null"),
+    );
+    if (!memo || memo.id !== id) return false;
+    window.localStorage.removeItem(CARD_KEY);
+    return typeof memo.at === "number" && Date.now() - memo.at <= START_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** 카드에 결과를 알린다. 채널을 쓸 수 없는 브라우저면 거짓이다. */
+export function announceCardOAuth(result: CardOAuthResult): boolean {
+  if (typeof BroadcastChannel === "undefined") return false;
+  try {
+    const channel = new BroadcastChannel(CARD_OAUTH_CHANNEL);
+    channel.postMessage(result);
+    channel.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 받은 알림을 읽는다. 모양이 틀리면 null 이다. */
+export function safeCardOAuthResult(value: unknown): CardOAuthResult | null {
+  const row = object(value);
+  if (
+    !row ||
+    typeof row.connectorId !== "string" ||
+    !CONNECTOR_ID_PATTERN.test(row.connectorId) ||
+    !isOAuthOutcome(row.outcome)
+  )
+    return null;
+  return {
+    connectorId: row.connectorId,
+    outcome: row.outcome,
+    reason: isOAuthReason(row.reason) ? row.reason : null,
+  };
+}
+
 // 아래는 서버 라우트가 Control Plane 응답에서 계약의 칸만 옮길 때 쓴다.
 
 function object(value: unknown): Record<string, unknown> | null {

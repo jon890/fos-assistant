@@ -243,9 +243,29 @@ export async function readDecisionIndex(
   return { entries, archived };
 }
 
+/**
+ * 플러그인 하나에만 속한 결정의 목록이다. `connectors/<플러그인>/docs/adr/INDEX.md` 가 있는 폴더를 이름 순서로 찾는다.
+ * 둘 곳은 docs/adr/INDEX.md 의 「둘 곳」 이 갖는다. 운영 코드는 서비스 이름을 적지 않으므로 목록을 고정하지 않는다.
+ */
+async function pluginDecisionIndexes(
+  root: string,
+): Promise<{ label: string; path: string }[]> {
+  let names: string[] = [];
+  try {
+    names = await readdir(docPath(root, "connectors"));
+  } catch {
+    return [];
+  }
+  return names.sort().map((name) => ({
+    label: `${name} 플러그인`,
+    path: `connectors/${name}/docs/adr/INDEX.md`,
+  }));
+}
+
 async function decisionSections(root: string): Promise<DocSection[]> {
   const sections: DocSection[] = [];
-  for (const { label, path: indexPath } of DECISION_INDEXES) {
+  const indexes = [...DECISION_INDEXES, ...(await pluginDecisionIndexes(root))];
+  for (const { label, path: indexPath } of indexes) {
     if (!(await exists(docPath(root, indexPath)))) continue;
     const { entries, archived } = await readDecisionIndex(root, indexPath);
     sections.push({

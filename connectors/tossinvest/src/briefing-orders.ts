@@ -1,5 +1,6 @@
 import type { Tossinvest } from "./client.ts";
 import { clock } from "./rate-limit.ts";
+import { dividendLine, type DividendEntry } from "./briefing-dividends.ts";
 import {
   BRIEFING_BUDGET,
   DAY_MS,
@@ -8,7 +9,6 @@ import {
   isObject,
   kstDate,
   kstMinute,
-  label,
   numberOf,
   optional,
   rows,
@@ -133,13 +133,15 @@ function fillState(order: Row): string {
   return ended ? "체결되지 않고 끝남" : "아직 체결되지 않음";
 }
 
-export async function conditionalLines(
+/** 조건주문으로 확인한 주문과, 끝까지 확인하지 못했을 때 남은 주문이다. 주문 시각 차례다. */
+export type TriggeredOrders = { shown: Row[]; matched: Set<string> };
+
+export async function triggeredOrders(
   client: Tossinvest,
-  holdings: Row,
   orders: Row[],
   started: number,
-): Promise<string[]> {
-  if (orders.length === 0) return [];
+): Promise<TriggeredOrders> {
+  if (orders.length === 0) return { shown: [], matched: new Set() };
   const { matched, exhausted } = await triggeredBy(
     client,
     new Set(orders.map((order) => order.orderId)),
@@ -150,27 +152,14 @@ export async function conditionalLines(
     .sort(
       (left, right) => Date.parse(left.orderedAt) - Date.parse(right.orderedAt),
     );
-  if (shown.length === 0) return [];
+  return { shown, matched };
+}
 
-  const names = new Map<string, string>();
-  for (const item of rows(holdings.items))
-    if (typeof item.symbol === "string")
-      names.set(item.symbol, label(item.name, item.symbol));
-  const unknown = [...new Set(shown.map((order) => order.symbol))].filter(
-    (symbol) => typeof symbol === "string" && !names.has(symbol),
-  );
-  if (unknown.length) {
-    const stocks = await optional(
-      client.request("/api/v1/stocks", {
-        query: new URLSearchParams({ symbols: unknown.join(",") }),
-      }),
-      started + BRIEFING_BUDGET.names,
-    );
-    for (const stock of rows(stocks?.result))
-      if (typeof stock.symbol === "string")
-        names.set(stock.symbol, label(stock.name, stock.symbol));
-  }
-
+/** 주문마다 한 줄이다. 이름은 `names`, 없으면 종목 코드다. */
+export function conditionalLines(
+  { shown, matched }: TriggeredOrders,
+  names: Map<string, string>,
+): string[] {
   return shown.map((order) => {
     const name = names.get(order.symbol) ?? String(order.symbol);
     const side = order.side === "SELL" ? "매도" : "매수";
@@ -183,9 +172,14 @@ export async function conditionalLines(
 
 /**
  * 줄 글자 수(코드 포인트)의 합이 Control Plane 의 플러그인당 상한을 넘지 않게 고른다. 넘으면 그 플러그인의 줄이 모두 버려진다.
- * 자산 줄, 조건주문으로 확인한 줄, 확인하지 못한 줄 차례로 넣고, 넣지 못한 주문은 건수만 한 줄로 알린다.
+ * 자산 줄, 배당 줄, 조건주문으로 확인한 줄, 확인하지 못한 줄 차례로 넣는다.
+ * 배당 줄은 주문 생략 줄이 들어갈 자리를 남기고 줄이며, 넣지 못한 주문은 건수만 한 줄로 알린다.
  */
-export function fitLines(asset: Line | null, orderLines: string[]): Line[] {
+export function fitLines(
+  asset: Line | null,
+  dividends: DividendEntry[],
+  orderLines: string[],
+): Line[] {
   const size = (line: Line) =>
     Array.from(typeof line === "string" ? line : line.text).length;
   const confirmed = orderLines.filter((line) =>
@@ -195,6 +189,16 @@ export function fitLines(asset: Line | null, orderLines: string[]): Line[] {
   const ordered = [...confirmed, ...rest];
   const lines: Line[] = asset ? [asset] : [];
   let used = asset ? size(asset) : 0;
+  const dividend = dividendLine(
+    dividends,
+    LINES_MAX_CHARS -
+      used -
+      (ordered.length ? size(omittedLine(ordered.length)) : 0),
+  );
+  if (dividend !== null) {
+    lines.push(dividend);
+    used += size(dividend);
+  }
   for (const [index, line] of ordered.entries()) {
     const left = ordered.length - index - 1;
     const reserve = left > 0 ? size(omittedLine(left + 1)) : 0;

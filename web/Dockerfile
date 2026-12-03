@@ -61,6 +61,11 @@ COPY --from=repo --chmod=755 docs /app/dev-docs/docs
 COPY --from=repo --chmod=755 backend/docs /app/dev-docs/backend/docs
 COPY --from=repo --chmod=755 web/docs /app/dev-docs/web/docs
 COPY --from=repo --chmod=755 hermes/docs /app/dev-docs/hermes/docs
+# 플러그인 하나에만 속한 ADR 이다. 플러그인 폴더의 다른 파일은 복사하지 않는다.
+COPY --from=repo --chmod=755 connectors/career/docs /app/dev-docs/connectors/career/docs
+COPY --from=repo --chmod=755 connectors/gmail/docs /app/dev-docs/connectors/gmail/docs
+COPY --from=repo --chmod=755 connectors/naver-blog/docs /app/dev-docs/connectors/naver-blog/docs
+COPY --from=repo --chmod=755 connectors/tossinvest/docs /app/dev-docs/connectors/tossinvest/docs
 ENV DEV_DOCS_ROOT=/app/dev-docs
 # 화면 위에 보일 배포 커밋이다. 40자리 소문자 16진수가 아니면 화면이 「커밋 정보 없음」 을 보인다.
 ARG SOURCE_COMMIT
