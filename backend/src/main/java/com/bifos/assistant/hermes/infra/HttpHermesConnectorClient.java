@@ -410,7 +410,6 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     }
 
 
-
     @Override
     public boolean putEnv(String profile, String key, String value) {
         JsonNode body = request(() -> client.put()

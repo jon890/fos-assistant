@@ -2,6 +2,8 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
 import java.util.Locale;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -9,11 +11,8 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>실행기가 곧바로 끝나면 연결이 닫힌 것으로 보인다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ProbeFailures {
-
-    private ProbeFailures() {
-    }
-
 
     static String of(JsonNode error) {
         if (error == null || !error.isString() || error.stringValue().isBlank()) {

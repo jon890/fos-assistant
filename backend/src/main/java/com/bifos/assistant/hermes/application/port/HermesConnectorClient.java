@@ -170,6 +170,7 @@ public interface HermesConnectorClient {
             this(ok, tools, ok ? null : FAILURE_UNKNOWN);
         }
 
+
         /** 실패했는데 대시보드가 까닭을 내지 않았다. */
         public static final String FAILURE_UNKNOWN = "unknown";
     }
