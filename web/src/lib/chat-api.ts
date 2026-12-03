@@ -4,6 +4,8 @@
  * <p>화면이 상태 코드와 오류 본문의 `code` 로 분기하고 스트림 본문을 직접 읽으므로 `Response` 를 그대로 돌려준다.
  */
 
+import { noteServerDate } from "./server-clock";
+
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 function conversationPath(conversationId: string): string {
@@ -70,14 +72,20 @@ export function fetchLiveImages(conversationId: string): Promise<Response> {
   });
 }
 
-/** 그 대화의 저장된 기록을 30개 단위로 읽는다. `query` 는 `cursorQuery` 가 만든 인자다(chat-paging 설계). */
-export function fetchMessagePage(
+/**
+ * 그 대화의 저장된 기록을 30개 단위로 읽는다. `query` 는 `cursorQuery` 가 만든 인자다(chat-paging 설계).
+ * 응답의 `Date` 머리로 서버 시각을 맞춘다. 선택 카드의 하루 기한을 서버 시각으로 잰다(open-ask-cards 설계).
+ */
+export async function fetchMessagePage(
   conversationId: string,
   query: string,
 ): Promise<Response> {
-  return fetch(`${conversationPath(conversationId)}/messages/page${query}`, {
-    cache: "no-store",
-  });
+  const response = await fetch(
+    `${conversationPath(conversationId)}/messages/page${query}`,
+    { cache: "no-store" },
+  );
+  noteServerDate(response.headers.get("Date"));
+  return response;
 }
 
 /** 대화 단위 SSE 를 연다. 본문은 화면이 스트림으로 읽는다. */

@@ -6,6 +6,8 @@ import { TooltipButton } from "@/components/ui/tooltip-button";
 import type { QueuedItem } from "./queued-bubbles";
 import { queuedKey } from "./queued-bubbles";
 import { BubbleStatus, UserBubbleBox, UserBubbleText } from "./user-bubble";
+import { ReplyPreview } from "./reply-box";
+import type { ReplyQuote } from "./ask-replies";
 
 /** 대화 맨 아래 대기 말풍선이 받는 값이다 */
 export type QueuedBubblesProps = {
@@ -20,6 +22,11 @@ export type QueuedBubblesProps = {
   onRelease?(): void;
   /** "읽음" 을 붙일 대기 번호다. 확인 읽기로 행이 있다고 알았지만 아직 행을 화면에 넣지 않은 글이다 */
   readMarkerId?: number | null;
+  /** 대기 번호마다 지난 선택 카드의 인용 상자다(open-ask-cards 스펙 REQ4) */
+  quotes?: Map<number, ReplyQuote>;
+  conversationId?: string | null;
+  /** 인용 상자를 누르면 원래 카드로 간다 */
+  onJump?(messageId: number, askIndex?: number | null): void;
 };
 
 /**
@@ -35,6 +42,9 @@ export function QueuedBubbles({
   onCancel,
   onRelease,
   readMarkerId = null,
+  quotes,
+  conversationId = null,
+  onJump,
 }: QueuedBubblesProps) {
   const lastUnread = items.filter((item) => !item.read).at(-1)?.id;
   // 대기 말풍선들은 한 줄 안에 행 말풍선과 같은 간격으로 둔다. 차례가 열려 행 말풍선으로 바뀔 때 자리가 움직이지 않는다.
@@ -46,6 +56,19 @@ export function QueuedBubbles({
           data-queued-id={item.id}
           className="group/bubble relative flex w-full min-w-0 flex-col items-end"
         >
+          {quotes?.get(item.id) ? (
+            <ReplyPreview
+              reply={quotes.get(item.id)!.view}
+              conversationId={conversationId}
+              onJump={
+                onJump
+                  ? (messageId) =>
+                      onJump(messageId, quotes.get(item.id)!.askIndex)
+                  : undefined
+              }
+              className="mb-1 max-w-[70%]"
+            />
+          ) : null}
           <div className="flex w-full items-center justify-end gap-1">
             {item.read ? null : (
               <TooltipButton

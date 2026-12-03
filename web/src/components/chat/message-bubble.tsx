@@ -41,6 +41,7 @@ import { ReplyPreview } from "./reply-box";
 import { useReplyMenu } from "./reply-menu";
 import type { MemoryUse } from "@/lib/memory-use-api";
 import { sameRowProps } from "./row-memo";
+import type { ReplyQuote } from "./ask-replies";
 
 /**
  * 메시지 한 줄이다. 긴 대화에서 답을 받는 동안 목록이 자주 다시 그려지므로, 넘겨받은 값이 그대로면 이 줄은 다시 그리지 않는다.
@@ -61,8 +62,11 @@ function MessageBubbleRow({
   canRegenerate = false,
   onRegenerate,
   onAnswer,
-  nextUserMessage,
-  superseded = false,
+  answerReplyTo = null,
+  askReplies,
+  askOpenUntil,
+  replyQuote,
+  bubbleQuotes,
   onOpenArtifact,
   skillCommandChip = false,
   liveActivity,
@@ -89,12 +93,18 @@ function MessageBubbleRow({
   onVersionChange?(slotId: number, index: number): void;
   canRegenerate?: boolean;
   onRegenerate?(): void;
-  /** 이 답 끝의 질문에 답할 수 있을 때만 준다. 마지막 답이고 돌고 있는 turn 이 없을 때다 */
-  onAnswer?(text: string): void;
-  /** 알림 줄을 건너뛴 이 답 다음의 사용자 메시지다. 카드 답을 복원할 때 쓴다 */
-  nextUserMessage?: string;
-  /** 이 답 뒤에 다른 비서 답이 있다. 답하지 않은 선택 카드를 닫는다 */
-  superseded?: boolean;
+  /** 이 답의 선택 카드에 답할 수 있을 때만 준다. `answerReplyTo` 와 함께 부른다(open-ask-cards 설계) */
+  onAnswer?(text: string, replyTo: number | null): void;
+  /** 지난 카드면 이 답의 번호, 마지막 카드면 null 이다 */
+  answerReplyTo?: number | null;
+  /** 이 답의 카드의 답함을 찾을 내 글이다(`askReplies`) */
+  askReplies?: string[];
+  /** 이 답의 카드가 닫히는 서버 시각이다 */
+  askOpenUntil?: number | null;
+  /** 답장 상자 대신 그릴 선택 카드 인용 상자다(open-ask-cards 스펙 REQ8) */
+  replyQuote?: ReplyQuote;
+  /** 합친 행의 나눈 말풍선마다 선택 카드 인용 상자다 */
+  bubbleQuotes?: (ReplyQuote | null)[];
   /** 답 아래 결과물 줄을 누르면 옆 패널에 그 파일을 연다 */
   onOpenArtifact?(messageId: Turn["id"], path: string, name: string): void;
   /** 사용자 메시지가 스킬 커맨드로 시작하면 그 이름을 칩으로 앞에 그린다 */
@@ -118,8 +128,8 @@ function MessageBubbleRow({
   room?: boolean;
   /** 메시지나 그 안의 사진, 그림을 집는다. 저장된 사용자 메시지와 답에만 준다(스펙 chat-reference REQ1) */
   onReply?(target: ReplyTarget): void;
-  /** 보낸 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6) */
-  onJump?(messageId: number): void;
+  /** 보낸 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6). 카드의 답이면 그 카드로 간다 */
+  onJump?(messageId: number, askIndex?: number | null): void;
   /** 비서가 읽은 내 말 가운데 가장 최근 것이라 마지막 말풍선 아래에 "읽음" 을 둔다(instant-bubble 스펙 REQ2) */
   readMarker?: boolean;
 }) {
@@ -158,6 +168,19 @@ function MessageBubbleRow({
       skillCommandChip && !turn.delegatedTo
         ? parseSkillCommand(bubbles[0].text)
         : null;
+    const quoteBox = (quote: ReplyQuote | null | undefined) =>
+      quote ? (
+        <ReplyPreview
+          reply={quote.view}
+          conversationId={conversationId}
+          onJump={
+            onJump
+              ? (messageId) => onJump(messageId, quote.askIndex)
+              : undefined
+          }
+          className="mb-1 max-w-[70%]"
+        />
+      ) : null;
     const rendered = bubbles.map((bubble, index) => {
       const last = index === bubbles.length - 1;
       const box = (
@@ -203,13 +226,25 @@ function MessageBubbleRow({
           ) : null}
         </UserBubbleBox>
       );
-      if (!split) return <Fragment key="whole">{box}</Fragment>;
+      if (!split)
+        return (
+          <Fragment key="whole">
+            {quoteBox(bubbleQuotes?.[index])}
+            {box}
+          </Fragment>
+        );
       // 경계로 나눈 말풍선은 저마다 복사와 답장 단추를 둔다. 복사는 그 말풍선의 글, 답장은 행 전체다(설계 DECISION8).
+      // 지난 선택 카드의 답인 말풍선은 저마다 인용 상자를 위에 둔다(open-ask-cards 스펙 REQ7).
+      const quote = quoteBox(bubbleQuotes?.[index]);
       return (
         <div
           key={bubble.pendingId ?? index}
-          className="group/bubble relative flex w-full justify-end"
+          className={cn(
+            "group/bubble relative flex w-full justify-end",
+            quote && "flex-col items-end",
+          )}
         >
+          {quote}
           {box}
           {canReply ? (
             <UserBubbleActions
@@ -229,6 +264,7 @@ function MessageBubbleRow({
           (turn.delegatedTo ||
             turn.steer ||
             turn.reply ||
+            bubbleQuotes ||
             canReply ||
             split ||
             readMarker) &&
@@ -238,7 +274,9 @@ function MessageBubbleRow({
         tabIndex={0}
         data-message-id={turn.id}
       >
-        {turn.reply ? (
+        {replyQuote ? (
+          quoteBox(replyQuote)
+        ) : turn.reply ? (
           <ReplyPreview
             reply={turn.reply}
             conversationId={conversationId}
@@ -309,9 +347,13 @@ function MessageBubbleRow({
           content={turn.content}
           reveal={turn.reveal}
           streaming={streaming}
-          nextUserMessage={nextUserMessage}
-          superseded={superseded}
-          onAnswer={streaming ? undefined : onAnswer}
+          replies={askReplies}
+          openUntil={askOpenUntil}
+          onAnswer={
+            streaming || !onAnswer
+              ? undefined
+              : (text) => onAnswer(text, answerReplyTo)
+          }
         />
       </div>
       <DelegationLines lines={delegations} />

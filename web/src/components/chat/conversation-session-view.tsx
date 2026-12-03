@@ -66,6 +66,7 @@ export function ConversationSessionView({
   onRetryAgents,
   ensureConversation,
   submit,
+  answerCard,
   cancelPendingMessage,
   releasePendingMessages,
   regenerate,
@@ -231,11 +232,12 @@ export function ConversationSessionView({
             }}
             memoryUses={memoryUses.uses}
             // 질문 카드는 답이 오는 중에도 보인다. 그때 고른 답은 입력창의 보내기와 같이 대기 메시지로 들어간다.
+            // 지난 카드의 답은 그 카드가 든 답을 가리킨다(open-ask-cards 설계).
             onAnswer={
               readOnly
                 ? undefined
-                : (text) => {
-                    void submit([], text);
+                : (text, replyMessageId) => {
+                    void answerCard(text, replyMessageId);
                   }
             }
             onReply={readOnly ? undefined : setReplyTo}

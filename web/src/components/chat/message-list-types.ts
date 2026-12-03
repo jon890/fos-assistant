@@ -28,8 +28,11 @@ export type Props = {
   selectedVersions: Record<number, number>;
   onVersionChange(slotId: number, index: number): void;
   onRegenerate?(): void;
-  /** 마지막 답 끝의 질문에 답한다. 고른 답을 글로 만들어 다음 메시지로 보낸다 */
-  onAnswer?(text: string): void;
+  /**
+   * 선택 카드에 답한다. 고른 답을 글로 만들어 다음 메시지로 보낸다. `replyTo` 는 지난 카드면 그 카드가 든 답의 번호, 마지막 카드면 null 이다
+   * (open-ask-cards 설계). 없으면 카드는 읽기만 된다
+   */
+  onAnswer?(text: string, replyTo: number | null): void;
   /** 답 아래 결과물 줄을 누르면 옆 패널에 그 파일을 연다 */
   onOpenArtifact(messageId: Turn["id"], path: string, name: string): void;
   /** 사용자 메시지 맨 앞의 스킬 커맨드를 칩으로 그린다. */
