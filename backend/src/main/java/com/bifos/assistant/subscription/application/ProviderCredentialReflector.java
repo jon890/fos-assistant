@@ -106,7 +106,13 @@ public class ProviderCredentialReflector {
         for (Agent agent : agents.findByDeletedAtIsNullOrderByCodeAsc()) {
             reflect(agent.id(), current.get(), outcomes);
         }
-        owners.forEach(owner -> finishRemovals(owner, current.get(), outcomes));
+        for (Long owner : owners) {
+            try {
+                finishRemovals(owner, current.get(), outcomes);
+            } catch (RuntimeException ex) {
+                log.warn("지우는 중인 개인 구독 토큰 항목을 마무리하지 못했다 user={} kind={}", owner, ex.getClass().getSimpleName());
+            }
+        }
         long failed = outcomes.values().stream().flatMap(map -> map.values().stream()).filter(Outcome.FAILED::equals).count();
         if (failed > 0) {
             log.warn("개인 구독 토큰 맞추기에서 반영하지 못한 profile 이 있다 failed={}", failed);
@@ -142,10 +148,10 @@ public class ProviderCredentialReflector {
         if (agent == null || agent.isDeleted() || agent.runtime() != RuntimeKind.HERMES || agent.hermesProfile() == null) {
             return Outcome.NOT_APPLICABLE;
         }
-        Optional<ProviderCredential> credential = agent.visibility() == AgentVisibility.PRIVATE && agent.ownerUserId() != null
-            ? store.read(agent.ownerUserId()).find(declaration.id())
-            : Optional.empty();
         try {
+            Optional<ProviderCredential> credential = agent.visibility() == AgentVisibility.PRIVATE && agent.ownerUserId() != null
+                ? store.read(agent.ownerUserId()).find(declaration.id())
+                : Optional.empty();
             if (credential.isPresent() && credential.get().state().usable()) {
                 return write(agent, declaration, credential.get());
             }
@@ -156,6 +162,10 @@ public class ProviderCredentialReflector {
             return Outcome.DELETED;
         } catch (ApiException ex) {
             log.debug("개인 구독 토큰을 profile 에 반영하지 못했다 agent={} provider={} code={}", agentId, declaration.id(), ex.code());
+            return Outcome.FAILED;
+        } catch (RuntimeException ex) {
+            // 한 사용자의 깨진 항목이 나머지 에이전트의 맞추기를 멈추지 않게 한다. 메시지는 값을 담을 수 있어 종류만 남긴다.
+            log.warn("개인 구독 토큰을 profile 에 반영하지 못했다 agent={} provider={} kind={}", agentId, declaration.id(), ex.getClass().getSimpleName());
             return Outcome.FAILED;
         }
     }
