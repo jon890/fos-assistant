@@ -325,6 +325,8 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connector.connection` 의 카탈로그 검사를 재사용한다. Control Plane 은 제공자 이름과 서버 비밀값 줄의 이름 규칙을 안다. 서비스의 로그인·교환·취소 주소는 대시보드가 결정한다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)).
 카탈로그, 도구 호출, 설치, env, MCP probe 는 `hermes`의 `HermesConnectorClient` 가 HTTP로 호출한다.
 `HttpHermesConnectorClient`는 카탈로그 HTTP 요청과 엄격한 JSON 파싱을 맡고, package-private `ConnectorCatalogDecoder`가 각 항목의 선언과 기본값을 읽는다. 보호 선언과 `execution_guard_manifest_sha256`은 같은 `ConnectorManifest`에 그대로 전달하며, 금융 준비와 승인 실행의 판정은 기존 client와 guard에 남는다.
+연결 값의 원본은 `connector_connection` 의 암호문 칸이고 `connector.connection.infra.ConnectorSecretStore` 가 감싸고 푼다. 도구 판정의 일회용 값 표식과 실행기의 값 받기(`POST /internal/connector-values`), 실행 밖 호출에 넣을 값 찾기(`hermes.application.port.ConnectorRequestValuesSource` 의 구현), 배포 때 옮기기는 `connector.secret` 이 맡는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md)).
+
 `connector.connection.application` 의 `ConnectorCallLimiter` 가 선택지 조회, 등록, 연결 확인을 사용자별로 제한한다. 한도는 `ConnectorProperties`(`assistant.connector`)가 갖고 상태는 JVM 메모리에 둔다. Control Plane 이 한 대라는 전제다.
 `agent` 가 바인딩을 알아야 하는 자리는 `agent.application` 에 둔 아래 port 로 부른다. `connector` 가 `agent` 보다 위라서다.
 

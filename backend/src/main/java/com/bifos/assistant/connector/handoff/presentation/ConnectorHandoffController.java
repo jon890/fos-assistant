@@ -15,6 +15,8 @@ import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffReq
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
+import com.bifos.assistant.connector.handoff.application.dto.LoginActionRequest;
+import com.bifos.assistant.connector.handoff.application.dto.LoginMethodRequest;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskStopView;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
@@ -53,6 +55,8 @@ public class ConnectorHandoffController {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 로그인 카드 본문의 바이트 상한이다. 웹 서버 라우트의 상한과 같다. */
     static final int MAX_LOGIN_BODY = 4096;
+    /** 승인 카드 단추 본문의 바이트 상한이다. 웹 서버 라우트의 상한과 같다. */
+    static final int MAX_ACTION_BODY = 1024;
 
     private final ConnectorHandoffs handoffs;
     private final HandoffButtons buttons;
@@ -170,6 +174,60 @@ public class ConnectorHandoffController {
     public LoginCardState loginDone(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
         return logins.done(user, conversations.requireOwnId(user, conversationId), handoffId);
+    }
+
+
+    /**
+     * 승인 카드의 단추를 누른다. 본문 {@code action} 은 카드 응답이 준 번호이고, 서버가 같은 문서의 같은 단추인지 다시 본 뒤 누른다. 본문은 1KB 까지만
+     * 받는다(in-chat-login 설계 「PR6 카드 단추와 누르기」).
+     */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/action")
+    public LoginCardState loginAction(@PathVariable UUID conversationId, @PathVariable UUID handoffId, @RequestBody(required = false) byte[] body) {
+        LoginActionRequest request = null;
+        if (body != null && body.length <= MAX_ACTION_BODY) {
+            try {
+                request = JSON.readValue(body, LoginActionRequest.class);
+            } catch (JacksonException ex) {
+                // 모양이 틀린 본문은 아래에서 거절한다
+                request = null;
+            }
+        }
+        if (request == null || !request.valid()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "login action is invalid");
+        }
+        CurrentUser user = currentUser.require();
+        return logins.action(user, conversations.requireOwnId(user, conversationId), handoffId, request.action());
+    }
+
+
+    /**
+     * 카드에서 고른 간편 로그인 단추를 누른다. 본문 {@code {name, label}} 은 카드 응답이 준 선택지이고, 서버가 로그인 탭에서 같은 글의 단추를 다시 찾아 누른다.
+     * 본문은 1KB 까지만 받는다(in-chat-login 설계 「PR7 고른 단추와 새 탭, 팝업」).
+     */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method")
+    public LoginCardState loginMethod(@PathVariable UUID conversationId, @PathVariable UUID handoffId, @RequestBody(required = false) byte[] body) {
+        LoginMethodRequest request = null;
+        if (body != null && body.length <= MAX_ACTION_BODY) {
+            try {
+                request = JSON.readValue(body, LoginMethodRequest.class);
+            } catch (JacksonException ex) {
+                // 모양이 틀린 본문은 아래에서 거절한다
+                request = null;
+            }
+        }
+        if (request == null || !request.valid()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "login method is invalid");
+        }
+        CurrentUser user = currentUser.require();
+        return logins.method(user, conversations.requireOwnId(user, conversationId), handoffId, request.label());
+    }
+
+
+    /** 시간이 지난 휴대폰 승인을 다시 요청한다. 다시 보내는 단추가 있으면 누르고, 없으면 로그인 화면으로 다시 간다. */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry")
+    public LoginCardState loginRetry(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
+        CurrentUser user = currentUser.require();
+        return logins.retry(user, conversations.requireOwnId(user, conversationId), handoffId);
     }
 
 

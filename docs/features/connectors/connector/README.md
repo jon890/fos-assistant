@@ -224,7 +224,7 @@ sequenceDiagram
 ## 설치와 실패 처리
 
 연결은 에이전트를 만들지 않는다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
-연결의 등록, 확인, 해제는 값의 원본인 보관 파일을 다루고, 에이전트에 닿는 것은 붙이기와 떼기가 하는 바인딩 설치다.
+연결의 등록, 확인, 해제는 값의 원본인 연결 줄의 암호문 칸을 다루고, 에이전트에 닿는 것은 붙이기와 떼기가 하는 바인딩 설치다.
 재시작 대기는 profile 마다 생기므로 연결이 아니라 바인딩이 갖는다.
 Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 서버 이름을 더하고 빼며, 도구 저장과 스킬 게시는 붙은 플러그인 서버 이름을 함께 보낸다(아래 「대시보드 plugin 계약」).
 코드는 `ConnectorConnectionService`, `ConnectorBindingService`, `ConnectorBindingApplier` 가 갖는다.
@@ -240,13 +240,14 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 | --- | --- | --- |
 | 등록 | 확인 도구가 실패한다 | 공통 어휘의 오류로 끝나고 아무것도 저장하지 않는다 |
 | 등록 | 그 연결에 `EXECUTING` 인 승인 줄이 있다 | 거절한다. 까닭은 [플러그인 도구 정책](../connector-policy/README.md) 의 「플러그인 승인」 이 갖는다 |
-| 등록 | 보관 파일 쓰기가 실패한다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_OPERATION_FAILED` |
+| 등록 | KEK 나 주인의 데이터 key 를 쓸 수 없다 | 확인 도구를 부르기 전에(또는 감싸기에서) `SECRET_STORE_UNAVAILABLE`(409)로 끝나고 아무것도 저장하지 않는다. 화면은 "지금은 연결 값을 저장할 수 없어요. 관리자에게 알려 주세요." 를 보인다 |
+| 등록 | 옛 대시보드(카탈로그에 `transport` 가 없다)의 보관 파일 쓰기가 실패한다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_OPERATION_FAILED` |
 | 등록 | 붙은 바인딩이 있다 | 바인딩마다 설치를 다시 보낸다. 값이 바뀌었으므로 대개 그 서버만 껐다 켜는 단계가 된다(`plugin_updated` 가 참이면 재시작 대기). 아래 「붙이기와 떼기」 와 「껐다 켜기」 가 갖는다. 하나가 실패해도 연결은 저장하고 그 바인딩만 `PENDING` 이다 |
 | 확인 | 해제된 연결이다. 확인 도구를 부르는 사이 해제된 것도 같다 | 아무것도 바꾸지 않는다 |
-| 확인 | 보관 파일에 값이 없다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_NOT_CONNECTED`. 값을 다시 등록해야 한다. 카탈로그에서 빠진 플러그인은 다시 등록할 수 없어 오류 없이 `PENDING` 이다 |
+| 확인 | 암호문도 쓸 수 있는 보관 파일도 없다. 옮기기가 "다시 연결 필요" 로 둔 연결도 같다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_NOT_CONNECTED`. 값을 다시 등록해야 한다. 카탈로그에서 빠진 플러그인은 다시 등록할 수 없어 오류 없이 `PENDING` 이다 |
 | 확인 | 확인 도구가 실패한다 | 연결을 `PENDING` 으로 커밋하고 공통 어휘의 오류로 끝낸다. 바인딩은 건드리지 않는다 |
 | 확인 | 통과한다 | 연결을 `READY` 로(카탈로그에서 빠진 플러그인은 `PENDING`) 두고 붙은 바인딩마다 「바인딩의 반영 맞추기」 를 한다. 바인딩의 외부 호출이 실패하면 그 바인딩만 `PENDING` 으로 커밋하고 `CONNECTOR_OPERATION_FAILED` |
-| 해제 | 정상 | 붙은 바인딩을 모두 떼고, 단추 연결이면 서비스 쪽 허락 취소를 시도한 뒤 보관 파일을 지운다. 취소 결과는 아래 「단추 연결(OAuth)」 의 `oauthRevoke` 가 갖는다. 연결은 `DISCONNECTED` 로 두고 칸 값을 비우며, 행은 이력을 위해 남긴다 |
+| 해제 | 정상 | 붙은 바인딩을 모두 떼고, 단추 연결이면 서비스 쪽 허락 취소를 시도한 뒤 남은 보관 파일을 지우고 두 암호문 칸을 비운다. 취소 결과는 아래 "단추 연결(OAuth)" 의 `oauthRevoke` 가 갖는다. 연결은 `DISCONNECTED` 로 두고 칸 값을 비우며, 행은 이력을 위해 남긴다 |
 | 해제 | 중간에 실패한다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_OPERATION_FAILED`. 이미 뗀 바인딩 행은 지워진 채이고 남은 바인딩과 보관 파일에는 값이 남는다. 다시 해제하면 남은 바인딩부터 잇는다. 화면은 연결을 다시 읽어 `PENDING` 이면 다시 해제를 누르라고 안내한다 |
 | 해제 | 카탈로그에서 빠진 플러그인다 | Control Plane 이 env 이름을 몰라 설치만 끈다. env 는 대시보드가 소유 기록으로 지운다 |
 
@@ -554,18 +555,20 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - 떼기는 서버를 이름 대응에서 빼지 않고 뗀 서버 기록에 남긴다. 까닭은 [플러그인 도구 정책](../connector-policy/README.md) 의 「이름 대응」 이 갖는다
 - 서버 정의나 이름 대응이 지금 manifest 와 어긋난 바인딩 항목은 그 항목만 `configured: false` 이고 `policy_hook` 을 거짓으로 만들지 않는다. 같은 profile 의 다른 플러그인은 붙이기, probe, 실행이 그대로 된다([ADR-20261009 / connector-install-drift](../../../adr/ADR-20261009-connector-install-drift.md))
 
-### 보관 파일
+### 연결 값을 두는 곳
 
-연결의 칸 값의 원본은 대시보드 plugin 이 연결마다 하나씩 두는 보관 파일이다.
-Control Plane DB 에는 비밀이 아닌 칸 값과 비밀 칸의 앞부분만 둔다.
-경로와 형식, `PUT`·`DELETE` 경로의 검사는 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
-바인딩 설치도 같은 profile 쓰기 잠금 안에서 보관 파일을 읽으므로 그 사이에 값이 바뀌지 않는다.
+연결의 칸 값의 원본은 `connector_connection` 의 암호문 칸이다. 주인의 데이터 key 로 감싸고, 비밀이 아닌 칸 값과 비밀 칸의 앞부분은 지금처럼 `fields` 에도 둔다.
+모양, 실행기가 값을 받는 길, 배포 때 옮기기는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 가 갖는다.
 
-보관 파일은 대시보드 plugin 이 Control Plane KEK 와 다른 key 로 암호화한다([ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md)).
-운영은 「key 필수」 를 켠다. 그때 key 를 쓸 수 없으면 보관 파일 쓰기가 실패해 연결은 위 「등록」 표대로 `PENDING` 으로 남고, 이미 붙은 바인딩의 도구 호출은 그대로 돈다.
-**key 를 잃으면 연결을 다시 등록한다. 이전 이미지로 되돌리면 연결을 해제한 뒤 다시 등록한다.** 평문으로 되돌리는 경로는 두지 않는다.
-로컬(stdio) 플러그인의 바인딩은 칸 값을 profile `.env` 에 복사하지 않는다. 서버 정의는 실행기 정의이고, 실행기가 띄울 때 보관 파일을 풀어 그 프로세스 env 에만 넣는다. 대시보드의 직접 실행, 실행 가드 scope 검사, 스냅샷도 소유 기록의 보관 파일에서 값을 읽는다. 원격 플러그인은 예외로 `.env` 에 쓴다. 정의 모양과 기동 이관, 되돌리기는 [보관 파일 암호화 설계](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「PR2: 실행기와 사본 제거(REQ6, REQ7, REQ8)」 가 갖는다.
-보관 파일 값을 바꾼 뒤 다시 설치하면 정의의 보관 파일 리비전이 달라져 `restart_required` 로 답한다. 같은 값으로 다시 등록하면 보관 파일을 다시 쓰지 않아 재시작 대기가 되지 않는다.
+- **로컬 플러그인**: 바인딩 설치에 값 대신 값 받기 주소(`bind.values_url`)를 보내 값 없는 중계 정의로 붙인다. 실행기는 도구 호출의 일회용 값 표식으로 `POST /internal/connector-values` 에서 값을 받는다. 값을 바꿔도 정의가 그대로라 재설치와 재시작 대기가 없다
+- **원격 플러그인**: 설치 본문에 값(`bind.values`)을 넣고 대시보드가 `.env` 사본을 쓴다. Control Plane 중계로 바꿀 때까지의 예외다
+- **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다
+- **옛 대시보드**: 카탈로그가 `transport` 를 내지 않으면 원격 여부를 몰라 암호문 없이 지금처럼 보관 파일에만 쓰고 `bind.vault` 로 설치하며, 옮기기를 건너뛴다
+
+보관 파일은 배포 뒤 옮기기가 지울 때까지 남는 옛 원본이다. 경로와 형식, `PUT`, `DELETE` 경로의 검사는 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "플러그인" 이, 암호화는 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md) 가 갖는다.
+옮기기 전에 다시 등록한 연결은 값이 바로 암호문 칸에서 나가고, 남은 보관 파일과 사본은 다음 옮기기 주기가 지운다.
+옮기기가 값을 옮기지 못한 연결은 `PENDING` 과 "다시 연결 필요"(`auth.reconnectRequired`)로 두고 파일은 남긴다. 화면은 직접 입력 연결에도 "값을 다시 넣어 연결해 주세요" 를 보이고, 다시 등록하거나 다음 주기에 옮겨지면 표시가 지워진다.
+**이전 이미지로 되돌리면 옮긴 연결은 다시 등록한다.** 평문으로 되돌리는 경로는 두지 않는다.
 
 ## MCP SDK 계약
 
@@ -633,7 +636,10 @@ Control Plane DB 에는 비밀이 아닌 칸 값과 비밀 칸의 앞부분만 �
 
 ## 커리어 플러그인 이전 설계
 
-커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 범용 플러그인과 같은 `connectors/` 아래의 서비스 전용 모듈 `connectors/career/`에 둔다. `plugin/`은 설치 단위이고 `scripts/`는 로컬 실행기와 사용량 수집기의 소스를 갖는다. 현재 이 모듈에는 MCP 서버와 도구(GitHub 프로필, 원티드 이력서, 「내 브라우저」 중계), 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/plugin/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `scripts/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `config/`, 공개 질문 은행은 `public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/scripts/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다. `scripts/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다.
+커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 범용 플러그인과 같은 `connectors/` 아래의 서비스 전용 모듈 `connectors/career/`에 둔다. `plugin/`은 설치 단위이고 `scripts/`는 로컬 실행기와 사용량 수집기의 소스를 갖는다. 현재 이 모듈에는 MCP 서버와 도구(GitHub 프로필, 원티드 이력서, "내 브라우저" 중계), 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/plugin/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `scripts/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `config/`, 공개 질문 은행은 `public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/scripts/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다.
+측정값은 캐시 읽기를 포함한 처리 토큰과 에이전트 시간(세션마다 기록 간격 5분 이하 구간을 각각 더한 값), 실제로 일한 시각(같은 구간을 겹치지 않게 합친 값)이다. 계산 방법은 `agent_usage.py` 의 머리말이 갖는다.
+`profile_bundle.ts` 가 그 파일로 Tokens 배지, Agent hours 배지, 설명 줄, 월별 차트를 한 묶음(JSON)으로 만들고, 사용자가 묶음을 대화에 붙여 넣으면 비서가 `update_github_profile` 의 선택 인자 `chart` 로 README 와 `agent-usage.svg` 를 한 커밋에 올린다. 비서가 노트북 파일을 읽는 경로는 두지 않는다. 재지 못한 달은 지어내지 않고 "기록 없음" 으로 그린다.
+수집기는 달이 끝난 뒤 처음 돌 때 그 달 전체를 재므로, Claude Code 의 `cleanupPeriodDays` 가 짧으면 측정 전에 기록이 지워진다(2026-10 기록이 이렇게 빠졌다). `manage_launchd.ts status` 가 90일보다 짧은 값을 알린다. `scripts/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다.
 
 설치본은 `plugin/` 의 추적 파일과 빌드한 `dist/` 다. 기존 ID `fos-career`, 버전 `0.14.1`, MCP 서버, 에이전트 스킬, 로컬 실행기 번들 `dist/career-local.js` 가 들어 있다. 기존 `connector.json`은 같은 내용의 `assistant.json`으로 옮겼고, MCP 서버가 도구 설명을 이 파일에서 읽는다. `plugin/scripts/build.ts` 가 Bun과 패키지 전용 잠금 파일로 두 실행 파일을 빌드한다. 로컬 실행기 번들은 `scripts/` 패키지의 의존성으로 만들므로 그 패키지를 먼저 설치한다. CI는 변경 경로에 맞춰 두 패키지의 테스트와 타입 검사를 실행한다. MCP 실행 파일만으로 서버가 뜨는지, 로컬 실행기 번들이 저장소 밖에서 도는지, 스킬이 적은 실행기 명령이 번들 사용법에 있는지는 플러그인 테스트가 확인한다.
 

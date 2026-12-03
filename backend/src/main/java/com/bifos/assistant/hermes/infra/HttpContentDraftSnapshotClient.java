@@ -1,6 +1,7 @@
 package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.port.ContentDraftJobNotFound;
+import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.util.Sha256;
 
@@ -15,6 +16,7 @@ import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +24,7 @@ import java.util.concurrent.ExecutionException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.core.StreamReadFeature;
 
 /**
@@ -41,6 +44,8 @@ public class HttpContentDraftSnapshotClient {
     private static final Duration START_LIMIT = Duration.ofSeconds(60);
     private final HermesProperties properties;
     private final Duration responseLimit;
+    /** 본문에 넣을 연결 값을 찾는다. 없으면 값 없이 보낸다. */
+    private final ObjectProvider<ConnectorRequestValuesSource> requestValues;
     /**
      * HTTP/1.1 로 고정한다. 기본값(HTTP/2)은 평문 주소에 h2c upgrade 를 붙이고, 대시보드의 uvicorn(httptools)은 그 POST 의 본문을
      * 버린 채 처리해 plugin 이 빈 본문을 400 으로 거절한다.
@@ -49,19 +54,32 @@ public class HttpContentDraftSnapshotClient {
         .connectTimeout(Duration.ofSeconds(5)).build();
 
 
-    @Autowired
+    /** 연결 값을 넣지 않는 클라이언트다. 응답 읽기만 보는 테스트가 쓴다. */
     public HttpContentDraftSnapshotClient(HermesProperties properties) {
-        this(properties, RESPONSE_LIMIT);
+        this(properties, RESPONSE_LIMIT, null);
+    }
+
+
+    @Autowired
+    public HttpContentDraftSnapshotClient(HermesProperties properties, ObjectProvider<ConnectorRequestValuesSource> requestValues) {
+        this(properties, RESPONSE_LIMIT, requestValues);
     }
 
 
     /** 응답 한도를 실제로 기다리는 검사가 짧은 값을 줄 때만 쓴다. 운영 코드는 {@link #HttpContentDraftSnapshotClient(HermesProperties)} 를 쓴다. */
     public HttpContentDraftSnapshotClient(HermesProperties properties, Duration responseLimit) {
+        this(properties, responseLimit, null);
+    }
+
+
+    private HttpContentDraftSnapshotClient(
+        HermesProperties properties, Duration responseLimit, ObjectProvider<ConnectorRequestValuesSource> requestValues) {
         if (responseLimit == null || !responseLimit.isPositive()) {
             throw new IllegalArgumentException("응답 한도는 양수여야 한다");
         }
         this.properties = properties;
         this.responseLimit = responseLimit;
+        this.requestValues = requestValues;
     }
 
 
@@ -112,7 +130,9 @@ public class HttpContentDraftSnapshotClient {
                 || !Sha256.hex(profile).equals(stamp.profileHash())) {
                 throw jobFailure(operation, connectorId, stage, null, null);
             }
-            var body = JSON.createObjectNode().put("profile", profile).put("operation", operation).set("args", args);
+            ObjectNode body = JSON.createObjectNode().put("profile", profile).put("operation", operation);
+            body.set("args", args);
+            HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
             byte[] raw = JSON.writeValueAsBytes(body);
             if (raw.length > 524288) {
                 throw jobFailure(operation, connectorId, "request-size", null, null);
@@ -193,7 +213,9 @@ public class HttpContentDraftSnapshotClient {
                 throw compileFailure(connectorId, "request-size", null, null);
             }
             var args = JSON.createObjectNode().set("canonicalDraft", canonicalDraft).set("resolvedAssets", resolvedAssets);
-            var body = JSON.createObjectNode().put("profile", profile).put("operation", "compile").set("args", args);
+            ObjectNode body = JSON.createObjectNode().put("profile", profile).put("operation", "compile");
+            body.set("args", args);
+            HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
             byte[] raw = JSON.writeValueAsBytes(body);
             if (raw.length > 524288) {
                 throw compileFailure(connectorId, "request-size", null, null);

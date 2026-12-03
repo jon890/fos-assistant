@@ -1,0 +1,692 @@
+package com.bifos.assistant.browser.login.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.BrowserAgentTabs;
+import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserUsage;
+import com.bifos.assistant.browser.application.FakeCdp;
+import com.bifos.assistant.browser.application.dto.RunningBrowser;
+import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 카드에서 고른 간편 로그인 단추를 누르고 계정 로그인 탭을 따라가는지 가짜 CDP 로 본다(docs/features/browser/in-chat-login/design.md 의 「PR7 고른 단추와
+ * 새 탭, 팝업」, 스펙 REQ20, DECISION58). 가짜 CDP 는 {@code Target.targetCreated}, {@code Target.targetDestroyed}, {@code Network.requestWillBeSent}
+ * 를 낸다. 실제 Chromium 이 이 사건을 그렇게 내는지는 {@code web/test/browser/provider-targets.spec.ts} 가 본다.
+ */
+@DisplayName("간편 로그인 고르기와 따라가기")
+class ProviderLoginsTest {
+
+    private static final Long OWNER = 7L;
+    private static final UUID KEY = UUID.fromString("0190f5b4-0000-7000-8000-0000000000aa");
+    private static final URI CDP = URI.create("http://192.0.2.10:9999");
+    private static final String SITE_LOGIN = "https://www.shop.example.com/login";
+    private static final String SITE_HOME = "https://www.shop.example.com/";
+    private static final String ACCOUNT_LOGIN = "https://accounts.momo-id.net/login";
+    private static final String LOGIN_TAB = "NEW1";
+    private static final String POPUP = "POP1";
+    private static final String LABEL = "모모로 로그인";
+    private static final String USER = "fos-test-user";
+    private static final String SECRET = "fos-test-secret-Mo3";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final FakeCdp cdp = new FakeCdp();
+    private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final SavedLogins saved = mock(SavedLogins.class);
+    private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
+    private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
+    /** 원격 화면의 제출 감지가 받은 값을 넘길 곳이다. */
+    private volatile Consumer<LoginValues> captured;
+    private final Map<String, Page> pages = new ConcurrentHashMap<>();
+    private final AtomicInteger origins = new AtomicInteger(1000);
+    private final List<String> typed = new ArrayList<>();
+    private final List<String> savedSites = new ArrayList<>();
+    /** 간편 로그인 단추를 누르면 도는 화면 변화다. */
+    private volatile Runnable onProviderPress = () -> {
+    };
+    /** 로그인 칸 양식을 제출하면 도는 화면 변화다. */
+    private volatile Runnable onFormSubmit = () -> {
+    };
+    private volatile String lastOp = "";
+    private ProviderSteps steps;
+    private ProviderLogins providers;
+    private BrowserLogins logins;
+    private LoginApprovals approvals;
+
+
+    /** 탭 하나의 화면이다. 칸 종류와 간편 로그인 단추 글이다. */
+    private static final class Page {
+        final String url;
+        final double origin;
+        final List<String> kinds;
+        final List<String> providers;
+        int focused = -1;
+
+
+        Page(String url, double origin, List<String> kinds, List<String> providers) {
+            this.url = url;
+            this.origin = origin;
+            this.kinds = List.copyOf(kinds);
+            this.providers = List.copyOf(providers);
+        }
+    }
+
+
+    private Page page(String url, List<String> kinds, List<String> providerLabels) {
+        return new Page(url, origins.incrementAndGet(), kinds, providerLabels);
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        BrowserTabControl tabs = mock(BrowserTabControl.class);
+        UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-03T00:00:00Z"));
+        ReflectionTestUtils.setField(browser, "id", 11L);
+        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(sites.loginForUser(anyLong())).thenReturn(url -> false);
+        when(sites.forUser(anyLong())).thenReturn(url -> false);
+        BrowserHumanHold humans = mock(BrowserHumanHold.class);
+        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage(),
+            new BrowserAgentTabs(cdp, Clock.systemUTC()));
+        driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
+        BrowserLoginScreen screen = new BrowserLoginScreen(driver, humans, loginHold);
+        SavedLoginFill fill = new SavedLoginFill(saved, driver, sites);
+        steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, screen, fill);
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
+        LoginCards cards = new LoginCards(driver, screen, saved, sites);
+        logins = new BrowserLogins(driver, screen, watcher, saved, cards, steps, Clock.systemUTC());
+        when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
+            captured = call.getArgument(2);
+            return (Runnable)() -> {
+            };
+        });
+        providers = new ProviderLogins(logins, driver, steps, cards, Clock.systemUTC());
+        approvals = new LoginApprovals(logins, screen, driver, fill, steps, cards, Clock.systemUTC());
+        when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenAnswer(call -> {
+            savedSites.add(call.getArgument(1) + "@" + call.getArgument(2));
+            ((LoginCredentials)call.getArgument(3)).wipe();
+            return SaveOutcome.SAVED;
+        });
+        cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
+        cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
+        cdp.pages.add(new CdpTarget("STUCK", "", SITE_LOGIN));
+        pages.put("STUCK", page(SITE_LOGIN, List.of("username", "password"), List.of(LABEL, "Continue with Zeta")));
+        cdp.onSend = this::answer;
+    }
+
+
+    /** 보낸 명령마다 화면을 바꾸고 판정 식의 답을 정한다. */
+    private void answer() {
+        FakeCdp.Sent last = cdp.sent.getLast();
+        Page now = pages.get(last.targetId());
+        switch (last.method()) {
+            case "Page.navigate" -> {
+                Page from = now == null || now.url.startsWith("about:") ? pages.get("STUCK") : now;
+                pages.put(last.targetId(), new Page(String.valueOf(last.params().get("url")), origins.incrementAndGet(), from.kinds, from.providers));
+                replaceTarget(last.targetId(), String.valueOf(last.params().get("url")));
+            }
+            case "Input.insertText" -> typed.add(last.targetId() + ":" + last.params().get("text"));
+            case "Input.dispatchMouseEvent" -> {
+                if ("mouseReleased".equals(last.params().get("type"))) {
+                    (lastOp.equals("provider") ? onProviderPress : onFormSubmit).run();
+                }
+            }
+            case "Runtime.evaluate" -> cdp.responses.put("Runtime.evaluate", evaluate(now, String.valueOf(last.params().get("expression"))));
+            default -> {
+            }
+        }
+    }
+
+
+    private String evaluate(Page page, String source) {
+        String expression = source.strip();
+        String command = expression.substring(expression.lastIndexOf("})(") + 3, expression.length() - 1);
+        Map<?, ?> parsed = "null".equals(command) ? Map.of() : JSON.readValue(command, HashMap.class);
+        String op = String.valueOf(parsed.get("op"));
+        lastOp = op;
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("top", true);
+        state.put("timeOrigin", page == null ? 1.0 : page.origin);
+        if (op.equals("approval")) {
+            // 계정 사이트의 앱 승인 화면이다. 칸이 없는 화면만 승인 화면으로 답한다
+            boolean approval = page != null && page.kinds.isEmpty() && page.url.contains("momo-id.net");
+            state.put("guide", approval ? List.of("앱에서 승인해 주세요") : List.of());
+            state.put("remaining", approval ? 100 : null);
+            state.put("expired", false);
+            state.put("buttons", List.of());
+            state.put("clickables", 1);
+            state.put("writing", false);
+            state.put("textInput", false);
+            return JSON.writeValueAsString(Map.of("result", Map.of("value", state)));
+        }
+        if (op.equals("providers") || op.equals("provider")) {
+            List<Map<String, Object>> found = new ArrayList<>();
+            for (int i = 0; page != null && i < page.providers.size(); i++) {
+                String label = page.providers.get(i);
+                found.add(Map.of("n", i, "label", label, "name", label.startsWith("Continue with ") ? label.substring(14) : label.split("로 ")[0]));
+            }
+            state.put("providers", found);
+            if (op.equals("provider")) {
+                state.put("ok", page != null && page.providers.contains(String.valueOf(parsed.get("label"))));
+                state.put("x", 10);
+                state.put("y", 20);
+            }
+            return JSON.writeValueAsString(Map.of("result", Map.of("value", state)));
+        }
+        state.put("url", page == null ? "about:blank" : page.url);
+        state.put("newPassword", false);
+        List<Map<String, Object>> fields = new ArrayList<>();
+        for (int i = 0; page != null && i < page.kinds.size(); i++) {
+            fields.add(Map.of("n", i, "kind", page.kinds.get(i), "empty", true, "invalid", false));
+        }
+        state.put("fields", fields);
+        state.put("ok", true);
+        switch (op) {
+            case "focus" -> page.focused = (Integer)parsed.get("n");
+            case "submit" -> {
+                state.put("enter", false);
+                state.put("x", 10);
+                state.put("y", 20);
+            }
+            default -> {
+            }
+        }
+        return JSON.writeValueAsString(Map.of("result", Map.of("value", state)));
+    }
+
+
+    private void replaceTarget(String id, String url) {
+        cdp.pages.replaceAll(target -> target.id().equals(id) ? new CdpTarget(id, "", url) : target);
+    }
+
+
+    /** 로그인 탭이 팝업을 연다. 탭 목록과 브라우저 수준 사건에 함께 나온다. */
+    private void openPopup(String id, Page page) {
+        pages.put(id, page);
+        cdp.pages.add(new CdpTarget(id, "", page.url));
+        cdp.openers.put(id, LOGIN_TAB);
+        cdp.event(FakeCdp.BROWSER, "Target.targetCreated", "{\"targetInfo\":{\"targetId\":\"" + id + "\",\"type\":\"page\",\"openerId\":\"" + LOGIN_TAB + "\"}}");
+    }
+
+
+    /** 팝업이 스스로 닫힌다. */
+    private void closePopup(String id) {
+        cdp.pages.removeIf(target -> target.id().equals(id));
+        pages.remove(id);
+        cdp.event(FakeCdp.BROWSER, "Target.targetDestroyed", "{\"targetId\":\"" + id + "\"}");
+        if (cdp.connected(id)) {
+            cdp.drop(id);
+        }
+    }
+
+
+    /** 로그인 탭이 사이트의 로그인 뒤 화면(새 문서, 로그인 칸 없음)으로 바뀐다. */
+    private void loginTabReturns() {
+        pages.put(LOGIN_TAB, page(SITE_HOME, List.of(), List.of()));
+        replaceTarget(LOGIN_TAB, SITE_HOME);
+    }
+
+
+    private void documentRequest(String tab, String frame, String url) {
+        cdp.event(tab, "Network.requestWillBeSent", "{\"type\":\"Document\",\"frameId\":\"" + frame + "\",\"request\":{\"url\":\"" + url + "\"}}");
+    }
+
+
+    private static LoginValues values(String... pairs) {
+        Map<String, byte[]> map = new HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            map.put(pairs[i], pairs[i + 1].getBytes(StandardCharsets.UTF_8));
+        }
+        return new LoginValues(map);
+    }
+
+
+    private long providerPresses() {
+        return cdp.sent("Runtime.evaluate").stream().filter(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"provider\"")).count();
+    }
+
+
+    @Test
+    @DisplayName("멈춘 탭의 카드는 간편 로그인 선택지를 보이고, 자기 아이디 저장값이 있으면 보이지 않는다")
+    void freshCardOffersProviders() {
+        LoginCardState state = logins.view(OWNER, KEY, "STUCK");
+
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(state.options()).extracting(LoginCardState.Option::name).containsExactly("모모", "Zeta");
+
+        when(saved.ownValues(OWNER, "example.com")).thenReturn(true);
+        assertThat(logins.view(OWNER, KEY, "STUCK").options()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인 단추만 있는 로그인 화면에도 선택지를 보이고, 로그인을 막는 사이트와 그룹이 막은 사이트에서는 단추를 읽지 않는다")
+    void providerOnlyScreenAndBlockedSites() {
+        pages.put("STUCK", page(SITE_LOGIN, List.of(), List.of(LABEL)));
+        LoginCardState state = logins.view(OWNER, KEY, "STUCK");
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.options()).extracting(LoginCardState.Option::label).containsExactly(LABEL);
+
+        when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("shop.example.com"));
+        assertThat(logins.view(OWNER, KEY, "STUCK").options()).isEmpty();
+        when(sites.loginForUser(anyLong())).thenReturn(url -> false);
+        when(sites.forUser(anyLong())).thenReturn(url -> url.contains("shop.example.com"));
+        long reads = cdp.sent("Runtime.evaluate").stream().filter(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"providers\"")).count();
+        assertThat(logins.view(OWNER, KEY, "STUCK").options()).isEmpty();
+        assertThat(cdp.sent("Runtime.evaluate").stream().filter(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"providers\"")).count())
+            .isEqualTo(reads);
+    }
+
+
+    @Test
+    @DisplayName("고른 단추가 연 다른 등록 도메인의 팝업을 계정 로그인 탭으로 따라가고, 카드 값을 그 팝업에 넣어 계정 사이트 줄에 저장한다")
+    void popupBecomesAccountTab() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        LoginCardState state = providers.method(OWNER, KEY, "STUCK", LABEL);
+
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(state.fields()).containsExactly("username", "password");
+        assertThat(state.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "모모"));
+        assertThat(state.tab()).isEqualTo(POPUP);
+        assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB, POPUP);
+        // 넣기 전에 캐시와 서비스 워커를 끄고 팝업을 다시 연다
+        assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals(POPUP)).extracting(FakeCdp.Sent::method)
+            .contains("Network.setBypassServiceWorker", "Page.navigate");
+
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+        LoginCardState done = logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET));
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(cdp.closed).contains(LOGIN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("계정 사이트 저장값은 그 줄의 로그인 호스트일 때만 넣고 계정 줄에 시도와 사용을 남긴다. 막음 기록은 남기지 않는다")
+    void savedAccountValuesFillOnlyTheirHost() {
+        when(saved.available()).thenReturn(true);
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0)));
+        when(saved.open(eq(OWNER), eq("momo-id.net"), any(), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+            SECRET.getBytes(StandardCharsets.UTF_8))));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+
+        LoginCardState state = providers.method(OWNER, KEY, "STUCK", LABEL);
+
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+        verify(saved).markAttempt(OWNER, "momo-id.net");
+        verify(saved).record(OWNER, "momo-id.net", SavedLoginEvent.USED, null);
+        verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
+        verify(saved, never()).record(eq(OWNER), eq("example.com"), any(), any());
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("계정 로그인 호스트가 저장값의 호스트가 아니면 넣지 않고 카드가 칸을 보이며 막음 기록과 시도를 남기지 않는다")
+    void otherHostIsNotFilled() {
+        when(saved.available()).thenReturn(true);
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("login.momo-id.net", 0)));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        LoginCardState state = providers.method(OWNER, KEY, "STUCK", LABEL);
+
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(anyLong(), anyString(), any(), anySet());
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
+    }
+
+
+    @Test
+    @DisplayName("계정 사이트 줄의 시도가 상한이면 넣지 않고 그 줄에 상한 기록만 남긴다")
+    void accountRowRateLimit() {
+        when(saved.available()).thenReturn(true);
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 3)));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        LoginCardState state = providers.method(OWNER, KEY, "STUCK", LABEL);
+
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(typed).isEmpty();
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved).record(OWNER, "momo-id.net", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+    }
+
+
+    @Test
+    @DisplayName("같은 탭이 다른 등록 도메인을 거쳐 곧바로 사이트로 돌아오면 값을 넣지 않고 끝난다")
+    void sameTabThroughAccountDomain() {
+        onProviderPress = () -> {
+            documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
+            loginTabReturns();
+        };
+
+        LoginCardState state = providers.method(OWNER, KEY, "STUCK", LABEL);
+
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(anyLong(), anyString(), any(), anySet());
+        assertThat(cdp.closed).contains(LOGIN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("1초 안에 닫힌 팝업은 계정 단계로 보고 사이트로 돌아온 화면이 그대로면 끝난다")
+    void quicklyClosedPopupEnds() {
+        onProviderPress = () -> {
+            openPopup(POPUP, page("about:blank", List.of(), List.of()));
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+
+        assertThat(providers.method(OWNER, KEY, "STUCK", LABEL).step()).isEqualTo(LoginStep.DONE);
+    }
+
+
+    @Test
+    @DisplayName("끼워진 화면의 다른 도메인 문서 요청과 1초 넘게 살다 닫힌 팝업은 계정 단계로 적지 않는다")
+    void framedRequestAndSlowPopupAreNotAccountSteps() throws InterruptedException {
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(2500));
+        onProviderPress = () -> {
+            documentRequest(LOGIN_TAB, "F2", "https://ads.other-domain.net/frame");
+            openPopup(POPUP, page("about:blank", List.of(), List.of()));
+            loginTabReturns();
+            Thread.ofVirtual().start(() -> {
+                try {
+                    Thread.sleep(1200);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+                closePopup(POPUP);
+            });
+        };
+
+        LoginCardState state = providers.method(OWNER, KEY, "STUCK", LABEL);
+
+        assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("계정 단계 없이 사이트 도메인에 남은 팝업은 간편 로그인이 아니라 그 팝업의 단계를 보인다")
+    void sameSitePopupIsNotProvider() {
+        onProviderPress = () -> openPopup(POPUP, page("https://login.shop.example.com/form", List.of("username", "password"), List.of()));
+
+        LoginCardState state = providers.method(OWNER, KEY, "STUCK", LABEL);
+
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(state.provider()).isNull();
+        assertThat(state.tab()).isEqualTo(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("이미 단추를 누른 진행 기록에 다시 와도 누르지 않고, 같은 글의 단추가 없으면 누르지 않고 선택지를 돌려준다")
+    void pressesOnceAndOnlyExistingLabel() {
+        LoginCardState missing = providers.method(OWNER, KEY, "STUCK", "없는로 로그인");
+        assertThat(missing.options()).extracting(LoginCardState.Option::label).containsExactly(LABEL, "Continue with Zeta");
+        assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
+
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        long pressed = providerPresses();
+        LoginCardState again = providers.method(OWNER, KEY, "STUCK", LABEL);
+
+        assertThat(providerPresses()).isEqualTo(pressed);
+        assertThat(again.provider()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("카드가 닫히면 간편 로그인 팝업도 칸을 비운 뒤 닫고 지킴을 놓는다")
+    void closingCardClosesPopup() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+
+        logins.end(KEY, false);
+
+        assertThat(cdp.closed).contains(POPUP, LOGIN_TAB);
+        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("계정 로그인 탭의 앱 승인 카드에서 다시 요청하면 팝업을 닫고 로그인 화면을 다시 열어 같은 글의 단추를 다시 누르며 시도로 세지 않는다")
+    void retryPressesSameProviderAgain() {
+        when(saved.available()).thenReturn(true);
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("login.momo-id.net", 0)));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        LoginCardState waiting = logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET));
+        assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(logins.view(OWNER, KEY, "STUCK").approval()).isNotNull();
+
+        onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        LoginCardState again = approvals.retry(OWNER, KEY, "STUCK");
+
+        assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(again.tab()).isEqualTo("POP2");
+        assertThat(again.provider()).isNotNull();
+        assertThat(providerPresses()).isEqualTo(2);
+        assertThat(cdp.closed).contains(POPUP);
+        assertThat(loginHold.guarded(OWNER)).containsExactlyInAnyOrder(LOGIN_TAB, "POP2");
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("계정 탭이 같은 계정 사이트의 다른 인증 호스트로 옮겨 가도 카드 읽기는 끝으로 보지 않고 팝업을 닫지 않는다")
+    void accountSubdomainIsNotDone() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        pages.put(POPUP, page("https://auth.momo-id.net/approve", List.of(), List.of()));
+        replaceTarget(POPUP, "https://auth.momo-id.net/approve");
+
+        LoginCardState state = logins.view(OWNER, KEY, "STUCK");
+
+        assertThat(state.step()).isNotEqualTo(LoginStep.DONE);
+        assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
+        assertThat(loginHold.guarded(OWNER)).contains(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("원격 화면으로 계정에 로그인하고 팝업이 스스로 닫히면 「로그인을 마쳤어요」 가 사이트로 돌아온 화면으로 끝을 보고 받은 값을 계정 사이트에 저장한다")
+    void doneAfterPopupClosed() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
+        captured.accept(values("username", USER, "password", SECRET));
+        closePopup(POPUP);
+        loginTabReturns();
+
+        LoginCardState state = logins.done(OWNER, KEY);
+
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("계정 팝업이 아직 승인을 기다리면 「다 했어요」 는 끝내지 않고 받은 값과 팝업을 그대로 둔다")
+    void doneWaitsForProviderEnd() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        logins.screen(OWNER, KEY, "STUCK");
+        captured.accept(values("username", USER, "password", SECRET));
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+
+        assertThatThrownBy(() -> logins.done(OWNER, KEY))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThat(cdp.closed).doesNotContain(POPUP);
+        assertThat(savedSites).isEmpty();
+
+        closePopup(POPUP);
+        loginTabReturns();
+        assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("따라가기가 끝난 뒤 늦게 열린 팝업도 카드가 닫히면 함께 닫는다")
+    void latePopupIsClosed() {
+        onProviderPress = () -> {
+        };
+        assertThat(providers.method(OWNER, KEY, "STUCK", LABEL).step()).isEqualTo(LoginStep.UNKNOWN);
+        cdp.pages.add(new CdpTarget("LATE1", "", ACCOUNT_LOGIN));
+        cdp.openers.put("LATE1", LOGIN_TAB);
+        cdp.pages.add(new CdpTarget("OTHER1", "", ACCOUNT_LOGIN));
+        cdp.openers.put("OTHER1", "STUCK");
+
+        logins.end(KEY, false);
+
+        assertThat(cdp.closed).contains("LATE1", LOGIN_TAB).doesNotContain("OTHER1");
+    }
+
+
+    @Test
+    @DisplayName("같은 사이트 팝업으로 원격 화면 로그인을 마치면 「다 했어요」 는 일반 로그인처럼 끝내고 받은 값을 그 사이트에 저장한다")
+    void sameSitePopupDoneLikeNormalLogin() {
+        onProviderPress = () -> openPopup(POPUP, page("https://login.shop.example.com/form", List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        logins.screen(OWNER, KEY, "STUCK");
+        captured.accept(values("username", USER, "password", SECRET));
+        pages.put(POPUP, page("https://login.shop.example.com/welcome", List.of(), List.of()));
+
+        assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("example.com@login.shop.example.com");
+    }
+
+
+    @Test
+    @DisplayName("늦게 열린 팝업을 닫지 못하면 지킴과 로그인 잠금을 쥔 채 다음 점검에서 다시 닫는다")
+    void latePopupKeepsHoldUntilClosed() {
+        onProviderPress = () -> {
+        };
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        cdp.pages.add(new CdpTarget("LATE1", "", ACCOUNT_LOGIN));
+        cdp.openers.put("LATE1", LOGIN_TAB);
+        cdp.unclosable.add("LATE1");
+
+        logins.end(KEY, false);
+
+        assertThat(cdp.closed).contains(LOGIN_TAB).doesNotContain("LATE1");
+        assertThat(loginHold.guarded(OWNER)).contains("LATE1");
+        assertThat(loginHold.held(OWNER)).isTrue();
+
+        cdp.unclosable.clear();
+        logins.expire();
+
+        assertThat(cdp.closed).contains("LATE1");
+        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("계정 팝업의 화면 전환이 늦어 제출 뒤 판정이 알 수 없음이어도 제출한 진행을 남겨 뒤이은 승인 화면을 승인 카드로 보인다")
+    void slowAccountScreenKeepsSubmittedProgress() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        // 제출 뒤 계정 화면이 새 문서로 바뀌는 중에 머문다
+        onFormSubmit = () -> {
+            pages.put(POPUP, page("about:blank", List.of(), List.of()));
+            replaceTarget(POPUP, "about:blank");
+        };
+
+        LoginCardState submitted = logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET));
+        assertThat(submitted.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(cdp.closed).doesNotContain(POPUP);
+
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        replaceTarget(POPUP, ACCOUNT_LOGIN);
+        LoginCardState waiting = logins.view(OWNER, KEY, "STUCK");
+
+        assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(waiting.approval()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("닫을 때 늦은 팝업을 찾는 연 탭 읽기가 실패하면 잠금을 쥔 채 다음 점검에서 다시 찾아 닫는다")
+    void latePopupLookupFailureKeepsHold() {
+        onProviderPress = () -> {
+        };
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        cdp.pages.add(new CdpTarget("LATE1", "", ACCOUNT_LOGIN));
+        cdp.openers.put("LATE1", LOGIN_TAB);
+        cdp.failOpeners = true;
+
+        logins.end(KEY, false);
+
+        assertThat(cdp.closed).contains(LOGIN_TAB).doesNotContain("LATE1");
+        assertThat(loginHold.held(OWNER)).isTrue();
+
+        cdp.failOpeners = false;
+        logins.expire();
+
+        assertThat(cdp.closed).contains("LATE1");
+        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.guarded(OWNER)).isEmpty();
+    }
+}

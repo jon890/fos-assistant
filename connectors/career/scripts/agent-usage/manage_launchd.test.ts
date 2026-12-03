@@ -201,6 +201,22 @@ describe("manageLaunchd", () => {
     expect(output).toContain("PLIST_MISSING");
   });
 
+  test("status 는 Claude Code 기록 보존 기간이 짧거나 기본값이면 올리라고 알린다", () => {
+    manageLaunchd(["status"], deps);
+    expect(output.some((line) => line.startsWith("CLEANUP_PERIOD_SHORT 30일"))).toBe(true);
+
+    mkdirSync(join(home, ".claude"), { recursive: true });
+    writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ cleanupPeriodDays: 120 }));
+    output.length = 0;
+    manageLaunchd(["status"], deps);
+    expect(output).toContain("CLEANUP_PERIOD_OK 120일");
+
+    writeFileSync(join(home, ".claude", "settings.json"), "{");
+    output.length = 0;
+    manageLaunchd(["status"], deps);
+    expect(output.some((line) => line.startsWith("CLEANUP_PERIOD_UNKNOWN"))).toBe(true);
+  });
+
   test("모르는 명령은 2 다", () => {
     expect(manageLaunchd(["bogus"], deps)).toBe(2);
   });

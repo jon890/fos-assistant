@@ -37,6 +37,7 @@
     },
     "mcp_server": "demo",
     "owner_browser": false,
+    "transport": "stdio",
     "owner_browser_login_url": null,
     "single_binding": false,
     "skills": [

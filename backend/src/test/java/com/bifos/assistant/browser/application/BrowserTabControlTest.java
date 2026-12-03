@@ -129,6 +129,32 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("로그인 잠금이 있는 동안 지키는 로그인 탭이 연 탭(간편 로그인 팝업)은 지킬 탭에 넣기 전에도 목록에 없다")
+    void hidesTabsOpenedByGuardedLoginTab() {
+        ownerCdp.pages.add(new CdpTarget("P1", "", "https://accounts.momo-id.net/login"));
+        ownerCdp.pages.add(new CdpTarget("P2", "", "https://accounts.momo-id.net/consent"));
+        ownerCdp.openers.put("P1", "A1");
+        ownerCdp.openers.put("P2", "P1");
+        BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
+
+        // 잠금 없이 지키기만 하면 연 탭은 그대로 보인다
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2", "P1", "P2");
+
+        BrowserUsageHandle hold = loginHold.hold(OWNER, 11L);
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2");
+        assertThat(control.read(OWNER, "P1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+
+        ownerCdp.failOpeners = true;
+        assertThat(control.list(OWNER).tabs()).isEmpty();
+
+        hold.close();
+        guard.close();
+        ownerCdp.failOpeners = false;
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2", "P1", "P2");
+    }
+
+
+    @Test
     @DisplayName("로그인 카드가 지키는 로그인 탭은 지키는 동안 목록과 읽기에 없고 닫지 않으며, 놓으면 다시 보인다")
     void hidesGuardedLoginTab() {
         BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");

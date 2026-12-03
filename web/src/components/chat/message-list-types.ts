@@ -6,6 +6,7 @@ import type { OutgoingMessage } from "./composer-attachment-utils";
 import type { MemoryCapture } from "@/lib/memory-capture-api";
 import type { MemoryUse } from "@/lib/memory-use-api";
 import type { ReplyTarget } from "@/lib/reply";
+import type { MessagePaging } from "./use-message-pages";
 
 /** 메시지 목록(`MessageList`)이 받는 값이다. */
 export type Props = {
@@ -58,4 +59,8 @@ export type Props = {
   renderTasks?(executionId: number | null | undefined): ReactNode;
   /** 맡긴 일 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
   tasksVersion?: string;
+  /** 나눠 받은 범위와 이어 받기, 받지 않은 줄 열기다(chat-paging 설계) */
+  paging: MessagePaging;
+  /** 그린 뒤 스크롤해 강조할 메시지 번호다 */
+  jumpTarget: number | null;
 };

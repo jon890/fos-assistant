@@ -79,6 +79,8 @@ export function ConversationSessionView({
   skillNames,
   skillDescriptions,
   starters,
+  paging,
+  jumpTarget,
 }: Props) {
   const { replyTo, replyRef, setReplyTo } = useReplyTarget();
   // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
@@ -86,6 +88,8 @@ export function ConversationSessionView({
   const room = currentConversation?.purpose === "ROOM";
   // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69). 대화 줄은 기다리지 않는다.
   const settling = conversationId !== null && messagesLoading;
+  const changeVersion = (slotId: number, index: number) =>
+    setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));
   const todo = useConversationTodo({
     conversationId,
     refreshKey: approvalRefresh,
@@ -100,8 +104,7 @@ export function ConversationSessionView({
     taskRefresh: `${taskPulse}:${sending}:${turns.length}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join(",")}`,
     setDraft,
     liveExecutionId: executionId,
-    onVersionChange: (slotId, index) =>
-      setSelectedVersions((previous) => ({ ...previous, [slotId]: index })),
+    paging,
   });
 
   if (notFound) {
@@ -150,6 +153,8 @@ export function ConversationSessionView({
         {startScreen ? null : (
           <MessageList
             {...todo.messageCards}
+            paging={paging}
+            jumpTarget={jumpTarget}
             turns={turns}
             liveDelegations={liveDelegations}
             liveImages={liveImages}
@@ -185,12 +190,7 @@ export function ConversationSessionView({
             // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
             skillCommandChips={skillCommandsEnabled}
             selectedVersions={selectedVersions}
-            onVersionChange={(slotId, index) =>
-              setSelectedVersions((previous) => ({
-                ...previous,
-                [slotId]: index,
-              }))
-            }
+            onVersionChange={changeVersion}
             onRegenerate={
               readOnly
                 ? undefined
