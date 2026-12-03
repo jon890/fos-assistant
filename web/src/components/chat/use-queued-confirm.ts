@@ -44,7 +44,15 @@ export function useQueuedConfirm({
   const inFlight = useRef(new Map<number, Promise<ConfirmResult>>());
   /** 읽지 못한 글을 잠시 뒤 다시 읽는 예약이다. 사건이 없어도 다시 읽고, 답이 흐르는 동안 줄이 바뀔 때마다 읽지는 않는다 */
   const retries = useRef(new Map<number, number>());
-  useEffect(() => () => retries.current.forEach(clearTimeout), []);
+  /** 화면이 사라졌다. 그 뒤에 끝난 확인 읽기는 결과를 반영하지 않고 다시 읽기도 예약하지 않는다 */
+  const disposed = useRef(false);
+  useEffect(() => {
+    disposed.current = false;
+    return () => {
+      disposed.current = true;
+      retries.current.forEach(clearTimeout);
+    };
+  }, []);
 
   function confirm(pendingId: number): Promise<ConfirmResult> {
     // 사건이 먼저 와 그 행이 이미 화면에 있다. `after` 커서는 그 행 뒤부터 읽어 찾지 못한다.
@@ -59,7 +67,7 @@ export function useQueuedConfirm({
       .then((result) => {
         inFlight.current.delete(pendingId);
         // 대화를 옮긴 뒤 돌아도 그 대화에 없는 번호라 아무것도 바꾸지 않는다.
-        if (result === "unknown") {
+        if (result === "unknown" && !disposed.current) {
           const timer = window.setTimeout(() => {
             retries.current.delete(pendingId);
             void confirm(pendingId);
@@ -89,10 +97,15 @@ export function useQueuedConfirm({
       readMessagePage(conversationId, cursor).catch(() => null);
     const row = await findRowAcrossPages(
       fetchPage,
-      lastSavedId(turnsRef.current),
+      // 다른 확인 읽기가 넣은 행(경계가 있는 행)은 검색 시작점을 앞당기지 않게 뺀다.
+      lastSavedId(turnsRef.current.filter((turn) => !turn.parts?.length)),
       pendingId,
     );
-    if (row === undefined || conversationIdRef.current !== conversationId)
+    if (
+      row === undefined ||
+      disposed.current ||
+      conversationIdRef.current !== conversationId
+    )
       return "unknown";
     if (row === null) {
       pending.updateKnown(

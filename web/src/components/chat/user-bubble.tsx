@@ -107,15 +107,23 @@ export function UserBubbleActions({
 /** 말풍선 아래의 상태 글이다. "읽음", "답이 끝나면 읽어요", "멈춰 뒀어요" 가 이 자리에 온다 */
 export function BubbleStatus({
   testId,
+  floating = false,
   children,
 }: {
   testId: string;
+  /** 자리를 차지하지 않고 줄 아래 틈에 띄운다. 생기고 옮겨 가도 아래 줄이 밀리지 않고, 넓은 화면에서 마우스를 올리면 단추 줄에 자리를 내준다 */
+  floating?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div
       data-testid={testId}
-      className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"
+      className={cn(
+        "flex items-center gap-2 text-xs text-muted-foreground",
+        floating
+          ? "absolute right-0 top-full mt-0.5 md:group-hover:opacity-0 md:group-focus-within:opacity-0"
+          : "mt-1",
+      )}
     >
       {children}
     </div>

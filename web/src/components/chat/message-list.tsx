@@ -270,8 +270,11 @@ export function MessageList({
                         }
                         onReply={reply}
                         onJump={jumpTo}
+                        // 답 없음 줄이 같은 틈을 쓰면 "읽음" 은 띄우지 않는다.
                         readMarker={
-                          marker?.kind === "turn" && marker.id === turn.id
+                          marker?.kind === "turn" &&
+                          marker.id === turn.id &&
+                          !(isLastRegular && hasNoAnswer)
                         }
                         liveImages={
                           pendingAssistant && sending

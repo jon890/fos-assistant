@@ -247,7 +247,9 @@ function MessageBubbleRow({
         {turn.delegatedTo ? <MentionLine line={turn.delegatedTo} /> : null}
         {turn.steer ? <SteerStatus steer={turn.steer} /> : null}
         {readMarker ? (
-          <BubbleStatus testId="read-marker">읽음</BubbleStatus>
+          <BubbleStatus testId="read-marker" floating>
+            읽음
+          </BubbleStatus>
         ) : null}
         {canReply && !split ? (
           <UserBubbleActions content={turn.content} onReply={() => pick()} />
