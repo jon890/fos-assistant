@@ -237,7 +237,9 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
     인자와 결과를 로그에 싣지 않는다.
     실행되지 않은 것이 분명한 실패는 `{"ok": false}` 로, 실행됐는지 모르는 실패는 504 로 답한다.
     금융 준비의 `{"ok": false}` 에는 어느 검사에서 멈췄는지 고정 단계 코드(`stage`)와 선언된 오류 코드(`code`)를 싣는다.
-    Control Plane 이 로그에만 남기고 모델에게 가는 글에는 싣지 않는다. 인자, 계좌, 원격 응답은 담지 않는다.
+    준비 도구가 선언된 코드로 거절했고 그 코드가 복구 어휘를 선언했으면 `recovery` 도 싣는다. Control Plane 은 준비 도구의
+    거절(`prepare_tool`)만 코드와 복구 어휘를 모델에게 전하고 나머지 단계는 로그에만 남긴다(ADR-20261013 / financial-order-opening).
+    인자, 계좌, 원격 응답은 담지 않는다.
     도구가 `errors` 표에서 `outcome_unknown` 인 코드로 끝난 것도 실행됐는지 모르는 실패다.
     Control Plane 이 앞의 것은 실패로, 뒤의 것은 결과를 모르는 것으로 읽어 다시 돌리지 않는다.
     """
@@ -245,7 +247,14 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
     global _connector_calls
 
     def failed(word, stage, code="-"):
-        return JSONResponse({"ok": False, "error": word, **({"stage": stage, "code": code} if prepare else {})}, status_code=200)
+        if not prepare:
+            return JSONResponse({"ok": False, "error": word}, status_code=200)
+        answer = {"ok": False, "error": word, "stage": stage, "code": code}
+        # 복구 어휘는 도구 결과가 아니라 manifest 의 선언에서 꺼낸다. 옛 Control Plane 은 이 칸을 읽지 않는다(rule-66).
+        recovery = (manifest["error_contracts"].get(code) or {}).get("recovery") if stage == "prepare_tool" else None
+        if recovery is not None:
+            answer["recovery"] = recovery
+        return JSONResponse(answer, status_code=200)
 
     manifest = _connector_manifest(connector_id) if CONNECTOR_ID_RE.match(connector_id) else None
     if manifest is None:
