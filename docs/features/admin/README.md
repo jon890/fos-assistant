@@ -12,3 +12,4 @@
 | [개발 현황](dev-overview/README.md) | 구현됨 | [스펙](dev-overview/spec.md), [설계](dev-overview/design.md) |
 | [모델과 사용량](model-usage/README.md) | 구현됨 | [스펙](model-usage/spec.md), [설계](model-usage/design.md) |
 | [시나리오 검증](scenario-checks/README.md) | 일부 구현 | [스펙](scenario-checks/spec.md), [설계](scenario-checks/design.md) |
+| [관리자가 화면에서 보고 고치는 공통 지침](shared-instructions/README.md) | 스펙만 | [스펙](shared-instructions/spec.md) |
