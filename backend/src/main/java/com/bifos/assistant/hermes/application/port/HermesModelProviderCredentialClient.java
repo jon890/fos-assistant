@@ -22,4 +22,8 @@ public interface HermesModelProviderCredentialClient {
      * @throws ApiException {@code HERMES_UNAVAILABLE}. 부르지 못했거나 성공으로 답하지 않았을 때
      */
     void deleteCredential(String profile, String provider);
+
+
+    /** 지금 profile 설정으로 입력 모드와 모델 지원이 모두 사진 원본 전달을 허용하는지 본다. */
+    boolean allowsNativeImages(String profile, String provider, String model);
 }

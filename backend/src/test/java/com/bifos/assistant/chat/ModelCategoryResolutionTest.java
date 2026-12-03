@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.modelchoice.application.SharedModelPolicy;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
@@ -27,6 +28,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.hermes.infra.ProfileModelDefaultsClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -83,7 +85,7 @@ class ModelCategoryResolutionTest {
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
         when(visibility.hiddenFor(any())).thenReturn(HiddenModels.none());
         service = new ModelTierService(
-            store, users, options, visibility, mock(GroupModelCatalogService.class), availability, choices, Clock.systemUTC(), pins);
+            store, users, options, visibility, mock(GroupModelCatalogService.class), availability, choices, Clock.systemUTC(), new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class)), pins);
         when(options.optionsForAgent(any(), any())).thenReturn(SHARED_OPTIONS);
         when(availability.declaration(PERSONAL)).thenReturn(Optional.of(declaration()));
         when(users.findById(1L)).thenReturn(Optional.empty());

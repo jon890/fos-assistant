@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat;
 
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
+import com.bifos.assistant.chat.modelchoice.application.SharedModelPolicy;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +28,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.hermes.infra.ProfileModelDefaultsClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -969,7 +971,7 @@ class ModelTierServiceTest {
         GroupModelCatalogService catalog) {
         ModelCategoryAvailability availability = mock(ModelCategoryAvailability.class);
         return new ModelTierService(
-            store, users, options, visibility, catalog, availability, new ModelCategoryChoices(availability), Clock.systemUTC(), new EvaluationModelPins());
+            store, users, options, visibility, catalog, availability, new ModelCategoryChoices(availability), Clock.systemUTC(), new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class)), new EvaluationModelPins());
     }
 
 

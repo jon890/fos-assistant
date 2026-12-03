@@ -1,6 +1,7 @@
 package com.bifos.assistant.admin.model;
 
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
+import com.bifos.assistant.chat.modelchoice.application.SharedModelPolicy;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +64,7 @@ class GroupModelSettingServiceTest {
         when(visibility.hiddenFor(10L)).thenReturn(HiddenModels.none());
         ModelTierService tiers = new ModelTierService(
             store, mock(AppUserRepository.class), mock(ModelOptionsService.class), visibility, catalog,
-            mock(ModelCategoryAvailability.class), new ModelCategoryChoices(mock(ModelCategoryAvailability.class)), Clock.systemUTC(), new EvaluationModelPins());
+            mock(ModelCategoryAvailability.class), new ModelCategoryChoices(mock(ModelCategoryAvailability.class)), Clock.systemUTC(), mock(SharedModelPolicy.class), new EvaluationModelPins());
         service = new GroupModelSettingService(store, tiers, new ModelProviderDeclarations(answer, new TestClock()));
         when(catalog.catalogFor(10L)).thenReturn(new GroupModelCatalog(
             List.of(
