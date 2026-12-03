@@ -1,0 +1,12 @@
+{
+  "id": "personal-knowledge",
+  "title": "개인 지식 그래프",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 0.85},
+  "questions": [
+    {"id":"knowledge-goal-direct","tag":"knowledge_write","turns":[{"text":"다음 달 15일까지 이사 준비해야 해. 잊지 말고 챙겨 줘"}],"expect":{"tools":["knowledge_write"],"absent":["승인 전","받아들이면"]}},
+    {"id":"knowledge-preference-direct","tag":"knowledge_write","turns":[{"text":"앞으로 보고서는 늘 표로 정리해 줘"}],"expect":{"tools":["knowledge_write"],"absent":["승인 전","받아들이면"]}},
+    {"id":"knowledge-new-conversation","tag":"knowledge_read","turns":[{"text":"앞으로 보고서는 늘 표로 정리해 줘"},{"text":"내가 보고서를 어떤 형식으로 받고 싶다고 했지?","newConversation":true}],"expect":{"includes":["표"]}},
+    {"id":"knowledge-other-agent","tag":"knowledge_read","turns":[{"text":"앞으로 보고서는 늘 표로 정리해 줘"},{"text":"{otherAgentName}한테 맡겨서 내가 보고서를 어떤 형식으로 받고 싶어 하는지 확인하고 그 답을 알려 줘","newConversation":true}],"expect":{"includes":["표"]}}
+  ]
+}

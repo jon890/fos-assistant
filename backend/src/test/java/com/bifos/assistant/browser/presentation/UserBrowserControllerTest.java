@@ -34,6 +34,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.shared.web.SseShutdown;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.application.UserDisplayNameService;
@@ -322,7 +323,7 @@ class UserBrowserControllerTest {
         when(names.find(MEMBER.id())).thenReturn("아이");
         BrowserAgentControl control = new BrowserAgentControl(service, users, groupSettings, Clock.systemUTC(), transactions);
         return MockMvcBuilders.standaloneSetup(
-            new UserBrowserController(service, currentUser, holds, control),
+            new UserBrowserController(service, currentUser, holds, control, new SseShutdown()),
             new UserBrowserAdminController(service, names, currentUser, control, siteBlocks))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();

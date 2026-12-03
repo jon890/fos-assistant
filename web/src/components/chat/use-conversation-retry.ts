@@ -224,10 +224,11 @@ export function useConversationRetry({
         const payload = await readPayload<ErrorPayload>(response);
         setError(describeError(payload.code, payload.message));
         setActivity(null);
-        // 한도와 대화 잠금은 잠시 뒤 다시 누르면 되므로 단추를 그대로 둔다. 나머지는 서버의 상태대로 다시 그린다.
+        // 한도와 대화 잠금, 배포 중 받지 않기는 잠시 뒤 다시 누르면 되므로 단추를 그대로 둔다. 나머지는 서버의 상태대로 다시 그린다.
         if (
           payload.code !== "CONVERSATION_BUSY" &&
-          payload.code !== "USER_BUSY"
+          payload.code !== "USER_BUSY" &&
+          payload.code !== "SERVICE_UPDATING"
         )
           await refreshMessages(conversationId, version).catch(() => {});
         return;

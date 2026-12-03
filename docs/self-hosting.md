@@ -52,6 +52,7 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 | `HERMES_DASHBOARD_BASE_URL` | Backend | profile 을 만드는 Hermes 대시보드 주소 |
 | `HERMES_DASHBOARD_TOKEN` | Backend | 그 대시보드가 기계에게 여는 경로에 보낼 토큰 |
 | `CONNECTOR_OPS_TOKEN` | Backend | 운영 정기 작업이 공유 gateway 재시작 조회(`GET /internal/ops/connector-restart`)에 보낼 토큰. 비우면 조회를 늘 거절한다 |
+| `DEPLOY_OPS_TOKEN` | Backend | 운영 배포가 받지 않기 켜기, 조회, 풀기(`/internal/ops/deploy-intake/**`)에 보낼 토큰. 비우면 늘 거절한다. 뜻은 [무중단 배포 설계](features/platform/zero-downtime-deploy/design.md) 가 갖는다 |
 | `HERMES_SHARED_LISTENER_BASE_URL` | Backend | profile 접두를 붙여 부르는 공유 listener 주소 |
 | `ASSISTANT_PRICING_CATALOG` | Backend | models.dev 가격표 파일. Control Plane 이 하루 한 번 받아 바꾸므로 그 디렉터리를 쓸 수 있게 붙인다. 비우면 받지 않고 비용을 비워 둔다 |
 | `ASSISTANT_PRICING_SYNC_CRON` | Backend | 가격표를 받을 때가 됐는지 보는 주기. 기본은 한 시간마다다. `-` 면 기동할 때의 받기까지 끈다 |
@@ -68,4 +69,4 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 AI credential 은 이 저장소와 데이터베이스 어디에도 두지 않고 Hermes 쪽에 둔다.
 provider API key 는 profile `.env` 에 둔다. OAuth 로그인은 profile 에 자기 `auth.json` 이 없으면 Hermes 루트의 로그인을 여러 profile 이 함께 쓴다.
 그래서 profile 을 나눠도 대화와 Memory 는 갈리지만 AI 계정과 과금은 함께 쓸 수 있다.
-무엇이 갈리고 무엇을 함께 쓰는지는 [`hermes/README.md`](../hermes/docs/hermes-contract.md) 의 OAuth credential 절이 갖는다.
+무엇이 갈리고 무엇을 함께 쓰는지는 [Hermes 의 OAuth credential](../hermes/docs/contract/extension-points.md#oauth-credential-은-여기서-빠진다) 의 OAuth credential 절이 갖는다.

@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import static com.bifos.assistant.connector.approval.application.ConnectorFinancialProducer.require;
 
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -104,6 +105,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final ConnectorWorkLogs workLogs;
 
 
     @Override
@@ -367,6 +369,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
                 .filter(action -> action.status() == ActionStatus.WAITING)
                 .map(action -> {
                     ConnectorCheckoutOutcome.endWaiting(action, bodies, now);
+                    workLogs.settleApproved(action);
                     settled(action, now, delivered);
                     return true;
                 })

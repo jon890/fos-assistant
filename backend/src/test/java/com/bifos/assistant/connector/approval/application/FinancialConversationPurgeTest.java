@@ -46,6 +46,29 @@ class FinancialConversationPurgeTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("대화를 정리한 뒤 승인한 카드가 남긴 작업 기록의 원문도 다음 정리가 지우고 줄은 남긴다")
+    void erasesWorkLogRawOfCardApprovedAfterPurge() {
+        var pending = request();
+        var origin = action(pending);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", origin.originExecutionId());
+        chat.delete(user, origin.conversationId());
+        purger.purgeDue(now);
+        assertThat(action(pending).status()).as("열린 승인 줄은 대화 정리가 남긴다").isEqualTo(ActionStatus.PENDING);
+
+        assertThat(publicApproval.approve(user, pending.actionId(), null, false).status()).isEqualTo(ActionStatus.SUCCEEDED);
+        String key = "connector-card:" + pending.actionId();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM work_log WHERE source_key = ? AND raw_sealed IS NOT NULL", Long.class, key))
+            .isOne();
+
+        purger.purgeDue(now);
+        var row = jdbc.queryForMap("SELECT raw_sealed, raw_erased_at, result FROM work_log WHERE source_key = ?", key);
+        assertThat(row.get("raw_sealed")).isNull();
+        assertThat(row.get("raw_erased_at")).isNotNull();
+        assertThat(row.get("result")).isEqualTo("DONE");
+    }
+
+
+    @Test
     @DisplayName("당일 성공 구매의 본문은 하루 상한 계산에 쓰이지 않아 대화 purge 때 지운다")
     void erasesSucceededPurchaseBodyOnConversationPurge() {
         var pending = request();
