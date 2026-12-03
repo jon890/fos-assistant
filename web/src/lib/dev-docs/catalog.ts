@@ -51,6 +51,17 @@ const DECISION_INDEXES = [
   { label: "backend", path: "backend/docs/adr/INDEX.md" },
   { label: "web", path: "web/docs/adr/INDEX.md" },
   { label: "hermes", path: "hermes/docs/adr/INDEX.md" },
+  // 플러그인 하나에만 속한 결정이다. 둘 곳은 docs/adr/INDEX.md 의 「둘 곳」 이 갖는다.
+  { label: "career 플러그인", path: "connectors/career/docs/adr/INDEX.md" },
+  { label: "gmail 플러그인", path: "connectors/gmail/docs/adr/INDEX.md" },
+  {
+    label: "naver-blog 플러그인",
+    path: "connectors/naver-blog/docs/adr/INDEX.md",
+  },
+  {
+    label: "tossinvest 플러그인",
+    path: "connectors/tossinvest/docs/adr/INDEX.md",
+  },
 ];
 
 /**
