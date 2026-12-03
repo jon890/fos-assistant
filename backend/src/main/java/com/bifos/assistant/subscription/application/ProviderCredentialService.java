@@ -31,7 +31,8 @@ import org.springframework.stereotype.Service;
  * <p>토큰은 주인의 데이터 key 로 감싸 {@code app_user.provider_credentials} 에 둔다. 감쌀 수 없으면 저장하지 않는다. 원문은 로그와 응답,
  * 오류 메시지에 남기지 않는다. 서비스 이름과 안내 문구는 provider 선언에서 오고 이 클래스는 선언 id 로만 움직인다.
  *
- * <p>profile 에 쓰는 반영은 아직 없다. 그래서 지우기는 「지우는 중」 을 거치지 않고 항목을 바로 지운다.
+ * <p>저장한 뒤에는 그 사용자의 비공개 에이전트 profile 에 바로 쓰고, 지우기는 「지우는 중」 으로 둔 뒤 도는 실행이 없는 틈에 profile 에서
+ * 지운다({@link ProviderCredentialReflector}). 반영이 실패해도 저장은 그대로이고 맞추기 주기가 다시 한다.
  */
 @Slf4j
 @Service
@@ -43,6 +44,7 @@ public class ProviderCredentialService {
     private final ModelSettingStore settings;
     private final OwnedTextCipher cipher;
     private final Clock clock;
+    private final ProviderCredentialReflector reflector;
 
 
     /**
@@ -107,6 +109,7 @@ public class ProviderCredentialService {
             provider, sealed.keyId(), sealed.content(), SecretPrefix.of(token), clock.instant(), UUID.randomUUID().toString());
         store.put(user.id(), credential);
         log.info("개인 구독 토큰을 저장했다 user={} provider={} revision={}", user.id(), provider, credential.revision());
+        reflect(user.id());
         return list(user).stream()
             .filter(row -> row.provider().equals(provider))
             .findFirst()
@@ -114,10 +117,24 @@ public class ProviderCredentialService {
     }
 
 
-    /** 그 토큰을 지운다. 관리자가 범주를 껐어도 지울 수 있다. 없으면 아무것도 하지 않는다. */
+    /**
+     * 그 토큰을 「지우는 중」 으로 두고 암호문을 비운 뒤 profile 사본 지우기를 한 번 시도한다. 도는 실행이 있는 에이전트는 맞추기 주기가 뒤에 지우고,
+     * 모두 지우면 항목이 사라진다. 관리자가 범주를 껐어도 지울 수 있다. 없으면 아무것도 하지 않는다.
+     */
     public void remove(CurrentUser user, String provider) {
-        store.remove(user.id(), provider);
-        log.info("개인 구독 토큰을 지웠다 user={} provider={}", user.id(), provider);
+        store.markRemoving(user.id(), provider);
+        log.info("개인 구독 토큰을 지우는 중으로 두었다 user={} provider={}", user.id(), provider);
+        reflect(user.id());
+    }
+
+
+    /** 커밋한 뒤 트랜잭션 밖에서 반영한다. 실패해도 요청은 성공이고 맞추기 주기가 다시 한다. */
+    private void reflect(Long userId) {
+        try {
+            reflector.reflectOwner(userId);
+        } catch (RuntimeException ex) {
+            log.warn("개인 구독 토큰을 profile 에 바로 반영하지 못했다 user={} kind={}", userId, ex.getClass().getSimpleName());
+        }
     }
 
 

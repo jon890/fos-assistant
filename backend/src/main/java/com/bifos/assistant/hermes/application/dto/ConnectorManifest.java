@@ -4,7 +4,7 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 대시보드 카탈로그가 내는 커넥터 하나의 선언이다(ADR-043).
+ * 대시보드 카탈로그가 내는 커넥터 하나의 선언이다(ADR-20261204 / connector-generic-connection).
  *
  * <p>계약은 {@code docs/features/connectors/connector/README.md} 의 「대시보드 plugin 계약」 이 갖는다.
  *
@@ -32,6 +32,8 @@ import tools.jackson.databind.JsonNode;
  * @param needsShell 에이전트용 스킬 가운데 셸 env 를 요구하는 것이 있다. 참이면 전문 에이전트를 셸과 함께 만든다
  * (ADR-20261201 / specialist-sandbox). 기존 {@code sandbox_required} 와 뜻이 다르다
  * @param transport MCP 서버의 방식({@code stdio} 나 {@code http}). 칸을 내지 않는 옛 대시보드 plugin 이면 null
+ * @param remoteServer 원격 플러그인의 주소와 헤더 틀. Control Plane 중계가 원격 서버에 붙을 때 쓴다(docs/features/platform/user-secret-store/design.md 의
+ * 「PR3 원격 중계」). 로컬 플러그인이거나 칸을 내지 않는 옛 대시보드 plugin 이거나 모양이 틀리면 null
  */
 public record ConnectorManifest(
     String id,
@@ -59,7 +61,8 @@ public record ConnectorManifest(
     Briefing briefing,
     ConnectorUseCase startUseCase,
     boolean needsShell,
-    String transport) {
+    String transport,
+    ConnectorRemote remoteServer) {
 
     /** 브리핑에 줄이나 안내를 주는 선언이다. */
     public record Briefing(String tool, String instruction) {
@@ -88,6 +91,22 @@ public record ConnectorManifest(
     public static final String TRANSPORT_REMOTE = "http";
 
 
+    /** 원격 선언을 모르는 기존 생성자다. {@link #remoteServer()} 는 null 이다. */
+    public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
+        String verifyTool, String mcpServer, int schema,
+        List<ConnectorTool> tools, List<String> skills, ConnectorAppearance appearance, boolean singleBinding,
+        boolean ownerBrowser, String ownerBrowserLoginUrl, JsonNode executionGuard, String executionGuardManifestSha256,
+        ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
+        ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases,
+        List<ConnectorScheduledTask> scheduledTasks, Briefing briefing, ConnectorUseCase startUseCase, boolean needsShell,
+        String transport) {
+        this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
+            appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, transport,
+            null);
+    }
+
+
     /**
      * 방식을 모르는 기존 생성자다. 카탈로그에 {@code transport} 칸을 내기 전의 대시보드와 같다. {@link #transport()} 는 null 이다.
      */
@@ -113,6 +132,16 @@ public record ConnectorManifest(
     /** 원격 MCP 서버의 플러그인인가. 방식을 모르면 거짓이다. */
     public boolean remote() {
         return TRANSPORT_REMOTE.equals(transport);
+    }
+
+
+    /**
+     * Control Plane 중계로 붙는 원격 플러그인인가. 원격이고 칸이 있고 카탈로그가 원격 주소와 헤더 틀을 냈다. 칸 없는 원격 플러그인은 지킬 값이
+     * 없어 중계하지 않는다. 원격 선언이 없거나 모양이 틀린 카탈로그면 중계가 붙을 곳을 몰라 지금처럼 값 사본으로 둔다
+     * (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
+     */
+    public boolean relayed() {
+        return remote() && !fields.isEmpty() && remoteServer != null;
     }
 
 

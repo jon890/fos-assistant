@@ -173,7 +173,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 만료 정리는 대상마다 별도 coordinator 트랜잭션을 연다. [관찰 저장](../../docs/features/chat/attachment/README.md#관찰-저장과-사용자-정정)이 서비스 범위를 갖는다.
 
 `MediaObservationService.record`는 요청 UUID 로 그 요청이 만든 관찰 줄을 찾아 재시도에 답하고, 새 요청이면 새 revision 을 저장한다.
-완료 결과 재사용은 없다. 까닭은 [ADR-20261102 / media-observation-request-merge](adr/ADR-20261102-media-observation-request-merge.md)가 갖는다.
+완료 결과 재사용은 없다. 까닭은 [ADR-20261204 / media-observation-revision](adr/ADR-20261204-media-observation-revision.md)가 갖는다.
 
 ### 에이전트 설정
 
@@ -321,7 +321,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 
 `connector`는 플러그인 카탈로그와 사용자별 연결의 등록, 확인, 해제와 비밀값을 제외한 상태를 소유한다.
 연결을 에이전트에 붙이고 떼는 바인딩(`agent_connector_binding`)과 관리자 반영 완료도 이 패키지가 갖는다. `ConnectorConnectionService` 가 연결을, `ConnectorBindingService` 가 바인딩을 맡는다([ADR-083](../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
-특정 서비스의 이름, 주소, env 이름, 토큰 형식을 코드에 두지 않는다. 모두 대시보드 plugin 이 내는 manifest 에서 온다([ADR-043](adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md)).
+Control Plane 은 서비스별 코드를 갖지 않는다. 연결에 필요한 선언과 원격 서버 주소는 대시보드 카탈로그에서 온다([ADR-20261204 / connector-generic-connection](adr/ADR-20261204-connector-generic-connection.md)).
 OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connector.connection` 의 카탈로그 검사를 재사용한다. Control Plane 은 제공자 이름과 서버 비밀값 줄의 이름 규칙을 안다. 서비스의 로그인·교환·취소 주소는 대시보드가 결정한다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)).
 카탈로그, 도구 호출, 설치, env, MCP probe 는 `hermes`의 `HermesConnectorClient` 가 HTTP로 호출한다.
 `HttpHermesConnectorClient`는 카탈로그 HTTP 요청과 엄격한 JSON 파싱을 맡고, package-private `ConnectorCatalogDecoder`가 각 항목의 선언과 기본값을 읽는다. 보호 선언과 `execution_guard_manifest_sha256`은 같은 `ConnectorManifest`에 그대로 전달하며, 금융 준비와 승인 실행의 판정은 기존 client와 guard에 남는다.
@@ -514,8 +514,9 @@ class UserExecutionLimitBackgroundTest { ... }
 ### Eclipse JDT와 Spotless의 Java 포맷
 
 Java 포맷의 규칙 정본은 `config/spotless/eclipse-formatter.xml`이다.
-Spotless 8.10.3의 공식 `eclipse(version).configFile(...)` 통합을 쓰고 JDT 4.35를 version catalog로 고정한다.
-이 버전의 공식 lockfile은 JDT core와 ecj 3.41.0을 고정하며 Java 21 소스를 처리한다.
+Spotless의 공식 `eclipse(version).configFile(...)` 통합을 쓰고 Spotless와 JDT 버전은 version catalog(`gradle/libs.versions.toml`)가 고정한다.
+그 JDT 버전의 공식 lockfile이 JDT core와 ecj를 고정한다.
+포맷 설정의 compliance(`eclipse-formatter.xml` 의 `org.eclipse.jdt.core.compiler.compliance`)는 컴파일 대상 Java 버전보다 낮다. compliance 보다 새 Java 에만 있는 문법을 쓰려면 JDT 버전과 compliance 를 함께 올린다.
 제품 실행 의존에는 추가하지 않는다. Gradle이 포맷에 필요한 Maven 의존만 받으므로 IDE 설치와 별도 배치·설치 검증 코드가 필요하지 않다.
 
 사용자가 IntelliJ에서 정리한 표본의 규칙 목표를 JDT 설정으로 옮겼다.
@@ -680,7 +681,7 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 | 중간 조각이 디렉터리가 아니거나 심볼릭 링크다 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
 | 없는 경로 | 404 `WORKSPACE_ENTRY_NOT_FOUND` |
 
-중간 조각은 링크를 따라가지 않고 연다. `SecureDirectoryStream` 으로 조각마다 디렉터리 핸들을 열어(`openat` + `O_NOFOLLOW`), 판정한 뒤 다른 것으로 바뀐 경로를 따라가지 않는다. 핸들로 따라오므로 확인과 열기 사이에 중간 조각이 링크로 바뀌어도 열려 있는 핸들이 가리키는 파일은 바뀌지 않아 링크 바꿔치기 경쟁(#359)이 막힌다. 운영 이미지(`eclipse-temurin:21-jre`)와 CI(Linux)가 glibc 라 이 경로를 탄다.
+중간 조각은 링크를 따라가지 않고 연다. `SecureDirectoryStream` 으로 조각마다 디렉터리 핸들을 열어(`openat` + `O_NOFOLLOW`), 판정한 뒤 다른 것으로 바뀐 경로를 따라가지 않는다. 핸들로 따라오므로 확인과 열기 사이에 중간 조각이 링크로 바뀌어도 열려 있는 핸들이 가리키는 파일은 바뀌지 않아 링크 바꿔치기 경쟁(#359)이 막힌다. 운영 이미지(`eclipse-temurin:25-jre`)와 CI(Linux)가 glibc 라 이 경로를 탄다.
 `SecureDirectoryStream` 을 쓸 수 없는 운영체제(musl)에서는 파일 공간을 끈다(fail-closed). 그 경우 모든 경로가 503 `WORKSPACE_UNAVAILABLE` 로 실패해 다른 사용자의 목록이나 본문이 새지 않는다. 개발 기계(macOS)도 `SecureDirectoryStream` 을 주므로 핸들 경로를 탄다.
 하드 링크 수와 읽기 권한은 경로로 다시 본다. 본문은 위 방법으로 연 것만 준다.
 하드 링크 수(`unix:nlink`)를 읽지 못하는 파일 시스템이면 1 로 본다.

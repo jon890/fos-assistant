@@ -1,4 +1,4 @@
-"""dashboard-profile-api 가 `connector.json` 을 읽어 카탈로그로 내는 규칙을 검사한다(ADR-043)."""
+"""dashboard-profile-api 가 `assistant.json` 을 읽어 카탈로그로 내는 규칙을 검사한다(ADR-20261026 / plugin-standard-format)."""
 
 import asyncio
 import base64
@@ -258,8 +258,8 @@ class ConnectorCatalogTest(ConnectorGateCase):
             ("errors retry_key with a recovery on outcome_unknown", "connector.json",
              lambda value: value["errors"].update(DEMO_UNKNOWN={"category": "outcome_unknown",
                                                                 "retry_key": "attemptId", "recovery": "recheck"})),
-            ("errors outcome_unknown object without retry_key", "connector.json",
-             lambda value: value["errors"].update(DEMO_UNKNOWN={"category": "outcome_unknown"})),
+            ("errors upstream declaration must be boolean", "connector.json",
+             lambda value: value["errors"].update(DEMO_UNKNOWN={"category": "outcome_unknown", "upstream": "true"})),
             ("errors retry_key format", "connector.json",
              lambda value: value["errors"].update(DEMO_UNKNOWN={"category": "outcome_unknown",
                                                                 "retry_key": "attempt-id"})),

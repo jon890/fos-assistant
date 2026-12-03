@@ -25,6 +25,8 @@ export type ReplyView = {
 export type ReplyTarget = ReplyView & {
   attachmentId: number | null;
   imagePath: string | null;
+  /** 지난 선택 카드의 답이다. 서버가 바쁘다고 거절하면 대기 줄로 넘긴다(open-ask-cards 설계) */
+  cardAnswer?: boolean;
 };
 
 type PickableMessage = {

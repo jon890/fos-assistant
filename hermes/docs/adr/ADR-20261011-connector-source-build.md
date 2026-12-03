@@ -5,9 +5,9 @@
 - **결정**: Gmail, 네이버 블로그, 토스증권 커넥터의 생성된 JavaScript 실행 파일은 Git 으로 추적하지 않는다. 소스와 lockfile, 빌드 도구 버전을 기준으로 검사와 패키징 때 빌드한다.
 - **맥락**: 생성 파일을 커밋하면 같은 변경이 소스와 실행 파일에 중복되고, 서로 다른 기능을 합칠 때 실행 파일 충돌이 생긴다. 배포할 실행 파일은 검증한 소스에서 만들어야 한다.
 
-### 부분 대체
+### 이전 결정
 
-[ADR-084](../../../connectors/gmail/docs/adr/ADR-084-gmail-typescript-filters.md) 의 실행 파일 커밋 결정과 커밋 파일 대조 검사를 대체한다. 서버 언어와 실행 방식, 자격 증명과 승인 정책은 바꾸지 않는다.
+당시 [ADR-084](../../../connectors/gmail/docs/adr/archive/ADR-084-gmail-typescript-filters.md) 가 정한 실행 파일 커밋과 커밋 파일 대조를 대체했다. Gmail 서버의 현행 구현 결정은 [ADR-20261203 / gmail-mcp-server](../../../connectors/gmail/docs/adr/ADR-20261203-gmail-mcp-server.md) 에 있다.
 
 ### 검사와 배포 계약
 

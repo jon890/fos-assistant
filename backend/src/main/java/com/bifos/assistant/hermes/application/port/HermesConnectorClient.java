@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * 대시보드 plugin 의 커넥터 경로를 부른다.
  *
- * <p>커넥터의 이름과 env 이름과 서버 이름을 갖지 않는다. 모두 호출하는 쪽이 카탈로그에서 꺼내 준다(ADR-043).
+ * <p>커넥터의 이름과 env 이름과 서버 이름을 갖지 않는다. 모두 호출하는 쪽이 카탈로그에서 꺼내 준다(ADR-20261204 / connector-generic-connection).
  * 응답 모양이 틀리거나 호출이 실패하면 원문 없는 {@link IllegalStateException} 을 던진다.
  */
 public interface HermesConnectorClient {
@@ -176,25 +176,39 @@ public interface HermesConnectorClient {
     }
 
     /**
-     * 바인딩 설치에 값의 자리를 알리는 칸이다(docs/features/platform/user-secret-store/design.md 의 「실행기 정의」). 둘 가운데 하나만 있다.
+     * 바인딩 설치에 값의 자리를 알리는 칸이다(docs/features/platform/user-secret-store/design.md 의 「실행기 정의」, 「PR3 원격 중계」). 셋 가운데
+     * 하나만 있다.
      *
      * @param valuesUrl 로컬 플러그인의 값 받기 주소. 대시보드가 값 없는 중계 정의를 쓴다
-     * @param values 원격 플러그인의 칸 값. 대시보드가 {@code .env} 사본을 쓴다(PR3 전까지)
+     * @param values 칸 없는 원격 플러그인의 값(빈 값). 대시보드가 지금처럼 원격 정의를 쓴다
+     * @param relayUrl 칸 있는 원격 플러그인의 Control Plane 중계 주소. 대시보드가 헤더 없는 중계 정의를 쓰고 {@code .env} 사본을 지운다
      */
-    record BindValues(String valuesUrl, Map<String, String> values) {
+    record BindValues(String valuesUrl, Map<String, String> values, String relayUrl) {
 
         public BindValues {
-            if ((valuesUrl == null) == (values == null)) {
-                throw new IllegalArgumentException("exactly one of valuesUrl and values is required");
+            int given = (valuesUrl == null ? 0 : 1) + (values == null ? 0 : 1) + (relayUrl == null ? 0 : 1);
+            if (given != 1) {
+                throw new IllegalArgumentException("exactly one of valuesUrl, values and relayUrl is required");
             }
             values = values == null ? null : Map.copyOf(values);
+        }
+
+
+        public BindValues(String valuesUrl, Map<String, String> values) {
+            this(valuesUrl, values, null);
+        }
+
+
+        /** 칸 있는 원격 플러그인의 중계 주소로 설치한다. */
+        public static BindValues relay(String relayUrl) {
+            return new BindValues(null, null, relayUrl);
         }
 
 
         /** 값을 문자열 표현에 넣지 않는다. */
         @Override
         public String toString() {
-            return valuesUrl != null ? "BindValues[valuesUrl]" : "BindValues[values]";
+            return valuesUrl != null ? "BindValues[valuesUrl]" : relayUrl != null ? "BindValues[relayUrl]" : "BindValues[values]";
         }
     }
 
@@ -283,6 +297,15 @@ public interface HermesConnectorClient {
 
     /** 읽기 전용 금융 준비다. 옛 구현의 미지원은 금융 차단으로 읽는다. */
     default CallResult prepare(String profile, String connectorId, String hermesTool, String argsJson) {
+        return CallResult.failure(ConnectorCallError.UNAVAILABLE);
+    }
+
+
+    /**
+     * 상품 고르기 카드 도구(선언의 {@code execution_guard.offer_tool})를 대시보드 준비 경로로 한 번 부른다. 결과는 카드 원문이다
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」). 옛 구현의 미지원은 카드를 만들지 않는 것으로 읽는다.
+     */
+    default CallResult prepareOffer(String profile, String connectorId, String hermesTool, String argsJson) {
         return CallResult.failure(ConnectorCallError.UNAVAILABLE);
     }
 

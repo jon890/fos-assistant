@@ -59,9 +59,14 @@ def _guard_manifest(manifest, declared):
     if guard is None:
         return manifest
     if (declared["schema"] != 2 or not isinstance(guard, dict)
-            or set(guard) - {"kinds", "navigation"} != {"protocol", "prepare_tool", "scope_fields", "operations"}
+            or set(guard) - {"kinds", "navigation", "offer_tool", "consent_args"} != {"protocol", "prepare_tool", "scope_fields", "operations"}
             or guard["protocol"] != PROTOCOL):
         raise ValueError("지원하지 않는 보호 선언이다")
+    consent = guard.get("consent_args", [])
+    if (not isinstance(consent, list) or len(consent) > 4
+            or any(not isinstance(arg, str) or not IDENTIFIER.fullmatch(arg) for arg in consent)
+            or len(set(consent)) != len(consent)):
+        raise ValueError("consent_args 는 중복 없는 실행 인자 이름이다")
     policies = manifest["tools"]
     prepare = guard["prepare_tool"]
     if not isinstance(prepare, str) or policies.get(prepare, {}).get("risk") != "READ" or policies[prepare]["approval"] != "none":
@@ -79,6 +84,8 @@ def _guard_manifest(manifest, declared):
         raise ValueError("kinds 는 operations 도구의 summary 종류다")
     if "navigation" in guard:
         _guard_navigation(guard["navigation"], _guard_checkout(guard))
+    if "offer_tool" in guard:
+        _guard_offer_tool(guard, policies)
     # 주문서 준비(CHECKOUT) 도구는 PURCHASE/always 로 만들기만, 나머지는 FINANCIAL/always 다. 한 선언에 섞지 않는다(ADR-20261113 / purchase-checkout).
     checkout = _guard_checkout(guard)
     for name, operation in operations.items():
@@ -104,6 +111,19 @@ def _guard_manifest(manifest, declared):
     manifest["execution_guard_manifest_sha256"] = hashlib.sha256(
         json.dumps(declared, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
     return manifest
+
+
+def _guard_offer_tool(guard, policies):
+    """상품 고르기 카드 도구의 선언을 본다(fos-assistant purchase-flow 설계 「PR3 상품 고르기 카드」).
+
+    주문서 준비 선언에만 두고, 사람이 연 대화에서만 도는 READ/none 도구이며 준비 도구와 다른 이름이다.
+    Control Plane 이 준비 경로로 이 도구를 부르고 결과를 카드 줄로 남긴다.
+    """
+    offer = guard["offer_tool"]
+    policy = policies.get(offer, {}) if isinstance(offer, str) else {}
+    if (not _guard_checkout(guard) or offer == guard["prepare_tool"] or offer in guard["operations"]
+            or policy.get("risk") != "READ" or policy.get("approval") != "none" or policy.get("attended_only") is not True):
+        raise ValueError("offer_tool 은 주문서 준비 선언의 사람이 연 대화 전용 READ/none 도구다")
 
 
 def _guard_navigation(navigation, checkout):

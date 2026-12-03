@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
@@ -59,6 +60,7 @@ public class ConnectorBindingInstalls {
     private final ConnectorBindingProperties properties;
     private final BrowserGatewayTokens tokens;
     private final ConnectorSecretStore secrets;
+    private final ConnectorRelayTokens relays;
     private final LiveProperties<BrowserProperties> browser;
     /** 재시작 대기 시각을 결과 트랜잭션 시각으로 적는다. */
     private final Clock clock;
@@ -99,10 +101,11 @@ public class ConnectorBindingInstalls {
 
 
     /**
-     * 값의 자리다. 값이 암호문 칸에 있고 대시보드가 방식을 알려 줬으면 로컬은 값 받기 주소, 원격은 푼 값이다. 아니면 null 이라 보관 파일로
-     * 설치한다(docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
+     * 값의 자리다. 값이 암호문 칸에 있고 대시보드가 방식을 알려 줬으면 로컬은 값 받기 주소, 칸 있는 원격은 Control Plane 중계 주소, 칸 없는 원격은
+     * 푼 값(빈 값)이다. 아니면 null 이라 보관 파일로 설치한다(docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는
+     * 경로」, 「PR3 원격 중계」).
      *
-     * @throws IllegalStateException 값 받기 주소 설정이 비었거나 암호문을 풀지 못했다. 설치하지 않는다
+     * @throws IllegalStateException 값 받기 주소나 중계 주소를 만들 수 없거나 암호문을 풀지 못했다. 설치하지 않는다
      */
     private BindValues bindValues(ConnectorBindingAttempt attempt) {
         if (!attempt.sealed() || attempt.transport() == null) {
@@ -110,6 +113,10 @@ public class ConnectorBindingInstalls {
         }
         if (!ConnectorManifest.TRANSPORT_REMOTE.equals(attempt.transport())) {
             return new BindValues(valuesUrl().orElseThrow(() -> new IllegalStateException("values url is not configured")), null);
+        }
+        if (attempt.relayed()) {
+            return BindValues.relay(relays.relayUrl(attempt.bindingId())
+                .orElseThrow(() -> new IllegalStateException("relay url is not configured")));
         }
         return new BindValues(null, secrets.open(attempt.connectionId(), attempt.ownerId()).orElseThrow(IllegalStateException::new));
     }
@@ -289,7 +296,11 @@ public class ConnectorBindingInstalls {
             boolean scheduled = !restart && !attempt.restartRequired() && installed.reloadPending();
             ResyncOutcome outcome = restart ? ResyncOutcome.RESTART_PENDING
                 : scheduled ? ResyncOutcome.APPLY_SCHEDULED : ResyncOutcome.NOT_INSTALLED;
-            if (!attempt.checkInstallation() || restart || scheduled) {
+            // 값 교체는 바뀐 것이 없다는 답이면 반영을 기다릴 것이 없으니 지금 확인한다. 값 받기 주소나 중계 주소로 붙은 바인딩은 값이 바뀌어도
+            // 정의가 그대로라 대시보드가 바뀐 것 없이 답한다. 여기서 끝내면 반영 예정도 없이 PENDING 으로 남는다
+            // (docs/features/platform/user-secret-store/design.md 의 REQ10). 시작할 때 남은 대기가 있었으면 확인하지 않고 그 대기를 둔다.
+            boolean checkNow = attempt.checkInstallation() || attempt.checkAfterReplace();
+            if (!checkNow || restart || scheduled) {
                 return new ConnectorInstallResult(installed, outcome, null);
             }
             step = STEP_INSTALL_STATE;

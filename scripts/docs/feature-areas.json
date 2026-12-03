@@ -16,11 +16,13 @@
     "dev-overview": "admin",
     "model-usage": "admin",
     "scenario-checks": "admin",
+    "shared-instructions": "admin",
     "agent-skill": "agent",
     "agent-team": "agent",
     "agent-tools": "agent",
     "open-agent-tools": "agent",
     "delegated-work": "agent",
+    "multi-task-card": "agent",
     "execution": "agent",
     "run-trace": "agent",
     "service-concepts": "agent",
@@ -31,6 +33,7 @@
     "in-chat-login": "browser",
     "profile-browser-sync": "browser",
     "user-browser": "browser",
+    "agent-avatar": "chat",
     "agent-found-image": "chat",
     "answer-quality": "chat",
     "app-shell": "chat",
@@ -75,6 +78,7 @@
     "proactive": "proactive",
     "schedule": "proactive",
     "spending-review": "proactive",
-    "user-needs": "proactive"
+    "user-needs": "proactive",
+    "open-ask-cards": "chat"
   }
 }

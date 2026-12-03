@@ -13,6 +13,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalLong;
@@ -120,6 +121,22 @@ public final class ConnectorExecutionSnapshot {
         ConnectorExecutionSnapshot snapshot = validate(modelArgsJson, executionArgsJson, summaryJson, scopeJson, operation);
         require(snapshot.kind().equals(kind));
         return snapshot;
+    }
+
+
+    /** 참으로 보내는 동의는 승인 카드의 경고에 있어야 한다. */
+    public void validateConsents(List<String> declared) {
+        JsonNode notices = object(summaryJson, 8 * 1024).path("display").path("notices");
+        Set<String> shown = new HashSet<>();
+        for (JsonNode notice : notices) {
+            if ("warning".equals(notice.path("tone").stringValue()) && notice.has("consent")) {
+                shown.add(notice.get("consent").stringValue());
+            }
+        }
+        for (String arg : declared) {
+            JsonNode value = execution.path(arg);
+            require(!value.isBoolean() || !value.booleanValue() || shown.contains(arg));
+        }
     }
 
 

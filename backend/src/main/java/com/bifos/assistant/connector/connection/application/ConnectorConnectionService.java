@@ -49,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 커넥터 카탈로그와 사용자별 연결의 등록, 확인, 해제를 맡는다(ADR-043, ADR-083).
+ * 커넥터 카탈로그와 사용자별 연결의 등록, 확인, 해제를 맡는다(ADR-20261204 / connector-generic-connection, ADR-083).
  *
  * <p>연결은 사용자와 커넥터마다 하나이고 에이전트를 만들지 않는다. 칸 값의 원본은 연결 줄의 암호문 칸이고({@link ConnectorSecretStore}),
  * 에이전트에는 {@link ConnectorBindingService} 가 바인딩으로 붙인다. 값을 바꾸거나 해제하면 붙은 바인딩마다 그 profile 을 다시 쓰거나 뗀다.
@@ -78,19 +78,19 @@ public class ConnectorConnectionService {
 
     /**
      * 연결 확인의 앞 트랜잭션이 본 것이다. 확인 도구를 부를지 정한다.
-     * @param vault 확인 도구가 값을 읽을 보관 파일. 값이 보관 파일에 없거나 해제된 연결이면 null
+     * @param vault 확인할 연결의 이름. 값이 암호문 칸에 없거나 해제된 연결이면 null 이고 확인 도구를 부르지 않는다
      * @param oauth 단추 연결이면 확인 도구가 토큰을 받을 본 자리. 붙여 넣은 연결이면 null
-     * @param sealed 값이 암호문 칸에 있다. 참이면 {@code vault} 대신 그 값을 본문에 넣어 확인한다
      */
-    private record Prepared(long connectionId, String vault, Instant revision, VaultAccess oauth, boolean sealed) {
+    private record Prepared(long connectionId, String vault, Instant revision, VaultAccess oauth) {
     }
 
     /**
      * 트랜잭션 밖에서 확인한 결과다.
      * @param failure 확인하지 못한 까닭. 확인했거나 확인할 값이 없었으면 null
      * @param listed 표준 플러그인이 받은 도구 목록. 아니면 null
+     * @param relayTools 칸 있는 원격 플러그인이 받은 마지막 목록. 아니면 null
      */
-    private record CheckResult(boolean verified, ApiException failure, ListedTools listed) {
+    private record CheckResult(boolean verified, ApiException failure, ListedTools listed, String relayTools) {
     }
 
     /** 커밋한 설치 입력과, 커밋한 뒤에 알릴 실패를 담은 연결 확인의 결과다. */
@@ -225,17 +225,13 @@ public class ConnectorConnectionService {
             // 저장할 수 없으면 확인 도구를 부르기 전에 끝낸다. 아무것도 쓰지 않는다(스펙 REQ2).
             secrets.requireAvailable();
             ListedTools listed = verifier.values(user.id(), manifest, accepted);
-            // 방식을 알려 주지 않는 옛 대시보드는 본문의 값을 몰라 보관 파일에만 쓰고 낡은 암호문은 지운다. 올리면 옮기기가 감싼다.
-            boolean vault = !manifest.transportKnown();
+            // 칸 있는 원격 플러그인은 중계가 값 없는 목록 요청을 거절당할 때 답할 마지막 목록을 받는다. 중계도 붙지 못하면 쓸 수 없는 연결이다.
+            String relayTools = verifier.relayTools(manifest, accepted);
             return store(user, manifest, connection -> {
-                if (vault) {
-                    connector.putVault(connection.vault(), manifest.id(), accepted);
-                    secrets.clear(connection);
-                } else {
-                    secrets.seal(connection, accepted);
-                }
+                connection.recordRelayTools(relayTools);
+                secrets.seal(connection, accepted);
                 oauth.forget(connection);
-            }, ConnectorValues.stored(manifest, accepted), listed, vault);
+            }, ConnectorValues.stored(manifest, accepted), listed, false);
         });
     }
 
@@ -356,7 +352,7 @@ public class ConnectorConnectionService {
                 throw new ConnectorOperationFailure();
             }
             CheckResult outcome = prepared.vault() == null || manifest.isEmpty()
-                ? new CheckResult(false, null, null) : verify(user, manifest.get(), prepared);
+                ? new CheckResult(false, null, null, null) : verify(user, manifest.get(), prepared);
             Checked checked = bindingService.start(() -> recordCheck(user, connectorId, manifest, prepared.revision(), outcome));
             if (checked == null) {
                 throw new ConnectorOperationFailure();
@@ -383,10 +379,8 @@ public class ConnectorConnectionService {
                 throw ConnectorErrors.of(error);
             });
         }
-        ConnectorVerified result = prepared.sealed()
-            ? verifier.sealed(user.id(), manifest, prepared.connectionId(), prepared.oauth() != null)
-            : verifier.vault(user.id(), manifest, prepared.vault(), prepared.oauth());
-        return new CheckResult(result.failure() == null, result.failure(), result.listed());
+        ConnectorVerified result = verifier.sealed(user.id(), manifest, prepared.connectionId(), prepared.oauth() != null);
+        return new CheckResult(result.failure() == null, result.failure(), result.listed(), result.relayTools());
     }
 
 
@@ -395,12 +389,12 @@ public class ConnectorConnectionService {
         lock(user.id());
         ConnectorConnection connection = requireConnection(user.id(), connectorId, known);
         if (connection.status() == ConnectionStatus.DISCONNECTED) {
-            return new Prepared(connection.id(), null, connection.updatedAt(), null, false);
+            return new Prepared(connection.id(), null, connection.updatedAt(), null);
         }
-        boolean sealed = connection.valuesInBody();
+        // 암호문이 없으면 확인할 값이 없다. 보관 파일로 확인하던 옛 갈래는 지웠다(설계 「PR3 원격 중계」).
         return new Prepared(
-            connection.id(), sealed || connection.legacyVault() ? connection.vault() : null, connection.updatedAt(),
-            connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null, sealed);
+            connection.id(), connection.valuesInBody() ? connection.vault() : null, connection.updatedAt(),
+            connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null);
     }
 
 
@@ -427,8 +421,8 @@ public class ConnectorConnectionService {
             return new Checked(List.of(), verifyFailure);
         }
         List<ConnectorBinding> bound = bindings.findByConnectionId(connection.id());
-        if (manifest.isPresent() && !connection.valuesStored()) {
-            // 보관 파일에 확인할 값이 없으니 다시 등록해야 쓸 수 있다.
+        if (manifest.isPresent() && !connection.valuesInBody()) {
+            // 암호문 칸에 확인할 값이 없으니 다시 등록해야 쓸 수 있다.
             // 카탈로그에서 빠진 커넥터는 다시 등록할 수도 없어 아래의 PENDING 으로 오류 없이 끝낸다.
             connection.pending(now);
             return new Checked(
@@ -438,6 +432,9 @@ public class ConnectorConnectionService {
         }
         if (verified) {
             connection.ready(now);
+            if (result.relayTools() != null) {
+                connection.recordRelayTools(result.relayTools());
+            }
             if (result.listed() != null) {
                 connection.recordListedTools(result.listed());
                 approvals.revokeUnmarkedGrants(connection, result.listed(), now);

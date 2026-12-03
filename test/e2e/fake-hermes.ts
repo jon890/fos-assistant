@@ -124,6 +124,7 @@ export function startFakeHermes(
           return judgeConnectorCalls(profile, token, sessionId, lines, `connector-direct-${state.directConnectorCalls}`);
         },
         boundConnectorsOf: (profile: string) => [...(state.boundConnectors.get(profile)?.keys() ?? [])],
+        bindValuesUrlOf: (profile: string, plugin: string) => state.boundConnectors.get(profile)?.get(plugin)?.valuesUrl,
         restartHermes: () => restartHermes(),
         resolvedRuns: () => [...state.resolvedRuns],
         holdNextRun: () => {

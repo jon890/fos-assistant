@@ -31,16 +31,6 @@ export type AgentConnectionView = {
   skills: string[];
 };
 export type AgentConnectionsView = { connections: AgentConnectionView[]; blockedReason: string | null };
-export type AdminConnectionView = {
-  connectorId: string;
-  userId: number;
-  displayName: string;
-  agentCode: string;
-  status: string;
-  restartRequired: boolean;
-  restartRequiredSince: string | null;
-  undeclaredTools: number;
-};
 export type AgentRef = { code: string; profile: string };
 export type ToolProbe = { answer: string; conversationId: string };
 
@@ -124,28 +114,6 @@ export async function bind(context: Context, token: string, agentCode: string, c
     200,
     `${agentCode} 에 ${connectorId} 붙이기`,
   ).json<AgentConnectionView>();
-}
-
-/** 관리자가 그 바인딩의 반영 완료를 누른다. 관리자 목록에서 본 재시작 대기 시각을 그대로 보낸다. */
-export async function confirm(context: Context, agentCode: string, connectorId: string): Promise<AgentConnectionView> {
-  const row = expectStatus(
-    await call(context, "/admin/connections", { token: context.tokens.dad }),
-    200,
-    "관리자 연결 목록",
-  ).json<AdminConnectionView[]>().find((item) => item.agentCode === agentCode && item.connectorId === connectorId);
-  if (row === undefined) fail(`관리자 연결 목록에 ${agentCode} 의 ${connectorId} 가 없다`);
-  const confirmed = expectStatus(
-    await call(context, `/admin/agents/${agentCode}/connections/${connectorId}/confirm`, {
-      method: "POST", token: context.tokens.dad, body: { restartRequiredSince: row.restartRequiredSince },
-    }),
-    200,
-    `${agentCode} 의 ${connectorId} 반영 완료`,
-  ).json<AgentConnectionView>();
-  expect(
-    confirmed.bound && confirmed.status === "READY" && !confirmed.restartRequired,
-    `반영 완료 뒤 바인딩이 READY 가 아니다: ${JSON.stringify(confirmed)}`,
-  );
-  return confirmed;
 }
 
 /** 붙이고 Control Plane 이 스스로 확인해 `READY` 가 될 때까지 기다린다. 관리자 반영 완료는 누르지 않는다. */

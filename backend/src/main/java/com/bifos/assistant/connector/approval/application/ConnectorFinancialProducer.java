@@ -49,6 +49,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Clock;
 import java.time.Instant;
@@ -116,11 +117,24 @@ class ConnectorFinancialProducer {
 
     ConnectorPolicyAnswer request(String profileName, String rootSessionId, String sessionId,
         String toolCallId, String hermesTool, String toolName, String argsJson) {
+        return request(ConnectorActionKey.of(profileName, rootSessionId, sessionId, toolCallId).value(),
+            () -> owners.resolve(profileName, rootSessionId, sessionId), profileName, hermesTool, toolName, argsJson);
+    }
+
+
+    /**
+     * 준비를 부른 실행을 Hermes session 대신 {@code origin} 으로 찾는 입구다. 상품 고르기 카드의 판매처 단추가 카드를 띄운 실행으로
+     * 준비를 부른다(docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」). 주인, 바인딩과 연결의 상태, 살펴보기 쓰기
+     * 허용, 금융 보호 확인은 Hermes 호출과 같게 다시 본다.
+     *
+     * @param key 승인 줄의 중복 키. 소문자 16진수 64자
+     */
+    ConnectorPolicyAnswer request(String key, Supplier<AgentExecution> origin, String profileName, String hermesTool, String toolName,
+        String argsJson) {
         require(!TransactionSynchronizationManager.isActualTransactionActive(), FinancialPrepareStage.TRANSACTION);
         // 금융 snapshot은 평문으로 저장하지 않는다. 데이터 key가 꺼져 있으면 준비 HTTP 전에 거절한다.
         require(cipher.enabled(), FinancialPrepareStage.CIPHER);
         at(FinancialPrepareStage.GATE, gate::requireOpen);
-        String key = ConnectorActionKey.of(profileName, rootSessionId, sessionId, toolCallId).value();
         // 금융 줄의 인자 해시도 keyed hash 로 적는다. 판단 피드백의 version 도 이 값을 복사한다.
         String hash = digest.of("args_json", argsJson);
         var recorded = actions.findByDedupeKey(key);
@@ -130,7 +144,7 @@ class ConnectorFinancialProducer {
         }
         var read = new TransactionTemplate(transactionManager);
         read.setReadOnly(true);
-        Context before = read.execute(status -> context(profileName, rootSessionId, sessionId, hermesTool));
+        Context before = read.execute(status -> context(origin, profileName, hermesTool));
         var manifest = manifest(before.connector());
         var contract = at(FinancialPrepareStage.MANIFEST, () -> guard.read(manifest));
         require(manifest.schema() == 2 && before.server().equals(manifest.mcpServer())
@@ -157,28 +171,31 @@ class ConnectorFinancialProducer {
         String summary = JSON.writeValueAsString(result.get("summary"));
         String scopeJson = JSON.writeValueAsString(scope);
         String operation = contract.operations().get(toolName);
-        var snapshot = at(FinancialPrepareStage.SNAPSHOT, () -> ConnectorExecutionSnapshot.validate(
-            argsJson, executionArgs, summary, scopeJson, operation, contract.kind(toolName)));
+        var snapshot = at(FinancialPrepareStage.SNAPSHOT, () -> {
+            var candidate = ConnectorExecutionSnapshot.validate(argsJson, executionArgs, summary, scopeJson, operation, contract.kind(toolName));
+            candidate.validateConsents(contract.consentArgs());
+            return candidate;
+        });
         var tx = new TransactionTemplate(transactionManager);
         ConnectorAction saved = tx.execute(status -> {
             require(users.findByIdForUpdate(before.user()).isPresent(), FinancialPrepareStage.USER);
-            require(before.equals(context(profileName, rootSessionId, sessionId, hermesTool)), FinancialPrepareStage.CONTEXT_CHANGED);
+            require(before.equals(context(origin, profileName, hermesTool)), FinancialPrepareStage.CONTEXT_CHANGED);
             var duplicate = actions.findByDedupeKey(key);
             if (duplicate.isPresent()) {
                 require(duplicate.get().hermesTool().equals(hermesTool) && duplicate.get().argsSha256().equals(hash), FinancialPrepareStage.REPLAY);
                 return duplicate.get();
             }
-            var origin = owners.resolve(profileName, rootSessionId, sessionId);
+            var owner = origin.get();
             // 조회 실패는 막는 줄이 있다는 뜻이 아니다. 같은 의도 차단의 답과 섞이지 않게 단계를 나눈다.
             var blocking = at(FinancialPrepareStage.CONFLICT_CHECK, () -> conflicts.blocking(
                 snapshot.storedRequestKey(digest, before.user(), before.connector(), toolName), null));
             if (blocking.isPresent()) {
-                throw new FinancialPrepareRejected(conflictStage(blocking.get(), origin.conversationId()));
+                throw new FinancialPrepareRejected(conflictStage(blocking.get(), owner.conversationId()));
             }
             at(FinancialPrepareStage.GATE, gate::requireOpen);
             var binding = bindings.findById(before.binding()).orElseThrow(() -> new FinancialPrepareRejected(FinancialPrepareStage.BINDING));
             Instant now = clock.instant();
-            var action = ConnectorAction.decided(binding.connection(), before.agent(), origin, hermesTool, toolName,
+            var action = ConnectorAction.decided(binding.connection(), before.agent(), owner, hermesTool, toolName,
                 new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null,
                     contract.checkout() ? ToolRisk.PURCHASE : ToolRisk.FINANCIAL, ToolApproval.ALWAYS),
                 false, key, hash, now);
@@ -189,7 +206,7 @@ class ConnectorFinancialProducer {
                 JSON.writeValueAsString(contract.scopeFields()), executionArgs, summary, scopeJson, cipher, now, digest);
             require(row.contentKeyId() != null, FinancialPrepareStage.CONTENT_KEY);
             contents.saveAndFlush(row);
-            if (action.conversationId() != null && checkNotifications.allows(origin, now)) {
+            if (action.conversationId() != null && checkNotifications.allows(owner, now)) {
                 String title = ConnectorActionView.titleOf(ConnectorToolPolicies.find(manifest, toolName));
                 conversations.publicIdOf(action.conversationId()).ifPresent(id -> notifications.notify(action.userId(),
                     NotificationKind.APPROVAL_REQUESTED, ConnectorActionSignals.APPROVAL_REQUESTED_TITLE,
@@ -222,8 +239,8 @@ class ConnectorFinancialProducer {
     }
 
 
-    private Context context(String profile, String root, String session, String tool) {
-        var origin = at(FinancialPrepareStage.SESSION, () -> owners.resolve(profile, root, session));
+    private Context context(Supplier<AgentExecution> owner, String profile, String tool) {
+        var origin = at(FinancialPrepareStage.SESSION, owner);
         var matches = bindings.findByAgentId(origin.agentId()).stream()
             .filter(binding -> tool.startsWith(HermesToolName.of(binding.mcpServer(), ""))).toList();
         require(matches.size() == 1, FinancialPrepareStage.BINDING);

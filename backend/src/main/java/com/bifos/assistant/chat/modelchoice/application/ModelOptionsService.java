@@ -160,6 +160,17 @@ public class ModelOptionsService {
 
 
     /**
+     * 그 profile 의 목록 캐시와 다시 읽기 간격을 버리고 바로 다시 읽는다. profile 에 provider 를 새로 설치하는 등 목록이 바뀐 것을 안 쪽이 부른다.
+     * 예외를 내지 않는다. 다시 읽다 실패하면 캐시가 비어 있어 다음 읽기가 Hermes 에 다시 묻는다.
+     */
+    public CatalogRefresh invalidate(Agent agent) {
+        cache.remove(agent.hermesProfile());
+        refreshes.remove(agent.hermesProfile());
+        return refresh(agent);
+    }
+
+
+    /**
      * 숨김을 적용하지 않은 목록을 읽는다. 관리자가 무엇을 숨길지 고르는 화면이 쓴다.
      */
     public ModelOptions unfilteredForAgent(Agent agent) {

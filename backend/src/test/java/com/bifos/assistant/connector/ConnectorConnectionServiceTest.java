@@ -30,6 +30,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorConnectionS
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
 import com.bifos.assistant.connector.connection.config.ConnectorProperties;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
@@ -84,6 +85,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -203,7 +205,7 @@ class ConnectorConnectionServiceTest {
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree(
                 "{\"scopes\":[{\"id\":\"a\",\"name\":\"범위 A\"},{\"id\":\"b\",\"name\":\"범위 B\"}]}")));
-        when(connector.callWithVault(anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"scopes\":[]}")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenReturn(new InstallResult(false, false));
@@ -223,7 +225,7 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
-    @DisplayName("등록은 확인, 잠금, 보관 파일 순서로 반영하고 에이전트를 만들지 않으며 READY 다")
+    @DisplayName("등록은 확인, 잠금, 암호문 순서로 반영하고 에이전트를 만들지 않으며 READY 다")
     void registrationVerifiesThenLocksThenWritesVaultWithoutCreatingAgent() {
         CurrentUser user = user(UserRole.MEMBER, 1L);
 
@@ -232,10 +234,10 @@ class ConnectorConnectionServiceTest {
         InOrder order = inOrder(connector, users);
         order.verify(connector).call(DEMO, "list_scopes", VALUES, null);
         order.verify(users).findByIdForUpdate(user.id());
-        order.verify(connector).putVault(stored(user).vault(), DEMO, VALUES);
+        assertThat(secretStore.open(stored(user))).contains(VALUES);
         assertThat(registered.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(registered.bindings()).isEmpty();
-        assertThat(stored(user).vaultStored()).isTrue();
+        assertThat(stored(user).vaultStored()).isFalse();
         assertThat(agents.count()).isZero();
         verify(connector, never()).putEnv(anyString(), anyString(), anyString());
 
@@ -290,12 +292,12 @@ class ConnectorConnectionServiceTest {
         grants().tool(user.id(), STANDARD, "list_notes", later);
         grants().tool(user.id(), STANDARD, "find_note", later);
         // 서버가 `list_notes` 의 표시를 거두고 `find_note` 를 목록에서 뺐다.
-        when(connector.listToolsWithVault(STANDARD, stored(user, STANDARD).vault()))
+        when(connector.listTools(STANDARD, STANDARD_VALUES))
             .thenReturn(ConnectorToolListing.success(Map.of("list_notes", false, "delete_note", false)));
 
         ConnectionSnapshot checked = service.check(user, STANDARD);
 
-        verify(connector, never()).callWithVault(anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
         assertThat(checked.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(checked.listedTools()).isEqualTo(2);
         assertThat(checked.readOnlyTools()).isZero();
@@ -317,8 +319,8 @@ class ConnectorConnectionServiceTest {
         ConnectionSnapshot secondResult = service.register(second, DEMO, secondValues);
 
         assertThat(stored(first).vault()).isNotEqualTo(stored(second).vault());
-        verify(connector).putVault(stored(first).vault(), DEMO, firstValues);
-        verify(connector).putVault(stored(second).vault(), DEMO, secondValues);
+        assertThat(secretStore.open(stored(first))).contains(firstValues);
+        assertThat(secretStore.open(stored(second))).contains(secondValues);
         assertThat(service.read(second, DEMO).secretPrefixes()).isEqualTo(Map.of("token", "demo"));
         assertThat(firstResult.values()).isEqualTo(secondResult.values()).isEqualTo(Map.of("scope", "a"));
     }
@@ -355,7 +357,7 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot registered = service.register(user, DEMO, replaced);
 
-        verify(connector).putVault(connection.vault(), DEMO, replaced);
+        assertThat(secretStore.open(connection)).contains(replaced);
         verify(connector)
             .bindConnector(ordinary.hermesProfile(), DEMO, connection.vault(), ordinary.sandboxOwner(), null);
         verify(connector).bindConnector(other.hermesProfile(), DEMO, connection.vault(), other.sandboxOwner(), null);
@@ -406,16 +408,20 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
-    @DisplayName("보관 파일을 쓰지 못하면 PENDING 을 커밋하고 연결 실패로 끝나며 응답과 로그에 비밀 값이 없다")
+    @DisplayName("값을 암호문 칸에 쓰지 못하면 PENDING 을 커밋하고 연결 실패로 끝나며 응답과 로그에 비밀 값이 없다")
     void vaultFailureCommitsPendingWithoutLeakingSecret(CapturedOutput output) {
         CurrentUser user = user(UserRole.MEMBER, 1L);
-        doThrow(new IllegalStateException("echo " + TOKEN))
-            .when(connector)
-            .putVault(anyString(), anyString(), anyMap());
-
-        assertThatThrownBy(() -> service.register(user, DEMO, VALUES))
-            .isInstanceOf(ConnectorOperationFailure.class)
-            .satisfies(error -> assertThat(error.toString()).doesNotContain(TOKEN));
+        ConnectorSecretStore broken = Mockito.mock(ConnectorSecretStore.class);
+        doThrow(new IllegalStateException("echo " + TOKEN)).when(broken).seal(any(), anyMap());
+        Object original = ReflectionTestUtils.getField(service, "secrets");
+        ReflectionTestUtils.setField(service, "secrets", broken);
+        try {
+            assertThatThrownBy(() -> service.register(user, DEMO, VALUES))
+                .isInstanceOf(ConnectorOperationFailure.class)
+                .satisfies(error -> assertThat(error.toString()).doesNotContain(TOKEN));
+        } finally {
+            ReflectionTestUtils.setField(service, "secrets", original);
+        }
 
         ConnectorConnection stored = stored(user);
         assertThat(stored.status()).isEqualTo(ConnectionStatus.PENDING);
@@ -727,12 +733,12 @@ class ConnectorConnectionServiceTest {
         assertThat(registered.status()).isEqualTo(ConnectionStatus.READY);
         ConnectorConnection stored = stored(user);
         assertThat(stored.status()).isEqualTo(ConnectionStatus.READY);
-        assertThat(stored.vaultStored()).isTrue();
+        assertThat(stored.vaultStored()).isFalse();
         assertThat(stored.fields().secretPrefixes()).isEqualTo(Map.of("token", "demo"));
         assertThat(connections.count()).isEqualTo(1);
         InOrder order = inOrder(connector);
         order.verify(connector).deleteVault(stored.vault());
-        order.verify(connector).putVault(stored.vault(), DEMO, replaced);
+        assertThat(secretStore.open(stored)).contains(replaced);
     }
 
 
@@ -872,12 +878,12 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
-    @DisplayName("연결 확인은 보관 파일의 값으로 확인 도구를 트랜잭션 밖에서 부르고 READY 다")
+    @DisplayName("연결 확인은 암호문의 값으로 확인 도구를 트랜잭션 밖에서 부르고 READY 다")
     void checkVerifiesWithVaultOutsideTransaction() {
         CurrentUser user = user(UserRole.MEMBER, 1L);
         service.register(user, DEMO, VALUES);
         List<Boolean> transactionActive = new ArrayList<>();
-        when(connector.callWithVault(anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
             .thenAnswer(invocation -> {
                 transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive());
                 return CallResult.success(MAPPER.readTree("{\"scopes\":[]}"));
@@ -886,7 +892,7 @@ class ConnectorConnectionServiceTest {
         ConnectionSnapshot checked = service.check(user, DEMO);
 
         assertThat(transactionActive).containsExactly(false);
-        verify(connector).callWithVault(DEMO, "list_scopes", stored(user).vault(), null);
+        verify(connector).call(DEMO, "list_scopes", VALUES, null, null);
         assertThat(checked.status()).isEqualTo(ConnectionStatus.READY);
     }
 
@@ -897,7 +903,7 @@ class ConnectorConnectionServiceTest {
         CurrentUser user = user(UserRole.MEMBER, 1L);
         service.register(user, DEMO, VALUES);
         readyBinding(agent(user), stored(user), "demo");
-        when(connector.callWithVault(anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
             .thenReturn(CallResult.failure(ConnectorCallError.CREDENTIAL_REJECTED));
 
         assertCode(() -> service.check(user, DEMO), ErrorCode.CONNECTOR_CREDENTIAL_REJECTED);
@@ -909,7 +915,7 @@ class ConnectorConnectionServiceTest {
 
         doThrow(new IllegalStateException())
             .when(connector)
-            .callWithVault(anyString(), anyString(), anyString(), nullable(String.class));
+            .call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
         assertCode(() -> service.check(user, DEMO), ErrorCode.CONNECTOR_UNAVAILABLE);
     }
 
@@ -993,7 +999,7 @@ class ConnectorConnectionServiceTest {
 
         assertCode(() -> service.check(user, DEMO), ErrorCode.CONNECTOR_NOT_CONNECTED);
 
-        verify(connector, never()).callWithVault(anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
         assertThat(stored(user).status()).isEqualTo(ConnectionStatus.PENDING);
         assertThat(stored(user).vaultStored()).isFalse();
 
@@ -1013,7 +1019,7 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot checked = service.check(user, DEMO);
 
-        verify(connector, never()).callWithVault(anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
         verify(connector, never())
             .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
         assertThat(checked.status()).isEqualTo(ConnectionStatus.PENDING);
@@ -1067,7 +1073,7 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot checked = service.check(user, DEMO);
 
-        verify(connector, never()).callWithVault(anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
         verify(connector, never())
             .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
         assertThat(checked.status()).isEqualTo(ConnectionStatus.PENDING);
@@ -1076,8 +1082,8 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
-    @DisplayName("도구를 선언한 커넥터는 probe 가 낸 선언 밖 도구를 세고, 다시 등록하면 0 으로 되돌린다")
-    void countsUndeclaredToolsAndResetsOnReRegistration() {
+    @DisplayName("도구를 선언한 커넥터는 probe 가 낸 선언 밖 도구를 세고, 다시 등록하면 그 자리의 probe 로 다시 센다")
+    void countsUndeclaredToolsAndRecountsOnReRegistration() {
         when(connector.readCatalog()).thenReturn(List.of(POLICY_MANIFEST));
         CurrentUser user = user(UserRole.MEMBER, 1L);
         service.register(user, DEMO, VALUES);
@@ -1089,6 +1095,8 @@ class ConnectorConnectionServiceTest {
 
         assertThat(checked.undeclaredTools()).isEqualTo(1);
         assertThat(checked.bindings()).extracting(BoundAgentSummary::status).containsExactly(BindingStatus.READY);
+        // 바뀐 것 없는 재설치는 그 자리에서 probe 한다. 서버가 선언 밖 도구를 더 내지 않으면 0 으로 돌아간다.
+        when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
         assertThat(service.register(user, DEMO, VALUES).undeclaredTools()).isZero();
     }
 
@@ -1150,7 +1158,7 @@ class ConnectorConnectionServiceTest {
 
         // 등록의 확인 한 번과 받아들인 선택지 조회 한 번이다.
         verify(connector, times(2)).call(DEMO, "list_scopes", VALUES, null);
-        verify(connector, never()).callWithVault(anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
         // 해제는 갱신 잠금 안에서 스스로 트랜잭션을 열어 직접 만든 서비스도 그대로 부른다.
         ConnectionSnapshot disconnected = limited.disconnect(user, DEMO);
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
@@ -1274,7 +1282,7 @@ class ConnectorConnectionServiceTest {
                 new ConnectorProperties(maxConcurrentCalls, callsPerMinute),
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC)),
             approvals,
-            new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class)),
+            new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
             lockingOAuth(),
             secretStore, Clock.systemUTC());
     }

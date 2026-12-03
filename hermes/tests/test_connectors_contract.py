@@ -1,4 +1,4 @@
-"""`connectors/` 아래의 모든 플러그인이 `connectors/README.md` 「공통 검사」 를 지키는지 본다(ADR-064).
+"""`connectors/` 아래의 모든 플러그인이 `connectors/README.md` 「공통 검사」 를 지키는지 본다(ADR-20261203 / general-purpose-plugins).
 
 플러그인 목록을 코드에 적지 않는다. 디렉터리를 찾아 돌므로 플러그인을 더하면 검사 대상이 된다.
 서버는 자식으로 띄우되 `initialize` 와 `tools/list` 만 부른다. 외부 서비스를 부르지 않는다.
@@ -262,7 +262,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     if declared.get("operator_secrets"):
         problems.append("operator_secrets 가 비어 있지 않다")
     # 이 저장소의 플러그인은 운영 값 없이 돈다. 운영 값이 필요한 플러그인은 그 서비스의 저장소에 두고 원격 MCP 로 받는다
-    # (ADR-064, ADR-20261025 를 대체한 ADR-20261026 remote-mcp-plugin).
+    # (ADR-20261203 / general-purpose-plugins, ADR-20261025 를 대체한 ADR-20261026 remote-mcp-plugin).
     if declared.get("operator_env"):
         problems.append("operator_env 가 비어 있지 않다: %r" % declared["operator_env"])
 
@@ -484,7 +484,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
                 self.assertEqual(self.broken_copy(check_copy, source), [])
 
     def test_operator_env_and_secrets_are_reported(self):
-        """이 저장소의 플러그인이 운영 값이나 운영 비밀을 두면 위반이다(ADR-064)."""
+        """이 저장소의 플러그인이 운영 값이나 운영 비밀을 두면 위반이다(ADR-20261203 / general-purpose-plugins)."""
         def add_operator_env(names):
             def change(root):
                 self.edit_declaration(lambda v: v.update(operator_env=names))(root)

@@ -289,7 +289,7 @@ public class ModelTierService {
     }
 
 
-    /** 이 실행이 돌 모델이 그룹이 숨긴 것이면 거절한다. 모델을 싣지 않는 실행은 profile 의 기본 모델로 본다(ADR-054). */
+    /** 숨긴 모델로의 실행을 거절한다. profile 기본값도 검사한다(ADR-20261204 / group-model-visibility). */
     private void requireRunnable(Long groupId, Agent agent, ModelChoice choice) {
         HiddenModels hidden = visibility.hiddenFor(groupId);
         if (hidden.isEmpty()) {

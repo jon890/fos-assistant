@@ -14,6 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
@@ -76,6 +77,16 @@ class TurnDriverTest {
     void returnsDoneWhenSendReturns() {
         assertThat(driver.send(EVALUATION, CONVERSATION, "질문", List.of(), Instant.now().plusSeconds(5))).isEqualTo(TurnOutcome.DONE);
         verify(chat).send(eq(EVALUATION), eq(CONVERSATION), eq("질문"), isNull(), anyList());
+    }
+
+
+    @Test
+    @DisplayName("가리킨 답이 있으면 그 메시지 전체를 집은 답장으로 보낸다")
+    void sendsReplyToEarlierAnswer() {
+        assertThat(driver.send(EVALUATION, CONVERSATION, "마트로 할게", List.of(), 41L, Instant.now().plusSeconds(5)))
+            .isEqualTo(TurnOutcome.DONE);
+        verify(chat).stream(eq(EVALUATION), eq(CONVERSATION), eq("마트로 할게"), isNull(), anyList(), isNull(),
+            eq(new ReplyPick(41L, null, null)), any());
     }
 
 
