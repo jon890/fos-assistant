@@ -16,15 +16,18 @@ public record ConnectorAppearance(
     String icon, String link, String readmeUrl, String linkKind, ConnectorRelease release, String tier) {
 
 
+    /**
+     * 대시보드 plugin 의 {@code LINK_KINDS} 와 같은 목록이다. 그 밖의 값은 {@code service} 로 읽는다.
+     * {@link #NONE} 을 만들 때 생성자가 읽으므로 그보다 먼저 둔다.
+     */
+    private static final Set<String> LINK_KINDS = Set.of("service", "project", "own");
+
     public static final ConnectorAppearance NONE = new ConnectorAppearance(null, null);
 
     private static final String STABLE = "stable";
 
-    /** 대시보드 plugin 의 {@code LINK_KINDS} 와 같은 목록이다. 그 밖의 값은 {@code service} 로 읽는다. */
-    private static final Set<String> LINK_KINDS = Set.of("service", "project", "own");
-
     public ConnectorAppearance {
-        linkKind = LINK_KINDS.contains(linkKind) ? linkKind : "service";
+        linkKind = linkKind != null && LINK_KINDS.contains(linkKind) ? linkKind : "service";
         release = release == null ? ConnectorRelease.NONE : release;
         tier = STABLE.equals(tier) ? STABLE : "experimental";
     }
