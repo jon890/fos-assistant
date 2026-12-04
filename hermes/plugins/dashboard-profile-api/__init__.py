@@ -18,14 +18,12 @@ profile 관리 경로는 등록돼 있지 않다.
 | `PUT /api/env` | 그 profile 의 `.env` 에 정해 둔 key 한 줄을 쓴다 |
 | `DELETE /api/env` | 관리 profile 의 플러그인 칸 key 만 지운다 |
 | `GET /api/connectors/catalog` | 운영 목록에 있고 검증을 통과한 플러그인의 manifest 를 낸다. `schema` 와 도구마다의 위험도와 승인 방식(`tools`)을 함께 낸다 |
-| `POST /api/connectors/<id>/call` | 후보 값이나 보관 파일의 값으로 그 플러그인의 선택지 도구나 확인 도구를 한 번 부른다 |
+| `POST /api/connectors/<id>/call` | Control Plane 이 본문에 넣은 값으로 그 플러그인의 선택지 도구나 확인 도구를 한 번 부른다 |
 | `POST /api/connectors/<id>/execute` | Control Plane 이 승인한 호출을 그 profile 의 값과 받은 인자로 한 번 실행한다 |
 | `POST /api/connectors/<id>/events` | 사건 감지를 선언한 플러그인의 조회 도구를 그 profile 의 값으로 불러 항목마다 식별자, 받은 시각, 라벨만 낸다(ADR-20261105 / event-watch) |
-| `POST /api/connectors/<id>/tools` | 후보 값이나 보관 파일의 값으로 표준 플러그인(`schema: 3`)의 MCP 서버에 붙어 도구 이름과 읽기 표시만 받는다 |
-| `GET PUT /api/connectors` | 플러그인의 상태를 읽거나 profile 에 바인딩을 붙이고 뗀다. 붙이기는 `bind.vault`의 보관 파일 값과 plugin 의 스킬을 그 profile 에 복사한다 |
-| `PUT /api/connector-vault` | 연결의 칸 값을 보관 파일 하나에 쓴다 |
-| `DELETE /api/connector-vault` | 보관 파일 하나와 그 OAuth 파일, 대기 파일을 지운다 |
-| `POST /api/connector-oauth/<경로>` | 단추 연결의 로그인 주소, begin, 코드 교환, commit, discard, 갱신, 취소, 통로 주소 교체를 한다. 경로마다의 계약은 README 의 표가 갖는다 |
+| `POST /api/connectors/<id>/tools` | Control Plane 이 본문에 넣은 값으로 표준 플러그인(`schema: 3`)의 MCP 서버에 붙어 도구 이름과 읽기 표시만 받는다 |
+| `GET PUT /api/connectors` | 플러그인의 상태를 읽거나 profile 에 바인딩을 붙이고 뗀다. 붙이기는 값 없는 실행기 정의나 중계 정의를 쓰고 plugin 의 스킬을 그 profile 에 복사한다 |
+| `POST /api/connector-oauth/<경로>` | 단추 연결의 로그인 주소, 코드 교환, discard, 갱신, 취소를 한다. 파일을 쓰지 않는다. 경로마다의 계약은 README 의 표가 갖는다 |
 | `POST /api/mcp/servers/<서버>/test` | 그 profile 에 설치한 플러그인의 MCP 서버만 probe 한다 |
 | `GET /api/profiles/<이름>/soul` | profile 의 SOUL.md 를 읽는다 |
 | `PUT /api/profiles/<이름>/soul` | profile 의 SOUL.md 를 쓴다 |
@@ -202,28 +200,18 @@ from .connector_run import (
     _tool_payload,
 )
 
+from .connector_schema import VAULT_ID_RE
+
 from .connector_vault import (
     CONNECTOR_VAULT_DIR,
-    VAULT_ID_RE,
-    VAULT_PATH,
-    VAULT_ROUTES,
-    _connector_vault_request,
-    _read_vault,
+    _count_vault_leftovers,
+    _field_values,
+    _remove_vault_files,
     _vault_dir,
-    _vault_path,
-    _vault_values,
-    _write_vault,
-)
-
-from .connector_vault_key import (
-    _vault_keys,
 )
 
 from .connector_binding_migration import _migrate_bindings, _migrate_connectors
 from .product_page_toolset import _migrate_product_page_toolset
-from .connector_vault_migration import (
-    _migrate_vault_files,
-)
 
 from .env import (
     _check_env_delete,
@@ -384,8 +372,6 @@ def register(ctx) -> None:
         opened.setdefault(path, []).append(method)
     opened[CONNECTORS_PATH] = ["GET", "PUT"]
     opened[CATALOG_PATH] = ["GET"]
-    for path, method in VAULT_ROUTES:
-        opened.setdefault(path, []).append(method)
     opened.update({"/api/profiles/<이름>/model-defaults": ["GET"], "/api/model-providers": ["GET"]})
     opened["/api/profiles/<이름>/sessions/<session id>/provider"] = ["GET"]
     logger.info(

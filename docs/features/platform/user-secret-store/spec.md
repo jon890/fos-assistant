@@ -103,6 +103,6 @@
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2, DECISION8, DECISION12, DECISION13 | security-policy | 새 ADR(사용자 연결 값은 주인의 데이터 key 로 데이터베이스에 두고 주인의 실행 중에만 내준다). PR1 의 기술 설계가 쓰고 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md) 에 대체 줄을 단다 | `docs/code-architecture.md` 의 "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음" |
+| DECISION1, DECISION2, DECISION8, DECISION12, DECISION13 | security-policy | 새 ADR(사용자 연결 값은 주인의 데이터 key 로 데이터베이스에 두고 주인의 실행 중에만 내준다). PR1 의 기술 설계가 쓰고 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) 에 대체 줄을 단다 | `docs/code-architecture.md` 의 "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음" |
 | DECISION17 | architecture | PR2 의 기술 설계가 [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) 에 개정 줄을 단다 | 플러그인 OAuth 연결 설계 |
 | DECISION3, DECISION5, DECISION6, DECISION9, DECISION10 | scope | 필요 없음. Claude 구독 기능의 스펙 개정이 그쪽 ADR 을 다룬다 | [Claude 구독 스펙](../../admin/claude-subscription/spec.md) |

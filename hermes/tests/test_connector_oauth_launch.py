@@ -8,34 +8,25 @@ import json
 import types
 
 from plugin_loading import patch_plugin
-from dashboard_profile_api_support import DEMO, DEMO_BASE, DEMO_VALUE
-from test_connector_vault_encryption import VaultKeyTest
+from dashboard_profile_api_support import DEMO, DEMO_BASE, DEMO_VALUE, ProfileApiRouteTest
 
 TOKEN_ENV = "DEMO_TOKEN_URL"
 TOKEN_URL = "https://assistant.test/internal/connector-token/k1.sig"
 PENDING_URL = "https://assistant.test/internal/connector-token/p1.nonce.sig"
 
 
-class ConnectorOAuthLaunchTest(VaultKeyTest):
+class ConnectorOAuthLaunchTest(ProfileApiRouteTest):
     def bound(self, declare=True, oauth=None):
-        """key 를 주고 단추 선언을 더한 시험 플러그인을 붙인다. 서버 정의를 돌려준다."""
-        self.use_keys()
+        """단추 선언을 더한 시험 플러그인을 값 받기 주소로 붙인다. 서버 정의를 돌려준다."""
         self.demo, _ = self.bind_fixture()
         if declare:
             self.declare_oauth(self.demo, oauth=oauth)
-        self.store = self.plugin.connector_oauth_store
         response = self.bind()
         self.assertEqual(response.status_code, 200, response.body)
         return self.alice_config()["mcp_servers"]["demo"]
 
-    def write_oauth(self, refresh="ghr_one", token_url=TOKEN_URL, pending=False):
-        data = {"provider": "github", "refresh_token": refresh, "granted_scopes": [], "token_url": token_url}
-        if pending:
-            data["nonce"] = "n1"
-        self.store._write_oauth("c1", DEMO, data, pending=pending)
-
     def child_env(self, definition):
-        """보관 파일 정의의 자식 env 다. 실행기는 그 정의를 띄우지 않으므로 대시보드 함수로 같은 값을 만든다(`launched`)."""
+        """중계 정의가 값을 받은 뒤의 자식 env 다. 실행기가 하는 일을 도우미로 다시 한다(`launched`)."""
         self.assertEqual(self.alice_config()["mcp_servers"]["demo"], definition)
         code, child = self.launched()
         self.assertEqual(code, 0)
@@ -61,29 +52,10 @@ class ConnectorOAuthLaunchTest(VaultKeyTest):
         args = definition["args"]
         self.assertIn("@oauth=" + TOKEN_ENV, args[:args.index("--")])
         self.assertEqual(definition["env"][TOKEN_ENV], "")
-        self.write_oauth()
         self.assertEqual(self.bind().status_code, 200)
         state = (self.root / "alice" / self.plugin.CONNECTOR_STATE).read_text(encoding="utf-8")
         config = (self.root / "alice/config.yaml").read_text(encoding="utf-8")
         self.assertNotIn(TOKEN_URL, state + config + self.env_text())
-
-    def test_launcher_child_gets_the_token_url_only_when_the_oauth_file_exists(self):
-        """OAuth 파일이 있으면 실행기 자식 env 의 `token_env` 가 통로 주소이고, 없으면 빈 값이다."""
-        definition = self.bound()
-        self.assertEqual(self.child_env(definition)[TOKEN_ENV], "")
-        self.write_oauth()
-        child = self.child_env(definition)
-        self.assertEqual((child[TOKEN_ENV], child["DEMO_TOKEN"]), (TOKEN_URL, DEMO_VALUE))
-
-    def test_refresh_token_change_does_not_require_restart(self):
-        """OAuth 파일의 refresh token 을 바꾼 뒤 다시 설치해도 `restart_required` 가 아니다."""
-        self.bound()
-        self.write_oauth()
-        self.bind()
-        self.write_oauth(refresh="ghr_two")
-        repeated = self.bind()
-        self.assertEqual({key: repeated.body[key] for key in ("changed", "restart_required")},
-                         {"changed": False, "restart_required": False})
 
     def test_definition_with_the_oauth_argument_is_current(self):
         """`@oauth` 인자가 있는 정의를 낡았다고 보지 않고, 인자가 빠지거나 두 번이면 맞지 않다고 본다."""
@@ -96,15 +68,6 @@ class ConnectorOAuthLaunchTest(VaultKeyTest):
         twice = [*args[:4], "@oauth=" + TOKEN_ENV, *args[4:]]
         self.assertFalse(self.plugin._server_matches(manifest, {**definition, "args": twice}))
 
-    def test_direct_execution_env_gets_the_token_url(self):
-        """직접 실행과 금융 준비가 쓰는 바인딩 env(`_binding_env`)에 통로 주소가 들어간다."""
-        self.bound()
-        self.write_oauth()
-        manifest = self.plugin._connector_manifest(DEMO)
-        state = json.loads((self.root / "alice" / self.plugin.CONNECTOR_STATE).read_text(encoding="utf-8"))
-        env = self.plugin.connector_launch._binding_env(self.root / "alice", manifest, state[DEMO])
-        self.assertEqual((env[TOKEN_ENV], env["DEMO_TOKEN"]), (TOKEN_URL, DEMO_VALUE))
-
     def test_wrong_declaration_still_empties_the_token_env(self):
         """`oauth` 선언이 틀려 null 인 플러그인도 정의 env 의 `token_env` 는 빈 값이고 `@oauth` 인자가 없다."""
         definition = self.bound(oauth={"provider": "gitlab", "fields": ["token"], "token_env": TOKEN_ENV})
@@ -116,34 +79,16 @@ class ConnectorOAuthLaunchTest(VaultKeyTest):
         definition = self.bound(oauth={"provider": "github", "fields": ["token"], "token_env": "DEMO_BASE"})
         self.assertEqual(definition["env"]["DEMO_BASE"], DEMO_BASE)
         self.assertFalse(any(arg.startswith("@oauth=") for arg in definition["args"]))
-        _, env = self.call_with(vault="c1")
+        _, env = self.call_with(values={"token": DEMO_VALUE})
         self.assertEqual(env["DEMO_BASE"], DEMO_BASE)
         self.assertEqual(self.child_env(definition)["DEMO_BASE"], DEMO_BASE)
 
-    def test_call_rejects_oauth_with_values_or_without_declaration(self):
-        """`call` 에 `oauth` 와 `values` 를 함께 주면 400 이다. 선언 없는 플러그인의 `oauth` 도 400 이다."""
+    def test_call_rejects_the_old_vault_and_oauth_bodies(self):
+        """보관 파일과 OAuth 파일을 읽던 `vault` 본문과 `oauth` 는 400 이다(설계 「PR3c 구현 개정」)."""
         self.bound()
-        response, _ = self.call_with(values={"token": DEMO_VALUE}, oauth="current")
-        self.assertEqual(response.status_code, 400)
-        response, _ = self.call_with(vault="c1", oauth="later")
-        self.assertEqual(response.status_code, 400)
-
-    def test_call_without_declaration_rejects_oauth(self):
-        """선언 없는 플러그인에 `oauth` 를 주면 400 이다."""
-        self.bound(declare=False)
-        response, _ = self.call_with(vault="c1", oauth="current")
-        self.assertEqual(response.status_code, 400)
-
-    def test_pending_call_is_refused_and_current_still_reads_the_files(self):
-        """대기 보관 파일을 읽던 `oauth: "pending"` 은 400 이다. 옮기기 전 연결의 `current` 는 지금처럼 파일을 읽는다(PR1b 호환)."""
-        self.bound()
-        self.write_oauth()
-        response, _ = self.call_with(vault="c1", oauth="pending")
-        self.assertEqual(response.status_code, 400)
-        response, env = self.call_with(vault="c1", oauth="current")
-        self.assertEqual((env[TOKEN_ENV], env["DEMO_TOKEN"]), (TOKEN_URL, DEMO_VALUE))
-        response, env = self.call_with(vault="c1")
-        self.assertEqual(env[TOKEN_ENV], "")
+        for body in ({"vault": "c1"}, {"vault": "c1", "oauth": "current"}, {"values": {"token": DEMO_VALUE}, "oauth": "current"}):
+            with self.subTest(body=body):
+                self.assertEqual(self.call_with(**body)[0].status_code, 400)
 
     def test_call_takes_the_token_url_with_request_values(self):
         """새 Control Plane 은 값과 통로 주소를 본문으로 보낸다. 대기 중 확인은 exchange 에 보낸 대기 표식 주소다. 파일을 읽지 않는다."""
@@ -169,7 +114,6 @@ class ConnectorOAuthLaunchTest(VaultKeyTest):
         import launcher_support
 
         self.bound()
-        self.write_oauth()
         manifest = self.plugin._connector_manifest(DEMO)
         launch = self.plugin.connector_launch
         state = json.loads((self.root / "alice" / self.plugin.CONNECTOR_STATE).read_text(encoding="utf-8"))

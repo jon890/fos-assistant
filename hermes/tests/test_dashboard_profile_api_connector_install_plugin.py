@@ -37,7 +37,7 @@ class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
         # 선언한 오류 코드도 함께 쓴다. fos-ctx 의 실행 기록이 이 목록에 있는 코드만 오류 종류로 읽는다.
         self.assertEqual(self.tool_map(), {"v": 1, "isolated": False, "servers": {"demo": {
             "connector": DEMO, "prefix": "mcp__demo__", "tools": {"mcp__demo__list_scopes": "list_scopes"},
-            "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"]}}})
+            "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"], "credential": True}}})
         self.assertIs(self.policy_hook(), True)
         # 늘 승인이 필요한 도구가 없으면 서버 정의에 `tools` 를 넣지 않는다.
         self.assertNotIn("tools", self.alice_config()["mcp_servers"]["demo"])

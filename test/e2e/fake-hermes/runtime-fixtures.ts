@@ -150,11 +150,6 @@ export const CONNECTOR_EXECUTE_PATH = /^\/api\/connectors\/([a-z0-9-]+)\/execute
 
 export const CONNECTORS_PATH = "/api/connectors";
 
-/** 연결의 칸 값을 연결마다 하나씩 두는 보관 파일 경로다. 이름 규칙은 plugin 과 같다. */
-export const CONNECTOR_VAULT_PATH = "/api/connector-vault";
-
-export const VAULT_NAME = /^c[1-9][0-9]{0,18}$/;
-
 export const MCP_SERVER_TEST_PATH = /^\/api\/mcp\/servers\/([a-z0-9-]+)\/test$/;
 
 /** 대시보드의 스킬 목록과 전역 켜고 끄기 경로다. */

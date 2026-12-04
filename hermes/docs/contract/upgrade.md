@@ -101,9 +101,8 @@ PyYAML이 없으면 plugin 진입점이 필요한 패키지와 버전을 오류�
 근거는 [plugins_manifest.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_cli/plugins_manifest.py)와
 [plugins_loader.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_cli/plugins_loader.py)의 `_warn_python_dependencies`다.
 
-dashboard plugin 은 보관 파일을 암호화하는 데 `cryptography` 의 `AESGCM` 을 쓴다([ADR-20261103 / connector-vault-key](../adr/ADR-20261103-connector-vault-key.md)).
-v0.21.6 의 core 의존성이 `cryptography==50.0.1` 을 고정하므로 `python_dependencies` 에 선언하지 않는다([pyproject.toml](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/pyproject.toml)).
-Hermes 를 올릴 때 core 의존성에 남아 있는지 본다. 빠지면 보관 파일을 읽고 쓰지 못한다.
+dashboard plugin 은 `cryptography` 를 쓰지 않는다. 보관 파일을 암호화하던 코드는 사용자 비밀값 보관 PR3c 에서 지웠다
+([사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "PR3c 구현 개정").
 
 관리 bootstrap의 source 계약도 바뀐다. constructor에 `setup_choose_callback`을 더하고,
 secret scope는 관리 env를 마지막에 합쳐 사용자 값을 덮어쓴다.

@@ -25,7 +25,7 @@ from .connector_policy import (
     _hermes_tool_name,
 )
 
-from .connector_launch import _is_relay, _launcher_current, _launcher_inner, _launcher_parts, _without_revision
+from .connector_launch import _is_relay, _launcher_current, _launcher_inner, _launcher_parts
 from .connector_remote import _is_remote, _is_remote_relay, _remote_header_env, _remote_record_ok
 
 from .connector_schema import (
@@ -33,9 +33,6 @@ from .connector_schema import (
     CONNECTOR_ID_RE,
     CONNECTOR_STATE,
     SERVER_NAME_RE,
-)
-
-from .connector_vault import (
     VAULT_ID_RE,
 )
 
@@ -58,8 +55,7 @@ POLICY_PLUGIN = "fos-ctx"
 
 
 def _recoverable_server(current: dict, recorded: dict, desired: dict) -> bool:
-    """설정이 새 정의이고 소유 기록과 tools.exclude만 다를 때만 복구한다. 실행기 정의의 보관 파일 리비전은 견주지 않는다."""
-    current, recorded, desired = (_without_revision(server) for server in (current, recorded, desired))
+    """설정이 새 정의이고 소유 기록과 tools.exclude만 다를 때만 복구한다."""
     return (current == desired
             and {key: value for key, value in current.items() if key != "tools"}
             == {key: value for key, value in recorded.items() if key != "tools"})
@@ -234,7 +230,7 @@ def _entry_manifest_mismatches(plugin: str, entry: dict) -> tuple[str, ...]:
         return ()
     recorded = _launcher_inner(entry["server"])
     expected = manifest["server"]
-    # 실행기 칸(python, 실행기, 보관 파일 디렉터리, key 파일, 칸 대응)이 지금 값과 다르면 `launcher` 로 알린다.
+    # 실행기 칸(python, 실행기, 칸 대응, 값 받기 주소)이 지금 중계 정의와 다르면 `launcher` 로 알린다. 옛 보관 파일 정의도 여기 든다.
     stale = ["launcher"] if recorded is not entry["server"] and not _launcher_current(manifest, entry["server"]) else []
     if _is_remote_relay(recorded):
         # 중계 정의의 주소와 헤더는 Control Plane 이 정한다. manifest 와 비교할 칸이 없다.
