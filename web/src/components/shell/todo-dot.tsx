@@ -44,6 +44,8 @@ export function TodoDotProvider({
   const [on, setOn] = useState(false);
   const [changes, setChanges] = useState(0);
   const claims = useRef(0);
+  // 알림을 받을 때마다 올린다. 그보다 먼저 보낸 조회의 응답은 더 낡은 목록이라 점에 쓰지 않는다.
+  const generation = useRef(0);
 
   useEffect(() => {
     if (!enabled) return;
@@ -57,8 +59,9 @@ export function TodoDotProvider({
   useEffect(() => {
     if (!enabled) return;
     let stale = false;
+    const started = generation.current;
     void readFollowUps().then((result) => {
-      if (stale || !result.ok) return;
+      if (stale || !result.ok || generation.current !== started) return;
       setOn((result.data ?? []).some((row) => row.status === "OPEN"));
     });
     return () => {
@@ -66,7 +69,10 @@ export function TodoDotProvider({
     };
   }, [enabled, changes]);
 
-  const report = useCallback((openCount: number) => setOn(openCount > 0), []);
+  const report = useCallback((openCount: number) => {
+    generation.current += 1;
+    setOn(openCount > 0);
+  }, []);
   const claim = useCallback(() => {
     claims.current += 1;
     return () => {
