@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
   type Dispatch,
   type SetStateAction,
@@ -176,9 +177,6 @@ export function useConversationTodo({
   const handoffs = useConversationHandoffs({
     conversationId,
     refreshKey,
-    panelTarget,
-    setPanelTarget,
-    closePanel,
     submit,
     attached: attachedHandoffs,
     shownAnswers,
@@ -239,6 +237,7 @@ export function useConversationTodo({
         card.handoffIds.includes(handoff.handoffId),
       ),
     onOpenHandoff: handoffs.open,
+    handoffScreenFor: handoffs.screenFor,
     onDoneHandoff: handoffs.done,
     onResult: (card) => void navigation.onResult(card),
     onRetry: (card) => void navigation.onRetry(card),
@@ -254,6 +253,13 @@ export function useConversationTodo({
     !messagesLoading,
     `${turns.length}:${approvals.version}:${tasks.cards.length}:${handoffs.othersVersion}:${tasks.elsewhere.length}`,
   );
+  // 넘기기 알림 진입은 원격 화면을 펼친 채 메시지와 카드가 그려진 뒤 그 넘기기 카드로 간다(todo-screen spec REQ8).
+  const { entrySeek, clearEntrySeek } = handoffs;
+  useEffect(() => {
+    if (entrySeek === null) return;
+    seekFlowTodo({ handoff: entrySeek });
+    clearEntrySeek();
+  }, [entrySeek, clearEntrySeek, seekFlowTodo]);
   const changeTab = useTodoPanelControl({
     conversationId,
     // 내부 점검에서 기다리는 승인과 넘기기도 맡긴 일 응답의 `elsewhere` 로 받은 뒤 진입을 처리한다.
@@ -393,7 +399,7 @@ export function useConversationTodo({
           onTabChange={changeTab}
           onClose={closePanel}
         >
-          {panelTarget.tab === "todo" ? todo : handoffs.browser}
+          {todo}
         </TodoPanel>
       ) : null,
   };

@@ -8,12 +8,40 @@
   "spec": "docs/features/chat/todo-screen/spec.md",
   "design": "docs/features/chat/todo-screen/design.md",
   "verification_plan": "verification-plan.md",
-  "requirements": ["REQ6", "REQ7", "REQ8"],
+  "requirements": [
+    "REQ6",
+    "REQ7",
+    "REQ8"
+  ],
   "total_phases": 3,
-  "current_phase": 1,
+  "current_phase": 2,
   "phases": [
-    { "number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ7", "REQ8"] },
-    { "number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ6"] },
-    { "number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ6", "REQ7", "REQ8"] }
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ7",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6",
+        "REQ7",
+        "REQ8"
+      ]
+    }
   ]
 }

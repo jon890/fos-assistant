@@ -267,6 +267,13 @@ body:has([data-slot="sheet-content"]) [data-tab-bar] {
   display: none;
 }
 
+/* 카드 자리의 원격 화면(넘기기, 브라우저 카드, 로그인 카드)이 1024px 미만에서 전체 화면으로 덮는 동안 탭 바를 숨긴다. 화면이 폭과 높이를 다 쓴다. */
+@media (width < 1024px) {
+  body:has([data-card-screen]) [data-tab-bar] {
+    display: none;
+  }
+}
+
 /* 아이폰에서 키보드가 올라와 있는 동안 화면 틀을 보이는 화면에 맞춰 아래 탭 바가 키보드 바로 위에 붙게 한다. */
 /* 값과 조건은 components/shell/use-keyboard-viewport.ts 가 둔다. 키보드가 홈 표시줄을 덮으므로 아래 안전 영역은 비우지 않는다. */
 html[data-keyboard="open"] body {

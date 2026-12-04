@@ -119,4 +119,6 @@ cd web && pnpm test:browser login-card.spec.ts browser-card
 | `web/src/app/globals.css` | 수정 |
 | `web/test/browser/handoff-card.spec.ts` | 수정 |
 | `web/test/browser/todo-panel.spec.ts` | 수정 |
+| `web/test/browser/task-card.spec.ts` | 수정 (맡긴 일 카드 안 넘기기 화면) |
+| `web/src/components/chat/use-todo-panel-control.ts` | 수정 (진입 대상 모양) |
 | `web/src/components/browser/browser-screen.tsx` | 수정 (주석) |

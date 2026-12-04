@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { progressLine, todoEntry } from "./helpers.ts";
+import { fakeScreen } from "./fake-screen.ts";
 import type {
   Page,
   Route,
@@ -103,6 +104,7 @@ test("맡긴 일은 답 아래 카드 하나로 보이고 「맡긴 일 N건」 
 });
 
 test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, 위 막대 한 줄을 눌러 그 카드로 간다", async ({ page }) => {
+  await fakeScreen(page);
   const { conversationId, executionId } = await createConversation(page, `로그인 필요한 쇼핑 ${Date.now()}`);
   await routeHandoffs(page, conversationId, [HANDOFF]);
   await routeTasks(page, conversationId, () => [
@@ -113,6 +115,11 @@ test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, �
   const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("task-card-state")).toHaveText("확인 필요");
   await expect(inline.getByRole("button", { name: "내 브라우저 열기" })).toBeVisible();
+  // 맡긴 일 카드 안의 넘기기도 원격 화면을 그 카드 안에서 펼친다(todo-screen design 「카드 자리의 원격 화면(PR2)」).
+  await inline.getByRole("button", { name: "내 브라우저 열기" }).click();
+  await expect(inline.getByTestId("handoff-screen")).toBeVisible();
+  await inline.getByTestId("handoff-screen").getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
   // 카드 안의 넘기기는 따로 세지 않는다. 맡긴 일 하나가 한 건이다(DECISION19).
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
   // 위쪽 「확인할 일 N건」 안내는 없다(single-chat-ui DECISION45).

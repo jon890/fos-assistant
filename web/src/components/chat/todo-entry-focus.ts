@@ -10,24 +10,30 @@ export function focusVisible(testId: string): void {
   found?.focus();
 }
 
+/** 알림 진입이 찾아갈 카드다. `elsewhere` 는 다른 대화 줄의 대화 공개 번호, `handoff` 는 넘기기 카드의 넘기기 번호다 */
+export type FlowTarget = { elsewhere: string } | { handoff: string };
+
+function flowSelector(target?: FlowTarget): string {
+  if (!target)
+    return ':is([data-approvals-in-flow], [data-flow-todo], [data-testid="login-card"], [data-testid="connection-card"])';
+  if ("handoff" in target) return `[data-handoff-open="${target.handoff}"]`;
+  return `[data-testid="elsewhere-conversation"][data-conversation-id="${target.elsewhere}"]`;
+}
+
 /**
  * 대화 흐름에서 사람이 확인할 카드 가운데 맨 위의 것으로 간다. 승인, 넘기기(로그인과 연결 포함), 진행 중인 맡긴 일, 열린 질문 카드, 다른 대화에서 기다리는 것 줄이 해당한다
- * (chat-flow-only spec REQ5). 없으면 거짓이다.
+ * (chat-flow-only spec REQ5). `target` 을 주면 그 줄이나 넘기기 카드로 간다. 없으면 거짓이다.
  */
 export function scrollToFlowTodo(
   conversationId: string | null,
-  target?: string,
+  target?: FlowTarget,
 ): boolean {
   const scroll = document.querySelector<HTMLElement>(
     conversationId === null
       ? '[data-testid="message-scroll"]'
       : `[data-testid="message-scroll"][data-conversation-id="${conversationId}"]`,
   );
-  const found = scroll?.querySelector<HTMLElement>(
-    target
-      ? `[data-testid="elsewhere-conversation"][data-conversation-id="${target}"]`
-      : ':is([data-approvals-in-flow], [data-flow-todo], [data-testid="login-card"], [data-testid="connection-card"])',
-  );
+  const found = scroll?.querySelector<HTMLElement>(flowSelector(target));
   if (!scroll || !found) return false;
   // 메시지 목록이 맨 아래 따라가기를 멈춰, 뒤에 그려지는 카드가 이 자리를 맨 아래로 밀어내지 않게 한다.
   scroll.dispatchEvent(new Event(FLOW_SEEK_EVENT));
@@ -47,7 +53,7 @@ export function useFlowTodoSeek(
   settled: boolean,
   version: string,
 ) {
-  const [seeking, setSeeking] = useState<string | null>();
+  const [seeking, setSeeking] = useState<FlowTarget | null>();
   useEffect(() => {
     if (seeking === undefined || !settled) return;
     let second = 0;
@@ -63,5 +69,5 @@ export function useFlowTodoSeek(
       window.cancelAnimationFrame(second);
     };
   }, [seeking, settled, version, conversationId]);
-  return useCallback((target?: string) => setSeeking(target ?? null), []);
+  return useCallback((target?: FlowTarget) => setSeeking(target ?? null), []);
 }

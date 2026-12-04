@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   HANDOFF_TEXT,
@@ -14,7 +15,7 @@ import { ChatCardFrame } from "./chat-card-frame";
 /**
  * 화면 넘기기 카드 하나다. 플러그인이 사람이 해야 하는 화면에서 멈추면 생기고, 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 그린다.
  *
- * <p>「내 브라우저 열기」 는 남긴 탭을 옆 패널의 「내 브라우저」 탭에 띄운다. 「다 했어요」 와 「그만할래요」 는 그 카드만 닫고 정해 둔 글을 다음
+ * <p>「내 브라우저 열기」 는 남긴 탭의 원격 화면(`screen`)을 이 카드 아래에 펼친다. 좁은 화면은 전체 화면으로 덮는다. 「다 했어요」 와 「그만할래요」 는 그 카드만 닫고 정해 둔 글을 다음
  * 메시지로 보낸다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 둘이다(`handoffActions`).
  * 다른 질문을 보내도 카드는 남는다. 같은 플러그인의 다음 호출이 넘기기 없이 끝나면 서버가 닫는다. 읽기와 상태는 `useConversationHandoffs` 가 갖는다.
  *
@@ -23,11 +24,14 @@ import { ChatCardFrame } from "./chat-card-frame";
  */
 export function HandoffCard({
   handoff,
+  screen = null,
   onOpen,
   onDone,
   onStop,
 }: {
   handoff: Handoff;
+  /** 카드 아래에 펼친 원격 화면이다. 접혀 있으면 null 이다 */
+  screen?: ReactNode;
   onOpen?: () => void;
   onDone?: (action: HandoffAction) => void;
   onStop?: () => void;
@@ -57,61 +61,65 @@ export function HandoffCard({
       </ChatCardFrame>
     );
   return (
-    <ChatCardFrame
-      label="화면 넘기기"
-      testId="handoff-card"
-      title={text.title}
-      status={handoff.connectorTitle}
-      actions={
-        <>
-          <Button
-            size="sm"
-            variant="outline"
-            className={touchTarget}
-            data-handoff-open={handoff.handoffId}
-            onClick={() => onOpen?.()}
-          >
-            내 브라우저 열기
-          </Button>
-          {handoffActions(handoff.need).map((action) => (
+    <>
+      <ChatCardFrame
+        label="화면 넘기기"
+        testId="handoff-card"
+        title={text.title}
+        status={handoff.connectorTitle}
+        actions={
+          <>
             <Button
-              key={action.label}
               size="sm"
-              variant={action.outcome === "DONE" ? "default" : "outline"}
+              variant="outline"
               className={touchTarget}
-              onClick={() => onDone?.(action)}
+              data-handoff-open={handoff.handoffId}
+              aria-expanded={screen !== null}
+              onClick={() => onOpen?.()}
             >
-              {action.label}
+              내 브라우저 열기
             </Button>
-          ))}
-        </>
-      }
-    >
-      <p className="text-muted-foreground">
-        {handoffLead(handoff)} {handoffDoneHint(handoff.need)}
-      </p>
-      {handoff.note ? (
-        <p data-testid="handoff-note" className="break-words">
-          <span className="text-muted-foreground">
-            {handoff.need === "PAYMENT" ? "확인할 것" : "비서의 설명"}:{" "}
-          </span>
-          {handoff.note}
+            {handoffActions(handoff.need).map((action) => (
+              <Button
+                key={action.label}
+                size="sm"
+                variant={action.outcome === "DONE" ? "default" : "outline"}
+                className={touchTarget}
+                onClick={() => onDone?.(action)}
+              >
+                {action.label}
+              </Button>
+            ))}
+          </>
+        }
+      >
+        <p className="text-muted-foreground">
+          {handoffLead(handoff)} {handoffDoneHint(handoff.need)}
         </p>
-      ) : null}
-      {handoff.need === "PAYMENT" &&
-      handoff.finalAmountKrw !== null &&
-      handoff.expectedTotalKrw !== null ? (
-        <dl
-          data-testid="handoff-amounts"
-          className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1"
-        >
-          <dt className="text-muted-foreground">확인한 최종 결제 금액</dt>
-          <dd className="font-medium">{won(handoff.finalAmountKrw)}</dd>
-          <dt className="text-muted-foreground">승인한 예상 합계</dt>
-          <dd>{won(handoff.expectedTotalKrw)}</dd>
-        </dl>
-      ) : null}
-    </ChatCardFrame>
+        {handoff.note ? (
+          <p data-testid="handoff-note" className="break-words">
+            <span className="text-muted-foreground">
+              {handoff.need === "PAYMENT" ? "확인할 것" : "비서의 설명"}:{" "}
+            </span>
+            {handoff.note}
+          </p>
+        ) : null}
+        {handoff.need === "PAYMENT" &&
+        handoff.finalAmountKrw !== null &&
+        handoff.expectedTotalKrw !== null ? (
+          <dl
+            data-testid="handoff-amounts"
+            className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1"
+          >
+            <dt className="text-muted-foreground">확인한 최종 결제 금액</dt>
+            <dd className="font-medium">{won(handoff.finalAmountKrw)}</dd>
+            <dt className="text-muted-foreground">승인한 예상 합계</dt>
+            <dd>{won(handoff.expectedTotalKrw)}</dd>
+          </dl>
+        ) : null}
+      </ChatCardFrame>
+      {screen}
+    </>
   );
 }
 

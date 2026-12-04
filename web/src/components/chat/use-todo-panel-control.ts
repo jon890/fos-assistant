@@ -11,6 +11,7 @@ import {
 } from "@/lib/notification";
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { TodoTab } from "./todo-panel";
+import type { FlowTarget } from "./todo-entry-focus";
 
 /**
  * 옆 패널 「할 일」 탭을 여닫는 규칙이다. `useConversationTodo` 가 부른다.
@@ -31,7 +32,7 @@ export function useTodoPanelControl({
   ready: boolean;
   hasContent: boolean;
   /** 지정한 점검의 카드로 간다. 번호가 없으면 맨 위 카드로 간다 */
-  onEntry: (target?: string) => void;
+  onEntry: (target?: FlowTarget) => void;
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
 }): (tab: TodoTab) => void {
   const searchParams = useSearchParams();
@@ -47,7 +48,7 @@ export function useTodoPanelControl({
 
   useEffect(() => {
     if (!entry || !ready) return;
-    onEntry(target);
+    onEntry(target === undefined ? undefined : { elsewhere: target });
     // 경로는 그대로라 대화 화면이 다시 만들어지지 않는다. 다른 검색어는 둔다.
     const rest = new URLSearchParams(searchParams.toString());
     rest.delete(TODO_ENTRY_PARAM);

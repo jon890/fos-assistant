@@ -98,7 +98,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("승인과 넘기기는 대화 흐름에만 보이고, 「할 일」 탭은 대화로 안내하며, 「내 브라우저」 를 보는 중에 새 승인이 와도 탭을 바꾸지 않는다", async ({
+test("승인과 넘기기는 대화 흐름에만 보이고, 「할 일」 탭은 대화로 안내한다", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -130,30 +130,9 @@ test("승인과 넘기기는 대화 흐름에만 보이고, 「할 일」 탭은
   await expect(todo.getByTestId("handoff-card")).toHaveCount(0);
   await expect(todo.getByTestId("approval-card")).toHaveCount(0);
   await expect(todo).not.toContainText("지금 할 일이 없어요");
-  // 넘기기를 고르기 전에는 「내 브라우저」 탭을 누를 수 없다.
-  await expect(page.getByRole("tab", { name: "내 브라우저" })).toBeDisabled();
   await todo.getByRole("button", { name: "대화에서 보기" }).click();
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 
-  await scroll.getByRole("button", { name: "내 브라우저 열기" }).click();
-  await expect(page.getByTestId("handoff-panel")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "내 브라우저" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-
-  // 새 승인은 셈에만 더하고 사람이 보던 「내 브라우저」 탭을 그대로 둔다.
-  state.actions = [action(1, "일정 넣기"), action(0)];
-  await events.bump();
-  await expect(summary).toHaveText("확인할 일 3건", { timeout: 15_000 });
-  await expect(page.getByTestId("handoff-panel")).toBeVisible();
-  await expect(inFlow).toHaveCount(2);
-
-  // 보던 넘기기는 기억해 「맡긴 일」 탭에서 「내 브라우저」 탭으로 돌아간다.
-  await page.getByRole("tab", { name: "맡긴 일" }).click();
-  await expect(todo).toBeVisible();
-  await page.getByRole("tab", { name: "내 브라우저" }).click();
-  await expect(page.getByTestId("handoff-panel")).toBeVisible();
 });
 
 test("이 대화의 승인 알림으로 들어오면 패널을 열지 않고 대화의 승인 카드를 보이며 주소에서 표시를 지운다", async ({
@@ -317,32 +296,4 @@ test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「�
   expect((await closed).request().postDataJSON()).toEqual({ outcome: "STOP" });
   await expect(card).toHaveCount(0);
   await expect(page.getByTestId("user-message")).toHaveCount(sent);
-});
-
-test("「할 일」 탭을 보는 중에 기억한 넘기기가 닫히면 패널은 남고 「내 브라우저」 탭만 막힌다", async ({
-  page,
-}) => {
-  await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  const other = { ...HANDOFF, handoffId: "0190f5b4-0000-7000-8000-0000000000dd" };
-  const state = { handoffs: [HANDOFF, other] as unknown[], actions: [] };
-  await routeTodo(page, conversationId, state);
-  const events = await routeEvents(page, conversationId);
-  await page.goto(`/chat/${conversationId}`);
-  await page
-    .getByTestId("message-scroll")
-    .getByTestId("handoff-card")
-    .first()
-    .getByRole("button", { name: "내 브라우저 열기" })
-    .click();
-  await page.getByRole("tab", { name: "맡긴 일" }).click();
-  await expect(page.getByRole("tab", { name: "내 브라우저" })).toBeEnabled();
-
-  state.handoffs = [other];
-  await events.bump();
-  await expect(page.getByTestId("handoff-card")).toHaveCount(1, {
-    timeout: 15_000,
-  });
-  await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "내 브라우저" })).toBeDisabled();
 });
