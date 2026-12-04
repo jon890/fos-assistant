@@ -21,6 +21,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -108,6 +109,10 @@ class CareerDailyPilotTest {
 
     @Autowired
     TaskDispatcher dispatcher;
+
+    /** 결과 메시지와 점검 자리 정리는 잠금을 푼 뒤 같은 배경 작업에서 일어나 그 끝을 기다린다. */
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
 
     @Autowired
     ProactiveScheduleService schedules;
@@ -211,7 +216,7 @@ class CareerDailyPilotTest {
     @Test
     @DisplayName("매일 깨우기가 엿새 동안 발견, 건너뛰기, 피드백 뒤 되풀이 침묵, 정상 침묵, 출처 장애, 끄기를 차례로 지킨다")
     void runsCareerDailyCycleAcrossSixDays() {
-        // 살펴보기 결과의 요약 줄과 사용자의 답은 기본 대화에 남는다
+        // 살펴보기의 결과 메시지와 사용자의 답은 기본 대화에 남는다
         primaries.make(owner, agents.save(Agent.of(
             agent.code() + "-primary",
             "비서",
@@ -258,13 +263,13 @@ class CareerDailyPilotTest {
         assertThat(runOf(2).status()).isEqualTo(TaskRunStatus.SKIPPED);
         assertThat(runOf(2).reason()).isEqualTo(TaskRunReason.UNREAD_REPORT);
 
-        // 사용자가 기본 대화에서 요약 줄을 읽고 거절한다. 그 말에서 나온 영구 선호는 제안으로만 남는다.
+        // 사용자가 기본 대화에서 결과 메시지를 읽고 거절한다. 그 말에서 나온 영구 선호는 제안으로만 남는다.
         clock.set(clock.instant().plus(Duration.ofHours(10)));
         Conversation room = chat.openRoom(owner);
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id()))
-            .as("1일 결과의 요약 줄")
+            .as("1일 결과의 결과 메시지")
             .singleElement()
-            .satisfies(line -> assertThat(RoomLines.isTransfer(line)).isTrue());
+            .satisfies(line -> assertThat(RoomLines.isResult(line)).isTrue());
         chat.history(owner, room.id(), MessageCursor.ALL).messages();
         assertThat(checks.findById(first.id()).orElseThrow().reportOpenedAt())
             .as("기본 대화를 읽은 시각")
@@ -334,8 +339,8 @@ class CareerDailyPilotTest {
         assertThat(all.stream().flatMap(check -> messagesOf(check).stream()).filter(message -> message.role() == MessageRole.ASSISTANT))
             .as("점검 자리들의 답")
             .hasSize(2);
-        assertThat(messages.findByConversationIdOrderByIdAsc(room.id()).stream().filter(RoomLines::isTransfer))
-            .as("기본 대화의 요약 줄은 답을 남긴 1일과 5일뿐이다")
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id()).stream().filter(RoomLines::isResult))
+            .as("기본 대화의 결과 메시지는 답을 남긴 1일과 5일뿐이다")
             .hasSize(2);
         assertThat(conversations.findAll().stream()
             .filter(conversation -> conversation.userId().equals(owner.id())
@@ -424,6 +429,16 @@ class CareerDailyPilotTest {
     }
 
 
+    private void awaitBackground() {
+        try {
+            backgroundTasks.awaitIdle(WAIT_LIMIT);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            fail("기다리는 중에 끊겼다");
+        }
+    }
+
+
     private void tickAt(Instant at) {
         clock.set(at);
         dispatcher.tick(at);
@@ -438,6 +453,7 @@ class CareerDailyPilotTest {
                 ProactiveCheck latest = all.getLast();
                 boolean idle = !turns.markOf(latest.conversationId()).running();
                 if (latest.status() != CheckStatus.RUNNING && idle) {
+                    awaitBackground();
                     return latest;
                 }
             }

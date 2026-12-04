@@ -25,4 +25,14 @@ public class ConnectorCheckReportApprovals implements CheckReportApprovalSource 
         }
         return actions.findPublicIdsForTree(rootExecutionId, ActionStatus.PENDING);
     }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public long waitingCount(Long rootExecutionId) {
+        if (rootExecutionId == null) {
+            return 0;
+        }
+        return actions.countWaitingForTree(rootExecutionId, ActionStatus.AWAITING_ANSWER);
+    }
 }

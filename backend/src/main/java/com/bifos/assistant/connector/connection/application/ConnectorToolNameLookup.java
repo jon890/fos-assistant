@@ -52,7 +52,7 @@ public class ConnectorToolNameLookup implements ConnectorToolNames {
             for (ConnectorTool tool : manifest.tools()) {
                 declared.putIfAbsent(
                     HermesToolName.of(manifest.mcpServer(), tool.name()),
-                    new ConnectorToolName(manifest.title(), blankToNull(tool.title())));
+                    new ConnectorToolName(manifest.title(), blankToNull(tool.title()), manifest.id()));
             }
         }
         Map<String, ConnectorToolName> names = new HashMap<>();
@@ -62,7 +62,7 @@ public class ConnectorToolNameLookup implements ConnectorToolNames {
                 found = manifests.stream()
                     .filter(manifest -> name.startsWith(HermesToolName.of(manifest.mcpServer(), "")))
                     .findFirst()
-                    .map(manifest -> new ConnectorToolName(manifest.title(), null))
+                    .map(manifest -> new ConnectorToolName(manifest.title(), null, manifest.id()))
                     .orElse(null);
             }
             if (found != null) {

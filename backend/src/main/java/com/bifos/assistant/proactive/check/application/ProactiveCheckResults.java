@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.proactive.check.application.dto.AnnouncedKey;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock;
+import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultRead;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.application.dto.JudgedFinding;
@@ -54,8 +55,8 @@ class ProactiveCheckResults {
     private volatile Long suggestionExecutionId;
     /** 사건 실행이 알릴 항목 수다. 다른 계기와 침묵한 실행은 0 이다. */
     private volatile int notifyCount;
-    /** 점검 자리에 답을 남겼을 때 기본 대화에 남길 요약이다. 알림 줄이나 무소식으로 끝났으면 null 이다. */
-    private volatile CheckRoomSummary summary;
+    /** 결과 메시지의 재료다. 블록을 읽었으면 무소식이어도 든다. 블록을 읽지 못했거나 처음 채우기, 브리핑이면 null 이다. */
+    private volatile CheckResultMaterial material;
 
 
     /** @param event 사건 실행이 살펴본 새 항목. 다른 계기는 null */
@@ -116,6 +117,7 @@ class ProactiveCheckResults {
             && block.findings().isEmpty()
             && block.questions().isEmpty()
             && block.sourceFailures().isEmpty()) {
+            material = new CheckResultMaterial(List.of(), List.of(), List.of(), deps.renderer().render(block, List.of()));
             if (check.trigger().silentWhenEmpty()) {
                 return new CheckAnswer("", false, true);
             }
@@ -124,7 +126,8 @@ class ProactiveCheckResults {
         Instant now = deps.clock().instant();
         Announced announced = announcedSince(now.minus(deps.properties().current().digestWindow()));
         List<JudgedFinding> judged = judge(block, now, announced.keys());
-        long newFindings = judged.stream().filter(each -> each.kind() == FindingKind.NEW).count();
+        List<JudgedFinding> fresh = judged.stream().filter(each -> each.kind() == FindingKind.NEW).toList();
+        long newFindings = fresh.size();
         List<JudgedProblem> problems = block.problemCandidates().isEmpty() || judged.isEmpty()
             ? List.of()
             : ProblemJudgement.judge(
@@ -144,15 +147,14 @@ class ProactiveCheckResults {
             if (!reasons.isEmpty()) {
                 log.info("예약 살펴보기의 발견이 모두 참고로 내려가 침묵했다 checkId={} reasons={}", check.id(), reasons);
             }
+            material = new CheckResultMaterial(List.of(), List.of(), List.of(), deps.renderer().render(block, judged));
             return new CheckAnswer("", false, true);
         }
         notifyCount = event == null ? 0 : notifiable(judged, event);
         pendingReport = deps.reportFactory().create(block, judged, problems, executionId);
-        summary = new CheckRoomSummary(
-            judged.stream().filter(each -> each.kind() == FindingKind.NEW).map(each -> each.finding().title()).toList(),
-            block.questions(),
-            block.sourceFailures());
-        return new CheckAnswer(deps.renderer().render(block, judged, pendingReport), false, false);
+        String rendered = deps.renderer().render(block, judged, pendingReport);
+        material = new CheckResultMaterial(fresh, block.questions(), block.sourceFailures(), rendered);
+        return new CheckAnswer(rendered, false, false);
     }
 
 
@@ -266,7 +268,7 @@ class ProactiveCheckResults {
     }
 
 
-    CheckRoomSummary summary() {
-        return summary;
+    CheckResultMaterial material() {
+        return material;
     }
 }
