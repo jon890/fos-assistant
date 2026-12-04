@@ -1,5 +1,6 @@
 /**
- * 젤리 캐릭터의 상태를 고른다(docs/features/chat/agent-avatar/design.md 의 「상태 고르기(PR2)」, 「얼굴의 모습(PR2)」).
+ * 젤리 캐릭터의 상태를 고른다(docs/features/chat/agent-avatar/design.md 의 「상태 고르기(PR2)」, 「얼굴의 모습(PR2)」,
+ * 「맡긴 일 카드의 모습(PR3)」, 「결과 줄의 모습(PR3)」).
  *
  * <p>Node 테스트가 직접 부르므로 상대 import 만 쓴다(rule-59).
  */
@@ -7,7 +8,7 @@ import { toolKind } from "./tool-kind.ts";
 import type { ConnectorToolName } from "./tool-label.ts";
 
 /** 작업 과정 항목(`ActivityItem`) 가운데 상태를 고르는 데 쓰는 칸이다 */
-type LiveItem = {
+export type LiveItem = {
   kind: string;
   name: string;
   state: string;
@@ -23,8 +24,11 @@ type LiveItem = {
 export type JellyMood =
   "idle" | "thinking" | "tool" | "browser" | "waiting" | "done" | "failed";
 
-/** 되풀이해 움직이는지(`loop`), 눈만 깜박이는지(`blink`), 멈췄는지(`still`)다 */
-export type JellyMotion = "loop" | "blink" | "still";
+/**
+ * 되풀이해 움직이는지(`loop`), 눈만 깜박이는지(`blink`), 멈췄는지(`still`), 한 번 움직이고 멈추는지(`once`)다.
+ * `once` 는 끝남과 실패에만 쓴다(스펙 DECISION17).
+ */
+export type JellyMotion = "loop" | "blink" | "still" | "once";
 
 export type FaceLook = { mood: JellyMood; motion: JellyMotion };
 
@@ -55,6 +59,14 @@ export function liveMood({
       item.delegated !== true &&
       (item.kind === "tool" || item.kind === "subagent"),
   );
+  return runningMood(running);
+}
+
+/**
+ * 지금 도는 줄들에서 모습을 고른다. 되묻기, 브라우저나 화면 조작, 그 밖의 도구, 도구 없음 순서다(스펙 DECISION14, DECISION23).
+ * 비서의 답 자리와 맡긴 일 카드가 함께 쓴다.
+ */
+export function runningMood(running: readonly LiveItem[]): JellyMood {
   const kinds = new Set(
     running.map((item) =>
       item.kind === "tool"
@@ -88,4 +100,102 @@ export function faceLook({
       ? { mood: "idle", motion: "blink" }
       : { mood: live, motion: "loop" };
   return needsAction ? { mood: "waiting", motion: "loop" } : STILL_FACE;
+}
+
+/** 맡긴 일 카드의 상태다. `TaskCardState` 와 같은 값이다 */
+type CardState =
+  "NEEDS_ACTION" | "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";
+
+/**
+ * 맡긴 일 카드 캐릭터의 모습이다(스펙 REQ9, DECISION17, DECISION23).
+ *
+ * <p>진행 중이면 맡긴 실행에서 지금 도는 도구로, 확인 필요면 사람을 기다림이다. 끝남과 실패는 이 화면에서 진행 중을 본 카드만 한 번
+ * 움직이고(`sawActive`), 처음부터 끝난 카드는 멈춘 표정이다. 그만둔 카드는 멈춘 기본 모습이다.
+ */
+export function taskLook({
+  state,
+  running,
+  sawActive,
+}: {
+  state: CardState;
+  running: readonly LiveItem[];
+  sawActive: boolean;
+}): FaceLook {
+  switch (state) {
+    case "RUNNING":
+      return { mood: runningMood(running), motion: "loop" };
+    case "NEEDS_ACTION":
+      return { mood: "waiting", motion: "loop" };
+    case "SUCCEEDED":
+      return { mood: "done", motion: sawActive ? "once" : "still" };
+    case "FAILED":
+      return { mood: "failed", motion: sawActive ? "once" : "still" };
+    case "STOPPED":
+      return STILL_FACE;
+  }
+}
+
+/**
+ * 결과 도착 줄과 내장 위임 결과 줄 캐릭터의 모습이다(스펙 REQ10, DECISION17).
+ * 열어 둔 대화에서 사건으로 받은 줄(`arrivedLive`)만 한 번 움직인다.
+ */
+export function resultLook({
+  status,
+  arrivedLive,
+}: {
+  status: string;
+  arrivedLive: boolean;
+}): FaceLook {
+  const mood: JellyMood =
+    status === "SUCCEEDED" ? "done" : status === "FAILED" ? "failed" : "idle";
+  if (mood === "idle") return STILL_FACE;
+  return { mood, motion: arrivedLive ? "once" : "still" };
+}
+
+/** 맡긴 실행 번호마다 지금 도는 도구 줄이다. 맡긴 일 카드가 자기 실행의 줄을 꺼낸다 */
+export type DelegatedTools = ReadonlyMap<number, readonly LiveItem[]>;
+
+/** 맡긴 실행의 도구 사건(`delegation_activity`) 가운데 이 모듈이 읽는 칸이다 */
+type DelegatedToolEvent = {
+  executionId?: number | null;
+  toolName?: string | null;
+  calledToolName?: string | null;
+  connector?: ConnectorToolName | null;
+  phase?: "started" | "completed" | null;
+};
+
+/**
+ * 맡긴 실행의 도구 사건 하나를 실행 번호마다의 도는 도구 줄에 넣는다(설계 「맡긴 일 카드의 모습(PR3)」).
+ *
+ * <p>시작이면 줄을 더하고, 끝이면 같은 이름의 가장 앞 줄을 뺀다. 흐르는 사건에는 호출 id 가 없어 이름으로 짝을 짓는다.
+ * 짝이 없는 끝 사건은 버린다. 도는 답이 끝난 뒤에도 모은다. 맡긴 일은 답보다 오래 돈다.
+ */
+export function applyDelegatedTool(
+  state: DelegatedTools,
+  event: DelegatedToolEvent,
+): DelegatedTools {
+  const executionId = event.executionId;
+  if (executionId == null) return state;
+  const name = event.toolName ?? "도구";
+  const items = state.get(executionId) ?? [];
+  let next: readonly LiveItem[];
+  if (event.phase === "completed") {
+    const index = items.findIndex((item) => item.name === name);
+    if (index < 0) return state;
+    next = items.filter((_, position) => position !== index);
+  } else {
+    next = [
+      ...items,
+      {
+        kind: "tool",
+        name,
+        state: "running",
+        connector: event.connector ?? null,
+        calledToolName: event.calledToolName ?? undefined,
+      },
+    ];
+  }
+  const copy = new Map(state);
+  copy.set(executionId, next);
+  return copy;
 }
