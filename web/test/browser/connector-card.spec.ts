@@ -650,9 +650,8 @@ for (const viewport of [
     ])
       expect(shown).not.toContain(hidden);
     await expect(text.locator("img")).toHaveCount(0);
-    await expect(
-      tools.getByText("실행 전에 물어봐요", { exact: true }),
-    ).toHaveCount(2);
+    await expect(tools.getByText("바로 실행해요", { exact: true })).toHaveCount(4);
+    await expect(tools.getByText("실행 전에 물어봐요", { exact: true })).toHaveCount(0);
     await expect(text).toHaveCSS("white-space", "pre-wrap");
     expect(
       await page.evaluate(

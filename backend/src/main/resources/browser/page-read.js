@@ -2,12 +2,12 @@
 // CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 한 번 돌고 값을 돌려준다. 페이지 스크립트가 바꿔 끼운
 // 내장 함수를 쓰지 않는다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다. 편집기(contenteditable)의 글은 보이는 글이라 읽는다.
 // 사진을 찍기 전에도 이 식을 돌려 비밀 칸에 값이 있는지(secret_filled) 본다.
-// 사람만 할 요소(human_only)는 비밀번호 칸과 결제·게시·전송·삭제처럼 보이는 단추다. 판정은 이 글자 규칙뿐이라 넘치게 잡는다.
+// 사람만 할 요소(human_only)는 비밀번호·인증·카드 칸과 결제·증권 주문처럼 보이는 단추다. 판정은 이 글자 규칙뿐이라 넘치게 잡는다.
 // 요소 번호(ref)는 보이는 요소의 차례다. 요소가 상한을 넘으면 그 뒤의 요소는 빼되 사람만 할 단추와 링크는 MAX_HUMAN_EXTRA 개까지 더
 // 넣는다. 그 가운데 MAX_PAYMENT_EXTRA 개는 결제·구매 단추 몫이라, 등록·신청 같은 단추가 앞에 많아도 구매 단추가 남는다.
 // 구매·결제 단추가 긴 메뉴 뒤에 있어도 에이전트가 그 단추 앞에서 멈추는 넘기기 카드를 띄울 수 있게 한다(「PR3 사람 몫 자동 멈춤」).
 // command 가 있으면 읽지 않고 그 요소 하나를 다룬다(「PR3 화면 묶음 조작」). 요소를 같은 차례로 다시 세어 ref 로 찾고, 종류와 이름이
-// 승인 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
+// 처음 읽었을 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
 // 고르기 칸에서 이름으로 선택지를 고르고(select), 편집기에 문단 나눔을 넣는다(paragraph).
 // 쓰기가 아닌 누르기(free_click)는 요소의 성질로만 정한다(docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인
 // 없는 동작」). 다른 문서로 가는 http(s) 링크와 펼치기 단추(aria-expanded), summary 만이다. 사이트 이름으로 나누지 않는다.
@@ -25,12 +25,7 @@
   const SECRET_AUTOCOMPLETE = /current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp/i;
   // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
   const SECRET_LABEL = /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
-  const REASONS = [
-    ["payment", /결제|구매|주문|송금|이체|충전|checkout|\bpay\b|buy|purchase|place order/i],
-    ["publish", /게시|발행|등록|전송|보내기|제출|신청하기|올리기|submit|send|post|publish/i],
-    ["delete", /삭제|탈퇴|해지|delete|remove|unsubscribe|close account/i],
-    ["account", /계정|회원\s*정보|개인\s*정보|비밀번호\s*변경|보안\s*설정|인증\s*수단|연락처\s*변경|이메일\s*변경|account|security setting|change password/i],
-  ];
+  const PAYMENT_LABEL = /결제|구매|주문|송금|이체|매수|매도|주식|매매|충전|checkout|\bpay\b|buy|purchase|\border\b|\bsell\b|\btrade\b/i;
   const visible = (el) => {
     const box = el.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) return false;
@@ -73,21 +68,30 @@
     if (kind === "editor") return clip(el.getAttribute("aria-placeholder") || el.getAttribute("data-placeholder") || el.getAttribute("title"));
     return clip(el.innerText || el.getAttribute("title") || el.getAttribute("alt"));
   };
+  // 서버가 배포하는 금융 도메인 목록이다. 모델이 도구 인자로 바꿀 수 없다.
+  const FINANCIAL_DOMAINS = __FINANCIAL_DOMAINS__;
+  const financialHost = (host) => {
+    const normalized = host.toLowerCase().replace(/\.$/, "");
+    return FINANCIAL_DOMAINS.some((domain) => normalized === domain || normalized.endsWith("." + domain));
+  };
+  const financialSubmission = (el, label) => {
+    const form = el.form || el.closest("form");
+    const submit = form && (["submit", "image"].includes(el.type) || el.getAttribute("role") === "button");
+    const destination = form && (el.getAttribute("formaction") || form.action);
+    const action = destination && URL.canParse(destination, el.ownerDocument.URL) ? new URL(destination, el.ownerDocument.URL) : null;
+    if (!financialHost(el.ownerDocument.location.hostname) && !(action && financialHost(action.hostname))) return false;
+    // 별도 확인 창이 의미 있는 HTML 요소나 ARIA 역할을 갖지 않는 경우도 있다.
+    return submit || /^(확인|확인하기|예|제출|완료|다음|주문하기|결제하기|confirm|yes|submit)$/i.test(label);
+  };
   const reasonOf = (el, kind, label) => {
     if (kind === "input") {
       const type = (el.getAttribute("type") || "").toLowerCase();
       if (type === "password" || SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") || SECRET_LABEL.test(label)) return "secret";
       return null;
     }
-    // 결제·삭제처럼 보이는 링크도 단추처럼 본다. 국내 사이트는 링크로 만든 단추가 흔하다
-    if (kind !== "button" && kind !== "link") return null;
-    for (const [reason, pattern] of REASONS) {
-      if (pattern.test(label)) return reason;
-    }
-    // 양식을 제출하는 단추는 이름과 관계없이 사람에게 넘긴다. 「확인」, 「다음」 이 신청을 보낼 수 있다.
-    // 이름 규칙을 먼저 보아, 양식으로 만든 구매 단추도 결제 단추(payment)로 센다
-    if (kind === "button" && el.form && (el.type === "submit" || el.type === "image")) return "publish";
-    return null;
+    if ((kind === "button" || kind === "link") && financialSubmission(el, label)) return "financial_submit";
+    // 결제나 주문 단추처럼 보이는 링크도 사람에게 넘긴다.
+    return (kind === "button" || kind === "link") && PAYMENT_LABEL.test(label) ? "payment" : null;
   };
   const selector = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
   const roleOf = (el) => (el.getAttribute("role") || "").toLowerCase();
@@ -140,9 +144,10 @@
     if (past) {
       more = true;
       if (!reason) continue;
-      if (reason === "payment" ? payments >= MAX_PAYMENT_EXTRA && others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
+      const financial = reason === "payment" || reason === "financial_submit";
+      if (financial ? payments >= MAX_PAYMENT_EXTRA && others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
         : others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA) continue;
-      if (reason === "payment" && payments < MAX_PAYMENT_EXTRA) payments++;
+      if (financial && payments < MAX_PAYMENT_EXTRA) payments++;
       else others++;
     }
     const row = { ref: "e" + seen, kind, label };
@@ -188,7 +193,7 @@
     const el = nodes[index];
     // 사람 몫 요소는 서버가 허락한 마지막 누르기(allow_human)일 때만 누른다. 비밀 칸은 표시가 있어도 다루지 않는다
     // (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」)
-    const allowedHuman = command.allow_human === true && command.op === "click" && row && row.reason !== "secret";
+    const allowedHuman = command.allow_human === true && command.op === "click" && row?.reason === "payment";
     if (!row || row.kind !== command.kind || row.label !== command.label || (row.human_only && !allowedHuman) || row.disabled
       || (command.free && !row.free_click)
       || (command.op === "focus" && (row.readonly || (row.kind === "editor" && !el.isContentEditable)))
