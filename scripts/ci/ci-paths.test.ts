@@ -6,7 +6,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
-import { FULL_LABEL, JOBS, PURE_OUTPUT, SLOW_JOBS, classify, gate, jobsFor, removesRoute, slowJobsToKeep, touchesGuide, touchesToolsets, withoutSlow } from "./ci-paths.mjs";
+import { FULL_LABEL, JOBS, PURE_OUTPUT, SLOW_JOBS, classify, gate, jobsFor, withoutSlow } from "./ci-paths.mjs";
+import { LABEL as BROWSER_ISSUE_LABEL } from "./browser-ci.mjs";
+import { LABEL as E2E_ISSUE_LABEL } from "./e2e-ci.mjs";
 
 const running = (files: string[]) => JOBS.filter((job) => classify(files)[job].run);
 
@@ -192,7 +194,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
     assert.deepEqual(selected(), {
       backend: "true", web: "false", browser: "true", e2e: "true", hermes: "false", quality: "true", [PURE_OUTPUT]: "true",
     });
-    // 컨트롤러를 지운 PR 은 라벨이 없어도 브라우저와 E2E 를 돌린다. 이름만 바꿔도 옛 경로가 지워진 것이고, 수정만 하면 건너뛴다.
+    // 컨트롤러를 지우거나 이름을 바꿔도 라벨이 없으면 느린 검사를 돌리지 않는다. 6시간마다 도는 정기 실행이 잡는다.
     const dirName = "backend/src/main/java/a/presentation";
     const controller = `${dirName}/FooController.java`;
     git("checkout", "-b", "ctrl-base", "main");
@@ -211,17 +213,18 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       return selected();
     };
     const deleted = scenario("delete", () => git("rm", controller));
-    assert.equal(deleted.browser, "true");
-    assert.equal(deleted.e2e, "true");
+    assert.equal(deleted.browser, "false");
+    assert.equal(deleted.e2e, "false");
+    assert.equal(deleted.backend, "true");
     const renamed = scenario("rename", () => git("mv", controller, `${dirName}/BarController.java`));
-    assert.equal(renamed.browser, "true");
-    assert.equal(renamed.e2e, "true");
+    assert.equal(renamed.browser, "false");
+    assert.equal(renamed.e2e, "false");
     const edited = scenario("edit", () => writeFileSync(join(dir, controller), "edited\n"));
     assert.equal(edited.browser, "false");
     assert.equal(edited.e2e, "false");
     assert.equal(edited[PURE_OUTPUT], "true");
 
-    // 모델 지시문을 만드는 파일은 수정만 해도 라벨 없이 E2E 를 돌린다. 브라우저는 읽지 않으므로 건너뛴다.
+    // 모델 지시문을 만드는 파일도 라벨이 없으면 E2E 를 돌리지 않는다.
     const assembler = "backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java";
     const fixtures = "test/e2e/fake-hermes/scenario-fixtures.ts";
     git("checkout", "-b", "guide-base", "main");
@@ -232,7 +235,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
     commit("guide files added");
     for (const file of [assembler, fixtures]) {
       const guide = scenario(`guide-${file.split("/").at(-1)}`, () => writeFileSync(join(dir, file), "edited\n"), "guide-base");
-      assert.equal(guide.e2e, "true", file);
+      assert.equal(guide.e2e, "false", file);
       assert.equal(guide.browser, "false", file);
     }
   } finally {
@@ -252,74 +255,6 @@ test("PR 은 느린 검사를 기본으로 건너뛰고 전체 검사 라벨이 
   assert.deepEqual(withoutSlow(judged, true), judged);
   // 원래 판정 결과는 바꾸지 않는다.
   assert.equal(judged.browser.run, true);
-});
-
-test("모델 지시문을 만드는 파일을 바꾸면 E2E 만 라벨 없이 돌린다", () => {
-  const guide = [
-    "backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java",
-    "backend/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java",
-    "backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java",
-    "test/e2e/fake-hermes/scenario-fixtures.ts",
-  ];
-  for (const file of guide) {
-    assert.equal(touchesGuide([file]), true, file);
-    assert.equal(touchesGuide(["docs/prd.md", file]), true, file);
-    const kept = withoutSlow(classify([file]), false, ["e2e"]);
-    assert.equal(kept.e2e.run, true, file);
-    assert.equal(kept.browser.run, false, file);
-    assert.match(kept.browser.because ?? "", new RegExp(FULL_LABEL), file);
-  }
-  // 같은 폴더의 다른 파일과 이름이 비슷한 테스트는 지침 파일이 아니다.
-  for (const file of [
-    "backend/src/main/java/com/bifos/assistant/context/application/ContextSelection.java",
-    "backend/src/test/java/com/bifos/assistant/context/application/ContextAssemblerTest.java",
-    "test/e2e/fake-hermes/other.ts", "docs/features/memory/memory/README.md",
-  ]) assert.equal(touchesGuide([file]), false, file);
-  assert.equal(touchesGuide([]), false);
-  // keep 에 없는 느린 job 은 그대로 건너뛰고, 판정에서 돌지 않는 job 은 keep 에 들어도 돌지 않는다.
-  assert.equal(withoutSlow(classify(["web/src/app.tsx"]), false, ["e2e"]).browser.run, false);
-  assert.equal(withoutSlow(classify(["docs/prd.md"]), false, ["e2e"]).e2e.run, false);
-});
-
-test("Hermes toolset 목록을 정하거나 받는 파일을 바꾸면 E2E 와 브라우저를 라벨 없이 돌린다", () => {
-  const toolset = [
-    "backend/src/main/java/com/bifos/assistant/agent/domain/AgentToolPolicy.java",
-    "backend/src/main/java/com/bifos/assistant/agent/application/AgentToolService.java",
-    "backend/src/main/java/com/bifos/assistant/agent/application/AgentDefaultToolsets.java",
-    "backend/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesToolsetClient.java",
-    "test/e2e/fake-hermes/dashboard.ts",
-    "test/e2e/fake-hermes/runtime-fixtures.ts",
-  ];
-  for (const file of toolset) {
-    assert.equal(touchesToolsets([file]), true, file);
-    assert.deepEqual(slowJobsToKeep(["docs/prd.md", file]).sort(), [...SLOW_JOBS].sort(), file);
-    const kept = withoutSlow(classify([file]), false, slowJobsToKeep([file]));
-    assert.equal(kept.e2e.run, true, file);
-    assert.equal(kept.browser.run, true, file);
-  }
-  // 같은 패키지의 다른 클래스와 테스트, 다른 가짜 Hermes 파일은 대상이 아니다.
-  for (const file of [
-    "backend/src/main/java/com/bifos/assistant/agent/application/AgentService.java",
-    "backend/src/test/java/com/bifos/assistant/agent/AgentToolPolicyTest.java",
-    "test/e2e/fake-hermes/connectors.ts", "hermes/plugins/dashboard-profile-api/toolconfig.py",
-  ]) assert.equal(touchesToolsets([file]), false, file);
-  // 지시문 파일만 바꾸면 E2E 만, 둘 다 아니면 아무것도 남기지 않는다.
-  assert.deepEqual(slowJobsToKeep(["test/e2e/fake-hermes/scenario-fixtures.ts"]), ["e2e"]);
-  assert.deepEqual(slowJobsToKeep(["web/src/app.tsx"]), []);
-});
-
-test("API 컨트롤러와 웹 경로 파일을 지우면 경로 삭제로 본다", () => {
-  for (const file of [
-    "backend/src/main/java/com/bifos/assistant/admin/agent/presentation/AgentAdminController.java",
-    "backend/src/main/java/com/bifos/assistant/x/presentation/sub/FooController.java",
-    "web/src/app/api/chat/route.ts", "web/src/app/now/page.tsx", "web/src/app/page.tsx", "web/src/components/Card.tsx",
-  ]) assert.equal(removesRoute([file]), true, file);
-  for (const file of [
-    "backend/src/main/java/com/bifos/assistant/x/application/FooService.java",
-    "backend/src/test/java/com/bifos/assistant/x/presentation/FooController.java",
-    "web/src/lib/a.ts", "web/src/app/layout.tsx", "docs/prd.md",
-  ]) assert.equal(removesRoute([file]), false, file);
-  assert.equal(removesRoute([]), false);
 });
 
 test("workflow 는 전체 검사 라벨을 판정에 넘기고, 다른 라벨이 CI 를 다시 돌리지 않게 labeled 를 받지 않는다", () => {
@@ -504,7 +439,11 @@ test("main push 는 가벼운 검사만 돌고 전체 검사는 정기 실행과
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   const triggers = /^on:\n([\s\S]*?)\n\npermissions:/m.exec(ci)?.[1] ?? "";
   for (const trigger of ["pull_request:", "push:", "workflow_dispatch:", "schedule:"]) assert.match(triggers, new RegExp(`^  ${trigger}`, "m"), trigger);
-  assert.match(triggers, /cron: '\d+ \d+ \* \* \*'/);
+  // 정기 실행은 6시간마다 하루 4번 돈다. 느린 검사가 PR 과 main push 에서 빠져, 머지된 회귀는 이 실행이 반나절 안에 잡는다.
+  const cron = /cron: '(\d+) ([\d,]+) \* \* \*'/.exec(triggers) ?? assert.fail("정기 실행 cron 이 없다");
+  const hours = cron[2].split(",").map(Number);
+  assert.equal(hours.length, 4);
+  for (const [index, hour] of hours.entries()) assert.equal(hour, hours[0] + index * 6);
   // push 에서 생략된 browser 로 실패 이슈를 열지 않는다. 정기 실행과 수동 실행의 main 실패만 이슈로 모은다.
   const failures = workflowJobs().get("browser-failures") ?? "";
   assert.doesNotMatch(failures, /github\.event_name == 'push'/);
@@ -531,4 +470,22 @@ test("정기와 수동 실행의 main E2E 실패만 이슈로 모으고, 실패�
   assert.match(tests, /set -o pipefail\n\s+node test\/e2e\/run\.ts 2>&1 \| tee "\$RUNNER_TEMP\/e2e\.log"/);
   assert.match(tests, /grep -m1 '\^실패: ' "\$RUNNER_TEMP\/e2e\.log"/);
   assert.match(tests, /name: e2e-failure-attempt-\$\{\{ github\.run_attempt \}\}/);
+});
+
+test("PR 은 경로와 상관없이 라벨이 없으면 브라우저 shard 와 E2E 를 돌리지 않는다", () => {
+  for (const file of [
+    "backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java",
+    "backend/src/main/java/com/bifos/assistant/agent/domain/AgentToolPolicy.java",
+    "test/e2e/fake-hermes/scenario-fixtures.ts",
+    "web/src/app/page.tsx",
+  ]) {
+    const judged = withoutSlow(classify([file]), false);
+    for (const job of SLOW_JOBS) assert.equal(judged[job].run, false, `${file} ${job}`);
+  }
+});
+
+test("정기 실행의 실패 이슈는 루프가 찾을 수 있게 라벨 이름을 고정한다", () => {
+  // 상주 루프와 사람이 열린 이슈를 라벨로 찾는다. 이름을 바꾸면 기존 이슈의 재발 댓글도 끊긴다.
+  assert.equal(BROWSER_ISSUE_LABEL, "브라우저 실패");
+  assert.equal(E2E_ISSUE_LABEL, "E2E 실패");
 });
