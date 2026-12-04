@@ -17,6 +17,7 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.purge.application.CheckRunSpots;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.feedback.application.ReactionLedger;
 import com.bifos.assistant.followup.application.FollowUpService;
@@ -80,6 +81,7 @@ public class ProactiveCheckService {
     private final ChatMessageRepository messages;
     private final AgentExecutionRepository executions;
     private final ContextAssembler contextAssembler;
+    private final AssistantNameInstructions assistantName;
     private final CheckResultParser parser;
     private final CheckAnswerRenderer renderer;
     private final CheckReportFactory reportFactory;
@@ -469,6 +471,7 @@ public class ProactiveCheckService {
             rooms,
             executions,
             contextAssembler,
+            assistantName,
             parser,
             renderer,
             reportFactory,

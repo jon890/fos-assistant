@@ -29,6 +29,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionObservationRepository;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -169,7 +170,10 @@ class ExecutionContextSourceTest {
             limiter,
             new ExecutionContextSourceWriter(failing, transactionManager),
             completion,
-            mock(ExecutionObservationRepository.class));
+            mock(ExecutionObservationRepository.class),
+            mock(SubtaskExecutionRepository.class),
+            userId -> false,
+            new TransactionTemplate(transactionManager));
 
         AgentExecution execution = start(swapped, adminUser());
 
