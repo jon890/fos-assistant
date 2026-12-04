@@ -30,7 +30,7 @@ class CheckReportFactoryTest {
     @DisplayName("근거는 검사한 sourceUrl 세 개까지, 승인은 실행 트리의 실제 공개 식별자로 채운다")
     void createsReportFromVerifiedSourcesAndPendingApprovals() {
         UUID approval = UUID.fromString("7c9955be-0000-4000-8000-000000000001");
-        CheckReportApprovalSource approvals = rootId -> List.of(approval);
+        CheckReportApprovalSource approvals = approvals(List.of(approval));
         CheckReportFactory factory = new CheckReportFactory(approvals);
         CheckResultBlock block = new CheckResultBlock(
             2,
@@ -87,7 +87,7 @@ class CheckReportFactoryTest {
             .map(finding -> FindingJudgement.judge(finding, now, now, Set.of()))
             .toList();
 
-        CheckReport report = new CheckReportFactory(rootId -> List.of()).create(block, judged, List.of(), null);
+        CheckReport report = new CheckReportFactory(approvals(List.of())).create(block, judged, List.of(), null);
 
         assertThat(report.changed()).containsExactly("새 소식");
         assertThat(report.done()).containsExactly("원문을 확인했어요");
@@ -120,9 +120,26 @@ class CheckReportFactoryTest {
             new JudgedProblem(null, "trend:accepted", ProblemStatus.ACCEPTED, null, List.of(), null),
             new JudgedProblem(null, "trend:dropped", ProblemStatus.DROPPED, ProblemDropReason.DUPLICATE, List.of(), null));
 
-        CheckReport report = new CheckReportFactory(rootId -> List.of()).create(block, judged, problems, null);
+        CheckReport report = new CheckReportFactory(approvals(List.of())).create(block, judged, problems, null);
 
         assertThat(report.announced()).containsExactly(new ReportedFinding("trend:a", "https://example.com/a", "알린 소식"));
         assertThat(report.acceptedProblemKeys()).containsExactly("trend:accepted");
+    }
+
+
+    /** 정한 승인 번호를 주는 대역이다. */
+    private static CheckReportApprovalSource approvals(List<UUID> pending) {
+        return new CheckReportApprovalSource() {
+            @Override
+            public List<UUID> pendingPublicIds(Long rootExecutionId) {
+                return pending;
+            }
+
+
+            @Override
+            public long waitingCount(Long rootExecutionId) {
+                return pending.size();
+            }
+        };
     }
 }

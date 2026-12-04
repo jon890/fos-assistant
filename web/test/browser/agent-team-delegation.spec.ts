@@ -155,7 +155,9 @@ test("답 아래 맡긴 줄이 진행 중으로 보이고 자식이 끝나면 �
   // 기본 대화의 기본 비서가 맡긴 줄은 앞 이름 없이 그린다(chat-service-connection spec REQ13).
   await expect(line).toHaveText(/^🛍️쇼핑 담당에게 맡김/);
   await expect(line.getByTestId("delegation-status")).toHaveText("진행 중");
-  await expect(line.getByTestId("agent-badge")).toHaveText("🛍️");
+  // 이름표는 원 배지가 아니라 움직이지 않는 젤리이고 고른 이모지 배지를 단다(assistant-presence spec REQ6).
+  await expect(line.locator(".agent-avatar svg")).toHaveAttribute("data-motion", "still");
+  await expect(line.getByTestId("agent-avatar-badge")).toHaveText("🛍️");
 
   release();
   await expect(line.getByTestId("delegation-status")).toHaveText("끝남");

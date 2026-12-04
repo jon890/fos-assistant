@@ -89,4 +89,16 @@ public interface AllowedPersonRepository extends JpaRepository<AllowedPerson, Lo
             """)
     Optional<Long> findAdminToTakeOver(
         @Param("groupId") Long groupId, @Param("role") UserRole role, @Param("excludedUserId") Long excludedUserId);
+
+
+    /**
+     * 그 사용자들의 기본 profile 을 한 번에 읽는다. 허용 목록에서 꺼진 사람은 빠진다. {@code userIds} 가 비면 질의가 깨지므로 부르는 쪽이
+     * 먼저 거른다.
+     */
+    @Query("""
+            select u.id as userId, p.hermesProfile as profile
+              from AppUser u, AllowedPerson p
+             where p.email = lower(trim(u.email)) and p.enabled = true and u.id in :userIds
+            """)
+    List<UserProfileRow> findProfilesOfUsers(@Param("userIds") Collection<Long> userIds);
 }

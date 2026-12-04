@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,6 +77,19 @@ public class FollowUpSuggestions {
             .stream()
             .map(row -> new RecentSuggestion(row.publicId(), row.title(), row.status()))
             .toList();
+    }
+
+
+    /**
+     * 그 실행 번호 묶음이 낸 줄 가운데 아직 {@code PROPOSED} 인 것의 수다. 결과 블록의 제안과 {@code follow_up_propose} 로 낸 제안을 함께 센다.
+     * 살펴보기 결과 메시지의 "할 일 N건을 제안했어요" 줄이 쓴다(check-result-message 설계 「할 일 제안 카드(PR1)」).
+     */
+    @Transactional(readOnly = true)
+    public long countProposedBy(Collection<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return 0;
+        }
+        return followUps.countByProposedByExecutionIdInAndStatus(executionIds, FollowUpStatus.PROPOSED);
     }
 
 
