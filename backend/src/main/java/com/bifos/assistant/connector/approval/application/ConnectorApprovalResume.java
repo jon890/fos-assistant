@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.approval.application;
 import static com.bifos.assistant.connector.approval.application.ConnectorFinancialProducer.require;
 
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -38,6 +39,9 @@ import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
+import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Clock;
 import java.time.Instant;
@@ -88,6 +92,9 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     static final String SENT = ToolFailureText.askUser("같은 승인으로 이어 가기를 보냈지만 결과를 읽지 못했다. 새로 준비하지 말고 사용자에게 승인 카드와 「내 브라우저」 를 확인해 달라고 한다.").text();
 
     private final ConnectorFinancialApproval approval;
+    private final ConnectorFinancialIntake intake;
+    private final OfferApprovals offers;
+    private final SessionOwnerResolver owners;
     private final ConnectorExecutionCurrent current;
     private final ConnectorExecutionGuard guard;
     private final ConnectorFinancialConflicts conflicts;
@@ -106,19 +113,58 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ConnectorWorkLogs workLogs;
+    private final StoppedSubtaskActions stoppedSubtasks;
 
 
     @Override
-    public String resume(CurrentUser user, Long conversationId, String stuck, boolean end) {
+    public String resume(CurrentUser user, AgentExecution caller, String stuck, boolean end, UUID offerId) {
+        Long conversationId = caller.conversationId();
+        if (conversationId == null || owners.unattendedTree(caller)) {
+            return NONE;
+        }
+        if (offerId == null) {
+            var waiting = actions.findLatestInScope(user.id(), conversationId, ActionStatus.WAITING, caller.subtaskId()).stream().findFirst();
+            if (waiting.isPresent()) {
+                return resumeWaiting(user, conversationId, stuck, end, waiting.get());
+            }
+        }
+        var selected = offers.find(user.id(), conversationId, offerId, clock.instant());
+        if (selected.isEmpty()) {
+            return offerId == null ? resume(user, conversationId, caller.subtaskId(), stuck, end) : NONE;
+        }
+        var offer = selected.get();
+        if (offer.actionId() != null) {
+            return actions.findById(offer.actionId())
+                .filter(action -> Objects.equals(action.userId(), user.id()) && Objects.equals(action.conversationId(), conversationId))
+                .map(action -> action.status() == ActionStatus.WAITING
+                    ? resumeWaiting(user, conversationId, stuck, end, action) : render(user, conversationId, action.publicId(), RUNNING))
+                .orElse(NONE);
+        }
+        if (!offer.expiresAt().isAfter(clock.instant()) || stuck != null || end) {
+            return NONE;
+        }
+        var started = intake.open(user, caller, offer);
+        return started.actionId() == null ? started.message() : render(user, conversationId, started.actionId(), SENT);
+    }
+
+
+    @Override
+    public String resume(CurrentUser user, Long conversationId, Long subtaskId, String stuck, boolean end) {
         require(!TransactionSynchronizationManager.isActualTransactionActive());
+        // 하위 작업 실행은 같은 하위 작업의 승인만, 그 밖의 실행은 하위 작업 밖의 승인만 고른다. 남의 하위 작업이나 그만둔 일의 결제를 이어 가지 않는다
+        // (multi-task-card 설계 「멈춤과 조용한 이어 가기」)
         Optional<ConnectorAction> found = conversationId == null ? Optional.empty()
-            : actions.findFirstByUserIdAndConversationIdAndStatusOrderByIdDesc(user.id(), conversationId, ActionStatus.WAITING);
+            : actions.findLatestInScope(user.id(), conversationId, ActionStatus.WAITING, subtaskId).stream().findFirst();
         if (found.isEmpty()) {
             // 같은 대화에서 이어 가는 중인 줄이 있으면 다시 부른 것이다. 새로 준비하지 않게 알린다.
-            return conversationId != null && actions.findFirstByUserIdAndConversationIdAndStatusOrderByIdDesc(user.id(), conversationId,
-                ActionStatus.EXECUTING).filter(action -> action.waiting() != null).isPresent() ? RUNNING : NONE;
+            return conversationId != null && actions.findLatestInScope(user.id(), conversationId, ActionStatus.EXECUTING, subtaskId).stream()
+                .findFirst().filter(action -> action.waiting() != null).isPresent() ? RUNNING : NONE;
         }
-        ConnectorAction waiting = found.get();
+        return resumeWaiting(user, conversationId, stuck, end, found.get());
+    }
+
+
+    private String resumeWaiting(CurrentUser user, Long conversationId, String stuck, boolean end, ConnectorAction waiting) {
         UUID actionId = waiting.publicId();
         if (!waiting.expiresAt().isAfter(clock.instant())
             || !browsers.runningSince(user.id(), waiting.waiting().since())) {
@@ -265,7 +311,8 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         boolean handoffReady = relogged ? openLogin(action)
             : agent ? action.handoff() != null && action.handoff().tab() != null : action.handoff() != null && action.handoff().closedAt() != null;
         if (action.status() != ActionStatus.WAITING || !Objects.equals(action.userId(), user.id())
-            || !Objects.equals(action.conversationId(), conversationId) || !action.expiresAt().isAfter(now) || !handoffReady) {
+            || !Objects.equals(action.conversationId(), conversationId) || !action.expiresAt().isAfter(now) || !handoffReady
+            || stoppedSubtask(action)) {
             return Optional.empty();
         }
         var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorFinancialProducer::rejected);
@@ -289,6 +336,15 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             notifications.resolve(user.id(), NotificationKind.HANDOFF_REQUESTED, actionId);
         }
         return Optional.of(new Started(checked, resume));
+    }
+
+
+    /**
+     * 그만둔 하위 작업의 승인인가. 그만두기는 사용자 행을 잠근 채 줄을 그만둔 뒤 따로 기다림을 끝내므로, 그 틈에 잠근 이 줄이 이어 가지 않게 본다
+     * (multi-task-card 설계 「그만두기」).
+     */
+    private boolean stoppedSubtask(ConnectorAction action) {
+        return stoppedSubtasks.stopped(action);
     }
 
 
@@ -347,6 +403,17 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             }
         }
         return ended;
+    }
+
+
+    /**
+     * 그만둔 하위 작업의 사람 기다림을 끝낸다(multi-task-card 설계 「그만두기」). 그만둔 일이라 결과를 전하지 않는다. 트랜잭션 밖에서 부른다.
+     *
+     * @return 이 호출이 끝냈으면 참. 그 사이 이어 갔거나 끝났으면 거짓
+     */
+    public boolean endWaiting(Long userId, UUID actionId) {
+        require(!TransactionSynchronizationManager.isActualTransactionActive());
+        return endLocked(userId, actionId, clock.instant(), true);
     }
 
 

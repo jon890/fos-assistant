@@ -63,8 +63,10 @@ test("답을 만드는 동안 한 줄이 검색과 검색어에서 페이지 읽
       "검색하고 있어요 서울 날씨",
     );
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // 도는 동안은 상자 없는 청록 알약 한 줄이다(warm-companion 스펙 REQ10).
+    await expect(live).toHaveAttribute("data-pill", "");
     // 움직임 줄이기를 켠 기기에서는 글자가 움직이지 않는다.
-    await expect(live.locator(".activity-shimmer")).toHaveCSS(
+    await expect(live.locator(".activity-shimmer-pill")).toHaveCSS(
       "animation-name",
       "none",
     );
@@ -97,6 +99,8 @@ test("답을 만드는 동안 한 줄이 검색과 검색어에서 페이지 읽
       "웹 검색 · 페이지 읽기",
       { timeout: 30_000 },
     );
+    // 끝나면 알약이 아닌 접힌 상자 줄로 돌아간다.
+    await expect(saved).not.toHaveAttribute("data-pill");
   } finally {
     for (; paused > 0; paused--) await hermes.releaseLongActivity();
   }
@@ -139,7 +143,7 @@ test.describe("움직임을 줄이지 않은 기기", () => {
       const live = page.locator(
         '[data-testid="activity-block"][data-mode="live"]',
       );
-      await expect(live.locator(".activity-shimmer")).toHaveCSS(
+      await expect(live.locator(".activity-shimmer-pill")).toHaveCSS(
         "animation-name",
         "activity-shimmer",
       );

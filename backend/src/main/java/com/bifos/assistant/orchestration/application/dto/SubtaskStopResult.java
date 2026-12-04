@@ -1,0 +1,11 @@
+package com.bifos.assistant.orchestration.application.dto;
+
+/** 하위 작업이나 일 그만두기의 답이다. 화면 글은 지금 맡긴 일 카드 그만두기와 같다(docs/features/agent/multi-task-card/design.md 의 「그만두기」). */
+public enum SubtaskStopResult {
+    /** 이 요청이 그만뒀다. */
+    STOPPED,
+    /** 그만둘 줄이 이미 모두 끝났다. 바꾼 것이 없다. */
+    ALREADY_ENDED,
+    /** 그만둘 줄에 승인한 실행이 돈다. 바꾼 것이 없다. */
+    APPROVED_RUNNING
+}

@@ -176,7 +176,10 @@ class PackageLayoutRulesTest {
         }
         PackageLayoutRules.applicationPackageSize(ROOT).check(compile(atLimit));
         String report = failure(PackageLayoutRules.applicationPackageSize(ROOT), compile(overLimit));
-        assertThat(report).contains(ROOT + ".big.application 는 application 직하의 클래스가 상한(25)을 넘었다", "하위 기능으로 나눈다");
+        assertThat(report).contains(
+            ROOT + ".big.application 는 application 직하의 클래스가 상한("
+                + PackageLayoutRules.APPLICATION_SIZE_LIMIT + ")을 넘었다",
+            "하위 기능으로 나눈다");
     }
 
 

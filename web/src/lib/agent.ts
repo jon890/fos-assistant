@@ -92,8 +92,20 @@ export const PRIMARY_AGENT_NAME = "비서";
  * 위 막대, 넓은 화면 머리 줄, 기다림 글이 이 값 하나로 고른다.
  */
 export function assistantNameOf(agents: AgentView[]): string | null {
-  const name = agents.find((agent) => agent.primary === true)?.name.trim();
-  return name && name !== PRIMARY_AGENT_NAME ? name : null;
+  return chosenAssistantName(
+    agents.find((agent) => agent.primary === true)?.name,
+  );
+}
+
+/**
+ * 기본 비서 이름 하나가 지은 이름인지 본다. 비었거나 기본 이름이면 null, 아니면 앞뒤 공백을 뺀 이름이다.
+ * 휴대폰 기본 대화의 위 막대는 대화 줄의 에이전트 이름으로 이 값을 고른다(warm-companion 스펙 REQ9).
+ */
+export function chosenAssistantName(
+  name: string | null | undefined,
+): string | null {
+  const trimmed = name?.trim();
+  return trimmed && trimmed !== PRIMARY_AGENT_NAME ? trimmed : null;
 }
 
 /**
