@@ -623,15 +623,16 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
     private void assertConversationLockWait(boolean mysql, Long holdingSession, int waiters, List<? extends Future<?>> pending)
         throws InterruptedException {
-        // 한 요청이 잠금 대기를 여러 줄로 남겨도 요청 수로 센다.
+        // 한 요청이 잠금 대기를 여러 줄로 남겨도 요청 수로 센다. 공유 잠금 대기는 세지 않는다. 그 잠금은 이후 쓰기 잠금과 교착한다.
         String sql = mysql
             ? "select count(distinct w.requesting_thread_id) from performance_schema.data_lock_waits w"
                 + " join performance_schema.data_locks l on l.engine_lock_id = w.requesting_engine_lock_id"
                 + " join performance_schema.threads t on t.thread_id = w.blocking_thread_id"
                 + " where l.object_schema = database() and l.object_name = 'conversation' and t.processlist_id = ?"
+                + " and l.lock_mode like 'X%'"
             : "select count(distinct session_id) from information_schema.sessions where blocker_id = ?"
                 + " and lower(executing_statement) like '%conversation%'"
-                + " and (lower(executing_statement) like '%for update%' or lower(executing_statement) like '%for share%')";
+                + " and lower(executing_statement) like '%for update%'";
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         Long observed = 0L;
         while (System.nanoTime() < deadline) {
@@ -644,7 +645,7 @@ class ProductOffersTest extends FinancialConnectorTestBase {
             }
             Thread.sleep(20);
         }
-        assertThat(observed).as("DB가 보유 세션의 conversation 행 잠금을 기다리는 요청을 확인해야 한다").isGreaterThanOrEqualTo((long)waiters);
+        assertThat(observed).as("DB가 보유 세션의 conversation 행 쓰기 잠금을 기다리는 요청을 확인해야 한다").isGreaterThanOrEqualTo((long)waiters);
         assertThat(pending).allMatch(future -> !future.isDone());
     }
 

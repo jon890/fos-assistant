@@ -44,11 +44,12 @@ public class ConversationAccess {
 
 
     /**
-     * 주인의 지우지 않은 대화를 공유 잠금으로 읽는다. 대화 삭제가 이 줄을 고치는 동안은 그 커밋을 기다리고, 먼저 잠그면 삭제가 이 트랜잭션의
-     * 커밋을 기다린다. 상품 고르기 카드의 고르기와 취소가 삭제와 차례를 맞추는 데 쓴다.
+     * 주인의 지우지 않은 대화를 쓰기 잠금으로 읽는다. 대화 삭제가 이 줄을 고치는 동안은 그 커밋을 기다리고, 먼저 잠그면 삭제가 이 트랜잭션의
+     * 커밋을 기다린다. 상품 고르기 카드의 고르기와 취소가 삭제와 차례를 맞추고, 고르기가 메시지를 남길 때도 같은 잠금을 다시 얻는다. 공유
+     * 잠금으로 시작하면 그 메시지 저장이 쓰기 잠금으로 바꾸려다 다른 공유 잠금과 교착한다.
      */
-    public Conversation requireOwnForShare(CurrentUser user, Long conversationId) {
-        return conversations.findByIdForShare(conversationId)
+    public Conversation requireOwnForMessageWrite(CurrentUser user, Long conversationId) {
+        return conversations.findByIdForMessageWrite(conversationId)
             .filter(found -> found.userId().equals(user.id()) && found.deletedAt() == null)
             .orElseThrow(ConversationAccess::notFound);
     }

@@ -138,8 +138,8 @@
 
 | 요청 | 하는 일 |
 | --- | --- |
-| `POST /api/product-offers/{id}/choose` `{seller, options, quantity}` | 주인과 대화를 보고 대화 줄을 먼저 공유 잠근 뒤 카드 줄을 잠그고, 그때 다시 읽은 상태가 `OPEN` 이고 수명 안일 때만 고른다. 접힌 카드는 거절한다. PR3 은 그 판매처로 지금 준비 경로를 불러 지금 승인 카드(`PENDING`)를 연다. PR4 는 아래 "PR4 단추 한 번" 이다 |
-| `POST /api/product-offers/{id}/cancel` | 대화 줄을 잠근 뒤 다시 읽은 상태가 `OPEN` 이면 `CANCELLED`. turn 을 열지 않는다 |
+| `POST /api/product-offers/{id}/choose` `{seller, options, quantity}` | 주인과 대화를 보고 대화 줄을 먼저 쓰기 잠근 뒤 카드 줄을 잠그고, 그때 다시 읽은 상태가 `OPEN` 이고 수명 안일 때만 고른다. 접힌 카드는 거절한다. PR3 은 그 판매처로 지금 준비 경로를 불러 지금 승인 카드(`PENDING`)를 연다. PR4 는 아래 "PR4 단추 한 번" 이다 |
+| `POST /api/product-offers/{id}/cancel` | 대화 줄을 쓰기 잠근 뒤 다시 읽은 상태가 `OPEN` 이면 `CANCELLED`. turn 을 열지 않는다 |
 
 **카드 그리기.** 웹의 새 카드 `product-offer-card` 는 지금 카드 틀(서비스 연결 설계 "PR5 카드 틀과 이름")에 넣고 서비스 이름을 모른다. 사진은 `referrerPolicy="no-referrer"` 로 그리고 읽지 못하면 자리를 비운다. 30분 뒤에는 서버 시각(`expires_at`)으로 단추를 끄고 "다시 찾아 달라고 말씀해 주세요" 를 보인다. 접힌 카드는 판매처 단추를 끄고 "새 카드에서 골라 주세요." 를 보인다. 카드가 떠도 옆 패널을 열지 않는다(스펙 DECISION10).
 
