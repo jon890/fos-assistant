@@ -1,0 +1,73 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import java.util.Collection;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/**
+ * 하위 작업 줄과 일 카드의 상태를 계산한다(docs/features/agent/multi-task-card/design.md 의 「하위 작업의 상태」 줄 상태 표, 「카드 응답」 의 {@code state}).
+ * 저장 상태와 그 줄의 판정 줄만 보는 순수 계산이다.
+ */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+final class WorkCardState {
+
+    /**
+     * 줄 상태다. {@code WAITING} 은 앞 하위 작업이 모두 끝남이면 차례 대기, 실패나 못 함이 있으면 못 함, 그만둠이 있으면 그만둠, 아니면 앞 작업 대기다.
+     * 앞이 실패하거나 그만둔 {@code WAITING} 줄은 전이가 바로 바꾸므로 사건을 놓쳤을 때만 보인다.
+     *
+     * @param previous 앞 하위 작업들의 저장 상태
+     * @param needsAction 이 줄의 실행이 낸 판정 줄 가운데 사람 손을 기다리는 것이 있다
+     */
+    static SubtaskLineState line(SubtaskStatus status, Collection<SubtaskStatus> previous, boolean needsAction) {
+        return switch (status) {
+            case RUNNING -> SubtaskLineState.RUNNING;
+            case PAUSED -> needsAction ? SubtaskLineState.NEEDS_ACTION : SubtaskLineState.RUNNING;
+            case BROWSER_WAIT -> SubtaskLineState.BROWSER_WAIT;
+            case WAITING -> waiting(previous);
+            case SUCCEEDED -> SubtaskLineState.SUCCEEDED;
+            case FAILED -> SubtaskLineState.FAILED;
+            case SKIPPED -> SubtaskLineState.SKIPPED;
+            case STOPPED -> SubtaskLineState.STOPPED;
+        };
+    }
+
+
+    /**
+     * 카드 상태다. 확인 필요인 줄이 있으면 확인 필요, 끝나지 않은 줄이 있거나 결과 답을 쓰는 중이면 진행 중이다. 그 밖에 일을 그만뒀으면 그만둠, 끝남이 있으면
+     * 끝남, 실패나 못 함이 있으면 실패, 아니면 그만둠이다(스펙 REQ5, DECISION20, DECISION27).
+     */
+    static TaskCardState card(Collection<SubtaskLineState> lines, boolean workStopped, boolean summarizing) {
+        if (lines.contains(SubtaskLineState.NEEDS_ACTION)) {
+            return TaskCardState.NEEDS_ACTION;
+        }
+        if (summarizing || lines.stream().anyMatch(SubtaskLineState::open)) {
+            return TaskCardState.RUNNING;
+        }
+        if (workStopped) {
+            return TaskCardState.STOPPED;
+        }
+        if (lines.contains(SubtaskLineState.SUCCEEDED)) {
+            return TaskCardState.SUCCEEDED;
+        }
+        if (lines.contains(SubtaskLineState.FAILED) || lines.contains(SubtaskLineState.SKIPPED)) {
+            return TaskCardState.FAILED;
+        }
+        return TaskCardState.STOPPED;
+    }
+
+
+    private static SubtaskLineState waiting(Collection<SubtaskStatus> previous) {
+        if (previous.contains(SubtaskStatus.FAILED) || previous.contains(SubtaskStatus.SKIPPED)) {
+            return SubtaskLineState.SKIPPED;
+        }
+        if (previous.contains(SubtaskStatus.STOPPED)) {
+            return SubtaskLineState.STOPPED;
+        }
+        return previous.stream().allMatch(status -> status == SubtaskStatus.SUCCEEDED)
+            ? SubtaskLineState.QUEUED
+            : SubtaskLineState.WAITING_PREVIOUS;
+    }
+}

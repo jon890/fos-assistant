@@ -27,6 +27,15 @@ public interface AutoTurnResultSource {
 
 
     /**
+     * 그 대화에 아직 전하지 않은 결과의 이름이다. 깨울지와 같은 결과인지 볼 때 쓴다. 결과 글을 만드는 비용이 큰 구현은 이름만 읽게 덮어쓴다. 기본은
+     * {@link #undelivered} 의 이름이다.
+     */
+    default List<String> undeliveredKeys(Long conversationId) {
+        return undelivered(conversationId).stream().map(AutoTurnResult::key).toList();
+    }
+
+
+    /**
      * 아직 전하지 않은 결과만 전했다고 적고 적은 줄 수를 돌려준다. 알림 줄을 저장하는 트랜잭션 안에서 부른다.
      *
      * <p>이미 전한 결과는 세지 않는다. 부르는 쪽은 그 수가 서로 다른 열쇠의 수와 다르면 트랜잭션을 되돌린다. 한 결과가 두
@@ -72,5 +81,30 @@ public interface AutoTurnResultSource {
      * @param messageIdByKey {@link AutoTurnResult#key()} 마다 저장한 알림 줄의 번호
      */
     default void noticesSaved(Map<String, Long> messageIdByKey) {
+    }
+
+
+    /**
+     * 참이면 이 출처의 결과는 다른 결과와 섞지 않고 하나씩 혼자 한 turn 으로 전한다. 일 하나에 결과 답 하나다(docs/features/agent/multi-task-card/design.md 의
+     * 「일 하나의 결과 답」). 다음 결과는 그 turn 이 닫힌 뒤 다음 turn 으로 연다. 기본은 거짓이다.
+     */
+    default boolean separate() {
+        return false;
+    }
+
+
+    /** 그 결과를 전하는 묶음의 {@code work_id} 에 적을 일 번호다. 일이 아닌 결과는 null 이다. */
+    default Long workIdOf(String key) {
+        return null;
+    }
+
+
+    /**
+     * 자동 turn 을 열 수 없을 때(깨우기 꺼짐, 대화 에이전트 꺼짐이나 지움, 자동 turn 상한) 부른다. 결과를 기다리게 두지 않는 출처만 구현한다. 전하지 않은
+     * 결과를 전했다고 적고 실행 없는 실패 묶음으로 남겨 사용자가 다시 전달로 받게 한다. 기본은 아무것도 하지 않아 결과가 기다린다.
+     *
+     * @param errorCode 열 수 없던 까닭
+     */
+    default void abandon(Long conversationId, String errorCode) {
     }
 }
