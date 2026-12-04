@@ -33,7 +33,7 @@ import { taskStopActions } from "./task-stop-actions";
 import { taskCardNavigation } from "./task-card-navigation";
 import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
-import { ElsewhereLines } from "./elsewhere-lines";
+import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
 import { useProductOffers } from "./use-product-offers";
 
@@ -233,7 +233,7 @@ export function useConversationTodo({
   );
   const changeTab = useTodoPanelControl({
     conversationId,
-    // 승인과 넘기기 알림은 보관함 대화의 것일 수 있다. 그것은 맡긴 일 응답의 `elsewhere` 로 오므로 그것과 넘기기 목록까지 읽은 뒤 진입을 처리한다.
+    // 내부 점검에서 기다리는 승인과 넘기기도 맡긴 일 응답의 `elsewhere` 로 받은 뒤 진입을 처리한다.
     ready: approvals.ready && tasks.ready && handoffs.ready,
     hasContent,
     onEntry: seekFlowTodo,
@@ -349,7 +349,7 @@ export function useConversationTodo({
         browserCards.cardFor(executionId),
         ...handoffs.loginCardsFor(executionId),
       ],
-      // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 다른 대화에서 기다리는 것은 그 아래 한 줄씩이다.
+      // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 내부 점검에서 기다리는 카드는 그 아래에 그린다.
       looseCards: [
         ...handoffs.looseLogins,
         ...handoffs.looseOthers,
@@ -358,7 +358,12 @@ export function useConversationTodo({
         ...offers.loose,
         approvals.view,
         tasks.elsewhere.length > 0 ? (
-          <ElsewhereLines key="elsewhere" lines={tasks.elsewhere} />
+          <ElsewhereSection
+            key="elsewhere"
+            lines={tasks.elsewhere}
+            refreshKey={refreshKey}
+            onChanged={tasks.reload}
+          />
         ) : null,
       ],
       tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
