@@ -162,10 +162,23 @@ export const HANDOFF_OTHERS_KEPT = "다른 일은 그대로 두세요.";
 
 /**
  * 「다 했어요」 와 「결제했어요」 가 보내는 글이다. 단계의 글 앞에 사이트 이름을 붙이고 끝에 다른 일은 두라는 말을 붙인다. 대화에 멈춘 일이 여럿이어도
- * 비서가 "멈춘 단계" 를 그 사이트의 일로 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 이 같은 모양으로 쓴다.
+ * 비서가 "멈춘 단계" 를 그 사이트의 일로 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 이 같은 모양으로 쓴다. 사이트 이름은 닫기 답의
+ * `siteName` 이 있으면 그것이다. Control Plane 이 낸 로그인 카드는 플러그인 이름이 모두 같아 서버가 사이트 연결의 사이트나 남긴 탭의 주소로 정한다.
  */
-export function handoffDoneText(handoff: Handoff): string {
-  return `[${handoff.connectorTitle}] ${HANDOFF_TEXT[handoff.need].done} ${HANDOFF_OTHERS_KEPT}`;
+export function handoffDoneText(
+  handoff: Handoff,
+  siteName: string | null = null,
+): string {
+  return `[${siteName ?? handoff.connectorTitle}] ${HANDOFF_TEXT[handoff.need].done} ${HANDOFF_OTHERS_KEPT}`;
+}
+
+/** 닫기 답의 사이트 이름을 읽는다. 없거나 글이 아니면 null 이다. */
+export function safeHandoffCloseSite(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const siteName = (value as Record<string, unknown>).siteName;
+  return typeof siteName === "string" && siteName.trim()
+    ? siteName.trim().slice(0, 100)
+    : null;
 }
 
 /** 닫기 API 의 응답을 읽는다. 모양이 틀리면 null 이다. */

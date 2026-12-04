@@ -233,8 +233,12 @@ test("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만
       open = open.filter(
         (handoff) => (handoff as { handoffId: string }).handoffId !== handoffId,
       );
+      // 이어 가는 글의 사이트 이름은 서버가 답한 것을 쓴다(Control Plane 이 낸 로그인 카드는 플러그인 이름이 같다).
       return route.fulfill({
-        json: { result: outcome === "STOP" ? "STOPPED" : "CONTINUE" },
+        json:
+          outcome === "STOP"
+            ? { result: "STOPPED" }
+            : { result: "CONTINUE", siteName: "링크드인" },
       });
     },
   );
@@ -254,7 +258,7 @@ test("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만
   // 남은 카드를 마치면 그 글만 보낸다. 앞선 그만두기가 글을 보냈다면 메시지가 둘 늘어난다.
   await other.getByRole("button", { name: "다 했어요", exact: true }).click();
   await expect(messages.last().locator("p")).toHaveText(
-    "[LinkedIn] 「내 브라우저」에서 보안 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
+    "[링크드인] 「내 브라우저」에서 보안 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
   );
   await expect(messages).toHaveCount(sent + 1);
   expect(closed).toEqual([

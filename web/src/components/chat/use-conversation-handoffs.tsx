@@ -208,7 +208,7 @@ export function useConversationHandoffs({
         }
         // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 로그인은 서버가 원래 대화에서 이어 간다.
         if (writable && handoffCloseSends(result.data.result))
-          submit(handoffDoneText(handoff));
+          submit(handoffDoneText(handoff, result.data.siteName ?? null));
       });
     },
     [conversationId, setPanelTarget, submit, writable],

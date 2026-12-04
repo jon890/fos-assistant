@@ -16,6 +16,7 @@ import {
   rebaseHandoffWatch,
   safeHandoff,
   safeHandoffClose,
+  safeHandoffCloseSite,
   watchHandoffTab,
   type Handoff,
 } from "../../src/lib/handoff.ts";
@@ -183,6 +184,11 @@ test("이어 가는 글은 그 카드의 사이트 이름을 앞에 두고 다�
   );
   for (const need of HANDOFF_NEEDS)
     assert.ok(handoffDoneText({ ...naver, need }).includes(HANDOFF_TEXT[need].done));
+  // Control Plane 이 낸 로그인 카드는 플러그인 이름이 같아 서버가 준 사이트 이름을 쓴다.
+  assert.ok(handoffDoneText(naver, "네이버").startsWith("[네이버] "));
+  assert.equal(safeHandoffCloseSite({ result: "CONTINUE", siteName: " 네이버 " }), "네이버");
+  assert.equal(safeHandoffCloseSite({ result: "CONTINUE", siteName: " " }), null);
+  assert.equal(safeHandoffCloseSite({ result: "CONTINUE" }), null);
 });
 
 
