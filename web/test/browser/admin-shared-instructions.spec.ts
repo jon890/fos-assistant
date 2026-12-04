@@ -386,3 +386,35 @@ test("재시작 중의 409 는 안내만 보이고 충돌 비교를 띄우지 �
   await expect(editor).toHaveValue("내가 쓰던 글");
   await expect(page.getByRole("region", { name: "지금 저장된 글과 쓰던 글의 차이" })).toHaveCount(0);
 });
+
+test("저장 응답을 기다리는 사이 더 고친 글은 응답으로 덮지 않는다", async ({ page }) => {
+  await stub(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // 나중에 건 route 가 먼저 받는다. 저장 응답만 붙잡아 두고 나머지는 stub 으로 넘긴다.
+  await page.route(
+    (url) => url.pathname === "/api/admin/shared-instructions/SERVICE_CONCEPTS",
+    async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      await gate;
+      const saved = sections().find((item) => item.key === "SERVICE_CONCEPTS")!;
+      const body = (route.request().postDataJSON() as { body: string }).body;
+      return route.fulfill({ json: { ...saved, body, revision: saved.revision + 1 } });
+    },
+  );
+  await page.goto("/admin/instructions/SERVICE_CONCEPTS");
+  const editor = page.getByRole("textbox", { name: "본문" });
+  await editor.fill("보낸 글");
+
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === "PUT" && response.url().endsWith("/SERVICE_CONCEPTS"),
+  );
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await editor.fill("보낸 글 뒤에 더 쓴 글");
+  release();
+  expect((await saved).status()).toBe(200);
+  await expect(page.getByRole("status")).toContainText("저장했어요");
+  await expect(editor).toHaveValue("보낸 글 뒤에 더 쓴 글");
+});

@@ -189,20 +189,24 @@ export function SharedInstructionEditor({
   if (section !== null && draft === null) setDraft(section.body);
 
   /**
-   * 쓰기 요청을 보내고 결과를 반영한다. `keepDraft` 면 성공해도 편집 중의 글을 그대로 둔다. 글이 바뀌지 않는 「고친 글 유지」 가 쓴다(rule-69).
+   * 쓰기 요청을 보내고 결과를 반영한다. 성공하면 편집 중의 글을 새 글로 맞추되, 응답을 기다리는 사이 더 고친 글은 남긴다.
+   * `keepDraft` 면 성공해도 편집 중의 글을 그대로 둔다. 글이 바뀌지 않는 「고친 글 유지」 가 쓴다(rule-69).
    */
   async function apply(
     request: Promise<Response>,
     done: string,
     keepDraft = false,
   ) {
+    // 요청을 보낼 때의 글이다. 응답을 기다리는 사이 더 고쳤으면 그 글을 응답으로 덮지 않는다(rule-69).
+    const sent = draft;
     setBusy(true);
     setMessage(null);
     const result = await readInstructionResult<SharedInstruction>(request);
     setBusy(false);
     if (result.ok) {
       setSection(result.data);
-      if (!keepDraft) setDraft(result.data.body);
+      if (!keepDraft)
+        setDraft((current) => (current === sent ? result.data.body : current));
       setConflict(false);
       setMessage({ error: false, text: done });
       return;
