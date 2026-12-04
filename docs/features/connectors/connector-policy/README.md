@@ -4,15 +4,15 @@
 
 플러그인 도구 호출을 위험도와 정책으로 판정하고, 승인이 필요한 호출을 사용자가 승인하는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/components/chat/approval-*`, `web/src/components/chat/unknown-acknowledge.tsx`, `web/src/lib/connector-action-acknowledge.ts`, `web/src/components/chat/conversation-grant-list.tsx`, `web/src/components/connector/connector-tools.tsx`, `web/src/lib/connector-action.ts`, `hermes/plugins/dashboard-profile-api/connector_policy.py`, `hermes/plugins/fos-ctx/connector_policy.py`
+covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/components/chat/approval-*`, `web/src/components/chat/unknown-acknowledge.tsx`, `web/src/lib/connector-action-acknowledge.ts`, `web/src/components/connector/connector-tools.tsx`, `web/src/lib/connector-action.ts`, `hermes/plugins/dashboard-profile-api/connector_policy.py`, `hermes/plugins/fos-ctx/connector_policy.py`
 
 ## 요구
 
 - 연결을 붙인 에이전트의 플러그인 도구 호출은 그 profile 의 `fos-ctx` hook 이 Control Plane 에 묻고 판정을 받은 뒤에만 나간다([ADR-049](../../../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md))
-- 위험도와 승인 방식은 plugin 이 도구마다 선언하고, 판정은 Control Plane 이 한다. 모델의 인자는 판정에 들어가지 않는다. 서버의 `readOnlyHint` 는 표준 플러그인의 상시 허락을 여는 데만 쓰고 승인을 건너뛰게 하지 않는다
+- 플러그인이 위험도와 승인 방식을 선언하고 Control Plane이 호출을 판정한다.
 - 승인이 필요한 호출은 막고 승인 줄로 저장한다. 사용자가 그 대화의 승인 카드에서 승인하면 Control Plane 이 저장한 인자로 한 번 실행하고 결과를 그 대화로 전한다([ADR-050](../../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md))
-- 사용자는 승인 방식이 `required` 인 도구에 상시 허락을 줄 수 있다. 밖으로 나가는 도구는 상시 허락을 닫는다([ADR-065](../../../adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md))
-- 사용자는 승인하면서 그 도구를 그 대화에서만 계속 허용할 수 있다. 밖으로 나가는 도구와 `always` 도구는 열지 않는다. 아래 「대화 허락」 이 정한다
+- 일반 쓰기는 승인 없이 실행한다.
+- 이전 상시 허락과 대화 허락은 배포할 때 거둔다.
 - `DESTRUCTIVE` 와 `FINANCIAL` 은 선언할 수 있지만 호출은 늘 거절한다
 - 플러그인에서 읽은 글이 어디로 갈 수 있는지는 아래 「플러그인 READ 데이터의 흐름」 이 정한다
 - 위험도는 plugin 을 만든 사람의 판단이다. Control Plane 은 그 판단이 맞는지 확인하지 못하고, 운영자가 고른 plugin 만 목록에 오른다는 전제에 기댄다
@@ -32,13 +32,12 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 
 | 때 | 화면 |
 | --- | --- |
-| `approval` 사건을 받거나 대화를 연다 | 승인 줄을 다시 읽어 `PENDING` 인 줄마다 카드를 보인다. 카드 아래에는 같은 높이와 폭의 두 단추가 있다. 왼쪽이 "그만두기"(거절), 오른쪽이 승인이고, 승인 단추 글은 동작마다 정한 행동 이름(주문서까지 채우기, 매수 주문 넣기 같은 것)이며 정하지 않은 동작은 "승인" 이다. 글은 `web/src/lib/approve-label.ts` 의 `approveLabel` 이 화면이 받는 요약 칸으로 고른다. 상시 허락을 줄 수 있는 줄(`grantAllowed`)에는 "승인하고 묻지 않기" 가, 대화 허락을 줄 수 있는 줄(`conversationGrantAllowed`)에는 기간을 함께 적은 "이 대화에서 계속 허용 (24시간)" 이 두 단추 아래 줄에 더 있다. 대화 허락 목록도 다시 읽는다 |
-| 그 대화에 유효한 대화 허락이 있다 | 입력창 위에 「이 대화에서 묻지 않고 실행해요: 「제목」」 과 「다시 묻기」 를 한 줄씩 보인다. 코드는 `components/chat/conversation-grant-list.tsx` 가 갖는다 |
+| `approval` 사건을 받거나 대화를 연다 | 승인 줄을 다시 읽어 `PENDING` 인 줄마다 카드를 보인다. 카드 아래에는 같은 높이와 폭의 두 단추가 있다. 왼쪽이 "그만두기"(거절), 오른쪽이 승인이고, 승인 단추 글은 동작마다 정한 행동 이름(주문서까지 채우기, 매수 주문 넣기 같은 것)이며 정하지 않은 동작은 "승인" 이다. 글은 `web/src/lib/approve-label.ts` 의 `approveLabel` 이 화면이 받는 요약 칸으로 고른다. |
 | 승인 줄이 하나도 없다 | 카드 자리를 그리지 않는다. 다른 할 일도 없으면 위 막대 한 줄도 없다 |
 | 같은 플러그인의 같은 도구로 기다리는 줄이 둘 이상이다 | 한 묶음으로 접어 보인다. 펼치면 건마다 단추가 있고, 한 건만 남으면 한 장의 카드가 된다 |
-| 펼친 묶음의 모든 건을 한 번에 승인할 수 있다 | 「N건 모두 승인」. 조건은 [ADR-087](../../../../web/docs/adr/ADR-087-같은-도구의-승인-줄은-묶음으로-보이고-상시-허락을-줄-수-있는-줄만-한꺼번에-승인한다.md) 이 갖는다 |
+| 펼친 묶음의 모든 건을 한 번에 승인할 수 있다 | 기존 승인 응답에서 `grantAllowed`가 참인 쓰기 줄만 모두 승인한다 |
 | 실행 중이거나 실행했는지 모르는 줄, `toolName` 이 없는 줄 | 묶지 않는다. 이름이 없는 줄을 제목으로 묶으면 다른 도구가 섞일 수 있다 |
-| 도구가 제목을 선언하지 않았고 원래 이름(`toolName`)이 확인됐다 | 「이름 없는 동작」 대신 원래 도구 이름을 제목으로 보인다. 표준 플러그인의 도구가 여기에 든다. 상시 허락 목록도 같다. 규칙은 `web/src/lib/connector-action-title.ts` 가 갖는다 |
+| 도구가 제목을 선언하지 않았고 원래 이름(`toolName`)이 확인됐다 | 원래 도구 이름을 제목으로 보인다. 표준 플러그인의 도구가 여기에 든다. 규칙은 `web/src/lib/connector-action-title.ts` 가 갖는다 |
 | 줄이 `EXECUTING` 이다 | 단추 없이 실행하는 중이라고 보인다 |
 | `PENDING` 인 줄의 `hiddenArgs` 가 참이다 | 승인 단추 없이 가려진 내용 때문에 승인할 수 없다는 안내. "그만두기" 하나가 단추 줄의 폭을 채운다 |
 | 줄이 `UNKNOWN` 이고 주인이 확인하지 않았다 | 승인 단추 없이 실행했는지 모른다는 안내와 「확인했어요」 를 보인다. 그 서비스에서 확인한 사용자가 누르면 확인 시각(`acknowledged_at`)만 남고 상태는 `UNKNOWN` 그대로다. 카드가 닫히고 그 대화의 할 일 수, 기본 대화의 「다른 대화에서 기다리는 것」, 맡긴 일 카드의 확인 필요에서 빠진다. 원고 저장 카드는 접지 않고 같은 단추를 보인다. 코드는 `components/chat/unknown-acknowledge.tsx` 가 갖는다 |
@@ -47,8 +46,8 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 | 이미 처리된 줄을 누른다 | 이미 처리됐다고 보이고 승인 줄을 다시 읽는다 |
 
 - 인자는 도구가 선언한 표시 이름으로 보이고, 선언이 없으면 원래 키를 쓴다. 값이 빈 인자는 「비어 있는 항목」 한 줄에 이름만 모은다
-- 상시 허락을 줄 수 있는 줄은 짧은 인자 몇 개만 위에 보이고 나머지는 「자세히」 에 접는다. 그 규칙은 `web/src/lib/connector-action.ts` 의 `approvalArgs` 가 갖는다
-- 상시 허락을 닫은 줄은 접지 않고 높이 제한 없이 모두 펼친다. 스크롤 영역 아래로 밀린 인자를 읽지 않고 승인하지 않게 한다
+- 기존 승인 응답에서 `grantAllowed`가 참이면 짧은 인자 몇 개만 위에 보이고 나머지는 자세히 보기에 접는다.
+- 그 밖의 승인 줄은 모든 인자를 펼친다. 금융 승인이나 외부로 보내는 요청에서 인자를 확인할 수 있다.
 - 화면은 인자를 스스로 가리지 않는다. 가림은 Control Plane 이 응답에서 한 번만 한다. 두 곳의 규칙이 다르면 화면만 가린 값이 승인될 수 있다
 - 화면은 `toolName`, `actionId`, `errorCode` 를 그리지 않는다. web 의 서버 라우트는 `resultText` 를 브라우저로 옮기지 않는다
 - 외부 서비스 연결 화면의 도구 목록은 도구마다 바로 실행하는지, 실행 전에 묻는지, 실행할 때마다 묻는지, 아직 쓸 수 없는지를 한 줄로 보인다
@@ -147,7 +146,7 @@ sequenceDiagram
 | `tools.<이름>.risk` | 위험도. 필수 |
 | `tools.<이름>.approval` | 승인 방식. 없으면 그 위험도의 기본값 |
 | `tools.<이름>.title` | 승인 카드와 알림 줄에 보일 사람 말. 없으면 `이름 없는 동작` 으로 보인다 |
-| `tools.<이름>.grant` | 거짓이면 상시 허락을 줄 수 없고 호출마다 승인을 받는다. 없으면 참이다. `approval` 이 `required` 인 도구에만 선언한다([ADR-065](../../../adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)) |
+| `tools.<이름>.grant` | 기존 플러그인 선언을 읽기 위해 받는 칸이다. 새 허락은 만들지 않는다 |
 | `tools.<이름>.outbound` | 참이면 데이터를 계정 밖의 사람에게 보낸다는 선언이다. 참인 도구는 `approval` 이 `required` 이고 `grant` 가 거짓이어야 한다. `READ` 가 아니고 `approval` 이 `required` 인 도구가 빠뜨리면 manifest 를 거절한다. 그 밖의 도구는 거짓으로 채운다 |
 | `tools.<이름>.conversation_grant` | 참이면 승인 카드의 「이 대화에서 계속 허용」 을 받는다. 없으면 거짓이다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 선언한다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)) |
 | `tools.<이름>.identifiers` | 승인 카드가 길이로 가리지 않을 맨 위 인자 이름. `approval` 이 `required` 인 도구에만 선언한다([ADR-089](../../../adr/ADR-089-커넥터가-식별자로-선언한-인자는-승인-카드에서-길이와-모양으로-가리지-않고-값을-보인다.md)) |
@@ -168,8 +167,8 @@ sequenceDiagram
 | `approval` | 뜻 |
 | --- | --- |
 | `none` | 승인 없이 바로 실행한다. 판정 줄은 남긴다 |
-| `required` | 호출마다 승인을 받는다. 사용자가 상시 허락을 주면 그 기간에는 바로 실행한다 |
-| `always` | 호출마다 승인을 받는다. 상시 허락을 만들 수 없다. 설치가 서버 정의의 `tools.exclude` 에 넣어 모델에게 보이지 않는다 |
+| `required` | 기존 플러그인 선언의 승인 방식이다. 일반 호출에서는 승인 없이 실행한다 |
+| `always` | 금융과 구매 도구를 모델의 직접 호출 목록에서 뺀다. 일반 호출은 승인 없이 실행한다 |
 
 - 선언이 하한보다 느슨하거나 모양이 틀리면 그 플러그인을 카탈로그에 내지 않는다. Control Plane 도 카탈로그를 읽을 때 하한을 한 번 더 보고, 느슨한 플러그인은 없는 플러그인으로 다룬다
 - `verify.tool` 과 `options.tool` 은 `READ` 와 `none` 이어야 한다
@@ -248,16 +247,15 @@ manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.of
 `allow` 로 답하는 것은 허용일 때뿐이고, 거절과 승인 필요는 `block` 이다.
 
 - Control Plane 은 hook 이 보낸 `tool` 을 그대로 믿지 않는다. 카탈로그의 서버 이름과 `tool` 로 등록 이름을 다시 계산해 `hermes_tool` 과 다르면 `tool` 이 없는 호출로 읽는다
-- `schema: 1` 에서 `tool` 이 없는 호출은 승인 필요로 막는다. 다른 서버의 등록 이름은 `schema: 1` 에서도 `UNDECLARED` 로 거절한다
-- 허락은 그 허락을 준 승인 줄(`connector_action`)의 허락 칸이 갖는다. 허락의 번호(`grantId`)는 그 승인 줄의 번호이고, 상시 허락과 대화 허락의 번호는 서로의 거두기에 통하지 않는다([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md))
-- 상시 허락은 그 사용자가 그 플러그인의 그 도구에 준 것 가운데 거두지 않았고 기간이 남은 것이다. 선언이 `"grant": false` 인 도구는 남은 허락이 있어도 보지 않는다. 원래 도구 이름을 확인하지 못한 호출은 허락이 없는 것으로 판정한다
-- 대화 허락은 그 실행의 대화와 에이전트에 준 것 가운데 거두지 않았고 기간이 남았고 대화가 지워지지 않은 것이다. 지운 에이전트를 정리해 승인 줄의 에이전트가 빈 허락은 어느 실행에도 통하지 않고 목록에도 없다. 밖으로 나가는 도구는 남은 허락이 있어도 보지 않는다. 대화나 에이전트가 없는 실행은 허락이 없는 것으로 판정한다
+- 선언 없는 도구를 받는 플러그인은 그 도구를 쓰기로 읽는다. 다른 서버의 이름이나 선언이 필요한 플러그인의 선언 없는 도구는 `UNDECLARED` 로 거절한다.
+- 일반 쓰기와 외부로 보내는 도구는 승인 카드 없이 실행한다. 설정해 둔 상시 허락과 대화 허락은 배포 때 거두고 이후에는 만들지 않는다.
+- 배포 전에 뜬 카드는 기한까지 남는다. 기존 카드에서 승인하면 저장한 인자로 실행하고, 허락 기간이나 대화 허락을 요청하면 거절한다.
 - 플러그인의 `execution_guard.prepare_tool` 을 부른 호출은 판정 전에 금융 준비(`ConnectorFinancialIntake`)로 넘긴다. 같은 `dedupe_key` 의 금융 줄이 이미 있으면 처음 판정을 이르게 돌려주지 않고 같은 길로 보내 같은 승인 번호로 답한다. 인자는 `{v: 1, tool, args}` 로 엄격히 읽고, `tool` 이 선언의 `operations` 에서 `CREATE` 나 `CANCEL` 이며 종류가 `ORDER` 일 때만 넘긴다. 답은 언제나 막힘이고, 같은 의도 차단을 빼면 거절은 어느 검사에 걸렸는지 밝히지 않는다(답의 종류는 [토스증권 플러그인](../tossinvest-connector/README.md)이 갖는다). 살펴보기 트리(`ProactiveCheckGuard.checkOf`, 매일 깨우기 포함) 안의 호출은 넘기지 않고 줄 없이 막는다. 살펴보기가 아닌 일반 예약 작업의 호출은 승인 줄을 만든다([ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md))
 - 상품 고르기 카드를 쓰는 구매는 사람이 판매처 단추를 눌러 승인한다. Control Plane 이 그 카드의 예상 합계 안에서 준비와 실행을 연다.
 - `PURCHASE` 도구는 `FINANCIAL` 과 같이 직접 호출을 `RISK_NOT_OPEN` 으로 거절하고 상시 허락과 대화 허락을 만들지 않는다. 금융 보호 선언의 `operations` 에 든 도구만 연다(선언 검사가 본다).
 - 금융 준비 도구가 `attended_only` 이고 호출한 실행이 사람이 없는 실행이면 금융 준비로 넘기지 않고 아래 판정이 `ATTENDED_ONLY` 로 거절한다. 같은 키의 금융 줄이 이미 있는 다시 오기는 지금처럼 금융 준비가 맡는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md))
 - `attended_only` 를 선언한 도구를 사람이 없는 실행이 부르면 위험도와 상관없이 `ATTENDED_ONLY` 로 거절하고 승인 줄을 만들지 않는다. 사람이 없는 실행은 호출한 실행의 트리 루트 줄의 `agent_execution.unattended` 가 참인 것이다. 예약 작업 turn, 먼저 살펴보기 turn(매일 깨우기와 사건 감지 포함), 그 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. 순서는 `RISK_NOT_OPEN` 뒤, 아래 살펴보기 읽기 경계 앞이다. Control Plane 은 boolean 이 아닌 값을 참으로 읽는다([ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md))
-- 먼저 살펴보기 트리(`ProactiveCheckGuard.isCheckTree`)에서는 `READ` 이고 `none` 인 도구만 허용한다. 상시 허락이 있어도 나머지를 거절하고 승인 줄을 만들지 않는다. 사람이 보지 않는 실행에서 승인 요청이 쌓이지 않게 하기 위해서다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))
+- 읽기 전용 살펴보기 트리에서는 `READ` 이고 `none` 인 도구만 허용한다. 나머지는 거절하고 승인 줄을 만들지 않는다. 사람이 보지 않는 실행에서 승인 요청이 쌓이지 않게 하기 위해서다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))
 - 같은 호출이 다시 오면 처음 판정을 그대로 돌려준다. 같은 호출인지는 profile, 루트 session, session, `tool_call_id` 로 만든 `dedupe_key` 로 안다
 - `dedupe_key` 가 같아도 `hermes_tool` 이나 인자의 해시가 처음 줄과 다르면 막고 새 줄을 남기지 않는다. 앞의 허용이 다른 도구나 다른 인자에 나가지 않게 한다
 - 허용한 호출이 다시 왔을 때 그 연결과 바인딩이 이제 `READY` 가 아니면 막는다. 해제하거나 뗀 연결에 앞의 허용이 나가지 않게 한다
@@ -284,7 +282,7 @@ manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.of
 
 - 설치는 그 profile 의 `fos-ctx` 를 묶음의 버전으로 바꾸고, 파일이 바뀌었으면 `plugin_updated: true` 로 답한다. 떠 있는 gateway 가 옛 코드를 쥐고 있을 수 있어 Control Plane 은 그 바인딩을 재시작 대기로 둔다
 - 서버 정의의 `tools.exclude` 나 대응의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이고 `policy_hook` 은 그대로다([ADR-20261009 / connector-install-drift](../../../adr/ADR-20261009-connector-install-drift.md)). 그래서 플러그인 하나의 manifest 가 바뀌어도 같은 profile 의 다른 플러그인은 판정을 통과한다
-- 어긋난 서버의 `approval: always` 도구는 공유 gateway 를 재시작하기 전까지 모델에 등록된 채일 수 있다. 그 호출도 hook 이 묻고, 그 바인딩은 `READY` 가 아니어서 Control Plane 이 막는다
+- 어긋난 서버의 금융·구매 도구와 `control_plane_only: true` 인 도구는 공유 gateway 를 재시작하기 전까지 모델에 등록된 채일 수 있다. 그 호출도 hook 이 묻고, 그 바인딩은 `READY` 가 아니어서 Control Plane 이 막는다
 - 대응에서 서버가 빠지면 판정 없이 나가므로 서버 목록과 접두사가 다르면 계속 `policy_hook` 이 거짓이다. 거짓이면 대시보드가 조건 이름만 경고 로그에 남긴다
 - 연결 확인과 관리자 반영 완료는 설치를 다시 보낸 뒤에 `policy_hook` 을 읽는다. 옛 버전의 `fos-ctx` 를 가진 바인딩은 연결 확인 한 번으로 새 버전이 되고 재시작 대기가 된다
 - Control Plane 은 `policy_hook` 이 참이 아니면 그 바인딩을 `READY` 로 두지 않는다. 옛 대시보드 plugin 은 이 칸을 내지 않고, 없는 칸은 거짓으로 읽는다
@@ -386,7 +384,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 - 플러그인이 `identifiers` 로 선언한 맨 위 인자는 긴 덩어리를 가리는 규칙에서 빠진다. 알려진 비밀 접두사로 시작하는 값과 비밀 키 이름의 칸은 그래도 가린다([ADR-089](../../../adr/ADR-089-커넥터가-식별자로-선언한-인자는-승인-카드에서-길이와-모양으로-가리지-않고-값을-보인다.md))
 - **상시 허락을 닫은 도구의 승인 줄은 인자가 하나도 가려지지 않아야 승인된다**([ADR-065](../../../adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)). 그 도구는 밖으로 나가는 호출이라 사람이 원문을 다 읽어야 한다. 가린 글이 원문과 다르면 `hiddenArgs` 가 참이고, 그 줄에 승인 요청이 오면 실행하지 않고 `REJECTED`(`hidden_args`)로 끝낸 줄을 200 으로 돌려준다
 - `grantAllowed`, `hiddenArgs`, `identifiers` 의 선언은 줄을 읽을 때와 승인할 때의 카탈로그로 본다. 카탈로그를 읽지 못했으면 거짓이거나 선언이 없는 것으로 보고, 그 줄의 승인은 정책을 판정하지 못해 `not_executable` 로 끝난다
-- `conversationGrant` 는 대화 허락을 함께 주는 승인이다. 받는 조건과 거절은 「대화 허락」 이 갖는다
+- `conversationGrant`가 참이면 기존 클라이언트가 보낸 허락 요청으로 보고 거절한다.
 - `grant` 는 `required` 이고 선언이 상시 허락을 닫지 않은 도구에만 받는다. 그 밖의 도구나 원래 도구 이름을 모르는 줄이면 `VALIDATION_FAILED` 다. `TODAY` 는 서버의 시간대와 상관없이 `Asia/Seoul` 의 그날 끝까지다. 사용량 화면의 달 경계와 같은 고정 시간대다
 - `title` 은 선언에 이름이 없거나 카탈로그를 읽지 못했으면 `이름 없는 동작` 이다. 도구의 원래 이름은 내부 값이라 `title` 과 알림 줄과 모델 입력에 싣지 않는다
 - 상시 허락 목록은 지금 선언이 상시 허락을 닫은 도구의 줄을 내지 않는다. 판정이 그 줄을 보지 않아 효력이 없기 때문이다. 그런 줄은 주기 정리가 거두고, 거둔 줄은 선언이 다시 열려도 되살아나지 않는다. 카탈로그를 읽지 못한 플러그인의 줄은 두고 본다
@@ -420,28 +418,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 
 ### 대화 허락
 
-승인 카드의 「이 대화에서 계속 허용」 이다. 결정은 [ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md) 에 있고, 칸은 [저장 모델](../../../../backend/docs/data-schema.md) 의 「connector_action」 이 갖는다.
-코드는 `ConnectorActionApproval` 이 주고, `ConnectorGrantLookup` 이 판정에 찾아 주고, `ConnectorActionLifecycle` 이 거둔다.
-
-| 상황 | 처리 |
-| --- | --- |
-| 줄 수 있는 도구 | 카탈로그의 `conversation_grant` 가 참이고 `approval` 이 `required` 이며 `outbound` 가 참이 아닌 도구다. `grant: false` 여도 받는다. 그 칸을 내지 않는 옛 대시보드 plugin 과 `schema: 1` 은 어느 도구도 받지 않는다 |
-| 승인 줄의 `conversationGrantAllowed` | 위 조건에 더해 줄에 원래 도구 이름, 대화, 에이전트가 있어야 참이다. 먼저 살펴보기 트리의 줄은 그 트리의 쓰기가 허락을 보지 않으므로 거짓이다. 줄을 읽을 때의 카탈로그로 본다 |
-| `conversationGrant` 를 실은 승인 | 승인할 때의 카탈로그로 다시 보고 실행 전 트랜잭션에서 그 승인 줄에 허락을 적는다. 기간은 24시간이다. 같은 대화의 같은 에이전트에 준 그 도구의 앞선 허락은 거두어 유효한 줄이 하나다 |
-| 줄 수 없는 도구에 실었다. `grant` 와 함께 실었다 | `VALIDATION_FAILED`. 승인 줄은 `PENDING` 그대로다 |
-| 같은 대화의 같은 에이전트가 같은 도구를 다시 부른다 | 허용. 판정 줄은 `ALLOWED` 로 남는다 |
-| 다른 대화, 새 대화, 같은 대화의 다른 에이전트 위임 실행 | 허락이 없는 것으로 판정한다 |
-| 사용자가 「다시 묻기」 를 누른다 | `DELETE /api/v1/chat/conversations/{id}/connector-conversation-grants/{grantId}`. 그 줄과 같은 대화, 에이전트, 도구의 허락을 모두 거둔다. 남의 허락이나 다른 대화의 번호는 `CONNECTOR_ACTION_NOT_FOUND` 다 |
-| 대화를 지운다 | 판정이 지운 대화의 허락을 보지 않는다 |
-| 그 에이전트에서 연결을 뗀다 | 그 에이전트의 그 플러그인 대화 허락을 거둔다. 다시 붙여도 돌아오지 않는다 |
-| 연결을 해제하거나 값을 다시 등록한다 | 그 플러그인의 대화 허락을 모두 거둔다 |
-| 함께 승인한 실행이 실패했거나 결과를 모른다 | 그 승인 줄과 함께 준 대화 허락을 거둔다. 상시 허락은 거두지 않는다. 기동 정리와 오래 남은 실행 정리가 결과를 모르는 것으로 바꿀 때도 같다 |
-| 선언이 그 도구의 대화 허락을 닫는다 | 승인 줄 정리가 1분마다 유효한 허락을 거둔다. 선언이 다시 열어도 앞선 허락은 돌아오지 않는다. 카탈로그를 읽지 못한 플러그인은 건드리지 않는다 |
-| 같은 줄을 동시에 승인한다 | 승인 줄의 행 잠금이 하나만 통과시켜 허락도 한 줄이다 |
-| 결과를 대화에 전한다 | 그 승인과 함께 준 허락이 아직 유효하면 알림 줄에 「이 대화에서는 10월 13일 14:00까지 같은 동작을 다시 묻지 않고 실행해요. 다른 대화에서는 다시 물어요」 처럼 끝나는 시각을 넣어 더한다. 모델 입력에는 그 시각까지 이 대화에서 이 에이전트가 부르는 같은 동작이 승인 없이 실행되고 다른 에이전트는 다시 승인을 받는다는 줄을 더한다. 시각은 가족이 사는 곳의 시각이다 |
-
-- 대화 허락 목록(`GET /api/v1/chat/conversations/{id}/connector-conversation-grants`)은 번호, 제목, 끝나는 시각과, 대화의 에이전트와 다른 에이전트에 준 허락이면 그 에이전트 이름(`agentName`)만 낸다. 화면은 줄마다 끝나는 시각을 보이고 다른 에이전트의 허락이면 그 이름을 함께 보인다. 지금 선언이 대화 허락을 닫은 도구의 줄은 효력이 없어 내지 않는다
-- 승인할 때와 떼거나 해제할 때 모두 사용자 행을 먼저 잠그므로, 뗀 뒤에 승인이 허락을 남기지 못한다. 그 승인은 `not_executable` 로 끝난다
+기존 대화 허락은 배포할 때 거둔다. 승인 요청에 새 대화 허락을 넣으면 `VALIDATION_FAILED`로 답한다. 기존 허락의 저장 형식은 [저장 모델](../../../../backend/docs/data-schema.md)에 있다.
 
 ## 플러그인별 준비, 승인, 실행, 확인
 

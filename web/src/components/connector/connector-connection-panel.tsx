@@ -14,7 +14,6 @@ import { ConnectorConnectedNotice } from "@/components/connector/connector-conne
 import { ScheduledTaskNotice } from "@/components/connector/scheduled-task-notice";
 import { ConnectorHeading } from "@/components/connector/connector-identity";
 import { ConnectorChanges } from "@/components/connector/connector-changes";
-import { ConnectorGrants } from "@/components/connector/connector-grants";
 import { ConnectorToolsSection } from "@/components/connector/connector-tools";
 import { useConnectionPoll } from "@/components/connector/use-binding-poll";
 import { ConnectorFieldInput } from "@/components/connector/connector-field-input";
@@ -403,7 +402,6 @@ export function ConnectorConnectionPanel({
             undeclaredTools={connection.undeclaredTools}
             standard={connector?.standardPlugin ? connection : undefined}
           />
-          <ConnectorGrants connectorId={id} refreshKey={connection} />
           <ConnectorChanges connector={connector} title={title} />
           {status !== "DISCONNECTED" ? (
             <Button

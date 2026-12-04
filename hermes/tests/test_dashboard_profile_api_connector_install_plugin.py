@@ -201,18 +201,19 @@ class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
         self.assertEqual((outside / "__init__.py").read_bytes(), b"# outside\n")
         self.assertNotIn("demo", self.alice_config()["mcp_servers"])
 
-    def test_tools_that_always_need_approval_are_excluded_from_the_server_definition(self):
-        """`approval: always` 인 도구는 서버 정의의 `tools.exclude` 에 이름 순으로 들어가고 소유 기록도 같다."""
+    def test_only_money_tools_are_excluded_from_the_server_definition(self):
+        """금융과 구매 도구는 서버 정의의 `tools.exclude` 에 이름 순으로 들어가고 소유 기록도 같다."""
         root, _ = self.bind_fixture()
         self.declare_tools(root, {"list_scopes": {"risk": "READ"}, "purge": {"risk": "WRITE", "outbound": False}})
         self.assertEqual(self.bind().status_code, 200)
         self.assertNotIn("tools", self.alice_config()["mcp_servers"]["demo"])
         self.assertIs(self.policy_hook(), True)
 
-        # `purge` 는 승인 방식만 올랐고 `erase` 가 더해졌다. 서버 정의의 `tools.exclude` 와 대응의 그 서버 `tools` 가 옛것이다.
+        # 금융 도구 `purge` 와 구매 도구 `erase` 가 직접 호출 목록에서 빠진다. 서버 정의의 `tools.exclude` 와 대응의 그 서버 `tools` 가 옛것이다.
         # 둘 다 그 플러그인 항목만 거짓으로 만든다. 대응의 서버 목록과 접두사는 같으므로 `policy_hook` 은 참이다.
-        self.declare_tools(root, {"list_scopes": {"risk": "READ"}, "purge": {"risk": "DESTRUCTIVE"},
-                                  "erase": {"risk": "WRITE", "approval": "always"}})
+        self.declare_tools(root, {"list_scopes": {"risk": "READ"}, "purge": {"risk": "FINANCIAL"},
+                                  "erase": {"risk": "PURCHASE"},
+                                  "archive": {"risk": "DESTRUCTIVE"}})
         status = self.connector_status()
         self.assertEqual(status.status_code, 200)
         self.assertEqual(status.body["connectors"], [
@@ -255,7 +256,7 @@ class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
             with open(plugin_dir / name, "ab") as handle:
                 handle.write(b"# old version\n")
         # 설정, 소유 기록, 대응 파일이 모두 바뀌는 설치다.
-        self.declare_tools(root, {"list_scopes": {"risk": "READ"}, "purge": {"risk": "DESTRUCTIVE"}})
+        self.declare_tools(root, {"list_scopes": {"risk": "READ"}, "purge": {"risk": "FINANCIAL"}})
         watched = [profile / "config.yaml", profile / self.plugin.CONNECTOR_STATE,
                    profile / self.plugin.CONNECTOR_TOOL_MAP, plugin_dir / "plugin.yaml", plugin_dir / "__init__.py"]
         before = {path: path.read_bytes() for path in watched}
