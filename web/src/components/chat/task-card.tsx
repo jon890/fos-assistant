@@ -2,18 +2,24 @@
 
 import { MessageCircle } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { AgentBadge } from "@/components/agent/agent-badge";
+import { AgentAvatar } from "@/components/agent/agent-avatar";
+import { useLatch } from "@/components/agent/use-latch";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
+import { taskLook } from "@/lib/jelly-mood";
 import type { Handoff, HandoffAction } from "@/lib/handoff";
 import {
   taskActive,
+  taskCardKey,
+  taskDelegationIds,
   taskProgressLine,
   taskStateText,
   type TaskCard,
   type TaskCardState,
 } from "@/lib/task-card";
+import { useDelegatedTools } from "./delegated-tools-context";
+import { DeliveryRetry } from "./delivery-retry";
 import { HandoffCard } from "./handoff-list";
 import { TaskCardMenu, type TaskStopOutcome } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
@@ -31,6 +37,9 @@ export type TaskCardActions = {
   onHistory: (card: TaskCard) => void;
   /** 「⋯」 의 「그만두기」 를 확인 창에서 고른 뒤 부른다 */
   onStop: (card: TaskCard) => Promise<TaskStopOutcome>;
+  /** 일 카드의 결과 답이 실패하거나 멈췄을 때 「결과 다시 전달」 이 부른다. 읽기 전용 대화는 주지 않는다 */
+  onRetryDelivery?: (deliveryId: number) => void;
+  deliveryRetrying?: boolean;
 };
 
 /**
@@ -51,6 +60,11 @@ export function TaskCardView({
   renderApproval?: (actionId: string) => ReactNode;
 }) {
   const agent = labelIdentity(card.agent);
+  // 맡은 에이전트 캐릭터의 모습이다. 이 화면에서 진행 중을 본 카드만 끝날 때 한 번 움직인다(agent-avatar 스펙 REQ9, DECISION17).
+  const sawActive = useLatch(taskActive(card));
+  const tools = useDelegatedTools();
+  const running = taskDelegationIds(card).flatMap((id) => tools.get(id) ?? []);
+  const look = taskLook({ state: card.state, running, sawActive });
   // 그만두기 답의 한 줄이다. 그 답 뒤 카드가 그 상태인 동안만 보인다. 누른 쪽 카드에만 보인다.
   const [notice, setNotice] = useState<{
     text: string;
@@ -64,12 +78,16 @@ export function TaskCardView({
     card.state === "NEEDS_ACTION" ? actions.handoffsOf(card) : [];
   const line = folded
     ? null
-    : taskProgressLine(card.progress, card.state === "RUNNING");
+    : taskProgressLine(
+        card.progress,
+        card.state === "RUNNING",
+        card.summarizing,
+      );
   return (
     <section
       aria-label={`${agent.name}에게 맡긴 일`}
       data-testid="task-card"
-      data-task-id={card.taskId}
+      data-task-key={taskCardKey(card)}
       data-state={card.state}
       // 진행 중과 확인 필요인 카드는 위 막대 한 줄과 알림 진입이 찾는 대화 흐름의 카드다.
       data-flow-todo={taskActive(card) ? "true" : undefined}
@@ -79,7 +97,13 @@ export function TaskCardView({
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <AgentBadge agent={agent} size="sm" />
+        <AgentAvatar
+          agent={agent}
+          mood={look.mood}
+          motion={look.motion}
+          className="size-6"
+          data-testid="task-avatar"
+        />
         <span className="min-w-0 truncate text-muted-foreground">
           {agent.name}에게 맡긴 일
         </span>
@@ -149,6 +173,16 @@ export function TaskCardView({
             {line.text}
           </span>
         </p>
+      ) : null}
+      {/* 일 카드의 결과 답 묶음은 카드만 다시 전달 단추를 갖는다(알림 줄과 결과 답 아래에는 두지 않는다) */}
+      {card.resultDelivery ? (
+        <DeliveryRetry
+          deliveryId={card.resultDelivery.deliveryId}
+          status={card.resultDelivery.status}
+          onRetry={actions.onRetryDelivery}
+          retrying={actions.deliveryRetrying ?? false}
+          className="mt-1"
+        />
       ) : null}
       {handoffs.length > 0 ? (
         <div className="mt-2 flex flex-col gap-2">

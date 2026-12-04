@@ -13,6 +13,7 @@ export const OFFER_STATUSES = [
   "CHOSEN",
   "CANCELLED",
   "EXPIRED",
+  "FOLDED",
 ] as const;
 export type OfferStatus = (typeof OFFER_STATUSES)[number];
 export const OFFER_QUANTITY_MAX = 99;

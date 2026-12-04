@@ -184,7 +184,7 @@ class SkillDelegationTest {
 
 
     @Test
-    @DisplayName("고른 스킬을 보내면 질문과 부모 없는 커리어 실행이 생기고 turn 은 열리지 않으며, 끝나면 결과 도착 줄과 비서 답이 생긴다")
+    @DisplayName("고른 스킬을 보내면 질문과 부모 없는 커리어 실행이 생기고 turn 은 열리지 않으며, 끝나면 알림 줄 없이 비서의 결과 답이 생긴다")
     void delegatesWithoutTurnAndDeliversResult() {
         Long conversationId = chat.send(dad, null, "안녕", null).conversationId();
 
@@ -212,7 +212,8 @@ class SkillDelegationTest {
         awaitTrue(() -> !turns.markOf(conversationId).running(), "결과 전달 turn");
         List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversationId);
         assertThat(history).extracting(ChatMessage::role).containsSubsequence(
-            MessageRole.USER, MessageRole.USER, MessageRole.ASSISTANT, MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            MessageRole.USER, MessageRole.USER, MessageRole.ASSISTANT, MessageRole.ASSISTANT);
+        assertThat(history).as("결과 도착 줄은 알림 줄 없이 결과 답으로 온다").noneMatch(message -> message.role() == MessageRole.SYSTEM);
         assertThat(stub().received())
             .filteredOn(command -> command.profileName().equals("career"))
             .singleElement()

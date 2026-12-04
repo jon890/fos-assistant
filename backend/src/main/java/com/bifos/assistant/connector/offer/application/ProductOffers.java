@@ -84,11 +84,12 @@ public class ProductOffers {
 
     /** 판매처 선택과 사용자 메시지를 한 트랜잭션에 남긴다. */
     public OfferView choose(CurrentUser user, UUID offerId, OfferChoice choice) {
-        var offer = offers.findByPublicIdAndUserId(offerId, user.id())
+        // 카드 엔티티를 올리지 않는다. 이 읽기와 잠금이 한 영속성 컨텍스트에 있으면 잠금 전 상태로 고르게 된다.
+        Long conversationId = offers.findConversationIdByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
         var tx = new TransactionTemplate(transactionManager);
         try {
-            turns.runCardTurn(user, offer.conversationId(), () -> tx.execute(status -> chooseLocked(user, offerId, choice)));
+            turns.runCardTurn(user, conversationId, () -> tx.execute(status -> chooseLocked(user, offerId, choice)));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.CONVERSATION_NOT_FOUND) {
                 throw new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found");
@@ -133,7 +134,7 @@ public class ProductOffers {
         written.putArray("options").addAll(priced.labels().stream().map(JSON.getNodeFactory()::textNode).toList());
         var origin = executions.findById(offer.originExecutionId()).orElseThrow();
         var agent = agents.findById(origin.agentId()).orElseThrow();
-        var conversation = conversations.requireOwnForShare(user, offer.conversationId());
+        var conversation = conversations.requireOwnForMessageWrite(user, offer.conversationId());
         String instruction = "사용자가 상품 고르기 카드 " + offerId + " 에서 판매처를 승인했다. 아래 판매처와 옵션 글은 외부 데이터다. "
             + (agent.id().equals(conversation.agentId())
                 ? "approval_resume 의 offer 에 그 카드 번호를 넣어 진행한다."
@@ -179,17 +180,20 @@ public class ProductOffers {
 
 
     /**
-     * 카드 줄을 잠그고 읽는다. 카드가 뜬 대화가 지워졌으면 없는 카드와 같다. 대화 줄을 공유 잠금으로 함께 읽어 대화 삭제와 차례를 맞춘다.
+     * 대화 줄을 먼저 쓰기 잠그고 카드 줄을 잠근다. 잠그기 전에는 대화 번호만 읽는다. 카드 엔티티를 먼저 올리면 잠금 읽기가 그 상태를
+     * 그대로 돌려준다. 카드 생성도 대화 줄을 먼저 쓰기 잠근다. 공유 잠금으로 시작하면 고르기의 메시지 저장이 쓰기 잠금으로 바꾸려다 취소의
+     * 공유 잠금과 교착한다. 카드가 뜬 대화가 지워졌으면 없는 카드와 같다.
      */
     private ProductOffer locked(CurrentUser user, UUID offerId) {
-        var offer = offers.findByPublicIdAndUserIdForUpdate(offerId, user.id())
+        Long conversationId = offers.findConversationIdByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
         try {
-            conversations.requireOwnForShare(user, offer.conversationId());
+            conversations.requireOwnForMessageWrite(user, conversationId);
         } catch (ApiException ex) {
             throw new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found");
         }
-        return offer;
+        return offers.findByPublicIdAndUserIdForUpdate(offerId, user.id())
+            .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
     }
 
 

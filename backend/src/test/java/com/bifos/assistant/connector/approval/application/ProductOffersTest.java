@@ -32,21 +32,31 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.MysqlCase;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -344,6 +354,215 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("같은 대화에 새 카드가 생기면 수명 안의 앞 카드만 접고 그 카드는 고르거나 취소할 수 없다")
+    void foldsEarlierOpenCardInTheSameConversation() {
+        String firstCall = UUID.randomUUID().toString();
+        showCard(firstCall);
+        UUID first = onlyCard().offerId();
+        showCard(UUID.randomUUID().toString());
+        UUID second = offers.list(user, conversationId()).get(1).offerId();
+        showCard(UUID.randomUUID().toString());
+        showCard(firstCall);
+
+        var cards = offers.list(user, conversationId());
+        assertThat(cards).extracting(OfferView::offerId).containsExactly(first, second, cards.get(2).offerId());
+        assertThat(cards).extracting(OfferView::status).containsExactly("FOLDED", "FOLDED", "OPEN");
+        assertThat(storedStatus(first)).isEqualTo("FOLDED");
+        assertThat(storedStatus(second)).isEqualTo("FOLDED");
+        assertThatThrownBy(() -> offers.choose(user, first, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        assertThatThrownBy(() -> offers.cancel(user, first))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        assertThat(storedStatus(first)).isEqualTo("FOLDED");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
+            user.id())).isZero();
+    }
+
+
+    @Test
+    @DisplayName("이미 고른 카드와 승인 줄, 취소한 카드, 수명이 지난 카드, 다른 대화의 카드는 접지 않는다")
+    void leavesChosenCancelledExpiredAndOtherConversations() throws InterruptedException {
+        UUID other = UUID.randomUUID();
+        jdbc.update("""
+            insert into product_offer (public_id, user_id, conversation_id, origin_execution_id, connector_id, binding_id,
+                dedupe_key, snapshot, snapshot_key_id, status, expires_at, created_at)
+            values (?, ?, ?, 1, 'other', 1, ?, '', 1, 'OPEN', ?, ?)
+            """, uuidBytes(other), user.id(), conversationId() + 1, "other-" + other, Timestamp.from(now.plus(Duration.ofMinutes(30))),
+            Timestamp.from(now));
+        showCard(UUID.randomUUID().toString());
+        UUID chosen = onlyCard().offerId();
+        offers.choose(user, chosen, new OfferChoice(0, Map.of("색상", "빨강"), 2));
+        background.awaitIdle(Duration.ofSeconds(10));
+        var chosenRow = jdbc.queryForMap("select status, choice, action_id from product_offer where public_id = ?", uuidBytes(chosen));
+        Long actions = jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id());
+
+        showCard(UUID.randomUUID().toString());
+
+        assertThat(jdbc.queryForMap("select status, choice, action_id from product_offer where public_id = ?", uuidBytes(chosen)))
+            .isEqualTo(chosenRow);
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isEqualTo(actions);
+        UUID cancelled = offers.list(user, conversationId()).get(1).offerId();
+        assertThat(offers.cancel(user, cancelled).status()).isEqualTo("CANCELLED");
+        showCard(UUID.randomUUID().toString());
+        assertThat(storedStatus(cancelled)).isEqualTo("CANCELLED");
+        UUID expired = offers.list(user, conversationId()).get(2).offerId();
+        clock.set(now.plus(Duration.ofMinutes(30)));
+        showCard(UUID.randomUUID().toString());
+
+        assertThat(storedStatus(other)).isEqualTo("OPEN");
+        assertThat(storedStatus(expired)).isEqualTo("OPEN");
+        assertThat(offers.list(user, conversationId()).stream().filter(card -> card.offerId().equals(expired)).findFirst().orElseThrow().status())
+            .isEqualTo("EXPIRED");
+        assertThat(offers.list(user, conversationId()).getLast().status()).isEqualTo("OPEN");
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("같은 대화에 카드 둘을 함께 만들면 둘 다 대화 줄에서 기다린 뒤 앞 카드만 접힌다")
+    void concurrentCreatesFoldOnlyTheEarlierCard() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Long> holdingSession = new AtomicReference<>();
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            Future<?> holding = holdConversation(pool, holdingSession, release);
+            List<Future<ConnectorPolicyAnswer>> tasks = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                String call = UUID.randomUUID().toString();
+                tasks.add(pool.submit(() -> showCard(call)));
+            }
+            assertConversationLockWait(mysql(), holdingSession.get(), 2, tasks);
+            release.countDown();
+            List<ConnectorPolicyAnswer> answers = new ArrayList<>();
+            for (Future<ConnectorPolicyAnswer> task : tasks) {
+                answers.add(task.get(20, TimeUnit.SECONDS));
+            }
+            holding.get(20, TimeUnit.SECONDS);
+            assertThat(answers).extracting(ConnectorPolicyAnswer::message)
+                .allMatch(message -> message.contains("상품 고르기 카드를 대화에 띄웠다"));
+            assertThat(offers.list(user, conversationId())).extracting(OfferView::status).containsExactly("FOLDED", "OPEN");
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("고르기가 대화 줄에서 기다리는 동안 접히면 잠금 전 상태로 고르지 않는다")
+    void rejectsChooseThatReadOpenBeforeFold() throws Exception {
+        showCard(UUID.randomUUID().toString());
+        UUID first = onlyCard().offerId();
+        ApiException error = foldWhileWaiting(first, () -> {
+            try {
+                offers.choose(user, first, new OfferChoice(0, Map.of("색상", "빨강"), 2));
+                return null;
+            } catch (ApiException ex) {
+                return ex;
+            }
+        });
+        assertThat(error).isNotNull();
+        assertThat(error.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        assertThat(storedStatus(first)).isEqualTo("FOLDED");
+        assertThat(jdbc.queryForObject("select choice from product_offer where public_id = ?", String.class, uuidBytes(first))).isNull();
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isZero();
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("취소가 대화 줄에서 기다리는 동안 접히면 잠금 전 상태로 취소하지 않는다")
+    void rejectsCancelThatReadOpenBeforeFold() throws Exception {
+        showCard(UUID.randomUUID().toString());
+        UUID first = onlyCard().offerId();
+        ApiException error = foldWhileWaiting(first, () -> {
+            try {
+                offers.cancel(user, first);
+                return null;
+            } catch (ApiException ex) {
+                return ex;
+            }
+        });
+        assertThat(error).isNotNull();
+        assertThat(error.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        assertThat(storedStatus(first)).isEqualTo("FOLDED");
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("고르기와 새 카드 생성이 겹쳐도 고른 카드는 접히지 않고 접힌 카드의 고르기는 거절된다")
+    void chooseOverlappingNewCardKeepsChosenRow() throws Exception {
+        showCard(UUID.randomUUID().toString());
+        UUID first = onlyCard().offerId();
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<ApiException> choosing = pool.submit(() -> {
+                start.await();
+                try {
+                    offers.choose(user, first, new OfferChoice(0, Map.of("색상", "빨강"), 2));
+                    return null;
+                } catch (ApiException ex) {
+                    return ex;
+                }
+            });
+            Future<ConnectorPolicyAnswer> creating = pool.submit(() -> {
+                start.await();
+                return showCard(UUID.randomUUID().toString());
+            });
+            start.countDown();
+            ApiException chooseError = choosing.get(20, TimeUnit.SECONDS);
+            ConnectorPolicyAnswer created = creating.get(20, TimeUnit.SECONDS);
+            assertThat(created.message()).contains("상품 고르기 카드를 대화에 띄웠다");
+            assertThat(offers.list(user, conversationId())).hasSize(2);
+            if (chooseError == null) {
+                background.awaitIdle(Duration.ofSeconds(10));
+                assertThat(offers.list(user, conversationId())).extracting(OfferView::status).containsExactly("CHOSEN", "OPEN");
+                var chosen = jdbc.queryForMap("select status, choice, action_id from product_offer where public_id = ?", uuidBytes(first));
+                assertThat(chosen.get("status")).isEqualTo("CHOSEN");
+                assertThat(chosen.get("choice")).isNotNull();
+                Long actions = jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id());
+                showCard(UUID.randomUUID().toString());
+                assertThat(jdbc.queryForMap("select status, choice, action_id from product_offer where public_id = ?", uuidBytes(first)))
+                    .isEqualTo(chosen);
+                assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isEqualTo(actions);
+            } else {
+                assertThat(chooseError.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+                assertThat(storedStatus(first)).isEqualTo("FOLDED");
+                assertThat(offers.list(user, conversationId()).get(1).status()).isEqualTo("OPEN");
+                assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isZero();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 카드는 같은 대화여도 접히지 않는다")
+    void leavesAnotherUsersOpenCard() {
+        UUID other = UUID.randomUUID();
+        long otherUser = user.id() + 1_000_000L;
+        jdbc.update("""
+            insert into product_offer (public_id, user_id, conversation_id, origin_execution_id, connector_id, binding_id,
+                dedupe_key, snapshot, snapshot_key_id, status, expires_at, created_at)
+            values (?, ?, ?, 1, 'other', 1, ?, '', 1, 'OPEN', ?, ?)
+            """, uuidBytes(other), otherUser, conversationId(), "other-user-" + other, Timestamp.from(now.plus(Duration.ofMinutes(30))),
+            Timestamp.from(now));
+        try {
+            showCard(UUID.randomUUID().toString());
+            assertThat(storedStatus(other)).isEqualTo("OPEN");
+            assertThat(onlyCard().status()).isEqualTo("OPEN");
+        } finally {
+            jdbc.update("delete from product_offer where user_id = ?", otherUser);
+        }
+    }
+
+
+    @Test
     @DisplayName("다른 사람의 카드는 없는 카드와 같다")
     void hidesOthersCards() {
         showCard(UUID.randomUUID().toString());
@@ -354,6 +573,102 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         assertThatThrownBy(() -> offers.choose(other, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
             .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND);
         assertThat(offers.list(other, conversationId())).isEmpty();
+    }
+
+
+    /** 대화 줄을 잡은 채 기다리게 하고, 대기가 보이면 카드를 접고 커밋한다. 잠금 전 상태를 쓰면 고르기나 취소가 성공한다. */
+    private ApiException foldWhileWaiting(UUID offerId, Supplier<ApiException> attempt) throws Exception {
+        boolean mysql = mysql();
+        CountDownLatch seen = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Long> holdingSession = new AtomicReference<>();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> holding = pool.submit(() -> new TransactionTemplate(manager).execute(status -> {
+                holdingSession.set(sessionId(mysql));
+                conversations.findByIdForMessageWrite(conversationId()).orElseThrow();
+                seen.countDown();
+                await(release);
+                jdbc.update("update product_offer set status = 'FOLDED' where public_id = ?", uuidBytes(offerId));
+                return null;
+            }));
+            assertThat(seen.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<ApiException> waiting = pool.submit(attempt::get);
+            assertConversationLockWait(mysql, holdingSession.get(), 1, List.of(waiting));
+            release.countDown();
+            holding.get(20, TimeUnit.SECONDS);
+            return waiting.get(20, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+
+    /** 대화 줄을 배타 잠근 채 둔다. 생성이 그 줄에서 기다리는지 확인한 뒤에 푼다. */
+    private Future<?> holdConversation(ExecutorService pool, AtomicReference<Long> holdingSession, CountDownLatch release) throws Exception {
+        boolean mysql = mysql();
+        CountDownLatch seen = new CountDownLatch(1);
+        Future<?> holding = pool.submit(() -> new TransactionTemplate(manager).execute(status -> {
+            holdingSession.set(sessionId(mysql));
+            conversations.findByIdForMessageWrite(conversationId()).orElseThrow();
+            seen.countDown();
+            await(release);
+            return null;
+        }));
+        assertThat(seen.await(5, TimeUnit.SECONDS)).isTrue();
+        return holding;
+    }
+
+
+    private void assertConversationLockWait(boolean mysql, Long holdingSession, int waiters, List<? extends Future<?>> pending)
+        throws InterruptedException {
+        // 한 요청이 잠금 대기를 여러 줄로 남겨도 요청 수로 센다. 공유 잠금 대기는 세지 않는다. 그 잠금은 이후 쓰기 잠금과 교착한다.
+        String sql = mysql
+            ? "select count(distinct w.requesting_thread_id) from performance_schema.data_lock_waits w"
+                + " join performance_schema.data_locks l on l.engine_lock_id = w.requesting_engine_lock_id"
+                + " join performance_schema.threads t on t.thread_id = w.blocking_thread_id"
+                + " where l.object_schema = database() and l.object_name = 'conversation' and t.processlist_id = ?"
+                + " and l.lock_mode like 'X%'"
+            : "select count(distinct session_id) from information_schema.sessions where blocker_id = ?"
+                + " and lower(executing_statement) like '%conversation%'"
+                + " and lower(executing_statement) like '%for update%'";
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        Long observed = 0L;
+        while (System.nanoTime() < deadline) {
+            observed = jdbc.queryForObject(sql, Long.class, holdingSession);
+            if (observed != null && observed >= waiters) {
+                break;
+            }
+            if (pending.stream().anyMatch(Future::isDone)) {
+                break;
+            }
+            Thread.sleep(20);
+        }
+        assertThat(observed).as("DB가 보유 세션의 conversation 행 쓰기 잠금을 기다리는 요청을 확인해야 한다").isGreaterThanOrEqualTo((long)waiters);
+        assertThat(pending).allMatch(future -> !future.isDone());
+    }
+
+
+    private boolean mysql() {
+        return Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>)connection -> "MySQL".equals(connection.getMetaData().getDatabaseProductName())));
+    }
+
+
+    private Long sessionId(boolean mysql) {
+        return jdbc.queryForObject(mysql ? "select connection_id()" : "select session_id()", Long.class);
+    }
+
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("lock wait timed out");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
     }
 
 
@@ -372,6 +687,11 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
     private Long conversationId() {
         return jdbc.queryForObject("select conversation_id from agent_execution where hermes_session_id = ?", Long.class, session);
+    }
+
+
+    private String storedStatus(UUID id) {
+        return jdbc.queryForObject("select status from product_offer where public_id = ?", String.class, uuidBytes(id));
     }
 
 

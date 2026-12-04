@@ -193,15 +193,15 @@ class PendingBeforeDelegationTest {
         pending.enqueue(dad, conversation.id(), "대기 글");
 
         turns.close(running);
-        awaitMessages(4);
+        awaitMessages(3);
         awaitIdle(conversation.id());
 
         List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversation.id());
         assertThat(history)
             .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.USER, MessageRole.ASSISTANT, MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            .as("위임 결과는 알림 줄 없이 결과 답으로 온다")
+            .containsExactly(MessageRole.USER, MessageRole.ASSISTANT, MessageRole.ASSISTANT);
         assertThat(history.getFirst().content()).isEqualTo("대기 글");
-        assertThat(history.get(2).content()).isEqualTo("조사원 에이전트의 결과가 도착했어요");
         assertThat(stub().received()).hasSize(2);
         assertThat(stub().received().getFirst().input()).endsWith("대기 글");
         assertThat(PendingQueueFixtures.rows(pendingRows, conversation.id()))
@@ -219,12 +219,12 @@ class PendingBeforeDelegationTest {
         AgentExecution done = delegated();
 
         finished(done);
-        awaitMessages(2);
+        awaitMessages(1);
         awaitIdle(conversation.id());
 
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            .containsExactly(MessageRole.ASSISTANT);
         assertThat(stub().received()).as("자동 turn 하나만 Hermes 에 갔다").hasSize(1);
         assertThat(stub().received().getFirst().input()).doesNotContain("멈춘 글");
         assertThat(PendingQueueFixtures.rows(pendingRows, conversation.id()))
@@ -247,12 +247,12 @@ class PendingBeforeDelegationTest {
         turns.markStopped(running);
 
         turns.close(running);
-        awaitMessages(2);
+        awaitMessages(1);
         awaitIdle(conversation.id());
 
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            .containsExactly(MessageRole.ASSISTANT);
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt())
             .as("전했다는 표시")
             .isNotNull();
@@ -274,7 +274,7 @@ class PendingBeforeDelegationTest {
         Runnable unsubscribe = hub.subscribe(conversation.id(), received::add);
         try {
             turns.close(running);
-            awaitMessages(2);
+            awaitMessages(1);
             awaitIdle(conversation.id());
             dispatcher.tryNext(conversation.id());
             awaitIdle(conversation.id());
@@ -293,7 +293,7 @@ class PendingBeforeDelegationTest {
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role)
             .as("그동안에도 위임 결과의 자동 turn 은 열린다")
-            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            .containsExactly(MessageRole.ASSISTANT);
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt())
             .isNotNull();
     }

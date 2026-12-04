@@ -275,9 +275,9 @@ backend/src/main/resources/playbooks/<사이트 key>/
 
 | 기능 | 관계 |
 | --- | --- |
-| 기억 저장 기준(`docs/features/memory/memory-capture-rules/spec.md`, 2026-12-04 확인, 아직 머지 전) | 그 스펙 DECISION6 이 대화에서 말한 작업 사실의 자리를 이 기능의 개인 작업 지식으로 옮기고, DECISION32, DECISION35 가 바깥 글을 읽은 대화에서도 바로 쓰고 출처 표시를 남기게 했다(이 스펙 DECISION33). 개인 작업 지식은 그 스펙의 출처 표시와 "기억에서 지워" 규칙을 그대로 받으므로 PR4a 는 그 PR1 뒤에 온다. 그 PR2 가 `/memory` 를 한 목록으로 바꾸고 이 기능 PR4a 가 그 위에 두 갈래를 두므로, 먼저 머지된 쪽 위에서 다른 쪽이 화면을 맞춘다. 그 스펙의 비슷한 주제 찾기와 자동 보관은 `task-knowledge` collection 을 보지 않는다(그 스펙 REQ7 이 작업 맥락 층을 뺐다). 그 스펙 DECISION21 대로 PR4a 가 배포되기 전의 작업 사실은 지식 문서에 남고, 작업 사실 지시를 바꾸는 일은 이 기능의 PR4a 가 맡는다(위 "남기기") |
+| [기억 저장 기준](../memory-capture-rules/spec.md) | 그 스펙 DECISION6 이 대화에서 말한 작업 사실의 자리를 이 기능의 개인 작업 지식으로 옮기고, DECISION32, DECISION35 가 바깥 글을 읽은 대화에서도 바로 쓰고 출처 표시를 남기게 했다(이 스펙 DECISION33). 개인 작업 지식은 그 스펙의 출처 표시와 "기억에서 지워" 규칙을 그대로 받으므로 PR4a 는 그 PR1 뒤에 온다. 그 PR2 가 `/memory` 를 한 목록으로 바꾸고 이 기능 PR4a 가 그 위에 두 갈래를 두므로, 먼저 머지된 쪽 위에서 다른 쪽이 화면을 맞춘다. 그 스펙의 비슷한 주제 찾기와 자동 보관은 `task-knowledge` collection 을 보지 않는다(그 스펙 REQ7 이 작업 맥락 층을 뺐다). 그 스펙 DECISION21 대로 PR4a 가 배포되기 전의 작업 사실은 지식 문서에 남고, 작업 사실 지시를 바꾸는 일은 이 기능의 PR4a 가 맡는다(위 "남기기") |
 | [개인 지식 그래프](../../proactive/personal-knowledge/spec.md) | 작업 사실을 지식 문서에 먼저 쓰라는 지시를 이 기능의 PR4a 가 `task_knowledge_write` 로 바꾼다. 목표, 마감, 작업 선호는 그대로 지식 문서에 남는다. 이 기능은 지식 문서의 대체 길을 쓰지 않는다 |
-| [큰 작업 카드](../../agent/multi-task-card/design.md)(진행 중, #1260) | 하위 작업의 실행(`subtask_id`)이 구매 일 판정과 토큰 합에 든다. 맡은 에이전트의 `task_knowledge_write` 는 origin 실행의 사용자로 남고, 대화의 한 줄은 그 결과 답에 붙는다(`answerExecutionId`) |
+| [큰 작업 카드](../../agent/multi-task-card/design.md) | 하위 작업의 실행(`subtask_id`)이 구매 일 판정과 토큰 합에 든다. 맡은 에이전트의 `task_knowledge_write` 는 origin 실행의 사용자로 남고, 대화의 한 줄은 그 결과 답에 붙는다(`answerExecutionId`) |
 | [구매 흐름](../../connectors/purchase-flow/design.md) | 판정이 상품 카드, 승인 줄, 결제 넘기기를 읽는다. 결제수단 카드(그 스펙 DECISION22)가 들어오면 성공 표시에 결제 단추 누름 뒤 결제 확인을 더하고 `v` 를 올린다 |
 | [에이전트 도구 기본 열기](../../agent/open-agent-tools/spec.md) PR4 | 읽으려고 누르는 조작의 승인 카드를 없앤다. REQ7 확인은 그 뒤다(스펙 DECISION32) |
 

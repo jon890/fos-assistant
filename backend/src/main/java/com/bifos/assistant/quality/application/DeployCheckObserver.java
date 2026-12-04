@@ -6,7 +6,7 @@ import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -26,7 +26,6 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -48,7 +47,7 @@ class DeployCheckObserver {
     private final ConversationRootExecutions rootExecutions;
     private final ExecutionEventRepository events;
     private final ChatService chat;
-    private final ResultDeliveryRecorder deliveries;
+    private final ResultDeliveryReads deliveries;
     private final ArtifactVaultFinder vault;
     private final ConnectorActionRepository connectorActions;
 
@@ -93,7 +92,7 @@ class DeployCheckObserver {
         if (delegated.stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING)) {
             return false;
         }
-        if (chat.deliveryStates(conversationId).values().stream()
+        if (deliveries.states(conversationId).stream()
             .anyMatch(state -> state.status() == DeliveryStatus.DELIVERING)) {
             return false;
         }
@@ -108,7 +107,7 @@ class DeployCheckObserver {
      * 도구 응답으로 전한 결과는 전했다는 표시가 있고 어느 묶음에도 들지 않은 것으로 가른다. 실패한 묶음도 그 표시를 적기 때문이다.
      */
     private boolean delegationDelivered(Long conversationId, List<Long> rootIds, List<AgentExecution> descendants) {
-        if (chat.deliveryStates(conversationId).values().stream()
+        if (deliveries.states(conversationId).stream()
             .anyMatch(state -> state.status() == DeliveryStatus.DELIVERED)) {
             return true;
         }
@@ -119,8 +118,7 @@ class DeployCheckObserver {
         if (deliveredInTurn.isEmpty()) {
             return false;
         }
-        Set<Long> batched = new HashSet<>();
-        deliveries.delegationResultsByNotice(conversationId).values().forEach(batched::addAll);
+        Set<Long> batched = deliveries.delegationResults(conversationId);
         return deliveredInTurn.stream().anyMatch(execution -> !batched.contains(execution.id()));
     }
 
