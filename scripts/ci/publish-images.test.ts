@@ -22,17 +22,24 @@ test("main push 에서만 돌고 문서만 바꾼 commit 은 건너뛴다", () =
   }
 });
 
-test("테스트를 통과한 뒤에만 게시하고, 쓰기 권한은 게시 job 에만 있다", () => {
+test("digest 빌드와 CI 기다림을 겹치되 증명과 태그는 CI 가 통과한 뒤에만 붙이고, 쓰기 권한은 게시 job 에만 있다", () => {
   assert.match(text, /^permissions:\n {2}contents: read\n\n/m);
   const all = jobs();
-  // 검사를 다시 돌리지 않고 같은 commit 의 ci.yml push 실행을 기다린다. 운영 배포가 그 실행을 읽는다.
-  const tests = all.get("tests") ?? assert.fail("tests job 이 없다");
-  assert.doesNotMatch(tests, /uses: \.\/\.github\/workflows\/ci\.yml/);
-  assert.match(tests, /run: node scripts\/ci\/wait-ci\.ts/);
-  assert.match(tests, /timeout-minutes: \d+/);
+  assert.deepEqual([...all.keys()], ["publish"]);
   const publish = all.get("publish") ?? assert.fail("publish job 이 없다");
-  assert.match(publish, /^ {4}needs: tests\n/m);
-  assert.doesNotMatch(publish, /if: always\(\)/);
+  // 검사를 다시 돌리지 않고 같은 commit 의 ci.yml push 실행을 기다린다. 운영 배포가 그 실행을 읽는다.
+  assert.doesNotMatch(publish, /uses: \.\/\.github\/workflows\/ci\.yml/);
+  assert.doesNotMatch(publish, /if: always\(\)|continue-on-error/);
+  assert.match(publish, /timeout-minutes: \d+/);
+  assert.match(publish, /actions: read/);
+  const waiting = publish.indexOf("run: node scripts/ci/wait-ci.ts");
+  assert.ok(waiting > 0, "CI 를 기다리는 단계가 없다");
+  // 빌드는 기다림보다 앞서 CI 와 겹치고, 운영 쪽이 보는 증명과 태그는 기다림 뒤에만 온다.
+  assert.ok(publish.indexOf("id: bundle") < waiting, "digest 빌드가 기다림보다 앞이다");
+  assert.ok(publish.indexOf("attest-build-provenance") > waiting, "증명은 CI 통과 뒤다");
+  assert.ok(publish.indexOf("imagetools create") > waiting, "태그는 CI 통과 뒤다");
+  const waitStep = publish.slice(publish.lastIndexOf("      - ", waiting), waiting);
+  assert.doesNotMatch(waitStep, /^ {8}if:/m);
   for (const scope of ["packages: write", "id-token: write", "attestations: write"]) {
     assert.ok(publish.includes(scope), scope);
     assert.equal(text.split(scope).length - 1, 1, `${scope} 는 게시 job 한 곳에만 둔다`);
