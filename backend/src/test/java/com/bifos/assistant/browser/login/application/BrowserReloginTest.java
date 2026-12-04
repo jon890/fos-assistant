@@ -251,7 +251,7 @@ class BrowserReloginTest {
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.empty());
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
 
-        verify(driver, never()).open(anyLong(), anyString(), anySet());
+        verify(driver, never()).open(anyLong(), anyString());
         verify(saved, never()).record(any(), any(), any(), any());
         verify(saved, never()).markAttempt(any(), any());
     }
@@ -300,7 +300,7 @@ class BrowserReloginTest {
         when(sites.loginForUser(OWNER)).thenReturn(url -> false);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN_URL, 1, "username", "password", "text")));
         assertThat(relogin.attempt(OWNER, STUCK, 14L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        verify(driver, never()).open(anyLong(), anyString(), anySet());
+        verify(driver, never()).open(anyLong(), anyString());
     }
 
 
@@ -384,6 +384,6 @@ class BrowserReloginTest {
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
 
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
-        verify(driver, never()).open(anyLong(), anyString(), anySet());
+        verify(driver, never()).open(anyLong(), anyString());
     }
 }
