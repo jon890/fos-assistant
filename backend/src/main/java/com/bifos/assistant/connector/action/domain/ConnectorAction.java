@@ -57,6 +57,8 @@ public class ConnectorAction {
 
     /** 승인은 받았으나 연결이 준비되지 않았거나 정책이 바뀌어 실행하지 않고 끝낸 줄의 {@code errorCode} 다. */
     public static final String NOT_EXECUTABLE = "not_executable";
+    /** 그 줄을 만든 맡긴 일이나 하위 작업을 그만둬 실행하지 않고 끝냈다. */
+    public static final String TASK_STOPPED = "task_stopped";
 
     /** 연결을 해제하거나 값을 다시 등록해 끝낸 줄의 {@code errorCode} 다. */
     public static final String CONNECTION_CHANGED = "connection_changed";
