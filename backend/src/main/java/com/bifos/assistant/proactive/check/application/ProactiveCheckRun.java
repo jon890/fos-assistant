@@ -15,6 +15,7 @@ import com.bifos.assistant.followup.application.FollowUpSuggestions;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.shared.util.ExternalData;
+import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -304,9 +305,12 @@ public class ProactiveCheckRun implements CheckTurn {
     }
 
 
-    /** 점검 자리에 답을 남겼을 때 기본 대화에 남길 요약. 알림 줄로 끝났거나 남긴 답이 없으면 비어 있다. */
-    Optional<CheckRoomSummary> summary() {
-        return Optional.ofNullable(results.summary());
+    /**
+     * 기본 대화에 남길 결과 메시지의 재료다. 브리핑, 처음 채우기, 블록을 읽지 못한 실행, 멈춤 알림 줄을 낸 실행은 비어 있다. 남길지는
+     * {@link CheckResultMessages} 가 다섯 칸으로 정한다.
+     */
+    Optional<CheckResultMaterial> material() {
+        return briefing() || stopped ? Optional.empty() : Optional.ofNullable(results.material());
     }
 
 

@@ -36,6 +36,8 @@
 
 ### 2. 사실(`CheckResultFacts`)
 
+재료와 사실은 값이라 구조 규칙(application 직하에는 빈만 둔다) 때문에 `proactive/check/application/dto/` 에 둔다.
+
 성공한 플러그인(`connectorId`, 이름)의 처음 쓴 차례, 웹을 읽었는지, 실패만 한 플러그인, 웹이 읽은 주소, 사건 묶음(플러그인 id, 이름, 항목 이름, 새 항목 수, 입력 식별자), 제안 수, 기다리는 승인 수, 점검 자리의 공개 번호.
 
 ### 3. 줄 만들기(`CheckResultLines`)
@@ -81,8 +83,8 @@ node scripts/checks/check-file-length.mjs
 |---|---|
 | `backend/src/main/java/com/bifos/assistant/proactive/check/application/CheckRoomSummary.java` | 삭제 |
 | `backend/src/test/java/com/bifos/assistant/proactive/check/application/CheckRoomSummaryTest.java` | 삭제 |
-| `backend/src/main/java/com/bifos/assistant/proactive/check/application/CheckResultMaterial.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/proactive/check/application/CheckResultFacts.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/proactive/check/application/dto/CheckResultMaterial.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/proactive/check/application/dto/CheckResultFacts.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/proactive/check/application/CheckResultLines.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/proactive/check/application/CheckResultMessages.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckResults.java` | 수정 |
@@ -94,3 +96,4 @@ node scripts/checks/check-file-length.mjs
 | `backend/src/test/java/com/bifos/assistant/proactive/CareerDailyPilotTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/proactive/ProactiveCheckStartTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/proactive/EventWatchPollerTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/proactive/ProactiveTestSupport.java` | 수정 |
