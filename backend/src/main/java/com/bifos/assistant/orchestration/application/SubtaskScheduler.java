@@ -230,16 +230,12 @@ public class SubtaskScheduler {
                 store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED);
                 return;
             }
+            // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
+            String input = compose(subtask);
             Handoff handoff = new Handoff();
             handedOff = true;
             delegations.runs().run(
-                user,
-                conversation.get(),
-                origin,
-                agent,
-                compose(subtask),
-                keyOf(subtask),
-                false,
+                user, conversation.get(), origin, agent, input, keyOf(subtask), false,
                 new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId()),
                 execution -> {
                     if (!store.attach(subtaskId, execution.id(), subtask.updatedAt())) {
