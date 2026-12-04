@@ -4,6 +4,9 @@ import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.STOPPE
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
@@ -29,6 +32,12 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
 
     @Autowired
     ResultDeliveryRepository deliveries;
+
+    @Autowired
+    ResultDeliveryReads deliveryReads;
+
+    @Autowired
+    ResultDeliveryRecorder recorder;
 
 
     @Test
@@ -126,6 +135,9 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         assertThat(failed.lastAttemptErrorCode()).isEqualTo("AUTO_TURN_LIMIT");
         assertThat(failed.lastAttemptExecutionId()).isNull();
         assertThat(answers()).isEmpty();
+        assertThat(deliveryReads.unattachedRetryable(origin.conversationId()))
+            .as("일 묶음의 다시 전달 단추는 일 카드가 가져 대화 끝에 두지 않는다")
+            .isEmpty();
 
         chat.retryDelivery(dad, origin.conversationId(), failed.id(), event -> {
         });
@@ -133,6 +145,17 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         assertThat(answers()).hasSize(1);
         assertThat(answers().getFirst().input()).contains("<external-data>\n[상한 일] 결과\n</external-data>");
         assertThat(deliveryOf(work).status()).isEqualTo(DeliveryStatus.DELIVERED);
+        List<Long> notices = messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream()
+            .filter(message -> message.role() == MessageRole.SYSTEM)
+            .map(ChatMessage::id)
+            .toList();
+        assertThat(recorder.statesByNotice(origin.conversationId(), notices))
+            .as("일 묶음은 다시 전달 알림 줄에도 상태를 붙이지 않는다")
+            .isEmpty();
+        Long answerExecution = deliveryOf(work).lastAttemptExecutionId();
+        assertThat(recorder.statesByExecution(origin.conversationId(), List.of(answerExecution)))
+            .as("일 묶음은 결과 답 아래에도 두지 않는다")
+            .isEmpty();
     }
 
 

@@ -67,13 +67,17 @@ public class OwnConversations {
 
 
     /**
-     * 그 시각에 시작한 turn 을 사용자가 보냈는지 본다.
+     * 그 시각에 시작한 그 실행의 turn 을 사용자가 보냈는지 본다.
      *
      * <p>그 시각까지 그 대화에 저장된 메시지 가운데 답이 아닌 가장 최근 메시지가 사용자 글이면 참이다. 다시 생성도 든다.
-     * 자동 turn 은 그 메시지가 알림 줄이라 거짓이다. 실패한 turn 에는 답 메시지가 없을 수 있어 실행의 시작 시각으로 질문을
-     * 찾는다.
+     * 자동 turn 은 그 메시지가 알림 줄이라 거짓이다. 위임 결과를 전하는 자동 turn 은 알림 줄이 없어(multi-task-card 설계 DECISION16) 결과 전달
+     * 묶음의 마지막 시도가 그 실행이면 거짓이다. 그 실패는 묶음의 실패로 따로 센다. 실패한 turn 에는 답 메시지가 없을 수 있어 실행의 시작 시각으로
+     * 질문을 찾는다.
      */
-    public boolean startedByUser(Long conversationId, Instant startedAt) {
+    public boolean startedByUser(Long conversationId, Long executionId, Instant startedAt) {
+        if (deliveries.existsByLastAttemptExecutionId(executionId)) {
+            return false;
+        }
         return messages.findTopByConversationIdAndRoleNotAndCreatedAtLessThanEqualOrderByIdDesc(
             conversationId, MessageRole.ASSISTANT, startedAt)
             .map(ChatMessage::role)

@@ -381,11 +381,12 @@ class ChatTurnRouting {
     /**
      * 답 앞의 질문을 뒤로 거슬러 찾는다.
      *
-     * <p>답 바로 앞이 알림 줄이면 사용자 질문 없이 연 자동 turn 의 답이라 다시 만들 질문이 없다. 그때는 null 이다.
+     * <p>답 바로 앞이 알림 줄이거나 다른 답이면 사용자 질문 없이 연 자동 turn 의 답이라 다시 만들 질문이 없다. 그때는 null 이다. 위임 결과와
+     * 일의 결과 답은 알림 줄 없이 맡긴 답 뒤에 온다(multi-task-card 설계 DECISION16).
      */
     static ChatMessage previousQuestion(List<ChatMessage> active, ChatMessage answer) {
         int answerIndex = active.indexOf(answer);
-        if (answerIndex > 0 && active.get(answerIndex - 1).role() == MessageRole.SYSTEM) {
+        if (answerIndex > 0 && active.get(answerIndex - 1).role() != MessageRole.USER) {
             return null;
         }
         for (int index = answerIndex - 1; index >= 0; index--) {

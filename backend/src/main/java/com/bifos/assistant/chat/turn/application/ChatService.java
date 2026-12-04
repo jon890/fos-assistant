@@ -16,7 +16,6 @@ import com.bifos.assistant.chat.conversation.application.ConversationSessions;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationPage;
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
-import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -174,16 +173,6 @@ public class ChatService {
      */
     public void retryDelivery(CurrentUser user, Long conversationId, Long deliveryId, Consumer<ChatEvent> onEvent) {
         chatDeliveryTurns.retryDelivery(user, conversationId, deliveryId, onEvent);
-    }
-
-
-    /**
-     * 그 대화의 알림 줄 번호마다 그 줄이 마지막 시도의 마지막 알림 줄인 묶음의 번호와 상태다. 이력 API 가 쓴다.
-     *
-     * <p>주인 확인은 부르는 쪽이 마친 번호로 부른다.
-     */
-    public Map<Long, DeliveryState> deliveryStates(Long conversationId) {
-        return chatDeliveryTurns.deliveryStates(conversationId);
     }
 
 

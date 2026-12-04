@@ -3,10 +3,13 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
@@ -57,6 +60,7 @@ public class DelegatedTaskCards {
     private final ConnectorHandoffRepository actions;
     private final TaskExecutionRepository executions;
     private final ResultDeliveryRecorder deliveries;
+    private final ResultDeliveryReads deliveryReads;
     private final AgentService agents;
     private final ExecutionProgress progress;
     private final ConnectorToolNames toolNames;
@@ -71,7 +75,10 @@ public class DelegatedTaskCards {
         Read read = read(user, conversationId);
         List<TaskCardView> cards = new ArrayList<>(read.built().cards().stream().map(Card::view).toList());
         cards.addAll(read.works().cards());
-        return new TaskCardsView(cards, earlier(read.built().recheckAt(), read.works().recheckAt()), List.of());
+        List<DeliveryRef> failed = deliveryReads.unattachedRetryable(conversationId).stream()
+            .map(state -> new DeliveryRef(state.deliveryId(), state.status().name()))
+            .toList();
+        return new TaskCardsView(cards, earlier(read.built().recheckAt(), read.works().recheckAt()), List.of(), failed);
     }
 
 
@@ -199,7 +206,7 @@ public class DelegatedTaskCards {
         Map<Long, List<AgentExecution>> members = tasks.known.values().stream()
             .collect(Collectors.groupingBy(tasks::keyOf, TreeMap::new, Collectors.toList()));
         Map<Long, Agent> labels = agents.byIds(tasks.known.values().stream().map(AgentExecution::agentId).toList());
-        Map<Long, Long> notices = null;
+        ResultPlaces places = null;
         List<TaskCardView> cards = new ArrayList<>();
         List<TaskStopTarget> found = new ArrayList<>();
         Map<Integer, AgentExecution> lineSources = new HashMap<>();
@@ -230,11 +237,13 @@ public class DelegatedTaskCards {
                 if (!bound.isEmpty()) {
                     resultExecutionId = bound.getLast().id();
                 } else if (delegated) {
-                    if (notices == null) {
-                        notices = noticeOf(conversationId);
+                    if (places == null) {
+                        places = resultPlaces(conversationId);
                     }
-                    resultMessageId = notices.get(anchor.id());
-                    resultExecutionId = resultMessageId == null ? anchor.parentExecutionId() : null;
+                    resultMessageId = places.notices().get(anchor.id());
+                    resultExecutionId = resultMessageId == null
+                        ? places.answers().getOrDefault(anchor.id(), anchor.parentExecutionId())
+                        : null;
                 } else {
                     resultExecutionId = anchor.id();
                 }
@@ -355,14 +364,26 @@ public class DelegatedTaskCards {
     }
 
 
-    /** 맡긴 실행 번호마다 그 결과를 전한 알림 줄의 메시지 번호다. */
-    private Map<Long, Long> noticeOf(Long conversationId) {
-        Map<Long, Long> byExecution = new HashMap<>();
+    /**
+     * 끝난 맡긴 일 카드의 "결과 보기" 가 갈 곳이다. 옛 위임 결과 알림 줄로 전한 결과는 그 줄의 메시지 번호, 알림 줄 없이 결과 답으로 전한 결과는 그 답이
+     * 남은 마지막 시도의 실행 번호다. 둘 다 없으면 맡긴 답으로 간다.
+     */
+    private ResultPlaces resultPlaces(Long conversationId) {
+        Map<Long, Long> notices = new HashMap<>();
         deliveries.delegationResultsByNotice(conversationId)
-            .forEach((noticeId, executionIds) -> executionIds.forEach(id -> byExecution.putIfAbsent(id, noticeId)));
-        return byExecution;
+            .forEach((noticeId, executionIds) -> executionIds.forEach(id -> notices.putIfAbsent(id, noticeId)));
+        Map<Long, Long> answers = new HashMap<>();
+        deliveries.delegationTurns(conversationId).forEach((executionId, turn) -> {
+            if (turn.status() == DeliveryAttemptStatus.SUCCEEDED) {
+                answers.put(executionId, turn.executionId());
+            }
+        });
+        return new ResultPlaces(notices, answers);
     }
 
+
+    private record ResultPlaces(Map<Long, Long> notices, Map<Long, Long> answers) {
+    }
 
     /** 읽은 실행 줄과, 「다 했어요」 로 이어 간 turn 이 묶인 카드다. */
     private static final class Tasks {
