@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
@@ -37,7 +38,7 @@ class SubtaskAttachTest {
 
 
     @Test
-    @DisplayName("다시 줄 섰거나 새 시도가 시작된 뒤 늦게 생긴 실행은 붙지 않고, 지금 시도의 실행만 하위 작업과 함께 적힌다")
+    @DisplayName("다시 줄 섰거나 새 시도가 시작된 뒤 앞 시도의 늦은 실행과 실패는 새 시도를 바꾸지 않고, 지금 시도의 실행만 하위 작업과 함께 적힌다")
     void attachesOnlyWhileRunning() {
         Long userId = NEXT_ID.incrementAndGet();
         DelegatedSubtask row = subtasks.saveAndFlush(DelegatedSubtask.waiting(
@@ -56,6 +57,11 @@ class SubtaskAttachTest {
             Timestamp.from(secondAttempt), row.id());
         assertThat(store.attach(row.id(), late, firstAttempt)).as("앞 시도의 늦은 실행").isFalse();
         assertThat(subtaskExecutions.findSubtaskId(late)).isNull();
+
+        // 앞 시도가 실행 줄을 만들지 못하고 끝나도 새 시도를 실패로 바꾸거나 다시 줄 세우지 않는다.
+        store.endBeforeRun(userId, row.id(), SubtaskStatus.FAILED, firstAttempt);
+        store.requeue(userId, row.id(), firstAttempt);
+        assertThat(subtasks.findById(row.id()).orElseThrow().status()).as("앞 시도가 끝난 뒤").isEqualTo(SubtaskStatus.RUNNING);
 
         Long current = execution(userId);
         assertThat(store.attach(row.id(), current, secondAttempt)).as("지금 시도의 실행").isTrue();

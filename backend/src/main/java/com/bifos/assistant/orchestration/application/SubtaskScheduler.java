@@ -209,15 +209,18 @@ public class SubtaskScheduler {
      */
     void runSubtask(Long userId, Long subtaskId) {
         boolean handedOff = false;
+        Instant startedAt = null;
         try {
             DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
             if (subtask == null || subtask.status() != SubtaskStatus.RUNNING) {
                 return;
             }
+            // 이 시도를 시작한 시각이다. 훑기가 새 시도를 시작했으면 아래 전이가 그 시도를 바꾸지 않는다.
+            startedAt = subtask.updatedAt();
             Optional<Conversation> conversation = conversations.findByIdAndUserIdAndDeletedAtIsNull(subtask.conversationId(), userId);
             Optional<AppUser> owner = users.findById(userId);
             if (conversation.isEmpty() || owner.isEmpty()) {
-                store.endBeforeRun(userId, subtaskId, SubtaskStatus.STOPPED);
+                store.endBeforeRun(userId, subtaskId, SubtaskStatus.STOPPED, startedAt);
                 return;
             }
             CurrentUser user = new CurrentUser(
@@ -227,7 +230,7 @@ public class SubtaskScheduler {
                 : executions.findById(subtask.originExecutionId()).orElse(null);
             Agent agent = startableAgent(user, subtask.agentId());
             if (origin == null || agent == null) {
-                store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED);
+                store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt);
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
@@ -245,12 +248,12 @@ public class SubtaskScheduler {
                 },
                 handoff);
             if (!handoff.rowCreated()) {
-                afterNoRow(userId, subtaskId, handoff.failure());
+                afterNoRow(userId, subtaskId, startedAt, handoff.failure());
             }
         } catch (RuntimeException ex) {
             log.warn("하위 작업을 시작하지 못했다 subtaskId={}", subtaskId, ex);
-            if (!handedOff) {
-                store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED);
+            if (!handedOff && startedAt != null) {
+                store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt);
             }
         } finally {
             if (!handedOff) {
@@ -261,11 +264,11 @@ public class SubtaskScheduler {
 
 
     /** 실행 줄을 만들기 전에 끝났다. 사용자 한도에 닿았거나 같은 키가 먼저 있으면 다시 줄 서고, 그 밖은 실패다. */
-    private void afterNoRow(Long userId, Long subtaskId, RuntimeException failure) {
+    private void afterNoRow(Long userId, Long subtaskId, Instant startedAt, RuntimeException failure) {
         if (DelegationRuns.isUserBusy(failure) || failure instanceof DataIntegrityViolationException) {
-            store.requeue(userId, subtaskId);
+            store.requeue(userId, subtaskId, startedAt);
         } else {
-            store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED);
+            store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt);
         }
     }
 

@@ -154,7 +154,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             if (!thisAttempt) {
                 if (staleBefore != null && subtask.updatedAt().isBefore(staleBefore)) {
                     log.warn("시작하고 실행 줄이 생기지 않은 하위 작업을 다시 줄 세운다 subtaskId={}", subtaskId);
-                    subtasks.requeue(subtaskId, now);
+                    subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                 }
                 return false;
             }
@@ -163,12 +163,12 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 case FAILED -> {
                     if (ErrorCode.HERMES_BUSY.name().equals(current.errorCode())) {
                         // Hermes 의 동시 실행 상한에 닿은 것은 실패가 아니다. 앞에 다시 줄 선다(설계 DECISION15).
-                        return subtasks.requeue(subtaskId, now) == 1;
+                        return subtasks.requeue(subtaskId, subtask.updatedAt(), now) == 1;
                     } else {
-                        subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.FAILED, now);
+                        subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
                     }
                 }
-                case CANCELLED -> subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.STOPPED, now);
+                case CANCELLED -> subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.STOPPED, subtask.updatedAt(), now);
                 case RUNNING -> {
                     return false;
                 }
@@ -180,8 +180,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     /** 시작하지 못한 하위 작업을 앞에 다시 줄 세운다. 사용자 한도나 Hermes 가 바빠 실행을 시작하지 못했을 때다. */
-    void requeue(Long userId, Long subtaskId) {
-        locked(userId, now -> subtasks.requeue(subtaskId, now));
+    void requeue(Long userId, Long subtaskId, Instant startedAt) {
+        locked(userId, now -> subtasks.requeue(subtaskId, startedAt, now));
     }
 
 
@@ -192,9 +192,9 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     /** 실행 줄을 만들기 전에 끝난 하위 작업을 끝 상태로 바꾸고 일을 정리한다. 대화가 지워졌으면 그만둠, 에이전트를 쓸 수 없으면 실패다. */
-    void endBeforeRun(Long userId, Long subtaskId, SubtaskStatus to) {
+    void endBeforeRun(Long userId, Long subtaskId, SubtaskStatus to, Instant startedAt) {
         locked(userId, now -> {
-            if (subtasks.end(subtaskId, SubtaskStatus.RUNNING, to, now) == 1) {
+            if (subtasks.end(subtaskId, SubtaskStatus.RUNNING, to, startedAt, now) == 1) {
                 subtasks.findById(subtaskId).ifPresent(subtask -> settleWorkLocked(subtask.workId(), now));
             }
             return null;
@@ -225,7 +225,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 .collect(Collectors.toMap(DelegatedSubtask::id, DelegatedSubtask::status));
             for (DelegatedSubtask row : rows) {
                 SubtaskStatus to = row.status() == SubtaskStatus.WAITING ? afterDependencies(row, statuses) : null;
-                if (to != null && subtasks.end(row.id(), SubtaskStatus.WAITING, to, now) == 1) {
+                if (to != null && subtasks.end(row.id(), SubtaskStatus.WAITING, to, row.updatedAt(), now) == 1) {
                     changed = true;
                 }
             }

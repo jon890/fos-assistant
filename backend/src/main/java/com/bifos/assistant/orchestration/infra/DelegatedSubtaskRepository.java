@@ -52,13 +52,13 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int start(@Param("id") Long id, @Param("now") Instant now);
 
 
-    /** 실행 중인 줄을 다시 줄 세운다. 다시 줄 선 줄은 먼저 맡긴 줄보다 앞에 선다. */
+    /** 그 시도({@code updated_at})가 아직 실행 중이면 다시 줄 세운다. 다시 줄 선 줄은 먼저 맡긴 줄보다 앞에 선다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update DelegatedSubtask s set s.status = 'WAITING', s.resumedAt = :now, s.updatedAt = :now
-            where s.id = :id and s.status = 'RUNNING'
+            where s.id = :id and s.status = 'RUNNING' and s.updatedAt = :startedAt
             """)
-    int requeue(@Param("id") Long id, @Param("now") Instant now);
+    int requeue(@Param("id") Long id, @Param("startedAt") Instant startedAt, @Param("now") Instant now);
 
 
     /** 시작하려던 줄을 차례 대기로 되돌린다. 서버 전체 자리를 얻지 못했을 때 쓰고, 다시 줄 선 것으로 보지 않는다. */
@@ -92,14 +92,14 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int succeed(@Param("id") Long id, @Param("executionId") Long executionId, @Param("now") Instant now);
 
 
-    /** 그 상태인 줄을 끝 상태({@code FAILED}, {@code SKIPPED}, {@code STOPPED})로 바꾼다. */
+    /** 그 상태와 시도({@code updated_at})인 줄을 끝 상태({@code FAILED}, {@code SKIPPED}, {@code STOPPED})로 바꾼다. 새 시도는 바꾸지 않는다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update DelegatedSubtask s set s.status = :to, s.updatedAt = :now, s.endedAt = :now
-            where s.id = :id and s.status = :from
+            where s.id = :id and s.status = :from and s.updatedAt = :startedAt
             """)
-    int end(
-        @Param("id") Long id, @Param("from") SubtaskStatus from, @Param("to") SubtaskStatus to, @Param("now") Instant now);
+    int end(@Param("id") Long id, @Param("from") SubtaskStatus from, @Param("to") SubtaskStatus to,
+        @Param("startedAt") Instant startedAt, @Param("now") Instant now);
 
 
     /** 일의 모든 줄에 마무리 시각을 적는다. 바꾼 줄이 있으면 이 호출이 마무리한 쪽이다. */
