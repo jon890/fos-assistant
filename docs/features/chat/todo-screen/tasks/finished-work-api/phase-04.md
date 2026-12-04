@@ -138,7 +138,7 @@ java -version
 | `backend/src/main/java/com/bifos/assistant/finishedwork/application/dto/FinishedMember.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/finishedwork/application/dto/ChatPlace.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/finishedwork/application/FinishedWorkService.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/finishedwork/application/*.java` | 신규/수정 |
+| `backend/src/main/java/com/bifos/assistant/finishedwork/application/FinishedItems.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/finishedwork/presentation/FinishedWorkController.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/finishedwork/FinishedWorkControllerTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/architecture/TopLevelPackageOrder.java` | 수정 |
