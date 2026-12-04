@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.A
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ApproveRequest;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ConversationGrantView;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.GrantView;
+import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -79,6 +80,7 @@ public class ConnectorActionController {
 
 
     /** 본문이 없으면 상시 허락도 대화 허락도 주지 않는 승인이다. */
+    @OpensRun
     @PostMapping("/connector-actions/{actionId}/approve")
     public ActionView approve(@PathVariable UUID actionId, @RequestBody(required = false) ApproveRequest request) {
         CurrentUser user = currentUser.require();
@@ -115,6 +117,7 @@ public class ConnectorActionController {
     }
 
 
+    @OpensRun
     @PostMapping("/connector-actions/{actionId}/reject")
     public ActionView reject(@PathVariable UUID actionId) {
         CurrentUser user = currentUser.require();
@@ -127,6 +130,7 @@ public class ConnectorActionController {
 
 
     /** 결과를 모르는 줄을 확인했다고 적는다. 거절과 같은 응답이다. */
+    @OpensRun
     @PostMapping("/connector-actions/{actionId}/acknowledge")
     public ActionView acknowledge(@PathVariable UUID actionId) {
         CurrentUser user = currentUser.require();

@@ -44,7 +44,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
-import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
@@ -131,6 +130,7 @@ class SteerServiceTest {
     private CurrentUser dad;
     private Conversation conversation;
     private CountDownLatch release;
+    private Thread running;
     private final List<ChatEvent> received = new CopyOnWriteArrayList<>();
     private Runnable unsubscribe = () -> {
     };
@@ -165,9 +165,11 @@ class SteerServiceTest {
 
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws InterruptedException {
         unsubscribe.run();
-        release.countDown();
+        if (running != null) {
+            finish(running);
+        }
         stub().beforeAwait(() -> {
         });
         awaitAllIdle();
@@ -353,10 +355,6 @@ class SteerServiceTest {
         turns.subagentStarted(handle);
         pending.enqueue(dad, conversation.id(), "첫 글", true);
         turns.subagentCompleted(handle);
-        // 사건 스트림 스레드는 끝날 때 관측 상태를 적으며 실행 줄 전체를 저장한다. 아래 UPDATE 뒤에 그 저장이 오면 위임 키가 다시 비므로
-        // 스트림이 끝나 관측 상태가 정해진 뒤에 붙인다.
-        awaitUntil("도는 turn 의 사건 스트림 종료", () -> !EventObservation.OBSERVING.name().equals(jdbc.queryForObject(
-            "SELECT event_observation FROM agent_execution WHERE id = ?", String.class, handle.getExecutionId())));
         // 도는 루트 줄에 위임 키를 붙여 그 대화에 도는 맡긴 실행이 있는 것처럼 만든다.
         jdbc.update("UPDATE agent_execution SET delegation_key = 'k' WHERE id = ?", handle.getExecutionId());
         pending.enqueue(dad, conversation.id(), "둘째 글", true);
@@ -395,17 +393,19 @@ class SteerServiceTest {
     }
 
 
-    /** 완료 기다림에서 붙잡힌 turn 을 다른 스레드에서 돌린다. 루트 run 이 적힌 뒤 돌아온다. */
-    private Thread startRunningTurn(String text) {
+    /** 사건 스트림이 관측 상태를 저장한 뒤 결과 조회에 도착할 때까지 기다린다. */
+    private Thread startRunningTurn(String text) throws InterruptedException {
+        CountDownLatch awaitingResult = new CountDownLatch(1);
         CountDownLatch gate = release;
         stub().beforeAwait(() -> {
             try {
-                gate.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+                awaitingResult.countDown();
+                gate.await();
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
             }
         });
-        Thread running = Thread.ofVirtual().start(() -> {
+        running = Thread.ofVirtual().start(() -> {
             try {
                 chat.stream(dad, conversation.id(), text, null, event -> {
                 });
@@ -413,15 +413,15 @@ class SteerServiceTest {
                 // 단언은 이력과 대기 줄로 한다.
             }
         });
-        awaitUntil("도는 turn 의 루트 run", () -> turns.findByConversation(conversation.id())
-            .map(TurnHandle::getRootRun).isPresent());
+        assertThat(awaitingResult.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).as("결과 조회 진입").isTrue();
         return running;
     }
 
 
     private void finish(Thread running) throws InterruptedException {
         release.countDown();
-        running.join(WAIT_LIMIT.toMillis());
+        assertThat(running.join(WAIT_LIMIT)).as("검사가 띄운 turn 종료").isTrue();
+        this.running = null;
         awaitIdle();
     }
 

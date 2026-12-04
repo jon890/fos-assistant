@@ -10,7 +10,7 @@ covers: `backend/src/main/java/com/bifos/assistant/model/`, `backend/src/main/ja
 
 - 입력창의 모델 단추를 누르면 칸을 고르는 세로 목록이 열린다. Instant, Medium, High, Extra High, Pro 가운데 관리자가 채운 칸만 보이고, 줄마다 그 칸의 모델과 강도가 함께 보인다([ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md)). 사용자는 칸 하나만 고른다. provider 와 모델, effort 를 직접 고르는 길은 없다. 에이전트는 모델을 갖지 않는다([ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md)).
 - 고른 칸은 그 대화에 남고 그 사용자의 기본 칸도 된다. 다음 새 대화는 그 칸에서 시작한다. 따로 정하는 「내 기본값」 설정은 없다.
-- 고르지 않은 대화는 「모델 선택」 의 순서로 정한다. 에이전트는 모델을 갖지 않고 모든 에이전트가 그룹 설정을 따른다. 그룹의 칸 정의와 모델 숨김은 Control Plane DB 가 갖는다([ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md), [ADR-054](../../../../backend/docs/adr/ADR-054-에이전트-기본-모델과-모델-숨김은-control-plane-db-가-갖는다.md)).
+- 고르지 않은 대화는 "모델 선택" 의 순서로 정한다. 에이전트는 모델을 갖지 않고 모든 에이전트가 그룹 설정을 따른다. 그룹의 칸 정의와 모델 숨김은 Control Plane DB 가 갖는다([ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md), [ADR-20261204 / group-model-visibility](../../../../backend/docs/adr/ADR-20261204-group-model-visibility.md)).
 - 실행 줄마다 고른 단계, 요청한 effort, 실제로 돈 provider 와 모델, 토큰, 금액, 네 시각을 남긴다. native 하위 에이전트의 사용량도 합계에 더한다.
 - 실행 줄은 사람이 없는 실행(예약 작업, 먼저 살펴보기, 그 트리의 결과를 전하는 turn)인지도 남긴다. 사용량 계산에는 쓰지 않고 플러그인 도구 판정이 읽는다. 뜻은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「agent_execution」 이 갖는다.
 - 관리자는 첫 반응 시간을 제품 지표로 본다.
@@ -341,7 +341,7 @@ provider 는 session 응답의 `provider`, 없으면 `billing_provider` 에서 �
 | 5xx 이거나 닿지 못했거나 200 의 본문이 JSON 객체가 아니다 | 자식이 끝난 뒤 짧은 기간(`SubagentUsageReconciler` 의 `PROVIDER_RETRY_WINDOW`) 안이면 줄을 `WAITING` 으로 두고 다음 조회 때 다시 부른다. 지났으면 provider 를 비운다 |
 
 **부모 실행의 provider 나 자식 모델 이름으로 provider 를 추정하지 않는다.** session 응답에 provider 가 있으면 대시보드를 부르지 않는다.
-v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md)). 그래서 지금 native 자식의 provider 는 모두 대시보드에서 온다.
+v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/contract/delegation.md`](../../../../hermes/docs/contract/delegation.md)). 그래서 지금 native 자식의 provider 는 모두 대시보드에서 온다.
 
 금액은 그 provider 와 모델을 가격표에서 찾아 환산하고 가격표 버전을 함께 적는다.
 입력은 일반 입력, cache read, cache write 를 합친 값으로 부모 실행의 입력 정의와 맞춘다. cache read 는 cache 단가로, cache write 는 입력 단가로 센다.
@@ -365,7 +365,7 @@ v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/hermes
 
 `pricedSubagents` 는 금액이 있는 `DONE` 줄의 수다.
 실행 트리는 시작 사건에 `subagentUsageStatus` 를 합쳐 반환한다. 완료 사건이 있으면 `RECORDED`, 만료 작업이면 `UNCONFIRMED`, 그 밖의 작업이면 `WAITING` 이다.
-종료된 session 을 다시 조회해도 값이 같다는 실측은 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md#자식-session-으로-결과와-토큰을-보완한다) 에 있다.
+종료된 session 을 다시 조회해도 값이 같다는 실측은 [`hermes/docs/contract/delegation.md`](../../../../hermes/docs/contract/delegation.md#자식-session-으로-결과와-토큰을-보완한다) 에 있다.
 
 ### 표시와 검증
 

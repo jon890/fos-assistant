@@ -22,6 +22,8 @@ import java.util.UUID;
  * @param relayed 칸 있는 원격 플러그인이고 연결에 마지막 목록({@code relay_tools})이 있는가. 참이고 암호문이 있으면 값 대신 Control Plane 중계
  * 주소로 설치한다(같은 설계의 「PR3 원격 중계」). 목록이 없는 옛 원격 연결은 옮기기가 목록을 쓸 때까지 지금처럼 사본으로 설치한다. 값 없는
  * 요청을 거절하는 원격 서버면 중계가 답할 목록이 없어 도구가 끊기기 때문이다
+ * @param checkAfterReplace 값 교체 재설치가 바뀐 것 없는 답을 받으면 그 자리에서 반영을 확인해도 되는가. 시작할 때 바인딩에 재시작 대기,
+ * 아직 오지 않은 반영 예정, 껐다 켜기 단계가 없었을 때만 참이다. 남은 대기를 확인 결과가 지우지 않게 한다
  */
 public record ConnectorBindingAttempt(
     Long bindingId,
@@ -54,7 +56,8 @@ public record ConnectorBindingAttempt(
     CycleStep cycleStep,
     String transport,
     boolean sealed,
-    boolean relayed) {
+    boolean relayed,
+    boolean checkAfterReplace) {
 
     public ConnectorBindingAttempt {
         declaredTools = List.copyOf(declaredTools);

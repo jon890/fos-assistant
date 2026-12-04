@@ -103,7 +103,7 @@ class ProactiveCheckRecoveredAnswerTest {
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
             user.id()));
-        conversation = conversations.save(Conversation.startedForCheck(user.id(), "먼저 살펴보기 · 커리어", agent.id(), STARTED));
+        conversation = conversations.save(Conversation.startedForCheckRun(user.id(), "먼저 살펴보기 · 커리어", agent.id(), STARTED));
     }
 
 

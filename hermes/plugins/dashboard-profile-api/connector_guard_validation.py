@@ -233,10 +233,15 @@ def _prepare_result(payload, original_args, manifest, tool, env):
     _require((summary.get("orderKind") == "CONDITIONAL") == (kind == "CONDITIONAL"))
     if "display" in summary:
         _prepared_display(summary["display"], args)
+    for consent in manifest["execution_guard"].get("consent_args", []):
+        if args.get(consent) is True:
+            _require(any(notice.get("consent") == consent and notice["tone"] == "warning"
+                         for notice in summary.get("display", {}).get("notices", [])))
     if kind == "CONDITIONAL":
         from .connector_conditional_validation import validate_conditional_prepare
         _require(scopes == [{"arg": "account_seq", "field": "account"}])
-        return validate_conditional_prepare(payload, original_args, operation, {key: args[key] for key in scope_keys})
+        return validate_conditional_prepare(payload, original_args, operation, {key: args[key] for key in scope_keys},
+                                            manifest["execution_guard"].get("consent_args", []))
     _require(set(summary) in (SUMMARY, SUMMARY | {"display"}))
     allowed = ({"symbol", "side", "orderType", "quantity", "orderAmount", "price", "timeInForce", "confirmHighValueOrder"}
                if operation == "CREATE" else {"orderId", "orderType", "quantity", "price", "confirmHighValueOrder"}
@@ -268,6 +273,10 @@ def _prepare_result(payload, original_args, manifest, tool, env):
         expected |= {"quantity"} if "quantity" in args else {"orderAmount"}
         if summary["orderType"] == "LIMIT":
             expected.add("price")
+        if original_args.get("confirmHighValueOrder") is True:
+            _require("confirmHighValueOrder" in manifest["execution_guard"].get("consent_args", [])
+                     and args.get("confirmHighValueOrder") is True)
+            expected.add("confirmHighValueOrder")
         _require(summary["orderId"] is None and summary["original"] is None)
         import uuid
         _require(isinstance(args.get("clientOrderId"), str) and str(uuid.UUID(args["clientOrderId"])) == args["clientOrderId"])
@@ -306,7 +315,9 @@ def _prepare_result(payload, original_args, manifest, tool, env):
         _require(change["before"] == original_args.get(field) and change["after"] == args.get(field))
         _require(change["before"] != change["after"] and preserves(field, change["before"], change["after"]))
     _require(seen == {field for field in NORMALIZED if original_args.get(field) != args.get(field)})
-    _require("confirmHighValueOrder" not in original_args or original_args["confirmHighValueOrder"] is False)
+    _require("confirmHighValueOrder" not in original_args
+             or original_args["confirmHighValueOrder"] is False
+             or operation == "CREATE" and original_args["confirmHighValueOrder"] is True)
     for field in {"orderId", "side", "orderType"} & set(original_args):
         _require(_same_json(original_args[field], args.get(field)))
     return payload

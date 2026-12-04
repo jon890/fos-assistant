@@ -110,6 +110,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param cardStatus 마지막으로 누른 승인 줄이 이 상태여야 한다(예: {@code SUCCEEDED})
      * @param check 답변 품질 묶음의 문항이 보는 것({@code sources}, {@code date}, {@code none}, {@code photo-request}, {@code delegate}). 없으면
      * {@code sources} 다. 다른 묶음은 쓰지 않는다
+     * @param includesAll 답에 모두 있어야 하는 말. 항목마다 {@code |} 로 나눈 말 가운데 하나가 있으면 그 항목을 채운다. {@code includes} 는 하나만
+     * 있어도 통과라 여러 항목을 빠짐없이 골랐는지 보지 못한다
      */
     public record EvalExpect(
         List<String> links,
@@ -121,10 +123,11 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         List<String> instructionIncludes,
         String cardStatus,
         List<String> noTools,
-        String check) {
+        String check,
+        List<String> includesAll) {
 
 
-        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null);
+        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null);
 
         public EvalExpect {
             links = copy(links);
@@ -135,6 +138,13 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             includes = copy(includes);
             absent = copy(absent);
             instructionIncludes = copy(instructionIncludes);
+            includesAll = copy(includesAll);
+        }
+
+
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, null);
         }
 
 

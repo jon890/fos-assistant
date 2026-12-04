@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-26
-- [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 「커넥터는 plugin 이 선언하고 Control Plane 은 범용 흐름만 갖는다」 는 그대로 둔다. 선언 파일의 이름과 플러그인 manifest 를 읽는 규칙을 바꾼다.
+- "플러그인이 선언하고 Control Plane 은 범용 흐름만 갖는다" 는 [ADR-20261204 / connector-generic-connection](../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md) 이 갖는다(당시 근거는 보관한 [ADR-043](../../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md)). 선언 파일의 이름과 플러그인 manifest 를 읽는 규칙을 바꾼다.
 - 이름은 [ADR-20261026 / plugin-naming](../../../docs/adr/ADR-20261026-plugin-naming.md), 원격 MCP 는 [ADR-20261026 / remote-mcp-plugin](ADR-20261026-remote-mcp-plugin.md) 이 갖는다.
 
 ### 결정

@@ -140,11 +140,11 @@ class DeployCheckCleaner {
 
     private void forget(CurrentUser evaluation, Long memoryId, List<CapturedMemory> rows) {
         List<Long> updates = rows.stream()
-            .filter(row -> row.capture().kind() == MemoryCaptureKind.UPDATED)
+            .filter(row -> MemoryCaptureKind.revised(row.capture().kind()))
             .map(row -> row.capture().id())
             .toList();
         Optional<CapturedMemory> made = rows.stream()
-            .filter(row -> row.capture().kind() != MemoryCaptureKind.UPDATED)
+            .filter(row -> !MemoryCaptureKind.revised(row.capture().kind()))
             .findFirst();
         if (made.isEmpty()) {
             captures.undoUpdates(evaluation, memoryId, updates);

@@ -14,8 +14,11 @@ import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.dto.AgentInput;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
+import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
-import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -51,6 +54,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class ChatTurnRunner {
+    private static final String PERSONAL_IMAGE_UNSUPPORTED_NOTICE = "이 대화에서는 지금 사진을 보낼 수 없어요.";
+
     static final String IMAGE_UNSUPPORTED_NOTICE = "이 에이전트는 사진을 받지 못해요.";
 
     private final ExecutionRecorder executions;
@@ -61,6 +66,8 @@ class ChatTurnRunner {
     private final TurnCancellation turns;
     private final SkillUseRecorder skillUses;
     private final ModelTierService modelTiers;
+    private final ModelExecutionStart modelExecutionStart;
+    private final HermesModelProviderCredentialClient profileCredentials;
     private final Clock clock;
     private final ChatTurnRouting chatTurnRouting;
     private final ChatTurnLifecycle chatTurnLifecycle;
@@ -147,13 +154,20 @@ class ChatTurnRunner {
                 context.omittedItems(),
                 sourceRefs(context, intent));
 
-            ResolvedModelTier resolved;
+            StartedModelExecution<PendingTurn> started;
             try {
                 // 사용자가 보낸 turn 만 대화의 범주를 읽고 자동 turn 은 공용 범주로 돈다(Claude 구독 설계 DECISION15)
-                resolved = TurnIntent.followsConversationModel(intent)
-                    ? modelTiers.resolve(user, conversation, routed.agent())
-                    : modelTiers.resolveAutomatic(user, conversation, routed.agent(), tierOf(intent));
-            } catch (RuntimeException ex) {
+                AssembledContext launchContext = context;
+                started = modelExecutionStart.start(
+                    user, routed.agent(),
+                    current -> TurnIntent.followsConversationModel(intent)
+                        ? modelTiers.resolve(user, conversation, current)
+                        : modelTiers.resolveAutomatic(user, conversation, current, tierOf(intent)),
+                    (current, resolved) -> chatTurnLifecycle.begin(
+                        user, routed.withAgent(current), input, agentInput.images(), launchContext, snapshot,
+                        resolved.choice(), resolved.tier(), intent, requestReceivedAt, onEvent));
+            } catch (ModelResolutionFailure failure) {
+                RuntimeException ex = failure.failure();
                 PendingTurn failed = chatTurnLifecycle.begin(
                     user,
                     routed,
@@ -173,19 +187,8 @@ class ChatTurnRunner {
                 chatRunEvents.append(failed, ExecutionEventType.RUN_FAILED, code);
                 throw ex;
             }
-            ModelChoice choice = resolved.choice();
-            PendingTurn pending = chatTurnLifecycle.begin(
-                user,
-                routed,
-                input,
-                agentInput.images(),
-                context,
-                snapshot,
-                choice,
-                resolved.tier(),
-                intent,
-                requestReceivedAt,
-                onEvent);
+            ModelChoice choice = started.model().choice();
+            PendingTurn pending = started.execution();
             if (command != null) {
                 skillUses.recordCommand(pending.execution().id(), command.name());
             }
@@ -208,9 +211,17 @@ class ChatTurnRunner {
             String runId = null;
             RunResult result;
             try {
+                if (started.model().category() != null && !agentInput.images().isEmpty()
+                    && !profileCredentials.allowsNativeImages(pending.agent().hermesProfile(), choice.provider(), choice.model())) {
+                    String code = "IMAGE_UNSUPPORTED";
+                    executions.fail(pending.execution(), code);
+                    chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, code);
+                    notices.post(conversation.id(), PERSONAL_IMAGE_UNSUPPORTED_NOTICE);
+                    throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the selected model cannot receive photos");
+                }
                 if (attachments.allOf(conversation.id()).stream().anyMatch(photo -> photo.messageId() != null && photo.isPhoto())) {
                     try {
-                        agentTools.ensureAttachmentInspection(routed.agent());
+                        agentTools.ensureAttachmentInspection(pending.agent());
                     } catch (RuntimeException ex) {
                         executions.fail(pending.execution(), "ATTACHMENT_INSPECTION_UNAVAILABLE");
                         chatRunEvents.append(

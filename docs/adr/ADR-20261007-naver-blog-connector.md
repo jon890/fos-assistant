@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-10-07
 - 바뀐 부분: 연결 칸의 CDP 주소와 CDP 주소마다의 작업 잠금은 [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 가 바꿨다. 커넥터는 바인딩 주인의 「내 브라우저」 에 Control Plane 중계로 붙고, 잠금은 블로그 아이디마다 하나다
-- 바뀐 부분: 임시저장 글을 읽는 도구 둘을 더하고 문체를 사용자의 Memory 에 두는 것은 [ADR-20261009 / naver-blog-primitives](../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 가 정한다
+- 바뀐 부분: 임시저장 글을 읽는 도구 둘을 더하고 문체를 사용자의 Memory 에 두는 것은 [ADR-20261204 / naver-blog-draft-reading](../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md) 와 [ADR-20261204 / naver-blog-writing-style](../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-writing-style.md) 가 정한다
 - **결정**: 네이버 블로그 임시저장을 범용 커넥터 `naver-blog` 로 만든다. 블로그 전용 profile 과 전용 에이전트를 두지 않고, 사용자가 연결을 자기 에이전트에 붙인다([ADR-083](ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 
   | 항목 | 정한 것 |
@@ -28,7 +28,7 @@
 
   코드와 문서에서 확인한 제약이 결정의 모양을 정했다.
   - 승인한 호출은 대시보드가 MCP 서버를 새로 띄워 60초 안에 끝나야 한다([커넥터 연결](../features/connectors/connector-policy/README.md) 의 「커넥터 승인」). 사진 스무 장 넘게 올리고 스티커, 지도, 태그를 넣은 뒤 저장까지 60초 안에 끝난다는 실측이 없다
-  - Hermes 가 쥔 MCP 연결의 도구 호출 제한 시간은 기본 300초다([`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md)). 읽기 도구가 50초쯤 기다리는 것은 들어간다
+  - Hermes 가 쥔 MCP 연결의 도구 호출 제한 시간은 기본 300초다([`hermes/docs/contract/delegation.md`](../../hermes/docs/contract/delegation.md)). 읽기 도구가 50초쯤 기다리는 것은 들어간다
   - Chrome 은 Hermes 컨테이너 밖에서 돈다. 커넥터가 보는 첨부 경로를 Chrome 은 같은 경로로 보지 못한다. `DOM.setFileInputFiles` 는 브라우저 쪽 경로만 받는다
   - 첨부 경로에는 사용자 디렉터리 키(64자리 16진수)가 든다([ADR-091](ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)). 승인 카드는 그 덩어리를 가리고, 상시 허락을 닫은 도구는 가려진 인자가 있으면 승인하지 못한다([ADR-065](ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md))
   - `artifact_write` 는 base64 를 받지 않고 파일 하나가 5MB 까지다([ADR-028](../../backend/docs/adr/ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md)). 결과물 화면은 `img-src 'self' data:` 만 허용한다

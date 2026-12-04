@@ -116,7 +116,7 @@ public class EvalBundles {
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
-            expect.cardStatus(), list.apply(expect.noTools()), expect.check());
+            expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()));
         if (missing[0]) {
             return Optional.empty();
         }
@@ -224,7 +224,7 @@ public class EvalBundles {
             }
             EvalExpect expect = question.expect();
             List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
-                expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools());
+                expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools(), expect.includesAll());
             if (expect.check() != null && (!bundle.pass().answerQuality() || !AnswerQualityJudge.CHECKS.contains(expect.check()))) {
                 // 답변 품질 기준만 문항의 check 를 읽는다. 다른 묶음에 적으면 판정에 쓰이지 않아 조용히 통과한다.
                 throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());

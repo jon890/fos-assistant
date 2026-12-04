@@ -43,7 +43,7 @@ public class ProactiveReportCandidates implements AttentionCandidates {
         if (unread.isEmpty()) {
             return List.of();
         }
-        Map<Long, Conversation> owned = conversations.activeOf(
+        Map<Long, Conversation> owned = conversations.reportHomesOf(
             user, unread.stream().map(UnreadCheckReport::conversationId).toList());
         Map<Long, Agent> agentsById = agents.byIds(unread.stream().map(UnreadCheckReport::agentId).toList());
         return unread.stream()
@@ -78,7 +78,8 @@ public class ProactiveReportCandidates implements AttentionCandidates {
             List.of(),
             AttentionConfidence.CONTROL_PLANE,
             title,
-            conversation.publicId(),
+            // 다 써서 지운 점검 자리는 열 수 없으므로 카드에 대화를 적지 않는다
+            conversation.deletedAt() == null ? conversation.publicId() : null,
             agentName,
             check.finishedAt() == null ? check.startedAt() : check.finishedAt(),
             List.of(new AttentionSourceRef("PROACTIVE_CHECK", itemKey, check.finishedAt())),

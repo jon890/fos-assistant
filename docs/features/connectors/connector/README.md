@@ -41,7 +41,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 - 그 연결을 자기 에이전트의 상세에서 붙이고 뗀다. 이것이 **바인딩**이고 에이전트와 연결은 다대다다
 - 붙인 에이전트는 그 플러그인의 도구를 같은 turn 에서 직접 부른다. 호출의 판정과 승인은 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다
 - 붙이고 떼는 사람은 그 에이전트의 주인이고 자기 연결만 붙인다. 관리자도 남의 에이전트에 붙이거나 떼지 못하고 「다시 확인」 만 누른다
-- 어떤 플러그인이 있고 무엇을 입력받는지는 plugin 의 `assistant.json` 이 선언하고, Control Plane 은 서비스 이름과 주소를 모른다([ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md))
+- 어떤 플러그인이 있고 무엇을 입력받는지는 plugin 의 `assistant.json` 이 선언하고, Control Plane 은 연결의 공통 흐름을 맡는다. 원격 서버 주소는 대시보드 카탈로그에서 받는다([ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md))
 - 임의 plugin 을 설치하는 화면은 없다. 연결할 수 있는 플러그인은 운영자가 대시보드 plugin 에 준 목록뿐이다
 - 이 저장소가 갖는 범용 플러그인은 `connectors/` 에 있다([ADR-20261203 / general-purpose-plugins](../../../../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)). 만드는 방법과 칸은 [플러그인 만들기](../../../../connectors/README.md) 가, 도구 목록은 플러그인마다의 `assistant.json` 이 갖는다. 플러그인 하나의 개발 내용은 [Gmail 플러그인](../gmail-connector/README.md), [토스증권 플러그인](../tossinvest-connector/README.md) 처럼 `<id>-connector.md` 가 갖는다
 
@@ -471,7 +471,7 @@ profile 하나의 MCP 를 다시 붙이는 다른 경로를 쓰지 않는 까닭
 - 공유 gateway 재시작은 사용자 요청에서 실행하지 않는다
 - 저장된 대기 값과 설치 응답의 `restart_required`, `plugin_updated` 는 논리 OR 로 누적한다. 도중 호출이 실패해도 앞선 참을 보존한다
 - 토큰 폐기는 사용자가 그 서비스에서 한다. 폐기하면 다음 요청부터 거절되므로 재시작을 기다리지 않고 외부 접근을 막을 수 있다
-- 배포한 뒤 확인할 것은 [도구 hook 과 승인](../../../../hermes/docs/hermes-contract.md) 의 「배포한 뒤 확인할 것」 에 모았다
+- 배포한 뒤 확인할 것은 [도구 hook 과 승인](../../../../hermes/docs/contract/tool-hooks.md#배포한-뒤-확인할-것) 의 "배포한 뒤 확인할 것" 에 모았다
 
 ## 대시보드 plugin 계약
 
@@ -491,8 +491,9 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 - `call` 은 `options.tool` 과 `verify.tool` 만 받고 디스크에 쓰지 않는다. 칸 값은 본문의 `values` 나 보관 파일 가운데 정확히 하나에서 온다
 - `call` 과 `tools` 의 시간 제한과 동시 한도는 `CONNECTOR_CALL_TIMEOUT_SECONDS`, `CONNECTOR_CALL_LIMIT` 이다. 넘거나 차 있으면 기다리지 않고 `unavailable` 이다
 - 카탈로그의 `icon`, `link`, `readme_url`은 Control Plane이 [플러그인 만들기](../../../../connectors/README.md)의 「아이콘과 링크」 규칙으로 다시 검사하고, 어긋난 칸만 null로 읽는다
-- Control Plane은 웹에 `readmeUrl`, `linkKind`를 전달한다. 옛 응답의 README 주소는 null이고, `link_kind`가 없거나 `project`가 아니면 `service`로 읽는다. 목록 카드와 상세 머리는 `link`를 「공식 사이트」 또는 「프로젝트 GitHub」로, `readmeUrl`을 「플러그인 README」로 표시하고 각각 새 탭으로 연다. 두 링크와 카드의 도구 수·위험도별 수는 「자세히」 로 접어 두고 펼쳐야 보인다. 에이전트 화면의 연결 줄에 있는 도구 수도 같다
+- Control Plane은 웹에 `readmeUrl`, `linkKind`를 전달한다. 옛 응답의 README 주소는 null이고, `link_kind`가 없거나 `project`, `own`이 아니면 `service`로 읽는다. 목록 카드와 상세 머리는 `link`를 "공식 사이트", "프로젝트 GitHub", "서비스 열기"(`own`)로, `readmeUrl`을 "플러그인 README"로 표시하고 각각 새 탭으로 연다. 두 링크와 카드의 도구 수와 위험도별 수는 "자세히" 로 접어 두고 펼쳐야 보인다. 다만 `own`의 `link`는 목록 카드 아래 "서비스 열기" 단추로 바로 보이고 "자세히" 에는 넣지 않는다. 에이전트 화면의 연결 줄에 있는 도구 수도 같다
 - 카탈로그의 `single_binding` 이 없으면 거짓으로 읽고, boolean 이 아니면 카탈로그 읽기를 실패로 다룬다
+- 카탈로그의 `upstream_errors` 는 `errors` 에서 `upstream: true` 를 선언한 코드 목록이다. 없거나 모양이 틀리면 외부 오류를 전달하지 않는다.
 - 카탈로그의 `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 없거나 모양이 틀리면 어느 코드도 받지 않는 것으로 읽고 플러그인은 카탈로그에 남긴다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md))
 - 운영 목록에서 빠진 플러그인도 그 profile 에 소유 기록이 남아 있으면 `enabled: false` 를 받고 그 기록이 참조하던 env 를 지운다. 소유 기록도 없으면 끌 것이 없어 `changed: false` 로 성공한다. 카탈로그에서 빠진 연결의 해제와 관리자 다시 확인이 끝까지 가게 하기 위해서다
 - `GET /api/connectors` 의 `mode` 는 설치 여부와 관계없이 `bind` 다. 목록에 없는 플러그인은 설치 안 됨으로 읽는다
@@ -508,7 +509,7 @@ Hermes 처리기가 목록을 통째로 바꾸므로 조용히 지워지는 길�
 대시보드 plugin 은 운영 목록의 디렉터리를 Claude Code 플러그인이나 Codex 플러그인으로 읽고, assistant 쪽 정보는 `assistant.json`(옛 이름 `connector.json`)에서 읽는다([ADR-20261026 / plugin-standard-format](../../../../hermes/docs/adr/ADR-20261026-plugin-standard-format.md)).
 MCP 서버가 `type: http` 이면 자식 프로세스 대신 그 원격 서버에 붙고, 연결의 칸 값은 헤더로만 간다([ADR-20261026 / remote-mcp-plugin](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 Control Plane 이 보는 카탈로그, 연결, 바인딩, 승인의 흐름은 전송과 무관하게 같다.
-도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 어느 모양이든 선언한 코드와 정수 세부만 넘기고 원문 메시지는 버린다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)).
+도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 선언한 코드와 복구 계약을 넘긴다. `upstream: true` 를 선언한 코드는 제한한 외부 오류도 전한다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)).
 읽기 규칙과 운영 목록 항목은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 다른 저장소의 원격 플러그인을 받은 예는 [금융 워크벤치 플러그인](../financial-workbench/README.md) 이다.
 
@@ -579,7 +580,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - 1.x 는 이 속성을 `readOnlyHint`, `structuredContent`, `isError` 로 둔다. 1.x 에서 `is_error` 를 기본값으로 읽으면 도구 오류가 성공으로 읽힌다. 그래서 plugin 은 속성을 직접 읽고, 이름이 없으면 실패한다
 - plugin 은 올라올 때와 `call` 마다 SDK 버전과 위 속성을 확인한다. 범위 밖이거나 속성이 없으면 자식을 띄우지 않고 `unavailable` 로 답하며, 버전과 까닭을 운영 로그 한 줄로 남긴다
 - `call` 이 예외로 실패하면 묶음 예외(`ExceptionGroup`)를 풀어 가장 안쪽 예외의 종류와 SDK 버전을 로그에 남긴다. 예외 본문과 칸 값은 남기지 않는다
-- Hermes 는 `mcp` 를 정확한 버전 하나로 고정하므로 이 값은 Hermes 이미지를 올릴 때만 바뀐다. 올릴 때 확인할 것은 [버전 변경과 실측](../../../../hermes/docs/hermes-contract.md) 에 있다
+- Hermes 는 `mcp` 를 정확한 버전 하나로 고정하므로 이 값은 Hermes 이미지를 올릴 때만 바뀐다. 올릴 때 확인할 것은 [버전 변경과 실측](../../../../hermes/docs/contract/upgrade.md) 에 있다
 
 ## 플러그인 연결 API
 
