@@ -11,6 +11,7 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -18,13 +19,21 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.function.Consumer;
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.util.ExternalData;
+import java.util.Comparator;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /**
- * 차례 정하기({@link SubtaskScheduler})가 고른 하위 작업의 한 번 시도를 가상 스레드에서 끝까지 돌린다(docs/features/agent/multi-task-card/design.md
+ * 차례 정하기({@link SubtaskScheduler})가 고른 하위 작업의 한 번 시도를 가상 스레드에서 끝까지 돌린다. 그 시도에 보낼 글(지시와 앞 결과, 이어 가기 글)도 여기서 만든다(docs/features/agent/multi-task-card/design.md
  * 의 「차례 정하기」). 실행 줄이 생기면 그 끝은 {@link SubtaskScheduler#onDelegationFinished} 가 옮긴다.
  */
 @Service
@@ -40,6 +49,11 @@ public class SubtaskRunner {
     private final ConversationRepository conversations;
     private final AppUserRepository users;
     private final AgentExecutionRepository executions;
+    private final ExecutionQuestions executionQuestions;
+    private final SubtaskTexts texts;
+    private final WorkViews views;
+    private final SubtaskWaits waits;
+    private final LiveProperties<DelegationProperties> properties;
 
 
     /**
@@ -68,24 +82,36 @@ public class SubtaskRunner {
                 ? null
                 : executions.findById(subtask.originExecutionId()).orElse(null);
             Agent agent = startableAgent(user, subtask.agentId());
-            if (origin == null || agent == null) {
+            // 맡긴 답이 없는 일(사람이 / 스킬로 맡긴 일)은 질문 메시지만 있고 부모 없이 돈다(설계 「맡기는 도구」 의 / 스킬 맡기기)
+            boolean unparented = subtask.originExecutionId() == null && subtask.questionMessageId() != null;
+            if (agent == null || origin == null && !unparented) {
                 store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt);
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
-            String input = store.inputOf(subtask);
+            String input = inputOf(subtask);
             Handoff handoff = new Handoff();
+            RunSession session = new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId());
+            boolean firstRun = subtask.currentExecutionId() == null;
+            Consumer<AgentExecution> onRowCreated = execution -> {
+                if (!store.attach(userId, subtaskId, execution.id(), subtask.updatedAt())) {
+                    log.warn("하위 작업에 붙지 못한 실행을 제출 전에 멈춘다 subtaskId={} executionId={}", subtaskId, execution.id());
+                    delegations.runs().markStopping(execution);
+                } else if (unparented && firstRun) {
+                    // 첫 실행을 질문에 연결해 지난 @ 맡김처럼 질문 아래 맡김 줄이 그려진다
+                    executionQuestions.link(execution.id(), subtask.questionMessageId());
+                }
+            };
+            // 압축으로 Hermes 가 다른 session 을 돌려주면 다음 시도가 그 session 으로 보낸다(설계 「하위 작업 줄」 의 session 두 칸)
+            Consumer<String> onSession = next -> store.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
             handedOff = true;
-            delegations.runs().run(
-                user, conversation.get(), origin, agent, input, keyOf(subtask), false,
-                new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId()),
-                execution -> {
-                    if (!store.attach(userId, subtaskId, execution.id(), subtask.updatedAt())) {
-                        log.warn("하위 작업에 붙지 못한 실행을 제출 전에 멈춘다 subtaskId={} executionId={}", subtaskId, execution.id());
-                        delegations.runs().markStopping(execution);
-                    }
-                },
-                handoff);
+            if (unparented) {
+                delegations.runs().runUnparented(
+                    user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff);
+            } else {
+                delegations.runs().run(
+                    user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff);
+            }
             if (!handoff.rowCreated()) {
                 afterNoRow(userId, subtaskId, startedAt, handoff.failure());
             }
@@ -132,5 +158,48 @@ public class SubtaskRunner {
         Instant startedAt = subtask.updatedAt();
         long micros = startedAt.getEpochSecond() * 1_000_000L + startedAt.getNano() / 1_000L;
         return new DelegationKey(Sha256.hex("subtask:" + subtask.id() + ":" + micros));
+    }
+
+
+    static final String RESULTS_HEADER = "앞 작업이 끝났다. 아래 결과를 받아 위 일을 한다.";
+    /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
+    static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
+
+
+
+    /**
+     * 이번 시도의 입력이다. 하위 작업 자신의 성공한 실행이 있으면 멈췄다 이어 가는 것이라 같은 session 에 끝난 기다림의 글만 보낸다(설계 DECISION4).
+     * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
+     */
+    String inputOf(DelegatedSubtask subtask) {
+        Instant since = store.resumeSince(subtask);
+        if (since == null) {
+            return compose(subtask);
+        }
+        String input = waits.resumeInput(subtask.id(), since);
+        return input.isBlank() ? RESUME_FALLBACK : input;
+    }
+
+
+    /**
+     * 맡은 에이전트에게 보낼 글이다(설계 「앞 결과 넘기기」). 지시 뒤에 앞 하위 작업마다 이름과 결과를 붙인다. 결과는 결과 실행의 답이고, 그 실행이
+     * 끝난 뒤 끝난 그 하위 작업 안의 위임 답이 있으면 함께 넣는다. 다른 에이전트가 외부 글을 읽어 쓴 것이라 {@link ExternalData} 로 감싸고 하나마다
+     * 길이 상한에서 자른다. 저장하지 않고 시작할 때마다 만든다.
+     */
+    String compose(DelegatedSubtask subtask) {
+        String task = texts.task(subtask);
+        List<Long> dependsOn = subtask.dependsOn();
+        if (dependsOn.isEmpty()) {
+            return task;
+        }
+        int maxChars = properties.current().stepInputMaxChars();
+        StringBuilder input = new StringBuilder(task).append("\n\n").append(RESULTS_HEADER);
+        subtasks.findAllById(dependsOn).stream()
+            .sorted(Comparator.comparingInt(DelegatedSubtask::seq))
+            .forEach(previous -> input.append("\n\n## ")
+                .append(texts.name(previous))
+                .append('\n')
+                .append(ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars))));
+        return input.toString();
     }
 }

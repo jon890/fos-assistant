@@ -160,6 +160,15 @@ public class DelegatedSubtask extends CreatedAtEntity {
     }
 
 
+    /** 사람의 고침으로 다시 하는 줄의 이름, 지시, 앞 하위 작업을 평문으로 바꾼다. 같은 트랜잭션에서 {@link #sealTexts} 로 다시 감싼다. */
+    public void rewrite(String name, String task, List<Long> dependsOn) {
+        this.nameText = name;
+        this.taskText = task;
+        this.textKeyId = null;
+        this.dependsOnJson = dependsOn.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
+    }
+
+
     /** 먼저 {@code SUCCEEDED} 가 되어야 하는 같은 일의 하위 작업 번호다. */
     public List<Long> dependsOn() {
         String inner = dependsOnJson.substring(1, dependsOnJson.length() - 1).trim();

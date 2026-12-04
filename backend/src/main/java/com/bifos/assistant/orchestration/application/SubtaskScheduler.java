@@ -20,6 +20,7 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Instant;
@@ -61,6 +62,7 @@ public class SubtaskScheduler {
     private final SubtaskRunner runner;
     private final ConversationRepository conversations;
     private final AgentExecutionRepository executions;
+    private final SubtaskExecutionRepository subtaskExecutions;
     private final TurnCancellation turns;
     private final LiveProperties<DelegationProperties> properties;
     private final BackgroundTasks backgroundTasks;
@@ -200,6 +202,10 @@ public class SubtaskScheduler {
             }
             if (!row.dependsOn().stream().allMatch(id -> previous.get(id) == SubtaskStatus.SUCCEEDED)
                 || stoppedOrigins.contains(row.originExecutionId())) {
+                continue;
+            }
+            // 사람의 고침으로 다시 줄 선 줄은 옛 실행이 멈출 때까지 시작하지 않는다. 같은 session 에 두 실행이 함께 돌지 않게 한다
+            if (subtaskExecutions.countRunning(row.id()) > 0) {
                 continue;
             }
             if (!store.start(row.id())) {
@@ -351,13 +357,19 @@ public class SubtaskScheduler {
         if (stopped == null || stopped.subtaskIds().isEmpty()) {
             return SubtaskStopResult.ALREADY_ENDED;
         }
+        cleanUpStopped(userId, stopped);
+        return SubtaskStopResult.STOPPED;
+    }
+
+
+    /** 사용자 잠금 안에서 그만둔 줄의 넘기기와 승인을 정리하고 도는 실행을 멈춘다. 잠금 밖에서 부른다. {@code replaces} 도 쓴다. */
+    void cleanUpStopped(Long userId, StoppedSubtasks stopped) {
         closeWaits(userId, stopped.subtaskIds());
         if (!stopped.runningExecutionIds().isEmpty()) {
             stopped.runningExecutionIds().forEach(delegations::stopSubtree);
             // 정리와 멈춤 사이에 도는 실행이 새로 낸 승인과 넘기기를 닫는다. 멈춘 실행은 새 줄을 만들지 못한다(DelegatedTaskStop 과 같은 순서)
             closeWaits(userId, stopped.subtaskIds());
         }
-        return SubtaskStopResult.STOPPED;
     }
 
 

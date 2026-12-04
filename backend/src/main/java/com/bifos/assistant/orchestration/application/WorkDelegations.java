@@ -1,0 +1,441 @@
+package com.bifos.assistant.orchestration.application;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.orchestration.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.application.dto.SubtaskRedo;
+import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated.Refusal;
+import com.bifos.assistant.orchestration.application.dto.WorkSaved;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.SubtaskOrder;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.dao.DataIntegrityViolationException;
+import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * 비서가 맡긴 하위 작업 목록을 검사해 일로 저장하거나, 열린 일에 더하거나, {@code replaces} 의 하위 작업을 그만두고 같은 트랜잭션에서 더한다
+ * (docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」).
+ *
+ * <p>무엇을 몇 개로 나누고 무엇이 앞인지는 비서가 정한다. 여기서는 그 목록이 저장할 수 있는 모양인지만 본다. 하나라도 어기면 아무것도 저장하지 않고
+ * 고칠 방법을 담은 글로 거절한다. 다른 사용자나 다른 대화의 번호는 없는 번호와 같은 거절이다(rule-49). 한도로 거절하지 않고 저장한 뒤 차례를
+ * 기다린다(스펙 DECISION23).
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class WorkDelegations {
+
+    /** 일 하나에서 그만두지 않은 하위 작업의 상한이다(스펙 DECISION29). */
+    public static final int MAX_STEPS = 8;
+    /** 줄 이름의 길이 상한이다. */
+    public static final int NAME_MAX_CHARS = 60;
+    private static final String CYCLE = "after 가 서로를 가리켜 순서를 정할 수 없다. 순환을 없애고 다시 부른다";
+
+    private final DelegatedSubtaskRepository subtasks;
+    private final Subtasks store;
+    private final SubtaskScheduler scheduler;
+    private final SubtaskTexts texts;
+    private final SubtaskWaits waits;
+    private final ChildExecutionRunner children;
+    private final ProactiveCheckGuard checkGuard;
+    private final SubtaskExecutionRepository subtaskExecutions;
+
+
+    /** 맡기기를 부른 실행의 종류다. 일은 사람의 turn 과 결과 답 자동 turn 의 루트만 만든다(설계 DECISION14). */
+    public WorkOrigin kindOf(AgentExecution origin) {
+        if (subtaskExecutions.findSubtaskId(origin.id()) != null) {
+            return WorkOrigin.INSIDE_SUBTASK;
+        }
+        boolean root = origin.parentExecutionId() == null && origin.delegationKey() == null;
+        if (!root || origin.unattended() || origin.conversationId() == null || checkGuard.isCheckTree(origin)) {
+            return WorkOrigin.PLAIN;
+        }
+        return WorkOrigin.WORK;
+    }
+
+
+    /** {@code agent_delegate} 하나를 하위 작업 하나인 일로 만든다. 줄 이름은 지시의 첫 줄이다. */
+    public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task) {
+        return create(user, origin, createKey, List.of(new WorkStep("1", nameOf(task), agentCode, task, List.of(), List.of(), null)), null);
+    }
+
+
+    /**
+     * 하위 작업 목록을 새 일로 저장하거나 {@code workId} 의 일에 더한다. {@code replaces} 가 있는 하위 작업은 사람이 고쳐 달라고 한 그 줄을 새 지시로 같은
+     * 자리에서 다시 하고, 그 뒤에 이어지는 줄도 함께 다시 한다(스펙 DECISION32).
+     *
+     * @param createKey 이 요청의 키. 같은 요청이 다시 오면 먼저 저장한 일을 돌려준다
+     */
+    public WorkCreated create(CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> steps, Long workId) {
+        try {
+            WorkOrigin kind = kindOf(origin);
+            if (kind != WorkOrigin.WORK) {
+                throw refused(Refusal.NOT_ALLOWED, kind == WorkOrigin.INSIDE_SUBTASK
+                    ? "하위 작업 안에서는 일을 나눠 맡길 수 없다. agent_delegate 로 하나씩 맡긴다"
+                    : "여기서는 일을 나눠 맡길 수 없다. agent_delegate 로 하나씩 맡긴다");
+            }
+            var existing = subtasks.findByCreateKey(createKey + ":0");
+            if (existing.isPresent()) {
+                return WorkCreated.saved(existing.get().workId(), store.savedIds(createKey));
+            }
+            List<Integer> order = orderOf(steps);
+            Target target = targetOf(user, origin, workId, steps);
+            requireReferences(target, steps);
+            long kept = target.rows().stream().filter(row -> row.status() != SubtaskStatus.STOPPED).count();
+            long added = steps.stream().filter(step -> step.replaces() == null).count();
+            if (kept + added > MAX_STEPS) {
+                throw refused(Refusal.TOO_MANY_STEPS,
+                    "일 하나의 하위 작업은 " + MAX_STEPS + "개까지다. 하위 작업을 더 크게 묶어 다시 나눈다");
+            }
+            requireAcyclic(target, steps);
+            Plan plan = planOf(user, steps, order);
+            if (target.workId() == null) {
+                Long created = scheduler.create(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news());
+                return WorkCreated.saved(created, store.savedIds(createKey));
+            }
+            Set<Long> resets = resetsOf(target, steps);
+            WorkSaved saved = edit(user.id(), target.workId(), createKey, plan.news(), plan.redoes(), resets);
+            if (saved.refusal() != null) {
+                throw refused(saved.refusal(), saved.refusal() == Refusal.WORK_FINISHED
+                    ? "이 일은 이미 끝났다. work_id 없이 새 일로 맡긴다"
+                    : "고치려는 하위 작업에서 사용자가 승인한 작업이 돌고 있다. 끝난 뒤 다시 부른다");
+            }
+            scheduler.cleanUpStopped(user.id(), saved.stopped());
+            scheduler.schedule(user.id());
+            return WorkCreated.saved(saved.workId(), saved.subtaskIds());
+        } catch (StepsRefused ex) {
+            return ex.result;
+        }
+    }
+
+
+    /** 같은 요청의 {@code after} 를 따라 앞 하위 작업이 먼저 오는 순서다. 같은 단계 안에서는 받은 순서를 지킨다. */
+    private static List<Integer> orderOf(List<WorkStep> steps) {
+        if (steps.isEmpty()) {
+            throw refused(Refusal.INVALID_STEPS, "steps 에 하위 작업을 하나 이상 넣는다");
+        }
+        Map<String, Integer> indexOf = new HashMap<>();
+        for (int index = 0; index < steps.size(); index++) {
+            String key = steps.get(index).key();
+            if (key == null || key.isBlank() || indexOf.putIfAbsent(key, index) != null) {
+                throw refused(Refusal.INVALID_STEPS, "steps 의 key 는 비어 있지 않고 서로 달라야 한다: " + key);
+            }
+        }
+        for (WorkStep step : steps) {
+            for (String after : step.afterKeys()) {
+                if (!indexOf.containsKey(after) || after.equals(step.key())) {
+                    throw refused(Refusal.INVALID_STEPS, "after 의 " + after + " 는 같은 요청의 다른 key 가 아니다. 앞 하위 작업의 key 를 넣는다");
+                }
+            }
+        }
+        List<Integer> order = new ArrayList<>();
+        Set<Integer> placed = new HashSet<>();
+        while (order.size() < steps.size()) {
+            boolean progressed = false;
+            for (int index = 0; index < steps.size(); index++) {
+                if (!placed.contains(index) && steps.get(index).afterKeys().stream().map(indexOf::get).allMatch(placed::contains)) {
+                    order.add(index);
+                    placed.add(index);
+                    progressed = true;
+                }
+            }
+            if (!progressed) {
+                throw refused(Refusal.INVALID_STEPS, CYCLE);
+            }
+        }
+        return order;
+    }
+
+
+    /** 더할 일과 그 줄이다. 새 일이면 번호와 줄이 비어 있다. */
+    private record Target(Long workId, List<DelegatedSubtask> rows) {
+    }
+
+
+    private Target targetOf(CurrentUser user, AgentExecution origin, Long workId, List<WorkStep> steps) {
+        Long target = workId;
+        List<Long> replaces = steps.stream().map(WorkStep::replaces).filter(Objects::nonNull).toList();
+        if (!replaces.isEmpty()) {
+            List<DelegatedSubtask> replacedRows = subtasks.findAllById(replaces);
+            if (replacedRows.size() != new HashSet<>(replaces).size() || replacedRows.size() != replaces.size()
+                || replacedRows.stream().anyMatch(row -> !owned(user, origin, row))) {
+                throw notFound("replaces");
+            }
+            Set<Long> works = new HashSet<>(replacedRows.stream().map(DelegatedSubtask::workId).toList());
+            if (works.size() != 1 || workId != null && !works.contains(workId)) {
+                throw refused(Refusal.INVALID_STEPS, "replaces 는 모두 같은 일의 하위 작업이어야 하고 work_id 의 일과 같아야 한다. 하위 작업 하나는 한 번만 고친다");
+            }
+            target = works.iterator().next();
+        }
+        if (target == null) {
+            return new Target(null, List.of());
+        }
+        List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(target);
+        if (rows.isEmpty() || rows.stream().anyMatch(row -> !owned(user, origin, row))) {
+            throw notFound("work_id");
+        }
+        if (rows.getFirst().workFinishedAt() != null || rows.getFirst().workStoppedAt() != null) {
+            throw refused(Refusal.WORK_FINISHED, "이 일은 이미 끝났다. work_id 없이 새 일로 맡긴다");
+        }
+        return new Target(target, rows);
+    }
+
+
+    /** {@code replaces} 와 {@code after} 의 하위 작업 번호가 이 일의 그만두지 않은 줄인지 본다. */
+    private static void requireReferences(Target target, List<WorkStep> steps) {
+        Map<Long, SubtaskStatus> statuses = new HashMap<>();
+        target.rows().forEach(row -> statuses.put(row.id(), row.status()));
+        for (WorkStep step : steps) {
+            List<Long> ids = new ArrayList<>(step.afterSubtasks());
+            if (step.replaces() != null) {
+                ids.add(step.replaces());
+            }
+            for (Long id : ids) {
+                if (target.workId() == null) {
+                    throw refused(Refusal.INVALID_STEPS, "새 일의 after 에는 같은 요청의 key 만 넣는다. 열린 일을 고치려면 work_id 를 준다");
+                }
+                if (!statuses.containsKey(id) || statuses.get(id) == SubtaskStatus.STOPPED) {
+                    throw refused(Refusal.INVALID_STEPS, id + " 는 이 일의 그만두지 않은 하위 작업이 아니다. agent_status 로 번호를 다시 읽는다");
+                }
+            }
+        }
+    }
+
+
+    /** 이 요청이 끝난 뒤의 앞뒤 관계에 순환이 없는지 본다. 이 일의 줄과 이 요청의 줄을 함께 본다. */
+    private static void requireAcyclic(Target target, List<WorkStep> steps) {
+        Map<String, Long> redoOf = new HashMap<>();
+        steps.stream().filter(step -> step.replaces() != null).forEach(step -> redoOf.put(step.key(), step.replaces()));
+        Map<String, List<String>> edges = new HashMap<>();
+        Set<Long> redone = new HashSet<>(redoOf.values());
+        for (DelegatedSubtask row : target.rows()) {
+            if (row.status() != SubtaskStatus.STOPPED && !redone.contains(row.id())) {
+                edges.put("#" + row.id(), row.dependsOn().stream().map(id -> "#" + id).toList());
+            }
+        }
+        for (WorkStep step : steps) {
+            String node = step.replaces() == null ? "key:" + step.key() : "#" + step.replaces();
+            List<String> to = new ArrayList<>();
+            step.afterKeys().forEach(key -> to.add(redoOf.containsKey(key) ? "#" + redoOf.get(key) : "key:" + key));
+            step.afterSubtasks().forEach(id -> to.add("#" + id));
+            edges.put(node, to);
+        }
+        Map<String, Integer> state = new HashMap<>();
+        for (String node : edges.keySet()) {
+            if (cycleFrom(node, edges, state)) {
+                throw refused(Refusal.INVALID_STEPS, CYCLE);
+            }
+        }
+    }
+
+
+    /** 깊이 우선으로 돌며 지금 길 위의 줄을 다시 만나면 순환이다. 1 은 길 위, 2 는 다 본 줄이다. */
+    private static boolean cycleFrom(String node, Map<String, List<String>> edges, Map<String, Integer> state) {
+        Integer seen = state.get(node);
+        if (seen != null) {
+            return seen == 1;
+        }
+        state.put(node, 1);
+        for (String next : edges.getOrDefault(node, List.of())) {
+            if (cycleFrom(next, edges, state)) {
+                return true;
+            }
+        }
+        state.put(node, 2);
+        return false;
+    }
+
+
+    /** 다시 하는 줄의 뒤에 이어져 함께 다시 하는 줄이다(스펙 REQ7). 이 요청이 직접 고치는 줄과 그만둔 줄은 뺀다. */
+    private static Set<Long> resetsOf(Target target, List<WorkStep> steps) {
+        Set<Long> redone = new HashSet<>();
+        steps.stream().map(WorkStep::replaces).filter(Objects::nonNull).forEach(redone::add);
+        Set<Long> stopped = new HashSet<>();
+        target.rows().stream().filter(row -> row.status() == SubtaskStatus.STOPPED).forEach(row -> stopped.add(row.id()));
+        Set<Long> resets = new LinkedHashSet<>();
+        redone.forEach(id -> resets.addAll(SubtaskOrder.withDependents(target.rows(), id)));
+        resets.removeAll(redone);
+        resets.removeAll(stopped);
+        return resets;
+    }
+
+
+    /** 더할 줄과 다시 할 줄이다. */
+    private record Plan(List<NewSubtask> news, List<SubtaskRedo> redoes) {
+    }
+
+
+    private Plan planOf(CurrentUser user, List<WorkStep> steps, List<Integer> order) {
+        Map<String, Integer> newIndex = new HashMap<>();
+        Map<String, Long> redoId = new HashMap<>();
+        for (Integer index : order) {
+            WorkStep step = steps.get(index);
+            if (step.replaces() == null) {
+                newIndex.put(step.key(), newIndex.size());
+            } else {
+                redoId.put(step.key(), step.replaces());
+            }
+        }
+        Map<String, Agent> agents = new HashMap<>();
+        List<NewSubtask> news = new ArrayList<>();
+        List<SubtaskRedo> redoes = new ArrayList<>();
+        for (Integer index : order) {
+            WorkStep step = steps.get(index);
+            Agent agent = agents.computeIfAbsent(step.agentCode(), code -> startable(user, code));
+            List<Integer> afterNew = step.afterKeys().stream().filter(newIndex::containsKey).map(newIndex::get).toList();
+            List<Long> afterExisting = new ArrayList<>(step.afterSubtasks());
+            step.afterKeys().stream().filter(redoId::containsKey).map(redoId::get).forEach(afterExisting::add);
+            if (step.replaces() == null) {
+                news.add(new NewSubtask(step.name().strip(), agent.id(), step.task(), afterNew, afterExisting));
+            } else {
+                redoes.add(new SubtaskRedo(step.replaces(), step.name().strip(), agent.id(), step.task(), afterNew, afterExisting));
+            }
+        }
+        return new Plan(news, redoes);
+    }
+
+
+    private Agent startable(CurrentUser user, String agentCode) {
+        try {
+            return children.startableAgent(user, agentCode);
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.AGENT_DISABLED) {
+                throw refused(Refusal.AGENT_DISABLED, "꺼진 에이전트다: " + agentCode + ". 다른 에이전트에 맡기거나 직접 처리한다");
+            }
+            if (ex.code() == ErrorCode.AGENT_NOT_FOUND) {
+                throw refused(Refusal.AGENT_UNAVAILABLE, "맡길 수 없는 에이전트다: " + agentCode + ". agent_list 로 code 를 다시 확인한다");
+            }
+            throw ex;
+        }
+    }
+
+
+    private static boolean owned(CurrentUser user, AgentExecution origin, DelegatedSubtask row) {
+        return Objects.equals(row.userId(), user.id()) && Objects.equals(row.conversationId(), origin.conversationId());
+    }
+
+
+    /**
+     * 열린 일에 하위 작업을 더하고, 사람이 고쳐 달라고 한 하위 작업을 새 지시로 같은 자리에서 다시 하게 한다(스펙 DECISION32). 사용자 잠금 안의 트랜잭션
+     * 하나라 그 사이 일이 마무리되어 결과 답이 먼저 열리지 않는다. 다시 하는 줄과 그 뒤에 이어지는 줄은 끝났어도 처음 시작처럼 다시 줄 선다. 도는 실행을
+     * 멈추고 남은 넘기기와 승인을 정리하는 일은 부르는 쪽이 잠금 밖에서 한다.
+     *
+     * @param resets 다시 하는 줄의 뒤에 이어져 함께 다시 하는 줄. 지시는 그대로다
+     * @return {@code stopped} 는 정리할 줄(다시 하는 줄과 함께 다시 하는 줄)과 그 가운데 도는 실행이다. 마무리했거나 그만둔 일이면
+     * {@code WORK_FINISHED}, 정리할 줄에서 승인한 실행이 돌면 {@code APPROVED_RUNNING} 이고 아무것도 바꾸지 않는다
+     */
+    private WorkSaved edit(Long userId, Long workId, String createKey, List<NewSubtask> steps, List<SubtaskRedo> redoes, Collection<Long> resets) {
+        if (!steps.isEmpty()) {
+            Subtasks.requireOrdered(steps);
+        }
+        try {
+            return store.locked(userId, now -> {
+                var existing = subtasks.findByCreateKey(createKey + ":0");
+                if (existing.isPresent()) {
+                    return new WorkSaved(existing.get().workId(), store.savedIds(createKey), WorkSaved.NONE, null);
+                }
+                List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
+                if (rows.isEmpty() || rows.getFirst().workFinishedAt() != null || rows.getFirst().workStoppedAt() != null) {
+                    return WorkSaved.refused(Refusal.WORK_FINISHED);
+                }
+                Map<Long, DelegatedSubtask> byId = rows.stream().collect(Collectors.toMap(DelegatedSubtask::id, Function.identity()));
+                Set<Long> touched = new LinkedHashSet<>();
+                redoes.forEach(redo -> touched.add(redo.subtaskId()));
+                touched.addAll(resets);
+                touched.removeIf(id -> !byId.containsKey(id) || byId.get(id).status() == SubtaskStatus.STOPPED);
+                if (!touched.isEmpty() && waits.lockForStop(userId, touched)) {
+                    return WorkSaved.refused(Refusal.APPROVED_RUNNING);
+                }
+                List<Long> running = touched.stream()
+                    .map(byId::get)
+                    .filter(row -> row.status() == SubtaskStatus.RUNNING && row.currentExecutionId() != null)
+                    .map(DelegatedSubtask::currentExecutionId)
+                    .toList();
+                DelegatedSubtask first = rows.getFirst();
+                List<Long> added = steps.isEmpty() ? List.of()
+                    : store.insertRows(workId, rows.getLast().seq() + 1, userId, first.conversationId(), first.originExecutionId(),
+                        first.questionMessageId(), createKey, steps, now).stream().map(DelegatedSubtask::id).toList();
+                touched.forEach(id -> subtasks.requeueAsNew(id, now));
+                for (SubtaskRedo redo : redoes) {
+                    if (!Objects.equals(byId.get(redo.subtaskId()).agentId(), redo.agentId())) {
+                        subtasks.changeAgent(redo.subtaskId(), redo.agentId(), RunSession.newSessionId());
+                    }
+                }
+                for (SubtaskRedo redo : redoes) {
+                    DelegatedSubtask row = subtasks.findById(redo.subtaskId()).orElseThrow();
+                    List<Long> dependsOn = new ArrayList<>(redo.afterExisting());
+                    redo.afterNew().forEach(index -> dependsOn.add(added.get(index)));
+                    row.rewrite(redo.name(), redo.task(), dependsOn);
+                    texts.seal(row);
+                }
+                subtasks.flush();
+                store.settleWorkLocked(workId, now);
+                List<Long> saved = new ArrayList<>(added);
+                redoes.forEach(redo -> saved.add(redo.subtaskId()));
+                return new WorkSaved(workId, saved, new StoppedSubtasks(List.copyOf(touched), running, false), null);
+            });
+        } catch (DataIntegrityViolationException ex) {
+            log.info("같은 요청의 하위 작업이 먼저 더해졌다 userId={}", userId);
+            return subtasks.findByCreateKey(createKey + ":0")
+                .map(row -> new WorkSaved(row.workId(), store.savedIds(createKey), WorkSaved.NONE, null))
+                .orElseThrow(() -> ex);
+        }
+    }
+
+
+    /** 지시의 첫 줄을 줄 이름 길이로 자른다. */
+    static String nameOf(String task) {
+        String first = task.strip().lines().findFirst().orElse("").strip();
+        return first.codePointCount(0, first.length()) <= NAME_MAX_CHARS
+            ? first
+            : first.substring(0, first.offsetByCodePoints(0, NAME_MAX_CHARS - 1)) + "…";
+    }
+
+
+    private static StepsRefused notFound(String field) {
+        return refused(Refusal.NOT_FOUND, field + " 의 번호를 찾을 수 없다. agent_status 를 인자 없이 불러 이 대화의 일과 하위 작업 번호를 다시 읽는다");
+    }
+
+
+    private static StepsRefused refused(Refusal refusal, String detail) {
+        return new StepsRefused(WorkCreated.refused(refusal, detail));
+    }
+
+
+    /** 검사를 어긴 자리에서 바로 거절을 돌려주려고 쓴다. 밖으로 나가지 않는다. */
+    private static final class StepsRefused extends RuntimeException {
+
+        private final transient WorkCreated result;
+
+        private StepsRefused(WorkCreated result) {
+            super(result.detail(), null, false, false);
+            this.result = result;
+        }
+    }
+}
