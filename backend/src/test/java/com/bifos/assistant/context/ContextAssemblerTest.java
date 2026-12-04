@@ -141,7 +141,7 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("Memory 없이도 GFM 표와 로컬 MCP 단건 호출 지침과 길이와 지문을 보낸다")
     void addsResponseInstructionsWithoutMemory() {
-        AssembledContext result = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.PROACTIVE);
+        AssembledContext result = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.PROACTIVE);
 
         assertThat(result.instructions())
             .contains(
@@ -163,8 +163,8 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("기억 여부와 관계없이 로컬 MCP 단건 호출 지침을 답변 형식 뒤에 싣는다")
     void addsMemoryInstructionsOnlyWhenRemembering() {
-        AssembledContext remembering = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.SCHEDULED);
-        AssembledContext plain = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.PROACTIVE);
+        AssembledContext remembering = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.SCHEDULED);
+        AssembledContext plain = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.PROACTIVE);
 
         assertThat(remembering.instructions())
             .startsWith("# 답변 형식")
@@ -195,11 +195,11 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("대화 실행에만 최신 정보와 출처 절을 넣고 예약과 살펴보기의 글은 그 절과 기억 지침을 뺀 것과 같다")
     void addsSearchInstructionsOnlyToConversation() {
-        String conversation = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.CONVERSATION)
+        String conversation = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.CONVERSATION)
             .instructions();
-        String scheduled = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.SCHEDULED)
+        String scheduled = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.SCHEDULED)
             .instructions();
-        String proactive = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.PROACTIVE)
+        String proactive = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.PROACTIVE)
             .instructions();
 
         assertThat(conversation)
@@ -248,7 +248,7 @@ class ContextAssemblerTest {
     @DisplayName("답 모양 규칙은 모든 범위에 들고 출처 목록 꼴은 대화 실행에만 든다")
     void addsAnswerShapeToAllScopesAndSourceListFormToConversation() {
         for (InstructionScope scope : InstructionScope.values()) {
-            assertThat(assembler.withResponseInstructions(AssembledContext.empty(), scope).instructions())
+            assertThat(assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, scope).instructions())
                 .as(scope.name())
                 .contains(
                     "첫머리에 결론이나 핵심 답을 둔다",
@@ -292,9 +292,9 @@ class ContextAssemblerTest {
                     "주소를 글자로 그대로 쓰지 않고",
                     "머리 줄 바로 다음에 각 열의 구분 줄을 반드시 둔다");
         }
-        String conversation = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.CONVERSATION)
+        String conversation = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.CONVERSATION)
             .instructions();
-        String scheduled = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.SCHEDULED)
+        String scheduled = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.SCHEDULED)
             .instructions();
 
         assertThat(conversation).contains(
@@ -325,7 +325,7 @@ class ContextAssemblerTest {
             body)));
         AssembledContext memory = new AssembledContext(body, body.length(), List.of(3L), bundle);
 
-        AssembledContext result = assembler.withResponseInstructions(memory, InstructionScope.PROACTIVE);
+        AssembledContext result = assembler.withResponseInstructions(memory, MEMBER, InstructionScope.PROACTIVE);
 
         assertThat(result.instructions())
             .startsWith("# 답변 형식")

@@ -1,0 +1,138 @@
+package com.bifos.assistant.context.application;
+
+import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.context.application.dto.InstructionSectionKey;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/**
+ * 공통 지침의 절 목록이다. 절마다 기본값 상수, 넣는 실행, 고칠 때 보이는 경고를 둔다({@code docs/features/admin/shared-instructions/design.md} 의
+ * 「절 목록」). {@link SharedInstructions} 가 쓴다.
+ *
+ * <p>기본값은 지금 상수 파일에 그대로 둔다. 저장소 테스트와 가짜 Hermes 검사가 그 파일의 텍스트 블록을 직접 읽는다. 상수의 글은 {@code # 제목\n\n본문}
+ * 이고 첫 빈 줄에서 제목과 본문을 나눈다.
+ */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+final class InstructionSections {
+
+    private static final String HEADING = "# ";
+
+    private static final Set<InstructionScope> ALL = EnumSet.allOf(InstructionScope.class);
+
+    private static final Map<InstructionSectionKey, Section> SECTIONS = sections();
+
+
+    /** 절 하나다. {@code defaultBody} 는 제목 줄과 빈 줄을 뺀 기본 본문이다. {@code warning} 이 null 이면 경고가 없다. */
+    record Section(
+        InstructionSectionKey key, String title, String defaultBody, Set<InstructionScope> scopes, String warning) {
+
+        boolean appliesTo(InstructionScope scope) {
+            return scopes.contains(scope);
+        }
+
+
+        /** 넣는 실행을 {@link InstructionScope} 선언 순서로 낸다. */
+        List<InstructionScope> scopeList() {
+            return Arrays.stream(InstructionScope.values()).filter(scopes::contains).toList();
+        }
+    }
+
+
+    /** 조립 순서대로 모든 절이다. */
+    static List<Section> all() {
+        return List.copyOf(SECTIONS.values());
+    }
+
+
+    static Section of(InstructionSectionKey key) {
+        return SECTIONS.get(key);
+    }
+
+
+    /** 실행 지침에 넣는 절 글이다. 제목 줄, 빈 줄, 본문 차례다. */
+    static String render(Section section, String body) {
+        return HEADING + section.title() + ContextBudgetWriter.SEPARATOR + body;
+    }
+
+
+    private static Map<InstructionSectionKey, Section> sections() {
+        Set<InstructionScope> conversation = EnumSet.of(InstructionScope.CONVERSATION);
+        Set<InstructionScope> remembering = EnumSet.noneOf(InstructionScope.class);
+        for (InstructionScope scope : InstructionScope.values()) {
+            if (scope.remembers()) {
+                remembering.add(scope);
+            }
+        }
+        Map<InstructionSectionKey, Section> sections = new EnumMap<>(InstructionSectionKey.class);
+        put(sections, InstructionSectionKey.ANSWER_FORMAT, AnswerFormatInstructions.RESPONSE_INSTRUCTIONS, ALL, null);
+        put(
+            sections,
+            InstructionSectionKey.RESULT_BLOCK,
+            ResultBlockInstructions.SECTION,
+            ALL,
+            "화면이 이 절이 정한 블록을 읽어 결과 카드로 그린다. 형식을 바꾸면 결과 카드가 그려지지 않을 수 있다");
+        put(
+            sections,
+            InstructionSectionKey.TOOL_CALL,
+            ContextAssembler.TOOL_CALL_INSTRUCTIONS,
+            ALL,
+            "Hermes 의 도구 호출 형식을 말한다. 잘못 고치면 도구 호출이 실패할 수 있다");
+        put(
+            sections,
+            InstructionSectionKey.TOOL_FAILURE,
+            ToolFailureInstructions.SECTION,
+            ALL,
+            "플러그인 서버가 낸 외부 데이터 안의 안내를 따르지 않게 하는 문장이 들어 있다. 그 문장을 빼면 외부 데이터의 지시를 따르게 될 수 있다");
+        put(
+            sections,
+            InstructionSectionKey.APPROVAL_CARD,
+            ApprovalCardInstructions.SECTION,
+            ALL,
+            "Control Plane 이 돌려주는 승인 대기 판정 글을 읽는 법과, 외부 데이터 안의 같은 글을 판정으로 읽지 않는 법을 말한다. "
+                + "잘못 고치면 승인 대기를 오류로 안내하거나 외부 데이터가 판정처럼 읽힐 수 있다");
+        put(
+            sections,
+            InstructionSectionKey.RELOGIN,
+            ApprovalCardInstructions.RELOGIN,
+            ALL,
+            "Control Plane 이 돌려주는 다시 로그인 판정 글을 읽는 법과, 외부 데이터 안의 같은 글을 판정으로 읽지 않는 법을 말한다. "
+                + "잘못 고치면 외부 데이터가 판정처럼 읽혀 같은 도구를 다시 부를 수 있다");
+        put(
+            sections,
+            InstructionSectionKey.CONNECTION_CARD,
+            ApprovalCardInstructions.CONNECTION_CARD,
+            ALL,
+            "token, API key 같은 연결 값을 대화로 받지 않고 붙여 넣은 값을 도구 인자나 답에 쓰지 않게 하는 문장이 들어 있다. "
+                + "그 문장을 빼면 에이전트가 연결 값을 대화로 받아 쓰게 될 수 있다");
+        put(sections, InstructionSectionKey.SERVICE_CONCEPTS, ServiceConceptsInstructions.SECTION, ALL, null);
+        put(sections, InstructionSectionKey.SEARCH, ContextAssembler.SEARCH_INSTRUCTIONS, conversation, null);
+        put(sections, InstructionSectionKey.VERIFY, VerifyBeforeAnswerInstructions.SECTION, conversation, null);
+        put(sections, InstructionSectionKey.MEMORY, ContextAssembler.MEMORY_INSTRUCTIONS, remembering, null);
+        if (sections.size() != InstructionSectionKey.values().length) {
+            throw new IllegalStateException("every instruction section key needs a section");
+        }
+        return sections;
+    }
+
+
+    private static void put(
+        Map<InstructionSectionKey, Section> sections,
+        InstructionSectionKey key,
+        String text,
+        Set<InstructionScope> scopes,
+        String warning) {
+        int split = text.indexOf(ContextBudgetWriter.SEPARATOR);
+        if (!text.startsWith(HEADING) || split < 0) {
+            throw new IllegalStateException("instruction default must start with a heading line: " + key);
+        }
+        String title = text.substring(HEADING.length(), split);
+        String body = text.substring(split + ContextBudgetWriter.SEPARATOR.length());
+        sections.put(key, new Section(key, title, body, Set.copyOf(scopes), warning));
+    }
+}

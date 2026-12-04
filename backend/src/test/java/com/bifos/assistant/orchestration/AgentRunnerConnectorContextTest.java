@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration;
 
 import java.util.Optional;
+import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -68,6 +69,7 @@ import java.util.List;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -101,7 +103,9 @@ class AgentRunnerConnectorContextTest {
     @BeforeEach
     void setUp() {
         when(contextAssembler.assemble(eq(user), any(), any())).thenReturn(new AssembledContext(MEMORY, MEMORY.length()));
-        when(contextAssembler.withResponseInstructions(any(), any(InstructionScope.class))).thenCallRealMethod();
+        // 실제 조립을 쓰되 공통 지침은 줄이 없는 그룹의 기본값이다. mock 이라 생성자가 넣는 의존이 비어 있다
+        ReflectionTestUtils.setField(contextAssembler, "sharedInstructions", TestContextAssemblers.sharedDefaults());
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(completed.id()).thenReturn(3L);
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
@@ -220,7 +224,7 @@ class AgentRunnerConnectorContextTest {
             .contains("GFM", MEMORY)
             .doesNotContain("memory_remember", "# 최신 정보와 출처", "오늘은 ");
         verify(contextAssembler).assemble(eq(user), any(), isNull());
-        verify(contextAssembler).withResponseInstructions(any(), eq(InstructionScope.PROACTIVE));
+        verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.PROACTIVE));
     }
 
 
@@ -248,7 +252,7 @@ class AgentRunnerConnectorContextTest {
         assertThat(submitted().instructions())
             .contains("GFM", "memory_remember")
             .doesNotContain("# 최신 정보와 출처", "오늘은 ");
-        verify(contextAssembler).withResponseInstructions(any(), eq(InstructionScope.SCHEDULED));
+        verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.SCHEDULED));
     }
 
 
@@ -272,7 +276,7 @@ class AgentRunnerConnectorContextTest {
             null);
 
         assertThat(submitted().instructions()).contains("# 최신 정보와 출처", "memory_remember").endsWith("\n\n" + DATE_LINE);
-        verify(contextAssembler).withResponseInstructions(any(), eq(InstructionScope.CONVERSATION));
+        verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.CONVERSATION));
     }
 
 

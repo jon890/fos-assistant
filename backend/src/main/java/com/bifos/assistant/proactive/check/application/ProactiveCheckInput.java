@@ -139,7 +139,7 @@ class ProactiveCheckInput {
             .map(AgentExecution::instructionsHash)
             .orElse(null);
         String current = deps.contextAssembler()
-            .withResponseInstructions(deps.contextAssembler().assemble(owner, agentId), InstructionScope.PROACTIVE)
+            .withResponseInstructions(deps.contextAssembler().assemble(owner, agentId), owner, InstructionScope.PROACTIVE)
             .instructionsHash();
         if (before == null || current == null) {
             return UNKNOWN;

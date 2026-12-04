@@ -2,6 +2,7 @@ package com.bifos.assistant.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.ContextBundle;
@@ -27,7 +28,7 @@ class ServiceConceptsInstructionsTest {
     @EnumSource(InstructionScope.class)
     @DisplayName("모든 범위의 공통 지시문에 개념 이름과 화면 주소가 있고 사용량은 없다")
     void everyScopeCarriesConceptNamesAndAddresses(InstructionScope scope) {
-        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), scope).instructions();
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
 
         assertThat(instructions)
             .contains(HEADER, "파일 공간", "예약 작업", "기억", "할 일과 지금 볼 것", "외부 서비스 연결", "모델 단계", "에이전트 바꾸기")
@@ -44,7 +45,7 @@ class ServiceConceptsInstructionsTest {
         String memory = "# 지금 묻는 사람에 대해 아는 것\n- 기억 본문";
         AssembledContext context = new AssembledContext(memory, memory.length(), List.of(), ContextBundle.empty());
 
-        String instructions = assembler.withResponseInstructions(context, scope).instructions();
+        String instructions = assembler.withResponseInstructions(context, TestContextAssemblers.USER, scope).instructions();
 
         assertThat(instructions).containsSubsequence(HEADER, memory).endsWith(memory);
     }
@@ -54,7 +55,7 @@ class ServiceConceptsInstructionsTest {
     @EnumSource(InstructionScope.class)
     @DisplayName("모델 단계와 에이전트는 바꾸지 않고, 에이전트를 바꿔 달라면 링크 없이 맡기며, 도구가 없는 예약 작업은 만들었다고 말하지 않는다")
     void modelTierAndAgentPickAreGuidedNotChanged(InstructionScope scope) {
-        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), scope).instructions();
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
         String tierLine = lineStartingWith(instructions, "- 모델 단계");
         String agentLine = lineStartingWith(instructions, "- 에이전트 바꾸기");
         String scheduleLine = lineStartingWith(instructions, "- 예약 작업");
