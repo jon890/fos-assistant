@@ -240,7 +240,7 @@ public class SharedInstructionEditor {
             defaultBody,
             state,
             row == null ? 0 : row.revision(),
-            modified ? row.baseDefault() : null,
+            state == SharedInstructionState.DEFAULT_CHANGED ? row.baseDefault() : null,
             last == null ? null : last.savedByName(),
             last == null ? null : last.savedAt(),
             last == null ? null : last.reason(),

@@ -36,14 +36,18 @@
 - 이 기능의 `README.md`: 상태 줄을 "일부 구현" 으로 바꾸고 PR1 의 지금 동작(저장, 실행 반영, 관리자 API)을 적는다. "아직 구현하지 않았다" 가 PR1 배포 뒤 틀린 말이 되기 때문이다. `node scripts/docs/move-features.ts` 로 영역 목록 `docs/features/admin/README.md` 를 다시 만든다.
 - `design.md`: 응답 칸에 버전의 `reason` 과 목록의 `lastReason` 을 더한다. "책임과 경계" 의 `context.application` 줄에 관리자 읽기와 쓰기를 `SharedInstructionEditor` 가 맡는다고 적는다. "다른 기능의 규칙 변경" 표의 README 줄을 PR1 이 지금 동작을, PR2 가 화면을 적는다로 고친다.
 
-### 3. 동등성 테스트 지우기
+### 3. 기준 기본값 응답 칸 맞추기
+
+`SharedInstructionEditor` 의 응답이 `baseDefault` 를 설계 "관리자 API" 대로 `DEFAULT_CHANGED` 일 때만 넣게 한다. 문서를 맞추다 찾은 어긋남이다.
+
+### 4. 동등성 테스트 지우기
 
 `backend/src/test/java/com/bifos/assistant/context/application/SharedInstructionsEquivalenceTest.java` 를 지운다.
 
 ## 검증
 
 ```bash
-cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests 'com.bifos.assistant.context.application.SharedInstructionsComposeTest'
+cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests 'com.bifos.assistant.context.application.SharedInstructionsComposeTest' --tests 'com.bifos.assistant.admin.instruction.SharedInstructionAdminTest'
 node --test test/repo/doc-files.test.ts test/e2e/unit/fake-hermes-controls.test.ts
 ```
 
@@ -62,4 +66,6 @@ node --test test/repo/doc-files.test.ts test/e2e/unit/fake-hermes-controls.test.
 | `docs/features/admin/shared-instructions/design.md` | 수정 |
 | `docs/features/admin/README.md` | 수정 |
 | `test/e2e/fake-hermes/scenario-fixtures.ts` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/context/application/SharedInstructionEditor.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/admin/instruction/SharedInstructionAdminTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/context/application/SharedInstructionsEquivalenceTest.java` | 삭제 |

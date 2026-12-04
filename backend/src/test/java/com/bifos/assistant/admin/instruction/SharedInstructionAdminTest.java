@@ -249,6 +249,7 @@ class SharedInstructionAdminTest {
 
         SharedInstructionSection kept = editor.changeDefault(secondAdmin, KEY, DefaultChangeAction.KEEP, 1);
         assertThat(kept.state()).isEqualTo(SharedInstructionState.MODIFIED);
+        assertThat(kept.baseDefault()).as("기본값이 바뀐 절에만 그때의 기본값을 준다").isNull();
         assertThat(kept.revision()).as("KEEP 은 revision 을 올리지 않는다").isEqualTo(1);
         assertThat(kept.versions()).hasSize(1);
 

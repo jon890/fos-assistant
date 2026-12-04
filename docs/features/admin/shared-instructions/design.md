@@ -26,12 +26,12 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `context.application` | 절 목록(제목, 넣는 실행, 경고, 기본값, 짝 묶음)과 기본값 상수, 그룹의 절 글을 정해 이어 붙이는 일, 저장과 이력, 상태 판정. 새 빈 `SharedInstructions` 가 갖는다. 절 목록과 JSON 변환은 그 빈이 소유한 package-private 도우미다 |
+| `context.application` | 절 목록(제목, 넣는 실행, 경고, 기본값, 짝 묶음)과 기본값 상수, 그룹의 절 글을 정해 이어 붙이는 일은 새 빈 `SharedInstructions` 가, 관리자 읽기와 저장, 이력, 상태 판정, 기동 맞추기는 새 빈 `SharedInstructionEditor` 가 갖는다. 절 목록(`InstructionSections`)과 줄 JSON 변환(`InstructionRows`)은 이 기능의 package-private 도우미다. 조립 빈은 `GroupSettingStore` 하나만 받아 테스트가 줄이 없는 조립을 쉽게 만든다 |
 | `context.application.dto` | 절 열쇠 enum `InstructionSectionKey`, 읽기 결과와 버전 record, 기본값 바뀜 처리 enum(`ADOPT`, `KEEP`). 넣는 실행은 지금 `InstructionScope` 를 쓴다 |
 | `context.application.ContextAssembler` | `withResponseInstructions` 가 요청자(`CurrentUser`)를 더 받고 공통 지침 글을 `SharedInstructions` 에 맡긴다. 기억 글을 그 뒤에 붙이는 일은 그대로다. 지금 `private` 인 `TOOL_CALL_INSTRUCTIONS` 는 절 목록이 읽도록 package-private 으로 바꾼다. 그룹이 없는 사용자(`groupId` 가 null)는 모든 절을 기본값으로 조립한다(선례 `MemoryContextSettings.budgetFor`) |
 | `user.application.GroupSettingStore` | 한 그룹의 같은 접두어 줄을 한 번에 읽는 메서드 하나를 더한다. 값의 모양은 모른다 |
 | `admin.instruction.presentation` | 관리자 API 와 `requireAdmin`. 응답 모양은 이 패키지의 `SharedInstructionAdminDtos` 가 갖는다(관리자 전용 응답 모양은 admin 의 `*Dtos` 가 갖는다는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 의 admin 규칙). `context.application` 과 그 `dto` 만 부른다 |
-| `context.application` 의 기동 맞추기 | 배포 뒤 기동 때 한 번, 고친 글이 새 기본값과 같아진 절을 기본값 상태로 바꾼다. 아래 "기본값을 따라잡은 절" |
+| `SharedInstructionEditor` 의 기동 맞추기 | 배포 뒤 기동 때 한 번, 고친 글이 새 기본값과 같아진 절을 기본값 상태로 바꾼다. 아래 "기본값을 따라잡은 절" |
 | 실행을 여는 세 곳 | `ChatTurnRunner`, `AgentRunner`, `ProactiveCheckInput` 이 이미 쥔 `CurrentUser` 를 넘긴다. 범위 판정(`TurnIntent.scope`, `AgentRunner.scopeOf`)은 그대로다 |
 | `web` | `/admin/instructions` 화면, `web/src/app/api/admin/shared-instructions/**` 서버 라우트([rule-55](../../../code-rules/rule-55.md)), `web/src/lib/shared-instructions-api.ts`, 줄 비교 함수. `QualityEvalStart` 는 처음 고른 묶음을 받는 속성 하나를 더한다. 그 창은 처음 고른 값을 첫 마운트 때만 읽으므로 절 화면은 창을 열 때마다 `key` 로 다시 마운트한다. 묶음 목록(`EvalBundle[]`)은 절 화면이 지금 묶음 API 로 읽는다 |
 
@@ -100,7 +100,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 | `revision` | 그 절의 쓰기 번호. 저장과 되돌리기마다 1씩 오른다. 이력에서 빠진 버전의 번호도 다시 쓰지 않는다. 줄이 없으면 0 이다 |
 | `versions` | 새것부터 최대 20개. 첫 항목의 `body` 가 있으면 고친 절, null 이면 기본값을 따른다 |
 | `restoredFrom` | 이력의 버전으로 되돌린 버전이면 그 `revision`. 저장과 기본값으로 되돌리기는 null |
-| `reason` | 사람이 아닌 쓰기의 까닭. 지금은 `DEFAULT_CAUGHT_UP` 하나이고 사람의 쓰기는 null 이다 |
+| `reason` | 사람이 아닌 쓰기의 까닭. 지금은 `DEFAULT_CAUGHT_UP` 하나이고 사람의 쓰기는 null 이다. 화면이 "배포로 기본값과 같아짐" 을 보이도록 응답에도 넣는다 |
 | `savedBy` | 저장한 사용자 번호. 외래 키가 없어 사용자를 지워도 남는다. 이름을 찾지 못하면 화면이 "지운 사용자" 로 보인다(스펙 DECISION14). `reason` 이 있는 버전은 null 이다 |
 
 **상태는 저장하지 않고 읽을 때 정한다.** `body` 가 null 이거나 줄이 없으면 `DEFAULT`, `baseDefault` 가 지금 기본값과 같으면 `MODIFIED`, 다르면 `DEFAULT_CHANGED` 다.
@@ -139,8 +139,8 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 
 | 요청 | 응답 |
 | --- | --- |
-| `GET /api/v1/admin/shared-instructions` | 열한 절의 읽기 결과. 절마다 `key`, `title`, `scopes`, `warning`, `body`(지금 글), `defaultBody`, `state`, `revision`, `baseDefault`(`DEFAULT_CHANGED` 일 때만), `lastSavedByName`, `lastSavedAt`. 마지막 저장 칸은 기본값으로 되돌린 버전도 센다(스펙 REQ5) |
-| `GET /api/v1/admin/shared-instructions/{절}` | 위 한 절과 `versions`(새것부터, 버전마다 `revision`, `body`, `savedByName`, `savedAt`, `restoredFrom`) |
+| `GET /api/v1/admin/shared-instructions` | 열한 절의 읽기 결과. 절마다 `key`, `title`, `scopes`, `warning`, `body`(지금 글), `defaultBody`, `state`, `revision`, `baseDefault`(`DEFAULT_CHANGED` 일 때만), `lastSavedByName`, `lastSavedAt`, `lastReason`. 마지막 저장 칸은 기본값으로 되돌린 버전도 센다(스펙 REQ5). `versions` 칸은 없다 |
+| `GET /api/v1/admin/shared-instructions/{절}` | 위 한 절의 칸에 `versions`(새것부터, 버전마다 `revision`, `body`, `savedByName`, `savedAt`, `restoredFrom`, `reason`)를 더한 모양. 쓰기 응답도 같은 모양이다 |
 | `PUT /api/v1/admin/shared-instructions/{절}` | 본문 `{body, revision}`. 200 과 한 절. 빈 글 400 `SHARED_INSTRUCTION_BLANK`, 번호가 다르면 409 `SHARED_INSTRUCTION_CONFLICT` |
 | `POST /api/v1/admin/shared-instructions/{절}/restore` | 본문 `{toRevision, revision}`. `toRevision` 이 null 이면 기본값으로 되돌린다. 이력에 없는 번호는 404 `SHARED_INSTRUCTION_VERSION_NOT_FOUND` |
 | `POST /api/v1/admin/shared-instructions/{절}/default-change` | 본문 `{action, revision}`. `action` 은 `ADOPT` 나 `KEEP`. 결과는 위 "쓰기 규칙" |
@@ -203,7 +203,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 | `test/e2e/fake-hermes/scenario-fixtures.ts` 의 머리 주석 | 승인 카드 상수가 셋으로 나뉜 것 |
 | `backend/docs/code-architecture.md` 의 `context` 줄 | 그룹의 공통 지침 저장을 맡는다는 것 |
 | PR2: `docs/features/admin/admin-area/spec.md` 의 REQ1 메뉴 줄과 `docs/features/platform/users/README.md` 의 메뉴 표 | "비서 설정" 에 "공통 지침" 줄. `admin-shell.tsx` 의 주석이 그 REQ1 을 순서의 원본으로 가리킨다 |
-| PR2: 이 기능의 `README.md` | 지금 동작과 상태 줄 |
+| 이 기능의 `README.md` | PR1 이 상태 줄과 저장, 실행 반영, 관리자 API 의 지금 동작을, PR2 가 화면을 적는다 |
 
 ## PR 나눔
 
