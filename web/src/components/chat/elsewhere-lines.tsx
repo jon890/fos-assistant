@@ -23,7 +23,7 @@ export function ElsewhereLines({ lines }: { lines: ElsewhereWaiting[] }) {
           data-testid="elsewhere-line"
           data-flow-todo="true"
           data-conversation-id={line.conversationId}
-          href={`/chat/${line.conversationId}?${TODO_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`}
+          href={elsewhereHref(line.conversationId)}
           className="max-w-full rounded-sm text-center text-xs break-words text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           {elsewhereText(line)}
@@ -31,6 +31,14 @@ export function ElsewhereLines({ lines }: { lines: ElsewhereWaiting[] }) {
       ))}
     </div>
   );
+}
+
+/**
+ * 다른 대화에서 기다리는 승인과 넘기기가 보이는 자리다. 결과 메시지의 승인 줄 링크도 이 함수로 만든다(check-result-message 설계 「승인 줄(PR1)」).
+ * 승인 카드의 자리를 바꾸는 작업은 이 함수 한 곳만 고친다.
+ */
+export function elsewhereHref(conversationId: string): string {
+  return `/chat/${conversationId}?${TODO_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
 }
 
 /** 「제목」 대화에 확인할 일 3건이 있어요 */
