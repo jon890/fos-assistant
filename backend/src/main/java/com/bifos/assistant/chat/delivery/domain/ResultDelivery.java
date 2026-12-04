@@ -83,6 +83,10 @@ public class ResultDelivery extends CreatedAtEntity {
     @Column(name = "delegation_notice_message_id")
     private Long delegationNoticeMessageId;
 
+    /** 이 묶음이 결과 답을 전하는 일({@code delegated_subtask.work_id})이다. 일이 아닌 묶음은 비어 있다. */
+    @Column(name = "work_id")
+    private Long workId;
+
 
     private ResultDelivery(Long conversationId, String itemsJson, Long noticeMessageId, Instant now) {
         this.conversationId = conversationId;
@@ -116,6 +120,31 @@ public class ResultDelivery extends CreatedAtEntity {
         Long conversationId, String itemsJson, Long noticeMessageId, Long delegationNoticeMessageId, Instant now) {
         ResultDelivery delivery = new ResultDelivery(conversationId, itemsJson, noticeMessageId, now);
         delivery.delegationNoticeMessageId = delegationNoticeMessageId;
+        return delivery;
+    }
+
+
+    /** 일의 결과 답을 전하는 첫 시도의 묶음이다. 알림 줄이 없으면 {@code noticeMessageId} 가 null 이다. */
+    public static ResultDelivery openedForWork(Long conversationId, String itemsJson, Long noticeMessageId, Long workId, Instant now) {
+        ResultDelivery delivery = new ResultDelivery(conversationId, itemsJson, noticeMessageId, now);
+        delivery.workId = workId;
+        return delivery;
+    }
+
+
+    /**
+     * 자동 turn 을 열 수 없어 실행 없이 실패로 시작하는 묶음이다(docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」). 사용자가 다시
+     * 전달로 받는다.
+     *
+     * @param errorCode 열 수 없던 까닭
+     */
+    public static ResultDelivery failedWithoutRun(Long conversationId, String itemsJson, Long workId, String errorCode, Instant now) {
+        ResultDelivery delivery = new ResultDelivery(conversationId, itemsJson, null, now);
+        delivery.workId = workId;
+        delivery.status = DeliveryStatus.FAILED;
+        delivery.lastAttemptStatus = DeliveryAttemptStatus.FAILED;
+        delivery.lastAttemptErrorCode = errorCode;
+        delivery.lastAttemptFinishedAt = now;
         return delivery;
     }
 }
