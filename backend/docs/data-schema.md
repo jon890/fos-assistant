@@ -1170,7 +1170,7 @@ action을 지우면 실행 내용도 지운다.
 
 개인 지식 처음 채우기([`docs/features/proactive/personal-knowledge/design.md`](../../docs/features/proactive/personal-knowledge/design.md) 의 "처음 채우기(PR1)")의 사용자별 작업 상태다. 사용자와 수명이 다른 일회성 상태라 `app_user` 의 컬럼으로 두지 않았다. 모든 줄이 끝나면 [ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md) 순서로 지운다.
 
-- 줄은 배포 마이그레이션(`V20261201234848`)만 넣는다. 그때 있던 사용자 가운데 평가 전용 사용자를 뺀 모두가 `PENDING` 이다. 뒤에 가입한 사용자는 줄이 없다
+- 줄은 배포 마이그레이션(`V20261201234855`)만 넣는다. 그때 있던 사용자 가운데 평가 전용 사용자를 뺀 모두가 `PENDING` 이다. 뒤에 가입한 사용자는 줄이 없다
 - `state` 는 `PENDING`, `RUNNING`, `DONE`, `SKIPPED`, `FAILED` 이고 `KnowledgeSeedRepository` 의 조건부 갱신으로만 바꾼다
 - `attempts` 는 실패하거나 멈춘 시도 수다. 3 이면 `FAILED` 다. `proactive_check_id` 는 마지막으로 연 살펴보기 줄이고 외래 키를 두지 않는다
 - `user_id` 가 기본 키이자 외래 키(`ON DELETE CASCADE`)라 사용자를 지우면 함께 지워진다

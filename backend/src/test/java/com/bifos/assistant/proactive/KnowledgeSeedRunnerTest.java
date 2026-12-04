@@ -362,7 +362,7 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
 
 
     private static String migrationSql() throws Exception {
-        return new ClassPathResource("db/migration/V20261201234848__knowledge_seed_users.sql")
+        return new ClassPathResource("db/migration/V20261201234855__knowledge_seed_users.sql")
             .getContentAsString(StandardCharsets.UTF_8)
             .lines()
             .filter(line -> !line.startsWith("--"))
