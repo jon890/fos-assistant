@@ -71,21 +71,24 @@ public class ProviderCredentialFailures implements PersonalCredentialFailures {
 
 
     @Override
-    public void unavailable(Long agentId, String declarationId) {
-        locks.with(agentId, () -> {
+    public UnavailableOutcome unavailable(Long agentId, String declarationId) {
+        return locks.with(agentId, () -> {
             CredentialRewrite rewrite = reflector.rewriteLocked(agentId, declarationId);
-            if (rewrite == CredentialRewrite.NOT_ELIGIBLE || rewrite == CredentialRewrite.CHANGED) {
-                // 자격이 없으면 알릴 일이 아니고, 고쳐 썼으면 provider 플러그인이 빠졌던 것이라 다음 실행부터 돈다
-                return null;
+            if (rewrite == CredentialRewrite.NOT_ELIGIBLE) {
+                return UnavailableOutcome.NONE;
+            }
+            if (rewrite == CredentialRewrite.CHANGED) {
+                // 토큰이나 provider 플러그인이 profile 에 없었던 것이라 다음 실행부터 돈다
+                return UnavailableOutcome.REPAIRED;
             }
             Agent agent = agents.findById(agentId).orElse(null);
             Optional<ModelProviderDeclaration> declaration = declarations.find(declarationId);
-            if (agent != null && agent.ownerUserId() != null && declaration.isPresent()) {
-                synchronized (adminNoticeLock) {
-                    notices.unavailable(agent.ownerUserId(), declaration.get());
-                }
+            if (agent == null || agent.ownerUserId() == null || declaration.isEmpty()) {
+                return UnavailableOutcome.NONE;
             }
-            return null;
+            synchronized (adminNoticeLock) {
+                return notices.unavailable(agent.ownerUserId(), declaration.get()) ? UnavailableOutcome.NOTIFIED : UnavailableOutcome.NONE;
+            }
         });
     }
 

@@ -20,9 +20,10 @@ public interface HermesConnectorSecretsClient {
     }
 
     /**
-     * 대시보드가 준 값이다. {@code values} 는 {@link Source#VAULT} 나 {@link Source#ENV} 일 때만 있다.
+     * 대시보드가 준 값이다. {@code values} 는 {@link Source#VAULT} 나 {@link Source#ENV} 일 때만 있다. 지금 대시보드는 보관 파일을 읽지 않아
+     * {@link Source#VAULT} 를 답하지 않는다. 옛 대시보드의 답을 읽으려고 남긴다.
      *
-     * @param oauth 단추 연결의 OAuth 파일이 있으면 그 refresh token 이다. {@code source} 가 {@link Source#NONE} 이어도 있을 수 있다
+     * @param oauth 옛 대시보드가 OAuth 파일에서 읽어 준 refresh token 이다. 지금 대시보드는 주지 않는다
      */
     record Exported(Source source, Map<String, String> values, ExportedOAuth oauth) {
 
@@ -79,7 +80,7 @@ public interface HermesConnectorSecretsClient {
     /**
      * 그 연결의 로컬 바인딩을 중계 정의로 바꾸고 Hermes 쪽 값을 지운다. 값을 옮기고 대조한 뒤에만 부른다.
      *
-     * @param oauthMoved 참이면 OAuth 파일과 대기 OAuth 파일도 지운다({@code oauth_moved: true})
+     * @param oauthMoved 옛 대시보드에 보내던 표시({@code oauth_moved: true})다. 지금 대시보드는 받고 무시하며 남은 OAuth 파일을 늘 지운다
      * @throws PurgeBlocked 대시보드가 409 로 답했다
      */
     List<Purged> purge(String vault, String connectorId, String valuesUrl, List<String> profiles, boolean oauthMoved);

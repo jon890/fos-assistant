@@ -355,8 +355,10 @@ public class ConnectorSecretMigration {
 
 
     /**
-     * 대시보드에 Hermes 쪽 값을 지우게 한다. 로컬 플러그인은 정의를 값 받기 정의로, 칸 있는 원격 플러그인은 원격 바인딩을 중계 정의로 바꾸고 보관
-     * 파일과 사본을 지운다. 그 밖의 원격 플러그인(칸 없음, 카탈로그가 원격 선언을 내지 않음)은 중계로 바꾸지 않고 보관 파일만 지운다.
+     * 대시보드에 Hermes 쪽 값을 지우게 한다. 로컬 플러그인은 정의를 값 받기 정의로, 칸 있는 원격 플러그인은 원격 바인딩을 중계 정의로 바꾸고 남은
+     * 보관 파일과 사본을 지운다. 그 밖의 원격 플러그인(칸 없음, 카탈로그가 원격 선언을 내지 않음)은 중계로 바꾸지 않고 대시보드를 부르지 않는다.
+     * 보관 파일만 지우던 경로는 대시보드에서 지웠고, 남은 파일은 대시보드 기동 때 세어 알린다(docs/features/platform/user-secret-store/design.md 의
+     * 「PR3c 구현 개정」).
      *
      * @param uncertain 앞 주기가 이미 정의를 바꿨을 수 있다. 참이면 답의 {@code restart_required} 와 상관없이 모든 profile 을 재시작
      * 대기로 둔다. 바꾼 정의를 이미 바꾼 것으로 답하는 재시도가 재시작 대기를 빠뜨리지 않게 하려는 것이다
@@ -365,7 +367,6 @@ public class ConnectorSecretMigration {
     private boolean purge(ConnectorConnection connection, ConnectorManifest manifest, List<String> profiles, int[] files, boolean uncertain) {
         try {
             if (manifest.remote() && !manifest.relayed()) {
-                files[0] += connector.deleteVault(connection.vault()) ? 1 : 0;
                 return true;
             }
             final List<Purged> purged;

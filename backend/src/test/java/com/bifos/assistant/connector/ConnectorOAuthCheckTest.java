@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
@@ -33,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
@@ -73,6 +75,7 @@ class ConnectorOAuthCheckTest {
     private static final String TOKEN_BASE = "http://cp.example.test";
     private static final String CONNECTOR = "demo-notes";
     private static final String ACCESS_TOKEN = "access-token-for-test-1";
+    private static final String REFRESH_TOKEN = "refresh-token-for-test-1";
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final Map<String, String> VALUES = Map.of("token", "synthetic-check-token-01");
@@ -145,7 +148,7 @@ class ConnectorOAuthCheckTest {
 
         assertThat(checked.status()).isEqualTo(ConnectionStatus.READY);
         InOrder order = inOrder(oauth, hermes);
-        order.verify(oauth, times(2)).refresh(eq(connection.vault()), eq(CONNECTOR), any());
+        order.verify(oauth, times(2)).refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN));
         order.verify(hermes).call(eq(CONNECTOR), eq("verify"), eq(VALUES), isNull(), startsWith(TOKEN_BASE));
     }
 
@@ -182,11 +185,11 @@ class ConnectorOAuthCheckTest {
         stubRefresh(connection, Outcome.GRANT_REVOKED);
         tokens.refresh(connection.id(), null);
         // 갱신 응답을 기다리는 사이 다른 경로가 연결을 바꾼 것으로 본다(revision 이 바뀐다).
-        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any())).thenAnswer(call -> {
+        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN))).thenAnswer(call -> {
             ConnectorConnection changed = connections.findById(connection.id()).orElseThrow();
             changed.pending(clock.instant());
             connections.save(changed);
-            return new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8)));
+            return new Grant(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))), REFRESH_TOKEN, List.of());
         });
 
         tokens.refresh(connection.id(), null);
@@ -253,15 +256,15 @@ class ConnectorOAuthCheckTest {
 
         assertThat(service.check(principal(), CONNECTOR).status()).isEqualTo(ConnectionStatus.READY);
 
-        verify(oauth, never()).refresh(any(), any(), any());
+        verify(oauth, never()).refresh(any(), any(), any(), any());
         verify(hermes).call(CONNECTOR, "verify", VALUES, null, null);
     }
 
 
     private void stubRefresh(ConnectorConnection connection, Outcome outcome) {
         Instant expiresAt = clock.instant().plus(Duration.ofHours(8));
-        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any()))
-            .thenReturn(outcome == Outcome.OK ? new Token(outcome, ACCESS_TOKEN, expiresAt) : new Token(outcome, null, null));
+        when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN))).thenReturn(outcome == Outcome.OK
+            ? new Grant(new Token(outcome, ACCESS_TOKEN, expiresAt), REFRESH_TOKEN, List.of()) : Grant.failed(outcome));
     }
 
 
@@ -280,8 +283,9 @@ class ConnectorOAuthCheckTest {
         ConnectorConnection connection = ConnectorConnection.pending(owner.id(), CONNECTOR, clock.instant());
         connection.connected(new ConnectionFields(Map.of(), Map.of(), auth), clock.instant());
         ConnectorConnection saved = connections.save(connection);
-        // 값은 암호문 칸에만 있다. refresh token 은 아직 옮기지 않은 연결처럼 OAuth 파일 갈래로 받는다.
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> secretStore.seal(saved, VALUES));
+        // 값과 refresh token 은 암호문 칸에만 있다. 붙여 넣은 연결은 refresh token 이 없다.
+        OAuthGrant grant = auth.usesOAuth() ? new OAuthGrant(auth.provider(), REFRESH_TOKEN, List.of()) : null;
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> secretStore.seal(saved, VALUES, grant));
         return saved;
     }
 

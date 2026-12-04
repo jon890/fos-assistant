@@ -147,21 +147,6 @@ export function createBindings(state: FakeHermesState) {
   const valuesUrlValid = (value: unknown): value is string =>
     typeof value === "string" && /^https?:\/\//.test(value) && value.length <= 2048
       && ![...value].some((ch) => ch.charCodeAt(0) < 0x21 || ch.charCodeAt(0) === 0x7f);
-  /** 그 플러그인의 칸 선언과 맞는 값인가. 모르는 키, 필수 칸 누락, `pattern` 위반, 두 줄 이상인 값은 받지 않는다. */
-  const vaultValuesValid = (connector: FakeConnector, values: unknown): values is Record<string, string> => {
-    if (typeof values !== "object" || values === null || Array.isArray(values)) return false;
-    const given = values as Record<string, unknown>;
-    const declared = new Set(connector.fields.map((field) => field.key));
-    if (Object.entries(given).some(([key, value]) =>
-      !declared.has(key) || typeof value !== "string" || value === "" || value.includes("\n"))) {
-      return false;
-    }
-    return connector.fields.every((field) => {
-      const value = given[field.key] as string | undefined;
-      if (value === undefined) return !field.required;
-      return field.pattern === undefined || new RegExp(field.pattern).test(value);
-    });
-  };
 
   /**
    * `PUT /api/connectors` 의 바인딩 설치와 그 떼기다. 받는 조건과 바꾸는 것은 `docs/features/connectors/connector/README.md` 의
@@ -248,9 +233,9 @@ export function createBindings(state: FakeHermesState) {
       send(response, 400, { error: "a local connector is not installed with values or relay_url" });
       return;
     }
-    const stored = valuesUrl === undefined ? state.vaults.get(vault) : undefined;
-    if (connector === undefined || (valuesUrl === undefined && (stored === undefined || stored.connector !== plugin))) {
-      send(response, 400, { error: "no such vault for this connector" });
+    // 보관 파일로 설치하던 `bind.vault` 만의 요청은 실제 plugin 처럼 받지 않는다(사용자 비밀값 보관 PR3c).
+    if (connector === undefined || (connector.transport === "stdio" && valuesUrl === undefined)) {
+      send(response, 400, { error: "a local install requires values_url" });
       return;
     }
     // 도구 목록이 없거나 Control Plane MCP 가 없는 profile 은 파일을 하나도 바꾸지 않고 거절한다.
@@ -271,13 +256,11 @@ export function createBindings(state: FakeHermesState) {
     let envChanged = false;
     for (const field of connector.fields) {
       // 값 받기 주소로 붙이면 `.env` 에 칸 값을 두지 않는다. 실행기가 도구 호출마다 그 주소에서 값을 받는다.
-      const value = stored?.values[field.key];
-      if (env[field.env] !== value) {
+      if (env[field.env] !== undefined) {
         changed = true;
         envChanged = true;
       }
-      if (value === undefined) delete env[field.env];
-      else env[field.env] = value;
+      delete env[field.env];
     }
     const next = toolsets.filter((name) => name !== "no_mcp");
     if (!next.includes(connector.mcp_server)) next.push(connector.mcp_server);
@@ -290,5 +273,5 @@ export function createBindings(state: FakeHermesState) {
     const restart = wasBound && envChanged;
     answer(changed, restart, changed && !restart);
   };
-  return { envOf, boundServers, vaultValuesValid, bindingInstall };
+  return { envOf, boundServers, bindingInstall };
 }
