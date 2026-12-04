@@ -67,6 +67,8 @@ const OUTSIDE_DOCS = [
   // 플러그인의 바뀐 점이다. 대시보드 plugin 이 읽어 연결 화면에 보인다(docs/features/connectors/plugin-version/spec.md).
   /^connectors\/[^/]+\/CHANGELOG\.md$/,
   /^connectors\/[^/]+\/plugin\/CHANGELOG\.md$/,
+  // 계약 변경 조각은 버전 PR 이 읽고 지우는 입력이다(docs/features/platform/api-contracts/design.md 의 「버전과 변경 기록」).
+  /^contracts\/changes\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   /^tasks\//,
   /^\.claude\/spec-overlay\.md$/,
   // plan 스킬은 저장소의 파일 길이 기준을 이 파일에서 읽는다.
@@ -225,6 +227,15 @@ test("규칙 문서는 루트의 INDEX와 양의 정수 번호 파일만 허용�
     assert.equal(problemOf(file), undefined, file);
   }
   for (const file of ["docs/code-rules/index.md", "docs/code-rules/rule-0.md", "docs/code-rules/rule-01.md", "docs/code-rules/rule-x.md", "docs/code-rules/notes.md", "docs/code-rules/sub/rule-1.md", "backend/docs/code-rules/rule-1.md", "web/docs/code-rules/INDEX.md", "hermes/docs/code-rules/rule-1.md"]) {
+    assert.notEqual(problemOf(file), undefined, file);
+  }
+});
+
+test("계약 변경 조각은 등급이 붙은 이름만 contracts/changes 에 둘 수 있다", () => {
+  for (const file of ["contracts/changes/add-field.minor.md", "contracts/changes/fix-1.patch.md", "contracts/changes/drop.major.md"]) {
+    assert.equal(problemOf(file), undefined, file);
+  }
+  for (const file of ["contracts/changes/add-field.md", "contracts/changes/add.huge.md", "contracts/changes/sub/add.minor.md", "contracts/notes.md"]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
 });
