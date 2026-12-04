@@ -1,8 +1,6 @@
 # 일 하나를 하위 작업으로 나눠 맡기는 큰 작업 카드
 
-상태: 구현됨
-
-상태: 구현 중
+상태: 일부 구현
 
 covers: `docs/features/agent/multi-task-card/spec.md`, `docs/features/agent/multi-task-card/design.md`
 
