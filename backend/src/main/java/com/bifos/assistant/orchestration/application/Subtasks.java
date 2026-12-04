@@ -32,19 +32,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 하위 작업 줄을 저장하고 상태를 옮긴다(docs/features/agent/multi-task-card/design.md 의 「하위 작업 줄」, 「하위 작업의 상태」, 「멈춤과 조용한 이어
- * 가기」).
+ * 하위 작업 줄을 저장하고 상태를 옮긴다(docs/features/agent/multi-task-card/design.md 의 「하위 작업 줄」, 「하위 작업의 상태」).
  *
- * <p>일 번호는 그 일의 첫 줄 번호이고 같은 트랜잭션에서 모든 줄에 적는다. 같은 요청이 다시 오면 {@code create_key} 유일 제약으로 먼저 저장된 일을
- * 돌려준다. 다시 읽기는 트랜잭션 밖에서 한다. 한 트랜잭션 안에서는 MySQL REPEATABLE READ 가 먼저 커밋된 줄을 보여 주지 않는다.
- *
- * <p>모든 전이는 그 사용자의 잠금({@link UserExecutionLimiter#underUserLock}) 안에서 트랜잭션 하나로 하고 잠금을 놓기 전에 커밋한다. 그래야 같은
- * 잠금 안에서 세는 하위 작업 4자리({@link SubtaskSlots})와 손자의 한도 판정이 바뀐 줄을 본다. 줄마다의 갱신은 지금 상태를 조건으로 건다(rule-68).
- * 부르는 쪽은 트랜잭션 밖에서 부른다. 하위 작업을 끝 상태로 바꾼 쪽은 같은 잠금 안에서 그 일의 뒤 줄을 정리하고 모든 줄이 끝났으면 마무리 표시를
- * 한다. 그래서 4자리가 차 있어도 일이 끝난다.
- *
- * <p>4자리는 하위 작업에 딸린 {@code RUNNING} 실행 줄(하위 작업 자신과 그 안에서 맡긴 실행)과, {@code RUNNING} 인데 그 아래 도는 실행 줄이
- * 아직 없는 하위 작업의 합이다. 사람 손이나 브라우저 차례를 기다리는 하위 작업은 {@code RUNNING} 이 아니라 세지 않는다.
+ * <p>전이는 사용자 잠금({@link UserExecutionLimiter#underUserLock}) 안의 트랜잭션 하나로 하고 잠금을 놓기 전에 커밋한다. 그래야 같은 잠금에서 세는
+ * 4자리({@link SubtaskSlots})와 손자의 한도 판정이 바뀐 줄을 본다. 갱신은 지금 상태와 시도를 조건으로 건다(rule-68). 끝 상태로 바꾼 쪽이 뒤 줄 정리와
+ * 일의 마무리를 같은 잠금에서 해, 4자리가 차 있어도 일이 끝난다.
  */
 @Service
 @RequiredArgsConstructor

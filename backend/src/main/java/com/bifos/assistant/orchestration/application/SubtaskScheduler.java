@@ -50,13 +50,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
- * 사용자마다 하위 작업 4자리 안에서 차례 대기 줄을 시작한다(docs/features/agent/multi-task-card/design.md 의 「차례 정하기」).
- *
- * <p>차례 고르기와 줄 바꾸기는 사용자 잠금 안에서 하고, 실행은 잠금을 놓은 뒤 가상 스레드에서 시작한다. 부르는 때는 일을 저장한 뒤, 위임
- * 실행이 끝난 뒤, turn 이 닫힌 뒤(사용자 자리가 빈다), 1분 훑기와 기동 직후다.
- *
- * <p>사용자 한도나 Hermes 가 바빠 시작하지 못한 줄은 실패가 아니라 앞에 다시 줄 선다. 되돌린 스레드는 차례 정하기를 다시 부르지 않는다. 다음 실행
- * 끝이나 훑기가 부른다. 바쁜 동안 같은 줄을 쉬지 않고 다시 시작하지 않게 하려는 것이다(설계 DECISION15).
+ * 사용자마다 하위 작업 4자리 안에서 차례 대기 줄을 시작한다(docs/features/agent/multi-task-card/design.md 의 「차례 정하기」). 고르기는 사용자
+ * 잠금 안에서, 실행은 잠금 밖 가상 스레드에서 한다. 바빠서 되돌린 줄은 바로 다시 시작하지 않고 다음 실행 끝이나 1분 훑기가 시작한다(설계 DECISION15).
  */
 @Service
 @RequiredArgsConstructor
