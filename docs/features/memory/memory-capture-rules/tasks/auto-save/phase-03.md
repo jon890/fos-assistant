@@ -52,7 +52,7 @@
 
 ### 6. 테스트
 
-- `SharedInstructionsComposeTest`: 새 절에 남기지 않을 것, 비밀값, 바깥 글, 경계 줄이 있고 `propose_only`, `archivable` 이 없다
+- `ContextAssemblerTest`: 새 절에 남기지 않을 것, 비밀값, 바깥 글, 경계 줄이 있고 `propose_only`, `archivable` 이 없다
 - 스킬 문서 검사: `connectors/naver-blog/skills/` 에 `propose_only` 가 없다(새 `test/repo/connector-memory-skill.test.ts`)
 - `EvalBundlesTest`
 
@@ -76,6 +76,6 @@ node --test test/repo/connector-memory-skill.test.ts
 | `connectors/naver-blog/CHANGELOG.md` | 수정 |
 | `backend/src/main/resources/quality/bundles/memory-capture-rules.json` | 신규 |
 | `backend/src/main/resources/quality/bundles/personal-knowledge.json` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/context/application/SharedInstructionsComposeTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/context/ContextAssemblerTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/mcp/McpMemoryRememberToolTest.java` | 수정 |
 | `test/repo/connector-memory-skill.test.ts` | 신규 |

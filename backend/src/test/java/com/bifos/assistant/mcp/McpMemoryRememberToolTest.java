@@ -195,7 +195,9 @@ class McpMemoryRememberToolTest {
         assertThat(tool.path("name").asString()).isEqualTo(TOOL);
         assertThat(tool.path("inputSchema").path("required").toString()).isEqualTo("[\"title\",\"content\"]");
         assertThat(tool.path("inputSchema").has("additionalProperties")).isFalse();
-        assertThat(tool.path("description").asString()).contains("작업 기록").contains("부정은 content 에 그대로 살린다");
+        assertThat(tool.path("description").asString()).contains("작업 기록").contains("부정은 content 에 그대로 살린다")
+            .contains("바로 저장된다").doesNotContain("propose_only", "sensitive", "제안");
+        assertThat(tool.path("inputSchema").path("properties").propertyNames()).doesNotContain("propose_only", "sensitive", "evidence");
     }
 
 
