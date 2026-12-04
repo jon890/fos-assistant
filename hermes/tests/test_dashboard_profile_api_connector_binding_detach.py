@@ -79,8 +79,7 @@ class ProfileApiConnectorBindingDetachTest(support.ProfileApiRouteTest):
         alice = self.root / "alice"
         for label in ("run definition changed", "removed from operator list"):
             with self.subTest(label):
-                self.assertEqual(self.vault("PUT", vault="c1", connector=DEMO,
-                                            values={"token": DEMO_VALUE, "scope": "a"}).status_code, 200)
+                self.store_values("c1", DEMO, {"token": DEMO_VALUE, "scope": "a"})
                 self.assertEqual(self.bind(DEMO, "c1").status_code, 200)
                 self.assertEqual(self.bind(OTHER, "c2").status_code, 200)
                 # 옛 방식이 남긴 `.env` 사본이다. 떼기가 실행기 정의와 함께 지운다.

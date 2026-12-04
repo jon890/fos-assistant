@@ -124,23 +124,11 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
         self.assertEqual(set(captured[0].env), {"PATH", "DEMO_TOKEN", "DEMO_SCOPE", "DEMO_BASE"})
         self.assertFalse(self.module.SNAPSHOT_ENV & set(captured[0].env))
 
-    def test_launcher_binding_gives_the_snapshot_child_the_vault_values(self):
-        """실행기 정의의 바인딩은 스냅샷 자식에게 `.env` 가 아니라 보관 파일 값을 준다(REQ6). 풀지 못하면 503 이다."""
+    def test_old_vault_definition_binding_does_not_snapshot_without_request_values(self):
+        """옛 보관 파일 정의의 바인딩은 보관 파일을 읽지 않는다. 본문에 값이 없으면 503 이고 자식을 띄우지 않는다."""
         launcher_support.use_vault_root(self, self.base / "hermes")
-        launcher_support.launcher_entry(self, self.profile, base.DEMO, {"token": "vault-only-token"})
+        launcher_support.vault_definition_entry(self, self.profile, base.DEMO)
         (self.profile / ".env").write_text("OTHER_TOKEN=profile-only\n")
-        import mcp.client.stdio
-        original = mcp.client.stdio.stdio_client
-        captured = []
-
-        def capture(params, **kwargs):
-            captured.append(params)
-            return original(params, **kwargs)
-        with mock.patch.object(mcp.client.stdio, "stdio_client", side_effect=capture):
-            self.assertEqual(self.call()[0], 200)
-        self.assertEqual(captured[0].env["DEMO_TOKEN"], "vault-only-token")
-        self.assertEqual(set(captured[0].env), {"PATH", "DEMO_TOKEN", "DEMO_SCOPE", "DEMO_BASE"})
-        (self.base / "hermes/connector-vault/c1.json").unlink()
         with mock.patch.object(self.module, "_run_connector_snapshot", new_callable=mock.AsyncMock) as runner:
             self.assertEqual(self.call()[0], 503)
             runner.assert_not_called()

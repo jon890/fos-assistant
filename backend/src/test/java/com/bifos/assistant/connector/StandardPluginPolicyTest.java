@@ -164,11 +164,11 @@ class StandardPluginPolicyTest {
 
 
     @Test
-    @DisplayName("도구 목록은 /tools 에 보관 파일 이름만 보내 이름과 읽기 표시를 읽고, 거절 어휘와 틀린 모양을 가른다")
+    @DisplayName("도구 목록은 /tools 에 본문 값을 보내 이름과 읽기 표시를 읽고, 거절 어휘와 틀린 모양을 가른다")
     void toolListingReadsNamesAndReadOnlyMarks() {
         server.expect(requestTo(BASE + "/api/connectors/standard-notes/tools"))
             .andExpect(method(HttpMethod.POST))
-            .andExpect(content().json("{\"vault\":\"c1\"}", JsonCompareMode.STRICT))
+            .andExpect(content().json("{\"values\":{\"std_token\":\"x\"}}", JsonCompareMode.STRICT))
             .andRespond(withSuccess("""
                 {"ok":true,"tools":[{"name":"list_notes","read_only":true},{"name":"delete_note","read_only":false}]}
                 """, MediaType.APPLICATION_JSON));
@@ -179,11 +179,11 @@ class StandardPluginPolicyTest {
                 {"ok":true,"tools":[{"name":"list_notes","read_only":true},{"name":"list_notes","read_only":false}]}
                 """, MediaType.APPLICATION_JSON));
 
-        assertThat(client.listToolsWithVault("standard-notes", "c1").tools())
+        assertThat(client.listTools("standard-notes", Map.of("std_token", "x")).tools())
             .containsExactly(Map.entry("list_notes", true), Map.entry("delete_note", false));
         assertThat(client.listTools("standard-notes", Map.of("std_token", "x")).error())
             .isEqualTo(ConnectorCallError.CREDENTIAL_REJECTED);
-        assertThatThrownBy(() -> client.listToolsWithVault("standard-notes", "c1"))
+        assertThatThrownBy(() -> client.listTools("standard-notes", Map.of("std_token", "x")))
             .isInstanceOf(IllegalStateException.class);
         server.verify();
     }
@@ -202,7 +202,7 @@ class StandardPluginPolicyTest {
         server.expect(requestTo(BASE + "/api/connectors/standard-notes/tools"))
             .andRespond(withSuccess("{\"ok\":true,\"tools\":[" + tools + "]}", MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.listToolsWithVault("standard-notes", "c1"))
+        assertThatThrownBy(() -> client.listTools("standard-notes", Map.of("std_token", "x")))
             .isInstanceOf(IllegalStateException.class);
         server.verify();
     }

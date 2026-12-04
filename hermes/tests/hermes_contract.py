@@ -32,9 +32,7 @@ NATIVE_IMAGE_PILLOW_VERSION = "13.0.0"
 NATIVE_IMAGE_PLUGIN_LOADER = ("hermes_cli/plugins_loader.py", "_directory_module_name", "_evict_modules")
 
 # `httpx2` 는 `mcp` SDK 2 가 함께 설치하는 HTTP 클라이언트다. 원격 MCP 플러그인의 클라이언트를 redirect 없이 직접 만든다.
-# `cryptography` 는 Hermes core 가 고정한 의존이다. 보관 파일을 AES-256-GCM 으로 암호화한다(ADR-20261103 connector-vault-key).
-# Hermes 를 올릴 때 core 의존에 남아 있는지 본다. 검사 환경에는 `mcp` 가 `pyjwt[crypto]` 로 함께 설치한다.
-THIRD_PARTY_PACKAGES = frozenset({"yaml", "mcp", "httpx2", "starlette", "PIL", "cryptography"})
+THIRD_PARTY_PACKAGES = frozenset({"yaml", "mcp", "httpx2", "starlette", "PIL"})
 
 
 @dataclass(frozen=True)
@@ -146,6 +144,9 @@ AUXILIARY_ROUTING = {
 }
 # Anthropic 직접 호출을 명시 설정으로 보지 않는 env 이름 집합이다. 개인 구독 토큰의 env 이름이 여기 있어야 다른 로그인 찾기가 그 토큰을 고르지 않는다.
 IMPLICIT_ENV_VARS = ("hermes_cli/auth.py", "_IMPLICIT_ENV_VARS")
+# provider 를 만들지 못한 실패를 원인과 상관없이 바꾸는 공통 안내다. Claude 구독 선언의 `CONNECT_FAILED` 패턴이 이 영어 글을 잡는다.
+# 함수가 이 키를 쓰지 않거나 글이 바뀌면 계약 문서(hermes/docs/contract/upgrade.md 「보조 호출과 하위 에이전트의 provider」)를 다시 확인한다.
+RESOLUTION_FAILURE_COPY = ("gateway/run_turn_runner.py", "_resolution_failure_reply", "gateway.errors.no_credentials")
 # Control Plane MCP 의 화면 사진(browser_page_screenshot)이 기대는 처리다. MCP 그림 조각을 미디어 캐시에 쓰고, 지금 모델이 받으면
 # 같은 그림을 native 이미지로 붙인다. 앞 파일의 함수를 뒤 파일의 등록 handler 가 부른다(hermes/docs/contract/tool-hooks.md 「MCP 서버의 tools/call 결과 모양」).
 MCP_NATIVE_IMAGE_FUNCTIONS = {
@@ -259,8 +260,6 @@ OWN_ROUTES = frozenset({
     ("GET", "/api/connectors/catalog"),
     ("POST", "/api/connectors/{}/call"),
     ("POST", "/api/connectors/{}/execute"),
-    ("PUT", "/api/connector-vault"),
-    ("DELETE", "/api/connector-vault"),
     ("POST", "/api/connector-secrets/export"),
     ("POST", "/api/connector-secrets/purge"),
     ("GET", "/api/profiles/{}/model-defaults"),

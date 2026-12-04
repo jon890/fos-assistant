@@ -37,14 +37,14 @@ export const EXIT = { READY: 0, LOOKUP: 2, WAIT: 10, REMERGE: 11, BLOCKED: 12 };
 export const NON_REQUIRED = "claude-review";
 
 // 파일이 겹치지 않아도 함께 깨질 수 있는 곳이다. 규칙은 두 종류다. orch 설정(.orch/config.json)의 queue 값과 같은 뜻이다.
-//   sharedPaths  PR 이나 main 중 한쪽만 건드려도 직전 CI 결과를 믿지 않는다(빌드·의존성 파일, test/repo, CI 판정 파일).
+//   sharedPaths  PR 이나 main 중 한쪽만 건드려도 직전 CI 결과를 믿지 않는다(빌드·의존성 파일, CI 판정 파일).
+//                test/repo 와 scripts/(ci|pr) 의 테스트 파일은 언제나 도는 unit 검사가 머지 뒤 main 에서도 보므로 넣지 않는다.
 //   sharedGroups 같은 묶음을 PR 과 main 이 둘 다 건드렸을 때만 믿지 않는다(마이그레이션처럼 한쪽만 바꾸면 서로 깨지지 않는 곳).
 // 설정 파일은 저장소 밖 도구의 것이라 CI 나 다른 checkout 에는 없을 수 있다. 없으면 아래 기본값을 쓴다.
 export const DEFAULT_RULES = {
   sharedPaths: [
     "(^|/)(build\\.gradle\\.kts|settings\\.gradle\\.kts|gradle\\.properties|package\\.json|pnpm-lock\\.yaml|pnpm-workspace\\.yaml|bun\\.lockb?|Dockerfile|[^/]*\\.Dockerfile|libs\\.versions\\.toml|gradle-wrapper\\.properties|pyproject\\.toml|requirements[^/]*\\.txt)$",
-    "^test/repo/",
-    "^(\\.github/workflows/|scripts/ci/|scripts/dev/check-local\\.ts$)",
+    "^(\\.github/workflows/|scripts/(ci|pr)/(?![^/]*\\.test\\.)|scripts/dev/check-local\\.ts$)",
   ],
   sharedGroups: {
     migration: "^backend/src/main/(resources/db/migration/|java/db/migration/)",

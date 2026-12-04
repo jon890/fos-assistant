@@ -54,7 +54,7 @@ async def _guard_operation(profile, manifest, entry, body, env, prepare=False):
     from .connector_launch import _binding_env
     with _stage("scope"):
         # 값이 본문으로 왔으면 값의 자리가 하나라 다시 읽지 않는다(docs/features/platform/user-secret-store/design.md).
-        # 아니면 실행기 정의는 보관 파일을, 옛 정의는 `.env` 를 다시 읽어 그 사이에 값이 바뀌지 않았는지 본다.
+        # 아니면 옛 정의는 `.env` 를 다시 읽어 그 사이에 값이 바뀌지 않았는지 본다. 실행기 정의는 값이 Hermes 쪽에 없어 실패한다.
         fresh_env = env if "values" in body else _binding_env(get_profile_dir(profile), manifest, entry)
         for scope in guard["scope_fields"]:
             name = fields[scope["field"]]["env"]

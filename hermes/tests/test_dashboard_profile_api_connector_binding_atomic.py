@@ -117,8 +117,7 @@ class ProfileApiConnectorBindingAtomicTest(support.ProfileApiRouteTest):
         profile = self.root / "alice"
         before = self.files()
         self.add_excluded_tool(connector)
-        self.assertEqual(self.vault("PUT", vault="c1", connector=DEMO,
-                                    values={"token": "demo_new_9876543210"}).status_code, 200)
+        self.store_values("c1", DEMO, {"token": "demo_new_9876543210"})
         write = self.plugin._atomic_private_write
         failed = False
 

@@ -175,5 +175,5 @@ class ProfileApiConnectorInstallSecurityTest(support.ProfileApiRouteTest):
         value["demo"]["env"]["DEMO_SCOPE"] = "${DEMO_SCOPE}"
         path.write_text(json.dumps(value))
         self.assertEqual(self.binding_install().status_code, 200)
-        self.assertNotIn("DEMO_SCOPE", self.alice_config()["mcp_servers"]["demo"]["env"])
+        self.assertEqual(self.alice_config()["mcp_servers"]["demo"]["env"]["DEMO_SCOPE"], "")
         self.assertEqual(self.launched()[1]["env"]["DEMO_SCOPE"], "")

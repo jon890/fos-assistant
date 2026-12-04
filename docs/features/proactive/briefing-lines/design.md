@@ -11,7 +11,7 @@
 | 브리핑 입력과 지시 | `ProactiveCheckRun.briefingInput` 이 시작 문구, 지금 시각(Asia/Seoul), 맡길 수 있는 에이전트 code 를 넣는다. 지시는 고정 글 `ProactiveCheckInstructions.BRIEFING_RULES` 하나다 |
 | 답 처리 | `ProactiveCheckResults.briefingAnswer` 가 비었거나 `[SILENT]` 면 `NOTHING_NEW`, 아니면 답 그대로 `FINDINGS` 다. `BriefingFinish` 가 `FINDINGS` 일 때 `MORNING_BRIEFING` 알림을 만든다 |
 | 설정 | `BriefingController`(`GET`·`PUT /api/v1/briefing`)와 `BriefingSchedules` 가 켜짐과 시각만 다룬다. 화면은 `web/src/components/settings/briefing-settings.tsx` 다 |
-| 실행 밖 도구 호출 | 대시보드 `POST /api/connectors/<id>/call` 이 `manifest["call_tools"]`(확인 도구와 선택지 도구)만 받는다. 시간 제한 10초, 대시보드 전체 동시 4개이고 넘치면 기다리지 않고 `unavailable` 이다(`connector_run.py`). backend 는 `HermesConnectorClient.callWithVault` 로 연결의 보관 파일(`ConnectorConnection.vaultOf`) 값을 써서 부른다(`ConnectorVerifier`) |
+| 실행 밖 도구 호출 | 대시보드 `POST /api/connectors/<id>/call` 이 `manifest["call_tools"]`(확인 도구와 선택지 도구)만 받는다. 시간 제한 10초, 대시보드 전체 동시 4개이고 넘치면 기다리지 않고 `unavailable` 이다(`connector_run.py`). backend 는 `HermesConnectorClient.call` 로 연결의 암호문 칸에서 푼 값을 본문 `values` 에 넣어 부른다(`ConnectorVerifier`) |
 | 플러그인 선언 | 대시보드가 `assistant.json` 을 검사해 카탈로그로 내고 backend 는 `ConnectorCatalogDecoder` 로 `ConnectorManifest` 를 읽는다. 도구마다 화면용 `title`, `summary` 가 카탈로그에 있다 |
 | 연결 행 | `connector_connection` 은 `(user_id, connector_id)` 가 유일하고 해제해도 행이 남는다([`data-schema.md`](../../../../backend/docs/data-schema.md) 의 `connector_connection`) |
 | 층 순서 | 아래에서 위로 `hermes` < `proactive` < `connector` < `task` 다(`TopLevelPackageOrder`). `task` 는 `connector` 와 `proactive` 를 바로 부를 수 있다 |
