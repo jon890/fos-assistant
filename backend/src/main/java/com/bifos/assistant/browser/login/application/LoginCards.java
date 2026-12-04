@@ -83,6 +83,12 @@ public class LoginCards {
     }
 
 
+    /** 잠금 없이 읽는 마지막 단계다. 칸과 승인 안내는 비운다. 첫 제출이 도는 중이라 단계가 아직 없거나 카드가 닫혔으면 null 이다. */
+    static LoginCardState lastKnown(LoginEntry entry) {
+        return entry.ended || entry.step == null && !entry.finished ? null : state(entry, null);
+    }
+
+
     static LoginCardState state(LoginEntry entry, LoginForm form) {
         return state(entry, form, entry.expiredBack ? LoginApproval.expiredOnly() : null);
     }
