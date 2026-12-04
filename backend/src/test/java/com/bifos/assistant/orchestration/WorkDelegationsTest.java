@@ -15,6 +15,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +33,9 @@ class WorkDelegationsTest extends SubtaskTestSupport {
 
     @Autowired
     WorkDelegations works;
+
+    @Autowired
+    ExecutionQuestions questions;
 
 
     @Test
@@ -171,6 +179,144 @@ class WorkDelegationsTest extends SubtaskTestSupport {
 
         assertThat(created.subtaskIds()).hasSize(1);
         assertThat(store.name(row(created.workId(), 0))).isEqualTo("[One] 을 한다");
+    }
+
+
+    @Test
+    @DisplayName("같은 고침 요청이 다시 오면 다시 줄 세우지 않고 처음과 같은 번호 목록을 돌려준다")
+    void replaysRedoOnlyAndMixedRequest() {
+        AgentExecution origin = originTurn();
+        Long workId = works.create(dad, origin, "replay", List.of(step("a", held("[Q1]"), List.of()), step("b", held("[Q2]"), List.of())), null)
+            .workId();
+        Long first = row(workId, 0).id();
+        List<WorkStep> redoOnly = List.of(redo("a2", "[Q1b]", first, List.of()));
+
+        WorkCreated once = works.create(dad, origin, "replay-redo", redoOnly, workId);
+        var queuedAt = row(workId, 0).queuedAt();
+        WorkCreated twice = works.create(dad, origin, "replay-redo", redoOnly, workId);
+        List<WorkStep> mixed = List.of(step("c", held("[Q3]"), List.of()), redo("b2", "[Q2b]", row(workId, 1).id(), List.of()));
+        WorkCreated mixedOnce = works.create(dad, origin, "replay-mixed", mixed, workId);
+        WorkCreated mixedTwice = works.create(dad, origin, "replay-mixed", mixed, workId);
+
+        assertThat(once.subtaskIds()).containsExactly(first);
+        assertThat(twice.subtaskIds()).isEqualTo(once.subtaskIds());
+        assertThat(row(workId, 0).queuedAt()).as("다시 줄 세우지 않는다").isEqualTo(queuedAt);
+        assertThat(mixedOnce.subtaskIds()).hasSize(2).contains(row(workId, 1).id());
+        assertThat(mixedTwice.subtaskIds()).isEqualTo(mixedOnce.subtaskIds());
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(3);
+        List.of("[Q1]", "[Q2]", "[Q3]").forEach(this::release);
+    }
+
+
+    @Test
+    @DisplayName("돌던 줄을 고치면 옛 실행과 남은 승인을 정리하고, 옛 실행이 끝나기 전에는 새 시도를 시작하지 않는다")
+    void redoesRunningSubtaskAfterOldRunStops() {
+        AgentExecution origin = originTurn();
+        String old = held("[K1]");
+        Long workId = works.create(dad, origin, "running", List.of(step("a", old, List.of())), null).workId();
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "줄이 돈다");
+        Long oldRun = row(workId, 0).currentExecutionId();
+        UUID pending = insertAction(oldRun, origin.conversationId(), "PENDING", null, null, null);
+        UUID waiting = insertAction(oldRun, origin.conversationId(), "WAITING", "LOGIN", Instant.now(), "DONE");
+        jdbc.update("UPDATE connector_action SET waiting_since = ?, resume_step = 'product' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(waiting));
+
+        WorkCreated redone = works.create(dad, origin, "running-2", List.of(redo("a2", held("[K2]"), row(workId, 0).id(), List.of())), workId);
+        scheduler.schedule(dad.id());
+
+        assertThat(redone.accepted()).as("결과: %s", redone).isTrue();
+        assertThat(submitted("[K2]")).as("옛 실행이 도는 동안 새 시도를 시작하지 않는다").isFalse();
+        assertThat(action(pending)).containsEntry("STATUS", "REJECTED").containsEntry("ERROR_CODE", "task_stopped");
+        assertThat(action(waiting).get("STATUS")).isEqualTo("FAILED");
+        release(old);
+        eventually(() -> executions.findById(oldRun).orElseThrow().status() == ExecutionStatus.CANCELLED, "옛 실행이 멈춘다");
+        eventually(() -> submitted("[K2]"), "옛 실행이 멈춘 뒤 새 지시로 시작한다");
+        release("[K2]");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "고친 줄이 끝난다");
+        assertThat(row(workId, 0).resultExecutionId()).isNotEqualTo(oldRun);
+    }
+
+
+    @Test
+    @DisplayName("승인한 실행이 도는 줄은 고치지 않고 아무것도 바꾸지 않는다")
+    void refusesRedoWhileApprovedRunIsExecuting() {
+        AgentExecution origin = originTurn();
+        Long workId = works.create(dad, origin, "approved", List.of(step("a", held("[E1]"), List.of())), null).workId();
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "줄이 돈다");
+        insertAction(row(workId, 0).currentExecutionId(), origin.conversationId(), "EXECUTING", null, null, null);
+
+        WorkCreated refused = works.create(dad, origin, "approved-2", List.of(redo("a2", "[E2]", row(workId, 0).id(), List.of())), workId);
+
+        assertThat(refused.refusal()).isEqualTo(Refusal.APPROVED_RUNNING);
+        assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.RUNNING);
+        assertThat(store.name(row(workId, 0))).isEqualTo("[E1] 이름");
+        jdbc.update("UPDATE connector_action SET status = 'SUCCEEDED', executed_at = ?", Timestamp.from(Instant.now()));
+    }
+
+
+    @Test
+    @DisplayName("사람 손을 기다리던 줄을 고치면 넘기기를 닫고 이어 가기 글이 아니라 새 지시로 처음처럼 시작한다")
+    void redoesPausedSubtaskAsFreshStart() {
+        AgentExecution origin = originTurn();
+        String first = held("[M1]");
+        Long workId = works.create(dad, origin, "paused", List.of(step("a", first, List.of()), step("b", held("[M9]"), List.of())), null)
+            .workId();
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "줄이 돈다");
+        UUID handoff = insertAction(row(workId, 0).currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release(first);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다리며 멈춘다");
+
+        works.create(dad, origin, "paused-2", List.of(redo("a2", "[M2]", row(workId, 0).id(), List.of())), workId);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "고친 줄이 새로 돌아 끝난다");
+        String input = stub().received().stream()
+            .filter(command -> command.sessionId().equals(row(workId, 0).runtimeSessionId()))
+            .reduce((one, other) -> other).orElseThrow().input();
+        assertThat(input).contains("[M2] 를 한다").doesNotContain("이어서 한다");
+        assertThat(action(handoff)).containsEntry("HANDOFF_OUTCOME", "STOPPED");
+        release("[M9]");
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 하위 작업 번호를 고치려 하면 없는 번호와 같은 답이다")
+    void refusesOthersSubtaskAsNotFound() {
+        AgentExecution origin = originTurn();
+        Long mine = works.create(dad, origin, "mine", List.of(step("a", held("[U1]"), List.of())), null).workId();
+        Long others = works.create(dad, origin, "others", List.of(step("a", held("[U2]"), List.of())), null).workId();
+        jdbc.update("UPDATE delegated_subtask SET user_id = user_id + 1000000 WHERE work_id = ?", others);
+
+        WorkCreated refused = works.create(dad, origin, "others-2", List.of(redo("x", "[U3]", row(others, 0).id(), List.of())), mine);
+
+        assertThat(refused.refusal()).isEqualTo(Refusal.NOT_FOUND);
+        jdbc.update("UPDATE delegated_subtask SET user_id = user_id - 1000000 WHERE work_id = ?", others);
+        release("[U1]");
+        release("[U2]");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 답이 없는 일의 하위 작업은 부모 없이 돌고 첫 실행이 질문에 연결된다")
+    void runsUnparentedSubtaskAndLinksQuestion() {
+        AgentExecution origin = originTurn();
+        Long question = messages.findByConversationIdOrderByIdAsc(origin.conversationId()).getFirst().id();
+
+        Long workId = scheduler.create(dad.id(), origin.conversationId(), null, question, "skill:" + question, List.of(step("[Sk1]")));
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "하위 작업이 끝난다");
+        AgentExecution run = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+        assertThat(run.parentExecutionId()).isNull();
+        assertThat(questions.messageIdOf(run.id())).contains(question);
+    }
+
+
+    private static WorkStep redo(String key, String mark, Long subtaskId, List<String> after) {
+        return new WorkStep(key, mark + " 이름", WORKER, mark + " 를 한다", new ArrayList<>(after), List.of(), subtaskId);
+    }
+
+
+    private Map<String, Object> action(UUID publicId) {
+        return jdbc.queryForMap("SELECT status, error_code, handoff_outcome FROM connector_action WHERE public_id = ?", bytes(publicId));
     }
 
 

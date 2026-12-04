@@ -25,6 +25,8 @@ import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +70,8 @@ public class SubtaskScheduler {
     private final BackgroundTasks backgroundTasks;
     private final Clock clock;
     private final AtomicBoolean sweeping = new AtomicBoolean();
+    /** 사람의 고침으로 다시 줄 섰지만 옛 넘기기와 승인을 아직 정리하지 않아 시작하지 않을 줄이다. 서버 한 대 전제다. */
+    private final Set<Long> held = ConcurrentHashMap.newKeySet();
 
 
     @PostConstruct
@@ -204,8 +208,8 @@ public class SubtaskScheduler {
                 || stoppedOrigins.contains(row.originExecutionId())) {
                 continue;
             }
-            // 사람의 고침으로 다시 줄 선 줄은 옛 실행이 멈출 때까지 시작하지 않는다. 같은 session 에 두 실행이 함께 돌지 않게 한다
-            if (subtaskExecutions.countRunning(row.id()) > 0) {
+            // 사람의 고침으로 다시 줄 선 줄은 옛 정리가 끝나고 옛 실행이 멈출 때까지 시작하지 않는다. 같은 session 에 두 실행이 함께 돌지 않게 한다
+            if (held.contains(row.id()) || subtaskExecutions.countRunning(row.id()) > 0) {
                 continue;
             }
             if (!store.start(row.id())) {
@@ -359,6 +363,18 @@ public class SubtaskScheduler {
         }
         cleanUpStopped(userId, stopped);
         return SubtaskStopResult.STOPPED;
+    }
+
+
+    /** 그 줄들의 시작을 붙잡는다. 고친 줄의 옛 넘기기와 승인을 정리하기 전에 부른다. */
+    void holdStart(Collection<Long> subtaskIds) {
+        held.addAll(subtaskIds);
+    }
+
+
+    /** 붙잡은 시작을 놓는다. 부르는 쪽이 이어서 차례를 정한다. */
+    void releaseStart(Collection<Long> subtaskIds) {
+        held.removeAll(subtaskIds);
     }
 
 

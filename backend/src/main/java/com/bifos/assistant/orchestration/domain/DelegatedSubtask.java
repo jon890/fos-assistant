@@ -102,6 +102,10 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "correlation_session_id", nullable = false, length = 128, updatable = false)
     private String correlationSessionId;
 
+    /** 이 줄을 마지막으로 고쳐 다시 하게 한 요청의 키와 순번이다. 같은 고침 요청이 다시 오면 알아본다. */
+    @Column(name = "edit_key", length = 128)
+    private String editKey;
+
     @Column(name = "work_stopped_at", updatable = false)
     private Instant workStoppedAt;
 
@@ -160,8 +164,12 @@ public class DelegatedSubtask extends CreatedAtEntity {
     }
 
 
-    /** 사람의 고침으로 다시 하는 줄의 이름, 지시, 앞 하위 작업을 평문으로 바꾼다. 같은 트랜잭션에서 {@link #sealTexts} 로 다시 감싼다. */
-    public void rewrite(String name, String task, List<Long> dependsOn) {
+    /**
+     * 사람의 고침으로 다시 하는 줄의 이름, 지시, 앞 하위 작업을 평문으로 바꾸고 고친 요청의 키를 적는다. 같은 트랜잭션에서 {@link #sealTexts} 로 다시
+     * 감싼다.
+     */
+    public void rewrite(String name, String task, List<Long> dependsOn, String editKey) {
+        this.editKey = editKey;
         this.nameText = name;
         this.taskText = task;
         this.textKeyId = null;
