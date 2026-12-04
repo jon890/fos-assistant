@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.connector.action.application.BrowserApprovalWake;
@@ -63,7 +65,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class ConnectorActionService {
     /** 맡긴 일을 그만둬 시스템이 거절한 승인 줄의 까닭이다. 다른 까닭 값은 {@code ConnectorAction} 의 상수가 갖는다. */
-    public static final String TASK_STOPPED = "task_stopped";
+    public static final String TASK_STOPPED = ConnectorAction.TASK_STOPPED;
 
     /** 만료한 승인 줄을 알리는 알림의 제목이다. 본문은 도구 제목이다. */
     static final String APPROVAL_EXPIRED_TITLE = ConnectorActionSignals.APPROVAL_EXPIRED_TITLE;
@@ -106,7 +108,8 @@ public class ConnectorActionService {
         PlatformTransactionManager transactionManager,
         Clock clock,
         ServiceTimeProperties serviceTime,
-        ConnectorWorkLogs workLogs) {
+        ConnectorWorkLogs workLogs,
+        StoppedSubtaskActions stoppedSubtasks) {
         this.actions = actions;
         this.approvalBrowser = approvalBrowser;
         this.financialApproval = financialApproval;
@@ -130,7 +133,8 @@ public class ConnectorActionService {
             bodies,
             clock,
             serviceTime,
-            workLogs);
+            workLogs,
+            stoppedSubtasks);
         this.lifecycle = new ConnectorActionLifecycle(
             actions, contents, users, grants, conversationGrants, conversationRows, agents, details, signals, transactions, bodies, clock, workLogs);
     }

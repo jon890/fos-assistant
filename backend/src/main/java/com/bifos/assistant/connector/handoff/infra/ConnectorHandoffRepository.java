@@ -68,6 +68,15 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findOfSubtask(@Param("subtaskId") Long subtaskId);
 
 
+    /** 그 하위 작업의 실행이 만든 승인 줄의 공개 번호다. 엔티티를 읽지 않아, 뒤이어 잠그는 조회가 옛 값을 쓰지 않는다. */
+    @Query("""
+            select a.publicId from ConnectorAction a
+            where a.status is not null and a.userId = :userId
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            """)
+    List<UUID> findApprovalIdsOfSubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
+
+
     Optional<ConnectorAction> findByPublicId(UUID publicId);
 
 

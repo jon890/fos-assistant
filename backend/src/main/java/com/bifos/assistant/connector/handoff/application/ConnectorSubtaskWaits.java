@@ -107,10 +107,9 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lockForStop(Long userId, Collection<Long> subtaskIds) {
         users.findByIdForUpdate(userId);
+        // 공개 번호만 읽고 잠그는 조회가 줄을 처음 읽게 한다. 엔티티를 먼저 읽으면 잠근 뒤에도 그 옛 상태를 본다
         List<UUID> approvalIds = subtaskIds.stream()
-            .flatMap(subtaskId -> actions.findOfSubtask(subtaskId).stream())
-            .filter(action -> action.status() != null && Objects.equals(action.userId(), userId))
-            .map(ConnectorAction::publicId)
+            .flatMap(subtaskId -> actions.findApprovalIdsOfSubtask(userId, subtaskId).stream())
             .toList();
         return approvals.refusePendingOfTask(userId, approvalIds, true, clock.instant()) < 0;
     }

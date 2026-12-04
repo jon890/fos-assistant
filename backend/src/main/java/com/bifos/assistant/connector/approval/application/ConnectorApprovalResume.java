@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.approval.application;
 import static com.bifos.assistant.connector.approval.application.ConnectorFinancialProducer.require;
 
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -37,9 +38,6 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Clock;
@@ -109,8 +107,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ConnectorWorkLogs workLogs;
-    private final SubtaskExecutionRepository subtaskExecutions;
-    private final DelegatedSubtaskRepository subtasks;
+    private final StoppedSubtaskActions stoppedSubtasks;
 
 
     @Override
@@ -305,8 +302,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
      * (multi-task-card 설계 「그만두기」).
      */
     private boolean stoppedSubtask(ConnectorAction action) {
-        Long subtaskId = subtaskExecutions.findSubtaskId(action.originExecutionId());
-        return subtaskId != null && subtasks.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.STOPPED).isPresent();
+        return stoppedSubtasks.stopped(action);
     }
 
 
