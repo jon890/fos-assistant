@@ -260,20 +260,23 @@ class ConnectorGuardBindingRoundTripTest {
         var old = capture();
         var entered = new CountDownLatch(1);
         remote.entered.set(entered);
-        remote.release.set(new CountDownLatch(1));
+        var release = new CountDownLatch(1);
+        remote.release.set(release);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> attempts.execute(old));
-            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-            // 별도 작업이 끝났다는 결과를 받은 뒤 첫 HTTP 응답을 풀어 잠금 유지 오류도 잡는다.
-            pool.submit(() -> mutate(change)).get(5, TimeUnit.SECONDS);
-            remote.release.get().countDown();
+            try {
+                // 첫 요청은 DB 작업과 Python 왕복을 모두 마친 뒤 응답 보류 신호를 보낸다.
+                assertThat(entered.await(20, TimeUnit.SECONDS)).as("Python 설치 응답 보류").isTrue();
+                // 다른 변경의 커밋이 끝날 때까지 첫 응답을 보류해 잠금을 쥔 채 기다리는 오류를 잡는다.
+                pool.submit(() -> mutate(change)).get(5, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
             if (change.equals("revoked")) {
                 assertThatThrownBy(() -> first.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
             } else {
                 assertThat(first.get(5, TimeUnit.SECONDS)).isEmpty();
             }
-        } finally {
-            remote.release.get().countDown();
         }
         if (!change.equals("register") && !change.equals("check")) {
             assertThat(guardState()).isNotEqualTo("verified");
