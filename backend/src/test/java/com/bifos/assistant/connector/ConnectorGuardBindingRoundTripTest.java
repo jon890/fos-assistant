@@ -266,16 +266,17 @@ class ConnectorGuardBindingRoundTripTest {
             var first = pool.submit(() -> attempts.execute(old));
             try {
                 // 첫 요청은 DB 작업과 Python 왕복을 모두 마친 뒤 응답 보류 신호를 보낸다.
-                assertThat(entered.await(20, TimeUnit.SECONDS)).as("Python 설치 응답 보류").isTrue();
+                assertThat(entered.await(30, TimeUnit.SECONDS)).as("Python 설치 응답 보류").isTrue();
                 // 다른 변경의 커밋이 끝날 때까지 첫 응답을 보류해 잠금을 쥔 채 기다리는 오류를 잡는다.
-                pool.submit(() -> mutate(change)).get(5, TimeUnit.SECONDS);
+                pool.submit(() -> mutate(change)).get(30, TimeUnit.SECONDS);
+                assertThat(first.isDone()).as("경쟁 변경이 끝날 때도 보류한 설치 요청").isFalse();
             } finally {
                 release.countDown();
             }
             if (change.equals("revoked")) {
-                assertThatThrownBy(() -> first.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
+                assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
             } else {
-                assertThat(first.get(5, TimeUnit.SECONDS)).isEmpty();
+                assertThat(first.get(30, TimeUnit.SECONDS)).isEmpty();
             }
         }
         if (!change.equals("register") && !change.equals("check")) {

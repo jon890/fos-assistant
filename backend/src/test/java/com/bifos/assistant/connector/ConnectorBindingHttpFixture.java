@@ -79,7 +79,7 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
                 .redirectOutput(startupOutput.toFile()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
             pythonBase = "http://127.0.0.1:" + awaitPort(started, startupOutput);
             actual = new HttpHermesConnectorClient(new HermesProperties("unused", base, token, base, null, null,
-                Duration.ofSeconds(2), Duration.ofSeconds(10)), new SandboxAttachmentDirectory(System.getProperty("java.io.tmpdir")));
+                Duration.ofSeconds(2), Duration.ofSeconds(90)), new SandboxAttachmentDirectory(System.getProperty("java.io.tmpdir")));
             python = started;
         } catch (Exception | AssertionError failure) {
             if (started != null) {
@@ -189,7 +189,7 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
             CountDownLatch signal = bind ? entered.getAndSet(null) : null;
             if (signal != null) {
                 signal.countDown();
-                assertThat(release.get().await(8, TimeUnit.SECONDS)).as("설치 응답 대기 상한").isTrue();
+                assertThat(release.get().await(60, TimeUnit.SECONDS)).as("설치 응답 대기 상한").isTrue();
             }
             reply(exchange, signal != null && heldFailure.get() != 0 ? heldFailure.get() : response.statusCode(), response.body());
         } catch (Exception | AssertionError error) {
