@@ -1,4 +1,11 @@
-import { HEADER_MAX_CHARS, ATTACHMENTS_MAX, FILENAME_MAX_CHARS } from "./constants.ts";
+import {
+  HEADER_MAX_CHARS,
+  ATTACHMENTS_MAX,
+  FILENAME_MAX_CHARS,
+  ATTACHMENT_ID,
+  BODY_PART_MAX_BYTES,
+  ID,
+} from "./constants.ts";
 import { codePoints, truncateCodePoints } from "./errors.ts";
 import { plainHtml } from "./html.ts";
 
@@ -97,14 +104,14 @@ function header(part: any, name: string) {
     HEADER_MAX_CHARS,
   );
 }
-function decodePart(part: any) {
-  const value = part?.body?.data;
+function decodeData(part: any, value: unknown) {
   if (typeof value !== "string" || !value) return "";
   try {
     const bytes = Uint8Array.fromBase64(
       value.replace(/-/g, "+").replace(/_/g, "/"),
       { alphabet: "base64", lastChunkHandling: "loose" },
     );
+    if (bytes.byteLength > BODY_PART_MAX_BYTES) return "";
     const contentType = headers(part)["content-type"] ?? "";
     const charset =
       /charset\s*=\s*[\"']?([^;\s\"']+)/i.exec(contentType)?.[1] ?? "utf-8";
@@ -113,6 +120,47 @@ function decodePart(part: any) {
     } catch {
       return new TextDecoder().decode(bytes);
     }
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * 본문 조각을 따로 받는 함수와 도구 호출 하나에서 남은 횟수다.
+ * `fetch` 는 Gmail `users.messages.attachments.get` 의 응답(`{data, size}`)을 돌려준다.
+ */
+export interface BodyPartSource {
+  fetch(messageId: string, attachmentId: string): Promise<any>;
+  remaining: number;
+}
+
+/**
+ * 본문 조각의 글이다. 큰 메일은 Gmail 이 내용(`body.data`) 대신 따로 받을 번호(`body.attachmentId`)만 주므로,
+ * 그때는 상한 안에서 그 조각을 받아 읽는다. 받지 못하면 빈 글이다.
+ */
+async function partText(
+  part: any,
+  messageId: unknown,
+  source: BodyPartSource | undefined,
+) {
+  const inline = part?.body?.data;
+  if (typeof inline === "string" && inline) return decodeData(part, inline);
+  const attachmentId = part?.body?.attachmentId;
+  const size = part?.body?.size;
+  if (
+    !source ||
+    source.remaining <= 0 ||
+    typeof messageId !== "string" ||
+    !ID.test(messageId) ||
+    typeof attachmentId !== "string" ||
+    !ATTACHMENT_ID.test(attachmentId) ||
+    (typeof size === "number" && size > BODY_PART_MAX_BYTES)
+  )
+    return "";
+  source.remaining -= 1;
+  try {
+    const fetched = await source.fetch(messageId, attachmentId);
+    return decodeData(part, fetched?.data);
   } catch {
     return "";
   }
@@ -145,16 +193,26 @@ export function labels(resource: any) {
       )
     : [];
 }
-export function message(resource: any, limit: number) {
+/**
+ * 메일 한 통을 도구 결과로 바꾼다. 본문은 글 조각(`text/plain`)을 먼저 쓰고,
+ * 그 조각이 없거나 공백뿐이면 HTML 조각(`text/html`)을 글로 바꿔 쓴다.
+ */
+export async function message(
+  resource: any,
+  limit: number,
+  source?: BodyPartSource,
+) {
   const found: { plain?: any; html?: any; attachments: any[] } = {
     attachments: [],
   };
   collect(resource?.payload, found);
-  const body = found.plain
-    ? decodePart(found.plain)
-    : found.html
-      ? plainHtml(decodePart(found.html))
-      : "";
+  const plain = found.plain
+    ? await partText(found.plain, resource?.id, source)
+    : "";
+  const body =
+    !plain.trim() && found.html
+      ? plainHtml(await partText(found.html, resource?.id, source))
+      : plain;
   return {
     id: resource?.id,
     thread_id: resource?.threadId,
