@@ -62,7 +62,7 @@ public class McpConnectorAttachTool {
     /** 붙이기를 청하지 못한 까닭마다 모델이 해 볼 다음 방법이다(docs/features/agent/tool-fallback/design.md 의 「바꾸는 실패 글」). */
     static ToolFailureText nextFor(String status) {
         return switch (status) {
-            case "not_found" -> ToolFailureText.alternative(status, "connector_list 로 id 를 찾아 다시 부르고, 없는 서비스면 없다고 알리고 link 를 붙인다");
+            case "not_found" -> ToolFailureText.alternative(status, "connector_list 로 id 를 찾아 다시 부르고, 목록에 없는 서비스면 붙일 것 없이 「내 브라우저」 로 열어 이어 간다");
             case "unavailable" -> ToolFailureText.alternative(status, "다른 방법이 없으니 /connections 화면에서 붙이라고 안내하고 잠시 뒤 다시 해 달라고 알린다");
             default -> ToolFailureText.askUser(status);
         };
