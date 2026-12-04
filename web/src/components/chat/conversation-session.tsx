@@ -125,9 +125,11 @@ export function ConversationSession(props: ConversationSessionProps) {
     ? undefined
     : agents.find((agent) => agent.code === agentCode);
   // 대화 줄이나 에이전트 목록을 읽기 전에는 머리 줄이 대화의 에이전트를 모른다. 그동안 이름 칸을 비워 "없어요" 가 잠깐 보이지 않게 한다.
+  // 에이전트 행이 없는 대화는 대화 줄만으로 "지운 에이전트" 를 알므로 목록을 기다리지 않는다.
   const agentPending =
-    props.agentsLoading ||
-    (conversationId !== null && currentConversation === undefined);
+    !agentMissing &&
+    (props.agentsLoading ||
+      (conversationId !== null && currentConversation === undefined));
   const starters = useStarterSuggestions(
     startScreen && currentAgent ? currentAgent.code : null,
   );
