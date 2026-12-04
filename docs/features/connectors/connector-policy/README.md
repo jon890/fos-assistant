@@ -266,7 +266,7 @@ manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.of
 
 | 바인딩 | 모델에게 주는 글 |
 | --- | --- |
-| 연결은 `READY` 이고 반영 예정이 남았다 | 대개 몇 분 안에 저절로 반영되니 잠시 뒤 다시 시도하라. 붙인 직후에는 공유 gateway 의 MCP 설정 맞추기와 Control Plane 의 반영 예정 확인을 기다려야 한다([ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md)) |
+| 연결은 `READY` 이고 반영 예정이 남았다 | 대개 몇 분 안에 저절로 반영되니 잠시 뒤 다시 시도하라. 붙인 직후에는 공유 gateway 의 MCP 설정 맞추기와 Control Plane 의 반영 예정 확인을 기다려야 한다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)) |
 | 재시작 대기다 | 저절로 풀리지 않으므로 관리자의 반영을 기다리라 |
 | 둘 다 아니다 | 외부 서비스 연결 화면에서 연결을 확인하라. 반영 예정 확인이 한 번 실패했거나 정책 hook 이 꺼진 경우라 저절로 풀리지 않는다 |
 
@@ -410,7 +410,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 
 **`POST /api/connectors/{id}/execute`** 는 대시보드 plugin 의 실행 경로다. 자식의 env 와 응답 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 
-- Control Plane 은 승인 줄의 에이전트에 붙은 바인딩의 profile 로 보낸다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)). 대시보드는 승인 여부를 다시 확인하지 않는다
+- Control Plane 은 승인 줄의 에이전트에 붙은 바인딩의 profile 로 보낸다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)). 대시보드는 승인 여부를 다시 확인하지 않는다
 - 플러그인 MCP 서버를 자식으로 한 번 띄워 등록 이름이 `hermes_tool` 과 같은 도구가 정확히 하나일 때 부른다. 시간 제한은 `CONNECTOR_EXECUTE_TIMEOUT_SECONDS` 이고 동시 실행은 `call` 과 같은 한도를 함께 쓴다
 - 도구가 `errors` 표에 있는 코드로 실패하면 그 코드와 복구 계약을 답에 넣고, Control Plane 은 같은 규칙으로 다시 검증해 `FAILED` 줄에 저장한다. `outcome_unknown` 인 코드는 504 로 답해 `UNKNOWN` 이 된다. 504 본문에 그 코드를 넣고, 선언이 있으면 재시도 식별자를 더한다. `upstream: true` 를 선언한 코드는 실패와 결과 모름의 본문에 제한한 외부 오류를 더한다. Control Plane 은 카탈로그의 `upstream_errors` 와 대조해 저장하고 결과 turn 에서 외부 글로 감싼다
 - 도구가 오류 없이 끝났는데 구조화 결과도 JSON 텍스트도 없으면 첫 텍스트 칸의 글로 성공을 답한다. 실행된 쓰기를 실패로 기록하지 않기 위해서다

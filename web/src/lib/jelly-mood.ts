@@ -81,24 +81,19 @@ export function runningMood(running: readonly LiveItem[]): JellyMood {
 }
 
 /**
- * 위 막대와 넓은 화면 머리 줄 얼굴의 모습이다(스펙 DECISION5).
+ * 위 막대와 넓은 화면 머리 줄 큰 얼굴의 모습이다(docs/features/chat/assistant-presence/spec.md 의 DECISION6).
  *
- * <p>답이 돌고 답 자리 캐릭터가 보이면 눈만 깜박이고, 보이지 않으면 답 자리와 같은 상태로 움직인다.
+ * <p>답이 돌면 답 자리가 화면에 보이든 아니든 답 자리와 같은 상태로 움직인다.
  * 답이 돌지 않으면 확인할 일이 있을 때 사람을 기다리는 모습이고, 없으면 멈춘다.
  */
 export function faceLook({
   live,
-  answerVisible,
   needsAction,
 }: {
   live: JellyMood | null;
-  answerVisible: boolean;
   needsAction: boolean;
 }): FaceLook {
-  if (live !== null)
-    return answerVisible
-      ? { mood: "idle", motion: "blink" }
-      : { mood: live, motion: "loop" };
+  if (live !== null) return { mood: live, motion: "loop" };
   return needsAction ? { mood: "waiting", motion: "loop" } : STILL_FACE;
 }
 

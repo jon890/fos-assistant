@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 반영 예정 시각이 지난 바인딩의 반영 맞추기를 돌린다(ADR-20261007 / connector-live-reload). 반영 맞추기 자체는
+ * 반영 예정 시각이 지난 바인딩의 반영 맞추기를 돌린다(ADR-20261204 / connector-apply). 반영 맞추기 자체는
  * {@link ConnectorBindingService#resync} 가 갖는다.
  *
  * <p>정의 어긋남 점검도 맡는다(ADR-20261009 / connector-install-drift). manifest 가 바뀐 뒤 설치가 다시 보내지지 않아 설치 상태가
@@ -53,11 +53,11 @@ public class ConnectorBindingApplier {
     private final Clock clock;
     private final ConnectorBindingProperties properties;
     private final ConnectorInstallAttempts attempts;
-    /** 껐다 켜기 단계를 진행한다(ADR-20261120 / connector-auto-apply). 반영 예정 확인과 같은 주기에 돈다. */
+    /** 껐다 켜기 단계를 진행한다(ADR-20261204 / connector-apply). 반영 예정 확인과 같은 주기에 돈다. */
     private final ConnectorBindingCycles cycles;
-    /** 공유 gateway 가 다시 뜬 뒤 재시작 대기 바인딩을 반영 맞춘다(ADR-20261120 / connector-auto-apply). 같은 주기에 돈다. */
+    /** 공유 gateway 가 다시 뜬 뒤 재시작 대기 바인딩을 반영 맞춘다(ADR-20261204 / connector-apply). 같은 주기에 돈다. */
     private final ConnectorGatewayRestarts restarts;
-    /** 실패했거나 오래 남은 대기를 그룹 관리자에게 알린다(ADR-20261120 / connector-auto-apply). 같은 주기의 마지막에 돈다. */
+    /** 실패했거나 오래 남은 대기를 그룹 관리자에게 알린다(ADR-20261204 / connector-apply). 같은 주기의 마지막에 돈다. */
     private final ConnectorBindingAlerts alerts;
 
     /** 다음 점검이 이 번호 뒤의 바인딩부터 읽는다. 0 이면 처음부터다. */
@@ -194,7 +194,7 @@ public class ConnectorBindingApplier {
      * {@code PENDING} 으로 둔 트랜잭션이 커밋되면 횟수를 지워, 관리자 다시 확인으로 다시 {@code READY} 가 된 뒤 어긋나면 1 부터 센다. 한 바인딩의 실패는 경고로 남기고 다음 바인딩으로 간다.
      *
      * <p>관리자 알림은 여기서 보내지 않는다. 연속 상한이나 카탈로그 실패로 {@code PENDING} 이 된 바인딩은 실패 표시가, 재시작 대기나 껐다
-     * 켜기가 된 바인딩은 대기 시각이 {@link ConnectorBindingAlerts} 의 대상이 된다(ADR-20261120 / connector-auto-apply).
+     * 켜기가 된 바인딩은 대기 시각이 {@link ConnectorBindingAlerts} 의 대상이 된다(ADR-20261204 / connector-apply).
      *
      * @return 반영 맞추기를 돌린 바인딩 수
      */

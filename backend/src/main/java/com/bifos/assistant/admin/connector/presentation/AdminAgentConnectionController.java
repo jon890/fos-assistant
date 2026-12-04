@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 관리자가 공유 gateway 를 재시작한 뒤 바인딩마다 누르는 반영 완료다(ADR-083).
+ * 관리자가 공유 gateway 를 재시작한 뒤 바인딩마다 누르는 반영 완료다(ADR-20261204 / connector-apply).
  *
  * <p>관리자는 남의 에이전트에 연결을 붙이거나 떼지 못하고 이 경로만 쓴다. 응답에는 주인의 칸 값과 비밀 앞부분이 없다.
  */

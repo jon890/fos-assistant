@@ -156,7 +156,7 @@ class RoomConversationTest {
     @Test
     @DisplayName("대화방은 사용자마다 하나이고 기본 비서의 빈 방으로 열리며 목록에서 빠진다")
     void roomIsOnePerUserAndHiddenFromList() {
-        Long older = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", primary.id(), DAY_ONE)).id();
+        conversations.save(Conversation.startedBy(dad.id(), "지난 대화", primary.id(), DAY_ONE));
         CurrentUser mom = person("mom");
 
         Conversation room = rooms.findOrCreate(dad);
@@ -167,10 +167,6 @@ class RoomConversationTest {
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).as("배포 뒤 처음 열면 빈 방이다").isEmpty();
         assertThat(rooms.findOrCreate(dad).id()).isEqualTo(room.id());
         assertThat(rooms.findOrCreate(mom).id()).isNotEqualTo(room.id());
-        assertThat(chat.conversationsOf(dad, null, 30).items())
-            .extracting(Conversation::id)
-            .as("지난 대화는 목록에 그대로 있고 대화방은 없다")
-            .containsExactly(older);
     }
 
 

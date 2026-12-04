@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
+import com.bifos.assistant.connector.action.domain.ApprovalItemLabel;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -49,7 +50,8 @@ public class FinishedApprovals {
                 String pluginName = manifest.map(ConnectorManifest::title).filter(title -> !title.isBlank()).orElse(action.connectorId());
                 return new FinishedApproval(action.publicId(), action.originExecutionId(), action.conversationId(), action.connectorId(),
                     pluginName, action.toolName(), ConnectorActionDetails.title(action, manifest), action.risk(), action.status(),
-                    action.executedAt(), drafts.contains(action.id()));
+                    action.executedAt(), drafts.contains(action.id()),
+                    ApprovalItemLabel.of(ConnectorActionDetails.view(action, manifest).argsJson()));
             })
             .toList();
     }

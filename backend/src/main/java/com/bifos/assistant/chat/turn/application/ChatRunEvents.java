@@ -156,7 +156,7 @@ class ChatRunEvents {
 
 
     /**
-     * 실행 기록에서 내용을 통째로 가릴 도구다. 붙은 커넥터 서버의 도구를 가린다(ADR-083). 호출 이력은 relay 에서 트리 전체를 대상으로 붙인다.
+     * 실행 기록에서 내용을 통째로 가릴 도구다. 붙은 커넥터 서버의 도구를 가린다(ADR-20261204 / connector-binding). 호출 이력은 relay 에서 트리 전체를 대상으로 붙인다.
      */
     ToolDetailScope toolDetailScope(Agent agent) {
         return ToolDetailScope.prefixes(connectorBindings.connectorToolPrefixes(agent.id()));

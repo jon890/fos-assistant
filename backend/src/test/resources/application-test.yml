@@ -200,6 +200,8 @@ assistant:
     delete-socket: ""
   quality:
     cleanup-cron: "-"
+    task-outcome:
+      cron: "-"
     poll-interval: 10ms
 hermes:
   profile-key-dir: build/test-hermes-keys-${org.gradle.test.worker:0}

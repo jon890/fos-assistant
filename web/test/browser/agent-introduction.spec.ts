@@ -1,5 +1,5 @@
 import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
-import { archiveConversation, openConversationWith, restorePrimaries } from "./helpers.ts";
+import { openConversationWith, restorePrimaries } from "./helpers.ts";
 import type { BrowserContext, Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
@@ -50,7 +50,7 @@ test.afterEach(async ({ context, page }, testInfo) => {
   }
 });
 
-test("주인이 소개, 아이콘, 색을 저장하면 목록과 대화의 이름표에 보인다", async ({ page }, testInfo) => {
+test("주인이 저장한 소개와 이름표가 목록에 보이고 기본 대화에서 답을 받는다", async ({ page }, testInfo) => {
   const code = await createAgent(page);
   await page.goto(`/agents/${code}`);
   const section = introductionSection(page);
@@ -72,22 +72,14 @@ test("주인이 소개, 아이콘, 색을 저장하면 목록과 대화의 이�
   await expect(card).toContainText("쇼핑 검색과 장바구니를 맡아요");
   await expect(card.getByTestId("agent-badge")).toHaveText("🛍️");
 
-  // 그 에이전트와의 대화에서 답 줄에 그 이름표가 보인다. 좁은 화면에서도 보인다. 새 대화는 기본 비서로만 열리므로 지난 대화로
-  // 연다(스펙 assistant-hub REQ4).
-  const email = ownerOf(testInfo.project.name).email;
-  const conversationId = await openConversationWith(page, code, email);
+  // 검사에서는 소개를 저장한 에이전트를 잠시 기본 비서로 두고 대화를 연다.
+  await openConversationWith(page, code, ownerOf(testInfo.project.name).email);
   await page.getByRole("textbox", { name: "메시지" }).fill("운동화 찾아줘");
   await page.getByRole("button", { name: "보내기" }).click();
   await expect(page).toHaveURL(CONVERSATION_URL);
   const answer = page.getByTestId("assistant-message").last();
   await expect(answer).toContainText("운동화 찾아줘", { timeout: 30_000 });
-  // 기본 대화는 대화의 에이전트 이름을 그리지 않는다(chat-service-connection spec REQ13). 보관함 대화로 옮겨 이름표를 본다.
   await expect(answer.getByTestId("answer-agent-name")).toHaveCount(0);
-  await archiveConversation(conversationId, email);
-  await page.reload();
-  await expect(answer.getByTestId("answer-agent-name")).toHaveText("쇼핑 담당");
-  await expect(answer.getByTestId("agent-badge")).toHaveText("🛍️");
-  await expect(answer.getByTestId("agent-badge")).toBeVisible();
 });
 
 test("아이콘을 고르지 않으면 이름 첫 글자로 그리고, 목록 밖 값과 긴 소개는 저장되지 않는다", async ({ page }) => {

@@ -331,7 +331,8 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             forget(agentId, provider);
             return new Result(Outcome.DELETED, revision);
         } catch (ApiException ex) {
-            log.debug("개인 구독 토큰을 profile 에 반영하지 못했다 agent={} provider={} code={}", agentId, provider, ex.code());
+            // 대시보드 plugin 의 거절(관리 표식 없음 같은)이 운영 로그에 보이게 남긴다. 메시지는 값을 담을 수 있어 오류 코드만 적는다.
+            log.warn("개인 구독 토큰을 profile 에 반영하지 못했다 agent={} provider={} code={}", agentId, provider, ex.code());
             return new Result(Outcome.FAILED, revision);
         } catch (RuntimeException ex) {
             // 한 사용자의 깨진 항목이 나머지 에이전트의 맞추기를 멈추지 않게 한다. 메시지는 값을 담을 수 있어 종류만 남긴다.

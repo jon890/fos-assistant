@@ -65,7 +65,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 공유 gateway 재시작을 기동 시각으로 알아채 재시작 대기 바인딩을 사람 없이 반영 맞추는 흐름을 본다(ADR-20261120 / connector-auto-apply).
+ * 공유 gateway 재시작을 기동 시각으로 알아채 재시작 대기 바인딩을 사람 없이 반영 맞추는 흐름을 본다(ADR-20261204 / connector-apply).
  *
  * <p>대시보드와 기동 시각은 대역이고 시각은 {@link TestClock} 을 앞으로 돌린다. 재시작 대기는 {@code plugin_updated} 답으로 만든다.
  */

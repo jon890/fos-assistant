@@ -97,7 +97,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 연결을 에이전트에 붙이고 떼는 권한과 잠금 순서, 관리자 반영 완료, 바인딩 단위의 해제를 본다(ADR-083).
+ * 연결을 에이전트에 붙이고 떼는 권한과 잠금 순서, 관리자 반영 완료, 바인딩 단위의 해제를 본다(ADR-20261204 / connector-binding).
  *
  * <p>테스트 클래스에 트랜잭션을 두지 않는다. 서비스의 트랜잭션과 사용자 행과 에이전트 행의 잠금이 실제로 돌아야 동시 요청의
  * 차례를 볼 수 있다. 대시보드의 커넥터, 스킬, 도구 목록 경로만 대역이다.

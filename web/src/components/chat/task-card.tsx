@@ -6,7 +6,7 @@ import { AgentAvatar } from "@/components/agent/agent-avatar";
 import { useLatch } from "@/components/agent/use-latch";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
-import { labelIdentity } from "@/lib/delegation";
+import { labelIdentity, taskHeadText } from "@/lib/delegation";
 import { taskLook } from "@/lib/jelly-mood";
 import type { Handoff, HandoffAction } from "@/lib/handoff";
 import {
@@ -85,7 +85,7 @@ export function TaskCardView({
       );
   return (
     <section
-      aria-label={`${agent.name}에게 맡긴 일`}
+      aria-label={taskHeadText(card.agent)}
       data-testid="task-card"
       data-task-key={taskCardKey(card)}
       data-state={card.state}
@@ -105,7 +105,7 @@ export function TaskCardView({
           data-testid="task-avatar"
         />
         <span className="min-w-0 truncate text-muted-foreground">
-          {agent.name}에게 맡긴 일
+          {taskHeadText(card.agent)}
         </span>
         <span aria-hidden="true" className="text-muted-foreground">
           ·
