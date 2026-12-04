@@ -7,6 +7,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpEvent;
+import com.bifos.assistant.browser.domain.CdpFailure;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -241,6 +242,11 @@ class WebSocketCdpConnectorTest {
 
             assertThatThrownBy(() -> result.get(2, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class)
+                .cause()
+                .isInstanceOfSatisfying(CdpFailure.class, failure -> {
+                    assertThat(failure.kind()).isEqualTo(CdpFailure.Kind.TIMEOUT);
+                    assertThat(failure.method()).isEqualTo("Page.enable");
+                })
                 .hasCauseInstanceOf(TimeoutException.class);
         }
     }

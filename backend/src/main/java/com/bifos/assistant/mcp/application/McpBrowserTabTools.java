@@ -18,6 +18,7 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.TabCloseResult;
 import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.domain.BlockedSites;
+import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -114,7 +115,7 @@ public class McpBrowserTabTools {
             body.put("tabs", rows);
             return McpToolService.success(JSON.writeValueAsString(body));
         } catch (RuntimeException ex) {
-            log.warn("browser tabs tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            log.warn("browser tabs tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             return unavailable();
         }
     }
@@ -205,7 +206,7 @@ public class McpBrowserTabTools {
         } catch (ApiException ex) {
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld("하지 않았다") : unavailable();
         } catch (RuntimeException ex) {
-            log.warn("browser page act tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", "조작을 어디까지 했는지 화면에서 확인한다."),
                 ToolFailureText.alternative("act_unavailable", "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다"));
         }
@@ -226,7 +227,7 @@ public class McpBrowserTabTools {
             failure.putAll(humanHeld("읽지 않았다"));
             return null;
         } catch (RuntimeException ex) {
-            log.warn("browser page read tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            log.warn("browser page read tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             failure.putAll(unavailable());
             return null;
         }
@@ -265,7 +266,7 @@ public class McpBrowserTabTools {
             }
             return humanHeld("누르지 않았다");
         } catch (RuntimeException ex) {
-            log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             return unavailable();
         }
         if (!click.site().isEmpty()) {
@@ -322,7 +323,7 @@ public class McpBrowserTabTools {
             log.warn("browser tab close tool failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();
         } catch (RuntimeException ex) {
-            log.warn("browser tab close tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            log.warn("browser tab close tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             return unavailable();
         }
     }
@@ -366,7 +367,7 @@ public class McpBrowserTabTools {
             log.warn("browser tab open tool failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();
         } catch (RuntimeException ex) {
-            log.warn("browser tab open tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            log.warn("browser tab open tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             return unavailable();
         }
     }

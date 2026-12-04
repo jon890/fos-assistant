@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.infra;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpEvent;
+import com.bifos.assistant.browser.domain.CdpFailure;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,6 +23,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -44,6 +47,8 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>명령은 번호로 응답과 짝짓는다. 정한 시간 안에 답이 없으면 실패로 끝낸다. 연결이 끊기면 기다리던 명령을 모두 실패로 끝내고 닫힘을
  * 알린다. 메시지 조각은 모아서 한 JSON 으로 읽는다. screencast 프레임 하나가 수백 KB 다.
  *
+ * <p>실패는 모두 {@link CdpFailure} 로 끝내 로그가 종류와 명령 이름을 남길 수 있게 한다.
+ *
  * <p>사건 처리기와 닫힘 알림은 WebSocket 을 읽는 스레드가 아니라 연결마다 하나인 데몬 스레드에서 차례대로 부른다. 명령 응답도 읽는 스레드
  * 밖에서 완료한다. 처리기가 오래 걸려도 읽기와 명령 응답이 막히지 않는다.
  */
@@ -63,6 +68,9 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
     private static final Pattern TARGET_ID = Pattern.compile("^[A-Za-z0-9]+$");
     /** 브라우저 수준 WebSocket 경로의 모양이다. */
     private static final Pattern BROWSER_PATH = Pattern.compile("^/devtools/browser/[A-Za-z0-9-]{1,128}$");
+
+    /** 명령의 시간 초과를 거는 타이머다. 답이 오면 걸어 둔 일을 지워 큐에 남기지 않는다. */
+    private static final ScheduledThreadPoolExecutor TIMER = timer();
 
     private final HttpClient client;
     private final Duration commandTimeout;
@@ -178,7 +186,7 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
             throw new IllegalStateException("cdp connect interrupted", ex);
         } catch (ExecutionException | TimeoutException ex) {
             abandon(opening, session);
-            throw new IllegalStateException("cdp connect failed", ex);
+            throw new CdpFailure(CdpFailure.Kind.CONNECT, "", null, ex);
         }
     }
 
@@ -200,12 +208,23 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
     }
 
 
+    private static ScheduledThreadPoolExecutor timer() {
+        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1, task -> {
+            Thread thread = new Thread(task, "cdp-command-timeout");
+            thread.setDaemon(true);
+            return thread;
+        });
+        executor.setRemoveOnCancelPolicy(true);
+        return executor;
+    }
+
+
     /** 연결 하나의 상태다. WebSocket 의 듣는 쪽과 명령을 보내는 쪽을 함께 맡는다. */
     private final class Session implements WebSocket.Listener, CdpConnection {
 
         private final Consumer<CdpEvent> events;
         private final Runnable closed;
-        private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+        private final Map<Long, Pending> pending = new ConcurrentHashMap<>();
         private final AtomicLong ids = new AtomicLong();
         private final AtomicBoolean ended = new AtomicBoolean();
         /** 사건 처리기와 닫힘 알림을 차례대로 부르는 스레드다. */
@@ -292,7 +311,7 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
         public CompletableFuture<JsonNode> send(String method, Map<String, Object> params) {
             CompletableFuture<JsonNode> result = new CompletableFuture<>();
             if (ended.get()) {
-                result.completeExceptionally(new IllegalStateException("cdp connection is closed"));
+                result.completeExceptionally(new CdpFailure(CdpFailure.Kind.CLOSED, method));
                 return result;
             }
             long id = ids.incrementAndGet();
@@ -308,22 +327,27 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
                 result.completeExceptionally(new IllegalArgumentException("cdp params not serializable " + method));
                 return result;
             }
-            pending.put(id, result);
-            result.orTimeout(commandTimeout.toMillis(), TimeUnit.MILLISECONDS)
-                .whenComplete((value, error) -> pending.remove(id));
+            pending.put(id, new Pending(method, result));
+            ScheduledFuture<?> timer = TIMER.schedule(
+                () -> result.completeExceptionally(new CdpFailure(CdpFailure.Kind.TIMEOUT, method, null, new TimeoutException())),
+                commandTimeout.toMillis(), TimeUnit.MILLISECONDS);
+            result.whenComplete((value, error) -> {
+                pending.remove(id);
+                timer.cancel(false);
+            });
             synchronized (this) {
                 sending = sending.handle((value, error) -> null)
                     // 시간 초과 등으로 이미 끝난 명령은 보내지 않는다
                     .thenCompose(ignored -> result.isDone() ? CompletableFuture.completedFuture(null) : socket.sendText(text, true))
                     .whenComplete((value, error) -> {
                         if (error != null) {
-                            result.completeExceptionally(new IllegalStateException("cdp send failed " + method));
+                            result.completeExceptionally(new CdpFailure(CdpFailure.Kind.SEND, method));
                         }
                     });
             }
             // 연결이 그 사이 끊겼으면 end 가 이 명령을 보지 못했을 수 있다
             if (ended.get()) {
-                result.completeExceptionally(new IllegalStateException("cdp connection is closed"));
+                result.completeExceptionally(new CdpFailure(CdpFailure.Kind.CLOSED, method));
             }
             return result;
         }
@@ -352,17 +376,17 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
                 return;
             }
             if (node.has("id")) {
-                CompletableFuture<JsonNode> waiting = pending.remove(node.path("id").asLong());
+                Pending waiting = pending.remove(node.path("id").asLong());
                 if (waiting == null) {
                     return;
                 }
                 // 완료 뒤의 사슬이 읽는 스레드에서 돌지 않게 다른 스레드에서 완료한다
                 if (node.has("error")) {
-                    IllegalStateException error = new IllegalStateException("cdp command failed code="
-                        + node.path("error").path("code").asInt());
-                    CompletableFuture.runAsync(() -> waiting.completeExceptionally(error));
+                    CdpFailure error = new CdpFailure(CdpFailure.Kind.ERROR, waiting.method(),
+                        "code=" + node.path("error").path("code").asInt(), null);
+                    CompletableFuture.runAsync(() -> waiting.result().completeExceptionally(error));
                 } else {
-                    waiting.completeAsync(() -> node.path("result"));
+                    waiting.result().completeAsync(() -> node.path("result"));
                 }
                 return;
             }
@@ -397,6 +421,16 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
         }
 
 
+        /** 기다리던 명령을 모두 그 종류의 실패로 끝낸다. 완료 뒤의 사슬이 읽는 스레드에서 돌지 않게 다른 스레드에서 끝낸다. */
+        private void failPending(CdpFailure.Kind kind) {
+            List<Pending> waiting = List.copyOf(pending.values());
+            pending.clear();
+            if (!waiting.isEmpty()) {
+                CompletableFuture.runAsync(() -> waiting.forEach(each -> each.result().completeExceptionally(new CdpFailure(kind, each.method()))));
+            }
+        }
+
+
         /** 한 번만 끝낸다. 기다리던 명령을 실패로 끝내고, 상대가 끊었으면 닫힘을 알린다. 처음 끝냈으면 참이다. */
         private boolean end(boolean notify) {
             if (!ended.compareAndSet(false, true)) {
@@ -409,13 +443,12 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
                 silenced = true;
             }
             handlers.shutdown();
-            IllegalStateException closedError = new IllegalStateException("cdp connection is closed");
-            List<CompletableFuture<JsonNode>> waiting = List.copyOf(pending.values());
-            pending.clear();
-            if (!waiting.isEmpty()) {
-                CompletableFuture.runAsync(() -> waiting.forEach(each -> each.completeExceptionally(closedError)));
-            }
+            failPending(CdpFailure.Kind.CLOSED);
             return true;
         }
+    }
+
+    /** 응답을 기다리는 명령과 그 이름이다. 이름은 실패에만 싣는다. */
+    private record Pending(String method, CompletableFuture<JsonNode> result) {
     }
 }
