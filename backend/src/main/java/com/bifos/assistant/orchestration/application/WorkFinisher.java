@@ -5,6 +5,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkFinished;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import java.time.Clock;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +19,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * 마무리한 일의 결과 답을 연다(docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」). 결과 답이 없는 일(그만뒀거나 끝남이 없다)은
  * 하위 작업 실행 줄에 전했다고만 적고, 나머지는 그 대화를 깨워 {@link WorkResultSource} 가 낸 결과로 자동 turn 을 연다.
  *
- * <p>마무리는 사용자 잠금 안의 트랜잭션에서 일어나므로 커밋 뒤에 가상 스레드에서 한다. 사건을 놓쳐도 1분 훑기가 같은 판정을 다시 한다.
+ * <p>마무리는 사용자 잠금 안의 트랜잭션에서 일어나므로 커밋 뒤에 가상 스레드에서 한다. 사건을 놓쳐도 1분 훑기가 같은 판정을 다시 한다. 훑기는
+ * {@link WorkResultSource#HORIZON} 안에 마무리한 일만 본다.
  */
 @Service
 @RequiredArgsConstructor
@@ -29,6 +31,7 @@ public class WorkFinisher {
     private final WorkResultSource works;
     private final NextTurnDispatcher nextTurns;
     private final BackgroundTasks backgroundTasks;
+    private final Clock clock;
     private final AtomicBoolean sweeping = new AtomicBoolean();
 
 
@@ -68,7 +71,7 @@ public class WorkFinisher {
 
     /** 한 번 훑는다. 한 일이 실패해도 다른 일은 본다. 검사가 직접 부른다. */
     public void sweepOnce() {
-        for (DelegatedSubtask first : subtasks.findFinishedWithUndeliveredRuns()) {
+        for (DelegatedSubtask first : subtasks.findFinishedWithUndeliveredRuns(clock.instant().minus(WorkResultSource.HORIZON))) {
             finish(first.workId());
         }
     }

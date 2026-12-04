@@ -27,6 +27,15 @@ public interface AutoTurnResultSource {
 
 
     /**
+     * 그 대화에 아직 전하지 않은 결과의 이름이다. 깨울지와 같은 결과인지 볼 때 쓴다. 결과 글을 만드는 비용이 큰 구현은 이름만 읽게 덮어쓴다. 기본은
+     * {@link #undelivered} 의 이름이다.
+     */
+    default List<String> undeliveredKeys(Long conversationId) {
+        return undelivered(conversationId).stream().map(AutoTurnResult::key).toList();
+    }
+
+
+    /**
      * 아직 전하지 않은 결과만 전했다고 적고 적은 줄 수를 돌려준다. 알림 줄을 저장하는 트랜잭션 안에서 부른다.
      *
      * <p>이미 전한 결과는 세지 않는다. 부르는 쪽은 그 수가 서로 다른 열쇠의 수와 다르면 트랜잭션을 되돌린다. 한 결과가 두

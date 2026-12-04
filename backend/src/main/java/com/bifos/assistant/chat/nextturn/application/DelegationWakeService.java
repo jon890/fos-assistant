@@ -186,11 +186,11 @@ public class DelegationWakeService {
      */
     public void tryWake(Long conversationId) {
         DelegationWakeProperties settings = properties.current();
-        if (undeliveredMarks(conversationId).isEmpty()) {
-            return;
-        }
         if (!settings.enabled()) {
             abandonSeparate(conversationId, AUTO_TURN_DISABLED);
+            return;
+        }
+        if (undeliveredMarks(conversationId).isEmpty()) {
             return;
         }
         if (inFailureBackoff(conversationId)) {
@@ -406,7 +406,7 @@ public class DelegationWakeService {
         executions.findUndeliveredResults(conversationId).forEach(result -> marks.add("execution:" + result.id()));
         for (int index = 0; index < sources.size(); index++) {
             String prefix = "source" + index + ":";
-            sources.get(index).undelivered(conversationId).forEach(result -> marks.add(prefix + result.key()));
+            sources.get(index).undeliveredKeys(conversationId).forEach(key -> marks.add(prefix + key));
         }
         return marks;
     }
