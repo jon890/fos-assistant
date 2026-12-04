@@ -21,6 +21,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.FakeLinkImageWeb;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
@@ -79,7 +80,6 @@ class ArtifactVaultBundleTest {
         </head><body>
         <a href="https://example.test/elsewhere">링크</a>
         <img src="img/a%20b.png" srcset="img/a%20b.png 1x, img/big.png 2x" alt="사진">
-        <script src="https://example.test/never-runs.js"></script>
         <svg><use href="#icon"/></svg>
         </body></html>
         """;
@@ -94,6 +94,9 @@ class ArtifactVaultBundleTest {
 
     @Autowired
     ArtifactBundleReader reader;
+
+    @Autowired
+    FakeLinkImageWeb imageWeb;
 
     @Autowired
     ArtifactVaultWriter writer;
@@ -201,6 +204,132 @@ class ArtifactVaultBundleTest {
         assertThatThrownBy(() -> vault.readFile(dad.id(), item.id(), "page/img/unused.png"))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ARTIFACT_NOT_FOUND));
+    }
+
+
+    @Test
+    @DisplayName("외부 이미지는 한 번 받아 보관하고 HTML, CSS, srcset에는 보관본 안의 주소를 쓴다")
+    void keepsExternalImageWithoutLoadingItWhenOpened() throws Exception {
+        String source = "https://cdn.example.test/chart.png?v=2";
+        byte[] png = {(byte)0x89, 'P', 'N', 'G', 13, 10, 26, 10, 1};
+        imageWeb.image(source, "image/png", png);
+        write(dadConversation, "page/chart.html", """
+            <link rel="preload" as="image" href="%1$s">
+            <img src="%1$s" srcset="%1$s 1x">
+            <svg><image href="%1$s"/></svg>
+            <input type="image" src="%1$s">
+            <style>p { background-image: url('%1$s') }</style>
+            """.formatted(source));
+
+        ArtifactVaultItem item = vault.vault(dad.id(), dadConversation.id(), "page/chart.html");
+        assertThat(item.fileCount()).isEqualTo(2);
+        String path = "_vault_external/" + ArtifactVaultBodies.sha256Hex(source.getBytes(StandardCharsets.UTF_8)) + ".png";
+        String base = "/api/v1/artifact-vault/" + item.id() + "/files/";
+        HttpResponse<byte[]> page = http(base + "page/chart.html", dad);
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(new String(page.body(), StandardCharsets.UTF_8))
+            .doesNotContain(source)
+            .contains("src=\"../" + path + "\"", "srcset=\"../" + path + " 1x\"", "url('../" + path + "')",
+                "<link rel=\"preload\" as=\"image\" href=\"../" + path + "\">",
+                "<svg><image href=\"../" + path + "\"/></svg>", "<input type=\"image\" src=\"../" + path + "\">");
+        assertThat(http(base + path, dad).body()).isEqualTo(png);
+        assertThat(imageWeb.requested()).containsExactly("cdn.example.test/chart.png?v=2");
+    }
+
+
+    @Test
+    @DisplayName("내부 주소와 내부 주소로 넘기는 이미지는 접속 전에 거절하고 문제의 주소를 돌려준다")
+    void refusesPrivateImagesAndRedirects() {
+        String privateImage = "https://127.0.0.1/private.png";
+        String redirect = "https://cdn.example.test/redirect";
+        imageWeb.redirect(redirect, privateImage);
+        for (String source : List.of(privateImage, redirect)) {
+            write(dadConversation, "page/unsafe.html", "<img src=\"" + source + "\">");
+            assertThatThrownBy(() -> vault.vault(dad.id(), dadConversation.id(), "page/unsafe.html"))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.responseReason()).isEqualTo("image_blocked");
+                    assertThat(ex.responseReference()).isEqualTo(source);
+                });
+        }
+        assertThat(imageWeb.requested()).containsExactly("cdn.example.test/redirect");
+        assertThat(vaultedRowCount(dad)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("외부 스크립트와 글꼴을 받지 않고 걸린 주소를 돌려준다")
+    void refusesExternalScriptsAndFonts() {
+        String source = "https://cdn.example.test/resource";
+        for (String markup : List.of("<script src='%s'></script>", "<style>@font-face{src:url('%s')}</style>",
+            "<link rel='preload' as='style' href='%s'>", "<link rel='stylesheet icon' href='%s'>")) {
+            write(dadConversation, "page/unsupported.html", markup.formatted(source));
+            assertThatThrownBy(() -> vault.vault(dad.id(), dadConversation.id(), "page/unsupported.html"))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.responseReason()).isEqualTo("outside_address");
+                    assertThat(ex.responseReference()).isEqualTo(source);
+                });
+        }
+        assertThat(imageWeb.requested()).isEmpty();
+        assertThat(vaultedRowCount(dad)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("HTTP 이미지와 PNG라고 응답한 SVG는 보관할 수 없으며 각각의 까닭을 돌려준다")
+    void rejectsHttpAndDisguisedSvgImages() {
+        String http = "http://cdn.example.test/image.png";
+        String svg = "https://cdn.example.test/image.png";
+        imageWeb.image(svg, "image/png", "<svg xmlns='http://www.w3.org/2000/svg'/>".getBytes(StandardCharsets.UTF_8));
+        Map.of(http, "image_https_required", svg, "image_no_image").forEach((source, reason) -> {
+            write(dadConversation, "page/unsupported.html", "<img src='" + source + "'>");
+            assertThatThrownBy(() -> vault.vault(dad.id(), dadConversation.id(), "page/unsupported.html"))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.responseReason()).isEqualTo(reason);
+                    assertThat(ex.responseReference()).isEqualTo(source);
+                });
+        });
+        assertThat(imageWeb.requested()).containsExactly("cdn.example.test/image.png");
+        assertThat(vaultedRowCount(dad)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("외부 이미지 수가 상한에 닿으면 다음 주소를 받지 않고 묶음을 거절한다")
+    void rejectsTooManyExternalImages() {
+        byte[] png = {(byte)0x89, 'P', 'N', 'G', 13, 10, 26, 10, 1};
+        String base = "https://cdn.example.test/chart.png?i=";
+        StringBuilder html = new StringBuilder();
+        for (int i = 0; i <= 16; i++) {
+            String source = base + i;
+            imageWeb.image(source, "image/png", png);
+            html.append("<img src='").append(source).append("'>");
+        }
+        write(dadConversation, "page/many.html", html.toString());
+        assertThatThrownBy(() -> vault.vault(dad.id(), dadConversation.id(), "page/many.html"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> {
+                assertThat(ex.responseReason()).isEqualTo("too_many_images");
+                assertThat(ex.responseReference()).isEqualTo(base + "16");
+            });
+        assertThat(imageWeb.requested()).hasSize(16);
+        assertThat(vaultedRowCount(dad)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("보관 실패 HTTP 응답에 까닭 코드와 주소를 담는다")
+    void returnsRejectionDetailsOverHttp() throws Exception {
+        String source = "https://cdn.example.test/frame";
+        write(dadConversation, "page/frame.html", "<iframe src='" + source + "'></iframe>");
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/artifact-vault"))
+            .header("Authorization", "Bearer " + jwt(dad))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("""
+                {"conversationId":"%s","path":"page/frame.html"}
+                """.formatted(dadConversation.publicId())))
+            .build();
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(ErrorCode.ARTIFACT_VAULT_UNSUPPORTED.status().value());
+        assertThat(response.body()).contains("\"reason\":\"outside_address\"", "\"reference\":\"" + source + "\"");
     }
 
 
@@ -472,7 +601,7 @@ class ArtifactVaultBundleTest {
 
     /** 훑은 직후에 {@code afterScan} 을 부르는 서비스다. 보관 도중의 원본 변경과 동시 요청을 만든다. */
     private ArtifactVaultService service(ArtifactVaultProperties limits, Consumer<ArtifactBundle> afterScan) {
-        ArtifactBundleReader hooked = new ArtifactBundleReader(artifacts) {
+        ArtifactBundleReader hooked = new ArtifactBundleReader(artifacts, null) {
 
             @Override
             public ArtifactBundle scan(Long conversationId, String rootPath, ArtifactVaultProperties scanLimits) {

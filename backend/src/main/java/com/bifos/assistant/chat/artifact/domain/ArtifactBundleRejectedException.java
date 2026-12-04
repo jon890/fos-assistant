@@ -3,14 +3,31 @@ package com.bifos.assistant.chat.artifact.domain;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 
-/**
- * 묶음으로 보관할 수 없다. 외부 주소, {@code data:} 주소, 대화 폴더 밖 주소, 빠진 파일, 상한 초과가 그 까닭이다.
- *
- * <p>묶음 전체를 거절한다. 메시지에는 본문과 경로를 넣지 않는다.
- */
+/** 걸린 주소는 응답에만 담고, 로그에 남는 예외 메시지에는 까닭만 넣는다. */
 public class ArtifactBundleRejectedException extends ApiException {
 
-    public ArtifactBundleRejectedException(String message) {
-        super(ErrorCode.ARTIFACT_VAULT_UNSUPPORTED, message);
+    private static final int MAX_REFERENCE_LENGTH = 200;
+
+    private final String reference;
+
+
+    public ArtifactBundleRejectedException(String reason, String reference) {
+        super(ErrorCode.ARTIFACT_VAULT_UNSUPPORTED, reason);
+        this.reference = reference;
+    }
+
+
+    @Override
+    public String responseReason() {
+        return getMessage();
+    }
+
+
+    @Override
+    public String responseReference() {
+        if (reference == null || reference.codePointCount(0, reference.length()) <= MAX_REFERENCE_LENGTH) {
+            return reference;
+        }
+        return reference.substring(0, reference.offsetByCodePoints(0, MAX_REFERENCE_LENGTH - 1)) + "…";
     }
 }
