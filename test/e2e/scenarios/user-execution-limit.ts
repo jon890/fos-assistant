@@ -10,7 +10,7 @@
 import { call, clearPrimary, expect, expectStatus, history, seedConversation, step, usePrimary, type Context, type Scenario } from "../harness.ts";
 
 /** 설정의 기본값이다. 이 값은 환경 변수를 주지 않고 잰다. */
-const DEFAULT_LIMIT = 4;
+const DEFAULT_LIMIT = 5;
 const LIMIT_ENV = "ASSISTANT_USER_EXECUTION_MAX_RUNNING";
 /** 가짜 Hermes 가 새 실행을 붙잡는 시간이다. 문서의 측정 조건이 이 값을 적는다. */
 const RUN_DELAY_MS = 1_500;

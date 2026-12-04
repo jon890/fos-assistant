@@ -48,7 +48,7 @@ export function PlaceNav({
       className={cn(
         rail
           ? "hidden w-20 shrink-0 flex-col gap-1 border-r border-border bg-muted px-2 py-3 md:flex"
-          : "grid shrink-0 grid-cols-4 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden",
+          : "grid shrink-0 grid-cols-4 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden",
         hidden && "hidden md:hidden",
       )}
     >
@@ -74,16 +74,29 @@ export function PlaceNav({
               );
               scroller?.scrollTo({ top: scroller.scrollHeight });
             }}
+            data-selected-pill={rail && selected ? "" : undefined}
             className={cn(
-              "relative flex flex-col items-center justify-center gap-1 rounded-md text-xs",
-              rail ? "py-2" : "h-14",
+              // 초점 테두리도 골라진 알약처럼 둥글다.
+              "relative flex flex-col items-center justify-center rounded-full text-xs",
+              // 탭은 누르는 자리 44px 를 지키며 위아래 여백만 줄인다(warm-companion 스펙 DECISION24).
+              rail ? "gap-1 py-2.5" : "min-h-11 gap-0.5 py-1",
               selected
-                ? "font-medium text-foreground"
+                ? "font-semibold text-foreground"
                 : "text-muted-foreground hover:text-foreground",
-              rail && selected && "bg-accent",
+              rail && selected && "bg-primary-soft",
             )}
           >
-            <place.icon aria-hidden="true" className="size-5 shrink-0" />
+            {/* 골라진 탭만 아이콘 뒤에 옅은 주색 알약을 둔다. 옆 막대는 줄 전체가 알약이다. */}
+            <span
+              data-selected-pill={!rail && selected ? "" : undefined}
+              className={cn(
+                "flex shrink-0 items-center justify-center rounded-full",
+                !rail && "h-7 w-11",
+                !rail && selected && "bg-primary-soft",
+              )}
+            >
+              <place.icon aria-hidden="true" className="size-5 shrink-0" />
+            </span>
             {place.label}
             <NavPending />
           </Link>

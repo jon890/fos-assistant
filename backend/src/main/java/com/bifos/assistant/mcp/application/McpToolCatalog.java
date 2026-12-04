@@ -98,7 +98,8 @@ public class McpToolCatalog {
                     Map.of(
                         "agent_code", Map.of("type", "string"),
                         "task", Map.of("type", "string", "minLength", 1, "maxLength", McpToolService.TASK_MAX_CHARS),
-                        "with_user_message", Map.of("type", "boolean")),
+                        "with_user_message", Map.of("type", "boolean"),
+                        "wait", Map.of("type", "boolean", "default", true)),
                     "required",
                     List.of("agent_code", "task"))),
             Map.of(
@@ -225,6 +226,7 @@ public class McpToolCatalog {
         String target = "agent_code 에는 agent_list 나 지시문의 「맡길 수 있는 에이전트」 구역에서 받은 code 를, task 에는 그 에이전트에게 줄 지시를 넣는다. "
             + "구매를 맡길 때 결제 금액처럼 승인 전에 확인할 수 없는 값은 준비를 시작하는 조건으로 붙이지 않는다. "
             + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 주고, 최종 가격 판단과 결제는 사용자가 한다. "
+            + "바로 답해야 하는 동안 맡긴 일을 계속 진행하게 하려면 wait 를 false 로 준다. 실행 번호만 바로 돌아온다. "
             + "사용자가 붙여 넣은 글을 근거나 원문으로 넘길 때는 task 에 옮겨 적거나 요약하지 말고 with_user_message 를 true 로 켠다. "
             + "그러면 이번 사용자 메시지가 원문 그대로 파일로 저장되고 그 경로가 맡은 에이전트에게 간다. 요청자의 비공개 에이전트에게만 쓸 수 있다. ";
         long waitSeconds = delegation.delegateWaitMax().toSeconds();

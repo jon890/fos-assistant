@@ -2,6 +2,12 @@ package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionReadContext;
+import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
+import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
@@ -44,6 +50,7 @@ import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -58,6 +65,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -113,6 +122,10 @@ class ConnectorFinancialProducer {
     private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final OfferApprovals offers;
+    private final ConnectorWorkLogs workLogs;
+    private final ConnectorApprovalBrowser browsers;
+    private final ConnectorFinancialApproval approval;
 
 
     ConnectorPolicyAnswer request(String profileName, String rootSessionId, String sessionId,
@@ -131,6 +144,13 @@ class ConnectorFinancialProducer {
      */
     ConnectorPolicyAnswer request(String key, Supplier<AgentExecution> origin, String profileName, String hermesTool, String toolName,
         String argsJson) {
+        return request(key, origin, profileName, hermesTool, toolName, argsJson, null, null, ignored -> {
+        });
+    }
+
+
+    ConnectorPolicyAnswer request(String key, Supplier<AgentExecution> origin, String profileName, String hermesTool, String toolName,
+        String argsJson, OfferApprovals.Selected offer, CurrentUser user, Consumer<Runnable> onStarted) {
         require(!TransactionSynchronizationManager.isActualTransactionActive(), FinancialPrepareStage.TRANSACTION);
         // 금융 snapshot은 평문으로 저장하지 않는다. 데이터 key가 꺼져 있으면 준비 HTTP 전에 거절한다.
         require(cipher.enabled(), FinancialPrepareStage.CIPHER);
@@ -167,15 +187,28 @@ class ConnectorFinancialProducer {
         var fresh = manifest(before.connector());
         require(Objects.equals(manifest.executionGuardManifestSha256(), fresh.executionGuardManifestSha256()), FinancialPrepareStage.MANIFEST_CHANGED);
         verified(hermes, fresh, before.profile(), before.binding(), before.connection(), before.connectionRevision());
-        String executionArgs = JSON.writeValueAsString(result.get("executionArgs"));
+        String preparedArgs = JSON.writeValueAsString(result.get("executionArgs"));
         String summary = JSON.writeValueAsString(result.get("summary"));
         String scopeJson = JSON.writeValueAsString(scope);
         String operation = contract.operations().get(toolName);
         var snapshot = at(FinancialPrepareStage.SNAPSHOT, () -> {
-            var candidate = ConnectorExecutionSnapshot.validate(argsJson, executionArgs, summary, scopeJson, operation, contract.kind(toolName));
+            var candidate = ConnectorExecutionSnapshot.validate(argsJson, preparedArgs, summary, scopeJson, operation, contract.kind(toolName));
             candidate.validateConsents(contract.consentArgs());
             return candidate;
         });
+        long preparedTotal = snapshot.expectedTotalKrw().orElse(-1);
+        require(preparedTotal < 0 || preparedTotal == result.get("summary").get("expectedTotalKrw").longValue(),
+            FinancialPrepareStage.PREPARE_SHAPE);
+        JsonNode choice = offer == null ? null : JSON.readTree(offer.choice());
+        long selectedTotal = choice == null ? preparedTotal : choice.get("total_krw").longValue();
+        boolean raised = offer != null && preparedTotal > selectedTotal;
+        if (offer != null) {
+            require(preparedTotal >= 0 && before.binding().equals(offer.bindingId())
+                && choice.get("url").equals(result.get("executionArgs").get("url"))
+                && choice.get("options").equals(result.get("executionArgs").get("optionLabels")));
+        }
+        String executionArgs = offer == null || raised ? preparedArgs
+            : JSON.writeValueAsString(((ObjectNode)JSON.readTree(preparedArgs)).put("expectedTotalKrw", selectedTotal));
         var tx = new TransactionTemplate(transactionManager);
         ConnectorAction saved = tx.execute(status -> {
             require(users.findByIdForUpdate(before.user()).isPresent(), FinancialPrepareStage.USER);
@@ -206,6 +239,30 @@ class ConnectorFinancialProducer {
                 JSON.writeValueAsString(contract.scopeFields()), executionArgs, summary, scopeJson, cipher, now, digest);
             require(row.contentKeyId() != null, FinancialPrepareStage.CONTENT_KEY);
             contents.saveAndFlush(row);
+            if (offer != null) {
+                require(Objects.equals(offer.conversationId(), owner.conversationId()) && offers.attach(before.user(), offer, action.id(), now));
+                action.beginExecution(Instant.parse(choice.get("chosen_at").stringValue()));
+                if (raised) {
+                    var detail = new ConnectorErrorDetail("PURCHASE_AMOUNT_CHANGED",
+                        Map.of("final_amount_krw", preparedTotal, "expected_total_krw", selectedTotal), ConnectorRecovery.RECHECK);
+                    bodies.fail(action, ConnectorCheckoutOutcome.AMOUNT_CHANGED, detail.toStored(), now);
+                    action.markDelivered(now);
+                } else {
+                    require(!browsers.held(before.user()));
+                    workLogs.recordApproved(action, ConnectorToolPolicies.find(fresh, toolName), executionArgs);
+                    var context = new ConnectorExecutionReadContext(action.publicId(), action.id(), before.user(), before.agent(),
+                        owner.id(), before.connection(), before.binding(), before.profile(), before.connector(), toolName,
+                        hermesTool, before.server(), row.protocol(), before.connectionRevision(), before.bindingRevision(), before.fields());
+                    var approvedSnapshot = ConnectorExecutionSnapshot.validate(
+                        argsJson, executionArgs, summary, scopeJson, operation, contract.kind(toolName));
+                    onStarted.accept(() -> approval.run(user, action.publicId(), context, fresh, approvedSnapshot, null, true));
+                    feedback.record(FeedbackEntry.of(action.userId(), FeedbackSubjectType.CONNECTOR_ACTION, action.publicId(),
+                        FeedbackEventType.APPROVED, FeedbackActor.USER, action.decidedAt()).conversation(action.conversationId())
+                        .originExecution(owner.id()).version(action.argsSha256()));
+                }
+                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+                return action;
+            }
             if (action.conversationId() != null && checkNotifications.allows(owner, now)) {
                 String title = ConnectorActionView.titleOf(ConnectorToolPolicies.find(manifest, toolName));
                 conversations.publicIdOf(action.conversationId()).ifPresent(id -> notifications.notify(action.userId(),

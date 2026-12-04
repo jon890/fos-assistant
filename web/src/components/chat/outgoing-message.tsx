@@ -14,7 +14,7 @@ export function OutgoingMessageView({ message }: { message: OutgoingMessage }) {
     <li className="flex min-w-0 justify-end animate-message-user">
       <div
         data-testid="user-message"
-        className="max-w-[70%] rounded-xl rounded-br-sm bg-primary-soft px-4 py-2.5"
+        className="max-w-[70%] rounded-xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground"
       >
         <p className="whitespace-pre-wrap break-words text-sm leading-6">
           {message.text}

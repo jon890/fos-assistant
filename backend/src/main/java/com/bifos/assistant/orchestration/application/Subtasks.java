@@ -3,6 +3,9 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.purge.application.port.ConversationSubtaskPurge;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
+import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -19,10 +22,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import com.bifos.assistant.shared.util.ExternalData;
+import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
+import java.util.Comparator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -43,13 +50,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
+    static final String RESULTS_HEADER = "앞 작업이 끝났다. 아래 결과를 받아 위 일을 한다.";
+    /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
+    static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
+
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
+    private final ExecutionOutputs outputs;
     private final AgentExecutionRepository executions;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final UserExecutionLimiter limiter;
     private final LiveProperties<DelegationProperties> properties;
     private final TransactionTemplate transactions;
+    private final SubtaskWaits waits;
     private final Clock clock;
 
 
@@ -158,7 +171,19 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 return false;
             }
             switch (current.status()) {
-                case SUCCEEDED -> subtasks.succeed(subtaskId, current.id(), now);
+                case SUCCEEDED -> {
+                    // 사람 손을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
+                    SubtaskWaitState state = waits.of(subtaskId, current.startedAt());
+                    if (state.blocked()) {
+                        subtasks.pause(subtaskId, subtask.updatedAt(), now);
+                        return false;
+                    }
+                    if (state.resumable()) {
+                        subtasks.requeue(subtaskId, subtask.updatedAt(), now);
+                        return false;
+                    }
+                    subtasks.succeed(subtaskId, current.id(), now);
+                }
                 case FAILED -> {
                     if (ErrorCode.HERMES_BUSY.name().equals(current.errorCode())) {
                         // Hermes 의 동시 실행 상한에 닿은 것은 실패가 아니다. 앞에 다시 줄 선다(설계 DECISION15).
@@ -175,6 +200,63 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             settleWorkLocked(subtask.workId(), now);
             return false;
         }));
+    }
+
+
+    /**
+     * 멈춘 하위 작업의 기다림이 모두 끝났으면 앞에 다시 줄 세운다. 실행 중이거나 이미 다시 줄 선 줄은 바꾸지 않는다. 그 실행의 끝은 실행 끝의 전이가 판정한다.
+     *
+     * @return 다시 줄 세웠다. 부르는 쪽이 차례 정하기를 부른다
+     */
+    boolean resumeIfReady(Long userId, Long subtaskId) {
+        return Boolean.TRUE.equals(locked(userId, now -> {
+            DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
+            if (subtask == null || subtask.status() != SubtaskStatus.PAUSED || waits.of(subtaskId, resumeSince(subtaskId)).blocked()) {
+                return false;
+            }
+            return subtasks.resumePaused(subtaskId, now) == 1;
+        }));
+    }
+
+
+    /** 다시 실행의 기준 실행(하위 작업 자신의 마지막 성공 실행)이 시작한 시각이다. 없으면 null 이다. */
+    Instant resumeSince(Long subtaskId) {
+        AgentExecution last = subtaskExecutions.findLastSucceededOwn(subtaskId);
+        return last == null ? null : last.startedAt();
+    }
+
+
+    /**
+     * 그 일의 줄을 그만둔다. 끝나지 않은 줄만 바꾸고 일의 마무리를 본다. 넘기기와 승인 정리, 실행 멈춤은 부르는 쪽이 잠금 밖에서 한다.
+     *
+     * @param whole 일 전체를 그만둔다. 일의 모든 줄에 그만둔 시각을 적는다
+     * @return 이 호출이 그만둔 줄과, 그 가운데 실행 중이던 줄의 지금 실행 번호
+     */
+    StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole) {
+        return locked(userId, now -> {
+            if (waits.lockForStop(userId, subtaskIds)) {
+                return StoppedSubtasks.APPROVED_RUNNING;
+            }
+            Map<Long, DelegatedSubtask> before = subtasks.findByWorkIdOrderBySeqAsc(workId).stream()
+                .collect(Collectors.toMap(DelegatedSubtask::id, Function.identity()));
+            List<Long> stopped = new ArrayList<>();
+            List<Long> runningExecutions = new ArrayList<>();
+            for (Long id : subtaskIds) {
+                DelegatedSubtask row = before.get(id);
+                if (row == null || subtasks.stopOpen(id, now) == 0) {
+                    continue;
+                }
+                stopped.add(id);
+                if (row.status() == SubtaskStatus.RUNNING && row.currentExecutionId() != null) {
+                    runningExecutions.add(row.currentExecutionId());
+                }
+            }
+            if (whole && !stopped.isEmpty()) {
+                subtasks.markWorkStopped(workId, now);
+            }
+            settleWorkLocked(workId, now);
+            return new StoppedSubtasks(stopped, runningExecutions, false);
+        });
     }
 
 
@@ -244,6 +326,75 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             return SubtaskStatus.SKIPPED;
         }
         return previous.contains(SubtaskStatus.STOPPED) ? SubtaskStatus.STOPPED : null;
+    }
+
+
+    /**
+     * 이번 시도의 입력이다. 하위 작업 자신의 성공한 실행이 있으면 멈췄다 이어 가는 것이라 같은 session 에 끝난 기다림의 글만 보낸다(설계 DECISION4).
+     * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
+     */
+    String inputOf(DelegatedSubtask subtask) {
+        Instant since = resumeSince(subtask.id());
+        if (since == null) {
+            return compose(subtask);
+        }
+        String input = waits.resumeInput(subtask.id(), since);
+        return input.isBlank() ? RESUME_FALLBACK : input;
+    }
+
+
+    /**
+     * 맡은 에이전트에게 보낼 글이다(설계 「앞 결과 넘기기」). 지시 뒤에 앞 하위 작업마다 이름과 결과를 붙인다. 결과는 결과 실행의 답이고, 그 실행이
+     * 끝난 뒤 끝난 그 하위 작업 안의 위임 답이 있으면 함께 넣는다. 다른 에이전트가 외부 글을 읽어 쓴 것이라 {@link ExternalData} 로 감싸고 하나마다
+     * 길이 상한에서 자른다. 저장하지 않고 시작할 때마다 만든다.
+     */
+    String compose(DelegatedSubtask subtask) {
+        String task = texts.task(subtask);
+        List<Long> dependsOn = subtask.dependsOn();
+        if (dependsOn.isEmpty()) {
+            return task;
+        }
+        int maxChars = properties.current().stepInputMaxChars();
+        StringBuilder input = new StringBuilder(task).append("\n\n").append(RESULTS_HEADER);
+        subtasks.findAllById(dependsOn).stream()
+            .sorted(Comparator.comparingInt(DelegatedSubtask::seq))
+            .forEach(previous -> input.append("\n\n## ")
+                .append(texts.name(previous))
+                .append('\n')
+                .append(ExternalData.wrap(clip(resultOf(previous), maxChars))));
+        return input.toString();
+    }
+
+
+    /** 결과 실행의 답과, 그 뒤에 끝난 그 하위 작업 안의 위임 답이다. */
+    private String resultOf(DelegatedSubtask previous) {
+        AgentExecution result = previous.resultExecutionId() == null
+            ? null
+            : executions.findById(previous.resultExecutionId()).orElse(null);
+        if (result == null) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>();
+        parts.add(nonNull(outputs.open(result)));
+        for (AgentExecution inside : subtaskExecutions.findSucceededInside(previous.id())) {
+            if (result.finishedAt() != null && inside.finishedAt() != null && inside.finishedAt().isAfter(result.finishedAt())) {
+                parts.add(nonNull(outputs.open(inside)));
+            }
+        }
+        return String.join("\n\n", parts);
+    }
+
+
+    private static String clip(String text, int maxChars) {
+        if (text.length() <= maxChars) {
+            return text;
+        }
+        return text.substring(0, maxChars) + "\n(앞 작업 결과가 길어 " + maxChars + "자에서 잘랐다)";
+    }
+
+
+    private static String nonNull(String text) {
+        return text == null ? "" : text;
     }
 
 
