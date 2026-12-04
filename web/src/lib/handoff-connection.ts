@@ -150,7 +150,6 @@ export function cardStartsCheck(card: ConnectionCard): boolean {
   return card.available && card.fields.length === 0 && !cardUsesButton(card);
 }
 
-
 /** 단추 연결만 보일 것인가. 관리자가 앱 값을 넣어 단추를 쓸 수 있을 때다(스펙 DECISION45). */
 export function cardUsesButton(card: ConnectionCard): boolean {
   return card.available && card.oauth?.ready === true;
