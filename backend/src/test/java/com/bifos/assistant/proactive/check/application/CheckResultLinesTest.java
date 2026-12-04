@@ -205,6 +205,22 @@ class CheckResultLinesTest {
     }
 
 
+    @Test
+    @DisplayName("플러그인과 사건의 이름이 비면 일반 이름으로 줄을 만든다")
+    void blankNamesUseGeneralName() {
+        EventBatch unnamed = new EventBatch(1L, "notes", null, null, "https://notes.test/{id}", 2, List.of("n1"));
+        Built built = build(
+            new CheckResultMaterial(List.of(), List.of("물음"), List.of(), "자세히"),
+            facts(List.of(new Plugin("drive", null, true, false), new Plugin("shop", " ", false, true)), false, unnamed));
+
+        assertThat(built.lines()).extracting(Line::type, Line::text).containsExactly(
+            tuple("CHECKED", "연결된 서비스 새 항목 2건을 확인했어요"),
+            tuple("CHECKED", "연결된 서비스를 확인했어요"),
+            tuple("QUESTION", "물음"),
+            tuple("SOURCE_FAILURE", "연결된 서비스를 확인하지 못했어요"));
+    }
+
+
     private static Built build(CheckResultMaterial material, CheckResultFacts facts) {
         return CheckResultLines.build(material, facts).orElseThrow();
     }

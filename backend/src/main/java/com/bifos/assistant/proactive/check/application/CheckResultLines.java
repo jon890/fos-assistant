@@ -43,6 +43,8 @@ final class CheckResultLines {
     static final int FAILURE_MAX = 80;
 
     private static final String NO_TITLE = "(제목 없음)";
+    private static final String NO_NAME = "연결된 서비스";
+    private static final String NO_NOUN = "항목";
     private static final String ALL_FAILURES = "확인하지 못한 출처 전체";
 
     static final String PLUGIN = "PLUGIN";
@@ -100,7 +102,7 @@ final class CheckResultLines {
         if (event != null) {
             lines.add(new Line(
                 "CHECKED",
-                event.sourceTitle() + " 새 " + event.noun() + " " + event.newCount() + "건을 확인했어요",
+                nameOf(event.sourceTitle()) + " 새 " + (blank(event.noun()) ? NO_NOUN : event.noun()) + " " + event.newCount() + "건을 확인했어요",
                 plugin(event.connectorId(), event.sourceTitle()),
                 null));
         }
@@ -110,7 +112,7 @@ final class CheckResultLines {
             if (plugin.succeeded() && !eventPlugin && !failed) {
                 lines.add(new Line(
                     "CHECKED",
-                    KoreanParticles.attach(plugin.title(), "을", "를") + " 확인했어요",
+                    KoreanParticles.attach(nameOf(plugin.title()), "을", "를") + " 확인했어요",
                     plugin(plugin.connectorId(), plugin.title()),
                     null));
             }
@@ -191,11 +193,23 @@ final class CheckResultLines {
 
     private static Failure pluginFailure(Plugin plugin, EventBatch event) {
         boolean eventPlugin = event != null && Objects.equals(event.connectorId(), plugin.connectorId());
+        String name = nameOf(plugin.title());
         String text = eventPlugin
-            ? plugin.title() + (KoreanParticles.endsWithHangul(plugin.title()) ? "" : " ") + "의 일부를 확인하지 못했어요"
-            : KoreanParticles.attach(plugin.title(), "을", "를") + " 확인하지 못했어요";
+            ? name + (KoreanParticles.endsWithHangul(name) ? "" : " ") + "의 일부를 확인하지 못했어요"
+            : KoreanParticles.attach(name, "을", "를") + " 확인하지 못했어요";
         return new Failure(plugin.connectorId(),
             new Line("SOURCE_FAILURE", text, plugin(plugin.connectorId(), plugin.title()), new Link("CONNECTIONS", null, null)));
+    }
+
+
+    /** 플러그인 이름이다. 카탈로그에 이름이 없으면 작업 과정과 같은 일반 이름을 쓴다. */
+    private static String nameOf(String title) {
+        return blank(title) ? NO_NAME : title.strip();
+    }
+
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
     }
 
 
