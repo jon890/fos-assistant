@@ -1,6 +1,8 @@
 package com.bifos.assistant.context.application;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
@@ -20,15 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class InstructionRows {
 
-    /** 줄 하나다. 칸의 뜻은 클래스 설명과 설계 「저장」 이 갖는다. */
-    @JsonPropertyOrder({"version", "revision", "body", "baseDefault", "versions"})
-    record Row(Integer version, Long revision, String body, String baseDefault, List<Version> versions) {
-
-        String encode() {
-            return JSON.writeValueAsString(this);
-        }
-    }
-
+    /** 배포로 고친 글이 새 기본값과 같아져 기본값 상태로 바꾼 버전의 까닭이다. */
+    static final String DEFAULT_CAUGHT_UP = "DEFAULT_CAUGHT_UP";
 
     /** 지금 쓰는 JSON 의 버전이다. 모양을 바꾸면 올리고 옛 버전을 읽는 길을 함께 둔다. */
     static final int VERSION = 1;
@@ -38,6 +33,53 @@ final class InstructionRows {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+
+    /** 줄 하나다. 칸의 뜻은 클래스 설명과 설계 「저장」 이 갖는다. */
+    @JsonPropertyOrder({"version", "revision", "body", "baseDefault", "versions"})
+    record Row(Integer version, Long revision, String body, String baseDefault, List<Version> versions) {
+
+        /** 줄이 없는 절이다. 쓰기 번호는 0 이고 기본값을 따른다. */
+        static Row empty() {
+            return new Row(VERSION, 0L, null, null, List.of());
+        }
+
+
+        String encode() {
+            return JSON.writeValueAsString(this);
+        }
+
+
+        /** 고친 글이 있는가. 없으면 기본값을 따른다. */
+        boolean modified() {
+            return body != null;
+        }
+
+
+        Optional<Version> findVersion(long wanted) {
+            return versions.stream().filter(v -> v.revision() == wanted).findFirst();
+        }
+
+
+        /**
+         * 새 버전을 맨 앞에 더한다. 쓰기 번호를 하나 올리고 {@link #MAX_VERSIONS} 개를 넘는 가장 오래된 버전을 뺀다.
+         *
+         * @param newBody 새 지금 글. null 이면 기본값 표시 버전이고 {@code baseDefault} 도 null 이 된다
+         * @param currentDefault 지금 기본값 본문. 본문 버전의 {@code baseDefault} 가 된다
+         */
+        Row withVersion(String newBody, String currentDefault, Long savedBy, Instant savedAt, Long restoredFrom, String reason) {
+            long next = revision + 1;
+            List<Version> kept = new ArrayList<>(MAX_VERSIONS);
+            kept.add(new Version(next, newBody, savedBy, savedAt.toString(), restoredFrom, reason));
+            versions.stream().limit(MAX_VERSIONS - 1L).forEach(kept::add);
+            return new Row(VERSION, next, newBody, newBody == null ? null : currentDefault, List.copyOf(kept));
+        }
+
+
+        /** 글과 이력, 쓰기 번호는 두고 기준 기본값만 옮긴다(「고친 글 유지」). */
+        Row keptAt(String currentDefault) {
+            return new Row(version, revision, body, currentDefault, versions);
+        }
+    }
 
     /**
      * 버전 하나다. {@code body} 가 null 이면 기본값으로 되돌린 버전이다. {@code savedAt} 은 ISO-8601 시각이다. {@code reason} 은 사람이 아닌

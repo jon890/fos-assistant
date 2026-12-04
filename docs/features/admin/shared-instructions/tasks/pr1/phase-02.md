@@ -89,7 +89,6 @@ cd backend && ./gradlew checkstyleMain checkstyleTest
 | `backend/src/main/java/com/bifos/assistant/context/application/dto/InstructionSectionKey.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/context/application/SharedInstructionEditor.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/context/application/InstructionRows.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/context/application/InstructionSections.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/admin/instruction/presentation/SharedInstructionAdminController.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/admin/instruction/presentation/SharedInstructionAdminDtos.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/admin/instruction/SharedInstructionAdminTest.java` | 신규 |
