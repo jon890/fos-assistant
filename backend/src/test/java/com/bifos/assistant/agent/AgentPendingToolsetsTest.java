@@ -311,7 +311,7 @@ class AgentPendingToolsetsTest {
         jdbc.update("UPDATE agent SET deleted_at = ? WHERE id = ?", Timestamp.from(Instant.parse("2026-12-01T00:00:00Z")),
             deleted.id());
         jdbc.update("UPDATE agent SET pending_default_toolsets = 'image_gen,web' WHERE id = ?", agent.id());
-        String sql = new ClassPathResource("db/migration/V20261201234845__agent_pending_open_toolsets_backfill.sql")
+        String sql = new ClassPathResource("db/migration/V20261201234853__agent_pending_open_toolsets_backfill.sql")
             .getContentAsString(StandardCharsets.UTF_8)
             .lines()
             .filter(line -> !line.startsWith("--"))
