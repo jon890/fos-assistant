@@ -27,6 +27,7 @@ import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.CreateAgentRe
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.UpdateAgentRequest;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentSandboxRelocation;
+import com.bifos.assistant.agent.application.port.AgentRunningExecutions;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.port.AgentConnectorDetacher;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
@@ -103,7 +104,7 @@ class AgentApiBaseUrlUpdateTest {
         mock(AgentConnectorBindings.class),
         mock(AgentConnectorDetacher.class),
         defaultToolsets,
-        new AgentSandboxRelocation(defaultToolsets, runGate),
+        new AgentSandboxRelocation(defaultToolsets, runGate, mock(AgentRunningExecutions.class)),
         mock(TransactionTemplate.class),
         Clock.systemUTC(), mock(AgentProfileChanges.class));
 

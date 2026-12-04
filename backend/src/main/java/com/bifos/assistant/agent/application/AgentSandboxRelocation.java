@@ -1,5 +1,6 @@
 package com.bifos.assistant.agent.application;
 
+import com.bifos.assistant.agent.application.port.AgentRunningExecutions;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.application.port.HermesProfileRunGate;
 import com.bifos.assistant.shared.error.ApiException;
@@ -22,6 +23,7 @@ public class AgentSandboxRelocation {
 
     private final AgentDefaultToolsets defaultToolsets;
     private final HermesProfileRunGate runGate;
+    private final AgentRunningExecutions runningExecutions;
 
 
     /**
@@ -82,6 +84,11 @@ public class AgentSandboxRelocation {
                 }
             }
         });
+        // 새 실행을 막은 뒤에 본다. 에이전트 공간에서 나가는데 끝나지 않은 실행이 있으면 그룹 사용자가 시작한 실행일 수 있어, 그 실행이
+        // 주인 공간을 이어받지 않게 거절한다. Hermes 는 아직 바뀌지 않아 되돌릴 것이 없다.
+        if (leavesAgentSpace(agent, previousSandboxOwner) && runningExecutions.anyRunning(agentId)) {
+            throw new ApiException(ErrorCode.AGENT_BUSY, "retry after the agent finishes running");
+        }
         writeAttempted.set(true);
         if (!defaultToolsets.writeSandbox(profile, desired, agent.sandboxOwner())) {
             // 정책 밖 거절이라 Hermes 는 바뀌지 않았다. 되돌릴 것이 없다.
@@ -89,6 +96,13 @@ public class AgentSandboxRelocation {
             throw new ApiException(
                 ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "the sandbox could not be moved to the new owner");
         }
+    }
+
+
+    /** 에이전트 전용 공간({@code a<에이전트 번호>})에서 다른 공간으로 옮기는가. 그룹 공개를 비공개로 되돌릴 때다. */
+    private static boolean leavesAgentSpace(Agent agent, String previousSandboxOwner) {
+        String agentSpace = Agent.sandboxOwner(agent.id(), null, agent.visibility());
+        return agentSpace.equals(previousSandboxOwner) && !agentSpace.equals(agent.sandboxOwner());
     }
 
 
