@@ -3,11 +3,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  ROOM_RESULT_HEAD,
   ROOM_SUMMARY_TITLE,
   ROOM_TRANSFER_HEAD,
   SCHEDULED_SILENT,
   isRoomInterjection,
   quietScheduledLine,
+  roomResultOf,
+  roomResultText,
   roomSummaryOf,
   roomTransferOf,
   scheduledStartOf,
@@ -21,6 +24,11 @@ const ROOM_LINES = join(
   import.meta.dirname,
   "../../backend/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomLines.java",
 );
+const ROOM_RESULTS = join(
+  import.meta.dirname,
+  "../../backend/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomResults.java",
+);
+const FIXTURES = join(import.meta.dirname, "fixtures");
 const TASK_RUN_STARTER = join(
   import.meta.dirname,
   "../../backend/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java",
@@ -65,4 +73,23 @@ test("옮긴 줄이면 첫 줄과 답 전문을 나누고, 알림 줄이나 옮�
   assert.equal(isRoomInterjection({ role: "SYSTEM", content: "예약 작업 「뉴스」 을 시작했어요" }), false);
   assert.equal(isRoomInterjection({ role: "ASSISTANT", content }), false);
   assert.equal(quietScheduledLine("뉴스"), "예약 작업 「뉴스」 · 알릴 것이 없어 조용히 끝났어요");
+});
+
+
+test("결과 메시지의 머리와 읽지 못한 글은 backend 와 같고, 같은 표본의 읽을 수 있는 글도 같다", async () => {
+  const lines = await readFile(ROOM_LINES, "utf8");
+  assert.equal(/RESULT_HEAD = "([^"]+)";/.exec(lines)?.[1], ROOM_RESULT_HEAD);
+  const results = await readFile(ROOM_RESULTS, "utf8");
+  assert.equal(/UNREADABLE = "([^"]+)";/.exec(results)?.[1], "결과를 보이지 못했어요");
+  const json = (await readFile(join(FIXTURES, "room-result.json"), "utf8")).trim();
+  const expected = (await readFile(join(FIXTURES, "room-result.txt"), "utf8")).trimEnd();
+  assert.equal(roomResultText(`${ROOM_RESULT_HEAD}${json}`), expected);
+});
+
+test("읽지 못한 JSON 과 모르는 버전은 결과를 보이지 못했다는 글이고, 결과 메시지는 끼어든 줄이다", () => {
+  assert.deepEqual(roomResultOf(`${ROOM_RESULT_HEAD}{깨진`), { unreadable: true });
+  assert.deepEqual(roomResultOf(`${ROOM_RESULT_HEAD}{"v":2,"lines":[]}`), { unreadable: true });
+  assert.equal(roomResultText(`${ROOM_RESULT_HEAD}{"v":2}`), "결과를 보이지 못했어요");
+  assert.equal(roomResultOf("살펴봤지만 새로 알릴 것이 없어요"), null);
+  assert.equal(isRoomInterjection({ role: "SYSTEM", content: `${ROOM_RESULT_HEAD}{"v":1}` }), true);
 });

@@ -3,9 +3,9 @@ package com.bifos.assistant.chat.turn.presentation;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ReplyImageView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ReplyView;
 import java.util.ArrayList;
@@ -53,7 +53,12 @@ final class ReplyViews {
         if (original == null) {
             return new ReplyView(reply.messageId(), null, "", false, List.of());
         }
-        String text = original.role() == MessageRole.ASSISTANT ? MediaPathMask.strip(original.content()) : original.content();
+        // 결과 메시지는 JSON 대신 사람이 읽는 글로 앞부분을 만든다. 화면의 replyTargetOf 와 같다
+        String text = switch (original.role()) {
+            case ASSISTANT -> MediaPathMask.strip(original.content());
+            case SYSTEM -> MediaPathMask.strip(RoomResults.readable(original.content()));
+            default -> original.content();
+        };
         List<ReplyImageView> photos = reply.artifactId() != null
             ? List.of()
             : attached.getOrDefault(original.id(), List.of()).stream()
