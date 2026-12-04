@@ -23,7 +23,22 @@ const TICK_MS = 1_000;
 /** 끝난 안내를 보인 뒤 카드를 닫기까지의 틈이다. */
 const DONE_DELAY_MS = 1_500;
 
+/** 처음 상태 읽기가 겹침(409)이나 일시 실패로 끝났을 때 다시 읽는 간격과 최대 횟수다. */
+const INITIAL_RETRY_MS = 1_500;
+const INITIAL_RETRY_MAX = 5;
+
 export type LoginValues = Partial<Record<LoginField, string>>;
+
+/**
+ * 카드가 다시 그려져도 이어받을 상태다. 넘기기 번호마다 위쪽이 들고, 제출 요청이 도는 중에 카드가 지워졌다 새로 그려져도
+ * 마지막 상태와 제출 응답을 이어받는다.
+ */
+export type LoginShare = { state: LoginCardState | null; sending: boolean };
+export const EMPTY_SHARE: LoginShare = { state: null, sending: false };
+export type LoginShared = {
+  value: LoginShare;
+  patch: (patch: Partial<LoginShare>) => void;
+};
 
 /**
  * 로그인 카드의 상태를 읽고 값을 제출한다. 처음 그릴 때 한 번 읽고, 휴대폰 승인을 기다리는 동안 2초마다 다시 읽는다. 끝이면 안내를 보인 뒤
@@ -38,10 +53,13 @@ export function useLoginCard(
   onFinished: () => void,
   onScreen: () => void,
   expanded: boolean,
+  shared?: LoginShared,
 ) {
-  const [state, setState] = useState<LoginCardState | null>(null);
+  const { state, sending, setState, setSending, sharedSending } =
+    useLoginShare(shared);
   const [values, setValues] = useState<LoginValues>({});
-  const [sending, setSending] = useState(false);
+  const [loadFailure, setLoadFailure] = useState<string | null>(null);
+  const [loadTry, setLoadTry] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const [screenTab, setScreenTab] = useState<string | null>(null);
   const clock = useApprovalClock(state);
@@ -81,21 +99,21 @@ export function useLoginCard(
     (next: LoginCardState, submitted: boolean) => {
       setState(next);
       updateClock(next, submitted);
-      // 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다
-      if (
-        next.step === "DONE" &&
-        next.notice !== "reenter" &&
-        !finished.current
-      ) {
-        finished.current = true;
-        finishTimer.current = window.setTimeout(
-          () => latest.current.onFinished(),
-          DONE_DELAY_MS,
-        );
-      }
     },
-    [updateClock],
+    [setState, updateClock],
   );
+
+  // 끝났으면 안내를 보인 뒤 닫는다. 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다.
+  // 카드가 새로 그려져 위쪽에서 끝난 상태를 이어받아도 닫는다
+  const doneState = state?.step === "DONE" && state.notice !== "reenter";
+  useEffect(() => {
+    if (!doneState || finished.current) return;
+    finished.current = true;
+    finishTimer.current = window.setTimeout(
+      () => latest.current.onFinished(),
+      DONE_DELAY_MS,
+    );
+  }, [doneState]);
 
   // 카드가 사라지면 끝난 안내 뒤의 닫기를 보내지 않는다
   useEffect(
@@ -106,17 +124,38 @@ export function useLoginCard(
     [],
   );
 
+  // 처음 읽기가 겹침(`BROWSER_LOGIN_BUSY`)이나 일시 실패면 잠시 뒤 다시 읽고, 몇 번 실패하면 오류와 「다시 읽기」 를 보인다
   useEffect(() => {
     let alive = true;
+    let timer: number | null = null;
     const started = generation.current;
-    void callLoginCard(conversationId, handoffId).then((result) => {
-      if (alive && result.ok && started === generation.current)
-        accept(result.state, false);
-    });
+    const read = (attempt: number) => {
+      void callLoginCard(conversationId, handoffId).then((result) => {
+        if (!alive) return;
+        if (result.ok) {
+          setLoadFailure(null);
+          // 제출 요청이 도는 중이면 그 응답이 더 새 것이라 이 읽기의 결과로 덮지 않는다
+          if (started === generation.current && !sharedSending.current)
+            accept(result.state, false);
+          return;
+        }
+        if (attempt + 1 < INITIAL_RETRY_MAX) {
+          timer = window.setTimeout(() => read(attempt + 1), INITIAL_RETRY_MS);
+          return;
+        }
+        setLoadFailure(result.message);
+      });
+    };
+    read(0);
     return () => {
       alive = false;
+      if (timer !== null) window.clearTimeout(timer);
     };
-  }, [accept, conversationId, handoffId]);
+  }, [accept, conversationId, handoffId, loadTry]);
+  const reload = useCallback(() => {
+    setLoadFailure(null);
+    setLoadTry((count) => count + 1);
+  }, []);
 
   const settled = state?.step === "SETTLED";
   useStatePolling(
@@ -191,6 +230,8 @@ export function useLoginCard(
     setValues,
     sending,
     failure,
+    loadFailure: state === null ? loadFailure : null,
+    reload,
     ready,
     settled,
     approval: clock.approval,
@@ -202,6 +243,31 @@ export function useLoginCard(
     finishScreen,
     reenter: state?.notice === "reenter",
   };
+}
+
+/**
+ * 카드 상태와 보내는 중 표시를 위쪽이 준 저장소(`shared`)에 두고, 없으면 이 카드 안에 둔다. 카드가 지워진 뒤에 늦게 오는 응답도 위쪽에 남기려고
+ * 마지막 `patch` 를 ref 로 부른다.
+ */
+function useLoginShare(shared?: LoginShared) {
+  const [local, setLocal] = useState<LoginShare>(EMPTY_SHARE);
+  const { state, sending } = shared?.value ?? local;
+  const patchRef = useRef<(patch: Partial<LoginShare>) => void>(() => {});
+  const sharedSending = useRef(sending);
+  useLayoutEffect(() => {
+    patchRef.current =
+      shared?.patch ?? ((patch) => setLocal((c) => ({ ...c, ...patch })));
+    sharedSending.current = sending;
+  });
+  const setState = useCallback(
+    (next: LoginCardState) => patchRef.current({ state: next }),
+    [],
+  );
+  const setSending = useCallback(
+    (next: boolean) => patchRef.current({ sending: next }),
+    [],
+  );
+  return { state, sending, setState, setSending, sharedSending };
 }
 
 /**
