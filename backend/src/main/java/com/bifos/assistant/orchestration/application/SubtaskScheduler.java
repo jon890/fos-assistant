@@ -108,11 +108,16 @@ public class SubtaskScheduler {
 
     /** 그 사용자의 차례 대기 줄을 4자리가 찰 때까지 시작한다. */
     public void schedule(Long userId) {
-        List<Long> picked;
+        List<Long> picked = new ArrayList<>();
         try {
-            picked = limiter.underUserLock(userId, () -> pick(userId));
+            limiter.underUserLock(userId, () -> pick(userId, picked));
         } catch (RuntimeException ex) {
             log.warn("하위 작업 차례를 정하지 못했다 userId={}", userId, ex);
+            // 이미 고른 줄은 서버 전체 자리를 얻었지만 돌려줄 실행 스레드가 없다. 자리를 돌려주고 줄을 차례 대기로 되돌린다.
+            picked.forEach(subtaskId -> {
+                delegations.runs().release();
+                store.unstart(userId, subtaskId);
+            });
             return;
         }
         picked.forEach(subtaskId -> launch(userId, subtaskId));
@@ -156,8 +161,8 @@ public class SubtaskScheduler {
     }
 
 
-    /** 사용자 잠금 안에서 부른다. 시작할 줄을 {@code RUNNING} 으로 바꾸고 서버 전체 자리를 얻은 번호를 돌려준다. */
-    private List<Long> pick(Long userId) {
+    /** 사용자 잠금 안에서 부른다. 시작할 줄을 {@code RUNNING} 으로 바꾸고 서버 전체 자리를 얻은 번호를 {@code picked} 에 더한다. */
+    private Void pick(Long userId, List<Long> picked) {
         List<DelegatedSubtask> waiting = subtasks.findByUserIdAndStatus(userId, SubtaskStatus.WAITING);
         // 앞 줄이 실패하거나 그만둬 시작할 수 없게 된 줄을 놓쳤으면 먼저 정리한다.
         waiting.stream().map(DelegatedSubtask::workId).distinct().forEach(workId -> store.settleWork(userId, workId));
@@ -170,7 +175,6 @@ public class SubtaskScheduler {
             .collect(Collectors.toMap(DelegatedSubtask::id, DelegatedSubtask::status));
         int maxActive = properties.current().maxActive();
         long used = store.used(userId);
-        List<Long> picked = new ArrayList<>();
         for (DelegatedSubtask row : waiting) {
             if (used >= store.max()) {
                 break;
@@ -188,7 +192,7 @@ public class SubtaskScheduler {
             picked.add(row.id());
             used++;
         }
-        return picked;
+        return null;
     }
 
 
