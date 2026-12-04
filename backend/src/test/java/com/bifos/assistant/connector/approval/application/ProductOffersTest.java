@@ -344,6 +344,71 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("같은 대화에 새 카드가 생기면 수명 안의 앞 카드만 접고 그 카드는 고르거나 취소할 수 없다")
+    void foldsEarlierOpenCardInTheSameConversation() {
+        String firstCall = UUID.randomUUID().toString();
+        showCard(firstCall);
+        UUID first = onlyCard().offerId();
+        showCard(UUID.randomUUID().toString());
+        UUID second = offers.list(user, conversationId()).get(1).offerId();
+        showCard(UUID.randomUUID().toString());
+        showCard(firstCall);
+
+        var cards = offers.list(user, conversationId());
+        assertThat(cards).extracting(OfferView::offerId).containsExactly(first, second, cards.get(2).offerId());
+        assertThat(cards).extracting(OfferView::status).containsExactly("FOLDED", "FOLDED", "OPEN");
+        assertThat(storedStatus(first)).isEqualTo("FOLDED");
+        assertThat(storedStatus(second)).isEqualTo("FOLDED");
+        assertThatThrownBy(() -> offers.choose(user, first, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        assertThatThrownBy(() -> offers.cancel(user, first))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        assertThat(storedStatus(first)).isEqualTo("FOLDED");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
+            user.id())).isZero();
+    }
+
+
+    @Test
+    @DisplayName("이미 고른 카드와 승인 줄, 취소한 카드, 수명이 지난 카드, 다른 대화의 카드는 접지 않는다")
+    void leavesChosenCancelledExpiredAndOtherConversations() throws InterruptedException {
+        UUID other = UUID.randomUUID();
+        jdbc.update("""
+            insert into product_offer (public_id, user_id, conversation_id, origin_execution_id, connector_id, binding_id,
+                dedupe_key, snapshot, snapshot_key_id, status, expires_at, created_at)
+            values (?, ?, ?, 1, 'other', 1, ?, '', 1, 'OPEN', ?, ?)
+            """, uuidBytes(other), user.id(), conversationId() + 1, "other-" + other, Timestamp.from(now.plus(Duration.ofMinutes(30))),
+            Timestamp.from(now));
+        showCard(UUID.randomUUID().toString());
+        UUID chosen = onlyCard().offerId();
+        offers.choose(user, chosen, new OfferChoice(0, Map.of("색상", "빨강"), 2));
+        background.awaitIdle(Duration.ofSeconds(10));
+        var chosenRow = jdbc.queryForMap("select status, choice, action_id from product_offer where public_id = ?", uuidBytes(chosen));
+        Long actions = jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id());
+
+        showCard(UUID.randomUUID().toString());
+
+        assertThat(jdbc.queryForMap("select status, choice, action_id from product_offer where public_id = ?", uuidBytes(chosen)))
+            .isEqualTo(chosenRow);
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isEqualTo(actions);
+        UUID cancelled = offers.list(user, conversationId()).get(1).offerId();
+        assertThat(offers.cancel(user, cancelled).status()).isEqualTo("CANCELLED");
+        showCard(UUID.randomUUID().toString());
+        assertThat(storedStatus(cancelled)).isEqualTo("CANCELLED");
+        UUID expired = offers.list(user, conversationId()).get(2).offerId();
+        clock.set(now.plus(Duration.ofMinutes(30)));
+        showCard(UUID.randomUUID().toString());
+
+        assertThat(storedStatus(other)).isEqualTo("OPEN");
+        assertThat(storedStatus(expired)).isEqualTo("OPEN");
+        assertThat(offers.list(user, conversationId()).stream().filter(card -> card.offerId().equals(expired)).findFirst().orElseThrow().status())
+            .isEqualTo("EXPIRED");
+        assertThat(offers.list(user, conversationId()).getLast().status()).isEqualTo("OPEN");
+    }
+
+
+    @Test
     @DisplayName("다른 사람의 카드는 없는 카드와 같다")
     void hidesOthersCards() {
         showCard(UUID.randomUUID().toString());
@@ -372,6 +437,11 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
     private Long conversationId() {
         return jdbc.queryForObject("select conversation_id from agent_execution where hermes_session_id = ?", Long.class, session);
+    }
+
+
+    private String storedStatus(UUID id) {
+        return jdbc.queryForObject("select status from product_offer where public_id = ?", String.class, uuidBytes(id));
     }
 
 

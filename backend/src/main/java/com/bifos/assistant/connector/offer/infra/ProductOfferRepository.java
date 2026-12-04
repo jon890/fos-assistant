@@ -29,6 +29,22 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     List<ProductOffer> findByConversationIdAndUserIdOrderByIdAsc(Long conversationId, Long userId);
 
 
+    /**
+     * 그 대화의 열린 카드를 번호 순으로 잠근다. 새 카드를 넣기 전에 앞 카드를 접을 때 쓴다. 고르기가 카드 줄을 먼저 잠그므로 대화 줄보다 먼저
+     * 잠근다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select o from ProductOffer o
+             where o.conversationId = :conversationId
+               and o.userId = :userId
+               and o.status = :status
+             order by o.id
+            """)
+    List<ProductOffer> lockOpenOfConversation(
+        @Param("conversationId") Long conversationId, @Param("userId") Long userId, @Param("status") OfferStatus status);
+
+
     /** 카드 상태를 바꾸기 전에 잠그고 읽는다. 같은 카드의 고르기와 취소가 차례로 처리된다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from ProductOffer o where o.publicId = :publicId and o.userId = :userId")

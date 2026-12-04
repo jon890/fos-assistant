@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.approval.application.port.ProductOfferIntake;
@@ -10,6 +11,7 @@ import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
@@ -19,6 +21,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,7 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 모델의 상품 고르기 카드 도구 호출을 카드 줄로 바꾼다(docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
  *
  * <p>대시보드 준비 경로로 그 도구를 한 번 부르고 결과의 모양을 본 뒤 봉인해 남긴다. 판매처 정보는 플러그인 결과만 쓰고 지어내지 않는다.
- * 사람이 없는 실행은 판정이 이 길로 보내지 않고, 살펴보기 트리는 여기서 막는다. 같은 호출의 다시 오기는 같은 카드로 답한다.
+ * 사람이 없는 실행은 판정이 이 길로 보내지 않고, 살펴보기 트리는 여기서 막는다. 같은 호출의 다시 오기는 같은 카드로 답한다. 같은 대화의 수명 안
+ * 열린 카드는 이 저장과 같은 트랜잭션에서 접는다.
  */
 @Slf4j
 @Component
@@ -60,6 +64,7 @@ class ProductOfferIntakeService implements ProductOfferIntake {
         "연결이 준비되지 않아 상품 고르기 카드를 만들지 못했다. 사용자에게 외부 서비스 연결 화면에서 그 서비스의 연결 확인을 눌러 달라고 안내한다.");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
+    private final ConversationRepository conversations;
     private final HermesConnectorClient hermes;
     private final TextCipher cipher;
     private final ProactiveCheckGuard checks;
@@ -124,14 +129,22 @@ class ProductOfferIntakeService implements ProductOfferIntake {
             return OFFER_UNAVAILABLE_MESSAGE.text();
         }
         String snapshot = JSON.writeValueAsString(prepared.result());
+        Long conversationId = origin.conversationId();
         var tx = new TransactionTemplate(transactionManager);
         try {
             tx.executeWithoutResult(status -> {
+                // 고르기는 카드 줄 다음 대화 줄을 잠근다. 여기서도 그 순서로 잠그고, 대화 줄을 잠근 뒤에 열린 카드를 다시 읽는다.
+                offers.lockOpenOfConversation(conversationId, origin.userId(), OfferStatus.OPEN);
+                conversations.findByIdForMessageWrite(conversationId);
                 if (offers.findByDedupeKey(key).isPresent()) {
                     return;
                 }
-                var offer = offers.saveAndFlush(ProductOffer.open(origin.userId(), origin.conversationId(), origin.id(),
-                    connection.connectorId(), binding.id(), key, clock.instant().plus(OFFER_LIFE)));
+                Instant now = clock.instant();
+                for (var previous : offers.lockOpenOfConversation(conversationId, origin.userId(), OfferStatus.OPEN)) {
+                    previous.foldIfOpen(now);
+                }
+                var offer = offers.saveAndFlush(ProductOffer.open(origin.userId(), conversationId, origin.id(),
+                    connection.connectorId(), binding.id(), key, now.plus(OFFER_LIFE)));
                 var sealed = cipher.seal(offer.userId(), ProductOffers.aad(offer), snapshot)
                     .filter(found -> found.keyId() != null && found.content() != null)
                     .orElseThrow(() -> new IllegalStateException("product offer encryption unavailable"));

@@ -255,6 +255,26 @@ test("취소하면 판매처 단추가 꺼지고 취소했다고 보인다", asy
     await expect(button).toBeDisabled();
 });
 
+for (const width of [1280, 360]) {
+  test(`폭 ${width}px 에서 접힌 카드는 판매처 단추를 끄고 새 카드에서 고르라고 안내한다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openWith(page, offer({ status: "FOLDED" }));
+    const card = page.getByTestId("product-offer-card");
+    await expect(card).toContainText("새 카드에서 골라 주세요.");
+    await expect(card.getByTestId("product-offer-cancel")).toHaveCount(0);
+    await expect(card.getByLabel("맛")).toHaveCount(0);
+    const choose = card.getByTestId("product-offer-choose");
+    await expect(choose).toHaveCount(2);
+    for (const button of await choose.all()) await expect(button).toBeDisabled();
+    const overflow = await card.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    );
+    expect(overflow).toBe(false);
+  });
+}
+
 test("서버 시각으로 수명이 지난 카드는 단추를 끄고 다시 찾아 달라고 안내하며 읽지 못한 사진은 자리를 비운다", async ({
   page,
 }) => {
