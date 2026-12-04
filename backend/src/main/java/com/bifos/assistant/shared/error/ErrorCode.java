@@ -50,7 +50,7 @@ public enum ErrorCode {
     /** 화면이 읽은 판이 지금 판이 아니다. 그 사이에 다른 수정이 있었다(ADR-057). */
     MEMORY_REVISION_CONFLICT(HttpStatus.CONFLICT),
     AGENT_DISABLED(HttpStatus.CONFLICT),
-    /** 다른 요청이 같은 에이전트 설정을 바꾸고 있어 잠금 대기 시간이 지났다. */
+    /** 다른 요청이 같은 에이전트 설정을 바꾸고 있어 잠금 대기 시간이 지났다. 주인을 바꾸는 동안 시작하려는 그 에이전트의 실행도 이것으로 거절한다. */
     AGENT_BUSY(HttpStatus.CONFLICT),
     /** 기본 비서는 지울 수 없다(docs/features/agent/agent-team/spec.md 의 DECISION24). */
     PRIMARY_AGENT_PROTECTED(HttpStatus.CONFLICT),
@@ -67,11 +67,6 @@ public enum ErrorCode {
     AGENT_HAS_CONNECTIONS(HttpStatus.CONFLICT),
     /** 셸이나 파일 도구를 켜려 했지만 Hermes 쪽 사용자별 격리 실행 공간이 준비되지 않았다(ADR-086). 도구 목록은 바뀌지 않았다. */
     AGENT_SANDBOX_UNAVAILABLE(HttpStatus.CONFLICT),
-    /**
-     * 셸이나 파일 등급의 도구가 켜진 에이전트의 주인을 바꾸려 했다(ADR-086). 그 profile 의 실행 공간은 옛 주인의 디렉터리를
-     * 가리키고 컨테이너도 재사용되므로, 도구를 먼저 끈 뒤에만 주인을 바꾼다.
-     */
-    AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF(HttpStatus.CONFLICT),
     /**
      * 셸이나 파일 등급의 도구를 켜거나 켠 채 두려 했지만 그 에이전트에 올린 스킬 가운데 환경 값이나 자격 증명 파일을 요청하는
      * 것이 있다(ADR-086). Hermes 가 그 값을 실행 공간에 넣으므로 그 스킬을 먼저 고치거나 지워야 한다. 도구 목록은 바뀌지
@@ -429,6 +424,10 @@ public enum ErrorCode {
     QUALITY_EVAL_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 평가를 시작하며 고른 묶음 가운데 묶음 파일에 없는 것이 있다. */
     QUALITY_EVAL_BUNDLE_UNKNOWN(HttpStatus.BAD_REQUEST),
+    /** 시작하며 고른 시나리오가 정의 파일에 없다. */
+    QUALITY_SCENARIO_UNKNOWN(HttpStatus.BAD_REQUEST),
+    /** 그 시나리오 실행이 없거나 다른 그룹의 것이다. */
+    QUALITY_SCENARIO_RUN_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 다른 그룹의 평가나 시나리오, 또는 비우기를 마치지 못한 지난 실행이 설치 전체의 실행 슬롯을 쥐었다. 끝난 뒤 다시 시작한다. */
     QUALITY_RUN_BUSY(HttpStatus.CONFLICT),
     /** 공통 지침 절의 본문이 비었거나 공백뿐이다(스펙 shared-instructions REQ3). */

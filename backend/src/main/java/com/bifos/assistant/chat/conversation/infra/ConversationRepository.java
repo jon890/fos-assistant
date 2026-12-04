@@ -156,6 +156,24 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
 
     /**
+     * 그 session 이나 루트가 Control Plane 대화의 것인가. 보는 범위는 {@link #existsSessionWithPurpose} 와 같고 목적을 가리지 않는다. 도구 판정이
+     * 실행을 풀지 못한 셸 호출을 막을지 정한다(ADR-20261203 / work-log).
+     */
+    @Query("""
+            select case when count(c) > 0 then true else false end
+              from Conversation c
+             where c.hermesSessionId in (:sessionId, :rootSessionId)
+                or c.hermesRootSessionId in (:sessionId, :rootSessionId)
+                or c.id in (select e.conversationId from AgentExecution e
+                             where e.profileName = :profile and e.hermesSessionId in (:sessionId, :rootSessionId))
+            """)
+    boolean existsSession(
+        @Param("profile") String profile,
+        @Param("sessionId") String sessionId,
+        @Param("rootSessionId") String rootSessionId);
+
+
+    /**
      * 그 session 이나 루트가 점검 종류 대화(옛 점검 대화와 점검 자리)의 것인가. 대화의 지금 session 과 루트, 그 profile 의 실행 줄이 적은 session 을 함께 본다. 점검
      * 대화의 session 을 새로 연 뒤에도 옛 session 은 실행 줄에 남아서다. 도구 판정이 도는 실행 없는 호출을 막을지 정한다
      * (ADR-20261105 / event-watch).

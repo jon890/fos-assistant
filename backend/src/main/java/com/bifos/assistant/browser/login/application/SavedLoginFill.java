@@ -5,11 +5,13 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +25,8 @@ import org.springframework.stereotype.Service;
  * 저장한 아이디와 비밀번호를 Control Plane 이 연 로그인 탭에 넣고 결과를 기록한다(docs/features/browser/in-chat-login/design.md 의 「PR3 꺼내기 전
  * 확인」, 「PR6 다시 요청」). 다시 로그인({@link BrowserRelogin})과 카드의 다시 요청({@link LoginApprovals})이 함께 쓴다. 로그인 탭을 닫거나 카드에
  * 넘기는 일은 부르는 쪽이 한다. 값은 넣을 때마다 풀고 바로 지운다. 트랜잭션 밖에서 부른다.
+ *
+ * <p>처음 값을 풀기 직전에 작업 기록 한 줄을 남기고, 남기지 못하면 풀지 않는다({@link SavedLoginWorkLogs}).
  */
 @Slf4j
 @Service
@@ -35,6 +39,7 @@ public class SavedLoginFill {
     private final SavedLogins savedLogins;
     private final BrowserLoginDriver driver;
     private final BrowserSiteBlocks sites;
+    private final SavedLoginWorkLogs workLogs;
 
 
     /**
@@ -56,9 +61,9 @@ public class SavedLoginFill {
             record(userId, site, SavedLoginEvent.BLOCKED, blockedSite ? SavedLoginReason.SITE_BLOCKED : SavedLoginReason.NOT_LOGIN_PAGE);
             return Optional.empty();
         }
-        Judged last = fillAll(userId, tab, site);
-        result(userId, site, last);
-        return Optional.of(last);
+        Optional<Judged> last = forPerson(userId, tab, site);
+        last.ifPresent(judged -> result(userId, site, judged));
+        return last;
     }
 
 
@@ -69,7 +74,8 @@ public class SavedLoginFill {
      * 「다시 요청」 으로 다시 넣을 때는 세지 않는다. 넣지 않으면 빈 값이고 카드가 계정 로그인 칸을 보인다. 팝업이 닫히는 것까지 보아야 끝을 알므로 결과
      * 기록은 부르는 쪽이 끝을 본 뒤 {@link #result} 로 한다.
      */
-    public Optional<Judged> provider(Long userId, LoginTab account, String accountSite, LoginForm form, LoginStep step, boolean count) {
+    public Optional<ProviderFill> provider(
+        Long userId, LoginTab account, String accountSite, LoginForm form, LoginStep step, boolean count, Long executionId) {
         if (!savedLogins.available()) {
             return Optional.empty();
         }
@@ -85,15 +91,75 @@ public class SavedLoginFill {
             }
             savedLogins.markAttempt(userId, accountSite);
         }
-        return Optional.of(fillAll(userId, account, accountSite));
+        Long[] workLog = new Long[1];
+        try {
+            return Optional.of(new ProviderFill(fillLogged(userId, account, accountSite, executionId, workLog), workLog[0]));
+        } catch (OpeningNotLogged ex) {
+            return Optional.empty();
+        } catch (RuntimeException ex) {
+            if (workLog[0] != null) {
+                workLogs.finished(workLog[0], WorkLogResult.UNKNOWN);
+            }
+            throw ex;
+        }
+    }
+
+
+    /**
+     * 간편 로그인이 계정 단계의 끝을 본 뒤 꺼내기 작업 기록의 결과를 채운다.
+     *
+     * @param last 끝을 본 판정. 끝을 보지 못하고 예외로 끝났으면 null 이고 결과 모름이다
+     */
+    public void finishProvider(ProviderFill filled, Judged last) {
+        if (filled.workLogId() != null) {
+            workLogs.finished(filled.workLogId(),
+                last == null ? WorkLogResult.UNKNOWN : last.step() == LoginStep.DONE ? WorkLogResult.DONE : WorkLogResult.FAILED);
+        }
+    }
+
+
+    /** 사람이 카드에서 한 꺼내기다. 실행이 없다. 작업 기록을 남기지 못하면 넣지 않고 카드가 칸을 다시 보인다. */
+    private Optional<Judged> forPerson(Long userId, LoginTab tab, String site) {
+        try {
+            return Optional.of(fillAll(userId, tab, site, null));
+        } catch (OpeningNotLogged ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    /** 작업 기록을 남기지 못해 값을 풀지 않았다. */
+    private static final class OpeningNotLogged extends IllegalStateException {
+
+        OpeningNotLogged(RuntimeException cause) {
+            super("saved login opening was not logged", cause);
+        }
     }
 
 
     /**
      * 단계가 아이디나 아이디·비밀번호면 넣고 제출하기를 되풀이한다. 비밀번호만 받는 화면에는 같은 시도에서 아이디를 넣었을 때만 넣는다(설계 DECISION4).
-     * 값은 넣을 때마다 풀고 바로 지운다.
+     * 값은 넣을 때마다 풀고 바로 지운다. 처음 풀기 직전에 작업 기록을 남기고 끝에 결과를 채운다.
+     *
+     * @param executionId 다시 로그인을 부른 실행. 사람이 카드에서 한 꺼내기는 null 이다
+     * @throws IllegalStateException 작업 기록을 남기지 못해 값을 풀지 않았을 때
      */
-    Judged fillAll(Long userId, LoginTab loginTab, String site) {
+    Judged fillAll(Long userId, LoginTab loginTab, String site, Long executionId) {
+        Long[] workLog = new Long[1];
+        WorkLogResult outcome = WorkLogResult.UNKNOWN;
+        try {
+            Judged last = fillLogged(userId, loginTab, site, executionId, workLog);
+            outcome = last.step() == LoginStep.DONE ? WorkLogResult.DONE : WorkLogResult.FAILED;
+            return last;
+        } finally {
+            if (workLog[0] != null) {
+                workLogs.finished(workLog[0], outcome);
+            }
+        }
+    }
+
+
+    private Judged fillLogged(Long userId, LoginTab loginTab, String site, Long executionId, Long[] workLog) {
         LoginForm.Progress progress = driver.progress(userId, loginTab.loginHost(), Optional.empty(), 0, Set.of());
         Judged judged = driver.judge(userId, loginTab, progress);
         boolean usernameFilled = false;
@@ -107,6 +173,14 @@ public class SavedLoginFill {
             }
             if (!fillable) {
                 break;
+            }
+            if (workLog[0] == null) {
+                try {
+                    workLog[0] = workLogs.opening(userId, executionId, site);
+                } catch (RuntimeException ex) {
+                    log.warn("saved login opening was not logged site={} kind={}", site, ex.getClass().getSimpleName());
+                    throw new OpeningNotLogged(ex);
+                }
             }
             Optional<LoginCredentials> credentials = savedLogins.open(userId, site);
             if (credentials.isEmpty()) {

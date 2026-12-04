@@ -62,6 +62,8 @@ final class LoginEntry {
     boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
     ProviderStage provider;
+    /** 이 로그인을 연 다시 로그인의 실행이다. 저장값을 꺼낸 작업 기록의 맥락이 된다. 사람이 카드에서 연 로그인은 null 이다 */
+    Long originExecutionId;
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
     private final String salt = HexFormat.of().formatHex(randomBytes());
 

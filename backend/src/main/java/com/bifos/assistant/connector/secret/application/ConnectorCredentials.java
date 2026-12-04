@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -49,6 +50,7 @@ public class ConnectorCredentials {
     private final SessionOwnerResolver owners;
     private final ConnectionOAuth oauth;
     private final Clock clock;
+    private final ConnectorSecretWorkLogs workLogs;
 
     private final Map<String, Issued> grants = new ConcurrentHashMap<>();
 
@@ -91,7 +93,8 @@ public class ConnectorCredentials {
     @Transactional(readOnly = true)
     public CredentialRedeemed redeem(String ticket, String connection, String connectorId, String expectedProfile) {
         Instant now = clock.instant();
-        CredentialGrant grant = ticket == null || ticket.isBlank() ? null : take(Sha256.hex(ticket), now);
+        String ticketHash = ticket == null || ticket.isBlank() ? null : Sha256.hex(ticket);
+        CredentialGrant grant = ticketHash == null ? null : take(ticketHash, now);
         if (grant == null) {
             return reject(CredentialRejection.TICKET, null);
         }
@@ -110,12 +113,22 @@ public class ConnectorCredentials {
         if (found.get().secretsSealed() == null) {
             return reject(CredentialRejection.RECONNECT_REQUIRED, grant);
         }
+        // 값을 풀기 전에 값 없는 작업 기록을 남긴다. 남기지 못하면 풀지 않는다(ADR-20261203 / work-log)
+        final Long workLog;
+        try {
+            workLog = workLogs.redeeming(origin.get(), grant.connectorId(), ticketHash);
+        } catch (RuntimeException ex) {
+            log.warn("connector-values work log failed connection={} kind={}", grant.connectionId(), ex.getClass().getSimpleName());
+            return reject(CredentialRejection.KEY_UNAVAILABLE, grant);
+        }
         final Map<String, String> values;
         try {
             values = secrets.open(grant.connectionId(), grant.userId()).orElseThrow(IllegalStateException::new);
         } catch (IllegalStateException ex) {
+            workLogs.finished(workLog, WorkLogResult.FAILED);
             return reject(CredentialRejection.KEY_UNAVAILABLE, grant);
         }
+        workLogs.finished(workLog, WorkLogResult.DONE);
         // 단추 연결이면 본 연결 표식 주소를 주고 통로를 잠깐 연다. 값을 받은 자식 프로세스가 이 도구 호출 동안 토큰을 받는다.
         String tokenUrl = found.get().fields().auth().usesOAuth() ? oauth.runTokenUrl(grant.connectionId()).orElse(null) : null;
         return new CredentialRedeemed(null, values, tokenUrl);

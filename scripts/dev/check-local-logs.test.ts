@@ -154,6 +154,7 @@ test("낡은 빌드와 개발 타입을 지운 다음 현재 라우트 타입으
     }
     writeFileSync(join(fixture.bin, "pnpm"), [
       "#!/bin/bash",
+      'if [ "$1" = --version ]; then exit 0; fi',
       'cd "$2" || exit 1',
       'if [ "$3" = exec ] && [ "$4 $5" = "next typegen" ]; then',
       "  test ! -e .next/types/stale.ts && test ! -e .next/dev/types/stale.ts || exit 1",
@@ -165,6 +166,21 @@ test("낡은 빌드와 개발 타입을 지운 다음 현재 라우트 타입으
     const result = fixture.run();
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /web-typecheck\s+통과/);
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test("pnpm 이 없으면 web-install 전에 서명 확인 안내를 내고 멈춘다", () => {
+  const fixture = runCheck(false);
+  try {
+    writeFileSync(join(fixture.bin, "pnpm"), "#!/bin/bash\necho 'sigstore failed' >&2\nexit 1\n", { mode: 0o755 });
+    const result = fixture.run();
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /mise 2026\.12\.2/);
+    assert.match(result.stderr, /sigstore failed/);
+    assert.ok(!result.stdout.includes("web-install"));
+    assert.ok(!result.stdout.includes("빠른 검사를 모두 통과했다"));
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
   }

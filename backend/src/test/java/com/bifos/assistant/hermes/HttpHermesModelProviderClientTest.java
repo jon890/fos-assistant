@@ -113,4 +113,31 @@ class HttpHermesModelProviderClientTest {
         server.expect(requestTo(URL)).andRespond(withSuccess("{\"providers\":{}}", MediaType.APPLICATION_JSON));
         assertThatThrownBy(() -> client.listProviders()).isInstanceOf(ApiException.class);
     }
+
+
+    @Test
+    @DisplayName("가격 칸과 실패 패턴을 읽고, 모르는 종류나 읽히지 않는 패턴의 항목만 뺀 뒤 첫 번째로 맞는 항목으로 나눈다")
+    void readsPricingAndFailures() {
+        String withFailures = CLAUDE.replace("\"pluginSettings\":{}", "\"pluginSettings\":{},"
+            + "\"pricing\":{\"provider\":\"anthropic\",\"stripSuffixes\":[\"[1m]\"]},\"failures\":["
+            + "{\"kind\":\"QUOTA\",\"pattern\":\"resets at (?<resetAt>\\\\d{4}-\\\\d{2}-\\\\d{2}T[0-9:]{8}Z)\",\"notice\":\"한도 {resetAt}\"},"
+            + "{\"kind\":\"TIMEOUT\",\"pattern\":\"x\",\"notice\":\"모름\"},"
+            + "{\"kind\":\"AUTH\",\"pattern\":\"(\",\"notice\":\"깨짐\"},"
+            + "{\"kind\":\"AUTH\",\"pattern\":\"HTTP 401\",\"notice\":\"인증\"}]");
+        server.expect(requestTo(URL))
+            .andRespond(withSuccess("{\"providers\":[" + withFailures + "]}", MediaType.APPLICATION_JSON));
+
+        ModelProviderDeclaration declaration = client.listProviders().getFirst();
+
+        assertThat(declaration.pricing()).isEqualTo(new ModelProviderDeclaration.Pricing("anthropic", List.of("[1m]")));
+        assertThat(declaration.pricing().priceModel("sonnet[1m]")).isEqualTo("sonnet");
+        assertThat(declaration.failures()).extracting(ModelProviderDeclaration.Failure::notice).containsExactly("한도 {resetAt}", "인증");
+        assertThat(declaration.classify("limit. The plan limit resets at 2100-01-01T00:00:00Z."))
+            .contains(new ModelProviderDeclaration.FailureMatch(
+                ModelProviderDeclaration.FailureKind.QUOTA, "한도 {resetAt}", "2100-01-01T00:00:00Z"));
+        assertThat(declaration.classify("Provider said: HTTP 401: no login"))
+            .contains(new ModelProviderDeclaration.FailureMatch(ModelProviderDeclaration.FailureKind.AUTH, "인증", null));
+        assertThat(declaration.classify("other")).isEmpty();
+    }
+
 }

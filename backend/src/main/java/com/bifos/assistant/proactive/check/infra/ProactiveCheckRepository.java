@@ -15,8 +15,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, Long> {
 
-    /** 그 사용자의 그 에이전트의 마지막 살펴보기. 상태 조회와 일정 응답의 「마지막 살펴보기」 를 읽는다. */
+    /** 그 사용자의 그 에이전트의 마지막 살펴보기. 계기를 가리지 않는다. */
     Optional<ProactiveCheck> findFirstByUserIdAndAgentIdOrderByIdDesc(Long userId, Long agentId);
+
+
+    /** 그 사용자의 그 에이전트의 그 계기가 아닌 마지막 살펴보기. 상태 조회와 일정 응답이 처음 채우기를 빼고 읽는다. */
+    Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndTriggerNotOrderByIdDesc(Long userId, Long agentId, CheckTrigger trigger);
 
 
     /** 그 사용자와 에이전트의 그 계기 살펴보기 가운데 열지 않은 보고가 있는가. 매일 깨우기의 건너뛰기가 읽는다. */

@@ -1,0 +1,68 @@
+package com.bifos.assistant.quality.domain;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 시나리오 정의 파일 하나다(docs/features/admin/scenario-checks/README.md 의 "정의 파일"). 새 흐름은 파일을 더해 만들고 실행기를 고치지 않는다.
+ *
+ * <p>지원하는 행동은 말 보내기와 카드 누르기뿐이다. 임의 주소나 명령을 받지 않는다.
+ *
+ * @param id 시나리오 id. 파일 이름과 같다
+ * @param version 정의를 고칠 때 올린다. 결과에 함께 남아 어느 정의로 돌았는지 보인다
+ * @param stable 하루 한 번 자동 실행의 대상인가. 아니면 관리자가 골라야만 돈다
+ * @param environment 실행 환경. 지금은 {@code chat} 하나다
+ * @param stepTimeoutMinutes 단계 하나의 상한(분). 없으면 5
+ */
+public record ScenarioDefinition(
+    String id, String title, int version, boolean stable, String environment, Integer stepTimeoutMinutes, List<Step> steps) {
+
+
+    public static final int DEFAULT_STEP_TIMEOUT_MINUTES = 5;
+    public static final String CHAT = "chat";
+    public static final String FOLLOW_UP = "follow-up";
+
+    /** 카드 종류마다 누를 수 있는 단추다. 값은 웹이 부르는 API 경로의 끝과 같다. 승인 카드는 시나리오 PR2 가 더한다. */
+    public static final Map<String, List<String>> CARD_BUTTONS = Map.of(FOLLOW_UP, List.of("accept", "reject"));
+
+    public ScenarioDefinition {
+        stepTimeoutMinutes = stepTimeoutMinutes == null ? DEFAULT_STEP_TIMEOUT_MINUTES : stepTimeoutMinutes;
+        steps = steps == null ? List.of() : List.copyOf(steps);
+    }
+
+
+    /**
+     * 단계 하나다. {@code send} 와 {@code press} 가운데 하나만 있다.
+     *
+     * @param send 평가 대화에 보낼 말
+     * @param press 앞 단계에 뜬 카드에서 누를 단추
+     * @param expect 이 단계 뒤에 볼 것. 없으면 행동이 끝나기만 하면 통과다
+     */
+    public record Step(String id, String send, Press press, Expect expect) {
+
+        public Step {
+            expect = expect == null ? Expect.NONE : expect;
+        }
+
+
+        public String action() {
+            return send != null ? "send" : "press";
+        }
+    }
+
+    /** 누를 카드의 종류와 단추 값이다. */
+    public record Press(String card, String value) {
+    }
+
+    /**
+     * 단계의 기대다. 카드와 상태는 관측값으로, 뜻은 모델 판정으로 본다.
+     *
+     * @param card 이 단계에 이 종류의 카드가 떠야 한다
+     * @param cardStatus 누른 카드가 이 상태여야 한다(승인 카드는 {@code ActionStatus}, 할 일은 {@code FollowUpStatus} 의 이름)
+     * @param meaning 이 단계의 마지막 답이 이 뜻이어야 한다. 표현은 달라도 된다
+     */
+    public record Expect(String card, String cardStatus, String meaning) {
+
+        public static final Expect NONE = new Expect(null, null, null);
+    }
+}
