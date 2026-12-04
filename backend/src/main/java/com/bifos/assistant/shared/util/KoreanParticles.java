@@ -11,10 +11,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class KoreanParticles {
 
-    /** 영어로 읽을 때 받침처럼 끝나는 글자다. 「Gmail 을」, 「Notion 을」 */
+    /** 영어로 읽을 때 받침처럼 끝나는 글자다. 「Bot 을」, 「Mail 을」 */
     private static final Pattern CLOSED_LATIN = Pattern.compile("[bcdgjklmnpqrstvxzBCDGJKLMNPQRSTVXZ]");
 
-    /** 영어 글자다. 위 묶음에 들지 않으면 받침이 없는 것으로 읽는다. 「Kakao 를」 */
+    /** 영어 글자다. 위 묶음에 들지 않으면 받침이 없는 것으로 읽는다. 「Alice 를」 */
     private static final Pattern LATIN = Pattern.compile("[a-zA-Z]");
 
     /** 한국어로 읽을 때 받침이 있는 숫자다. 영, 일, 삼, 육, 칠, 팔, 십 */
@@ -54,7 +54,7 @@ public final class KoreanParticles {
 
     /**
      * 이름 뒤에 조사를 붙인다. {@code closedParticle} 은 받침이 있을 때(「을」), {@code openParticle} 은 없을 때(「를」)다. 한글로 끝나는 이름은
-     * 바로 붙이고, 한글이 아닌 글자로 끝나면 한 칸 띄운다(「네이버 쇼핑을」, 「Gmail 을」). 받침을 모르면 「을(를)」 처럼 둘 다 쓴다.
+     * 바로 붙이고, 한글이 아닌 글자로 끝나면 한 칸 띄운다(「메모 쇼핑을」, 「Mail 을」). 받침을 모르면 「을(를)」 처럼 둘 다 쓴다.
      */
     public static String attach(String word, String closedParticle, String openParticle) {
         Boolean closed = closed(word);
