@@ -273,10 +273,6 @@ export function ConversationSessionView({
               </div>
             </div>
           ) : null}
-          <ConversationGrantList
-            conversationId={conversationId}
-            refreshKey={approvalRefresh}
-          />
 
           {/* steer 글만 그린다. 읽기 전용 대화의 대기 글은 보이고 취소할 수 있게 두고, 보내기는 서버가 거절하므로 그리지 않는다. */}
           <PendingQueueView
