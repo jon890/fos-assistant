@@ -1,10 +1,14 @@
 import { expect, test } from "bun:test";
 import { createGmailServer } from "../src/server.ts";
+import { BODY_PART_FETCH_MAX, BODY_PART_MAX_BYTES } from "../src/constants.ts";
 import {
-  BODY_PART_FETCH_MAX,
-  BODY_PART_MAX_BYTES,
-} from "../src/constants.ts";
-import { FakeGoogle, accessToken, credentials, json, tool, withMcp } from "./support.ts";
+  FakeGoogle,
+  accessToken,
+  credentials,
+  json,
+  tool,
+  withMcp,
+} from "./support.ts";
 
 function setup() {
   const fake = new FakeGoogle();
@@ -119,9 +123,62 @@ test("내용 없이 받을 번호만 있는 글 조각은 따로 받아 본문�
     expect(attachmentRequests(fake)).toEqual([
       "/gmail/messages/m1/attachments/body-1",
     ]);
-    const request = fake.seen("GET", "/gmail/messages/m1/attachments/body-1")[0]!;
+    const request = fake.seen(
+      "GET",
+      "/gmail/messages/m1/attachments/body-1",
+    )[0]!;
     expect(request.headers.get("authorization")).toBe(`Bearer ${accessToken}`);
     expect(fake.seen("POST", "/token")).toHaveLength(1);
+  } finally {
+    fake.stop();
+  }
+});
+
+test("이름 있는 글과 HTML 첨부는 받을 번호만 있어도 받지 않는다", async () => {
+  const { fake, server } = setup();
+  fake.on(
+    "GET",
+    "/gmail/messages/m1",
+    mail("m1", [
+      {
+        ...part("text/plain", { attachmentId: "note-1", size: 10 }),
+        filename: "note.txt",
+      },
+      {
+        ...part("text/html", { attachmentId: "page-1", size: 10 }),
+        filename: "page.html",
+      },
+    ]),
+  );
+  try {
+    await withMcp(server, async (client) => {
+      const { body } = await tool(client, "get_message", { message_id: "m1" });
+      expect(body).toMatchObject({
+        body: "",
+        attachments: [{ filename: "note.txt" }, { filename: "page.html" }],
+      });
+    });
+    expect(attachmentRequests(fake)).toEqual([]);
+  } finally {
+    fake.stop();
+  }
+});
+
+test("응답에 이미 든 본문은 조각 크기 상한과 상관없이 잘라 쓴다", async () => {
+  const { fake, server } = setup();
+  fake.on(
+    "GET",
+    "/gmail/messages/m1",
+    mail("m1", [
+      part("text/plain", { data: raw("a".repeat(BODY_PART_MAX_BYTES + 1)) }),
+    ]),
+  );
+  try {
+    await withMcp(server, async (client) => {
+      const { body } = await tool(client, "get_message", { message_id: "m1" });
+      expect(body).toMatchObject({ body_truncated: true });
+      expect((body.body as string).length).toBeGreaterThan(0);
+    });
   } finally {
     fake.stop();
   }
@@ -185,7 +242,10 @@ test("조각 크기가 상한을 넘으면 받지 않는다", async () => {
     "GET",
     "/gmail/messages/m1",
     mail("m1", [
-      part("text/plain", { attachmentId: "huge", size: BODY_PART_MAX_BYTES + 1 }),
+      part("text/plain", {
+        attachmentId: "huge",
+        size: BODY_PART_MAX_BYTES + 1,
+      }),
     ]),
   );
   try {
@@ -240,7 +300,10 @@ test("스레드 하나에서 본문 조각은 상한 횟수까지만 받는다",
       );
       expect(bodies.filter(Boolean)).toHaveLength(BODY_PART_FETCH_MAX);
       expect(bodies.slice(0, BODY_PART_FETCH_MAX)).toEqual(
-        Array.from({ length: BODY_PART_FETCH_MAX }, (_, index) => `본문 ${index}`),
+        Array.from(
+          { length: BODY_PART_FETCH_MAX },
+          (_, index) => `본문 ${index}`,
+        ),
       );
     });
     expect(attachmentRequests(fake)).toHaveLength(BODY_PART_FETCH_MAX);

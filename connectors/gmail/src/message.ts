@@ -104,14 +104,14 @@ function header(part: any, name: string) {
     HEADER_MAX_CHARS,
   );
 }
-function decodeData(part: any, value: unknown) {
+function decodeData(part: any, value: unknown, maxBytes = Infinity) {
   if (typeof value !== "string" || !value) return "";
   try {
     const bytes = Uint8Array.fromBase64(
       value.replace(/-/g, "+").replace(/_/g, "/"),
       { alphabet: "base64", lastChunkHandling: "loose" },
     );
-    if (bytes.byteLength > BODY_PART_MAX_BYTES) return "";
+    if (bytes.byteLength > maxBytes) return "";
     const contentType = headers(part)["content-type"] ?? "";
     const charset =
       /charset\s*=\s*[\"']?([^;\s\"']+)/i.exec(contentType)?.[1] ?? "utf-8";
@@ -160,7 +160,7 @@ async function partText(
   source.remaining -= 1;
   try {
     const fetched = await source.fetch(messageId, attachmentId);
-    return decodeData(part, fetched?.data);
+    return decodeData(part, fetched?.data, BODY_PART_MAX_BYTES);
   } catch {
     return "";
   }
