@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -24,6 +25,7 @@ class MemorySecretsTest {
         "PIN 은 1234",
         "핀번호는 0000",
         "암호는 s3cret!"})
+    @DisplayName("비밀값 모양을 찾는다")
     void detectsSecrets(String text) {
         assertThat(MemorySecrets.present(text)).isTrue();
     }
@@ -41,6 +43,7 @@ class MemorySecretsTest {
         "주거래 은행은 국민은행이다",
         "생일은 1990년 1월 1일",
         "카드 4111 1111 1111 1112"})
+    @DisplayName("전화번호, 주소, 회원번호, 숫자 없는 글은 비밀값이 아니다")
     void ignoresNonSecrets(String text) {
         assertThat(MemorySecrets.present(text)).isFalse();
     }

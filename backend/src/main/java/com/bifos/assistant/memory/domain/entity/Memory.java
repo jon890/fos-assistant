@@ -29,7 +29,6 @@ import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 import lombok.experimental.Accessors;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -162,7 +161,6 @@ public class Memory extends CreatedAtEntity {
     private boolean archivable;
 
     /** 어디서 알았는지의 표시다. 실행에 넣지 않는다. 더하고 비우는 규칙은 부르는 쪽이 {@link MemoryProvenance} 로 정한다. */
-    @Setter
     @Convert(converter = MemoryProvenanceConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "provenance", columnDefinition = "JSON")
@@ -243,14 +241,8 @@ public class Memory extends CreatedAtEntity {
 
 
     /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-auto-save). */
-    public static Memory proposed(
-        Long ownerUserId,
-        String title,
-        String content,
-        MemoryPlacement placement,
-        Long proposedByExecutionId,
-        String proposalDedupKey,
-        Instant now) {
+    public static Memory proposed(Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId,
+        String proposalDedupKey, Instant now) {
         Memory memory = new Memory(
             MemoryScope.USER,
             ownerUserId,
@@ -372,6 +364,13 @@ public class Memory extends CreatedAtEntity {
         }
         this.revision += 1;
         this.updatedAt = at;
+    }
+
+
+    /** 출처 표시를 바꾸고 이 항목을 낸다. 더하고 비우는 규칙은 부르는 쪽이 {@link MemoryProvenance} 로 정한다. */
+    public Memory provenance(MemoryProvenance value) {
+        this.provenance = value;
+        return this;
     }
 
 
