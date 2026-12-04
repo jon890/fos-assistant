@@ -92,6 +92,24 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int succeed(@Param("id") Long id, @Param("executionId") Long executionId, @Param("now") Instant now);
 
 
+    /** 그 시도의 실행이 끝났는데 사람 손을 기다린다. 4자리에서 빠진다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'PAUSED', s.pausedAt = :now, s.updatedAt = :now
+            where s.id = :id and s.status = 'RUNNING' and s.updatedAt = :startedAt
+            """)
+    int pause(@Param("id") Long id, @Param("startedAt") Instant startedAt, @Param("now") Instant now);
+
+
+    /** 기다림이 모두 끝난 멈춘 줄을 앞에 다시 줄 세운다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.resumedAt = :now, s.updatedAt = :now
+            where s.id = :id and s.status = 'PAUSED'
+            """)
+    int resumePaused(@Param("id") Long id, @Param("now") Instant now);
+
+
     /** 그 상태와 시도({@code updated_at})인 줄을 끝 상태({@code FAILED}, {@code SKIPPED}, {@code STOPPED})로 바꾼다. 새 시도는 바꾸지 않는다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -100,6 +118,28 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
             """)
     int end(@Param("id") Long id, @Param("from") SubtaskStatus from, @Param("to") SubtaskStatus to,
         @Param("startedAt") Instant startedAt, @Param("now") Instant now);
+
+
+    /** 끝나지 않은 줄을 그만둔다. 이미 끝 상태면 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'STOPPED', s.updatedAt = :now, s.endedAt = :now
+            where s.id = :id and s.status in ('WAITING', 'RUNNING', 'PAUSED', 'BROWSER_WAIT')
+            """)
+    int stopOpen(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /** 일 전체를 그만둔 시각을 그 일의 모든 줄에 적는다. 이미 적혔으면 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.workStoppedAt = :now
+            where s.workId = :workId and s.workStoppedAt is null
+            """)
+    int markWorkStopped(@Param("workId") Long workId, @Param("now") Instant now);
+
+
+    /** 그 대화에서 마무리하지도 그만두지도 않은 일의 줄이다. 맡긴 답이 멈췄을 때 그 답이 만든 일을 찾는다. */
+    List<DelegatedSubtask> findByConversationIdAndWorkFinishedAtIsNullAndWorkStoppedAtIsNull(Long conversationId);
 
 
     /** 일의 모든 줄에 마무리 시각을 적는다. 바꾼 줄이 있으면 이 호출이 마무리한 쪽이다. */

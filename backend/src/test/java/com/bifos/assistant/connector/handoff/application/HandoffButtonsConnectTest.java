@@ -23,8 +23,10 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,7 +44,7 @@ class HandoffButtonsConnectTest {
     private final HandoffLoginContinuation continuation = mock(HandoffLoginContinuation.class);
     private final CardLoginFinish logins = mock(CardLoginFinish.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class),
-        mock(BrowserLeftTabs.class), conversations, continuation, logins);
+        mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class));
 
 
     private UUID card(boolean then) {
