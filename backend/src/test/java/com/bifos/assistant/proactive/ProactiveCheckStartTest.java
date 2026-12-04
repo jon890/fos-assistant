@@ -214,7 +214,7 @@ class ProactiveCheckStartTest {
         service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
         awaitClosed(latestSpot().id());
 
-        service.startEvent(owner, agent.code(), new EventBatch(1L, "메일", "메일", "https://mail.test/{id}", 1, List.of("m1")),
+        service.startEvent(owner, agent.code(), new EventBatch(1L, "gmail", "메일", "메일", "https://mail.test/{id}", 1, List.of("m1")),
             check -> {
             });
         awaitClosed(latestSpot().id());

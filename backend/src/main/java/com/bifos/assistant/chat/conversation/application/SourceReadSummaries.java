@@ -97,6 +97,41 @@ public class SourceReadSummaries {
     }
 
 
+    /**
+     * 실행 트리 하나에서 성공한 {@code web_extract} 가 읽은 주소다. 답의 원문 열람 근거와 같은 해석을 쓴다(check-result-message 설계 「출처
+     * 사실」). 주소는 {@link #readKey} 와 같은 모양이다.
+     */
+    public List<String> readUrlsOfTree(Long rootExecutionId) {
+        if (rootExecutionId == null) {
+            return List.of();
+        }
+        AgentExecution root = executions.findById(rootExecutionId).orElse(null);
+        if (root == null) {
+            return List.of();
+        }
+        List<AgentExecution> children = executions.findByRootExecutionIdIn(List.of(rootExecutionId));
+        Map<Long, List<AgentExecution>> childrenByParent = new LinkedHashMap<>();
+        Set<Long> treeIds = new LinkedHashSet<>();
+        treeIds.add(root.id());
+        for (AgentExecution child : children) {
+            treeIds.add(child.id());
+            if (child.parentExecutionId() != null) {
+                childrenByParent.computeIfAbsent(child.parentExecutionId(), unused -> new ArrayList<>()).add(child);
+            }
+        }
+        Map<Long, List<ExecutionEvent>> eventRows = new LinkedHashMap<>();
+        events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(treeIds)
+            .forEach(event -> eventRows.computeIfAbsent(event.executionId(), unused -> new ArrayList<>()).add(event));
+        return summarize(root, childrenByParent, eventRows).urls();
+    }
+
+
+    /** 읽은 주소와 비교할 모양이다. 질의와 조각을 떼고 호스트를 소문자로 둔다. 가린 주소와 내부 주소는 null 이다. */
+    public static String readKey(String url) {
+        return clean(url);
+    }
+
+
     private static SourceReadSummary missing() {
         return new SourceReadSummary(0, List.of(), 0, false, List.of());
     }
