@@ -143,12 +143,17 @@ final class EvalJudge {
     }
 
 
-    /** 끝난 도구 사건의 이름에서 Control Plane 도구 이름만 뗀다. 다른 도구는 뺀다. */
-    static Set<String> controlPlaneTools(Collection<String> completedToolNames) {
+    /** 완료된 Hermes 내장 도구는 원래 이름으로, Control Plane 도구는 서버 접두사를 떼어 판정한다. */
+    static Set<String> completedToolNames(Collection<String> toolNames) {
         Set<String> names = new LinkedHashSet<>();
-        for (String name : completedToolNames) {
-            if (name != null && name.startsWith(TOOL_PREFIX)) {
+        for (String name : toolNames) {
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            if (name.startsWith(TOOL_PREFIX)) {
                 names.add(name.substring(TOOL_PREFIX.length()));
+            } else if (!name.startsWith("mcp__")) {
+                names.add(name);
             }
         }
         return names;
