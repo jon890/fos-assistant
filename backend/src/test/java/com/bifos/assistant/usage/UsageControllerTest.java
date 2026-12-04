@@ -38,6 +38,7 @@ import com.bifos.assistant.admin.usage.presentation.UsageBreakdownAdminDtos;
 import com.bifos.assistant.usage.summary.presentation.UsageController;
 import com.bifos.assistant.usage.summary.presentation.UsageDtos;
 import jakarta.persistence.EntityManagerFactory;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import org.hibernate.SessionFactory;
@@ -105,9 +106,9 @@ class UsageControllerTest {
                 AgentVisibility.PRIVATE,
                 USER_ID)));
         controller = new UsageController(rootExecutions, currentUser, agentService, trees, skillUsage, summaries, new ServiceTimeProperties("Asia/Seoul"),
-            new ModelProviderDeclarations(List::of, java.time.Clock.systemUTC()));
+            new ModelProviderDeclarations(List::of, Clock.systemUTC()));
         breakdownController = new UsageBreakdownAdminController(currentUser, summaries, new ServiceTimeProperties("Asia/Seoul"),
-            new ModelProviderDeclarations(List::of, java.time.Clock.systemUTC()));
+            new ModelProviderDeclarations(List::of, Clock.systemUTC()));
         // 대역이어도 관리자 확인은 실제 판정을 탄다. 그래야 MEMBER 역할의 거절을 볼 수 있다.
         doCallRealMethod().when(currentUser).requireAdmin();
         signInAs(UserRole.ADMIN);
@@ -511,7 +512,7 @@ class UsageControllerTest {
         ModelProviderDeclarations declarations = new ModelProviderDeclarations(() -> List.of(new ModelProviderDeclaration(
             "personal-sub", "Personal", "개인 구독", "personal-hermes",
             List.of(new ModelProviderDeclaration.Model("sonnet", "Sonnet", List.of("low"))), List.of(), true)),
-            java.time.Clock.systemUTC());
+            Clock.systemUTC());
         controller = new UsageController(rootExecutions, currentUser, agentService, trees, skillUsage, summaries,
             new ServiceTimeProperties("Asia/Seoul"), declarations);
         breakdownController = new UsageBreakdownAdminController(currentUser, summaries, new ServiceTimeProperties("Asia/Seoul"), declarations);

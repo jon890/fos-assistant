@@ -17,6 +17,7 @@ import com.bifos.assistant.usage.pricing.domain.ModelPrice;
 import com.bifos.assistant.usage.pricing.domain.PriceCatalog;
 import com.bifos.assistant.usage.pricing.infra.ModelsDevPriceCatalog;
 import com.bifos.assistant.usage.pricing.config.PricingProperties;
+import java.time.Clock;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URISyntaxException;
@@ -309,7 +310,7 @@ class CostEstimatorTest {
             List.of(new ModelProviderDeclaration.Model("sonnet", "Sonnet", List.of("low"))), List.of(), true, null,
             new ModelProviderDeclaration.Pricing("anthropic", List.of("[1m]")), List.of());
         CostEstimator costs = new CostEstimator(
-            catalog, new ModelProviderDeclarations(() -> List.of(declaration), java.time.Clock.systemUTC()));
+            catalog, new ModelProviderDeclarations(() -> List.of(declaration), Clock.systemUTC()));
         TokenUsage tokens = usage(1000L, null, 500L);
 
         // 1000 × 3 + 500 × 15 = 10500

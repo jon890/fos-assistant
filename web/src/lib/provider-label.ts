@@ -40,7 +40,9 @@ export function executionProviderLabel(row: {
   provider?: string | null;
   providerLabel?: string | null;
 }): string | null {
-  return row.providerLabel?.trim() ? row.providerLabel : providerLabel(row.provider);
+  return row.providerLabel?.trim()
+    ? row.providerLabel
+    : providerLabel(row.provider);
 }
 
 /**

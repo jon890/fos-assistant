@@ -1,11 +1,11 @@
 package com.bifos.assistant.subscription.application;
 
+import com.bifos.assistant.subscription.application.dto.CredentialRewrite;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
-import com.bifos.assistant.subscription.application.ProviderCredentialReflector.Rewrite;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import java.util.Optional;
@@ -51,7 +51,7 @@ public class ProviderCredentialFailures implements PersonalCredentialFailures {
                 return null;
             }
             // 같은 번호의 값이 이미 있다고 확인했을 때만 거절로 본다. 고쳐 썼으면 줄이 어긋났던 것이다(설계 DECISION9)
-            if (reflector.rewriteLocked(agentId, declarationId) != Rewrite.UNCHANGED) {
+            if (reflector.rewriteLocked(agentId, declarationId) != CredentialRewrite.UNCHANGED) {
                 return null;
             }
             declarations.find(declarationId).ifPresent(declaration -> {
@@ -67,8 +67,8 @@ public class ProviderCredentialFailures implements PersonalCredentialFailures {
     @Override
     public void unavailable(Long agentId, String declarationId) {
         locks.with(agentId, () -> {
-            Rewrite rewrite = reflector.rewriteLocked(agentId, declarationId);
-            if (rewrite == Rewrite.NOT_ELIGIBLE || rewrite == Rewrite.CHANGED) {
+            CredentialRewrite rewrite = reflector.rewriteLocked(agentId, declarationId);
+            if (rewrite == CredentialRewrite.NOT_ELIGIBLE || rewrite == CredentialRewrite.CHANGED) {
                 // 자격이 없으면 알릴 일이 아니고, 고쳐 썼으면 provider 플러그인이 빠졌던 것이라 다음 실행부터 돈다
                 return null;
             }

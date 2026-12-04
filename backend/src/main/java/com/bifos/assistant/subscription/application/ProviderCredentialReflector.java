@@ -1,5 +1,6 @@
 package com.bifos.assistant.subscription.application;
 
+import com.bifos.assistant.subscription.application.dto.CredentialRewrite;
 import com.bifos.assistant.agent.application.dto.PrivateAgentCreated;
 import com.bifos.assistant.agent.application.port.AgentProfileCredentials;
 import com.bifos.assistant.agent.domain.Agent;
@@ -111,58 +112,45 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
     }
 
 
-    /** 실패 뒤 다시 쓰기의 결과다. */
-    public enum Rewrite {
-        /** 비공개 에이전트가 아니거나 주인의 항목이 쓸 수 있는 상태가 아니다. 아무것도 보내지 않았다. */
-        NOT_ELIGIBLE,
-        /** profile 의 값이 달라 고쳐 썼다. */
-        CHANGED,
-        /** 같은 번호의 값이 이미 있었다. */
-        UNCHANGED,
-        /** 플러그인 원본이 없거나, 대시보드가 거절했거나, 토큰을 풀지 못했거나, 대시보드를 부르지 못했다. */
-        NOT_WRITTEN
-    }
-
-
     /**
      * 실패한 실행의 profile 에 지금 항목을 다시 쓴다(Claude 구독 설계 「실패 분류」). 그 에이전트의 잠금을 쥔 채 부른다.
      *
      * <p>맞추기와 달리 거절 답에서 사본을 지우지 않는다. 인증 실패 처리는 {@code DELETE} 를 보내지 않는다.
      */
-    public Rewrite rewriteLocked(Long agentId, String provider) {
+    CredentialRewrite rewriteLocked(Long agentId, String provider) {
         Agent agent = agents.findById(agentId).orElse(null);
         if (agent == null || agent.isDeleted() || agent.runtime() != RuntimeKind.HERMES || agent.hermesProfile() == null
             || agent.visibility() != AgentVisibility.PRIVATE || agent.ownerUserId() == null) {
-            return Rewrite.NOT_ELIGIBLE;
+            return CredentialRewrite.NOT_ELIGIBLE;
         }
         Optional<ProviderCredential> credential = store.read(agent.ownerUserId()).find(provider);
         Optional<ModelProviderDeclaration> declaration = declarations.find(provider);
         if (credential.isEmpty() || !credential.get().state().usable() || declaration.isEmpty()) {
-            return Rewrite.NOT_ELIGIBLE;
+            return CredentialRewrite.NOT_ELIGIBLE;
         }
         if (!declaration.get().installable()) {
-            return Rewrite.NOT_WRITTEN;
+            return CredentialRewrite.NOT_WRITTEN;
         }
         try {
             Optional<String> value = cipher.open(credential.get().keyId(), KeyOwner.user(agent.ownerUserId()),
                 ProviderCredentialService.aad(agent.ownerUserId(), provider), credential.get().sealed());
             if (value.isEmpty()) {
-                return Rewrite.NOT_WRITTEN;
+                return CredentialRewrite.NOT_WRITTEN;
             }
             ModelProviderCredentialWrite answer = hermes.putCredential(agent.hermesProfile(), provider, value.get(), credential.get().revision());
             if (answer.refused()) {
                 log.warn("실패 뒤 다시 쓰기를 대시보드 plugin 이 거절했다 agent={} provider={} reason={}", agentId, provider, answer.reason());
-                return Rewrite.NOT_WRITTEN;
+                return CredentialRewrite.NOT_WRITTEN;
             }
             remember(agentId, provider, credential.get().revision());
             if (answer.changed()) {
                 modelOptions.invalidate(agent);
-                return Rewrite.CHANGED;
+                return CredentialRewrite.CHANGED;
             }
-            return Rewrite.UNCHANGED;
+            return CredentialRewrite.UNCHANGED;
         } catch (RuntimeException ex) {
             log.warn("실패 뒤 개인 구독 토큰을 다시 쓰지 못했다 agent={} provider={} kind={}", agentId, provider, ex.getClass().getSimpleName());
-            return Rewrite.NOT_WRITTEN;
+            return CredentialRewrite.NOT_WRITTEN;
         }
     }
 

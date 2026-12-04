@@ -62,7 +62,7 @@ public class UsageBreakdownAdminController {
                     .toList();
             case "model" ->
                 summaries.byModel(userId, from, to).stream()
-                    .map(line -> BreakdownRow.ofModel(line, declarations.labelOf(line.cost().provider())))
+                    .map(line -> BreakdownRow.ofModel(line, declarations::labelOf))
                     .toList();
             case "day" ->
                 summaries.byDay(userId, from, to, serviceTime.zone()).stream()
