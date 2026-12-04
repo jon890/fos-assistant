@@ -32,6 +32,7 @@ public class HermesAgentRuntime implements AgentRuntime {
 
     private final HermesRunsClient client;
     private final HermesRunEventStream eventStream;
+    private final InMemoryHermesProfileRunGate runGate;
 
 
     @Override
@@ -49,6 +50,7 @@ public class HermesAgentRuntime implements AgentRuntime {
 
     @Override
     public String submit(RunCommand command) {
+        runGate.requireOpen(command.target().unit());
         return client.submit(toHermes(command));
     }
 
@@ -61,6 +63,7 @@ public class HermesAgentRuntime implements AgentRuntime {
 
     @Override
     public RunResult runToCompletion(RunCommand command) {
+        runGate.requireOpen(command.target().unit());
         return HermesRunOutcomes.toRunResult(client.runToCompletion(toHermes(command)));
     }
 
