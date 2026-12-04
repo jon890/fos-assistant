@@ -140,11 +140,12 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"modify", "version", "duplicate", "extra"})
-    @DisplayName("열지 않은 동작, 다른 판, 중복 키와 추가 키가 있는 준비 호출은 줄 없이 막는다")
+    @ValueSource(strings = {"undeclared", "version", "duplicate", "extra"})
+    @DisplayName("보호 선언에 없는 동작, 다른 판, 중복 키와 추가 키가 있는 준비 호출은 줄 없이 막는다")
     void rejectsUnopenedOrMalformedPrepareInput(String change) {
         String body = switch (change) {
-            case "modify" -> trade("modify_order", "{\"orderId\":\"old\",\"orderType\":\"LIMIT\",\"quantity\":\"1\",\"price\":\"12\"}");
+            // 이 fixture 는 일반 주문 세 쓰기만 선언한다. 운영 선언에 없는 조건주문 정정도 같은 길로 막힌다.
+            case "undeclared" -> trade("modify_conditional_order", "{\"conditionalOrderId\":\"c-1\"}");
             case "version" -> trade("create_order", ARGS).replace("\"v\":1", "\"v\":2");
             case "duplicate" -> trade("create_order", ARGS).replace("\"v\":1,", "\"v\":1,\"v\":1,");
             default -> trade("create_order", ARGS).replace("\"v\":1,", "\"v\":1,\"note\":\"x\",");

@@ -161,7 +161,7 @@ class ContextAssemblerTest {
 
 
     @Test
-    @DisplayName("기억 여부와 관계없이 로컬 MCP 단건 호출 지침을 답변 형식 뒤에 싣는다")
+    @DisplayName("기억을 남기는 실행에는 작업 마무리 지침도 싣는다")
     void addsMemoryInstructionsOnlyWhenRemembering() {
         AssembledContext remembering = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.SCHEDULED);
         AssembledContext plain = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.PROACTIVE);
@@ -178,8 +178,15 @@ class ContextAssemblerTest {
                 "# 기억",
                 "memory_remember",
                 "그대로 살린다",
-                "작업 기록")
-            .containsSubsequence("# 답변 형식", "# 도구 호출", "# 기억");
+                "작업 기록",
+                "사용자가 끝났다고 말했거나 요청한 일을 모두 마쳤을 때",
+                "작업 중간에는 마무리 인사를 붙이지 않는다",
+                "knowledge_write 로 남긴다",
+                "propose_only 를 true 로 주어 제안한다",
+                "끝낸 일을 짧게 요약",
+                "지식에 남겼는지 제안했는지 알린다",
+                "이어서 도울 수 있는 일을 한 가지 권한다")
+            .containsSubsequence("# 답변 형식", "# 도구 호출", "# 기억", "# 개인 지식", "# 작업 마무리");
         assertThat(plain.instructions())
             .contains(
                 "# 도구 호출",
@@ -188,7 +195,7 @@ class ContextAssemblerTest {
                 "같은 서버의 읽기 도구",
                 "별도 호출",
                 "connectors__... HTTP 원격 도구 서버")
-            .doesNotContain("# 기억", "memory_remember");
+            .doesNotContain("# 기억", "memory_remember", "# 작업 마무리");
     }
 
 

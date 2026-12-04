@@ -7,6 +7,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.recovery.application.RecoveredRunRecorder;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
@@ -32,6 +33,7 @@ import com.bifos.assistant.hermes.application.port.HermesModelProviderCredential
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.notification.infra.VapidKeys;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.people.application.HermesProfileProvisioner;
@@ -118,6 +120,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         BrowserLeftTabs.class,
         ChatMessageRepository.class,
         ChatService.class,
+        ModelTierService.class,
+        ModelProviderDeclarations.class,
         CheckNotificationPolicy.class,
         ContextAssembler.class,
         ConversationEventHub.class,

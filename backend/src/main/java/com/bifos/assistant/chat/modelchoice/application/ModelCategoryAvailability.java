@@ -7,10 +7,15 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -81,6 +86,28 @@ public class ModelCategoryAvailability {
         return declarations.current()
             .flatMap(list -> list.stream().filter(it -> provider.equals(it.hermesProvider())).findFirst())
             .map(ModelProviderDeclaration::id);
+    }
+
+
+    /** 이 profile 에 토큰 사본이 남을 수 있는 provider 다. 그룹 설정의 켜짐과 토큰 상태에 관계없이 본다. */
+    Set<String> tokenReaders(Agent agent) {
+        if (agent.runtime() != RuntimeKind.HERMES || agent.visibility() != AgentVisibility.PRIVATE || agent.ownerUserId() == null) {
+            return Set.of();
+        }
+        PersonalCredentials reader = credentials.getIfAvailable();
+        if (reader == null) {
+            return Set.of();
+        }
+        List<ModelProviderDeclaration> known = declarations.current().orElseGet(() -> {
+            if (reader.containsAny(agent.ownerUserId())) {
+                throw new ApiException(ErrorCode.MODEL_PROVIDER_UNREADABLE, "cannot check which providers can read the stored credential");
+            }
+            return List.of();
+        });
+        return known.stream()
+            .filter(declaration -> reader.contains(agent.ownerUserId(), declaration.id()))
+            .flatMap(declaration -> declaration.tokenReaders().stream())
+            .collect(Collectors.toUnmodifiableSet());
     }
 
 

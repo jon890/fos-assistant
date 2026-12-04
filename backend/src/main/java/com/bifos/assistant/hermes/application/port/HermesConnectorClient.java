@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * 대시보드 plugin 의 커넥터 경로를 부른다.
  *
- * <p>커넥터의 이름과 env 이름과 서버 이름을 갖지 않는다. 모두 호출하는 쪽이 카탈로그에서 꺼내 준다(ADR-043).
+ * <p>커넥터의 이름과 env 이름과 서버 이름을 갖지 않는다. 모두 호출하는 쪽이 카탈로그에서 꺼내 준다(ADR-20261204 / connector-generic-connection).
  * 응답 모양이 틀리거나 호출이 실패하면 원문 없는 {@link IllegalStateException} 을 던진다.
  */
 public interface HermesConnectorClient {

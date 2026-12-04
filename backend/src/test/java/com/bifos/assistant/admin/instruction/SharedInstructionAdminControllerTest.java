@@ -95,7 +95,7 @@ class SharedInstructionAdminControllerTest {
 
         mvc.perform(get("/api/v1/admin/shared-instructions"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.length()").value(11))
+            .andExpect(jsonPath("$.length()").value(13))
             .andExpect(jsonPath("$[7].key").value("SERVICE_CONCEPTS"))
             .andExpect(jsonPath("$[7].body").value("고친 글"))
             .andExpect(jsonPath("$[7].lastSavedByName").value("관리자"))

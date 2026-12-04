@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
@@ -50,7 +49,7 @@ public class McpFollowUpTools {
      * (스펙 DECISION5).
      */
     private static final Set<String> INTERNAL_TOOLS = Stream.concat(
-        McpMemoryRemember.INTERNAL_TOOLS.stream(),
+        McpCaptureJudge.INTERNAL_TOOLS.stream(),
         Stream.of("mcp__fos_assistant__" + LIST, "mcp__fos_assistant__" + DONE)).collect(Collectors.toUnmodifiableSet());
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final DateTimeFormatter DUE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -87,7 +86,7 @@ public class McpFollowUpTools {
         return executions.countUnattendedIn(List.of(origin.id())) > 0
             && conversations.findById(origin.conversationId())
                 .map(Conversation::purpose)
-                .filter(purpose -> purpose != ConversationPurpose.CHECK)
+                .filter(purpose -> !purpose.isCheck())
                 .isPresent();
     }
 

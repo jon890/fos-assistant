@@ -8,7 +8,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `GET /api/v1/admin/shared-instructions` 가 `requireAdmin` 으로 관리자의 그룹만 읽는다. 아래 "절 목록" 의 열한 절마다 지금 글, 기본값, 상태, 넣는 실행, 경고를 돌려준다. 줄이 없는 절은 기본값과 같은 글에 상태 `DEFAULT` 다 |
+| REQ1 | `GET /api/v1/admin/shared-instructions` 가 `requireAdmin` 으로 관리자의 그룹만 읽는다. 아래 "절 목록" 의 절마다 지금 글, 기본값, 상태, 넣는 실행, 경고를 돌려준다. 줄이 없는 절은 기본값과 같은 글에 상태 `DEFAULT` 다 |
 | REQ2 | `ContextAssembler.withResponseInstructions` 가 요청자의 그룹을 받아 `SharedInstructions` 에서 그 그룹의 절 글을 읽는다. 실행을 조립할 때마다 읽으므로 저장 다음 실행부터 새 글이 들어가고, 이미 조립한 실행은 그대로다 |
 | REQ3 | 저장할 때 본문을 정규화(설계 DECISION6)한 뒤 비었으면 400 `SHARED_INSTRUCTION_BLANK` 다. 길이는 보지 않는다. 지금 기본값과 같거나 지금 글과 같으면 설계 DECISION7 대로 다룬다 |
 | REQ4 | 절마다의 줄이 최근 20 버전을 새것부터 담는다. 21번째를 더할 때 가장 오래된 버전을 뺀다. 버전마다 저장한 사용자 번호와 시각을 두고, 읽을 때 그룹의 표시 이름으로 바꾼다 |
@@ -41,7 +41,7 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 
 ### 절 목록
 
-순서는 지금 이어 붙이는 순서이고 바꾸지 않는다(스펙 DECISION11). 기본값은 지금 상수를 그대로 쓴다. 상수의 글은 `# 제목\n\n본문` 이고 첫 빈 줄에서 제목과 본문을 나눈다. 승인 카드 상수에는 제목이 셋이라 `ApprovalCardInstructions` 를 상수 셋으로 나눈다(스펙 DECISION16).
+순서는 지금 이어 붙이는 순서이고 바꾸지 않는다(스펙 DECISION11). 기본값은 지금 상수를 그대로 쓴다. 상수의 글은 `# 제목\n\n본문` 이고 첫 빈 줄에서 제목과 본문을 나눈다. 승인 카드 상수와 기억 상수에는 제목이 셋씩 있어 `ApprovalCardInstructions` 와 `MemoryInstructions` 를 각각 상수 셋으로 나눈다(스펙 DECISION16). 기본값에 제목이 늘면 같은 방식으로 절을 더한다.
 
 | 열쇠 | 제목 | 기본값 상수 | 넣는 실행 | 경고 | 짝 묶음(PR2) |
 | --- | --- | --- | --- | --- | --- |
@@ -55,7 +55,9 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 | `SERVICE_CONCEPTS` | 이 서비스의 기능 | `ServiceConceptsInstructions.SECTION` | 모두 | | `service-concepts` |
 | `SEARCH` | 최신 정보와 출처 | `ContextAssembler.SEARCH_INSTRUCTIONS` | `CONVERSATION` | | `answer-quality` |
 | `VERIFY` | 확인을 마치고 답하기 | `VerifyBeforeAnswerInstructions.SECTION` | `CONVERSATION` | | `answer-hard` |
-| `MEMORY` | 기억 | `ContextAssembler.MEMORY_INSTRUCTIONS` | `CONVERSATION`, `SCHEDULED` | | |
+| `MEMORY` | 기억 | `MemoryInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
+| `PERSONAL_KNOWLEDGE` | 개인 지식 | `MemoryInstructions.PERSONAL_KNOWLEDGE` | `CONVERSATION`, `SCHEDULED` | | |
+| `WORK_WRAPUP` | 작업 마무리 | `MemoryInstructions.WORK_WRAPUP` | `CONVERSATION`, `SCHEDULED` | | |
 
 경고 글은 스펙 "범위" 표의 "고칠 때 보이는 경고" 를 그대로 쓰고, 절 목록이 갖는다. "넣는 실행" 의 "모두" 는 `InstructionScope` 셋 모두다.
 상수는 지금 파일에 그대로 둔다. `test/repo/service-concepts.test.ts` 와 `test/e2e/unit/fake-hermes-controls.test.ts` 가 그 파일의 텍스트 블록을 읽기 때문이다. 승인 카드 상수를 나누면 뒤 테스트의 (파일, 상수) 목록에 둘을 더한다.
@@ -67,14 +69,14 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 실행마다 그룹의 `INSTRUCTION.` 줄을 한 번의 조회로 읽는다. 캐시는 두지 않는다. 줄은 고친 절에만 있다.
 JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실행은 스트리밍 파서로 `versions` 앞에서 읽기를 멈춘다. 그래서 실행마다 해석하는 글은 고친 절의 지금 글뿐이다.
 
-실행마다 DB 에서 읽는 양은 이렇다. 2026-12-04 의 기본값 열한 절은 UTF-8 로 합쳐 약 22KB 다.
+실행마다 DB 에서 읽는 양은 이렇다. 설계 때(2026-12-04, 11절) 기본값은 UTF-8 로 합쳐 약 22KB 였다. 절이 늘어도 크기의 자릿수는 같다.
 
 | 경우 | 실행마다 받는 줄 크기 | 해석하는 글 |
 | --- | --- | --- |
 | 고친 절이 없음 | 0 | 0 |
 | 한두 절을 몇 번 고침(가족 규모의 보통) | 수십 KB | 고친 절의 지금 글, 수 KB |
-| 열한 절 모두 기본값 길이로 20번씩 고침 | 약 500KB | 약 22KB |
-| 열한 절 모두 세 배 길이로 20번씩 고침 | 약 1.5MB | 약 66KB |
+| 모든 절을 기본값 길이로 20번씩 고침 | 약 500KB | 약 22KB |
+| 모든 절을 세 배 길이로 20번씩 고침 | 약 1.5MB | 약 66KB |
 
 마지막 두 줄은 일어나기 어려운 상한이다. 실행 하나가 모델 호출에 수 초를 쓰는 데 비해 작다. 측정해 느리면 지금 글과 이력을 두 줄로 나눈다. 이 변경은 줄의 모양만 바꾸고 API 와 화면은 그대로다.
 
@@ -139,7 +141,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 
 | 요청 | 응답 |
 | --- | --- |
-| `GET /api/v1/admin/shared-instructions` | 열한 절의 읽기 결과. 절마다 `key`, `title`, `scopes`, `warning`, `body`(지금 글), `defaultBody`, `state`, `revision`, `baseDefault`(`DEFAULT_CHANGED` 일 때만), `lastSavedByName`, `lastSavedAt`, `lastReason`. 마지막 저장 칸은 기본값으로 되돌린 버전도 센다(스펙 REQ5). `versions` 칸은 없다 |
+| `GET /api/v1/admin/shared-instructions` | 모든 절의 읽기 결과. 절마다 `key`, `title`, `scopes`, `warning`, `body`(지금 글), `defaultBody`, `state`, `revision`, `baseDefault`(`DEFAULT_CHANGED` 일 때만), `lastSavedByName`, `lastSavedAt`, `lastReason`. 마지막 저장 칸은 기본값으로 되돌린 버전도 센다(스펙 REQ5). `versions` 칸은 없다 |
 | `GET /api/v1/admin/shared-instructions/{절}` | 위 한 절의 칸에 `versions`(새것부터, 버전마다 `revision`, `body`, `savedByName`, `savedAt`, `restoredFrom`, `reason`)를 더한 모양. 쓰기 응답도 같은 모양이다 |
 | `PUT /api/v1/admin/shared-instructions/{절}` | 본문 `{body, revision}`. 200 과 한 절. 빈 글 400 `SHARED_INSTRUCTION_BLANK`, 번호가 다르면 409 `SHARED_INSTRUCTION_CONFLICT` |
 | `POST /api/v1/admin/shared-instructions/{절}/restore` | 본문 `{toRevision, revision}`. `toRevision` 이 null 이면 기본값으로 되돌린다. 이력에 없는 번호는 404 `SHARED_INSTRUCTION_VERSION_NOT_FOUND` |
@@ -174,13 +176,13 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 
 | 요구 | 경계와 환경 |
 | --- | --- |
-| REQ1 | 관리자 API 통합 테스트(H2). 고친 적 없는 그룹이 열한 절 모두 `DEFAULT` 이고 글이 기본값과 같다. `MEMBER` 는 403, 다른 그룹의 관리자는 자기 그룹의 결과만 받는다 |
+| REQ1 | 관리자 API 통합 테스트(H2). 고친 적 없는 그룹이 모든 절 `DEFAULT` 이고 글이 기본값과 같다. `MEMBER` 는 403, 다른 그룹의 관리자는 자기 그룹의 결과만 받는다 |
 | REQ2 | 조립 단위 테스트에서 줄이 없는 그룹의 세 범위 결과가 바꾸기 전 결과와 글자까지 같다. 기대값은 새 코드로 다시 만들지 않고, 바꾸기 전 main 의 세 범위 결과의 SHA-256 을 테스트에 고정한다. 새 조립에서 다시 만들면 승인 카드 나누기나 구분자 실수를 잡지 못한다. 이 테스트는 PR1 의 동등성 확인에만 쓴다. 기본값을 고치는 다른 PR 마다 깨지므로, PR1 이 통과를 확인해 PR 본문에 남긴 뒤 같은 PR 의 마지막 커밋에서 지운다. 남는 테스트는 절 순서와 제목, 범위별 절 수를 본다. 한 그룹에 "이 서비스의 기능" 을 저장한 뒤 실행 통합 테스트에서 가짜 Hermes 가 받은 `instructions` 의 같은 절에 더한 문장이 있고 다른 그룹 실행에는 없다 |
 | REQ3, REQ4, REQ5, REQ6, REQ7 | `SharedInstructions` 통합 테스트(H2). 공백 거절, 세 배 길이 저장, "쓰기 규칙" 표의 줄마다, 21번 저장 뒤 20개, 기본값 상수를 바꾼 것처럼 `baseDefault` 를 다르게 둔 줄의 `DEFAULT_CHANGED` 와 `ADOPT`, `KEEP`, 다른 관리자의 `KEEP` 뒤 `ADOPT`, 이미 기본값인 절의 이력 되돌리기도 새 버전을 남기는지, 기본값을 따라잡은 절의 기동 맞추기, 같은 번호로 두 번 저장한 409. 첫 저장 경합의 409 는 MySQL 검사로 본다 |
 | 컬럼 넓히기 | MySQL 검사(`node scripts/checks/check-mysql-migration.ts`)의 스키마 대조와 64KB 를 넘는 줄 쓰기 |
 | 테스트 범위 | `withResponseInstructions` 의 인자가 바뀌고 `ContextAssembler` 생성자에 `SharedInstructions` 가 더해져 아래 테스트가 깨진다. PR1 이 함께 고친다. 그룹 없이 기본값으로 조립하는 운영 메서드는 남기지 않는다. 운영 호출이 그룹을 빠뜨리는 실수를 컴파일이 잡게 하려는 것이다. 테스트는 줄이 없는 저장소를 쓰는 `SharedInstructions` 를 만드는 도우미를 `TestContextAssemblers` 에 둔다 |
 | 깨지는 테스트 | 호출하는 테스트: `ContextAssemblerTest`, `VerifyBeforeAnswerInstructionsTest`, `ResultBlockInstructionsTest`, `ServiceConceptsInstructionsTest`, `ToolFailureInstructionsTest`, `MemoryJudgeEvalTest`, `FinancialOrderOpeningTest`, `AgentRunnerSubmitFailureTest`, `AgentRunnerConnectorContextTest`(뒤 둘은 mock 의 `thenCallRealMethod` 라 새 의존이 null). 생성자를 직접 부르는 테스트: `TestContextAssemblers`, `ContextAssemblerHybridTest`, `MemoryEmbeddingEvalTest` |
-| REQ8 부터 REQ11 | web 브라우저 테스트(Control Plane 응답을 흉내 낸 것). 메뉴 줄, 열한 줄, 경고가 있는 절과 없는 절, `+100자`, 409 뒤 쓰던 글이 남는지, 이력 비교의 더한 줄과 뺀 줄, 세 글 비교와 두 단추 |
+| REQ8 부터 REQ11 | web 브라우저 테스트(Control Plane 응답을 흉내 낸 것). 메뉴 줄, 절마다 한 줄, 경고가 있는 절과 없는 절, `+100자`, 409 뒤 쓰던 글이 남는지, 이력 비교의 더한 줄과 뺀 줄, 세 글 비교와 두 단추 |
 | REQ12 | preview API 통합 테스트가 세 범위의 절 수(11, 9, 8)와 고친 절의 글을 본다. 실행 조립과 같은 함수인지는 같은 그룹의 실행 `instructions` 앞부분과 비교해 본다 |
 | REQ13 | 짝 묶음 id 가 모두 `quality/bundles/` 에 있는지 본 테스트와 브라우저 테스트의 미리 고른 묶음. 평가 기록 한 줄이 생기는지는 배포 뒤 코디네이터가 화면에서 한 번 확인한다 |
 | 줄 비교 함수 | `pnpm test:node` 단위 테스트 |

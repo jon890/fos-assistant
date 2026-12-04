@@ -4,7 +4,7 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 대시보드 카탈로그가 내는 커넥터 하나의 선언이다(ADR-043).
+ * 대시보드 카탈로그가 내는 커넥터 하나의 선언이다(ADR-20261204 / connector-generic-connection).
  *
  * <p>계약은 {@code docs/features/connectors/connector/README.md} 의 「대시보드 plugin 계약」 이 갖는다.
  *

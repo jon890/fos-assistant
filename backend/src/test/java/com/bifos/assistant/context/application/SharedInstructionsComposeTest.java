@@ -60,17 +60,17 @@ class SharedInstructionsComposeTest {
 
         assertThat(composed)
             .startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS)
-            .contains(ContextAssembler.TOOL_CALL_INSTRUCTIONS, ContextAssembler.MEMORY_INSTRUCTIONS, "# 최신 정보와 출처\n\n고친 검색 지침")
+            .contains(ContextAssembler.TOOL_CALL_INSTRUCTIONS, MemoryInstructions.SECTION, "# 최신 정보와 출처\n\n고친 검색 지침")
             .doesNotContain("모르는 버전");
     }
 
 
     @Test
-    @DisplayName("대화, 예약 작업, 먼저 살펴보기 범위는 열한, 아홉, 여덟 절을 정해진 순서로 넣는다")
+    @DisplayName("대화, 예약 작업, 먼저 살펴보기 범위는 열셋, 열하나, 여덟 절을 정해진 순서로 넣는다")
     void sectionsPerScope() {
         List<String> all = List.of(
             "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "이 서비스의 기능",
-            "최신 정보와 출처", "확인을 마치고 답하기", "기억");
+            "최신 정보와 출처", "확인을 마치고 답하기", "기억", "개인 지식", "작업 마무리");
 
         assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION))).isEqualTo(all);
         assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED)))

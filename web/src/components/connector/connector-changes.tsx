@@ -18,24 +18,7 @@ export function ConnectorChanges({
   return (
     <section className="space-y-2" data-testid="connector-changes">
       <h2 className="text-sm font-semibold">바뀐 점</h2>
-      <ol className="space-y-3">
-        {changes.map((change) => (
-          <li
-            key={change.version}
-            className="min-w-0 space-y-1 text-sm"
-            data-testid="connector-change"
-          >
-            <p className="text-muted-foreground">
-              {change.version} · {formatChangeDate(change.date)}
-            </p>
-            <ul className="list-disc space-y-0.5 pl-5 break-words">
-              {change.items.map((item, index) => (
-                <li key={index}>{item}</li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ol>
+      <ConnectorChangeList changes={changes} />
       <ConnectorLink
         link={connector?.changelogUrl}
         title={title}
@@ -43,5 +26,33 @@ export function ConnectorChanges({
         testId="connector-changelog-link"
       />
     </section>
+  );
+}
+
+/** 바뀐 점 목록이다. 연결 화면의 절과 목록 카드의 버전 펼침이 함께 쓴다. */
+export function ConnectorChangeList({
+  changes,
+}: {
+  changes: NonNullable<ConnectorSummary["changes"]>;
+}) {
+  return (
+    <ol className="space-y-3">
+      {changes.map((change) => (
+        <li
+          key={change.version}
+          className="min-w-0 space-y-1 text-sm"
+          data-testid="connector-change"
+        >
+          <p className="text-muted-foreground">
+            {change.version} · {formatChangeDate(change.date)}
+          </p>
+          <ul className="list-disc space-y-0.5 pl-5 break-words">
+            {change.items.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ol>
   );
 }

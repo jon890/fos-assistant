@@ -3,6 +3,7 @@ package com.bifos.assistant.admin.quality.presentation;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.EvaluationUserView;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.PrepareEvaluationUserRequest;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.StartEvalRequest;
+import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.quality.application.DeployCheckService;
 import com.bifos.assistant.quality.application.EvalService;
 import com.bifos.assistant.quality.application.EvaluationUserService;
@@ -49,6 +50,7 @@ public class QualityAdminController {
 
 
     /** 확인을 시작한다. 새로 시작하면 202, 이미 도는 확인을 돌려주면 200 이다. */
+    @OpensRun
     @PostMapping("/checks")
     public ResponseEntity<DeployCheckView> startCheck() {
         CurrentUser admin = currentUser.requireAdmin();
@@ -71,6 +73,7 @@ public class QualityAdminController {
 
 
     /** 품질 화면의 「다시 확인」 이다. 도는 확인이 있으면 그 줄을 200 으로 돌려준다. */
+    @OpensRun
     @PostMapping("/checks/{publicId}/retry")
     public ResponseEntity<DeployCheckView> retryCheck(@PathVariable UUID publicId) {
         CurrentUser admin = currentUser.requireAdmin();
@@ -95,10 +98,13 @@ public class QualityAdminController {
 
 
     /** 평가를 시작한다. 새로 시작하면 202, 이미 도는 평가를 돌려주면 200 이다. */
+    @OpensRun
     @PostMapping("/evals")
     public ResponseEntity<EvalView> startEval(@RequestBody(required = false) StartEvalRequest request) {
         CurrentUser admin = currentUser.requireAdmin();
-        StartedEval started = evals.start(admin, request == null ? List.of() : request.bundles(), request == null ? null : request.tier());
+        StartedEval started = request == null
+            ? evals.start(admin, List.of(), null)
+            : evals.start(admin, request.bundles(), request.tier(), request.model());
         return ResponseEntity.status(started.created() ? HttpStatus.ACCEPTED : HttpStatus.OK).body(started.eval());
     }
 

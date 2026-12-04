@@ -6,10 +6,12 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.concurrent.ExecutorService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,6 +44,8 @@ import tools.jackson.databind.node.ObjectNode;
 class ContentDraftJobLoopbackTest extends ContentDraftJobFixture {
     private static final String GENERATED_IMAGE_CASE = "uploadsGeneratedImageCopyLikePhotos";
     private final JsonMapper loopbackJson = JsonMapper.builder().build();
+    @Autowired
+    private JdbcTemplate workLogJdbc;
     /** 지금 테스트의 이름이다. 부모의 준비가 이 클래스의 {@code @BeforeEach} 보다 먼저 돌아 생성자에서 받는다. */
     private final String testName;
     private byte[] generatedImage;
@@ -146,6 +150,9 @@ class ContentDraftJobLoopbackTest extends ContentDraftJobFixture {
                 throw new IllegalStateException("합성 시작 응답 유실");
             });
             assertThat(contentApproval.approve(user, request.actionId(), null).status()).isEqualTo(ActionStatus.UNKNOWN);
+            // 저장 클릭 전에 남긴 작업 기록은 승인 줄과 같은 결과 모름으로 채워진다(ADR-20261203 / work-log)
+            assertThat(workLogJdbc.queryForObject("select result from work_log where source_key = ?", String.class,
+                "connector-card:" + request.actionId())).isEqualTo("UNKNOWN");
             if (revoke || restart) {
                 assertThat(process.call(command("wait_save")).path("waiting").booleanValue()).isTrue();
                 if (revoke) {

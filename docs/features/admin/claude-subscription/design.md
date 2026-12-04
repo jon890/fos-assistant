@@ -19,7 +19,7 @@
 | REQ2 | 설정에 "AI 구독" 화면을 더한다. 저장 경로가 선언의 형식 정규식만 검사한다. 관리자가 켜지 않았고 남은 토큰도 없으면 목록이 비고 설정 줄을 그리지 않으며, 넣기는 `SUBSCRIPTION_NOT_OFFERED` 로 거절한다. 끈 동안 토큰이 남았으면 지우기만 받는다. 화면 안내 문구는 선언의 `credential.guide` 가 갖는다 |
 | REQ3 | `app_user.provider_credentials` JSON 칸에 주인의 데이터 key 로 감싼 암호문을 둔다. `OwnedTextCipher.seal` 이 빈 값이거나 예외면 저장하지 않는다. 「토큰 보관」 |
 | REQ4 | 저장한 뒤 그 사용자의 비공개 에이전트 profile 마다 대시보드 plugin 의 새 경로로 provider 플러그인 설치, provider 플러그인 설정, 토큰 줄을 한 번에 쓴다. 그 대화에 범주가 보이는지는 그 profile 의 모델 목록에서 provider 가 인증됨인지로 정한다 |
-| REQ6 | 로그인 격리 설정은 운영이 켠다(스펙 DECISION35). Control Plane 쪽은 토큰이 없는 profile 에 플러그인을 남기지 않는 지우기와, 공용 목록에서 개인 구독 provider(`hermesProvider`)를 빼는 것만 한다. 실측 검사가 격리를 확인한다 |
+| REQ6 | 로그인 격리 설정은 운영이 켠다(스펙 DECISION35). Control Plane 쪽은 토큰이 없는 profile 에 플러그인을 남기지 않는 지우기와, 공용 목록에서 개인 구독 provider(`hermesProvider`)를 빼는 것만 한다. 실측 검사는 플러그인을 지운 뒤 모델 목록에서 빠지는 경우와, 지우기 전에 플러그인이 남아 있어도 실행을 거절하는 경우를 각각 확인한다. Hermes 는 실행 파일이 있으면 남은 플러그인을 인증됨으로 표시할 수 있다 |
 | REQ7 | provider 선언의 실패 패턴이 Hermes 실패 글을 종류(한도, 인증, 결제, 과부하, 쓸 수 없음)로 나누고 종류마다 안내 문구를 준다. Control Plane 은 종류에 따른 동작(토큰 상태, 알림)만 갖는다. 다시 시도하지 않는다 |
 | REQ8 | 인증 종류의 실패는 토큰 항목을 「거절됨」 으로 바꾸고 알림 하나를 남긴다. 바꾸기 전에 그 profile 에 토큰을 다시 맞춰 보고, 줄이 어긋나 있었으면 거절로 보지 않는다. 새 토큰을 넣으면 쓴 profile 모두에 바로 쓴다 |
 | REQ9 | 하루 한 번 도는 점검이 넣은 날로부터 335일이 지난 항목에 알림 하나를 남기고 항목에 보낸 시각을 적는다. 범주가 꺼졌으면 건너뛴다 |
@@ -343,8 +343,8 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | 모델 선택(범주와 단계, 쓸 수 없는 대화, 대화 없는 실행) | [`model-usage.md`](../model-usage/README.md) 의 「모델 선택」, [`chat.md`](../../chat/chat/README.md) 의 「역할에 따라 응답에서 빼는 값」(범주 칸) | PR1, PR2 |
 | 예약 작업의 모델 단계 | [`schedule.md`](../../proactive/schedule/README.md) 의 모델 단계 줄에 「공용 범주로 돈다」 | PR2 |
 | 서버 비밀값 스펙의 구독 로그인 규칙 | [`secret-store/spec.md`](../../platform/secret-store/spec.md) 의 그 결정 줄에 개정 줄, [`code-architecture.md`](../../../code-architecture.md) 의 「비밀값을 두는 곳」 에 사용자 구독 토큰 줄 | PR3 |
-| AI 계정을 그룹이 함께 쓰는 규칙 | [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 「대체된 부분」 줄(이 PR), [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「우리가 더하는 것」 | 이 PR, PR4 |
-| Hermes 하위 에이전트와 보조 호출 | [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 에 「보조 호출과 하위 에이전트의 provider」 절. 위 표의 사실과 실측 결과 | PR5 |
+| AI 계정을 그룹이 함께 쓰는 규칙 | [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 "대체된 부분" 줄(이 PR), [`extension-points.md`](../../../../hermes/docs/contract/extension-points.md#우리가-더하는-것) 의 "우리가 더하는 것" | 이 PR, PR4 |
+| Hermes 하위 에이전트와 보조 호출 | [`upgrade.md`](../../../../hermes/docs/contract/upgrade.md) 에 "보조 호출과 하위 에이전트의 provider" 절. 위 표의 사실과 실측 결과 | PR5 |
 | 데이터 스키마 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `conversation`, `group_setting` 의 `MODEL`. PR3 은 「테이블을 추가하는 기준」 의 JSON 칸 예외 문단에 `provider_credentials` 를 더한다 | PR1, PR2, PR3 |
 | 백엔드 층 순서 | `TopLevelPackageOrder` 의 `ORDER` 에 `subscription` 을 `people` 과 `connector` 사이에 더한다. 층 문서가 따로 있으면 함께 고친다 | PR3 |
 
@@ -403,5 +403,5 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 개인 구독 범주와 사용자 토큰 보관 | architecture | [ADR-20261201 / personal-subscription](../../../adr/ADR-20261201-personal-subscription.md) | 스펙, 이 설계의 「인터페이스와 데이터」 |
-| 보조 호출 넘김을 막는 법 | 필요 없음 | 지금 틀의 값을 지키는 것이고, 계약 문서가 근거를 갖는다 | [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) |
+| 보조 호출 넘김을 막는 법 | 필요 없음 | 지금 틀의 값을 지키는 것이고, 계약 문서가 근거를 갖는다 | [`upgrade.md`](../../../../hermes/docs/contract/upgrade.md) |
 | 모델 설정 JSON v2 | 필요 없음 | [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 이 정한 그룹 설정 줄 하나 안의 모양 변경이다 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `group_setting` |

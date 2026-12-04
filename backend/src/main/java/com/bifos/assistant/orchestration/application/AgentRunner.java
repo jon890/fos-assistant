@@ -3,11 +3,15 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import java.util.Arrays;
+import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.orchestration.application.dto.AgentRun;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.turn.application.ContextSourceRefs;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
+import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -81,6 +85,8 @@ public class AgentRunner {
     private final ProactiveCheckRepository proactiveChecks;
     private final AgentExecutionRepository executionRepository;
     private final TurnDate turnDate;
+    private final DeployIntake intake;
+    private final ModelExecutionStart modelExecutionStart;
 
 
     /**
@@ -142,10 +148,14 @@ public class AgentRunner {
             context.instructionsHash(),
             context.omittedItems(),
             ContextSourceRefs.of(context));
-        ResolvedModelTier resolved;
+        StartedModelExecution<ChildStart> started;
         try {
-            resolved = resolveModel(user, conversation, agent, parentExecutionId, tier, unattended);
-        } catch (RuntimeException ex) {
+            started = modelExecutionStart.start(user, agent,
+                current -> resolveModel(user, conversation, current, parentExecutionId, tier, unattended),
+                (current, resolved) -> new ChildStart(current, executions.start(
+                    user, conversation.executionConversation(), current, parentExecutionId, rootExecutionId, snapshot,
+                    resolved.choice(), null, session.correlationSessionId(), delegationKey, resolved.tier(), requestReceivedAt)));
+        } catch (ModelResolutionFailure failure) {
             AgentExecution execution = executions.start(
                 user,
                 conversation == null ? null : conversation.executionConversation(),
@@ -160,22 +170,11 @@ public class AgentRunner {
                 null,
                 requestReceivedAt);
             onStarted.accept(execution);
-            return fail(childRunEvents.unobserved(execution), execution, ex);
+            return fail(childRunEvents.unobserved(execution), execution, failure.failure());
         }
-        ModelChoice choice = resolved.choice();
-        AgentExecution execution = executions.start(
-            user,
-            conversation.executionConversation(),
-            agent,
-            parentExecutionId,
-            rootExecutionId,
-            snapshot,
-            choice,
-            null,
-            session.correlationSessionId(),
-            delegationKey,
-            resolved.tier(),
-            requestReceivedAt);
+        ModelChoice choice = started.model().choice();
+        AgentExecution execution = started.execution().execution();
+        Agent target = started.execution().agent();
         onStarted.accept(execution);
         if (cancelled.getAsBoolean()) {
             AgentExecution cancelledExecution = childRunEvents.end(
@@ -183,7 +182,7 @@ public class AgentRunner {
             return new AgentRun(cancelledExecution, ChildResult.failed(cancelledExecution.id(), "CANCELLED"), null);
         }
         RunCommand command = new RunCommand(
-            agent.runtimeTarget(),
+            target.runtimeTarget(),
             task,
             turnInstructions(context.instructions(), instructionAddition, scope),
             session.runtimeSessionId(),
@@ -195,6 +194,8 @@ public class AgentRunner {
         // 제출 표시 저장이 실패해도 실행 줄을 FAILED 로 닫도록 기록은 관측 없이 먼저 만든다
         ChildRunRecording recording = childRunEvents.unobserved(execution);
         try {
+            // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
+            intake.checkSubmit("agent-runner");
             executions.markSubmitted(execution);
             recording = childRunEvents.start(execution);
             lostRunRelease.beforeSubmit(command);
@@ -203,14 +204,14 @@ public class AgentRunner {
             onSubmitted.accept(execution, runId);
             childRunEvents.append(recording, ExecutionEventType.RUN_STARTED, null);
             // 도구 사건을 그 실행 줄에 남기고 대화 화면에 알린다. 끝은 아래 결과 조회가 정한다(스펙 assistant-hub REQ3)
-            childRunEvents.relay(recording, agent, runId, conversation);
+            childRunEvents.relay(recording, target, runId, conversation);
         } catch (RuntimeException ex) {
             if (runId != null) {
                 // 제출은 됐다. 실행 줄을 FAILED 로 적은 뒤에도 Hermes 에서 돌지 않게 멈춘다.
-                stopSubmitted(agent, execution, runId);
+                stopSubmitted(target, execution, runId);
                 // Hermes 에서 끝났는지 모르는 run 은 끝날 때까지 사용자 자리를 쥔다(ADR-069).
                 limiter.holdUntilRemoteEnds(
-                    user.id(), execution.id(), agent.runtimeTarget(), runId, true);
+                    user.id(), execution.id(), target.runtimeTarget(), runId, true);
             }
             return fail(recording, execution, ex);
         }
@@ -222,7 +223,7 @@ public class AgentRunner {
         } catch (RuntimeException ex) {
             // Hermes 에서 끝났는지 모르는 run 은 끝날 때까지 사용자 자리를 쥔다(ADR-069).
             limiter.holdUntilRemoteEnds(
-                user.id(), execution.id(), agent.runtimeTarget(), runId, false);
+                user.id(), execution.id(), target.runtimeTarget(), runId, false);
             if (cancelled.getAsBoolean()) {
                 AgentExecution cancelledExecution = childRunEvents.end(
                     recording, () -> executions.cancel(execution), ExecutionEventType.RUN_CANCELLED, null);
@@ -235,8 +236,8 @@ public class AgentRunner {
             AgentExecution cancelledExecution = childRunEvents.end(
                 recording,
                 () -> delegationKey == null
-                    ? executions.cancel(execution, agent, result, choice)
-                    : executions.cancel(execution, agent, result, choice, delegationOutput.partial(result.output())),
+                    ? executions.cancel(execution, target, result, choice)
+                    : executions.cancel(execution, target, result, choice, delegationOutput.partial(result.output())),
                 ExecutionEventType.RUN_CANCELLED,
                 null);
             return new AgentRun(
@@ -249,18 +250,22 @@ public class AgentRunner {
                 ? ErrorCode.PROVIDER_BLOCKED.name()
                 : result.statusLabel() == null ? "UNKNOWN" : result.statusLabel().toUpperCase();
             AgentExecution failed = childRunEvents.end(
-                recording, () -> executions.fail(execution, agent, result, choice, code), ExecutionEventType.RUN_FAILED, code);
+                recording, () -> executions.fail(execution, target, result, choice, code), ExecutionEventType.RUN_FAILED, code);
             return new AgentRun(failed, ChildResult.failed(failed.id(), code), null);
         }
 
         AgentExecution completed = childRunEvents.end(
             recording,
             () -> delegationKey == null
-                ? executions.complete(execution, agent, result, choice)
-                : executions.complete(execution, agent, result, choice, delegationOutput.clip(result.output())),
+                ? executions.complete(execution, target, result, choice)
+                : executions.complete(execution, target, result, choice, delegationOutput.clip(result.output())),
             ExecutionEventType.RUN_COMPLETED,
             null);
         return new AgentRun(completed, ChildResult.succeeded(completed.id(), result.output()), result.sessionId());
+    }
+
+
+    private record ChildStart(Agent agent, AgentExecution execution) {
     }
 
 

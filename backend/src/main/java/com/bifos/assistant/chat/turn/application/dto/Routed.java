@@ -32,4 +32,10 @@ public record Routed(
         boolean created) {
         this(conversation, agent, attached, command, requestReceivedAt, created, null);
     }
+
+
+    /** 실행 직전에 다시 읽은 에이전트로 요청 경로를 채운다. */
+    public Routed withAgent(Agent current) {
+        return new Routed(conversation, current, attached, command, requestReceivedAt, created, reply);
+    }
 }

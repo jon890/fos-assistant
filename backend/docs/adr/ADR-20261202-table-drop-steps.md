@@ -14,7 +14,7 @@
 이어서 잘 쓰지 않는 테이블과 중복 데이터를 더 줄이기로 하고 묶음마다 저장 자리를 정했다(2026-11-02).
 원본은 이 순서를 테이블 줄이기 2차의 묶음에 정했다. 2026-12-02 ADR 정리에서 사용자가 이 순서를 앞으로의 모든 테이블과 칸 삭제에 쓸 규칙으로 옮기기로 했다. "이미 새 자리가 찬 줄은 덮어쓰지 않는다" 도 원본이 묶음마다 따로 정한 것을 같은 규칙으로 모은 것이다.
 `ddl-auto: validate` 라서 엔티티를 지운 PR 과 같은 PR 에서 테이블을 지우면, 직전 이미지로 되돌릴 때 옛 엔티티가 테이블을 찾지 못해 기동하지 못한다. 운영에서 0행인 테이블도 같다.
-같은 규칙을 사진 관찰 묶음에 먼저 적용한 기록은 [ADR-20261102 / media-observation-request-merge](ADR-20261102-media-observation-request-merge.md) 에 있다.
+같은 규칙을 사진 관찰 묶음에 먼저 적용한 기록은 [ADR-20261102 / media-observation-request-merge](archive/ADR-20261102-media-observation-request-merge.md) 에 있다.
 
 ### 결정
 
@@ -33,7 +33,7 @@
 원본의 번호(D1~D6)를 그대로 둔다. 번호가 없는 묶음은 원본에서도 번호 없이 정한 것이다.
 
 - **원고(D1)**: 네이버 블로그 원고 경로는 남기고 두 테이블만 줄인다. job 의 칸은 snapshot 으로, 사진 참조는 revision 의 JSON 칸(`assets_json`)으로 옮긴다.
-- **사진 관찰(D2)**: 관찰과 관찰 요청을 하나로 합친다. 근거와 기각 대안은 [ADR-20261102 / media-observation-request-merge](ADR-20261102-media-observation-request-merge.md) 가 갖는다.
+- **사진 관찰(D2)**: 관찰과 관찰 요청을 하나로 합친다. 근거와 기각 대안은 [ADR-20261102 / media-observation-request-merge](archive/ADR-20261102-media-observation-request-merge.md) 가 갖는다.
 - **결과 전달(D3)**: 항목과 전달 시도를 묶음 줄의 칸으로 옮기고 마지막 시도만 남긴다. 저장 모양과 그 까닭은 [ADR-075](../../../docs/adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md) 의 개정이 갖는다.
 - **기억 연결(D4)**: 대체(`SUPERSEDES`)만 옛 항목의 `memory.superseded_by_memory_id`(NULL 허용, 외래 키 없음)로 남기고 관련 연결, 연결 제안, 자동 찾기, `memory_link` 도구와 화면, API 는 지운다.
   주입과 검색, 읽기, 임베딩에서 빼는 조건은 그 칸이 비었는지 하나로 본다.

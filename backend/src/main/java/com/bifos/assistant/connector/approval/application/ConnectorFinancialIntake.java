@@ -17,7 +17,6 @@ import tools.jackson.databind.node.ObjectNode;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
 import com.bifos.assistant.connector.approval.application.port.ProductOfferIntake;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -79,8 +78,6 @@ public class ConnectorFinancialIntake {
     static final Set<FinancialPrepareStage> CONNECTION_STAGES = Set.of(FinancialPrepareStage.BINDING_STATE,
         FinancialPrepareStage.CONNECTION_STATE, FinancialPrepareStage.CONNECTOR_STATE, FinancialPrepareStage.GUARD_STATE,
         FinancialPrepareStage.GUARD_REVISION, FinancialPrepareStage.GUARD_MANIFEST);
-    /** 지금 여는 금융 동작이다. 정정과 조건주문은 열지 않는다. 연결 화면의 실행 방식 문구도 같은 값을 쓴다. */
-    private static final Set<String> OPEN_OPERATIONS = ConnectorToolPolicies.OPENED_GUARD_OPERATIONS;
     /** 준비 도구 인자를 읽는다. 중복 키와 뒤에 붙은 값은 거절한다. 서명한 글과 다른 값으로 읽히지 않게 한다. */
     private static final JsonMapper STRICT_JSON = JsonMapper.builder(JsonFactory.builder()
         .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -148,7 +145,9 @@ public class ConnectorFinancialIntake {
      * 다른 도구는 막지 않는다. 살펴보기 트리 안의 호출은 쓰기를 허용한 살펴보기여도 넘기지 않는다. 사람이 보지 않는 실행이 외부 글에
      * 속아 주문 승인 요청을 쌓지 않게 한다.
      *
-     * <p>인자는 정확히 {@code {v: 1, tool, args}} 이고, {@code tool} 은 지금 여는 일반 주문 동작이어야 한다.
+     * <p>인자는 정확히 {@code {v: 1, tool, args}} 이고, {@code tool} 은 그 플러그인의 보호 선언({@code operations})에 있는 실행 도구여야 한다.
+     * 어느 동작과 종류를 열지는 플러그인 선언이 정하고 승인과 claim 이 지금 선언과 다시 대조한다(ADR-20261013 / financial-order-opening 의
+     * 2026-12-04 개정).
      */
     private ConnectorPolicyAnswer prepare(Optional<ConnectorManifest> manifest, String confirmedTool, ConnectorBinding binding,
         AgentExecution origin, String profileName, String rootSessionId, String sessionId, String toolCallId, String argsJson) {
@@ -173,11 +172,9 @@ public class ConnectorFinancialIntake {
                 && input.get("v").isInt() && input.get("v").intValue() == 1
                 && input.get("tool").isString() && input.get("args").isObject();
             String tool = shaped ? input.get("tool").stringValue() : null;
-            // 선언하지 않은 도구는 동작이 없다. Set.of 의 contains 는 null 에 예외를 던지므로 먼저 거른다.
+            // 선언하지 않은 도구는 동작이 없다. 운영 선언에 없는 정정은 여기서 막힌다.
             String operation = tool == null ? null : contract.operations().get(tool);
-            // 일반 주문과 주문서 준비(ADR-20261113 / purchase-checkout)만 연다. 조건주문은 열지 않는다.
-            if (operation == null || !OPEN_OPERATIONS.contains(operation)
-                || !ConnectorToolPolicies.OPENED_GUARD_KINDS.contains(contract.kind(tool))) {
+            if (operation == null) {
                 log.warn("금융 준비를 거절했다 stage=input kind=-");
                 return new ConnectorPolicyAnswer(false, FINANCIAL_UNAVAILABLE_MESSAGE.text(), null);
             }

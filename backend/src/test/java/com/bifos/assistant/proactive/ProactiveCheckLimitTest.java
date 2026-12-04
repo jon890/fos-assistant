@@ -148,7 +148,6 @@ class ProactiveCheckLimitTest {
 
     private CurrentUser owner;
     private Agent agent;
-    private Conversation conversation;
 
 
     private StubHermesRunsClient stub() {
@@ -174,14 +173,12 @@ class ProactiveCheckLimitTest {
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
             owner.id()));
-        conversation = conversations.save(
-            Conversation.startedForCheck(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
     }
 
 
     @AfterEach
     void tearDown() {
-        awaitIdle(conversation.id());
+        checks.findFirstByUserIdAndAgentIdOrderByIdDesc(owner.id(), agent.id()).ifPresent(check -> awaitIdle(check.conversationId()));
         stub().reset();
         checks.deleteAll(checks.findAll().stream()
             .filter(check -> check.userId().equals(owner.id()))
@@ -195,9 +192,13 @@ class ProactiveCheckLimitTest {
             .toList());
         executions.deleteAll(ownExecutions);
         transactions.executeWithoutResult(status -> {
-            pendingMessages.clear(conversation.id());
-            messages.deleteAll(messages.findByConversationIdOrderByIdAsc(conversation.id()));
-            conversations.deleteById(conversation.id());
+            for (Conversation spot : conversations.findAll().stream()
+                .filter(conversation -> conversation.userId().equals(owner.id()))
+                .toList()) {
+                pendingMessages.clear(spot.id());
+                messages.deleteAll(messages.findByConversationIdOrderByIdAsc(spot.id()));
+                conversations.deleteById(spot.id());
+            }
         });
         agents.deleteById(agent.id());
         users.deleteById(owner.id());
@@ -219,7 +220,7 @@ class ProactiveCheckLimitTest {
         assertThat(check.toolCalls()).isEqualTo(MAX_TOOL_CALLS + 1);
         assertThat(check.finishedAt()).isNotNull();
         assertThat(stub().stopped()).as("살펴보기 turn 의 run 에 간 중지").contains(rootRunId(check));
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+        assertThat(messages.findByConversationIdOrderByIdAsc(spotId()))
             .as("시작 줄과 멈춤 줄뿐이고 답 조각은 남지 않는다")
             .extracting(ChatMessage::role, ChatMessage::content)
             .containsExactly(tuple(MessageRole.SYSTEM, START_NOTICE), tuple(MessageRole.SYSTEM, TOOL_LIMIT_NOTICE));
@@ -251,7 +252,7 @@ class ProactiveCheckLimitTest {
         stub().beforeAwait(() -> {
             // 배포 전 화면이 살펴보기 turn 도중 대기 메시지를 쌓아 둔 상태다. 점검 대화는 이제 읽기만 한다(single-chat-ui spec REQ2).
             if (queued.compareAndSet(false, true)) {
-                PendingQueueFixtures.queue(pendingMessages, conversation.id(), PENDING_TEXT, false, Instant.now());
+                PendingQueueFixtures.queue(pendingMessages, spotId(), PENDING_TEXT, false, Instant.now());
             }
             await(stopReceived);
         });
@@ -260,15 +261,15 @@ class ProactiveCheckLimitTest {
 
         runCheck();
         awaitUntil(
-            () -> !turns.markOf(conversation.id()).running()
-                && PendingQueueFixtures.rows(pendingMessages, conversation.id()).size() == 1
-                && pendingMessages.read(conversation.id()).held(),
+            () -> !turns.markOf(spotId()).running()
+                && PendingQueueFixtures.rows(pendingMessages, spotId()).size() == 1
+                && pendingMessages.read(spotId()).held(),
             "대기 줄이 멈춘다");
 
         ProactiveCheck check = onlyCheck();
         assertThat(check.status()).isEqualTo(CheckStatus.STOPPED);
         assertThat(check.errorCode()).isEqualTo("CHECK_TOOL_LIMIT");
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+        assertThat(messages.findByConversationIdOrderByIdAsc(spotId()))
             .extracting(ChatMessage::role, ChatMessage::content)
             .containsExactly(
                 tuple(MessageRole.SYSTEM, START_NOTICE),
@@ -292,18 +293,18 @@ class ProactiveCheckLimitTest {
         assertThat(awaiting.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS))
             .as("살펴보기 turn 이 완료 대기에 들어섰다")
             .isTrue();
-        PendingQueueFixtures.queue(pendingMessages, conversation.id(), PENDING_TEXT, false, Instant.now());
+        PendingQueueFixtures.queue(pendingMessages, spotId(), PENDING_TEXT, false, Instant.now());
         // POST /api/v1/executions/{executionId}/stop 이 부르는 자리다.
-        chat.stop(owner, turns.markOf(conversation.id()).executionId());
-        awaitIdle(conversation.id());
+        chat.stop(owner, turns.markOf(spotId()).executionId());
+        awaitIdle(spotId());
 
         ProactiveCheck check = onlyCheck();
         assertThat(check.status()).isEqualTo(CheckStatus.STOPPED);
         assertThat(check.errorCode()).as("사용자가 멈춘 살펴보기의 오류 코드").isNull();
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+        assertThat(messages.findByConversationIdOrderByIdAsc(spotId()))
             .extracting(ChatMessage::content)
             .containsExactly(START_NOTICE, USER_STOP_NOTICE);
-        assertThat(PendingQueueFixtures.rows(pendingMessages, conversation.id()))
+        assertThat(PendingQueueFixtures.rows(pendingMessages, spotId()))
             .extracting(PendingQueueFixtures.Row::content, PendingQueueFixtures.Row::held)
             .containsExactly(tuple(PENDING_TEXT, true));
         assertThat(stub().received())
@@ -330,7 +331,7 @@ class ProactiveCheckLimitTest {
         ProactiveCheck check = onlyCheck();
         assertThat(check.status()).isEqualTo(CheckStatus.STOPPED);
         assertThat(check.errorCode()).isEqualTo("CHECK_TOOL_LIMIT");
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+        assertThat(messages.findByConversationIdOrderByIdAsc(spotId()))
             .extracting(ChatMessage::content)
             .containsExactly(START_NOTICE, TOOL_LIMIT_NOTICE);
     }
@@ -353,7 +354,7 @@ class ProactiveCheckLimitTest {
         assertThat(check.status()).isEqualTo(CheckStatus.STOPPED);
         assertThat(check.errorCode()).isEqualTo("CHECK_TOOL_LIMIT");
         assertThat(stub().stopped()).as("다시 시도해 살펴보기 turn 의 run 에 간 중지").containsExactly(rootRunId(check));
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+        assertThat(messages.findByConversationIdOrderByIdAsc(spotId()))
             .extracting(ChatMessage::content)
             .containsExactly(START_NOTICE, TOOL_LIMIT_NOTICE);
     }
@@ -384,7 +385,7 @@ class ProactiveCheckLimitTest {
         assertThat(attempts.getCount()).as("남은 멈추기 시도").isZero();
         assertThat(check.status()).isEqualTo(CheckStatus.FAILED);
         assertThat(check.errorCode()).as("상한 까닭이 아니라 turn 의 오류 코드").isEqualTo("HERMES_RUN_FAILED");
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+        assertThat(messages.findByConversationIdOrderByIdAsc(spotId()))
             .extracting(ChatMessage::content)
             .containsExactly(START_NOTICE, FAILED_NOTICE);
     }
@@ -393,15 +394,21 @@ class ProactiveCheckLimitTest {
     /** 살펴보기를 시작하고 그 대화의 잠금이 풀릴 때까지 기다린다. */
     private void runCheck() {
         service.start(owner, agent.code(), CheckTrigger.MANUAL);
-        awaitIdle(conversation.id());
+        awaitIdle(spotId());
+    }
+
+
+    /** 살펴보기가 시작마다 새로 만든 점검 자리다. 그 사용자와 에이전트의 마지막 살펴보기 줄이 가리킨다. */
+    private Long spotId() {
+        return checks.findFirstByUserIdAndAgentIdOrderByIdDesc(owner.id(), agent.id()).orElseThrow().conversationId();
     }
 
 
     private ProactiveCheck onlyCheck() {
         List<ProactiveCheck> found = checks.findAll().stream()
-            .filter(check -> check.conversationId().equals(conversation.id()))
+            .filter(check -> check.userId().equals(owner.id()))
             .toList();
-        assertThat(found).as("점검 대화의 살펴보기 줄").hasSize(1);
+        assertThat(found).as("그 사용자의 살펴보기 줄").hasSize(1);
         return found.getFirst();
     }
 

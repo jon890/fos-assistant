@@ -55,7 +55,7 @@ public class SharedInstructionEditor {
 
 
     /**
-     * 관리자 그룹의 열한 절을 절 목록 순서로 읽는다. 이력은 넣지 않는다.
+     * 관리자 그룹의 모든 절을 절 목록 순서로 읽는다. 이력은 넣지 않는다.
      *
      * @throws ApiException 관리자가 아니면 {@code FORBIDDEN}, 읽지 못한 줄이 있으면 {@code SHARED_INSTRUCTION_UNREADABLE}
      */

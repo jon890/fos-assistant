@@ -1,6 +1,6 @@
 """승인한 실행과 금융 준비가 띄운 플러그인 자식의 표준 오류에서 진단 줄만 골라 그 profile 의 MCP 표준 오류 로그에 더한다.
 
-Hermes 가 띄운 MCP 서버의 표준 오류는 그 profile 의 `logs/mcp-stderr.log` 에 모인다(hermes-contract.md 「MCP 자식의 표준 오류」).
+Hermes 가 띄운 MCP 서버의 표준 오류는 그 profile 의 `logs/mcp-stderr.log` 에 모인다(hermes/docs/contract/tool-hooks.md 「MCP 자식의 표준 오류」).
 대시보드가 띄운 자식은 Hermes 를 거치지 않으므로 이 plugin 이 같은 파일에 더한다. 자식의 출력에는 칸 값이나 인자가 섞일 수 있어
 원문을 옮기지 않고, 아래 모양에 맞는 줄만 옮긴다. 나머지는 버린다.
 

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -442,20 +443,21 @@ class ArtifactSourceFetcherTest {
                 List.of("images.example.com"),
                 Duration.ofSeconds(1),
                 Duration.ofSeconds(1),
-                Duration.ofMillis(20)),
+                Duration.ofSeconds(1)),
             host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")},
             (address, host, source, connect, read, cancellation) -> {
                 cancellation.register(closed::countDown);
                 try {
-                    Thread.sleep(200);
+                    closed.await(5, TimeUnit.SECONDS);
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 }
-                throw new IOException("late");
+                throw new IOException("전송이 중단됐다");
             });
         assertThatThrownBy(() -> fetcher.fetch(URI.create("https://images.example.com/a.png"), "image/png"))
-            .isInstanceOf(RuntimeException.class);
-        assertThat(closed.await(1, TimeUnit.SECONDS)).isTrue();
+            .isInstanceOf(ApiException.class)
+            .hasCauseInstanceOf(TimeoutException.class);
+        assertThat(closed.getCount()).as("등록한 전송 닫기 작업이 실행됐다").isZero();
     }
 
 
