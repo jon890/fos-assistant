@@ -27,6 +27,7 @@ import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -74,6 +75,7 @@ class ChatTurnRunner {
     private final AgentToolService agentTools;
     private final ChatTurnStopper chatTurnStopper;
     private final DelegationTargetsInstructions delegationTargets;
+    private final AssistantNameInstructions assistantName;
     private final MentionInputs mentionInputs;
     private final RoomContext roomContext;
     private final ConversationNotices notices;
@@ -136,13 +138,15 @@ class ChatTurnRunner {
             AssembledContext context = contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261007 / memory-remember)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
-            context = contextAssembler.withResponseInstructions(context, TurnIntent.scope(intent));
+            context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id());
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
+            // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
+            context = assistantName.appendTo(context, user, routed.agent());
             ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
                 context.chars(),
                 null,

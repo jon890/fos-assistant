@@ -138,8 +138,9 @@ class ProactiveCheckInput {
             .findById(previous.rootExecutionId())
             .map(AgentExecution::instructionsHash)
             .orElse(null);
-        String current = deps.contextAssembler()
-            .withResponseInstructions(deps.contextAssembler().assemble(owner, agentId), InstructionScope.PROACTIVE)
+        // 실행이 지시 끝에 넣는 비서 이름 구역도 같이 넣어야 이름을 지은 사용자의 지시가 늘 바뀐 것으로 보이지 않는다
+        String current = deps.assistantName().appendTo(deps.contextAssembler()
+            .withResponseInstructions(deps.contextAssembler().assemble(owner, agentId), owner, InstructionScope.PROACTIVE), owner, agentId)
             .instructionsHash();
         if (before == null || current == null) {
             return UNKNOWN;

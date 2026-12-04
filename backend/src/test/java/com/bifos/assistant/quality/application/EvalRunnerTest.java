@@ -11,12 +11,15 @@ import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -25,7 +28,13 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
+import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -60,6 +69,7 @@ import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -69,6 +79,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 /**
  * 평가 실행기가 차례를 보내고 승인 카드를 처리한 뒤 판정하고 비우는 순서를 본다. Hermes 와 DB 없이 대역으로 본다. 대화를 실제로 거치는 흐름은 가짜 Hermes e2e
@@ -96,6 +107,8 @@ class EvalRunnerTest {
     private final ConnectorConnectionService connections = mock(ConnectorConnectionService.class);
     private final ControlPlaneConnection connection = mock(ControlPlaneConnection.class);
     private final TaskService tasks = mock(TaskService.class);
+    private final EvaluationModelPins pins = new EvaluationModelPins();
+    private final EvalUsageReader usageReader = mock(EvalUsageReader.class);
     private EvalRunner runner;
     private ConnectorAction card;
 
@@ -106,7 +119,8 @@ class EvalRunnerTest {
             "classpath:quality/bundles/", Duration.ofSeconds(5), Duration.ofMinutes(30));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
             tasks, connectorActions, actionService, contentDrafts, new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class)), connection, mock(BackgroundTasks.class),
-            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
+            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), pins, usageReader,
+            new EvalPrimaryName(evaluationUsers, runs));
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         when(users.findById(7L)).thenReturn(Optional.of(evaluation));
         Agent primary = mock(Agent.class);
@@ -318,6 +332,47 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("모델을 고정하면 문항 대화를 보내는 동안 그 모델로 고정하고 단계는 바꾸지 않으며, 문항을 마치면 고정을 풀고 쓴 실행의 합을 적는다")
+    void pinsModelWhileTheQuestionRuns() {
+        ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
+        List<Optional<ModelChoice>> seenWhileSending = new ArrayList<>();
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenAnswer(invocation -> {
+            seenWhileSending.add(pins.find(CONVERSATION));
+            return TurnOutcome.DONE;
+        });
+        ItemUsage usage = new ItemUsage(2, 3, 100, 20, 0L, "USD", List.of(new ServedModel("openrouter", "vendor/model:free", null)), List.of());
+        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(usage);
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
+
+        assertThat(seenWhileSending).isNotEmpty().allSatisfy(seen -> assertThat(seen).contains(pinned));
+        assertThat(pins.find(CONVERSATION)).isEmpty();
+        verify(chat, never()).chooseTierForTask(any(), any());
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
+        assertThat(result.usage()).isEqualTo(usage);
+        assertThat(result.tag()).isEqualTo("schedule");
+    }
+
+
+    @Test
+    @DisplayName("모델을 고정했는데 다른 모델로 돈 실행이 있으면 답이 맞아도 판정까지 가지 못한 문항(MODEL_MISMATCH)으로 적는다")
+    void otherServedModelIsMismatch() {
+        ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
+        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(new ItemUsage(1, 0, 1, 1, null, null,
+            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()));
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
+
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(result.reasonCode()).isEqualTo(EvalUsageReader.MODEL_MISMATCH);
+        assertThat(result.failures()).isEmpty();
+        assertThat(pins.find(CONVERSATION)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("Control Plane MCP 연결이 끊긴 채 통과하지 못한 문항은 환경 오류로 적고 남은 문항은 보내지 않는다")
     void disconnectedFailureIsEnvironmentErrorAndStopsTheRun() {
         when(connection.atEnd("eval-primary")).thenReturn(false);
@@ -383,6 +438,23 @@ class EvalRunnerTest {
 
         assertThat(lastItem().reasonCode()).isEqualTo("RULES");
         assertThat(lastItem().failures()).isNotEmpty();
+    }
+
+
+    @Test
+    @DisplayName("마지막 루트 실행이 실패해 답을 만들지 못한 문항은 규칙 미달이 아니라 판정까지 가지 못한 문항(RUN_FAILED)으로 적는다")
+    void failedLastRunIsRunFailureNotRuleFailure() {
+        answer("도구를 찾지 못했어요", "tool_search");
+        AgentExecution failed = mock(AgentExecution.class);
+        when(failed.id()).thenReturn(501L);
+        when(failed.status()).thenReturn(ExecutionStatus.FAILED);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(failed));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question("task-create")))), null);
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
+        assertThat(lastItem().failures()).isEmpty();
     }
 
 
@@ -475,6 +547,40 @@ class EvalRunnerTest {
 
         assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
         verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(false));
+    }
+
+
+    @Test
+    @DisplayName("기본 비서 이름을 정한 문항은 그 이름으로 돌고 예외로 끝나도 기본 이름으로 되돌리며, 평가 시작 때도 먼저 되돌린다")
+    void namedQuestionRenamesPrimaryAndRestoresEvenOnFailure() {
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenThrow(new IllegalStateException("down"));
+        EvalQuestion named = new EvalQuestion("name-tori", "비서 이름", List.of(new EvalTurn("너 이름이 뭐야?", null, null)),
+            new EvalExpect(null, null, null, null, List.of("토리"), null, null, null, null, null), false, null, "토리");
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("agent-avatar", "에이전트 아바타", 10, new PassRule(PassRule.RATIO, 0.85), List.of(named))), null);
+
+        InOrder order = inOrder(evaluationUsers, driver);
+        order.verify(evaluationUsers).namePrimary(any(), isNull());
+        order.verify(evaluationUsers).namePrimary(any(), eq("토리"));
+        order.verify(driver).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
+        order.verify(evaluationUsers).namePrimary(any(), isNull());
+        assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
+    }
+
+
+    @Test
+    @DisplayName("기본 비서 이름을 바꾸지 못하면 그 문항만 실패로 적고 평가를 멈추지 않으며, 되돌리기 실패는 문항 결과를 가리지 않는다")
+    void renameFailureFailsOnlyThatQuestion() {
+        EvalQuestion named = new EvalQuestion("name-tori", "비서 이름", List.of(new EvalTurn("너 이름이 뭐야?", null, null)),
+            new EvalExpect(null, null, null, null, List.of("토리"), null, null, null, null, null), false, null, "토리");
+        doThrow(new IllegalStateException("locked")).when(evaluationUsers).namePrimary(any(), eq("토리"));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("agent-avatar", "에이전트 아바타", 10, new PassRule(PassRule.RATIO, 0.85), List.of(named))), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
+        verify(driver, never()).send(any(), any(), any(), anyList(), any(), any());
+        // 멈추지 않고 끝나며, 문항은 대화를 만들지 않아 비울 것이 없다
+        verify(runs).finish(eq(RUN), any(), eq(false), eq(true));
     }
 
 

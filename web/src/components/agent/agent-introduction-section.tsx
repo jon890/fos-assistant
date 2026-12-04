@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,7 @@ import {
   initialOf,
   type AgentColor,
 } from "@/lib/agent-badge";
-import type { AgentCapabilities } from "@/lib/agent";
+import { PRIMARY_AGENT_NAME, type AgentCapabilities } from "@/lib/agent";
 import { AgentBadge } from "./agent-badge";
 
 /** 상세 「소개」 절이 처음 받는 값이다. 일반 목록이나 관리자 목록의 줄에서 온다. */
@@ -47,16 +47,20 @@ type ErrorPayload = { code: string; message: string };
 /**
  * 에이전트의 이름, 한 줄 소개, 아이콘, 색을 고치는 절이다(docs/features/agent/agent-team/README.md 「소개와 할 수 있는 일」).
  * 고칠 수 없는 사람에게는 읽기만 보인다. 할 수 있는 일은 붙인 서비스와 스킬에서 모으므로 여기서 고치지 않는다.
+ * 기본 비서는 이름을 비워 저장할 수 있고, 서버가 기본 이름 "비서" 로 되돌린다(docs/features/chat/agent-avatar/spec.md 의 REQ1).
  */
 export function AgentIntroductionSection({
   code,
   initial,
   editable,
+  primary = false,
   onSaved,
 }: {
   code: string;
   initial: AgentIntroductionValue;
   editable: boolean;
+  /** 요청자의 기본 비서다. 이름 칸을 비워 저장할 수 있다 */
+  primary?: boolean;
   onSaved?(name: string): void;
 }) {
   const [name, setName] = useState(initial.name);
@@ -72,7 +76,7 @@ export function AgentIntroductionSection({
   const trimmedName = name.trim();
   const descriptionLength = description.trim().length;
   const invalid =
-    trimmedName.length === 0 ||
+    (trimmedName.length === 0 && !primary) ||
     trimmedName.length > AGENT_NAME_MAX_CHARS ||
     descriptionLength > AGENT_DESCRIPTION_MAX_CHARS;
   const capabilities = capabilitiesLine(initial.capabilities);
@@ -97,8 +101,15 @@ export function AgentIntroductionSection({
         setError(describeError(failure.code, failure.message));
         return;
       }
+      // 빈 이름은 서버가 기본 이름으로 바꿔 저장하므로 응답의 이름을 칸과 제목에 쓴다.
+      // 저장하는 동안 칸을 다시 고쳤으면 새 입력을 지우지 않는다(rule-69).
+      const savedName =
+        ((await response.json()) as { name?: string }).name ?? trimmedName;
+      setName((current) =>
+        current.trim() === trimmedName ? savedName : current,
+      );
       setSaved(true);
-      onSaved?.(trimmedName);
+      onSaved?.(savedName);
     } catch {
       setError(describeError("INTERNAL_ERROR", "저장하지 못했어요."));
     } finally {
@@ -106,7 +117,8 @@ export function AgentIntroductionSection({
     }
   }
 
-  const preview = { name: trimmedName || initial.name, code, icon, color };
+  const fallbackName = primary ? PRIMARY_AGENT_NAME : initial.name;
+  const preview = { name: trimmedName || fallbackName, code, icon, color };
 
   return (
     <section
@@ -135,17 +147,14 @@ export function AgentIntroductionSection({
       ) : null}
       {editable ? (
         <div className="mt-4 grid gap-4">
-          <label className="grid gap-1 text-sm">
-            이름
-            <Input
-              value={name}
-              maxLength={AGENT_NAME_MAX_CHARS}
-              onChange={(event) => {
-                setName(event.target.value);
-                touched();
-              }}
-            />
-          </label>
+          <NameField
+            value={name}
+            primary={primary}
+            onChange={(value) => {
+              setName(value);
+              touched();
+            }}
+          />
           <label className="grid gap-1 text-sm">
             한 줄 소개
             <Input
@@ -195,6 +204,42 @@ export function AgentIntroductionSection({
         </div>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * 이름 칸이다. 기본 비서면 비워 저장할 수 있다는 안내를 칸 아래에 둔다.
+ * 안내를 label 밖에 두어 이름 칸의 읽기 이름이 "이름" 하나로 남게 한다.
+ */
+function NameField({
+  value,
+  primary,
+  onChange,
+}: {
+  value: string;
+  primary: boolean;
+  onChange(value: string): void;
+}) {
+  const hintId = useId();
+  return (
+    <>
+      <label className="grid gap-1 text-sm">
+        이름
+        <Input
+          value={value}
+          maxLength={AGENT_NAME_MAX_CHARS}
+          aria-describedby={primary ? hintId : undefined}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+        />
+      </label>
+      {primary ? (
+        <p id={hintId} className="-mt-3 text-xs text-muted-foreground">
+          {`비워 두고 저장하면 이름이 "${PRIMARY_AGENT_NAME}" 로 돌아가요`}
+        </p>
+      ) : null}
+    </>
   );
 }
 

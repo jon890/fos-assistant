@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
@@ -67,6 +68,7 @@ import java.time.Clock;
 import org.mockito.InOrder;
 import java.time.Duration;
 import java.time.Instant;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -106,7 +108,9 @@ class AgentRunnerSubmitFailureTest {
     @BeforeEach
     void setUp() {
         when(contextAssembler.assemble(eq(user), any(), any())).thenReturn(new AssembledContext(null, 0));
-        when(contextAssembler.withResponseInstructions(any(), any(InstructionScope.class))).thenCallRealMethod();
+        // 실제 조립을 쓰되 공통 지침은 줄이 없는 그룹의 기본값이다. mock 이라 생성자가 넣는 의존이 비어 있다
+        ReflectionTestUtils.setField(contextAssembler, "sharedInstructions", TestContextAssemblers.sharedDefaults());
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(failed.id()).thenReturn(3L);
         when(failed.status()).thenReturn(ExecutionStatus.FAILED);

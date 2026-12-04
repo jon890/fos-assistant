@@ -11,11 +11,13 @@ covers: `backend/src/main/java/com/bifos/assistant/context/application/ServiceCo
 
 ## 개념 목록
 
-글의 원본은 `ServiceConceptsInstructions` 다. 모든 범위의 공통 지시문에서 답변 형식과 도구 호출 지침 바로 뒤에 든다([`answer-quality.md`](../../chat/answer-quality/README.md) 의 「지침」). 대화 turn 입력의 파일 공간 단락(`ArtifactService.FILE_SPACE_RULES`)은 그대로 둔다.
+기본값의 원본은 `ServiceConceptsInstructions` 다. 그룹 관리자가 이 절을 고치면 그 그룹의 실행에는 고친 글이 들어간다([공통 지침](../../admin/shared-instructions/README.md)). 모든 범위의 공통 지시문에서 답변 형식과 도구 호출 지침 바로 뒤에 든다([`answer-quality.md`](../../chat/answer-quality/README.md) 의 "지침"). 대화 turn 입력의 파일 공간 단락(`ArtifactService.FILE_SPACE_RULES`)은 그대로 둔다.
 
 ## 연결 안내
 
 `connector_list` 가 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과 칸과 링크 규칙은 [설계](design.md) 의 「`connector_list`」 가 갖는다.
+
+목록에 없는 서비스("카카오 연동해 줘")는 없다고 끝내지 않는다. 공식 웹 주소를 확실히 알면 비서가 `browser_tab_open` 으로 "내 브라우저" 에 열고 `browser_page_read` 로 읽어 일을 이어 가고, 로그인 화면이면 대화에 로그인 카드가 뜬다. 주소를 모르면 묻고, 브라우저를 쓸 수 없으면 도구 결과의 까닭과 링크(없으면 `/connections`)를 알린다(스펙 REQ5, DECISION36, DECISION37).
 
 바뀔 예정: 「구글 캘린더 연결해 줘」 에 연결 화면 링크를 붙이지 않고 대화에 연결 카드를 띄운다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ1, DECISION2, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 「PR2 연결 도구」). 아직 구현하지 않았다.
 

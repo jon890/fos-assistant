@@ -426,6 +426,16 @@ public enum ErrorCode {
     QUALITY_EVAL_BUNDLE_UNKNOWN(HttpStatus.BAD_REQUEST),
     /** 다른 그룹의 평가나 시나리오, 또는 비우기를 마치지 못한 지난 실행이 설치 전체의 실행 슬롯을 쥐었다. 끝난 뒤 다시 시작한다. */
     QUALITY_RUN_BUSY(HttpStatus.CONFLICT),
+    /** 공통 지침 절의 본문이 비었거나 공백뿐이다(스펙 shared-instructions REQ3). */
+    SHARED_INSTRUCTION_BLANK(HttpStatus.BAD_REQUEST),
+    /** 화면이 읽은 공통 지침 절의 revision 이 지금 것이 아니거나, 첫 저장이 다른 저장과 겹쳤다(스펙 shared-instructions REQ7). */
+    SHARED_INSTRUCTION_CONFLICT(HttpStatus.CONFLICT),
+    /** 공통 지침 절 목록에 없는 열쇠다. */
+    SHARED_INSTRUCTION_UNKNOWN(HttpStatus.NOT_FOUND),
+    /** 되돌리려는 버전이 그 절의 이력에 없다. */
+    SHARED_INSTRUCTION_VERSION_NOT_FOUND(HttpStatus.NOT_FOUND),
+    /** 그룹의 공통 지침 줄이 모르는 버전이거나 깨졌다. 되돌린 배포의 옛 코드가 이력을 덮지 않게 읽기와 쓰기를 막는다. */
+    SHARED_INSTRUCTION_UNREADABLE(HttpStatus.INTERNAL_SERVER_ERROR),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
 

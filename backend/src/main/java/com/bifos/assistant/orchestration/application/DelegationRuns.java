@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationStarted;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
@@ -113,6 +115,26 @@ final class DelegationRuns {
         DelegationKey delegationKey,
         boolean checkTree,
         Handoff handoff) {
+        run(user, conversation, origin, agent, task, delegationKey, checkTree, RunSession.fresh(), execution -> {
+        }, handoff);
+    }
+
+
+    /**
+     * {@link #run(CurrentUser, Conversation, AgentExecution, Agent, String, DelegationKey, boolean, Handoff)} 와 같되 정해 둔 session 으로 돌고,
+     * 실행 줄이 생긴 직후 기다리는 쪽을 깨우기 전에 {@code onRowCreated} 를 부른다. 하위 작업의 실행이 쓴다.
+     */
+    void run(
+        CurrentUser user,
+        Conversation conversation,
+        AgentExecution origin,
+        Agent agent,
+        String task,
+        DelegationKey delegationKey,
+        boolean checkTree,
+        RunSession session,
+        Consumer<AgentExecution> onRowCreated,
+        Handoff handoff) {
         Long rootId = origin.treeRootId();
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget());
         RuntimeException failure = null;
@@ -128,10 +150,12 @@ final class DelegationRuns {
                 agent,
                 task,
                 delegationKey,
+                session,
                 execution -> {
                     // 번호를 돌려받은 쪽이 곧바로 멈출 수 있게, 요청 스레드를 깨우기 전에 중지 표시를 등록한다.
                     delegation.bindExecution(execution.id());
                     running.put(execution.id(), delegation);
+                    onRowCreated.accept(execution);
                     handoff.onRowCreated(execution);
                     publishStarted(conversation, execution.id());
                 },
@@ -375,4 +399,34 @@ final class DelegationRuns {
         return failure instanceof ApiException api && api.code() == ErrorCode.USER_BUSY;
     }
 
+
+    /**
+     * 서버 전체에서 동시에 도는 위임의 자리를 센다. 한도는 얻을 때마다 받아 견준다(ADR-20261007 / live-properties).
+     *
+     * <p>먼저 늘리고 넘으면 되돌리는 방식은 거절될 요청이 잠깐 올린 수 때문에 한도 안의 다른 요청까지 거절할 수 있다. 그래서 한도 아래일 때만
+     * compare-and-set 으로 하나 늘리고, 한도를 넘는 값은 한 번도 쓰지 않는다.
+     */
+    private static final class DelegationSlots {
+        private final AtomicInteger active = new AtomicInteger();
+
+
+        /** 자리 하나를 얻는다. 이미 {@code max} 개를 쓰고 있으면 얻지 못한다. */
+        boolean tryAcquire(int max) {
+            while (true) {
+                int current = active.get();
+                if (current >= max) {
+                    return false;
+                }
+                if (active.compareAndSet(current, current + 1)) {
+                    return true;
+                }
+            }
+        }
+
+
+        /** {@link #tryAcquire} 로 얻은 자리를 돌려준다. */
+        void release() {
+            active.decrementAndGet();
+        }
+    }
 }

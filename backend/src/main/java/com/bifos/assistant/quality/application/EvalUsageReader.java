@@ -1,0 +1,104 @@
+package com.bifos.assistant.quality.application;
+
+import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
+import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
+import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 평가 문항 하나가 쓴 실행을 센다(docs/features/admin/agent-quality/design.md 의 「모델을 고정한 평가」). 모델별 비교표의 도구 호출 수, 토큰, 금액과
+ * 실제로 돈 모델이 여기서 온다. 실행 줄과 사건만 읽는다.
+ */
+@Component
+@RequiredArgsConstructor
+class EvalUsageReader {
+
+    /** 고정한 모델이 아닌 모델로 돈 실행이 있는 문항의 까닭이다. 판정까지 가지 못한 문항(묶음의 오류)으로 센다. */
+    static final String MODEL_MISMATCH = "MODEL_MISMATCH";
+
+    private final DeployCheckObserver observer;
+    private final ExecutionEventRepository events;
+
+
+    /** 문항의 앞 대화와 판정한 대화의 루트와 자손 실행을 센다. */
+    ItemUsage read(List<Long> setupConversationIds, Long judgedConversationId) {
+        List<Long> conversationIds = new ArrayList<>(setupConversationIds);
+        conversationIds.add(judgedConversationId);
+        List<AgentExecution> executions = new ArrayList<>();
+        for (Long conversationId : conversationIds) {
+            List<AgentExecution> roots = observer.roots(conversationId);
+            executions.addAll(roots);
+            executions.addAll(observer.descendants(roots.stream().map(AgentExecution::id).toList()));
+        }
+        List<Long> ids = executions.stream().map(AgentExecution::id).toList();
+        List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
+        return count(executions, found);
+    }
+
+
+    /** 실행 줄과 사건으로 합을 낸다. 금액은 실제 청구액이 있는 줄은 그 값, 없으면 환산액이다. */
+    static ItemUsage count(List<AgentExecution> executions, List<ExecutionEvent> found) {
+        int toolCalls = (int)found.stream().filter(event -> event.eventType() == ExecutionEventType.TOOL_COMPLETED).count();
+        long input = 0;
+        long output = 0;
+        Long cost = null;
+        String currency = null;
+        Set<ServedModel> served = new LinkedHashSet<>();
+        Set<String> errors = new LinkedHashSet<>();
+        for (AgentExecution execution : executions) {
+            input += execution.inputTokens() == null ? 0 : execution.inputTokens();
+            output += execution.outputTokens() == null ? 0 : execution.outputTokens();
+            Long micros = execution.actualCostMicros() != null ? execution.actualCostMicros() : execution.estimatedCostMicros();
+            if (micros != null) {
+                cost = (cost == null ? 0 : cost) + micros;
+                currency = currency == null ? execution.costCurrency() : currency;
+            }
+            if (execution.provider() != null || execution.model() != null) {
+                served.add(new ServedModel(execution.provider(), execution.model(), execution.reasoningEffort()));
+            }
+            if (execution.status() == ExecutionStatus.FAILED && execution.errorCode() != null) {
+                errors.add(execution.errorCode());
+            }
+        }
+        return new ItemUsage(executions.size(), toolCalls, input, output, cost, currency, List.copyOf(served), List.copyOf(errors));
+    }
+
+
+    /**
+     * 판정까지 가지 못한 문항으로 바꿀 까닭이다. 바꾸지 않으면 null 이다.
+     *
+     * <p>규칙 미달이어도 판정한 대화의 마지막 루트 실행이 실패했으면 {@link EvalRunner#RUN_FAILED} 다. 실행이 실패해도 보내기는 끝난 것으로 돌아와 규칙
+     * 판정까지 가므로, 무료 한도나 제공업체 장애가 품질 미달로 섞이지 않게 한다. 고정한 모델과 다른 모델로 돈 실행이 있으면 {@link #MODEL_MISMATCH} 다.
+     *
+     * @param reason 지금까지 정한 까닭
+     * @param roots 판정한 대화의 루트 실행. 오래된 것부터다
+     */
+    static String unjudgedReason(String reason, List<AgentExecution> roots, PinnedModel pinned, ItemUsage usage) {
+        if (mismatched(pinned, usage)) {
+            return MODEL_MISMATCH;
+        }
+        boolean ruleFailure = EvalRunner.RULES.equals(reason) || EvalJudge.NO_ANSWER.equals(reason);
+        return ruleFailure && !roots.isEmpty() && roots.getLast().status() == ExecutionStatus.FAILED ? EvalRunner.RUN_FAILED : null;
+    }
+
+
+    /** 고정한 모델과 다른 provider 나 모델로 돈 실행이 있는가. 고정하지 않았거나 센 값이 없으면 거짓이다. */
+    static boolean mismatched(PinnedModel pinned, ItemUsage usage) {
+        if (pinned == null || usage == null) {
+            return false;
+        }
+        return usage.served().stream()
+            .anyMatch(model -> !Objects.equals(model.provider(), pinned.provider()) || !Objects.equals(model.model(), pinned.model()));
+    }
+}

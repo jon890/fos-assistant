@@ -1,3 +1,5 @@
+import { describeFailure } from "@/components/error-message";
+
 /** 「내 파일」(보관함)의 서버 라우트를 부른다. 실패를 문구로 바꾸는 일은 부르는 쪽이 한다. */
 
 /** 「내 파일」 의 종류다. */
@@ -49,8 +51,7 @@ export type VaultQuery = {
 
 /** 이 화면에서만 뜻이 정해지는 오류 코드의 문구다. */
 export const VAULT_ERRORS: Record<string, string> = {
-  ARTIFACT_VAULT_UNSUPPORTED:
-    "보관할 수 없는 결과물이에요. 받지 않는 형식(글꼴 등)이나 외부 주소, data 주소를 부르거나, 부르는 파일이 없거나, 크기 한도(파일 하나 25MB, 묶음 100MB, 1,000개)를 넘었어요. 보관하는 사이 원본이 바뀌었다면 다시 눌러 주세요.",
+  ARTIFACT_VAULT_UNSUPPORTED: "이 결과물은 보관할 수 없어요.",
   ARTIFACT_VAULT_FULL:
     "내 파일 용량이 가득 찼어요. 안 쓰는 파일을 지운 뒤 다시 보관해 주세요.",
   ARTIFACT_VAULT_UNAVAILABLE:
@@ -58,6 +59,48 @@ export const VAULT_ERRORS: Record<string, string> = {
   ARTIFACT_NOT_FOUND: "이미 지웠거나 없는 파일이에요.",
   ARTIFACT_GONE: "보관 기간이 지나 원본이 지워진 결과물이에요.",
 };
+
+const BUNDLE_REASONS: Record<string, string> = {
+  outside_address: "이 외부 주소는 보관할 수 없어요.",
+  data_address: "data 주소는 보관할 수 없어요.",
+  invalid_path: "대화 폴더 안의 파일을 가리키는 경로가 아니에요.",
+  invalid_css_reference: "CSS에서 읽을 수 없는 참조예요.",
+  unsupported_file: "보관할 수 없는 파일 형식이에요.",
+  invalid_text: "UTF-8로 읽을 수 없는 파일이에요.",
+  missing_file: "결과물이 불러오는 파일을 찾지 못했어요.",
+  changed_file: "보관하는 사이 파일이 바뀌었어요. 다시 눌러 주세요.",
+  reserved_path: "보관본이 이미지에 사용하는 경로예요.",
+  file_too_large: "이 파일이 크기 한도를 넘었어요.",
+  bundle_too_large: "이 파일을 넣으면 묶음의 크기 한도를 넘어요.",
+  too_many_files: "이 파일을 넣으면 묶음의 파일 수 한도를 넘어요.",
+  too_many_images: "이 이미지를 넣으면 외부 이미지 수 한도를 넘어요.",
+  download_timeout: "외부 이미지를 받는 데 시간이 너무 오래 걸렸어요.",
+  image_blocked: "서버에서 접근할 수 없는 이미지 주소예요.",
+  image_https_required: "HTTPS 주소의 이미지만 보관할 수 있어요.",
+  image_no_image: "보관할 수 있는 이미지 형식이 아니에요.",
+  image_too_large: "외부 이미지가 크기 한도를 넘었어요.",
+  image_failed: "외부 이미지를 내려받지 못했어요.",
+};
+
+export async function describeVaultFailure(
+  response: Response,
+): Promise<string> {
+  const body = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  if (
+    body?.code === "ARTIFACT_VAULT_UNSUPPORTED" &&
+    typeof body.reason === "string" &&
+    Object.hasOwn(BUNDLE_REASONS, body.reason)
+  ) {
+    const message = BUNDLE_REASONS[body.reason];
+    return typeof body.reference === "string"
+      ? `${message} ${body.reference}`
+      : message;
+  }
+  return describeFailure(response, VAULT_ERRORS);
+}
 
 /** 「내 파일」 목록 한 쪽을 읽는다. 성공하면 본문이 {@link VaultList} 다. */
 export function fetchVaultItems(query: VaultQuery = {}): Promise<Response> {

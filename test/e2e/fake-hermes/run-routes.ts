@@ -39,6 +39,7 @@ import {
   CONNECTOR_TOOL_PROBE,
   withoutAskGuide,
   withoutTurnDate,
+  withoutAssistantName,
   withoutDelegationTargets,
   withoutResponseGuide,
   PROACTIVE_CHECK_CALL,
@@ -227,7 +228,7 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
           });
           return send(response, 200, { run_id: runId, status: "queued" });
         }
-        const echoed = withoutDelegationTargets(withoutAskGuide(withoutResponseGuide(withoutTurnDate(submitted.instructions ?? ""))));
+        const echoed = withoutAssistantName(withoutDelegationTargets(withoutAskGuide(withoutResponseGuide(withoutTurnDate(submitted.instructions ?? "")))));
         const instructionsEcho = echoed.length > 0 ? ` [instructions: ${echoed}]` : "";
         // 살펴보기 실행은 넣어 둔 각본 하나를 가져간다. 각본이 없으면 기본 답을 준다.
         const proactiveRun = !starterRun && input.includes(PROACTIVE_CHECK_CALL);
