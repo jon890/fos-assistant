@@ -429,8 +429,8 @@ export function withoutAskGuide(instructions: string): string {
 /**
  * Control Plane 이 instructions 맨 앞에 붙이는 모델 지침 절의 제목이다. 붙는 순서대로 둔다.
  * 「# 이 서비스의 기능」 은 모든 실행에 붙고 `ServiceConceptsInstructions` 의 상수다. 「# 최신 정보와 출처」, `VerifyBeforeAnswerInstructions` 의 「# 확인을 마치고 답하기」, `ReportedProblemInstructions` 의 「# 문제를 말하면 고치기」 는 대화 실행에만 붙는다.
- * 「# 기억」, 「# 개인 지식」, 「# 작업 마무리」 는 `MemoryInstructions` 의 상수이고 `memory_remember` 를 받는 실행에만 붙는다. 절마다 제목 뒤에 빈 줄 없는 한 단락이 온다.
- * 「# 정리된 결과」, 「# 도구가 실패했을 때」, 「# 승인 카드」 는 `ResultBlockInstructions`, `ToolFailureInstructions`, `ApprovalCardInstructions` 의 상수다. `ContextAssembler` 의 지침 상수와 같아야 한다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
+ * 「# 기억」, 「# 개인 지식」, 「# 작업 마무리」 는 `MemoryInstructions` 의 세 상수이고 `memory_remember` 를 받는 실행에만 붙는다. 절마다 제목 뒤에 빈 줄 없는 한 단락이 온다.
+ * 「# 정리된 결과」, 「# 도구가 실패했을 때」 는 `ResultBlockInstructions`, `ToolFailureInstructions` 의 상수이고, 「# 승인 카드」, 「# 다시 로그인」, 「# 연결 카드」 는 `ApprovalCardInstructions` 의 세 상수다. 순서는 `SharedInstructions` 의 절 목록과 같아야 한다. 그룹이 고친 절은 대역이 쓰는 기본값과 다를 수 있다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
  * 비교하는 검사가 한꺼번에 깨진다. `test/e2e/unit/fake-hermes-controls.test.ts` 가 둘을 맞춰 본다.
  */
 export const MODEL_GUIDE_HEADERS = ["# 답변 형식", "# 정리된 결과", "# 도구 호출", "# 도구가 실패했을 때", "# 승인 카드", "# 다시 로그인", "# 연결 카드", "# 이 서비스의 기능", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 문제를 말하면 고치기", "# 기억", "# 개인 지식", "# 작업 마무리"] as const;
@@ -485,6 +485,25 @@ export function withoutDelegationTargets(instructions: string): string {
   }
   const before = instructions.slice(0, start).replace(/\n+$/, "");
   const after = instructions.slice(end).replace(/^\n+/, "");
+  return before && after ? `${before}\n\n${after}` : before + after;
+}
+
+/** Control Plane `AssistantNameInstructions.HEADER` 와 같은 글이다. 이름을 지은 기본 비서의 turn 끝에 붙는다(agent-avatar spec REQ3). */
+export const ASSISTANT_NAME_HEADER = "# 너의 이름";
+
+/**
+ * 비서 이름 구역(머리와 그 아래 두 줄)을 뺀다. 테스트 사용자의 기본 비서는 이름이 profile 이름이라 지은 이름으로 취급되고, 답에 지시를 되돌려 넣는 검사가
+ * 이 구역 때문에 흔들리지 않게 한다.
+ */
+export function withoutAssistantName(instructions: string): string {
+  const start = instructions.indexOf(ASSISTANT_NAME_HEADER);
+  if (start < 0) return instructions;
+  let end = start;
+  for (let line = 0; line < 3 && end >= 0; line++) {
+    end = instructions.indexOf("\n", end + 1);
+  }
+  const before = instructions.slice(0, start).replace(/\n+$/, "");
+  const after = end < 0 ? "" : instructions.slice(end).replace(/^\n+/, "");
   return before && after ? `${before}\n\n${after}` : before + after;
 }
 

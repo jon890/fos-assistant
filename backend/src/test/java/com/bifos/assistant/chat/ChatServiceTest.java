@@ -45,6 +45,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
@@ -491,6 +492,42 @@ class ChatServiceTest {
         // 실행 기록은 공통 지침과 Memory를 세고, turn 전용 지침은 제외한다.
         assertThat(executions.findById(turn.executionId()).orElseThrow().contextChars())
             .isEqualTo((long)(instructions.length() - turnOnly.length()));
+    }
+
+
+    @Test
+    @DisplayName("이름을 지은 기본 비서의 turn 은 공통 지시 뒤에 이름 구역을 받고, 이름을 바꾸면 다음 turn 부터 새 이름이며, 기본 이름이면 받지 않는다")
+    void primaryWithChosenNameGetsNameSectionAfterCommonInstructions() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        Agent primary = agents.findByCode("dad").orElseThrow();
+        primary.changeIntroduction(AgentIntroduction.of("토리", null, null, null));
+        agents.save(primary);
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+
+        chat.send(dad, null, "너 이름이 뭐야?", "dad");
+
+        String named = stub().received().getFirst().instructions();
+        String section = "\n\n" + AssistantNameInstructions.section("토리") + "\n\n" + AskFormat.GUIDE;
+        assertThat(named).contains(section);
+        // 모든 사용자에게 같은 공통 지시는 이름 구역 앞에 그대로 있다
+        assertThat(named.indexOf("# 이 서비스의 기능")).isLessThan(named.indexOf(AssistantNameInstructions.HEADER));
+
+        // 이름을 바꾸면 다음 turn 부터 새 이름이다
+        primary.changeIntroduction(AgentIntroduction.of("모모", null, null, null));
+        agents.save(primary);
+        stub().willReturn(HermesRunResult.of("run-2", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+
+        chat.send(dad, null, "너 이름이 뭐야?", "dad");
+
+        assertThat(stub().received().get(1).instructions()).contains(AssistantNameInstructions.section("모모")).doesNotContain("「토리」");
+
+        primary.changeIntroduction(AgentIntroduction.of(AgentIntroduction.PRIMARY_NAME, null, null, null));
+        agents.save(primary);
+        stub().willReturn(HermesRunResult.of("run-3", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+
+        chat.send(dad, null, "너 이름이 뭐야?", "dad");
+
+        assertThat(stub().received().get(2).instructions()).doesNotContain(AssistantNameInstructions.HEADER);
     }
 
 

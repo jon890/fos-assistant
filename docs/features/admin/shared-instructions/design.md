@@ -8,7 +8,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `GET /api/v1/admin/shared-instructions` 가 `requireAdmin` 으로 관리자의 그룹만 읽는다. 아래 "절 목록" 의 열한 절마다 지금 글, 기본값, 상태, 넣는 실행, 경고를 돌려준다. 줄이 없는 절은 기본값과 같은 글에 상태 `DEFAULT` 다 |
+| REQ1 | `GET /api/v1/admin/shared-instructions` 가 `requireAdmin` 으로 관리자의 그룹만 읽는다. 아래 "절 목록" 의 절마다 지금 글, 기본값, 상태, 넣는 실행, 경고를 돌려준다. 줄이 없는 절은 기본값과 같은 글에 상태 `DEFAULT` 다 |
 | REQ2 | `ContextAssembler.withResponseInstructions` 가 요청자의 그룹을 받아 `SharedInstructions` 에서 그 그룹의 절 글을 읽는다. 실행을 조립할 때마다 읽으므로 저장 다음 실행부터 새 글이 들어가고, 이미 조립한 실행은 그대로다 |
 | REQ3 | 저장할 때 본문을 정규화(설계 DECISION6)한 뒤 비었으면 400 `SHARED_INSTRUCTION_BLANK` 다. 길이는 보지 않는다. 지금 기본값과 같거나 지금 글과 같으면 설계 DECISION7 대로 다룬다 |
 | REQ4 | 절마다의 줄이 최근 20 버전을 새것부터 담는다. 21번째를 더할 때 가장 오래된 버전을 뺀다. 버전마다 저장한 사용자 번호와 시각을 두고, 읽을 때 그룹의 표시 이름으로 바꾼다 |
@@ -26,12 +26,12 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `context.application` | 절 목록(제목, 넣는 실행, 경고, 기본값, 짝 묶음)과 기본값 상수, 그룹의 절 글을 정해 이어 붙이는 일, 저장과 이력, 상태 판정. 새 빈 `SharedInstructions` 가 갖는다. 절 목록과 JSON 변환은 그 빈이 소유한 package-private 도우미다 |
+| `context.application` | 절 목록(제목, 넣는 실행, 경고, 기본값, 짝 묶음)과 기본값 상수, 그룹의 절 글을 정해 이어 붙이는 일은 새 빈 `SharedInstructions` 가, 관리자 읽기와 저장, 이력, 상태 판정, 기동 맞추기는 새 빈 `SharedInstructionEditor` 가 갖는다. 절 목록(`InstructionSections`)과 줄 JSON 변환(`InstructionRows`)은 이 기능의 package-private 도우미다. 조립 빈은 `GroupSettingStore` 하나만 받아 테스트가 줄이 없는 조립을 쉽게 만든다 |
 | `context.application.dto` | 절 열쇠 enum `InstructionSectionKey`, 읽기 결과와 버전 record, 기본값 바뀜 처리 enum(`ADOPT`, `KEEP`). 넣는 실행은 지금 `InstructionScope` 를 쓴다 |
 | `context.application.ContextAssembler` | `withResponseInstructions` 가 요청자(`CurrentUser`)를 더 받고 공통 지침 글을 `SharedInstructions` 에 맡긴다. 기억 글을 그 뒤에 붙이는 일은 그대로다. 지금 `private` 인 `TOOL_CALL_INSTRUCTIONS` 는 절 목록이 읽도록 package-private 으로 바꾼다. 그룹이 없는 사용자(`groupId` 가 null)는 모든 절을 기본값으로 조립한다(선례 `MemoryContextSettings.budgetFor`) |
 | `user.application.GroupSettingStore` | 한 그룹의 같은 접두어 줄을 한 번에 읽는 메서드 하나를 더한다. 값의 모양은 모른다 |
 | `admin.instruction.presentation` | 관리자 API 와 `requireAdmin`. 응답 모양은 이 패키지의 `SharedInstructionAdminDtos` 가 갖는다(관리자 전용 응답 모양은 admin 의 `*Dtos` 가 갖는다는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 의 admin 규칙). `context.application` 과 그 `dto` 만 부른다 |
-| `context.application` 의 기동 맞추기 | 배포 뒤 기동 때 한 번, 고친 글이 새 기본값과 같아진 절을 기본값 상태로 바꾼다. 아래 "기본값을 따라잡은 절" |
+| `SharedInstructionEditor` 의 기동 맞추기 | 배포 뒤 기동 때 한 번, 고친 글이 새 기본값과 같아진 절을 기본값 상태로 바꾼다. 아래 "기본값을 따라잡은 절" |
 | 실행을 여는 세 곳 | `ChatTurnRunner`, `AgentRunner`, `ProactiveCheckInput` 이 이미 쥔 `CurrentUser` 를 넘긴다. 범위 판정(`TurnIntent.scope`, `AgentRunner.scopeOf`)은 그대로다 |
 | `web` | `/admin/instructions` 화면, `web/src/app/api/admin/shared-instructions/**` 서버 라우트([rule-55](../../../code-rules/rule-55.md)), `web/src/lib/shared-instructions-api.ts`, 줄 비교 함수. `QualityEvalStart` 는 처음 고른 묶음을 받는 속성 하나를 더한다. 그 창은 처음 고른 값을 첫 마운트 때만 읽으므로 절 화면은 창을 열 때마다 `key` 로 다시 마운트한다. 묶음 목록(`EvalBundle[]`)은 절 화면이 지금 묶음 API 로 읽는다 |
 
@@ -41,7 +41,7 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 
 ### 절 목록
 
-순서는 지금 이어 붙이는 순서이고 바꾸지 않는다(스펙 DECISION11). 기본값은 지금 상수를 그대로 쓴다. 상수의 글은 `# 제목\n\n본문` 이고 첫 빈 줄에서 제목과 본문을 나눈다. 승인 카드 상수에는 제목이 셋이라 `ApprovalCardInstructions` 를 상수 셋으로 나눈다(스펙 DECISION16).
+순서는 지금 이어 붙이는 순서이고 바꾸지 않는다(스펙 DECISION11). 기본값은 지금 상수를 그대로 쓴다. 상수의 글은 `# 제목\n\n본문` 이고 첫 빈 줄에서 제목과 본문을 나눈다. 승인 카드 상수와 기억 상수에는 제목이 셋씩 있어 `ApprovalCardInstructions` 와 `MemoryInstructions` 를 각각 상수 셋으로 나눈다(스펙 DECISION16). 기본값에 제목이 늘면 같은 방식으로 절을 더한다.
 
 | 열쇠 | 제목 | 기본값 상수 | 넣는 실행 | 경고 | 짝 묶음(PR2) |
 | --- | --- | --- | --- | --- | --- |
@@ -55,7 +55,10 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 | `SERVICE_CONCEPTS` | 이 서비스의 기능 | `ServiceConceptsInstructions.SECTION` | 모두 | | `service-concepts` |
 | `SEARCH` | 최신 정보와 출처 | `ContextAssembler.SEARCH_INSTRUCTIONS` | `CONVERSATION` | | `answer-quality` |
 | `VERIFY` | 확인을 마치고 답하기 | `VerifyBeforeAnswerInstructions.SECTION` | `CONVERSATION` | | `answer-hard` |
-| `MEMORY` | 기억 | `ContextAssembler.MEMORY_INSTRUCTIONS` | `CONVERSATION`, `SCHEDULED` | | |
+| `REPORTED_PROBLEM` | 문제를 말하면 고치기 | `ReportedProblemInstructions.SECTION` | `CONVERSATION` | | |
+| `MEMORY` | 기억 | `MemoryInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
+| `PERSONAL_KNOWLEDGE` | 개인 지식 | `MemoryInstructions.PERSONAL_KNOWLEDGE` | `CONVERSATION`, `SCHEDULED` | | |
+| `WORK_WRAPUP` | 작업 마무리 | `MemoryInstructions.WORK_WRAPUP` | `CONVERSATION`, `SCHEDULED` | | |
 
 경고 글은 스펙 "범위" 표의 "고칠 때 보이는 경고" 를 그대로 쓰고, 절 목록이 갖는다. "넣는 실행" 의 "모두" 는 `InstructionScope` 셋 모두다.
 상수는 지금 파일에 그대로 둔다. `test/repo/service-concepts.test.ts` 와 `test/e2e/unit/fake-hermes-controls.test.ts` 가 그 파일의 텍스트 블록을 읽기 때문이다. 승인 카드 상수를 나누면 뒤 테스트의 (파일, 상수) 목록에 둘을 더한다.
@@ -67,20 +70,20 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 실행마다 그룹의 `INSTRUCTION.` 줄을 한 번의 조회로 읽는다. 캐시는 두지 않는다. 줄은 고친 절에만 있다.
 JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실행은 스트리밍 파서로 `versions` 앞에서 읽기를 멈춘다. 그래서 실행마다 해석하는 글은 고친 절의 지금 글뿐이다.
 
-실행마다 DB 에서 읽는 양은 이렇다. 2026-12-04 의 기본값 열한 절은 UTF-8 로 합쳐 약 22KB 다.
+실행마다 DB 에서 읽는 양은 이렇다. 설계 때(2026-12-04, 11절) 기본값은 UTF-8 로 합쳐 약 22KB 였다. 절이 늘어도 크기의 자릿수는 같다.
 
 | 경우 | 실행마다 받는 줄 크기 | 해석하는 글 |
 | --- | --- | --- |
 | 고친 절이 없음 | 0 | 0 |
 | 한두 절을 몇 번 고침(가족 규모의 보통) | 수십 KB | 고친 절의 지금 글, 수 KB |
-| 열한 절 모두 기본값 길이로 20번씩 고침 | 약 500KB | 약 22KB |
-| 열한 절 모두 세 배 길이로 20번씩 고침 | 약 1.5MB | 약 66KB |
+| 모든 절을 기본값 길이로 20번씩 고침 | 약 500KB | 약 22KB |
+| 모든 절을 세 배 길이로 20번씩 고침 | 약 1.5MB | 약 66KB |
 
 마지막 두 줄은 일어나기 어려운 상한이다. 실행 하나가 모델 호출에 수 초를 쓰는 데 비해 작다. 측정해 느리면 지금 글과 이력을 두 줄로 나눈다. 이 변경은 줄의 모양만 바꾸고 API 와 화면은 그대로다.
 
-### 저장: `group_setting` 의 `INSTRUCTION.<열쇠>`
+### 저장
 
-절 하나가 줄 하나다. 설정 종류는 `INSTRUCTION.` 에 위 열쇠를 붙인 것이고, 가장 긴 것도 `setting_key` 의 32자 안이다. 처음 저장할 때 줄이 생기고, 기본값으로 되돌려도 이력이 남아야 하므로 줄을 지우지 않는다.
+고친 절은 `group_setting` 의 `INSTRUCTION.<열쇠>` 줄에 둔다. 절 하나가 줄 하나다. 설정 종류는 `INSTRUCTION.` 에 위 열쇠를 붙인 것이고, 가장 긴 것도 `setting_key` 의 32자 안이다. 처음 저장할 때 줄이 생기고, 기본값으로 되돌려도 이력이 남아야 하므로 줄을 지우지 않는다.
 
 ```json
 {
@@ -100,7 +103,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 | `revision` | 그 절의 쓰기 번호. 저장과 되돌리기마다 1씩 오른다. 이력에서 빠진 버전의 번호도 다시 쓰지 않는다. 줄이 없으면 0 이다 |
 | `versions` | 새것부터 최대 20개. 첫 항목의 `body` 가 있으면 고친 절, null 이면 기본값을 따른다 |
 | `restoredFrom` | 이력의 버전으로 되돌린 버전이면 그 `revision`. 저장과 기본값으로 되돌리기는 null |
-| `reason` | 사람이 아닌 쓰기의 까닭. 지금은 `DEFAULT_CAUGHT_UP` 하나이고 사람의 쓰기는 null 이다 |
+| `reason` | 사람이 아닌 쓰기의 까닭. 지금은 `DEFAULT_CAUGHT_UP` 하나이고 사람의 쓰기는 null 이다. 화면이 "배포로 기본값과 같아짐" 을 보이도록 응답에도 넣는다 |
 | `savedBy` | 저장한 사용자 번호. 외래 키가 없어 사용자를 지워도 남는다. 이름을 찾지 못하면 화면이 "지운 사용자" 로 보인다(스펙 DECISION14). `reason` 이 있는 버전은 null 이다 |
 
 **상태는 저장하지 않고 읽을 때 정한다.** `body` 가 null 이거나 줄이 없으면 `DEFAULT`, `baseDefault` 가 지금 기본값과 같으면 `MODIFIED`, 다르면 `DEFAULT_CHANGED` 다.
@@ -139,8 +142,8 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 
 | 요청 | 응답 |
 | --- | --- |
-| `GET /api/v1/admin/shared-instructions` | 열한 절의 읽기 결과. 절마다 `key`, `title`, `scopes`, `warning`, `body`(지금 글), `defaultBody`, `state`, `revision`, `baseDefault`(`DEFAULT_CHANGED` 일 때만), `lastSavedByName`, `lastSavedAt`. 마지막 저장 칸은 기본값으로 되돌린 버전도 센다(스펙 REQ5) |
-| `GET /api/v1/admin/shared-instructions/{절}` | 위 한 절과 `versions`(새것부터, 버전마다 `revision`, `body`, `savedByName`, `savedAt`, `restoredFrom`) |
+| `GET /api/v1/admin/shared-instructions` | 모든 절의 읽기 결과. 절마다 `key`, `title`, `scopes`, `warning`, `body`(지금 글), `defaultBody`, `state`, `revision`, `baseDefault`(`DEFAULT_CHANGED` 일 때만), `lastSavedByName`, `lastSavedAt`, `lastReason`. 마지막 저장 칸은 기본값으로 되돌린 버전도 센다(스펙 REQ5). `versions` 칸은 없다 |
+| `GET /api/v1/admin/shared-instructions/{절}` | 위 한 절의 칸에 `versions`(새것부터, 버전마다 `revision`, `body`, `savedByName`, `savedAt`, `restoredFrom`, `reason`)를 더한 모양. 쓰기 응답도 같은 모양이다 |
 | `PUT /api/v1/admin/shared-instructions/{절}` | 본문 `{body, revision}`. 200 과 한 절. 빈 글 400 `SHARED_INSTRUCTION_BLANK`, 번호가 다르면 409 `SHARED_INSTRUCTION_CONFLICT` |
 | `POST /api/v1/admin/shared-instructions/{절}/restore` | 본문 `{toRevision, revision}`. `toRevision` 이 null 이면 기본값으로 되돌린다. 이력에 없는 번호는 404 `SHARED_INSTRUCTION_VERSION_NOT_FOUND` |
 | `POST /api/v1/admin/shared-instructions/{절}/default-change` | 본문 `{action, revision}`. `action` 은 `ADOPT` 나 `KEEP`. 결과는 위 "쓰기 규칙" |
@@ -163,8 +166,8 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 
 ## 실패와 일관성
 
-- **동시 저장.** 쓰기는 한 트랜잭션에서 `GroupSettingStore.readForUpdate` 로 줄을 잠그고 `revision` 을 비교한 뒤 쓴다([rule-68](../../../code-rules/rule-68.md)). 줄이 없는 절에 첫 저장 둘이 함께 오면 잠글 줄이 없어 한쪽이 실패한다. MySQL 에서는 빈 자리 잠금 때문에 중복 key 보다 deadlock 이 먼저 나기 쉽다. INSERT 는 커밋 때 나가므로 쓰기 트랜잭션 바깥에서 `DataIntegrityViolationException` 과 `PessimisticLockingFailureException` 을 함께 잡아 409 로 바꾼다(선례 `FollowUpAgentRequests`). 값을 조용히 잃지 않는다.
-- **읽지 못한 줄.** 모르는 `version` 이나 깨진 JSON 이면 실행은 그 절만 기본값으로 조립하고 경고 로그를 남긴다. 관리자 API 는 그 그룹의 읽기(목록과 한 절, 미리보기)와 그 절의 쓰기를 500 `SHARED_INSTRUCTION_UNREADABLE` 로 올리고 쓰지 않는다. 되돌린 배포의 옛 코드가 새 모양의 줄을 덮어 이력을 잃지 않게 하려는 것이다. 실행을 멈추지 않는 까닭은 설계 DECISION4 다.
+- **동시 저장.** 쓰기는 한 트랜잭션에서 `GroupSettingStore.readForUpdate` 로 줄을 잠그고 `revision` 을 비교한 뒤 쓴다([rule-68](../../../code-rules/rule-68.md)). 줄이 없는 절에 첫 저장 둘이 함께 오면 잠글 줄이 없어 한쪽이 실패한다. MySQL 에서는 빈 자리 잠금 때문에 중복 key 보다 deadlock 이 먼저 나기 쉽다. 새 줄은 `GroupSettingStore.write` 가 바로 INSERT 하고, 쓰기 트랜잭션 바깥에서 `PessimisticLockingFailureException` 과, 줄이 없던 절에 넣다 난 `DataIntegrityViolationException` 만 409 로 바꾼다(선례 `FollowUpAgentRequests`). 줄이 있던 절의 무결성 오류는 다른 결함이라 그대로 올린다. 값을 조용히 잃지 않는다.
+- **읽지 못한 줄.** 모르는 `version` 이나 깨진 JSON 이면 실행은 그 절만 기본값으로 조립하고 경고 로그를 남긴다. 관리자 API 는 그 그룹의 목록 읽기(미리보기 포함)와 그 절의 한 절 읽기와 쓰기를 500 `SHARED_INSTRUCTION_UNREADABLE` 로 올리고 쓰지 않는다. 다른 절의 한 절 읽기와 쓰기는 막지 않는다. 줄 하나만 깨져도 목록 전체가 오류이므로 화면(PR2)이 그 오류를 안내한다. 되돌린 배포의 옛 코드가 새 모양의 줄을 덮어 이력을 잃지 않게 하려는 것이다. 실행을 멈추지 않는 까닭은 설계 DECISION4 다.
 - **줄 크기.** 길이 상한이 없으므로(스펙 DECISION6) 이론상 한 절의 20 버전이 `MEDIUMTEXT`(16MB)를 넘을 수 있다. 그때는 DB 가 쓰기를 거절해 저장이 500 으로 실패하고 지금 글은 그대로다. 가족 규모에서는 일어나지 않을 크기라 따로 막지 않는다.
 - **실행 트리.** 실행마다 조립할 때 읽으므로 대화 실행 도중의 저장은 그 뒤에 시작하는 맡긴 실행에만 들어간다(스펙 DECISION18). 먼저 살펴보기가 지난 실행과 지문을 비교하는 `ProactiveCheckInput.memorySignal` 은 지침을 고친 뒤 한 번 "바뀜" 을 낸다. 지문이 지침과 기억을 함께 덮는 지금 뜻 그대로다.
 - **기본값 상수를 지우거나 이름을 바꾸는 개발 PR.** 열쇠가 절 목록에서 빠지면 그 열쇠의 줄은 읽히지 않고 남는다. 그런 PR 은 남은 줄을 옮기거나 지우는 마이그레이션을 함께 낸다. 이 규칙은 `data-schema.md` 의 `group_setting` 절에 적는다.
@@ -174,13 +177,13 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 
 | 요구 | 경계와 환경 |
 | --- | --- |
-| REQ1 | 관리자 API 통합 테스트(H2). 고친 적 없는 그룹이 열한 절 모두 `DEFAULT` 이고 글이 기본값과 같다. `MEMBER` 는 403, 다른 그룹의 관리자는 자기 그룹의 결과만 받는다 |
+| REQ1 | 관리자 API 통합 테스트(H2). 고친 적 없는 그룹이 모든 절 `DEFAULT` 이고 글이 기본값과 같다. `MEMBER` 는 403, 다른 그룹의 관리자는 자기 그룹의 결과만 받는다 |
 | REQ2 | 조립 단위 테스트에서 줄이 없는 그룹의 세 범위 결과가 바꾸기 전 결과와 글자까지 같다. 기대값은 새 코드로 다시 만들지 않고, 바꾸기 전 main 의 세 범위 결과의 SHA-256 을 테스트에 고정한다. 새 조립에서 다시 만들면 승인 카드 나누기나 구분자 실수를 잡지 못한다. 이 테스트는 PR1 의 동등성 확인에만 쓴다. 기본값을 고치는 다른 PR 마다 깨지므로, PR1 이 통과를 확인해 PR 본문에 남긴 뒤 같은 PR 의 마지막 커밋에서 지운다. 남는 테스트는 절 순서와 제목, 범위별 절 수를 본다. 한 그룹에 "이 서비스의 기능" 을 저장한 뒤 실행 통합 테스트에서 가짜 Hermes 가 받은 `instructions` 의 같은 절에 더한 문장이 있고 다른 그룹 실행에는 없다 |
 | REQ3, REQ4, REQ5, REQ6, REQ7 | `SharedInstructions` 통합 테스트(H2). 공백 거절, 세 배 길이 저장, "쓰기 규칙" 표의 줄마다, 21번 저장 뒤 20개, 기본값 상수를 바꾼 것처럼 `baseDefault` 를 다르게 둔 줄의 `DEFAULT_CHANGED` 와 `ADOPT`, `KEEP`, 다른 관리자의 `KEEP` 뒤 `ADOPT`, 이미 기본값인 절의 이력 되돌리기도 새 버전을 남기는지, 기본값을 따라잡은 절의 기동 맞추기, 같은 번호로 두 번 저장한 409. 첫 저장 경합의 409 는 MySQL 검사로 본다 |
 | 컬럼 넓히기 | MySQL 검사(`node scripts/checks/check-mysql-migration.ts`)의 스키마 대조와 64KB 를 넘는 줄 쓰기 |
 | 테스트 범위 | `withResponseInstructions` 의 인자가 바뀌고 `ContextAssembler` 생성자에 `SharedInstructions` 가 더해져 아래 테스트가 깨진다. PR1 이 함께 고친다. 그룹 없이 기본값으로 조립하는 운영 메서드는 남기지 않는다. 운영 호출이 그룹을 빠뜨리는 실수를 컴파일이 잡게 하려는 것이다. 테스트는 줄이 없는 저장소를 쓰는 `SharedInstructions` 를 만드는 도우미를 `TestContextAssemblers` 에 둔다 |
 | 깨지는 테스트 | 호출하는 테스트: `ContextAssemblerTest`, `VerifyBeforeAnswerInstructionsTest`, `ResultBlockInstructionsTest`, `ServiceConceptsInstructionsTest`, `ToolFailureInstructionsTest`, `MemoryJudgeEvalTest`, `FinancialOrderOpeningTest`, `AgentRunnerSubmitFailureTest`, `AgentRunnerConnectorContextTest`(뒤 둘은 mock 의 `thenCallRealMethod` 라 새 의존이 null). 생성자를 직접 부르는 테스트: `TestContextAssemblers`, `ContextAssemblerHybridTest`, `MemoryEmbeddingEvalTest` |
-| REQ8 부터 REQ11 | web 브라우저 테스트(Control Plane 응답을 흉내 낸 것). 메뉴 줄, 열한 줄, 경고가 있는 절과 없는 절, `+100자`, 409 뒤 쓰던 글이 남는지, 이력 비교의 더한 줄과 뺀 줄, 세 글 비교와 두 단추 |
+| REQ8 부터 REQ11 | web 브라우저 테스트(Control Plane 응답을 흉내 낸 것). 메뉴 줄, 절마다 한 줄, 경고가 있는 절과 없는 절, `+100자`, 409 뒤 쓰던 글이 남는지, 이력 비교의 더한 줄과 뺀 줄, 세 글 비교와 두 단추 |
 | REQ12 | preview API 통합 테스트가 세 범위의 절 수(11, 9, 8)와 고친 절의 글을 본다. 실행 조립과 같은 함수인지는 같은 그룹의 실행 `instructions` 앞부분과 비교해 본다 |
 | REQ13 | 짝 묶음 id 가 모두 `quality/bundles/` 에 있는지 본 테스트와 브라우저 테스트의 미리 고른 묶음. 평가 기록 한 줄이 생기는지는 배포 뒤 코디네이터가 화면에서 한 번 확인한다 |
 | 줄 비교 함수 | `pnpm test:node` 단위 테스트 |
@@ -203,7 +206,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 | `test/e2e/fake-hermes/scenario-fixtures.ts` 의 머리 주석 | 승인 카드 상수가 셋으로 나뉜 것 |
 | `backend/docs/code-architecture.md` 의 `context` 줄 | 그룹의 공통 지침 저장을 맡는다는 것 |
 | PR2: `docs/features/admin/admin-area/spec.md` 의 REQ1 메뉴 줄과 `docs/features/platform/users/README.md` 의 메뉴 표 | "비서 설정" 에 "공통 지침" 줄. `admin-shell.tsx` 의 주석이 그 REQ1 을 순서의 원본으로 가리킨다 |
-| PR2: 이 기능의 `README.md` | 지금 동작과 상태 줄 |
+| 이 기능의 `README.md` | PR1 이 상태 줄과 저장, 실행 반영, 관리자 API 의 지금 동작을, PR2 가 화면을 적는다 |
 
 ## PR 나눔
 

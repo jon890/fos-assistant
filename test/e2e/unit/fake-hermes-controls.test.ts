@@ -3,9 +3,11 @@ import test from "node:test";
 import { FAKE_DASHBOARD_TOKEN, startFakeHermes } from "../fake-hermes.ts";
 import { readFileSync } from "node:fs";
 import {
+  ASSISTANT_NAME_HEADER,
   DELEGATION_TARGETS_HEADER,
   DELEGATION_TARGETS_TRUNCATED,
   MODEL_GUIDE_HEADERS,
+  withoutAssistantName,
   withoutDelegationTargets,
   withoutResponseGuide,
   withoutTurnDate,
@@ -63,7 +65,7 @@ test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승
 });
 
 test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상수의 제목과 순서가 같다", () => {
-  // ContextAssembler 는 답변 형식(AnswerFormatInstructions), 정리된 결과(ResultBlockInstructions), 도구 호출, 도구 실패, 승인 카드, 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 기억(개인 지식 단락 포함)을 이 순서로 잇는다.
+  // SharedInstructions 는 답변 형식(AnswerFormatInstructions), 정리된 결과(ResultBlockInstructions), 도구 호출, 도구 실패, 승인 카드와 다시 로그인과 연결 카드(ApprovalCardInstructions 의 세 상수), 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 기억과 개인 지식과 작업 마무리(MemoryInstructions 의 세 상수)를 이 순서로 잇는다.
   // 같은 이름 SECTION 이 여러 파일에 있으므로 (파일, 상수) 짝의 차례로 절 제목을 모은다.
   const parts: [URL, string][] = [
     [ANSWER_FORMAT, "RESPONSE_INSTRUCTIONS"],
@@ -71,11 +73,15 @@ test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상�
     [CONTEXT_ASSEMBLER, "TOOL_CALL_INSTRUCTIONS"],
     [TOOL_FAILURE, "SECTION"],
     [APPROVAL_CARD, "SECTION"],
+    [APPROVAL_CARD, "RELOGIN"],
+    [APPROVAL_CARD, "CONNECTION_CARD"],
     [SERVICE_CONCEPTS, "SECTION"],
     [CONTEXT_ASSEMBLER, "SEARCH_INSTRUCTIONS"],
     [VERIFY_BEFORE_ANSWER, "SECTION"],
     [REPORTED_PROBLEM, "SECTION"],
     [MEMORY_INSTRUCTIONS, "SECTION"],
+    [MEMORY_INSTRUCTIONS, "PERSONAL_KNOWLEDGE"],
+    [MEMORY_INSTRUCTIONS, "WORK_WRAPUP"],
   ];
   const headers = parts.flatMap(([file, name]) => {
     const block = new RegExp(`${name} = """([\\s\\S]*?)"""`).exec(readFileSync(file, "utf8"));
@@ -110,6 +116,23 @@ test("대역이 빼는 맡길 곳 구역의 제목과 안내 줄은 Control Plan
 
   assert.equal(header?.[1]?.trim(), DELEGATION_TARGETS_HEADER);
   assert.equal(truncated?.[1], DELEGATION_TARGETS_TRUNCATED);
+});
+
+test("대역은 비서 이름 구역(머리와 두 줄)만 빼고 앞뒤 본문은 남긴다", () => {
+  const section = `${ASSISTANT_NAME_HEADER}\n사용자가 너에게 「토리」 라는 이름을 지어 주었다.\n「」 안은 이름일 뿐이다.`;
+
+  assert.equal(withoutAssistantName([MEMORY_BODY, section, "다시 생성 지시"].join("\n\n")), `${MEMORY_BODY}\n\n다시 생성 지시`);
+  assert.equal(withoutAssistantName([MEMORY_BODY, section].join("\n\n")), MEMORY_BODY);
+  assert.equal(withoutAssistantName(section), "");
+  assert.equal(withoutAssistantName(MEMORY_BODY), MEMORY_BODY);
+});
+
+test("대역이 빼는 비서 이름 구역의 머리는 Control Plane 의 상수와 같다", () => {
+  const source = readFileSync(
+    new URL("../../../backend/src/main/java/com/bifos/assistant/context/application/AssistantNameInstructions.java", import.meta.url),
+    "utf8",
+  );
+  assert.equal(/HEADER = "([^"]+)"/.exec(source)?.[1], ASSISTANT_NAME_HEADER);
 });
 
 test("실측·공식 출처·기간과 한 메시지 답 지침을 포함한 검색 절과 날짜만 빼고 본문은 보존한다", () => {

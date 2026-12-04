@@ -40,11 +40,17 @@ public class GroupSetting {
     /** 관리자가 그룹에 더한 「내 브라우저」 의 막는 사이트 목록을 담는 설정 종류다. 줄이 없으면 더한 사이트가 없다. */
     public static final String BROWSER_BLOCKED_SITES = "BROWSER_BLOCKED_SITES";
 
+    /**
+     * 그룹이 고친 공통 지침 절의 설정 종류 접두어다. 뒤에 절 열쇠를 붙여 절마다 줄 하나를 둔다. 줄이 없는 절은 코드의 기본값을 쓴다
+     * ({@code docs/features/admin/shared-instructions/design.md} 의 「저장」).
+     */
+    public static final String INSTRUCTION_PREFIX = "INSTRUCTION.";
+
     @EmbeddedId
     private GroupSettingId id;
 
-    /** 설정 JSON 문자열이다. MySQL {@code JSON} 타입이 아니라 문자열로 둔다. */
-    @Column(name = "setting_value", nullable = false, columnDefinition = "TEXT")
+    /** 설정 JSON 문자열이다. MySQL {@code JSON} 타입이 아니라 문자열로 둔다. 공통 지침의 이력이 TEXT 를 넘어 {@code MEDIUMTEXT} 다. */
+    @Column(name = "setting_value", nullable = false, columnDefinition = "MEDIUMTEXT")
     private String settingValue;
 
     /** 마지막으로 바꾼 시각이다. 옮겨 온 줄은 바꾼 시각을 몰라 비어 있다. */

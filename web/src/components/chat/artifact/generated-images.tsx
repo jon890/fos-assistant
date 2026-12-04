@@ -10,9 +10,8 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { describeFailure } from "@/components/error-message";
 import { imageTitle } from "@/lib/artifact-name";
-import { VAULT_ERRORS, vaultArtifact } from "@/lib/artifact-vault-api";
+import { describeVaultFailure, vaultArtifact } from "@/lib/artifact-vault-api";
 import type { MessageArtifact } from "@/components/chat/message-types";
 import { ArtifactVaultStatus } from "./artifact-vault-status";
 import { ReplyPress } from "@/components/chat/reply-menu";
@@ -124,7 +123,7 @@ function KeepButton({
     try {
       const response = await vaultArtifact(conversationId, path);
       if (!response.ok) {
-        setMessage(await describeFailure(response, VAULT_ERRORS));
+        setMessage(await describeVaultFailure(response));
         setState("idle");
         return;
       }
