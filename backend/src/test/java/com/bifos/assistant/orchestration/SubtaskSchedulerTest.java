@@ -20,6 +20,8 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -227,6 +229,47 @@ class SubtaskSchedulerTest extends SubtaskTestSupport {
         assertThat(submitted("[K5]")).isFalse();
         assertThat(row(work, 0).workFinishedAt()).isNotNull();
         assertThat(row(holders, 0).status()).isEqualTo(SUCCEEDED);
+    }
+
+
+    @Test
+    @DisplayName("시작하고 실행 줄이 생기지 않은 채 오래된 줄은 훑기가 다시 줄 세워 시작한다")
+    void sweepRequeuesStaleRunningWithoutExecution() {
+        AgentExecution origin = originTurn();
+        List<TurnSlot> slots = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            slots.add(limiter.acquireTurn(dad.id()));
+        }
+        Long work = create(origin, step("[R1]"));
+        eventually(() -> row(work, 0).resumedAt() != null, "사용자 한도로 다시 줄 선다");
+        slots.forEach(TurnSlot::release);
+        // 시작한 뒤 실행 줄을 만들기 전에 서버가 내려간 줄을 흉내 낸다.
+        jdbc.update("update delegated_subtask set status = 'RUNNING', updated_at = ? where id = ?",
+            Timestamp.from(Instant.parse("2020-01-01T00:00:00Z")), row(work, 0).id());
+
+        scheduler.sweepOnce();
+
+        eventually(() -> row(work, 0).status() == SUCCEEDED, "훑기가 되살려 끝낸다");
+        assertThat(submitted("[R1]")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("실행이 끝났는데 사건을 놓쳐 RUNNING 으로 남은 줄은 기동 직후 훑기가 그 실행의 끝으로 옮기고 일을 마무리한다")
+    void sweepSettlesRunningWhoseEndWasMissed() {
+        AgentExecution origin = originTurn();
+        Long work = create(origin, step("[M1]"));
+        eventually(() -> row(work, 0).workFinishedAt() != null, "한 번 끝난다");
+        AgentExecution run = executions.findById(row(work, 0).currentExecutionId()).orElseThrow();
+        // 서버가 다시 떠 실행 끝 사건을 받지 못한 줄을 흉내 낸다.
+        jdbc.update("update delegated_subtask set status = 'RUNNING', result_execution_id = null, ended_at = null,"
+            + " work_finished_at = null, updated_at = ? where id = ?", Timestamp.from(run.startedAt()), row(work, 0).id());
+
+        scheduler.sweepOnce();
+
+        assertThat(row(work, 0).status()).isEqualTo(SUCCEEDED);
+        assertThat(row(work, 0).resultExecutionId()).isEqualTo(run.id());
+        assertThat(row(work, 0).workFinishedAt()).isNotNull();
     }
 
 

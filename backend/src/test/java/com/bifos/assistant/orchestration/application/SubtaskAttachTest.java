@@ -1,0 +1,68 @@
+package com.bifos.assistant.orchestration.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** 하위 작업 실행 줄을 줄에 붙이는 것은 그 줄이 아직 실행 중일 때뿐이다(multi-task-card 설계 「실패와 일관성」). */
+@BackendIntegrationTest
+class SubtaskAttachTest {
+
+    /** 다른 검사가 남긴 줄과 섞이지 않게 이 검사만 쓰는 큰 번호다. */
+    private static final AtomicLong NEXT_ID = new AtomicLong(97_400_000L);
+
+    @Autowired
+    Subtasks store;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    SubtaskExecutionRepository subtaskExecutions;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+
+    @Test
+    @DisplayName("훑기가 다시 줄 세운 뒤 늦게 생긴 실행은 붙지 않고, 실행 중인 줄에만 실행과 하위 작업이 함께 적힌다")
+    void attachesOnlyWhileRunning() {
+        Long userId = NEXT_ID.incrementAndGet();
+        DelegatedSubtask row = subtasks.saveAndFlush(DelegatedSubtask.waiting(
+            NEXT_ID.incrementAndGet(), 0, "attach-" + UUID.randomUUID(), userId, 1L, 1L, null, 1L, "이름", "지시", List.of(),
+            "fos-" + UUID.randomUUID(), Instant.parse("2026-12-04T00:00:00Z")));
+        Long late = execution(userId);
+
+        assertThat(store.attach(row.id(), late)).as("다시 줄 선 줄").isFalse();
+        assertThat(subtaskExecutions.findSubtaskId(late)).isNull();
+        assertThat(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).isNull();
+
+        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", row.id());
+        Long current = execution(userId);
+
+        assertThat(store.attach(row.id(), current)).as("실행 중인 줄").isTrue();
+        assertThat(subtaskExecutions.findSubtaskId(current)).isEqualTo(row.id());
+        assertThat(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).isEqualTo(current);
+    }
+
+
+    private Long execution(Long userId) {
+        Long id = NEXT_ID.incrementAndGet();
+        jdbc.update("""
+            insert into agent_execution (id, user_id, profile_name, cost_mode, status, started_at, event_observation)
+            values (?, ?, 'attach-test', 'SUBSCRIPTION', 'RUNNING', current_timestamp, 'UNKNOWN')
+            """, id, userId);
+        return id;
+    }
+}

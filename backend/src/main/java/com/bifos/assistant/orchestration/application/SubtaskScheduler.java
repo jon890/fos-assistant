@@ -241,7 +241,12 @@ public class SubtaskScheduler {
                 keyOf(subtask),
                 false,
                 new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId()),
-                execution -> store.attach(subtaskId, execution.id()),
+                execution -> {
+                    if (!store.attach(subtaskId, execution.id())) {
+                        log.warn("다시 줄 선 하위 작업의 늦은 실행을 멈춘다 subtaskId={} executionId={}", subtaskId, execution.id());
+                        delegations.runs().markStopping(execution);
+                    }
+                },
                 handoff);
             if (!handoff.rowCreated()) {
                 afterNoRow(userId, subtaskId, handoff.failure());

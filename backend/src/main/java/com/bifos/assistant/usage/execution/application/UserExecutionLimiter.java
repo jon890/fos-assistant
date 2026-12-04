@@ -196,9 +196,14 @@ public class UserExecutionLimiter {
 
     /**
      * 그 사용자의 잠금을 쥔 채 {@code work} 를 부른다. 하위 작업 차례 정하기가 4자리를 세고 줄을 바꾸는 일을 손자의 한도 판정과 겹치지 않게
-     * 한다. 안에서 Hermes 를 부르거나 기다리지 않는다.
+     * 한다. 안에서 Hermes 를 부르거나 기다리지 않는다. 안에서 바꾼 줄은 잠금을 놓기 전에 커밋해야 하므로 활성 트랜잭션 안에서 부르면 거절한다.
+     *
+     * @throws IllegalStateException 활성 트랜잭션 안에서 불렀다
      */
     public <T> T underUserLock(Long userId, Supplier<T> work) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("work under the user lock must run outside a transaction");
+        }
         ReentrantLock lock = lockOf(userId);
         lock.lock();
         try {
