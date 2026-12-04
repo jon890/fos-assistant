@@ -26,7 +26,7 @@ const ROOM_LINES = join(
 );
 const ROOM_RESULTS = join(
   import.meta.dirname,
-  "../../backend/src/main/java/com/bifos/assistant/chat/conversation/application/RoomResults.java",
+  "../../backend/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomResults.java",
 );
 const FIXTURES = join(import.meta.dirname, "fixtures");
 const TASK_RUN_STARTER = join(

@@ -3,7 +3,7 @@ package com.bifos.assistant.chat.turn.presentation;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
-import com.bifos.assistant.chat.conversation.application.RoomResults;
+import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.conversation.application.dto;
+package com.bifos.assistant.chat.conversation.domain;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
@@ -16,6 +16,7 @@ import java.util.List;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record RoomResult(int v, String kind, Agent agent, List<Line> lines, Long rootExecutionId, String detail) {
+
 
     public static final int VERSION = 1;
 
@@ -46,6 +47,7 @@ public record RoomResult(int v, String kind, Agent agent, List<Line> lines, Long
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Line(String type, String text, Source source, Link link) {
     }
+
 
     /** 줄의 아이콘이다. {@code kind} 는 {@code PLUGIN}, {@code WEB}, {@code UNKNOWN}, {@code WARNING} 이다. */
     @JsonInclude(JsonInclude.Include.NON_NULL)

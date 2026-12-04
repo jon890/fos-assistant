@@ -1,7 +1,5 @@
-package com.bifos.assistant.chat.conversation.application;
+package com.bifos.assistant.chat.conversation.domain;
 
-import com.bifos.assistant.chat.conversation.application.dto.RoomResult;
-import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

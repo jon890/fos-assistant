@@ -2,8 +2,8 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.chat.conversation.application.RoomResults;
-import com.bifos.assistant.chat.conversation.application.dto.RoomResult;
+import com.bifos.assistant.chat.conversation.domain.RoomResults;
+import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import java.io.IOException;
