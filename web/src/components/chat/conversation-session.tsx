@@ -5,7 +5,9 @@ import {
   type AgentIdentity,
 } from "@/components/agent/agent-badge";
 import { useEffect, useMemo } from "react";
+import { PrimaryAgentProvider } from "@/components/agent/agent-avatar";
 import { ConversationSessionView } from "./conversation-session-view";
+import { DelegatedToolsProvider } from "./delegated-tools-context";
 import {
   commandSkillDescriptions,
   commandSkillNames,
@@ -204,29 +206,39 @@ export function ConversationSession(props: ConversationSessionProps) {
     [source.name, source.code, source.icon, source.color],
   );
 
+  // 캐릭터가 기본 비서를 알아보는 code 다(agent-avatar 설계 DECISION12). 카드와 결과 줄의 이름표 값에는 기본 비서인지가 없다.
+  // 목록을 읽기 전에도 기본 대화의 에이전트는 기본 비서라 그 code 를 먼저 쓴다.
+  const primaryCode =
+    agents.find((agent) => agent.primary)?.code ??
+    (room ? (currentConversation?.agentCode ?? null) : null);
+
   return (
-    <AnswerAgentProvider value={answerAgent}>
-      <ConversationSessionView
-        {...state}
-        {...props}
-        {...conversationHistory}
-        {...conversationQueue}
-        {...conversationSend}
-        {...conversationRetry}
-        {...conversationControls}
-        submit={submit}
-        agentLocked={agentLocked}
-        agentMissing={agentMissing}
-        currentAgent={currentAgent}
-        agentPending={agentPending}
-        startScreen={startScreen}
-        skillCommandsEnabled={skillCommandsEnabled}
-        skillNames={skillNames}
-        skillDescriptions={skillDescriptions}
-        starters={starters}
-        answerAgent={answerAgent}
-        paging={paging}
-      />
-    </AnswerAgentProvider>
+    <PrimaryAgentProvider value={primaryCode}>
+      <DelegatedToolsProvider value={state.delegatedTools}>
+        <AnswerAgentProvider value={answerAgent}>
+          <ConversationSessionView
+            {...state}
+            {...props}
+            {...conversationHistory}
+            {...conversationQueue}
+            {...conversationSend}
+            {...conversationRetry}
+            {...conversationControls}
+            submit={submit}
+            agentLocked={agentLocked}
+            agentMissing={agentMissing}
+            currentAgent={currentAgent}
+            agentPending={agentPending}
+            startScreen={startScreen}
+            skillCommandsEnabled={skillCommandsEnabled}
+            skillNames={skillNames}
+            skillDescriptions={skillDescriptions}
+            starters={starters}
+            answerAgent={answerAgent}
+            paging={paging}
+          />
+        </AnswerAgentProvider>
+      </DelegatedToolsProvider>
+    </PrimaryAgentProvider>
   );
 }

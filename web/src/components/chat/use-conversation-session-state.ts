@@ -2,6 +2,7 @@
 
 import type { DelegationLine } from "@/lib/delegation";
 import type { ChatEvent } from "@/lib/chat-event";
+import type { DelegatedTools } from "@/lib/jelly-mood";
 import { useRef, useState, useEffect, useLayoutEffect } from "react";
 import { usePendingQueue } from "@/components/chat/use-pending-queue";
 import { useMemoryCaptures } from "./use-memory-captures";
@@ -55,6 +56,10 @@ export function useConversationSessionState({
   const [stopRequested, setStopRequested] = useState(false);
   /** `delegation` 사건으로 받은 맡긴 줄이다. 대화가 바뀌면 이 상태째 새로 만든다 */
   const [liveDelegations, setLiveDelegations] = useState<DelegationLine[]>([]);
+  /** `delegation_activity` 로 모은 맡긴 실행마다의 도는 도구다. 맡긴 일 카드의 캐릭터가 읽는다. 대화가 바뀌면 함께 새로 만든다 */
+  const [delegatedTools, setDelegatedTools] = useState<DelegatedTools>(
+    () => new Map(),
+  );
   /** `image` 사건으로 받은, 아직 답에 묶이지 않은 그림 경로다. turn 이 시작하거나 끝나면 비운다 */
   const [liveImages, setLiveImages] = useState<string[]>([]);
   /**
@@ -191,6 +196,8 @@ export function useConversationSessionState({
     setStopRequested,
     liveDelegations,
     setLiveDelegations,
+    delegatedTools,
+    setDelegatedTools,
     liveImages,
     setLiveImages,
     observing,

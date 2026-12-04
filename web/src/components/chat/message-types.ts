@@ -95,6 +95,8 @@ export type Turn = {
   deliveredResults?: DelegationLine[];
   /** Hermes 내장 위임 결과 알림 줄이면 그 상태다. 있으면 대화 에이전트의 이름표를 앞에 붙인다 */
   nativeResult?: NativeResult | null;
+  /** 열어 둔 대화에서 `system` 사건으로 받은 알림 줄이다. 결과 줄의 캐릭터가 한 번 움직인다(agent-avatar 스펙 DECISION17) */
+  arrivedLive?: boolean;
   /** `@` 로 맡긴 일의 답이면 맡은 에이전트의 이름표다. 대화의 에이전트가 쓴 답은 null 이다 */
   answeredBy?: AgentLabel | null;
   /** `@` 로 맡긴 질문이면 그 맡김이다. 질문 아래에 「나 → 쇼핑 담당에게 맡김」 줄을 그린다 */
