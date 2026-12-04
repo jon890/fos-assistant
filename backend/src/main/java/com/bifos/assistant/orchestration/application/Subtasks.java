@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.purge.application.port.ConversationSubtaskPurge;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
+import com.bifos.assistant.orchestration.application.dto.WorkFinished;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
@@ -28,10 +29,10 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.bifos.assistant.shared.util.ExternalData;
-import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import java.util.Comparator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -43,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>전이는 사용자 잠금({@link UserExecutionLimiter#underUserLock}) 안의 트랜잭션 하나로 하고 잠금을 놓기 전에 커밋한다. 그래야 같은 잠금에서 세는
  * 4자리({@link SubtaskSlots})와 손자의 한도 판정이 바뀐 줄을 본다. 갱신은 지금 상태와 시도를 조건으로 건다(rule-68). 끝 상태로 바꾼 쪽이 뒤 줄 정리와
- * 일의 마무리를 같은 잠금에서 해, 4자리가 차 있어도 일이 끝난다.
+ * 일의 마무리를 같은 잠금에서 해, 4자리가 차 있어도 일이 끝난다. 마무리한 쪽이 {@link WorkFinished} 를 내고 결과 답은 커밋 뒤에 열린다.
  */
 @Service
 @RequiredArgsConstructor
@@ -56,13 +57,14 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
-    private final ExecutionOutputs outputs;
+    private final SubtaskResults results;
     private final AgentExecutionRepository executions;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final UserExecutionLimiter limiter;
     private final LiveProperties<DelegationProperties> properties;
     private final TransactionTemplate transactions;
     private final SubtaskWaits waits;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
 
@@ -315,7 +317,12 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         if (rows.isEmpty() || !rows.stream().allMatch(row -> row.status().terminal())) {
             return false;
         }
-        return subtasks.markWorkFinished(workId, now) > 0;
+        if (subtasks.markWorkFinished(workId, now) == 0) {
+            return false;
+        }
+        DelegatedSubtask first = rows.getFirst();
+        events.publishEvent(new WorkFinished(first.userId(), first.conversationId(), workId));
+        return true;
     }
 
 
@@ -361,40 +368,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             .forEach(previous -> input.append("\n\n## ")
                 .append(texts.name(previous))
                 .append('\n')
-                .append(ExternalData.wrap(clip(resultOf(previous), maxChars))));
+                .append(ExternalData.wrap(SubtaskResults.clip(results.resultOf(previous), maxChars))));
         return input.toString();
-    }
-
-
-    /** 결과 실행의 답과, 그 뒤에 끝난 그 하위 작업 안의 위임 답이다. */
-    private String resultOf(DelegatedSubtask previous) {
-        AgentExecution result = previous.resultExecutionId() == null
-            ? null
-            : executions.findById(previous.resultExecutionId()).orElse(null);
-        if (result == null) {
-            return "";
-        }
-        List<String> parts = new ArrayList<>();
-        parts.add(nonNull(outputs.open(result)));
-        for (AgentExecution inside : subtaskExecutions.findSucceededInside(previous.id())) {
-            if (result.finishedAt() != null && inside.finishedAt() != null && inside.finishedAt().isAfter(result.finishedAt())) {
-                parts.add(nonNull(outputs.open(inside)));
-            }
-        }
-        return String.join("\n\n", parts);
-    }
-
-
-    private static String clip(String text, int maxChars) {
-        if (text.length() <= maxChars) {
-            return text;
-        }
-        return text.substring(0, maxChars) + "\n(앞 작업 결과가 길어 " + maxChars + "자에서 잘랐다)";
-    }
-
-
-    private static String nonNull(String text) {
-        return text == null ? "" : text;
     }
 
 

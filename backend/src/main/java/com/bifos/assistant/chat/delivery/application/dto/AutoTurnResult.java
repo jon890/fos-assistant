@@ -9,7 +9,7 @@ import com.bifos.assistant.context.application.dto.ContextItem;
  * 수와 항목의 출처와 참조만 낸다.
  *
  * @param key 그 결과를 낸 쪽이 전했다고 적을 때 쓰는 이름
- * @param notice 대화에 남기는 알림 줄의 글
+ * @param notice 대화에 남기는 알림 줄의 글. null 이면 알림 줄을 만들지 않는다(일의 결과 답)
  * @param input Hermes 입력에 넣을 단락. 본문은 여기에만 싣고 알림 줄에는 싣지 않는다
  * @param item 그 결과의 문맥 항목(ADR-071). 제목과 본문은 비어 있다. 비어 있으면 그 결과의 참조를 실행에 남기지 않는다
  * @param unattended 결과가 사람이 없는 실행(예약 작업 turn)에서 나왔다. 참이면 그 결과를 전하는 자동 turn 도 사람이 없는 실행이다

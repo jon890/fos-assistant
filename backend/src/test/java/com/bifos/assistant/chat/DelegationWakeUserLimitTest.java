@@ -1,7 +1,6 @@
 package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -27,7 +26,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.CapturingTaskScheduler;
 import com.bifos.assistant.testsupport.DelegationWakeEnabled;
 import com.bifos.assistant.testsupport.SmallExecutionLimit;
-import com.bifos.assistant.testsupport.WakeRetryThreads;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -40,7 +39,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,8 +49,8 @@ import org.springframework.context.ApplicationEventPublisher;
  * 위임 결과 자동 turn 이 사용자 실행 한도에 닿았을 때 상한이 있는 재시도를 거는지 본다(ADR-069).
  *
  * <p>한도를 2 로 두고 그 사용자의 RUNNING 자식 줄 둘로 자리를 채운다. 예약은 받은 작업을 모아 두는 대역 스케줄러가 받고,
- * 검사가 곧바로 돌린다. 30초를 실제로 기다리지 않는다. 예약한 작업은 가상 스레드를 띄우고 돌아오므로 검사는 그 스레드가
- * 끝날 때까지 기다린다.
+ * 검사가 곧바로 돌린다. 30초를 실제로 기다리지 않는다. 검사는 재시도와 그 재시도가 시작한 자동 turn 이
+ * 모두 끝날 때까지 기다린다.
  */
 @BackendIntegrationTest
 @DelegationWakeEnabled
@@ -70,7 +68,7 @@ class DelegationWakeUserLimitTest {
     CapturingTaskScheduler scheduler;
 
     @Autowired
-    WakeRetryThreads retryThreads;
+    TrackingBackgroundTasks backgroundTasks;
 
     @Autowired
     UserExecutionLimiter limiter;
@@ -118,10 +116,8 @@ class DelegationWakeUserLimitTest {
 
     @BeforeEach
     void setUp() {
-        awaitAllIdle();
         stub().reset();
         scheduler.capture();
-        retryThreads.start();
         executionEvents.deleteAll();
         executions.deleteAll();
         messages.deleteAll();
@@ -145,12 +141,6 @@ class DelegationWakeUserLimitTest {
             .build());
         stub().willReturn(HermesRunResult.of(
             "auto", "session", "completed", "정리한 답", "model", "provider", TokenUsage.empty()));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        awaitAllIdle();
     }
 
 
@@ -211,7 +201,6 @@ class DelegationWakeUserLimitTest {
 
         executions.deleteAll(fillers);
         runRetry(again.getFirst());
-        awaitIdle(conversation.id());
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt())
             .as("자리가 난 뒤 전했다는 표시")
             .isNotNull();
@@ -229,7 +218,6 @@ class DelegationWakeUserLimitTest {
 
         executions.deleteAll(fillers);
         runRetry(due.getFirst());
-        awaitIdle(conversation.id());
 
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt())
             .as("전했다는 표시")
@@ -258,7 +246,6 @@ class DelegationWakeUserLimitTest {
 
         // 실제 시계를 앞당길 수 없어, 새 시각을 적은 뒤 앞 예약이 닿는 순서를 처음 작업을 한 번 더 돌려 만든다.
         runRetry(first.getFirst());
-        awaitIdle(conversation.id());
 
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt())
             .as("새 실패의 유예 안에 앞 재시도가 전한 표시")
@@ -267,7 +254,6 @@ class DelegationWakeUserLimitTest {
         assertThat(scheduler.drain()).as("유예 안에 막힌 재시도가 더 건 예약").isEmpty();
 
         runRetry(second.getFirst());
-        awaitIdle(conversation.id());
 
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt())
             .as("새 시각을 적은 쪽의 재시도가 전한 표시")
@@ -278,7 +264,7 @@ class DelegationWakeUserLimitTest {
     /** 예약한 재시도 작업을 돌리고, 그 작업이 띄운 스레드가 사건을 내고 끝날 때까지 기다린다. */
     private void runRetry(Runnable task) throws InterruptedException {
         task.run();
-        retryThreads.awaitOne(WAIT_LIMIT);
+        backgroundTasks.awaitIdle(WAIT_LIMIT);
     }
 
 
@@ -336,27 +322,5 @@ class DelegationWakeUserLimitTest {
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
             ownerId);
-    }
-
-
-    private void awaitAllIdle() {
-        conversations.findAll().forEach(it -> awaitIdle(it.id()));
-    }
-
-
-    /** 그 대화에 도는 turn 이 없어질 때까지 기다린다. 제한 시간을 넘으면 실패한다. */
-    private void awaitIdle(Long conversationId) {
-        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
-        while (turns.markOf(conversationId).running()) {
-            if (System.nanoTime() > deadline) {
-                fail("대화 %d 의 turn 이 %s 안에 끝나지 않았다", conversationId, WAIT_LIMIT);
-            }
-            try {
-                Thread.sleep(10);
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                fail("기다리는 중에 끊겼다");
-            }
-        }
     }
 }

@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
@@ -73,7 +74,8 @@ class ChatDeliveryTurns {
      * <p>부르는 쪽이 그 대화의 turn 잠금을 이미 잡았다. 잠금을 잡기 전에 읽은 목록은 다른 자동 turn 이 이미 전했을 수
      * 있어 여기서 다시 읽는다. 비었으면 아무것도 남기지 않고 돌아간다.
      *
-     * <p>알림 줄은 위임 결과에 한 줄, 그 밖의 결과마다 한 줄이다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
+     * <p>알림 줄은 위임 결과에 한 줄, 그 밖의 결과마다 한 줄이다. 알림 줄 글이 없는 결과(일의 결과 답)는 줄을 만들지 않는다. 따로 전하는 출처의 결과가 있으면 그
+     * 결과 하나만 이 turn 에 넣는다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
      * 증가, 전달 묶음과 항목과 첫 시도 저장은 한 트랜잭션이다(ADR-075). 그 뒤 Hermes 가 실패해도 같은
      * 결과로 다시 깨우지 않는다. 같은 실패를 되풀이하지 않기 위해서다. 실패는 시도에 남기고 예외로 올라간다.
      *
@@ -82,27 +84,38 @@ class ChatDeliveryTurns {
      */
     Optional<ChatTurn> runDelegationResults(CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
         List<AgentExecution> results = executionRepository.findUndeliveredResults(conversationId);
-        Map<Long, Agent> resultAgents = chatDeliveryInput.resultAgentsOf(results);
         List<AutoTurnDelivery> deliveries = new ArrayList<>();
         List<AutoTurnResult> extras = new ArrayList<>();
+        Long workId = null;
+        // 따로 전하는 출처(일의 결과 답)가 결과를 내면 그 결과 하나만 혼자 한 turn 으로 전한다. 나머지는 이 turn 이 닫힌 뒤 다음 turn 이 연다.
+        Optional<AutoTurnDelivery> separate = firstSeparate(conversationId, extras);
+        if (separate.isPresent()) {
+            results = List.of();
+            deliveries.add(separate.get());
+            workId = separate.get().source().workIdOf(separate.get().keys().getFirst());
+        } else {
+            // 승인한 동작의 결과처럼 다른 패키지가 가진 결과를 같은 turn 에 모은다. 위임 결과가 없어도 돈다.
+            for (AutoTurnResultSource source : resultSources) {
+                if (source.separate()) {
+                    continue;
+                }
+                List<AutoTurnResult> extra = source.undelivered(conversationId);
+                if (extra.isEmpty()) {
+                    continue;
+                }
+                extras.addAll(extra);
+                deliveries.add(new AutoTurnDelivery(source, extra.stream().map(AutoTurnResult::key).toList()));
+            }
+        }
+        if (results.isEmpty() && extras.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<Long, Agent> resultAgents = chatDeliveryInput.resultAgentsOf(results);
         List<String> notices = new ArrayList<>();
         if (!results.isEmpty()) {
             notices.add(ChatDeliveryInput.delegationNotice(results, resultAgents));
         }
-        // 승인한 동작의 결과처럼 다른 패키지가 가진 결과를 같은 turn 에 모은다. 위임 결과가 없어도 돈다.
-        for (AutoTurnResultSource source : resultSources) {
-            List<AutoTurnResult> extra = source.undelivered(conversationId);
-            if (extra.isEmpty()) {
-                continue;
-            }
-            extras.addAll(extra);
-            extra.forEach(result -> notices.add(result.notice()));
-            deliveries.add(new AutoTurnDelivery(
-                source, extra.stream().map(AutoTurnResult::key).toList()));
-        }
-        if (notices.isEmpty()) {
-            return Optional.empty();
-        }
+        extras.stream().map(AutoTurnResult::notice).filter(Objects::nonNull).forEach(notices::add);
         DeliveryInput delivery = chatDeliveryInput.deliveryInput(
             results,
             resultAgents,
@@ -112,7 +125,7 @@ class ChatDeliveryTurns {
             contextProperties.resultStaleAfter());
         Routed routed = chatTurnRouting.route(owner, conversationId, delivery.input(), null, List.of());
         DeliveryAttemptRef attempt = recordDelivery(
-            routed.conversation(), results, resultLines(results, resultAgents), notices, deliveries, extras, onEvent);
+            routed.conversation(), results, resultLines(results, resultAgents), notices, deliveries, extras, workId, onEvent);
         return Optional.of(runDeliveryTurn(
             owner,
             routed,
@@ -120,6 +133,22 @@ class ChatDeliveryTurns {
             new TurnIntent.DelegationResults(attempt, false, delivery.items(), fromUnattended(results, extras)),
             handle,
             onEvent));
+    }
+
+
+    /** 따로 전하는 출처 가운데 전하지 않은 결과가 있는 첫 출처의 첫 결과다. 찾으면 그 결과를 {@code extras} 에 더한다. */
+    private Optional<AutoTurnDelivery> firstSeparate(Long conversationId, List<AutoTurnResult> extras) {
+        for (AutoTurnResultSource source : resultSources) {
+            if (!source.separate()) {
+                continue;
+            }
+            List<AutoTurnResult> found = source.undelivered(conversationId);
+            if (!found.isEmpty()) {
+                extras.add(found.getFirst());
+                return Optional.of(new AutoTurnDelivery(source, List.of(found.getFirst().key())));
+            }
+        }
+        return Optional.empty();
     }
 
 
@@ -240,6 +269,7 @@ class ChatDeliveryTurns {
         List<String> notices,
         List<AutoTurnDelivery> deliveries,
         List<AutoTurnResult> extras,
+        Long workId,
         Consumer<ChatEvent> onEvent) {
         List<DeliveryItemRef> items = new ArrayList<>();
         results.forEach(result -> items.add(new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(result.id()))));
@@ -259,36 +289,50 @@ class ChatDeliveryTurns {
                 int expected = (int)delivery.keys().stream().distinct().count();
                 requireMarked(delivery.source().markDelivered(delivery.keys(), deliveredAt), expected, delivery.source().source());
             }
-            reportNotices(lines, results.isEmpty() ? 0 : 1, deliveries);
+            reportNotices(lines, results.isEmpty() ? 0 : 1, deliveries, extras);
             conversationWriter.incrementAutoTurns(conversation.id());
             // 위임 결과가 있으면 첫 알림 줄이 그 알림이다. 결과 도착 줄이 이 번호로 맡은 에이전트를 찾는다.
             Long delegationNotice = results.isEmpty() ? null : lines.getFirst().id();
-            DeliveryAttemptRef attempt = resultDeliveries.open(
-                conversation.id(), items, lines.getLast().id(), delegationNotice, deliveredAt);
+            // 일의 결과 답처럼 알림 줄을 만들지 않는 결과만 전하면 마지막 알림 줄이 없다.
+            Long lastNotice = lines.isEmpty() ? null : lines.getLast().id();
+            DeliveryAttemptRef attempt = workId == null
+                ? resultDeliveries.open(conversation.id(), items, lastNotice, delegationNotice, deliveredAt)
+                : resultDeliveries.openForWork(conversation.id(), items, lastNotice, workId, deliveredAt);
             return new Saved(lines, attempt);
         });
         // 위임 결과 알림 줄(첫 줄)에는 전한 결과를 실어, 화면이 이력을 다시 읽기 전에도 결과 도착 줄을 이름표로 그린다.
+        List<AutoTurnResult> noticed = extras.stream().filter(extra -> extra.notice() != null).toList();
         int firstExtra = results.isEmpty() ? 0 : 1;
         for (int i = 0; i < saved.lines().size(); i++) {
             ChatMessage line = saved.lines().get(i);
             List<DelegationLine> delivered = i == 0 && !resultLines.isEmpty() ? resultLines : null;
-            NativeResultView status = i >= firstExtra ? NativeResultView.of(extras.get(i - firstExtra).noticeStatus()) : null;
+            NativeResultView status = i >= firstExtra ? NativeResultView.of(noticed.get(i - firstExtra).noticeStatus()) : null;
             onEvent.accept(ChatEvent.system(conversation.publicId(), line.id(), line.content(), delivered, status));
         }
         return saved.attempt();
     }
 
 
-    /** 출처마다 결과 key 와 그 결과의 알림 줄 번호를 알린다. {@code first} 는 첫 다른 출처 결과의 알림 줄 자리다. */
-    private static void reportNotices(List<ChatMessage> lines, int first, List<AutoTurnDelivery> deliveries) {
-        int index = first;
+    /**
+     * 출처마다 결과 key 와 그 결과의 알림 줄 번호를 알린다. {@code first} 는 첫 다른 출처 결과의 알림 줄 자리다. 알림 줄이 없는 결과는 줄을 차지하지 않고
+     * 알리지 않는다. {@code extras} 는 {@code deliveries} 의 출처 순서, 결과 순서대로다.
+     */
+    private static void reportNotices(
+        List<ChatMessage> lines, int first, List<AutoTurnDelivery> deliveries, List<AutoTurnResult> extras) {
+        int line = first;
+        int extra = 0;
         for (AutoTurnDelivery delivery : deliveries) {
             Map<String, Long> messageIdByKey = new LinkedHashMap<>();
             for (String key : delivery.keys()) {
-                messageIdByKey.putIfAbsent(key, lines.get(index).id());
-                index++;
+                if (extras.get(extra).notice() != null) {
+                    messageIdByKey.putIfAbsent(key, lines.get(line).id());
+                    line++;
+                }
+                extra++;
             }
-            delivery.source().noticesSaved(messageIdByKey);
+            if (!messageIdByKey.isEmpty()) {
+                delivery.source().noticesSaved(messageIdByKey);
+            }
         }
     }
 

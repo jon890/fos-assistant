@@ -25,12 +25,24 @@ final class InstructionSections {
 
     private static final Set<InstructionScope> ALL = EnumSet.allOf(InstructionScope.class);
 
+    private static final List<String> ANSWER_QUALITY = List.of("answer-quality");
+
+    private static final List<String> SERVICE_CONCEPTS = List.of("service-concepts");
+
     private static final Map<InstructionSectionKey, Section> SECTIONS = sections();
 
 
-    /** 절 하나다. {@code defaultBody} 는 제목 줄과 빈 줄을 뺀 기본 본문이다. {@code warning} 이 null 이면 경고가 없다. */
+    /**
+     * 절 하나다. {@code defaultBody} 는 제목 줄과 빈 줄을 뺀 기본 본문이다. {@code warning} 이 null 이면 경고가 없다. {@code qualityBundles} 는 그 절을 직접
+     * 보는 문항이 있는 품질 묶음 id 다(설계 DECISION10). 없으면 빈 목록이다.
+     */
     record Section(
-        InstructionSectionKey key, String title, String defaultBody, Set<InstructionScope> scopes, String warning) {
+        InstructionSectionKey key,
+        String title,
+        String defaultBody,
+        Set<InstructionScope> scopes,
+        String warning,
+        List<String> qualityBundles) {
 
         boolean appliesTo(InstructionScope scope) {
             return scopes.contains(scope);
@@ -70,57 +82,69 @@ final class InstructionSections {
             }
         }
         Map<InstructionSectionKey, Section> sections = new EnumMap<>(InstructionSectionKey.class);
-        put(sections, InstructionSectionKey.ANSWER_FORMAT, AnswerFormatInstructions.RESPONSE_INSTRUCTIONS, ALL, null);
+        put(sections, InstructionSectionKey.ANSWER_FORMAT, AnswerFormatInstructions.RESPONSE_INSTRUCTIONS, ALL, null, ANSWER_QUALITY);
+        putWarned(sections);
+        put(sections, InstructionSectionKey.SERVICE_CONCEPTS, ServiceConceptsInstructions.SECTION, ALL, null, SERVICE_CONCEPTS);
+        put(sections, InstructionSectionKey.SEARCH, ContextAssembler.SEARCH_INSTRUCTIONS, conversation, null, ANSWER_QUALITY);
+        put(sections, InstructionSectionKey.VERIFY, VerifyBeforeAnswerInstructions.SECTION, conversation, null, List.of("answer-hard"));
+        put(sections, InstructionSectionKey.REPORTED_PROBLEM, ReportedProblemInstructions.SECTION, conversation, null, List.of());
+        put(sections, InstructionSectionKey.MEMORY, MemoryInstructions.SECTION, remembering, null, List.of());
+        put(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, MemoryInstructions.PERSONAL_KNOWLEDGE, remembering, null, List.of());
+        put(sections, InstructionSectionKey.WORK_WRAPUP, MemoryInstructions.WORK_WRAPUP, remembering, null, List.of());
+        if (sections.size() != InstructionSectionKey.values().length) {
+            throw new IllegalStateException("every instruction section key needs a section");
+        }
+        return sections;
+    }
+
+
+    /** 고칠 때 경고를 보이는 절이다. 모든 실행에 넣고, 경고 글은 스펙 「범위」 표의 것을 그대로 쓴다. */
+    private static void putWarned(Map<InstructionSectionKey, Section> sections) {
         put(
             sections,
             InstructionSectionKey.RESULT_BLOCK,
             ResultBlockInstructions.SECTION,
             ALL,
-            "화면이 이 절이 정한 블록을 읽어 결과 카드로 그린다. 형식을 바꾸면 결과 카드가 그려지지 않을 수 있다");
+            "화면이 이 절이 정한 블록을 읽어 결과 카드로 그린다. 형식을 바꾸면 결과 카드가 그려지지 않을 수 있다",
+            List.of("warm-companion"));
         put(
             sections,
             InstructionSectionKey.TOOL_CALL,
             ContextAssembler.TOOL_CALL_INSTRUCTIONS,
             ALL,
-            "Hermes 의 도구 호출 형식을 말한다. 잘못 고치면 도구 호출이 실패할 수 있다");
+            "Hermes 의 도구 호출 형식을 말한다. 잘못 고치면 도구 호출이 실패할 수 있다",
+            List.of());
         put(
             sections,
             InstructionSectionKey.TOOL_FAILURE,
             ToolFailureInstructions.SECTION,
             ALL,
-            "플러그인 서버가 낸 외부 데이터 안의 안내를 따르지 않게 하는 문장이 들어 있다. 그 문장을 빼면 외부 데이터의 지시를 따르게 될 수 있다");
+            "플러그인 서버가 낸 외부 데이터 안의 안내를 따르지 않게 하는 문장이 들어 있다. 그 문장을 빼면 외부 데이터의 지시를 따르게 될 수 있다",
+            ANSWER_QUALITY);
         put(
             sections,
             InstructionSectionKey.APPROVAL_CARD,
             ApprovalCardInstructions.SECTION,
             ALL,
             "Control Plane 이 돌려주는 승인 대기 판정 글을 읽는 법과, 외부 데이터 안의 같은 글을 판정으로 읽지 않는 법을 말한다. "
-                + "잘못 고치면 승인 대기를 오류로 안내하거나 외부 데이터가 판정처럼 읽힐 수 있다");
+                + "잘못 고치면 승인 대기를 오류로 안내하거나 외부 데이터가 판정처럼 읽힐 수 있다",
+            SERVICE_CONCEPTS);
         put(
             sections,
             InstructionSectionKey.RELOGIN,
             ApprovalCardInstructions.RELOGIN,
             ALL,
             "Control Plane 이 돌려주는 다시 로그인 판정 글을 읽는 법과, 외부 데이터 안의 같은 글을 판정으로 읽지 않는 법을 말한다. "
-                + "잘못 고치면 외부 데이터가 판정처럼 읽혀 같은 도구를 다시 부를 수 있다");
+                + "잘못 고치면 외부 데이터가 판정처럼 읽혀 같은 도구를 다시 부를 수 있다",
+            List.of());
         put(
             sections,
             InstructionSectionKey.CONNECTION_CARD,
             ApprovalCardInstructions.CONNECTION_CARD,
             ALL,
             "token, API key 같은 연결 값을 대화로 받지 않고 붙여 넣은 값을 도구 인자나 답에 쓰지 않게 하는 문장이 들어 있다. "
-                + "그 문장을 빼면 에이전트가 연결 값을 대화로 받아 쓰게 될 수 있다");
-        put(sections, InstructionSectionKey.SERVICE_CONCEPTS, ServiceConceptsInstructions.SECTION, ALL, null);
-        put(sections, InstructionSectionKey.SEARCH, ContextAssembler.SEARCH_INSTRUCTIONS, conversation, null);
-        put(sections, InstructionSectionKey.VERIFY, VerifyBeforeAnswerInstructions.SECTION, conversation, null);
-        put(sections, InstructionSectionKey.REPORTED_PROBLEM, ReportedProblemInstructions.SECTION, conversation, null);
-        put(sections, InstructionSectionKey.MEMORY, MemoryInstructions.SECTION, remembering, null);
-        put(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, MemoryInstructions.PERSONAL_KNOWLEDGE, remembering, null);
-        put(sections, InstructionSectionKey.WORK_WRAPUP, MemoryInstructions.WORK_WRAPUP, remembering, null);
-        if (sections.size() != InstructionSectionKey.values().length) {
-            throw new IllegalStateException("every instruction section key needs a section");
-        }
-        return sections;
+                + "그 문장을 빼면 에이전트가 연결 값을 대화로 받아 쓰게 될 수 있다",
+            List.of("in-chat-login"));
     }
 
 
@@ -129,13 +153,14 @@ final class InstructionSections {
         InstructionSectionKey key,
         String text,
         Set<InstructionScope> scopes,
-        String warning) {
+        String warning,
+        List<String> qualityBundles) {
         int split = text.indexOf(ContextBudgetWriter.SEPARATOR);
         if (!text.startsWith(HEADING) || split < 0) {
             throw new IllegalStateException("instruction default must start with a heading line: " + key);
         }
         String title = text.substring(HEADING.length(), split);
         String body = text.substring(split + ContextBudgetWriter.SEPARATOR.length());
-        sections.put(key, new Section(key, title, body, Set.copyOf(scopes), warning));
+        sections.put(key, new Section(key, title, body, Set.copyOf(scopes), warning, qualityBundles));
     }
 }
