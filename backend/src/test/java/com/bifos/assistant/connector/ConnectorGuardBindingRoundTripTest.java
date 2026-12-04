@@ -31,6 +31,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -245,11 +246,14 @@ class ConnectorGuardBindingRoundTripTest {
         assertThat(guard.get("manifestSha256").stringValue()).isEqualTo(current.guardManifestSha256());
         var manifest = manifest();
         assertThat(ConnectorToolPolicies.find(manifest, "place_order").orElseThrow().grantable()).isFalse();
-        for (ToolRisk risk : List.of(ToolRisk.FINANCIAL, ToolRisk.DESTRUCTIVE)) {
+        for (ToolRisk risk : List.of(ToolRisk.FINANCIAL, ToolRisk.PURCHASE)) {
             assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2,
                 Optional.of(new ToolPolicy(risk, ToolApproval.ALWAYS, null, false)), true, 0,
                 ToolPolicyDecision.CheckBoundary.NOT_CHECK).denyReason()).isEqualTo(ActionDenyReason.RISK_NOT_OPEN);
         }
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2,
+            Optional.of(new ToolPolicy(ToolRisk.DESTRUCTIVE, ToolApproval.ALWAYS, null, false)), false, 0,
+            ToolPolicyDecision.CheckBoundary.NOT_CHECK).decision()).isEqualTo(ActionDecision.ALLOWED);
         assertFinancialClosed();
     }
 

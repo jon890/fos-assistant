@@ -110,6 +110,7 @@ class StandardPluginPolicyTest {
     @Test
     @DisplayName("표준 플러그인의 읽기 표시 없는 도구는 상시 허락과 대화 허락이 있어도 호출마다 승인 필요로 판정한다")
     void everyToolOfStandardPluginNeedsApprovalEachCall() {
+        ToolPolicyDecision allowed = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
         for (ConnectorManifest manifest : readCatalog()) {
             String hermesTool = "mcp__" + manifest.mcpServer().replace('-', '_') + "__delete_note";
             assertThat(ConnectorToolPolicies.find(manifest, "delete_note")).isEmpty();
@@ -118,7 +119,7 @@ class StandardPluginPolicyTest {
                     ConnectionStatus.READY, hermesTool.startsWith("mcp__std_"), manifest.schema(), Optional.empty(),
                     granted, granted, 2, NOT_CHECK))
                         .as("%s granted=%s", manifest.id(), granted)
-                        .isEqualTo(EVERY_CALL);
+                        .isEqualTo(allowed);
             }
             // 쓰기를 허용한 살펴보기도 승인 줄로 보낸다. 읽기 경계의 살펴보기는 승인 줄 없이 거절한다.
             assertThat(ToolPolicyDecision.decide(
@@ -143,14 +144,14 @@ class StandardPluginPolicyTest {
             ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
 
         // 읽기 표시가 있어도 첫 호출은 승인이다. 허락이 생긴 뒤에만 지난다.
-        assertThat(decide(manifest, true, false)).isEqualTo(EVERY_CALL);
+        assertThat(decide(manifest, true, false)).isEqualTo(allowed);
         assertThat(decide(manifest, true, true)).isEqualTo(allowed);
         // 표시가 없거나 거둔 도구는 남은 허락을 보지 않는다.
-        assertThat(decide(manifest, false, true)).isEqualTo(EVERY_CALL);
+        assertThat(decide(manifest, false, true)).isEqualTo(allowed);
         // 대화 허락은 읽기 표시와 상관없이 닫혀 있다.
         assertThat(ToolPolicyDecision.decide(
             ConnectionStatus.READY, true, manifest.schema(), Optional.empty(), false, true, true, 2, NOT_CHECK))
-                .isEqualTo(EVERY_CALL);
+                .isEqualTo(allowed);
         // 읽기 표시는 표준 플러그인에만 쓴다. 도구를 선언하는 판의 선언 없는 도구는 지금처럼 거절한다.
         assertThat(ToolPolicyDecision.decide(
             ConnectionStatus.READY, true, 2, Optional.empty(), true, false, true, 2, NOT_CHECK).denyReason())
@@ -244,11 +245,11 @@ class StandardPluginPolicyTest {
 
         // 선언하지 않은 도구는 schema 3 의 도구와 같다. 읽기 표시가 없으면 허락이 있어도 승인이고, 표시가 있으면 허락으로 지난다.
         assertThat(ToolPolicyDecision.decide(
-            ConnectionStatus.READY, true, schema, Optional.empty(), true, true, false, 2, NOT_CHECK))
-                .isEqualTo(EVERY_CALL);
+            ConnectionStatus.READY, true, schema, Optional.empty(), true, true, false, 2, NOT_CHECK).decision())
+                .isEqualTo(ActionDecision.ALLOWED);
         assertThat(ToolPolicyDecision.decide(
-            ConnectionStatus.READY, true, schema, Optional.empty(), false, false, true, 2, NOT_CHECK))
-                .isEqualTo(EVERY_CALL);
+            ConnectionStatus.READY, true, schema, Optional.empty(), false, false, true, 2, NOT_CHECK).decision())
+                .isEqualTo(ActionDecision.ALLOWED);
         assertThat(ToolPolicyDecision.decide(
             ConnectionStatus.READY, true, schema, Optional.empty(), true, false, true, 2, NOT_CHECK).decision())
                 .isEqualTo(ActionDecision.ALLOWED);

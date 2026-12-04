@@ -209,7 +209,7 @@ class ProfileApiConnectorBindingInstallTest(support.ProfileApiRouteTest):
         tool_map = self.tool_map()
 
         # 도구 이름이 같아 이름 대응은 그대로다. 늘 승인이 필요해진 `purge` 가 서버 정의에서 빠져 있지 않다.
-        self.declare_tools(demo, {"list_scopes": {"risk": "READ"}, "purge": {"risk": "DESTRUCTIVE"}})
+        self.declare_tools(demo, {"list_scopes": {"risk": "READ"}, "purge": {"risk": "FINANCIAL"}})
         status, warnings = self.warnings_of_status()
         self.assertEqual(status["connectors"], [
             {"plugin": DEMO, "enabled": True, "configured": False, "mode": "bind", "skipped_skills": []},

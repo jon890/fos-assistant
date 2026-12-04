@@ -189,7 +189,7 @@ export function ContentDraftSaveCard({
     // 원고 줄은 기간 허락과 대화 허락 없이 이번 한 번만 승인한다.
     const result =
       kind === "approve"
-        ? await approveConnectorAction(actionId, null)
+        ? await approveConnectorAction(actionId)
         : await rejectConnectorAction(actionId);
     setSending(null);
     if (result.ok) return onChanged(result.data);

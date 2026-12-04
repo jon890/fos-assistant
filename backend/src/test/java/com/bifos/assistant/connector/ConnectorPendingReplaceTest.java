@@ -42,6 +42,10 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import java.util.ArrayList;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -116,6 +120,11 @@ class ConnectorPendingReplaceTest {
 
     @Autowired
     AgentExecutionRepository executions;
+
+    @Autowired
+    ProactiveCheckRepository checks;
+
+    private final List<Long> createdChecks = new ArrayList<>();
 
     @Autowired
     JdbcTemplate jdbc;
@@ -261,7 +270,7 @@ class ConnectorPendingReplaceTest {
     /** 그 대화에서 도는 실행 하나를 만들고 루트 session 을 돌려준다. */
     private String startRun() {
         String session = "fos-" + UUID.randomUUID();
-        executions.save(AgentExecution.builder()
+        AgentExecution run = executions.save(AgentExecution.builder()
             .userId(owner.id())
             .agentId(agent.id())
             .conversationId(conversation.id())
@@ -271,12 +280,17 @@ class ConnectorPendingReplaceTest {
             .status(ExecutionStatus.RUNNING)
             .startedAt(Instant.parse("2026-10-01T00:00:00Z"))
             .build());
+        ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
+        check.attachRoot(run.id(), session);
+        createdChecks.add(checks.save(check).id());
         return session;
     }
 
 
     /** 이 검사가 쓰는 표를 비운다. 컨텍스트를 함께 쓰는 다음 검사에 행을 남기지 않게 검사 뒤에도 부른다. */
     private void deleteRows() {
+        checks.deleteAllById(createdChecks);
+        createdChecks.clear();
         jdbc.update("DELETE FROM decision_feedback_event");
         jdbc.update("DELETE FROM connector_action");
         bindings.deleteAll();

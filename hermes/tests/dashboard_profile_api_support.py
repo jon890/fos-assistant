@@ -51,7 +51,7 @@ WIDE_TOOLSETS = {"code_execution", "delegation", "file", "memory", "terminal", "
 def remote_connector(root: pathlib.Path, url: str | None = REMOTE_URL) -> pathlib.Path:
     """원격 MCP 플러그인 디렉터리를 만든다. 서버 이름은 `remote` 이고 필수 칸 하나가 `Authorization` 헤더를 채운다.
 
-    `url` 이 None 이면 MCP 정의에 주소를 두지 않는다. 늘 승인을 받는 도구 `purge` 는 `tools.exclude` 로 빠진다.
+    `url` 이 None 이면 MCP 정의에 주소를 두지 않는다. 금융 도구 `purge` 는 `tools.exclude` 로 빠진다.
     """
     (root / ".claude-plugin").mkdir(parents=True)
     (root / ".claude-plugin/plugin.json").write_text(json.dumps({"name": REMOTE, "skills": "./skills"}),
@@ -61,7 +61,7 @@ def remote_connector(root: pathlib.Path, url: str | None = REMOTE_URL) -> pathli
         "fields": [{"key": "token", "env": "REMOTE_TOKEN", "label": "토큰", "secret": True, "required": True,
                     "pattern": "^remote_[0-9]{4}$"}],
         "verify": {"tool": "list_items"},
-        "tools": {"list_items": {"risk": "READ"}, "purge": {"risk": "DESTRUCTIVE"}},
+        "tools": {"list_items": {"risk": "READ"}, "purge": {"risk": "FINANCIAL"}},
     }), encoding="utf-8")
     server = {"type": "http", "headers": {"Authorization": "Bearer ${REMOTE_TOKEN}"}}
     if url is not None:
