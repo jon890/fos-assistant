@@ -5,6 +5,7 @@ export function errorResponse(
   code: string,
   message: string,
   status: number,
+  details?: { reason?: string; reference?: string },
 ): NextResponse {
-  return NextResponse.json({ code, message }, { status });
+  return NextResponse.json({ code, message, ...details }, { status });
 }

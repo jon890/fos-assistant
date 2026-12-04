@@ -143,7 +143,8 @@ class MemoryEmbeddingEvalTest {
             MemorySearchSectionProperties.defaults(),
             new QueryEmbedder(settings, timed));
         ContextAssembler hybrid = new ContextAssembler(
-            memoryService, properties, groupId -> MemoryContextBudget.DEFAULTS, clock, hybridSection);
+            memoryService, properties, groupId -> MemoryContextBudget.DEFAULTS, clock, hybridSection,
+            TestContextAssemblers.sharedDefaults());
         ContextAssembler keyword = TestContextAssemblers.of(memoryService, properties, clock);
 
         clock.set(BASE);

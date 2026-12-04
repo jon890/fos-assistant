@@ -36,7 +36,9 @@ export async function POST(request: Request) {
     method: "POST",
     body: { conversationId, path },
   });
-  if (!result.ok)
-    return errorResponse(result.code, result.message, result.status);
+  if (!result.ok) {
+    const { code, message, status, reason, reference } = result;
+    return errorResponse(code, message, status, { reason, reference });
+  }
   return NextResponse.json(result.data);
 }

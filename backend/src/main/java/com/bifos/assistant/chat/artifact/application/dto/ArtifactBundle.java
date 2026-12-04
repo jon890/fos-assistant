@@ -3,7 +3,7 @@ package com.bifos.assistant.chat.artifact.application.dto;
 import java.util.List;
 
 /**
- * 보관하기 전에 훑은 묶음이다. 본문은 담지 않고 파일마다 크기와 SHA-256 만 담는다.
+ * 보관하기 전에 훑은 묶음이다. 파일마다 크기, SHA-256, 새로 만든 본문을 담는다.
  *
  * @param conversationId 파일이 있는 대화의 내부 번호
  * @param root 사용자가 고른 파일
