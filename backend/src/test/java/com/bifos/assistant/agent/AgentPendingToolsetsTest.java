@@ -244,7 +244,7 @@ class AgentPendingToolsetsTest {
 
 
     @Test
-    @DisplayName("그룹에 공개한 에이전트는 Hermes 가 답하지 않아도 켜지 않고 더 기다리지 않는다")
+    @DisplayName("그룹에 공개한 에이전트의 「그림 만들기」 는 Hermes 가 답하지 않아도 켜지 않고 더 기다리지 않는다")
     void dropsPendingForGroupAgent() {
         jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", agent.id());
         when(toolsets.readEnabled(anyString(), eq(PROFILE))).thenThrow(new IllegalStateException("Hermes 응답 없음"));
@@ -255,6 +255,40 @@ class AgentPendingToolsetsTest {
         verify(toolsets, never()).readEnabled(anyString(), anyString());
         verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
         assertThat(agents.findIdsWithPendingDefaultToolsets(0L, PageRequest.of(0, 10))).doesNotContain(agent.id());
+    }
+
+
+    @Test
+    @DisplayName("그룹에 공개한 에이전트는 기다리는 셸 계열만 에이전트 전용 공간에 켜고 사진 계열은 버린다")
+    void enablesShellToolsetsForGroupAgentInAgentSpace() {
+        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", agent.id());
+        jdbc.update("UPDATE agent SET pending_default_toolsets = 'terminal,file,code_execution,image_gen' WHERE id = ?", agent.id());
+        when(toolsets.readEnabled(anyString(), eq(PROFILE)))
+            .thenReturn(List.of("web"))
+            .thenReturn(List.of("web", "terminal", "file", "code_execution"));
+
+        pending.attemptAll();
+
+        verify(toolsets)
+            .writeApiServerInSandbox(
+                PROFILE, List.of("web", "terminal", "file", "code_execution", "fos-assistant"), "a" + agent.id());
+        assertThat(waiting()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주인 없는 그룹 공개 에이전트도 기다리는 셸 계열을 에이전트 전용 공간에 켠다")
+    void enablesShellToolsetsForOwnerlessGroupAgent() {
+        jdbc.update("UPDATE agent SET visibility = 'GROUP', owner_user_id = NULL WHERE id = ?", agent.id());
+        jdbc.update("UPDATE agent SET pending_default_toolsets = 'terminal' WHERE id = ?", agent.id());
+        when(toolsets.readEnabled(anyString(), eq(PROFILE)))
+            .thenReturn(List.of())
+            .thenReturn(List.of("terminal"));
+
+        pending.attemptAll();
+
+        verify(toolsets).writeApiServerInSandbox(PROFILE, List.of("terminal", "fos-assistant"), "a" + agent.id());
+        assertThat(waiting()).isEmpty();
     }
 
 
@@ -328,6 +362,41 @@ class AgentPendingToolsetsTest {
         assertThat(waiting()).as("빈 칸이면 다섯 도구만 들어간다")
             .containsExactly("terminal", "file", "code_execution", "image_gen", "video_gen");
         jdbc.update("DELETE FROM agent WHERE id IN (?, ?)", group.id(), deleted.id());
+        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL");
+    }
+
+
+    @Test
+    @DisplayName("PR2 배포 마이그레이션은 그룹 공개 에이전트에 셸 계열만 기존 기다림과 합쳐 넣고, 비공개와 지운 에이전트는 두지 않는다")
+    void groupSandboxBackfillMergesIntoGroupAgentsOnly() throws IOException {
+        Agent ownerless = agents.save(Agent.of(
+            PROFILE + "-shared", "공용", PROFILE + "-shared", "http://listener.test/p/" + PROFILE + "-shared",
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, null));
+        Agent privateAgent = agents.save(Agent.of(
+            PROFILE + "-mine", "내 것", PROFILE + "-mine", "http://listener.test/p/" + PROFILE + "-mine",
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+        Agent deleted = agents.save(Agent.of(
+            PROFILE + "-gone", "지움", PROFILE + "-gone", "http://listener.test/p/" + PROFILE + "-gone",
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, owner.id()));
+        jdbc.update("UPDATE agent SET deleted_at = ? WHERE id = ?", Timestamp.from(Instant.parse("2026-12-01T00:00:00Z")),
+            deleted.id());
+        jdbc.update("UPDATE agent SET visibility = 'GROUP', pending_default_toolsets = 'web,file' WHERE id = ?", agent.id());
+        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL WHERE id <> ?", agent.id());
+        String sql = new ClassPathResource("db/migration/V20261201234861__group_agent_sandbox_toolsets.sql")
+            .getContentAsString(StandardCharsets.UTF_8)
+            .lines()
+            .filter(line -> !line.startsWith("--"))
+            .collect(Collectors.joining("\n"))
+            .replace(";", "");
+
+        jdbc.update(sql);
+
+        assertThat(waiting()).containsExactly("web", "file", "terminal", "code_execution");
+        assertThat(agents.findById(ownerless.id()).orElseThrow().pendingToolsets())
+            .containsExactly("terminal", "file", "code_execution");
+        assertThat(agents.findById(privateAgent.id()).orElseThrow().pendingToolsets()).isEmpty();
+        assertThat(agents.findById(deleted.id()).orElseThrow().pendingToolsets()).isEmpty();
+        jdbc.update("DELETE FROM agent WHERE id IN (?, ?, ?)", ownerless.id(), privateAgent.id(), deleted.id());
         jdbc.update("UPDATE agent SET pending_default_toolsets = NULL");
     }
 
