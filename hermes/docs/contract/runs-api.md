@@ -9,11 +9,11 @@
 | 메서드와 경로 | 쓰임 |
 | --- | --- |
 | `POST /v1/runs` | 실행 제출. `input`, `session_id`, `instructions` 를 받고 `run_id` 와 `status` 를 준다 |
-| `GET /v1/runs/{run_id}` | `status`, `session_id`, `model`, `output`, `usage` 를 준다. 언제까지 답하는지는 아래 「실행 조회가 답하는 기간」 을 본다 |
+| `GET /v1/runs/{run_id}` | `status`, `session_id`, `model`, `output`, `usage` 를 준다. 언제까지 답하는지는 아래 "실행 조회가 답하는 기간" 을 본다 |
 | `GET /v1/runs/{run_id}/events` | SSE. `tool.started`, `tool.completed`, `subagent.start`, `subagent.complete` 와 종료 사건 |
 | `POST /v1/runs/{run_id}/stop` | 실행 중단 |
-| `POST /v1/runs/{run_id}/resolve-unknown` | v0.22 부터. 재기동으로 잃은 실행(`unknown`)을 해제한다. 아래 「v0.23.2 의 session 대기열」 을 본다 |
-| `POST /v1/runs/{run_id}/steer` | 도는 실행에 지시를 더한다. 아래 「도는 실행에 지시를 더하는 `steer`」 를 본다. 설정이 켜져 있을 때 답이 도는 중 입력창 글을 보낸다 |
+| `POST /v1/runs/{run_id}/resolve-unknown` | v0.22 부터. 재기동으로 잃은 실행(`unknown`)을 해제한다. 아래 "v0.23.2 의 session 대기열" 을 본다 |
+| `POST /v1/runs/{run_id}/steer` | 도는 실행에 지시를 더한다. 아래 "도는 실행에 지시를 더하는 `steer`" 를 본다. 설정이 켜져 있을 때 답이 도는 중 입력창 글을 보낸다 |
 
 **실행을 시작한 뒤 바꿀 수 있는 것은 중단과 `steer` 둘이다.** Control Plane 은 중단을 쓰고, 설정(`assistant.chat.steer.enabled`)이 켜져 있으면 `steer` 도 쓴다.
 끝난 위임 결과는 같은 session 에 새 실행을 제출해 전한다([ADR-040](../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
@@ -40,7 +40,7 @@ v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousR
 | 슬롯 | agent 의 슬롯 하나에 받은 순서대로 줄바꿈으로 이어 붙인다 |
 | 모델에 들어가는 때 | 둘이다. 도구 한 묶음이 끝난 직후, 그리고 다음 API 호출 직전(가장 최근 `tool` 행 바로 뒤). 도구를 부르는 중이면 그 도구가 끝날 때까지 기다린다 |
 | 모양 | 별도 `role: user` 행, `display_kind: "steer"`, 본문은 `[OUT-OF-BAND USER MESSAGE …]` 표식이다. 시스템 프롬프트가 이 표식을 원래 요청과 같은 사용자 권한으로 따르라고 지시한다. session 에 저장된다 |
-| 넣지 못하고 끝났다 | 마지막 답을 쓰는 중에 받은 글처럼 슬롯에 남은 글은 종료 사건의 `pending_steer` 로 이어진 하나로 돌아온다. 조회에는 이 칸이 없다. 끝 사건을 얻지 못하면 「전달됐는지 확인 못 함」 으로 둔다 |
+| 넣지 못하고 끝났다 | 마지막 답을 쓰는 중에 받은 글처럼 슬롯에 남은 글은 종료 사건의 `pending_steer` 로 이어진 하나로 돌아온다. 조회에는 이 칸이 없다. 끝 사건을 얻지 못하면 "전달됐는지 확인 못 함" 으로 둔다 |
 | 중단 | 운영 확인(2026-11-17): steer 직후 중지한 실행의 `GET /v1/runs/{run_id}` 가 `status: cancelled` 와 함께 넣지 못한 그 글을 `pending_steer` 로 돌려줬다. 소스만 읽었을 때는 hard interrupt 가 슬롯을 비워 버린다고 봤다. 넣은 글은 알리지 않는다. 중지의 종료 사건(`run.cancelled`)에 실리는지는 확인하지 못했다. Control Plane 은 실행 조회로 읽는다 |
 | 위임 자식 | 부모의 `steer` 는 자식에게 가지 않는다. 자식이 도는 동안 받은 글은 자식이 끝난 뒤 부모에 들어간다. 자식에 넣는 경로는 Hermes 자체 화면 전용이다 |
 
@@ -49,7 +49,7 @@ v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousR
 200 이면 받음, 4xx, 5xx 면 거절, 응답이 없으면 받았는지 모르는 것으로 본다. 글은 넣기 전부터 Control Plane 의 대기 줄에 있고, 거절, `pending_steer`, 중단, 모름을 모두 대기 줄로 되돌린다. 중단한 결과에 `pending_steer` 가 있으면 그 글은 들어가지 않은 것으로 본다. 흐름은 [`docs/features/chat/chat/README.md`](../../../docs/features/chat/chat/README.md) 의 "도는 실행에 끼워 넣기", 결정은 [ADR-20261116 / run-steer](../../../docs/adr/ADR-20261116-run-steer.md) 가 갖는다.
 Control Plane 의 테스트 대역(`StubHermesRunsClient`)은 `steer` 결과와 `pending_steer` 를 낸다. E2E 의 가짜 Hermes(`test/e2e/fake-hermes`)도 steer 경로, `run.steered`, 완료·중지 종료 사건의 `pending_steer` 를 낸다. 실행 조회에는 이 칸이 없다. 중지 때도 슬롯에 남은 글을 종료 사건으로 돌려준다. 지금 대기열 검사가 흔들리지 않게 steer 검사 입력으로 연 실행만 받고 나머지는 409 `run_not_accepting_steer` 로 거절한다. 실제 Hermes 는 도는 실행이면 모두 받는다.
 
-표의 「중단」 은 전환 전 운영 기록이다. 현재 기준은 조회 대신 종료 사건을 읽으며, 중단 규칙의 후속 변경은 별도 작업이 맡는다(업그레이드 스펙의 범위 밖).
+표의 "중단" 은 전환 전 운영 기록이다. 현재 기준은 조회 대신 종료 사건을 읽으며, 중단 규칙의 후속 변경은 별도 작업이 맡는다(업그레이드 스펙의 범위 밖).
 
 ### 실행 조회가 답하는 기간
 
@@ -78,7 +78,7 @@ v0.23.2 의 `gateway/platforms/api_server_runs.py`, `api_server_authority_runs.p
 
 **Control Plane 은 이 차이를 `backend/src/main/java/com/bifos/assistant/hermes/infra/` 안에서 옮긴다.** `queued` 는 도는 것으로 읽고, `unknown` 은 해제한 뒤 조회 경로에는 모르는 run 으로, 도는 turn 에는 `REMOTE_RUN_LOST` 로 알린다. 해제한 실행은 처리 완료로 기억해 반복 조회하지 않는다.
 `cancelled` 는 끝 사건(`run.cancelled`, `run.interrupted`)과 그 프로세스가 중지를 보냈는지로 나누고, 근거가 없으면 `interrupted`(실패)로 적는다.
-조회에 없는 `error`, `pending_steer`, `runtime` 은 사건 스트림이 받은 끝 사건으로 채우고, 없으면 끝난 실행의 사건 보관분(끝나고 5분)을 한 번 다시 읽는다. 얻지 못하면 넘어간 steer 글을 모르는 것으로 보고 끼운 글을 「전달됐는지 확인 못 함」 으로 둔다.
+조회에 없는 `error`, `pending_steer`, `runtime` 은 사건 스트림이 받은 끝 사건으로 채우고, 없으면 끝난 실행의 사건 보관분(끝나고 5분)을 한 번 다시 읽는다. 얻지 못하면 넘어간 steer 글을 모르는 것으로 보고 끼운 글을 "전달됐는지 확인 못 함" 으로 둔다.
 그 run 을 다시 묻는 쪽이 없어도 대화가 막히지 않게, 새 실행을 보내기 전에 같은 profile 에서 최근 연결 실패·시간 초과로 끝난 실행을 해제한다.
 흐름과 결정은 [`docs/features/platform/hermes-upgrade/design.md`](../../../docs/features/platform/hermes-upgrade/design.md) 와 [ADR-061](../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 갖는다.
 
@@ -86,7 +86,7 @@ v0.23.2 의 `gateway/platforms/api_server_runs.py`, `api_server_authority_runs.p
 
 ### `/v1/runs` 에 사진을 싣는 법
 
-v0.21.5(`v2026.9.24`)의 소스를 읽어 확인했다. 운영 Hermes 에서 왕복으로 확인하는 방법은 아래 「운영에서 확인할 것」 에 있다.
+v0.21.5(`v2026.9.24`)의 소스를 읽어 확인했다. 운영 Hermes 에서 왕복으로 확인하는 방법은 아래 "운영에서 확인할 것" 에 있다.
 
 **`input` 의 마지막 항목의 `content` 를 목록으로 보내면 그대로 에이전트에 간다.**
 [`api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `_handle_runs` 가 `raw_input[-1].get("content")` 를 꺼내 `run_conversation` 에 넘긴다.
@@ -114,7 +114,7 @@ v0.21.5(`v2026.9.24`)의 소스를 읽어 확인했다. 운영 Hermes 에서 왕
 | fallback provider 로 넘어갔다 | 위 판정이 넘어간 모델 기준으로 다시 돈다 |
 | session 기록 | 이미지 파트는 `[screenshot]` 글로 저장된다(`session_persistence.py` 의 `_durable_content`). 다음 실행의 기록에 이미지가 다시 실리지 않는다 |
 | 같은 턴의 도구 루프 | 모델을 다시 부를 때마다 사용자가 올린 이미지가 다시 실린다. 요청에서 빼는 정책은 도구 결과 이미지에만 적용된다 |
-| 압축이 그 턴에 돈다 | 원본 파트가 기록에 남을 수 있다. 압축은 가장 최근 이미지 메시지 앞의 이미지를 「[Attached image — stripped after compression]」 으로 바꾼다 |
+| 압축이 그 턴에 돈다 | 원본 파트가 기록에 남을 수 있다. 압축은 가장 최근 이미지 메시지 앞의 이미지를 "[Attached image — stripped after compression]" 으로 바꾼다 |
 | API 오류 | upstream 기본 writer는 비밀값을 가린 요청을 `request_dump_*.json`으로 남긴다. 본문과 base64가 남을 수 있다. 끄는 공식 설정은 아직 없다([본문 없는 요청 진단](#본문-없는-요청-진단)) |
 | `pre_llm_call`, `post_llm_call` hook | `user_message` 로 목록을 그대로 받는다. 우리 plugin 은 두 hook 을 쓰지 않는다 |
 | 사용량 | 이미지 토큰을 따로 나누지 않는다. provider 가 준 입력 토큰에 섞인다 |
@@ -151,7 +151,7 @@ Control Plane의 `embedImages=false`인 흐름 실행은 지난 메시지 사진
 
 실행 공간(Docker)의 파일은 컨테이너 안에서 `head -c <50MB+1> < 경로 | base64` 로 읽는다(`tools/image_source.py`).
 아래는 과거 `vision_analyze` 호출에서 관측한 잘림 기록이며, 현재 일반 turn의 원본 조회 결과를 검증한 기록은 아니다.
-운영에서 3MB 를 넘는 사진이 가끔 「image file is truncated」 로 실패했다. Pillow 가 디코딩하다 바이트가 모자란 것이다.
+운영에서 3MB 를 넘는 사진이 가끔 "image file is truncated" 로 실패했다. Pillow 가 디코딩하다 바이트가 모자란 것이다.
 어디서 잘리는지는 확인하지 못했다. 파이프의 종료 코드가 마지막 명령의 것이라 읽기 오류가 가려진다.
 1.2MB에서 3MB 사이의 원본 여덟 장을 동시에 부른 호출이 모두 실패한 적도 있다.
 150KB에서 400KB 사이의 사본 아홉 장을 동시에 부른 호출도 여덟 장이 실패했고(끝의 1바이트에서 67바이트를 처리하지 못했다는 오류), 차례로 부른 호출도 실패한 적이 있다.
@@ -180,7 +180,7 @@ Control Plane 은 사용자가 대화에서 모델을 고르지 않았으면 두
 본문의 `model_options: {"reasoning": {"effort": "<값>"}}` 을 받는다. 옛 형식 `model_options.reasoning_effort` 도 받는다.
 받는 값은 `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` 다. 모르는 값은 오류 없이 버리고 기본값으로 돈다.
 모델이 받지 않는 값은 그 provider 의 값으로 맞춘다. 맞추는 규칙은 provider 와 모델마다 다르고 Hermes 가 갖는다.
-`model_options` 를 보내지 않으면 그 모델에 정해 둔 설정값을 쓴다. 이것이 「미지정」 이다.
+`model_options` 를 보내지 않으면 그 모델에 정해 둔 설정값을 쓴다. 이것이 "미지정" 이다.
 
 | 보낸 값 | 상류가 해석하는 것 |
 | --- | --- |
@@ -199,7 +199,7 @@ Control Plane 은 사용자가 대화에서 모델을 고르지 않았으면 두
 ### 조회 응답의 `model` 은 실제로 돈 모델이 아니다
 
 아래는 v0.21.0 과 v0.21.3 의 계약이다.
-v0.21.5 에서 추가한 실제 실행 `runtime` 과의 차이는 [「Runs 응답과 사건의 버전 차이」](upgrade.md#runs-응답과-사건의-버전-차이) 에 있다.
+v0.21.5 에서 추가한 실제 실행 `runtime` 과의 차이는 ["Runs 응답과 사건의 버전 차이"](upgrade.md#runs-응답과-사건의-버전-차이) 에 있다.
 
 **`GET /v1/runs/{run_id}` 의 `model` 은 우리가 보낸 값을 되돌려 줄 뿐이다.**
 Hermes 안에서 다른 모델로 넘어가도 이 값은 바뀌지 않는다.
@@ -216,7 +216,7 @@ fallback 으로 넘어간 뒤의 모델까지 그쪽에 들어 있다.
 둘 중 하나라도 없으면 세션 조회, 실행의 `runtime`, 대화가 고른 값 순서로 먼저 있는 것을 칸마다 따로 채운다.
 
 `POST /api/sessions/{id}/chat` 은 응답에 `runtime` 을 담아 요청한 것과 실제로 돈 것을
-한 응답에서 대조할 수 있다. v0.21.3 까지는 그 블록이 `/v1/runs` 에 없었다. v0.21.5 는 위 「v0.21.5 에서 달라진 두 가지」 처럼 실행 조회에도 싣는다.
+한 응답에서 대조할 수 있다. v0.21.3 까지는 그 블록이 `/v1/runs` 에 없었다. v0.21.5 는 위 "v0.21.5 에서 달라진 두 가지" 처럼 실행 조회에도 싣는다.
 
 `/v1/capabilities` 와 `/v1/models` 도 실제로 쓴 provider 모델을 주지 않는다.
 실제 모델을 알아야 하면 `/api/model/options` 가 그 profile 의 것을 답한다.
@@ -278,7 +278,7 @@ Hermes v0.23.5 에서는 Claude 구독 provider 플러그인이 남아 있으면
 `refresh=false`(기본)는 `inventory.build_model_options_payload` 가 `non_blocking_catalogs=True` 로 만들어, `models.cached_provider_model_ids` 가 provider 별 디스크 캐시만 읽는다.
 같은 자격 증명의 줄은 오래돼도 그대로 주고 뒤에서 데운다. 줄이 없거나 자격 증명 지문이 다르면 빈 목록을 돌려 호출자가 고정 목록을 낸다. Codex 는 `DEFAULT_CODEX_MODELS` 다.
 그래서 자격 증명이 바뀐 직후(토큰 갱신 등) 첫 요청 하나가 대체 목록을 받을 수 있다. 그 요청이 뒤에서 캐시를 다시 채우므로 다음 요청은 정상이다.
-`refresh=true` 는 「Refresh Models」 와 같다. 실제 조회를 기다리고 provider 별 디스크 캐시를 비워 다시 채우며, custom provider 와 가격도 다시 읽어 느리다(Codex 조회만 timeout 10초).
+`refresh=true` 는 "Refresh Models" 와 같다. 실제 조회를 기다리고 provider 별 디스크 캐시를 비워 다시 채우며, custom provider 와 가격도 다시 읽어 느리다(Codex 조회만 timeout 10초).
 Control Plane 은 목록 불일치로 다시 읽을 때만 `refresh=true` 를 싣고 읽기 timeout 을 30초로 둔다. 평소 읽기에는 싣지 않는다.
 
 **Codex 의 목록은 실제 조회가 실패하면 고정된 대체 목록으로 바뀐다.**
@@ -338,9 +338,9 @@ Responses 계열끼리 오갈 때 표시가 없는 옛 조각이 남아 있으�
 | --- | --- |
 | `message.delta` | `delta` 에 답의 조각 |
 | `message.interim` | `text`, `already_streamed`. 중간 안내이며 실행은 이어 간다 |
-| `tool.started` | `tool` 에 도구 이름, `preview` 에 주요 인자 하나의 값. 아래 「붙은 플러그인 서버의 도구 사건」 을 본다 |
+| `tool.started` | `tool` 에 도구 이름, `preview` 에 주요 인자 하나의 값. 아래 "붙은 플러그인 서버의 도구 사건" 을 본다 |
 | `tool.completed` | `tool`, `duration` 초, `error` 참거짓, `preview` 에 결과 |
-| `subagent.start`, `subagent.complete` | [「자식 토큰을 SSE 로 받을 수 있다」](delegation.md#자식-토큰을-sse-로-받을-수-있다) 의 식별자와 작업, 사용량 필드 |
+| `subagent.start`, `subagent.complete` | ["자식 토큰을 SSE 로 받을 수 있다"](delegation.md#자식-토큰을-sse-로-받을-수-있다) 의 식별자와 작업, 사용량 필드 |
 | `reasoning.available` | `text` 에 그때까지의 답 전체 |
 | `approval.request` | `command`, `pattern_key`, `pattern_keys`, `description`, `allow_permanent`, `allow_session`, `choices` |
 | `approval.responded` | `choice`, `resolved`, 요청을 지정하면 `request_id` |

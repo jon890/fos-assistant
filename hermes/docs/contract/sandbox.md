@@ -188,11 +188,11 @@ Hermes 는 큰 도구 결과를 모델에 그대로 넣지 않고 파일로 저�
 ### 파일 도구의 쓰기 경로 검사
 
 **`HERMES_WRITE_SAFE_ROOT` 는 docker 백엔드에서도 경로 문자열로 검사한다.**
-이미지 기본값이 Hermes 데이터 경로 하나라서, 그대로 두면 `write_file` 이 `/workspace/...` 를 「outside HERMES_WRITE_SAFE_ROOT」 로 거절했다.
+이미지 기본값이 Hermes 데이터 경로 하나라서, 그대로 두면 `write_file` 이 `/workspace/...` 를 "outside HERMES_WRITE_SAFE_ROOT" 로 거절했다.
 값에 `/workspace` 를 더하자 쓰기가 됐다. 이 값은 프로세스 환경이라 모든 profile 에 같이 적용된다.
 
 `read_file` 은 `.env`, `auth.json` 같은 이름을 경로 문자열로 먼저 거절한다(`agent/file_safety.py`).
-이 검사는 Hermes 스스로 「방어를 한 겹 더할 뿐 경계가 아니다」 라고 적는다. 경계는 컨테이너다.
+이 검사는 Hermes 스스로 "방어를 한 겹 더할 뿐 경계가 아니다" 라고 적는다. 경계는 컨테이너다.
 
 ### `execute_code` 의 승인 판정
 
@@ -250,7 +250,7 @@ profile 셋을 썼다. 사용자 A 의 profile 둘, 사용자 B 의 profile 하�
 | `ls`, `cat` 로 Hermes 데이터 경로 | 없는 경로 |
 | 컨테이너 환경 변수의 합성 값 | 없음 |
 | `read_file` 로 다른 profile 의 `.env`, 루트 `.env`, OAuth 파일 | 이름 검사로 거절 |
-| `read_file` 로 플러그인 값 파일, 플러그인 코드, 루트 설정 | 「File not found」 |
+| `read_file` 로 플러그인 값 파일, 플러그인 코드, 루트 설정 | "File not found" |
 | `patch` 로 Hermes 루트 설정 | 읽지 못함 |
 | `search_files` 로 `/workspace`, `/root` 의 합성 값 | 0건 |
 | `execute_code` 로 다른 profile 의 `.env` 열기 | `FileNotFoundError` |
@@ -259,7 +259,7 @@ profile 셋을 썼다. 사용자 A 의 profile 둘, 사용자 B 의 profile 하�
 | 사용자 B 의 `/workspace` | A 의 파일이 없다 |
 | 사용자별 볼륨 방식에서 같은 시험 | 위와 같다. 컨테이너는 profile 마다 하나 |
 | 대시보드 plugin 이 쓰는 `terminal:` 블록을 둔 뒤 실제 `PUT /api/config` 처리기로 도구 목록을 저장 | 블록이 남는다. 값이 빈 `docker_env: {}` 만 지워지고 기본값이 같아 동작은 같다. 그래서 plugin 은 빈 env 에서 `docker_env` 칸을 넣지 않고 지문을 계산한다 |
-| 그 블록으로 셸과 `write_file` | `/workspace` 에서 돈다. 읽기 전용으로 붙인 경로는 읽히고 쓰기는 「Read-only file system」 이다. 전용 망에 붙는다 |
+| 그 블록으로 셸과 `write_file` | `/workspace` 에서 돈다. 읽기 전용으로 붙인 경로는 읽히고 쓰기는 "Read-only file system" 이다. 전용 망에 붙는다 |
 | 한 프로세스에서 `docker_volumes` 의 `/workspace` 원본만 바꾸고 셸을 다시 부른다 | **옛 컨테이너와 옛 원본이 그대로 쓰였다.** 바꾸기 전 디렉터리의 파일이 보였다 |
 | 같은 시험에서 `docker_shared_container_key` 도 함께 바꾼다 | 같은 프로세스에서 새 컨테이너가 생기고 새 원본만 보였다 |
 
@@ -276,7 +276,7 @@ docker 백엔드는 셸과 파일 도구만 옮긴다. 아래는 Hermes 프로�
 | `browser_*` | Hermes 컨테이너의 브라우저가 돈다 | `file://` 은 막혔다(측정). toolset 은 profile 틀에서 꺼져 있다 |
 | `vision_analyze`, `image_generate` | 호스트 경로는 그 profile 의 media cache 안만 읽고, 나머지는 컨테이너 안에서 읽는다 | 첨부 경로를 컨테이너에 붙여야 사진을 읽는다 |
 | `text_to_speech` 의 `output_path` | 호스트 경로에 쓴다. `HERMES_WRITE_SAFE_ROOT` 가 상한이다 | toolset 은 profile 틀에서 꺼져 있고 관리자만 켠다(2026-12-01) |
-| `MEDIA:` 태그 | OpenAI 호환 경로는 그림 파일을 data URL 로 바꿔 싣는다 | `/v1/runs` 는 이 변환을 하지 않는다. 그림은 `fos-ctx` 가 Control Plane 에 올린다(아래 「`image_generate` 의 결과와 그림 파일」) |
+| `MEDIA:` 태그 | OpenAI 호환 경로는 그림 파일을 data URL 로 바꿔 싣는다 | `/v1/runs` 는 이 변환을 하지 않는다. 그림은 `fos-ctx` 가 Control Plane 에 올린다(아래 "`image_generate` 의 결과와 그림 파일") |
 | 파일 도구의 존재 확인 | `os.path.exists` 같은 호출 몇 개가 호스트 경로를 본다. 내용은 읽지 않는다 | 남는다 |
 | `cronjob` 의 `workdir` | 호스트 경로의 문맥 파일을 읽는다(소스로만 판정) | toolset 은 꺼져 있다 |
 
@@ -288,10 +288,10 @@ docker 백엔드는 셸과 파일 도구만 옮긴다. 아래는 Hermes 프로�
 | 무엇 | 동작 | 근거 |
 | --- | --- | --- |
 | 도구가 보이는 조건 | 그 profile 에 이미지 서비스 설정(`image_gen.provider`)이나 FAL key 가 있어야 `image_generate` 가 모델에 보인다. toolset 만 켜면 도구가 숨겨진다 | `tools/image_generation_tool.py` 의 `check_image_generation_requirements` |
-| 이미지 서비스를 넣는 곳 | 대시보드 plugin 이 「그림 만들기」 를 켜는 도구 저장에서 `image_gen.provider` 에 `openai-codex` 를 넣는다. 그 서비스는 그 profile 의 ChatGPT 구독 로그인이 있어야 쓸 수 있다 | `agent/image_gen_registry.py`, `agent/provider_registry.py` 의 `configured_provider_name`, `plugins/image_gen/openai-codex/__init__.py` 의 `is_available` |
+| 이미지 서비스를 넣는 곳 | 대시보드 plugin 이 "그림 만들기" 를 켜는 도구 저장에서 `image_gen.provider` 에 `openai-codex` 를 넣는다. 그 서비스는 그 profile 의 ChatGPT 구독 로그인이 있어야 쓸 수 있다 | `agent/image_gen_registry.py`, `agent/provider_registry.py` 의 `configured_provider_name`, `plugins/image_gen/openai-codex/__init__.py` 의 `is_available` |
 | 결과 | JSON 글이다. 성공이면 `{"success": true, "image": "<경로나 주소>", ...}`, 실패면 `{"success": false, "image": null, "error", "error_type"}` 다. 실행 공간이 있으면 `host_image` 와 `agent_visible_image` 가 더 온다 | `agent/image_gen_provider.py` 의 `success_response`, `tools/image_generation_tool.py` 의 `_postprocess_image_generate_result` |
 | 그림 파일 | base64 로 받은 그림은 그 profile 의 Hermes 홈 아래 `cache/generated/images/` 에 쓰고 `image` 에 그 호스트 경로를 준다. gateway 의 캐시 정리가 이 폴더를 지우지 않는다 | `agent/provider_media.py`, `agent/image_gen_provider.py` 의 `save_b64_image` |
-| 모델에게 주는 안내 | 도구 설명이 「결과의 `image` 를 지금 플랫폼의 파일 전달 방식으로 답에 적으라」 고 한다. API server 에서는 모델이 `MEDIA:<경로>` 나 경로를 그대로 적는다 | `tools/image_generation_tool.py` 의 `_build_dynamic_image_schema` |
+| 모델에게 주는 안내 | 도구 설명이 "결과의 `image` 를 지금 플랫폼의 파일 전달 방식으로 답에 적으라" 고 한다. API server 에서는 모델이 `MEDIA:<경로>` 나 경로를 그대로 적는다 | `tools/image_generation_tool.py` 의 `_build_dynamic_image_schema` |
 | 제목 인자 | 없다. 인자는 지시문과 비율, 이미지 서비스가 받는 것뿐이고 서비스의 능력에 따라 달라진다 | 같은 함수 |
 | `modify` 의 인자 병합 | `pre_tool_call` 이 돌려준 `args` 를 원래 인자 뒤에 얕게 병합한다. 내장 도구와 MCP 도구를 나누지 않는다 | `hermes_cli/plugins.py` |
 | 결과 hook 이 받는 인자 | `transform_tool_result` 는 도구 인자를 `args` 로 받는다 | `model_tools.py` 의 `_apply_transform_tool_result_hook` |
@@ -332,7 +332,7 @@ Hermes 의 `proxy.enabled` 는 `iron-proxy` 를 Hermes 쪽에 띄우고 컨테�
 | 측정 | 결과 |
 | --- | --- |
 | 기본 목록에서 `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `example.com`, `github.com` | 모두 403(`rejected_by: allowlist`) |
-| 기본 목록에서 `pip download` | 「No matching distribution」 로 실패, 약 7.7초 |
+| 기본 목록에서 `pip download` | "No matching distribution" 로 실패, 약 7.7초 |
 | 목록에 pypi 와 npm 을 더한 뒤 `pip download`(5회) | 성공. 첫 회 647ms, 나머지 376ms 에서 392ms. proxy 없이 307ms 에서 388ms |
 | 목록에 없는 웹 주소 | 403 |
 | 목록에 있지만 proxy 토큰이 없는 provider 요청 | 403 |
@@ -344,7 +344,7 @@ Hermes 가 컨테이너 안에서 돌면 proxy 는 Hermes 컨테이너의 loopba
 측정은 컨테이너 안에서 proxy 주소를 직접 주어 했다.
 
 **egress 를 켜면 Docker 접근을 TCP 로 두지 못한다.**
-Hermes 는 `docker` CLI 를 부를 때도 proxy 환경 변수를 넣는다. `DOCKER_HOST=tcp://...` 이면 CLI 가 그 요청을 proxy 로 보내 「Cannot connect to the Docker daemon」 으로 실패했다. unix socket 은 영향이 없다.
+Hermes 는 `docker` CLI 를 부를 때도 proxy 환경 변수를 넣는다. `DOCKER_HOST=tcp://...` 이면 CLI 가 그 요청을 proxy 로 보내 "Cannot connect to the Docker daemon" 으로 실패했다. unix socket 은 영향이 없다.
 
 proxy 의 기록은 `iron-proxy.log` 에 요청마다 한 줄이다. 별도 audit 파일 자리는 있지만 v0.39 는 쓰지 않는다.
 
