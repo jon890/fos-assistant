@@ -198,7 +198,8 @@ class AgentMemorySettingTest {
             .containsExactly("career");
 
         AgentMemorySettingView emptied = controller.replace(agent.code(), request());
-        assertThat(emptied.collections()).noneMatch(AgentMemoryCollectionView::granted);
+        assertThat(emptied.collections()).filteredOn(AgentMemoryCollectionView::granted)
+            .extracting(AgentMemoryCollectionView::key).containsExactly("knowledge");
         assertThat(grants.findByIdAgentId(agent.id())).isEmpty();
     }
 

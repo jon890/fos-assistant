@@ -101,6 +101,13 @@ export function ConnectorDetailsFold({
   );
 }
 
+/** 첫 링크의 이름이다. 직접 만든 서비스(`own`)는 사람들이 몰라 「서비스 열기」 로 부른다. */
+export function linkLabel(kind: ConnectorSummary["linkKind"]): string {
+  if (kind === "project") return "프로젝트 GitHub";
+  if (kind === "own") return "서비스 열기";
+  return "공식 사이트";
+}
+
 /** 공식 서비스나 프로젝트와 플러그인 설명서를 서로 다른 이름으로 연다. */
 export function ConnectorLinks({
   connector,
@@ -121,9 +128,7 @@ export function ConnectorLinks({
       <ConnectorLink
         link={connector?.link}
         title={title}
-        label={
-          connector?.linkKind === "project" ? "프로젝트 GitHub" : "공식 사이트"
-        }
+        label={linkLabel(connector?.linkKind)}
       />
       <ConnectorLink
         link={connector?.readmeUrl}

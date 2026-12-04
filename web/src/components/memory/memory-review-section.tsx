@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import type { MemoryDocument } from "@/lib/memory-document";
 import type { Memory } from "./memory-list";
 import { MemoryProposal } from "./memory-proposal";
 
@@ -6,11 +7,13 @@ import { MemoryProposal } from "./memory-proposal";
 export function MemoryReviewSection({
   proposals,
   openId,
+  documents,
   readAt,
   onToggle,
   onChanged,
 }: {
   proposals: Memory[];
+  documents: MemoryDocument[];
   openId: number | null;
   readAt: string;
   onToggle(id: number): void;
@@ -34,6 +37,11 @@ export function MemoryReviewSection({
           <MemoryProposal
             key={memory.id}
             memory={memory}
+            targetTitle={
+              documents.find(
+                (document) => document.id === memory.proposedDocumentTargetId,
+              )?.title
+            }
             open={openId === memory.id}
             readAt={readAt}
             onToggle={() => onToggle(memory.id)}

@@ -1,5 +1,6 @@
 package com.bifos.assistant.followup.infra;
 
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import jakarta.persistence.LockModeType;
@@ -72,25 +73,73 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
 
 
     /**
-     * 그 사용자의 그 대화에서 {@code createdAfter} 뒤에 에이전트가 낸 줄을 최근 것부터 읽는다. 결과 블록의 제안(중복 열쇠가 있는 줄)과
-     * 실행이 제안한 줄(제안한 실행이 있는 줄)이다. 받아들이지 않은 채 만료한 줄({@code PROPOSED} 이고 만료 시각이 {@code now} 이전)은
-     * 뺀다. 거절한 줄과 끝난 줄은 넣는다. 다음 살펴보기의 입력이 읽는다.
+     * 그 사용자의 줄 가운데 그 에이전트의 살펴보기 실행(점검 종류 대화의 실행)이 낸 것만 고르는 조건이다. 살펴보기 제안은 기본 대화에 저장해 대화
+     * 번호로 가리지 못하므로 제안을 낸 실행으로 센다(docs/features/chat/history-removal/design.md 의 「살펴보기 제안의 자리(PR1)」).
      */
-    @Query("""
-            select f from FollowUp f
-             where f.userId = :userId and f.conversationId = :conversationId
-               and (f.dedupeKey is not null or f.proposedByExecutionId is not null)
+    String OF_CHECK_AGENT = """
+             from FollowUp f, AgentExecution e, Conversation c
+            where f.userId = :userId and e.id = f.proposedByExecutionId and e.agentId = :agentId
+              and c.id = e.conversationId
+              and c.purpose in :checkPurposes
+            """;
+
+
+    /** 그 사용자와 에이전트의 살펴보기가 {@code createdAfter} 뒤에 낸 그 상태의 줄 수. 살펴보기 제안의 상한을 센다. */
+    @Query("select count(f)" + OF_CHECK_AGENT + " and f.status = :status and f.createdAt >= :createdAfter")
+    long countOfCheckAgent(
+        @Param("userId") Long userId,
+        @Param("agentId") Long agentId,
+        @Param("status") FollowUpStatus status,
+        @Param("createdAfter") Instant createdAfter,
+        @Param("checkPurposes") Collection<ConversationPurpose> checkPurposes);
+
+
+    default long countOfCheckAgent(Long userId, Long agentId, FollowUpStatus status, Instant createdAfter) {
+        return countOfCheckAgent(userId, agentId, status, createdAfter, ConversationPurpose.CHECKS);
+    }
+
+
+    /** 그 사용자와 에이전트의 살펴보기가 낸 같은 제목의 줄이 {@code closedAfter} 뒤에 그 상태로 끝났는가. 살펴보기 제안의 거절 쿨다운이다. */
+    @Query("select case when count(f) > 0 then true else false end" + OF_CHECK_AGENT
+        + " and f.titleKey = :titleKey and f.status = :status and f.closedAt > :closedAfter")
+    boolean existsClosedOfCheckAgent(
+        @Param("userId") Long userId,
+        @Param("agentId") Long agentId,
+        @Param("titleKey") String titleKey,
+        @Param("status") FollowUpStatus status,
+        @Param("closedAfter") Instant closedAfter,
+        @Param("checkPurposes") Collection<ConversationPurpose> checkPurposes);
+
+
+    default boolean existsClosedOfCheckAgent(
+        Long userId, Long agentId, String titleKey, FollowUpStatus status, Instant closedAfter) {
+        return existsClosedOfCheckAgent(userId, agentId, titleKey, status, closedAfter, ConversationPurpose.CHECKS);
+    }
+
+
+    /**
+     * 그 사용자와 에이전트의 살펴보기가 {@code createdAfter} 뒤에 낸 줄을 최근 것부터 읽는다. 받아들이지 않은 채 만료한 줄({@code PROPOSED} 이고
+     * 만료 시각이 {@code now} 이전)은 뺀다. 거절한 줄과 끝난 줄은 넣는다. 다음 살펴보기의 입력이 읽는다.
+     */
+    @Query("select f" + OF_CHECK_AGENT + """
                and f.createdAt > :createdAfter
                and (f.status <> :proposed or f.expiresAt is null or f.expiresAt > :now)
              order by f.id desc
             """)
-    List<FollowUp> findRecentSuggestions(
+    List<FollowUp> findRecentOfCheckAgent(
         @Param("userId") Long userId,
-        @Param("conversationId") Long conversationId,
+        @Param("agentId") Long agentId,
         @Param("createdAfter") Instant createdAfter,
         @Param("now") Instant now,
         @Param("proposed") FollowUpStatus proposed,
+        @Param("checkPurposes") Collection<ConversationPurpose> checkPurposes,
         Pageable page);
+
+
+    default List<FollowUp> findRecentOfCheckAgent(
+        Long userId, Long agentId, Instant createdAfter, Instant now, FollowUpStatus proposed, Pageable page) {
+        return findRecentOfCheckAgent(userId, agentId, createdAfter, now, proposed, ConversationPurpose.CHECKS, page);
+    }
 
 
     /** 사용자 정리 때 그 사용자의 할 일을 모두 지운다(ADR-20261101 / user-purge). 지운 행 수를 돌려준다. */

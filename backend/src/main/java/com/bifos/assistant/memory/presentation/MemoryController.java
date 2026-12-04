@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.presentation;
 
+import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.application.port.OmittedMemories;
@@ -32,6 +33,7 @@ public class MemoryController {
     private final OmittedMemories omittedMemories;
     private final MemorySources sources;
     private final CurrentUserProvider currentUser;
+    private final KnowledgeDocuments knowledge;
 
 
     /**
@@ -49,7 +51,7 @@ public class MemoryController {
         List<Memory> readable = memories.readableBy(user);
         Map<Long, MemorySource> bySource = sources.of(user, readable);
         return readable.stream()
-            .map(memory -> MemoryView.from(memory, omitted.contains(memory.id()), bySource.get(memory.id())))
+            .map(memory -> MemoryView.from(memory, omitted.contains(memory.id()), bySource.get(memory.id()), knowledge.proposalOf(memory)))
             .toList();
     }
 

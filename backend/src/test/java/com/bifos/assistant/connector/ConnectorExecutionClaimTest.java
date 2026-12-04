@@ -224,7 +224,7 @@ class ConnectorExecutionClaimTest extends ConnectorExecutionClaimBase {
                     f.user().email());
             case "readOnly" ->
                 tx().executeWithoutResult(status -> {
-                    var conversation = Conversation.startedForCheck(f.user().id(), "검사", context.agentId(), NOW);
+                    var conversation = Conversation.startedForCheckRun(f.user().id(), "검사", context.agentId(), NOW);
                     em.persist(conversation);
                     em.flush();
                     var check = ProactiveCheck.started(

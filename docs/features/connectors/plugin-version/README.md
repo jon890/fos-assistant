@@ -14,9 +14,22 @@ covers: `docs/features/connectors/plugin-version/spec.md`
 
 | 자리 | 보이는 것 |
 | --- | --- |
-| "외부 서비스 연결" 목록의 카드 | "자세히" 를 펼치면 맨 위에 "버전 0.2.0". 도구도 링크도 없는 카드는 버전이 있으면 "자세히" 가 생긴다 |
+| "외부 서비스 연결" 목록의 카드 | 이름 옆에 늘 `v0.2.0`. 바뀐 점이 있으면 버전이 단추이고, 누르면 그 카드 안에 최근 3개 버전의 바뀐 점과 "전체 기록" 링크가 펼쳐진다. 다시 누르면 접힌다. 펼쳐도 상세 화면으로 가지 않고 그 줄의 카드만 길어진다 |
 | 플러그인 하나의 연결 화면 머리 | 펼치지 않아도 이름과 설명 아래에 "버전 0.2.0" |
 | 플러그인 하나의 연결 화면 "바뀐 점" 절 | 최근 3개 버전을 새것부터. 항목마다 `0.2.0 · 2026. 12. 2.` 꼴의 머리와 바뀐 점 목록. 글자는 서식 없이 그대로 보인다. 기록 주소가 있으면 절 아래 "전체 기록" 링크가 새 탭으로 열린다 |
+
+### 목록 카드
+
+사용자 결정(2026-12-03)으로 목록 카드에는 버전, 상태, 연결하기만 두고 확인과 관리는 카드를 눌러 들어간 연결 화면에서 한다.
+
+| 결정 | 지금 동작 |
+| --- | --- |
+| 버전 | 이름 옆에 늘 보인다(예: Gmail v0.1.3). 누르면 바뀐 점이 펼쳐진다. 바뀐 점이 없으면 누를 수 없는 글자다 |
+| 연결 확인 | 목록 카드에 단추가 없다. 카드를 누르면 연결 화면으로 가고 거기의 "연결 다시 확인" 으로 한다. 연결하지 않은 카드만 "연결하기" 단추가 있다 |
+| 붙인 에이전트 수 | 목록 카드에 보이지 않는다. 대부분 비서 하나만 써서 쓸모가 적다. 연결했는데 쓰는 에이전트가 없을 때의 안내 줄은 그대로다 |
+| 서비스 열기 | 사용자가 직접 만든 서비스(가계부, 금융 워크벤치처럼 사람들이 모르는 서비스)는 카드 아래 "서비스 열기" 단추가 그 서비스를 새 탭으로 연다. Gmail, 네이버처럼 잘 아는 서비스의 링크는 "자세히" 안에 "공식 사이트" 로 둔다 |
+
+직접 만든 서비스는 `assistant.json` 의 `link_kind: "own"` 으로 선언한다. 새 칸을 더하지 않고 이미 있던 링크 종류에 값 하나를 더한 것이다. 대시보드 plugin, Control Plane, 웹이 모르는 값을 `service` 로 읽으므로 옛 쪽이 섞여도 링크가 "자세히" 안에 보일 뿐 깨지지 않는다. 칸의 뜻은 [플러그인 만들기](../../../../connectors/README.md) 의 `link_kind` 줄이 갖는다. `own` 플러그인의 `link` 는 공개해도 되는 서비스 주소여야 하고, 프로젝트 GitHub 는 `readme_url` 로 둔다.
 
 그리지 않는 경우는 이렇다.
 
@@ -34,8 +47,12 @@ covers: `docs/features/connectors/plugin-version/spec.md`
 | 플러그인 폴더 | 정의 파일의 `version`, `CHANGELOG.md`, `assistant.json` 의 `changelog_url`. 꼴은 [플러그인 만들기](../../../../connectors/README.md) 의 "버전과 바뀐 점" 이 갖는다 |
 | 대시보드 plugin | `connector_release.py` 가 운영에 설치된 파일을 읽어 카탈로그의 `version`, `changes`, `changelog_url` 로 낸다. 값이 있을 때만 넣는다 |
 | Control Plane | `ConnectorReleases` 가 같은 규칙으로 다시 검사해 `/api/v1/connectors` 의 `version`, `changes`, `changelogUrl` 로 낸다. 저장하지 않는다 |
-| 웹 | `connection-release.ts` 가 타입과 개수만 확인해 옮기고, `connector-changes.tsx` 와 카드, 머리가 그린다 |
+| 웹 | `connection-release.ts` 가 타입과 개수만 확인해 옮기고, `connector-changes.tsx` 의 바뀐 점 목록을 연결 화면의 절과 목록 카드(`connector-catalog.tsx`)의 펼침이 함께 쓴다 |
 
 ### 버전 올림 검사
 
 저장소 플러그인은 PR 이 설치되는 파일을 바꾸면 버전을 올려야 한다. `scripts/checks/check-plugin-versions.ts` 가 PR CI 와 `check-local.ts --fast` 에서 base 와 비교하고, `hermes/tests/test_plugin_versions.py` 가 버전 꼴과 변경 기록, 기록 주소를 본다. 대상 파일과 예외는 [플러그인 만들기](../../../../connectors/README.md) 의 "버전과 바뀐 점" 이 갖는다.
+
+### 바깥 저장소 플러그인
+
+가계부(`fos-accountbook`)와 금융 워크벤치(`fos-graphrag`)는 그 저장소의 `plugin/` 이 버전과 `CHANGELOG.md`, `link_kind` 를 갖는다. 정의 파일에 `version` 이 없으면 카드에 버전이 보이지 않는다. 2026-12-03 금융 워크벤치에 버전이 없던 까닭이 이것이다.
