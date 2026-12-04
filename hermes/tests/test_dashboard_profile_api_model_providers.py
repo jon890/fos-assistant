@@ -110,6 +110,9 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
         self.assertEqual(kind("Provider said: HTTP 529: Native API error: Overloaded"), ("OVERLOAD", None))
         self.assertEqual(kind("Billing or credits exhausted: HTTP 402: Native API error: low"), ("BILLING", None))
         self.assertEqual(kind("I couldn't connect to the AI model service, so this message"), ("UNAVAILABLE", None))
+        # 로그인 격리 글에도 HTTP 401 이 있다. 토큰이 아직 profile 에 쓰이지 않은 것이라 다시 쓰기로 고치는 쪽이다
+        self.assertEqual(kind("Provider said: HTTP 401: ... (isolate_profile_logins) ..."), ("UNAVAILABLE", None))
+        self.assertEqual(kind("Provider said: HTTP 401: Claude Code is installed but has no usable login"), ("AUTH", None))
         self.assertIsNone(kind("Native request failed: error_max_turns"))
 
 

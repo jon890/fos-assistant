@@ -30,7 +30,7 @@
 
 ### 1. 선언 record 의 `pricing` 과 `failures`
 
-`ModelProviderDeclaration` 에 `Pricing pricing`(provider, stripSuffixes)과 `List<Failure> failures` 를 더한다. `Failure` 는 `kind`(새 enum `ProviderFailureKind`: `QUOTA`, `AUTH`, `BILLING`, `OVERLOAD`, `UNAVAILABLE`, `hermes.application.dto.type` 아래), `Pattern pattern`, `notice` 다. 지금 생성자 둘은 남기고 새 칸을 비운 값으로 채운다. `HttpHermesModelProviderClient` 가 두 칸을 읽는다. 모르는 kind 나 읽히지 않는 패턴의 항목은 그 항목만 빼고 경고를 남긴다. phase 03 이 쓰는 분류 메서드 `Optional<FailureMatch> classify(String text)` 도 여기 둔다(첫 번째로 맞는 항목, `resetAt` group 이 있으면 그 글).
+`ModelProviderDeclaration` 에 `Pricing pricing`(provider, stripSuffixes)과 `List<Failure> failures` 를 더한다. `Failure` 는 `kind`(record 안의 enum `FailureKind`: `QUOTA`, `AUTH`, `BILLING`, `OVERLOAD`, `UNAVAILABLE`), `pattern`(정규식 글, 생성자가 컴파일해 확인한다. 값으로 비교되게 글로 든다), `notice` 다. 지금 생성자 둘은 남기고 새 칸을 비운 값으로 채운다. `HttpHermesModelProviderClient` 가 두 칸을 읽는다. 모르는 kind 나 읽히지 않는 패턴의 항목은 그 항목만 빼고 경고를 남긴다. phase 03 이 쓰는 분류 메서드 `Optional<FailureMatch> classify(String text)` 도 여기 둔다(첫 번째로 맞는 항목, `resetAt` group 이 있으면 그 글).
 
 ### 2. `ModelProviderDeclarations.byHermesProvider(String)`
 
@@ -38,23 +38,23 @@
 
 ### 3. `CostEstimator`
 
-`estimate(provider, model, usage, costMode)` 와 새 `CostMode modeOf(String provider, CostMode agentMode)` 가 개인 구독 provider 를 본다. 개인 구독이면 방식은 `SUBSCRIPTION`(실제 청구액 비움), 가격 찾기 provider 는 `pricing.provider`, 모델은 `stripSuffixes` 의 꼬리를 뗀 이름이다. `ExecutionCost` 에 그 실행의 비용 방식 칸을 더하고, `AgentExecution.recordUsage` 가 한 줄로 그 값을 실행 줄의 `costMode` 에 적는다. `AgentExecution` 은 파일 길이 기준(`scripts/checks/file-length-baseline.json`, 644줄)까지 두 줄만 남아 메서드를 더하지 않는다. `CostEstimator` 를 부르는 다른 곳(`SubagentUsageReconciler`)은 바뀐 칸을 그대로 넘긴다.
+`estimate(provider, model, usage, costMode)` 와 새 `CostMode modeOf(String provider, CostMode agentMode)` 가 개인 구독 provider 를 본다. 개인 구독이면 가격을 찾았든 못 찾았든 방식은 `SUBSCRIPTION`(실제 청구액 비움), 가격 찾기 provider 는 `pricing.provider`, 모델은 `stripSuffixes` 의 꼬리를 뗀 이름이다. `ExecutionCost` 에 그 실행의 비용 방식 칸을 더하고(지금 네 칸 생성자는 남겨 기존 호출을 그대로 둔다), `AgentExecution.recordUsage` 가 한 줄로 그 값을 실행 줄의 `costMode` 에 적는다. `AgentExecution` 은 파일 길이 기준(`scripts/checks/file-length-baseline.json`, 644줄)까지 두 줄만 남아 메서드를 더하지 않는다. `CostEstimator` 를 부르는 다른 곳(`SubagentUsageReconciler`)은 바뀐 칸을 그대로 넘긴다.
 
 ### 4. `providerLabel` 응답 칸
 
-`ExecutionView`, `ExecutionNode`, `BreakdownRow` 에 `providerLabel` 을 더한다. 선언의 provider 면 선언의 `providerLabel`, 아니면 null 이다. web 의 실행 줄, 카드, 트리 노드, 상세, 사용량 내역 표는 `providerLabel ?? providerLabel(provider)` 로 그린다. web 타입(`web/src/lib/` 의 실행, 사용량 타입)에 칸을 더한다.
+`ExecutionView`, `ExecutionNode` 에 `providerLabel` 을 더한다. 사용량 내역 모델 축의 `BreakdownRow` 는 칸을 더하지 않고 보조 설명(`detail`, 지금 provider id)에 선언의 이름을 넣는다. 선언의 provider 면 선언의 `providerLabel`, 아니면 null 이다. web 의 실행 줄, 카드, 트리 노드, 상세, 사용량 내역 표는 `providerLabel ?? providerLabel(provider)` 로 그린다. web 타입(`web/src/lib/` 의 실행, 사용량 타입)에 칸을 더한다.
 
 ### 5. 테스트
 
 - `CostEstimatorTest`(또는 같은 패키지의 기존 테스트): 비용 방식이 `API` 인 에이전트라도 개인 구독 provider 면 청구액이 비고 환산액과 가격 버전이 채워진다. `sonnet-x[1m]` 같은 꼬리가 붙은 모델도 `anthropic` 가격으로 찾는다.
 - `HttpHermesModelProviderClientTest`: `pricing` 과 `failures` 를 읽고, 모르는 kind 항목만 뺀다.
-- `ExecutionTreeServiceTest`: 개인 구독 실행 줄의 `providerLabel` 이 선언 값이고 공용 줄은 null 이다.
+- `UsageControllerTest`: 개인 구독 실행 줄의 `providerLabel` 이 선언 값이고 공용 줄은 null, `MEMBER` 역할에게는 null 이다. 모델 축 줄의 보조 설명이 선언 이름이다. 트리는 같은 조회를 부른다(트리 테스트는 공유 Spring 문맥이라 선언 대역을 넣지 않는다).
 - web: `provider-label.test.ts` 에서 `providerLabel` 칸이 있으면 그 글이고 없으면 지금 표다. 화면 다섯 곳은 그 도우미를 부른다.
 
 ## 검증
 
 ```bash
-cd backend && ./gradlew test --tests '*CostEstimator*' --tests '*HttpHermesModelProviderClient*' --tests '*ExecutionTree*'
+cd backend && ./gradlew test --tests '*CostEstimator*' --tests '*HttpHermesModelProviderClient*' --tests '*UsageControllerTest' --tests '*UsageBreakdown*' --tests '*SkillUsageQuery*' --tests '*ExecutionTree*'
 cd web && node --test test/unit/provider-label.test.ts
 ```
 
@@ -63,7 +63,6 @@ cd web && node --test test/unit/provider-label.test.ts
 | 파일 | 변경 |
 |---|---|
 | `backend/src/main/java/com/bifos/assistant/hermes/application/dto/ModelProviderDeclaration.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/hermes/application/dto/type/ProviderFailureKind.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesModelProviderClient.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/model/provider/application/ModelProviderDeclarations.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/usage/pricing/application/CostEstimator.java` | 수정 |
@@ -76,11 +75,16 @@ cd web && node --test test/unit/provider-label.test.ts
 | `backend/src/main/java/com/bifos/assistant/usage/pricing/domain/ExecutionCost.java` | 수정 |
 | `web/src/components/usage/execution-table.tsx` | 수정 |
 | `web/src/components/usage/execution-card.tsx` | 수정 |
-| `web/src/components/usage/breakdown-table.tsx` | 수정 |
 | `web/src/components/execution/execution-node.tsx` | 수정 |
 | `web/src/components/execution/execution-detail.tsx` | 수정 |
 | `web/src/lib/provider-label.ts` | 수정 (`providerLabel` 칸을 먼저 쓰는 도우미) |
 | `backend/src/test/java/com/bifos/assistant/usage/CostEstimatorTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/hermes/HttpHermesModelProviderClientTest.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/usage/ExecutionTreeServiceTest.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/usage/summary/presentation/UsageController.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/admin/usage/presentation/UsageBreakdownAdminController.java` | 수정 |
+| `web/src/components/usage/execution-list.tsx` | 수정 (타입) |
+| `web/src/components/execution/execution-tree.tsx` | 수정 (타입) |
+| `backend/src/test/java/com/bifos/assistant/usage/UsageControllerTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/usage/UsageBreakdownTest.java` | 수정 (생성자) |
+| `backend/src/test/java/com/bifos/assistant/skill/SkillUsageQueryTest.java` | 수정 (생성자) |
 | `web/test/unit/provider-label.test.ts` | 수정 |

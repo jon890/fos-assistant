@@ -28,6 +28,11 @@
 - 알림 갈 곳은 새 `NotificationTargetType` 둘이다. `AI_SUBSCRIPTION`(설정 "AI 구독"), `ADMIN_MODELS`(관리자 "모델"). 둘 다 목록 화면이라 `list()` 가 참이다.
 - 실행이 시작할 때 든 `revision` 은 반영기가 메모리에 든 "profile 에 반영됐다고 확인한 번호" 다. Control Plane 을 다시 띄우면 비어 있다가 첫 맞추기에서 채운다. 비어 있으면 거절로 보지 않는다(설계 단계 2, 3).
 - port 는 `chat.modelchoice.application.port` 에 둔다(설계 "책임과 경계" 의 port 표). `subscription` 이 구현한다. `ModelCategoryAvailability` 처럼 `ObjectProvider` 로 받는다.
+- 다시 쓰기의 답은 셋이다. 자격 없음(아무것도 하지 않음), 바뀜(`changed` 참), 안 바뀜이나 쓰지 못함(`installable` 거짓, 대시보드 거절, 풀지 못함). 쓰지 못함은 관리자에게 알린다. 다시 쓰기는 기존 `write()` 를 쓰지 않는다. `write()` 는 거절 답에서 지우기를 보내는데 실패 처리는 `DELETE` 를 보내지 않는다(설계 "실패 분류" 의 `AUTH`).
+- 반영 확인 번호는 (에이전트, 선언) 짝으로 든다.
+- 맡긴 실행의 실패는 대화 알림 줄을 남기지 않는다. 대화에는 부모 실행의 결과로 드러난다. 토큰 상태와 관리자 알림은 같다. 대화 줄까지 남길지는 이 PR 에서 정하지 않는다.
+- `PROVIDER_BLOCKED` 갈래도 같은 분류를 부른다. 다시 띄운 뒤 결과를 받는 복구 기록(`RecoveredRunRecorder`)은 분류하지 않는다. 그 실행의 대화 turn 이 이미 끝나 알림 줄을 남길 자리가 없다.
+- 재설정 시각을 서비스 시간대로 쓰는 것은 설계 "실패 분류" 의 "사용자 시간대" 와 다르다. 사용자마다의 시간대 칸이 없어서다. 설계의 그 줄을 같은 PR 에서 고친다.
 - 실패 처리 중 예외는 로그만 남기고 삼킨다. 실행 실패 기록과 원래 예외를 가리지 않는다. 로그에 토큰 값과 예외 메시지를 남기지 않는다.
 
 ## 작업 항목
@@ -51,9 +56,9 @@
 
 ### 4. `subscription/application/ProviderCredentialFailures.java` 신규(port 구현)
 
-- `ProviderCredentialReflector` 에 에이전트별로 반영 확인 번호를 드는 메모리 지도를 더한다. `putCredential` 이 거절이 아닌 답을 주면 그 번호를 적고, 지우기에 성공하면 뺀다. 같은 잠금 안이다. 그리고 잠금 안에서 그 에이전트 하나를 지금 항목으로 다시 쓰고 `changed` 를 돌려주는 메서드(자격이 없거나 항목이 쓸 수 없으면 비어 있음)를 둔다.
-- `authFailed`: 에이전트 잠금 안에서 에이전트와 주인 항목을 다시 읽는다. 자격이 없거나, 항목이 `ACTIVE` 가 아니거나, `revisionAtStart` 가 비었거나 항목 번호와 다르면 끝낸다. 같으면 다시 쓰고, `changed` 가 거짓일 때만 `ProviderCredentialStore.markRejected(ownerId, provider, revision)` 을 부른다. 이 메서드는 한 트랜잭션에서 사용자 행을 잠그고 다시 읽어 같은 번호의 `ACTIVE` 일 때만 `REJECTED` 와 `rejectedNoticeAt` 을 쓰고 `SUBSCRIPTION_TOKEN_REJECTED` 알림(갈 곳 `AI_SUBSCRIPTION`)을 함께 남긴다. `DELETE` 는 보내지 않는다.
-- `unavailable`: 잠금 안에서 자격을 다시 읽고 없으면 끝낸다. 다시 써서 `changed` 가 참이면 끝낸다. 거짓이면 주인 그룹의 `ADMIN` 마다 `notifyUnlessUnread(..., SUBSCRIPTION_UNAVAILABLE, 갈 곳 ADMIN_MODELS, 원인 = 선언 id 로 만든 고정 UUID)` 를 한 트랜잭션에서 남긴다.
+- `ProviderCredentialReflector` 에 에이전트별로 반영 확인 번호를 드는 메모리 지도를 더한다. `putCredential` 이 거절이 아닌 답을 주면 그 번호를 적고, 지우기에 성공하면 뺀다. 같은 잠금 안이다. 그리고 잠금 안에서 그 에이전트 하나를 지금 항목으로 다시 쓰는 메서드를 둔다. 답은 위 의도 메모의 셋이다.
+- `authFailed`: 에이전트 잠금 안에서 에이전트와 주인 항목을 다시 읽는다. 자격이 없거나, 항목이 `ACTIVE` 가 아니거나, `revisionAtStart` 가 비었거나 항목 번호와 다르면 끝낸다. 같으면 다시 쓰고, 안 바뀜(같은 번호의 값이 이미 있음)일 때만 `ProviderCredentialStore.markRejected(ownerId, provider, revision)` 을 부른다. 이 메서드는 한 트랜잭션에서 사용자 행을 잠그고 다시 읽어 같은 번호의 `ACTIVE` 일 때만 `REJECTED` 와 `rejectedNoticeAt` 을 쓰고 `SUBSCRIPTION_TOKEN_REJECTED` 알림(갈 곳 `AI_SUBSCRIPTION`)을 함께 남긴다. `DELETE` 는 보내지 않는다.
+- `unavailable`: 잠금 안에서 자격을 다시 읽고 없으면 끝낸다. 다시 써서 바뀜이면 끝낸다. 안 바뀜이나 쓰지 못함이면 주인 그룹의 `ADMIN` 마다 `notifyUnlessUnread(..., SUBSCRIPTION_UNAVAILABLE, 갈 곳 ADMIN_MODELS, 원인 = 선언 id 로 만든 고정 UUID)` 를 한 트랜잭션에서 남긴다.
 - 알림 글의 서비스 이름은 선언의 `providerLabel` 에서 온다. 코드에 서비스 이름을 쓰지 않는다.
 - 토큰을 넣거나 바꾸면 `ProviderCredential.saved` 가 알림 시각을 비우고 `ACTIVE` 로 돌아간다(지금 동작). 테스트로만 확인한다.
 
@@ -72,7 +77,9 @@
   - 같은 에이전트에 다른 실행이 `RUNNING` 인 동안의 인증 실패가 `DELETE` 를 보내지 않는다.
   - 새 토큰을 넣으면 `ACTIVE` 로 돌아온다.
   - `UNAVAILABLE` 에서 다시 쓰기가 `changed` 참이면 관리자 알림이 없고, 거짓이면 관리자마다 하나, 읽지 않은 채 있으면 늘지 않는다. 자격이 없으면 아무것도 보내지 않는다.
-- `ChatTurnRunner` 의 기존 테스트 자리(가짜 Hermes 실패 응답은 실측과 같이 `output` 에 글을 둔다, rule-64): 개인 구독 실행이 한도 글로 실패하면 실행 줄이 실패이고 대화에 한도 안내 알림 줄이 남으며 Hermes 요청이 한 번이다.
+- 같은 테스트: Control Plane 을 다시 띄워 번호가 빈 실행(`revisionAtStart == null`)의 인증 실패는 거절이 아니다. 반영기가 거절이 아닌 답에서만 번호를 적고 지우기 성공 때 뺀다. 겹친 새 저장은 가짜 대시보드 클라이언트의 `putCredential` 안에서 새 토큰을 저장하는 훅으로 재현한다(rule-60, 시간에 기대지 않음). `installable` 거짓이면 관리자 알림이 간다.
+- `ModelExecutionStartTest`: 개인 구독 범주의 시작이 잠금 안에서 반영 확인 번호를 읽어 `StartedModelExecution` 에 넣고, 공용 범주는 null 이다.
+- `ChatTurnRunner` 의 기존 테스트 자리(가짜 Hermes 실패 응답은 실측과 같이 `output` 에 글을 둔다, rule-64): 개인 구독 실행이 한도(시각 있음, 없음), 인증, 쓸 수 없음, 결제, 과부하 글로 실패하면 실행 줄이 실패이고 대화에 그 안내 알림 줄이 남으며 Hermes 요청이 한 번이다. 관리자 알림은 쓸 수 없음에서만 생긴다.
 
 ## 검증
 
@@ -100,7 +107,9 @@ cd web && node --test test/unit/notification.test.ts
 | `backend/src/main/java/com/bifos/assistant/notification/domain/type/NotificationTargetType.java` | 수정 |
 | `web/src/lib/notification.ts` | 수정 |
 | `docs/features/proactive/attention/README.md` | 수정 |
-| `docs/features/admin/claude-subscription/design.md` | 수정 (알림 종류 이름) |
+| `docs/features/admin/claude-subscription/design.md` | 수정 (알림 종류 이름, 재설정 시각의 시간대) |
+| `backend/docs/data-schema.md` | 수정 (목록 화면 갈 곳에 두 값) |
+| `backend/src/test/java/com/bifos/assistant/chat/ModelExecutionStartTest.java` | 신규 또는 수정 |
 | `backend/src/test/java/com/bifos/assistant/chat/modelchoice/application/PersonalRunFailuresTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/subscription/application/ProviderCredentialFailuresTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/chat/turn/application/ChatTurnRunnerPersonalFailureTest.java` | 신규 |

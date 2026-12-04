@@ -142,6 +142,7 @@ AUXILIARY_ROUTING = {
     "agent/anthropic_credentials.py": ("resolve_anthropic_token",),
     "agent/vision_message_prep.py": ("_prepare_messages_for_non_vision_model",),
     "tools/delegate_tool_config.py": ("_resolve_delegation_credentials",),
+    "tools/delegate_tool_routes.py": ("resolve_task_routes",),
 }
 # Anthropic 직접 호출을 명시 설정으로 보지 않는 env 이름 집합이다. 개인 구독 토큰의 env 이름이 여기 있어야 다른 로그인 찾기가 그 토큰을 고르지 않는다.
 IMPLICIT_ENV_VARS = ("hermes_cli/auth.py", "_IMPLICIT_ENV_VARS")

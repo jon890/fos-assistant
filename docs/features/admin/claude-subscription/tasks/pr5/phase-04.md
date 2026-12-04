@@ -15,7 +15,7 @@
 **근거 문서**: `docs/features/admin/claude-subscription/design.md` 의 "토큰 보관" 의 `expiryNoticeAt`, 검증 전략 REQ9 행, 스펙 REQ9
 
 - 토큰을 가진 사용자 목록은 `ProviderCredentialRepository.findUserIdsWithCredentials()` 다. 범주 켜짐은 `ProviderCredentialService` 가 `ModelSettingStore.read(groupId)` 의 `personal().get(id).enabled()` 로 본다.
-- 주기 설정은 `subscription/config/SubscriptionProperties` 다. 맞추기 주기가 `assistant.subscription.reconcile-cron` 을 쓰고 테스트에서 `-` 로 끈다. 같은 꼴로 `expiry-cron` 을 더한다.
+- 맞추기 주기는 `@Scheduled(cron = "${assistant.subscription.reconcile-cron}")` 로만 읽고 `SubscriptionProperties` 칸이 아니다. 테스트 설정은 `-` 로 끈다. 같은 꼴로 `expiry-cron` 을 더한다.
 - 시각은 주입한 `Clock` 으로 읽는다(rule-19).
 
 ## 의도 메모
@@ -36,14 +36,18 @@
 
 ### 3. 설정
 
-`SubscriptionProperties` 에 `expiryCron` 을 더하고 `application.yml` 에 하루 한 번 값을, 테스트 설정에 `-` 를 둔다.
+`application.yml` 에 `assistant.subscription.expiry-cron` 하루 한 번 값을, 테스트 설정에 `-` 를 둔다.
 
 ### 4. 기능 README 와 품질 묶음
 
 `docs/features/admin/claude-subscription/README.md` 에 "실패와 알림" 절(종류별 안내, 거절됨 표시와 알림 하나, 관리자 알림, 만료 미리 알림)과 실행 기록의 "Claude 구독" 표시와 구독 환산 줄을 더한다. `covers:` 에 새 핵심 파일을 더한다. 상태 줄은 운영 파일럿이 남아 "일부 구현" 그대로 둔다.
 `backend/src/main/resources/quality/bundles/claude-subscription.json` 에 공용 범주 실행이 개인 구독 실패 안내 없이 답하는 문항 하나를 더한다(평가 전용 사용자는 토큰이 없어 개인 구독 범주는 묶음으로 돌릴 수 없다, 설계 검증 전략 끝 단락).
 
-### 5. 테스트 `ProviderCredentialExpiryNoticeTest`
+### 5. 계획서 지우기
+
+이 PR 이 머지되기 전 마지막 커밋에서 `docs/features/admin/claude-subscription/tasks/pr5/` 를 지운다(AGENTS.md "tasks 는 구현 문서만 담는다"). verify 가 끝난 뒤 코디네이터 요청에 맞춘다.
+
+### 6. 테스트 `ProviderCredentialExpiryNoticeTest`
 
 고정 시계로 넣은 날을 335일 전으로 둔 항목에 알림 하나가 생기고, 다시 돌려도 늘지 않는다. 334일이면 없다. 범주가 꺼졌으면 없다. 거절됨 항목은 없다. 알림 글에 선언의 이름과 일수가 들어간다.
 
@@ -61,7 +65,6 @@ node scripts/dev/check-local.ts --fast
 |---|---|
 | `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialExpiryNotice.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialStore.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/subscription/config/SubscriptionProperties.java` | 수정 |
 | `backend/src/main/resources/application.yml` | 수정 |
 | `backend/src/test/resources/` 의 테스트 설정 | 수정 |
 | `backend/src/main/resources/quality/bundles/claude-subscription.json` | 수정 |
