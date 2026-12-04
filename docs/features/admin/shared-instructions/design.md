@@ -166,7 +166,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 
 ## 실패와 일관성
 
-- **동시 저장.** 쓰기는 한 트랜잭션에서 `GroupSettingStore.readForUpdate` 로 줄을 잠그고 `revision` 을 비교한 뒤 쓴다([rule-68](../../../code-rules/rule-68.md)). 줄이 없는 절에 첫 저장 둘이 함께 오면 잠글 줄이 없어 한쪽이 실패한다. MySQL 에서는 빈 자리 잠금 때문에 중복 key 보다 deadlock 이 먼저 나기 쉽다. 새 줄은 `GroupSettingStore.write` 가 바로 INSERT 하고, 쓰기 트랜잭션 바깥에서 `PessimisticLockingFailureException` 과, 줄이 없던 절에 넣다 난 `DataIntegrityViolationException` 만 409 로 바꾼다(선례 `FollowUpAgentRequests`). 줄이 있던 절의 무결성 오류는 다른 결함이라 그대로 올린다. 값을 조용히 잃지 않는다.
+- **동시 저장.** 쓰기는 한 트랜잭션에서 `GroupSettingStore.readForUpdate` 로 줄을 잠그고 `revision` 을 비교한 뒤 쓴다([rule-68](../../../code-rules/rule-68.md)). 줄이 없는 절에 첫 저장 둘이 함께 오면 잠글 줄이 없어 한쪽이 실패한다. MySQL 에서는 빈 자리 잠금 때문에 중복 key 보다 deadlock 이 먼저 나기 쉽다. 줄이 없다고 읽었으면 `GroupSettingStore.insert` 로 넣기만 한다. 줄을 다시 읽고 넣을지 고칠지 고르는 `write` 는 빈 자리를 잠그지 않는 H2 에서 그 사이 다른 첫 저장이 넣은 줄을 고쳐 덮는다. 쓰기 트랜잭션 바깥에서는 `PessimisticLockingFailureException` 과, 줄이 없던 절에 넣다 난 `DataIntegrityViolationException` 만 409 로 바꾼다(선례 `FollowUpAgentRequests`). 줄이 있던 절의 무결성 오류는 다른 결함이라 그대로 올린다. 값을 조용히 잃지 않는다.
 - **읽지 못한 줄.** 모르는 `version` 이나 깨진 JSON 이면 실행은 그 절만 기본값으로 조립하고 경고 로그를 남긴다. 관리자 API 는 그 그룹의 목록 읽기(미리보기 포함)와 그 절의 한 절 읽기와 쓰기를 500 `SHARED_INSTRUCTION_UNREADABLE` 로 올리고 쓰지 않는다. 다른 절의 한 절 읽기와 쓰기는 막지 않는다. 줄 하나만 깨져도 목록 전체가 오류이므로 화면(PR2)이 그 오류를 안내한다. 되돌린 배포의 옛 코드가 새 모양의 줄을 덮어 이력을 잃지 않게 하려는 것이다. 실행을 멈추지 않는 까닭은 설계 DECISION4 다.
 - **줄 크기.** 길이 상한이 없으므로(스펙 DECISION6) 이론상 한 절의 20 버전이 `MEDIUMTEXT`(16MB)를 넘을 수 있다. 그때는 DB 가 쓰기를 거절해 저장이 500 으로 실패하고 지금 글은 그대로다. 가족 규모에서는 일어나지 않을 크기라 따로 막지 않는다.
 - **실행 트리.** 실행마다 조립할 때 읽으므로 대화 실행 도중의 저장은 그 뒤에 시작하는 맡긴 실행에만 들어간다(스펙 DECISION18). 먼저 살펴보기가 지난 실행과 지문을 비교하는 `ProactiveCheckInput.memorySignal` 은 지침을 고친 뒤 한 번 "바뀜" 을 낸다. 지문이 지침과 기억을 함께 덮는 지금 뜻 그대로다.

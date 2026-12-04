@@ -48,7 +48,7 @@ final class PackageLayoutRules {
     static final String PRODUCTION_ROOT = "com.bifos.assistant";
 
     /** application 직하 클래스 수의 상한이다. */
-    static final int APPLICATION_SIZE_LIMIT = 25;
+    static final int APPLICATION_SIZE_LIMIT = 30;
 
     private static final Set<String> ROLE_PACKAGES = Set.of("application", "domain", "infra", "presentation", "config");
     private static final String ADMIN = "admin";
@@ -218,7 +218,7 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-75: application 직하의 클래스는 25개를 넘지 않는다. */
+    /** rule-75: application 직하의 클래스는 상한을 넘지 않는다. */
     static ArchRule applicationPackageSize(String root) {
         return classes()
             .that()

@@ -3,10 +3,12 @@ package com.bifos.assistant.user.infra;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.domain.GroupSettingId;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +18,22 @@ public interface GroupSettingRepository extends JpaRepository<GroupSetting, Grou
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from GroupSetting s where s.id = :id")
     Optional<GroupSetting> findForUpdate(@Param("id") GroupSettingId id);
+
+
+    /**
+     * 새 줄을 넣는다. 같은 줄이 이미 있으면 고치지 않고 중복 key 로 실패한다. {@code save} 는 줄을 다시 찾아 있으면 UPDATE 하므로, 잠그고
+     * 읽어 줄이 없다고 본 쓰기가 그 사이 다른 트랜잭션이 넣은 줄을 덮을 수 있다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(
+        value = "insert into group_setting (group_id, setting_key, setting_value, updated_at)"
+            + " values (:groupId, :settingKey, :settingValue, :updatedAt)",
+        nativeQuery = true)
+    int insert(
+        @Param("groupId") Long groupId,
+        @Param("settingKey") String settingKey,
+        @Param("settingValue") String settingValue,
+        @Param("updatedAt") Instant updatedAt);
 
 
     /** 한 그룹에서 설정 종류가 접두어로 시작하는 줄을 모두 읽는다. 공통 지침처럼 한 기능이 줄을 여럿 둘 때 쓴다. */
