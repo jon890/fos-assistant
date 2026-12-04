@@ -201,6 +201,66 @@ export function rehypeSourceSection() {
   };
 }
 
+/** 공백 글자뿐인 글 노드다. 블록 사이의 줄바꿈이 이렇다. */
+function isBlank(node: HastNode): boolean {
+  return node.type === "text" && (node.value ?? "").trim() === "";
+}
+
+/** 그림 하나뿐인 문단이다. 글 없이 `img` 만 있으면 그림으로 보고 말풍선 밖에 둔다. */
+function isImageParagraph(node: HastNode): boolean {
+  if (node.type !== "element" || node.tagName !== "p") return false;
+  const children = (node.children ?? []).filter((child) => !isBlank(child));
+  return (
+    children.length > 0 &&
+    children.every(
+      (child) => child.type === "element" && child.tagName === "img",
+    )
+  );
+}
+
+/** 말풍선 밖 대화 폭에 두는 맨 위 요소다. 표, 코드 블록(mermaid 포함), 그림 하나뿐인 문단이다. */
+function outsideBubble(node: HastNode): boolean {
+  if (node.type !== "element") return false;
+  return (
+    node.tagName === "table" || node.tagName === "pre" || isImageParagraph(node)
+  );
+}
+
+/**
+ * 답의 맨 위 자식 가운데 이어진 글 요소(문단, 제목, 목록, 인용, 가로줄, 출처 절)를 `div[data-answer-bubble]` 하나로 감싼다.
+ * 표, 코드 블록, 그림 하나뿐인 문단은 말풍선 밖에 그대로 둔다(warm-companion 설계 "말풍선으로 묶기").
+ * 흐림과 줄바꿈 뒤 맨 끝에 돈다. 흐림은 원문 위치로 구간을 찾으므로 감싸기 전에 끝나야 한다.
+ */
+export function rehypeAnswerBubbles(options: { className: string }) {
+  return (tree: HastNode) => {
+    const next: HastNode[] = [];
+    let bubble: HastNode | null = null;
+    for (const child of tree.children ?? []) {
+      if (isBlank(child)) {
+        if (bubble) bubble.children!.push(child);
+        else next.push(child);
+        continue;
+      }
+      if (outsideBubble(child)) {
+        bubble = null;
+        next.push(child);
+        continue;
+      }
+      if (!bubble) {
+        bubble = {
+          type: "element",
+          tagName: "div",
+          properties: { dataAnswerBubble: "", className: [options.className] },
+          children: [],
+        };
+        next.push(bubble);
+      }
+      bubble.children!.push(child);
+    }
+    tree.children = next;
+  };
+}
+
 /**
  * 코드 블록 원문이 닫는 줄 없이 끝났는가. 흐르는 답의 mermaid 블록을 그리기 전에 본다.
  * 여는 줄과 같은 글자로 같은 길이 이상인 줄이 마지막에 있으면 닫힌 것이다. 들여쓴 코드처럼 여는 줄이 없으면 닫힌 것으로 본다.
