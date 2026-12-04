@@ -49,6 +49,19 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     long countRunningDelegationsOutsideSubtasks(@Param("rootId") Long rootExecutionId);
 
 
+    /**
+     * 그 하위 작업 자신의 실행(부모가 하위 작업 밖) 가운데 마지막으로 성공한 것이다. 다시 실행의 기준이다. Hermes 가 바빠 실패한 시도는 맡은 에이전트가 보지
+     * 못했으므로 기준이 아니다. 없으면 null 이다.
+     */
+    @Query(value = """
+            select e.* from agent_execution e left join agent_execution p on p.id = e.parent_execution_id
+            where e.subtask_id = :subtaskId and e.status = 'SUCCEEDED'
+              and (p.id is null or p.subtask_id is null or p.subtask_id <> :subtaskId)
+            order by e.id desc limit 1
+            """, nativeQuery = true)
+    AgentExecution findLastSucceededOwn(@Param("subtaskId") Long subtaskId);
+
+
     /** 그 하위 작업 안에서 다시 맡겨 성공한 실행이다. 앞 결과를 넘길 때 늦게 끝난 것을 고른다. */
     @Query(value = """
             select e.* from agent_execution e join agent_execution p on p.id = e.parent_execution_id
