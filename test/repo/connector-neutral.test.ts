@@ -23,6 +23,8 @@ const ROOT = join(import.meta.dirname, "../..");
  * 주문 상한 제거 평가의 서비스 이름은 대화에서 해당 기능을 가리키는 문항 데이터다.
  */
 const EXCLUDED = new Set([
+  // 브라우저가 제출과 확인을 사람에게 넘기는 호스트 목록이다.
+  "backend/src/main/resources/browser/financial-domains.json",
   "backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java",
   "backend/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java",
   "backend/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",

@@ -24,8 +24,8 @@ PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 # Control Plane 의 `ModelChoice.REASONING_EFFORTS` 와 같은 값이다.
 EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
-# Control Plane 의 `ProviderFailureKind` 와 같은 값이다.
-FAILURE_KINDS = frozenset({"QUOTA", "AUTH", "BILLING", "OVERLOAD", "UNAVAILABLE"})
+# Control Plane 의 `ModelProviderDeclaration.FailureKind` 와 같은 값이다.
+FAILURE_KINDS = frozenset({"QUOTA", "AUTH", "BILLING", "OVERLOAD", "UNAVAILABLE", "CONNECT_FAILED"})
 
 
 def _text(value) -> bool:

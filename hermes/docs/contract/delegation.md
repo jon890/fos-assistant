@@ -57,7 +57,7 @@ API server 의 `_create_agent` 는 `disabled_toolsets` 를 따로 넘기지 않�
 
 #### 자식은 한 단계 더 자식을 만든다
 
-**ADR-016 이 적은 「leaf 한 단계만 된다」 는 이 버전에서 맞지 않는다.**
+**ADR-016 이 적은 "leaf 한 단계만 된다" 는 이 버전에서 맞지 않는다.**
 
 배포 설정과 같은 `max_spawn_depth: 1` 과 `orchestrator_enabled: true` 로 두고
 부모에게 `role=orchestrator` 로 자식을 만들게 한 뒤 그 자식이 다시 위임하도록 시켰다.
@@ -74,7 +74,7 @@ API server 의 `_create_agent` 는 `disabled_toolsets` 를 따로 넘기지 않�
 
 #### 자식 토큰을 SSE 로 받을 수 있다
 
-**ADR-016 이 「자식 토큰을 잃는다」 고 적은 근거가 이 버전에서는 바뀐다.**
+**ADR-016 이 "자식 토큰을 잃는다" 고 적은 근거가 이 버전에서는 바뀐다.**
 부모 Runs API 의 `usage` 에 자식이 더해지지 않는 것은 그대로다.
 다만 자식의 사용량이 사건으로 따로 나온다.
 
@@ -118,7 +118,7 @@ v0.21.0 과 v0.21.3 Runs API 의 `usage` 에는 cache 칸이 없지만 이 경�
 `background=false` 로 시켜도 동기 위임을 보장할 수 없다.
 
 실행의 자식 목록을 돌려주는 Runs 경로는 없다.
-자식 session 의 조회 형식과 사용량 보완 방법은 아래 「자식 session 으로 결과와 토큰을 보완한다」 를 따른다.
+자식 session 의 조회 형식과 사용량 보완 방법은 아래 "자식 session 으로 결과와 토큰을 보완한다" 를 따른다.
 
 그러므로 부모 SSE 를 끝까지 받아도 자식 사용량이 모두 기록된다고 보장할 수 없다.
 완료 사건을 받지 못한 자식의 결과와 토큰은 모르는 값으로 남긴다.
@@ -165,7 +165,7 @@ Control Plane 이 내장 위임의 결과로 자동 turn 을 여는 근거다([A
 | 한 완료 단위의 자식이 모두 끝난 뒤 그 단위의 hook 이 잇달아 불린다. 단위는 기본으로 `delegate_task` 호출 하나이고, `delegation.independent_completions` 를 켜면 `group` 마다다 | [`tools/delegate_tool_dispatch.py`](https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/tools/delegate_tool_dispatch.py) 의 `_execute_and_aggregate`, `_units_of` |
 | hook 은 부모 session 에 결과 줄(`async_delegation_complete`)을 남기기 전에 불린다. 결과 줄은 단위의 runner 가 돌아온 뒤 남는다 | 같은 파일과 [`gateway/wake.py`](https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/gateway/wake.py) 의 `persist_delegation_delivery` |
 | `child_status` 는 `completed`, `failed`, `error`, `timeout`, `interrupted` 가운데 하나다. `completed` 만 쓸 만한 답이 있다는 뜻이다 | [`tools/delegate_tool_child_run.py`](https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/tools/delegate_tool_child_run.py) |
-| 결과 줄은 다음 클라이언트 run 이 문맥으로 접어 넣는다. 압축으로 session 이 바뀌었으면 이어진 session 에 남긴다. 이름을 붙인 profile 은 이 줄을 남기지 않는다(위 「API 위임 결과는 delivery 기록으로 남는다」, 운영 확인) | `gateway/wake.py` 의 `persist_delegation_delivery` |
+| 결과 줄은 다음 클라이언트 run 이 문맥으로 접어 넣는다. 압축으로 session 이 바뀌었으면 이어진 session 에 남긴다. 이름을 붙인 profile 은 이 줄을 남기지 않는다(위 "API 위임 결과는 delivery 기록으로 남는다", 운영 확인) | `gateway/wake.py` 의 `persist_delegation_delivery` |
 | v0.23.2 는 `child_summary` 의 비밀값을 가린 뒤 넘긴다. 플러그인은 프로세스 밖으로 보내므로 Hermes 가 늘 가린다 | v0.23.2 [`tools/delegate_tool_results.py`](https://github.com/NousResearch/hermes-agent/blob/ae2a81ccc00e9b7c06301523e5bb09608397149c/tools/delegate_tool_results.py) 의 `redact_child_value` 호출 |
 | `subagent_stop` 은 제한 시간 worker 로 옮기지 않고 부모의 마무리 잠금 안에서 부르는 스레드가 돈다. 그래서 fos-ctx 가 보내는 동안 결과 줄이 남지 않는다 | `hermes_cli/plugins_dispatch.py` 의 `_HOOK_CALLER_THREAD_HOOKS`, `tools/delegate_tool_results.py` 의 `_finalize_child_results` |
 
@@ -254,7 +254,7 @@ plugin 은 Hermes 의 저장소 클래스를 쓰지 않고 SQLite 의 읽기 전
 
 **실행을 기다리는 도구는 이 시간 안에 끝나야 한다.**
 오래 걸리는 작업을 그 안에서 기다리면 제한 시간에 걸린다.
-아래 「기다리는 도구는 실제로 끊긴다」 를 본다.
+아래 "기다리는 도구는 실제로 끊긴다" 를 본다.
 
 #### 재귀를 막는 자리가 Hermes 에 없다
 
@@ -324,12 +324,12 @@ gateway 의 `/stop` 과 같은 함수이고, 부모 session 이 정확히 같은
 | --- | --- |
 | 자식의 Control Plane MCP 호출(`memory_read`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_status`, `agent_stop`, `follow_up_propose`, `memory_remember`) | origin 실행이나 그 루트 실행이 `CANCELLED` 면 거절한다([ADR-037](../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)). 다른 거절과 같은 도구 결과다 |
 | 자식의 Hermes 자체 도구(웹 검색, 터미널 등) | 막지 못한다 |
-| 자식 run 자체 | 멈추지 못한다. 동기 위임 자식만 부모 run 의 중지와 함께 멈춘다. background 자식을 멈추는 길은 위 「native 하위 에이전트를 멈추는 길」 에 있고 구현하지 않았다 |
+| 자식 run 자체 | 멈추지 못한다. 동기 위임 자식만 부모 run 의 중지와 함께 멈춘다. background 자식을 멈추는 길은 위 "native 하위 에이전트를 멈추는 길" 에 있고 구현하지 않았다 |
 
 #### 취소한 실행의 조회 응답
 
 v0.21.0 에서 실제 중지를 한 번 왕복시켜 확인했다.
-v0.21.5 의 중단, 미완료 응답 차이는 [「Runs 응답과 사건의 버전 차이」](upgrade.md#runs-응답과-사건의-버전-차이) 에 있다.
+v0.21.5 의 중단, 미완료 응답 차이는 ["Runs 응답과 사건의 버전 차이"](upgrade.md#runs-응답과-사건의-버전-차이) 에 있다.
 
 | 무엇 | 실측 |
 | --- | --- |

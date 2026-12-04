@@ -42,7 +42,7 @@
 
 `connector` 는 `orchestration` 위라 넘기기와 승인이 끝날 때 다시 실행(`SubtaskResume`)을 바로 부른다.
 
-**Control Plane 은 비서가 정한 순서만 지킨다.** 무엇을 몇 개로 나누고 누구에게 맡기고 무엇이 앞인지는 비서가 도구 인자로 정한다. Control Plane 은 그 목록을 저장해 차례와 앞 결과만 다룬다. 실패한 하위 작업을 다시 시도하거나, 순서를 바꾸거나, 에이전트를 고르지 않는다. 이 범위는 [ADR-017](../../../adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다(아래 "결정").
+**Control Plane 은 비서가 정한 순서만 지킨다.** 무엇을 몇 개로 나누고 누구에게 맡기고 무엇이 앞인지는 비서가 도구 인자로 정한다. Control Plane 은 그 목록을 저장해 차례와 앞 결과만 다룬다. 실패한 하위 작업을 다시 시도하거나, 순서를 바꾸거나, 에이전트를 고르지 않는다. 이 범위는 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md) 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다(아래 "결정").
 
 ## 인터페이스와 데이터
 
@@ -379,7 +379,7 @@ PR1-3 이 상한에 가까워 plan 이 도구 켜기와 문서를 뗐고, 구현
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | architecture | PR1-1 이 backend ADR 을 새로 쓰고 ADR-017 의 "workflow engine 이 되지 않는다" 를 부분 대체로 적는다. 스펙 DECISION10 이 비서를 다시 부르지 않고 저절로 시작하기를 골라 생긴 결정이다 | 이 설계의 "차례 정하기", 코드 |
+| Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | architecture | PR1-1 이 backend ADR 을 새로 쓰고 ADR-20261204 / agent-boundary(옛 ADR-017)의 "workflow engine 이 되지 않는다" 를 부분 대체로 적는다. 스펙 DECISION10 이 비서를 다시 부르지 않고 저절로 시작하기를 골라 생긴 결정이다 | 이 설계의 "차례 정하기", 코드 |
 | 맡긴 일의 결과는 일 하나가 모두 끝났을 때 결과 답 하나로 전한다 | architecture | PR1-3 이 [ADR-20261204 / work-result-answer](../../../../backend/docs/adr/ADR-20261204-work-result-answer.md) 를 쓰고 [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 과 ADR-075 를 부분 대체로 적었다. [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 의 부분 대체는 맡긴 답의 기다림을 바꾸는 PR1-5 가 적는다 | 이 설계의 "일 하나의 결과 답" |
 | 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | architecture | PR3 이 ADR 을 새로 쓴다. 판정 자리와 메모리 줄, 짧게 기다리는 도구를 고른 까닭과 같은 profile 호출이 뒤에 서는 위험을 남긴다. [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 사람 잠금은 그대로다 | 이 설계의 "브라우저 차례(PR3)" |
 | 하위 작업을 새 테이블 한 줄로 둔다 | architecture | 필요 없음. 테이블을 더하는 기준과 DECISION1 의 근거로 충분하고 [`data-schema.md`](../../../../backend/docs/data-schema.md) 가 칸을 갖는다 | `data-schema.md` |

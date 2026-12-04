@@ -7,10 +7,9 @@
  */
 import { call, expect, expectStatus, fail, history, seedConversation, step, type Context, type Response, type Scenario } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
-import { CONNECTOR_TOOL_PROBE, DEMO_CONNECTOR, type ConnectorToolCall } from "../fake-hermes.ts";
+import { DEMO_CONNECTOR, type ConnectorToolCall } from "../fake-hermes.ts";
 import { ConnectorSetup, useConnectorPolicy } from "../connector-support.ts";
 
-type Turn = { conversationId: string; assistantText: string };
 type ActionView = { actionId: string; status: string };
 type Message = {
   id: number;
@@ -64,10 +63,6 @@ async function failureOf(context: Context, conversationId: string): Promise<Atte
   return view.cards.find((card) => card.key === "failures")?.items.find((item) => item.conversationId === conversationId);
 }
 
-function requestNumber(answer: string): string | undefined {
-  return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/.exec(answer)?.[0];
-}
-
 function endsWithFailedDelivery(messages: Message[]): boolean {
   const last = messages.at(-1);
   return last?.role === "SYSTEM" && last.delivery?.status === "FAILED";
@@ -81,29 +76,24 @@ export const deliveryRetryScenario: Scenario = {
     const setup = new ConnectorSetup(context, context.tokens.dad);
     let failed = false;
     try {
-      step("연결을 비공개 에이전트에 붙이고 write_note 승인 줄을 만든다");
+      step("기본 대화에 이전 버전에서 남은 메모 쓰기 승인 요청을 준비한다");
       const agent = await setup.attachedAgent("다시 전달 시험 비서");
       const profile = agent.profile;
       const mine = (): ConnectorToolCall[] =>
         context.hermes.connectorToolCalls().filter((entry) => entry.profile === profile);
 
-      const turn = expectStatus(
-        await call(context, "/chat/messages", {
-          method: "POST",
-          token: context.tokens.dad,
-          // 새 대화는 기본 비서로만 열리므로 이 에이전트와의 지난 대화를 만들어 보낸다(스펙 assistant-hub REQ4).
-          body: {
-            conversationId: await seedConversation(context, context.tokens.dad, agent.code),
-            text: `${CONNECTOR_TOOL_PROBE}\n${PREFIX}write_note ${JSON.stringify({ text: NOTE_TEXT })}`,
-          },
-        }),
-        200,
-        "write_note 호출 대화",
-      ).json<Turn>();
-      const line = turn.assistantText.split("\n").find((candidate) => candidate.startsWith(`${PREFIX}write_note: `));
-      const actionId = line === undefined ? undefined : requestNumber(line);
-      expect(line?.includes("block ") === true && actionId !== undefined, `write_note 가 승인 요청 번호와 함께 막히지 않았다: ${turn.assistantText}`);
-      const conversationId = turn.conversationId;
+      // 살펴보기 대화는 읽기 전용이다. 다시 전달이 가능한 기본 대화에서 기존 승인 카드를 처리하는 흐름을 본다.
+      const conversationId = await seedConversation(context, context.tokens.dad, agent.code);
+      const turn = expectStatus(await call(context, "/chat/messages", {
+        method: "POST", token: context.tokens.dad, body: { conversationId, text: "메모 쓰기 요청" },
+      }), 200, "승인 요청의 원본 실행").json<{ executionId: number }>();
+      const { actionId } = expectStatus(await call(context, "/test-support/chat/legacy-connector-approval", {
+        method: "POST", token: context.tokens.dad,
+        body: {
+          executionId: turn.executionId, connectorId: DEMO_CONNECTOR.id, hermesTool: `${PREFIX}write_note`,
+          toolName: "write_note", argsJson: JSON.stringify({ text: NOTE_TEXT }),
+        },
+      }), 200, "기존 메모 쓰기 승인 카드 준비").json<{ actionId: string }>();
 
       step("Hermes 가 거절하는 동안 승인하면 결과 전달 묶음이 FAILED 로 남는다");
       context.hermes.busy();

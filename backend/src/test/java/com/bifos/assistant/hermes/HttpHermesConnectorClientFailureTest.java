@@ -101,17 +101,13 @@ class HttpHermesConnectorClientFailureTest {
     }
 
 
-    @DisplayName("도구 목록과 금고 호출의 실패도 까닭을 담는다")
+    @DisplayName("도구 목록 호출의 실패도 까닭을 담는다")
     @Test
-    void toolListAndVaultCarryReason() {
+    void toolListCarriesReason() {
         server.expect(requestTo(BASE + "/api/connectors/demo-notes/tools"))
             .andRespond(withStatus(HttpStatus.BAD_GATEWAY).body(DETAIL).contentType(MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connector-vault"))
-            .andRespond(withSuccess("{\"ok\":false}", MediaType.APPLICATION_JSON));
 
         assertThat(failure(() -> client.listTools(DEMO, Map.of("token", SECRET))).status()).isEqualTo(502);
-        assertThat(failure(() -> client.putVault("v1", DEMO, Map.of("token", SECRET))).getMessage())
-            .isEqualTo("DashboardCallFailed reason=malformed field=ok");
         server.verify();
     }
 

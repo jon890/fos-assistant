@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.modelchoice.application;
 
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures.UnavailableOutcome;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.runtime.application.dto.RunResult;
@@ -28,6 +29,9 @@ public class PersonalRunFailures {
 
     private static final DateTimeFormatter RESET_AT = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
     private static final String RESET_AT_SLOT = "{" + ModelProviderDeclaration.RESET_AT + "}";
+    /** 쓸 수 없음을 다룬 결과에 따라 선언의 안내 뒤에 붙인다. 서비스 이름이 없는 Control Plane 의 동작 결과라 선언에 두지 않는다. */
+    private static final String NOTIFIED_SUFFIX = " 관리자에게 알렸어요.";
+    private static final String REPAIRED_SUFFIX = " 설정을 다시 맞췄으니 한 번 더 보내 주세요.";
 
     private final ModelProviderDeclarations declarations;
     private final ObjectProvider<PersonalCredentialFailures> failures;
@@ -36,6 +40,7 @@ public class PersonalRunFailures {
 
     /**
      * 실패한 실행을 나눈다. 인증 실패와 쓸 수 없음은 토큰 상태와 알림을 다루는 port 를 부른다. port 의 실패는 로그만 남기고 안내는 그대로 준다.
+     * 쓸 수 없음의 안내는 port 가 실제로 관리자에게 알렸는지, 고쳐 썼는지에 따라 문장을 덧붙인다. 알리지 못했으면 알렸다고 쓰지 않는다.
      *
      * @return 대화에 남길 안내. 개인 구독 범주가 아니거나 맞는 패턴이 없으면 비어 있다
      */
@@ -49,22 +54,24 @@ public class PersonalRunFailures {
         if (match.isEmpty()) {
             return Optional.empty();
         }
-        act(match.get().kind(), agentId, category, started.appliedRevision());
-        return Optional.of(noticeOf(match.get()));
+        UnavailableOutcome outcome = act(match.get().kind(), agentId, category, started.appliedRevision());
+        return Optional.of(withoutNotifiedClaim(noticeOf(match.get())) + suffixOf(outcome));
     }
 
 
-    private void act(ModelProviderDeclaration.FailureKind kind, Long agentId, String category, String revision) {
+    private UnavailableOutcome act(ModelProviderDeclaration.FailureKind kind, Long agentId, String category, String revision) {
         PersonalCredentialFailures actions = failures.getIfAvailable();
         if (actions == null) {
-            return;
+            return UnavailableOutcome.NONE;
         }
         try {
             switch (kind) {
                 case AUTH -> actions.authFailed(agentId, category, revision);
-                case UNAVAILABLE -> actions.unavailable(agentId, category);
+                case UNAVAILABLE -> {
+                    return actions.unavailable(agentId, category);
+                }
                 default -> {
-                    // 한도, 결제, 과부하는 안내만 한다
+                    // 한도, 결제, 과부하, 원인을 가리지 못한 연결 실패는 안내만 한다
                 }
             }
         } catch (RuntimeException ex) {
@@ -72,6 +79,25 @@ public class PersonalRunFailures {
             log.warn("개인 구독 실패 뒤 처리를 하지 못했다 agent={} category={} kind={} error={}",
                 agentId, category, kind, ex.getClass().getSimpleName());
         }
+        return UnavailableOutcome.NONE;
+    }
+
+
+    /**
+     * 옛 선언은 쓸 수 없음 안내가 이미 알렸다는 문장으로 끝난다. Control Plane 이 Hermes 묶음보다 먼저 배포되면 그 문장이 두 번 붙거나 알리지
+     * 않았는데도 남으므로 떼고 결과로 다시 붙인다.
+     */
+    private static String withoutNotifiedClaim(String notice) {
+        return notice.endsWith(NOTIFIED_SUFFIX) ? notice.substring(0, notice.length() - NOTIFIED_SUFFIX.length()) : notice;
+    }
+
+
+    private static String suffixOf(UnavailableOutcome outcome) {
+        return switch (outcome) {
+            case NOTIFIED -> NOTIFIED_SUFFIX;
+            case REPAIRED -> REPAIRED_SUFFIX;
+            case NONE -> "";
+        };
     }
 
 

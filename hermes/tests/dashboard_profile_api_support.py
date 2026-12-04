@@ -37,7 +37,8 @@ OTHER_BASE = "http://other.test/base"
 # 보관 파일에 넣는 칸 값이다. 응답과 백업 어디에도 나오면 안 된다.
 DEMO_VALUE = "demo_ok_0123456789"
 OTHER_VALUE = "other_1234"
-VAULT = "/api/connector-vault"
+# 로컬 바인딩 설치에 Control Plane 이 넣는 값 받기 주소다. 테스트에서는 닿지 않는 주소다.
+VALUES_URL = "http://127.0.0.1:9/internal/connector-values"
 # 원격 MCP 시험 플러그인이다. MCP 정의의 서버가 `type: http` 이고 칸 값은 헤더로만 간다.
 REMOTE = "remote-notes"
 REMOTE_URL = "https://mcp.remote.test/mcp"
@@ -50,7 +51,7 @@ WIDE_TOOLSETS = {"code_execution", "delegation", "file", "memory", "terminal", "
 def remote_connector(root: pathlib.Path, url: str | None = REMOTE_URL) -> pathlib.Path:
     """원격 MCP 플러그인 디렉터리를 만든다. 서버 이름은 `remote` 이고 필수 칸 하나가 `Authorization` 헤더를 채운다.
 
-    `url` 이 None 이면 MCP 정의에 주소를 두지 않는다. 늘 승인을 받는 도구 `purge` 는 `tools.exclude` 로 빠진다.
+    `url` 이 None 이면 MCP 정의에 주소를 두지 않는다. 금융 도구 `purge` 는 `tools.exclude` 로 빠진다.
     """
     (root / ".claude-plugin").mkdir(parents=True)
     (root / ".claude-plugin/plugin.json").write_text(json.dumps({"name": REMOTE, "skills": "./skills"}),
@@ -60,7 +61,7 @@ def remote_connector(root: pathlib.Path, url: str | None = REMOTE_URL) -> pathli
         "fields": [{"key": "token", "env": "REMOTE_TOKEN", "label": "토큰", "secret": True, "required": True,
                     "pattern": "^remote_[0-9]{4}$"}],
         "verify": {"tool": "list_items"},
-        "tools": {"list_items": {"risk": "READ"}, "purge": {"risk": "DESTRUCTIVE"}},
+        "tools": {"list_items": {"risk": "READ"}, "purge": {"risk": "FINANCIAL"}},
     }), encoding="utf-8")
     server = {"type": "http", "headers": {"Authorization": "Bearer ${REMOTE_TOKEN}"}}
     if url is not None:
@@ -348,7 +349,7 @@ class ProfileApiRouteTest(unittest.TestCase):
     def binding_install(self, enabled=True, **overrides):
         body = {"profile": "alice", "plugin": DEMO, "enabled": enabled, "sandbox_owner": "user-1"}
         if enabled:
-            body["bind"] = {"vault": "c1"}
+            body["bind"] = {"vault": "c1", "values_url": VALUES_URL}
         body.update(overrides)
         return self.request("/api/connectors", "PUT", token="valid", full_response=True, body=body)
 
@@ -365,13 +366,27 @@ class ProfileApiRouteTest(unittest.TestCase):
     def alice_config(self):
         return yaml.safe_load((self.root / "alice/config.yaml").read_text(encoding="utf-8"))
 
-    def launcher_env(self, vault="c1"):
-        """바인딩 설치가 실행기 정의의 env 에 넣는 실행기 칸이다. 보관 파일 리비전은 지금 파일의 inode, 수정 시각, 크기의 해시다."""
-        stat = (self.hermes_root / "connector-vault" / ("%s.json" % vault)).stat()
-        revision = "%d:%d:%d" % (stat.st_ino, stat.st_mtime_ns, stat.st_size)
-        return {"FOS_ASSISTANT_CONNECTOR_VAULT_DIR": str(self.hermes_root / "connector-vault"),
-                "FOS_ASSISTANT_CONNECTOR_VAULT_KEY_FILE": os.environ.get("FOS_ASSISTANT_CONNECTOR_VAULT_KEY_FILE", ""),
-                "FOS_ASSISTANT_CONNECTOR_VAULT_REVISION": hashlib.sha256(revision.encode("ascii")).hexdigest()}
+    def launcher_env(self, vault="c1", plugin=DEMO):
+        """바인딩 설치가 중계 정의의 env 에 넣는 칸이다. 칸 env 와 통로 env 는 빈 값이고 값 받기 주소가 있다."""
+        manifest = self.plugin._connector_manifest(plugin)
+        blanks = {field["env"]: "" for field in manifest["fields"]} if manifest is not None else {}
+        if manifest is not None and manifest.get("oauth_env") is not None:
+            blanks[manifest["oauth_env"]] = ""
+        return {**blanks, "FOS_ASSISTANT_CONNECTOR_VALUES_URL": VALUES_URL}
+
+    def store_values(self, vault, connector, values):
+        """Control Plane 이 그 연결의 암호문 칸에 둔 값이라고 본다. 바인딩 설치와 `launched` 가 읽는다."""
+        if not hasattr(self, "connection_values"):
+            self.connection_values = {}
+        self.connection_values[vault] = (connector, dict(values))
+
+    def bind_values(self, plugin, vault):
+        """Control Plane 이 바인딩 설치에 넣는 값의 자리다. 로컬은 값 받기 주소, 원격은 저장한 값이다."""
+        manifest = self.plugin._connector_manifest(plugin) if plugin in self.plugin._connector_roots() else None
+        if manifest is not None and manifest["transport"] == "http":
+            stored = getattr(self, "connection_values", {}).get(vault)
+            return {"values": dict(stored[1]) if stored is not None and stored[0] == plugin else {}}
+        return {"values_url": VALUES_URL}
 
     def env_text(self, profile="alice"):
         """그 profile 의 `.env` 본문이다. 파일이 없으면 빈 문자열이다. 로컬 바인딩은 `.env` 를 만들지 않는다."""
@@ -379,12 +394,12 @@ class ProfileApiRouteTest(unittest.TestCase):
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
     def launched(self, server="demo", profile="alice", base=None):
-        """그 profile 의 보관 파일 정의가 띄울 서버의 command, argv, env 를 돌려준다.
+        """그 profile 의 중계 정의가 값을 받은 뒤 띄울 서버의 command, argv, env 를 돌려준다.
 
-        실행기는 PR2 부터 보관 파일 정의를 띄우지 않는다(`vault_definition`). 이 도우미는 설치가 쓴 정의와 보관 파일의 값이 맞는지 보려고
-        옛 실행기가 하던 일(보관 파일을 풀어 칸 env 를 채우고 실행기 env 를 빼기)을 대시보드 함수로 다시 한다.
+        실행기가 값 받기 경로에서 받을 값은 `store_values` 로 둔 그 연결의 값이다. 이 도우미는 설치가 쓴 정의의 칸 대응이 맞는지 보려고
+        실행기가 하는 일(받은 값으로 칸 env 를 채우고 실행기 env 를 빼기)을 다시 한다.
         Hermes 가 하듯 몇 기본 이름(`base`)에 정의의 `env` 를 얹는다. `(종료 코드, {"command", "argv", "env"})` 를 돌려준다.
-        보관 파일이 없거나 풀지 못하거나 다른 플러그인의 것이면 종료 코드가 78 이고 dict 는 비어 있다.
+        그 연결의 값이 없거나 다른 플러그인의 것이면 종료 코드가 78 이고 dict 는 비어 있다.
         """
         definition = yaml.safe_load((self.root / profile / "config.yaml").read_text(encoding="utf-8"))["mcp_servers"][server]
         self.assertEqual(definition["command"], sys.executable)
@@ -392,19 +407,14 @@ class ProfileApiRouteTest(unittest.TestCase):
         launch = self.plugin.connector_launch
         parts = launch._launcher_parts(definition)
         self.assertIsNotNone(parts)
-        try:
-            stored = self.plugin.connector_vault._read_vault(parts["vault"])
-        except Exception:
-            stored = None
-        if stored is None or stored["connector"] != parts["connector"]:
+        stored = getattr(self, "connection_values", {}).get(parts["vault"])
+        if stored is None or stored[0] != parts["connector"]:
             return 78, {}
         environ = {"PATH": "/usr/bin:/bin", "HOME": "/home/test", **(base or {}), **definition["env"]}
-        env = {name: value for name, value in environ.items() if not name.startswith("FOS_ASSISTANT_CONNECTOR_VAULT_")}
+        env = {name: value for name, value in environ.items() if not name.startswith("FOS_ASSISTANT_CONNECTOR_")}
         for key, env_name in parts["fields"].items():
-            value = stored["values"].get(key, "")
+            value = stored[1].get(key, "")
             env[env_name] = value if isinstance(value, str) else ""
-        if parts["oauth_env"]:
-            env[parts["oauth_env"]] = launch._oauth_token_url(parts["vault"], parts["connector"])
         command_dir = os.path.dirname(parts["command"])
         if command_dir:
             rest = [item for item in env.get("PATH", "").split(os.pathsep) if item and item != command_dir]
@@ -502,9 +512,8 @@ class ProfileApiRouteTest(unittest.TestCase):
         config["platform_toolsets"]["api_server"] = ["delegation", "fos-assistant", "terminal"]
         self.write_config("alice", config)
         (self.root / "alice/SOUL.md").write_text("사용자의 성격\n", encoding="utf-8")
-        self.assertEqual(self.vault("PUT", vault="c1", connector=DEMO, values={"token": DEMO_VALUE}).status_code, 200)
-        self.assertEqual(self.vault("PUT", vault="c2", connector=OTHER,
-                                    values={"token": OTHER_VALUE, "scope": "a"}).status_code, 200)
+        self.store_values("c1", DEMO, {"token": DEMO_VALUE})
+        self.store_values("c2", OTHER, {"token": OTHER_VALUE, "scope": "a"})
         return demo, other
 
     def agent_skill_fixture(self):
@@ -540,14 +549,10 @@ class ProfileApiRouteTest(unittest.TestCase):
         (self.root / profile / "config.yaml").write_text(
             yaml.safe_dump(config, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
-    def vault(self, method, path=VAULT, **body):
-        return self.request(path, method, token="valid", full_response=True, body=body,
-                            query_profiles=[body["profile"]] if "profile" in body else ())
-
     def bind(self, plugin=DEMO, vault="c1", profile="alice", enabled=True, owner=None, browser=None, cycle=None):
         body = {"profile": profile, "plugin": plugin, "enabled": enabled}
         if enabled:
-            body["bind"] = {"vault": vault}
+            body["bind"] = {"vault": vault, **self.bind_values(plugin, vault)}
             if cycle is not None:
                 body["bind"]["cycle"] = cycle
         if owner is not None:

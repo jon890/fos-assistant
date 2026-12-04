@@ -2,11 +2,11 @@
 
 - **status**: `accepted`
 - Date: 2026-10-08
-- [ADR-043](../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 `connector.json` 에 화면용 선택 칸 둘을 더한다.
+- 당시 [ADR-043](../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 `connector.json` 에 화면용 선택 칸을 더했다. 지금은 [ADR-20261026 / plugin-standard-format](../../hermes/docs/adr/ADR-20261026-plugin-standard-format.md) 에 따라 `assistant.json` 에 선언한다.
 
 ### 결정
 
-**`connector.json` 은 선택 칸 `icon` 과 `link` 를 갖는다. 아이콘은 plugin 디렉터리 안의 SVG 나 PNG 파일이고, 대시보드 plugin 이 그 내용을 카탈로그에 실어 보낸다. Control Plane 은 다시 검증해 data URL 로 화면에 넘기고, 화면은 그것을 `<img>` 로만 그린다.**
+**`assistant.json` 은 선택 칸 `icon` 과 `link` 를 갖는다. 아이콘은 plugin 디렉터리 안의 SVG 나 PNG 파일이고, 대시보드 plugin 이 그 내용을 카탈로그에 넣어 보낸다. Control Plane 은 다시 검증해 data URL 로 화면에 넘기고, 화면은 그것을 `<img>` 로만 그린다.**
 
 | 항목 | 정한 것 |
 | --- | --- |

@@ -4,6 +4,8 @@
 //
 //   node scripts/checks/quality.ts check  파일을 바꾸지 않고 검사한다. backend 와 web 을 모두 돌린 뒤 하나라도 실패하면 1 로 끝난다.
 //   node scripts/checks/quality.ts fix    사람이 판단하지 않아도 되는 것만 고친 뒤 check 를 돌린다. 새 위반을 기준 파일에 더하지 않는다.
+//   check 뒤에 --skip-backend 나 --skip-web 을 주면 그쪽 검사를 건너뛴다. check-local.ts --fast 가 바뀐 경로로 정해 넘긴다.
+//   ArchUnit 구조 규칙은 backend 의 test 가 돌리므로 check 에 들지 않는다. fix 만 archTest 로 기준을 줄인다.
 //
 // 규칙은 backend 는 ArchitectureRules.java 와 backend/config/checkstyle/ 이, web 은 web/eslint.config.mjs 가 갖는다.
 // 기준 파일을 다루는 방법은 backend/docs/code-architecture.md 와 docs/code-rules/rule-45.md 에 있다.
@@ -18,7 +20,7 @@ const WEB = join(ROOT, "web");
 
 function usage(): void {
   console.error("사용법: node scripts/checks/quality.ts <check|fix>");
-  console.error("  check  파일을 바꾸지 않고 검사한다");
+  console.error("  check  파일을 바꾸지 않고 검사한다. --skip-backend, --skip-web 으로 한쪽을 건너뛴다");
   console.error("  fix    자동으로 고칠 수 있는 것을 고친 뒤 check 를 돌린다");
 }
 
@@ -34,18 +36,21 @@ function run(command: string, args: string[], cwd = ROOT): number {
 
 // 단계의 종료 코드를 알린다.
 function describe(name: string, code: number): void {
-  console.log(code === 0 ? `${name}: 통과` : `${name}: 실패 (종료 코드 ${code})`);
+  console.log(code === SKIPPED ? `${name}: 건너뜀` : code === 0 ? `${name}: 통과` : `${name}: 실패 (종료 코드 ${code})`);
 }
 
-function runCheck(): number {
+// 건너뛴 단계의 종료 코드. 통과와 구분해 알린다.
+const SKIPPED = -1;
+
+function runCheck(skip: { backend: boolean; web: boolean } = { backend: false, web: false }): number {
   const fileLength = run("node", [join(ROOT, "scripts/checks/check-file-length.mjs")]);
   // --continue: 앞 검사가 실패해도 나머지를 돌려 한 번에 모든 위반을 본다.
-  const backend = run("./gradlew", ["qualityCheck", "--continue"], BACKEND);
+  const backend = skip.backend ? SKIPPED : run("./gradlew", ["qualityCheck", "--continue"], BACKEND);
   // 옛 보고서를 읽어 이미 고친 위반을 보이지 않도록 지우고 시작한다.
   rmSync(join(WEB, "build/eslint-report.json"), { force: true });
   // --output-file 을 주면 ESLint 는 표준 출력에 내지 않는다. 실패한 위반은 quality-report.mjs 가 같은 JSON 에서 뽑는다.
-  const lint = run("pnpm", ["lint", "--format", "json", "--output-file", "build/eslint-report.json"], WEB);
-  const format = run("pnpm", ["format:check"], WEB);
+  const lint = skip.web ? SKIPPED : run("pnpm", ["lint", "--format", "json", "--output-file", "build/eslint-report.json"], WEB);
+  const format = skip.web ? SKIPPED : run("pnpm", ["format:check"], WEB);
   const connectorFormat = run("node", [join(ROOT, "scripts/checks/format-connectors.mjs"), "check"]);
 
   console.log("");
@@ -59,7 +64,7 @@ function runCheck(): number {
   const report = run("node", [join(ROOT, "scripts/checks/quality-report.mjs")]);
   if (report !== 0) return report;
 
-  return [fileLength, backend, lint, format, connectorFormat].every(code => code === 0) ? 0 : 1;
+  return [fileLength, backend, lint, format, connectorFormat].every(code => code === 0 || code === SKIPPED) ? 0 : 1;
 }
 
 // fix: 앞 단계가 실패해도 다음 단계로 가고, 끝에 check 로 남은 위반을 본다.
@@ -89,7 +94,10 @@ function runFix(): number {
 }
 
 function main(args: string[]): number {
-  if (args.length !== 1 || (args[0] !== "check" && args[0] !== "fix")) {
+  const [mode, ...options] = args;
+  const known = ["--skip-backend", "--skip-web"];
+  if ((mode !== "check" && mode !== "fix") || (mode === "fix" && options.length > 0)
+    || options.some(option => !known.includes(option))) {
     usage();
     return 2;
   }
@@ -97,7 +105,9 @@ function main(args: string[]): number {
     console.error("web/node_modules 가 없다. 먼저 'cd web && pnpm install --frozen-lockfile' 을 실행한다.");
     return 1;
   }
-  return args[0] === "check" ? runCheck() : runFix();
+  return mode === "check"
+    ? runCheck({ backend: options.includes("--skip-backend"), web: options.includes("--skip-web") })
+    : runFix();
 }
 
 if (import.meta.main) process.exitCode = main(process.argv.slice(2));

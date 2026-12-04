@@ -11,6 +11,7 @@ const SOURCE = readFileSync(
   join(import.meta.dirname, "../../../backend/src/main/resources/browser/page-read.js"),
   "utf8",
 )
+  .replace("__FINANCIAL_DOMAINS__", readFileSync(new URL("../../../backend/src/main/resources/browser/financial-domains.json", import.meta.url), "utf8"))
   .replace("__MAX_TEXT__", "20000")
   .replace("__MAX_ELEMENTS__", "150")
   .replace("__MAX_HUMAN_EXTRA__", "30")
@@ -81,26 +82,50 @@ test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매
   );
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
-  expect(rows.filter((row) => row.label === "리뷰 등록")).toHaveLength(20);
+  expect(rows.filter((row) => row.label === "리뷰 등록")).toHaveLength(0);
   expect(rows.find((row) => row.label === "구매하기")).toMatchObject({ ref: "e192", reason: "payment" });
   // 양식을 제출하는 구매 단추도 결제 단추 몫으로 남는다
   expect(rows.find((row) => row.label === "바로 구매")).toMatchObject({ ref: "e193", human_only: true, reason: "payment" });
   expect(rows.find((row) => row.label === "비밀번호")).toBeUndefined();
 });
 
-test("양식을 제출하는 단추는 이름과 관계없이 사람만 할 요소다", async ({ page }) => {
+test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식 제출은 사람에게 넘긴다", async ({ page }) => {
+  const html = '<form><button>확인</button><span role="button">계속</span></form><div role="dialog"><button>예</button><button>확인하기</button><button>완료</button><button>다음</button><button>주문하기</button><button>결제하기</button><a href="#confirm" role="button">확인</a></div>';
+  for (const [host, protectedHost] of [["trade.tossinvest.com", true], ["tossinvest.com.example.test", false]] as const) {
+    const url = `https://${host}/`;
+    await page.route(url, (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+    await page.goto(url);
+    const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+    expect(rows.filter((row) => row.reason === "financial_submit").map((row) => row.label)).toEqual(
+      protectedHost ? ["확인", "계속", "예", "확인하기", "완료", "다음", "주문하기", "결제하기", "확인"] : [],
+    );
+    if (protectedHost) {
+      for (const kind of ["button", "link"]) {
+        const confirmation = rows.find((row) => row.label === "확인" && row.kind === kind)!;
+        for (const allowHuman of [false, true]) {
+          const submit = SOURCE.replace("__COMMAND__", JSON.stringify({
+            ref: confirmation.ref, op: "click", kind, label: "확인", allow_human: allowHuman,
+          }));
+          expect(await page.evaluate(submit)).toMatchObject({ ok: false });
+        }
+      }
+    }
+  }
+});
+
+test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다", async ({ page }) => {
   await page.setContent(`<form><input name="q"><button>확인</button><button type="button">다른 날짜</button></form>`);
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
-  expect(rows.find((row) => row.label === "확인")).toMatchObject({ human_only: true, reason: "publish" });
+  expect(rows.find((row) => row.label === "확인")?.human_only).toBeUndefined();
   expect(rows.find((row) => row.label === "다른 날짜")?.human_only).toBeUndefined();
 });
 
-test("계정·보안 설정을 바꾸는 단추는 사람만 할 요소다", async ({ page }) => {
-  await page.setContent(`<button type="button">계정 변경</button><button type="button">보안 설정 저장</button>`);
+test("탈퇴와 해지와 계정 설정은 조작할 수 있고 매수와 매도는 사람에게 넘긴다", async ({ page }) => {
+  await page.setContent(`<button>계정 변경</button><button>회원 탈퇴</button><button>구독 해지</button><button>매수</button><button>매도</button><button>Sell</button><button>Submit Order</button><button>Trade</button><button>주식 매매</button>`);
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
-  expect(rows.map((row) => row.reason)).toEqual(["account", "account"]);
+  expect(rows.filter((row) => row.human_only).map((row) => row.label)).toEqual(["매수", "매도", "Sell", "Submit Order", "Trade", "주식 매매"]);
 });
 
 test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다", async ({ page }) => {
