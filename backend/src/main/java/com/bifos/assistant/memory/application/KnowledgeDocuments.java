@@ -24,6 +24,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -68,14 +69,14 @@ public class KnowledgeDocuments {
     /** 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. */
     @Transactional
     public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request) {
-        return guarded(request.executionId(), () -> request.memoryId() == null ? create(user, request) : revise(user, request));
+        return guarded(request.executionId(), request.captureLimit(), () -> request.memoryId() == null ? create(user, request) : revise(user, request));
     }
 
 
     /** 문서를 보관하거나 보관 제안을 남긴다. */
     @Transactional
     public KnowledgeResult archive(CurrentUser user, KnowledgeArchiveRequest request) {
-        return guarded(request.executionId(), () -> {
+        return guarded(request.executionId(), MemoryCaptureService.PER_EXECUTION_MAX, () -> {
             Optional<Memory> found = ownDocument(user, request.memoryId());
             if (found.isEmpty()) {
                 return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
@@ -236,9 +237,18 @@ public class KnowledgeDocuments {
     }
 
 
-    /** 상한을 넘었으면 쓰지 않고, 주인 데이터 key 를 풀지 못한 거절은 결과로 바꾼다. 다른 오류는 그대로 올린다. */
-    private KnowledgeResult guarded(Long executionId, Supplier<KnowledgeResult> action) {
-        if (captures.countByExecutionId(executionId) >= MemoryCaptureService.PER_EXECUTION_MAX) {
+    /** 그 실행들이 그 사용자에게 남긴 지식 문서 제안의 수다. 처음 채우기가 끝난 뒤 알림 줄을 남길지 정한다. 실행이 없으면 0 이다. */
+    public long countProposals(Long userId, Collection<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return 0;
+        }
+        return captures.countByExecutionsAndCollection(userId, executionIds, MemoryCaptureKind.PROPOSED, COLLECTION);
+    }
+
+
+    /** 그 실행의 기록이 상한에 닿았으면 쓰지 않고, 주인 데이터 key 를 풀지 못한 거절은 결과로 바꾼다. 다른 오류는 그대로 올린다. */
+    private KnowledgeResult guarded(Long executionId, int captureLimit, Supplier<KnowledgeResult> action) {
+        if (captures.countByExecutionId(executionId) >= captureLimit) {
             return KnowledgeResult.of(Outcome.TOO_MANY);
         }
         try {

@@ -5,6 +5,7 @@
 자식 session 등록의 서명 기대값은 같은 문서의 「하위 에이전트 session 등록 계약」 확인 값이다.
 """
 
+import hashlib
 import http.server
 import json
 import logging
@@ -56,6 +57,10 @@ POLICY_VECTOR_SIG = "e23e297aec4837aeddd50e71dcde79969ad5544e6c93ea7b9ab7657f221
 # 도구 판정 질의의 서명 확인 값이다. 위 정책 확인 값의 key, 루트, session, 호출 id 와 도구 `terminal` 이다.
 # 서버 쪽 `backend/src/test/java/com/bifos/assistant/mcp/ToolGuardEndpointTest.java` 와 같은 값이어야 한다.
 TOOL_GUARD_VECTOR_SIG = "86882b9f368c2edc9d538289b80f0568599e145642f89b357d5e1d2fefe17273"
+# 셸 계열이 인자를 보내는 v2 서명의 확인 값이다. 위 값에 인자 글 `{"command":"ls"}` 를 더했다.
+# 서버 쪽 `backend/src/test/java/com/bifos/assistant/mcp/ShellWorkLogEndpointTest.java` 와 같은 값이어야 한다.
+TOOL_GUARD_V2_VECTOR_ARGS = '{"command":"ls"}'
+TOOL_GUARD_V2_VECTOR_SIG = "92b4451461e2823ad0a57ff6090ccc1d658a5ac2ec28296ba28ff5f68b4e0523"
 # 화면 넘기기 알림의 서명 확인 값이다. 위 정책 확인 값의 key, 등록 이름, 루트, session, 호출 id 와
 # 코드 `DEMO_LOGIN_REQUIRED`, `login`, 탭 `TAB1` 이다. 서버 쪽 `ConnectorHandoffRequestTest` 와 같은 값이어야 한다.
 HANDOFF_VECTOR_SIG = "b335ba30659f0bc2396026c66f20ee5643e6fd7989e3a0fa8c7c601498befee3"
@@ -1155,16 +1160,36 @@ class ToolGuardTest(GuardServerFixture):
                 request = self.requests[0]
                 self.assertEqual(request["path"], "/internal/hermes/tool-guard")
                 self.assertEqual(request["headers"]["Authorization"], "Bearer " + FAKE_MCP_CREDENTIAL)
-                self.assertEqual(request["body"], {
+                expected = {
                     "v": 1,
                     "root_session_id": VECTOR_ROOT,
                     "session_id": VECTOR_SESSION,
                     "tool_call_id": VECTOR_CALL,
                     "hermes_tool": tool,
                     "sig": self.plugin.sign_tool_guard(VECTOR_KEY, tool, VECTOR_ROOT, VECTOR_SESSION, VECTOR_CALL),
-                })
-                # 인자는 보내지 않는다. 판정은 session 과 도구 이름으로만 한다.
+                }
+                if tool in self.plugin.SHELL_TOOLS:
+                    # 셸 계열은 인자 글을 함께 보내 Control Plane 이 작업 기록의 원문으로 남긴다
+                    expected.update({"v": 2, "args": '{"command":"ls"}', "sig": self.plugin.sign_tool_guard_v2(
+                        VECTOR_KEY, tool, VECTOR_ROOT, VECTOR_SESSION, VECTOR_CALL, '{"command":"ls"}', None, None)})
+                self.assertEqual(request["body"], expected)
                 self.assertNotIn("args_json", request["body"])
+
+    def test_shell_args_over_limit_send_head_length_and_hash(self):
+        """64 KiB 를 넘는 셸 인자는 글자 중간을 자르지 않은 앞부분과 전체 바이트 수, 전체 SHA-256 을 보낸다."""
+        content = "가" * (self.plugin.SHELL_ARGS_MAX_BYTES // 3 + 10)
+        self.assertIsNone(self.call("write_file", args={"path": "a.md", "content": content}))
+        body = self.requests[0]["body"]
+        full = json.dumps({"content": content, "path": "a.md"}, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False).encode("utf-8")
+        self.assertEqual(body["v"], 2)
+        self.assertLessEqual(len(body["args"].encode("utf-8")), self.plugin.SHELL_ARGS_MAX_BYTES)
+        self.assertTrue(full.startswith(body["args"].encode("utf-8")))
+        self.assertEqual(body["args_bytes"], len(full))
+        self.assertEqual(body["args_sha256"], hashlib.sha256(full).hexdigest())
+        self.assertEqual(body["sig"], self.plugin.sign_tool_guard_v2(
+            VECTOR_KEY, "write_file", VECTOR_ROOT, VECTOR_SESSION, VECTOR_CALL, body["args"], len(full),
+            hashlib.sha256(full).hexdigest()))
 
     def test_allow_passes(self):
         """Control Plane 이 allow 로 답하면 보통 대화의 도구는 그대로 돈다."""
@@ -1250,8 +1275,9 @@ class ToolGuardTest(GuardServerFixture):
                 self.assertNotEqual(ids[0], ids[1])
                 for request, generated in zip(self.requests, ids):
                     self.assertRegex(generated, r"^code-exec:[0-9a-f]{32}$")
-                    self.assertEqual(request["body"]["sig"], self.plugin.sign_tool_guard(
-                        VECTOR_KEY, "read_file", VECTOR_ROOT, VECTOR_SESSION, generated))
+                    self.assertEqual(request["body"]["sig"], self.plugin.sign_tool_guard_v2(
+                        VECTOR_KEY, "read_file", VECTOR_ROOT, VECTOR_SESSION, generated, request["body"]["args"],
+                        None, None))
 
     def test_call_without_session_is_blocked(self):
         """안전 목록 밖 호출에 session 이 없으면 권한을 확인할 수 없어 막는다."""
@@ -1288,6 +1314,13 @@ class ToolGuardTest(GuardServerFixture):
             self.plugin.sign_tool_guard(POLICY_VECTOR_KEY, "terminal", POLICY_VECTOR_ROOT, POLICY_VECTOR_SESSION,
                                         POLICY_VECTOR_CALL),
             TOOL_GUARD_VECTOR_SIG)
+
+    def test_v2_signature_vector(self):
+        """v2 서명 확인 값이다. 서버 쪽 `ShellWorkLogEndpointTest` 의 값과 같아야 한다."""
+        self.assertEqual(
+            self.plugin.sign_tool_guard_v2(POLICY_VECTOR_KEY, "terminal", POLICY_VECTOR_ROOT, POLICY_VECTOR_SESSION,
+                                           POLICY_VECTOR_CALL, TOOL_GUARD_V2_VECTOR_ARGS, None, None),
+            TOOL_GUARD_V2_VECTOR_SIG)
 
 
 class ApprovalGuardTest(GuardServerFixture):

@@ -241,10 +241,12 @@ class ChatTurnLifecycle {
             // 검사하지 않은 답이 대화에 남지 않게 그때까지의 답 대신 멈춤 알림 줄만 남긴다.
             answer = "";
             String stopped = proactive.check().stoppedNotice();
-            ChatMessage notice = messages.save(
-                ChatMessage.fromSystem(pending.conversation().id(), stopped, clock.instant()));
-            pending.onEvent()
-                .accept(ChatEvent.system(pending.conversation().publicId(), notice.id(), notice.content()));
+            if (stopped != null) {
+                ChatMessage notice = messages.save(
+                    ChatMessage.fromSystem(pending.conversation().id(), stopped, clock.instant()));
+                pending.onEvent()
+                    .accept(ChatEvent.system(pending.conversation().publicId(), notice.id(), notice.content()));
+            }
         }
         ChatMessage message = answer.isBlank() ? null : messages.save(answerMessage(pending, answer, execution.id()));
         if (result != null

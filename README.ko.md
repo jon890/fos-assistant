@@ -237,6 +237,14 @@ flowchart LR
 Java, Node.js, pnpm, Bun, Python 의 버전은 저장소 root 의 [`.tool-versions`](.tool-versions) 가 정하고 CI 도 같은 파일을 읽는다.
 저장소 root 에서 `mise install`(또는 `asdf install`)로 그 버전을 맞춘다.
 
+macOS 의 Homebrew mise 가 2026.12.2 보다 낮으면 `mise install` 이 pnpm 서명 확인에서 실패한다.
+그 빌드의 HTTP 클라이언트는 Sigstore 신뢰 루트 서버가 요구하는 TLS 1.3 으로 접속하지 못한다.
+pnpm 버전을 내려도 같은 오류로 실패한다.
+12.21.0 과 12.25.1 모두 릴리스 워크플로 서명이 있고, 이미 받아 둔 바이너리만 동작한다.
+mise 2026.12.2 이상은 그 접속에 rustls 를 써서 서명 확인을 통과한다.
+Homebrew stable 이 그보다 낮으면 [mise 릴리스](https://github.com/jdx/mise/releases)의 바이너리를 쓴다.
+서명 확인은 끄지 않는다.
+
 | 도구 | 버전 |
 | --- | --- |
 | Java, Node.js, pnpm, Bun, Python | [`.tool-versions`](.tool-versions). Python 은 Hermes plugin 검사에 쓰고 메이저.마이너만 고정한다 |

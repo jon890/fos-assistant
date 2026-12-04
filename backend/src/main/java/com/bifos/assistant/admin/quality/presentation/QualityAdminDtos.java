@@ -42,4 +42,12 @@ public final class QualityAdminDtos {
      */
     public record StartEvalRequest(List<String> bundles, ModelTier tier, EvalModelPin model) {
     }
+
+    /**
+     * 시나리오를 시작하는 요청이다. 시나리오 id 하나만 받고 사용자, profile, 주소, 계정은 받지 않는다.
+     *
+     * @param scenario 정의 파일의 id
+     */
+    public record StartScenarioRequest(@NotBlank @Pattern(regexp = "[a-z0-9][a-z0-9-]{0,63}") String scenario) {
+    }
 }

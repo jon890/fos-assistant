@@ -71,6 +71,9 @@ VALUES (900000001, 900000001, 'DELIVERING', 1, '2020-01-01 00:00:00', '2020-01-0
 INSERT INTO subagent_usage_job (id, execution_id, child_session_id, profile_name, api_base_url, status, created_at, next_attempt_at, expires_at, attempts, backoff_attempts)
 VALUES (900000001, 900000001, 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', 'RECORDED', '2020-01-01 00:00:00', '2020-01-01 00:00:00', '2099-01-01 00:00:00', 1, 1);
 
+INSERT INTO knowledge_seed (user_id, state, attempts, proactive_check_id, updated_at)
+VALUES (900000001, 'DONE', 0, 900000001, '2020-01-01 00:00:00');
+
 INSERT INTO user_data_key (id, user_id, kek_id, wrapped_key, created_at)
 VALUES (900000001, 900000001, 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00');
 

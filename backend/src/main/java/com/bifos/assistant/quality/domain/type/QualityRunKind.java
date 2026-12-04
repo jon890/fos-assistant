@@ -5,5 +5,7 @@ public enum QualityRunKind {
     /** 배포 뒤 기능별 확인. */
     DEPLOY_CHECK,
     /** 묶음 문항을 평가 전용 사용자로 돌리는 평가. */
-    EVAL
+    EVAL,
+    /** 정의 파일의 대화와 카드 흐름을 평가 전용 사용자로 단계마다 확인하는 시나리오. */
+    SCENARIO
 }

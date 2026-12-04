@@ -9,6 +9,7 @@ import com.bifos.assistant.usage.tree.application.dto.ExecutionNode;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionTree;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -67,6 +68,7 @@ public class ExecutionTreeService {
     private final SubagentUsageJobRepository jobs;
     private final ExecutionContextSourceRepository contextSources;
     private final ConnectorToolNames connectorToolNames;
+    private final ModelProviderDeclarations declarations;
 
 
     /**
@@ -273,6 +275,7 @@ public class ExecutionTreeService {
             agent == null ? null : agent.name(),
             execution.status().name(),
             internal ? execution.provider() : null,
+            internal ? declarations.labelOf(execution.provider()) : null,
             internal ? execution.model() : null,
             internal ? execution.reasoningEffort() : null,
             !internal || execution.reasoningEffortSource() == null

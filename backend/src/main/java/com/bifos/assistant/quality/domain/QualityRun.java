@@ -1,8 +1,10 @@
 package com.bifos.assistant.quality.domain;
 
+import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
+import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -101,6 +103,10 @@ public class QualityRun extends CreatedAtEntity {
     @Column(name = "run_slot", length = 16)
     private String runSlot;
 
+    /** 실행 마감이다. 지나도 도는 줄은 끊긴 실행으로 보고 끝낸다. 옛 줄과 배포 뒤 확인은 null 이다. */
+    @Column(name = "deadline_at")
+    private Instant deadlineAt;
+
 
     /** 도는 확인 한 줄을 만든다. */
     public static QualityRun start(
@@ -128,6 +134,92 @@ public class QualityRun extends CreatedAtEntity {
         run.itemCount = Math.max(0, itemCount);
         run.resultJson = EvalResult.write(Objects.requireNonNull(initial, "initial"));
         return run;
+    }
+
+
+    /** 도는 시나리오 한 줄을 만든다. 단계 수가 문항 수다. */
+    public static QualityRun startScenario(
+        Long groupId, QualityRunTrigger trigger, Long requestedByUserId, ScenarioResult initial, Instant deadline, Instant now) {
+        QualityRun run = start(groupId, QualityRunKind.SCENARIO, trigger, requestedByUserId, now);
+        run.itemCount = initial.steps().size();
+        run.resultJson = ScenarioResult.write(initial);
+        run.limitUntil(deadline);
+        return run;
+    }
+
+
+    /** 실행 마감을 적는다. */
+    public void limitUntil(Instant deadline) {
+        deadlineAt = deadline == null ? null : deadline.truncatedTo(ChronoUnit.MICROS);
+    }
+
+
+    /** 마감이 있고 지났는가. */
+    public boolean pastDeadline(Instant now) {
+        return deadlineAt != null && !deadlineAt.isAfter(now);
+    }
+
+
+    /** 시나리오 결과다. 시나리오 줄이 아니면 예외다. */
+    public ScenarioResult scenarioResult() {
+        requireKind(QualityRunKind.SCENARIO);
+        return ScenarioResult.read(resultJson);
+    }
+
+
+    /** 시나리오 결과를 바꿔 적는다. 끝난 줄에는 적지 않는다. */
+    public void recordScenario(ScenarioResult result, int modelCalls) {
+        requireRunning();
+        replaceScenario(result);
+        modelCallCount += Math.max(0, modelCalls);
+    }
+
+
+    /** 끝난 시나리오의 결과를 고친다. 비우기 끝남, 격리, 보관 기간 뒤 링크 비우기만 쓴다. */
+    public void replaceScenario(ScenarioResult result) {
+        requireKind(QualityRunKind.SCENARIO);
+        resultJson = ScenarioResult.write(Objects.requireNonNull(result, "result"));
+    }
+
+
+    /** 평가나 시나리오가 만든 것을 모두 지웠는가. */
+    public boolean cleaned() {
+        return kind == QualityRunKind.SCENARIO ? scenarioResult().cleaned() : evalResult().cleaned();
+    }
+
+
+    /** 평가나 시나리오에 비우기 끝남을 적는다. */
+    public void markCleaned() {
+        if (kind == QualityRunKind.SCENARIO) {
+            replaceScenario(scenarioResult().markCleaned());
+        } else {
+            replaceEval(evalResult().markCleaned());
+        }
+    }
+
+
+    /** 평가나 시나리오에 슬롯을 놓은 시각을 적는다. 처음 적은 시각을 남긴다. */
+    public void markIsolated(Instant now) {
+        if (kind == QualityRunKind.SCENARIO) {
+            replaceScenario(scenarioResult().markIsolated(now));
+        } else {
+            replaceEval(evalResult().markIsolated(now));
+        }
+    }
+
+
+    /**
+     * 마감이 지난 도는 줄을 끝낸다. 시작한 문항이나 단계는 끊김으로 닫고 줄은 실패다. 실행기가 아직 살아 있어도 끝난 줄에는 더 적지 못한다.
+     *
+     * @param interrupted 끊긴 문항의 까닭 코드
+     */
+    public void expire(String interrupted, Instant now) {
+        if (kind == QualityRunKind.SCENARIO) {
+            recordScenario(scenarioResult().withSteps(step -> step.closedIfRunning(ScenarioStepStatus.INTERRUPTED, interrupted, now)), 0);
+        } else {
+            recordEval(evalResult().withItems(item -> item.status() == EvalItemStatus.RUNNING ? item.closedAs(interrupted) : item), 0);
+        }
+        finish(QualityRunStatus.FAILED, now);
     }
 
 

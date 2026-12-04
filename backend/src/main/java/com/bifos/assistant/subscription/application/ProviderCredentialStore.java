@@ -1,5 +1,9 @@
 package com.bifos.assistant.subscription.application;
 
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NotificationTarget;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
@@ -7,7 +11,11 @@ import com.bifos.assistant.subscription.domain.ProviderCredentials;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.subscription.infra.ProviderCredentialsCodec;
+import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderCredentialStore {
 
     private final ProviderCredentialRepository repository;
+    private final NotificationService notifications;
+    private final Clock clock;
 
 
     /** 잠그지 않고 읽는다. 사용자가 없으면 빈 목록이다. */
@@ -71,6 +81,61 @@ public class ProviderCredentialStore {
             repository.storeJson(userId, ProviderCredentialsCodec.encode(current.without(provider)));
         }
         return same;
+    }
+
+
+    /**
+     * 사용자 행을 잠그고 다시 읽어, 그 항목이 아직 같은 번호의 「입력됨」 일 때만 거절됨으로 바꾸고 주인에게 알림 하나를 남긴다. 둘은 한 트랜잭션이다.
+     * 그 사이 새 토큰을 넣었으면 쓰지 않는다(rule-68, Claude 구독 설계 「인증 실패를 거절로 보는 조건」 5).
+     *
+     * @return 거절됨으로 바꿨는가
+     */
+    @Transactional
+    public boolean markRejected(Long userId, String provider, String revision, String title, String body) {
+        return replaceIf(userId, provider, revision,
+            credential -> credential.state() == CredentialState.ACTIVE,
+            credential -> credential.rejected(clock.instant()),
+            NotificationKind.SUBSCRIPTION_TOKEN_REJECTED, title, body);
+    }
+
+
+    /**
+     * 사용자 행을 잠그고 다시 읽어, 그 항목이 아직 같은 번호의 「입력됨」 이고 미리 알림을 보내지 않았을 때만 보낸 시각을 적고 알림 하나를 남긴다.
+     *
+     * @return 알렸는가
+     */
+    @Transactional
+    public boolean markExpiryNoticed(Long userId, String provider, String revision, String title, String body) {
+        return replaceIf(userId, provider, revision,
+            credential -> credential.state() == CredentialState.ACTIVE && credential.expiryNoticeAt() == null,
+            credential -> credential.expiryNoticed(clock.instant()),
+            NotificationKind.SUBSCRIPTION_TOKEN_EXPIRING, title, body);
+    }
+
+
+    private boolean replaceIf(
+        Long userId,
+        String provider,
+        String revision,
+        Predicate<ProviderCredential> condition,
+        UnaryOperator<ProviderCredential> change,
+        NotificationKind kind,
+        String title,
+        String body) {
+        List<String> rows = repository.lockAndReadJson(userId);
+        if (rows.isEmpty()) {
+            return false;
+        }
+        ProviderCredentials current = ProviderCredentialsCodec.decode(rows.getFirst());
+        Optional<ProviderCredential> found = current.find(provider)
+            .filter(credential -> credential.revision().equals(revision))
+            .filter(condition);
+        if (found.isEmpty()) {
+            return false;
+        }
+        repository.storeJson(userId, ProviderCredentialsCodec.encode(current.put(change.apply(found.get()))));
+        notifications.notify(userId, kind, title, body, new NotificationTarget(NotificationTargetType.AI_SUBSCRIPTION, null));
+        return true;
     }
 
 

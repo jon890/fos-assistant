@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.usage.presentation;
 
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
@@ -26,6 +27,7 @@ public class UsageBreakdownAdminController {
     private final CurrentUserProvider currentUser;
     private final UsageSummaryService summaries;
     private final ServiceTimeProperties serviceTime;
+    private final ModelProviderDeclarations declarations;
 
 
     /**
@@ -60,7 +62,7 @@ public class UsageBreakdownAdminController {
                     .toList();
             case "model" ->
                 summaries.byModel(userId, from, to).stream()
-                    .map(BreakdownRow::ofModel)
+                    .map(line -> BreakdownRow.ofModel(line, declarations::labelOf))
                     .toList();
             case "day" ->
                 summaries.byDay(userId, from, to, serviceTime.zone()).stream()

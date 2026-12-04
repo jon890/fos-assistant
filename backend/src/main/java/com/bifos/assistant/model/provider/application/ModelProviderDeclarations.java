@@ -56,6 +56,21 @@ public class ModelProviderDeclarations {
     }
 
 
+    /** 그 Hermes provider 를 쓰는 선언이다. 공용 provider 이거나 선언을 읽지 못했으면 비어 있다. */
+    public Optional<ModelProviderDeclaration> byHermesProvider(String hermesProvider) {
+        if (hermesProvider == null) {
+            return Optional.empty();
+        }
+        return current().flatMap(list -> list.stream().filter(it -> hermesProvider.equals(it.hermesProvider())).findFirst());
+    }
+
+
+    /** 그 Hermes provider 가 개인 구독 선언의 것이면 화면에 쓸 이름이다. 아니면 null 이다. */
+    public String labelOf(String hermesProvider) {
+        return byHermesProvider(hermesProvider).map(ModelProviderDeclaration::providerLabel).orElse(null);
+    }
+
+
     /** 읽은 선언들의 Hermes provider 이름이다. 읽지 못했으면 비어 있다. */
     public Set<String> personalProviders() {
         return current()

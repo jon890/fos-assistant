@@ -136,7 +136,9 @@ class ProviderLoginsTest {
             new BrowserAgentTabs(cdp, Clock.systemUTC()));
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
         BrowserLoginScreen screen = new BrowserLoginScreen(driver, humans, loginHold);
-        SavedLoginFill fill = new SavedLoginFill(saved, driver, sites);
+        SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
+        when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
+        SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs);
         steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, screen, fill);
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         LoginCards cards = new LoginCards(driver, screen, saved, sites);
