@@ -225,7 +225,7 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 
 | 종류 | Control Plane 이 하는 것 |
 | --- | --- |
-| `QUOTA` | 대화에 안내. 재설정 시각은 사용자 시간대로 쓴다 |
+| `QUOTA` | 대화에 안내. 재설정 시각은 서비스 시간대로 쓴다. 사용자마다의 시간대 칸이 없다(2026-12-04 개정, PR5) |
 | `AUTH` | 아래 「인증 실패를 거절로 보는 조건」 을 모두 채울 때만 항목을 `REJECTED` 로 두고 알림 하나를 남긴다. 채우지 못하면 거절로 보지 않는다. 이 처리는 `DELETE` 를 보내지 않는다. 자격을 잃은 profile 의 토큰은 「`RUNNING` 실행 줄 없음」 을 잠금 안에서 확인하는 맞추기 주기만 지운다. 어느 쪽이든 이번 실행은 실패이고 대화에 안내가 보인다 |
 | `BILLING`, `OVERLOAD` | 대화에 안내 |
 | `UNAVAILABLE` | 에이전트 잠금 안에서 자격을 다시 읽고, 자격이 있으면 그 profile 에 `PUT` 을 먼저 한 번 보낸다. 자격이 없으면 보내지 않고 관리자에게도 알리지 않는다. `changed` 가 참이면 provider 플러그인이 빠졌던 것이라 관리자에게 알리지 않는다. 거짓이면(CLI 없음 등) `ADMIN` 에게 알림 하나. 같은 선언의 알림이 읽지 않은 채 있으면 더하지 않는다. 어느 쪽이든 대화에 안내가 보인다 |
@@ -239,7 +239,7 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 5. 사용자 줄을 잠그고 항목을 다시 읽어 `revision` 과 상태가 그대로인지 본 뒤, 같은 트랜잭션에서 `REJECTED` 와 알림 줄을 함께 쓴다. 그 사이 새 토큰이 저장됐으면 쓰지 않는다([rule-68](../../../code-rules/rule-68.md)).
 
 어느 종류도 다시 시도하거나 다른 범주로 돌리지 않는다(스펙 DECISION13). 안내는 지금 `IMAGE_UNSUPPORTED_NOTICE` 와 같은 알림 줄 자리에 들어간다.
-알림 종류는 `NotificationKind` 에 `SUBSCRIPTION_TOKEN_REJECTED`, `SUBSCRIPTION_TOKEN_EXPIRING`, `SUBSCRIPTION_PROVIDER_UNAVAILABLE` 을 더한다. 대상은 「AI 구독」 화면과 관리자 「모델」 화면이다.
+알림 종류는 `NotificationKind` 에 `SUBSCRIPTION_TOKEN_REJECTED`, `SUBSCRIPTION_TOKEN_EXPIRING`, `SUBSCRIPTION_UNAVAILABLE` 을 더한다. 마지막 이름은 `notification.kind` 컬럼(32자)에 맞춘 것이다(2026-12-04 개정, PR5). 대상은 "AI 구독" 화면과 관리자 "모델" 화면이다.
 
 ### 보조 호출과 하위 에이전트
 
@@ -301,7 +301,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 
 ### 비용 기록
 
-`ExecutionCompletionRecorder` 가 비용 방식을 정할 때 provider 가 개인 구독 선언의 `hermesProvider` 면 `SUBSCRIPTION` 으로 본다. 가격 찾기는 `ModelsDevPriceCatalog` 의 별칭 표에 선언의 `pricing` 을 더하고 꼬리를 뗀 모델 이름으로 찾는다.
+`ExecutionCompletionRecorder` 가 비용 방식을 정할 때 provider 가 개인 구독 선언의 `hermesProvider` 면 `SUBSCRIPTION` 으로 본다. 실행 줄의 `cost_mode` 칸은 에이전트 값 그대로 두고 금액만 구독처럼 실제 청구액을 비운다. 그 칸을 바꾸려면 파일 길이 기준을 넘는 엔티티를 고쳐야 해서다(2026-12-04 개정, PR5). 가격 찾기는 `ModelsDevPriceCatalog` 의 별칭 표에 선언의 `pricing` 을 더하고 꼬리를 뗀 모델 이름으로 찾는다.
 실행 기록과 사용량 응답의 줄에 `providerLabel` 을 더한다. 선언의 provider 면 선언의 이름이고 아니면 비운다. 화면은 이 칸이 있으면 쓰고 없으면 지금 `provider-label.ts` 를 쓴다.
 
 ## 실패와 일관성
@@ -325,7 +325,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | REQ5, REQ17, REQ18 | backend: 가짜 Hermes 가 받은 요청의 provider 와 모델. 「범주를 쓸 수 있는 조건」 과 실행 해석 표의 줄마다 하나. 토큰을 지운 대화는 Hermes 요청이 0 번이고 실행 줄이 실패. Claude 를 고른 기본 대화에서 단계 없는 예약 작업, 아침 브리핑, 살펴보기 turn 이 공용 모델로 가는 것 |
 | REQ2, REQ3 | backend: 형식 거절, KEK 없음 거절, 데이터베이스와 로그, 응답에 원문이 없음(합성 토큰으로 전체 표 문자열 검색). 브라우저 테스트: 화면 안내 |
 | REQ4, REQ11, REQ12 | hermes: 새 plugin 경로의 쓰기, 같은 값이면 쓰지 않음, 지우기, 관리 표식 없는 profile 거절. backend: 반영 차례, 사용자 경로와 관리자 경로의 공개 전환과 주인 변경의 거절과 지우기, 공개 전환과 겹친 저장이 공개 profile 에 쓰지 않음, 맞추기 주기가 자격 없는 profile 에 `DELETE` 를 보냄 |
-| REQ6, REQ19, REQ20 | 실측 항목은 위 "보조 호출과 하위 에이전트" 의 사진 입력과 공용 실행 두 단락이 더한다. **실측 검사.** 고정 Hermes 와 고정 provider 플러그인을 받아 가짜 Claude Code CLI(사용량 답과 한도 사건, 402, 401, 529 를 정해 돌려주는 실행 파일)와 가짜 외부 endpoint 를 두고 실제 gateway 를 띄운다. 스펙 인수 조건을 그대로 본다. CI 에서는 `hermes/`, 선언, 틀이 바뀐 PR 과 하루 4번 도는 정기 실행에서 돈다. 가짜 Hermes 검사로 대신하지 않는다 |
+| REQ6, REQ19, REQ20 | 실측 항목은 위 "보조 호출과 하위 에이전트" 의 사진 입력과 공용 실행 두 단락이 더한다. **실측 검사.** 고정 Hermes 와 고정 provider 플러그인을 받아 가짜 Claude Code CLI(사용량 답과 한도 사건, 402, 401, 529 를 정해 돌려주는 실행 파일)와 가짜 외부 endpoint 를 두고 실제 gateway 를 띄운다. 스펙 인수 조건을 그대로 본다. CI 에서는 `hermes/`, 선언, 틀이 바뀐 PR 과 하루 4번 도는 정기 실행에서 돈다. 가짜 Hermes 검사로 대신하지 않는다. 하위 에이전트는 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 위임 경로 함수를 직접 부르고, 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 공용 provider 의 보조 호출만 직접 일으킨다. 과부하도 같은 까닭으로 실측에 넣지 않는다(2026-12-04 개정, PR5) |
 | REQ7, REQ8 | backend: 선언 패턴별 안내, 「인증 실패를 거절로 보는 조건」 의 단계마다 하나(새 값이 데이터베이스에만 커밋된 동안 옛 profile 값으로 시작한 실행의 인증 실패는 거절이 아님, 조건 확인 뒤 새 토큰을 저장하면 거절을 쓰지 않음, 같은 에이전트에 다른 실행이 도는 동안의 인증 실패가 `DELETE` 를 보내지 않음), 알림 하나, `UNAVAILABLE` 의 관리자 알림. 패턴 자체는 실측 검사가 실제 Hermes 실패 글로 확인한다 |
 | REQ9 | backend: 고정 시계로 335일 지난 항목에 알림 하나, 다시 돌려도 하나, 범주가 꺼졌으면 없음 |
 | REQ10 | backend: 비용 방식이 API 인 에이전트에서도 구독 환산이고 청구액이 비었음, 별칭과 꼬리 떼기로 가격을 찾음 |

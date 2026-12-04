@@ -3,6 +3,11 @@ package com.bifos.assistant.admin.quality.presentation;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.EvaluationUserView;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.PrepareEvaluationUserRequest;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.StartEvalRequest;
+import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.StartScenarioRequest;
+import com.bifos.assistant.quality.application.dto.ScenarioDefinitionView;
+import com.bifos.assistant.quality.application.dto.ScenarioPage;
+import com.bifos.assistant.quality.application.dto.ScenarioRunView;
+import com.bifos.assistant.quality.application.dto.StartedScenario;
 import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.quality.application.DeployCheckService;
 import com.bifos.assistant.quality.application.EvalService;
@@ -128,6 +133,38 @@ public class QualityAdminController {
     public List<EvalMessageView> evalConversation(@PathVariable UUID publicId) {
         CurrentUser admin = currentUser.requireAdmin();
         return evals.messages(admin, publicId);
+    }
+
+
+    /** 관리자가 고를 시나리오다. */
+    @GetMapping("/scenarios")
+    public List<ScenarioDefinitionView> scenarios() {
+        CurrentUser admin = currentUser.requireAdmin();
+        return evals.scenarios(admin);
+    }
+
+
+    /** 시나리오 하나를 시작한다. 새로 시작하면 202, 이미 도는 같은 그룹의 시나리오를 돌려주면 200 이다. */
+    @OpensRun
+    @PostMapping("/scenario-runs")
+    public ResponseEntity<ScenarioRunView> startScenario(@Valid @RequestBody StartScenarioRequest request) {
+        CurrentUser admin = currentUser.requireAdmin();
+        StartedScenario started = evals.startScenario(admin, request.scenario());
+        return ResponseEntity.status(started.created() ? HttpStatus.ACCEPTED : HttpStatus.OK).body(started.run());
+    }
+
+
+    @GetMapping("/scenario-runs")
+    public ScenarioPage scenarioRuns(@RequestParam(required = false) String cursor) {
+        CurrentUser admin = currentUser.requireAdmin();
+        return evals.scenarioRuns(admin, cursor);
+    }
+
+
+    @GetMapping("/scenario-runs/{publicId}")
+    public ScenarioRunView scenarioRun(@PathVariable UUID publicId) {
+        CurrentUser admin = currentUser.requireAdmin();
+        return evals.scenarioRun(admin, publicId);
     }
 
 

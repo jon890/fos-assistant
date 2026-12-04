@@ -30,6 +30,8 @@ const CONTRACT_TESTS = [
   "test_found_links_contract.py",
   // 실행기 중계가 값 표식을 받는 길(modify 병합, tool_call 중계의 hook, 닫힌 스키마 거절, MCP 인자 전달)이다(docs/features/platform/user-secret-store/design.md).
   "test_connector_credential_contract.py",
+  // 개인 구독 실행의 보조 호출과 하위 에이전트가 다른 provider 로 넘어가지 않는 근거다(Claude 구독 설계 「보조 호출과 하위 에이전트」).
+  "test_claude_subscription_routing_contract.py",
 ];
 
 class Exit extends Error {

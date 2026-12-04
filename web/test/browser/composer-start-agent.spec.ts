@@ -59,7 +59,9 @@ test("비어 있는 기본 대화는 휴대폰 위 막대에 앱 이름을 보�
   await waitForStartComposer(page);
 
   if (testInfo.project.name === "mobile") {
+    // 검사용 기본 비서는 이름을 지어 두어 위 막대에 그 이름과 얼굴이 보인다(agent-avatar spec DECISION6, DECISION24).
     await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("브라우저 비서");
+    await expect(page.getByRole("banner").getByTestId("assistant-face")).toBeVisible();
     // 휴대폰의 기본 대화에는 머리 줄이 없다.
     await expect(page.getByRole("main").getByTestId("agent-badge")).toBeHidden();
   } else {

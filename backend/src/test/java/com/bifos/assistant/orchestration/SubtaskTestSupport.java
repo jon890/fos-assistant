@@ -1,5 +1,10 @@
 package com.bifos.assistant.orchestration;
 
+import org.springframework.jdbc.core.JdbcTemplate;
+import java.time.Instant;
+import java.sql.Timestamp;
+import java.nio.ByteBuffer;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -91,6 +96,9 @@ abstract class SubtaskTestSupport {
     @Autowired
     HermesRunsClient hermes;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
     /** 표지마다 실행을 붙잡는 문이다. */
     final Map<String, CountDownLatch> gates = new ConcurrentHashMap<>();
 
@@ -109,6 +117,7 @@ abstract class SubtaskTestSupport {
     @BeforeEach
     void setUpSubtasks() {
         stub().reset();
+        jdbc.update("DELETE FROM connector_action");
         subtasks.deleteAll();
         executionEvents.deleteAll();
         executions.deleteAll();
@@ -133,6 +142,7 @@ abstract class SubtaskTestSupport {
             () -> subtasks.findAll().stream().allMatch(row -> row.status().terminal())
                 && executions.findAll().stream().noneMatch(e -> e.status().name().equals("RUNNING")),
             "남은 하위 작업과 실행이 끝난다");
+        jdbc.update("DELETE FROM connector_action");
     }
 
 
@@ -240,5 +250,26 @@ abstract class SubtaskTestSupport {
 
     private static HermesRunResult result(String runId, String status, String output) {
         return HermesRunResult.of(runId, "session-" + runId, status, output, "model", "provider", TokenUsage.empty());
+    }
+
+
+    /** 판정 경로가 남기는 모양의 넘기기나 승인 줄을 넣는다. 공개 번호를 돌려준다. */
+    UUID insertAction(Long executionId, Long conversationId, String status, String need, Instant closedAt, String outcome) {
+        UUID publicId = UUID.randomUUID();
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
+                + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, expires_at,"
+                + " handoff_need, handoff_at, handoff_closed_at, handoff_outcome)"
+                + " VALUES (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            bytes(publicId), dad.id(), worker.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), status, executionId, conversationId,
+            UUID.randomUUID().toString(), "0".repeat(64), Timestamp.from(Instant.now()), Timestamp.from(Instant.now().plusSeconds(600)),
+            need, need == null ? null : Timestamp.from(Instant.now()), closedAt == null ? null : Timestamp.from(closedAt), outcome);
+        return publicId;
+    }
+
+
+    static byte[] bytes(UUID id) {
+        return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
     }
 }

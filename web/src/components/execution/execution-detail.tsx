@@ -13,7 +13,7 @@ import {
   formatTokens,
   formatWhen,
 } from "@/lib/format";
-import { providerLabel } from "@/lib/provider-label";
+import { executionProviderLabel } from "@/lib/provider-label";
 import { executionStatusVariant } from "@/lib/execution-status";
 import { fetchExecutionTree } from "@/lib/usage-api";
 import { fetchQualityExecutionTree } from "@/lib/quality-api";
@@ -256,7 +256,7 @@ export function ExecutionDetail({
             <div>
               <dt className="text-muted-foreground">모델</dt>
               <dd className="truncate">
-                {[providerLabel(summary.provider), summary.model]
+                {[executionProviderLabel(summary), summary.model]
                   .filter(Boolean)
                   .join(" · ") || "-"}
               </dd>

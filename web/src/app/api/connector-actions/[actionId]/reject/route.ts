@@ -1,3 +1,4 @@
+import { rejectCrossOrigin } from "@/lib/same-origin";
 import {
   connectorActionCall,
   connectorActionResponse,
@@ -8,7 +9,9 @@ import type { ConnectorAction } from "@/lib/connector-action";
 
 type Context = { params: Promise<{ actionId: string }> };
 
-export async function POST(_: Request, { params }: Context) {
+export async function POST(request: Request, { params }: Context) {
+  const crossOrigin = rejectCrossOrigin(request);
+  if (crossOrigin) return crossOrigin;
   const { actionId } = await params;
   if (!isActionId(actionId)) return invalidConnectorActionRequest();
   return connectorActionResponse(

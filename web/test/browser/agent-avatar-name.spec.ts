@@ -1,4 +1,5 @@
-import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
+import { CONVERSATION_URL, expect, hermesBaseUrl, setSession, test } from "./fixtures.ts";
+import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type { Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
 
@@ -101,21 +102,32 @@ test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토�
   await page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "대화" }).click();
   await expect(page).toHaveURL(CONVERSATION_URL);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await hermes.holdNextRun();
+  // 대본의 첫 줄에서 멈춰, 풀기 전에는 사건이 하나도 오지 않는다. 기본 각본은 붙잡기 전에 도구와 하위 에이전트 사건을 보내
+  // 기다림 표시가 곧바로 작업 과정으로 바뀌므로, 사건이 오기 전의 상태를 이렇게 고정한다(rule-60).
+  const input = `너 이름이 뭐야? ${testInfo.project.name}`;
+  const scripted = await fetch((await hermesBaseUrl()) + "/__test/script", {
+    method: "POST",
+    body: JSON.stringify({ input, output: "토리예요.", events: [{ event: SCRIPT_PAUSE_EVENT }] }),
+  });
+  expect(scripted.ok).toBeTruthy();
   try {
     const composer = page.getByRole("textbox", { name: "메시지" });
-    await composer.fill("너 이름이 뭐야?");
+    await composer.fill(input);
     await composer.press("Enter");
-    await hermes.waitForHeldRun();
-    // 읽기 이름과, 움직임 줄이기에서 점 대신 보이는 글을 한 번에 본다. 첫 사건이 오면 작업 과정이 이 자리를 대신하므로 따로 기다리지 않는다.
+    // 읽기 이름과, 움직임 줄이기에서 점 대신 보이는 글을 한 번에 본다.
     const waiting = page
       .getByRole("status", { name: "토리가 답을 준비하고 있어요." })
       .filter({ has: page.getByText("토리가 답을 준비하고 있어요.", { exact: true }) });
     await expect(waiting).toBeVisible();
   } finally {
-    await hermes.releaseHeldRun();
+    // 실행이 대본의 멈춤에 닿기 전에 풀면 아무 일도 없으므로, 답이 들어올 때까지 풀기를 되풀이한다.
+    await expect
+      .poll(async () => {
+        await hermes.releaseLongActivity();
+        return page.getByTestId("assistant-message").count();
+      })
+      .toBe(1);
   }
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
 });
 
 test("넓은 화면 기본 대화 머리 줄 왼쪽에 지은 이름이 보이고, 짓기 전에는 이름이 없으며, 긴 이름은 한 줄에서 말줄임이 된다", async ({ page }, testInfo) => {

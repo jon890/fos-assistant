@@ -27,7 +27,8 @@ export function DocumentChip({
     </>
   );
   const classes = cn(
-    "flex max-w-56 min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1.5 text-sm",
+    // 주색 사람 말풍선 안에도 놓이므로 칩 바탕 위 글자색을 스스로 정한다.
+    "flex max-w-56 min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground",
     className,
   );
   return href ? (

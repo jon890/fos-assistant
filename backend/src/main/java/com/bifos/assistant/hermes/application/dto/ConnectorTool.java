@@ -28,17 +28,26 @@ import java.util.Map;
  * @param replacesPending 그 도구의 새 승인 줄이 같은 사용자의 같은 도구의 앞선 승인 대기 줄을 닫는다고 선언했는가({@code "pending":
  * "replace"}). 대시보드 plugin 은 선언한 도구에만 내고, 응답에 없거나 {@code "replace"} 가 아니면 거짓이다. 거짓이면 앞 줄이 저마다
  * 남을 뿐이다
+ * @param controlPlaneOnly Control Plane 에서만 부를 수 있는 도구인가
  */
 public record ConnectorTool(
     String name, String risk, String approval, String title, Boolean grant, List<String> identifiers, String description,
     Map<String, String> argLabels, String summary, Boolean outbound, Boolean conversationGrant, boolean attendedOnly,
-    boolean paymentContext, boolean replacesPending) {
+    boolean paymentContext, boolean replacesPending, boolean controlPlaneOnly) {
 
     public ConnectorTool {
         description = ConnectorToolDescription.read(description);
         summary = ConnectorToolDescription.read(summary);
         identifiers = identifiers == null ? List.of() : List.copyOf(identifiers);
         argLabels = ConnectorArgumentLabels.read(argLabels);
+    }
+
+
+    public ConnectorTool(String name, String risk, String approval, String title, Boolean grant, List<String> identifiers,
+        String description, Map<String, String> argLabels, String summary, Boolean outbound, Boolean conversationGrant,
+        boolean attendedOnly, boolean paymentContext, boolean replacesPending) {
+        this(name, risk, approval, title, grant, identifiers, description, argLabels, summary, outbound, conversationGrant,
+            attendedOnly, paymentContext, replacesPending, false);
     }
 
 

@@ -164,6 +164,7 @@ from .context import (
     sign_subagent,
     sign_subagent_stop,
     sign_tool_guard,
+    sign_tool_guard_v2,
     signing_key,
 )
 
@@ -211,9 +212,12 @@ from .tool_guard import (
     GUARD_BLOCK_MESSAGE,
     GUARD_PATH,
     SAFE_TOOLS,
+    SHELL_ARGS_MAX_BYTES,
+    SHELL_TOOLS,
     VISION_TOOL,
     guard_url,
     is_safe,
+    shell_args,
     tool_guard,
 )
 
