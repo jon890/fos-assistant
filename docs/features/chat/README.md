@@ -6,7 +6,7 @@
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
-| [일하는 모습을 보이는 에이전트 아바타](agent-avatar/README.md) | 일부 구현 | [스펙](agent-avatar/spec.md), [설계](agent-avatar/design.md) |
+| [일하는 모습을 보이는 에이전트 아바타](agent-avatar/README.md) | 구현됨 | [스펙](agent-avatar/spec.md), [설계](agent-avatar/design.md) |
 | [비서가 찾은 사진](agent-found-image/README.md) | 구현됨 | [스펙](agent-found-image/spec.md), [설계](agent-found-image/design.md) |
 | [답변 품질](answer-quality/README.md) | 구현됨 | [스펙](answer-quality/spec.md), [설계](answer-quality/design.md) |
 | [화면 틀과 메뉴 배치](app-shell/README.md) | 구현됨 | [스펙](app-shell/spec.md), [설계](app-shell/design.md) |
