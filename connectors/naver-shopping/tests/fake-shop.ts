@@ -413,7 +413,8 @@ export function startFakeShop(config: ShopConfig = {}) {
           (tab.width ?? DEFAULT_WIDTH) < WIDE_FROM;
         if (source === GLOBAL_OBJECT)
           return reply({ result: { type: "object", objectId: "global-1" } });
-        if (source !== VIEWPORT_WIDTH && !EXPRESSIONS.has(source)) return fail();
+        if (source !== VIEWPORT_WIDTH && !EXPRESSIONS.has(source))
+          return fail();
         const value = (v: unknown): void => reply({ result: { value: v } });
         if (source === READY_STATE) return value("complete");
         if (source === PAGE_PROBE)

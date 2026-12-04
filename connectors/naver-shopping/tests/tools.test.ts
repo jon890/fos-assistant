@@ -188,9 +188,7 @@ test("가짜 브라우저로 상세를 읽다 칸이 없으면 화면 우회 코
     code: "NAVER_SHOPPING_PRODUCT_READ_FAILED",
     handoff: null,
   });
-  expect(browser.http.some((line) => line.includes("/json/close/"))).toBe(
-    true,
-  );
+  expect(browser.http.some((line) => line.includes("/json/close/"))).toBe(true);
 });
 
 /** 판매처 응답을 받아 둔 탭을 흉내 낸다. 고른 주소와 기다린 시간을 기록한다. */

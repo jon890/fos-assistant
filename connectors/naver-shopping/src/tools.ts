@@ -11,7 +11,12 @@ import { readBenefits, readStore } from "./product-read.ts";
 import type { Benefits } from "./store-api.ts";
 import { parseSearch, searchLooksChanged } from "./parse-search.ts";
 import { browserUrl, type Env } from "./session.ts";
-import { readInTab, viewportDetails, type Page, type TabOptions } from "./tab.ts";
+import {
+  readInTab,
+  viewportDetails,
+  type Page,
+  type TabOptions,
+} from "./tab.ts";
 import {
   classifyUrl,
   resolveShortUrl,
@@ -66,7 +71,12 @@ export async function searchProducts(
           "parse",
           found === null ? ["products"] : ["item"],
         );
-        throw new ToolError("NAVER_SHOPPING_SEARCH_READ_FAILED", null, null, page ? await viewportDetails(page) : undefined);
+        throw new ToolError(
+          "NAVER_SHOPPING_SEARCH_READ_FAILED",
+          null,
+          null,
+          page ? await viewportDetails(page) : undefined,
+        );
       }
       return found;
     },
@@ -144,7 +154,12 @@ export async function productDetail(
     } catch (error) {
       if (!(error instanceof MissingFields)) throw error;
       logDiagnostic(tool, `parse.${target.kind}`, error.fields);
-      throw new ToolError("NAVER_SHOPPING_PRODUCT_READ_FAILED", null, null, page ? await viewportDetails(page) : undefined);
+      throw new ToolError(
+        "NAVER_SHOPPING_PRODUCT_READ_FAILED",
+        null,
+        null,
+        page ? await viewportDetails(page) : undefined,
+      );
     }
   };
   // 읽기는 탭 안에서 한다. 칸을 읽지 못하면 화면 확인을 안내한다.

@@ -230,7 +230,9 @@ test("화면 드롭다운의 다음 단계 값이 비어 있으면 지금처럼 
     },
     { url: BRAND_URL, options: ["검정", "1m"], quantity: 1 },
   );
-  expect(body).toMatchObject({ error: { code: "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE" } });
+  expect(body).toMatchObject({
+    error: { code: "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE" },
+  });
   expect(clicks()).toHaveLength(1);
 });
 
@@ -282,7 +284,9 @@ test("기다려도 구매 상자를 그리지 않고 열 단추도 없으면 PRE
     options: [],
     quantity: 1,
   });
-  expect(body).toMatchObject({ error: { code: "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE" } });
+  expect(body).toMatchObject({
+    error: { code: "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE" },
+  });
   // 단추를 찾지 못한 열기 식은 누르지 않고 거짓을 돌려준다. 한 번만 부른다.
   expect(shop!.count(OPEN_OPTION_LISTS)).toBe(1);
   expect(diagnostics()).toEqual([

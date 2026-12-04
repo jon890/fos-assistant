@@ -181,7 +181,12 @@ async function fillOnPage(
     // 화면이 「구매하기」 를 그리기 전에 claim 하면 ticket 만 쓰고 누르지 못한다. 보일 때까지 기다린 뒤 claim 한다.
     trace.enter("buy_ready");
     if (!(await waitBuyButton(page, stepMs, waitMs))) {
-      throw new ToolError("NAVER_SHOPPING_BUY_BUTTON_UNREADABLE", null, null, await viewportDetails(page));
+      throw new ToolError(
+        "NAVER_SHOPPING_BUY_BUTTON_UNREADABLE",
+        null,
+        null,
+        await viewportDetails(page),
+      );
     }
     trace.enter("claim");
     await claim();

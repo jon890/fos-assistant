@@ -3,7 +3,12 @@ import { PRODUCT_STATE } from "./expressions.ts";
 import { chooseOption, MissingFields } from "./parse-product.ts";
 import { readStore, type StoreRead } from "./product-read.ts";
 import { browserUrl, type Env } from "./session.ts";
-import { workInTab, viewportDetails, type Page, type TabOptions } from "./tab.ts";
+import {
+  workInTab,
+  viewportDetails,
+  type Page,
+  type TabOptions,
+} from "./tab.ts";
 import { classifyUrl, resolveShortUrl, type ShortResolver } from "./urls.ts";
 
 /** 준비가 만드는 실행 도구의 이름. `assistant.json` 의 `execution_guard.operations` 와 같다. */
@@ -125,12 +130,16 @@ export async function priceOnPage(
   } catch (error) {
     if (error instanceof MissingFields) {
       logDiagnostic(tool, "parse.checkout", error.fields);
-    } else if (!(error instanceof ToolError) || error.code !== "NAVER_SHOPPING_OPTIONS_UNKNOWN") {
+    } else if (
+      !(error instanceof ToolError) ||
+      error.code !== "NAVER_SHOPPING_OPTIONS_UNKNOWN"
+    ) {
       throw error;
     }
-    const code = tool === PREPARE_TOOL
-      ? "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE"
-      : "NAVER_SHOPPING_START_PRICE_UNREADABLE";
+    const code =
+      tool === PREPARE_TOOL
+        ? "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE"
+        : "NAVER_SHOPPING_START_PRICE_UNREADABLE";
     throw new ToolError(code, null, null, await viewportDetails(page));
   }
 }

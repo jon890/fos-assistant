@@ -119,15 +119,25 @@ export function toolFailure(error: unknown) {
   const code =
     error instanceof ToolError ? error.code : "NAVER_SHOPPING_UNAVAILABLE";
   const contract = manifest.errors[code];
-  const workaround = typeof contract === "object" && "recovery" in contract && contract.recovery === "workaround";
+  const workaround =
+    typeof contract === "object" &&
+    "recovery" in contract &&
+    contract.recovery === "workaround";
   const details = error instanceof ToolError ? error.details : undefined;
   return {
     content: [
       {
         type: "text" as const,
-        text: JSON.stringify({ error: { code, ...details },
-          ...(workaround ? { message: "그 사이트의 작업 지식에서 막히는 곳과 우회를 읽고 화면 도구로 이어 간다. 다른 길은 3번까지 시도한다. "
-            + "안 되면 시도한 길과 막힌 곳을 알려 사람에게 넘긴다. 승인과 주문서 확인, 결제는 정해진 절차를 따른다." } : {}) }),
+        text: JSON.stringify({
+          error: { code, ...details },
+          ...(workaround
+            ? {
+                message:
+                  "그 사이트의 작업 지식에서 막히는 곳과 우회를 읽고 화면 도구로 이어 간다. 다른 길은 3번까지 시도한다. " +
+                  "안 되면 시도한 길과 막힌 곳을 알려 사람에게 넘긴다. 승인과 주문서 확인, 결제는 정해진 절차를 따른다.",
+              }
+            : {}),
+        }),
       },
     ],
     isError: true,

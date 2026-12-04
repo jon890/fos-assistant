@@ -10,7 +10,10 @@ const SKILL = readFileSync(
   "utf8",
 );
 const PLAYBOOK = readFileSync(
-  new URL("../../../backend/src/main/resources/playbooks/naver-shopping/PLAYBOOK.md", import.meta.url),
+  new URL(
+    "../../../backend/src/main/resources/playbooks/naver-shopping/PLAYBOOK.md",
+    import.meta.url,
+  ),
   "utf8",
 );
 const MANIFEST = JSON.parse(
