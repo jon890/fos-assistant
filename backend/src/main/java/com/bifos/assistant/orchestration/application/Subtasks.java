@@ -110,18 +110,24 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      * 하위 작업의 실행 줄이 생긴 직후 부른다. 그 시도가 아직 {@code RUNNING} 이면 지금 실행과 실행 줄의 하위 작업을 한 트랜잭션에서 적는다.
      *
      * @param startedAt 그 시도를 시작할 때 줄에 적힌 {@code updated_at}
-     * @return 적었다. 거짓이면 그 사이 훑기가 줄을 다시 줄 세웠거나(새 시도를 시작했어도 같다) 그만둔 것이라 부르는 쪽이 방금 만든 실행을 멈춘다.
+     * @return 적었다. 거짓이면 그 사이 줄이 다시 줄 섰거나(새 시도도 같다) 그만뒀거나 적다 실패한 것이라 부르는 쪽이 방금 만든 실행을 멈춘다.
      * 멈추지 않으면 다시 시작한 시도와 두 번 돈다
      */
     boolean attach(Long userId, Long subtaskId, Long executionId, Instant startedAt) {
         // 훑기의 오래된 줄 되살리기와 같은 사용자 잠금에서 한다. 따로 하면 붙인 직후 훑기가 줄을 되돌려 두 시도가 함께 돈다.
-        return Boolean.TRUE.equals(locked(userId, now -> {
-            if (subtasks.attachExecution(subtaskId, executionId, startedAt) == 0) {
-                return false;
-            }
-            subtaskExecutions.assign(executionId, subtaskId);
-            return true;
-        }));
+        try {
+            return Boolean.TRUE.equals(locked(userId, now -> {
+                if (subtasks.attachExecution(subtaskId, executionId, startedAt) == 0) {
+                    return false;
+                }
+                subtaskExecutions.assign(executionId, subtaskId);
+                return true;
+            }));
+        } catch (RuntimeException ex) {
+            // 붙이지 못한 실행은 부르는 쪽이 제출 전에 멈춰 CANCELLED 로 닫는다. RUNNING 으로 남아 사용자 자리를 쥐지 않는다.
+            log.warn("하위 작업에 실행을 붙이지 못했다 subtaskId={} executionId={}", subtaskId, executionId, ex);
+            return false;
+        }
     }
 
 

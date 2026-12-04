@@ -241,7 +241,7 @@ public class SubtaskScheduler {
                 new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId()),
                 execution -> {
                     if (!store.attach(userId, subtaskId, execution.id(), subtask.updatedAt())) {
-                        log.warn("다시 줄 선 하위 작업의 늦은 실행을 멈춘다 subtaskId={} executionId={}", subtaskId, execution.id());
+                        log.warn("하위 작업에 붙지 못한 실행을 제출 전에 멈춘다 subtaskId={} executionId={}", subtaskId, execution.id());
                         delegations.runs().markStopping(execution);
                     }
                 },
