@@ -4,8 +4,12 @@ import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -28,5 +32,26 @@ public class PrimaryAgents {
         return reservedProfileNames.profileOf(user.email())
             .flatMap(agents::findByHermesProfileAndDeletedAtIsNull)
             .filter(agent -> Objects.equals(agent.ownerUserId(), user.id()));
+    }
+
+
+    /**
+     * 주어진 에이전트 가운데 주인의 기본 비서인 것의 번호다. 주인이 있고 profile 이 그 주인의 기본 profile 과 같은 에이전트다.
+     *
+     * <p>관리 목록이 다른 사용자의 비서를 알아보게 쓴다(docs/features/chat/assistant-presence/design.md 의 「관리자 응답의 비서 표시(PR2)」).
+     * profile 이름이 허용 목록의 누군가 것인지만 보지 않는다. 주인을 다른 사용자로 바꾼 옛 비서도 비서로 보이기 때문이다. 허용 목록은 주인들을
+     * 모아 한 번만 읽는다.
+     */
+    public Set<Long> ownersPrimaryIds(Collection<Agent> agents) {
+        Set<Long> owners = agents.stream()
+            .map(Agent::ownerUserId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        Map<Long, String> profiles = reservedProfileNames.profilesOfUsers(owners);
+        return agents.stream()
+            .filter(agent -> agent.ownerUserId() != null
+                && Objects.equals(profiles.get(agent.ownerUserId()), agent.hermesProfile()))
+            .map(Agent::id)
+            .collect(Collectors.toSet());
     }
 }
