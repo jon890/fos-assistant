@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -36,6 +37,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import com.bifos.assistant.connector.handoff.presentation.ConnectorHandoffController;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
@@ -70,6 +72,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
@@ -617,20 +620,45 @@ class ConnectorHandoffEndpointTest {
     }
 
 
+    @Test
+    @DisplayName("Control Plane 이 낸 로그인 카드는 플러그인 이름이 같아도 사이트 연결의 사이트나 남긴 탭의 주소로 그 사이트를 가리킨다")
+    void controlPlaneLoginCardsNameTheirSites() {
+        conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
+        doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
+        UUID connect = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", true).json(), "TAB9");
+        UUID login = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB8");
+        doReturn(Optional.of("https://nid.naver.com/nidlogin.login")).when(tabs).url(anyLong(), eq("TAB8"), any());
+        asOwner();
+
+        HandoffCloseView done = controller.close(conversation.publicId(), connect, new HandoffCloseRequest(HandoffCloseOutcome.DONE));
+        assertThat(done.result()).isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(done.siteName()).isEqualTo(LoginSites.name("timetreeapp.com"));
+
+        assertThat(controller.close(conversation.publicId(), login, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
+            .isEqualTo(HandoffCloseResult.STOPPED);
+        assertThat(systemLines()).containsExactly(LoginSites.name("naver.com") + " 일은 그만뒀어요. 다른 일은 그대로 이어 가요.");
+    }
+
+
     /** 대화에서 부탁한 사이트 연결의 로그인 카드 줄이다. 암호화를 쓰지 않는 시험 설치라 인자는 원문 칸에 둔다. */
     private UUID connectCard(boolean then) {
+        return controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", then).json(), "TAB9");
+    }
+
+
+    /** Control Plane 이 낸 로그인 카드 줄이다. 사이트 연결이면 인자에 사이트가 있고, 에이전트의 브라우저 로그인이면 인자가 없다. */
+    private UUID controlPlaneLogin(String toolName, String args, String tab) {
         clock.advance(Duration.ofSeconds(1));
         UUID publicId = UUID.randomUUID();
         byte[] bytes = ByteBuffer.allocate(16).putLong(publicId.getMostSignificantBits()).putLong(publicId.getLeastSignificantBits()).array();
-        String args = new ServiceConnectArgs("timetreeapp.com", then).json();
         jdbc.update(
             "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk,"
                 + " decision, passed, origin_execution_id, conversation_id, dedupe_key, args_json, args_sha256, created_at,"
                 + " handoff_need, handoff_tab, handoff_at)"
-                + " VALUES (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', true, 1, ?, ?, ?, ?, ?, 'LOGIN', 'TAB9', ?)",
-            bytes, owner.id(), agent.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT,
-            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), conversation.id(), Sha256.hex(publicId.toString()), args,
-            Sha256.hex(args), Timestamp.from(clock.instant()), Timestamp.from(clock.instant()));
+                + " VALUES (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', true, 1, ?, ?, ?, ?, ?, 'LOGIN', ?, ?)",
+            bytes, owner.id(), agent.id(), ControlPlaneActions.CONNECTOR_ID, toolName,
+            ControlPlaneActions.hermesTool(toolName), conversation.id(), Sha256.hex(publicId.toString()), args,
+            Sha256.hex(args == null ? tab : args), Timestamp.from(clock.instant()), tab, Timestamp.from(clock.instant()));
         return publicId;
     }
 

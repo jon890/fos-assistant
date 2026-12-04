@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
@@ -58,6 +59,7 @@ public class HandoffButtons {
     private final CardLoginFinish logins;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final SubtaskScheduler subtasks;
+    private final HandoffSiteNames siteNames;
 
 
     /**
@@ -66,22 +68,32 @@ public class HandoffButtons {
      * @throws ApiException 그 대화의 넘기기가 아니면 {@code CONVERSATION_NOT_FOUND}. 남의 대화 경로와 같은 응답이다
      */
     public HandoffCloseResult close(CurrentUser user, Long conversationId, UUID handoffId, HandoffCloseOutcome outcome) {
+        return view(user, conversationId, handoffId, outcome).result();
+    }
+
+
+    /**
+     * {@link #close} 와 같고, 이어 갈 수 있으면 웹이 이어 가는 글에 쓸 사이트 이름({@link HandoffSiteNames})을 함께 돌려준다.
+     *
+     * @throws ApiException 그 대화의 넘기기가 아니면 {@code CONVERSATION_NOT_FOUND}
+     */
+    public HandoffCloseView view(CurrentUser user, Long conversationId, UUID handoffId, HandoffCloseOutcome outcome) {
         ConnectorAction action = actions.findByPublicId(handoffId)
             .filter(found -> Objects.equals(found.userId(), user.id()) && Objects.equals(found.conversationId(), conversationId))
             .filter(found -> found.handoff() != null && found.handoff().need() != null)
             .orElseThrow(HandoffButtons::notFound);
         if (action.handoff().closedAt() != null) {
-            return HandoffCloseResult.ALREADY_CLOSED;
+            return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
         Optional<ServiceConnectArgs> connectOnly = ServiceConnectArgs.of(action).filter(args -> !args.then());
         if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && logins.loggedIn(user.id(), handoffId)) {
             // 연결만 부탁했고 서버가 로그인 마침을 확인했다. 탭이 없어도 연결은 끝났고 이어 갈 일이 없다. 확인하지 못했으면 아래처럼 이어 가 비서가 화면을 본다
             if (handoffs.closeConnectOnly(action)) {
                 notice(conversationId, ServiceConnectArgs.connectedNotice(connectOnly.get().site()));
-                return HandoffCloseResult.CONNECTED;
+                return HandoffCloseView.of(HandoffCloseResult.CONNECTED);
             }
             // 이미 닫혔거나 그사이 이어 할 일이 생겼다. 줄을 다시 읽어 판정한다. 닫혔으면 이미 닫혔다고, then 이 참이 됐으면 지금 닫기 규칙대로 답한다
-            return close(user, conversationId, handoffId, outcome);
+            return view(user, conversationId, handoffId, outcome);
         }
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
@@ -89,24 +101,26 @@ public class HandoffButtons {
         HandoffNeed need = action.handoff().need();
         Long subtaskId = subtaskExecutions.findSubtaskId(action.originExecutionId());
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
-            return closeOfSubtask(user, action, closed, subtaskId);
+            return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
         }
         if (closed == HandoffOutcome.DONE && (need == HandoffNeed.LOGIN || need == HandoffNeed.CONNECTION)
             && loginContinuation.requiresServerResume(user, conversationId)) {
-            return loginContinuation.resume(user, conversationId, need, handoffs.titleOf(action), () -> handoffs.close(action, false, closed));
+            String site = siteNames.of(action);
+            return HandoffCloseView.of(loginContinuation.resume(user, conversationId, need, site, () -> handoffs.close(action, false, closed)));
         }
         if (!handoffs.close(action, false, closed)) {
-            return HandoffCloseResult.ALREADY_CLOSED;
+            return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
         if (blocked.isPresent()) {
             notice(conversationId, blocked.get());
-            return HandoffCloseResult.UNAVAILABLE;
+            return HandoffCloseView.of(HandoffCloseResult.UNAVAILABLE);
         }
+        String site = siteNames.of(action);
         if (closed == HandoffOutcome.STOPPED) {
-            notice(conversationId, stoppedNotice(handoffs.titleOf(action), need));
-            return HandoffCloseResult.STOPPED;
+            notice(conversationId, stoppedNotice(site, need));
+            return HandoffCloseView.of(HandoffCloseResult.STOPPED);
         }
-        return HandoffCloseResult.CONTINUE;
+        return new HandoffCloseView(HandoffCloseResult.CONTINUE, site);
     }
 
 
