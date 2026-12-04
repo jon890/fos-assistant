@@ -28,7 +28,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
-import com.bifos.assistant.orchestration.application.WorkLogContexts;
+import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -89,7 +89,7 @@ public class McpBrowserTabTools {
     private final BrowserToolAccess access;
     private final BrowserLoginSignal loginSignal;
     private final BrowserPurchaseGrant purchase;
-    private final WorkLogContexts workLogContexts;
+    private final RunWorkLogs runWorkLogs;
 
 
     /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
@@ -195,7 +195,7 @@ public class McpBrowserTabTools {
         try {
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());
-            var actLog = new PageActLog(workLogContexts.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
+            var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
             List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
             Optional<PurchaseActOutcome> granted = purchase.act(caller, tabId, read, purchaseSteps, handoff, actLog);
             if (granted.isPresent()) {

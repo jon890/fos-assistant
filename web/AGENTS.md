@@ -27,6 +27,7 @@
 ## 검사
 
 Node.js 와 pnpm 버전은 저장소 root 의 [`.tool-versions`](../.tool-versions) 가 정한다. 저장소 root 에서 `mise install`(또는 `asdf install`)로 맞춘다.
+macOS 의 Homebrew mise 가 2026.12.2 보다 낮으면 pnpm 서명 확인이 실패한다. 그 빌드는 Sigstore 신뢰 루트 서버의 TLS 1.3 에 접속하지 못하고, pnpm 버전을 내려도 깨끗한 설치는 같이 실패한다. mise 2026.12.2 이상으로 맞춘다. 서명 확인은 끄지 않는다.
 
 ```bash
 # cwd: web/

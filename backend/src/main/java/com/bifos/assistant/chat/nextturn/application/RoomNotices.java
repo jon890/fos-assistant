@@ -73,6 +73,12 @@ public class RoomNotices {
     }
 
 
+    /** 알림(알림 표의 줄) 없이 기본 대화에 알림 줄 하나를 남긴다. 웹 푸시는 가지 않는다. 처음 채우기가 검토할 지식 제안을 알린다. */
+    public void post(Long userId, String content) {
+        write(userId, content, null, null);
+    }
+
+
     /**
      * 알림을 저장한 트랜잭션이 커밋된 뒤 기본 대화에 알림 줄을 적을지 정한다. 표는 이 클래스 머리의 설계 절이 갖는다.
      *

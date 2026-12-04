@@ -37,7 +37,7 @@ import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
-import com.bifos.assistant.orchestration.application.WorkLogContexts;
+import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.util.List;
@@ -71,7 +71,7 @@ class McpBrowserActGrantTest {
         when(execution.conversationId()).thenReturn(40L);
         when(tabs.read(7L, "T1")).thenReturn(new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "팝업 닫기")), false, "S1"));
-        WorkLogContexts contexts = mock(WorkLogContexts.class);
+        RunWorkLogs contexts = mock(RunWorkLogs.class);
         when(contexts.of(execution)).thenReturn(log.context());
         tools = new McpBrowserTabTools(control, tabs, requests, new BrowserSiteBlocks(mock(GroupSettingStore.class),
             mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
