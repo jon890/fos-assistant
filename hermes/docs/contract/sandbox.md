@@ -81,6 +81,24 @@ Control Plane 예약 작업과 매일 깨우기는 각 에이전트의 profile �
 | `credential_files`, `env_passthrough` | profile 파일과 환경 값을 컨테이너에 넣는 목록 | 없음 |
 
 `cwd` 를 `/workspace` 로 두면 Hermes 가 호스트 쪽에 그 경로가 없다는 경고(`TERMINAL_CWD does not exist`)를 남기지만 컨테이너 안의 작업 디렉터리는 `/workspace` 다.
+
+#### `TERMINAL_CWD does not exist` 경고
+
+v0.23.5 에서 확인했다.
+`agent/runtime_cwd.py` 의 `_existing_dir` 가 `terminal.cwd` 를 backend 와 상관없이 Hermes 쪽 파일 시스템에서 `is_dir` 로 보고, 없으면 부를 때마다 경고를 남긴다.
+매 turn 의 시스템 프롬프트 조립(`agent/system_prompt.py` 의 `_plugin_session_info`, 스킬 프롬프트, context 파일 찾기)과 MCP stdio 서버 실행(`tools/mcp_tool_transport.py` 의 `_stdio_launch`)이 부른다.
+경고가 나도 그 호출들은 `None` 을 받아 원래 쓰던 값(프로세스의 cwd)으로 돈다. 셸의 작업 디렉터리에는 영향이 없다.
+
+이 저장소의 설정으로는 동작을 지키며 경고를 없앨 수 없다. 아래 대안은 버렸다.
+
+| 대안 | 버린 까닭 |
+| --- | --- |
+| `cwd` 를 빼거나 `.` 로 둔다 | docker 의 기본 작업 디렉터리 `/root` 에서 셸이 돈다(`tools/terminal_tool.py` 의 `_backend_default_cwd`) |
+| `cwd` 를 호스트의 사용자 디렉터리로 두고 `docker_mount_cwd_to_workspace` 를 켠다 | 셸은 `/workspace` 에서 돌지만, 사용자가 쓸 수 있는 그 디렉터리의 `AGENTS.md` 가 시스템 프롬프트에 들어가고 호스트 경로가 모델에게 보인다 |
+| docker 전용 작업 디렉터리 칸을 쓴다 | 그런 칸이 없다. `terminal.cwd` 하나뿐이다 |
+
+Hermes 쪽에 빈 `/workspace` 디렉터리를 만들면 경고는 사라지지만, MCP stdio 서버가 프로세스의 cwd 대신 그 디렉터리에서 뜬다.
+근본 수정은 Hermes 가 컨테이너 backend 의 cwd 를 호스트에서 검사하지 않는 것이다.
 `TERMINAL_SANDBOX_DIR` 는 프로세스 환경에서 읽는다. 없으면 그 profile 의 `<HERMES_HOME>/sandboxes` 다.
 
 ### 컨테이너
