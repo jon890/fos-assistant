@@ -53,7 +53,9 @@ test("기본 대화는 기본 비서의 이름표와 이름을 그리지 않고 
     );
     if (testInfo.project.name !== "mobile") {
       await expect(page.getByTestId("conversation-status")).toHaveCount(1);
-      await expect(page.getByRole("main").getByText("이름 검사 비서")).toBeHidden();
+      // 넓은 화면 머리 줄은 지은 이름을 보이고, 에이전트 이름 줄은 숨는다(agent-avatar spec REQ2).
+      await expect(page.getByTestId("header-assistant-name")).toHaveText("이름 검사 비서");
+      await expect(page.getByTestId("conversation-agent-name")).toBeHidden();
     }
 
     // 보관함 대화는 지금처럼 머리 줄과 답에 이름이 있다.
