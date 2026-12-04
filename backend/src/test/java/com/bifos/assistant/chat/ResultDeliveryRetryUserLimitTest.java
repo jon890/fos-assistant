@@ -183,7 +183,8 @@ class ResultDeliveryRetryUserLimitTest {
         assertThat(deliveries.findById(delivery.id()).orElseThrow().status()).isEqualTo(DeliveryStatus.DELIVERED);
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.SYSTEM, MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            .as("다시 전달의 알림 줄과 결과 답. 첫 자동 turn 은 알림 줄 없이 실패했다")
+            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
         assertThat(limiter.used(dad.id())).as("다시 전달이 끝난 뒤 쥔 자리").isZero();
     }
 

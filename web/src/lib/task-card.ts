@@ -18,12 +18,23 @@ const STATES: readonly TaskCardState[] = [
   "STOPPED",
 ];
 
-/** 맡긴 일 카드 하나다. `TaskCardView` 를 그대로 받는다 */
+/**
+ * 맡긴 일 카드 하나다. `TaskCardView` 를 그대로 받는다. 맡긴 일 카드는 `taskId`, 일 카드는 `workId` 가 찬다. 둘은 다른 표의 번호라
+ * 화면은 `taskCardKey` 로 가른다(multi-task-card design DECISION9)
+ */
 export type TaskCard = {
-  /** 카드의 기준 실행 번호다. 화면 안의 자리 표시에 쓴다 */
-  taskId: number;
-  /** 이 번호의 답 아래에 카드를 그린다 */
-  answerExecutionId: number;
+  /** 맡긴 일 카드의 기준 실행 번호다. 일 카드는 null 이다 */
+  taskId: number | null;
+  /** 일 카드의 일 번호다. 맡긴 일 카드는 null 이다 */
+  workId: number | null;
+  /** 이 번호의 답 아래에 카드를 그린다. 없으면(사람이 `/` 스킬로 맡긴 일) 대화 끝에 그린다 */
+  answerExecutionId: number | null;
+  /** `answerExecutionId` 가 없는 일 카드를 낸 질문 메시지다 */
+  anchorMessageId: number | null;
+  /** 일의 하위 작업이 모두 끝나 결과 답을 기다리거나 쓰는 중이다 */
+  summarizing: boolean;
+  /** 일 카드의 결과 답 묶음이다. 다시 전달 단추가 쓴다 */
+  resultDelivery: DeliveryRef | null;
   state: TaskCardState;
   agent: AgentLabel | null;
   startedAt: string;
@@ -54,8 +65,13 @@ export type TaskProgress = {
 /** 카드에 보일 한 줄이다. 중간 안내면 화면이 「비서 안내」 라벨을 붙인다 */
 export type TaskProgressLine = { interim: boolean; text: string };
 
+/** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */
+export type DeliveryRef = { deliveryId: number; status: string };
+
 export type TaskCards = {
   cards: TaskCard[];
+  /** 알림 줄도 결과 답도 없어 대화 끝에 다시 전달 단추를 그릴 묶음이다 */
+  failedDeliveries: DeliveryRef[];
   /** 아직 카드가 아닌 맡김이 카드가 될 가장 이른 시각이다. 화면이 이때 다시 읽는다 */
   recheckAt: string | null;
   /** 기본 대화를 물었을 때만 차는 다른 대화의 기다리는 것이다(single-chat-ui design 「위 막대 한 줄(PR1)」) */
@@ -72,7 +88,8 @@ export type ElsewhereWaiting = {
 
 /** 카드가 보는 맡긴 실행 번호다. 칸이 없으면 카드 번호 하나다 */
 export function taskDelegationIds(card: TaskCard): number[] {
-  return card.delegationIds ?? [card.taskId];
+  // 일 카드는 기준 실행이 없다. 서버가 `delegationIds` 를 주지 않으면 맡긴 실행이 없는 것으로 본다.
+  return card.delegationIds ?? (card.taskId === null ? [] : [card.taskId]);
 }
 
 /** 「맡긴 일 N건」 에 세는 카드인가. 끝난 카드는 한 줄로 접혀 수에서 빠진다(spec DECISION5) */
@@ -80,11 +97,22 @@ export function taskActive(card: TaskCard): boolean {
   return card.state === "NEEDS_ACTION" || card.state === "RUNNING";
 }
 
-/** 카드의 「⋯」 메뉴 항목이다. 그만두기는 진행 중과 확인 필요 카드에만 있다(single-chat-ui spec REQ9) */
-export function taskMenu(state: TaskCardState): ("history" | "stop")[] {
-  return state === "NEEDS_ACTION" || state === "RUNNING"
-    ? ["history", "stop"]
-    : ["history"];
+/** 화면 안에서 카드를 가리키는 열쇠다. 맡긴 일 카드는 `task:<번호>`, 일 카드는 `work:<번호>` 다 */
+export function taskCardKey(card: Pick<TaskCard, "taskId" | "workId">): string {
+  return card.taskId !== null ? `task:${card.taskId}` : `work:${card.workId}`;
+}
+
+/**
+ * 카드의 「⋯」 메뉴 항목이다. 그만두기는 진행 중과 확인 필요 카드에만 있다(single-chat-ui spec REQ9). 일 카드에는 진행 내역이 없다.
+ * 진행 내역은 기준 실행의 실행 패널을 여는데 일 카드에는 기준 실행이 없다
+ */
+export function taskMenu(
+  state: TaskCardState,
+  work = false,
+): ("history" | "stop")[] {
+  const active = state === "NEEDS_ACTION" || state === "RUNNING";
+  if (work) return active ? ["stop"] : [];
+  return active ? ["history", "stop"] : ["history"];
 }
 
 /** 그만두기의 답이다. 뜻은 `docs/features/chat/single-chat-ui/design.md` 의 「그만두기(PR4)」 가 갖는다 */
@@ -124,11 +152,17 @@ export function taskStopNotice(result: TaskStopResult): string | null {
  */
 export function withStopped(
   cards: readonly TaskCard[],
-  stopped: ReadonlySet<number>,
+  stopped: ReadonlySet<string>,
 ): TaskCard[] {
   return cards.map((card) =>
-    stopped.has(card.taskId) && taskActive(card)
-      ? { ...card, state: "STOPPED", progress: null, handoffIds: [] }
+    stopped.has(taskCardKey(card)) && taskActive(card)
+      ? {
+          ...card,
+          state: "STOPPED",
+          progress: null,
+          handoffIds: [],
+          summarizing: false,
+        }
       : card,
   );
 }
@@ -156,7 +190,9 @@ export function taskStateText(state: TaskCardState): string {
 export function taskProgressLine(
   progress: TaskProgress | null,
   running = true,
+  summarizing = false,
 ): TaskProgressLine | null {
+  if (summarizing) return { interim: false, text: "결과를 정리하고 있어요" };
   const text = progress?.text?.trim();
   if (text) return { interim: true, text };
   if (progress?.toolName)
@@ -176,8 +212,9 @@ export function originalRequest(
     content: string;
     executionId?: number | null;
   }[],
-  answerExecutionId: number,
+  answerExecutionId: number | null,
 ): string | null {
+  if (answerExecutionId === null) return null;
   const index = turns.findIndex(
     (turn) =>
       turn.role === "ASSISTANT" && turn.executionId === answerExecutionId,
@@ -201,6 +238,7 @@ export function safeTaskCards(value: unknown): TaskCards {
       safeTaskCard,
       "/api/v1/chat/conversations/:id/tasks",
     ),
+    failedDeliveries: safeFailedDeliveries(row.failedDeliveries),
     recheckAt: typeof row.recheckAt === "string" ? row.recheckAt : null,
     elsewhere: keepValidRows(
       Array.isArray(row.elsewhere) ? row.elsewhere : [],
@@ -208,6 +246,22 @@ export function safeTaskCards(value: unknown): TaskCards {
       "/api/v1/chat/conversations/:id/tasks",
     ),
   };
+}
+
+/** 대화 끝의 다시 전달 묶음을 읽는다. 서버는 `DeliveryRef(deliveryId, status)` 로 준다 */
+export function safeFailedDeliveries(value: unknown): DeliveryRef[] {
+  return keepValidRows(
+    Array.isArray(value) ? value : [],
+    safeDeliveryRef,
+    "/api/v1/chat/conversations/:id/tasks",
+  );
+}
+
+function safeDeliveryRef(value: unknown): DeliveryRef | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { deliveryId, status } = value as Record<string, unknown>;
+  if (typeof deliveryId !== "number" || typeof status !== "string") return null;
+  return { deliveryId, status };
 }
 
 function safeElsewhere(value: unknown): ElsewhereWaiting | null {
@@ -245,11 +299,13 @@ function safeTaskCard(value: unknown): TaskCard | null {
         )
       : [];
   const taskId = number("taskId");
+  const workId = number("workId");
   const answerExecutionId = number("answerExecutionId");
+  const anchorMessageId = number("anchorMessageId");
   const state = row.state as TaskCardState;
   if (
-    taskId === null ||
-    answerExecutionId === null ||
+    (taskId === null && workId === null) ||
+    (answerExecutionId === null && anchorMessageId === null) ||
     !STATES.includes(state) ||
     typeof row.startedAt !== "string"
   )
@@ -260,7 +316,11 @@ function safeTaskCard(value: unknown): TaskCard | null {
       : null;
   return {
     taskId,
+    workId: taskId === null ? workId : null,
     answerExecutionId,
+    anchorMessageId,
+    summarizing: row.summarizing === true,
+    resultDelivery: safeDeliveryRef(row.resultDelivery),
     state,
     agent,
     startedAt: row.startedAt,
@@ -273,7 +333,9 @@ function safeTaskCard(value: unknown): TaskCard | null {
       ? (row.delegationIds as unknown[]).filter(
           (id): id is number => typeof id === "number",
         )
-      : [taskId],
+      : taskId === null
+        ? []
+        : [taskId],
   };
 }
 

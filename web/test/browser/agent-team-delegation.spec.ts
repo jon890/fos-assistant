@@ -170,21 +170,15 @@ test("답 아래 맡긴 줄이 진행 중으로 보이고 자식이 끝나면 �
   await expect(reloaded.getByTestId("delegation-status")).toHaveText("끝남");
 });
 
-test("자동 turn 이 도는 동안에도 결과 도착 줄은 이름표로 보이고 그 turn 이 맡기면 기다림 줄 아래에 진행 중 줄이 생긴다", async ({
+test("위임 결과를 전하는 자동 turn 은 알림 줄 없이 열리고 그 turn 이 맡기면 기다림 줄 아래에 진행 중 줄이 생긴다", async ({
   page,
 }) => {
   const conversationId = await createConversation(
     page,
     "실시간 결과 도착 줄 검사",
   );
+  // 위임 결과는 알림 줄 사건 없이 자동 turn 의 시작으로 온다(multi-task-card 설계 DECISION16).
   await routeEvents(page, conversationId, [
-    {
-      type: "system",
-      conversationId,
-      messageId: SYSTEM_MESSAGE_ID,
-      text: "쇼핑 담당 에이전트의 결과가 도착했어요",
-      deliveredResults: [delegation(1, "SUCCEEDED")],
-    },
     { type: "started", conversationId, executionId: AUTO_EXECUTION_ID },
     {
       type: "delegation",
@@ -199,9 +193,6 @@ test("자동 turn 이 도는 동안에도 결과 도착 줄은 이름표로 보�
 
   await page.goto(`/chat/${conversationId}`);
 
-  await expect(
-    page.getByTestId("system-message").getByTestId("result-arrival"),
-  ).toHaveText("🛍️쇼핑 담당이 끝냈어요");
   const waiting = page.getByTestId("pending-assistant");
   await expect(waiting.getByTestId("delegation-line")).toContainText(
     "쇼핑 담당에게 맡김",
@@ -209,6 +200,7 @@ test("자동 turn 이 도는 동안에도 결과 도착 줄은 이름표로 보�
   await expect(
     waiting.getByTestId("delegation-line").getByTestId("delegation-status"),
   ).toHaveText("진행 중");
+  await expect(page.getByTestId("system-message")).toHaveCount(0);
 });
 
 test("도는 답의 작업 과정에 맡은 에이전트의 도우미 줄과 그 아래 도구 줄이 보인다", async ({
@@ -278,7 +270,7 @@ test("새 답의 시작 전에 온 앞 답의 맡긴 도구 사건은 새 답의
   await expect(waiting.locator('[data-tool="web_extract"]')).toHaveCount(0);
 });
 
-test("결과 도착 줄은 맡은 에이전트의 이름표와 글로 보이고 그 아래 답은 대화 에이전트의 이름표다", async ({
+test("이미 저장된 옛 결과 도착 줄은 맡은 에이전트의 이름표와 글로 보이고 그 아래 답은 대화 에이전트의 이름표다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page, "결과 도착 줄 검사");

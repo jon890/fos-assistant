@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.reply.application.ReplyTargets;
@@ -64,6 +65,7 @@ class ChatTurnRouting {
     private final ReplyTargets replyTargets;
     private final ConversationEntry entry;
     private final RoomConversations rooms;
+    private final ResultDeliveryReads deliveryReads;
 
 
     /**
@@ -379,13 +381,26 @@ class ChatTurnRouting {
 
 
     /**
+     * 다시 생성할 질문이다. 답의 실행이 결과 전달 묶음의 마지막 시도면 결과 답이라 다시 만들 질문이 없다. 알림 줄 없이 온 결과 답은 그 앞의 사람
+     * turn 이 답 없이 실패했으면 바로 앞이 사용자 글일 수 있어 위치만으로 가리지 못한다. 그 밖에는 {@link #previousQuestion} 이다.
+     */
+    ChatMessage regenerableQuestion(List<ChatMessage> active, ChatMessage answer) {
+        if (deliveryReads.isDeliveryTurn(answer.executionId())) {
+            return null;
+        }
+        return previousQuestion(active, answer);
+    }
+
+
+    /**
      * 답 앞의 질문을 뒤로 거슬러 찾는다.
      *
-     * <p>답 바로 앞이 알림 줄이면 사용자 질문 없이 연 자동 turn 의 답이라 다시 만들 질문이 없다. 그때는 null 이다.
+     * <p>답 바로 앞이 알림 줄이거나 다른 답이면 사용자 질문 없이 연 자동 turn 의 답이라 다시 만들 질문이 없다. 그때는 null 이다. 위임 결과와
+     * 일의 결과 답은 알림 줄 없이 맡긴 답 뒤에 온다(multi-task-card 설계 DECISION16).
      */
     static ChatMessage previousQuestion(List<ChatMessage> active, ChatMessage answer) {
         int answerIndex = active.indexOf(answer);
-        if (answerIndex > 0 && active.get(answerIndex - 1).role() == MessageRole.SYSTEM) {
+        if (answerIndex > 0 && active.get(answerIndex - 1).role() != MessageRole.USER) {
             return null;
         }
         for (int index = answerIndex - 1; index >= 0; index--) {

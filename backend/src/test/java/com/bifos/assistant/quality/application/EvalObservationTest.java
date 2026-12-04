@@ -114,7 +114,7 @@ class EvalObservationTest {
 
 
     @Test
-    @DisplayName("끝나지 않은 도구 사건은 빼고 위임 자식 실행의 사건까지 세며, Control Plane 도구만 이름으로 모은다")
+    @DisplayName("끝나지 않은 도구 사건은 빼고 위임 자식 실행의 사건까지 세며, Hermes 내장 도구도 이름으로 모은다")
     void countsCompletedToolsAcrossTree() {
         AgentExecution child = executions.save(AgentExecution.builder()
             .userId(owner.id())
@@ -129,7 +129,7 @@ class EvalObservationTest {
             .startedAt(NOW.plusSeconds(2))
             .build());
         event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__connector_list", false);
-        event(root, 2, ExecutionEventType.TOOL_STARTED, "mcp__fos_assistant__agent_list", null);
+        event(root, 2, ExecutionEventType.TOOL_STARTED, "write_file", null);
         event(child, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_list", false);
         event(child, 2, ExecutionEventType.TOOL_COMPLETED, "web_search", false);
         messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "연결된 플러그인 알려 줘", NOW));
@@ -137,7 +137,7 @@ class EvalObservationTest {
 
         EvalObservation observation = runner.observe(owner, conversation.id(), null);
 
-        assertThat(observation.completedTools()).containsExactlyInAnyOrder("connector_list", "agent_list");
+        assertThat(observation.completedTools()).containsExactlyInAnyOrder("connector_list", "agent_list", "web_search");
         assertThat(observation.tools()).containsExactlyInAnyOrder(new ToolObservation("mcp__fos_assistant__connector_list", false),
             new ToolObservation("mcp__fos_assistant__agent_list", false), new ToolObservation("web_search", false));
         assertThat(observation.answer()).isEqualTo("연결된 플러그인은 없어요");

@@ -446,7 +446,7 @@ class EvalRunner {
 
 
     /**
-     * 판정에 쓸 값을 모은다. 답은 마지막으로 글이 있는 답이고, Control Plane 도구는 문항의 모든 루트 트리에서 끝난 것이다. 끝나지 않은 도구 사건은 빼고 위임 자식
+     * 판정에 쓸 값을 모은다. 답은 마지막으로 글이 있는 답이고, 도구는 문항의 모든 루트 트리에서 끝난 것이다. 끝나지 않은 도구 사건은 빼고 위임 자식
      * 실행의 사건까지 본다. 답변 품질 판정에는 글이 있는 답 모두와 끝난 도구 사건을 함께 넘긴다.
      */
     EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard) {
@@ -472,7 +472,7 @@ class EvalRunner {
         }
         String cardStatus = lastCard == null ? null
             : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
-        return new EvalObservation(answer, EvalJudge.controlPlaneTools(toolNames), instructions, cardStatus, answers, tools);
+        return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools);
     }
 
 
