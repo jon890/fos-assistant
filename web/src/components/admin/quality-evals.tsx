@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
-import { describeAdminError } from "@/components/error-message";
 import { QualityEvalRow } from "@/components/admin/quality-eval-row";
 import { QualityEvalStart } from "@/components/admin/quality-eval-start";
 import {
@@ -16,6 +15,10 @@ import {
   type QualityEval,
   type QualityEvalPage,
 } from "@/lib/quality-api";
+import {
+  startOutcome,
+  type QualityEvalMessage,
+} from "@/lib/quality-eval-outcome";
 
 /** 도는 평가가 있을 때 목록을 다시 읽는 간격이다. 문항 하나가 보통 1~5분이라 15초면 충분하다. */
 const POLL_MS = 15_000;
@@ -25,8 +28,6 @@ type Loaded = {
   evals: QualityEval[];
   nextCursor: string | null;
 };
-
-type Message = { error: boolean; text: string };
 
 async function readJson<T>(response: Promise<Response>): Promise<T | null> {
   try {
@@ -67,35 +68,6 @@ function appended(current: Loaded, page: QualityEvalPage): Loaded {
     ],
     nextCursor: page.nextCursor,
   };
-}
-
-/** 시작 요청의 결과를 안내 한 줄로 바꾼다. 202 는 새로 시작, 200 은 이미 도는 평가다. */
-async function startOutcome(request: Promise<Response>): Promise<Message> {
-  try {
-    const response = await request;
-    const payload = (await response.json().catch(() => ({}))) as {
-      code?: string;
-      message?: string;
-    };
-    if (!response.ok) {
-      return {
-        error: true,
-        text: describeAdminError(
-          payload.code ?? "INTERNAL_ERROR",
-          payload.message ?? "요청을 처리하지 못했어요.",
-        ),
-      };
-    }
-    return {
-      error: false,
-      text:
-        response.status === 202
-          ? "평가를 시작했어요. 문항을 차례로 돌려요."
-          : "이미 평가가 돌고 있어요. 끝나면 결과가 여기에 보여요.",
-    };
-  } catch {
-    return { error: true, text: "요청을 처리하지 못했어요." };
-  }
 }
 
 /**
@@ -173,7 +145,7 @@ export function QualityEvals() {
     useQualityEvals();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<Message | null>(null);
+  const [message, setMessage] = useState<QualityEvalMessage | null>(null);
   const titles = Object.fromEntries(
     (loaded?.bundles ?? []).map((bundle) => [bundle.id, bundle.title]),
   );
@@ -181,7 +153,7 @@ export function QualityEvals() {
   async function start(bundles: string[], tier: string | null) {
     setBusy(true);
     setMessage(null);
-    setMessage(await startOutcome(startQualityEval(bundles, tier)));
+    setMessage(await startOutcome(startQualityEval(bundles, tier), "여기에"));
     setBusy(false);
     setOpen(false);
     reload();
