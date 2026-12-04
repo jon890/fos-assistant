@@ -224,6 +224,28 @@ class SubtaskStopTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("승인한 실행이 도는 하위 작업의 그만할래요는 넘기기와 줄을 바꾸지 않고 승인 실행 중이라고 거절한다")
+    void handoffStopKeepsWhenApprovedRunIsExecuting() {
+        AgentExecution origin = originTurn();
+        String first = held("그만할래요실행중");
+        Long workId = create(origin, step(first));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        insertAction(running.currentExecutionId(), origin.conversationId(), "EXECUTING", null, null, null);
+
+        assertThatThrownBy(() -> buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.STOP))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_ACTION_EXECUTING));
+
+        assertThat(statuses(workId)).containsExactly(SubtaskStatus.RUNNING);
+        assertThat(action(handoff).get("HANDOFF_OUTCOME")).isNull();
+        jdbc.update("UPDATE connector_action SET status = 'SUCCEEDED', executed_at = ? WHERE status = 'EXECUTING'",
+            Timestamp.from(Instant.now()));
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(handoff));
+    }
+
+
+    @Test
     @DisplayName("사람이 맡긴 답을 멈추면 그 답이 만든 일은 기다리던 줄이 시작하지 않고 그만둠이 된다")
     void stoppedAnswerStopsItsWork() {
         AgentExecution origin = originTurn();
