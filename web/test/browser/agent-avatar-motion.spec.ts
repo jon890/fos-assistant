@@ -4,9 +4,9 @@ import { TEST_EMAIL } from "./settings.ts";
 import type { Locator, Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 비서 젤리 캐릭터의 상태와 움직임을 본다(docs/features/chat/agent-avatar/spec.md 의 REQ4 부터 REQ8).
+ * 비서 젤리 캐릭터의 상태와 움직임을 본다(docs/features/chat/agent-avatar/spec.md 의 REQ4 부터 REQ8, assistant-presence 스펙 REQ4).
  *
- * <p>확인할 일이 남지 않은 새 사용자로 기본 대화를 연다. 상태는 캐릭터의 `data-mood`, 움직임은 `data-motion` 과 그려진 애니메이션 이름으로 본다.
+ * <p>확인할 일이 남지 않은 새 사용자로 기본 대화를 연다. 메시지가 없는 새 대화 화면이라 첫 메시지를 보낸 뒤에 큰 얼굴이 나타난다. 상태는 캐릭터의 `data-mood`, 움직임은 `data-motion` 과 그려진 애니메이션 이름으로 본다.
  * 휴대폰은 스펙이 정한 360px 이고 위 막대 얼굴(`assistant-face`)을, 넓은 화면은 머리 줄 얼굴(`header-assistant-face`)을 본다.
  */
 
@@ -91,9 +91,10 @@ async function finish(page: Page, release: () => Promise<void>, answers: number)
 test.describe("움직임을 켠 브라우저", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("답을 기다리는 동안 답 자리에 생각 중 캐릭터가 움직이고, 보이는 동안 얼굴은 눈만 깜박인다", async ({ page, hermes }, testInfo) => {
+  test("답을 기다리는 동안 답 자리에 생각 중 캐릭터가 움직이고, 답 자리가 보여도 큰 얼굴이 같은 모습으로 움직인다", async ({ page, hermes }, testInfo) => {
     await openRoomAsNewPerson(page, testInfo);
-    await expectLook(face(page, testInfo), "idle", "still");
+    // 새 대화 화면에서는 위 막대와 머리 줄 가운데에 얼굴이 없다(assistant-presence 스펙 DECISION21).
+    await expect(face(page, testInfo)).toHaveCount(0);
     // 대본의 첫 줄에서 멈춰, 풀기 전에는 사건이 하나도 오지 않는다(rule-60).
     const input = `젤리 기다림 검사 ${testInfo.project.name}`;
     await script(input, "다 했어요.", [{ event: SCRIPT_PAUSE_EVENT }]);
@@ -104,10 +105,9 @@ test.describe("움직임을 켠 브라우저", () => {
       await expectLook(waiting.getByTestId("live-avatar"), "thinking", "loop");
       await expect(waiting.locator(".animate-pulse")).toHaveCount(0);
       expect(await animationOf(avatar(page), ".jelly-jig")).toBe("jelly-jig");
-      // REQ6: 답 자리가 보이는 동안 얼굴은 몸을 멈추고 눈만 깜박인다.
-      await expectLook(face(page, testInfo), "idle", "blink");
-      expect(await animationOf(face(page, testInfo), ".jelly-jig")).toBe("none");
-      expect(await animationOf(face(page, testInfo), ".jelly-eye")).toBe("jelly-blink");
+      // assistant-presence 스펙 REQ4: 답 자리가 보이는 동안에도 큰 얼굴은 답 자리와 같은 상태로 움직인다.
+      await expectLook(face(page, testInfo), "thinking", "loop");
+      expect(await animationOf(face(page, testInfo), ".jelly-jig")).toBe("jelly-jig");
     } finally {
       await finish(page, () => hermes.releaseLongActivity(), 1);
     }
@@ -137,9 +137,10 @@ test.describe("움직임을 켠 브라우저", () => {
       for (const mood of ["browser", "waiting", "thinking"]) {
         await hermes.releaseLongActivity();
         await expect(avatar(page)).toHaveAttribute("data-mood", mood);
+        // 답 자리가 보이는 채로 큰 얼굴과 답 자리 캐릭터가 함께 같은 모습이다(assistant-presence 스펙 REQ4).
+        await expectLook(face(page, testInfo), mood, "loop");
         if (mood === "browser") await shoot(page, testInfo, "pill");
       }
-      await expectLook(face(page, testInfo), "idle", "blink");
     } finally {
       await finish(page, () => hermes.releaseLongActivity(), 1);
     }
@@ -149,7 +150,7 @@ test.describe("움직임을 켠 브라우저", () => {
     await expectLook(face(page, testInfo), "idle", "still");
   });
 
-  test("글만 흐르는 답을 보는 동안 얼굴은 눈만 깜박이고, 위로 스크롤하면 생각 중 모습으로 움직인다", async ({ page, hermes }, testInfo) => {
+  test("글만 흐르는 답을 보는 동안에도, 위로 스크롤한 뒤에도 큰 얼굴은 생각 중 모습으로 움직인다", async ({ page, hermes }, testInfo) => {
     await openRoomAsNewPerson(page, testInfo);
     const long = `긴 답 ${testInfo.project.name}`;
     await script(long, Array.from({ length: 60 }, (_, index) => `${index + 1}번째 문단이에요.`).join("\n\n"), []);
@@ -162,7 +163,7 @@ test.describe("움직임을 켠 브라우저", () => {
       await send(page, input);
       await expect(page.getByText("쓰고 있어요")).toBeVisible();
       await expect(avatar(page)).toHaveCount(0);
-      await expectLook(face(page, testInfo), "idle", "blink");
+      await expectLook(face(page, testInfo), "thinking", "loop");
       await page.getByTestId("message-scroll").evaluate((box) => box.scrollTo({ top: 0 }));
       await expectLook(face(page, testInfo), "thinking", "loop");
       expect(await animationOf(face(page, testInfo), ".jelly-jig")).toBe("jelly-jig");
@@ -221,12 +222,15 @@ test("움직임 줄이기에서는 캐릭터가 멈춘 그림이고 기다림 �
 test("여섯 상태는 흑백의 28px 와 20px, 전문 에이전트 20px 에서 모양과 소품으로 서로 다르게 보인다", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "스펙이 정한 360px 에서 찍는다");
   await openRoomAsNewPerson(page, testInfo);
+  // 인사 위 캐릭터는 에이전트 목록을 읽은 뒤 그려진다.
+  await expect(page.getByTestId("start-assistant").locator("svg")).toBeVisible();
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate(
       ({ dark, moods }) => {
         document.documentElement.classList.toggle("dark", dark);
         document.getElementById("jelly-sheet")?.remove();
-        const source = document.querySelector('[data-testid="assistant-face"] svg')!;
+        // 새 대화 화면이라 위 막대 얼굴 대신 인사 위의 비서 캐릭터를 본뜬다. 같은 젤리 그림이다.
+        const source = document.querySelector('[data-testid="start-assistant"] svg')!;
         const sheet = document.createElement("div");
         sheet.id = "jelly-sheet";
         sheet.style.cssText = "position:fixed;inset:0;z-index:9999;display:grid;align-content:start;justify-content:start;gap:16px;padding:16px;background:var(--background);filter:grayscale(1)";

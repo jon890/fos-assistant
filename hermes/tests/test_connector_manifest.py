@@ -687,7 +687,7 @@ class ConnectorOwnerBrowserTest(ConnectorGateCase):
 
 
 class ConnectorFieldlessAndSkillTest(ConnectorGateCase):
-    """입력 칸이 없는 플러그인과, 바인딩 설치가 복사할 스킬을 카탈로그로 내는 규칙을 검사한다(ADR-083)."""
+    """입력 칸이 없는 플러그인과, 바인딩 설치가 복사할 스킬을 카탈로그로 내는 규칙을 검사한다(ADR-20261204 / connector-binding)."""
 
     def without_fields(self):
         """시험 플러그인의 칸을 모두 뺀다. `.mcp.json` 의 env 에는 운영자 env 만 남는다."""

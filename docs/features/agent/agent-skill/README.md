@@ -136,7 +136,7 @@ sequenceDiagram
 기존 비공개 에이전트에는 PR1 배포 때 마이그레이션이 다시 시도 칸(`pending_default_toolsets`)에 셸, 파일, 코드 실행, 그림 만들기, 동영상 만들기를 한 번 더하고 5분 주기 작업이 켠다. 비밀값 요청 스킬이 있으면 셸 계열만 알리지 않고 건너뛴다.
 기본 비서의 「그림 만들기」 를 Control Plane 이 스스로 켜고 다시 시도하는 규칙은 [비서가 만든 이미지](../../chat/generated-image/README.md) 의 「기본 비서에 켜기」 가 갖는다.
 
-- 쓸 때는 켤 toolset 과 Control Plane MCP `fos-assistant`, 그 에이전트에 붙은 플러그인 서버 이름으로 `platform_toolsets.api_server` 를 통째로 쓴다. 대시보드 plugin 은 허용 목록 밖의 이름과 플러그인 서버 이름이 빠진 목록을 거절한다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)). `agent.disabled_toolsets` 는 모든 platform 에 적용되므로 보내지 않는다
+- 쓸 때는 켤 toolset 과 Control Plane MCP `fos-assistant`, 그 에이전트에 붙은 플러그인 서버 이름으로 `platform_toolsets.api_server` 를 통째로 쓴다. 대시보드 plugin 은 허용 목록 밖의 이름과 플러그인 서버 이름이 빠진 목록을 거절한다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)). `agent.disabled_toolsets` 는 모든 platform 에 적용되므로 보내지 않는다
 - 쓴 뒤 공유 listener 로 내장 도구를 다시 읽어 요청과 견준다. 이 응답에는 MCP 서버 이름이 없어 Control Plane MCP 는 비교하지 않는다. 대시보드 목록의 `enabled` 는 CLI 기준이라 쓰지 않는다
 - 그룹 공개에서 막는 toolset 은 `AgentToolPolicy` 의 `PRIVATE_ONLY_TOOLSETS` 다. 이 문서는 이것을 「셸·파일·사진 계열」 이라 부른다. 꺼진 에이전트의 공개 범위 변경은 검사하지 않고 켤 때 검사한다. 목록을 읽지 못하면 변경하지 않는다
 - 그 가운데 사용자별 실행 공간에서 도는 toolset 은 `SANDBOX_TOOLSETS` 다. 이 문서는 이것을 「실행 공간 도구」 라 부른다. 도구를 쓸 때마다 실행 공간의 주인을 함께 보낸다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), [ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)). plugin 이 docker 와 local 설정을 쓰는 규칙은 [`hermes/README.md`](../../../../hermes/README.md) 의 「셸 실행 공간」 이 갖는다

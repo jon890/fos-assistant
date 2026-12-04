@@ -182,6 +182,7 @@ function MessageBubbleRow({
     <AssistantRow
       data-testid="assistant-message"
       data-message-id={turn.id}
+      data-live-answer={streaming ? "" : undefined}
       agent={answerAgent}
       room={room}
       className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring data-[highlight=true]:bg-accent"

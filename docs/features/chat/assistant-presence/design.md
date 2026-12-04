@@ -28,10 +28,10 @@ PR1(큰 비서)은 웹만 바꾼다. PR2(원 배지 없애기)는 웹과, 관리
 | 휴대폰 위 막대 | `MobileTopBar` | 얼굴을 두던 대화 화면(지금 `face` 가 참인 화면)이면 세 칸 줄(왼쪽 빈 칸, 가운데 묶음, 오른쪽 단추 자리)로 그린다. 그 밖의 화면과 보관함 대화는 지금 한 줄 그대로다. 상태 줄 자리(`status` slot)를 없애고 한 줄 자리(`subtitle` slot) 하나만 둔다 |
 | 묶음을 보일지 | `ChatChrome` 문맥의 새 setter `setPresence` 와 훅 `useShellPresence(presence)` | 대화 화면이 이력을 읽는 중인지, 새 대화 화면인지, 대화인지 알린다. 위 막대 얼굴의 모습을 알리는 `useShellFace` 와 같은 꼴이다 |
 | 넓은 화면 머리 줄 | `ConversationHeader` | 기본 대화면 같은 세 칸 줄이고 가운데에 `AssistantPresence` 를 둔다. 새 대화 화면이면 가운데를 비운다. 그 밖의 대화는 지금 그대로다 |
-| 이름 아래 한 줄 고르기 | `ConversationSessionView` | `todo.status ?? liveLine ?? todo.progress` 로 하나를 골라 위 막대 한 줄 자리와 머리 줄에 같은 것을 넘긴다 |
+| 이름 아래 한 줄 고르기 | `ConversationSessionView` 가 부르는 `useRoomChrome`(`components/chat/live-line.tsx`) | `todo.status ?? liveLine ?? todo.progress` 로 하나를 골라 위 막대 한 줄 자리와 머리 줄에 같은 것을 넘긴다. 묶음을 보일지도 같은 훅이 알린다. 대화 화면 파일이 길이 상한(400줄)에 닿아 훅으로 뺐다 |
 | 지금 하는 일 줄 | 새 부품 `components/chat/live-line.tsx` 의 `LiveLine` | 글은 `runningLine`, 누르면 도는 답 줄로 간다 |
 | 지금 하는 일의 글 | 새 순수 함수 `runningLine(state)`(`components/chat/activity/activity-summary.ts`) | 지금 `ActivityBlock` 안에 있는 `latestLabel`, `latestTarget` 계산을 옮긴다. 알약과 `LiveLine` 이 같은 함수를 쓴다. 이 파일은 Node 테스트가 직접 읽으므로 `isReadableDetail` 을 상대 경로로 가져온다(rule-59) |
-| 답 자리로 가기 | `MessageList` | 도는 답 줄(첫 글 전의 `pending-assistant` 줄, 글이 흐르면 그 답 줄)에 `data-live-answer` 를 달고, 그 줄로 스크롤하는 함수를 ref(`scrollToLiveRef`)로 대화 화면에 내보낸다 |
+| 답 자리로 가기 | `LiveLine`, `MessageBubble` | 흐르는 답 줄에 `data-live-answer` 를 단다. 지금 하는 일 줄을 누르면 그 대화의 메시지 스크롤 상자(`data-conversation-id`)에서 도는 답 줄(첫 글 전의 `pending-assistant` 줄, 글이 흐르면 `data-live-answer` 줄)을 찾아 스크롤한다. 브라우저 상태 줄이 카드를 찾는 길과 같다 |
 | 큰 얼굴의 모습 | `lib/jelly-mood.ts` 의 `faceLook`, `components/chat/use-jelly-face.ts` 의 `useJellyFace` | 인자에서 `answerVisible` 을 지운다. 기본 대화의 큰 얼굴과 지금 하는 일 줄은 대화 에이전트 행(`currentAgent`)이 없어도 `liveMood` 로 정한다 |
 | 답 자리 보임 관찰 | `useLiveAvatar`, `use-in-scroll-view.ts` | 쓰는 곳이 없어지므로 `onVisible`, `tail` 표지, `useInScrollView` 를 지운다 |
 | 새 대화 캐릭터 | `StartScreenHeader` | 인사 위에 96px 젤리와 지은 이름을 둔다. 지은 이름은 이미 받는 `agents` 에서 `assistantNameOf` 로 고른다 |
@@ -128,7 +128,7 @@ PR1 은 API, 사건, 저장 데이터를 바꾸지 않는다. 바뀌는 것은 �
 
 `runningLine(state: ActivityState): { label: string; target: string | null }` 은 지금 `ActivityBlock` 의 계산을 옮긴 것이다. 도는 항목(`state` 가 `running`)이나 비서 안내 줄 가운데 마지막 것의 `activityLabel` 에 비서 안내면 "비서 안내: " 를 앞에 붙이고, 없으면 "준비하고 있어요" 다. 대상은 읽을 수 있는 도구(`isReadableDetail`)의 `detail` 이다(스펙 DECISION16).
 `LiveLine` 은 `label` 과 `target` 을 한 칸 띄워 한 줄에 쓰고 말줄임이 된다. 걸린 시간은 쓰지 않는다. `aria-live` 를 달지 않는다. 알약 아래의 읽기 전용 알림 줄이 이미 바뀐 일을 알린다(스펙 DECISION15).
-누르면 `scrollToLiveRef.current?.()` 를 부른다. `MessageList` 가 스크롤 상자 안의 `[data-live-answer]` 줄을 `scrollIntoView({ block: "end" })` 로 보인다. 도는 답 줄 아래에는 대화 맨 아래 카드(승인, 넘기기, 맡긴 일), 오류 줄, 대기 말풍선이 더 올 수 있어 맨 아래로 가면 답 줄이 화면 밖에 남을 수 있다. 줄의 끝을 보이므로 길게 흐르는 답도 지금 써지는 곳이 보인다. 새 글 따라가기는 지금 스크롤 처리(`usePageAnchors` 의 `onScroll`)가 맨 아래에 가까운지로 다시 정한다(스펙 DECISION17).
+누르면 그 대화의 스크롤 상자 안에서 도는 답 줄을 찾아 `scrollIntoView({ block: "end" })` 로 보인다. 처음 설계는 `MessageList` 가 스크롤 함수를 ref 로 내보내는 길이었으나, 그리는 동안 ref 를 넘기는 것을 React lint 가 막아 브라우저 상태 줄과 같은 DOM 찾기로 바꿨다. 도는 답 줄 아래에는 대화 맨 아래 카드(승인, 넘기기, 맡긴 일), 오류 줄, 대기 말풍선이 더 올 수 있어 맨 아래로 가면 답 줄이 화면 밖에 남을 수 있다. 줄의 끝을 보이므로 길게 흐르는 답도 지금 써지는 곳이 보인다. 새 글 따라가기는 지금 스크롤 처리(`usePageAnchors` 의 `onScroll`)가 맨 아래에 가까운지로 다시 정한다(스펙 DECISION17).
 
 ### 큰 얼굴의 모습(PR1)
 

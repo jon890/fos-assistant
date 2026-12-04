@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 공유 gateway 가 다시 뜬 것을 알아채고 그 전에 재시작 대기가 된 바인딩을 사람 없이 반영 맞춘다(ADR-20261120 / connector-auto-apply).
+ * 공유 gateway 가 다시 뜬 것을 알아채고 그 전에 재시작 대기가 된 바인딩을 사람 없이 반영 맞춘다(ADR-20261204 / connector-apply).
  *
  * <p>대시보드 plugin 이 답하는 gateway 기동 시각과 바인딩의 재시작 대기 시각(결과 트랜잭션 시각)을 비교한다. 대기 시각이 기동 시각보다
  * {@link #CLOCK_SLACK} 넘게 앞서면 그 gateway 는 대기를 만든 설치의 파일을 읽고 떴다. 마지막으로 본 기동 시각은 저장하지 않는다. 배포는

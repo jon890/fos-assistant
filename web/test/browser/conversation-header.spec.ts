@@ -57,8 +57,8 @@ test("기본 비서의 답에는 이름표가 없고 다른 에이전트의 답�
       "이름 검사 쇼핑",
     );
     if (testInfo.project.name !== "mobile") {
-      await expect(page.getByTestId("conversation-status")).toHaveCount(1);
-      // 넓은 화면 머리 줄은 지은 이름을 보이고, 에이전트 이름 줄은 숨는다(agent-avatar spec REQ2).
+      await expect(page.getByTestId("header-presence")).toHaveCount(1);
+      // 넓은 화면 머리 줄은 가운데에 지은 이름을 보이고, 에이전트 이름 줄은 없다(assistant-presence spec REQ3).
       await expect(page.getByTestId("header-assistant-name")).toHaveText("이름 검사 비서");
       await expect(page.getByTestId("conversation-agent-name")).toBeHidden();
     }
@@ -119,9 +119,9 @@ test("대화와 에이전트 목록을 읽는 동안 머리 줄은 '등록된 �
       releaseAgents();
     }
 
-    // 다 읽은 뒤 기본 대화는 이름 줄 대신 상태 줄을 둔다. 휴대폰은 위 막대가 같은 줄을 보인다.
+    // 다 읽은 뒤 기본 대화는 이름 줄 대신 가운데 비서 묶음을 둔다. 휴대폰은 위 막대가 같은 묶음을 보인다.
     if (testInfo.project.name !== "mobile") {
-      await expect(page.getByTestId("conversation-status")).toHaveCount(1);
+      await expect(page.getByTestId("header-presence")).toHaveCount(1);
     }
     await expect(page.getByText("등록된 에이전트가 없어요")).toHaveCount(0);
   } finally {

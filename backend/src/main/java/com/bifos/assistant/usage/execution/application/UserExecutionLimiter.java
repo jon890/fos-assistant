@@ -240,7 +240,7 @@ public class UserExecutionLimiter implements InterruptibleWork {
 
 
     /**
-     * 모든 사용자가 지금 쥔 자리의 합이다. 운영 정기 작업이 공유 gateway 를 재시작해도 되는지 볼 때 쓴다(ADR-20261120 / connector-auto-apply).
+     * 모든 사용자가 지금 쥔 자리의 합이다. 운영 정기 작업이 공유 gateway 를 재시작해도 되는지 볼 때 쓴다(ADR-20261204 / connector-apply).
      *
      * <p>turn 자리, 원격 종료 확인 자리, {@code RUNNING} 실행 줄을 모두 더한다. 대화 turn 의 루트 줄은 turn 자리와 겹쳐 실제보다 많이 세지만,
      * 재기동 뒤 turn 자리 없이 남은 루트 줄도 놓치지 않는다. 많이 세면 재시작이 늦어질 뿐이고 적게 세면 도는 실행을 끊는다. 사용자 잠금을 잡지

@@ -63,7 +63,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 관리자 반영 완료가 주인의 사용자 행 잠금을 트랜잭션의 첫 문장으로 기다리는지 본다(ADR-083).
+ * 관리자 반영 완료가 주인의 사용자 행 잠금을 트랜잭션의 첫 문장으로 기다리는지 본다(ADR-20261204 / connector-binding).
  *
  * <p>{@link ConnectorBindingServiceMysqlLockTest} 가 같은 검사를 MySQL 에서 돌린다. 테스트 클래스에 트랜잭션을 두지 않는다. 서비스의
  * 트랜잭션과 행 잠금이 실제로 돌아야 동시 요청의 차례를 볼 수 있다. 대시보드의 커넥터, 스킬, 도구 목록 경로만 대역이다.

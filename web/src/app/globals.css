@@ -281,6 +281,18 @@ html[data-keyboard="open"] [data-tab-bar] {
   padding-bottom: 0;
 }
 
+/* 새 대화 화면의 비서 캐릭터는 키보드가 올라온 동안 숨겨 입력창과 인사가 밀리지 않게 한다(assistant-presence 스펙 DECISION18). */
+/* 아이폰은 창이 줄지 않아 키보드 표지로, 안드로이드 Chrome 은 창이 줄어 세로 높이로 안다. 30rem 은 키보드 없는 360x640 휴대폰의 보이는 높이보다 낮다. */
+html[data-keyboard="open"] [data-start-assistant] {
+  display: none;
+}
+
+@media (max-height: 30rem) {
+  [data-start-assistant] {
+    display: none;
+  }
+}
+
 /* 등장 움직임이다. 새로 생긴 줄과 새로 들어온 화면에만 준다. */
 @keyframes message-user {
   from {

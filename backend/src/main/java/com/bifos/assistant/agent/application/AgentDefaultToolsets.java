@@ -331,7 +331,7 @@ public class AgentDefaultToolsets {
     }
 
 
-    /** 대시보드는 목록을 통째로 바꾸므로 지금 켜진 것과 Control Plane MCP, 붙은 커넥터 서버를 함께 보낸다(ADR-083). */
+    /** 대시보드는 목록을 통째로 바꾸므로 지금 켜진 것과 Control Plane MCP, 붙은 커넥터 서버를 함께 보낸다(ADR-20261204 / connector-binding). */
     private static List<String> desired(List<String> current, List<String> wanted, Set<String> connectorServers) {
         LinkedHashSet<String> result = new LinkedHashSet<>(current);
         result.addAll(wanted);

@@ -58,11 +58,11 @@ public enum ErrorCode {
     PRIMARY_AGENT_NO_CONNECTIONS(HttpStatus.CONFLICT),
     /** 셸이나 파일, 다른 사람의 대화에 닿는 toolset은 그룹 에이전트에 둘 수 없다. */
     AGENT_TOOLS_REQUIRE_PRIVATE(HttpStatus.CONFLICT),
-    /** 연결은 비공개 에이전트에만 붙인다. 남이 주인의 계정으로 외부 서비스를 쓰지 못하게 한다(ADR-083). */
+    /** 연결은 비공개 에이전트에만 붙인다. 남이 주인의 계정으로 외부 서비스를 쓰지 못하게 한다(ADR-20261204 / connector-binding). */
     AGENT_CONNECTIONS_REQUIRE_PRIVATE(HttpStatus.CONFLICT),
     /**
      * 연결이 붙은 에이전트는 주인을 바꾸지 못한다. 남의 값이 든 profile 이 새 주인에게 넘어가고, 새 주인은 남의 연결이라 떼지도
-     * 못한다. 지금 주인이 먼저 뗀다(ADR-083).
+     * 못한다. 지금 주인이 먼저 뗀다(ADR-20261204 / connector-binding).
      */
     AGENT_HAS_CONNECTIONS(HttpStatus.CONFLICT),
     /** 셸이나 파일 도구를 켜려 했지만 Hermes 쪽 사용자별 격리 실행 공간이 준비되지 않았다(ADR-086). 도구 목록은 바뀌지 않았다. */
@@ -314,7 +314,7 @@ public enum ErrorCode {
     CONNECTOR_BROWSER_HELD(HttpStatus.CONFLICT),
     /** 그 연결에 승인해 실행을 보낸 호출이 아직 끝나지 않았다. 끝난 뒤에 다시 등록하거나 해제한다(ADR-050). */
     CONNECTOR_ACTION_EXECUTING(HttpStatus.CONFLICT),
-    /** 붙이려는 연결이 값이 확인돼 쓸 수 있는 상태가 아니거나 보관 파일에 값이 없다(ADR-083). */
+    /** 붙이려는 연결이 값이 확인돼 쓸 수 있는 상태가 아니거나 저장한 값이 없다(ADR-20261204 / connector-binding). */
     CONNECTOR_NOT_CONNECTED(HttpStatus.CONFLICT),
     /** 그 플러그인의 OAuth 앱 값이나 토큰 통로 주소가 없어 단추 연결을 시작할 수 없다(ADR-20261120 / connector-oauth). */
     CONNECTOR_OAUTH_NOT_CONFIGURED(HttpStatus.CONFLICT),

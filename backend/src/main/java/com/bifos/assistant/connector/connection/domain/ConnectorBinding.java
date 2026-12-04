@@ -29,7 +29,7 @@ import lombok.experimental.Accessors;
 import org.hibernate.annotations.ColumnDefault;
 
 /**
- * 에이전트 하나에 연결 하나를 붙인 것이다(ADR-083). 에이전트와 연결은 다대다다.
+ * 에이전트 하나에 연결 하나를 붙인 것이다(ADR-20261204 / connector-binding). 에이전트와 연결은 다대다다.
  *
  * <p>연결 상태는 「값이 확인됐는가」 이고 이 상태는 「그 에이전트의 profile 에 설치되고 반영됐는가」 다. 재시작 대기는
  * profile 마다라 여기에 둔다. 떼면 행을 지운다.
@@ -82,14 +82,14 @@ public class ConnectorBinding extends CreatedAtEntity {
     /**
      * 재시작이 필요해진 가장 늦은 설치의 결과 트랜잭션 시각이다.
      *
-     * <p>재시작 감지가 공유 gateway 기동 시각과 비교하고(ADR-20261120 / connector-auto-apply), 관리자가 목록을 본 뒤에 다시 설치가
+     * <p>재시작 감지가 공유 gateway 기동 시각과 비교하고(ADR-20261204 / connector-apply), 관리자가 목록을 본 뒤에 다시 설치가
      * 있었으면 반영 완료가 대기를 풀지 않게 하는 데도 쓴다.
      */
     @Column(name = "restart_required_since")
     private Instant restartRequiredSince;
 
     /**
-     * 반영 예정 시각이다(ADR-20261007 / connector-live-reload).
+     * 반영 예정 시각이다(ADR-20261204 / connector-apply).
      *
      * <p>재시작 없이 공유 gateway 의 MCP 설정 맞추기 주기가 반영할 설치를 보냈을 때 적는다. 이 시각이 지나면 Control Plane 이
      * 반영 맞추기를 스스로 한 번 돌린다. 예정이 없으면 비어 있다.
@@ -97,7 +97,7 @@ public class ConnectorBinding extends CreatedAtEntity {
     @Column(name = "apply_due_at")
     private Instant applyDueAt;
 
-    /** 껐다 켜기 단계다(ADR-20261120 / connector-auto-apply). 껐다 켜기 중이 아니면 비어 있다. */
+    /** 껐다 켜기 단계다(ADR-20261204 / connector-apply). 껐다 켜기 중이 아니면 비어 있다. */
     @Enumerated(EnumType.STRING)
     @Column(name = "cycle_phase", length = 16)
     private CyclePhase cyclePhase;
@@ -111,7 +111,7 @@ public class ConnectorBinding extends CreatedAtEntity {
     private Instant applyFailedAt;
 
     /**
-     * 자동 대기가 시작된 시각이다(ADR-20261120 / connector-auto-apply). 비어 있을 때만 적고 단계가 바뀌어도 그대로 둔다. 관리자 알림의
+     * 자동 대기가 시작된 시각이다(ADR-20261204 / connector-apply). 비어 있을 때만 적고 단계가 바뀌어도 그대로 둔다. 관리자 알림의
      * 24시간을 여기서 센다. {@code READY} 와 사람이 시작한 설치가 비운다.
      */
     @Column(name = "waiting_since")
@@ -212,7 +212,7 @@ public class ConnectorBinding extends CreatedAtEntity {
     }
 
 
-    /** 재시작 대기 시각을 상태 시각과 따로 적는다. 결과 트랜잭션이 plugin 의 답을 받은 시각을 쓴다(ADR-20261120 / connector-auto-apply). */
+    /** 재시작 대기 시각을 상태 시각과 따로 적는다. 결과 트랜잭션이 plugin 의 답을 받은 시각을 쓴다(ADR-20261204 / connector-apply). */
     public void installed(boolean restartRequired, Instant now, Instant restartSince) {
         this.desiredEnabled = true;
         this.restartRequired = this.restartRequired || restartRequired;

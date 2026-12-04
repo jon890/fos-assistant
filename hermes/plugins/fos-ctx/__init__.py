@@ -43,7 +43,7 @@ Control Plane 은 그 결과로 부모 대화의 다음 답을 연다(fos-assist
 ## 플러그인 정책
 
 profile 디렉터리에 이름 대응 파일 `.fos-connector-tools.json` 이 있으면 그 profile 에서는 플러그인 MCP 도구 호출마다
-Control Plane 에 묻고 답대로 한다(fos-assistant ADR-049, ADR-083).
+Control Plane 에 묻고 답대로 한다(fos-assistant ADR-049, ADR-20261204 / connector-binding).
 계약의 정본은 fos-assistant `docs/features/connectors/connector-policy/README.md` 의 「도구 호출 판정」 이고, 이 파일은 그 계약을 그대로 따른다.
 
 대응 파일의 `isolated` 칸이 profile 의 방식을 정한다. 칸이 없으면 참으로 읽는다.
