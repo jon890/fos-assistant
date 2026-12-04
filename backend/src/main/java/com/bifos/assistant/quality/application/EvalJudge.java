@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -80,6 +81,11 @@ final class EvalJudge {
         }
         if (!expect.includes().isEmpty() && expect.includes().stream().noneMatch(answer::contains)) {
             failures.add(MISSING_WORD + ":" + String.join("|", expect.includes()));
+        }
+        for (String item : expect.includesAll()) {
+            if (Stream.of(item.split("\\|", -1)).noneMatch(answer::contains)) {
+                failures.add(MISSING_WORD + ":" + item);
+            }
         }
         for (String word : expect.absent()) {
             if (answer.contains(word)) {
