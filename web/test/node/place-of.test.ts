@@ -13,7 +13,10 @@ test("보관함 대화는 「설정」 이다", () => {
   assert.equal(placeOf("/chat/abc", false, "CHECK"), "settings");
 });
 
-test("사용 사례와 연결은 그 아래 주소까지 자기 곳이다", () => {
+test("할 일, 사용 사례, 연결은 그 아래 주소까지 자기 곳이다", () => {
+  assert.equal(placeOf("/todo", false, null), "todo");
+  assert.equal(placeOf("/todo/x", false, null), "todo");
+  assert.equal(placeOf("/todos", false, null), null);
   assert.equal(placeOf("/use-cases", false, null), "use-cases");
   assert.equal(placeOf("/connections", false, null), "connections");
   assert.equal(placeOf("/connections/12", false, null), "connections");
