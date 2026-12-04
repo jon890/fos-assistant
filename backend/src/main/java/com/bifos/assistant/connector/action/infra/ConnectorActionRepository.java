@@ -395,6 +395,14 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     boolean existsByUserIdAndConnectorIdAndStatus(Long userId, String connectorId, ActionStatus status);
 
 
+    /** 그 시각 뒤에 만든 그 위험도의 승인 줄이다. 구매 일 판정이 일을 찾는다(task-knowledge 설계 「구매 일 판정(PR1)」). */
+    List<ConnectorAction> findByRiskAndStatusIsNotNullAndCreatedAtGreaterThanEqualOrderByIdAsc(ToolRisk risk, Instant from);
+
+
+    /** 그 대화에서 그 플러그인 도구를 판정한 줄이다. 구매 일 판정이 일의 turn 을 고른다. */
+    List<ConnectorAction> findByConversationIdAndConnectorIdOrderByIdAsc(Long conversationId, String connectorId);
+
+
     /** 그 연결에서 그 에이전트의 실행이 판정한 줄 가운데 그 상태인 것이다. 연결을 에이전트에서 뗄 때 고른다. */
     List<ConnectorAction> findByUserIdAndConnectorIdAndAgentIdAndStatus(
         Long userId, String connectorId, Long agentId, ActionStatus status);

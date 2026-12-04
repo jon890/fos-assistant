@@ -1,0 +1,180 @@
+package com.bifos.assistant.quality.taskoutcome.application;
+
+import com.bifos.assistant.connector.offer.application.PurchaseTaskFacts;
+import com.bifos.assistant.connector.offer.application.dto.PluginCall;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseTask;
+import com.bifos.assistant.quality.taskoutcome.application.dto.TaskCandidate;
+import com.bifos.assistant.quality.taskoutcome.application.dto.TaskOutcomeScope;
+import com.bifos.assistant.quality.taskoutcome.config.TaskOutcomeProperties;
+import com.bifos.assistant.quality.taskoutcome.domain.TaskOutcomeJudge;
+import com.bifos.assistant.quality.taskoutcome.domain.TaskSignals;
+import com.bifos.assistant.quality.taskoutcome.domain.type.TaskOutcomeKind;
+import com.bifos.assistant.quality.taskoutcome.infra.TaskOutcomeRepository;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 끝난 지 하루가 지난 구매 일을 한 번씩 판정해 그 일의 첫 turn 루트 실행 줄에 적는다(docs/features/memory/task-knowledge/design.md 의
+ * 「구매 일 판정(PR1)」). 판정 칸이 비어 있을 때만 쓰므로 두 번 돌아도 한 번만 쓰인다.
+ *
+ * <p>일의 turn 은 첫 turn 부터 일의 끝 사이에서 첫 turn 이거나, 트리가 그 플러그인 도구를 불렀거나, 사람의 질문 없이 열린 turn 이다.
+ * 질문이 있는데 그 플러그인을 부르지 않은 turn 은 다른 주제로 보고 토큰에서 뺀다.
+ *
+ * <p>일정이 같은 객체의 메서드를 부르므로 {@code @Transactional} 대신 쓰는 쿼리의 트랜잭션을 여기서 연다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class TaskOutcomeJob {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final TaskOutcomeTasks tasks;
+    private final PurchaseTaskFacts facts;
+    private final TaskOutcomeRepository executions;
+    private final TaskOutcomeProperties properties;
+    private final PlatformTransactionManager transactionManager;
+    private final Clock clock;
+
+
+    /** 매시간 돈다. 시각은 Control Plane 의 시간대를 따르고, 검사에서는 {@code -} 로 끈다. */
+    @Scheduled(cron = "${assistant.quality.task-outcome.cron}")
+    public void runScheduled() {
+        judgeSettled(clock.instant());
+    }
+
+
+    /**
+     * {@code now} 에서 끝난 지 {@code settle} 이 지난 일을 판정해 적는다. 일 하나가 실패해도 다음 일로 간다.
+     *
+     * @return 이번에 적은 일 수
+     */
+    public int judgeSettled(Instant now) {
+        TaskOutcomeScope scope = tasks.scope(now);
+        int written = 0;
+        for (TaskCandidate candidate : scope.open()) {
+            try {
+                if (judge(candidate, scope, now)) {
+                    written++;
+                }
+            } catch (RuntimeException ex) {
+                log.warn("구매 일을 판정하지 못했다 root={} kind={}", candidate.rootId(), ex.getClass().getSimpleName());
+            }
+        }
+        if (written > 0) {
+            log.info("구매 일 판정 written={} open={}", written, scope.open().size());
+        }
+        return written;
+    }
+
+
+    private boolean judge(TaskCandidate candidate, TaskOutcomeScope scope, Instant now) {
+        PurchaseTask task = candidate.task();
+        List<PurchaseTask> all = scope.tasks();
+        if (task.conversationId() == null) {
+            return false;
+        }
+        List<AgentExecution> turns = executions.findTurns(task.conversationId());
+        List<PluginCall> calls = facts.callsIn(task.conversationId(), task.connectorId());
+        Map<Long, Long> callRoots = tasks.rootsOf(calls.stream().map(PluginCall::originExecutionId).toList());
+        Set<Long> pluginTurns = new HashSet<>(callRoots.values());
+        Instant nextStart = all.stream()
+            .filter(other -> Objects.equals(other.conversationId(), task.conversationId()) && other.startedAt().isAfter(task.startedAt())
+                && !candidate.rootId().equals(scope.roots().get(other.originExecutionId())))
+            .map(PurchaseTask::startedAt).min(Comparator.naturalOrder()).orElse(null);
+        Optional<Instant> event = TaskOutcomeJudge.endEvent(signals(task, false, false), task.handoffClosedAt(), task.settledAt(), nextStart);
+        Instant firstStart = turns.stream().filter(turn -> turn.id().equals(candidate.rootId())).map(AgentExecution::startedAt).findFirst()
+            .orElse(task.startedAt());
+        List<AgentExecution> taskTurns = turns.stream()
+            .filter(turn -> !turn.startedAt().isBefore(firstStart) && event.map(turn.startedAt()::isBefore).orElse(true))
+            .filter(turn -> turn.id().equals(candidate.rootId()) || pluginTurns.contains(turn.id())
+                || turn.questionMessageId() == null && !turn.unattended())
+            .toList();
+        Instant end = event.orElseGet(() -> lastEnd(taskTurns, task.startedAt()).plus(properties.settle()));
+        if (end.plus(properties.settle()).isAfter(now)) {
+            return false;
+        }
+        boolean retried = turns.stream().anyMatch(turn -> turn.questionMessageId() != null && pluginTurns.contains(turn.id())
+            && turn.startedAt().isAfter(end) && !turn.startedAt().isAfter(end.plus(properties.retryWindow())));
+        TaskOutcomeKind kind = TaskOutcomeJudge.judge(signals(task, retried, reordered(task, all, end)));
+        Set<Long> roots = taskTurns.stream().map(AgentExecution::id).collect(Collectors.toSet());
+        roots.add(candidate.rootId());
+        Set<Long> ids = new HashSet<>(executions.findTreeIds(roots));
+        ids.addAll(roots);
+        ids.addAll(executions.findSubtaskExecutionIds(Set.copyOf(ids)));
+        long tokens = executions.sumTokens(ids) + executions.sumChildTokens(ids);
+        Set<String> tools = calls.stream().filter(call -> ids.contains(call.originExecutionId())).map(PluginCall::hermesTool)
+            .filter(Objects::nonNull).collect(Collectors.toSet());
+        boolean blocked = "FAILED".equals(task.status()) || !tools.isEmpty() && executions.countFailedTools(ids, tools) > 0;
+        ObjectNode outcome = JSON.createObjectNode()
+            .put("v", TaskOutcomeJudge.VERSION)
+            .put("connector", task.connectorId())
+            .put("outcome", kind.name())
+            .put("tokens", tokens)
+            .put("executionCount", ids.size())
+            .put("toolBlocked", blocked)
+            .put("workaroundDone", blocked && TaskOutcomeJudge.reachedPayment(task.status(), task.handoffNeed()))
+            .putNull("playbook")
+            .put("endedAt", end.toString());
+        Integer updated = new TransactionTemplate(transactionManager).execute(status -> executions.writeOutcome(candidate.rootId(), JSON.writeValueAsString(outcome), end));
+        return updated != null && updated > 0;
+    }
+
+
+    /**
+     * 같은 사용자가 끝 뒤 기간 안에 다른 대화에서 같은 플러그인으로 같은 상품의 일을 시작했는가. 그런 일이 없으면 거짓이고, 있는데 이 일의 상품
+     * 주소를 읽지 못했으면 정할 수 없어 null 이다.
+     */
+    private Boolean reordered(PurchaseTask task, List<PurchaseTask> all, Instant end) {
+        Instant until = end.plus(properties.reorderWindow());
+        List<PurchaseTask> later = all.stream()
+            .filter(other -> Objects.equals(other.userId(), task.userId()) && Objects.equals(other.connectorId(), task.connectorId())
+                && !Objects.equals(other.conversationId(), task.conversationId())
+                && other.startedAt().isAfter(end) && !other.startedAt().isAfter(until))
+            .toList();
+        if (later.isEmpty()) {
+            return false;
+        }
+        if (task.productUrl() == null) {
+            return null;
+        }
+        String product = sameProduct(task.productUrl());
+        return later.stream().anyMatch(other -> other.productUrl() != null && product.equals(sameProduct(other.productUrl())));
+    }
+
+
+    /** 상품 주소에서 추적 인자와 조각, 끝의 빗금을 떼어 같은 상품을 같은 글로 맞춘다. */
+    static String sameProduct(String url) {
+        String bare = url.split("[?#]", 2)[0];
+        return bare.endsWith("/") ? bare.substring(0, bare.length() - 1) : bare;
+    }
+
+
+    private static TaskSignals signals(PurchaseTask task, boolean retried, Boolean reordered) {
+        return new TaskSignals(task.status(), task.errorCode(), task.handoffNeed(), task.handoffNote(), task.handoffOutcome(), retried,
+            reordered);
+    }
+
+
+    private static Instant lastEnd(List<AgentExecution> turns, Instant fallback) {
+        return turns.stream().map(turn -> turn.finishedAt() == null ? turn.startedAt() : turn.finishedAt())
+            .max(Comparator.naturalOrder()).orElse(fallback);
+    }
+}
