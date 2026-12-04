@@ -44,7 +44,8 @@ export function useRoomFollowUps({
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [changes, setChanges] = useState(0);
   const [adding, setAdding] = useState(false);
-  const reportOpen = useReportOpenFollowUps();
+  // 기본 대화는 변경 사건마다 목록을 다시 읽어 알리므로, 여는 동안 점이 따로 읽지 않는다.
+  const reportOpen = useReportOpenFollowUps(room && conversationId !== null);
 
   useEffect(() => {
     const bump = () => setChanges((count) => count + 1);

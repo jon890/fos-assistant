@@ -266,7 +266,7 @@ async function servePages(page: Page, conversationId: string, rows: Row[]) {
   return requests;
 }
 
-test("대화에서 보기는 받지 않은 앞 기록의 답을 받아 열고 그 아래 맡긴 일 카드로 가며, 질문 메시지 자리로도 간다", async ({ page }) => {
+test("대화에서 보기는 받지 않은 앞 기록의 답을 받아 열고 그 아래 맡긴 일 카드로 가며, 질문 메시지 자리와 카드 없는 답 자리로도 간다", async ({ page }) => {
   const created = await page.request.post("/api/chat", { data: { text: `할 일 화면 진입 ${Date.now()}`, agentCode: "browser" } });
   expect(created.ok()).toBeTruthy();
   const conversationId = ((await created.json()) as { conversationId: string }).conversationId;
@@ -302,6 +302,10 @@ test("대화에서 보기는 받지 않은 앞 기록의 답을 받아 열고 �
       title: "질문 자리 할 일",
       chat: { conversationId, executionId: null, messageId: 7, card: null },
     }),
+    finished("log:answer", "AGENT", "2026-12-04", {
+      title: "답 자리 쓰기",
+      chat: { conversationId, executionId: 9006, messageId: null, card: null },
+    }),
   ]);
 
   await page.goto("/todo");
@@ -321,6 +325,14 @@ test("대화에서 보기는 받지 않은 앞 기록의 답을 받아 열고 �
   await question.getByRole("link", { name: "대화에서 보기" }).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await expect(page.locator('[data-message-id="7"]')).toBeInViewport();
+
+  // 카드가 없는 줄은 답 자리로 간다.
+  await todoPlace(page).click();
+  const write = finishedSection(page).locator('[data-kind="AGENT"]');
+  await write.getByRole("button").click();
+  await write.getByRole("link", { name: "대화에서 보기" }).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+  await expect(page.locator('[data-message-id="6"]')).toBeInViewport();
 });
 
 test("다른 사용자의 할 일은 보이지 않고 끝냄, 그만둠, 고치기가 거절되며 그 할 일은 그대로다", async ({ page, context }, testInfo) => {
