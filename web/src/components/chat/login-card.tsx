@@ -35,7 +35,7 @@ const FIELD_INPUT: Record<
 
 /**
  * 답 아래의 로그인 카드다. 카드의 칸에 넣은 값은 Control Plane 이 사이트 로그인 칸에 넣어 제출하고, 2단계 인증은 같은 카드의 다음 칸으로
- * 받는다. 칸을 알아보지 못하는 화면만 그 자리에 원격 화면을 연다. 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다.
+ * 받는다. 칸을 알아보지 못하는 화면이면 큰 「화면에서 직접 할게요」 를 보이고, 원격 화면은 사람이 누를 때만 그 자리에 연다(스펙 DECISION64). 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다.
  *
  * <p>보던 중 새로 생기거나 다시 요청된 카드(`jump`, 번호와 넘긴 시각의 열쇠라 다시 요청할 때마다 바뀐다)와 알림으로 들어온 카드(`jumpFromNotice`)는 저절로 펼친다. 대화를 열 때 이미 있던 카드는 접어 두고
  * 「로그인하기」 로 펼친다(스펙 DECISION41, 설계 「PR1 카드의 자리(웹)」).
@@ -181,7 +181,10 @@ export function LoginCard({
   );
 }
 
-/** 단계에 맞는 칸과 단추다. 칸이 없으면 「화면 보기」 가 기본 단추다. */
+/**
+ * 단계에 맞는 칸과 단추다. 칸이 없으면 「화면 보기」 가 기본 단추다. 카드로 할 수 없는 화면(`UNKNOWN`)이면 그 단추가 큰 「화면에서 직접
+ * 할게요」 가 된다. 원격 화면은 저절로 열지 않는다(스펙 DECISION64).
+ */
 function LoginForm({
   handoffId,
   login,
@@ -206,6 +209,9 @@ function LoginForm({
   const remembered = login.state?.method ?? null;
   const fields = choosing || remembered ? [] : (login.state?.fields ?? []);
   const provider = login.state?.provider ?? null;
+  // 카드의 칸으로 할 수 없는 화면이다. 사람이 원격 화면에서 직접 하도록 큰 단추로 보인다
+  const cannot =
+    login.state?.step === "UNKNOWN" && fields.length === 0 && !choosing;
   return (
     <form
       className="space-y-2"
@@ -312,16 +318,18 @@ function LoginForm({
         {reenter ? null : (
           <>
             <Button
-              size="sm"
+              size={cannot ? "default" : "sm"}
+              className={cannot ? "w-full" : undefined}
               type="button"
               variant={
-                fields.length > 0 || settled || choosing || remembered
+                !cannot &&
+                (fields.length > 0 || settled || choosing || remembered)
                   ? "outline"
                   : "default"
               }
               onClick={onScreen}
             >
-              화면 보기
+              {cannot ? "화면에서 직접 할게요" : "화면 보기"}
             </Button>
             <Button size="sm" type="button" variant="ghost" onClick={onStop}>
               {stopLabel}
