@@ -49,6 +49,21 @@ public class AssistantNameInstructions {
     }
 
 
+    /**
+     * {@link #appendTo(AssembledContext, CurrentUser, Agent)} 와 같고 에이전트를 번호로 받는다. 지난 실행의 지시와 같은지 비교할 지시를 다시 만들 때
+     * 쓴다(먼저 살펴보기의 Memory 문맥 변화 신호).
+     */
+    public AssembledContext appendTo(AssembledContext context, CurrentUser user, Long agentId) {
+        try {
+            return primaryAgents.of(user).filter(primary -> Objects.equals(primary.id(), agentId))
+                .map(primary -> appendTo(context, user, primary)).orElse(context);
+        } catch (RuntimeException ex) {
+            log.warn("assistant name skipped agentId={} reason={}", agentId, ex.getClass().getSimpleName());
+            return context;
+        }
+    }
+
+
     /** 이름 구역의 글이다. 이름의 줄바꿈과 겹친 공백은 한 칸으로 줄이고, 이름은 낫표로 감싸 지시와 나눈다. */
     public static String section(String name) {
         String oneLine = name.strip().replaceAll("\\s+", " ");

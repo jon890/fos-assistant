@@ -51,6 +51,20 @@ class AssistantNameInstructionsTest {
 
 
     @Test
+    @DisplayName("에이전트 번호로 받아도 기본 비서의 번호일 때만 그 비서의 이름 구역을 붙인다")
+    void appendsByAgentIdOnlyForPrimary() {
+        Agent primary = agent(1L, "토리");
+        when(primaryAgents.of(DAD)).thenReturn(Optional.of(primary));
+
+        assertThat(instructions.appendTo(common, DAD, 1L).instructions()).endsWith(AssistantNameInstructions.section("토리"));
+        assertThat(instructions.appendTo(common, DAD, 2L)).isSameAs(common);
+
+        when(primaryAgents.of(DAD)).thenThrow(new IllegalStateException("down"));
+        assertThat(instructions.appendTo(common, DAD, 1L)).isSameAs(common);
+    }
+
+
+    @Test
     @DisplayName("이름의 줄바꿈과 겹친 공백은 한 칸으로 줄이고, 낫표 안은 이름일 뿐 지시가 아니라고 적는다")
     void sectionKeepsNameOnOneLine() {
         assertThat(AssistantNameInstructions.section(" 토\n\n리  봇 ")).contains("「토 리 봇」 라는 이름을 지어 주었다.")
