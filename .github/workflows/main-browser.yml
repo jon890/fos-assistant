@@ -1,0 +1,40 @@
+name: main browser
+
+# main push 가 브라우저 검사의 입력을 바꿨으면 CI(ci.yml)를 브라우저 범위 수동 실행으로 부른다.
+# ci.yml 의 push 실행은 이미지 게시와 운영 배포가 기다리므로, 몇 분 걸리는 브라우저 검사를 거기 넣지 않고 따로 돌린다.
+# 브라우저 실패는 그 실행의 browser-failures job 이 「브라우저 실패」 이슈로 모은다.
+# 판정 규칙은 scripts/ci/ci-paths.mjs, 결정과 까닭은 docs/adr/ADR-20261202-ci-job-selection.md 가 갖는다.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    name: main-browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 브라우저 검사의 입력이 바뀌었는지
+        id: paths
+        run: node scripts/ci/ci-paths.mjs main-browser
+      # GITHUB_TOKEN 으로 만든 이벤트는 새 실행을 만들지 않지만 workflow_dispatch 는 예외다.
+      # 수동 실행은 그때의 main 끝 commit 을 돈다. 연달은 머지는 ci.yml 의 동시 실행 묶음이 하나로 합친다.
+      - name: 브라우저 범위로 CI 부르기
+        if: steps.paths.outputs.browser == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f scope=browser

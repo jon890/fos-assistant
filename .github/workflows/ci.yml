@@ -6,10 +6,17 @@ on:
     # 「검사:전체」 라벨은 붙인 뒤의 다음 push 부터 적용된다.
     types: [opened, synchronize, reopened]
   # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
-  # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
+  # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다.
+  # 브라우저 검사의 입력을 바꾼 main push 는 main-browser.yml 이 브라우저 범위 수동 실행을 따로 불러, 배포가 그 결과를 기다리지 않는다.
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      scope:
+        description: 'all 은 전체 검사, browser 는 브라우저 검사만 돈다'
+        type: choice
+        options: [all, browser]
+        default: all
   schedule:
     # 한국 시간 매일 04:23. PR 이 거의 없는 시간에 전체 검사를 돌려 동시 job 한도를 PR CI 와 다투지 않는다.
     - cron: '23 19 * * *'
@@ -27,8 +34,9 @@ env:
 
 # main push 는 commit 마다 묶음을 따로 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고,
 # 그 commit 을 기다리던 이미지 게시가 실패해 중간 commit 의 이미지가 빠진다.
+# 수동 실행은 범위마다 묶는다. 브라우저 범위는 도는 실행 하나와 기다리는 실행 하나만 남아, 연달은 머지가 job 을 쌓지 않는다.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}-${{ inputs.scope || 'all' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -58,6 +66,7 @@ jobs:
         id: paths
         env:
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, '검사:전체') }}
+          CI_SCOPE: ${{ inputs.scope }}
         run: node scripts/ci/ci-paths.mjs changes
       - name: 공개 정보 검사
         env:
@@ -483,8 +492,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/e2e-ci.mjs issues "$RUNNER_TEMP/e2e-failure"
 
+  # 브라우저 범위 수동 실행(main-browser.yml)은 PR 판정용 job 을 건너뛰어 동시 job 한도를 아낀다. unit, quality, required, bun-audit 이 그렇다.
   unit:
     name: unit
+    if: inputs.scope != 'browser'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -521,7 +532,7 @@ jobs:
   # PR 과 main push 에서는 건너뛰어 PR CI 시간이 늘지 않는다. bun audit 은 node_modules 없이 bun.lock 만 읽는다.
   bun-audit:
     name: bun-audit
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && inputs.scope != 'browser'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -647,7 +658,7 @@ jobs:
   quality:
     name: quality
     needs: changes
-    if: always()
+    if: always() && inputs.scope != 'browser'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -719,7 +730,7 @@ jobs:
   required:
     name: ${{ matrix.check }}
     needs: [changes, backend-tests, quality, browser-backend, browser, e2e-tests, hermes-connectors, hermes-python]
-    if: always()
+    if: always() && inputs.scope != 'browser'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:

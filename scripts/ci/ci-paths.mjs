@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // PR 이 바꾼 파일을 보고 CI 의 무거운 job 을 돌릴지 정한다. 필수 검사의 통과는 gate 로 정하고 ci-required.ts 가 부른다.
 //
-//   node scripts/ci/ci-paths.mjs changes  바뀐 파일로 job 마다 true/false 를 GITHUB_OUTPUT 에 쓴다
+//   node scripts/ci/ci-paths.mjs changes       바뀐 파일로 job 마다 true/false 를 GITHUB_OUTPUT 에 쓴다
+//   node scripts/ci/ci-paths.mjs main-browser  main push 가 브라우저 검사의 입력을 바꿨는지 browser=true/false 로 쓴다
 //
 // 규칙과 까닭은 docs/adr/ADR-20261202-ci-job-selection.md 가 갖는다.
 // 어느 규칙에도 맞지 않는 파일은 모든 job 을 돌린다. 새 디렉터리나 설정 파일이 검사를 건너뛰게 두지 않는다.
@@ -20,6 +21,8 @@ export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
 // 서버 없는 브라우저 spec(web/test/browser/playwright.pure.config.ts)을 돌릴지 내는 출력 이름.
 export const PURE_OUTPUT = "browser-pure";
+// 수동 실행의 범위 입력. main-browser.yml 이 브라우저 범위로 CI 를 부를 때 쓴다.
+export const BROWSER_SCOPE = "browser";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -46,6 +49,8 @@ export const RULES = [
   [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
+  // main push 마다 브라우저 범위 CI 를 부르는 workflow 다. CI job 이 읽지 않고, 모양은 unit 의 테스트가 검사한다.
+  [/^\.github\/workflows\/main-browser\.yml$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
   [/^scripts\/ci\/wait-ci\.ts$/, NONE],
   // 사람이 CI 시간을 잴 때 돌리는 측정 도구다. CI job 이 부르지 않는다.
@@ -202,6 +207,29 @@ export function slowJobsToKeep(files) {
   return [...keep];
 }
 
+/**
+ * PR 밖 실행의 job 판정. main push 는 가벼운 검사만, 브라우저 범위 수동 실행은 브라우저 검사만, 그 밖은 모두 돌린다.
+ * main push 의 브라우저 검사는 배포가 기다리는 push 실행과 나누려고 main-browser.yml 이 브라우저 범위 수동 실행으로 부른다.
+ */
+export function outsidePr(event, scope) {
+  const browserOnly = event === "workflow_dispatch" && scope === BROWSER_SCOPE;
+  return Object.fromEntries(JOBS.map((job) => {
+    if (event === "push") return [job, { run: PUSH_JOBS.includes(job), because: "(main push 빠른 검사)" }];
+    if (browserOnly) return [job, { run: job === "browser", because: "(main push 의 브라우저 검사)" }];
+    return [job, { run: true, because: `(${event || "PR 밖"} 실행)` }];
+  }));
+}
+
+/** main push 의 바뀐 파일 중 브라우저 검사의 입력이 있으면 돌린다. 목록이 비면 판정을 믿지 않고 돌린다. */
+export function mainBrowser(files) {
+  return classify(files).browser;
+}
+
+/** main push 커밋이 첫 부모(직전 main)에 대해 바꾼 파일. merge 커밋과 squash 커밋 모두 첫 부모가 직전 main 이다. */
+function pushedFiles() {
+  return execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"], { encoding: "utf8" }).split("\0").filter(Boolean);
+}
+
 /** PR 의 merge 커밋이 첫 부모(base) 에 대해 바꾼 파일과 지운 파일. 이름 변경은 옛 경로(지움)와 새 경로(추가)로 낸다. */
 function changedFiles() {
   const parents = execFileSync("git", ["rev-list", "--parents", "-n", "1", "HEAD"], { encoding: "utf8" }).trim().split(" ");
@@ -236,9 +264,7 @@ function main() {
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
       pure = classified.browser.run;
     } else {
-      result = Object.fromEntries(JOBS.map((job) => [job, event === "push"
-        ? { run: PUSH_JOBS.includes(job), because: "(main push 빠른 검사)" }
-        : { run: true, because: `(${event || "PR 밖"} 실행)` }]));
+      result = outsidePr(event, process.env.CI_SCOPE);
       pure = result.browser.run;
     }
     // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 merge-ready.mjs 가 머지를 막는다.
@@ -250,7 +276,15 @@ function main() {
     console.log(lines.join("\n"));
     return;
   }
-  console.error("사용법: node scripts/ci/ci-paths.mjs changes");
+  if (command === "main-browser") {
+    const browser = mainBrowser(pushedFiles());
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `browser=${browser.run}\n`);
+    const line = browser.run ? `브라우저 검사를 부른다. 처음 맞은 파일: ${browser.because}` : "브라우저 검사의 입력이 바뀌지 않아 부르지 않는다";
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+    console.log(`browser=${browser.run}\n${line}`);
+    return;
+  }
+  console.error("사용법: node scripts/ci/ci-paths.mjs changes | main-browser");
   process.exit(2);
 }
 
