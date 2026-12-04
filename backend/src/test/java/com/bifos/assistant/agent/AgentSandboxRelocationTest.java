@@ -55,15 +55,29 @@ class AgentSandboxRelocationTest {
     void refusesLeavingAgentSpaceWhileRunning() {
         Agent agent = agent(AgentVisibility.PRIVATE);
         when(defaultToolsets.sandboxRewriteList(agent)).thenReturn(WITH_TERMINAL);
-        when(running.anyRunning(42L)).thenReturn(true);
+        when(running.anyRunning(42L, "relocate")).thenReturn(true);
 
         assertThatThrownBy(() -> relocation.rewriteSandboxForOwner(agent, "a42"))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.AGENT_BUSY);
 
-        verify(runGate).close("relocate");
+        verify(runGate, never()).close("relocate");
         verify(defaultToolsets, never()).writeSandbox(anyString(), anyList(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("실행 공간 도구가 꺼져 있어도 에이전트 공간에서 나갈 때 끝나지 않은 실행이 있으면 거절한다")
+    void refusesLeavingAgentSpaceWhileRunningEvenWithoutSandboxToolsets() {
+        Agent agent = agent(AgentVisibility.PRIVATE);
+        when(defaultToolsets.sandboxRewriteList(agent)).thenReturn(List.of());
+        when(running.anyRunning(42L, "relocate")).thenReturn(true);
+
+        assertThatThrownBy(() -> relocation.rewriteSandboxForOwner(agent, "a42"))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.AGENT_BUSY);
     }
 
 
@@ -86,7 +100,7 @@ class AgentSandboxRelocationTest {
         Agent agent = agent(AgentVisibility.GROUP);
         when(defaultToolsets.sandboxRewriteList(agent)).thenReturn(WITH_TERMINAL);
         when(defaultToolsets.writeSandbox("relocate", WITH_TERMINAL, "a42")).thenReturn(true);
-        when(running.anyRunning(42L)).thenReturn(true);
+        when(running.anyRunning(42L, "relocate")).thenReturn(true);
 
         relocation.rewriteSandboxForOwner(agent, "u7");
 

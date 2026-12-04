@@ -60,6 +60,8 @@ public class AgentSandboxRelocation {
      * @param previousSandboxOwner 되돌려지면 다시 쓸 키. 데이터베이스에 남아 있던 행의 {@link Agent#sandboxOwner()} 다
      */
     public void rewriteSandbox(Agent agent, String previousSandboxOwner) {
+        // 실행 공간 도구가 꺼져 있어도 본다. 나중에 주인이 셸을 켜면 남은 그룹 사용자의 실행이 주인 공간에서 시작할 수 있다.
+        requireIdleLeavingAgentSpace(agent, previousSandboxOwner);
         List<String> desired = defaultToolsets.sandboxRewriteList(agent);
         if (desired.isEmpty()) {
             return;
@@ -106,7 +108,7 @@ public class AgentSandboxRelocation {
      * 않는다.
      */
     public void requireIdleLeavingAgentSpace(Agent agent, String previousSandboxOwner) {
-        if (leavesAgentSpace(agent, previousSandboxOwner) && runningExecutions.anyRunning(agent.id())) {
+        if (leavesAgentSpace(agent, previousSandboxOwner) && runningExecutions.anyRunning(agent.id(), agent.hermesProfile())) {
             throw new ApiException(ErrorCode.AGENT_BUSY, "retry after the agent finishes running");
         }
     }

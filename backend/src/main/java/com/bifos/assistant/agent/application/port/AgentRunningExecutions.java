@@ -8,6 +8,9 @@ package com.bifos.assistant.agent.application.port;
  */
 public interface AgentRunningExecutions {
 
-    /** 이 에이전트의 실행 가운데 아직 {@code RUNNING} 인 것이 있는가. */
-    boolean anyRunning(Long agentId);
+    /**
+     * 이 에이전트의 실행 가운데 아직 {@code RUNNING} 인 것이 있거나, 실행 줄은 닫혔지만 그 profile 에서 원격 run 이 끝났는지 확인하지
+     * 못한 것이 있는가.
+     */
+    boolean anyRunning(Long agentId, String profile);
 }
