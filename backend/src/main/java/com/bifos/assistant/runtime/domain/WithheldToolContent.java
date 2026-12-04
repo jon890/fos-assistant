@@ -17,8 +17,6 @@ public final class WithheldToolContent {
     /** Memory 본문을 읽는 Control Plane MCP 도구 이름의 끝이다. Hermes 는 서버 이름을 앞에 붙여 보낸다. */
     public static final String MEMORY_READ_TOOL_SUFFIX = "memory_read";
 
-    public static final String TASK_KNOWLEDGE_READ = "task_knowledge_read";
-
     /** 결과나 인자에 원고 본문이 실릴 수 있는 도구다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<String> CONTENT_DRAFT_TOOLS = List.of(
         "content_draft_write", "content_draft_read", "content_draft_preview", "content_draft_save");
@@ -54,7 +52,7 @@ public final class WithheldToolContent {
 
     /** 저장소 작업 지식의 결과에서 본문을 빼고 서버가 적은 제목만 남긴다. */
     public static boolean taskKnowledgeRead(String toolName) {
-        return named(toolName, List.of(TASK_KNOWLEDGE_READ));
+        return named(toolName, List.of("task_knowledge_read"));
     }
 
 

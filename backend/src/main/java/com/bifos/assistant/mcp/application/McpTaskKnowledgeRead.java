@@ -6,7 +6,6 @@ import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks.Playbo
 import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks.Section;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
-import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 public class McpTaskKnowledgeRead {
-    public static final String NAME = WithheldToolContent.TASK_KNOWLEDGE_READ;
+    public static final String NAME = "task_knowledge_read";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> FIELDS = Set.of("site", "topic", "section");
