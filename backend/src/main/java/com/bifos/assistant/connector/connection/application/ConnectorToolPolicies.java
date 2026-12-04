@@ -1,6 +1,10 @@
 package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.HermesToolName;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -203,5 +207,53 @@ public final class ConnectorToolPolicies {
             tool.attendedOnly(),
             tool.paymentContext(),
             required && tool.replacesPending());
+    }
+
+
+    /**
+     * 등록 이름이 그 바인딩의 MCP 서버가 낸 도구의 것인가.
+     *
+     * <p>manifest 를 읽었으면 그 서버 이름으로 본다. 읽지 못했으면 붙일 때 적어 둔 서버 이름으로 고른다. 그 호출은 정책을 확인하지
+     * 못한 줄로 남는다.
+     */
+    public static boolean servesTool(
+        ConnectorBinding binding, Optional<ConnectorManifest> manifest, String hermesTool) {
+        if (manifest.isPresent()) {
+            return ownServerTool(manifest.get(), hermesTool);
+        }
+        return binding.mcpServer() != null && hermesTool.startsWith(HermesToolName.of(binding.mcpServer(), ""));
+    }
+
+
+    /** 등록 이름이 그 커넥터의 MCP 서버가 낸 도구의 것인가. 서버 이름까지의 앞부분이 같은지로 본다. */
+    public static boolean ownServerTool(ConnectorManifest manifest, String hermesTool) {
+        return hermesTool.startsWith(HermesToolName.of(manifest.mcpServer(), ""));
+    }
+
+
+    /**
+     * hook 이 보낸 원래 이름으로 등록 이름을 다시 계산해 hook 이 받은 등록 이름과 다르면 이름이 없는 호출로 읽는다. 다른
+     * 서버의 등록 이름이면 다시 계산한 값과 같을 수 없어 이름이 없는 호출이 된다.
+     */
+    public static String confirmedTool(ConnectorManifest manifest, String hermesTool, String toolName) {
+        if (toolName == null
+            || !HermesToolName.of(manifest.mcpServer(), toolName).equals(hermesTool)) {
+            return null;
+        }
+        return toolName;
+    }
+
+
+    public static Optional<ConnectorPolicyAnswer> internalTool(ConnectorManifest manifest, String hermesTool) {
+        var guard = manifest.executionGuard();
+        boolean offerPreparation = guard != null && guard.path("offer_tool").isString() && guard.path("prepare_tool").isString()
+            && HermesToolName.of(manifest.mcpServer(), guard.path("prepare_tool").stringValue()).equals(hermesTool);
+        if (offerPreparation) {
+            return Optional.of(ConnectorPolicyAnswer.blocked(ToolFailureText.alternative(
+                "이 도구는 시스템만 부를 수 있다.", "구매를 시작하려면 상품 고르기 카드를 띄운다").text(), null));
+        }
+        boolean internal = manifest.tools().stream().anyMatch(tool -> tool.controlPlaneOnly()
+            && HermesToolName.of(manifest.mcpServer(), tool.name()).equals(hermesTool));
+        return internal ? Optional.of(ConnectorPolicyAnswer.blocked(ToolFailureText.askUser("이 도구는 시스템만 부를 수 있다.").text(), null)) : Optional.empty();
     }
 }

@@ -1,16 +1,14 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
-import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.approval.application.dto.OfferCheckout;
+import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.util.Sha256;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import java.util.List;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.ObjectNode;
@@ -90,8 +88,6 @@ public class ConnectorFinancialIntake {
     private final ProactiveCheckGuard checks;
     private final ProductOfferIntake offers;
     private final ConnectorBindingRepository bindings;
-    private final AgentExecutionRepository executions;
-    private final ConnectorActionRepository actions;
     private final HermesConnectorClient hermes;
     private final PlatformTransactionManager transactionManager;
 
@@ -253,19 +249,15 @@ public class ConnectorFinancialIntake {
     }
 
 
-    /**
-     * 상품 고르기 카드의 판매처 단추가 그 판매처의 상품 하나로 주문서 승인 카드를 연다(docs/features/connectors/purchase-flow/design.md 의
-     * 「PR3 상품 고르기 카드」). 준비는 카드를 띄운 실행의 것으로 부르고 주인, 바인딩, 연결, 금융 보호 확인은 모델의 준비 호출과 같게 다시
-     * 본다. 중복 키가 카드 번호라 같은 카드의 다시 오기는 같은 승인 줄로 묶인다. 트랜잭션 밖에서 부른다.
-     *
-     * @return 연 승인 줄. 준비가 거절되거나 승인 카드를 만들지 못했으면 빈 값이다
-     */
-    public Optional<OfferCheckout> open(UUID offerId, Long originExecutionId, Long bindingId, String url, List<String> options,
-        int quantity) {
+    /** 승인한 카드에서 검증한 인자로만 준비하고, 새로 시작한 승인 줄만 한 번 실행한다. */
+    ConnectorPolicyAnswer open(CurrentUser user, AgentExecution caller, OfferApprovals.Selected offer) {
+        var started = new AtomicReference<Runnable>();
+        ConnectorPolicyAnswer answer;
         try {
             var read = new TransactionTemplate(transactionManager);
             read.setReadOnly(true);
-            var binding = read.execute(status -> bindings.findById(bindingId)
+            var binding = read.execute(status -> bindings.findById(offer.bindingId())
+                .filter(found -> found.agent().id().equals(caller.agentId()))
                 .map(found -> new Target(found.connection().connectorId(), found.mcpServer(), found.agent().hermesProfile()))
                 .orElseThrow());
             var manifest = ConnectorManifests.find(hermes, binding.connectorId()).orElseThrow();
@@ -273,20 +265,21 @@ public class ConnectorFinancialIntake {
             String tool = contract.operations().keySet().stream()
                 .filter(name -> ConnectorExecutionSnapshot.CHECKOUT.equals(contract.kind(name)))
                 .findFirst().orElseThrow();
-            ObjectNode args = JSON.createObjectNode().put("url", url).put("quantity", quantity);
-            args.putArray("options").addAll(options.stream().map(JSON.getNodeFactory()::textNode).toList());
-            var answer = producer.request(Sha256.hex("v1-product-offer\n" + offerId), () -> executions.findById(originExecutionId)
-                .orElseThrow(), binding.profile(), HermesToolName.of(binding.mcpServer(), tool), tool,
-                JSON.writeValueAsString(args));
-            return Optional.ofNullable(answer.actionId())
-                .flatMap(actions::findByPublicId)
-                .map(action -> new OfferCheckout(action.id(), action.publicId()));
+            JsonNode choice = JSON.readTree(offer.choice());
+            ObjectNode args = JSON.createObjectNode().put("url", choice.get("url").stringValue()).put("quantity", choice.get("quantity").intValue());
+            args.set("options", choice.get("options"));
+            answer = producer.request(Sha256.hex("v1-product-offer\n" + offer.publicId()), () -> caller, binding.profile(),
+                HermesToolName.of(binding.mcpServer(), tool), tool, JSON.writeValueAsString(args), offer, user, started::set);
         } catch (RuntimeException ex) {
-            // 예외 메시지에는 원격 응답과 인자가 섞일 수 있어 단계 코드와 종류만 남긴다.
-            log.warn("상품 고르기 카드의 승인 카드를 열지 못했다 offerId={} stage={} kind={}", offerId,
+            log.warn("상품 고르기 카드로 주문을 시작하지 못했다 offerId={} stage={} kind={}", offer.publicId(),
                 stageOf(ex), ex.getClass().getSimpleName());
-            return Optional.empty();
+            return ConnectorPolicyAnswer.blocked(rejectedMessage(ex), rejectedNote(ex));
         }
+        var run = started.get();
+        if (run != null) {
+            run.run();
+        }
+        return answer;
     }
 
 
