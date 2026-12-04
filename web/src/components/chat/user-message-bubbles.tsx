@@ -1,0 +1,172 @@
+"use client";
+
+import { Fragment } from "react";
+import { cn } from "cn";
+import { sentBubbles } from "./queued-bubbles";
+import {
+  BubbleStatus,
+  UserBubbleActions,
+  UserBubbleBox,
+  UserBubbleText,
+} from "./user-bubble";
+import { AttachmentGallery } from "./message-media";
+import type { VersionSlot } from "@/lib/message-versions";
+import { VersionSwitcher } from "./version-switcher";
+import { parseSkillCommand } from "./skill-command";
+import { MentionLine } from "./delegation-lines";
+import { SteerStatus } from "./steer-status";
+import type { Turn } from "./message-types";
+import { ReplyPreview } from "./reply-box";
+import type { ReplyQuote } from "./ask-replies";
+import { CardQuote } from "./card-quote";
+
+/**
+ * 사용자 메시지 한 줄이다. 경계로 나눈 말풍선, 인용 상자, 맡김 줄, steer 상태, "읽음" 을 그린다. `MessageBubble` 이 사용자 줄에 쓴다.
+ *
+ * @param pick 메시지나 그 안의 첨부를 답장으로 집는다. 집을 수 없으면 `canReply` 가 거짓이다
+ */
+export function UserMessageRow({
+  turn,
+  conversationId,
+  streaming,
+  unsaved,
+  canReply,
+  pick,
+  skillCommandChip,
+  userVersion,
+  onVersionChange,
+  replyQuote,
+  bubbleQuotes,
+  onJump,
+  readMarker,
+}: {
+  turn: Turn;
+  conversationId: string | null;
+  streaming: boolean;
+  unsaved: boolean;
+  canReply: boolean;
+  pick(choice?: { attachmentId?: number }): void;
+  skillCommandChip: boolean;
+  userVersion?: VersionSlot;
+  onVersionChange?(slotId: number, index: number): void;
+  replyQuote?: ReplyQuote;
+  bubbleQuotes?: (ReplyQuote | null)[];
+  onJump?(messageId: number, card?: ReplyQuote): void;
+  readMarker: boolean;
+}) {
+  const attachments = turn.attachments ?? [];
+  const bubbles = sentBubbles(turn);
+  const split = bubbles.length > 1;
+  const replyRow = canReply && !streaming ? () => pick() : undefined;
+  // 맡김 질문은 글 그대로 맡겼으므로 스킬 칩으로 그리지 않는다. 칩은 본문 머리를 읽으므로 첫 말풍선에 둔다.
+  const command =
+    skillCommandChip && !turn.delegatedTo
+      ? parseSkillCommand(bubbles[0].text)
+      : null;
+  const quoteAt = { conversationId, onJump };
+  const rendered = bubbles.map((bubble, index) => {
+    const last = index === bubbles.length - 1;
+    const box = (
+      <UserBubbleBox
+        sentAt={bubble.sentAt}
+        appear={unsaved}
+        copyText={bubble.text}
+        onReply={replyRow}
+      >
+        <UserBubbleText>
+          {index === 0 && command ? (
+            <>
+              <span
+                data-testid="skill-chip"
+                className="mr-1.5 inline-block rounded-full border border-border bg-card px-2 text-xs font-medium leading-5 text-foreground"
+              >
+                /{command.name}
+              </span>
+              {command.rest}
+            </>
+          ) : (
+            bubble.text
+          )}
+        </UserBubbleText>
+        {last && userVersion && userVersion.count > 1 && onVersionChange ? (
+          <div className="mt-2 flex gap-2">
+            <VersionSwitcher
+              slot={userVersion}
+              onChange={(index) => onVersionChange(userVersion.slotId, index)}
+              onPrimary
+            />
+          </div>
+        ) : null}
+        {last ? (
+          <AttachmentGallery
+            conversationId={conversationId}
+            attachments={attachments}
+            onReply={
+              canReply ? (attachmentId) => pick({ attachmentId }) : undefined
+            }
+            copyText={turn.content}
+          />
+        ) : null}
+      </UserBubbleBox>
+    );
+    if (!split) return <Fragment key="whole">{box}</Fragment>;
+    // 경계로 나눈 말풍선은 저마다 복사와 답장 단추, 카드 답이면 인용 상자를 둔다. 복사는 그 말풍선의 글, 답장은 행 전체다(설계 DECISION8).
+    const quote = bubbleQuotes?.[index];
+    return (
+      <div
+        key={bubble.pendingId ?? index}
+        className={cn(
+          "group/bubble relative flex w-full justify-end",
+          quote && "flex-col items-end",
+        )}
+      >
+        <CardQuote quote={quote} {...quoteAt} />
+        {box}
+        {canReply ? (
+          <UserBubbleActions content={bubble.text} onReply={() => pick()} own />
+        ) : null}
+      </div>
+    );
+  });
+  return (
+    <li
+      className={cn(
+        "group relative flex min-w-0 justify-end rounded-lg focus-visible:outline-none data-[highlight=true]:bg-accent",
+        // 맡김 질문은 말풍선 아래에 맡긴 줄을, steer 말풍선과 읽은 말은 상태 글을 둔다. 오른쪽 정렬은 그대로다.
+        (turn.delegatedTo ||
+          turn.steer ||
+          turn.reply ||
+          bubbleQuotes ||
+          canReply ||
+          split ||
+          readMarker) &&
+          "flex-col items-end",
+        split && "gap-1",
+      )}
+      tabIndex={0}
+      data-message-id={turn.id}
+    >
+      {replyQuote || (!split && bubbleQuotes?.[0]) ? (
+        <CardQuote quote={replyQuote ?? bubbleQuotes?.[0]} {...quoteAt} />
+      ) : turn.reply ? (
+        <ReplyPreview
+          reply={turn.reply}
+          conversationId={conversationId}
+          onJump={onJump}
+          className="mb-1 max-w-[70%]"
+        />
+      ) : null}
+      {rendered}
+      {turn.delegatedTo ? <MentionLine line={turn.delegatedTo} /> : null}
+      {turn.steer ? <SteerStatus steer={turn.steer} /> : null}
+      {readMarker ? (
+        <BubbleStatus testId="read-marker" floating>
+          읽음
+        </BubbleStatus>
+      ) : null}
+      {canReply && !split ? (
+        <UserBubbleActions content={turn.content} onReply={() => pick()} />
+      ) : null}
+    </li>
+  );
+}

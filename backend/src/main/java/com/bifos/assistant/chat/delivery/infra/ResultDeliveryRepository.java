@@ -35,6 +35,19 @@ public interface ResultDeliveryRepository extends JpaRepository<ResultDelivery, 
     List<ResultDelivery> findByConversationIdAndLastAttemptNoticeMessageIdIn(Long conversationId, Collection<Long> noticeIds);
 
 
+    /** 마지막 시도가 그 실행 줄을 이은 묶음이 있는가. 그 실행이 결과를 전하는 자동 turn 인지 본다. */
+    boolean existsByLastAttemptExecutionId(Long executionId);
+
+
+    /** 그 대화에서 마지막 시도의 실행 줄이 그 번호들 가운데 있는 묶음이다. */
+    List<ResultDelivery> findByConversationIdAndLastAttemptExecutionIdIn(Long conversationId, Collection<Long> executionIds);
+
+
+    /** 그 대화에서 그 상태들 가운데 하나이고 마지막 시도에 알림 줄이 없는 묶음이다. 번호순이다. */
+    List<ResultDelivery> findByConversationIdAndStatusInAndLastAttemptNoticeMessageIdIsNullOrderByIdAsc(
+        Long conversationId, Collection<DeliveryStatus> statuses);
+
+
     /** 그 대화에서 위임 결과 알림 줄이 그 번호들 가운데 있는 묶음이다. */
     List<ResultDelivery> findByConversationIdAndDelegationNoticeMessageIdIn(Long conversationId, Collection<Long> noticeIds);
 

@@ -35,3 +35,10 @@ export const stopTask = (conversationId: string, taskId: number) =>
     `/api/chat/conversations/${conversationId}/tasks/${taskId}/stop`,
     { method: "POST" },
   );
+
+/** 일 카드 하나를 그만둔다. 일의 남은 하위 작업을 모두 그만두고 답은 `TaskStop` 이다(`docs/features/agent/multi-task-card/design.md` 의 「그만두기」). */
+export const stopWork = (conversationId: string, workId: number) =>
+  callConnectorApi<TaskStop>(
+    `/api/chat/conversations/${conversationId}/works/${workId}/stop`,
+    { method: "POST" },
+  );

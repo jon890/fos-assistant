@@ -224,7 +224,7 @@ class DelegationWakeUserLimitTest {
             .isNotNull();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            .containsExactly(MessageRole.ASSISTANT);
         assertThat(scheduler.drain()).as("결과를 전한 뒤의 예약").isEmpty();
         assertThat(limiter.used(dad.id())).as("자동 turn 이 끝난 뒤 쥔 자리").isZero();
     }
