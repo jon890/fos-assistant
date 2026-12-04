@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Control Plane 계약의 변경 조각 검사다. 설계는 docs/features/platform/api-contracts/design.md 의 「버전과 변경 기록」 이 갖는다.
+// Control Plane 계약의 변경 조각 검사다. 설계는 docs/features/platform/api-contracts/design.md 의 버전과 변경 기록 절이 갖는다.
 //
 //   node scripts/contracts/changes.ts check --base <SHA> --head <SHA> [--head-ref <브랜치>]
 //
