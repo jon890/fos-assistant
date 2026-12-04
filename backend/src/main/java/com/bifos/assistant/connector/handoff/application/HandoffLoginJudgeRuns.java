@@ -16,6 +16,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -31,7 +32,7 @@ import org.springframework.stereotype.Service;
  * 로그인 화면 판단을 Hermes 실행 하나로 묻는다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION31, DECISION32).
  *
  * <p>그 로그인 넘기기를 낸 실행(origin 실행)의 에이전트 profile 로, Control Plane 이 정한 새 session 에서 돈다. 실행 줄은 대화 없이 만들고 Hermes 에
- * 보내기 전에 판단 표시를 커밋해, 도구 판정이 그 session 의 도구 호출을 모두 거절하게 한다. 20초 안에 끝나지 않으면 멈추라고 보내고 실패로 본다. 실행 줄과
+ * 보내기 전에 판단 표시를 커밋해, 도구 판정이 그 session 의 도구 호출을 모두 거절하게 한다. 20초 안에 끝나지 않으면 멈추라고 보내고 실패로 보며, 원격 run 이 끝날 때까지 사용자 실행 자리를 쥔다. 실행 줄과
  * 사용량만 남기고 입력과 답은 실행 줄, 사건, 로그에 넣지 않는다. 끝난 판단은 session 과 기록 파일을 바로 지우고, 점검이 1분 뒤에 한 번 더 지운다. 멈춘 판단은 점검만 지운다.
  * 트랜잭션 밖에서 부른다.
  */
@@ -51,6 +52,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     private final AgentRuntimes runtimes;
     private final LoginJudgePurge purge;
     private final LoginJudgeProperties properties;
+    private final UserExecutionLimiter limiter;
 
 
     @Override
@@ -107,7 +109,8 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             return Optional.ofNullable(result.output());
         } catch (RuntimeException ex) {
             if (runId != null && !awaited) {
-                stop(agent, runId);
+                // 결과를 받지 못한 판단 run 은 대화가 없어 대화 멈추기로 멈추지 않는다. 멈추라고 보내고 끝날 때까지 사용자 자리를 쥔다(ADR-069)
+                limiter.holdUntilRemoteEnds(user.id(), execution.id(), agent.runtimeTarget(), runId, false);
             }
             try {
                 recorder.fail(execution, ex instanceof ApiException api ? api.code().name() : "LOGIN_JUDGE_FAILED");
@@ -120,16 +123,6 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             if (awaited) {
                 purge.purgeNow(execution, agent);
             }
-        }
-    }
-
-
-    /** 결과를 받지 못한 판단 실행은 대화가 없어 대화 멈추기로 멈추지 않는다. 여기서 멈춘다. */
-    private void stop(Agent agent, String runId) {
-        try {
-            runtimes.of(agent.runtimeTarget()).stop(agent.runtimeTarget(), runId);
-        } catch (RuntimeException ex) {
-            log.warn("login judge stop failed kind={}", ex.getClass().getSimpleName());
         }
     }
 }

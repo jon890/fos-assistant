@@ -53,13 +53,16 @@ class LoginJudgePurgeTest {
         when(execution.id()).thenReturn(90L);
         when(execution.agentId()).thenReturn(3L);
         when(execution.hermesSessionId()).thenReturn("login-judge-x");
-        when(agent.runtimeTarget()).thenReturn(HERMES);
+        when(execution.runtime()).thenReturn(RuntimeKind.HERMES);
+        when(execution.profileName()).thenReturn("dad");
+        when(agent.runtimeTargetOf(RuntimeKind.HERMES, "dad")).thenReturn(HERMES);
+        when(agent.runtimeTarget()).thenReturn(new RuntimeTarget(RuntimeKind.ACP, "acp", "changed"));
         when(runtimes.of(HERMES)).thenReturn(runtime);
     }
 
 
     @Test
-    @DisplayName("session 과 기록 파일을 모두 지우면 지운 때를 적는다")
+    @DisplayName("에이전트의 런타임이 바뀌어도 실행이 돈 곳에서 session 과 기록 파일을 모두 지우면 지운 때를 적는다")
     void marksAfterBothDeletes() {
         when(files.delete("dad", "login-judge-x")).thenReturn(true);
 

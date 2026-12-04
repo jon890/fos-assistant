@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
+import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -64,14 +65,15 @@ public class LoginJudgePurge {
         if (session == null) {
             return true;
         }
+        // 실행 뒤에 에이전트의 런타임이 바뀌어도 그 실행이 돈 곳에서 지운다
+        RuntimeTarget target = agent.runtimeTargetOf(execution.runtime(), execution.profileName());
         try {
             // 멈추라고 보낸 run 이 아직 돌면 기록을 더 쓸 수 있다. 끝난 뒤의 점검으로 미룬다
-            if (execution.hermesRunId() != null
-                && runtimes.of(agent.runtimeTarget()).lookupRun(agent.runtimeTarget(), execution.hermesRunId()).state() == RunLookup.State.RUNNING) {
+            if (execution.hermesRunId() != null && runtimes.of(target).lookupRun(target, execution.hermesRunId()).state() == RunLookup.State.RUNNING) {
                 return false;
             }
-            runtimes.of(agent.runtimeTarget()).deleteSession(agent.runtimeTarget(), session);
-            return files.delete(agent.runtimeTarget().unit(), session);
+            runtimes.of(target).deleteSession(target, session);
+            return files.delete(target.unit(), session);
         } catch (RuntimeException ex) {
             log.warn("login judge purge failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
             return false;

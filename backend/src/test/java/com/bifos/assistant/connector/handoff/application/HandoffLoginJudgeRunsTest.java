@@ -32,6 +32,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -61,8 +62,9 @@ class HandoffLoginJudgeRunsTest {
     private final AgentRuntimes runtimes = mock(AgentRuntimes.class);
     private final AgentRuntime runtime = mock(AgentRuntime.class);
     private final LoginJudgePurge purge = mock(LoginJudgePurge.class);
+    private final UserExecutionLimiter limiter = mock(UserExecutionLimiter.class);
     private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, users, modelTiers, judges, recorder, runtimes, purge,
-        new LoginJudgeProperties(ModelTier.INSTANT));
+        new LoginJudgeProperties(ModelTier.INSTANT), limiter);
     private final Agent agent = mock(Agent.class);
     private final AgentExecution origin = mock(AgentExecution.class);
     private final AgentExecution judge = mock(AgentExecution.class);
@@ -117,14 +119,14 @@ class HandoffLoginJudgeRunsTest {
 
 
     @Test
-    @DisplayName("20초를 넘기면 멈추라고 보내고 실패로 남기며, 기록 지우기는 점검에 맡긴다")
+    @DisplayName("20초를 넘기면 멈추라고 보내고 원격 run 이 끝날 때까지 자리를 쥐며, 실패로 남기고 기록 지우기는 점검에 맡긴다")
     void timeoutStopsAndFailsWithoutImmediatePurge() {
         when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT)))
             .thenThrow(new ApiException(ErrorCode.HERMES_RUN_TIMEOUT, "timeout"));
 
         assertThat(runs.run(request(false))).isEmpty();
 
-        verify(runtime).stop(HERMES, "run-1");
+        verify(limiter).holdUntilRemoteEnds(USER, 90L, HERMES, "run-1", false);
         verify(recorder).fail(judge, "HERMES_RUN_TIMEOUT");
         verify(purge, never()).purgeNow(any(), any());
     }
