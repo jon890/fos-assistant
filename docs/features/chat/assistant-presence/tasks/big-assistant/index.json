@@ -1,0 +1,51 @@
+{
+  "name": "big-assistant",
+  "description": "위 막대와 머리 줄 가운데의 큰 비서, 이름 아래 한 줄, 새 대화 화면의 96px 캐릭터",
+  "pr_scope": "기본 대화의 위 막대와 넓은 화면 머리 줄 가운데에 44px 비서와 이름, 이름 아래 한 줄을 두고 새 대화 화면에 96px 캐릭터를 둔다.",
+  "deferred": [
+    {
+      "what": "PR2 원 배지 없애기: 글자 원 배지와 이모지 원 배지 자리를 젤리 캐릭터로 바꾸고 비서 설정의 이모지와 색 고르기를 빼며 관리자 응답에 primary 칸을 더한다",
+      "why": "스펙 DECISION8 이 큰 비서와 원 배지 없애기를 두 PR 로 나눴다",
+      "after": "이 계획의 PR 이 머지된 뒤"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/chat/assistant-presence/spec.md",
+  "design": "docs/features/chat/assistant-presence/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ3",
+    "REQ4",
+    "REQ5",
+    "REQ8"
+  ],
+  "total_phases": 2,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ4"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ3",
+        "REQ4",
+        "REQ5",
+        "REQ8"
+      ]
+    }
+  ]
+}
