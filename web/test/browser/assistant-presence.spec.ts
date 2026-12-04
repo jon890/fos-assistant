@@ -1,0 +1,278 @@
+import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
+import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
+import { exchange, saveName, script, send, signInAsNewPerson } from "./new-person.ts";
+import type { Locator, Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
+
+/**
+ * 화면에서 잘 보이는 비서를 본다(docs/features/chat/assistant-presence/spec.md 의 REQ1 부터 REQ5, REQ8).
+ *
+ * <p>휴대폰은 스펙이 정한 360px 의 위 막대를, 넓은 화면은 머리 줄을 본다. 새 사용자로 들어와 다른 검사의 대화와 섞이지 않는다.
+ * 답의 상태는 가짜 Hermes 대본의 사건과 멈춤으로 고정한다(rule-60).
+ */
+
+const APP_NAME = "검사용 비서";
+
+function mobile(testInfo: TestInfo): boolean {
+  return testInfo.project.name === "mobile";
+}
+
+async function open(page: Page, testInfo: TestInfo, name: string | null): Promise<void> {
+  const code = await signInAsNewPerson(page, testInfo, "presence", "비서 보는 사람");
+  if (mobile(testInfo)) await page.setViewportSize({ width: 360, height: 780 });
+  if (name !== null) {
+    await page.goto(`/agents/${code}`);
+    await saveName(page, name);
+  }
+  await page.goto("/");
+  await expect(page).toHaveURL(CONVERSATION_URL);
+  await expect(page.getByRole("textbox", { name: "메시지" })).toBeEnabled();
+}
+
+/** 보이는 쪽의 가운데 묶음이다. 휴대폰은 위 막대, 넓은 화면은 머리 줄이다 */
+function presence(page: Page, testInfo: TestInfo): Locator {
+  return mobile(testInfo) ? page.getByTestId("top-bar-presence") : page.getByTestId("header-presence");
+}
+
+/** 보이는 쪽의 큰 얼굴이다 */
+function face(page: Page, testInfo: TestInfo): Locator {
+  return page.getByTestId(mobile(testInfo) ? "assistant-face" : "header-assistant-face");
+}
+
+/** 보이는 쪽의 이름이다 */
+function title(page: Page, testInfo: TestInfo): Locator {
+  return page.getByTestId(mobile(testInfo) ? "top-bar-title" : "header-assistant-name");
+}
+
+/** 가운데 묶음을 담은 줄이다. 휴대폰은 위 막대, 넓은 화면은 머리 줄의 세 칸 줄이다 */
+function bar(page: Page, testInfo: TestInfo): Locator {
+  return mobile(testInfo) ? page.getByRole("banner").first() : page.getByTestId("header-presence").locator("..");
+}
+
+/** 이름 아래 지금 하는 일 줄 가운데 보이는 것이다. 위 막대와 머리 줄에 함께 그려지고 CSS 가 한쪽을 숨긴다 */
+function liveLine(page: Page): Locator {
+  return page.getByTestId("live-line").filter({ visible: true });
+}
+
+async function heightOf(locator: Locator): Promise<number> {
+  return Math.round((await locator.boundingBox())!.height);
+}
+
+/** 화면을 라이트와 다크로 찍어 남긴다. 작성자와 verify 가 눈으로 본다(설계 「검증 전략」) */
+async function shoot(page: Page, testInfo: TestInfo, name: string) {
+  for (const theme of ["light", "dark"] as const) {
+    await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+    const path = testInfo.outputPath(`assistant-presence-${name}-${testInfo.project.name}-${theme}.png`);
+    await page.screenshot({ path, animations: "disabled" });
+    await testInfo.attach(`${name}-${theme}`, { path, contentType: "image/png" });
+  }
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+}
+
+/** 대본의 멈춤에 닿기 전에 풀면 아무 일도 없으므로, 답이 들어올 때까지 풀기를 되풀이한다 */
+async function finish(page: Page, release: () => Promise<void>, answers: number) {
+  await expect
+    .poll(async () => {
+      await release();
+      return page.getByTestId("assistant-message").count();
+    })
+    .toBe(answers);
+}
+
+test("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭터와 이름이 있고, 첫 메시지 뒤 가운데 묶음으로 옮겨 간다", async ({ page }, testInfo) => {
+  await open(page, testInfo, "토리");
+  // REQ5: 새 대화 화면에서는 인사 위에 96px 캐릭터와 이름이 있고 위 막대와 머리 줄 가운데는 비었다.
+  const start = page.getByTestId("start-assistant");
+  const jelly = start.locator("svg");
+  await expect(jelly).toHaveAttribute("data-mood", "idle");
+  await expect(jelly).toHaveAttribute("data-motion", "blink");
+  expect(await heightOf(jelly)).toBe(96);
+  await expect(page.getByTestId("start-assistant-name")).toHaveText("토리");
+  const greeting = page.getByRole("heading", { level: 1, name: /무엇을 도와드릴까요\?$/ });
+  expect((await start.boundingBox())!.y).toBeLessThan((await greeting.boundingBox())!.y);
+  await expect(face(page, testInfo)).toHaveCount(0);
+  await expect(page.getByTestId("todo-entry").filter({ visible: true })).toHaveCount(1);
+  await shoot(page, testInfo, "start");
+
+  // DECISION21: 첫 메시지를 보내면 큰 캐릭터가 사라지고 가운데에 얼굴과 이름이 나타난다.
+  await exchange(page, `큰 비서 검사 ${testInfo.project.name}`);
+  await expect(start).toHaveCount(0);
+  await expect(title(page, testInfo)).toHaveText("토리");
+  // REQ1, REQ3: 얼굴은 44px 이고 묶음의 가로 가운데가 화면(넓은 화면은 머리 줄) 가운데와 같다.
+  const faceBox = (await face(page, testInfo).boundingBox())!;
+  expect(Math.round(faceBox.width)).toBe(44);
+  const box = (await presence(page, testInfo).boundingBox())!;
+  const frame = mobile(testInfo) ? { x: 0, width: page.viewportSize()!.width } : (await bar(page, testInfo).boundingBox())!;
+  expect(Math.abs(box.x + box.width / 2 - (frame.x + frame.width / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs(faceBox.x + faceBox.width / 2 - (frame.x + frame.width / 2))).toBeLessThanOrEqual(1);
+  // REQ8: 캐릭터는 읽기 프로그램에 숨고 이름은 글로 읽힌다.
+  await expect(face(page, testInfo)).toHaveAttribute("aria-hidden", "true");
+  await expect(presence(page, testInfo).getByText("토리", { exact: true })).toBeVisible();
+  await shoot(page, testInfo, "room");
+
+  if (mobile(testInfo)) {
+    // REQ1: 위로 스크롤해도 위 막대가 그대로 보인다.
+    await page.getByTestId("message-scroll").evaluate((node) => node.scrollTo({ top: 0 }));
+    await expect(face(page, testInfo)).toBeInViewport();
+  } else {
+    // REQ3: 왼쪽 끝에는 얼굴이 없다. 얼굴은 가운데 칸 하나뿐이다.
+    await expect(page.getByTestId("header-assistant-face")).toHaveCount(1);
+    expect(faceBox.x - frame.x).toBeGreaterThan(frame.width / 4);
+  }
+});
+
+test("이름을 짓지 않은 사용자는 휴대폰 위 막대에 앱 이름, 넓은 화면 머리 줄에는 얼굴만 있고 새 대화 화면에는 캐릭터만 있다", async ({ page }, testInfo) => {
+  await open(page, testInfo, null);
+  await expect(page.getByTestId("start-assistant").locator("svg")).toBeVisible();
+  await expect(page.getByTestId("start-assistant-name")).toHaveCount(0);
+  await exchange(page, `짓기 전 검사 ${testInfo.project.name}`);
+  await expect(face(page, testInfo)).toBeVisible();
+  if (mobile(testInfo)) await expect(title(page, testInfo)).toHaveText(APP_NAME);
+  else await expect(title(page, testInfo)).toHaveCount(0);
+});
+
+test("휴대폰 위 막대의 긴 이름은 한 줄에서 말줄임이 된다", async ({ page }, testInfo) => {
+  test.skip(!mobile(testInfo), "넓은 화면은 agent-avatar-name.spec.ts 가 본다");
+  const longName = "아주 긴 이름을 가진 우리 집 비서".repeat(5);
+  await open(page, testInfo, longName);
+  await exchange(page, `긴 이름 ${testInfo.project.name}`);
+  const name = title(page, testInfo);
+  await expect(name).toHaveText(longName);
+  const shape = await name.evaluate((element) => ({
+    lines: Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)),
+    clipped: element.scrollWidth > element.clientWidth,
+    ellipsis: getComputedStyle(element).textOverflow,
+  }));
+  expect(shape).toEqual({ lines: 1, clipped: true, ellipsis: "ellipsis" });
+});
+
+test.describe("움직임을 켠 브라우저", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("답이 도는 동안 이름 아래에 지금 하는 일이 알약과 같은 글로 보이고, 누르면 도는 답으로 가며, 끝나면 사라진다", async ({ page, hermes }, testInfo) => {
+    test.setTimeout(90_000);
+    await open(page, testInfo, "토리");
+    // 위로 스크롤할 거리가 있도록 긴 답을 먼저 받는다.
+    const long = `긴 답 ${testInfo.project.name}`;
+    await script(long, Array.from({ length: 60 }, (_, index) => `${index + 1}번째 문단이에요.`).join("\n\n"));
+    await send(page, long);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1, { timeout: 30_000 });
+    await expect(liveLine(page)).toHaveCount(0);
+    const idleHeight = await heightOf(bar(page, testInfo));
+
+    const input = `지금 하는 일 ${testInfo.project.name}`;
+    await script(input, "다 찾았어요.", [
+      { event: "tool.started", tool: "web_search", preview: "서울 날씨" },
+      { event: SCRIPT_PAUSE_EVENT },
+      { event: "tool.completed", tool: "web_search", duration: 0.2, error: false },
+      { event: "tool.started", tool: "browser_page_read", preview: "" },
+      { event: SCRIPT_PAUSE_EVENT },
+      { event: "tool.completed", tool: "browser_page_read", duration: 0.2, error: false },
+      { event: SCRIPT_PAUSE_EVENT },
+    ]);
+    try {
+      await send(page, input);
+      // REQ2: 알약의 문장과 대상이 이름 아래에 보이고 걸린 시간은 없다.
+      await expect(liveLine(page)).toHaveText("검색하고 있어요 서울 날씨");
+      const pill = page.locator('[data-testid="activity-block"][data-pill]');
+      await expect(pill).toContainText("검색하고 있어요");
+      await expect(pill).toContainText("서울 날씨");
+      // REQ8: 한 줄은 바뀔 때마다 따로 알리지 않는다.
+      expect(await liveLine(page).evaluate((node) => node.closest("[aria-live]"))).toBeNull();
+      // 이름 아래 줄이 생겨도 위 막대와 머리 줄 높이가 같다.
+      expect(await heightOf(bar(page, testInfo))).toBe(idleHeight);
+      await shoot(page, testInfo, "working");
+
+      // DECISION17: 위로 스크롤한 뒤 누르면 도는 답 줄의 끝이 스크롤 상자 안에 보인다.
+      const scroll = page.getByTestId("message-scroll");
+      await scroll.evaluate((node) => node.scrollTo({ top: 0 }));
+      await expect(page.getByTestId("live-avatar")).not.toBeInViewport();
+      await liveLine(page).click();
+      await expect(page.getByTestId("live-avatar")).toBeInViewport();
+
+      // REQ4: 답 자리가 보이는 채로 브라우저 도구가 돌면 큰 얼굴과 답 자리 캐릭터가 함께 브라우저 조작 모습이다.
+      // DECISION11: 브라우저 카드가 생기면 상태 줄이 지금 하는 일보다 앞서 이름 아래 한 줄을 쓰고, 이름은 남는다.
+      await hermes.releaseLongActivity();
+      await expect(page.getByTestId("live-avatar")).toHaveAttribute("data-mood", "browser");
+      await expect(page.getByTestId("live-avatar")).toBeInViewport();
+      await expect(face(page, testInfo).locator("svg")).toHaveAttribute("data-mood", "browser");
+      await expect(face(page, testInfo).locator("svg")).toHaveAttribute("data-motion", "loop");
+      await expect(presence(page, testInfo).getByTestId("status-line")).toBeVisible();
+      await expect(liveLine(page)).toHaveCount(0);
+      await expect(title(page, testInfo)).toHaveText("토리");
+      expect(await heightOf(bar(page, testInfo))).toBe(idleHeight);
+    } finally {
+      await finish(page, () => hermes.releaseLongActivity(), 2);
+    }
+    // 답이 끝나면 지금 하는 일 줄이 없고 높이는 그대로다.
+    await expect(liveLine(page)).toHaveCount(0);
+    expect(await heightOf(bar(page, testInfo))).toBe(idleHeight);
+  });
+});
+
+test("움직임 줄이기에서는 큰 얼굴과 새 대화 캐릭터가 멈춘 그림이다", async ({ page, hermes }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, testInfo, "토리");
+  const stopped = async (jelly: Locator) => {
+    await expect(jelly).toHaveAttribute("aria-hidden", "true");
+    const animations = await jelly.evaluate((svg) => [svg, ...svg.querySelectorAll("*")].map((node) => getComputedStyle(node).animationName));
+    expect(new Set(animations)).toEqual(new Set(["none"]));
+  };
+  await stopped(page.getByTestId("start-assistant").locator("svg"));
+  const input = `멈춤 ${testInfo.project.name}`;
+  await script(input, "다 했어요.", [{ event: "tool.started", tool: "browser_page_read", preview: "" }, { event: SCRIPT_PAUSE_EVENT }]);
+  try {
+    await send(page, input);
+    await expect(face(page, testInfo).locator("svg")).toHaveAttribute("data-mood", "browser");
+    await stopped(face(page, testInfo).locator("svg"));
+  } finally {
+    await finish(page, () => hermes.releaseLongActivity(), 1);
+  }
+});
+
+test("휴대폰 키보드가 올라오거나 세로가 낮으면 새 대화 캐릭터가 숨고 입력창이 보이는 영역 안에 있다", async ({ page }, testInfo) => {
+  test.skip(!mobile(testInfo), "키보드는 휴대폰 폭에서 본다");
+  await open(page, testInfo, "토리");
+  const start = page.getByTestId("start-assistant");
+  const composer = page.getByRole("textbox", { name: "메시지" });
+  await expect(start).toBeVisible();
+  await composer.focus();
+  // 아이폰 Safari 는 창이 줄지 않아 키보드 표지로 안다(use-keyboard-viewport.ts).
+  await page.evaluate(() => (document.documentElement.dataset.keyboard = "open"));
+  await expect(start).toBeHidden();
+  await expect(composer).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => delete document.documentElement.dataset.keyboard);
+  await expect(start).toBeVisible();
+  // 안드로이드 Chrome 은 창이 줄어 세로 높이로 안다.
+  await page.setViewportSize({ width: 360, height: 420 });
+  await expect(start).toBeHidden();
+  await expect(composer).toBeInViewport({ ratio: 1 });
+});
+
+test("기본 비서가 없거나 목록이 늦게 와도 새 대화 화면이 흔들리지 않는다", async ({ page }, testInfo) => {
+  await open(page, testInfo, null);
+  const composer = page.getByRole("textbox", { name: "메시지" });
+  // 목록이 늦게 와도 캐릭터 자리를 미리 잡아 입력창이 밀리지 않는다(rule-69).
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/agents", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.getByTestId("start-assistant")).toBeAttached();
+  const before = (await composer.boundingBox())!.y;
+  release();
+  await expect(page.getByTestId("start-assistant").locator("svg")).toBeVisible();
+  expect(Math.round((await composer.boundingBox())!.y)).toBe(Math.round(before));
+  await page.unroute("**/api/agents");
+
+  // DECISION19: 기본 비서가 없으면 캐릭터 없이 지금 안내만 보인다.
+  await page.route("**/api/agents", (route) =>
+    route.fulfill({ json: [{ code: "other", name: "다른 에이전트", visibility: "PRIVATE", acceptsAttachments: true, primary: false }] }),
+  );
+  await page.reload();
+  await expect(page.getByTestId("primary-unavailable")).toBeVisible();
+  await expect(page.getByTestId("start-assistant")).toHaveCount(0);
+});

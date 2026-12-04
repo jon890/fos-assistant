@@ -12,7 +12,7 @@ import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
 import { ReadOnlyNotice } from "./read-only-notice";
 import { ConversationNotFound } from "./conversation-not-found";
-import { TopBarSlot } from "@/components/shell/chat-chrome";
+import { RoomTopBar, useRoomChrome } from "./live-line";
 import { cn } from "cn";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useJellyFace } from "./use-jelly-face";
@@ -124,6 +124,16 @@ export function ConversationSessionView({
   const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
   const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
+  const { presence, line } = useRoomChrome({
+    notFound,
+    settling,
+    startScreen,
+    room,
+    todo,
+    live: face.live !== null,
+    activity,
+    conversationId,
+  });
   if (notFound) {
     return <ConversationNotFound />;
   }
@@ -143,17 +153,11 @@ export function ConversationSessionView({
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
             {...(room
-              ? { room, status: todo.status, assistantName, face: face.look! }
+              ? { room, line, assistantName, face: face.look!, presence }
               : {})}
           />
         )}
-        {room ? (
-          <>
-            <TopBarSlot slot="status">{todo.status}</TopBarSlot>
-            <TopBarSlot slot="subtitle">{todo.progress}</TopBarSlot>
-            <TopBarSlot slot="actions">{todo.entry}</TopBarSlot>
-          </>
-        ) : null}
+        {room ? <RoomTopBar line={line} entry={todo.entry} /> : null}
         {startScreen ? null : (
           <ResultTodosProvider value={todo.resultTodos}>
             <MessageList
