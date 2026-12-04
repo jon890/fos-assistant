@@ -1,0 +1,59 @@
+package com.bifos.assistant.usage.execution.infra;
+
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.List;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+/**
+ * 실행 줄의 {@code subtask_id} 를 적고 읽는다(docs/features/agent/multi-task-card/design.md 의 「하위 작업 줄」).
+ *
+ * <p>{@code subtask_id} 는 엔티티에 매핑하지 않는다. 실행 줄은 끝날 때 엔티티로 다시 저장되는데, 매핑하면 그 저장이 옛 값을 덮을 수 있다.
+ * 시작할 때 한 번 적고 바꾸지 않는다. {@link AgentExecutionRepository} 가 파일 길이 상한에 닿아 따로 둔다.
+ */
+public interface SubtaskExecutionRepository extends Repository<AgentExecution, Long> {
+
+    /** 그 실행이 속한 하위 작업이다. 없거나 하위 작업 밖이면 null 이다. */
+    @Query(value = "select subtask_id from agent_execution where id = :id", nativeQuery = true)
+    Long findSubtaskId(@Param("id") Long executionId);
+
+
+    /** 실행 줄에 하위 작업을 적는다. 이미 적혔으면 바꾸지 않는다. 부르는 쪽의 트랜잭션 안에서 돈다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update agent_execution set subtask_id = :subtaskId where id = :id and subtask_id is null", nativeQuery = true)
+    int assign(@Param("id") Long executionId, @Param("subtaskId") Long subtaskId);
+
+
+    /** 그 하위 작업에 딸린 {@code RUNNING} 실행 줄 수다. 하위 작업 자신과 그 아래 실행을 함께 센다. */
+    @Query(value = "select count(*) from agent_execution where subtask_id = :subtaskId and status = 'RUNNING'", nativeQuery = true)
+    long countRunning(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 하위 작업 안에서 다시 맡긴 {@code RUNNING} 위임 수다. 루트당 위임 한도를 하위 작업 안에서 센다. */
+    @Query(value = """
+            select count(*) from agent_execution e join agent_execution p on p.id = e.parent_execution_id
+            where e.subtask_id = :subtaskId and e.status = 'RUNNING' and e.delegation_key is not null
+              and p.subtask_id = :subtaskId
+            """, nativeQuery = true)
+    long countRunningDelegationsInside(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 루트 아래 하위 작업 밖의 {@code RUNNING} 위임 수다. 루트당 위임 한도는 하위 작업 쪽 실행을 세지 않는다. */
+    @Query(value = """
+            select count(*) from agent_execution
+            where root_execution_id = :rootId and status = 'RUNNING' and delegation_key is not null
+              and subtask_id is null
+            """, nativeQuery = true)
+    long countRunningDelegationsOutsideSubtasks(@Param("rootId") Long rootExecutionId);
+
+
+    /** 그 하위 작업 안에서 다시 맡겨 성공한 실행이다. 앞 결과를 넘길 때 늦게 끝난 것을 고른다. */
+    @Query(value = """
+            select e.* from agent_execution e join agent_execution p on p.id = e.parent_execution_id
+            where e.subtask_id = :subtaskId and e.status = 'SUCCEEDED' and p.subtask_id = :subtaskId
+            order by e.id
+            """, nativeQuery = true)
+    List<AgentExecution> findSucceededInside(@Param("subtaskId") Long subtaskId);
+}
