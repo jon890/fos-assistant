@@ -8,7 +8,6 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
-import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
@@ -230,7 +229,7 @@ public class DelegatedTaskCards {
                 }
                 continue;
             }
-            TaskCardState state = state(anchor, bound, entry.getValue(), its);
+            TaskCardState state = TaskCardStates.of(anchor, bound, entry.getValue(), its);
             Long resultMessageId = null;
             Long resultExecutionId = null;
             if (state == TaskCardState.SUCCEEDED) {
@@ -318,51 +317,6 @@ public class DelegatedTaskCards {
             withLines.set(index, cards.get(index).withProgress(new TaskCardProgress(text, tool, tool == null ? null : connectors.get(tool))));
         });
         return withLines;
-    }
-
-
-    /**
-     * 확인 필요, 진행 중, 그만둠, 끝 상태 순으로 앞선다. 그만두기가 거절한 승인이 있거나 기준 실행이 끝난 뒤 그 아래가 멈췄으면 그만둠이다. 끝 상태는 기준 실행과 묶인 turn 가운데 가장 늦게 시작한 것이 정한다. 그 뒤에 닫은 넘기기가 그만둠이나
-     * 이어 갈 수 없음이면 그것이 정한다.
-     */
-    private static TaskCardState state(
-        AgentExecution anchor, List<AgentExecution> bound, List<AgentExecution> members, List<TaskActionRow> its) {
-        if (its.stream().anyMatch(TaskActionRow::needsAction)) {
-            return TaskCardState.NEEDS_ACTION;
-        }
-        if (members.stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING)
-            || its.stream().anyMatch(row -> row.status() == ActionStatus.EXECUTING)) {
-            return TaskCardState.RUNNING;
-        }
-        // 그만두기가 승인만 거절하고 멈출 실행이 없던 카드도 그만둠이다. 그만둔 일은 다시 시작하지 않는다.
-        if (its.stream().anyMatch(row -> row.status() == ActionStatus.REJECTED
-            && ConnectorActionService.TASK_STOPPED.equals(row.errorCode()))) {
-            return TaskCardState.STOPPED;
-        }
-        // 기준 실행이 끝난 뒤 그 아래가 멈췄으면 그만둠이다. 끝난 실행은 자식을 멈추지 못하므로 그 멈춤은 사람이 했다.
-        if (bound.isEmpty() && anchor.finishedAt() != null && members.stream().anyMatch(execution -> execution.status() == ExecutionStatus.CANCELLED && execution.finishedAt() != null
-            && execution.finishedAt().isAfter(anchor.finishedAt()))) {
-            return TaskCardState.STOPPED;
-        }
-        AgentExecution last = bound.isEmpty() ? anchor : bound.getLast();
-        TaskActionRow closed = its.stream()
-            .filter(row -> row.closedAt() != null)
-            .max(Comparator.comparing(TaskActionRow::closedAt))
-            .orElse(null);
-        if (closed != null && !last.startedAt().isAfter(closed.closedAt())) {
-            if (closed.outcome() == HandoffOutcome.STOPPED) {
-                return TaskCardState.STOPPED;
-            }
-            if (closed.outcome() == HandoffOutcome.UNAVAILABLE) {
-                return TaskCardState.FAILED;
-            }
-        }
-        return switch (last.status()) {
-            case SUCCEEDED -> TaskCardState.SUCCEEDED;
-            case FAILED -> TaskCardState.FAILED;
-            case CANCELLED -> TaskCardState.STOPPED;
-            case RUNNING -> TaskCardState.RUNNING;
-        };
     }
 
 
