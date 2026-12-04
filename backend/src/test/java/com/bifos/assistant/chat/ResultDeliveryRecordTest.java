@@ -187,7 +187,7 @@ class ResultDeliveryRecordTest {
 
 
     @Test
-    @DisplayName("부모 turn 이 답을 남기면 묶음은 DELIVERED, 시도는 SUCCEEDED 로 닫히고 실행 줄과 알림 줄을 가리킨다")
+    @DisplayName("부모 turn 이 답을 남기면 묶음은 DELIVERED, 시도는 SUCCEEDED 로 닫히고 실행 줄을 가리키며 알림 줄은 없다")
     void closesAttemptAsSucceededWhenParentTurnAnswers() {
         AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
 
@@ -204,12 +204,13 @@ class ResultDeliveryRecordTest {
             .as("옛 항목 표를 옮기는 마이그레이션과 같은 버전 1 모양")
             .isEqualTo("{\"version\":1,\"items\":[{\"source\":\"DELEGATION\",\"resultKey\":\"" + done.id() + "\"}]}");
 
-        ChatMessage notice = onlyMessage(MessageRole.SYSTEM);
         ChatMessage answer = onlyMessage(MessageRole.ASSISTANT);
+        assertThat(messagesOf(MessageRole.SYSTEM)).as("위임 결과는 알림 줄이 없다").isEmpty();
         ResultDelivery attempt = onlyDelivery();
         assertThat(attempt.lastAttemptStatus()).isEqualTo(DeliveryAttemptStatus.SUCCEEDED);
         assertThat(attempt.lastAttemptExecutionId()).as("자동 turn 의 실행 줄").isEqualTo(answer.executionId());
-        assertThat(attempt.lastAttemptNoticeMessageId()).as("알림 줄").isEqualTo(notice.id());
+        assertThat(attempt.lastAttemptNoticeMessageId()).as("알림 줄").isNull();
+        assertThat(attempt.delegationNoticeMessageId()).as("위임 결과 알림 줄").isNull();
         assertThat(attempt.lastAttemptErrorCode()).isNull();
         assertThat(attempt.lastAttemptFinishedAt()).isNotNull();
     }
@@ -230,7 +231,7 @@ class ResultDeliveryRecordTest {
         assertThat(attempt.lastAttemptFinishedAt()).isNotNull();
         assertThat(onlyDelivery().status()).isEqualTo(DeliveryStatus.FAILED);
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt())
-            .as("도착 알림 줄 저장은 그대로 남는다")
+            .as("전했다는 표시는 그대로 남는다")
             .isNotNull();
         assertThat(stub().received()).hasSize(1);
 
@@ -245,7 +246,7 @@ class ResultDeliveryRecordTest {
 
 
     @Test
-    @DisplayName("실행 줄을 만들기 전에 실패하면 시도는 실행 줄 없이 FAILED 로 닫히고 알림 줄은 남는다")
+    @DisplayName("실행 줄을 만들기 전에 실패하면 시도는 실행 줄 없이 FAILED 로 닫히고 알림 줄도 답도 없다")
     void closesAttemptWithoutExecutionWhenTurnFailsBeforeExecution() {
         doThrow(new IllegalStateException("문맥을 조립하지 못했다"))
             .doCallRealMethod()
@@ -261,9 +262,8 @@ class ResultDeliveryRecordTest {
         assertThat(attempt.lastAttemptExecutionId()).isNull();
         assertThat(attempt.lastAttemptErrorCode()).isEqualTo("INTERNAL_ERROR");
         assertThat(onlyDelivery().status()).isEqualTo(DeliveryStatus.FAILED);
-        assertThat(attempt.lastAttemptNoticeMessageId())
-            .as("남은 알림 줄")
-            .isEqualTo(onlyMessage(MessageRole.SYSTEM).id());
+        assertThat(attempt.lastAttemptNoticeMessageId()).as("알림 줄").isNull();
+        assertThat(messagesOf(MessageRole.SYSTEM)).isEmpty();
         assertThat(stub().received()).isEmpty();
     }
 

@@ -2,8 +2,8 @@
 
 PR2 부터 기동 이관은 옛 `${이름}` 정의를 보관 파일 정의로 바꾸지 않는다. 실행기가 그 정의를 띄우지 않기 때문이다. 중계 정의만 맞춘다.
 
-순서와 까닭은 `hermes/plugins/dashboard-profile-api/README.md` 의 「기동 이관(REQ7, DECISION10)」 이 갖는다.
-`register` 가 보관 파일 이관 뒤, 경로를 감싸기 전에 부른다. 그래서 요청과 겹치지 않고 profile 쓰기 잠금이 필요 없다.
+순서와 까닭은 `hermes/plugins/dashboard-profile-api/README.md` 의 「기동 때 하는 일」 이 갖는다.
+`register` 가 경로를 감싸기 전에 부른다. 그래서 요청과 겹치지 않고 profile 쓰기 잠금이 필요 없다.
 옛 정의 바인딩과 설치가 거절한 바인딩은 옛 정의와 사본을 그대로 둔다. 값과 profile 이름, 경로는 로그에 싣지 않는다.
 """
 
@@ -26,7 +26,7 @@ from .connector_remote import _is_remote, _is_remote_relay, _remote_header_env, 
 from .connector_schema import CONNECTOR_STATE
 from .connector_state import (CONNECTOR_DETACHED, CONNECTOR_TOOL_MAP, _bind_entry_env, _connector_state,
                               _connector_tool_map, _detached_servers, _restore_binding_files, _tool_map_bytes)
-from .connector_vault_migration import _migrate_vault_files
+from .connector_vault import _count_vault_leftovers
 
 
 # 기동 로그에 남기는 수의 이름이다. 운영은 배포 뒤 `left` 가 0 인지 본다(REQ7).
@@ -36,17 +36,14 @@ BINDING_MIGRATION_COUNTS = ("moved", "kept", "left", "remote", "unreadable")
 
 
 def _migrate_connectors() -> None:
-    """보관 파일 이관 뒤 바인딩 이관을 돌린다. 하나가 멈춰도 다른 것은 돈다. 예외를 밖으로 내지 않는다."""
-    try:
-        _migrate_vault_files()
-    except Exception as error:
-        logger.warning("dashboard-profile-api: 보관 파일 이관이 멈췄다: %s", type(error).__name__)
-    try:
-        from .connector_oauth_store import _sweep_pending
+    """옛 보관 파일 디렉터리의 남은 파일을 센 뒤 바인딩 이관을 돌린다. 하나가 멈춰도 다른 것은 돈다. 예외를 밖으로 내지 않는다.
 
-        _sweep_pending()
+    남은 파일은 세어 경고만 하고 지우지 않는다(docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」).
+    """
+    try:
+        _count_vault_leftovers()
     except Exception as error:
-        logger.warning("dashboard-profile-api: 대기 파일 정리가 멈췄다: %s", type(error).__name__)
+        logger.warning("dashboard-profile-api: 옛 보관 파일을 세지 못했다: %s", type(error).__name__)
     try:
         _migrate_bindings()
     except Exception as error:
@@ -165,15 +162,12 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | No
         # 운영자가 바꾼 정의는 그 정의가 `.env` 를 참조할 수 있어 손대지 않는다.
         return "left"
     if relay:
-        # 중계 정의는 값을 Hermes 쪽에 두지 않으므로 보관 파일을 읽지 않는다.
+        # 중계 정의는 값을 Hermes 쪽에 두지 않는다.
         target = (server if _is_relay(server) and _relay_values_url(server) == values_url
                   and _launcher_current(manifest, server)
                   else _relay_server(manifest, legacy, entry["vault"], values_url))
-    elif _is_launcher(server) and _launcher_current(manifest, server):
-        # 지금 값의 보관 파일 정의에 남은 `.env` 사본만 지운다. 정의는 그대로다.
-        target = server
     else:
-        # 옛 `${이름}` 정의와 경로가 바뀐 보관 파일 정의다. 실행기는 보관 파일 정의를 띄우지 않으므로(PR2) 새로 쓰지 않고 남긴다.
+        # 옛 `${이름}` 정의와 옛 보관 파일 정의다. 실행기는 보관 파일 정의를 띄우지 않으므로(PR2) 새로 쓰지 않고 남긴다.
         # 그 연결은 Control Plane 의 옮기기가 중계 정의로 바꾼다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
         return "left"
     return _write_target(profile_dir, plugin, entry, target, originals, kept_lines, detached_path, write)

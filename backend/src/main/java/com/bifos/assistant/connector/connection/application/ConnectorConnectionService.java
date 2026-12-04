@@ -27,7 +27,6 @@ import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.VaultAccess;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -79,9 +78,9 @@ public class ConnectorConnectionService {
     /**
      * 연결 확인의 앞 트랜잭션이 본 것이다. 확인 도구를 부를지 정한다.
      * @param vault 확인할 연결의 이름. 값이 암호문 칸에 없거나 해제된 연결이면 null 이고 확인 도구를 부르지 않는다
-     * @param oauth 단추 연결이면 확인 도구가 토큰을 받을 본 자리. 붙여 넣은 연결이면 null
+     * @param oauth 단추 연결이면 참이다. 확인 도구가 토큰 통로 주소를 받는다
      */
-    private record Prepared(long connectionId, String vault, Instant revision, VaultAccess oauth) {
+    private record Prepared(long connectionId, String vault, Instant revision, boolean oauth) {
     }
 
     /**
@@ -289,10 +288,10 @@ public class ConnectorConnectionService {
 
 
     /**
-     * 연결을 해제한다. 붙은 바인딩을 모두 뗀 뒤 단추 연결이면 서비스 쪽 허락 취소를 시도하고 보관 파일을 지운다.
+     * 연결을 해제한다. 붙은 바인딩을 모두 뗀 뒤 단추 연결이면 서비스 쪽 허락 취소를 시도하고 암호문 칸을 비운다.
      *
      * <p>바인딩마다 떼기가 성공하면 그 행을 바로 지운다. 중간에 실패하면 연결을 {@code PENDING} 으로 커밋하고 연결 실패로 끝낸다. 남은 바인딩의
-     * profile 에는 값과 보관 파일이 남고, 다시 해제하면 남은 바인딩부터 뗀다. 카탈로그에서 빠진 커넥터도 대시보드가 소유 기록으로 서버와 env를 지운다.
+     * profile 에는 그 바인딩의 서버 정의가 남고, 다시 해제하면 남은 바인딩부터 뗀다. 카탈로그에서 빠진 커넥터도 대시보드가 소유 기록으로 서버와 env를 지운다.
      * 갱신이 바뀐 refresh token 을 쓰기 전에 옛 값으로 취소하지 않게, 갱신 잠금을 먼저 잡고 그 안에서 트랜잭션을 연다. 먼저 열면 갱신이 막 쓴 암호문을
      * 옛 읽기 스냅샷이 가린다. 이 메서드에 {@code @Transactional} 을 붙이지 않는다.
      */
@@ -319,8 +318,8 @@ public class ConnectorConnectionService {
             // 바인딩 떼기가 실패했을 때 허락만 사라지지 않게 모두 뗀 뒤에 취소한다. 취소가 실패해도 해제는 잇는다(스펙 REQ8).
             revoke = oauth.revoke(connection, manifest);
             step = STEP_VAULT;
-            // 옮기기 전 연결의 보관 파일이 남아 있을 수 있다. 없으면 대시보드가 거짓으로 답한다.
-            connector.deleteVault(connection.vault());
+            // Hermes 쪽 보관 파일은 지우지 않는다. 대시보드가 더 쓰지 않고, 남은 파일은 대시보드 기동 때 세어 알린다
+            // (docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」).
             secrets.clear(connection);
         } catch (RuntimeException ex) {
             ConnectorVerifier.warn(step, connectorId, ex);
@@ -374,12 +373,12 @@ public class ConnectorConnectionService {
 
     /** 단추 연결이면 토큰을 먼저 새로 받는다(스펙 DECISION19). 받지 못하면 확인 도구를 부르지 않고 연결 상태도 여기서 더 바꾸지 않는다. */
     private CheckResult verify(CurrentUser user, ConnectorManifest manifest, Prepared prepared) {
-        if (prepared.oauth() != null) {
+        if (prepared.oauth()) {
             oauth.refreshForCheck(prepared.connectionId()).ifPresent(error -> {
                 throw ConnectorErrors.of(error);
             });
         }
-        ConnectorVerified result = verifier.sealed(user.id(), manifest, prepared.connectionId(), prepared.oauth() != null);
+        ConnectorVerified result = verifier.sealed(user.id(), manifest, prepared.connectionId(), prepared.oauth());
         return new CheckResult(result.failure() == null, result.failure(), result.listed(), result.relayTools());
     }
 
@@ -389,12 +388,12 @@ public class ConnectorConnectionService {
         lock(user.id());
         ConnectorConnection connection = requireConnection(user.id(), connectorId, known);
         if (connection.status() == ConnectionStatus.DISCONNECTED) {
-            return new Prepared(connection.id(), null, connection.updatedAt(), null);
+            return new Prepared(connection.id(), null, connection.updatedAt(), false);
         }
         // 암호문이 없으면 확인할 값이 없다. 보관 파일로 확인하던 옛 갈래는 지웠다(설계 「PR3 원격 중계」).
         return new Prepared(
             connection.id(), connection.valuesInBody() ? connection.vault() : null, connection.updatedAt(),
-            connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null);
+            connection.fields().auth().usesOAuth());
     }
 
 

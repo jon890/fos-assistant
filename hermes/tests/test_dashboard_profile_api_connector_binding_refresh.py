@@ -114,8 +114,7 @@ class ProfileApiConnectorBindingRefreshTest(support.ProfileApiRouteTest):
     def test_rebinding_removes_renamed_field_env_and_detach_removes_the_new_secret(self):
         """같은 보관 파일의 field env 이름을 바꾸면 실행기가 새 이름으로 넘기고, 떼면 정의가 지워진다. `.env` 에는 줄이 생기지 않는다."""
         connector, _ = self.bind_fixture()
-        self.assertEqual(self.vault("PUT", vault="c1", connector=DEMO,
-                                    values={"token": "demo_ok_0123456789", "scope": "scope-a"}).status_code, 200)
+        self.store_values("c1", DEMO, {"token": "demo_ok_0123456789", "scope": "scope-a"})
         self.assertEqual(self.bind().status_code, 200)
         self.assertEqual(self.bind("other-notes", "c2").status_code, 200)
         vault_before = {path.name: path.read_bytes() for path in self.hermes_root.rglob("*") if path.is_file()}

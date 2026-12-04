@@ -67,7 +67,7 @@ public class FailedTurnCandidates implements AttentionCandidates {
             Long conversationId = execution.conversationId();
             if (owned.containsKey(conversationId)
                 && !latestTurn.containsKey(conversationId)
-                && conversations.startedByUser(conversationId, execution.startedAt())) {
+                && conversations.startedByUser(conversationId, execution.id(), execution.startedAt())) {
                 latestTurn.put(conversationId, execution);
             }
         }

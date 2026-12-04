@@ -1,7 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
-import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
 import com.bifos.assistant.chat.turn.application.dto.NativeResultView;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
@@ -11,14 +10,12 @@ import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.agent.application.AgentService;
-import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnDelivery;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryInput;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
-import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.delivery.domain.ResultAlreadyDeliveredException;
@@ -74,8 +71,8 @@ class ChatDeliveryTurns {
      * <p>부르는 쪽이 그 대화의 turn 잠금을 이미 잡았다. 잠금을 잡기 전에 읽은 목록은 다른 자동 turn 이 이미 전했을 수
      * 있어 여기서 다시 읽는다. 비었으면 아무것도 남기지 않고 돌아간다.
      *
-     * <p>알림 줄은 위임 결과에 한 줄, 그 밖의 결과마다 한 줄이다. 알림 줄 글이 없는 결과(일의 결과 답)는 줄을 만들지 않는다. 따로 전하는 출처의 결과가 있으면 그
-     * 결과 하나만 이 turn 에 넣는다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
+     * <p>위임 결과는 알림 줄을 만들지 않고 결과 답 하나로 전한다(multi-task-card 스펙 DECISION24, 설계 DECISION16). 그 밖의 결과는 결과마다 알림 줄
+     * 한 줄이고, 알림 줄 글이 없는 결과(일의 결과 답)는 줄을 만들지 않는다. 따로 전하는 출처의 결과가 있으면 그 결과 하나만 이 turn 에 넣는다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
      * 증가, 전달 묶음과 항목과 첫 시도 저장은 한 트랜잭션이다(ADR-075). 그 뒤 Hermes 가 실패해도 같은
      * 결과로 다시 깨우지 않는다. 같은 실패를 되풀이하지 않기 위해서다. 실패는 시도에 남기고 예외로 올라간다.
      *
@@ -112,9 +109,6 @@ class ChatDeliveryTurns {
         }
         Map<Long, Agent> resultAgents = chatDeliveryInput.resultAgentsOf(results);
         List<String> notices = new ArrayList<>();
-        if (!results.isEmpty()) {
-            notices.add(ChatDeliveryInput.delegationNotice(results, resultAgents));
-        }
         extras.stream().map(AutoTurnResult::notice).filter(Objects::nonNull).forEach(notices::add);
         DeliveryInput delivery = chatDeliveryInput.deliveryInput(
             results,
@@ -125,7 +119,7 @@ class ChatDeliveryTurns {
             contextProperties.resultStaleAfter());
         Routed routed = chatTurnRouting.route(owner, conversationId, delivery.input(), null, List.of());
         DeliveryAttemptRef attempt = recordDelivery(
-            routed.conversation(), results, resultLines(results, resultAgents), notices, deliveries, extras, workId, onEvent);
+            routed.conversation(), results, notices, deliveries, extras, workId, onEvent);
         return Optional.of(runDeliveryTurn(
             owner,
             routed,
@@ -216,16 +210,6 @@ class ChatDeliveryTurns {
 
 
     /**
-     * 그 대화의 알림 줄 번호마다 그 줄이 마지막 시도의 마지막 알림 줄인 묶음의 번호와 상태다. 이력 API 가 쓴다.
-     *
-     * <p>주인 확인은 부르는 쪽이 마친 번호로 부른다.
-     */
-    Map<Long, DeliveryState> deliveryStates(Long conversationId) {
-        return resultDeliveries.statesByNotice(conversationId);
-    }
-
-
-    /**
      * 다시 전달을 시작한다. 알림 줄 저장, 묶음을 {@code DELIVERING} 으로 바꾸고 마지막 시도 칸을 새 시도로 덮는 조건부
      * update, 자동 turn 수 초기화를 한 트랜잭션에 적고 새 시도를 돌려준다. 커밋한 뒤 알림 줄의 {@code system} 사건을 낸다.
      *
@@ -251,21 +235,20 @@ class ChatDeliveryTurns {
     /**
      * 알림 줄, 전했다는 표시, 자동 turn 수, 전달 묶음과 항목과 첫 시도를 한 트랜잭션에 적고 그 시도를 돌려준다.
      *
-     * <p>알림 줄이 곧 전했다는 표시다. 이 쓰기들이 모두 함께 남거나 함께 빠진다. 제목은 채우지 않는다. 항목은 위임 결과가 먼저이고
-     * 그 뒤로 결과를 낸 쪽의 순서대로다. 저장한 알림 줄마다 {@code system} 사건을 낸다.
+     * <p>이 쓰기들이 모두 함께 남거나 함께 빠진다. 제목은 채우지 않는다. 항목은 위임 결과가 먼저이고 그 뒤로 결과를 낸 쪽의 순서대로다.
+     * 저장한 알림 줄마다 {@code system} 사건을 낸다. 위임 결과는 알림 줄이 없다.
      *
      * <p><b>한 결과는 한 묶음에만 든다.</b> 결과마다 전했다는 표시가 아직 전하지 않은 그 결과의 줄 하나를 바꿔야 한다. 바꾼 줄
      * 수가 다르면 그 사이 다른 쪽이 먼저 전한 것이라 {@link ResultAlreadyDeliveredException} 으로 알림 줄까지 함께 되돌린다(ADR-075).
      *
      * <p>다른 출처의 결과마다 그 결과의 알림 줄 번호를 같은 트랜잭션에서 출처에 알린다({@link AutoTurnResultSource#noticesSaved}). 알림 줄은
-     * 위임 결과 줄(있으면 첫 줄) 뒤로 {@code deliveries} 의 출처 순서, 결과 순서로 쌓였다. {@code extras} 도 같은 순서다.
+     * {@code deliveries} 의 출처 순서, 결과 순서로 쌓였다. {@code extras} 도 같은 순서다.
      *
      * @param extras 다른 출처의 결과. {@code deliveries} 의 출처 순서와 결과 순서대로다
      */
     DeliveryAttemptRef recordDelivery(
         Conversation conversation,
         List<AgentExecution> results,
-        List<DelegationLine> resultLines,
         List<String> notices,
         List<AutoTurnDelivery> deliveries,
         List<AutoTurnResult> extras,
@@ -289,37 +272,31 @@ class ChatDeliveryTurns {
                 int expected = (int)delivery.keys().stream().distinct().count();
                 requireMarked(delivery.source().markDelivered(delivery.keys(), deliveredAt), expected, delivery.source().source());
             }
-            reportNotices(lines, results.isEmpty() ? 0 : 1, deliveries, extras);
+            reportNotices(lines, deliveries, extras);
             conversationWriter.incrementAutoTurns(conversation.id());
-            // 위임 결과가 있으면 첫 알림 줄이 그 알림이다. 결과 도착 줄이 이 번호로 맡은 에이전트를 찾는다.
-            Long delegationNotice = results.isEmpty() ? null : lines.getFirst().id();
-            // 일의 결과 답처럼 알림 줄을 만들지 않는 결과만 전하면 마지막 알림 줄이 없다.
+            // 위임 결과와 일의 결과 답처럼 알림 줄을 만들지 않는 결과만 전하면 마지막 알림 줄이 없다. 다시 전달 단추는 결과 답이나 대화 끝으로 간다.
             Long lastNotice = lines.isEmpty() ? null : lines.getLast().id();
             DeliveryAttemptRef attempt = workId == null
-                ? resultDeliveries.open(conversation.id(), items, lastNotice, delegationNotice, deliveredAt)
+                ? resultDeliveries.open(conversation.id(), items, lastNotice, null, deliveredAt)
                 : resultDeliveries.openForWork(conversation.id(), items, lastNotice, workId, deliveredAt);
             return new Saved(lines, attempt);
         });
-        // 위임 결과 알림 줄(첫 줄)에는 전한 결과를 실어, 화면이 이력을 다시 읽기 전에도 결과 도착 줄을 이름표로 그린다.
         List<AutoTurnResult> noticed = extras.stream().filter(extra -> extra.notice() != null).toList();
-        int firstExtra = results.isEmpty() ? 0 : 1;
         for (int i = 0; i < saved.lines().size(); i++) {
             ChatMessage line = saved.lines().get(i);
-            List<DelegationLine> delivered = i == 0 && !resultLines.isEmpty() ? resultLines : null;
-            NativeResultView status = i >= firstExtra ? NativeResultView.of(noticed.get(i - firstExtra).noticeStatus()) : null;
-            onEvent.accept(ChatEvent.system(conversation.publicId(), line.id(), line.content(), delivered, status));
+            NativeResultView status = NativeResultView.of(noticed.get(i).noticeStatus());
+            onEvent.accept(ChatEvent.system(conversation.publicId(), line.id(), line.content(), null, status));
         }
         return saved.attempt();
     }
 
 
     /**
-     * 출처마다 결과 key 와 그 결과의 알림 줄 번호를 알린다. {@code first} 는 첫 다른 출처 결과의 알림 줄 자리다. 알림 줄이 없는 결과는 줄을 차지하지 않고
-     * 알리지 않는다. {@code extras} 는 {@code deliveries} 의 출처 순서, 결과 순서대로다.
+     * 출처마다 결과 key 와 그 결과의 알림 줄 번호를 알린다. 알림 줄이 없는 결과는 줄을 차지하지 않고 알리지 않는다. {@code extras} 는
+     * {@code deliveries} 의 출처 순서, 결과 순서대로다.
      */
-    private static void reportNotices(
-        List<ChatMessage> lines, int first, List<AutoTurnDelivery> deliveries, List<AutoTurnResult> extras) {
-        int line = first;
+    private static void reportNotices(List<ChatMessage> lines, List<AutoTurnDelivery> deliveries, List<AutoTurnResult> extras) {
+        int line = 0;
         int extra = 0;
         for (AutoTurnDelivery delivery : deliveries) {
             Map<String, Long> messageIdByKey = new LinkedHashMap<>();
@@ -334,18 +311,6 @@ class ChatDeliveryTurns {
                 delivery.source().noticesSaved(messageIdByKey);
             }
         }
-    }
-
-
-    /** 결과 도착 줄에 실을 결과다. 이력 API 의 {@code deliveredResults} 와 같은 모양이다. */
-    private static List<DelegationLine> resultLines(List<AgentExecution> results, Map<Long, Agent> resultAgents) {
-        return results.stream()
-            .map(result -> new DelegationLine(
-                result.id(),
-                result.parentExecutionId(),
-                result.status(),
-                AgentLabel.of(resultAgents.get(result.agentId()))))
-            .toList();
     }
 
 

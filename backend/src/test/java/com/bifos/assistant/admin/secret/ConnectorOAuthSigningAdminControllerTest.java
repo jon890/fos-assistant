@@ -1,5 +1,8 @@
 package com.bifos.assistant.admin.secret;
 
+import org.springframework.transaction.support.TransactionTemplate;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -26,6 +29,7 @@ import com.bifos.assistant.crypto.domain.ServerSecrets;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
@@ -62,6 +66,7 @@ class ConnectorOAuthSigningAdminControllerTest {
     private static final String TOKEN_BASE = "http://cp.example.test";
     private static final String CONNECTOR = "demo-notes";
     private static final String ACCESS_TOKEN = "access-token-for-test-1";
+    private static final String REFRESH_TOKEN = "refresh-token-for-test-1";
 
     @Autowired
     ConnectorOAuthSigningAdminController controller;
@@ -96,6 +101,12 @@ class ConnectorOAuthSigningAdminControllerTest {
     @Autowired
     Clock clock;
 
+    @Autowired
+    ConnectorSecretStore secretStore;
+
+    @Autowired
+    TransactionTemplate transactions;
+
     private MockMvc mvc;
     private AppUser admin;
 
@@ -129,8 +140,10 @@ class ConnectorOAuthSigningAdminControllerTest {
         ConnectorConnection reserved = connections.save(ConnectorConnection.reserved(owner().id(), CONNECTOR, clock.instant()));
         String oldUrl = signer.currentUrl(ready.id()).orElseThrow();
         String oldSecret = secrets.read(ConnectorOAuthSigner.SECRET_NAME).orElseThrow();
-        when(oauth.refresh(eq(ready.vault()), eq(CONNECTOR), any()))
-            .thenReturn(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))));
+        transactions.executeWithoutResult(status -> secretStore.seal(
+            connections.findById(ready.id()).orElseThrow(), Map.of(), new OAuthGrant("github", REFRESH_TOKEN, List.of())));
+        when(oauth.refresh(eq(ready.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN))).thenReturn(new Grant(
+            new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))), REFRESH_TOKEN, List.of()));
         // 본 연결 표식은 값 받기 뒤에만 토큰을 받는다. 값 받기가 막 값을 내준 것처럼 연다.
         tokens.opened(ready.id());
         mvc.perform(get(oldUrl.substring(TOKEN_BASE.length()))).andExpect(status().isOk());

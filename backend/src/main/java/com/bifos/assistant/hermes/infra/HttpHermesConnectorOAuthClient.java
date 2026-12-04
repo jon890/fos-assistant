@@ -98,24 +98,10 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
 
 
     @Override
-    public Token refresh(String vault, String connectorId, Credentials credentials) {
-        return token(post("refresh", appBody(vault, connectorId, credentials)));
-    }
-
-
-    @Override
     public Grant refresh(String vault, String connectorId, Credentials credentials, String refreshToken) {
         Map<String, Object> body = appBody(vault, connectorId, credentials);
         body.put(REFRESH_TOKEN, refreshToken);
         return grant(post("refresh", body), refreshToken, false);
-    }
-
-
-    @Override
-    public Outcome revoke(String vault, String connectorId, Credentials credentials, String accessToken) {
-        Map<String, Object> body = appBody(vault, connectorId, credentials);
-        optional(body, ACCESS_TOKEN, accessToken);
-        return outcome(post("revoke", body));
     }
 
 

@@ -13,6 +13,8 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   const logs = join(directory, "temporary logs");
   for (const folder of [checks, dev, bin, logs]) mkdirSync(folder, { recursive: true });
   copyFileSync(new URL("./check-local.ts", import.meta.url), join(dev, "check-local.ts"));
+  mkdirSync(join(directory, "scripts/ci"), { recursive: true });
+  copyFileSync(new URL("../ci/ci-paths.mjs", import.meta.url), join(directory, "scripts/ci/ci-paths.mjs"));
   const stdout = Array.from({ length: 65 }, (_, index) => `output-${index + 1}\n`).join("");
   const output = stdout + "stderr-output\n";
   // 검사 스크립트 대역은 check-local.ts 처럼 지금 Node 로 돈다.
@@ -24,6 +26,9 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   for (const command of ["node", "git", "pnpm"]) {
     writeFileSync(join(bin, command), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   }
+  // 비교 기준을 구하지 못하면 모든 단계가 돌아 구조 규칙 검사도 부른다.
+  mkdirSync(join(directory, "backend"), { recursive: true });
+  writeFileSync(join(directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   const run = (args = ["--fast"], env: Record<string, string> = {}) => spawnSync(process.execPath, [join(dev, "check-local.ts"), ...args], {
     cwd: directory,
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: "temporary logs", ...env },
@@ -123,9 +128,7 @@ test("PR 크기를 넘으면 뒤 검사와 로그를 남긴 뒤 실패한다", (
 test("로컬 크기 단계는 main·공통 조상 없음만 건너뛰고 상한 초과를 전파한다", () => {
   const fixture = runCheck(false);
   try {
-    // 공통 조상이 없으면 purge 분류 검사도 돌므로 gradlew 대역을 둔다.
-    mkdirSync(join(fixture.directory, "backend"));
-    writeFileSync(join(fixture.directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+    // 공통 조상이 없으면 purge 분류 검사도 돈다. gradlew 대역은 fixture 가 둔다.
     writeFileSync(join(fixture.bin, "git"), [
       "#!/bin/bash",
       'if [ "$3 $4" = "branch --show-current" ]; then echo "$BRANCH"; exit 0; fi',

@@ -66,6 +66,7 @@
     "tossinvest-connector": "connectors",
     "tossinvest-transactions": "connectors",
     "memory": "memory",
+    "memory-capture-rules": "memory",
     "task-knowledge": "memory",
     "hermes-upgrade": "platform",
     "mcp": "platform",

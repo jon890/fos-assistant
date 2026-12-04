@@ -86,13 +86,6 @@ class ConnectorCallTest(base.ConnectorGateCase):
         modules.start()
         self.addCleanup(modules.stop)
 
-    def store_vault(self, vault, connector=base.DEMO, **values):
-        """보관 파일 하나를 대시보드가 쓰는 모양 그대로 둔다."""
-        directory = self.hermes_root / "connector-vault"
-        directory.mkdir(mode=0o700, exist_ok=True)
-        (directory / ("%s.json" % vault)).write_text(
-            json.dumps({"v": 1, "connector": connector, "values": values}), encoding="utf-8")
-
     def children(self):
         """시험 플러그인 사본의 서버를 돌리고 있는 프로세스 번호다."""
         found = subprocess.run(["pgrep", "-f", str(self.connector_root / "server.py")],
@@ -111,39 +104,24 @@ class ConnectorCallTest(base.ConnectorGateCase):
         # 비운 선택 칸은 형식을 보지 않고 그대로 넘긴다.
         self.assertEqual(self.call(scope=""), (200, {"ok": True, "result": SCOPES}))
 
-    def test_vault_values_are_used_for_the_call(self):
-        """`values` 대신 `vault` 를 주면 그 보관 파일의 값으로 부른다. 응답에 값이 없다."""
-        self.store_vault("c1", token=OK_TOKEN)
-        self.assertEqual(self.request(CALL, "POST", {"tool": "list_scopes", "vault": "c1"}),
-                         (200, {"ok": True, "result": SCOPES}))
-        self.store_vault("c2", token=BAD_TOKEN)
-        status, body = self.request(CALL, "POST", {"tool": "list_scopes", "vault": "c2"})
-        self.assertEqual((status, body), (200, {"ok": False, "error": "credential_rejected"}))
-        self.assertNotIn(BAD_TOKEN, json.dumps(body))
-
-    def test_vault_call_needs_exactly_one_source_and_the_connectors_own_vault(self):
-        """`values` 와 `vault` 를 함께 보내거나, 이름이 틀리거나, 없거나, 다른 플러그인의 보관 파일이면 400 이고 자식을 띄우지 않는다."""
-        self.store_vault("c1", token=OK_TOKEN)
-        self.store_vault("c3", connector="other-notes", token=OK_TOKEN)
+    def test_vault_call_is_refused(self):
+        """보관 파일을 읽던 `vault` 본문은 `values` 와 함께든 홀로든 400 이고 자식을 띄우지 않는다(설계 「PR3c 구현 개정」)."""
         with patch_plugin(self.plugin, "_run_connector_tool") as runner:
             for label, body in (
                 ("both", {"tool": "list_scopes", "values": {"token": OK_TOKEN}, "vault": "c1"}),
-                ("bad name", {"tool": "list_scopes", "vault": "../c1"}),
-                ("leading zero", {"tool": "list_scopes", "vault": "c01"}),
-                ("not a string", {"tool": "list_scopes", "vault": 1}),
-                ("missing", {"tool": "list_scopes", "vault": "c9"}),
-                ("other connector", {"tool": "list_scopes", "vault": "c3"}),
+                ("vault only", {"tool": "list_scopes", "vault": "c1"}),
+                ("values not a dict", {"tool": "list_scopes", "values": [OK_TOKEN]}),
+                ("no tool", {"values": {"token": OK_TOKEN}}),
             ):
                 with self.subTest(label):
                     self.assertEqual(self.request(CALL, "POST", body)[0], 400)
             runner.assert_not_called()
 
     def test_connector_without_fields_is_verified_with_an_empty_vault(self):
-        """칸이 없는 플러그인은 빈 `values` 의 보관 파일로 확인 도구를 부른다. 자식은 운영자 env 만 받는다."""
+        """칸이 없는 플러그인은 빈 `values` 로 확인 도구를 부른다. 자식은 운영자 env 만 받는다."""
         self.rewrite("connector.json", lambda value: value.update(fields=[], verify={"tool": "env_view"}))
         self.rewrite(".mcp.json", lambda value: value["mcpServers"]["demo"].update(env={"DEMO_BASE": "${DEMO_BASE}"}))
-        self.store_vault("c4")
-        status, body = self.request(CALL, "POST", {"tool": "env_view", "vault": "c4"})
+        status, body = self.request(CALL, "POST", {"tool": "env_view", "values": {}})
         self.assertEqual(status, 200, body)
         self.assertTrue(body["ok"], body)
         self.assertIn("DEMO_BASE", body["result"]["names"])
@@ -251,14 +229,12 @@ class ConnectorCallTest(base.ConnectorGateCase):
             verify={"tool": "env_view"}, owner_browser_env="DEMO_BROWSER_URL"))
         self.rewrite(".mcp.json", lambda value: value["mcpServers"]["demo"]["env"].update(
             DEMO_BROWSER_URL="${DEMO_BROWSER_URL}"))
-        self.store_vault("c1", token=OK_TOKEN)
+        values = {"token": OK_TOKEN}
         for label, body, expected in (
-            ("values", {"tool": "env_view", "values": {"token": OK_TOKEN}, "owner_browser": CALL_ADDRESS},
-             CALL_ADDRESS),
-            ("vault", {"tool": "env_view", "vault": "c1", "owner_browser": CALL_ADDRESS}, CALL_ADDRESS),
-            ("malformed", {"tool": "env_view", "vault": "c1", "owner_browser": "file:///etc/passwd"}, ""),
-            ("not a string", {"tool": "env_view", "vault": "c1", "owner_browser": 1}, ""),
-            ("missing", {"tool": "env_view", "vault": "c1"}, ""),
+            ("values", {"tool": "env_view", "values": values, "owner_browser": CALL_ADDRESS}, CALL_ADDRESS),
+            ("malformed", {"tool": "env_view", "values": values, "owner_browser": "file:///etc/passwd"}, ""),
+            ("not a string", {"tool": "env_view", "values": values, "owner_browser": 1}, ""),
+            ("missing", {"tool": "env_view", "values": values}, ""),
         ):
             with self.subTest(label):
                 # 대시보드 프로세스에 같은 이름이 있어도 자식에게 가지 않는다.
@@ -277,13 +253,6 @@ class ConnectorCallTest(base.ConnectorGateCase):
         self.assertTrue(body["ok"], body)
         self.assertNotIn("DEMO_BROWSER_URL", body["result"]["names"])
         self.assertIsNone(body["result"]["browser"])
-
-    def test_vault_keys_the_manifest_no_longer_declares_are_dropped(self):
-        """보관 파일의 키 가운데 지금 칸에 없는 것은 버리고 부른다. 후보 값의 모르는 칸은 그대로 invalid_input 이다."""
-        self.store_vault("c5", token=OK_TOKEN, retired="old-value")
-        self.assertEqual(self.request(CALL, "POST", {"tool": "list_scopes", "vault": "c5"}),
-                         (200, {"ok": True, "result": SCOPES}))
-        self.assertEqual(self.call(retired="old-value"), INVALID)
 
     def test_fifth_concurrent_call_is_refused_without_waiting(self):
         """이미 4개가 돌고 있으면 다섯 번째는 기다리지 않고 unavailable 이고, 자리가 나면 다시 받는다."""

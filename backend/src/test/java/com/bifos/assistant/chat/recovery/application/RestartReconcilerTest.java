@@ -22,6 +22,8 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
+import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -101,6 +103,9 @@ class RestartReconcilerTest {
     /** 대기 메시지 turn 과 자동 turn 의 답 조각은 이 검사가 보지 않는다. 실제 스트림 주소로 연결하지 않게 대역으로 둔다. */
     @Autowired
     TestPrimaryAgents primaries;
+
+    @Autowired
+    ResultDeliveryRepository resultDeliveryRows;
 
     @Autowired
     ExecutionOutputs outputs;
@@ -488,7 +493,7 @@ class RestartReconcilerTest {
         assertThat(outputs.open(saved)).isEqualTo("조사 결과");
         awaitUntil(() -> delivered(row), "위임 결과가 부모 대화에 전해지지 않았다");
         awaitIdle(conversation.id());
-        assertThat(notices()).as("부모 대화의 알림 줄").hasSize(1);
+        assertThat(resultDeliveries()).as("부모 대화에 결과를 전한 묶음").hasSize(1);
         assertThat(stub.stopped()).isEmpty();
     }
 
@@ -512,7 +517,7 @@ class RestartReconcilerTest {
         awaitStatus(row, ExecutionStatus.SUCCEEDED);
         awaitUntil(() -> delivered(row), "스킬 맡기기의 결과가 대화에 전해지지 않았다");
         awaitIdle(conversation.id());
-        assertThat(notices()).as("대화의 알림 줄").hasSize(1);
+        assertThat(resultDeliveries()).as("대화에 결과를 전한 묶음").hasSize(1);
     }
 
 
@@ -553,7 +558,7 @@ class RestartReconcilerTest {
             .filteredOn(message -> turn.id().equals(message.executionId()))
             .as("그 실행의 답")
             .hasSize(1);
-        assertThat(notices()).as("부모 대화의 알림 줄").hasSize(1);
+        assertThat(resultDeliveries()).as("부모 대화에 결과를 전한 묶음").hasSize(1);
         AgentExecution again = executions.findById(turn.id()).orElseThrow();
         assertThat(again.totalTokens()).isEqualTo(first.totalTokens());
         assertThat(again.finishedAt()).isEqualTo(first.finishedAt());
@@ -603,7 +608,7 @@ class RestartReconcilerTest {
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .filteredOn(message -> "정리한 답".equals(message.content()))
             .hasSize(1);
-        assertThat(notices()).hasSize(1);
+        assertThat(resultDeliveries()).hasSize(1);
         awaitIdle(conversation.id());
     }
 
@@ -950,10 +955,9 @@ class RestartReconcilerTest {
     }
 
 
-    private List<ChatMessage> notices() {
-        return messages.findByConversationIdOrderByIdAsc(conversation.id()).stream()
-            .filter(message -> message.role() == MessageRole.SYSTEM)
-            .toList();
+    /** 부모 대화에 결과를 전한 묶음이다. 위임 결과는 알림 줄 없이 결과 답으로 오므로 묶음으로 센다. */
+    private List<ResultDelivery> resultDeliveries() {
+        return resultDeliveryRows.findByConversationId(conversation.id());
     }
 
 

@@ -26,7 +26,7 @@ from .connector_binding import (
     _connector_bind_config,
 )
 
-from .connector_launch import _values_url_ok, _vault_revision
+from .connector_launch import _values_url_ok
 from .connector_remote import _remote_relay_url_ok
 
 from .connector_manifest import (
@@ -70,16 +70,12 @@ from .connector_status import (
     _tool_map_drift,
 )
 
-from .connector_vault import (
-    VAULT_ID_RE,
-    _read_vault,
-    _vault_values,
-)
+from .connector_schema import VAULT_ID_RE
+from .connector_vault import _field_values
 
 from .profiles import (
     _check_skills_list,
 )
-from .connector_oauth_store import _has_oauth
 
 from .connector_output import (
     _sandbox_connector_output_directory,
@@ -103,7 +99,9 @@ from .sandbox import (
 
 # 바인딩 설치 요청의 `bind` 모양이다(`guard`, `cycle` 은 선택). 옛 Control Plane 은 `vault` 만 보낸다.
 # `relay_url` 은 원격 플러그인을 Control Plane 중계로 붙이는 주소다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
-BIND_SHAPES = ({"vault"}, {"vault", "values_url"}, {"vault", "values"}, {"vault", "relay_url"})
+# 값의 자리는 로컬의 값 받기 주소, 칸 있는 원격의 중계 주소, 칸 없는 원격과 중계 전 원격의 값 가운데 하나다. 보관 파일로 설치하던
+# `{vault}` 만의 모양은 지웠다(docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」).
+BIND_SHAPES = ({"vault", "values_url"}, {"vault", "values"}, {"vault", "relay_url"})
 
 # 설치한 플러그인의 MCP 서버 probe 다. 서버 이름은 그 profile 의 소유 기록과 manifest 로 확인한다.
 PROBE_ROUTE_RE = re.compile(r"^/api/mcp/servers/([^/]+)/test$")
@@ -137,7 +135,7 @@ async def _connector_request(request):
                                         or ("values_url" in bind and not _values_url_ok(bind["values_url"]))
                                         or ("relay_url" in bind and not _remote_relay_url_ok(bind["relay_url"]))
                                         or ("values" in bind and not isinstance(bind["values"], dict))))):
-            return _rejected("profile, 알려진 plugin, enabled와 설치할 bind.vault(와 values_url, values, relay_url 가운데 하나), bind.cycle, "
+            return _rejected("profile, 알려진 plugin, enabled와 설치할 bind.vault 와 values_url, values, relay_url 가운데 하나, bind.cycle, "
                              "sandbox_owner, owner_browser만 받는다")
         if isinstance(bind, dict) and "guard" in bind:
             try:
@@ -252,9 +250,8 @@ async def _connector_request(request):
             remote = manifest["transport"] == "http"
             values_url = body["bind"].get("values_url")
             relay_url = body["bind"].get("relay_url")
-            revision = None
-            # 새 Control Plane 은 로컬 플러그인에 값 받기 주소를, 원격 플러그인에 값을 보낸다. 값은 보관 파일에서 읽지 않는다
-            # (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」). 옛 요청은 보관 파일을 읽는다.
+            # Control Plane 은 로컬 플러그인에 값 받기 주소를, 원격 플러그인에 중계 주소나 값을 보낸다. 보관 파일은 읽지 않는다
+            # (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
             if values_url is not None:
                 if remote:
                     return _rejected("원격 플러그인은 values_url 로 설치하지 않는다")
@@ -268,27 +265,14 @@ async def _connector_request(request):
                     return _rejected("칸이 없는 원격 플러그인은 relay_url 로 설치하지 않는다")
                 values = {}
             else:
-                if "values" in body["bind"]:
-                    if not remote:
-                        return _rejected("로컬 플러그인은 values 로 설치하지 않는다")
-                    candidates = body["bind"]["values"]
-                else:
-                    stored = await asyncio.to_thread(_read_vault, body["bind"]["vault"])
-                    if stored is None or stored["connector"] != body["plugin"]:
-                        return _rejected("그 connector 의 보관 파일이 없다")
-                    # 실행기 정의에 둘 보관 파일 리비전이다. 같은 잠금 안에서 읽어 위의 값과 같은 파일이다.
-                    revision = await asyncio.to_thread(_vault_revision, body["bind"]["vault"])
-                    candidates = stored["values"]
+                if not remote:
+                    return _rejected("로컬 플러그인은 values 로 설치하지 않는다")
                 # 지금 manifest 에 없는 칸은 버린다. 칸을 뺀 플러그인의 옛 연결도 다시 설치된다. 남은 값은 지금처럼 검사한다.
                 fields = {field["key"] for field in manifest["fields"]}
-                # 단추로 연결한 연결(OAuth 파일이 있음)은 단추 칸이 비어도 받는다. 보관 파일 잠금은 잡지 않는다. 본 보관 파일을
-                # 쓰는 쪽이 보관 파일 잠금 다음 이 전역 잠금을 잡으므로 읽는 동안 파일이 바뀌지 않는다(docs/features/connectors/connector-oauth/design.md).
-                oauth = (manifest.get("oauth") is not None
-                         and await asyncio.to_thread(_has_oauth, body["bind"]["vault"]))
-                values = _vault_values(manifest, {key: value for key, value in candidates.items() if key in fields},
-                                       oauth=oauth)
+                values = _field_values(manifest, {key: value for key, value in body["bind"]["values"].items()
+                                                  if key in fields})
                 if values is None:
-                    return _rejected("보관 파일의 값이 지금 칸 선언과 맞지 않는다")
+                    return _rejected("값이 지금 칸 선언과 맞지 않는다")
             owner_output = None
             if manifest["owner_output_env"] is not None and owner is not None:
                 # 경로는 운영 정책의 루트와 Control Plane 이 정한 주인, profile, 플러그인 id 로만 만든다.
@@ -305,7 +289,7 @@ async def _connector_request(request):
             stage = "bind"
             result = await asyncio.to_thread(_connector_bind_config, profile_dir, body["plugin"], True,
                                              body["bind"]["vault"], values, owner_attachments, owner_output,
-                                             body.get("owner_browser"), body["bind"].get("guard"), revision,
+                                             body.get("owner_browser"), body["bind"].get("guard"),
                                              cycle_off=body["bind"].get("cycle") == "off", values_url=values_url,
                                              relay_url=relay_url,
                                              sandbox_owner=owner)

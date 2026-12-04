@@ -101,9 +101,8 @@ PyYAML이 없으면 plugin 진입점이 필요한 패키지와 버전을 오류�
 근거는 [plugins_manifest.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_cli/plugins_manifest.py)와
 [plugins_loader.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_cli/plugins_loader.py)의 `_warn_python_dependencies`다.
 
-dashboard plugin 은 보관 파일을 암호화하는 데 `cryptography` 의 `AESGCM` 을 쓴다([ADR-20261103 / connector-vault-key](../adr/ADR-20261103-connector-vault-key.md)).
-v0.21.6 의 core 의존성이 `cryptography==50.0.1` 을 고정하므로 `python_dependencies` 에 선언하지 않는다([pyproject.toml](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/pyproject.toml)).
-Hermes 를 올릴 때 core 의존성에 남아 있는지 본다. 빠지면 보관 파일을 읽고 쓰지 못한다.
+dashboard plugin 은 `cryptography` 를 쓰지 않는다. 보관 파일을 암호화하던 코드는 사용자 비밀값 보관 PR3c 에서 지웠다
+([사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "PR3c 구현 개정").
 
 관리 bootstrap의 source 계약도 바뀐다. constructor에 `setup_choose_callback`을 더하고,
 secret scope는 관리 env를 마지막에 합쳐 사용자 값을 덮어쓴다.
@@ -281,7 +280,8 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 | CLI 없음, profile 에 플러그인 없음 | `I couldn't connect to the AI model service, so this message wasn't processed. ...` 둘이 같은 글이다 |
 | 토큰 없는 profile(로그인 격리) | `isolate_profile_logins` 가 든 글 |
 
-토큰 없는 profile 의 글은 쓸 수 없음으로 나눈다. 데이터베이스에 토큰이 있는데 profile 에 아직 쓰이지 않은 경우라 다시 쓰기가 고친다.
+토큰 없는 profile 의 글은 쓸 수 없음(`UNAVAILABLE`)으로 나눈다. 데이터베이스에 토큰이 있는데 profile 에 아직 쓰이지 않은 경우라 다시 쓰기가 고친다.
+`couldn't connect` 글은 Hermes 공통 `gateway.errors.no_credentials` 안내다. `gateway/run_turn_runner.py` 의 `_resolution_failure_reply` 가 provider 를 만들지 못한 실패를 원인과 상관없이 이 글로 바꾸므로, CLI 없음과 플러그인 없음 말고 다른 로그인 문제도 같은 글이다. 그래서 원인을 가리지 못한 연결 실패(`CONNECT_FAILED`)로 나누고 다시 쓰기와 관리자 알림을 연결하지 않는다.
 
 지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/claude_subscription_live/run.py`)이 한도, 결제, 인증, 쓸 수 없음의 실제 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`tools/delegate_tool_routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
 
