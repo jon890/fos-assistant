@@ -275,7 +275,9 @@ public class DelegatedTaskCards {
         List<Card> built = new ArrayList<>();
         for (int i = 0; i < views.size(); i++) {
             TaskStopTarget task = found.get(i);
-            built.add(new Card(views.get(i), new TaskStopTarget(views.get(i), task.rows(), task.delegations(), task.turns(), task.running())));
+            // 화면이 맡은 에이전트 캐릭터의 모습을 고르려고 그 맡긴 실행들의 도구 사건을 본다(agent-avatar 설계 DECISION11).
+            TaskCardView view = views.get(i).withDelegations(task.delegations());
+            built.add(new Card(view, new TaskStopTarget(view, task.rows(), task.delegations(), task.turns(), task.running())));
         }
         return new Built(built, recheckAt);
     }

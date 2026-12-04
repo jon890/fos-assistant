@@ -33,6 +33,12 @@ export type TaskCard = {
   resultExecutionId: number | null;
   /** 진행 중이거나 확인 필요인 카드의 한 줄이다. 끝난 카드이거나 안내도 도구도 없으면 null 이다 */
   progress: TaskProgress | null;
+  /**
+   * 이 카드가 보는 맡긴 실행 번호다. 그 실행들의 도구 사건으로 맡은 에이전트 캐릭터의 모습을 고른다
+   * (docs/features/chat/agent-avatar/design.md 의 DECISION11). 옛 서버 응답에는 없어 카드 번호 하나로 본다.
+   * 화면은 라우트가 읽은 값을 그대로 받으므로 없을 수 있다고 보고 `taskDelegationIds` 로 꺼낸다.
+   */
+  delegationIds?: number[];
 };
 
 /**
@@ -63,6 +69,11 @@ export type ElsewhereWaiting = {
   approvals: number;
   handoffs: number;
 };
+
+/** 카드가 보는 맡긴 실행 번호다. 칸이 없으면 카드 번호 하나다 */
+export function taskDelegationIds(card: TaskCard): number[] {
+  return card.delegationIds ?? [card.taskId];
+}
 
 /** 「맡긴 일 N건」 에 세는 카드인가. 끝난 카드는 한 줄로 접혀 수에서 빠진다(spec DECISION5) */
 export function taskActive(card: TaskCard): boolean {
@@ -258,6 +269,11 @@ function safeTaskCard(value: unknown): TaskCard | null {
     resultMessageId: number("resultMessageId"),
     resultExecutionId: number("resultExecutionId"),
     progress: safeProgress(row.progress),
+    delegationIds: Array.isArray(row.delegationIds)
+      ? (row.delegationIds as unknown[]).filter(
+          (id): id is number => typeof id === "number",
+        )
+      : [taskId],
   };
 }
 

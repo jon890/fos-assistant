@@ -109,7 +109,9 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
                          ("QUOTA", "2100-01-01T00:00:00Z"))
         self.assertEqual(kind("Provider said: HTTP 529: Native API error: Overloaded"), ("OVERLOAD", None))
         self.assertEqual(kind("Billing or credits exhausted: HTTP 402: Native API error: low"), ("BILLING", None))
-        self.assertEqual(kind("I couldn't connect to the AI model service, so this message"), ("UNAVAILABLE", None))
+        # Hermes 공통 글이다. 실행 파일 없음, 플러그인 없음, 다른 로그인 문제가 모두 이 글이라 원인을 가리지 못한다
+        self.assertEqual(kind("⚠️ I couldn't connect to the AI model service, so this message wasn't processed. "
+                              "Use /login to sign in again"), ("CONNECT_FAILED", None))
         # 로그인 격리 글에도 HTTP 401 이 있다. 토큰이 아직 profile 에 쓰이지 않은 것이라 다시 쓰기로 고치는 쪽이다
         self.assertEqual(kind("Provider said: HTTP 401: ... (isolate_profile_logins) ..."), ("UNAVAILABLE", None))
         self.assertEqual(kind("Provider said: HTTP 401: Claude Code is installed but has no usable login"), ("AUTH", None))

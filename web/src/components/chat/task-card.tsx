@@ -2,18 +2,22 @@
 
 import { MessageCircle } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { AgentBadge } from "@/components/agent/agent-badge";
+import { AgentAvatar } from "@/components/agent/agent-avatar";
+import { useLatch } from "@/components/agent/use-latch";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
+import { taskLook } from "@/lib/jelly-mood";
 import type { Handoff, HandoffAction } from "@/lib/handoff";
 import {
   taskActive,
+  taskDelegationIds,
   taskProgressLine,
   taskStateText,
   type TaskCard,
   type TaskCardState,
 } from "@/lib/task-card";
+import { useDelegatedTools } from "./delegated-tools-context";
 import { HandoffCard } from "./handoff-list";
 import { TaskCardMenu, type TaskStopOutcome } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
@@ -51,6 +55,11 @@ export function TaskCardView({
   renderApproval?: (actionId: string) => ReactNode;
 }) {
   const agent = labelIdentity(card.agent);
+  // 맡은 에이전트 캐릭터의 모습이다. 이 화면에서 진행 중을 본 카드만 끝날 때 한 번 움직인다(agent-avatar 스펙 REQ9, DECISION17).
+  const sawActive = useLatch(taskActive(card));
+  const tools = useDelegatedTools();
+  const running = taskDelegationIds(card).flatMap((id) => tools.get(id) ?? []);
+  const look = taskLook({ state: card.state, running, sawActive });
   // 그만두기 답의 한 줄이다. 그 답 뒤 카드가 그 상태인 동안만 보인다. 누른 쪽 카드에만 보인다.
   const [notice, setNotice] = useState<{
     text: string;
@@ -79,7 +88,13 @@ export function TaskCardView({
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <AgentBadge agent={agent} size="sm" />
+        <AgentAvatar
+          agent={agent}
+          mood={look.mood}
+          motion={look.motion}
+          className="size-6"
+          data-testid="task-avatar"
+        />
         <span className="min-w-0 truncate text-muted-foreground">
           {agent.name}에게 맡긴 일
         </span>

@@ -5,7 +5,9 @@
   Hermes 의 `/api/model/options` 가 값을 주지 않은 칸은 `UNKNOWN` 이다. 우리가 참이나 거짓으로 채우지 않는다.
   **미지정(effort 를 보내지 않음)과 `none`(reasoning 을 끔)은 다른 의도로 취급한다.**
   `none` 은 그 모델의 끄기 지원이 `SUPPORTED` 일 때만 선택하고 저장한다. `minimal` 은 지원을 확인할 신호가 없어 선택지에 넣지 않는다.
-  provider 이름별로 effort 를 바꾸는 규칙은 두지 않는다. 받은 값을 어떻게 전달하고 줄이고 빼는지는 Hermes 가 정한다.
+  Control Plane 은 실행에 지정된 effort 를 그대로 보내고, 미지정이면 `model_options` 를 생략한다.
+  provider 가 요청한 강도를 받지 않으면 Hermes 가 지원하는 값 중 더 약한 쪽의 가까운 값으로 낮춘다. 더 약한 값이 없으면 지원하는 가장 약한 값으로 맞춘다.
+  `none` 을 받지 않는 경로에서는 Hermes 가 값을 줄이거나 뺄 수 있다. [Runs API 계약](../../hermes/docs/contract/runs-api.md)
 - **맥락**: effort 선택지는 고정 목록(`low` 부터 `max`)이었고, Hermes 가 지원 여부를 밝히지 않은 모델은 backend 가 참으로 채웠다.
   화면은 확인된 지원과 모르는 것을 구분하지 못했다. `none` 과 `minimal` 은 요청 검증에서 거절돼 reasoning 을 끄는 길도 없었다.
   Hermes v2026.9.24 소스를 읽어 확인한 것은 [Runs API 문서](../../hermes/docs/contract/runs-api.md)의 "reasoning effort 는 `model_options` 로 그 실행에만 준다"에 있다.

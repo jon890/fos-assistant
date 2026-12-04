@@ -472,6 +472,83 @@ html[data-keyboard="open"] [data-tab-bar] {
   stroke-width: 1.2;
 }
 
+/*
+ * 전문 에이전트 젤리의 색과 배지다(agent-avatar 설계 「캐릭터 색과 배지(PR3)」). 부품은 components/agent/agent-avatar.tsx 다.
+ * 이름표와 같은 색 토큰으로 젤리 토큰을 덮는다. 깊은 색은 라이트에서 글자 색 쪽으로, 다크에서 배경 쪽으로 섞는다.
+ */
+.agent-avatar {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  container-type: size;
+}
+.jelly-tint-violet {
+  --jelly-tint: var(--agent-violet);
+  --jelly-tint-soft: var(--agent-violet-soft);
+}
+.jelly-tint-blue {
+  --jelly-tint: var(--agent-blue);
+  --jelly-tint-soft: var(--agent-blue-soft);
+}
+.jelly-tint-teal {
+  --jelly-tint: var(--agent-teal);
+  --jelly-tint-soft: var(--agent-teal-soft);
+}
+.jelly-tint-green {
+  --jelly-tint: var(--agent-green);
+  --jelly-tint-soft: var(--agent-green-soft);
+}
+.jelly-tint-amber {
+  --jelly-tint: var(--agent-amber);
+  --jelly-tint-soft: var(--agent-amber-soft);
+}
+.jelly-tint-orange {
+  --jelly-tint: var(--agent-orange);
+  --jelly-tint-soft: var(--agent-orange-soft);
+}
+.jelly-tint-rose {
+  --jelly-tint: var(--agent-rose);
+  --jelly-tint-soft: var(--agent-rose-soft);
+}
+.jelly-tint-slate {
+  --jelly-tint: var(--agent-slate);
+  --jelly-tint-soft: var(--agent-slate-soft);
+}
+.agent-avatar[class*="jelly-tint-"] {
+  --jelly-fill: var(--jelly-tint-soft);
+  --jelly-deep: color-mix(
+    in oklab,
+    var(--jelly-tint) 38%,
+    var(--jelly-tint-soft)
+  );
+  --jelly-blush: var(--jelly-tint);
+}
+.dark .agent-avatar[class*="jelly-tint-"] {
+  --jelly-deep: color-mix(
+    in oklab,
+    var(--jelly-tint-soft) 62%,
+    var(--background)
+  );
+}
+/* 배지는 소품이 없는 왼쪽 위에 둔다. 글자 크기는 캐릭터 크기에 비례해 20px 에서도 같은 비율이다. */
+.agent-avatar-badge {
+  position: absolute;
+  left: -12%;
+  top: -12%;
+  display: flex;
+  width: 54%;
+  height: 54%;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--border);
+  color: var(--jelly-tint, var(--foreground));
+  font-size: 34cqw;
+  font-weight: 600;
+  line-height: 1;
+}
+
 /* 상태마다 보일 표정과 소품이다. */
 .agent-jelly .jelly-prop,
 .agent-jelly .jelly-eyes-happy,
@@ -569,6 +646,19 @@ html[data-keyboard="open"] [data-tab-bar] {
 .agent-jelly[data-motion="blink"] .jelly-eye {
   animation: jelly-blink 4s infinite;
 }
+/* 끝남과 실패는 한 번 움직이고 기본 모양에서 멈춘다(agent-avatar 스펙 DECISION17). */
+.agent-jelly[data-motion="once"][data-mood="done"] .jelly-jig {
+  animation: jelly-hop 1.4s ease-out 1;
+}
+.agent-jelly[data-motion="once"][data-mood="done"] .jelly-prop-done {
+  animation: jelly-spark 1.6s ease-out 1;
+}
+.agent-jelly[data-motion="once"][data-mood="failed"] .jelly-jig {
+  animation: jelly-slump 1.2s ease-in-out 1;
+}
+.agent-jelly[data-motion="once"][data-mood="failed"] .jelly-prop-failed {
+  animation: jelly-drip 1.2s ease-in 1;
+}
 @keyframes jelly-jig {
   0%,
   100% {
@@ -659,6 +749,33 @@ html[data-keyboard="open"] [data-tab-bar] {
   50% {
     transform: scale(0.6);
     opacity: 0.4;
+  }
+}
+@keyframes jelly-slump {
+  0% {
+    transform: scale(0.88, 1.16);
+  }
+  35% {
+    transform: scale(1.04, 0.94);
+  }
+  55% {
+    transform: scale(0.98, 1.03);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+@keyframes jelly-drip {
+  0% {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
   }
 }
 @keyframes jelly-blink {

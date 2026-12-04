@@ -247,13 +247,15 @@ tasks.withType<Checkstyle>().configureEach {
 }
 
 /**
- * 구조 규칙, 코드 규칙, 포맷을 한 번에 검사한다. 파일을 바꾸지 않는다.
+ * 코드 규칙과 포맷을 한 번에 검사한다. 파일을 바꾸지 않는다.
  * scripts/checks/quality.ts 가 이 태스크와 web 검사를 함께 돌린다.
+ * ArchUnit 구조 규칙은 test 가 다른 테스트와 함께 돌리므로 여기에 넣지 않는다. 넣으면 CI 의 한 run 에서 두 번 돈다.
+ * 구조 규칙만 볼 때는 archTest 를 따로 부른다.
  */
 tasks.register("qualityCheck") {
     group = "verification"
-    description = "ArchUnit 구조 규칙, Checkstyle 코드 규칙, Spotless 포맷을 한 번에 검사한다."
-    dependsOn("archTest", "checkstyleMain", "checkstyleTest", "spotlessCheck")
+    description = "Checkstyle 코드 규칙과 Spotless 포맷을 한 번에 검사한다. 구조 규칙은 test 와 archTest 가 돌린다."
+    dependsOn("checkstyleMain", "checkstyleTest", "spotlessCheck")
 }
 
 spotless {
