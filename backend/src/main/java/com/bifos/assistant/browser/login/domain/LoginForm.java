@@ -9,12 +9,19 @@ import java.util.Set;
 
 /**
  * 판정 식({@code browser/login-form.js})이 읽은 탭 하나의 로그인 칸 모양이다. 칸의 값과 화면 글은 없다. {@code timeOrigin} 은 문서가 새로 열리면
- * 바뀌고, {@code fields} 는 보이는 글자 칸을 문서 차례로 담는다.
+ * 바뀌고, {@code fields} 는 보이는 글자 칸을 문서 차례로 담는다. {@code loaded} 는 문서를 다 읽었는지({@code document.readyState} 가
+ * {@code complete})다.
  */
-public record LoginForm(String url, double timeOrigin, boolean newPassword, List<Field> fields) {
+public record LoginForm(String url, double timeOrigin, boolean newPassword, List<Field> fields, boolean loaded) {
 
     public LoginForm {
         fields = List.copyOf(fields);
+    }
+
+
+    /** 다 읽은 문서의 판정이다. */
+    public LoginForm(String url, double timeOrigin, boolean newPassword, List<Field> fields) {
+        this(url, timeOrigin, newPassword, fields, true);
     }
 
 

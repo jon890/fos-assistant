@@ -1,6 +1,6 @@
 // 「내 브라우저」 탭의 로그인 칸 모양을 읽는다(docs/features/browser/in-chat-login/design.md 의 「PR1 로그인 화면 판정」).
 // CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 돈다. 칸의 값, 화면 글, 칸 이름을 돌려주지 않는다.
-// 돌려주는 것은 최상위 주소, 문서가 열린 시각(performance.timeOrigin), 보이는 칸의 종류와 빈 칸인지, aria-invalid 표시, 새 비밀번호 표시다.
+// 돌려주는 것은 최상위 주소, 문서가 열린 시각(performance.timeOrigin), 문서를 다 읽었는지(loaded), 보이는 칸의 종류와 빈 칸인지, aria-invalid 표시, 새 비밀번호 표시다.
 // 칸 번호(n)는 보이는 글자 칸의 문서 차례다. command 가 있으면 읽은 뒤 같은 차례로 칸을 다시 찾아 종류가 같을 때만 다룬다.
 // 초점 주기(focus)와 그 칸 양식의 제출 단추 가운데 좌표 찾기(submit), 칸 비우기(clear)다. 글자는 서버가 CDP 로 넣는다.
 // 초점을 주면 문서에 우리가 넣은 표시(data-fos-login)를 남기고 marked 로 돌려준다. Control Plane 이 다시 뜬 뒤 남은 로그인 탭을 찾는 데 쓴다.
@@ -94,6 +94,7 @@
       marked: document.documentElement.hasAttribute(MARK),
       top: window === window.top,
       timeOrigin: performance.timeOrigin,
+      loaded: document.readyState === "complete",
       newPassword: inputs.some((el) => /new-password/i.test(el.getAttribute("autocomplete") || "")),
       fields: inputs.map((el, n) => ({
         n,

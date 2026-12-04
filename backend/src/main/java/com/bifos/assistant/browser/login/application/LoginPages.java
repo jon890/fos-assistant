@@ -36,8 +36,8 @@ public class LoginPages {
 
 
     /**
-     * 방금 연 탭이 로그인 카드를 낼 화면인가. 문서가 열리는 동안은 칸이 아직 없을 수 있어, 로그인 화면으로 판정되거나 같은 웹 화면을 두 번 잇달아 읽을
-     * 때까지 상한 안에서 다시 읽는다. 읽지 못하면 거짓이다. 던지지 않는다.
+     * 방금 연 탭이 로그인 카드를 낼 화면인가. 문서가 열리는 동안은 칸이 아직 없을 수 있어, 로그인 화면으로 판정되거나 다 읽은 같은 웹 화면을 두 번
+     * 잇달아 읽을 때까지 상한 안에서 다시 읽는다. 읽지 못하면 거짓이다. 던지지 않는다.
      */
     public boolean opensLogin(Long userId, String tab) {
         long deadline = System.nanoTime() + openedLimit.toNanos();
@@ -48,7 +48,7 @@ public class LoginPages {
                 if (form.filter(LoginPages::asks).isPresent()) {
                     return true;
                 }
-                if (form.isPresent() && form.get().equals(last)) {
+                if (form.isPresent() && form.get().loaded() && form.get().equals(last)) {
                     return false;
                 }
                 last = form.orElse(null);

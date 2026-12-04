@@ -39,18 +39,20 @@ class LoginPagesTest {
 
 
     @Test
-    @DisplayName("방금 연 탭은 문서가 열려 로그인 칸이 보일 때까지 다시 읽고, 같은 웹 화면을 두 번 잇달아 읽으면 로그인 화면이 아닌 것으로 끝낸다")
+    @DisplayName("방금 연 탭은 문서가 열려 로그인 칸이 보일 때까지 다시 읽고, 다 읽은 같은 웹 화면을 두 번 잇달아 읽으면 로그인 화면이 아닌 것으로 끝낸다")
     void opensLoginWaitsForDocument() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
         LoginPages pages = new LoginPages(driver);
         pages.openedTiming(Duration.ofMillis(1), Duration.ofSeconds(2));
         when(driver.inspect(7L, "K1")).thenReturn(Optional.empty(), Optional.of(form("about:blank")), Optional.of(form("https://accounts.kakao.com/login/")),
             Optional.of(form("https://accounts.kakao.com/login/", "username", "password")));
-        when(driver.inspect(7L, "N1")).thenReturn(Optional.of(form("https://news.example.com/")));
+        // 아직 읽는 중인 문서는 같은 화면이 이어져도 끝내지 않는다. 늦게 그리는 로그인 칸을 놓치지 않는다
+        LoginForm loading = new LoginForm("https://news.example.com/", 1.0, false, List.of(), false);
+        when(driver.inspect(7L, "N1")).thenReturn(Optional.of(loading), Optional.of(loading), Optional.of(form("https://news.example.com/")));
 
         assertThat(pages.opensLogin(7L, "K1")).isTrue();
         assertThat(pages.opensLogin(7L, "N1")).isFalse();
-        verify(driver, times(2)).inspect(7L, "N1");
+        verify(driver, times(4)).inspect(7L, "N1");
     }
 
 

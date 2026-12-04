@@ -89,7 +89,8 @@ final class LoginFormScript {
             }
             fields.add(new LoginForm.Field(row.path("n").asInt(), kind, row.path("empty").asBoolean(false), row.path("invalid").asBoolean(false)));
         }
-        return new LoginForm(value.path("url").asString(""), value.path("timeOrigin").asDouble(), value.path("newPassword").asBoolean(false), fields);
+        return new LoginForm(value.path("url").asString(""), value.path("timeOrigin").asDouble(), value.path("newPassword").asBoolean(false), fields,
+            value.path("loaded").asBoolean(true));
     }
 
 
