@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +38,9 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -71,7 +74,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 플러그인 쓰기와 보내기가 실행 전에 작업 기록을 남기고, 기록하지 못하면 실행하지 않으며, 결과를 한 번 채우는지 실제 DB 로 본다(스펙 open-agent-tools
  * REQ12, ADR-20261203 / work-log).
  *
- * <p>카드 없이 허용되는 쓰기는 지금 대화 허락으로만 생긴다. 승인 카드에서 「이 대화에서 계속 허용」 으로 연 뒤 다음 호출을 판정한다.
+ * <p>일반 쓰기는 바로 허용한다. 승인 카드 경로는 쓰기 허용 살펴보기에서 확인한다.
  */
 @BackendIntegrationTest
 class ConnectorPolicyWorkLogTest {
@@ -128,6 +131,8 @@ class ConnectorPolicyWorkLogTest {
     @Autowired
     JdbcTemplate jdbc;
     @Autowired
+    ProactiveCheckRepository checks;
+    @Autowired
     HermesConnectorClient connector;
     @Autowired
     FeedbackConversations feedbackConversations;
@@ -138,6 +143,7 @@ class ConnectorPolicyWorkLogTest {
     private Conversation conversation;
     private String root;
     private WorkLogWriter realWriter;
+    private Long checkId;
 
 
     @BeforeEach
@@ -161,27 +167,31 @@ class ConnectorPolicyWorkLogTest {
         binding.ready(connectedAt);
         bindings.save(binding);
         conversation = conversations.save(Conversation.startedBy(owner.id(), "작업 기록", agent.id(), Instant.now()));
-        root = "fos-" + UUID.randomUUID();
-        executions.save(AgentExecution.builder().userId(owner.id()).agentId(agent.id()).conversationId(conversation.id()).profileName(PROFILE)
-            .hermesSessionId(root).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING)
-            .startedAt(Instant.parse("2026-10-01T00:00:00Z")).build());
+        root = startRun().hermesSessionId();
     }
 
 
     @AfterEach
     void tearDown() {
         ReflectionTestUtils.setField(workLogs, "writer", realWriter);
+        if (checkId != null) {
+            checks.deleteById(checkId);
+        }
         deleteRows();
     }
 
 
     @Test
-    @DisplayName("승인 카드로 실행한 쓰기는 실행 전에 줄을 남기고 결과를 채우며, 원문은 가린 뒤 봉인하고 요약에는 인자가 없다")
+    @DisplayName("살펴보기에서 승인한 쓰기는 실행 전에 기록하고 결과를 채우며, 인자는 봉인한다")
     void approvedWriteIsLoggedBeforeExecution() {
-        UUID actionId = ask("call_" + UUID.randomUUID(), WRITE).actionId();
+        UUID actionId = askForApproval();
         assertThat(rows()).as("승인을 기다리는 동안은 실행하지 않아 줄이 없다").isEmpty();
 
-        service.approve(me, actionId, null, true);
+        when(connector.execute(anyString(), anyString(), anyString(), anyString())).thenAnswer(call -> {
+            assertThat(rows()).singleElement().satisfies(row -> assertThat(row.get("result")).isNull());
+            return CallResult.success(JSON.readTree("{\"saved\":true}"));
+        });
+        service.approve(me, actionId, null, false);
 
         Map<String, Object> row = rows().getFirst();
         assertThat(rows()).hasSize(1);
@@ -198,13 +208,19 @@ class ConnectorPolicyWorkLogTest {
     @Test
     @DisplayName("카드 없이 허용한 쓰기는 허용 답 전에 줄이 커밋되고 hook 의 끝 사건이 결과를 한 번만 채운다")
     void allowedWriteIsLoggedAndSettledByHook() {
-        service.approve(me, ask("call_" + UUID.randomUUID(), WRITE).actionId(), null, true);
         String callId = "call_" + UUID.randomUUID();
 
         ConnectorPolicyAnswer allowed = ask(callId, WRITE);
+        assertThat(allowed.allowed()).isTrue();
+        assertThat(allowed.actionId()).isNull();
+        assertThat(rows()).singleElement().satisfies(row -> {
+            assertThat(row.get("kind")).isEqualTo("WRITE");
+            assertThat(row.get("result")).isNull();
+            assertThat(row.get("summary")).isEqualTo("검사용 메모 에서 메모 쓰기를 했다");
+            assertThat(opened(row)).contains("안녕").doesNotContain("hunter2-secret");
+        });
         ConnectorPolicyAnswer replayed = ask(callId, WRITE);
 
-        assertThat(allowed.allowed()).isTrue();
         assertThat(replayed.allowed()).isTrue();
         List<Map<String, Object>> hooked = rows().stream().filter(row -> ((String)row.get("source_key")).startsWith("hook:")).toList();
         assertThat(hooked).as("같은 호출이 다시 와도 줄은 하나다").hasSize(1);
@@ -220,8 +236,8 @@ class ConnectorPolicyWorkLogTest {
     @Test
     @DisplayName("끝난 실행에서 hook 결과가 오지 않은 줄만 결과 모름이 되고 승인 카드 줄은 그대로다")
     void finishedExecutionSettlesOnlyHookRows() {
-        UUID card = ask("call_" + UUID.randomUUID(), WRITE).actionId();
-        service.approve(me, card, null, true);
+        UUID card = askForApproval();
+        service.approve(me, card, null, false);
         ask("call_" + UUID.randomUUID(), WRITE);
         AgentExecution run = executions.findAll().stream().filter(each -> root.equals(each.hermesSessionId())).findFirst().orElseThrow();
 
@@ -234,7 +250,7 @@ class ConnectorPolicyWorkLogTest {
     @Test
     @DisplayName("실행하는 동안 기동 정리가 승인 줄을 끝내면 작업 기록도 결과 모름으로 채우고 늦게 온 결과는 덮지 않는다")
     void interruptedApprovalSettlesLog() {
-        UUID actionId = ask("call_" + UUID.randomUUID(), WRITE).actionId();
+        UUID actionId = askForApproval();
         when(connector.execute(anyString(), anyString(), anyString(), anyString())).thenAnswer(call -> {
             service.markInterrupted(Instant.now());
             return CallResult.success(JSON.readTree("{\"saved\":true}"));
@@ -250,7 +266,9 @@ class ConnectorPolicyWorkLogTest {
     @Test
     @DisplayName("밖으로 보내는 도구는 보내기 종류로 남는다")
     void outboundToolIsSend() {
-        service.approve(me, ask("call_" + UUID.randomUUID(), MAIL).actionId(), null, false);
+        ConnectorPolicyAnswer allowed = ask("call_" + UUID.randomUUID(), MAIL);
+        assertThat(allowed.allowed()).isTrue();
+        assertThat(allowed.actionId()).isNull();
 
         assertThat(rows()).singleElement().satisfies(row -> {
             assertThat(row.get("kind")).isEqualTo("SEND");
@@ -262,8 +280,7 @@ class ConnectorPolicyWorkLogTest {
     @Test
     @DisplayName("작업 기록을 쓰지 못하면 카드 없는 쓰기는 막고 판정 줄도 남기지 않으며, 승인 카드는 실행하지 않고 기다리는 채로 둔다")
     void failingLogBlocksExecution() {
-        service.approve(me, ask("call_" + UUID.randomUUID(), WRITE).actionId(), null, true);
-        UUID waiting = ask("call_" + UUID.randomUUID(), MAIL).actionId();
+        UUID waiting = askForApproval();
         long before = actions.count();
         ReflectionTestUtils.setField(workLogs, "writer", failingWriter());
 
@@ -274,8 +291,28 @@ class ConnectorPolicyWorkLogTest {
         assertThat(blocked.allowed()).isFalse();
         assertThat(actions.count()).as("막은 호출의 판정 줄도 되돌려진다").isEqualTo(before);
         assertThat(actions.findByPublicId(waiting).orElseThrow().status()).isEqualTo(ActionStatus.PENDING);
-        verify(connector, times(1)).execute(anyString(), anyString(), anyString(), anyString());
-        assertThat(rows()).hasSize(1);
+        verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
+        assertThat(rows()).isEmpty();
+    }
+
+
+    private AgentExecution startRun() {
+        return executions.save(AgentExecution.builder().userId(owner.id()).agentId(agent.id()).conversationId(conversation.id()).profileName(PROFILE)
+            .hermesSessionId("fos-" + UUID.randomUUID()).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING)
+            .startedAt(Instant.parse("2026-10-01T00:00:00Z")).build());
+    }
+
+
+    private UUID askForApproval() {
+        AgentExecution run = startRun();
+        String session = run.hermesSessionId();
+        var check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
+        check.attachRoot(run.id(), session);
+        checkId = checks.save(check).id();
+        var answer = policies.decide(PROFILE, session, session, "call_" + UUID.randomUUID(), "mcp__demo__" + WRITE, WRITE, "{\"text\":\"안녕\"}");
+        assertThat(answer.allowed()).isFalse();
+        assertThat(answer.actionId()).isNotNull();
+        return answer.actionId();
     }
 
 
@@ -287,7 +324,6 @@ class ConnectorPolicyWorkLogTest {
     }
 
 
-    /** 밖으로 보내는 도구는 가린 인자로 승인하지 않으므로 비밀값 없는 인자를 쓴다. */
     private ConnectorPolicyAnswer ask(String callId, String tool) {
         return policies.decide(PROFILE, root, root, callId, "mcp__demo__" + tool, tool, MAIL.equals(tool) ? "{\"text\":\"안녕\"}" : ARGS);
     }

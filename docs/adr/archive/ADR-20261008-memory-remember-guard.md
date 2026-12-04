@@ -1,9 +1,15 @@
 ## ADR-20261008 / memory-remember-guard: 바로 저장은 모델이 다듬은 본문도 받고, 부정이 뒤집힌 글과 민감해 보이는 글과 오래된 대화만 제안으로 내린다
 
-- **status**: `accepted` 민감도를 모델이 준 값 그대로 저장한다는 부분은 [ADR-20261103 / memory-sensitivity-removal](ADR-20261103-memory-sensitivity-removal.md) 이 대체한다. `sensitive` 는 제안으로 내리는 데만 쓴다.
+- **status**: `superseded` 민감도를 모델이 준 값 그대로 저장한다는 부분은 [ADR-20261103 / memory-sensitivity-removal](../ADR-20261103-memory-sensitivity-removal.md) 이 대체한다. `sensitive` 는 제안으로 내리는 데만 쓴다.
 - Date: 2026-10-08
 - [ADR-20261007 / memory-remember](ADR-20261007-memory-remember.md) 의 「바로 저장 조건」 2 와 5, 「감당할 것」 의 민감도 항목과 `execution_question` 이전 실행 항목을 개정한다.
   사용자가 직접 말한 사실은 기억해 달라고 하지 않아도 바로 저장한다는 결정과 나머지 조건(루트 실행, 사람이 보낸 turn, 대화 단위 바깥 도구 검사)은 그대로다.
+
+**전체 대체** (2026-12-04). 현행 결정은 아래에서 확인한다.
+
+- [ADR-20261204 / memory-direct-save](../ADR-20261204-memory-direct-save.md) — 사용자가 직접 말한 사실의 바로 저장과 제안으로 내리는 조건
+
+이하 본문은 당시 결정과 그 근거를 보존한 기록이다.
 
 ### 결정
 
@@ -73,5 +79,5 @@
 
 ### 적용 범위
 
-판정 순서와 부정 표지의 모양, 민감 낱말의 갈래, 도구 계약은 [`docs/features/memory/memory/README.md`](../features/memory/memory/README.md) 의 「에이전트가 기억을 남기는 길」 이 갖는다.
+판정 순서와 부정 표지의 모양, 민감 낱말의 갈래, 도구 계약은 [`docs/features/memory/memory/README.md`](../../features/memory/memory/README.md) 의 "에이전트가 기억을 남기는 길" 이 갖는다.
 낱말 목록 자체는 코드가 갖는다.

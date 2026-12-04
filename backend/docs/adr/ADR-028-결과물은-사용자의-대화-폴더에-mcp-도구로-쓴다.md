@@ -32,7 +32,7 @@ profile 별 쓰기 범위를 정하지 못하며, 읽는 범위를 대화 폴더
 
 MCP 호출에는 실행을 가리키는 값이 없다.
 도구가 현재 turn 을 추측하거나 대화 UUID 를 실행에 연결된 권한 증명으로 취급하지 않는다.
-이 선택은 [ADR-017](../../../docs/adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 의 역할 분담을 따른다.
+이 선택은 [ADR-20261204 / agent-boundary](../../../docs/adr/ADR-20261204-agent-boundary.md) 의 역할 분담을 따른다.
 무엇을 쓸지는 Hermes 가 정하고, 쓸 수 있는 사용자의 폴더는 Control Plane 이 정한다.
 
 ### 저장 방식과 경로

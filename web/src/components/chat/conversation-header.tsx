@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 import { AgentBadge, type AgentIdentity } from "@/components/agent/agent-badge";
 import { agentLabel } from "@/lib/format";
+import { AssistantFace } from "@/components/shell/assistant-face";
+import type { FaceLook } from "@/lib/jelly-mood";
 
 type Props = {
   answerAgent: AgentIdentity;
@@ -23,6 +25,8 @@ type Props = {
   status?: ReactNode;
   /** 기본 비서에게 지은 이름이다. 기본 대화에서만 그린다. 짓기 전이면 null 이다(agent-avatar spec REQ2, DECISION13) */
   assistantName?: string | null;
+  /** 기본 대화의 비서 얼굴 모습이다. 위 막대 얼굴과 같다(agent-avatar spec REQ6, DECISION13) */
+  face?: FaceLook;
 };
 
 /**
@@ -40,6 +44,7 @@ export function ConversationHeader({
   room = false,
   status = null,
   assistantName = null,
+  face,
 }: Props) {
   return (
     <div
@@ -56,6 +61,10 @@ export function ConversationHeader({
       >
         {/* 좁은 화면의 잠긴 대화는 글자를 숨기고 이름표만 보인다. 이름은 읽기 프로그램에 남긴다(spec 의 DECISION15) */}
         {room ? null : <AgentBadge agent={answerAgent} size="sm" />}
+        {/* 기본 대화는 이름 앞에 비서 얼굴을 둔다. 상태 줄이 보이는 동안에도 얼굴은 남는다(agent-avatar spec DECISION13, DECISION20) */}
+        {room ? (
+          <AssistantFace look={face} data-testid="header-assistant-face" />
+        ) : null}
         <div
           data-testid={room ? "conversation-status" : undefined}
           className="group/head flex min-h-8 min-w-0 flex-col justify-center"

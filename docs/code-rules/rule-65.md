@@ -19,6 +19,8 @@ plugin은 서비스 이름을 모르고 connector만 서비스별 동작을 갖�
 
 주문 상한 제거 평가 묶음은 서비스 이름이 들어가는 기능 검증 데이터다. 이 묶음 파일을 검사에서 제외한다.
 
+브라우저에서 제출을 사람에게 넘기는 [금융 호스트 목록](../../backend/src/main/resources/browser/financial-domains.json)도 예외다. 사이트 이름은 이 데이터에 두고 판정 코드에서는 목록만 읽는다.
+
 ## 이 저장소의 사례
 
 [connector-neutral.test.ts](../../test/repo/connector-neutral.test.ts)에서 확인한다.

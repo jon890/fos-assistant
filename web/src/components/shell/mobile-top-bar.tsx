@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { cn } from "cn";
 import { AssistantFace } from "./assistant-face";
 import { HISTORY_PATH } from "./settings-area";
+import type { FaceLook } from "@/lib/jelly-mood";
 
 type Props = {
   /** 보일 글자다. 화면이 정한 제목이 없으면 앱 이름이다 */
@@ -13,6 +14,8 @@ type Props = {
   archived: boolean;
   /** 기본 대화에서 앱 이름을 보일 때 그 앞에 비서 얼굴을 둔다(warm-companion 스펙 REQ9) */
   face: boolean;
+  /** 얼굴의 모습이다. 기본 대화가 답의 상태로 정한다(agent-avatar 스펙 REQ6) */
+  faceLook: FaceLook;
   /** 대화 화면이 이름 아래 한 줄과 오른쪽 끝 단추를 그릴 자리다(`TopBarSlot`) */
   onSubtitleSlot(node: HTMLElement | null): void;
   onActionSlot(node: HTMLElement | null): void;
@@ -29,6 +32,7 @@ export function MobileTopBar({
   title,
   archived,
   face,
+  faceLook,
   onSubtitleSlot,
   onActionSlot,
   onStatusSlot,
@@ -50,16 +54,14 @@ export function MobileTopBar({
           <ArrowLeft aria-hidden="true" className="size-5" />
         </Link>
       ) : null}
+      {/* 얼굴은 상태 줄이 보이는 동안에도 남고 제목만 숨는다(agent-avatar 스펙 DECISION20). */}
+      {face ? <AssistantFace look={faceLook} /> : null}
       <div className="group/top flex min-w-0 flex-1 flex-col justify-center">
-        {/* 얼굴과 제목은 한 묶음이라 상태 줄이 보이는 동안 함께 숨는다. */}
-        <span className="flex min-w-0 items-center gap-2 group-has-[[data-status-line]]/top:hidden">
-          {face ? <AssistantFace /> : null}
-          <span
-            data-testid="top-bar-title"
-            className="min-w-0 truncate text-sm font-medium"
-          >
-            {title}
-          </span>
+        <span
+          data-testid="top-bar-title"
+          className="min-w-0 truncate text-sm font-medium group-has-[[data-status-line]]/top:hidden"
+        >
+          {title}
         </span>
         <div ref={onStatusSlot} className="min-w-0 empty:hidden" />
         <div ref={onSubtitleSlot} className="min-w-0" />

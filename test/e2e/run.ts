@@ -67,7 +67,7 @@ import { MEDIA_OBSERVATION_PROFILE, mediaObservationMcpScenario } from "./scenar
 import { DELEGATION_PROFILE, delegationScenario } from "./scenarios/delegation.ts";
 import { connectorScenario } from "./scenarios/connector.ts";
 import { connectorBindingScenario } from "./scenarios/connector-binding.ts";
-import { APPROVAL_TTL_MS, connectorPolicyScenario } from "./scenarios/connector-policy.ts";
+import { connectorPolicyScenario } from "./scenarios/connector-policy.ts";
 import { contentSnapshotSaveScenario } from "./scenarios/content-snapshot-save.ts";
 import { notificationsScenario } from "./scenarios/notifications.ts";
 import { deliveryRetryScenario } from "./scenarios/delivery-retry.ts";
@@ -151,7 +151,7 @@ const SCENARIOS: readonly Scenario[] = [
   notificationsScenario,
   // 승인 요청을 하나 더 만드므로 알림 수를 세는 시나리오 뒤에 둔다.
   deliveryRetryScenario,
-  // 승인이 필요한 도구를 예약 turn 에서 부르므로 알림 시나리오와 같은 준비를 쓴다.
+  // 예약 실행은 일반 쓰기 도구를 승인 카드 없이 호출하고 완료 알림을 남긴다.
   scheduledTaskScenario,
   // 시험 플러그인을 다시 등록해 쓰고 해제로 끝나므로 플러그인 시나리오들 뒤에 둔다. 도구 호출 상한을 바꿔 Control Plane 을 다시 띄웠다가
   // 기본값으로 되돌려 다시 띄운다.
@@ -303,7 +303,7 @@ function startControlPlane(
       ASSISTANT_BROWSER_GATEWAY_BASE_URL: `http://127.0.0.1:${appPort}/internal/browser-gateway`,
       // 답이 없는 승인 요청이 만료되는 것을 기본값 24시간을 기다리지 않고 본다. 승인과 거절을 보는 단계는
       // 요청을 만든 직후에 답하므로 이 시간 안에 끝난다. 만료 정리도 1분이 아니라 1초마다 돌린다.
-      ASSISTANT_CONNECTOR_POLICY_APPROVAL_TTL: `${APPROVAL_TTL_MS / 1000}s`,
+      ASSISTANT_CONNECTOR_POLICY_APPROVAL_TTL: "15s",
       ASSISTANT_CONNECTOR_POLICY_EXPIRE_CRON: "* * * * * *",
       // 재시작이 필요 없는 붙이기를 Control Plane 이 스스로 확인하는 것을 기본값 150초를 기다리지 않고 본다.
       ASSISTANT_CONNECTOR_BINDING_APPLY_DELAY: "10s",

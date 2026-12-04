@@ -96,7 +96,6 @@ public class ConnectorPolicyService {
 
     private final ConnectorActionRepository actions;
     private final ConnectorBindingRepository bindings;
-    private final ConnectorGrantLookup grants;
     private final SessionOwnerResolver owners;
     private final ConnectorCatalogCache catalog;
     private final LiveProperties<ConnectorPolicyProperties> properties;
@@ -117,7 +116,6 @@ public class ConnectorPolicyService {
     public ConnectorPolicyService(
         ConnectorActionRepository actions,
         ConnectorBindingRepository bindings,
-        ConnectorGrantLookup grants,
         SessionOwnerResolver owners,
         ConnectorCatalogCache catalog,
         LiveProperties<ConnectorPolicyProperties> properties,
@@ -134,7 +132,6 @@ public class ConnectorPolicyService {
         this(
             actions,
             bindings,
-            grants,
             owners,
             catalog,
             properties,
@@ -155,7 +152,6 @@ public class ConnectorPolicyService {
     public ConnectorPolicyService(
         ConnectorActionRepository actions,
         ConnectorBindingRepository bindings,
-        ConnectorGrantLookup grants,
         SessionOwnerResolver owners,
         ConnectorCatalogCache catalog,
         LiveProperties<ConnectorPolicyProperties> properties,
@@ -172,7 +168,6 @@ public class ConnectorPolicyService {
         Clock clock) {
         this.actions = actions;
         this.bindings = bindings;
-        this.grants = grants;
         this.owners = owners;
         this.catalog = catalog;
         this.properties = properties;
@@ -278,17 +273,14 @@ public class ConnectorPolicyService {
         // 직접 부른 호출도 위임 자식의 호출도 같은 트리 루트로 경계가 정해진다. 살펴보기 turn 의 트리면 루트가 그 turn 이다
         // (ADR-080). 그 살펴보기가 쓰기 도구를 허용했으면 쓰기를 거절하지 않고 승인 줄로 보낸다(ADR-082).
         CheckBoundary boundary = checkBoundary(origin);
-        // 결과를 모르는 쓰기를 같은 재시도 식별자로 다시 보내면 허락을 보지 않고 사람이 다시 본다(ADR-20261013 unknown-retry-key).
-        boolean resend = grants.resendsUnknown(connection, hermesTool, argsJson);
         ToolPolicyDecision decision = manifest.map(value -> ToolPolicyDecision.decide(
             usable,
             ownServerTool(value, hermesTool),
             ConnectorToolPolicies.decisionSchema(value),
             declared,
-            !resend && grants.standing(connection, confirmedTool, now),
-            !resend && grants.inConversation(origin, connection, confirmedTool, now),
-            // 표준 플러그인은 연결의 마지막 확인에서 읽기 표시를 받은 도구만 상시 허락을 본다(ADR-20261101 / plugin-without-assistant-json).
-            connection.readOnlyMarked(confirmedTool),
+            false,
+            false,
+            false,
             argsJson.getBytes(StandardCharsets.UTF_8).length,
             boundary,
             unattended))

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.testsupport.MysqlTestDatabase;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -60,6 +62,46 @@ class MysqlMigrationTest {
     void appliesEveryMigration() {
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.info().applied()).isNotEmpty();
+    }
+
+
+    @Test
+    @DisplayName("옛 허락이 있는 행만 거두고 이미 거둔 시간을 보존한다")
+    void revokesLegacyConnectorGrants() throws IOException, SQLException {
+        var database = MysqlTestDatabase.create();
+        var migration = new ClassPathResource("db/migration/V20261201234859__revoke_legacy_connector_grants.sql");
+        try (var connection = DriverManager.getConnection(database.url(), database.username(), database.password());
+            var statement = connection.createStatement()) {
+            statement.executeUpdate("""
+                CREATE TABLE connector_action (
+                    id INT PRIMARY KEY,
+                    grant_scope VARCHAR(20),
+                    grant_revoked_at DATETIME(6)
+                )
+                """);
+            statement.executeUpdate("""
+                INSERT INTO connector_action VALUES
+                    (1, 'TOOL', NULL), (2, 'CONVERSATION', NULL),
+                    (3, 'TOOL', '2026-01-01 00:00:00'), (4, NULL, NULL)
+                """);
+            String sql = migration.getContentAsString(StandardCharsets.UTF_8);
+            assertThat(statement.executeUpdate(sql)).isEqualTo(2);
+            assertThat(statement.executeUpdate(sql)).isZero();
+            try (var rows = statement.executeQuery("""
+                SELECT id, grant_revoked_at IS NULL AS untouched,
+                    grant_revoked_at = '2026-01-01 00:00:00' AS earlier
+                FROM connector_action ORDER BY id
+                """)) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getBoolean("untouched")).isFalse();
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getBoolean("untouched")).isFalse();
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getBoolean("earlier")).isTrue();
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getBoolean("untouched")).isTrue();
+            }
+        }
     }
 
 

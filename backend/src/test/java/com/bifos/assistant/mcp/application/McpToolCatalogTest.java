@@ -52,7 +52,7 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class)),
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null),
             new McpServiceConnectTool(null, null, null, null, null, null));
 
         var first = catalog.tools();
@@ -127,7 +127,7 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class)),
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null),
             new McpServiceConnectTool(null, null, null, null, null, null));
     }
 

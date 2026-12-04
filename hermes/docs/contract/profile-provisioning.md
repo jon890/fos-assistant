@@ -85,7 +85,7 @@ API server 쪽에는 `register_platform_handler("api_server", factory)` 가 있�
 대시보드 웹서버에는 대응하는 자리가 없다.
 그래서 plugin 이 할 수 있는 것은 이미 있는 경로를 기계에게 여는 것까지다.
 기존 대시보드 미들웨어를 감싸 생성 처리 앞뒤에 코드를 두는 방법은 별개이며,
-아래 「profile 을 만드는 요청 안에서 도구 설정을 검증한다」 에 그 근거를 적었다.
+아래 "profile 을 만드는 요청 안에서 도구 설정을 검증한다" 에 그 근거를 적었다.
 
 #### `SOUL.md` 를 읽고 쓰는 두 경로
 
@@ -121,7 +121,7 @@ v0.21.0 의 `hermes_cli/web_routers/profiles.py` 와 `hermes_cli/web_models.py` 
 
 **Control Plane 은 `no_skills` 를 true 로 보낸다.**
 번들 스킬이 심기고 `skills` toolset 이 열리면 그 설명이 입력에 실린다.
-그 profile 이 쓰는 스킬은 [「스킬을 profile 에 붙이는 방법」](skills.md#스킬을-profile-에-붙이는-방법) 대로 따로 붙인다.
+그 profile 이 쓰는 스킬은 ["스킬을 profile 에 붙이는 방법"](skills.md#스킬을-profile-에-붙이는-방법) 대로 따로 붙인다.
 
 **CLI 의 `--no-alias` 에 해당하는 본문 필드가 없다.**
 API 로 만들면 wrapper 가 함께 생긴다.
@@ -136,7 +136,7 @@ API 로 만들면 wrapper 가 함께 생긴다.
 2026-09-28 에 v0.21.0 소스로 확인했다.
 `hermes_cli/profiles.py` 의 `_seed_model_config` 는 활성 profile 의 `model` 블록만 쓴다.
 `platform_toolsets.api_server` 와 `agent.disabled_toolsets` 는 생성되지 않는다.
-따라서 [「toolset 의 목록과 접근 범위」](settings-api.md#toolset-의-목록과-접근-범위) 의 `hermes-api-server` 기본 목록이 적용되어
+따라서 ["toolset 의 목록과 접근 범위"](settings-api.md#toolset-의-목록과-접근-범위) 의 `hermes-api-server` 기본 목록이 적용되어
 `terminal`, `file`, `memory`, `delegation` 등을 포함한 도구가 열린다.
 `no_skills` 는 번들 스킬 심기를 막는 값이며 도구 설정을 제한하는 값은 아니다.
 새 profile 을 만들면 key 를 주기 전에 도구 설정을 적용하고 검증해야 한다.
@@ -179,7 +179,7 @@ plugin 로딩은 기동 때 이뤄져 plugin 변경에는 대시보드 재시작
 처음부터 심지 않으려면 생성 본문에 `no_skills: true` 를 준다.
 `skills` toolset 을 닫으면 이미 있는 스킬 색인은 입력에 들어가지 않는다.
 토큰으로 부른 생성은 본문에 `name`, `no_skills`, `description` 만 받고 `clone_from` 을 거절한다.
-그래서 아래 「`clone_from` 은 원본의 `API_SERVER_KEY` 까지 복사한다」 의 문제가 이 경로로는 생기지 않는다.
+그래서 아래 "`clone_from` 은 원본의 `API_SERVER_KEY` 까지 복사한다" 의 문제가 이 경로로는 생기지 않는다.
 
 다른 방식은 아래 까닭으로 쓰지 않는다.
 

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** {@code memory_remember} 의 바로 저장 판정이 보는 부정 표지를 고정한다(ADR-20261008 / memory-remember-guard). */
+/** {@code memory_remember} 의 바로 저장 판정이 보는 부정 표지를 고정한다(ADR-20261204 / memory-direct-save). */
 class NegationMarkersTest {
 
     @ParameterizedTest

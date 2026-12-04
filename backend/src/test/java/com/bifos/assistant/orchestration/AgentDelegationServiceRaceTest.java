@@ -61,7 +61,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
- * 위임 시작이 데이터베이스와 겹치는 자리를 대역으로 고정한다(ADR-017).
+ * 위임 시작이 데이터베이스와 겹치는 자리를 대역으로 고정한다(ADR-20261204 / agent-delegate-tools).
  *
  * <p>잠금 대기와 유일 제약 경합은 실제 데이터베이스로는 순서를 정할 수 없어 흔들린다. 저장소와 실행을 대역으로 바꿔
  * 어느 요청이 어디서 멈추는지를 정해 둔다.

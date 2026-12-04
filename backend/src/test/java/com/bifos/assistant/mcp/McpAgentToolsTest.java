@@ -69,7 +69,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * {@code agent_list} 와 {@code agent_status} 가 origin 실행의 사용자와 그 대화 안에서만 답하는 것을 실제
- * {@code /mcp} 경계에서 고정한다(ADR-017, ADR-032, ADR-037).
+ * {@code /mcp} 경계에서 고정한다(ADR-20261204 / agent-delegate-tools, ADR-032, ADR-037).
  *
  * <p>같은 GROUP profile 을 사용자 A 와 B 가 함께 써도 각자의 목록과 각자의 위임 실행만 받는다.
  * {@code conversationId} 없이 만든 origin 은 대화가 없을 때의 대체 규칙인 실행 트리로 판정된다.
