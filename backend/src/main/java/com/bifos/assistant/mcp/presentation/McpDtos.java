@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
@@ -80,6 +81,28 @@ public final class McpDtos {
         static ContentDraftSaveArguments from(JsonNode node) {
             ContentDraftInputReader.fields(node, Set.of("snapshotId"), Set.of());
             return new ContentDraftSaveArguments(draftUuid(node.get("snapshotId")));
+        }
+    }
+
+    /** 맡길 에이전트와 지시를 받는다. profile 과 사용자는 서명한 호출에서 정한다. */
+    record AgentDelegateArguments(String agentCode, String task, boolean withUserMessage, boolean waitForResult) {
+        static AgentDelegateArguments from(JsonNode arguments) {
+            var withUserMessage = arguments.path("with_user_message");
+            var wait = arguments.path("wait");
+            if (!Set.of("agent_code", "task", "with_user_message", "wait").containsAll(arguments.propertyNames())
+                || !optionalBoolean(withUserMessage) || !optionalBoolean(wait)
+                || !McpRpc.text(arguments, "agent_code") || !McpRpc.text(arguments, "task")) {
+                return null;
+            }
+            String task = arguments.get("task").asString();
+            return task.isBlank() || task.length() > McpToolService.TASK_MAX_CHARS ? null
+                : new AgentDelegateArguments(arguments.get("agent_code").asString(), task,
+                    withUserMessage.asBoolean(false), wait.asBoolean(true));
+        }
+
+
+        private static boolean optionalBoolean(JsonNode value) {
+            return value.isMissingNode() || value.isNull() || value.isBoolean();
         }
     }
 

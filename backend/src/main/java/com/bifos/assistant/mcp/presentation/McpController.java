@@ -389,23 +389,10 @@ public class McpController {
     }
 
 
-    /**
-     * 인자는 {@code agent_code} 와 {@code task}, 선택 boolean {@code with_user_message}, {@code wait} 를 받는다. 다른 키가 오면 인자 오류이고 선택 인자의 {@code null} 은 없는 것으로 본다.
-     * profile, 사용자, 부모를 인자로 받지 않는다. 모델이 준 값으로 그것을 정하지 않는다(ADR-017).
-     */
     private Map<String, Object> agentDelegate(McpCaller caller, JsonNode id, JsonNode arguments) {
-        int size = 2 + (arguments.has("with_user_message") ? 1 : 0) + (arguments.has("wait") ? 1 : 0);
-        if (arguments.size() != size || !nullOr(arguments, "with_user_message", JsonNode::isBoolean)
-            || !nullOr(arguments, "wait", JsonNode::isBoolean)
-            || !text(arguments, "agent_code") || !text(arguments, "task")) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        String task = arguments.get("task").asString();
-        if (task.isBlank() || task.length() > McpToolService.TASK_MAX_CHARS) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, tools.delegate(caller, arguments.get("agent_code").asString(), task,
-            arguments.path("with_user_message").asBoolean(false), arguments.path("wait").asBoolean(true)));
+        var value = McpDtos.AgentDelegateArguments.from(arguments);
+        return value == null ? invalidParams(id, INVALID_ARGUMENTS)
+            : response(id, tools.delegate(caller, value.agentCode(), value.task(), value.withUserMessage(), value.waitForResult()));
     }
 
 
