@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -82,6 +83,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ProactiveCheckStartTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
+
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
 
     @Autowired
     ProactiveCheckService service;
@@ -214,7 +218,7 @@ class ProactiveCheckStartTest {
         service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
         awaitClosed(latestSpot().id());
 
-        service.startEvent(owner, agent.code(), new EventBatch(1L, "메일", "메일", "https://mail.test/{id}", 1, List.of("m1")),
+        service.startEvent(owner, agent.code(), new EventBatch(1L, "gmail", "메일", "메일", "https://mail.test/{id}", 1, List.of("m1")),
             check -> {
             });
         awaitClosed(latestSpot().id());
@@ -411,7 +415,6 @@ class ProactiveCheckStartTest {
     }
 
 
-    /** 그 대화에 도는 turn 이 없어질 때까지 기다린다. 제한 시간을 넘으면 실패한다. */
     /** 살펴보기가 끝나 그 자리를 지운 것으로 적을 때까지 기다린다. 잠금을 푼 뒤 지우므로 잠금이 풀린 것만으로는 부족하다. */
     private void awaitClosed(Long conversationId) {
         long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
@@ -429,7 +432,22 @@ class ProactiveCheckStartTest {
     }
 
 
+    /**
+     * 그 대화에 도는 turn 이 없어질 때까지 기다린 뒤 배경 작업도 끝나기를 기다린다. 결과 메시지와 자리 정리는 잠금을 푼 뒤 같은 배경 작업에서
+     * 일어난다. 제한 시간을 넘으면 실패한다.
+     */
     private void awaitIdle(Long conversationId) {
+        awaitTurn(conversationId);
+        try {
+            backgroundTasks.awaitIdle(WAIT_LIMIT);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            fail("기다리는 중에 끊겼다");
+        }
+    }
+
+
+    private void awaitTurn(Long conversationId) {
         long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
         while (turns.markOf(conversationId).running()) {
             if (System.nanoTime() > deadline) {

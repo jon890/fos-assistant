@@ -20,6 +20,7 @@ import java.lang.reflect.Field;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -328,6 +329,26 @@ class SourceReadSummariesTest {
 
         assertThat(summaries.of(List.of(answer(11L, 99L))).get(11L))
             .isEqualTo(new SourceReadSummary(0, List.of(), 0, false, List.of()));
+    }
+
+
+    @Test
+    @DisplayName("트리의 웹 원문 주소는 루트와 자식에서 성공한 web_extract 가 읽은 주소만 준다")
+    void readUrlsOfTreeGivesOnlySuccessfulUrls() throws Exception {
+        AgentExecution root = execution(1L, null, EventObservation.OBSERVED);
+        AgentExecution child = execution(2L, 1L, EventObservation.OBSERVED);
+        when(executions.findById(1L)).thenReturn(Optional.of(root));
+        when(executions.findByRootExecutionIdIn(any())).thenReturn(List.of(child));
+        when(events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(any()))
+            .thenReturn(List.of(
+                completed(1L, 1, "{\"results\":[{\"url\":\"https://example.com/a?q=1\",\"content\":\"본문\"}]}"),
+                event(1L, 2, ExecutionEventType.TOOL_COMPLETED, "web_extract", true,
+                    "{\"results\":[{\"url\":\"https://example.com/failed\",\"content\":\"본문\"}]}"),
+                completed(2L, 1, "{\"results\":[{\"url\":\"https://example.com/b\",\"content\":\"본문\"}]}")));
+
+        assertThat(summaries.readUrlsOfTree(1L)).containsExactly("https://example.com/a", "https://example.com/b");
+        assertThat(SourceReadSummaries.readKey("https://EXAMPLE.com/a?q=2#x")).isEqualTo("https://example.com/a");
+        assertThat(summaries.readUrlsOfTree(null)).isEmpty();
     }
 
 
