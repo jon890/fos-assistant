@@ -192,7 +192,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 서비스, 저장소, 컨트롤러, 영속 타입, 일반 값과 enum은 중첩 타입에서도 거절한다.
 `Configuration`의 정상 Component 메타 주석은 허용한다.
 이 검사는 `AgentPropertiesPlacementTest`에서 기준 파일 없이 실행하며 `test`와 `archTest`,
-CI backend와 quality 검사에 함께 포함된다. 다른 관심사의 배치는 아직 검사하지 않는다.
+CI backend 검사에 함께 포함된다. 다른 관심사의 배치는 아직 검사하지 않는다.
 공개 서비스 값과 HTTP DTO, 저장 enum의 배치 원칙은 기존 규칙을 따른다.
 검사는 타입과 클래스에 직접 붙은 주석을 대상으로 한다.
 하위 prefix와 `@Bean` 메서드의 `ConfigurationProperties` 선언은 이 규칙의 검사 범위 밖이다.
