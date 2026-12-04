@@ -66,7 +66,6 @@ cd web && node --test test/unit/provider-label.test.ts
 | `backend/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesModelProviderClient.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/model/provider/application/ModelProviderDeclarations.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/usage/pricing/application/CostEstimator.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/usage/execution/application/ExecutionCompletionRecorder.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/usage/execution/domain/AgentExecution.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/usage/summary/presentation/UsageDtos.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/usage/tree/application/dto/ExecutionNode.java` | 수정 |

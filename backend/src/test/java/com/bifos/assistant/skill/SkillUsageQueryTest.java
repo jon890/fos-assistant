@@ -1,5 +1,6 @@
 package com.bifos.assistant.skill;
 
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
@@ -151,7 +152,8 @@ class SkillUsageQueryTest {
         use(execution(dad, dadFirst), "shopping", SkillUseSource.MODEL, T1);
         use(execution(dad, dadSecond), "shopping", SkillUseSource.COMMAND, T2);
         use(execution(kid, kidOnly), "shopping", SkillUseSource.MODEL, T3);
-        controller = new UsageController(rootExecutions, currentUser, agentService, trees, query, summaries, new ServiceTimeProperties("Asia/Seoul"));
+        controller = new UsageController(rootExecutions, currentUser, agentService, trees, query, summaries, new ServiceTimeProperties("Asia/Seoul"),
+            new ModelProviderDeclarations(List::of, java.time.Clock.systemUTC()));
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "fos-assistant"));
         store.deleteAll(AGENT_PROFILE);
         String version = store.writeVersion(
