@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
@@ -83,13 +84,35 @@ public final class McpDtos {
         }
     }
 
+    /** 맡길 에이전트와 지시를 받는다. profile 과 사용자는 서명한 호출에서 정한다. */
+    record AgentDelegateArguments(String agentCode, String task, boolean withUserMessage, boolean waitForResult) {
+        static AgentDelegateArguments from(JsonNode arguments) {
+            var withUserMessage = arguments.path("with_user_message");
+            var wait = arguments.path("wait");
+            if (!Set.of("agent_code", "task", "with_user_message", "wait").containsAll(arguments.propertyNames())
+                || !optionalBoolean(withUserMessage) || !optionalBoolean(wait)
+                || !McpRpc.text(arguments, "agent_code") || !McpRpc.text(arguments, "task")) {
+                return null;
+            }
+            String task = arguments.get("task").asString();
+            return task.isBlank() || task.length() > McpToolService.TASK_MAX_CHARS ? null
+                : new AgentDelegateArguments(arguments.get("agent_code").asString(), task,
+                    withUserMessage.asBoolean(false), wait.asBoolean(true));
+        }
+
+
+        private static boolean optionalBoolean(JsonNode value) {
+            return value.isMissingNode() || value.isNull() || value.isBoolean();
+        }
+    }
+
     /**
      * 이어 가기의 선택 인자다. {@code stuck} 은 비서가 주문서에 닿지 못한 단계를 적은 한 줄(200자까지), {@code end} 는 그 승인을 끝내는 것이다
      * (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). 둘을 함께 받지 않는다. 모르는 키는 거절한다.
      */
-    public record ApprovalResumeArguments(String stuck, boolean end) {
+    public record ApprovalResumeArguments(String stuck, boolean end, UUID offer) {
         static ApprovalResumeArguments from(JsonNode node) {
-            if (node == null || !node.isObject() || !Set.of("stuck", "end").containsAll(node.propertyNames())) {
+            if (node == null || !node.isObject() || !Set.of("stuck", "end", "offer").containsAll(node.propertyNames())) {
                 throw invalidResume();
             }
             JsonNode stuck = node.get("stuck");
@@ -100,7 +123,19 @@ public final class McpDtos {
                 || end != null && !end.isBoolean() || stuck != null && end != null && end.booleanValue()) {
                 throw invalidResume();
             }
-            return new ApprovalResumeArguments(stuck == null ? null : stuck.stringValue().strip(), end != null && end.booleanValue());
+            JsonNode offer = node.get("offer");
+            UUID offerId = null;
+            if (offer != null) {
+                try {
+                    if (!offer.isString() || offer.stringValue().length() != 36) {
+                        throw invalidResume();
+                    }
+                    offerId = UUID.fromString(offer.stringValue());
+                } catch (IllegalArgumentException ex) {
+                    throw invalidResume();
+                }
+            }
+            return new ApprovalResumeArguments(stuck == null ? null : stuck.stringValue().strip(), end != null && end.booleanValue(), offerId);
         }
 
 

@@ -14,13 +14,10 @@ export function useProductOffers({
   conversationId,
   refreshKey,
   shownAnswers,
-  onChosen,
 }: {
   conversationId: string | null;
   refreshKey: number;
   shownAnswers: ReadonlySet<number>;
-  /** 판매처 단추가 승인 카드를 열었다. 승인 줄을 다시 읽게 한다 */
-  onChosen: () => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [reloads, setReloads] = useState(0);
@@ -59,7 +56,6 @@ export function useProductOffers({
           ),
         },
     );
-    if (next.status === "CHOSEN") onChosen();
   }
 
   const card = (offer: ProductOffer) => (

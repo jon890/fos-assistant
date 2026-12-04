@@ -266,8 +266,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     call_tools = option_tools if standard else {verify["tool"]} | option_tools
     if briefing and "tool" in briefing:
         call_tools.add(briefing["tool"])
-    # 늘 승인이 필요한 도구는 모델에 등록하지 않는다. 도구 이름에는 glob 글자가 없어 그 이름만 빠진다.
-    excluded = sorted(name for name, policy in tools.items() if policy["approval"] == "always")
+    excluded = sorted(name for name, policy in tools.items()
+                      if policy["approval"] == "always" or policy.get("control_plane_only"))
     if excluded:
         definition["tools"] = {"exclude": excluded}
     return {

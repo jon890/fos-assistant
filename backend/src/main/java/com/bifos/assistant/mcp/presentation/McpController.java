@@ -149,7 +149,7 @@ public class McpController {
             Map.entry(McpContentDraftSnapshots.SAVE, (caller, id, args) -> validated(id, args,
                 McpDtos.ContentDraftSaveArguments::from, value -> this.contentSnapshots.save(caller, value.snapshotId()))),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
-                McpDtos.ApprovalResumeArguments::from, value -> this.approvalResume.resume(caller, value.stuck(), value.end()))),
+                McpDtos.ApprovalResumeArguments::from, value -> this.approvalResume.resume(caller, value.stuck(), value.end(), value.offer()))),
             Map.entry(McpTaskTools.LIST, (caller, id, args) -> taskCalls.list(caller, id, args)),
             Map.entry(McpTaskTools.CREATE, (caller, id, args) -> taskCalls.create(caller, id, args)),
             Map.entry(McpTaskTools.UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),
@@ -390,22 +390,10 @@ public class McpController {
     }
 
 
-    /**
-     * 인자는 {@code agent_code} 와 {@code task}, 선택 boolean {@code with_user_message} 뿐이다. 다른 키가 오면 인자 오류이고 선택 인자의 {@code null} 은 없는 것으로 본다.
-     * profile, 사용자, 부모를 인자로 받지 않는다. 모델이 준 값으로 그것을 정하지 않는다(ADR-20261204 / agent-delegate-tools).
-     */
     private Map<String, Object> agentDelegate(McpCaller caller, JsonNode id, JsonNode arguments) {
-        int size = arguments.has("with_user_message") ? 3 : 2;
-        if (arguments.size() != size || !nullOr(arguments, "with_user_message", JsonNode::isBoolean)
-            || !text(arguments, "agent_code") || !text(arguments, "task")) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        String task = arguments.get("task").asString();
-        if (task.isBlank() || task.length() > McpToolService.TASK_MAX_CHARS) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        boolean withUserMessage = arguments.path("with_user_message").asBoolean(false);
-        return response(id, tools.delegate(caller, arguments.get("agent_code").asString(), task, withUserMessage));
+        var value = McpDtos.AgentDelegateArguments.from(arguments);
+        return value == null ? invalidParams(id, INVALID_ARGUMENTS)
+            : response(id, tools.delegate(caller, value.agentCode(), value.task(), value.withUserMessage(), value.waitForResult()));
     }
 
 
