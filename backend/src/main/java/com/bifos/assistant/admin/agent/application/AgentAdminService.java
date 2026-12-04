@@ -42,7 +42,8 @@ public class AgentAdminService {
 
     /**
      * 관리자가 이미 있는 profile 을 에이전트로 등록한다. 커밋한 뒤 요청 밖에서 운영 설정의 기본 도구를 켠다(ADR-20261203 /
-     * open-tool-tiers). 그룹 공개로 등록하면 그룹 공개에 켤 수 없는 도구는 빠진다.
+     * open-tool-tiers). 그룹 공개로 등록하면 그룹 공개에 켤 수 없는 도구는 빠진다. 이미 켜진 실행 공간 도구는 커밋 전에 이 에이전트의
+     * 실행 공간 키로 다시 저장한다.
      */
     @Transactional
     public Agent create(AgentCreateCommand command) {
@@ -65,6 +66,9 @@ public class AgentAdminService {
             command.visibility(),
             ownerId);
         Agent saved = agents.save(agent);
+        // 이미 있는 profile 에 실행 공간 도구가 켜져 있으면 다른 주인 키나 옛 설정의 공간을 가리킬 수 있다. 쓸 수 있게 되기 전에 이 에이전트의
+        // 키로 다시 저장하고, 옮기지 못하면 등록을 되돌린다. 그룹 공개면 에이전트 전용 공간이다.
+        lifecycle.rewriteSandbox(saved, saved.sandboxOwner());
         defaultToolsets.applyConfiguredAfterCommit(saved);
         profileChanges.created(saved);
         return saved;

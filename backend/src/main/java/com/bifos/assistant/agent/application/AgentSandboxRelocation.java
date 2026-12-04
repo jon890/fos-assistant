@@ -53,18 +53,19 @@ public class AgentSandboxRelocation {
 
 
     /**
-     * 키가 같아도 지금 실행 공간 주인 키로 다시 저장한다. 꺼진 동안 공개 범위나 주인이 바뀌었을 수 있는 에이전트를 켤 때 부른다.
+     * 키가 같아도 지금 실행 공간 주인 키로 다시 저장한다. 꺼진 동안 공개 범위나 주인이 바뀌었을 수 있는 에이전트를 켤 때와, 이미 있는
+     * profile 을 에이전트로 등록할 때 부른다.
      * 막기와 되돌리기는 {@link #rewriteSandboxForOwner} 와 같다.
      *
      * @param previousSandboxOwner 되돌려지면 다시 쓸 키. 데이터베이스에 남아 있던 행의 {@link Agent#sandboxOwner()} 다
      */
     public void rewriteSandbox(Agent agent, String previousSandboxOwner) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            throw new IllegalStateException("the owner change must run inside a transaction");
-        }
         List<String> desired = defaultToolsets.sandboxRewriteList(agent);
         if (desired.isEmpty()) {
             return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("the owner change must run inside a transaction");
         }
         Long agentId = agent.id();
         String profile = agent.hermesProfile();

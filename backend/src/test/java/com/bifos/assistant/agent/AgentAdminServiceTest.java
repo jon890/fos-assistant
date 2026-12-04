@@ -91,6 +91,7 @@ class AgentAdminServiceTest {
         verify(agents).save(created);
         verify(endpointProbe).requireReachable(API_BASE_URL, "group-profile");
         verify(lifecycle).requireGroupSafe(API_BASE_URL, "group-profile");
+        verify(lifecycle).rewriteSandbox(created, created.sandboxOwner());
         verify(defaultToolsets).applyConfiguredAfterCommit(created);
     }
 

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.admin.agent.application.AgentAdminService;
@@ -304,8 +305,9 @@ class AgentApiBaseUrlUpdateTest {
             .containsExactly("mom", "http://127.0.0.1:2/p/mom", "PRIVATE", 7L);
         verify(endpointProbe).requireReachable("http://127.0.0.1:2/p/mom/", "mom-profile");
         verify(agents).save(any(Agent.class));
-        // 자기만 보는 에이전트는 도구를 검사하지 않는다. 등록이 Hermes 에 묻는 것은 주소 확인 하나뿐이다.
-        verifyNoInteractions(hermesToolsets);
+        // 자기만 보는 에이전트는 그룹 공개 검사를 하지 않는다. 실행 공간을 맞추려고 켜진 도구를 읽기만 하고, 실행 공간 도구가 꺼져 있어 쓰지 않는다.
+        verify(hermesToolsets).readEnabled("http://127.0.0.1:2/p/mom", "mom-profile");
+        verifyNoMoreInteractions(hermesToolsets);
     }
 
 

@@ -95,6 +95,37 @@ class AgentSandboxRelocationTest {
     }
 
 
+    @Test
+    @DisplayName("이미 있는 profile 을 그룹 공개로 등록하면 키가 같아도 에이전트 전용 공간으로 다시 저장하고, 옮기지 못하면 거절한다")
+    void rewritesRegisteredGroupAgentIntoAgentSpace() {
+        Agent agent = agent(AgentVisibility.GROUP);
+        when(defaultToolsets.sandboxRewriteList(agent)).thenReturn(WITH_TERMINAL);
+        when(defaultToolsets.writeSandbox("relocate", WITH_TERMINAL, "a42")).thenReturn(true, false);
+
+        relocation.rewriteSandbox(agent, "a42");
+
+        verify(defaultToolsets).writeSandbox("relocate", WITH_TERMINAL, "a42");
+        assertThatThrownBy(() -> relocation.rewriteSandbox(agent, "a42"))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.AGENT_SANDBOX_UNAVAILABLE);
+    }
+
+
+    @Test
+    @DisplayName("실행 공간 도구가 꺼진 profile 은 트랜잭션 밖에서도 아무것도 쓰지 않는다")
+    void skipsWithoutSandboxToolsets() {
+        TransactionSynchronizationManager.clearSynchronization();
+        Agent agent = agent(AgentVisibility.GROUP);
+        when(defaultToolsets.sandboxRewriteList(agent)).thenReturn(List.of());
+
+        relocation.rewriteSandbox(agent, "a42");
+
+        verify(defaultToolsets, never()).writeSandbox(anyString(), anyList(), anyString());
+        TransactionSynchronizationManager.initSynchronization();
+    }
+
+
     private static Agent agent(AgentVisibility visibility) {
         Agent agent = Agent.of(
             "relocate",
