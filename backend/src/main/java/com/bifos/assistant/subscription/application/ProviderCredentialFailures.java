@@ -31,6 +31,12 @@ public class ProviderCredentialFailures implements PersonalCredentialFailures {
     private final AgentRepository agents;
     private final ModelProviderDeclarations declarations;
 
+    /**
+     * 관리자 알림의 「읽지 않은 것이 있는가」 확인부터 커밋까지를 에이전트와 상관없이 한 줄로 세운다. 서로 다른 에이전트의 실패가 겹쳐도 알림이
+     * 하나만 남게 한다. Control Plane 한 대 전제다. 잠금 차례는 에이전트 잠금, 이 잠금, 행 잠금이다.
+     */
+    private final Object adminNoticeLock = new Object();
+
 
     @Override
     public String appliedRevision(Long agentId, String declarationId) {
@@ -75,7 +81,9 @@ public class ProviderCredentialFailures implements PersonalCredentialFailures {
             Agent agent = agents.findById(agentId).orElse(null);
             Optional<ModelProviderDeclaration> declaration = declarations.find(declarationId);
             if (agent != null && agent.ownerUserId() != null && declaration.isPresent()) {
-                notices.unavailable(agent.ownerUserId(), declaration.get());
+                synchronized (adminNoticeLock) {
+                    notices.unavailable(agent.ownerUserId(), declaration.get());
+                }
             }
             return null;
         });

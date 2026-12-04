@@ -415,7 +415,6 @@ public class AgentExecution {
         this.actualCostMicros = cost.actualMicros();
         this.costCurrency = cost.currency();
         this.pricingVersion = cost.pricingVersion();
-        this.costMode = cost.mode() == null ? this.costMode : cost.mode();
     }
 
 

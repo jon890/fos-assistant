@@ -301,7 +301,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 
 ### 비용 기록
 
-`ExecutionCompletionRecorder` 가 비용 방식을 정할 때 provider 가 개인 구독 선언의 `hermesProvider` 면 `SUBSCRIPTION` 으로 본다. 가격 찾기는 `ModelsDevPriceCatalog` 의 별칭 표에 선언의 `pricing` 을 더하고 꼬리를 뗀 모델 이름으로 찾는다.
+`ExecutionCompletionRecorder` 가 비용 방식을 정할 때 provider 가 개인 구독 선언의 `hermesProvider` 면 `SUBSCRIPTION` 으로 본다. 실행 줄의 `cost_mode` 칸은 에이전트 값 그대로 두고 금액만 구독처럼 실제 청구액을 비운다. 그 칸을 바꾸려면 파일 길이 기준을 넘는 엔티티를 고쳐야 해서다(2026-12-04 개정, PR5). 가격 찾기는 `ModelsDevPriceCatalog` 의 별칭 표에 선언의 `pricing` 을 더하고 꼬리를 뗀 모델 이름으로 찾는다.
 실행 기록과 사용량 응답의 줄에 `providerLabel` 을 더한다. 선언의 provider 면 선언의 이름이고 아니면 비운다. 화면은 이 칸이 있으면 쓰고 없으면 지금 `provider-label.ts` 를 쓴다.
 
 ## 실패와 일관성

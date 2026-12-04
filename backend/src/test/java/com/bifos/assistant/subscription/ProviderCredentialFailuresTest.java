@@ -44,6 +44,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Future;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.CyclicBarrier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -268,6 +273,31 @@ class ProviderCredentialFailuresTest {
 
         declare(false);
         failures.unavailable(first.id(), PROVIDER);
+        assertThat(notifications(admin, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("서로 다른 에이전트의 쓸 수 없음이 동시에 와도 관리자 알림은 하나다")
+    void concurrentUnavailableAcrossAgentsNotifiesOnce() throws Exception {
+        saveAndReflect();
+        CyclicBarrier bothRewrote = new CyclicBarrier(2);
+        doAnswer(invocation -> {
+            // 두 에이전트가 모두 다시 쓰기를 마친 뒤 함께 알림으로 넘어가게 한다
+            bothRewrote.await(10, TimeUnit.SECONDS);
+            return SAME;
+        }).when(profiles).putCredential(anyString(), anyString(), anyString(), anyString());
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> a = pool.submit(() -> failures.unavailable(first.id(), PROVIDER));
+            Future<?> b = pool.submit(() -> failures.unavailable(second.id(), PROVIDER));
+            a.get(30, TimeUnit.SECONDS);
+            b.get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+
         assertThat(notifications(admin, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isEqualTo(1);
     }
 

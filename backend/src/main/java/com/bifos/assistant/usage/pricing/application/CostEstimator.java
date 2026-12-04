@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
  * <p>조회할 때가 아니라 실행이 끝나는 시점에 계산하고, 쓴 가격표를 금액과 함께 저장한다. 그래야 나중에
  * 가격이 바뀌어도 지난달 합계가 달라지지 않는다.
  *
- * <p>provider 가 개인 구독 선언의 provider 면 에이전트의 비용 방식과 상관없이 구독으로 적고, 선언의 가격 이름과 꼬리를 뗀 모델로
+ * <p>provider 가 개인 구독 선언의 provider 면 에이전트의 비용 방식과 상관없이 실제 청구액을 비우고, 선언의 가격 이름과 꼬리를 뗀 모델로
  * 가격을 찾는다(Claude 구독 설계 「비용 기록」).
  */
 @Service
@@ -103,14 +103,14 @@ public class CostEstimator {
      * <p>구독 경로는 실제 청구액이 비어 있다. 그 금액이 실제로 빠져나가지 않기 때문이다.
      */
     public ExecutionCost estimate(String provider, String model, TokenUsage usage, CostMode costMode) {
+        // 개인 구독 provider 의 실행은 에이전트가 API 방식이어도 실제 청구액이 없다
         boolean personal = personal(provider).isPresent();
-        CostMode mode = personal ? CostMode.SUBSCRIPTION : null;
         EstimatedCost estimated = estimate(provider, model, usage);
         if (!estimated.isKnown()) {
-            return personal ? new ExecutionCost(null, null, null, null, mode) : ExecutionCost.unknown();
+            return ExecutionCost.unknown();
         }
         Long actualMicros = costMode == CostMode.API && !personal ? estimated.micros() : null;
-        return new ExecutionCost(estimated.micros(), actualMicros, estimated.currency(), estimated.pricingVersion(), mode);
+        return new ExecutionCost(estimated.micros(), actualMicros, estimated.currency(), estimated.pricingVersion());
     }
 
 

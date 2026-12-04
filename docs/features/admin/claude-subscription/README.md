@@ -57,7 +57,7 @@ covers: `backend/src/main/java/com/bifos/assistant/subscription/application/Prov
 
 ### 실행 기록과 비용
 
-- 실행의 provider 가 개인 구독 선언의 provider 면 에이전트의 비용 방식과 상관없이 구독 환산으로 적고 실제 청구액을 비운다. 가격은 선언의 가격 이름과 꼬리(긴 맥락 표시)를 뗀 모델로 찾는다.
+- 실행의 provider 가 개인 구독 선언의 provider 면 에이전트의 비용 방식과 상관없이 실제 청구액을 비우고 구독 환산 금액만 적는다. 가격은 선언의 가격 이름과 꼬리(긴 맥락 표시)를 뗀 모델로 찾는다.
 - 실행 목록과 트리, 사용량 내역의 모델 축은 그 provider 를 선언의 이름(예: "Claude 구독")으로 보인다.
 
 모델을 정하는 나머지 동작은 [모델과 사용량](../model-usage/README.md) 의 「모델 선택」, AI 계정을 함께 쓰는 결정은 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 가 갖는다.

@@ -299,7 +299,7 @@ class CostEstimatorTest {
 
 
     @Test
-    @DisplayName("개인 구독 provider 의 실행은 에이전트가 API 방식이어도 구독 환산이고 선언의 가격 이름과 꼬리 뗀 모델로 찾는다")
+    @DisplayName("개인 구독 provider 의 실행은 에이전트가 API 방식이어도 청구액이 비고 선언의 가격 이름과 꼬리 뗀 모델로 찾는다")
     void personalSubscriptionProviderIsPricedAsSubscriptionThroughDeclarationAlias() {
         PriceCatalog catalog = mock(PriceCatalog.class);
         when(catalog.find("anthropic", "claude-sonnet-x"))
@@ -315,9 +315,9 @@ class CostEstimatorTest {
 
         // 1000 × 3 + 500 × 15 = 10500
         ExecutionCost personal = costs.estimate("personal-hermes", "claude-sonnet-x[1m]", tokens, CostMode.API);
-        assertThat(personal).isEqualTo(new ExecutionCost(10_500L, null, "USD", "models.dev@1", CostMode.SUBSCRIPTION));
+        assertThat(personal).isEqualTo(new ExecutionCost(10_500L, null, "USD", "models.dev@1"));
         assertThat(costs.estimate("personal-hermes", "unknown-model", tokens, CostMode.API))
-            .isEqualTo(new ExecutionCost(null, null, null, null, CostMode.SUBSCRIPTION));
+            .isEqualTo(ExecutionCost.unknown());
         // 공용 provider 는 지금처럼 에이전트의 비용 방식이고 이름을 바꾸지 않는다
         assertThat(costs.estimate("anthropic", "claude-sonnet-x[1m]", tokens, CostMode.API)).isEqualTo(ExecutionCost.unknown());
         assertThat(costs.estimate("anthropic", "claude-sonnet-x", tokens, CostMode.API).actualMicros()).isEqualTo(10_500L);

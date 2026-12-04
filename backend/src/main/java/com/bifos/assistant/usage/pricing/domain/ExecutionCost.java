@@ -1,7 +1,5 @@
 package com.bifos.assistant.usage.pricing.domain;
 
-import com.bifos.assistant.agent.domain.type.CostMode;
-
 /**
  * 실행 한 번의 환산액과 실제 청구액을 함께 담는다.
  *
@@ -17,18 +15,11 @@ import com.bifos.assistant.agent.domain.type.CostMode;
  * @param actualMicros 실제로 청구되는 금액. 구독 경로거나 가격을 모르면 null
  * @param currency ISO 4217 통화 코드. 모르면 null
  * @param pricingVersion 이 금액을 계산한 가격표. 모르면 null
- * @param mode 이 실행에 적을 비용 방식. 에이전트의 비용 방식을 그대로 쓰면 null 이다. 개인 구독 provider 의 실행은 구독이다
  */
-public record ExecutionCost(Long estimatedMicros, Long actualMicros, String currency, String pricingVersion, CostMode mode) {
+public record ExecutionCost(Long estimatedMicros, Long actualMicros, String currency, String pricingVersion) {
 
 
     private static final ExecutionCost UNKNOWN = new ExecutionCost(null, null, null, null);
-
-    /** 에이전트의 비용 방식을 그대로 쓰는 금액이다. */
-    public ExecutionCost(Long estimatedMicros, Long actualMicros, String currency, String pricingVersion) {
-        this(estimatedMicros, actualMicros, currency, pricingVersion, null);
-    }
-
 
     public static ExecutionCost unknown() {
         return UNKNOWN;
