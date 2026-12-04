@@ -9,13 +9,13 @@
 
 ### 결정
 
-**기억과 개인 지식 문서는 새 테이블이나 새 종류 없이 `memory` 의 줄을 주제 문서로 본다.** 주제 문서는 `USER` 범위이고 `SOURCE` 가 아니며, `MEMORY` 이거나 `knowledge` collection 의 `DOCUMENT` 인 줄이다. 그룹 기억, 사람이 쓴 다른 collection 의 문서, 항상 넣는 항목은 주제 문서가 아니고 지금 규칙대로다.
+**기억과 개인 지식 문서는 새 테이블이나 새 종류 없이 `memory` 의 줄을 주제 문서로 본다.** 주제 문서는 `USER` 범위이고 `ACCEPTED` 이며 `SOURCE` 가 아니고, `MEMORY` 이거나 `knowledge` 또는 `task-knowledge` collection 의 `DOCUMENT` 인 줄이다. 제안, 거절, 지우기 대기 줄은 주제 문서가 아니다. 그룹 기억, 사람이 쓴 다른 collection 의 문서, 항상 넣는 항목은 주제 문서가 아니고 지금 규칙대로다.
 
 - 칸은 지금 칸을 쓴다. 주제는 제목, 요약은 `summary`, 처음 저장과 마지막으로 고친 때는 `created_at` 과 `updated_at`, 이력은 `memory_revision` 이다. 출처 표시만 새 JSON 컬럼(`provenance`)으로 더한다
-- 층과 상태는 컬럼으로 두지 않는다. 층은 collection(`task-knowledge` 는 작업 맥락), 상태는 `retrieval = ARCHIVE` 와 `superseded_by_memory_id` 로 정한다
+- 층과 상태는 컬럼으로 두지 않는다. 층은 collection(`task-knowledge` 는 작업 맥락), 상태는 `retrieval = ARCHIVE` 와 `superseded_by_memory_id` 로 정한다. 작업 맥락 층은 출처 표시와 지우기만 같이 받고, 요약 구역과 정리는 받지 않는다
 - 모든 주제 문서가 이름과 따로 둔 key 를 갖는다. 기억은 `memory-<번호>` 를 받고, `[[key]]` 는 대체된 문서를 가리키면 대신한 문서로 따라간다
 - 쓰는 중인 개인 맥락 주제 문서는 모두 요약 구역에 한 줄로 들어간다. 요약이 비어 있으면 주제가 그 자리에 들어간다. 예산을 넘으면 최근에 고친 것부터 넣고 나머지는 색인에 제목으로 남는다
-- 쓰기 도구는 `memory_remember`(기억)와 `knowledge_write`(지식 문서) 둘을 그대로 두고 같은 꼴로 쓴다. 합치기는 같은 collection 안에서만 한다
+- 쓰기 도구는 `memory_remember`(기억)와 `knowledge_write`(지식 문서) 둘을 그대로 두고 같은 꼴로 쓴다. 합치기는 같은 collection 안에서만 하고, `knowledge_write` 도 `replaces` 를 받는다
 
 ### 맥락
 
