@@ -13,10 +13,11 @@ import json
 import time
 
 from .common import (
+    CONNECTOR_HOST_MARKER,
+    MANAGED_MARKER,
     _atomic_private_write,
     _env_line_key,
     logger,
-    _service_profile,
 )
 
 from .connector_launch import _is_launcher, _is_relay, _launcher_current, _launcher_inner, _relay_server, _relay_values_url
@@ -58,7 +59,7 @@ def _migrate_bindings() -> dict:
     for name in sorted(list_profile_names()):
         profile_dir = get_profile_dir(name)
         state_path = profile_dir / CONNECTOR_STATE
-        if (not _service_profile(profile_dir)
+        if (not ((profile_dir / MANAGED_MARKER).is_file() or (profile_dir / CONNECTOR_HOST_MARKER).is_file())
                 or state_path.is_symlink() or not state_path.is_file()):
             continue
         try:

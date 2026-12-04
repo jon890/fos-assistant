@@ -18,6 +18,7 @@ import shutil
 import tempfile
 
 from .common import (
+    MANAGED_MARKER,
     _atomic_private_write,
     _env_line,
     _env_line_key,
@@ -26,17 +27,7 @@ from .common import (
     _json_object,
     _profile_rejection,
     _rejected,
-    _service_profile,
     logger,
-)
-from .model_provider_files import (
-    PROFILE_HOME,
-    _legacy,
-    _marked_declaration,
-    _operator_owned,
-    _plugin_target,
-    _profile_dirs,
-    _revision_marker,
 )
 from .model_providers import DECLARATION_ID_RE, DECLARATION_ROOT, PLUGIN_ROOT_ENV, _load_declarations
 
@@ -47,10 +38,14 @@ CREDENTIAL_ROUTES = frozenset({
 })
 # Control Plane 이 넣거나 바꿀 때마다 정하는 비밀이 아닌 번호다.
 REVISION_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+# 선언의 플러그인 설정 값 안에서 그 profile 디렉터리로 바꾸는 자리다. 로그인 폴더처럼 profile 마다 다른 값에 쓴다.
+PROFILE_HOME = "{profileHome}"
 PROVIDER_READS_TOKEN = "PROVIDER_READS_TOKEN"
 IMAGE_NOT_NATIVE = "IMAGE_NOT_NATIVE"
-# 플러그인 표식만 있는 profile 에 운영자가 둔 provider 자료(토큰 env 줄, 플러그인 폴더, 설정)가 이미 있어 쓰지 않는다.
-OPERATOR_OWNED = "OPERATOR_OWNED"
+
+
+def _revision_marker(home: pathlib.Path, provider: str) -> pathlib.Path:
+    return home / (".fos-model-provider-%s.json" % provider)
 
 
 def _marker_value(declaration: dict, revision: str) -> bytes:
@@ -59,6 +54,21 @@ def _marker_value(declaration: dict, revision: str) -> bytes:
             "credential": {"env": declaration["credential"]["env"]}, "pluginSettings": declaration["pluginSettings"],
             "models": [{"id": model["id"]} for model in declaration["models"]]}
     return json.dumps({"revision": revision, "declaration": kept}, ensure_ascii=False, sort_keys=True).encode()
+
+
+def _marked_declaration(home: pathlib.Path, provider: str):
+    """표식 파일에 남긴 선언이다. 없거나 읽지 못하면 None 이다."""
+    try:
+        value = json.loads(_revision_marker(home, provider).read_text(encoding="utf-8"))
+        declaration = value["declaration"]
+        return declaration if isinstance(declaration, dict) and declaration.get("id") == provider else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _plugin_target(home: pathlib.Path, declaration: dict) -> pathlib.Path:
+    """Hermes 가 profile 마다 훑는 provider 플러그인 자리다(`providers/__init__.py` 의 `_user_plugins_dir`)."""
+    return home / "plugins" / "model-providers" / declaration["plugin"]
 
 
 def _plugin_source(declaration: dict):
@@ -72,6 +82,17 @@ def _plugin_source(declaration: dict):
 def _settings(declaration: dict, home: pathlib.Path) -> dict:
     return {key: value.replace(PROFILE_HOME, str(home)) if isinstance(value, str) else value
             for key, value in declaration["pluginSettings"].items()}
+
+
+def _profile_dirs(declaration: dict, home: pathlib.Path) -> list:
+    """`{profileHome}` 로 시작하는 설정 값이 가리키는 그 profile 아래 디렉터리다. 지울 때 함께 지운다."""
+    result = []
+    for value in declaration["pluginSettings"].values():
+        if isinstance(value, str) and value.startswith(PROFILE_HOME + "/"):
+            path = pathlib.Path(value.replace(PROFILE_HOME, str(home), 1))
+            if home in path.parents:
+                result.append(path)
+    return result
 
 
 def _dict(parent: dict, key: str) -> dict:
@@ -201,8 +222,7 @@ def _home(profile: str):
     if not profile_exists(profile):
         return None, None
     home = get_profile_dir(profile)
-    # 관리 표식 전에 만든 profile 은 플러그인 표식만 있다. 그 profile 에도 쓰되 운영자 자료는 `_operator_owned` 로 지킨다.
-    if not _service_profile(home):
+    if not (home / MANAGED_MARKER).is_file():
         return None, _rejected("관리 표식이 없는 profile 이다", 401)
     return home, None
 
@@ -227,22 +247,11 @@ def _put(profile: str, declaration: dict, value: str, revision: str):
     model = config.get("model")
     if isinstance(model, dict) and model.get("provider") in declaration["tokenReaders"]:
         return _answer(False, PROVIDER_READS_TOKEN)
-    legacy = _legacy(home)
-    if legacy and _operator_owned(home, declaration, config):
-        return _answer(False, OPERATOR_OWNED)
     desired = _configured(config, declaration, home)
     if not _image_native(declaration, desired):
         return _answer(False, IMAGE_NOT_NATIVE)
 
-    marker = _revision_marker(home, declaration["id"])
-    expected = _marker_value(declaration, revision)
-    changed = False
-    if legacy and not marker.is_file():
-        # 플러그인 표식만 있는 profile 은 표식을 먼저 써 이 서비스가 쓰는 자리라고 남긴다. 중간에 멈춰도 다음 쓰기가
-        # 남은 자료를 운영자 것으로 보지 않고 이어 쓰고, 지우기도 이 표식을 보고 정리한다. 앞의 셋은 아래에서 따로 맞춘다.
-        _atomic_private_write(marker, expected)
-        changed = True
-    changed = _copy_plugin(source, _plugin_target(home, declaration)) or changed
+    changed = _copy_plugin(source, _plugin_target(home, declaration))
     for directory in _profile_dirs(declaration, home):
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if desired != config:
@@ -256,6 +265,8 @@ def _put(profile: str, declaration: dict, value: str, revision: str):
         changed = True
     # 토큰 원문이 든 파일이다. 이전 권한이 넓었어도 주인만 읽게 좁힌다.
     os.chmod(env_path, 0o600)
+    marker = _revision_marker(home, declaration["id"])
+    expected = _marker_value(declaration, revision)
     if not marker.is_file() or marker.read_bytes() != expected:
         # 표식은 마지막에 쓴다. 표식이 맞으면 앞의 셋도 그 번호의 값이다.
         _atomic_private_write(marker, expected)
@@ -266,7 +277,7 @@ def _put(profile: str, declaration: dict, value: str, revision: str):
 def _delete(profile: str, provider: str, declaration):
     home, _ = _home(profile)
     if home is None:
-        # 없는 profile 과 두 표식이 모두 없는 profile 에는 쓰기가 쓴 적이 없다. 지울 것이 없으므로 성공으로 답한다.
+        # 없는 profile 과 관리 표식이 없는 profile 에는 쓰기가 쓴 적이 없다. 지울 것이 없으므로 성공으로 답한다.
         return _answer(False)
     # 선언이 묶음에서 사라졌으면 쓸 때 표식에 남긴 선언으로 지운다. 표식도 없으면 이 profile 에 쓴 적이 없다.
     declaration = declaration or _marked_declaration(home, provider)
@@ -274,11 +285,7 @@ def _delete(profile: str, provider: str, declaration):
         return _answer(False)
     changed = False
     marker = _revision_marker(home, provider)
-    legacy = _legacy(home)
-    if legacy and not marker.is_file():
-        # 플러그인 표식만 있는 profile 에서 이 서비스가 쓴 표식이 없으면 있는 자료는 운영자 것이다. 지우지 않는다.
-        return _answer(False)
-    if marker.is_file() and not legacy:
+    if marker.is_file():
         # 표식을 먼저 지운다. 중간에 멈추면 다음 쓰기가 같은 번호여도 다시 쓴다.
         marker.unlink()
         changed = True
@@ -299,10 +306,6 @@ def _delete(profile: str, provider: str, declaration):
         if directory.exists():
             shutil.rmtree(directory)
             changed = True
-    if legacy:
-        # 플러그인 표식만 있는 profile 은 표식을 마지막에 지운다. 중간에 멈추면 다음 지우기가 이 표식을 보고 이어 정리한다.
-        marker.unlink()
-        changed = True
     return _answer(changed)
 
 

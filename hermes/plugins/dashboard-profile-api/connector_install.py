@@ -20,7 +20,6 @@ from .common import (
     _rejected,
     _warn_once,
     logger,
-    _service_profile,
 )
 
 from .connector_binding import (
@@ -159,7 +158,7 @@ async def _connector_request(request):
     if missing is not None:
         return missing
     profile_dir = get_profile_dir(body["profile"])
-    if not _service_profile(profile_dir):
+    if not ((profile_dir / MANAGED_MARKER).is_file() or (profile_dir / CONNECTOR_HOST_MARKER).is_file()):
         return _rejected("관리 표식이 없는 profile 이다", 401)
     stage = "status" if request.method.upper() == "GET" else "manifest"
     try:
