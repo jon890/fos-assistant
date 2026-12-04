@@ -5,12 +5,12 @@
  * 같은 순간 다른 사용자가 하나를 보내 한 사용자의 한도가 다른 사용자를 막지 않는지도 본다.
  * 보류하는 시간에는 요청 판정을 기다린 시간이 포함된다. 글 본문은 합성 글이고 출력하지 않는다.
  *
- * <p>기본 한도 하나만 잰다. `E2E_MEASURE_USER_LIMITS=2,6` 처럼 주면 그 한도들을 더 잰다.
+ * <p>기본으로 한도 4를 잰다. `E2E_MEASURE_USER_LIMITS=2,6` 처럼 주면 그 한도들을 더 잰다.
  */
 import { call, clearPrimary, expect, expectStatus, history, seedConversation, step, usePrimary, type Context, type Scenario } from "../harness.ts";
 
-/** 설정의 기본값이다. 이 값은 환경 변수를 주지 않고 잰다. */
-const DEFAULT_LIMIT = 4;
+/** 시험 서버에 명시하는 기본 측정값이다. */
+const BASELINE_LIMIT = 4;
 const LIMIT_ENV = "ASSISTANT_USER_EXECUTION_MAX_RUNNING";
 const ADMISSION_TIMEOUT_MS = 30_000;
 /** 한도보다 몇 개 많이 보내는가 */
@@ -31,7 +31,7 @@ function measuredLimits(): number[] {
   for (const limit of extra) {
     expect(Number.isInteger(limit) && limit >= 2, `E2E_MEASURE_USER_LIMITS 의 값이 2 이상의 정수가 아니다: ${limit}`);
   }
-  return [DEFAULT_LIMIT, ...extra.filter((limit) => limit !== DEFAULT_LIMIT)].filter(
+  return [BASELINE_LIMIT, ...extra.filter((limit) => limit !== BASELINE_LIMIT)].filter(
     (limit, index, all) => all.indexOf(limit) === index,
   );
 }
@@ -200,20 +200,17 @@ export const userExecutionLimitScenario: Scenario = {
     // 새 대화는 기본 비서로만 열린다(스펙 assistant-hub REQ4). 아이는 허용 목록 없이 들어와 기본 비서가 없다.
     await usePrimary(context, context.tokens.kid, kidAgent.code);
 
+    const originalLimit = process.env[LIMIT_ENV];
     try {
       for (const limit of limits) {
-        if (limit === DEFAULT_LIMIT) {
-          delete process.env[LIMIT_ENV];
-        } else {
-          process.env[LIMIT_ENV] = String(limit);
-          await context.restartControlPlane();
-        }
+        process.env[LIMIT_ENV] = String(limit);
+        await context.restartControlPlane();
         await measure(context, limit, { agentCode: auntAgent.code, profile: profile! }, kidAgent.code);
       }
     } finally {
-      const restoreDefault = process.env[LIMIT_ENV] !== undefined;
-      delete process.env[LIMIT_ENV];
-      if (restoreDefault) await context.restartControlPlane();
+      if (originalLimit === undefined) delete process.env[LIMIT_ENV];
+      else process.env[LIMIT_ENV] = originalLimit;
+      await context.restartControlPlane();
       // 기본 비서는 지울 수 없어 먼저 기본 비서를 없앤다.
       await clearPrimary(context, context.tokens.kid);
       await call(context, `/agents/${kidAgent.code}`, { method: "DELETE", token: context.tokens.kid });
