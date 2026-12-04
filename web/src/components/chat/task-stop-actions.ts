@@ -12,7 +12,7 @@ import type { TaskStopOutcome } from "./task-card-menu";
 /** 대화 안의 그 맡긴 일 카드로 간다. 옆 패널과 위쪽 안내가 부른다. */
 export function scrollToTask(taskId: number) {
   const element = document.querySelector<HTMLElement>(
-    `[data-testid="task-card"][data-task-id="${taskId}"]:not([data-in-panel])`,
+    `[data-testid="task-card"][data-task-id="${taskId}"]`,
   );
   element?.scrollIntoView({ block: "center" });
 }
