@@ -119,7 +119,8 @@ class EvalRunnerTest {
             "classpath:quality/bundles/", Duration.ofSeconds(5), Duration.ofMinutes(30));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
             tasks, connectorActions, actionService, contentDrafts, new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class)), connection, mock(BackgroundTasks.class),
-            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), pins, usageReader);
+            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), pins, usageReader,
+            new EvalPrimaryName(evaluationUsers, runs));
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         when(users.findById(7L)).thenReturn(Optional.of(evaluation));
         Agent primary = mock(Agent.class);

@@ -52,7 +52,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ByteArrayResource;
@@ -109,6 +108,7 @@ class EvalRunner {
     private final ServiceTimeProperties serviceTime;
     private final EvaluationModelPins pins;
     private final EvalUsageReader usageReader;
+    private final EvalPrimaryName primaryName;
 
 
     /** 평가 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#open} 이 먼저 만든다. */
@@ -139,8 +139,7 @@ class EvalRunner {
                 .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
             // 준비 뒤에 가상 사실이 더해졌거나 지워졌어도 문항이 같은 요약 구역으로 돌게 한다
             evaluationUsers.ensureFacts(evaluation);
-            // 앞 평가가 문항이 바꾼 이름을 되돌리지 못하고 멈췄으면 이름을 짓지 않은 문항이 그 이름으로 돈다. 시작할 때 먼저 되돌린다
-            evaluationUsers.namePrimary(evaluation, null);
+            primaryName.reset(evaluation);
             Map<String, String> slots = slotValues.of(evaluation);
             for (EvalBundle bundle : bundles) {
                 Duration timeout = Optional.ofNullable(properties.current().evalTimeoutOverride())
@@ -149,8 +148,8 @@ class EvalRunner {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
                     }
-                    QuestionEnd end = runNamed(runId, bundle.id(), question, evaluation,
-                        () -> runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout));
+                    QuestionEnd end = primaryName.run(runId, bundle.id(), question, evaluation,
+                        () -> runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout), new QuestionEnd(true, false));
                     cleanedAll &= end.cleaned();
                     if (end.environment()) {
                         log.warn("평가 비서의 Control Plane MCP 연결이 끊겨 남은 문항을 보내지 않는다 runId={} profile={}", runId,
@@ -165,35 +164,6 @@ class EvalRunner {
             log.error("평가가 도중에 멈췄다 runId={}", runId, ex);
         } finally {
             finish(runId, bundles, cleanedAll, stopped, unrunReason);
-        }
-    }
-
-
-    /**
-     * 문항이 기본 비서 이름을 정했으면 그 이름으로 돌리고, 어떻게 끝나든 기본 이름으로 되돌린다(agent-avatar design 의 「품질 묶음」).
-     *
-     * <p>이름을 바꾸지 못하면 그 문항만 실패로 적고 다음 문항으로 간다. 되돌리기가 실패해도 문항 결과를 가리지 않고 경고만 남긴다. 다음 평가가 시작할 때 다시 되돌린다.
-     */
-    private QuestionEnd runNamed(Long runId, String bundleId, EvalQuestion question, CurrentUser evaluation, Supplier<QuestionEnd> body) {
-        if (question.primaryName() == null) {
-            return body.get();
-        }
-        try {
-            evaluationUsers.namePrimary(evaluation, question.primaryName());
-        } catch (RuntimeException ex) {
-            log.warn("평가 비서의 이름을 바꾸지 못해 문항을 실패로 적는다 bundle={} question={}", bundleId, question.id(), ex);
-            runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.FAILED, RUN_FAILED, List.of(), 0, null, null, null,
-                List.of(), question.keepConversation()), 0);
-            return new QuestionEnd(true, false);
-        }
-        try {
-            return body.get();
-        } finally {
-            try {
-                evaluationUsers.namePrimary(evaluation, null);
-            } catch (RuntimeException ex) {
-                log.warn("평가 비서의 이름을 되돌리지 못했다 bundle={} question={}", bundleId, question.id(), ex);
-            }
         }
     }
 
