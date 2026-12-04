@@ -72,7 +72,7 @@ from .connector_output import (
 
 
 # 스킬 색인 표식의 앞머리다. 공유 gateway 의 스킬 색인 캐시 키에는 스킬 디렉터리 내용이 없고 `skills.disabled` 가 있다.
-# 바인딩 설치가 스킬 파일을 바꾸면 없는 스킬 이름인 표식을 새 값으로 바꿔 그 profile 의 색인만 새로 만들게 한다(ADR-20261007 connector-live-reload).
+# 바인딩 설치가 스킬 파일을 바꾸면 없는 스킬 이름인 표식을 새 값으로 바꿔 그 profile 의 색인만 새로 만들게 한다(ADR-20261204 connector-apply).
 # 앞머리로만 판정한다. 운영자가 넣은 다른 이름은 건드리지 않는다.
 SKILL_INDEX_MARKER_PREFIX = "fos-skill-index-"
 
@@ -124,7 +124,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
     plugin 의 스킬을 그 profile 의 스킬로 복사한다(에이전트용 스킬은 `_bind_skill_names`). Control Plane MCP 등록, 다른 도구 이름, `SOUL.md` 는 건드리지 않는다.
     새로 붙이기는 그 profile 에서 정책 hook plugin 이 켜져 있어야 한다. 꺼진 profile 에 붙이면 도구 호출이 판정 없이 나간다.
     이미 붙은 플러그인을 다시 설치하는 것은 hook 이 꺼져 있어도 받는다. 그때 그 바인딩은 hook 상태로 `PENDING` 에 남는다.
-    떼기는 그 서버와 이름과 env 와 스킬만 지운다(ADR-083).
+    떼기는 그 서버와 이름과 env 와 스킬만 지운다(ADR-20261204 / connector-binding).
     떼기는 서버 이름을 뗀 서버 기록에 남기고 이름 대응에 빈 `tools` 로 남긴다. 대응 파일은 지우지 않는다.
     뗀 기록에 남은 이름을 다시 붙이면 gateway 가 옛 연결을 쥐고 있을 수 있어 재시작을 기다린다.
     같은 플러그인을 같은 이름으로 다시 붙이면 그 기록을 지운다.
@@ -135,7 +135,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
     떼기는 재시작이 필요 없다고 답한다. 다음 실행은 도구 목록에서 이름이 빠져 그 서버를 받지 않고,
     떼기 전에 시작해 그 서버를 쥔 실행의 호출은 대응에 남은 서버를 보고 hook 이 묻고 판정이 막는다.
     스킬 파일을 바꾸면 같은 쓰기에서 `skills.disabled` 의 색인 표식을 새 값으로 바꿔 gateway 가 그 profile 의 스킬 색인을 새로 만들게 한다.
-    `skills.disabled` 가 고칠 수 없는 모양이면 붙이기는 거절하고, 떼기는 표식 없이 뗀다(ADR-20261007 connector-live-reload).
+    `skills.disabled` 가 고칠 수 없는 모양이면 붙이기는 거절하고, 떼기는 표식 없이 뗀다(ADR-20261204 connector-apply).
     manifest 가 `owner_attachments_env` 를 선언했으면 `owner_attachments` 를 그 이름으로 서버 정의에 직접 넣는다.
     다시 설치할 때마다 받은 주인의 값으로 다시 쓴다(ADR-20261007 connector-owner-attachments).
     manifest 가 `owner_output_env` 를 선언했으면 `owner_output` 을 그 이름으로 넣는다. 없거나 모양이 틀리면 빈 값이다.
@@ -256,7 +256,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         elif relay_url is not None:
             server = _remote_relay_server(server, relay_url)
         previous = servers.get(name)
-        # 이 plugin 이 끈 서버는 소유 기록의 정의로 본다. `enabled` 만 다르다(ADR-20261120 connector-auto-apply).
+        # 이 plugin 이 끈 서버는 소유 기록의 정의로 본다. `enabled` 만 다르다(ADR-20261204 connector-apply).
         off = owned is not None and _server_off(previous, owned["server"], marks, plugin)
         if off:
             previous = owned["server"]

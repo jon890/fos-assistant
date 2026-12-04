@@ -22,8 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 운영 재시작 조회가 쓰는 전체 진행 중 실행 수가 실행이 원격 종료 확인으로 넘어가는 순간에도 0 이 되지 않는지 본다(ADR-20261120 /
- * connector-auto-apply).
+ * 운영 재시작 조회가 쓰는 전체 진행 중 실행 수가 실행이 원격 종료 확인으로 넘어가는 순간에도 0 이 되지 않는지 본다
+ * (ADR-20261204 / connector-apply).
  */
 class UserExecutionRunningTotalTest {
 

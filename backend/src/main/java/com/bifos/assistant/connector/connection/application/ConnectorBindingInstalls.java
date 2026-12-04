@@ -35,7 +35,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 불변 설치 입력으로 대시보드를 부르고 답과 설치 상태를 그 바인딩의 방식대로 판정한다(ADR-083).
+ * 불변 설치 입력으로 대시보드를 부르고 답과 설치 상태를 그 바인딩의 방식대로 판정한다(ADR-20261204 / connector-binding).
  *
  * <p>외부 호출은 DB 트랜잭션 밖에서만 실행한다. 결과를 엔티티에 적는 단계는
  * {@link ConnectorInstallAttempts}가 현재 설치 시도를 대조한 결과 트랜잭션 안에서만 부른다.
@@ -155,10 +155,10 @@ public class ConnectorBindingInstalls {
      * 설치 결과를 바인딩에 적는다. 바인딩은 {@code PENDING} 이 된다. 빠진 에이전트용 스킬은 이 응답의 목록으로 덮어쓴다.
      *
      * <p>바인딩 설치는 바뀐 것이 있을 때만 재시작이 필요하다고 답한다. 재시작이 필요 없는 바인딩 설치가 {@code reload_pending} 이면
-     * 반영 예정 시각을 지금에서 {@code assistant.connector.binding.apply-delay} 뒤로 적는다(ADR-20261007 / connector-live-reload).
+     * 반영 예정 시각을 지금에서 {@code assistant.connector.binding.apply-delay} 뒤로 적는다(ADR-20261204 / connector-apply).
      *
      * <p>재시작 대기 시각은 {@code restartSince}(결과 트랜잭션 시각)다. plugin 이 파일을 다 쓰고 답한 뒤라, 이 시각보다 늦게 뜬 공유
-     * gateway 는 새 파일을 읽었다. 재시작 감지가 이 시각과 gateway 기동 시각을 비교한다(ADR-20261120 / connector-auto-apply).
+     * gateway 는 새 파일을 읽었다. 재시작 감지가 이 시각과 gateway 기동 시각을 비교한다(ADR-20261204 / connector-apply).
      *
      * @return 재시작이나 반영 예정을 기다려야 해 지금 반영을 확인할 수 없는가
      */
@@ -167,7 +167,7 @@ public class ConnectorBindingInstalls {
         binding.recordSkippedSkills(installed.skippedSkills().stream()
             .map(skipped -> new SkippedSkill(skipped.name(), skipped.reasons()))
             .toList());
-        // 껐다 켜기의 단계는 보낸 요청이 아니라 답이 정한다(ADR-20261120 / connector-auto-apply). 끈 채 남았다는 답이 아니면 켜진 것이다.
+        // 껐다 켜기의 단계는 보낸 요청이 아니라 답이 정한다(ADR-20261204 / connector-apply). 끈 채 남았다는 답이 아니면 켜진 것이다.
         if (installed.cycleOff()) {
             binding.installed(installed.pluginUpdated(), now, restartSince);
             binding.clearApplyDue();

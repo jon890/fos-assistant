@@ -2,18 +2,19 @@
 
 - **status**: `accepted`
 - Date: 2026-10-08
-- [ADR-083](ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 의 「연결은 여러 에이전트에 붙는다」 에 커넥터가 고르는 예외를 둔다. 실행 공간은 [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 것이다.
+- **사실 갱신(2026-12-04)**: 연결 값은 이제 profile `.env` 에 두지 않고 도구 호출마다 Control Plane 이 내준다([ADR-20261202 / connector-secrets](ADR-20261202-connector-secrets.md)). 실행 공간 정책 밖 profile 은 셸을 켜지 못한다([ADR-20261120 / no-local-shell](ADR-20261120-no-local-shell.md)). 아래 맥락의 "셸이 `.env` 를 읽는다" 는 이 결정을 정할 때의 사실이다. 두 칸의 판정은 그대로 돈다
+- [ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md) 의 "연결은 여러 에이전트에 붙는다" 에 커넥터가 고르는 예외를 둔다. 실행 공간은 [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 것이다.
 
 ### 결정
 
-**`connector.json` 에 선택 boolean 두 칸을 둔다. 둘 다 없으면 거짓이고 지금 동작과 같다.**
+**플러그인 선언 `assistant.json` 에 선택 boolean 두 칸을 둔다. 둘 다 없으면 거짓이고 지금 동작과 같다.**
 
 | 칸 | 참일 때 | 판정하는 곳 | 어기면 |
 | --- | --- | --- | --- |
 | `single_binding` | 사용자의 그 연결은 에이전트 하나에만 붙는다 | Control Plane 의 붙이기. 사용자 행 잠금 안에서 그 연결의 바인딩이 이미 있는지 본다 | `CONNECTOR_SINGLE_BINDING`(409). 바인딩 행이 남지 않는다 |
 | `sandbox_required` | 실행 공간 정책이 적용되는 profile 에만 붙는다 | 대시보드 plugin 의 바인딩 설치. 붙이기, 연결 확인, 반영 완료가 모두 같은 설치를 지난다 | 설치는 409 `sandbox_unavailable`. 붙이기는 `AGENT_SANDBOX_UNAVAILABLE`(409), 다시 설치하는 경로는 그 바인딩을 `PENDING` 으로 둔다 |
 
-- `single_binding` 은 카탈로그가 그대로 실어 Control Plane 에 준다. 대시보드는 다른 profile 의 바인딩을 보지 않는다. 바인딩의 원장은 Control Plane 이다.
+- `single_binding` 은 카탈로그에 그대로 넣어 Control Plane 에 준다. 대시보드는 다른 profile 의 바인딩을 보지 않는다. 바인딩의 원장은 Control Plane 이다.
 - `sandbox_required` 는 대시보드가 읽는 [실행 공간 정책](../../hermes/README.md#셸-실행-공간)으로 판정한다. Control Plane 은 정책이 profile 에 적용되는지 모른다.
 - 대시보드의 409 가운데 본문 `code` 가 `sandbox_unavailable` 인 것은 Control Plane 이 `AGENT_SANDBOX_UNAVAILABLE` 로 옮긴다. `owner_attachments_env` 의 정책 없음도 같은 409 라 그 붙이기도 이 코드로 끝난다. 나머지 409 는 지금처럼 `CONNECTOR_BIND_CONFLICT` 다.
 
@@ -45,6 +46,6 @@
   - 붙인 뒤 그 profile 을 실행 공간 정책에서 빼면, 다시 설치할 때 409 를 받아 바인딩이 `PENDING` 이 되지만 이미 복사한 값은 그 profile 의 `.env` 에 남는다. 그 profile 의 셸이 실행 공간 밖에서 돌면 그 값을 읽는다. 운영은 정책에서 profile 을 빼기 전에 `sandbox_required` 커넥터를 뗀다. 거절할 때 값을 지우는 것은 후속이다.
   - 옛 커넥터 에이전트의 설치 경로는 이 칸을 보지 않는다. 지금 코드에는 새 옛 커넥터 에이전트를 만드는 경로가 없다.
   - `single_binding` 커넥터를 다른 에이전트로 옮기려면 먼저 떼고 붙인다. 연결을 해제할 필요는 없다.
-  - 이 칸을 모르는 옛 대시보드 plugin 은 `single_binding` 을 카탈로그에 싣지 않아 Control Plane 이 거짓으로 읽는다. plugin 과 Control Plane 을 함께 배포한다.
+  - 이 칸을 모르는 옛 대시보드 plugin 은 `single_binding` 을 카탈로그에 넣지 않아 Control Plane 이 거짓으로 읽는다. plugin 과 Control Plane 을 함께 배포한다.
 
-- **적용 범위**: 대시보드 plugin 의 manifest 검증과 카탈로그, 바인딩 설치, Control Plane 의 카탈로그 읽기와 붙이기, 화면의 오류 문구. 계약은 [커넥터 연결](../../connectors/README.md) 의 「connector.json」 과 「붙이기와 떼기」, [커넥터 설치](../features/connectors/connector/README.md) 가 갖는다.
+- **적용 범위**: 대시보드 plugin 의 manifest 검증과 카탈로그, 바인딩 설치, Control Plane 의 카탈로그 읽기와 붙이기, 화면의 오류 문구. 계약은 [플러그인 README](../../connectors/README.md) 의 "assistant.json", [플러그인 연결](../features/connectors/connector/README.md) 이 갖는다.

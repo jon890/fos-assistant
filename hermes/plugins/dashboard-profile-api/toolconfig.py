@@ -164,7 +164,7 @@ async def _check_config_update(request):
     """공유 토큰의 설정 쓰기를 profile 별 API 도구 목록과 올린 스킬 경로로 제한한다.
 
     처리기는 API 도구 목록을 통째로 바꾼다. 그래서 바인딩 설치가 더한 플러그인 서버 이름은
-    Control Plane 이 목록에 함께 보낸다는 계약이다. 그 이름이 하나라도 빠진 요청은 409 로 거절한다(ADR-083).
+    Control Plane 이 목록에 함께 보낸다는 계약이다. 그 이름이 하나라도 빠진 요청은 409 로 거절한다(ADR-20261204 / connector-binding).
     조용히 지워지면 붙은 플러그인의 도구가 말없이 사라진다.
     """
     body = await _json_object(request)

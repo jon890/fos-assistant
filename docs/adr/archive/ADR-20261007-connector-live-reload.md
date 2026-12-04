@@ -1,6 +1,7 @@
 ## ADR-20261007 / connector-live-reload: 커넥터를 붙여도 공유 gateway 를 재시작하지 않고 MCP 설정의 주기적 맞추기로 반영하며, Control Plane 이 두 주기 뒤 스스로 확인한다
 
-- **status**: `accepted`
+- **status**: `superseded`
+- **전체 대체 (2026-12-04)**: [ADR-20261120 / connector-auto-apply](ADR-20261120-connector-auto-apply.md) 의 개정과 함께 [ADR-20261204 / connector-apply](../ADR-20261204-connector-apply.md) 로 합쳤다. 아래 본문은 당시의 기록이다
 - Date: 2026-10-07
 - **개정된 부분**: 표의 「뗀 서버 기록에 남은 이름을 다시 붙임」, 「이미 있던 서버의 정의나 그 서버의 `.env` 값」 행과 대안 기각의 「값 교체도 `enabled: false` 로 한 주기 끄고 되돌리는 것」 은 [ADR-20261120 / connector-auto-apply](ADR-20261120-connector-auto-apply.md) 가 대체한다. 그 경우 재시작 대신 그 서버만 껐다 켠다. `fos-ctx` 갱신의 재시작 대기는 남지만 관리자 대신 Control Plane 이 gateway 재기동을 알아채 확인한다
 - **결정**: 커넥터를 에이전트에 처음 붙이거나 스킬만 바뀐 설치는 공유 gateway 를 재시작하지 않는다.

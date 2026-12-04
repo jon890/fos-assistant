@@ -546,7 +546,7 @@ class HermesSourceTest(unittest.TestCase):
 
     def test_live_reload_points(self):
         """바인딩 설치가 재시작 없이 반영되는 데 기대는 MCP 설정 맞추기와 스킬 색인 캐시 키가 그대로인지 본다."""
-        revisit = "Hermes 를 올리면 재시작 없는 반영이 깨질 수 있다. ADR-20261007 connector-live-reload 를 다시 본다"
+        revisit = "Hermes 를 올리면 재시작 없는 반영이 깨질 수 있다. ADR-20261204 connector-apply 를 다시 본다"
 
         def function(tree, name):
             found = [node for node in ast.walk(tree)

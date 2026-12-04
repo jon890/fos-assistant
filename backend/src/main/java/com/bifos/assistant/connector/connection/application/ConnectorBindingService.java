@@ -46,11 +46,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 연결을 에이전트에 붙이고 떼고, 붙인 바인딩을 그 profile 의 설치와 맞춘다(ADR-083).
+ * 연결을 에이전트에 붙이고 떼고, 붙인 바인딩을 그 profile 의 설치와 맞춘다(ADR-20261204 / connector-binding).
  *
  * <p>붙이고 떼는 사람은 그 에이전트의 주인이고 자기 연결만 붙인다. 관리자도 남의 에이전트에는 붙이거나 떼지 못한다.
  * 재시작 없이 반영될 설치는 반영 예정 시각이 지나면 {@link ConnectorBindingApplier#applyDue()} 가 스스로
- * 확인한다(ADR-20261007 / connector-live-reload). 관리자는 자동 반영이 실패한 바인딩만 다시 확인한다(ADR-20261120). 붙이기와 떼기,
+ * 확인한다(ADR-20261204 / connector-apply). 관리자는 자동 반영이 실패한 바인딩만 다시 확인한다. 붙이기와 떼기,
  * 반영 완료, 예약 확인은 사용자 행을 먼저, 에이전트 행을 다음에 잠근다. 공개 범위 변경과 관리자 수정도 같은 에이전트 행을
  * 잠그므로 동시에 와도 한쪽이 다른 쪽의 커밋을 보고 판정한다.
  *
@@ -143,7 +143,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
      *
      * <p>붙인 바인딩은 늘 {@code PENDING} 이다. 대시보드가 {@code reload_pending} 으로 답하면 공유 gateway 의 MCP 설정
      * 맞추기 주기가 새 서버를 연결하므로 반영 예정 시각을 적고, 그 시각이 지나면 {@link ConnectorBindingApplier#applyDue()}
-     * 가 {@code READY} 로 바꾼다(ADR-20261007 / connector-live-reload). 재시작이 필요하다고 답하면 재시작 대기로 두고 관리자 반영 완료가 바꾼다.
+     * 가 {@code READY} 로 바꾼다(ADR-20261204 / connector-apply). 재시작이 필요하다고 답하면 재시작 대기로 두고 관리자 반영 완료가 바꾼다.
      * {@code skills} toolset 은 켜지 않는다. 도구 선택은 주인이 화면에서 정하고 (ADR-029) 붙이기가 다른 도구를 몰래 켜지
      * 않는다.
      *

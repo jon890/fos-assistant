@@ -30,7 +30,7 @@
 
 ### 대체된 부분
 
-「실행 맥락이 없는 코드 실행 경로는 연결용 profile 에서 열지 않는다」 는 [ADR-083](../../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 이 대체한다. 바인딩 profile 은 관리자가 켠 `execute_code` 를 그대로 둔다. 그 안에서 부른 커넥터 도구는 session 이 없어 판정이 막는다.
+"실행 맥락이 없는 코드 실행 경로는 연결용 profile 에서 열지 않는다" 는 [ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md) 이 대체한다. 바인딩 profile 은 관리자가 켠 `execute_code` 를 그대로 둔다. 그 안에서 부른 커넥터 도구는 session 이 없어 판정이 막는다.
 표의 「연결용 profile」 은 커넥터를 설치한 profile 로 읽는다. 바인딩 profile 의 `fos-ctx` 도 같은 hook 으로 묻는다. 옛 커넥터 에이전트가 지워질 때까지 그 에이전트에는 이 결정이 그대로 걸린다.
 
 ### 맥락

@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 운영 정기 작업이 부르는 재시작 조회의 설정이다(ADR-20261120 / connector-auto-apply).
+ * 운영 정기 작업이 부르는 재시작 조회의 설정이다(ADR-20261204 / connector-apply).
  *
  * @param token 운영 정기 작업이 {@code /internal/ops/connector-restart} 에 보내는 서비스 Bearer 토큰. 비어 있으면 조회는 늘 거절한다. 값과
  * 자리는 운영 저장소가 갖는다
