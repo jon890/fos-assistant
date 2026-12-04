@@ -1,10 +1,9 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import {
-  DocumentSection,
   type MemoryCollectionOption,
   type MemoryDocument,
-} from "@/components/memory/document-section";
+} from "@/lib/memory-document";
 import { MemoryList, type Memory } from "@/components/memory/memory-list";
 import { PageFrame } from "@/components/ui/page-frame";
 import { LoadFailure } from "@/components/ui/page-state";
@@ -61,15 +60,8 @@ export default async function MemoryPage({
       isAdmin={me?.role === "ADMIN"}
       currentUserId={me?.id}
       readAt={readAt}
-      documents={
-        documentsReady ? (
-          <DocumentSection
-            initialDocuments={documents.data}
-            collections={collections.data}
-            readAt={readAt}
-          />
-        ) : null
-      }
+      collections={collections.ok ? collections.data : []}
+      initialDocuments={documentsReady ? documents.data : undefined}
     />
   );
 }

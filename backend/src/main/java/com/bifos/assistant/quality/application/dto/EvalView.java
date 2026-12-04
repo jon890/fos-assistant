@@ -11,7 +11,8 @@ import java.util.UUID;
  * 평가 한 번이다. 관리자 API, 품질 화면과 코디네이터의 실행 스크립트가 읽는다. 질문과 답 본문은 담지 않는다.
  *
  * @param status {@code RUNNING}, {@code PASSED}(고른 묶음이 모두 통과), {@code FAILED}
- * @param tier 실제로 쓴 모델 단계. 기본 단계가 정해지지 않았으면 null
+ * @param tier 실제로 쓴 모델 단계. 기본 단계가 정해지지 않았거나 모델을 고정했으면 null
+ * @param model 평가가 고정한 모델. 단계로 돌았으면 null
  * @param cleaned 모든 문항이 만든 것을 지웠는가
  * @param bundles 고른 묶음과, 끝난 뒤의 묶음 결과
  * @param items 문항 결과. 도는 동안에는 시작했거나 끝난 문항만 있다
@@ -31,7 +32,8 @@ public record EvalView(
     boolean cleaned,
     List<BundleView> bundles,
     List<ItemView> items,
-    boolean environmentError) {
+    boolean environmentError,
+    EvalResult.PinnedModel model) {
 
 
     /** 환경 오류로 끝난 문항의 까닭 코드다. 실행기의 {@code EvalRunner.ENVIRONMENT} 와 같다. */
@@ -58,7 +60,8 @@ public record EvalView(
             result.cleaned(),
             result.bundles().stream().map(BundleView::of).toList(),
             result.items().stream().map(ItemView::of).toList(),
-            onlyEnvironmentErrors(result.items()));
+            onlyEnvironmentErrors(result.items()),
+            result.model());
     }
 
 
@@ -93,6 +96,8 @@ public record EvalView(
      * @param startedAt 문항을 시작한 시각. 날짜 문항의 판정이 쓴다
      * @param conversationPublicId 남겨 둔 평가 대화. 통과해 지웠거나 보관 기간이 지나면 null
      * @param answer 답변 품질 기준으로 판정한 문항의 숫자. 다른 묶음이나 판정까지 가지 못한 문항은 null
+     * @param tag 묶음 파일의 문항 분류. 옛 기록은 null
+     * @param usage 문항이 쓴 실행의 합(실제로 돈 모델, 도구 호출, 토큰, 금액, 실패 코드). 옛 기록과 돌지 않은 문항은 null
      */
     public record ItemView(
         String bundle,
@@ -105,11 +110,13 @@ public record EvalView(
         UUID conversationPublicId,
         List<Long> executionIds,
         boolean keep,
-        EvalResult.AnswerScore answer) {
+        EvalResult.AnswerScore answer,
+        String tag,
+        EvalResult.ItemUsage usage) {
 
         static ItemView of(EvalResult.ItemResult item) {
             return new ItemView(item.bundle(), item.question(), item.status().name(), item.reasonCode(), item.failures(), item.elapsedMs(),
-                item.startedAt(), item.conversationPublicId(), item.executionIds(), item.keep(), item.answer());
+                item.startedAt(), item.conversationPublicId(), item.executionIds(), item.keep(), item.answer(), item.tag(), item.usage());
         }
     }
 }

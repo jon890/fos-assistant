@@ -74,6 +74,13 @@ test("관리자가 빠진 영역을 보고 붙이면 다시 열어도 남고 최
   }
 });
 
+test("개인 지식은 관리자가 끌 수 없다", async ({ page }) => {
+  await openAgent(page);
+  const knowledge = section(page).getByRole("checkbox", { name: "개인 지식 받음", exact: true });
+  await expect(knowledge).toBeChecked();
+  await expect(knowledge).toBeDisabled();
+});
+
 test("저장이 실패하면 고른 값이 남고 오류를 보인다", async ({ page }) => {
   await reset(page);
   try {
