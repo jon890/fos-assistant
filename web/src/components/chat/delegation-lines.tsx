@@ -2,7 +2,6 @@
 
 import { AgentAvatar } from "@/components/agent/agent-avatar";
 import {
-  AgentBadge,
   useAnswerAgent,
   type AgentIdentity,
 } from "@/components/agent/agent-badge";
@@ -40,7 +39,12 @@ export function DelegationLines({ lines }: { lines: DelegationLine[] }) {
             data-status={line.status}
             className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
           >
-            <AgentBadge agent={agent} size="sm" />
+            <AgentAvatar
+              agent={agent}
+              mood="idle"
+              motion="still"
+              className="size-6"
+            />
             <span className="min-w-0 truncate">
               {fromHidden ? "" : `${from.name} → `}
               {agent.name}에게 맡김
@@ -71,7 +75,12 @@ export function MentionLine({ line }: { line: MentionDelegation }) {
       data-status={line.status}
       className="mt-1 flex min-w-0 max-w-full items-center gap-2 text-xs text-muted-foreground"
     >
-      <AgentBadge agent={agent} size="sm" />
+      <AgentAvatar
+        agent={agent}
+        mood="idle"
+        motion="still"
+        className="size-6"
+      />
       <span className="min-w-0 truncate">나 → {agent.name}에게 맡김</span>
       <span aria-hidden="true">·</span>
       <span data-testid="mention-status" className="shrink-0 font-medium">
@@ -149,7 +158,12 @@ export function RequestedBy({
         grouped ? null : "-mt-1",
       )}
     >
-      <AgentBadge agent={labelIdentity(label)} size="sm" />
+      <AgentAvatar
+        agent={labelIdentity(label)}
+        mood="idle"
+        motion="still"
+        className="size-6"
+      />
       <span className="min-w-0 break-words">{requestedByText(label)}</span>
     </p>
   );

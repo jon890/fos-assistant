@@ -269,7 +269,7 @@
 | `primary` | 주 단추(한 화면에서 지금 누를 단추 하나)와 사람이 보낸 말풍선. 그 위 글자는 `primary-foreground` 다 |
 | `primary-strong` | 주 단추를 눌렀을 때와 마우스를 올렸을 때 |
 | `primary-soft`, `primary-soft-foreground` | 지금 고른 것의 바탕과 글자(본문 글자색). 골라진 탭과 옆 막대의 알약 |
-| `jelly-*` | 비서 젤리 캐릭터의 몸, 선, 볼 홍조, 땀방울. 캐릭터만 쓰므로 `@theme` 에 두지 않고 `globals.css` 의 젤리 절이 읽는다. 몸 바탕은 `primary-soft` 와 같은 살구빛이다. 전문 에이전트 캐릭터(`agent/agent-avatar.tsx`)는 `jelly-tint-*` class 가 이 토큰을 그 에이전트의 이름표 색(`agent-*`, `agent-*-soft`)으로 덮는다 |
+| `jelly-*` | 비서 젤리 캐릭터의 몸, 선, 볼 홍조, 땀방울. 캐릭터만 쓰므로 `@theme` 에 두지 않고 `globals.css` 의 젤리 절이 읽는다. 몸 바탕은 `primary-soft` 와 같은 살구빛이다. 전문 에이전트 캐릭터(`agent/agent-avatar.tsx`)는 `jelly-tint-*` class 가 이 토큰을 그 에이전트의 이름표 색(`agent-*`, `agent-*-soft`)으로 덮는다. 이름표 자리(맡김 줄, 답 옆, 머리 줄, 에이전트 목록, 설정)도 원 배지가 아니라 움직이지 않는 이 캐릭터다 |
 | `ring` | 초점 테두리 |
 | `signal`, `pill` | 일하는 중을 알리는 청록 점과 작업 과정 알약 |
 | `success`, `warning`, `info`, `destructive` 와 각 `-soft` | 상태를 알리는 배지와 알림 상자. 안내(`info`)는 중립 갈색이다 |
