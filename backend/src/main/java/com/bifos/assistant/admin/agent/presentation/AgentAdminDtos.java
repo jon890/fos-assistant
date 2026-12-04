@@ -101,6 +101,12 @@ public final class AgentAdminDtos {
         }
 
 
+        /** 수정 응답이다. {@code primaryIds} 는 주인의 기본 비서인 에이전트의 번호다. */
+        static AdminAgentView updated(Agent agent, Set<Long> primaryIds) {
+            return from(agent, false, primaryIds.contains(agent.id()));
+        }
+
+
         static AdminAgentView from(Agent agent, boolean connectorRemoved, boolean primary) {
             return new AdminAgentView(
                 agent.id(),

@@ -91,16 +91,6 @@ public interface AllowedPersonRepository extends JpaRepository<AllowedPerson, Lo
         @Param("groupId") Long groupId, @Param("role") UserRole role, @Param("excludedUserId") Long excludedUserId);
 
 
-    /** 사용자 번호와 그 사람이 허용 목록에서 쥔 기본 profile 이다. 질의의 별칭으로 채우는 projection 이다. */
-    interface UserProfile {
-
-        Long getUserId();
-
-
-        String getProfile();
-    }
-
-
     /**
      * 그 사용자들의 기본 profile 을 한 번에 읽는다. 허용 목록에서 꺼진 사람은 빠진다. {@code userIds} 가 비면 질의가 깨지므로 부르는 쪽이
      * 먼저 거른다.
@@ -110,5 +100,5 @@ public interface AllowedPersonRepository extends JpaRepository<AllowedPerson, Lo
               from AppUser u, AllowedPerson p
              where p.email = lower(trim(u.email)) and p.enabled = true and u.id in :userIds
             """)
-    List<UserProfile> findProfilesOfUsers(@Param("userIds") Collection<Long> userIds);
+    List<UserProfileRow> findProfilesOfUsers(@Param("userIds") Collection<Long> userIds);
 }

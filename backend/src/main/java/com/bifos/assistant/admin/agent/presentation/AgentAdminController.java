@@ -8,7 +8,6 @@ import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.CreateAgentRe
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.UpdateAgentRequest;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.PrimaryAgents;
-import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
@@ -62,7 +61,7 @@ public class AgentAdminController {
     @PatchMapping("/{code}")
     public AdminAgentView update(@PathVariable String code, @Valid @RequestBody UpdateAgentRequest request) {
         CurrentUser admin = currentUser.requireAdmin();
-        Agent updated = adminAgents.update(
+        var updated = adminAgents.update(
             code,
             new AgentUpdateCommand(
                 request.enabled(),
@@ -72,7 +71,6 @@ public class AgentAdminController {
                 request.proactiveCheckWritesAllowed(),
                 request.runtime(),
                 admin));
-        return AdminAgentView.from(
-            updated, false, primaryAgents.ownersPrimaryIds(List.of(updated)).contains(updated.id()));
+        return AdminAgentView.updated(updated, primaryAgents.ownersPrimaryIds(List.of(updated)));
     }
 }
