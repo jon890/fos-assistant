@@ -281,6 +281,8 @@ stateDiagram-v2
 | `POST .../works/{workId}/subtasks/{subtaskId}/stop`(PR1) | 그 하위 작업과 그 뒤에 이어지는 끝나지 않은 하위 작업을 `STOPPED` 로 바꾼다. 도는 실행은 `AgentDelegationService.stopSubtree` 로 멈추고, `SubtaskWaits.close` 가 열린 넘기기를 그만둠으로 닫고 `PENDING` 승인을 `task_stopped` 로 거절하며, 이미 승인했지만 사람 화면에서 멈춘 `WAITING` 승인도 승인 줄 잠금 아래에서 끝낸다. 끝내는 자리는 지금 `ConnectorApprovalResume` 안의 private `endLocked` 이고, `SubtaskWaits` 구현이 부를 수 있게 그 자리를 연다. 지금 `DelegatedTaskStop` 의 정리는 `PENDING` 만 거절하므로 그 정리를 옮기며 넓힌다 |
 | `POST .../works/{workId}/stop`(PR1) | `work_stopped_at` 을 적고 끝나지 않은 모든 하위 작업에 위와 같이 한다 |
 
+줄을 그만두는 트랜잭션은 승인과 이어 가기와 같은 순서(사용자 행, 승인 줄)로 잠근 뒤 승인한 실행이 있는지 보고 `PENDING` 을 거절한다. 그래서 확인과 그만두기 사이에 결제가 시작하지 않는다. 사람 화면에서 멈춘 `WAITING` 승인은 그 뒤 따로 끝내고, 그 틈에는 이어 가기가 그만둔 하위 작업의 줄을 시작하지 않는다. 실행 취소로 먼저 그만둠이 된 줄(맡긴 답의 중지, `agent_stop`)도 실행이 끝난 뒤 같은 정리를 한다.
+
 답은 지금 카드 그만두기와 같은 셋이다. 이미 모두 끝났으면 "이미 끝났어요", 그만둘 줄에 승인한 실행(`EXECUTING`)이 돌면 아무것도 바꾸지 않고 "승인한 작업을 마무리하는 중이에요" 다. 요청자의 대화와 일이 아니면 지금처럼 `CONVERSATION_NOT_FOUND` 다(rule-49).
 
 **그만두는 입구는 넷이고 모두 `orchestration` 의 같은 그만두기를 거친다.** 카드 API, `agent_stop` 의 `subtask_id`, `agent_delegate_steps` 의 `replaces`, 맡긴 답의 중지다. 그래서 어느 입구로 그만둬도 남은 승인(`PENDING` 과 `WAITING`)이 끝나, 그만둔 일의 외부 동작이 나중에 승인이나 `approval_resume` 으로 실행되지 않는다. 사용자가 맡긴 답을 그 답이 도는 동안 멈추면(지금 위임 실행도 함께 멈춘다) 그 답이 만든 일을 카드 머리 그만두기처럼 그만둔다.

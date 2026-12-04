@@ -7,8 +7,12 @@ import java.util.List;
  *
  * @param subtaskIds 이 호출이 {@code STOPPED} 로 바꾼 하위 작업
  * @param runningExecutionIds 그 가운데 실행 중이던 하위 작업의 지금 실행
+ * @param approvedRunning 승인한 실행이 돌아 아무것도 바꾸지 않았다
  */
-public record StoppedSubtasks(List<Long> subtaskIds, List<Long> runningExecutionIds) {
+public record StoppedSubtasks(List<Long> subtaskIds, List<Long> runningExecutionIds, boolean approvedRunning) {
+
+
+    public static final StoppedSubtasks APPROVED_RUNNING = new StoppedSubtasks(List.of(), List.of(), true);
 
     public StoppedSubtasks {
         subtaskIds = List.copyOf(subtaskIds);

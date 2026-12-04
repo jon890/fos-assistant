@@ -37,6 +37,9 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Clock;
@@ -106,6 +109,8 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ConnectorWorkLogs workLogs;
+    private final SubtaskExecutionRepository subtaskExecutions;
+    private final DelegatedSubtaskRepository subtasks;
 
 
     @Override
@@ -267,7 +272,8 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         boolean handoffReady = relogged ? openLogin(action)
             : agent ? action.handoff() != null && action.handoff().tab() != null : action.handoff() != null && action.handoff().closedAt() != null;
         if (action.status() != ActionStatus.WAITING || !Objects.equals(action.userId(), user.id())
-            || !Objects.equals(action.conversationId(), conversationId) || !action.expiresAt().isAfter(now) || !handoffReady) {
+            || !Objects.equals(action.conversationId(), conversationId) || !action.expiresAt().isAfter(now) || !handoffReady
+            || stoppedSubtask(action)) {
             return Optional.empty();
         }
         var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorFinancialProducer::rejected);
@@ -291,6 +297,16 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             notifications.resolve(user.id(), NotificationKind.HANDOFF_REQUESTED, actionId);
         }
         return Optional.of(new Started(checked, resume));
+    }
+
+
+    /**
+     * 그만둔 하위 작업의 승인인가. 그만두기는 사용자 행을 잠근 채 줄을 그만둔 뒤 따로 기다림을 끝내므로, 그 틈에 잠근 이 줄이 이어 가지 않게 본다
+     * (multi-task-card 설계 「그만두기」).
+     */
+    private boolean stoppedSubtask(ConnectorAction action) {
+        Long subtaskId = subtaskExecutions.findSubtaskId(action.originExecutionId());
+        return subtaskId != null && subtasks.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.STOPPED).isPresent();
     }
 
 

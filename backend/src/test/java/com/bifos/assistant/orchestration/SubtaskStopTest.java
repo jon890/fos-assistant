@@ -20,6 +20,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import com.bifos.assistant.orchestration.application.AgentDelegationService;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +41,12 @@ class SubtaskStopTest extends SubtaskTestSupport {
 
     @Autowired
     HandoffButtons buttons;
+
+    @Autowired
+    AgentDelegationService delegations;
+
+    @Autowired
+    TransactionTemplate transactions;
 
 
     @Test
@@ -114,6 +127,64 @@ class SubtaskStopTest extends SubtaskTestSupport {
         assertThat(statuses(workId)).containsExactly(SubtaskStatus.RUNNING);
         assertThat(row(workId, 0).workStoppedAt()).isNull();
         jdbc.update("UPDATE connector_action SET status = 'SUCCEEDED', executed_at = ?", Timestamp.from(Instant.now()));
+    }
+
+
+    @Test
+    @DisplayName("그만두기는 승인과 같은 사용자 행 잠금을 기다려, 그 사이 승인된 결제가 있으면 바꾸지 않고 승인 실행 중이라고 답한다")
+    void stopWaitsForApprovalLockAndSeesExecuting() throws Exception {
+        AgentExecution origin = originTurn();
+        String first = held("잠금경합");
+        Long workId = create(origin, step(first));
+        DelegatedSubtask running = runningRow(workId);
+        UUID approval = insertAction(running.currentExecutionId(), origin.conversationId(), "PENDING", null, null, null);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch approve = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // 승인 경로처럼 사용자 행을 먼저 잠그고 PENDING 을 EXECUTING 으로 바꾼다
+            Future<?> approving = pool.submit(() -> transactions.executeWithoutResult(status -> {
+                users.findByIdForUpdate(dad.id()).orElseThrow();
+                locked.countDown();
+                await(approve);
+                jdbc.update("UPDATE connector_action SET status = 'EXECUTING', decided_at = ? WHERE public_id = ?",
+                    Timestamp.from(Instant.now()), bytes(approval));
+            }));
+            await(locked);
+            Future<SubtaskStopResult> stopping = pool.submit(() -> scheduler.stopWork(dad.id(), origin.conversationId(), workId));
+            Thread.sleep(300);
+            assertThat(stopping.isDone()).as("그만두기가 사용자 행 잠금을 기다린다").isFalse();
+            approve.countDown();
+            approving.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS);
+
+            assertThat(stopping.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS)).isEqualTo(SubtaskStopResult.APPROVED_RUNNING);
+            assertThat(statuses(workId)).containsExactly(SubtaskStatus.RUNNING);
+            assertThat(action(approval)).containsEntry("STATUS", "EXECUTING");
+        } finally {
+            pool.shutdownNow();
+            jdbc.update("UPDATE connector_action SET status = 'SUCCEEDED', executed_at = ?", Timestamp.from(Instant.now()));
+        }
+    }
+
+
+    @Test
+    @DisplayName("실행 취소로 그만둠이 된 하위 작업도 남은 사람 기다림 승인을 끝낸다")
+    void cancelledRunClosesWaitingApproval() {
+        AgentExecution origin = originTurn();
+        String first = held("취소된실행");
+        Long workId = create(origin, step(first));
+        DelegatedSubtask running = runningRow(workId);
+        UUID waiting = insertAction(running.currentExecutionId(), origin.conversationId(), "WAITING", "LOGIN", null, null);
+        jdbc.update("UPDATE connector_action SET waiting_since = ?, resume_step = 'product' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(waiting));
+
+        // 맡긴 답의 중지나 agent_stop 처럼 실행만 멈춘다
+        Thread.ofVirtual().start(() -> delegations.stopSubtree(running.currentExecutionId()));
+        eventually(() -> executions.findById(running.currentExecutionId()).isPresent(), "실행 줄이 있다");
+        release(first);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.STOPPED, "실행 취소로 그만둠이 된다");
+        eventually(() -> "FAILED".equals(action(waiting).get("STATUS")), "남은 사람 기다림 승인이 끝난다");
     }
 
 

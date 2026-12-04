@@ -148,6 +148,12 @@ public class SubtaskScheduler {
                 // Hermes 가 바빠 되돌린 줄은 다음 실행 끝이나 훑기가 시작한다. 바로 부르면 바쁜 동안 같은 시작을 되풀이한다.
                 return;
             }
+            if (execution.subtaskId() != null
+                && subtasks.findById(execution.subtaskId()).filter(row -> row.status() == SubtaskStatus.STOPPED).isPresent()) {
+                // 실행 취소로 그만둠이 된 줄(맡긴 답 중지, agent_stop)의 남은 승인과 넘기기를 정리한다. 승인 끝내기는 트랜잭션 밖이어야 해 새 스레드에서 한다
+                backgroundTasks.start("subtask-close-" + execution.subtaskId(),
+                    () -> closeWaits(execution.userId(), List.of(execution.subtaskId())));
+            }
             if (subtasks.existsByUserIdAndStatus(execution.userId(), SubtaskStatus.WAITING)) {
                 schedule(execution.userId());
             }
@@ -427,18 +433,15 @@ public class SubtaskScheduler {
 
 
     private SubtaskStopResult stop(Long userId, Long workId, Set<Long> targets, boolean whole) {
-        List<Long> open = subtasks.findAllById(targets).stream()
-            .filter(row -> !row.status().terminal())
-            .map(DelegatedSubtask::id)
-            .toList();
-        if (open.isEmpty()) {
-            return SubtaskStopResult.ALREADY_ENDED;
-        }
-        if (waits.executing(open)) {
+        List<DelegatedSubtask> rows = subtasks.findAllById(targets);
+        List<Long> open = rows.stream().filter(row -> !row.status().terminal()).map(DelegatedSubtask::id).toList();
+        // 실행 취소로 먼저 그만둠이 된 줄도 남은 승인을 정리한다. 정리는 여러 번 해도 같다
+        closeWaits(userId, rows.stream().filter(row -> row.status() == SubtaskStatus.STOPPED).map(DelegatedSubtask::id).toList());
+        StoppedSubtasks stopped = open.isEmpty() ? null : store.stop(userId, workId, open, whole);
+        if (stopped != null && stopped.approvedRunning()) {
             return SubtaskStopResult.APPROVED_RUNNING;
         }
-        StoppedSubtasks stopped = store.stop(userId, workId, open, whole);
-        if (stopped.subtaskIds().isEmpty()) {
+        if (stopped == null || stopped.subtaskIds().isEmpty()) {
             return SubtaskStopResult.ALREADY_ENDED;
         }
         closeWaits(userId, stopped.subtaskIds());

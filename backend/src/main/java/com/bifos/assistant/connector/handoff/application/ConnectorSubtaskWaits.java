@@ -23,9 +23,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -79,6 +81,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     private final ConnectorActionService approvals;
     private final ConnectorApprovalResume waitingApprovals;
     private final TransactionTemplate transactions;
+    private final AppUserRepository users;
     private final Clock clock;
 
 
@@ -101,11 +104,15 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
 
     @Override
-    @Transactional(readOnly = true)
-    public boolean executing(Collection<Long> subtaskIds) {
-        return subtaskIds.stream()
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockForStop(Long userId, Collection<Long> subtaskIds) {
+        users.findByIdForUpdate(userId);
+        List<UUID> approvalIds = subtaskIds.stream()
             .flatMap(subtaskId -> actions.findOfSubtask(subtaskId).stream())
-            .anyMatch(action -> action.status() == ActionStatus.EXECUTING);
+            .filter(action -> action.status() != null && Objects.equals(action.userId(), userId))
+            .map(ConnectorAction::publicId)
+            .toList();
+        return approvals.refusePendingOfTask(userId, approvalIds, true, clock.instant()) < 0;
     }
 
 

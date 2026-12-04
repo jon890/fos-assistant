@@ -234,6 +234,9 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      */
     StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole) {
         return locked(userId, now -> {
+            if (waits.lockForStop(userId, subtaskIds)) {
+                return StoppedSubtasks.APPROVED_RUNNING;
+            }
             Map<Long, DelegatedSubtask> before = subtasks.findByWorkIdOrderBySeqAsc(workId).stream()
                 .collect(Collectors.toMap(DelegatedSubtask::id, Function.identity()));
             List<Long> stopped = new ArrayList<>();
@@ -252,7 +255,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 subtasks.markWorkStopped(workId, now);
             }
             settleWorkLocked(workId, now);
-            return new StoppedSubtasks(stopped, runningExecutions);
+            return new StoppedSubtasks(stopped, runningExecutions, false);
         });
     }
 
