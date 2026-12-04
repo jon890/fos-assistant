@@ -72,13 +72,46 @@ class AgentToolPolicyTest {
 
 
     @Test
-    @DisplayName("주인은 관리자 등급을 새로 켤 수 없다")
+    @DisplayName("MEMBER 주인은 셸, 파일, 코드 실행, 그림 만들기, 동영상 만들기를 켜고 다시 끈다")
+    void memberOwnerTogglesSandboxTools() {
+        List<String> sandboxTools = List.of("terminal", "file", "code_execution", "image_gen", "video_gen");
+        for (String name : sandboxTools) {
+            assertThat(AgentToolPolicy.tierOf(name)).as(name).isEqualTo(AgentToolPolicy.Tier.OWNER);
+        }
+
+        assertThat(AgentToolPolicy.requestedForWrite(
+            OWNER, agent(AgentVisibility.PRIVATE), sandboxTools, List.of(), Set.of()))
+                .containsExactly("terminal", "file", "code_execution", "image_gen", "video_gen", AgentToolPolicy.CONTROL_PLANE_MCP);
+        assertThat(AgentToolPolicy.requestedForWrite(
+            OWNER, agent(AgentVisibility.PRIVATE), List.of("web"), sandboxTools, Set.of()))
+                .containsExactly("web", AgentToolPolicy.CONTROL_PLANE_MCP);
+    }
+
+
+    @Test
+    @DisplayName("주인이 아닌 MEMBER 는 주인 등급도 바꾸지 못한다")
+    void otherMemberCannotChangeOwnerTier() {
+        CurrentUser other = new CurrentUser(3L, "other@example.com", "다른 사람", 1L, UserRole.MEMBER);
+
+        assertThat(AgentToolPolicy.mayEdit(other, agent(AgentVisibility.PRIVATE), "terminal")).isFalse();
+        assertThat(AgentToolPolicy.mayEdit(OWNER, agent(AgentVisibility.PRIVATE), "terminal")).isTrue();
+        assertThat(AgentToolPolicy.mayEdit(ADMIN, agent(AgentVisibility.PRIVATE), "terminal")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("주인은 격리 장치가 없는 관리자 등급을 새로 켤 수 없다")
     void ownerCannotNewlyEnableAdminTier() {
-        assertThatThrownBy(() -> AgentToolPolicy.requestedForWrite(
-            OWNER, agent(AgentVisibility.PRIVATE), List.of("terminal"), List.of(), Set.of()))
-                .isInstanceOf(ApiException.class)
-                .extracting(ex -> ((ApiException)ex).code())
-                .isEqualTo(ErrorCode.FORBIDDEN);
+        for (String name : List.of(
+            "session_search", "homeassistant", "spotify", "discord", "browser", "computer_use", "tts", "cronjob")) {
+            assertThat(AgentToolPolicy.tierOf(name)).as(name).isEqualTo(AgentToolPolicy.Tier.ADMIN);
+            assertThatThrownBy(() -> AgentToolPolicy.requestedForWrite(
+                OWNER, agent(AgentVisibility.PRIVATE), List.of(name), List.of(), Set.of()))
+                    .as(name)
+                    .isInstanceOf(ApiException.class)
+                    .extracting(ex -> ((ApiException)ex).code())
+                    .isEqualTo(ErrorCode.FORBIDDEN);
+        }
     }
 
 
@@ -102,7 +135,7 @@ class AgentToolPolicyTest {
     @DisplayName("주인은 이미 켜진 관리자 등급도 끌 수 없다")
     void ownerCannotDisableAlreadyEnabledAdminTier() {
         assertThatThrownBy(() -> AgentToolPolicy.requestedForWrite(
-            OWNER, agent(AgentVisibility.PRIVATE), List.of(), List.of("terminal"), Set.of()))
+            OWNER, agent(AgentVisibility.PRIVATE), List.of(), List.of("browser"), Set.of()))
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException)ex).code())
                 .isEqualTo(ErrorCode.FORBIDDEN);
@@ -113,8 +146,8 @@ class AgentToolPolicyTest {
     @DisplayName("관리자는 관리자 등급을 켤 수 있다")
     void adminCanEnableAdminTier() {
         assertThat(AgentToolPolicy.requestedForWrite(
-            ADMIN, agent(AgentVisibility.PRIVATE), List.of("terminal"), List.of(), Set.of()))
-                .containsExactly("terminal", AgentToolPolicy.CONTROL_PLANE_MCP);
+            ADMIN, agent(AgentVisibility.PRIVATE), List.of("browser"), List.of(), Set.of()))
+                .containsExactly("browser", AgentToolPolicy.CONTROL_PLANE_MCP);
     }
 
 

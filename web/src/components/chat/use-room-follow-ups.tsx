@@ -22,11 +22,10 @@ function panelOrder(a: RoomFollowUp, b: RoomFollowUp): number {
 }
 
 /**
- * 기본 대화의 할 일과 제안을 읽어 답 아래 카드와 옆 패널 「할 일」 절을 만든다. 자리는 `docs/features/chat/single-chat-ui/design.md` 의
- * 「할 일과 알림의 새 자리(PR1)」 가 갖는다.
+ * 기본 대화의 할 일과 제안을 읽어 답 아래 카드와 옆 패널 「할 일」 절을 만든다. 자리는 `docs/features/chat/chat-flow-only/README.md` 가 갖는다.
  *
- * <p>답 아래에는 그 답이 낸 줄을 그린다. 그 답이 지금 보이지 않으면(다시 생성으로 숨은 버전, 답이 없는 turn) 「할 일」 절에 그린다. 챙기는
- * 할 일은 답 아래에도 상태가 보이고 「할 일」 절에도 늘 있다. 할 일
+ * <p>답 아래에는 그 답이 낸 줄을 그린다. 그 답이 지금 보이지 않는(다시 생성으로 숨은 버전, 아직 받지 않은 앞 기록, 답이 없는 turn) 제안은 대화
+ * 맨 아래에 그린다(chat-flow-only spec REQ4). 챙기는 할 일은 「할 일」 절에 늘 있고 그 답이 보이면 답 아래에도 상태가 보인다. 할 일
  * 제안은 turn 도중 저장되고 사건이 없으므로 `refreshKey`(답이 끝난 것이 올린다)와 할 일을 바꾼 사건(`ATTENTION_CHANGED_EVENT`)에
  * 다시 읽는다. 기본 대화가 아니면 읽지 않고 아무것도 그리지 않는다.
  */
@@ -67,14 +66,12 @@ export function useRoomFollowUps({
     room && loaded !== null && loaded.conversationId === conversationId
       ? loaded.rows
       : [];
+  // 챙기는 할 일은 「할 일」 절에 늘 있고, 그 답이 보이면 답 아래에도 상태가 보인다. 제안은 대화 흐름에만 그린다(chat-flow-only spec REQ4).
   const inPanel = rows
-    .filter(
-      (row) =>
-        row.followUp.status === "OPEN" ||
-        row.answerExecutionId === null ||
-        !shownAnswers.has(row.answerExecutionId),
-    )
+    .filter((row) => row.followUp.status === "OPEN")
     .sort(panelOrder);
+  const shownUnder = (row: RoomFollowUp) =>
+    row.answerExecutionId !== null && shownAnswers.has(row.answerExecutionId);
 
   /** 그 답 아래에 그릴 할 일 카드다. */
   const forAnswer = (executionId: number | null | undefined): ReactNode[] =>
@@ -88,6 +85,14 @@ export function useRoomFollowUps({
       .map((row) => (
         <FollowUpCard key={row.followUp.id} followUp={row.followUp} />
       ));
+
+  /** 낸 답이 화면에 없는 제안이다. 대화 맨 아래에 그린다. 챙기는 할 일은 앞 기록에 쌓인 것이라 「할 일」 절에만 둔다 */
+  const loose = rows
+    .filter((row) => row.followUp.status === "PROPOSED" && !shownUnder(row))
+    .sort(panelOrder)
+    .map((row) => (
+      <FollowUpCard key={row.followUp.id} followUp={row.followUp} />
+    ));
 
   const section = room ? (
     <section
@@ -120,6 +125,7 @@ export function useRoomFollowUps({
 
   return {
     forAnswer,
+    loose,
     section,
     /** 옆 패널 「할 일」 절에 보일 줄의 수다. 입력창 위 수에는 세지 않는다(spec DECISION45) */
     panelCount: inPanel.length,

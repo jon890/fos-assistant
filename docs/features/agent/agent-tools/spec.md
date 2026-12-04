@@ -14,7 +14,7 @@
 - 사용자가 만든 에이전트와 역할 profile 은 셸이 꺼진 틀로 만든다(`hermes/profile-template/config.yaml.template`, `AgentLifecycleService`).
 - 실행 공간 정책은 profile 이름마다 한 줄씩 등록하는 목록이다. 관리자 화면의 도구 저장은 목록에 없는 profile 에서 셸을 local 로 켠다(`hermes/plugins/dashboard-profile-api/toolconfig.py`). 그 셸은 다른 profile 의 `.env`, 플러그인 값 파일, 전체 첨부에 닿는다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
 - 그룹 공개 에이전트에는 셸 계열을 켜지 못한다. 실행 공간이 주인 기준이라 그룹 사용자가 주인의 `/workspace` 를 함께 쓰기 때문이다.
-- 셸 계열이 켜진 에이전트는 주인을 바꾸지 못한다(`AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF`).
+- 이 스펙을 쓸 때 셸 계열이 켜진 에이전트는 주인을 바꾸지 못했다(`AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF`). 지금은 주인을 바꾸면 새 주인의 실행 공간으로 다시 저장한다([ADR-20261203 / open-tool-tiers](../../../adr/ADR-20261203-open-tool-tiers.md)).
 - 사람이 없는 실행(먼저 살펴보기, 매일 깨우기, 사건 실행)은 셸, 파일, 코드 실행 호출을 막는다([ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md)). 매일 깨우기는 격리 스위치(`isolated-execution-enabled`)로도 막혀 있다([ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md)).
 
 ## 범위

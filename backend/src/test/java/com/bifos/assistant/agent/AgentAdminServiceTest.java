@@ -12,8 +12,8 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,6 +25,7 @@ import com.bifos.assistant.admin.agent.application.dto.AgentCreateCommand;
 import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
+import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -57,6 +58,7 @@ class AgentAdminServiceTest {
 
     private final AgentRuntime acp = mock(AgentRuntime.class);
     private final EvaluationUserService evaluationUsers = mock(EvaluationUserService.class);
+    private final AgentDefaultToolsets defaultToolsets = mock(AgentDefaultToolsets.class);
 
     private AgentAdminService service;
 
@@ -88,6 +90,7 @@ class AgentAdminServiceTest {
         verify(agents).save(created);
         verify(endpointProbe).requireReachable(API_BASE_URL, "group-profile");
         verify(lifecycle).requireGroupSafe(API_BASE_URL, "group-profile");
+        verify(defaultToolsets).applyConfiguredAfterCommit(created);
     }
 
 
@@ -138,23 +141,18 @@ class AgentAdminServiceTest {
 
 
     @Test
-    @DisplayName("셸이나 파일 도구가 켜진 에이전트의 주인을 바꾸면 거절하고 주인을 그대로 둔다")
-    void rejectsOwnerChangeWhenShellToolsetEnabled() {
+    @DisplayName("주인을 바꾸면 같은 잠금 안에서 새 주인으로 실행 공간을 다시 저장한다")
+    void rewritesSandboxWhenOwnerChanges() {
         Agent agent = privateAgent(1L);
         AppUser next = mock(AppUser.class);
         when(next.id()).thenReturn(2L);
         when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        doThrow(new ApiException(ErrorCode.AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF, "shell is on"))
-            .when(lifecycle)
-            .requireOwnerChangeSafe(API_BASE_URL, "dad-profile");
 
-        assertThatThrownBy(() -> service.update("dad", privateUpdate("next@example.com")))
-            .isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException)ex).code())
-            .isEqualTo(ErrorCode.AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF);
+        service.update("dad", privateUpdate("next@example.com"));
 
-        assertThat(agent.ownerUserId()).isEqualTo(1L);
-        verify(agents, never()).save(any(Agent.class));
+        assertThat(agent.ownerUserId()).isEqualTo(2L);
+        verify(lifecycle).rewriteSandboxForOwner(argThat(changed -> changed.ownerUserId().equals(2L)), eq("u1"));
+        verify(agents).save(agent);
     }
 
 
@@ -190,18 +188,16 @@ class AgentAdminServiceTest {
 
 
     @Test
-    @DisplayName("주인이 그대로인 접근 변경은 셸 도구가 켜져 있어도 저장한다")
+    @DisplayName("주인이 그대로인 접근 변경은 실행 공간을 다시 저장하지 않는다")
     void keepsAccessChangeWithSameOwner() {
         Agent agent = privateAgent(1L);
-        doThrow(new ApiException(ErrorCode.AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF, "shell is on"))
-            .when(lifecycle)
-            .requireOwnerChangeSafe(anyString(), anyString());
 
         Agent saved = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null, null));
 
         assertThat(saved.enabled()).isFalse();
         assertThat(saved.ownerUserId()).isEqualTo(1L);
         verify(agents).save(agent);
+        verify(lifecycle, never()).rewriteSandboxForOwner(any(Agent.class), any());
     }
 
 
@@ -303,7 +299,8 @@ class AgentAdminServiceTest {
     private AgentAdminService serviceWith(List<AgentRuntime> runtimes) {
         return new AgentAdminService(
             agents, users, lifecycle, endpointProbe, connectorBindings,
-            new AgentRuntimeSetting(new AgentRuntimes(runtimes)), evaluationUsers, TestAgentProfileChanges.passthrough());
+            new AgentRuntimeSetting(new AgentRuntimes(runtimes)), evaluationUsers, defaultToolsets,
+            TestAgentProfileChanges.passthrough());
     }
 
 

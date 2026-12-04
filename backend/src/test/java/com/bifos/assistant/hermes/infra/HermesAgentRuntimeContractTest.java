@@ -52,7 +52,8 @@ class HermesAgentRuntimeContractTest extends AgentRuntimeContractTest {
         HermesProperties properties = new HermesProperties(null, null, null, null, null, null, null, null);
         runtime = new HermesAgentRuntime(
             new HttpHermesRunsClient(keys, properties, Duration.ofSeconds(1)),
-            new HermesRunEventStream(keys, properties, JsonMapper.builder().build()));
+            new HermesRunEventStream(keys, properties, JsonMapper.builder().build()),
+            new InMemoryHermesProfileRunGate());
     }
 
 

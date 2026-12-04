@@ -14,11 +14,18 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
+import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionCallback;
+import java.util.Optional;
+import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.application.dto.PendingToolsetOutcome;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
@@ -35,12 +42,18 @@ class AgentDefaultToolsetsTest {
     private final HermesToolsetClient toolsets = mock(HermesToolsetClient.class);
     private final ProfileSkillFiles skillFiles = mock(ProfileSkillFiles.class);
     private final AgentConnectorBindings connectorBindings = mock(AgentConnectorBindings.class);
-    private final AgentDefaultToolsets service = new AgentDefaultToolsets(toolsets, skillFiles, connectorBindings);
+    private final AgentRepository agents = mock(AgentRepository.class);
+    private final TransactionTemplate transactions = mock(TransactionTemplate.class);
+    private final AgentDefaultToolsets service = new AgentDefaultToolsets(
+        toolsets, skillFiles, connectorBindings, mock(BackgroundTasks.class), new PeopleProperties(null, null, null), agents,
+        transactions);
     private final Agent agent = agent(AgentVisibility.PRIVATE);
 
 
     @BeforeEach
     void setUp() {
+        when(transactions.execute(any())).thenAnswer(call -> call.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
+        when(agents.findByIdForUpdate(any())).thenReturn(Optional.of(agent));
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(List.of("delegation"));
         when(connectorBindings.connectorServers(any())).thenReturn(Set.of());
         when(skillFiles.uploadedRequestingSecrets(anyString())).thenReturn(List.of());
@@ -149,6 +162,7 @@ class AgentDefaultToolsetsTest {
     void dropsPrivateOnlyToolsetsForGroupAgent() {
         Agent group = agent(AgentVisibility.GROUP);
         when(toolsets.readEnabled(group.apiBaseUrl(), group.hermesProfile())).thenReturn(List.of("delegation"));
+        when(agents.findByIdForUpdate(any())).thenReturn(Optional.of(group));
 
         service.apply(group, DEFAULTS);
 
@@ -169,6 +183,25 @@ class AgentDefaultToolsetsTest {
 
 
     @Test
+    @DisplayName("기다리는 셸 계열은 비밀값 요청 스킬이 있으면 켜지 않고, 그림과 동영상 만들기는 스킬과 상관없이 켠다")
+    void pendingShellWaitsOnSecretSkillsButImageToolsDoNot() {
+        when(skillFiles.uploadedRequestingSecrets(agent.hermesProfile())).thenReturn(List.of("leaky"));
+
+        assertThat(service.enablePending(agent, List.of("terminal", "image_gen")))
+            .isEqualTo(PendingToolsetOutcome.SKILL_REQUESTS_SECRETS);
+        verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
+
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(List.of("delegation"))
+            .thenReturn(List.of("delegation", "image_gen", "video_gen"));
+        assertThat(service.enablePending(agent, List.of("image_gen", "video_gen")))
+            .isEqualTo(PendingToolsetOutcome.ENABLED);
+        verify(toolsets).writeApiServerInSandbox(
+            agent.hermesProfile(), List.of("delegation", "image_gen", "video_gen", "fos-assistant"), "u1");
+    }
+
+
+    @Test
     @DisplayName("붙은 커넥터 서버 이름을 목록 끝에 함께 보낸다")
     void keepsConnectorServersInWrittenList() {
         when(connectorBindings.connectorServers(any())).thenReturn(Set.of("gmail"));
@@ -177,6 +210,31 @@ class AgentDefaultToolsetsTest {
 
         verify(toolsets)
             .writeApiServer(agent.hermesProfile(), List.of("delegation", "web", "fos-assistant", "gmail"), "u1");
+    }
+
+
+    @Test
+    @DisplayName("만든 뒤 그룹 공개로 바뀐 에이전트에는 잠그고 다시 읽은 공개 범위대로 실행 공간 도구를 켜지 않는다")
+    void appliesToLatestLockedEntity() {
+        Agent group = agent(AgentVisibility.GROUP);
+        when(agents.findByIdForUpdate(any())).thenReturn(Optional.of(group));
+
+        service.apply(agent, DEFAULTS);
+
+        verify(toolsets).writeApiServer(group.hermesProfile(), List.of("delegation", "web", "fos-assistant"), group.sandboxOwner());
+        verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("잠그고 다시 읽은 에이전트가 없거나 지워졌으면 아무것도 쓰지 않는다")
+    void skipsDeletedAgent() {
+        when(agents.findByIdForUpdate(any())).thenReturn(Optional.empty());
+
+        assertThat(service.apply(agent, DEFAULTS)).isEmpty();
+
+        verify(toolsets, never()).writeApiServer(anyString(), anyList(), any());
+        verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
     }
 
 
