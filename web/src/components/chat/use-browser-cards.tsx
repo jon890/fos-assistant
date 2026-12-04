@@ -129,7 +129,9 @@ export function useBrowserCards({
     );
 
   const browserUses = (executionId: number) =>
-    usesOf(executionId).filter((use) => isBrowserTool(use.name, catalog));
+    usesOf(executionId).filter((use) =>
+      isBrowserTool(use.name, catalog, use.site),
+    );
 
   /** 그 답 안에 그릴 브라우저 카드다. 브라우저 도구를 쓰지 않은 답이면 null 이다. */
   const cardFor = (executionId: number | null | undefined): ReactNode => {
