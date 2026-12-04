@@ -34,7 +34,8 @@ export const STILL_FACE: FaceLook = { mood: "idle", motion: "still" };
 /**
  * 도는 답에서 비서가 지금 하는 일이다. 답이 돌지 않으면 null 이다.
  *
- * <p>답이 도는 것은 보내는 중이고 작업 과정이 아직 끝나지 않은 때다. 알약이 도는 동안과 같은 기준이라, 끝남 사건 뒤 이력을 다시 읽는 동안은 돌지 않는다.
+ * <p>답이 도는 것은 보내는 중이고 작업 과정이 있으며 아직 끝나지 않은 때다. 보내기와 지켜보기는 시작할 때 빈 작업 과정을 만든다.
+ * 알약이 도는 동안과 같은 기준이라, 끝남 사건 뒤 이력을 다시 읽거나 스트림이 늦게 닫히는 동안은 돌지 않는다.
  *
  * <p>되묻기, 브라우저나 화면 조작, 그 밖의 도구, 도구 없음 순서로 앞의 것을 고른다(스펙 DECISION14).
  * 맡긴 실행의 도우미 줄과 그 도구 줄(`delegated`, `parent`)은 맡은 에이전트의 일이라 보지 않는다(설계 DECISION8).
@@ -46,7 +47,7 @@ export function liveMood({
   sending: boolean;
   activity: { items: readonly LiveItem[]; endedAt: number | null } | null;
 }): JellyMood | null {
-  if (!sending || (activity !== null && activity.endedAt !== null)) return null;
+  if (!sending || activity === null || activity.endedAt !== null) return null;
   const running = (activity?.items ?? []).filter(
     (item) =>
       item.state === "running" &&

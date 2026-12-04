@@ -29,12 +29,13 @@ function running(...items: ActivityItem[]): { sending: boolean; activity: Activi
 test("답이 돌지 않으면 상태가 없다", () => {
   assert.equal(liveMood({ sending: false, activity: null }), null);
   assert.equal(liveMood({ sending: false, activity: running(item("web_search")).activity }), null);
-  // 끝남 사건 뒤 이력을 다시 읽는 동안은 보내는 중이어도 답이 돌지 않는다.
+  // 끝남 사건 뒤 이력을 다시 읽거나 작업 과정을 비운 뒤 스트림이 늦게 닫히는 동안은 보내는 중이어도 답이 돌지 않는다.
+  assert.equal(liveMood({ sending: true, activity: null }), null);
   assert.equal(liveMood({ sending: true, activity: { items: [], startedAt: 0, endedAt: 5 } }), null);
 });
 
 test("첫 사건 전과 도는 도구가 없을 때는 생각 중이다", () => {
-  assert.equal(liveMood({ sending: true, activity: null }), "thinking");
+  assert.equal(liveMood({ sending: true, activity: { items: [], startedAt: 0, endedAt: null } }), "thinking");
   assert.equal(liveMood(running(item("비서 안내", "running", { kind: "interim" }))), "thinking");
   assert.equal(liveMood(running(item("browser_page_read", "done"), item("web_search", "failed"))), "thinking");
 });

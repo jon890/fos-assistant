@@ -30,6 +30,13 @@ export function useInScrollView(
         onChangeRef.current(true);
         return;
       }
+      // 관찰 결과는 다음 프레임에 오므로 붙는 순간 한 번 직접 재서, 그 사이 보이지 않는 것으로 잘못 알리지 않는다.
+      const root = scrollRef.current;
+      if (root) {
+        const box = node.getBoundingClientRect();
+        const area = root.getBoundingClientRect();
+        onChangeRef.current(box.bottom >= area.top && box.top <= area.bottom);
+      }
       observer.current = new IntersectionObserver(
         (entries) => {
           const last = entries.at(-1);
