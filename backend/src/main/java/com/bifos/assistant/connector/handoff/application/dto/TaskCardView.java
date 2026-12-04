@@ -23,7 +23,7 @@ import java.util.UUID;
  * @param resultDelivery 일 카드의 결과 답 묶음. 다시 전달 단추가 쓴다. 아직 없거나 맡긴 일 카드면 null
  * @param subtasks 일 카드의 하위 작업 줄. 맡긴 일 카드는 비어 있다
  * @param delegationIds 이 카드가 보는 맡긴 실행 번호. 바로 맡긴 실행과, 넘기기를 닫고 이어 간 turn 이 다시 맡긴 실행이다. 화면이 그 실행의 도구
- *     사건({@code delegation_activity})으로 맡은 에이전트 캐릭터의 모습을 고른다(docs/features/chat/agent-avatar/design.md 의 DECISION11). 일 카드는 비어 있다
+ * 사건({@code delegation_activity})으로 맡은 에이전트 캐릭터의 모습을 고른다(docs/features/chat/agent-avatar/design.md 의 DECISION11). 일 카드는 비어 있다
  */
 public record TaskCardView(
     Long taskId,
