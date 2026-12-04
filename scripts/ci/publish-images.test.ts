@@ -38,8 +38,10 @@ test("digest 빌드와 CI 기다림을 겹치되 증명과 태그는 CI 가 통�
   assert.ok(publish.indexOf("id: bundle") < waiting, "digest 빌드가 기다림보다 앞이다");
   assert.ok(publish.indexOf("attest-build-provenance") > waiting, "증명은 CI 통과 뒤다");
   assert.ok(publish.indexOf("imagetools create") > waiting, "태그는 CI 통과 뒤다");
-  const waitStep = publish.slice(publish.lastIndexOf("      - ", waiting), waiting);
-  assert.doesNotMatch(waitStep, /^ {8}if:/m);
+  // 기다림과 그 뒤 단계(증명, 태그)는 조건 없이 기본 success() 로 돈다. `!cancelled()` 같은 조건이 붙으면
+  // CI 가 실패해도 태그가 달린다.
+  const fromWait = publish.slice(publish.lastIndexOf("      - ", waiting));
+  assert.doesNotMatch(fromWait, /^ {8}if:/m, "기다림 뒤 단계에 if 조건이 없다");
   for (const scope of ["packages: write", "id-token: write", "attestations: write"]) {
     assert.ok(publish.includes(scope), scope);
     assert.equal(text.split(scope).length - 1, 1, `${scope} 는 게시 job 한 곳에만 둔다`);
