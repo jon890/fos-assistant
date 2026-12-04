@@ -167,7 +167,9 @@ test("기본 대화의 위쪽에는 상태 줄 자리와 「할 일」 단추 �
   await expect(todoEntry(page)).toHaveCount(1);
   if (testInfo.project.name === "mobile") {
     const header = page.getByRole("banner").first();
+    // 검사용 기본 비서는 이름을 지어 두어 위 막대에 앱 이름 대신 그 이름과 얼굴이 보인다(agent-avatar spec DECISION6, DECISION24).
     await expect(header.getByTestId("top-bar-title")).not.toHaveText("검사용 비서");
+    await expect(header.getByTestId("assistant-face")).toBeVisible();
     await expect(header.getByTestId("todo-entry")).toBeVisible();
     // 머리 줄의 에이전트 이름표가 없다.
     await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
@@ -217,6 +219,8 @@ test.describe("지난 대화 보관함", () => {
     await expect(page.getByRole("button", { name: "지금 살펴보기" })).toHaveCount(0);
     await expect(places(page).getByRole("link", { name: "설정" })).toHaveAttribute("aria-current", "page");
     if (testInfo.project.name === "mobile") {
+      // 보관함 대화의 위 막대에는 비서 얼굴이 없다(warm-companion spec DECISION23).
+      await expect(page.getByRole("banner").getByTestId("assistant-face")).toHaveCount(0);
       await page.getByRole("link", { name: "지난 대화로" }).click();
       await expect(page).toHaveURL(/\/settings\/history$/);
       await page.goBack();
