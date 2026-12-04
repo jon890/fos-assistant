@@ -1,0 +1,334 @@
+paths:
+  /api/v1/browser:
+    get:
+      tags:
+      - browser
+      operationId: get_7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/browser
+    post:
+      tags:
+      - browser
+      operationId: create_7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/browser
+    delete:
+      tags:
+      - browser
+      operationId: delete_1
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/browser
+  /api/v1/browser/agent-control:
+    put:
+      tags:
+      - browser
+      operationId: agentControl
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentControlRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/browser/agent-control
+  /api/v1/browser/give-back:
+    post:
+      tags:
+      - browser
+      operationId: giveBack
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/browser/give-back
+  /api/v1/browser/saved-logins:
+    get:
+      tags:
+      - browser
+      operationId: list_20
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedLoginList'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/browser/saved-logins
+  /api/v1/browser/saved-logins/{site}:
+    delete:
+      tags:
+      - browser
+      operationId: delete_4
+      parameters:
+      - name: site
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedLoginList'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/browser/saved-logins/{site}
+    patch:
+      tags:
+      - browser
+      operationId: change
+      parameters:
+      - name: site
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedLoginList'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/browser/saved-logins/{site}
+  /api/v1/browser/screen:
+    get:
+      tags:
+      - browser
+      operationId: screen
+      parameters:
+      - name: url
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                $ref: common.yaml#/components/schemas/SseEmitter
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/browser/screen
+  /api/v1/browser/screen/input:
+    post:
+      tags:
+      - browser
+      operationId: input
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/browser/screen/input
+  /api/v1/browser/start:
+    post:
+      tags:
+      - browser
+      operationId: start_2
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/browser/start
+  /api/v1/browser/stop:
+    post:
+      tags:
+      - browser
+      operationId: stop_3
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/browser/stop
+  /api/v1/browser/takeover:
+    post:
+      tags:
+      - browser
+      operationId: takeOver
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TakeoverRequest'
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/browser/takeover
+components:
+  schemas:
+    AgentControlRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+    AgentControlView:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        adminAllowed:
+          type: boolean
+    BrowserView:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        exists:
+          type: boolean
+        status:
+          type: string
+        lastError:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        lastActiveAt:
+          type: string
+          format: date-time
+        idleTimeoutSeconds:
+          type: integer
+          format: int64
+        agentControl:
+          $ref: '#/components/schemas/AgentControlView'
+    TakeoverRequest:
+      type: object
+      properties:
+        conversationId:
+          type: string
+    Deleted:
+      type: object
+      properties:
+        site:
+          type: string
+        siteName:
+          type: string
+        enabled:
+          type: boolean
+        history:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/History
+    SavedLoginList:
+      type: object
+      properties:
+        available:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/Item
+        deleted:
+          type: array
+          items:
+            $ref: '#/components/schemas/Deleted'

@@ -1,0 +1,907 @@
+paths:
+  /internal/browser-gateway/{token}/json:
+    get:
+      tags:
+      - internal
+      operationId: list_10
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: GET /internal/browser-gateway/{token}/json
+  /internal/browser-gateway/{token}/json/activate/{id}:
+    get:
+      tags:
+      - internal
+      operationId: activate
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: GET /internal/browser-gateway/{token}/json/activate/{id}
+  /internal/browser-gateway/{token}/json/close/{id}:
+    get:
+      tags:
+      - internal
+      operationId: close_1
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: GET /internal/browser-gateway/{token}/json/close/{id}
+  /internal/browser-gateway/{token}/json/list:
+    get:
+      tags:
+      - internal
+      operationId: list_9
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: GET /internal/browser-gateway/{token}/json/list
+  /internal/browser-gateway/{token}/json/new:
+    put:
+      tags:
+      - internal
+      operationId: create
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: PUT /internal/browser-gateway/{token}/json/new
+  /internal/browser-gateway/{token}/json/version:
+    get:
+      tags:
+      - internal
+      operationId: version
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: GET /internal/browser-gateway/{token}/json/version
+  /internal/connector-executions/claim:
+    post:
+      tags:
+      - internal
+      operationId: claim
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: POST /internal/connector-executions/claim
+  /internal/connector-executions/support:
+    post:
+      tags:
+      - internal
+      operationId: support
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: POST /internal/connector-executions/support
+  /internal/connector-relay/{token}:
+    get:
+      tags:
+      - internal
+      operationId: relay
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: GET /internal/connector-relay/{token}
+    post:
+      tags:
+      - internal
+      operationId: relay_1
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: POST /internal/connector-relay/{token}
+    delete:
+      tags:
+      - internal
+      operationId: relay_2
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: DELETE /internal/connector-relay/{token}
+  /internal/connector-token/{mark}:
+    get:
+      tags:
+      - internal
+      operationId: token
+      parameters:
+      - name: mark
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: GET /internal/connector-token/{mark}
+  /internal/connector-values:
+    post:
+      tags:
+      - internal
+      operationId: values
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/ValuesRequest
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: POST /internal/connector-values
+  /internal/content-draft-jobs/authorize:
+    post:
+      tags:
+      - internal
+      operationId: authorize
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizeResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: POST /internal/content-draft-jobs/authorize
+  /internal/hermes/attachment-inspect:
+    post:
+      tags:
+      - internal
+      operationId: inspect
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/attachment-inspect
+  /internal/hermes/attachment-inspect/validate:
+    post:
+      tags:
+      - internal
+      operationId: validate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+        required: true
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/attachment-inspect/validate
+  /internal/hermes/connector-handoff:
+    post:
+      tags:
+      - internal
+      operationId: record_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/connector-handoff
+  /internal/hermes/connector-policy:
+    post:
+      tags:
+      - internal
+      operationId: decide_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorPolicyResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/connector-policy
+  /internal/hermes/found-links:
+    post:
+      tags:
+      - internal
+      operationId: record
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/found-links
+  /internal/hermes/generated-image:
+    post:
+      tags:
+      - internal
+      operationId: upload
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                meta:
+                  type: string
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeneratedImageSaved'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/generated-image
+  /internal/hermes/image-source:
+    post:
+      tags:
+      - internal
+      operationId: read_6
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/image-source
+  /internal/hermes/run-trace:
+    post:
+      tags:
+      - internal
+      operationId: receive
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunTraceResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/run-trace
+  /internal/hermes/session-bindings/subagent:
+    post:
+      tags:
+      - internal
+      operationId: register_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubagentRegistrationResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/session-bindings/subagent
+  /internal/hermes/session-bindings/subagent/stop:
+    post:
+      tags:
+      - internal
+      operationId: stop
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubagentStopResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/session-bindings/subagent/stop
+  /internal/hermes/tool-guard:
+    post:
+      tags:
+      - internal
+      operationId: decide
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolGuardResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/tool-guard
+  /internal/ops/connector-restart:
+    get:
+      tags:
+      - internal
+      operationId: restart
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestartResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: GET /internal/ops/connector-restart
+  /internal/ops/deploy-intake/pause:
+    post:
+      tags:
+      - internal
+      operationId: pause
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PauseRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/StatusResponse
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: POST /internal/ops/deploy-intake/pause
+  /internal/ops/deploy-intake/{pauseId}:
+    get:
+      tags:
+      - internal
+      operationId: status
+      parameters:
+      - name: pauseId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/StatusResponse
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: GET /internal/ops/deploy-intake/{pauseId}
+  /internal/ops/deploy-intake/{pauseId}/release:
+    post:
+      tags:
+      - internal
+      operationId: release
+      parameters:
+      - name: pauseId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/StatusResponse
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: POST /internal/ops/deploy-intake/{pauseId}/release
+  /internal/browser-gateway/{token}/devtools/{kind}/{id}:
+    get:
+      tags:
+      - internal
+      summary: GET /internal/browser-gateway/{token}/devtools/{kind}/{id}
+      operationId: browserGatewayDevtools
+      security: []
+      x-websocket: true
+      x-websocket-close-codes:
+        '4423': 사람이 브라우저를 쓰는 중이라 연결을 연 뒤 바로 닫는다
+      description: 브라우저 중계의 WebSocket 연결이다. 접근 표식이 인증이다.
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - page
+          - browser
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9-]{1,128}$
+      responses:
+        '101':
+          description: 연결 전환. 사람이 브라우저를 쓰는 중이면 연 뒤 종료 코드 4423 으로 닫는다
+        '400':
+          description: 연결 전환 머리 형식이 틀렸다. 본문은 비어 있다
+        '403':
+          description: 화면에서 온 요청(Origin 이 있음)이다. 본문은 비어 있다
+        '404':
+          description: 주소나 접근 표식이 맞지 않는다. 본문은 비어 있다
+        '409':
+          description: 로그인 칸에 넣는 동안의 짧은 거절이다. 본문은 비어 있다
+        '502':
+          description: 브라우저 쪽 실패다. 본문은 비어 있다
+        '503':
+          description: 브라우저 중계를 쓸 수 없거나 자리가 없다. 본문은 비어 있다
+components:
+  schemas:
+    PauseRequest:
+      type: object
+      properties:
+        force:
+          type: boolean
+    ToolGuardResponse:
+      type: object
+      properties:
+        decision:
+          type: string
+        message:
+          type: string
+    SubagentRegistrationResponse:
+      type: object
+      properties:
+        result:
+          type: string
+    SubagentStopResponse:
+      type: object
+      properties:
+        result:
+          type: string
+    RunTraceResponse:
+      type: object
+      properties:
+        accepted:
+          type: integer
+          format: int32
+    GeneratedImageSaved:
+      type: object
+      properties:
+        title:
+          type: string
+    ConnectorPolicyResponse:
+      type: object
+      properties:
+        decision:
+          type: string
+        message:
+          type: string
+        action_id:
+          type: string
+        payment_context:
+          $ref: '#/components/schemas/PaymentContextBody'
+        credential:
+          type: string
+    PaymentContextBody:
+      type: object
+      properties:
+        v:
+          type: integer
+          format: int32
+        handed_off_at_ms:
+          type: integer
+          format: int64
+        final_amount_krw:
+          type: integer
+          format: int64
+        expected_total_krw:
+          type: integer
+          format: int64
+        url:
+          type: string
+    AuthorizeResponse:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+    SupportResponse:
+      type: object
+      properties:
+        v:
+          type: integer
+          format: int32
+        protocol:
+          type: string
+        bindingId:
+          type: string
+        connectionId:
+          type: string
+        connectionUpdatedAt:
+          type: string
+        manifestSha256:
+          type: string
+        nonce:
+          type: string
+    ClaimResponse:
+      type: object
+      properties:
+        v:
+          type: integer
+          format: int32
+        allowed:
+          type: boolean
+        ticketId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+    RestartResponse:
+      type: object
+      properties:
+        restartWaiting:
+          type: integer
+          format: int64
+        oldestWaitingSince:
+          type: string
+          format: date-time
+        runningExecutions:
+          type: integer
+          format: int32
+    TokenView:
+      type: object
+      properties:
+        access_token:
+          type: string
+        expires_at:
+          type: integer
+          format: int64

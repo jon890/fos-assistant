@@ -1,0 +1,813 @@
+paths:
+  /api/v1/connections/oauth/complete:
+    post:
+      tags:
+      - connectors
+      operationId: complete
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/connections/oauth/complete
+  /api/v1/connections/{connectorId}/specialist:
+    post:
+      tags:
+      - connectors
+      operationId: create_5
+      parameters:
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpecialistAgentRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecialistAgentResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/connections/{connectorId}/specialist
+  /api/v1/connections/{id}:
+    get:
+      tags:
+      - connectors
+      operationId: read_8
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/connections/{id}
+    post:
+      tags:
+      - connectors
+      operationId: register_2
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/ValuesRequest
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/connections/{id}
+    delete:
+      tags:
+      - connectors
+      operationId: disconnect
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/connections/{id}
+  /api/v1/connections/{id}/check:
+    post:
+      tags:
+      - connectors
+      operationId: check
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/connections/{id}/check
+  /api/v1/connections/{id}/oauth/start:
+    post:
+      tags:
+      - connectors
+      operationId: start
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/connections/{id}/oauth/start
+  /api/v1/connections/{id}/options/{fieldKey}:
+    post:
+      tags:
+      - connectors
+      operationId: options
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: fieldKey
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/ValuesRequest
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OptionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/connections/{id}/options/{fieldKey}
+  /api/v1/connector-actions/{actionId}/acknowledge:
+    post:
+      tags:
+      - connectors
+      operationId: acknowledge
+      parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ActionView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/connector-actions/{actionId}/acknowledge
+  /api/v1/connector-actions/{actionId}/approve:
+    post:
+      tags:
+      - connectors
+      operationId: approve
+      parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ActionView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/connector-actions/{actionId}/approve
+  /api/v1/connector-actions/{actionId}/reject:
+    post:
+      tags:
+      - connectors
+      operationId: reject_2
+      parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ActionView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/connector-actions/{actionId}/reject
+  /api/v1/connector-grants:
+    get:
+      tags:
+      - connectors
+      operationId: grants
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GrantView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/connector-grants
+  /api/v1/connector-grants/{grantId}:
+    delete:
+      tags:
+      - connectors
+      operationId: revokeGrant
+      parameters:
+      - name: grantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/connector-grants/{grantId}
+  /api/v1/connectors:
+    get:
+      tags:
+      - connectors
+      operationId: catalog
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConnectorView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/connectors
+  /api/v1/connectors/icons:
+    get:
+      tags:
+      - connectors
+      operationId: icons
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConnectorIconView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/connectors/icons
+  /api/v1/product-offers/{offerId}/cancel:
+    post:
+      tags:
+      - connectors
+      operationId: cancel
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/OfferView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/product-offers/{offerId}/cancel
+  /api/v1/product-offers/{offerId}/choose:
+    post:
+      tags:
+      - connectors
+      operationId: choose
+      parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferChoice'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/OfferView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/product-offers/{offerId}/choose
+components:
+  schemas:
+    OfferChoice:
+      type: object
+      properties:
+        seller:
+          type: integer
+          format: int32
+        options:
+          type: object
+          additionalProperties:
+            type: string
+        quantity:
+          type: integer
+          format: int32
+    ApproveRequest:
+      type: object
+      properties:
+        grant:
+          type: string
+          enum:
+          - HOUR
+          - TODAY
+          - DAYS_30
+        conversationGrant:
+          type: boolean
+    AuthView:
+      type: object
+      properties:
+        method:
+          type: string
+        provider:
+          type: string
+        reconnectRequired:
+          type: boolean
+    AutoSpecialistView:
+      type: object
+      properties:
+        status:
+          type: string
+        agentCode:
+          type: string
+        agentName:
+          type: string
+        reason:
+          type: string
+    BoundAgentView:
+      type: object
+      properties:
+        agentCode:
+          type: string
+        agentName:
+          type: string
+        status:
+          type: string
+        restartRequired:
+          type: boolean
+        applyFailed:
+          type: boolean
+        skippedSkills:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/SkippedSkillResponse
+    ConnectionView:
+      type: object
+      properties:
+        connectorId:
+          type: string
+        status:
+          type: string
+        secretPrefixes:
+          type: object
+          additionalProperties:
+            type: string
+        values:
+          type: object
+          additionalProperties:
+            type: string
+        checkedAt:
+          type: string
+          format: date-time
+        bindings:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoundAgentView'
+        undeclaredTools:
+          type: integer
+          format: int32
+        listedTools:
+          type: integer
+          format: int32
+        readOnlyTools:
+          type: integer
+          format: int32
+        auth:
+          $ref: '#/components/schemas/AuthView'
+        oauthRevoke:
+          $ref: '#/components/schemas/OAuthRevokeView'
+        autoSpecialist:
+          $ref: '#/components/schemas/AutoSpecialistView'
+        scheduledTasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduledTaskState'
+    OAuthRevokeView:
+      type: object
+      properties:
+        status:
+          type: string
+        settingsUrl:
+          type: string
+        installSettingsUrl:
+          type: string
+    ScheduledTaskState:
+      type: object
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+        state:
+          type: string
+    OptionView:
+      type: object
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+    StartRequest:
+      type: object
+      properties:
+        redirectUri:
+          type: string
+        values:
+          type: object
+          additionalProperties:
+            type: string
+    StartView:
+      type: object
+      properties:
+        authorizeUrl:
+          type: string
+    SpecialistAgentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        icon:
+          type: string
+        color:
+          type: string
+          enum:
+          - VIOLET
+          - BLUE
+          - TEAL
+          - GREEN
+          - AMBER
+          - ORANGE
+          - ROSE
+          - SLATE
+        detach:
+          type: boolean
+    DetachedAgentResponse:
+      type: object
+      properties:
+        agentCode:
+          type: string
+        agentName:
+          type: string
+    SpecialistAgentResponse:
+      type: object
+      properties:
+        agentCode:
+          type: string
+        agentName:
+          type: string
+        connection:
+          $ref: common.yaml#/components/schemas/AgentConnectionResponse
+        detachedFrom:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetachedAgentResponse'
+    CompleteRequest:
+      type: object
+      properties:
+        state:
+          type: string
+        code:
+          type: string
+        error:
+          type: string
+        setupAction:
+          type: string
+    CompletionView:
+      type: object
+      properties:
+        outcome:
+          type: string
+        connectorId:
+          type: string
+        authorizeUrl:
+          type: string
+        reason:
+          type: string
+    ConnectorChange:
+      type: object
+      properties:
+        version:
+          type: string
+        date:
+          type: string
+        items:
+          type: array
+          items:
+            type: string
+    ConnectorFieldView:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        secret:
+          type: boolean
+        required:
+          type: boolean
+        pattern:
+          type: string
+        hasOptions:
+          type: boolean
+        autoSelectSingle:
+          type: boolean
+    ConnectorOAuthSummary:
+      type: object
+      properties:
+        provider:
+          type: string
+        ready:
+          type: boolean
+        fields:
+          type: array
+          items:
+            type: string
+        settingsUrl:
+          type: string
+        installSettingsUrl:
+          type: string
+    ConnectorToolView:
+      type: object
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        risk:
+          type: string
+        approval:
+          type: string
+        grant:
+          type: boolean
+        summary:
+          type: string
+        guarded:
+          type: boolean
+    ConnectorView:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        icon:
+          type: string
+        link:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConnectorFieldView'
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConnectorToolView'
+        myStatus:
+          type: string
+        available:
+          type: boolean
+        bindings:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoundAgentView'
+        readmeUrl:
+          type: string
+        linkKind:
+          type: string
+        standardPlugin:
+          type: boolean
+        singleBinding:
+          type: boolean
+        ownerBrowser:
+          type: boolean
+        oauth:
+          $ref: '#/components/schemas/ConnectorOAuthSummary'
+        version:
+          type: string
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConnectorChange'
+        changelogUrl:
+          type: string
+        startUseCase:
+          $ref: '#/components/schemas/StartUseCaseView'
+        needsShell:
+          type: boolean
+        tier:
+          type: string
+    StartUseCaseView:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        prompt:
+          type: string
+    ConnectorIconView:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        icon:
+          type: string
+    GrantView:
+      type: object
+      properties:
+        grantId:
+          type: integer
+          format: int64
+        connectorId:
+          type: string
+        toolName:
+          type: string
+        title:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time

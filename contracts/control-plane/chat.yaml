@@ -1,0 +1,3898 @@
+paths:
+  /api/v1/artifact-vault:
+    get:
+      tags:
+      - chat
+      operationId: list_5
+      parameters:
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: conversation
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VaultListView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/artifact-vault
+    post:
+      tags:
+      - chat
+      operationId: vault
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VaultRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VaultItemView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/artifact-vault
+  /api/v1/artifact-vault/auto/retry:
+    post:
+      tags:
+      - chat
+      operationId: retryAutoVault
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutoVaultRetryRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutoVaultStatusView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/artifact-vault/auto/retry
+  /api/v1/artifact-vault/{id}:
+    get:
+      tags:
+      - chat
+      operationId: one
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VaultItemView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/artifact-vault/{id}
+    delete:
+      tags:
+      - chat
+      operationId: delete_7
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/artifact-vault/{id}
+  /api/v1/artifact-vault/{id}/archive:
+    get:
+      tags:
+      - chat
+      operationId: archive_2
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StreamingResponseBody'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/artifact-vault/{id}/archive
+  /api/v1/artifact-vault/{id}/content:
+    get:
+      tags:
+      - chat
+      operationId: content
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: download
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/artifact-vault/{id}/content
+  /api/v1/artifact-vault/{id}/files/{path}:
+    get:
+      tags:
+      - chat
+      operationId: file_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+        x-multi-segment: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/artifact-vault/{id}/files/{path}
+  /api/v1/chat/conversations:
+    get:
+      tags:
+      - chat
+      operationId: conversations
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 30
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationPageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations
+    post:
+      tags:
+      - chat
+      operationId: start_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartConversationRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartConversationResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations
+  /api/v1/chat/conversations/by-number/{number}:
+    get:
+      tags:
+      - chat
+      operationId: byNumber
+      parameters:
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationRefView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/by-number/{number}
+  /api/v1/chat/conversations/room:
+    get:
+      tags:
+      - chat
+      operationId: find
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/room
+    post:
+      tags:
+      - chat
+      operationId: open_1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/room
+  /api/v1/chat/conversations/{conversationId}:
+    get:
+      tags:
+      - chat
+      operationId: conversation
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}
+    delete:
+      tags:
+      - chat
+      operationId: delete_3
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/chat/conversations/{conversationId}
+    patch:
+      tags:
+      - chat
+      operationId: rename
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameConversationRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/chat/conversations/{conversationId}
+  /api/v1/chat/conversations/{conversationId}/attachments:
+    post:
+      tags:
+      - chat
+      operationId: upload_1
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/attachments
+  /api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}:
+    get:
+      tags:
+      - chat
+      operationId: read_11
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: attachmentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}
+    delete:
+      tags:
+      - chat
+      operationId: delete_6
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: attachmentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}
+  /api/v1/chat/conversations/{conversationId}/connector-actions:
+    get:
+      tags:
+      - chat
+      operationId: list_19
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: common.yaml#/components/schemas/ActionView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/connector-actions
+  /api/v1/chat/conversations/{conversationId}/connector-conversation-grants:
+    get:
+      tags:
+      - chat
+      operationId: conversationGrants
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConversationGrantView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/connector-conversation-grants
+  /api/v1/chat/conversations/{conversationId}/connector-conversation-grants/{grantId}:
+    delete:
+      tags:
+      - chat
+      operationId: revokeConversationGrant
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: grantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/chat/conversations/{conversationId}/connector-conversation-grants/{grantId}
+  /api/v1/chat/conversations/{conversationId}/content-draft-jobs:
+    get:
+      tags:
+      - chat
+      operationId: list_18
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: beforeSnapshotId
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobPageResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/content-draft-jobs
+  /api/v1/chat/conversations/{conversationId}/content-drafts:
+    get:
+      tags:
+      - chat
+      operationId: list_4
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/content-drafts
+    post:
+      tags:
+      - chat
+      operationId: create_6
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/content-drafts
+  /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}:
+    get:
+      tags:
+      - chat
+      operationId: read
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}
+    put:
+      tags:
+      - chat
+      operationId: revise
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}
+  /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}/revisions/{revision}:
+    get:
+      tags:
+      - chat
+      operationId: readRevision
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: revision
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}/revisions/{revision}
+  /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}/snapshots/{snapshotId}:
+    get:
+      tags:
+      - chat
+      operationId: snapshot
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: snapshotId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftSnapshotView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}/snapshots/{snapshotId}
+  /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}/snapshots/{snapshotId}/job:
+    get:
+      tags:
+      - chat
+      operationId: job
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: snapshotId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDraftJobView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}/snapshots/{snapshotId}/job
+  /api/v1/chat/conversations/{conversationId}/deliveries/{deliveryId}/retry/stream:
+    post:
+      tags:
+      - chat
+      operationId: retryDelivery
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: deliveryId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                $ref: common.yaml#/components/schemas/SseEmitter
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/deliveries/{deliveryId}/retry/stream
+  /api/v1/chat/conversations/{conversationId}/events:
+    get:
+      tags:
+      - chat
+      operationId: events_1
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                $ref: common.yaml#/components/schemas/SseEmitter
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/events
+  /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-card:
+    get:
+      tags:
+      - chat
+      operationId: card
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserCardResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-card
+  /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-frame:
+    get:
+      tags:
+      - chat
+      operationId: frame
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: byte
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-frame
+  /api/v1/chat/conversations/{conversationId}/files/{path}:
+    get:
+      tags:
+      - chat
+      operationId: read_10
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+        x-multi-segment: true
+      - name: requestHeaders
+        in: header
+        required: true
+        schema:
+          $ref: '#/components/schemas/HttpHeaders'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/files/{path}
+  /api/v1/chat/conversations/{conversationId}/follow-ups:
+    get:
+      tags:
+      - chat
+      operationId: list_17
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoomFollowUpView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/follow-ups
+  /api/v1/chat/conversations/{conversationId}/handoffs:
+    get:
+      tags:
+      - chat
+      operationId: open_2
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HandoffView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/handoffs
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/close:
+    post:
+      tags:
+      - chat
+      operationId: close
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandoffCloseRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandoffCloseView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/close
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection:
+    get:
+      tags:
+      - chat
+      operationId: connection
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionCardView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login:
+    get:
+      tags:
+      - chat
+      operationId: login
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login
+    post:
+      tags:
+      - chat
+      operationId: submitLogin
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+              format: byte
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/action:
+    post:
+      tags:
+      - chat
+      operationId: loginAction
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+              format: byte
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/action
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done:
+    post:
+      tags:
+      - chat
+      operationId: loginDone
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method:
+    post:
+      tags:
+      - chat
+      operationId: loginMethod
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+              format: byte
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry:
+    post:
+      tags:
+      - chat
+      operationId: loginRetry
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen:
+    post:
+      tags:
+      - chat
+      operationId: loginScreen
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen
+  /api/v1/chat/conversations/{conversationId}/live-images:
+    get:
+      tags:
+      - chat
+      operationId: liveImages
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/live-images
+  /api/v1/chat/conversations/{conversationId}/media-observations:
+    get:
+      tags:
+      - chat
+      operationId: list_16
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: afterAssetId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 30
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaObservationPageResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/media-observations
+  /api/v1/chat/conversations/{conversationId}/media-observations/{assetId}:
+    put:
+      tags:
+      - chat
+      operationId: correct
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaObservationResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/chat/conversations/{conversationId}/media-observations/{assetId}
+  /api/v1/chat/conversations/{conversationId}/memory-captures:
+    get:
+      tags:
+      - chat
+      operationId: list_15
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemoryCaptureView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/memory-captures
+  /api/v1/chat/conversations/{conversationId}/messages/page:
+    get:
+      tags:
+      - chat
+      operationId: page_1
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: before
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: around
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: aroundExecution
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagePageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/messages/page
+  /api/v1/chat/conversations/{conversationId}/model-tier:
+    put:
+      tags:
+      - chat
+      operationId: chooseModelTier
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChooseModelTierRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/chat/conversations/{conversationId}/model-tier
+  /api/v1/chat/conversations/{conversationId}/pending:
+    get:
+      tags:
+      - chat
+      operationId: queue
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingQueueView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/pending
+    post:
+      tags:
+      - chat
+      operationId: enqueue
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PendingMessageRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingQueueView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/pending
+  /api/v1/chat/conversations/{conversationId}/pending/send:
+    post:
+      tags:
+      - chat
+      operationId: send_1
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingQueueView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/pending/send
+  /api/v1/chat/conversations/{conversationId}/pending/{pendingId}:
+    delete:
+      tags:
+      - chat
+      operationId: cancel_1
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: pendingId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/chat/conversations/{conversationId}/pending/{pendingId}
+  /api/v1/chat/conversations/{conversationId}/product-offers:
+    get:
+      tags:
+      - chat
+      operationId: list_13
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: common.yaml#/components/schemas/OfferView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/product-offers
+  /api/v1/chat/conversations/{conversationId}/regenerate/stream:
+    post:
+      tags:
+      - chat
+      operationId: regenerate
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                $ref: common.yaml#/components/schemas/SseEmitter
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/regenerate/stream
+  /api/v1/chat/conversations/{conversationId}/running:
+    get:
+      tags:
+      - chat
+      operationId: running
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunningTurnView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/running
+  /api/v1/chat/conversations/{conversationId}/tasks:
+    get:
+      tags:
+      - chat
+      operationId: tasks
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCardsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/tasks
+  /api/v1/chat/conversations/{conversationId}/tasks/{taskId}/stop:
+    post:
+      tags:
+      - chat
+      operationId: stop_2
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStopView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/tasks/{taskId}/stop
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/stop:
+    post:
+      tags:
+      - chat
+      operationId: stopWork
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStopView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/works/{workId}/stop
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/stop:
+    post:
+      tags:
+      - chat
+      operationId: stopSubtask
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: subtaskId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStopView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/stop
+  /api/v1/chat/executions/{executionId}/stop:
+    post:
+      tags:
+      - chat
+      operationId: stop_1
+      parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StopResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/executions/{executionId}/stop
+  /api/v1/chat/messages:
+    post:
+      tags:
+      - chat
+      operationId: send
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendMessageResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/messages
+  /api/v1/chat/messages/stream:
+    post:
+      tags:
+      - chat
+      operationId: stream
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                $ref: common.yaml#/components/schemas/SseEmitter
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/messages/stream
+  /api/v1/chat/model-tiers:
+    get:
+      tags:
+      - chat
+      operationId: modelTiers
+      parameters:
+      - name: agentCode
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: conversationId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelTierOptions'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/model-tiers
+  /api/v1/chat/model-tiers/group:
+    put:
+      tags:
+      - chat
+      operationId: updateGroupModelTiers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateGroupModelTiersRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/chat/model-tiers/group
+  /api/v1/chat/skill-delegations:
+    post:
+      tags:
+      - chat
+      operationId: delegate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillDelegationRequest'
+        required: true
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDelegationResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/skill-delegations
+  /api/v1/chat/skill-delegations/targets:
+    get:
+      tags:
+      - chat
+      operationId: targets
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SkillDelegationTargetResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/skill-delegations/targets
+  /api/v1/finished-work:
+    get:
+      tags:
+      - chat
+      operationId: list_12
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinishedWorkView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/finished-work
+  /api/v1/use-cases:
+    get:
+      tags:
+      - chat
+      operationId: board
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UseCaseBoard'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/use-cases
+components:
+  schemas:
+    ModelTierDefinitionRequest:
+      type: object
+      properties:
+        tier:
+          type: string
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+        provider:
+          type: string
+        model:
+          type: string
+        reasoningEffort:
+          type: string
+    PersonalCategoryRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        tiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelTierDefinitionRequest'
+      required:
+      - tiers
+    UpdateGroupModelTiersRequest:
+      type: object
+      properties:
+        tiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelTierDefinitionRequest'
+        defaultTier:
+          type: string
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+        sharedName:
+          type: string
+        personal:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/PersonalCategoryRequest'
+      required:
+      - tiers
+    ChooseModelTierRequest:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - TIER
+        tier:
+          type: string
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+        category:
+          type: string
+          maxLength: 64
+          minLength: 0
+      required:
+      - mode
+    ConversationView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        agentCode:
+          type: string
+        agentName:
+          type: string
+        agentIcon:
+          type: string
+        agentColor:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        modelSelectionMode:
+          type: string
+          enum:
+          - TIER
+        modelTier:
+          type: string
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+        purpose:
+          type: string
+          enum:
+          - CHAT
+          - CHECK
+          - ROOM
+          - CHECK_RUN
+        taskId:
+          type: string
+          format: uuid
+        taskTitle:
+          type: string
+        writable:
+          type: boolean
+    Claim:
+      type: object
+      properties:
+        kind:
+          type: string
+        text:
+          type: string
+        confidence:
+          type: string
+        evidence:
+          type: array
+          items:
+            type: string
+    Coverage:
+      type: object
+      properties:
+        mode:
+          type: string
+        region:
+          $ref: '#/components/schemas/Region'
+        frame:
+          type: integer
+          format: int32
+    Evidence:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - MODEL_RESULT
+          - USER_CORRECTION
+          - SYNTHETIC_MEASUREMENT
+        reference:
+          type: string
+    MediaObservationInput:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - NOT_ANALYZED
+          - PROCESSING
+          - SUCCEEDED
+          - PARTIAL
+          - FAILED
+          - NEEDS_REVIEW
+          - UNAVAILABLE
+        summary:
+          type: string
+        claims:
+          type: array
+          items:
+            $ref: '#/components/schemas/Claim'
+        uncertainties:
+          type: array
+          items:
+            type: string
+        coverage:
+          $ref: '#/components/schemas/Coverage'
+        evidence:
+          $ref: '#/components/schemas/Evidence'
+        errorCode:
+          type: string
+    MediaObservationResponse:
+      type: object
+      properties:
+        assetId:
+          type: string
+        ordinal:
+          type: integer
+          format: int32
+        sourceFingerprint:
+          type: string
+        revision:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - NOT_ANALYZED
+          - PROCESSING
+          - SUCCEEDED
+          - PARTIAL
+          - FAILED
+          - NEEDS_REVIEW
+          - UNAVAILABLE
+        observation:
+          $ref: '#/components/schemas/MediaObservationInput'
+        provenance:
+          $ref: '#/components/schemas/ObservationProvenance'
+        expiresAt:
+          type: string
+          format: date-time
+        errorCode:
+          type: string
+        sourceAssurance:
+          type: string
+    ObservationProvenance:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - MODEL_RESULT
+          - USER_CORRECTION
+          - SYNTHETIC_MEASUREMENT
+        executionId:
+          type: integer
+          format: int64
+        provider:
+          type: string
+        providerVersion:
+          type: string
+        model:
+          type: string
+        modelVersion:
+          type: string
+        schemaVersion:
+          type: integer
+          format: int32
+        promptVersion:
+          type: string
+        observedAt:
+          type: string
+          format: date-time
+    Region:
+      type: object
+      properties:
+        x:
+          type: number
+          format: double
+        y:
+          type: number
+          format: double
+        width:
+          type: number
+          format: double
+        height:
+          type: number
+          format: double
+    CanonicalDraft:
+      type: object
+      properties:
+        schemaVersion:
+          type: integer
+          format: int32
+        draftId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+        conversationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        category:
+          type: string
+        tags:
+          $ref: common.yaml#/components/schemas/JsonNode
+        blocks:
+          $ref: common.yaml#/components/schemas/JsonNode
+    ContentDraftView:
+      type: object
+      properties:
+        draft:
+          $ref: '#/components/schemas/CanonicalDraft'
+        status:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    SkillDelegationRequest:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        agentCode:
+          type: string
+          maxLength: 64
+          minLength: 0
+        text:
+          type: string
+          maxLength: 8000
+          minLength: 0
+      required:
+      - agentCode
+      - text
+    SkillDelegationResponse:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        executionId:
+          type: integer
+          format: int64
+    ReplyRequest:
+      type: object
+      properties:
+        messageId:
+          type: integer
+          format: int64
+        attachmentId:
+          type: integer
+          format: int64
+        imagePath:
+          type: string
+          maxLength: 512
+          minLength: 0
+      required:
+      - messageId
+    SendMessageRequest:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        text:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        agentCode:
+          type: string
+        attachmentIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        delegateTo:
+          type: string
+          maxLength: 64
+          minLength: 0
+        reply:
+          $ref: '#/components/schemas/ReplyRequest'
+      required:
+      - text
+    SendMessageResponse:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        executionId:
+          type: integer
+          format: int64
+        assistantText:
+          type: string
+    StopResponse:
+      type: object
+      properties:
+        status:
+          type: string
+    StartConversationRequest:
+      type: object
+      properties:
+        agentCode:
+          type: string
+    StartConversationResponse:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+    DeliveryRef:
+      type: object
+      properties:
+        deliveryId:
+          type: integer
+          format: int64
+        status:
+          type: string
+    SubtaskLineView:
+      type: object
+      properties:
+        subtaskId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        agent:
+          $ref: common.yaml#/components/schemas/AgentLabel
+        state:
+          type: string
+          enum:
+          - RUNNING
+          - QUEUED
+          - WAITING_PREVIOUS
+          - BROWSER_WAIT
+          - NEEDS_ACTION
+          - SUCCEEDED
+          - FAILED
+          - SKIPPED
+          - STOPPED
+        progress:
+          $ref: '#/components/schemas/TaskCardProgress'
+        handoffIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        approvalIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+    TaskCardProgress:
+      type: object
+      properties:
+        text:
+          type: string
+        toolName:
+          type: string
+        connector:
+          $ref: common.yaml#/components/schemas/ConnectorToolName
+    TaskCardView:
+      type: object
+      properties:
+        taskId:
+          type: integer
+          format: int64
+        answerExecutionId:
+          type: integer
+          format: int64
+        state:
+          type: string
+          enum:
+          - NEEDS_ACTION
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+          - STOPPED
+        agent:
+          $ref: common.yaml#/components/schemas/AgentLabel
+        startedAt:
+          type: string
+          format: date-time
+        handoffIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        approvalIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        resultMessageId:
+          type: integer
+          format: int64
+        resultExecutionId:
+          type: integer
+          format: int64
+        progress:
+          $ref: '#/components/schemas/TaskCardProgress'
+        workId:
+          type: integer
+          format: int64
+        anchorMessageId:
+          type: integer
+          format: int64
+        summarizing:
+          type: boolean
+        resultDelivery:
+          $ref: '#/components/schemas/DeliveryRef'
+        subtasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtaskLineView'
+        delegationIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+    TaskStopView:
+      type: object
+      properties:
+        result:
+          type: string
+          enum:
+          - STOPPED
+          - ALREADY_ENDED
+          - APPROVED_RUNNING
+        card:
+          $ref: '#/components/schemas/TaskCardView'
+    PendingMessageRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        steer:
+          type: boolean
+        replyMessageId:
+          type: integer
+          format: int64
+      required:
+      - text
+    PendingMessageView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        text:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        messageId:
+          type: integer
+          format: int64
+        steering:
+          type: boolean
+        replyMessageId:
+          type: integer
+          format: int64
+    PendingQueueView:
+      type: object
+      properties:
+        held:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingMessageView'
+        added:
+          $ref: '#/components/schemas/PendingMessageView'
+    Action:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        resend:
+          type: boolean
+    LoginApproval:
+      type: object
+      properties:
+        guide:
+          type: array
+          items:
+            type: string
+        remaining:
+          type: integer
+          format: int32
+        expired:
+          type: boolean
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Action'
+    LoginCardState:
+      type: object
+      properties:
+        site:
+          type: string
+        siteName:
+          type: string
+        step:
+          type: string
+          enum:
+          - CREDENTIALS
+          - USERNAME
+          - CODE
+          - WRONG
+          - DONE
+          - SETTLED
+          - UNKNOWN
+        fields:
+          type: array
+          items:
+            type: string
+        notice:
+          type: string
+        tab:
+          type: string
+        approval:
+          $ref: '#/components/schemas/LoginApproval'
+        options:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/Option
+        provider:
+          $ref: '#/components/schemas/Provider'
+        method:
+          $ref: common.yaml#/components/schemas/Option
+    Provider:
+      type: object
+      properties:
+        site:
+          type: string
+        siteName:
+          type: string
+        name:
+          type: string
+    HandoffCloseRequest:
+      type: object
+      properties:
+        outcome:
+          type: string
+          enum:
+          - DONE
+          - STOP
+    HandoffCloseView:
+      type: object
+      properties:
+        result:
+          type: string
+          enum:
+          - CONTINUE
+          - RESUMED
+          - CONNECTED
+          - STOPPED
+          - UNAVAILABLE
+          - ALREADY_CLOSED
+        siteName:
+          type: string
+    AttachmentView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        originalName:
+          type: string
+        contentType:
+          type: string
+        byteSize:
+          type: integer
+          format: int64
+        visible:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+    VaultRequest:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        path:
+          type: string
+          minLength: 1
+      required:
+      - conversationId
+      - path
+    VaultItemView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        path:
+          type: string
+        byteSize:
+          type: integer
+          format: int64
+        fileCount:
+          type: integer
+          format: int32
+        vaultedAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+        description:
+          type: string
+        kind:
+          type: string
+        conversationId:
+          type: string
+          format: uuid
+        conversationTitle:
+          type: string
+    AutoVaultRetryRequest:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        messageId:
+          type: integer
+          format: int64
+        path:
+          type: string
+          minLength: 1
+      required:
+      - conversationId
+      - messageId
+      - path
+    AutoVaultStatusView:
+      type: object
+      properties:
+        state:
+          type: string
+        error:
+          type: string
+    RenameConversationRequest:
+      type: object
+      properties:
+        title:
+          type: string
+      required:
+      - title
+    UseCaseBoard:
+      type: object
+      properties:
+        available:
+          type: array
+          items:
+            $ref: '#/components/schemas/UseCaseCard'
+        connectable:
+          type: array
+          items:
+            $ref: '#/components/schemas/UseCaseCard'
+    UseCaseCard:
+      type: object
+      properties:
+        connectorId:
+          type: string
+        connectorTitle:
+          type: string
+        id:
+          type: string
+        title:
+          type: string
+        prompt:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        icon:
+          type: string
+    ChatPlace:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        executionId:
+          type: integer
+          format: int64
+        messageId:
+          type: integer
+          format: int64
+        card:
+          type: string
+    FinishedDetail:
+      type: object
+      properties:
+        result:
+          type: string
+        errorCode:
+          type: string
+        dueAt:
+          type: string
+          format: date-time
+        target:
+          type: string
+        acknowledgeNotice:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinishedLine'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinishedMember'
+    FinishedItem:
+      type: object
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+          enum:
+          - TASK
+          - FOLLOW_UP
+          - APPROVAL
+          - AGENT
+        state:
+          type: string
+          enum:
+          - DONE
+          - FAILED
+          - DROPPED
+          - UNKNOWN
+        finishedAt:
+          type: string
+          format: date-time
+        day:
+          type: string
+          format: date
+        title:
+          type: string
+        agent:
+          $ref: common.yaml#/components/schemas/AgentLabel
+        detail:
+          $ref: '#/components/schemas/FinishedDetail'
+        chat:
+          $ref: '#/components/schemas/ChatPlace'
+    FinishedLine:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - TASK
+          - FOLLOW_UP
+          - APPROVAL
+          - AGENT
+        title:
+          type: string
+        target:
+          type: string
+        state:
+          type: string
+          enum:
+          - DONE
+          - FAILED
+          - DROPPED
+          - UNKNOWN
+        finishedAt:
+          type: string
+          format: date-time
+    FinishedMember:
+      type: object
+      properties:
+        actionId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - DONE
+          - FAILED
+          - DROPPED
+          - UNKNOWN
+        label:
+          type: string
+    FinishedWorkView:
+      type: object
+      properties:
+        today:
+          type: string
+          format: date
+        from:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinishedItem'
+    SkillDelegationTargetResponse:
+      type: object
+      properties:
+        agentCode:
+          type: string
+        agentName:
+          type: string
+        skills:
+          type: array
+          items:
+            type: string
+        skillDescriptions:
+          type: object
+          additionalProperties:
+            type: string
+    Category:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        nameSource:
+          type: string
+        kind:
+          type: string
+          enum:
+          - SHARED
+          - PERSONAL
+        available:
+          type: boolean
+        defaultTier:
+          type: string
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+        tiers:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/Tier
+    ModelTierOptions:
+      type: object
+      properties:
+        tiers:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/Tier
+        userDefaultTier:
+          type: string
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+        groupDefaultTier:
+          type: string
+          enum:
+          - INSTANT
+          - MEDIUM
+          - HIGH
+          - EXTRA_HIGH
+          - PRO
+        admin:
+          type: boolean
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        selectedCategory:
+          type: string
+    ConversationPageView:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationView'
+        nextCursor:
+          type: string
+    ElsewhereWaiting:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        approvals:
+          type: integer
+          format: int32
+        handoffs:
+          type: integer
+          format: int32
+    TaskCardsView:
+      type: object
+      properties:
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskCardView'
+        recheckAt:
+          type: string
+          format: date-time
+        elsewhere:
+          type: array
+          items:
+            $ref: '#/components/schemas/ElsewhereWaiting'
+        failedDeliveries:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryRef'
+    RunningTurnView:
+      type: object
+      properties:
+        running:
+          type: boolean
+        executionId:
+          type: integer
+          format: int64
+        startedAt:
+          type: string
+          format: date-time
+    ActivitySummary:
+      type: object
+      properties:
+        toolCount:
+          type: integer
+          format: int32
+        subagentCount:
+          type: integer
+          format: int32
+        durationMs:
+          type: integer
+          format: int64
+        uses:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityUse'
+    ActivityUse:
+      type: object
+      properties:
+        kind:
+          type: string
+        toolName:
+          type: string
+        connector:
+          $ref: common.yaml#/components/schemas/ConnectorToolName
+        site:
+          type: string
+    ArtifactView:
+      type: object
+      properties:
+        path:
+          type: string
+        byteSize:
+          type: integer
+          format: int64
+        deleted:
+          type: boolean
+        autoVault:
+          type: string
+        autoVaultError:
+          type: string
+        kind:
+          type: string
+        prompt:
+          type: string
+        vaultItemId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        sourceLinks:
+          type: array
+          items:
+            type: string
+        foundSourceLinks:
+          type: array
+          items:
+            type: string
+    DelegationLine:
+      type: object
+      properties:
+        executionId:
+          type: integer
+          format: int64
+        parentExecutionId:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+        agent:
+          $ref: common.yaml#/components/schemas/AgentLabel
+    DeliveryView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        status:
+          type: string
+    MessagePageView:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/MessageView'
+        hasOlder:
+          type: boolean
+        hasNewer:
+          type: boolean
+    MessageView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        role:
+          type: string
+        content:
+          type: string
+        senderName:
+          type: string
+        executionId:
+          type: integer
+          format: int64
+        hasChildren:
+          type: boolean
+        switchedTo:
+          type: string
+        replacesMessageId:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttachmentView'
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtifactView'
+        activity:
+          $ref: '#/components/schemas/ActivitySummary'
+        status:
+          type: string
+        delivery:
+          $ref: '#/components/schemas/DeliveryView'
+        sourceReads:
+          $ref: '#/components/schemas/SourceReadSummary'
+        delegations:
+          type: array
+          items:
+            $ref: '#/components/schemas/DelegationLine'
+        deliveredResults:
+          type: array
+          items:
+            $ref: '#/components/schemas/DelegationLine'
+        answeredBy:
+          $ref: common.yaml#/components/schemas/AgentLabel
+        delegatedTo:
+          $ref: '#/components/schemas/DelegationLine'
+        steer:
+          $ref: '#/components/schemas/SteerView'
+        nativeResult:
+          $ref: '#/components/schemas/NativeResultView'
+        reply:
+          $ref: '#/components/schemas/ReplyView'
+        notice:
+          $ref: '#/components/schemas/RoomNoticeLink'
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Part'
+    NativeResultView:
+      type: object
+      properties:
+        status:
+          type: string
+    Part:
+      type: object
+      properties:
+        pendingId:
+          type: integer
+          format: int64
+        length:
+          type: integer
+          format: int32
+        sentAt:
+          type: string
+          format: date-time
+        replyMessageId:
+          type: integer
+          format: int64
+    ReplyImageView:
+      type: object
+      properties:
+        kind:
+          type: string
+        path:
+          type: string
+        attachmentId:
+          type: integer
+          format: int64
+        deleted:
+          type: boolean
+    ReplyView:
+      type: object
+      properties:
+        messageId:
+          type: integer
+          format: int64
+        role:
+          type: string
+        excerpt:
+          type: string
+        available:
+          type: boolean
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReplyImageView'
+    RoomNoticeLink:
+      type: object
+      properties:
+        kind:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+    SourceReadSummary:
+      type: object
+      properties:
+        completedCount:
+          type: integer
+          format: int32
+        urls:
+          type: array
+          items:
+            type: string
+        unresolvedCount:
+          type: integer
+          format: int32
+        observationComplete:
+          type: boolean
+        requestedUrls:
+          type: array
+          items:
+            type: string
+    SteerView:
+      type: object
+      properties:
+        state:
+          type: string
+        child:
+          type: string
+    MemoryCaptureView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        memoryId:
+          type: integer
+          format: int64
+        executionId:
+          type: integer
+          format: int64
+        answerExecutionId:
+          type: integer
+          format: int64
+        kind:
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        alwaysInject:
+          type: boolean
+        externalRead:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        replacedTitles:
+          type: array
+          items:
+            type: string
+        document:
+          type: boolean
+        documentKey:
+          type: string
+        archive:
+          type: boolean
+    MediaObservationPageResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaObservationResponse'
+        nextAfterAssetId:
+          type: string
+    HandoffView:
+      type: object
+      properties:
+        handoffId:
+          type: string
+          format: uuid
+        connectorId:
+          type: string
+        connectorTitle:
+          type: string
+        need:
+          type: string
+          enum:
+          - LOGIN
+          - CAPTCHA
+          - DEVICE_CHECK
+          - BOT_CHECK
+          - UNEXPECTED_PAGE
+          - HUMAN_BROWSER
+          - CONNECTION
+          - PAYMENT
+          - TAB_CHECK
+          - HUMAN_STEP
+        tab:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        finalAmountKrw:
+          type: integer
+          format: int64
+        expectedTotalKrw:
+          type: integer
+          format: int64
+        originExecutionId:
+          type: integer
+          format: int64
+        note:
+          type: string
+    ConnectionCardView:
+      type: object
+      properties:
+        connectorId:
+          type: string
+        connectorTitle:
+          type: string
+        status:
+          type: string
+        saved:
+          type: boolean
+        available:
+          type: boolean
+        oauth:
+          $ref: '#/components/schemas/OAuth'
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/Field'
+    Field:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        secret:
+          type: boolean
+        required:
+          type: boolean
+        pattern:
+          type: string
+        options:
+          type: boolean
+        guideUrl:
+          type: string
+        guideText:
+          type: string
+    OAuth:
+      type: object
+      properties:
+        provider:
+          type: string
+        ready:
+          type: boolean
+        fields:
+          type: array
+          items:
+            type: string
+    RoomFollowUpView:
+      type: object
+      properties:
+        followUp:
+          $ref: common.yaml#/components/schemas/FollowUpView
+        answerExecutionId:
+          type: integer
+          format: int64
+    ContentDisposition:
+      type: object
+      properties:
+        type:
+          type: string
+        name:
+          type: string
+        filename:
+          type: string
+        charset:
+          type: string
+        attachment:
+          type: boolean
+        formData:
+          type: boolean
+        inline:
+          type: boolean
+    HttpHeaders:
+      type: object
+      properties:
+        accessControlAllowCredentials:
+          type: boolean
+        accessControlAllowHeaders:
+          type: array
+          items:
+            type: string
+        accessControlAllowMethods:
+          type: array
+          items:
+            $ref: '#/components/schemas/HttpMethod'
+        accessControlAllowOrigin:
+          type: string
+        accessControlExposeHeaders:
+          type: array
+          items:
+            type: string
+        accessControlMaxAge:
+          type: integer
+          format: int64
+        accessControlRequestHeaders:
+          type: array
+          items:
+            type: string
+        accessControlRequestMethod:
+          $ref: '#/components/schemas/HttpMethod'
+        contentDisposition:
+          $ref: '#/components/schemas/ContentDisposition'
+        ifUnmodifiedSince:
+          type: integer
+          format: int64
+        acceptLanguage:
+          type: array
+          items:
+            type: object
+            properties:
+              range:
+                type: string
+              weight:
+                type: number
+                format: double
+        basicAuth:
+          type: string
+          writeOnly: true
+        accept:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaType'
+        acceptPatch:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaType'
+        acceptCharset:
+          type: array
+          items:
+            type: string
+        allow:
+          type: array
+          items:
+            $ref: '#/components/schemas/HttpMethod'
+          uniqueItems: true
+        bearerAuth:
+          type: string
+          writeOnly: true
+        connection:
+          type: array
+          items:
+            type: string
+        contentLanguage:
+          type: string
+        etag:
+          type: string
+        ifMatch:
+          type: array
+          items:
+            type: string
+        origin:
+          type: string
+        pragma:
+          type: string
+        range:
+          type: array
+          items:
+            $ref: '#/components/schemas/HttpRange'
+        upgrade:
+          type: string
+        vary:
+          type: array
+          items:
+            type: string
+        cacheControl:
+          type: string
+        host:
+          type: object
+          properties:
+            hostString:
+              type: string
+            unresolved:
+              type: boolean
+            address:
+              type: object
+              properties:
+                address:
+                  type: string
+                  format: byte
+                hostAddress:
+                  type: string
+                linkLocalAddress:
+                  type: boolean
+                anyLocalAddress:
+                  type: boolean
+                hostName:
+                  type: string
+                multicastAddress:
+                  type: boolean
+                loopbackAddress:
+                  type: boolean
+                siteLocalAddress:
+                  type: boolean
+                mcglobal:
+                  type: boolean
+                mcnodeLocal:
+                  type: boolean
+                mclinkLocal:
+                  type: boolean
+                mcsiteLocal:
+                  type: boolean
+                mcorgLocal:
+                  type: boolean
+                canonicalHostName:
+                  type: string
+            port:
+              type: integer
+              format: int32
+            hostName:
+              type: string
+        location:
+          type: string
+          format: uri
+        ifNoneMatch:
+          type: array
+          items:
+            type: string
+        acceptLanguageAsLocales:
+          type: array
+          items:
+            type: string
+        expires:
+          type: integer
+          format: int64
+        ifModifiedSince:
+          type: integer
+          format: int64
+        contentType:
+          $ref: '#/components/schemas/MediaType'
+        contentLength:
+          type: integer
+          format: int64
+        empty:
+          type: boolean
+        all:
+          type: object
+          additionalProperties:
+            type: string
+          writeOnly: true
+        lastModified:
+          type: integer
+          format: int64
+        date:
+          type: integer
+          format: int64
+    HttpMethod: {}
+    HttpRange: {}
+    MediaType:
+      type: object
+      properties:
+        type:
+          type: string
+        subtype:
+          type: string
+        parameters:
+          type: object
+          additionalProperties:
+            type: string
+        qualityValue:
+          type: number
+          format: double
+        concrete:
+          type: boolean
+        wildcardType:
+          type: boolean
+        wildcardSubtype:
+          type: boolean
+        subtypeSuffix:
+          type: string
+        charset:
+          type: string
+    BrowserCardResponse:
+      type: object
+      properties:
+        tabId:
+          type: string
+        site:
+          type: string
+        live:
+          type: boolean
+    ContentDraftSummary:
+      type: object
+      properties:
+        draftId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+        title:
+          type: string
+        status:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    ListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentDraftSummary'
+    ContentDraftSnapshotView:
+      type: object
+      properties:
+        snapshotId:
+          type: string
+          format: uuid
+        draftId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+        snapshotHash:
+          type: string
+        preview:
+          $ref: '#/components/schemas/CanonicalDraft'
+        assetIds:
+          type: array
+          items:
+            type: string
+        omittedAssetIds:
+          type: array
+          items:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+    ContentDraftJobView:
+      type: object
+      properties:
+        snapshotId:
+          type: string
+          format: uuid
+        draftId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+        actionId:
+          type: string
+          format: uuid
+        jobId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - PREVIEW_READY
+          - DISPATCHED
+          - SAVING
+          - SUCCEEDED
+          - FAILED
+          - UNKNOWN
+          - STALE
+        stage:
+          type: string
+        saveClicked:
+          type: boolean
+        lastCheckedAt:
+          type: string
+          format: date-time
+        errorCode:
+          type: string
+        errorReason:
+          type: string
+    JobPageResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentDraftJobView'
+        nextBeforeSnapshotId:
+          type: string
+          format: uuid
+    ConversationGrantView:
+      type: object
+      properties:
+        grantId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        agentName:
+          type: string
+    ConversationRefView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+    VaultListView:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/VaultItemView'
+        nextCursor:
+          type: integer
+          format: int64
+        usedBytes:
+          type: integer
+          format: int64
+        quotaBytes:
+          type: integer
+          format: int64
+        full:
+          type: boolean
+    StreamingResponseBody: {}
