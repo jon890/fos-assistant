@@ -21,6 +21,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -64,6 +65,7 @@ public class AgentDelegationService {
     private final ProactiveCheckGuard checkGuard;
     private final Clock clock;
     private final BackgroundTasks backgroundTasks;
+    private final SubtaskExecutionRepository subtaskExecutions;
 
     /**
      * 같은 호출 확인과 동시 한도 세기부터 실행 줄 저장까지를 루트별로 묶는다.
@@ -87,7 +89,8 @@ public class AgentDelegationService {
         ApplicationEventPublisher events,
         ProactiveCheckGuard checkGuard,
         Clock clock,
-        BackgroundTasks backgroundTasks) {
+        BackgroundTasks backgroundTasks,
+        SubtaskExecutionRepository subtaskExecutions) {
         this.agents = agents;
         this.executions = executions;
         this.deliveryWriter = deliveryWriter;
@@ -97,6 +100,7 @@ public class AgentDelegationService {
         this.checkGuard = checkGuard;
         this.clock = clock;
         this.backgroundTasks = backgroundTasks;
+        this.subtaskExecutions = subtaskExecutions;
         this.runs = new DelegationRuns(children, turns, runtimes, events, checkGuard, agents);
         for (int i = 0; i < ROOT_LOCK_STRIPES; i++) {
             rootLocks[i] = new ReentrantLock();
@@ -332,7 +336,12 @@ public class AgentDelegationService {
             if (checkTree && !withinCheckLimit(origin, rootId)) {
                 return rejected(Failure.CHECK_LIMIT, origin, "살펴보기가 끝났거나 위임 상한에 닿았다");
             }
-            if (executions.countByRootExecutionIdAndStatusAndDelegationKeyIsNotNull(rootId, ExecutionStatus.RUNNING) >= settings.maxConcurrentChildren()) {
+            // 하위 작업 쪽 실행은 루트당 한도에 세지 않고, 하위 작업 안의 위임은 그 하위 작업 안에서 센다(multi-task-card 설계 DECISION10).
+            Long subtaskId = subtaskExecutions.findSubtaskId(origin.id());
+            long runningChildren = subtaskId == null
+                ? subtaskExecutions.countRunningDelegationsOutsideSubtasks(rootId)
+                : subtaskExecutions.countRunningDelegationsInside(subtaskId);
+            if (runningChildren >= settings.maxConcurrentChildren()) {
                 return rejected(Failure.TOO_MANY_CHILDREN, origin, "루트당 동시 위임 한도에 닿았다");
             }
             // 남은 시간이 없으면 실행 스레드를 띄우지 않는다. 띄우면 곧바로 포기하게 되고 CANCELLED 줄만 남는다.

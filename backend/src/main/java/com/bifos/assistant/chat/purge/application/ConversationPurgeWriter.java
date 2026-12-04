@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.purge.application.port.ConversationActionPurge;
 import com.bifos.assistant.chat.purge.application.port.ConversationNativeResultPurge;
 import com.bifos.assistant.chat.purge.application.port.ConversationOfferPurge;
 import com.bifos.assistant.chat.purge.application.port.ConversationSuggestionPurge;
+import com.bifos.assistant.chat.purge.application.port.ConversationSubtaskPurge;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
@@ -45,6 +46,7 @@ class ConversationPurgeWriter {
     private final ConversationSuggestionPurge suggestions;
     private final ConversationOfferPurge offers;
     private final ConversationNativeResultPurge nativeResults;
+    private final ConversationSubtaskPurge subtasks;
     private final ChatContentMutationCoordinator mutations;
     private final ContentDraftRepository drafts;
     private final ContentDraftCreationRequestRepository creationRequests;
@@ -77,6 +79,7 @@ class ConversationPurgeWriter {
         messages.deleteAllOf(conversationId);
         executions.eraseBodies(conversationId);
         nativeResults.eraseBodies(conversationId);
+        subtasks.deleteSubtasks(conversationId);
         actions.eraseBodies(conversationId, now);
         suggestions.eraseSuggestions(conversationId);
         offers.eraseOffers(conversationId);

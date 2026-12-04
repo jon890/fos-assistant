@@ -3,6 +3,7 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `architecture`
+- **부분 대체**: "Control Plane 은 workflow engine 이 되지 않는다" 는 [ADR-20261204 / subtask-scheduling](../../backend/docs/adr/ADR-20261204-subtask-scheduling.md) 이 부분 대체한다. 비서가 정한 하위 작업 목록과 앞뒤는 Control Plane 이 저장해 차례대로 시작한다. 무엇을 나누고 누구에게 맡길지는 그대로 Hermes 가 정한다.
 - 이전 기록: [ADR-017](archive/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md). 다른 에이전트를 부르는 도구의 계약은 [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) 가 갖는다.
 
 ### 결정

@@ -74,11 +74,9 @@ public class AgentExecution {
 
     /**
      * 이 실행이 속한 Hermes session. 제출하기 전에 적는다.
-     *
-     * <p>대화 turn 은 그 대화의 루트 session 을 적는다. 압축 교체로 Hermes 에 보낸 session 이 바뀌어도
-     * MCP {@code agent_*} 호출이 들고 오는 서명한 루트 session 으로 이 실행을 찾게 하기 위해서다
-     * (ADR-031). 루트가 없는 옛 대화는 보낸 session 을 적는다. 흐름의 하위 실행은 Control Plane 이 정한
-     * {@code fos-<uuid>} 이고, 과거 Memory 제안 실행은 비어 있다.
+     * <p>대화 turn 은 그 대화의 루트 session 을 적는다. 압축 교체로 Hermes 에 보낸
+     * session 이 바뀌어도 MCP {@code agent_*} 호출이 들고 오는 서명한 루트 session 으로 이 실행을 찾게 하기 위해서다(ADR-031). 루트가 없는
+     * 옛 대화는 보낸 session 을 적는다. 흐름의 하위 실행은 Control Plane 이 정한 {@code fos-<uuid>} 이고, 과거 Memory 제안 실행은 비어 있다.
      */
     @Column(name = "hermes_session_id", length = 128)
     private String hermesSessionId;
@@ -140,6 +138,10 @@ public class AgentExecution {
 
     @Column(name = "progress_key_id", insertable = false, updatable = false)
     private Long progressKeyId;
+
+    /** 속한 하위 작업(multi-task-card 설계). 시작할 때 {@code SubtaskExecutionRepository} 가 적고 엔티티 저장은 덮지 않는다. */
+    @Column(name = "subtask_id", insertable = false, updatable = false)
+    private Long subtaskId;
 
     @Column(name = "input_tokens")
     private Long inputTokens;

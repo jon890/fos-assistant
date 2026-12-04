@@ -356,7 +356,7 @@ test("기다림 점이 있던 자리에 답이 들어와 얼굴과 첫 줄이 �
     await hermes.waitForHeldRun();
 
     const pending = page.getByTestId("pending-assistant");
-    const dots = pending.getByRole("status", { name: "비서의 답을 기다리는 중" });
+    const dots = pending.getByRole("status", { name: /답을 준비하고 있어요/ });
     await expect(dots).toBeVisible();
     // 기다림 줄은 4px 올라오며 등장한다. 다 올라온 뒤의 자리를 측정한다.
     await pending.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));

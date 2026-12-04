@@ -345,10 +345,13 @@ Control Plane 이 제출하지 않는 실행(Hermes native 하위 에이전트, 
 | 한도 | 단위 | 값 | 닿으면 | 세는 곳 |
 | --- | --- | --- | --- | --- |
 | 대화 잠금 | 대화 하나 | turn 1개 | `CONVERSATION_BUSY`. 화면은 글만 보낸 경우 대기 메시지로 넣는다 | `TurnCancellation` 메모리 |
-| 루트당 위임 | 실행 트리 하나 | `assistant.delegation.max-concurrent-children` | `TOO_MANY_CHILDREN` | `RUNNING` 이고 `delegation_key` 가 있는 실행 줄 |
+| 루트당 위임 | 실행 트리 하나 | `assistant.delegation.max-concurrent-children` | `TOO_MANY_CHILDREN` | `RUNNING` 이고 `delegation_key` 가 있는 실행 줄. 하위 작업 쪽 실행(`subtask_id` 가 있음)은 빼고, 하위 작업 안에서 맡긴 실행은 같은 하위 작업 안에서 센다 |
+| 하위 작업 | 사용자 한 명 | `assistant.delegation.max-running-subtasks` | 하위 작업은 거절되지 않고 차례를 기다린다. 하위 작업 안에서 맡긴 실행은 `BUSY` | `subtask_id` 가 있는 `RUNNING` 실행 줄과 아직 실행 줄이 없는 `RUNNING` 하위 작업([큰 작업 카드 설계](../multi-task-card/design.md) 의 "차례 정하기") |
 | 서버 전체 위임 | Control Plane 프로세스 | `assistant.delegation.max-active` | `BUSY` | `AgentDelegationService` 의 semaphore |
 | **사용자 실행** | 사용자 한 명 | `assistant.user-execution.max-running` | turn 은 `USER_BUSY`, 위임은 `BUSY`, 백그라운드는 건너뛴다 | `UserExecutionLimiter` 가 「세는 방법」 으로 |
 | Hermes listener | 공유 listener 하나 | `gateway.api_server.max_concurrent_runs` | Hermes 가 429. Control Plane 은 `HERMES_BUSY` 로 적는다 | Hermes |
+
+**사용자 한도(기본 5)는 하위 작업 자리(기본 4)보다 하나 크게 둔다.** 하위 작업 넷이 돌아도 사람이 보낸 글은 남은 한 자리로 받는다. 그 자리도 차 있으면 지금처럼 `USER_BUSY` 다.
 
 **사용자 한도는 그 아래 한도들보다 작게 둔다.**
 한 사용자가 서버 전체 위임 자리나 Hermes listener 자리를 모두 가져가지 못하게 하기 위해서다.
@@ -357,7 +360,8 @@ Control Plane 이 제출하지 않는 실행(Hermes native 하위 에이전트, 
 | 경로 | 판정 순서 |
 | --- | --- |
 | 대화 turn | 대화 잠금, 사용자 한도 |
-| `agent_delegate` | 깊이, 에이전트, 같은 호출, 루트당 위임, 서버 전체 위임, 사용자 한도 |
+| `agent_delegate` | 깊이, 에이전트, 같은 호출, 루트당 위임, 서버 전체 위임, 사용자 한도. 하위 작업 안에서 맡기면 사용자 한도는 대화 한 자리를 남기고 하위 작업 자리도 함께 본다 |
+| 하위 작업 시작 | 하위 작업 자리, 서버 전체 위임, 사용자 한도. 사용자 한도나 Hermes 가 바쁘면 실패가 아니라 다시 줄 선다 |
 | 백그라운드 | 기능이 켜졌는지, 사용자 한도(예비 자리 포함) |
 
 ### 세는 방법
