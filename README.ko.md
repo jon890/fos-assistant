@@ -143,7 +143,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 ### 플러그인과 승인
 
 - **한 번 연결하면 전문 에이전트가 맡는다.** 플러그인은 에이전트에게 외부 서비스의 도구를 쥐어 주어 그 에이전트의 역할을 넓힌다. 외부 서비스 연결 화면에서 key 를 넣거나, 플러그인이 지원하면 단추를 눌러 로그인해 계정을 한 번 연결한다. 연결을 마치면 「<서비스> 담당」 비공개 전문 에이전트가 저절로 생겨 그 연결이 붙고, 비서가 그 서비스의 일을 그 에이전트에게 맡긴다. 대화에서 연결해 달라고 부탁해도 된다([`docs/features/connectors/connector/README.md`](docs/features/connectors/connector/README.md), [`docs/features/connectors/connector-oauth/README.md`](docs/features/connectors/connector-oauth/README.md), [`docs/features/connectors/chat-service-connection/README.md`](docs/features/connectors/chat-service-connection/README.md)).
-- **붙이면 재시작 없이 반영된다.** 처음 붙인 플러그인은 공유 gateway 를 재시작하지 않고 잠시 뒤의 실행부터 쓰인다. 그동안 다른 사용자의 대화가 끊기지 않는다([ADR-20261007 / connector-live-reload](docs/adr/ADR-20261007-connector-live-reload.md)).
+- **붙이면 재시작 없이 반영된다.** 처음 붙인 플러그인은 공유 gateway 를 재시작하지 않고 잠시 뒤의 실행부터 쓰인다. 그동안 다른 사용자의 대화가 끊기지 않는다([ADR-20261204 / connector-apply](docs/adr/ADR-20261204-connector-apply.md)).
 - **외부 서비스 연결 화면의 플러그인 카드.** 플러그인마다 아이콘과 소개 링크, 도구 요약을 카드로 보인다. 아이콘은 plugin 안의 파일만 쓰고 외부 주소를 부르지 않는다([ADR-20261008 / connector-card](docs/adr/ADR-20261008-connector-card.md), [`docs/prd.md`](docs/prd.md)).
 - **쓰기는 승인 카드에서.** 외부 서비스에 쓰는 호출은 보낼 내용을 그대로 보이는 카드에서 기다리고, 사용자가 승인한 뒤에 승인한 인자 그대로 한 번만 실행된다. 상시 허락을 줄 수 있는 도구는 사용자가 허락한 기간 동안 카드 없이 실행되고, 외부로 내보내는 도구는 상시 허락을 막아 둔다. 같은 도구의 승인은 묶어 보인다([`docs/features/connectors/connector-policy/README.md`](docs/features/connectors/connector-policy/README.md)).
 

@@ -173,7 +173,7 @@ class HandoffReloginsTest {
         verify(handoffs).close(action, false, HandoffOutcome.DONE);
         verify(notices).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
         verify(pending, never()).enqueue(any(), any(), anyString());
-        verify(continuation, never()).resume(any(), any(), any(), any());
+        verify(continuation, never()).resume(any(), any(), any(), any(), any());
     }
 
 
@@ -246,7 +246,7 @@ class HandoffReloginsTest {
     void readOnlyConversationBusyKeepsCard() throws Exception {
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
         when(continuation.requiresServerResume(any(), eq(CONVERSATION))).thenReturn(true);
-        when(continuation.resume(any(), eq(CONVERSATION), any(), any())).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
+        when(continuation.resume(any(), eq(CONVERSATION), any(), any(), any())).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
 
         assertThat(relogins.run(action, false, Instant.now())).isFalse();
         tasks.awaitIdle(Duration.ofSeconds(5));

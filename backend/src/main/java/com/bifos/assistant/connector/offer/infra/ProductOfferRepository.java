@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +31,14 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
 
     Optional<ProductOffer> findFirstByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(
         Long userId, Long conversationId, OfferStatus status, Instant now);
+
+
+    /** 그 시각 뒤에 만든 그 상태의 카드다. 구매 일 판정이 고른 카드를 일로 찾는다. */
+    List<ProductOffer> findByStatusAndCreatedAtGreaterThanEqualOrderByIdAsc(OfferStatus status, Instant from);
+
+
+    /** 그 승인 줄들을 낳은 카드다. 카드에서 열린 승인 줄을 카드 없는 일과 구분한다. */
+    List<ProductOffer> findByActionIdIn(Collection<Long> actionIds);
 
 
     /** 그 대화의 카드를 만든 차례로 읽는다. */

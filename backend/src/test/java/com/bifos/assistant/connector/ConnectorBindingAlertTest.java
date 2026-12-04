@@ -63,7 +63,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 자동 반영이 실패했거나 대기가 24시간 넘게 남은 바인딩에만 그룹 관리자 알림이 한 번 가는지 본다(ADR-20261120 / connector-auto-apply,
+ * 자동 반영이 실패했거나 대기가 24시간 넘게 남은 바인딩에만 그룹 관리자 알림이 한 번 가는지 본다(ADR-20261204 / connector-apply,
  * 스펙 REQ8).
  *
  * <p>재시작 대기는 {@code plugin_updated} 답으로 만들고 시각은 {@link TestClock} 을 앞으로 돌린다. 기동 시각은 모르는 것으로 두어 재시작

@@ -77,16 +77,16 @@ test("맡긴 실행 안의 도구 줄은 비서의 상태로 보지 않는다", 
   assert.equal(liveMood(running(item("쇼핑 담당", "running", { kind: "subagent", delegated: true, pairKey: "41" }))), "thinking");
 });
 
-test("얼굴은 답 자리 캐릭터가 보이면 눈만 깜박이고 안 보이면 같은 상태로 움직인다", () => {
-  assert.deepEqual(faceLook({ live: "browser", answerVisible: true, needsAction: false }), { mood: "idle", motion: "blink" });
-  assert.deepEqual(faceLook({ live: "browser", answerVisible: true, needsAction: true }), { mood: "idle", motion: "blink" });
-  assert.deepEqual(faceLook({ live: "browser", answerVisible: false, needsAction: false }), { mood: "browser", motion: "loop" });
-  assert.deepEqual(faceLook({ live: "thinking", answerVisible: false, needsAction: true }), { mood: "thinking", motion: "loop" });
+test("큰 얼굴은 답이 도는 동안 확인할 일과 상관없이 답 자리와 같은 상태로 움직인다", () => {
+  // assistant-presence 스펙 DECISION6: 답 자리가 보여도 눈만 깜박이지 않는다.
+  assert.deepEqual(faceLook({ live: "browser", needsAction: false }), { mood: "browser", motion: "loop" });
+  assert.deepEqual(faceLook({ live: "browser", needsAction: true }), { mood: "browser", motion: "loop" });
+  assert.deepEqual(faceLook({ live: "thinking", needsAction: true }), { mood: "thinking", motion: "loop" });
 });
 
 test("답이 돌지 않으면 확인할 일이 있을 때만 사람을 기다리고 없으면 멈춘다", () => {
-  assert.deepEqual(faceLook({ live: null, answerVisible: false, needsAction: true }), { mood: "waiting", motion: "loop" });
-  assert.deepEqual(faceLook({ live: null, answerVisible: true, needsAction: false }), STILL_FACE);
+  assert.deepEqual(faceLook({ live: null, needsAction: true }), { mood: "waiting", motion: "loop" });
+  assert.deepEqual(faceLook({ live: null, needsAction: false }), STILL_FACE);
   assert.deepEqual(STILL_FACE, { mood: "idle", motion: "still" });
 });
 

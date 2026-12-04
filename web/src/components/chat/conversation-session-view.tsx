@@ -10,13 +10,13 @@ import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
 import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
-import { ReadOnlyNotice } from "./read-only-notice";
 import { ConversationNotFound } from "./conversation-not-found";
-import { TopBarSlot } from "@/components/shell/chat-chrome";
+import { RoomTopBar, useRoomChrome } from "./live-line";
 import { cn } from "cn";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useJellyFace } from "./use-jelly-face";
 import { useConversationTodo } from "./use-conversation-todo";
+import { ResultTodosProvider } from "./result-todos";
 import type { Props } from "./conversation-session-view-types";
 
 export function ConversationSessionView({
@@ -86,11 +86,10 @@ export function ConversationSessionView({
   jumpTarget,
 }: Props) {
   const { replyTo, replyRef, setReplyTo } = useReplyTarget();
-  // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
   const assistantName = assistantNameOf(agents);
-  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69). 대화 줄은 기다리지 않는다.
+  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69).
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
     setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));
@@ -123,6 +122,16 @@ export function ConversationSessionView({
   const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
   const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
+  const { presence, line } = useRoomChrome({
+    notFound,
+    settling,
+    startScreen,
+    room,
+    todo,
+    live: face.live !== null,
+    activity,
+    conversationId,
+  });
   if (notFound) {
     return <ConversationNotFound />;
   }
@@ -142,102 +151,98 @@ export function ConversationSessionView({
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
             {...(room
-              ? { room, status: todo.status, assistantName, face: face.look! }
+              ? { room, line, assistantName, face: face.look!, presence }
               : {})}
           />
         )}
-        {room ? (
-          <>
-            <TopBarSlot slot="status">{todo.status}</TopBarSlot>
-            <TopBarSlot slot="subtitle">{todo.progress}</TopBarSlot>
-            <TopBarSlot slot="actions">{todo.entry}</TopBarSlot>
-          </>
-        ) : null}
+        {room ? <RoomTopBar line={line} entry={todo.entry} /> : null}
         {startScreen ? null : (
-          <MessageList
-            {...todo.messageCards}
-            paging={paging}
-            jumpTarget={jumpTarget}
-            queued={queued}
-            turns={turns}
-            liveDelegations={liveDelegations}
-            liveImages={liveImages}
-            liveExecutionId={executionId}
-            outgoing={outgoing}
-            loading={messagesLoading}
-            sending={sending}
-            activity={activity}
-            conversationId={conversationId}
-            liveExpanded={liveExpanded}
-            onLiveExpandedChange={(value) => {
-              liveExpandedRef.current = value;
-              setLiveExpanded(value);
-            }}
-            expandedOnDone={expandedOnDone}
-            turnError={turnError}
-            onOpenSaved={(executionId) =>
-              setPanelTarget({
-                kind: "activity",
-                target: { mode: "saved", executionId },
-              })
-            }
-            onOpenLive={() => {
-              if (activity)
+          <ResultTodosProvider value={todo.resultTodos}>
+            <MessageList
+              {...todo.messageCards}
+              paging={paging}
+              jumpTarget={jumpTarget}
+              queued={queued}
+              turns={turns}
+              liveDelegations={liveDelegations}
+              liveImages={liveImages}
+              liveExecutionId={executionId}
+              outgoing={outgoing}
+              loading={messagesLoading}
+              sending={sending}
+              activity={activity}
+              conversationId={conversationId}
+              liveExpanded={liveExpanded}
+              onLiveExpandedChange={(value) => {
+                liveExpandedRef.current = value;
+                setLiveExpanded(value);
+              }}
+              expandedOnDone={expandedOnDone}
+              turnError={turnError}
+              onOpenSaved={(executionId) =>
                 setPanelTarget({
                   kind: "activity",
-                  target: { mode: "live", state: activity },
-                });
-            }}
-            onOpenArtifact={(messageId, path, name) =>
-              setPanelTarget({ kind: "artifact", messageId, path, name })
-            }
-            // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
-            skillCommandChips={skillCommandsEnabled}
-            assistantName={currentAgent?.primary ? assistantName : null}
-            liveAvatar={face.liveAvatar}
-            selectedVersions={selectedVersions}
-            onVersionChange={changeVersion}
-            onRegenerate={
-              readOnly
-                ? undefined
-                : () => {
-                    void regenerate();
-                  }
-            }
-            onRetry={
-              readOnly
-                ? undefined
-                : () => {
-                    void regenerate();
-                  }
-            }
-            onRetryDelivery={
-              readOnly
-                ? undefined
-                : (deliveryId) => {
-                    void retryDeliveryTurn(deliveryId);
-                  }
-            }
-            // 다른 turn 이 도는 동안에는 보내도 서버가 막으므로 단추도 막는다.
-            deliveryRetrying={deliveryRetrying || sending}
-            memoryCaptures={memoryCaptures.captures}
-            onMemoryCapturesChanged={(removedId) => {
-              // 기억 기록을 되돌리거나 고치거나 받아들이면 참고한 기억도 바뀐다
-              memoryCaptures.changed(removedId);
-              memoryUses.reload();
-            }}
-            memoryUses={memoryUses.uses}
-            // 질문 카드는 답이 오는 중에도 보인다. 그때 고른 답은 입력창의 보내기와 같이 대기 메시지로 들어간다.
-            // 지난 카드의 답은 그 카드가 든 답을 가리킨다(open-ask-cards 설계).
-            onAnswer={
-              readOnly
-                ? undefined
-                : (text, replyMessageId) => {
-                    void answerCard(text, replyMessageId);
-                  }
-            }
-            onReply={readOnly ? undefined : setReplyTo}
-          />
+                  target: { mode: "saved", executionId },
+                })
+              }
+              onOpenLive={() => {
+                if (activity)
+                  setPanelTarget({
+                    kind: "activity",
+                    target: { mode: "live", state: activity },
+                  });
+              }}
+              onOpenArtifact={(messageId, path, name) =>
+                setPanelTarget({ kind: "artifact", messageId, path, name })
+              }
+              // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
+              skillCommandChips={skillCommandsEnabled}
+              assistantName={currentAgent?.primary ? assistantName : null}
+              liveAvatar={face.liveAvatar}
+              selectedVersions={selectedVersions}
+              onVersionChange={changeVersion}
+              onRegenerate={
+                readOnly
+                  ? undefined
+                  : () => {
+                      void regenerate();
+                    }
+              }
+              onRetry={
+                readOnly
+                  ? undefined
+                  : () => {
+                      void regenerate();
+                    }
+              }
+              onRetryDelivery={
+                readOnly
+                  ? undefined
+                  : (deliveryId) => {
+                      void retryDeliveryTurn(deliveryId);
+                    }
+              }
+              // 다른 turn 이 도는 동안에는 보내도 서버가 막으므로 단추도 막는다.
+              deliveryRetrying={deliveryRetrying || sending}
+              memoryCaptures={memoryCaptures.captures}
+              onMemoryCapturesChanged={(removedId) => {
+                // 기억 기록을 되돌리거나 고치거나 받아들이면 참고한 기억도 바뀐다
+                memoryCaptures.changed(removedId);
+                memoryUses.reload();
+              }}
+              memoryUses={memoryUses.uses}
+              // 질문 카드는 답이 오는 중에도 보인다. 그때 고른 답은 입력창의 보내기와 같이 대기 메시지로 들어간다.
+              // 지난 카드의 답은 그 카드가 든 답을 가리킨다(open-ask-cards 설계).
+              onAnswer={
+                readOnly
+                  ? undefined
+                  : (text, replyMessageId) => {
+                      void answerCard(text, replyMessageId);
+                    }
+              }
+              onReply={readOnly ? undefined : setReplyTo}
+            />
+          </ResultTodosProvider>
         )}
         <div
           className={cn(
@@ -287,12 +292,9 @@ export function ConversationSessionView({
           />
           {readOnly ? (
             <>
-              <ReadOnlyNotice
-                canStop={executionId !== null && !stopRequested}
-                onStop={() => {
-                  void stop();
-                }}
-              />
+              <Notice className="mx-auto mb-2 w-full max-w-3xl">
+                이 대화에 메시지를 보낼 수 없어요.
+              </Notice>
             </>
           ) : (
             <>

@@ -17,11 +17,9 @@ import type { SourceReadSummary } from "@/components/chat/message-types";
 import { ActivityReferences } from "./activity-references";
 import { MemoryUseFeedback } from "@/components/chat/memory-use-feedback";
 import { ActivityTimeline } from "./activity-timeline";
-import { isReadableDetail } from "@/lib/tool-label";
 import { activitySummaryLabel } from "@/lib/tool-kind";
 import { OutcomeIcon, RunningLine } from "./activity-line";
 import {
-  activityLabel,
   fromTree,
   type ActivityItem,
   type ActivityState,
@@ -29,6 +27,8 @@ import {
 import {
   activityOutcome,
   activityUses,
+  latestRunning,
+  runningLine,
   type ActivityOutcome,
 } from "./activity-summary";
 
@@ -111,11 +111,7 @@ export function ActivityBlock(props: Props) {
 
   const live = props.mode === "live";
   const running = props.mode === "live" && props.state.endedAt === null;
-  const latest = running
-    ? props.state.items.findLast(
-        (item) => item.state === "running" || item.kind === "interim",
-      )
-    : null;
+  const latest = running ? latestRunning(props.state) : null;
   // 끝난 블록의 한 줄은 쓴 것의 종류를 잇는다. 수와 모델과 토큰은 대화에 그리지 않는다.
   const outcome: ActivityOutcome =
     props.mode === "live"
@@ -131,14 +127,9 @@ export function ActivityBlock(props: Props) {
       : (props.summary.uses ?? []),
     outcome,
   );
-  const latestLabel = latest
-    ? `${latest.kind === "interim" ? "비서 안내: " : ""}${activityLabel(latest)}`
-    : "준비하고 있어요";
-  // 대상은 사람 말로 쓰인 검색어와 사진 질문만 보인다(ADR-038).
-  const latestTarget =
-    latest?.kind === "tool" && latest.detail && isReadableDetail(latest.name)
-      ? latest.detail
-      : null;
+  const { label: latestLabel, target: latestTarget } = running
+    ? runningLine(props.state)
+    : { label: "", target: null };
   const durationMs =
     props.mode === "saved"
       ? props.summary.durationMs

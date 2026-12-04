@@ -375,6 +375,19 @@ public class ContentDraftJobs implements ContentDraftSaveRequests, ContentDraftJ
     }
 
 
+    /** 그 사용자의 승인 줄(내부 번호) 가운데 원고 저장 job 링크가 있는 줄이다. 완료한 일이 원고 저장 줄을 가린다. 대화를 묻지 않는다. */
+    @Transactional(readOnly = true)
+    public Set<Long> linkedActionRows(Long userId, Collection<Long> actionRowIds) {
+        if (actionRowIds.isEmpty()) {
+            return Set.of();
+        }
+        return snapshotRows.findByJobActionIdIn(actionRowIds).stream()
+            .filter(snapshot -> snapshot.ownerUserId().equals(userId))
+            .map(snapshot -> snapshot.job().actionId())
+            .collect(Collectors.toSet());
+    }
+
+
     /**
      * 승인·거절 응답의 그 줄에 붙일 원고 요약이다. 주인의 줄이 아니거나 job 링크가 없으면 빈 값이다. 보관한 상태만 읽는다.
      * 응답에 요약이 없으면 화면이 그 줄을 일반 카드로 바꿔 그린다.

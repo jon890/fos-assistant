@@ -263,6 +263,22 @@ class FollowUpServiceTest {
 
 
     @Test
+    @DisplayName("남의 할 일을 그만두거나 고치려 해도 404 이고 그 할 일의 상태와 제목은 그대로다")
+    void othersCannotDropOrRevise() {
+        FollowUpSnapshot created = followUps.create(dad, input(TITLE));
+
+        assertCode(() -> followUps.drop(kid, created.publicId()), ErrorCode.FOLLOW_UP_NOT_FOUND);
+        assertCode(() -> followUps.update(kid, created.publicId(), new FollowUpPatch("바꾼 제목", false, null, null)),
+            ErrorCode.FOLLOW_UP_NOT_FOUND);
+
+        assertThat(followUps.list(dad)).singleElement().satisfies(row -> {
+            assertThat(row.status()).isEqualTo(created.status());
+            assertThat(row.title()).isEqualTo(TITLE);
+        });
+    }
+
+
+    @Test
     @DisplayName("남의 대화에 할 일을 연결하려 하면 404 CONVERSATION_NOT_FOUND 다")
     void rejectsOthersConversation() {
         Conversation kids = conversationOf(kid);

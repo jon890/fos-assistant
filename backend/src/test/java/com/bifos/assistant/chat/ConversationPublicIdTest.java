@@ -236,15 +236,15 @@ class ConversationPublicIdTest {
 
 
     @Test
-    @DisplayName("새 대화는 v7 공개 식별자를 받고 목록이 같은 식별자를 낸다")
-    void newConversationGetsV7PublicIdAndListReturnsSameId() throws Exception {
+    @DisplayName("새 대화는 v7 공개 식별자를 받고 한 줄 조회가 같은 식별자를 낸다")
+    void newConversationGetsV7PublicIdAndLookupReturnsSameId() throws Exception {
         CurrentUser dad = member("public-dad");
         UUID id = started(dad);
 
         assertThat(id.version()).isEqualTo(7);
-        mvc.perform(get("/api/v1/chat/conversations"))
+        mvc.perform(get("/api/v1/chat/conversations/{id}", id))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items[0].id").value(id.toString()));
+            .andExpect(jsonPath("$.id").value(id.toString()));
     }
 
 

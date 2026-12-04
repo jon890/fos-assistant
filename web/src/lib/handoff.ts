@@ -58,7 +58,7 @@ export const HUMAN_BROWSER_DONE =
   "「내 브라우저」를 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.";
 
 /**
- * 단계마다 카드 제목과 「다 했어요」 가 보내는 글이다. 제목은 Control Plane 의 `HandoffNeed.title()` 과 같다.
+ * 단계마다 카드 제목과 「다 했어요」 가 보내는 글의 가운데 문장이다. 보낼 때는 `handoffDoneText` 가 사이트 이름과 끝 말을 붙인다. 제목은 Control Plane 의 `HandoffNeed.title()` 과 같다.
  * 어휘는 `docs/adr/ADR-20261111-connector-handoff.md` 의 「결정」 이 갖는다.
  */
 export const HANDOFF_TEXT: Record<
@@ -113,7 +113,7 @@ export const HANDOFF_TEXT: Record<
  */
 export type HandoffOutcome = "DONE" | "STOP";
 
-/** 닫기 API 의 답이다. `CONTINUE` 와 `STOPPED` 에서만 단추의 글을 보낸다. */
+/** 닫기 API 의 답이다. `CONTINUE` 에서만 이어 가는 글을 보낸다. */
 export type HandoffCloseResult =
   | "CONTINUE"
   | "RESUMED"
@@ -131,14 +131,12 @@ const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
   "ALREADY_CLOSED",
 ];
 
-/** 「그만할래요」 가 보내는 글이다. 비서가 그 일을 멈추고 다시 부르지 않게 한다. */
-export const HANDOFF_STOP =
-  "이 일은 그만할게요. 멈춘 단계부터 이어 가지 않아도 돼요.";
-
-/** 카드의 단추 하나다. 누르면 서버가 그 카드를 닫고, 처음 닫은 때만 `text` 를 다음 메시지로 보낸다. */
+/**
+ * 카드의 단추 하나다. 누르면 서버가 그 카드를 닫는다. `DONE` 은 처음 닫은 때만 `handoffDoneText` 의 글을 다음 메시지로 보낸다. `STOP` 은 글을
+ * 보내지 않는다. 서버가 그 사이트의 일만 그만뒀다는 알림 줄을 남긴다. 대화에 다른 일이 함께 있을 때 비서가 "이 일" 을 다른 일로 읽고 멈추던 것을 막는다.
+ */
 export type HandoffAction = {
   label: string;
-  text: string;
   outcome: HandoffOutcome;
 };
 
@@ -150,21 +148,37 @@ export type HandoffAction = {
 export function handoffActions(need: HandoffNeed): HandoffAction[] {
   if (need === "PAYMENT")
     return [
-      {
-        label: "결제했어요",
-        text: HANDOFF_TEXT.PAYMENT.done,
-        outcome: "DONE",
-      },
-      {
-        label: "사지 않을래요",
-        text: "결제하지 않고 그만둘게요. 주문 확인은 하지 않아도 돼요.",
-        outcome: "STOP",
-      },
+      { label: "결제했어요", outcome: "DONE" },
+      { label: "사지 않을래요", outcome: "STOP" },
     ];
   return [
-    { label: "다 했어요", text: HANDOFF_TEXT[need].done, outcome: "DONE" },
-    { label: "그만할래요", text: HANDOFF_STOP, outcome: "STOP" },
+    { label: "다 했어요", outcome: "DONE" },
+    { label: "그만할래요", outcome: "STOP" },
   ];
+}
+
+/** 이어 가는 글의 끝 말이다. 그 사이트의 일만 이어 가고 대화의 다른 일은 건드리지 않게 한다. */
+export const HANDOFF_OTHERS_KEPT = "다른 일은 그대로 두세요.";
+
+/**
+ * 「다 했어요」 와 「결제했어요」 가 보내는 글이다. 단계의 글 앞에 사이트 이름을 붙이고 끝에 다른 일은 두라는 말을 붙인다. 대화에 멈춘 일이 여럿이어도
+ * 비서가 "멈춘 단계" 를 그 사이트의 일로 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 이 같은 모양으로 쓴다. 사이트 이름은 닫기 답의
+ * `siteName` 이 있으면 그것이다. Control Plane 이 낸 로그인 카드는 플러그인 이름이 모두 같아 서버가 사이트 연결의 사이트나 남긴 탭의 주소로 정한다.
+ */
+export function handoffDoneText(
+  handoff: Handoff,
+  siteName: string | null = null,
+): string {
+  return `[${siteName ?? handoff.connectorTitle}] ${HANDOFF_TEXT[handoff.need].done} ${HANDOFF_OTHERS_KEPT}`;
+}
+
+/** 닫기 답의 사이트 이름을 읽는다. 없거나 글이 아니면 null 이다. */
+export function safeHandoffCloseSite(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const siteName = (value as Record<string, unknown>).siteName;
+  return typeof siteName === "string" && siteName.trim()
+    ? siteName.trim().slice(0, 100)
+    : null;
 }
 
 /** 닫기 API 의 응답을 읽는다. 모양이 틀리면 null 이다. */
@@ -176,9 +190,12 @@ export function safeHandoffClose(value: unknown): HandoffCloseResult | null {
     : null;
 }
 
-/** 닫기 답을 받고 단추의 글을 보낼지다. 다른 창이 먼저 닫았거나 이어 갈 수 없으면 보내지 않는다. */
+/**
+ * 닫기 답을 받고 이어 가는 글을 보낼지다. 이 요청이 닫았고 이어 갈 수 있을 때(`CONTINUE`)만 보낸다. 그만뒀으면(`STOPPED`) 서버가 알림 줄을
+ * 남겼고, 다른 창이 먼저 닫았거나 이어 갈 수 없으면 보내지 않는다.
+ */
 export function handoffCloseSends(result: HandoffCloseResult): boolean {
-  return result === "CONTINUE" || result === "STOPPED";
+  return result === "CONTINUE";
 }
 
 /** 카드 본문 끝의 안내다. 단추 이름을 그대로 쓴다. */

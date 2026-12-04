@@ -50,6 +50,23 @@ public class BrowserLeftTabs {
 
 
     /**
+     * 그 탭의 지금 주소다. 넘기기 카드의 글에 어느 사이트의 일인지 적을 때 쓴다. 브라우저가 {@code since} 뒤에 다시 켜졌거나 꺼졌거나, 탭이 없거나, 탭 목록을
+     * 읽지 못하면 빈 값이다.
+     */
+    public Optional<String> url(Long userId, String tab, Instant since) {
+        try {
+            Optional<URI> cdp = browsers.findByUserId(userId).filter(browser -> runningSince(browser, since))
+                .map(UserBrowser::containerId).flatMap(runtime::cdpAddress);
+            return cdp.flatMap(address -> targets.list(address).stream().filter(target -> target.id().equals(tab)).findFirst())
+                .map(target -> target.url());
+        } catch (RuntimeException ex) {
+            log.warn("남긴 탭의 주소를 읽지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    /**
      * 그 탭을 닫는다. 브라우저가 {@code since} 전부터 켜져 있을 때만 닫는다. 플러그인은 다음 호출을 시작할 때 남긴 탭을 닫으려 하지만 카드가 열린 동안
      * 중계가 거절하고 플러그인은 그 탭을 잊는다. 그래서 카드를 닫은 쪽이 대신 닫는다. 실패는 로그만 남긴다. 남은 탭은 사람이 닫는다.
      */

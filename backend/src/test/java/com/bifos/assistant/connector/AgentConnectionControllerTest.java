@@ -59,7 +59,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 에이전트 상세의 연결 경로가 주인만 붙이고 떼게 하고, 응답에 설치의 내부 이름을 싣지 않는지 본다(ADR-083).
+ * 에이전트 상세의 연결 경로가 주인만 붙이고 떼게 하고, 응답에 설치의 내부 이름을 싣지 않는지 본다(ADR-20261204 / connector-binding).
  *
  * <p>권한은 실제 바인딩 서비스와 저장소로 판정한다. 로그인 사용자와 대시보드의 커넥터, 스킬, 도구 목록 경로만 대역이다.
  */

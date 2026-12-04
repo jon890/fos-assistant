@@ -206,7 +206,7 @@ stateDiagram-v2
 | 부르는 곳(`connector`) | 언제 | 대화에 |
 | --- | --- | --- |
 | 넘기기 닫기 API(`ConnectorHandoffs.close`) | 하위 작업의 넘기기를 "다 했어요" 나 대화 안 로그인 카드의 로그인 끝으로 닫았다 | 답은 지금 있는 `RESUMED` 다. 웹은 글을 보내지 않는다 |
-| 같은 API 의 "그만할래요" | 하위 작업의 넘기기를 그만뒀다 | 넘기기를 먼저 닫지 않고 그 하위 작업의 줄 그만두기를 하며, 그만두기의 정리가 넘기기를 닫고 남긴 탭을 놓는다. 답은 `RESUMED` 다(DECISION5). `STOPPED` 를 주면 웹이 그만두는 글을 보낸다. 승인한 실행이 돌면 아무것도 바꾸지 않고 `CONNECTOR_ACTION_EXECUTING` 이다 |
+| 같은 API 의 "그만할래요" | 하위 작업의 넘기기를 그만뒀다 | 넘기기를 먼저 닫지 않고 그 하위 작업의 줄 그만두기를 하며, 그만두기의 정리가 넘기기를 닫고 남긴 탭을 놓는다. 답은 `RESUMED` 다(DECISION5). `STOPPED` 를 주면 서버가 대화에 그만뒀다는 알림 줄을 남긴다. 승인한 실행이 돌면 아무것도 바꾸지 않고 `CONNECTOR_ACTION_EXECUTING` 이다 |
 | 읽기 전용 대화의 로그인 끝(`HandoffLoginContinuation`) | 지금은 서버가 이어 가는 turn 을 직접 연다 | 하위 작업이면 turn 을 열지 않고 `SubtaskResume` 을 부른다 |
 | 저장한 로그인으로 다시 로그인(`HandoffRelogins`) | 지금은 대기 메시지 `RELOGGED_MESSAGE` 를 대화에 넣는다 | 하위 작업이면 넣지 않고 `SubtaskResume` 을 부른다. 다시 로그인했다는 알림 줄은 지금처럼 남는다 |
 | 승인한 주문서의 다시 로그인 이어 가기(`ConnectorApprovalResume.resumeRelogged`) | 지금은 결과를 자동 turn 으로 전한다 | 하위 작업이면 결과를 그 하위 작업의 다시 실행 입력으로 넘긴다 |

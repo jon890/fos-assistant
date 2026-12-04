@@ -130,6 +130,38 @@ export function fetchQualityExecutionTree(
   });
 }
 
+/** 한 주(서비스 시간대 월요일 시작)에 끝난 구매 일의 값이다. 비율은 그만둠과 판정하지 못한 일을 뺀 분모가 0 이면 null 이다. */
+export type TaskOutcomeWeek = {
+  weekStart: string;
+  tasks: number;
+  oneShot: number;
+  retried: number;
+  handedOff: number;
+  failed: number;
+  abandoned: number;
+  undecided: number;
+  oneShotRate: number | null;
+  tokensPerTask: number | null;
+};
+
+/** 사 달라고 맡긴 구매 일의 플러그인별 주간 판정이다. 모든 그룹을 합친 값이고 사용자와 본문은 없다. */
+export type TaskOutcomeReport = {
+  weeks: number;
+  connectors: {
+    connector: string;
+    title: string;
+    version: number;
+    pending: number;
+    weeks: TaskOutcomeWeek[];
+  }[];
+};
+
+export function fetchTaskOutcomes(weeks = 8): Promise<Response> {
+  return fetch(`/api/admin/quality/task-outcomes?weeks=${weeks}`, {
+    cache: "no-store",
+  });
+}
+
 /** 평가 묶음 하나다. 「지금 돌리기」 가 고를 목록이다. */
 export type EvalBundle = {
   id: string;

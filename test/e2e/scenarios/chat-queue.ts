@@ -307,13 +307,14 @@ async function orderWithDelegation(context: Context): Promise<void> {
     const messages = await awaitMessages(
       context,
       conversationId,
-      (list) => list.length >= 4 && lastRoles(list, 4) === "USER,ASSISTANT,SYSTEM,ASSISTANT",
+      // 위임 결과는 별도 알림 줄 없이 답으로 온다.
+      (list) => list.length >= 3 && lastRoles(list, 3) === "USER,ASSISTANT,ASSISTANT",
       TURN_TIMEOUT_MS,
       "대기 글과 위임 결과의 순서",
     );
     expect(
-      messages.at(-4)?.content === "순서 검사 대기 글",
-      `대기 글이 위임 결과보다 앞에 오지 않았다: ${JSON.stringify(messages.slice(-4).map((m) => [m.role, m.content]))}`,
+      messages.at(-3)?.content === "순서 검사 대기 글",
+      `대기 글이 위임 결과보다 앞에 오지 않았다: ${JSON.stringify(messages.slice(-3).map((m) => [m.role, m.content]))}`,
     );
   } finally {
     context.hermes.releaseHeldRun();

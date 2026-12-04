@@ -6,7 +6,7 @@
  *
  * <p>대역은 모델이 아니다. 무엇을 조사할지 고르는 것은 Control Plane 지시를 받은 실제 모델의 몫이고, 여기서는 Control Plane 이 맥락을 싣고,
  * 읽기 경계를 지키고, 결과를 검사해 남기는지를 본다. 대역이 살펴보기 실행을 붙잡은 동안 시나리오가 그 실행의 모델과 profile
- * 플러그인 역할을 한다. `_fos_ctx` 를 서명해 MCP 를 부르고, 플러그인 도구는 대역의 hook 으로 판정을 물어 직접 부른다(ADR-083).
+ * 플러그인 역할을 한다. `_fos_ctx` 를 서명해 MCP 를 부르고, 플러그인 도구는 대역의 hook 으로 판정을 물어 직접 부른다(ADR-20261204 / connector-binding).
  * 시험 플러그인의 읽기 도구가 분야 플러그인의 후보 읽기 자리를 맡는다. 분야 지침 스킬은 올리지 않는다. 살펴보기는 스킬 없이 돈다.
  *
  * <p>앞 시나리오가 남긴 연결 상태에 기대지 않게 시작에서 연결을 등록해 살펴볼 에이전트에 붙이고 끝에서 해제한다. 바꾼 toolset 과
@@ -402,11 +402,7 @@ export const proactiveCheckScenario: Scenario = {
           `붙은 연결이 있는 살펴보기의 지시가 직접 호출을 말하지 않는다:\n${instructions}`,
         );
 
-        step("점검 자리: 지난 대화 목록에 보이지 않고 사람이 보내면 VALIDATION_FAILED 다");
-        const dadConversations = expectStatus(
-          await call(context, "/chat/conversations?limit=100", { token: context.tokens.dad }), 200, "대화 목록",
-        ).json<{ items: { id: string }[] }>().items;
-        expect(!dadConversations.some((item) => item.id === firstSpot), "지난 대화 목록에 점검 자리가 있다");
+        step("점검 자리: 사람이 보내면 VALIDATION_FAILED 다");
         const readOnly = expectStatus(
           await call(context, "/chat/messages", {
             method: "POST", token: context.tokens.dad, body: { text: "이건 이미 봤어", agentCode: AGENT, conversationId: firstSpot },
@@ -601,16 +597,16 @@ export const proactiveCheckScenario: Scenario = {
         "발견 반응",
       );
 
-      step("다른 사용자: 이 에이전트의 상태 조회와 시작이 404 이고 대화 목록에 이 사용자의 점검 자리가 없다");
+      step("다른 사용자: 이 에이전트의 상태 조회와 시작이 404 이다");
       for (const [method, path] of [["GET", CHECK_PATH], ["POST", `${CHECK_PATH}/runs`]] as const) {
         const foreign = expectStatus(await call(context, path, { method, token: context.tokens.kid }), 404, `다른 사용자의 ${method}`);
         expect(foreign.json<{ code: string }>().code === "AGENT_NOT_FOUND", `다른 사용자의 ${method} 오류 코드가 다르다: ${foreign.body}`);
       }
-      const kidConversations = expectStatus(
-        await call(context, "/chat/conversations?limit=100", { token: context.tokens.kid }), 200, "다른 사용자의 대화 목록",
-      ).json<{ items: { id: string }[] }>().items;
       const dadSpots = [firstSpot, secondSpot, silentSpot, contextSpot];
-      expect(!kidConversations.some((item) => dadSpots.includes(item.id)), "다른 사용자의 대화 목록에 이 사용자의 점검 자리가 있다");
+      for (const id of dadSpots) {
+        expectStatus(await call(context, `/chat/conversations/${id}`, { token: context.tokens.kid }),
+          404, "다른 사용자의 점검 자리 조회");
+      }
 
       step("다른 사용자: 그 사용자의 살펴보기 입력에 이 사용자의 발견이 없다");
       kidAgent = expectStatus(

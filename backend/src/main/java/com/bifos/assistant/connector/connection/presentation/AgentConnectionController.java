@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 에이전트 상세의 「이 에이전트가 쓰는 연결」 이다. 내 연결을 내 에이전트에 붙이고 뗀다(ADR-083).
+ * 에이전트 상세의 「이 에이전트가 쓰는 연결」 이다. 내 연결을 내 에이전트에 붙이고 뗀다(ADR-20261204 / connector-binding).
  *
  * <p>세 경로 모두 그 에이전트의 주인만 쓴다. 누구의 연결인지는 로그인에서만 정하고 요청 본문을 받지 않는다. 읽을 수 없는
  * 에이전트는 없는 에이전트와 같은 응답이고, 읽을 수 있어도 주인이 아니면 관리자도 거절된다. 관리자는 반영 완료만 누른다.

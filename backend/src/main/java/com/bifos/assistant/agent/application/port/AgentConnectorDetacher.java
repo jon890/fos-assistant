@@ -3,7 +3,7 @@ package com.bifos.assistant.agent.application.port;
 import com.bifos.assistant.agent.domain.Agent;
 
 /**
- * 에이전트에 붙은 커넥터 연결을 모두 뗀다(ADR-083).
+ * 에이전트에 붙은 커넥터 연결을 모두 뗀다(ADR-20261204 / connector-binding).
  *
  * <p>{@code connector} 가 {@code agent} 보다 위 패키지라 여기 port 를 두고 {@code connector} 가 구현한다. 읽기 port
  * {@link AgentConnectorBindings} 와 나눈다. 떼기는 대시보드와 승인 줄을 건드리는 무거운 일이라 읽기만 쓰는 쪽이 함께 끌어오지

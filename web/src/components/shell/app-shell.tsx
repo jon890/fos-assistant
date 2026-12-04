@@ -13,8 +13,7 @@ import {
   type SetStateAction,
 } from "react";
 import { AdminShell } from "./admin-shell";
-import { ChatChromeProvider, type ChatPurpose } from "./chat-chrome";
-import { ConversationsProvider } from "./conversations-provider";
+import { ChatChromeProvider, type ShellPresence } from "./chat-chrome";
 import { MobileTopBar } from "./mobile-top-bar";
 import { NavPendingBody, NavStatus } from "./nav-pending";
 import { hidesTabBar, placeOf } from "./place-of";
@@ -81,25 +80,23 @@ function ShellBody({
   const inSettingsArea = isSettingsArea(pathname, hasSession);
   const appName = useAppName();
   const [title, setTitle] = useState<string | null>(null);
-  const [purpose, setPurpose] = useState<ChatPurpose>(null);
   const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
-  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [faceLook, setFace] = useState<FaceLook>(STILL_FACE);
+  const [presence, setPresence] = useState<ShellPresence>("pending");
   useKeyboardViewport();
   // 첫 그림에서 폭을 모르면(null) 준비 중으로 알린다. 배치는 CSS 가 나눈다.
   const wide = useMediaQuery("(min-width: 768px)");
   const chrome = useMemo(
     () => ({
-      setPurpose,
       setFace,
+      setPresence,
       slots: {
         subtitle: subtitleSlot,
         actions: actionSlot,
-        status: statusSlot,
       },
     }),
-    [subtitleSlot, actionSlot, statusSlot],
+    [subtitleSlot, actionSlot],
   );
 
   if (!signedIn) {
@@ -116,11 +113,9 @@ function ShellBody({
   if (inAdminArea)
     return <AdminShell ready={wide !== null}>{children}</AdminShell>;
 
-  const onChat = pathname === "/" || pathname.startsWith("/chat/");
-  const place = placeOf(pathname, inSettingsArea, onChat ? purpose : null);
-  const archived = onChat && purpose !== null && purpose !== "ROOM";
-  // 기본 대화는 앱 이름이나 사용자가 지은 비서 이름 앞에 비서 얼굴을 둔다(warm-companion 스펙 REQ9, agent-avatar 스펙 DECISION6).
-  const face = onChat && !archived && (title === null || purpose === "ROOM");
+  const place = placeOf(pathname, inSettingsArea);
+  // 기본 대화는 위 막대 가운데에 비서 얼굴과 앱 이름이나 사용자가 지은 비서 이름을 둔다(assistant-presence 스펙 REQ1, DECISION9).
+  const face = pathname === "/" || pathname.startsWith("/chat/");
 
   return (
     <TitleContext.Provider value={setTitle}>
@@ -135,12 +130,11 @@ function ShellBody({
               <>
                 <MobileTopBar
                   title={title ?? appName}
-                  archived={archived}
                   face={face}
                   faceLook={faceLook}
+                  presence={presence}
                   onSubtitleSlot={setSubtitleSlot}
                   onActionSlot={setActionSlot}
-                  onStatusSlot={setStatusSlot}
                 />
                 {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
                 <NavPendingBody>
@@ -250,13 +244,11 @@ export function AppShell({
           <ShellAccountContext.Provider value={account}>
             <AppNameContext.Provider value={appName}>
               {/* 관리자 영역에서는 대화 목록을 읽지 않는다. */}
-              <ConversationsProvider enabled={signedIn && !inAdminArea}>
-                <NotificationsProvider enabled={signedIn && !inAdminArea}>
-                  <ShellBody signedIn={signedIn} hasSession={hasSession}>
-                    {children}
-                  </ShellBody>
-                </NotificationsProvider>
-              </ConversationsProvider>
+              <NotificationsProvider enabled={signedIn && !inAdminArea}>
+                <ShellBody signedIn={signedIn} hasSession={hasSession}>
+                  {children}
+                </ShellBody>
+              </NotificationsProvider>
             </AppNameContext.Provider>
           </ShellAccountContext.Provider>
         </DisplayNameContext.Provider>
