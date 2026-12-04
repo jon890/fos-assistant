@@ -2,7 +2,7 @@
 
 Hermes 는 plugin 이 등록한 toolset 을 그 platform 의 `known_plugin_toolsets` 에 없으면 허용 목록과 상관없이 켠다.
 그래서 API 경로의 `known_plugin_toolsets` 에 이 이름을 적어 두고, 웹 검색이 켜진 목록에만 이 이름을 함께 둔다.
-계약은 `hermes/docs/hermes-contract.md` 의 「plugin toolset 이름」 이 갖는다.
+계약은 `hermes/docs/contract/settings-api.md` 의 「plugin toolset 이름」 이 갖는다.
 """
 
 from __future__ import annotations

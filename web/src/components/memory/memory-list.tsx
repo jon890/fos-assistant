@@ -6,6 +6,12 @@ import {
   fetchMaintenanceCandidates,
   type MaintenanceCandidate,
 } from "@/lib/memory-maintenance-api";
+import {
+  listDocuments,
+  type MemoryCollectionOption,
+  type MemoryDocument,
+} from "@/lib/memory-document";
+import { DocumentSection } from "./document-section";
 import { MEMORY_MANUAL_CREATE } from "@/lib/memory-features";
 import type { MemorySourceFields } from "@/lib/memory-source";
 import {
@@ -33,6 +39,8 @@ export type Memory = MemorySourceFields & {
   alwaysInject: boolean;
   /** 정비가 자동으로 보관해도 된다고 허락한 기억이다. 서버가 보내지 않으면 허락하지 않은 것으로 본다. */
   archivable?: boolean;
+  documentProposal?: "NEW" | "UPDATE" | "ARCHIVE" | null;
+  proposedDocumentTargetId?: number | null;
   status: "PROPOSED" | "ACCEPTED" | "REJECTED";
   /** 서버가 이 줄을 풀지 못했다. 제목은 「읽지 못함」, 본문은 빈 글이다 */
   unreadable?: boolean;
@@ -56,7 +64,8 @@ export function MemoryList({
   isAdmin,
   currentUserId,
   readAt,
-  documents,
+  initialDocuments,
+  collections,
 }: {
   initialMemories: Memory[];
   /** 확인할 정비 후보다. 읽지 못했으면 빈 목록이다. */
@@ -67,9 +76,12 @@ export function MemoryList({
   currentUserId?: number;
   /** 서버가 목록을 읽은 시각이다. 서버와 브라우저가 같은 상대 시각을 그리도록 지금 시각 대신 쓴다 */
   readAt: string;
-  /** 「문서」 탭에 그릴 절이다. 문서를 읽지 못했으면 비어 있고 탭을 보이지 않는다. */
-  documents?: React.ReactNode;
+  /** 문서 목록을 읽지 못했으면 문서 탭을 보이지 않는다. */
+  initialDocuments?: MemoryDocument[];
+  collections: MemoryCollectionOption[];
 }) {
+  const [documents, setDocuments] = useState(initialDocuments);
+  const [openDocumentId, setOpenDocumentId] = useState<number | null>(null);
   const [memories, setMemories] = useState(initialMemories);
   const [candidates, setCandidates] = useState(initialCandidates);
   const [tab, setTab] = useState<MemoryTab>("memory");
@@ -80,7 +92,24 @@ export function MemoryList({
   const [initialIds] = useState(
     () => new Set(initialMemories.map((memory) => memory.id)),
   );
-  useMemoryFocus(focusMemoryId, { setOpenId, setTab, setFilter });
+  const focusTab = documents?.some((row) => row.id === focusMemoryId)
+    ? "document"
+    : memories.some(
+          (row) => row.id === focusMemoryId && row.status !== "REJECTED",
+        )
+      ? "memory"
+      : undefined;
+  const missingFocus = useMemoryFocus(focusMemoryId, focusTab, {
+    setOpenId,
+    setOpenDocumentId,
+    setTab,
+    setFilter,
+  });
+
+  async function reloadDocuments() {
+    const result = await listDocuments();
+    if (result.ok) setDocuments(result.data);
+  }
   async function reload() {
     const [response, candidateResponse] = await Promise.all([
       fetchMemories(),
@@ -98,6 +127,10 @@ export function MemoryList({
       );
     }
   }
+  async function reloadAfterProposal() {
+    await Promise.all([reload(), reloadDocuments()]);
+  }
+
   function toggle(id: number) {
     setOpenId((current) => (current === id ? null : id));
   }
@@ -120,7 +153,8 @@ export function MemoryList({
         openId={openId}
         readAt={readAt}
         onToggle={toggle}
-        onChanged={reload}
+        documents={documents ?? []}
+        onChanged={reloadAfterProposal}
       />
       <MemoryMaintenanceSection
         candidates={candidates}
@@ -161,6 +195,11 @@ export function MemoryList({
 
   return (
     <PageFrame {...PAGE_HEADS.memory}>
+      {missingFocus ? (
+        <p role="status" className="mb-3 text-sm text-muted-foreground">
+          찾을 수 없는 문서
+        </p>
+      ) : null}
       {documents ? <MemoryTabs value={tab} onChange={setTab} /> : null}
       {/* 탭을 바꿔도 펼친 줄과 고치던 글이 남도록 두 판을 모두 그리고 하나만 숨긴다. */}
       <div
@@ -178,7 +217,16 @@ export function MemoryList({
           aria-labelledby="memory-tab-document"
           hidden={tab !== "document"}
         >
-          {documents}
+          <DocumentSection
+            documents={documents}
+            collections={collections}
+            readAt={readAt}
+            openId={openDocumentId}
+            onToggle={(id) =>
+              setOpenDocumentId((current) => (current === id ? null : id))
+            }
+            onChanged={reloadDocuments}
+          />
         </div>
       ) : null}
     </PageFrame>

@@ -55,7 +55,7 @@ Next.js `standalone` 출력은 코드가 import 하지 않는 파일을 담지 �
 
 | 묶음 | 원본 | 이름 |
 | --- | --- | --- |
-| 제품 | `docs/prd.md`, `docs/code-architecture.md`, `<모듈>/docs/code-architecture.md`, `backend/docs/data-schema.md`, `hermes/docs/hermes-contract.md` 가운데 있는 것 | 첫 `#` 제목 |
+| 제품 | `docs/prd.md`, `docs/code-architecture.md`, `<모듈>/docs/code-architecture.md`, `backend/docs/data-schema.md`, [Hermes 계약 목록](../../../../hermes/docs/contract/INDEX.md)과 목록 표 첫 칸이 가리키는 같은 폴더의 주제 문서 중 존재하는 파일 | 첫 `#` 제목 |
 | 기능 | `docs/features/*.md`. 같은 이름 폴더의 `spec.md`, `design.md` 를 아래에 둔다. `tasks/` 는 넣지 않는다 | 첫 `#` 제목 |
 | 결정 | 루트와 `backend`, `web`, `hermes` 의 `docs/adr/INDEX.md`. 나눔마다 그 `INDEX.md` 가 첫 줄이고, 그 아래는 첫 열이 ADR 파일 링크인 표의 줄 순서다. 「보관」 제목 앞의 표는 본 목록, 뒤의 표는 그 나눔의 「보관」 이다. 상태는 마지막 칸의 첫 마침표 앞 글자를 링크 없는 글로만 보인다(루트는 네 칸, 모듈은 세 칸이라 마지막 칸으로 읽는다) | 표의 제목 칸 |
 | 코드 규칙 | `docs/code-rules/INDEX.md` 와 `rule-N.md`(번호 순) | 첫 `#` 제목 |

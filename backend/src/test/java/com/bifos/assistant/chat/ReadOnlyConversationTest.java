@@ -180,7 +180,7 @@ class ReadOnlyConversationTest {
         for (Conversation past : List.of(
             conversations.save(Conversation.startedBy(dad.id(), "지난 대화", shopper.id(), Instant.now())),
             conversations.save(Conversation.startedBy(dad.id(), "비서와의 지난 대화", primary.id(), Instant.now())),
-            conversations.save(Conversation.startedForCheck(dad.id(), "점검", shopper.id(), Instant.now())))) {
+            conversations.save(Conversation.startedForCheckRun(dad.id(), "점검", shopper.id(), Instant.now())))) {
             rejectsEveryWrite(past);
         }
     }
@@ -219,11 +219,11 @@ class ReadOnlyConversationTest {
 
 
     @Test
-    @DisplayName("대화 응답은 기본 대화에만 writable 참을 내고 보관함 목록은 모두 거짓이다")
+    @DisplayName("대화 응답은 기본 대화에만 writable 참을 내고 보관함 목록은 모두 거짓이며 점검 자리는 목록에 없다")
     void viewCarriesWritable() {
         Conversation past = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", shopper.id(), Instant.now()));
         Conversation mine = chat.startEmpty(dad, null);
-        Conversation check = conversations.save(Conversation.startedForCheck(dad.id(), "점검", shopper.id(), Instant.now()));
+        conversations.save(Conversation.startedForCheckRun(dad.id(), "점검", shopper.id(), Instant.now()));
         Conversation room = chat.openRoom(dad);
 
         assertThat(controller.conversation(room.publicId()).writable()).isTrue();
@@ -231,8 +231,7 @@ class ReadOnlyConversationTest {
             .extracting(ConversationView::id, ConversationView::writable)
             .containsExactlyInAnyOrder(
                 tuple(past.publicId(), false),
-                tuple(mine.publicId(), false),
-                tuple(check.publicId(), false));
+                tuple(mine.publicId(), false));
     }
 
 
@@ -241,7 +240,7 @@ class ReadOnlyConversationTest {
     void evaluationUserWritesToPlainConversation() {
         transactions.executeWithoutResult(status -> users.markEvaluation(dad.id(), Instant.now()));
         Conversation question = chat.startEmpty(dad, null);
-        Conversation check = conversations.save(Conversation.startedForCheck(dad.id(), "점검", primary.id(), Instant.now()));
+        Conversation check = conversations.save(Conversation.startedForCheckRun(dad.id(), "점검", primary.id(), Instant.now()));
 
         chat.send(dad, question.id(), "평가 문항", null);
 

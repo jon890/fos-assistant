@@ -6,7 +6,9 @@ import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalView;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -25,6 +27,8 @@ import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
 import com.bifos.assistant.quality.domain.EvalResult.AnswerScore;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
+import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
+import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
@@ -102,19 +106,28 @@ class EvalRunner {
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
+    private final EvaluationModelPins pins;
+    private final EvalUsageReader usageReader;
 
 
     /** 평가 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#open} 이 먼저 만든다. */
-    void launch(Long runId, Long evaluationUserId, List<EvalBundle> bundles, ModelTier tier) {
-        background.start("eval-run-" + runId, () -> run(runId, evaluationUserId, bundles, tier));
+    void launch(Long runId, Long evaluationUserId, List<EvalBundle> bundles, ModelTier tier, ModelChoice model) {
+        background.start("eval-run-" + runId, () -> run(runId, evaluationUserId, bundles, tier, model));
+    }
+
+
+    void run(Long runId, Long evaluationUserId, List<EvalBundle> bundles, ModelTier tier) {
+        run(runId, evaluationUserId, bundles, tier, null);
     }
 
 
     /**
      * 묶음을 차례로 돌리고 줄을 끝낸다. 도중의 예외는 남은 문항을 돌리지 않고 줄을 끝낸다. 한 문항이 환경 오류로 끝나면 남은 문항도 보내지 않고 환경 오류로
      * 적는다. 연결이 끊긴 채 보내면 모델 호출만 쓰고 같은 실패가 되풀이된다.
+     *
+     * @param model 고정한 모델. 있으면 문항 대화의 모든 실행이 {@code tier} 대신 이 값으로 돈다
      */
-    void run(Long runId, Long evaluationUserId, List<EvalBundle> bundles, ModelTier tier) {
+    void run(Long runId, Long evaluationUserId, List<EvalBundle> bundles, ModelTier tier, ModelChoice model) {
         boolean cleanedAll = true;
         boolean stopped = false;
         String unrunReason = NOT_RUN;
@@ -133,7 +146,7 @@ class EvalRunner {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
                     }
-                    QuestionEnd end = runQuestion(runId, bundle, question, evaluation, primary, tier, slots, timeout);
+                    QuestionEnd end = runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout);
                     cleanedAll &= end.cleaned();
                     if (end.environment()) {
                         log.warn("평가 비서의 Control Plane MCP 연결이 끊겨 남은 문항을 보내지 않는다 runId={} profile={}", runId,
@@ -167,7 +180,7 @@ class EvalRunner {
                         .anyMatch(item -> item.bundle().equals(bundle.id()) && item.question().equals(question.id()));
                     if (!recorded) {
                         runs.record(runId, new ItemResult(bundle.id(), question.id(), EvalItemStatus.FAILED, unrunReason, List.of(), 0, null, null, null,
-                            List.of(), question.keepConversation()), 0);
+                            List.of(), question.keepConversation(), List.of(), null, question.tag(), null), 0);
                     }
                 }
             }
@@ -189,13 +202,13 @@ class EvalRunner {
      *
      * @return 만든 것을 모두 지웠는지와 환경 오류였는지
      */
-    private QuestionEnd runQuestion(Long runId, EvalBundle bundle, EvalQuestion original, CurrentUser evaluation, Agent primary, ModelTier tier,
+    private QuestionEnd runQuestion(Long runId, EvalBundle bundle, EvalQuestion original, CurrentUser evaluation, Agent primary, ModelPick pick,
         Map<String, String> slots, Duration timeout) {
         String bundleId = bundle.id();
         Optional<EvalQuestion> filled = EvalBundles.fill(original, slots);
         if (filled.isEmpty()) {
             runs.record(runId, new ItemResult(bundleId, original.id(), EvalItemStatus.SKIPPED, null, List.of(), 0, null, null, null, List.of(),
-                original.keepConversation()), 0);
+                original.keepConversation(), List.of(), null, original.tag(), null), 0);
             return new QuestionEnd(true, false);
         }
         EvalQuestion question = filled.get();
@@ -203,7 +216,8 @@ class EvalRunner {
         long startedNanos = System.nanoTime();
         Instant deadline = startedAt.plus(timeout);
         boolean connectedAtStart = connection.atStart(primary.hermesProfile());
-        QuestionConversations opened = new QuestionConversations(runs, chat, runId, bundleId, question, evaluation, primary, tier, startedAt);
+        QuestionConversations opened = new QuestionConversations(runs, chat, runId, bundleId, question, evaluation, primary, pick.tier(), pick.model(), pins,
+            startedAt);
         opened.open();
         EvalItemStatus status;
         String reason = null;
@@ -262,8 +276,20 @@ class EvalRunner {
         List<Long> executionIds = List.of();
         int modelCalls = 0;
         Long conversationId = opened.current();
+        ItemUsage usage = null;
         try {
-            executionIds = observer.roots(conversationId).stream().map(AgentExecution::id).toList();
+            List<AgentExecution> roots = observer.roots(conversationId);
+            executionIds = roots.stream().map(AgentExecution::id).toList();
+            // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
+            usage = usageReader.read(opened.setupIds(), conversationId);
+            String unjudged = EvalUsageReader.unjudgedReason(reason, roots, pick.pinned(), usage);
+            if (unjudged != null) {
+                // 실행이 실패했거나 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
+                status = EvalItemStatus.FAILED;
+                reason = unjudged;
+                failures = List.of();
+                answerScore = null;
+            }
             cleaned = true;
             for (Long setupId : opened.setupIds()) {
                 modelCalls += observer.modelCalls(setupId);
@@ -281,13 +307,23 @@ class EvalRunner {
             reason = RUN_FAILED;
             // 비우다 멈췄으므로 남은 것이 있다. 참으로 두면 줄에 「비우기 끝남」 이 적혀 다시 비우기가 이 줄을 고르지 않는다
             cleaned = false;
+        } finally {
+            opened.release();
         }
         runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),
-            answerScore), modelCalls);
+            answerScore, question.tag(), usage), modelCalls);
         return new QuestionEnd(cleaned, environment);
     }
 
+
+    /** 문항 대화가 돌 모델이다. 고정한 모델이 있으면 단계보다 앞선다. */
+    private record ModelPick(ModelTier tier, ModelChoice model) {
+
+        PinnedModel pinned() {
+            return model == null ? null : new PinnedModel(model.provider(), model.model(), model.reasoningEffort());
+        }
+    }
 
     /** 문항 하나가 끝난 모양이다. */
     private record QuestionEnd(boolean cleaned, boolean environment) {

@@ -1,0 +1,91 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { readProductOffers, type ProductOffer } from "@/lib/product-offer";
+import { ProductOfferCard } from "./product-offer-card";
+
+type Loaded = { conversationId: string; offers: ProductOffer[] };
+
+/**
+ * 대화의 상품 고르기 카드다. 카드를 띄운 답(`rootExecutionId`)이 보이면 그 답 아래에, 아니면 대화 맨 아래에 그린다.
+ * 카드가 생기면 Control Plane 이 승인 줄과 같은 사건을 보내므로 `refreshKey` 가 바뀔 때 다시 읽는다. 읽지 못해도 앞 목록을 둔다.
+ */
+export function useProductOffers({
+  conversationId,
+  refreshKey,
+  shownAnswers,
+  onChosen,
+}: {
+  conversationId: string | null;
+  refreshKey: number;
+  shownAnswers: ReadonlySet<number>;
+  /** 판매처 단추가 승인 카드를 열었다. 승인 줄을 다시 읽게 한다 */
+  onChosen: () => void;
+}) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [reloads, setReloads] = useState(0);
+  useEffect(() => {
+    if (conversationId === null) return;
+    let stale = false;
+    void readProductOffers(conversationId).then((result) => {
+      if (stale || !result.ok) return;
+      setLoaded({ conversationId, offers: result.data });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [conversationId, refreshKey, reloads]);
+
+  const offers =
+    loaded !== null && loaded.conversationId === conversationId
+      ? loaded.offers
+      : [];
+
+  function changed(next: ProductOffer | null) {
+    if (next === null) return setReloads((count) => count + 1);
+    setLoaded(
+      (current) =>
+        current && {
+          ...current,
+          // 고르기와 취소 응답에도 루트 번호가 있지만, 없으면 앞 값을 지켜 카드가 제자리에 남는다.
+          offers: current.offers.map((offer) =>
+            offer.offerId === next.offerId
+              ? {
+                  ...next,
+                  rootExecutionId:
+                    next.rootExecutionId ?? offer.rootExecutionId,
+                }
+              : offer,
+          ),
+        },
+    );
+    if (next.status === "CHOSEN") onChosen();
+  }
+
+  const card = (offer: ProductOffer) => (
+    <div key={offer.offerId} data-product-offer={offer.offerId}>
+      <ProductOfferCard offer={offer} onChanged={changed} />
+    </div>
+  );
+  const answerOf = (offer: ProductOffer) =>
+    offer.rootExecutionId !== null && shownAnswers.has(offer.rootExecutionId)
+      ? offer.rootExecutionId
+      : null;
+
+  return {
+    /** 그 답 아래에 그릴 카드다 */
+    forAnswer: (executionId: number | null | undefined): ReactNode[] =>
+      offers
+        .filter(
+          (offer) =>
+            typeof executionId === "number" && answerOf(offer) === executionId,
+        )
+        .map(card),
+    /** 답에 붙지 않은 카드다. 대화 맨 아래에 그린다 */
+    loose: offers.filter((offer) => answerOf(offer) === null).map(card),
+    /** 그린 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
+    version: offers
+      .map((offer) => `${offer.offerId}:${offer.status}:${answerOf(offer)}`)
+      .join(","),
+  };
+}

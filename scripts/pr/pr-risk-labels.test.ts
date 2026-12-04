@@ -29,7 +29,8 @@ test("hermes plugin 파일은 보안 라벨이 보고, 계약 테스트를 바�
 
 test("Hermes 계약에 닿는 hermes 파일은 Hermes 연동 라벨만 붙는다", () => {
   for (const path of [
-    "hermes/docs/hermes-contract.md",
+    "hermes/docs/contract/INDEX.md",
+    "hermes/docs/contract/runs-api.md",
     "hermes/profile-template/config.yaml.template",
     "hermes/tests/hermes_contract.py",
     "hermes/tests/test_tool_guard_contract.py",
@@ -102,7 +103,7 @@ test("금융이 아닌 커넥터에는 금융 위험 라벨이 붙지 않는다"
 });
 
 test("경로를 인자로 넘기면 표준 입력 대신 인자로 판정한다", () => {
-  const out = execFileSync(process.execPath, [SCRIPT, "web/src/app/page.tsx", "hermes/docs/hermes-contract.md"], {
+  const out = execFileSync(process.execPath, [SCRIPT, "web/src/app/page.tsx", "hermes/docs/contract/runs-api.md"], {
     input: "backend/Dockerfile\n",
     encoding: "utf8",
   });

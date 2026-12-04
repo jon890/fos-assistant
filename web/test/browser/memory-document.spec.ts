@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { clickAndWaitForResponse } from "./helpers.ts";
 import {
   cleanupMemories,
   confirmDelete,
@@ -116,5 +117,49 @@ test("문서 목록 응답은 본문을 싣지 않는다", async ({ page }, test
     expect(listed).not.toContain('"content"');
   } finally {
     await cleanupMemories(page, [title]);
+  }
+});
+
+test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린다", async ({ page }, testInfo) => {
+  const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
+  const targetKey = `budget-${suffix}`;
+  const title = `이사 준비 ${suffix}`;
+  const targetTitle = `이사 예산 ${suffix}`;
+  try {
+    const target = await createDocument(page, {
+      collection: "knowledge", documentKey: targetKey, title: targetTitle, content: "예산 본문",
+    });
+    const source = await createDocument(page, {
+      collection: "knowledge", documentKey: `move-${suffix}`, title,
+      content: `[[${targetKey}]] [[unknown]] <script>외부 글</script>`,
+    });
+    await page.goto(`/memory?memory=${source.id}`);
+    await expect(page.getByRole("tab", { name: "문서" })).toHaveAttribute("aria-selected", "true");
+    const sourceRow = memoryRow(page, title);
+    await expect(sourceRow.getByText("unknown (없는 문서)", { exact: true })).toBeVisible();
+    await expect(sourceRow.getByRole("link")).toHaveCount(1);
+    await expect(sourceRow.getByText("<script>외부 글</script>", { exact: false })).toBeVisible();
+    await sourceRow.getByRole("link", { name: targetTitle }).click();
+
+    const targetRow = memoryRow(page, targetTitle);
+    await expect(page).toHaveURL(new RegExp(`memory=${target.id}$`));
+    await expect(targetRow.getByText("예산 본문")).toBeVisible();
+    await clickAndWaitForResponse(page, targetRow.getByRole("button", { name: "보관", exact: true }), "POST",
+      new RegExp(`^/api/memory-documents/${target.id}/archive$`));
+    await expect(page.getByRole("list", { name: "보관한 문서" })).toContainText(targetTitle);
+
+    await page.reload();
+    await expect(targetRow.getByText("보관됨")).toBeVisible();
+    await expect(targetRow.getByText("예산 본문")).toBeVisible();
+    await clickAndWaitForResponse(page, targetRow.getByRole("button", { name: "되살리기", exact: true }), "POST",
+      new RegExp(`^/api/memory-documents/${target.id}/restore$`));
+    await expect(page.getByRole("list", { name: "문서 목록", exact: true })).toContainText(targetTitle);
+    await expectNoHorizontalOverflow(page);
+
+    await page.request.delete(`/api/memories/${target.id}`);
+    await page.reload();
+    await expect(page.getByText("찾을 수 없는 문서", { exact: true })).toBeVisible();
+  } finally {
+    await cleanupMemories(page, [title, targetTitle]);
   }
 });

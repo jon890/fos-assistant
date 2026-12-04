@@ -1,5 +1,8 @@
 /**
- * 먼저 살펴보기가 웹 도구 사건, 붙은 플러그인 도구의 직접 호출, 결과 블록을 거쳐 점검 대화에 검사한 결과를 남기는지 전체 흐름으로 본다.
+ * 먼저 살펴보기가 웹 도구 사건, 붙은 플러그인 도구의 직접 호출, 결과 블록을 거쳐 기본 대화에 검사한 결과의 요약 줄을 남기는지 전체 흐름으로 본다.
+ *
+ * <p>살펴보기는 매번 새 점검 자리에서 돌고, 끝나면 그 자리는 지워진다(docs/features/proactive/proactive/README.md 의 「점검 자리」).
+ * 시작 응답은 자리 식별자를 주지 않으므로, 도는 동안의 자리는 대역이 받은 입력의 결과물 단락에서 읽는다. 실제 모델이 받는 값과 같다.
  *
  * <p>대역은 모델이 아니다. 무엇을 조사할지 고르는 것은 Control Plane 지시를 받은 실제 모델의 몫이고, 여기서는 Control Plane 이 맥락을 싣고,
  * 읽기 경계를 지키고, 결과를 검사해 남기는지를 본다. 대역이 살펴보기 실행을 붙잡은 동안 시나리오가 그 실행의 모델과 profile
@@ -18,7 +21,7 @@ import { readEventStream } from "../../../web/src/lib/stream.ts";
 
 type CheckBlocker = { code: string; toolsets: string[] };
 type LastCheck = { status: string; outcome: string | null; startedAt: string; finishedAt: string | null };
-type CheckStatus = { available: boolean; blockers: CheckBlocker[]; conversationId: string | null; lastCheck: LastCheck | null };
+type CheckStatus = { available: boolean; blockers: CheckBlocker[]; lastCheck: LastCheck | null };
 type Message = { id: number; role: "USER" | "ASSISTANT" | "SYSTEM"; content: string };
 type ConversationEvent = { type: string; text?: string | null; toolName?: string | null; phase?: string | null };
 type ToolsetsView = { toolsets: { name: string; enabled: boolean }[] };
@@ -38,8 +41,10 @@ const TOOL_LIMIT_ENV = "ASSISTANT_PROACTIVECHECK_MAXTOOLCALLS";
 const TOOL_LIMIT = 3;
 
 const START_NOTICE = "먼저 살펴보기를 시작했어요";
-const NOTHING_NEW_NOTICE = "살펴봤지만 새로 알릴 것이 없어요";
-const TOOL_LIMIT_NOTICE = "도구 호출 한도에 닿아 살펴보기를 멈췄어요";
+/** 기본 대화에 남는 요약 줄의 머리다. `RoomLines.TRANSFER_HEAD` 와 같아야 한다. */
+const SUMMARY_HEAD = "[옮긴 결과] ";
+/** 실행 입력의 결과물 단락이 점검 자리 식별자를 적는 줄의 머리다. `ArtifactService.agentPreamble` 과 같아야 한다. */
+const SPOT_ID_LINE = "대화 식별자: ";
 const READ_ONLY_RUN = "먼저 살펴보기에서는 읽기 도구만 쓸 수 있습니다.\n사용자에게 바로 알린다.";
 /** 승인 줄을 만든 플러그인 호출에 Control Plane 이 답하는 글의 앞부분이다. 뒤에 승인 요청 번호가 온다. */
 const APPROVAL_PREFIX = "[승인 대기] 오류가 아니다. 이 동작은 사용자의 승인이 필요하다. 승인 요청 번호는 ";
@@ -84,9 +89,18 @@ function currentFinding(source: { topicKey: string; title: string; sourceUrl: st
   };
 }
 
-/** 답 글에서 Markdown 링크의 주소만 모은다. 이스케이프한 대괄호와 괄호는 링크가 아니다. */
-function linkTargets(markdown: string): string[] {
-  return [...markdown.matchAll(/(?<!\\)\]\((https?:\/\/[^)\s]+)\)/g)].map((match) => match[1]!);
+/**
+ * 요약 줄이 `"<에이전트 이름>" 이 살펴봤어요 · <칸마다 한 마디>` 첫 줄과 빈 줄 뒤 본문으로 되어 있는지 본다. 에이전트 이름은 앞 시나리오가 정해
+ * 따옴표 안은 보지 않는다.
+ */
+function expectSummary(summary: string, headlines: string, body: string, what: string): void {
+  const split = summary.indexOf("\n\n");
+  const first = summary.slice(0, split);
+  expect(
+    first.startsWith(`${SUMMARY_HEAD}"`) && first.endsWith(`" 이 살펴봤어요 · ${headlines}`),
+    `${what}: 요약 줄의 첫 줄이 다르다:\n${summary}`,
+  );
+  expect(summary.slice(split + 2) === body, `${what}: 요약 줄의 본문이 다르다:\n${summary}`);
 }
 
 async function statusOf(context: Context, token = context.tokens.dad, path = CHECK_PATH): Promise<CheckStatus> {
@@ -94,23 +108,38 @@ async function statusOf(context: Context, token = context.tokens.dad, path = CHE
 }
 
 /**
- * 살펴보기를 시작하고 점검 대화 식별자를 돌려준다.
+ * 살펴보기를 시작한다. 점검 자리는 사용자에게 보이지 않아 응답이 식별자를 주지 않는다.
  *
- * <p>앞 살펴보기는 줄을 적은 뒤 turn 잠금을 푼다. 그 사이에 누르면 `CONVERSATION_BUSY` 라 잠깐 다시 누른다.
+ * <p>앞 살펴보기는 줄을 적은 뒤 잠금과 사용자 자리를 푼다. 그 사이에 누르면 `CONVERSATION_BUSY` 나 `USER_BUSY` 라 잠깐 다시 누른다.
  */
-async function startCheck(context: Context, token = context.tokens.dad, path = CHECK_PATH): Promise<string> {
+async function startCheck(context: Context, token = context.tokens.dad, path = CHECK_PATH): Promise<void> {
   const deadline = Date.now() + 5_000;
   while (true) {
     const response = await call(context, `${path}/runs`, { method: "POST", token });
     if (response.status === 409 && Date.now() < deadline
-        && response.json<{ code: string }>().code === "CONVERSATION_BUSY") {
+        && ["CONVERSATION_BUSY", "USER_BUSY"].includes(response.json<{ code: string }>().code)) {
       await new Promise((resolve) => setTimeout(resolve, 100));
       continue;
     }
-    const started = expectStatus(response, 202, "살펴보기 시작").json<{ conversationId: string }>();
-    expect(/^[0-9a-f-]{36}$/.test(started.conversationId), `점검 대화 식별자가 UUID 가 아니다: ${response.body}`);
-    return started.conversationId;
+    const started = expectStatus(response, 202, "살펴보기 시작").json<{ started: boolean }>();
+    expect(JSON.stringify(started) === JSON.stringify({ started: true }), `시작 응답이 {started:true} 가 아니다: ${response.body}`);
+    return;
   }
+}
+
+/**
+ * `before` 번째 뒤에 대역이 받은 살펴보기 입력의 결과물 단락에서 점검 자리의 식별자를 읽는다. 실제 모델이 `artifact_write` 에 넣는 값과 같다.
+ */
+async function spotOf(context: Context, before: number, what: string): Promise<string> {
+  const deadline = Date.now() + 10_000;
+  while (context.hermes.proactiveInputs().length <= before) {
+    if (Date.now() > deadline) fail(`${what}: 10초 안에 대역이 살펴보기 입력을 받지 않았다`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  const input = context.hermes.proactiveInputs()[before]!.input;
+  const spot = new RegExp(`^${SPOT_ID_LINE}([0-9a-f-]{36})$`, "m").exec(input)?.[1];
+  if (spot === undefined) fail(`${what}: 살펴보기 입력에 점검 자리 식별자가 없다:\n${input}`);
+  return spot;
 }
 
 /** `previous` 뒤에 시작한 살펴보기가 끝나 줄이 적힐 때까지 기다린다. */
@@ -131,19 +160,53 @@ async function awaitFinished(
   fail(`${what}: 20초 안에 살펴보기가 끝나지 않았다. 마지막 상태: ${JSON.stringify(last)}`);
 }
 
-async function messagesOf(context: Context, conversationId: string): Promise<Message[]> {
-  return await history<Message>(context, conversationId, context.tokens.dad, "점검 대화 이력");
-}
-
-function lastAnswer(messages: Message[], what: string): Message {
-  const answer = messages.at(-1);
-  if (answer?.role !== "ASSISTANT") {
-    fail(`${what}: 마지막 메시지가 답이 아니다: ${JSON.stringify(messages.slice(-3).map((m) => [m.role, m.content]))}`);
+/**
+ * 그 점검 자리가 지워져 이력이 404 가 될 때까지 기다린다. 살펴보기는 줄을 적고 요약 줄을 남긴 뒤 잠금을 풀고 자리를 지우므로, 지워졌으면
+ * 기본 대화에 남을 것이 모두 남았다.
+ */
+async function awaitSpotClosed(context: Context, spot: string, what: string, token = context.tokens.dad): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  let status = 0;
+  while (Date.now() < deadline) {
+    status = (await call(context, `/chat/conversations/${spot}/messages/page`, { token })).status;
+    if (status === 404) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  return answer;
+  fail(`${what}: 10초 안에 점검 자리가 지워지지 않았다. 마지막 이력 응답: ${status}`);
 }
 
-/** 점검 대화의 SSE 를 열어 받은 사건을 모은다. 응답 머리를 받으면 구독이 걸린 것이다. */
+async function messagesOf(context: Context, conversationId: string, what = "점검 자리 이력"): Promise<Message[]> {
+  return await history<Message>(context, conversationId, context.tokens.dad, what);
+}
+
+/** 기본 대화에 `afterId` 뒤로 남은 살펴보기 요약 줄들이다. */
+async function summariesAfter(context: Context, room: string, afterId: number): Promise<string[]> {
+  return (await messagesOf(context, room, "기본 대화 이력"))
+    .filter((message) => message.id > afterId && message.role === "SYSTEM" && message.content.startsWith(SUMMARY_HEAD))
+    .map((message) => message.content);
+}
+
+/** 기본 대화의 마지막 메시지 번호다. 그 뒤에 남은 요약 줄만 이번 살펴보기의 것으로 본다. */
+async function lastIdOf(context: Context, room: string): Promise<number> {
+  return (await messagesOf(context, room, "기본 대화 이력")).at(-1)?.id ?? 0;
+}
+
+/** 점검 자리가 지워진 뒤 `afterId` 뒤로 기본 대화에 요약 줄 하나만 남았는지 보고 그 글을 돌려준다. */
+async function onlySummary(context: Context, room: string, afterId: number, spot: string, what: string): Promise<string> {
+  await awaitSpotClosed(context, spot, what);
+  const added = await summariesAfter(context, room, afterId);
+  expect(added.length === 1, `${what}: 기본 대화에 요약 줄이 하나 남지 않았다: ${JSON.stringify(added)}`);
+  return added[0]!;
+}
+
+/** 점검 자리가 지워진 뒤 `afterId` 뒤로 기본 대화에 요약 줄이 남지 않았는지 본다. */
+async function expectNoSummary(context: Context, room: string, afterId: number, spot: string, what: string): Promise<void> {
+  await awaitSpotClosed(context, spot, what);
+  const added = await summariesAfter(context, room, afterId);
+  expect(added.length === 0, `${what}: 기본 대화에 요약 줄이 남았다: ${JSON.stringify(added)}`);
+}
+
+/** 점검 자리의 SSE 를 열어 받은 사건을 모은다. 응답 머리를 받으면 구독이 걸린 것이다. */
 async function openConversationEvents(
   context: Context,
   conversationId: string,
@@ -153,7 +216,7 @@ async function openConversationEvents(
     headers: { Authorization: `Bearer ${context.tokens.dad}` },
     signal: controller.signal,
   });
-  expect(response.status === 200, `점검 대화의 SSE 를 열지 못했다: ${response.status}`);
+  expect(response.status === 200, `점검 자리의 SSE 를 열지 못했다: ${response.status}`);
   const events: ConversationEvent[] = [];
   const reading = readEventStream<ConversationEvent>(response, (event) => {
     events.push(event);
@@ -284,7 +347,12 @@ export const proactiveCheckScenario: Scenario = {
         return (JSON.parse(result.text) as { code: string }).code;
       };
 
-      step("정상 흐름: 시작하면 202 와 점검 대화이고, 대화 SSE 로 도구 사건이 오고 답 조각은 오지 않는다");
+      // 요약 줄을 적는 쪽처럼 기본 대화를 찾고 없으면 만든다. 앞 시나리오가 기본 대화를 열지 않았을 수 있다.
+      const room = expectStatus(
+        await call(context, "/chat/conversations/room", { method: "POST", token: context.tokens.dad }), 200, "기본 대화",
+      ).json<{ id: string }>().id;
+
+      step("정상 흐름: 시작하면 202 와 {started:true} 이고, 새 점검 자리의 SSE 로 도구 사건이 오고 답 조각은 오지 않는다");
       const checkedAt = new Date().toISOString();
       context.hermes.setProactiveScript({
         tools: ["web_search", "web_extract"],
@@ -306,22 +374,25 @@ export const proactiveCheckScenario: Scenario = {
         }),
       });
       const beforeFirst = (await statusOf(context)).lastCheck;
-      const conversationId = await startCheck(context);
+      const roomBeforeFirst = await lastIdOf(context, room);
+      const inputsBeforeFirst = context.hermes.proactiveInputs().length;
+      await startCheck(context);
       held = true;
-      // 점검 대화가 이 시작에서 처음 생겨 SSE 를 그 전에 열 수 없다. 시작 알림 줄은 이력으로 보고, 도구 사건은 SSE 를 연 뒤에 흘린다.
-      const firstEvents = await openConversationEvents(context, conversationId);
+      await within(context.hermes.waitForHeldRun(), 10_000, "대역이 살펴보기 실행을 받지 않았다");
+      // 점검 자리는 이 시작에서 처음 생겨 SSE 를 그 전에 열 수 없다. 대역이 사건을 붙잡은 동안 연다. 시작 알림 줄은 이력으로 본다.
+      const firstSpot = await spotOf(context, inputsBeforeFirst, "정상 흐름");
+      expect(firstSpot !== room, "살펴보기가 기본 대화에서 돌았다");
+      const firstEvents = await openConversationEvents(context, firstSpot);
       try {
-        await within(context.hermes.waitForHeldRun(), 10_000, "대역이 살펴보기 실행을 받지 않았다");
-        expect((await statusOf(context)).conversationId === conversationId, "상태의 점검 대화가 시작 응답과 다르다");
         context.hermes.releaseProactiveEvents();
         await awaitEvent(firstEvents.events, (event) => event.type === "tool" && event.toolName === "web_extract"
           && event.phase === "completed", "웹 도구 사건");
         expectToolEvents(firstEvents.events, ["web_search", "web_extract"], "정상 흐름");
-        const opening = await messagesOf(context, conversationId);
+        const opening = await messagesOf(context, firstSpot);
         expect(
           JSON.stringify(opening.map((message) => [message.role, message.content]))
             === JSON.stringify([["SYSTEM", START_NOTICE]]),
-          `점검 대화의 처음이 시작 알림 줄 하나가 아니다: ${JSON.stringify(opening)}`,
+          `점검 자리의 처음이 시작 알림 줄 하나가 아니다: ${JSON.stringify(opening)}`,
         );
         const input = context.hermes.proactiveInputs().at(-1)?.input ?? "";
         expect(!input.includes('skill_view(name="proactive-check")'), `살펴보기 입력이 분야 지침 스킬을 읽게 한다: ${input}`);
@@ -330,6 +401,20 @@ export const proactiveCheckScenario: Scenario = {
           instructions.includes(DIRECT_RULE),
           `붙은 연결이 있는 살펴보기의 지시가 직접 호출을 말하지 않는다:\n${instructions}`,
         );
+
+        step("점검 자리: 지난 대화 목록에 보이지 않고 사람이 보내면 VALIDATION_FAILED 다");
+        const dadConversations = expectStatus(
+          await call(context, "/chat/conversations?limit=100", { token: context.tokens.dad }), 200, "대화 목록",
+        ).json<{ items: { id: string }[] }>().items;
+        expect(!dadConversations.some((item) => item.id === firstSpot), "지난 대화 목록에 점검 자리가 있다");
+        const readOnly = expectStatus(
+          await call(context, "/chat/messages", {
+            method: "POST", token: context.tokens.dad, body: { text: "이건 이미 봤어", agentCode: AGENT, conversationId: firstSpot },
+          }),
+          400,
+          "점검 자리에 사용자 메시지 보내기",
+        );
+        expect(readOnly.json<{ code: string }>().code === "VALIDATION_FAILED", `점검 자리 보내기 거절 코드가 다르다: ${readOnly.body}`);
 
         step("직접 호출: 살펴보기 turn 이 붙은 플러그인의 읽기 도구를 부르면 허용되어 플러그인 서버에 닿는다");
         const reachedBefore = reached().length;
@@ -348,9 +433,9 @@ export const proactiveCheckScenario: Scenario = {
           `쓰기 도구가 READ_ONLY_RUN 글로 막히지 않았다: ${write}`,
         );
 
-        step("읽기 경계: artifact_write 는 거절 결과다");
+        step("읽기 경계: 입력이 준 점검 자리로 부른 artifact_write 는 거절 결과다");
         const artifact = await callTool(context, token, "artifact_write",
-          { conversation_id: conversationId, path: "check/index.html", content: "<h1>합성</h1>" },
+          { conversation_id: firstSpot, path: "check/index.html", content: "<h1>합성</h1>" },
           contextFor(token, "artifact_write", heldSession()));
         expect(artifact.isError && artifact.text === NOT_ALLOWED_IN_CHECK, `artifact_write 가 거절되지 않았다: ${JSON.stringify(artifact)}`);
 
@@ -366,13 +451,13 @@ export const proactiveCheckScenario: Scenario = {
         );
         expect(reached().length === reachedBefore + 1, `막힌 쓰기 호출이 플러그인 서버에 닿았다: ${JSON.stringify(reached())}`);
         const actions = expectStatus(
-          await call(context, `/chat/conversations/${conversationId}/connector-actions`, { token: context.tokens.dad }),
+          await call(context, `/chat/conversations/${firstSpot}/connector-actions`, { token: context.tokens.dad }),
           200,
-          "점검 대화의 승인 줄",
+          "점검 자리의 승인 줄",
         ).json<unknown[]>();
         expect(actions.length === 0, `살펴보기 트리에서 승인 줄이 생겼다: ${JSON.stringify(actions)}`);
 
-        step("결과: 놓으면 검증된 원문만 보고 근거와 「새로 알릴 것」 에 남고 나머지는 참고와 까닭으로 남는다");
+        step("결과: 놓으면 점검 자리가 지워지고, 기본 대화에 검증된 「새로 알릴 것」 과 질문만 담은 요약 줄 하나가 남는다");
         context.hermes.releaseHeldRun();
         held = false;
         await awaitEvent(firstEvents.events, (event) => event.type === "done", "살펴보기 끝");
@@ -382,77 +467,71 @@ export const proactiveCheckScenario: Scenario = {
       }
       const first = await awaitFinished(context, beforeFirst, "정상 흐름");
       expect(first.status === "SUCCEEDED" && first.outcome === "FINDINGS", `마지막 살펴보기가 SUCCEEDED, FINDINGS 가 아니다: ${JSON.stringify(first)}`);
-      const answer = lastAnswer(await messagesOf(context, conversationId), "정상 흐름").content;
-      expect(
-        JSON.stringify(linkTargets(answer)) === JSON.stringify([STUDY.sourceUrl, STUDY.sourceUrl]),
-        `보고 근거와 발견 상세의 링크가 검증한 원문과 다르다: ${JSON.stringify(linkTargets(answer))}\n${answer}`,
+      const summary = await onlySummary(context, room, roomBeforeFirst, firstSpot, "정상 흐름");
+      // 원문이 없거나 마감됐거나 오래됐거나 유효한지 모르는 발견은 요약 줄에 오르지 않는다. 모델의 답 글과 결과 블록 원문도 넣지 않는다.
+      expectSummary(
+        summary,
+        `확인해 보시는 게 좋겠어요: ${STUDY.title} · 물어볼 것 1개`,
+        `**확인해 보시면 좋을 것**\n- ${STUDY.title}\n\n**물어보고 싶은 것**\n- 요즘 가장 궁금한 주제가 무엇인가요`,
+        "정상 흐름",
       );
-      for (const expected of [
-        "**바뀐 점**",
-        "**한 일**",
-        "**근거**",
-        "**다음에 볼 것**",
-        "**새로 알릴 것**",
-        `1. ${STUDY.title} · study`,
-        "**참고 (새 추천이 아니에요)**",
-        "- 출처 없는 주장: 원문을 확인하지 못했어요",
-        "- 마감된 공고: 이미 마감됐어요",
-        "- 오래된 동향: 오래된 소식이에요",
-        "- \\[링크\\]\\(https\\://evil\\.example\\) 가 든 제목: 지금도 유효한지 모르겠어요",
-        "**물어보고 싶은 것**\n- 요즘 가장 궁금한 주제가 무엇인가요",
-        "**할 일 후보**\n- 찾은 자료를 읽고 정리하기",
-      ]) {
-        expect(answer.includes(expected), `답에 「${expected}」 가 없다:\n${answer}`);
-      }
-      for (const forbidden of ["<fos-check-result>", "\"outcome\"", "{", "example.org"]) {
-        expect(!answer.includes(forbidden), `답에 「${forbidden}」 가 남았다:\n${answer}`);
-      }
 
-      step("저장된 후보가 없을 때: 후보 읽기가 아무것도 주지 않아도 웹 사건과 원문이 있는 발견이 「새로 알릴 것」 에 남고, 버전 3의 문제 후보는 그리지 않는다");
-      const secondEvents = await openConversationEvents(context, conversationId);
+      step("저장된 후보가 없을 때: 후보 읽기가 아무것도 주지 않아도 원문이 있는 웹 발견이 요약 줄에 남고, 버전 3의 문제 후보는 그리지 않는다. 자리는 매번 새로 만든다");
+      context.hermes.setProactiveScript({
+        tools: ["web_search", "web_extract"],
+        hold: true,
+        waitBeforeEvents: true,
+        output: proactiveOutput({
+          version: 3, outcome: "FINDINGS", findings: [currentFinding(WEB_ONLY, new Date().toISOString())],
+          problemCandidates: [PROBLEM],
+        }),
+      });
+      const beforeSecond = (await statusOf(context)).lastCheck;
+      const roomBeforeSecond = await lastIdOf(context, room);
+      const inputsBeforeSecond = context.hermes.proactiveInputs().length;
+      await startCheck(context);
+      held = true;
+      await within(context.hermes.waitForHeldRun(), 10_000, "대역이 두 번째 살펴보기 실행을 받지 않았다");
+      const secondSpot = await spotOf(context, inputsBeforeSecond, "후보 없는 살펴보기");
+      expect(secondSpot !== firstSpot && secondSpot !== room, "두 번째 살펴보기가 새 점검 자리에서 돌지 않았다");
+      const secondEvents = await openConversationEvents(context, secondSpot);
       try {
-        context.hermes.setProactiveScript({
-          tools: ["web_search", "web_extract"],
-          hold: true,
-          output: proactiveOutput({
-            version: 3, outcome: "FINDINGS", findings: [currentFinding(WEB_ONLY, new Date().toISOString())],
-            problemCandidates: [PROBLEM],
-          }),
-        });
-        const beforeSecond = (await statusOf(context)).lastCheck;
-        expect(await startCheck(context) === conversationId, "두 번째 살펴보기가 같은 점검 대화로 가지 않았다");
-        held = true;
-        await within(context.hermes.waitForHeldRun(), 10_000, "대역이 두 번째 살펴보기 실행을 받지 않았다");
+        context.hermes.releaseProactiveEvents();
         const candidates = await direct(`${PREFIX}list_scopes`);
         expect(candidates === `${PREFIX}list_scopes: allow`, `후보 읽기가 허용되지 않았다: ${candidates}`);
+        const opening = await messagesOf(context, secondSpot);
+        expect(
+          JSON.stringify(opening.map((message) => [message.role, message.content]))
+            === JSON.stringify([["SYSTEM", START_NOTICE]]),
+          `새 점검 자리의 처음이 시작 알림 줄 하나가 아니다: ${JSON.stringify(opening)}`,
+        );
         context.hermes.releaseHeldRun();
         held = false;
         await awaitFinished(context, beforeSecond, "후보 없는 살펴보기");
         await awaitEvent(secondEvents.events, (event) => event.type === "done", "두 번째 살펴보기 끝");
-        expect(
-          secondEvents.events.some((event) => event.type === "system" && event.text === START_NOTICE),
-          `대화 SSE 로 시작 알림 줄이 오지 않았다: ${JSON.stringify(secondEvents.events)}`,
-        );
         expectToolEvents(secondEvents.events, ["web_search", "web_extract"], "후보 없는 살펴보기");
         expectNoDelta(secondEvents.events, "후보 없는 살펴보기");
       } finally {
         await secondEvents.close();
       }
-      const webAnswer = lastAnswer(await messagesOf(context, conversationId), "후보 없는 살펴보기").content;
-      expect(
-        webAnswer.includes("**새로 알릴 것**")
-          && JSON.stringify(linkTargets(webAnswer)) === JSON.stringify([WEB_ONLY.sourceUrl, WEB_ONLY.sourceUrl]),
-        `웹에서 찾은 발견이 「새로 알릴 것」 에 남지 않았다:\n${webAnswer}`,
+      const webSummary = await onlySummary(context, room, roomBeforeSecond, secondSpot, "후보 없는 살펴보기");
+      expectSummary(
+        webSummary,
+        `확인해 보시는 게 좋겠어요: ${WEB_ONLY.title}`,
+        `**확인해 보시면 좋을 것**\n- ${WEB_ONLY.title}`,
+        "후보 없는 살펴보기",
       );
       for (const hidden of [PROBLEM.problem, PROBLEM.problemKey, PROBLEM.expectedBenefit]) {
-        expect(!webAnswer.includes(hidden), `답에 문제 후보의 「${hidden}」 가 그려졌다:\n${webAnswer}`);
+        expect(!webSummary.includes(hidden), `요약 줄에 문제 후보의 「${hidden}」 가 그려졌다:\n${webSummary}`);
       }
 
-      step("침묵: NOTHING_NEW 면 「살펴봤지만 새로 알릴 것이 없어요」 한 줄만 더해지고 답이 없으며, 입력에는 앞선 보고의 받아들인 문제 키가 실린다");
-      const beforeSilent = await messagesOf(context, conversationId);
+      step("침묵: NOTHING_NEW 면 기본 대화에 요약 줄이 남지 않고, 입력에는 앞선 보고의 받아들인 문제 키가 실린다");
       const beforeSilentCheck = (await statusOf(context)).lastCheck;
+      const roomBeforeSilent = await lastIdOf(context, room);
+      const inputsBeforeSilent = context.hermes.proactiveInputs().length;
       context.hermes.setProactiveScript({ output: proactiveOutput({ version: 1, outcome: "NOTHING_NEW", findings: [] }) });
       await startCheck(context);
+      const silentSpot = await spotOf(context, inputsBeforeSilent, "침묵");
       const silent = await awaitFinished(context, beforeSilentCheck, "침묵");
       const silentInput = context.hermes.proactiveInputs().at(-1)?.input ?? "";
       const recentReported = silentInput.slice(silentInput.indexOf("최근 보고에서 알린 것"));
@@ -461,24 +540,13 @@ export const proactiveCheckScenario: Scenario = {
         `다음 살펴보기 입력에 받아들인 문제 키가 감싸여 실리지 않았다:\n${silentInput}`,
       );
       expect(silent.status === "SUCCEEDED" && silent.outcome === "NOTHING_NEW", `침묵한 살펴보기의 줄이 다르다: ${JSON.stringify(silent)}`);
-      const added = (await messagesOf(context, conversationId)).slice(beforeSilent.length);
-      expect(
-        JSON.stringify(added.map((message) => [message.role, message.content]))
-          === JSON.stringify([["SYSTEM", START_NOTICE], ["SYSTEM", NOTHING_NEW_NOTICE]]),
-        `침묵한 살펴보기가 남긴 줄이 다르다: ${JSON.stringify(added)}`,
-      );
+      await expectNoSummary(context, room, roomBeforeSilent, silentSpot, "침묵");
 
-      step("맥락 반영: 다음 살펴보기의 입력에 앞서 알린 발견과 변화 신호가 들어가고, 읽기만 하는 점검 대화에는 사람이 보내지 못한다");
-      // 점검 대화는 읽기만 한다(single-chat-ui spec REQ2). 사람이 보낸 글이 없으므로 입력의 「그 뒤 사용자 메시지」 는 0개다.
-      const readOnly = expectStatus(
-        await call(context, "/chat/messages", {
-          method: "POST", token: context.tokens.dad, body: { text: "이건 이미 봤어", agentCode: AGENT, conversationId },
-        }),
-        400,
-        "점검 대화에 사용자 메시지 보내기",
-      );
-      expect(readOnly.json<{ code: string }>().code === "VALIDATION_FAILED", `점검 대화 보내기 거절 코드가 다르다: ${readOnly.body}`);
+      step("맥락 반영: 다음 살펴보기의 입력에 앞서 알린 발견과 변화 신호가 들어가고, 요약 줄에는 달라진 발견만 오른다");
+      // 이 시나리오에서 사람이 기본 대화에 보낸 글이 없으므로 입력의 「그 뒤 사용자 메시지」 는 0개다.
       const beforeContext = (await statusOf(context)).lastCheck;
+      const roomBeforeContext = await lastIdOf(context, room);
+      const inputsBeforeContext = context.hermes.proactiveInputs().length;
       const rechecked = new Date().toISOString();
       context.hermes.setProactiveScript({
         tools: ["web_search"],
@@ -492,6 +560,7 @@ export const proactiveCheckScenario: Scenario = {
         }),
       });
       await startCheck(context);
+      const contextSpot = await spotOf(context, inputsBeforeContext, "맥락 반영");
       await awaitFinished(context, beforeContext, "맥락 반영");
       const contextInput = context.hermes.proactiveInputs().at(-1)?.input ?? "";
       for (const expected of [
@@ -501,7 +570,7 @@ export const proactiveCheckScenario: Scenario = {
         "최근 보고에서 알린 것",
         "<external-data>",
         "- 지난 살펴보기: ",
-        "- 그 뒤 사용자가 이 대화에 보낸 메시지: 0개",
+        "- 그 뒤 사용자가 기본 대화에 보낸 메시지: 0개",
       ]) {
         expect(contextInput.includes(expected), `살펴보기 입력에 「${expected}」 가 없다:\n${contextInput}`);
       }
@@ -510,23 +579,19 @@ export const proactiveCheckScenario: Scenario = {
         recent.indexOf(STUDY.topicKey) > 0 && recent.indexOf(WEB_ONLY.topicKey) > 0,
         `앞서 알린 발견이 <external-data> 안에 있지 않다:\n${contextInput}`,
       );
-      const contextAnswer = lastAnswer(await messagesOf(context, conversationId), "맥락 반영").content;
-      for (const expected of [
-        `- ${STUDY.title}: 이미 알린 것이에요`,
-        `   - 지난번과 달라진 점: ${CHANGE}`,
-      ]) {
-        expect(contextAnswer.includes(expected), `맥락 반영 답에 「${expected}」 가 없다:\n${contextAnswer}`);
-      }
-      expect(
-        JSON.stringify(linkTargets(contextAnswer)) === JSON.stringify([WEB_ONLY.sourceUrl, WEB_ONLY.sourceUrl]),
-        `보고 근거와 발견 상세에 달라진 발견의 링크만 남아야 한다: ${JSON.stringify(linkTargets(contextAnswer))}\n${contextAnswer}`,
+      // 이미 알린 공부 자료는 새로 알릴 것이 아니라 요약 줄에 오르지 않는다.
+      expectSummary(
+        await onlySummary(context, room, roomBeforeContext, contextSpot, "맥락 반영"),
+        `확인해 보시는 게 좋겠어요: ${WEB_ONLY.title}`,
+        `**확인해 보시면 좋을 것**\n- ${WEB_ONLY.title}`,
+        "맥락 반영",
       );
 
-      step("발견 반응: 점검 대화의 발견 목록과 반응 경로가 없다");
+      step("발견 반응: 대화의 발견 목록과 반응 경로가 없다");
       expectStatus(
-        await call(context, `/chat/conversations/${conversationId}/check-findings`, { token: context.tokens.dad }),
+        await call(context, `/chat/conversations/${room}/check-findings`, { token: context.tokens.dad }),
         404,
-        "점검 대화의 발견 목록",
+        "대화의 발견 목록",
       );
       expectStatus(
         await call(context, "/check-findings/1/reaction", {
@@ -536,7 +601,7 @@ export const proactiveCheckScenario: Scenario = {
         "발견 반응",
       );
 
-      step("다른 사용자: 이 에이전트의 상태 조회와 시작이 404 이고 대화 목록에 이 점검 대화가 없다");
+      step("다른 사용자: 이 에이전트의 상태 조회와 시작이 404 이고 대화 목록에 이 사용자의 점검 자리가 없다");
       for (const [method, path] of [["GET", CHECK_PATH], ["POST", `${CHECK_PATH}/runs`]] as const) {
         const foreign = expectStatus(await call(context, path, { method, token: context.tokens.kid }), 404, `다른 사용자의 ${method}`);
         expect(foreign.json<{ code: string }>().code === "AGENT_NOT_FOUND", `다른 사용자의 ${method} 오류 코드가 다르다: ${foreign.body}`);
@@ -544,7 +609,8 @@ export const proactiveCheckScenario: Scenario = {
       const kidConversations = expectStatus(
         await call(context, "/chat/conversations?limit=100", { token: context.tokens.kid }), 200, "다른 사용자의 대화 목록",
       ).json<{ items: { id: string }[] }>().items;
-      expect(!kidConversations.some((item) => item.id === conversationId), "다른 사용자의 대화 목록에 이 점검 대화가 있다");
+      const dadSpots = [firstSpot, secondSpot, silentSpot, contextSpot];
+      expect(!kidConversations.some((item) => dadSpots.includes(item.id)), "다른 사용자의 대화 목록에 이 사용자의 점검 자리가 있다");
 
       step("다른 사용자: 그 사용자의 살펴보기 입력에 이 사용자의 발견이 없다");
       kidAgent = expectStatus(
@@ -554,10 +620,13 @@ export const proactiveCheckScenario: Scenario = {
       ).json<AgentView>().code;
       const kidPath = `/agents/${kidAgent}/proactive-check`;
       const kidStatus = await statusOf(context, context.tokens.kid, kidPath);
-      expect(kidStatus.available && kidStatus.conversationId === null, `다른 사용자가 살펴볼 수 없다: ${JSON.stringify(kidStatus)}`);
-      const kidConversation = await startCheck(context, context.tokens.kid, kidPath);
-      expect(kidConversation !== conversationId, "다른 사용자의 살펴보기가 이 사용자의 점검 대화로 갔다");
+      expect(kidStatus.available && kidStatus.lastCheck === null, `다른 사용자가 살펴볼 수 없다: ${JSON.stringify(kidStatus)}`);
+      const inputsBeforeKid = context.hermes.proactiveInputs().length;
+      await startCheck(context, context.tokens.kid, kidPath);
+      const kidSpot = await spotOf(context, inputsBeforeKid, "다른 사용자의 살펴보기");
+      expect(!dadSpots.includes(kidSpot), "다른 사용자의 살펴보기가 이 사용자의 점검 자리에서 돌았다");
       await awaitFinished(context, null, "다른 사용자의 살펴보기", context.tokens.kid, kidPath);
+      await awaitSpotClosed(context, kidSpot, "다른 사용자의 살펴보기", context.tokens.kid);
       const kidInput = context.hermes.proactiveInputs().at(-1)?.input ?? "";
       expect(
         kidInput.includes("최근 보고에서 알린 것이 없다.") && kidInput.includes("최근 제안이 없다."),
@@ -597,9 +666,12 @@ export const proactiveCheckScenario: Scenario = {
         output: proactiveOutput({ version: 1, outcome: "NOTHING_NEW", findings: [] }),
       });
       const beforeWrites = (await statusOf(context)).lastCheck;
-      expect(await startCheck(context) === conversationId, "쓰기 허용 살펴보기가 같은 점검 대화로 가지 않았다");
+      const inputsBeforeWrites = context.hermes.proactiveInputs().length;
+      await startCheck(context);
       held = true;
       await within(context.hermes.waitForHeldRun(), 10_000, "대역이 쓰기 허용 살펴보기 실행을 받지 않았다");
+      const writesSpot = await spotOf(context, inputsBeforeWrites, "쓰기 허용 살펴보기");
+      expect(!dadSpots.includes(writesSpot), "쓰기 허용 살펴보기가 새 점검 자리에서 돌지 않았다");
       const reachedBeforeWrite = reached().length;
       const approved = await direct(`${PREFIX}write_note`, JSON.stringify({ text: "합성 메모" }));
       const answerLine = `${PREFIX}write_note: block ${APPROVAL_PREFIX}`;
@@ -610,20 +682,21 @@ export const proactiveCheckScenario: Scenario = {
       );
       expect(reached().length === reachedBeforeWrite, `승인 전 쓰기 호출이 플러그인 서버에 닿았다: ${JSON.stringify(reached())}`);
       const pending = expectStatus(
-        await call(context, `/chat/conversations/${conversationId}/connector-actions`, { token: context.tokens.dad }),
+        await call(context, `/chat/conversations/${writesSpot}/connector-actions`, { token: context.tokens.dad }),
         200,
         "쓰기 허용 살펴보기의 승인 줄",
       ).json<ConnectorActionView[]>();
       expect(
         pending.some((action) => action.actionId === actionId && action.status === "PENDING"),
-        `점검 대화에 PENDING 승인 줄 ${actionId} 이 없다: ${JSON.stringify(pending)}`,
+        `점검 자리에 PENDING 승인 줄 ${actionId} 이 없다: ${JSON.stringify(pending)}`,
       );
       context.hermes.releaseHeldRun();
       held = false;
       await awaitFinished(context, beforeWrites, "쓰기 허용 살펴보기");
 
-      step("쓰기 허용: 사람이 그 승인 줄을 승인하면 플러그인 서버에 한 번 닿고 결과가 점검 대화의 다음 turn 으로 온다");
-      const messagesBeforeApproval = (await messagesOf(context, conversationId)).length;
+      step("쓰기 허용: 열린 승인이 점검 자리를 붙잡고, 사람이 승인하면 플러그인 서버에 한 번 닿고 결과가 그 자리의 다음 turn 으로 온다");
+      // 열린 승인이 있는 자리는 정리기가 지우지 않는다. 그래서 끝난 뒤에도 이력을 읽는다.
+      const messagesBeforeApproval = (await messagesOf(context, writesSpot)).length;
       const executedBefore = reached().filter((entry) => entry.via === "execute").length;
       const approval = expectStatus(
         await call(context, `/connector-actions/${actionId}/approve`, {
@@ -638,16 +711,16 @@ export const proactiveCheckScenario: Scenario = {
         executedAfter.length === executedBefore + 1 && executedAfter.at(-1)!.hermesTool === `${PREFIX}write_note`,
         `승인한 쓰기가 플러그인 서버에 한 번 닿지 않았다: ${JSON.stringify(reached())}`,
       );
-      // 자동 turn 이 끝나야 다음 단계의 살펴보기가 점검 대화를 쓸 수 있다.
+      // 자동 turn 이 끝나야 다음 단계의 살펴보기가 사용자 자리를 쓸 수 있다.
       const deadline = Date.now() + 10_000;
-      let delivered = await messagesOf(context, conversationId);
+      let delivered = await messagesOf(context, writesSpot);
       while (!(delivered.length >= messagesBeforeApproval + 2
           && delivered.at(-2)!.role === "SYSTEM" && delivered.at(-1)!.role === "ASSISTANT")) {
         if (Date.now() > deadline) {
           fail(`승인 결과의 알림 줄과 답이 10초 안에 오지 않았다: ${JSON.stringify(delivered.slice(-3))}`);
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
-        delivered = await messagesOf(context, conversationId);
+        delivered = await messagesOf(context, writesSpot);
       }
 
       const turnedOff = await allowWrites(false, "쓰기 허용 끄기");
@@ -662,7 +735,7 @@ export const proactiveCheckScenario: Scenario = {
       );
       expect((await statusOf(context)).available, "쓰기 허용을 되돌린 뒤 살펴볼 수 없다");
 
-      step("연결 해제와 출처 실패: 해제한 뒤 직접 부르면 줄 없이 막히고 sourceFailures 가 「확인하지 못한 출처」 로 보인다");
+      step("연결 해제와 출처 실패: 해제한 뒤 직접 부르면 줄 없이 막히고 sourceFailures 가 요약 줄의 「확인하지 못한 출처」 로 보인다");
       expectStatus(await call(context, CONNECTION, { method: "DELETE", token: context.tokens.dad }), 200, "해제");
       setup.forget(DEMO_CONNECTOR.id);
       context.hermes.setProactiveScript({
@@ -671,9 +744,12 @@ export const proactiveCheckScenario: Scenario = {
         output: proactiveOutput({ version: 1, outcome: "FINDINGS", findings: [], sourceFailures: [SOURCE_FAILURE] }),
       });
       const beforeDisconnected = (await statusOf(context)).lastCheck;
+      const roomBeforeDisconnected = await lastIdOf(context, room);
+      const inputsBeforeDisconnected = context.hermes.proactiveInputs().length;
       await startCheck(context);
       held = true;
       await within(context.hermes.waitForHeldRun(), 10_000, "대역이 해제 뒤 살펴보기 실행을 받지 않았다");
+      const disconnectedSpot = await spotOf(context, inputsBeforeDisconnected, "해제 뒤 살펴보기");
       const disconnectedInstructions = context.hermes.lastSubmittedInstructions() ?? "";
       expect(
         disconnectedInstructions.includes(DIRECT_RULE),
@@ -686,34 +762,38 @@ export const proactiveCheckScenario: Scenario = {
       context.hermes.releaseHeldRun();
       held = false;
       await awaitFinished(context, beforeDisconnected, "해제 뒤 살펴보기");
-      const failureAnswer = lastAnswer(await messagesOf(context, conversationId), "해제 뒤 살펴보기").content;
-      expect(
-        failureAnswer.includes("새로 알릴 것은 없어요")
-          && failureAnswer.includes(`**확인하지 못한 출처**\n- ${SOURCE_FAILURE}`),
-        `확인하지 못한 출처가 보이지 않는다:\n${failureAnswer}`,
+      expectSummary(
+        await onlySummary(context, room, roomBeforeDisconnected, disconnectedSpot, "해제 뒤 살펴보기"),
+        "확인하지 못한 출처 1곳",
+        `**확인하지 못한 출처**\n- ${SOURCE_FAILURE}`,
+        "해제 뒤 살펴보기",
       );
 
-      step("무소식의 출처 실패: NOTHING_NEW 여도 확인하지 못한 출처를 답으로 남긴다");
+      step("무소식의 출처 실패: NOTHING_NEW 여도 확인하지 못한 출처를 요약 줄로 남긴다");
       context.hermes.setProactiveScript({
         output: proactiveOutput({ version: 1, outcome: "NOTHING_NEW", findings: [], sourceFailures: [SOURCE_FAILURE] }),
       });
       const beforeNothingNewFailure = (await statusOf(context)).lastCheck;
+      const roomBeforeNothingNewFailure = await lastIdOf(context, room);
+      const inputsBeforeNothingNewFailure = context.hermes.proactiveInputs().length;
       await startCheck(context);
+      const nothingNewFailureSpot = await spotOf(context, inputsBeforeNothingNewFailure, "무소식의 출처 실패");
       const nothingNewFailure = await awaitFinished(context, beforeNothingNewFailure, "무소식의 출처 실패");
       expect(nothingNewFailure.outcome === "NOTHING_NEW", "출처 실패가 있는 무소식의 outcome 이 바뀌었다");
-      const nothingNewFailureAnswer = lastAnswer(await messagesOf(context, conversationId), "무소식의 출처 실패").content;
-      expect(
-        nothingNewFailureAnswer.includes("새로 알릴 것은 없어요")
-          && nothingNewFailureAnswer.includes(`**확인하지 못한 출처**\n- ${SOURCE_FAILURE}`),
-        `무소식의 확인하지 못한 출처가 보이지 않는다:\n${nothingNewFailureAnswer}`,
+      expectSummary(
+        await onlySummary(context, room, roomBeforeNothingNewFailure, nothingNewFailureSpot, "무소식의 출처 실패"),
+        "확인하지 못한 출처 1곳",
+        `**확인하지 못한 출처**\n- ${SOURCE_FAILURE}`,
+        "무소식의 출처 실패",
       );
 
-      step(`상한: max-tool-calls 를 ${TOOL_LIMIT} 으로 두고 넘게 흘리면 멈추고 STOPPED 로 남는다`);
+      step(`상한: max-tool-calls 를 ${TOOL_LIMIT} 으로 두고 넘게 흘리면 멈추고 STOPPED 로 남으며 기본 대화에 요약 줄이 남지 않는다`);
       process.env[TOOL_LIMIT_ENV] = String(TOOL_LIMIT);
       try {
         await context.restartControlPlane();
-        const beforeLimit = await messagesOf(context, conversationId);
         const beforeLimitCheck = (await statusOf(context)).lastCheck;
+        const roomBeforeLimit = await lastIdOf(context, room);
+        const inputsBeforeLimit = context.hermes.proactiveInputs().length;
         context.hermes.setProactiveScript({
           tools: Array.from({ length: TOOL_LIMIT + 2 }, () => "web_search"),
           hold: true,
@@ -721,15 +801,11 @@ export const proactiveCheckScenario: Scenario = {
         });
         await startCheck(context);
         held = true;
+        const limitSpot = await spotOf(context, inputsBeforeLimit, "도구 호출 상한");
         const stopped = await awaitFinished(context, beforeLimitCheck, "도구 호출 상한");
         held = false;
         expect(stopped.status === "STOPPED", `상한에 닿은 살펴보기가 STOPPED 가 아니다: ${JSON.stringify(stopped)}`);
-        const limitAdded = (await messagesOf(context, conversationId)).slice(beforeLimit.length);
-        expect(
-          JSON.stringify(limitAdded.map((message) => [message.role, message.content]))
-            === JSON.stringify([["SYSTEM", START_NOTICE], ["SYSTEM", TOOL_LIMIT_NOTICE]]),
-          `상한에 닿은 살펴보기가 남긴 줄이 다르다: ${JSON.stringify(limitAdded)}`,
-        );
+        await expectNoSummary(context, room, roomBeforeLimit, limitSpot, "도구 호출 상한");
       } finally {
         if (held) {
           context.hermes.releaseHeldRun();
