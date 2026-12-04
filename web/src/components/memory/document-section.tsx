@@ -1,39 +1,58 @@
 "use client";
 
-import { useState } from "react";
-import {
-  listDocuments,
-  type MemoryCollectionOption,
-  type MemoryDocument,
+import type {
+  MemoryCollectionOption,
+  MemoryDocument,
 } from "@/lib/memory-document";
 import { MEMORY_MANUAL_CREATE } from "@/lib/memory-features";
 import { DocumentForm } from "./document-form";
 import { DocumentItem } from "./document-item";
 
-export type { MemoryCollectionOption, MemoryDocument };
-
 export function DocumentSection({
-  initialDocuments,
+  documents,
   collections,
   readAt,
+  openId,
+  onToggle,
+  onChanged,
 }: {
-  initialDocuments: MemoryDocument[];
+  documents: MemoryDocument[];
   collections: MemoryCollectionOption[];
-  /** 서버가 목록을 읽은 시각이다. 상대 시각을 이 시각 기준으로 센다 */
   readAt: string;
+  openId: number | null;
+  onToggle(id: number): void;
+  onChanged(): Promise<void>;
 }) {
-  const [documents, setDocuments] = useState(initialDocuments);
-  /** 펼친 문서다. 한 번에 하나만 펼친다. */
-  const [openId, setOpenId] = useState<number | null>(null);
   const names = new Map(
     collections.map((option) => [option.key, option.displayName]),
   );
+  const knowledgeByKey = new Map(
+    documents.flatMap((document) =>
+      document.collection === "knowledge" && document.documentKey
+        ? [[document.documentKey, document] as const]
+        : [],
+    ),
+  );
 
-  async function reload() {
-    const result = await listDocuments();
-    if (result.ok) setDocuments(result.data);
+  function rows(archived: boolean) {
+    return documents
+      .filter((document) => Boolean(document.archived) === archived)
+      .map((document) => (
+        <DocumentItem
+          key={document.id}
+          document={document}
+          collectionName={names.get(document.collection) ?? document.collection}
+          knowledgeByKey={knowledgeByKey}
+          open={openId === document.id}
+          readAt={readAt}
+          onToggle={() => onToggle(document.id)}
+          onChanged={onChanged}
+        />
+      ));
   }
 
+  const active = rows(false);
+  const archived = rows(true);
   return (
     <section className="mb-8" aria-labelledby="memory-documents-heading">
       <h2 id="memory-documents-heading" className="mb-1 text-lg font-semibold">
@@ -44,31 +63,28 @@ export function DocumentSection({
         지울 수 있어요.
       </p>
       {MEMORY_MANUAL_CREATE ? (
-        <DocumentForm collections={collections} onCreated={reload} />
+        <DocumentForm collections={collections} onCreated={onChanged} />
       ) : null}
-      {documents.length > 0 ? (
+      {active.length > 0 ? (
         <ul className="grid gap-2" aria-label="문서 목록">
-          {documents.map((document) => (
-            <DocumentItem
-              key={document.id}
-              document={document}
-              collectionName={
-                names.get(document.collection) ?? document.collection
-              }
-              open={openId === document.id}
-              readAt={readAt}
-              onToggle={() =>
-                setOpenId((current) =>
-                  current === document.id ? null : document.id,
-                )
-              }
-              onChanged={reload}
-            />
-          ))}
+          {active}
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground">아직 문서가 없어요.</p>
       )}
+      {archived.length > 0 ? (
+        <section className="mt-6" aria-labelledby="archived-documents-heading">
+          <h3 id="archived-documents-heading" className="mb-2 font-semibold">
+            보관한 문서
+          </h3>
+          <ul
+            className="grid gap-2"
+            aria-labelledby="archived-documents-heading"
+          >
+            {archived}
+          </ul>
+        </section>
+      ) : null}
     </section>
   );
 }
