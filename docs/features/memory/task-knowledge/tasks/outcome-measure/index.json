@@ -1,0 +1,55 @@
+{
+  "name": "outcome-measure",
+  "description": "사 달라고 맡긴 구매 일의 한 번에 끝난 판정과 token 을 실행 줄에 남기고 관리자 품질 화면에 주별로 보인다",
+  "pr_scope": "agent_execution.task_outcome 칸, 매시간 도는 구매 일 판정 작업, 관리자 품질 화면의 주별 표(설계의 PR1)를 완성한다.",
+  "deferred": [
+    {
+      "what": "PR2: 네이버 쇼핑 저장소 playbook, task_knowledge_read 저장소 층, 실패 harness, 판정의 playbook 버전 칸과 품질 화면의 playbook 바뀐 주 표시",
+      "why": "스펙 DECISION10 이 측정을 먼저 내고 harness 를 다음 PR 로 정했다",
+      "after": "이 PR 배포(기준선 시작)"
+    },
+    {
+      "what": "PR3: 올리브영, 쿠팡 playbook",
+      "why": "스펙 DECISION10 의 PR 순서",
+      "after": "PR2"
+    },
+    {
+      "what": "PR4a, PR4b: 개인과 공용 작업 지식, 공용 제안과 관리자 승인, 품질 화면의 공용 변경 표시",
+      "why": "설계 DECISION12 가 PR4 를 둘로 나눴다",
+      "after": "PR3"
+    },
+    {
+      "what": "PR5: 고치기와 정리 후보",
+      "why": "스펙 DECISION10 의 PR 순서",
+      "after": "PR4b"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/memory/task-knowledge/spec.md",
+  "design": "docs/features/memory/task-knowledge/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ9"
+  ],
+  "total_phases": 2,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ9"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ9"
+      ]
+    }
+  ]
+}
