@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.modelchoice.application.SharedModelPolicy;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
@@ -970,7 +971,7 @@ class ModelTierServiceTest {
         GroupModelCatalogService catalog) {
         ModelCategoryAvailability availability = mock(ModelCategoryAvailability.class);
         return new ModelTierService(
-            store, users, options, visibility, catalog, availability, new ModelCategoryChoices(availability), Clock.systemUTC(), new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class)));
+            store, users, options, visibility, catalog, availability, new ModelCategoryChoices(availability), Clock.systemUTC(), new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class)), new EvaluationModelPins());
     }
 
 
