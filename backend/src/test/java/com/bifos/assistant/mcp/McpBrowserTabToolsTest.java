@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.UserBrowserSweeper;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -28,6 +29,8 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -95,6 +98,9 @@ class McpBrowserTabToolsTest {
     AppUserRepository users;
 
     @Autowired
+    AllowedPersonRepository people;
+
+    @Autowired
     BrowserSiteBlocks siteBlocks;
 
     @Autowired
@@ -122,6 +128,9 @@ class McpBrowserTabToolsTest {
     UserBrowserService browsers;
 
     @Autowired
+    UserBrowserSweeper sweeper;
+
+    @Autowired
     BrowserAgentControl control;
 
     @Autowired
@@ -145,6 +154,7 @@ class McpBrowserTabToolsTest {
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser dad;
+    private AllowedPerson dadAccess;
     private AppUser mom;
     private String token;
     private String root;
@@ -156,6 +166,7 @@ class McpBrowserTabToolsTest {
     void setUp() {
         clean();
         dad = users.save(AppUser.of("tabs-dad-" + UUID.randomUUID() + "@example.com", "아빠", 4473L, UserRole.MEMBER));
+        dadAccess = people.save(AllowedPerson.of(dad.email(), dad.displayName(), "tabs-dad-" + dad.id()));
         mom = users.save(AppUser.of("tabs-mom-" + UUID.randomUUID() + "@example.com", "엄마", 4473L, UserRole.MEMBER));
         token = tokens.issue(PROFILE, "browser-tabs").rawToken();
         Agent agent = agents.save(Agent.of(
@@ -171,7 +182,13 @@ class McpBrowserTabToolsTest {
 
     @AfterEach
     void tearDown() {
-        clean();
+        try {
+            clean();
+        } finally {
+            if (dadAccess != null) {
+                people.delete(dadAccess);
+            }
+        }
     }
 
 
@@ -434,6 +451,8 @@ class McpBrowserTabToolsTest {
         assertThat(view.argsJson()).contains("「제목」 에 「안녕하세요」 넣기", "「보내기」").doesNotContain("\"plan\"", "\"screen\"");
         ConnectorAction card = actions.findAll().getFirst();
 
+        // 카드 발급과 승인 사이에도 브라우저 정기 점검이 돌 수 있다.
+        sweeper.sweep();
         var approved = actionService.approve(current(dad), card.publicId(), null, false);
 
         assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
