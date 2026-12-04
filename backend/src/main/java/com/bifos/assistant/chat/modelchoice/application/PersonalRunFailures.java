@@ -55,7 +55,7 @@ public class PersonalRunFailures {
             return Optional.empty();
         }
         UnavailableOutcome outcome = act(match.get().kind(), agentId, category, started.appliedRevision());
-        return Optional.of(noticeOf(match.get()) + suffixOf(outcome));
+        return Optional.of(withoutNotifiedClaim(noticeOf(match.get())) + suffixOf(outcome));
     }
 
 
@@ -80,6 +80,15 @@ public class PersonalRunFailures {
                 agentId, category, kind, ex.getClass().getSimpleName());
         }
         return UnavailableOutcome.NONE;
+    }
+
+
+    /**
+     * 옛 선언은 쓸 수 없음 안내가 이미 알렸다는 문장으로 끝난다. Control Plane 이 Hermes 묶음보다 먼저 배포되면 그 문장이 두 번 붙거나 알리지
+     * 않았는데도 남으므로 떼고 결과로 다시 붙인다.
+     */
+    private static String withoutNotifiedClaim(String notice) {
+        return notice.endsWith(NOTIFIED_SUFFIX) ? notice.substring(0, notice.length() - NOTIFIED_SUFFIX.length()) : notice;
     }
 
 

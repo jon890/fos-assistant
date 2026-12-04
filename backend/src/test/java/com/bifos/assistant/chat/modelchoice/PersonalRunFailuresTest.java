@@ -86,6 +86,29 @@ class PersonalRunFailuresTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+        NOTIFIED | Claude 구독을 지금 쓸 수 없어요. 관리자에게 알렸어요.
+        NONE     | Claude 구독을 지금 쓸 수 없어요.
+        """)
+    @DisplayName("옛 선언의 안내가 이미 알렸다고 끝나도 결과에 따라 한 번만 붙이거나 뗀다")
+    void oldDeclarationNoticeIsNotDoubled(UnavailableOutcome outcome, String notice) {
+        ModelProviderDeclarations declarations = mock(ModelProviderDeclarations.class);
+        ModelProviderDeclaration old = new ModelProviderDeclaration("claude-subscription", "Claude", "Claude 구독", "claude-provider",
+            List.of(new ModelProviderDeclaration.Model("sonnet", "Sonnet", List.of("low"))), List.of(), true, null, null,
+            List.of(new ModelProviderDeclaration.Failure(ModelProviderDeclaration.FailureKind.UNAVAILABLE,
+                "couldn't connect to the AI model service|isolate_profile_logins", "Claude 구독을 지금 쓸 수 없어요. 관리자에게 알렸어요.")));
+        when(declarations.find(old.id())).thenReturn(Optional.of(old));
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PersonalCredentialFailures> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(port);
+        when(port.unavailable(anyLong(), anyString())).thenReturn(outcome);
+
+        assertThat(new PersonalRunFailures(declarations, provider, new ServiceTimeProperties("Asia/Seoul"))
+            .handle(started, 7L, failed(ISOLATED))).contains(notice);
+    }
+
+
     @Test
     @DisplayName("port 가 실패하면 알렸다고 쓰지 않는다")
     void portFailureDoesNotClaimNotice() {
