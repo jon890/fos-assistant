@@ -70,7 +70,8 @@ public class AgentController {
     @PatchMapping("/{code}/introduction")
     public AgentView changeIntroduction(@PathVariable String code, @RequestBody ChangeIntroductionRequest request) {
         CurrentUser user = currentUser.require();
-        return view(user, lifecycle.changeIntroduction(user, code, request.toIntroduction()));
+        boolean primary = primaryAgents.of(user).map(Agent::code).filter(code::equals).isPresent();
+        return view(user, lifecycle.changeIntroduction(user, code, request.toIntroduction(primary)));
     }
 
 

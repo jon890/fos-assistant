@@ -141,7 +141,7 @@ public class AgentRunner {
         // 살펴보기 트리 아래의 실행은 질문 없이 조립한다. 살펴보기에 질문 기반 선별을 잇는 것은 단계 4 다(ADR-20261015 / memory-hybrid-selection)
         AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : task);
         InstructionScope scope = scopeOf(rootExecutionId, proactiveTree);
-        context = contextAssembler.withResponseInstructions(context, scope);
+        context = contextAssembler.withResponseInstructions(context, user, scope);
         ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
             context.chars(),
             null,
