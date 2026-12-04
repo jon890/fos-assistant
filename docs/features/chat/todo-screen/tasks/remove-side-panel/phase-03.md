@@ -18,8 +18,8 @@
 
 ### 1. ADR
 
-- `web/docs/adr/ADR-20261204-no-side-panel.md`: 대화 옆 할 일 패널을 없애고 할 일과 완료한 일은 메인 내비게이션 "할 일" 화면에서 본다. [ADR-20261204 / side-panel-tasks](../../../../../../web/docs/adr/ADR-20261204-side-panel-tasks.md) 를 전체 대체한다.
-- `web/docs/adr/ADR-20261204-handoff-in-card.md`: 넘기기 원격 화면은 그 카드 자리(1024px 미만 전체 화면)에서 펼치고 한 번에 하나만 펼친다. [ADR-20261204 / handoff-panel](../../../../../../web/docs/adr/ADR-20261204-handoff-panel.md) 을 전체 대체한다.
+- `web/docs/adr/ADR-20261204-no-side-panel.md`: 대화 옆 할 일 패널을 없애고 할 일과 완료한 일은 메인 내비게이션 "할 일" 화면에서 본다. [ADR-20261204 / side-panel-tasks](../../../../../../web/docs/adr/archive/ADR-20261204-side-panel-tasks.md) 를 전체 대체한다.
+- `web/docs/adr/ADR-20261204-handoff-in-card.md`: 넘기기 원격 화면은 그 카드 자리(1024px 미만 전체 화면)에서 펼치고 한 번에 하나만 펼친다. [ADR-20261204 / handoff-panel](../../../../../../web/docs/adr/archive/ADR-20261204-handoff-panel.md) 을 전체 대체한다.
 - 대체한 둘은 status 를 `superseded` 로 바꿔 `web/docs/adr/archive/` 로 옮기고 `web/docs/adr/INDEX.md` 의 목록과 보관 표를 고친다. 옮긴 ADR 을 가리키는 링크(`docs/adr/ADR-20261111-connector-handoff.md`, `docs/adr/INDEX.md`, 기능 문서, 테스트 주석)를 새 자리나 새 ADR 로 고친다.
 
 ### 2. 다른 기능 문서의 개정 줄과 지금 동작
@@ -88,3 +88,7 @@ node scripts/dev/check-local.ts --fast
 | `docs/prd.md` | 수정 |
 | `web/docs/adr/archive/ADR-20261112-handoff-drawer.md` | 수정 |
 | `web/docs/adr/archive/ADR-20261113-todo-tab.md` | 수정 |
+| `docs/adr/INDEX.md` | 수정 (옮긴 ADR 링크) |
+| `docs/features/chat/README.md` | 수정 (영역 목록 상태) |
+| `docs/features/chat/mobile-default-chat/README.md` | 수정 (covers) |
+| `docs/features/connectors/naver-shopping/design.md` | 수정 (지운 파일 이름) |
