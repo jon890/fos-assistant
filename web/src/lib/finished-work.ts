@@ -1,0 +1,243 @@
+import type { AgentLabel } from "./delegation.ts";
+import { taskHeadText } from "./delegation.ts";
+import { executionStatusLabel } from "./execution-status.ts";
+
+/**
+ * 「할 일」 화면의 완료한 일이다. 응답 계약은 docs/features/chat/todo-screen/design.md 의 「완료한 일 응답(PR1)」, 줄을 펼친 글은 같은
+ * 문서의 「펼친 내용(PR1)」 이 갖는다. 날짜 묶음과 접기는 화면이 응답의 `day` 와 `kind` 로 한다.
+ *
+ * <p>단위 테스트가 `node --test` 로 직접 읽으므로 그림 부품을 import 하지 않는다.
+ */
+
+export type FinishedKind = "TASK" | "FOLLOW_UP" | "APPROVAL" | "AGENT";
+export type FinishedState = "DONE" | "FAILED" | "DROPPED" | "UNKNOWN";
+
+/** 맡긴 일 안에서 한 쓰기(`AGENT`)나 승인한 일(`APPROVAL`) 한 줄이다 */
+export type FinishedLine = {
+  kind: FinishedKind;
+  title: string | null;
+  target: string | null;
+  state: FinishedState;
+  finishedAt: string;
+};
+
+/** 승인 묶음의 한 건이다. `label` 이 없으면 「N번째」 로 부른다 */
+export type FinishedMember = {
+  actionId: string;
+  state: FinishedState;
+  label: string | null;
+};
+
+export type FinishedDetail = {
+  result: string | null;
+  errorCode: string | null;
+  dueAt: string | null;
+  target: string | null;
+  acknowledgeNotice: "CONTENT_DRAFT" | "ACTION" | null;
+  lines: FinishedLine[];
+  members: FinishedMember[];
+};
+
+/** 「대화에서 보기」 갈 곳이다. 실행 번호와 메시지 번호 가운데 하나만 찬다 */
+export type ChatPlace = {
+  conversationId: string;
+  executionId: number | null;
+  messageId: number | null;
+  card: string | null;
+};
+
+export type FinishedItem = {
+  key: string;
+  kind: FinishedKind;
+  state: FinishedState;
+  finishedAt: string;
+  /** 서비스 시간대 날짜 `YYYY-MM-DD` */
+  day: string;
+  title: string | null;
+  agent: AgentLabel | null;
+  detail: FinishedDetail;
+  chat: ChatPlace | null;
+};
+
+export type FinishedWorkView = {
+  today: string;
+  from: string;
+  items: FinishedItem[];
+};
+
+/** 한 날짜 묶음의 「비서가 한 일」 과 펼친 안의 줄을 이 수까지 보이고 나머지는 접는다. 측정 근거가 없는 임시 값이다(todo-screen 스펙 DECISION20) */
+export const FOLD_LIMIT = 5;
+
+const KIND_TEXT: Record<FinishedKind, string> = {
+  TASK: "맡긴 일",
+  FOLLOW_UP: "할 일",
+  APPROVAL: "승인한 일",
+  AGENT: "비서가 한 일",
+};
+
+const STATE_TEXT: Record<FinishedState, string> = {
+  DONE: "끝남",
+  FAILED: "실패",
+  DROPPED: "그만둠",
+  UNKNOWN: "결과 모름",
+};
+
+/** 실행 결과를 사람 말로 적은 글이다. 승인한 일과 비서가 한 일이 쓴다 */
+const OUTCOME_TEXT: Record<FinishedState, string> = {
+  DONE: "했어요",
+  FAILED: "실패했어요",
+  DROPPED: "그만뒀어요",
+  UNKNOWN: "결과를 모르겠어요",
+};
+
+export function kindText(kind: FinishedKind): string {
+  return KIND_TEXT[kind];
+}
+
+export function stateText(state: FinishedState): string {
+  return STATE_TEXT[state];
+}
+
+/** 줄 제목이다. 맡긴 일은 대화 카드의 머리 글과 같다 */
+export function itemTitle(item: FinishedItem): string {
+  if (item.kind === "TASK") return taskHeadText(item.agent);
+  return item.title ?? KIND_TEXT[item.kind];
+}
+
+/** 날짜 머리다. 「오늘」, 「어제」 는 응답의 `today` 와 비교하고 기기 시계를 쓰지 않는다 */
+export function dayHeading(day: string, today: string): string {
+  if (day === today) return "오늘";
+  const [year, month, date] = day.split("-").map(Number);
+  const [todayYear, todayMonth, todayDate] = today.split("-").map(Number);
+  const at = Date.UTC(year, month - 1, date);
+  if (Date.UTC(todayYear, todayMonth - 1, todayDate) - at === 86_400_000)
+    return "어제";
+  const weekday = "일월화수목금토"[new Date(at).getUTCDay()];
+  return `${month}월 ${date}일(${weekday})`;
+}
+
+export type FinishedDay = {
+  day: string;
+  heading: string;
+  items: FinishedItem[];
+};
+
+/** 응답 순서(끝난 시각 내림차순) 그대로 날짜마다 묶는다 */
+export function groupByDay(view: FinishedWorkView): FinishedDay[] {
+  const days: FinishedDay[] = [];
+  for (const item of view.items) {
+    const last = days.at(-1);
+    if (last?.day === item.day) last.items.push(item);
+    else
+      days.push({
+        day: item.day,
+        heading: dayHeading(item.day, view.today),
+        items: [item],
+      });
+  }
+  return days;
+}
+
+/**
+ * 한 날짜 묶음에서 보일 줄이다. 「비서가 한 일」 이 다섯 줄을 넘으면 펼치기 전에는 처음 다섯 줄만 보이고, 다른 종류는 접지 않는다
+ * (todo-screen 스펙 REQ3).
+ */
+export function foldAgentRows(
+  items: FinishedItem[],
+  open: boolean,
+): { shown: FinishedItem[]; hidden: number } {
+  const agents = items.filter((item) => item.kind === "AGENT").length;
+  if (open || agents <= FOLD_LIMIT) return { shown: items, hidden: 0 };
+  let seen = 0;
+  const shown = items.filter(
+    (item) => item.kind !== "AGENT" || ++seen <= FOLD_LIMIT,
+  );
+  return { shown, hidden: agents - FOLD_LIMIT };
+}
+
+/** 맡긴 일의 실패 까닭이다. 실행 상태 글의 대응표를 쓰고, 일반 사용자에게 「실패」 뿐이면 「끝내지 못했어요」 다 */
+export function failureText(errorCode: string | null): string {
+  const label = executionStatusLabel({ status: "FAILED", errorCode }, false);
+  return label === "실패" ? "끝내지 못했어요" : label;
+}
+
+/** 결과 모름 안내의 종류다. 화면이 카드의 안내 글로 바꾼다 */
+export type NoticeKind = "CONTENT_DRAFT" | "ACTION";
+
+/**
+ * 줄을 펼치면 위에 보일 결과 한두 줄이다(todo-screen 스펙 DECISION10). 글은 이미 카드나 답에 있던 것이다. 결과 모름 안내는 카드의 글을
+ * 화면이 넣도록 종류만 낸다. `when` 은 기한을 사람 말로 바꾼다.
+ */
+export function resultLines(
+  item: FinishedItem,
+  when: (iso: string) => string,
+): { lines: string[]; notice: NoticeKind | null } {
+  const detail = item.detail;
+  switch (item.kind) {
+    case "TASK":
+      if (item.state === "FAILED")
+        return { lines: [failureText(detail.errorCode)], notice: null };
+      if (item.state === "DROPPED")
+        return { lines: ["그만뒀어요"], notice: null };
+      return { lines: detail.result ? [detail.result] : [], notice: null };
+    case "FOLLOW_UP":
+      return {
+        lines: [
+          ...(detail.dueAt ? [`기한 ${when(detail.dueAt)}`] : []),
+          item.state === "DROPPED" ? "그만뒀어요" : "끝냈어요",
+        ],
+        notice: null,
+      };
+    case "APPROVAL":
+      return {
+        lines: [
+          joined(item.title, detail.target),
+          ...(item.state === "UNKNOWN" ? [] : [OUTCOME_TEXT[item.state]]),
+        ],
+        notice:
+          item.state === "UNKNOWN"
+            ? (detail.acknowledgeNotice ?? "ACTION")
+            : null,
+      };
+    case "AGENT":
+      return {
+        lines: [
+          ...(detail.target ? [detail.target] : []),
+          OUTCOME_TEXT[item.state],
+        ],
+        notice: null,
+      };
+  }
+}
+
+function joined(title: string | null, target: string | null): string {
+  return [title, target].filter((part) => part).join(", ");
+}
+
+/** 맡긴 일 안의 한 줄 글이다. 쓰기는 작업 기록 요약, 승인은 「제목, 대상」 이고 뒤에 결과를 붙인다 */
+export function lineText(line: FinishedLine): string {
+  const head =
+    line.kind === "APPROVAL"
+      ? joined(line.title, line.target)
+      : (line.title ?? "");
+  return `${head} · ${OUTCOME_TEXT[line.state]}`;
+}
+
+/** 승인 묶음 한 건의 글이다. 대상 이름이 없으면 「N번째」 다 */
+export function memberText(member: FinishedMember, index: number): string {
+  return `${member.label ?? `${index + 1}번째`} · ${OUTCOME_TEXT[member.state]}`;
+}
+
+/**
+ * 「대화에서 보기」 주소다. 대화 화면이 `at`(답의 실행 번호)이나 `atMessage`(질문 메시지 번호)와 `card`(카드 열쇠)를 한 번 읽고 지운다
+ * (todo-screen 설계 「대화에서 보기(PR1)」).
+ */
+export function chatHref(place: ChatPlace): string {
+  const query = new URLSearchParams();
+  if (place.messageId !== null) query.set("atMessage", String(place.messageId));
+  else if (place.executionId !== null)
+    query.set("at", String(place.executionId));
+  if (place.card !== null) query.set("card", place.card);
+  const text = query.toString();
+  return `/chat/${place.conversationId}${text ? `?${text}` : ""}`;
+}
