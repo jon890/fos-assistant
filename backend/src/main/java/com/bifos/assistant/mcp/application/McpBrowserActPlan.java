@@ -45,6 +45,16 @@ final class McpBrowserActPlan {
     private static final Set<String> TEXT_KINDS = Set.of("textarea", "editor");
 
 
+    static Optional<Map<String, Object>> noConversation(McpCaller caller) {
+        if (caller.originExecution().conversationId() != null) {
+            return Optional.empty();
+        }
+        return Optional.of(McpToolService.jsonFailure(
+            Map.of("status", "no_conversation", "message", "조작 결과를 알릴 대화가 없는 실행이라 화면을 조작하지 않았다."),
+            ToolFailureText.askUser("no_conversation")));
+    }
+
+
     /** 읽기 실패와 같은 까닭(꺼짐, 없는 탭, 막는 사이트 같은)의 도구 결과다. */
     static Map<String, Object> readFailure(PageReadStatus read) {
         String status = read.name().toLowerCase(Locale.ROOT);

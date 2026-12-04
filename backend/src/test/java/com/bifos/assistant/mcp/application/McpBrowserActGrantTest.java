@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -76,7 +77,7 @@ class McpBrowserActGrantTest {
         tools = new McpBrowserTabTools(control, tabs, requests, new BrowserSiteBlocks(mock(GroupSettingStore.class),
             mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
             new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserService.class), mock(BrowserRefusalNotices.class)),
-            mock(BrowserLoginSignal.class), purchase, contexts);
+            mock(BrowserLoginSignal.class), purchase, contexts, mock(BrowserOwnedSites.class));
     }
 
 

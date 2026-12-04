@@ -24,6 +24,7 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
@@ -90,6 +91,7 @@ public class McpBrowserTabTools {
     private final BrowserLoginSignal loginSignal;
     private final BrowserPurchaseGrant purchase;
     private final RunWorkLogs runWorkLogs;
+    private final BrowserOwnedSites ownedSites;
 
 
     /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
@@ -178,7 +180,7 @@ public class McpBrowserTabTools {
             return McpToolService.jsonFailure(Map.of("status", "read_only_run", "message", "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다."),
                 ToolFailureText.askUser("read_only_run"));
         }
-        Optional<Map<String, Object>> refused = off(caller).or(() -> noConversation(caller)).or(() -> start(caller));
+        Optional<Map<String, Object>> refused = off(caller).or(() -> McpBrowserActPlan.noConversation(caller)).or(() -> start(caller));
         if (refused.isPresent()) {
             return refused.get();
         }
@@ -238,6 +240,11 @@ public class McpBrowserTabTools {
         Optional<Map<String, Object>> login = signal.map(McpBrowserActPlan::login);
         if (login.isPresent() || read.status() != PageReadStatus.OK) {
             failure.putAll(login.orElseGet(() -> McpBrowserActPlan.readFailure(read.status())));
+            return null;
+        }
+        Optional<Map<String, Object>> owned = ownedSites.refusal(caller, "https://" + read.site() + "/");
+        if (owned.isPresent()) {
+            failure.putAll(owned.get());
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
@@ -347,6 +354,10 @@ public class McpBrowserTabTools {
             return McpToolService.jsonFailure(
                 Map.of("status", "blocked_site", "message", "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다."),
                 ToolFailureText.askUser("blocked_site"));
+        }
+        Optional<Map<String, Object>> owned = ownedSites.refusal(caller, url.strip());
+        if (owned.isPresent()) {
+            return owned.get();
         }
         try {
             Optional<String> opened = tabs.open(caller.user().id(), url.strip(), access.canStart(caller));
@@ -469,16 +480,6 @@ public class McpBrowserTabTools {
         return McpToolService.jsonFailure(
             Map.of("status", "browser_capacity", "message", "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요"),
             ToolFailureText.askUser("browser_capacity"));
-    }
-
-
-    private static Optional<Map<String, Object>> noConversation(McpCaller caller) {
-        if (caller.originExecution().conversationId() != null) {
-            return Optional.empty();
-        }
-        return Optional.of(McpToolService.jsonFailure(
-            Map.of("status", "no_conversation", "message", "조작 결과를 알릴 대화가 없는 실행이라 화면을 조작하지 않았다."),
-            ToolFailureText.askUser("no_conversation")));
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
@@ -52,7 +53,7 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null),
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(BrowserOwnedSites.class)),
             new McpServiceConnectTool(null, null, null, null, null, null));
 
         var first = catalog.tools();
@@ -127,7 +128,7 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null),
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(BrowserOwnedSites.class)),
             new McpServiceConnectTool(null, null, null, null, null, null));
     }
 

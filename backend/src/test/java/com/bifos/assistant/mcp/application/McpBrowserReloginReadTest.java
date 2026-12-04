@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -44,7 +45,7 @@ class McpBrowserReloginReadTest {
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserLoginSignal loginSignal = mock(BrowserLoginSignal.class);
     private final McpBrowserTabTools tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), mock(BrowserSiteBlocks.class),
-        mock(BrowserToolSites.class), mock(BrowserRunFrames.class), mock(BrowserPageActs.class), mock(BrowserToolAccess.class), loginSignal, mock(BrowserPurchaseGrant.class), null);
+        mock(BrowserToolSites.class), mock(BrowserRunFrames.class), mock(BrowserPageActs.class), mock(BrowserToolAccess.class), loginSignal, mock(BrowserPurchaseGrant.class), null, mock(BrowserOwnedSites.class));
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
 
 
