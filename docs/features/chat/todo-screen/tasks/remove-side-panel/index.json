@@ -1,0 +1,19 @@
+{
+  "name": "remove-side-panel",
+  "description": "대화 옆 할 일 패널과 위 막대 할 일 단추를 없애고 넘기기 원격 화면을 카드 자리로 옮긴다",
+  "pr_scope": "기본 대화의 옆 패널(맡긴 일, 내 브라우저 탭)과 할 일 단추를 지우고, 넘기기 카드가 원격 화면을 그 자리에서 펼치며, 넘기기 알림 진입이 그 카드로 가게 한다.",
+  "deferred": [],
+  "status": "pending",
+  "created_at": "2026-12-05",
+  "spec": "docs/features/chat/todo-screen/spec.md",
+  "design": "docs/features/chat/todo-screen/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ6", "REQ7", "REQ8"],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    { "number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ7", "REQ8"] },
+    { "number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ6"] },
+    { "number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ6", "REQ7", "REQ8"] }
+  ]
+}
