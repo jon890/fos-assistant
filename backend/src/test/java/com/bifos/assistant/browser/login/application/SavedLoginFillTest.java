@@ -59,7 +59,7 @@ class SavedLoginFillTest {
         when(saved.available()).thenReturn(true);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));
-        when(saved.open(OWNER, "naver.com")).thenAnswer(ignored -> Optional.of(new LoginCredentials(
+        when(saved.open(eq(OWNER), eq("naver.com"), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             "fos-test-user".getBytes(StandardCharsets.UTF_8), "fos-test-secret-Vb8".getBytes(StandardCharsets.UTF_8))));
         when(sites.loginForUser(anyLong())).thenReturn(url -> false);
         when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
@@ -117,7 +117,7 @@ class SavedLoginFillTest {
         assertThat(fill.card(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS)).isEmpty();
 
         verify(driver, never()).fill(anyLong(), any(), any(), any());
-        verify(saved, never()).open(anyLong(), anyString());
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
     }
 
 
@@ -130,7 +130,7 @@ class SavedLoginFillTest {
         assertThat(fill.card(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS)).isEmpty();
         assertThat(fill.provider(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS, true, null)).isEmpty();
 
-        verify(saved, never()).open(anyLong(), anyString());
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
         verify(saved, never()).markAttempt(anyLong(), anyString());
         verify(saved, never()).record(anyLong(), anyString(), any(), any());
     }
