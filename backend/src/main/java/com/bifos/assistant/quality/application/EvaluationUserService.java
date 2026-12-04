@@ -197,12 +197,32 @@ public class EvaluationUserService {
     }
 
 
-    /** 첫 에이전트다. 첫 로그인이 만든 기본 비서이고 그 code 는 profile 이름이다. */
+    /**
+     * 첫 에이전트다. 첫 로그인이 만든 기본 비서이고 그 code 는 profile 이름이다. 사용자가 만드는 에이전트는 code 와 profile 을 따로 뽑는다.
+     *
+     * <p>이름은 보지 않는다. 묶음 문항이 기본 비서 이름을 잠시 바꾸는 동안 함께 도는 배포 뒤 확인도 기본 비서를 찾아야 한다
+     * (docs/features/chat/agent-avatar/design.md 의 「품질 묶음」).
+     */
     Optional<Agent> primaryAgent(CurrentUser evaluation) {
         return owned(evaluation).stream()
-            .filter(agent -> AgentIntroduction.PRIMARY_NAME.equals(agent.name()))
             .filter(agent -> agent.code().equals(agent.hermesProfile()))
             .findFirst();
+    }
+
+
+    /**
+     * 평가 사용자의 기본 비서 이름을 바꾼다. null 이면 기본 이름으로 되돌린다. 소개의 나머지 칸은 그대로 둔다.
+     *
+     * @param name 묶음 문항의 {@code primaryName}. 묶음 검사가 이름 규칙을 이미 봤다
+     */
+    void namePrimary(CurrentUser evaluation, String name) {
+        Agent primary = primaryAgent(evaluation).orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
+        String next = name == null ? AgentIntroduction.PRIMARY_NAME : name;
+        if (next.equals(primary.name())) {
+            return;
+        }
+        agentLifecycle.changeIntroduction(evaluation, primary.code(),
+            AgentIntroduction.of(next, primary.description(), primary.icon(), primary.color()));
     }
 
 

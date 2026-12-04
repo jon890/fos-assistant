@@ -172,9 +172,14 @@ assistant:
     delegate-wait-max: ${ASSISTANT_DELEGATION_DELEGATE_WAIT_MAX:2m}
     # 맡긴 일이 이 시간을 넘기면 답 아래에 맡긴 일 카드가 생긴다. 답 안 기다림 상한과 따로 정한다(mobile-default-chat spec DECISION24)
     card-after: 30s
+    # 한 사용자의 하위 작업이 동시에 쓰는 자리 수. 하위 작업 자신과 그 안에서 맡긴 실행을 함께 센다(multi-task-card spec DECISION1)
+    max-running-subtasks: 4
+    # 하위 작업에 넘기는 앞 하위 작업 결과 하나의 길이 상한
+    step-input-max-chars: 20000
   user-execution:
-    # 한 사용자가 Hermes 에 동시에 맡길 수 있는 실행 수. turn 자리와 RUNNING 실행 줄의 합이다(ADR-069)
-    max-running: 4
+    # 한 사용자가 Hermes 에 동시에 맡길 수 있는 실행 수. turn 자리와 RUNNING 실행 줄의 합이다(ADR-069).
+    # 하위 작업 4자리와 대화 한 자리가 함께 들어가게 5다(multi-task-card spec DECISION5)
+    max-running: 5
     # 백그라운드 실행이 돈 뒤에도 남겨 둘 사용자 자리 수
     background-reserve: 1
     # Hermes 에서 끝났는지 모르는 run 의 자리를 쥐는 상한. 비우면 hermes.run-timeout 과 같다
