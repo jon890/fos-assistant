@@ -2,7 +2,10 @@ package com.bifos.assistant.connector.approval.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.doAnswer;
 
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
@@ -11,12 +14,18 @@ import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
-import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
+import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
+import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
+import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.OfferView;
 import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -57,6 +66,20 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     ProductOffers offers;
     @Autowired
     ConnectorCatalogCache cache;
+    @Autowired
+    ConnectorApprovalResume resumes;
+    @Autowired
+    ConnectorActionService approvalCards;
+    @Autowired
+    ConnectorExecutionClaims claims;
+    @Autowired
+    SessionOwnerResolver owners;
+    @Autowired
+    TurnCancellation turns;
+    @Autowired
+    TrackingBackgroundTasks background;
+    @Autowired
+    ChatMessageRepository messages;
     JsonNode checkout;
     ObjectNode offer;
     /** 카드 도구 대역이 돌려줄 값이다. */
@@ -64,9 +87,6 @@ class ProductOffersTest extends FinancialConnectorTestBase {
     final AtomicInteger offerCalls = new AtomicInteger();
     final AtomicInteger prepareCalls = new AtomicInteger();
     volatile String preparedArgs;
-    volatile boolean prepareFails;
-    /** 준비 대역이 응답하기 전에 한 번 할 일이다. HTTP 를 기다리는 동안 다른 고르기가 카드를 바꾼 상태를 만든다. */
-    volatile Runnable duringPrepare;
 
 
     @BeforeEach
@@ -82,7 +102,6 @@ class ProductOffersTest extends FinancialConnectorTestBase {
             .add(JSON.createObjectNode().put("label", "파랑").put("extra_krw", 0).put("sold_out", true));
         first.putArray("options").add(color);
         offerAnswer = () -> CallResult.success(offer);
-        prepareFails = false;
         doAnswer(invocation -> client.readCatalog().stream().map(ProductOffersTest::offered).toList()).when(hermes).readCatalog();
         doAnswer(invocation -> {
             offerCalls.incrementAndGet();
@@ -91,14 +110,6 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         doAnswer(invocation -> {
             prepareCalls.incrementAndGet();
             preparedArgs = invocation.getArgument(3);
-            Runnable hook = duringPrepare;
-            duringPrepare = null;
-            if (hook != null) {
-                hook.run();
-            }
-            if (prepareFails) {
-                return CallResult.failure(ConnectorCallError.UNAVAILABLE);
-            }
             ObjectNode prepared = JSON.createObjectNode().put("v", 1);
             prepared.set("executionArgs", checkout.get("executionArgs"));
             prepared.set("summary", checkout.get("summary"));
@@ -173,27 +184,64 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("판매처 단추는 서버가 다시 계산한 합계를 적고 그 판매처의 주문서 승인 카드를 열며 같은 카드는 다시 고를 수 없다")
-    void choosesOnceAndOpensCheckoutCard() {
+    @DisplayName("판매처 선택을 사용자 메시지로 한 번 기록하고 주문서 확인 뒤 결제를 사람에게 넘긴다")
+    void choosesOnceAndStartsCheckoutOnResume() throws InterruptedException {
         showCard(UUID.randomUUID().toString());
-        var card = onlyCard();
-        var chosen = offers.choose(user, card.offerId(), new OfferChoice(0, Map.of("색상", "빨강", "맛", "담백"), 2));
+        UUID id = onlyCard().offerId();
+        ((ObjectNode)checkout.get("summary")).put("itemAmountKrw", 19000).put("expectedTotalKrw", 22000);
+        ((ObjectNode)checkout.get("executionArgs")).put("expectedTotalKrw", 22000);
+        doAnswer(invocation -> {
+            ConnectorApprovedExecution execution = invocation.getArgument(3);
+            assertThat(JSON.readTree(execution.argsJson()).get("expectedTotalKrw").longValue()).isEqualTo(23000);
+            assertThat(actions.findByStatusWithoutContentJobDecidedBefore(ActionStatus.EXECUTING, now.plusSeconds(1)))
+                .noneMatch(action -> action.userId().equals(user.id()));
+            assertThat(approvalCards.listForConversation(user, conversationId())).isEmpty();
+            claims.claim(new ConnectorExecutionClaimInput(execution.ticket(), "create_order", execution.argsSha256(), Map.of()));
+            return CallResult.success(JSON.readTree("""
+                {"status":"ORDER_SHEET_READY","finalAmountKrw":23000,"tab":"12345678"}
+                """));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
 
+        var chosen = offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강", "맛", "담백"), 2));
+        background.awaitIdle(Duration.ofSeconds(10));
         assertThat(chosen.status()).isEqualTo("CHOSEN");
         assertThat(chosen.choice().get("total_krw").longValue()).isEqualTo(23000);
-        assertThat(chosen.choice().get("options").get(0).stringValue()).isEqualTo("빨강");
-        assertThat(chosen.actionId()).isNotNull();
-        var action = actions.findByPublicId(chosen.actionId()).orElseThrow();
-        assertThat(action.status()).isEqualTo(ActionStatus.PENDING);
-        assertThat(action.risk()).isEqualTo(ToolRisk.PURCHASE);
+        assertThat(chosen.actionId()).isNull();
+        assertThat(prepareCalls.get()).isZero();
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId()))
+            .filteredOn(message -> message.content().contains("빨강, 2개, 23,000원으로 주문 진행해 주세요.")).hasSize(1);
+        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
+            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+
+        clock.set(now.plus(Duration.ofMinutes(10)));
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, id);
+        var action = actions.findByPublicId(onlyCard().actionId()).orElseThrow();
+        assertThat(action.status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(action.decidedAt()).isEqualTo(now);
+        assertThat(action.handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
         assertThat(JSON.readTree(preparedArgs)).isEqualTo(JSON.readTree("{\"url\":\"" + SELLER_URL
             + "\",\"quantity\":2,\"options\":[\"빨강\"]}"));
-
-        assertThatThrownBy(() -> offers.choose(user, card.offerId(), new OfferChoice(0, Map.of("색상", "빨강"), 2)))
-            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
-        assertThatThrownBy(() -> offers.cancel(user, card.offerId()))
-            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+        resumes.resume(user, caller, null, false, id);
         assertThat(prepareCalls.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("대화에 진행 중인 답변이 있으면 선택과 주문 메시지를 남기지 않는다")
+    void keepsOfferOpenWhileConversationIsBusy() {
+        showCard(UUID.randomUUID().toString());
+        UUID id = onlyCard().offerId();
+        var handle = turns.open(user.id(), conversationId());
+        try {
+            assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
+                .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.CONVERSATION_BUSY);
+            assertThat(onlyCard().status()).isEqualTo("OPEN");
+            assertThat(onlyCard().choice()).isNull();
+            assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).isEmpty();
+        } finally {
+            turns.close(handle);
+        }
     }
 
 
@@ -220,68 +268,35 @@ class ProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("주문서 준비가 승인 카드를 열지 못하면 카드를 다시 열어 다시 고를 수 있다")
-    void reopensWhenCheckoutFails() {
+    @DisplayName("준비 금액이 판매처 단추보다 1원 크면 두 금액을 전하고 실행과 결제 넘기기를 하지 않는다")
+    void rejectsPreparedIncrease() throws InterruptedException {
         showCard(UUID.randomUUID().toString());
         UUID id = onlyCard().offerId();
-        prepareFails = true;
-        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
-            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_PREPARE_FAILED);
-        assertThat(onlyCard().status()).isEqualTo("OPEN");
-        assertThat(onlyCard().choice()).isNull();
-        prepareFails = false;
-        assertThat(offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)).status()).isEqualTo("CHOSEN");
-    }
-
-
-    @Test
-    @DisplayName("고른 뒤 승인 카드를 적기 전에 끊긴 카드는 다시 고르면 적어 둔 값으로 같은 승인 줄을 열고, 이미 열린 줄이 있으면 그 줄을 받는다")
-    void resumesCardInterruptedBeforeCheckoutWasRecorded() {
-        showCard(UUID.randomUUID().toString());
-        UUID id = onlyCard().offerId();
-        var chosen = offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2));
-        // 승인 줄은 열렸는데 카드에 적는 트랜잭션이 실패한 상태를 만든다.
-        jdbc.update("update product_offer set action_id = null where public_id = ?", (Object)uuidBytes(id));
-        assertThat(onlyCard().status()).isEqualTo("CHOSEN");
-
-        var resumed = offers.choose(user, id, new OfferChoice(0, Map.of("색상", "파랑"), 1));
-        assertThat(resumed.actionId()).isEqualTo(chosen.actionId());
-        assertThat(resumed.choice()).isEqualTo(chosen.choice());
-        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and status is not null", Long.class,
-            user.id())).isEqualTo(1L);
-
-        // 승인 줄을 열기 전에 끊겼으면 다시 고르기가 적어 둔 값으로 새로 연다. 준비가 실패하면 카드를 되돌린다.
-        jdbc.update("delete from connector_action where user_id = ?", user.id());
-        jdbc.update("update product_offer set action_id = null where public_id = ?", (Object)uuidBytes(id));
-        prepareFails = true;
-        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
-            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_PREPARE_FAILED);
-        assertThat(onlyCard().status()).isEqualTo("OPEN");
-    }
-
-
-    @Test
-    @DisplayName("준비를 기다리는 동안 다른 고르기 시도가 카드를 차지하면 늦게 끝난 시도는 카드를 되돌리거나 확정하지 않는다")
-    void staleAttemptLeavesNewerChoiceAlone() {
-        showCard(UUID.randomUUID().toString());
-        UUID id = onlyCard().offerId();
-        String newer = "{\"seller\":0,\"store\":\"가게A\",\"url\":\"" + SELLER_URL
-            + "\",\"quantity\":2,\"total_krw\":23000,\"attempt\":\"newer\",\"options\":[\"빨강\"]}";
-        duringPrepare = () -> jdbc.update("update product_offer set choice = ? where public_id = ?", newer, uuidBytes(id));
-        prepareFails = true;
-        assertThatThrownBy(() -> offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2)))
-            .isInstanceOf(ApiException.class).extracting("code").isEqualTo(ErrorCode.PRODUCT_OFFER_PREPARE_FAILED);
-        assertThat(onlyCard().status()).as("새 시도의 선택을 지우지 않는다").isEqualTo("CHOSEN");
-        assertThat(onlyCard().choice().get("attempt").stringValue()).isEqualTo("newer");
-
-        // 새 시도가 이어 열면 그 시도의 값으로 승인 줄을 연다. 앞 시도의 늦은 성공은 카드를 바꾸지 않는다.
-        prepareFails = false;
-        String stale = "{\"seller\":0,\"store\":\"가게A\",\"url\":\"" + SELLER_URL
-            + "\",\"quantity\":2,\"total_krw\":23000,\"attempt\":\"stale\",\"options\":[\"빨강\"]}";
-        duringPrepare = () -> jdbc.update("update product_offer set choice = ? where public_id = ?", stale, uuidBytes(id));
+        ((ObjectNode)checkout.get("summary")).put("itemAmountKrw", 20001).put("expectedTotalKrw", 23001);
+        ((ObjectNode)checkout.get("executionArgs")).put("expectedTotalKrw", 23001);
         offers.choose(user, id, new OfferChoice(0, Map.of("색상", "빨강"), 2));
-        assertThat(onlyCard().actionId()).as("시도가 바뀐 뒤 늦게 연 승인 줄은 카드에 적지 않는다").isNull();
-        assertThat(onlyCard().choice().get("attempt").stringValue()).isEqualTo("stale");
+        background.awaitIdle(Duration.ofSeconds(10));
+        var caller = owners.resolve(profile, session, session);
+
+        String reply = resumes.resume(user, caller, null, false, id);
+
+        var action = actions.findByPublicId(onlyCard().actionId()).orElseThrow();
+        assertThat(action.status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(action.errorCode()).isEqualTo("purchase_amount_changed");
+        assertThat(action.handoff()).isNull();
+        assertThat(reply).contains("23000", "23001");
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("모델이 직접 주문서 준비를 부르면 카드 안내로 거절하고 준비를 보내지 않는다")
+    void blocksDirectPrepare() {
+        var answer = publicPolicy.decide(profile, session, session, UUID.randomUUID().toString(),
+            "mcp__tossinvest__prepare_trade", "prepare_trade", "{}");
+        assertThat(answer.allowed()).isFalse();
+        assertThat(answer.message()).contains("상품 고르기 카드");
+        assertThat(prepareCalls.get()).isZero();
     }
 
 
@@ -370,6 +385,8 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         var tools = manifest.tools().stream().map(tool -> switch (tool.name()) {
             case "create_order" -> new ConnectorTool(tool.name(), "PURCHASE", "always", tool.title(), tool.grant(), List.of(),
                 tool.description(), tool.argLabels(), tool.summary(), tool.outbound(), tool.conversationGrant(), tool.attendedOnly());
+            case "prepare_trade" -> new ConnectorTool(tool.name(), "READ", "none", tool.title(), tool.grant(), List.of(),
+                tool.description(), tool.argLabels(), tool.summary(), tool.outbound(), tool.conversationGrant(), true, false, false, true);
             case OFFER_TOOL -> new ConnectorTool(tool.name(), "READ", "none", tool.title(), tool.grant(), tool.identifiers(),
                 tool.description(), tool.argLabels(), tool.summary(), tool.outbound(), tool.conversationGrant(), true);
             default -> tool;

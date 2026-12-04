@@ -31,6 +31,7 @@ import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -63,9 +64,18 @@ class CheckoutReloginsTest {
     private final ConnectorApprovalResume resumes = mock(ConnectorApprovalResume.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
     private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices,
-        mock(PendingMessageService.class), mock(HandoffLoginContinuation.class), mock(AppUserRepository.class), tasks, Clock.systemUTC());
+        mock(PendingMessageService.class), mock(HandoffLoginContinuation.class), mock(AppUserRepository.class),
+        nonSubtask(), tasks, Clock.systemUTC());
     private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, resumes, tasks);
     private ConnectorAction action;
+
+
+    /** 하위 작업 밖 실행이다. 감싼 Long 을 돌려주는 mock 의 기본값은 0 이라 null 을 정해 둔다. */
+    private static SubtaskExecutionRepository nonSubtask() {
+        SubtaskExecutionRepository repository = mock(SubtaskExecutionRepository.class);
+        when(repository.findSubtaskId(anyLong())).thenReturn(null);
+        return repository;
+    }
 
 
     @BeforeEach

@@ -302,6 +302,11 @@ class ChatTurnRouting {
         if (!(intent instanceof TurnIntent.Fresh fresh)) {
             return null;
         }
+        if (fresh.savedQuestionId() != null) {
+            conversationWriter.resetAutoTurns(conversation.id());
+            conversationWriter.showInList(conversation.id());
+            return fresh.savedQuestionId();
+        }
         List<Long> pendingIds = fresh.pendingIds();
         // 이미 대화에 보인 steer 말풍선은 새 메시지로 다시 남기지 않고 「다음 차례로 넘어감」 으로 바꾼다(ADR-20261116 / run-steer).
         List<Long> carriedIds = fresh.carriedMessageIds();

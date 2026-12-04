@@ -70,6 +70,8 @@ export type Props = Pick<
     agentLocked: boolean;
     agentMissing: boolean;
     currentAgent: AgentView | undefined;
+    /** 대화 줄이나 에이전트 목록을 아직 읽는 중이다. 머리 줄의 이름 칸을 비운다 */
+    agentPending: boolean;
     /** 답 줄과 대화 머리에 그릴 그 대화의 에이전트 */
     answerAgent: AgentIdentity;
     startScreen: boolean;

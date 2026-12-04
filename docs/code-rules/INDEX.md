@@ -95,7 +95,7 @@
 | [rule-72](rule-72.md) | port 패키지에는 인터페이스와 그 예외만 둔다. | [PORT_PACKAGE_HOLDS_ONLY_INTERFACES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-73](rule-73.md) | dto 패키지에는 값만 둔다. | [DTO_PACKAGE_HOLDS_ONLY_VALUES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-74](rule-74.md) | ConfigurationProperties는 config 패키지에 둔다. | [CONFIGURATION_PROPERTIES_IN_CONFIG](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
-| [rule-75](rule-75.md) | application 직하의 클래스는 25개를 넘지 않는다. | [APPLICATION_PACKAGE_SIZE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
+| [rule-75](rule-75.md) | application 직하의 클래스는 상한을 넘지 않는다. | [APPLICATION_PACKAGE_SIZE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-76](rule-76.md) | 하위 기능은 같은 기능의 아래 하위 기능만 쓴다. | [SUB_FEATURES_FOLLOW_ORDER](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-77](rule-77.md) | 하위 기능으로 나눈 기능은 루트에 역할 패키지를 두지 않는다. | [SPLIT_FEATURES_HAVE_NO_ROOT_ROLES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-78](rule-78.md) | 운영 클래스의 단순 이름은 겹치지 않는다. | [SIMPLE_CLASS_NAMES_ARE_UNIQUE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |

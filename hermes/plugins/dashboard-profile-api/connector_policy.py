@@ -165,9 +165,9 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
             raise ValueError("tools 의 키는 도구 이름이다")
         if not isinstance(declared_tool, dict) or set(declared_tool) - {
                 "risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers", "description",
-                "summary", "arg_labels", "attended_only", "payment_context", "pending"}:
+                "summary", "arg_labels", "attended_only", "payment_context", "pending", "control_plane_only"}:
             raise ValueError("tools 의 값은 risk, approval, title, grant, outbound, conversation_grant, identifiers, description,"
-                             " summary, arg_labels, attended_only, payment_context, pending 만 갖는 객체다")
+                             " summary, arg_labels, attended_only, payment_context, pending, control_plane_only 만 갖는 객체다")
         risk = declared_tool.get("risk")
         if not isinstance(risk, str) or risk not in TOOL_RISKS:
             raise ValueError("risk 는 정해 둔 위험도 가운데 하나다")
@@ -213,6 +213,11 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
             # 옛 Control Plane 과 옛 정책 비교가 칸 하나로 달라지지 않게 참일 때만 싣는다.
             if declared_tool["attended_only"]:
                 policies[name]["attended_only"] = True
+        if "control_plane_only" in declared_tool:
+            if type(declared_tool["control_plane_only"]) is not bool:
+                raise ValueError("control_plane_only 는 true 나 false 다")
+            if declared_tool["control_plane_only"]:
+                policies[name]["control_plane_only"] = True
         if "payment_context" in declared_tool:
             if type(declared_tool["payment_context"]) is not bool:
                 raise ValueError("payment_context 는 true 나 false 다")

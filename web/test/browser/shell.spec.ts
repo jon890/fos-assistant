@@ -2,7 +2,7 @@ import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { openTodo, todoEntry, waitForStartComposer } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
-// 화면 틀의 네 곳과 보관함을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」).
+// 화면 틀의 네 곳을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」).
 
 const PLACE_LABELS = ["대화", "사용 사례", "연결", "설정"];
 
@@ -158,12 +158,14 @@ test("기본 대화의 위쪽에는 상태 줄 자리와 「할 일」 단추 �
   await expect(todoEntry(page)).toHaveCount(1);
   if (testInfo.project.name === "mobile") {
     const header = page.getByRole("banner").first();
+    // 검사용 기본 비서는 이름을 지어 두어 위 막대에 앱 이름 대신 그 이름과 얼굴이 보인다(agent-avatar spec DECISION6, DECISION24).
     await expect(header.getByTestId("top-bar-title")).not.toHaveText("검사용 비서");
+    await expect(header.getByTestId("assistant-face")).toBeVisible();
     await expect(header.getByTestId("todo-entry")).toBeVisible();
     // 머리 줄의 에이전트 이름표가 없다.
     await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
   } else {
-    // 넓은 화면의 머리 줄은 기본 비서의 이름 대신 상태 줄 자리를 둔다(chat-service-connection spec REQ13).
+    // 넓은 화면의 머리 줄에 상태 줄 자리가 있다(chat-service-connection spec REQ13).
     await expect(page.getByTestId("conversation-status")).toBeAttached();
     await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
   }

@@ -10,7 +10,7 @@
 import { call, clearPrimary, expect, expectStatus, history, seedConversation, step, usePrimary, type Context, type Scenario } from "../harness.ts";
 
 /** 설정의 기본값이다. 이 값은 환경 변수를 주지 않고 잰다. */
-const DEFAULT_LIMIT = 4;
+const DEFAULT_LIMIT = 5;
 const LIMIT_ENV = "ASSISTANT_USER_EXECUTION_MAX_RUNNING";
 /** 한도보다 몇 개 많이 보내는가 */
 const OVERFLOW = 2;

@@ -1,0 +1,272 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.connector.action.domain.ActionWaiting;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.approval.application.ConnectorActionResultSource;
+import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 하위 작업의 넘기기와 승인 줄을 읽어 멈출지, 다시 실행할지, 무엇을 넘길지 정한다(docs/features/agent/multi-task-card/design.md 의 「멈춤과 조용한
+ * 이어 가기」).
+ *
+ * <p>사람 손을 기다리는 것은 열린 넘기기, {@code PENDING} 승인, 주인이 확인하지 않은 {@code UNKNOWN} 승인이다. 넘기기가 닫힌 {@code WAITING} 승인은
+ * 기준 실행 뒤에 닫혔으면 {@code approval_resume} 으로 이어 갈 글이 되고, 이미 넘긴 것이면(이어 가기가 되지 않았다) 수명이 끝낼 때까지 사람 손으로 본다.
+ * 같은 실행 안에서 이어 간 넘기기({@code PLUGIN_SUCCEEDED}, {@code SUPERSEDED}, {@code RELOGGED})는 넘길 글이 아니다.
+ *
+ * <p>끝난 시각은 줄 종류마다 이 칸이다. 넘기기는 {@code handoff_closed_at}, 실행한 승인은 {@code executed_at}, 확인한 {@code UNKNOWN} 은
+ * {@code acknowledged_at}, 거절과 만료는 {@code decided_at}, 이어 갈 수 있게 된 {@code WAITING} 은 비서 단계면 다시 멈출 때마다 바뀌는
+ * {@code executed_at}, 그 밖은 {@code handoff_closed_at} 이다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ConnectorSubtaskWaits implements SubtaskWaits {
+
+    static final String APPROVAL_RESUME = "멈춘 승인한 작업을 이어 간다. approval_resume 도구를 한 번 부른다.";
+    static final String UNAVAILABLE = "사용자에게 넘긴 화면이 닫혔거나 연결이 끊겨 그 단계를 마치지 못했다. 그 단계는 다시 하지 말고 지금까지 한 것으로 마무리한다.";
+    static final String REJECTED = "사용자가 그 동작을 거절했다. 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
+    static final String EXPIRED = "사용자가 답하지 않아 그 동작의 승인이 만료됐다. 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
+    static final String EXECUTED = "사용자가 승인한 동작이 끝났다.";
+    /**
+     * 실패하거나 결과를 모르는 승인 결과 뒤에 붙인다. 결과 글은 사용자에게 묻거나 새 승인을 받으라고 하지만 하위 작업은 사람에게 묻지 못한다. 돈과 권한을 보수적으로
+     * 다루는 설계 DECISION6 을 실패에도 쓴다.
+     */
+    static final String NO_RETRY = "하위 작업에서는 사용자에게 물을 수 없다. 같은 동작을 새 승인으로 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
+    private static final String HANDOFF_DONE = "사용자가 「내 브라우저」에서 넘겨받은 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
+
+    /** 「다 했어요」 가 보내던 글이다. 웹 {@code handoff.ts} 의 {@code HANDOFF_TEXT} 와 같다. 다시 로그인으로 닫은 로그인 넘기기도 같은 글이다. */
+    private static final Map<HandoffNeed, String> DONE_TEXT = new EnumMap<>(Map.of(
+        HandoffNeed.LOGIN, "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.CAPTCHA, "「내 브라우저」에서 보안 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.DEVICE_CHECK, "「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.BOT_CHECK, "「내 브라우저」에서 자동 접속 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.UNEXPECTED_PAGE, "「내 브라우저」에서 화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.HUMAN_BROWSER, "「내 브라우저」를 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.CONNECTION, "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.HUMAN_STEP, "「내 브라우저」에서 마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.",
+        HandoffNeed.PAYMENT, "「내 브라우저」에서 결제를 마쳤어요. 주문을 확인해 주세요.",
+        HandoffNeed.TAB_CHECK, "「내 브라우저」에서 탭을 확인했어요."));
+
+    private static final Set<ActionStatus> EXECUTED_STATUSES = Set.of(ActionStatus.SUCCEEDED, ActionStatus.FAILED, ActionStatus.UNKNOWN);
+
+    private final ConnectorHandoffRepository actions;
+    private final ConnectorActionResultSource results;
+    private final ConnectorHandoffs handoffs;
+    private final ConnectorActionService approvals;
+    private final ConnectorApprovalResume waitingApprovals;
+    private final TransactionTemplate transactions;
+    private final AppUserRepository users;
+    private final Clock clock;
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public SubtaskWaitState of(Long subtaskId, Instant since) {
+        return read(subtaskId, since).state();
+    }
+
+
+    @Override
+    @Transactional
+    public String resumeInput(Long subtaskId, Instant since) {
+        Read read = read(subtaskId, since);
+        if (!read.delivered().isEmpty()) {
+            results.markDelivered(read.delivered(), clock.instant());
+        }
+        return String.join("\n\n", read.state().inputs());
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockForStop(Long userId, Collection<Long> subtaskIds) {
+        users.findByIdForUpdate(userId);
+        // 공개 번호만 읽고 잠그는 조회가 줄을 처음 읽게 한다. 엔티티를 먼저 읽으면 잠근 뒤에도 그 옛 상태를 본다
+        List<UUID> approvalIds = subtaskIds.stream()
+            .flatMap(subtaskId -> actions.findApprovalIdsOfSubtask(userId, subtaskId).stream())
+            .toList();
+        return approvals.refusePendingOfTask(userId, approvalIds, true, clock.instant()) < 0;
+    }
+
+
+    @Override
+    public void close(Long userId, Long subtaskId) {
+        List<ConnectorAction> rows = actions.findOfSubtask(subtaskId).stream()
+            .filter(action -> Objects.equals(action.userId(), userId))
+            .toList();
+        // 그만두기는 이어 가는 실행이 없어 남긴 탭을 놓을 쪽이 없다. 닫으면서 함께 놓는다(DelegatedTaskStop 과 같다)
+        rows.stream().filter(ConnectorSubtaskWaits::openHandoff)
+            .forEach(action -> transactions.executeWithoutResult(status -> handoffs.close(action, true, HandoffOutcome.STOPPED)));
+        List<UUID> pending = rows.stream().filter(action -> action.status() == ActionStatus.PENDING).map(ConnectorAction::publicId).toList();
+        if (!pending.isEmpty()) {
+            transactions.executeWithoutResult(status -> approvals.refusePendingOfTask(userId, pending, false, clock.instant()));
+        }
+        rows.stream().filter(action -> action.status() == ActionStatus.WAITING).forEach(action -> {
+            try {
+                waitingApprovals.endWaiting(userId, action.publicId());
+            } catch (RuntimeException ex) {
+                // 끝내지 못한 기다림은 수명이 끝낸다. 그만둔 하위 작업이라 approval_resume 으로 이어 갈 실행도 없다
+                log.warn("그만둔 하위 작업의 사람 기다림을 끝내지 못했다 actionId={}", action.publicId(), ex);
+            }
+        });
+    }
+
+
+    private Read read(Long subtaskId, Instant since) {
+        boolean human = false;
+        boolean executing = false;
+        List<String> inputs = new ArrayList<>();
+        List<String> delivered = new ArrayList<>();
+        for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
+            ActionStatus status = action.status();
+            // 수명이 끝나 실패한 승인의 넘기기는 열린 채 남아도 더 이어 갈 수 없다. 사람 손으로 보지 않고 실패 결과로 마무리하게 한다
+            if (openHandoff(action) && status != ActionStatus.FAILED) {
+                human = true;
+                continue;
+            }
+            if (status == null) {
+                handoffInput(action, since).ifPresent(inputs::add);
+                continue;
+            }
+            switch (status) {
+                case PENDING -> human = true;
+                case EXECUTING -> executing = true;
+                case WAITING -> {
+                    // 기준 실행 뒤에 이어 갈 수 있게 된 기다림만 넘긴다. 앞 실행이 이어 가지 못하고 같은 기다림이 남았으면(사람이 브라우저를 쥐고 있는 등)
+                    // 다시 넘기면 실행마다 되풀이하므로, 수명이 끝내거나 사람이 다시 닫을 때까지 멈춘다.
+                    if (after(waitingReadyAt(action), since)) {
+                        inputs.add(waitingInput(action));
+                    } else {
+                        human = true;
+                    }
+                }
+                case UNKNOWN -> {
+                    if (action.acknowledgedAt() == null) {
+                        human = true;
+                    } else if (after(action.acknowledgedAt(), since)) {
+                        inputs.add(executedInput(action));
+                        delivered.add(action.publicId().toString());
+                    }
+                }
+                case SUCCEEDED, FAILED -> {
+                    if (after(action.executedAt(), since)) {
+                        inputs.add(executedInput(action));
+                        delivered.add(action.publicId().toString());
+                    }
+                }
+                case REJECTED -> {
+                    if (!ConnectorActionService.TASK_STOPPED.equals(action.errorCode()) && after(action.decidedAt(), since)) {
+                        inputs.add(REJECTED);
+                    }
+                }
+                case EXPIRED -> {
+                    if (after(action.decidedAt(), since)) {
+                        inputs.add(EXPIRED);
+                    }
+                }
+            }
+            if (status != ActionStatus.WAITING) {
+                // 승인 결과와 따로, 그 줄의 넘기기(결제 등)를 사람이 마쳤다는 것도 넘긴다. WAITING 은 닫힌 넘기기가 이어 갈 수 있다는 뜻이라 위에서 본다
+                handoffInput(action, since).ifPresent(inputs::add);
+            }
+        }
+        return new Read(new SubtaskWaitState(human, executing, inputs), delivered);
+    }
+
+
+    private static boolean openHandoff(ConnectorAction action) {
+        return action.handoff() != null && action.handoff().need() != null && action.handoff().closedAt() == null;
+    }
+
+
+    /** 판정 줄의 넘기기가 기준 실행 뒤에 사람이나 Control Plane 손으로 닫혔으면 넘길 글이다. */
+    private static Optional<String> handoffInput(ConnectorAction action, Instant since) {
+        var handoff = action.handoff();
+        if (handoff == null || handoff.need() == null || !after(handoff.closedAt(), since)) {
+            return Optional.empty();
+        }
+        if (handoff.outcome() == HandoffOutcome.DONE) {
+            return Optional.of(DONE_TEXT.getOrDefault(handoff.need(), HANDOFF_DONE));
+        }
+        return handoff.outcome() == HandoffOutcome.UNAVAILABLE ? Optional.of(UNAVAILABLE) : Optional.empty();
+    }
+
+
+    /**
+     * 넘기기가 닫혀 이어 갈 수 있게 된 {@code WAITING} 승인의 그 시각이다. 비서를 기다리는 단계는 멈춘 시각, 그 밖은 넘기기를 닫은 시각이다. 이어 갈 수 없으면
+     * null 이다.
+     */
+    private static Instant waitingReadyAt(ConnectorAction action) {
+        if (agentStep(action)) {
+            return action.executedAt();
+        }
+        return action.handoff() == null ? null : action.handoff().closedAt();
+    }
+
+
+    /** 실행한 승인의 결과를 자동 turn 과 같은 글로 준다. 실패와 모르는 결과에는 다시 시도하지 말라는 글을 붙인다. */
+    private String executedInput(ConnectorAction action) {
+        String rendered = rendered(action).orElse(EXECUTED);
+        return action.status() == ActionStatus.SUCCEEDED ? rendered : rendered + "\n" + NO_RETRY;
+    }
+
+
+    /** 이어 갈 수 있게 된 사람 기다림의 글이다. 비서 단계는 자동 turn 이 주던 탭 안내를 함께 준다. */
+    private String waitingInput(ConnectorAction action) {
+        if (agentStep(action)) {
+            return rendered(action).map(text -> text + "\n" + APPROVAL_RESUME).orElse(APPROVAL_RESUME);
+        }
+        return APPROVAL_RESUME;
+    }
+
+
+    private Optional<String> rendered(ConnectorAction action) {
+        if (!EXECUTED_STATUSES.contains(action.status()) && action.status() != ActionStatus.WAITING) {
+            return Optional.empty();
+        }
+        List<AutoTurnResult> found = results.resultsFor(action.conversationId(), action.userId(), List.of(action.publicId().toString()));
+        return found.isEmpty() || found.getFirst().input() == null ? Optional.empty() : Optional.of(found.getFirst().input());
+    }
+
+
+    private static boolean agentStep(ConnectorAction action) {
+        return action.waiting() != null && ActionWaiting.AGENT.equals(action.waiting().step());
+    }
+
+
+    /** 기준 실행이 시작한 뒤의 시각인가. 기준이 없으면 끝난 것은 모두 넘긴다. */
+    private static boolean after(Instant at, Instant since) {
+        return at != null && (since == null || !at.isBefore(since));
+    }
+
+
+    /** @param delivered 넘길 글에 넣은 실행한 승인 줄의 공개 번호. 자동 turn 이 다시 내지 않게 전했다고 적는다 */
+    private record Read(SubtaskWaitState state, List<String> delivered) {
+    }
+}
