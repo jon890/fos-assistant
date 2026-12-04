@@ -108,7 +108,7 @@ Python MCP SDK의 compile·start·status 진단은 `connector_diagnostics.py`가
 scope 안에서는 msg, args, 예외, stack과 formatter의 cached message를 제거해 고정 문자열만 남긴다.
 logger 이름, ERROR/WARNING 등급과 record 수, 정상 RPC 결과는 유지하며 scope 밖 로그는 바꾸지 않는다.
 지원 source와 필터 상태를 확인하지 못하면 자식 생성 전 고정 unavailable 503으로 끝난다.
-정확한 SDK source 계약과 갱신 절차는 [Hermes 계약](../../../../hermes/docs/hermes-contract.md#private-snapshot-sdk-진단)이 갖는다.
+정확한 SDK source 계약과 갱신 절차는 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md#private-snapshot-sdk-진단)이 갖는다.
 framework, 기존 gateway task, trajectory와 session 저장, 공개 A1 request_dump writer는 이 보호의 범위 밖이다.
 renderer는 기존 첨부 검사에 사용하며 생성한 HTML은 저장하거나 반환하지 않는다.
 
@@ -126,7 +126,7 @@ renderer는 기존 첨부 검사에 사용하며 생성한 HTML은 저장하거�
 합성 stdio·HTTP 검사는 Python mcp 2.0.0과 TypeScript SDK 1.32.2으로 수행한다.
 
 로컬 합성 테스트는 잘못된 stdout과 JSONRPC·notification validation, callback 예외의 전후 본문 노출을 검사한다.
-요청이 실패하면 고정 Hermes가 원고 본문과 사진을 진단 파일에 남길 수 있다. 이 위험을 감수한다. 본문 없는 writer 는 운영에 연결하지 않은 채 2026-12-02 에 지웠고, 공식 설정 추적은 [본문 없는 요청 진단](../../../../hermes/docs/hermes-contract.md#본문-없는-요청-진단)과 [#518](https://github.com/jon890/fos-assistant/issues/518)이 갖는다.
+요청이 실패하면 고정 Hermes가 원고 본문과 사진을 진단 파일에 남길 수 있다. 이 위험을 감수한다. 본문 없는 writer 는 운영에 연결하지 않은 채 2026-12-02 에 지웠고, 공식 설정 추적은 [본문 없는 요청 진단](../../../../hermes/docs/contract/runs-api.md#본문-없는-요청-진단)과 [#518](https://github.com/jon890/fos-assistant/issues/518)이 갖는다.
 private transport와 preview snapshot 서비스는 합성 원고로 검증한다. 원고 최초 MCP 생성과 승인, 공개 preview API도 구현되어 있으며 실제 네이버 저장은 운영 capability를 켠 뒤의 범위다.
 
 ### 플러그인의 예약 job 시작과 조회

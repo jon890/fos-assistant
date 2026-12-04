@@ -37,7 +37,7 @@ test("언어별 범위와 시험 및 생성물 제외를 판정한다", () => {
 });
 
 test("루트와 모듈의 docs 바로 아래 문서는 1000줄이고 ADR 과 그 밖의 Markdown 은 보지 않는다", () => {
-  for (const file of ["docs/prd.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "hermes/docs/hermes-contract.md"]) assert.equal(limitFor(file), 1000, file);
+  for (const file of ["docs/prd.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "hermes/docs/contract/runs-api.md"]) assert.equal(limitFor(file), 1000, file);
   for (const file of ["docs/adr/ADR-001-x.md", "backend/docs/adr/INDEX.md", "hermes/README.md", "README.md", "docs/images/a.md"]) assert.equal(limitFor(file), null, file);
 });
 

@@ -227,7 +227,7 @@ public class CheckAnswerRenderer {
      * 모델이 쓴 글을 평문으로 만든다. 줄바꿈과 연속 공백을 한 칸으로 합쳐 줄 머리의 문법을 막고, 문법 글자 앞에 백슬래시를
      * 둔다.
      */
-    private static String escape(String text) {
+    static String escape(String text) {
         StringBuilder escaped = new StringBuilder(text.length());
         for (char c : text.replaceAll("\\s+", " ").strip().toCharArray()) {
             if (MARKDOWN_SPECIALS.indexOf(c) >= 0) {

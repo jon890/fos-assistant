@@ -46,8 +46,8 @@ export function createFakeHermesState(
   const connectorEnvNames = new Set(FAKE_CONNECTORS.flatMap((connector) => connector.fields.map((field) => field.env)));
   /** 보관 파일 이름과 그 플러그인과 칸 값이다. 값은 메모리에만 두고 어느 응답에도 싣지 않는다. */
   const vaults = new Map<string, { connector: string; values: Record<string, string> }>();
-  /** profile 이름과 그 profile 에 바인딩 설치한 플러그인 id 와 보관 파일 이름이다. */
-  const boundConnectors = new Map<string, Map<string, string>>();
+  /** profile 이름과 그 profile 에 바인딩 설치한 플러그인 id 와 그 설치가 받은 값의 자리다. */
+  const boundConnectors = new Map<string, Map<string, FakeBinding>>();
   /** 대시보드로 만들지 않은 profile 의 `.env` 다. 바인딩 설치가 칸 값을 여기 쓴다. */
   const hostEnv = new Map<string, Record<string, string>>();
   /** profile 이름과 전역으로 끈 스킬 이름들이다. */
@@ -225,14 +225,26 @@ export type FakeConnectorField = {
   pattern?: string;
 };
 
-/** 대역이 흉내 내는 플러그인 선언이다. 칸, 확인 도구, 서버 이름, 도구 이름만 본다. */
+/**
+ * 대역이 흉내 내는 플러그인 선언이다. 칸, 확인 도구, 서버 이름, 도구 이름, MCP 서버 방식만 본다.
+ *
+ * <p>`transport` 는 실제 대시보드 카탈로그처럼 늘 낸다. 로컬은 `stdio`, 원격은 `http` 다. 이 칸이 없으면 Control Plane 은 옛
+ * 대시보드로 보고 보관 파일로 설치하므로 실제와 다른 길을 탄다(rule-64).
+ */
 export type FakeConnector = {
   id: string;
   fields: readonly FakeConnectorField[];
   verify: { tool: string };
   mcp_server: string;
+  transport: "stdio" | "http";
   tools: Record<string, unknown>;
 };
+
+/**
+ * 바인딩 설치 하나가 받은 값의 자리다. `valuesUrl` 은 로컬 플러그인을 값 받기 주소로 붙인 설치이고, 그때 profile 의 `.env` 에는
+ * 칸 값이 없다. 없으면 보관 파일 `vault` 의 값을 `.env` 에 쓴 옛 설치다.
+ */
+export type FakeBinding = { vault: string; valuesUrl?: string };
 
 export type Run = {
   run_id: string;
@@ -382,6 +394,8 @@ export type FakeHermes = {
   callConnectorTools(profile: string, sessionId: string, lines: readonly string[], token: string): Promise<string>;
   /** 그 profile 에 바인딩 설치로 붙은 플러그인 id 들이다. 옛 설치는 담지 않는다. */
   boundConnectorsOf(profile: string): string[];
+  /** 그 profile 의 그 플러그인을 값 받기 주소로 붙였으면 그 주소다. 보관 파일로 붙였거나 붙지 않았으면 undefined 다. */
+  bindValuesUrlOf(profile: string, plugin: string): string | undefined;
   /** Hermes 가 다시 뜬 것을 흉내 낸다. 도는 실행이 `unknown` 이 된다. */
   restartHermes(): void;
   /** 해제 요청을 받은 run 번호다. 받은 순서대로다. */

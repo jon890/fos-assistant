@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
 import java.sql.Timestamp;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -8,6 +10,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
+import org.springframework.test.util.ReflectionTestUtils;
+import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import com.bifos.assistant.worklog.application.WorkLogWriter;
+import com.bifos.assistant.crypto.domain.OwnedTextCipher;
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -61,6 +68,10 @@ import tools.jackson.databind.node.ObjectNode;
  * 바꾼 선언으로 읽는다. 준비와 채우기 응답은 이 검사가 정한다. 채우기 대역은 실제 claim 서비스를 부른 뒤 결과를 돌려준다.
  */
 class CheckoutApprovalTest extends FinancialConnectorTestBase {
+    @Autowired
+    ConnectorWorkLogs workLogs;
+    @Autowired
+    WorkLogRepository workLogRows;
     static final String PREPARE_TOOL = "mcp__tossinvest__prepare_trade";
     static final String TAB = "TAB0123456789";
     /** 결제 넘기기 맥락을 받는다고 바꿔 선언하는 읽기 도구다. */
@@ -102,12 +113,11 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     @Autowired
     ChatMessageRepository chatMessages;
     /** 선언이 구매 탭 허락(navigation)을 갖는가. 나눈 흐름의 검사만 켠다. */
-    static volatile boolean navigation;
+    private volatile boolean navigation;
 
 
     @BeforeEach
     void checkoutCatalog() throws Exception {
-        navigation = false;
         base = JSON.readTree(Files.readString(Path.of("../test/resources/checkout-snapshot-v1.json"))).get("cases").get(0);
         expected = base.get("executionArgs").get("expectedTotalKrw").longValue();
         onCatalog = null;
@@ -117,7 +127,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
             if (hook != null) {
                 hook.run();
             }
-            return client.readCatalog().stream().map(CheckoutApprovalTest::checkout).toList();
+            return client.readCatalog().stream().map(this::checkout).toList();
         }).when(hermes).readCatalog();
         doAnswer(invocation -> {
             ObjectNode prepared = JSON.createObjectNode().put("v", 1);
@@ -136,7 +146,11 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
     @AfterEach
     void forgetCatalog() {
-        resetCache();
+        try {
+            idle();
+        } finally {
+            resetCache();
+        }
     }
 
 
@@ -477,6 +491,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         fill = execution -> CallResult.success(resumable("login"));
         publicApproval.approve(user, answer.actionId(), null, false);
         idle();
+        assertThat(workLogResult(answer.actionId())).as("로그인에서 멈춘 기다림은 아직 결과를 채우지 않는다").isNull();
         // 이어 가기 도구가 기다림을 결과로 이미 전한 줄이다
         jdbc.update("update connector_action set result_delivered_at = ? where id = ?", Timestamp.from(clock.instant()), action(answer).id());
         clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
@@ -491,6 +506,34 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
             .satisfies(result -> assertThat(result.input()).contains(ConnectorCheckoutOutcome.RESUME_ENDED));
         assertThat(fills.get()).isEqualTo(1);
         assertThat(ended.handoff().outcome()).as("넘기기를 닫아 다음 기동 점검이 다시 고르지 않는다").isEqualTo(HandoffOutcome.UNAVAILABLE);
+        assertThat(workLogResult(answer.actionId())).as("끝낸 기다림의 작업 기록도 실패로 채운다").isEqualTo("FAILED");
+    }
+
+
+    @Test
+    @DisplayName("구매 승인의 작업 기록을 남기지 못하면 주문서를 채우지 않고 카드를 기다리는 채로 둔다")
+    void purchaseFailsClosedWithoutWorkLog() {
+        browserRunning();
+        int filled = fills.get();
+        var refused = prepare(UUID.randomUUID().toString());
+        Object writer = ReflectionTestUtils.getField(workLogs, "writer");
+        OwnedTextCipher broken = mock(OwnedTextCipher.class);
+        when(broken.enabled()).thenReturn(true);
+        when(broken.seal(any(), anyString(), anyString())).thenThrow(new IllegalStateException("data key"));
+        ReflectionTestUtils.setField(workLogs, "writer", new WorkLogWriter(workLogRows, broken, clock));
+        try {
+            assertThatThrownBy(() -> publicApproval.approve(user, refused.actionId(), null, false))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_UNAVAILABLE));
+        } finally {
+            ReflectionTestUtils.setField(workLogs, "writer", writer);
+        }
+        assertThat(action(refused).status()).isEqualTo(ActionStatus.PENDING);
+        assertThat(fills.get()).as("기록하지 못한 구매는 주문서를 채우지 않는다").isEqualTo(filled);
+    }
+
+
+    private String workLogResult(UUID actionId) {
+        return jdbc.queryForObject("select result from work_log where source_key = ?", String.class, "connector-card:" + actionId);
     }
 
 
@@ -898,7 +941,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     /** 미룬 알림과 다시 로그인을 맡은 요청 밖 작업이 끝나기를 기다린다. */
     private void idle() {
         try {
-            tasks.awaitIdle(Duration.ofSeconds(5));
+            tasks.awaitIdle(Duration.ofSeconds(30));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(ex);
@@ -919,7 +962,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     /** 대역 토스의 선언을 주문서 준비 선언으로 바꾼다. 보호 해시는 연결 상태와 맞도록 그대로 둔다. */
-    private static ConnectorManifest checkout(ConnectorManifest manifest) {
+    private ConnectorManifest checkout(ConnectorManifest manifest) {
         var tools = manifest.tools().stream().map(tool -> switch (tool.name()) {
             case "create_order" -> new ConnectorTool(tool.name(), "PURCHASE", "always", tool.title(), tool.grant(), List.of(),
                 tool.description(), tool.argLabels(), tool.summary(), tool.outbound(), tool.conversationGrant(), tool.attendedOnly());

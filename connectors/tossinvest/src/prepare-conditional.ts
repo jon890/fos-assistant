@@ -10,6 +10,7 @@ import {
   checkDetail,
   checkOcoPrice,
   conditionalBody,
+  expireRange,
   type ConditionalTool,
 } from "./conditional-body.ts";
 import {
@@ -66,9 +67,16 @@ export async function prepareConditionalTrade(
   const schema = CONDITIONAL_MODEL_SCHEMAS[tool];
   if (!schema || !schema.safeParse(raw).success) reject();
   const input: Args = structuredClone(raw);
-  delete input.confirmHighValueOrder;
-  const normalization: Array<{ field: string; before: string; after: string }> =
-    [];
+  if (
+    tool !== "create_conditional_order" ||
+    input.confirmHighValueOrder !== true
+  )
+    delete input.confirmHighValueOrder;
+  const normalization: Array<{
+    field: string;
+    before: string | null;
+    after: string;
+  }> = [];
   for (const path of NORMALIZED) {
     const holder = path.length === 1 ? input : input[path[0]];
     const key = path[path.length - 1]!;
@@ -79,6 +87,18 @@ export async function prepareConditionalTrade(
     if (before !== after)
       normalization.push({ field: path.join("."), before, after });
     holder[key] = after;
+  }
+  // 만료일을 말하지 않은 만들기는 가장 긴 기간을 넣고 카드에 보인다(spec DECISION32). 기록은 목록의 맨 끝이다.
+  if (
+    tool === "create_conditional_order" &&
+    !Object.hasOwn(input, "expireDate")
+  ) {
+    input.expireDate = expireRange().limit;
+    normalization.push({
+      field: "expireDate",
+      before: null,
+      after: input.expireDate,
+    });
   }
 
   const account = client.env.TOSSINVEST_ACCOUNT_SEQ;
@@ -166,7 +186,11 @@ const STATUS_LABELS: Record<string, string> = {
 function conditionalDisplay(
   tool: ConditionalTool,
   args: Args,
-  normalization: Array<{ field: string; before: string; after: string }>,
+  normalization: Array<{
+    field: string;
+    before: string | null;
+    after: string;
+  }>,
   region: string,
   currency: string,
 ) {
@@ -226,6 +250,10 @@ function conditionalDisplay(
     }
   }
   for (const change of normalization) {
+    if (change.before === null) {
+      add("만료일 기본값", `입력 생략 → ${change.after}`);
+      continue;
+    }
     const labels: Record<string, string> = {
       symbol: "종목",
       quantity: "수량",
@@ -239,7 +267,7 @@ function conditionalDisplay(
       `${change.before} → ${change.after}`,
     );
   }
-  const notices = [
+  const notices: Array<{ tone: string; text: string; consent?: string }> = [
     {
       tone: "warning",
       text: cancel
@@ -247,6 +275,13 @@ function conditionalDisplay(
         : "이 가격에 닿으면 토스가 나중에 자동으로 주문해요",
     },
   ];
+  // 공통 검사는 실행 원문의 동의 참에 이 경고가 있어야 준비를 받는다(manifest consent_args).
+  if (args.confirmHighValueOrder === true)
+    notices.push({
+      tone: "warning",
+      text: "1억원 이상 주문 동의를 함께 보내요",
+      consent: "confirmHighValueOrder",
+    });
   if (triggered) {
     notices.push({
       tone: "info",

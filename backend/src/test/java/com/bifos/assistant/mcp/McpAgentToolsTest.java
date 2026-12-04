@@ -1373,7 +1373,7 @@ class McpAgentToolsTest {
      */
     private AgentExecution checkTurn(AppUser user, String root) {
         Long agentId = agents.findByCode(GROUP_CODE).orElseThrow().id();
-        Conversation conversation = conversations.save(Conversation.startedForCheck(user.id(), "점검 대화", agentId, Instant.now()));
+        Conversation conversation = conversations.save(Conversation.startedForCheckRun(user.id(), "점검 대화", agentId, Instant.now()));
         AgentExecution turn = executions.save(AgentExecution.builder()
             .userId(user.id())
             .agentId(agentId)

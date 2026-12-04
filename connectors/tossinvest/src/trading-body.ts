@@ -7,7 +7,7 @@ import { operationFor } from "./api-contract.ts";
 export const reject = (): never => {
   throw new TossinvestError("TOSSINVEST_INVALID_INPUT");
 };
-const REJECTED = "TOSSINVEST_ORDER_REJECTED";
+export const REJECTED = "TOSSINVEST_ORDER_REJECTED";
 const AFTER_SEND = new Set([
   REJECTED,
   "TOSSINVEST_INVALID_INPUT",
@@ -33,11 +33,6 @@ export const TRADE_OPERATIONS = {
   cancel_order: "CANCEL",
 } as const;
 export type TradeTool = keyof typeof TRADE_OPERATIONS;
-/** 운영 server가 등록하는 실행 도구다. 정정은 열지 않는다(ADR-20261013 / financial-order-opening). */
-export const OPEN_TRADE_TOOLS: readonly [TradeTool, ...TradeTool[]] = [
-  "create_order",
-  "cancel_order",
-];
 export type Args = Record<string, any>;
 export function financialOperation(method: "POST" | "DELETE", path: string) {
   const operation = operationFor(method, path);

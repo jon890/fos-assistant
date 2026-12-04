@@ -8,7 +8,7 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 - 패키지와 경계: [`backend/docs/code-architecture.md`](docs/code-architecture.md)
 - 기능의 흐름: [`docs/features/`](../docs/features/)
 - 표와 칸: [`backend/docs/data-schema.md`](docs/data-schema.md)
-- Hermes 호출: [`hermes/docs/hermes-contract.md`](../hermes/docs/hermes-contract.md)
+- Hermes 호출: [`hermes/docs/contract/INDEX.md`](../hermes/docs/contract/INDEX.md)
 
 ## 변경 전에 고를 규칙
 

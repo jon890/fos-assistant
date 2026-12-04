@@ -64,27 +64,23 @@ public class MemoryService {
     private final Clock clock;
 
 
-    /**
-     * 이 사용자가 볼 수 있는 Memory 만 낸다. 상태로 거르지 않는다. 화면이 제안도 봐야 한다.
-     *
-     * <p>문서는 문서 API 가 따로 낸다(ADR-057).
-     */
+    /** 이 사용자가 볼 수 있는 기억과 개인 지식 문서 제안을 낸다. 받아들인 문서는 문서 API 가 낸다. */
     public List<Memory> readableBy(CurrentUser user) {
         return memories.findAll(MemoryQueries.listedFor(user.id(), user.groupId()), BY_ID);
     }
 
 
-    /** 요청자가 주인인 USER 범위의 문서를 collection 과 이름 순으로 낸다. 본문은 {@link #contentOf} 로 따로 읽는다. */
+    /** 요청자가 주인인 USER 범위의 받아들인 문서를 collection 과 이름 순으로 낸다. 제안과 대체된 문서는 빼고 본문은 {@link #contentOf} 로 읽는다. */
     public List<Memory> documentsOf(CurrentUser user) {
         return memories.findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
-            MemoryScope.USER, user.id(), MemoryEntryType.DOCUMENT);
+            MemoryScope.USER, user.id(), MemoryEntryType.DOCUMENT).stream().filter(MemoryService::listedDocument).toList();
     }
 
 
-    /** 요청자가 주인인 USER 범위의 제안을 만든 순으로 낸다. 먼저 알리기의 판정이 읽는다. */
+    /** 요청자가 주인인 USER 범위의 기억 항목 제안을 만든 순으로 낸다. 먼저 알리기의 판정이 읽는다. 지식 문서 제안은 화면 목록에서 검토한다. */
     public List<Memory> proposalsOf(CurrentUser user) {
-        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(
-            MemoryScope.USER, user.id(), MemoryStatus.PROPOSED);
+        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.PROPOSED)
+            .stream().filter(memory -> memory.entryType() == MemoryEntryType.MEMORY).toList();
     }
 
 
@@ -138,11 +134,17 @@ public class MemoryService {
      */
     @Transactional
     public Memory reviseDocument(CurrentUser user, Long id, String content, int expectedRevision) {
+        Memory memory = lockedDocument(user, id, expectedRevision);
+        return revise(user, memory, content, memory.retrieval());
+    }
+
+
+    Memory lockedDocument(CurrentUser user, Long id, int expectedRevision) {
         Memory memory = requireOwnDocument(user, memories.findByIdForUpdate(id).orElseThrow(MemoryService::notFound));
         if (memory.revision() != expectedRevision) {
             throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the document revision has changed");
         }
-        return revise(user, memory, content, memory.retrieval());
+        return memory;
     }
 
 
@@ -230,6 +232,10 @@ public class MemoryService {
         if (scope == null) {
             throw new ApiException(ErrorCode.MEMORY_SCOPE_REQUIRED, "memory scope is required");
         }
+        if (MemoryCollection.KNOWLEDGE.key().equals(collection)) {
+            // 개인 지식은 사용자의 문서로만 둔다. 그룹 범위와 일반 기억 항목을 두지 않는다(ADR-20261203 / personal-knowledge)
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "the knowledge collection only holds user documents");
+        }
         MemoryPlacement placement = placement(collection, retrieval);
         if (scope == MemoryScope.GROUP) {
             requireAdmin(user);
@@ -258,7 +264,7 @@ public class MemoryService {
 
     @Transactional
     public Memory accept(CurrentUser user, Long id) {
-        Memory memory = requireMemoryForUpdate(user, id);
+        Memory memory = requireDecidableForUpdate(user, id);
         boolean proposal = memory.status() == MemoryStatus.PROPOSED;
         if (proposal) {
             replacements.requireUnchangedTarget(id);
@@ -278,13 +284,13 @@ public class MemoryService {
 
     @Transactional
     public Memory reject(CurrentUser user, Long id) {
-        Memory memory = requireMemoryForUpdate(user, id);
+        Memory memory = requireDecidableForUpdate(user, id);
         boolean proposal = memory.status() == MemoryStatus.PROPOSED;
         Instant now = clock.instant();
         memory.reject(now);
         Memory rejected = memories.save(memory);
         // 받아들인 항목을 거절했으면 그 항목이 대신한 옛 항목을 다시 싣는다. 실리지 않는 새 항목이 옛 항목을 가리지 않게 한다
-        memories.clearSupersededBy(id);
+        memories.releaseSupersededBy(rejected);
         if (proposal) {
             feedback.record(
                 MemoryProposalFeedback.of(user, rejected, FeedbackEventType.REJECTED, FeedbackActor.USER, now));
@@ -423,13 +429,30 @@ public class MemoryService {
     }
 
 
-    private static Memory requireOwnDocument(CurrentUser user, Memory memory) {
-        if (memory.scope() != MemoryScope.USER
-            || !user.id().equals(memory.ownerUserId())
-            || memory.entryType() != MemoryEntryType.DOCUMENT) {
+    /** 받아들이거나 거절할 항목이다. 기억 항목에 더해 지식 문서의 제안도 받는다(ADR-20261203 / personal-knowledge). */
+    private Memory requireDecidableForUpdate(CurrentUser user, Long id) {
+        Memory memory = requireWritableForUpdate(user, id);
+        boolean knowledgeProposal = memory.status() == MemoryStatus.PROPOSED && MemoryCollection.KNOWLEDGE.key().equals(memory.collection());
+        if (memory.entryType() != MemoryEntryType.MEMORY && !knowledgeProposal) {
             throw notFound();
         }
         return memory;
+    }
+
+
+    private static Memory requireOwnDocument(CurrentUser user, Memory memory) {
+        if (memory.scope() != MemoryScope.USER || !user.id().equals(memory.ownerUserId()) || !listedDocument(memory)) {
+            throw notFound();
+        }
+        return memory;
+    }
+
+
+    /** 문서 API 가 다루는 문서다. 받아들였고 대체되지 않았다. */
+    private static boolean listedDocument(Memory memory) {
+        return memory.entryType() == MemoryEntryType.DOCUMENT
+            && memory.status() == MemoryStatus.ACCEPTED
+            && memory.supersededByMemoryId() == null;
     }
 
 

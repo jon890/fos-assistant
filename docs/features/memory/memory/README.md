@@ -251,6 +251,7 @@ sequenceDiagram
 `ADMIN` 이 관리자 영역의 에이전트 상세에서 받는 collection 을 바꾼다. 자동으로 붙이지 않는다. 근거는 [ADR-20261008 / agent-memory-grants-admin](../../../adr/ADR-20261008-agent-memory-grants-admin.md) 에 있다.
 경로와 응답 칸은 `AgentMemorySettingController` 와 `MemoryAdminDtos` 가 갖는다. `PUT` 의 본문은 받을 collection 전체이고, 빈 목록이면 모두 뗀다.
 그룹의 collection 목록은 `group_setting` 의 `MEMORY_COLLECTIONS` 줄이 갖고, 줄이 없는 그룹은 코드의 기본 목록을 쓴다. 이 목록을 바꾸는 화면은 아직 없다([data-schema](../../../../backend/docs/data-schema.md) 「group_setting」).
+목록 끝에는 개인 지식 collection `knowledge` 가 늘 한 번 붙는다. 찾은 에이전트는 줄과 상관없이 이 collection 을 받고, `PUT` 은 요청의 `knowledge` 를 무시해 줄과 기록을 남기지 않는다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). `knowledge` 에는 사람도 그룹 범위 항목과 일반 기억 항목을 만들지 못한다(`VALIDATION_FAILED`).
 수는 주인이 있으면 주인의 `USER` 항목과 그룹의 `GROUP` 항목을, 없으면 그룹 항목만 센다(`countedFor`).
 
 | 갈리는 지점 | 응답 |
@@ -272,7 +273,7 @@ sequenceDiagram
 
 `memory_read` 가 본문을 내 주면 그 호출의 origin 실행의 `execution_context_source` 마지막 줄 뒤에 `source=MEMORY_READ` 줄을 하나 덧붙인다(`ExecutionContextSourceWriter.append`). 그 호출의 `_fos_ctx` 에 있는 도구 호출 id 를 `tool_call_id` 에 함께 적는다. 읽지 못한 호출은 남기지 않는다. 답마다 참고한 기억이 이 줄을 읽는다.
 
-- 실행 사건에서 번호를 읽지 않는 까닭은 Hermes 의 `tool.started` 사건이 이 도구의 `id` 인자를 싣지 않기 때문이다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「붙은 플러그인 서버의 도구 사건」)
+- 실행 사건에서 번호를 읽지 않는 까닭은 Hermes 의 `tool.started` 사건이 이 도구의 `id` 인자를 담지 않기 때문이다([`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md#붙은-플러그인-서버의-도구-사건) 의 "붙은 플러그인 서버의 도구 사건")
 - 저장은 새 트랜잭션에서 하고 실패해도 도구 결과를 바꾸지 않는다. 순서 번호가 부딪치면 한 번 다시 시도하고, 그래도 실패하면 실행 번호만 경고 로그로 남긴다. 관측용 기록이기 때문이다
 - 이 줄은 조립 결과가 아니라 실행 뒤의 기록이다. `context_chars` 와 `instructions_hash`, `context_omitted_items` 에 들지 않는다
 
@@ -298,8 +299,8 @@ sequenceDiagram
 한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 의 기억 연결 묶음(D4)이다. 처음 연결 기능을 만든 [ADR-20261015 / memory-link](../../../adr/archive/ADR-20261015-memory-link.md) 의 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 테이블은 `backend/docs/data-schema.md` 의 "memory 의 대체 칸" 이 갖는다.
 
 - 「대체됨」 은 `memory` 의 상태가 아니라 이 칸이 차 있는지로만 판정한다. 칸이 찬 항목은 조립의 모든 층과 `memory_search`, `memory_read`, 임베딩 대상, 「참고한 기억」, 먼저 살펴보기 입력에서 빠진다. 사람이 보는 목록(`GET /api/v1/memories`)에는 남는다
-- 엔티티는 이 칸을 읽기만 하고 쓰지 않는다. 칸을 채우는 경로는 `memory_remember` 의 합치기(`replaces`) 하나다. 아래 「합치기」 가 갖는다. 그 전에는 옛 `memory_link` 의 효력 있는 `SUPERSEDES` 줄을 옮기는 마이그레이션(처음 이관과 DROP 직전 재이관)이 채웠을 뿐이다(처음 옮길 때 운영 행 수는 0 이었다)
-- 대신한 새 항목을 지우거나 승인을 벗어나게(거절하거나 바로 저장을 되돌려 제안으로 돌아가게) 하면 그 항목이 대신한 옛 항목의 칸을 비워 옛 항목이 다음 조립부터 다시 실린다. 외래 키를 걸지 않아 서비스가 같은 트랜잭션에서 비운다
+- 엔티티는 이 칸을 읽기만 하고 쓰지 않는다. 칸을 채우는 경로는 `memory_remember` 의 합치기(`replaces`)와 아래 "지식 문서" 의 고치기와 보관 제안을 받아들이는 길이다. 아래 "합치기" 가 갖는다. 그 전에는 옛 `memory_link` 의 효력 있는 `SUPERSEDES` 줄을 옮기는 마이그레이션(처음 이관과 DROP 직전 재이관)이 채웠을 뿐이다(처음 옮길 때 운영 행 수는 0 이었다)
+- 대신한 새 항목을 지우거나 승인을 벗어나게(거절하거나 바로 저장을 되돌려 제안으로 돌아가게) 하면 그 항목이 대신한 옛 항목의 칸을 비워 옛 항목이 다음 조립부터 다시 들어간다. 외래 키를 걸지 않아 서비스가 같은 트랜잭션에서 비운다(`MemoryRepository.releaseSupersededBy`). 새 항목이 지식 문서면 그 key 를 먼저 비우고 옛 문서에 돌려준다
 - 사용자가 대화에서 직접 정정해 모델이 옛 번호를 `memory_remember` 의 `memory_id` 로 주면 그 항목을 고친다. 옛 값은 판 기록에 남는다
 - 대체된 항목은 `memory_remember` 가 같은 사실로 보지도, `memory_id` 로 고치지도 않는다. 같은 제목과 본문을 다시 남기면 「이미 안다」 대신 「다른 기억이 대신하고 있어 쓰이지 않는다」 는 결과 글이 간다
 - 옛 `memory_link` 테이블은 지웠다. 지우기 전에 직전 이미지가 새로 맺었거나 승인한 효력 있는 대체 연결을 같은 규칙으로 다시 옮겼다(새 항목이 승인 상태인 줄만, 칸이 이미 찬 항목은 덮지 않았다)
@@ -327,6 +328,7 @@ sequenceDiagram
 - `archivable` 은 자동 보관 허락 표시(`memory.archivable`)이고 기본은 거짓이다. 모델이 기간이 있는 상태나 지난 일이라고 판단할 때만 참으로 준다. 새 항목을 만들 때만 적고, `memory_id` 로 기존 항목을 고칠 때와 같은 제안이 이미 있을 때는 그 항목의 값을 바꾸지 않는다. 정비 루프가 이 값을 읽는다([ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md))
 - 새 항목의 꺼내는 방식은 `SEARCH` 로 고정한다. `ALWAYS` 는 사람이 `/memory` 에서 켠다. 바로 고치기는 그 항목의 꺼내는 방식을 그대로 두고, 고치기 제안은 아래 「바로 저장 판정」 의 규칙을 따른다
 - 먼저 살펴보기 트리에서는 받지 않는다
+- `collection` 이 `knowledge` 면 "지식은 이 도구로 남기지 않는다" 로 거절하고 `knowledge_write` 를 쓰라고 알린다. 개인 지식 collection 만 받는 에이전트는 "이 에이전트는 기억을 남길 수 없다" 다
 - **fos-ctx 가 이 도구를 서명 필수로 안다.**
 - **실행 사건에 이 도구의 인자와 결과를 남기지 않는다.** `HermesRunEventStream` 이 시작 사건과 끝 사건의 `detail` 을 비운다. 인자에 사람에 관한 사실이 실린다
 
@@ -334,7 +336,22 @@ sequenceDiagram
 - 메일이나 웹 같은 바깥 글에서 읽은 내용은 사용자에 관한 사실로 옮기지 않는다
 - 사용자나 맡긴 쪽이 기억 정리나 이전을 시켰으면 그 일로 읽은 파일과 문서의 본문도 남긴다. 커리어 에이전트가 맥락 문서를 기억으로 옮기는 일이 여기 든다. 파일을 읽은 도구가 안쪽 도구가 아니라 조건 4 에 걸리므로 늘 제안으로 남는다
 
-이 도구를 받는 실행의 공통 답변 지침 뒤에는 「# 기억」 절(`ContextAssembler.MEMORY_INSTRUCTIONS`)을 싣는다. 먼저 살펴보기 turn 은 싣지 않는다.
+이 도구를 받는 실행의 공통 답변 지침 뒤에는 "# 기억" 절과 "# 개인 지식" 절(`MemoryInstructions.SECTION`)을 넣는다. 먼저 살펴보기 turn 은 넣지 않는다.
+
+#### 지식 문서
+
+에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다.
+
+- 주인은 origin 실행의 사용자, 범위는 `USER`, collection 은 `knowledge` 다. 인자로 받지 않고 모르는 칸은 `-32602` 라 지식 밖 문서와 그룹 지식을 쓰는 길이 없다
+- 바로 저장 판정은 아래 "바로 저장 판정" 의 조건 1~5(`McpCaptureJudge`)와 제목, 본문의 민감 글 판정(조건 7)이다. `propose_only` 는 제안으로 낮추기만 한다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다
+- `knowledge_write` 는 새 문서면 `document_key`, 고치기면 `memory_id` 를 받는다. 같은 key 의 받아들인 문서가 있으면 쓰지 않고 그 번호를 `memory_id` 로 고치라고 알린다. 같은 key 의 제안이 있으면 "같은 제안이 이미 있다" 이고, 두 호출이 같은 key 를 함께 넣어 유일 색인에 걸리면 같은 key 의 문서가 있다고 답한다. 바로 고치기는 본문만 바꾸고 제목은 그대로다
+- `knowledge_archive` 는 바로 저장이면 `retrieval` 을 `ARCHIVE` 로 바꾸는 판 하나를 남기고(`ARCHIVED` 기록), 아니면 보관 제안을 남긴다
+- 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새 문서다. 기록에 대상 번호와 버전을 남기고, 받아들일 때 대상이 그 사이 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 받아들이면 옛 문서의 key 를 비우고 대체를 채운 뒤 새 문서가 그 key 를 넘겨받는다(`MemoryReplacements`). 대상이 지워졌거나 이미 대체됐으면 새 문서는 key 없이 받아들여진다
+- 받아들이기와 거절은 기억 제안의 경로(`/api/v1/memories/{id}/accept`, `reject`)가 `knowledge` 의 문서 제안도 받는다. 거절한 새 문서 제안은 key 를 비워 같은 key 를 다시 쓸 수 있다. 고쳐서 받아들이기는 문서 제안에 두지 않는다
+- 문서 API 와 `/memory` 의 문서 목록은 받아들였고 대체되지 않은 문서만 다룬다. 지식 문서 제안은 기억 화면의 검토할 기억에 나온다. 먼저 알리기가 읽는 제안 목록(`proposalsOf`)은 기억 항목을 낸다
+- 먼저 살펴보기 트리도 두 도구를 받는다. 그 트리의 호출은 제안만 남기고 사용자는 기억 화면에서 검토한다
+- `memory_read` 가 지식 문서를 내 줄 때 본문의 `[[key]]` 를 20개까지 그 실행이 읽을 수 있는 요청자의 지식 문서로 풀어 "가리키는 문서:" 줄을 덧붙인다(`KnowledgeDocuments.appendixOf`). 찾지 못한 key 는 "없음" 이다
+- 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`WithheldToolContent.remembers`)
 
 #### 바로 저장 판정
 
@@ -354,9 +371,9 @@ sequenceDiagram
 | 6 | 민감하지 않다 | 인자 `sensitive` |
 | 7 | 제목과 본문, 요약에 민감해 보이는 글이 없다 | 인자 `title`, `content`, `summary` |
 
-1 부터 5 는 `McpMemoryRemember` 가, 6 과 7 은 `MemoryCaptureService` 가 본다.
-안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 넣지 않는 도구의 까닭은 `McpMemoryRemember.INTERNAL_TOOLS` 의 Javadoc 이 갖는다.
-부정 표지의 모양은 `NegationMarkers` 가 갖는다. 한쪽에만 있으면 뜻이 뒤집혔을 수 있어 제안으로 내린다. 글 전체를 보므로 질문의 다른 문장에 있는 부정도 센다.
+1 부터 5 는 `McpCaptureJudge` 가, 6 과 7 은 `MemoryCaptureService` 가 본다.
+안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 넣지 않는 도구의 까닭은 `McpCaptureJudge.INTERNAL_TOOLS` 의 Javadoc 이 갖는다.
+부정 표지의 모양은 `MemoryNegation` 이 갖는다. 한쪽에만 있으면 뜻이 뒤집혔을 수 있어 제안으로 내린다. 글 전체를 보므로 질문의 다른 문장에 있는 부정도 센다.
 민감해 보이는 낱말과 숫자열의 모양은 `MemorySensitiveHints` 가 갖는다. 잘못 걸려도 제안 카드가 될 뿐이다.
 
 이 판정 뒤에 공통으로 본다.
@@ -394,10 +411,14 @@ sequenceDiagram
 | `CREATED` | 「기억했어요」 와 본문, [고치기] [되돌리기] | 새 항목을 지우고, 기존 제안을 받아들였으면 제안 상태로 돌린다 |
 | `UPDATED` | 「기억을 고쳤어요」 와 본문, [고치기] [되돌리기] | 고치기 전의 판으로 돌린다 |
 | `PROPOSED` | 제안 카드 [받아들이기] [고쳐서 받아들이기] [거절] | 없다 |
+| 지식 문서의 `CREATED`, `UPDATED` | "지식에 남겼어요", "지식을 고쳤어요" 와 본문, [되돌리기]. 고치기는 `/memory` 의 문서 편집이 한다 | 위와 같다 |
+| `ARCHIVED` | "지식을 보관했어요", [되돌리기] | 보관 전의 버전으로 돌린다 |
+| 지식 문서의 `PROPOSED` | "받아들이면 지식에 남겨요", 대신할 문서가 있으면 "받아들이면 이 문서를 대신해요", 보관 제안은 "받아들이면 보관해요". [받아들이기] [거절] | 없다 |
 
 - 되돌리기는 그 뒤에 항목이 다시 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 남의 기록과 없는 기록은 같은 404, 제안 기록은 409 이고, 이미 되돌린 기록은 그대로 둔다
 - 대화의 기록 목록은 되돌린 기록과 항목이 없어진 기록을 빼고, 풀지 못한 항목은 본문을 싣지 않는다
 - 합친 기록은 응답 칸 `replacedTitles` 에 대신한(제안이면 받아들일 때 대신할) 옛 항목 가운데 요청자가 지금 읽을 수 있는 것의 지금 제목을 낸다. 화면은 「n개를 합쳤어요」(제안 카드는 「받아들이면 n개를 합쳐요」)와 그 제목을 보인다. 합친 글에서 사실이 빠졌는지 대조하게 한다
+- 응답 칸 `document`, `documentKey`, `archive` 가 지식 문서의 기록인지와 보관(제안)인지 알린다. 문구는 웹의 `captureHeadline` 이 정한다
 - 제목과 본문은 모델이 쓴 글이라 평문으로만 그린다(ADR-009). 로그에는 사용자, 항목, 실행, 기록 번호와 결과만 남긴다
 
 ### 답마다 참고한 기억
@@ -517,7 +538,7 @@ Control Plane 이 여러 기록에서 모은 문맥의 항목 모델, source 마
 
 ### Hermes 에 넘기는 형식
 
-Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md)).
+Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md)).
 
 **Memory 항목의 글은 바꾸지 않는다.** 머리말이 이미 출처를 말하고, 색인의 `[번호]` 가 `memory_read` 의 입력이자 참조다. 그래서 Memory 를 묶음으로 옮겨도 충돌 표시가 붙는 경우를 빼면 `instructions_hash` 가 바뀌지 않는다.
 **결과 항목에는 출처 머리줄을 붙인다.** 자동 turn 과 사용자가 다시 전달하는 turn(`ChatService.retryDelivery`)이 같은 형식을 쓰고, 머리줄의 칸과 안내는 `ResultHeader` 가 갖는다. 도구의 원래 이름과 승인 줄의 공개 식별자는 싣지 않는다.
@@ -527,7 +548,7 @@ Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/herme
 
 `ContextAssembler.withResponseInstructions` 는 Memory 예산 밖에 답변 형식과 도구 호출 지침을 더한다.
 대화, Control Plane 이 시작한 자식 실행, 먼저 살펴보기에 같은 도구 호출 지침을 보내고, 새 profile 과 기존 profile 모두 다음 실행부터 받는다.
-로컬 MCP 도구는 같은 서버의 읽기 도구라도 각각 호출하도록 안내한다. Hermes 의 단건 제한과 원격 도구 구분은 [도구 hook 과 승인](../../../../hermes/docs/hermes-contract.md#tool_call-의-단건-제한)이 갖는다.
+로컬 MCP 도구는 같은 서버의 읽기 도구라도 각각 호출하도록 안내한다. Hermes 의 단건 제한과 원격 도구 구분은 [도구 hook 과 승인](../../../../hermes/docs/contract/tool-hooks.md#tool_call-의-단건-제한)이 갖는다.
 
 이 안내는 서버의 권한 검사를 바꾸지 않는다. Hermes 의 네이티브 `delegate_task` 자식은 부모의 실행 지침을 자동 상속하지 않아 이 안내의 적용을 보장하지 않는다. 근거는 [자식 agent 생성](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/delegate_tool.py#L202-L249)이다.
 
@@ -553,7 +574,7 @@ Control Plane 이 구조로 알 수 있는 충돌만 `conflictsWith` 에 적는�
 - **로그에는 사용자 번호, 실행 번호, 항목의 `source` 와 `ref`, 개수, 글자 수만 낸다.** 제목과 본문은 내지 않는다
 - **묶음의 원문은 저장하지 않는다.** 실행 기록에는 `context_chars`, `context_omitted_items`, `instructions_hash` 를 남긴다
 - **실행마다 실은 항목의 참조를 남긴다.** `execution_context_source` 표다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「execution_context_source」). 제목과 본문은 남기지 않는다
-- **도구 사건에 Memory 본문을 남기지 않는다.** Hermes 의 `tool.completed` 사건은 결과를 싣지 않는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「실행 이벤트가 실제로 오는 형태」). Hermes 가 뒤에 `result` 를 싣기 시작해도 `memory_read` 사건의 `detail` 은 `tool.started` 의 `preview` 만 쓴다
+- **도구 사건에 Memory 본문을 남기지 않는다.** Hermes 의 `tool.completed` 사건은 결과가 없다([`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md#실행-이벤트가-실제로-오는-형태) 의 "실행 이벤트가 실제로 오는 형태"). Hermes 가 뒤에 `result` 를 추가해도 `memory_read` 사건의 `detail` 은 `tool.started` 의 `preview` 만 쓴다
 
 ### 합성 시나리오
 

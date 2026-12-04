@@ -1,8 +1,11 @@
 package com.bifos.assistant.architecture;
 
 import com.sun.source.tree.AnnotationTree;
+import com.sun.source.tree.BinaryTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.ExpressionTree;
+import com.sun.source.tree.Tree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreeScanner;
@@ -18,7 +21,12 @@ import javax.tools.ToolProvider;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** rule-86, rule-87: annotation processing 전에 소스를 읽어 필드와 타입 선언을 구별한다. */
+/**
+ * rule-86, rule-87: annotation processing 전에 소스를 읽어 필드와 타입 선언을 구별한다.
+ *
+ * <p>점검 종류 판정: {@code ConversationPurpose.CHECK} 를 {@code ==}, {@code !=} 로 직접 비교하면 점검 자리({@code CHECK_RUN})를 빠뜨린다.
+ * {@code ConversationPurpose.isCheck()} 로 본다(docs/features/chat/history-removal/design.md 의 「살펴보기가 도는 자리(PR1)」).
+ */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class SourceCodeRules {
     private static final Set<String> INJECTION = Set.of(
@@ -57,6 +65,17 @@ final class SourceCodeRules {
                     }
 
 
+                    @Override
+                    public Void visitBinary(BinaryTree comparison, Void unused) {
+                        boolean equality = comparison.getKind() == Tree.Kind.EQUAL_TO || comparison.getKind() == Tree.Kind.NOT_EQUAL_TO;
+                        if (equality && (isCheckPurpose(comparison.getLeftOperand()) || isCheckPurpose(comparison.getRightOperand()))) {
+                            violations.add("check-purpose: " + unit.getSourceFile().getName() + ": " + comparison
+                                + " 대신 ConversationPurpose.isCheck() 를 쓴다");
+                        }
+                        return super.visitBinary(comparison, unused);
+                    }
+
+
                     private void check(List<? extends AnnotationTree> annotations, Set<String> forbidden, String rule, String owner) {
                         for (AnnotationTree annotation : annotations) {
                             if (forbidden.stream().anyMatch(type -> matches(unit, annotation, type))) {
@@ -72,6 +91,13 @@ final class SourceCodeRules {
             throw new IllegalArgumentException("Java 소스를 해석하지 못했다: " + errors);
         }
         return violations;
+    }
+
+
+    /** 옛 점검 대화 값 하나만 가리키는 식인가. 짧은 이름과 전체 이름 표기를 모두 본다. */
+    private static boolean isCheckPurpose(ExpressionTree operand) {
+        String text = operand.toString();
+        return text.equals("ConversationPurpose.CHECK") || text.endsWith(".ConversationPurpose.CHECK");
     }
 
 

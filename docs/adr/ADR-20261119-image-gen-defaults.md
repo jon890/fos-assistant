@@ -24,7 +24,7 @@
 
 ### 맥락
 
-「그림 만들기」 toolset 을 켜도 그 profile 에 이미지 서비스 설정이 없으면 Hermes 가 `image_generate` 를 모델에 보이지 않는다([`hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」). 2026-11-19 까지는 관리자 profile 하나에만 운영에서 설정을 넣어 두었다.
+"그림 만들기" toolset 을 켜도 그 profile 에 이미지 서비스 설정이 없으면 Hermes 가 `image_generate` 를 모델에 보이지 않는다([`sandbox.md`](../../hermes/docs/contract/sandbox.md#image_generate-의-결과와-그림-파일) 의 "`image_generate` 의 결과와 그림 파일"). 2026-11-19 까지는 관리자 profile 하나에만 운영에서 설정을 넣어 두었다.
 `image_gen` 은 사진 파일을 읽는 도구라 실행 공간 정책에 등록된 profile 에서만 켜진다([ADR-091](ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)).
 
 **실행 공간 준비 가운데 Control Plane 이 스스로 할 수 있는 범위를 확인했다.**

@@ -28,7 +28,7 @@
 ### 맥락
 
 대기열(ADR-048)은 글을 잃지 않지만 turn 이 끝난 뒤에야 모델에 닿는다. 도구를 여러 번 부르는 긴 turn 에서 사용자가 조건을 바꾸려면 중지해야 했다.
-Hermes `steer` 는 도는 실행의 다음 도구 묶음 뒤에 글을 넣는다. 그러나 `running` 일 때만 받고, 「모델이 읽었다」 는 사건을 주지 않으며, 넣지 못하고 끝나면 중지한 경우까지 `pending_steer` 로 돌려준다(처음 소스 조사로는 중지 때 버린다고 봤으나 운영 확인 2026-11-17 에서 돌려줬다, [`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 steer 절).
+Hermes `steer` 는 도는 실행의 다음 도구 묶음 뒤에 글을 넣는다. 그러나 `running` 일 때만 받고, "모델이 읽었다" 는 사건을 주지 않으며, 넣지 못하고 끝나면 중지한 경우까지 `pending_steer` 로 돌려준다(처음 소스 조사로는 중지 때 버린다고 봤으나 운영 확인 2026-11-17 에서 돌려줬다, [`hermes/docs/contract/runs-api.md`](../../hermes/docs/contract/runs-api.md) 의 steer 절).
 그래서 글은 Control Plane 이 끝까지 들고 있어야 한다.
 steer 글은 원래 요청과 같은 사용자 권한 표식으로 모델에 들어간다. 사람이 쓰지 않은 글이 이 길로 가면 프롬프트 주입 통로가 된다.
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 # 「그림 만들기」 toolset 이다. 이 이름이 API 도구 목록에 있을 때만 이미지 서비스를 넣는다.
 IMAGE_TOOLSET = "image_gen"
 # profile 설정에서 이미지 서비스를 고르는 자리다. Hermes 는 `image_gen.provider` 가 있어야 `image_generate` 를 모델에 보인다
-# (`hermes/docs/hermes-contract.md` 의 「`image_generate` 의 결과와 그림 파일」).
+# (`hermes/docs/contract/sandbox.md` 의 「`image_generate` 의 결과와 그림 파일」).
 IMAGE_SERVICE_SECTION = "image_gen"
 IMAGE_SERVICE_KEY = "provider"
 # 넣는 이미지 서비스다. ChatGPT 구독의 gpt-image-2 하나다(fos-assistant ADR-20261119 / image-gen-defaults).
