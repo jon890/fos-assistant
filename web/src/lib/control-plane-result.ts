@@ -1,6 +1,13 @@
 export type ControlPlaneResult<T> =
   | { ok: true; status: number; data: T }
-  | { ok: false; status: number; code: string; message: string };
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      message: string;
+      reason?: string;
+      reference?: string;
+    };
 
 const FALLBACK_CODE = "INTERNAL_ERROR";
 const FALLBACK_MESSAGE = "요청을 처리하지 못했어요.";
@@ -21,7 +28,12 @@ export function readControlPlaneResult<T>(
   onUnreadable?: () => void,
 ): ControlPlaneResult<T> {
   const succeeded = status >= 200 && status < 300;
-  let payload: { code?: string; message?: string } | null = null;
+  let payload: {
+    code?: string;
+    message?: string;
+    reason?: string;
+    reference?: string;
+  } | null = null;
   if (text.length > 0) {
     try {
       payload = JSON.parse(text);
@@ -41,6 +53,10 @@ export function readControlPlaneResult<T>(
       status,
       code: payload?.code ?? FALLBACK_CODE,
       message: payload?.message ?? FALLBACK_MESSAGE,
+      ...(typeof payload?.reason === "string" && { reason: payload.reason }),
+      ...(typeof payload?.reference === "string" && {
+        reference: payload.reference,
+      }),
     };
   }
   return { ok: true, status, data: payload as T };

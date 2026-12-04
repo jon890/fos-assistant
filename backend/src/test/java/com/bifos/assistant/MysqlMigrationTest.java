@@ -69,7 +69,7 @@ class MysqlMigrationTest {
     @DisplayName("옛 허락이 있는 행만 거두고 이미 거둔 시간을 보존한다")
     void revokesLegacyConnectorGrants() throws IOException, SQLException {
         var database = MysqlTestDatabase.create();
-        var migration = new ClassPathResource("db/migration/V20261201234846__revoke_legacy_connector_grants.sql");
+        var migration = new ClassPathResource("db/migration/V20261201234852__revoke_legacy_connector_grants.sql");
         try (var connection = DriverManager.getConnection(database.url(), database.username(), database.password());
             var statement = connection.createStatement()) {
             statement.executeUpdate("""

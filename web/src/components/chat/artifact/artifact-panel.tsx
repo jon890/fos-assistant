@@ -10,9 +10,8 @@ import {
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { Button } from "@/components/ui/button";
-import { describeFailure } from "@/components/error-message";
 import { artifactName } from "@/lib/artifact-name";
-import { VAULT_ERRORS, vaultArtifact } from "@/lib/artifact-vault-api";
+import { describeVaultFailure, vaultArtifact } from "@/lib/artifact-vault-api";
 
 /**
  * iframe 에 주는 권한이다. 스크립트 실행 권한은 주지 않는다(ADR-027).
@@ -71,7 +70,7 @@ export function ArtifactPanel({
           ? { state: "done" }
           : {
               state: "error",
-              message: await describeFailure(response, VAULT_ERRORS),
+              message: await describeVaultFailure(response),
             },
       );
     } catch {
@@ -96,7 +95,10 @@ export function ArtifactPanel({
         {vault.state === "done" ? "보관함에 둠" : "보관"}
       </Button>
       {vault.state === "error" ? (
-        <span role="alert" className="max-w-48 text-xs text-destructive">
+        <span
+          role="alert"
+          className="max-w-48 min-w-0 wrap-anywhere text-xs text-destructive"
+        >
           {vault.message}
         </span>
       ) : null}

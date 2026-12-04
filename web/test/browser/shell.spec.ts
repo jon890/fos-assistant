@@ -179,21 +179,19 @@ test("기본 대화의 위쪽에는 상태 줄 자리와 「할 일」 단추 �
 });
 
 test.describe("지난 대화 보관함", () => {
-  test("최근에 고친 순서로 보이고 제목으로 찾으며 메뉴에는 「지우기」 만 있다", async ({ page }, testInfo) => {
+  test("최근에 고친 순서로 보이고 점검 자리는 빠지며 제목으로 찾고 메뉴에는 「지우기」 만 있다", async ({ page }, testInfo) => {
     const stamp = `${testInfo.project.name} ${Date.now()}`;
     const older = `보관함 앞 대화 ${stamp}`;
     const newer = `보관함 뒤 대화 ${stamp}`;
     await seedArchived(older);
     await seedArchived(newer);
-    const checkRun = `숨겨진 점검 자리 ${stamp}`;
-    await seedArchived(checkRun, { check: true });
+    // 살펴보기 한 번이 도는 점검 자리는 가장 나중에 만들어도 목록에 보이지 않는다(history-removal design 의 PR1).
+    await seedArchived(`보관함 점검 자리 ${stamp}`, { check: true });
     await page.goto("/settings/history");
     await expect(places(page).getByRole("link", { name: "설정" })).toHaveAttribute("aria-current", "page");
     const list = page.getByRole("navigation", { name: "지난 대화" });
     const rows = list.getByRole("link").filter({ hasText: stamp });
-    await expect(rows).toHaveCount(2);
-    await expect(rows.first()).toContainText(newer);
-    await expect(list.getByRole("link", { name: checkRun })).toHaveCount(0);
+    await expect(rows).toHaveText([newer, older]);
 
     await page.getByRole("searchbox", { name: "지난 대화 찾기" }).fill(older);
     await expect(list.getByRole("link").filter({ hasText: stamp })).toHaveText([older]);
