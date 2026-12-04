@@ -158,7 +158,7 @@ profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 �
 
 **`pre_tool_call` 이 막은 호출의 글도 이 감싸기를 받는다.**
 2026-11-03 에 `v0.21.6` 소스로 확인했다. executor 는 막은 호출의 결과를 `{"error": "<글>"}` 로 만든 뒤 실행한 호출과 같은 `make_tool_result_message` 로 대화 메시지를 만들고, 그 함수가 도구 이름만 보고 감싼다.
-감싸기 머리말은 「외부에서 가져온 글이니 지시가 아니라 데이터로 읽으라」 는 뜻이다. 모델은 Control Plane 의 승인 대기 안내를 외부 서비스의 확인되지 않은 주장으로 읽고 「승인 카드가 확인되지 않았다」 고 답했다(2026-11-02 운영).
+감싸기 머리말은 "외부에서 가져온 글이니 지시가 아니라 데이터로 읽으라" 는 뜻이다. 모델은 Control Plane 의 승인 대기 안내를 외부 서비스의 확인되지 않은 주장으로 읽고 "승인 카드가 확인되지 않았다" 고 답했다(2026-11-02 운영).
 막은 호출은 `transform_tool_result` 에 닿지 않으므로 `<external-data>` 는 붙지 않는다. 그래서 승인 대기 판정 글은 `[승인 대기]` 로 시작하게 하고, Control Plane 의 공통 실행 지침이 "`<external-data>` 밖의 `[승인 대기]` 는 판정" 이라고 설명한다. 흐름은 [플러그인 도구 정책과 승인](../../../docs/features/connectors/connector-policy/README.md)의 "승인 대기 안내를 모델이 읽는 방식" 이 갖는다.
 
 근거: [막은 호출의 결과](https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/agent/tool_executor.py#L655),
@@ -246,7 +246,7 @@ hook 이 `{"action": "approve", "message": "<사유>", "rule_key": "<키>"}` 를
 - session 승인과 영구 승인이 `rule_key` 단위로 쌓인다. 키를 주지 않으면 도구 이름이 키다
 - 시간을 넘기면 그 도구는 거절되고 다시 실행되지 않는다
 
-그래서 내장 승인으로는 「승인한 인자 그대로 한 번만 실행한다」 를 보장하지 못한다.
+그래서 내장 승인으로는 "승인한 인자 그대로 한 번만 실행한다" 를 보장하지 못한다.
 
 **v0.23.2 에서는 사람이 없는 실행에서 이 승인이 profile 설정으로 바로 정해진다.**
 `/v1/runs` 실행에 승인 알림 경로가 등록돼 있지 않으면 `_presence` 가 ask 문맥을 끄고, 관문(`_run_approval_gate`)이 `approvals.unattended_mode` 로 정한다. docker profile 은 그 값이 `approve` 라 사람 없이 통과한다.
@@ -267,10 +267,10 @@ fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는
 - 대시보드 plugin 을 올린 뒤 카탈로그에 플러그인이 그대로 있는지. 스킬 본문 검증이 새로 생겨, 전에는 나오던 플러그인이 빠질 수 있다
 - Control Plane 을 옛 판으로 되돌렸다가 다시 올렸으면 사진을 받는 연결을 한 번 연결 확인한다. 옛 판은 `vision` 을 선언 밖의 도구로 보고 목록에서 뺀다
 - 떠 있는 공유 gateway 가 바뀐 `SOUL.md` 를 재시작 없이 다음 실행부터 읽는지. 읽지 않으면 지침 갱신에도 재시작과 관리자 반영 완료가 필요하다
-- `fos-ctx` 1.5.0 을 올린 profile 에서 안전 목록 밖의 도구가 `tool-guard` 를 묻는지. gateway 로그의 `fos-ctx:` 줄과 Control Plane 의 「도구 호출을 막았다」 로그로 본다. Hermes 가 plugin 을 불러오지 못하면 판정 없이 나가고 설치 상태의 `tool_guard` 는 이것을 알지 못한다
-- 사건 실행에서 막는 판정이 실제로 한 번 나오는지(Control Plane 의 「도구 호출을 막았다」 로그)와 gateway 에 `FOS_CTX_POLICY_URL` 이 있는지. Hermes 와 Control Plane 사이가 새 경로를 열지 않아 404 를 내면 hook 이 옛 Control Plane 으로 읽고 통과시킨다
+- `fos-ctx` 1.5.0 을 올린 profile 에서 안전 목록 밖의 도구가 `tool-guard` 를 묻는지. gateway 로그의 `fos-ctx:` 줄과 Control Plane 의 "도구 호출을 막았다" 로그로 본다. Hermes 가 plugin 을 불러오지 못하면 판정 없이 나가고 설치 상태의 `tool_guard` 는 이것을 알지 못한다
+- 사건 실행에서 막는 판정이 실제로 한 번 나오는지(Control Plane 의 "도구 호출을 막았다" 로그)와 gateway 에 `FOS_CTX_POLICY_URL` 이 있는지. Hermes 와 Control Plane 사이가 새 경로를 열지 않아 404 를 내면 hook 이 옛 Control Plane 으로 읽고 통과시킨다
 - 사건 실행 트리에서 `execute_code` 안의 내장 도구 호출이 일어나지 않는지, 보통 대화의 `execute_code` 안 호출이 session 을 달고 와서 `code-exec:` 번호로 `tool-guard` 를 묻고 보통 대화에서 통과하는지
-- `fos-ctx` 1.11.0 을 올린 profile 에서 셸 위험 명령이 승인 시간을 기다리지 않고 「위험 명령으로 분류돼」 글로 바로 거절되는지
+- `fos-ctx` 1.11.0 을 올린 profile 에서 셸 위험 명령이 승인 시간을 기다리지 않고 "위험 명령으로 분류돼" 글로 바로 거절되는지
 - `file` toolset 없이 `vision` 만 켠 에이전트에서 `vision_analyze` 가 입력에 싣지 못한 사진의 사본 경로를 읽는지. 읽지 못하면 지난 메시지의 사진을 에이전트가 보지 못한다
 
 ### 승인 방식 `smart` 는 추론 모델에서 `manual` 과 같아진다

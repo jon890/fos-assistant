@@ -3,7 +3,7 @@
  *
  * <p>시나리오가 profile 플러그인 역할을 한다. 붙잡아 둔 turn 의 run 이 받은 session 을 루트로 `_fos_ctx` 를 계약대로
  * 서명해 `/mcp` 를 직접 부른다. 맡긴 실행은 루트 turn 의 자식으로 실행 트리에 남고, 사용자가 turn 을 멈추면 그 turn 이
- * 도는 동안 맡긴 실행도 함께 멈춘다(ADR-017).
+ * 도는 동안 맡긴 실행도 함께 멈춘다(ADR-20261204 / agent-delegate-tools).
  */
 import { randomUUID } from "node:crypto";
 import { call, expect, expectStatus, fail, step, type Context, type Scenario } from "../harness.ts";
