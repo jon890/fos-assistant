@@ -20,7 +20,8 @@
 //   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
 //   origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 추적하지 않은 파일도 포함한다.
 //   비교 기준이 없으면 분류 검사를 돌린다. 바뀐 것이 없으면 건너뛴다.
-//   나머지 backend 테스트, MySQL, 웹 빌드, 브라우저, e2e, 커넥터, Hermes 는 PR CI 가 확인한다.
+//   나머지 backend 테스트, MySQL, 웹 빌드, 커넥터, Hermes 는 PR CI 가 확인한다.
+//   브라우저 shard 와 e2e 는 PR CI 도 「검사:전체」 라벨이 있을 때만 돌고, 6시간마다 도는 main 정기 실행이 확인한다.
 //   금융 대역을 실행하지 않는 --fast 에서는 tossinvest 의존성을 설치하지 않는다.
 // 전체 검사는 tossinvest 의존성을 설치하기 전에 로컬 bun 버전을 .tool-versions 의 bun(CI 의 `bun-version-file` 이 읽는 값)과 비교해 다르면 알린다(멈추지 않는다).
 // 인자는 브라우저 검사에만 넘긴다. 인자가 없으면 브라우저 검사 전체를 돌린다.
@@ -29,6 +30,7 @@
 //
 // 종료 코드: 0 모두 통과, 1 어느 단계가 실패, 2 사용법이나 Node 버전 오류.
 // 단계의 명령은 PATH 에서 찾는다(node, pnpm, bun, git, python3). 저장소의 TypeScript 검사 스크립트만 이 프로세스의 Node 로 부른다.
+// pnpm 이 없으면 web-install 전에 멈춘다. Homebrew mise 2026.12.2 미만은 Sigstore 신뢰 루트 서버의 TLS 1.3 에 접속하지 못해 서명 확인이 실패하고, pnpm 버전을 낮춰도 깨끗한 설치는 같이 실패한다.
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, rmdirSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -261,6 +263,16 @@ function checks(logDir: string, fast: boolean, skipBrowser: boolean, specs: stri
 
   const fileLength = cmd("node", [join(ROOT, "scripts/checks/check-file-length.mjs")]);
   const webInstall = cmd("pnpm", ["--dir", web, "install", "--frozen-lockfile"]);
+  // 없는 pnpm 은 mise 가 받다가 서명 확인에서 실패한다. 그 오류만 보면 버전을 내리게 되므로, web-install 전에 까닭을 적는다.
+  const ensurePnpm = (): number => {
+    const version = spawnSync("pnpm", ["--version"], { encoding: "utf8" });
+    if (!version.error && version.status === 0) return 0;
+    console.error("pnpm 을 실행하지 못했다. Homebrew mise 2026.12.2 미만은 Sigstore 신뢰 루트 서버(TLS 1.3)에 접속하지 못해 pnpm 서명 확인이 실패한다. " +
+      "pnpm 버전을 낮춰도 깨끗한 설치는 같이 실패한다. mise 2026.12.2 이상으로 맞춘 뒤 저장소 root 에서 `mise install` 을 다시 돌린다.");
+    const detail = `${version.stderr ?? ""}${version.error?.message ?? ""}`.trim();
+    if (detail) console.error(detail);
+    return 1;
+  };
   const webTest = cmd("pnpm", ["--dir", web, "test:node"]);
   const unit = cmd("node", ["--test", "test/**/*.test.ts", "scripts/**/*.test.ts"], ROOT);
   // 저장소의 TypeScript 검사 스크립트는 이 프로세스의 Node 로 부른다.
@@ -274,6 +286,7 @@ function checks(logDir: string, fast: boolean, skipBrowser: boolean, specs: stri
     step("public-safe", publicSafe);
     const prSizePassed = step("pr-size", checkPrSize, true);
     step("file-length", fileLength);
+    if (ensurePnpm() !== 0) return 1;
     step("web-install", webInstall);
     step("migration-versions", cmd("node", ["scripts/checks/check-migration-versions.mjs", "--check-comments"], ROOT));
     step("plugin-versions", script("scripts/checks/check-plugin-versions.ts", "origin/main"));
@@ -292,6 +305,7 @@ function checks(logDir: string, fast: boolean, skipBrowser: boolean, specs: stri
   if (specs.length > 0) console.log(`브라우저 검사는 인자로 준 spec 만 돌린다: ${specs.join(" ")}`);
   // 파일 길이는 무거운 검사 전에 먼저 실패시킨다. 마지막 quality 단계에서도 독립 실행을 위해 다시 확인한다.
   step("file-length", fileLength);
+  if (ensurePnpm() !== 0) return 1;
   step("web-install", webInstall);
   if (!skipBrowser) step("playwright", cmd("pnpm", ["--dir", web, "exec", "playwright", "install", "chromium"]));
   step("bun-version", cmd("node", [join(ROOT, "scripts/dev/check-bun-version.ts")]));

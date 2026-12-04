@@ -1,10 +1,11 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.connector.action.application.BrowserApprovalWake;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
@@ -66,7 +67,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class ConnectorActionService {
     /** 맡긴 일을 그만둬 시스템이 거절한 승인 줄의 까닭이다. 다른 까닭 값은 {@code ConnectorAction} 의 상수가 갖는다. */
-    public static final String TASK_STOPPED = "task_stopped";
+    public static final String TASK_STOPPED = ConnectorAction.TASK_STOPPED;
 
     /** 만료한 승인 줄을 알리는 알림의 제목이다. 본문은 도구 제목이다. */
     static final String APPROVAL_EXPIRED_TITLE = ConnectorActionSignals.APPROVAL_EXPIRED_TITLE;
@@ -109,8 +110,8 @@ public class ConnectorActionService {
         BrowserApprovalWake browserWake,
         PlatformTransactionManager transactionManager,
         Clock clock,
-        ServiceTimeProperties serviceTime,
         ConnectorWorkLogs workLogs,
+        StoppedSubtaskActions stoppedSubtasks,
         OfferApprovals offerApprovals) {
         this.actions = actions;
         this.offerApprovals = offerApprovals;
@@ -123,7 +124,6 @@ public class ConnectorActionService {
         this.approval = new ConnectorActionApproval(
             actions,
             grants,
-            conversationGrants,
             connections,
             bindings,
             users,
@@ -135,8 +135,8 @@ public class ConnectorActionService {
             transactions,
             bodies,
             clock,
-            serviceTime,
-            workLogs);
+            workLogs,
+            stoppedSubtasks);
         this.lifecycle = new ConnectorActionLifecycle(
             actions, contents, users, grants, conversationGrants, conversationRows, agents, details, signals, transactions, bodies, clock, workLogs);
     }
@@ -261,7 +261,7 @@ public class ConnectorActionService {
      * 받았으나 실행할 수 없어 여기서 끝낸 줄(기다리는 시간이 지남, 연결이 준비되지 않음, 정책이 바뀜)은 오류가 아니라
      * 끝난 줄을 그대로 돌려준다. 부른 쪽이 「이미 처리됐다」 와 「승인했지만 실행하지 않았다」 를 구분한다.
      *
-     * @param grant 승인하면서 그 도구에 줄 상시 허락의 기간. 주지 않으면 null
+     * @param grant 옛 클라이언트에서 보낼 수 있는 허락 기간이다. 값이 있으면 거절한다
      */
     public ConnectorActionView approve(CurrentUser user, UUID actionId, GrantPeriod grant) {
         return approve(user, actionId, grant, false);
@@ -269,13 +269,13 @@ public class ConnectorActionService {
 
 
     /**
-     * 승인하고, 고르면 그 도구를 그 대화에서 계속 허용한다(ADR-20261012 / conversation-grant). 나머지는
+     * 승인 요청을 받아 기존 카드를 실행한다. 실행 규칙은
      * {@link #approve(CurrentUser, UUID, GrantPeriod)} 와 같다.
      *
      * <p>저장 위험도가 {@code FINANCIAL} 이나 {@code PURCHASE} 인 줄은 금융 승인으로 보낸다(ADR-20261013 / financial-order-opening). 남의 줄은 입력을 보기 전에
      * 없는 줄과 같은 응답이다. 입력 오류를 먼저 내면 그 줄이 있다는 단서가 된다. 금융 줄은 상시 허락도 대화 허락도 받지 않는다.
      *
-     * @param conversationGrant 그 대화에서 계속 허용하는가. {@code grant} 와 함께 줄 수 없다
+     * @param conversationGrant 옛 클라이언트의 대화 허락 요청이다. 참이면 거절한다
      */
     public ConnectorActionView approve(CurrentUser user, UUID actionId, GrantPeriod grant, boolean conversationGrant) {
         var stored = actions.findByPublicId(actionId);

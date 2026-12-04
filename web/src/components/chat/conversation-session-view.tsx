@@ -6,7 +6,6 @@ import { ConversationHeader } from "./conversation-header";
 import { StartScreenHeader, StarterPrompts } from "./start-screen";
 import { PendingQueueView } from "./pending-queue";
 import { queuedListProps } from "./queued-list-props";
-import { ConversationGrantList } from "./conversation-grant-list";
 import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
 import { ArtifactPanel } from "./artifact/artifact-panel";
@@ -16,6 +15,7 @@ import { ConversationNotFound } from "./conversation-not-found";
 import { TopBarSlot } from "@/components/shell/chat-chrome";
 import { cn } from "cn";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
+import { useJellyFace } from "./use-jelly-face";
 import { useConversationTodo } from "./use-conversation-todo";
 import type { Props } from "./conversation-session-view-types";
 
@@ -76,7 +76,8 @@ export function ConversationSessionView({
   agentLocked,
   agentMissing,
   currentAgent,
-  startScreen,
+  agentPending,
+  startScreen: emptyStart,
   skillCommandsEnabled,
   skillNames,
   skillDescriptions,
@@ -115,14 +116,15 @@ export function ConversationSessionView({
     setDraft,
     liveExecutionId: executionId,
     paging,
+    messagesLoading,
   });
-
+  const face = useJellyFace({ currentAgent, room, sending, activity, todo });
+  // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
+  const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
   if (notFound) {
     return <ConversationNotFound />;
   }
-
-  // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 앞뒤 형제만 조건부로 그리고, 가운데에서 아래로
-  // 옮기는 것은 감싸는 요소의 클래스로만 한다. 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워진다.
+  // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워지므로, 앞뒤 형제만 조건부로 그리고 가운데에서 아래로 옮기는 것은 감싸는 요소의 클래스로만 한다.
   return (
     <section className="relative flex h-full min-h-0 min-w-0">
       {startScreen ? null : <h1 className="sr-only">대화</h1>}
@@ -133,11 +135,13 @@ export function ConversationSessionView({
             answerAgent={answerAgent}
             agentLocked={agentLocked}
             agentMissing={agentMissing}
-            agentName={currentAgent?.name}
+            agentName={agentPending ? null : currentAgent?.name}
             progress={todo.progress}
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
-            {...(room ? { room, status: todo.status, assistantName } : {})}
+            {...(room
+              ? { room, status: todo.status, assistantName, face: face.look! }
+              : {})}
           />
         )}
         {room ? (
@@ -188,6 +192,7 @@ export function ConversationSessionView({
             // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
             skillCommandChips={skillCommandsEnabled}
             assistantName={currentAgent?.primary ? assistantName : null}
+            liveAvatar={face.liveAvatar}
             selectedVersions={selectedVersions}
             onVersionChange={changeVersion}
             onRegenerate={
@@ -232,7 +237,6 @@ export function ConversationSessionView({
             onReply={readOnly ? undefined : setReplyTo}
           />
         )}
-
         <div
           className={cn(
             startScreen
@@ -271,10 +275,7 @@ export function ConversationSessionView({
               </div>
             </div>
           ) : null}
-          <ConversationGrantList
-            conversationId={conversationId}
-            refreshKey={approvalRefresh}
-          />
+
           {/* steer 글만 그린다. 읽기 전용 대화의 대기 글은 보이고 취소할 수 있게 두고, 보내기는 서버가 거절하므로 그리지 않는다. */}
           <PendingQueueView
             queue={pending.queue}

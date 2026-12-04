@@ -101,6 +101,22 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         Long userId, Long conversationId, ActionStatus status);
 
 
+    /**
+     * 그 대화에서 그 사용자의 그 상태인 승인 줄을 늦은 것부터 준다. {@code subtaskId} 가 있으면 그 하위 작업 실행이 만든 줄만, 없으면 하위 작업 밖의 줄만
+     * 고른다. 이어 가기가 사람 기다림 줄을 고른다.
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.conversationId = :conversationId and a.status = :status
+              and ((:subtaskId is null and not exists (
+                      select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId is not null))
+                or exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId))
+            order by a.id desc
+            """)
+    List<ConnectorAction> findLatestInScope(@Param("userId") Long userId, @Param("conversationId") Long conversationId,
+        @Param("status") ActionStatus status, @Param("subtaskId") Long subtaskId);
+
+
     /** 그 상태의 승인 줄이다. 사람 기다림을 끝낼 줄을 고른다. 기다리는 줄은 사용자마다 몇 줄뿐이다. */
     List<ConnectorAction> findByStatus(ActionStatus status);
 
@@ -261,10 +277,20 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("delivered") Collection<ActionStatus> delivered);
 
 
-    /** 전하지 않은 끝난 승인 줄이 있는 대화들이다. 대화 없이 돈 실행의 줄은 뺀다. */
+    /** 그 가운데 하위 작업 실행이 만든 줄의 공개 번호다. 그 결과는 자동 turn 이 아니라 하위 작업의 다시 실행이 받는다. */
+    @Query("""
+            select a.publicId from ConnectorAction a
+            where a.publicId in :publicIds
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId is not null)
+            """)
+    List<UUID> findPublicIdsInSubtasks(@Param("publicIds") Collection<UUID> publicIds);
+
+
+    /** 전하지 않은 끝난 승인 줄이 있는 대화들이다. 대화 없이 돈 실행의 줄과 하위 작업 실행의 줄(그 하위 작업이 받는다)은 뺀다. */
     @Query("""
             select distinct a.conversationId from ConnectorAction a
             where a.status in :statuses and a.resultDeliveredAt is null and a.conversationId is not null
+              and not exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId is not null)
             """)
     List<Long> findConversationsWithUndelivered(@Param("statuses") Collection<ActionStatus> statuses);
 
@@ -412,4 +438,30 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from ConnectorAction a where a.userId = :userId")
     int deleteAllOfUser(@Param("userId") Long userId);
+
+
+    /**
+     * 그 사용자의 Control Plane 동작 가운데 그 도구의 열린 넘기기 줄이다. 대화에서 부탁한 사이트 연결이 같은 사이트의 열린 카드를 찾는다
+     * (chat-service-connection 설계 「PR2 연결 도구」 의 4). 오래된 것부터다.
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.connectorId = :connectorId and a.toolName = :toolName
+              and a.handoff.need is not null and a.handoff.closedAt is null
+            order by a.id
+            """)
+    List<ConnectorAction> findOpenHandoffsOfTool(
+        @Param("userId") Long userId, @Param("connectorId") String connectorId, @Param("toolName") String toolName);
+
+
+    /** 열린 연결 카드의 인자 해시를 새 인자의 것으로 바꾼다. 봉인한 인자를 저장한 뒤 부른다(chat-service-connection 설계 「PR2 연결 도구」 의 4). */
+    @Modifying(flushAutomatically = true)
+    @Query("update ConnectorAction a set a.argsSha256 = :argsSha256 where a.id = :id")
+    int replaceArgsHash(@Param("id") Long id, @Param("argsSha256") String argsSha256);
+
+
+    /** 열린 넘기기의 시각을 새로 적는다. 다시 부탁한 연결 카드를 웹이 새로 펼칠 카드로 알아본다. 닫힌 줄은 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update ConnectorAction a set a.handoff.at = :at where a.id = :id and a.handoff.closedAt is null")
+    int touchHandoff(@Param("id") Long id, @Param("at") Instant at);
 }

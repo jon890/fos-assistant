@@ -37,7 +37,7 @@ test("다른 사용자 요청의 선행 실패도 러너 catch와 finally에 전
       .filter((line) => line.startsWith("{"))
       .map((line) => JSON.parse(line));
     assert.deepEqual(events, [
-      { status: "FAILED", caught: true, requests: 7 },
+      { status: "FAILED", caught: true, requests: 8, otherRequestsPendingAtFailure: true },
       { cleanup: "DONE", serverClosed: true },
     ]);
     assert.deepEqual(

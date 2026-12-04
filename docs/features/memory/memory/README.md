@@ -312,7 +312,7 @@ sequenceDiagram
 에이전트는 Control Plane MCP 도구 `memory_remember` 로 사람에 관한 오래 쓰일 사실을 남긴다.
 바로 저장(`ACCEPTED`)할지 제안(`PROPOSED`)으로 둘지는 Control Plane 이 실행의 출처로 정한다.
 답변 뒤 별도 모델 호출로 사실을 추출하던 자동 제안기와 그 설정은 제거했다.
-결정과 프롬프트 주입을 막는 근거는 [ADR-20261007 / memory-remember](../../../adr/ADR-20261007-memory-remember.md) 에, `evidence` 를 판정에서 빼고 부정이 뒤집힌 글과 민감해 보이는 글과 오래된 대화를 제안으로 내리는 근거는 [ADR-20261008 / memory-remember-guard](../../../adr/ADR-20261008-memory-remember-guard.md) 에 있다.
+결정과 프롬프트 주입을 막는 근거는 [ADR-20261204 / memory-direct-save](../../../adr/ADR-20261204-memory-direct-save.md) 에 있다.
 
 #### 도구 계약(Memory)
 
@@ -343,7 +343,7 @@ sequenceDiagram
 에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다.
 
 - 주인은 origin 실행의 사용자, 범위는 `USER`, collection 은 `knowledge` 다. 인자로 받지 않고 모르는 칸은 `-32602` 라 지식 밖 문서와 그룹 지식을 쓰는 길이 없다
-- 바로 저장 판정은 아래 "바로 저장 판정" 의 조건 1~5(`McpCaptureJudge`)와 제목, 본문의 민감 글 판정(조건 7)이다. `propose_only` 는 제안으로 낮추기만 한다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다
+- 바로 저장 판정은 아래 "바로 저장 판정" 의 조건 1~5(`McpCaptureJudge`)와 제목, 본문의 민감 글 판정(조건 7)이다. `propose_only` 는 제안으로 낮추기만 한다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다. 처음 채우기(`KNOWLEDGE_SEED`) 트리의 `knowledge_write` 만 상한이 5(`McpKnowledgeTools.SEED_CAPTURE_MAX`)다
 - `knowledge_write` 는 새 문서면 `document_key`, 고치기면 `memory_id` 를 받는다. 같은 key 의 받아들인 문서가 있으면 쓰지 않고 그 번호를 `memory_id` 로 고치라고 알린다. 같은 key 의 제안이 있으면 "같은 제안이 이미 있다" 이고, 두 호출이 같은 key 를 함께 넣어 유일 색인에 걸리면 같은 key 의 문서가 있다고 답한다. 바로 고치기는 본문만 바꾸고 제목은 그대로다
 - `knowledge_archive` 는 바로 저장이면 `retrieval` 을 `ARCHIVE` 로 바꾸는 판 하나를 남기고(`ARCHIVED` 기록), 아니면 보관 제안을 남긴다
 - 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새 문서다. 기록에 대상 번호와 버전을 남기고, 받아들일 때 대상이 그 사이 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 받아들이면 옛 문서의 key 를 비우고 대체를 채운 뒤 새 문서가 그 key 를 넘겨받는다(`MemoryReplacements`). 대상이 지워졌거나 이미 대체됐으면 새 문서는 key 없이 받아들여진다

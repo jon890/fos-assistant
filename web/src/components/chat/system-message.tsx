@@ -8,6 +8,7 @@ import { AnswerBody } from "./answer-body";
 import type { Turn } from "./message-types";
 import { notificationHref } from "@/lib/notification";
 import { ROOM_SUMMARY_TITLE, roomSummaryOf, roomTransferOf } from "@/lib/room";
+import { systemLineLink } from "@/lib/system-line-link";
 
 /**
  * 대화에 남는 알림 줄이다. 사람이 쓴 말도 에이전트의 답도 아니라 복사, 다시 생성, 판 넘기기를 두지 않는다.
@@ -33,10 +34,9 @@ export function SystemMessage({
   const agent = useAnswerAgent();
   const summary = roomSummaryOf(turn.content);
   const transfer = roomTransferOf(turn.content);
-  const browserSettingsLink = " [내 브라우저 설정](/browser)";
-  const hasBrowserSettingsLink = turn.content.endsWith(browserSettingsLink);
-  const noticeHref = hasBrowserSettingsLink
-    ? "/browser"
+  const lineLink = systemLineLink(turn.content);
+  const noticeHref = lineLink
+    ? lineLink.href
     : turn.notice
       ? notificationHref(turn.notice)
       : null;
@@ -104,9 +104,7 @@ export function SystemMessage({
         </details>
       ) : (
         <p className="min-w-0 max-w-full whitespace-pre-wrap break-words text-center text-xs text-muted-foreground">
-          {hasBrowserSettingsLink
-            ? turn.content.slice(0, -browserSettingsLink.length)
-            : turn.content}
+          {lineLink ? lineLink.text : turn.content}
           {noticeHref ? (
             <>
               {" "}
@@ -116,7 +114,7 @@ export function SystemMessage({
                 data-testid="room-notice-link"
                 className="underline underline-offset-2"
               >
-                {hasBrowserSettingsLink ? "내 브라우저 설정" : "열기"}
+                {lineLink ? lineLink.label : "열기"}
               </Link>
             </>
           ) : null}

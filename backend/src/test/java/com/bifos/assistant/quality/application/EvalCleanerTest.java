@@ -24,6 +24,10 @@ import com.bifos.assistant.quality.application.dto.OpenedEval;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.ScenarioDefinition;
+import com.bifos.assistant.quality.domain.ScenarioResult;
+import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
+import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
@@ -202,13 +206,13 @@ class EvalCleanerTest {
     @Test
     @DisplayName("재기동 처리는 도는 평가를 끊김으로 끝내고, 다시 비우기가 그 문항이 만든 것을 지운 뒤 비우기 끝남을 적으며 실행 슬롯을 놓는다")
     void interruptedEvalIsRecleaned() {
-        AppUser saved = users.save(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER));
-        transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), NOW));
+        // 다시 비우기는 그룹의 첫 평가 사용자를 고르므로 다른 테스트 클래스가 남긴 평가 사용자와 겹치지 않는 그룹을 쓴다
+        AppUser saved = evaluationUserIn(freshGroup());
         CurrentUser evaluation = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         Agent agent = agentOf(evaluation);
         Long question = conversationOf(evaluation, agent);
         Task own = taskService.create(evaluation, input("문항 작업", agent, "매일 알려 줘", ConversationMode.SINGLE), question).task();
-        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
         run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
             question, null, List.of(), false)), 0);
         run.occupySlot();
@@ -443,6 +447,66 @@ class EvalCleanerTest {
     private static TaskInput input(String title, Agent agent, String instruction, ConversationMode mode) {
         return new TaskInput(title, instruction, new ScheduleInput(TriggerType.CRON, "0 9 * * *", null, "Asia/Seoul"),
             mode, MissedPolicy.SKIP, NotifyPolicy.NEVER, null);
+    }
+
+
+    @Test
+    @DisplayName("재기동으로 끊긴 시나리오는 시작한 단계를 끊김, 안 한 단계를 미실행으로 두고 실패로 끝나며, 다시 비우기가 대화의 할 일을 지운 뒤 슬롯을 놓는다")
+    void interruptedScenarioIsClosedThenRecleaned() {
+        AppUser saved = evaluationUserIn(freshGroup());
+        CurrentUser evaluation = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
+        Long conversation = conversationOf(evaluation, agentOf(evaluation));
+        followUps.save(FollowUp.opened(evaluation.id(), conversation, "보험 서류", "insurance", null, false, NOW));
+        Long runId = runs.save(runningScenario(saved.groupId(), conversation, NOW.plus(Duration.ofHours(1)))).id();
+
+        evalRuns.interruptRunningScenarios();
+
+        QualityRun interrupted = runs.findById(runId).orElseThrow();
+        assertThat(interrupted.status()).isEqualTo(QualityRunStatus.FAILED);
+        assertThat(interrupted.scenarioResult().steps()).extracting(StepResult::status)
+            .containsExactly(ScenarioStepStatus.INTERRUPTED, ScenarioStepStatus.NOT_RUN);
+        assertThat(interrupted.holdsSlot()).as("비우기를 마칠 때까지 쥔다").isTrue();
+
+        cleaner.recleanFinished();
+
+        assertThat(followUps.findAll()).isEmpty();
+        QualityRun recleaned = runs.findById(runId).orElseThrow();
+        assertThat(recleaned.scenarioResult().cleaned()).isTrue();
+        assertThat(recleaned.holdsSlot()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("마감으로 끝낸 시나리오에 실행기가 늦게 단계와 끝을 적어도 끊김과 실패가 그대로이고 기록은 거절된다")
+    void lateRunnerCannotOverwriteExpiredScenario() {
+        AppUser saved = evaluationUserIn(freshGroup());
+        Long runId = runs.save(runningScenario(saved.groupId(), 31L, NOW.minusSeconds(1))).id();
+
+        boolean released = slot.underLock(() -> slot.isolateIfExpired(runs.findById(runId).orElseThrow()));
+        boolean recorded = evalRuns.recordStep(runId, new StepResult("ask", "send", ScenarioStepStatus.PASSED, null, List.of(), List.of(), NOW, NOW, 31L,
+            null), 0);
+        evalRuns.finishScenario(runId, false);
+
+        assertThat(released).isTrue();
+        assertThat(recorded).isFalse();
+        QualityRun expired = runs.findById(runId).orElseThrow();
+        assertThat(expired.status()).isEqualTo(QualityRunStatus.FAILED);
+        assertThat(expired.scenarioResult().steps()).extracting(StepResult::status)
+            .containsExactly(ScenarioStepStatus.INTERRUPTED, ScenarioStepStatus.NOT_RUN);
+        assertThat(expired.holdsSlot()).isFalse();
+    }
+
+
+    /** 첫 단계를 그 대화에서 시작한 채 슬롯을 쥔 시나리오 줄이다. */
+    private QualityRun runningScenario(Long groupId, Long conversationId, Instant deadline) {
+        ScenarioDefinition definition = new ScenarioDefinition("card", "카드", 1, false, "chat", null, List.of(
+            new ScenarioDefinition.Step("ask", "물어", null, null),
+            new ScenarioDefinition.Step("accept", null, new ScenarioDefinition.Press("follow-up", "accept"), null)));
+        QualityRun run = QualityRun.startScenario(groupId, QualityRunTrigger.ADMIN, null, ScenarioResult.started(definition), deadline, NOW.minusSeconds(60));
+        run.recordScenario(run.scenarioResult().withStep(new StepResult("ask", "send", ScenarioStepStatus.RUNNING, null, List.of(), List.of(), NOW.minusSeconds(30),
+            null, conversationId, null)), 0);
+        run.occupySlot();
+        return run;
     }
 
 

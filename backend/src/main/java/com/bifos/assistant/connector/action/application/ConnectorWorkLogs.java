@@ -7,7 +7,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.orchestration.application.WorkLogContexts;
+import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -47,7 +47,7 @@ public class ConnectorWorkLogs {
 
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
-    private final WorkLogContexts contexts;
+    private final RunWorkLogs contexts;
     private final WorkLogWriter writer;
     private final WorkLogResults results;
     private final ConnectorCatalogCache catalog;

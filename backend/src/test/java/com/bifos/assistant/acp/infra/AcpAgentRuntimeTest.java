@@ -27,6 +27,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -264,9 +266,16 @@ class AcpAgentRuntimeTest {
     @Test
     @DisplayName("도는 중에 프로세스가 죽으면 실패로 끝나고 다음 제출이 프로세스를 다시 띄운다")
     void failsWhenProcessDiesAndRelaunchesOnNextSubmit() {
-        agent.scenario(turn -> turn.chunk("쓰다가").die());
+        CountDownLatch submitted = new CountDownLatch(1);
+        agent.scenario(turn -> {
+            assertThat(submitted.await(5, TimeUnit.SECONDS)).as("첫 실행 제출 완료").isTrue();
+            return turn.chunk("쓰다가").die();
+        });
 
-        RunResult died = run(command(DAD, "질문", null, null));
+        RunCommand command = command(DAD, "질문", null, null);
+        String runId = runtime.submit(command);
+        submitted.countDown();
+        RunResult died = runtime.awaitCompletion(command, runId);
 
         assertThat(died.outcome()).isEqualTo(RunOutcome.FAILED);
         assertThat(died.statusLabel()).isEqualTo("interrupted");

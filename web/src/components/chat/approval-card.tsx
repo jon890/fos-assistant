@@ -26,7 +26,6 @@ import {
   hiddenArgKeys,
   rejectConnectorAction,
   type ConnectorAction,
-  type GrantPeriod,
 } from "@/lib/connector-action";
 import { ApprovalRejected } from "./approval-rejected";
 import { ApprovalButtons, type Sending } from "./approval-buttons";
@@ -211,7 +210,7 @@ export function ApprovalCard({
       />
     );
 
-  async function send(kind: Exclude<Sending, null>, grant: GrantPeriod | null) {
+  async function send(kind: Exclude<Sending, null>) {
     if (busy) return;
     setSending(kind);
     onSendingChange?.(true);
@@ -219,11 +218,7 @@ export function ApprovalCard({
     const result =
       kind === "reject"
         ? await rejectConnectorAction(action.actionId)
-        : await approveConnectorAction(
-            action.actionId,
-            grant,
-            kind === "conversation",
-          );
+        : await approveConnectorAction(action.actionId);
     setSending(null);
     onSendingChange?.(false);
     if (result.ok) return onChanged(result.data);
@@ -270,7 +265,7 @@ export function ApprovalCard({
           blocked={blocked}
           busy={busy}
           sending={sending}
-          onSend={(kind, grant) => void send(kind, grant)}
+          onSend={(kind) => void send(kind)}
         />
       ) : null}
       {action.status === "EXECUTING" ? (

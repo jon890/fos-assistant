@@ -1,5 +1,7 @@
 package com.bifos.assistant.admin.instruction;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,6 +15,8 @@ import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
@@ -101,12 +105,33 @@ class SharedInstructionAdminControllerTest {
             .andExpect(jsonPath("$[7].body").value("고친 글"))
             .andExpect(jsonPath("$[7].lastSavedByName").value("관리자"))
             .andExpect(jsonPath("$[7].scopes.length()").value(3))
+            .andExpect(jsonPath("$[7].qualityBundles[0]").value("service-concepts"))
             .andExpect(jsonPath("$[7].versions").doesNotExist())
             .andExpect(jsonPath("$[7].baseDefault").doesNotExist());
         mvc.perform(put("/api/v1/admin/shared-instructions/SERVICE_CONCEPTS")
             .contentType("application/json").content("{\"body\":\"늦은 글\",\"revision\":0}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("SHARED_INSTRUCTION_CONFLICT"));
+    }
+
+
+    @Test
+    @DisplayName("미리보기는 preview 를 열쇠로 읽지 않고 글과 글자 수를 주며 모르는 범위는 400, MEMBER 는 403 이다")
+    void previewShape() throws Exception {
+        signIn(admin);
+        String text = mvc.perform(get("/api/v1/admin/shared-instructions/preview").param("scope", "PROACTIVE"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.text").value(startsWith("# 답변 형식")))
+            .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        int chars = JsonPath.read(text, "$.chars");
+        String body = JsonPath.read(text, "$.text");
+        assertThat(chars).isEqualTo(body.length());
+        mvc.perform(get("/api/v1/admin/shared-instructions/preview").param("scope", "NOPE"))
+            .andExpect(status().isBadRequest());
+
+        signIn(member);
+        mvc.perform(get("/api/v1/admin/shared-instructions/preview").param("scope", "CONVERSATION"))
+            .andExpect(status().isForbidden());
     }
 
 

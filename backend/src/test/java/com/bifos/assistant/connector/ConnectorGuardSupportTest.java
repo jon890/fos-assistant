@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
@@ -177,11 +178,14 @@ class ConnectorGuardSupportTest {
         }
         assertThat(catalogReads.get()).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from connector_action_execution", Long.class)).isEqualTo(executionsBefore);
-        for (ToolRisk risk : new ToolRisk[] {ToolRisk.FINANCIAL, ToolRisk.DESTRUCTIVE}) {
+        for (ToolRisk risk : new ToolRisk[] {ToolRisk.FINANCIAL, ToolRisk.PURCHASE}) {
             assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2,
                 Optional.of(new ToolPolicy(risk, ToolApproval.ALWAYS, null, false)), true, 0,
                 ToolPolicyDecision.CheckBoundary.NOT_CHECK).denyReason()).isEqualTo(ActionDenyReason.RISK_NOT_OPEN);
         }
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2,
+            Optional.of(new ToolPolicy(ToolRisk.DESTRUCTIVE, ToolApproval.ALWAYS, null, false)), false, 0,
+            ToolPolicyDecision.CheckBoundary.NOT_CHECK).decision()).isEqualTo(ActionDecision.ALLOWED);
     }
 
 

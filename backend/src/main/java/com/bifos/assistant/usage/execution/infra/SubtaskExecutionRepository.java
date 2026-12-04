@@ -1,6 +1,7 @@
 package com.bifos.assistant.usage.execution.infra;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -49,6 +50,19 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     long countRunningDelegationsOutsideSubtasks(@Param("rootId") Long rootExecutionId);
 
 
+    /**
+     * 그 하위 작업 자신의 실행(부모가 하위 작업 밖) 가운데 마지막으로 성공한 것이다. 다시 실행의 기준이다. Hermes 가 바빠 실패한 시도는 맡은 에이전트가 보지
+     * 못했으므로 기준이 아니다. 없으면 null 이다.
+     */
+    @Query(value = """
+            select e.* from agent_execution e left join agent_execution p on p.id = e.parent_execution_id
+            where e.subtask_id = :subtaskId and e.status = 'SUCCEEDED'
+              and (p.id is null or p.subtask_id is null or p.subtask_id <> :subtaskId)
+            order by e.id desc limit 1
+            """, nativeQuery = true)
+    AgentExecution findLastSucceededOwn(@Param("subtaskId") Long subtaskId);
+
+
     /** 그 하위 작업 안에서 다시 맡겨 성공한 실행이다. 앞 결과를 넘길 때 늦게 끝난 것을 고른다. */
     @Query(value = """
             select e.* from agent_execution e join agent_execution p on p.id = e.parent_execution_id
@@ -56,4 +70,19 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
             order by e.id
             """, nativeQuery = true)
     List<AgentExecution> findSucceededInside(@Param("subtaskId") Long subtaskId);
+
+
+    /**
+     * 그 일의 하위 작업 실행 줄(하위 작업 자신과 그 아래) 가운데 전했다는 표시가 빈 줄에 시각을 적는다. 일의 결과 답을 전하거나, 결과 답이 없는 일을 정리할 때
+     * 부른다. 부르는 쪽의 트랜잭션 안에서 돈다.
+     *
+     * @return 바꾼 줄 수. 0 이면 다른 쪽이 먼저 전했다
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update agent_execution set result_delivered_at = :now
+            where result_delivered_at is null
+              and subtask_id in (select x.id from delegated_subtask x where x.work_id = :workId)
+            """, nativeQuery = true)
+    int markWorkDelivered(@Param("workId") Long workId, @Param("now") Instant now);
 }

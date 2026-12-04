@@ -51,10 +51,20 @@ async function routeBrowsingAnswers(
             ? {
                 ...turn,
                 activity: {
-                  toolCount: 1,
+                  toolCount: 3,
                   subagentCount: 0,
                   durationMs: 1000,
                   uses: [
+                    {
+                      kind: "TOOL",
+                      toolName: "mcp__fos__browser_page_act",
+                      site: "saved.example.com",
+                    },
+                    {
+                      kind: "TOOL",
+                      toolName: "mcp__fos__browser_page_act",
+                      site: "saved.example.com",
+                    },
                     {
                       kind: "TOOL",
                       toolName: "mcp__fos__browser_page_read",
@@ -106,6 +116,7 @@ test("브라우저 도구를 쓴 답에만 카드가 생기고, 끝난 카드는
   const answers = page.getByTestId("assistant-message");
   await expect(answers).toHaveCount(2);
   const card = answers.first().getByTestId("browser-card");
+  await expect(card).toHaveCount(1);
   // 끝난 카드의 이름은 저장된 작업 과정의 사이트에서 읽는다.
   await expect(card).toContainText("saved.example.com");
   await expect(card.getByTestId("browser-card-state")).toHaveAttribute(
@@ -170,11 +181,15 @@ test("마지막 답의 로그인 카드가 열려 있으면 카드는 기다리�
       ? page.getByRole("banner").getByTestId("status-line")
       : page.getByTestId("conversation-status").getByTestId("status-line");
   await expect(status).toHaveText("로그인을 기다리는 중");
-  if (testInfo.project.name === "mobile")
+  if (testInfo.project.name === "mobile") {
     await expect(page.getByTestId("top-bar-title")).toBeHidden();
-  // 검사 사용자의 기본 비서는 「브라우저 비서」 로 지은 이름이다. 상태 줄이 보이는 동안은 그 줄이 이름 자리를 쓴다(agent-avatar spec REQ2).
-  else
+    // 상태 줄이 보이는 동안 이름만 숨고 얼굴은 남는다(agent-avatar spec DECISION20).
+    await expect(page.getByRole("banner").getByTestId("assistant-face")).toBeVisible();
+  } else {
+    // 검사 사용자의 기본 비서는 「브라우저 비서」 로 지은 이름이다. 상태 줄이 보이는 동안은 그 줄이 이름 자리를 쓰고 얼굴은 남는다(agent-avatar spec REQ2, DECISION20).
     await expect(page.getByTestId("header-assistant-name")).toBeHidden();
+    await expect(page.getByTestId("header-assistant-face")).toBeVisible();
+  }
   await status.click();
   await expect(card).toBeInViewport();
 });

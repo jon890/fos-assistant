@@ -1,5 +1,10 @@
 package com.bifos.assistant.orchestration;
 
+import org.springframework.jdbc.core.JdbcTemplate;
+import java.time.Instant;
+import java.sql.Timestamp;
+import java.nio.ByteBuffer;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -45,12 +50,18 @@ import org.springframework.beans.factory.annotation.Autowired;
  * 하위 작업 통합 검사의 공통 준비다. 대역 Hermes 는 지시에 든 표지마다 문을 두어 그 실행을 붙잡고, 문을 열면 {@code <표지> 결과} 로 끝난다.
  *
  * <p>일을 만드는 MCP 도구는 아직 없어 {@link SubtaskScheduler#create} 로 바로 저장한다. 맡긴 답의 실행은 사람 turn 하나로 만든다.
+ *
+ * <p>마무리한 일은 결과 답을 연다. 깨우기가 꺼진 검사에서는 그 일이 실행 없는 실패 묶음으로 남는다.
  */
 abstract class SubtaskTestSupport {
 
     static final Duration WAIT_LIMIT = Duration.ofSeconds(15);
     static final String WORKER = "subtask-worker";
     private static final String CHIEF = "subtask-chief";
+    /** 일의 결과 답 입력의 머리다({@code WorkResultSource}). */
+    static final String RESULT_ANSWER = "맡긴 일이 모두 끝났다";
+    /** 앞 결과 단락의 머리다({@code Subtasks.RESULTS_HEADER}). */
+    private static final String PREVIOUS_RESULTS = "앞 작업이 끝났다. 아래 결과를 받아 위 일을 한다.";
 
     @Autowired
     TestPrimaryAgents primaries;
@@ -91,6 +102,9 @@ abstract class SubtaskTestSupport {
     @Autowired
     HermesRunsClient hermes;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
     /** 표지마다 실행을 붙잡는 문이다. */
     final Map<String, CountDownLatch> gates = new ConcurrentHashMap<>();
 
@@ -109,6 +123,8 @@ abstract class SubtaskTestSupport {
     @BeforeEach
     void setUpSubtasks() {
         stub().reset();
+        jdbc.update("DELETE FROM connector_action");
+        jdbc.update("DELETE FROM result_delivery");
         subtasks.deleteAll();
         executionEvents.deleteAll();
         executions.deleteAll();
@@ -133,14 +149,29 @@ abstract class SubtaskTestSupport {
             () -> subtasks.findAll().stream().allMatch(row -> row.status().terminal())
                 && executions.findAll().stream().noneMatch(e -> e.status().name().equals("RUNNING")),
             "남은 하위 작업과 실행이 끝난다");
+        // 마무리한 일은 커밋 뒤 스레드가 결과 답을 열거나 실패 묶음을 남긴다. 그 쓰기가 다음 검사로 새지 않게 끝나기를 기다린다.
+        eventually(
+            () -> subtasks.findFinishedWithUndeliveredRuns(Instant.EPOCH).isEmpty()
+                && jdbc.queryForObject("SELECT COUNT(*) FROM result_delivery WHERE status = 'DELIVERING'", Long.class) == 0
+                && executions.findAll().stream().noneMatch(e -> e.status().name().equals("RUNNING")),
+            "마무리한 일의 결과 전달이 끝난다");
+        jdbc.update("DELETE FROM connector_action");
     }
 
 
-    /** 대역 Hermes 가 지시에 든 표지의 문이 열릴 때까지 기다린 뒤 답한다. 표지가 없으면 바로 답한다. */
+    /**
+     * 대역 Hermes 가 지시에 든 표지의 문이 열릴 때까지 기다린 뒤 답한다. 표지가 없으면 바로 답한다. 일의 결과 답은 줄 이름에 표지가 들어 있으므로 표지를 보지 않고
+     * 바로 답한다.
+     */
     void answerByMarks() {
         stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result("run-" + UUID.randomUUID(), "completed", "결과 답");
+            }
+            // 앞 결과 단락에는 앞 줄의 표지가 다시 나온다. 그 표지에 걸리지 않게 지시 부분만 본다.
+            String instruction = instructionOf(command.input());
             for (Map.Entry<String, CountDownLatch> gate : gates.entrySet()) {
-                if (command.input().contains(gate.getKey())) {
+                if (instruction.contains(gate.getKey())) {
                     await(gate.getValue());
                     String status = failing.contains(gate.getKey()) ? "failed" : "completed";
                     return result("run-" + UUID.randomUUID(), status, gate.getKey() + " 결과");
@@ -148,6 +179,13 @@ abstract class SubtaskTestSupport {
             }
             return result("run-" + UUID.randomUUID(), "completed", "다른 답");
         });
+    }
+
+
+    /** 입력에서 앞 결과 단락({@code Subtasks.RESULTS_HEADER}) 앞의 지시 부분이다. */
+    static String instructionOf(String input) {
+        int results = input.indexOf(PREVIOUS_RESULTS);
+        return results < 0 ? input : input.substring(0, results);
     }
 
 
@@ -191,9 +229,10 @@ abstract class SubtaskTestSupport {
     }
 
 
-    /** 그 표지의 지시가 대역 Hermes 에 제출됐다. */
+    /** 그 표지의 지시가 대역 Hermes 에 제출됐다. 일의 결과 답은 줄 이름에 표지가 들어 있어 세지 않는다. */
     boolean submitted(String mark) {
-        return stub().received().stream().anyMatch(command -> command.input().contains(mark));
+        return stub().received().stream()
+            .anyMatch(command -> instructionOf(command.input()).contains(mark) && !command.input().contains(RESULT_ANSWER));
     }
 
 
@@ -240,5 +279,26 @@ abstract class SubtaskTestSupport {
 
     private static HermesRunResult result(String runId, String status, String output) {
         return HermesRunResult.of(runId, "session-" + runId, status, output, "model", "provider", TokenUsage.empty());
+    }
+
+
+    /** 판정 경로가 남기는 모양의 넘기기나 승인 줄을 넣는다. 공개 번호를 돌려준다. */
+    UUID insertAction(Long executionId, Long conversationId, String status, String need, Instant closedAt, String outcome) {
+        UUID publicId = UUID.randomUUID();
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
+                + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, expires_at,"
+                + " handoff_need, handoff_at, handoff_closed_at, handoff_outcome)"
+                + " VALUES (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            bytes(publicId), dad.id(), worker.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), status, executionId, conversationId,
+            UUID.randomUUID().toString(), "0".repeat(64), Timestamp.from(Instant.now()), Timestamp.from(Instant.now().plusSeconds(600)),
+            need, need == null ? null : Timestamp.from(Instant.now()), closedAt == null ? null : Timestamp.from(closedAt), outcome);
+        return publicId;
+    }
+
+
+    static byte[] bytes(UUID id) {
+        return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
     }
 }

@@ -16,6 +16,8 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -78,7 +80,8 @@ final class ConnectorCatalogDecoder {
             startUseCase(item),
             needsShell(item.get("agent_skills")),
             transport(item),
-            remote(item.get("remote"), fields));
+            remote(item.get("remote"), fields),
+            ownedSites(item.get("owned_sites")));
     }
 
 
@@ -248,6 +251,28 @@ final class ConnectorCatalogDecoder {
 
 
     /** 스킬 이름 목록을 읽는다. 옛 대시보드 plugin 은 이 칸을 내지 않고, 없으면 빈 목록이다. */
+    /**
+     * 맡는 사이트다. 대시보드가 검사했지만 문자열이 아닌 항목은 버리고 소문자로 맞춘다. 칸 모양이 틀려도 카탈로그 전체를 버리지 않고 빈 목록이다.
+     */
+    private static final Pattern OWNED_SITE = Pattern.compile("^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$");
+
+
+    private static List<String> ownedSites(JsonNode declared) {
+        if (declared == null || !declared.isArray()) {
+            return List.of();
+        }
+        List<String> sites = new ArrayList<>();
+        for (JsonNode site : declared) {
+            String host = site.isString() ? site.asString().strip().toLowerCase(Locale.ROOT) : "";
+            // 대시보드가 검사했지만 라벨 하나(`com`)처럼 최상위 도메인 전체를 맡는 값은 여기서도 버린다
+            if (OWNED_SITE.matcher(host).matches()) {
+                sites.add(host);
+            }
+        }
+        return List.copyOf(sites);
+    }
+
+
     private static List<String> names(JsonNode declared) {
         if (declared == null || declared.isNull()) {
             return List.of();

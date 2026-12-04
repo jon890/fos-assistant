@@ -35,7 +35,7 @@ replay 읽기 모델이 사건을 `ACCEPTED`, `DECLINED`, `DEFERRED`, `NO_RESPON
 
 **잘못된 학습을 막는 규칙을 읽기 규칙에 둔다.**
 무응답은 표본에서 뺀다. 거절은 그 제안 하나의 일회성 반응이고, 지금 화면의 숨기기는 미루기로 읽는다. 첫 반응을 나중의 그만둠이 덮지 않는다.
-오래 가는 선호는 Memory 에만 남는다([ADR-012](ADR-012-memory-는-사람이-승인한-것만-남는다.md), [ADR-20261007 / memory-remember](../../../docs/adr/ADR-20261007-memory-remember.md)). 판단 피드백이 그 근거로 읽는 것은 사용자가 받아들인 Memory 제안뿐이다. 이 기록은 Memory 도 억제 규칙도 바꾸지 않는다.
+오래 가는 선호는 Memory 에만 남는다([ADR-012](ADR-012-memory-는-사람이-승인한-것만-남는다.md), [ADR-20261204 / memory-direct-save](../../../docs/adr/ADR-20261204-memory-direct-save.md)). 판단 피드백이 그 근거로 읽는 것은 사용자가 받아들인 Memory 제안뿐이다. 이 기록은 Memory 도 억제 규칙도 바꾸지 않는다.
 살펴보기 발견의 「관심 없음」 이 같은 점검 대화의 digest 기간 안에서 같은 주제를 내리던 예외([ADR-20261008 / check-finding-reaction](../../../docs/adr/archive/ADR-20261008-check-finding-reaction.md))는 없앴다. 이제 예외는 없다.
 
 **기록은 사용자의 것이다.**

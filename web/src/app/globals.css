@@ -155,6 +155,13 @@
   --agent-rose: #a51d44;
   --agent-slate-soft: #eceef2;
   --agent-slate: #3f4756;
+  /* 비서 젤리 캐릭터의 색이다(docs/features/chat/agent-avatar/design.md 의 「캐릭터 그림(PR2)」). 바탕은 얼굴 바탕과 같은 살구빛이다 */
+  --jelly-fill: #ffe6d6;
+  --jelly-deep: #f0a982;
+  --jelly-ink: #3a2e28;
+  --jelly-shine: #ffffff;
+  --jelly-blush: #b4501f;
+  --jelly-drop: #7fb3e0;
 }
 
 .dark {
@@ -215,6 +222,12 @@
   --agent-rose: #f5b3c5;
   --agent-slate-soft: #242832;
   --agent-slate: #c9cfdb;
+  --jelly-fill: #4a2e20;
+  --jelly-deep: #2e1b12;
+  --jelly-ink: #f6ebe1;
+  --jelly-shine: #ffffff;
+  --jelly-blush: #f2976a;
+  --jelly-drop: #7fb3e0;
 }
 
 /* 색을 적지 않은 테두리는 글자색이 된다. 기본을 border 토큰으로 두고, 색을 정한 클래스가 그 위에 온다. */
@@ -368,8 +381,9 @@ html[data-keyboard="open"] [data-tab-bar] {
 }
 
 /*
- * 작업 과정의 도는 줄이다. 글자 위로 밝은 띠가 지나가 아직 하고 있다는 것을 알린다(docs/features/chat/app-shell/spec.md REQ11).
+ * 작업 과정의 도는 줄이다. 글자 위로 띠가 지나가 아직 하고 있다는 것을 알린다(docs/features/chat/app-shell/spec.md REQ11).
  * 글자색을 그라데이션으로 칠하고 그 위치를 옮긴다. 줄인 움직임 설정에서는 아래에서 멈춘다.
+ * 청록 알약 위에 그리므로 알약 글자색과 본문 글자색 사이만 오간다. 두 색 모두 알약 위 4.5:1 을 넘는다(warm-companion 설계 "대화 화면(PR4)").
  */
 @keyframes activity-shimmer {
   from {
@@ -380,19 +394,282 @@ html[data-keyboard="open"] [data-tab-bar] {
   }
 }
 
-.activity-shimmer {
+.activity-shimmer-pill {
   background-image: linear-gradient(
     90deg,
-    var(--color-foreground-soft) 0%,
-    var(--color-foreground-soft) 40%,
-    var(--color-muted-foreground) 50%,
-    var(--color-foreground-soft) 60%,
-    var(--color-foreground-soft) 100%
+    var(--color-pill-foreground) 0%,
+    var(--color-pill-foreground) 40%,
+    var(--color-foreground) 50%,
+    var(--color-pill-foreground) 60%,
+    var(--color-pill-foreground) 100%
   );
   background-size: 200% 100%;
   background-clip: text;
   color: transparent;
   animation: activity-shimmer 2s linear infinite;
+}
+
+/*
+ * 말랑 젤리 캐릭터다(docs/features/chat/agent-avatar/design.md 의 「캐릭터 그림(PR2)」). 부품은 components/agent/agent-jelly.tsx 다.
+ * 표정과 소품은 모두 그려 두고 `data-mood` 로 보일 것을 고른다. 늘어난 몸과 녹아내린 몸은 움직임이 아니라 기본 모양이라
+ * 움직임을 꺼도 남는다(스펙 DECISION15, DECISION26). 움직임은 `data-motion="loop"` 에서만, 깜박임은 `blink` 에서만 돈다.
+ */
+.agent-jelly {
+  overflow: visible;
+}
+.agent-jelly g {
+  transform-box: fill-box;
+}
+.agent-jelly .jelly-stop-shine {
+  stop-color: var(--jelly-shine);
+  stop-opacity: 0.95;
+}
+.agent-jelly .jelly-stop-fill {
+  stop-color: var(--jelly-fill);
+}
+.agent-jelly .jelly-stop-deep {
+  stop-color: var(--jelly-deep);
+}
+.agent-jelly .jelly-shadow {
+  fill: var(--jelly-ink);
+  opacity: 0.14;
+}
+.agent-jelly .jelly-ink {
+  fill: var(--jelly-ink);
+}
+.agent-jelly .jelly-glint {
+  fill: var(--jelly-shine);
+}
+.agent-jelly .jelly-line {
+  fill: none;
+  stroke: var(--jelly-ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.agent-jelly .jelly-thin {
+  stroke-width: 1.4;
+  opacity: 0.55;
+}
+.agent-jelly .jelly-surface {
+  fill: var(--card);
+}
+.agent-jelly .jelly-shine {
+  fill: var(--jelly-shine);
+  opacity: 0.75;
+}
+.agent-jelly .jelly-blush {
+  fill: var(--jelly-blush);
+  opacity: 0.28;
+}
+.agent-jelly .jelly-spark {
+  fill: var(--success);
+}
+.agent-jelly .jelly-drop {
+  fill: var(--jelly-drop);
+  /* 흑백에서도 땀방울이 바탕과 구분되게 테두리를 둔다(agent-avatar 스펙 REQ7). */
+  stroke: var(--jelly-ink);
+  stroke-width: 1.2;
+}
+
+/* 상태마다 보일 표정과 소품이다. */
+.agent-jelly .jelly-prop,
+.agent-jelly .jelly-eyes-happy,
+.agent-jelly [class*="jelly-mouth-"] {
+  display: none;
+}
+.agent-jelly[data-mood="idle"] .jelly-mouth-smile,
+.agent-jelly[data-mood="waiting"] .jelly-mouth-smile,
+.agent-jelly[data-mood="thinking"] .jelly-mouth-o,
+.agent-jelly[data-mood="tool"] .jelly-mouth-flat,
+.agent-jelly[data-mood="done"] .jelly-mouth-grin,
+.agent-jelly[data-mood="failed"] .jelly-mouth-wave,
+.agent-jelly[data-mood="done"] .jelly-eyes-happy,
+.agent-jelly[data-mood="thinking"] .jelly-prop-thinking,
+.agent-jelly[data-mood="tool"] .jelly-prop-tool,
+.agent-jelly[data-mood="browser"] .jelly-prop-browser,
+.agent-jelly[data-mood="waiting"] .jelly-prop-waiting,
+.agent-jelly[data-mood="done"] .jelly-prop-done,
+.agent-jelly[data-mood="failed"] .jelly-prop-failed {
+  display: inline;
+}
+.agent-jelly[data-mood="done"] .jelly-eyes {
+  display: none;
+}
+.agent-jelly[data-mood="thinking"] .jelly-eyes {
+  transform: translate(2px, -2px);
+}
+.agent-jelly[data-mood="tool"] .jelly-eyes {
+  transform: translateY(2px);
+}
+.agent-jelly[data-mood="browser"] .jelly-eyes {
+  transform: translateY(-1px) scale(0.9);
+}
+.agent-jelly[data-mood="waiting"] .jelly-eyes {
+  transform: translateY(-2px);
+}
+.agent-jelly[data-mood="failed"] .jelly-eyes {
+  transform: translateY(3px) scale(0.78);
+}
+.agent-jelly .jelly-body,
+.agent-jelly .jelly-jig {
+  transform-origin: 50% 100%;
+}
+.agent-jelly[data-mood="waiting"] .jelly-body {
+  transform: scale(0.94, 1.08);
+}
+.agent-jelly[data-mood="failed"] .jelly-body {
+  transform: scale(1.1, 0.82);
+}
+.agent-jelly .jelly-eye,
+.agent-jelly .jelly-prop-done {
+  transform-origin: center;
+}
+
+/* 움직임이다. */
+.agent-jelly[data-motion="loop"] .jelly-jig {
+  animation: jelly-jig 1.8s ease-in-out infinite;
+}
+.agent-jelly[data-motion="loop"][data-mood="tool"] .jelly-jig {
+  animation-duration: 0.9s;
+}
+.agent-jelly[data-motion="loop"][data-mood="waiting"] .jelly-jig {
+  animation: jelly-stretch 1.6s ease-in-out infinite;
+}
+.agent-jelly[data-motion="loop"][data-mood="done"] .jelly-jig {
+  animation: jelly-hop 1.4s ease-out infinite;
+}
+.agent-jelly[data-motion="loop"][data-mood="failed"] .jelly-jig {
+  animation: jelly-melt 2.4s ease-in-out infinite;
+}
+.agent-jelly[data-motion="loop"] .jelly-prop-thinking circle {
+  animation: jelly-dot 1.2s infinite;
+}
+.agent-jelly[data-motion="loop"] .jelly-prop-thinking circle:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.agent-jelly[data-motion="loop"] .jelly-prop-thinking circle:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.agent-jelly[data-motion="loop"] .jelly-prop-tool {
+  animation: jelly-sweep 1.6s ease-in-out infinite;
+}
+.agent-jelly[data-motion="loop"] .jelly-scroll {
+  animation: jelly-scroll 2.2s linear infinite;
+}
+.agent-jelly[data-motion="loop"] .jelly-prop-waiting {
+  animation: jelly-bob 1.8s ease-in-out infinite;
+}
+.agent-jelly[data-motion="loop"] .jelly-prop-done {
+  animation: jelly-spark 1.6s ease-out infinite;
+}
+.agent-jelly[data-motion="loop"] .jelly-prop-failed {
+  animation: jelly-bob 2.4s ease-in-out infinite;
+}
+.agent-jelly[data-motion="blink"] .jelly-eye {
+  animation: jelly-blink 4s infinite;
+}
+@keyframes jelly-jig {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  30% {
+    transform: scale(1.06, 0.94);
+  }
+  60% {
+    transform: scale(0.97, 1.04);
+  }
+}
+@keyframes jelly-stretch {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(0.97, 1.05);
+  }
+}
+@keyframes jelly-hop {
+  0%,
+  65%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  10% {
+    transform: translateY(0) scale(1.12, 0.86);
+  }
+  30% {
+    transform: translateY(-7px) scale(0.94, 1.06);
+  }
+  50% {
+    transform: translateY(0) scale(1.08, 0.92);
+  }
+}
+@keyframes jelly-melt {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.04, 0.95);
+  }
+}
+@keyframes jelly-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes jelly-sweep {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-8px, -3px);
+  }
+}
+@keyframes jelly-scroll {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-15px);
+  }
+}
+@keyframes jelly-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes jelly-spark {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+}
+@keyframes jelly-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
 }
 
 /* 줄인 움직임 설정에서는 이동과 크기 변화를 하지 않고 짧은 흐려짐만 남긴다. 부품마다 따로 챙기지 않는다. */
@@ -424,7 +701,13 @@ html[data-keyboard="open"] [data-tab-bar] {
   }
 
   /* 도는 줄의 글자는 움직이지 않는다. 한 번 흐르고 멈추는 것도 하지 않는다. */
-  .activity-shimmer {
+  .activity-shimmer-pill {
+    animation: none !important;
+  }
+
+  /* 젤리 캐릭터는 멈춘 그림이다. 소품과 늘어나거나 녹아내린 몸은 남아 상태가 구분된다(agent-avatar 스펙 DECISION26). */
+  .agent-jelly,
+  .agent-jelly * {
     animation: none !important;
   }
 

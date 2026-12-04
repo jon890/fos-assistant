@@ -45,7 +45,7 @@ public interface CheckTurn {
     CheckAnswer answer(Long executionId, String output);
 
 
-    /** 멈췄을 때 남기는 알림 줄의 글이다. */
+    /** 멈췄을 때 남기는 알림 줄의 글이다. null 이면 줄을 남기지 않는다. */
     String stoppedNotice();
 
 

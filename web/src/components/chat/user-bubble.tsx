@@ -9,7 +9,7 @@ import { useReplyMenu, type PressMenuItem } from "./reply-menu";
 /**
  * 내 말풍선 상자 하나다. 저장된 사용자 행의 말풍선과 대화 맨 아래 대기 말풍선이 같은 상자를 쓴다(instant-bubble 설계 「따뜻한 동반자 PR4 와의 관계」).
  *
- * <p>말풍선의 색과 모양은 이 부품 한 곳에 있다. 시각은 말풍선 바깥 왼쪽에 겹쳐 둔다. 안에 두면 보일 때마다 말풍선이 한 줄 늘어 아래가 밀린다.
+ * <p>말풍선의 색과 모양은 이 부품 한 곳에 있다. 주색 면에 그 위 글자색이다(warm-companion 스펙 REQ10). 시각은 말풍선 바깥 왼쪽에 겹쳐 둔다. 안에 두면 보일 때마다 말풍선이 한 줄 늘어 아래가 밀린다.
  * 길게 누르기 메뉴는 말풍선마다 건다. 복사는 그 말풍선의 글이다(설계 DECISION8).
  */
 export function UserBubbleBox({
@@ -38,8 +38,9 @@ export function UserBubbleBox({
       data-testid={testId}
       {...replyMenu.bind}
       className={cn(
-        "relative max-w-[70%] rounded-xl rounded-br-sm bg-primary-soft px-4 py-2.5",
-        "group-focus-visible:outline-2 group-focus-visible:outline-ring",
+        "relative max-w-[70%] rounded-xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground",
+        // 초점 테두리는 말풍선과 같은 주색이라 말풍선 밖 바탕 위에 그린다.
+        "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ring",
         appear && "animate-message-user",
         replyMenu.bind.className,
       )}

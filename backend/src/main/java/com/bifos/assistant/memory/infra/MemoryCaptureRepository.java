@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.infra;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,4 +29,15 @@ public interface MemoryCaptureRepository extends JpaRepository<MemoryCapture, Lo
 
     /** 그 항목을 남긴 마지막 기록 가운데 그 종류의 것이다. 제안을 받아들일 때 그 제안의 합치기 번호를 읽는다. */
     Optional<MemoryCapture> findFirstByMemoryIdAndKindOrderByIdDesc(Long memoryId, MemoryCaptureKind kind);
+
+
+    /** 그 실행들이 그 사용자의 그 collection 에 남긴 그 종류의 기록 수다. 처음 채우기가 만든 지식 제안을 센다. */
+    @Query("""
+        select count(c) from MemoryCapture c, Memory m
+        where m.id = c.memoryId and c.userId = :userId and c.executionId in :executionIds and c.kind = :kind and m.collection = :collection""")
+    long countByExecutionsAndCollection(
+        @Param("userId") Long userId,
+        @Param("executionIds") Collection<Long> executionIds,
+        @Param("kind") MemoryCaptureKind kind,
+        @Param("collection") String collection);
 }

@@ -34,6 +34,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { fetchMe, type ClientMe } from "@/lib/me-client";
 import { hasBrowserSession } from "@/lib/sign-out-client";
+import { STILL_FACE, type FaceLook } from "@/lib/jelly-mood";
 
 /** 좁은 화면 위 막대의 제목이다. 화면이 정하지 않았으면 `null` 이고 앱 이름을 보인다 */
 const TitleContext = createContext<Dispatch<
@@ -84,12 +85,14 @@ function ShellBody({
   const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
+  const [faceLook, setFace] = useState<FaceLook>(STILL_FACE);
   useKeyboardViewport();
   // 첫 그림에서 폭을 모르면(null) 준비 중으로 알린다. 배치는 CSS 가 나눈다.
   const wide = useMediaQuery("(min-width: 768px)");
   const chrome = useMemo(
     () => ({
       setPurpose,
+      setFace,
       slots: {
         subtitle: subtitleSlot,
         actions: actionSlot,
@@ -115,6 +118,9 @@ function ShellBody({
 
   const onChat = pathname === "/" || pathname.startsWith("/chat/");
   const place = placeOf(pathname, inSettingsArea, onChat ? purpose : null);
+  const archived = onChat && purpose !== null && purpose !== "ROOM";
+  // 기본 대화는 앱 이름이나 사용자가 지은 비서 이름 앞에 비서 얼굴을 둔다(warm-companion 스펙 REQ9, agent-avatar 스펙 DECISION6).
+  const face = onChat && !archived && (title === null || purpose === "ROOM");
 
   return (
     <TitleContext.Provider value={setTitle}>
@@ -129,7 +135,9 @@ function ShellBody({
               <>
                 <MobileTopBar
                   title={title ?? appName}
-                  archived={onChat && purpose !== null && purpose !== "ROOM"}
+                  archived={archived}
+                  face={face}
+                  faceLook={faceLook}
                   onSubtitleSlot={setSubtitleSlot}
                   onActionSlot={setActionSlot}
                   onStatusSlot={setStatusSlot}

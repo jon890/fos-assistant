@@ -1,5 +1,9 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
@@ -72,6 +76,7 @@ public class ControlPlaneApprovals {
     private final Clock clock;
     private final BrowserApprovalWake wake;
     private final ConversationWriter conversationWriter;
+    private final StoppedSubtaskActions stoppedSubtasks;
 
 
     /**
@@ -120,6 +125,38 @@ public class ControlPlaneApprovals {
     }
 
 
+    /** 사용자가 누를 단추 앞에서 멈춘 탭을 승인 대기 없이 대화에 넘긴다. */
+    @Transactional
+    public boolean handOffBrowser(CurrentUser user, Long originExecutionId, String tabId) {
+        var origin = executions.findById(originExecutionId)
+            .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+        if (origin.conversationId() == null || !origin.userId().equals(user.id())) {
+            return false;
+        }
+        String tool = ControlPlaneActions.BROWSER_PAGE_ACT;
+        String dedupeKey = Sha256.hex("fos-browser-handoff:" + user.id() + ":" + originExecutionId + ":" + tabId);
+        users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
+        var previous = actions.findByDedupeKey(dedupeKey);
+        if (previous.isPresent()) {
+            return previous.get().handoff().closedAt() == null;
+        }
+        Instant now = clock.instant();
+        var decision = new ToolPolicyDecision(
+            ActionDecision.ALLOWED, null,
+            ToolRisk.WRITE,
+            ToolApproval.NONE);
+        var action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
+            ControlPlaneActions.hermesTool(tool), tool, decision, true, dedupeKey, Sha256.hex(tabId), now);
+        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, tabId, now));
+        actions.saveAndFlush(action);
+        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
+            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.HUMAN_STEP.title(), "「" + ControlPlaneActions.TITLE + "」",
+            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
+        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+        return true;
+    }
+
+
     /**
      * 승인하고 그 동작을 한 번 한다. 사용자 행, 승인 줄 순서로 잠근다. 남의 줄이거나 Control Plane 줄이 아니면 없는 줄과 같다.
      * 기다리는 줄이 아니거나 기한이 지났으면 {@code CONNECTOR_ACTION_NOT_PENDING} 이다.
@@ -158,6 +195,13 @@ public class ControlPlaneApprovals {
         Instant now = clock.instant();
         if (action.status() != ActionStatus.PENDING || !action.expiresAt().isAfter(now)) {
             throw new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_PENDING, "control plane action is not pending");
+        }
+        if (stoppedSubtasks.stopped(action)) {
+            // 그만둔 하위 작업의 승인이 남았다. 실행하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
+            action.refuse(ConnectorAction.TASK_STOPPED, now);
+            ConnectorAction saved = actions.save(action);
+            new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(saved));
+            return new Begun(ConnectorActionDetails.view(saved, Optional.empty()), null, null, null);
         }
         action.beginExecution(now);
         if (ControlPlaneActions.BROWSER_APPROVAL_TOOLS.contains(action.toolName()) && action.conversationId() != null && wake.attended(action)) {

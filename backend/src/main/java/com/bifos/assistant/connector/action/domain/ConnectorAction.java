@@ -4,7 +4,6 @@ import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.connector.action.domain.type.GrantScope;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.shared.util.Sha256;
@@ -57,6 +56,8 @@ public class ConnectorAction {
 
     /** 승인은 받았으나 연결이 준비되지 않았거나 정책이 바뀌어 실행하지 않고 끝낸 줄의 {@code errorCode} 다. */
     public static final String NOT_EXECUTABLE = "not_executable";
+    /** 그 줄을 만든 맡긴 일이나 하위 작업을 그만둬 실행하지 않고 끝냈다. */
+    public static final String TASK_STOPPED = "task_stopped";
 
     /** 연결을 해제하거나 값을 다시 등록해 끝낸 줄의 {@code errorCode} 다. */
     public static final String CONNECTION_CHANGED = "connection_changed";
@@ -433,18 +434,6 @@ public class ConnectorAction {
     }
 
 
-    /** 승인하면서 이 도구에 상시 허락을 준다(ADR-050). 승인 중인 줄에 한 번만 부른다. 줄 수 있는지는 부르는 쪽이 지금 정책으로 본다. */
-    public void grantTool(Instant expiresAt) {
-        give(grantAllowed(), ActionGrant.of(GrantScope.TOOL, expiresAt));
-    }
-
-
-    /** 승인하면서 이 도구를 이 대화의 이 에이전트 실행에서 계속 허용한다(ADR-20261012 / conversation-grant). */
-    public void grantConversation(Instant expiresAt) {
-        give(conversationGrantAllowed(), ActionGrant.of(GrantScope.CONVERSATION, expiresAt));
-    }
-
-
     /** 함께 준 대화 허락을 거둔다. 그 실행이 실패했거나 결과를 모를 때 부른다. 상시 허락은 건드리지 않는다. */
     public void revokeConversationGrant(Instant now) {
         ActionGrant.revokeConversation(grant, now);
@@ -454,14 +443,6 @@ public class ConnectorAction {
     /** 함께 준 대화 허락이 {@code now} 에 아직 유효하면 끝나는 시각이고 아니면 null 이다. */
     public Instant activeConversationGrantExpiresAt(Instant now) {
         return ActionGrant.conversationExpiresAt(grant, now);
-    }
-
-
-    private void give(boolean allowed, ActionGrant given) {
-        if (!allowed || status != ActionStatus.PENDING || grant != null) {
-            throw new IllegalStateException("only a pending grantable action without a grant can carry one");
-        }
-        this.grant = given;
     }
 
 

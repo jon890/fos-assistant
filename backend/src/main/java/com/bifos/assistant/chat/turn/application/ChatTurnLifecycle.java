@@ -241,10 +241,12 @@ class ChatTurnLifecycle {
             // 검사하지 않은 답이 대화에 남지 않게 그때까지의 답 대신 멈춤 알림 줄만 남긴다.
             answer = "";
             String stopped = proactive.check().stoppedNotice();
-            ChatMessage notice = messages.save(
-                ChatMessage.fromSystem(pending.conversation().id(), stopped, clock.instant()));
-            pending.onEvent()
-                .accept(ChatEvent.system(pending.conversation().publicId(), notice.id(), notice.content()));
+            if (stopped != null) {
+                ChatMessage notice = messages.save(
+                    ChatMessage.fromSystem(pending.conversation().id(), stopped, clock.instant()));
+                pending.onEvent()
+                    .accept(ChatEvent.system(pending.conversation().publicId(), notice.id(), notice.content()));
+            }
         }
         ChatMessage message = answer.isBlank() ? null : messages.save(answerMessage(pending, answer, execution.id()));
         if (result != null
@@ -265,7 +267,7 @@ class ChatTurnLifecycle {
 
 
     /**
-     * 사람이 보낸 turn 의 실행에 질문을 잇는다(ADR-20261007 / memory-remember). 잇지 못해도 turn 은 잇는다. 그 실행의 {@code memory_remember} 는 제안으로만
+     * 사람이 보낸 turn 의 실행에 질문을 잇는다(ADR-20261204 / memory-direct-save). 잇지 못해도 turn 은 잇는다. 그 실행의 {@code memory_remember} 는 제안으로만
      * 남는다.
      */
     void recordQuestion(Long executionId, Long questionId) {

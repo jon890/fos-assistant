@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.summary.presentation;
 
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -45,6 +46,7 @@ public class UsageController {
     private final SkillUsageQuery skillUsage;
     private final UsageSummaryService summaries;
     private final ServiceTimeProperties serviceTime;
+    private final ModelProviderDeclarations declarations;
 
 
     /**
@@ -93,6 +95,7 @@ public class UsageController {
                 execution.conversationId() == null ? null : publicIds.get(execution.conversationId()),
                 withChildren.contains(execution.id()),
                 skillNames.getOrDefault(execution.id(), List.of()),
+                declarations.labelOf(execution.provider()),
                 internal))
             .toList();
     }

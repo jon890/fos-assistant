@@ -72,7 +72,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 | `ConnectorHandoffController` 카드 닫기(`/close`)의 읽기 전용 대화 이어 가기 | 이어지는 실행으로 확인 | 닫은 뒤 같은 대화에서 turn 을 연다. `HandoffLoginContinuation` 이 카드를 닫기 전에 이어지는 실행 갈래(`admitFollowUp`)로 입장권을 받아 이어 가기가 끝날 때까지 쥔다. 끊길 일 없음 뒤면 카드를 닫지 않고 409 로 거절해 카드가 남는다 |
 | `SkillDelegationController` 위임 다시 시도(`POST`) | 막음 | 위임 실행을 연다 |
 | `ProactiveCheckController` 살펴보기 수동 시작(`POST /runs`) | 막음 | 살펴보기 실행을 연다 |
-| `QualityAdminController` 배포 뒤 확인(`POST /checks`), 다시 확인(`POST /checks/{publicId}/retry`), 평가 시작(`POST /evals`) | 막음 | 평가 사용자로 실행을 연다 |
+| `QualityAdminController` 배포 뒤 확인(`POST /checks`), 다시 확인(`POST /checks/{publicId}/retry`), 평가 시작(`POST /evals`), 시나리오 시작(`POST /scenario-runs`) | 막음 | 평가 사용자로 실행을 연다 |
 | `ChatController` 중지(`POST /executions/{executionId}/stop`), 대기 글 삭제, 조회, 로그인, `/internal/hermes/...` 와 `/internal/connector-executions/...` | 막지 않음 | 돌던 일을 끝내거나 돌던 에이전트의 도구 호출이다 |
 
 ### 끊길 일

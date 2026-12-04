@@ -69,8 +69,6 @@ const MESSAGES: Record<string, string> = {
     "비서에는 연결을 붙이지 않아요. 연결은 전문 에이전트에 붙이고 비서가 맡겨요.",
   AGENT_SANDBOX_UNAVAILABLE:
     "격리된 실행 공간이 준비되지 않아 이 도구를 켤 수 없어요.",
-  AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF:
-    "셸이나 파일 도구가 켜진 에이전트는 주인을 바꿀 수 없어요. 먼저 그 도구를 꺼 주세요.",
   AGENT_SKILL_REQUESTS_SECRETS:
     "이 에이전트의 스킬 가운데 환경 값이나 파일을 요청하는 것이 있어 이 도구를 켤 수 없어요. 그 스킬을 먼저 고치거나 지워 주세요.",
   SKILL_NAME_TAKEN: "같은 이름의 기본 스킬이 있어요.",
@@ -174,6 +172,15 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "없는 평가 묶음을 골랐어요. 화면을 새로 읽어 다시 골라 주세요.",
   QUALITY_RUN_BUSY:
     "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요. 끝난 뒤 다시 시작해 주세요.",
+  SHARED_INSTRUCTION_UNREADABLE:
+    "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 실행은 그 절을 기본값으로 쓰고 있어요. 개발자에게 알려 주세요.",
+  SHARED_INSTRUCTION_CONFLICT:
+    "다른 관리자가 먼저 이 절을 고쳤어요. 쓰던 글은 그대로 두었으니 지금 글과 비교한 뒤 다시 저장해 주세요.",
+  SHARED_INSTRUCTION_BLANK: "빈 글은 저장할 수 없어요. 본문을 써 주세요.",
+  SHARED_INSTRUCTION_UNKNOWN:
+    "없는 공통 지침 절이에요. 목록에서 다시 골라 주세요.",
+  SHARED_INSTRUCTION_VERSION_NOT_FOUND:
+    "그 버전이 이력에 없어요. 화면을 새로 읽어 다시 골라 주세요.",
   VAPID_STATE_CHANGED:
     "그사이 VAPID 키가 바뀌었어요. 화면을 새로 읽었으니 다시 확인해 주세요.",
 };

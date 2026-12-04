@@ -60,16 +60,25 @@ assistant:
     # 개인 구독 토큰을 에이전트 profile 마다 있어야 할 상태로 맞추는 시각(Claude 구독 설계 「토큰 반영」). 기동할 때도 한 번 돈다
     reconcile-cron: "30 */10 * * * *"
     reconcile-on-start: true
+    # 넣은 날로부터 선언의 수명에서 미리 알릴 일수를 뺀 날이 지난 토큰에 만료 미리 알림을 남기는 시각(Claude 구독 스펙 REQ9)
+    expiry-cron: "0 15 9 * * *"
   people:
-    # 첫 로그인에 만든 기본 에이전트에 켜는 도구다. 셸 계열은 실행 공간 정책에 등록된 profile 에서만 켜고,
-    # 등록되지 않았으면 빼고 나머지만 켠다(ADR-20261008-default-toolsets).
-    # image_gen 은 빠졌어도 실행 공간이 준비되면 Control Plane 이 스스로 켠다(ADR-20261119 / image-gen-defaults)
+    # 새로 만드는 모든 에이전트(첫 로그인의 기본 비서, 사용자가 만든 에이전트, 관리자 등록, 플러그인 전문 에이전트)에 켜는 도구다.
+    # 격리된 도구 전체이고, 운영자가 빼면 새 에이전트에 켜지지 않는다(ADR-20261203 / open-tool-tiers).
+    # 실행 공간 도구는 실행 공간 정책에 등록된 profile 에서만 켜고, 등록되지 않았으면 빼고 나머지만 켠다(ADR-20261008-default-toolsets).
+    # 기본 비서의 image_gen 은 빠졌어도 실행 공간이 준비되면 Control Plane 이 스스로 켠다(ADR-20261119 / image-gen-defaults)
     default-toolsets:
       - web
+      - vision
+      - todo
+      - clarify
+      - skills
+      - delegation
       - terminal
       - file
       - code_execution
       - image_gen
+      - video_gen
     # 정리를 예약한 지 30일이 지난 사용자의 데이터를 지우는 시각(ADR-20261101 / user-purge). 실패한 사람은 다음 차례에 다시 본다
     purge-cron: "50 * * * * *"
   chat:
@@ -356,6 +365,9 @@ assistant:
     briefing-auto-create: true
     # 플러그인이 선언한 정기 작업 가운데 빠진 것을 만들고, 해제된 연결의 켜진 작업을 멈추는 매일 돌기(서비스 시간대, 초 포함 6필드)
     connector-task-sweep-cron: "0 0 4 * * *"
+  knowledge-seed:
+    # 개인 지식 처음 채우기가 도는 줄을 정리하고 다음 사용자 하나를 여는 때(초 포함 6필드, ADR-20261203 / personal-knowledge). 검사에서는 - 로 끈다
+    run-cron: "30 * * * * *"
   event-watch:
     # 사건 감지의 목록 확인이 도는 때(초 포함 6필드, ADR-20261105 / event-watch). 검사에서는 - 로 끈다
     check-cron: "0 */15 * * * *"

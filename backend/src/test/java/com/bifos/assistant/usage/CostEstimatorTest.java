@@ -1,5 +1,7 @@
 package com.bifos.assistant.usage;
 
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -15,6 +17,7 @@ import com.bifos.assistant.usage.pricing.domain.ModelPrice;
 import com.bifos.assistant.usage.pricing.domain.PriceCatalog;
 import com.bifos.assistant.usage.pricing.infra.ModelsDevPriceCatalog;
 import com.bifos.assistant.usage.pricing.config.PricingProperties;
+import java.time.Clock;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URISyntaxException;
@@ -293,4 +296,31 @@ class CostEstimatorTest {
         long total = (input == null ? 0 : input) + (output == null ? 0 : output);
         return new TokenUsage(input, cached, output, total);
     }
+
+
+    @Test
+    @DisplayName("개인 구독 provider 의 실행은 에이전트가 API 방식이어도 청구액이 비고 선언의 가격 이름과 꼬리 뗀 모델로 찾는다")
+    void personalSubscriptionProviderIsPricedAsSubscriptionThroughDeclarationAlias() {
+        PriceCatalog catalog = mock(PriceCatalog.class);
+        when(catalog.find("anthropic", "claude-sonnet-x"))
+            .thenReturn(Optional.of(new CatalogPrice(
+                new ModelPrice(new BigDecimal("3"), new BigDecimal("15"), null, List.of()), "models.dev@1")));
+        ModelProviderDeclaration declaration = new ModelProviderDeclaration(
+            "personal-sub", "Personal", "개인 구독", "personal-hermes",
+            List.of(new ModelProviderDeclaration.Model("sonnet", "Sonnet", List.of("low"))), List.of(), true, null,
+            new ModelProviderDeclaration.Pricing("anthropic", List.of("[1m]")), List.of());
+        CostEstimator costs = new CostEstimator(
+            catalog, new ModelProviderDeclarations(() -> List.of(declaration), Clock.systemUTC()));
+        TokenUsage tokens = usage(1000L, null, 500L);
+
+        // 1000 × 3 + 500 × 15 = 10500
+        ExecutionCost personal = costs.estimate("personal-hermes", "claude-sonnet-x[1m]", tokens, CostMode.API);
+        assertThat(personal).isEqualTo(new ExecutionCost(10_500L, null, "USD", "models.dev@1"));
+        assertThat(costs.estimate("personal-hermes", "unknown-model", tokens, CostMode.API))
+            .isEqualTo(ExecutionCost.unknown());
+        // 공용 provider 는 지금처럼 에이전트의 비용 방식이고 이름을 바꾸지 않는다
+        assertThat(costs.estimate("anthropic", "claude-sonnet-x[1m]", tokens, CostMode.API)).isEqualTo(ExecutionCost.unknown());
+        assertThat(costs.estimate("anthropic", "claude-sonnet-x", tokens, CostMode.API).actualMicros()).isEqualTo(10_500L);
+    }
+
 }

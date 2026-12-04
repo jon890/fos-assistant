@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.context.application.SharedInstructionEditor;
+import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
 import com.bifos.assistant.context.application.dto.SharedInstructionSection;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -121,6 +122,8 @@ class SharedInstructionRunTest {
         assertThat(serviceSection(received.get(0).instructions())).endsWith("\n" + ADDED);
         assertThat(received.get(0).instructions()).containsSubsequence("# 이 서비스의 기능\n\n", ADDED, "\n\n# 최신 정보와 출처");
         assertThat(received.get(1).instructions()).doesNotContain(ADDED).contains("# 이 서비스의 기능\n\n");
+        // 관리자 미리보기는 실행 조립과 같은 함수로 만든 글이라 실행 지침에 그대로 들어 있다(설계 DECISION9)
+        assertThat(received.get(0).instructions()).contains(editor.preview(adminA, InstructionScope.CONVERSATION));
     }
 
 

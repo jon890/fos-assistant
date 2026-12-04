@@ -24,6 +24,7 @@ import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
@@ -88,6 +89,7 @@ public class ChatTurnRunner {
     private final TurnSteerLedger steerLedger;
     private final ChatDeliveryInput deliveryInput;
     private final ReplyInput replyInput;
+    private final PersonalRunFailures personalFailures;
     private final BackgroundTasks background;
     private final ConversationEventHub hub;
 
@@ -188,7 +190,7 @@ public class ChatTurnRunner {
             String input = artifacts.agentPreamble(conversation, sandboxed) + lead + agentInput.text();
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
             AssembledContext context = contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
-            // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261007 / memory-remember)
+            // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-direct-save)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
@@ -307,6 +309,7 @@ public class ChatTurnRunner {
                 executions.fail(
                     pending.execution(), pending.agent(), result, choice, ErrorCode.PROVIDER_BLOCKED.name());
                 chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, ErrorCode.PROVIDER_BLOCKED.name());
+                noticePersonalFailure(conversation, started, pending, result);
                 throw new ApiException(ErrorCode.PROVIDER_BLOCKED, "every account of the chosen provider is blocked");
             }
             executions.fail(pending.execution(), pending.agent(), result, choice, hermesStatus(result));
@@ -314,6 +317,7 @@ public class ChatTurnRunner {
             if (RunResult.IMAGE_UNSUPPORTED.equals(result.statusLabel())) {
                 notices.post(conversation.id(), IMAGE_UNSUPPORTED_NOTICE);
             }
+            noticePersonalFailure(conversation, started, pending, result);
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the agent run did not complete");
         } finally {
             settleSteer(handle, routed.conversation().id(), steerEnd);
@@ -356,6 +360,13 @@ public class ChatTurnRunner {
     private static final class SteerEnd {
         Long executionId;
         RunResult result;
+    }
+
+
+    /** 개인 구독 범주 실행의 실패면 그 종류의 안내를 대화에 남긴다(Claude 구독 설계 「실패 분류」). */
+    private void noticePersonalFailure(
+        Conversation conversation, StartedModelExecution<PendingTurn> started, PendingTurn pending, RunResult result) {
+        personalFailures.handle(started, pending.agent().id(), result).ifPresent(text -> notices.post(conversation.id(), text));
     }
 
 

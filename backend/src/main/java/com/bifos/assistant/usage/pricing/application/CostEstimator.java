@@ -1,6 +1,8 @@
 package com.bifos.assistant.usage.pricing.application;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.usage.pricing.domain.CatalogPrice;
 import com.bifos.assistant.usage.pricing.domain.EstimatedCost;
@@ -10,6 +12,7 @@ import com.bifos.assistant.usage.pricing.domain.PriceCatalog;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -17,6 +20,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>조회할 때가 아니라 실행이 끝나는 시점에 계산하고, 쓴 가격표를 금액과 함께 저장한다. 그래야 나중에
  * 가격이 바뀌어도 지난달 합계가 달라지지 않는다.
+ *
+ * <p>provider 가 개인 구독 선언의 provider 면 에이전트의 비용 방식과 상관없이 실제 청구액을 비우고, 선언의 가격 이름과 꼬리를 뗀 모델로
+ * 가격을 찾는다(Claude 구독 설계 「비용 기록」).
  */
 @Service
 public class CostEstimator {
@@ -25,9 +31,19 @@ public class CostEstimator {
 
     private final PriceCatalog catalog;
 
+    /** 개인 구독 선언이다. 선언 없이 만든 추정기(검사)는 모든 provider 를 공용으로 본다. */
+    private final ModelProviderDeclarations declarations;
+
 
     public CostEstimator(PriceCatalog catalog) {
+        this(catalog, null);
+    }
+
+
+    @Autowired
+    public CostEstimator(PriceCatalog catalog, ModelProviderDeclarations declarations) {
         this.catalog = catalog;
+        this.declarations = declarations;
     }
 
 
@@ -35,7 +51,18 @@ public class CostEstimator {
         if (usage == null || usage.inputTokens() == null || usage.outputTokens() == null) {
             return EstimatedCost.unknown();
         }
-        Optional<CatalogPrice> found = catalog.find(provider, model);
+        String priceProvider = provider;
+        String priceModel = model;
+        Optional<ModelProviderDeclaration> personal = personal(provider);
+        if (personal.isPresent()) {
+            ModelProviderDeclaration.Pricing pricing = personal.get().pricing();
+            if (pricing == null) {
+                return EstimatedCost.unknown();
+            }
+            priceProvider = pricing.provider();
+            priceModel = pricing.priceModel(model);
+        }
+        Optional<CatalogPrice> found = catalog.find(priceProvider, priceModel);
         if (found.isEmpty() || found.get().price().isUnusable()) {
             return EstimatedCost.unknown();
         }
@@ -76,12 +103,19 @@ public class CostEstimator {
      * <p>구독 경로는 실제 청구액이 비어 있다. 그 금액이 실제로 빠져나가지 않기 때문이다.
      */
     public ExecutionCost estimate(String provider, String model, TokenUsage usage, CostMode costMode) {
+        // 개인 구독 provider 의 실행은 에이전트가 API 방식이어도 실제 청구액이 없다
+        boolean personal = personal(provider).isPresent();
         EstimatedCost estimated = estimate(provider, model, usage);
         if (!estimated.isKnown()) {
             return ExecutionCost.unknown();
         }
-        Long actualMicros = costMode == CostMode.API ? estimated.micros() : null;
+        Long actualMicros = costMode == CostMode.API && !personal ? estimated.micros() : null;
         return new ExecutionCost(estimated.micros(), actualMicros, estimated.currency(), estimated.pricingVersion());
+    }
+
+
+    private Optional<ModelProviderDeclaration> personal(String provider) {
+        return declarations == null ? Optional.empty() : declarations.byHermesProvider(provider);
     }
 
 

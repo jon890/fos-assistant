@@ -45,7 +45,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 - 참이면 바로 저장 판정(조건 1 부터 7)을 보지 않고 `direct` 를 거짓으로 둔다. `McpMemoryRemember.remember` 의 `direct` 계산 한 줄이 바뀐다. 그 뒤의 `MemoryCaptureService.remember` 는 지금 제안 길을 그대로 탄다.
 - 새 항목이면 `PROPOSED` 다. `memory_id` 를 주면 지금의 고치기 제안(`UPDATE_PROPOSED`)이 되어 받아들이기 전까지 기존 항목은 그대로다(REQ10).
 - 같은 제목과 본문의 제안이 이미 있으면 「같은 제안이 이미 있다」 다. 지금은 바로 저장 조건이면 그 제안을 받아들이지만 `propose_only` 가 참이면 받아들이지 않는다. `direct` 가 거짓이므로 따로 고칠 곳이 없다.
-- 거짓이거나 주지 않으면 지금과 같다. 모델이 이 인자로 바로 저장을 **올릴** 길은 없다. 낮추기만 한다. [ADR-20261007 / memory-remember](../../../adr/ADR-20261007-memory-remember.md) 의 「출처는 실행의 기록으로 판정한다」 와 어긋나지 않는다. 그 ADR 이 막은 것은 바로 저장을 올리는 인자다.
+- 거짓이거나 주지 않으면 지금과 같다. 모델이 이 인자로 바로 저장을 **올릴** 길은 없다. 낮추기만 한다. [ADR-20261204 / memory-direct-save](../../../adr/ADR-20261204-memory-direct-save.md) 의 바로 저장 조건과 어긋나지 않는다. 그 ADR 이 막은 것은 바로 저장을 올리는 인자다.
 - 인자 경로 전체가 받는다. `McpMemoryRemember.definition()` 의 `inputSchema.properties`(`additionalProperties: false` 라 빠지면 모델이 못 쓴다), `McpDtos.MemoryRememberArguments.FIELDS`(빠지면 모르는 인자 `-32602`), `McpController.remember`, `McpToolService.remember`, `McpMemoryRemember.remember` 다. boolean 이 아닌 값은 지금 `sensitive`, `archivable` 과 같은 모양 검사를 탄다.
 - 「바로 저장할지를 모델의 인자가 정하지 않는다」 는 `McpMemoryRemember.remember` 와 `McpController` 의 Javadoc 을 「올리는 인자는 없고 `propose_only` 는 낮추기만 한다」 로 고친다.
 - 도구 설명(`MEMORY_REMEMBER_DESCRIPTION`)에 한 문장을 더한다. 「사용자가 확인한 뒤에 저장할 내용이거나 스킬이 제안으로 남기라고 하면 propose_only 를 true 로 준다」. 도구 정의는 `tools/list` 로 나가므로 Hermes 쪽(`fos-ctx`)은 바꾸지 않는다. `fos-ctx` 는 서명만 붙이고 인자 모양을 보지 않는다.
@@ -161,7 +161,7 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 
 | 변경 | 고칠 파일 | PR |
 | --- | --- | --- |
-| `memory_remember` 의 `propose_only` | [기억](../../memory/memory/README.md) 의 「도구 계약(Memory)」 과 「바로 저장 판정」 머리, [ADR-20261007 / memory-remember](../../../adr/ADR-20261007-memory-remember.md) 의 개정 줄(이 설계 PR 이 단다) | PR2 |
+| `memory_remember` 의 `propose_only` | [기억](../../memory/memory/README.md) 의 "도구 계약(Memory)" 과 "바로 저장 판정" 머리, [ADR-20261007 / memory-remember](../../../adr/archive/ADR-20261007-memory-remember.md) 의 개정 줄(이 설계 PR 이 단다) | PR2 |
 | 맡긴 일의 기록이 붙는 답 | [기억](../../memory/memory/README.md) 의 「대화에 보이는 것」(지금 「바뀔 예정」 줄을 규칙으로 바꾼다), `backend/docs/data-schema.md` 의 「agent_execution」 에 `result_received_by_execution_id` 를 적는다. `memory_capture` 는 칸이 바뀌지 않는다 | PR2 |
 | 맡긴 일의 기록이 대화에 보임 | [에이전트 팀](../../agent/agent-team/README.md) 의 「대화 안의 협업」 표에 결과 도착 뒤 답 아래 기억 카드를 한 줄 더한다 | PR2 |
 | 공개 글 목록 도구와 문체 스킬 | [네이버 블로그 플러그인](README.md) 의 「도구와 정책」, 「설정 안내」 4, 플러그인 README | PR1 |

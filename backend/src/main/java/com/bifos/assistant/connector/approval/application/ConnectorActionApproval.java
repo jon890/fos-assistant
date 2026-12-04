@@ -1,13 +1,11 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
+import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
+import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
-import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
-import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
-import static com.bifos.assistant.connector.action.application.ConnectorActionDetails.conversationGrantable;
-import static com.bifos.assistant.connector.action.application.ConnectorActionDetails.grantable;
 import static com.bifos.assistant.connector.action.application.ConnectorActionDetails.hiddenArgs;
 
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
@@ -18,12 +16,10 @@ import com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBound
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
-import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
-import com.bifos.assistant.connector.action.infra.ConnectorConversationGrantRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorToolGrantRepository;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.application.dto.FeedbackEntry;
@@ -44,7 +40,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,11 +52,9 @@ class ConnectorActionApproval {
     private static final String NOT_PENDING_MESSAGE = "this connector action is not waiting for approval";
 
     /** 대화 허락의 상한이다. 오래 이어지는 대화에서 사용자가 잊은 허락이 남지 않게 한다(ADR-20261012 / conversation-grant). */
-    static final Duration CONVERSATION_GRANT_TTL = Duration.ofHours(24);
 
     private final ConnectorActionRepository actions;
     private final ConnectorToolGrantRepository grants;
-    private final ConnectorConversationGrantRepository conversationGrants;
     private final ConnectorConnectionRepository connections;
     private final ConnectorBindingRepository bindings;
     private final AppUserRepository users;
@@ -73,14 +66,13 @@ class ConnectorActionApproval {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final ConnectorActionBodies bodies;
-    private final ServiceTimeProperties serviceTime;
     private final ConnectorWorkLogs workLogs;
+    private final StoppedSubtaskActions stoppedSubtasks;
 
 
     ConnectorActionApproval(
         ConnectorActionRepository actions,
         ConnectorToolGrantRepository grants,
-        ConnectorConversationGrantRepository conversationGrants,
         ConnectorConnectionRepository connections,
         ConnectorBindingRepository bindings,
         AppUserRepository users,
@@ -92,12 +84,12 @@ class ConnectorActionApproval {
         TransactionTemplate transactions,
         ConnectorActionBodies bodies,
         Clock clock,
-        ServiceTimeProperties serviceTime,
-        ConnectorWorkLogs workLogs) {
+        ConnectorWorkLogs workLogs,
+        StoppedSubtaskActions stoppedSubtasks) {
         this.workLogs = workLogs;
+        this.stoppedSubtasks = stoppedSubtasks;
         this.actions = actions;
         this.grants = grants;
-        this.conversationGrants = conversationGrants;
         this.connections = connections;
         this.bindings = bindings;
         this.users = users;
@@ -109,7 +101,6 @@ class ConnectorActionApproval {
         this.transactions = transactions;
         this.clock = clock;
         this.bodies = bodies;
-        this.serviceTime = serviceTime;
     }
 
 
@@ -125,16 +116,15 @@ class ConnectorActionApproval {
      * 끝난 줄을 그대로 돌려준다. 부른 쪽이 「이미 처리됐다」 와 「승인했지만 실행하지 않았다」 를 구분한다.
      *
      * @param grant 승인하면서 그 도구에 줄 상시 허락의 기간. 주지 않으면 null
-     * @param conversationGrant 승인하면서 그 도구를 그 대화에서 계속 허용하는가. {@code grant} 와 함께 줄 수 없다
+     * @param conversationGrant 옛 클라이언트의 대화 허락 요청이다. 참이면 거절한다
      */
     ConnectorActionView approve(CurrentUser user, UUID actionId, GrantPeriod grant, boolean conversationGrant) {
-        if (grant != null && conversationGrant) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "choose either a standing or a conversation grant");
+        if (grant != null || conversationGrant) {
+            throw grantNotAllowed();
         }
-        Approval approval = transactions.execute(status -> beginApproval(user, actionId, grant, conversationGrant));
+        Approval approval = transactions.execute(status -> beginApproval(user, actionId));
         // 사용자가 승인했다. 그 뒤 실행하지 못하고 끝난 줄도 사용자의 반응은 승인이다.
-        feedback.record(actionFeedback(approval.action(), FeedbackEventType.APPROVED, FeedbackActor.USER)
-            .reason(grant != null ? "WITH_GRANT" : conversationGrant ? "WITH_CONVERSATION_GRANT" : null));
+        feedback.record(actionFeedback(approval.action(), FeedbackEventType.APPROVED, FeedbackActor.USER));
         if (approval.profile() == null) {
             // 실행하지 않고 끝낸 줄이다. 그 상태를 커밋한 뒤에 알린다.
             signals.publish(approval.action());
@@ -221,12 +211,17 @@ class ConnectorActionApproval {
      * 실행할 수 없는 줄은 실행하지 않고 끝낸다. 실행은 그 줄의 에이전트에 붙은 바인딩의 profile 에서 한다(ADR-083). 그 상태를 커밋해야 하므로 예외로 알리지 않고 profile 없는 결과로 돌려준다. 정책은 요청을 만들 때가
      * 아니라 지금 것으로 다시 본다. 그 사이 운영자가 도구를 선언에서 뺐거나 위험도를 올렸을 수 있다.
      */
-    private Approval beginApproval(CurrentUser user, UUID actionId, GrantPeriod grant, boolean conversationGrant) {
+    private Approval beginApproval(CurrentUser user, UUID actionId) {
         Instant now = now();
         // 연결을 다시 등록하거나 해제하는 쪽과 같은 순서로 잠근다. 사용자 행이 먼저이고 승인 줄이 다음이다.
         // 그쪽이 값을 바꾸는 동안에는 여기서 기다리고, 그쪽이 커밋한 뒤에는 이 줄이 이미 PENDING 이 아니다.
         users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
         ConnectorAction action = requirePending(user, actionId);
+        if (stoppedSubtasks.stopped(action)) {
+            // 그만둔 하위 작업의 승인이 남았다. 실행하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
+            action.refuse(ConnectorAction.TASK_STOPPED, now);
+            return Approval.refused(actions.save(action));
+        }
         if (!action.expiresAt().isAfter(now)) {
             action.expire(now);
             ConnectorAction saved = actions.save(action);
@@ -246,14 +241,6 @@ class ConnectorActionApproval {
             action.refuse(ConnectorAction.HIDDEN_ARGS, now);
             return Approval.refused(actions.save(action));
         }
-        // 승인 줄이 `grantAllowed` 로 낸 것과 같은 조건이다. 카탈로그를 읽지 못했으면 허락을 줄 수 없다.
-        if (grant != null && !(action.grantAllowed() && grantable(manifest, action, readOnlyMarked))) {
-            throw grantNotAllowed();
-        }
-        // 승인 줄이 `conversationGrantAllowed` 로 낸 것과 같은 조건이다. 밖으로 나가는 도구는 대화 허락도 받지 않는다.
-        if (conversationGrant && !(action.conversationGrantAllowed() && conversationGrantable(manifest, action))) {
-            throw grantNotAllowed();
-        }
         // 붙이고 떼는 쪽도 사용자 행을 먼저 잠그므로 여기서 본 바인딩은 커밋할 때까지 떼어지지 않는다.
         Optional<ConnectorBinding> binding = connections
             .findByUserIdAndConnectorId(action.userId(), action.connectorId())
@@ -264,25 +251,7 @@ class ConnectorActionApproval {
             action.refuse(ConnectorAction.NOT_EXECUTABLE, now);
             return Approval.refused(actions.save(action));
         }
-        if (grant != null) {
-            // 지금 정책으로 다시 본다. 요청을 만든 뒤 늘 승인을 받는 도구로 바뀌었거나 선언이 상시 허락을 닫았으면
-            // 허락을 주지 않는다.
-            if (decision.get().approval() != ToolApproval.REQUIRED || !grantable(manifest, action, readOnlyMarked)) {
-                throw grantNotAllowed();
-            }
-            action.grantTool(grant.expiresAt(now, serviceTime.zone()));
-        }
-        if (conversationGrant) {
-            // 상시 허락과 같이 지금 정책으로 다시 본다. 그 사이 선언이 밖으로 나가는 도구로 바뀌었으면 주지 않는다.
-            if (decision.get().approval() != ToolApproval.REQUIRED || !conversationGrantable(manifest, action)) {
-                throw grantNotAllowed();
-            }
-            // 같은 도구의 앞선 허락은 거두고 새 줄 하나만 남긴다. 기다리던 카드 둘을 모두 허락과 함께 승인해도 유효한 줄이 하나다.
-            conversationGrants.revokeAllOfTool(
-                action.userId(), action.conversationId(), action.agentId(), action.connectorId(), action.toolName(), now);
-            action.grantConversation(now.plus(CONVERSATION_GRANT_TTL));
-        }
-        // 실행하지 않고 끝나는 갈래를 모두 지난 뒤 실행 직전에 작업 기록을 쓴다. 실패하면 승인 전체가 되돌려지고 카드는 기다리는 채로 남는다.
+        // 실행 직전에 작업 기록을 남긴다. 기록하지 못하면 승인 카드는 기다리는 상태로 남는다.
         workLogs.recordApproved(action, manifest.flatMap(value -> ConnectorToolPolicies.find(value, action.toolName())));
         action.beginExecution(now);
         return new Approval(actions.save(action), binding.get().agent().hermesProfile());

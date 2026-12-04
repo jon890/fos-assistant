@@ -4,11 +4,12 @@
 - Date: 2026-10-15
 - **보완하는 결정**: [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 이 정한 최상위 패키지의 층 순서는 그대로 둔다.
   이 결정은 그 안쪽의 배치와 기능 안의 층 방향을 정하고, `admin` 을 그 순서의 맨 위에 더한다.
+- **개정 (2026-12-04)**: application 직하 클래스의 상한과 하위 기능으로 나누는 기준을 [rule-75](../../../docs/code-rules/rule-75.md)로 맞춘다.
 
 ### 결정
 
 **기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다.
-하위 기능은 이동 전 `application` 직하 클래스가 30개 이상인 기능만 둔다. 이동 뒤에는 어느 `application` 도 25개를 넘지 않게 규칙으로 지킨다.
+`application` 직하 클래스 수가 [rule-75](../../../docs/code-rules/rule-75.md)의 상한에 닿으면 하위 기능으로 나눈다.
 관리자 전용 화면과 API 는 루트 `admin.<하위 기능>` 으로 모은다.**
 
 역할은 일곱 가지다.
@@ -35,8 +36,8 @@
 | 기능 | 하위 기능(아래에서 위로) |
 | --- | --- |
 | `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `contentdraft`, `reply`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
-| `connector` | `connection`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff` |
-| `proactive` | `check` |
+| `connector` | `connection`, `site`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff` |
+| `proactive` | `check`, `seed` |
 | `usage` | `pricing`, `execution`, `subagent`, `tree`, `summary` |
 | `skill` | `usage`, `library`, `upload` |
 
@@ -67,6 +68,7 @@
 | `connector.offer` | 상품 고르기 카드의 저장, 수명, 고르기와 취소, 카드 API(2026-12-03 구매 흐름 PR3 에서 더함. 카드는 승인 줄보다 먼저 생기고 승인 판정이 포트로 부른다) |
 | `connector.handoff` | 플러그인이 사람에게 화면을 넘긴 호출의 기록, 알림과 대화의 카드, 다음 turn 에서 닫기 |
 | `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고와 되풀이 판정 |
+| `proactive.seed` | 배포 때 있던 사용자마다 한 번 도는 개인 지식 처음 채우기 작업(2026-12-04 개인 지식 그래프 PR1 다에서 더함. `proactive.check.application` 이 클래스 상한에 닿아 있었다) |
 | `usage.pricing` | 가격표와 비용 환산 |
 | `usage.execution` | 실행 기록, 실행 사건, 실행 질문 연결, 사용자 실행 한도 |
 | `usage.subagent` | native 하위 에이전트 사용량의 재조회와 원장 |
@@ -123,7 +125,7 @@
 - `application` 직하에는 빈만 둔다. 인터페이스는 `application.port` 로, record 와 enum 은 `application.dto` 로 간다.
 - `application` 아래 하위 패키지는 `dto` 와 `port` 뿐이다. `port` 에는 인터페이스(와 그 예외)만, `dto` 에는 빈과 인터페이스가 없다.
 - `@ConfigurationProperties` 는 `config` 에 둔다.
-- `application` 직하 클래스는 25개를 넘지 않는다.
+- `application` 직하 클래스는 [rule-75](../../../docs/code-rules/rule-75.md)의 상한을 넘지 않는다.
 - 운영 클래스의 단순 이름은 겹치지 않는다. 기준 파일 대조가 그것에 기댄다.
 - 나눈 기능은 루트에 역할 패키지가 없고, 하위 기능은 위 순서의 아래쪽만 쓴다.
 - `admin` 의 모양, 의존 방향, `CurrentUserProvider.requireAdmin` 을 부르는 자리, 모든 관리자 엔드포인트가 `requireAdmin` 을 부르는 것.
@@ -162,7 +164,7 @@
 - **`application.model` 을 유지한다**: 사용자가 `dto` 로 통일하기로 했다.
 - **하위 기능 사이의 순환을 허용한다**: 하위 기능의 경계가 뜻을 잃는다. 지금 있는 9건은 기준 파일에 얼리고 줄인다.
 - **한 번에 전체를 옮긴다**: PR 크기 상한(운영 코드 1500줄)을 넘고 리뷰할 수 없다. 기능과 하위 기능 단위로 나눠 직렬로 머지한다.
-- **하위 기능을 25개 기준 없이 모든 기능에 둔다**: 열 개 안팎인 기능까지 쪼개면 패키지만 늘고 찾기 쉬워지지 않는다.
+- **하위 기능을 클래스 수 기준 없이 모든 기능에 둔다**: 열 개 안팎인 기능까지 쪼개면 패키지만 늘고 찾기 쉬워지지 않는다.
 
 ### 결과
 

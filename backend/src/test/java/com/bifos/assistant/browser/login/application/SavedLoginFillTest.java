@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -22,6 +23,8 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.login.application.dto.ProviderFill;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -43,7 +46,8 @@ class SavedLoginFillTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
-    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, sites);
+    private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
+    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs);
     private final LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
     });
     private final LoginForm form = new LoginForm(LOGIN, 1, false,
@@ -53,8 +57,9 @@ class SavedLoginFillTest {
     @BeforeEach
     void setUp() {
         when(saved.available()).thenReturn(true);
+        when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));
-        when(saved.open(OWNER, "naver.com")).thenAnswer(ignored -> Optional.of(new LoginCredentials(
+        when(saved.open(eq(OWNER), eq("naver.com"), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             "fos-test-user".getBytes(StandardCharsets.UTF_8), "fos-test-secret-Vb8".getBytes(StandardCharsets.UTF_8))));
         when(sites.loginForUser(anyLong())).thenReturn(url -> false);
         when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
@@ -78,6 +83,26 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("카드의 꺼내기는 실행 없는 작업 기록을, 간편 다시 로그인의 계정 로그인은 부른 실행의 작업 기록을 남긴다")
+    void workLogContextFollowsCaller() {
+        LoginForm.Progress after = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"),
+            false);
+        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenReturn(new Judged(LoginStep.DONE, null, after, true));
+
+        fill.card(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS);
+        ProviderFill provider = fill.provider(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS, false, 11L).orElseThrow();
+
+        verify(workLogs).opening(OWNER, null, "naver.com");
+        verify(workLogs).opening(OWNER, 11L, "naver.com");
+        verify(workLogs, times(1)).finished(any(), any());
+
+        // 간편 로그인은 팝업이 닫힌 뒤의 판정으로 결과를 채운다
+        fill.finishProvider(provider, new Judged(LoginStep.DONE, null, after));
+        verify(workLogs, times(2)).finished(1L, WorkLogResult.DONE);
+    }
+
+
+    @Test
     @DisplayName("저장한 로그인 호스트 밖이나 막는 사이트의 화면에는 넣지 않고 BLOCKED 를 기록하며, 쓸 수 있는 저장값이 없으면 기록 없이 넣지 않는다")
     void refusesOtherHostsAndMissingValues() {
         LoginForm other = new LoginForm("https://evil.naver.com/login", 1, false, form.fields());
@@ -92,7 +117,7 @@ class SavedLoginFillTest {
         assertThat(fill.card(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS)).isEmpty();
 
         verify(driver, never()).fill(anyLong(), any(), any(), any());
-        verify(saved, never()).open(anyLong(), anyString());
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
     }
 
 
@@ -103,9 +128,9 @@ class SavedLoginFillTest {
             LoginMethod.provider("카카오로 로그인", "카카오", List.of()))));
 
         assertThat(fill.card(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS)).isEmpty();
-        assertThat(fill.provider(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS, true)).isEmpty();
+        assertThat(fill.provider(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS, true, null)).isEmpty();
 
-        verify(saved, never()).open(anyLong(), anyString());
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
         verify(saved, never()).markAttempt(anyLong(), anyString());
         verify(saved, never()).record(anyLong(), anyString(), any(), any());
     }

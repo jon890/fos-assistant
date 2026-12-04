@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.application.UserBrowserSweeper;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -19,15 +20,15 @@ import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -52,6 +53,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -95,6 +98,9 @@ class McpBrowserTabToolsTest {
     AppUserRepository users;
 
     @Autowired
+    AllowedPersonRepository people;
+
+    @Autowired
     BrowserSiteBlocks siteBlocks;
 
     @Autowired
@@ -110,9 +116,6 @@ class McpBrowserTabToolsTest {
     ChatMessageRepository messages;
 
     @Autowired
-    ConnectorActionService actionService;
-
-    @Autowired
     ConnectorActionRepository actions;
 
     @Autowired
@@ -120,6 +123,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     UserBrowserService browsers;
+
+    @Autowired
+    UserBrowserSweeper sweeper;
 
     @Autowired
     BrowserAgentControl control;
@@ -145,6 +151,7 @@ class McpBrowserTabToolsTest {
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser dad;
+    private AllowedPerson dadAccess;
     private AppUser mom;
     private String token;
     private String root;
@@ -156,6 +163,7 @@ class McpBrowserTabToolsTest {
     void setUp() {
         clean();
         dad = users.save(AppUser.of("tabs-dad-" + UUID.randomUUID() + "@example.com", "아빠", 4473L, UserRole.MEMBER));
+        dadAccess = people.save(AllowedPerson.of(dad.email(), dad.displayName(), "tabs-dad-" + dad.id()));
         mom = users.save(AppUser.of("tabs-mom-" + UUID.randomUUID() + "@example.com", "엄마", 4473L, UserRole.MEMBER));
         token = tokens.issue(PROFILE, "browser-tabs").rawToken();
         Agent agent = agents.save(Agent.of(
@@ -171,7 +179,13 @@ class McpBrowserTabToolsTest {
 
     @AfterEach
     void tearDown() {
-        clean();
+        try {
+            clean();
+        } finally {
+            if (dadAccess != null) {
+                people.delete(dadAccess);
+            }
+        }
     }
 
 
@@ -238,12 +252,13 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @Test
-    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 탭을 읽고 열고 닫고 누르지만, 꺼진 브라우저는 켜지 않고 글자 넣기는 카드를 받는다")
-    void checkTreeAcceptsBrowserTools() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = CheckTrigger.class, names = {"MANUAL", "EVENT", "BRIEFING"})
+    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 탭을 읽고 열고 닫고 누르지만, 꺼진 브라우저는 켜지 않는다")
+    void checkTreeAcceptsBrowserTools(CheckTrigger trigger) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);
-        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), trigger, trigger != CheckTrigger.MANUAL, Instant.now());
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         try {
@@ -261,9 +276,10 @@ class McpBrowserTabToolsTest {
             JsonNode clicked = call("browser_page_click", click("TAB1", "e1"));
             assertThat(isError(clicked)).as(text(clicked)).isFalse();
             JsonNode typing = call("browser_page_act", act("TAB1", "e3", "type", "검색어"));
-            assertThat(isError(typing)).as(text(typing)).isFalse();
-            assertThat(actions.findAll()).singleElement()
-                .satisfies(card -> assertThat(card.status()).isEqualTo(ActionStatus.PENDING));
+            assertThat(isError(typing)).as(text(typing)).isTrue();
+            assertThat(text(typing)).contains("read_only_run");
+            assertThat(actions.findAll()).isEmpty();
+            assertThat(cdp.inserted).isEmpty();
         } finally {
             checks.delete(saved);
         }
@@ -301,7 +317,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = FREE;
 
-        assertThat(text(call("browser_page_click", click("TAB1", "e3")))).contains("needs_approval", "browser_page_act");
+        assertThat(text(call("browser_page_click", click("TAB1", "e3")))).contains("write_required", "browser_page_act");
         assertThat(text(call("browser_page_click", click("TAB1", "e4")))).contains("human_only");
         assertThat(text(call("browser_page_click", click("TAB1", "e9")))).contains("unknown_element");
         assertThat(text(call("browser_page_click", click("NOPE", "e1")))).contains("unknown_tab");
@@ -415,30 +431,24 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("화면 조작 카드를 승인하면 글자를 넣고 사람 몫 단추 앞에서 멈춰, 넘기기 카드와 알림을 내고 그 탭을 지키며 「다 했어요」 로 이어 가고 알림을 읽음으로 바꾼다")
-    void approvedActTypesAndHandsOff() throws Exception {
+    @DisplayName("승인 없이 글자를 넣고 사람 몫 단추 앞에서 멈춰, 넘기기 카드와 알림을 내고 그 탭을 지키며 「다 했어요」 로 이어 가고 알림을 읽음으로 바꾼다")
+    void actTypesAndHandsOff() throws Exception {
         turnOn(dad);
         cdp.pageRead = """
-            {"result":{"value":{"url":"https://mail.example.com/inbox","title":"메일 쓰기","text":"본문","elements":[
+            {"result":{"value":{"url":"https://shop.example.com/checkout","title":"주문서","text":"본문","elements":[
             {"ref":"e1","kind":"input","label":"제목","input_type":"text"},
-            {"ref":"e2","kind":"button","label":"보내기","human_only":true,"reason":"publish"}]}}}""";
+            {"ref":"e2","kind":"button","label":"결제하기","human_only":true,"reason":"payment"}]}}}""";
         ObjectNode arguments = act("TAB1", "e1", "type", "안녕하세요");
         ((ArrayNode)arguments.get("steps")).addObject().put("ref", "e2").put("action", "click");
 
         JsonNode requested = call("browser_page_act", arguments);
 
         assertThat(isError(requested)).as(text(requested)).isFalse();
-        assertThat(cdp.inserted).isEmpty();
-        var view = actionService.listForConversation(current(dad), conversation.id()).getFirst();
-        assertThat(view.title()).isEqualTo("브라우저 화면 조작");
-        assertThat(view.argsJson()).contains("「제목」 에 「안녕하세요」 넣기", "「보내기」").doesNotContain("\"plan\"", "\"screen\"");
-        ConnectorAction card = actions.findAll().getFirst();
-
-        var approved = actionService.approve(current(dad), card.publicId(), null, false);
-
-        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(text(requested)).contains("handed_off").doesNotContain("approval_requested");
+        // 사람이 결제를 마치기 전에도 브라우저 정기 점검이 돌 수 있다.
+        sweeper.sweep();
         assertThat(cdp.inserted).containsExactly("안녕하세요");
-        assertThat(notices()).last().asString().contains("1개").doesNotContain("안녕하세요");
+        ConnectorAction card = actions.findAll().getFirst();
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
             assertThat(open.connectorTitle()).isEqualTo(ControlPlaneActions.TITLE);
@@ -510,21 +520,17 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("구매 단추 하나만 눌러 달라고 하면 카드는 누를 단계 없이 멈출 곳만 보이고, 승인하면 그 단추를 누르지 않고 넘기기 카드를 띄운다")
+    @DisplayName("돈이 나가는 단추는 서버 판정과 모델 표시로 넘기고 누르지 않는다")
     void purchaseButtonEndsInHandoffCard() throws Exception {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
 
-        JsonNode requested = call("browser_page_act", act("TAB1", "e3", "click", null));
+        ObjectNode arguments = act("TAB1", "e3", "click", null);
+        arguments.put("handoff_required", false);
+        JsonNode requested = call("browser_page_act", arguments);
 
         assertThat(isError(requested)).as(text(requested)).isFalse();
-        var view = actionService.listForConversation(current(dad), conversation.id()).getFirst();
-        assertThat(view.argsJson()).contains("「구매하기」 는 누르지 않고 멈춰서").doesNotContain("누르기");
-        ConnectorAction card = actions.findAll().getFirst();
-
-        var approved = actionService.approve(current(dad), card.publicId(), null, false);
-
-        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(text(requested)).contains("handed_off", "넘기기 카드");
         assertThat(cdp.commands).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
@@ -534,19 +540,50 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("일반 단추를 눌러 달라고 하면 승인 뒤 그 단추를 누르고 넘기기 카드는 띄우지 않는다")
+    @DisplayName("금융 사이트의 확인 제출 단추는 모델의 넘기기 표시가 거짓이어도 누르지 않는다")
+    void financialSubmitEndsInHandoffCard() throws Exception {
+        turnOn(dad);
+        cdp.pages.add(new CdpTarget("TRADE", "주문 확인", "https://trade.tossinvest.com/"));
+        cdp.pageRead = page("https://trade.tossinvest.com/",
+            "{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"확인\",\"human_only\":true,\"reason\":\"financial_submit\"}");
+        ObjectNode arguments = act("TRADE", "e1", "click", null);
+        arguments.put("handoff_required", false);
+
+        assertThat(text(call("browser_page_act", arguments))).contains("handed_off", "넘기기 카드");
+        assertThat(cdp.commands).isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
+            .satisfies(open -> assertThat(open.tab()).isEqualTo("TRADE"));
+    }
+
+
+    @Test
+    @DisplayName("모델이 돈이 나갈 수 있다고 표시한 단추는 서버가 일반 단추로 읽어도 넘긴다")
+    void uncertainButtonEndsInHandoffCard() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = PRODUCT;
+        ObjectNode arguments = act("TAB1", "e2", "click", null);
+        arguments.put("handoff_required", true);
+
+        JsonNode result = call("browser_page_act", arguments);
+
+        assertThat(text(result)).contains("handed_off");
+        assertThat(cdp.commands).isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
+            .satisfies(open -> assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP));
+    }
+
+
+    @Test
+    @DisplayName("일반 단추는 같은 호출에서 누르고 화면을 다시 확인하라고 안내한다")
     void plainButtonIsClicked() throws Exception {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
 
-        JsonNode requested = call("browser_page_act", act("TAB1", "e2", "click", null));
+        JsonNode result = call("browser_page_act", act("TAB1", "e2", "click", null));
 
-        assertThat(isError(requested)).as(text(requested)).isFalse();
-        ConnectorAction card = actions.findAll().getFirst();
-        var approved = actionService.approve(current(dad), card.publicId(), null, false);
-
-        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(cdp.commands).singleElement().asString().contains("\"ref\":\"e2\"", "\"op\":\"click\"", "\"label\":\"장바구니\"");
+        assertThat(isError(result)).as(text(result)).isFalse();
+        assertThat(text(result)).contains("done", "browser_page_read").doesNotContain("approval_requested");
+        assertThat(cdp.commands).singleElement().asString().contains("e2", "click", "장바구니");
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 
@@ -559,18 +596,17 @@ class McpBrowserTabToolsTest {
 
         assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("browser_page_act", "\"human_only\":true");
         assertThat(browserTools.definitions()).filteredOn(tool -> McpBrowserTabTools.ACT.equals(tool.get("name"))).singleElement()
-            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("human_only", "하나만"));
+            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("handoff_required", "결과를 확인"));
     }
 
 
     @Test
-    @DisplayName("읽기, 누르기, 화면 조작 도구는 민감한 화면 조작을 설명하고 승인 카드를 쓰도록 안내한다")
+    @DisplayName("읽기, 누르기, 화면 조작 도구는 돈이 걸린 단추를 넘기고 결과를 확인하도록 안내한다")
     void descriptionsRequireSensitiveActionApproval() {
         var tools = List.of(McpBrowserTabTools.READ, McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT);
         assertThat(browserTools.definitions()).filteredOn(tool -> tools.contains(tool.get("name"))).hasSize(tools.size())
             .allSatisfy(tool -> assertThat(String.valueOf(tool.get("description")))
-                .contains("무엇을 왜 하려는지", "사용자에게 설명하고 browser_page_act 로 화면 조작 승인 카드를 띄운다",
-                    "free_click 이 참이어도", "정해진 결제 승인 절차 없이 결제 단추를 누르지 않는다", "읽기만 할 때는 승인 없이 한다"));
+                .contains("handoff_required", "확인한 사실"));
     }
 
 

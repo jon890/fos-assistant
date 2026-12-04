@@ -34,6 +34,8 @@ import tools.jackson.databind.JsonNode;
  * @param transport MCP 서버의 방식({@code stdio} 나 {@code http}). 칸을 내지 않는 옛 대시보드 plugin 이면 null
  * @param remoteServer 원격 플러그인의 주소와 헤더 틀. Control Plane 중계가 원격 서버에 붙을 때 쓴다(docs/features/platform/user-secret-store/design.md 의
  * 「PR3 원격 중계」). 로컬 플러그인이거나 칸을 내지 않는 옛 대시보드 plugin 이거나 모양이 틀리면 null
+ * @param ownedSites 플러그인이 맡는 소문자 호스트. 적은 호스트와 그 아래 호스트를 맡는다(ADR-20261203 / plugin-owned-sites). 선언하지 않았거나 옛 대시보드
+ * plugin 이면 빈 목록
  */
 public record ConnectorManifest(
     String id,
@@ -62,7 +64,8 @@ public record ConnectorManifest(
     ConnectorUseCase startUseCase,
     boolean needsShell,
     String transport,
-    ConnectorRemote remoteServer) {
+    ConnectorRemote remoteServer,
+    List<String> ownedSites) {
 
     /** 브리핑에 줄이나 안내를 주는 선언이다. */
     public record Briefing(String tool, String instruction) {
@@ -82,6 +85,7 @@ public record ConnectorManifest(
         appearance = appearance == null ? ConnectorAppearance.NONE : appearance;
         useCases = useCases == null ? List.of() : List.copyOf(useCases);
         scheduledTasks = scheduledTasks == null ? List.of() : List.copyOf(scheduledTasks);
+        ownedSites = ownedSites == null ? List.of() : List.copyOf(ownedSites);
     }
 
     /** MCP 서버의 방식이다. 로컬 서버는 {@code stdio}, 원격 서버는 {@code http} 다. */
@@ -103,7 +107,23 @@ public record ConnectorManifest(
         this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
             appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
             unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, transport,
-            null);
+            null, List.of());
+    }
+
+
+    /** 맡는 사이트를 모르는 기존 생성자다. 누락은 선언하지 않은 것이다. */
+    public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
+        String verifyTool, String mcpServer, int schema,
+        List<ConnectorTool> tools, List<String> skills, ConnectorAppearance appearance, boolean singleBinding,
+        boolean ownerBrowser, String ownerBrowserLoginUrl, JsonNode executionGuard, String executionGuardManifestSha256,
+        ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
+        ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases,
+        List<ConnectorScheduledTask> scheduledTasks, Briefing briefing, ConnectorUseCase startUseCase, boolean needsShell,
+        String transport, ConnectorRemote remoteServer) {
+        this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
+            appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, transport,
+            remoteServer, List.of());
     }
 
 

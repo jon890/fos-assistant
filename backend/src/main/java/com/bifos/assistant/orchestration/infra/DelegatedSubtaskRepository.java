@@ -25,6 +25,10 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     List<DelegatedSubtask> findByWorkIdOrderBySeqAsc(Long workId);
 
 
+    /** 그 사용자의 그 대화의 줄이다. 카드 조회가 읽는다. */
+    List<DelegatedSubtask> findByUserIdAndConversationIdOrderByWorkIdAscSeqAsc(Long userId, Long conversationId);
+
+
     List<DelegatedSubtask> findByUserIdAndStatus(Long userId, SubtaskStatus status);
 
 
@@ -92,6 +96,24 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int succeed(@Param("id") Long id, @Param("executionId") Long executionId, @Param("now") Instant now);
 
 
+    /** 그 시도의 실행이 끝났는데 사람 손을 기다린다. 4자리에서 빠진다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'PAUSED', s.pausedAt = :now, s.updatedAt = :now
+            where s.id = :id and s.status = 'RUNNING' and s.updatedAt = :startedAt
+            """)
+    int pause(@Param("id") Long id, @Param("startedAt") Instant startedAt, @Param("now") Instant now);
+
+
+    /** 기다림이 모두 끝난 멈춘 줄을 앞에 다시 줄 세운다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.resumedAt = :now, s.updatedAt = :now
+            where s.id = :id and s.status = 'PAUSED'
+            """)
+    int resumePaused(@Param("id") Long id, @Param("now") Instant now);
+
+
     /** 그 상태와 시도({@code updated_at})인 줄을 끝 상태({@code FAILED}, {@code SKIPPED}, {@code STOPPED})로 바꾼다. 새 시도는 바꾸지 않는다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -100,6 +122,28 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
             """)
     int end(@Param("id") Long id, @Param("from") SubtaskStatus from, @Param("to") SubtaskStatus to,
         @Param("startedAt") Instant startedAt, @Param("now") Instant now);
+
+
+    /** 끝나지 않은 줄을 그만둔다. 이미 끝 상태면 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'STOPPED', s.updatedAt = :now, s.endedAt = :now
+            where s.id = :id and s.status in ('WAITING', 'RUNNING', 'PAUSED', 'BROWSER_WAIT')
+            """)
+    int stopOpen(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /** 일 전체를 그만둔 시각을 그 일의 모든 줄에 적는다. 이미 적혔으면 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.workStoppedAt = :now
+            where s.workId = :workId and s.workStoppedAt is null
+            """)
+    int markWorkStopped(@Param("workId") Long workId, @Param("now") Instant now);
+
+
+    /** 그 대화에서 마무리하지도 그만두지도 않은 일의 줄이다. 맡긴 답이 멈췄을 때 그 답이 만든 일을 찾는다. */
+    List<DelegatedSubtask> findByConversationIdAndWorkFinishedAtIsNullAndWorkStoppedAtIsNull(Long conversationId);
 
 
     /** 일의 모든 줄에 마무리 시각을 적는다. 바꾼 줄이 있으면 이 호출이 마무리한 쪽이다. */
@@ -124,6 +168,33 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
                                       where e.subtask_id = s.id and e.status = 'RUNNING'))
             """, nativeQuery = true)
     long countRunningSlots(@Param("userId") Long userId);
+
+
+    /**
+     * 그 대화에서 결과 답을 아직 전하지 않은 일이다. 마무리했고 그만두지 않았고 끝남인 줄이 있으며, 하위 작업 실행 줄 가운데 전했다는 표시가 빈 것이 있다.
+     * 마무리 순이다(docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」).
+     */
+    @Query(value = """
+            select s.work_id from delegated_subtask s
+            where s.conversation_id = :conversationId and s.seq = 0
+              and s.work_finished_at is not null and s.work_stopped_at is null
+              and exists (select 1 from delegated_subtask d where d.work_id = s.work_id and d.status = 'SUCCEEDED')
+              and exists (select 1 from agent_execution e join delegated_subtask x on x.id = e.subtask_id
+                          where x.work_id = s.work_id and e.result_delivered_at is null)
+            order by s.work_finished_at, s.work_id
+            """, nativeQuery = true)
+    List<Long> findUndeliveredWorkIds(@Param("conversationId") Long conversationId);
+
+
+    /** {@code since} 뒤에 마무리했는데 하위 작업 실행 줄 가운데 전했다는 표시가 빈 것이 남은 일의 첫 줄이다. 결과 답이 없는 일도 든다. 훑기가 다시 본다. */
+    @Query(value = """
+            select s.* from delegated_subtask s
+            where s.seq = 0 and s.work_finished_at > :since
+              and exists (select 1 from agent_execution e join delegated_subtask x on x.id = e.subtask_id
+                          where x.work_id = s.work_id and e.result_delivered_at is null)
+            order by s.work_finished_at, s.work_id
+            """, nativeQuery = true)
+    List<DelegatedSubtask> findFinishedWithUndeliveredRuns(@Param("since") Instant since);
 
 
     /** 대화를 정리할 때 그 대화의 줄을 지운다. */

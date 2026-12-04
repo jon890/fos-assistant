@@ -1,8 +1,11 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import java.util.Optional;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -26,6 +29,32 @@ public class LoginPages {
         } catch (RuntimeException ex) {
             log.debug("login page check failed kind={}", ex.getClass().getSimpleName());
             return false;
+        }
+    }
+
+
+    /**
+     * 막 연 탭이 자리를 잡을 때까지 기다린 뒤 지금 주소와 로그인 카드를 낼 화면인지다. 읽지 못하면 빈 값이다. 사이트 연결이 쓴다(chat-service-connection 설계
+     * 「PR2 연결 도구」 의 3). 던지지 않는다.
+     */
+    public Optional<LoginPage> settle(Long userId, String tab) {
+        return judged(() -> driver.settle(userId, tab));
+    }
+
+
+    /** 그 탭의 지금 주소와 로그인 카드를 낼 화면인지다. 기다리지 않는다. 읽지 못하면 빈 값이다. 던지지 않는다. */
+    public Optional<LoginPage> read(Long userId, String tab) {
+        return judged(() -> driver.inspect(userId, tab));
+    }
+
+
+    private static Optional<LoginPage> judged(Supplier<Optional<LoginForm>> reading) {
+        try {
+            return reading.get().filter(form -> form != null && !form.url().isEmpty())
+                .map(form -> new LoginPage(form.url(), form.host(), asks(form)));
+        } catch (RuntimeException ex) {
+            log.debug("login page read failed kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
         }
     }
 

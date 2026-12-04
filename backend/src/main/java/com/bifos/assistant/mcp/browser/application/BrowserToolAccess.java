@@ -37,6 +37,11 @@ public class BrowserToolAccess {
     }
 
 
+    public boolean writeBlocked(McpCaller caller) {
+        return policy.writeBlocked(caller.originExecution());
+    }
+
+
     public Optional<ErrorCode> start(McpCaller caller) {
         if (!canStart(caller)) {
             return Optional.empty();
