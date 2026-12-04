@@ -6,6 +6,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.infra.HermesAgentRuntime;
+import com.bifos.assistant.hermes.infra.InMemoryHermesProfileRunGate;
 import com.bifos.assistant.hermes.infra.HermesRunEventKinds;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.hermes.infra.HermesRunOutcomes;
@@ -25,7 +26,7 @@ import org.mockito.Mockito;
 public final class TestAgentRuntimes {
 
     public static AgentRuntimes hermes(HermesRunsClient client, HermesRunEventStream stream) {
-        return new AgentRuntimes(List.of(new HermesAgentRuntime(client, stream)));
+        return new AgentRuntimes(List.of(new HermesAgentRuntime(client, stream, new InMemoryHermesProfileRunGate())));
     }
 
 

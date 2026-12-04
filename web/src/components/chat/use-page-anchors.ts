@@ -11,6 +11,7 @@ import type { EdgeCursor } from "@/lib/message-pages";
 import type { Turn } from "./message-types";
 import type { MessagePaging } from "./use-message-pages";
 import { jumpToMessage, nearBottom } from "./use-reply-target";
+import { FLOW_SEEK_EVENT } from "./todo-entry-focus";
 
 type Options = {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -105,6 +106,16 @@ export function usePageAnchors({
     anchor.current = null;
   };
 
+  // 대화 흐름의 카드로 간 뒤(`FLOW_SEEK_EVENT`)에는 아래에 카드가 더 그려져도 맨 아래로 내리지 않는다. 사람이 다시 맨 아래로 내리면 따라간다.
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const stop = () => {
+      shouldFollow.current = false;
+    };
+    element.addEventListener(FLOW_SEEK_EVENT, stop);
+    return () => element.removeEventListener(FLOW_SEEK_EVENT, stop);
+  }, [scrollRef, loading]);
   // 아래 스크롤 맞춤보다 먼저 돌아야 바뀐 대화의 첫 그림부터 맨 아래를 따라간다.
   useLayoutEffect(() => {
     shouldFollow.current = true;

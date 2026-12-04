@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
-import { openTodo, progressLine, routeHandoffEvents, todoEntry } from "./helpers.ts";
+import { progressLine, routeHandoffEvents, todoEntry } from "./helpers.ts";
 import type {
   Page,
   Route,
@@ -90,12 +90,11 @@ test("카드의 「내 브라우저 열기」 는 새 창 없이 대화 위 패�
   const closes = await routeClose(page, () => "CONTINUE");
   await page.goto(`/chat/${conversationId}`);
 
-  // 처음 연 대화에 이미 있던 카드는 패널을 저절로 열지 않고 입력창 위 한 줄만 보인다.
+  // 처음 연 대화에 이미 있던 카드는 패널을 저절로 열지 않고 대화 맨 아래에 보인다(chat-flow-only spec REQ1).
   const summary = progressLine(page);
   await expect(summary).toHaveText("확인할 일 1건");
   const panel = page.getByTestId("handoff-panel");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  await openTodo(page);
   const card = page.getByTestId("handoff-card");
   await expect(card).toContainText(DEVICE_TITLE);
   await expect(card).toContainText("「네이버 쇼핑」");
@@ -145,7 +144,6 @@ test("카드의 「내 브라우저 열기」 는 새 창 없이 대화 위 패�
   await expect(panel).toHaveCount(0);
   await expect(summary).toBeVisible();
 
-  await openTodo(page);
   await card.getByRole("button", { name: "내 브라우저 열기" }).click();
   await expect(panel).toBeVisible();
   open = [];
@@ -178,7 +176,6 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 「그만할
   );
   await page.reload();
   await expect(summary).toHaveText("확인할 일 1건");
-  await openTodo(page);
   const card = page.getByTestId("handoff-card");
   await expect(card.getByRole("button", { name: "내 브라우저 열기" })).toBeVisible();
   const messages = page.getByTestId("user-message");
@@ -195,14 +192,12 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 「그만할
   open = [HANDOFF];
   answer = "ALREADY_CLOSED";
   await page.reload();
-  await openTodo(page);
   await card.getByRole("button", { name: "다 했어요", exact: true }).click();
   await expect.poll(() => closes.length).toBe(2);
   await expect(messages).toHaveCount(sent);
 
   answer = "STOPPED";
   await page.reload();
-  await openTodo(page);
   await card.getByRole("button", { name: "그만할래요" }).click();
   await expect(messages.last().locator("p")).toHaveText(
     "이 일은 그만할게요. 멈춘 단계부터 이어 가지 않아도 돼요.",
@@ -221,7 +216,6 @@ test("넘긴 탭의 주소가 바뀌면 끝났는지 묻고, 「아직이에요�
   const conversationId = await createConversation(page);
   await routeHandoffs(page, conversationId, () => [HANDOFF]);
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
   await page
     .getByTestId("handoff-card")
     .getByRole("button", { name: "내 브라우저 열기" })
@@ -266,7 +260,6 @@ test("보고 있는 대화에 새 넘기기가 생겨도 패널을 저절로 열
   await expect(progressLine(page)).toHaveText("확인할 일 2건");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 
-  await openTodo(page);
   await page
     .getByTestId("handoff-card")
     .filter({ hasText: CAPTCHA_TITLE })
@@ -277,8 +270,9 @@ test("보고 있는 대화에 새 넘기기가 생겨도 패널을 저절로 열
   await fake.push([["tabs", tabs("https://shop.example.com", OTHER_TAB)]]);
   await expect(page.getByTestId("handoff-changed")).toBeVisible();
 
-  // 「할 일」 탭의 다른 카드의 「내 브라우저 열기」 는 「내 브라우저」 탭을 그 카드로 바꾸고, 앞 넘기기의 판정은 남지 않는다.
-  await page.getByRole("tab", { name: "맡긴 일" }).click();
+  // 대화 흐름의 다른 카드의 「내 브라우저 열기」 는 「내 브라우저」 탭을 그 카드로 바꾸고, 앞 넘기기의 판정은 남지 않는다.
+  // 카드는 대화 흐름에만 있다(chat-flow-only spec REQ1). 휴대폰은 시트가 대화를 덮으므로 패널을 닫고 누른다.
+  await page.getByRole("button", { name: "옆 패널 닫기" }).click();
   await expect(page.getByTestId("handoff-card")).toHaveCount(2);
   await page
     .getByTestId("handoff-card")
@@ -333,7 +327,6 @@ test("패널의 「새 창으로 열기」 는 그 탭의 내 브라우저를 �
   const conversationId = await createConversation(page);
   await routeHandoffs(page, conversationId, () => [HANDOFF]);
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
   const card = page.getByTestId("handoff-card");
   await card.getByRole("button", { name: "내 브라우저 열기" }).click();
   const panel = page.getByTestId("handoff-panel");
@@ -349,7 +342,6 @@ test("패널의 「새 창으로 열기」 는 그 탭의 내 브라우저를 �
   await popup.close();
   await expect(panel).toHaveCount(0);
   // 닫기로 닫으면 초점이 입력창 위 「할 일」 줄로 돌아온다.
-  await openTodo(page);
   await card.getByRole("button", { name: "내 브라우저 열기" }).click();
   await page.getByRole("button", { name: "옆 패널 닫기" }).click();
   await expect(panel).toHaveCount(0);
@@ -404,7 +396,6 @@ test("사람이 브라우저를 쓰는 중 카드는 탭 없이 패널을 열고
     route.fulfill({ status: 204 }),
   );
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
   const card = page.getByTestId("handoff-card");
   await expect(card).toContainText("「내 브라우저」를 직접 쓰는 동안 멈췄어요");
   await card.getByRole("button", { name: "내 브라우저 열기" }).click();

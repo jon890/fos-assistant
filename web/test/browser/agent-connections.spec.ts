@@ -26,10 +26,7 @@ const NAME = "연결 쓰는 비서";
 const TITLE = "검사용 메모";
 /** 셸과 파일 도구가 켜진 에이전트에 연결을 붙일 때 붙이기 확인 창이 더 알리는 글이다. */
 const SHELL_RISK_MESSAGE =
-  "안전하게 분리되지 않은 에이전트는 연결 정보를 읽고 승인 없이 서비스를 이용할 수 있어요. 분리된 에이전트도 읽은 내용을 인터넷으로 보낼 수 있어요.";
-/** 연결이 붙은 에이전트에서 셸과 파일 도구를 켤 때 도구 확인 창이 더 알리는 글이다. */
-const CONNECTION_RISK_MESSAGE =
-  "안전하게 분리되지 않은 에이전트는 연결 정보를 읽고 승인 없이 서비스를 이용할 수 있어요. 분리된 에이전트도 읽은 내용을 인터넷으로 보낼 수 있어요.";
+  "셸이 켜진 에이전트는 실행 공간 안에서 읽은 내용을 인터넷으로 보낼 수 있어요.";
 
 function ownerOf(projectName: string) {
   return {
@@ -342,11 +339,11 @@ test("도구 조회 실패에는 붙이기 위험을 알리고 다시 읽어 꺼
   }
 });
 
-test("셸 도구와 연결을 함께 쓰면 붙일 때와 도구를 켤 때 그 위험을 알린다", async ({
+test("셸 도구와 연결을 함께 쓰면 붙일 때 그 위험을 알리고, 도구는 확인 창 없이 켠다", async ({
   context,
   page,
 }) => {
-  // 명령 실행 도구는 관리자만 켠다. 관리자가 자기 에이전트에 연결을 붙인다.
+  // 도구 숨김을 바꾸려고 관리자로 연다. 관리자가 자기 에이전트에 연결을 붙인다.
   await loginAs(context, page, { email: TEST_EMAIL, name: "브라우저 테스트" });
   const catalogResponse = await page.request.get("/api/admin/toolsets");
   expect(catalogResponse.ok()).toBeTruthy();
@@ -368,17 +365,13 @@ test("셸 도구와 연결을 함께 쓰면 붙일 때와 도구를 켤 때 그 
     await bindDialog.getByRole("button", { name: "붙이기" }).click();
     await expect(bindDialog).toBeHidden();
 
-    // 연결이 붙은 에이전트에서 명령 실행 도구를 켜면 도구 확인 창이 연결의 위험을 알린다.
+    // 명령 실행 도구는 주인 등급이라 연결이 붙어 있어도 확인 창 없이 켠다.
     const terminal = page
       .getByRole("region", { name: "도구", exact: true })
       .locator("li")
       .filter({ hasText: "명령 실행" });
     await terminal.getByRole("switch").click();
-    const toolDialog = page.getByRole("alertdialog", {
-      name: "명령 실행 도구 켜기",
-    });
-    await expect(toolDialog.getByText(CONNECTION_RISK_MESSAGE)).toBeVisible();
-    await toolDialog.getByRole("button", { name: "켜기" }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(terminal.getByRole("switch")).toHaveAttribute(
       "aria-checked",
       "true",
