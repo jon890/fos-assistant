@@ -11,11 +11,12 @@ test("설정에 지난 대화 링크가 없고 옛 설정 주소는 설정으로
 
 test("기본 대화가 아닌 주소와 없는 주소는 기본 대화로 이동한다", async ({ page }) => {
   const archivedId = await seedArchived("지난 대화 주소 검사");
+  const checkId = await seedArchived("점검 자리 주소 검사", { check: true });
   await page.goto("/");
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible({ timeout: 15_000 });
   const roomUrl = page.url();
 
-  for (const id of [archivedId, randomUUID()]) {
+  for (const id of [archivedId, checkId, randomUUID()]) {
     await page.goto(`/chat/${id}`);
     await expect(page).toHaveURL(roomUrl);
     await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible({ timeout: 15_000 });
