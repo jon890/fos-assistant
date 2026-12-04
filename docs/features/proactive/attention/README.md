@@ -380,6 +380,9 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 | 플러그인이나 화면 조작이 사람이 해야 하는 화면에서 멈춰 넘기기를 열었다(`HANDOFF_REQUESTED`). 대화 밖에서 돈 실행이면 알리지 않는다. 저장한 로그인으로 다시 로그인하는 로그인 넘기기는 다시 로그인이 끝나지 않았을 때만 낸다 | 그 실행의 주인 | 그 대화 |
 | 저장한 로그인을 꺼내려는 것을 막았다(`SAVED_LOGIN_BLOCKED`). 사용자와 사이트마다 읽지 않은 알림이 있으면 더 만들지 않는다 | 저장한 로그인의 주인 | "내 브라우저"(`/browser`). 목록이라 공개 식별자가 없다. [대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 "PR3 꺼내기 전 확인" |
 | 배포가 끊길 일이 없다는 답을 받은 뒤 15분 안에 받지 않기를 풀지 않아 서버가 풀었다(`DEPLOY_NOT_RELEASED`) | 모든 그룹의 차단되지 않은 관리자들 | 없음. 볼 화면이 없다. [무중단 배포 설계](../../platform/zero-downtime-deploy/design.md) |
+| 개인 구독 토큰이 인증 실패로 거절돼 "다시 넣어 주세요" 가 됐다(`SUBSCRIPTION_TOKEN_REJECTED`). 다시 넣기 전까지 하나다 | 토큰 주인 | 설정 "AI 구독"(`/settings/ai-subscription`). 목록이라 공개 식별자가 없다. [Claude 구독 설계](../../admin/claude-subscription/design.md) 의 "실패 분류" |
+| 개인 구독 토큰이 곧 끝난다(`SUBSCRIPTION_TOKEN_EXPIRING`). 넣은 날마다 하나다 | 토큰 주인 | 설정 "AI 구독". [Claude 구독 설계](../../admin/claude-subscription/design.md) 의 "토큰 보관" |
+| 개인 구독 provider 를 부르지 못했고 다시 쓰기로 고쳐지지 않았다(`SUBSCRIPTION_UNAVAILABLE`). 읽지 않은 것이 있으면 더하지 않는다 | 토큰 주인 그룹의 관리자들 | 관리자 "모델"(`/admin/models`). [Claude 구독 설계](../../admin/claude-subscription/design.md) 의 "실패 분류" |
 
 승인 알림의 본문은 승인 카드와 대화의 알림 줄이 쓰는 도구 제목과 같다. 도구의 원래 이름은 내부 값이라 쓰지 않는다.
 제목과 본문은 칸 길이를 넘으면 잘라 저장한다. 선언의 도구 제목에는 길이 상한이 없기 때문이다.

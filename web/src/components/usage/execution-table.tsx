@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { providerLabel } from "@/lib/provider-label";
+import { executionProviderLabel } from "@/lib/provider-label";
 import {
   Table,
   TableBody,
@@ -105,7 +105,7 @@ export function ExecutionTable({
               <TableCell className="max-w-40 py-3">
                 <span className="block truncate">{execution.model ?? "-"}</span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  {providerLabel(execution.provider) ?? "-"}
+                  {executionProviderLabel(execution) ?? "-"}
                 </span>
                 <span
                   className="block truncate text-xs text-muted-foreground"

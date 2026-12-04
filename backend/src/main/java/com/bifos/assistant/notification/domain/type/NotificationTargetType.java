@@ -17,12 +17,14 @@ public enum NotificationTargetType {
     /** 관리자의 「품질」 화면이다. 목록이라 공개 식별자 없이 가리킨다. */
     ADMIN_QUALITY,
     /** 사용자의 「내 브라우저」 화면의 「저장한 로그인」 이다. 목록이라 공개 식별자 없이 가리킨다. */
-    SAVED_LOGINS;
+    SAVED_LOGINS,
+    AI_SUBSCRIPTION,
+    ADMIN_MODELS;
 
 
     /** 목록 화면이라 공개 식별자 없이 가리키는 갈 곳인가. */
     public boolean list() {
         return this == ADMIN_CONNECTIONS || this == CONNECTIONS || this == ADMIN_SECRETS || this == PUSH_SETTINGS
-            || this == ADMIN_QUALITY || this == SAVED_LOGINS;
+            || this == ADMIN_QUALITY || this == SAVED_LOGINS || this == AI_SUBSCRIPTION || this == ADMIN_MODELS;
     }
 }

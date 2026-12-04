@@ -4,7 +4,7 @@
 
 사용자가 대화에서 모델 범주(Claude, OpenAI 등)와 단계를 고르고, 관리자가 범주마다 단계별 모델을 정하며, Claude 범주는 사용자가 넣은 자기 Claude Pro·Max 구독 토큰으로 도는 기능이다. 합의한 변경과 단계는 [스펙](spec.md), 구조는 [설계](design.md), 장기 결정은 [ADR-20261201 / personal-subscription](../../../adr/ADR-20261201-personal-subscription.md) 이 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialReflector.java`, `hermes/plugins/dashboard-profile-api/model_provider_credentials.py`, `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java`, `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelCategoryAvailability.java`, `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelCategoryChoices.java`, `web/src/components/chat/model-picker.tsx`, `backend/src/main/java/com/bifos/assistant/admin/model/application/GroupModelSettingService.java`, `hermes/plugins/dashboard-profile-api/model_providers.py`, `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialService.java`, `web/src/components/settings/ai-subscription-settings.tsx`
+covers: `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialReflector.java`, `hermes/plugins/dashboard-profile-api/model_provider_credentials.py`, `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java`, `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelCategoryAvailability.java`, `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelCategoryChoices.java`, `web/src/components/chat/model-picker.tsx`, `backend/src/main/java/com/bifos/assistant/admin/model/application/GroupModelSettingService.java`, `hermes/plugins/dashboard-profile-api/model_providers.py`, `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialService.java`, `web/src/components/settings/ai-subscription-settings.tsx`, `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/PersonalRunFailures.java`, `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialFailures.java`, `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialExpiryNotice.java`, `backend/src/main/java/com/bifos/assistant/usage/pricing/application/CostEstimator.java`
 
 ## 요구
 
@@ -32,7 +32,7 @@ covers: `backend/src/main/java/com/bifos/assistant/subscription/application/Prov
 - 쓴 뒤 그 profile 의 모델 목록을 한 번 다시 읽어, 목록에 provider 가 인증됨으로 보이면 그 대화들에 개인 구독 범주가 보인다.
 - 새 비공개 에이전트에는 생성이 커밋된 직후 토큰을 쓴다. 사본이 있을 수 있는 비공개 에이전트를 공개하거나 주인을 바꿀 때는 실행이 끝난 뒤 다시 요청해야 한다. 실행 중이 아니면 사본을 지우고 변경한다. 관리형이 아닌 비공개 에이전트를 지울 때도 사본을 먼저 거둔다.
 - 사본을 지운 뒤 다른 설정 조건에 걸려 변경이 실패할 수 있다. 에이전트가 비공개로 남으면 다음 맞추기 주기가 사본을 다시 쓴다.
-- CI 는 Hermes 파일이 바뀐 PR 과 매일 실행에서 고정 Hermes 와 provider 플러그인을 띄워 로그인 격리, 한도 차단, 사진 원본 전달을 확인한다. 가짜 Claude Code CLI 에 도착한 요청과 로컬 외부 API 대역에 들어온 요청을 각각 센다. 보조 호출의 제목과 압축에 Claude 클라이언트가 만들어지는지도 확인한다.
+- CI 는 Hermes 파일이 바뀐 PR 과 매일 실행에서 고정 Hermes 와 provider 플러그인을 띄워 로그인 격리, 한도 차단, 사진 원본 전달을 확인한다. 가짜 Claude Code CLI 에 도착한 요청과 로컬 외부 API 대역에 들어온 요청을 각각 센다. 보조 호출의 제목과 압축에 Claude 클라이언트가 만들어지는지도 확인한다. 한도, 결제, 인증, 쓸 수 없음의 실제 실패 글이 선언 패턴대로 나뉘고 그동안 외부 요청이 없는지, 하위 에이전트가 부모 provider 를 이어받는지, 토큰을 쓴 profile 의 공용 보조 호출이 Anthropic 을 부르지 않는지도 본다. 실패 글과 넘김 규칙의 근거는 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md) 의 "보조 호출과 하위 에이전트의 provider" 다.
 
 ### 범주 고르기와 실행
 
@@ -45,5 +45,19 @@ covers: `backend/src/main/java/com/bifos/assistant/subscription/application/Prov
 - 공용 모델이 개인 구독 토큰을 읽을 수 있고, 비공개 에이전트의 주인에게 그 토큰 항목이 남아 있으면 `MODEL_HIDDEN` 으로 실패한다. 관리자가 범주를 끄거나 사용자가 토큰을 지우는 중에도 같다.
 - 기동 뒤 선언을 한 번도 읽지 못했으면 토큰 항목이 남은 비공개 에이전트의 공용 실행도 실패한다. 선언을 받은 뒤 실행에 쓸 provider 가 토큰을 읽는지 확인할 수 있다.
 - 사용자가 보낸 turn 과 다시 만들기, 사람이 연 트리의 결과를 전하는 turn 만 대화의 범주를 읽는다. 예약 작업, 아침 브리핑, 먼저 살펴보기의 turn, 대화 밖 요약, 추천 질문, 품질 평가는 공용 범주다. 품질 평가가 모델을 고정했으면 범주 없이 그 모델로 돈다([에이전트 품질](../agent-quality/README.md) 의 "모델을 고정한 평가와 무료 모델 파일럿"). 맡긴 실행은 부모 실행의 provider 로 부모의 범주를 찾아 따르고, 맡은 에이전트에서 쓸 수 없으면 공용 범주다.
+
+### 실패와 알림
+
+- 개인 구독 범주로 돈 실행이 실패하면 선언의 `failures` 패턴으로 Hermes 실패 글을 나누고 대화에 그 종류의 안내 줄을 남긴다. 다시 시도하거나 다른 범주로 돌리지 않는다. 맞는 패턴이 없으면 일반 실패 그대로다. 맡긴 실행은 알림 줄 없이 아래 토큰 상태와 관리자 알림만 같다.
+- 한도는 재설정 시각을 서비스 시간대로 보인다. 결제와 과부하는 안내만 한다.
+- 인증 실패는 실행이 시작할 때 들었던 "profile 에 반영됐다고 확인한 토큰 번호" 가 지금 항목과 같고, 그 자리에서 다시 써 본 결과 같은 값이 이미 있을 때만 토큰을 "거절됨"("다시 넣어 주세요")으로 바꾸고 주인에게 알림 하나를 남긴다. 다시 넣기 전까지 알림은 하나다. 사본은 지우지 않는다.
+- 쓸 수 없음(provider 를 부르지 못함, profile 에 아직 토큰이 없음)은 다시 써서 고쳐지면 알리지 않고, 고쳐지지 않으면 그 그룹 관리자에게 읽지 않은 알림 하나만 남긴다.
+- 하루 한 번 넣은 날로부터 335일(선언의 수명에서 미리 알릴 일수를 뺀 날)이 지난 "입력됨" 토큰의 주인에게 미리 알림 하나를 남긴다. 관리자가 범주를 끈 동안과 거절됨 토큰은 건너뛴다.
+- 알림을 누르면 주인은 설정 "AI 구독", 관리자는 관리자 "모델" 로 간다.
+
+### 실행 기록과 비용
+
+- 실행의 provider 가 개인 구독 선언의 provider 면 에이전트의 비용 방식과 상관없이 실제 청구액을 비우고 구독 환산 금액만 적는다. 가격은 선언의 가격 이름과 꼬리(긴 맥락 표시)를 뗀 모델로 찾는다.
+- 실행 목록과 트리, 사용량 내역의 모델 축은 그 provider 를 선언의 이름(예: "Claude 구독")으로 보인다.
 
 모델을 정하는 나머지 동작은 [모델과 사용량](../model-usage/README.md) 의 「모델 선택」, AI 계정을 함께 쓰는 결정은 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 가 갖는다.

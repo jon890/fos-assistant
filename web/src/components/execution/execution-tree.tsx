@@ -61,6 +61,8 @@ export type ExecutionTreeNode = {
   agentName: string | null;
   status: string;
   provider?: string | null;
+  /** provider 가 개인 구독 선언의 것이면 선언의 이름. 아니면 null 이다 */
+  providerLabel?: string | null;
   model: string | null;
   inputTokens: number | null;
   cachedInputTokens?: number | null;
