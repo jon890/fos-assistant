@@ -26,6 +26,14 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
     Optional<Conversation> findByIdAndUserIdAndDeletedAtIsNull(Long id, Long userId);
 
 
+    /** 그 사용자의 대화 가운데 번호 목록에 든 것이다. 지운 대화도 든다. */
+    List<Conversation> findByUserIdAndIdIn(Long userId, Collection<Long> ids);
+
+
+    /** 그 사용자의 대화 가운데 공개 번호 목록에 든 것이다. 지운 대화도 든다. */
+    List<Conversation> findByUserIdAndPublicIdIn(Long userId, Collection<UUID> publicIds);
+
+
     /**
      * 대화의 주인 번호다. 암호화한 메시지를 풀 때 AAD 를 만든다(ADR-20261008 / data-encryption).
      *

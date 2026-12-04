@@ -89,3 +89,15 @@ test("결과 블록이 어긋나도 제목 속성을 자르지 않고 쓰며, �
 test("같은 이름의 속성이 두 번이면 서버와 같이 마지막 값을 제목으로 쓴다", () => {
   assert.equal(excerptOf('<result title="앞" title="뒤">\n<item>항목</item>\n</result>'), "뒤");
 });
+
+test("기본 대화의 결과 메시지를 집으면 JSON 이 아니라 읽을 수 있는 글이 앞부분이다", () => {
+  const result = {
+    id: 21,
+    role: "SYSTEM" as const,
+    content:
+      '[결과 메시지] {"v":1,"kind":"CHECK","agent":{"name":"커리어 담당"},"lines":[{"type":"QUESTION","text":"면접 날짜를 알려 주세요"}],"detail":"자세히"}',
+  };
+  assert.equal(replyTargetOf(result)?.excerpt, "커리어 담당의 결과\n면접 날짜를 알려 주세요");
+  assert.equal(replyTargetOf({ id: 22, role: "SYSTEM" as const, content: "[결과 메시지] {깨진" })?.excerpt, "결과를 보이지 못했어요");
+  assert.equal(replyTargetOf({ id: 23, role: "SYSTEM" as const, content: "살펴봤지만 새로 알릴 것이 없어요" }), null);
+});

@@ -34,6 +34,7 @@ import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
 import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
+import { withResultRoots } from "./result-todos";
 import { useProductOffers } from "./use-product-offers";
 import {
   answerTaskSlots,
@@ -131,11 +132,20 @@ export function useConversationTodo({
     if (sending && liveExecutionId !== null) ids.add(liveExecutionId);
     return ids;
   }, [turns, selectedVersions, sending, liveExecutionId]);
+  // 할 일 카드는 보이는 결과 메시지 아래에도 붙는다(check-result-message 설계 「할 일 제안 카드(PR1)」).
+  const todoAnswers = useMemo(
+    () =>
+      withResultRoots(
+        shownAnswers,
+        visibleTurns(turns, selectedVersions).visible,
+      ),
+    [shownAnswers, turns, selectedVersions],
+  );
   const followUps = useRoomFollowUps({
     conversationId,
     room: conversation?.purpose === "ROOM",
     refreshKey: `${refreshKey}:${taskRefresh}`,
-    shownAnswers,
+    shownAnswers: todoAnswers,
   });
   // 맡긴 일 카드는 답 아래에 모두, 답이 화면에 없으면 진행 중과 확인 필요만 대화 맨 아래에 그린다. 그 카드에 딸린 승인은 카드 안에 그린다.
   const flowTasks = useMemo(
@@ -369,6 +379,8 @@ export function useConversationTodo({
     },
     progress,
     entry,
+    /** 결과 메시지 아래에 그릴 할 일 카드다 */
+    resultTodos: followUps.forAnswer,
     /** 위 막대 "확인할 일" 이 1건 이상이다 */
     needsAction: needsCount(counts) > 0,
     status: browserCards.status,

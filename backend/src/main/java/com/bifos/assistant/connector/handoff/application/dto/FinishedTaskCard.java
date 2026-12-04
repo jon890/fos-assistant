@@ -1,0 +1,37 @@
+package com.bifos.assistant.connector.handoff.application.dto;
+
+import com.bifos.assistant.agent.application.dto.AgentLabel;
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 완료한 일이 읽는 카드 하나다. 끝나지 않은 카드도 담아, 부르는 쪽이 그 카드에 묶인 쓰기와 승인을 아직 숨길 수 있게 한다.
+ *
+ * @param key 웹 {@code taskCardKey} 와 같은 {@code task:<번호>}, {@code work:<번호>}
+ * @param finishedAt 끝 상태({@code SUCCEEDED}, {@code FAILED}, {@code STOPPED})일 때 끝난 시각. 아니면 null
+ * @param anchorExecutionId 사람이 있는 일인지 볼 실행. 맡긴 일 카드는 기준 실행, 일 카드는 하위 작업 실행이고 하위 작업 실행이 없으면 일을 맡긴
+ * 실행. 둘 다 없으면 null
+ * @param answerExecutionId 카드를 그리는 답의 실행. 질문 메시지 아래 카드면 null
+ * @param anchorMessageId 카드를 그리는 질문 메시지. 답 아래 카드면 null
+ * @param errorCode 실패 카드의 상태를 정한 실행의 오류 코드. 일 카드와 실패가 아닌 카드는 null
+ * @param executionIds 카드에 묶인 실행 번호
+ * @param actionIds 카드 안 승인 줄의 공개 번호
+ */
+public record FinishedTaskCard(
+    String key,
+    Long taskId,
+    Long workId,
+    Long conversationId,
+    TaskCardState state,
+    AgentLabel agent,
+    Instant finishedAt,
+    Long anchorExecutionId,
+    Long answerExecutionId,
+    Long anchorMessageId,
+    Long resultExecutionId,
+    Long resultMessageId,
+    String errorCode,
+    Set<Long> executionIds,
+    Set<UUID> actionIds) {
+}

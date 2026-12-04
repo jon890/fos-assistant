@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isPublicId } from "@/lib/conversation-id";
+import { TODO_ENTRY_PARAM } from "@/lib/notification";
 import { Notice } from "@/components/ui/notice";
 import {
   inChatHandoff,
@@ -13,6 +15,13 @@ import { useApprovalList } from "./approval-list";
 import { HandoffCard } from "./handoff-list";
 import { ConnectionCard } from "./connection-card";
 import { LoginCard } from "./login-card";
+
+/** 결과 메시지에서 기본 대화 안의 해당 점검 카드로 간다. */
+export function elsewhereHref(conversationId: string): string | null {
+  return isPublicId(conversationId)
+    ? `?${TODO_ENTRY_PARAM}=${conversationId}`
+    : null;
+}
 
 /**
  * 내부 점검에서 기다리는 승인과 넘기기를 기본 대화 맨 아래에 그린다.

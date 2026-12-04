@@ -4,10 +4,12 @@ import com.bifos.assistant.usage.execution.domain.ExecutionAgentRef;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +52,24 @@ public class ExecutionAgentQuery {
             return result;
         }
         executions.findAllById(present).forEach(execution -> result.put(execution.id(), execution.treeRootId()));
+        return result;
+    }
+
+
+    /**
+     * 그 루트 번호들 가운데 줄이 있고 사람이 있는(unattended 가 거짓인) 루트다. 줄이 없는 번호는 사람이 없는 쪽으로 보아 들지 않는다
+     * ({@code SessionOwnerResolver.unattendedTree} 와 같은 규칙).
+     */
+    public Set<Long> attendedRoots(Collection<Long> rootIds) {
+        List<Long> present = rootIds.stream().filter(Objects::nonNull).distinct().toList();
+        Set<Long> result = new HashSet<>();
+        if (!present.isEmpty()) {
+            executions.findAllById(present).forEach(execution -> {
+                if (!execution.unattended()) {
+                    result.add(execution.id());
+                }
+            });
+        }
         return result;
     }
 

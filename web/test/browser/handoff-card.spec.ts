@@ -29,7 +29,7 @@ const NEWER = {
 const DEVICE_TITLE = "「내 브라우저」에서 기기 인증을 해 주세요";
 const CAPTCHA_TITLE = "「내 브라우저」에서 보안 확인을 풀어 주세요";
 const DEVICE_DONE =
-  "「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
+  "[네이버 쇼핑] 「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.";
 
 /** 새 대화를 만들어 질문 하나와 답 하나를 저장하고 그 공개 식별자를 돌려준다. */
 async function createConversation(page: Page): Promise<string> {
@@ -156,7 +156,7 @@ test("카드의 「내 브라우저 열기」 는 새 창 없이 대화 위 패�
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 「그만할래요」 는 그만두는 글을, 이어 갈 수 없거나 이미 닫힌 카드는 글을 보내지 않는다", async ({
+test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거나 이어 갈 수 없거나 이미 닫힌 카드는 글을 보내지 않는다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -196,16 +196,74 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 「그만할
   await expect.poll(() => closes.length).toBe(2);
   await expect(messages).toHaveCount(sent);
 
+  // 그만두면 서버가 알림 줄을 남기고 화면은 보내지 않는다. 그만두는 글을 보내면 비서가 대화의 다른 일을 멈출 수 있다.
   answer = "STOPPED";
   await page.reload();
   await card.getByRole("button", { name: "그만할래요" }).click();
-  await expect(messages.last().locator("p")).toHaveText(
-    "이 일은 그만할게요. 멈춘 단계부터 이어 가지 않아도 돼요.",
-  );
+  await expect.poll(() => closes.length).toBe(3);
+  await expect(card).toHaveCount(0);
+  await expect(messages).toHaveCount(sent);
   expect(closes).toEqual([
     { outcome: "DONE" },
     { outcome: "DONE" },
     { outcome: "STOP" },
+  ]);
+});
+
+test("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만 닫고 글을 보내지 않으며, 다른 카드의 「다 했어요」 는 그 사이트 이름을 붙여 보낸다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  const linkedin = {
+    ...NEWER,
+    connectorId: "linkedin",
+    connectorTitle: "LinkedIn",
+  };
+  let open: unknown[] = [linkedin, HANDOFF];
+  await routeHandoffs(page, conversationId, () => open);
+  const closed: { handoffId: string; outcome: string }[] = [];
+  await page.route(
+    "**/api/chat/conversations/*/handoffs/*/close",
+    (route: Route) => {
+      const handoffId = route.request().url().split("/").at(-2) ?? "";
+      const { outcome } = route.request().postDataJSON() as {
+        outcome: string;
+      };
+      closed.push({ handoffId, outcome });
+      open = open.filter(
+        (handoff) => (handoff as { handoffId: string }).handoffId !== handoffId,
+      );
+      // 이어 가는 글의 사이트 이름은 서버가 답한 것을 쓴다(Control Plane 이 낸 로그인 카드는 플러그인 이름이 같다).
+      return route.fulfill({
+        json:
+          outcome === "STOP"
+            ? { result: "STOPPED" }
+            : { result: "CONTINUE", siteName: "링크드인" },
+      });
+    },
+  );
+  await page.goto(`/chat/${conversationId}`);
+  const cards = page.getByTestId("handoff-card");
+  await expect(cards).toHaveCount(2);
+  const messages = page.getByTestId("user-message");
+  const sent = await messages.count();
+
+  const naver = cards.filter({ hasText: "「네이버 쇼핑」" });
+  await naver.getByRole("button", { name: "그만할래요" }).click();
+  await expect.poll(() => closed.length).toBe(1);
+  await expect(naver).toHaveCount(0);
+  const other = cards.filter({ hasText: "「LinkedIn」" });
+  await expect(other).toBeVisible();
+
+  // 남은 카드를 마치면 그 글만 보낸다. 앞선 그만두기가 글을 보냈다면 메시지가 둘 늘어난다.
+  await other.getByRole("button", { name: "다 했어요", exact: true }).click();
+  await expect(messages.last().locator("p")).toHaveText(
+    "[링크드인] 「내 브라우저」에서 보안 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
+  );
+  await expect(messages).toHaveCount(sent + 1);
+  expect(closed).toEqual([
+    { handoffId: HANDOFF.handoffId, outcome: "STOP" },
+    { handoffId: linkedin.handoffId, outcome: "DONE" },
   ]);
 });
 

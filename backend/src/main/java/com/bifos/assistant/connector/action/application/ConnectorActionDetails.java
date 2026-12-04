@@ -326,6 +326,14 @@ public class ConnectorActionDetails {
     }
 
 
+    /** 승인 카드의 제목이다. {@link #view} 와 같은 선언을 읽고 인자 본문은 열지 않는다. 완료한 일이 줄 제목으로 쓴다. */
+    public static String title(ConnectorAction action, Optional<ConnectorManifest> manifest) {
+        return ConnectorActionView.titleOf(ControlPlaneActions.owns(action)
+            ? ControlPlaneActions.policy(action.toolName())
+            : manifest.flatMap(found -> ConnectorToolPolicies.find(found, action.toolName())));
+    }
+
+
     /**
      * 지금 카탈로그로 볼 때 그 줄의 도구를 한 대화에서 계속 허용할 수 있는가(ADR-20261012 / conversation-grant). 선언이 연
      * 도구만 줄 수 있다. 카탈로그를 읽지 못했거나 도구 선언이 없으면 줄 수 없다. 도구를 선언하지 않는 schema 1 도 여는 선언이 없어 줄 수 없다.

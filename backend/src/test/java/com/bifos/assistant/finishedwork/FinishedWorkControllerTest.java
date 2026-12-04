@@ -1,0 +1,68 @@
+package com.bifos.assistant.finishedwork;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.bifos.assistant.agent.application.dto.AgentLabel;
+import com.bifos.assistant.finishedwork.application.FinishedWorkService;
+import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
+import com.bifos.assistant.finishedwork.application.dto.FinishedDetail;
+import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
+import com.bifos.assistant.finishedwork.application.dto.FinishedWorkView;
+import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
+import com.bifos.assistant.finishedwork.domain.type.FinishedState;
+import com.bifos.assistant.finishedwork.presentation.FinishedWorkController;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+class FinishedWorkControllerTest {
+    private static final CurrentUser MEMBER = new CurrentUser(7L, "member@example.com", "사용자", 1L, UserRole.MEMBER);
+    private static final UUID ROOM = UUID.fromString("019a0000-0000-7000-8000-000000000001");
+
+    private final FinishedWorkService service = mock(FinishedWorkService.class);
+    private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new FinishedWorkController(service, currentUser))
+        .setControllerAdvice(new GlobalExceptionHandler())
+        .build();
+
+
+    @Test
+    @DisplayName("웹 토큰의 사용자로 읽고 약속한 칸과 날짜 꼴을 낸다")
+    void returnsContractFields() throws Exception {
+        when(currentUser.require()).thenReturn(MEMBER);
+        when(service.list(MEMBER)).thenReturn(new FinishedWorkView(LocalDate.parse("2026-12-04"), LocalDate.parse("2026-11-28"), List.of(
+            new FinishedItem("task:42", FinishedKind.TASK, FinishedState.DONE, Instant.parse("2026-12-04T01:00:00Z"),
+                LocalDate.parse("2026-12-04"), null, new AgentLabel("shop", "쇼핑 도우미", null, null),
+                FinishedDetail.task("찾았어요.", null, List.of()), new ChatPlace(ROOM, 41L, null, "task:42")))));
+
+        mvc.perform(get("/api/v1/finished-work"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.today").value("2026-12-04"))
+            .andExpect(jsonPath("$.from").value("2026-11-28"))
+            .andExpect(jsonPath("$.items[0].key").value("task:42"))
+            .andExpect(jsonPath("$.items[0].kind").value("TASK"))
+            .andExpect(jsonPath("$.items[0].state").value("DONE"))
+            .andExpect(jsonPath("$.items[0].finishedAt").exists())
+            .andExpect(jsonPath("$.items[0].day").value("2026-12-04"))
+            .andExpect(jsonPath("$.items[0].agent.name").value("쇼핑 도우미"))
+            .andExpect(jsonPath("$.items[0].detail.result").value("찾았어요."))
+            .andExpect(jsonPath("$.items[0].chat.conversationId").value(ROOM.toString()))
+            .andExpect(jsonPath("$.items[0].chat.executionId").value(41))
+            .andExpect(jsonPath("$.items[0].chat.card").value("task:42"));
+        verify(service).list(MEMBER);
+    }
+}
