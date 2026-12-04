@@ -179,7 +179,7 @@ function MessageBubbleRow({
               <>
                 <span
                   data-testid="skill-chip"
-                  className="mr-1.5 inline-block rounded-full border border-border bg-background px-2 text-xs font-medium leading-5"
+                  className="mr-1.5 inline-block rounded-full border border-border bg-card px-2 text-xs font-medium leading-5 text-foreground"
                 >
                   /{command.name}
                 </span>
@@ -194,7 +194,7 @@ function MessageBubbleRow({
               <VersionSwitcher
                 slot={userVersion}
                 onChange={(index) => onVersionChange(userVersion.slotId, index)}
-                className="text-foreground-soft"
+                onPrimary
               />
             </div>
           ) : null}
@@ -324,6 +324,7 @@ function MessageBubbleRow({
           content={turn.content}
           reveal={turn.reveal}
           streaming={streaming}
+          bubbles
           replies={askReplies}
           openUntil={askOpenUntil}
           onAnswer={

@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
+import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
@@ -81,6 +82,7 @@ class ConnectorFinancialApproval {
     private final Clock clock;
     private final ConnectorActionBodies bodies;
     private final ConnectorWorkLogs workLogs;
+    private final StoppedSubtaskActions stoppedSubtasks;
 
 
     ConnectorActionView approve(CurrentUser user, UUID actionId) {
@@ -101,6 +103,12 @@ class ConnectorFinancialApproval {
             users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
             var action = actions.findByPublicIdForUpdate(actionId).orElseThrow(ConnectorActionDetails::notFound);
             require(Objects.equals(action.userId(), user.id()) && action.status() == ActionStatus.PENDING);
+            if (stoppedSubtasks.stopped(action)) {
+                // 그만둔 하위 작업의 승인이 남았다. 실행하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
+                action.refuse(ConnectorAction.TASK_STOPPED, clock.instant());
+                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(actions.save(action)));
+                return null;
+            }
             var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorFinancialProducer::rejected);
             var checked = current.validateLocked(context, catalog, action, row);
             require(action.expiresAt().isAfter(clock.instant()));
@@ -117,6 +125,9 @@ class ConnectorFinancialApproval {
             feedback.record(entry(action, FeedbackEventType.APPROVED, FeedbackActor.USER));
             return checked;
         });
+        if (snapshot == null) {
+            return ConnectorActionDetails.view(actions.findByPublicId(actionId).orElseThrow(ConnectorActionDetails::notFound), Optional.of(manifest));
+        }
         return ConnectorActionDetails.view(run(user, actionId, context, manifest, snapshot, null, false), Optional.of(manifest));
     }
 

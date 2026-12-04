@@ -76,6 +76,7 @@ export function ConversationSessionView({
   agentLocked,
   agentMissing,
   currentAgent,
+  agentPending,
   startScreen: emptyStart,
   skillCommandsEnabled,
   skillNames,
@@ -122,8 +123,7 @@ export function ConversationSessionView({
   if (notFound) {
     return <ConversationNotFound />;
   }
-  // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 앞뒤 형제만 조건부로 그리고, 가운데에서 아래로
-  // 옮기는 것은 감싸는 요소의 클래스로만 한다. 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워진다.
+  // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워지므로, 앞뒤 형제만 조건부로 그리고 가운데에서 아래로 옮기는 것은 감싸는 요소의 클래스로만 한다.
   return (
     <section className="relative flex h-full min-h-0 min-w-0">
       {startScreen ? null : <h1 className="sr-only">대화</h1>}
@@ -134,7 +134,7 @@ export function ConversationSessionView({
             answerAgent={answerAgent}
             agentLocked={agentLocked}
             agentMissing={agentMissing}
-            agentName={currentAgent?.name}
+            agentName={agentPending ? null : currentAgent?.name}
             progress={todo.progress}
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
