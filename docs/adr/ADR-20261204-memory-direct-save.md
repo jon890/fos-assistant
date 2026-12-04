@@ -2,6 +2,7 @@
 
 - **Date**: 2026-12-04
 - **status**: `accepted`
+- **개정(2026-12-04)**: 개인 작업 지식은 대화에서 말한 작업 사실을 포함해 이 판정을 받지 않고 바로 쓰고, 바깥 글을 읽은 대화에서 쓴 것은 출처 표시를 남긴다. 결정은 [ADR-20261204 / task-knowledge](ADR-20261204-task-knowledge.md) 가 갖는다. 아직 구현하지 않았다.
 - **대체 예정(2026-12-04, 사용자 결정)**: 이 결정 전체를 [ADR-20261204 / memory-auto-save](ADR-20261204-memory-auto-save.md) 가 대체한다. 에이전트가 남기는 기억은 출처와 상관없이 바로 저장하고, 지금 조건은 저장을 막지 않고 출처 표시로만 남는다. 기억 저장 기준의 PR1 이 코드를 바꿀 때 status 를 `superseded` 로 바꾸고 `archive/` 로 옮긴다(아직 구현하지 않았다)
 - **decision-type**: `domain-policy`
 - 이전 기록: [ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md), [ADR-20261008 / memory-remember-guard](archive/ADR-20261008-memory-remember-guard.md)

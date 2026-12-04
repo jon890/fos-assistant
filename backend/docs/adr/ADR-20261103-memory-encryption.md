@@ -1,6 +1,7 @@
 ## ADR-20261103 / memory-encryption: 모든 기억의 제목과 본문을 주인의 데이터 key 로 암호화하고, 그룹 key 를 `user_data_key` 의 줄로 둔다
 
 - **status**: `accepted`
+- **개정(2026-12-04)**: 서비스 공용 범위(`SERVICE`)의 작업 지식과 고침 제안은 주인 key 가 없어 평문으로 둔다. 결정은 [ADR-20261204 / task-knowledge](../../../docs/adr/ADR-20261204-task-knowledge.md) 가 갖는다. 아직 구현하지 않았다.
 - Date: 2026-11-03
 - [ADR-055](archive/ADR-055-민감-memory-본문은-저장할-때-암호화하고-key-는-환경-변수로-받는다.md) 의 「민감 본문만 환경 변수 key 로 암호화한다」, 「제목과 일반 본문은 평문이다」, AAD 와 `content_key_id` 를 이 결정이 대체한다. 암호문 모양 `v1.<IV>.<암호문과 태그>` 와 AES-256-GCM 은 그대로다.
 - [ADR-20261008 / data-encryption](ADR-20261008-data-encryption.md) 의 KEK, 데이터 key, 본문 세 층을 기억에도 쓴다. 그 ADR 의 「데이터 key 는 사용자마다 하나」 에 그룹마다 하나인 줄을 더한다.

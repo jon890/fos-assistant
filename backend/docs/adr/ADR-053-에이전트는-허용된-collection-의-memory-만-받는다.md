@@ -1,6 +1,7 @@
 ## ADR-053: 에이전트는 허용된 collection 의 Memory 만 받는다
 
 - **status**: `accepted` 세 번째 조건(민감 허용)은 [ADR-20261103 / memory-sensitivity-removal](../../../docs/adr/ADR-20261103-memory-sensitivity-removal.md) 이 대체한다.
+- **개정(2026-12-04)**: `task-knowledge` collection(작업 지식)은 어느 에이전트의 조립에도 들지 않고 Control Plane 의 작업 지식 도구로만 읽힌다. 결정은 [ADR-20261204 / task-knowledge](../../../docs/adr/ADR-20261204-task-knowledge.md) 가 갖는다. 아직 구현하지 않았다.
 - **개정(2026-12-03, 사용자 결정)**: `knowledge` collection 은 `agent_memory_collection` 의 줄과 상관없이 찾은 모든 에이전트가 받는다. 다른 collection 의 조건은 그대로다. 결정은 [ADR-20261203 / personal-knowledge](../../../docs/adr/ADR-20261203-personal-knowledge.md) 가 갖는다(아직 구현하지 않았다)
 - **개정(2026-12-04, 사용자 결정)**: Control Plane 이 여는 기억 정리 실행 둘(배포 때 한 번 정리, 하루 정비)은 그 에이전트가 받는 collection 대신 주인의 모든 개인 기억 영역을 본다. 실행마다 새 Hermes session 을 쓰고 끝나면 지워 다른 에이전트 전용 기억이 그 에이전트의 다음 실행에 남지 않게 한다. 근거는 [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "기억 정리 트리 두 가지" 다(아직 구현하지 않았다)
 - **결정**: 에이전트의 실행이 받는 Memory 는 세 조건을 모두 지난 항목이다.
