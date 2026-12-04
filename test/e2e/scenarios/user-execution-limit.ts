@@ -5,12 +5,12 @@
  * 같은 순간 다른 사용자가 하나를 보내 한 사용자의 한도가 다른 사용자를 막지 않는지도 본다.
  * 보류하는 시간에는 요청 판정을 기다린 시간이 포함된다. 글 본문은 합성 글이고 출력하지 않는다.
  *
- * <p>기본으로 한도 4를 잰다. `E2E_MEASURE_USER_LIMITS=2,6` 처럼 주면 그 한도들을 더 잰다.
+ * <p>기본으로 하위 작업과 대화가 함께 쓰는 한도를 잰다. `E2E_MEASURE_USER_LIMITS=2,6` 처럼 주면 그 한도들을 더 잰다.
  */
 import { call, clearPrimary, expect, expectStatus, history, seedConversation, step, usePrimary, type Context, type Scenario } from "../harness.ts";
 
-/** 시험 서버에 명시하는 기본 측정값이다. */
-const BASELINE_LIMIT = 4;
+/** application.yml 의 기본값이다. 하위 작업 네 자리와 대화 한 자리를 쓴다. */
+const BASELINE_LIMIT = 5;
 const LIMIT_ENV = "ASSISTANT_USER_EXECUTION_MAX_RUNNING";
 const ADMISSION_TIMEOUT_MS = 30_000;
 /** 한도보다 몇 개 많이 보내는가 */
