@@ -8,6 +8,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.turn.application.DelegationLines;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
@@ -69,6 +70,9 @@ class DelegatedTaskCardsTest {
     JdbcTemplate jdbc;
 
     @Autowired
+    DelegationLines delegationLines;
+
+    @Autowired
     TestClock clock;
 
     private AppUser owner;
@@ -106,6 +110,7 @@ class DelegatedTaskCardsTest {
             assertThat(card.answerExecutionId()).isEqualTo(root.id());
             assertThat(card.state()).isEqualTo(TaskCardState.SUCCEEDED);
             assertThat(card.resultExecutionId()).isEqualTo(root.id());
+            assertThat(card.delegationIds()).containsExactly(slow.id());
         });
         assertThat(view.recheckAt()).isNull();
     }
@@ -181,6 +186,8 @@ class DelegatedTaskCardsTest {
             assertThat(card.taskId()).isEqualTo(login.id());
             assertThat(card.answerExecutionId()).isEqualTo(login.id());
             assertThat(card.state()).isEqualTo(TaskCardState.NEEDS_ACTION);
+            // 맡긴 실행이 없는 카드다. 비서의 도구는 답의 작업 과정으로 오고 카드 캐릭터는 생각 중이다.
+            assertThat(card.delegationIds()).isEmpty();
         });
     }
 
@@ -200,6 +207,9 @@ class DelegatedTaskCardsTest {
             assertThat(card.taskId()).isEqualTo(shopping.id());
             assertThat(card.answerExecutionId()).isEqualTo(first.id());
             assertThat(card.state()).isEqualTo(TaskCardState.RUNNING);
+            // 화면은 이 번호들의 도구 사건으로 캐릭터를 고른다. 다시 맡긴 실행도 들고, 둘 다 도구 사건이 오는 바로 맡긴 실행이다.
+            assertThat(card.delegationIds()).containsExactly(shopping.id(), again.id());
+            assertThat(card.delegationIds()).allSatisfy(id -> assertThat(delegationLines.directDelegation(id)).isPresent());
         });
         assertThat(before.id()).isNotEqualTo(running.getFirst().taskId());
 

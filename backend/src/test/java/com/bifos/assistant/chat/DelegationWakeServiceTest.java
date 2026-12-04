@@ -245,7 +245,7 @@ class DelegationWakeServiceTest {
 
 
     @Test
-    @DisplayName("끝난 결과가 있고 turn 이 없으면 자동 turn 을 열어 알림 줄과 답을 남긴다")
+    @DisplayName("끝난 결과가 있고 turn 이 없으면 자동 turn 을 열어 알림 줄 없이 답을 남긴다")
     void opensAutoTurnWithNoticeAndAnswerWhenResultFinishedAndIdle() {
         AgentExecution done = delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null);
 
@@ -253,8 +253,7 @@ class DelegationWakeServiceTest {
         awaitIdle(conversation.id());
 
         List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversation.id());
-        assertThat(history).extracting(ChatMessage::role).containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
-        assertThat(history.getFirst().content()).isEqualTo("조사원 에이전트의 결과가 도착했어요");
+        assertThat(history).extracting(ChatMessage::role).as("위임 결과는 알림 줄이 없다").containsExactly(MessageRole.ASSISTANT);
         assertThat(history.getLast().content()).isEqualTo("정리한 답");
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt())
             .as("전했다는 표시")
@@ -314,7 +313,7 @@ class DelegationWakeServiceTest {
 
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id()))
             .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            .containsExactly(MessageRole.ASSISTANT);
     }
 
 
@@ -332,7 +331,7 @@ class DelegationWakeServiceTest {
 
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            .containsExactly(MessageRole.ASSISTANT);
     }
 
 
@@ -354,7 +353,7 @@ class DelegationWakeServiceTest {
         awaitIdle(conversation.id());
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::content)
-            .containsExactly("조사원 에이전트의 결과가 도착했어요", "정리한 답");
+            .containsExactly("정리한 답");
     }
 
 
@@ -521,7 +520,7 @@ class DelegationWakeServiceTest {
 
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            .containsExactly(MessageRole.ASSISTANT);
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt())
             .isNotNull();
     }
@@ -545,10 +544,9 @@ class DelegationWakeServiceTest {
                 + "]\n첫 결과")
             .endsWith("[출처: 맡긴 일, 에이전트: 조사원, 실행 번호: " + second.id() + ", 상태: FAILED, 오류: HERMES_RUN_FAILED, 끝난 시각: "
                 + finishedText() + "]");
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())
-            .getFirst()
-            .content())
-                .isEqualTo("조사원 외 1개 에이전트의 결과가 도착했어요");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::role)
+            .containsExactly(MessageRole.ASSISTANT);
         assertThat(executions.findById(first.id()).orElseThrow().resultDeliveredAt())
             .isNotNull();
         assertThat(executions.findById(second.id()).orElseThrow().resultDeliveredAt())
@@ -639,7 +637,7 @@ class DelegationWakeServiceTest {
 
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
+            .containsExactly(MessageRole.ASSISTANT);
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt())
             .isNotNull();
     }
@@ -661,7 +659,7 @@ class DelegationWakeServiceTest {
 
 
     @Test
-    @DisplayName("대화를 구독하면 알림 줄과 turn 의 시작과 끝을 받는다")
+    @DisplayName("대화를 구독하면 알림 줄 사건 없이 turn 의 시작과 끝을 받는다")
     void subscriberReceivesNoticeAndTurnStartAndEnd() {
         List<ChatEvent> received = new CopyOnWriteArrayList<>();
         Runnable unsubscribe = hub.subscribe(conversation.id(), received::add);
@@ -674,14 +672,9 @@ class DelegationWakeServiceTest {
 
         // 맡긴 줄의 상태 사건(delegation)도 같은 구독에 오지만 이 검사는 turn 의 사건만 본다.
         List<ChatEvent> turnEvents = withoutDelegationLines(received);
-        assertThat(turnEvents).extracting(ChatEvent::type).containsSubsequence("system", "started", "done");
-        ChatEvent system = turnEvents.getFirst();
-        assertThat(system.text()).isEqualTo("조사원 에이전트의 결과가 도착했어요");
-        assertThat(system.conversationId()).isEqualTo(conversation.publicId());
-        assertThat(system.messageId())
-            .isEqualTo(messages.findByConversationIdOrderByIdAsc(conversation.id())
-                .getFirst()
-                .id());
+        assertThat(turnEvents).extracting(ChatEvent::type).containsSubsequence("started", "done").doesNotContain("system");
+        ChatEvent started = turnEvents.getFirst();
+        assertThat(started.conversationId()).isEqualTo(conversation.publicId());
     }
 
 
@@ -697,9 +690,7 @@ class DelegationWakeServiceTest {
         assertThat(pendingStore.read(conversation.id()).held()).as("멈춘 대기 줄").isTrue();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role, ChatMessage::content)
-            .containsExactly(
-                tuple(MessageRole.SYSTEM, "조사원 에이전트의 결과가 도착했어요"),
-                tuple(MessageRole.ASSISTANT, "정리한 답"));
+            .containsExactly(tuple(MessageRole.ASSISTANT, "정리한 답"));
         assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt()).as("전했다는 표시").isNotNull();
     }
 

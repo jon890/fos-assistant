@@ -21,12 +21,34 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     Optional<ProductOffer> findByPublicIdAndUserId(UUID publicId, Long userId);
 
 
+    /**
+     * 잠그기 전에 대화 번호만 읽는다. 카드 엔티티를 먼저 올리면 이어지는 잠금 읽기가 잠금 전 상태를 그대로 쓴다.
+     */
+    @Query("select o.conversationId from ProductOffer o where o.publicId = :publicId and o.userId = :userId")
+    Optional<Long> findConversationIdByPublicIdAndUserId(@Param("publicId") UUID publicId, @Param("userId") Long userId);
+
+
     Optional<ProductOffer> findFirstByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(
         Long userId, Long conversationId, OfferStatus status, Instant now);
 
 
     /** 그 대화의 카드를 만든 차례로 읽는다. */
     List<ProductOffer> findByConversationIdAndUserIdOrderByIdAsc(Long conversationId, Long userId);
+
+
+    /**
+     * 그 대화의 열린 카드를 번호 순으로 잠근다. 새 카드를 넣기 전에 앞 카드를 접을 때 쓴다. 대화 줄을 잠근 뒤에 부른다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select o from ProductOffer o
+             where o.conversationId = :conversationId
+               and o.userId = :userId
+               and o.status = :status
+             order by o.id
+            """)
+    List<ProductOffer> lockOpenOfConversation(
+        @Param("conversationId") Long conversationId, @Param("userId") Long userId, @Param("status") OfferStatus status);
 
 
     /** 카드 상태를 바꾸기 전에 잠그고 읽는다. 같은 카드의 고르기와 취소가 차례로 처리된다. */

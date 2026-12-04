@@ -89,13 +89,14 @@ public class MessageHistoryViews {
         Map<Long, GeneratedImageDetail> images = generatedImages.details(user.id(), conversationId, produced.values());
         Map<Long, List<PutFileDetail>> put = putFiles.byMessage(history.stream().map(ChatMessage::id).toList());
         Map<Long, DeliveryState> deliveryStates = deliveries.statesByNotice(conversationId, noticeIds);
+        Map<Long, DeliveryState> answerStates = answerStates(conversationId, history);
         Map<Long, SourceReadSummary> sourceReadByMessage = sourceReads.of(history);
         Map<Long, List<DelegationLine>> delegations = chat.delegationsByAnswer(history);
         Map<Long, List<DelegationLine>> deliveredResults = chat.deliveredResults(user, conversationId, noticeIds);
         MentionMarks mentions = chat.mentionMarks(user, conversationId, history);
         Map<Long, String> nativeStatuses = noticeStatuses.byNotice(conversationId, noticeIds);
         Map<Long, RoomNoticeLink> links = noticeLinks(user, history);
-        return new Lookups(userNames.find(user.id()), byId, withChildren, switched, activity, statuses, attached, produced, images, put, deliveryStates, sourceReadByMessage, delegations, deliveredResults, mentions, nativeStatuses, links);
+        return new Lookups(userNames.find(user.id()), byId, withChildren, switched, activity, statuses, attached, produced, images, put, deliveryStates, answerStates, sourceReadByMessage, delegations, deliveredResults, mentions, nativeStatuses, links);
     }
 
 
@@ -124,7 +125,7 @@ public class MessageHistoryViews {
             it.executionId() == null || found.statuses().get(it.executionId()) == null
                 ? null
                 : found.statuses().get(it.executionId()).name(),
-            deliveryOf(it, found.deliveryStates()),
+            deliveryOf(it, found),
             it.role() == MessageRole.ASSISTANT ? found.sourceReadByMessage().get(it.id()) : null,
             it.role() == MessageRole.ASSISTANT && it.executionId() != null
                 ? found.delegations().getOrDefault(it.executionId(), List.of())
@@ -156,6 +157,7 @@ public class MessageHistoryViews {
         Map<Long, GeneratedImageDetail> images,
         Map<Long, List<PutFileDetail>> put,
         Map<Long, DeliveryState> deliveryStates,
+        Map<Long, DeliveryState> answerStates,
         Map<Long, SourceReadSummary> sourceReadByMessage,
         Map<Long, List<DelegationLine>> delegations,
         Map<Long, List<DelegationLine>> deliveredResults,
@@ -188,12 +190,32 @@ public class MessageHistoryViews {
     }
 
 
-    /** 알림 줄이 아니거나 그 줄을 마지막 알림 줄로 가진 묶음이 없으면 null 이다. */
-    private static DeliveryView deliveryOf(ChatMessage message, Map<Long, DeliveryState> deliveries) {
-        if (message.role() != MessageRole.SYSTEM) {
-            return null;
-        }
-        DeliveryState state = deliveries.get(message.id());
+    /**
+     * 결과 답 메시지 번호마다 그 답의 실행을 마지막 시도로 가진 알림 줄 없는 묶음의 번호와 상태다. 한 실행의 답이 여럿이면 마지막 답에만 둔다. 단추가
+     * 한 묶음에 하나이게 한다.
+     */
+    private Map<Long, DeliveryState> answerStates(Long conversationId, List<ChatMessage> history) {
+        Map<Long, Long> lastAnswer = new HashMap<>();
+        history.stream()
+            .filter(it -> it.role() == MessageRole.ASSISTANT && it.executionId() != null)
+            .forEach(it -> lastAnswer.merge(it.executionId(), it.id(), Math::max));
+        Map<Long, DeliveryState> byMessage = new HashMap<>();
+        deliveries.statesByExecution(conversationId, lastAnswer.keySet())
+            .forEach((executionId, state) -> byMessage.put(lastAnswer.get(executionId), state));
+        return byMessage;
+    }
+
+
+    /**
+     * 다시 전달 단추를 그릴 묶음이다. 알림 줄은 그 줄을 마지막 알림 줄로 가진 묶음, 결과 답은 {@link #answerStates} 다
+     * (단추 자리는 {@link com.bifos.assistant.chat.delivery.application.ResultDeliveryReads} 가 설명한다). 없으면 null 이다.
+     */
+    private static DeliveryView deliveryOf(ChatMessage message, Lookups found) {
+        DeliveryState state = switch (message.role()) {
+            case SYSTEM -> found.deliveryStates().get(message.id());
+            case ASSISTANT -> found.answerStates().get(message.id());
+            default -> null;
+        };
         return state == null
             ? null
             : new DeliveryView(state.deliveryId(), state.status().name());

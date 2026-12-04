@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, type ReactNode, type RefObject } from "react";
-import { AgentJelly } from "@/components/agent/agent-jelly";
+import { AgentAvatar } from "@/components/agent/agent-avatar";
+import { useAnswerAgent } from "@/components/agent/agent-badge";
 import { PRIMARY_AGENT_NAME, subjectOf } from "@/lib/agent";
 import type { JellyMood } from "@/lib/jelly-mood";
 import { useInScrollView } from "./use-in-scroll-view";
 
-/** 답 자리 캐릭터의 상태와, 답 자리가 보이는지 받을 곳이다. 기본 비서 대화만 준다 */
+/** 답 자리 캐릭터의 상태와, 답 자리가 보이는지 받을 곳이다 */
 export type LiveAvatar = {
   mood: JellyMood | null;
   onVisible(visible: boolean): void;
@@ -53,7 +54,8 @@ export function WaitingIndicator({
 }
 
 /**
- * 기본 비서 대화의 답 자리 캐릭터다(docs/features/chat/agent-avatar/spec.md 의 REQ4, REQ5). 상태가 없으면 둘 다 null 이다.
+ * 답 자리 캐릭터다(docs/features/chat/agent-avatar/spec.md 의 REQ4, REQ5). 상태가 없으면 둘 다 null 이다.
+ * 캐릭터는 답 줄 문맥의 대화 에이전트다. 기본 비서는 살구빛, 다른 에이전트의 보관함 대화는 그 에이전트의 색이다(DECISION25).
  *
  * <p>기다림 표시와 도는 작업 과정 알약이 같은 `avatar` 를 받아 한 곳에만 그린다. 상태가 바뀌어도 같은 요소에서 속성만 바뀐다.
  * 답 자리가 스크롤 상자 안에 보이는지 `live.onVisible` 로 알린다. 캐릭터가 있으면 캐릭터가, 없으면(글만 흐르는 답) 목록 끝에 둘
@@ -64,6 +66,7 @@ export function useLiveAvatar(
   live: LiveAvatar | null | undefined,
 ): { avatar: ReactNode; tail: ReactNode } {
   const mood = live?.mood ?? null;
+  const agent = useAnswerAgent();
   const onVisible = live?.onVisible;
   const seen = useRef<{ avatar: boolean | null; tail: boolean | null }>({
     avatar: null,
@@ -83,7 +86,8 @@ export function useLiveAvatar(
   return {
     avatar: (
       <span ref={observeAvatar} className="flex shrink-0">
-        <AgentJelly
+        <AgentAvatar
+          agent={agent}
           data-testid="live-avatar"
           mood={mood}
           motion="loop"

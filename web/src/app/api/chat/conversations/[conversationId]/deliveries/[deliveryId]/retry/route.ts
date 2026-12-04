@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requestControlPlane } from "@/lib/control-plane";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
+import { rejectCrossOrigin } from "@/lib/same-origin";
 
 type RouteContext = {
   params: Promise<{ conversationId: string; deliveryId: string }>;
@@ -11,7 +12,9 @@ type RouteContext = {
 const DELIVERY_ID = /^[1-9][0-9]{0,18}$/;
 
 /** 실패하거나 중지한 결과 전달을 저장된 결과만으로 다시 전달하는 SSE 연결을 Control Plane 에서 그대로 전달한다. */
-export async function POST(_request: Request, context: RouteContext) {
+export async function POST(request: Request, context: RouteContext) {
+  const rejected = rejectCrossOrigin(request);
+  if (rejected) return rejected;
   const { conversationId, deliveryId } = await context.params;
   if (!isConversationId(conversationId)) {
     return errorResponse(

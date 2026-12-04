@@ -35,7 +35,7 @@ port 가 무엇을 감싸야 하는지 정하려고 지금 기대는 곳을 모�
 | 실행 | turn 제출, 사건 스트림, 끝난 결과, 중지, 글 끼워 넣기, 실행 조회, 잃은 실행 해제, session 삭제, 실제로 돈 모델 읽기 | `AgentRuntime`. Hermes 구현은 `HermesAgentRuntime` 이고 그 안에서 `HermesRunsClient` 를 부른다 |
 | 지침과 기억 | 실행마다 `instructions` 에 공통 답변 지침과 요청자가 볼 수 있는 Memory 를 넣는다 | `RunCommand` |
 | Control Plane 도구 | Hermes 가 Control Plane MCP 서버를 부르고, `fos-ctx` plugin 이 실행 맥락을 서명해 요청자를 정한다([MCP 와 토큰](../mcp/README.md)) | `hermes/plugins/fos-ctx/` |
-| 플러그인과 승인 | 플러그인 설치와 바인딩, 보관 파일, 도구 호출 판정과 승인 카드 | `HermesConnectorClient`, `fos-ctx` hook |
+| 플러그인과 승인 | 플러그인 설치와 바인딩, 연결 값을 받는 실행기와 원격 중계 정의, 도구 호출 판정과 승인 카드 | `HermesConnectorClient`, `fos-ctx` hook |
 | 위임 | Control Plane 이 맡기는 위임과 Hermes 내장 하위 에이전트, 그 사용량 | `AgentRuntime`, 사건 스트림 |
 | profile | profile 생성과 삭제, 성격 글, 환경 값 | `HermesDashboardClient` |
 | 도구와 스킬 | toolset 목록과 켜기, 스킬 목록과 게시 | `HermesToolsetClient`, `HermesSkillClient` |
@@ -82,7 +82,7 @@ Hermes 실행과 Codex app-server 가 짝이 맞는 곳은 이렇다.
 - **사용자 격리는 프로세스와 `CODEX_HOME` 으로 한다.** 로그인, 설정, thread 기록이 `CODEX_HOME` 하나에 모인다. 2026-11-17 조사가 읽은 가이드는 인스턴스 하나로 여러 사용자를 받지 말라고 한다. Hermes 의 profile 에 해당하는 것이 「사용자마다 `CODEX_HOME` 과 프로세스」 다.
 - **Control Plane 도구를 부르는 요청자를 정하는 방법이 새로 필요하다.** 지금은 `fos-ctx` plugin 이 Hermes 안에서 실행 맥락을 서명한다([MCP 와 토큰](../mcp/README.md)). Codex 에는 그 plugin 이 없다. 프로세스가 사용자마다 따로이므로 MCP 서버 설정에 그 사용자의 토큰을 넣는 길이 있지만, 어느 실행이 불렀는지까지 정하는 방법은 설계에서 확인해야 한다.
 - **셸과 파일 도구를 어떻게 둘지 정해야 한다.** Codex 는 코딩 하네스라 명령 실행과 파일 변경이 기본 도구다. 지금 셸과 파일 도구는 사용자별 Docker 실행 공간에서만 돈다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)). Codex 쪽에서 끄거나 승인으로 막지 않으면 이 경계가 깨진다.
-- **Codex 쪽에 없는 것**: 플러그인 설치와 보관 파일, 스킬 게시, toolset 설정, 예약 작업, 플러그인 사건. 모두 Hermes 대시보드 plugin 에 기대고 있어 옮기려면 각각 새로 만들어야 한다.
+- **Codex 쪽에 없는 것**: 플러그인 설치와 실행기, 스킬 게시, toolset 설정, 예약 작업, 플러그인 사건. 모두 Hermes 대시보드 plugin 에 기대고 있어 옮기려면 각각 새로 만들어야 한다.
 - **버전 계약**: 스키마를 뽑는 명령이 있어 버전마다 계약 테스트를 만들 수 있다고 2026-11-17 조사가 적었다. 이번에 읽은 문서 범위에서는 그 명령을 확인하지 못했다.
 
 ### 열린 Agent Runtime 후보

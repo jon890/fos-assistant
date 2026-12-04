@@ -607,3 +607,74 @@ test("그만둔 카드에 딸린 거절된 승인은 접힌 카드 안에 거절
   await expect(inline.getByTestId("approval-rejected")).toHaveText("일을 그만둬서 거절됐어요");
   await expect(inline.getByTestId("approval-reject")).toHaveCount(0);
 });
+
+/** 일 카드(multi-task-card 설계 「카드 응답」)다. 맡긴 일 카드 번호(`taskId`)는 비고 일 번호(`workId`)로 가리킨다. */
+function workCard(answerExecutionId: number, state: string, extra = {}) {
+  return {
+    ...card(answerExecutionId, state),
+    taskId: null,
+    workId: 77,
+    anchorMessageId: null,
+    summarizing: false,
+    resultDelivery: null,
+    subtasks: [
+      { subtaskId: 1, title: "운동화 찾기", status: "RUNNING" },
+      { subtaskId: 2, title: "가격 비교", status: "WAITING" },
+    ],
+    ...extra,
+  };
+}
+
+test("하위 작업 둘인 일 카드는 맡긴 답 아래 지금 카드 모양으로 보이고, 그만두기는 일 그만두기 경로를 부른다", async ({ page }, testInfo) => {
+  const { conversationId, executionId } = await createConversation(page, `일 카드 ${Date.now()}`);
+  await routeTasks(page, conversationId, () => [workCard(executionId, "RUNNING")]);
+  const workStops: string[] = [];
+  await page.route(`**/api/chat/conversations/${conversationId}/works/*/stop`, (route: Route) => {
+    workStops.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: { result: "STOPPED", card: workCard(executionId, "RUNNING") } });
+  });
+  const taskStops = await routeStop(page, conversationId, () => ({ result: "STOPPED", card: null }));
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline).toHaveCount(1);
+  await expect(inline).toHaveAttribute("data-task-key", "work:77");
+  await expect(inline.getByTestId("task-card-state")).toHaveText("진행 중");
+  await expect(inline).toContainText("쇼핑 담당에게 맡긴 일");
+  await expect(progressLine(page)).toHaveText("맡긴 일 1건 진행 중");
+  // CI 브라우저 job 이 `warm-*.png` 를 산출물로 올린다. PR 의 휴대폰과 넓은 화면 사진이다.
+  await page.screenshot({ path: testInfo.outputPath("warm-work-card-running.png") });
+
+  // 일 카드에는 기준 실행이 없어 진행 내역 보기가 없다.
+  await menuOf(page).click();
+  await expect(page.getByRole("menuitem", { name: "진행 내역 보기" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "그만두기" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "그만두기" }).click();
+
+  await expect(inline.getByTestId("task-card-state")).toHaveText("그만뒀어요");
+  expect(workStops).toEqual([`/api/chat/conversations/${conversationId}/works/77/stop`]);
+  expect(taskStops).toEqual([]);
+});
+
+test("결과 답이 실패한 일 카드에는 「결과 다시 전달」 이 있고 누르면 그 묶음을 다시 전달한다", async ({ page }, testInfo) => {
+  const { conversationId, executionId } = await createConversation(page, `일 카드 다시 전달 ${Date.now()}`);
+  await routeTasks(page, conversationId, () => [
+    workCard(executionId, "SUCCEEDED", { resultDelivery: { deliveryId: 31, status: "FAILED" } }),
+  ]);
+  const retries: string[] = [];
+  await page.route(`**/api/chat/conversations/${conversationId}/deliveries/*/retry`, (route: Route) => {
+    retries.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 409, json: { code: "CONVERSATION_BUSY", message: "busy" } });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
+  await expect(inline.getByTestId("delivery-status")).toHaveText("결과를 정리하지 못했어요");
+  // 끝난 일 카드는 고를 메뉴 항목이 없어 메뉴를 그리지 않는다.
+  await expect(menuOf(page)).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("warm-work-card-retry.png") });
+
+  await inline.getByRole("button", { name: "결과 다시 전달" }).click();
+  await expect.poll(() => retries).toEqual([`/api/chat/conversations/${conversationId}/deliveries/31/retry`]);
+});

@@ -186,27 +186,37 @@ public class ResultDeliveryRecorder {
 
 
     /**
-     * 그 대화의 묶음마다 마지막 시도가 저장한 마지막 알림 줄을 열쇠로, 묶음의 번호와 상태를 낸다. 이력 API 가 알림 줄 아래에
-     * 그린다.
+     * 그 알림 줄들 가운데 묶음의 마지막 시도가 저장한 마지막 알림 줄인 것마다 그 묶음의 번호와 상태다. 이력 API 가 알림 줄 아래에 그린다. 나눠 받은
+     * 이력이 받은 줄만 묻는다(chat-paging 스펙 REQ7).
      *
-     * <p>마지막 시도에 알림 줄이 없으면 그 묶음은 빠진다. 질의는 한 번이다.
+     * <p>마지막 시도에 알림 줄이 없는 묶음과 일 묶음은 빠진다. 일 묶음을 다시 전달하면 "다시 전달" 알림 줄이 마지막 알림 줄이 되는데, 그 묶음의
+     * 단추는 일 카드가 갖는다.
      */
-    @Transactional(readOnly = true)
-    public Map<Long, DeliveryState> statesByNotice(Long conversationId) {
-        return statesOf(deliveries.findByConversationId(conversationId));
+    public Map<Long, DeliveryState> statesByNotice(Long conversationId, Collection<Long> noticeIds) {
+        return noticeIds.isEmpty() ? Map.of() : statesOf(deliveries.findByConversationIdAndLastAttemptNoticeMessageIdIn(conversationId, noticeIds));
     }
 
 
-    /** {@link #statesByNotice(Long)} 를 그 알림 줄들로 좁힌다. 나눠 받은 이력이 받은 줄만 묻는다(chat-paging 스펙 REQ7). */
-    public Map<Long, DeliveryState> statesByNotice(Long conversationId, Collection<Long> noticeIds) {
-        return noticeIds.isEmpty() ? Map.of() : statesOf(deliveries.findByConversationIdAndLastAttemptNoticeMessageIdIn(conversationId, noticeIds));
+    /**
+     * 그 실행 번호들 가운데 알림 줄 없는 묶음의 마지막 시도 실행인 것마다 그 묶음의 번호와 상태다. 이력 API 가 결과 답 아래에 다시 전달 단추를
+     * 그린다. 일 묶음은 뺀다.
+     */
+    public Map<Long, DeliveryState> statesByExecution(Long conversationId, Collection<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, DeliveryState> states = new HashMap<>();
+        deliveries.findByConversationIdAndLastAttemptExecutionIdIn(conversationId, executionIds).stream()
+            .filter(delivery -> delivery.lastAttemptNoticeMessageId() == null && delivery.workId() == null)
+            .forEach(delivery -> states.put(delivery.lastAttemptExecutionId(), new DeliveryState(delivery.id(), delivery.status())));
+        return states;
     }
 
 
     private static Map<Long, DeliveryState> statesOf(List<ResultDelivery> found) {
         Map<Long, DeliveryState> states = new HashMap<>();
         found.stream()
-            .filter(delivery -> delivery.lastAttemptNoticeMessageId() != null)
+            .filter(delivery -> delivery.lastAttemptNoticeMessageId() != null && delivery.workId() == null)
             .forEach(delivery -> states.put(
                 delivery.lastAttemptNoticeMessageId(), new DeliveryState(delivery.id(), delivery.status())));
         return states;
@@ -214,19 +224,20 @@ public class ResultDeliveryRecorder {
 
 
     /**
-     * 그 대화의 위임 결과 알림 줄 번호마다 그 줄이 전한 위임 실행 번호다. 묶음의 항목 순서다. 이력 API 가 결과 도착 줄의 이름표를
-     * 그리는 데 쓴다.
+     * 그 위임 결과 알림 줄들마다 그 줄이 전한 위임 실행 번호다. 묶음의 항목 순서다. 이력 API 가 결과 도착 줄의 이름표를 그리는 데 쓴다. 위임 결과
+     * 알림 줄은 이제 만들지 않으므로 옛 줄만 찬다.
      *
      * <p>주인 확인은 부르는 쪽이 마친 번호로 부른다. 실행 번호로 읽지 못하는 항목은 뺀다.
      */
-    public Map<Long, List<Long>> delegationResultsByNotice(Long conversationId) {
-        return delegationResultsOf(deliveries.findByConversationId(conversationId));
+    public Map<Long, List<Long>> delegationResultsByNotice(Long conversationId, Collection<Long> noticeIds) {
+        return noticeIds.isEmpty() ? Map.of() : delegationResultsOf(deliveries.findByConversationIdAndDelegationNoticeMessageIdIn(conversationId, noticeIds));
     }
 
 
-    /** {@link #delegationResultsByNotice(Long)} 를 그 알림 줄들로 좁힌다. */
-    public Map<Long, List<Long>> delegationResultsByNotice(Long conversationId, Collection<Long> noticeIds) {
-        return noticeIds.isEmpty() ? Map.of() : delegationResultsOf(deliveries.findByConversationIdAndDelegationNoticeMessageIdIn(conversationId, noticeIds));
+    /** {@link #delegationResultsByNotice(Long, Collection)} 를 그 대화의 모든 옛 위임 결과 알림 줄로 읽는다. 끝난 맡긴 일 카드의 "결과 보기" 가 쓴다. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<Long>> delegationResultsByNotice(Long conversationId) {
+        return delegationResultsOf(deliveries.findByConversationId(conversationId));
     }
 
 
@@ -258,7 +269,8 @@ public class ResultDeliveryRecorder {
     }
 
 
-    private static List<Long> delegationExecutionIds(ResultDelivery delivery) {
+    /** 묶음 항목 가운데 위임 결과의 실행 번호다. 항목 순서다. 실행 번호로 읽지 못하는 항목은 뺀다. */
+    static List<Long> delegationExecutionIds(ResultDelivery delivery) {
         List<Long> executionIds = new ArrayList<>();
         for (DeliveryItemRef item : readItems(delivery.id(), delivery.itemsJson())) {
             if (!DELEGATION_SOURCE.equals(item.source())) {
