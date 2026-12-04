@@ -323,7 +323,9 @@ test("살펴보기 승인 알림으로 들어오면 점검 카드를 읽은 뒤 
   release();
 
   const section = page.getByTestId("message-scroll").getByTestId("todo-elsewhere");
-  await expect(section.getByRole("heading")).toBeInViewport();
+  await expect(
+    section.getByRole("heading", { name: "살펴보기에서 확인할 일", exact: true }),
+  ).toBeInViewport();
   await expect(section.getByTestId("approval-card")).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
