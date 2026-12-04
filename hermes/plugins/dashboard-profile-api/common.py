@@ -29,9 +29,12 @@ def _service_profile(directory: pathlib.Path) -> bool:
     """이 서비스가 쓰는 profile 인가. 관리 표식이나, 관리 표식 전에 만든 profile 에 운영자가 둔 플러그인 표식을 본다.
 
     어느 profile 에 쓸지는 Control Plane 이 바인딩으로 고른다. 이 함수는 표식이 없는 profile 에 쓰지 않게 막는다.
-    profile 을 지우는 판정은 이 함수가 아니라 관리 표식만 본다.
+    profile 을 지우는 판정은 이 함수가 아니라 관리 표식만 본다. 플러그인 표식만 있는 profile 에서 운영자 자료를 지키는 조건은
+    부르는 쪽이 따로 둔다(예: 개인 구독 토큰의 `model_provider_credentials`).
     """
     return (directory / MANAGED_MARKER).is_file() or (directory / CONNECTOR_HOST_MARKER).is_file()
+
+
 # Control Plane MCP 서버 이름이다.
 CONTROL_PLANE_MCP = "fos-assistant"
 
