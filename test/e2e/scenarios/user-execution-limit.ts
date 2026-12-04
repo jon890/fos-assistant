@@ -1,9 +1,9 @@
 /**
  * 사용자 한 명의 동시 실행 한도를 지키는지 재고, 한도마다 처리량과 응답 시간을 출력한다.
  *
- * <p>가짜 Hermes 가 새 실행을 일정 시간 붙잡도록 하고, 한 사용자가 한도보다 2 개 많은 대화를 한꺼번에 보낸다.
+ * <p>가짜 Hermes 가 수락한 실행을 붙잡은 상태에서, 한 사용자가 한도보다 2 개 많은 대화를 한꺼번에 보낸다.
  * 같은 순간 다른 사용자가 하나를 보내 한 사용자의 한도가 다른 사용자를 막지 않는지도 본다.
- * 지연은 정한 값이라 실제 모델이 걸리는 시간이 아니다. 글 본문은 합성 글이고 출력하지 않는다.
+ * 요청의 수락 여부가 모두 정해지면 실행을 푼다. 응답 시간에는 이 대기도 포함된다.
  *
  * <p>기본 한도 하나만 잰다. `E2E_MEASURE_USER_LIMITS=2,6` 처럼 주면 그 한도들을 더 잰다.
  */
@@ -12,8 +12,6 @@ import { call, clearPrimary, expect, expectStatus, history, seedConversation, st
 /** 설정의 기본값이다. 이 값은 환경 변수를 주지 않고 잰다. */
 const DEFAULT_LIMIT = 4;
 const LIMIT_ENV = "ASSISTANT_USER_EXECUTION_MAX_RUNNING";
-/** 가짜 Hermes 가 새 실행을 붙잡는 시간이다. 문서의 측정 조건이 이 값을 적는다. */
-const RUN_DELAY_MS = 1_500;
 /** 한도보다 몇 개 많이 보내는가 */
 const OVERFLOW = 2;
 
@@ -94,13 +92,37 @@ async function measure(
   const [kidConversation] = await conversationsFor(context, context.tokens.kid, kidAgentCode, 1);
   context.hermes.resetRunConcurrency();
 
-  // 다른 사용자 요청이 먼저 실패해도 러너의 catch와 finally로 전달한다.
-  const all = await Promise.all([
-    ...auntConversations.map((conversationId, index) =>
-      send(context, context.tokens.aunt, `부하 측정 ${limit}-${index + 1}`, conversationId),
-    ),
-    send(context, context.tokens.kid, `부하 측정 ${limit}-kid`, kidConversation!),
-  ]);
+  let rejectedCount = 0;
+  const sendMeasured = async (token: string, text: string, conversationId: string) => {
+    const result = await send(context, token, text, conversationId);
+    if (result.status !== 200) rejectedCount++;
+    return result;
+  };
+
+  const requests = [
+    ...auntConversations.map((conversationId, index) => ({
+      token: context.tokens.aunt,
+      text: `부하 측정 ${limit}-${index + 1}`,
+      conversationId,
+    })),
+    { token: context.tokens.kid, text: `부하 측정 ${limit}-kid`, conversationId: kidConversation! },
+  ];
+  context.hermes.holdMeasuredRuns(requests.map(({ text }) => text));
+  const responses = Promise.all(requests.map(({ token, text, conversationId }) =>
+    sendMeasured(token, text, conversationId),
+  ));
+  const completed = responses.then(() => true);
+  try {
+    const deadline = Date.now() + 30_000;
+    while (context.hermes.runConcurrency().maxTotal + rejectedCount < sent + 1) {
+      expect(Date.now() < deadline, "요청의 수락 또는 거절을 모두 확인하지 못했다");
+      // 요청 오류는 다음 관측까지 기다리지 않고 러너에 전달한다.
+      if (await Promise.race([completed, new Promise<false>((done) => setTimeout(() => done(false), 20))])) break;
+    }
+  } finally {
+    context.hermes.releaseMeasuredRuns();
+  }
+  const all = await responses;
   const results = all.slice(0, sent);
   const kid = all[sent]!;
 
@@ -129,8 +151,8 @@ async function measure(
 
   const concurrency = context.hermes.runConcurrency();
   const auntMax = concurrency.maxByProfile[aunt.profile] ?? 0;
-  expect(auntMax <= limit, `한 사용자의 동시 실행이 한도를 넘었다: ${auntMax} > ${limit}`);
-  expect(auntMax >= 1, "측정한 사용자의 실행을 가짜 Hermes 가 세지 못했다");
+  expect(auntMax === limit, `가짜 Hermes 에서 관측한 동시 실행 수가 다르다: ${auntMax}, 한도 ${limit}`);
+  expect(concurrency.maxTotal === limit + 1, "다른 사용자의 실행을 같은 시점에 관측하지 못했다");
 
   step(`한도 ${limit}: 모두 끝난 뒤 하나를 더 보내면 받아들여진다`);
   await waitUntilIdle(context, context.tokens.aunt);
@@ -180,7 +202,6 @@ export const userExecutionLimitScenario: Scenario = {
     // 새 대화는 기본 비서로만 열린다(스펙 assistant-hub REQ4). 아이는 허용 목록 없이 들어와 기본 비서가 없다.
     await usePrimary(context, context.tokens.kid, kidAgent.code);
 
-    context.hermes.slowRuns(RUN_DELAY_MS);
     try {
       for (const limit of limits) {
         if (limit === DEFAULT_LIMIT) {
@@ -192,7 +213,6 @@ export const userExecutionLimitScenario: Scenario = {
         await measure(context, limit, { agentCode: auntAgent.code, profile: profile! }, kidAgent.code);
       }
     } finally {
-      context.hermes.slowRuns(undefined);
       const restoreDefault = process.env[LIMIT_ENV] !== undefined;
       delete process.env[LIMIT_ENV];
       if (restoreDefault) await context.restartControlPlane();

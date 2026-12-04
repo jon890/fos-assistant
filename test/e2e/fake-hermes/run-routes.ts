@@ -51,7 +51,7 @@ import {
   acceptsSteer,
 } from "./scenario-fixtures.ts";
 /** 실행 제출, 중지와 상태 조회를 처리한다. */
-export function createRunRoutes(state: FakeHermesState, { authorized, runNotFound, releaseHeldRun, finishSlowRun }: ReturnType<typeof createLifecycle>, { writeArtifactViaMcp, uploadGeneratedImage, registerSubagent, readMemoryViaMcp, callControlPlaneToolViaMcp, judgeConnectorCalls }: ReturnType<typeof createMcp>) {
+export function createRunRoutes(state: FakeHermesState, { authorized, runNotFound, releaseHeldRun }: ReturnType<typeof createLifecycle>, { writeArtifactViaMcp, uploadGeneratedImage, registerSubagent, readMemoryViaMcp, callControlPlaneToolViaMcp, judgeConnectorCalls }: ReturnType<typeof createMcp>) {
   return async (request: IncomingMessage, response: ServerResponse, path: string): Promise<void> => {
       if (request.method === "POST") {
         const stopMatch = RUN_STOP_PATH.exec(path);
@@ -240,7 +240,7 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
         const heldByNext = state.holdNextRun && !starterRun;
         if (heldByNext) state.holdNextRun = false;
         const held = heldByNext || script?.hold === true;
-        const slow = !held && !starterRun && state.slowRunMs !== undefined;
+        const slow = !held && !starterRun && state.measuredRunInputs.has(lastParagraph(input));
         state.runs.set(runId, {
           run_id: runId,
           status: held || slow || state.outsideToolInputs.has(input) ? "running" : "completed",
@@ -288,7 +288,6 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
           state.maxTotalConcurrency = Math.max(state.maxTotalConcurrency, state.slowActive.size);
           const sameProfile = [...state.slowActive.values()].filter((name) => name === profile).length;
           state.maxProfileConcurrency.set(profile!, Math.max(state.maxProfileConcurrency.get(profile!) ?? 0, sameProfile));
-          setTimeout(() => finishSlowRun(runId), state.slowRunMs);
         }
         return send(response, 200, { run_id: runId, status: "queued" });
       }

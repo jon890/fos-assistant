@@ -37,7 +37,7 @@ export function startFakeHermes(
   const mcp = createMcp(state);
   const lifecycle = createLifecycle(state);
   const { judgeConnectorCalls, readMemoryViaMcp } = mcp;
-  const { releaseHeldRun, releaseHeldSoul, releaseLongActivity, completeRun, restartHermes } = lifecycle;
+  const { releaseHeldRun, releaseHeldSoul, releaseLongActivity, completeRun, finishSlowRun, restartHermes } = lifecycle;
   const handleDashboard = createDashboard(state, bindings, lifecycle, skillRoot);
   const handleControls = createControlRoutes(state, lifecycle);
   const handleRuntime = createRuntimeRoutes(state, lifecycle);
@@ -133,8 +133,12 @@ export function startFakeHermes(
             state.heldRunWaiter = done;
           });
         },
-        slowRuns: (ms: number | undefined) => {
-          state.slowRunMs = ms;
+        holdMeasuredRuns: (inputs) => {
+          for (const input of inputs) state.measuredRunInputs.add(input);
+        },
+        releaseMeasuredRuns: () => {
+          state.measuredRunInputs.clear();
+          for (const runId of state.slowActive.keys()) finishSlowRun(runId);
         },
         runConcurrency: () => ({
           maxTotal: state.maxTotalConcurrency,

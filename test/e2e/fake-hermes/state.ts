@@ -61,8 +61,7 @@ export function createFakeHermesState(
   let modelOptionsCalls = 0;
   let lastSubmittedRuntime: { provider?: string; model?: string; reasoningEffort?: string } = {};
   let holdNextRun = false;
-  /** `slowRuns` 가 정한 지연이다. 없으면 실행이 제출 즉시 `completed` 다. */
-  let slowRunMs: number | undefined;
+  const measuredRunInputs = new Set<string>();
   /** 지연 중인 실행의 번호와 그 profile 이다. 완료나 중지로 빠진다. */
   const slowActive = new Map<string, string>();
   let maxTotalConcurrency = 0;
@@ -134,7 +133,7 @@ export function createFakeHermesState(
     modelOptionsCalls,
     lastSubmittedRuntime: lastSubmittedRuntime as { provider?: string; model?: string; reasoningEffort?: string },
     holdNextRun,
-    slowRunMs: slowRunMs as number | undefined,
+    measuredRunInputs,
     slowActive,
     maxTotalConcurrency,
     maxProfileConcurrency,
@@ -401,14 +400,10 @@ export type FakeHermes = {
   /** 해제 요청을 받은 run 번호다. 받은 순서대로다. */
   resolvedRuns(): readonly string[];
   holdNextRun(): void;
-  /**
-   * 값이 있으면 추천 질문이 아닌 새 실행을 제출 시각에서 `ms` 가 지날 때까지 `running` 으로 답하고 그 뒤 `completed`
-   * 로 답한다. `undefined` 면 끈다. `holdNextRun` 으로 붙잡은 실행은 이 지연 없이 붙잡힌 채로 있다.
-   */
-  slowRuns(ms: number | undefined): void;
-  /**
-   * `slowRuns` 가 켜진 동안 제출된 실행이 제출부터 완료나 중지까지 나란히 돈 최댓값이다. 전체와 profile 별로 적는다.
-   */
+  /** 측정을 위해 새 실행을 보류하고 해제할 때까지 동시 실행 수를 센다. 추천 질문은 보류하지 않는다. */
+  holdMeasuredRuns(inputs: readonly string[]): void;
+  releaseMeasuredRuns(): void;
+  /** 보류 동안 전체와 profile 별로 동시에 실행된 최댓값이다. */
   runConcurrency(): { maxTotal: number; maxByProfile: Record<string, number> };
   resetRunConcurrency(): void;
   waitForHeldRun(): Promise<void>;
