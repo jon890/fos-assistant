@@ -20,7 +20,7 @@ export const conversationManageScenario: Scenario = {
   async run(context) {
     step("지난 대화는 이름을 바꾸지 못하고, 지운 대화는 조회와 메시지와 보내기에서 빠진다");
     // 사람이 보내는 대화는 기본 대화 하나라 지울 지난 대화는 테스트 지원 API 로 만든다. 기본 대화는 지우지 못한다.
-    const id = expectStatus(await call(context, "/test-support/chat/archived", {
+    const id = expectStatus(await call(context, "/test-support/chat/non-room-conversations", {
       method: "POST", token: context.tokens.dad,
       body: { agentCode: "dad", title: "관리할 대화", check: false },
     }), 200, "관리할 대화 생성").json<Turn>().conversationId;

@@ -49,8 +49,6 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @RequiredArgsConstructor
 class ChatConversationQueries {
-    /** 지난 대화 목록에서 빼는 목적이다. 기본 대화는 따로 보이고 점검 자리는 사용자에게 보이지 않는다. */
-
     private final ConversationRepository conversations;
     private final ConversationAccess access;
     private final MessagePages pages;

@@ -82,40 +82,15 @@ public class ChatTestSupportController {
     }
 
 
-    /**
-     * 부르는 사람과 그 에이전트의 보관함 대화(기본 대화가 아닌 대화)를 그 제목으로 만든다. 살펴보기 한 번이 도는 점검 자리
-     * ({@code CHECK_RUN}, 지난 대화 목록에 보이지 않는다)면 {@code check} 를 참으로 준다.
-     *
-     * <p>사람이 보낼 수 있는 대화는 기본 대화 하나라 화면에서 보관함 대화를 만들 길이 없다. 보관함 화면을 보는 브라우저 검사가 쓴다.
-     */
-    @PostMapping("/archived")
-    public StartedConversation archived(@RequestBody ArchivedRequest request) {
+    /** 주소 이동과 삭제 검사용 대화를 만든다. 점검 자리는 {@code check} 를 참으로 준다. */
+    @PostMapping("/non-room-conversations")
+    public StartedConversation nonRoomConversation(@RequestBody NonRoomConversationRequest request) {
         CurrentUser user = currentUser.require();
         Agent agent = agents.requireReadable(user, request.agentCode());
         Conversation conversation = request.check()
             ? Conversation.startedForCheckRun(user.id(), request.title(), agent.id(), clock.instant())
             : Conversation.startedBy(user.id(), request.title(), agent.id(), clock.instant());
         return new StartedConversation(conversations.save(conversation).publicId());
-    }
-
-
-    /**
-     * 부르는 사람의 대화 하나를 보통 대화(보관함 대화)로 바꾼다. 기본 대화에서 묻고 답한 뒤 지난 대화로 만드는 검사가 쓴다.
-     *
-     * <p>보관함 대화에는 사람이 보낼 수 없어 답이 있는 지난 대화를 화면으로 만들 길이 없다.
-     */
-    @PostMapping("/conversations/{conversationId}/archive")
-    @Transactional
-    public ResponseEntity<Void> archive(@PathVariable UUID conversationId) {
-        CurrentUser user = currentUser.require();
-        int changed = entityManager
-            .createQuery("update Conversation c set c.purpose = :chat"
-                + " where c.publicId = :id and c.userId = :userId")
-            .setParameter("chat", ConversationPurpose.CHAT)
-            .setParameter("id", conversationId)
-            .setParameter("userId", user.id())
-            .executeUpdate();
-        return changed == 1 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
     }
 
 
@@ -158,8 +133,8 @@ public class ChatTestSupportController {
     public record StartRequest(String agentCode) {
     }
 
-    /** 보관함 대화를 만들 에이전트 코드와 제목, 점검 대화인지다. */
-    public record ArchivedRequest(String agentCode, String title, boolean check) {
+    /** 검사 대화를 만들 에이전트 코드와 제목, 점검 자리 여부다. */
+    public record NonRoomConversationRequest(String agentCode, String title, boolean check) {
     }
 
     /** 만든 대화의 공개 식별자다. */

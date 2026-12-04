@@ -18,7 +18,6 @@ globalThis.fetch = async (input, options) => {
       options?.method === "POST" ? { code: "kid-test" } : [{ code: "aunt" }];
   if (route === "/admin/agents")
     body = [{ code: "aunt", hermesProfile: "aunt" }];
-  if (route === "/chat/conversations") body = { items: [] };
   if (route === "/chat/messages") {
     requests++;
     if (
