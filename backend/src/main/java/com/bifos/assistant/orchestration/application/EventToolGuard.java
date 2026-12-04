@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 점검 대화, 그 profile 에서 도는 사건 살펴보기를 차례로 본다. 사건 실행은 점검 대화에서만 돌기 때문에, 도는 실행으로 풀린 보통 대화와
  * 점검 대화의 사용자 turn 은 그 실행의 판정을 따른다.
  *
- * <p>허용하는 셸 명령과 파일 쓰기는 답하기 전에 작업 기록을 커밋하고, 커밋하지 못하면 막는다({@link ShellWorkLogs}, ADR-20261203 /
+ * <p>허용하는 셸 명령과 파일 쓰기는 답하기 전에 작업 기록을 커밋하고, 커밋하지 못하면 막는다({@link RunWorkLogs}, ADR-20261203 /
  * work-log). 실행을 풀지 못한 셸 계열 호출은 그 session 이 Control Plane 대화의 것이면 막는다. 등록하지 못한 자식이나 끝난 실행 뒤에 남은
  * 호출이 기록 없이 실행되지 않게 하려는 것이다.
  *
@@ -65,7 +65,7 @@ public class EventToolGuard {
     private final ConversationRepository conversations;
     private final ProactiveCheckGuard checks;
     private final SessionOwnerResolver owners;
-    private final ShellWorkLogs shellLogs;
+    private final RunWorkLogs shellLogs;
 
 
     /**
@@ -104,7 +104,7 @@ public class EventToolGuard {
         if (checks.eventRunningOn(profileName)) {
             return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 이고 그 profile 에서 사건 살펴보기가 돈다");
         }
-        if (ShellWorkLogs.SHELL_TOOLS.contains(hermesTool) && conversations.existsSession(profileName, sessionId, rootSessionId)) {
+        if (RunWorkLogs.SHELL_TOOLS.contains(hermesTool) && conversations.existsSession(profileName, sessionId, rootSessionId)) {
             return blocked(profileName, UNRESOLVED_MESSAGE, "대화의 session 인데 셸 호출의 실행을 풀지 못했다");
         }
         // 대화에 없는 session 은 Control Plane 밖에서 연 운영자 경로라 기록하지 않고 통과한다
@@ -119,7 +119,7 @@ public class EventToolGuard {
 
     private ToolGuardAnswer judge(Call call, AgentExecution execution, String via) {
         ToolGuardAnswer answer = judge(call.profileName(), execution, call.hermesTool(), via);
-        if (!answer.allowed() || !ShellWorkLogs.recorded(call.hermesTool())) {
+        if (!answer.allowed() || !RunWorkLogs.recorded(call.hermesTool())) {
             return answer;
         }
         try {

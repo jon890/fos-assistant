@@ -4,7 +4,7 @@ import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 
 /**
  * 저장한 로그인을 꺼낸 작업 기록 줄의 맥락을 만든다(ADR-20261203 / work-log). 대화와 에이전트는 {@code browser} 보다 위 패키지가 가지므로
- * {@code orchestration} 이 구현한다.
+ * {@code orchestration} 의 {@code RunWorkLogs} 가 구현한다.
  */
 public interface LoginWorkLogContexts {
 

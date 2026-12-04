@@ -11,7 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.orchestration.application.WorkLogContexts;
+import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
@@ -40,7 +40,7 @@ class BrowserPageActRunnerTest {
 
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
     private final BrowserPageActs acts = mock(BrowserPageActs.class);
-    private final BrowserPageActRunner runner = new BrowserPageActRunner(control, acts, mock(AgentExecutionRepository.class), mock(WorkLogContexts.class));
+    private final BrowserPageActRunner runner = new BrowserPageActRunner(control, acts, mock(AgentExecutionRepository.class), mock(RunWorkLogs.class));
 
 
     @BeforeEach
@@ -77,7 +77,7 @@ class BrowserPageActRunnerTest {
 
         when(control.status(USER)).thenReturn(AgentControlStatus.USER_OFF);
         BrowserPageActs untouched = mock(BrowserPageActs.class);
-        assertThat(new BrowserPageActRunner(control, untouched, mock(AgentExecutionRepository.class), mock(WorkLogContexts.class)).run(USER, ARGS).succeeded()).isFalse();
+        assertThat(new BrowserPageActRunner(control, untouched, mock(AgentExecutionRepository.class), mock(RunWorkLogs.class)).run(USER, ARGS).succeeded()).isFalse();
         verify(untouched, never()).act(anyLong(), anyString(), anyString(), any(), anyBoolean(), any());
     }
 

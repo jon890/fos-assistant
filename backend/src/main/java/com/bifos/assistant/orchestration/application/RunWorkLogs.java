@@ -1,5 +1,11 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.login.application.port.LoginWorkLogContexts;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.application.dto.ShellArgs;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
@@ -27,9 +33,14 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 실행 공간의 셸 명령과 파일 쓰기를 작업 기록에 남기고 결과를 채운다(ADR-20261203 / work-log, 설계 open-agent-tools 「쓰기 계약」 의 셸 행).
+ * 실행 하나로 작업 기록 줄의 맥락을 만들고, 실행 공간의 셸 명령과 파일 쓰기를 작업 기록에 남긴다(ADR-20261203 / work-log, 설계
+ * open-agent-tools 「쓰기 계약」 의 셸 행).
  *
- * <p>도구 판정({@link EventToolGuard})이 허용으로 답하기 직전에 부른다. 판정은 읽기 전용 트랜잭션이라 기록은 새 트랜잭션에서 커밋한다. 키는
+ * <p>{@code worklog} 는 대화와 에이전트를 모르므로 대화 공개 번호와 그때 에이전트 이름을 여기서 채운다. 화면은 대화를 공개 번호로만 가리킨다(ADR-025).
+ * 플러그인, 화면 조작, 비밀값 기록도 이 맥락을 쓴다. 저장한 로그인은 {@code browser} 의 port 로 부른다.
+ *
+ * <p>셸 줄은 *
+ * 도구 판정({@link EventToolGuard})이 허용으로 답하기 직전에 부른다. 판정은 읽기 전용 트랜잭션이라 기록은 새 트랜잭션에서 커밋한다. 키는
  * {@link WorkLogResults#HOOK_PREFIX} 로 시작해, 실행 기록 hook 의 도구 호출 끝이 오지 않으면 실행 마무리가 결과 모름으로 채운다.
  *
  * <p>요약과 대상은 인자를 읽지 않고 정한다(설계 DECISION2). 원문은 ADR-047 의 가림을 거친 인자다. 읽기만 하는 {@code read_file},
@@ -38,7 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class ShellWorkLogs {
+public class RunWorkLogs implements LoginWorkLogContexts {
 
     /** 셸 계열 Hermes 도구 이름이다. 원본은 {@code hermes/tests/hermes_contract.py} 의 {@code terminal}, {@code file}, {@code code_execution} toolset 이다. */
     public static final Set<String> SHELL_TOOLS = Set.of(
@@ -52,11 +63,34 @@ public class ShellWorkLogs {
     /** fos-ctx 가 코드 실행 안의 호출에 만드는 호출 번호의 앞붙임이다. 실행 기록 hook 은 이 번호로 결과를 보내지 않는다. */
     static final String CODE_EXEC_PREFIX = "code-exec:";
 
-    private final WorkLogContexts contexts;
+    private final ConversationRepository conversations;
+    private final AgentRepository agents;
     private final WorkLogWriter writer;
     private final WorkLogResults results;
     private final HermesSessionBindingRepository bindings;
     private final AgentExecutionRepository executions;
+
+
+    /** 실행 번호로 찾은 실행의 맥락이다. 실행이 없거나 찾지 못하면 사용자만 있는 맥락이다. */
+    @Override
+    public WorkLogContext of(Long userId, Long executionId) {
+        return (executionId == null ? Optional.<AgentExecution>empty() : executions.findById(executionId))
+            .filter(execution -> userId.equals(execution.userId()))
+            .map(this::of)
+            .orElseGet(() -> new WorkLogContext(userId, null, null, null, null));
+    }
+
+
+    /** 그 실행의 사용자, 에이전트, 대화, 실행 번호다. 지운 에이전트와 대화는 비운다. */
+    public WorkLogContext of(AgentExecution execution) {
+        return new WorkLogContext(
+            execution.userId(),
+            execution.agentId(),
+            execution.agentId() == null ? null : agents.findById(execution.agentId()).map(Agent::name).orElse(null),
+            execution.conversationId() == null ? null
+                : conversations.findById(execution.conversationId()).map(Conversation::publicId).orElse(null),
+            execution.id());
+    }
 
 
     /** 작업 기록에 남기는 셸 계열 이름인가. */
@@ -81,7 +115,7 @@ public class ShellWorkLogs {
         // 잘린 인자는 닫아서 가린다. 손상된 JSON 은 가림이 통째로 가려 앞부분이 사라진다
         String raw = args == null ? null
             : ToolDetailRedactor.redactArguments(args.totalBytes() == null ? args.text() : TruncatedJson.close(args.text()));
-        WorkLog row = writer.record(new WorkLogEntry(contexts.of(execution), WorkLogKind.SHELL, TARGET, SUMMARY,
+        WorkLog row = writer.record(new WorkLogEntry(of(execution), WorkLogKind.SHELL, TARGET, SUMMARY,
             key(profileName, rootSessionId, sessionId, toolCallId), raw,
             args == null ? null : args.totalBytes(), args == null ? null : args.totalSha256()));
         if (execution.status() != ExecutionStatus.RUNNING && toolCallId.startsWith(CODE_EXEC_PREFIX)) {

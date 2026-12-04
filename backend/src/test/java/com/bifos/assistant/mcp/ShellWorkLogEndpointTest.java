@@ -16,7 +16,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.orchestration.application.ShellWorkLogs;
+import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -84,7 +84,7 @@ class ShellWorkLogEndpointTest {
     @Autowired
     ConversationRepository conversations;
     @Autowired
-    ShellWorkLogs shellLogs;
+    RunWorkLogs shellLogs;
     @Autowired
     WorkLogRepository logs;
     @Autowired
@@ -99,7 +99,7 @@ class ShellWorkLogEndpointTest {
     private String token;
     private AppUser owner;
     private Agent agent;
-    private ShellWorkLogs target;
+    private RunWorkLogs target;
     private WorkLogWriter realWriter;
 
 
