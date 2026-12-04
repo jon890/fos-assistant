@@ -106,18 +106,7 @@ export function useRoomChrome({
   return { presence, line };
 }
 
-/** 휴대폰 위 막대의 이름 아래 한 줄 자리와 오른쪽 끝 자리에 기본 대화의 한 줄과 「할 일」 단추를 넣는다 */
-export function RoomTopBar({
-  line,
-  entry,
-}: {
-  line: ReactNode;
-  entry: ReactNode;
-}) {
-  return (
-    <>
-      <TopBarSlot slot="subtitle">{line}</TopBarSlot>
-      <TopBarSlot slot="actions">{entry}</TopBarSlot>
-    </>
-  );
+/** 휴대폰 위 막대의 이름 아래 한 줄 자리에 기본 대화의 한 줄을 넣는다 */
+export function RoomTopBar({ line }: { line: ReactNode }) {
+  return <TopBarSlot slot="subtitle">{line}</TopBarSlot>;
 }

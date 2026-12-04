@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { progressLine, todoEntry } from "./helpers.ts";
+import { progressLine } from "./helpers.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import type {
   Page,
@@ -92,15 +92,9 @@ test("맡긴 일은 답 아래 카드 하나로 보이고 「맡긴 일 N건」 
   await expect(progressLine(page)).toHaveText("맡긴 일 1건 진행 중");
   await expect(page.getByTestId("attention-notice")).toHaveCount(0);
   await progressLine(page).click();
-  await expect(page.getByTestId("todo-tab-todo")).toHaveCount(0);
   await expect(inline).toBeInViewport();
-  // 옆 패널에는 맡긴 일 카드를 그리지 않고 대화로 안내한다(chat-flow-only spec REQ2, REQ6).
-  await todoEntry(page).click();
-  const tab = page.getByTestId("todo-tab-todo");
-  await expect(tab.getByTestId("task-card")).toHaveCount(0);
-  await tab.getByRole("button", { name: "대화에서 보기" }).click();
-  await expect(tab).toHaveCount(0);
-  await expect(inline).toBeInViewport();
+  // 맡긴 일 카드는 대화 흐름에만 있다. 옆 패널은 없다(chat-flow-only spec REQ2, todo-screen spec REQ6).
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
 test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, 위 막대 한 줄을 눌러 그 카드로 간다", async ({ page }) => {
@@ -186,11 +180,7 @@ test("맡긴 일에 딸린 승인은 대화 안 카드에 그리고 「맡긴 �
   const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("approval-card")).toHaveCount(1);
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
-  await todoEntry(page).click();
-  const tab = page.getByTestId("todo-tab-todo");
-  // 패널에는 맡긴 일 카드도 승인 카드도 다시 그리지 않는다.
-  await expect(tab.getByTestId("task-card")).toHaveCount(0);
-  await expect(tab.getByTestId("approval-card")).toHaveCount(0);
+  // 카드 안 승인은 대화 맨 아래 승인 목록에 다시 그리지 않는다.
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
 });
 
@@ -387,9 +377,7 @@ test("승인을 띄운 답이 아직 받지 않은 앞 기록이면 승인은 �
     page.getByTestId("message-scroll").getByTestId("approval-list").getByTestId("approval-card"),
   ).toHaveCount(1);
   await expect(page.getByTestId("answer-approvals")).toHaveCount(0);
-  await todoEntry(page).click();
-  // 패널의 「할 일」 탭에는 승인 카드를 다시 그리지 않는다.
-  await expect(page.getByTestId("todo-tab-todo").getByTestId("approval-card")).toHaveCount(0);
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
 test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대로 두고 누르는 높이가 44px 이상이다", async ({ page }, testInfo) => {

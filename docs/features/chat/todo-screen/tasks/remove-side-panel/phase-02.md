@@ -94,16 +94,17 @@ grep -rn '"todo-entry"\|TodoPanel\|openTodo\|todoEntry\|useTodoPanelControl\|han
 | `web/src/components/chat/use-content-draft-jobs.ts` | 수정 |
 | `web/src/components/chat/use-room-follow-ups.tsx` | 수정 |
 | `web/src/components/chat/todo-entry-focus.ts` | 수정 |
-| `web/test/browser/todo-panel.spec.ts` | 삭제 |
+| `web/test/browser/todo-panel.spec.ts` | 삭제 (`flow-entry.spec.ts` 로 옮김) |
+| `web/test/browser/flow-entry.spec.ts` | 신규 (패널 사례를 빼고 흐름 진입과 넘기기 카드 단추 사례를 옮김) |
 | `web/test/browser/helpers.ts` | 수정 |
-| `web/test/browser/approval-card.spec.ts` | 수정 |
 | `web/test/browser/room-follow-ups.spec.ts` | 수정 |
 | `web/test/browser/content-snapshot-save.spec.ts` | 수정 |
 | `web/test/browser/task-card.spec.ts` | 수정 |
 | `web/test/browser/ask-card.spec.ts` | 수정 |
 | `web/test/browser/stop.spec.ts` | 수정 |
 | `web/test/browser/shell.spec.ts` | 수정 |
-| `web/test/browser/login-card.spec.ts` | 수정 |
 | `web/test/browser/assistant-presence.spec.ts` | 수정 |
 | `web/test/screenshots/tour.shots.ts` | 수정 |
 | `web/src/lib/notification.ts` | 수정 (주석) |
+| `web/src/components/chat/follow-up-card.tsx` | 수정 (주석) |
+| `web/src/components/chat/task-stop-actions.ts` | 수정 (주석) |

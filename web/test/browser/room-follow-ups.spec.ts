@@ -1,5 +1,5 @@
 import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
-import { openTodo, progressLine, todoEntry } from "./helpers.ts";
+import { progressLine } from "./helpers.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type {
@@ -89,6 +89,13 @@ function followUp(status: "PROPOSED" | "OPEN") {
   };
 }
 
+/** 메인 내비게이션의 「할 일」 곳이다. 열린 할 일이 있으면 점이 붙는다 */
+function todoPlace(page: Page) {
+  return page
+    .getByRole("navigation", { name: "주요 화면" })
+    .getByRole("link", { name: /^할 일/ });
+}
+
 test("답이 끝난 뒤 그 답이 낸 할 일 제안이 답 아래 카드로 생기고, 받아들이면 챙기는 할 일이 되어 「할 일」 절에도 보인다", async ({
   page,
 }, testInfo) => {
@@ -128,7 +135,7 @@ test("답이 끝난 뒤 그 답이 낸 할 일 제안이 답 아래 카드로 �
   state.armed = true;
   await send(page, "내일 장 볼 거 챙겨 줘", 2);
 
-  // 패널을 열기 전에는 답 아래 카드 하나뿐이다.
+  // 받아들이기 전에는 답 아래 카드 하나뿐이다.
   const card = page.getByTestId("follow-up-card");
   await expect(card).toContainText("할 일 제안");
   await expect(card).toContainText("우유 사기");
@@ -140,19 +147,13 @@ test("답이 끝난 뒤 그 답이 낸 할 일 제안이 답 아래 카드로 �
   await expect(card.getByRole("button", { name: "끝냄" })).toBeVisible();
   const underAnswer = card.first();
   await expect(progressLine(page)).toHaveCount(0);
-  await expect(todoEntry(page)).toHaveAttribute("data-dot", "true");
-  await openTodo(page);
-  const section = page.getByTestId("todo-follow-ups");
-  await expect(section.getByTestId("follow-up-card")).toContainText(
-    "우유 사기",
-  );
+  // 챙기는 할 일은 메인 내비게이션 「할 일」 곳의 점으로 알린다. 목록과 「할 일 더하기」 는 「할 일」 화면이 갖는다(todo-screen.spec.ts).
+  await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(1);
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(underAnswer).toBeAttached();
-  await expect(
-    section.getByRole("button", { name: "할 일 더하기" }),
-  ).toBeVisible();
 });
 
-test("보이지 않는 답이나 다른 대화가 낸 제안은 패널이 아니라 대화 맨 아래에 있고, 「거절」 은 그 제안을 거절한다", async ({
+test("보이지 않는 답이나 다른 대화가 낸 제안은 대화 맨 아래에 있고, 「거절」 은 그 제안을 거절한다", async ({
   page,
 }, testInfo) => {
   const roomId = await openRoom(page, testInfo);
@@ -180,9 +181,9 @@ test("보이지 않는 답이나 다른 대화가 낸 제안은 패널이 아니
   });
   await page.reload();
 
-  // 제안은 대화 흐름에만 있다(chat-flow-only spec REQ4). 「할 일」 단추의 점은 챙기는 할 일만 센다.
+  // 제안은 대화 흐름에만 있다(chat-flow-only spec REQ4). 「할 일」 곳의 점은 챙기는 할 일만 센다.
   await expect(progressLine(page)).toHaveCount(0);
-  await expect(todoEntry(page)).not.toHaveAttribute("data-dot", "true");
+  await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(0);
   const inFlow = page.getByTestId("message-scroll").getByTestId("follow-up-card");
   await expect(inFlow).toHaveCount(2);
   const tax = inFlow.filter({ hasText: "세금 내기" });
@@ -190,11 +191,6 @@ test("보이지 않는 답이나 다른 대화가 낸 제안은 패널이 아니
   await expect.poll(() => rejected).toEqual([elsewhere.id]);
   await expect(tax).toHaveCount(0);
   await expect(inFlow).toContainText("택배 찾기");
-
-  await openTodo(page);
-  await expect(
-    page.getByTestId("todo-follow-ups").getByTestId("follow-up-card"),
-  ).toHaveCount(0);
 });
 
 /**
@@ -277,11 +273,7 @@ test("살펴보기의 승인과 넘기기는 기본 대화 맨 아래에서 처�
   await expect(handoffCard.getByRole("button", { name: "다 했어요" })).toHaveCount(0);
   await expect(handoffCard.getByRole("button", { name: "내 브라우저 열기" })).toHaveCount(0);
 
-  await openTodo(page);
-  await expect(page.getByTestId("todo-panel").getByTestId("todo-elsewhere")).toHaveCount(0);
-  await expect(page.getByTestId("todo-in-flow")).toBeVisible();
-  await page.getByRole("button", { name: "대화에서 보기" }).click();
-  await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 
   await handoffCard.getByRole("button", { name: "그만할래요" }).click();
   await expect(handoffCard).toHaveCount(0);
@@ -360,7 +352,8 @@ test("살펴보기 넘기기 알림으로 들어오면 기본 대화의 카드�
   // 기본 대화 자신의 넘기기 카드는 대화 흐름에 있다.
   await expect(scroll.getByTestId("handoff-card").filter({ hasText: "기본 대화 넘기기" })).toContainText("기본 대화 넘기기");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  await expect(page.getByTestId("handoff-panel")).toHaveCount(0);
+  // 보관함 대화의 넘기기 알림은 원격 화면을 펼치지 않고 그 대화 줄로만 간다(todo-screen spec REQ8).
+  await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
 });
 
 test("살펴보기 로그인 카드는 기본 대화에 보이고 완료와 그만두기는 원래 점검에 보낸다", async ({

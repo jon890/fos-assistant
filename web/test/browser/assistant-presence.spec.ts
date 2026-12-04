@@ -90,7 +90,8 @@ test("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭�
   const greeting = page.getByRole("heading", { level: 1, name: /무엇을 도와드릴까요\?$/ });
   expect((await start.boundingBox())!.y).toBeLessThan((await greeting.boundingBox())!.y);
   await expect(face(page, testInfo)).toHaveCount(0);
-  await expect(page.getByTestId("todo-entry").filter({ visible: true })).toHaveCount(1);
+  // 「할 일」 단추는 메인 내비게이션으로 옮겨 위 막대에 없다(todo-screen spec REQ6).
+  await expect(page.getByTestId("todo-entry")).toHaveCount(0);
   await shoot(page, testInfo, "start");
 
   // DECISION21: 첫 메시지를 보내면 큰 캐릭터가 사라지고 가운데에 얼굴과 이름이 나타난다.

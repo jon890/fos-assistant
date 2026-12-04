@@ -16,8 +16,6 @@ type Props = {
   agentName: string | null | undefined;
   /** 이름 아래 위 막대 한 줄이다. 셀 것이 없으면 null 이다 */
   progress: ReactNode;
-  /** 오른쪽 끝의 「할 일」 단추다 */
-  entry: ReactNode;
   /** 기본 대화는 휴대폰에서 머리 줄을 숨기고 위 막대가 같은 줄을 보인다(single-chat-ui spec REQ6) */
   hideOnMobile: boolean;
   /** 기본 대화다. 가운데에 비서 묶음을 둔다(assistant-presence spec REQ3) */
@@ -41,12 +39,12 @@ export function ConversationHeader(props: Props) {
 }
 
 /**
- * 기본 대화의 머리 줄이다. 좌우에 같은 폭의 칸을 둔 세 칸 줄로 가운데에 비서 묶음, 오른쪽 끝에 「할 일」 단추를 둔다
- * (docs/features/chat/assistant-presence/design.md 의 「가운데 묶음(PR1)」). 왼쪽 칸은 가운데를 화면 가운데에 두려는 빈 칸이다.
+ * 기본 대화의 머리 줄이다. 좌우에 같은 폭의 칸을 둔 세 칸 줄로 가운데에 비서 묶음을 둔다
+ * (docs/features/chat/assistant-presence/design.md 의 「가운데 묶음(PR1)」). 좌우 칸은 가운데를 화면 가운데에 두려는 빈 칸이다.
+ * 오른쪽 칸에 있던 「할 일」 단추는 메인 내비게이션의 「할 일」 곳으로 옮겼다(todo-screen spec REQ6).
  * 새 대화 화면(`start`)은 가운데를 비우고 지금 높이로 돌아간다(스펙 DECISION21).
  */
 function RoomHeader({
-  entry,
   hideOnMobile,
   line = null,
   assistantName = null,
@@ -77,19 +75,18 @@ function RoomHeader({
           />
         ) : null}
       </div>
-      <div className="flex justify-end">{entry}</div>
+      <span aria-hidden="true" />
     </div>
   );
 }
 
-/** 기본 대화가 아닌 대화의 머리 줄이다. 그 대화의 이름표와 이름, 이름 아래 맡긴 일 한 줄, 오른쪽 끝 「할 일」 단추를 둔다 */
+/** 기본 대화가 아닌 대화의 머리 줄이다. 그 대화의 이름표와 이름, 이름 아래 맡긴 일 한 줄을 둔다 */
 function AgentHeader({
   answerAgent,
   agentLocked,
   agentMissing,
   agentName,
   progress,
-  entry,
   hideOnMobile,
 }: Props) {
   return (
@@ -132,7 +129,6 @@ function AgentHeader({
           {progress}
         </div>
       </div>
-      {entry}
     </div>
   );
 }
