@@ -8,8 +8,7 @@ import { DelegationLines } from "./delegation-lines";
 import { mergeDelegations } from "@/lib/delegation";
 import { answerAgentOf, pendingAnswerLabel } from "@/lib/mention";
 import { ActivityBlock } from "./activity/activity-block";
-import { WaitingIndicator } from "./waiting-indicator";
-import { useLiveAvatar } from "./live-avatar";
+import { useLiveAvatar, WaitingIndicator } from "./waiting-indicator";
 import { OutgoingMessageView } from "./outgoing-message";
 import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
@@ -56,8 +55,7 @@ export function MessageList({
   onOpenArtifact,
   skillCommandChips,
   assistantName = null,
-  liveMood = null,
-  onLiveAvatarVisible,
+  liveAvatar,
   onRetryDelivery,
   deliveryRetrying,
   memoryCaptures = [],
@@ -144,7 +142,7 @@ export function MessageList({
   // 답이 아직 없으면 기다림 점이나 진행 중 블록이 비서 줄 하나에 들어온다. 답이 흘러나오면 그 답의 줄이 블록을 받는다.
   const pendingActivity = !streamedAnswer && hasLiveActivity;
   const waiting = !streamedAnswer && sending && !hasLiveActivity;
-  const live = useLiveAvatar(scrollRef, liveMood, onLiveAvatarVisible);
+  const live = useLiveAvatar(scrollRef, liveAvatar);
   const liveActivityBlock = activity ? (
     <ActivityBlock
       mode="live"
@@ -187,6 +185,8 @@ export function MessageList({
       <div
         ref={scrollRef}
         data-testid="message-scroll"
+        // 대화를 옮기는 동안 앞 대화의 목록이 남아 있어도 카드 찾기(`scrollToFlowTodo`)가 이 대화의 목록만 보게 한다.
+        data-conversation-id={conversationId ?? undefined}
         onScroll={(event) => anchors.onScroll(event.currentTarget)}
         // relative 가 없으면 안쪽의 sr-only(absolute) 기준 상자가 스크롤 상자 바깥이 되어 바깥 main 의 스크롤 높이를 늘린다.
         className="relative h-full overflow-y-auto px-1 py-3"
@@ -201,7 +201,9 @@ export function MessageList({
             !sending &&
             !activity &&
             !outgoing &&
-            queuedItems.length === 0 ? (
+            queuedItems.length === 0 &&
+            // 답이 아직 없는 대화에도 대화 맨 아래 카드(다른 대화 줄, 할 일 제안)는 보인다(chat-flow-only spec REQ3).
+            !looseCards?.some(Boolean) ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
               무엇이든 물어보세요.
             </p>

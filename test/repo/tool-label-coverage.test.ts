@@ -53,11 +53,17 @@ function pythonSet(source: string, name: string): string[] {
   return quoted(source.slice(open, source.indexOf("}", open)));
 }
 
-/** Java 의 `NAME = Set.of(...)` 안의 글자들이다. */
+/** Java 의 `NAME = Set.of(...)` 안의 글자들이다. 상수 이름은 같은 파일의 `static final String` 값으로 푼다. */
 function javaSet(source: string, name: string): string[] {
   const start = source.indexOf(`${name} = Set.of(`);
   assert.notEqual(start, -1, `${name} 를 찾지 못했다`);
-  return quoted(source.slice(start, source.indexOf(");", start)));
+  const args = source.slice(start + `${name} = Set.of(`.length, source.indexOf(");", start));
+  return [...args.matchAll(/"([^"]+)"|\b([A-Z][A-Z0-9_]*)\b/g)].map(([, literal, constant]) => {
+    if (literal) return literal;
+    const value = new RegExp(`static final String ${constant} = "([^"]+)"`).exec(source);
+    assert.ok(value, `상수 ${constant} 를 풀지 못했다`);
+    return value[1]!;
+  });
 }
 
 /** `open` 위치의 `{` 와 짝인 `}` 까지의 본문이다. 글자 상수 안의 괄호는 세지 않는다. */
@@ -109,7 +115,9 @@ function controlPlaneTools(): string[] {
   for (const [call, field, method, args] of body.matchAll(/\b([a-z]\w*)\.(\w+)\(([^)]*)\)/g)) {
     if (CATALOG_NON_TOOL_FIELDS.has(field!) || !fields.has(field!)) continue;
     assert.equal(args!.trim(), "", `${call} 는 인자를 받아 정의를 읽지 못한다`);
-    const file = join(MCP_DIR, `${fields.get(field!)}.java`);
+    // 도구 클래스는 mcp/application 이나 그 하위 기능(mcp/browser/application)에 있다
+    const file = [join(MCP_DIR, `${fields.get(field!)}.java`), join(MCP_DIR, "..", "browser", "application", `${fields.get(field!)}.java`)]
+      .find((candidate) => existsSync(join(ROOT, candidate))) ?? join(MCP_DIR, `${fields.get(field!)}.java`);
     assert.ok(existsSync(join(ROOT, file)), `${call} 의 정의 파일 ${file} 이 없다`);
     const source = read(file);
     const defined = definedNames(methodBody(source, method!), source);

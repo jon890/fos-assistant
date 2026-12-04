@@ -44,7 +44,7 @@ PR1(비서 이름)과 PR2(비서 캐릭터와 움직임 상태)를 설계했다.
 | 캐릭터의 색과 움직임 | `app/globals.css` 의 젤리 토큰과 젤리 절 | 라이트와 다크마다 젤리 토큰(`--jelly-*`)을 두고, 상태마다 보일 부분과 키프레임을 둔다. 움직임 줄이기에서 모든 움직임을 끈다 |
 | 답의 상태 고르기 | 새 순수 모듈 `lib/jelly-mood.ts` 의 `liveMood` | 도는 답의 작업 과정 항목에서 스펙 DECISION14 순서로 고른다 |
 | 얼굴의 모습 고르기 | 같은 모듈의 `faceLook` | 답의 상태, 답 자리 캐릭터가 보이는지, 확인할 일이 있는지로 스펙 DECISION5 를 적용한다 |
-| 답 자리 캐릭터 | `MessageList` 가 기다림 표시(`WaitingIndicator`)와 live 작업 과정 알약(`ActivityBlock`)에 넘긴다 | 대화 화면이 기본 비서 대화(대화 에이전트가 `primary`)일 때만 상태(`liveMood`)를 넘기고, 넘기지 않으면 지금 점과 알약 그대로다. 기본 비서 대화면 기다림 점 대신 캐릭터, 알약 앞에 캐릭터를 둔다. 캐릭터가 스크롤 상자 안에 보이는지를 대화 화면에 알린다 |
+| 답 자리 캐릭터 | `MessageList` 가 기다림 표시(`WaitingIndicator`)와 live 작업 과정 알약(`ActivityBlock`)에 넘긴다 | 대화 화면이 기본 비서 대화(대화 에이전트가 `primary`)일 때만 상태와 보임을 받을 곳(`liveAvatar`)을 넘기고, 넘기지 않으면 지금 점과 알약 그대로다. 캐릭터 노드는 `waiting-indicator.tsx` 의 `useLiveAvatar` 가 만든다. 기본 비서 대화면 기다림 점 대신 캐릭터, 알약 앞에 캐릭터를 둔다. 캐릭터가 스크롤 상자 안에 보이는지를 대화 화면에 알린다 |
 | 확인할 일이 있는지 | `useConversationTodo` | 위 막대 "확인할 일 N건" 과 같은 셈(`lib/todo.ts` 의 `needsCount`)이 1 이상인지를 함께 돌려준다 |
 | 위 막대 얼굴 | 화면 틀(`AppShell`, `MobileTopBar`, `AssistantFace`)과 `ChatChrome` 문맥 | 대화 화면이 `useShellFace` 로 얼굴의 모습을 화면 틀에 알린다. 위 막대는 얼굴을 상태 줄과 함께 숨기지 않는다 |
 | 넓은 화면 머리 줄 얼굴 | `ConversationHeader` | 기본 대화에서 이름 앞에 같은 얼굴을 둔다. 상태 줄이 보이면 이름만 숨는다 |

@@ -3,12 +3,8 @@
 import { useState } from "react";
 import { useShellFace } from "@/components/shell/chat-chrome";
 import type { ActivityState } from "./activity/activity-state";
-import {
-  faceLook,
-  liveMood,
-  type FaceLook,
-  type JellyMood,
-} from "@/lib/jelly-mood";
+import type { LiveAvatar } from "./waiting-indicator";
+import { faceLook, liveMood, type FaceLook } from "@/lib/jelly-mood";
 
 /**
  * 대화 화면의 비서 캐릭터 상태다(docs/features/chat/agent-avatar/design.md 의 「상태 고르기(PR2)」, 「얼굴의 모습(PR2)」).
@@ -32,9 +28,8 @@ export function useJellyFace({
   /** 위 막대 "확인할 일" 이 1건 이상인지다 */
   todo: { needsAction: boolean };
 }): {
-  live: JellyMood | null;
+  liveAvatar: LiveAvatar;
   look: FaceLook | null;
-  onAnswerVisible(visible: boolean): void;
 } {
   const [answerVisible, setAnswerVisible] = useState(false);
   const live = currentAgent?.primary ? liveMood({ sending, activity }) : null;
@@ -42,5 +37,5 @@ export function useJellyFace({
     ? faceLook({ live, answerVisible, needsAction: todo.needsAction })
     : null;
   useShellFace(look);
-  return { live, look, onAnswerVisible: setAnswerVisible };
+  return { liveAvatar: { mood: live, onVisible: setAnswerVisible }, look };
 }

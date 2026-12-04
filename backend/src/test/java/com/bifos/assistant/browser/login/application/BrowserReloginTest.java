@@ -99,7 +99,7 @@ class BrowserReloginTest {
         when(saved.available()).thenReturn(true);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
-        when(saved.open(OWNER, "naver.com")).thenAnswer(ignored -> Optional.of(new LoginCredentials(
+        when(saved.open(eq(OWNER), eq("naver.com"), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
         Predicate<String> none = url -> false;
         when(sites.loginForUser(OWNER)).thenReturn(none);
@@ -208,7 +208,8 @@ class BrowserReloginTest {
 
         verify(workLogs, times(1)).opening(OWNER, 11L, "naver.com");
         verify(workLogs).finished(1L, WorkLogResult.DONE);
-        verify(saved, times(2)).open(OWNER, "naver.com");
+        verify(saved).open(OWNER, "naver.com", Set.of("username"));
+        verify(saved).open(OWNER, "naver.com", Set.of("password"));
     }
 
 
@@ -222,7 +223,7 @@ class BrowserReloginTest {
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
         assertThat(filled).isEmpty();
-        verify(saved, never()).open(any(), any());
+        verify(saved, never()).open(any(), any(), anySet());
         verify(workLogs, never()).finished(any(), any());
     }
 
@@ -354,7 +355,7 @@ class BrowserReloginTest {
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
         assertThat(result.alert()).isTrue();
-        verify(saved, never()).open(any(), any());
+        verify(saved, never()).open(any(), any(), anySet());
         verify(driver, never()).fill(any(), any(), any(), any());
         verify(logins).dispose(OWNER, moved);
     }
