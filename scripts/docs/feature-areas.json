@@ -82,6 +82,7 @@
     "spending-review": "proactive",
     "user-needs": "proactive",
     "open-ask-cards": "chat",
+    "assistant-presence": "chat",
     "api-contracts": "platform"
   }
 }
