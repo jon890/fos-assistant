@@ -29,6 +29,8 @@ public final class MemorySecrets {
     private static final Pattern PASSPORT = Pattern.compile("여권[^\\n]{0,20}?(?<![A-Za-z])[A-Za-z]{1,2}\\s?\\d{7,8}(?!\\d)");
     /** 계좌 낱말과 은행 이름. 뒤 15자 안에 구분을 뺀 10자리 이상의 숫자 덩어리가 오면 계좌 번호다. */
     private static final Pattern ACCOUNT_WORD = Pattern.compile("계좌|통장|은행|뱅크|농협|우체국|새마을금고");
+    /** 전화번호 모양. 계좌 낱말 근처여도 계좌 번호로 보지 않는다. */
+    private static final Pattern PHONE = Pattern.compile("0\\d{1,2}(?:\\s*[.\\-]\\s*|\\s)?\\d{3,4}(?:\\s*[.\\-]\\s*|\\s)?\\d{4}");
     /**
      * 비밀번호와 PIN 이름 뒤에 구분(공백, `:`, `=`, 조사, is)과 값이 온다. 값은 한글이 아닌 4자 이상이고 숫자나 기호를 하나 넣는다. 그래서 「비밀번호는
      * 바꿨어」 와 「password manager」 는 걸리지 않는다. 「핀」 과 「암호」 는 앞에 한글이 없는 낱말일 때만 보아 「핀란드」, 「암호화폐」 는 걸리지 않는다.
@@ -44,14 +46,22 @@ public final class MemorySecrets {
     private static final int RESIDENT_DIGITS = 13;
 
 
-    /** 글 가운데 하나라도 비밀값 모양을 담고 있는가. null 은 건너뛴다. */
+    /**
+     * 글 가운데 하나라도 비밀값 모양을 담고 있는가. null 은 건너뛴다. 제목에 종류("비밀번호")를 쓰고 본문에 값을 쓴 경우도 막도록 글들을 이어 붙인 글도
+     * 본다.
+     */
     public static boolean present(String... texts) {
+        StringBuilder joined = new StringBuilder();
         for (String text : texts) {
-            if (text != null && present(Normalizer.normalize(text, Normalizer.Form.NFKC))) {
+            if (text == null) {
+                continue;
+            }
+            if (present(Normalizer.normalize(text, Normalizer.Form.NFKC))) {
                 return true;
             }
+            joined.append(text).append(' ');
         }
-        return false;
+        return present(Normalizer.normalize(joined.toString(), Normalizer.Form.NFKC));
     }
 
 
@@ -71,7 +81,7 @@ public final class MemorySecrets {
             if (digits.length() >= CARD_DIGITS_MIN && digits.length() <= CARD_DIGITS_MAX && luhn(digits)) {
                 return true;
             }
-            if (digits.length() >= ACCOUNT_DIGITS_MIN && nearAccountWord(text, run.start())) {
+            if (digits.length() >= ACCOUNT_DIGITS_MIN && !PHONE.matcher(run.group()).matches() && nearAccountWord(text, run.start())) {
                 return true;
             }
         }

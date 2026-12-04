@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -59,9 +60,20 @@ class MemorySecretsTest {
         "핀란드 여행은 2027년",
         "password manager 를 쓴다",
         "회의는 2026.12.04 10:30",
-        "엄마 010 1234 5678, 아빠 010-9876-5432"})
+        "엄마 010 1234 5678, 아빠 010-9876-5432",
+        "은행 연락처 010-1234-5678",
+        "국민은행 고객센터 1588-9999"})
     @DisplayName("전화번호, 주소, 회원번호, 숫자 없는 글은 비밀값이 아니다")
     void ignoresNonSecrets(String text) {
         assertThat(MemorySecrets.present(text)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("제목에 종류를 쓰고 본문에 값을 쓴 것도 비밀값이다")
+    void detectsAcrossFields() {
+        assertThat(MemorySecrets.present("비밀번호", "abcd1234")).isTrue();
+        assertThat(MemorySecrets.present("은행 계좌", "123456-78-901234")).isTrue();
+        assertThat(MemorySecrets.present("도서관 회원번호", "1234567890")).isFalse();
     }
 }
