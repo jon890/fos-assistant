@@ -170,8 +170,6 @@ public abstract class ConnectorExecutionClaimTestSupport {
                             "bind")
                     }));
             }
-        } else if ("/api/connector-vault".equals(uri)) {
-            response = "{\"ok\":true,\"changed\":true}";
         } else if ("/api/connectors/demo-financial/call".equals(uri)) {
             EXECUTE_REQUESTS.incrementAndGet();
             response = "{\"ok\":true,\"result\":{\"verified\":true}}";

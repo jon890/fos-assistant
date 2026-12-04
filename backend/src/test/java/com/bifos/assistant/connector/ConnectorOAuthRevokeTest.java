@@ -6,9 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -35,6 +35,7 @@ import com.bifos.assistant.connector.oauth.application.ConnectorOAuthTokens;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
@@ -56,7 +57,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -70,6 +70,7 @@ class ConnectorOAuthRevokeTest {
     private static final String SETTINGS = "https://accounts.example.test/settings";
     private static final String INSTALL = "https://accounts.example.test/installations";
     private static final String ACCESS_TOKEN = "access-token-for-test-1";
+    private static final String REFRESH_TOKEN = "refresh-token-for-test-1";
 
     @Autowired
     ConnectorConnectionService service;
@@ -125,27 +126,38 @@ class ConnectorOAuthRevokeTest {
 
 
     @Test
-    @DisplayName("해제는 보관 파일을 지우기 전에 허락을 취소하고 앱 설치 화면 주소를 답한다. 메모리에 토큰이 있어도 넘기지 않아 대시보드가 새로 받는다")
-    void revokesBeforeDeletingTheVault() {
-        ConnectorConnection connection = connection(PLUGIN, new ConnectionAuth("github", false));
-        when(oauth.refresh(eq(connection.vault()), eq(PLUGIN), any()))
-            .thenReturn(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))));
+    @DisplayName("해제는 허락을 취소하고 앱 설치 화면 주소를 답한다. 메모리에 토큰이 있어도 넘기지 않아 대시보드가 새로 받는다")
+    void revokesWithoutTheMemoryToken() {
+        ConnectorConnection connection = sealed(PLUGIN, "github");
+        when(oauth.refresh(eq(connection.vault()), eq(PLUGIN), any(), eq(REFRESH_TOKEN))).thenReturn(new Grant(
+            new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))), REFRESH_TOKEN, List.of()));
         tokens.refresh(connection.id(), null);
-        when(oauth.revoke(eq(connection.vault()), eq(PLUGIN), any(), any())).thenReturn(Outcome.OK);
+        when(oauth.revoke(eq(connection.vault()), eq(PLUGIN), any(), isNull(), eq(REFRESH_TOKEN))).thenReturn(Outcome.OK);
 
         ConnectionSnapshot disconnected = service.disconnect(principal(), PLUGIN);
 
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, INSTALL));
-        InOrder order = inOrder(oauth, hermes);
-        order.verify(oauth).revoke(eq(connection.vault()), eq(PLUGIN), any(), isNull());
-        order.verify(hermes).deleteVault(connection.vault());
+        verify(oauth).revoke(eq(connection.vault()), eq(PLUGIN), any(), isNull(), eq(REFRESH_TOKEN));
         assertThat(tokens.current(connection.id())).isEmpty();
     }
 
 
     @Test
-    @DisplayName("refresh token 이 암호문에 있으면 그 값으로 취소하고 해제 뒤 두 칸이 비어 있다. 파일 갈래 취소는 부르지 않는다")
+    @DisplayName("암호문에 refresh token 이 없는 단추 연결은 대시보드를 부르지 않고 직접 거둘 설정 화면 주소와 함께 실패로 답하며 해제된다")
+    void connectionWithoutRefreshTokenSkipsRevoke() {
+        connection(PLUGIN, new ConnectionAuth("github", false));
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), PLUGIN);
+
+        assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, INSTALL));
+        verifyNoInteractions(oauth);
+    }
+
+
+    @Test
+    @DisplayName("refresh token 이 암호문에 있으면 그 값으로 취소하고 해제 뒤 두 칸이 비어 있다")
     void revokesWithTheSealedRefreshToken() {
         ConnectorConnection connection = connection(PLUGIN, new ConnectionAuth("github", false));
         transactions.executeWithoutResult(status -> secrets.seal(connections.findById(connection.id()).orElseThrow(), Map.of(),
@@ -155,7 +167,6 @@ class ConnectorOAuthRevokeTest {
         ConnectionSnapshot disconnected = service.disconnect(principal(), PLUGIN);
 
         assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, INSTALL));
-        verify(oauth, never()).revoke(any(), any(), any(), any());
         assertThat(secrets.openSecrets(connection.id(), owner.id())).isEmpty();
     }
 
@@ -191,45 +202,42 @@ class ConnectorOAuthRevokeTest {
     @Test
     @DisplayName("서비스가 답하지 않거나 대시보드 호출이 실패해도 해제는 끝나고 직접 거둘 설정 화면 주소를 답한다")
     void failedRevokeStillDisconnects() {
-        ConnectorConnection connection = connection(PLUGIN, new ConnectionAuth("github", false));
-        when(oauth.revoke(eq(connection.vault()), eq(PLUGIN), any(), any())).thenReturn(Outcome.UNAVAILABLE);
+        ConnectorConnection connection = sealed(PLUGIN, "github");
+        when(oauth.revoke(eq(connection.vault()), eq(PLUGIN), any(), any(), any())).thenReturn(Outcome.UNAVAILABLE);
 
         ConnectionSnapshot disconnected = service.disconnect(principal(), PLUGIN);
 
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, INSTALL));
-        verify(oauth).revoke(eq(connection.vault()), eq(PLUGIN), any(), eq(null));
-        verify(hermes).deleteVault(connection.vault());
+        verify(oauth).revoke(eq(connection.vault()), eq(PLUGIN), any(), isNull(), eq(REFRESH_TOKEN));
 
-        ConnectorConnection again = connection(SHARED, new ConnectionAuth("google", false));
-        when(oauth.revoke(eq(again.vault()), eq(SHARED), any(), any())).thenThrow(new IllegalStateException("boom"));
+        ConnectorConnection again = sealed(SHARED, "google");
+        when(oauth.revoke(eq(again.vault()), eq(SHARED), any(), any(), any())).thenThrow(new IllegalStateException("boom"));
 
         ConnectionSnapshot second = service.disconnect(principal(), SHARED);
 
         assertThat(second.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(second.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null));
-        verify(hermes).deleteVault(again.vault());
     }
 
 
     @Test
     @DisplayName("공유 앱은 같은 사용자의 다른 쓸 수 있는 단추 연결이 있으면 취소하지 않고 없으면 취소한다")
     void sharedAppIsRevokedOnlyForTheLastConnection() {
-        ConnectorConnection mail = connection(SHARED, new ConnectionAuth("google", false));
-        ConnectorConnection calendar = connection(OTHER_SHARED, new ConnectionAuth("google", false));
-        when(oauth.revoke(any(), any(), any(), any())).thenReturn(Outcome.OK);
+        sealed(SHARED, "google");
+        ConnectorConnection calendar = sealed(OTHER_SHARED, "google");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
 
         ConnectionSnapshot first = service.disconnect(principal(), SHARED);
 
         assertThat(first.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(first.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null));
-        verify(oauth, never()).revoke(any(), any(), any(), any());
-        verify(hermes).deleteVault(mail.vault());
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
 
         ConnectionSnapshot last = service.disconnect(principal(), OTHER_SHARED);
 
         assertThat(last.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
-        verify(oauth).revoke(eq(calendar.vault()), eq(OTHER_SHARED), any(), any());
+        verify(oauth).revoke(eq(calendar.vault()), eq(OTHER_SHARED), any(), isNull(), eq(REFRESH_TOKEN));
     }
 
 
@@ -243,8 +251,7 @@ class ConnectorOAuthRevokeTest {
 
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, null, null));
-        verify(oauth, never()).revoke(any(), any(), any(), any());
-        verify(hermes).deleteVault(connection.vault());
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
     }
 
 
@@ -258,8 +265,7 @@ class ConnectorOAuthRevokeTest {
 
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, INSTALL));
-        verify(oauth, never()).revoke(any(), any(), any(), any());
-        verify(hermes).deleteVault(connection.vault());
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
     }
 
 
@@ -279,8 +285,7 @@ class ConnectorOAuthRevokeTest {
 
         assertThatThrownBy(() -> service.disconnect(principal(), PLUGIN)).isInstanceOf(ConnectorOperationFailure.class);
 
-        verify(oauth, never()).revoke(any(), any(), any(), any());
-        verify(hermes, never()).deleteVault(anyString());
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
         assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.PENDING);
     }
 
@@ -294,12 +299,21 @@ class ConnectorOAuthRevokeTest {
 
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(disconnected.oauthRevoke()).isNull();
-        verify(oauth, never()).revoke(any(), any(), any(), any());
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
     }
 
 
     private CurrentUser principal() {
         return new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
+    }
+
+
+    /** refresh token 을 암호문에 둔 단추 연결이다. */
+    private ConnectorConnection sealed(String connectorId, String provider) {
+        ConnectorConnection connection = connection(connectorId, new ConnectionAuth(provider, false));
+        transactions.executeWithoutResult(status -> secrets.seal(connections.findById(connection.id()).orElseThrow(), Map.of(),
+            new OAuthGrant(provider, REFRESH_TOKEN, List.of())));
+        return connection;
     }
 
 

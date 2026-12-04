@@ -1,10 +1,12 @@
 ## ADR-20261103 / connector-vault-key: 커넥터 보관 파일은 Control Plane KEK 와 다른 key 로 대시보드 plugin 이 암호화한다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - Date: 2026-11-03
-- 설계는 [`dashboard-profile-api/README.md`](../../plugins/dashboard-profile-api/README.md) 의 「보관 파일 암호화와 실행기 설계」 가 갖는다. 스펙은 git 이력의 `docs/features/connectors/connector/spec.md`(커밋 `d5a72ee4d`)에 있다.
-- [ADR-083](../../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 의 「값의 원본은 보관 파일이다」 는 그대로다. 그 원본을 평문으로 두던 것을 이 결정이 바꾼다.
-- **대체된 부분**: 연결 값의 원본을 Hermes 쪽 보관 파일에 두고 대시보드 plugin 이 이 key 로 암호화한다는 결정 전체를 [ADR-20261202 / connector-secrets](../../../docs/adr/ADR-20261202-connector-secrets.md) 가 대체한다. 값의 원본은 Control Plane 데이터베이스의 암호문 칸이고 이 key 는 필요 없어진다. 아직 구현하지 않아 지금 동작은 이 ADR 그대로다. 그 기능의 마지막 PR 이 보관 key 를 없앨 때 `superseded` 로 바꿔 `archive/` 로 옮긴다.
+- [ADR-083](../../../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 의 "값의 원본은 보관 파일이다" 는 그대로다. 그 원본을 평문으로 두던 것을 이 결정이 바꾼다.
+
+### 대체된 부분
+
+이 결정 전체를 [ADR-20261202 / connector-secrets](../../../../docs/adr/ADR-20261202-connector-secrets.md) 가 대체했다(2026-12-04). 연결 값의 원본은 Control Plane 데이터베이스의 암호문 칸이고, 대시보드 plugin 은 보관 파일과 OAuth 파일을 쓰지도 읽지도 않으며 이 key 를 읽는 코드가 없다. 남은 옛 파일은 대시보드가 기동 때 세어 알리기만 한다([사용자 비밀값 보관 설계](../../../../docs/features/platform/user-secret-store/design.md) 의 "PR3c 구현 개정"). 아래는 그때의 결정 기록이고, 그 설계는 git 이력의 `hermes/plugins/dashboard-profile-api/README.md`(사용자 비밀값 보관 PR3c 전)에 있다.
 
 ### 결정
 
@@ -23,7 +25,7 @@
 ### 맥락
 
 보관 파일은 연결의 비밀값 원본인데 평문 JSON 이었다. 서버 디스크나 백업에 보관 파일 디렉터리가 들어가면 모든 사용자의 토큰이 그대로 읽힌다.
-Control Plane 은 이미 KEK 로 사용자 데이터 key 를 감싸 대화와 기억을 암호화한다([ADR-20261008 / data-encryption](../../../backend/docs/adr/ADR-20261008-data-encryption.md)). 그 ADR 이 보완으로 꼽은 것 가운데 하나가 보관 파일 암호화다.
+Control Plane 은 이미 KEK 로 사용자 데이터 key 를 감싸 대화와 기억을 암호화한다([ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md)). 그 ADR 이 보완으로 꼽은 것 가운데 하나가 보관 파일 암호화다.
 보관 파일은 Hermes 컨테이너 안에서 대시보드 plugin 이 쓰고 읽는다. Control Plane 은 원문을 갖지 않는다.
 
 ### 대안 기각

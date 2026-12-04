@@ -197,7 +197,7 @@ export const connectorScenario: Scenario = {
     expectStatus(await call(context, "/admin/connections", { token: context.tokens.kid }), 403, "일반 사용자의 관리자 목록");
     expectStatus(await call(context, CONNECTION, { method: "DELETE", token: context.tokens.kid }), 400, "다른 사용자의 해제");
 
-    step("해제하면 DISCONNECTED 이고 옮기기 전에 남았을 수 있는 대역의 보관 파일도 지우기를 부른다");
+    step("해제하면 DISCONNECTED 이고 붙은 에이전트가 없으면 대시보드를 부르지 않는다");
     const requestsAtDisconnect = context.hermes.connectorRequests().length;
     const disconnected = expectStatus(await call(context, CONNECTION, { method: "DELETE", token: context.tokens.dad }), 200, "해제");
     const disconnectedView = disconnected.json<ConnectionView>();
@@ -206,8 +206,8 @@ export const connectorScenario: Scenario = {
       `해제 뒤 상태가 다르다\n${disconnected.body}`,
     );
     expect(
-      context.hermes.connectorRequests().slice(requestsAtDisconnect).join(" | ") === "vault delete",
-      `붙은 에이전트가 없는 해제는 보관 파일만 지워야 한다: ${context.hermes.connectorRequests().slice(requestsAtDisconnect).join(" | ")}`,
+      context.hermes.connectorRequests().slice(requestsAtDisconnect).length === 0,
+      `붙은 에이전트가 없는 해제는 대시보드를 부르지 않아야 한다: ${context.hermes.connectorRequests().slice(requestsAtDisconnect).join(" | ")}`,
     );
   },
 };

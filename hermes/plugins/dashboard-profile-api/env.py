@@ -34,7 +34,7 @@ def _operator_env_ignored(body: dict):
 async def _check_env_update(request):
     """`.env` 쓰기를 허용한 key 와 Control Plane 이 쓰는 profile 로 제한한다.
 
-    플러그인 칸 env 는 받지 않는다. 로컬 플러그인의 칸 값은 실행기가 보관 파일에서 풀고, 원격 플러그인의 값은 바인딩 설치가 쓴다.
+    플러그인 칸 env 는 받지 않는다. 칸 값은 Control Plane 이 갖고, 로컬 플러그인은 실행기가 값 받기로, 원격 플러그인은 중계나 바인딩 설치가 넘긴다.
     이 경로로 쓴 사본은 지울 곳이 없어 평문으로 남는다(hermes/plugins/dashboard-profile-api/README.md 의 「`PUT /api/env`」).
     """
     body = await _json_object(request)

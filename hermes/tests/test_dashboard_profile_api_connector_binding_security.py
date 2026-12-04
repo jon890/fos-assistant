@@ -31,8 +31,6 @@ class ProfileApiConnectorBindingSecurityTest(support.ProfileApiRouteTest):
         shutil.rmtree(alice / "skills")
 
         before = self.tree("alice")
-        refused(self.bind(vault="c2"), 400)
-        refused(self.bind(vault="c9"), 400)
         refused(self.bind(vault="../c1"), 400)
 
         # 다른 바인딩 플러그인이 같은 env 이름을 쓰면 붙이지 않는다.
@@ -44,7 +42,7 @@ class ProfileApiConnectorBindingSecurityTest(support.ProfileApiRouteTest):
         mcp["mcpServers"]["other"]["env"] = {"OTHER_TOKEN": "${OTHER_TOKEN}", "DEMO_SCOPE": "${DEMO_SCOPE:-}",
                                              "OTHER_BASE": "${OTHER_BASE}"}
         (other / ".mcp.json").write_text(json.dumps(mcp), encoding="utf-8")
-        self.assertEqual(self.vault("PUT", vault="c3", connector=OTHER, values={"token": OTHER_VALUE}).status_code, 200)
+        self.store_values("c3", OTHER, {"token": OTHER_VALUE})
         before = self.tree("alice")
         refused(self.bind(OTHER, "c3"), 409)
         # 바인딩이 있는 profile 에 옛 설치를 보내도 거절한다.
@@ -151,8 +149,7 @@ class ProfileApiConnectorBindingSecurityTest(support.ProfileApiRouteTest):
         listed = {DEMO: {"root": str(demo), "env": {"DEMO_BASE": DEMO_BASE}}}
         with mock.patch.dict(os.environ, {"FOS_ASSISTANT_CONNECTOR_ROOTS": json.dumps(listed)}):
             # 다른 값으로 다시 붙이면 대응 파일을 다시 쓴다. 빠진 플러그인의 서버는 도구 없이 남는다.
-            self.assertEqual(self.vault("PUT", vault="c1", connector=DEMO,
-                                        values={"token": "demo_new_0123456789"}).status_code, 200)
+            self.store_values("c1", DEMO, {"token": "demo_new_0123456789"})
             self.assertIs(self.bind(DEMO, "c1").body["changed"], True)
             self.assertEqual(self.tool_map()["servers"]["other"],
                              {"connector": OTHER, "prefix": "mcp__other__", "tools": {}})

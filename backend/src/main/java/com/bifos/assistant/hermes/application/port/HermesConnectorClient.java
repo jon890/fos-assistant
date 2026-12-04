@@ -4,7 +4,6 @@ import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.VaultAccess;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
 import java.util.List;
 import java.util.Map;
@@ -238,20 +237,6 @@ public interface HermesConnectorClient {
 
 
     /**
-     * 보관 파일의 값으로 선택지 도구나 확인 도구를 한 번 부른다. 값은 Control Plane 을 거치지 않는다.
-     *
-     * @param ownerBrowser {@link #call} 과 같다
-     */
-    default CallResult callWithVault(String connectorId, String tool, String vault, String ownerBrowser) {
-        return callWithVault(connectorId, tool, vault, ownerBrowser, null);
-    }
-
-
-    /** OAuth 확인은 대기 또는 본 연결의 토큰 통로 주소를 확인 도구의 환경에 함께 넣는다. */
-    CallResult callWithVault(String connectorId, String tool, String vault, String ownerBrowser, VaultAccess oauth);
-
-
-    /**
      * 후보 값으로 표준 플러그인({@code schema: 3})의 MCP 서버에 붙어 {@code tools/list} 만 받는다. 도구를 부르지 않는다.
      *
      * <p>확인 도구가 없는 커넥터의 연결 확인이다(ADR-20261101 / plugin-without-assistant-json). 이 경로를 모르는 옛 대시보드 plugin 이면
@@ -260,28 +245,6 @@ public interface HermesConnectorClient {
     default ConnectorToolListing listTools(String connectorId, Map<String, String> values) {
         return ConnectorToolListing.failure(ConnectorCallError.UNAVAILABLE);
     }
-
-
-    /** 보관 파일의 값으로 {@link #listTools} 와 같은 것을 받는다. 값은 Control Plane 을 거치지 않는다. */
-    default ConnectorToolListing listToolsWithVault(String connectorId, String vault) {
-        return ConnectorToolListing.failure(ConnectorCallError.UNAVAILABLE);
-    }
-
-
-    /**
-     * 연결의 칸 값을 보관 파일에 쓴다. 같은 이름의 보관 파일이 있으면 바꾼다.
-     *
-     * @param values 칸 key 를 키로 한 값. 칸이 없는 커넥터는 빈 값이다
-     */
-    void putVault(String vault, String connectorId, Map<String, String> values);
-
-
-    /**
-     * 보관 파일을 지운다.
-     *
-     * @return 지운 것이 있었는가. 없었으면 거짓이다
-     */
-    boolean deleteVault(String vault);
 
 
     /**

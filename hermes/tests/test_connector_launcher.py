@@ -1,26 +1,20 @@
 """로컬 플러그인 서버의 실행기 정의를 검사한다(docs/features/platform/user-secret-store/design.md 의 「실행기」).
 
 실행기는 실제 자식 프로세스로 띄운다. Hermes 처럼 몇 기본 env 에 서버 정의의 `env` 만 얹어 넘긴다.
-보관 파일 정의는 PR2 부터 띄우지 않는다. 중계 동작은 `test_connector_launcher_relay.py` 가 본다.
+옛 보관 파일 정의는 PR2 부터 띄우지 않는다. 중계 동작은 `test_connector_launcher_relay.py` 가 본다.
 """
 
 import json
-import os
 import pathlib
-import shutil
 import subprocess
 
-from dashboard_profile_api_support import DEMO, DEMO_BASE, DEMO_VALUE, OTHER
-import test_connector_vault_encryption as encryption
+import launcher_support
+from dashboard_profile_api_support import DEMO, DEMO_VALUE, ProfileApiRouteTest
 
 
-LAUNCHER_PREFIX = "FOS_ASSISTANT_CONNECTOR_VAULT_"
-
-
-class ConnectorLauncherTest(encryption.VaultKeyTest):
+class ConnectorLauncherTest(ProfileApiRouteTest):
     def bound(self):
-        """key 를 준 상태로 두 보관 파일을 v2 로 쓰고 시험 플러그인을 붙인다. 서버 정의를 돌려준다."""
-        self.use_keys()
+        """시험 플러그인을 값 받기 주소로 붙인다. 서버 정의를 돌려준다."""
         self.bind_fixture()
         response = self.bind()
         self.assertEqual(response.status_code, 200, response.body)
@@ -41,18 +35,25 @@ class ConnectorLauncherTest(encryption.VaultKeyTest):
     def assert_no_secret(self, text):
         self.assertNotIn(DEMO_VALUE, text)
         self.assertNotIn(str(self.root.parent), text)
-        self.assertNotIn(encryption.encoded(encryption.NEW_KEY), text)
 
-    def test_installed_vault_definition_does_not_start_and_leaks_nothing(self):
-        """보관 파일 정의는 띄우지 않고 `vault_definition` 하나로 끝난다(PR2). 정의와 `.env` 에도 값이 없다."""
+    def test_installed_relay_definition_keeps_no_value(self):
+        """설치한 정의는 값 받기 주소를 둔 중계 정의다. 정의와 `.env` 에 값이 없고 옛 보관 파일 env 도 없다."""
         definition = self.bound()
         config_text = (self.root / "alice/config.yaml").read_text(encoding="utf-8")
         self.assert_no_secret(self.env_text())
         self.assertNotIn(DEMO_VALUE, config_text)
-        self.assertNotIn(encryption.encoded(encryption.NEW_KEY), config_text)
         self.assertEqual(definition["args"][0], "-I")
+        self.assertEqual(definition["env"]["DEMO_TOKEN"], "")
+        self.assertEqual(definition["env"]["FOS_ASSISTANT_CONNECTOR_VALUES_URL"], self.launcher_env()[
+            "FOS_ASSISTANT_CONNECTOR_VALUES_URL"])
+        self.assertFalse([name for name in definition["env"] if name.startswith("FOS_ASSISTANT_CONNECTOR_VAULT_")])
+
+    def test_old_vault_definition_does_not_start_and_leaks_nothing(self):
+        """남은 옛 보관 파일 정의는 띄우지 않고 `vault_definition` 하나로 끝난다(PR2)."""
+        self.bound()
+        entry = launcher_support.vault_definition_entry(self, self.root / "alice", DEMO)
         out = self.env_dump_server()
-        finished = self.run_definition(definition)
+        finished = self.run_definition(entry["server"])
         self.assertEqual((finished.returncode, finished.stderr), (78, "connector-launcher: vault_definition\n"))
         self.assert_no_secret(finished.stderr + finished.stdout)
         self.assertFalse(out.exists())
@@ -60,16 +61,14 @@ class ConnectorLauncherTest(encryption.VaultKeyTest):
     def test_relay_definition_failures_exit_without_values_or_paths(self):
         """중계 정의의 인자가 틀리면 78 로 끝나고 stderr 에 이유 단어만 남는다."""
         definition = self.bound()
-        relay = {**definition, "env": {**definition["env"],
-                                       "FOS_ASSISTANT_CONNECTOR_VALUES_URL": "http://127.0.0.1:9/internal/connector-values"}}
         args = definition["args"]
         for broken in (args[:args.index("--")], [*args[:4], "token=BAD-NAME", *args[args.index("--"):]]):
-            finished = self.run_definition({**relay, "args": broken})
+            finished = self.run_definition({**definition, "args": broken})
             self.assertEqual((finished.returncode, finished.stderr), (78, "connector-launcher: arguments\n"))
             self.assert_no_secret(finished.stderr + finished.stdout)
 
-    def test_definition_comparison_knows_launcher_and_legacy_definitions(self):
-        """실행기 정의와 옛 정의를 모두 맞다고 보고, 경로나 칸이 바뀐 실행기 정의는 맞지 않다고 본다."""
+    def test_definition_comparison_knows_relay_and_legacy_definitions(self):
+        """중계 정의와 옛 정의를 맞다고 보고, 경로나 칸이 바뀐 정의와 옛 보관 파일 정의는 맞지 않다고 본다."""
         definition = self.bound()
         manifest = self.plugin._connector_manifest(DEMO)
         matches = lambda server: self.plugin._server_matches(manifest, server)
@@ -79,14 +78,15 @@ class ConnectorLauncherTest(encryption.VaultKeyTest):
         self.assertTrue(matches(legacy))
         moved = lambda **env: {**definition, "env": {**definition["env"], **env}}
         self.assertFalse(matches({**definition, "command": "/elsewhere/python"}))
-        self.assertFalse(matches(moved(FOS_ASSISTANT_CONNECTOR_VAULT_KEY_FILE="/elsewhere/keys")))
         self.assertFalse(matches(moved(FOS_ASSISTANT_CONNECTOR_VAULT_DIR="/elsewhere/vault")))
-        self.assertFalse(matches(moved(FOS_ASSISTANT_CONNECTOR_VAULT_REVISION="x")))
+        self.assertFalse(matches(moved(FOS_ASSISTANT_CONNECTOR_VALUES_URL="not a url")))
         self.assertFalse(matches(moved(DEMO_TOKEN="literal")))
         args = list(definition["args"])
         args[args.index("token=DEMO_TOKEN")] = "token=DEMO_OTHER"
         self.assertFalse(matches({**definition, "args": args}))
-        # 다른 보관 파일을 여는 실행기 정의는 소유 기록으로 받지 않는다.
+        old = launcher_support.vault_definition_entry(self, self.root / "alice", DEMO)
+        self.assertFalse(matches(old["server"]))
+        # 다른 연결 id 를 여는 실행기 정의는 소유 기록으로 받지 않는다.
         state_path = self.root / "alice" / self.plugin.CONNECTOR_STATE
         state = json.loads(state_path.read_text(encoding="utf-8"))
         args = list(definition["args"])
@@ -95,20 +95,12 @@ class ConnectorLauncherTest(encryption.VaultKeyTest):
         with self.assertRaises(ValueError):
             self.plugin._connector_state(state)
 
-    def test_same_values_keep_the_revision_and_changed_values_require_restart(self):
-        """같은 값으로 다시 등록하면 보관 파일과 정의가 그대로이고, 값을 바꾸면 다시 설치가 재시작 대기를 답한다(REQ8)."""
+    def test_same_definition_after_a_value_change_needs_no_restart(self):
+        """값을 바꿔도 정의는 그대로라 다시 설치가 재시작 대기를 답하지 않는다(설계 DECISION13)."""
         self.bound()
-        vault = self.hermes_root / "connector-vault" / "c1.json"
-        before = vault.read_bytes()
-        self.assertEqual(self.put(token=DEMO_VALUE).status_code, 200)
-        self.assertEqual(vault.read_bytes(), before)
+        self.store_values("c1", DEMO, {"token": "demo_ok_1111111111"})
         repeated = self.bind()
         self.assertEqual({key: repeated.body[key] for key in ("changed", "restart_required")},
                          {"changed": False, "restart_required": False})
-
-        self.assertEqual(self.put(token="demo_ok_1111111111").status_code, 200)
-        changed = self.bind()
-        self.assertEqual({key: changed.body[key] for key in ("changed", "restart_required", "reload_pending")},
-                         {"changed": True, "restart_required": True, "reload_pending": False})
         self.assertEqual(self.launched()[1]["env"]["DEMO_TOKEN"], "demo_ok_1111111111")
         self.assertIs(self.status_of()["connectors"][0]["configured"], True)

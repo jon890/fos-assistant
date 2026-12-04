@@ -130,22 +130,20 @@ class RemoteCallTest(base.ConnectorGateCase):
         """헤더가 참조하는 칸 값이 없으면 부르지 않고 `unavailable` 이다."""
         self.assertEqual(self.call(values={}), UNAVAILABLE)
 
-    def test_vault_call_keeps_the_operator_url_after_plugin_url_changes(self):
-        """보관 토큰으로 확인해도 플러그인 갱신이 토큰의 목적지를 바꾸지 않는다."""
+    def test_call_keeps_the_operator_url_after_plugin_url_changes(self):
+        """본문 값으로 확인해도 플러그인 갱신이 토큰의 목적지를 바꾸지 않는다."""
         self.rewrite_remote(".mcp.json", lambda value: value["mcpServers"]["remote"].update(
             url=self.server_base + "/landing"))
-        stored = {"v": 1, "connector": REMOTE, "values": {"token": REMOTE_VALUE}}
-        with patch_plugin(self.plugin, "_read_vault", return_value=stored):
-            answer = self.request(CALL, "POST", {"tool": "list_items", "vault": "c1"})
+        answer = self.request(CALL, "POST", {"tool": "list_items", "values": {"token": REMOTE_VALUE}})
         self.assertEqual(answer, (200, {"ok": True, "result": {"authorization": SENT_HEADER}}))
         self.assertEqual(self.received()["landing"], 0)
 
-    def test_vault_call_without_operator_url_never_reads_the_token(self):
+    def test_call_without_operator_url_is_not_found(self):
+        """운영 목록에 원격 주소가 없으면 그 플러그인이 카탈로그에 없어 404 이고 서비스를 부르지 않는다."""
         self.operator_list({REMOTE: {"root": str(self.remote_root)}})
-        with patch_plugin(self.plugin, "_read_vault") as read:
-            status, _ = self.request(CALL, "POST", {"tool": "list_items", "vault": "c1"})
+        status, _ = self.request(CALL, "POST", {"tool": "list_items", "values": {"token": REMOTE_VALUE}})
         self.assertEqual(status, 404)
-        read.assert_not_called()
+        self.assertEqual(self.received().get("list_items", 0), 0)
 
     def test_oversized_json_and_sse_fail_without_leaking_logs(self):
         for path in ("/oversized-json", "/oversized-sse", "/compressed"):

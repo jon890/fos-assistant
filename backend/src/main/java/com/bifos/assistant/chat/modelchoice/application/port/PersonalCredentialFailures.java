@@ -18,6 +18,21 @@ public interface PersonalCredentialFailures {
     void authFailed(Long agentId, String declarationId, String revisionAtStart);
 
 
-    /** provider 를 부르지 못했다. 다시 써서 고쳐지지 않으면 관리자에게 알린다. */
-    void unavailable(Long agentId, String declarationId);
+    /**
+     * provider 플러그인이 profile 에 토큰이 없다며 거절했다. 다시 써서 고쳐지지 않으면 관리자에게 알린다.
+     *
+     * @return 실제로 한 일. 대화 안내가 이 결과로 문장을 고른다
+     */
+    UnavailableOutcome unavailable(Long agentId, String declarationId);
+
+
+    /** 쓸 수 없음을 다룬 결과다. */
+    enum UnavailableOutcome {
+        /** 그 그룹의 관리자에게 읽지 않은 알림이 있다. 이번에 만들었거나 이미 있었다. */
+        NOTIFIED,
+        /** profile 에 토큰을 고쳐 썼다. 다음 실행부터 돈다. */
+        REPAIRED,
+        /** 자격이 없거나 알릴 관리자가 없어 아무것도 하지 않았다. */
+        NONE
+    }
 }

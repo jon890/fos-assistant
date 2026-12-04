@@ -3,6 +3,8 @@
 경로의 뜻은 docs/features/connectors/connector-oauth/design.md 의 「대시보드 plugin 경로(서비스 토큰)」 가, 취소 범위는 같은 문서의
 「취소 범위」 가 갖는다. 제공자마다 다른 주소와 오류 낱말은 `connector_oauth_providers.py` 의 표에서 읽는다.
 
+refresh token 은 Control Plane 이 요청 본문으로 넘기고 바뀐 값을 응답으로 받는다. 대시보드는 OAuth 파일과 대기 파일을 쓰지도 읽지도 않는다
+(docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」, 「PR3c 구현 개정」).
 client secret 은 요청 본문으로만 받고 파일과 로그에 쓰지 않는다. 서비스 응답 원문과 토큰도 로그에 쓰지 않는다.
 로그에는 경로, 플러그인 id, `outcome` 과 까닭 낱말만 둔다. 서비스 HTTP 는 표준 라이브러리로 하고 스레드에서 부른다.
 """
@@ -20,44 +22,28 @@ import urllib.request
 from .common import _failure_kind, _json_object, _rejected, logger
 from .connector_manifest import CONNECTOR_ID_RE, _connector_manifest, _connector_roots
 from .connector_oauth_providers import PROVIDERS
-from .connector_oauth_store import (
-    NonceMismatch,
-    _begin,
-    _commit,
-    _discard,
-    _fill_pending,
-    _pending_with,
-    _read_oauth,
-    _write_oauth,
-    vault_lock,
-)
-from .connector_vault_format import VAULT_ID_RE
-from .connector_vault_key import VaultKeyUnavailable
+from .connector_schema import VAULT_ID_RE
 
 OAUTH_PREFIX = "/api/connector-oauth/"
-OAUTH_ACTIONS = frozenset({"authorize-url", "begin", "exchange", "commit", "discard", "refresh", "revoke", "token-url"})
+OAUTH_ACTIONS = frozenset({"authorize-url", "exchange", "discard", "refresh", "revoke"})
 # 서비스 호출 하나의 시간 제한(초)이다.
 HTTP_TIMEOUT = 10
 TEXT_MAX = 4096
 
 # 경로마다 받는 본문 키다. 두 번째 집합은 선택 키다.
-# 새 Control Plane 이 begin 과 commit 에 넣는 표시다. 칸 값은 Control Plane 이 확인 호출 본문에 넣고 대기 보관 파일을 쓰지 않는다
-# (docs/features/platform/user-secret-store/design.md 의 「등록과 해제」). 이 표시가 없는 PR1 전 Control Plane 의 갈래는 지웠다.
-VALUES_IN_REQUEST = "values_in_request"
-# 대기 OAuth 파일 없이 교환하라는 표시다. refresh token 은 응답으로만 나간다(설계 「PR2 단추 연결」).
+# 대기 OAuth 파일 없이 교환하라는 표시다. refresh token 은 응답으로만 나간다(설계 「PR2 단추 연결」). 이 표시가 없는 옛 교환과
+# begin, commit, token-url, 본문에 refresh token 이 없는 갱신과 취소는 OAuth 파일을 쓰던 갈래라 지웠다(설계 「PR3c 구현 개정」).
 STATELESS = "stateless"
-# 갱신과 취소의 본문에 Control Plane 이 넣는 refresh token 이다. 있으면 OAuth 파일을 읽지도 쓰지도 않는다.
+# 갱신과 취소의 본문에 Control Plane 이 넣는 refresh token 이다.
 REFRESH_TOKEN = "refresh_token"
+# `vault`, `nonce`, `token_url` 은 Control Plane 이 보내 와 받기만 한다. 흐름이 겹치는 것은 Control Plane 이 가린다.
 BODIES = {
     "authorize-url": ({"connector", "mode", "client_id", "redirect_uri", "state"}, {"app_slug", "code_challenge"}),
-    "begin": ({"vault", "connector", VALUES_IN_REQUEST}, set()),
-    "exchange": ({"vault", "connector", "nonce", "client_id", "client_secret", "code", "redirect_uri", "token_url"},
-                 {"code_verifier", STATELESS}),
-    "commit": ({"vault", "nonce", "token_url", VALUES_IN_REQUEST}, set()),
+    "exchange": ({"vault", "connector", "nonce", "client_id", "client_secret", "code", "redirect_uri", "token_url",
+                  STATELESS}, {"code_verifier"}),
     "discard": ({"vault", "connector", "nonce", "client_id", "client_secret"}, {"access_token"}),
-    "refresh": ({"vault", "connector", "client_id", "client_secret"}, {REFRESH_TOKEN}),
-    "revoke": ({"vault", "connector", "client_id", "client_secret"}, {"access_token", REFRESH_TOKEN}),
-    "token-url": ({"vault", "token_url"}, set()),
+    "refresh": ({"vault", "connector", "client_id", "client_secret", REFRESH_TOKEN}, set()),
+    "revoke": ({"vault", "connector", "client_id", "client_secret", REFRESH_TOKEN}, {"access_token"}),
 }
 URL_KEYS = frozenset({"redirect_uri", "token_url"})
 
@@ -73,7 +59,7 @@ def _body_problem(action: str, body) -> str | None:
     if body is None or not required <= set(body) <= required | optional:
         return "%s 만 필요하다" % ", ".join(sorted(required))
     for key, value in body.items():
-        if key in (VALUES_IN_REQUEST, STATELESS):
+        if key == STATELESS:
             if value is not True:
                 return "%s 는 true 만 받는다" % key
             continue
@@ -202,31 +188,6 @@ def _refresh_stateless(provider_name: str, refresh_token: str, client_id: str, c
             "refresh_token": rotated if isinstance(rotated, str) and rotated else refresh_token}
 
 
-def _refresh_locked(vault: str, connector: str, client_id: str, client_secret: str) -> dict:
-    """보관 파일 잠금 안에서 부른다. OAuth 파일의 refresh token 으로 갱신하고, 바뀐 값을 파일에 쓴 뒤 결과를 돌려준다.
-
-    본문에 refresh token 이 없는 PR1b Control Plane 의 갈래다. PR3 이 지운다.
-    """
-    stored = _read_oauth(vault)
-    if stored is None or not stored["refresh_token"]:
-        return {"outcome": "missing"}
-    if stored["connector"] != connector:
-        return {"outcome": "missing"}
-    result = _refresh_stateless(stored["provider"], stored["refresh_token"], client_id, client_secret)
-    if result["outcome"] != "ok":
-        return result
-    rotated = result.pop("refresh_token")
-    if rotated != stored["refresh_token"]:
-        stored.pop("connector")
-        try:
-            _write_oauth(vault, connector, {**stored, "refresh_token": rotated})
-        except Exception as error:
-            # 옛 refresh token 은 이미 무효다. access token 을 주지 않아 다음 갱신이 grant_revoked 로 드러난다.
-            _log("refresh", connector, "unavailable", "rotated_write_failed:%s" % type(error).__name__)
-            return {"outcome": "unavailable"}
-    return result
-
-
 def _revoke_github(provider: dict, url_key: str, client_id: str, client_secret: str, access_token: str) -> str:
     status, body = _http("DELETE", provider[url_key].format(client_id=urllib.parse.quote(client_id, safe="")),
                          json_body={"access_token": access_token}, basic=(client_id, client_secret))
@@ -239,22 +200,14 @@ def _revoke_github(provider: dict, url_key: str, client_id: str, client_secret: 
     return "unavailable"
 
 
-def _revoke_locked(manifest: dict, vault: str, connector: str, body: dict) -> str:
-    """서비스 쪽 허락을 취소한다. 본문에 refresh token 이 있으면 그 값을 쓰고, 없으면(PR1b Control Plane) OAuth 파일을 읽는다."""
-    if REFRESH_TOKEN in body:
-        provider_name, refresh_token = manifest["oauth"]["provider"], body[REFRESH_TOKEN]
-    else:
-        stored = _read_oauth(vault)
-        if stored is None or stored["connector"] != connector or not stored["refresh_token"]:
-            return "missing"
-        provider_name, refresh_token = stored["provider"], stored["refresh_token"]
+def _revoke(manifest: dict, body: dict) -> str:
+    """본문의 refresh token 으로 서비스 쪽 허락을 취소한다."""
+    provider_name, refresh_token = manifest["oauth"]["provider"], body[REFRESH_TOKEN]
     provider = PROVIDERS[provider_name]
     if provider_name == "github":
         access = body.get("access_token")
         if not access:
-            refreshed = (_refresh_stateless(provider_name, refresh_token, body["client_id"], body["client_secret"])
-                         if REFRESH_TOKEN in body
-                         else _refresh_locked(vault, connector, body["client_id"], body["client_secret"]))
+            refreshed = _refresh_stateless(provider_name, refresh_token, body["client_id"], body["client_secret"])
             if refreshed["outcome"] != "ok":
                 return refreshed["outcome"]
             access = refreshed["access_token"]
@@ -267,18 +220,9 @@ def _revoke_locked(manifest: dict, vault: str, connector: str, body: dict) -> st
     return _outcome(provider, status, response) if status is not None and status < 500 else "unavailable"
 
 
-def _exchange_locked(manifest: dict, body: dict) -> dict:
-    """보관 파일 잠금 안에서 부른다. 코드를 토큰으로 바꾸고 대기 OAuth 파일을 채운다.
-
-    본문에 `stateless: true` 가 있으면 대기 OAuth 파일을 보지도 쓰지도 않고 refresh token 과 받은 scope 를 응답에 담는다.
-    `nonce` 와 `token_url` 은 받기만 한다. 흐름이 겹치는 것은 Control Plane 이 가린다.
-    """
-    vault, nonce, connector = body["vault"], body["nonce"], body["connector"]
-    stateless = body.get(STATELESS) is True
-    if not stateless:
-        pending = _pending_with(vault, nonce)
-        if pending["connector"] != connector:
-            raise NonceMismatch()
+def _exchange(manifest: dict, body: dict) -> dict:
+    """코드를 토큰으로 바꾸고 refresh token 과 받은 scope 를 응답에 담는다. 파일을 쓰지 않는다."""
+    connector = body["connector"]
     oauth = manifest["oauth"]
     provider = PROVIDERS[oauth["provider"]]
     form = {"grant_type": "authorization_code", "code": body["code"], "client_id": body["client_id"],
@@ -303,29 +247,25 @@ def _exchange_locked(manifest: dict, body: dict) -> dict:
         _log("exchange", connector, "scope_denied")
         return {"outcome": "scope_denied"}
     _log("exchange", connector, "ok")
-    if stateless:
-        return {"outcome": "ok", "access_token": access, "expires_at": _expires_at(response),
-                "refresh_token": refresh, "granted_scopes": granted}
-    _fill_pending(vault, nonce, {"refresh_token": refresh, "granted_scopes": granted, "token_url": body["token_url"]})
-    return {"outcome": "ok", "access_token": access, "expires_at": _expires_at(response)}
+    return {"outcome": "ok", "access_token": access, "expires_at": _expires_at(response),
+            "refresh_token": refresh, "granted_scopes": granted}
 
 
-def _discard_locked(manifest: dict, body: dict) -> None:
-    vault, nonce = body["vault"], body["nonce"]
-    pending = _read_oauth(vault, pending=True)
-    if pending is not None:
-        _pending_with(vault, nonce)
+def _discard(manifest: dict, body: dict) -> None:
+    """버린 흐름의 GitHub access token 을 취소한다. 그 밖의 제공자는 할 일이 없다."""
     provider = PROVIDERS[manifest["oauth"]["provider"]]
     # Google 은 토큰 하나를 취소해도 그 앱의 허락 전체가 사라져 다시 연결하던 기존 연결까지 끊긴다(설계 「취소 범위」).
     if manifest["oauth"]["provider"] == "github" and body.get("access_token"):
         outcome = _revoke_github(provider, "revoke_token_url", body["client_id"], body["client_secret"],
                                  body["access_token"])
         _log("discard", body["connector"], outcome)
-    _discard(vault, nonce)
 
 
 async def _connector_oauth_request(request, action: str, write_lock: asyncio.Lock):
-    """`/api/connector-oauth/<action>` 하나를 처리한다. 토큰 검사는 부르는 쪽이 했다."""
+    """`/api/connector-oauth/<action>` 하나를 처리한다. 토큰 검사는 부르는 쪽이 했다.
+
+    `write_lock` 은 연결 값 경로와 같은 모양으로 받기만 한다. 파일을 쓰지 않아 잡지 않는다.
+    """
     from starlette.responses import JSONResponse
 
     body = await _json_object(request)
@@ -344,54 +284,20 @@ async def _connector_oauth_request(request, action: str, write_lock: asyncio.Loc
             if url is None:
                 return _rejected("mode 와 app_slug, code_challenge 가 그 제공자와 맞지 않는다")
             return JSONResponse({"url": url}, status_code=200)
-        vault = body["vault"]
-        if action == "begin":
-            # 칸 값은 Control Plane 이 들고 있다가 확인 호출 본문에 넣는다. 대기 보관 파일을 쓰지 않는다.
-            async with vault_lock(vault):
-                nonce = await asyncio.to_thread(_begin, vault, body["connector"], manifest["oauth"]["provider"])
-            return JSONResponse({"nonce": nonce}, status_code=200)
-        if action == "commit":
-            # 다른 보관 파일 쓰기와 겹치지 않게 보관 파일 잠금 다음 전역 잠금을 잡는다. 서비스를 부르지 않아 짧다.
-            async with vault_lock(vault), write_lock:
-                await asyncio.to_thread(_commit, vault, body["nonce"], body["token_url"])
-            _log("commit", vault, "ok")
-            return JSONResponse({"ok": True}, status_code=200)
-        async with vault_lock(vault):
-            if action == "exchange":
-                result = await asyncio.to_thread(_exchange_locked, manifest, body)
-            elif action == "discard":
-                await asyncio.to_thread(_discard_locked, manifest, body)
-                result = {"ok": True}
-            elif action == "refresh" and REFRESH_TOKEN in body:
-                result = await asyncio.to_thread(_refresh_stateless, manifest["oauth"]["provider"], body[REFRESH_TOKEN],
-                                                 body["client_id"], body["client_secret"])
-                _log("refresh", body["connector"], result["outcome"])
-            elif action == "refresh":
-                result = await asyncio.to_thread(_refresh_locked, vault, body["connector"], body["client_id"],
-                                                 body["client_secret"])
-                _log("refresh", body["connector"], result["outcome"])
-            elif action == "revoke":
-                result = {"outcome": await asyncio.to_thread(_revoke_locked, manifest, vault, body["connector"], body)}
-                _log("revoke", body["connector"], result["outcome"])
-            else:
-                result = {"outcome": await asyncio.to_thread(_replace_token_url, vault, body["token_url"])}
+        if action == "exchange":
+            result = await asyncio.to_thread(_exchange, manifest, body)
+        elif action == "discard":
+            await asyncio.to_thread(_discard, manifest, body)
+            result = {"ok": True}
+        elif action == "refresh":
+            result = await asyncio.to_thread(_refresh_stateless, manifest["oauth"]["provider"], body[REFRESH_TOKEN],
+                                             body["client_id"], body["client_secret"])
+            _log("refresh", body["connector"], result["outcome"])
+        else:
+            result = {"outcome": await asyncio.to_thread(_revoke, manifest, body)}
+            _log("revoke", body["connector"], result["outcome"])
         return JSONResponse(result, status_code=200)
-    except NonceMismatch:
-        return _rejected("다른 연결 흐름이 시작됐다", 409)
-    except FileExistsError:
-        return _rejected("다른 connector 의 보관 파일이다", 409)
-    except VaultKeyUnavailable:
-        return _rejected("OAuth 파일을 다루지 못했다", 503)
     except Exception as error:
         logger.warning("dashboard-profile-api: connector-oauth %s 를 다루지 못했다: %s", action, type(error).__name__)
-        return _rejected("OAuth 파일을 다루지 못했다", 503)
+        return _rejected("단추 연결 요청을 다루지 못했다", 503)
 
-
-def _replace_token_url(vault: str, token_url: str) -> str:
-    """OAuth 파일의 통로 주소만 바꾼다(서명 비밀 교체). 파일이 없으면 `missing` 이다."""
-    stored = _read_oauth(vault)
-    if stored is None:
-        return "missing"
-    connector = stored.pop("connector")
-    _write_oauth(vault, connector, {**stored, "token_url": token_url})
-    return "ok"

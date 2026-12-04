@@ -38,7 +38,8 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 
 Java 버전은 저장소 root 의 [`.tool-versions`](../.tool-versions) 가 정한다. 저장소 root 에서 `mise install`(또는 `asdf install`)로 맞춘 뒤 Gradle 을 돌린다.
 
-구조 규칙, 코드 규칙, 포맷은 `./gradlew qualityCheck` 하나가 묶어 검사한다. 파일을 바꾸지 않는다.
+코드 규칙과 포맷은 `./gradlew qualityCheck` 하나가 묶어 검사한다. 파일을 바꾸지 않는다.
+구조 규칙은 `./gradlew test` 가 다른 테스트와 함께 돌리므로 `qualityCheck` 에 넣지 않는다. 넣으면 CI 의 한 run 에서 두 번 돈다.
 `node scripts/checks/quality.ts check` 끝의 「경고 목록(실패 아님)」 은 실패시키지 않지만 모두 고칠 후보다.
 
 기준 파일을 갱신하거나 규칙을 뺄 때는 [`backend/docs/code-architecture.md`](docs/code-architecture.md) 를 읽는다.

@@ -33,9 +33,6 @@ class Fixture(ProfileApiRouteTest):
     def prepare(self, callback, token):
         self.setUp()
         self.connector, _ = self.bind_fixture()
-        # 기반 환경의 보관 파일은 지운다. 이후 연결 ID의 파일은 실제 Java 클라이언트만 만든다.
-        for vault in ("c1", "c2"):
-            self.assertEqual(self.vault("DELETE", vault=vault).status_code, 200)
         os.environ["FOS_ASSISTANT_CONNECTOR_COMMAND"] = sys.executable
         declared = json.loads((self.connector / "connector.json").read_text())
         declared.update(schema=2, tools={

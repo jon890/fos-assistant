@@ -43,14 +43,11 @@ def _verify_tree(directory: int) -> None:
 
 def _verify_installation(root: pathlib.Path) -> None:
     from .connector_vault import _vault_dir
-    from .connector_vault_key import VAULT_KEY_FILE_ENV
 
-    key_file = os.environ.get(VAULT_KEY_FILE_ENV, "").strip()
-    private_paths = [_vault_dir()]
-    if key_file:
-        private_paths.append(pathlib.Path(key_file).absolute())
-    if any(path.is_relative_to(root) or path.resolve().is_relative_to(root) for path in private_paths):
-        raise ValueError("플러그인 설치본 아래에 연결 보관 디렉터리 또는 key 파일이 있다")
+    # 옛 보관 파일 디렉터리에는 옮기지 못한 파일이 남았을 수 있다. 실행 공간에 보이지 않게 한다.
+    private = _vault_dir()
+    if private.is_relative_to(root) or private.resolve().is_relative_to(root):
+        raise ValueError("플러그인 설치본 아래에 연결 보관 디렉터리가 있다")
 
     directory = os.open("/", DIRECTORY_FLAGS)
     try:

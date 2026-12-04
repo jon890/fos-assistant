@@ -9,9 +9,8 @@ import unittest
 from unittest import mock
 
 from plugin_loading import patch_plugin
-from dashboard_profile_api_support import DEMO
+from dashboard_profile_api_support import DEMO, ProfileApiRouteTest
 import test_connector_oauth_routes as routes_tests
-from test_connector_vault_encryption import VaultKeyTest
 
 TOKEN_ENV = "DEMO_TOKEN_URL"
 CALL_URL = "https://assistant.test/internal/connector-token/d1.1795000000.sig"
@@ -20,10 +19,9 @@ REDIRECT = "https://assistant.test/api/connections/oauth/callback"
 APP = {"client_id": "Iv1.client", "client_secret": "client-secret-value"}
 
 
-class ConnectorOAuthFlowTest(VaultKeyTest):
+class ConnectorOAuthFlowTest(ProfileApiRouteTest):
     def setUp(self):
         super().setUp()
-        self.use_keys()
         self.demo, _ = self.bind_fixture()
         self.declare_oauth(self.demo)
         self.fake = routes_tests.FakeProvider()

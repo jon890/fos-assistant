@@ -67,7 +67,7 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
         return switch (tokens.refresh(connectionId, null).outcome()) {
             // 다시 연결 필요였으면 갱신이 이미 표시를 지우고 끊김 알림을 읽음으로 바꿨다.
             case OK -> Optional.empty();
-            // OAuth 파일이 없다. 막지 않고 확인 도구의 실패로 준비 안 됨을 남겨 다시 연결하게 한다.
+            // 암호문에 refresh token 이 없다. 막지 않고 확인 도구의 실패로 준비 안 됨을 남겨 다시 연결하게 한다.
             case MISSING -> Optional.empty();
             // 갱신이 이미 다시 연결 필요와 알림을 남겼다.
             case GRANT_REVOKED -> Optional.of(ConnectorCallError.CREDENTIAL_REJECTED);
@@ -97,10 +97,10 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
                 return failed;
             }
             // 메모리의 access token 은 넘기지 않는다. 그 사이 갱신으로 무효가 됐거나 만료됐을 수 있다. 대시보드가 최신 refresh token 으로
-            // 새로 받아 취소한다. refresh token 은 암호문의 oauth 칸에서 꺼내 보내고, 아직 옮기지 않은 연결이면 대시보드가 OAuth 파일을 읽는다.
+            // 새로 받아 취소한다. refresh token 은 암호문의 oauth 칸에서 꺼내 보낸다. 없으면 취소할 허락을 몰라 대시보드를 부르지 않는다.
             OAuthGrant grant = secrets.openSecrets(connection).map(ConnectionSecrets::oauth).orElse(null);
             Outcome outcome = grant == null
-                ? oauth.revoke(connection.vault(), connection.connectorId(), app.credentials(), null)
+                ? Outcome.MISSING
                 : oauth.revoke(connection.vault(), connection.connectorId(), app.credentials(), null, grant.refreshToken());
             if (outcome != Outcome.OK) {
                 log.warn("connector OAuth revoke did not succeed connection={} outcome={}", connection.id(), outcome);
