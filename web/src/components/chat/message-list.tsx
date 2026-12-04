@@ -8,7 +8,7 @@ import { DelegationLines } from "./delegation-lines";
 import { mergeDelegations } from "@/lib/delegation";
 import { answerAgentOf, pendingAnswerLabel } from "@/lib/mention";
 import { ActivityBlock } from "./activity/activity-block";
-import { WaitingIndicator } from "./waiting-indicator";
+import { useLiveAvatar, WaitingIndicator } from "./waiting-indicator";
 import { OutgoingMessageView } from "./outgoing-message";
 import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
@@ -55,6 +55,7 @@ export function MessageList({
   onOpenArtifact,
   skillCommandChips,
   assistantName = null,
+  liveAvatar,
   onRetryDelivery,
   deliveryRetrying,
   memoryCaptures = [],
@@ -141,9 +142,11 @@ export function MessageList({
   // 답이 아직 없으면 기다림 점이나 진행 중 블록이 비서 줄 하나에 들어온다. 답이 흘러나오면 그 답의 줄이 블록을 받는다.
   const pendingActivity = !streamedAnswer && hasLiveActivity;
   const waiting = !streamedAnswer && sending && !hasLiveActivity;
+  const live = useLiveAvatar(scrollRef, liveAvatar);
   const liveActivityBlock = activity ? (
     <ActivityBlock
       mode="live"
+      avatar={live.avatar}
       state={activity}
       expanded={liveExpanded}
       onExpandedChange={onLiveExpandedChange}
@@ -336,7 +339,10 @@ export function MessageList({
                   {pendingActivity ? (
                     liveActivityBlock
                   ) : (
-                    <WaitingIndicator assistantName={assistantName} />
+                    <WaitingIndicator
+                      assistantName={assistantName}
+                      avatar={live.avatar}
+                    />
                   )}
                   <GeneratedImages
                     images={withLiveImages([], pendingImages)}
@@ -373,6 +379,7 @@ export function MessageList({
               ) : null}
             </ol>
           )}
+          {live.tail}
         </div>
       </div>
       {openFailed ? (
