@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.connector.action.application.BrowserApprovalWake;
@@ -76,6 +79,7 @@ public class ConnectorActionService {
     private final ControlPlaneApprovals controlPlane;
     private final ConnectorActionSignals signals;
     private final ConnectorApprovalBrowser approvalBrowser;
+    private final OfferApprovals offerApprovals;
 
 
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 여기서 만들고,
@@ -106,8 +110,10 @@ public class ConnectorActionService {
         PlatformTransactionManager transactionManager,
         Clock clock,
         ServiceTimeProperties serviceTime,
-        ConnectorWorkLogs workLogs) {
+        ConnectorWorkLogs workLogs,
+        OfferApprovals offerApprovals) {
         this.actions = actions;
+        this.offerApprovals = offerApprovals;
         this.approvalBrowser = approvalBrowser;
         this.financialApproval = financialApproval;
         this.controlPlane = controlPlane;
@@ -143,7 +149,11 @@ public class ConnectorActionService {
      */
     @Transactional(readOnly = true)
     public List<ConnectorActionView> listForConversation(CurrentUser user, Long conversationId) {
-        return details.listForConversation(user, conversationId);
+        var cardApprovals = offerApprovals.startedActions(user.id(), conversationId);
+        return details.listForConversation(user, conversationId).stream()
+            .filter(action -> !cardApprovals.contains(action.actionId())
+                || action.status() != ActionStatus.EXECUTING && action.status() != ActionStatus.WAITING)
+            .toList();
     }
 
 
