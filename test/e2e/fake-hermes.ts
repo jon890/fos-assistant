@@ -37,7 +37,7 @@ export function startFakeHermes(
   const mcp = createMcp(state);
   const lifecycle = createLifecycle(state);
   const { judgeConnectorCalls, readMemoryViaMcp } = mcp;
-  const { releaseHeldRun, releaseHeldSoul, releaseLongActivity, completeRun, restartHermes } = lifecycle;
+  const { releaseHeldRun, releaseHeldSoul, releaseLongActivity, completeRun, finishBatchRun, restartHermes } = lifecycle;
   const handleDashboard = createDashboard(state, bindings, lifecycle, skillRoot);
   const handleControls = createControlRoutes(state, lifecycle);
   const handleRuntime = createRuntimeRoutes(state, lifecycle);
@@ -133,17 +133,20 @@ export function startFakeHermes(
             state.heldRunWaiter = done;
           });
         },
-        slowRuns: (ms: number | undefined) => {
-          state.slowRunMs = ms;
+        holdRuns: (inputPrefix: string) => {
+          state.maxTotalConcurrency = 0;
+          state.maxProfileConcurrency.clear();
+          state.batchRunPrefix = inputPrefix;
+          return () => {
+            state.batchRunPrefix = undefined;
+            for (const runId of state.batchRuns.keys()) finishBatchRun(runId);
+          };
         },
         runConcurrency: () => ({
+          held: state.batchRuns.size,
           maxTotal: state.maxTotalConcurrency,
           maxByProfile: Object.fromEntries(state.maxProfileConcurrency),
         }),
-        resetRunConcurrency: () => {
-          state.maxTotalConcurrency = 0;
-          state.maxProfileConcurrency.clear();
-        },
         waitForHeldRun: () => state.heldRunReady ?? Promise.reject(new Error("유지할 실행을 먼저 지정해야 한다")),
         releaseHeldRun: () => {
           state.holdNextRun = false;

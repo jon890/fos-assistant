@@ -8,9 +8,9 @@ export function createLifecycle(state: FakeHermesState) {
   const runNotFound = (runId: string) => ({
     error: { message: `Run not found: ${runId}`, type: "invalid_request_error", code: "run_not_found" },
   });
-  /** 지연 중인 실행 하나를 끝낸다. 이미 중지된 실행의 상태는 덮어쓰지 않는다. */
-  const finishSlowRun = (runId: string) => {
-    if (!state.slowActive.delete(runId)) return;
+  /** 보류 중인 묶음의 실행 하나를 끝낸다. 이미 중지된 실행의 상태는 덮어쓰지 않는다. */
+  const finishBatchRun = (runId: string) => {
+    if (!state.batchRuns.delete(runId)) return;
     const run = state.runs.get(runId);
     if (run !== undefined && run.status === "running") run.status = "completed";
   };
@@ -66,9 +66,9 @@ export function createLifecycle(state: FakeHermesState) {
       run.status = "unknown";
     }
     releaseHeldRun();
-    state.slowActive.clear();
+    state.batchRuns.clear();
   };
-  return { runNotFound, finishSlowRun, completeRun, authorized, dashboardAuthorized, releaseHeldSoul, releaseHeldRun, releaseLongActivity, restartHermes };
+  return { runNotFound, finishBatchRun, completeRun, authorized, dashboardAuthorized, releaseHeldSoul, releaseHeldRun, releaseLongActivity, restartHermes };
 }
 
 export function wait(milliseconds: number): Promise<void> {

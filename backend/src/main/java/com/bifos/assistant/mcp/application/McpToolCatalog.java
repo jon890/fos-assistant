@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -28,6 +29,7 @@ public class McpToolCatalog {
     private final McpKnowledgeTools knowledgeTools;
     private final McpConnectorAttachTool connectorAttach;
     private final McpBrowserTabTools browserTabs;
+    private final McpServiceConnectTool serviceConnect;
 
 
     public List<Map<String, Object>> tools() {
@@ -200,7 +202,8 @@ public class McpToolCatalog {
                         "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200)),
                     "required",
                     List.of("query")))),
-            taskTools.definitions(), followUpTools.definitions(), List.of(memoryForget.definition(), connectorAttach.definition()), browserTabs.definitions(),
+            taskTools.definitions(), followUpTools.definitions(),
+            List.of(memoryForget.definition(), connectorAttach.definition(), serviceConnect.definition()), browserTabs.definitions(),
             knowledgeTools.definitions())
             .flatMap(List::stream)
             .map(McpToolCatalog::allowRuntimeContext).toList();

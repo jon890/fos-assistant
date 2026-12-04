@@ -438,4 +438,30 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from ConnectorAction a where a.userId = :userId")
     int deleteAllOfUser(@Param("userId") Long userId);
+
+
+    /**
+     * 그 사용자의 Control Plane 동작 가운데 그 도구의 열린 넘기기 줄이다. 대화에서 부탁한 사이트 연결이 같은 사이트의 열린 카드를 찾는다
+     * (chat-service-connection 설계 「PR2 연결 도구」 의 4). 오래된 것부터다.
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.connectorId = :connectorId and a.toolName = :toolName
+              and a.handoff.need is not null and a.handoff.closedAt is null
+            order by a.id
+            """)
+    List<ConnectorAction> findOpenHandoffsOfTool(
+        @Param("userId") Long userId, @Param("connectorId") String connectorId, @Param("toolName") String toolName);
+
+
+    /** 열린 연결 카드의 인자 해시를 새 인자의 것으로 바꾼다. 봉인한 인자를 저장한 뒤 부른다(chat-service-connection 설계 「PR2 연결 도구」 의 4). */
+    @Modifying(flushAutomatically = true)
+    @Query("update ConnectorAction a set a.argsSha256 = :argsSha256 where a.id = :id")
+    int replaceArgsHash(@Param("id") Long id, @Param("argsSha256") String argsSha256);
+
+
+    /** 열린 넘기기의 시각을 새로 적는다. 다시 부탁한 연결 카드를 웹이 새로 펼칠 카드로 알아본다. 닫힌 줄은 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update ConnectorAction a set a.handoff.at = :at where a.id = :id and a.handoff.closedAt is null")
+    int touchHandoff(@Param("id") Long id, @Param("at") Instant at);
 }
