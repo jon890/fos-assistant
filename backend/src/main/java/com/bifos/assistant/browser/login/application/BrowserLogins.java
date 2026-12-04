@@ -75,7 +75,8 @@ public class BrowserLogins {
             return cards.fresh(userId, stuckTab);
         }
         if (!entry.lock.tryLock()) {
-            throw busy();
+            // 넣기나 단추 요청이 잠금을 쥔 동안의 읽기는 오류 대신 마지막으로 알던 단계를 돌려준다. 카드가 다시 그려져 처음 읽을 때도 단계를 잃지 않는다
+            return lastKnown(entry, key);
         }
         try {
             if (entry.ended || closed.containsKey(key)) {
@@ -483,6 +484,21 @@ public class BrowserLogins {
         }
         String tab = entry.working().tab();
         return entry.show(tab, entry.expiredBack ? Optional.empty() : screen.read(entry.userId, tab));
+    }
+
+
+    /**
+     * 잠금을 못 잡았을 때 돌려줄 마지막 단계다. 잠금 없이 읽으므로 칸과 승인 안내는 비우고 단계만 맞춘다. 첫 제출이 도는 중이라
+     * 아직 단계가 없으면 알 수 없어 겹침 오류로 알린다.
+     */
+    private LoginCardState lastKnown(LoginEntry entry, UUID key) {
+        if (entry.ended || closed.containsKey(key)) {
+            throw closed();
+        }
+        if (entry.step == null && !entry.finished) {
+            throw busy();
+        }
+        return LoginCards.state(entry, null);
     }
 
 

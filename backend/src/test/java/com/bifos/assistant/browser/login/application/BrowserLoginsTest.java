@@ -327,6 +327,35 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("요청이 잠금을 쥔 동안의 상태 읽기는 오류 대신 마지막으로 알던 단계를 돌려준다")
+    void viewWhileBusyReturnsLastKnownStep() throws Exception {
+        UUID key = UUID.randomUUID();
+        CountDownLatch filling = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger fills = new AtomicInteger();
+        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenAnswer(call -> {
+            if (fills.incrementAndGet() == 2) {
+                filling.countDown();
+                release.await(5, TimeUnit.SECONDS);
+            }
+            return new Judged(LoginStep.WRONG, form(LOGIN, 2, "username", "password"), submitted(LoginStep.CREDENTIALS));
+        });
+        logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<LoginCardState> second = pool.submit(() -> logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)));
+            assertThat(filling.await(5, TimeUnit.SECONDS)).isTrue();
+
+            assertThat(logins.view(OWNER, key, STUCK).step()).as("잠금을 못 잡아도 마지막 단계를 돌려준다").isEqualTo(LoginStep.WRONG);
+            release.countDown();
+            assertThat(second.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.WRONG);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+
+    @Test
     @DisplayName("만든 지 10분이 지난 기록은 칸을 비우고 로그인 탭을 닫으며 잠금을 놓는다")
     void expiresAfterTenMinutes() {
         UUID key = UUID.randomUUID();
