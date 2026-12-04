@@ -66,8 +66,12 @@ public class TurnQuestions {
     }
 
 
-    /** 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행의 번호다. 그 실행의 입력은 이력으로 같은 session 에 남는다. */
-    public List<Long> runsWithoutQuestion(Long conversationId) {
-        return questions.runsWithoutQuestion(conversationId);
+    /**
+     * 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행 가운데 {@code since} 뒤에 시작한 것의 번호다. 그 실행의 입력은 이력으로 같은 session 에 남는다.
+     *
+     * @param since {@link #externalReadSince} 의 시각. null 이면 대화 전체다
+     */
+    public List<Long> runsWithoutQuestion(Long conversationId, Instant since) {
+        return questions.runsWithoutQuestion(conversationId, since);
     }
 }

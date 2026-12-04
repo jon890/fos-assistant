@@ -39,12 +39,12 @@
 
 ### 3. 도구 결과 `McpMemoryRemember`, `McpKnowledgeTools`
 
-`isError` 없이 `status=secret_refused` 와 "비밀값은 기억하지 않는다. 까닭을 말하고, 로그인 정보는 외부 서비스 연결이나 브라우저의 로그인 저장에 두라고 안내한다" 를 돌려준다. 결과 모양은 `McpToolService.jsonSuccess` 처럼 status 칸을 내는 기존 도구를 따른다.
+`isError` 없이 `status=secret_refused` 와 "비밀값은 기억하지 않는다. 까닭을 말하고, 로그인 정보는 외부 서비스 연결이나 브라우저의 로그인 저장에 두라고 안내한다" 를 돌려준다. `McpToolService.success` 의 글 결과로 내고 글 첫머리에 `status=secret_refused` 를 둔다.
 
 ### 4. 테스트
 
 - `MemorySecretsTest`: 여섯 종류를 잡고, 전화번호, 주소, 회원번호("회원번호 1234567890"), "암호화폐 투자 중", "암호화" 를 잡지 않는다
-- 도구 통합 테스트: "카드 번호" 가 든 본문은 저장되지 않고 `secret_refused` 이며 기록이 없다. 회원번호는 저장된다
+- 도구 통합 테스트: Luhn 을 통과하는 카드 번호가 든 본문은 `memory_remember` 와 `knowledge_write` 모두 저장되지 않고 `secret_refused` 이며 기록이 없다. 숫자 없는 "카드 번호를 바꿨어" 와 회원번호는 저장된다
 
 ## 검증
 
@@ -64,3 +64,5 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*MemorySe
 | `backend/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/application/McpKnowledgeTools.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/memory/domain/MemorySecretsTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/mcp/McpMemoryRememberToolTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/mcp/McpKnowledgeToolTest.java` | 수정 |

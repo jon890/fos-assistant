@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.application;
 
+import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.SealedMemoryText;
@@ -37,6 +38,19 @@ class MemoryRevisionWriter {
             ? MemorySummaryBackfill.ruleSummary(memory, content, retrieval)
             : memory.summary();
         return revise(user, memory, content, summary, retrieval);
+    }
+
+
+    /**
+     * 사람이 화면에서 고친다. 본문이 바뀌면 출처 표시를 비운다. 꺼내는 방식만 바꾸면 그대로 둔다(ADR-20261204 / memory-auto-save).
+     *
+     * @param summary 새 요약. null 이면 {@link #revise(CurrentUser, Memory, String, MemoryRetrieval)} 처럼 지금 요약을 둔다
+     */
+    Memory reviseOnScreen(CurrentUser user, Memory memory, String content, String summary, MemoryRetrieval retrieval) {
+        if (!content.equals(memory.content())) {
+            memory.provenance(MemoryProvenance.NONE);
+        }
+        return summary == null ? revise(user, memory, content, retrieval) : revise(user, memory, content, summary, retrieval);
     }
 
 

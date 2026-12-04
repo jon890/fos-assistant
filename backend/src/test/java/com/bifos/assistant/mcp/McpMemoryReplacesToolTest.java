@@ -17,6 +17,9 @@ import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.memory.application.dto.MemorySearchItem;
+import com.bifos.assistant.memory.domain.MemoryProvenance;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
@@ -148,11 +151,22 @@ class McpMemoryReplacesToolTest {
     }
 
 
+    /** 이 기능 전에 에이전트가 남긴 합치기 제안을 만든다. 지금 에이전트는 제안을 만들지 않지만 남은 제안은 사람이 화면에서 받아들인다(기억 저장 기준 스펙 DECISION42). */
+    private Memory leftoverMerge(String title, String content, Long... replaced) {
+        Memory proposal = memoryService.proposeUser(currentDad(), title, content, 990_201L);
+        captures.save(MemoryCapture.of(proposal.id(), dad.id(), conversation.id(), 990_201L, MemoryCaptureKind.PROPOSED, null, null, false)
+            .replacing(List.of(replaced)));
+        return proposal;
+    }
+
+
     @Test
-    @DisplayName("바로 저장으로 합치면 옛 기억이 조립, memory_read, 검색에서 빠지고 목록과 기록 줄의 옛 제목에는 남는다")
+    @DisplayName("바로 저장으로 합치면 옛 기억이 조립, memory_read, 검색에서 빠지고 목록과 기록 줄의 옛 제목에는 남으며 새 기억이 옛 출처 표시를 이어받는다")
     void mergesDirectly() throws Exception {
         Memory first = fact("첫째날 산책 메모", "아침마다 공원을 걷는다");
         Memory second = fact("둘째날 산책 메모", "저녁에도 가끔 걷는다");
+        Mark external = new Mark(Kind.EXTERNAL, conversation.id(), 1L, Instant.parse("2026-12-04T00:00:00Z"));
+        memories.save(reread(first.id()).provenance(new MemoryProvenance(List.of(external))));
         assertThat(instructions()).contains("첫째날 산책 메모", "둘째날 산책 메모");
         askedInThisTurn();
 
@@ -162,6 +176,7 @@ class McpMemoryReplacesToolTest {
         assertThat(text(result)).contains("옛 기억(번호 " + first.id() + ", " + second.id() + ")을 대신했다.")
             .doesNotContain("대신하지 못함");
         Long fresh = newest().id();
+        assertThat(reread(fresh).provenance().marks()).as("합친 새 기억은 옛 기억의 출처 표시를 이어받는다").containsExactly(external);
         assertThat(MemorySupersedeRows.supersededBy(jdbc, first.id())).isEqualTo(fresh);
         assertThat(MemorySupersedeRows.supersededBy(jdbc, second.id())).isEqualTo(fresh);
         assertThat(instructions()).doesNotContain("첫째날 산책 메모", "둘째날 산책 메모").contains("산책 습관");
@@ -210,15 +225,13 @@ class McpMemoryReplacesToolTest {
 
 
     @Test
-    @DisplayName("제안으로 내려간 합치기는 받아들이기 전에는 옛 기억을 그대로 두고, 받아들일 때 남은 번호만 대신하며 기록을 고친다")
+    @DisplayName("남아 있던 합치기 제안은 받아들이기 전에는 옛 기억을 그대로 두고, 받아들일 때 남은 번호만 대신하며 기록을 고친다")
     void mergesOnAcceptance() throws Exception {
         Memory first = fact("첫째 여행 메모", "제주에 가고 싶다");
         Memory second = fact("둘째 여행 메모", "부산도 가고 싶다");
 
-        JsonNode result = call(merge("여행 계획", "제주와 부산에 가고 싶다", first.id(), second.id()));
+        Memory proposal = leftoverMerge("여행 계획", "제주와 부산에 가고 싶다", first.id(), second.id());
 
-        assertThat(text(result)).contains("제안으로 남겼다").contains("받아들이면 대신한다");
-        Memory proposal = newest();
         assertThat(proposal.status()).isEqualTo(MemoryStatus.PROPOSED);
         assertThat(MemorySupersedeRows.supersededBy(jdbc, first.id())).isNull();
         assertThat(instructions()).contains("첫째 여행 메모", "둘째 여행 메모");
@@ -241,12 +254,11 @@ class McpMemoryReplacesToolTest {
 
 
     @Test
-    @DisplayName("같은 제안을 바로 저장 조건에서 다시 받으면 그 제안의 기록 번호로 대신하고 이번 호출의 replaces 는 쓰지 않는다")
+    @DisplayName("같은 글의 남은 제안을 다시 받으면 그 제안의 기록 번호로 대신하고 이번 호출의 replaces 는 쓰지 않는다")
     void acceptsExistingProposalWithRecordedIds() throws Exception {
         Memory recorded = fact("기록된 취미 메모", "그림을 그린다");
         Memory other = fact("다른 취미 메모", "노래를 부른다");
-        call(merge("취미", "그림을 그린다", recorded.id()));
-        Memory proposal = newest();
+        Memory proposal = leftoverMerge("취미", "그림을 그린다", recorded.id());
         askedInThisTurn();
 
         JsonNode result = call(merge("취미", "그림을 그린다", other.id()));
@@ -280,8 +292,7 @@ class McpMemoryReplacesToolTest {
     @DisplayName("합치기 제안을 거절하면 옛 기억은 대신되지 않고 그대로 쓰인다")
     void rejectedProposalKeepsOld() throws Exception {
         Memory old = fact("거절 전 운동 메모", "주말에 등산한다");
-        call(merge("운동 정리", "주말에 등산하고 평일에 걷는다", old.id()));
-        Memory proposal = newest();
+        Memory proposal = leftoverMerge("운동 정리", "주말에 등산하고 평일에 걷는다", old.id());
 
         memoryService.reject(currentDad(), proposal.id());
 
@@ -294,8 +305,7 @@ class McpMemoryReplacesToolTest {
     @DisplayName("제안을 받아들이기 전에 옛 기억이 다른 합치기로 대체되면 제안 카드 목록에서 빠지고 받아들여도 덮지 않는다")
     void proposalSkipsOldSupersededMeanwhile() throws Exception {
         Memory old = fact("먼저 합쳐질 메모", "아침에 커피를 마신다");
-        call(merge("커피 정리 제안", "아침에 커피를 마시고 오후엔 차를 마신다", old.id()));
-        Memory proposal = newest();
+        Memory proposal = leftoverMerge("커피 정리 제안", "아침에 커피를 마시고 오후엔 차를 마신다", old.id());
         askedInThisTurn();
         call(merge("커피 정리", "아침에 커피를 마신다, 디카페인으로", old.id()));
         Long direct = newest().id();

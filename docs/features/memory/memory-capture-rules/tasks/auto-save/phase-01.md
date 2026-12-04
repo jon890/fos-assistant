@@ -1,12 +1,12 @@
-# Phase 01. 바로 저장과 출처 표시 저장
+# Phase 01. 바로 저장과 출처 표시 저장, 먼저 살펴보기의 쓰기 막기
 
 **Execution profile**: standard
 
 ## 목표
 
-`memory_remember`, `knowledge_write`, `knowledge_archive` 가 출처와 상관없이 바로 저장하고, 지금 바로 저장을 막던 출처 조건은 `memory.provenance` 의 표시로 남긴다.
+`memory_remember`, `knowledge_write`, `knowledge_archive` 가 출처와 상관없이 바로 저장하고, 지금 바로 저장을 막던 출처 조건은 `memory.provenance` 의 표시로 남긴다. 먼저 살펴보기와 처음 채우기 트리는 기억을 쓰지 않는다.
 
-**범위 외**: 비밀값 막기(phase 2), 먼저 살펴보기의 쓰기 막기(phase 3), 목록 API 와 화면의 표시(phase 5), 지우기(PR1b).
+**범위 외**: 비밀값 막기(phase 2), 지시와 도구 설명의 기준 문구(phase 3), 목록 API 와 화면의 표시(PR1b), 지우기(PR1b).
 
 ## 컨텍스트
 
@@ -15,64 +15,61 @@
 **근거 문서**: `docs/features/memory/memory-capture-rules/spec.md`, `docs/features/memory/memory-capture-rules/design.md` 의 "저장 판정을 출처 표시로 바꾼다", "남아 있는 제안과 거절 줄", "출처 표시", `docs/adr/ADR-20261204-memory-auto-save.md`
 
 - 지금 판정: `backend/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java` 의 `directAllowed`, `directKnowledgeAllowed`, `externalRead`. 저장 서비스는 `memory/application/MemoryCaptureService.java`, `memory/application/KnowledgeDocuments.java`
-- JSON 컬럼 변환은 `memory/domain/ReplacedMemoryIdsConverter.java` 모양을 따른다
-- `Memory.java` 는 492줄이고 운영 Java 파일 상한은 500줄이다. 표시 값과 합치기 규칙은 새 값 객체에 두고 엔티티에는 칸과 메서드 두세 개만 더한다
+- JSON 컬럼은 `proactive/check/domain/ProactiveCheck.java` 의 `report_json` 처럼 `@Convert` 와 `@JdbcTypeCode(SqlTypes.JSON)` 을 함께 쓴다. H2 가 글을 JSON 문자열로 감싸지 않게 한다
+- 운영 Java 파일 상한은 500줄이다. `Memory.java`(492줄)는 칸 하나와 Lombok `@Setter` 만 더하고 더하는 규칙은 값 객체 `MemoryProvenance` 에 둔다. `MemoryService.java`(500줄)는 줄을 늘리지 않고 화면 고치기를 `MemoryRevisionWriter.reviseOnScreen` 으로 보낸다
 
 ## 의도 메모
 
 - `direct` 칸을 남겨 늘 참으로 넘기는 대신 판정 자체를 지운다. 거짓이 올 길이 없는 칸은 읽는 사람을 속인다
-- 출처 표시의 대화 링크는 phase 5 가 푼다. 이 phase 는 대화 번호와 실행 번호만 저장한다
-- 부정 표지(`MemoryNegation`)와 민감 판정(`MemorySensitiveHints`)은 다른 호출자가 없으면 파일째 지운다. 작업 지식 PR4b 가 필요하면 그쪽에 새로 둔다(설계 "다른 기능과의 의존")
+- 부정 표지(`MemoryNegation`)와 민감 판정(`MemorySensitiveHints`)은 다른 호출자가 없어 파일째 지운다. 작업 지식 PR4b 가 필요하면 그쪽에 새로 둔다
+- 거절 줄을 지우고 같은 중복 키로 새로 넣을 때는 지운 뒤 `flush` 한다. Hibernate 는 한 flush 에서 INSERT 를 DELETE 보다 먼저 보낸다
+- 지식 문서의 거절 제안은 key 를 비우므로 같은 key 로 걸리지 않는다. 같은 key 의 남은 제안만 받아들인다
+- origin 실행 자신은 질문 없는 실행에서 뺀다. 결과 전달 turn 의 기억은 `UNATTENDED` 하나만 받는다
+- 처음 채우기 실행기는 `@Scheduled` 를 지워 예약을 끈다. 설정 값으로 끄면 환경 변수가 다시 켤 수 있다. 실행기와 테이블은 테이블 지우기 순서 ADR 대로 뒤 PR 이 지운다
+- 에이전트는 제안을 만들지 않지만 남은 제안은 사람이 화면에서 받아들인다(스펙 DECISION42). 받아들이기 테스트는 남은 제안을 직접 만든다
 
 ## 작업 항목
 
-### 1. 마이그레이션 `backend/src/main/resources/db/migration/V20261204114459__memory_provenance.sql`
+### 1. 마이그레이션과 표시 값
 
-`ALTER TABLE memory ADD COLUMN provenance JSON NULL;` DDL 만 둔다(rule-50). 예약한 번호다.
+- `V20261204114459__memory_provenance.sql`: `memory.provenance` JSON NULL(DDL 만, rule-50)
+- `MemoryProvenance`(종류 `EXTERNAL`, `UNATTENDED`, `CLEANUP`, 표시 `Mark`, 더하기 `with`: 종류와 대화가 같으면 늦은 것 하나, 종류마다 최근 대화 5개), `MemoryProvenanceConverter`, `Memory.provenance`
 
-### 2. 표시 값 `memory/domain/MemoryProvenance.java` 와 변환기
+### 2. 판정 `McpCaptureJudge.provenanceOf`
 
-- `record MemoryProvenance(List<Mark> marks)`, `record Mark(Kind kind, Long conversationId, Long executionId, Instant at)`, `enum Kind { EXTERNAL, UNATTENDED, CLEANUP }`. JSON 은 `{"version":1,"marks":[...]}`
-- `MemoryProvenance with(List<Mark> added)`: 같은 종류와 대화의 표시는 하나(최근 시각), 종류마다 최근 대화 5개까지
-- `MemoryProvenanceConverter`(`@Converter`): 빈 표시는 `NULL`, 모양이 어긋나면 실패
-- `Memory` 에 `provenance` 칸(`@Convert`), `provenance()`, `markProvenance(List<Mark>)`, `clearProvenance()`
+- `UNATTENDED`: origin 이 루트가 아니거나 대화가 없거나 사람의 질문이 없다
+- `EXTERNAL`: `externalRead` 거나 질문 없는 루트 실행(origin 자신, 아침 브리핑, 예약 turn 제외)이 같은 시작 시각 뒤에 있다. `ExecutionQuestionRepository.findRunIdsWithoutQuestion` 이 `since`(`started_at`)를 받는다
 
-### 3. 판정 `mcp/application/McpCaptureJudge.java`
+### 3. 도구와 저장
 
-- `directAllowed`, `directKnowledgeAllowed` 를 지우고 `List<Mark> provenanceOf(McpCaller caller, AgentExecution origin)` 로 바꾼다
-- `UNATTENDED`: origin 이 루트가 아니거나(부모 있음), 대화가 없거나, 사람의 질문(`TurnQuestions.questionOf`)이 없다
-- `EXTERNAL`: `externalRead(conversationId)` 거나 질문 없는 루트 실행(아침 브리핑, 예약 turn 제외)이 있다. 질문 없는 실행 질의는 `externalReadSince` 와 같은 시작 시각부터 본다. `ExecutionQuestionRepository` 에 시각을 받는 질의를 더하고 `ExecutionQuestions`, `TurnQuestions` 가 넘긴다
-- `externalRead` 는 기록(`memory_capture.external_read`)에 계속 쓴다
+- 도구 정의에서 `sensitive`, `evidence`, `propose_only` 를 빼고 인자로 오면 받고 버린다
+- 요청 DTO 의 `direct`, `sensitive`, `captureLimit` 을 지우고 `provenance` 를 더한다. 제안 결과값(`PROPOSED` 등)과 결과 글을 지운다
+- `MemoryCaptureService`: 늘 바로 저장. 같은 글의 제안은 요약이 달라도 받아들이고 이번 요약과 표시를 둔다. 같은 글의 거절 줄은 지우고 새로 만든다. 합치기는 옛 기억의 표시를 이어받는다
+- `KnowledgeDocuments`: 늘 바로 쓰고 보관한다. 같은 key 의 남은 제안은 이번 본문으로 받아들인다
+- `MemoryService.update`, `reviseDocument`: 본문이 바뀌면 표시를 비운다(`MemoryRevisionWriter.reviseOnScreen`)
 
-### 4. 도구 `mcp/application/McpMemoryRemember.java`, `McpKnowledgeTools.java`, `mcp/presentation/McpController.java`, `McpDtos.java`, `McpKnowledgeCalls.java`
+### 4. 먼저 살펴보기와 처음 채우기
 
-- 도구 정의에서 `sensitive`, `evidence`, `propose_only` 를 뺀다. 인자 허용 목록에는 남겨 받으면 무시한다(옛 스킬이 인자 오류를 받지 않게)
-- 요청 DTO(`MemoryRememberRequest`, `KnowledgeWriteRequest`, `KnowledgeArchiveRequest`)의 `direct`, `sensitive` 칸을 지우고 `List<Mark> provenance` 를 더한다
-- 결과 글에서 `PROPOSED`, `UPDATE_PROPOSED`, `ALREADY_PROPOSED`, `REJECTED_BEFORE`, `ARCHIVE_PROPOSED` 를 지운다(결과 enum 에서도). 도구 설명의 제안 문구는 phase 4 가 다시 쓴다
+- `McpController.CHECK_TREE_TOOLS` 에서 `knowledge_write`, `knowledge_archive`, `memory_forget` 을 빼고, 살펴보기 트리의 기억 쓰기 도구는 "먼저 살펴보기는 기억을 쓰지 않는다." 로 거절한다(`McpToolService.memoryWriteInCheck`)
+- `KnowledgeSeedRunner` 의 예약과 `assistant.knowledge-seed.run-cron` 을 지운다
 
-### 5. 저장 `memory/application/MemoryCaptureService.java`, `KnowledgeDocuments.java`
+### 5. 테스트
 
-- 늘 바로 저장한다. `proposeUpdate`, 제안 만들기, 민감 판정을 지운다
-- 같은 글의 제안(`PROPOSED`)은 요약이 달라도 받아들이고 이번 호출의 요약과 표시를 둔다. 같은 글의 거절 줄(`REJECTED`)은 지우고 새로 만든다
-- 같은 key 의 지식 문서 제안은 이번 본문으로 고쳐 받아들인다. 거절한 같은 key 줄은 지우고 새로 만든다
-- 새로 만들기, 고치기, 보관, 제안 받아들이기, 합치기 모두 이번 호출의 표시를 `markProvenance` 로 더한다. 합치기(`MemoryReplacements.supersede`)는 옛 줄의 표시도 새 줄로 옮긴다
-- `knowledge_archive` 는 표시를 더하지 않는다(본문이 바뀌지 않는다)
-
-### 6. 화면의 고치기 `memory/application/MemoryService.java`
-
-- `update(user, id, content, alwaysInject, archivable)` 와 `reviseDocument` 가 본문을 바꿀 때 `clearProvenance()` 한다. 꺼내는 방식만 바꾸거나 보관, 되살리기면 두다
-
-### 7. 테스트
-
-- `McpMemoryRememberToolTest` 의 출처 판정: 사람 turn 은 표시 없음, 바깥 도구 뒤 `EXTERNAL`, 맡긴 실행과 예약 turn 은 `UNATTENDED`, 결과 전달 turn 이 있던 기본 대화에서 사람의 말은 `UNATTENDED` 가 아니고 `EXTERNAL`, 어제 session 의 결과 전달 turn 은 오늘 표시를 붙이지 않음
-- 기억 도구 통합 테스트: 바깥 도구를 쓴 대화, 맡긴 실행, 부정이 어긋난 글, 민감 낱말이 든 글에서 `CREATED` 가 남는다. 같은 글의 제안은 요약이 달라도 받아들인다. 거절 줄은 지우고 새로 만든다
-- `MemoryProvenanceTest`: 합치기, 종류마다 5개 상한, 변환기 왕복
-- `MemoryServiceTest`: 본문 고치기는 표시를 비우고 항상 넣기만 바꾸면 남는다
+- `McpMemoryRememberToolTest`: 바깥 도구, 커넥터 읽기, 중계, 하위 에이전트, 앞 실행, 질문 없는 루트 실행, 답장으로 집은 옮긴 줄, 메일을 읽은 브리핑, 바깥 도구를 쓴 예약 turn, 파일을 읽은 기억 이전은 바로 저장하고 `EXTERNAL`. 질문이 없거나 남의 질문이면 `UNATTENDED`. 부정이 어긋난 글과 민감한 글도 바로 저장. 어제 session 의 결과 전달 turn 은 오늘 표시를 붙이지 않음. 남은 제안 받아들이기와 거절 줄 바꾸기. 옛 인자를 받아도 바로 저장
+- `McpKnowledgeToolTest`: 바깥 도구 뒤 쓰기, 고치기, 보관이 바로 되고 고치기에 표시. 살펴보기와 처음 채우기 트리에서 세 도구 거절
+- `McpMemoryReplacesToolTest`: 합친 새 기억이 옛 표시를 이어받음. 남은 합치기 제안 받아들이기
+- `KnowledgeDocumentsTest`: 바깥 글 쓰기의 표시, 대화 고치기는 유지, 화면 고치기는 비움, 같은 key 의 남은 제안 받아들이기
+- `MemoryServiceTest`: 화면 본문 고치기는 표시를 비우고 항상 넣기만 바꾸면 남김
+- `MemoryProvenanceTest`: 더하기 규칙과 JSON 왕복
+- `McpMemoryForgetToolTest`, `WakeWriteBoundaryContractTest`: 살펴보기의 거절 문구
+- `KnowledgeSeedRunnerTest`, `MemoryEncryptionTest`, `MemoryCaptureConcurrencyTest`: 새 요청 모양
+- `test/e2e/scenarios/memory-remember-mcp.ts`: 부정이 어긋난 글과 바깥 도구 뒤 호출도 바로 저장
 
 ## 검증
 
 ```bash
-cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*McpCaptureJudge*' --tests '*MemoryCapture*' --tests '*KnowledgeDocument*' --tests '*MemoryProvenance*' --tests '*MemoryService*' --tests '*McpMemory*' --tests '*McpKnowledge*'
+cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*McpMemoryRememberToolTest' --tests '*KnowledgeDocumentsTest' --tests '*McpKnowledgeToolTest' --tests '*McpMemoryReplacesToolTest' --tests '*McpMemoryForgetToolTest' --tests '*WakeWriteBoundaryContractTest' --tests '*KnowledgeSeedRunnerTest' --tests '*MemoryEncryptionTest' --tests '*MemoryServiceTest' --tests '*MemoryCaptureConcurrencyTest' --tests '*MemoryProvenanceTest' --tests '*McpToolCatalogTest'
+cd backend && ./gradlew checkstyleMain checkstyleTest spotlessCheck
 ```
 
 ## 변경 파일
@@ -83,28 +80,42 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*McpCaptu
 | `backend/src/main/java/com/bifos/assistant/memory/domain/MemoryProvenance.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/memory/domain/MemoryProvenanceConverter.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/mcp/application/McpKnowledgeTools.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpController.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpDtos.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpKnowledgeCalls.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/memory/domain/MemoryNegation.java` | 삭제 |
+| `backend/src/main/java/com/bifos/assistant/memory/application/MemorySensitiveHints.java` | 삭제 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/MemoryCaptureService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/memory/application/MemoryReplacements.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/memory/application/MemoryRevisionWriter.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/MemoryService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/dto/MemoryRememberRequest.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/dto/KnowledgeWriteRequest.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/dto/KnowledgeArchiveRequest.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/dto/MemoryRememberOutcome.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/dto/KnowledgeResult.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/memory/application/MemorySensitiveHints.java` | 삭제 |
-| `backend/src/main/java/com/bifos/assistant/memory/domain/MemoryNegation.java` | 삭제 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpKnowledgeTools.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpController.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpDtos.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpKnowledgeCalls.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/usage/execution/infra/ExecutionQuestionRepository.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/usage/execution/application/ExecutionQuestions.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/application/TurnQuestions.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/proactive/seed/application/KnowledgeSeedRunner.java` | 수정 |
+| `backend/src/main/resources/application.yml` | 수정 |
+| `backend/src/test/resources/application-test.yml` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/memory/domain/MemoryProvenanceTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/mcp/McpMemoryRememberToolTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/mcp/McpKnowledgeToolTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/mcp/McpMemoryReplacesToolTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/mcp/McpMemoryForgetToolTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/mcp/application/McpToolCatalogTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/mcp/application/NegationMarkersTest.java` | 삭제 |
+| `backend/src/test/java/com/bifos/assistant/memory/application/MemorySensitiveHintsTest.java` | 삭제 |
 | `backend/src/test/java/com/bifos/assistant/memory/KnowledgeDocumentsTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/memory/MemoryServiceTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/memory/MemoryEncryptionTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/memory/MemoryCaptureConcurrencyTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/proactive/KnowledgeSeedRunnerTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/proactive/WakeWriteBoundaryContractTest.java` | 수정 |
+| `test/e2e/scenarios/memory-remember-mcp.ts` | 수정 |

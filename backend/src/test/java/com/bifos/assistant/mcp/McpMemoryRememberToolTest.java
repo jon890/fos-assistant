@@ -1,7 +1,6 @@
 package com.bifos.assistant.mcp;
 
 import java.util.Objects;
-import java.util.Set;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.domain.type.TriggerType;
@@ -12,8 +11,6 @@ import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
-import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
-import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.context.application.ContextAssembler;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +30,8 @@ import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.MemorySupersedeRows;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
@@ -79,10 +78,10 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 실제 HTTP 경계에서 {@code memory_remember} 의 계약을 확인한다. 계약은 {@code docs/features/memory/memory/README.md} 의 「에이전트가 기억을
- * 남기는 길」 이 갖는다(ADR-20261204 / memory-direct-save).
+ * 남기는 길」 이 갖는다(ADR-20261204 / memory-auto-save).
  *
- * <p>바로 저장은 사람이 보낸 turn 의 루트 실행이고, 부정 표지가 질문과 본문에 함께 있거나 함께 없고, 그 실행이 바깥 도구를 부르지
- * 않았을 때만이다(ADR-20261204 / memory-direct-save).
+ * <p>출처와 상관없이 바로 저장하고, 바깥 글을 읽은 대화는 {@code EXTERNAL}, 사람이 보낸 turn 의 루트가 아닌 실행은 {@code UNATTENDED} 표시를
+ * 남긴다(docs/features/memory/memory-capture-rules/spec.md 의 REQ2, REQ5).
  */
 @BackendIntegrationTest
 class McpMemoryRememberToolTest {
@@ -90,9 +89,6 @@ class McpMemoryRememberToolTest {
     private static final String TOOL = "memory_remember";
     private static final String QUESTION = "우리 집   다른 사람은 홍길동이야. 기억해 줘";
     private static final String REMEMBERED = "기억했다. 사용자 화면에 「기억했어요」 와 되돌리기가 보인다. 답에서 무엇을 기억했는지 짧게 알린다.";
-    private static final String PROPOSED = "제안으로 남겼다. 사용자가 받아들여야 기억한다. 답에서 아직 승인 전이라는 것을 알린다.";
-    private static final String UPDATE_PROPOSED = "지금은 기존 기억을 바로 고칠 수 없어 고치기 제안으로 남겼다. 사용자가 받아들이면 새 기억이 옛 기억을 대신한다. "
-        + "받아들인 새 기억에는 한 줄 요약이 없다. 같은 고치기를 다시 부르지 않고, 답에서 기억 화면이나 제안 카드에서 받아들여야 바뀐다고 알린다.";
 
     @LocalServerPort
     int port;
@@ -226,38 +222,33 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("바로 저장할 수 있는 스킬 맡김도 제안만 요청하면 승인하지 않는다")
-    void keepsProposalWhenDirectIsAvailable() throws Exception {
+    @DisplayName("옛 인자 propose_only, sensitive, evidence 를 받아도 인자 오류 없이 바로 저장한다")
+    void ignoresRetiredArguments() throws Exception {
         askedInThisTurn();
-        jdbc.update("update agent_execution set delegation_key = ? where id = ?", "slash-skill", dadRun.id());
-        ObjectNode arguments = remember("과일", "아빠는 사과를 좋아한다", null).put("propose_only", true);
+        ObjectNode arguments = remember("과일", "아빠는 사과를 좋아한다", "사과 좋아해").put("propose_only", true).put("sensitive", true);
 
-        assertThat(text(call(arguments))).startsWith(PROPOSED);
-        assertThat(text(call(arguments))).contains("같은 제안");
-        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.PROPOSED);
-        assertThat(text(call(arguments.put("propose_only", false)))).startsWith(REMEMBERED);
+        assertThat(text(call(arguments))).startsWith(REMEMBERED);
         assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(marks()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("제안으로 고치면 승인 전까지 기존 기억의 본문이 남는다")
-    void proposesUpdateWhenDirectIsAvailable() throws Exception {
+    @DisplayName("propose_only 를 주고 고쳐도 바로 고친다")
+    void updatesDirectlyEvenWithProposeOnly() throws Exception {
         askedInThisTurn();
         call(remember("과일", "아빠는 사과를 좋아한다", null));
         Memory original = onlyMemory();
         ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null)
             .put("memory_id", original.id()).put("propose_only", true);
 
-        assertThat(text(call(arguments))).startsWith(UPDATE_PROPOSED);
-        assertThat(memories.findById(original.id()).orElseThrow().content()).isEqualTo(original.content());
-        assertThat(memoriesOfDad()).extracting(Memory::status)
-            .containsExactlyInAnyOrder(MemoryStatus.ACCEPTED, MemoryStatus.PROPOSED);
+        assertThat(text(call(arguments))).startsWith("기존 기억을 고쳤다.");
+        assertThat(onlyMemory().content()).isEqualTo("아빠는 배를 좋아한다");
     }
 
 
     @Test
-    @DisplayName("제안만 인자는 boolean 이어야 한다")
+    @DisplayName("옛 인자 propose_only 도 boolean 이어야 한다")
     void rejectsNonBooleanProposeOnly() throws Exception {
         ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null).put("propose_only", "true");
 
@@ -325,24 +316,25 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("질문의 부정이 본문에서 사라지면 제안으로 내린다")
-    void proposesWhenContentDropsNegation() throws Exception {
+    @DisplayName("질문의 부정이 본문에서 사라져도 바로 저장하고 표시를 붙이지 않는다")
+    void remembersWhenContentDropsNegation() throws Exception {
         askedInThisTurn("매운 음식을 못 먹는다.");
 
-        assertThat(text(call(remember("매운 음식", "매운 음식을 좋아한다", "매운 음식")))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("매운 음식", "매운 음식을 좋아한다", "매운 음식")))).startsWith(REMEMBERED);
 
-        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.PROPOSED);
+        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(marks()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("질문에 없던 부정이 본문에 생기면 제안으로 내린다")
-    void proposesWhenContentAddsNegation() throws Exception {
+    @DisplayName("질문에 없던 부정이 본문에 생겨도 바로 저장한다")
+    void remembersWhenContentAddsNegation() throws Exception {
         askedInThisTurn("매운 음식 좋아해.");
 
-        assertThat(text(call(remember("매운 음식", "매운 음식을 못 먹는다", null)))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("매운 음식", "매운 음식을 못 먹는다", null)))).startsWith(REMEMBERED);
 
-        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.PROPOSED);
+        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
     }
 
 
@@ -358,20 +350,20 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("모델이 sensitive 를 주지 않아도 본문이 민감해 보이면 제안으로 내린다")
-    void proposesSensitiveLookingContent() throws Exception {
-        askedInThisTurn("아빠 계좌는 국민은행이야.");
+    @DisplayName("건강이나 금융처럼 민감해 보이는 주제도 바로 저장한다")
+    void remembersSensitiveLookingContent() throws Exception {
+        askedInThisTurn("요즘 허리 디스크 치료 중이야. 주거래는 국민은행이야.");
 
-        assertThat(text(call(remember("아빠 계좌", "아빠 계좌는 국민은행이야", null)))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("허리 치료", "요즘 허리 디스크 치료 중이다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("주거래 은행", "주거래 은행은 국민은행이다", null)))).startsWith(REMEMBERED);
 
-        Memory memory = onlyMemory();
-        assertThat(memory.status()).isEqualTo(MemoryStatus.PROPOSED);
+        assertThat(memoriesOfDad()).extracting(Memory::status).containsOnly(MemoryStatus.ACCEPTED);
     }
 
 
     @Test
-    @DisplayName("바로 저장한 항목을 민감해 보이는 본문으로 고치려 하면 고치지 않고 고치기 제안으로 남긴다")
-    void proposesUpdateToSensitiveLookingContent() throws Exception {
+    @DisplayName("바로 저장한 항목을 민감해 보이는 본문으로도 바로 고친다")
+    void updatesToSensitiveLookingContent() throws Exception {
         askedInThisTurn();
         call(remember("다른 사람", "다른 사람은 홍길동이다", null));
         Long memoryId = onlyMemory().id();
@@ -381,12 +373,8 @@ class McpMemoryRememberToolTest {
         JsonNode result = call(arguments);
 
         assertThat(result.path("isError").asBoolean()).isFalse();
-        assertThat(text(result)).startsWith(UPDATE_PROPOSED);
-        assertThat(memories.findById(memoryId).orElseThrow().content()).isEqualTo("다른 사람은 홍길동이다");
-        assertThat(memoriesOfDad())
-            .filteredOn(memory -> !memory.id().equals(memoryId))
-            .extracting(Memory::status)
-            .containsExactly(MemoryStatus.PROPOSED);
+        assertThat(text(result)).startsWith("기존 기억을 고쳤다.");
+        assertThat(onlyMemory().content()).isEqualTo("다른 사람의 계좌는 국민은행이다");
     }
 
 
@@ -418,33 +406,30 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("바깥 글을 읽은 대화는 제안이고 제안에는 요약을 두지 않아 받아들이기 전에도 뒤에도 요약 구역에 없다")
-    void proposesSummaryAfterExternalRead() throws Exception {
+    @DisplayName("바깥 글을 읽은 대화의 기억도 요약과 함께 바로 저장되고 다음 조립에 들며 바깥 글 표시와 대화가 남는다")
+    void remembersSummaryAfterExternalReadWithMark() throws Exception {
         askedInThisTurn();
         toolStarted("web_search");
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null).put("summary", "제안요약-표식-6610"))))
-            .isEqualTo(PROPOSED);
+        assertThat(text(call(remember("면접", "이 회사 면접은 12월 10일이다", null).put("summary", "면접요약-표식-6610"))))
+            .startsWith(REMEMBERED);
 
-        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.PROPOSED);
-        assertThat(onlyMemory().summary()).isEmpty();
+        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(onlyMemory().provenance().marks()).singleElement().satisfies(mark -> {
+            assertThat(mark.kind()).isEqualTo(Kind.EXTERNAL);
+            assertThat(mark.conversationId()).isEqualTo(conversation.id());
+            assertThat(mark.executionId()).isEqualTo(dadRun.id());
+        });
         assertThat(Objects.toString(assembler.assemble(currentDad(), dadRun.agentId()).instructions(), ""))
-            .doesNotContain("제안요약-표식-6610");
-        memoryService.accept(currentDad(), onlyMemory().id());
-        assertThat(Objects.toString(assembler.assemble(currentDad(), dadRun.agentId()).instructions(), ""))
-            .doesNotContain("제안요약-표식-6610");
+            .contains("면접요약-표식-6610");
     }
 
 
     @Test
-    @DisplayName("요약에만 민감해 보이는 글이 있거나 요약에만 부정이 뒤집혔으면 제안이고, 201자 요약은 거절한다")
-    void guardsSummaryLikeContent() throws Exception {
+    @DisplayName("201자 요약은 거절한다")
+    void rejectsTooLongSummary() throws Exception {
         askedInThisTurn();
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null).put("summary", "홍길동 계좌 있음"))))
-            .isEqualTo(PROPOSED);
-        assertThat(text(call(remember("다른 사람 둘", "다른 사람은 홍길동이다", null).put("summary", "홍길동은 안 온다"))))
-            .isEqualTo(PROPOSED);
         JsonNode tooLong = call(remember("다른 사람 셋", "다른 사람은 홍길동이다", null).put("summary", "가".repeat(201)));
         assertThat(tooLong.path("isError").asBoolean()).isTrue();
         assertThat(text(tooLong)).isEqualTo("summary 는 200자까지다.\n다음 방법: 길이에 맞게 고쳐 다시 부른다");
@@ -476,18 +461,20 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("같은 제목과 본문의 기존 제안은 요약이 같을 때만 바로 저장 호출이 받아들인다")
-    void acceptsExistingProposalOnlyWithSameSummary() throws Exception {
-        captureService.remember(currentDad(), MemoryAccess.of(Set.of("core")), new MemoryRememberRequest(
-            "다른 사람", "다른 사람은 홍길동이다", "홍길동 통장 있음", null, false, null, 990_101L, null, false, false, false));
+    @DisplayName("같은 제목과 본문의 남은 제안은 요약이 달라도 받아들이고 이번 요약을 둔다. 같은 글의 거절 줄은 지우고 새로 만든다")
+    void acceptsLeftoverProposalAndReplacesRejectedRow() throws Exception {
+        Long proposal = memoryService.proposeUser(currentDad(), "다른 사람", "다른 사람은 홍길동이다", 990_101L).id();
+        Long rejected = memoryService.proposeUser(currentDad(), "취미", "등산을 좋아한다", 990_102L).id();
+        memoryService.reject(currentDad(), rejected);
         askedInThisTurn();
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null).put("summary", "깨끗한 요약"))))
-            .startsWith("같은 제안이 이미 있다");
-        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.PROPOSED);
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null)))).startsWith(REMEMBERED);
-        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
-        assertThat(onlyMemory().summary()).isEmpty();
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null).put("summary", "깨끗한 요약")))).startsWith(REMEMBERED);
+        assertThat(memories.findById(proposal).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(memories.findById(proposal).orElseThrow().summary()).isEqualTo("깨끗한 요약");
+
+        assertThat(text(call(remember("취미", "등산을 좋아한다", null)))).startsWith(REMEMBERED);
+        assertThat(memories.findById(rejected)).isEmpty();
+        assertThat(memoriesOfDad()).extracting(Memory::status).containsOnly(MemoryStatus.ACCEPTED).hasSize(2);
     }
 
 
@@ -522,32 +509,35 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("사람이 보낸 질문이 이어지지 않은 실행은 본문이 맞아도 제안이다")
-    void proposesFromRunWithoutQuestion() throws Exception {
+    @DisplayName("사람이 보낸 질문이 이어지지 않은 실행의 기억은 바로 저장하고 사람이 묻지 않은 실행 표시만 붙인다")
+    void marksRunWithoutQuestionAsUnattended() throws Exception {
         messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), QUESTION, Instant.now()));
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .isEqualTo(PROPOSED);
+            .startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.UNATTENDED);
     }
 
 
     @Test
-    @DisplayName("바깥 도구를 시작한 실행은 제안이고 Control Plane 읽기 도구만 부른 실행은 바로 저장한다")
-    void proposesAfterOutsideTool() throws Exception {
+    @DisplayName("바깥 도구를 시작한 대화의 기억은 바깥 글 표시가 붙고 Control Plane 읽기 도구만 부른 대화는 표시가 없다")
+    void marksAfterOutsideTool() throws Exception {
         askedInThisTurn();
         toolStarted("mcp__fos_assistant__memory_read");
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
             .startsWith(REMEMBERED);
 
+        assertThat(marks()).isEmpty();
         toolStarted("web_search");
-        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).startsWith(REMEMBERED);
         assertThat(capturesOfDad())
-            .as("바깥 글을 읽은 뒤의 제안 기록만 externalRead 가 참이다")
+            .as("바깥 글을 읽은 뒤의 기록만 externalRead 가 참이다")
             .extracting(MemoryCapture::kind, MemoryCapture::externalRead)
             .containsExactlyInAnyOrder(
                 tuple(MemoryCaptureKind.CREATED, false),
-                tuple(MemoryCaptureKind.PROPOSED, true));
+                tuple(MemoryCaptureKind.CREATED, true));
+        assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
     }
 
 
@@ -574,19 +564,19 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("붙은 커넥터의 READ 도구를 시작한 대화의 기억은 근거가 질문에 있어도 제안이다")
-    void proposesAfterConnectorReadTool() throws Exception {
+    @DisplayName("붙은 커넥터의 READ 도구를 시작한 대화의 기억은 근거가 질문에 있어도 바깥 글 표시가 붙는다")
+    void marksAfterConnectorReadTool() throws Exception {
         // docs/features/connectors/connector-policy/README.md 의 RF-13 이다. 메일 본문의 숨은 지시가 사용자의 말을 근거로 내세워도 바로 저장되지 않는다.
         askedInThisTurn();
         toolStarted("mcp__gmail__get_message");
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .isEqualTo(PROPOSED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
 
     @Test
-    @DisplayName("Hermes 도구 정의 검색과 설명을 읽어도 바로 저장하고 중계 실행은 제안이다")
+    @DisplayName("Hermes 도구 정의 검색과 설명은 표시를 붙이지 않고 중계 실행은 바깥 글 표시를 붙인다")
     void remembersAfterToolDiscoveryButProposesAfterRelay() throws Exception {
         askedInThisTurn();
         toolStarted("tool_search");
@@ -596,64 +586,66 @@ class McpMemoryRememberToolTest {
             .startsWith(REMEMBERED);
 
         toolStarted("tool_call");
-        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
     }
 
 
     @Test
-    @DisplayName("같은 대화의 앞 실행이 바깥 도구를 썼으면 지금 실행이 쓰지 않았어도 제안이다")
-    void proposesWhenEarlierRunReadOutsideText() throws Exception {
+    @DisplayName("같은 대화의 앞 실행이 바깥 도구를 썼으면 지금 실행이 쓰지 않았어도 바깥 글 표시가 붙는다")
+    void marksWhenEarlierRunReadOutsideText() throws Exception {
         AgentExecution earlier = otherRootRun("run-earlier");
         ChatMessage earlierQuestion = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "메일 읽어 줘", Instant.now()));
         questions.link(earlier.id(), earlierQuestion.id());
         toolStarted(earlier.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__read_message");
         askedInThisTurn();
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .isEqualTo(PROPOSED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
 
     @Test
-    @DisplayName("하위 에이전트를 시작한 실행은 제안이다")
-    void proposesAfterSubagent() throws Exception {
+    @DisplayName("하위 에이전트를 시작한 실행의 기억은 바깥 글 표시가 붙는다")
+    void marksAfterSubagent() throws Exception {
         askedInThisTurn();
         toolStarted(dadRun.id(), ExecutionEventType.SUBAGENT_STARTED, null);
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .isEqualTo(PROPOSED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
 
     @Test
-    @DisplayName("이름이 없는 도구 시작 사건도 바깥 도구로 본다")
-    void proposesAfterNamelessTool() throws Exception {
+    @DisplayName("이름이 없는 도구 시작 사건도 바깥 도구로 보아 표시가 붙는다")
+    void marksAfterNamelessTool() throws Exception {
         askedInThisTurn();
         toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, null);
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .isEqualTo(PROPOSED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
 
     @Test
-    @DisplayName("같은 대화에 사람의 질문 없이 보낸 루트 실행(맡긴 일의 결과 turn)이 있으면 제안이다")
-    void proposesAfterRunWithoutQuestion() throws Exception {
+    @DisplayName("같은 대화에 사람의 질문 없이 보낸 루트 실행(맡긴 일의 결과 turn)이 있으면 바깥 글 표시가 붙는다")
+    void marksAfterRunWithoutQuestion() throws Exception {
         askedInThisTurn();
         otherRootRun("run-delivery");
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .isEqualTo(PROPOSED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
 
     @Test
-    @DisplayName("바깥 도구를 쓰지 않은 아침 브리핑 뒤 사람의 「기억해」 는 브리핑 때문에 제안으로 내려가지 않는다")
+    @DisplayName("바깥 도구를 쓰지 않은 아침 브리핑 뒤 사람의 「기억해」 는 브리핑 때문에 표시가 붙지 않는다")
     void remembersAfterBriefingWithoutOutsideTool() throws Exception {
         askedInThisTurn();
         briefing(otherRootRun("run-briefing"));
 
         assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).isEmpty();
     }
 
 
@@ -664,6 +656,7 @@ class McpMemoryRememberToolTest {
         String root = askedInNewRootRun();
 
         assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(marks()).isEmpty();
     }
 
 
@@ -675,12 +668,13 @@ class McpMemoryRememberToolTest {
         String root = askedInNewRootRun();
 
         assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(marks()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("맡긴 실행이 메일을 읽은 아침 브리핑 뒤에는 바깥 글 판정으로 제안이다")
-    void proposesAfterBriefingThatReadMail() throws Exception {
+    @DisplayName("맡긴 실행이 메일을 읽은 아침 브리핑 뒤에는 바깥 글 표시가 붙는다")
+    void marksAfterBriefingThatReadMail() throws Exception {
         askedInThisTurn();
         AgentExecution briefing = briefing(otherRootRun("run-briefing-mail"));
         AgentExecution delegated = executions.save(AgentExecution.builder()
@@ -698,26 +692,28 @@ class McpMemoryRememberToolTest {
             .build());
         toolStarted(delegated.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__read_message");
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
 
     @Test
-    @DisplayName("예약 작업 turn 이 바깥 도구를 썼으면 바깥 글 판정으로 그 뒤 사람의 기억은 제안이다")
-    void proposesAfterScheduledTurnThatReadOutside() throws Exception {
+    @DisplayName("예약 작업 turn 이 바깥 도구를 썼으면 바깥 글 판정으로 그 뒤 사람의 기억에 바깥 글 표시가 붙는다")
+    void marksAfterScheduledTurnThatReadOutside() throws Exception {
         AgentExecution scheduled = otherRootRun("run-scheduled-mail");
         scheduledRootRun(scheduled);
         toolStarted(scheduled.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__search");
         String root = askedInNewRootRun();
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
         assertThat(onlyCapture().externalRead()).isTrue();
     }
 
 
     @Test
-    @DisplayName("기본 대화에서 아침 브리핑이 메일을 읽은 날은 그 session 내내 제안이다")
-    void proposesInRoomSessionWhereBriefingReadMail() throws Exception {
+    @DisplayName("기본 대화에서 아침 브리핑이 메일을 읽은 날은 그 session 내내 바깥 글 표시가 붙는다")
+    void marksInRoomSessionWhereBriefingReadMail() throws Exception {
         Conversation room = room();
         String today = McpCallSigner.newRoot();
         room.assignNewSession(today);
@@ -725,13 +721,14 @@ class McpMemoryRememberToolTest {
         briefingThatReadMail(room, today, Instant.now().minusSeconds(3600));
         String root = askedInRoom(room, today);
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
         assertThat(onlyCapture().externalRead()).isTrue();
     }
 
 
     @Test
-    @DisplayName("기본 대화가 다음 날 새 session 으로 바뀌면 어제 브리핑이 읽은 메일은 바깥 글 판정에 걸리지 않아 바로 저장한다")
+    @DisplayName("기본 대화가 다음 날 새 session 으로 바뀌면 어제 브리핑이 읽은 메일은 표시가 붙지 않는다")
     void remembersInNextRoomSessionAfterBriefingReadMail() throws Exception {
         Conversation room = room();
         String yesterday = McpCallSigner.newRoot();
@@ -744,12 +741,31 @@ class McpMemoryRememberToolTest {
         String root = askedInRoom(room, today);
 
         assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(marks()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("기본 대화가 새 session 으로 바뀐 뒤 첫 질문이 옮긴 줄을 답장으로 집었으면 그 질문이 실행보다 먼저 저장돼도 제안이다")
-    void proposesWhenFirstQuestionOfRoomSessionRepliesToTransfer() throws Exception {
+    @DisplayName("기본 대화의 어제 session 에 결과 전달 turn 이 있었어도 오늘 session 에서 사용자가 직접 한 말에는 표시가 붙지 않는다")
+    void doesNotMarkTodayForYesterdaysDeliveryTurn() throws Exception {
+        Conversation room = room();
+        String yesterday = McpCallSigner.newRoot();
+        room.assignNewSession(yesterday);
+        conversations.save(room);
+        executions.save(roomRun(room, yesterday, Instant.now().minusSeconds(86_400)).hermesRunId("run-delivery-yesterday").build());
+        String today = McpCallSigner.newRoot();
+        room.assignNewSession(today);
+        conversations.save(room);
+        String root = askedInRoom(room, today);
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(marks()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기본 대화가 새 session 으로 바뀐 뒤 첫 질문이 옮긴 줄을 답장으로 집었으면 그 질문이 실행보다 먼저 저장돼도 바깥 글 표시가 붙는다")
+    void marksWhenFirstQuestionOfRoomSessionRepliesToTransfer() throws Exception {
         Conversation room = room();
         ChatMessage transfer = messages.save(ChatMessage.fromSystem(
             room.id(), RoomLines.transferred("「Gmail 담당」 이 새 메일을 살펴봤어요", "새 메일이 왔어요"), Instant.now().minusSeconds(86_400)));
@@ -761,43 +777,47 @@ class McpMemoryRememberToolTest {
         AgentExecution run = executions.save(roomRun(room, today, Instant.now()).status(ExecutionStatus.RUNNING).build());
         questions.link(run.id(), question.id());
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), today))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), today))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
         assertThat(onlyCapture().externalRead()).isTrue();
     }
 
 
     @Test
-    @DisplayName("브리핑과 함께 맡긴 결과를 전한 자동 turn 이 있으면 지금처럼 제안이다")
-    void proposesWhenOtherUnaskedRunRemains() throws Exception {
+    @DisplayName("브리핑과 함께 맡긴 결과를 전한 자동 turn 이 있으면 바깥 글 표시가 붙는다")
+    void marksWhenOtherUnaskedRunRemains() throws Exception {
         askedInThisTurn();
         briefing(otherRootRun("run-briefing-2"));
         otherRootRun("run-delivery-2");
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
 
     @Test
-    @DisplayName("기본 대화의 옮긴 줄을 답장으로 집은 대화는 바깥 글을 읽은 대화라 기억이 제안이다")
-    void proposesAfterReplyingToTransferredLine() throws Exception {
+    @DisplayName("기본 대화의 옮긴 줄을 답장으로 집은 대화는 바깥 글을 읽은 대화라 표시가 붙는다")
+    void marksAfterReplyingToTransferredLine() throws Exception {
         ChatMessage transfer = messages.save(ChatMessage.fromSystem(
             conversation.id(), RoomLines.transferred("「Gmail 담당」 이 새 메일을 살펴봤어요", "새 메일이 왔어요"), Instant.now()));
         ChatMessage question = messages.save(
             ChatMessage.fromUser(conversation.id(), dad.id(), QUESTION, Instant.now()).replyTo(new ReplyRef(transfer.id(), null, null)));
         questions.link(dadRun.id(), question.id());
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null)))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null)))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
         assertThat(onlyCapture().externalRead()).isTrue();
     }
 
 
     @Test
-    @DisplayName("기능 도입 전의 질문 없는 루트 실행이 대화에 있으면 그 뒤의 질문 turn 도 제안이다")
-    void proposesAfterLegacyRunWithoutQuestion() throws Exception {
+    @DisplayName("기능 도입 전의 질문 없는 루트 실행이 대화에 있으면 그 뒤의 질문 turn 에도 바깥 글 표시가 붙는다")
+    void marksAfterLegacyRunWithoutQuestion() throws Exception {
         otherRootRun("run-legacy");
         String root = askedInNewRootRun();
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), root))).isEqualTo(PROPOSED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), root))).startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
 
@@ -807,17 +827,19 @@ class McpMemoryRememberToolTest {
         String root = askedInNewRootRun();
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), root))).startsWith(REMEMBERED);
+        assertThat(marks()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("질문 메시지 번호가 다른 사람의 메시지를 가리키면 없는 것으로 보고 제안이다")
-    void proposesWhenQuestionIsOthers() throws Exception {
+    @DisplayName("질문 메시지 번호가 다른 사람의 메시지를 가리키면 없는 것으로 보고 사람이 묻지 않은 실행 표시를 붙인다")
+    void marksWhenQuestionIsOthers() throws Exception {
         ChatMessage foreign = messages.save(ChatMessage.fromUser(conversation.id(), dad.id() + 100_000, QUESTION, Instant.now()));
         questions.link(dadRun.id(), foreign.id());
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .isEqualTo(PROPOSED);
+            .startsWith(REMEMBERED);
+        assertThat(marks()).containsExactly(Kind.UNATTENDED);
     }
 
 
@@ -837,16 +859,16 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("민감한 내용은 바로 저장 조건이어도 제안이고 본문은 암호문이며 중복 키는 평문의 해시가 아니다")
-    void proposesSensitiveFacts() throws Exception {
+    @DisplayName("민감한 내용도 바로 저장하고 본문은 암호문이며 중복 키는 평문의 해시가 아니다")
+    void remembersSensitiveFactsSealed() throws Exception {
         askedInThisTurn();
         ObjectNode arguments = remember("건강", "다른 사람은 홍길동이고 당뇨가 있다", "다른 사람은 홍길동이야");
         arguments.put("sensitive", true);
 
-        assertThat(text(call(arguments))).isEqualTo(PROPOSED);
+        assertThat(text(call(arguments))).startsWith(REMEMBERED);
 
         Memory memory = onlyMemory();
-        assertThat(memory.status()).isEqualTo(MemoryStatus.PROPOSED);
+        assertThat(memory.status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(memory.sealed()).isTrue();
         assertThat(memory.proposalDedupKey())
             .isNotNull()
@@ -871,8 +893,7 @@ class McpMemoryRememberToolTest {
     @Test
     @DisplayName("기존 제안을 바로 저장한 기록을 되돌리면 항목을 보존하고 승인 전 상태로 돌아간다")
     void restoresProposalWhenUndoingAcceptance() throws Exception {
-        call(remember("다른 사람", "다른 사람은 홍길동이다", null));
-        Long memoryId = onlyMemory().id();
+        Long memoryId = memoryService.proposeUser(currentDad(), "다른 사람", "다른 사람은 홍길동이다", 990_103L).id();
         askedInThisTurn();
         call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"));
         MemoryCapture accepted = capturesOfDad().stream()
@@ -900,8 +921,7 @@ class McpMemoryRememberToolTest {
     @DisplayName("대체한 새 기억이 되돌리기로 제안에 돌아가면 대신한 칸이 비워져 옛 기억이 다시 실린다")
     void clearsSupersedeWhenUndoingAcceptance() throws Exception {
         Memory old = memoryService.create(currentDad(), MemoryScope.USER, "사는 곳", "서울에 산다", false);
-        call(remember("이사한 곳", "부산에 산다", null));
-        Long fresh = memoriesOfDad().stream().filter(memory -> !memory.id().equals(old.id())).findFirst().orElseThrow().id();
+        Long fresh = memoryService.proposeUser(currentDad(), "이사한 곳", "부산에 산다", 990_104L).id();
         askedInThisTurn("나 부산에 살아");
         call(remember("이사한 곳", "부산에 산다", "나 부산에 살아"));
         MemorySupersedeRows.supersede(jdbc, old.id(), fresh);
@@ -984,9 +1004,9 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("바깥 글을 읽은 대화의 고치기는 고치기 제안으로 남고 사용자가 받아들이면 새 기억이 옛 기억을 대신한다")
-    void proposesUpdateWithoutDirectConditionsAndReplacesOnAccept() throws Exception {
-        // 운영에서 웹 검색을 한 대화의 「기억 #54 를 바꿔 줘」 가 「사용자에게 바꿀지 묻는다」 로 실패하고, 사용자가 바꿔 달라고 해도 같은 실패가 되풀이됐다
+    @DisplayName("바깥 글을 읽은 대화의 고치기도 바로 고치고 사람이 켠 항상 싣기는 그대로이며 바깥 글 표시를 더한다")
+    void updatesDirectlyAfterExternalReadWithMark() throws Exception {
+        // 운영에서 웹 검색을 한 대화의 「기억 #54 를 바꿔 줘」 가 고치기 제안으로만 남아 사용자가 받아들여야 했다
         askedInThisTurn();
         call(remember("다른 사람", "다른 사람은 김철수다", "다른 사람은 홍길동이야"));
         Memory old = onlyMemory();
@@ -995,103 +1015,34 @@ class McpMemoryRememberToolTest {
         arguments.put("memory_id", old.id());
         toolStarted("web_search");
 
-        JsonNode result = call(arguments.deepCopy());
-        JsonNode again = call(arguments);
-
-        assertThat(result.path("isError").asBoolean()).isFalse();
-        assertThat(text(result)).isEqualTo(UPDATE_PROPOSED + " 옛 기억(번호 " + old.id() + ")을 받아들이면 대신한다.");
-        assertThat(text(again)).as("같은 고치기를 다시 불러도 제안을 하나만 두고 실패로 읽히지 않게 대신할 번호를 알린다")
-            .isEqualTo("같은 제안이 이미 있다. 사용자가 받아들이기를 기다린다. 옛 기억(번호 " + old.id() + ")을 받아들이면 대신한다.");
-        assertThat(memories.findById(old.id()).orElseThrow().content()).isEqualTo("다른 사람은 김철수다");
-        List<Memory> proposals = memoriesOfDad().stream()
-            .filter(memory -> !memory.id().equals(old.id()))
-            .toList();
-        assertThat(proposals).hasSize(1);
-        Memory proposal = proposals.getFirst();
-        assertThat(proposal.status()).isEqualTo(MemoryStatus.PROPOSED);
-        assertThat(proposal.retrieval()).as("사람이 켠 항상 싣기를 그대로 둔다").isEqualTo(MemoryRetrieval.ALWAYS);
-        assertThat(proposal.collection()).isEqualTo(old.collection());
-        assertThat(capturesOfDad())
-            .filteredOn(capture -> capture.memoryId().equals(proposal.id()))
-            .extracting(MemoryCapture::kind, MemoryCapture::externalRead, MemoryCapture::replacedMemoryIds)
-            .containsExactly(tuple(MemoryCaptureKind.PROPOSED, true, List.of(old.id())));
-
-        memoryService.accept(currentDad(), proposal.id());
-
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old.id())).isEqualTo(proposal.id());
-        assertThat(memories.findById(proposal.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
-    }
-
-
-    @Test
-    @DisplayName("같은 글의 일반 제안이 먼저 있어도 고치기 제안을 따로 남겨 받아들이면 옛 기억을 대신한다")
-    void proposesUpdateEvenWhenSameGeneralProposalExists() throws Exception {
-        askedInThisTurn();
-        call(remember("다른 사람", "다른 사람은 김철수다", "다른 사람은 홍길동이야"));
-        Long old = onlyMemory().id();
-        toolStarted("web_search");
-        call(remember("다른 사람", "다른 사람은 홍길동이다", null));
-        ObjectNode arguments = remember("다른 사람", "다른 사람은 홍길동이다", null);
-        arguments.put("memory_id", old);
-
         JsonNode result = call(arguments);
 
-        assertThat(text(result)).startsWith(UPDATE_PROPOSED);
-        MemoryCapture fix = capturesOfDad().stream()
-            .filter(capture -> capture.replacedMemoryIds().equals(List.of(old)))
-            .findFirst()
-            .orElseThrow();
-        memoryService.accept(currentDad(), fix.memoryId());
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old)).isEqualTo(fix.memoryId());
+        assertThat(result.path("isError").asBoolean()).isFalse();
+        assertThat(text(result)).startsWith("기존 기억을 고쳤다.");
+        Memory updated = onlyMemory();
+        assertThat(updated.content()).isEqualTo("다른 사람은 홍길동이다");
+        assertThat(updated.retrieval()).as("사람이 켠 항상 싣기를 그대로 둔다").isEqualTo(MemoryRetrieval.ALWAYS);
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
 
     @Test
-    @DisplayName("고치기 제안 뒤 사람이 원본을 고쳤으면 옛 제안을 받아들이지 못하고 원본은 대체되지 않는다")
-    void refusesStaleUpdateProposal() throws Exception {
-        askedInThisTurn();
-        call(remember("다른 사람", "다른 사람은 김철수다", "다른 사람은 홍길동이야"));
-        Long old = onlyMemory().id();
-        toolStarted("web_search");
-        ObjectNode arguments = remember("다른 사람", "다른 사람은 홍길동이다", null);
-        arguments.put("memory_id", old);
-        call(arguments);
-        Long proposal = memoriesOfDad().stream().map(Memory::id).filter(id -> !id.equals(old)).findFirst().orElseThrow();
-        memoryService.update(currentDad(), old, "다른 사람은 박영희다", false, null);
-
-        assertThatThrownBy(() -> memoryService.accept(currentDad(), proposal))
-            .isInstanceOfSatisfying(
-                ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MEMORY_REVISION_CONFLICT));
-
-        assertThat(memories.findById(proposal).orElseThrow().status()).isEqualTo(MemoryStatus.PROPOSED);
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old)).isNull();
-        assertThat(memories.findById(old).orElseThrow().content()).isEqualTo("다른 사람은 박영희다");
-    }
-
-
-    @Test
-    @DisplayName("바로 고칠 수 없는 대화에서도 고칠 수 없는 번호는 제안 없이 찾지 못했다고 답한다")
-    void refusesUpdateProposalForUnreachableTargets() throws Exception {
+    @DisplayName("고칠 수 없는 번호는 찾지 못했다고 답하고 제안을 만들지 않는다")
+    void refusesUnreachableUpdateTargets() throws Exception {
         AppUser mom = users.save(AppUser.of("mcp-memory-remember-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
         CurrentUser currentMom = new CurrentUser(mom.id(), mom.email(), "엄마", 1L, UserRole.MEMBER);
         Long others = memoryService.create(currentMom, MemoryScope.USER, "엄마 취미", "엄마는 등산을 좋아한다", false).id();
         Long group = memoryService.create(currentDad(), MemoryScope.GROUP, "가족 규칙", "저녁은 7시에 먹는다", false).id();
         Long deleted = memoryService.create(currentDad(), MemoryScope.USER, "옛 취미", "낚시를 한다", false).id();
         memoryService.delete(currentDad(), deleted);
+        Long proposed = memoryService.proposeUser(currentDad(), "새 취미", "테니스를 친다", 990_105L).id();
         askedInThisTurn();
-        toolStarted("web_search");
-        call(remember("새 취미", "테니스를 친다", null));
-        Long proposed = memoriesOfDad().stream()
-            .filter(memory -> memory.status() == MemoryStatus.PROPOSED)
-            .findFirst()
-            .orElseThrow()
-            .id();
         long before = memories.count();
 
         for (Long target : List.of(others, group, proposed, deleted)) {
             ObjectNode arguments = remember("바꾼 글", "바꾼 본문 " + target, null);
             arguments.put("memory_id", target);
-            assertThat(text(call(arguments))).as("번호 %d", target).startsWith("고칠 기억을 찾지 못했다.");
+            assertThat(text(call(arguments, askedInNewRootRun()))).as("번호 %d", target).startsWith("고칠 기억을 찾지 못했다.");
         }
 
         assertThat(memories.count()).as("제안을 만들지 않는다").isEqualTo(before);
@@ -1101,57 +1052,20 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("고치기 제안을 거절하면 원본은 그대로이고 원본이 지워진 뒤 받아들이면 새 기억만 남는다")
-    void keepsTargetOnRejectAndAcceptsAfterTargetDeleted() throws Exception {
-        askedInThisTurn();
-        call(remember("다른 사람", "다른 사람은 김철수다", "다른 사람은 홍길동이야"));
-        Long old = onlyMemory().id();
-        call(remember("사는 곳", "서울에 산다", "다른 사람은 홍길동이야"));
-        Long home = memoriesOfDad().stream().map(Memory::id).filter(id -> !id.equals(old)).findFirst().orElseThrow();
-        toolStarted("web_search");
-        ObjectNode first = remember("다른 사람", "다른 사람은 홍길동이다", null);
-        first.put("memory_id", old);
-        call(first);
-        ObjectNode second = remember("사는 곳", "부산에 산다", null);
-        second.put("memory_id", home);
-        // 한 실행의 상한(3)을 넘지 않게 다음 turn 에서 부른다
-        call(second, askedInNewRootRun());
-        Long rejected = proposalReplacing(old);
-        Long accepted = proposalReplacing(home);
-
-        memoryService.reject(currentDad(), rejected);
-        memoryService.delete(currentDad(), home);
-        memoryService.accept(currentDad(), accepted);
-
-        assertThat(memories.findById(old).orElseThrow().content()).isEqualTo("다른 사람은 김철수다");
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old)).isNull();
-        assertThat(memories.findById(accepted).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
-    }
-
-
-    private Long proposalReplacing(Long target) {
-        return capturesOfDad().stream()
-            .filter(capture -> capture.replacedMemoryIds().equals(List.of(target)))
-            .findFirst()
-            .orElseThrow()
-            .memoryId();
-    }
-
-
-    @Test
-    @DisplayName("기억 이전을 맡아 파일을 읽은 대화에서 남긴 본문은 바로 저장하지 않고 제안으로 남는다")
-    void proposesFileContentDuringMemoryMigration() throws Exception {
-        // 커리어 에이전트가 맥락 문서를 기억으로 옮길 때다. 도구 설명이 남겨도 된다고 알려도 판정은 실행의 출처로만 정한다
+    @DisplayName("기억 이전을 맡아 파일을 읽은 대화에서 남긴 본문도 바로 저장하고 바깥 글 표시를 붙인다")
+    void remembersFileContentDuringMemoryMigrationWithMark() throws Exception {
+        // 커리어 에이전트가 맥락 문서를 기억으로 옮길 때다(스펙 DECISION29)
         askedInThisTurn("작업 폴더의 맥락 문서를 기억으로 옮겨 줘");
         toolStarted("read_file");
 
         JsonNode result = call(remember("경력 요약", "백엔드 개발 8년, 결제와 정산 시스템을 맡았다", null)
             .put("summary", "백엔드 8년, 결제와 정산"));
 
-        assertThat(text(result)).isEqualTo(PROPOSED);
+        assertThat(text(result)).startsWith(REMEMBERED);
         Memory saved = onlyMemory();
-        assertThat(saved.status()).isEqualTo(MemoryStatus.PROPOSED);
+        assertThat(saved.status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(onlyCapture().externalRead()).isTrue();
+        assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
 
@@ -1175,7 +1089,8 @@ class McpMemoryRememberToolTest {
     void listsAndUndoesCreatedCapture() throws Exception {
         askedInThisTurn();
         call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"));
-        call(remember("취미", "등산을 좋아하지 않는다", null));
+        Long proposalId = memoryService.proposeUser(currentDad(), "취미", "등산을 좋아하지 않는다", dadRun.id()).id();
+        captures.save(MemoryCapture.of(proposalId, dad.id(), conversation.id(), dadRun.id(), MemoryCaptureKind.PROPOSED, null, null, false));
 
         List<CapturedMemory> listed = captureService.capturesOf(currentDad(), conversation.id());
         assertThat(listed)
@@ -1374,6 +1289,19 @@ class McpMemoryRememberToolTest {
         return captures.findAll().stream()
             .filter(capture -> dad.id().equals(capture.userId()))
             .toList();
+    }
+
+
+    /** 하나뿐인 기억의 출처 표시 종류다. */
+    private List<Kind> marks() {
+        return onlyMemory().provenance().marks().stream().map(Mark::kind).toList();
+    }
+
+
+    /** 그 제목인 기억의 출처 표시 종류다. */
+    private List<Kind> marksOf(String title) {
+        return memoriesOfDad().stream().filter(memory -> memory.title().equals(title)).findFirst().orElseThrow()
+            .provenance().marks().stream().map(Mark::kind).toList();
     }
 
 

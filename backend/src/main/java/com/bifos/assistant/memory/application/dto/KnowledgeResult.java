@@ -19,18 +19,8 @@ public record KnowledgeResult(Outcome outcome, Long memoryId) {
         UPDATED,
         /** 문서를 바로 보관했다. */
         ARCHIVED,
-        /** 새 문서를 제안으로 남겼다. */
-        PROPOSED,
-        /** 문서를 대신할 고치기 제안을 남겼다. */
-        UPDATE_PROPOSED,
-        /** 문서를 대신할 보관 제안을 남겼다. */
-        ARCHIVE_PROPOSED,
         /** 같은 내용이 이미 있다. */
         ALREADY_KNOWN,
-        /** 같은 제안이 이미 있다. */
-        ALREADY_PROPOSED,
-        /** 사용자가 같은 제안을 거절했다. */
-        REJECTED_BEFORE,
         /** 같은 key 의 받아들인 문서가 있다. 번호는 그 문서다. */
         KEY_EXISTS,
         /** 고치거나 보관할 문서를 찾지 못했다. */

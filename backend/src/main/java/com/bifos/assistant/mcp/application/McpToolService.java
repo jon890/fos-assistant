@@ -132,6 +132,12 @@ public class McpToolService {
     }
 
 
+    /** 먼저 살펴보기는 기억을 쓰지 않는다(ADR-20261204 / memory-auto-save). */
+    public Map<String, Object> memoryWriteInCheck() {
+        return failure(ToolFailureText.askUser("먼저 살펴보기는 기억을 쓰지 않는다."));
+    }
+
+
     public Map<String, Object> readMemory(McpCaller caller, Long id) {
         CurrentUser user = caller.user();
         try {

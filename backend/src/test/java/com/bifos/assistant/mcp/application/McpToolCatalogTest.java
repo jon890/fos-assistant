@@ -50,7 +50,7 @@ class McpToolCatalogTest {
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
-            new McpKnowledgeTools(null, null, null),
+            new McpKnowledgeTools(null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null),
             new McpServiceConnectTool(null, null, null, null, null, null));
@@ -125,7 +125,7 @@ class McpToolCatalogTest {
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
-            new McpKnowledgeTools(null, null, null),
+            new McpKnowledgeTools(null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null),
             new McpServiceConnectTool(null, null, null, null, null, null));

@@ -1,6 +1,7 @@
 package com.bifos.assistant.usage.execution.infra;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
@@ -53,7 +54,10 @@ public interface ExecutionQuestionRepository extends Repository<AgentExecution, 
     long countRunsWithoutQuestion(@Param("conversationId") Long conversationId);
 
 
-    /** {@link #countRunsWithoutQuestion} 가 세는 루트 실행의 번호다. 기억 판정이 아침 브리핑 루트를 빼고 본다. */
+    /**
+     * {@link #countRunsWithoutQuestion} 가 세는 루트 실행 가운데 {@code since} 뒤에 시작한 것의 번호다. 기억의 출처 표시가 아침 브리핑 루트를 빼고 본다.
+     * {@code since} 가 null 이면 대화 전체다.
+     */
     @Query(
         value = """
                 select id from agent_execution
@@ -61,9 +65,10 @@ public interface ExecutionQuestionRepository extends Repository<AgentExecution, 
                    and parent_execution_id is null
                    and hermes_run_id is not null
                    and question_message_id is null
+                   and (:since is null or started_at >= :since)
                 """,
         nativeQuery = true)
-    List<Long> findRunIdsWithoutQuestion(@Param("conversationId") Long conversationId);
+    List<Long> findRunIdsWithoutQuestion(@Param("conversationId") Long conversationId, @Param("since") Instant since);
 
 
     /** 그 대화 실행의 질문 메시지 번호를 비운다. 트랜잭션은 {@code ConversationExecutionPurge} 가 연다. */

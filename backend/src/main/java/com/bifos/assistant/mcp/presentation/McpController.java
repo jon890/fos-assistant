@@ -74,7 +74,10 @@ public class McpController {
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
     private static final String MEMORY_REMEMBER = "memory_remember";
     private static final String WAIT_SECONDS = "wait_seconds";
-    /** 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 제안과 승인 카드만 띄우는 도구를 받는다. */
+    /**
+     * 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 제안과 승인 카드만 띄우는 도구를 받는다. 기억 쓰기 도구는 받지 않는다. 먼저 살펴보기는 기억을 읽기만
+     * 한다(ADR-20261204 / memory-auto-save).
+     */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
         MEMORY_READ,
         MEMORY_SEARCH,
@@ -83,13 +86,15 @@ public class McpController {
         AGENT_STATUS,
         AGENT_STOP,
         FOLLOW_UP_PROPOSE,
-        McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE,
         McpConnectorListTool.NAME,
         McpMediaObservationTools.LIST,
         // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
         McpTaskTools.LIST,
         McpTaskTools.DELETE,
-        McpFollowUpTools.LIST, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME);
+        McpFollowUpTools.LIST, McpConnectorAttachTool.NAME);
+    /** 기억을 쓰는 도구. 먼저 살펴보기에서는 따로 거절 문구를 낸다. */
+    private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
+        MEMORY_REMEMBER, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME);
     /** 쓰기 도구를 허용한 살펴보기가 더 받는 도구. 그 살펴보기의 점검 대화에만 쓰고 결과물은 그 폴더에 남는다(ADR-082). */
     private static final Set<String> CHECK_TREE_WRITE_TOOLS = Set.of(ARTIFACT_WRITE, FILE_SPACE_PUT);
     /**
@@ -239,6 +244,9 @@ public class McpController {
         if (!CHECK_TREE_TOOLS.contains(toolName) && !McpBrowserTabCalls.NAMES.contains(toolName)) {
             // 살펴보기 줄을 한 번만 읽어 트리인지와 쓰기 허용을 함께 본다.
             Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
+            if (check.isPresent() && MEMORY_WRITE_TOOLS.contains(toolName)) {
+                return response(id, tools.memoryWriteInCheck());
+            }
             if (check.isPresent() && !writeAllowedInCheck(toolName, check.get(), caller, arguments)) {
                 return response(id, tools.notAllowedInCheck());
             }
@@ -447,7 +455,7 @@ public class McpController {
     }
 
 
-    /** 사용자는 실행에서 정하고 {@code propose_only} 는 저장을 제안으로 낮춘다. */
+    /** 사용자는 실행에서 정한다. 옛 인자는 모양만 보고 버린다. */
     private Map<String, Object> remember(McpCaller caller, JsonNode id, JsonNode arguments) {
         if (!MemoryRememberArguments.FIELDS.containsAll(arguments.propertyNames())
             || !text(arguments, "title")
@@ -470,12 +478,9 @@ public class McpController {
                 value.title(),
                 value.content(),
                 value.summary(),
-                value.evidence(),
                 value.memoryId(),
                 value.collection(),
-                Boolean.TRUE.equals(value.sensitive()),
                 Boolean.TRUE.equals(value.archivable()),
-                value.proposeOnly(),
                 value.replaces()));
     }
 

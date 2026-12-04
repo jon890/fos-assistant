@@ -11,8 +11,9 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
-import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
@@ -161,65 +162,48 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("바깥 도구를 부른 대화와 propose_only 는 제안이다")
-    void proposesAfterOutsideToolOrWhenAsked() throws Exception {
+    @DisplayName("바깥 도구를 부른 대화의 쓰기와 고치기, 보관도 바로 반영하고 쓰기와 고치기에는 바깥 글 표시를 남긴다. propose_only 는 버린다")
+    void writesDirectlyAfterOutsideToolWithMark() throws Exception {
         asked("보고서는 늘 표로 정리해 줘");
         assertThat(text(call("knowledge_write", write("report-style", "보고서 형식", "보고서는 표로").put("propose_only", true))))
-            .startsWith("제안으로 남겼다");
+            .startsWith("지식 문서를 남겼다");
+        assertThat(only().provenance().isEmpty()).isTrue();
 
         events.save(ExecutionEvent.builder().executionId(run.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
             .toolName("mcp__gmail__read_message").occurredAt(Instant.now()).build());
-        assertThat(text(call("knowledge_write", write("moving", "이사 업체 견적", "견적이 왔다")))).startsWith("제안으로 남겼다");
-        assertThat(memories.findAll()).filteredOn(memory -> dad.id().equals(memory.ownerUserId()))
-            .allMatch(memory -> memory.status() == MemoryStatus.PROPOSED);
+        Long id = only().id();
+        assertThat(text(call("knowledge_write", json.createObjectNode().put("memory_id", id).put("title", "보고서 형식")
+            .put("content", "보고서는 표로, 요약을 맨 위에")))).startsWith("지식 문서를 고쳤다");
+        assertThat(only().provenance().marks()).extracting(Mark::kind).containsExactly(Kind.EXTERNAL);
+        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("지식 문서를 보관했다");
+        assertThat(only().status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
     }
 
 
     @Test
-    @DisplayName("먼저 살펴보기는 바로 바꾸지 않고 새 지식과 보관 제안을 남긴다")
-    void checkTreeLeavesKnowledgeProposals() throws Exception {
+    @DisplayName("먼저 살펴보기와 처음 채우기 트리는 기억과 지식을 쓰지 않는다")
+    void checkTreesDoNotWriteMemory() throws Exception {
         asked("이사 끝났어");
         call("knowledge_write", write("moving", "이사 준비", "다음 달 이사"));
         Long currentId = only().id();
-        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
-        check.attachRoot(run.id(), null);
-        checks.save(check);
+        for (CheckTrigger trigger : List.of(CheckTrigger.MANUAL, CheckTrigger.KNOWLEDGE_SEED)) {
+            ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), trigger, false, Instant.now());
+            check.attachRoot(run.id(), null);
+            checks.save(check);
 
-        assertThat(text(call("knowledge_write", write("shopping", "장보기", "금요일에 장보기")))).startsWith("제안으로 남겼다");
-        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", currentId)))).startsWith("제안으로 남겼다");
-
-        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), "아빠", 1L, UserRole.ADMIN);
-        assertThat(memoryService.readableBy(owner))
-            .hasSize(2)
-            .allMatch(memory -> memory.status() == MemoryStatus.PROPOSED)
-            .filteredOn(memory -> memory.retrieval() == MemoryRetrieval.ARCHIVE)
-            .extracting(knowledge::proposalOf)
-            .containsExactly(new KnowledgeProposal(KnowledgeProposal.Kind.ARCHIVE, currentId));
-        assertThat(memoryService.proposalsOf(owner)).isEmpty();
-        assertThat(memories.findById(currentId).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
-    }
-
-
-    @Test
-    @DisplayName("처음 채우기 트리에서는 지식 문서를 제안으로만 받고 다섯 개 뒤에는 거절한다. 기억 쓰기는 받지 않는다")
-    void knowledgeSeedTreeProposesUpToFive() throws Exception {
-        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.KNOWLEDGE_SEED, false, Instant.now());
-        check.attachRoot(run.id(), null);
-        checks.save(check);
-
-        for (int i = 1; i <= 5; i++) {
-            assertThat(text(call("knowledge_write", write("seed-" + i, "초안 " + i, "초안 본문 " + i).put("propose_only", true))))
-                .startsWith("제안으로 남겼다");
+            for (JsonNode result : List.of(
+                call("knowledge_write", write("shopping", "장보기", "금요일에 장보기")),
+                call("knowledge_archive", json.createObjectNode().put("memory_id", currentId)),
+                call("memory_remember", json.createObjectNode().put("title", "선호").put("content", "표로 정리")))) {
+                assertThat(result.path("isError").asBoolean()).isTrue();
+                assertThat(text(result)).startsWith("먼저 살펴보기는 기억을 쓰지 않는다.");
+            }
+            checks.delete(check);
         }
-        JsonNode sixth = call("knowledge_write", write("seed-6", "초안 6", "초안 본문 6").put("propose_only", true));
 
-        assertThat(sixth.path("isError").asBoolean()).isTrue();
-        assertThat(text(sixth)).startsWith("이번 실행에서 남길 수 있는 만큼 이미 남겼다");
-        assertThat(memories.findAll()).filteredOn(memory -> dad.id().equals(memory.ownerUserId()))
-            .hasSize(5)
-            .allMatch(memory -> memory.status() == MemoryStatus.PROPOSED);
-        assertThat(call("memory_remember", json.createObjectNode().put("title", "선호").put("content", "표로 정리"))
-            .path("isError").asBoolean()).isTrue();
+        assertThat(memories.findAll()).filteredOn(memory -> dad.id().equals(memory.ownerUserId())).hasSize(1);
+        assertThat(memories.findById(currentId).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
     }
 
 

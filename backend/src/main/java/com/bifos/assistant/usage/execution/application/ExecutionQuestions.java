@@ -1,6 +1,7 @@
 package com.bifos.assistant.usage.execution.application;
 
 import com.bifos.assistant.usage.execution.infra.ExecutionQuestionRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -43,9 +44,9 @@ public class ExecutionQuestions {
     }
 
 
-    /** 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행의 번호다. */
+    /** 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행 가운데 {@code since} 뒤에 시작한 것의 번호다. null 이면 대화 전체다. */
     @Transactional(readOnly = true)
-    public List<Long> runsWithoutQuestion(Long conversationId) {
-        return questions.findRunIdsWithoutQuestion(conversationId);
+    public List<Long> runsWithoutQuestion(Long conversationId, Instant since) {
+        return questions.findRunIdsWithoutQuestion(conversationId, since);
     }
 }

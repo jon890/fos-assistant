@@ -22,7 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * Control Plane MCP 도구 {@code memory_remember} 의 정의와 처리다(ADR-20261204 / memory-direct-save). 계약은 {@code docs/features/memory/memory/README.md} 의
+ * Control Plane MCP 도구 {@code memory_remember} 의 정의와 처리다(ADR-20261204 / memory-auto-save). 계약은 {@code docs/features/memory/memory/README.md} 의
  * 「에이전트가 기억을 남기는 길」 이 갖는다.
  */
 @Service
@@ -31,8 +31,6 @@ import org.springframework.stereotype.Service;
 public class McpMemoryRemember {
     /** {@code memory_remember} 의 본문 길이 상한이다. */
     public static final int MEMORY_CONTENT_MAX = 2000;
-    /** {@code memory_remember} 의 근거 인용 길이 상한이다. */
-    public static final int MEMORY_EVIDENCE_MAX = 500;
 
     private static final int MEMORY_TITLE_MAX = 200;
     /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. 인자 모양은 {@code McpController} 가 본다. */
@@ -83,17 +81,11 @@ public class McpMemoryRemember {
                     Map.of("type", "string", "minLength", 1, "maxLength", MEMORY_CONTENT_MAX),
                     "summary",
                     Map.of("type", "string", "maxLength", Memory.SUMMARY_MAX),
-                    "evidence",
-                    Map.of("type", "string", "maxLength", MEMORY_EVIDENCE_MAX),
                     "memory_id",
                     Map.of("type", "integer"),
                     "collection",
                     Map.of("type", "string"),
-                    "sensitive",
-                    Map.of("type", "boolean"),
                     "archivable",
-                    Map.of("type", "boolean"),
-                    "propose_only",
                     Map.of("type", "boolean"),
                     "replaces",
                     Map.of(
@@ -113,19 +105,16 @@ public class McpMemoryRemember {
 
 
     /**
-     * 사람에 관한 사실 하나를 바로 저장하거나 제안으로 남기고 그 결과를 한 줄 글로 돌려준다(ADR-20261204 / memory-direct-save). 결과마다의
-     * 글과 {@code isError} 는 이 메서드 끝의 {@code switch} 가 갖는다.
+     * 사람에 관한 사실 하나를 바로 저장하고 그 결과를 한 줄 글로 돌려준다(ADR-20261204 / memory-auto-save). 결과마다의 글과 {@code isError} 는 이
+     * 메서드 끝의 {@code switch} 가 갖는다.
      *
-     * <p>주인은 origin 실행의 사용자다. 바로 저장할지는 실행의 출처로 정하고 {@code propose_only} 는 제안으로 낮추기만 한다. 사람이 보낸 turn 의 루트
-     * 실행이고, 부정 표지가 질문과 본문에 함께 있거나 함께 없고(ADR-20261204 / memory-direct-save), 그 실행이 아직 바깥
-     * 도구를 부르지 않았어야 한다. 하나라도 어긋나면 제안으로 내린다.
+     * <p>주인은 origin 실행의 사용자다. 출처와 상관없이 저장하고, 실행 기록으로 정한 출처 표시를 남긴다. 옛 인자 {@code sensitive}, {@code evidence},
+     * {@code propose_only} 는 부르는 쪽이 받고 버린다.
      *
      * @param summary 매 실행의 요약 구역에 들 한 줄 요약. 주지 않았으면 null 이고, 빈 글이면 요약이 없다
-     * @param evidence 판정에 쓰지 않는 옛 인자. 없으면 null
      * @param memoryId 고칠 기존 항목 번호. 없으면 null
      * @param collection 둘 collection. 없으면 null
      * @param archivable 모델이 자동 보관을 허락했는가. 새 항목에만 적고 기존 항목을 고칠 때는 쓰지 않는다
-     * @param proposeOnly 바로 저장 조건을 건너뛰고 제안으로 남기는가
      * @param replaces 새 항목이 대신할 옛 항목 번호. 합치기가 아니면 빈 목록이다(docs/features/memory/memory/spec.md 의 REQ6)
      */
     public Map<String, Object> remember(
@@ -133,12 +122,9 @@ public class McpMemoryRemember {
         String title,
         String content,
         String summary,
-        String evidence,
         Long memoryId,
         String collection,
-        boolean sensitive,
         boolean archivable,
-        boolean proposeOnly,
         List<Long> replaces) {
         AgentExecution origin = caller.originExecution();
         MemoryAccess access = memories.accessOf(origin.agentId());
@@ -158,9 +144,6 @@ public class McpMemoryRemember {
         if (strippedSummary != null && !within(strippedSummary, 0, Memory.SUMMARY_MAX)) {
             return failure(ToolFailureText.alternative("summary 는 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
-        if (evidence != null && !within(evidence, 0, MEMORY_EVIDENCE_MAX)) {
-            return failure(ToolFailureText.alternative("evidence 는 500자까지다.", "길이에 맞게 고쳐 다시 부른다"));
-        }
         if (collection != null && !MemoryPlacement.isCollectionKey(collection)) {
             return failure(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "collection 없이 다시 부른다"));
         }
@@ -168,7 +151,6 @@ public class McpMemoryRemember {
             return failure(ToolFailureText.alternative("지식은 이 도구로 남기지 않는다.", "knowledge_write 로 지식 문서를 남긴다"));
         }
         boolean externalRead = origin.conversationId() != null && judge.externalRead(origin.conversationId());
-        boolean direct = !proposeOnly && !externalRead && judge.directAllowed(caller, origin, strippedContent, strippedSummary);
         MemoryRememberResult remembered = memoryCaptures.remember(
             caller.user(),
             access,
@@ -177,21 +159,14 @@ public class McpMemoryRemember {
                 strippedContent,
                 strippedSummary,
                 collection,
-                sensitive,
                 memoryId,
                 origin.id(),
                 origin.conversationId(),
-                direct,
                 externalRead,
                 archivable,
-                replaces));
-        log.info(
-            "memory remember userId={} executionId={} direct={} proposeOnly={} outcome={}",
-            caller.user().id(),
-            origin.id(),
-            direct,
-            proposeOnly,
-            remembered.outcome());
+                replaces,
+                judge.provenanceOf(caller, origin)));
+        log.info("memory remember userId={} executionId={} outcome={}", caller.user().id(), origin.id(), remembered.outcome());
         return resultOf(remembered);
     }
 
@@ -203,25 +178,14 @@ public class McpMemoryRemember {
                 "기억했다. 사용자 화면에 「기억했어요」 와 되돌리기가 보인다. 답에서 무엇을 기억했는지 짧게 알린다. 새 기억의 번호는 "
                     + remembered.memoryId() + " 이다." + replacedText(remembered, "대신했다"));
             case UPDATED -> success("기존 기억을 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
-            case PROPOSED -> success(
-                "제안으로 남겼다. 사용자가 받아들여야 기억한다. 답에서 아직 승인 전이라는 것을 알린다."
-                    + replacedText(remembered, "받아들이면 대신한다"));
             case ALREADY_KNOWN -> success("이미 같은 내용을 기억하고 있다. 새로 남기지 않았다." + replacedText(remembered, "대신했다"));
             case SUPERSEDED_BEFORE -> failure(ToolFailureText.askUser(
                 "같은 내용의 기억이 있지만 다른 기억이 대신하고 있어 쓰이지 않는다. 새로 남기지 않았다." + replacedText(remembered, "대신했다")));
-            case ALREADY_PROPOSED -> success(
-                "같은 제안이 이미 있다. 사용자가 받아들이기를 기다린다." + replacedText(remembered, "받아들이면 대신한다"));
-            case REJECTED_BEFORE -> failure(ToolFailureText.askUser(
-                "사용자가 이 내용을 거절했다. 다시 남기지 않는다." + replacedText(remembered, "대신했다")));
             case TOO_MANY -> failure(ToolFailureText.askUser("이번 답에서 이미 3개를 남겼다. 더 남기지 않는다."));
             case COLLECTION_NOT_ALLOWED -> failure(ToolFailureText.alternative("이 에이전트가 쓸 수 없는 collection 이다.", "collection 없이 다시 부른다"));
             case UPDATE_TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
                 "고칠 기억을 찾지 못했다.", "memory_id 없이 새로 남기고, 고치지 못해 새로 남겼다고 답에 한 줄 알린다"));
-            case UPDATE_PROPOSED -> success(
-                "지금은 기존 기억을 바로 고칠 수 없어 고치기 제안으로 남겼다. 사용자가 받아들이면 새 기억이 옛 기억을 대신한다. "
-                    + "받아들인 새 기억에는 한 줄 요약이 없다. 같은 고치기를 다시 부르지 않고, 답에서 기억 화면이나 제안 카드에서 받아들여야 바뀐다고 알린다."
-                    + replacedText(remembered, "받아들이면 대신한다"));
-            case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("민감한 내용을 저장할 수 없다."));
+            case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 기억을 저장할 수 없다."));
         };
     }
 

@@ -38,11 +38,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 에이전트가 {@code memory_remember} 로 남기는 기록을 저장하고, 대화에 그릴 기록을 내고, 사람이 되돌린다(ADR-20261204 / memory-direct-save).
+ * 에이전트가 {@code memory_remember} 로 남기는 기록을 저장하고, 대화에 그릴 기록을 내고, 사람이 되돌린다(ADR-20261204 / memory-auto-save).
  *
- * <p>바로 저장할지는 부르는 쪽이 실행의 출처로 판정해 {@link MemoryRememberRequest#direct()} 로 넘긴다. 이 클래스는 그 위에
- * 민감도와 collection 과 한 실행의 상한을 다시 본다. 민감 항목은 바로 저장 조건이어도 제안이고,
- * 모델이 일반으로 주어도 민감해 보이는 글이면 제안이다.
+ * <p>출처와 상관없이 바로 저장하고, 부르는 쪽이 실행 기록으로 정한 출처 표시({@link MemoryRememberRequest#provenance()})를 더한다. 이 클래스는
+ * collection 과 한 실행의 상한을 본다.
  */
 @Service
 @Slf4j
@@ -64,7 +63,7 @@ public class MemoryCaptureService {
 
 
     /**
-     * 사실 하나를 바로 저장하거나 제안으로 남긴다.
+     * 사실 하나를 바로 저장한다.
      *
      * <p>범위는 늘 {@code USER} 이고 주인은 요청자다. 꺼내는 방식은 {@code SEARCH} 다. 값 검사는 부르는 쪽이 마쳤다.
      */
@@ -80,75 +79,49 @@ public class MemoryCaptureService {
         if (!access.collections().contains(collection)) {
             return MemoryRememberResult.of(MemoryRememberOutcome.COLLECTION_NOT_ALLOWED);
         }
-        return create(user, access, request, new MemoryPlacement(collection, MemoryRetrieval.SEARCH), request.archivable(), null);
+        try {
+            return create(user, access, request, new MemoryPlacement(collection, MemoryRetrieval.SEARCH));
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
+                return MemoryRememberResult.of(MemoryRememberOutcome.ENCRYPTION_UNAVAILABLE);
+            }
+            throw ex;
+        }
     }
 
 
     /**
-     * 새 항목을 바로 저장하거나 제안으로 남긴다. 값 검사와 collection 판정은 부르는 쪽이 마쳤다.
-     *
-     * @param archivable 새 항목에 적을 자동 보관 허락 표시
-     * @param target 고치기 제안이면 고칠 항목, 아니면 null. 중복 키에 그 번호와 판을 넣고 제안 기록에 그 판을 남긴다
+     * 새 항목을 바로 저장한다. 같은 제목과 본문의 줄이 이미 있으면 {@link #existingOutcome} 이 정한다. 값 검사와 collection 판정은 부르는 쪽이
+     * 마쳤다.
      */
-    private MemoryRememberResult create(CurrentUser user, MemoryAccess access, MemoryRememberRequest request,
-        MemoryPlacement placement, boolean archivable, Memory target) {
-        boolean direct = request.direct()
-            && !request.sensitive()
-            && !MemorySensitiveHints.suspected(request.title(), request.content(), request.summary());
-        String dedupKey;
-        try {
-            // 고치기 제안은 고칠 번호와 판을 키에 넣는다. 같은 글의 일반 제안이나 기억과 섞이면 고칠 대상이 빠진 채 받아들여진다
-            String keyed = target == null ? request.content() : request.content() + "\u0000update:" + target.id() + ":" + target.revision();
-            dedupKey = texts.proposalDedupKey(user.id(), request.title(), keyed);
-        } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
-                return MemoryRememberResult.of(MemoryRememberOutcome.ENCRYPTION_UNAVAILABLE);
-            }
-            throw ex;
-        }
+    private MemoryRememberResult create(CurrentUser user, MemoryAccess access, MemoryRememberRequest request, MemoryPlacement placement) {
+        String dedupKey = texts.proposalDedupKey(user.id(), request.title(), request.content());
         // 본문을 먼저 읽으면 뒤에 잠가도 관리 중인 옛 값이 남는다. 번호만 찾고 처음 읽을 때 잠근다.
         Optional<Memory> existing = memories.findIdByProposalDedupKey(dedupKey).flatMap(memories::findByIdForUpdate)
             .filter(memory -> dedupKey.equals(memory.proposalDedupKey()));
-        if (existing.isPresent()) {
-            return existingOutcome(user, existing.get(), direct, request);
+        if (existing.isPresent() && existing.get().status() != MemoryStatus.REJECTED) {
+            return existingOutcome(user, existing.get(), request);
         }
-        String body = request.content();
-        // 제안에는 요약을 두지 않는다. 제안 카드가 요약을 보이기 전(PR2)에는 사용자가 보지 못한 요약이 받아들이는 순간 매 실행에 들어가기 때문이다
-        String summary = !direct || request.summary() == null ? "" : request.summary();
-        Memory created = (direct
-            ? Memory.remembered(user.id(), request.title(), body, placement, request.executionId(), dedupKey, clock.instant())
-            : Memory.proposed(user.id(), request.title(), body, placement, request.executionId(), dedupKey, clock.instant()))
-                .fillSummary(summary, null);
-        // 자동 보관 허락은 새 항목에만 적는다. 고치는 길은 사람이 정한 값을 모델이 뒤집지 못하게 그대로 둔다
-        created.allowArchive(archivable);
-        Memory saved;
-        try {
-            // key 를 풀지 못하면 줄을 넣기 전에 거절된다
-            saved = texts.insert(created);
-        } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
-                return MemoryRememberResult.of(MemoryRememberOutcome.ENCRYPTION_UNAVAILABLE);
-            }
-            throw ex;
-        }
-        MemoryCaptureKind kind = direct ? MemoryCaptureKind.CREATED : MemoryCaptureKind.PROPOSED;
-        // 합치기: 바로 저장은 같은 트랜잭션에서 옛 기억을 대신하고, 제안은 받아들일 때 대신할 번호만 기록에 둔다(설계 DECISION5)
-        List<Long> replaced = direct
-            ? replacements.supersede(user, access, saved.id(), request.replaces())
-            : replacements.replaceable(user, access, request.replaces(), saved.id());
-        // 고치기 제안은 고칠 항목의 판을 남긴다. 받아들일 때 그 사이 바뀌었으면 막는다(MemoryReplacements.requireUnchangedTarget)
-        Integer base = direct ? Integer.valueOf(saved.revision()) : target == null ? null : Integer.valueOf(target.revision());
-        record(saved.id(), user, request, kind, base, null, replaced);
-        if (!direct) {
-            // 바로 저장은 사용자 본인의 말이라 제안이 아니다. 제안만 판단 피드백의 SURFACED 로 남긴다.
-            feedback.record(MemoryProposalFeedback.of(
-                user, saved, FeedbackEventType.SURFACED, FeedbackActor.AGENT, clock.instant()));
-        }
-        return new MemoryRememberResult(
-            direct ? MemoryRememberOutcome.REMEMBERED : MemoryRememberOutcome.PROPOSED,
-            saved.id(),
-            replaced,
-            notReplaced(request.replaces(), replaced));
+        // 예전에 거절한 같은 글은 지우고 새로 만든다. 사용자가 「기억해」 라고 한 글이 옛 거절 때문에 남지 않는 일을 막는다(설계 DECISION17)
+        existing.ifPresent(rejected -> removeRejected(user, rejected));
+        Memory created = Memory.remembered(user.id(), request.title(), request.content(), placement, request.executionId(), dedupKey, clock.instant())
+            .fillSummary(request.summary() == null ? "" : request.summary(), null);
+        created.allowArchive(request.archivable());
+        created.provenance(created.provenance().with(request.provenance()));
+        // key 를 풀지 못하면 줄을 넣기 전에 거절된다
+        Memory saved = texts.insert(created);
+        List<Long> replaced = replacements.supersede(user, access, saved.id(), request.replaces());
+        // 합친 새 기억은 옛 기억들의 출처 표시를 이어받는다(스펙 DECISION35)
+        memories.findAllById(replaced).forEach(old -> saved.provenance(saved.provenance().with(old.provenance().marks())));
+        record(saved.id(), user, request, MemoryCaptureKind.CREATED, saved.revision(), null, replaced);
+        return new MemoryRememberResult(MemoryRememberOutcome.REMEMBERED, saved.id(), replaced, notReplaced(request.replaces(), replaced));
+    }
+
+
+    /** 거절한 같은 글의 줄을 지운다. 새 줄이 같은 중복 키를 쓰므로 넣기 전에 반영한다. */
+    private void removeRejected(CurrentUser user, Memory rejected) {
+        memoryService.delete(user, rejected.id());
+        memories.flush();
     }
 
 
@@ -318,25 +291,13 @@ public class MemoryCaptureService {
     }
 
 
-    /**
-     * 고칠 항목은 요청자의 개인 MEMORY 항목이고 승인됐고 풀리며 이 에이전트가 받는 collection 에 있다. 바로 저장 조건이 아니면 고치지 않고 그 항목을
-     * 대신할 제안으로 남긴다({@link #proposeUpdate}).
-     */
+    /** 고칠 항목은 요청자의 개인 MEMORY 항목이고 승인됐고 풀리며 이 에이전트가 받는 collection 에 있다. 고친 항목에 이번 호출의 출처 표시를 더한다. */
     private MemoryRememberResult update(CurrentUser user, MemoryAccess access, MemoryRememberRequest request) {
         Optional<Memory> found = memories.findByIdForUpdate(request.memoryId());
         if (found.isEmpty() || !updatable(user, access, found.get()) || superseded(found.get())) {
             return MemoryRememberResult.of(MemoryRememberOutcome.UPDATE_TARGET_NOT_FOUND);
         }
         Memory memory = found.get();
-        if (!request.direct()
-            || request.sensitive()
-            || MemorySensitiveHints.suspected(request.title(), request.content(), request.summary())) {
-            // 본문이 같으면 대신할 것이 없다. 제안은 요약을 두지 않으므로 요약만 고치는 제안도 만들지 않는다
-            if (request.content().equals(memory.content())) {
-                return new MemoryRememberResult(MemoryRememberOutcome.ALREADY_KNOWN, memory.id());
-            }
-            return proposeUpdate(user, access, request, memory);
-        }
         // 요약을 주지 않았으면 지금 요약을 둔다. 빈 글이면 지운다
         String current = memory.storedSummary() == null
             ? MemorySummaryBackfill.ruleSummary(memory, request.content(), memory.retrieval())
@@ -355,39 +316,9 @@ public class MemoryCaptureService {
             }
             throw ex;
         }
+        memory.provenance(memory.provenance().with(request.provenance()));
         record(memory.id(), user, request, MemoryCaptureKind.UPDATED, base);
         return new MemoryRememberResult(MemoryRememberOutcome.UPDATED, memory.id());
-    }
-
-
-    /**
-     * 바로 고칠 수 없는 고치기를 고치기 제안으로 남긴다. 합치기 제안과 같은 모양이다. 새 제안의 {@code replaces} 가 고칠 항목 하나이고, 사용자가
-     * 받아들이면 새 항목이 그 항목을 대신한다(「합치기」). 실패로 돌려주면 바깥 글을 읽은 대화에서는 사용자가 「바꿔 줘」 를 골라도 영영 고치지 못한다.
-     *
-     * <p>collection 과 자동 보관 허락, {@code ALWAYS} 꺼내기는 고칠 항목의 것을 그대로 둔다. 사람이 정한 값을 받아들이는 순간 바꾸지 않게 한다.
-     */
-    private MemoryRememberResult proposeUpdate(
-        CurrentUser user, MemoryAccess access, MemoryRememberRequest request, Memory target) {
-        MemoryRememberRequest proposal = new MemoryRememberRequest(request.title(), request.content(), request.summary(),
-            target.collection(), request.sensitive(), null, request.executionId(), request.conversationId(), false,
-            request.externalRead(), target.archivable(), List.of(target.id()));
-        // 보관한 항목을 고치자고 했으면 다시 쓰일 사실이므로 색인으로 둔다
-        MemoryRetrieval retrieval = target.retrieval() == MemoryRetrieval.ALWAYS ? MemoryRetrieval.ALWAYS : MemoryRetrieval.SEARCH;
-        MemoryRememberResult result = create(user, access, proposal, new MemoryPlacement(target.collection(), retrieval), target.archivable(), target);
-        return switch (result.outcome()) {
-            case PROPOSED -> new MemoryRememberResult(
-                MemoryRememberOutcome.UPDATE_PROPOSED, result.memoryId(), result.replaced(), result.notReplaced());
-            // 같은 고치기를 다시 부른 것이다. 그 제안이 받아들이면 대신할 번호를 알린다. 모델이 실패로 읽지 않게 한다
-            case ALREADY_PROPOSED -> {
-                List<Long> replaced = captures
-                    .findFirstByMemoryIdAndKindOrderByIdDesc(result.memoryId(), MemoryCaptureKind.PROPOSED)
-                    .map(MemoryCapture::replacedMemoryIds)
-                    .orElse(List.of());
-                yield new MemoryRememberResult(
-                    MemoryRememberOutcome.ALREADY_PROPOSED, result.memoryId(), replaced, notReplaced(proposal.replaces(), replaced));
-            }
-            default -> result;
-        };
     }
 
 
@@ -402,44 +333,25 @@ public class MemoryCaptureService {
 
 
     /**
-     * 같은 제목과 본문의 줄이 이미 있을 때다. 승인 전의 제안을 사용자가 지금 직접 말했으면 받아들인 것으로 본다. 거절한 줄은 다시
-     * 만들지 않는다. 새 항목을 만들지 않은 결과면 이번 호출의 {@code replaces} 는 모두 대신하지 못한 번호로 알린다(스펙 REQ6). 모델이
-     * 합쳤다고 잘못 답하지 않게 한다.
+     * 같은 제목과 본문의 줄이 이미 있을 때다. 승인 전의 제안은 요약이 달라도 받아들이고 이번 호출의 요약과 출처 표시를 둔다(설계 DECISION17). 새 항목을 만들지
+     * 않은 결과면 이번 호출의 {@code replaces} 는 모두 대신하지 못한 번호로 알린다(스펙 REQ6). 모델이 합쳤다고 잘못 답하지 않게 한다.
      */
-    private MemoryRememberResult existingOutcome(
-        CurrentUser user, Memory existing, boolean direct, MemoryRememberRequest request) {
-        MemoryRememberResult result = existingOutcomeOf(user, existing, direct, request);
-        if (result.outcome() == MemoryRememberOutcome.REMEMBERED || request.replaces().isEmpty()) {
-            return result;
+    private MemoryRememberResult existingOutcome(CurrentUser user, Memory existing, MemoryRememberRequest request) {
+        if (existing.status() != MemoryStatus.PROPOSED) {
+            MemoryRememberOutcome outcome = superseded(existing) ? MemoryRememberOutcome.SUPERSEDED_BEFORE : MemoryRememberOutcome.ALREADY_KNOWN;
+            return new MemoryRememberResult(outcome, existing.id(), List.of(), notReplaced(request.replaces(), List.of()));
         }
-        return new MemoryRememberResult(result.outcome(), result.memoryId(), List.of(), notReplaced(request.replaces(), List.of()));
-    }
-
-
-    private MemoryRememberResult existingOutcomeOf(
-        CurrentUser user, Memory existing, boolean direct, MemoryRememberRequest request) {
-        return switch (existing.status()) {
-            case ACCEPTED -> new MemoryRememberResult(
-                superseded(existing) ? MemoryRememberOutcome.SUPERSEDED_BEFORE : MemoryRememberOutcome.ALREADY_KNOWN,
-                existing.id());
-            case REJECTED -> new MemoryRememberResult(MemoryRememberOutcome.REJECTED_BEFORE, existing.id());
-            case PROPOSED -> {
-                // 저장된 제안의 요약이 이번 호출의 요약과 다르거나 민감해 보이면 받아들이지 않는다. 대조를 거치지 않은 요약이 들어가지 않게 한다
-                String requested = request.summary() == null ? "" : request.summary();
-                if (!direct || !existing.summary().equals(requested)
-                    || MemorySensitiveHints.suspected(existing.title(), existing.content(), existing.summary())) {
-                    yield new MemoryRememberResult(MemoryRememberOutcome.ALREADY_PROPOSED, existing.id());
-                }
-                Memory memory = memoryService.accept(user, existing.id());
-                record(memory.id(), user, request, MemoryCaptureKind.CREATED, memory.revision(), MemoryStatus.PROPOSED, List.of());
-                // 합치기 번호는 제안 때 기록한 것을 쓴다. 이번 호출의 replaces 가운데 그 밖의 번호는 대신하지 못한 것으로 알린다
-                List<Long> replaced = captures.findFirstByMemoryIdAndKindOrderByIdDesc(memory.id(), MemoryCaptureKind.PROPOSED)
-                    .map(MemoryCapture::replacedMemoryIds)
-                    .orElse(List.of());
-                yield new MemoryRememberResult(
-                    MemoryRememberOutcome.REMEMBERED, memory.id(), replaced, notReplaced(request.replaces(), replaced));
-            }
-        };
+        Memory memory = memoryService.accept(user, existing.id());
+        if (request.summary() != null && !request.summary().equals(memory.summary())) {
+            memoryService.revise(user, memory, memory.content(), request.summary(), memory.retrieval());
+        }
+        memory.provenance(memory.provenance().with(request.provenance()));
+        record(memory.id(), user, request, MemoryCaptureKind.CREATED, memory.revision(), MemoryStatus.PROPOSED, List.of());
+        // 합치기 번호는 제안 때 기록한 것을 쓴다. 이번 호출의 replaces 가운데 그 밖의 번호는 대신하지 못한 것으로 알린다
+        List<Long> replaced = captures.findFirstByMemoryIdAndKindOrderByIdDesc(memory.id(), MemoryCaptureKind.PROPOSED)
+            .map(MemoryCapture::replacedMemoryIds)
+            .orElse(List.of());
+        return new MemoryRememberResult(MemoryRememberOutcome.REMEMBERED, memory.id(), replaced, notReplaced(request.replaces(), replaced));
     }
 
 
