@@ -4,10 +4,11 @@
 
 비서가 운영에서 실제로 동작하는지와 답 내용이 좋은지를 사람 손 없이 확인하는 기능이다. 배포 뒤 기능별 자동 확인, 기준 답과 비교하는 정기 평가, 답에 대한 좋다·나쁘다 반응과 관리자 품질 화면을 다룬다.
 
-covers: `backend/src/main/java/com/bifos/assistant/quality/`, `backend/src/main/java/com/bifos/assistant/admin/quality/`, `backend/src/main/resources/quality/bundles/`, `web/src/app/admin/quality/`, `web/src/app/api/admin/quality/`, `web/src/components/admin/quality-checks.tsx`, `web/src/components/admin/quality-check-row.tsx`, `web/src/components/admin/quality-evals.tsx`, `web/src/components/admin/quality-eval-row.tsx`, `web/src/components/admin/quality-eval-start.tsx`, `web/src/components/admin/quality-eval-conversation.tsx`, `scripts/dev/run-eval.ts`
+covers: `backend/src/main/java/com/bifos/assistant/quality/`, `backend/src/main/java/com/bifos/assistant/admin/quality/`, `backend/src/main/resources/quality/bundles/`, `web/src/app/admin/quality/`, `web/src/app/api/admin/quality/`, `web/src/components/admin/quality-checks.tsx`, `web/src/components/admin/quality-task-outcomes.tsx`, `web/src/components/admin/quality-check-row.tsx`, `web/src/components/admin/quality-evals.tsx`, `web/src/components/admin/quality-eval-row.tsx`, `web/src/components/admin/quality-eval-start.tsx`, `web/src/components/admin/quality-eval-conversation.tsx`, `scripts/dev/run-eval.ts`
 
 요구와 결정은 스펙 [`agent-quality/spec.md`](spec.md), 구조는 설계 [`agent-quality/design.md`](design.md)가 갖는다.
 지금은 배포 뒤 확인(평가 전용 사용자, 확인 기록 표 `quality_run`, 기능별 실행기와 규칙 판정, 품질 화면 첫 칸)과 묶음 평가(묶음 파일, 평가 실행기, 품질 화면 둘째 칸의 평가 기록과 「지금 돌리기」, 남긴 대화 보기, `scripts/dev/run-eval.ts`)까지 들어갔다. 주 1회 정기 평가와 사람 비교 판정, 피드백이 뒤에 들어온다.
+품질 화면 맨 아래 칸은 사 달라고 맡긴 구매 일이 한 번에 끝난 주별 비율이다. 판정과 칸의 뜻은 [작업 지식](../../memory/task-knowledge/README.md) 이 갖는다.
 
 ## 평가 전용 사용자
 

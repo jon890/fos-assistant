@@ -14,14 +14,19 @@ export function focusVisible(testId: string): void {
  * 대화 흐름에서 사람이 확인할 카드 가운데 맨 위의 것으로 간다. 승인, 넘기기(로그인과 연결 포함), 진행 중인 맡긴 일, 열린 질문 카드, 다른 대화에서 기다리는 것 줄이 해당한다
  * (chat-flow-only spec REQ5). 없으면 거짓이다.
  */
-export function scrollToFlowTodo(conversationId: string | null): boolean {
+export function scrollToFlowTodo(
+  conversationId: string | null,
+  target?: string,
+): boolean {
   const scroll = document.querySelector<HTMLElement>(
     conversationId === null
       ? '[data-testid="message-scroll"]'
       : `[data-testid="message-scroll"][data-conversation-id="${conversationId}"]`,
   );
   const found = scroll?.querySelector<HTMLElement>(
-    ':is([data-approvals-in-flow], [data-flow-todo], [data-testid="login-card"], [data-testid="connection-card"])',
+    target
+      ? `[data-testid="elsewhere-conversation"][data-conversation-id="${target}"]`
+      : ':is([data-approvals-in-flow], [data-flow-todo], [data-testid="login-card"], [data-testid="connection-card"])',
   );
   if (!scroll || !found) return false;
   // 메시지 목록이 맨 아래 따라가기를 멈춰, 뒤에 그려지는 카드가 이 자리를 맨 아래로 밀어내지 않게 한다.
@@ -42,14 +47,15 @@ export function useFlowTodoSeek(
   settled: boolean,
   version: string,
 ) {
-  const [seeking, setSeeking] = useState(false);
+  const [seeking, setSeeking] = useState<string | null>();
   useEffect(() => {
-    if (!seeking || !settled) return;
+    if (seeking === undefined || !settled) return;
     let second = 0;
     // 목록이 맨 아래로 붙인 다음 그림에서 찾는다.
     const first = window.requestAnimationFrame(() => {
       second = window.requestAnimationFrame(() => {
-        if (scrollToFlowTodo(conversationId)) setSeeking(false);
+        if (scrollToFlowTodo(conversationId, seeking ?? undefined))
+          setSeeking(undefined);
       });
     });
     return () => {
@@ -57,5 +63,5 @@ export function useFlowTodoSeek(
       window.cancelAnimationFrame(second);
     };
   }, [seeking, settled, version, conversationId]);
-  return useCallback(() => setSeeking(true), []);
+  return useCallback((target?: string) => setSeeking(target ?? null), []);
 }

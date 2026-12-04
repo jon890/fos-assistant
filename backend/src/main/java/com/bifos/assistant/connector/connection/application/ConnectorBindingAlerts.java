@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 자동 반영이 실패했거나 대기가 생긴 뒤 {@code admin-alert-after}(24시간) 안에 {@code READY} 가 되지 않은 바인딩을 그룹 관리자에게 알린다
- * (ADR-20261120 / connector-auto-apply, 스펙 DECISION8, DECISION17).
+ * (ADR-20261204 / connector-apply, 스펙 DECISION8, DECISION17).
  *
  * <p>자동으로 끝날 대기(껐다 켜기, 재시작 대기, 반영 예정)에는 바로 알리지 않는다. 실패 표시를 적는 곳이 여럿이라 결과 트랜잭션마다 알리지 않고 이
  * 단계가 반영 예정 확인과 같은 주기에 실패 표시와 대기 시각을 함께 본다. 한 대기에 한 번만 보내도록 {@code admin_notified_at} 을 적는다.

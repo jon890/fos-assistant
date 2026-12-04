@@ -1,8 +1,8 @@
 # 연결 반영 자동화 기술 설계
 
 스펙: [`spec.md`](spec.md).
-되돌리기 어려운 결정과 근거는 [ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md) 가 갖는다.
-지금 동작은 [플러그인 연결](README.md) 의 「설치와 실패 처리」 와 [ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md) 가 갖는다.
+되돌리기 어려운 결정과 근거는 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 가 갖는다.
+지금 동작은 [플러그인 연결](README.md) 의 "설치와 실패 처리" 와 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 가 갖는다.
 
 스펙 DECISION9 대로 PR 셋으로 구현한다. 각 PR 이 그 단계의 설계 변경과 구현을 함께 담는다.
 
@@ -21,7 +21,7 @@
 - `ConnectorBindingApplier` 가 30초마다 `apply_due_at` 이 지난 바인딩을 반영 맞추기 하고, 10분마다 `READY` 바인딩의 정의 어긋남을 점검한다. 재시작 대기 바인딩은 관리자 반영 완료(`confirmApplied`, `afterRestart=true`)만 `READY` 로 만든다(PR2 의 재시작 감지 전).
 - 진행 중인 실행은 두 곳에 있다. 실행 기록 `agent_execution` 의 `RUNNING` 줄(`profile_name` 을 갖는다)과, `UserExecutionLimiter` 가 메모리에 쥔 turn 자리와 원격 종료 확인 자리다. 원격 종료 확인 자리는 실행 줄을 끝냈지만 Hermes 의 run 이 끝났는지 아직 모를 때다.
 - 대시보드와 공유 gateway 는 같은 컨테이너의 다른 프로세스다. Hermes 의 `gateway.status.get_running_pid(pid_path, cleanup_stale=False)` 가 gateway pid 를 정리 없이 읽고, 대시보드 자신의 gateway 상태 화면이 그렇게 부른다(v0.23.2 의 `hermes_cli/web_server_gateway.py`). 인자 없이 부르면 낡은 pid 파일과 잠금 파일을 지우는 정리를 할 수 있다.
-- gateway 의 MCP 설정 맞추기는 `enabled: false` 인 이름을 그 profile 의 그 서버만 끊는다(v0.23.2 의 `tools/mcp_tool_discovery.py`, [ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md) 의 실측).
+- gateway 의 MCP 설정 맞추기는 `enabled: false` 인 이름을 그 profile 의 그 서버만 끊는다(v0.23.2 의 `tools/mcp_tool_discovery.py`, [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 의 실측).
 
 ## 요구사항 연결
 
@@ -230,5 +230,5 @@ MySQL 의 새 칸은 PR CI 의 `backend-mysql` 이 확인한다.
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION3, 설계 DECISION1 부터 DECISION4 | architecture | [ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md). [ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md) 의 값 교체 재시작 대기와 ADR-083 의 「반영」 행을 개정한다 | 이 설계, [플러그인 연결](README.md) 의 「바인딩의 반영 맞추기」, `hermes/plugins/dashboard-profile-api/README.md` |
+| 스펙 DECISION3, 설계 DECISION1 부터 DECISION4 | architecture | [ADR-20261120 / connector-auto-apply](../../../adr/archive/ADR-20261120-connector-auto-apply.md)(지금은 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)). [ADR-20261007 / connector-live-reload](../../../adr/archive/ADR-20261007-connector-live-reload.md) 의 값 교체 재시작 대기와 ADR-083 의 "반영" 행을 개정한다 | 이 설계, [플러그인 연결](README.md) 의 "바인딩의 반영 맞추기", `hermes/plugins/dashboard-profile-api/README.md` |
 | 스펙 DECISION5, 설계 DECISION6 | architecture, areas: operations | 같은 ADR | 운영 정기 작업은 `fos-home-infra` |

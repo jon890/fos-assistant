@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 정의나 값이 바뀐 바인딩을 공유 gateway 재시작 없이 그 서버만 껐다 켜서 반영한다(ADR-20261120 / connector-auto-apply).
+ * 정의나 값이 바뀐 바인딩을 공유 gateway 재시작 없이 그 서버만 껐다 켜서 반영한다(ADR-20261204 / connector-apply).
  *
  * <p>{@code IDLE_WAIT} 바인딩은 주인이 바쁘지 않거나 기다림 상한({@code cycle-idle-max})이 지나면 끄기 설치를 보낸다.
  * {@code OFF} 바인딩은 꺼진 지 {@code apply-delay} 가 지나면 보통 설치로 켠다. 켠 설치의 반영 예정은

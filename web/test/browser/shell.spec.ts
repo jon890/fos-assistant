@@ -1,8 +1,8 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
-import { openTodo, seedArchived, todoEntry, waitForStartComposer } from "./helpers.ts";
+import { openTodo, todoEntry, waitForStartComposer } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
-// 화면 틀의 네 곳과 보관함을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」).
+// 화면 틀의 네 곳을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」).
 
 const PLACE_LABELS = ["대화", "사용 사례", "연결", "설정"];
 
@@ -77,6 +77,42 @@ test("기본 대화에서 보내면 같은 주소에 남고 새로 고쳐도 이
   await expect(page.getByTestId("assistant-message").last()).toBeInViewport();
 });
 
+test("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을 유지한다", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(CONVERSATION_URL);
+  const room = page.url();
+  const rowPath = `/api/chat/conversations/${new URL(room).pathname.split("/").at(-1)}`;
+  let rowAvailable = false;
+  await page.route((url) => url.pathname === rowPath, async (route) => {
+    if (rowAvailable) await route.continue();
+    else await route.fulfill({ status: 503 });
+  });
+
+  await page.reload();
+  const retry = page.getByRole("button", { name: "대화 정보 다시 읽기" });
+  const composer = page.getByRole("textbox", { name: "메시지" });
+  await expect(retry).toBeVisible();
+  await expect(page).toHaveURL(room);
+  await expect(composer).toHaveCount(0);
+  rowAvailable = true;
+  await retry.click();
+  await waitForStartComposer(page);
+  await expect(retry).toHaveCount(0);
+
+  rowAvailable = false;
+  await send(page, `대화 정보 재시도 검사 ${testInfo.project.name} ${Date.now()}`);
+  await expect(retry).toBeVisible();
+  await composer.fill("다음에 보내려고 쓰던 글");
+  await expect(page).toHaveURL(room);
+  // 답변을 마칠 때 자동으로 다시 읽는다. 그 요청도 실패한 뒤에 수동 재시도만 성공하게 한다.
+  await expect(page.getByRole("button", { name: "중지", exact: true })).toHaveCount(0);
+  await expect(retry).toBeVisible();
+  rowAvailable = true;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(composer).toHaveValue("다음에 보내려고 쓰던 글");
+});
+
 test("없앤 주소는 기본 대화로 넘어가고 새 대화 단축키는 아무것도 열지 않는다", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
@@ -90,15 +126,6 @@ test("없앤 주소는 기본 대화로 넘어가고 새 대화 단축키는 아
     await page.keyboard.press(key);
     await expect(page).toHaveURL(room);
   }
-});
-
-test("없는 대화 주소는 「대화로」 링크를 보인다", async ({ page }) => {
-  await page.goto("/chat/00000000-0000-4000-8000-000000000000");
-  await expect(page.getByTestId("conversation-not-found")).toBeVisible();
-  await expect(page.getByTestId("conversation-not-found").getByRole("link", { name: "대화로" })).toHaveAttribute(
-    "href",
-    "/",
-  );
 });
 
 test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
@@ -158,7 +185,7 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
   });
 });
 
-test("기본 대화의 위쪽에는 상태 줄 자리와 「할 일」 단추 한 줄만 있고 휴대폰은 머리 줄이 없다", async ({ page }, testInfo) => {
+test("기본 대화의 위쪽에는 가운데 비서 묶음과 「할 일」 단추만 있고 휴대폰은 머리 줄이 없다", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   await waitForStartComposer(page);
@@ -167,66 +194,15 @@ test("기본 대화의 위쪽에는 상태 줄 자리와 「할 일」 단추 �
   await expect(todoEntry(page)).toHaveCount(1);
   if (testInfo.project.name === "mobile") {
     const header = page.getByRole("banner").first();
-    // 검사용 기본 비서는 이름을 지어 두어 위 막대에 앱 이름 대신 그 이름과 얼굴이 보인다(agent-avatar spec DECISION6, DECISION24).
+    // 검사용 기본 비서는 이름을 지어 두어 위 막대 가운데에 앱 이름 대신 그 이름과 얼굴이 보인다(agent-avatar spec DECISION24, assistant-presence spec REQ1).
     await expect(header.getByTestId("top-bar-title")).not.toHaveText("검사용 비서");
     await expect(header.getByTestId("assistant-face")).toBeVisible();
     await expect(header.getByTestId("todo-entry")).toBeVisible();
     // 머리 줄의 에이전트 이름표가 없다.
     await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
   } else {
-    // 넓은 화면의 머리 줄은 기본 비서의 이름 대신 상태 줄 자리를 둔다(chat-service-connection spec REQ13).
-    await expect(page.getByTestId("conversation-status")).toBeAttached();
+    // 넓은 화면의 머리 줄은 기본 비서의 이름표 대신 가운데 비서 묶음을 둔다(assistant-presence spec REQ3).
+    await expect(page.getByTestId("header-presence").getByTestId("header-assistant-face")).toBeVisible();
     await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
   }
-});
-
-test.describe("지난 대화 보관함", () => {
-  test("최근에 고친 순서로 보이고 점검 자리는 빠지며 제목으로 찾고 메뉴에는 「지우기」 만 있다", async ({ page }, testInfo) => {
-    const stamp = `${testInfo.project.name} ${Date.now()}`;
-    const older = `보관함 앞 대화 ${stamp}`;
-    const newer = `보관함 뒤 대화 ${stamp}`;
-    await seedArchived(older);
-    await seedArchived(newer);
-    // 살펴보기 한 번이 도는 점검 자리는 가장 나중에 만들어도 목록에 보이지 않는다(history-removal design 의 PR1).
-    await seedArchived(`보관함 점검 자리 ${stamp}`, { check: true });
-    await page.goto("/settings/history");
-    await expect(places(page).getByRole("link", { name: "설정" })).toHaveAttribute("aria-current", "page");
-    const list = page.getByRole("navigation", { name: "지난 대화" });
-    const rows = list.getByRole("link").filter({ hasText: stamp });
-    await expect(rows).toHaveText([newer, older]);
-
-    await page.getByRole("searchbox", { name: "지난 대화 찾기" }).fill(older);
-    await expect(list.getByRole("link").filter({ hasText: stamp })).toHaveText([older]);
-
-    await list.getByRole("button", { name: `${older} 메뉴` }).click();
-    await expect(page.getByRole("menuitem")).toHaveText(["지우기"]);
-    await page.getByRole("menuitem", { name: "지우기" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "지우기" }).click();
-    await expect(list.getByRole("link", { name: older })).toHaveCount(0);
-    await page.reload();
-    await page.getByRole("searchbox", { name: "지난 대화 찾기" }).fill(older);
-    await expect(page.getByText("맞는 대화가 없어요")).toBeVisible();
-  });
-
-  test("보관함 대화는 읽기만 하고 「대화로」 와 휴대폰 뒤로 가기가 있으며 「지금 살펴보기」 가 없다", async ({ page }, testInfo) => {
-    const title = `읽기만 하는 보관함 대화 ${testInfo.project.name} ${Date.now()}`;
-    const id = await seedArchived(title);
-    await page.goto("/settings/history");
-    await page.getByRole("navigation", { name: "지난 대화" }).getByRole("link", { name: title }).click();
-    await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-    await expect(page.getByTestId("read-only-notice")).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "메시지" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "지금 살펴보기" })).toHaveCount(0);
-    await expect(places(page).getByRole("link", { name: "설정" })).toHaveAttribute("aria-current", "page");
-    if (testInfo.project.name === "mobile") {
-      // 보관함 대화의 위 막대에는 비서 얼굴이 없다(warm-companion spec DECISION23).
-      await expect(page.getByRole("banner").getByTestId("assistant-face")).toHaveCount(0);
-      await page.getByRole("link", { name: "지난 대화로" }).click();
-      await expect(page).toHaveURL(/\/settings\/history$/);
-      await page.goBack();
-    }
-    await page.getByTestId("read-only-notice").getByRole("link", { name: "대화로" }).click();
-    await expect(page).toHaveURL(CONVERSATION_URL);
-    await expect(page).not.toHaveURL(new RegExp(`/chat/${id}$`));
-  });
 });

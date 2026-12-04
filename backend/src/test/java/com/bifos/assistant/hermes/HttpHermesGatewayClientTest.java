@@ -20,7 +20,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-/** 대시보드 plugin 의 {@code GET /api/gateway} 답을 기동 시각으로 읽는다(ADR-20261120 / connector-auto-apply). */
+/** 대시보드 plugin 의 {@code GET /api/gateway} 답을 기동 시각으로 읽는다(ADR-20261204 / connector-apply). */
 class HttpHermesGatewayClientTest {
     private static final String BASE = "https://dashboard.example.test";
     private static final String URL = BASE + "/api/gateway";

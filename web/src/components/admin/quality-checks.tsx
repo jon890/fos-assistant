@@ -10,6 +10,7 @@ import { describeAdminError } from "@/components/error-message";
 import { EvaluationUserPanel } from "@/components/admin/evaluation-user-panel";
 import { QualityCheckRow } from "@/components/admin/quality-check-row";
 import { QualityEvals } from "@/components/admin/quality-evals";
+import { QualityTaskOutcomes } from "@/components/admin/quality-task-outcomes";
 import {
   fetchEvaluationUser,
   fetchQualityChecks,
@@ -217,67 +218,70 @@ export function QualityChecks() {
         ) : undefined
       }
     >
-      {failed ? (
-        <LoadFailure message="불러오지 못했어요" onRetry={reload} />
-      ) : loaded === null ? (
-        <ListSkeleton />
-      ) : (
-        <div className="space-y-4">
-          {loaded.evaluation.ready ? null : (
-            <EvaluationUserPanel
-              key={loaded.evaluation.missing.join(",")}
-              status={loaded.evaluation}
-              onPrepared={setEvaluation}
-            />
-          )}
-          {hasUser ? (
-            <section aria-labelledby="deploy-checks" className="space-y-3">
-              <h2 id="deploy-checks" className="text-base font-semibold">
-                배포 뒤 확인
-              </h2>
-              {message ? (
-                <Notice
-                  variant={message.error ? "error" : "info"}
-                  role={message.error ? "alert" : "status"}
-                >
-                  {message.text}
-                </Notice>
-              ) : null}
-              {loaded.checks.length === 0 ? (
-                <EmptyState
-                  title="아직 확인 기록이 없어요"
-                  description="배포가 끝나면 파이프라인이 확인을 시작하고, 여기서도 시작할 수 있어요."
-                />
-              ) : (
-                <ul className="space-y-2">
-                  {loaded.checks.map((check) => (
-                    <QualityCheckRow
-                      key={check.publicId}
-                      check={check}
-                      busy={busy || running}
-                      onRetry={(publicId) =>
-                        void start(retryQualityCheck(publicId))
-                      }
-                    />
-                  ))}
-                </ul>
-              )}
-              {loaded.nextCursor ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={loadingMore}
-                  loadingText="불러오는 중…"
-                  onClick={() => void readMore(loaded.nextCursor!)}
-                >
-                  더 보기
-                </Button>
-              ) : null}
-            </section>
-          ) : null}
-          {hasUser ? <QualityEvals /> : null}
-        </div>
-      )}
+      <div className="space-y-6">
+        {failed ? (
+          <LoadFailure message="불러오지 못했어요" onRetry={reload} />
+        ) : loaded === null ? (
+          <ListSkeleton />
+        ) : (
+          <div className="space-y-4">
+            {loaded.evaluation.ready ? null : (
+              <EvaluationUserPanel
+                key={loaded.evaluation.missing.join(",")}
+                status={loaded.evaluation}
+                onPrepared={setEvaluation}
+              />
+            )}
+            {hasUser ? (
+              <section aria-labelledby="deploy-checks" className="space-y-3">
+                <h2 id="deploy-checks" className="text-base font-semibold">
+                  배포 뒤 확인
+                </h2>
+                {message ? (
+                  <Notice
+                    variant={message.error ? "error" : "info"}
+                    role={message.error ? "alert" : "status"}
+                  >
+                    {message.text}
+                  </Notice>
+                ) : null}
+                {loaded.checks.length === 0 ? (
+                  <EmptyState
+                    title="아직 확인 기록이 없어요"
+                    description="배포가 끝나면 파이프라인이 확인을 시작하고, 여기서도 시작할 수 있어요."
+                  />
+                ) : (
+                  <ul className="space-y-2">
+                    {loaded.checks.map((check) => (
+                      <QualityCheckRow
+                        key={check.publicId}
+                        check={check}
+                        busy={busy || running}
+                        onRetry={(publicId) =>
+                          void start(retryQualityCheck(publicId))
+                        }
+                      />
+                    ))}
+                  </ul>
+                )}
+                {loaded.nextCursor ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={loadingMore}
+                    loadingText="불러오는 중…"
+                    onClick={() => void readMore(loaded.nextCursor!)}
+                  >
+                    더 보기
+                  </Button>
+                ) : null}
+              </section>
+            ) : null}
+            {hasUser ? <QualityEvals /> : null}
+          </div>
+        )}
+        <QualityTaskOutcomes />
+      </div>
     </PageFrame>
   );
 }

@@ -63,7 +63,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 정의나 값이 바뀐 바인딩을 그 서버만 껐다 켜서 사람 없이 반영하는 흐름을 본다(ADR-20261120 / connector-auto-apply).
+ * 정의나 값이 바뀐 바인딩을 그 서버만 껐다 켜서 사람 없이 반영하는 흐름을 본다(ADR-20261204 / connector-apply).
  *
  * <p>대시보드는 대역이고 시각은 {@link TestClock} 을 앞으로 돌린다. 주인이 바쁜지는 spy 빈 {@link UserExecutionLimiter} 의
  * {@code used} 를 바꿔 정한다.

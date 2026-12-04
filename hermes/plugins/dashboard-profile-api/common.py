@@ -21,7 +21,7 @@ PLUGIN_DIR = pathlib.Path(__file__).resolve().parent
 # 이 토큰으로 만든 profile 이라는 표식이다. 지우기 판정이 이 파일 하나를 본다.
 MANAGED_MARKER = ".fos-assistant-managed"
 # 운영자가 사람이 만든 profile 에 두는 표식이다. 그 profile 이 플러그인의 바인딩 설치를 받는다는 뜻이다.
-# 이 plugin 은 이 파일을 쓰지 않는다(ADR-083).
+# 이 plugin 은 이 파일을 쓰지 않는다(ADR-20261204 / connector-binding).
 CONNECTOR_HOST_MARKER = ".fos-connector-host"
 # Control Plane MCP 서버 이름이다.
 CONTROL_PLANE_MCP = "fos-assistant"
