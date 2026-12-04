@@ -85,6 +85,7 @@ test("카드 응답은 계약 칸만 옮기고 모양이 틀린 카드는 목록
   assert.equal("internal" in offer, false);
   assert.equal("extra" in offer.snapshot, false);
   assert.equal(offer.snapshot.sellers.length, payload.sellers.length);
+  assert.equal(safeProductOffers([{ ...good, status: "FOLDED" }])[0].status, "FOLDED");
 });
 
 test("미리 고른 값이 그 묶음에 있으면 고르고 없으면 첫 값이며 수명은 서버 시각으로 정한다", () => {

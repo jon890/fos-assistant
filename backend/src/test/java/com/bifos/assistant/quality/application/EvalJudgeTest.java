@@ -72,10 +72,11 @@ class EvalJudgeTest {
 
 
     @Test
-    @DisplayName("도구는 끝난 Control Plane 도구만 앞부분을 떼어 이름으로 센다")
-    void controlPlaneToolsDropsPrefixAndOtherTools() {
-        assertThat(EvalJudge.controlPlaneTools(List.of("mcp__fos_assistant__connector_list", "mcp__fos_assistant__agent_list", "web_search")))
-            .containsExactlyInAnyOrder("connector_list", "agent_list");
+    @DisplayName("Hermes 내장 도구는 원래 이름으로 세고 Control Plane 도구만 접두사를 뗀다")
+    void keepsBuiltinNamesAndStripsControlPlanePrefix() {
+        assertThat(EvalJudge.completedToolNames(List.of("mcp__fos_assistant__browser_page_read", "terminal", "write_file", "read_file",
+            "execute_code", "mcp__other__terminal")))
+                .containsExactlyInAnyOrder("browser_page_read", "terminal", "write_file", "read_file", "execute_code");
     }
 
 

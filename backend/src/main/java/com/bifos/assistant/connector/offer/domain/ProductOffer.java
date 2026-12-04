@@ -158,6 +158,16 @@ public class ProductOffer extends CreatedAtEntity {
     }
 
 
+    /**
+     * 수명 안의 열린 카드를 접는다. 이미 고르거나 취소했거나 수명이 지났으면 줄을 그대로 둔다.
+     */
+    public void foldIfOpen(Instant now) {
+        if (openAt(now)) {
+            this.status = OfferStatus.FOLDED;
+        }
+    }
+
+
     private void requireOpen() {
         if (status != OfferStatus.OPEN) {
             throw new IllegalStateException("product offer is not open");
