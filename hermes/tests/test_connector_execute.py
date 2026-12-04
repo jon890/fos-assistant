@@ -137,16 +137,12 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         self.assertEqual(body, {"ok": True, "result": {"written": True, "text": "안녕", "token": "demo"}})
         self.assert_no_child_left()
 
-    def test_launcher_binding_runs_with_the_vault_values_not_the_profile_env(self):
-        """실행기 정의의 바인딩은 `.env` 가 아니라 소유 기록의 보관 파일 값으로 실행한다(REQ6). 풀지 못하면 자식을 띄우지 않는다."""
+    def test_old_vault_definition_binding_does_not_run_without_request_values(self):
+        """옛 보관 파일 정의의 바인딩은 보관 파일을 읽지 않는다. 본문에 값이 없으면 자식을 띄우지 않는다(설계 「PR3c 구현 개정」)."""
         launcher_support.use_vault_root(self, self.base / "hermes")
         profile = self.profile_root / PROFILE
-        launcher_support.launcher_entry(self, profile, base.DEMO, {"token": call_base.OK_TOKEN})
+        launcher_support.vault_definition_entry(self, profile, base.DEMO)
         (profile / ".env").write_text("".join("%s=%s\n" % item for item in PROFILE_ONLY.items()), encoding="utf-8")
-        status, body = self.execute(args={"text": "안녕"})
-        self.assertEqual(status, 200, body)
-        self.assertEqual(body, {"ok": True, "result": {"written": True, "text": "안녕", "token": "demo"}})
-        (self.base / "hermes/connector-vault/c1.json").write_text("{}", encoding="utf-8")
         with call_base.collected_logs() as logs, patch_plugin(self.plugin, "_run_connector_execute") as runner:
             self.assertEqual(self.execute(), UNAVAILABLE)
             runner.assert_not_called()

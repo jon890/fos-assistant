@@ -122,10 +122,10 @@ class ProfileApiEnvTest(support.ProfileApiRouteTest):
             self.assertNotIn(key, self.env_text())
 
     def test_optional_field_is_an_empty_child_env_without_a_definition_entry(self):
-        """비운 선택 칸은 실행기 정의에 없고 실행기가 빈 값으로 넘긴다. 칸을 지워도 정의는 그대로이고 probe 가 된다."""
+        """비운 선택 칸은 중계 정의에 빈 값으로 있고 실행기가 빈 값으로 넘긴다. 칸을 지워도 정의는 그대로이고 probe 가 된다."""
         self.connector_fixture()
         self.binding_install()
-        self.assertNotIn("DEMO_SCOPE", self.alice_config()["mcp_servers"]["demo"]["env"])
+        self.assertEqual(self.alice_config()["mcp_servers"]["demo"]["env"]["DEMO_SCOPE"], "")
         self.assertEqual(self.launched()[1]["env"]["DEMO_SCOPE"], "")
         before = (self.root / "alice/config.yaml").read_bytes()
         self.assertEqual(self.request("/api/env", "DELETE", token="valid", body={
@@ -147,12 +147,11 @@ class ProfileApiEnvTest(support.ProfileApiRouteTest):
         self.assertEqual(installed.stat().st_mode & 0o777, 0o644)
         self.assertIs(self.policy_hook(), False)
 
-    def test_values_with_quotes_and_backslashes_round_trip_through_vault_binding(self):
-        """`"` 와 `\\` 가 든 값은 보관 파일에서 실행기의 자식 env 로 같은 값으로 간다. `.env` 의 줄 모양은 `_env_line` 이 갖는다."""
+    def test_values_with_quotes_and_backslashes_round_trip_through_relay_binding(self):
+        """`"` 와 `\\` 가 든 값은 정의와 `.env` 에 남지 않고 실행기의 자식 env 로 같은 값으로 간다. `.env` 의 줄 모양은 `_env_line` 이 갖는다."""
         self.bind_fixture()
         tricky = 'a "quoted" path\\to\\ dir #1'
-        self.assertEqual(self.vault("PUT", vault="c1", connector=DEMO,
-                                    values={"token": DEMO_VALUE, "scope": tricky}).status_code, 200)
+        self.store_values("c1", DEMO, {"token": DEMO_VALUE, "scope": tricky})
         self.assertEqual(self.bind(DEMO, "c1").status_code, 200)
 
         child = self.launched()[1]["env"]

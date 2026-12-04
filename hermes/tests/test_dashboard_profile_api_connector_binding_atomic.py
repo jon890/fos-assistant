@@ -20,7 +20,7 @@ class ProfileApiConnectorBindingAtomicTest(support.ProfileApiRouteTest):
         declared = json.loads(manifest.read_text(encoding="utf-8"))
         declared["schema"] = 2
         declared["tools"] = {"list_scopes": {"risk": "READ"},
-                             "write_note": {"risk": "WRITE", "approval": "always"}}
+                             "place_order": {"risk": "PURCHASE"}}
         manifest.write_text(json.dumps(declared), encoding="utf-8")
 
     def test_binding_preserves_config_metadata_and_creates_private_state(self):
@@ -117,8 +117,7 @@ class ProfileApiConnectorBindingAtomicTest(support.ProfileApiRouteTest):
         profile = self.root / "alice"
         before = self.files()
         self.add_excluded_tool(connector)
-        self.assertEqual(self.vault("PUT", vault="c1", connector=DEMO,
-                                    values={"token": "demo_new_9876543210"}).status_code, 200)
+        self.store_values("c1", DEMO, {"token": "demo_new_9876543210"})
         write = self.plugin._atomic_private_write
         failed = False
 
@@ -145,7 +144,7 @@ class ProfileApiConnectorBindingAtomicTest(support.ProfileApiRouteTest):
         self.assertEqual(self.bind().status_code, 200)
         self.add_excluded_tool(connector)
         config = self.alice_config()
-        config["mcp_servers"]["demo"]["tools"] = {"exclude": ["write_note"]}
+        config["mcp_servers"]["demo"]["tools"] = {"exclude": ["place_order"]}
         self.write_config("alice", config)
         response = self.bind()
         self.assertEqual(response.status_code, 200, response.body)
@@ -162,7 +161,7 @@ class ProfileApiConnectorBindingAtomicTest(support.ProfileApiRouteTest):
         self.assertEqual(self.bind().status_code, 200)
         state_path = self.root / "alice/.fos-connectors.json"
         original = json.loads(state_path.read_text(encoding="utf-8"))
-        for excluded in (["write_note"], None):
+        for excluded in (["place_order"], None):
             with self.subTest(excluded=excluded):
                 state = json.loads(json.dumps(original))
                 state[DEMO]["server"]["tools"] = {"exclude": ["old_tool"]}
@@ -194,17 +193,17 @@ class ProfileApiConnectorBindingAtomicTest(support.ProfileApiRouteTest):
         cases = ({"command": "operator-command"}, {"args": ["operator-arg"]},
                  {"env": {}}, {"enabled": False},
                  {"tools": {"exclude": ["operator-tool"]}},
-                 {"tools": {"exclude": ["write_note"], "include": ["list_scopes"]}})
+                 {"tools": {"exclude": ["place_order"], "include": ["list_scopes"]}})
         for changes in cases:
             with self.subTest(changes=changes):
                 config = json.loads(json.dumps(original))
-                config["mcp_servers"]["demo"].update(tools={"exclude": ["write_note"]})
+                config["mcp_servers"]["demo"].update(tools={"exclude": ["place_order"]})
                 config["mcp_servers"]["demo"].update(changes)
                 self.write_config("alice", config)
                 before = self.tree("alice")
                 self.assertEqual(self.bind().status_code, 409)
                 self.assertEqual(self.tree("alice"), before)
-        original["mcp_servers"]["demo"]["tools"] = {"exclude": ["write_note"]}
+        original["mcp_servers"]["demo"]["tools"] = {"exclude": ["place_order"]}
         self.write_config("alice", original)
         (self.root / "alice/.fos-connectors.json").unlink()
         before = self.tree("alice")

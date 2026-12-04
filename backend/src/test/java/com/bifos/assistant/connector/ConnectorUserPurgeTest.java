@@ -3,10 +3,10 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -82,14 +82,14 @@ class ConnectorUserPurgeTest {
         connection = connections.saveAndFlush(ConnectorConnection.pending(owner.id(), CONNECTOR, now));
         binding = bindings.saveAndFlush(ConnectorBinding.pending(agent, connection, CONNECTOR, now));
         when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
-        when(connector.deleteVault(anyString())).thenReturn(true);
     }
 
 
     @Test
-    @DisplayName("보관 파일 삭제가 실패하면 행이 모두 남고, 다시 하면 바인딩을 다시 떼고 보관 파일과 행을 지운 뒤 더 부르지 않는다")
-    void retriesDetachAndVaultDeletionToTheSameResult() {
-        when(connector.deleteVault(connection.vault())).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+    @DisplayName("바인딩 떼기가 실패하면 행이 모두 남고, 다시 하면 바인딩을 떼고 행을 지운 뒤 더 부르지 않는다. Hermes 쪽 보관 파일은 부르지 않는다")
+    void retriesDetachToTheSameResult() {
+        when(connector.unbindConnector(anyString(), anyString(), anyString()))
+            .thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
 
         assertThatThrownBy(() -> purge()).isInstanceOf(ApiException.class);
 
@@ -99,18 +99,15 @@ class ConnectorUserPurgeTest {
 
         reset(connector);
         when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
-        when(connector.deleteVault(anyString())).thenReturn(false);
         assertThat(purge()).isEqualTo(1);
 
         assertThat(bindings.findById(binding.id())).isEmpty();
         assertThat(connections.findById(connection.id())).isEmpty();
         verify(connector).unbindConnector(anyString(), anyString(), anyString());
-        verify(connector).deleteVault(connection.vault());
 
         reset(connector);
         assertThat(purge()).as("지울 것이 없으면 Hermes 를 부르지 않는다").isZero();
-        verify(connector, never()).unbindConnector(anyString(), anyString(), anyString());
-        verify(connector, never()).deleteVault(anyString());
+        verifyNoInteractions(connector);
     }
 
 

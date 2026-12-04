@@ -83,7 +83,7 @@ PR3 에서 응답의 호환용 칸을 지운 뒤에도 서버는 요청 본문�
 
 `web/src/lib/service-time.ts` 가 `SERVICE_TIME_ZONE`(`"Asia/Seoul"`), `SERVICE_TIME_ZONE_LABEL`(`"한국 시간"`), 서비스 시간대의 벽시계와 순간을 바꾸는 도우미를 갖는다.
 PR1 은 `formatWhen` 과 작업 목록의 `formatDateTime` 에 서비스 시간대를 주고, 세 화면의 시간대 상태와 `ScheduleRequest.timeZone`, `ScheduleView.timeZone`, `ProactiveCheckSchedule.timezone`, `EventWatch.timezone` 을 지우고 안내를 붙인다. 안내 글은 「한국 시간 기준」 처럼 칸 아래 보조 글로 둔다.
-PR3 은 `format.ts`, `attention.ts`, 기한과 허락 목록의 `timeZone: "Asia/Seoul"` 을 이 모듈로 바꾼다. `attention.ts` 의 고정 9시간 차이는 `Intl.DateTimeFormat` 으로 서비스 시간대의 차이를 구하는 도우미로 바꾼다. `agent-memory-section.tsx`, `connection-load.ts`, `person-activity.tsx`, `connector-grants.tsx`, `conversation-grant-list.tsx` 의 상수와 `briefing.ts` 의 `timezone` 칸도 고친다. 브라우저 시간대로 날짜를 그리는 사용량 화면의 포매터(`latency-section.tsx`, `breakdown-table.tsx`, `fingerprint-section.tsx`)에도 서비스 시간대를 준다. 서울 브라우저에서는 결과가 같다.
+PR3 은 `format.ts`, `attention.ts`, 기한과 허락 목록의 `timeZone: "Asia/Seoul"` 을 이 모듈로 바꾼다. `attention.ts` 의 고정 9시간 차이는 `Intl.DateTimeFormat` 으로 서비스 시간대의 차이를 구하는 도우미로 바꾼다. `agent-memory-section.tsx`, `connection-load.ts`, `person-activity.tsx` 의 상수와 `briefing.ts` 의 `timezone` 칸도 고친다. 브라우저 시간대로 날짜를 그리는 사용량 화면의 포매터(`latency-section.tsx`, `breakdown-table.tsx`, `fingerprint-section.tsx`)에도 서비스 시간대를 준다. 서울 브라우저에서는 결과가 같다.
 
 ## 실패와 일관성
 

@@ -5,7 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `security`
 - **현재 규칙의 원본**: [플러그인 계정 연결 단추 설계](../features/connectors/connector-oauth/design.md), [`hermes/connectors/README.md`](../../connectors/README.md) 의 「assistant.json」 과 「비밀값과 권한」
-- [ADR-043](../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 "서비스에 관한 것은 플러그인 선언만 갖는다" 를 OAuth 제공자에 한해 바꾼다. Control Plane 이 서비스 주소를 모른다는 것은 그대로다.
+- 당시 [ADR-043](../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 에서 플러그인 선언에 뒀던 서비스 정보 중 OAuth 제공자 주소를 대시보드 plugin 의 제공자 표로 옮겼다. 지금은 [ADR-20261204 / connector-generic-connection](../../backend/docs/adr/ADR-20261204-connector-generic-connection.md) 이 공통 연결 흐름을 정하고, OAuth 제공자 주소와 호출은 이 ADR 에 따라 대시보드 plugin 이 맡는다.
 - **대체된 부분**: "refresh token 은 Hermes 쪽 파일 밖으로 나가지 않는다" 와 표의 refresh token 자리(OAuth 파일)를 [ADR-20261202 / connector-secrets](ADR-20261202-connector-secrets.md) 가 대체한다. refresh token 의 원본은 Control Plane 데이터베이스의 암호문 칸이고, 대시보드 plugin 은 교환, 갱신, 취소 요청마다 그 값을 받아 제공자를 부를 뿐 저장하지 않는다. 토큰 통로는 그 연결에 최근 값을 내줬을 때만 access token 을 주고, 실행 밖 호출은 요청마다 짧게 사는 별도 표식을 쓴다. 제공자 표와 제공자 호출을 대시보드 plugin 이 갖는다는 것은 그대로다.
 
 ### 결정
@@ -33,7 +33,7 @@
 ### 대안 기각
 
 - **플러그인이 직접 갱신한다(지금 Gmail 방식)**: client secret 이 모든 플러그인 프로세스에 들어간다. GitHub 은 바뀐 refresh token 을 저장할 길이 없어 재시작하면 끊긴다.
-- **플러그인 선언이 제공자 주소를 적는다**: ADR-043 을 그대로 지키지만, 나눠 쓰는 Google 앱의 secret 을 한 플러그인이 다른 곳으로 보낼 수 있다.
+- **플러그인 선언이 제공자 주소를 적는다**: 여러 플러그인이 공유하는 Google 앱의 secret 을 선언에 적힌 주소로 보내게 된다. 한 플러그인이 그 주소를 다른 곳으로 바꿀 수 있다.
 - **관리자가 주소를 서버 비밀값 화면에 넣는다**: GitHub 취소처럼 표준과 다른 방식은 여전히 서비스별 코드가 필요하고, 관리자가 주소를 알아야 한다.
 - **Control Plane 이 교환과 갱신을 한다**: 제공자 표가 Java 와 Python 두 곳에 생기거나, 갱신 때마다 refresh token 을 보관 파일에서 Control Plane 으로 읽어 와야 한다.
 - **대시보드 plugin 이 토큰 통로를 연다**: 플러그인 프로세스에서 대시보드로 가는 인증된 길을 새로 만들어야 하고, 운영 네트워크에서 닿는지 확인되지 않았다.

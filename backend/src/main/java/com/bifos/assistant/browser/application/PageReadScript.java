@@ -46,7 +46,7 @@ final class PageReadScript {
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 식이 문서 차례대로 매긴 요소 번호다. */
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
-    private static final List<String> REASONS = List.of("secret", "payment", "publish", "delete", "account", "blocked");
+    private static final List<String> REASONS = List.of("secret", "payment", "financial_submit", "publish", "delete", "account", "blocked");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String TEMPLATE = load();
@@ -55,11 +55,13 @@ final class PageReadScript {
 
 
     private static String load() {
-        try (InputStream in = PageReadScript.class.getResourceAsStream("/browser/page-read.js")) {
-            if (in == null) {
+        try (InputStream in = PageReadScript.class.getResourceAsStream("/browser/page-read.js");
+            InputStream financial = PageReadScript.class.getResourceAsStream("/browser/financial-domains.json")) {
+            if (in == null || financial == null) {
                 throw new IllegalStateException("page read script is missing");
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8)
+                .replace("__FINANCIAL_DOMAINS__", JSON.readTree(financial).toString())
                 .replace("__MAX_TEXT__", String.valueOf(MAX_TEXT))
                 .replace("__MAX_ELEMENTS__", String.valueOf(MAX_ELEMENTS))
                 .replace("__MAX_HUMAN_EXTRA__", String.valueOf(MAX_HUMAN_EXTRA))

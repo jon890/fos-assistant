@@ -229,14 +229,13 @@ class ConnectorSecretMigrationTest {
 
 
     @Test
-    @DisplayName("칸 없는 원격 플러그인의 옛 연결은 빈 값을 감싸고 보관 파일만 지우게 한다")
-    void fieldlessRemoteConnectionDeletesVaultOnly() {
+    @DisplayName("칸 없는 원격 플러그인의 옛 연결은 빈 값을 감싸고 대시보드를 부르지 않는다")
+    void fieldlessRemoteConnectionCallsNoDashboardPath() {
         ConnectorConnection connection = legacyConnection(user(), FIELDLESS_REMOTE);
-        when(connector.deleteVault(connection.vault())).thenReturn(true);
 
         SecretMigrationCounts counts = migration.runOnce();
 
-        assertThat(counts).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 0, 1, 0));
+        assertThat(counts).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 0, 0, 0));
         // 칸 없는 원격 연결은 중계로 바꾸지 않아, 마지막 목록이 비어도 다시 뽑히지 않는다.
         assertThat(migration.runOnce()).isEqualTo(new SecretMigrationCounts(0, 0, 0, 0, 0, 0, 0, 0));
         verify(dashboard, never()).export(anyString(), anyString(), anyList());
@@ -398,16 +397,15 @@ class ConnectorSecretMigrationTest {
 
 
     @Test
-    @DisplayName("카탈로그가 원격 선언을 내지 않은 칸 있는 원격 연결은 중계로 바꾸지 않고 보관 파일만 지운 뒤 다시 뽑히지 않는다")
-    void undeclaredRemoteConnectionDeletesOnlyTheVault() {
+    @DisplayName("카탈로그가 원격 선언을 내지 않은 칸 있는 원격 연결은 중계로 바꾸지 않고 purge 없이 끝낸 뒤 다시 뽑히지 않는다")
+    void undeclaredRemoteConnectionIsDoneWithoutPurge() {
         ConnectorConnection connection = legacyConnection(user(), UNDECLARED_REMOTE);
         when(dashboard.export(connection.vault(), UNDECLARED_REMOTE, List.of())).thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
-        when(connector.deleteVault(connection.vault())).thenReturn(true);
 
         SecretMigrationCounts first = migration.runOnce();
         SecretMigrationCounts second = migration.runOnce();
 
-        assertThat(first).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 0, 1, 0));
+        assertThat(first).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 0, 0, 0));
         assertThat(second).isEqualTo(new SecretMigrationCounts(0, 0, 0, 0, 0, 0, 0, 0));
         assertThat(connections.findById(connection.id()).orElseThrow().vaultStored()).isFalse();
         verify(dashboard, never()).purgeRemote(anyString(), anyString(), anyMap(), anyList());
@@ -438,7 +436,6 @@ class ConnectorSecretMigrationTest {
         assertThat(relayUrls.get(first.hermesProfile())).isNotEqualTo(relayUrls.get(second.hermesProfile()));
         verify(relayProbe).snapshot(eq(REMOTE), any(), anyMap());
         verify(dashboard).purgeRemote(connection.vault(), REMOTE, relayUrls, profiles);
-        verify(connector, never()).deleteVault(anyString());
         ConnectorConnection relayed = connections.findById(connection.id()).orElseThrow();
         assertThat(relayed.relayTools()).isEqualTo(RELAY_TOOLS);
         assertThat(relayed.vaultStored()).isFalse();

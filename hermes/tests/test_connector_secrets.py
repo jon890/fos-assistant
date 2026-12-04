@@ -1,4 +1,7 @@
-"""연결 값 옮기기의 export 와 purge 경로를 검사한다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」)."""
+"""연결 값 옮기기의 export 와 purge 경로를 검사한다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
+
+대시보드는 보관 파일과 OAuth 파일을 읽지 않는다. 남은 파일은 내용 없는 자리표로 두고 purge 가 이름으로 지우는지 본다(같은 설계의 「PR3c 구현 개정」).
+"""
 
 import contextlib
 import json
@@ -18,7 +21,10 @@ VALUES_URL_ENV = "FOS_ASSISTANT_CONNECTOR_VALUES_URL"
 
 
 class SecretsFixture(support.ProfileApiRouteTest):
-    """로컬 플러그인 둘(`c1`, `c2`)과 원격 플러그인 하나(`c3`, `.env` 사본 정의)를 붙인 profile 이다."""
+    """로컬 플러그인 둘(`c1`, `c2`, 중계 정의)과 원격 플러그인 하나(`c3`, `.env` 사본 정의)를 붙인 profile 이다.
+
+    옛 보관 디렉터리에는 세 연결의 남은 보관 파일이 있다. 대시보드가 읽지 않으므로 내용은 풀 수 없는 글이다.
+    """
 
     def setUp(self):
         super().setUp()
@@ -29,11 +35,14 @@ class SecretsFixture(support.ProfileApiRouteTest):
         patch = mock.patch.dict(os.environ, {"FOS_ASSISTANT_CONNECTOR_ROOTS": json.dumps(roots)})
         patch.start()
         self.addCleanup(patch.stop)
-        self.assertEqual(self.vault("PUT", vault="c3", connector=REMOTE, values={"token": REMOTE_VALUE}).status_code, 200)
+        self.store_values("c3", REMOTE, {"token": REMOTE_VALUE})
         for plugin, vault in ((DEMO, "c1"), (OTHER, "c2"), (REMOTE, "c3")):
             self.assertEqual(self.bind(plugin, vault).status_code, 200)
         self.state_path = self.root / "alice" / self.plugin.CONNECTOR_STATE
         self.vault_dir = self.hermes_root / "connector-vault"
+        self.vault_dir.mkdir()
+        for vault in ("c1", "c2", "c3"):
+            (self.vault_dir / ("%s.json" % vault)).write_text('{"v": 2, "sealed": "x"}\n', encoding="utf-8")
 
     def call(self, path, **body):
         response = self.request(path, "POST", token="valid", full_response=True, body=body)
@@ -99,20 +108,27 @@ class SecretsFixture(support.ProfileApiRouteTest):
                     texts.append(path.read_text(encoding="utf-8", errors="replace"))
         return "\n".join(texts)
 
-    def write_oauth(self, vault="c1", connector=DEMO, refresh="ghr_export_value"):
-        """그 연결의 본 자리 OAuth 파일을 둔다(PR1 이 칸 값만 옮긴 단추 연결)."""
-        self.plugin.connector_oauth_store._write_oauth(vault, connector, {
-            "provider": "github", "refresh_token": refresh, "granted_scopes": ["repo"],
-            "token_url": "https://assistant.test/internal/connector-token/k1.sig"})
+    def write_oauth(self, vault="c1"):
+        """그 연결의 남은 OAuth 파일과 대기 OAuth 파일을 둔다. 대시보드는 읽지 않는다."""
+        for suffix in (".oauth", ".oauth.pending"):
+            (self.vault_dir / (vault + suffix)).write_text('{"v": 2, "sealed": "ghr_export_value"}\n', encoding="utf-8")
+
+    def rewrite_tool_map(self, profile="alice"):
+        """소유 기록 그대로 이름 대응을 다시 쓴다. 옛 정의로 되돌린 바인딩의 `credential` 표시가 빠진다."""
+        state_module = self.plugin.connector_state
+        state = json.loads((self.root / profile / self.plugin.CONNECTOR_STATE).read_text(encoding="utf-8"))
+        (self.root / profile / self.plugin.CONNECTOR_TOOL_MAP).write_bytes(
+            state_module._tool_map_bytes(state_module._connector_tool_map(state)))
 
 
 class ConnectorSecretsTest(SecretsFixture):
-    def test_export_gives_vault_values(self):
-        """보관 파일이 있으면 그 값을 준다. 다른 플러그인의 파일과 풀 수 없는 파일은 `unreadable` 이다."""
-        self.assertEqual(self.export(), (200, {"source": "vault", "values": {"token": DEMO_VALUE}}))
-        self.assertEqual(self.export("c2", DEMO), (200, {"source": "unreadable"}))
-        (self.vault_dir / "c1.json").write_text("{", encoding="utf-8")
-        self.assertEqual(self.export(), (200, {"source": "unreadable"}))
+    def test_export_never_reads_the_vault_or_oauth_files(self):
+        """남은 보관 파일과 OAuth 파일이 있어도 읽지 않는다. 사본이 없으면 `none` 이고 `oauth` 도 없다(스펙 DECISION18)."""
+        self.declare_oauth(self.root.parent / "demo-connector")
+        self.write_oauth()
+        self.assertEqual(self.export(), (200, {"source": "none"}))
+        self.assertEqual(self.export("c2", OTHER), (200, {"source": "none"}))
+        self.assertTrue((self.vault_dir / "c1.json").exists())
 
     def test_export_reads_legacy_copies_only_of_the_same_connection(self):
         """보관 파일이 없으면 옛 정의 바인딩의 `.env` 사본을 준다. 다른 연결 번호의 바인딩은 읽지 않는다."""
@@ -133,42 +149,22 @@ class ConnectorSecretsTest(SecretsFixture):
         (self.root / "alice/.env").write_text("DEMO_SCOPE=a\n", encoding="utf-8")
         self.assertEqual(self.export(profiles=("alice",)), (200, {"source": "unreadable"}))
 
-    def test_export_with_unavailable_key_is_503(self):
-        """보관 파일 key 를 쓸 수 없으면 503 이다. Control Plane 은 이번 주기에 그 연결을 건너뛴다."""
-        with mock.patch.object(self.plugin.connector_secrets, "_read_vault",
-                               side_effect=self.plugin.connector_vault_key.VaultKeyUnavailable()):
-            self.assertEqual(self.export()[0], 503)
-
-    def test_export_gives_the_oauth_file_with_or_without_the_vault(self):
-        """단추 연결은 OAuth 파일의 refresh token 을 `oauth` 로 준다. 보관 파일이 없어 `none` 이어도 준다."""
+    def test_purge_removes_oauth_files_with_or_without_oauth_moved(self):
+        """purge 는 `oauth_moved` 와 상관없이 남은 OAuth 파일과 대기 OAuth 파일을 이름으로 지운다. 받은 표시는 무시한다."""
         self.declare_oauth(self.root.parent / "demo-connector")
-        self.write_oauth()
-        oauth = {"provider": "github", "refresh_token": "ghr_export_value", "granted_scopes": ["repo"]}
-        self.assertEqual(self.export(), (200, {"source": "vault", "values": {"token": DEMO_VALUE}, "oauth": oauth}))
-        (self.vault_dir / "c1.json").unlink()
-        self.assertEqual(self.export(), (200, {"source": "none", "oauth": oauth}))
-        # 다른 플러그인의 OAuth 파일이나 풀 수 없는 파일은 `unreadable` 이다.
-        self.write_oauth(connector=OTHER)
-        self.assertEqual(self.export(), (200, {"source": "unreadable"}))
-        (self.vault_dir / "c1.oauth").write_text("{", encoding="utf-8")
-        self.assertEqual(self.export(), (200, {"source": "unreadable"}))
-
-    def test_purge_removes_oauth_files_only_when_control_plane_moved_them(self):
-        """`oauth_moved` 가 없는 purge(PR1b)는 OAuth 파일을 두고, 있으면 OAuth 파일과 대기 OAuth 파일을 지운다."""
-        self.declare_oauth(self.root.parent / "demo-connector")
-        self.write_oauth()
         self.assertEqual(self.bind(DEMO, "c1").status_code, 200)
-        (self.vault_dir / "c1.oauth.pending").write_text("{}", encoding="utf-8")
+        (self.vault_dir / "c1.json").unlink()
+        self.write_oauth()
         status, body = self.purge()
-        self.assertEqual(status, 200, body)
-        self.assertTrue((self.vault_dir / "c1.oauth").exists())
-        self.assertTrue((self.vault_dir / "c1.oauth.pending").exists())
-        status, body = self.call(PURGE, vault="c1", connector=DEMO, values_url=VALUES_URL, profiles=["alice"],
-                                 oauth_moved=True)
         self.assertEqual(status, 200, body)
         self.assertEqual(sorted(path.name for path in self.vault_dir.glob("c1*")), [])
         # 정의는 이미 중계 정의라 OAuth 파일만 지운 purge 는 재시작을 알리지 않는다.
         self.assertEqual(body["profiles"], [{"profile": "alice", "restart_required": False}])
+        self.write_oauth()
+        status, body = self.call(PURGE, vault="c1", connector=DEMO, values_url=VALUES_URL, profiles=["alice"],
+                                 oauth_moved=True)
+        self.assertEqual((status, body["profiles"]), (200, [{"profile": "alice", "restart_required": False}]))
+        self.assertEqual(sorted(path.name for path in self.vault_dir.glob("c1*")), [])
         self.assertEqual(self.call(PURGE, vault="c1", connector=DEMO, values_url=VALUES_URL, profiles=[],
                                    oauth_moved=False)[0], 400)
 
@@ -206,6 +202,8 @@ class ConnectorSecretsTest(SecretsFixture):
 
     def test_purge_restores_tool_map_left_behind_by_a_stop(self):
         """정의와 소유 기록만 바뀌고 이름 대응을 쓰기 전에 멈췄으면 다음 purge 가 이름 대응의 `credential` 을 다시 쓴다."""
+        self.make_legacy(DEMO, [])
+        self.rewrite_tool_map()
         tool_map_path = self.root / "alice" / self.plugin.CONNECTOR_TOOL_MAP
         before = tool_map_path.read_bytes()
         state = json.loads(self.state_path.read_text(encoding="utf-8"))
@@ -218,6 +216,8 @@ class ConnectorSecretsTest(SecretsFixture):
     def test_purge_writes_nothing_when_any_binding_is_blocked(self):
         """운영자가 바꾼 정의가 섞이면 409 이고 어느 profile 의 정의도 바뀌지 않으며 보관 파일이 남는다."""
         self.second_profile()
+        self.make_legacy(DEMO, [])
+        self.make_legacy(DEMO, [], profile="bob")
         config = self.load_config("bob")
         config["mcp_servers"]["demo"] = {**config["mcp_servers"]["demo"], "cwd": "/operator"}
         self.write_config("bob", config)

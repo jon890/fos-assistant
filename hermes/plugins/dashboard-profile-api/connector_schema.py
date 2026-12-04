@@ -39,6 +39,10 @@ CONNECTOR_SKILL_MAX_CHARS = 100_000
 CONNECTOR_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 
+# 연결 id 다. Control Plane 의 연결 번호 앞에 `c` 를 붙인다. 바인딩 소유 기록과 요청 본문의 `vault` 칸이 이 모양이다.
+VAULT_ID_RE = re.compile(r"^c[1-9][0-9]{0,18}\Z")
+
+
 FIELD_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 
 

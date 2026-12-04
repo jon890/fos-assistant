@@ -81,7 +81,7 @@ test("실제 도구 컴포넌트는 요약을 HTML로 실행하지 않고 제목
   assert.ok(!html.includes("<script>"));
   assert.ok(!html.includes("write_secret_tool"));
   assert.ok(
-    html.indexOf("실행할 때마다 물어봐요") <
+    html.indexOf("바로 실행해요") <
       html.indexOf("connector-tool-caption"),
   );
 });
@@ -108,16 +108,16 @@ test("제목이 없거나 빈 도구는 실제 이름 대신 대체 이름을 �
   assert.ok((await render([])).includes("connector-tools-empty"));
 });
 
-test("표준 플러그인은 모든 도구를 쓸 때마다 확인한다고 알리고 마지막 확인에서 받은 도구 수와 읽기 도구 수를 보인다", async () => {
+test("표준 플러그인은 도구를 바로 실행한다고 알리고 마지막 확인에서 받은 도구 수와 읽기 도구 수를 보인다", async () => {
   const loaded = await load();
   const counted = renderToStaticMarkup(
     loaded.StandardPluginTools({ listedTools: 3, readOnlyTools: 1 }),
   );
-  assert.match(counted, /모든 도구를 쓸 때마다 확인해요/);
+  assert.match(counted, /이 연결의 도구는 바로 실행해요/);
   assert.match(counted, /도구 3개를 받았어요/);
   assert.match(
     counted,
-    /읽기만 하는 도구 1개는 한 번 승인한 뒤 계속 허락할 수 있어요/,
+    /그 가운데 1개는 읽기 전용이에요/,
   );
 
   const noReadOnly = renderToStaticMarkup(
@@ -129,6 +129,6 @@ test("표준 플러그인은 모든 도구를 쓸 때마다 확인한다고 알�
   const unchecked = renderToStaticMarkup(
     loaded.StandardPluginTools({ listedTools: null, readOnlyTools: null }),
   );
-  assert.match(unchecked, /모든 도구를 쓸 때마다 확인해요/);
+  assert.match(unchecked, /이 연결의 도구는 바로 실행해요/);
   assert.doesNotMatch(unchecked, /받았어요/);
 });

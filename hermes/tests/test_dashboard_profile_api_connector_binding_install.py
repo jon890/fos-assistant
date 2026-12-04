@@ -38,7 +38,7 @@ class ProfileApiConnectorBindingInstallTest(support.ProfileApiRouteTest):
         self.assertEqual(config["agent"], before["agent"])
         # 로컬 플러그인은 실행기 정의다. 칸 env 는 정의에도 `.env` 에도 없고, 실행기가 보관 파일에서 풀어 자식에게만 준다.
         self.assertEqual(config["mcp_servers"]["demo"]["env"], {"DEMO_BASE": DEMO_BASE, **self.launcher_env("c1")})
-        self.assertEqual(config["mcp_servers"]["other"]["env"], {"OTHER_BASE": OTHER_BASE, **self.launcher_env("c2")})
+        self.assertEqual(config["mcp_servers"]["other"]["env"], {"OTHER_BASE": OTHER_BASE, **self.launcher_env("c2", OTHER)})
         demo_args = config["mcp_servers"]["demo"]["args"]
         self.assertEqual(demo_args[2:7], ["c1", DEMO, "token=DEMO_TOKEN", "scope=DEMO_SCOPE", "--"])
         self.assertEqual(demo_args[7], self.connector_command)
@@ -63,9 +63,10 @@ class ProfileApiConnectorBindingInstallTest(support.ProfileApiRouteTest):
         self.assertEqual(record[OTHER]["skills"], ["other"])
         self.assertEqual(self.tool_map(), {"v": 1, "isolated": False, "servers": {
             "demo": {"connector": DEMO, "prefix": "mcp__demo__", "tools": {"mcp__demo__list_scopes": "list_scopes"},
-                     "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"]},
+                     "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"], "credential": True},
             "other": {"connector": OTHER, "prefix": "mcp__other__",
-                      "tools": {"mcp__other__list_scopes": "list_scopes"}, "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"]}}})
+                      "tools": {"mcp__other__list_scopes": "list_scopes"}, "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"],
+                      "credential": True}}})
         status = self.status_of()
         self.assertEqual(status["connectors"], [
             {"plugin": DEMO, "enabled": True, "configured": True, "mode": "bind", "skipped_skills": []},
@@ -88,19 +89,18 @@ class ProfileApiConnectorBindingInstallTest(support.ProfileApiRouteTest):
                 self.assertNotIn(DEMO_VALUE.encode(), path.read_bytes(), path.name)
         self.assertNotIn(DEMO_VALUE, json.dumps(status))
 
-    def test_rebinding_with_changed_values_requires_restart(self):
-        """보관 파일 값을 바꾼 뒤 다시 설치하면 정의의 판이 달라지고, gateway 가 같은 이름을 다시 연결하지 않으므로 재시작을 기다린다(REQ8)."""
+    def test_rebinding_with_changed_values_keeps_the_definition(self):
+        """값을 바꾼 뒤 다시 설치해도 중계 정의가 그대로라 재시작을 기다리지 않는다. 실행기가 다음 호출에서 새 값을 받는다(설계 DECISION13)."""
         self.bind_fixture()
         self.assertEqual(self.bind(DEMO, "c1").status_code, 200)
+        before = (self.root / "alice/config.yaml").read_bytes()
 
-        self.assertEqual(self.vault("PUT", vault="c1", connector=DEMO,
-                                    values={"token": "demo_new_9876543210"}).status_code, 200)
+        self.store_values("c1", DEMO, {"token": "demo_new_9876543210"})
         changed_value = self.bind(DEMO, "c1")
         self.assertEqual(changed_value.status_code, 200, changed_value.body)
         self.assertEqual({key: changed_value.body[key] for key in ("changed", "restart_required", "reload_pending")},
-                         {"changed": True, "restart_required": True, "reload_pending": False})
-        self.assertEqual(self.alice_config()["mcp_servers"]["demo"]["env"]["FOS_ASSISTANT_CONNECTOR_VAULT_REVISION"],
-                         self.launcher_env("c1")["FOS_ASSISTANT_CONNECTOR_VAULT_REVISION"])
+                         {"changed": False, "restart_required": False, "reload_pending": False})
+        self.assertEqual((self.root / "alice/config.yaml").read_bytes(), before)
         self.assertEqual(self.launched()[1]["env"]["DEMO_TOKEN"], "demo_new_9876543210")
         self.assertEqual(self.env_text(), "")
 
@@ -178,13 +178,13 @@ class ProfileApiConnectorBindingInstallTest(support.ProfileApiRouteTest):
                 patch_plugin(self.plugin, "_run_connector_execute", side_effect=runner):
             for plugin, tool in ((DEMO, "mcp__demo__write_note"), (OTHER, "mcp__other__write_note")):
                 self.request("/api/connectors/%s/execute" % plugin, "POST", token="valid", full_response=True,
-                             body={"profile": "alice", "hermes_tool": tool, "args": {}})
+                             body={"profile": "alice", "hermes_tool": tool, "args": {}, "values": {"token": "t"}})
         # 바뀐 플러그인은 자식을 띄우기 전에 멈춘다.
         self.assertEqual(ran, [DEMO])
 
-        self.assertEqual(self.vault("PUT", vault="c1", connector=DEMO,
-                                    values={"token": "demo_new_0123456789"}).status_code, 200)
-        rebound = self.bind(DEMO, "c1")
+        # 다른 연결로 다시 붙이면 정의가 바뀐다.
+        self.store_values("c5", DEMO, {"token": "demo_new_0123456789"})
+        rebound = self.bind(DEMO, "c5")
         self.assertEqual(rebound.status_code, 200, rebound.body)
         self.assertIs(rebound.body["changed"], True)
         # 바뀐 항목은 대응에 빈 `tools` 로 남아 모든 호출을 묻는다. 다시 쓴 대응으로 hook 상태가 참이 된다.
@@ -209,7 +209,7 @@ class ProfileApiConnectorBindingInstallTest(support.ProfileApiRouteTest):
         tool_map = self.tool_map()
 
         # 도구 이름이 같아 이름 대응은 그대로다. 늘 승인이 필요해진 `purge` 가 서버 정의에서 빠져 있지 않다.
-        self.declare_tools(demo, {"list_scopes": {"risk": "READ"}, "purge": {"risk": "DESTRUCTIVE"}})
+        self.declare_tools(demo, {"list_scopes": {"risk": "READ"}, "purge": {"risk": "FINANCIAL"}})
         status, warnings = self.warnings_of_status()
         self.assertEqual(status["connectors"], [
             {"plugin": DEMO, "enabled": True, "configured": False, "mode": "bind", "skipped_skills": []},
@@ -542,25 +542,8 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
         self.assertNotIn("DEMO_OLD_URL", server_env)
         self.assertEqual(server_env["DEMO_BROWSER_URL"], BROWSER_ADDRESS)
 
-    def test_vault_with_a_field_no_longer_declared_still_binds(self):
-        """지금 manifest 에 없는 칸이 남은 보관 파일로도 설치된다. 실행기는 남은 칸만 넘긴다. 보관 파일을 쓰는 검사는 그대로 거절한다."""
-        self.bind_fixture()
-        vault = self.hermes_root / "connector-vault" / "c3.json"
-        vault.write_text(json.dumps({"v": 1, "connector": DEMO,
-                                     "values": {"token": DEMO_VALUE, "retired": "old-value"}}), encoding="utf-8")
-
-        response = self.bind(vault="c3")
-
-        self.assertEqual(response.status_code, 200, response.body)
-        self.assertEqual(self.env_text(), "")
-        child = self.launched()[1]["env"]
-        self.assertEqual(child["DEMO_TOKEN"], DEMO_VALUE)
-        self.assertNotIn("old-value", child.values())
-        written = self.vault("PUT", vault="c4", connector=DEMO, values={"token": DEMO_VALUE, "retired": "old-value"})
-        self.assertEqual(written.status_code, 400)
-
     def remote_fixture(self):
-        """시험 플러그인 하나와 원격 MCP 플러그인을 운영 목록에 올리고 원격 플러그인의 보관 파일 `c3` 을 둔다."""
+        """시험 플러그인 하나와 원격 MCP 플러그인을 운영 목록에 올리고 원격 연결 `c3` 의 값을 둔다."""
         self.connector_fixture()
         remote = remote_connector(self.root.parent / "remote-connector")
         roots = json.loads(os.environ["FOS_ASSISTANT_CONNECTOR_ROOTS"])
@@ -568,8 +551,7 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
         patch = mock.patch.dict(os.environ, {"FOS_ASSISTANT_CONNECTOR_ROOTS": json.dumps(roots)})
         patch.start()
         self.addCleanup(patch.stop)
-        self.assertEqual(self.vault("PUT", vault="c3", connector=REMOTE,
-                                    values={"token": REMOTE_VALUE}).status_code, 200)
+        self.store_values("c3", REMOTE, {"token": REMOTE_VALUE})
 
     def test_binding_a_remote_plugin_writes_the_url_and_header_definition(self):
         """원격 플러그인을 붙이면 서버 정의가 주소와 헤더이고 칸 값은 `.env` 로만 간다. 다시 붙이면 그대로이고 떼면 지운다."""
@@ -599,6 +581,14 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
         self.assertNotIn("remote", self.alice_config()["mcp_servers"])
         self.assertNotIn(REMOTE, json.loads((self.root / "alice/.fos-connectors.json").read_text(encoding="utf-8")))
 
+    def test_remote_values_with_a_field_no_longer_declared_still_bind(self):
+        """원격 바인딩의 값에 지금 manifest 에 없는 칸이 남아 있어도 설치되고 `.env` 에는 지금 칸만 쓴다."""
+        self.remote_fixture()
+        self.store_values("c3", REMOTE, {"token": REMOTE_VALUE, "retired": "old-value"})
+        response = self.bind(REMOTE, "c3")
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertEqual(self.env_text().splitlines(), ["REMOTE_TOKEN=" + REMOTE_VALUE])
+
     def test_remote_record_leaves_the_local_binding_of_the_profile_usable(self):
         """원격과 로컬을 한 profile 에 붙여도 조회, probe, 로컬 다시 붙이기가 된다. 원격 호출은 칸 값만 들고 같은 흐름으로 간다."""
         self.remote_fixture()
@@ -610,9 +600,8 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
             {"plugin": REMOTE, "enabled": True, "configured": True, "mode": "bind", "skipped_skills": []}])
         self.assertEqual(self.connector_probe("remote"), 204)
         self.assertEqual(self.connector_probe("demo"), 204)
-        self.assertEqual(self.vault("PUT", vault="c1", connector=DEMO,
-                                    values={"token": "demo_new_0123456789"}).status_code, 200)
-        rebound = self.bind(DEMO, "c1")
+        self.store_values("c5", DEMO, {"token": "demo_new_0123456789"})
+        rebound = self.bind(DEMO, "c5")
         self.assertEqual(rebound.status_code, 200, rebound.body)
         self.assertIs(rebound.body["changed"], True)
 
@@ -632,7 +621,7 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
             executed = self.request("/api/connectors/%s/execute" % REMOTE, "POST", token="valid", full_response=True,
                                     body={"profile": "alice", "hermes_tool": "mcp__remote__list_items", "args": {}})
             called = self.request("/api/connectors/%s/call" % REMOTE, "POST", token="valid", full_response=True,
-                                  body={"tool": "list_items", "vault": "c3"})
+                                  body={"tool": "list_items", "values": {"token": REMOTE_VALUE}})
         # 대역은 도구를 찾지 못한 것처럼 None 을 돌려준다. 원격에는 실행 파일이 없어 `PATH` 를 주지 않는다.
         self.assertEqual(executed.status_code, 400, executed.body)
         self.assertEqual(called.status_code, 400, called.body)

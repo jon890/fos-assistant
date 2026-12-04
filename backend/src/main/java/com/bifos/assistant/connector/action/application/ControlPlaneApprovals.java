@@ -1,5 +1,9 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
@@ -118,6 +122,38 @@ public class ControlPlaneApprovals {
         }
         signals.publishAfterCommit(List.of(action));
         return new ControlPlaneApprovalRequest(action.publicId(), true, action.status());
+    }
+
+
+    /** 사용자가 누를 단추 앞에서 멈춘 탭을 승인 대기 없이 대화에 넘긴다. */
+    @Transactional
+    public boolean handOffBrowser(CurrentUser user, Long originExecutionId, String tabId) {
+        var origin = executions.findById(originExecutionId)
+            .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+        if (origin.conversationId() == null || !origin.userId().equals(user.id())) {
+            return false;
+        }
+        String tool = ControlPlaneActions.BROWSER_PAGE_ACT;
+        String dedupeKey = Sha256.hex("fos-browser-handoff:" + user.id() + ":" + originExecutionId + ":" + tabId);
+        users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
+        var previous = actions.findByDedupeKey(dedupeKey);
+        if (previous.isPresent()) {
+            return previous.get().handoff().closedAt() == null;
+        }
+        Instant now = clock.instant();
+        var decision = new ToolPolicyDecision(
+            ActionDecision.ALLOWED, null,
+            ToolRisk.WRITE,
+            ToolApproval.NONE);
+        var action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
+            ControlPlaneActions.hermesTool(tool), tool, decision, true, dedupeKey, Sha256.hex(tabId), now);
+        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, tabId, now));
+        actions.saveAndFlush(action);
+        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
+            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.HUMAN_STEP.title(), "「" + ControlPlaneActions.TITLE + "」",
+            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
+        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+        return true;
     }
 
 

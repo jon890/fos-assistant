@@ -1291,7 +1291,6 @@ class ConnectorBindingServiceTest {
             "SELECT a.hermes_profile FROM agent_connector_binding b JOIN agent a ON a.id = b.agent_id",
             String.class))
                 .containsExactly(unbound.get(1));
-        verify(connector, never()).deleteVault(anyString());
         assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.PENDING);
 
         assertThat(connectionService.disconnect(owner, DEMO).status()).isEqualTo(ConnectionStatus.DISCONNECTED);
@@ -1299,7 +1298,6 @@ class ConnectorBindingServiceTest {
         assertThat(unbound).hasSize(3);
         assertThat(unbound.get(2)).isEqualTo(unbound.get(1));
         assertThat(bindings.count()).isZero();
-        verify(connector, times(1)).deleteVault(connection.vault());
     }
 
 

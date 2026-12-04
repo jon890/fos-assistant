@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
+import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -20,6 +21,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -97,17 +99,18 @@ class BrowserPurchaseGrantTest {
         when(execution.conversationId()).thenReturn(40L);
         CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
         McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
+        PageActLog log = new PageActLog(new WorkLogContext(7L, null, null, null, 31L), "browser:mcp:call_1");
         when(grants.find(7L, 40L, "T1")).thenReturn(Optional.of(GRANT));
         when(tabs.list(7L)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT + "?NaPm=ct"))));
-        when(acts.act(eq(7L), eq("T1"), anyString(), any(), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct")))
+        when(acts.act(eq(7L), eq("T1"), anyString(), any(), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log)))
             .thenReturn(new PageActResult(PageActStatus.DONE, 2));
         List<PageStep> steps = List.of(PageStep.click("e1"), PageStep.click("e4"));
 
-        var outcome = new BrowserPurchaseGrant(grants, tabs, acts).act(caller, "T1", READ, steps).orElseThrow();
+        var outcome = new BrowserPurchaseGrant(grants, tabs, acts).act(caller, "T1", READ, steps, false, log).orElseThrow();
 
         assertThat(outcome.refused()).isFalse();
         assertThat(outcome.body()).containsEntry("grant", "purchase").containsEntry("status", "done").containsEntry("done", 2);
-        verify(acts).act(eq(7L), eq("T1"), eq(READ.screen(List.of("e1", "e4"))), eq(steps), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"));
+        verify(acts).act(eq(7L), eq("T1"), eq(READ.screen(List.of("e1", "e4"))), eq(steps), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"), eq(log));
     }
 
 

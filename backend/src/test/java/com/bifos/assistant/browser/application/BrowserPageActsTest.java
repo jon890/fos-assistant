@@ -416,10 +416,10 @@ class BrowserPageActsTest {
             {"ref":"e3","kind":"link","label":"은행","href":"https://obank.kbstar.com/","free_click":true},
             {"ref":"e4","kind":"input","label":"동의","toggle":true,"checked":false,"free_click":true}]""");
 
-        assertThat(acts.click(OWNER, "T1", "e1").status()).isEqualTo(PageClick.Status.NEEDS_APPROVAL);
+        assertThat(acts.click(OWNER, "T1", "e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(acts.click(OWNER, "T1", "e2").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
         assertThat(acts.click(OWNER, "T1", "e3").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
-        assertThat(acts.click(OWNER, "T1", "e4").status()).isEqualTo(PageClick.Status.NEEDS_APPROVAL);
+        assertThat(acts.click(OWNER, "T1", "e4").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(acts.click(OWNER, "T1", "e9").status()).isEqualTo(PageClick.Status.UNKNOWN_ELEMENT);
         assertThat(acts.click(OWNER, "NOPE", "e1").status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
         assertThat(cdp.sent("Page.navigate")).isEmpty();
@@ -559,15 +559,31 @@ class BrowserPageActsTest {
     @DisplayName("허락한 마지막 사람 몫 단추만 allow_human 표시로 누르고, 마지막이 아니거나 허락이 없으면 누르지 않는다")
     void allowHumanClicksOnlyLastGrantedButton() {
         List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.click("e3"));
-        PageActResult done = acts.act(OWNER, "T1", screen(ELEMENTS, buy), buy, false, true, URL);
+        PageActResult done = acts.act(OWNER, "T1", screen(ELEMENTS, buy), buy, false, true, URL, LOG);
 
         assertThat(done).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
+        assertThat(sentBeforeLog).containsExactly(0, 1);
+        assertThat(logged).extracting(WorkLogEntry::sourceKey).containsExactly("browser-card:test:0", "browser-card:test:1");
         assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
             .anyMatch(expression -> expression.contains("\"ref\":\"e3\"") && expression.contains("\"allow_human\":true"));
 
         cdp.sent.clear();
         List<PageStep> early = List.of(PageStep.click("e3"), PageStep.click("e2"));
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, early), early, false, true, URL).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, early), early, false, true, URL, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
+            .noneMatch(expression -> expression.contains("\"allow_human\":true"));
+    }
+
+
+    @Test
+    @DisplayName("구매 허락이 있어도 작업 기록을 남기지 못한 결제 단추는 누르지 않는다")
+    void purchaseGrantStopsBeforeUnloggedStep() {
+        List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.click("e3"));
+        when(workLogs.record(any())).thenReturn(mock(WorkLog.class)).thenThrow(new IllegalStateException("work log"));
+
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, buy), buy, false, true, URL, LOG))
+            .isEqualTo(new PageActResult(PageActStatus.NOT_LOGGED, 1));
+        assertThat(commands()).hasSize(1);
         assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
             .noneMatch(expression -> expression.contains("\"allow_human\":true"));
     }
@@ -577,7 +593,7 @@ class BrowserPageActsTest {
     @DisplayName("허락한 단계는 그 탭의 주소가 판정 때와 다르면 아무것도 하지 않는다")
     void allowHumanRequiresSameUrl() {
         List<PageStep> steps = List.of(PageStep.click("e2"));
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, steps), steps, false, false, URL + "?moved=1"))
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, steps), steps, false, false, URL + "?moved=1", LOG))
             .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
         assertThat(cdp.sent("Runtime.evaluate")).isEmpty();
     }

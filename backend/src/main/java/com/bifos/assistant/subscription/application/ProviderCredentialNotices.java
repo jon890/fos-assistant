@@ -9,6 +9,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -23,20 +24,26 @@ class ProviderCredentialNotices {
     private final NotificationService notifications;
 
 
-    /** 같은 선언의 알림이 읽지 않은 채 있는 관리자에게는 더하지 않는다. 서비스 이름은 선언에서 온다. */
+    /**
+     * 같은 선언의 알림이 읽지 않은 채 있는 관리자에게는 더하지 않는다. 서비스 이름은 선언에서 온다.
+     *
+     * @return 그 그룹의 관리자 모두에게 읽지 않은 알림이 있으면 참. 관리자가 없으면 거짓이다
+     */
     @Transactional
-    public void unavailable(Long ownerUserId, ModelProviderDeclaration declaration) {
+    public boolean unavailable(Long ownerUserId, ModelProviderDeclaration declaration) {
         AppUser owner = users.findById(ownerUserId).orElse(null);
         if (owner == null) {
-            return;
+            return false;
         }
         UUID source = UUID.nameUUIDFromBytes(("model-provider:" + declaration.id()).getBytes(StandardCharsets.UTF_8));
         String title = declaration.providerLabel() + "을 지금 쓸 수 없어요";
         String body = "Hermes 의 provider 플러그인과 실행 파일을 확인해 주세요.";
-        for (AppUser admin : users.findByGroupIdAndRole(owner.groupId(), UserRole.ADMIN)) {
+        List<AppUser> admins = users.findByGroupIdAndRole(owner.groupId(), UserRole.ADMIN);
+        for (AppUser admin : admins) {
             notifications.notifyUnlessUnread(
                 admin.id(), NotificationKind.SUBSCRIPTION_UNAVAILABLE, title, body,
                 new NotificationTarget(NotificationTargetType.ADMIN_MODELS, null), source);
         }
+        return !admins.isEmpty();
     }
 }

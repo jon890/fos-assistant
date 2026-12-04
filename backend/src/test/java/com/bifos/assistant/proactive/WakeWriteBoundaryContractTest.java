@@ -194,7 +194,7 @@ class WakeWriteBoundaryContractTest {
 
 
     @Test
-    @DisplayName("아침 브리핑 트리에서 플러그인 쓰기는 승인 카드로만 가고, 파괴 도구는 거절되며, 예약 작업을 바로 만드는 도구는 받지 않는다")
+    @DisplayName("아침 브리핑 트리에서 일반 쓰기와 삭제는 승인 카드로 가고 예약 작업을 바로 만드는 도구는 받지 않는다")
     void briefingTreeWritesOnlyThroughApproval() throws Exception {
         AgentExecution run = executions.findAll().stream()
             .filter(execution -> root.equals(execution.hermesSessionId()))
@@ -216,7 +216,7 @@ class WakeWriteBoundaryContractTest {
         assertThat(jdbc.queryForList(
             "SELECT tool_name, decision FROM connector_action WHERE user_id = ? ORDER BY id", owner.id()))
                 .extracting(row -> row.get("TOOL_NAME") + ":" + row.get("DECISION"))
-                .containsExactly("write_note:NEEDS_APPROVAL", "purge_notes:DENIED");
+                .containsExactly("write_note:NEEDS_APPROVAL", "purge_notes:NEEDS_APPROVAL");
         assertThat(created).isEqualTo(json.valueToTree(tools.notAllowedInCheck()));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ?", Long.class, owner.id())).isZero();
     }

@@ -226,7 +226,7 @@ class ConnectorOAuthFlowTest {
         mvc.perform(get(currentUrl.substring(TOKEN_BASE.length())))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.access_token").value(ACCESS_TOKEN));
-        verify(oauth, never()).refresh(any(), any(), any());
+        verify(oauth, never()).refresh(any(), any(), any(), any());
 
         assertThat(startBody + completeBody + view).doesNotContain(ACCESS_TOKEN, CLIENT_SECRET, CODE, REFRESH_TOKEN);
         assertThat(output.getAll()).doesNotContain(ACCESS_TOKEN, CLIENT_SECRET, CODE, REFRESH_TOKEN);
@@ -401,7 +401,7 @@ class ConnectorOAuthFlowTest {
         assertThat(tokens.current(manual.id())).isEmpty();
         assertThat(secrets.openSecrets(manual.id(), owner.id()).orElseThrow().oauth()).as("붙여 넣으면 refresh token 이 남지 않는다").isNull();
         mvc.perform(get(mark)).andExpect(status().isNotFound());
-        verify(oauth, never()).refresh(any(), any(), any());
+        verify(oauth, never()).refresh(any(), any(), any(), any());
     }
 
 
@@ -444,7 +444,6 @@ class ConnectorOAuthFlowTest {
         ArgumentCaptor<String> checkedUrl = ArgumentCaptor.forClass(String.class);
         verify(hermes, times(2)).call(eq(CONNECTOR), eq("verify"), eq(Map.of("repo", "me/notes")), isNull(), checkedUrl.capture());
         assertThat(checkedUrl.getAllValues().getLast()).startsWith(TOKEN_BASE + "/internal/connector-token/d" + connection.id() + ".");
-        verify(oauth, never()).refresh(any(), any(), any());
 
         when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN))).thenReturn(Grant.failed(Outcome.GRANT_REVOKED));
         tokens.refresh(connection.id(), null);
@@ -454,7 +453,6 @@ class ConnectorOAuthFlowTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("DISCONNECTED"))
             .andExpect(jsonPath("$.auth.method").value("manual"));
-        verify(hermes).deleteVault(connection.vault());
         verify(oauth).revoke(eq(connection.vault()), eq(CONNECTOR), any(), isNull(), eq(REFRESH_TOKEN));
         assertThat(secrets.openSecrets(connection.id(), owner.id())).isEmpty();
         assertThat(tokens.current(connection.id())).isEmpty();
