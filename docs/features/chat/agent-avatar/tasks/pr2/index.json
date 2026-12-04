@@ -1,0 +1,59 @@
+{
+  "name": "pr2",
+  "description": "비서 젤리 캐릭터와 답 자리, 위 막대, 넓은 화면 머리 줄의 움직임 상태",
+  "pr_scope": "비서 젤리 캐릭터 부품과 상태 판정을 만들고, 답 자리의 기다림과 작업 과정 알약, 위 막대와 넓은 화면 머리 줄 얼굴에 쓴다.",
+  "deferred": [
+    {
+      "what": "PR3 전문 에이전트 캐릭터. 맡긴 일 카드와 결과 줄의 캐릭터, 한 번 움직이고 멈추는 끝남과 실패(REQ9, REQ10)",
+      "why": "스펙 DECISION9 의 PR 나눔이다",
+      "after": "이 PR 의 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/chat/agent-avatar/spec.md",
+  "design": "docs/features/chat/agent-avatar/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ4",
+    "REQ5",
+    "REQ6",
+    "REQ7",
+    "REQ8"
+  ],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ5",
+        "REQ6",
+        "REQ7",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ4",
+        "REQ5",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6",
+        "REQ7",
+        "REQ8"
+      ]
+    }
+  ]
+}
