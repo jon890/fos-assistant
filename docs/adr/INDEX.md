@@ -176,6 +176,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) | 무엇을 할지는 Hermes 가 정하고 Control Plane 은 경계만 갖는다 | 공통 | Accepted. ADR-017 의 역할 분담을 다시 쓴다. "workflow engine 이 되지 않는다" 는 [ADR-20261204 / subtask-scheduling](../../backend/docs/adr/ADR-20261204-subtask-scheduling.md) 이 부분 대체한다 |
 | [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) | 다른 에이전트는 Control Plane MCP 의 `agent_*` 도구 넷으로 부르고 한도는 Control Plane 이 센다 | backend, hermes | Accepted. ADR-017 의 도구 계약에 ADR-032, ADR-040, delegate-wait 의 대체를 합쳐 다시 쓴다 |
 | [ADR-20261204 / answer-regenerate](ADR-20261204-answer-regenerate.md) | 마지막 답의 다시 생성은 같은 session 에 새 버전으로 쌓는다 | backend, frontend | Accepted. ADR-022 의 다시 생성 결정을 수정 없이 다시 쓴다 |
+| [ADR-20261204 / api-contracts](ADR-20261204-api-contracts.md) | Control Plane API 는 저장소의 OpenAPI 계약이 원본이고 서버는 API 문서를 내지 않는다 | 공통 | Accepted |
 | [ADR-20261204 / memory-direct-save](ADR-20261204-memory-direct-save.md) | 사용자가 대화에서 직접 말한 사실은 에이전트가 바로 기억하고, 바로 저장 조건을 어기거나 `propose_only` 면 제안으로 남긴다 | backend, frontend, hermes | Accepted. memory-remember 와 memory-remember-guard, 민감도와 propose_only 의 개정을 합쳐 다시 쓴다. ADR-012 의 사람 승인 원칙에 예외를 둔다 |
 
 ## 보관
