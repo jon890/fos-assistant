@@ -29,6 +29,8 @@ public record KnowledgeResult(Outcome outcome, Long memoryId) {
         ALREADY_ARCHIVED,
         /** 이 실행이 남길 수 있는 기록 수를 넘었다. */
         TOO_MANY,
+        /** 제목이나 본문에 비밀값이 있어 쓰지 않았다. 기록 상한에 세지 않는다(ADR-20261204 / memory-auto-save). */
+        SECRET_REFUSED,
         /** 주인 데이터 key 를 풀지 못했다. */
         ENCRYPTION_UNAVAILABLE
     }

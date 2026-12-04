@@ -12,6 +12,7 @@ import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
@@ -69,6 +70,9 @@ public class MemoryCaptureService {
      */
     @Transactional
     public MemoryRememberResult remember(CurrentUser user, MemoryAccess access, MemoryRememberRequest request) {
+        if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
+            return MemoryRememberResult.of(MemoryRememberOutcome.SECRET_REFUSED);
+        }
         if (captures.countByExecutionId(request.executionId()) >= PER_EXECUTION_MAX) {
             return MemoryRememberResult.of(MemoryRememberOutcome.TOO_MANY);
         }

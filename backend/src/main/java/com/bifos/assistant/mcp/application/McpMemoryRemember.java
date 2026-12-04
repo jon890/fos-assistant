@@ -185,6 +185,7 @@ public class McpMemoryRemember {
             case COLLECTION_NOT_ALLOWED -> failure(ToolFailureText.alternative("이 에이전트가 쓸 수 없는 collection 이다.", "collection 없이 다시 부른다"));
             case UPDATE_TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
                 "고칠 기억을 찾지 못했다.", "memory_id 없이 새로 남기고, 고치지 못해 새로 남겼다고 답에 한 줄 알린다"));
+            case SECRET_REFUSED -> success(McpToolService.SECRET_REFUSED);
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 기억을 저장할 수 없다."));
         };
     }

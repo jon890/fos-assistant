@@ -39,7 +39,7 @@
 
 ### 3. 도구 결과 `McpMemoryRemember`, `McpKnowledgeTools`
 
-`isError` 없이 `status=secret_refused` 와 "비밀값은 기억하지 않는다. 까닭을 말하고, 로그인 정보는 외부 서비스 연결이나 브라우저의 로그인 저장에 두라고 안내한다" 를 돌려준다. `McpToolService.success` 의 글 결과로 내고 글 첫머리에 `status=secret_refused` 를 둔다.
+`isError` 없이 `status=secret_refused` 와 "비밀값은 기억하지 않는다. 까닭을 말하고, 로그인 정보는 외부 서비스 연결이나 브라우저의 로그인 저장에 두라고 안내한다" 를 돌려준다. `McpToolService.SECRET_REFUSED` 글을 `success` 로 내고 글 첫머리에 `status=secret_refused` 를 둔다.
 
 ### 4. 테스트
 
@@ -63,6 +63,7 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*MemorySe
 | `backend/src/main/java/com/bifos/assistant/memory/application/dto/KnowledgeResult.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/application/McpKnowledgeTools.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/memory/domain/MemorySecretsTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/mcp/McpMemoryRememberToolTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/mcp/McpKnowledgeToolTest.java` | 수정 |

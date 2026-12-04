@@ -8,6 +8,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
@@ -63,6 +64,9 @@ public class KnowledgeDocuments {
     /** 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. */
     @Transactional
     public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request) {
+        if (MemorySecrets.present(request.title(), request.content())) {
+            return KnowledgeResult.of(Outcome.SECRET_REFUSED);
+        }
         return guarded(request.executionId(), () -> request.memoryId() == null ? create(user, request) : revise(user, request));
     }
 

@@ -18,6 +18,8 @@ public enum MemoryRememberOutcome {
     COLLECTION_NOT_ALLOWED,
     /** 고칠 항목을 찾지 못했다. 없거나, 남의 것이거나, 이 에이전트가 받지 않거나, 승인 전이다. */
     UPDATE_TARGET_NOT_FOUND,
+    /** 제목, 요약, 본문에 비밀값이 있어 저장하지 않았다. 기록 상한에 세지 않는다(ADR-20261204 / memory-auto-save). */
+    SECRET_REFUSED,
     /** 주인 데이터 key 를 풀지 못했다. */
     ENCRYPTION_UNAVAILABLE
 }

@@ -877,6 +877,27 @@ class McpMemoryRememberToolTest {
 
 
     @Test
+    @DisplayName("비밀값은 요청해도 저장하지 않고 실패가 아닌 결과로 까닭을 알리며 기록 상한에 세지 않는다. 숫자 없는 글과 회원번호는 저장한다")
+    void refusesSecretsButKeepsLookalikes() throws Exception {
+        askedInThisTurn("내 카드 번호 기억해 둬");
+
+        JsonNode card = call(remember("카드", "카드 번호는 4111 1111 1111 1111 이다", null));
+        JsonNode summary = call(remember("계좌", "주거래 계좌", null).put("summary", "국민은행 계좌 123456-78-901234"));
+        JsonNode password = call(remember("로그인", "사내 포털 비밀번호는 abcd1234", null));
+
+        for (JsonNode refused : List.of(card, summary, password)) {
+            assertThat(refused.path("isError").asBoolean()).isFalse();
+            assertThat(text(refused)).startsWith("status=secret_refused.");
+        }
+        assertThat(memoriesOfDad()).isEmpty();
+        assertThat(capturesOfDad()).isEmpty();
+        assertThat(text(call(remember("카드", "카드 번호를 바꿨다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("회원번호", "도서관 회원번호는 1234567890 이다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("연락처", "엄마 전화번호는 010-1234-5678 이다", null)))).startsWith(REMEMBERED);
+    }
+
+
+    @Test
     @DisplayName("그 에이전트가 받지 않는 collection 은 저장하지 않고 오류로 답한다")
     void rejectsCollectionOutsideAgentGrants() throws Exception {
         askedInThisTurn();

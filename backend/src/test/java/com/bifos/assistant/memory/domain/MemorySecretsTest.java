@@ -1,0 +1,47 @@
+package com.bifos.assistant.memory.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** 요청해도 기억하지 않는 비밀값의 모양을 확인한다(docs/features/memory/memory-capture-rules/spec.md 의 REQ4, DECISION43). */
+class MemorySecretsTest {
+
+    @ParameterizedTest(name = "「{0}」 는 비밀값이다")
+    @ValueSource(strings = {
+        "주민등록번호는 900101-1234567 이다",
+        "외국인등록번호 9001015234567",
+        "운전면허 11-22-333333-44",
+        "여권번호 M12345678 로 예약했다",
+        "카드 4111 1111 1111 1111 로 결제",
+        "카드번호 4111-1111-1111-1111",
+        "국민은행 계좌 123456-78-901234",
+        "통장 번호는 3333-01-2345678",
+        "비밀번호는 abcd1234",
+        "비번: qwer!234",
+        "password = hunter22",
+        "PIN 은 1234",
+        "핀번호는 0000",
+        "암호는 s3cret!"})
+    void detectsSecrets(String text) {
+        assertThat(MemorySecrets.present(text)).isTrue();
+    }
+
+
+    @ParameterizedTest(name = "「{0}」 는 비밀값이 아니다")
+    @ValueSource(strings = {
+        "전화번호는 010-1234-5678 이다",
+        "집 주소는 서울시 강남구 테헤란로 123, 101동 1004호",
+        "회원번호 1234567890",
+        "암호화폐 투자 중",
+        "메일은 암호화해서 보낸다",
+        "카드 번호를 바꿨어",
+        "비밀번호는 바꿨어",
+        "주거래 은행은 국민은행이다",
+        "생일은 1990년 1월 1일",
+        "카드 4111 1111 1111 1112"})
+    void ignoresNonSecrets(String text) {
+        assertThat(MemorySecrets.present(text)).isFalse();
+    }
+}

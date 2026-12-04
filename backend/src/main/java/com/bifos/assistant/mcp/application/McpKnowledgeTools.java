@@ -123,6 +123,7 @@ public class McpKnowledgeTools {
             case TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
                 "고치거나 보관할 지식 문서를 찾지 못했다.", "memory_search 로 지식 문서의 번호를 찾아 다시 부른다"));
             case TOO_MANY -> failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다. 더 남기지 않는다."));
+            case SECRET_REFUSED -> success(McpToolService.SECRET_REFUSED);
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다."));
         };
     }

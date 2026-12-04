@@ -182,6 +182,19 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("비밀값이 든 지식 문서는 쓰지 않고 실패가 아닌 결과로 까닭을 알린다")
+    void refusesSecretInKnowledge() throws Exception {
+        asked("회사 포털 로그인 정보 적어 둬");
+
+        JsonNode result = call("knowledge_write", write("portal", "사내 포털", "아이디 dad, 비밀번호는 abcd1234"));
+
+        assertThat(result.path("isError").asBoolean()).isFalse();
+        assertThat(text(result)).startsWith("status=secret_refused.");
+        assertThat(memories.findAll()).filteredOn(memory -> dad.id().equals(memory.ownerUserId())).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("먼저 살펴보기와 처음 채우기 트리는 기억과 지식을 쓰지 않는다")
     void checkTreesDoNotWriteMemory() throws Exception {
         asked("이사 끝났어");
