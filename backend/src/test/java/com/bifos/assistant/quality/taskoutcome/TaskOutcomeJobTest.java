@@ -96,13 +96,17 @@ class TaskOutcomeJobTest {
     @Test
     @DisplayName("같은 사용자가 끝 뒤 24시간 안에 다른 대화에서 같은 상품을 다시 고르면 다시 맡김이고 24시간이 지나면 아니다")
     void retriesInNewConversationWithinDay() {
-        long reordered = reorderedTask(Duration.ofHours(23));
-        long later = reorderedTask(Duration.ofHours(25));
+        long reordered = reorderedTask(Duration.ofHours(23), URL + "?utm_source=search", URL);
+        long later = reorderedTask(Duration.ofHours(25), URL, URL);
+        long otherProduct = reorderedTask(Duration.ofHours(1), "https://shop.example.com/products?id=2");
+        long sameQuery = reorderedTask(Duration.ofHours(1), "https://shop.example.com/products?utm_medium=x&id=1", "https://shop.example.com/products?id=1");
 
         job.judgeSettled(now.plus(Duration.ofDays(1)));
 
         assertThat(read(reordered).path("outcome").stringValue()).isEqualTo("RETRIED");
         assertThat(read(later).path("outcome").stringValue()).isEqualTo("ONE_SHOT");
+        assertThat(read(otherProduct).path("outcome").stringValue()).as("상품 번호 인자가 다르다").isEqualTo("ONE_SHOT");
+        assertThat(read(sameQuery).path("outcome").stringValue()).as("추적 인자만 다르다").isEqualTo("RETRIED");
     }
 
 
@@ -200,6 +204,28 @@ class TaskOutcomeJobTest {
 
 
     @Test
+    @DisplayName("카드 없는 일의 승인 줄을 새 준비가 대신하면 처음 turn 부터 마지막 줄의 결과까지 한 일로 판정하고 토큰을 모두 센다")
+    void followsReplacedApprovalWithoutCard() {
+        long user = data.user(false);
+        long conversation = data.next();
+        long root = data.turn(user, conversation, t0, true, 100, 10);
+        long first = data.purchase(user, conversation, root, t0.plusSeconds(10), "REJECTED");
+        data.rejectedBySystem(first, "replaced");
+        long again = data.turn(user, conversation, t0.plusSeconds(120), true, 200, 20);
+        data.call(user, conversation, again, t0.plusSeconds(125));
+        long second = data.purchase(user, conversation, again, t0.plusSeconds(130), "SUCCEEDED");
+        data.handoff(second, "PAYMENT", null, t0.plusSeconds(600), "DONE");
+
+        job.judgeSettled(now);
+
+        JsonNode outcome = read(root);
+        assertThat(outcome.path("outcome").stringValue()).isEqualTo("ONE_SHOT");
+        assertThat(outcome.path("tokens").asLong()).isEqualTo(110 + 220);
+        assertThat(data.outcome(again)).isNull();
+    }
+
+
+    @Test
     @DisplayName("평가 전용 사용자와 사람이 없는 실행의 일, 끝난 지 하루가 안 된 일은 적지 않고 판정한 줄은 두 번 쓰지 않는다")
     void skipsAndWritesOnce() {
         long evaluation = data.user(true);
@@ -243,18 +269,23 @@ class TaskOutcomeJobTest {
 
 
     /** 카드로 고른 일이 끝난 뒤 {@code after} 에 같은 사용자가 다른 대화에서 같은 상품(추적 인자만 다른 주소)의 주문서 준비를 다시 부른다. */
-    private long reorderedTask(Duration after) {
+    private long reorderedTask(Duration after, String againUrl) {
+        return reorderedTask(after, againUrl, "https://shop.example.com/products?id=1");
+    }
+
+
+    private long reorderedTask(Duration after, String againUrl, String firstUrl) {
         long user = data.user(false);
         long conversation = data.next();
         long root = data.turn(user, conversation, t0, true, 1, 1);
         long action = data.purchase(user, conversation, root, t0.plusSeconds(60), "SUCCEEDED");
         data.handoff(action, "PAYMENT", null, t0.plusSeconds(600), "DONE");
-        data.card(user, conversation, root, t0.plusSeconds(30), URL, action, "CHOSEN");
+        data.card(user, conversation, root, t0.plusSeconds(30), firstUrl, action, "CHOSEN");
         long other = data.next();
         Instant again = t0.plusSeconds(600).plus(after);
         long otherRoot = data.turn(user, other, again, true, 1, 1);
         long prepared = data.purchase(user, other, otherRoot, again.plusSeconds(10), "PENDING");
-        data.card(user, other, otherRoot, again, URL + "?from=search", prepared, "CHOSEN");
+        data.card(user, other, otherRoot, again, againUrl, prepared, "CHOSEN");
         return root;
     }
 

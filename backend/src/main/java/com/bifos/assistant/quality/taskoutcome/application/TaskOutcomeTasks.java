@@ -2,12 +2,15 @@ package com.bifos.assistant.quality.taskoutcome.application;
 
 import com.bifos.assistant.connector.offer.application.PurchaseTaskFacts;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseTask;
+import com.bifos.assistant.quality.taskoutcome.application.dto.JudgedTask;
 import com.bifos.assistant.quality.taskoutcome.application.dto.TaskCandidate;
 import com.bifos.assistant.quality.taskoutcome.application.dto.TaskOutcomeScope;
 import com.bifos.assistant.quality.taskoutcome.config.TaskOutcomeProperties;
+import com.bifos.assistant.quality.taskoutcome.domain.TaskOutcomeJudge;
 import com.bifos.assistant.quality.taskoutcome.infra.TaskOutcomeRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,7 +22,10 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 판정할 구매 일을 고른다(docs/features/memory/task-knowledge/design.md 의 「구매 일 판정(PR1)」).
@@ -27,9 +33,12 @@ import org.springframework.stereotype.Service;
  * <p>찾는 기간 안에 시작한 일 가운데, 첫 turn 의 루트가 사람이 있는 실행이고 평가 전용 사용자의 일이 아니며 아직 판정을 적지 않은 것이다.
  * 판정 작업과 품질 화면의 판정 대기 수가 함께 쓴다. 판정 대기 수는 이 목록 가운데 아직 끝나지 않았거나 끝난 지 하루가 안 된 일까지 센다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TaskOutcomeTasks {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final PurchaseTaskFacts facts;
     private final TaskOutcomeRepository executions;
@@ -61,6 +70,35 @@ public class TaskOutcomeTasks {
             open.put(root, new TaskCandidate(task, root));
         }
         return new TaskOutcomeScope(tasks, roots, List.copyOf(open.values()));
+    }
+
+
+    /** 관리자 화면이 같은 판정 규칙 버전끼리만 센다는 표시로 내는 지금 버전이다. */
+    public static final int RULE_VERSION = TaskOutcomeJudge.VERSION;
+
+
+    /** {@code from} 뒤에 끝난 일의 판정 가운데 지금 규칙 버전의 것이다. 읽지 못한 줄은 건너뛴다. */
+    public List<JudgedTask> judgedSince(Instant from) {
+        List<JudgedTask> judged = new ArrayList<>();
+        for (String stored : executions.findOutcomesEndedSince(from)) {
+            try {
+                JsonNode outcome = JSON.readTree(stored);
+                if (outcome.path("v").asInt() == TaskOutcomeJudge.VERSION && outcome.path("connector").isString()) {
+                    judged.add(new JudgedTask(outcome.path("connector").stringValue(), outcome.path("outcome").stringValue(),
+                        outcome.path("tokens").asLong(), Instant.parse(outcome.path("endedAt").stringValue())));
+                }
+            } catch (RuntimeException ex) {
+                log.warn("구매 일 판정 글을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            }
+        }
+        return List.copyOf(judged);
+    }
+
+
+    /** 플러그인마다 아직 판정하지 않은 판정 대상 일 수다. 상품 주소를 열지 않는 가벼운 길로 센다. */
+    public Map<String, Long> pendingByConnector(Instant now) {
+        return scope(now, false).open().stream()
+            .collect(Collectors.groupingBy(candidate -> candidate.task().connectorId(), Collectors.counting()));
     }
 
 

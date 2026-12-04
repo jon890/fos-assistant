@@ -1,4 +1,4 @@
-package com.bifos.assistant.quality.taskoutcome.application.dto;
+package com.bifos.assistant.admin.quality.application.dto;
 
 import java.util.List;
 

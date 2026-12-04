@@ -76,8 +76,13 @@ public class PurchaseTaskFacts {
             tasks.add(ofCard(offer, action));
         }
         for (ConnectorAction action : purchases) {
-            if (!fromCards.contains(action.id()) && !ConnectorApprovalRows.REPLACED.equals(action.errorCode())) {
-                tasks.add(of(action, false, action.originExecutionId(), action.createdAt(), readUrls ? urlOf(action) : null));
+            if (fromCards.contains(action.id())) {
+                continue;
+            }
+            // 카드 없이 시작한 일도 대신한 줄이 이어받는다. 시작 실행과 시각은 처음 줄, 결과는 마지막 줄이다.
+            ConnectorAction last = lastOf(action, purchases, fromCards);
+            if (!ConnectorApprovalRows.REPLACED.equals(last.errorCode())) {
+                tasks.add(of(last, false, action.originExecutionId(), action.createdAt(), readUrls ? urlOf(last) : null));
             }
         }
         tasks.sort(Comparator.comparing(PurchaseTask::startedAt).thenComparing(PurchaseTask::originExecutionId));

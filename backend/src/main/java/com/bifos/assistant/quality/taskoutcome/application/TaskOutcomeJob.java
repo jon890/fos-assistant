@@ -13,6 +13,7 @@ import com.bifos.assistant.quality.taskoutcome.infra.TaskOutcomeRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -45,6 +46,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class TaskOutcomeJob {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Set<String> TRACKING = Set.of("fbclid", "gclid");
 
     private final TaskOutcomeTasks tasks;
     private final PurchaseTaskFacts facts;
@@ -165,10 +167,25 @@ public class TaskOutcomeJob {
     }
 
 
-    /** 상품 주소에서 추적 인자와 조각, 끝의 빗금을 떼어 같은 상품을 같은 글로 맞춘다. */
+    /**
+     * 상품 주소에서 조각과 추적 인자({@code utm_*}, {@code fbclid}, {@code gclid}), 끝의 빗금을 떼고 남은 인자를 이름순으로 맞춘다. 상품 번호가 든 인자는
+     * 남겨 다른 상품이 같은 주소가 되지 않게 한다.
+     */
     static String sameProduct(String url) {
-        String bare = url.split("[?#]", 2)[0];
-        return bare.endsWith("/") ? bare.substring(0, bare.length() - 1) : bare;
+        String[] parts = url.split("#", 2)[0].split("\\?", 2);
+        String path = parts[0].endsWith("/") ? parts[0].substring(0, parts[0].length() - 1) : parts[0];
+        if (parts.length == 1) {
+            return path;
+        }
+        String query = Arrays.stream(parts[1].split("&"))
+            .filter(pair -> !pair.isEmpty())
+            .filter(pair -> {
+                String name = pair.split("=", 2)[0];
+                return !name.startsWith("utm_") && !TRACKING.contains(name);
+            })
+            .sorted()
+            .collect(Collectors.joining("&"));
+        return query.isEmpty() ? path : path + "?" + query;
     }
 
 

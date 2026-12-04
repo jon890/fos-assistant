@@ -1,5 +1,7 @@
 package com.bifos.assistant.admin.quality.presentation;
 
+import com.bifos.assistant.admin.quality.application.TaskOutcomeReport;
+import com.bifos.assistant.admin.quality.application.dto.TaskOutcomeReportView;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.EvaluationUserView;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.PrepareEvaluationUserRequest;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.StartEvalRequest;
@@ -20,8 +22,6 @@ import com.bifos.assistant.quality.application.dto.StartedEval;
 import com.bifos.assistant.quality.application.dto.DeployCheckPage;
 import com.bifos.assistant.quality.application.dto.DeployCheckView;
 import com.bifos.assistant.quality.application.dto.StartedDeployCheck;
-import com.bifos.assistant.quality.taskoutcome.application.TaskOutcomeReport;
-import com.bifos.assistant.quality.taskoutcome.application.dto.TaskOutcomeReportView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionTree;
