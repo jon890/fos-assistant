@@ -59,10 +59,10 @@ export function createFakeHermesState(
   let modelOptionsCalls = 0;
   let lastSubmittedRuntime: { provider?: string; model?: string; reasoningEffort?: string } = {};
   let holdNextRun = false;
-  /** `slowRuns` 가 정한 지연이다. 없으면 실행이 제출 즉시 `completed` 다. */
-  let slowRunMs: number | undefined;
+  /** 이 글로 시작하는 실행은 시나리오가 풀 때까지 도는 상태로 둔다. */
+  let batchRunPrefix: string | undefined;
   /** 지연 중인 실행의 번호와 그 profile 이다. 완료나 중지로 빠진다. */
-  const slowActive = new Map<string, string>();
+  const batchRuns = new Map<string, string>();
   let maxTotalConcurrency = 0;
   const maxProfileConcurrency = new Map<string, number>();
   let heldRunId: string | undefined;
@@ -131,8 +131,8 @@ export function createFakeHermesState(
     modelOptionsCalls,
     lastSubmittedRuntime: lastSubmittedRuntime as { provider?: string; model?: string; reasoningEffort?: string },
     holdNextRun,
-    slowRunMs: slowRunMs as number | undefined,
-    slowActive,
+    batchRunPrefix: batchRunPrefix as string | undefined,
+    batchRuns,
     maxTotalConcurrency,
     maxProfileConcurrency,
     heldRunId: heldRunId as string | undefined,
@@ -397,16 +397,10 @@ export type FakeHermes = {
   /** 해제 요청을 받은 run 번호다. 받은 순서대로다. */
   resolvedRuns(): readonly string[];
   holdNextRun(): void;
-  /**
-   * 값이 있으면 추천 질문이 아닌 새 실행을 제출 시각에서 `ms` 가 지날 때까지 `running` 으로 답하고 그 뒤 `completed`
-   * 로 답한다. `undefined` 면 끈다. `holdNextRun` 으로 붙잡은 실행은 이 지연 없이 붙잡힌 채로 있다.
-   */
-  slowRuns(ms: number | undefined): void;
-  /**
-   * `slowRuns` 가 켜진 동안 제출된 실행이 제출부터 완료나 중지까지 나란히 돈 최댓값이다. 전체와 profile 별로 적는다.
-   */
-  runConcurrency(): { maxTotal: number; maxByProfile: Record<string, number> };
-  resetRunConcurrency(): void;
+  /** 이 글로 시작하는 실행을 보류한다. 반환한 함수를 부르면 새 보류를 끄고 붙잡은 실행을 끝낸다. */
+  holdRuns(inputPrefix: string): () => void;
+  /** 보류 중인 실행 수와, 보류한 실행이 나란히 돈 최댓값이다. */
+  runConcurrency(): { held: number; maxTotal: number; maxByProfile: Record<string, number> };
   waitForHeldRun(): Promise<void>;
   /** steer 로 받은 글이다. 받은 순서대로다 */
   steerInputs(): readonly { runId: string; input: string }[];
