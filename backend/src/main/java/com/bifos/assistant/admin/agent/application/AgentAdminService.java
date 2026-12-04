@@ -139,6 +139,8 @@ public class AgentAdminService {
             lifecycle.rewriteSandbox(agent, previousSandboxOwner);
         } else if (command.enabled()) {
             lifecycle.rewriteSandboxForOwner(agent, previousSandboxOwner);
+        } else {
+            lifecycle.requireIdleLeavingAgentSpace(agent, previousSandboxOwner);
         }
         return agents.save(agent);
     }

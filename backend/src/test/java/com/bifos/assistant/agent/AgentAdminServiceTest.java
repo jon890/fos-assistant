@@ -204,6 +204,21 @@ class AgentAdminServiceTest {
 
 
     @Test
+    @DisplayName("그룹 공개를 끄면서 비공개로 바꾸면 Hermes 는 쓰지 않고 끝나지 않은 실행만 본다")
+    void checksRunsWhenTurningPrivateWhileDisabling() {
+        Agent agent = privateAgent(1L);
+        ReflectionTestUtils.setField(agent, "id", 42L);
+        agent.changeAccess(true, AgentVisibility.GROUP, 1L);
+
+        service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null, null));
+
+        verify(lifecycle).requireIdleLeavingAgentSpace(agent, "a42");
+        verify(lifecycle, never()).rewriteSandboxForOwner(any(Agent.class), any());
+        verify(lifecycle, never()).rewriteSandbox(any(Agent.class), any());
+    }
+
+
+    @Test
     @DisplayName("꺼진 에이전트를 켜면 꺼진 동안 바뀐 공개 범위까지 맞추도록 지금 키로 실행 공간을 다시 저장한다")
     void rewritesSandboxWhenEnabling() {
         Agent agent = privateAgent(1L);

@@ -86,15 +86,27 @@ public class AgentSandboxRelocation {
         });
         // 새 실행을 막은 뒤에 본다. 에이전트 공간에서 나가는데 끝나지 않은 실행이 있으면 그룹 사용자가 시작한 실행일 수 있어, 그 실행이
         // 주인 공간을 이어받지 않게 거절한다. Hermes 는 아직 바뀌지 않아 되돌릴 것이 없다.
-        if (leavesAgentSpace(agent, previousSandboxOwner) && runningExecutions.anyRunning(agentId)) {
-            throw new ApiException(ErrorCode.AGENT_BUSY, "retry after the agent finishes running");
-        }
+        requireIdleLeavingAgentSpace(agent, previousSandboxOwner);
         writeAttempted.set(true);
         if (!defaultToolsets.writeSandbox(profile, desired, agent.sandboxOwner())) {
             // 정책 밖 거절이라 Hermes 는 바뀌지 않았다. 되돌릴 것이 없다.
             writeAttempted.set(false);
             throw new ApiException(
                 ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "the sandbox could not be moved to the new owner");
+        }
+    }
+
+
+    /**
+     * 에이전트 전용 공간에서 나가는데 끝나지 않은 실행이 있으면 {@code AGENT_BUSY} 로 거절한다.
+     *
+     * <p>꺼진 채 비공개로 바꿀 때도 부른다. 그때는 Hermes 를 쓰지 않지만, 공개 상태에서 받은 실행이 Hermes 대기열에 남아 있으면 나중에 켤 때
+     * 주인 공간을 읽고 시작할 수 있다. 실행 시작은 같은 에이전트 잠금 안에서 권한을 다시 보므로, 바꾼 뒤에는 그룹 사용자의 새 실행이 생기지
+     * 않는다.
+     */
+    public void requireIdleLeavingAgentSpace(Agent agent, String previousSandboxOwner) {
+        if (leavesAgentSpace(agent, previousSandboxOwner) && runningExecutions.anyRunning(agent.id())) {
+            throw new ApiException(ErrorCode.AGENT_BUSY, "retry after the agent finishes running");
         }
     }
 

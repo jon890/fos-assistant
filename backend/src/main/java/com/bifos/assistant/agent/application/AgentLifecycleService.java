@@ -227,9 +227,11 @@ public class AgentLifecycleService {
         String previousSandboxOwner = agent.sandboxOwner();
         agent.changeAccess(agent.enabled(), visibility, ownerId);
         // 그룹 공개면 에이전트 전용 공간, 비공개면 주인 공간이다. 거절될 수 있는 검사를 모두 마친 뒤 저장 바로 앞에서 옮긴다.
-        // 꺼진 에이전트는 Hermes 를 부르지 않는다. 관리자 경로가 켤 때 지금 키로 다시 저장한다.
+        // 꺼진 에이전트는 Hermes 를 부르지 않는다. 관리자 경로가 켤 때 지금 키로 다시 저장한다. 끝나지 않은 실행은 꺼져 있어도 본다.
         if (agent.enabled()) {
             rewriteSandboxForOwner(agent, previousSandboxOwner);
+        } else {
+            requireIdleLeavingAgentSpace(agent, previousSandboxOwner);
         }
         return agents.save(agent);
     }
@@ -333,6 +335,12 @@ public class AgentLifecycleService {
     /** {@link AgentSandboxRelocation#rewriteSandboxForOwner} 로 넘긴다. */
     public void rewriteSandboxForOwner(Agent agent, String previousSandboxOwner) {
         sandboxRelocation.rewriteSandboxForOwner(agent, previousSandboxOwner);
+    }
+
+
+    /** {@link AgentSandboxRelocation#requireIdleLeavingAgentSpace} 로 넘긴다. */
+    public void requireIdleLeavingAgentSpace(Agent agent, String previousSandboxOwner) {
+        sandboxRelocation.requireIdleLeavingAgentSpace(agent, previousSandboxOwner);
     }
 
 
