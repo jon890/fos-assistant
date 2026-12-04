@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activeAsk, progressLine } from "../../src/lib/todo.ts";
+import { activeAsk, needsCount, progressLine } from "../../src/lib/todo.ts";
 
 const ASK = [
   "골라 주세요.",
@@ -85,4 +85,10 @@ test("카드에 딸리지 않은 기다리는 것은 확인 필요로 세고 옆
     text: "확인할 일 3건",
     card: null,
   });
+});
+
+test("확인할 일의 수는 확인 필요 카드와 카드에 딸리지 않은 기다리는 것을 더하고 진행 중은 세지 않는다", () => {
+  assert.equal(needsCount({ running: [7], needing: [], loose: 0 }), 0);
+  assert.equal(needsCount({ running: [], needing: [9], loose: 0 }), 1);
+  assert.equal(needsCount({ running: [7], needing: [9], loose: 2 }), 3);
 });

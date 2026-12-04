@@ -5,9 +5,21 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.Objects;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +56,51 @@ public class ChatTestSupportController {
     private final ConversationRepository conversations;
     private final Clock clock;
     private final PrimaryAgentTestSupportController primaries;
+
+    private final AgentExecutionRepository executions;
+    private final ConnectorActionRepository connectorActions;
+    private final ConnectorActionBodies connectorActionBodies;
+
+
+    /** 일반 쓰기를 바로 실행하기 전부터 기본 대화에 남아 있던 승인 카드의 상태를 준비한다. */
+    @PostMapping("/legacy-connector-approval")
+    @Transactional
+    public ResponseEntity<LegacyApproval> legacyConnectorApproval(@RequestBody LegacyApprovalRequest request) {
+        CurrentUser user = currentUser.require();
+        AgentExecution origin = executions.findById(request.executionId()).orElse(null);
+        if (origin == null || !Objects.equals(origin.userId(), user.id()) || origin.conversationId() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        Instant now = clock.instant();
+        var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
+        var action = ConnectorAction.decided(user.id(), request.connectorId(), origin.agentId(), origin,
+            request.hermesTool(), request.toolName(), decision, false, Sha256.hex(UUID.randomUUID().toString()),
+            Sha256.hex(request.argsJson()), now);
+        action.awaitApproval(now.plusSeconds(60));
+        connectorActions.saveAndFlush(action);
+        connectorActionBodies.sealArgs(action, request.argsJson());
+        return ResponseEntity.ok(new LegacyApproval(action.publicId()));
+    }
+
+
+    public record LegacyApprovalRequest(
+        Long executionId, String connectorId, String hermesTool, String toolName, String argsJson) {
+    }
+
+    public record LegacyApproval(UUID actionId) {
+    }
+
+
+    /** E2E 가 승인 요청의 알림 대상과 대조할 점검 자리의 공개 번호를 준다. */
+    @GetMapping("/connector-approvals/{actionId}/conversation")
+    public ResponseEntity<StartedConversation> approvalConversation(@PathVariable UUID actionId) {
+        CurrentUser user = currentUser.require();
+        return connectorActions.findByPublicId(actionId)
+            .filter(action -> Objects.equals(action.userId(), user.id()) && action.conversationId() != null)
+            .flatMap(action -> conversations.findById(action.conversationId()))
+            .map(conversation -> ResponseEntity.ok(new StartedConversation(conversation.publicId())))
+            .orElseGet(() -> ResponseEntity.notFound().build());
+    }
 
 
     /**
