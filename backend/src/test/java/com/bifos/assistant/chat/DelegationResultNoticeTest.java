@@ -255,6 +255,37 @@ class DelegationResultNoticeTest {
 
 
     @Test
+    @DisplayName("결과 답 turn 이 실패하고 다시 전달도 실패해 첫 시도가 마지막 시도가 아니게 돼도 그 첫 turn 은 사람이 보낸 turn 의 실패로 세지 않는다")
+    void retriedFailedResultAnswerIsNotUserTurnFailure() {
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "조사해 줘", Instant.now().minusSeconds(50)));
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "조사원에게 맡겼어요", root.id(), Instant.now().minusSeconds(40)));
+        stub().willReturn(result("auto", "failed", null));
+        finished(delegated());
+        awaitIdle(conversation.id());
+        ResultDelivery delivery = onlyDelivery();
+        AgentExecution first = executions.findById(delivery.lastAttemptExecutionId()).orElseThrow();
+
+        try {
+            chat.retryDelivery(dad, conversation.id(), delivery.id(), event -> {
+            });
+        } catch (ApiException ex) {
+            // 다시 전달 turn 도 실패한다. 실패는 그 turn 의 예외로 올라온다.
+        }
+
+        ResultDelivery after = deliveries.findById(delivery.id()).orElseThrow();
+        assertThat(after.status()).isEqualTo(DeliveryStatus.FAILED);
+        assertThat(after.lastAttemptExecutionId()).as("다시 전달이 마지막 시도를 덮었다").isNotEqualTo(first.id());
+        assertThat(ownConversations.startedByUser(conversation.id(), first.id(), first.startedAt()))
+            .as("첫 결과 답 turn")
+            .isFalse();
+        AgentExecution retried = executions.findById(after.lastAttemptExecutionId()).orElseThrow();
+        assertThat(ownConversations.startedByUser(conversation.id(), retried.id(), retried.startedAt()))
+            .as("다시 전달 turn")
+            .isFalse();
+    }
+
+
+    @Test
     @DisplayName("결과 답 turn 을 중지해 글이 남으면 그 답에 STOPPED 상태가 붙고 대화 끝에는 두지 않는다")
     void stoppedResultAnswerCarriesStoppedState() {
         stub().willReturn(result("auto", "completed", "정리하던 답"));
