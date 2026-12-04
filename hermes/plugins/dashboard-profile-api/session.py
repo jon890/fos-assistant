@@ -66,3 +66,40 @@ def _session_provider_response(name, session_id):
     except Exception as error:
         logger.warning("dashboard-profile-api: session 저장소를 읽지 못했다: %s", _failure_kind(error))
         return _rejected("session 저장소를 읽지 못했다", 503)
+
+
+# profile 디렉터리 아래 Hermes 가 session 기록 파일과 요청 덤프를 두는 폴더다.
+SESSIONS_DIR = "sessions"
+
+
+def _session_files_delete_response(name, session_id):
+    """session 하나의 기록 파일과 요청 덤프를 지운다(docs/features/browser/in-chat-login/design.md 의 「실패와 일관성」).
+
+    Hermes 의 `DELETE /api/sessions/{id}` 는 저장소의 줄만 지우고 `sessions/` 아래 파일을 남긴다.
+    Control Plane 이 로그인 판단 실행의 session 을 지운 뒤 부른다. 지우는 것은 Hermes 가 쓰는 이름
+    `<id>.json`, `<id>.jsonl`, `session_<id>.json`, `request_dump_<id>_*.json` 이고, id 는 글자 그대로 맞춘다.
+    없는 파일은 이미 지운 것으로 본다. 지운 파일 수만 돌려주고 파일 이름과 내용은 돌려주지 않는다.
+    """
+    if (not isinstance(name, str) or not PROFILE_NAME_RE.fullmatch(name)
+            or not isinstance(session_id, str) or not SESSION_ID_RE.fullmatch(session_id)):
+        return _rejected("profile 이름이나 session id 가 올바르지 않다", 400)
+    try:
+        from hermes_cli.profiles import get_profile_dir, profile_exists
+        from starlette.responses import JSONResponse
+
+        if not profile_exists(name):
+            return _rejected("없는 profile 이다", 404)
+        directory = get_profile_dir(name) / SESSIONS_DIR
+        fixed = {session_id + ".json", session_id + ".jsonl", "session_" + session_id + ".json"}
+        dump = "request_dump_" + session_id + "_"
+        removed = 0
+        if directory.is_dir():
+            for entry in directory.iterdir():
+                own = entry.name in fixed or (entry.name.startswith(dump) and entry.name.endswith(".json"))
+                if own and entry.is_file() and not entry.is_symlink():
+                    entry.unlink(missing_ok=True)
+                    removed += 1
+        return JSONResponse({"removed": removed}, status_code=200)
+    except Exception as error:
+        logger.warning("dashboard-profile-api: session 기록 파일을 지우지 못했다: %s", _failure_kind(error))
+        return _rejected("session 기록 파일을 지우지 못했다", 503)

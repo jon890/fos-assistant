@@ -99,7 +99,7 @@ from .sandbox import (
     _sandbox_validate_attachment_snapshot,
 )
 
-from .session import _session_provider_response
+from .session import _session_files_delete_response, _session_provider_response
 from .model_providers import _model_providers_response
 from .model_provider_credentials import CREDENTIAL_ROUTES, _model_provider_credential_request
 from .product_page_toolset import _keep_api_toolsets
@@ -135,8 +135,9 @@ EVENTS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/events$")
 SNAPSHOT_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/snapshot$")
 MODEL_DEFAULTS_RE = re.compile(r"^/api/profiles/([^/]+)/model-defaults$")
 READ_ONLY_ROUTES = {GATEWAY_PATH: _gateway_response, "/api/model-providers": _model_providers_response}  # 토큰만 본다
-# native 하위 에이전트가 쓴 자식 session 의 provider 를 읽는 경로다(ADR-067).
-SESSION_PROVIDER_RE = re.compile(r"^/api/profiles/([^/]+)/sessions/([^/]+)/provider$")
+# native 하위 에이전트가 쓴 자식 session 의 provider 를 읽는 경로(ADR-067)와 로그인 판단 session 의 기록 파일을 지우는 경로다.
+SESSION_ROUTE_RE = re.compile(r"^/api/profiles/([^/]+)/sessions/([^/]+)/(provider|files)$")
+SESSION_ROUTES = {("provider", "GET"): _session_provider_response, ("files", "DELETE"): _session_files_delete_response}
 
 PROFILES_PATH = "/api/profiles"
 PROFILE_PREFIX = "/api/profiles/"
@@ -316,12 +317,12 @@ def _install_gate() -> bool:
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             return await asyncio.to_thread(_model_defaults_response, defaults_match.group(1))
 
-        provider_match = SESSION_PROVIDER_RE.match(path) if method == "GET" else None
-        if provider_match is not None:
+        session_match = SESSION_ROUTE_RE.match(path)
+        session_route = SESSION_ROUTES.get((session_match.group(3), method)) if session_match else None
+        if session_route is not None:
             if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)
-            return await asyncio.to_thread(
-                _session_provider_response, provider_match.group(1), provider_match.group(2))
+            return await asyncio.to_thread(session_route, session_match.group(1), session_match.group(2))
 
         if (path, method) in CREDENTIAL_ROUTES:
             if not _service_token(request):
