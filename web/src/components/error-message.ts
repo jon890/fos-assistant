@@ -174,6 +174,15 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "없는 평가 묶음을 골랐어요. 화면을 새로 읽어 다시 골라 주세요.",
   QUALITY_RUN_BUSY:
     "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요. 끝난 뒤 다시 시작해 주세요.",
+  SHARED_INSTRUCTION_UNREADABLE:
+    "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 실행은 그 절을 기본값으로 쓰고 있어요. 개발자에게 알려 주세요.",
+  SHARED_INSTRUCTION_CONFLICT:
+    "다른 관리자가 먼저 이 절을 고쳤어요. 쓰던 글은 그대로 두었으니 지금 글과 비교한 뒤 다시 저장해 주세요.",
+  SHARED_INSTRUCTION_BLANK: "빈 글은 저장할 수 없어요. 본문을 써 주세요.",
+  SHARED_INSTRUCTION_UNKNOWN:
+    "없는 공통 지침 절이에요. 목록에서 다시 골라 주세요.",
+  SHARED_INSTRUCTION_VERSION_NOT_FOUND:
+    "그 버전이 이력에 없어요. 화면을 새로 읽어 다시 골라 주세요.",
   VAPID_STATE_CHANGED:
     "그사이 VAPID 키가 바뀌었어요. 화면을 새로 읽었으니 다시 확인해 주세요.",
 };
