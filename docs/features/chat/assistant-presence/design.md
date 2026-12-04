@@ -32,7 +32,7 @@ PR1(큰 비서)은 웹만 바꾼다. PR2(원 배지 없애기)는 웹과, 관리
 | 지금 하는 일 줄 | 새 부품 `components/chat/live-line.tsx` 의 `LiveLine` | 글은 `runningLine`, 누르면 도는 답 줄로 간다 |
 | 지금 하는 일의 글 | 새 순수 함수 `runningLine(state)`(`components/chat/activity/activity-summary.ts`) | 지금 `ActivityBlock` 안에 있는 `latestLabel`, `latestTarget` 계산을 옮긴다. 알약과 `LiveLine` 이 같은 함수를 쓴다. 이 파일은 Node 테스트가 직접 읽으므로 `isReadableDetail` 을 상대 경로로 가져온다(rule-59) |
 | 답 자리로 가기 | `MessageList` | 도는 답 줄(첫 글 전의 `pending-assistant` 줄, 글이 흐르면 그 답 줄)에 `data-live-answer` 를 달고, 그 줄로 스크롤하는 함수를 ref(`scrollToLiveRef`)로 대화 화면에 내보낸다 |
-| 큰 얼굴의 모습 | `lib/jelly-mood.ts` 의 `faceLook`, `useJellyFace` | 인자에서 `answerVisible` 을 지운다. 기본 대화의 큰 얼굴과 지금 하는 일 줄은 대화 에이전트 행(`currentAgent`)이 없어도 `liveMood` 로 정한다 |
+| 큰 얼굴의 모습 | `lib/jelly-mood.ts` 의 `faceLook`, `components/chat/use-jelly-face.ts` 의 `useJellyFace` | 인자에서 `answerVisible` 을 지운다. 기본 대화의 큰 얼굴과 지금 하는 일 줄은 대화 에이전트 행(`currentAgent`)이 없어도 `liveMood` 로 정한다 |
 | 답 자리 보임 관찰 | `useLiveAvatar`, `use-in-scroll-view.ts` | 쓰는 곳이 없어지므로 `onVisible`, `tail` 표지, `useInScrollView` 를 지운다 |
 | 새 대화 캐릭터 | `StartScreenHeader` | 인사 위에 96px 젤리와 지은 이름을 둔다. 지은 이름은 이미 받는 `agents` 에서 `assistantNameOf` 로 고른다 |
 
@@ -47,7 +47,7 @@ PR1(큰 비서)은 웹만 바꾼다. PR2(원 배지 없애기)는 웹과, 관리
 | 에이전트 캐릭터 | `AgentAvatar` | 이모지가 없으면 배지를 그리지 않는다. 새 선택 속성 `primary` 가 있으면 문맥(`PrimaryAgentProvider`)보다 앞선다 |
 | 이름 첫 글자 | `lib/agent-badge.ts` 의 `initialOf` | 쓰는 곳이 없어져 지운다. 앱 아이콘 그림(`lib/app-icon.tsx`)의 첫 글자는 따로 둔 함수라 이 PR 이 건드리지 않는다 |
 | 아이콘 고르기 | `IntroductionPickers` | `initialLetter` 속성을 지운다. 첫 칸의 읽기 이름은 "이모지 없음", 내용은 `AgentAvatar`(`icon: null`, 지금 고른 `color`, `primary={false}`)다 |
-| 비서 소개 절 | `AgentIntroductionSection` | `primary` 면 `IntroductionPickers` 를 그리지 않는다. 저장 요청은 처음 읽은 `icon`, `color` 를 그대로 보낸다 |
+| 비서 소개 절 | `AgentIntroductionSection` | `assistant` 면 `IntroductionPickers` 를 그리지 않는다. 저장 요청은 처음 읽은 `icon`, `color` 를 그대로 보낸다 |
 | 관리자 화면의 비서 판정 | Control Plane `AgentAdminDtos.AdminAgentView`, `PrimaryAgents`, 포트 `ReservedProfileNames` | 응답에 `primary` 를 더한다. `PrimaryAgents` 에 에이전트가 주인의 기본 비서인지 보는 입구를 더하고 목록과 수정 응답이 채운다. 만들기 응답은 늘 거짓이다 |
 | 비서 모습과 빈 이름 허용의 구분 | `agent-detail-loader.tsx`, `AgentIntroductionSection` | 지금 `primary`(요청자 자신의 기본 비서, 빈 이름 저장과 지우기 단추에 쓴다)는 그대로 두고, 모습용 새 속성 `assistant` 를 더한다. `assistant` 는 `primary` 이거나 관리자 응답의 `primary` 다 |
 | 로그인 화면 | `app/signin/page.tsx` | 첫 글자 원을 48px `AgentJelly`(`idle`, `still`)로 바꾼다. 살구빛은 젤리 기본 토큰이 정한다 |
@@ -164,7 +164,8 @@ PR1 은 API, 사건, 저장 데이터를 바꾸지 않는다. 바뀌는 것은 �
 ### 관리자 응답의 비서 표시(PR2)
 
 `GET /api/v1/admin/agents` 목록과 수정 응답의 `AdminAgentView` 에 `primary`(불린)를 더한다. 뜻은 "이 에이전트가 주인의 기본 비서다" 이고, 사용자 목록의 `primary`(요청자의 기본 비서다)와 달리 주인을 기준으로 한다.
-판정은 `PrimaryAgents` 가 갖는다. 기본 비서는 첫 로그인이 사용자의 기본 profile 을 가리키게 만든 에이전트이고 만들기는 허용 목록이 쥔 profile 이름을 받지 않는다(`PrimaryAgents` 머리 주석). 그래서 주인이 있고 그 profile 이 허용 목록이 쥔 이름(`ReservedProfileNames.reservedByPerson`)이면 기본 비서다. 지금 `reservedByPerson` 은 부를 때마다 허용 목록 테이블을 한 번 조회한다(`AllowedPersonProfileNames`). 목록 응답은 에이전트마다 부르지 않고, 포트 `ReservedProfileNames` 에 허용 목록이 쥔 profile 이름 집합을 한 번에 돌려주는 입구를 더해 한 번 읽은 집합으로 판정한다. 수정 응답은 에이전트 하나라 `reservedByPerson` 을 그대로 쓴다.
+판정은 `PrimaryAgents` 가 갖고 요청자 기준의 `PrimaryAgents.of` 와 같은 규칙이다. 주인이 있고, 에이전트의 profile 이 그 주인의 기본 profile(허용 목록의 `hermes_profile`)과 같으면 기본 비서다. profile 이름이 허용 목록의 누군가 것인지만 보면, 주인을 다른 사용자로 바꾼 옛 비서도 비서로 보이므로 주인의 profile 과 비교한다.
+지금 기본 profile 은 메일 하나씩 허용 목록 테이블을 조회해 읽는다(`AllowedPersonProfileNames.profileOf`). 목록 응답은 에이전트마다 부르지 않는다. 포트 `ReservedProfileNames` 에 여러 사용자의 기본 profile 을 한 번에 돌려주는 입구(사용자 번호에서 기본 profile 로 가는 표)를 더해, 목록의 주인들을 한 번 읽은 표로 판정한다. 수정 응답은 에이전트 하나라 같은 입구에 주인 하나를 넘긴다.
 웹 `AdminAgent` 타입에 `primary?: boolean` 을 더한다. 옛 응답에는 없을 수 있어 없으면 거짓이다. `agent-detail-loader.tsx` 는 `assistant = primary || adminAgent?.primary === true` 를 소개 절에 넘긴다.
 관리자가 다른 사용자의 비서 이름을 비우는 것은 지금처럼 서버가 거절한다(에이전트 아바타 설계 DECISION1). 그래서 빈 이름 허용은 `primary` 그대로 두고 모습과 고르기 숨김만 `assistant` 를 쓴다.
 
@@ -185,8 +186,8 @@ PR1 은 API, 사건, 저장 데이터를 바꾸지 않는다. 바뀌는 것은 �
 
 | 작업 | 겹치는 곳 | 순서 |
 | --- | --- | --- |
-| 지난 대화 없애기 PR2(#1234, 열림) | `app-shell.tsx`, `chat-chrome.tsx`, `mobile-top-bar.tsx`, `conversation-session-view.tsx`, `conversation-header.spec.ts`. 보관함 대화의 뒤로 가기 단추와 목적(`ChatPurpose`)을 지운다 | 먼저 머지된 쪽 위에 다른 쪽이 합친다. #1234 가 먼저면 PR1 의 `face` 조건은 "대화 경로" 하나이고, 스펙 범위 밖의 "보관함 대화의 위 막대" 는 남지 않는다. PR1 이 먼저면 #1234 가 세 칸 줄의 보관함 분기를 지운다 |
-| [할 일 화면](../todo-screen/design.md) PR1(구현 중, 브랜치 `jon890/todo-screen-pr1`) | 곳 목록과 탭 바(`places.tsx`, `place-of.ts`). 위 막대 컴포넌트는 고치지 않는다 | 의존 없음. 2026-12-04 그 브랜치에는 main 위 커밋이 아직 없다 |
+| 지난 대화 없애기 PR2(#1234, 열림) | `app-shell.tsx`, `chat-chrome.tsx`, `mobile-top-bar.tsx`, `conversation-session-view.tsx`, `conversation-header.spec.ts`, `agent-introduction.spec.ts`, `agent-team-room.spec.ts`. 보관함 대화의 뒤로 가기 단추와 목적(`ChatPurpose`)을 지운다 | 먼저 머지된 쪽 위에 다른 쪽이 합친다. #1234 가 먼저면 PR1 의 `face` 조건은 "대화 경로" 하나이고, 스펙 범위 밖의 "보관함 대화의 위 막대" 는 남지 않는다. PR1 이 먼저면 #1234 가 세 칸 줄의 보관함 분기를 지운다 |
+| [할 일 화면](../todo-screen/design.md) PR1(구현 중, 브랜치 `jon890/todo-screen-pr1`) | 서버 PR(완료한 일 API)은 이 기능과 겹치지 않는다. 뒤이을 화면 PR 은 곳 목록과 탭 바(`places.tsx`, `place-of.ts`)와 함께 `app-shell.tsx`(점 provider), `conversation-session-view.tsx`, `message-list.tsx`(대화에서 보기의 `at`, `card` 진입)를 고친다 | 먼저 머지된 쪽 위에 다른 쪽이 합친다. 이 기능의 PR1 은 `MessageList` 에 도는 답 줄 표지와 스크롤 입구만 더하므로 그 PR 의 진입 스크롤과 함께 둘 수 있다 |
 | 할 일 화면 PR2(아직) | 위 막대와 머리 줄의 "할 일" 단추(`todo.entry`)를 지운다 | 의존 없음. PR1 의 오른쪽 칸은 단추가 없어도 남아 가운데가 유지된다. 오른쪽 칸을 지우려면 왼쪽 칸도 함께 지워야 한다는 것을 PR1 이 할 일 화면 설계에 개정 줄로 남긴다 |
 | 큰 작업 카드 PR1-5, PR2 | `task-card.tsx`, `delegation-lines.tsx` 의 카드와 결과 줄 | PR2 는 `AgentAvatar` 안만 바꾸므로 그 부품을 쓰는 새 줄도 함께 바뀐다 |
 
@@ -195,12 +196,12 @@ PR1 은 API, 사건, 저장 데이터를 바꾸지 않는다. 바뀌는 것은 �
 | 요구사항 | 경계 | 환경 |
 | --- | --- | --- |
 | REQ1 | 360px 에서 "토리" 사용자의 위 막대에 44px 얼굴과 제목이 있고, 묶음의 가로 가운데와 화면 가운데의 차이가 1px 안인지, 이름을 짓지 않은 사용자는 앱 이름인지, 긴 이름이 한 줄 말줄임인지, 위로 스크롤해도 위 막대가 보이는지 본다 | 브라우저 테스트 모바일(360px) |
-| REQ2 | `runningLine` 의 글(도는 도구, 비서 안내, 첫 사건 전)을 단위 테스트로 본다. 가짜 Hermes 가 검색 도구를 부르는 동안 한 줄이 알약과 같은 문장과 대상이고 걸린 시간이 없는지, 도구가 바뀌면 글이 바뀌는지, 누르면 대화 맨 아래로 가는지, 답이 끝나면 맡긴 일 한 줄이나 빈 자리로 돌아가는지, 브라우저 상태 줄이 생기면 이름이 남고 한 줄이 상태 줄인지, 위 막대와 머리 줄 높이가 한 줄 유무와 상관없이 같은지 본다 | Node 테스트, 브라우저 테스트(360px, 1280px) |
+| REQ2 | `runningLine` 의 글(도는 도구, 비서 안내, 첫 사건 전)을 단위 테스트로 본다. 가짜 Hermes 가 검색 도구를 부르는 동안 한 줄이 알약과 같은 문장과 대상이고 걸린 시간이 없는지, 도구가 바뀌면 글이 바뀌는지, 위로 스크롤한 뒤 누르면 도는 답 줄의 끝이 스크롤 상자 안에 보이는지(그 답 아래에 맨 아래 카드가 있는 경우도), 답이 끝나면 맡긴 일 한 줄이나 빈 자리로 돌아가는지, 브라우저 상태 줄이 생기면 이름이 남고 한 줄이 상태 줄인지, 위 막대와 머리 줄 높이가 한 줄 유무와 상관없이 같은지 본다 | Node 테스트, 브라우저 테스트(360px, 1280px) |
 | REQ3 | 1280px 머리 줄 가운데에 얼굴과 "토리", 답이 도는 동안 지금 하는 일이 있고 왼쪽 끝에 얼굴(`header-assistant-face` 의 위치)이 없는지, 이름을 짓지 않으면 제목 줄이 없는지 본다 | 브라우저 테스트 데스크톱 |
 | REQ4 | `faceLook` 표를 단위 테스트로 본다. 답 자리가 보이는 채로 가짜 Hermes 가 브라우저 도구를 부르면 위 막대 얼굴과 답 자리 캐릭터가 모두 `browser`, `loop` 인지, 답이 끝나고 확인할 일이 있으면 `waiting`, 없으면 `still` 인지 본다 | Node 테스트, 브라우저 테스트 |
-| REQ5 | 메시지 없는 "토리" 사용자의 360px, 1280px 새 대화 화면에 96px 캐릭터(`blink`)와 "토리" 가 있고 위 막대와 머리 줄 가운데가 비었는지, 이름을 짓지 않으면 캐릭터만 있는지, 첫 메시지 뒤 큰 캐릭터가 없고 위 막대 묶음이 있는지 본다. `html` 에 `data-keyboard="open"` 을 두거나 세로를 줄인 창에서 캐릭터가 숨고 입력창의 위치가 캐릭터 없는 화면과 같은지 본다. 기본 비서를 끈 사용자와 목록 읽기 실패에서 캐릭터가 없는지 본다 | 브라우저 테스트(360px, 1280px) |
+| REQ5 | 메시지 없는 "토리" 사용자의 360px, 1280px 새 대화 화면에 96px 캐릭터(`blink`)와 "토리" 가 있고 위 막대와 머리 줄 가운데가 비었는지, 이름을 짓지 않으면 캐릭터만 있는지, 첫 메시지 뒤 큰 캐릭터가 없고 위 막대 묶음이 있는지 본다. `html` 에 `data-keyboard="open"` 을 두거나 세로를 줄인 창에서 캐릭터가 숨고 입력창의 위치가 캐릭터 없는 화면과 같은지 본다. 기본 비서를 끈 사용자와 목록 읽기 실패에서 캐릭터가 없는지 본다. 360px 에서 입력창에 초점을 준 뒤 키보드 표지(`data-keyboard="open"`)와 보이는 높이를 줄인 상태에서 입력창 전체가 보이는 영역 안에 있는지 본다. 캐릭터가 숨으며 입력창이 약 60px 올라가도 화면 밖으로 밀리지 않아야 한다(rule-69) | 브라우저 테스트(360px, 1280px) |
 | REQ6 | 이모지 있는 전문 에이전트, 이모지 없는 전문 에이전트, 이름을 짓지 않은 비서가 있는 사용자로 스펙이 든 자리를 열어 `agent-badge` 가 하나도 없고 같은 자리에 젤리(`agent-avatar` class)가 있으며, 이모지 없는 에이전트의 젤리에 배지가 없는지 본다. 로그인 화면에 첫 글자가 없고 젤리가 있는지 본다 | 브라우저 테스트(360px, 1280px, 라이트와 다크) |
-| REQ7 | 설정과 만들기 화면의 "이모지 없음" 칸이 읽기 이름 "이모지 없음" 이고 글자가 없으며, 색을 바꾸면 저장 전에 칸의 젤리 색 class 가 바뀌는지, 그 칸을 골라 저장하면 목록의 젤리에 배지가 없는지, 비서 설정에 아이콘과 색 고르기가 없고 전에 이모지를 고른 비서도 살구빛인지 본다. 관리자 영역에서 다른 사용자의 비서를 열면 살구빛이고 고르기가 없는지 본다. Control Plane 통합 테스트로 관리자 목록의 `primary` 가 기본 비서에만 참이고 전문 에이전트와 주인 없는 에이전트는 거짓인지, 목록이 허용 목록을 한 번만 읽는지 본다 | 브라우저 테스트, H2 통합 테스트 |
+| REQ7 | 설정과 만들기 화면의 "이모지 없음" 칸이 읽기 이름 "이모지 없음" 이고 글자가 없으며, 색을 바꾸면 저장 전에 칸의 젤리 색 class 가 바뀌는지, 그 칸을 골라 저장하면 목록의 젤리에 배지가 없는지, 비서 설정에 아이콘과 색 고르기가 없고 전에 이모지를 고른 비서도 살구빛인지 본다. 관리자 영역에서 다른 사용자의 비서를 열면 살구빛이고 고르기가 없는지 본다. Control Plane 통합 테스트로 관리자 목록의 `primary` 가 기본 비서에만 참이고 전문 에이전트, 주인 없는 에이전트, 주인을 다른 사용자로 바꾼 옛 비서는 거짓인지, 목록이 허용 목록을 한 번만 읽는지 본다 | 브라우저 테스트, H2 통합 테스트 |
 | REQ8 | 움직임 줄이기를 켠 브라우저에서 큰 얼굴과 새 대화 캐릭터 안 모든 요소의 `animation-name` 이 `none` 인지, 캐릭터가 `aria-hidden` 이고 제목과 한 줄이 접근성 트리의 글로 있는지, 한 줄 조상에 `aria-live` 가 없는지 본다. PR2 는 이름표 자리 젤리가 `still` 이고 `aria-hidden` 인지 본다 | 브라우저 테스트 |
 
 화면 사진은 PR 마다 라이트와 다크의 360px, 1280px 를 남겨 작성자와 verify 가 눈으로 본다.
@@ -212,7 +213,10 @@ PR1 은 API, 사건, 저장 데이터를 바꾸지 않는다. 바뀌는 것은 �
 | PR1 | `browser-card.spec.ts`, `warm-chat-screen.spec.ts` | 상태 줄이 보이면 제목이 숨는다. 얼굴이 제목 왼쪽에 있다 |
 | PR1 | `composer-start-agent.spec.ts`, `warm-chat-screen.spec.ts` | 빈 기본 대화(새 대화 화면)의 위 막대에 얼굴과 제목이 보인다 |
 | PR2 | `agent-introduction.spec.ts`, `agent-team-delegation.spec.ts`, `agent-avatar-specialist.spec.ts` | 원 배지(`agent-badge`)와 첫 글자 배지의 글자 |
+| PR1 | `agent-team-room.spec.ts`(53, 54줄), `agent-avatar-name.spec.ts`(139줄부터 152줄) | 위 막대 제목과 얼굴의 자리, 머리 줄 이름이 상태 줄 묶음(`conversation-status`) 안에 있다는 단언 |
 | PR2 | `warm-chat-screen.spec.ts`, `conversation-header.spec.ts`, `agent-team-room.spec.ts`, `composer-start-agent.spec.ts` | `agent-badge` 가 0개라는 단언. 부품을 지우면 늘 참이라 아무것도 보지 않으므로, 이름표 젤리(`agent-avatar` class)가 없는지로 바꾼다 |
+
+`agent-badge` 가 0개라는 단언은 부품을 지운 뒤 늘 참이라 원 배지가 다시 생기는 것을 막지 못한다. PR2 는 `test/repo/` 에 정적 검사를 더한다. `web/src` 에서 `AgentBadge`, `initialOf`, 이름이나 앱 이름의 첫 글자를 꺼내 그리는 식(`Array.from(name)[0]` 같은 것)이 다시 나오면 실패한다. 앱 아이콘 그림(`lib/app-icon.tsx`)만 예외로 둔다.
 
 ## 다른 기능의 규칙 변경
 
@@ -228,7 +232,7 @@ PR1 은 API, 사건, 저장 데이터를 바꾸지 않는다. 바뀌는 것은 �
 | [에이전트 아바타 설계](../agent-avatar/design.md) 의 "캐릭터 색과 배지(PR3)" | 첫 글자 배지 줄과 "움직이지 않는 자리는 `AgentBadge` 그대로" 문단의 개정 줄 | PR2 |
 | `web/docs/code-architecture.md` 색 표와 부품 자리 | `AgentBadge` 를 지우고 이름표 자리가 `AgentAvatar` 다 | PR2 |
 | [할 일 화면 설계](../todo-screen/design.md) 의 "옆 패널 지우기(PR2)" | 위 막대와 머리 줄의 오른쪽 칸을 지우면 왼쪽 칸도 함께 지워야 가운데 묶음이 화면 가운데에 남는다는 개정 줄 | PR1 |
-| [에이전트 팀 스펙](../../agent/agent-team/spec.md) DECISION3, [에이전트 팀 README](../../agent/agent-team/README.md) 의 이름표 표, [대화 README](../chat/README.md) 의 답 이름표 줄, [에이전트 아바타 README](../agent-avatar/README.md) 의 전문 에이전트 배지 줄 | 이름표가 원 배지가 아니라 젤리이고, 이모지를 고르지 않으면 배지 없는 색 젤리라는 개정 줄과 지금 동작 | PR2 |
+| [에이전트 팀 스펙](../../agent/agent-team/spec.md) DECISION3, [에이전트 팀 설계](../../agent/agent-team/design.md) 의 REQ2 줄과 화면 자리 표, 내장 위임 결과 줄의 이름표 문단, 기본 비서 판정 문단(관리자 목록에도 주인 기준 `primary` 가 있다), [에이전트 팀 README](../../agent/agent-team/README.md) 의 이름표 표와 목록 응답 `primary` 문단, [에이전트 아바타 README](../agent-avatar/README.md) 의 "맡김 줄, 승인 카드의 요청자, 에이전트 목록, 답 옆 이름표는 지금 이모지 이름표 그대로다" 줄, [대화 README](../chat/README.md) 의 답 이름표 줄, [에이전트 아바타 README](../agent-avatar/README.md) 의 전문 에이전트 배지 줄 | 이름표가 원 배지가 아니라 젤리이고, 이모지를 고르지 않으면 배지 없는 색 젤리라는 개정 줄과 지금 동작 | PR2 |
 | 이 기능의 README | 지금 동작과 상태 줄 | PR1, PR2 |
 
 새 ADR 은 만들지 않는다. 스펙의 "결정 기록 연결" 이 정한 대로 원본마다 개정 줄을 단다.
