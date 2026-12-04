@@ -173,12 +173,8 @@ public class ProactiveCheckService {
 
 
     /**
-     * 개인 지식 처음 채우기를 새 점검 자리에서 연다(ADR-20261203 / personal-knowledge). 계기는 {@code KNOWLEDGE_SEED} 이고 에이전트의 쓰기
-     * 허용과 상관없이 읽기 경계로 돈다. 답과 보고, 무소식 줄, 실패 알림 줄을 남기지 않는다. 바쁘면 {@code USER_BUSY} 나 {@code CONVERSATION_BUSY}
-     * 로 거절한다.
-     *
-     * @param primaryCode 기본 비서의 code
-     * @param beforeRun 살펴보기 줄과 같은 트랜잭션에서 부른다. 처음 채우기 줄을 이 안에서 도는 줄로 바꿔 둘이 어긋나지 않게 한다
+     * 개인 지식 처음 채우기를 새 점검 자리에서 읽기 경계로 연다(ADR-20261203 / personal-knowledge). 답, 보고, 무소식 줄, 실패 알림 줄을 남기지 않는다.
+     * 바쁘면 {@code USER_BUSY} 나 {@code CONVERSATION_BUSY} 로 거절한다. {@code beforeRun} 은 살펴보기 줄과 같은 트랜잭션에서 처음 채우기 줄을 바꾼다.
      */
     public void startKnowledgeSeed(CurrentUser user, String primaryCode, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, primaryCode);
