@@ -42,7 +42,7 @@ covers: `docs/features/connectors/chat-service-connection/spec.md`
 
 연결 칸 카드 API 와 넘기기 목록은 줄의 인자에서 플러그인 번호를 읽는다. 연결만 부탁한 카드가 "다 했어요" 로 닫힐 때 그 연결이 `READY` 면 글 없이 알림 줄 "연결됐어요. 이제 ○○ 일을 맡겨 주세요." 를 남긴다. 아니면 지금처럼 이어 간다.
 브라우저 도구(`browser_tab_open`, `browser_page_read`, `browser_page_screenshot`, `browser_page_act`)는 열 주소나 읽은 탭의 호스트를 플러그인이 맡으면 열거나 읽지 않고 `plugin_site` 로 거절한다. 연결이 있으면 그 플러그인 도구로 하라고 알리고, 없으면 연결 카드를 `then` 참으로 띄운다. 맡는지 판정하지 못하면 거절한다.
-코드는 `ServiceConnects.connectPlugin`, `BrowserOwnedSites`, `HandoffConnections` 가 갖는다. 칸 없는 플러그인의 로그인 뒤 확인, 누르기의 `href` 판정, 탭 목록의 `plugin` 칸은 이후 단계다.
+코드는 `ServiceConnects.connectPlugin`, `BrowserOwnedSites`, `HandoffConnections` 가 갖는다. 칸 없는 플러그인의 "연결하기" 는 `HandoffConnections.start` 가 빈 값으로 확인 도구를 돌린다. 확인 도구가 로그인에서 멈추면 카드 줄이 로그인 카드로 바뀌고, 로그인을 마치면 `HandoffButtons` 가 확인을 한 번 더 돌린다. 탭 목록의 `plugin` 칸은 이후 단계다.
 
 ## 저장한 로그인 꺼내기 기록
 
