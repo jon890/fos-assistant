@@ -20,7 +20,8 @@
 //   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
 //   origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 추적하지 않은 파일도 포함한다.
 //   비교 기준이 없으면 분류 검사를 돌린다. 바뀐 것이 없으면 건너뛴다.
-//   나머지 backend 테스트, MySQL, 웹 빌드, 브라우저, e2e, 커넥터, Hermes 는 PR CI 가 확인한다.
+//   나머지 backend 테스트, MySQL, 웹 빌드, 커넥터, Hermes 는 PR CI 가 확인한다.
+//   브라우저 shard 와 e2e 는 PR CI 도 「검사:전체」 라벨이 있을 때만 돌고, 6시간마다 도는 main 정기 실행이 확인한다.
 //   금융 대역을 실행하지 않는 --fast 에서는 tossinvest 의존성을 설치하지 않는다.
 // 전체 검사는 tossinvest 의존성을 설치하기 전에 로컬 bun 버전을 .tool-versions 의 bun(CI 의 `bun-version-file` 이 읽는 값)과 비교해 다르면 알린다(멈추지 않는다).
 // 인자는 브라우저 검사에만 넘긴다. 인자가 없으면 브라우저 검사 전체를 돌린다.
