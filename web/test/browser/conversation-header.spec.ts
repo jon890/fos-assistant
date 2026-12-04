@@ -53,7 +53,13 @@ test("기본 대화는 기본 비서의 이름표와 이름을 그리지 않고 
     );
     if (testInfo.project.name !== "mobile") {
       await expect(page.getByTestId("conversation-status")).toHaveCount(1);
-      await expect(page.getByRole("main").getByText("이름 검사 비서")).toBeHidden();
+      // 머리 줄 왼쪽의 지은 비서 이름(header-assistant-name)은 따로 보이는 자리라 이 셈에서 뺀다.
+      await expect(
+        page
+          .getByRole("main")
+          .getByText("이름 검사 비서")
+          .and(page.locator(':not([data-testid="header-assistant-name"])')),
+      ).toBeHidden();
     }
 
     // 보관함 대화는 지금처럼 머리 줄과 답에 이름이 있다.
