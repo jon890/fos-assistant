@@ -242,7 +242,7 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-direct-save). */
+    /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-auto-save). */
     public static Memory proposed(
         Long ownerUserId,
         String title,
@@ -267,8 +267,8 @@ public class Memory extends CreatedAtEntity {
 
 
     /**
-     * 사용자가 대화에서 직접 말해 바로 저장한 개인 항목이다(ADR-20261204 / memory-direct-save). 그 말을 승인으로 보아 곧 ACCEPTED 이고 승인한 사람은
-     * 주인이다.
+     * 에이전트가 바로 저장한 개인 항목이다(ADR-20261204 / memory-auto-save). 사람 승인 없이 곧 ACCEPTED 이고 승인한 사람 칸에는
+     * 주인을 둔다.
      */
     public static Memory remembered(
         Long ownerUserId,

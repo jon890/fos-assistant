@@ -11,7 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 출처 표시를 더하는 규칙과 JSON 왕복을 확인한다(docs/features/memory/memory-capture-rules/design.md 의 「출처 표시」). */
+/** 출처 표시를 더하는 규칙과 JSON 왕복을 확인한다(docs/features/memory/memory/README.md 의 「출처 표시」). */
 class MemoryProvenanceTest {
 
     private static final Instant T0 = Instant.parse("2026-12-04T00:00:00Z");

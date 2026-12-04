@@ -65,7 +65,7 @@ public class McpCaptureJudge {
 
     /**
      * 이 호출이 남길 출처 표시다(ADR-20261204 / memory-auto-save). 저장을 막지 않고 {@code /memory} 에 보일 표시만 낸다. 뜻은
-     * {@code docs/features/memory/memory-capture-rules/design.md} 의 「저장 판정을 출처 표시로 바꾼다」 가 갖는다.
+     * {@code docs/features/memory/memory/README.md} 의 「출처 표시」 가 갖는다.
      *
      * <p>{@code UNATTENDED} 는 origin 실행만 본다. 결과 전달 turn 이 있던 기본 대화에서 사용자가 직접 한 말까지 사람 없는 실행에서 온 것으로 보이지 않게 한다.
      * 대화에 섞인 무인 실행의 결과는 바깥 글처럼 {@code EXTERNAL} 로 본다.

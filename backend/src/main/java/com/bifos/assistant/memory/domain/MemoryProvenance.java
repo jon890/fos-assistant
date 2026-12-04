@@ -10,7 +10,7 @@ import java.util.Objects;
 
 /**
  * 문서를 어디서 알았는지의 표시다(ADR-20261204 / memory-auto-save). 바깥 글을 읽은 대화나 사람의 질문 없는 실행에서 저장하거나 고친 문서에 붙는다.
- * 실행에는 넣지 않고 {@code /memory} 에만 보인다. 칸의 뜻은 {@code docs/features/memory/memory-capture-rules/design.md} 의 「출처 표시」 가 갖는다.
+ * 실행에는 넣지 않고 {@code /memory} 에만 보인다. 칸의 뜻은 {@code docs/features/memory/memory/README.md} 의 「출처 표시」 가 갖는다.
  *
  * @param marks 표시. 종류와 대화가 같은 표시는 하나이고, 종류마다 최근 대화 {@link #PER_KIND_MAX} 개까지다
  */
