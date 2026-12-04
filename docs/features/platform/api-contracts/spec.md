@@ -1,5 +1,7 @@
 # Control Plane API 를 OpenAPI 계약으로 두고 백엔드와 웹이 그 계약에서 타입을 만든다
 
+확인: 2026-12-04
+
 ## 목표
 
 Control Plane API 의 요청과 응답 모양을 저장소의 OpenAPI 계약 한곳에 두고, 백엔드와 웹이 그 계약에서 타입을 만들어 쓴다.
