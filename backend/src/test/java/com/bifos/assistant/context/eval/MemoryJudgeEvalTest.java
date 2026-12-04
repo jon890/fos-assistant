@@ -91,7 +91,7 @@ class MemoryJudgeEvalTest {
         fixture = new MemoryEvalFixture(DATASET, memories, agents, grants, jdbc, clock, migration);
         Map<String, Long> agentIds = fixture.createAgents();
         ContextAssembler assembler = TestContextAssemblers.of(memoryService, properties, clock);
-        String withoutMemory = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.PROACTIVE).instructions();
+        String withoutMemory = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, InstructionScope.PROACTIVE).instructions();
         List<JudgeInput> inputs = new ArrayList<>();
         for (Case each : DATASET.cases()) {
             if (each.judge().isEmpty()) {
@@ -102,7 +102,7 @@ class MemoryJudgeEvalTest {
             inputs.add(new JudgeInput(
                 each.id(),
                 each.question(),
-                assembler.withResponseInstructions(context, InstructionScope.PROACTIVE).instructions(),
+                assembler.withResponseInstructions(context, TestContextAssemblers.USER, InstructionScope.PROACTIVE).instructions(),
                 withoutMemory,
                 each.judge()));
         }

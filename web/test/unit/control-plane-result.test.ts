@@ -31,6 +31,20 @@ test("JSON 오류 본문은 Control Plane 의 코드와 문구를 그대로 옮�
   });
 });
 
+test("보관 실패 응답의 까닭과 참조를 읽는다", () => {
+  const details = {
+    code: "ARTIFACT_VAULT_UNSUPPORTED",
+    message: "outside_address",
+    reason: "outside_address",
+    reference: "https://cdn.example.test/resource",
+  };
+  assert.deepEqual(readControlPlaneResult(422, JSON.stringify(details)), {
+    ok: false,
+    status: 422,
+    ...details,
+  });
+});
+
 test("성공 본문은 읽은 값을, 빈 본문은 null 을 준다", () => {
   assert.deepEqual(readControlPlaneResult(200, JSON.stringify({ id: 1 })), { ok: true, status: 200, data: { id: 1 } });
   assert.deepEqual(readControlPlaneResult(204, ""), { ok: true, status: 204, data: null });

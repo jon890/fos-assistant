@@ -546,7 +546,7 @@ Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/contr
 
 #### 공통 실행 지침
 
-`ContextAssembler.withResponseInstructions` 는 Memory 예산 밖에 답변 형식과 도구 호출 지침을 더한다.
+`ContextAssembler.withResponseInstructions` 는 Memory 예산 밖에 답변 형식과 도구 호출 지침을 더한다. 절의 글은 요청자 그룹이 고친 글이 있으면 그 글이고 없으면 기본값이다([공통 지침](../../admin/shared-instructions/README.md)).
 대화, Control Plane 이 시작한 자식 실행, 먼저 살펴보기에 같은 도구 호출 지침을 보내고, 새 profile 과 기존 profile 모두 다음 실행부터 받는다.
 로컬 MCP 도구는 같은 서버의 읽기 도구라도 각각 호출하도록 안내한다. Hermes 의 단건 제한과 원격 도구 구분은 [도구 hook 과 승인](../../../../hermes/docs/contract/tool-hooks.md#tool_call-의-단건-제한)이 갖는다.
 
