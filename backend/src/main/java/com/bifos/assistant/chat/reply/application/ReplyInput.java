@@ -139,7 +139,8 @@ public class ReplyInput {
         boolean transfer = RoomLines.isTransfer(message);
         boolean answer = message.role() == MessageRole.ASSISTANT || transfer;
         // 결과 메시지는 JSON 대신 사람이 읽는 글을 넣는다(check-result-message 설계 「결과 메시지의 저장 모양」)
-        String quoted = answer ? MediaPathMask.strip(RoomResults.readable(message.content())) : message.content();
+        String content = RoomLines.isResult(message) ? RoomResults.readable(message.content()) : message.content();
+        String quoted = answer ? MediaPathMask.strip(content) : content;
         if (quoted.length() > QUOTE_LIMIT) {
             quoted = quoted.substring(0, QUOTE_LIMIT) + "\n(뒤를 잘랐다)";
         }
