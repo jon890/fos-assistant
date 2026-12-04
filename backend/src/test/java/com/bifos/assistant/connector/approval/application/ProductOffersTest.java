@@ -32,14 +32,21 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.MysqlCase;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
@@ -405,6 +412,107 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         assertThat(offers.list(user, conversationId()).stream().filter(card -> card.offerId().equals(expired)).findFirst().orElseThrow().status())
             .isEqualTo("EXPIRED");
         assertThat(offers.list(user, conversationId()).getLast().status()).isEqualTo("OPEN");
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("같은 대화에 카드 둘을 함께 만들면 둘 다 생기고 앞 카드만 접힌다")
+    void concurrentCreatesFoldOnlyTheEarlierCard() throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<ConnectorPolicyAnswer>> tasks = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                String call = UUID.randomUUID().toString();
+                tasks.add(pool.submit(() -> {
+                    start.await();
+                    return showCard(call);
+                }));
+            }
+            start.countDown();
+            List<ConnectorPolicyAnswer> answers = new ArrayList<>();
+            for (Future<ConnectorPolicyAnswer> task : tasks) {
+                answers.add(task.get(20, TimeUnit.SECONDS));
+            }
+            assertThat(answers).extracting(ConnectorPolicyAnswer::message)
+                .allMatch(message -> message.contains("상품 고르기 카드를 대화에 띄웠다"));
+            var cards = offers.list(user, conversationId());
+            assertThat(cards).extracting(OfferView::status).containsExactly("FOLDED", "OPEN");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("고르기와 새 카드 생성이 겹쳐도 고른 카드는 접히지 않고 접힌 카드의 고르기는 거절된다")
+    void chooseOverlappingNewCardKeepsChosenRow() throws Exception {
+        showCard(UUID.randomUUID().toString());
+        UUID first = onlyCard().offerId();
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<ApiException> choosing = pool.submit(() -> {
+                start.await();
+                try {
+                    offers.choose(user, first, new OfferChoice(0, Map.of("색상", "빨강"), 2));
+                    return null;
+                } catch (ApiException ex) {
+                    return ex;
+                }
+            });
+            Future<ConnectorPolicyAnswer> creating = pool.submit(() -> {
+                start.await();
+                return showCard(UUID.randomUUID().toString());
+            });
+            start.countDown();
+            ApiException chooseError = choosing.get(20, TimeUnit.SECONDS);
+            ConnectorPolicyAnswer created = creating.get(20, TimeUnit.SECONDS);
+            assertThat(created.message()).contains("상품 고르기 카드를 대화에 띄웠다");
+            assertThat(offers.list(user, conversationId())).hasSize(2);
+            if (chooseError == null) {
+                background.awaitIdle(Duration.ofSeconds(10));
+                assertThat(offers.list(user, conversationId())).extracting(OfferView::status).containsExactly("CHOSEN", "OPEN");
+                var chosen = jdbc.queryForMap("select status, choice, action_id from product_offer where public_id = ?", uuidBytes(first));
+                assertThat(chosen.get("status")).isEqualTo("CHOSEN");
+                assertThat(chosen.get("choice")).isNotNull();
+                Long actions = jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id());
+                showCard(UUID.randomUUID().toString());
+                assertThat(jdbc.queryForMap("select status, choice, action_id from product_offer where public_id = ?", uuidBytes(first)))
+                    .isEqualTo(chosen);
+                assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isEqualTo(actions);
+            } else {
+                assertThat(chooseError.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN);
+                assertThat(storedStatus(first)).isEqualTo("FOLDED");
+                assertThat(offers.list(user, conversationId()).get(1).status()).isEqualTo("OPEN");
+                assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isZero();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 카드는 같은 대화여도 접히지 않는다")
+    void leavesAnotherUsersOpenCard() {
+        UUID other = UUID.randomUUID();
+        long otherUser = user.id() + 1_000_000L;
+        jdbc.update("""
+            insert into product_offer (public_id, user_id, conversation_id, origin_execution_id, connector_id, binding_id,
+                dedupe_key, snapshot, snapshot_key_id, status, expires_at, created_at)
+            values (?, ?, ?, 1, 'other', 1, ?, '', 1, 'OPEN', ?, ?)
+            """, uuidBytes(other), otherUser, conversationId(), "other-user-" + other, Timestamp.from(now.plus(Duration.ofMinutes(30))),
+            Timestamp.from(now));
+        try {
+            showCard(UUID.randomUUID().toString());
+            assertThat(storedStatus(other)).isEqualTo("OPEN");
+            assertThat(onlyCard().status()).isEqualTo("OPEN");
+        } finally {
+            jdbc.update("delete from product_offer where user_id = ?", otherUser);
+        }
     }
 
 

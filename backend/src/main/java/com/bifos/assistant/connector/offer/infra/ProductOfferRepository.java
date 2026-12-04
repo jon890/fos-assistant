@@ -30,8 +30,7 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
 
 
     /**
-     * 그 대화의 열린 카드를 번호 순으로 잠근다. 새 카드를 넣기 전에 앞 카드를 접을 때 쓴다. 고르기가 카드 줄을 먼저 잠그므로 대화 줄보다 먼저
-     * 잠근다.
+     * 그 대화의 열린 카드를 번호 순으로 잠근다. 새 카드를 넣기 전에 앞 카드를 접을 때 쓴다. 대화 줄을 잠근 뒤에 부른다.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

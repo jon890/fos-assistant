@@ -133,8 +133,7 @@ class ProductOfferIntakeService implements ProductOfferIntake {
         var tx = new TransactionTemplate(transactionManager);
         try {
             tx.executeWithoutResult(status -> {
-                // 고르기는 카드 줄 다음 대화 줄을 잠근다. 여기서도 그 순서로 잠그고, 대화 줄을 잠근 뒤에 열린 카드를 다시 읽는다.
-                offers.lockOpenOfConversation(conversationId, origin.userId(), OfferStatus.OPEN);
+                // 고르기도 대화 줄을 먼저 잠근다. 열린 카드의 빈 자리 잠금을 대화 줄보다 먼저 잡으면 생성이 겹칠 때 교착이 난다.
                 conversations.findByIdForMessageWrite(conversationId);
                 if (offers.findByDedupeKey(key).isPresent()) {
                     return;

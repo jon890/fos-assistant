@@ -179,17 +179,18 @@ public class ProductOffers {
 
 
     /**
-     * 카드 줄을 잠그고 읽는다. 카드가 뜬 대화가 지워졌으면 없는 카드와 같다. 대화 줄을 공유 잠금으로 함께 읽어 대화 삭제와 차례를 맞춘다.
+     * 대화 줄을 먼저 공유 잠그고 카드 줄을 잠근다. 카드 생성도 대화 줄을 먼저 잠근다. 카드가 뜬 대화가 지워졌으면 없는 카드와 같다.
      */
     private ProductOffer locked(CurrentUser user, UUID offerId) {
-        var offer = offers.findByPublicIdAndUserIdForUpdate(offerId, user.id())
+        var preview = offers.findByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
         try {
-            conversations.requireOwnForShare(user, offer.conversationId());
+            conversations.requireOwnForShare(user, preview.conversationId());
         } catch (ApiException ex) {
             throw new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found");
         }
-        return offer;
+        return offers.findByPublicIdAndUserIdForUpdate(offerId, user.id())
+            .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
     }
 
 
