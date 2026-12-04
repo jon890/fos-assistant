@@ -155,6 +155,20 @@ public final class FinishedWorkFixture {
     }
 
 
+    /** 플러그인이 사람에게 화면을 넘긴 줄이다. {@code closedAt} 이 있으면 {@code outcome} 으로 닫았다. */
+    public UUID handoff(AgentExecution origin, Instant at, Instant closedAt, String outcome) {
+        UUID publicId = UUID.randomUUID();
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
+                + " passed, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at,"
+                + " handoff_closed_at, handoff_outcome) VALUES (?, ?, ?, 'naver-shopping', 'search_products',"
+                + " 'mcp__naver_shopping__search_products', 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, 'LOGIN', ?, ?, ?)",
+            bytes(publicId), origin.userId(), origin.agentId(), origin.id(), origin.conversationId(), UUID.randomUUID().toString(),
+            "0".repeat(64), Timestamp.from(at), Timestamp.from(at), closedAt == null ? null : Timestamp.from(closedAt), outcome);
+        return publicId;
+    }
+
+
     /**
      * 작업 기록 한 줄이다. {@code result} 가 null 이면 확인 중이다.
      *
@@ -178,6 +192,8 @@ public final class FinishedWorkFixture {
             jdbc.update("DELETE FROM work_log WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM connector_action WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
+            jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
+            jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
             jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);

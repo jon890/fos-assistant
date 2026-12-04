@@ -9,6 +9,8 @@ import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
@@ -101,7 +103,27 @@ public class DelegatedTaskCards {
     }
 
 
-    private record Read(Built built, WorkCardsView works) {
+    /**
+     * 그 대화의 맡긴 일 카드와 일 카드마다 판정 줄과 묶인 실행이다. 완료한 일({@link FinishedTaskCards})이 카드 안의 쓰기와 승인을 그 카드 줄에 넣으려고 읽는다.
+     * 카드와 상태는 {@link #cards} 와 같은 계산이다. 부르는 쪽이 트랜잭션을 연다.
+     */
+    List<TaskCardBundle> bundles(CurrentUser user, Long conversationId) {
+        Read read = read(user, conversationId);
+        List<TaskCardBundle> bundles = new ArrayList<>(read.built().cards().stream()
+            .map(card -> new TaskCardBundle(card.view(), card.task().rows(), card.members()))
+            .toList());
+        for (TaskCardView work : read.works().cards()) {
+            Set<Long> subtasks = work.subtasks().stream().map(SubtaskLineView::subtaskId).collect(Collectors.toSet());
+            List<AgentExecution> members = read.runs().stream().filter(run -> subtasks.contains(run.subtaskId())).toList();
+            Set<Long> memberIds = members.stream().map(AgentExecution::id).collect(Collectors.toSet());
+            bundles.add(new TaskCardBundle(work, read.runRows().stream().filter(row -> memberIds.contains(row.originExecutionId())).toList(),
+                members));
+        }
+        return bundles;
+    }
+
+
+    private record Read(Built built, WorkCardsView works, List<AgentExecution> runs, List<TaskActionRow> runRows) {
     }
 
 
@@ -133,7 +155,7 @@ public class DelegatedTaskCards {
         List<TaskActionRow> runRows = new ArrayList<>();
         actions.findTaskRows(user.id(), conversationId).forEach(row -> (runIds.contains(row.originExecutionId()) ? runRows : rows).add(row));
         WorkCardsView works = workCards.build(user.id(), conversationId, runs, runRows, clock.instant(), delegation.current().cardAfter());
-        return new Read(readTasks(user, conversationId, known, rows), works);
+        return new Read(readTasks(user, conversationId, known, rows), works, runs, runRows);
     }
 
 
@@ -159,7 +181,7 @@ public class DelegatedTaskCards {
     }
 
 
-    private record Card(TaskCardView view, TaskStopTarget task) {
+    private record Card(TaskCardView view, TaskStopTarget task, List<AgentExecution> members) {
     }
 
     private record Built(List<Card> cards, Instant recheckAt) {
@@ -208,6 +230,7 @@ public class DelegatedTaskCards {
         ResultPlaces places = null;
         List<TaskCardView> cards = new ArrayList<>();
         List<TaskStopTarget> found = new ArrayList<>();
+        List<List<AgentExecution>> memberLists = new ArrayList<>();
         Map<Integer, AgentExecution> lineSources = new HashMap<>();
         Instant recheckAt = null;
         for (var entry : members.entrySet()) {
@@ -275,6 +298,7 @@ public class DelegatedTaskCards {
             boolean running = !stopTurns.isEmpty() || entry.getValue().stream()
                 .anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING && tasks.under(execution, tops));
             found.add(new TaskStopTarget(null, its, stopDelegations, stopTurns, running));
+            memberLists.add(entry.getValue());
             if (state == TaskCardState.RUNNING || state == TaskCardState.NEEDS_ACTION) {
                 lineSources.put(cards.size() - 1, bound.isEmpty() ? anchor : bound.getLast());
             }
@@ -285,7 +309,8 @@ public class DelegatedTaskCards {
             TaskStopTarget task = found.get(i);
             // 화면이 맡은 에이전트 캐릭터의 모습을 고르려고 그 맡긴 실행들의 도구 사건을 본다(agent-avatar 설계 DECISION11).
             TaskCardView view = views.get(i).withDelegations(task.delegations());
-            built.add(new Card(view, new TaskStopTarget(view, task.rows(), task.delegations(), task.turns(), task.running())));
+            built.add(new Card(view, new TaskStopTarget(view, task.rows(), task.delegations(), task.turns(), task.running()),
+                memberLists.get(i)));
         }
         return new Built(built, recheckAt);
     }

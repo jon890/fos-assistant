@@ -94,3 +94,4 @@ wc -l backend/src/main/java/com/bifos/assistant/connector/handoff/application/De
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/FinishedTaskCard.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/FinishedTaskCards.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/connector/handoff/FinishedTaskCardsTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/testsupport/FinishedWorkFixture.java` | 수정 (넘기기 줄 도우미, 일과 결과 답 정리) |
