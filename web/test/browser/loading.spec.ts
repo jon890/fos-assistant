@@ -155,7 +155,7 @@ test("설정 목록에서 묶음 링크를 누르면 대기 표시가 목록 화
     await expect(pendingBody).toBeVisible();
 
     releaseRequest();
-    await expect(page).toHaveURL(/\/settings\/history$/);
+    await expect(page).toHaveURL(isTargetPath);
     await expect(pendingBody).toHaveCount(0);
   } finally {
     releaseRequest();
