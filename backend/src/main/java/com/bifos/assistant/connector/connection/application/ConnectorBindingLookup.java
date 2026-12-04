@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 에이전트에 붙은 연결을 바인딩 행으로만 읽는다(ADR-083).
+ * 에이전트에 붙은 연결을 바인딩 행으로만 읽는다(ADR-20261204 / connector-binding).
  *
  * <p>서버 이름은 붙일 때 바인딩 행에 적어 둔 것을 쓰고 카탈로그를 부르지 않는다. 대화와 도구 저장이 turn 마다 대시보드를
  * 기다리지 않고, 운영자가 카탈로그에서 커넥터를 빼도 그 profile 에 설치된 서버 이름을 잃지 않는다. 바인딩 서비스와 다른

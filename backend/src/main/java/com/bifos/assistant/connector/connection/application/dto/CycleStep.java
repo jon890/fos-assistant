@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
-/** 한 설치 시도가 껐다 켜기의 어느 걸음인가(ADR-20261120 / connector-auto-apply). */
+/** 한 설치 시도가 껐다 켜기의 어느 걸음인가(ADR-20261204 / connector-apply). */
 public enum CycleStep {
     /** 껐다 켜기 걸음이 아닌 보통 설치다. */
     NONE,

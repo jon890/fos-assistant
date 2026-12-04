@@ -22,7 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 운영 정기 작업이 공유 gateway 를 재시작할지 정하는 데 쓰는 수를 답한다(ADR-20261120 / connector-auto-apply, 스펙 REQ5).
+ * 운영 정기 작업이 공유 gateway 를 재시작할지 정하는 데 쓰는 수를 답한다(ADR-20261204 / connector-apply, 스펙 REQ5).
  *
  * <p>재시작 여부, 6시간 상한, 재시작 뒤 확인은 운영 정기 작업이 정한다. Control Plane 은 재시작하지 않는다.
  */

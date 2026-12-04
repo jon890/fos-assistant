@@ -49,7 +49,7 @@ public class SkillPublisher {
      * 쓴다. 이미 켜져 있거나 빈 목록(마지막 스킬을 지움)을 게시할 때는 도구를 건드리지 않는다.
      *
      * @param connectorServers 그 에이전트에 붙은 커넥터의 MCP 서버 이름. 도구 목록을 쓸 때 함께 보낸다. 빠지면 대시보드가
-     * 거절한다(ADR-083)
+     * 거절한다(ADR-20261204 / connector-binding)
      */
     public void publish(CurrentUser user, Agent agent, List<String> externalDirs, Set<String> connectorServers) {
         List<String> apiServerToolsets = externalDirs.isEmpty() ? null : toolsetsWithSkills(user, agent, connectorServers);

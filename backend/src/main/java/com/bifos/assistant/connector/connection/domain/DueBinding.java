@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.connection.domain;
 
 /**
- * 반영 예정 확인이 잠글 행의 번호들이다(ADR-20261007 / connector-live-reload).
+ * 반영 예정 확인이 잠글 행의 번호들이다(ADR-20261204 / connector-apply).
  *
  * <p>트랜잭션 밖에서 읽고 바인딩마다 잠근 뒤 다시 읽는다. 엔티티를 들고 다니면 잠그기 전의 값을 보게 되므로 번호만 둔다.
  *

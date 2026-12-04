@@ -6,7 +6,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import java.util.List;
 
 /**
- * 에이전트 하나에서 본 내 연결 하나다. 에이전트 상세의 「이 에이전트가 쓰는 연결」 한 줄이다(ADR-083).
+ * 에이전트 하나에서 본 내 연결 하나다. 에이전트 상세의 「이 에이전트가 쓰는 연결」 한 줄이다(ADR-20261204 / connector-binding).
  *
  * @param title 카탈로그의 이름. 카탈로그에서 빠진 커넥터는 커넥터 번호다
  * @param connectionStatus 연결의 값이 확인됐는가
