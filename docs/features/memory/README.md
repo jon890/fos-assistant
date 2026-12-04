@@ -7,4 +7,5 @@
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
 | [기억](memory/README.md) | 구현됨 | [스펙](memory/spec.md), [설계](memory/design.md) |
+| [기억 저장 기준과 제안 일괄 처리](memory-capture-rules/README.md) | 스펙만 | [스펙](memory-capture-rules/spec.md) |
 | [작업 지식](task-knowledge/README.md) | 스펙만 | [스펙](task-knowledge/spec.md) |
