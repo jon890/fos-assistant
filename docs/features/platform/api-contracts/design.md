@@ -65,9 +65,9 @@ contracts/
 
 ### SSE 와 바이너리 (스펙 DECISION15)
 
-- SSE 스트림은 종류를 가리는 방식이 둘이다. 대화 스트림은 이름 없는 이벤트의 본문 `type` 칸으로, 브라우저 화면 스트림은 SSE 의 `event:` 이름(`frame`, `tabs` 등)으로 종류를 나누고 본문에는 종류 칸이 없다.
+- SSE 스트림은 종류를 가리는 방식이 둘이다. 대화 스트림과 알림 스트림은 이름 없는 이벤트의 본문 `type` 칸으로(`body-type`), 브라우저 화면 스트림은 SSE 의 `event:` 이름(`frame`, `tabs` 등)으로 종류를 나누고 본문에는 종류 칸이 없다.
 - 그래서 SSE 경로의 `text/event-stream` 응답에 `x-sse-events` 를 단다. 값은 `by`(`body-type` 이나 `event-name`)와 `schemas`(종류 이름에서 스키마 `$ref` 로 가는 표)다. `body-type` 이면 본문의 `type` 값이, `event-name` 이면 `event:` 이름이 표의 키다.
-- 웹 생성 스크립트가 `x-sse-events` 를 읽어 경로별 이벤트 타입(종류 이름과 본문의 쌍)을 내보낸다. 응답 검사는 MockMvc 로 받은 이벤트마다 `event:` 이름과 `data` 를 함께 읽어 표에서 스키마를 고르고 대조한다. 표에 없는 종류는 실패다.
+- 웹 생성 스크립트가 `x-sse-events` 를 읽어 경로별 이벤트 타입(종류 이름과 본문의 쌍)을 내보낸다. 응답 검사는 MockMvc 로 받은 이벤트마다 `event:` 이름과 `data` 를 함께 읽어 표에서 스키마를 고르고 대조한다. 표에 없는 종류는 실패다. 본문 없는 연결 유지 주석(`: ping`)은 이벤트가 아니므로 건너뛴다.
 - 도구 테스트에 두 방식의 예시 스트림(본문 `type` 하나, `event:` 이름 하나)을 넣어, 이름과 본문을 함께 보는지 확인한다.
 - 파일 응답은 `format: binary` 로 적는다. 웹은 `Response` 를 그대로 받는다.
 
@@ -81,8 +81,10 @@ contracts/
 2. 스크립트가 경로로 영역을 정해 영역 파일로 나눈다. 기능 README 의 `covers:` 는 문서 영향 목록이라 한 경로가 여러 영역에 걸리거나 어디에도 없을 수 있어 쓰지 않는다. 규칙은 아래 순서이고 `contracts/README.md` 에 같은 표를 둔다.
    - `/internal/` 로 시작하면 무조건 `internal.yaml` 이다.
    - `/api/v1/admin/` 으로 시작하면 `admin.yaml` 이다.
-   - 나머지는 `/api/v1/` 다음 첫 조각을 영역으로 대응한 표로 정한다. 예: `chat`, `conversations` 는 대화, `memory`, `memories` 는 기억이다. 컨트롤러가 다른 패키지에 있어도(대화 패키지의 기억 사용 경로 등) 경로의 첫 조각이 정한다.
-   - 표에 없는 첫 조각이 나오면 스크립트가 실패한다. 새 첫 조각을 쓰는 PR 은 표에 한 줄을 더한다.
+   - 나머지는 경로 접두를 영역으로 대응한 표로 정하고, 맞는 접두가 여럿이면 가장 긴 것을 고른다. 첫 조각이 같아도 영역이 다를 수 있어서다.
+     - `/api/v1/agents/{code}/proactive-check`, `/api/v1/agents/{code}/event-watches` 는 먼저 살펴보기 영역이고, 나머지 `/api/v1/agents` 는 에이전트 영역이다.
+     - `/api/v1/chat/conversations/{id}/memory-uses` 는 기억 영역이고, 나머지 `/api/v1/chat` 은 대화 영역이다.
+   - 표에 맞는 접두가 없으면 스크립트가 실패한다. 새 접두를 쓰는 PR 은 표에 한 줄을 더한다. 영역 이전 때 어느 파일을 고칠지는 이 표로 정해진다.
 3. springdoc 이 `Object`, `Map`, `ResponseEntity<?>` 로 뽑아 모양이 비는 응답은 실제 반환 record 를 읽어 채운다. 채우지 못한 것은 `{}` 로 두고 그 영역 PR 이 채운다. PR1 본문에 남은 수를 적는다.
 4. lint 를 통과시킨 뒤 springdoc 의존성을 지운다. 경로 목록 대조 테스트가 같은 PR 에서 통과해야 한다.
 
@@ -94,8 +96,10 @@ contracts/
 - 계약은 swagger-parser 로 진입 파일을 읽어 `$ref` 로 묶인 영역 파일까지 푼다. Gradle 안에서 Node 를 부르지 않는다.
 - 경로 변수 이름은 비교하지 않고 자리만 비교한다(`/a/{id}` 와 `/a/{conversationId}` 는 같다).
 - 여러 조각을 받는 경로 변수(`/api/v1/workspace/files/{*path}`)는 OpenAPI 로 그대로 쓸 수 없다. 계약에는 `/api/v1/workspace/files/{path}` 로 적고 그 매개변수에 `x-multi-segment: true` 를 단다. 테스트는 `{*x}` 를 여러 조각 자리로, 일반 `{x}` 와 다른 자리로 본다. 그래서 한쪽에만 `x-multi-segment` 가 있으면 실패한다.
-- 메서드를 적지 않은 매핑은 실패로 본다. 계약은 메서드마다 연산을 적어야 하기 때문이다. 예외는 테스트 안의 허용 목록(매핑 위치와 까닭)에만 둔다. 지금 허용할 것은 브라우저 중계의 `/internal/browser-gateway/**` 모든 메서드 404 처리 하나다. 이 처리는 외부가 기대고 부르는 연산이 아니라 실패 응답이라 계약에 연산으로 적지 않는다.
-- WebSocket 경로는 MVC 매핑 목록에 없다. 스펙 DECISION6 이 `/internal` 전부를 넣기로 했으므로 계약에 적는다. 브라우저 중계의 WebSocket handshake 를 `GET /internal/browser-gateway/{rest}`(`x-multi-segment`)에 `x-websocket: true` 와 101 응답으로 적는다. 테스트는 WebSocket 처리기 등록(`WebSocketHandlerRegistry` 가 만든 URL 매핑)에서 경로를 따로 읽어 `x-websocket` 이 달린 연산과 양쪽으로 대조한다.
+- 메서드를 적지 않은 매핑은 실패로 본다. 계약은 메서드마다 연산을 적어야 하기 때문이다. 예외는 테스트 안의 허용 목록(매핑 위치와 까닭)에만 둔다. 지금 허용할 것은 브라우저 중계 컨트롤러의 `/internal/browser-gateway/{token}/**` 모든 메서드 처리 하나다. 화면에서 온 요청이면 403, 아니면 404 를 내는 실패 전용 응답이라 외부가 기대고 부르는 연산이 아니고, 계약에 연산으로 적지 않는다.
+- WebSocket 경로는 MVC 매핑 목록에 없다. 스펙 DECISION6 이 `/internal` 전부를 넣기로 했으므로 계약에 적는다. 처리기 등록은 `/internal/browser-gateway/**` 전체를 받지만 연결에 성공하는 주소는 handshake 판정이 정한 `/internal/browser-gateway/{token}/devtools/{kind}/{id}`(`kind` 는 `page`, `browser`)뿐이고 나머지는 404 다. 그래서 계약에는 이 좁은 주소를 `GET` 연산으로 적는다. `kind` 는 enum, 연산에는 `x-websocket: true`, 응답은 101(연결 전환)과 404 를 적는다.
+- 원본은 handshake 판정이다. 테스트는 계약의 `x-websocket` 연산 경로가 handshake 판정의 경로 규칙과 같은지 보고(판정 클래스의 경로 규칙을 테스트가 읽을 수 있게 둔다), 허용 주소는 handshake 를 통과하고 같은 등록 아래 다른 주소(`kind` 가 다른 것, 조각이 더 많은 것)는 404 인지 확인한다. 그 연산 경로가 WebSocket 처리기 등록 아래에 있는지도 본다.
+- 101 만 있는 연산은 Redocly recommended 의 `operation-2xx-response` 경고가 난다. 이 연산 하나만 `.redocly.lint-ignore.yaml` 에 까닭(WebSocket 연결 전환은 2xx 가 없다)과 함께 두고, 같은 lint 설정으로 CI 에서 확인한다.
 - 테스트는 두 방향을 다 본다. 코드에만 있는 경로와 계약에만 있는 경로를 각각 실패로 낸다. 도구 테스트에 경로를 더한 경우, 지운 경우, 여러 조각 경로, 메서드 없는 매핑, WebSocket 경로를 예시로 넣는다.
 
 ### 응답 검사 (REQ3, 스펙 DECISION16)
@@ -134,12 +138,15 @@ contracts/
 - `scripts/contracts/changes.ts check --base <SHA> --head <SHA>` 가 아래를 본다. CI 의 `unit` 잡에서 PR 이벤트일 때만 돌고, base 는 이벤트의 `pull_request.base.sha` 로 고정한다(지금 `unit` 잡이 마이그레이션 버전 검사의 기준을 고르는 방식과 같다). `unit` 은 필수 검사 이름이고 의존성 없이 도는 잡이다. 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.
 - 일반 PR 은 아래를 지킨다.
   - `contracts/control-plane/` 을 바꿨으면 새 조각이 있다. 새 조각이 있으면 계약을 바꿨다.
-  - 조각은 더하기만 한다. base 에 있던 조각을 지우거나 고치면 실패다. 잘못 지운 조각을 되살리는 것은 base 에 없는 조각을 더하는 것이라 허용된다.
+  - 조각은 더하기만 한다. base 에 있던 조각을 지우거나 고치면 실패다.
+  - 조각을 되살리는 길은 두지 않는다. 일반 PR 은 조각을 지울 수 없으므로 조각이 main 에서 사라지는 길은 버전 PR 뿐이고, 버전 PR 은 같은 base 의 `apply` 결과와 같아야 하므로 적용하지 않은 조각을 지울 수 없다. 계약 변경 없이 조각만 더하는 PR 은 늘 실패한다.
   - `info.version` 과 기록 줄이 base 와 같다.
   - 조각 이름과 등급 형식.
 - 버전 PR 은 아래를 지킨다. 버전 PR 인지는 head 브랜치가 `contract-version` 이고 PR 작성자가 저장소에 설치한 App 의 봇 계정인지로 정한다. 둘 중 하나만 맞으면 실패다.
   - 같은 base 에서 `apply` 를 다시 돌린 결과와 PR 의 전체 변경이 같아야 한다. 계약 본문이나 다른 파일을 함께 바꾸면 실패다.
-  - base 가 움직여 결과가 달라지면 실패하고, main push 로 다시 도는 workflow 가 브랜치를 새로 만들어 고친다.
+  - CI 는 `pull_request` 이벤트가 checkout 하는 GitHub 임시 머지 결과에서 돌고, 기대 결과는 같은 이벤트의 `pull_request.base.sha` 에서 `apply` 를 돌려 만든다. 그 사이 main 에 새 조각이 들어와 기대 결과가 달라지면 실패한다. main push 로 다시 도는 workflow 가 브랜치를 새로 만들어 고친다.
+  - 버전 PR 의 CI 가 통과한 뒤 다른 계약 PR 이 머지되면, 봇이 브랜치를 다시 만들기 전에 머지 큐가 이전 CI 결과로 버전 PR 을 머지할 수 있다. 이것을 막으려고 `scripts/pr/merge-ready.mjs` 의 `sharedGroups` 에 `contracts: "^contracts/"` 묶음을 더한다(PR2). PR 과 main 이 둘 다 `contracts/` 를 바꿨으면 이전 CI 결과를 믿지 않고 다시 합쳐 검사하게 된다. 코디네이터 쪽 설정 파일이 기본값을 덮어쓰면 그 파일에도 같은 줄을 더하도록 PR2 본문에 적는다.
+  - `scripts/pr/merge-ready.mjs` 의 테스트에 이 경우(버전 PR 은 진입 파일과 조각을, main 은 영역 파일과 새 조각을 바꿈)를 더해 다시 검사할 사유가 나오는지 확인한다.
 - 첫 계약(PR1)은 base 에 계약이 없을 때만 조각 없이 들어올 수 있다. 이 예외도 테스트에 둔다.
 - 테스트는 조각 누락, 버전 직접 수정, 기존 조각 삭제, 봇이 아닌 계정의 `contract-version` 브랜치, 버전 PR 의 계약 본문 변경, base 가 움직인 버전 PR, 첫 계약 예외를 각각 넣는다.
 - `scripts/contracts/changes.ts apply` 가 조각을 main 에 들어온 순서(main 의 첫 부모 이력에서 조각을 더한 커밋의 순서)로 읽어 등급마다 버전을 올리고 기록 줄을 더한 뒤 조각을 지운다.
@@ -188,7 +195,7 @@ CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, 
 | PR | 담는 것 |
 | --- | --- |
 | PR1 | 전체 계약, `contracts/README.md`, Redocly lint, springdoc 제거, `ContractPathsTest`, `ErrorCodeContractTest`, CI 경로 판정, 조각 검사(`changes.ts check`). 첫 계약은 1.0.0 이고 조각이 필요 없다. `규모:예외` 필요 |
-| PR2 | 버전 봇(`changes.ts apply`, `contract-version.yml`). 계약 변경이 시작되는 PR3 보다 먼저 들어가야 조각이 쌓이지 않는다 |
+| PR2 | 버전 봇(`changes.ts apply`, `contract-version.yml`)과 머지 전 재검사 묶음(`merge-ready.mjs` 의 `contracts`). 계약 변경이 시작되는 PR3 보다 먼저 들어가야 조각이 쌓이지 않는다 |
 | PR3 | `OpenApiResponseContract`, 웹 생성 스크립트와 빌드 연결, Dockerfile. 경로가 적은 기억 영역에 처음 적용한다 |
 | PR4~ | 영역마다 하나. 응답 검사와 웹 타입을 함께 옮긴다. 응답 모양이 빈 `{}` 를 채운다 |
 | 그 뒤 | 2단계 record 생성. 영역마다 하나 |
