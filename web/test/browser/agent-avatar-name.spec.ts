@@ -92,7 +92,7 @@ test("전문 에이전트의 이름 칸은 지금처럼 비워 저장할 수 없
   await expect(page.getByRole("region", { name: "소개" }).getByRole("button", { name: "소개 저장" })).toBeDisabled();
 });
 
-test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토리가 답을 준비하고 있어요」 를 읽는다", async ({ page, hermes }, testInfo) => {
+test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토리가 답을 준비하고 있어요」 를 읽는다", async ({ page }, testInfo) => {
   const code = await signInAsNewPerson(page, testInfo);
   await page.goto(`/agents/${code}`);
   await saveName(page, "토리");
@@ -101,19 +101,23 @@ test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토�
   await page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "대화" }).click();
   await expect(page).toHaveURL(CONVERSATION_URL);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await hermes.holdNextRun();
+  let releaseRequest!: () => void;
+  const beforeStream = new Promise<void>((resolve) => { releaseRequest = resolve; });
+  // 첫 스트림 사건이 기다리는 표시를 바꾸기 전에 화면을 확인한다.
+  await page.route("**/api/chat/stream", async (route) => {
+    await beforeStream;
+    await route.continue();
+  });
   try {
     const composer = page.getByRole("textbox", { name: "메시지" });
     await composer.fill("너 이름이 뭐야?");
     await composer.press("Enter");
-    await hermes.waitForHeldRun();
-    // 읽기 이름과, 움직임 줄이기에서 점 대신 보이는 글을 한 번에 본다. 첫 사건이 오면 작업 과정이 이 자리를 대신하므로 따로 기다리지 않는다.
     const waiting = page
       .getByRole("status", { name: "토리가 답을 준비하고 있어요." })
       .filter({ has: page.getByText("토리가 답을 준비하고 있어요.", { exact: true }) });
     await expect(waiting).toBeVisible();
   } finally {
-    await hermes.releaseHeldRun();
+    releaseRequest();
   }
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
 });
