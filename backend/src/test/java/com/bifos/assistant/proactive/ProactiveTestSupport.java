@@ -200,12 +200,12 @@ abstract class ProactiveTestSupport {
     }
 
 
-    private static String block(String json) {
+    static String block(String json) {
         return "블록 밖의 글\n<fos-check-result>\n" + json + "\n</fos-check-result>";
     }
 
 
-    private static HermesRunResult answer(String output) {
+    static HermesRunResult answer(String output) {
         return HermesRunResult.of(
             "run-" + UUID.randomUUID(), null, "completed", output, "model", "provider", TokenUsage.empty());
     }

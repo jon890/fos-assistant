@@ -283,7 +283,7 @@ async function goToTasks(page: Page, _testInfo: TestInfo) {
 
 test("화면을 옮기면 본문만 바뀌고 화면 틀은 같은 DOM 노드로 남는다", async ({ page }, testInfo) => {
   await page.goto("/");
-  // 탭 바와 옆 막대는 네 곳을 오가도 그대로 남는다.
+  // 탭 바와 옆 막대는 다섯 곳을 오가도 그대로 남는다.
   const shell = page.getByRole("navigation", { name: "주요 화면" });
   await expect(shell).toBeVisible();
   await shell.evaluate((node) => node.setAttribute("data-probe", "shell"));
