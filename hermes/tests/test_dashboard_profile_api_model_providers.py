@@ -88,6 +88,30 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
         broken["credential"]["pattern"] = "("
         self.assertFalse(self.module._valid_declaration(broken))
 
+    def test_failure_patterns_need_a_known_kind_and_a_compiling_pattern(self):
+        for change in ({"kind": "TIMEOUT"}, {"pattern": "("}, {"notice": ""}):
+            broken = copy.deepcopy(self.declaration)
+            broken["failures"][0].update(change)
+            self.assertFalse(self.module._valid_declaration(broken), change)
+
+    def test_failure_patterns_classify_the_measured_gateway_text(self):
+        # Control Plane 은 Java 정규식으로 읽는다. 이름 붙은 group 만 Python 표기로 옮겨 같은 글을 분류한다.
+        import re
+
+        def kind(text):
+            for failure in self.declaration["failures"]:
+                match = re.search(self.module.python_pattern(failure["pattern"]), text)
+                if match:
+                    return failure["kind"], match.groupdict().get("resetAt")
+            return None
+
+        self.assertEqual(kind("Claude plan limit reached: ... The plan limit resets at 2100-01-01T00:00:00Z. To continue"),
+                         ("QUOTA", "2100-01-01T00:00:00Z"))
+        self.assertEqual(kind("Provider said: HTTP 529: Native API error: Overloaded"), ("OVERLOAD", None))
+        self.assertEqual(kind("Billing or credits exhausted: HTTP 402: Native API error: low"), ("BILLING", None))
+        self.assertEqual(kind("I couldn't connect to the AI model service, so this message"), ("UNAVAILABLE", None))
+        self.assertIsNone(kind("Native request failed: error_max_turns"))
+
 
 if __name__ == "__main__":
     import unittest

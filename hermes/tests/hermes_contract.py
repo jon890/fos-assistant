@@ -133,6 +133,18 @@ NATIVE_ATTACHMENT_FUNCTIONS = {
     "agent/display.py": ("_detect_tool_failure",),
     "agent/tool_executor.py": ("_persist_multimodal_text_parts",),
 }
+# 개인 구독 실행의 보조 호출과 하위 에이전트가 다른 provider 로 넘어가지 않는 근거다(Claude 구독 설계 「보조 호출과 하위 에이전트」).
+# profile 틀이 기본 provider 를 정하고 넘김 설정을 비워 두면 이 함수들이 다른 provider 를 찾지 않는다. 함수가 사라지거나 이름이 바뀌면
+# 넘김 규칙이 바뀐 것이라 계약 문서(hermes/docs/contract/upgrade.md 「보조 호출과 하위 에이전트의 provider」)를 다시 확인한다.
+AUXILIARY_ROUTING = {
+    "agent/auxiliary_client.py": ("_resolve_auto_route", "_ladder_provider_fallback", "_discovery_chain_allowed",
+                                  "_try_payment_fallback", "_try_main_agent_model_fallback", "_vision_auto_route"),
+    "agent/anthropic_credentials.py": ("resolve_anthropic_token",),
+    "agent/vision_message_prep.py": ("_prepare_messages_for_non_vision_model",),
+    "tools/delegate_tool_config.py": ("_resolve_delegation_credentials",),
+}
+# Anthropic 직접 호출을 명시 설정으로 보지 않는 env 이름 집합이다. 개인 구독 토큰의 env 이름이 여기 있어야 다른 로그인 찾기가 그 토큰을 고르지 않는다.
+IMPLICIT_ENV_VARS = ("hermes_cli/auth.py", "_IMPLICIT_ENV_VARS")
 # Control Plane MCP 의 화면 사진(browser_page_screenshot)이 기대는 처리다. MCP 그림 조각을 미디어 캐시에 쓰고, 지금 모델이 받으면
 # 같은 그림을 native 이미지로 붙인다. 앞 파일의 함수를 뒤 파일의 등록 handler 가 부른다(hermes/docs/contract/tool-hooks.md 「MCP 서버의 tools/call 결과 모양」).
 MCP_NATIVE_IMAGE_FUNCTIONS = {

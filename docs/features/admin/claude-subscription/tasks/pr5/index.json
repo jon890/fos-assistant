@@ -1,0 +1,26 @@
+{
+  "name": "pr5",
+  "description": "Claude 구독 실패 안내와 알림, 만료 미리 알림, 비용과 provider 이름, 보조 호출 경로 실측(Claude 구독 PR5)",
+  "pr_scope": "선언의 실패 패턴과 가격 칸, 실패 종류별 대화 안내와 토큰 거절 표시, 관리자 알림, 만료 미리 알림 점검, 개인 구독 실행의 구독 환산 비용과 providerLabel, 보조 호출과 하위 에이전트 경로의 계약 검사와 실측, Hermes 계약 문서를 완성한다.",
+  "deferred": [
+    {
+      "what": "운영 파일럿: CLI 와 provider 플러그인 설치, 계정 주인의 실제 왕복, 이슈 #982 기록",
+      "why": "스펙 PR 나눔의 운영 행이다. 운영 저장소 절차라 이 저장소의 PR 이 아니다",
+      "after": "이 PR 머지와 배포"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/admin/claude-subscription/spec.md",
+  "design": "docs/features/admin/claude-subscription/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ7", "REQ8", "REQ9", "REQ10", "REQ20"],
+  "total_phases": 4,
+  "current_phase": 2,
+  "phases": [
+    {"number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ7", "REQ20"]},
+    {"number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ10"]},
+    {"number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ7", "REQ8"]},
+    {"number": 4, "file": "phase-04.md", "execution_profile": "standard", "requirements": ["REQ9"]}
+  ]
+}

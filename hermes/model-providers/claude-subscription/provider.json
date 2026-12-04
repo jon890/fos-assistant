@@ -30,5 +30,12 @@
   ],
   "pricing": {"provider": "anthropic", "stripSuffixes": ["[1m]"]},
   "tokenReaders": ["anthropic"],
-  "failures": []
+  "failures": [
+    {"kind": "QUOTA", "pattern": "The plan limit resets at (?<resetAt>\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z)", "notice": "Claude 구독 한도를 다 썼어요. {resetAt} 뒤에 다시 쓸 수 있어요."},
+    {"kind": "QUOTA", "pattern": "HTTP 429|Claude plan limit reached|drawing paid extra usage", "notice": "Claude 구독 한도를 다 썼어요. 한도가 다시 채워진 뒤에 써 주세요."},
+    {"kind": "BILLING", "pattern": "HTTP 402", "notice": "Claude 결제 상태를 확인해 주세요."},
+    {"kind": "AUTH", "pattern": "HTTP 401|isolate_profile_logins", "notice": "Claude 구독 토큰이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 넣어 주세요."},
+    {"kind": "OVERLOAD", "pattern": "HTTP 529", "notice": "Claude 가 지금 붐벼요. 잠시 뒤 다시 보내 주세요."},
+    {"kind": "UNAVAILABLE", "pattern": "couldn't connect to the AI model service|Claude Code is not installed", "notice": "Claude 구독을 지금 쓸 수 없어요. 관리자에게 알렸어요."}
+  ]
 }

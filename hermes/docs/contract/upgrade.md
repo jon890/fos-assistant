@@ -253,6 +253,36 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 [v0.21.5 api_server_runs.py](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의
 `terminal_run_status`, `_execute_run`, `_mark_shutdown_interrupted_runs` 다.
 
+### 보조 호출과 하위 에이전트의 provider
+
+개인 구독 범주(Claude 구독)로 도는 실행의 보조 호출과 하위 에이전트가 다른 provider 나 Anthropic 직접 호출로 넘어가지 않는 근거다. 고정 버전(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)의 소스와 실측으로 확인했다. 결정은 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 "보조 호출과 하위 에이전트" 가 갖는다.
+
+| 사실 | 근거 |
+| --- | --- |
+| 보조 호출은 실행의 provider 와 모델을 먼저 쓴다 | `agent/auxiliary_client.py` 의 `_resolve_auto_route` |
+| 실패하면 보조 호출 설정의 `fallback_chain`, profile 의 `fallback_providers` 차례로 찾는다. profile 틀은 둘 다 비워 둔다 | 같은 파일의 `_ladder_provider_fallback` |
+| 다른 로그인을 찾는 단계는 기본 provider 가 정해진 세션에서 거절한다 | 같은 파일의 `_discovery_chain_allowed`, `_try_payment_fallback` |
+| `CLAUDE_CODE_OAUTH_TOKEN` 만으로는 Anthropic 직접 호출을 명시 설정으로 보지 않는다 | `hermes_cli/auth.py` 의 `_IMPLICIT_ENV_VARS` |
+| 보조 provider 를 명시한 작업만 기본 모델로 넘어간다 | `_try_main_agent_model_fallback` |
+| 사진 보조 호출은 실행 provider 로 만들지 못하면 다른 provider 를 찾는다. 그래서 토큰 쓰기와 실행 전에 사진 판정 둘을 부른다 | `_vision_auto_route`, `agent/vision_message_prep.py` 의 `_prepare_messages_for_non_vision_model` |
+| profile `.env` 의 토큰은 Anthropic 직접 호출이 읽는다. 그래서 토큰을 읽을 수 있는 profile 의 공용 실행에서 그 provider 를 막는다 | `agent/anthropic_credentials.py` 의 `resolve_anthropic_token` |
+| 위임 설정이 비면 하위 에이전트는 부모의 provider 와 모델을 이어받는다 | `tools/delegate_tool_config.py` 의 `_resolve_delegation_credentials` |
+
+**provider 플러그인의 실패가 실행 결과에 오는 모양.** 실패한 실행의 글은 `GET /v1/runs/{id}` 의 `output` 에 오고 `error` 는 비어 있다. 고정 provider 플러그인과 가짜 Claude Code CLI 로 잰 글이다. Control Plane 은 선언(`hermes/model-providers/<id>/provider.json`)의 `failures` 패턴으로 이 글을 나눈다.
+
+| 경우 | `output` 에 드는 글 |
+| --- | --- |
+| 여유 비율에 닿아 막음 | `Claude plan limit reached: ...` 와 `The plan limit resets at <UTC ISO 시각>.` |
+| 사용량을 알 수 없어 막음 | `Could not check whether this Claude account is drawing paid extra usage ...` |
+| 세션 한도 | `... rate-limited every one of 3 attempts ...` 와 `Provider said: HTTP 429: ...` |
+| 결제 | `Billing or credits exhausted: HTTP 402: ...` |
+| 인증 | `... rejected your sign-in ...` 와 `Provider said: HTTP 401: ...` |
+| 과부하 | Hermes 가 스스로 다시 시도하고 약 5분 뒤 `... overloaded on all 3 attempts ...` 와 `HTTP 529: ...` |
+| CLI 없음, profile 에 플러그인 없음 | `I couldn't connect to the AI model service, so this message wasn't processed. ...` 둘이 같은 글이다 |
+| 토큰 없는 profile(로그인 격리) | `isolate_profile_logins` 가 든 글 |
+
+지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/claude_subscription_live/run.py`)이 한도, 결제, 인증 실패에서 외부 요청이 없고, 위임 경로가 부모를 이어받고, 토큰을 쓴 profile 의 공용 실행이 Anthropic 을 부르지 않는 것을 본다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
+
 ### 대시보드 plugin 이 기대는 내부 지점
 
 `dashboard-profile-api` 는 공개 확장점이 아닌 Hermes 내부 지점에 기댄다.

@@ -15,7 +15,7 @@ import sys
 import tempfile
 import threading
 import time
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 import urllib.error
 import urllib.request
 import uuid
@@ -123,7 +123,7 @@ def gateway(root):
                     process.wait()
 
 
-def run(gateway_info, profile, image=None):
+def run(gateway_info, profile, image=None, personal=True):
     endpoint, key, process = gateway_info
     prefix = "" if profile == "default" else f"/p/{profile}"
     url = f"{endpoint}{prefix}/v1/runs"
@@ -133,7 +133,8 @@ def run(gateway_info, profile, image=None):
             {"type": "text", "text": message},
             {"type": "image_url", "image_url": {"url": image}},
         ]}]
-    started = request(url, key, {"input": message, "provider": PROVIDER, "model": MODEL})
+    body = {"input": message, "provider": PROVIDER, "model": MODEL} if personal else {"input": message}
+    started = request(url, key, body)
     return observe(lambda: request(f"{url}/{started['run_id']}", key),
                    lambda result: result["status"] in {"completed", "failed", "cancelled"}, process)
 
@@ -166,6 +167,28 @@ def prepare_vision_credentials(home):
 def turns(login):
     log = login / "turns.jsonl"
     return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def failure_kind(result):
+    """실패한 실행의 글을 선언의 `failures` 로 나눈다. Control Plane 과 같이 첫 번째로 맞는 항목이다."""
+    import re
+    text = "\n".join(str(result.get(field) or "") for field in ("output", "error"))
+    for failure in DECLARATION["failures"]:
+        match = re.search(failure["pattern"].replace("(?<", "(?P<"), text)
+        if match:
+            return failure["kind"], match.groupdict().get("resetAt")
+    return None, None
+
+
+def delegation_inherits(directory):
+    """위임 설정이 빈 profile 의 하위 에이전트는 부모 provider 와 모델을 이어받는다."""
+    from tools.delegate_tool_routes import resolve_task_routes
+    config = yaml.safe_load((directory / "config.yaml").read_text()).get("delegation") or {}
+    parent = SimpleNamespace(provider=PROVIDER, model=MODEL, base_url="process://" + PROVIDER, api_key="",
+                             api_mode="chat_completions", request_overrides=None)
+    routes, error = resolve_task_routes([{"goal": "fixture"}], config, parent)
+    assert error is None and len(routes) == 1 and routes[0].error is None, (error, routes)
+    assert routes[0].creds["provider"] is None and routes[0].creds["model"] is None, routes[0].creds
 
 
 def auxiliary_client():
@@ -204,7 +227,9 @@ def check(root, plugin_source, proxy, calls):
     auxiliary_client()
     api = credentials()
     logins = {}
-    for profile in ("unlinked", "removed", "reserve", "unknown", "configured-vision", "text-mode", "unsupported", "native"):
+    failing = ("rate_limit", "billing_error", "authentication_failed")
+    for profile in ("unlinked", "removed", "reserve", "unknown", "configured-vision", "text-mode", "unsupported", "native",
+                    "shared", *failing):
         directory = home / "profiles" / profile
         directory.mkdir(parents=True)
         prepare_catalog_cache(directory)
@@ -212,7 +237,7 @@ def check(root, plugin_source, proxy, calls):
         if profile in {"configured-vision", "text-mode", "unsupported", "native"}:
             prepare_vision_credentials(directory)
         config = dict(cfg)
-        if profile in {"unlinked", "removed"}:
+        if profile in {"unlinked", "removed", "shared"}:
             config["model"] = {"provider": "openrouter", "default": "fixture/public-model"}
         if profile == "configured-vision":
             config["auxiliary"] = {"vision": {"provider": "openrouter"}}
@@ -239,7 +264,7 @@ def check(root, plugin_source, proxy, calls):
         assert settings["extra_usage"] == "stop" and settings["extra_usage_reserve_percent"] == "95", settings
         login = Path(settings["claude_config_dir"])
         assert login.is_relative_to(directory)
-        (login / "scenario").write_text(profile)
+        (login / "scenario").write_text("normal" if profile == "shared" else profile)
         logins[profile] = login
         if profile == "text-mode":
             config["agent"] = {"image_input_mode": "text"}
@@ -258,6 +283,7 @@ def check(root, plugin_source, proxy, calls):
         count = len(turns(default_login))
         unlinked = run(live, "unlinked")
         assert unlinked["status"] == "failed" and "isolate_profile_logins" in str(unlinked), unlinked
+        assert failure_kind(unlinked) == ("AUTH", None), unlinked
         assert len(turns(default_login)) == count
         first = run(live, "reserve")
         assert first["status"] == "completed" and REPLY in str(first), first
@@ -265,9 +291,18 @@ def check(root, plugin_source, proxy, calls):
         assert count == 1, first
         denied = run(live, "reserve")
         assert denied["status"] == "failed" and "95%" in str(denied), denied
+        assert failure_kind(denied) == ("QUOTA", "2100-01-01T00:00:00Z"), denied
         assert len(turns(logins["reserve"])) == count
         unknown = run(live, "unknown")
         assert unknown["status"] == "failed" and "usage" in str(unknown), unknown
+        assert failure_kind(unknown) == ("QUOTA", None), unknown
+        # 한도, 결제, 인증 실패는 실패로 끝나고 다른 provider 나 Anthropic 직접 호출로 넘어가지 않는다(스펙 REQ7, REQ20).
+        external_before_failures = len(calls)
+        for profile, kind in zip(failing, ("QUOTA", "BILLING", "AUTH")):
+            failed = run(live, profile)
+            assert failed["status"] == "failed" and failure_kind(failed)[0] == kind, failed
+        assert calls[external_before_failures:] == [], calls[external_before_failures:]
+        delegation_inherits(home / "profiles/reserve")
         assert not turns(logins["unknown"])
         # 앞선 공용 기본 모델의 메타데이터 조회는 사진 실행의 외부 요청과 구분한다.
         external_before_photo = len(calls)
@@ -291,6 +326,12 @@ def check(root, plugin_source, proxy, calls):
         subscription_rows = [row for row in catalog["providers"] if row["slug"] == PROVIDER]
         assert not subscription_rows or all(row["authenticated"] is False for row in subscription_rows), subscription_rows
         assert not (home / "profiles/removed" / provider_dir).exists()
+        # 토큰을 쓴 profile 의 공용 실행은 공용 provider 가 실패해도 사용자 토큰으로 Anthropic 을 부르지 않는다(스펙 REQ20).
+        external_before_shared = len(calls)
+        shared = run(live, "shared", personal=False)
+        assert shared["status"] == "failed", shared
+        assert not turns(logins["shared"]), shared
+        assert not [call for call in calls[external_before_shared:] if "anthropic.com" in call[1]], calls
 
 
 if __name__ == "__main__":

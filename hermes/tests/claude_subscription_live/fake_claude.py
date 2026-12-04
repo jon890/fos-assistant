@@ -6,6 +6,16 @@ import sys
 from pathlib import Path
 
 
+# 고정한 재설정 시각이다. 2100-01-01T00:00:00Z 다.
+RESETS_AT = 4102444800
+NATIVE_ERRORS = {
+    "rate_limit": "You've hit your session limit",
+    "billing_error": "Your credit balance is too low",
+    "authentication_failed": "Invalid API key",
+    "overloaded": "Overloaded",
+}
+
+
 def emit(value):
     print(json.dumps(value), flush=True)
 
@@ -32,9 +42,15 @@ def main():
             log.write(json.dumps(frame["message"]) + "\n")
     if scenario == "reserve":
         emit({"type": "rate_limit_event", "rate_limit_info": {
-            "rateLimitType": "seven_day", "overageStatus": "allowed",
-            "unifiedWindows": {"seven_day": {"utilization": 0.96}},
+            "rateLimitType": "seven_day", "overageStatus": "allowed", "resetsAt": RESETS_AT,
+            "unifiedWindows": {"seven_day": {"utilization": 0.96, "resets_at": RESETS_AT}},
         }})
+    if scenario in NATIVE_ERRORS:
+        # Claude Code 가 한도, 결제, 인증, 과부하를 대화 요청 뒤에 알리는 모양이다.
+        emit({"type": "assistant", "error": scenario, "message": {
+            "content": [{"type": "text", "text": NATIVE_ERRORS[scenario]}]}})
+        emit({"type": "result", "subtype": "success", "is_error": True, "num_turns": 1})
+        return
     emit({"type": "assistant", "message": {
         "content": [{"type": "text", "text": "fixture reply"}], "stop_reason": "end_turn",
     }})
