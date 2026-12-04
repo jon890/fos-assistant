@@ -171,3 +171,18 @@ test("그만둔 번호의 카드는 진행 중이나 확인 필요로 읽혀도 
   const [other] = withStopped([running], new Set([8]));
   assert.equal(other.state, "RUNNING");
 });
+
+test("카드가 보는 맡긴 실행 번호를 읽고, 옛 응답에 없으면 카드 번호 하나로 본다(agent-avatar 설계 DECISION11)", () => {
+  const base = {
+    taskId: 11,
+    answerExecutionId: 10,
+    state: "RUNNING",
+    agent: null,
+    startedAt: "2026-12-04T00:00:00Z",
+  };
+  const read = safeTaskCards({ cards: [{ ...base, delegationIds: [11, 12, "x"] }, { ...base, taskId: 13 }] });
+  assert.deepEqual(
+    read.cards.map((card) => card.delegationIds),
+    [[11, 12], [13]],
+  );
+});

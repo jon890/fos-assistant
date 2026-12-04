@@ -372,9 +372,10 @@ test("내장 위임 결과 알림 줄은 대화 에이전트의 이름표와 저
   await expect(line).toHaveCount(1);
   await expect(line).toHaveAttribute("data-status", "SUCCEEDED");
   await expect(line).toContainText(notice);
-  await expect(line.getByTestId("agent-badge")).toHaveCount(1);
+  // 이름표 자리는 대화 에이전트의 캐릭터다(agent-avatar spec REQ10, DECISION25).
+  await expect(line.getByTestId("result-avatar")).toHaveCount(1);
   const plain = page.getByTestId("system-message").filter({ hasText: NOTICE });
-  await expect(plain.getByTestId("agent-badge")).toHaveCount(0);
+  await expect(plain.getByTestId("result-avatar")).toHaveCount(0);
 });
 
 test("대화 단위 SSE 의 내장 위임 결과 알림 줄은 이력을 다시 읽기 전에도 상태와 이름표로 보인다", async ({ page }) => {
@@ -399,5 +400,7 @@ test("대화 단위 SSE 의 내장 위임 결과 알림 줄은 이력을 다시 
   const line = page.getByTestId("native-result-line");
   await expect(line).toHaveAttribute("data-status", "FAILED");
   await expect(line).toContainText(notice);
-  await expect(line.getByTestId("agent-badge")).toHaveCount(1);
+  // 열어 둔 대화에서 받은 실패 줄이라 대화 에이전트 캐릭터가 실패 동작을 한 번 한다(agent-avatar spec REQ10).
+  await expect(line.getByTestId("result-avatar")).toHaveAttribute("data-mood", "failed");
+  await expect(line.getByTestId("result-avatar")).toHaveAttribute("data-motion", "once");
 });

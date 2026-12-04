@@ -148,7 +148,8 @@ class WorkTaskCards {
             first.originExecutionId() == null ? first.questionMessageId() : null,
             summarizing,
             delivery == null ? null : new DeliveryRef(delivery.id(), delivery.status().name()),
-            lines);
+            lines,
+            List.of());
     }
 
 

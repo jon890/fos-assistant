@@ -1,6 +1,13 @@
 "use client";
 
-import { AgentBadge, useAnswerAgent } from "@/components/agent/agent-badge";
+import { AgentAvatar } from "@/components/agent/agent-avatar";
+import {
+  AgentBadge,
+  useAnswerAgent,
+  type AgentIdentity,
+} from "@/components/agent/agent-badge";
+import { useLatch } from "@/components/agent/use-latch";
+import { resultLook } from "@/lib/jelly-mood";
 import { cn } from "cn";
 import { useAnswerNameHidden } from "./assistant-row";
 import {
@@ -74,8 +81,41 @@ export function MentionLine({ line }: { line: MentionDelegation }) {
   );
 }
 
-/** 결과 도착 줄이다. 결과마다 맡은 에이전트의 이름표와 「쇼핑 담당이 끝냈어요」 를 한 줄씩 그린다. */
-export function ResultArrivalLines({ lines }: { lines: DelegationLine[] }) {
+/**
+ * 결과 줄 앞의 캐릭터다. 끝남이나 실패 모습이고, 열어 둔 대화에서 사건으로 받은 줄만 한 번 움직인다
+ * (docs/features/chat/agent-avatar/spec.md 의 REQ10, DECISION17). 이력을 다시 읽어 줄이 바뀌어도 받은 줄이었다는 것을 기억한다.
+ */
+export function ResultAvatar({
+  agent,
+  status,
+  arrivedLive,
+}: {
+  agent: AgentIdentity;
+  status: string;
+  arrivedLive: boolean;
+}) {
+  const live = useLatch(arrivedLive);
+  const look = resultLook({ status, arrivedLive: live });
+  return (
+    <AgentAvatar
+      agent={agent}
+      mood={look.mood}
+      motion={look.motion}
+      className="size-5"
+      data-testid="result-avatar"
+    />
+  );
+}
+
+/** 결과 도착 줄이다. 결과마다 맡은 에이전트의 캐릭터와 「쇼핑 담당이 끝냈어요」 를 한 줄씩 그린다. */
+export function ResultArrivalLines({
+  lines,
+  arrivedLive = false,
+}: {
+  lines: DelegationLine[];
+  /** 열어 둔 대화에서 사건으로 받은 알림 줄이다 */
+  arrivedLive?: boolean;
+}) {
   return lines.map((line) => (
     <p
       key={line.executionId}
@@ -83,7 +123,11 @@ export function ResultArrivalLines({ lines }: { lines: DelegationLine[] }) {
       data-status={line.status}
       className="flex min-w-0 max-w-full items-center gap-2 text-sm"
     >
-      <AgentBadge agent={labelIdentity(line.agent)} size="sm" />
+      <ResultAvatar
+        agent={labelIdentity(line.agent)}
+        status={line.status}
+        arrivedLive={arrivedLive}
+      />
       <span className="min-w-0 break-words">{resultArrivalText(line)}</span>
     </p>
   ));
