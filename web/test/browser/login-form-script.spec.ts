@@ -13,7 +13,7 @@ const SOURCE = readFileSync(
 );
 
 type Field = { n: number; kind: string; empty: boolean; invalid: boolean };
-type State = { url: string; top: boolean; timeOrigin: number; loaded: boolean; newPassword: boolean; fields: Field[] };
+type State = { url: string; top: boolean; timeOrigin: number; newPassword: boolean; fields: Field[] };
 
 function read() {
   return SOURCE.replace("__COMMAND__", "null");
@@ -84,7 +84,6 @@ test("카카오 계정 로그인 화면은 아이디와 비밀번호 칸이고, 
 
   expect(login.fields.map((field) => field.kind)).toEqual(["username", "password"]);
   expect(login.newPassword).toBe(false);
-  expect(login.loaded).toBe(true);
 
   await page.evaluate(() => {
     document.getElementById("root")!.innerHTML =

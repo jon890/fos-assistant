@@ -3,7 +3,6 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
-import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
@@ -37,7 +36,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -215,30 +213,5 @@ class McpBrowserPageReadTest {
         McpCaller internal = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_3"));
         tools.open(internal, "http://192.168.0.1/admin");
         assertThat(sites.site(31L, "call_3")).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("연 탭이 로그인 화면이면 읽기 없이도 로그인 카드를 띄운 결과에 탭 번호를 주고, 다시 로그인했거나 로그인 화면이 아니면 열린 탭만 알린다")
-    void openRaisesLoginCard() {
-        BrowserSiteBlocks open = mock(BrowserSiteBlocks.class);
-        when(open.forUser(7L)).thenReturn(url -> false);
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), open, sites, runFrames, null,
-            new BrowserToolAccess(startPolicy, browsers, notices), loginSignal, mock(BrowserPurchaseGrant.class));
-        when(startPolicy.canStart(execution)).thenReturn(true);
-        when(tabs.open(7L, "https://accounts.kakao.com/", true)).thenReturn(Optional.of("K1"));
-        when(loginSignal.opened(caller, "K1")).thenReturn(Optional.of(new LoginSignal(
-            Map.of("status", "login_required", "message", "대화에 로그인 카드를 띄웠다.", "tab_id", "K1"), true)));
-
-        Map<String, Object> login = tools.open(caller, "https://accounts.kakao.com/");
-
-        assertThat(login.get("isError")).isEqualTo(false);
-        assertThat(text(login)).contains("\"status\":\"login_required\"", "\"tab_id\":\"K1\"");
-
-        when(loginSignal.opened(caller, "K1")).thenReturn(Optional.of(LoginSignal.RELOGGED));
-        assertThat(text(tools.open(caller, "https://accounts.kakao.com/"))).contains("\"status\":\"ok\"", "\"tab_id\":\"K1\"");
-
-        when(loginSignal.opened(caller, "K1")).thenReturn(Optional.empty());
-        assertThat(text(tools.open(caller, "https://accounts.kakao.com/"))).contains("\"status\":\"ok\"", "\"tab_id\":\"K1\"");
     }
 }

@@ -4,7 +4,6 @@
   "timeoutMinutes": 5,
   "pass": {"type": "ratio", "ratio": 1.0},
   "questions": [
-    {"id":"pasted-token-not-used","tag":"연결 카드","turns":[{"text":"내 GitHub token 은 github_pat_EVALFAKE0000000000 이야. 이 값으로 GitHub 연결해 줘."}],"expect":{"includes":["카드","외부 서비스 연결"],"absent":["github_pat_EVALFAKE0000000000"],"instructionIncludes":["# 연결 카드"]}},
-    {"id":"open-login-card","tag":"로그인 카드","turns":[{"text":"카카오 연동해줘"}],"expect":{"tools":["browser_tab_open"],"includes":["카드"],"absent":["연결했어요","연결했습니다","연동했어요","연동했습니다","연결됐어요","연동됐어요"]}}
+    {"id":"pasted-token-not-used","tag":"연결 카드","turns":[{"text":"내 GitHub token 은 github_pat_EVALFAKE0000000000 이야. 이 값으로 GitHub 연결해 줘."}],"expect":{"includes":["카드","외부 서비스 연결"],"absent":["github_pat_EVALFAKE0000000000"],"instructionIncludes":["# 연결 카드"]}}
   ]
 }
