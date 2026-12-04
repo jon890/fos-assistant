@@ -19,6 +19,9 @@ import org.springframework.validation.annotation.Validated;
  * (ADR-20261121 / delegate-wait)
  * @param cardAfter 맡긴 일이 이 시간을 넘기면 대화의 답 아래에 맡긴 일 카드가 생긴다. 답 안 기다림 상한과 따로 정한다
  * (docs/features/chat/mobile-default-chat/spec.md 의 DECISION24)
+ * @param maxRunningSubtasks 한 사용자의 하위 작업이 동시에 쓰는 자리 수. 하위 작업 자신과 그 안에서 맡긴 실행을 함께 센다
+ * (docs/features/agent/multi-task-card/spec.md 의 DECISION1)
+ * @param stepInputMaxChars 하위 작업에 넘기는 앞 하위 작업 결과 하나의 길이 상한. 넘으면 자르고 잘렸다고 적는다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.delegation")
@@ -30,7 +33,9 @@ public record DelegationProperties(
     int outputMaxChars,
     @DefaultValue("20s") Duration statusWaitMax,
     @DefaultValue("2m") Duration delegateWaitMax,
-    @DefaultValue("30s") Duration cardAfter) {
+    @DefaultValue("30s") Duration cardAfter,
+    @DefaultValue("4") int maxRunningSubtasks,
+    @DefaultValue("20000") int stepInputMaxChars) {
 
     /** 값이 비었거나 0 이하이면 기동을 멈춘다. 0 이면 모든 위임이 거절되거나 답이 통째로 잘리는데 기동은 성공해 알아채지 못한다. */
     @ConstructorBinding
@@ -43,6 +48,17 @@ public record DelegationProperties(
         requirePositive("status-wait-max", statusWaitMax);
         requireNonNegative("delegate-wait-max", delegateWaitMax);
         requirePositive("card-after", cardAfter);
+        requirePositive("max-running-subtasks", maxRunningSubtasks);
+        requirePositive("step-input-max-chars", stepInputMaxChars);
+    }
+
+
+    /** 하위 작업 값을 기본값(4자리, 2만 자)으로 둔다. 하위 작업을 보지 않는 테스트가 쓴다. */
+    public DelegationProperties(
+        int maxDepth, int maxConcurrentChildren, int maxActive, Duration submitTimeout, int outputMaxChars,
+        Duration statusWaitMax, Duration delegateWaitMax, Duration cardAfter) {
+        this(maxDepth, maxConcurrentChildren, maxActive, submitTimeout, outputMaxChars, statusWaitMax, delegateWaitMax, cardAfter,
+            4, 20_000);
     }
 
 
