@@ -81,6 +81,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261203 / deploy-intake](ADR-20261203-deploy-intake.md) | 배포 중 받지 않기는 DB 의 한 줄과 실행을 여는 세 갈래의 검사로 지킨다 | Accepted. 아직 구현하지 않았다 |
 | [ADR-20261203 / quality-run-slot](ADR-20261203-quality-run-slot.md) | 시나리오와 묶음 평가는 Control Plane의 실행 슬롯 하나를 공유한다 | Accepted. 아직 구현하지 않았다 |
 | [ADR-20261203 / unattended-check-pacing](ADR-20261203-unattended-check-pacing.md) | 무인 살펴보기는 하루 3번 알리면 그날 멈추고, 조용한 시간에는 다음 브리핑 입력으로 넘기며, 사람의 turn 이 도는 동안 시작하지 않는다 | Accepted. 아직 구현하지 않았다. [ADR-20261105 / event-watch](../../../docs/adr/ADR-20261105-event-watch.md) 의 밤사이 묶음 알림과 ADR-085 의 조용한 시간 규칙을 개정하고 [ADR-20261130 / morning-briefing](../../../docs/adr/ADR-20261130-morning-briefing.md) 의 입력을 넓힌다 |
+| [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | Accepted. ADR-017 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다. 일을 만드는 도구는 아직 켜지 않았다 |
 
 ## 보관
 

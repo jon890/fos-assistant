@@ -54,7 +54,7 @@
 | --- | --- |
 | `id` | 하위 작업 번호 |
 | `work_id` | 일 번호. 그 일의 첫 줄 `id` 이고 같은 트랜잭션에서 적는다. API 와 카드가 쓰는 일의 번호다 |
-| `seq` | 일 안의 순번. `(work_id, seq)` 유일 |
+| `seq` | 일 안의 순번. 첫 줄은 저장한 직후 `work_id` 를 적으므로 `(work_id, seq)` 는 유일 제약이 아니라 색인이다. 같은 요청의 중복은 `create_key` 가 막는다 |
 | `create_key` | 만든 요청의 키와 순번. 유일하다. 도구 호출이면 위임 키, `/` 스킬이면 질문 메시지다. 같은 요청이 다시 오면 같은 일을 돌려준다 |
 | `user_id`, `conversation_id` | 일의 주인과 대화 |
 | `origin_execution_id`, `question_message_id` | 맡긴 답의 실행. `/` 스킬 맡기기는 실행이 비고 사람이 보낸 질문 메시지를 적는다. 카드 자리와 첫 실행을 질문에 연결하는 일(`executionQuestions.link`)이 쓴다 |
@@ -70,7 +70,7 @@
 | `work_finished_at` | 일의 모든 줄이 끝 상태가 되어 마무리한 시각. 같은 일의 모든 줄에 `work_finished_at is null` 조건부 update 한 번으로 적는다. 바꾼 쪽만 마무리한다 |
 | `created_at`, `updated_at`, `ended_at` | |
 
-색인은 차례 조회용 `(user_id, status, resumed_at, queued_at)`, 카드 조회용 `(conversation_id, work_id)` 다. 외래 키는 두지 않는다. 지우는 길은 대화와 사용자 정리에 더하고 [지울 때](../../../../backend/docs/data-schema.md#지울-때) 의 분류 검사에 넣는다. 운영 조회 권한은 처음부터 `name_text`, `task_text` 를 뺀다(운영 저장소가 갖는다).
+색인은 차례 조회용 `(user_id, status, resumed_at, queued_at)`, 카드 조회용 `(conversation_id, work_id)`, 일 조회용 `(work_id, seq)` 다. 외래 키는 두지 않는다. 지우는 길은 대화와 사용자 정리에 더하고 [지울 때](../../../../backend/docs/data-schema.md#지울-때) 의 분류 검사에 넣는다. 운영 조회 권한은 처음부터 `name_text`, `task_text` 를 뺀다(운영 저장소가 갖는다).
 
 함께 더하는 칸은 둘이다.
 
@@ -79,7 +79,7 @@
 | `agent_execution.subtask_id` | 그 실행이 어느 하위 작업의 것인지. 하위 작업의 실행과 그 아래에서 맡긴 실행(손자)에 모두 적는다. 시작할 때 적고 바꾸지 않는다. 색인이 있다 |
 | `result_delivery.work_id` | 그 전달 묶음이 어느 일의 결과 답인지. 일이 아닌 묶음은 비어 있다. 색인이 있다 |
 
-하위 작업의 실행 줄도 지금처럼 `delegation_key` 를 채운다(`subtask:<id>:<회차>`). `agent_status`, `agent_stop`, 실행 기록 화면, 카드의 진행 한 줄이 지금 조회를 그대로 쓴다. 대신 루트당 위임 한도(`TOO_MANY_CHILDREN`)를 셀 때는 하위 작업 자신의 실행 줄을 빼고, 손자는 같은 `subtask_id` 안에서 센다.
+하위 작업의 실행 줄도 지금처럼 `delegation_key` 를 채운다. 키는 64자리 16진수만 받으므로 `subtask:<id>:<그 시도를 시작한 시각>` 의 SHA-256 이다. 시작한 시각은 줄을 `RUNNING` 으로 바꾼 `updated_at` 이라 시도마다 다르고, 실행 줄을 적기 전에 서버가 내려가도 다음 시도의 키가 겹치지 않는다. `agent_status`, `agent_stop`, 실행 기록 화면, 카드의 진행 한 줄이 지금 조회를 그대로 쓴다. 대신 루트당 위임 한도(`TOO_MANY_CHILDREN`)를 셀 때는 하위 작업 자신의 실행 줄을 빼고, 손자는 같은 `subtask_id` 안에서 센다.
 
 ### 하위 작업의 상태
 
@@ -350,7 +350,7 @@ stateDiagram-v2
 
 | PR | 범위 | 선행 | 검증 | 운영 코드 어림 |
 | --- | --- | --- | --- | --- |
-| PR1-1 저장과 차례 | 마이그레이션(테이블, 두 칸), 하위 작업 줄과 상태, 차례 정하기와 4자리, 사용자 한도 5, 손자를 4자리에 세기와 `BACKGROUND_CHILD` 판정, 루트당 한도에서 하위 작업 빼기, 앞 결과 넘기기, 실행 끝의 전이(`SUCCEEDED`, `FAILED` 와 뒤 줄 `SKIPPED`, `HERMES_BUSY`, `STOPPED`), 일의 마무리 표시, 훑기 | 이 설계 | REQ3, REQ4 의 통합 테스트 | 1,300줄 |
+| PR1-1 저장과 차례 | 마이그레이션(테이블, 두 칸), 하위 작업 줄과 상태, 차례 정하기와 4자리, 사용자 한도 5, 손자를 4자리에 세기와 `BACKGROUND_CHILD` 판정, 루트당 한도에서 하위 작업 빼기, 앞 결과 넘기기, 실행 끝의 전이(`SUCCEEDED`, `FAILED` 와 뒤 줄 `SKIPPED`, `HERMES_BUSY`, `STOPPED`), 일의 마무리 표시, 훑기, 위임 결과 직접 조회에서 `subtask_id` 가 있는 줄 빼기 | 이 설계 | REQ3, REQ4 의 통합 테스트 | 1,300줄 |
 | PR1-2 멈춤과 이어 가기, 그만두기 | `SubtaskWaits` port 와 `connector` 구현, `PAUSED` 전이, `SubtaskResume` 과 부르는 곳 전부, 승인 결과와 `approval_resume` 의 하위 작업 구분, 줄과 일 그만두기 API 와 네 입구(`WAITING` 승인 끝내기 포함) | PR1-1 | REQ5 의 이어 가기, REQ7 의 처리 | 1,300줄 |
 | PR1-3 결과 답과 카드, 켜기 | `WorkResultSource` 와 따로 전하는 자동 turn, 열 수 없는 일의 `FAILED` 묶음, 일과 일이 아닌 위임의 알림 줄 없애기와 다시 전달 단추 자리, 늦게 끝난 손자의 결과 넣기, 맡긴 답의 일 단위 기다림, 카드 응답의 일 카드와 상태 계산, 카드가 되는 때, `bind` 제외, 웹 파서와 그만두기 경로와 다시 전달 단추, `agent_delegate_steps` 와 `agent_delegate`, `/` 스킬, `agent_status` 와 `agent_stop` 의 새 인자, 함께 고치는 문서 | PR1-2 | REQ1, REQ2 의 서버 판정, REQ5 의 카드 상태, REQ6 의 결과 답 | 1,450줄 |
 | PR2 화면 | 큰 작업 카드와 줄, 줄 상태 문구와 머리 셈, 줄 결과 읽기 API(`GET .../works/{workId}/subtasks/{subtaskId}/result`)와 펼치기, 줄과 머리의 그만두기 단추, 위 막대 셈 | PR1 전부 | REQ2, REQ5 의 줄 상태, REQ6 의 줄 결과, REQ7 의 단추, REQ9 의 브라우저 테스트 | 900줄 |

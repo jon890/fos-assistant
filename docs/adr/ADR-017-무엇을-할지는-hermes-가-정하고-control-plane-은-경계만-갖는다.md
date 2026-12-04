@@ -4,6 +4,7 @@
 - Date: 2026-09-18
 - [ADR-016](../../backend/docs/adr/archive/ADR-016-다중-에이전트-조율은-control-plane이-맡는다.md) 의 조율 주체를 바꾼다.
   경계에 대한 결정은 그대로 둔다.
+- **대체된 부분**: "Control Plane 은 workflow engine 이 되지 않는다" 는 [ADR-20261204 / subtask-scheduling](../../backend/docs/adr/ADR-20261204-subtask-scheduling.md) 이 부분 대체한다. 비서가 정한 하위 작업 목록과 앞뒤는 Control Plane 이 저장해 차례대로 시작한다. 무엇을 나누고 누구에게 맡길지는 그대로 Hermes 가 정한다.
 - **대체된 부분**: 결과를 모델이 `agent_status` 로 다시 묻는다는 부분은 [ADR-040](../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 이 대체했다. 끝난 결과는 Control Plane 이 부모 대화의 다음 turn 을 열어 전한다.
 - **대체된 부분**: 「도구 넷과 한도」 의 「요청자는 MCP 토큰이」 는 [ADR-032](../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 이 대체했다. 요청자는 서명한 루트 session 으로 찾은 부모 실행의 사용자다.
 - **대체된 부분**: "`agent_delegate` 는 기다리지 않는다" 는 대화 turn 의 루트가 바로 맡긴 위임에서 [ADR-20261121 / delegate-wait](../../backend/docs/adr/ADR-20261121-delegate-wait.md) 가 대체했다. 루트가 맡긴 일은 도구 호출 안에서 결과를 기다린다. 손자 위임과 상한을 넘긴 결과는 이 결정과 ADR-040 그대로다.

@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationStarted;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -113,6 +114,26 @@ final class DelegationRuns {
         DelegationKey delegationKey,
         boolean checkTree,
         Handoff handoff) {
+        run(user, conversation, origin, agent, task, delegationKey, checkTree, RunSession.fresh(), execution -> {
+        }, handoff);
+    }
+
+
+    /**
+     * {@link #run(CurrentUser, Conversation, AgentExecution, Agent, String, DelegationKey, boolean, Handoff)} 와 같되 정해 둔 session 으로 돌고,
+     * 실행 줄이 생긴 직후 기다리는 쪽을 깨우기 전에 {@code onRowCreated} 를 부른다. 하위 작업의 실행이 쓴다.
+     */
+    void run(
+        CurrentUser user,
+        Conversation conversation,
+        AgentExecution origin,
+        Agent agent,
+        String task,
+        DelegationKey delegationKey,
+        boolean checkTree,
+        RunSession session,
+        Consumer<AgentExecution> onRowCreated,
+        Handoff handoff) {
         Long rootId = origin.treeRootId();
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget());
         RuntimeException failure = null;
@@ -128,10 +149,12 @@ final class DelegationRuns {
                 agent,
                 task,
                 delegationKey,
+                session,
                 execution -> {
                     // 번호를 돌려받은 쪽이 곧바로 멈출 수 있게, 요청 스레드를 깨우기 전에 중지 표시를 등록한다.
                     delegation.bindExecution(execution.id());
                     running.put(execution.id(), delegation);
+                    onRowCreated.accept(execution);
                     handoff.onRowCreated(execution);
                     publishStarted(conversation, execution.id());
                 },
