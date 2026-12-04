@@ -24,6 +24,7 @@ import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
 import { TodoPanel } from "./todo-panel";
 import { useTodoPanelControl } from "./use-todo-panel-control";
+import { useChatPlaceEntry } from "./use-chat-place-entry";
 import { useConversationHandoffs } from "./use-conversation-handoffs";
 import { useBrowserCards } from "./use-browser-cards";
 import type { ActivityState } from "./activity/activity-state";
@@ -262,6 +263,8 @@ export function useConversationTodo({
     onEntry: seekFlowTodo,
     setPanelTarget,
   });
+  // 「할 일」 화면의 「대화에서 보기」 는 메시지와 카드를 처음 읽은 뒤 그 답과 카드로 간다.
+  useChatPlaceEntry({ ready: !messagesLoading && tasks.ready, paging });
   /** 패널을 닫고 대화 흐름의 맨 위 카드로 간다 */
   const showInFlow = () => {
     setPanelTarget(null);

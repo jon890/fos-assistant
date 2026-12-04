@@ -2,9 +2,9 @@ import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { openTodo, seedArchived, todoEntry, waitForStartComposer } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
-// 화면 틀의 네 곳과 보관함을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」).
+// 화면 틀의 다섯 곳과 보관함을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」, todo-screen spec REQ1).
 
-const PLACE_LABELS = ["대화", "사용 사례", "연결", "설정"];
+const PLACE_LABELS = ["대화", "할 일", "사용 사례", "연결", "설정"];
 
 function places(page: Page) {
   return page.getByRole("navigation", { name: "주요 화면" });
@@ -15,7 +15,7 @@ async function send(page: Page, text: string): Promise<void> {
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
-test("두 폭 모두 네 곳이 이 순서로 하나만 보이고 대화 목록과 새 대화, 대화 검색이 없다", async ({ page }, testInfo) => {
+test("두 폭 모두 다섯 곳이 이 순서로 하나만 보이고 대화 목록과 새 대화, 대화 검색이 없다", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const nav = places(page);
@@ -40,7 +40,7 @@ test("두 폭 모두 네 곳이 이 순서로 하나만 보이고 대화 목록�
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 });
 
-test("네 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다", async ({ page }) => {
+test("다섯 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const room = page.url();
@@ -50,6 +50,9 @@ test("네 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면
   await places(page).getByRole("link", { name: "설정" }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(places(page).getByRole("link", { name: "설정" })).toHaveAttribute("aria-current", "page");
+  await places(page).getByRole("link", { name: /^할 일/ }).click();
+  await expect(page).toHaveURL(/\/todo$/);
+  await expect(places(page).getByRole("link", { name: /^할 일/ })).toHaveAttribute("aria-current", "page");
   await places(page).getByRole("link", { name: "사용 사례" }).click();
   await expect(page).toHaveURL(/\/use-cases$/);
   await expect(page.getByRole("heading", { name: "사용 사례", level: 1 })).toBeVisible();
