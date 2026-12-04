@@ -7,3 +7,6 @@ ALTER TABLE agent_execution
     ADD COLUMN task_ended_at DATETIME(6) NULL COMMENT '판정한 구매 일이 끝난 시각. task_outcome 과 함께 적고 주별 집계가 이 칸으로 찾는다';
 
 CREATE INDEX idx_agent_execution_task_ended ON agent_execution (task_ended_at);
+
+-- 판정 작업이 매시간 찾는 기간의 구매 승인 줄을 읽는다. 승인 줄 전체를 훑지 않게 한다.
+CREATE INDEX idx_connector_action_risk_created ON connector_action (risk, created_at);

@@ -69,7 +69,7 @@ public class TaskOutcomeReport {
             tallies.computeIfAbsent(id, key -> new HashMap<>()).computeIfAbsent(week, key -> new Tally())
                 .add(TaskOutcomeKind.valueOf(outcome.path("outcome").stringValue()), outcome.path("tokens").asLong());
         }
-        Map<String, Long> pending = tasks.scope(now).open().stream().map(TaskCandidate::task)
+        Map<String, Long> pending = tasks.scope(now, false).open().stream().map(TaskCandidate::task)
             .filter(task -> connector == null || connector.equals(task.connectorId()))
             .collect(Collectors.groupingBy(task -> task.connectorId(), Collectors.counting()));
         var ids = new TreeSet<String>();

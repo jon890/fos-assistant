@@ -67,7 +67,7 @@ public class TaskOutcomeJob {
      * @return 이번에 적은 일 수
      */
     public int judgeSettled(Instant now) {
-        TaskOutcomeScope scope = tasks.scope(now);
+        TaskOutcomeScope scope = tasks.scope(now, true);
         int written = 0;
         for (TaskCandidate candidate : scope.open()) {
             try {
@@ -139,13 +139,14 @@ public class TaskOutcomeJob {
 
 
     /**
-     * 같은 사용자가 끝 뒤 기간 안에 다른 대화에서 같은 플러그인으로 같은 상품의 일을 시작했는가. 그런 일이 없으면 거짓이고, 있는데 이 일의 상품
+     * 같은 사용자가 끝 뒤 기간 안에 다른 대화에서 같은 플러그인으로 같은 상품의 주문서 준비를 다시 불렀는가(승인 줄이 있는 일). 그런 일이 없으면 거짓이고, 있는데 이 일의 상품
      * 주소를 읽지 못했으면 정할 수 없어 null 이다.
      */
     private Boolean reordered(PurchaseTask task, List<PurchaseTask> all, Instant end) {
         Instant until = end.plus(properties.reorderWindow());
         List<PurchaseTask> later = all.stream()
-            .filter(other -> Objects.equals(other.userId(), task.userId()) && Objects.equals(other.connectorId(), task.connectorId())
+            .filter(other -> other.actionId() != null
+                && Objects.equals(other.userId(), task.userId()) && Objects.equals(other.connectorId(), task.connectorId())
                 && !Objects.equals(other.conversationId(), task.conversationId())
                 && other.startedAt().isAfter(end) && !other.startedAt().isAfter(until))
             .toList();

@@ -36,9 +36,13 @@ public class TaskOutcomeTasks {
     private final TaskOutcomeProperties properties;
 
 
-    /** {@code now} 에서 찾는 기간 안에 시작한 일과 그 가운데 판정 대상이다. */
-    public TaskOutcomeScope scope(Instant now) {
-        List<PurchaseTask> tasks = facts.startedSince(now.minus(properties.lookback()));
+    /**
+     * {@code now} 에서 찾는 기간 안에 시작한 일과 그 가운데 판정 대상이다.
+     *
+     * @param readUrls 카드 없는 일의 상품 주소를 열어 읽는가. 판정에만 쓰고 판정 대기 수는 읽지 않는다
+     */
+    public TaskOutcomeScope scope(Instant now, boolean readUrls) {
+        List<PurchaseTask> tasks = facts.startedSince(now.minus(properties.lookback()), readUrls);
         Map<Long, Long> roots = rootsOf(tasks.stream().map(PurchaseTask::originExecutionId).toList());
         Set<Long> judged = roots.isEmpty() ? Set.of() : new HashSet<>(executions.findJudgedIds(new HashSet<>(roots.values())));
         Map<Long, AgentExecution> rootRows = roots.isEmpty() ? Map.of()

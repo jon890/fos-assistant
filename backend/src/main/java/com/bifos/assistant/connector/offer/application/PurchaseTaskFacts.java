@@ -52,8 +52,14 @@ public class PurchaseTaskFacts {
     private final ConnectorCatalogCache catalog;
 
 
-    /** {@code from} 뒤에 시작한 일을 시작 시각 순으로 돌려준다. 카드는 만든 시각, 승인 줄은 만든 시각으로 찾는다. */
-    public List<PurchaseTask> startedSince(Instant from) {
+    /**
+     * {@code from} 뒤에 시작한 일을 시작 시각 순으로 돌려준다. 카드는 만든 시각, 승인 줄은 만든 시각으로 찾는다.
+     *
+     * <p>새 주문서 준비가 앞 승인 줄을 대신해 닫으면({@code replaced}) 대신한 줄이 같은 일을 이어받는다. 카드로 시작한 일도 같다.
+     *
+     * @param readUrls 카드 없는 승인 줄의 상품 주소를 그 사용자의 key 로 열어 읽는가. 판정 대기 수만 셀 때는 읽지 않는다
+     */
+    public List<PurchaseTask> startedSince(Instant from, boolean readUrls) {
         List<ProductOffer> chosen = offers.findByStatusAndCreatedAtGreaterThanEqualOrderByIdAsc(OfferStatus.CHOSEN, from);
         List<ConnectorAction> purchases = actions.findByRiskAndStatusIsNotNullAndCreatedAtGreaterThanEqualOrderByIdAsc(ToolRisk.PURCHASE, from);
         Map<Long, ConnectorAction> byId = purchases.stream().collect(Collectors.toMap(ConnectorAction::id, Function.identity()));
@@ -66,15 +72,39 @@ public class PurchaseTaskFacts {
             ConnectorAction action = offer.actionId() == null ? null
                 : Optional.ofNullable(byId.get(offer.actionId())).orElseGet(() -> actions.findById(offer.actionId()).orElse(null));
             fromCards.add(offer.actionId());
+            action = lastOf(action, purchases, fromCards);
             tasks.add(ofCard(offer, action));
         }
         for (ConnectorAction action : purchases) {
             if (!fromCards.contains(action.id()) && !ConnectorApprovalRows.REPLACED.equals(action.errorCode())) {
-                tasks.add(of(action, false, action.originExecutionId(), action.createdAt(), urlOf(action)));
+                tasks.add(of(action, false, action.originExecutionId(), action.createdAt(), readUrls ? urlOf(action) : null));
             }
         }
         tasks.sort(Comparator.comparing(PurchaseTask::startedAt).thenComparing(PurchaseTask::originExecutionId));
         return List.copyOf(tasks);
+    }
+
+
+    /**
+     * 대신 닫힌 승인 줄이면 그 뒤에 같은 대화, 사용자, 플러그인에서 카드 없이 만든 첫 승인 줄로 따라간다. 따라간 줄은 {@code taken} 에 넣어
+     * 따로 일로 세지 않는다.
+     */
+    private static ConnectorAction lastOf(ConnectorAction action, List<ConnectorAction> purchases, Set<Long> taken) {
+        ConnectorAction current = action;
+        while (current != null && ConnectorApprovalRows.REPLACED.equals(current.errorCode())) {
+            ConnectorAction replaced = current;
+            ConnectorAction next = purchases.stream()
+                .filter(other -> other.id() > replaced.id() && !taken.contains(other.id())
+                    && Objects.equals(other.conversationId(), replaced.conversationId()) && Objects.equals(other.userId(), replaced.userId())
+                    && Objects.equals(other.connectorId(), replaced.connectorId()))
+                .findFirst().orElse(null);
+            if (next == null) {
+                break;
+            }
+            taken.add(next.id());
+            current = next;
+        }
+        return current;
     }
 
 

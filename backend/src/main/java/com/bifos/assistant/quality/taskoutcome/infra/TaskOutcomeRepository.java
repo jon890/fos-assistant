@@ -12,7 +12,7 @@ import org.springframework.data.repository.query.Param;
 /**
  * 구매 일 판정이 실행 기록을 읽고 판정을 적는 쿼리다(docs/features/memory/task-knowledge/design.md 의 「구매 일 판정(PR1)」).
  *
- * <p>판정 칸({@code task_outcome}, {@code task_ended_at})은 엔티티에 매핑하지 않는다. 이 저장소의 조건부 UPDATE 로만 쓰고 읽는다.
+ * <p>판정 칸({@code task_outcome}, {@code task_ended_at})은 엔티티에 읽기 전용으로 매핑하고, 쓰기는 이 저장소의 조건부 UPDATE 로만 한다.
  */
 public interface TaskOutcomeRepository extends Repository<AgentExecution, Long> {
 

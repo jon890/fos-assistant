@@ -160,6 +160,27 @@ class TaskOutcomeJobTest {
 
 
     @Test
+    @DisplayName("카드로 시작한 일의 승인 줄을 새 준비가 대신하면 대신한 줄이 같은 일을 이어받아 일 하나로 판정한다")
+    void followsReplacedApproval() {
+        long user = data.user(false);
+        long conversation = data.next();
+        long root = data.turn(user, conversation, t0, true, 1, 1);
+        long chosen = data.turn(user, conversation, t0.plusSeconds(60), true, 1, 1);
+        long first = data.purchase(user, conversation, chosen, t0.plusSeconds(70), "REJECTED");
+        data.rejectedBySystem(first, "replaced");
+        data.card(user, conversation, root, t0.plusSeconds(60), URL, first, "CHOSEN");
+        long again = data.turn(user, conversation, t0.plusSeconds(120), true, 1, 1);
+        long second = data.purchase(user, conversation, again, t0.plusSeconds(130), "SUCCEEDED");
+        data.handoff(second, "PAYMENT", null, t0.plusSeconds(600), "DONE");
+
+        job.judgeSettled(now);
+
+        assertThat(read(root).path("outcome").stringValue()).isEqualTo("ONE_SHOT");
+        assertThat(data.outcome(again)).as("대신한 줄이 따로 일이 되지 않는다").isNull();
+    }
+
+
+    @Test
     @DisplayName("평가 전용 사용자와 사람이 없는 실행의 일, 끝난 지 하루가 안 된 일은 적지 않고 판정한 줄은 두 번 쓰지 않는다")
     void skipsAndWritesOnce() {
         long evaluation = data.user(true);
@@ -202,7 +223,7 @@ class TaskOutcomeJobTest {
     }
 
 
-    /** 카드로 고른 일이 끝난 뒤 {@code after} 에 같은 사용자가 다른 대화에서 같은 상품을 고른다. */
+    /** 카드로 고른 일이 끝난 뒤 {@code after} 에 같은 사용자가 다른 대화에서 같은 상품(추적 인자만 다른 주소)의 주문서 준비를 다시 부른다. */
     private long reorderedTask(Duration after) {
         long user = data.user(false);
         long conversation = data.next();
@@ -213,7 +234,8 @@ class TaskOutcomeJobTest {
         long other = data.next();
         Instant again = t0.plusSeconds(600).plus(after);
         long otherRoot = data.turn(user, other, again, true, 1, 1);
-        data.card(user, other, otherRoot, again, URL, null, "CHOSEN");
+        long prepared = data.purchase(user, other, otherRoot, again.plusSeconds(10), "PENDING");
+        data.card(user, other, otherRoot, again, URL + "?from=search", prepared, "CHOSEN");
         return root;
     }
 
