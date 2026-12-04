@@ -76,6 +76,7 @@ public class ControlPlaneApprovals {
     private final Clock clock;
     private final BrowserApprovalWake wake;
     private final ConversationWriter conversationWriter;
+    private final StoppedSubtaskActions stoppedSubtasks;
 
 
     /**
@@ -194,6 +195,13 @@ public class ControlPlaneApprovals {
         Instant now = clock.instant();
         if (action.status() != ActionStatus.PENDING || !action.expiresAt().isAfter(now)) {
             throw new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_PENDING, "control plane action is not pending");
+        }
+        if (stoppedSubtasks.stopped(action)) {
+            // 그만둔 하위 작업의 승인이 남았다. 실행하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
+            action.refuse(ConnectorAction.TASK_STOPPED, now);
+            ConnectorAction saved = actions.save(action);
+            new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(saved));
+            return new Begun(ConnectorActionDetails.view(saved, Optional.empty()), null, null, null);
         }
         action.beginExecution(now);
         if (ControlPlaneActions.BROWSER_APPROVAL_TOOLS.contains(action.toolName()) && action.conversationId() != null && wake.attended(action)) {

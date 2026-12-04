@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
+import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
@@ -66,6 +67,7 @@ class ConnectorActionApproval {
     private final Clock clock;
     private final ConnectorActionBodies bodies;
     private final ConnectorWorkLogs workLogs;
+    private final StoppedSubtaskActions stoppedSubtasks;
 
 
     ConnectorActionApproval(
@@ -82,8 +84,10 @@ class ConnectorActionApproval {
         TransactionTemplate transactions,
         ConnectorActionBodies bodies,
         Clock clock,
-        ConnectorWorkLogs workLogs) {
+        ConnectorWorkLogs workLogs,
+        StoppedSubtaskActions stoppedSubtasks) {
         this.workLogs = workLogs;
+        this.stoppedSubtasks = stoppedSubtasks;
         this.actions = actions;
         this.grants = grants;
         this.connections = connections;
@@ -213,6 +217,11 @@ class ConnectorActionApproval {
         // 그쪽이 값을 바꾸는 동안에는 여기서 기다리고, 그쪽이 커밋한 뒤에는 이 줄이 이미 PENDING 이 아니다.
         users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
         ConnectorAction action = requirePending(user, actionId);
+        if (stoppedSubtasks.stopped(action)) {
+            // 그만둔 하위 작업의 승인이 남았다. 실행하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
+            action.refuse(ConnectorAction.TASK_STOPPED, now);
+            return Approval.refused(actions.save(action));
+        }
         if (!action.expiresAt().isAfter(now)) {
             action.expire(now);
             ConnectorAction saved = actions.save(action);
