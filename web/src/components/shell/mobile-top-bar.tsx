@@ -1,18 +1,13 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { cn } from "cn";
 import { AssistantPresence } from "./assistant-presence";
 import type { ShellPresence } from "./chat-chrome";
-import { HISTORY_PATH } from "./settings-area";
 import type { FaceLook } from "@/lib/jelly-mood";
 
 type Props = {
   /** 보일 글자다. 화면이 정한 제목이 없으면 앱 이름이다 */
   title: string;
-  /** 보관함 대화를 보는 중이다. 왼쪽에 「지난 대화」 로 돌아가는 단추를 둔다 */
-  archived: boolean;
   /** 기본 대화다. 가운데에 비서 묶음을 두는 세 칸 줄로 그린다(assistant-presence 스펙 REQ1) */
   face: boolean;
   /** 얼굴의 모습이다. 기본 대화가 답의 상태로 정한다(assistant-presence 스펙 REQ4) */
@@ -35,7 +30,6 @@ const BAR = "shrink-0 border-b border-border px-4 md:hidden";
  */
 export function MobileTopBar({
   title,
-  archived,
   face,
   faceLook,
   presence,
@@ -80,15 +74,6 @@ export function MobileTopBar({
         face && "justify-end",
       )}
     >
-      {archived ? (
-        <Link
-          href={HISTORY_PATH}
-          aria-label="지난 대화로"
-          className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent"
-        >
-          <ArrowLeft aria-hidden="true" className="size-5" />
-        </Link>
-      ) : null}
       {face ? null : (
         <div className="flex min-w-0 flex-1 flex-col justify-center">
           <span

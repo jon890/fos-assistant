@@ -10,7 +10,6 @@ import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
 import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
-import { ReadOnlyNotice } from "./read-only-notice";
 import { ConversationNotFound } from "./conversation-not-found";
 import { RoomTopBar, useRoomChrome } from "./live-line";
 import { cn } from "cn";
@@ -87,11 +86,10 @@ export function ConversationSessionView({
   jumpTarget,
 }: Props) {
   const { replyTo, replyRef, setReplyTo } = useReplyTarget();
-  // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
   const assistantName = assistantNameOf(agents);
-  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69). 대화 줄은 기다리지 않는다.
+  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69).
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
     setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));
@@ -294,12 +292,9 @@ export function ConversationSessionView({
           />
           {readOnly ? (
             <>
-              <ReadOnlyNotice
-                canStop={executionId !== null && !stopRequested}
-                onStop={() => {
-                  void stop();
-                }}
-              />
+              <Notice className="mx-auto mb-2 w-full max-w-3xl">
+                이 대화에 메시지를 보낼 수 없어요.
+              </Notice>
             </>
           ) : (
             <>

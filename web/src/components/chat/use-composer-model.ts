@@ -1,7 +1,7 @@
 "use client";
 
 import { type ModelTierSaveResult } from "./model-picker";
-import type { Conversation } from "@/components/shell/conversations-provider";
+import type { Conversation } from "@/lib/conversation";
 import { saveConversationTier, type ModelTierCode } from "@/lib/model-tiers";
 import { Props } from "./composer-types";
 import type { ComposerState } from "./use-composer-state";

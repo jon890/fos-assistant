@@ -45,7 +45,6 @@ test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 「대화」 �
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const roomUrl = page.url();
-  const roomId = new URL(roomUrl).pathname.split("/").at(-1);
   // 배포 뒤 처음 열면 빈 방이다.
   await expect(page.getByTestId("user-message")).toHaveCount(0);
   // 빈 방은 새 대화 화면이라 위 막대와 머리 줄 가운데가 비고, 인사 위에 비서 캐릭터만 있다. 새 사람의 기본 비서는 이름을 짓기 전이라
@@ -65,10 +64,6 @@ test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 「대화」 �
   const places = page.getByRole("navigation", { name: "주요 화면" });
   await expect(places.getByRole("link", { name: "대화" })).toHaveAttribute("aria-current", "page");
   // 기본 대화는 보관함 목록에 들지 않는다.
-  await page.goto("/settings/history");
-  await expect(
-    page.getByRole("navigation", { name: "지난 대화" }).locator(`a[href="/chat/${roomId}"]`),
-  ).toHaveCount(0);
 
   await page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "대화" }).click();
   await expect(page).toHaveURL(roomUrl);
