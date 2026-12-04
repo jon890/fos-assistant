@@ -626,6 +626,24 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
+    @DisplayName("대화의 마지막 줄이 답 없는 사용자 질문이면 마무리 답이 그 질문의 답으로 읽히지 않게 Hermes 를 부르지 않고 알림 줄만 남긴다")
+    void unansweredQuestionLeavesStoppedNotice() throws Exception {
+        conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
+        messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "카카오에서 예약해 줘", NOW));
+        UUID stopped = handoffOf("root-29", "call-29", "TAB1", "naver-shopping");
+        asOwner();
+        String site = handoffs.open(user(), conversation.id()).getFirst().connectorTitle();
+
+        assertThat(controller.close(conversation.publicId(), stopped, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
+            .isEqualTo(HandoffCloseResult.STOPPED);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(systemLines()).containsExactly(site + " 일은 그만뒀어요. 다른 일은 그대로 이어 가요.");
+        assertThat(hermes.received()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("대화에 도는 turn 이 있어 마무리 답을 열지 못하면 Hermes 를 부르지 않고 알림 줄만 남긴다")
     void busyConversationLeavesStoppedNotice() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));

@@ -98,7 +98,10 @@ class HandoffStopReplies {
 
     private void run(CurrentUser user, Long conversationId, TurnHandle handle, String text, String notice, Admission admission) {
         try (admission) {
-            chat.runStopReply(user, conversationId, handle, text, event -> events.publish(conversationId, event));
+            if (!chat.runStopReply(user, conversationId, handle, text, event -> events.publish(conversationId, event))) {
+                // 마지막 줄이 답 없는 질문이라 마무리 답이 그 질문의 답처럼 보인다. 알림 줄만 남긴다
+                notices.post(conversationId, notice);
+            }
         } catch (RuntimeException ex) {
             log.warn("그만둔 뒤의 마무리 답에 실패해 알림 줄을 남긴다 conversationId={} kind={}", conversationId, codeOf(ex));
             ErrorCode code = ex instanceof ApiException api ? api.code() : ErrorCode.INTERNAL_ERROR;
