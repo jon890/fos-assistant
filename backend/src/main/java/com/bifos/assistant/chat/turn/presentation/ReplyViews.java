@@ -6,7 +6,6 @@ import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ReplyImageView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ReplyView;
 import java.util.ArrayList;
