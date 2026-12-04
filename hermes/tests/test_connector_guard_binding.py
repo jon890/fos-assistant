@@ -28,7 +28,7 @@ class ConnectorGuardBindingTest(ConnectorGuardCase):
         with mock.patch.object(vault, "_vault_dir", return_value=directory):
             status, answer = self.request("/api/connectors", "PUT", {
                 "profile": PROFILE, "plugin": base.DEMO, "enabled": True,
-                "bind": {"vault": "c1", "guard": self.guard}})
+                "bind": {"vault": "c1", "values_url": "http://127.0.0.1:9/internal/connector-values", "guard": self.guard}})
         self.assertEqual(status, 200, answer)
         self.assertEqual(answer["execution_guard"]["state"], "pending")
         installed = json.loads((self.profile / self.plugin.CONNECTOR_STATE).read_text())[base.DEMO]

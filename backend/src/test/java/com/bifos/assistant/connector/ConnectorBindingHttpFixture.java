@@ -2,26 +2,27 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -57,6 +58,7 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
     private final ExecutorService threads = Executors.newCachedThreadPool();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private final Process python;
+    private final Path startupOutput;
     private final String pythonBase;
     private final String springBase;
     private final String token;
@@ -69,16 +71,46 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
         bridge.setExecutor(threads);
         bridge.createContext("/internal/connector-executions/support", this::support);
         bridge.createContext("/api", this::plugin);
-        bridge.start();
-        String base = "http://127.0.0.1:" + bridge.getAddress().getPort();
-        python = new ProcessBuilder("python3", "../hermes/tests/fixtures/guard_plugin_http.py", base, token)
-            .redirectError(ProcessBuilder.Redirect.INHERIT).start();
-        var ready = threads.submit(() -> new BufferedReader(new InputStreamReader(python.getInputStream())).readLine());
-        String line = ready.get(30, TimeUnit.SECONDS);
-        assertThat(line).as("Python fixture 준비").isNotNull();
-        pythonBase = "http://127.0.0.1:" + JSON.readTree(line).get("port").intValue();
-        actual = new HttpHermesConnectorClient(new HermesProperties("unused", base, token, base, null, null,
-            Duration.ofSeconds(2), Duration.ofSeconds(10)), new SandboxAttachmentDirectory(System.getProperty("java.io.tmpdir")));
+        startupOutput = Files.createTempFile("connector-guard-startup-", ".log");
+        Process started = null;
+        try {
+            bridge.start();
+            String base = "http://127.0.0.1:" + bridge.getAddress().getPort();
+            started = new ProcessBuilder("python3", "../hermes/tests/fixtures/guard_plugin_http.py", base, token)
+                .redirectOutput(startupOutput.toFile()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+            pythonBase = "http://127.0.0.1:" + awaitPort(started, startupOutput);
+            actual = new HttpHermesConnectorClient(new HermesProperties("unused", base, token, base, null, null,
+                Duration.ofSeconds(2), Duration.ofSeconds(90)), new SandboxAttachmentDirectory(System.getProperty("java.io.tmpdir")));
+            python = started;
+        } catch (Exception | AssertionError failure) {
+            if (started != null) {
+                started.destroyForcibly();
+            }
+            try {
+                closeBridge();
+            } catch (IOException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+    }
+
+
+    /** Python 이 소켓을 연 뒤 내보낸 한 줄을 확인한다. 시작이 실패하면 그 자리에서 끝낸다. */
+    private static int awaitPort(Process process, Path output) throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (System.nanoTime() < deadline) {
+            String ready = Files.readString(output);
+            int newline = ready.indexOf('\n');
+            if (newline >= 0) {
+                return JSON.readTree(ready.substring(0, newline)).get("port").intValue();
+            }
+            if (!process.isAlive()) {
+                throw new AssertionError("Python 대역이 준비 전에 끝났다. 종료 코드 " + process.exitValue());
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("Python 대역이 30초 안에 대기 포트를 알리지 않았다");
     }
 
 
@@ -91,6 +123,15 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
                 return actual.bindConnector(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
                     invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5));
             });
+        // 값을 감싼 연결은 값 받기 주소를 함께 보낸다. 대시보드는 보관 파일로 설치하지 않는다.
+        when(hermes.bindConnector(anyString(), anyString(), anyString(), nullable(String.class), nullable(String.class),
+            nullable(JsonNode.class), anyBoolean(), any(BindValues.class)))
+                .thenAnswer(invocation -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                    return actual.bindConnector(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
+                        invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5), invocation.getArgument(6),
+                        invocation.getArgument(7));
+                });
         when(hermes.bindConnector(anyString(), anyString(), anyString(), nullable(String.class), nullable(String.class)))
             .thenAnswer(invocation -> actual.bindConnector(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
                 invocation.getArgument(3), invocation.getArgument(4)));
@@ -99,18 +140,11 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
         when(hermes.probe(anyString(), anyString())).thenAnswer(invocation -> actual.probe(invocation.getArgument(0), invocation.getArgument(1)));
         when(hermes.unbindConnector(anyString(), anyString(), anyString())).thenAnswer(invocation -> actual.unbindConnector(
             invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
-        when(hermes.deleteVault(anyString())).thenAnswer(invocation -> actual.deleteVault(invocation.getArgument(0)));
-        doAnswer(invocation -> {
-            actual.putVault(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2));
-            return null;
-        }).when(hermes).putVault(anyString(), anyString(), any());
         when(hermes.call(anyString(), anyString(), any(), nullable(String.class))).thenAnswer(invocation -> actual.call(
             invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3)));
         when(hermes.call(anyString(), anyString(), any(), nullable(String.class), nullable(String.class))).thenAnswer(invocation -> actual.call(
             invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3),
             invocation.getArgument(4)));
-        when(hermes.callWithVault(anyString(), anyString(), anyString(), nullable(String.class))).thenAnswer(invocation -> actual.callWithVault(
-            invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3)));
     }
 
 
@@ -158,7 +192,7 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
             CountDownLatch signal = bind ? entered.getAndSet(null) : null;
             if (signal != null) {
                 signal.countDown();
-                assertThat(release.get().await(8, TimeUnit.SECONDS)).as("설치 응답 대기 상한").isTrue();
+                assertThat(release.get().await(60, TimeUnit.SECONDS)).as("설치 응답 대기 상한").isTrue();
             }
             reply(exchange, signal != null && heldFailure.get() != 0 ? heldFailure.get() : response.statusCode(), response.body());
         } catch (Exception | AssertionError error) {
@@ -261,8 +295,14 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
         if (!python.waitFor(5, TimeUnit.SECONDS)) {
             python.destroyForcibly();
         }
+        closeBridge();
+    }
+
+
+    private void closeBridge() throws IOException {
         bridge.stop(0);
         threads.shutdownNow();
         http.close();
+        Files.deleteIfExists(startupOutput);
     }
 }

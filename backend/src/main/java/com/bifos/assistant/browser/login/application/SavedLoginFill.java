@@ -182,7 +182,7 @@ public class SavedLoginFill {
                     throw new OpeningNotLogged(ex);
                 }
             }
-            Optional<LoginCredentials> credentials = savedLogins.open(userId, site);
+            Optional<LoginCredentials> credentials = savedLogins.open(userId, site, Set.copyOf(fields));
             if (credentials.isEmpty()) {
                 break;
             }

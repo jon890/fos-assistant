@@ -125,7 +125,8 @@ class ChatTurnRunnerPersonalFailureTest {
         결제 | Billing or credits exhausted: HTTP 402: Native API error: Your credit balance is too low | Claude 결제 상태를 확인해 주세요.
         인증 | rejected your sign-in. Provider said: HTTP 401: Claude Code is installed but has no usable login | Claude 구독 토큰이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 넣어 주세요.
         과부하 | overloaded on all 3 attempts. Provider said: HTTP 529: Native API error: Overloaded | Claude 가 지금 붐벼요. 잠시 뒤 다시 보내 주세요.
-        쓸 수 없음 | ⚠️ I couldn't connect to the AI model service, so this message wasn't processed. | Claude 구독을 지금 쓸 수 없어요. 관리자에게 알렸어요.
+        로그인 격리, 토큰 없는 사용자라 알리지 않음 | rejected your sign-in. Provider said: HTTP 401: This profile has no Claude login of its own, and this Hermes install is set to isolate profile logins (isolate_profile_logins), so it may not use the login of the profile this Hermes process was started for. | Claude 구독을 지금 쓸 수 없어요.
+        원인을 가리지 못한 연결 실패 | ⚠️ I couldn't connect to the AI model service, so this message wasn't processed. Use /login to sign in again, or /model to pick a different model. If it keeps failing, run `hermes doctor` on the host. | Claude 구독에 연결하지 못했어요. 잠시 뒤 다시 보내 보고, 계속되면 관리자에게 알려 주세요.
         """)
     @DisplayName("개인 구독 실행의 실패 글마다 대화에 그 안내가 남고 실행은 실패이며 Hermes 요청은 한 번이다")
     void personalFailureLeavesKindNotice(String name, String output, String notice) {

@@ -263,27 +263,27 @@ const manualWithoutToken = {
   checkedAt: "2026-11-21T01:00:00Z",
 };
 
-test("단추가 대신하는 선택 칸을 비운 직접 입력 연결은 그 칸을 입력 안 함으로 보이고 직접 입력함을 보이지 않는다", async ({
+test("단추가 대신하는 선택 칸을 비운 직접 입력 연결은 직접 입력함을 보이지 않는다", async ({
   page,
 }) => {
   await serve(page, OAUTH, manualWithoutToken, false);
   await page.goto(`/connections/${ID}`);
   await expect(page.getByTestId("connection-status")).toHaveText("연결됨");
-  await expect(page.getByTestId("connection-field-github_token")).toHaveText("GitHub token: 입력 안 함");
+  await expect(page.getByText("입력 안 함")).toHaveCount(0);
   await expect(page.getByTestId("connection-method")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "GitHub 으로 연결" })).toBeVisible();
 });
 
-test("선택 token 칸을 단추로 연결한 연결은 그 칸을 보이지 않고 단추로 연결함을 보인다", async ({ page }) => {
+test("선택 token 칸을 단추로 연결한 연결은 단추로 연결함을 보인다", async ({ page }) => {
   await serve(page, OAUTH, connected, false);
   await page.goto(`/connections/${ID}`);
   await expect(page.getByTestId("connection-method")).toHaveText("단추로 연결함");
-  await expect(page.getByTestId("connection-field-github_token")).toHaveCount(0);
 });
 
-test("단추가 대신하는 선택 칸을 넣은 직접 입력 연결은 앞부분과 직접 입력함을 보인다", async ({ page }) => {
+test("단추가 대신하는 선택 칸을 넣은 직접 입력 연결은 칸 값 없이 직접 입력함을 보인다", async ({ page }) => {
   await serve(page, OAUTH, { ...manualWithoutToken, secretPrefixes: { github_token: "gith" } }, false);
   await page.goto(`/connections/${ID}`);
-  await expect(page.getByTestId("connection-field-github_token")).toHaveText("GitHub token: gith");
   await expect(page.getByTestId("connection-method")).toHaveText("직접 입력함");
+  await expect(page.getByText(/GitHub token:/)).toHaveCount(0);
+  await expect(page.getByText(/me\/site/)).toHaveCount(0);
 });

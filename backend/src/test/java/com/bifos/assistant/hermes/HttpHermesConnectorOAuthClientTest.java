@@ -49,8 +49,10 @@ class HttpHermesConnectorOAuthClientTest {
     private static final String PENDING_URL = "https://assistant.example/internal/connector-token/p1.nonce-from-begin.signature";
     private static final String CURRENT_URL = "https://assistant.example/internal/connector-token/k1.signature";
     private static final Credentials APP = new Credentials("Iv1.example", "client-secret-example");
+    private static final String REFRESH = "refresh-token-example";
     private static final String APP_BODY = """
-        {"vault":"c1","connector":"demo-notes","client_id":"Iv1.example","client_secret":"client-secret-example"}
+        {"vault":"c1","connector":"demo-notes","client_id":"Iv1.example","client_secret":"client-secret-example",
+        "refresh_token":"refresh-token-example"}
         """;
     private static final Path FIXTURES = Path.of("../hermes/tests/fixtures/connector-oauth");
     private HttpHermesConnectorOAuthClient client;
@@ -68,28 +70,13 @@ class HttpHermesConnectorOAuthClientTest {
 
 
     @Test
-    @DisplayName("아직 옮기지 않은 연결의 파일 갈래 갱신은 Hermes 공유 예시의 키와 만료 시각을 그대로 사용한다")
-    void consumesSharedRefreshFixtures() throws IOException {
-        expect("refresh", APP_BODY)
-            .andRespond(withSuccess(fixture("refresh-response.json"), MediaType.APPLICATION_JSON));
-        expect("refresh", APP_BODY)
-            .andRespond(withSuccess(fixture("refresh-missing-response.json"), MediaType.APPLICATION_JSON));
-        Token expected = new Token(Outcome.OK, "access-token-example", Instant.ofEpochSecond(1795000000));
-
-        assertThat(client.refresh(VAULT, DEMO, APP)).isEqualTo(expected);
-        assertThat(client.refresh(VAULT, DEMO, APP)).isEqualTo(new Token(Outcome.MISSING, null, null));
-        assertThat(expected.toString()).doesNotContain(expected.accessToken());
-        server.verify();
-    }
-
-
-    @Test
     @DisplayName("파일 없는 교환과 갱신, 취소는 refresh token 을 본문과 응답으로만 주고받고 Hermes 공유 예시와 같은 모양이다")
     void consumesSharedStatelessFixtures() throws IOException {
         expect("exchange", fixture("exchange-stateless-request.json"))
             .andRespond(withSuccess(fixture("exchange-stateless-response.json"), MediaType.APPLICATION_JSON));
         expect("refresh", fixture("refresh-stateless-request.json"))
             .andRespond(withSuccess(fixture("refresh-stateless-response.json"), MediaType.APPLICATION_JSON));
+        // 바꾸지 않은 갱신과 refresh token 이 빠진 교환의 답이다. 둘 다 응답에 refresh token 칸이 없다.
         expect("refresh", fixture("refresh-stateless-request.json"))
             .andRespond(withSuccess(fixture("refresh-response.json"), MediaType.APPLICATION_JSON));
         expect("refresh", fixture("refresh-stateless-request.json"))
@@ -139,11 +126,13 @@ class HttpHermesConnectorOAuthClientTest {
             {"vault":"c1","connector":"demo-notes","nonce":"nonce-from-begin",
             "client_id":"Iv1.example","client_secret":"client-secret-example","access_token":"access-token-example"}
             """).andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
-        expect("revoke", APP_BODY)
-            .andRespond(withSuccess("{\"outcome\":\"grant_revoked\"}", MediaType.APPLICATION_JSON));
+        expect("revoke", """
+            {"vault":"c1","connector":"demo-notes","client_id":"Iv1.example","client_secret":"client-secret-example",
+            "access_token":"access-token-example","refresh_token":"refresh-token-example"}
+            """).andRespond(withSuccess("{\"outcome\":\"grant_revoked\"}", MediaType.APPLICATION_JSON));
 
         client.discard(VAULT, DEMO, NONCE, APP, "access-token-example");
-        assertThat(client.revoke(VAULT, DEMO, APP, null)).isEqualTo(Outcome.GRANT_REVOKED);
+        assertThat(client.revoke(VAULT, DEMO, APP, "access-token-example", "refresh-token-example")).isEqualTo(Outcome.GRANT_REVOKED);
         server.verify();
     }
 
@@ -163,10 +152,10 @@ class HttpHermesConnectorOAuthClientTest {
             .andRespond(withSuccess("{\"outcome\":\"ok\",\"access_token\":\"example\",\"expires_at\":null}", MediaType.APPLICATION_JSON));
 
         for (int index = 0; index < 4; index++) {
-            assertThat(client.refresh(VAULT, DEMO, APP)).isEqualTo(new Token(Outcome.UNAVAILABLE, null, null));
+            assertThat(client.refresh(VAULT, DEMO, APP, REFRESH).token()).isEqualTo(new Token(Outcome.UNAVAILABLE, null, null));
         }
-        assertThat(client.refresh(VAULT, DEMO, APP)).isEqualTo(new Token(Outcome.APP_REJECTED, null, null));
-        assertThat(client.refresh(VAULT, DEMO, APP)).isEqualTo(new Token(Outcome.OK, "example", null));
+        assertThat(client.refresh(VAULT, DEMO, APP, REFRESH).token()).isEqualTo(new Token(Outcome.APP_REJECTED, null, null));
+        assertThat(client.refresh(VAULT, DEMO, APP, REFRESH).token()).isEqualTo(new Token(Outcome.OK, "example", null));
         server.verify();
     }
 
@@ -179,8 +168,8 @@ class HttpHermesConnectorOAuthClientTest {
             throw new IOException("connection-message-example");
         });
 
-        assertThat(client.refresh(VAULT, DEMO, APP).outcome()).isEqualTo(Outcome.UNAVAILABLE);
-        assertThat(client.refresh(VAULT, DEMO, APP).outcome()).isEqualTo(Outcome.UNAVAILABLE);
+        assertThat(client.refresh(VAULT, DEMO, APP, REFRESH).outcome()).isEqualTo(Outcome.UNAVAILABLE);
+        assertThat(client.refresh(VAULT, DEMO, APP, REFRESH).outcome()).isEqualTo(Outcome.UNAVAILABLE);
         assertThat(output.getAll())
             .contains("action=refresh status=401 exception=Unauthorized", "action=refresh exception=ResourceAccessException")
             .doesNotContain("upstream-body-example", "connection-message-example", APP.clientSecret());

@@ -13,7 +13,7 @@
 - **맥락**: 커넥터 에이전트는 외부 서비스가 돌려준 글을 모델 입력으로 읽는다. 그 글은 우리가 쓰지 않았고 지시문을 담을 수 있다.
   2026-10-01 감사에서 이 에이전트가 `memory_read`, `artifact_write`, `agent_delegate` 를 포함한 Control Plane 도구 여섯 개와 호출자의 Memory 문맥을 받는 것을 확인했다.
   외부 글이 모델을 속이면 Memory 본문을 읽어 외부 서비스의 쓰기 도구로 내보내거나, 다른 에이전트에게 일을 맡기거나, 대화 폴더에 결과물을 쓸 수 있다.
-  Hermes 가 무엇을 할지 정하고 Control Plane 은 누가 무엇을 할 수 있는지 강제한다([ADR-017](../../../../docs/adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md)). 이 결정은 그 경계를 worker 에 적용한 것이다.
+  Hermes 가 무엇을 할지 정하고 Control Plane 은 누가 무엇을 할 수 있는지 강제한다([ADR-017](../../../../docs/adr/archive/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md)). 이 결정은 그 경계를 worker 에 적용한 것이다.
 - **대안 기각**:
   - 도구 목록만 고친다: 이미 설치한 profile 은 공유 gateway 를 재시작할 때까지 옛 도구 목록으로 돈다. Control Plane 이 호출을 거절해야 배포한 순간부터 막힌다.
   - Memory 를 제목만 준다: 제목도 개인 정보이고 본문을 읽는 도구가 없으면 쓸모가 없다.

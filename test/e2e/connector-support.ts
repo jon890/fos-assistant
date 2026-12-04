@@ -194,7 +194,7 @@ export function requestNumber(answer: string): string | undefined {
 /**
  * 한 사용자가 시나리오에서 만든 연결과 에이전트를 적어 두고 끝에서 되돌린다.
  *
- * <p>준비가 중간에 실패해도 만든 것까지만 지운다. 에이전트를 먼저 지워 바인딩을 떼고, 그 뒤 연결을 해제해 보관 파일을 지운다.
+ * <p>준비가 중간에 실패해도 만든 것까지만 지운다. 에이전트를 먼저 지워 바인딩을 떼고, 그 뒤 연결을 해제한다.
  */
 export class ConnectorSetup {
   readonly #context: Context;

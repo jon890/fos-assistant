@@ -17,6 +17,13 @@ import java.util.UUID;
  * @param resultMessageId 끝난 카드의 「결과 보기」 가 갈 메시지. 결과 도착 알림 줄로 왔을 때만 찬다
  * @param resultExecutionId 끝난 카드의 「결과 보기」 가 갈 답의 실행 번호. {@code resultMessageId} 가 없을 때 찬다
  * @param progress 진행 중이거나 확인 필요인 카드의 한 줄. 끝난 카드이거나 안내도 도구도 없으면 null
+ * @param workId 일 카드의 일 번호. 일 카드는 {@code taskId} 가 비고 이 번호를 쓴다. 맡긴 일 카드는 null
+ * @param anchorMessageId {@code answerExecutionId} 가 없는 일 카드(사람이 {@code /} 스킬로 맡긴 일)를 그 아래에 그릴 질문 메시지. 그 밖은 null
+ * @param summarizing 일의 하위 작업이 모두 끝나 결과 답을 기다리거나 쓰는 중이다. 화면은 "결과를 정리하고 있어요" 를 보인다
+ * @param resultDelivery 일 카드의 결과 답 묶음. 다시 전달 단추가 쓴다. 아직 없거나 맡긴 일 카드면 null
+ * @param subtasks 일 카드의 하위 작업 줄. 맡긴 일 카드는 비어 있다
+ * @param delegationIds 이 카드가 보는 맡긴 실행 번호. 바로 맡긴 실행과, 넘기기를 닫고 이어 간 turn 이 다시 맡긴 실행이다. 화면이 그 실행의 도구
+ * 사건({@code delegation_activity})으로 맡은 에이전트 캐릭터의 모습을 고른다(docs/features/chat/agent-avatar/design.md 의 DECISION11). 일 카드는 비어 있다
  */
 public record TaskCardView(
     Long taskId,
@@ -28,5 +35,47 @@ public record TaskCardView(
     List<UUID> approvalIds,
     Long resultMessageId,
     Long resultExecutionId,
-    TaskCardProgress progress) {
+    TaskCardProgress progress,
+    Long workId,
+    Long anchorMessageId,
+    boolean summarizing,
+    DeliveryRef resultDelivery,
+    List<SubtaskLineView> subtasks,
+    List<Long> delegationIds) {
+
+    public TaskCardView {
+        subtasks = subtasks == null ? List.of() : List.copyOf(subtasks);
+        delegationIds = delegationIds == null ? List.of() : List.copyOf(delegationIds);
+    }
+
+
+    /** 맡긴 일 카드다. 일 카드의 칸은 비어 있다. */
+    public TaskCardView(
+        Long taskId,
+        Long answerExecutionId,
+        TaskCardState state,
+        AgentLabel agent,
+        Instant startedAt,
+        List<UUID> handoffIds,
+        List<UUID> approvalIds,
+        Long resultMessageId,
+        Long resultExecutionId,
+        TaskCardProgress progress) {
+        this(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress,
+            null, null, false, null, List.of(), List.of());
+    }
+
+
+    /** 한 줄만 바꾼 카드다. */
+    public TaskCardView withProgress(TaskCardProgress line) {
+        return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
+            resultExecutionId, line, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds);
+    }
+
+
+    /** 보는 맡긴 실행 번호만 바꾼 카드다. */
+    public TaskCardView withDelegations(List<Long> ids) {
+        return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, ids);
+    }
 }

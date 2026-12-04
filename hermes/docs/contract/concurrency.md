@@ -11,7 +11,7 @@ profile 접두와 공유 listener, 동시 실행 한도와 thread pool 의 동�
 - multiplex 가 기본으로 켜진다. 명시적 `gateway.multiplex_profiles: false` 도 true 로 고친다. `gateway.standalone` 은 임시 호환 수단이다.
 - `gateway.multiplex_profile_allowlist` 는 v0.21.3 에서 제거됐다. 살아 있는 모든 profile 을 접두 아래에 제공한다.
 
-버전별 근거는 [「버전을 올릴 때 달라지는 계약」](upgrade.md#버전을-올릴-때-달라지는-계약) 을 따른다.
+버전별 근거는 ["버전을 올릴 때 달라지는 계약"](upgrade.md#버전을-올릴-때-달라지는-계약) 을 따른다.
 
 multiplex 에서는 listener 하나가 `/p/<profile>/...` 로 모든 profile 을 받는다.
 default profile 의 listener 에는 각 경로가 접두 없는 형태와 `/p/<profile>` 접두 형태로 함께 등록된다.

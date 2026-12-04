@@ -30,7 +30,6 @@ import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorFieldGuide;
 import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.VaultAccess;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
@@ -419,6 +418,25 @@ class HttpHermesConnectorClientTest {
         assertThat(legacy.executionGuard()).isNull();
         assertThat(legacy.executionGuardManifestSha256()).isNull();
         assertThat(legacy.appearance()).isEqualTo(ConnectorAppearance.NONE);
+        server.verify();
+    }
+
+
+    @DisplayName("카탈로그의 owned_sites 를 소문자로 읽고 호스트 모양이 아닌 항목은 버리며, 칸이 없거나 모양이 틀리면 빈 목록이다")
+    @Test
+    void readsOwnedSites() {
+        String url = BASE + "/api/connectors/catalog?include=standard";
+        String tail = "\"mcp_server\":\"demo\"";
+        server.expect(requestTo(url))
+            .andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"owned_sites\":[\"Mail.Google.com\",1,\"com\",\"tossinvest.com\"]"),
+                MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(CATALOG, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url))
+            .andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"owned_sites\":\"mail.google.com\""), MediaType.APPLICATION_JSON));
+
+        assertThat(client.readCatalog().get(0).ownedSites()).containsExactly("mail.google.com", "tossinvest.com");
+        assertThat(client.readCatalog().get(0).ownedSites()).isEmpty();
+        assertThat(client.readCatalog().get(0).ownedSites()).isEmpty();
         server.verify();
     }
 
@@ -1377,85 +1395,6 @@ class HttpHermesConnectorClientTest {
     }
 
 
-    @DisplayName("보관 파일의 쓰기, 지우기, 옮기기는 정해진 본문을 보내고 답을 읽는다")
-    @Test
-    void writesAndDeletesVaultWithDocumentedBodies() {
-        server.expect(requestTo(BASE + "/api/connector-vault"))
-            .andExpect(method(HttpMethod.PUT))
-            .andExpect(header("Authorization", "Bearer test-dashboard-token"))
-            .andExpect(content()
-                .json(
-                    "{\"vault\":\"c7\",\"connector\":\"demo-notes\",\"values\":{\"token\":\"" + TOKEN
-                        + "\"}}",
-                    JsonCompareMode.STRICT))
-            .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connector-vault"))
-            .andExpect(method(HttpMethod.DELETE))
-            .andExpect(content().json("{\"vault\":\"c7\"}", JsonCompareMode.STRICT))
-            .andRespond(withSuccess("{\"changed\":false}", MediaType.APPLICATION_JSON));
-
-        client.putVault("c7", DEMO, Map.of("token", TOKEN));
-        assertThat(client.deleteVault("c7")).isFalse();
-        server.verify();
-    }
-
-
-    @DisplayName("보관 파일 경로의 거절과 모양이 틀린 답은 원문 없는 예외다")
-    @Test
-    void vaultRefusalsAndMalformedAnswersFailWithoutLeakingValues() {
-        server.expect(requestTo(BASE + "/api/connector-vault"))
-            .andRespond(withStatus(HttpStatus.BAD_REQUEST).body(TOKEN).contentType(MediaType.TEXT_PLAIN));
-        server.expect(requestTo(BASE + "/api/connector-vault"))
-            .andRespond(withSuccess("{\"ok\":false}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connector-vault"))
-            .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-
-        List<Runnable> calls = List.of(
-            () -> client.putVault("c7", DEMO, Map.of("token", TOKEN)),
-            () -> client.putVault("c7", DEMO, Map.of("token", TOKEN)),
-            () -> client.deleteVault("c7"));
-        for (Runnable call : calls) {
-            assertThatThrownBy(call::run)
-                .isInstanceOf(IllegalStateException.class)
-                .satisfies(error -> {
-                    assertThat(error.getCause()).isNull();
-                    assertThat(error.toString()).doesNotContain(TOKEN);
-                });
-        }
-        server.verify();
-    }
-
-
-    @DisplayName("보관 파일로 부르는 도구 호출은 값 대신 보관 파일 이름을 보낸다")
-    @Test
-    void callWithVaultSendsVaultNameInsteadOfValues() {
-        server.expect(requestTo(BASE + "/api/connectors/demo-notes/call"))
-            .andExpect(method(HttpMethod.POST))
-            .andExpect(content().json("{\"tool\":\"list_scopes\",\"vault\":\"c7\"}", JsonCompareMode.STRICT))
-            .andRespond(withSuccess("{\"ok\":true,\"result\":{\"scopes\":[]}}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connectors/demo-notes/call"))
-            .andRespond(
-                withSuccess("{\"ok\":false,\"error\":\"credential_rejected\"}", MediaType.APPLICATION_JSON));
-
-        assertThat(client.callWithVault(DEMO, "list_scopes", "c7", null).ok()).isTrue();
-        assertThat(client.callWithVault(DEMO, "list_scopes", "c7", null).error())
-            .isEqualTo(ConnectorCallError.CREDENTIAL_REJECTED);
-        server.verify();
-    }
-
-
-    @Test
-    @DisplayName("아직 옮기지 않은 OAuth 연결의 확인 호출은 본 연결의 보관 파일 모드를 보낸다")
-    void specifiesVaultAccessForOAuthVerification() {
-        server.expect(requestTo(BASE + "/api/connectors/demo-notes/call"))
-            .andExpect(content().json("{\"tool\":\"list_scopes\",\"vault\":\"c7\",\"oauth\":\"current\"}", JsonCompareMode.STRICT))
-            .andRespond(withSuccess("{\"ok\":true,\"result\":[]}", MediaType.APPLICATION_JSON));
-
-        assertThat(client.callWithVault(DEMO, "list_scopes", "c7", null, VaultAccess.CURRENT).ok()).isTrue();
-        server.verify();
-    }
-
-
     @DisplayName("끄기 설치는 bind.cycle 을 off 로 싣고, 답의 cycle_available 과 cycle_off 를 읽으며 없으면 거짓이다")
     @Test
     void sendsCycleOffAndReadsCycleFields() {
@@ -1524,12 +1463,6 @@ class HttpHermesConnectorClientTest {
                     "{\"tool\":\"list_scopes\",\"values\":{},\"owner_browser\":\"" + call + "\"}",
                     JsonCompareMode.STRICT))
             .andRespond(withSuccess(ok, MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connectors/demo-notes/call"))
-            .andExpect(content()
-                .json(
-                    "{\"tool\":\"list_scopes\",\"vault\":\"c7\",\"owner_browser\":\"" + call + "\"}",
-                    JsonCompareMode.STRICT))
-            .andRespond(withSuccess(ok, MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/api/connectors"))
             .andExpect(content()
                 .json(
@@ -1554,7 +1487,6 @@ class HttpHermesConnectorClientTest {
                 MediaType.APPLICATION_JSON));
 
         assertThat(client.call(DEMO, "list_scopes", Map.of(), call).ok()).isTrue();
-        assertThat(client.callWithVault(DEMO, "list_scopes", "c7", call).ok()).isTrue();
         assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", binding)).isEqualTo(new InstallResult(false, false));
         assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", "")).isEqualTo(new InstallResult(false, false));
         server.verify();

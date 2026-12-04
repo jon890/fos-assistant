@@ -284,7 +284,7 @@ def check(root, plugin_source, proxy, calls):
         settings = config["plugins"]["entries"][PROVIDER]["settings"]
         assert settings["extra_usage"] == "stop" and settings["extra_usage_reserve_percent"] == "95", settings
         if profile == "noplugin":
-            # 토큰은 있고 provider 플러그인 폴더만 빠진 profile 이다. 실패 글이 쓸 수 없음으로 나뉘어야 한다.
+            # 토큰은 있고 provider 플러그인 폴더만 빠진 profile 이다. Hermes 공통 글이라 원인을 가리지 못한 연결 실패로 나뉜다.
             shutil.rmtree(directory / provider_dir)
             continue
         login = Path(settings["claude_config_dir"])
@@ -328,7 +328,7 @@ def check(root, plugin_source, proxy, calls):
             assert failed["status"] == "failed" and failure_kind(failed)[0] == kind, failed
         assert calls[external_before_failures:] == [], calls[external_before_failures:]
         missing = run(live, "noplugin")
-        assert missing["status"] == "failed" and failure_kind(missing)[0] == "UNAVAILABLE", missing
+        assert missing["status"] == "failed" and failure_kind(missing)[0] == "CONNECT_FAILED", missing
         delegation_inherits(home / "profiles/reserve")
         assert not turns(logins["unknown"])
         # 앞선 공용 기본 모델의 메타데이터 조회는 사진 실행의 외부 요청과 구분한다.

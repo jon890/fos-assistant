@@ -88,7 +88,7 @@ test("같은 파일을 고쳤으면 다시 합친다", () => {
   assert.match(reasons[0], /같은 파일.*web\/src\/b\.ts/);
 });
 
-test("빌드와 의존성, test/repo, CI 판정 파일은 한쪽만 건드려도 다시 합친다", () => {
+test("빌드와 의존성, CI 판정 파일은 한쪽만 건드려도 다시 합친다", () => {
   const files = [
     "backend/build.gradle.kts",
     "web/pnpm-lock.yaml",
@@ -96,8 +96,8 @@ test("빌드와 의존성, test/repo, CI 판정 파일은 한쪽만 건드려도
     "backend/gradle/wrapper/gradle-wrapper.properties",
     "connectors/naver-blog/scripts/test.Dockerfile",
     "connectors/gmail/package.json",
-    "test/repo/doc-files.test.ts",
     "scripts/ci/ci-paths.mjs",
+    "scripts/pr/merge-ready.mjs",
     "scripts/dev/check-local.ts",
     ".github/workflows/ci.yml",
   ];
@@ -140,7 +140,7 @@ test("설정의 규칙을 넘기면 그 규칙으로 판정한다", () => {
 });
 
 test("비슷하지만 위험 경로가 아닌 파일은 직전 CI 를 쓴다", () => {
-  const negatives = ["test/repo-foo/a.ts", "web/src/package.json.ts", "web/src/Dockerfile.md", "backend/src/main/resources/db/seed.sql", "scripts/ci-notes.md"];
+  const negatives = ["test/repo/doc-files.test.ts", "scripts/ci/ci-paths.test.ts", "scripts/pr/merge-ready.test.ts", "test/repo-foo/a.ts", "web/src/package.json.ts", "web/src/Dockerfile.md", "backend/src/main/resources/db/seed.sql", "scripts/ci-notes.md"];
   for (const file of negatives) {
     assert.deepEqual(remergeReasons(["web/src/a.ts"], [file]), [], file);
   }

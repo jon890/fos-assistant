@@ -27,7 +27,7 @@ public final class WithheldToolContent {
     /** 할 일을 다루는 Control Plane MCP 도구(제안, 목록, 끝내기) 이름에 든 글이다. 인자와 결과에 할 일 제목이 실린다. */
     public static final String FOLLOW_UP_TOOL_MARK = "follow_up_";
 
-    /** 기억을 남기는 Control Plane MCP 도구 이름의 끝이다. 인자에 사람에 관한 사실이 실린다(ADR-20261007 / memory-remember). */
+    /** 기억을 남기는 Control Plane MCP 도구 이름의 끝이다. 인자에 사람에 관한 사실이 실린다(ADR-20261204 / memory-direct-save). */
     public static final String MEMORY_REMEMBER_TOOL_SUFFIX = "memory_remember";
 
     /** 지식 문서를 쓰는 도구다. 인자에 사용자의 목표와 선호가 실린다(ADR-20261203 / personal-knowledge). 정확한 이름과 {@code __} 뒤 이름만 가린다. */
@@ -41,7 +41,7 @@ public final class WithheldToolContent {
      * REQ8). 도구 줄에는 서버가 적은 사이트 이름만 남는다({@code BrowserToolSites}).
      */
     public static final List<String> BROWSER_TOOLS = List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open",
-        "browser_page_act", "browser_page_screenshot", "browser_page_click");
+        "browser_page_act", "browser_page_screenshot", "browser_page_click", "service_connect");
 
 
     /** 「내 브라우저」 탭 도구인가. */

@@ -1,4 +1,4 @@
-"""기동 때 이미 붙은 로컬 바인딩을 실행기 정의로 옮기는 이관을 검사한다(hermes/plugins/dashboard-profile-api/README.md 의 「보관 파일 암호화와 실행기 설계」)."""
+"""기동 때 이미 붙은 로컬 바인딩의 중계 정의를 맞추는 이관을 검사한다(hermes/plugins/dashboard-profile-api/README.md 의 「기동 때 하는 일」)."""
 
 import contextlib
 import json
@@ -6,6 +6,7 @@ import logging
 import os
 from unittest import mock
 
+import launcher_support
 from dashboard_profile_api_support import (DEMO, DEMO_VALUE, OTHER, OTHER_VALUE, REMOTE, REMOTE_URL, REMOTE_VALUE,
                                            remote_connector)
 import dashboard_profile_api_support as support
@@ -21,7 +22,7 @@ class ConnectorBindingMigrationTest(support.ProfileApiRouteTest):
         patch = mock.patch.dict(os.environ, {"FOS_ASSISTANT_CONNECTOR_ROOTS": json.dumps(roots)})
         patch.start()
         self.addCleanup(patch.stop)
-        self.assertEqual(self.vault("PUT", vault="c3", connector=REMOTE, values={"token": REMOTE_VALUE}).status_code, 200)
+        self.store_values("c3", REMOTE, {"token": REMOTE_VALUE})
         for plugin, vault in ((DEMO, "c1"), (OTHER, "c2"), (REMOTE, "c3")):
             self.assertEqual(self.bind(plugin, vault).status_code, 200)
         self.state_path = self.root / "alice" / self.plugin.CONNECTOR_STATE
@@ -79,7 +80,8 @@ class ConnectorBindingMigrationTest(support.ProfileApiRouteTest):
         self.assertEqual(self.tree("alice"), before)
 
     def test_stale_vault_definition_and_operator_definition_are_left(self):
-        """경로가 바뀐 보관 파일 정의는 다시 쓰지 않고(PR2), 운영자가 바꾼 정의도 손대지 않는다."""
+        """남은 옛 보관 파일 정의는 다시 쓰지 않고(PR2), 운영자가 바꾼 정의도 손대지 않는다."""
+        launcher_support.vault_definition_entry(self, self.root / "alice", DEMO)
         state = json.loads(self.state_path.read_text(encoding="utf-8"))
         stale = {**state[DEMO]["server"], "command": "/old/image/python"}
         state[DEMO]["server"] = stale

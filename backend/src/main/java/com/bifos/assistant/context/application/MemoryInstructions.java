@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 final class MemoryInstructions {
 
     /**
-     * {@code memory_remember} 을 받는 에이전트에 싣는 「기억」 절이다(ADR-20261007 / memory-remember). 기준과 예시는 도구 설명과 같은 뜻이다.
+     * {@code memory_remember} 을 받는 에이전트에 싣는 「기억」 절이다(ADR-20261204 / memory-direct-save). 기준과 예시는 도구 설명과 같은 뜻이다.
      * {@code test/e2e/unit/fake-hermes-controls.test.ts} 가 파일의 첫 {@code SECTION} 을 찾으므로 맨 앞에 둔다.
      */
     static final String SECTION = """

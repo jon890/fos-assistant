@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
@@ -82,16 +83,11 @@ public class BrowserPageActs {
     /**
      * 카드 없이 허락한 단계를 한다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). {@code allowHuman} 이면 마지막
      * 단계의 사람 몫 단추를 누른다. 비밀 칸에는 넣지 않는다. {@code expectedUrl} 이 있으면 그 탭의 주소가 판정 때와 같을 때만 한다.
-     * 이 길은 아직 작업 기록을 남기지 않는다.
+     * 각 단계는 다른 화면 조작과 같이 실행 직전에 작업 기록을 남긴다.
      */
     public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
-        String expectedUrl) {
-        return act(userId, tabId, screen, steps, stop, allowHuman, expectedUrl, null);
-    }
-
-
-    private PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
         String expectedUrl, PageActLog actLog) {
+        Objects.requireNonNull(actLog, "page act log");
         if (holds.held(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
@@ -191,7 +187,7 @@ public class BrowserPageActs {
             return PageClick.Status.HUMAN_ONLY;
         }
         if (!Boolean.TRUE.equals(element.get().get("free_click"))) {
-            return PageClick.Status.NEEDS_APPROVAL;
+            return PageClick.Status.WRITE_REQUIRED;
         }
         try (BrowserUsageHandle held = agentTabs.hold(browser.browser().id(), page.id());
             BrowserUsageHandle watched = holds.watch(browser.browser().id(), takeOver)) {
@@ -261,8 +257,7 @@ public class BrowserPageActs {
                 if (element.isEmpty() || human && !allowed) {
                     return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
-                Performed performed = approved.actLog() == null ? perform(connection, context, ref.get(), step, element.get(), allowed)
-                    : performLogged(approved.actLog(), done, now.site(), connection, context, ref.get(), step, element.get(), allowed);
+                Performed performed = performLogged(approved.actLog(), done, now.site(), connection, context, ref.get(), step, element.get(), allowed);
                 if (performed == Performed.NOT_LOGGED) {
                     return new PageActResult(PageActStatus.NOT_LOGGED, done);
                 }

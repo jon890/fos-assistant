@@ -1,9 +1,9 @@
 /**
  * 사용자 한 명의 동시 실행 한도를 지키는지 재고, 한도마다 처리량과 응답 시간을 출력한다.
  *
- * <p>가짜 Hermes 가 새 실행을 일정 시간 붙잡도록 하고, 한 사용자가 한도보다 2 개 많은 대화를 한꺼번에 보낸다.
+ * <p>가짜 Hermes 가 모든 요청의 수락과 거절을 확인할 때까지 새 실행을 붙잡도록 하고, 한 사용자가 한도보다 2 개 많은 대화를 한꺼번에 보낸다.
  * 같은 순간 다른 사용자가 하나를 보내 한 사용자의 한도가 다른 사용자를 막지 않는지도 본다.
- * 지연은 정한 값이라 실제 모델이 걸리는 시간이 아니다. 글 본문은 합성 글이고 출력하지 않는다.
+ * 보류하는 시간에는 요청 판정을 기다린 시간이 포함된다. 글 본문은 합성 글이고 출력하지 않는다.
  *
  * <p>기본 한도 하나만 잰다. `E2E_MEASURE_USER_LIMITS=2,6` 처럼 주면 그 한도들을 더 잰다.
  */
@@ -12,8 +12,7 @@ import { call, clearPrimary, expect, expectStatus, history, seedConversation, st
 /** 설정의 기본값이다. 이 값은 환경 변수를 주지 않고 잰다. */
 const DEFAULT_LIMIT = 5;
 const LIMIT_ENV = "ASSISTANT_USER_EXECUTION_MAX_RUNNING";
-/** 가짜 Hermes 가 새 실행을 붙잡는 시간이다. 문서의 측정 조건이 이 값을 적는다. */
-const RUN_DELAY_MS = 1_500;
+const ADMISSION_TIMEOUT_MS = 30_000;
 /** 한도보다 몇 개 많이 보내는가 */
 const OVERFLOW = 2;
 
@@ -21,7 +20,7 @@ type AgentView = { code: string };
 type AdminAgentView = { code: string; hermesProfile: string };
 type Execution = { id: number; status: string };
 type Failure = { code: string };
-type Timed = { status: number; body: string; startedAt: number; elapsedMs: number };
+type Timed = { status: number; body: string; elapsedMs: number };
 
 function measuredLimits(): number[] {
   const extra = (process.env.E2E_MEASURE_USER_LIMITS ?? "")
@@ -48,7 +47,7 @@ async function send(context: Context, token: string, text: string, conversationI
     token,
     body: { text, conversationId },
   });
-  return { status: response.status, body: response.body, startedAt, elapsedMs: performance.now() - startedAt };
+  return { status: response.status, body: response.body, elapsedMs: performance.now() - startedAt };
 }
 
 async function messageCount(context: Context, token: string, conversationId: string): Promise<number> {
@@ -92,15 +91,37 @@ async function measure(
   await waitUntilIdle(context, context.tokens.kid);
   const auntConversations = await conversationsFor(context, context.tokens.aunt, aunt.agentCode, sent);
   const [kidConversation] = await conversationsFor(context, context.tokens.kid, kidAgentCode, 1);
-  context.hermes.resetRunConcurrency();
-
-  // 다른 사용자 요청이 먼저 실패해도 러너의 catch와 finally로 전달한다.
-  const all = await Promise.all([
+  const prefix = `부하 측정 ${limit}-`;
+  const release = context.hermes.holdRuns(prefix);
+  let responded = 0;
+  let released = false;
+  const sendTracked = async (token: string, conversationId: string, suffix: string) => {
+    const result = await send(context, token, prefix + suffix, conversationId);
+    responded++;
+    return result;
+  };
+  const replies = Promise.all([
     ...auntConversations.map((conversationId, index) =>
-      send(context, context.tokens.aunt, `부하 측정 ${limit}-${index + 1}`, conversationId),
+      sendTracked(context.tokens.aunt, conversationId, String(index + 1)),
     ),
-    send(context, context.tokens.kid, `부하 측정 ${limit}-kid`, kidConversation!),
+    sendTracked(context.tokens.kid, kidConversation!, "kid"),
   ]);
+  const waitForDecisions = async () => {
+    const deadline = performance.now() + ADMISSION_TIMEOUT_MS;
+    // 수락한 요청은 Hermes 에서 보류 중이고, 거절한 요청은 HTTP 응답을 돌려준다.
+    while (!released && context.hermes.runConcurrency().held + responded < sent + 1) {
+      expect(performance.now() < deadline, `30초 안에 한도 ${limit} 의 요청 판정이 끝나지 않았다`);
+      await new Promise((done) => setTimeout(done, 20));
+    }
+  };
+  try {
+    // 다른 사용자 요청이 먼저 실패해도 바로 전달하고 보류를 푼다.
+    await Promise.race([replies, waitForDecisions()]);
+  } finally {
+    released = true;
+    release();
+  }
+  const all = await replies;
   const results = all.slice(0, sent);
   const kid = all[sent]!;
 
@@ -129,8 +150,7 @@ async function measure(
 
   const concurrency = context.hermes.runConcurrency();
   const auntMax = concurrency.maxByProfile[aunt.profile] ?? 0;
-  expect(auntMax <= limit, `한 사용자의 동시 실행이 한도를 넘었다: ${auntMax} > ${limit}`);
-  expect(auntMax >= 1, "측정한 사용자의 실행을 가짜 Hermes 가 세지 못했다");
+  expect(auntMax === limit, `한 사용자의 동시 실행 수가 한도와 다르다: ${auntMax} !== ${limit}`);
 
   step(`한도 ${limit}: 모두 끝난 뒤 하나를 더 보내면 받아들여진다`);
   await waitUntilIdle(context, context.tokens.aunt);
@@ -180,22 +200,23 @@ export const userExecutionLimitScenario: Scenario = {
     // 새 대화는 기본 비서로만 열린다(스펙 assistant-hub REQ4). 아이는 허용 목록 없이 들어와 기본 비서가 없다.
     await usePrimary(context, context.tokens.kid, kidAgent.code);
 
-    context.hermes.slowRuns(RUN_DELAY_MS);
+    const originalLimit = process.env[LIMIT_ENV];
     try {
       for (const limit of limits) {
-        if (limit === DEFAULT_LIMIT) {
-          delete process.env[LIMIT_ENV];
-        } else {
-          process.env[LIMIT_ENV] = String(limit);
+        const override = limit === DEFAULT_LIMIT ? undefined : String(limit);
+        if (process.env[LIMIT_ENV] !== override) {
+          if (override === undefined) delete process.env[LIMIT_ENV];
+          else process.env[LIMIT_ENV] = override;
           await context.restartControlPlane();
         }
         await measure(context, limit, { agentCode: auntAgent.code, profile: profile! }, kidAgent.code);
       }
     } finally {
-      context.hermes.slowRuns(undefined);
-      const restoreDefault = process.env[LIMIT_ENV] !== undefined;
-      delete process.env[LIMIT_ENV];
-      if (restoreDefault) await context.restartControlPlane();
+      if (process.env[LIMIT_ENV] !== originalLimit) {
+        if (originalLimit === undefined) delete process.env[LIMIT_ENV];
+        else process.env[LIMIT_ENV] = originalLimit;
+        await context.restartControlPlane();
+      }
       // 기본 비서는 지울 수 없어 먼저 기본 비서를 없앤다.
       await clearPrimary(context, context.tokens.kid);
       await call(context, `/agents/${kidAgent.code}`, { method: "DELETE", token: context.tokens.kid });

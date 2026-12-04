@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskStopTarget;
+import com.bifos.assistant.connector.handoff.application.dto.WorkCardsView;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.handoff.infra.TaskExecutionRepository;
@@ -61,32 +62,76 @@ public class DelegatedTaskCards {
     private final ConnectorToolNames toolNames;
     private final LiveProperties<DelegationProperties> delegation;
     private final Clock clock;
+    private final WorkTaskCards workCards;
 
 
     /** 주인의 대화에 있는 맡긴 일 카드다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     @Transactional(readOnly = true)
     public TaskCardsView cards(CurrentUser user, Long conversationId) {
-        Built built = read(user, conversationId);
-        return new TaskCardsView(built.cards().stream().map(Card::view).toList(), built.recheckAt(), List.of());
+        Read read = read(user, conversationId);
+        List<TaskCardView> cards = new ArrayList<>(read.built().cards().stream().map(Card::view).toList());
+        cards.addAll(read.works().cards());
+        return new TaskCardsView(cards, earlier(read.built().recheckAt(), read.works().recheckAt()), List.of());
+    }
+
+
+    /** 그 대화의 그 일의 카드다. 일 그만두기의 답이 쓴다. 아직 카드가 아니면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<TaskCardView> work(CurrentUser user, Long conversationId, Long workId) {
+        return read(user, conversationId).works().cards().stream()
+            .filter(card -> workId.equals(card.workId()))
+            .findFirst();
     }
 
 
     /**
-     * 카드 하나와 그만두기가 쓸 것이다. 부르는 쪽({@link DelegatedTaskStop})이 트랜잭션을 연다. 그 대화에 그 번호의 카드가 없으면 비어 있다.
+     * 카드 하나와 그만두기가 쓸 것이다. 부르는 쪽({@link DelegatedTaskStop})이 트랜잭션을 연다. 그 대화에 그 번호의 카드가 없으면 비어 있다. 일 카드는 고르지 않는다.
      */
     public Optional<TaskStopTarget> task(CurrentUser user, Long conversationId, Long taskId) {
-        return read(user, conversationId).cards().stream()
-            .filter(card -> card.view().taskId().equals(taskId))
+        return read(user, conversationId).built().cards().stream()
+            .filter(card -> taskId.equals(card.view().taskId()))
             .findFirst()
             .map(Card::task);
     }
 
 
-    private Built read(CurrentUser user, Long conversationId) {
-        List<TaskActionRow> rows = actions.findTaskRows(user.id(), conversationId);
+    private record Read(Built built, WorkCardsView works) {
+    }
+
+
+    private static Instant earlier(Instant first, Instant second) {
+        if (first == null) {
+            return second;
+        }
+        return second == null || first.isBefore(second) ? first : second;
+    }
+
+
+    /**
+     * 맡긴 일 카드와 일 카드를 읽는다. 하위 작업 실행({@code subtask_id} 가 있다)과 그 실행이 낸 판정 줄은 맡긴 일 카드에서 빼고 일 카드로 넘긴다. 하위 작업의
+     * 넘기기는 글 없이 닫히므로 그 뒤 turn 을 묶지 않는다(docs/features/agent/multi-task-card/design.md 의 「카드 응답」).
+     */
+    private Read read(CurrentUser user, Long conversationId) {
         Map<Long, AgentExecution> known = new HashMap<>();
+        List<AgentExecution> runs = new ArrayList<>();
         executions.findByUserIdAndConversationIdAndDelegationKeyIsNotNullOrderByIdAsc(user.id(), conversationId)
-            .forEach(execution -> known.put(execution.id(), execution));
+            .forEach(execution -> {
+                if (execution.subtaskId() == null) {
+                    known.put(execution.id(), execution);
+                } else {
+                    runs.add(execution);
+                }
+            });
+        Set<Long> runIds = runs.stream().map(AgentExecution::id).collect(Collectors.toSet());
+        List<TaskActionRow> rows = new ArrayList<>();
+        List<TaskActionRow> runRows = new ArrayList<>();
+        actions.findTaskRows(user.id(), conversationId).forEach(row -> (runIds.contains(row.originExecutionId()) ? runRows : rows).add(row));
+        WorkCardsView works = workCards.build(user.id(), conversationId, runs, runRows, clock.instant(), delegation.current().cardAfter());
+        return new Read(readTasks(user, conversationId, known, rows), works);
+    }
+
+
+    private Built readTasks(CurrentUser user, Long conversationId, Map<Long, AgentExecution> known, List<TaskActionRow> rows) {
         load(user, conversationId, known, rows.stream().map(TaskActionRow::originExecutionId).toList());
         load(user, conversationId, known, known.values().stream().map(AgentExecution::treeRootId).toList());
         List<AgentExecution> later = rows.stream()
@@ -230,7 +275,9 @@ public class DelegatedTaskCards {
         List<Card> built = new ArrayList<>();
         for (int i = 0; i < views.size(); i++) {
             TaskStopTarget task = found.get(i);
-            built.add(new Card(views.get(i), new TaskStopTarget(views.get(i), task.rows(), task.delegations(), task.turns(), task.running())));
+            // 화면이 맡은 에이전트 캐릭터의 모습을 고르려고 그 맡긴 실행들의 도구 사건을 본다(agent-avatar 설계 DECISION11).
+            TaskCardView view = views.get(i).withDelegations(task.delegations());
+            built.add(new Card(view, new TaskStopTarget(view, task.rows(), task.delegations(), task.turns(), task.running())));
         }
         return new Built(built, recheckAt);
     }
@@ -259,10 +306,7 @@ public class DelegatedTaskCards {
             if (text == null && tool == null) {
                 return;
             }
-            TaskCardView card = cards.get(index);
-            withLines.set(index, new TaskCardView(card.taskId(), card.answerExecutionId(), card.state(), card.agent(),
-                card.startedAt(), card.handoffIds(), card.approvalIds(), card.resultMessageId(), card.resultExecutionId(),
-                new TaskCardProgress(text, tool, tool == null ? null : connectors.get(tool))));
+            withLines.set(index, cards.get(index).withProgress(new TaskCardProgress(text, tool, tool == null ? null : connectors.get(tool))));
         });
         return withLines;
     }

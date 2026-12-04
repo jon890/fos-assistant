@@ -16,14 +16,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * 모델이 남기는 기록을 바로 저장할지 정하는 판정 가운데 실행의 출처로 정하는 조건 1~5 다(ADR-20261007 / memory-remember). 계약은
+ * 모델이 남기는 기록을 바로 저장할지 정하는 판정 가운데 실행의 출처로 정하는 조건 1~5 다(ADR-20261204 / memory-direct-save). 계약은
  * {@code docs/features/memory/memory/README.md} 의 「바로 저장 판정」 이 갖는다. 민감도(조건 6, 7)와 상한은 저장하는 서비스가 본다.
  */
 @Service
 @RequiredArgsConstructor
 public class McpCaptureJudge {
     /**
-     * 바깥 글을 읽지 않는다고 보는 도구다. 실행이 이 밖의 도구를 시작했으면 {@code memory_remember} 를 바로 저장하지 않는다(ADR-20261007 / memory-remember).
+     * 바깥 글을 읽지 않는다고 보는 도구다. 실행이 이 밖의 도구를 시작했으면 {@code memory_remember} 를 바로 저장하지 않는다(ADR-20261204 / memory-direct-save).
      *
      * <p>{@code agent_status} 와 {@code agent_stop} 은 맡긴 실행의 답을 돌려주므로 넣지 않는다. 그 답에 바깥 글이 실릴 수 있다.
      * {@code skill_view} 도 넣지 않는다. 같은 toolset 의 {@code skill_manage} 가 다른 대화에서 읽은 글을 스킬에 써 둘 수 있다.
@@ -61,11 +61,11 @@ public class McpCaptureJudge {
 
 
     /**
-     * 바로 저장 조건 가운데 실행의 출처로 정하는 것이다(ADR-20261007 / memory-remember). 민감도와 collection 과 상한은 저장하는 서비스가
+     * 바로 저장 조건 가운데 실행의 출처로 정하는 것이다(ADR-20261204 / memory-direct-save). 민감도와 collection 과 상한은 저장하는 서비스가
      * 본다.
      *
-     * <p>사람이 보낸 turn 의 루트 실행이어야 하고, 부정 표지가 질문과 본문에 함께 있거나 함께 없어야 한다(ADR-20261008 /
-     * memory-remember-guard). 모델이 본문을 다듬어도 되지만 「못 먹는다」 를 「좋아한다」 로 뒤집은 본문은 바로 저장하지 않는다.
+     * <p>사람이 보낸 turn 의 루트 실행이어야 하고, 부정 표지가 질문과 본문에 함께 있거나 함께 없어야 한다(ADR-20261204 /
+     * memory-direct-save). 모델이 본문을 다듬어도 되지만 「못 먹는다」 를 「좋아한다」 로 뒤집은 본문은 바로 저장하지 않는다.
      *
      * <p>바깥 글은 대화 단위로 본다. Hermes session 이 앞 turn 의 도구 결과와 맡긴 일의 결과를 이력으로 이어 가므로, 지금
      * 실행이 바깥 도구를 부르지 않았어도 앞 turn 에서 읽은 글이 이 호출을 시킬 수 있다. 그 판정은 호출한 쪽이 먼저 하고 기록에도 남긴다.

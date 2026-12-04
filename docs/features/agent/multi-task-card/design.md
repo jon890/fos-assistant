@@ -1,6 +1,6 @@
 # 큰 작업 카드 기술 설계
 
-스펙은 [`spec.md`](spec.md)(확인 2026-12-04, 코디네이터가 사용자 위임으로 확인)다. 아래 "PR 나눔" 의 PR1-1(하위 작업 저장과 차례 정하기)과 PR1-2(멈춤과 이어 가기, 그만두기)를 구현했고 나머지는 아직이다.
+스펙은 [`spec.md`](spec.md)(확인 2026-12-04, 코디네이터가 사용자 위임으로 확인)다. 아래 "PR 나눔" 의 PR1-1(하위 작업 저장과 차례 정하기), PR1-2(멈춤과 이어 가기, 그만두기), PR1-3(결과 답과 카드 응답)을 구현했고 나머지는 아직이다.
 
 지금은 맡긴 실행 하나가 카드 하나이고, 맡긴 실행이 끝날 때마다 비서 대화의 자동 turn 이 결과를 받는다. 이 설계는 그 사이에 **일**(카드 하나)과 **하위 작업**(줄 하나)을 Control Plane 이 저장하는 단위로 넣는다. 맡긴 실행은 하위 작업의 한 번 실행이 되고, 하위 작업은 사람 손이나 브라우저 차례를 기다린 뒤 같은 Hermes session 으로 다시 실행된다.
 
@@ -42,7 +42,7 @@
 
 `connector` 는 `orchestration` 위라 넘기기와 승인이 끝날 때 다시 실행(`SubtaskResume`)을 바로 부른다.
 
-**Control Plane 은 비서가 정한 순서만 지킨다.** 무엇을 몇 개로 나누고 누구에게 맡기고 무엇이 앞인지는 비서가 도구 인자로 정한다. Control Plane 은 그 목록을 저장해 차례와 앞 결과만 다룬다. 실패한 하위 작업을 다시 시도하거나, 순서를 바꾸거나, 에이전트를 고르지 않는다. 이 범위는 [ADR-017](../../../adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다(아래 "결정").
+**Control Plane 은 비서가 정한 순서만 지킨다.** 무엇을 몇 개로 나누고 누구에게 맡기고 무엇이 앞인지는 비서가 도구 인자로 정한다. Control Plane 은 그 목록을 저장해 차례와 앞 결과만 다룬다. 실패한 하위 작업을 다시 시도하거나, 순서를 바꾸거나, 에이전트를 고르지 않는다. 이 범위는 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md) 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다(아래 "결정").
 
 ## 인터페이스와 데이터
 
@@ -246,7 +246,7 @@ stateDiagram-v2
 | --- | --- |
 | 모델 입력 | 일의 줄마다 이름, 맡은 에이전트, 상태, 결과(끝남) 또는 무엇을 못 했는지(실패, 못 함, 그만둠). 결과는 "앞 결과 넘기기" 와 같은 규칙으로 결과 실행의 답과, 그 실행이 끝난 뒤 끝난 손자의 답을 함께 넣는다. 결과는 지금 `ChatDeliveryInput.delegationInput` 처럼 연결이 붙은 에이전트의 것이면 `ExternalData` 로 감싼다([ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md)). "결과를 합친 답 하나를 쓴다. 끝났다는 안내 문장 없이 결과부터 쓰고 못 한 것을 말한다" 를 지시에 넣는다 |
 | 알림 줄 | 만들지 않는다(스펙 DECISION24). 결과 도착 줄(`DelegationLines`)도 만들지 않는다 |
-| 전달 묶음 | 지금처럼 `result_delivery` 한 줄을 만들고 `work_id` 를 적는다. 항목은 끝남인 하위 작업의 결과 실행과 위에서 넣은 늦게 끝난 손자의 실행이다. 다시 전달도 이 항목으로 같은 입력을 만든다. 같은 트랜잭션에서 그 일의 모든 실행 줄에 전했다고 적는다 |
+| 전달 묶음 | 지금처럼 `result_delivery` 한 줄을 만들고 `work_id` 를 적는다. 항목은 `("WORK", <일 번호>)` 하나다. 다시 전달은 일의 줄에서 같은 입력을 다시 만든다. 결과 실행을 `DELEGATION` 항목으로 두면 다시 전달이 위임 결과 입력으로 읽는다. 같은 트랜잭션에서 그 일의 모든 실행 줄에 전했다고 적는다 |
 | 다시 전달 | 결과 답이 실패하거나 중지되면 묶음이 `FAILED`, `STOPPED` 로 남고 지금 다시 전달 API 로 다시 받는다(스펙 DECISION19). 단추는 알림 줄이 아니라 카드에 둔다. PR1 의 마지막 단계가 단추를 카드에 두어 PR2 전에도 다시 받을 수 있다 |
 
 `chat` 이 위임 실행 줄을 직접 읽는 지금 길(`findConversationsWithUndeliveredResults`, `ChatDeliveryInput`)은 `subtask_id` 가 빈 줄만 본다. 먼저 살펴보기 트리와 예약 작업의 위임은 일이 아니어서 이 길로 전하지만, 스펙 DECISION17, DECISION24 대로 위임 결과의 알림 줄("결과가 도착했어요")과 결과 도착 줄은 이 길에서도 만들지 않는다(DECISION16). 그 묶음의 다시 전달 단추는 알림 줄 대신 결과 답 아래(`last_attempt_execution_id`)에, 실행 없이 실패한 묶음은 대화 끝에 그린다. Hermes 내장 위임의 결과는 맡긴 일 카드가 없는 결과라 지금 그대로다.
@@ -367,18 +367,20 @@ stateDiagram-v2
 | --- | --- | --- | --- | --- |
 | PR1-1 저장과 차례 | 마이그레이션(테이블, 두 칸), 하위 작업 줄과 상태, 차례 정하기와 4자리, 사용자 한도 5, 손자를 4자리에 세기와 `BACKGROUND_CHILD` 판정, 루트당 한도에서 하위 작업 빼기, 앞 결과 넘기기, 실행 끝의 전이(`SUCCEEDED`, `FAILED` 와 뒤 줄 `SKIPPED`, `HERMES_BUSY`, `STOPPED`), 일의 마무리 표시, 훑기, 위임 결과 직접 조회에서 `subtask_id` 가 있는 줄 빼기 | 이 설계 | REQ3, REQ4 의 통합 테스트 | 1,300줄 |
 | PR1-2 멈춤과 이어 가기, 그만두기 | `SubtaskWaits` port 와 `connector` 구현, `PAUSED` 전이, 다시 실행 청하기(`SubtaskScheduler.requestResume`)와 부르는 곳 전부(넘기기와 승인의 변경 사건 하나로 받음), 승인 결과와 `approval_resume` 의 하위 작업 구분, 줄과 일 그만두기 API, 넘기기의 그만할래요와 맡긴 답의 중지(`WAITING` 승인 끝내기 포함). `agent_stop` 의 `subtask_id` 와 `replaces` 는 PR1-3 이 같은 그만두기로 부른다 | PR1-1 | REQ5 의 이어 가기, REQ7 의 처리 | 1,300줄 |
-| PR1-3 결과 답과 카드, 켜기 | `WorkResultSource` 와 따로 전하는 자동 turn, 열 수 없는 일의 `FAILED` 묶음, 일과 일이 아닌 위임의 알림 줄 없애기와 다시 전달 단추 자리, 늦게 끝난 손자의 결과 넣기, 맡긴 답의 일 단위 기다림, 카드 응답의 일 카드와 상태 계산, 카드가 되는 때, `bind` 제외, 웹 파서와 그만두기 경로와 다시 전달 단추, `agent_delegate_steps` 와 `agent_delegate`, `/` 스킬, `agent_status` 와 `agent_stop` 의 새 인자, 함께 고치는 문서 | PR1-2 | REQ1, REQ2 의 서버 판정, REQ5 의 카드 상태, REQ6 의 결과 답 | 1,450줄 |
+| PR1-3 결과 답과 카드 | `WorkResultSource` 와 따로 전하는 자동 turn, 열 수 없는 일의 `FAILED` 묶음, 늦게 끝난 손자의 결과 넣기, 카드 응답의 일 카드와 상태 계산, 카드가 되는 때, `bind` 제외, 일 그만두기 답의 카드 | PR1-2 | REQ2 의 서버 판정, REQ5 의 카드 상태, REQ6 의 결과 답 | 1,276줄(실측) |
+| PR1-4 알림 줄과 웹 | 일과 일이 아닌 위임의 알림 줄 없애기와 다시 전달 단추 자리(결과 답 아래, 대화 끝), 웹 파서와 카드 열쇠, 그만두기 경로, 카드의 다시 전달 단추, 그 동작의 함께 고치는 문서 | PR1-3 | REQ2, REQ6 의 브라우저 테스트 | 600줄 |
+| PR1-5 켜기 | `agent_delegate_steps` 와 `replaces`, `agent_delegate` 와 `/` 스킬이 일을 만들기, `agent_status` 와 `agent_stop` 의 새 인자, 맡긴 답의 일 단위 기다림과 [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 부분 대체, 압축 때 하위 작업의 `runtime_session_id` 바꾸기, 나머지 함께 고치는 문서, 품질 묶음 `multi-task-card` | PR1-4 | REQ1, REQ6 의 맡긴 답 안 결과 | 600줄 |
 | PR2 화면 | 큰 작업 카드와 줄, 줄 상태 문구와 머리 셈, 줄 결과 읽기 API(`GET .../works/{workId}/subtasks/{subtaskId}/result`)와 펼치기, 줄과 머리의 그만두기 단추, 위 막대 셈 | PR1 전부 | REQ2, REQ5 의 줄 상태, REQ6 의 줄 결과, REQ7 의 단추, REQ9 의 브라우저 테스트 | 900줄 |
 | PR3 브라우저 차례 | `BrowserTurns` 와 사건, 판정과 브라우저 도구의 차례 청하기, 막힘 기록과 `BROWSER_WAIT`, `browser_turn_wait`, 로그인 쥐기와 놓기 | PR1 전부(PR2 와 순서 무관) | REQ8 | 900줄 |
 
-PR1-3 이 상한에 가까우면 plan 이 도구 켜기와 문서를 넷째 단계로 뗀다. 정확한 줄 경계는 plan 이 정한다.
+PR1-3 이 상한에 가까워 plan 이 도구 켜기와 문서를 뗐고, 구현 중 실측이 상한의 80% 를 넘어 알림 줄 없애기와 웹도 뗐다(PR1-4, PR1-5). PR1-3, PR1-4 는 일을 테스트로만 만들어 배포해도 지금 동작이 깨지지 않는다. 일을 만드는 길은 웹이 일 카드를 그린 뒤 마지막 단계가 켠다.
 
 ## 결정
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | architecture | PR1-1 이 backend ADR 을 새로 쓰고 ADR-017 의 "workflow engine 이 되지 않는다" 를 부분 대체로 적는다. 스펙 DECISION10 이 비서를 다시 부르지 않고 저절로 시작하기를 골라 생긴 결정이다 | 이 설계의 "차례 정하기", 코드 |
-| 맡긴 일의 결과는 일 하나가 모두 끝났을 때 결과 답 하나로 전한다 | architecture | PR1-3 이 backend ADR 을 새로 쓰고 [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 과 [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 를 부분 대체로 적는다 | 이 설계의 "일 하나의 결과 답" |
+| Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | architecture | PR1-1 이 backend ADR 을 새로 쓰고 ADR-20261204 / agent-boundary(옛 ADR-017)의 "workflow engine 이 되지 않는다" 를 부분 대체로 적는다. 스펙 DECISION10 이 비서를 다시 부르지 않고 저절로 시작하기를 골라 생긴 결정이다 | 이 설계의 "차례 정하기", 코드 |
+| 맡긴 일의 결과는 일 하나가 모두 끝났을 때 결과 답 하나로 전한다 | architecture | PR1-3 이 [ADR-20261204 / work-result-answer](../../../../backend/docs/adr/ADR-20261204-work-result-answer.md) 를 쓰고 [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 과 ADR-075 를 부분 대체로 적었다. [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 의 부분 대체는 맡긴 답의 기다림을 바꾸는 PR1-5 가 적는다 | 이 설계의 "일 하나의 결과 답" |
 | 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | architecture | PR3 이 ADR 을 새로 쓴다. 판정 자리와 메모리 줄, 짧게 기다리는 도구를 고른 까닭과 같은 profile 호출이 뒤에 서는 위험을 남긴다. [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 사람 잠금은 그대로다 | 이 설계의 "브라우저 차례(PR3)" |
 | 하위 작업을 새 테이블 한 줄로 둔다 | architecture | 필요 없음. 테이블을 더하는 기준과 DECISION1 의 근거로 충분하고 [`data-schema.md`](../../../../backend/docs/data-schema.md) 가 칸을 갖는다 | `data-schema.md` |
 

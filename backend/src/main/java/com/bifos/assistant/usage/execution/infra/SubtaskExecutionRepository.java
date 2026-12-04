@@ -1,6 +1,7 @@
 package com.bifos.assistant.usage.execution.infra;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -69,4 +70,19 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
             order by e.id
             """, nativeQuery = true)
     List<AgentExecution> findSucceededInside(@Param("subtaskId") Long subtaskId);
+
+
+    /**
+     * 그 일의 하위 작업 실행 줄(하위 작업 자신과 그 아래) 가운데 전했다는 표시가 빈 줄에 시각을 적는다. 일의 결과 답을 전하거나, 결과 답이 없는 일을 정리할 때
+     * 부른다. 부르는 쪽의 트랜잭션 안에서 돈다.
+     *
+     * @return 바꾼 줄 수. 0 이면 다른 쪽이 먼저 전했다
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update agent_execution set result_delivered_at = :now
+            where result_delivered_at is null
+              and subtask_id in (select x.id from delegated_subtask x where x.work_id = :workId)
+            """, nativeQuery = true)
+    int markWorkDelivered(@Param("workId") Long workId, @Param("now") Instant now);
 }

@@ -80,6 +80,7 @@ import { userExecutionLimitScenario } from "./scenarios/user-execution-limit.ts"
 import { deployCheckScenario, E2E_QUALITY_FEATURE_TIMEOUT } from "./scenarios/deploy-check.ts";
 import { E2E_QUALITY_EVAL_TIMEOUT, evalRunScenario } from "./scenarios/eval-run.ts";
 import { pickAppPort } from "./port-guard.ts";
+import { smokeBundleCommand } from "./smoke-bundle.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DEFAULT_APP_PORT = 18_080;
@@ -150,7 +151,7 @@ const SCENARIOS: readonly Scenario[] = [
   notificationsScenario,
   // 승인 요청을 하나 더 만드므로 알림 수를 세는 시나리오 뒤에 둔다.
   deliveryRetryScenario,
-  // 승인이 필요한 도구를 예약 turn 에서 부르므로 알림 시나리오와 같은 준비를 쓴다.
+  // 예약 실행은 일반 쓰기 도구를 승인 카드 없이 호출하고 완료 알림을 남긴다.
   scheduledTaskScenario,
   // 시험 플러그인을 다시 등록해 쓰고 해제로 끝나므로 플러그인 시나리오들 뒤에 둔다. 도구 호출 상한을 바꿔 Control Plane 을 다시 띄웠다가
   // 기본값으로 되돌려 다시 띄운다.
@@ -179,15 +180,18 @@ const SCENARIOS: readonly Scenario[] = [
   evalRunScenario,
 ];
 
+/** `smokeBundle` 이 classpath 를 모으는 폴더다. `backend/build.gradle.kts` 의 `smokeBundle` 과 같은 자리다. */
+const SMOKE_BUNDLE_DIR = join(ROOT, "backend", "build", "smoke-bundle");
+
 /**
- * `smokeRun` 이 기다리는 컴파일을 기동 전에 끝낸다.
+ * 컴파일과 classpath 모으기를 기동 전에 한 번 끝낸다.
  *
- * <p>처음 띄울 때 컴파일이 `HEALTH_TIMEOUT_MS` 안에 들어가면 느린 러너에서 기동 한도를 넘긴다(#993). 그래서 기동 한도는
- * JVM 기동만 재고, 컴파일은 job 의 시간 한도에 맡긴다.
+ * <p>기동과 재기동은 이 묶음을 java 로 바로 띄워 Gradle 을 다시 거치지 않는다. 처음 띄울 때 컴파일이 `HEALTH_TIMEOUT_MS`
+ * 안에 들어가면 느린 러너에서 기동 한도를 넘기므로(#993), 기동 한도는 JVM 기동만 재고 컴파일은 job 의 시간 한도에 맡긴다.
  */
-async function compileControlPlane(logPath: string): Promise<void> {
+async function buildSmokeBundle(logPath: string): Promise<void> {
   const log = createWriteStream(logPath, { flags: "a" });
-  const build = spawn("./gradlew", ["--no-daemon", "--quiet", "classes", "testClasses"], {
+  const build = spawn("./gradlew", ["--no-daemon", "--quiet", "smokeBundle"], {
     cwd: join(ROOT, "backend"),
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -199,7 +203,7 @@ async function compileControlPlane(logPath: string): Promise<void> {
   });
   if (code !== 0) {
     const text = await readFile(logPath, "utf-8").catch(() => "");
-    throw new Error(`Control Plane 을 컴파일하지 못했다 (exit ${code})\n${text.split("\n").slice(-40).join("\n")}`);
+    throw new Error(`Control Plane 묶음을 만들지 못했다 (exit ${code})\n${text.split("\n").slice(-40).join("\n")}`);
   }
 }
 
@@ -276,7 +280,9 @@ function startControlPlane(
 ): ChildProcess {
   // 다시 띄울 때 앞 실행의 로그를 지우지 않고 이어 쓴다.
   const log = createWriteStream(logPath, { flags: "a" });
-  const app = spawn("./gradlew", ["--no-daemon", "--quiet", "smokeRun"], {
+  // smokeRun 과 같은 classpath, 같은 작업 디렉터리로 띄운다. 설정은 모두 아래 환경 변수로 준다.
+  const [command, args] = smokeBundleCommand(SMOKE_BUNDLE_DIR);
+  const app = spawn(command, args, {
     cwd: join(ROOT, "backend"),
     env: {
       ...process.env,
@@ -343,7 +349,7 @@ function startControlPlane(
       SPRING_JPA_HIBERNATE_DDL_AUTO: "validate",
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: "org.h2.Driver",
     },
-    // gradle 이 JVM 을 자식으로 띄운다. 프로세스 그룹으로 묶어야 끝낼 때 그 JVM 까지 함께 내려간다.
+    // 프로세스 그룹으로 묶어 끝낼 때 JVM 이 띄운 자식까지 함께 내려가게 한다.
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -354,7 +360,7 @@ function startControlPlane(
 
 const STOP_TIMEOUT_MS = 30_000;
 
-/** `root` 와 그 자손의 pid 를 모은다. gradle 이 JVM 을 별도 프로세스 그룹으로 띄울 수 있어 그룹만으로는 다 못 잡는다. */
+/** `root` 와 그 자손의 pid 를 모은다. 자손이 별도 프로세스 그룹으로 떨어질 수 있어 그룹만으로는 다 못 잡는다. */
 function processTree(root: number): number[] {
   const table = execFileSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf-8" });
   const children = new Map<number, number[]>();
@@ -430,6 +436,11 @@ async function printAppLog(logPath: string, secrets: readonly string[]): Promise
   console.error(backendFailureExcerpt(log));
 }
 
+/** `since` 부터 지난 시간을 소수 한 자리 초로 돌려준다. */
+function elapsedSeconds(since: number): string {
+  return ((performance.now() - since) / 1000).toFixed(1);
+}
+
 async function main(): Promise<void> {
   const work = await mkdtemp(join(tmpdir(), "fos-assistant-e2e-"));
   const logPath = join(work, "app.log");
@@ -487,10 +498,10 @@ async function main(): Promise<void> {
         skillRoot,
         join(work, "smoke"),
       );
-    await compileControlPlane(logPath);
+    await buildSmokeBundle(logPath);
     app = launch();
     await waitForHealth(healthUrl, logPath);
-    console.log(`   http://127.0.0.1:${appPort}`);
+    console.log(`   http://127.0.0.1:${appPort} (${elapsedSeconds(scenarioStartedAt)}초)`);
 
     // 에이전트 등록 시나리오부터 참이다. 그 뒤로는 시나리오가 test-support 로 기본 비서를 잠시 바꿀 수 있다.
     let primariesInUse = false;
@@ -521,6 +532,8 @@ async function main(): Promise<void> {
       scenarioStartedAt = performance.now();
       console.log(`== ${scenario.name}`);
       await scenario.run(context);
+      // 느린 시나리오를 찾을 수 있게 시나리오마다 걸린 시간을 남긴다.
+      console.log(`   (${elapsedSeconds(scenarioStartedAt)}초)`);
       // 시나리오가 잠시 바꾼 기본 비서를 되돌린다. 다음 시나리오의 dad 대화가 읽기 전용이 되지 않게 한다. 에이전트 등록 전에는
       // dad 토큰으로 부르면 그때 사용자가 생겨 첫 사용자 판정이 바뀌므로 등록 시나리오부터 부른다.
       if (scenario === bindingScenario || primariesInUse) {

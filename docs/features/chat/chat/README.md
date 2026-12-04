@@ -322,7 +322,7 @@ turn 이 돌면 보는 창이 되고, 끝나 답이 있으면 오류 없이 답�
 
 ## 다시 생성
 
-다시 생성 단추는 마지막 답 아래에만 있다. 원래 사용자 메시지의 글과 첨부로 새 실행을 돌리고, 새 답이 이전 답을 `replaces_message_id` 로 가리키는 버전으로 쌓인다([ADR-022](../../../adr/ADR-022-답을-다시-생성하거나-메시지를-고치면-같은-session-에-새-버전으로-쌓는다.md)).
+다시 생성 단추는 마지막 답 아래에만 있다. 원래 사용자 메시지의 글과 첨부로 새 실행을 돌리고, 새 답이 이전 답을 `replaces_message_id` 로 가리키는 버전으로 쌓인다([ADR-20261204 / answer-regenerate](../../../adr/ADR-20261204-answer-regenerate.md)).
 
 **사용자 메시지의 글은 고치지 않는다.** 앞의 답을 되풀이하지 말라는 한 줄(`TurnIntent.REGENERATE_INSTRUCTION`)을 `instructions` 끝에 덧붙인다.
 
@@ -595,7 +595,7 @@ turn 이 끝난 뒤에 맡긴 자식은 붙일 표시가 없어 `agent_stop` 으
 멈춘 turn 의 루트 줄은 이미 `SUCCEEDED` 였어도 `CANCELLED` 로 덮어쓰고, 토큰과 비용은 그대로 둔다.
 멈춘 자리까지의 답은 남긴다([ADR-021](../../../../backend/docs/adr/ADR-021-중지한-답은-멈춘-자리까지-남긴다.md)).
 같은 대화에서 이어 보낸 글은 기존 Hermes session 으로 간다. Hermes 는 모델이 답을 내는 중에 중지하면 받은 답 조각을 session 에 남기고, 다음 turn 은 그 session 에 남은 맥락을 읽는다. [Hermes 의 중지 처리](https://github.com/NousResearch/hermes-agent/blob/ae2a81ccc00e9b7c06301523e5bb09608397149c/agent/turn_api_call.py#L177-L217), [다음 실행의 이력 조회](https://github.com/NousResearch/hermes-agent/blob/ae2a81ccc00e9b7c06301523e5bb09608397149c/gateway/platforms/api_server_runs.py#L842-L852).
-session 이 달라지는 경우는 [Hermes 계약의 「취소한 실행의 조회 응답」](../../../../hermes/docs/contract/delegation.md#취소한-실행의-조회-응답) 에 있다.
+session 이 달라지는 경우는 [Hermes 계약의 "취소한 실행의 조회 응답"](../../../../hermes/docs/contract/delegation.md#취소한-실행의-조회-응답) 에 있다.
 
 **다른 창이 도는 turn 을 물을 때도 이 표시를 본다.** 줄 상태로 보면 자식이 도는 동안 「돌지 않는다」 고 답하게 된다.
 `running` 경로는 표시가 가진 루트 실행 번호와 그 실행 줄의 `startedAt` 을 돌려준다.

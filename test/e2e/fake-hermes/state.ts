@@ -44,8 +44,6 @@ export function createFakeHermesState(
   /** 설치해도 정책 hook 이 고쳐지지 않게 둔 profile 이다. */
   const policyHookOff = new Set<string>();
   const connectorEnvNames = new Set(FAKE_CONNECTORS.flatMap((connector) => connector.fields.map((field) => field.env)));
-  /** 보관 파일 이름과 그 플러그인과 칸 값이다. 값은 메모리에만 두고 어느 응답에도 싣지 않는다. */
-  const vaults = new Map<string, { connector: string; values: Record<string, string> }>();
   /** profile 이름과 그 profile 에 바인딩 설치한 플러그인 id 와 그 설치가 받은 값의 자리다. */
   const boundConnectors = new Map<string, Map<string, FakeBinding>>();
   /** 대시보드로 만들지 않은 profile 의 `.env` 다. 바인딩 설치가 칸 값을 여기 쓴다. */
@@ -61,10 +59,10 @@ export function createFakeHermesState(
   let modelOptionsCalls = 0;
   let lastSubmittedRuntime: { provider?: string; model?: string; reasoningEffort?: string } = {};
   let holdNextRun = false;
-  /** `slowRuns` 가 정한 지연이다. 없으면 실행이 제출 즉시 `completed` 다. */
-  let slowRunMs: number | undefined;
+  /** 이 글로 시작하는 실행은 시나리오가 풀 때까지 도는 상태로 둔다. */
+  let batchRunPrefix: string | undefined;
   /** 지연 중인 실행의 번호와 그 profile 이다. 완료나 중지로 빠진다. */
-  const slowActive = new Map<string, string>();
+  const batchRuns = new Map<string, string>();
   let maxTotalConcurrency = 0;
   const maxProfileConcurrency = new Map<string, number>();
   let heldRunId: string | undefined;
@@ -122,7 +120,6 @@ export function createFakeHermesState(
     policyHookInstalled,
     policyHookOff,
     connectorEnvNames,
-    vaults,
     boundConnectors,
     hostEnv,
     disabledSkills,
@@ -134,8 +131,8 @@ export function createFakeHermesState(
     modelOptionsCalls,
     lastSubmittedRuntime: lastSubmittedRuntime as { provider?: string; model?: string; reasoningEffort?: string },
     holdNextRun,
-    slowRunMs: slowRunMs as number | undefined,
-    slowActive,
+    batchRunPrefix: batchRunPrefix as string | undefined,
+    batchRuns,
     maxTotalConcurrency,
     maxProfileConcurrency,
     heldRunId: heldRunId as string | undefined,
@@ -242,7 +239,7 @@ export type FakeConnector = {
 
 /**
  * 바인딩 설치 하나가 받은 값의 자리다. `valuesUrl` 은 로컬 플러그인을 값 받기 주소로 붙인 설치이고, 그때 profile 의 `.env` 에는
- * 칸 값이 없다. 없으면 보관 파일 `vault` 의 값을 `.env` 에 쓴 옛 설치다.
+ * 칸 값이 없다. 없으면 원격 플러그인의 설치다. 보관 파일로 설치하던 옛 모양은 받지 않는다.
  */
 export type FakeBinding = { vault: string; valuesUrl?: string };
 
@@ -368,9 +365,8 @@ export type FakeHermes = {
   apiServerToolsetsOf(name: string): string[] | undefined;
   /**
    * 플러그인 경로로 받은 요청을 받은 순서대로 적은 줄이다. `call <도구>`, `env put <profile> <key>`,
-   * `env delete <profile> <key>`, `toolsets <profile>`, `probe <profile>`, `bind <profile>`, `unbind <profile>`,
-   * `vault put`, `vault delete` 이다.
-   * 비밀 값과 보관 파일 이름은 적지 않는다.
+   * `env delete <profile> <key>`, `toolsets <profile>`, `probe <profile>`, `bind <profile>`, `unbind <profile>` 이다.
+   * 비밀 값과 연결 id 는 적지 않는다.
    */
   connectorRequests(): readonly string[];
   /**
@@ -394,23 +390,17 @@ export type FakeHermes = {
   callConnectorTools(profile: string, sessionId: string, lines: readonly string[], token: string): Promise<string>;
   /** 그 profile 에 바인딩 설치로 붙은 플러그인 id 들이다. 옛 설치는 담지 않는다. */
   boundConnectorsOf(profile: string): string[];
-  /** 그 profile 의 그 플러그인을 값 받기 주소로 붙였으면 그 주소다. 보관 파일로 붙였거나 붙지 않았으면 undefined 다. */
+  /** 그 profile 의 그 플러그인을 값 받기 주소로 붙였으면 그 주소다. 원격으로 붙였거나 붙지 않았으면 undefined 다. */
   bindValuesUrlOf(profile: string, plugin: string): string | undefined;
   /** Hermes 가 다시 뜬 것을 흉내 낸다. 도는 실행이 `unknown` 이 된다. */
   restartHermes(): void;
   /** 해제 요청을 받은 run 번호다. 받은 순서대로다. */
   resolvedRuns(): readonly string[];
   holdNextRun(): void;
-  /**
-   * 값이 있으면 추천 질문이 아닌 새 실행을 제출 시각에서 `ms` 가 지날 때까지 `running` 으로 답하고 그 뒤 `completed`
-   * 로 답한다. `undefined` 면 끈다. `holdNextRun` 으로 붙잡은 실행은 이 지연 없이 붙잡힌 채로 있다.
-   */
-  slowRuns(ms: number | undefined): void;
-  /**
-   * `slowRuns` 가 켜진 동안 제출된 실행이 제출부터 완료나 중지까지 나란히 돈 최댓값이다. 전체와 profile 별로 적는다.
-   */
-  runConcurrency(): { maxTotal: number; maxByProfile: Record<string, number> };
-  resetRunConcurrency(): void;
+  /** 이 글로 시작하는 실행을 보류한다. 반환한 함수를 부르면 새 보류를 끄고 붙잡은 실행을 끝낸다. */
+  holdRuns(inputPrefix: string): () => void;
+  /** 보류 중인 실행 수와, 보류한 실행이 나란히 돈 최댓값이다. */
+  runConcurrency(): { held: number; maxTotal: number; maxByProfile: Record<string, number> };
   waitForHeldRun(): Promise<void>;
   /** steer 로 받은 글이다. 받은 순서대로다 */
   steerInputs(): readonly { runId: string; input: string }[];

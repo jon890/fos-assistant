@@ -30,6 +30,7 @@ public final class SharedInstructionAdminDtos {
         String lastSavedByName,
         Instant lastSavedAt,
         String lastReason,
+        List<String> qualityBundles,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<VersionView> versions) {
         /** 목록 줄이다. 이력을 넣지 않는다. */
         static SectionView listed(SharedInstructionSection section) {
@@ -57,6 +58,7 @@ public final class SharedInstructionAdminDtos {
                 section.lastSavedByName(),
                 section.lastSavedAt(),
                 section.lastReason(),
+                section.qualityBundles(),
                 versions);
         }
     }
@@ -72,6 +74,13 @@ public final class SharedInstructionAdminDtos {
                 version.savedAt(),
                 version.restoredFrom(),
                 version.reason());
+        }
+    }
+
+    /** 실행 종류 하나의 공통 지침 전체 글과 그 글자 수다. 글자 수는 {@code String.length()} 로 실행 기록의 문맥 글자 수와 같은 단위다. */
+    public record PreviewView(String text, int chars) {
+        static PreviewView of(String text) {
+            return new PreviewView(text, text.length());
         }
     }
 

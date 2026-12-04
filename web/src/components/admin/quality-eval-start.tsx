@@ -18,25 +18,34 @@ import type { EvalBundle } from "@/lib/quality-api";
 const TIERS = Object.keys(MODEL_TIER_LABELS) as ModelTierCode[];
 
 /**
- * 「지금 돌리기」 의 작은 창이다. 묶음을 여럿 고르고(기본 전체) 모델 단계를 고른다.
+ * 「지금 돌리기」 의 작은 창이다. 묶음을 여럿 고르고(기본 전체, `initialBundles` 가 있으면 그 묶음) 모델 단계를 고른다.
+ *
+ * <p>처음 고른 묶음은 첫 마운트 때만 읽는다. 다른 묶음으로 다시 열려면 부르는 쪽이 `key` 를 바꿔 다시 마운트한다.
  *
  * <p>모두 고르면 묶음을 비워 보낸다. 서버가 그 사이 더한 묶음까지 전체로 돌린다. 단계를 고르지 않으면 평가 사용자에게 걸리는 기본 단계다.
  */
 export function QualityEvalStart({
   open,
   bundles,
+  initialBundles,
   busy,
   onOpenChange,
   onStart,
 }: {
   open: boolean;
   bundles: EvalBundle[];
+  /** 처음 골라 둘 묶음 id. 없으면 모두 고른다. 목록에 없는 id 는 무시한다 */
+  initialBundles?: string[];
   busy: boolean;
   onOpenChange(open: boolean): void;
   onStart(bundles: string[], tier: string | null): void;
 }) {
   const [chosen, setChosen] = useState<string[]>(() =>
-    bundles.map((bundle) => bundle.id),
+    bundles
+      .map((bundle) => bundle.id)
+      .filter(
+        (id) => initialBundles === undefined || initialBundles.includes(id),
+      ),
   );
   const [tier, setTier] = useState("");
 

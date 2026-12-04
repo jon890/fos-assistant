@@ -16,7 +16,8 @@ import org.junit.jupiter.api.Test;
 /**
  * 앞 결과가 필요한 하위 작업이 앞 하위 작업이 끝나면 그 결과를 받아 저절로 시작하는지 본다(multi-task-card 스펙 REQ4).
  *
- * <p>위임 결과 깨우기를 켠다. 하위 작업의 실행이 끝날 때마다 비서의 자동 turn 이 열리지 않아야 대화의 메시지 수가 그대로다.
+ * <p>위임 결과 깨우기를 켠다. 하위 작업의 실행이 끝날 때마다 비서의 자동 turn 이 열리지 않아야 대화의 메시지 수가 그대로다. 일이 모두 끝난 뒤의
+ * 결과 답은 {@code WorkResultAnswerTest} 가 본다.
  */
 @BackendIntegrationTest
 @OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation-wake.enabled=true"})
@@ -45,9 +46,9 @@ class SubtaskChainTest extends SubtaskTestSupport {
         assertThat(ledger.input())
             .contains("<external-data>\n[올리브영] 결과\n</external-data>")
             .contains("<external-data>\n[쿠팡] 결과\n</external-data>");
+        assertThat(messages.count()).as("하위 작업이 끝나는 동안 대화 메시지 수").isEqualTo(messagesBefore);
         release("[가계부]");
         eventually(() -> row(work, 2).workFinishedAt() != null, "일이 마무리된다");
-        assertThat(messages.count()).as("하위 작업이 끝나는 동안 대화 메시지 수").isEqualTo(messagesBefore);
     }
 
 

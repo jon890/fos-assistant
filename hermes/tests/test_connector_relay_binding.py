@@ -1,6 +1,6 @@
 """값 받기 주소로 설치한 중계 정의를 검사한다(docs/features/platform/user-secret-store/design.md 의 「실행기 정의」).
 
-새 Control Plane 은 로컬 플러그인의 바인딩 설치에 `bind.values_url` 을 보내고 값을 보내지 않는다. 옛 Control Plane 은 `bind.vault` 만 보낸다.
+Control Plane 은 로컬 플러그인의 바인딩 설치에 `bind.values_url` 을 보내고 값을 보내지 않는다. 보관 파일을 읽던 `bind.vault` 만의 설치는 받지 않는다.
 """
 
 import contextlib
@@ -21,7 +21,7 @@ VALUES_URL_ENV = "FOS_ASSISTANT_CONNECTOR_VALUES_URL"
 
 
 class RelayFixture(support.ProfileApiRouteTest):
-    """로컬 플러그인 둘과 원격 플러그인 하나를 둔 profile 이다. 원격은 보관 파일 `c3` 를 갖는다."""
+    """로컬 플러그인 둘과 원격 플러그인 하나를 둔 profile 이다. 원격 연결 `c3` 의 값은 Control Plane 이 갖는다."""
 
     def setUp(self):
         super().setUp()
@@ -32,7 +32,7 @@ class RelayFixture(support.ProfileApiRouteTest):
         patch = mock.patch.dict(os.environ, {"FOS_ASSISTANT_CONNECTOR_ROOTS": json.dumps(roots)})
         patch.start()
         self.addCleanup(patch.stop)
-        self.assertEqual(self.vault("PUT", vault="c3", connector=REMOTE, values={"token": REMOTE_VALUE}).status_code, 200)
+        self.store_values("c3", REMOTE, {"token": REMOTE_VALUE})
         self.state_path = self.root / "alice" / self.plugin.CONNECTOR_STATE
 
     def install(self, plugin=DEMO, vault="c1", **bind):
@@ -68,18 +68,19 @@ class RelayBindingTest(RelayFixture):
         self.assertEqual(again.status_code, 200)
         self.assertIs(again.body["changed"], False)
 
-    def test_legacy_vault_install_is_unchanged(self):
-        """옛 Control Plane 의 `bind.vault` 설치는 보관 파일 정의이고 이름 대응에 `credential` 이 없다."""
-        response = self.install()
-        self.assertEqual(response.status_code, 200, response.body)
-        definition = self.alice_config()["mcp_servers"]["demo"]
-        self.assertNotIn(VALUES_URL_ENV, definition["env"])
-        self.assertIn("FOS_ASSISTANT_CONNECTOR_VAULT_DIR", definition["env"])
-        self.assertNotIn("credential", self.tool_map()["servers"]["demo"])
+    def test_vault_only_install_is_refused(self):
+        """보관 파일을 읽던 `bind.vault` 만의 설치는 로컬과 원격 모두 400 이고 아무것도 쓰지 않는다(설계 「PR3c 구현 개정」)."""
+        before = self.tree("alice")
+        self.assertEqual(self.install().status_code, 400)
+        self.assertEqual(self.install(REMOTE, "c3").status_code, 400)
+        self.assertEqual(self.tree("alice"), before)
 
     def test_switching_from_vault_to_relay_requires_restart(self):
-        """보관 파일 정의를 중계 정의로 바꾸면 이미 있던 서버의 정의가 달라져 재시작 대기를 답한다."""
-        self.assertEqual(self.install().status_code, 200)
+        """옛 보관 파일 정의를 중계 정의로 바꾸면 이미 있던 서버의 정의가 달라져 재시작 대기를 답한다."""
+        import launcher_support
+
+        self.assertEqual(self.install(values_url=VALUES_URL).status_code, 200)
+        launcher_support.vault_definition_entry(self, self.root / "alice", DEMO)
         response = self.install(values_url=VALUES_URL)
         self.assertEqual(response.status_code, 200)
         self.assertIs(response.body["restart_required"], True)
@@ -97,11 +98,15 @@ class RelayBindingTest(RelayFixture):
 
     def test_startup_migration_keeps_relay_definition(self):
         """기동 이관은 중계 정의를 보관 파일 정의로 되돌리지 않는다. 경로만 바뀐 중계 정의는 같은 주소로 다시 쓴다."""
+        import launcher_support
+
         self.assertEqual(self.install(values_url=VALUES_URL).status_code, 200)
-        self.assertEqual(self.install(OTHER, "c2").status_code, 200)
+        self.assertEqual(self.install(OTHER, "c2", values_url=VALUES_URL).status_code, 200)
+        # 남은 옛 보관 파일 정의는 실행기가 띄우지 않아 다시 쓰지 않고 남긴다.
+        launcher_support.vault_definition_entry(self, self.root / "alice", OTHER, vault="c2")
         before = self.tree("alice")
         counts = self.plugin._migrate_bindings()
-        self.assertEqual(counts["moved"], 0)
+        self.assertEqual((counts["moved"], counts["left"]), (0, 1))
         self.assertEqual(self.tree("alice"), before)
 
         state = json.loads(self.state_path.read_text(encoding="utf-8"))

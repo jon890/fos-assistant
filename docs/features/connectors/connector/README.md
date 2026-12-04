@@ -67,7 +67,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 카드와 플러그인 하나의 연결 화면에 보이는 버전과 "바뀐 점" 절은 [플러그인 버전과 바뀐 점](../plugin-version/README.md) 이 갖는다.
 
 에이전트 상세의 「이 에이전트가 쓰는 연결」 절은 `components/agent/agent-connections-section.tsx` 가 그린다. 주인에게만 보인다.
-계정 연결은 이 절이 하지 않는다. 연결은 「외부 서비스 연결」 화면에서만 하고, 이 절은 이미 연결한 서비스를 붙이고 뗀다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION54).
+계정 연결은 이 절이 하지 않는다. 연결은 "외부 서비스 연결" 화면이나 대화([서비스 연결](../chat-service-connection/README.md))에서 하고, 이 절은 이미 연결한 서비스를 붙이고 뗀다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION54).
 
 | 때 | 보이는 것 |
 | --- | --- |
@@ -100,7 +100,9 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 - 카드의 설명은 줄 수를 자르지 않고 모두 보인다. 그래서 카드 높이는 줄마다 다를 수 있고, 같은 줄의 카드는 같은 높이로 늘어나 주 단추가 카드 바닥에 놓인다
 - 카드와 연결 하나의 화면은 사이트 로그인 안내와 「내 브라우저에서 로그인」 링크를 그리지 않는다. 로그인은 Control Plane 이 대화에서 맡는다. 비서가 로그인 화면에서 멈추면 대화의 넘기기 카드가 사람에게 넘기고, 대화 안 로그인([스펙](../../browser/in-chat-login/spec.md))이 로그인 카드로 이어 간다. 플러그인은 그 사이트를 쓰는 방법만 갖는다(사용자 결정 2026-12-01)
 - 단추 연결을 선언하고 앱이 설정된(`oauth.ready`) 플러그인은 단추 밖 칸을 위에, 「GitHub 으로 연결」 단추를 그 아래에 보인다. 단추가 대신하는 칸과 「연결하기」 는 접힌 「직접 입력」 안에 있다. 앱이 설정되지 않았으면 지금처럼 입력 칸만 보이고 관리자에게만 서버 비밀값 안내와 링크를 보인다
-- 단추 연결을 선언한 플러그인의 연결은 「단추로 연결함」 이나 「직접 입력함」 을 보인다. 직접 입력으로 등록했지만 단추가 대신하는 선택 칸(GitHub token)을 비웠으면 그 칸을 「입력 안 함」 으로 보이고 「직접 입력함」 은 보이지 않는다. 그 서비스 도구는 쓸 수 없는데 연결이 「연결됨」 이라 값이 들어간 것처럼 읽히기 때문이다. 단추로 연결했으면 단추는 「GitHub 으로 다시 연결」 이 되고, 설치 화면이 있는 서비스는 「GitHub 에서 저장소 바꾸기」 링크를 보인다. 다시 연결 필요면 끊겼다는 안내를 보인다
+- 연결 하나의 화면의 상태 줄은 상태 뱃지와 연결 방식, 마지막 확인 시각만 보인다. 칸 값은 비밀 여부와 상관없이 보이지 않는다. 비밀 칸의 앞부분은 서비스마다 같은 접두어라 구분에 쓸모가 없고, 비밀이 아닌 칸 값(OAuth 클라이언트 ID, 블로그 아이디, 계좌)도 이 화면에서 볼 까닭이 없기 때문이다(사용자 결정 2026-12-04). API 응답의 `secretPrefixes` 와 `values` 는 그대로 둔다
+- 단추를 쓸 수 없는 플러그인(단추 연결을 선언하지 않았거나 앱이 설정되지 않은 플러그인)의 입력 칸과 저장 단추는 연결이 `READY` 이고 다시 연결이 필요하지 않으면 "값 바꾸기" 로 접는다. 연결 전과, 확인에 실패해 `PENDING` 이 된 연결, 다시 연결이 필요한 연결은 펼친다. 저장해 `READY` 가 되면 다시 접힌다(사용자 결정 2026-12-04)
+- 단추 연결을 선언한 플러그인의 연결은 "단추로 연결함" 이나 "직접 입력함" 을 보인다. 직접 입력으로 등록했지만 단추가 대신하는 선택 칸(GitHub token)을 비웠으면 "직접 입력함" 을 보이지 않는다. 그 서비스 도구는 쓸 수 없는데 연결이 "연결됨" 이라 값이 들어간 것처럼 읽히기 때문이다. 단추로 연결했으면 단추는 "GitHub 으로 다시 연결" 이 되고, 설치 화면이 있는 서비스는 "GitHub 에서 저장소 바꾸기" 링크를 보인다. 다시 연결 필요면 끊겼다는 안내를 보인다
 - 서비스 화면에서 돌아오면 그 연결 화면에 결과를 보인다. 실패면 까닭과 「다시 시도」 다. 어느 플러그인인지 알 수 없는 결과는 돌아오는 화면이 까닭과 목록 링크를 보인다
 - 단추 연결을 해제하면 `oauthRevoke` 에 따라 허락을 직접 거두는 안내와 설정 링크, 앱 설치를 지우는 링크를 보인다
 
@@ -188,12 +190,11 @@ sequenceDiagram
     C->>D: call verify.tool, DB 트랜잭션 밖
     D-->>C: 통과
     C->>C: 사용자 행 잠금, 승인 줄 정리
-    C->>D: PUT /api/connector-vault
-    C->>C: 연결 READY, 비밀은 앞부분만 저장
+    C->>C: 연결 READY, 값은 암호문 칸에 감싸 쓰고 비밀은 앞부분만 저장
 
     W->>C: PUT /api/v1/agents/{code}/connections/{connectorId}
     C->>C: 사용자 행, 에이전트 행 잠금. 주인, PRIVATE, 연결 READY 확인
-    C->>D: PUT /api/connectors, bind vault
+    C->>D: PUT /api/connectors, bind vault 와 값 받기 주소
     alt 뗀 기록에 없는 새 서버 이름을 더했다
         D-->>C: reload_pending
         C-->>W: 바인딩 PENDING, 반영 예정 시각을 적는다
@@ -238,14 +239,13 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 | 등록 | 확인 도구가 실패한다 | 공통 어휘의 오류로 끝나고 아무것도 저장하지 않는다 |
 | 등록 | 그 연결에 `EXECUTING` 인 승인 줄이 있다 | 거절한다. 까닭은 [플러그인 도구 정책](../connector-policy/README.md) 의 「플러그인 승인」 이 갖는다 |
 | 등록 | KEK 나 주인의 데이터 key 를 쓸 수 없다 | 확인 도구를 부르기 전에(또는 감싸기에서) `SECRET_STORE_UNAVAILABLE`(409)로 끝나고 아무것도 저장하지 않는다. 화면은 "지금은 연결 값을 저장할 수 없어요. 관리자에게 알려 주세요." 를 보인다 |
-| 등록 | 옛 대시보드(카탈로그에 `transport` 가 없다)의 보관 파일 쓰기가 실패한다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_OPERATION_FAILED` |
 | 등록 | 붙은 바인딩이 있다 | 바인딩마다 설치를 다시 보낸다. 값이 바뀌었으므로 대개 그 서버만 껐다 켜는 단계가 된다(`plugin_updated` 가 참이면 재시작 대기). 아래 「붙이기와 떼기」 와 「껐다 켜기」 가 갖는다. 하나가 실패해도 연결은 저장하고 그 바인딩만 `PENDING` 이다 |
 | 확인 | 해제된 연결이다. 확인 도구를 부르는 사이 해제된 것도 같다 | 아무것도 바꾸지 않는다 |
-| 확인 | 암호문도 쓸 수 있는 보관 파일도 없다. 옮기기가 "다시 연결 필요" 로 둔 연결도 같다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_NOT_CONNECTED`. 값을 다시 등록해야 한다. 카탈로그에서 빠진 플러그인은 다시 등록할 수 없어 오류 없이 `PENDING` 이다 |
+| 확인 | 암호문이 없다. 옮기기가 "다시 연결 필요" 로 둔 연결도 같다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_NOT_CONNECTED`. 값을 다시 등록해야 한다. 카탈로그에서 빠진 플러그인은 다시 등록할 수 없어 오류 없이 `PENDING` 이다 |
 | 확인 | 확인 도구가 실패한다 | 연결을 `PENDING` 으로 커밋하고 공통 어휘의 오류로 끝낸다. 바인딩은 건드리지 않는다 |
 | 확인 | 통과한다 | 연결을 `READY` 로(카탈로그에서 빠진 플러그인은 `PENDING`) 두고 붙은 바인딩마다 「바인딩의 반영 맞추기」 를 한다. 바인딩의 외부 호출이 실패하면 그 바인딩만 `PENDING` 으로 커밋하고 `CONNECTOR_OPERATION_FAILED` |
-| 해제 | 정상 | 붙은 바인딩을 모두 떼고, 단추 연결이면 서비스 쪽 허락 취소를 시도한 뒤 남은 보관 파일을 지우고 두 암호문 칸을 비운다. 취소 결과는 아래 "단추 연결(OAuth)" 의 `oauthRevoke` 가 갖는다. 연결은 `DISCONNECTED` 로 두고 칸 값을 비우며, 행은 이력을 위해 남긴다 |
-| 해제 | 중간에 실패한다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_OPERATION_FAILED`. 이미 뗀 바인딩 행은 지워진 채이고 남은 바인딩과 보관 파일에는 값이 남는다. 다시 해제하면 남은 바인딩부터 잇는다. 화면은 연결을 다시 읽어 `PENDING` 이면 다시 해제를 누르라고 안내한다 |
+| 해제 | 정상 | 붙은 바인딩을 모두 떼고, 단추 연결이면 서비스 쪽 허락 취소를 시도한 뒤 두 암호문 칸을 비운다. Hermes 쪽 옛 보관 파일을 지우는 경로는 부르지 않는다. 취소 결과는 아래 "단추 연결(OAuth)" 의 `oauthRevoke` 가 갖는다. 연결은 `DISCONNECTED` 로 두고 칸 값을 비우며, 행은 이력을 위해 남긴다 |
+| 해제 | 중간에 실패한다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_OPERATION_FAILED`. 이미 뗀 바인딩 행은 지워진 채이고 남은 바인딩과 암호문 칸은 그대로다. 다시 해제하면 남은 바인딩부터 잇는다. 화면은 연결을 다시 읽어 `PENDING` 이면 다시 해제를 누르라고 안내한다 |
 | 해제 | 카탈로그에서 빠진 플러그인다 | Control Plane 이 env 이름을 몰라 설치만 끈다. env 는 대시보드가 소유 기록으로 지운다 |
 
 등록과 해제는 그 연결의 `PENDING` 승인 줄을 끝내고 상시 허락을 거둔다. 그 규칙은 「플러그인 승인」 이 갖는다.
@@ -258,7 +258,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 | 읽을 수 없는 에이전트다. 읽을 수 있어도 주인이 아니다 | `AGENT_NOT_FOUND`, `FORBIDDEN` |
 | 화면의 붙이기이고 그 에이전트가 요청자의 기본 비서다 | `PRIMARY_AGENT_NO_CONNECTIONS`. 전문 에이전트 만들기가 실패해 비서에서 뗀 연결을 되돌려 붙이는 길은 막지 않는다 |
 | 에이전트가 `PRIVATE` 가 아니다 | `AGENT_CONNECTIONS_REQUIRE_PRIVATE` |
-| 내 연결이 `READY` 가 아니거나 값이 보관 파일에 없다 | `CONNECTOR_NOT_CONNECTED` |
+| 내 연결이 `READY` 가 아니거나 암호문 칸에 값이 없다 | `CONNECTOR_NOT_CONNECTED` |
 | 플러그인이 카탈로그에 없다 | `CONNECTOR_NOT_FOUND` |
 | `single_binding` 플러그인이고 그 연결이 다른 에이전트에 붙어 있다 | `CONNECTOR_SINGLE_BINDING`. 사용자 행 잠금 안에서 보므로 같은 사용자의 다른 붙이기와 겹치지 않는다([ADR-20261008 / connector-binding-guards](../../../adr/ADR-20261008-connector-binding-guards.md)) |
 | 플러그인의 스킬 이름이 그 profile 의 스킬과 겹친다 | `SKILL_NAME_TAKEN` |
@@ -295,7 +295,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 연결 확인, 반영 예정 확인, 정의 어긋남 점검, 관리자 다시 확인이 바인딩마다 한다. 결과는 `READY` 거나 `ResyncOutcome` 의 까닭 하나와 함께 `PENDING` 이다.
 
 다시 보내는 설치는 소유 기록의 실행 정의가 지금 manifest 와 다르다는 이유로 거절하지 않는다.
-설정의 서버 정의가 소유 기록과 같을 때만 그 플러그인을 새 manifest 의 실행 정의(로컬은 command, args, env, 원격은 url, headers)로 다시 설치하고, 보관 파일과 연결 값, 같은 profile 의 다른 플러그인은 유지한다.
+설정의 서버 정의가 소유 기록과 같을 때만 그 플러그인을 새 manifest 의 실행 정의(로컬은 command, args, env, 원격은 url, headers)로 다시 설치하고, 연결 값과 같은 profile 의 다른 플러그인은 유지한다.
 입력 칸의 env 이름이 바뀌면 옛 env 줄을 지우고 같은 값을 새 이름에 쓴다. 새 이름이 이 바인딩이 소유하지 않은 설정과 겹치면 409 다.
 운영자가 서버를 바꾸거나 지웠으면 409 다. MCP 서버 이름을 바꾸는 것은 이 재설치로 옮기지 않는다.
 조회와 실행, probe 는 늘 지금 manifest 와 맞는지 보므로 재설치 전의 낡은 정의로 실행하지 않는다.
@@ -401,7 +401,7 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 - 붙이기, 떼기, 관리자 다시 확인, 반영 예정 확인, 지우기는 사용자 행을 먼저, 에이전트 행을 다음에 잠근다. 공개 범위 변경과 관리자 수정도 같은 에이전트 행을 잠그므로, 동시에 와도 한쪽이 다른 쪽의 커밋을 보고 판정한다
 - 바인딩의 `desired_enabled` 는 이번 설치가 끝까지 성공해 활성화 후보가 되었는지를 뜻한다. 설치를 보내기 전에 거짓으로 두고 성공한 뒤에만 참으로 둔다
 - 외부 호출이 실패하면 `PENDING` 을 커밋한다. 이전 값으로 실행할 수 있는 상태로 되돌리지 않는다
-- DB 커밋 자체가 실패하면 이미 반영한 보관 파일이나 설치는 되돌리지 못한다. 다시 등록하거나 연결 확인을 눌러 상태를 맞춘다
+- DB 커밋 자체가 실패하면 이미 반영한 설치는 되돌리지 못한다. 다시 등록하거나 연결 확인을 눌러 상태를 맞춘다
 - 지우기가 profile 에서 뗀 뒤 행 삭제가 실패해 되돌려지면 행은 남고 profile 에서는 떼어진 상태다. 다음 연결 확인이 설치가 configured 가 아닌 것을 보고 그 바인딩을 `PENDING` 으로 둔다
 
 ### 설치 호출의 커밋 경계
@@ -410,7 +410,7 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 `ConnectorInstallAttempts`가 트랜잭션 경계를 맡고 `ConnectorBindingInstalls`가 불변 입력으로 외부 호출을 실행한다.
 
 1. 시작 트랜잭션은 소유 사용자, 에이전트 순서로 잠근 뒤 바인딩을 다시 읽는다. 관리자 확인과 예약·드리프트도 소유자의 접근 철회를 확인한다. 바인딩마다 새 `install_attempt_id`와 `PENDING`을 적고 설치 입력을 반환한다. 설치를 보낼 때는 `desired_enabled=false`로 내리고, 재시작·반영 예정만 기다리는 확인은 기존 의도를 유지한다.
-2. 시작을 커밋한 뒤 DB 트랜잭션 밖에서 설치, 상태 조회와 probe를 실행한다. 입력에는 커밋된 연결 revision과 profile, credential, 보관 파일과 manifest의 선언만 담는다. JPA 엔티티와 lazy 참조는 넘기지 않는다.
+2. 시작을 커밋한 뒤 DB 트랜잭션 밖에서 설치, 상태 조회와 probe를 실행한다. 입력에는 커밋된 연결 revision과 profile, credential, 연결 id 와 manifest의 선언만 담는다. JPA 엔티티와 lazy 참조는 넘기지 않는다.
 3. 결과 트랜잭션은 같은 잠금 순서로 현재 바인딩을 다시 읽는다. 접근 권한·소유자·profile·credential·연결 상태와 revision·시도 UUID가 모두 맞을 때만 결과를 적고 UUID를 비운다.
 
 늦은 성공과 실패, 중복 결과는 새 시도를 덮거나 지운 바인딩을 다시 만들지 못한다.
@@ -485,10 +485,11 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 
 - 원격 플러그인의 `bind.relay_url` 은 그 바인딩의 Control Plane 중계 주소다. plugin 은 값 사본 없이 그 주소를 가리키는 헤더 없는 정의를 쓴다. 중계가 원격 서버에 붙을 주소와 헤더 틀은 카탈로그의 `remote` 로 받는다. 모양과 옮기기의 purge 본문은 plugin README 와 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR3 원격 중계" 가 갖는다
 - `bind.cycle` 은 `"off"` 만 받는다. 답의 `cycle_available`, `cycle_off` 가 없는 옛 응답은 거짓으로 읽는다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)). 뜻은 위 「껐다 켜기」 와 plugin README 가 갖는다
-- `call` 은 `options.tool` 과 `verify.tool` 만 받고 디스크에 쓰지 않는다. 칸 값은 본문의 `values` 나 보관 파일 가운데 정확히 하나에서 온다
+- `call` 은 `options.tool` 과 `verify.tool` 만 받고 디스크에 쓰지 않는다. 칸 값은 Control Plane 이 넣은 본문의 `values` 에서만 온다
 - `call` 과 `tools` 의 시간 제한과 동시 한도는 `CONNECTOR_CALL_TIMEOUT_SECONDS`, `CONNECTOR_CALL_LIMIT` 이다. 넘거나 차 있으면 기다리지 않고 `unavailable` 이다
 - 카탈로그의 `icon`, `link`, `readme_url`은 Control Plane이 [플러그인 만들기](../../../../connectors/README.md)의 「아이콘과 링크」 규칙으로 다시 검사하고, 어긋난 칸만 null로 읽는다
 - Control Plane은 웹에 `readmeUrl`, `linkKind`를 전달한다. 옛 응답의 README 주소는 null이고, `link_kind`가 없거나 `project`, `own`이 아니면 `service`로 읽는다. 목록 카드와 상세 머리는 `link`를 "공식 사이트", "프로젝트 GitHub", "서비스 열기"(`own`)로, `readmeUrl`을 "플러그인 README"로 표시하고 각각 새 탭으로 연다. 두 링크와 카드의 도구 수와 위험도별 수는 "자세히" 로 접어 두고 펼쳐야 보인다. 다만 `own`의 `link`는 목록 카드 아래 "서비스 열기" 단추로 바로 보이고 "자세히" 에는 넣지 않는다. 에이전트 화면의 연결 줄에 있는 도구 수도 같다
+- 카탈로그의 `owned_sites` 는 맡는 사이트가 있을 때만 온다. 없거나 모양이 틀리면 빈 목록으로 읽고 플러그인은 카탈로그에 남긴다. 대화의 사이트 연결이 이 칸으로 맡는 플러그인을 찾는다([ADR-20261203 / plugin-owned-sites](../../../adr/ADR-20261203-plugin-owned-sites.md))
 - 카탈로그의 `single_binding` 이 없으면 거짓으로 읽고, boolean 이 아니면 카탈로그 읽기를 실패로 다룬다
 - 카탈로그의 `upstream_errors` 는 `errors` 에서 `upstream: true` 를 선언한 코드 목록이다. 없거나 모양이 틀리면 외부 오류를 전달하지 않는다.
 - 카탈로그의 `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 없거나 모양이 틀리면 어느 코드도 받지 않는 것으로 읽고 플러그인은 카탈로그에 남긴다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md))
@@ -522,7 +523,7 @@ ChatGPT 이식형 묶음의 root `plugin.json`, `mcp.json`, `skills/` 도 읽는
 
 ### 바인딩 설치
 
-`PUT /api/connectors` 의 `enabled: true` 요청은 `bind: {vault}` 의 보관 파일 값으로 그 profile 에 플러그인을 붙인다.
+`PUT /api/connectors` 의 `enabled: true` 요청은 `bind: {vault}` 와 값의 자리(로컬은 값 받기 주소, 칸 있는 원격은 중계 주소, 그 밖의 원격은 값)로 그 profile 에 플러그인을 붙인다.
 그 profile 의 Control Plane MCP 등록, 다른 도구 이름, `SOUL.md` 는 건드리지 않는다.
 
 받는 profile 의 조건이다. 하나라도 어기면 409 이고 파일이 하나도 바뀌지 않는다. 표식이 없으면 401 이다.
@@ -532,7 +533,7 @@ ChatGPT 이식형 묶음의 root `plugin.json`, `mcp.json`, `skills/` 도 읽는
 - 플러그인의 env 이름, 서버 이름, 스킬 디렉터리가 그 플러그인의 소유 기록 없이 이미 있거나 다른 것과 겹치지 않는다
 - manifest 가 `sandbox_required` 를 선언했으면 그 profile 이 실행 공간 정책에 있다. 아니면 409 `sandbox_unavailable` 이다. 다시 설치할 때도 보므로 정책에서 빠진 profile 의 바인딩은 그때 `PENDING` 이 된다([ADR-20261008 / connector-binding-guards](../../../adr/ADR-20261008-connector-binding-guards.md))
 
-보관 파일의 키 가운데 지금 칸 선언에 없는 것은 버린다. 칸을 뺀 플러그인의 연결도 연결 확인으로 다시 설치되게 하려는 것이다. 남은 값이 칸 선언과 맞지 않으면 400 이다.
+원격 플러그인에 보낸 값의 키 가운데 지금 칸 선언에 없는 것은 버린다. 칸을 뺀 플러그인의 연결도 연결 확인으로 다시 설치되게 하려는 것이다. 남은 값이 칸 선언과 맞지 않으면 400 이다.
 
 Control Plane 은 바인딩을 붙이거나 뗄 때 그 에이전트의 `sandbox_owner` 를 보낸다. 대시보드는 그 값으로 기존 docker 셸의 플러그인 설치본 마운트를 갱신한다.
 보내기 전에 그 주인의 첨부 디렉터리를 최선 노력으로 만들고, 만들지 못해도 요청을 보낸다. 첨부나 새 셸 마운트가 필요한 붙이기는 첨부 경로 검사를 통과해야 한다. 일반 플러그인은 첨부 검사에 실패해도 기존 셸 설정으로 붙일 수 있다.
@@ -561,10 +562,9 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - **로컬 플러그인**: 바인딩 설치에 값 대신 값 받기 주소(`bind.values_url`)를 보내 값 없는 중계 정의로 붙인다. 실행기는 도구 호출의 일회용 값 표식으로 `POST /internal/connector-values` 에서 값을 받는다. 값을 바꿔도 정의가 그대로라 재설치와 재시작 대기가 없다
 - **원격 플러그인**: 칸 있는 원격 플러그인은 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`, `/internal/connector-relay/r<바인딩 번호>.<서명>`)로 붙여 사본이 없다. 중계는 도구 호출의 값 표식을 값 받기와 같이 확인한 뒤에만 헤더 값을 넣는다. 등록과 연결 확인이 원격 서버의 `initialize` 와 `tools/list` 결과를 `relay_tools` 에 둔다. 마지막 목록이 없는 옛 원격 연결과 칸 없는 원격 플러그인은 지금처럼 설치 본문에 값(`bind.values`)을 넣는다. 옛 원격 연결은 배포 뒤 옮기기가 마지막 목록을 쓰고 원격 purge 로 중계 정의로 바꾼다
 - **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다
-- **옛 대시보드**: 카탈로그가 `transport` 를 내지 않아도 등록은 암호문 칸에 쓴다. 바인딩은 원격 여부를 몰라 `bind.vault` 로 설치하고 옮기기를 건너뛴다. 암호문이 없는 연결은 보관 파일로 확인하거나 실행 밖에서 부르지 않는다
+- **암호문이 없는 연결**: 보관 파일로 확인하거나 실행 밖에서 부르지 않는다. 바인딩은 `bind.vault` 만으로 설치를 보내고 대시보드가 400 으로 거절한다. 다시 등록하면 풀린다
 
-보관 파일은 배포 뒤 옮기기가 지울 때까지 남는 옛 원본이다. 경로와 형식, `PUT`, `DELETE` 경로의 검사는 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "플러그인" 이, 암호화는 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md) 가 갖는다.
-옮기기 전에 다시 등록한 연결은 값이 바로 암호문 칸에서 나가고, 남은 보관 파일과 사본은 다음 옮기기 주기가 지운다.
+대시보드는 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 않는다. 남은 파일은 대시보드가 기동 때 세어 알리고, 옮기기의 purge 가 그 연결의 남은 파일을 이름으로 지운다([`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "실행기 정의와 옛 보관 파일"). 옛 암호화 결정은 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) 에 남아 있다.
 옮기기가 값을 옮기지 못한 연결은 `PENDING` 과 "다시 연결 필요"(`auth.reconnectRequired`)로 두고 파일은 남긴다. 화면은 직접 입력 연결에도 "값을 다시 넣어 연결해 주세요" 를 보이고, 다시 등록하거나 다음 주기에 옮겨지면 표시가 지워진다.
 **이전 이미지로 되돌리면 옮긴 연결은 다시 등록한다.** 평문으로 되돌리는 경로는 두지 않는다.
 
@@ -609,7 +609,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 | `GET /internal/connector-token/{표식}` | 플러그인 프로세스가 지금 유효한 access token 을 받는 통로다. 로그인 없이 경로의 표식으로 인증한다 |
 
 `outcome` 은 `CONNECTED`, `REAUTHORIZE`(함께 온 `authorizeUrl` 로 한 번 더 보낸다), `DENIED`, `INVALID_STATE`, `SCOPE_DENIED`, `APP_REJECTED`, `VERIFY_FAILED`(`reason` 에 확인 도구의 오류 코드), `SUPERSEDED`, `UNAVAILABLE` 가운데 하나다. `connectorId` 는 돌아갈 연결 화면의 플러그인이고 상태 값을 믿을 수 없으면 비어 있다.
-단추 연결은 확인을 통과한 뒤 등록과 같은 길로 저장한다. 사용자 행 잠금 안에서 보관 파일 쓰기 자리에 대시보드 commit 을 하고 붙은 바인딩을 다시 설치한다. 시작한 흐름이 끝나기 전의 연결 행은 `DISCONNECTED` 다.
+단추 연결은 확인을 통과한 뒤 등록과 같은 길로 저장한다. 사용자 행 잠금 안에서 연결 커밋과 같은 트랜잭션에 refresh token 을 암호문 칸에 쓰고 붙은 바인딩을 다시 설치한다. 시작한 흐름이 끝나기 전의 연결 행은 `DISCONNECTED` 다.
 값을 붙여 넣어 다시 등록하거나 해제하면 그 연결의 토큰 통로는 닫히고 끊김 알림은 읽음이 된다. 단추 연결의 해제는 바인딩을 모두 뗀 뒤 서비스 쪽 허락 취소를 시도하고, 그 응답에만 `oauthRevoke`(`status`: `revoked` 나 `failed`, `settingsUrl`, `installSettingsUrl`)를 준다. `failed` 여도 연결은 해제된다. `settingsUrl` 은 사용자가 허락을 직접 거둘 화면이고 `failed` 일 때만 있다. `installSettingsUrl` 은 앱 설치를 지울 수 있는 화면이고 그런 서비스(GitHub App)만 준다. 그 밖의 응답과 붙여 넣은 연결의 `oauthRevoke` 는 null 이다. 단추 연결의 「연결 다시 확인」 은 토큰을 먼저 새로 받고 본 자리의 토큰 통로 주소로 확인 도구를 부른다. 서비스가 갱신을 거절했으면 확인 도구 없이 `CONNECTOR_CREDENTIAL_REJECTED`, 서비스나 앱 설정 문제로 받지 못했으면 `CONNECTOR_UNAVAILABLE` 이다. 다시 연결 필요였던 연결이 새 토큰을 받으면 그 표시가 지워진다.
 순서와 실패 처리, 표식과 갱신, 끊김 알림은 [플러그인 OAuth 연결 설계](../connector-oauth/design.md) 가 갖는다.
 

@@ -141,8 +141,16 @@ public record ModelProviderDeclaration(
         BILLING,
         /** 서비스가 붐빈다. */
         OVERLOAD,
-        /** provider 플러그인이나 실행 파일이 없어 부르지 못했다. */
-        UNAVAILABLE
+        /**
+         * provider 플러그인이 그 profile 에 토큰이 없다며 실행을 거절했다(로그인 격리). 설치나 토큰 반영 문제임이 확실한 신호라 다시 써 보고,
+         * 고쳐지지 않으면 관리자에게 알린다.
+         */
+        UNAVAILABLE,
+        /**
+         * provider 를 부르지 못했다는 Hermes 공통 글만 왔다. 실행 파일이 없거나 플러그인이 빠졌거나 다른 로그인 문제여도 같은 글이라 원인을 가리지
+         * 못한다. 다시 쓰거나 관리자에게 알리지 않고 안내만 한다.
+         */
+        CONNECT_FAILED
     }
 
     /**

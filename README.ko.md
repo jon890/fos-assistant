@@ -161,7 +161,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 
 ### Memory
 
-- **말한 것은 바로, 나머지는 제안으로.** 사용자가 이번 메시지에서 직접 말한 오래 쓰일 사실은 에이전트가 바로 기억하고, 그 답 아래에 「기억했어요」 와 고치기, 되돌리기가 보인다. 사용자가 직접 말한 사실은 모델이 본문을 다듬어도 바로 저장한다. 부정이 메시지와 본문 가운데 한쪽에만 있거나 글이 민감해 보이면 제안으로 남는다. 바깥 글을 읽었거나 사람이 보내지 않은 실행(맡긴 일의 결과 같은 것)이 섞인 대화에서 나온 것과 에이전트가 민감하다고 표시한 것은 늘 제안으로 남고 사람이 받아들여야 쓰인다([ADR-20261007 / memory-remember](docs/adr/ADR-20261007-memory-remember.md), [ADR-20261008 / memory-remember-guard](docs/adr/ADR-20261008-memory-remember-guard.md), [`docs/features/memory/memory/README.md`](docs/features/memory/memory/README.md)).
+- **말한 것은 바로, 나머지는 제안으로.** 사용자가 이번 메시지에서 직접 말한 오래 쓰일 사실은 에이전트가 바로 기억하고, 그 답 아래에 "기억했어요" 와 고치기, 되돌리기가 보인다. 사용자가 직접 말한 사실은 모델이 본문을 다듬어도 바로 저장한다. 부정이 메시지와 본문 가운데 한쪽에만 있거나 글이 민감해 보이면 제안으로 남는다. 바깥 글을 읽었거나 사람이 보내지 않은 실행(맡긴 일의 결과 같은 것)이 섞인 대화에서 나온 것과 에이전트가 민감하다고 표시한 것은 늘 제안으로 남고 사람이 받아들여야 쓰인다([ADR-20261204 / memory-direct-save](docs/adr/ADR-20261204-memory-direct-save.md), [`docs/features/memory/memory/README.md`](docs/features/memory/memory/README.md)).
 - **collection.** 항목은 collection 에 속하고, 에이전트는 허용된 collection 만 받고, 관리자가 관리자 영역의 에이전트 상세에서 그 허용을 고친다. 모든 항목의 제목과 본문은 주인의 데이터 key 로 암호화해 저장한다. 항목을 고치거나 지워도 그 전의 값이 남는다([ADR-053](backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md), [ADR-20261103 / memory-encryption](backend/docs/adr/ADR-20261103-memory-encryption.md)).
 
 collection 목록을 고치는 화면과 항목의 이전 버전을 읽는 화면처럼 Memory 의 일부 화면은 아직 만들지 않았다. 지금 목록은 [`docs/features/memory/memory/README.md`](docs/features/memory/memory/README.md) 의 「Memory 에서 아직 만들지 않은 것」 에 있다.
@@ -186,7 +186,7 @@ collection 목록을 고치는 화면과 항목의 이전 버전을 읽는 화�
 - **Hermes core 를 고치지 않는다.** profile, API server, plugin hook 이라는 공식 확장 지점만 쓴다.
 - **사용자가 말하지 않은 것을 바로 기억하지 않는다.** 바로 저장하는 것은 사람이 보낸 대화에서 사용자가 직접 말한 사실뿐이고, 나머지는 사람이 받아들여야 쓰인다. Hermes 내장 memory 도구를 에이전트에 주지 않는다. 기억에 닿는 길은 Control Plane 하나다.
 - **모델의 판단만으로 행동 범위를 넓히지 않는다.** 스스로 시작하는 것은 아침 브리핑, 사용자가 켠 매일 깨우기와 사건 감지, 예약 작업뿐이다. 플러그인의 쓰기 호출은 늘 승인 카드나 사용자가 준 상시 허락을 거친다([ADR-20261101 / proactive-suggestion](docs/adr/ADR-20261101-proactive-suggestion.md), [ADR-20261130 / morning-briefing](docs/adr/ADR-20261130-morning-briefing.md)).
-- **비밀값을 원문으로 데이터베이스에 넣지 않는다.** 서버 비밀값은 KEK 로 감싸 `server_secret` 에 둔다([ADR-20261120 / server-secret](docs/adr/ADR-20261120-server-secret.md)). 구독 로그인 파일과 플러그인 보관 파일은 Hermes 쪽에 둔다. 브라우저의 로그인 세션도 데이터베이스에 넣지 않는다. profile 을 나눴다고 AI 계정이 갈리지는 않는다. OAuth 로그인은 여러 profile 이 함께 쓸 수 있다. 무엇이 갈리고 무엇을 함께 쓰는지는 [`hermes/docs/contract/extension-points.md`](hermes/docs/contract/extension-points.md#oauth-credential-은-여기서-빠진다) 의 "OAuth credential 은 여기서 빠진다" 에 있다.
+- **비밀값을 원문으로 데이터베이스에 넣지 않는다.** 서버 비밀값은 KEK 로 감싸 `server_secret` 에 둔다([ADR-20261120 / server-secret](docs/adr/ADR-20261120-server-secret.md)). 플러그인 연결 값은 연결 주인의 데이터 key 로 감싸 데이터베이스에 두고, 주인의 실행 중 도구 호출에만 내준다([ADR-20261202 / connector-secrets](docs/adr/ADR-20261202-connector-secrets.md)). 구독 로그인 파일은 Hermes 쪽에 둔다. 브라우저의 로그인 세션도 데이터베이스에 넣지 않는다. profile 을 나눴다고 AI 계정이 갈리지는 않는다. OAuth 로그인은 여러 profile 이 함께 쓸 수 있다. 무엇이 갈리고 무엇을 함께 쓰는지는 [`hermes/docs/contract/extension-points.md`](hermes/docs/contract/extension-points.md#oauth-credential-은-여기서-빠진다) 의 "OAuth credential 은 여기서 빠진다" 에 있다.
 - **누구나 가입하는 서비스가 아니다.** 그룹에 사람을 더하는 것은 관리자가 한다.
 - **에이전트가 만든 페이지의 스크립트를 돌리지 않는다.**
 - **운영 절차를 갖지 않는다.** 배포와 환경마다 다른 값은 운영하는 쪽이 갖는다.

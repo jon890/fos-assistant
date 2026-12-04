@@ -11,7 +11,7 @@ import {
 /** 실행 방식은 상태라 의미 색으로 그린다. 바로 실행은 success, 실행 전에 묻는 것은 warning 이다. */
 function policyVariant(tool: ConnectorTool) {
   if (toolBlocked(tool)) return "destructive";
-  return tool.approval === "NONE" ? "success" : "warning";
+  return tool.guarded === true ? "warning" : "success";
 }
 
 /** 제목을 선언하지 않은 도구에 보이는 이름이다. 실제 도구 이름은 화면에 보이지 않는다. */
@@ -25,7 +25,7 @@ export function ConnectorTools({ tools }: { tools: ConnectorTool[] }) {
         className="text-sm text-muted-foreground"
         data-testid="connector-tools-empty"
       >
-        이 연결은 조회를 뺀 모든 동작을 실행 전에 물어봐요.
+        이 연결에는 도구 설명이 없어요.
       </p>
     );
   }
@@ -59,11 +59,11 @@ export function ConnectorTools({ tools }: { tools: ConnectorTool[] }) {
 }
 
 /** 표준 플러그인 카드와 연결 화면이 함께 보이는 안내다. */
-export const STANDARD_PLUGIN_NOTICE = "모든 도구를 쓸 때마다 확인해요.";
+export const STANDARD_PLUGIN_NOTICE = "이 연결의 도구는 바로 실행해요.";
 
 /**
  * `assistant.json` 이 없는 표준 플러그인의 「할 수 있는 일」 이다. 선언한 도구가 없어 마지막 연결 확인에서 받은 도구 수만 보인다.
- * 읽기 표시가 있는 도구는 한 번 승인한 뒤 계속 허락할 수 있다.
+ * 읽기만 하는 도구의 수도 함께 보인다.
  */
 export function StandardPluginTools({
   listedTools,
@@ -82,7 +82,7 @@ export function StandardPluginTools({
         >
           마지막 확인에서 도구 {listedTools}개를 받았어요.
           {readOnlyTools
-            ? ` 그 가운데 읽기만 하는 도구 ${readOnlyTools}개는 한 번 승인한 뒤 계속 허락할 수 있어요.`
+            ? ` 그 가운데 ${readOnlyTools}개는 읽기 전용이에요.`
             : ""}
         </p>
       ) : null}
