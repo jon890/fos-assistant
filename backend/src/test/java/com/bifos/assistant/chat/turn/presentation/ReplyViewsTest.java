@@ -2,11 +2,32 @@ package com.bifos.assistant.chat.turn.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ReplyRef;
+import java.time.Instant;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** 답장 상자 글이 답 안의 블록 원문을 보이지 않는지 본다(warm-companion 설계 「답장 인용과 복사」). 웹의 {@code excerptOf} 와 같은 규칙이다. */
 class ReplyViewsTest {
+
+    @Test
+    @DisplayName("결과 메시지를 집은 답장 상자는 JSON 이 아니라 읽을 수 있는 글의 앞 두 줄이다")
+    void resultMessageExcerptIsReadableText() {
+        ChatMessage result = ChatMessage.fromSystem(1L,
+            "[결과 메시지] {\"v\":1,\"kind\":\"CHECK\",\"agent\":{\"name\":\"커리어 담당\"},"
+                + "\"lines\":[{\"type\":\"QUESTION\",\"text\":\"면접 날짜를 알려 주세요\"}],\"detail\":\"자세히\"}",
+            Instant.now());
+        ReflectionTestUtils.setField(result, "id", 10L);
+        ChatMessage reply = ChatMessage.fromUser(1L, 2L, "다음 주예요", Instant.now()).replyTo(new ReplyRef(10L, null, null));
+
+        ChatDtos.ReplyView view = ReplyViews.of(reply, Map.of(10L, result), Map.of(), Map.of());
+
+        assertThat(view.excerpt()).isEqualTo("커리어 담당의 결과\n면접 날짜를 알려 주세요");
+    }
+
 
     @Test
     @DisplayName("결과 블록은 제목 한 줄로 바꾸고 선택 카드 블록은 뺀다")

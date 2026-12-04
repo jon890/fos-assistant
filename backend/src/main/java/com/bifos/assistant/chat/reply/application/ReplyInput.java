@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.dto.ExtraImage;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.conversation.application.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
@@ -137,7 +138,8 @@ public class ReplyInput {
         // 옮긴 줄은 다른 대화에서 사람 없이 돈 실행의 답이다. 메일 같은 바깥 글이 섞일 수 있어 사용자의 말로 넣지 않는다(설계 DECISION3)
         boolean transfer = RoomLines.isTransfer(message);
         boolean answer = message.role() == MessageRole.ASSISTANT || transfer;
-        String quoted = answer ? MediaPathMask.strip(message.content()) : message.content();
+        // 결과 메시지는 JSON 대신 사람이 읽는 글을 넣는다(check-result-message 설계 「결과 메시지의 저장 모양」)
+        String quoted = answer ? MediaPathMask.strip(RoomResults.readable(message.content())) : message.content();
         if (quoted.length() > QUOTE_LIMIT) {
             quoted = quoted.substring(0, QUOTE_LIMIT) + "\n(뒤를 잘랐다)";
         }

@@ -1,0 +1,62 @@
+package com.bifos.assistant.chat.conversation.application.dto;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.List;
+
+/**
+ * 기본 대화에 남는 결과 메시지 하나다. 저장 모양은 {@code docs/features/proactive/check-result-message/design.md} 의
+ * 「결과 메시지의 저장 모양」 이 갖는다. 본문은 머리 뒤의 이 값의 JSON 이다.
+ *
+ * @param v 버전 번호. 지금은 {@link #VERSION} 하나다
+ * @param kind {@code CHECK}(살펴보기 결과)
+ * @param agent 쓸 때의 에이전트 이름표. 에이전트를 지워도 남는다
+ * @param lines 바로 보이는 줄의 차례
+ * @param rootExecutionId 제안 카드를 붙이는 열쇠. 그 결과를 낸 turn 의 루트 실행 번호다
+ * @param detail 자세히 보기의 Markdown
+ */
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record RoomResult(int v, String kind, Agent agent, List<Line> lines, Long rootExecutionId, String detail) {
+
+    public static final int VERSION = 1;
+
+    public static final String CHECK = "CHECK";
+
+    public RoomResult {
+        lines = lines == null ? List.of() : List.copyOf(lines);
+    }
+
+
+    /** 같은 값에 자세히 보기만 바꾼다. */
+    public RoomResult withDetail(String changed) {
+        return new RoomResult(v, kind, agent, lines, rootExecutionId, changed);
+    }
+
+
+    /** 화면의 {@code AgentIdentity} 와 같은 모양의 이름표다. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Agent(String code, String name, String icon, String color) {
+    }
+
+    /**
+     * 바로 보이는 줄 하나다. 글은 Control Plane 이 만들고 화면은 평문으로만 그린다.
+     *
+     * @param type {@code CHECKED}, {@code CHECKED_MORE}, {@code FINDING}, {@code FINDING_MORE}, {@code QUESTION},
+     * {@code QUESTION_MORE}, {@code SOURCE_FAILURE}, {@code APPROVALS}, {@code SUGGESTIONS}
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Line(String type, String text, Source source, Link link) {
+    }
+
+    /** 줄의 아이콘이다. {@code kind} 는 {@code PLUGIN}, {@code WEB}, {@code UNKNOWN}, {@code WARNING} 이다. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Source(String kind, String connectorId, String title) {
+    }
+
+    /**
+     * 줄 끝의 링크다. {@code kind} 는 {@code ORIGINAL}(원문 {@code url}), {@code CONNECTIONS}(연결 화면),
+     * {@code APPROVAL}(승인 카드가 있는 대화의 공개 번호 {@code conversationId}) 가운데 하나다. 주소는 화면이 종류로 만든다.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Link(String kind, String url, String conversationId) {
+    }
+}
