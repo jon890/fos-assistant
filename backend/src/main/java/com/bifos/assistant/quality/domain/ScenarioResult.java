@@ -88,7 +88,7 @@ public record ScenarioResult(
      * @param action {@code send} 나 {@code press}
      * @param reason 통과하지 못한 까닭의 코드. 통과면 null
      * @param expected 비교한 기대의 짧은 요약(예: {@code card=follow-up})
-     * @param observed 관측한 값의 짧은 요약. 답 본문은 넣지 않고 판정 근거만 넣는다
+     * @param observed 관측한 값의 짧은 요약. 답 본문과 판정 모델의 설명은 넣지 않고 일치 여부만 넣는다
      * @param conversationId 단계를 돈 대화의 번호. 정리가 쓰고 관리자 응답에는 넣지 않는다
      * @param conversationPublicId 관리자가 여는 대화. 대화를 지웠으면 null
      */

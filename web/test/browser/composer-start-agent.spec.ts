@@ -64,7 +64,7 @@ test("비어 있는 기본 대화는 인사 위에 비서 캐릭터와 이름을
   await expect(page.getByTestId("header-assistant-face")).toHaveCount(0);
   await expect(page.getByTestId("top-bar-title")).toHaveCount(0);
   // 기본 대화의 머리 줄은 기본 비서의 이름표를 그리지 않는다(chat-service-connection spec REQ13).
-  await expect(page.getByRole("main").getByTestId("agent-badge")).toBeHidden();
+  await expect(page.getByRole("main").locator(".agent-avatar")).toHaveCount(0);
   await expect(page.getByRole("menuitemradio")).toHaveCount(0);
 });
 
@@ -86,7 +86,7 @@ test("새 대화에서 보내면 기본 비서의 대화가 시작되고 넓은 
   } else {
     await expect(page.getByTestId("header-assistant-name")).toHaveText("브라우저 비서");
     await expect(page.getByRole("main").getByTitle("브라우저 비서")).toBeHidden();
-    await expect(page.getByRole("main").getByTestId("agent-badge")).toBeHidden();
+    await expect(page.getByRole("main").locator(".agent-avatar")).toHaveCount(0);
     await expect(page.getByRole("menuitemradio")).toHaveCount(0);
   }
 });

@@ -224,7 +224,7 @@ class ScenarioRunnerTest {
 
         assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.FAILED);
         assertThat(finalStep("recall").reason()).isEqualTo(ScenarioRunner.MEANING);
-        assertThat(finalStep("recall").observed()).containsExactly("meaning=다름: 다른 일을 말한다");
+        assertThat(finalStep("recall").observed()).containsExactly("meaning=다름");
     }
 
 
@@ -255,11 +255,11 @@ class ScenarioRunnerTest {
 
 
     @Test
-    @DisplayName("판정 근거가 길면 정해진 길이로 잘라 관측에 남긴다")
-    void longReasonIsCut() {
-        judgeAnswers("{\"match\": false, \"reason\": \"" + "가".repeat(300) + "\"}");
+    @DisplayName("판정 모델의 설명이 답을 인용해도 관측에는 일치 여부만 남는다")
+    void judgeExplanationIsNotStored() {
+        judgeAnswers("{\"match\": false, \"reason\": \"답이 '비밀 본문' 이라고 했다\"}");
         runner.run(RUN, 7L, scenario());
-        assertThat(finalStep("recall").observed()).singleElement().asString().hasSize("meaning=다름: ".length() + ScenarioRunner.MAX_REASON_CHARS);
+        assertThat(finalStep("recall").observed()).containsExactly("meaning=다름");
     }
 
 

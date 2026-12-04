@@ -11,7 +11,7 @@ import { SpecialistAgentDialog } from "@/components/agent/specialist-agent-dialo
 import { CONNECTOR_REMOVED_NOTICE, type AgentView } from "@/lib/agent";
 import { capabilitiesLine } from "@/lib/agent-badge";
 import { PAGE_HEADS } from "@/lib/page-head";
-import { AgentBadge } from "@/components/agent/agent-badge";
+import { AgentAvatar } from "@/components/agent/agent-avatar";
 
 export default async function AgentsPage({
   searchParams,
@@ -57,7 +57,13 @@ export default async function AgentsPage({
                 className="block rounded-lg"
               >
                 <Card className="flex-row items-center gap-3 px-4 hover:bg-accent">
-                  <AgentBadge agent={agent} />
+                  <AgentAvatar
+                    agent={agent}
+                    primary={agent.primary === true}
+                    mood="idle"
+                    motion="still"
+                    className="size-8"
+                  />
                   <span className="min-w-0">
                     <span className="block truncate text-base font-medium">
                       {agent.name}

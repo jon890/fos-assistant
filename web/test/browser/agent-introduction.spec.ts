@@ -70,7 +70,9 @@ test("주인이 저장한 소개와 이름표가 목록에 보이고 기본 대�
   await page.goto("/agents");
   const card = page.getByRole("link").filter({ hasText: "쇼핑 담당" });
   await expect(card).toContainText("쇼핑 검색과 장바구니를 맡아요");
-  await expect(card.getByTestId("agent-badge")).toHaveText("🛍️");
+  // 목록의 이름표는 고른 색의 젤리에 이모지 배지를 단다(assistant-presence spec REQ6).
+  await expect(card.locator(".agent-avatar")).toHaveClass(/jelly-tint-rose/);
+  await expect(card.getByTestId("agent-avatar-badge")).toHaveText("🛍️");
 
   // 검사에서는 소개를 저장한 에이전트를 잠시 기본 비서로 두고 대화를 연다.
   await openConversationWith(page, code, ownerOf(testInfo.project.name).email);
@@ -82,10 +84,13 @@ test("주인이 저장한 소개와 이름표가 목록에 보이고 기본 대�
   await expect(answer.getByTestId("answer-agent-name")).toHaveCount(0);
 });
 
-test("아이콘을 고르지 않으면 이름 첫 글자로 그리고, 목록 밖 값과 긴 소개는 저장되지 않는다", async ({ page }) => {
+test("아이콘을 고르지 않으면 배지 없는 색 젤리로 그리고, 목록 밖 값과 긴 소개는 저장되지 않는다", async ({ page }) => {
   const code = await createAgent(page);
   await page.goto("/agents");
-  await expect(page.getByRole("link").filter({ hasText: NAME }).first().getByTestId("agent-badge")).toHaveText("장");
+  const card = page.getByRole("link").filter({ hasText: NAME }).first();
+  await expect(card.locator(".agent-avatar")).toHaveCount(1);
+  await expect(card.getByTestId("agent-avatar-badge")).toHaveCount(0);
+  await expect(card.locator(".agent-avatar")).toHaveText("");
 
   for (const data of [
     { name: NAME, description: "가".repeat(61), icon: null, color: null },
