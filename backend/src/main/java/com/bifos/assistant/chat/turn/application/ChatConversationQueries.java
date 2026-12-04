@@ -11,8 +11,6 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
-import com.bifos.assistant.chat.conversation.application.dto.ConversationCursor;
-import com.bifos.assistant.chat.conversation.application.dto.ConversationPage;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -44,7 +42,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 /** 대화와 실행 이력을 묶어 읽는다. */
@@ -53,7 +50,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ChatConversationQueries {
     /** 지난 대화 목록에서 빼는 목적이다. 기본 대화는 따로 보이고 점검 자리는 사용자에게 보이지 않는다. */
-    private static final Set<ConversationPurpose> NOT_LISTED = Set.of(ConversationPurpose.ROOM, ConversationPurpose.CHECK_RUN);
 
     private final ConversationRepository conversations;
     private final ConversationAccess access;
@@ -307,33 +303,6 @@ class ChatConversationQueries {
             .map(AgentExecution::startedAt)
             .orElse(null);
         return new RunningTurn(true, mark.executionId(), startedAt);
-    }
-
-
-    /**
-     * 사용자의 대화를 최근에 바뀐 것부터 한 쪽 읽는다. 대화방은 사이드바가 따로 읽어 맨 위에 그리므로 뺀다.
-     *
-     * @param cursor 앞 쪽이 돌려준 {@code nextCursor}. 처음이면 null
-     * @param limit 한 쪽의 최대 개수. {@link ChatService#MAX_CONVERSATION_PAGE} 를 넘으면 그 값으로 줄인다
-     */
-    ConversationPage conversationsOf(CurrentUser user, String cursor, int limit) {
-        int size = Math.clamp(limit, 1, ChatService.MAX_CONVERSATION_PAGE);
-        // 한 줄을 더 읽어 다음 쪽이 있는지 안다. 개수를 한 쪽에 딱 맞게 읽으면 마지막 쪽에서도 빈 쪽을 한 번 더 부르게 된다.
-        PageRequest window = PageRequest.ofSize(size + 1);
-        List<Conversation> rows;
-        if (cursor == null) {
-            rows = conversations.findByUserIdAndPurposeNotInAndDeletedAtIsNullAndHiddenAtIsNullOrderByUpdatedAtDescIdDesc(
-                user.id(), NOT_LISTED, window);
-        } else {
-            ConversationCursor from = ConversationCursor.decode(cursor);
-            rows = conversations.findPageAfter(user.id(), NOT_LISTED, from.updatedAt(), from.id(), window);
-        }
-        if (rows.size() <= size) {
-            return new ConversationPage(rows, null);
-        }
-        List<Conversation> items = rows.subList(0, size);
-        return new ConversationPage(
-            items, ConversationCursor.of(items.getLast()).encode());
     }
 
 

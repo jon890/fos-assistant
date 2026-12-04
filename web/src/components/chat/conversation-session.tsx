@@ -14,7 +14,6 @@ import {
 } from "./skill-command";
 import { useStarterSuggestions } from "./use-starter-suggestions";
 import { useShellTitle } from "@/components/shell/app-shell";
-import { useShellChatPurpose } from "@/components/shell/chat-chrome";
 import { useUseCaseHandoff } from "./use-use-case-handoff";
 import { fetchCommandSkills } from "@/lib/chat-api";
 import { agentLabel } from "@/lib/format";
@@ -112,7 +111,6 @@ export function ConversationSession(props: ConversationSessionProps) {
     !sending &&
     outgoing === null;
   useShellTitle(startScreen && !room ? null : (selectedAgent ?? null));
-  useShellChatPurpose(currentConversation?.purpose ?? null);
   const currentAgent = agentMissing
     ? undefined
     : agents.find((agent) => agent.code === agentCode);

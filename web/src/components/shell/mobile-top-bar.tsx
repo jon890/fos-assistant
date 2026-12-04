@@ -1,15 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { cn } from "cn";
-import { HISTORY_PATH } from "./settings-area";
 
 type Props = {
   /** 보일 글자다. 화면이 정한 제목이 없으면 앱 이름이다 */
   title: string;
-  /** 보관함 대화를 보는 중이다. 왼쪽에 「지난 대화」 로 돌아가는 단추를 둔다 */
-  archived: boolean;
   /** 대화 화면이 이름 아래 한 줄과 오른쪽 끝 단추를 그릴 자리다(`TopBarSlot`) */
   onSubtitleSlot(node: HTMLElement | null): void;
   onActionSlot(node: HTMLElement | null): void;
@@ -24,7 +19,6 @@ type Props = {
  */
 export function MobileTopBar({
   title,
-  archived,
   onSubtitleSlot,
   onActionSlot,
   onStatusSlot,
@@ -37,15 +31,6 @@ export function MobileTopBar({
         "border-b border-border",
       )}
     >
-      {archived ? (
-        <Link
-          href={HISTORY_PATH}
-          aria-label="지난 대화로"
-          className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent"
-        >
-          <ArrowLeft aria-hidden="true" className="size-5" />
-        </Link>
-      ) : null}
       <div className="group/top flex min-w-0 flex-1 flex-col justify-center">
         <span
           data-testid="top-bar-title"

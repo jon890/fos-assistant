@@ -140,7 +140,7 @@ test("네 곳 사이를 옮기는 동안 단추는 그대로이고 본문 자리
 test("설정 목록에서 묶음 링크를 누르면 대기 표시가 목록 화면에서도 보인다", async ({ page }) => {
   let releaseRequest: () => void = () => {};
   const heldUntilReleased = new Promise<void>((resolve) => { releaseRequest = resolve; });
-  const isTargetPath = (url: URL) => url.pathname === "/settings/history";
+  const isTargetPath = (url: URL) => url.pathname === "/tasks";
   // 휴대폰의 `/settings` 는 본문을 숨기고 묶음 목록만 보인다. 본문만 덮으면 대기 표시가 함께 숨는다.
   await page.route(isTargetPath, async (route: Route) => {
     if (isRscRequest(route.request())) await heldUntilReleased;
@@ -150,7 +150,7 @@ test("설정 목록에서 묶음 링크를 누르면 대기 표시가 목록 화
 
   const pendingBody = page.getByTestId("nav-pending-body");
   try {
-    await page.getByRole("navigation", { name: "설정 메뉴" }).getByRole("link", { name: "지난 대화" }).click();
+    await page.getByRole("navigation", { name: "설정 메뉴" }).getByRole("link", { name: "예약 작업" }).click();
     await expect(sidebarStatus(page)).toHaveText("이동하는 중");
     await expect(pendingBody).toBeVisible();
 

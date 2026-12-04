@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -221,6 +222,18 @@ class UserExecutionLimitChatTest {
             turn.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS);
         }
         pool.close();
+    }
+
+
+    @Test
+    @DisplayName("대화 목록 GET은 지원하지 않고 기본 대화 한 줄은 읽을 수 있다")
+    void rejectsConversationListAndAllowsSingleConversation() throws Exception {
+        Conversation room = freshRoom(dad);
+
+        mvc.perform(get("/api/v1/chat/conversations")).andExpect(status().isMethodNotAllowed());
+        mvc.perform(get("/api/v1/chat/conversations/" + room.publicId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.purpose").value("ROOM"));
     }
 
 

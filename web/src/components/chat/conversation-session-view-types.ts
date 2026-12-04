@@ -44,7 +44,6 @@ export type Props = Pick<
   | "liveImages"
   | "stopRequested"
   | "setComposerBlocking"
-  | "replace"
   | "unknownSkill"
   | "composerBlocking"
   | "panelTarget"
@@ -53,6 +52,7 @@ export type Props = Pick<
     ConversationSessionProps,
     | "conversationId"
     | "currentConversation"
+    | "replace"
     | "agents"
     | "agentCode"
     | "agentsLoading"

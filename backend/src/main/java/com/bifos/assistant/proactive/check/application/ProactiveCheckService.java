@@ -46,7 +46,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -298,16 +297,6 @@ public class ProactiveCheckService {
             throw new ApiException(
                 ErrorCode.PROACTIVE_CHECK_UNAVAILABLE, "this agent cannot run a proactive check now");
         }
-    }
-
-
-    /** 보고를 연 사용자만 시각을 적는다. 이미 연 보고를 다시 열어도 첫 시각을 보존한다. */
-    @Transactional
-    public void openReport(CurrentUser user, Long checkId) {
-        ProactiveCheck check = checks.findByIdAndUserIdAndReportIsNotNull(checkId, user.id())
-            .orElseThrow(
-                () -> new ApiException(ErrorCode.PROACTIVE_CHECK_NOT_FOUND, "no such proactive check report"));
-        check.openReport(clock.instant());
     }
 
 

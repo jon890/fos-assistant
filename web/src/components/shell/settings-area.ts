@@ -6,7 +6,6 @@ import {
   CalendarClock,
   FolderOpen,
   Globe,
-  History,
   KeyRound,
   ShieldQuestion,
   Sunrise,
@@ -24,9 +23,6 @@ export type SettingsLink = {
   when?: "aiSubscription";
 };
 export type SettingsGroup = { label: string; links: readonly SettingsLink[] };
-
-/** 보관함의 주소다. 기본 대화를 뺀 지난 대화를 읽기만 한다(single-chat-ui spec REQ2) */
-export const HISTORY_PATH = "/settings/history";
 
 /** 「AI 구독」 의 주소다. 관리자가 개인 구독을 켰을 때만 설정 줄이 보인다(claude-subscription spec REQ2) */
 export const AI_SUBSCRIPTION_PATH = "/settings/ai-subscription";
@@ -53,7 +49,6 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   {
     label: "대화",
     links: [
-      { href: HISTORY_PATH, label: "지난 대화", icon: History },
       { href: "/tasks", label: "예약 작업", icon: CalendarClock },
       { href: "/memory", label: "기억", icon: Brain },
     ],

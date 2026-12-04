@@ -12,7 +12,6 @@ import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
 import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
-import { ReadOnlyNotice } from "./read-only-notice";
 import { TopBarSlot } from "@/components/shell/chat-chrome";
 import { cn } from "cn";
 import { primaryCode } from "@/lib/agent";
@@ -85,7 +84,6 @@ export function ConversationSessionView({
   jumpTarget,
 }: Props) {
   const { replyTo, replyRef, setReplyTo } = useReplyTarget();
-  // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
   // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69). 대화 줄은 기다리지 않는다.
@@ -286,7 +284,6 @@ export function ConversationSessionView({
             conversationId={conversationId}
             refreshKey={approvalRefresh}
           />
-          {/* steer 글만 그린다. 읽기 전용 대화의 대기 글은 보이고 취소할 수 있게 두고, 보내기는 서버가 거절하므로 그리지 않는다. */}
           <PendingQueueView
             queue={pending.queue}
             onCancel={queued.onCancel}
@@ -295,12 +292,9 @@ export function ConversationSessionView({
           />
           {readOnly ? (
             <>
-              <ReadOnlyNotice
-                canStop={executionId !== null && !stopRequested}
-                onStop={() => {
-                  void stop();
-                }}
-              />
+              <Notice className="mx-auto mb-2 w-full max-w-3xl">
+                이 대화에 메시지를 보낼 수 없어요.
+              </Notice>
             </>
           ) : (
             <>

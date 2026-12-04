@@ -1,4 +1,4 @@
-import type { Conversation } from "@/components/shell/conversations-provider";
+import type { Conversation } from "@/lib/conversation";
 import { type ModelTierCode } from "@/lib/model-tiers";
 import type { MessageAttachment } from "./message-types";
 import type { ReplyTarget } from "@/lib/reply";

@@ -21,7 +21,8 @@ import {
   useState,
 } from "react";
 import { ConversationSession } from "./chat/conversation-session";
-import { useConversation } from "./shell/conversations-provider";
+import { useRouter } from "next/navigation";
+import { requestConversation, type Conversation } from "@/lib/conversation";
 import { fetchChatAgents } from "@/lib/chat-api";
 import { primaryCode, type AgentView } from "@/lib/agent";
 
@@ -95,7 +96,44 @@ export function ChatPanel({
     };
   }, [readAgents]);
 
-  const currentConversation = useConversation(conversationId);
+  const router = useRouter();
+  const [conversation, setConversation] = useState<Conversation>();
+  const conversationRequest = useRef(0);
+  const refresh = useCallback(async () => {
+    const id = activeConversationId.current;
+    if (!id) return;
+    const request = ++conversationRequest.current;
+    const current = () =>
+      conversationRequest.current === request &&
+      activeConversationId.current === id;
+    try {
+      const response = await requestConversation(id);
+      const row = response.ok
+        ? ((await response.json()) as Conversation)
+        : null;
+      if (!current()) return;
+      if (row?.id !== id || row.purpose !== "ROOM") {
+        router.replace("/");
+        return;
+      }
+      setConversation(row);
+    } catch {
+      if (current()) router.replace("/");
+    }
+  }, [router]);
+  useEffect(() => {
+    void refresh();
+    return () => {
+      ++conversationRequest.current;
+    };
+  }, [conversationId, refresh]);
+  const replace = useCallback((row: Conversation) => {
+    if (activeConversationId.current !== row.id) return;
+    ++conversationRequest.current;
+    setConversation(row);
+  }, []);
+  const currentConversation =
+    conversation?.id === conversationId ? conversation : undefined;
   // 대화 줄이 바뀌면 그리는 중에 그 대화의 에이전트로 맞춘다. 처음 그릴 때 이미 줄이 있으면 그때도 맞춘다.
   const [seenConversation, setSeenConversation] =
     useState<typeof currentConversation>(undefined);
@@ -114,6 +152,9 @@ export function ChatPanel({
       setConversationId(initialConversationId);
     }
   }
+  if (session.initialConversationId !== null && !currentConversation)
+    return null;
+
   return (
     <ConversationSession
       key={session.generation}
@@ -126,6 +167,8 @@ export function ChatPanel({
       onRetryAgents={() => void readAgents()}
       agentCode={agentCode}
       currentConversation={currentConversation}
+      refresh={refresh}
+      replace={replace}
     />
   );
 }

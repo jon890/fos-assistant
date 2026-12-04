@@ -7,32 +7,18 @@ const MISSING_AGENT_LABEL = "지운 에이전트";
 test("에이전트 행이 없는 대화는 지운 에이전트로 보이고 다른 에이전트의 모델과 사진 단추가 없다", async ({
   page,
 }, testInfo) => {
-  // 목록에는 진짜 대화 뒤에 에이전트 칸이 null 인 줄을 하나 더한다. 에이전트 목록은 그대로 두므로
-  // 첫 에이전트의 코드가 이 대화에 채워지면 모델 설정과 사진 단추가 살아난다.
-  await page.route((url) => url.pathname === "/api/chat/conversations", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    const response = await route.fetch();
-    const listed = (await response.json()) as { items: unknown[]; nextCursor: string | null };
-    await route.fulfill({
-      response,
+  await page.route(`**/api/chat/conversations/${MISSING_ID}`, (route) =>
+    route.fulfill({
       json: {
-        nextCursor: listed.nextCursor,
-        items: [
-        {
-          id: MISSING_ID,
-          title: "에이전트 행이 없는 대화",
-          agentCode: null,
-          agentName: null,
-          updatedAt: new Date().toISOString(),
-          provider: null,
-          model: null,
-          reasoningEffort: null,
-        },
-        ...listed.items,
-        ],
+        id: MISSING_ID,
+        title: "에이전트 행이 없는 대화",
+        agentCode: null,
+        agentName: null,
+        purpose: "ROOM",
+        writable: true,
       },
-    });
-  });
+    }),
+  );
   await page.route(`**/api/chat/conversations/${MISSING_ID}/running`, (route) =>
     route.fulfill({
       json: { running: false, executionId: null, startedAt: null },
@@ -43,7 +29,7 @@ test("에이전트 행이 없는 대화는 지운 에이전트로 보이고 다�
     (route) => route.fulfill({ json: asPage([]) }),
   );
 
-  // 에이전트 목록이 대화 목록보다 늦게 도착하게 붙든다. 빈 코드가 첫 에이전트의 코드로 채워지는 경쟁을 만든다.
+  // 에이전트 목록이 대화 한 줄보다 늦게 도착하게 붙든다. 빈 코드가 첫 에이전트의 코드로 채워지는 경쟁을 만든다.
   let releaseAgents: () => void = () => {};
   const agentsHeld = new Promise<void>((resolve) => {
     releaseAgents = resolve;

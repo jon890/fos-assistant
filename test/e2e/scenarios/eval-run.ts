@@ -65,7 +65,7 @@ export const evalRunScenario: Scenario = {
     await connectEvaluationMcp(context);
     const memoriesBefore = await count(context, "/memories");
     const tasksBefore = await count(context, "/tasks");
-    const conversationsBefore = await count(context, "/chat/conversations");
+    const roomBefore = await call(context, "/chat/conversations/room", { token: context.tokens.dad });
     const followUpsBefore = await count(context, "/follow-ups");
 
     step("MEMBER 는 평가를 시작하지 못한다");
@@ -105,7 +105,10 @@ export const evalRunScenario: Scenario = {
     step("다른 사용자의 기억, 예약 작업, 대화, 할 일은 바뀌지 않는다");
     expect(await count(context, "/memories") === memoriesBefore, "평가가 관리자의 기억 수를 바꿨다");
     expect(await count(context, "/tasks") === tasksBefore, "평가가 관리자의 예약 작업 수를 바꿨다");
-    expect(await count(context, "/chat/conversations") === conversationsBefore, "평가가 관리자의 대화 수를 바꿨다");
+    const roomAfter = await call(context, "/chat/conversations/room", { token: context.tokens.dad });
+    expect(roomAfter.status === roomBefore.status
+      && roomAfter.json<{ id?: string }>().id === roomBefore.json<{ id?: string }>().id,
+    "평가가 관리자의 기본 대화를 바꿨다");
     expect(await count(context, "/follow-ups") === followUpsBefore, "평가가 관리자의 할 일 수를 바꿨다");
   },
 };

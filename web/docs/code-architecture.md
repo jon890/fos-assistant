@@ -22,7 +22,7 @@
 | `/memory` | 에이전트가 남긴 기억의 검토와 고치기, 개인 문서. 구성은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) |
 | `/new` | 전의 새 대화 주소. `/` 로 넘긴다 |
 | `/use-cases` | 「사용 사례」 곳. 지금 맡길 사례와 연결하면 맡길 사례의 카드([`docs/features/chat/single-chat-ui/README.md`](../../docs/features/chat/single-chat-ui/README.md) 의 「사용 사례 탭」) |
-| `/settings/history` | 설정의 「지난 대화」 보관함. 기본 대화를 뺀 대화를 읽기만 하고 지우기만 한다([`docs/features/chat/chat/README.md`](../../docs/features/chat/chat/README.md) 의 「지난 대화 보관함」) |
+| `/settings/history` | 지난 대화의 옛 주소다. `/settings` 로 넘긴다 |
 | `/executions/{id}` | 실행 하나의 도구와 하위 에이전트 실행 트리 |
 | `/agents` | 내가 쓸 수 있는 에이전트 목록과 「새 에이전트」. `?new=1` 이면 「새 에이전트」 창이 열린 채로 보이고, 뒤로 가기나 새로 고침에 다시 열리지 않게 주소에서 `new=1` 을 지운다 |
 | `/agents/{code}` | 에이전트 하나의 설정. 성격, 도구, 스킬, 먼저 살펴보기와 매일 깨우기. 주인과 `ADMIN` 에게 공개와 삭제 |

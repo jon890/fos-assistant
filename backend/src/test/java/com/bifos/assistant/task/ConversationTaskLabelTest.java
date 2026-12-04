@@ -58,7 +58,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /**
  * 배포 전 옛 작업 대화가 대화 응답에 작업의 공개 식별자와 이름을 넣는지 본다(ADR-20261130 / room-results).
  *
- * <p>목록, 단건, 이름 바꾸기, 모델 고르기 응답은 같은 줄 모양을 쓴다. 웹이 이름 바꾸기 응답으로 목록의 줄을 통째로 바꾸므로 모두
+ * <p>단건 조회와 모델 고르기 응답은 같은 줄 모양을 쓴다. 웹이 이름 바꾸기 응답으로 목록의 줄을 통째로 바꾸므로 모두
  * 작업 칸을 실어야 한다.
  */
 @BackendIntegrationTest
@@ -135,17 +135,12 @@ class ConversationTaskLabelTest {
 
 
     @Test
-    @DisplayName("작업이 만든 대화는 목록, 단건, 이름 바꾸기, 모델 고르기 응답에 작업 번호와 이름을 싣고 보통 대화는 둘 다 비운다")
+    @DisplayName("작업이 만든 대화는 단건 조회와 모델 고르기 응답에 작업 번호와 이름을 싣고 보통 대화는 둘 다 비운다")
     void taskConversationCarriesTaskLabelInEveryResponse() {
         Task task = task("매달 커리어 정리");
         Conversation fromTask = conversation(Conversation.startedForTask(owner.id(), task.title(), agent.id(), task.id(), BASE));
         Conversation plain = conversation(Conversation.startedBy(owner.id(), "보통 대화", agent.id(), BASE.plusSeconds(1)));
 
-        List<ConversationView> listed = controller.conversations(null, 30).items();
-
-        assertThat(listed).hasSize(2);
-        assertLabel(viewOf(listed, fromTask), task);
-        assertNoLabel(viewOf(listed, plain));
         assertLabel(controller.conversation(fromTask.publicId()), task);
         assertNoLabel(controller.conversation(plain.publicId()));
         assertLabel(controller.chooseModelTier(
@@ -161,7 +156,6 @@ class ConversationTaskLabelTest {
         tasks.save(task);
         Conversation fromTask = conversation(Conversation.startedForTask(owner.id(), task.title(), agent.id(), task.id(), BASE));
 
-        assertLabel(viewOf(controller.conversations(null, 30).items(), fromTask), task);
         assertLabel(controller.conversation(fromTask.publicId()), task);
     }
 
@@ -179,14 +173,6 @@ class ConversationTaskLabelTest {
         Conversation saved = conversations.save(conversation);
         created.add(saved.id());
         return saved;
-    }
-
-
-    private static ConversationView viewOf(List<ConversationView> views, Conversation conversation) {
-        return views.stream()
-            .filter(view -> view.id().equals(conversation.publicId()))
-            .findFirst()
-            .orElseThrow(() -> new AssertionError("목록에 대화가 없다: " + conversation.publicId()));
     }
 
 

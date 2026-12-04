@@ -140,7 +140,7 @@ export function AgentDetailBody({
     <>
       {connectorRemoved ? (
         <Notice variant="warning" className="mb-8">
-          {CONNECTOR_REMOVED_NOTICE}. 지난 대화는 그대로 볼 수 있어요.
+          {CONNECTOR_REMOVED_NOTICE}.
           {canManageAccess && !primary
             ? " 필요 없으면 아래 「공개와 삭제」 에서 지워 주세요."
             : null}

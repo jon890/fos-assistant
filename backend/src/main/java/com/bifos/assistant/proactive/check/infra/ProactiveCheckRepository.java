@@ -61,9 +61,6 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<ProactiveCheck> findByIdAndUserIdAndReportIsNotNull(Long id, Long userId);
-
-
     List<ProactiveCheck> findByUserIdAndReportIsNotNullAndReportOpenedAtIsNullOrderByStartedAtDesc(Long userId);
 
 

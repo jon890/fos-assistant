@@ -875,10 +875,6 @@ class ChatServiceTest {
         assertThat(conversationWriter.hideFromList(first.conversationId(), Instant.parse("2026-11-01T00:00:00Z")))
             .as("숨긴 대화 수")
             .isEqualTo(1);
-        assertThat(chat.conversationsOf(dad, null, 10).items())
-            .extracting(Conversation::id)
-            .as("숨긴 뒤의 목록")
-            .doesNotContain(first.conversationId());
 
         stub().willReturn(HermesRunResult.of("run-2", "sess-1", "completed", "네", "m", "p", TokenUsage.empty()));
         chat.send(dad, first.conversationId(), "하나 더", "dad");
@@ -886,10 +882,6 @@ class ChatServiceTest {
         assertThat(conversations.findById(first.conversationId()).orElseThrow().hiddenAt())
             .as("질문 뒤의 숨긴 시각")
             .isNull();
-        assertThat(chat.conversationsOf(dad, null, 10).items())
-            .extracting(Conversation::id)
-            .as("질문 뒤의 목록")
-            .contains(first.conversationId());
     }
 
 
@@ -1511,7 +1503,6 @@ class ChatServiceTest {
         List<ChatEvent> relayed = new ArrayList<>();
         assertCode(() -> chat.stream(dad, null, "/nope 해 줘", "dad", relayed::add), ErrorCode.SKILL_COMMAND_UNKNOWN);
 
-        assertThat(chat.conversationsOf(dad, null, 100).items()).as("대화").isEmpty();
         assertThat(messages.count()).as("메시지 수").isZero();
         assertThat(executions.count()).as("실행 수").isZero();
         assertThat(stub().received()).as("Hermes 에 보낸 것").isEmpty();

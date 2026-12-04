@@ -13,7 +13,6 @@ import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
-import com.bifos.assistant.chat.conversation.application.dto.ConversationPage;
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
@@ -60,7 +59,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ChatService {
     /** 대화 목록 한 쪽의 상한이다. 웹이 더 크게 요청해도 이만큼만 읽는다. */
-    public static final int MAX_CONVERSATION_PAGE = 100;
 
     /** 다시 전달할 때 남기는 알림 줄이다. 결과마다 알림 줄을 다시 남기지 않고 이 한 줄만 남긴다(ADR-075). */
     static final String RETRY_NOTICE = "맡긴 일의 결과를 다시 전해요";
@@ -430,17 +428,6 @@ public class ChatService {
     @Transactional(readOnly = true)
     public RunningTurn running(CurrentUser user, Long conversationId) {
         return chatConversationQueries.running(user, conversationId);
-    }
-
-
-    /**
-     * 사용자의 대화를 최근에 바뀐 것부터 한 쪽 읽는다.
-     *
-     * @param cursor 앞 쪽이 돌려준 {@code nextCursor}. 처음이면 null
-     * @param limit 한 쪽의 최대 개수. {@link #MAX_CONVERSATION_PAGE} 를 넘으면 그 값으로 줄인다
-     */
-    public ConversationPage conversationsOf(CurrentUser user, String cursor, int limit) {
-        return chatConversationQueries.conversationsOf(user, cursor, limit);
     }
 
 

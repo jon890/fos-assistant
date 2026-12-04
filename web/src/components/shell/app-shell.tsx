@@ -13,8 +13,7 @@ import {
   type SetStateAction,
 } from "react";
 import { AdminShell } from "./admin-shell";
-import { ChatChromeProvider, type ChatPurpose } from "./chat-chrome";
-import { ConversationsProvider } from "./conversations-provider";
+import { ChatChromeProvider } from "./chat-chrome";
 import { MobileTopBar } from "./mobile-top-bar";
 import { NavPendingBody, NavStatus } from "./nav-pending";
 import { hidesTabBar, placeOf } from "./place-of";
@@ -80,7 +79,6 @@ function ShellBody({
   const inSettingsArea = isSettingsArea(pathname, hasSession);
   const appName = useAppName();
   const [title, setTitle] = useState<string | null>(null);
-  const [purpose, setPurpose] = useState<ChatPurpose>(null);
   const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
@@ -89,7 +87,6 @@ function ShellBody({
   const wide = useMediaQuery("(min-width: 768px)");
   const chrome = useMemo(
     () => ({
-      setPurpose,
       slots: {
         subtitle: subtitleSlot,
         actions: actionSlot,
@@ -113,8 +110,7 @@ function ShellBody({
   if (inAdminArea)
     return <AdminShell ready={wide !== null}>{children}</AdminShell>;
 
-  const onChat = pathname === "/" || pathname.startsWith("/chat/");
-  const place = placeOf(pathname, inSettingsArea, onChat ? purpose : null);
+  const place = placeOf(pathname, inSettingsArea);
 
   return (
     <TitleContext.Provider value={setTitle}>
@@ -129,7 +125,6 @@ function ShellBody({
               <>
                 <MobileTopBar
                   title={title ?? appName}
-                  archived={onChat && purpose !== null && purpose !== "ROOM"}
                   onSubtitleSlot={setSubtitleSlot}
                   onActionSlot={setActionSlot}
                   onStatusSlot={setStatusSlot}
@@ -242,13 +237,11 @@ export function AppShell({
           <ShellAccountContext.Provider value={account}>
             <AppNameContext.Provider value={appName}>
               {/* 관리자 영역에서는 대화 목록을 읽지 않는다. */}
-              <ConversationsProvider enabled={signedIn && !inAdminArea}>
-                <NotificationsProvider enabled={signedIn && !inAdminArea}>
-                  <ShellBody signedIn={signedIn} hasSession={hasSession}>
-                    {children}
-                  </ShellBody>
-                </NotificationsProvider>
-              </ConversationsProvider>
+              <NotificationsProvider enabled={signedIn && !inAdminArea}>
+                <ShellBody signedIn={signedIn} hasSession={hasSession}>
+                  {children}
+                </ShellBody>
+              </NotificationsProvider>
             </AppNameContext.Provider>
           </ShellAccountContext.Provider>
         </DisplayNameContext.Provider>
