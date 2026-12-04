@@ -55,6 +55,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     Optional<ChatMessage> findFirstByConversationIdAndReplacesMessageId(Long conversationId, Long replacesMessageId);
 
 
+    /** 그 대화에서 그 실행들이 남긴 그 역할의 줄이다. 번호 순이다. */
+    List<ChatMessage> findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(
+        Long conversationId, Collection<Long> executionIds, MessageRole role);
+
+
     /** 그 대화에서 그 실행이 남긴 그 역할의 가장 최근 줄이다. */
     Optional<ChatMessage> findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(
         Long conversationId, Long executionId, MessageRole role);

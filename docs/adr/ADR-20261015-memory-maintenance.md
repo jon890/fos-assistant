@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-15
+- **개정(2026-12-04, 사용자 결정)**: 제안 모드와 정밀도 기준을 거치지 않고 정비 규칙에 걸린 개인 맥락 문서를 바로 보관한다. 하루 한 번 기억 정리 실행이 같은 주제를 합치고, 남기지 않을 것과 끝난 진행 중인 일, 지난 마감을 보관하며, 남은 제안과 비밀값을 치운다([ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md)). 정비 후보 확인 화면과 자동 보관 허락 표시(`archivable`)를 없애고, 바뀐 것이 있으면 기본 대화에 그날 알림 줄 하나를 남긴다. 그룹 기억은 정비하지 않는다. 신호를 쌓아 규칙으로 처리하고 사건으로 남긴다는 결정은 그대로다. 근거는 [기억 저장 기준 스펙](../features/memory/memory-capture-rules/spec.md) DECISION17, DECISION41, DECISION50 과 [설계](../features/memory/memory-capture-rules/design.md) 의 "하루 정리", "자동 보관" 이다(아직 구현하지 않았다)
 - [ADR-20261007 / decision-feedback](../../backend/docs/adr/ADR-20261007-decision-feedback.md) 의 사건 종류에 「참고한 기억」 의 단추 사건을 더한다. 사건 종류를 화면과 API 에 있는 것만 둔다는 원칙에 따라 단추와 같은 PR 에서 더한다.
 - [`docs/features/proactive/proactive/README.md`](../features/proactive/proactive/README.md) 의 「이 기록은 개인화 모델이 아니다. Memory 를 바꾸지 않는다」 는 그대로다. 판단 피드백은 기억 내용과 주입을 직접 바꾸지 않고, 정비 규칙의 입력 신호로만 읽힌다.
 - 2026-10-16 사용자 결정(판단의 분류를 테이블 컬럼이나 enum 으로 굳히지 않는다, #310 댓글)에 따라, 처음 적은 `fact_kind`(`TRAIT`, `STATE`, `EVENT`)를 자동 보관을 허락하는 표시 하나로 줄였다.

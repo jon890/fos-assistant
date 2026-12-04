@@ -54,7 +54,7 @@ async function routeTodo(
   await page.route(`${base}/connector-actions`, (route: Route) =>
     route.fulfill({ json: state.actions }),
   );
-  // 카드 단추의 닫기다. 처음 닫은 요청이라 단추의 글을 보내게 답한다.
+  // 카드 단추의 닫기다. 처음 닫은 요청이라 「다 했어요」 는 이어 가는 글을 보내게 답한다.
   await page.route(`${base}/handoffs/*/close`, (route: Route) =>
     route.fulfill({
       json: {
@@ -269,7 +269,7 @@ test("「모두 승인」 중에 패널을 열었다 닫아도 끝까지 보내�
   expect(approvals.posts).toEqual([0, 1, 2].map((i) => sameTool(i).actionId));
 });
 
-test("대화 흐름의 넘기기 카드 「다 했어요」 는 정해 둔 글을 보낸다", async ({
+test("대화 흐름의 넘기기 카드 「다 했어요」 는 사이트 이름을 붙인 정해 둔 글을 보낸다", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -285,11 +285,11 @@ test("대화 흐름의 넘기기 카드 「다 했어요」 는 정해 둔 글�
 
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
-    "「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    "[네이버 쇼핑] 「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
   );
 });
 
-test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「사지 않을래요」 를 보이고, 「사지 않을래요」 는 결제하지 않았다는 글을 보낸다", async ({
+test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「사지 않을래요」 를 보이고, 「사지 않을래요」 는 카드만 닫고 글을 보내지 않는다", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -306,12 +306,17 @@ test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「�
   const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
   await expect(card.getByRole("button", { name: "결제했어요" })).toBeVisible();
   await expect(card.getByRole("button", { name: "다 했어요" })).toHaveCount(0);
+  const sent = await page.getByTestId("user-message").count();
   state.handoffs = [];
+  const closed = page.waitForResponse((response) =>
+    response.url().endsWith("/close"),
+  );
   await card.getByRole("button", { name: "사지 않을래요" }).click();
 
-  await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
-    "결제하지 않고 그만둘게요. 주문 확인은 하지 않아도 돼요.",
-  );
+  // 그만두는 글은 서버의 알림 줄이 남긴다. 화면은 비서에게 글을 보내지 않는다.
+  expect((await closed).request().postDataJSON()).toEqual({ outcome: "STOP" });
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId("user-message")).toHaveCount(sent);
 });
 
 test("「할 일」 탭을 보는 중에 기억한 넘기기가 닫히면 패널은 남고 「내 브라우저」 탭만 막힌다", async ({

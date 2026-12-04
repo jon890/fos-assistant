@@ -6,12 +6,12 @@ import {
   selectedSettingsHref,
 } from "../../src/components/shell/settings-area.ts";
 
-test("설정 묶음에 지난 대화와 예약 작업, 기억이 들고 외부 서비스 연결은 들지 않는다", () => {
+test("설정 묶음에 지난 대화와 작업 기록, 예약 작업, 기억이 들고 외부 서비스 연결은 들지 않는다", () => {
   assert.deepEqual(
     SETTINGS_GROUPS.map((group) => [group.label, group.links.map((link) => link.href)]),
     [
       ["비서", ["/agents", "/settings/ai-subscription"]],
-      ["대화", ["/settings/history", "/tasks", "/memory"]],
+      ["대화", ["/settings/history", "/settings/work-log", "/tasks", "/memory"]],
       ["알림", ["/settings/notifications", "/settings/briefing"]],
       ["연결", ["/browser"]],
       ["내 데이터", ["/files"]],
@@ -50,4 +50,5 @@ test("설정 첫 줄은 에이전트이며 실행 상세는 설정 줄을 고르
   assert.equal(selectedSettingsHref("/privacy"), "/privacy");
   assert.equal(selectedSettingsHref("/tasks/1"), "/tasks");
   assert.equal(selectedSettingsHref("/settings/history"), "/settings/history");
+  assert.equal(selectedSettingsHref("/settings/work-log"), "/settings/work-log");
 });

@@ -14,12 +14,12 @@
 ### 결정
 
 1. **언제 게시하는가.** `.github/workflows/publish-images.yml` 이 main push 에서만 돈다. 바뀐 파일이 모두 문서 경로(`docs/`, `tasks/`, 모듈의 `docs/`, README·AGENTS·CLAUDE, `LICENSE`)이면 workflow 가 돌지 않는다. 게시가 없으면 배포도 시작되지 않는다. PR 에서는 게시하지 않는다.
-2. **테스트 뒤에만 게시한다.** 같은 workflow 의 `tests` job 이 같은 commit 의 CI workflow(`ci.yml`) push 실행이 끝나기를 기다린다(`scripts/ci/wait-ci.ts`). 그 실행이 성공해야 `publish` job 이 돈다. 50분 안에 끝나지 않거나 성공하지 못하면 까닭과 실행 주소를 남기고 실패한다. `ci.yml` 은 main push 를 commit 마다 다른 concurrency 묶음에 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고, 중간 commit 의 이미지가 빠지기 때문이다(2026-12-02 개정).
+2. **테스트 뒤에만 증명과 태그를 붙인다.** `publish` job 이 세 이미지를 태그 없이 digest 로 먼저 올리고, 그다음 같은 commit 의 CI workflow(`ci.yml`) push 실행이 끝나기를 기다린다(`scripts/ci/wait-ci.ts`). 그 실행이 성공해야 증명과 태그로 넘어간다. 50분 안에 끝나지 않거나 성공하지 못하면 까닭과 실행 주소를 남기고 실패하고, 올린 digest 에는 증명도 태그도 붙지 않는다. 운영 쪽은 태그만 보므로 그 digest 를 받지 않는다(2026-12-04 개정). `ci.yml` 은 main push 를 commit 마다 다른 concurrency 묶음에 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고, 중간 commit 의 이미지가 빠지기 때문이다(2026-12-02 개정).
 3. **이미지와 태그.** `ghcr.io/jon890/fos-assistant-backend`, `-web`, `-bundle` 세 개다. 태그는 40자리 commit SHA 하나뿐이다. `latest` 는 달지 않는다. 플랫폼은 `linux/amd64` 이다.
 4. **게시 순서.** 세 이미지를 태그 없이 digest 로만 올린다. 세 digest 에 GitHub 의 빌드 출처 증명(artifact attestation)을 붙인다. 그 뒤 SHA 태그를 backend, web, bundle 순서로 단다. 그래서 bundle 의 SHA 태그가 보이면 같은 SHA 의 backend 와 web 이 있고, 셋 다 증명이 있다. 운영 쪽 배포 계기는 bundle 태그 하나만 받는다.
    - buildx 의 자체 provenance 와 SBOM 은 끈다. 그래야 digest 가 이미지 manifest 하나를 가리키고, 증명을 붙인 digest 와 운영 서버가 받는 digest 가 같다. 태그는 `imagetools create --prefer-index=false` 로 단다. 기본값은 원본 하나도 manifest list 로 감싸 digest 가 바뀐다. 태그를 단 뒤 그 태그의 manifest digest 를 다시 계산해, 증명을 붙인 digest 와 다르면 실패한다.
    - 증명은 GitHub 의 증명 API 에만 저장하고 레지스트리에는 올리지 않는다. 운영 쪽은 그 API 를 익명으로 읽어 확인한다. 레지스트리에 올리면 태그 없는 버전이 하나 더 생기고 패키지 이벤트도 늘어난다.
-   - 레지스트리 쓰기와 증명 권한(`packages: write`, `id-token: write`, `attestations: write`)은 `publish` job 에만 준다.
+   - 레지스트리 쓰기와 증명 권한(`packages: write`, `id-token: write`, `attestations: write`)은 `publish` job 에만 준다. 이 workflow 의 job 은 `publish` 하나다.
 5. **배포 묶음 이미지.** `FROM scratch` 이고 실행하지 않는다. 받는 쪽은 `docker create` 와 `docker cp` 로 꺼낸다. `scripts/ci/release-bundle.ts` 가 채우고 `scripts/ci/release-bundle.Dockerfile` 이 이미지로 만든다.
 
    | 경로 | 내용 |
@@ -44,6 +44,7 @@ workflow 경로, 이미지 이름, 태그 모양과 순서, `/release.json` 의 
 - 문서만 바꾼 commit 은 web 이미지의 「개발 문서」 화면에도 바로 반영되지 않는다. 다음에 코드가 바뀐 commit 이 게시될 때 함께 반영된다. 운영 서버가 빌드하던 때와 같은 동작이다.
 - [web ADR-20261117 / dev-docs-image](../../web/docs/adr/ADR-20261117-dev-docs-image.md) 의 「CI 는 web 이미지를 만들지 않는다」 는 바뀐다. main 의 게시 job 이 `repo` 문맥을 주고 web 이미지를 만든다. PR CI 는 여전히 web 이미지를 만들지 않아, 복사할 원본은 저장소 테스트가 지킨다.
 - 처음에는 `tests` job 이 `ci.yml` 을 `workflow_call` 로 불러 main push 마다 같은 검사가 두 번 돌았다. 운영 배포가 CI workflow 의 push 실행을 읽으므로 그 실행을 하나뿐인 검사로 두고, 게시 workflow 는 그 결과를 기다리게 바꿨다(2026-12-02). 기다리는 동안 runner 하나를 쓴다.
+- 2026-12-04 까지는 `tests` job 이 CI 를 기다린 뒤 `publish` job 이 빌드를 시작했다. main 머지에서 bundle 태그까지 632\~934초가 걸렸고, 그 가운데 CI 기다림이 357\~538초, 게시 job 의 runner 대기가 최대 154초였다. 지금은 빌드(약 210초)가 CI 와 겹쳐 돈다. 대신 CI 가 실패한 commit 에도 태그 없는 digest 가 레지스트리에 남는다.
 - PR CI 는 게시 workflow 를 돌리지 않는다. 깨진 게시는 main 실행에서 처음 드러난다. 모양은 위 두 테스트가, 문법은 actionlint 가 본다.
 
 ### 버린 대안
