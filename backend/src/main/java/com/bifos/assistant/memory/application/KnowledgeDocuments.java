@@ -134,17 +134,21 @@ public class KnowledgeDocuments {
 
 
     /**
-     * 새 문서를 쓴다. 같은 key 의 받아들인 문서가 있으면 그 번호를 알린다. 같은 key 의 남은 제안은 이번 본문으로 고쳐 받아들인다(설계 DECISION17). 거절한
-     * 제안은 key 를 비우므로 같은 key 로 걸리지 않는다.
+     * 새 문서를 쓴다. 같은 key 의 받아들인 문서가 있으면 그 번호를 알린다. 같은 key 의 남은 제안은 본문이 같으면 받아들이고, 다르면 지우고 이번 본문으로
+     * 새로 만든다(설계 DECISION17). 고쳐 받아들이면 되돌릴 때 제안의 본문을 되살릴 길이 없어서다. 거절한 제안은 key 를 비우므로 같은 key 로 걸리지 않는다.
+     * 같은 key 의 줄은 번호만 찾고 처음 읽을 때 잠근다(rule-68).
      */
     private KnowledgeResult create(CurrentUser user, KnowledgeWriteRequest request) {
-        Optional<Memory> sameKey = memories.findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(
-            MemoryScope.USER, user.id(), COLLECTION, request.documentKey());
+        Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), COLLECTION, request.documentKey()).flatMap(memories::findByIdForUpdate);
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED) {
             return new KnowledgeResult(Outcome.KEY_EXISTS, sameKey.get().id());
         }
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.PROPOSED) {
-            return acceptProposal(user, request, sameKey.get().id());
+            if (request.content().equals(sameKey.get().content())) {
+                return acceptProposal(user, request, sameKey.get().id());
+            }
+            memoryService.delete(user, sameKey.get().id());
+            memories.flush();
         }
         Memory created = Memory.remembered(user.id(), request.title(), request.content(), placement(MemoryRetrieval.SEARCH),
             request.executionId(), null, clock.instant()).asDocument(request.documentKey());
@@ -155,12 +159,9 @@ public class KnowledgeDocuments {
     }
 
 
-    /** 같은 key 의 제안을 받아들이고 이번 본문으로 고친다. 사람이 받아들이는 길과 같이 합치기 제안이면 옛 문서를 대신한다. */
+    /** 본문이 같은 같은 key 의 제안을 받아들인다. 되돌리면 제안으로 돌아간다. */
     private KnowledgeResult acceptProposal(CurrentUser user, KnowledgeWriteRequest request, Long proposalId) {
         Memory accepted = memoryService.accept(user, proposalId);
-        if (!request.content().equals(accepted.content())) {
-            memoryService.revise(user, accepted, request.content(), "", accepted.retrieval());
-        }
         accepted.provenance(accepted.provenance().with(request.provenance()));
         captures.save(MemoryCapture.of(accepted.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED,
             accepted.revision(), MemoryStatus.PROPOSED, request.externalRead()));

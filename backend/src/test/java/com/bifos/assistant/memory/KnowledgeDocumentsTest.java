@@ -176,15 +176,22 @@ class KnowledgeDocumentsTest {
 
 
     @Test
-    @DisplayName("같은 key 의 남은 제안은 이번 본문으로 받아들인다")
-    void leftoverProposalWithSameKeyIsAccepted() {
-        Long proposed = leftoverProposal("moving", "이사 업체 견적", "견적을 비교한다", null, MemoryRetrieval.SEARCH);
-
-        KnowledgeResult accepted = write("moving", "이사 업체 견적", "견적 세 곳을 비교한다", null);
+    @DisplayName("같은 key 의 남은 제안은 본문이 같으면 받아들이고 되돌리면 제안으로 돌아가며, 본문이 다르면 지우고 이번 본문으로 새로 만든다")
+    void leftoverProposalWithSameKey() {
+        Long same = leftoverProposal("moving", "이사 업체 견적", "견적을 비교한다", null, MemoryRetrieval.SEARCH);
+        KnowledgeResult accepted = write("moving", "이사 업체 견적", "견적을 비교한다", null);
         assertThat(accepted.outcome()).isEqualTo(Outcome.CREATED);
-        assertThat(accepted.memoryId()).isEqualTo(proposed);
-        assertThat(memory(proposed).status()).isEqualTo(MemoryStatus.ACCEPTED);
-        assertThat(memory(proposed).content()).isEqualTo("견적 세 곳을 비교한다");
+        assertThat(accepted.memoryId()).isEqualTo(same);
+        assertThat(memory(same).status()).isEqualTo(MemoryStatus.ACCEPTED);
+        captureService.undo(DAD, captures.findFirstByMemoryIdAndKindOrderByIdDesc(same, MemoryCaptureKind.CREATED).orElseThrow().id());
+        assertThat(memory(same).status()).isEqualTo(MemoryStatus.PROPOSED);
+        assertThat(memory(same).content()).isEqualTo("견적을 비교한다");
+
+        Long differs = leftoverProposal("exam", "시험", "다음 주 시험", null, MemoryRetrieval.SEARCH);
+        KnowledgeResult created = write("exam", "시험", "다음 주 수요일 시험", null);
+        assertThat(created.outcome()).isEqualTo(Outcome.CREATED);
+        assertThat(repository.findById(differs)).isEmpty();
+        assertThat(memory(created.memoryId()).content()).isEqualTo("다음 주 수요일 시험");
     }
 
 

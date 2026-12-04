@@ -339,7 +339,7 @@ sequenceDiagram
 
 - 주인은 origin 실행의 사용자, 범위는 `USER`, collection 은 `knowledge` 다. 인자로 받지 않고 모르는 칸은 `-32602` 라 지식 밖 문서와 그룹 지식을 쓰는 길이 없다
 - 기억과 같이 바로 쓰고 보관하며 출처 표시를 남긴다(보관은 본문이 바뀌지 않아 표시를 더하지 않는다). 옛 인자 `propose_only` 는 받고 버린다. 비밀값이 있으면 쓰지 않는다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다
-- `knowledge_write` 는 새 문서면 `document_key`, 고치기면 `memory_id` 를 받는다. 같은 key 의 받아들인 문서가 있으면 쓰지 않고 그 번호를 `memory_id` 로 고치라고 알린다. 같은 key 의 남은 제안이 있으면 그 제안을 이번 본문으로 고쳐 받아들인다. 두 호출이 같은 key 를 함께 넣어 유일 색인에 걸리면 같은 key 의 문서가 있다고 답한다. 고치기는 본문만 바꾸고 제목은 그대로다
+- `knowledge_write` 는 새 문서면 `document_key`, 고치기면 `memory_id` 를 받는다. 같은 key 의 받아들인 문서가 있으면 쓰지 않고 그 번호를 `memory_id` 로 고치라고 알린다. 같은 key 의 남은 제안이 있으면 본문이 같을 때 받아들이고(되돌리면 제안으로 돌아간다), 다르면 그 제안을 지우고 이번 본문으로 새로 만든다. 두 호출이 같은 key 를 함께 넣어 유일 색인에 걸리면 같은 key 의 문서가 있다고 답한다. 고치기는 본문만 바꾸고 제목은 그대로다
 - `knowledge_archive` 는 `retrieval` 을 `ARCHIVE` 로 바꾸는 판 하나를 남긴다(`ARCHIVED` 기록)
 - 이 기능 전에 남은 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새 문서다. 기록에 대상 번호와 버전을 남겼고, 받아들일 때 대상이 그 사이 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 받아들이면 옛 문서의 key 를 비우고 대체를 채운 뒤 새 문서가 그 key 를 넘겨받는다(`MemoryReplacements`). 대상이 지워졌거나 이미 대체됐으면 새 문서는 key 없이 받아들여진다
 - 남은 제안의 받아들이기와 거절은 기억 제안의 경로(`/api/v1/memories/{id}/accept`, `reject`)가 `knowledge` 의 문서 제안도 받는다. 거절한 새 문서 제안은 key 를 비워 같은 key 를 다시 쓸 수 있다
