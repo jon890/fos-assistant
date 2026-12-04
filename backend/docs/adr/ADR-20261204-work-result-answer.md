@@ -5,6 +5,7 @@
 - **decision-type**: `architecture`
 - **현재 규칙의 원본**: [큰 작업 카드 스펙](../../../docs/features/agent/multi-task-card/spec.md)(DECISION3, DECISION9, DECISION19, DECISION24, DECISION25, DECISION27, DECISION30), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/multi-task-card/design.md) 의 "일 하나의 결과 답", 코드는 `orchestration.application.WorkResultSource` 와 `WorkFinisher`, `chat.turn.application.ChatDeliveryTurns`
 - [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 의 "맡긴 자식 실행이 끝나면 부모 대화의 다음 turn 을 연다" 를 하위 작업에서 부분 대체한다. 하위 작업 실행이 끝날 때마다가 아니라 일이 끝났을 때 한 번 연다
+- 개정 2026-12-04: 일이 아닌 위임 결과(사람 turn, 예약 작업 turn, 먼저 살펴보기가 맡긴 것)도 "결과가 도착했어요" 알림 줄과 결과 도착 줄 없이 결과 답으로 전한다(설계 DECISION16). Hermes 내장 위임 결과와 승인 결과의 알림 줄은 그대로다. 다시 전달 단추는 마지막 알림 줄, 없으면 마지막 시도의 결과 답, 둘 다 없으면 대화 끝 가운데 한 자리에 있고, 일 묶음은 일 카드가 갖는다
 - [ADR-075](../../../docs/adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md) 의 "묶음은 알림 줄을 저장하는 트랜잭션에서 생긴다" 를 부분 대체한다. 일의 묶음은 알림 줄 없이 생기고, 자동 turn 을 열 수 없는 일은 실행 없는 `FAILED` 묶음으로 시작한다
 
 ### 결정
