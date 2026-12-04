@@ -429,6 +429,10 @@ public enum ErrorCode {
     QUALITY_EVAL_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 평가를 시작하며 고른 묶음 가운데 묶음 파일에 없는 것이 있다. */
     QUALITY_EVAL_BUNDLE_UNKNOWN(HttpStatus.BAD_REQUEST),
+    /** 시작하며 고른 시나리오가 정의 파일에 없다. */
+    QUALITY_SCENARIO_UNKNOWN(HttpStatus.BAD_REQUEST),
+    /** 그 시나리오 실행이 없거나 다른 그룹의 것이다. */
+    QUALITY_SCENARIO_RUN_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 다른 그룹의 평가나 시나리오, 또는 비우기를 마치지 못한 지난 실행이 설치 전체의 실행 슬롯을 쥐었다. 끝난 뒤 다시 시작한다. */
     QUALITY_RUN_BUSY(HttpStatus.CONFLICT),
     /** 공통 지침 절의 본문이 비었거나 공백뿐이다(스펙 shared-instructions REQ3). */

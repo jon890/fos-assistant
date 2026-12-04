@@ -35,7 +35,8 @@ class OpensRunCoverageTest {
         "ProactiveCheckController#start",
         "QualityAdminController#startCheck",
         "QualityAdminController#retryCheck",
-        "QualityAdminController#startEval");
+        "QualityAdminController#startEval",
+        "QualityAdminController#startScenario");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
