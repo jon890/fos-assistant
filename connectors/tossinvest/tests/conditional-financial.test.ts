@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { Tossinvest, clearClientState } from "../src/client.ts";
 import { conditionalResult } from "../src/conditional-result.ts";
-import { checkExpireDate } from "../src/conditional-body.ts";
+import { checkExpireDate, expireRange } from "../src/conditional-body.ts";
 import { prepareConditionalTrade } from "../src/prepare-conditional.ts";
 import { observeRateLimit, queueRequest, clock } from "../src/rate-limit.ts";
-import { UNKNOWN } from "../src/trading-body.ts";
+import { REJECTED, UNKNOWN } from "../src/trading-body.ts";
+import { TossinvestError } from "../src/errors.ts";
 import {
   ClaimFixture,
   createConditionalFixtureServer,
@@ -27,6 +28,7 @@ import {
 useSkippedWaits();
 
 const INVALID = "TOSSINVEST_INVALID_INPUT";
+
 const IDS: Record<ConditionalTool, string> = {
   create_conditional_order: "createConditionalOrder",
   modify_conditional_order: "modifyConditionalOrder",
@@ -74,7 +76,26 @@ const TABLE: Array<[string[], number, string[]]> = [
   [["C", "M"], 415, ["unsupported-content-type"]],
   [["C", "M"], 422, ["duplicate-conditional-order", "condition-already-met"]],
   [["C"], 422, ["idempotency-key-conflict"]],
+  // 1.2.31 이 더한 코드다. 조건주문 상태가 바뀌어 바꾸지 못했다는 거절이다(spec DECISION30).
+  [["M"], 422, ["modify-restricted"]],
+  [["M", "X"], 409, ["already-processing"]],
 ];
+/** 인증과 권한 거절은 다시 연결하라는 선언 코드로 간다. 나머지 확인된 거절은 거절 코드다. */
+const RECONNECT = new Set([
+  "TOSSINVEST_UNAUTHORIZED",
+  "TOSSINVEST_IP_NOT_ALLOWED",
+  "TOSSINVEST_FORBIDDEN",
+  "TOSSINVEST_ACCOUNT_NOT_FOUND",
+]);
+const thrown = (call: () => unknown): TossinvestError => {
+  try {
+    call();
+  } catch (error) {
+    if (error instanceof TossinvestError) return error;
+    throw error;
+  }
+  throw new Error("expected TossinvestError");
+};
 const LETTER: Record<string, string> = {
   createConditionalOrder: "C",
   modifyConditionalOrder: "M",
@@ -105,9 +126,19 @@ test("CASE-REJECTION: 표의 operation+status+code 만 FAILED 이고 나머지�
           ([ops, s, list]) =>
             ops.includes(LETTER[id]!) && s === status && list.includes(code),
         );
-        const call = () =>
-          conditionalResult(id, exchange(status, envelope(code)));
-        expect(call).toThrow(allowed ? INVALID : UNKNOWN);
+        const error = thrown(() =>
+          conditionalResult(id, exchange(status, envelope(code))),
+        );
+        if (!allowed) expect(error.code).toBe(UNKNOWN);
+        else if (
+          status === 401 ||
+          status === 403 ||
+          code === "account-not-found"
+        )
+          expect(RECONNECT.has(error.code)).toBe(true);
+        else expect(error.code).toBe(REJECTED);
+        // 공식 오류 형식이면 결과 모름이어도 토스의 code 와 설명을 함께 전한다.
+        expect(error.upstream).toEqual({ code, message: "m" });
         if (allowed) failed++;
         else unknown++;
         // 같은 status·code 라도 envelope 가 불량이면 UNKNOWN 이다.
@@ -116,9 +147,9 @@ test("CASE-REJECTION: 표의 operation+status+code 만 FAILED 이고 나머지�
           { error: { requestId: "r", code, message: "m", data: [] } },
           undefined,
         ])
-          expect(() => conditionalResult(id, exchange(status, bad))).toThrow(
-            UNKNOWN,
-          );
+          expect(
+            thrown(() => conditionalResult(id, exchange(status, bad))),
+          ).toMatchObject({ code: UNKNOWN, upstream: undefined });
       }
   }
   // 성공 응답의 모양도 operation 별로 엄격하다.
@@ -198,7 +229,7 @@ for (const [label, name, route, expected] of [
     "401 공식 거절",
     "create_conditional_order",
     () => json(envelope("invalid-token"), 401),
-    INVALID,
+    "TOSSINVEST_UNAUTHORIZED",
   ],
   [
     "401 미지 code",
@@ -210,13 +241,31 @@ for (const [label, name, route, expected] of [
     "404 조건주문 없음",
     "cancel_conditional_order",
     () => json(envelope("conditional-order-not-found"), 404),
-    INVALID,
+    REJECTED,
   ],
   [
-    "409 처리 중",
+    "409 이미 처리 중인 취소",
+    "cancel_conditional_order",
+    () => json(envelope("already-processing"), 409),
+    REJECTED,
+  ],
+  [
+    "409 미지 code",
     "modify_conditional_order",
     () => json(envelope("request-in-progress"), 409),
     UNKNOWN,
+  ],
+  [
+    "422 같은 조건주문",
+    "create_conditional_order",
+    () => json(envelope("duplicate-conditional-order"), 422),
+    REJECTED,
+  ],
+  [
+    "400 고액 동의 필요",
+    "create_conditional_order",
+    () => json(envelope("confirm-high-value-required"), 400),
+    REJECTED,
   ],
   [
     "429",
@@ -259,7 +308,18 @@ for (const [label, name, route, expected] of [
       const issued = fake.issued;
       const result = await execute(name, fake, env, args);
       expect(result.isError).toBe(true);
-      expect(result.body).toEqual({ error: { code: expected } });
+      // 공식 오류 형식 응답만 토스의 code 와 설명을 함께 전한다.
+      const official = route().headers.get("content-type")?.includes("json")
+        ? ((await route().json()) as any)?.error
+        : undefined;
+      expect(result.body).toEqual({
+        error: {
+          code: expected,
+          ...(official?.requestId
+            ? { upstream: { code: official.code, message: official.message } }
+            : {}),
+        },
+      });
       expect(result.claims).toBe(1);
       expect(financial(fake)).toBe(1);
       expect(fake.issued).toBe(issued);
@@ -345,7 +405,11 @@ for (const [label, name, change] of [
 for (const [label, name, model] of [
   ["추가 키", "create_conditional_order", { scope: "x" }],
   ["number decimal", "create_conditional_order", { quantity: 2 }],
-  ["true 동의", "create_conditional_order", { confirmHighValueOrder: true }],
+  [
+    "정정의 true 동의",
+    "modify_conditional_order",
+    { confirmHighValueOrder: true },
+  ],
   [
     "모델 clientOrderId",
     "create_conditional_order",
@@ -701,4 +765,100 @@ for (const [today, value, valid] of [
     if (valid) expect(check).not.toThrow();
     else expect(check).toThrow(INVALID);
   });
+}
+
+test("만료일 기본값은 KST 오늘부터 달력상 1년 뒤이고 없는 날은 그 달 말일이다", () => {
+  // KST 2028-02-29 는 UTC 2028-02-28 15:00 부터다.
+  expect(expireRange(Date.parse("2028-02-28T15:00:00Z"))).toEqual({
+    today: "2028-02-29",
+    limit: "2029-02-28",
+  });
+  expect(expireRange(Date.parse("2026-12-03T14:59:59Z"))).toEqual({
+    today: "2026-12-03",
+    limit: "2027-12-03",
+  });
+});
+
+test("만료일을 뺀 만들기는 기본 만료일을 넣고 정규화 끝에 기록하며 카드에 기본값 행을 보인다", async () => {
+  const name = "create_conditional_order";
+  const { fake, env } = setup(name);
+  try {
+    const { expireDate: _omitted, ...model } = models()[name] as any;
+    const prepared = await prepareConditionalTrade(
+      new Tossinvest({ apiBase: fake.url, env }),
+      name,
+      model,
+    );
+    const { limit } = expireRange();
+    const args = prepared.executionArgs as any;
+    const summary = prepared.summary as any;
+    expect(args.expireDate).toBe(limit);
+    expect(summary.expireDate).toBe(limit);
+    expect(summary.normalization.at(-1)).toEqual({
+      field: "expireDate",
+      before: null,
+      after: limit,
+    });
+    expect(summary.display.rows).toContainEqual({
+      label: "만료일",
+      value: limit,
+      ref: "expireDate",
+    });
+    expect(summary.display.rows).toContainEqual({
+      label: "만료일 기본값",
+      value: `입력 생략 → ${limit}`,
+    });
+    // 만료일을 말한 만들기는 기본값 기록이 없다.
+    const said = await prepared_(name, fake, env);
+    expect(
+      (said.summary as any).normalization.some(
+        (change: any) => change.field === "expireDate",
+      ),
+    ).toBe(false);
+  } finally {
+    fake.stop();
+  }
+});
+
+test("고액 동의 참 만들기는 동의 경고를 카드에 넣고 승인한 원문의 참만 본문에 보낸다", async () => {
+  const name = "create_conditional_order";
+  const { fake, env } = setup(name);
+  try {
+    const prepared = await prepareConditionalTrade(
+      new Tossinvest({ apiBase: fake.url, env }),
+      name,
+      { ...models()[name], confirmHighValueOrder: true },
+    );
+    const args = prepared.executionArgs as any;
+    expect(args.confirmHighValueOrder).toBe(true);
+    expect((prepared.summary as any).display.notices).toContainEqual({
+      tone: "warning",
+      text: "1억원 이상 주문 동의를 함께 보내요",
+      consent: "confirmHighValueOrder",
+    });
+    fake.on("POST", PATHS[name][1], {
+      result: { conditionalOrderId: "n", clientOrderId: args.clientOrderId },
+    });
+    const result = await execute(name, fake, env, args);
+    expect(result.isError).toBe(false);
+    const sent = fake.seen("POST", PATHS[name][1]);
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0]!.body).confirmHighValueOrder).toBe(true);
+    // 동의 없는 준비는 원문에 칸이 없고 본문은 거짓이다.
+    const plain = (await prepared_(name, fake, env)).executionArgs as any;
+    expect(Object.hasOwn(plain, "confirmHighValueOrder")).toBe(false);
+    expect(
+      (await prepared_(name, fake, env)).summary.display.notices,
+    ).toHaveLength(1);
+  } finally {
+    fake.stop();
+  }
+});
+
+async function prepared_(name: ConditionalTool, fake: any, env: any) {
+  return (await prepareConditionalTrade(
+    new Tossinvest({ apiBase: fake.url, env }),
+    name,
+    models()[name],
+  )) as any;
 }

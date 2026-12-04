@@ -61,6 +61,10 @@ VALUES (900000001, 'coverage-900000001', '{}');
 INSERT INTO server_secret (name, created_at)
 VALUES ('900000001', '2020-01-01 00:00:00');
 
+-- 닫힌 줄이다. 열린 줄을 넣으면 그 검사의 실행을 여는 요청을 모두 거절한다.
+INSERT INTO deploy_pause (id, forced, started_at, drained_at, closed_at, close_reason, open_slot)
+VALUES (900000001, FALSE, '2020-01-01 00:00:00', '2020-01-01 00:00:00', '2020-01-01 00:01:00', 'RELEASED', NULL);
+
 INSERT INTO result_delivery (id, conversation_id, status, attempt_count, created_at, updated_at, items_json, last_attempt_status, last_attempt_execution_id, last_attempt_started_at)
 VALUES (900000001, 900000001, 'DELIVERING', 1, '2020-01-01 00:00:00', '2020-01-01 00:00:00', '{"version":1,"items":[{"source":"coverage-900000001","resultKey":"coverage-900000001"}]}', 'RUNNING', 900000001, '2020-01-01 00:00:00');
 
@@ -142,3 +146,6 @@ UPDATE proactive_check SET root_execution_id = 900000001 WHERE id = 900000001;
 
 INSERT INTO quality_run (id, public_id, group_id, kind, trigger_type, status, started_at, item_count, model_call_count, result_json, requested_by_user_id, created_at)
 VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'DEPLOY_CHECK', 'PIPELINE', 'RUNNING', '2020-01-01 00:00:00', 0, 0, '[]', NULL, '2020-01-01 00:00:00');
+
+INSERT INTO work_log (id, public_id, user_id, agent_id, agent_name, conversation_public_id, execution_id, kind, target, summary, source_key, occurred_at, raw_sealed, raw_key_id)
+VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 900000001, 'coverage-900000001', UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'WRITE', 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00', 'v1.coverage', 900000001);

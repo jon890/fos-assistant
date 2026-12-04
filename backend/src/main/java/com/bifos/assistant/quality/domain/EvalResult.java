@@ -19,8 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
  * @param items 문항 결과. 문항을 시작할 때 대화 번호와 함께 먼저 더한다
  * @param cleaned 모든 문항이 만든 것을 지웠으면 참. 거짓인 끝난 줄은 다음 시작과 하루 정리가 다시 비운다
  * @param isolatedAt 정리 기한이 지나 실행 슬롯을 놓은 시각. 남은 것은 문항 대화로 묶여 다시 비우기가 계속 찾는다. 관리자 응답에는 넣지 않는다
+ * @param model 평가가 고정한 모델. 단계로 돈 평가면 null 이다. 이 칸이 생기기 전의 기록도 null 이다
  */
-public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResult> items, boolean cleaned, Instant isolatedAt) {
+public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResult> items, boolean cleaned, Instant isolatedAt, PinnedModel model) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -31,9 +32,20 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     }
 
 
+    public EvalResult(String tier, List<BundleResult> bundles, List<ItemResult> items, boolean cleaned, Instant isolatedAt) {
+        this(tier, bundles, items, cleaned, isolatedAt, null);
+    }
+
+
     /** 시작할 때의 빈 결과다. 묶음은 고른 id 만 적힌다. */
     public static EvalResult started(String tier, List<String> bundleIds) {
-        return new EvalResult(tier, bundleIds.stream().map(BundleResult::pending).toList(), List.of(), false, null);
+        return started(tier, null, bundleIds);
+    }
+
+
+    /** 모델을 고정한 평가가 시작할 때의 빈 결과다. 고정하지 않았으면 {@code model} 이 null 이다. */
+    public static EvalResult started(String tier, PinnedModel model, List<String> bundleIds) {
+        return new EvalResult(tier, bundleIds.stream().map(BundleResult::pending).toList(), List.of(), false, null, model);
     }
 
 
@@ -41,28 +53,28 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         List<ItemResult> next = new ArrayList<>(items);
         next.removeIf(existing -> existing.sameQuestion(item));
         next.add(Objects.requireNonNull(item, "item"));
-        return new EvalResult(tier, bundles, next, cleaned, isolatedAt);
+        return new EvalResult(tier, bundles, next, cleaned, isolatedAt, model);
     }
 
 
     public EvalResult withItems(UnaryOperator<ItemResult> change) {
-        return new EvalResult(tier, bundles, items.stream().map(change).toList(), cleaned, isolatedAt);
+        return new EvalResult(tier, bundles, items.stream().map(change).toList(), cleaned, isolatedAt, model);
     }
 
 
     public EvalResult withBundles(List<BundleResult> results) {
-        return new EvalResult(tier, results, items, cleaned, isolatedAt);
+        return new EvalResult(tier, results, items, cleaned, isolatedAt, model);
     }
 
 
     public EvalResult markCleaned() {
-        return new EvalResult(tier, bundles, items, true, isolatedAt);
+        return new EvalResult(tier, bundles, items, true, isolatedAt, model);
     }
 
 
     /** 정리 기한이 지나 슬롯을 놓았다고 적는다. 처음 적은 시각을 남긴다. */
     public EvalResult markIsolated(Instant at) {
-        return new EvalResult(tier, bundles, items, cleaned, isolatedAt != null ? isolatedAt : Objects.requireNonNull(at, "at"));
+        return new EvalResult(tier, bundles, items, cleaned, isolatedAt != null ? isolatedAt : Objects.requireNonNull(at, "at"), model);
     }
 
 
@@ -86,6 +98,48 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         }
     }
 
+
+    /**
+     * 평가가 고정한 모델이다. 문항 대화의 모든 실행이 이 값으로 돈다.
+     *
+     * @param reasoningEffort 고르지 않았으면 null 이고 그 모델의 기본 강도다
+     */
+    public record PinnedModel(String provider, String model, String reasoningEffort) {
+    }
+
+    /**
+     * 실제로 돈 모델 하나다. 실행 줄에 적힌 값(Hermes 가 알려 준 실제 provider 와 모델)이다.
+     */
+    public record ServedModel(String provider, String model, String reasoningEffort) {
+    }
+
+    /**
+     * 문항 하나가 쓴 실행의 합이다. 문항의 모든 대화(앞 대화 포함)의 루트와 자손 실행을 센다. 비교표의 시간 밖 숫자가 여기서 온다.
+     *
+     * @param executions 실행 줄 수(모델 호출 수)
+     * @param toolCalls 끝난 도구 사건 수. Control Plane 도구와 Hermes 내장 도구를 모두 센다
+     * @param inputTokens 입력 토큰 합. 적힌 값이 없으면 0 으로 센다
+     * @param outputTokens 출력 토큰 합
+     * @param costMicros 실제 청구액이 있으면 그 값, 없으면 환산액의 합. 하나도 적히지 않았으면 null
+     * @param currency 금액의 통화. 금액이 없으면 null
+     * @param served 실제로 돈 모델. 처음 나온 순서이고 겹치지 않는다
+     * @param errorCodes 실패한 실행의 오류 코드. 무료 한도나 제공업체 장애를 품질 실패와 나눌 때 쓴다
+     */
+    public record ItemUsage(
+        int executions,
+        int toolCalls,
+        long inputTokens,
+        long outputTokens,
+        Long costMicros,
+        String currency,
+        List<ServedModel> served,
+        List<String> errorCodes) {
+
+        public ItemUsage {
+            served = served == null ? List.of() : List.copyOf(served);
+            errorCodes = errorCodes == null ? List.of() : List.copyOf(errorCodes);
+        }
+    }
 
     /**
      * 묶음 하나의 결과다.
@@ -174,6 +228,8 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param failures 통과하지 못한 까닭의 고정 코드와 대상 이름. 답 본문은 담지 않는다
      * @param setupConversationIds 판정할 대화 앞에 문항이 쓴 대화의 내부 번호. 새 대화로 보내는 차례가 있는 문항만 갖는다. 비우기가 이 대화도 비운다
      * @param answer 답변 품질 기준으로 판정한 문항의 숫자. 판정까지 가지 못했거나 다른 묶음이면 null
+     * @param tag 묶음 파일의 문항 분류. 비교표가 작업 유형으로 묶는다. 이 칸이 생기기 전의 기록은 null 이다
+     * @param usage 문항이 쓴 실행의 합. 문항을 마칠 때 적는다. 돌지 않았거나 이 칸이 생기기 전의 기록은 null 이다
      */
     public record ItemResult(
         String bundle,
@@ -188,12 +244,22 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         List<Long> executionIds,
         boolean keep,
         List<Long> setupConversationIds,
-        AnswerScore answer) {
+        AnswerScore answer,
+        String tag,
+        ItemUsage usage) {
 
         public ItemResult {
             failures = failures == null ? List.of() : List.copyOf(failures);
             executionIds = executionIds == null ? List.of() : List.copyOf(executionIds);
             setupConversationIds = setupConversationIds == null ? List.of() : List.copyOf(setupConversationIds);
+        }
+
+
+        public ItemResult(String bundle, String question, EvalItemStatus status, String reasonCode, List<String> failures, long elapsedMs,
+            Instant startedAt, Long conversationId, UUID conversationPublicId, List<Long> executionIds, boolean keep,
+            List<Long> setupConversationIds, AnswerScore answer) {
+            this(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId, executionIds, keep,
+                setupConversationIds, answer, null, null);
         }
 
 
@@ -227,7 +293,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         /** 돌다 멈춘 문항을 실패로 닫은 모양이다. 대화 번호는 남겨 비우기가 다시 찾게 한다. */
         public ItemResult closedAs(String reason) {
             return new ItemResult(bundle, question, EvalItemStatus.FAILED, reason, List.of(), elapsedMs, startedAt, conversationId,
-                conversationPublicId, executionIds, keep, setupConversationIds, null);
+                conversationPublicId, executionIds, keep, setupConversationIds, null, tag, usage);
         }
 
 
@@ -239,7 +305,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         /** 대화를 지운 뒤 남길 모양이다. 내부 번호는 남긴다. 비우기가 끝나지 않았으면 그 번호로 대화가 만든 것을 다시 찾는다. */
         public ItemResult withoutLinks() {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, null, List.of(), keep,
-                setupConversationIds, answer);
+                setupConversationIds, answer, tag, usage);
         }
     }
 }

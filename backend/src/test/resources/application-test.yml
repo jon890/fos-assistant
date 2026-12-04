@@ -84,6 +84,11 @@ assistant:
   native-delegation:
     # 훑기가 검사 도중 스스로 돌아 다른 검사의 대화에 알림 줄을 남기지 않게 한다. 검사는 sweepOnce 를 직접 부른다
     sweep-delay: 1h
+  deploy-intake:
+    # 운영 값이 아니다. 받지 않기 운영 요청 검사 전용 토큰이다
+    token: test-deploy-token
+    # 검사는 tick 을 직접 부른다. 일정이 고정 시계 사이에 끼지 않게 길게 둔다
+    tick-interval: 1h
   restart-reconcile:
     # 다른 검사가 남긴 RUNNING 줄에 백그라운드 스레드가 붙어 그 검사의 단언을 흔든다.
     # 검사는 잡기와 묻기를 직접 부른다
@@ -106,6 +111,9 @@ assistant:
       # 캐시는 실제 시각으로 잰다. 앞 단계의 카탈로그를 지나가게 하려는 검사는 2ms 를 기다린다. 보관 시간 자체는 ConnectorCatalogCacheTest 가 본다
       catalog-ttl: 1ms
       catalog-failure-ttl: 1ms
+    secrets:
+      # 연결 값 옮기기는 검사에서 직접 부른다. 실제 일정은 검사 중인 연결에 끼어들 수 있다.
+      migrate-cron: "-"
     binding:
       # 검사가 뜰 때마다 반영 예정 확인이 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
       apply-cron: "-"

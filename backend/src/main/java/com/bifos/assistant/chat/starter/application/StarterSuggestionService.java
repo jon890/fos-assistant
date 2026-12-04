@@ -16,6 +16,8 @@ import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -82,6 +84,7 @@ public class StarterSuggestionService {
     private final UserExecutionLimiter limiter;
     private final Clock clock;
     private final Executor executor;
+    private final DeployIntake intake;
 
     private final Map<Key, Entry> cache = new ConcurrentHashMap<>();
     private final Set<Key> generating = ConcurrentHashMap.newKeySet();
@@ -108,7 +111,8 @@ public class StarterSuggestionService {
         ModelTierService modelTiers,
         ObjectMapper objectMapper,
         UserExecutionLimiter limiter,
-        BackgroundTasks backgroundTasks) {
+        BackgroundTasks backgroundTasks,
+        DeployIntake intake) {
         this(
             properties,
             agents,
@@ -120,7 +124,8 @@ public class StarterSuggestionService {
             objectMapper,
             limiter,
             Clock.systemUTC(),
-            task -> backgroundTasks.start("starter-suggestion", task));
+            task -> backgroundTasks.start("starter-suggestion", task),
+            intake);
     }
 
 
@@ -136,7 +141,8 @@ public class StarterSuggestionService {
         ObjectMapper objectMapper,
         UserExecutionLimiter limiter,
         Clock clock,
-        Executor executor) {
+        Executor executor,
+        DeployIntake intake) {
         this.properties = properties;
         this.agents = agents;
         this.conversations = conversations;
@@ -148,6 +154,7 @@ public class StarterSuggestionService {
         this.limiter = limiter;
         this.clock = clock;
         this.executor = executor;
+        this.intake = intake;
     }
 
 
@@ -222,7 +229,23 @@ public class StarterSuggestionService {
                 generating.remove(key);
                 return false;
             }
-            executor.execute(() -> generate(key, user, agent));
+            // 배포 중에는 자동 실행을 새로 시작하지 않는다. 다음 화면 요청이 다시 시작한다(무중단 배포 스펙 REQ2).
+            Optional<Admission> admitted = intake.admitAuto();
+            if (admitted.isEmpty()) {
+                generating.remove(key);
+                return false;
+            }
+            Admission admission = admitted.get();
+            try {
+                executor.execute(() -> {
+                    try (admission) {
+                        generate(key, user, agent);
+                    }
+                });
+            } catch (RuntimeException ex) {
+                admission.close();
+                throw ex;
+            }
             return true;
         } catch (RuntimeException ex) {
             generating.remove(key);
@@ -263,6 +286,8 @@ public class StarterSuggestionService {
                 choice.provider(),
                 choice.model(),
                 choice.reasoningEffort());
+            // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
+            intake.checkSubmit("starter-suggestion");
             runId = runtimes.of(command.target()).submit(command);
             executions.attachRunId(execution, runId);
             RunResult result = runtimes.of(command.target()).awaitCompletion(command, runId);

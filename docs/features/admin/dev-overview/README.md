@@ -17,7 +17,7 @@ covers: `web/src/lib/dev-docs/catalog.ts`, `web/src/lib/dev-docs/links.ts`, `web
 
 | 묶음 | 담는 것 |
 | --- | --- |
-| 제품 | `docs/prd.md`, `docs/code-architecture.md`, 모듈의 `code-architecture.md`, `backend/docs/data-schema.md`, `hermes/docs/hermes-contract.md` |
+| 제품 | `docs/prd.md`, `docs/code-architecture.md`, 모듈의 `code-architecture.md`, `backend/docs/data-schema.md`, [Hermes 계약 목록](../../../../hermes/docs/contract/INDEX.md)과 거기에 등록된 주제 문서 |
 | 기능 | `docs/features/*.md` 마다 한 줄. 기능 폴더가 있으면 펼쳐 스펙과 설계를 보인다. 구현 계획 파일은 넣지 않는다 |
 | 결정 | 공통, backend, web, hermes 로 나눈다. 나눔마다 그 `INDEX.md` 가 첫 줄이고, 표의 순서와 상태 칸의 첫 문장을 따른다. 보관된 ADR 은 「보관」 에 둔다 |
 | 코드 규칙 | `docs/code-rules/INDEX.md` 다음 `rule-N.md` 번호 순 |

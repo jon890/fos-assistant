@@ -485,7 +485,7 @@ class McpArtifactWriteToolTest {
     @Test
     @DisplayName("쓰기 도구를 허용한 먼저 살펴보기 트리의 artifact write 는 점검 대화에만 쓰고 같은 사용자의 다른 대화는 거절한다")
     void artifactWriteInWritesAllowedCheckTreeWritesOnlyToCheckConversation() throws Exception {
-        Conversation conversation = conversations.save(Conversation.startedForCheck(dad.id(), "먼저 살펴보기 · 시험", null, Instant.now()));
+        Conversation conversation = conversations.save(Conversation.startedForCheckRun(dad.id(), "먼저 살펴보기 · 시험", null, Instant.now()));
         Conversation other = conversations.save(Conversation.startedBy(dad.id(), "", null, Instant.now()));
         ProactiveCheck check = ProactiveCheck.started(dad.id(), 1L, conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
         check.attachRoot(dadRun.id(), dadRoot);

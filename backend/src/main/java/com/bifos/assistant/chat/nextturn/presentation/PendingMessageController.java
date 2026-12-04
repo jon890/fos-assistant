@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.PendingMessageRequest;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.PendingQueueView;
+import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
@@ -39,6 +40,7 @@ public class PendingMessageController {
     }
 
 
+    @OpensRun
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PendingQueueView enqueue(
@@ -59,6 +61,7 @@ public class PendingMessageController {
     }
 
 
+    @OpensRun
     @PostMapping("/send")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public PendingQueueView send(@PathVariable UUID conversationId) {

@@ -18,6 +18,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -74,6 +75,9 @@ class FollowUpProposalTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    TestPrimaryAgents primaries;
 
     private final List<Long> createdUsers = new ArrayList<>();
     private CurrentUser dad;
@@ -191,9 +195,10 @@ class FollowUpProposalTest {
 
 
     @Test
-    @DisplayName("점검 대화의 7일 지난 제안은 남아 있지만 새 제안 상한에서 빠진다")
+    @DisplayName("살펴보기 제안은 기본 대화에 저장되고, 7일 지난 제안은 남아 있지만 같은 에이전트의 새 제안 상한에서 빠진다")
     void excludesOldCheckProposalsFromLimit() {
-        conversation = conversations.save(Conversation.startedForCheck(dad.id(), "점검 제안 검사", agent.id(), NOW));
+        primaries.make(dad, agent);
+        conversation = conversations.save(Conversation.startedForCheckRun(dad.id(), "점검 제안 검사", agent.id(), NOW));
         propose(run(), "점검 할 일 1");
         propose(run(), "점검 할 일 2");
         propose(run(), "점검 할 일 3");
@@ -205,6 +210,11 @@ class FollowUpProposalTest {
         assertThat(propose(run(), "점검 할 일 4")).isEqualTo(FollowUpProposalOutcome.CREATED);
         assertThat(rowsOf(dad)).hasSize(4);
         assertThat(rowsOf(dad)).allMatch(row -> row.status() == FollowUpStatus.PROPOSED);
+        assertThat(rowsOf(dad))
+            .as("점검 자리가 아니라 기본 대화에 둔다")
+            .allMatch(row -> !row.conversationId().equals(conversation.id()))
+            .extracting(FollowUp::conversationId)
+            .containsOnly(rowsOf(dad).getFirst().conversationId());
     }
 
 

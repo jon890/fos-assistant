@@ -10,6 +10,7 @@ import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.worklog.application.WorkLogResults;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +30,7 @@ public class ExecutionCompletionRecorder {
     private final CostEstimator costs;
     private final AgentRuntimes runtimes;
     private final ExecutionOutputs outputs;
+    private final WorkLogResults workLogs;
 
 
     /**
@@ -64,14 +66,14 @@ public class ExecutionCompletionRecorder {
         execution.markSucceeded(
             provider, model, usage, costs.estimate(provider, model, usage, agent.costMode()), clock.instant());
         outputs.record(execution, outputText);
-        return executions.save(execution);
+        return finished(executions.save(execution));
     }
 
 
     /** 최종 결과를 받지 못한 실행을 FAILED 로 갱신한다. 이미 적힌 사용량은 보존한다. */
     public AgentExecution fail(AgentExecution execution, String errorCode) {
         execution.markFailed(errorCode, clock.instant());
-        return executions.save(execution);
+        return finished(executions.save(execution));
     }
 
 
@@ -93,7 +95,7 @@ public class ExecutionCompletionRecorder {
             costs.estimate(provider, model, usage, agent.costMode()),
             errorCode,
             clock.instant());
-        return executions.save(execution);
+        return finished(executions.save(execution));
     }
 
 
@@ -124,14 +126,28 @@ public class ExecutionCompletionRecorder {
         execution.markCancelled(
             provider, model, usage, costs.estimate(provider, model, usage, agent.costMode()), clock.instant());
         outputs.record(execution, outputText);
-        return executions.save(execution);
+        return finished(executions.save(execution));
     }
 
 
     /** 이미 적은 토큰을 보존하며 실행을 취소로 남긴다. */
     public AgentExecution cancel(AgentExecution execution) {
         execution.markCancelled(clock.instant());
-        return executions.save(execution);
+        return finished(executions.save(execution));
+    }
+
+
+    /**
+     * 끝난 실행에서 hook 결과가 오지 않은 작업 기록 줄을 결과 모름으로 채운다(ADR-20261203 / work-log). 새 트랜잭션에서 하고, 실패해도 실행
+     * 마무리는 그대로 남긴다. 실행 기록은 실패해도 남긴다.
+     */
+    private AgentExecution finished(AgentExecution execution) {
+        try {
+            workLogs.settleUnfinished(execution.id());
+        } catch (RuntimeException ex) {
+            log.warn("끝난 실행의 작업 기록 결과를 채우지 못했다 executionId={} reason={}", execution.id(), ex.getClass().getSimpleName());
+        }
+        return execution;
     }
 
 

@@ -1,10 +1,12 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { contrast, parseRgb, readDrawnPair } from "./color.ts";
 import { expect, setSession, test } from "./fixtures.ts";
+import { clickAndWaitForResponse } from "./helpers.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import {
   cleanupMemories,
   confirmDelete,
+  createDocument,
   createMemory,
   expectNoHorizontalOverflow,
   memoryRow,
@@ -238,6 +240,34 @@ test("제안을 열어 받아들이면 목록과 머리의 미처리 수가 함�
   );
   await expect(page.getByTestId("memory-proposal-count")).toHaveCount(0);
   await expect(memoryRow(page, "검토할 제안")).toBeVisible();
+});
+
+test("보관 제안에서 대상 문서를 보고 거절한다", async ({ page }, testInfo) => {
+  const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
+  const targetTitle = `보관 대상 ${suffix}`;
+  const proposalTitle = `보관 제안 ${suffix}`;
+  try {
+    const target = await createDocument(page, {
+      collection: "knowledge", documentKey: `archive-${suffix}`, title: targetTitle, content: "아직 진행 중",
+    });
+    const proposal = stub(955, proposalTitle, {
+      status: "PROPOSED", documentProposal: "ARCHIVE", proposedDocumentTargetId: target.id,
+    });
+    let proposals = [proposal];
+    await page.route("**/api/memories/955/reject", async (route) => {
+      proposals = [];
+      await route.fulfill({ json: { ...proposal, status: "REJECTED" } });
+    });
+    await showStubMemories(page, () => proposals);
+    await openRow(page, proposalTitle);
+    const row = memoryRow(page, proposalTitle);
+    await expect(row.getByText(`받아들이면 "${targetTitle}" 문서를 보관해요.`)).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await clickAndWaitForResponse(page, row.getByRole("button", { name: "거절" }), "POST", /^\/api\/memories\/955\/reject$/);
+    await expect(row).toHaveCount(0);
+  } finally {
+    await cleanupMemories(page, [targetTitle]);
+  }
 });
 
 test("두 밝기에서 제안 줄은 머리 줄만 accent 이고 글자가 그린 바탕과 대비 4.5 이상이다", async ({

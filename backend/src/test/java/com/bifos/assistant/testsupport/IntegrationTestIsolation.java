@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.usage.execution.application.LiveRunEvents;
@@ -201,6 +202,8 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         attempt(failures, () -> context.getBean(RecordingContentDraftJobStarter.class).reset());
         attempt(failures, () -> context.getBean(RecordingWebPushClient.class).reset());
         attempt(failures, () -> context.getBean(TestClock.class).reset());
+        // 남은 받지 않기는 다음 검사의 요청을 모두 거절한다. 줄과 메모리 사본을 함께 비운다.
+        attempt(failures, () -> DeployIntakeTestSupport.reset(context));
         attempt(failures, () -> context.getBean(FakeCdpTargets.class).reset());
         // H2는 지운 사용자와 데이터 key의 번호를 다시 쓸 수 있다. 앞 검사의 key 캐시가 새 사용자에게 남지 않게 비운다.
         attempt(failures, () -> context.getBean(DataKeyService.class).forgetCachedKeys());

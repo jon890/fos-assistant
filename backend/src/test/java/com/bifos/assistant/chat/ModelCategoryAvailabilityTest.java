@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -11,14 +12,19 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
+import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
+import com.bifos.assistant.chat.modelchoice.application.SharedModelPolicy;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryUse;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
+import com.bifos.assistant.hermes.infra.ProfileModelDefaultsClient;
+import com.bifos.assistant.hermes.application.dto.ProfileModelDefaults;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderClient;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -142,12 +148,59 @@ class ModelCategoryAvailabilityTest {
     }
 
 
+    @Test
+    @DisplayName("범주가 꺼져도 항목이 남은 비공개 에이전트의 공용 실행은 토큰을 읽는 provider 로 보내지 않는다")
+    void rejectsSharedTokenReadersOnlyForPrivateAgentsWithStoredCredential() {
+        ready();
+        when(client.listProviders()).thenReturn(List.of(
+            new ModelProviderDeclaration(PERSONAL, "구독", "구독 이름", PROVIDER, List.of(), List.of("anthropic"), true)));
+        when(credentials.usable(1L, PERSONAL)).thenReturn(false);
+        when(credentials.contains(1L, PERSONAL)).thenReturn(true);
+        ModelVisibilityService visibility = mock(ModelVisibilityService.class);
+        when(visibility.hiddenFor(OWNER.groupId())).thenReturn(HiddenModels.none());
+        ProfileModelDefaultsClient defaults = mock(ProfileModelDefaultsClient.class);
+        SharedModelPolicy shared = new SharedModelPolicy(visibility, options, availability, defaults);
+        Agent privateWithToken = agent(AgentVisibility.PRIVATE, 1L);
+        ModelChoice direct = ModelChoice.of("anthropic", "claude-direct", null);
+        when(defaults.readCurrent(privateWithToken.hermesProfile())).thenReturn(new ProfileModelDefaults("anthropic", "claude-direct", null));
+        assertThat(availability.judge(OWNER, privateWithToken, setting(false, true), PERSONAL)).isEqualTo(CategoryUse.NOT_OFFERED);
+
+        for (ModelChoice choice : List.of(direct, ModelChoice.defaults())) {
+            assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), privateWithToken, choice))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_HIDDEN));
+        }
+        shared.requireRunnable(OWNER.groupId(), privateWithToken, ModelChoice.of("openai-codex", "gpt", null));
+        shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.PRIVATE, 2L), direct);
+        shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.GROUP, 1L), direct);
+    }
+
+
     private void ready() {
         when(client.listProviders()).thenReturn(List.of(
             new ModelProviderDeclaration(PERSONAL, "구독", "구독 이름", PROVIDER, List.of(), List.of(), true)));
         when(credentialBeans.getIfAvailable()).thenReturn(credentials);
         when(credentials.usable(1L, PERSONAL)).thenReturn(true);
         when(options.unfilteredForAgent(any())).thenReturn(catalog(PROVIDER));
+    }
+
+
+    @Test
+    @DisplayName("시작 뒤 선언을 한 번도 읽지 못하면 토큰 항목이 남은 비공개 에이전트의 공용 실행을 거절한다")
+    void failsClosedForStoredCredentialUntilDeclarationsAreRead() {
+        when(client.listProviders()).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+        when(credentialBeans.getIfAvailable()).thenReturn(credentials);
+        when(credentials.containsAny(1L)).thenReturn(true);
+        ModelVisibilityService visibility = mock(ModelVisibilityService.class);
+        when(visibility.hiddenFor(OWNER.groupId())).thenReturn(HiddenModels.none());
+        SharedModelPolicy shared = new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class));
+        ModelChoice choice = ModelChoice.of("anthropic", "claude-direct", null);
+
+        assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.PRIVATE, 1L), choice))
+            .isInstanceOf(ApiException.class)
+            .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_PROVIDER_UNREADABLE));
+        shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.GROUP, 1L), choice);
+        shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.PRIVATE, 2L), choice);
     }
 
 

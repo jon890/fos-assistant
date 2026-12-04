@@ -92,7 +92,7 @@ public class ChatTestSupportController {
         CurrentUser user = currentUser.require();
         Agent agent = agents.requireReadable(user, request.agentCode());
         Conversation conversation = request.check()
-            ? Conversation.startedForCheck(user.id(), request.title(), agent.id(), clock.instant())
+            ? Conversation.startedForCheckRun(user.id(), request.title(), agent.id(), clock.instant())
             : Conversation.startedBy(user.id(), request.title(), agent.id(), clock.instant());
         return new StartedConversation(conversations.save(conversation).publicId());
     }

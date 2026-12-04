@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useExit } from "@/components/ui/use-exit";
@@ -8,6 +9,7 @@ import { formatRelative } from "@/lib/format";
 import {
   deleteDocument,
   openDocument,
+  placeDocument,
   type MemoryDocument,
   type MemoryDocumentDetail,
 } from "@/lib/memory-document";
@@ -19,6 +21,7 @@ import { ExpandableRow } from "./expandable-row";
 export function DocumentItem({
   document,
   collectionName,
+  knowledgeByKey,
   open,
   readAt,
   onToggle,
@@ -26,6 +29,7 @@ export function DocumentItem({
 }: {
   document: MemoryDocument;
   collectionName: string;
+  knowledgeByKey: ReadonlyMap<string, MemoryDocument>;
   open: boolean;
   readAt: string;
   onToggle(): void;
@@ -39,7 +43,7 @@ export function DocumentItem({
   const [opened, setOpened] = useState<MemoryDocumentDetail | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [pending, setPending] = useState<"open" | "remove" | null>(null);
+  const [pending, setPending] = useState<"place" | "remove" | null>(null);
   const [error, setError] = useState<string>();
 
   // 다른 줄을 펼쳐 이 줄이 접히면 받은 본문을 버린다.
@@ -48,13 +52,35 @@ export function DocumentItem({
     setEditing(false);
   }
 
-  async function load() {
-    setPending("open");
+  const id = document.id;
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    void openDocument(id).then((result) => {
+      if (!current) return;
+      if (result.ok) setOpened(result.data);
+      else setError(result.message);
+    });
+    return () => {
+      current = false;
+    };
+  }, [id, open]);
+
+  async function changePlacement() {
+    if (!opened) return;
+    setPending("place");
     setError(undefined);
-    const result = await openDocument(document.id);
-    setPending(null);
-    if (result.ok) setOpened(result.data);
-    else setError(result.message);
+    try {
+      const result = await placeDocument(id, opened.revision, !opened.archived);
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      setOpened({ ...opened, ...result.data });
+      await onChanged();
+    } finally {
+      setPending(null);
+    }
   }
 
   async function remove() {
@@ -73,17 +99,19 @@ export function DocumentItem({
 
   function toggle() {
     setError(undefined);
-    if (!open) void load();
     onToggle();
   }
 
-  const busy = pending !== null;
+  const loading = opened === null && error === undefined;
+  const busy = pending !== null || loading;
   return (
     <ExpandableRow
       title={document.title}
+      anchorId={`memory-${id}`}
       meta={
         <>
           <Badge variant="outline">{collectionName}</Badge>
+          {document.archived ? <Badge variant="outline">보관됨</Badge> : null}
           <span>
             <span aria-hidden>· </span>
             {formatRelative(document.updatedAt, new Date(readAt))}
@@ -95,14 +123,15 @@ export function DocumentItem({
       leaving={leaving}
     >
       <p className="break-all text-xs text-muted-foreground">
-        {document.documentKey} · {document.revision}번째 판
+        {document.documentKey ? `${document.documentKey} · ` : ""}
+        {document.revision}번째 판
       </p>
       {error ? (
         <p role="alert" className="mt-2 text-sm text-destructive">
           {error}
         </p>
       ) : null}
-      {pending === "open" ? (
+      {loading ? (
         <p className="mt-3 text-sm text-muted-foreground">여는 중이에요</p>
       ) : null}
       {opened !== null && editing ? (
@@ -119,10 +148,28 @@ export function DocumentItem({
         <>
           {opened !== null ? (
             <pre className="mt-3 max-w-full whitespace-pre-wrap break-words font-sans text-sm">
-              {opened.content}
+              {opened.collection === "knowledge" ? (
+                <KnowledgeText
+                  content={opened.content}
+                  documents={knowledgeByKey}
+                />
+              ) : (
+                opened.content
+              )}
             </pre>
           ) : null}
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
+            {opened?.collection === "knowledge" ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                loading={pending === "place"}
+                onClick={() => void changePlacement()}
+              >
+                {opened.archived ? "되살리기" : "보관"}
+              </Button>
+            ) : null}
             {opened !== null ? (
               <Button
                 size="sm"
@@ -158,4 +205,34 @@ export function DocumentItem({
       ) : null}
     </ExpandableRow>
   );
+}
+
+/** 본문은 평문으로 두고, 목록에서 찾은 key에만 내부 주소를 붙인다. */
+function KnowledgeText({
+  content,
+  documents,
+}: {
+  content: string;
+  documents: ReadonlyMap<string, MemoryDocument>;
+}) {
+  return content
+    .split(/\[\[([a-z0-9][a-z0-9-]{0,127})\]\]/g)
+    .map((part, index) => {
+      if (index % 2 === 0) return part;
+      const target = documents.get(part);
+      return target ? (
+        <Link
+          key={index}
+          href={`/memory?memory=${target.id}`}
+          prefetch={false}
+          className="text-primary underline"
+        >
+          {target.title}
+        </Link>
+      ) : (
+        <span key={index} className="text-muted-foreground">
+          {part} (없는 문서)
+        </span>
+      );
+    });
 }

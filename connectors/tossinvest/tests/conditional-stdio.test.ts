@@ -133,6 +133,8 @@ test("standalone stdio의 설명·READ 정책·조건조회 GET과 계좌 마스
         "prepare_trade",
         "create_order",
         "cancel_order",
+        "create_conditional_order",
+        "cancel_conditional_order",
       ]),
     );
     expect(new Set(tools.map(({ name }) => name))).toEqual(
@@ -151,7 +153,12 @@ test("standalone stdio의 설명·READ 정책·조건조회 GET과 계좌 마스
         .filter((entry) => !entry.annotations?.readOnlyHint)
         .map((entry) => entry.name)
         .sort(),
-    ).toEqual(["cancel_order", "create_order"]);
+    ).toEqual([
+      "cancel_conditional_order",
+      "cancel_order",
+      "create_conditional_order",
+      "create_order",
+    ]);
     for (const name of [
       "list_conditional_orders",
       "get_conditional_order",

@@ -27,7 +27,7 @@
 
 - **결정**: Hermes v0.23 에서 profile 문맥이 `hermes_scope` 의 scope 상태 하나로 합쳐졌다. 관리 owner 가 기대는 내부 경계를 `agent.runtime_scope.bind_profile_scope`(묶기)와 `hermes_scope.current_scope()`(확인)로 다시 선언하고, 옛 setter(`set_secret_scope`, `set_hermes_home_override`)는 기대하지 않는다(사용자 2026-11-17, Hermes 업그레이드 스펙 REQ13).
 - **까닭**: 옛 setter 는 scope 가 묶여 있으면 그 profile 로 scope 전체를 옮기거나 거절해, 따로 묶고 되돌린다는 기존 계약이 성립하지 않는다.
-- 공개 설치 API, writer 인자, 다섯 파일 지문은 그대로다. 운영 연결 보류도 그대로다. 근거와 검증은 [Hermes 업그레이드 설계](../../../../docs/features/platform/hermes-upgrade/design.md)의 "PR4" 와 [본문 없는 요청 진단](../../hermes-contract.md#본문-없는-요청-진단)이 갖는다.
+- 공개 설치 API, writer 인자, 다섯 파일 지문은 그대로다. 운영 연결 보류도 그대로다. 근거와 검증은 [Hermes 업그레이드 설계](../../../../docs/features/platform/hermes-upgrade/design.md)의 "PR4" 와 [본문 없는 요청 진단](../../contract/runs-api.md#본문-없는-요청-진단)이 갖는다.
 
 ### v0.23.5 확인 (2026-12-02)
 
@@ -65,7 +65,7 @@ resolver는 요청 인자·cwd·전역 profile을 보지 않고 검증한 agent 
 writer는 모든 부모를 `O_NOFOLLOW` dirfd로 열고 leaf를 `O_EXCL`, `O_NOFOLLOW`, 0600으로 만든다.
 입력 복제·변경·전체 직렬화, 임의 객체의 property·str·repr 접근, 원문 fallback과 stdout 옵션은 사용하지 않는다.
 추출·파일 쓰기 실패는 원문과 예외를 출력하지 않고 `None`으로 끝나며 upstream 오류 처리와 session 저장은 계속된다.
-지원 형식과 불완전 집계의 의미는 [본문 없는 요청 진단](../../hermes-contract.md#본문-없는-요청-진단)이 갖는다.
+지원 형식과 불완전 집계의 의미는 [본문 없는 요청 진단](../../contract/runs-api.md#본문-없는-요청-진단)이 갖는다.
 
 내부 교체는 공식 upstream API가 아니다. 고정 source에서 helper code·signature와 다섯 파일 지문을 검사한다.
 관리 owner의 agent 초기화·constructor·close·delegate와 명시 secret/home 문맥,

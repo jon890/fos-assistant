@@ -2,8 +2,8 @@
  * 두 번째 플러그인이 코드 변경 없이 붙는지 전체 흐름으로 본다.
  *
  * <p>대역의 카탈로그에는 시험 플러그인만 있다. Control Plane 은 그 선언만 읽고 등록, 확인, 해제까지 돈다. 시험 플러그인은
- * 칸 이름과 env 이름이 다른 서비스와 겹치지 않는다. 연결은 계정 하나이고 에이전트를 만들지 않는다(ADR-083). 값은 대역의
- * 보관 파일에만 가고, 에이전트에 붙이는 흐름은 연결 붙이기 시나리오가 본다.
+ * 칸 이름과 env 이름이 다른 서비스와 겹치지 않는다. 연결은 계정 하나이고 에이전트를 만들지 않는다(ADR-083). 값은 Control Plane 의
+ * 암호문 칸에만 두고 대역의 보관 파일에 쓰지 않는다. 에이전트에 붙이는 흐름은 연결 붙이기 시나리오가 본다.
  */
 import { call, expect, expectStatus, step, type Scenario } from "../harness.ts";
 import { DEMO_CONNECTOR, DEMO_TOKEN_BAD, DEMO_TOKEN_OK } from "../fake-hermes.ts";
@@ -110,8 +110,9 @@ export const connectorScenario: Scenario = {
       `등록한 칸 값이 다르다\n${registered.body}`,
     );
     expect(
-      context.hermes.connectorRequests().slice(requestsAtRegister).join(" | ").startsWith("call list_scopes | vault put"),
-      `등록은 확인과 보관 파일 쓰기로 시작해야 한다: ${context.hermes.connectorRequests().slice(requestsAtRegister).join(" | ")}`,
+      context.hermes.connectorRequests().slice(requestsAtRegister).join(" | ").startsWith("call list_scopes")
+        && !context.hermes.connectorRequests().slice(requestsAtRegister).includes("vault put"),
+      `등록은 확인으로 시작하고 값은 보관 파일이 아니라 암호문 칸에 둬야 한다: ${context.hermes.connectorRequests().slice(requestsAtRegister).join(" | ")}`,
     );
     expect(context.hermes.profiles().length === profilesBefore + 1, "저절로 만든 전문 에이전트의 profile 이 하나가 아니다");
 
@@ -127,7 +128,7 @@ export const connectorScenario: Scenario = {
     step("저절로 만든 에이전트를 지우면 연결은 붙은 곳 없는 READY 로 남는다");
     await dropAutoSpecialist(context, context.tokens.dad, made!.agentCode!);
 
-    step("값을 바꾸면 보관 파일을 한 번 다시 쓰고 선택 칸이 반영된다");
+    step("값을 바꾸면 확인 도구를 한 번 다시 부르고 선택 칸이 반영된다");
     const requestsAtReplace = context.hermes.connectorRequests().length;
     const profilesAtReplace = context.hermes.profiles().length;
     const replaced = expectStatus(
@@ -143,14 +144,15 @@ export const connectorScenario: Scenario = {
       `값을 바꾼 응답이 다르다\n${replaced.body}`,
     );
     expect(
-      context.hermes.connectorRequests().slice(requestsAtReplace).join(" | ").startsWith("call list_scopes | vault put"),
-      `값 교체는 확인과 보관 파일 쓰기로 시작해야 한다: ${context.hermes.connectorRequests().slice(requestsAtReplace).join(" | ")}`,
+      context.hermes.connectorRequests().slice(requestsAtReplace).join(" | ").startsWith("call list_scopes")
+        && !context.hermes.connectorRequests().slice(requestsAtReplace).includes("vault put"),
+      `값 교체는 확인으로 시작하고 값은 보관 파일이 아니라 암호문 칸에 둬야 한다: ${context.hermes.connectorRequests().slice(requestsAtReplace).join(" | ")}`,
     );
     expect(context.hermes.profiles().length === profilesAtReplace + 1, "붙은 곳 없는 연결의 값 교체가 전문 에이전트를 만들지 않았다");
     // 아래 확인과 해제는 붙은 곳 없는 연결을 본다. 다시 만든 에이전트를 지운다.
     await dropAutoSpecialist(context, context.tokens.dad, replacedView.autoSpecialist!.agentCode!);
 
-    step("연결을 확인하면 보관 파일의 값으로 확인 도구를 부르고 READY 이며 16자 이상인 비밀은 앞 4자만 보인다");
+    step("연결을 확인하면 암호문 칸의 값으로 확인 도구를 부르고 READY 이며 16자 이상인 비밀은 앞 4자만 보인다");
     const requestsAtCheck = context.hermes.connectorRequests().length;
     const checked = expectStatus(await call(context, `${CONNECTION}/check`, { method: "POST", token: context.tokens.dad }), 200, "연결 확인");
     const ready = checked.json<ConnectionView>();
@@ -195,7 +197,7 @@ export const connectorScenario: Scenario = {
     expectStatus(await call(context, "/admin/connections", { token: context.tokens.kid }), 403, "일반 사용자의 관리자 목록");
     expectStatus(await call(context, CONNECTION, { method: "DELETE", token: context.tokens.kid }), 400, "다른 사용자의 해제");
 
-    step("해제하면 DISCONNECTED 이고 대역의 보관 파일이 지워진다");
+    step("해제하면 DISCONNECTED 이고 옮기기 전에 남았을 수 있는 대역의 보관 파일도 지우기를 부른다");
     const requestsAtDisconnect = context.hermes.connectorRequests().length;
     const disconnected = expectStatus(await call(context, CONNECTION, { method: "DELETE", token: context.tokens.dad }), 200, "해제");
     const disconnectedView = disconnected.json<ConnectionView>();
