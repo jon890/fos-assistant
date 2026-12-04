@@ -81,7 +81,7 @@ contracts/
 2. 스크립트가 경로로 영역을 정해 영역 파일로 나눈다. 기능 README 의 `covers:` 는 문서 영향 목록이라 한 경로가 여러 영역에 걸리거나 어디에도 없을 수 있어 쓰지 않는다. 규칙은 아래 순서이고 `contracts/README.md` 에 같은 표를 둔다.
    - `/internal/` 로 시작하면 무조건 `internal.yaml` 이다.
    - `/api/v1/admin/` 으로 시작하면 `admin.yaml` 이다.
-   - 나머지는 경로 접두를 영역으로 대응한 표로 정하고, 맞는 접두가 여럿이면 가장 긴 것을 고른다. 첫 조각이 같아도 영역이 다를 수 있어서다.
+   - 나머지는 경로 접두를 영역으로 대응한 표로 정하고, 맞는 접두가 여럿이면 가장 긴 것을 고른다. 첫 조각이 같아도 영역이 다를 수 있어서다. 접두는 문자열이 아니라 경로 조각 단위로 비교하고, 경로 변수는 이름을 보지 않고 자리만 본다(`{id}` 와 `{conversationId}` 는 같은 자리다). 경로 목록 대조와 같은 규칙이다.
      - `/api/v1/agents/{code}/proactive-check`, `/api/v1/agents/{code}/event-watches` 는 먼저 살펴보기 영역이고, 나머지 `/api/v1/agents` 는 에이전트 영역이다.
      - `/api/v1/chat/conversations/{id}/memory-uses` 는 기억 영역이고, 나머지 `/api/v1/chat` 은 대화 영역이다.
    - 표에 맞는 접두가 없으면 스크립트가 실패한다. 새 접두를 쓰는 PR 은 표에 한 줄을 더한다. 영역 이전 때 어느 파일을 고칠지는 이 표로 정해진다.
@@ -97,7 +97,8 @@ contracts/
 - 경로 변수 이름은 비교하지 않고 자리만 비교한다(`/a/{id}` 와 `/a/{conversationId}` 는 같다).
 - 여러 조각을 받는 경로 변수(`/api/v1/workspace/files/{*path}`)는 OpenAPI 로 그대로 쓸 수 없다. 계약에는 `/api/v1/workspace/files/{path}` 로 적고 그 매개변수에 `x-multi-segment: true` 를 단다. 테스트는 `{*x}` 를 여러 조각 자리로, 일반 `{x}` 와 다른 자리로 본다. 그래서 한쪽에만 `x-multi-segment` 가 있으면 실패한다.
 - 메서드를 적지 않은 매핑은 실패로 본다. 계약은 메서드마다 연산을 적어야 하기 때문이다. 예외는 테스트 안의 허용 목록(매핑 위치와 까닭)에만 둔다. 지금 허용할 것은 브라우저 중계 컨트롤러의 `/internal/browser-gateway/{token}/**` 모든 메서드 처리 하나다. 화면에서 온 요청이면 403, 아니면 404 를 내는 실패 전용 응답이라 외부가 기대고 부르는 연산이 아니고, 계약에 연산으로 적지 않는다.
-- WebSocket 경로는 MVC 매핑 목록에 없다. 스펙 DECISION6 이 `/internal` 전부를 넣기로 했으므로 계약에 적는다. 처리기 등록은 `/internal/browser-gateway/**` 전체를 받지만 연결에 성공하는 주소는 handshake 판정이 정한 `/internal/browser-gateway/{token}/devtools/{kind}/{id}`(`kind` 는 `page`, `browser`)뿐이고 나머지는 404 다. 그래서 계약에는 이 좁은 주소를 `GET` 연산으로 적는다. `kind` 는 enum, 연산에는 `x-websocket: true`, 응답은 101(연결 전환)과 404 를 적는다.
+- WebSocket 경로는 MVC 매핑 목록에 없다. 스펙 DECISION6 이 `/internal` 전부를 넣기로 했으므로 계약에 적는다. 처리기 등록은 `/internal/browser-gateway/**` 전체를 받지만 연결에 성공하는 주소는 handshake 판정이 정한 `/internal/browser-gateway/{token}/devtools/{kind}/{id}`(`kind` 는 `page`, `browser`)뿐이고 나머지는 404 다. 그래서 계약에는 이 좁은 주소를 `GET` 연산으로 적는다. `kind` 는 enum, `id` 는 handshake 판정과 같은 형식(영문, 숫자, 하이픈 1~128자)의 pattern, 연산에는 `x-websocket: true` 를 단다.
+- 응답은 101(연결 전환)과, 연결을 거절할 때 handshake 가 내는 빈 본문 상태를 모두 적는다. 화면에서 온 요청(`Origin` 이 있음)은 403, 주소나 접근 표식이 맞지 않으면 404, 연결 전환 머리 형식이 틀리면 400 이고, 중계 판정의 실패는 브라우저 상태와 HTTP 상태의 대응표가 정한 409, 423, 502, 503 이다. 테스트는 계약의 거절 상태 목록이 handshake 의 거절 상태와 그 대응표가 낼 수 있는 상태 목록과 같은지 본다. 이미 403 을 확인하는 WebSocket 통합 테스트도 이 연산의 계약에 연결한다.
 - 원본은 handshake 판정이다. 테스트는 계약의 `x-websocket` 연산 경로가 handshake 판정의 경로 규칙과 같은지 보고(판정 클래스의 경로 규칙을 테스트가 읽을 수 있게 둔다), 허용 주소는 handshake 를 통과하고 같은 등록 아래 다른 주소(`kind` 가 다른 것, 조각이 더 많은 것)는 404 인지 확인한다. 그 연산 경로가 WebSocket 처리기 등록 아래에 있는지도 본다.
 - 101 만 있는 연산은 Redocly recommended 의 `operation-2xx-response` 경고가 난다. 이 연산 하나만 `.redocly.lint-ignore.yaml` 에 까닭(WebSocket 연결 전환은 2xx 가 없다)과 함께 두고, 같은 lint 설정으로 CI 에서 확인한다.
 - 테스트는 두 방향을 다 본다. 코드에만 있는 경로와 계약에만 있는 경로를 각각 실패로 낸다. 도구 테스트에 경로를 더한 경우, 지운 경우, 여러 조각 경로, 메서드 없는 매핑, WebSocket 경로를 예시로 넣는다.
@@ -147,6 +148,7 @@ contracts/
   - CI 는 `pull_request` 이벤트가 checkout 하는 GitHub 임시 머지 결과에서 돌고, 기대 결과는 같은 이벤트의 `pull_request.base.sha` 에서 `apply` 를 돌려 만든다. 그 사이 main 에 새 조각이 들어와 기대 결과가 달라지면 실패한다. main push 로 다시 도는 workflow 가 브랜치를 새로 만들어 고친다.
   - 버전 PR 의 CI 가 통과한 뒤 다른 계약 PR 이 머지되면, 봇이 브랜치를 다시 만들기 전에 머지 큐가 이전 CI 결과로 버전 PR 을 머지할 수 있다. 이것을 막으려고 `scripts/pr/merge-ready.mjs` 의 `sharedGroups` 에 `contracts: "^contracts/"` 묶음을 더한다(PR2). PR 과 main 이 둘 다 `contracts/` 를 바꿨으면 이전 CI 결과를 믿지 않고 다시 합쳐 검사하게 된다. 코디네이터 쪽 설정 파일이 기본값을 덮어쓰면 그 파일에도 같은 줄을 더하도록 PR2 본문에 적는다.
   - `scripts/pr/merge-ready.mjs` 의 테스트에 이 경우(버전 PR 은 진입 파일과 조각을, main 은 영역 파일과 새 조각을 바꿈)를 더해 다시 검사할 사유가 나오는지 확인한다.
+  - 실제 머지 큐(orch)는 저장소 스크립트의 기본값이 아니라 코디네이터 설정 `queue.shared_groups` 를 읽어 판정한다. 그래서 스크립트 테스트만으로는 실제 큐가 이전 CI 로 머지하는 것을 막지 못한다. **PR2 를 머지하기 전에** 코디네이터가 큐 설정에 같은 `contracts` 묶음을 넣고, 위 경우를 실제 큐 판정에 넣어 최신화가 필요하다고 나오는지 확인한다. worker 는 큐 설정을 고치지 않으므로 이것은 "사람 할 일" 에 둔다. 확인 전에는 PR2 에 `머지 보류: 큐 설정의 contracts 묶음 적용 대기` 줄을 둔다.
 - 첫 계약(PR1)은 base 에 계약이 없을 때만 조각 없이 들어올 수 있다. 이 예외도 테스트에 둔다.
 - 테스트는 조각 누락, 버전 직접 수정, 기존 조각 삭제, 봇이 아닌 계정의 `contract-version` 브랜치, 버전 PR 의 계약 본문 변경, base 가 움직인 버전 PR, 첫 계약 예외를 각각 넣는다.
 - `scripts/contracts/changes.ts apply` 가 조각을 main 에 들어온 순서(main 의 첫 부모 이력에서 조각을 더한 커밋의 순서)로 읽어 등급마다 버전을 올리고 기록 줄을 더한 뒤 조각을 지운다.
@@ -186,7 +188,8 @@ CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, 
 
 1. GitHub App 을 만들어 이 저장소에만 설치한다. 권한은 contents 쓰기, pull requests 쓰기만 준다.
 2. 저장소 secret 에 App ID 와 private key 를 넣는다. 이름은 `CONTRACT_BOT_APP_ID`, `CONTRACT_BOT_PRIVATE_KEY` 다.
-3. 버전 봇 PR 이 머지되기 전에 1과 2를 마친다. 마치지 못해도 "실패와 일관성" 의 "App 토큰이 없을 때" 처럼 조각이 남을 뿐이다.
+3. 코디네이터가 머지 큐 설정 `queue.shared_groups` 에 `contracts: "^contracts/"` 묶음을 넣고, 버전 PR 과 main 이 서로 다른 계약 파일과 조각을 바꾼 경우를 큐 판정에 넣어 최신화가 필요하다고 나오는지 확인한다.
+4. 버전 봇 PR(PR2)이 머지되기 전에 1부터 3까지 마친다. 1과 2를 못 마치면 "실패와 일관성" 의 "App 토큰이 없을 때" 처럼 조각이 남을 뿐이다. 3을 마치기 전에는 PR2 를 머지하지 않는다. 낡은 CI 결과로 버전 PR 이 머지될 수 있기 때문이다.
 
 ## PR 나누기
 
