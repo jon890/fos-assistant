@@ -18,7 +18,7 @@
 | [대화 답장](chat-reference/README.md) | 일부 구현 | [스펙](chat-reference/spec.md), [설계](chat-reference/design.md) |
 | [사진 참조를 고정한 원고와 단계별 검증](content-draft/README.md) | 구현됨 | 없음 |
 | [비서가 만든 이미지](generated-image/README.md) | 구현됨 | [스펙](generated-image/spec.md), [설계](generated-image/design.md) |
-| [지난 대화 화면 없애기와 예전 대화 정리](history-removal/README.md) | 설계까지 | [스펙](history-removal/spec.md), [설계](history-removal/design.md) |
+| [지난 대화 화면 없애기와 예전 대화 정리](history-removal/README.md) | 일부 구현 | [스펙](history-removal/spec.md), [설계](history-removal/design.md) |
 | [답이 도는 중 보낸 글의 말풍선과 읽음 표시](instant-bubble/README.md) | 구현됨 | [스펙](instant-bubble/spec.md), [설계](instant-bubble/design.md) |
 | [휴대폰의 기본 대화와 맡긴 일 카드](mobile-default-chat/README.md) | 구현됨 | [스펙](mobile-default-chat/spec.md), [설계](mobile-default-chat/design.md) |
 | [지난 선택 카드 열어 두기](open-ask-cards/README.md) | 구현됨 | [스펙](open-ask-cards/spec.md), [설계](open-ask-cards/design.md) |

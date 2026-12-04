@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.application;
 
+import com.bifos.assistant.deploy.application.port.InterruptibleWork;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.usage.execution.config.UserExecutionProperties;
 import com.bifos.assistant.hermes.config.HermesProperties;
@@ -40,7 +41,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 @Slf4j
 @RequiredArgsConstructor
-public class UserExecutionLimiter {
+public class UserExecutionLimiter implements InterruptibleWork {
 
     /** Hermes 에 닿지 못해 다시 묻는 간격은 여기까지만 늘린다. */
     private static final Duration MAX_RETRY_INTERVAL = Duration.ofSeconds(5);
@@ -220,6 +221,20 @@ public class UserExecutionLimiter {
         int remote = remoteEndHolds.values().stream().mapToInt(Set::size).sum();
         int turns = turnSlots.values().stream().mapToInt(Integer::intValue).sum();
         return rows + remote + turns;
+    }
+
+
+    /**
+     * 배포의 끊길 일을 종류별로 답한다(무중단 배포 스펙 REQ3). 도는 실행 줄, Hermes 에 보낸 중지가 확인되지 않은 실행, 열린 turn 자리다.
+     *
+     * <p>{@link #runningTotal()} 과 같은 까닭으로 줄을 메모리 자리보다 먼저 읽는다.
+     */
+    @Override
+    public Map<String, Integer> count() {
+        int rows = executions.findByStatus(ExecutionStatus.RUNNING).size();
+        int remote = remoteEndHolds.values().stream().mapToInt(Set::size).sum();
+        int turns = turnSlots.values().stream().mapToInt(Integer::intValue).sum();
+        return Map.of("RUNNING_EXECUTIONS", rows, "UNCONFIRMED_STOPS", remote, "OPEN_TURNS", turns);
     }
 
 

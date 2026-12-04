@@ -1,21 +1,28 @@
 import { z } from "zod";
 import { TossinvestError } from "./errors.ts";
-import type { Exchange } from "./transport.ts";
+import { apiErrorCode, type Exchange } from "./transport.ts";
 import { SYMBOL } from "./constants.ts";
 import { operationFor } from "./api-contract.ts";
 
 export const reject = (): never => {
   throw new TossinvestError("TOSSINVEST_INVALID_INPUT");
 };
+export const REJECTED = "TOSSINVEST_ORDER_REJECTED";
+const AFTER_SEND = new Set([
+  REJECTED,
+  "TOSSINVEST_INVALID_INPUT",
+  "TOSSINVEST_UNAUTHORIZED",
+  "TOSSINVEST_IP_NOT_ALLOWED",
+  "TOSSINVEST_FORBIDDEN",
+  "TOSSINVEST_ACCOUNT_NOT_FOUND",
+  "TOSSINVEST_OUTCOME_UNKNOWN",
+]);
 export const UNKNOWN = "TOSSINVEST_OUTCOME_UNKNOWN";
 /** fetch가 시작된 뒤에는 명백한 거절만 FAILED로 보존한다. */
 export function financialFailure(error: unknown, started: boolean): never {
   if (
     started &&
-    !(
-      error instanceof TossinvestError &&
-      error.code === "TOSSINVEST_INVALID_INPUT"
-    )
+    !(error instanceof TossinvestError && AFTER_SEND.has(error.code))
   )
     throw new TossinvestError(UNKNOWN);
   throw error;
@@ -26,11 +33,6 @@ export const TRADE_OPERATIONS = {
   cancel_order: "CANCEL",
 } as const;
 export type TradeTool = keyof typeof TRADE_OPERATIONS;
-/** 운영 server가 등록하는 실행 도구다. 정정은 열지 않는다(ADR-20261013 / financial-order-opening). */
-export const OPEN_TRADE_TOOLS: readonly [TradeTool, ...TradeTool[]] = [
-  "create_order",
-  "cancel_order",
-];
 export type Args = Record<string, any>;
 export function financialOperation(method: "POST" | "DELETE", path: string) {
   const operation = operationFor(method, path);
@@ -56,7 +58,7 @@ export const MODEL_SCHEMAS = {
     ...quantities,
     orderAmount: decimal.optional(),
     timeInForce: tif.optional(),
-    confirmHighValueOrder: z.literal(false).optional(),
+    confirmHighValueOrder: z.boolean().optional(),
   }),
   modify_order: z.strictObject({
     orderId,
@@ -89,6 +91,7 @@ export const EXECUTION_SCHEMAS = {
     orderAmount: decimal.optional(),
     timeInForce: tif,
     clientOrderId: z.uuid(),
+    confirmHighValueOrder: z.literal(true).optional(),
     ...scope,
   }),
   modify_order: z.strictObject({
@@ -198,6 +201,7 @@ export function tradingBody(tool: TradeTool, args: Args): Args {
       "orderType",
       "orderAmount",
       "clientOrderId",
+      "confirmHighValueOrder",
     ]);
   }
   const value = canonicalDecimal(args.quantity);
@@ -219,6 +223,7 @@ export function tradingBody(tool: TradeTool, args: Args): Args {
     "price",
     "timeInForce",
     "clientOrderId",
+    "confirmHighValueOrder",
   ]);
 }
 const pick = (args: Args, fields: string[]): Args =>
@@ -278,6 +283,7 @@ const UNAUTHORIZED = [
   "token-revoked",
   "login-user-not-found",
 ];
+const FORBIDDEN = ["forbidden", "ip-not-allowed", "edge-blocked"];
 const REJECTIONS: Record<string, Record<number, string[]>> = {
   createOrder: {
     400: [
@@ -286,6 +292,7 @@ const REJECTIONS: Record<string, Record<number, string[]>> = {
       "invalid-request",
     ],
     401: UNAUTHORIZED,
+    403: FORBIDDEN,
     422: [
       "account-restricted",
       "amount-order-outside-regular-hours",
@@ -310,6 +317,7 @@ const REJECTIONS: Record<string, Record<number, string[]>> = {
       "us-modify-quantity-not-supported",
     ],
     401: UNAUTHORIZED,
+    403: FORBIDDEN,
     404: ["account-not-found", "order-not-found"],
     422: [
       "account-restricted",
@@ -323,6 +331,7 @@ const REJECTIONS: Record<string, Record<number, string[]>> = {
   cancelOrder: {
     400: ["account-header-required"],
     401: UNAUTHORIZED,
+    403: FORBIDDEN,
     404: ["order-not-found"],
     422: ["cancel-restricted", "order-hours-closed"],
   },
@@ -344,7 +353,21 @@ export function financialResult(operationId: string, response: Exchange): any {
         (response.status === 409 &&
           ["modifyOrder", "cancelOrder"].includes(operationId) &&
           TERMINAL.has(error.code)));
-    throw new TossinvestError(rejected ? "TOSSINVEST_INVALID_INPUT" : UNKNOWN);
+    const code = rejected
+      ? response.status === 401 ||
+        response.status === 403 ||
+        error.code === "account-not-found"
+        ? apiErrorCode(response)
+        : REJECTED
+      : UNKNOWN;
+    const upstream = schemaMatches
+      ? {
+          code: error.code,
+          message: error.message,
+          data: error.data ?? undefined,
+        }
+      : undefined;
+    throw new TossinvestError(code, undefined, upstream);
   }
   if (
     response.status !== 200 ||

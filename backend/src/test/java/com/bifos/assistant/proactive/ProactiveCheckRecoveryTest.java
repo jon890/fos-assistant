@@ -107,7 +107,7 @@ class ProactiveCheckRecoveryTest {
         user = users.save(AppUser.of("recovery-" + suffix + "@example.com", "복구", 1L, UserRole.MEMBER));
         agent = agents.save(agent("recovery-" + suffix, false));
         connector = agents.save(agent("recovery-connector-" + suffix, true));
-        conversation = conversations.save(Conversation.startedForCheck(user.id(), "먼저 살펴보기 · 커리어", agent.id(), STARTED));
+        conversation = conversations.save(Conversation.startedForCheckRun(user.id(), "먼저 살펴보기 · 커리어", agent.id(), STARTED));
     }
 
 

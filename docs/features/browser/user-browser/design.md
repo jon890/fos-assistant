@@ -127,14 +127,14 @@ state = { phase: "waiting" } | { phase: "watching", base: string } | { phase: "o
 | DECISION2 | 화면 부품 | `BrowserScreen` 을 그대로 쓰고 선택 속성 `onTabs` 와 `onReopen` 만 더한다 | 작성자 | 스펙 DECISION20 이 `/browser` 와 같은 도구 줄이다. 입력 변환, 확인 창, 다시 열기를 두 벌로 두지 않는다 |
 | DECISION3 | 새 카드 판정 | 처음 성공한 읽기의 번호 집합에 없는 번호 | 작성자 | 서버 시각(`createdAt`)과 브라우저 시계를 비교하면 시계가 어긋난 기기에서 열리지 않거나 이미 있던 것이 열린다. 번호 집합은 같은 뜻을 시계 없이 판정한다 |
 | DECISION4 | 알림 진입의 표시 | 주소 검색어 `?handoff=open` | 작성자 | 알림 응답에 넘기기 번호가 없고(스펙 DECISION14) Control Plane 을 바꾸지 않는다. 검색어는 같은 대화에서 다시 눌러도 바뀌어 받을 수 있다 |
-| DECISION5 | ADR | 새 ADR [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/ADR-20261112-handoff-drawer.md) 를 웹 모듈에 두고, [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 카드 행 가운데 「새 창을 열고」 를 대체된 부분으로 적는다 | 작성자 | 받아들인 결정의 일부(카드가 새 창을 연다)를 바꾸므로 덮어쓰지 않고 대체로 남긴다. 결정을 지키는 코드가 웹에만 있다 |
+| DECISION5 | ADR | 새 ADR [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/archive/ADR-20261112-handoff-drawer.md) 를 웹 모듈에 두고, [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 카드 행 가운데 "새 창을 열고" 를 대체된 부분으로 적는다 | 작성자 | 받아들인 결정의 일부(카드가 새 창을 연다)를 바꾸므로 덮어쓰지 않고 대체로 남긴다. 결정을 지키는 코드가 웹에만 있다 |
 | DECISION6 | 밀린 뒤 「다시 열기」 | 패널에서는 `onReopen` 으로 `BrowserScreen` 을 새로 만들어 넘긴 탭으로 다시 옮긴다. `/browser` 는 지금처럼 지금 탭에 머문다 | 작성자 | 스펙 DECISION18 로 창마다 패널이 열려 밀리는 일이 흔하다. 다시 열었을 때 다른 탭이 보이면 REQ1 의 「그 카드의 탭」 과 어긋난다 |
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 넘기기 카드가 대화 위 패널을 연다 | architecture | [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/ADR-20261112-handoff-drawer.md). [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 카드 행 일부를 대체한다 | 이 설계의 「인터페이스와 데이터」, `docs/features/browser/user-browser/README.md` 의 「대화 위 화면」 |
+| 넘기기 카드가 대화 위 패널을 연다 | architecture | [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/archive/ADR-20261112-handoff-drawer.md). [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 카드 행 일부를 대체한다 | 이 설계의 "인터페이스와 데이터", `docs/features/browser/user-browser/README.md` 의 "대화 위 화면" |
 
 ## PR2 넘기기 어휘 확장과 블로그 넘기기
 
@@ -321,4 +321,4 @@ Control Plane 과 웹 → fos-ctx 1.8.0 → 플러그인. 순서를 어겨도 �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 승인 카드를 입력창 위에서 옆 패널 「할 일」 탭으로 옮긴다 | architecture | [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md). `connector-policy.md` 의 40% 규칙을 대체한다 | 이 절, `docs/features/connectors/connector-policy/README.md` 의 「화면」 |
+| 승인 카드를 입력창 위에서 옆 패널 "할 일" 탭으로 옮긴다 | architecture | [ADR-20261113 / todo-tab](../../../../web/docs/adr/archive/ADR-20261113-todo-tab.md). `connector-policy.md` 의 40% 규칙을 대체한다 | 이 절, `docs/features/connectors/connector-policy/README.md` 의 "화면" |

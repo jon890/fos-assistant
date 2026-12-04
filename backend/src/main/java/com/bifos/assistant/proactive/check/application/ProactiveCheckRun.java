@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.feedback.application.ReactionLedger;
 import com.bifos.assistant.followup.application.FollowUpService;
@@ -97,8 +98,6 @@ public class ProactiveCheckRun implements CheckTurn {
     private volatile String input;
     /** 멈춤 알림 줄의 글을 내줬다. 그 줄은 부르는 쪽이 저장했다. */
     private volatile boolean stopped;
-    /** 점검 대화에 {@code ASSISTANT} 답으로 남긴 글이다. 기본 대화에 옮긴 줄로 다시 적는다. 알림 줄이나 무소식이면 null 이다. */
-    private volatile String answered;
 
 
     /**
@@ -107,8 +106,9 @@ public class ProactiveCheckRun implements CheckTurn {
      * @param executions 지난 살펴보기의 루트 실행 줄을 읽어 Memory 문맥 지문을 견준다
      * @param chat 상한에 닿은 turn 을 멈춘다
      * @param followUps 결과 블록의 제안을 저장하고, 문제 후보가 이미 챙기는 할 일과 같은지 본다
-     * @param suggestions 입력에 그 대화의 최근 제안을 싣는다
+     * @param suggestions 입력에 그 사용자와 에이전트의 살펴보기가 낸 최근 제안을 넣는다
      * @param reactions 최근 제안의 마지막 사용자 반응을 읽어 입력에 싣는다
+     * @param rooms "그 뒤 사용자가 기본 대화에 보낸 메시지" 를 셀 기본 대화를 찾는다
      * @param wakeMemory 그 에이전트가 받는 기억에서 지난 살펴보기 뒤에 바뀐 항목과 이어진 항목을 꺼내 입력에 싣는다
      */
     record Deps(
@@ -119,6 +119,7 @@ public class ProactiveCheckRun implements CheckTurn {
         ReactionLedger reactions,
         WakeMemoryRead wakeMemory,
         ChatMessageRepository messages,
+        RoomConversations rooms,
         AgentExecutionRepository executions,
         ContextAssembler contextAssembler,
         CheckResultParser parser,
@@ -261,15 +262,13 @@ public class ProactiveCheckRun implements CheckTurn {
         if (briefing()) {
             return results.briefingAnswer(output, briefingContext);
         }
-        CheckAnswer answer = results.answer(executionId, output);
-        answered = answer.notice() || answer.omit() ? null : answer.text();
-        return answer;
+        return results.answer(executionId, output);
     }
 
 
-    /** 점검 대화에 답으로 남긴 글. 알림 줄로 끝났거나 남긴 답이 없으면 비어 있다. */
-    Optional<String> answered() {
-        return Optional.ofNullable(answered);
+    /** 점검 자리에 답을 남겼을 때 기본 대화에 남길 요약. 알림 줄로 끝났거나 남긴 답이 없으면 비어 있다. */
+    Optional<CheckRoomSummary> summary() {
+        return Optional.ofNullable(results.summary());
     }
 
 

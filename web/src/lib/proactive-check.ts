@@ -32,8 +32,6 @@ export type ProactiveCheckLastCheck = {
 export type ProactiveCheckStatus = {
   available: boolean;
   blockers: ProactiveCheckBlocker[];
-  /** 요청자의 점검 대화다. 아직 없으면 null 이다. */
-  conversationId: string | null;
   lastCheck: ProactiveCheckLastCheck | null;
 };
 
@@ -78,6 +76,8 @@ export function startProactiveCheck(code: string): Promise<Response> {
 /** 시작 요청에서만 뜻이 정해지는 오류 코드의 문구다. 나머지는 공용 문구를 쓴다. */
 export const START_FAILURES: Record<string, string> = {
   USER_BUSY: "진행 중인 작업이 끝난 뒤 다시 눌러 주세요.",
+  // 배포 중이라 새 실행을 잠깐 받지 않는다(무중단 배포 스펙 REQ1).
+  SERVICE_UPDATING: "업데이트 중이에요. 잠시 뒤 다시 해 주세요.",
 };
 
 /** 막는 까닭 하나를 사용자가 할 일이 드러나는 문장으로 바꾼다. */

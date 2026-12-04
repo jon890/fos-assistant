@@ -30,7 +30,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** 변화 신호와 기억에서 꺼낸 최근 일, 그 점검 대화의 최근 제안과 최근 보고가 알린 것을 살펴보기 입력으로 조립한다. */
+/** 변화 신호와 기억에서 꺼낸 최근 일, 그 사용자와 에이전트의 최근 제안과 최근 보고가 알린 것을 살펴보기 입력으로 조립한다. */
 class ProactiveCheckInput {
     private static final String UNKNOWN = "모름";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC);
@@ -75,7 +75,6 @@ class ProactiveCheckInput {
 
 
     String buildInput(Instant now) {
-        Long conversationId = check.conversationId();
         StringBuilder text = new StringBuilder(event == null ? OPENING : EVENT_OPENING)
             .append("\n\n지금 시각: ")
             .append(now);
@@ -84,10 +83,10 @@ class ProactiveCheckInput {
         }
         text.append("\n\n변화 신호\n");
         Optional<ProactiveCheck> last = deps.checks()
-            .findFirstByConversationIdAndStatusNotAndSkippedReasonIsNullAndTriggerNotOrderByIdDesc(
-                conversationId, CheckStatus.RUNNING, CheckTrigger.EVENT);
+            .findFirstByUserIdAndAgentIdAndStatusNotAndSkippedReasonIsNullAndTriggerInOrderByIdDesc(
+                owner.id(), agentId, CheckStatus.RUNNING, CheckTrigger.WAKE_TRIGGERS);
         if (last.isEmpty()) {
-            text.append("- 지난 살펴보기: 처음\n- 그 뒤 사용자가 이 대화에 보낸 메시지: ")
+            text.append("- 지난 살펴보기: 처음\n- 그 뒤 사용자가 기본 대화에 보낸 메시지: ")
                 .append(UNKNOWN)
                 .append("\n- Memory 문맥이 지난 살펴보기와 같은지: ")
                 .append(UNKNOWN);
@@ -96,7 +95,7 @@ class ProactiveCheckInput {
             Instant endedAt = previous.finishedAt();
             text.append("- 지난 살펴보기: ")
                 .append(endedAt == null ? previous.startedAt() : endedAt)
-                .append("\n- 그 뒤 사용자가 이 대화에 보낸 메시지: ")
+                .append("\n- 그 뒤 사용자가 기본 대화에 보낸 메시지: ")
                 .append(userMessagesAfter(endedAt))
                 .append("\n- Memory 문맥이 지난 살펴보기와 같은지: ")
                 .append(memorySignal(previous));
@@ -104,8 +103,8 @@ class ProactiveCheckInput {
         // 사건 실행은 새 항목만 보므로 두 경계에서 뺀다(ADR-20261105 / event-watch).
         // 앞 살펴보기는 시작할 때 입력을 만들었으므로 그 시작 시각부터 본다. 실패하거나 멈춘 살펴보기는 모델이 결과를 내지 못해 경계를 옮기지 않는다
         Instant since = deps.checks()
-            .findFirstByConversationIdAndStatusAndTriggerNotOrderByIdDesc(
-                conversationId, CheckStatus.SUCCEEDED, CheckTrigger.EVENT)
+            .findFirstByUserIdAndAgentIdAndStatusAndTriggerInOrderByIdDesc(
+                owner.id(), agentId, CheckStatus.SUCCEEDED, CheckTrigger.WAKE_TRIGGERS)
             .map(ProactiveCheck::startedAt)
             .orElse(null);
         text.append("\n\n").append(deps.wakeMemory().section(owner, agentId, since, now));
@@ -115,13 +114,14 @@ class ProactiveCheckInput {
     }
 
 
-    /** 그 시각 뒤 사용자가 점검 대화에 보낸 메시지 수. 시각이 없으면 「모름」 이다. */
+    /** 그 시각 뒤 사용자가 기본 대화에 보낸 메시지 수. 시각이 없으면 「모름」, 기본 대화가 없으면 0개다. */
     private String userMessagesAfter(Instant after) {
         if (after == null) {
             return UNKNOWN;
         }
-        return deps.messages()
-            .countByConversationIdAndRoleAndCreatedAtAfter(check.conversationId(), MessageRole.USER, after)
+        return deps.rooms().find(owner.id())
+            .map(room -> deps.messages().countByConversationIdAndRoleAndCreatedAtAfter(room.id(), MessageRole.USER, after))
+            .orElse(0L)
             + "개";
     }
 
@@ -149,7 +149,7 @@ class ProactiveCheckInput {
 
 
     /**
-     * 그 점검 대화의 최근 제안 줄을 한 줄씩 적고 {@code <external-data>} 로 감싼다. 제목이 모델이 쓴 글이기 때문이다. 상태와 반응 낱말은
+     * 그 사용자와 에이전트의 살펴보기가 낸 최근 제안 줄을 한 줄씩 적고 {@code <external-data>} 로 감싼다. 제목이 모델이 쓴 글이기 때문이다. 상태와 반응 낱말은
      * Control Plane 이 정하지만 같은 줄의 제목과 함께 감싼다.
      *
      * <p>거절한 줄은 싣고 받아들이지 않은 채 만료한 줄은 싣지 않는다. 반응은 그 줄에 사용자가 남긴 마지막 반응 사건이다.
@@ -157,8 +157,7 @@ class ProactiveCheckInput {
     private String recentSuggestions(Instant now) {
         ProactiveCheckProperties limits = deps.properties().current();
         List<RecentSuggestion> recent = deps.suggestions()
-            .recent(
-                owner.id(), check.conversationId(), now.minus(limits.digestWindow()), now, limits.digestMaxItems());
+            .recentOfCheckAgent(owner.id(), agentId, now.minus(limits.digestWindow()), now, limits.digestMaxItems());
         if (recent.isEmpty()) {
             return NO_RECENT_SUGGESTIONS;
         }
@@ -178,7 +177,7 @@ class ProactiveCheckInput {
 
 
     /**
-     * 같은 점검 대화의 최근 보고가 알린 발견과 받아들인 문제 키를 한 줄씩 적고 {@code <external-data>} 로 감싼다. 제목과 문제 키가 모델이 쓴
+     * 같은 사용자와 에이전트의 최근 보고가 알린 발견과 받아들인 문제 키를 한 줄씩 적고 {@code <external-data>} 로 감싼다. 제목과 문제 키가 모델이 쓴
      * 글이기 때문이다. 둘을 합쳐 {@code digest-max-items} 줄까지 최근 보고부터 싣는다.
      *
      * <p>메시지 수는 그 보고를 남긴 살펴보기가 끝난 뒤부터 센다. 같은 살펴보기의 발견은 한 번만 센다.
@@ -186,8 +185,8 @@ class ProactiveCheckInput {
     private String recentReported(Instant now) {
         ProactiveCheckProperties limits = deps.properties().current();
         List<ProactiveCheck> reported = deps.checks()
-            .findByConversationIdAndReportIsNotNullAndStartedAtAfterOrderByIdDesc(
-                check.conversationId(), now.minus(limits.digestWindow()));
+            .findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+                owner.id(), agentId, now.minus(limits.digestWindow()), CheckTrigger.SPOT_TRIGGERS);
         Map<Long, String> countsByCheck = new HashMap<>();
         String lines = reported.stream()
             .flatMap(previous -> Stream.concat(

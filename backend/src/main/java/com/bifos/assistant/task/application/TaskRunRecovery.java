@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.deploy.application.port.InterruptibleWork;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.task.domain.TaskRun;
@@ -9,6 +10,7 @@ import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,11 +28,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>{@link TaskDispatcher} 는 이 정리가 끝난 뒤에야 돈다. 그 전에 연 줄을 정리가 닫지 않게 하기 위해서다. 정리가 예외로
  * 끝나도 끝난 것으로 적는다. 적지 않으면 다시 띄울 때까지 어떤 작업도 발화하지 않는다.
+ *
+ * <p>재시작하면 이 정리가 닫을 {@code RUNNING} 발화를 배포 전에 끊길 일로 센다(무중단 배포 스펙 REQ3). 맡기기 발화는 대화 잠금만 잡고 turn
+ * 자리를 쓰지 않아, 발화 줄을 {@code RUNNING} 으로 적은 뒤 맡긴 실행 줄이 생기기 전까지는 다른 원본에 잡히지 않는다. 그 틈을 이 수가 덮는다.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class TaskRunRecovery {
+public class TaskRunRecovery implements InterruptibleWork {
 
     private final TaskRunRepository runs;
     private final TaskRepository tasks;
@@ -57,6 +62,12 @@ public class TaskRunRecovery {
         } finally {
             finished.set(true);
         }
+    }
+
+
+    @Override
+    public Map<String, Integer> count() {
+        return Map.of("RUNNING_TASK_RUNS", Math.toIntExact(runs.countByStatus(TaskRunStatus.RUNNING)));
     }
 
 

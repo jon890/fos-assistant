@@ -3,6 +3,7 @@
 import {
   useCallback,
   useMemo,
+  useState,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -35,6 +36,7 @@ import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
 import { ElsewhereLines } from "./elsewhere-lines";
 import { useRoomFollowUps } from "./use-room-follow-ups";
+import { useProductOffers } from "./use-product-offers";
 
 /**
  * 사람이 확인할 카드를 대화 흐름에 놓고 위 막대 한 줄(`progress`)과 「할 일」 단추(`entry`), 옆 패널의 「할 일」 탭을 만든다. 자리 규칙은
@@ -139,9 +141,17 @@ export function useConversationTodo({
     () => new Set(flowTasks.flatMap((card) => card.approvalIds)),
     [flowTasks],
   );
-  const approvals = useApprovalList({
+  /** 판매처 단추가 승인 카드를 연 횟수다. 승인 줄을 다시 읽게 한다 */
+  const [offerChoices, setOfferChoices] = useState(0);
+  const offers = useProductOffers({
     conversationId,
     refreshKey,
+    shownAnswers,
+    onChosen: () => setOfferChoices((count) => count + 1),
+  });
+  const approvals = useApprovalList({
+    conversationId,
+    refreshKey: refreshKey + offerChoices,
     attached: attachedApprovals,
     shownAnswers,
   });
@@ -270,15 +280,19 @@ export function useConversationTodo({
     const followUpCards = followUps.forAnswer(executionId);
     const answerApprovals = approvals.renderForAnswer(executionId);
     const answerHandoffs = handoffs.othersFor(executionId);
+    const answerOffers = offers.forAnswer(executionId);
     if (
       mine.length === 0 &&
       followUpCards.length === 0 &&
       answerApprovals === null &&
-      answerHandoffs.length === 0
+      answerHandoffs.length === 0 &&
+      answerOffers.length === 0
     )
       return null;
 
     return [
+      // 상품 고르기 카드는 그 카드가 연 승인 카드보다 먼저 그린다.
+      ...answerOffers,
       // 맡긴 일 카드에 붙지 않은 그 답의 승인과 넘기기 카드다. 답 바로 아래, 맡긴 일 카드보다 먼저 그린다.
       answerApprovals,
       ...answerHandoffs,
@@ -345,12 +359,13 @@ export function useConversationTodo({
         ...handoffs.looseOthers,
         ...looseTasks.map(taskView),
         ...followUps.loose,
+        ...offers.loose,
         approvals.view,
         tasks.elsewhere.length > 0 ? (
           <ElsewhereLines key="elsewhere" lines={tasks.elsewhere} />
         ) : null,
       ],
-      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     entry,

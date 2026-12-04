@@ -9,4 +9,12 @@ public interface PersonalCredentials {
 
     /** 그 사용자의 그 선언 토큰 항목이 「입력됨」 이거나 「거절됨」 인가. 없거나 「지우는 중」 이면 거짓이다. */
     boolean usable(Long userId, String declarationId);
+
+
+    /** 지우는 중을 포함해 그 선언의 항목이 남아 있는가. */
+    boolean contains(Long userId, String declarationId);
+
+
+    /** 상태와 관계없이 그 사용자의 토큰 항목이 하나라도 남았는가. */
+    boolean containsAny(Long userId);
 }

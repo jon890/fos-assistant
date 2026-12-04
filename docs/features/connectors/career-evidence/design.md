@@ -33,7 +33,7 @@
 근거 파일의 주인은 사용자별 실행 공간 `/workspace` 다. 같은 사용자의 모든 에이전트가 같은 `/workspace` 를 쓴다(`sandbox.py` 의 `_sandbox_workspace` 가 주인 키 `u<사용자 번호>` 로 정한다). 그래서 기본 비서가 쓴 파일과 첨부를 커리어 에이전트가 같은 경로로 읽는다.
 Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않는다(스펙 DECISION6). 새 테이블과 컬럼은 없다.
 
-의존 방향은 지금과 같다. 커리어 플러그인은 Control Plane 을 부르지 않고, Control Plane 과 대시보드 plugin 은 manifest 칸으로만 플러그인을 안다([ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md), rule-65).
+의존 방향은 지금과 같다. 커리어 플러그인은 Control Plane 을 부르지 않고, Control Plane 과 대시보드 plugin 은 manifest 칸으로만 플러그인을 안다([ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md), rule-65).
 
 ## 인터페이스와 데이터
 

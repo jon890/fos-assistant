@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
@@ -55,10 +56,13 @@ class ChatRunEvents {
     private final TurnCancellation turns;
     private final UserExecutionLimiter limiter;
     private final BackgroundTasks backgroundTasks;
+    private final DeployIntake intake;
 
 
     String submit(PendingTurn pending) {
         try {
+            // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
+            intake.checkSubmit("chat-turn");
             executions.markSubmitted(pending.execution());
             executions.beginEventObservation(pending.execution());
             lostRunRelease.beforeSubmit(pending.command());

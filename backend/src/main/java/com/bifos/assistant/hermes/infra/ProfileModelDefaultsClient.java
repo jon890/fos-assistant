@@ -50,6 +50,17 @@ public class ProfileModelDefaultsClient {
         if (known != null && now.isBefore(known.expiresAt())) {
             return known.value();
         }
+        ProfileModelDefaults defaults = readCurrent(profile);
+        cache.put(profile, new Cached(now.plus(TTL), defaults));
+        return defaults;
+    }
+
+
+    /** 실행 허용 여부를 판정할 때는 저장해 둔 값 대신 지금 설정을 읽는다. */
+    public ProfileModelDefaults readCurrent(String profile) {
+        if (!HermesProfileName.isValid(profile)) {
+            return null;
+        }
         ProfileModelDefaults defaults = null;
         try {
             JsonNode row = client.get()
@@ -66,7 +77,6 @@ public class ProfileModelDefaultsClient {
             Integer status = ex instanceof RestClientResponseException response ? response.getStatusCode().value() : null;
             log.warn("profile 기본값을 읽지 못했다 profile={} kind={} status={}", profile, ex.getClass().getSimpleName(), status);
         }
-        cache.put(profile, new Cached(now.plus(TTL), defaults));
         return defaults;
     }
 

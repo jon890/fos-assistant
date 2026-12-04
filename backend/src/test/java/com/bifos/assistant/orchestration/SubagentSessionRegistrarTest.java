@@ -405,7 +405,7 @@ class SubagentSessionRegistrarTest {
         registrar.register(PROFILE_A, turnRoot, turnRoot, orphanGrandchild, new SubagentRegistrationOptions("sa-1", true, "목표"));
 
         String checkRoot = newRoot();
-        conversationTurn(Conversation.startedForCheck(dad.id(), "점검", null, Instant.now()), checkRoot);
+        conversationTurn(Conversation.startedForCheckRun(dad.id(), "점검", null, Instant.now()), checkRoot);
         String checkChild = newChild();
         registrar.register(PROFILE_A, checkRoot, checkRoot, checkChild, reports);
 

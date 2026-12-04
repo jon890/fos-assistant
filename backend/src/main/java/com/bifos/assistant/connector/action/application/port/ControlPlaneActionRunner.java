@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.action.application.port;
 
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Map;
 
@@ -22,6 +23,16 @@ public interface ControlPlaneActionRunner {
      * @param args 카드에 보인 인자. 저장 해시와 맞는 것만 받는다
      */
     ControlPlaneActionOutcome run(CurrentUser user, Map<String, String> args);
+
+
+    /**
+     * 승인 줄을 함께 받는다. 실행 맥락이 필요한 동작(작업 기록을 남기는 화면 조작)이 넘겨 쓴다. 기본은 {@link #run(CurrentUser, Map)} 이다.
+     *
+     * @param action 승인한 줄. 트랜잭션 밖에서 부르면 분리된 엔티티라 칸만 읽는다
+     */
+    default ControlPlaneActionOutcome run(CurrentUser user, Map<String, String> args, ConnectorAction action) {
+        return run(user, args);
+    }
 
 
     /**

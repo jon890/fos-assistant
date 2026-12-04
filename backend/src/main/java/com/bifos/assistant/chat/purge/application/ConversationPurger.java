@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.purge.application;
 
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.chat.purge.application.port.ConversationActionPurge;
+import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftCleaner;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.attachment.application.MediaObservationCleaner;
@@ -85,6 +86,7 @@ public class ConversationPurger {
     private final MediaObservationCleaner observations;
     private final ContentDraftCleaner drafts;
     private final ConversationActionPurge actions;
+    private final WorkLogResults workLogs;
 
     /** 실패한 대화를 다음에 다시 볼 시각과 그때 기다릴 간격, 잇단 실패 수다. */
     private final Map<Long, Backoff> backoffs = new ConcurrentHashMap<>();
@@ -178,8 +180,13 @@ public class ConversationPurger {
         }
         var target = new ChatContentMutationTarget(conversationId, List.of());
         if (conversation.deletedAt() != null && conversation.purgedAt() != null) {
-            // 이미 지운 메시지와 파일은 건드리지 않고, 보존 기간이 끝난 승인 본문만 다시 처리한다.
-            return mutations.run(conversation.userId(), target, () -> actions.eraseBodies(conversationId, now) > 0);
+            // 이미 지운 메시지와 파일은 건드리지 않고, 보존 기간이 끝난 승인 본문만 다시 처리한다. 정리 뒤 승인한 카드가 남긴
+            // 작업 기록의 원문도 함께 지운다(ADR-20261203 / work-log).
+            return mutations.run(conversation.userId(), target, () -> {
+                int erased = actions.eraseBodies(conversationId, now);
+                workLogs.eraseConversation(conversation.publicId());
+                return erased > 0;
+            });
         }
         Conversation prepared = mutations.run(conversation.userId(), target, () -> {
             Conversation current = conversations.findById(conversationId).orElseThrow();
