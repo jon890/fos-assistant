@@ -240,6 +240,17 @@ public class ChatService {
 
 
     /**
+     * 넘기기 카드에서 일을 그만둔 뒤 비서가 그 대화에서 짧게 마무리 답을 쓰는 turn 을 돌린다. 사용자 메시지를 남기지 않고 {@code text} 는 Hermes 입력에만
+     * 쓴다. 대화 잠금은 부르는 쪽이 쥔다.
+     */
+    public void runStopReply(CurrentUser owner, Long conversationId, TurnHandle handle, String text, Consumer<ChatEvent> onEvent) {
+        Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
+        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.StopReply(), onEvent, true, handle);
+        onEvent.accept(ChatTurnCompletion.eventOf(turn));
+    }
+
+
+    /**
      * 쌓인 대기 메시지를 합쳐 사용자 메시지 하나로 turn 을 돌린다(ADR-048).
      *
      * <p>부르는 쪽이 그 대화의 turn 잠금을 이미 잡았다. 잠금을 잡기 전에 읽은 대기 줄은 그 사이 취소되거나 멈췄을 수
