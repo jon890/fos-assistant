@@ -7,6 +7,7 @@ import {
   type PresenceFloat,
   type ShellPresence,
 } from "@/components/shell/chat-chrome";
+import { PRESENCE_INSET } from "@/components/shell/assistant-presence";
 import { runningLine } from "./activity/activity-summary";
 import type { ActivityState } from "./activity/activity-state";
 
@@ -119,7 +120,13 @@ export function useRoomChrome({
   live: boolean;
   activity: ActivityState | null;
   conversationId: string | null;
-}): { presence: ShellPresence; line: ReactNode; float: PresenceFloat } {
+}): {
+  presence: ShellPresence;
+  line: ReactNode;
+  float: PresenceFloat;
+  /** 대화 화면에 달 첫 줄 여백이다. 기본 대화이거나 이력을 읽어 목적을 아직 모르는 동안이다 */
+  inset: string | null;
+} {
   // 이력을 다 읽기 전에는 새 대화 화면인지 몰라 가운데를 비운다(설계 DECISION7). 대화가 없는 화면은 지금처럼 얼굴과 이름을 둔다.
   const presence: ShellPresence = notFound
     ? "shown"
@@ -144,7 +151,9 @@ export function useRoomChrome({
       ) : null) ??
       todo.progress ??
       null);
-  return { presence, line, float };
+  // 이력을 읽는 동안에도 여백을 둬 기본 대화의 첫 줄이 튀지 않는다(assistant-presence 스펙 DECISION25).
+  const inset = room || settling ? PRESENCE_INSET : null;
+  return { presence, line, float, inset };
 }
 
 /** 휴대폰 위 막대의 이름 아래 한 줄 자리와 오른쪽 끝 자리에 기본 대화의 한 줄과 「할 일」 단추를 넣는다 */

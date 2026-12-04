@@ -225,7 +225,7 @@ test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이
 
   const tabs = page.locator("nav[data-tab-bar]");
   const links = tabs.getByRole("link");
-  await expect(links).toHaveCount(4);
+  await expect(links).toHaveCount(5);
   for (const link of await links.all()) {
     const height = (await link.boundingBox())!.height;
     expect(height, "탭 높이").toBeGreaterThanOrEqual(44);
