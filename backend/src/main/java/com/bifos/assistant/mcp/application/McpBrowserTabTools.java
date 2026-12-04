@@ -216,6 +216,11 @@ public class McpBrowserTabTools {
 
     /** 그 탭을 읽거나 찍는다. 읽지 못하면 {@code failure} 에 도구 결과를 채우고 {@code null} 이다. 읽으면 그 사이트를 도구 줄에 적는다. */
     private PageRead readPage(McpCaller caller, String tabId, Map<String, Object> failure, boolean screenshot) {
+        Optional<Map<String, Object>> owned = ownedSites.tabRefusal(caller, tabId);
+        if (owned.isPresent()) {
+            failure.putAll(owned.get());
+            return null;
+        }
         PageRead read;
         try {
             read = screenshot ? tabs.screenshot(caller.user().id(), tabId) : tabs.read(caller.user().id(), tabId);
@@ -242,11 +247,6 @@ public class McpBrowserTabTools {
             failure.putAll(login.orElseGet(() -> McpBrowserActPlan.readFailure(read.status())));
             return null;
         }
-        Optional<Map<String, Object>> owned = ownedSites.refusal(caller, "https://" + read.site() + "/");
-        if (owned.isPresent()) {
-            failure.putAll(owned.get());
-            return null;
-        }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
         runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, read.site());
         return read;
@@ -264,7 +264,7 @@ public class McpBrowserTabTools {
         }
         PageClick click;
         try {
-            click = acts.click(caller.user().id(), tabId, ref);
+            click = acts.click(caller.user().id(), tabId, ref, ownedSites.owns(caller));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -291,6 +291,7 @@ public class McpBrowserTabTools {
             case UNKNOWN_ELEMENT, PAGE_CHANGED -> McpToolService.jsonFailure(Map.of("status", status, "message",
                 "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다."),
                 ToolFailureText.alternative(status, "browser_page_read 로 다시 읽고 그 ref 로 다시 부른다"));
+            case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(McpBrowserTabTools::unavailable);
             case BROWSER_STOPPED, UNKNOWN_TAB, BLOCKED_SITE -> McpBrowserActPlan.readFailure(PageReadStatus.valueOf(click.status().name()));
             case TAKEN_OVER -> humanHeld("누르지 않았다");
         };

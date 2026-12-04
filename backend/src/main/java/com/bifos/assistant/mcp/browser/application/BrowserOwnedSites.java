@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
@@ -9,6 +11,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -26,6 +29,7 @@ public class BrowserOwnedSites {
     private static final String STATUS = ServiceConnectRequests.PLUGIN_SITE;
     private final ConnectorSiteOwners owners;
     private final ServiceConnectRequests requests;
+    private final BrowserTabControl tabs;
 
 
     /** 그 주소를 플러그인이 맡으면 도구 결과를, 맡지 않으면 빈 값을 준다. */
@@ -39,6 +43,33 @@ public class BrowserOwnedSites {
                 ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다")));
         }
         return owner.map(found -> found.connected() ? connected(found) : needsConnection(caller, found));
+    }
+
+
+    /**
+     * 그 탭의 지금 주소를 플러그인이 맡으면 읽기와 사진 전에 거절한다. 탭을 찾지 못하면 빈 값이고 읽기가 그 까닭을 준다. 목록을 읽지 못하면 그 뒤 읽기도
+     * 같은 까닭으로 실패하므로 빈 값이다.
+     */
+    public Optional<Map<String, Object>> tabRefusal(McpCaller caller, String tabId) {
+        Optional<CdpTarget> tab;
+        try {
+            tab = tabs.list(caller.user().id()).tabs().stream().filter(each -> each.id().equals(tabId)).findFirst();
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
+        return tab.flatMap(found -> refusal(caller, found.url()));
+    }
+
+
+    /** 누르기가 링크 목적지를 판정할 때 쓴다. 맡는지 알 수 없으면 맡는 것으로 본다. */
+    public Predicate<String> owns(McpCaller caller) {
+        return url -> {
+            try {
+                return owners.owner(caller.user(), url).isPresent();
+            } catch (RuntimeException ex) {
+                return true;
+            }
+        };
     }
 
 

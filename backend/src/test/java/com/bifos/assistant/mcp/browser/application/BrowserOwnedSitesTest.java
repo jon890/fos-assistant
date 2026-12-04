@@ -10,6 +10,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
@@ -19,6 +22,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +36,8 @@ class BrowserOwnedSitesTest {
     private static final String GMAIL = "https://mail.google.com/";
     private final ConnectorSiteOwners owners = mock(ConnectorSiteOwners.class);
     private final ServiceConnectRequests requests = mock(ServiceConnectRequests.class);
-    private final BrowserOwnedSites sites = new BrowserOwnedSites(owners, requests);
+    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final BrowserOwnedSites sites = new BrowserOwnedSites(owners, requests, tabs);
     private McpCaller caller;
 
 
@@ -86,5 +91,31 @@ class BrowserOwnedSitesTest {
 
         assertThat(sites.refusal(caller, GMAIL).orElseThrow().toString()).contains("unavailable");
         verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("탭의 지금 주소를 플러그인이 맡으면 읽기 전에 거절하고, 다른 탭이나 목록 실패는 거절하지 않는다")
+    void tabRefusalChecksCurrentAddress() {
+        when(tabs.list(7L)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "메일", GMAIL), new CdpTarget("T2", "글", "https://example.com/"))));
+        when(owners.owner(OWNER, GMAIL)).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", true, "/connections/gmail")));
+        when(owners.owner(OWNER, "https://example.com/")).thenReturn(Optional.empty());
+
+        assertThat(sites.tabRefusal(caller, "T1")).isPresent();
+        assertThat(sites.tabRefusal(caller, "T2")).isEmpty();
+        assertThat(sites.tabRefusal(caller, "NOPE")).isEmpty();
+        when(tabs.list(7L)).thenThrow(new IllegalStateException("cdp"));
+        assertThat(sites.tabRefusal(caller, "T1")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("목적지 판정은 맡는지 알 수 없으면 맡는 것으로 본다")
+    void ownsFailsClosed() {
+        when(owners.owner(OWNER, GMAIL)).thenThrow(new IllegalStateException("catalog"));
+        when(owners.owner(OWNER, "https://example.com/")).thenReturn(Optional.empty());
+
+        assertThat(sites.owns(caller).test(GMAIL)).isTrue();
+        assertThat(sites.owns(caller).test("https://example.com/")).isFalse();
     }
 }
