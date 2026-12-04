@@ -292,14 +292,6 @@ test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머�
     await page.goto("/");
     await expect(summaryLines(page)).toHaveCount(before + 1);
 
-    // 점검 자리는 지난 대화 목록에 보이지 않는다.
-    await page.goto("/settings/history");
-    await expect(
-      page
-        .getByRole("navigation", { name: "지난 대화" })
-        .getByRole("link")
-        .filter({ hasText: "먼저 살펴보기 ·" }),
-    ).toHaveCount(0);
 
     // 에이전트 화면에서 다시 시작할 수 있다.
     await page.goto(`/agents/${AGENT_CODE}`);

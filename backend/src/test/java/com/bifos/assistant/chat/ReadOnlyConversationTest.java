@@ -5,7 +5,6 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -36,7 +35,6 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.delivery.application.AutoTurnNoticeStatuses;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationView;
 import com.bifos.assistant.chat.turn.presentation.ChatEventStreams;
 import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -219,19 +217,15 @@ class ReadOnlyConversationTest {
 
 
     @Test
-    @DisplayName("대화 응답은 기본 대화에만 writable 참을 내고 보관함 목록은 모두 거짓이며 점검 자리는 목록에 없다")
+    @DisplayName("대화 한 줄 응답은 기본 대화에만 writable 참을 낸다")
     void viewCarriesWritable() {
         Conversation past = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", shopper.id(), Instant.now()));
-        Conversation mine = chat.startEmpty(dad, null);
-        conversations.save(Conversation.startedForCheckRun(dad.id(), "점검", shopper.id(), Instant.now()));
+        Conversation check = conversations.save(Conversation.startedForCheckRun(dad.id(), "점검", shopper.id(), Instant.now()));
         Conversation room = chat.openRoom(dad);
 
         assertThat(controller.conversation(room.publicId()).writable()).isTrue();
-        assertThat(controller.conversations(null, 10).items())
-            .extracting(ConversationView::id, ConversationView::writable)
-            .containsExactlyInAnyOrder(
-                tuple(past.publicId(), false),
-                tuple(mine.publicId(), false));
+        assertThat(controller.conversation(past.publicId()).writable()).isFalse();
+        assertThat(controller.conversation(check.publicId()).writable()).isFalse();
     }
 
 

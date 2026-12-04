@@ -1,6 +1,6 @@
 import { type ActivityPanelTarget } from "./activity/activity-panel";
 import type { Turn } from "./message-bubble";
-import { type useConversation } from "@/components/shell/conversations-provider";
+import type { Conversation } from "@/lib/conversation";
 import type { ChatEvent } from "@/lib/chat-event";
 import type { AgentView } from "@/lib/agent";
 import type { TurnStreamText } from "./turn-stream-text";
@@ -99,6 +99,7 @@ export type ConversationSessionProps = {
   agentsError: boolean;
   onRetryAgents(): void;
   agentCode: string;
-  /** `useConversation(conversationId)` 의 결과다 */
-  currentConversation: ReturnType<typeof useConversation>;
+  currentConversation: Conversation | undefined;
+  refresh(): Promise<void>;
+  replace(row: Conversation): void;
 };

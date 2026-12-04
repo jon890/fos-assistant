@@ -17,9 +17,8 @@ test("검사 전용 사용자는 다른 폭과 반복의 대화가 없는 상태
   page,
 }, testInfo) => {
   await setSession(context, isolatedUser(testInfo, "isolation"));
-  const listed = await page.request.get("/api/chat/conversations");
-  expect(listed.ok()).toBeTruthy();
-  expect(await listed.json()).toEqual({ items: [], nextCursor: null });
+  const room = await page.request.get("/api/chat/room");
+  expect(room.status()).toBe(404);
   const created = await page.request.post("/api/agents", {
     data: { name: "검사 비서" },
   });

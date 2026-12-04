@@ -5,12 +5,10 @@ import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -64,10 +62,7 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     long countByUserIdAndTriggerAndStartedAtAfter(Long userId, CheckTrigger trigger, Instant after);
 
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<ProactiveCheck> findByIdAndUserIdAndReportIsNotNull(Long id, Long userId);
-
-
+    /** 그 사용자가 아직 열지 않은 보고를 최근 것부터 읽는다. */
     List<ProactiveCheck> findByUserIdAndReportIsNotNullAndReportOpenedAtIsNullOrderByStartedAtDesc(Long userId);
 
 

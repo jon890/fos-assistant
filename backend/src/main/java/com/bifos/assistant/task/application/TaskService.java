@@ -205,7 +205,7 @@ public class TaskService {
         }
         Task task = requireTask(user, taskId);
         List<TaskRun> found = runs.findByTaskIdOrderByScheduledForDescIdDesc(task.id(), PageRequest.of(0, limit));
-        Map<Long, UUID> publicIds = conversations.publicIdsOf(found.stream()
+        Map<Long, UUID> publicIds = conversations.activePublicIdsOf(found.stream()
             .map(TaskRun::conversationId)
             .filter(Objects::nonNull)
             .distinct()

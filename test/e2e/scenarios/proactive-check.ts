@@ -402,11 +402,7 @@ export const proactiveCheckScenario: Scenario = {
           `붙은 연결이 있는 살펴보기의 지시가 직접 호출을 말하지 않는다:\n${instructions}`,
         );
 
-        step("점검 자리: 지난 대화 목록에 보이지 않고 사람이 보내면 VALIDATION_FAILED 다");
-        const dadConversations = expectStatus(
-          await call(context, "/chat/conversations?limit=100", { token: context.tokens.dad }), 200, "대화 목록",
-        ).json<{ items: { id: string }[] }>().items;
-        expect(!dadConversations.some((item) => item.id === firstSpot), "지난 대화 목록에 점검 자리가 있다");
+        step("점검 자리: 사람이 보내면 VALIDATION_FAILED 다");
         const readOnly = expectStatus(
           await call(context, "/chat/messages", {
             method: "POST", token: context.tokens.dad, body: { text: "이건 이미 봤어", agentCode: AGENT, conversationId: firstSpot },
@@ -601,16 +597,16 @@ export const proactiveCheckScenario: Scenario = {
         "발견 반응",
       );
 
-      step("다른 사용자: 이 에이전트의 상태 조회와 시작이 404 이고 대화 목록에 이 사용자의 점검 자리가 없다");
+      step("다른 사용자: 이 에이전트의 상태 조회와 시작이 404 이다");
       for (const [method, path] of [["GET", CHECK_PATH], ["POST", `${CHECK_PATH}/runs`]] as const) {
         const foreign = expectStatus(await call(context, path, { method, token: context.tokens.kid }), 404, `다른 사용자의 ${method}`);
         expect(foreign.json<{ code: string }>().code === "AGENT_NOT_FOUND", `다른 사용자의 ${method} 오류 코드가 다르다: ${foreign.body}`);
       }
-      const kidConversations = expectStatus(
-        await call(context, "/chat/conversations?limit=100", { token: context.tokens.kid }), 200, "다른 사용자의 대화 목록",
-      ).json<{ items: { id: string }[] }>().items;
       const dadSpots = [firstSpot, secondSpot, silentSpot, contextSpot];
-      expect(!kidConversations.some((item) => dadSpots.includes(item.id)), "다른 사용자의 대화 목록에 이 사용자의 점검 자리가 있다");
+      for (const id of dadSpots) {
+        expectStatus(await call(context, `/chat/conversations/${id}`, { token: context.tokens.kid }),
+          404, "다른 사용자의 점검 자리 조회");
+      }
 
       step("다른 사용자: 그 사용자의 살펴보기 입력에 이 사용자의 발견이 없다");
       kidAgent = expectStatus(

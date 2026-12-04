@@ -1,7 +1,7 @@
 import type { Locator, Page } from "../../node_modules/@playwright/test/index.js";
 import { contrast, parseRgb, readDrawnPair } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
-import { seedArchived, waitForStartComposer } from "./helpers.ts";
+import { waitForStartComposer } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
 /** `globals.css` 가 두 밝기 모드에서 모두 값을 가져야 하는 색 토큰이다. 이름은 ADR-023 과 ADR-20261203 / warm-palette 의 표를 따른다. */
@@ -269,47 +269,6 @@ test("두 밝기 모드에서 대화 입력창의 테두리는 input 색이다",
     expect(parseRgb(token), `${theme}: --input 과 --border 는 다른 색이어야 이 검사가 뜻이 있다`).not.toEqual(parseRgb(border));
     expect(width, `${theme} 대화 입력창 테두리 두께`).toBe("1px");
     expect(parseRgb(color), `${theme} 대화 입력창 테두리가 --input(${token}) 이어야 한다`).toEqual(parseRgb(token));
-  }
-});
-
-test("대화 지우기 확인 창의 지우기 단추는 destructive 바탕에 destructive-foreground 글자다", async ({ page }, testInfo) => {
-  const title = `색 토큰 지우기 ${testInfo.project.name} ${Date.now()}`;
-  await seedArchived(title);
-  await page.goto("/settings/history");
-  const nav = page.getByRole("navigation", { name: "지난 대화" });
-  await nav.getByRole("button", { name: `${title} 메뉴` }).click();
-  await page.getByRole("menuitem", { name: "지우기" }).click();
-  const confirm = page.getByRole("alertdialog", { name: "대화 지우기" }).getByRole("button", { name: "지우기" });
-  await expect(confirm).toBeVisible();
-  // 앞에서 누른 메뉴 줄의 자리가 확인 단추와 겹치면 hover 색을 읽는다. 바탕 색만 보도록 포인터를 치운다.
-  await page.mouse.move(0, 0);
-
-  const colors = await confirm.evaluate((button) => {
-    const html = document.documentElement;
-    // Button 은 색 바뀜을 transition 으로 보인다. 밝기를 바꾼 바로 뒤에 읽으면 바뀌는 중의 색이 나오므로 끈다.
-    (button as HTMLElement).style.transition = "none";
-    const read = () => {
-      const root = getComputedStyle(html);
-      const own = getComputedStyle(button);
-      return {
-        background: own.backgroundColor,
-        color: own.color,
-        destructive: root.getPropertyValue("--destructive").trim(),
-        destructiveForeground: root.getPropertyValue("--destructive-foreground").trim(),
-      };
-    };
-    html.classList.remove("dark");
-    const light = read();
-    html.classList.add("dark");
-    const dark = read();
-    html.classList.remove("dark");
-    return { light, dark };
-  });
-
-  for (const theme of ["light", "dark"] as const) {
-    const { background, color, destructive, destructiveForeground } = colors[theme];
-    expect(parseRgb(background), `${theme} 지우기 단추 바탕`).toEqual(parseRgb(destructive));
-    expect(parseRgb(color), `${theme} 지우기 단추 글자`).toEqual(parseRgb(destructiveForeground));
   }
 });
 

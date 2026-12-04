@@ -13,7 +13,6 @@ const SCREENS = [
   { url: "/dev-docs", title: "개발 문서", action: false, settings: true },
   { url: "/tasks", title: "예약 작업", action: true, settings: true },
   { url: "/memory", title: "기억", action: false, settings: true },
-  { url: "/settings/history", title: "지난 대화", action: false, settings: true },
 ] as const;
 
 type Box = { x: number; y: number; width: number; height: number };

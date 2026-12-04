@@ -49,7 +49,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -155,27 +154,23 @@ class ConversationMissingAgentTest {
 
 
     @Test
-    @DisplayName("에이전트 행이 없는 대화도 목록에 오고 그 줄의 에이전트 칸만 비어 있다")
-    void conversationWithoutAgentRowStaysInListWithOnlyAgentColumnEmpty() throws Exception {
+    @DisplayName("에이전트 행이 없는 대화를 읽으면 그 대화의 에이전트 칸만 비어 있다")
+    void readsConversationWithoutAgentRowWithEmptyAgentColumns() throws Exception {
         Agent kept = agent("kept");
         Agent gone = agent("gone");
         UUID keptId = conversationOf(kept.id(), "남은 대화");
         UUID orphanId = conversationOf(gone.id(), "행이 없는 대화");
         agents.deleteById(gone.id());
 
-        mvc.perform(get("/api/v1/chat/conversations"))
+        mvc.perform(get("/api/v1/chat/conversations/{id}", keptId))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items.length()").value(2))
-            .andExpect(jsonPath("$.items[?(@.id == '" + keptId + "')].agentCode")
-                .value("kept"))
-            .andExpect(jsonPath("$.items[?(@.id == '" + keptId + "')].agentName")
-                .value("kept"))
-            .andExpect(
-                jsonPath("$.items[?(@.id == '" + orphanId + "')].title").value("행이 없는 대화"))
-            .andExpect(jsonPath("$.items[?(@.id == '" + orphanId + "')].agentCode")
-                .value(Matchers.contains((Object)null)))
-            .andExpect(jsonPath("$.items[?(@.id == '" + orphanId + "')].agentName")
-                .value(Matchers.contains((Object)null)));
+            .andExpect(jsonPath("$.agentCode").value("kept"))
+            .andExpect(jsonPath("$.agentName").value("kept"));
+        mvc.perform(get("/api/v1/chat/conversations/{id}", orphanId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value("행이 없는 대화"))
+            .andExpect(jsonPath("$.agentCode").value(nullValue()))
+            .andExpect(jsonPath("$.agentName").value(nullValue()));
     }
 
 
@@ -191,16 +186,15 @@ class ConversationMissingAgentTest {
         deleted.markDeleted(Instant.now());
         agents.save(deleted);
 
-        mvc.perform(get("/api/v1/chat/conversations"))
+        mvc.perform(get("/api/v1/chat/conversations/{id}", keptId))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items[?(@.id == '" + keptId + "')].agentIcon").value(Matchers.contains("🛍️")))
-            .andExpect(jsonPath("$.items[?(@.id == '" + keptId + "')].agentColor").value(Matchers.contains("ROSE")))
-            .andExpect(jsonPath("$.items[?(@.id == '" + deletedId + "')].agentCode")
-                .value(Matchers.contains((Object)null)))
-            .andExpect(jsonPath("$.items[?(@.id == '" + deletedId + "')].agentName")
-                .value(Matchers.contains((Object)null)))
-            .andExpect(jsonPath("$.items[?(@.id == '" + deletedId + "')].agentIcon")
-                .value(Matchers.contains((Object)null)));
+            .andExpect(jsonPath("$.agentIcon").value("🛍️"))
+            .andExpect(jsonPath("$.agentColor").value("ROSE"));
+        mvc.perform(get("/api/v1/chat/conversations/{id}", deletedId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.agentCode").value(nullValue()))
+            .andExpect(jsonPath("$.agentName").value(nullValue()))
+            .andExpect(jsonPath("$.agentIcon").value(nullValue()));
     }
 
 
@@ -233,16 +227,15 @@ class ConversationMissingAgentTest {
 
 
     @Test
-    @DisplayName("에이전트 번호가 없는 대화도 목록에 오고 보내면 없는 에이전트로 거절한다")
-    void conversationWithoutAgentIdStaysInListAndSendIsMissingAgent() throws Exception {
+    @DisplayName("에이전트 번호가 없는 대화는 읽을 수 있고 보내면 없는 에이전트로 거절한다")
+    void conversationWithoutAgentIdIsReadableAndRejectsSending() throws Exception {
         UUID id = conversationOf(null, "에이전트 없는 대화");
 
-        mvc.perform(get("/api/v1/chat/conversations"))
+        mvc.perform(get("/api/v1/chat/conversations/{id}", id))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items.length()").value(1))
-            .andExpect(jsonPath("$.items[0].id").value(id.toString()))
-            .andExpect(jsonPath("$.items[0].agentCode").value(nullValue()))
-            .andExpect(jsonPath("$.items[0].agentName").value(nullValue()));
+            .andExpect(jsonPath("$.id").value(id.toString()))
+            .andExpect(jsonPath("$.agentCode").value(nullValue()))
+            .andExpect(jsonPath("$.agentName").value(nullValue()));
         mvc.perform(post("/api/v1/chat/messages")
             .contentType(MediaType.APPLICATION_JSON)
             .content(sendBody(id)))

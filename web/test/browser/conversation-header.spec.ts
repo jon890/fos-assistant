@@ -1,6 +1,5 @@
 import { expect, setSession, test } from "./fixtures.ts";
 import {
-  archiveConversation,
   clearPrimary,
   relabelExecution,
   usePrimary,
@@ -10,7 +9,7 @@ import type { Page } from "../../node_modules/@playwright/test/index.js";
 /**
  * 기본 대화에서 기본 비서의 이름을 그리지 않는 것을 본다(docs/features/connectors/chat-service-connection/spec.md 의 REQ13).
  *
- * <p>기본 대화의 머리 줄, 기본 비서의 답, 맡김 줄의 앞 이름이 빠지고, 다른 에이전트의 답과 보관함 대화는 그대로다. 지난 `@` 맡김은
+ * <p>기본 대화의 머리 줄, 기본 비서의 답, 맡김 줄의 앞 이름이 빠지고, 다른 에이전트의 답에는 이름이 보인다. 지난 `@` 맡김은
  * 화면으로 만들 수 없어 실행 하나를 test-support 경로로 다른 에이전트의 것으로 바꾼다.
  */
 
@@ -20,7 +19,7 @@ async function createAgent(page: Page, name: string): Promise<string> {
   return ((await created.json()) as { code: string }).code;
 }
 
-test("기본 대화는 기본 비서의 이름표와 이름을 그리지 않고 다른 에이전트의 답과 보관함 대화는 이름을 그린다", async ({
+test("기본 비서의 답에는 이름표가 없고 다른 에이전트의 답에는 이름이 보인다", async ({
   page,
   context,
   isolatedMember,
@@ -40,10 +39,16 @@ test("기본 대화는 기본 비서의 이름표와 이름을 그리지 않고 
     const mentioned = await page.request.post("/api/chat", {
       data: { conversationId, text: "운동화 찾아줘" },
     });
+    expect(mentioned.ok()).toBeTruthy();
     const { executionId } = (await mentioned.json()) as { executionId: number };
     await relabelExecution(isolatedMember.email, executionId, shopper);
 
+    const history = page.waitForResponse((response) =>
+      new URL(response.url()).pathname ===
+        `/api/chat/conversations/${conversationId}/messages/page` && response.ok(),
+    );
     await page.goto(`/chat/${conversationId}`);
+    await (await history).finished();
     const answers = page.getByTestId("assistant-message");
     await expect(answers).toHaveCount(2);
     await expect(answers.first().getByTestId("answer-agent-name")).toHaveCount(0);
@@ -57,15 +62,6 @@ test("기본 대화는 기본 비서의 이름표와 이름을 그리지 않고 
       await expect(page.getByTestId("header-assistant-name")).toHaveText("이름 검사 비서");
       await expect(page.getByTestId("conversation-agent-name")).toBeHidden();
     }
-
-    // 보관함 대화는 지금처럼 머리 줄과 답에 이름이 있다.
-    await archiveConversation(conversationId, isolatedMember.email);
-    await page.goto(`/chat/${conversationId}`);
-    await expect(answers).toHaveCount(2);
-    await expect(answers.first().getByTestId("answer-agent-name")).toHaveText(
-      "이름 검사 비서",
-    );
-    await expect(page.getByTestId("conversation-status")).toHaveCount(0);
   } finally {
     await clearPrimary(isolatedMember.email);
     for (const code of [shopper, chief]) {
@@ -92,26 +88,37 @@ test("대화와 에이전트 목록을 읽는 동안 머리 줄은 '등록된 �
       conversationId: string;
     };
 
-    // 대화 줄(목록과 한 줄)과 에이전트 목록 응답을 붙잡아, 대화 화면이 아직 그 대화의 에이전트를 모르는 상태를 만든다.
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
+    // 대화 한 줄을 확인하는 동안과, 확인한 뒤 에이전트 목록을 기다리는 동안을 각각 본다.
+    const rowPath = `/api/chat/conversations/${conversationId}`;
+    let releaseRow = () => {};
+    let releaseAgents = () => {};
+    const rowGate = new Promise<void>((resolve) => { releaseRow = resolve; });
+    const agentsGate = new Promise<void>((resolve) => { releaseAgents = resolve; });
+    await page.route((url) => url.pathname === rowPath, async (route) => {
+      await rowGate;
+      await route.continue();
     });
-    const held = (url: URL) =>
-      url.pathname === "/api/agents" ||
-      url.pathname === "/api/chat/conversations" ||
-      url.pathname === `/api/chat/conversations/${conversationId}`;
-    await page.route(held, async (route) => {
-      await gate;
+    await page.route((url) => url.pathname === "/api/agents", async (route) => {
+      await agentsGate;
       await route.continue();
     });
 
-    await page.goto(`/chat/${conversationId}`);
-    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-    await expect(page.getByText("등록된 에이전트가 없어요")).toHaveCount(0);
-    await expect(page.getByTestId("conversation-agent-name")).toHaveCount(0);
+    const rowRequested = page.waitForRequest((request) => new URL(request.url()).pathname === rowPath);
+    try {
+      await page.goto(`/chat/${conversationId}`);
+      await rowRequested;
+      await expect(page.getByTestId("assistant-message")).toHaveCount(0);
+      await expect(page.getByText("등록된 에이전트가 없어요")).toHaveCount(0);
 
-    release();
+      releaseRow();
+      await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+      await expect(page.getByText("등록된 에이전트가 없어요")).toHaveCount(0);
+      await expect(page.getByTestId("conversation-agent-name")).toHaveCount(0);
+    } finally {
+      releaseRow();
+      releaseAgents();
+    }
+
     // 다 읽은 뒤 기본 대화는 이름 줄 대신 상태 줄을 둔다. 휴대폰은 위 막대가 같은 줄을 보인다.
     if (testInfo.project.name !== "mobile") {
       await expect(page.getByTestId("conversation-status")).toHaveCount(1);
