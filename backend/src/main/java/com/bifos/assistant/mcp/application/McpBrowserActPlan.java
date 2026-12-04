@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
@@ -204,5 +205,31 @@ final class McpBrowserActPlan {
 
     private static Optional<Map<String, Object>> refuse(String status, String message) {
         return Optional.of(Map.of("status", status, "message", message));
+    }
+
+
+    /** 도구가 CDP 예외로 끝났을 때의 결과다. 탭 렌더러가 죽었으면 {@code tab_crashed}, 아니면 {@code unavailable} 이다. */
+    static Map<String, Object> cdpFailure(Throwable error, String done) {
+        return CdpFailure.crashed(error) ? crashed(done) : unavailable();
+    }
+
+
+    /**
+     * 그 탭의 렌더러가 죽었다(메모리 한도에 걸린 종료가 흔하다). 죽은 탭은 새로 고치기 전까지 명령에 답하지 않으므로 같은 탭을 다시 부르지 않고
+     * 새 탭으로 다시 연다.
+     */
+    static Map<String, Object> crashed(String done) {
+        return McpToolService.jsonFailure(
+            Map.of("status", "tab_crashed", "message", "그 탭의 화면이 멈췄다(브라우저 메모리 부족 등). " + done
+                + ". 그 탭에 채우던 값은 저장되지 않고 사라졌다. 같은 탭은 다시 부르지 않는다."),
+            ToolFailureText.alternative("tab_crashed",
+                "browser_tabs 로 그 탭의 주소를 보고 browser_tab_close 로 닫은 뒤 browser_tab_open 으로 같은 주소를 새로 열어 다시 읽는다. 새 탭도 멈추면 사용자에게 알린다"));
+    }
+
+
+    static Map<String, Object> unavailable() {
+        return McpToolService.jsonFailure(
+            Map.of("status", "unavailable", "message", "지금 「내 브라우저」 에 닿지 못했다. 했다고 말하지 않고 잠시 뒤 다시 해 보겠다고 알린다."),
+            ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다"));
     }
 }

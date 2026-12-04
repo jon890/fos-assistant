@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import static com.bifos.assistant.mcp.application.McpBrowserActPlan.cdpFailure;
+import static com.bifos.assistant.mcp.application.McpBrowserActPlan.unavailable;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.PAGE_NOTICE;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.SENSITIVE_ACTION;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.SHOT_NOTICE;
@@ -207,6 +209,9 @@ public class McpBrowserTabTools {
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld("하지 않았다") : unavailable();
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
+            if (CdpFailure.crashed(ex)) {
+                return cdpFailure(ex, "조작을 마치지 못했다");
+            }
             return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", "조작을 어디까지 했는지 화면에서 확인한다."),
                 ToolFailureText.alternative("act_unavailable", "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다"));
         }
@@ -228,7 +233,7 @@ public class McpBrowserTabTools {
             return null;
         } catch (RuntimeException ex) {
             log.warn("browser page read tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
-            failure.putAll(unavailable());
+            failure.putAll(cdpFailure(ex, "읽지 못했다"));
             return null;
         }
         Optional<LoginSignal> signal = loginSignal.check(caller, tabId, read);
@@ -267,7 +272,7 @@ public class McpBrowserTabTools {
             return humanHeld("누르지 않았다");
         } catch (RuntimeException ex) {
             log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
-            return unavailable();
+            return cdpFailure(ex, "누르지 못했다");
         }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
@@ -489,10 +494,4 @@ public class McpBrowserTabTools {
             ToolFailureText.askUser("human_held"));
     }
 
-
-    private static Map<String, Object> unavailable() {
-        return McpToolService.jsonFailure(
-            Map.of("status", "unavailable", "message", "지금 「내 브라우저」 에 닿지 못했다. 했다고 말하지 않고 잠시 뒤 다시 해 보겠다고 알린다."),
-            ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다"));
-    }
 }

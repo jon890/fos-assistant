@@ -47,7 +47,10 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>명령은 번호로 응답과 짝짓는다. 정한 시간 안에 답이 없으면 실패로 끝낸다. 연결이 끊기면 기다리던 명령을 모두 실패로 끝내고 닫힘을
  * 알린다. 메시지 조각은 모아서 한 JSON 으로 읽는다. screencast 프레임 하나가 수백 KB 다.
  *
- * <p>실패는 모두 {@link CdpFailure} 로 끝내 로그가 종류와 명령 이름을 남길 수 있게 한다.
+ * <p>탭의 렌더러가 죽으면(메모리 한도에 걸린 OOM 종료 등) Chrome 은 {@code Inspector.targetCrashed} 를 보내고 그 탭의 명령에 답하지 않는다.
+ * 그 사건을 받으면 기다리던 명령을 시간 초과까지 기다리지 않고 바로 {@link CdpFailure.Kind#CRASHED} 로 끝낸다. 뒤에 오는 명령은 막지 않는다.
+ * 죽은 탭도 새로 고치면 살아나므로 사람 화면의 새로고침 같은 명령은 보내야 한다. 실패는 모두 {@link CdpFailure} 로 끝내 로그가 종류와 명령
+ * 이름을 남길 수 있게 한다.
  *
  * <p>사건 처리기와 닫힘 알림은 WebSocket 을 읽는 스레드가 아니라 연결마다 하나인 데몬 스레드에서 차례대로 부른다. 명령 응답도 읽는 스레드
  * 밖에서 완료한다. 처리기가 오래 걸려도 읽기와 명령 응답이 막히지 않는다.
@@ -66,6 +69,8 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 탭 번호의 모양이다. */
     private static final Pattern TARGET_ID = Pattern.compile("^[A-Za-z0-9]+$");
+    /** 탭의 렌더러가 죽었다는 CDP 사건이다. */
+    static final String TARGET_CRASHED = "Inspector.targetCrashed";
     /** 브라우저 수준 WebSocket 경로의 모양이다. */
     private static final Pattern BROWSER_PATH = Pattern.compile("^/devtools/browser/[A-Za-z0-9-]{1,128}$");
 
@@ -393,6 +398,10 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
             String method = node.path("method").asString("");
             if (method.isEmpty()) {
                 return;
+            }
+            if (TARGET_CRASHED.equals(method)) {
+                // 렌더러가 죽은 탭은 기다리던 명령에 답하지 않는다
+                failPending(CdpFailure.Kind.CRASHED);
             }
             CdpEvent event = new CdpEvent(method, node.has("params") ? node.get("params") : JSON.createObjectNode());
             handle(() -> events.accept(event), "event " + method);

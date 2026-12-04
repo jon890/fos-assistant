@@ -253,6 +253,40 @@ class WebSocketCdpConnectorTest {
 
 
     @Test
+    @DisplayName("탭의 렌더러가 죽었다는 사건이 오면 기다리던 명령을 시간 초과 전에 CRASHED 로 끝내고, 뒤의 명령은 막지 않는다")
+    void failsPendingOnTargetCrashed() throws Exception {
+        try (WebSocketCdpConnector slow = new WebSocketCdpConnector(Duration.ofSeconds(30), 1_000_000)) {
+            CompletableFuture<Void> accepted = server.acceptAsync();
+            CdpConnection connection = slow.connect(server.address(), TARGET, event -> {
+            }, () -> {
+            });
+            accepted.get(2, TimeUnit.SECONDS);
+            // 이미 죽은 탭에 붙으면 Chrome 은 Inspector.enable 의 답보다 사건을 먼저 보낸다(2026-12-05 로컬 Chrome 확인)
+            CompletableFuture<JsonNode> enable = connection.send("Inspector.enable", Map.of());
+            JsonNode sent = server.nextMessage();
+
+            server.sendText("{\"method\":\"Inspector.targetCrashed\",\"params\":{}}");
+            server.sendText("{\"id\":" + sent.path("id").asLong() + ",\"result\":{}}");
+
+            assertThatThrownBy(() -> enable.get(2, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .cause()
+                .isInstanceOfSatisfying(CdpFailure.class, failure -> {
+                    assertThat(failure.kind()).isEqualTo(CdpFailure.Kind.CRASHED);
+                    assertThat(failure.method()).isEqualTo("Inspector.enable");
+                });
+
+            // 죽은 탭도 새로 고치면 살아나므로 뒤의 명령은 보낸다
+            CompletableFuture<JsonNode> reload = connection.send("Page.reload", Map.of());
+            JsonNode next = server.nextMessage();
+            server.sendText("{\"id\":" + next.path("id").asLong() + ",\"result\":{}}");
+            assertThat(reload.get(2, TimeUnit.SECONDS)).isNotNull();
+            connection.close();
+        }
+    }
+
+
+    @Test
     @DisplayName("상대가 끊으면 기다리던 명령을 실패로 끝내고 닫힘을 한 번 알린다")
     void failsPendingAndNotifiesOnDisconnect() throws Exception {
         CountDownLatch closed = new CountDownLatch(1);
