@@ -4,16 +4,15 @@ import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import java.util.Collection;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * 하위 작업 줄과 일 카드의 상태를 계산한다(docs/features/agent/multi-task-card/design.md 의 「하위 작업의 상태」 줄 상태 표, 「카드 응답」 의 {@code state}).
  * 저장 상태와 그 줄의 판정 줄만 보는 순수 계산이다.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class WorkCardState {
-
-    private WorkCardState() {
-    }
-
 
     /**
      * 줄 상태다. {@code WAITING} 은 앞 하위 작업이 모두 끝남이면 차례 대기, 실패나 못 함이 있으면 못 함, 그만둠이 있으면 그만둠, 아니면 앞 작업 대기다.
