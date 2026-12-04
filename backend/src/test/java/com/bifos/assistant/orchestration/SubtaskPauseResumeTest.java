@@ -249,6 +249,50 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("승인한 실행이 결제를 넘기면 멈추고, 사람이 결제를 마치면 승인 결과와 결제를 마쳤다는 글을 함께 넘긴다")
+    void paymentHandoffOnApprovalPassesBothResults() {
+        AgentExecution origin = originTurn();
+        String mark = held("결제넘기기");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID approval = insertAction(running.currentExecutionId(), origin.conversationId(), "SUCCEEDED", "PAYMENT", null, null);
+        jdbc.update("UPDATE connector_action SET executed_at = ? WHERE public_id = ?", Timestamp.from(Instant.now()), bytes(approval));
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "결제를 기다리며 멈춘다");
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(approval));
+        events.publishEvent(new ConnectorActionChanged(origin.conversationId(), approval));
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "이어 가 끝난다");
+        assertThat(subtaskRuns(running).get(1).input()).contains("결제를 마쳤어요");
+    }
+
+
+    @Test
+    @DisplayName("수명이 끝나 실패한 사람 기다림은 넘기기가 열린 채여도 실패 결과로 이어 가 마무리한다")
+    void staleWaitingWithOpenHandoffResumes() {
+        AgentExecution origin = originTurn();
+        String mark = held("수명끝");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID waiting = insertAction(running.currentExecutionId(), origin.conversationId(), "WAITING", "LOGIN", null, null);
+        jdbc.update("UPDATE connector_action SET waiting_since = ?, resume_step = 'product', executed_at = ? WHERE public_id = ?",
+            Timestamp.from(Instant.now()), Timestamp.from(Instant.now()), bytes(waiting));
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다리며 멈춘다");
+
+        // 일정의 endStale 처럼 승인만 실패로 끝내고 넘기기는 열어 둔다
+        jdbc.update("UPDATE connector_action SET status = 'FAILED', executed_at = ? WHERE public_id = ?", Timestamp.from(Instant.now()),
+            bytes(waiting));
+        events.publishEvent(new ConnectorActionChanged(origin.conversationId(), waiting));
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "실패 결과로 이어 가 끝난다");
+        assertThat(subtaskRuns(running).get(1).input()).contains("다시 시도하지 말고");
+    }
+
+
     /** 하위 작업이 시작해 실행 줄이 붙을 때까지 기다린 줄이다. */
     private DelegatedSubtask runningRow(Long workId) {
         eventually(() -> row(workId, 0).currentExecutionId() != null, "하위 작업의 실행 줄이 붙는다");

@@ -144,11 +144,12 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         List<String> inputs = new ArrayList<>();
         List<String> delivered = new ArrayList<>();
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
-            if (openHandoff(action)) {
+            ActionStatus status = action.status();
+            // 수명이 끝나 실패한 승인의 넘기기는 열린 채 남아도 더 이어 갈 수 없다. 사람 손으로 보지 않고 실패 결과로 마무리하게 한다
+            if (openHandoff(action) && status != ActionStatus.FAILED) {
                 human = true;
                 continue;
             }
-            ActionStatus status = action.status();
             if (status == null) {
                 handoffInput(action, since).ifPresent(inputs::add);
                 continue;
@@ -189,6 +190,10 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                         inputs.add(EXPIRED);
                     }
                 }
+            }
+            if (status != ActionStatus.WAITING) {
+                // 승인 결과와 따로, 그 줄의 넘기기(결제 등)를 사람이 마쳤다는 것도 넘긴다. WAITING 은 닫힌 넘기기가 이어 갈 수 있다는 뜻이라 위에서 본다
+                handoffInput(action, since).ifPresent(inputs::add);
             }
         }
         return new Read(new SubtaskWaitState(human, executing, inputs), delivered);
