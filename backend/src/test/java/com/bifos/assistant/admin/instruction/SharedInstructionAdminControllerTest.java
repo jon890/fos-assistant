@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.admin.instruction.presentation.SharedInstructionAdminController;
+import com.bifos.assistant.context.application.dto.InstructionSectionKey;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
@@ -95,7 +96,7 @@ class SharedInstructionAdminControllerTest {
 
         mvc.perform(get("/api/v1/admin/shared-instructions"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.length()").value(13))
+            .andExpect(jsonPath("$.length()").value(InstructionSectionKey.values().length))
             .andExpect(jsonPath("$[7].key").value("SERVICE_CONCEPTS"))
             .andExpect(jsonPath("$[7].body").value("고친 글"))
             .andExpect(jsonPath("$[7].lastSavedByName").value("관리자"))

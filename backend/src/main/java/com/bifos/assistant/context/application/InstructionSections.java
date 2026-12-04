@@ -113,6 +113,7 @@ final class InstructionSections {
         put(sections, InstructionSectionKey.SERVICE_CONCEPTS, ServiceConceptsInstructions.SECTION, ALL, null);
         put(sections, InstructionSectionKey.SEARCH, ContextAssembler.SEARCH_INSTRUCTIONS, conversation, null);
         put(sections, InstructionSectionKey.VERIFY, VerifyBeforeAnswerInstructions.SECTION, conversation, null);
+        put(sections, InstructionSectionKey.REPORTED_PROBLEM, ReportedProblemInstructions.SECTION, conversation, null);
         put(sections, InstructionSectionKey.MEMORY, MemoryInstructions.SECTION, remembering, null);
         put(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, MemoryInstructions.PERSONAL_KNOWLEDGE, remembering, null);
         put(sections, InstructionSectionKey.WORK_WRAPUP, MemoryInstructions.WORK_WRAPUP, remembering, null);

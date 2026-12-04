@@ -92,13 +92,13 @@ class SharedInstructionAdminTest {
 
 
     @Test
-    @DisplayName("고친 적 없는 그룹은 열세 절 모두 기본값이고 MEMBER 와 모르는 열쇠는 거절하며 다른 그룹의 저장은 보이지 않는다")
+    @DisplayName("고친 적 없는 그룹은 모든 절 기본값이고 MEMBER 와 모르는 열쇠는 거절하며 다른 그룹의 저장은 보이지 않는다")
     void listsDefaultsAndGuardsAccess() {
         save(otherAdmin, "다른 그룹만의 글");
 
         List<SharedInstructionSection> sections = editor.list(admin);
 
-        assertThat(sections).hasSize(13);
+        assertThat(sections).hasSize(InstructionSectionKey.values().length);
         assertThat(sections).allSatisfy(section -> {
             assertThat(section.state()).isEqualTo(SharedInstructionState.DEFAULT);
             assertThat(section.body()).isEqualTo(section.defaultBody());

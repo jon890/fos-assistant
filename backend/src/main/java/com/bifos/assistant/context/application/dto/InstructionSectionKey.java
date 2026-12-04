@@ -22,6 +22,7 @@ public enum InstructionSectionKey {
     SERVICE_CONCEPTS,
     SEARCH,
     VERIFY,
+    REPORTED_PROBLEM,
     MEMORY,
     PERSONAL_KNOWLEDGE,
     WORK_WRAPUP;

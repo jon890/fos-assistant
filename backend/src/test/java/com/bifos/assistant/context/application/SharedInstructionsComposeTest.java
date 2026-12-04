@@ -66,15 +66,15 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("대화, 예약 작업, 먼저 살펴보기 범위는 열셋, 열하나, 여덟 절을 정해진 순서로 넣는다")
+    @DisplayName("대화, 예약 작업, 먼저 살펴보기 범위는 범위에 드는 절을 정해진 순서로 넣는다")
     void sectionsPerScope() {
         List<String> all = List.of(
             "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "이 서비스의 기능",
-            "최신 정보와 출처", "확인을 마치고 답하기", "기억", "개인 지식", "작업 마무리");
+            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "작업 마무리");
 
         assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION))).isEqualTo(all);
         assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED)))
-            .isEqualTo(all.stream().filter(t -> !t.equals("최신 정보와 출처") && !t.equals("확인을 마치고 답하기")).toList());
+            .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기").contains(t)).toList());
         assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE))).isEqualTo(all.subList(0, 8));
     }
 
