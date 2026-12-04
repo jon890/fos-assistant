@@ -82,6 +82,26 @@ public class ChildExecutionRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
+        return delegate(user, conversation, parent, agent, task, delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled);
+    }
+
+
+    /**
+     * {@link #delegate(CurrentUser, Conversation, AgentExecution, Agent, String, DelegationKey, Consumer, BiConsumer, BooleanSupplier)} 와
+     * 같되 정해 둔 session 으로 돈다. 하위 작업이 다시 실행될 때 같은 Hermes session 을 이어 쓴다(docs/features/agent/multi-task-card/design.md
+     * 의 DECISION4).
+     */
+    public ChildResult delegate(
+        CurrentUser user,
+        Conversation conversation,
+        AgentExecution parent,
+        Agent agent,
+        String task,
+        DelegationKey delegationKey,
+        RunSession session,
+        Consumer<AgentExecution> onStarted,
+        BiConsumer<AgentExecution, String> onSubmitted,
+        BooleanSupplier cancelled) {
         return runner.run(
             user,
             conversation,
@@ -89,7 +109,7 @@ public class ChildExecutionRunner {
             task,
             parent.id(),
             parent.treeRootId(),
-            RunSession.fresh(),
+            session,
             onStarted,
             onSubmitted,
             cancelled,
