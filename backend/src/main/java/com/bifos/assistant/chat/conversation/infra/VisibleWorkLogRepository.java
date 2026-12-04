@@ -19,8 +19,7 @@ public interface VisibleWorkLogRepository extends VisibleWorkLogEntries, Reposit
      * 같은 시각의 줄은 저장 번호로 순서를 정한다.
      */
     @Override
-    @Query("""
-        SELECT new com.bifos.assistant.worklog.application.dto.WorkLogPage$Entry(
+    @Query("SELECT new com.bifos.assistant.worklog.application.dto.WorkLogPage$Entry(\n" + """
             w.publicId, w.agentName, c.publicId, e.id,
             CASE WHEN w.rawErasedAt IS NOT NULL OR (w.conversationPublicId IS NOT NULL AND c.id IS NULL)
                       OR (w.executionId IS NOT NULL AND e.id IS NULL)

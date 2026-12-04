@@ -13,8 +13,7 @@ import org.springframework.data.repository.query.Param;
 public interface WorkLogReadRepository extends Repository<WorkLog, Long> {
 
     /** 에이전트가 지워져도 고를 수 있게 그 에이전트의 마지막 기록 이름을 쓴다. */
-    @Query("""
-        SELECT new com.bifos.assistant.worklog.application.dto.WorkLogPage$AgentOption(w.agentId, w.agentName)
+    @Query("SELECT new com.bifos.assistant.worklog.application.dto.WorkLogPage$AgentOption(w.agentId, w.agentName)\n" + """
         FROM WorkLog w
         WHERE w.userId = :userId AND w.id IN (
             SELECT MAX(latest.id) FROM WorkLog latest
