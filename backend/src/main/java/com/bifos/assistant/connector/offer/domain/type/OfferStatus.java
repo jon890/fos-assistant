@@ -12,5 +12,7 @@ public enum OfferStatus {
     /** 사용자가 취소했다. 주문을 시작하지 않는다 */
     CANCELLED,
     /** 수명이 지난 뒤 고르기가 와 끝냈다 */
-    EXPIRED
+    EXPIRED,
+    /** 같은 대화에 새 카드가 생겨 판매처 단추를 끈 상태다. 고르거나 취소한 카드는 여기로 바꾸지 않는다 */
+    FOLDED
 }
