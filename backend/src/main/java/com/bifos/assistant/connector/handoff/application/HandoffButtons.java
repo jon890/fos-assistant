@@ -1,9 +1,11 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -48,6 +50,7 @@ public class HandoffButtons {
     private final BrowserLeftTabs tabs;
     private final ConversationNotices conversations;
     private final HandoffLoginContinuation loginContinuation;
+    private final CardLoginFinish logins;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final SubtaskScheduler subtasks;
 
@@ -64,6 +67,16 @@ public class HandoffButtons {
             .orElseThrow(HandoffButtons::notFound);
         if (action.handoff().closedAt() != null) {
             return HandoffCloseResult.ALREADY_CLOSED;
+        }
+        Optional<ServiceConnectArgs> connectOnly = ServiceConnectArgs.of(action).filter(args -> !args.then());
+        if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && logins.loggedIn(user.id(), handoffId)) {
+            // 연결만 부탁했고 서버가 로그인 마침을 확인했다. 탭이 없어도 연결은 끝났고 이어 갈 일이 없다. 확인하지 못했으면 아래처럼 이어 가 비서가 화면을 본다
+            if (handoffs.closeConnectOnly(action)) {
+                notice(conversationId, ServiceConnectArgs.connectedNotice(connectOnly.get().site()));
+                return HandoffCloseResult.CONNECTED;
+            }
+            // 이미 닫혔거나 그사이 이어 할 일이 생겼다. 줄을 다시 읽어 판정한다. 닫혔으면 이미 닫혔다고, then 이 참이 됐으면 지금 닫기 규칙대로 답한다
+            return close(user, conversationId, handoffId, outcome);
         }
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED

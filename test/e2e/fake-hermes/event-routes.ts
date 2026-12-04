@@ -47,7 +47,7 @@ export function createEventRoutes(state: FakeHermesState, { authorized, runNotFo
           });
           response.write(": keepalive\n\n");
           // 지연 중인 실행은 끝나거나 중지될 때까지 스트림을 연 채로 둔다. 실제 Hermes 가 도는 동안 그렇게 한다.
-          while (state.slowActive.has(runId!) && !response.destroyed) await wait(20);
+          while (state.batchRuns.has(runId!) && !response.destroyed) await wait(20);
           // 살펴보기 실행이다. 도구 사건과 마지막 답 글을 흘린다. Control Plane 은 답 조각을 화면으로 보내지 않아야 한다.
           if (run.proactive !== undefined) {
             if (run.proactive.gate !== undefined) {

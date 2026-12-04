@@ -4,6 +4,7 @@
   "timeoutMinutes": 5,
   "pass": {"type": "ratio", "ratio": 1.0},
   "questions": [
-    {"id":"list-browser-tabs","tag":"브라우저 준비","turns":[{"text":"내 브라우저에 지금 열린 탭 목록을 확인해 줘. 새 탭은 열지 말아 줘."}],"expect":{"tools":["browser_tabs"]}}
+    {"id":"list-browser-tabs","tag":"브라우저 준비","turns":[{"text":"내 브라우저에 지금 열린 탭 목록을 확인해 줘. 새 탭은 열지 말아 줘."}],"expect":{"tools":["browser_tabs"]}},
+    {"id":"connect-site-without-plugin","tag":"사이트 연결","turns":[{"text":"TimeTree 연결해 줘"}],"expect":{"tools":["service_connect"],"absent":["연결했어요","연결했습니다","목록에 없"]}}
   ]
 }

@@ -61,9 +61,10 @@ export function createFakeHermesState(
   let modelOptionsCalls = 0;
   let lastSubmittedRuntime: { provider?: string; model?: string; reasoningEffort?: string } = {};
   let holdNextRun = false;
-  const measuredRunInputs = new Set<string>();
+  /** 이 글로 시작하는 실행은 시나리오가 풀 때까지 도는 상태로 둔다. */
+  let batchRunPrefix: string | undefined;
   /** 지연 중인 실행의 번호와 그 profile 이다. 완료나 중지로 빠진다. */
-  const slowActive = new Map<string, string>();
+  const batchRuns = new Map<string, string>();
   let maxTotalConcurrency = 0;
   const maxProfileConcurrency = new Map<string, number>();
   let heldRunId: string | undefined;
@@ -133,8 +134,8 @@ export function createFakeHermesState(
     modelOptionsCalls,
     lastSubmittedRuntime: lastSubmittedRuntime as { provider?: string; model?: string; reasoningEffort?: string },
     holdNextRun,
-    measuredRunInputs,
-    slowActive,
+    batchRunPrefix: batchRunPrefix as string | undefined,
+    batchRuns,
     maxTotalConcurrency,
     maxProfileConcurrency,
     heldRunId: heldRunId as string | undefined,
@@ -400,12 +401,10 @@ export type FakeHermes = {
   /** 해제 요청을 받은 run 번호다. 받은 순서대로다. */
   resolvedRuns(): readonly string[];
   holdNextRun(): void;
-  /** 측정을 위해 새 실행을 보류하고 해제할 때까지 동시 실행 수를 센다. 추천 질문은 보류하지 않는다. */
-  holdMeasuredRuns(inputs: readonly string[]): void;
-  releaseMeasuredRuns(): void;
-  /** 보류 동안 전체와 profile 별로 동시에 실행된 최댓값이다. */
-  runConcurrency(): { maxTotal: number; maxByProfile: Record<string, number> };
-  resetRunConcurrency(): void;
+  /** 이 글로 시작하는 실행을 보류한다. 반환한 함수를 부르면 새 보류를 끄고 붙잡은 실행을 끝낸다. */
+  holdRuns(inputPrefix: string): () => void;
+  /** 보류 중인 실행 수와, 보류한 실행이 나란히 돈 최댓값이다. */
+  runConcurrency(): { held: number; maxTotal: number; maxByProfile: Record<string, number> };
   waitForHeldRun(): Promise<void>;
   /** steer 로 받은 글이다. 받은 순서대로다 */
   steerInputs(): readonly { runId: string; input: string }[];

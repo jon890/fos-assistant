@@ -75,7 +75,7 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
           state.emptyUntilStopped.delete(runId!);
           state.stoppedRuns.push(runId!);
           if (state.heldRunId === runId) releaseHeldRun();
-          state.slowActive.delete(runId!);
+          state.batchRuns.delete(runId!);
           return send(response, 200, { status: "stopping" });
         }
         const resolveMatch = RUN_RESOLVE_UNKNOWN_PATH.exec(path);
@@ -240,10 +240,10 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
         const heldByNext = state.holdNextRun && !starterRun;
         if (heldByNext) state.holdNextRun = false;
         const held = heldByNext || script?.hold === true;
-        const slow = !held && !starterRun && state.measuredRunInputs.has(lastParagraph(input));
+        const heldByBatch = !held && !starterRun && state.batchRunPrefix !== undefined && input.startsWith(state.batchRunPrefix);
         state.runs.set(runId, {
           run_id: runId,
-          status: held || slow || state.outsideToolInputs.has(input) ? "running" : "completed",
+          status: held || heldByBatch || state.outsideToolInputs.has(input) ? "running" : "completed",
           session_id: sessionId,
                   // 실제 Hermes 와 같이 요청 본문의 값을 그대로 되돌려 준다. 실제로 돈 모델이 아니다.
           model: submitted.model ?? profile!,
@@ -283,10 +283,10 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
           state.heldRunId = runId;
           state.heldRunWaiter?.();
         }
-        if (slow) {
-          state.slowActive.set(runId, profile!);
-          state.maxTotalConcurrency = Math.max(state.maxTotalConcurrency, state.slowActive.size);
-          const sameProfile = [...state.slowActive.values()].filter((name) => name === profile).length;
+        if (heldByBatch) {
+          state.batchRuns.set(runId, profile!);
+          state.maxTotalConcurrency = Math.max(state.maxTotalConcurrency, state.batchRuns.size);
+          const sameProfile = [...state.batchRuns.values()].filter((name) => name === profile).length;
           state.maxProfileConcurrency.set(profile!, Math.max(state.maxProfileConcurrency.get(profile!) ?? 0, sameProfile));
         }
         return send(response, 200, { run_id: runId, status: "queued" });
