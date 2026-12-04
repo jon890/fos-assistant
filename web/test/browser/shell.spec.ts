@@ -184,14 +184,16 @@ test.describe("지난 대화 보관함", () => {
     const older = `보관함 앞 대화 ${stamp}`;
     const newer = `보관함 뒤 대화 ${stamp}`;
     await seedArchived(older);
-    await seedArchived(newer, { check: true });
+    await seedArchived(newer);
+    const checkRun = `숨겨진 점검 자리 ${stamp}`;
+    await seedArchived(checkRun, { check: true });
     await page.goto("/settings/history");
     await expect(places(page).getByRole("link", { name: "설정" })).toHaveAttribute("aria-current", "page");
     const list = page.getByRole("navigation", { name: "지난 대화" });
     const rows = list.getByRole("link").filter({ hasText: stamp });
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toContainText(newer);
-    await expect(rows.first()).toContainText("살펴보기");
+    await expect(list.getByRole("link", { name: checkRun })).toHaveCount(0);
 
     await page.getByRole("searchbox", { name: "지난 대화 찾기" }).fill(older);
     await expect(list.getByRole("link").filter({ hasText: stamp })).toHaveText([older]);
@@ -207,8 +209,8 @@ test.describe("지난 대화 보관함", () => {
   });
 
   test("보관함 대화는 읽기만 하고 「대화로」 와 휴대폰 뒤로 가기가 있으며 「지금 살펴보기」 가 없다", async ({ page }, testInfo) => {
-    const title = `읽기만 하는 점검 대화 ${testInfo.project.name} ${Date.now()}`;
-    const id = await seedArchived(title, { check: true });
+    const title = `읽기만 하는 보관함 대화 ${testInfo.project.name} ${Date.now()}`;
+    const id = await seedArchived(title);
     await page.goto("/settings/history");
     await page.getByRole("navigation", { name: "지난 대화" }).getByRole("link", { name: title }).click();
     await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
