@@ -2,6 +2,7 @@
 
 - **Date**: 2026-12-04
 - **status**: `accepted`
+- **개정(2026-12-04)**: 그 트리가 그 사이트에서 일하며 배운 개인 작업 지식은 이 판정을 받지 않고 바로 쓴다. 대화에서 말한 작업 사실은 이 판정을 그대로 받는다. 결정은 [ADR-20261204 / task-knowledge](ADR-20261204-task-knowledge.md) 가 갖는다. 아직 구현하지 않았다.
 - **decision-type**: `domain-policy`
 - 이전 기록: [ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md), [ADR-20261008 / memory-remember-guard](archive/ADR-20261008-memory-remember-guard.md)
 - 함께 읽을 결정: [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 의 사람 승인 원칙에 이 결정이 예외를 둔다. 요약 구역은 [ADR-20261008 / memory-facts](ADR-20261008-memory-facts.md), 민감 구분을 없앤 것은 [ADR-20261103 / memory-sensitivity-removal](ADR-20261103-memory-sensitivity-removal.md), `propose_only` 와 맡긴 일의 기록은 [ADR-20261201 / memory-propose-only](ADR-20261201-memory-propose-only.md), 옛 기억 대신하기는 [ADR-20261202 / memory-supersede](ADR-20261202-memory-supersede.md) 가 갖는다.
