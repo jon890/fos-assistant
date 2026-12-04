@@ -264,6 +264,19 @@ class BrowserLoginDriverTest {
 
 
     @Test
+    @DisplayName("제출 뒤 같은 문서에서 로그인 칸이 모두 사라지면(카카오 계정의 추가 인증) UNKNOWN 이 아니라 SETTLED 다")
+    void settledOnSameDocumentWithoutFields() {
+        onSubmit = page -> new Page(page.url, page.origin, List.of(), false);
+        LoginTab tab = open();
+
+        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+
+        assertThat(judged.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(judged.submitted()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("제출해도 같은 문서에 값이 그대로 남아 상한을 넘기면 UNKNOWN 이고 넣은 칸을 비운다")
     void timeoutClearsFields() {
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(200));

@@ -68,7 +68,10 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
     }
 
 
-    /** 판정 표대로 단계를 정한다. 사이트마다 아는 코드는 없다(설계 DECISION2). */
+    /**
+     * 판정 표대로 단계를 정한다. 사이트마다 아는 코드는 없다(설계 DECISION2). 제출 뒤 같은 호스트에서 로그인 칸이 사라진 화면은 새 문서이거나, 같은
+     * 문서라도 글자 칸이 하나도 없으면 {@code SETTLED} 다. 카카오 계정처럼 제출 뒤 추가 인증을 같은 문서 안에서 그리는 사이트가 있다(설계 DECISION3).
+     */
     public LoginStep step(Progress progress) {
         String loginHost = progress.loginHost() == null ? host() : progress.loginHost();
         boolean sameHost = host().equals(loginHost);
@@ -94,7 +97,7 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
         if (codes == 0 && !sameHost) {
             return LoginStep.DONE;
         }
-        if (codes == 0 && usernames == 0 && progress.submitted().isPresent() && timeOrigin != progress.submittedOrigin()) {
+        if (codes == 0 && usernames == 0 && progress.submitted().isPresent() && (timeOrigin != progress.submittedOrigin() || others == 0)) {
             return LoginStep.SETTLED;
         }
         return LoginStep.UNKNOWN;
