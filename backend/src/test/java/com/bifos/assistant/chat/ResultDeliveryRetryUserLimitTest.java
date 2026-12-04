@@ -2,7 +2,6 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.fail;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -11,7 +10,6 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
@@ -35,6 +33,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.CapturingTaskScheduler;
 import com.bifos.assistant.testsupport.DelegationWakeEnabled;
 import com.bifos.assistant.testsupport.SmallExecutionLimit;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -47,7 +46,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,9 +65,6 @@ class ResultDeliveryRetryUserLimitTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
 
-    /** 한도로 거절한 뒤 제출이 없는지 지켜보는 시간이다. 거절은 그 자리에서 끝나므로 늦은 제출이 있다면 이 안에 보인다. */
-    private static final Duration QUIET_PERIOD = Duration.ofSeconds(1);
-
     @Autowired
     HermesRunEventStream eventStream;
 
@@ -77,13 +72,13 @@ class ResultDeliveryRetryUserLimitTest {
     CapturingTaskScheduler scheduler;
 
     @Autowired
+    TrackingBackgroundTasks backgroundTasks;
+
+    @Autowired
     UserExecutionLimiter limiter;
 
     @Autowired
     ChatService chat;
-
-    @Autowired
-    TurnCancellation turns;
 
     @Autowired
     ApplicationEventPublisher publisher;
@@ -128,7 +123,6 @@ class ResultDeliveryRetryUserLimitTest {
 
     @BeforeEach
     void setUp() {
-        awaitAllIdle();
         stub().reset();
         scheduler.capture();
         deliveries.deleteAll();
@@ -156,19 +150,13 @@ class ResultDeliveryRetryUserLimitTest {
     }
 
 
-    @AfterEach
-    void tearDown() {
-        awaitAllIdle();
-    }
-
-
     @Test
     @DisplayName("한도에 닿으면 USER_BUSY 이고 묶음은 FAILED 그대로이며 제출과 예약이 없고, 자리가 나면 다시 전달한다")
     void rejectsRetryAtUserLimitWithoutTouchingDelivery() throws InterruptedException {
         stub().willReturn(result("auto", "failed", null));
         publisher.publishEvent(
             new DelegationFinished(conversation.id(), delegated().id()));
-        awaitIdle(conversation.id());
+        backgroundTasks.awaitIdle(WAIT_LIMIT);
         ResultDelivery delivery = onlyDelivery();
         assertThat(delivery.status()).as("첫 시도가 실패한 묶음").isEqualTo(DeliveryStatus.FAILED);
         stub().willReturn(result("retry", "completed", "다시 정리한 답"));
@@ -179,7 +167,7 @@ class ResultDeliveryRetryUserLimitTest {
         }))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.USER_BUSY));
-        Thread.sleep(QUIET_PERIOD.toMillis());
+        backgroundTasks.awaitIdle(WAIT_LIMIT);
 
         ResultDelivery rejected = deliveries.findById(delivery.id()).orElseThrow();
         assertThat(rejected.status()).isEqualTo(DeliveryStatus.FAILED);
@@ -261,27 +249,5 @@ class ResultDeliveryRetryUserLimitTest {
 
     private static HermesRunResult result(String runId, String status, String output) {
         return HermesRunResult.of(runId, "session", status, output, "model", "provider", TokenUsage.empty());
-    }
-
-
-    private void awaitAllIdle() {
-        conversations.findAll().forEach(it -> awaitIdle(it.id()));
-    }
-
-
-    /** 그 대화에 도는 turn 이 없어질 때까지 기다린다. 제한 시간을 넘으면 실패한다. */
-    private void awaitIdle(Long conversationId) {
-        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
-        while (turns.markOf(conversationId).running()) {
-            if (System.nanoTime() > deadline) {
-                fail("대화 %d 의 turn 이 %s 안에 끝나지 않았다", conversationId, WAIT_LIMIT);
-            }
-            try {
-                Thread.sleep(10);
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                fail("기다리는 중에 끊겼다");
-            }
-        }
     }
 }
