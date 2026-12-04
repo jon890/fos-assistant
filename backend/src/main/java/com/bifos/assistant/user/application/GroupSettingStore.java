@@ -5,6 +5,9 @@ import com.bifos.assistant.user.domain.GroupSettingId;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -32,6 +35,28 @@ public class GroupSettingStore {
     }
 
 
+    /**
+     * 한 그룹에서 설정 종류가 {@code prefix} 로 시작하는 줄을 한 번에 읽는다. 열쇠는 설정 종류 전체다. 줄이 없으면 빈 맵이다.
+     *
+     * @param prefix SQL {@code LIKE} 의 와일드카드({@code %}, {@code _})가 없는 접두어
+     */
+    @Transactional(readOnly = true)
+    public Map<String, String> readByPrefix(Long groupId, String prefix) {
+        Map<String, String> values = new LinkedHashMap<>();
+        for (GroupSetting row : settings.findByIdGroupIdAndIdSettingKeyStartingWith(groupId, prefix)) {
+            values.put(row.id().settingKey(), row.settingValue());
+        }
+        return values;
+    }
+
+
+    /** 설정 종류가 {@code prefix} 로 시작하는 줄을 가진 그룹 번호를 번호 순으로 낸다. */
+    @Transactional(readOnly = true)
+    public List<Long> groupsWithPrefix(String prefix) {
+        return settings.findGroupIdsBySettingKeyPrefix(prefix);
+    }
+
+
     /** 줄을 잠그고 읽는다. 부분만 바꾸는 저장이 동시에 온 다른 저장을 덮지 않게 한다. */
     @Transactional
     public Optional<String> readForUpdate(Long groupId, String settingKey) {
@@ -39,12 +64,15 @@ public class GroupSettingStore {
     }
 
 
-    /** 줄이 있으면 값을 고치고 없으면 넣는다. */
+    /**
+     * 줄이 있으면 값을 고치고 없으면 넣는다. 새 줄은 바로 INSERT 해, 첫 저장 둘이 겹친 중복 key 나 deadlock 오류가 커밋이 아니라 이 호출에서
+     * 번역된 예외({@code DataIntegrityViolationException}, {@code PessimisticLockingFailureException})로 난다.
+     */
     @Transactional
     public void write(Long groupId, String settingKey, String settingValue) {
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         settings.findById(new GroupSettingId(groupId, settingKey)).ifPresentOrElse(
             row -> row.change(settingValue, now),
-            () -> settings.save(GroupSetting.of(groupId, settingKey, settingValue, now)));
+            () -> settings.saveAndFlush(GroupSetting.of(groupId, settingKey, settingValue, now)));
     }
 }

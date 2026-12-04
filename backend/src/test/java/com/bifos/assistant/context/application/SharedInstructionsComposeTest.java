@@ -1,0 +1,116 @@
+package com.bifos.assistant.context.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.domain.GroupSetting;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 실행 조립이 요청자 그룹의 고친 절만 그 글로 바꾸는지 본다(스펙 {@code docs/features/admin/shared-instructions/spec.md} 의 REQ2). */
+class SharedInstructionsComposeTest {
+
+    private static final long GROUP = 41L;
+    private static final long OTHER_GROUP = 42L;
+    private static final String ADDED = "카카오처럼 목록에 없는 서비스도 연동 방법을 함께 찾아본다.";
+    private static final Pattern HEADING = Pattern.compile("^# (.+)$", Pattern.MULTILINE);
+
+    private final GroupSettingStore settings = mock(GroupSettingStore.class);
+    private final SharedInstructions shared = new SharedInstructions(settings);
+
+
+    @Test
+    @DisplayName("고친 절은 같은 절 자리에 고친 글이 들고 다른 그룹의 글에는 없다")
+    void modifiedSectionReplacesOnlyThatGroupsSection() {
+        String modified = ServiceConceptsInstructions.SECTION.split("\n\n", 2)[1] + "\n" + ADDED;
+        rows(GROUP, Map.of("INSTRUCTION.SERVICE_CONCEPTS", row(modified)));
+
+        String mine = shared.compose(GROUP, InstructionScope.CONVERSATION);
+        String others = shared.compose(OTHER_GROUP, InstructionScope.CONVERSATION);
+
+        assertThat(mine.split("# 이 서비스의 기능\n\n", 2)[1].split("\n\n# 최신 정보와 출처", 2)[0]).isEqualTo(modified);
+        assertThat(others).doesNotContain(ADDED);
+        assertThat(headings(mine)).isEqualTo(headings(others));
+    }
+
+
+    @Test
+    @DisplayName("깨진 JSON 과 모르는 버전, 기본값으로 되돌린 줄은 그 절만 기본값이다")
+    void unreadableOrDefaultRowsFallBackToDefault() {
+        rows(GROUP, Map.of(
+            "INSTRUCTION.ANSWER_FORMAT", "{not json",
+            "INSTRUCTION.TOOL_CALL", "{\"version\":9,\"revision\":1,\"body\":\"모르는 버전\",\"versions\":[]}",
+            "INSTRUCTION.MEMORY", "{\"version\":1,\"revision\":2,\"body\":null,\"baseDefault\":null,\"versions\":[]}",
+            "INSTRUCTION.SEARCH", row("고친 검색 지침")));
+
+        String composed = shared.compose(GROUP, InstructionScope.CONVERSATION);
+
+        assertThat(composed)
+            .startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS)
+            .contains(ContextAssembler.TOOL_CALL_INSTRUCTIONS, MemoryInstructions.SECTION, "# 최신 정보와 출처\n\n고친 검색 지침")
+            .doesNotContain("모르는 버전");
+    }
+
+
+    @Test
+    @DisplayName("대화, 예약 작업, 먼저 살펴보기 범위는 범위에 드는 절을 정해진 순서로 넣는다")
+    void sectionsPerScope() {
+        List<String> all = List.of(
+            "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "이 서비스의 기능",
+            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "작업 마무리");
+
+        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION))).isEqualTo(all);
+        assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED)))
+            .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기").contains(t)).toList());
+        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE))).isEqualTo(all.subList(0, 8));
+    }
+
+
+    @Test
+    @DisplayName("그룹이 없는 요청자는 줄을 읽지 않고 모든 절이 기본값이다")
+    void noGroupReadsNothing() {
+        String composed = shared.compose(null, InstructionScope.PROACTIVE);
+
+        assertThat(composed).startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).endsWith(ServiceConceptsInstructions.SECTION);
+        verify(settings, never()).readByPrefix(any(), anyString());
+    }
+
+
+    private void rows(long groupId, Map<String, String> values) {
+        when(settings.readByPrefix(eq(groupId), eq(GroupSetting.INSTRUCTION_PREFIX))).thenReturn(values);
+    }
+
+
+    /** 이력의 본문은 실행이 읽지 않으므로 깨진 값을 두어도 지금 글만 쓴다. */
+    private static String row(String body) {
+        return "{\"version\":1,\"revision\":3,\"body\":" + quote(body) + ",\"baseDefault\":\"옛 기본값\",\"versions\":[{\"broken\":";
+    }
+
+
+    private static String quote(String text) {
+        return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
+    }
+
+
+    private static List<String> headings(String instructions) {
+        Matcher matcher = HEADING.matcher(instructions);
+        List<String> titles = new ArrayList<>();
+        while (matcher.find()) {
+            titles.add(matcher.group(1));
+        }
+        return titles;
+    }
+}
