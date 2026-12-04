@@ -779,7 +779,7 @@ test("만료일 기본값은 KST 오늘부터 달력상 1년 뒤이고 없는 �
   });
 });
 
-test("만료일을 뺀 만들기는 기본 만료일을 넣고 정규화 끝에 기록하며 카드에 기본값 행을 보인다", async () => {
+test("만료일을 뺀 만들기는 기본 만료일을 넣고 정규화 끝에 기록하며 카드의 만료일 행에 기본값이라고 보인다", async () => {
   const name = "create_conditional_order";
   const { fake, env } = setup(name);
   try {
@@ -799,15 +799,15 @@ test("만료일을 뺀 만들기는 기본 만료일을 넣고 정규화 끝에 
       before: null,
       after: limit,
     });
+    // 기본값은 만료일 행 하나에 밝힌다. 따로 행을 더하지 않는다.
     expect(summary.display.rows).toContainEqual({
       label: "만료일",
-      value: limit,
+      value: `기본값 1년 (${limit})`,
       ref: "expireDate",
     });
-    expect(summary.display.rows).toContainEqual({
-      label: "만료일 기본값",
-      value: `입력 생략 → ${limit}`,
-    });
+    expect(
+      summary.display.rows.filter((row: any) => row.label.includes("만료일")),
+    ).toHaveLength(1);
     // 만료일을 말한 만들기는 기본값 기록이 없다.
     const said = await prepared_(name, fake, env);
     expect(
@@ -862,3 +862,29 @@ async function prepared_(name: ConditionalTool, fake: any, env: any) {
     models()[name],
   )) as any;
 }
+
+test("모든 표기가 바뀌고 만료일을 뺀 두 조건 만들기도 표시 행이 16개를 넘지 않는다", async () => {
+  const name = "create_conditional_order";
+  const { fake, env } = setup(name);
+  try {
+    // 종목, 수량, 두 조건의 감시가와 주문가 여섯 칸이 모두 바뀐다.
+    const { expireDate: _omitted, ...base } = models()[name] as any;
+    const prepared = (await prepareConditionalTrade(
+      new Tossinvest({ apiBase: fake.url, env }),
+      name,
+      {
+        ...base,
+        first: {
+          orderSide: "SELL",
+          triggerPrice: "0110.00",
+          orderPrice: "110.0",
+        },
+        second: { orderSide: "SELL", triggerPrice: "090", orderPrice: "90.0" },
+      },
+    )) as any;
+    expect(prepared.summary.normalization).toHaveLength(7);
+    expect(prepared.summary.display.rows.length).toBeLessThanOrEqual(16);
+  } finally {
+    fake.stop();
+  }
+});

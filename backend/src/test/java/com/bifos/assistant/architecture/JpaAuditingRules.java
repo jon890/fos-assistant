@@ -72,6 +72,7 @@ final class JpaAuditingRules {
         Map.entry("com.bifos.assistant.memory.domain.entity.Memory", new Contract("memory", "C")),
         Map.entry("com.bifos.assistant.memory.domain.entity.MemoryCapture", new Contract("memory_capture", "C")),
         Map.entry("com.bifos.assistant.notification.domain.Notification", new Contract("notification", "C")),
+        Map.entry("com.bifos.assistant.orchestration.domain.DelegatedSubtask", new Contract("delegated_subtask", "C")),
         Map.entry("com.bifos.assistant.orchestration.domain.HermesSessionBinding", new Contract("hermes_session_binding", "C")),
         Map.entry("com.bifos.assistant.people.domain.AllowedPerson", new Contract("allowed_person", "C+U")),
         Map.entry("com.bifos.assistant.quality.domain.QualityRun", new Contract("quality_run", "C")),
