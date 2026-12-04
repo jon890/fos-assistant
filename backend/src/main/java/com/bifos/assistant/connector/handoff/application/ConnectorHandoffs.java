@@ -186,6 +186,22 @@ public class ConnectorHandoffs {
     }
 
 
+    /**
+     * 연결 칸 카드를 로그인 카드로 바꾼다. 칸이 없는 플러그인의 확인 도구가 로그인 화면에서 멈췄을 때 그 탭으로 이어 간다. 알림은 새로 내지 않고 카드만 다시
+     * 읽게 한다.
+     *
+     * @return 바꿨으면 참. 이미 닫혔거나 연결 칸 카드가 아니면 거짓
+     */
+    @Transactional
+    public boolean toLogin(ConnectorAction action, String tab) {
+        if (handoffs.switchNeed(action.id(), HandoffNeed.CONNECTION, HandoffNeed.LOGIN, tab, clock.instant()) == 0) {
+            return false;
+        }
+        afterCommit(action);
+        return true;
+    }
+
+
     /** 카드가 뜨게 변경 사건만 낸다. 다시 로그인이 상한을 넘겨 도는 동안 쓴다. */
     public void changed(ConnectorAction action) {
         afterCommit(action);

@@ -19,17 +19,21 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -47,9 +51,10 @@ class HandoffButtonsConnectTest {
     private final CardLoginFinish logins = mock(CardLoginFinish.class);
     private final ConnectorConnectionRepository connections = mock(ConnectorConnectionRepository.class);
     private final HandoffSiteNames siteNames = mock(HandoffSiteNames.class);
+    private final ConnectorConnectionService connectionService = mock(ConnectorConnectionService.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
         mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
-        siteNames);
+        siteNames, connectionService);
 
 
     private UUID card(boolean then) {
@@ -139,5 +144,33 @@ class HandoffButtonsConnectTest {
         when(connections.findByUserIdAndConnectorId(7L, "gmail")).thenReturn(Optional.of(connection));
         assertThat(buttons.close(OWNER, 40L, ready, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONNECTED);
         verify(conversations).post(40L, "연결됐어요. 이제 Gmail 일을 맡겨 주세요.");
+    }
+
+
+    @Test
+    @DisplayName("칸이 없는 플러그인의 로그인을 마치면 빈 값으로 확인을 한 번 더 돌린 뒤 READY 이면 연결로 닫는다")
+    void pluginLoginDoneVerifiesAgain() {
+        UUID id = card(ServiceConnectArgs.plugin("gmail", false), HandoffNeed.LOGIN, "TAB1");
+        ConnectorConnection connection = mock(ConnectorConnection.class);
+        when(connection.status()).thenReturn(ConnectionStatus.READY);
+        when(connections.findByUserIdAndConnectorId(7L, "gmail")).thenReturn(Optional.of(connection));
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONNECTED);
+
+        verify(connectionService).register(OWNER, "gmail", Map.of());
+    }
+
+
+    @Test
+    @DisplayName("다시 확인이 아직 통과하지 못해도 닫기는 멈추지 않고 연결 알림 줄을 남기지 않는다")
+    void pluginLoginDoneStillNotConnected() {
+        UUID id = card(ServiceConnectArgs.plugin("gmail", false), HandoffNeed.LOGIN, "TAB1");
+        when(connectionService.register(OWNER, "gmail", Map.of()))
+            .thenThrow(new ApiException(ErrorCode.CONNECTOR_LOGIN_REQUIRED, "login"));
+        when(connections.findByUserIdAndConnectorId(7L, "gmail")).thenReturn(Optional.empty());
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isNotEqualTo(HandoffCloseResult.CONNECTED);
+
+        verify(conversations, never()).post(anyLong(), anyString());
     }
 }

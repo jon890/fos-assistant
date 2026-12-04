@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -20,6 +21,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -60,6 +62,7 @@ public class HandoffButtons {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final SubtaskScheduler subtasks;
     private final HandoffSiteNames siteNames;
+    private final ConnectorConnectionService connectionService;
 
 
     /**
@@ -84,6 +87,11 @@ public class HandoffButtons {
             .orElseThrow(HandoffButtons::notFound);
         if (action.handoff().closedAt() != null) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
+        }
+        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
+            && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
+            // 칸이 없는 플러그인의 로그인을 마쳤다. 연결이 쓸 수 있는 상태가 되게 확인 도구를 한 번 더 돈다. 아직 로그인 전이면 아래가 이어 가 비서가 화면을 본다
+            reverify(user, ServiceConnectArgs.connectorOf(action));
         }
         Optional<ServiceConnectArgs> connectOnly = ServiceConnectArgs.of(action).filter(args -> !args.then());
         if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && connected(user, handoffId, connectOnly.get())) {
@@ -122,6 +130,17 @@ public class HandoffButtons {
             return HandoffCloseView.of(HandoffCloseResult.STOPPED);
         }
         return new HandoffCloseView(HandoffCloseResult.CONTINUE, site);
+    }
+
+
+    /** 로그인을 마친 플러그인의 연결을 빈 값으로 다시 확인한다. 통과하지 못하면 연결 상태를 바꾸지 않는다. */
+    private void reverify(CurrentUser user, String connectorId) {
+        try {
+            connectionService.register(user, connectorId, Map.of());
+        } catch (ApiException ex) {
+            // 아직 로그인 전이거나 확인이 실패했다. 연결 상태는 그대로이고 닫기가 이어 간다
+            log.info("로그인 뒤 연결 확인이 통과하지 못했다 connector={} code={}", connectorId, ex.code());
+        }
     }
 
 

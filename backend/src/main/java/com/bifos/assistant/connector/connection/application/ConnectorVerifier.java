@@ -185,7 +185,11 @@ public class ConnectorVerifier {
         if (result == null) {
             return new ConnectorVerified(ConnectorErrors.unavailable(), null);
         }
-        return new ConnectorVerified(result.ok() ? null : ConnectorErrors.of(result.error()), null);
+        if (result.ok()) {
+            // 확인 도구가 로그인 화면에서 멈췄다. 성공으로 읽지 않고 탭과 함께 로그인이 필요하다고 알린다
+            return new ConnectorVerified(ConnectorLoginRequired.of(result.result()).orElse(null), null);
+        }
+        return new ConnectorVerified(ConnectorErrors.of(result.error()), null);
     }
 
 
