@@ -433,6 +433,7 @@ public class WorkDelegations {
 
         private final transient WorkCreated result;
 
+
         private StepsRefused(WorkCreated result) {
             super(result.detail(), null, false, false);
             this.result = result;

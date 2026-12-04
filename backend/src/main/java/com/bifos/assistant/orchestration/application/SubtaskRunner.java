@@ -92,16 +92,7 @@ public class SubtaskRunner {
             String input = inputOf(subtask);
             Handoff handoff = new Handoff();
             RunSession session = new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId());
-            boolean firstRun = subtask.currentExecutionId() == null;
-            Consumer<AgentExecution> onRowCreated = execution -> {
-                if (!store.attach(userId, subtaskId, execution.id(), subtask.updatedAt())) {
-                    log.warn("하위 작업에 붙지 못한 실행을 제출 전에 멈춘다 subtaskId={} executionId={}", subtaskId, execution.id());
-                    delegations.runs().markStopping(execution);
-                } else if (unparented && firstRun) {
-                    // 첫 실행을 질문에 연결해 지난 @ 맡김처럼 질문 아래 맡김 줄이 그려진다
-                    executionQuestions.link(execution.id(), subtask.questionMessageId());
-                }
-            };
+            Consumer<AgentExecution> onRowCreated = onRowCreated(userId, subtask, unparented);
             // 압축으로 Hermes 가 다른 session 을 돌려주면 다음 시도가 그 session 으로 보낸다(설계 「하위 작업 줄」 의 session 두 칸)
             Consumer<String> onSession = next -> store.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
             handedOff = true;
@@ -128,6 +119,20 @@ public class SubtaskRunner {
     }
 
 
+    /** 실행 줄이 생기면 이 시도에 붙인다. 붙지 못하면 제출 전에 멈춘다. 맡긴 답이 없는 일의 첫 실행은 질문에 연결해 지난 @ 맡김처럼 질문 아래 맡김 줄이 그려진다. */
+    private Consumer<AgentExecution> onRowCreated(Long userId, DelegatedSubtask subtask, boolean unparented) {
+        boolean firstRun = subtask.currentExecutionId() == null;
+        return execution -> {
+            if (!store.attach(userId, subtask.id(), execution.id(), subtask.updatedAt())) {
+                log.warn("하위 작업에 붙지 못한 실행을 제출 전에 멈춘다 subtaskId={} executionId={}", subtask.id(), execution.id());
+                delegations.runs().markStopping(execution);
+            } else if (unparented && firstRun) {
+                executionQuestions.link(execution.id(), subtask.questionMessageId());
+            }
+        };
+    }
+
+
     /** 실행 줄을 만들기 전에 끝났다. 사용자 한도에 닿았거나 같은 키가 먼저 있으면 다시 줄 서고, 그 밖은 실패다. */
     private void afterNoRow(Long userId, Long subtaskId, Instant startedAt, RuntimeException failure) {
         if (DelegationRuns.isUserBusy(failure) || failure instanceof DataIntegrityViolationException) {
@@ -149,7 +154,6 @@ public class SubtaskRunner {
     }
 
 
-
     /**
      * 이번 시도의 위임 키다. {@code DelegationKey} 가 64자리 16진수만 받아 {@code subtask:<번호>:<시작 시각>} 의 SHA-256 을 쓴다. 시작 시각은
      * 줄을 {@code RUNNING} 으로 바꾼 {@code updated_at} 이라 시도마다 다르다.
@@ -164,7 +168,6 @@ public class SubtaskRunner {
     static final String RESULTS_HEADER = "앞 작업이 끝났다. 아래 결과를 받아 위 일을 한다.";
     /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
     static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
-
 
 
     /**
