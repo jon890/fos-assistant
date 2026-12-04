@@ -1,0 +1,127 @@
+package com.bifos.assistant.chat.modelchoice;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures.UnavailableOutcome;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.runtime.application.dto.RunOutcome;
+import com.bifos.assistant.runtime.application.dto.RunResult;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.ObjectProvider;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 쓸 수 없음의 대화 안내는 관리자에게 실제로 알렸는지, 고쳐 썼는지에 따라 문장을 고른다(Claude 구독 스펙 REQ7).
+ *
+ * <p>실패 글은 고정 Hermes 와 provider 플러그인에서 잰 글(hermes/docs/contract/upgrade.md 「보조 호출과 하위 에이전트의 provider」)이고,
+ * 패턴과 안내는 저장소의 선언 파일 그대로다(rule-64).
+ */
+class PersonalRunFailuresTest {
+
+    private static final Path DECLARATION = Path.of("..", "hermes", "model-providers", "claude-subscription", "provider.json");
+    private static final String ISOLATED = "rejected your sign-in. Provider said: HTTP 401: This profile has no Claude login of its own, "
+        + "and this Hermes install is set to isolate profile logins (isolate_profile_logins), so it may not use the login of the "
+        + "profile this Hermes process was started for.";
+    private static final String GENERIC = "⚠️ I couldn't connect to the AI model service, so this message wasn't processed. "
+        + "Use /login to sign in again, or /model to pick a different model. If it keeps failing, run `hermes doctor` on the host.";
+
+    private final PersonalCredentialFailures port = mock(PersonalCredentialFailures.class);
+    private PersonalRunFailures failures;
+    private StartedModelExecution<Object> started;
+
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void setUp() throws IOException {
+        ModelProviderDeclaration declaration = repositoryDeclaration();
+        ModelProviderDeclarations declarations = mock(ModelProviderDeclarations.class);
+        when(declarations.find(declaration.id())).thenReturn(Optional.of(declaration));
+        ObjectProvider<PersonalCredentialFailures> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(port);
+        failures = new PersonalRunFailures(declarations, provider, new ServiceTimeProperties("Asia/Seoul"));
+        started = new StartedModelExecution<>(
+            new ResolvedModelTier(ModelChoice.of(declaration.hermesProvider(), "sonnet", null), ModelTier.MEDIUM, declaration.id()),
+            new Object(), "rev-1");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+        NOTIFIED | Claude 구독을 지금 쓸 수 없어요. 관리자에게 알렸어요.
+        REPAIRED | Claude 구독을 지금 쓸 수 없어요. 설정을 다시 맞췄으니 한 번 더 보내 주세요.
+        NONE     | Claude 구독을 지금 쓸 수 없어요.
+        """)
+    @DisplayName("로그인 격리 글의 안내는 port 가 실제로 한 일에 따라 고르고, 알리지 않았으면 알렸다고 쓰지 않는다")
+    void isolatedLoginNoticeFollowsOutcome(UnavailableOutcome outcome, String notice) {
+        when(port.unavailable(anyLong(), anyString())).thenReturn(outcome);
+
+        assertThat(failures.handle(started, 7L, failed(ISOLATED))).contains(notice);
+    }
+
+
+    @Test
+    @DisplayName("port 가 실패하면 알렸다고 쓰지 않는다")
+    void portFailureDoesNotClaimNotice() {
+        when(port.unavailable(anyLong(), anyString())).thenThrow(new IllegalStateException("boom"));
+
+        assertThat(failures.handle(started, 7L, failed(ISOLATED))).contains("Claude 구독을 지금 쓸 수 없어요.");
+    }
+
+
+    @Test
+    @DisplayName("원인을 가리지 못한 Hermes 공통 글은 다시 쓰거나 관리자에게 알리지 않고 안내만 한다")
+    void genericConnectFailureOnlyGuides() {
+        assertThat(failures.handle(started, 7L, failed(GENERIC)))
+            .contains("Claude 구독에 연결하지 못했어요. 잠시 뒤 다시 보내 보고, 계속되면 관리자에게 알려 주세요.");
+
+        verify(port, never()).unavailable(any(), any());
+        verify(port, never()).authFailed(any(), any(), any());
+    }
+
+
+    private static RunResult failed(String output) {
+        return new RunResult("run-1", "sess-1", RunOutcome.FAILED, "failed", output, "sonnet", null, null,
+            TokenUsage.empty(), null, null, false, false);
+    }
+
+
+    private static ModelProviderDeclaration repositoryDeclaration() throws IOException {
+        JsonNode root = JsonMapper.builder().build().readTree(Files.readString(DECLARATION));
+        List<ModelProviderDeclaration.Failure> list = new ArrayList<>();
+        for (JsonNode failure : root.get("failures")) {
+            list.add(new ModelProviderDeclaration.Failure(
+                ModelProviderDeclaration.FailureKind.valueOf(failure.get("kind").asText()),
+                failure.get("pattern").asText(), failure.get("notice").asText()));
+        }
+        return new ModelProviderDeclaration(root.get("id").asText(), root.get("categoryName").asText(),
+            root.get("providerLabel").asText(), root.get("hermesProvider").asText(),
+            List.of(new ModelProviderDeclaration.Model("sonnet", "Sonnet", List.of("low"))), List.of(), true, null, null, list);
+    }
+}
