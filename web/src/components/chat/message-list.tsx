@@ -142,11 +142,11 @@ export function MessageList({
   // 답이 아직 없으면 기다림 점이나 진행 중 블록이 비서 줄 하나에 들어온다. 답이 흘러나오면 그 답의 줄이 블록을 받는다.
   const pendingActivity = !streamedAnswer && hasLiveActivity;
   const waiting = !streamedAnswer && sending && !hasLiveActivity;
-  const live = useLiveAvatar(scrollRef, liveAvatar);
+  const liveCharacter = useLiveAvatar(liveAvatar);
   const liveActivityBlock = activity ? (
     <ActivityBlock
       mode="live"
-      avatar={live.avatar}
+      avatar={liveCharacter}
       state={activity}
       expanded={liveExpanded}
       onExpandedChange={onLiveExpandedChange}
@@ -341,7 +341,7 @@ export function MessageList({
                   ) : (
                     <WaitingIndicator
                       assistantName={assistantName}
-                      avatar={live.avatar}
+                      avatar={liveCharacter}
                     />
                   )}
                   <GeneratedImages
@@ -379,7 +379,6 @@ export function MessageList({
               ) : null}
             </ol>
           )}
-          {live.tail}
         </div>
       </div>
       {openFailed ? (

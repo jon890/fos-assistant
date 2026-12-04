@@ -9,6 +9,7 @@ const NODE_TEST_READ_FILES = [
   "src/components/chat/activity/activity-delegation.ts",
   "src/components/chat/activity/activity-memory.ts",
   "src/components/chat/activity/activity-state.ts",
+  "src/components/chat/activity/activity-summary.ts",
   "src/components/chat/ask-replies.ts",
   "src/components/chat/markdown-plugins.ts",
   "src/components/chat/queued-bubbles.ts",
