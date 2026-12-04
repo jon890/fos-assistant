@@ -413,8 +413,8 @@ class AgentLifecycleServiceTest {
             .thenReturn(WITH_TERMINAL);
         doThrow(new HermesRequestRejected(
             ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "unlisted", new HttpClientErrorException(HttpStatus.CONFLICT), true))
-            .when(toolsets)
-            .writeApiServerInSandbox(anyString(), anyList(), anyString());
+                .when(toolsets)
+                .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
         assertCode(
             () -> lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP),
