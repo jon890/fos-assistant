@@ -53,23 +53,28 @@ class QualityRunSlot {
 
 
     /**
-     * 끝났고 정리 기한이 지난 줄이면 격리 시각을 적고 슬롯을 놓는다. 남은 것은 실행의 대화 번호로 묶여 있어 다시 비우기가 계속 찾고, 다음 실행은 자기 대화만
-     * 비우고 관측한다. {@link #underLock} 안에서 부른다.
+     * 끝났고 정리 기한이 지난 줄이나, 실행 마감이 지난 채 도는 줄이면 격리 시각을 적고 슬롯을 놓는다. 마감이 지난 도는 줄은 실행기가 죽었다고 보고 시작한 문항이나
+     * 단계를 끊김으로 닫고 실패로 끝낸다. 남은 것은 실행의 대화 번호로 묶여 있어 다시 비우기가 계속 찾고, 다음 실행은 자기 대화만 비우고 관측한다.
+     * {@link #underLock} 안에서 부른다.
      *
      * @return 슬롯을 놓았으면 참
      */
     boolean isolateIfExpired(QualityRun holder) {
-        if (holder.running() || holder.finishedAt() == null) {
-            return false;
-        }
         Instant now = clock.instant();
-        if (holder.finishedAt().plus(properties.current().slotCleanupTimeout()).isAfter(now)) {
+        if (holder.running()) {
+            if (!holder.pastDeadline(now)) {
+                return false;
+            }
+            holder.expire(EvalRuns.INTERRUPTED, now);
+            log.warn("실행 마감이 지나도 끝나지 않은 실행을 끝내고 실행 슬롯을 놓았다 runId={}", holder.id());
+        } else if (holder.finishedAt() == null || holder.finishedAt().plus(properties.current().slotCleanupTimeout()).isAfter(now)) {
             return false;
+        } else {
+            // 정리 실패 알림은 종료 트랜잭션 한 곳에서 보낸다(docs/features/admin/scenario-checks/design.md 의 「실패와 일관성」, PR5)
+            log.warn("정리 기한이 지나 남은 것을 격리하고 실행 슬롯을 놓았다 runId={}", holder.id());
         }
-        holder.replaceEval(holder.evalResult().markIsolated(now));
+        holder.markIsolated(now);
         holder.releaseSlot();
-        // 정리 실패 알림은 종료 트랜잭션 한 곳에서 보낸다(docs/features/admin/scenario-checks/design.md 의 「실패와 일관성」, PR5)
-        log.warn("정리 기한이 지나 남은 것을 격리하고 실행 슬롯을 놓았다 runId={}", holder.id());
         return true;
     }
 

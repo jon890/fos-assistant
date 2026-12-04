@@ -131,7 +131,7 @@ public class BrowserRelogin {
                 if (originKey != null) {
                     origins.put(originKey, now);
                 }
-            });
+            }, origin);
         }
         boolean blockedSite = sites.loginForUser(userId).test(form.url());
         // 저장한 로그인 호스트를 기준으로 판정해야 그 호스트 밖의 화면이 로그인 화면이 아닌 것(DONE)으로 읽힌다

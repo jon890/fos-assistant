@@ -467,4 +467,9 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     /** 그 번호들 가운데 사람이 없는 실행으로 적힌 줄의 수다. */
     @Query(value = "select count(*) from agent_execution where id in (:ids) and unattended = true", nativeQuery = true)
     long countUnattendedIn(@Param("ids") Collection<Long> ids);
+
+
+    /** 그 루트 실행과 그 트리의 실행 번호다. 처음 채우기가 그 트리가 남긴 지식 제안을 셀 때 쓴다. */
+    @Query("select e.id from AgentExecution e where e.id = :rootId or e.rootExecutionId = :rootId")
+    List<Long> findIdsInTree(@Param("rootId") Long rootId);
 }

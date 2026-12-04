@@ -9,6 +9,7 @@ import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -25,6 +26,7 @@ public class ConnectorBindingValues implements ConnectorRequestValuesSource {
     private final ConnectorBindingRepository bindings;
     private final ConnectorSecretStore secrets;
     private final ConnectionOAuth oauth;
+    private final ConnectorSecretWorkLogs workLogs;
 
 
     /** 암호문을 풀지 못하면 값 없이 보낸다. 중계 정의 바인딩은 대시보드가 값 없는 실행을 거절하고, 옮긴 연결의 보관 파일은 이미 없다. */
@@ -38,13 +40,23 @@ public class ConnectorBindingValues implements ConnectorRequestValuesSource {
         if (!connection.valuesInBody()) {
             return Optional.empty();
         }
+        // 값을 풀기 전에 값 없는 작업 기록을 남긴다. 남기지 못하면 값 없이 보낸다(ADR-20261203 / work-log)
+        final Long workLog;
+        try {
+            workLog = workLogs.binding(connection.userId(), connectorId);
+        } catch (RuntimeException ex) {
+            log.warn("connector {} values were not logged for an out-of-run call connection={}", connectorId, connection.id());
+            return Optional.empty();
+        }
         final Optional<Map<String, String>> values;
         try {
             values = secrets.open(connection);
         } catch (IllegalStateException ex) {
+            workLogs.finished(workLog, WorkLogResult.FAILED);
             log.warn("connector {} values could not be opened for an out-of-run call connection={}", connectorId, connection.id());
             return Optional.empty();
         }
+        workLogs.finished(workLog, values.isPresent() ? WorkLogResult.DONE : WorkLogResult.FAILED);
         String tokenUrl = connection.fields().auth().usesOAuth() ? oauth.tokenUrl(connection.id()).orElse("") : null;
         return values.map(found -> new ConnectorRequestValues(found, tokenUrl));
     }

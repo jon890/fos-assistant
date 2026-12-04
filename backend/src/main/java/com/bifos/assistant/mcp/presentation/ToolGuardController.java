@@ -4,6 +4,7 @@ import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.dto.ToolGuardRequest;
 import com.bifos.assistant.mcp.presentation.McpDtos.ToolGuardResponse;
 import com.bifos.assistant.orchestration.application.EventToolGuard;
+import com.bifos.assistant.orchestration.application.dto.ShellArgs;
 import com.bifos.assistant.orchestration.application.dto.ToolGuardAnswer;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -45,8 +46,9 @@ public class ToolGuardController {
         }
         ToolGuardRequest request = ToolGuardRequest.verify(read(body), mcp.tokenHash());
         try {
+            ShellArgs args = request.args() == null ? null : new ShellArgs(request.args(), request.argsBytes(), request.argsSha256());
             ToolGuardAnswer answer = guard.decide(
-                mcp.profileName(), request.rootSessionId(), request.sessionId(), request.hermesTool());
+                mcp.profileName(), request.rootSessionId(), request.sessionId(), request.hermesTool(), request.toolCallId(), args);
             return answer.allowed() ? ToolGuardResponse.allow() : ToolGuardResponse.block(answer.message());
         } catch (RuntimeException ex) {
             // 판정이 던지는 *_NOT_FOUND 가 404 로 나가면 hook 이 통과시킨다. 막는 답으로 바꾼다.

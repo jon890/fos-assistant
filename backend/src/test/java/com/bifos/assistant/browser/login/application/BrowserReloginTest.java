@@ -10,7 +10,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -31,6 +30,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -68,6 +68,7 @@ class BrowserReloginTest {
     private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
     private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
+    private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
     private final ReloginGate gate = spy(new ReloginGate());
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final AtomicInteger released = new AtomicInteger();
@@ -92,12 +93,13 @@ class BrowserReloginTest {
 
     @BeforeEach
     void setUp() {
-        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, new SavedLoginFill(saved, driver, sites),
+        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, new SavedLoginFill(saved, driver, sites, workLogs),
             mock(ProviderRelogin.class), Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         tab = new LoginTab("LOGIN", "nid.naver.com", released::incrementAndGet);
         when(saved.available()).thenReturn(true);
+        when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
-        when(saved.open(eq(OWNER), eq("naver.com"), any(), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
+        when(saved.open(eq(OWNER), eq("naver.com"), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
         Predicate<String> none = url -> false;
         when(sites.loginForUser(OWNER)).thenReturn(none);
@@ -183,10 +185,6 @@ class BrowserReloginTest {
 
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
         assertThat(filled).containsExactly("username=" + USER, "password=" + SECRET);
-        // 값을 푸는 단계마다 그 단계의 칸만 실행 번호와 함께 꺼낸다(꺼내기 기록은 SavedLogins 가 남긴다)
-        var order = inOrder(saved);
-        order.verify(saved).open(OWNER, "naver.com", 11L, Set.of("username"));
-        order.verify(saved).open(OWNER, "naver.com", 11L, Set.of("password"));
 
         filled.clear();
         when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.CREDENTIALS, form(LOGIN_URL, 1, "password"),
@@ -198,11 +196,45 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("아이디와 비밀번호가 다른 화면이어도 다시 로그인 한 번에 작업 기록은 한 줄이고, 부른 실행을 맥락으로 남기며 끝에 결과를 채운다")
+    void oneWorkLogPerRelogin() {
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.USERNAME, form(LOGIN_URL, 1, "username"),
+            call.getArgument(2)));
+        fillReturns(
+            new Judged(LoginStep.CREDENTIALS, form(LOGIN_URL, 2, "password"), progress(Optional.of(LoginStep.USERNAME), 1), true),
+            new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), progress(Optional.of(LoginStep.CREDENTIALS), 2), true));
+
+        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
+
+        verify(workLogs, times(1)).opening(OWNER, 11L, "naver.com");
+        verify(workLogs).finished(1L, WorkLogResult.DONE);
+        verify(saved).open(OWNER, "naver.com", Set.of("username"));
+        verify(saved).open(OWNER, "naver.com", Set.of("password"));
+    }
+
+
+    @Test
+    @DisplayName("작업 기록을 남기지 못하면 저장한 값을 풀지 않고 넣지도 않는다")
+    void noWorkLogNoOpen() {
+        when(workLogs.opening(any(), any(), anyString())).thenThrow(new IllegalStateException("data key"));
+        fillReturns(new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
+
+        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
+        assertThat(filled).isEmpty();
+        verify(saved, never()).open(any(), any(), anySet());
+        verify(workLogs, never()).finished(any(), any());
+    }
+
+
+    @Test
     @DisplayName("설정이 꺼졌거나 줄이 없거나 사람이 쥐었거나 로그인 카드가 로그인 탭을 쥐면 시도하지 않고 기록도 없다")
     void skipsWithoutRecord() {
         when(saved.available()).thenReturn(false);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         when(saved.available()).thenReturn(true);
+        when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
 
         when(humans.held(OWNER)).thenReturn(true);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
@@ -219,7 +251,7 @@ class BrowserReloginTest {
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.empty());
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
 
-        verify(driver, never()).open(anyLong(), anyString());
+        verify(driver, never()).open(anyLong(), anyString(), anySet());
         verify(saved, never()).record(any(), any(), any(), any());
         verify(saved, never()).markAttempt(any(), any());
     }
@@ -268,7 +300,7 @@ class BrowserReloginTest {
         when(sites.loginForUser(OWNER)).thenReturn(url -> false);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN_URL, 1, "username", "password", "text")));
         assertThat(relogin.attempt(OWNER, STUCK, 14L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        verify(driver, never()).open(anyLong(), anyString());
+        verify(driver, never()).open(anyLong(), anyString(), anySet());
     }
 
 
@@ -323,7 +355,7 @@ class BrowserReloginTest {
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
         assertThat(result.alert()).isTrue();
-        verify(saved, never()).open(any(), any(), any(), any());
+        verify(saved, never()).open(any(), any(), anySet());
         verify(driver, never()).fill(any(), any(), any(), any());
         verify(logins).dispose(OWNER, moved);
     }
@@ -352,6 +384,6 @@ class BrowserReloginTest {
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
 
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
-        verify(driver, never()).open(anyLong(), anyString());
+        verify(driver, never()).open(anyLong(), anyString(), anySet());
     }
 }

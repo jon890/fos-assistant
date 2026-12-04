@@ -37,7 +37,7 @@
 | --- | --- |
 | `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `contentdraft`, `reply`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
 | `connector` | `connection`, `site`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff` |
-| `proactive` | `check` |
+| `proactive` | `check`, `seed` |
 | `usage` | `pricing`, `execution`, `subagent`, `tree`, `summary` |
 | `skill` | `usage`, `library`, `upload` |
 
@@ -68,6 +68,7 @@
 | `connector.offer` | 상품 고르기 카드의 저장, 수명, 고르기와 취소, 카드 API(2026-12-03 구매 흐름 PR3 에서 더함. 카드는 승인 줄보다 먼저 생기고 승인 판정이 포트로 부른다) |
 | `connector.handoff` | 플러그인이 사람에게 화면을 넘긴 호출의 기록, 알림과 대화의 카드, 다음 turn 에서 닫기 |
 | `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고와 되풀이 판정 |
+| `proactive.seed` | 배포 때 있던 사용자마다 한 번 도는 개인 지식 처음 채우기 작업(2026-12-04 개인 지식 그래프 PR1 다에서 더함. `proactive.check.application` 이 클래스 상한에 닿아 있었다) |
 | `usage.pricing` | 가격표와 비용 환산 |
 | `usage.execution` | 실행 기록, 실행 사건, 실행 질문 연결, 사용자 실행 한도 |
 | `usage.subagent` | native 하위 에이전트 사용량의 재조회와 원장 |

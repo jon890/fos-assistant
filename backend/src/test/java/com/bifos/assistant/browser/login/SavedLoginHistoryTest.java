@@ -8,7 +8,6 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -54,19 +53,20 @@ class SavedLoginHistoryTest {
 
 
     @Test
-    @DisplayName("90일이 지난 항목과 1시간이 지난 시도 시각은 더할 때와 정리할 때 빠진다")
-    void prunesOldEntries() {
+    @DisplayName("1시간이 지난 시도 시각은 더할 때와 정리할 때 빠지고, 날짜별 항목은 90일이 지나도 남는다")
+    void prunesOldAttemptsAndKeepsDays() {
         SavedLoginHistory history = SavedLoginHistory.parse("{\"days\":[],\"attempts\":[\""
             + NOW.minus(Duration.ofHours(2)) + "\",\"" + NOW.minusSeconds(60) + "\"]}")
             .add(SavedLoginEvent.SAVED, null, NOW.minus(Duration.ofDays(100)));
 
         SavedLoginHistory later = history.add(SavedLoginEvent.USED, null, NOW);
 
-        assertThat(later.days()).extracting(SavedLoginHistory.Day::kind).containsExactly(SavedLoginEvent.USED);
+        assertThat(later.days()).extracting(SavedLoginHistory.Day::kind).containsExactly(SavedLoginEvent.USED, SavedLoginEvent.SAVED);
         assertThat(later.toJson()).contains(NOW.minusSeconds(60).toString())
             .doesNotContain(NOW.minus(Duration.ofHours(2)).toString());
         assertThat(later.pruned(NOW.plus(Duration.ofHours(2))).toJson()).contains("\"attempts\":[]");
-        assertThat(history.pruned(NOW.plus(Duration.ofDays(91))).isEmpty()).isTrue();
+        assertThat(history.pruned(NOW.plus(Duration.ofDays(91))).days()).extracting(SavedLoginHistory.Day::kind)
+            .containsExactly(SavedLoginEvent.SAVED);
     }
 
 
@@ -85,31 +85,5 @@ class SavedLoginHistoryTest {
         assertThat(SavedLoginHistory.parse(null).isEmpty()).isTrue();
         assertThat(SavedLoginHistory.parse("{\"days\":[{\"day\":\"2026-12-01\",\"kind\":\"UNKNOWN\",\"count\":1,"
             + "\"lastAt\":\"2026-12-01T10:00:00Z\"}]}").isEmpty()).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("꺼내기 항목은 JSON 으로 오가고, 결과가 같은 항목에 붙으며, 90일 정리에서 빠지지 않고, 있으면 기록이 비지 않는다")
-    void accessesRoundTripAndSurvivePruning() {
-        SavedLoginHistory history = SavedLoginHistory.empty()
-            .access(new SavedLoginHistory.Access("a-1", NOW, "relogin", List.of("username", "password"), 42L, null, null))
-            .access(new SavedLoginHistory.Access("a-2", NOW, "owner_view", List.of("username"), null, null, null))
-            .settle("a-1", "ok", NOW.plusSeconds(1));
-
-        SavedLoginHistory read = SavedLoginHistory.parse(history.toJson()).pruned(NOW.plus(Duration.ofDays(200)));
-
-        assertThat(read.isEmpty()).isFalse();
-        assertThat(read.accesses()).satisfiesExactly(
-            access -> {
-                assertThat(access.id()).isEqualTo("a-1");
-                assertThat(access.fields()).containsExactly("username", "password");
-                assertThat(access.execution()).isEqualTo(42L);
-                assertThat(access.result()).isEqualTo("ok");
-                assertThat(access.resultAt()).isEqualTo(NOW.plusSeconds(1));
-            },
-            access -> {
-                assertThat(access.purpose()).isEqualTo("owner_view");
-                assertThat(access.result()).isNull();
-            });
     }
 }

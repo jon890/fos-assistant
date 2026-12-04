@@ -351,14 +351,15 @@ profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전�
 | --- | --- |
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `tool-guard` 로 바꾼 것(`/internal/hermes/tool-guard`). http(s) 가 아니거나 없으면 묻지 않고 막는다 |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>`. 토큰이 없으면 묻지 않고 막는다 |
-| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "sig"}`. 도구 인자는 싣지 않는다 |
-| 서명할 글 | `v1-tool-guard`, `hermes_tool`, 루트 session, session, `tool_call_id` 를 `\n` 하나로 이은 UTF-8. key 는 `_fos_ctx` 와 같다 |
+| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "sig"}`. 셸 계열 이름(`SHELL_TOOLS`: `terminal`, `process_manage`, `read_file`, `write_file`, `patch`, `search_files`, `execute_code`)은 `"v": 2` 이고 인자를 한 번 직렬화한 글 `args` 를 더한다(1.25.0 부터). 그 글이 UTF-8 64 KiB(`SHELL_ARGS_MAX_BYTES`)를 넘으면 글자 중간을 자르지 않은 앞부분만 `args` 에 넣고 전체 바이트 수 `args_bytes` 와 전체 SHA-256 `args_sha256` 을 더한다. 셸 밖 도구는 인자를 보내지 않는다 |
+| 서명할 글 | v1 은 `v1-tool-guard`, `hermes_tool`, 루트 session, session, `tool_call_id` 를 `\n` 하나로 이은 UTF-8. v2 는 첫 줄이 `v2-tool-guard` 이고 뒤에 보낸 `args` 글의 SHA-256, `args_bytes`, `args_sha256` 을 더한다. 자르지 않았으면 뒤 둘은 빈 글이다. key 는 `_fos_ctx` 와 같다 |
+| 인자의 쓰임 | 판정은 session 과 도구 이름으로만 한다. Control Plane 은 허용하는 셸 명령과 파일 쓰기의 작업 기록 원문으로만 쓴다(fos-assistant [ADR-20261203 / work-log](../../../docs/adr/ADR-20261203-work-log.md)). Control Plane 이 v2 를 받는 이미지가 배포된 뒤에 이 버전을 배포한다. 옛 Control Plane 은 v2 를 403 으로 거절해 셸이 모두 막힌다 |
 | 답 | 200 의 `{"decision": "allow"}` 면 통과, 200 의 `{"decision": "block", "message"}` 이고 글이 있으면 그 글로 막는다 |
 | 그 밖의 답 | 정해 둔 글(`GUARD_BLOCK_MESSAGE`)로 막는다. 404 만 그 경로가 없는 옛 Control Plane 이라 통과한다. 다음 배포에서 뺀다 |
 | 제한 시간 | `POLICY_TIMEOUT`. 한 번만 부른다 |
 | 예외 | 어떤 예외든 잡아 정해 둔 글로 막는다. 토큰, 서명, 응답 본문은 로그에 남기지 않는다 |
 
-확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 도구 `terminal`, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1` 의 서명은 `86882b9f368c2edc9d538289b80f0568599e145642f89b357d5e1d2fefe17273` 다. backend 의 `ToolGuardEndpointTest` 도 같은 값을 쓴다.
+확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 도구 `terminal`, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1` 의 서명은 `86882b9f368c2edc9d538289b80f0568599e145642f89b357d5e1d2fefe17273` 다. backend 의 `ToolGuardEndpointTest` 도 같은 값을 쓴다. 같은 값에 v2 와 인자 글 `{"command":"ls"}` 를 더한 서명은 `92b4451461e2823ad0a57ff6090ccc1d658a5ac2ec28296ba28ff5f68b4e0523` 다. backend 의 `ShellWorkLogEndpointTest` 도 같은 값을 쓴다.
 
 이 판정은 1.5.0 부터다. 대시보드의 설치 상태는 이 묶음의 `fos-ctx` 가 그 profile 에 깔려 있을 때 `tool_guard: true` 를 낸다. Control Plane 은 그 값이 참일 때만 사건 실행을 연다.
 

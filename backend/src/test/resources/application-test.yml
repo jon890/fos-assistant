@@ -162,6 +162,9 @@ assistant:
     briefing-auto-create: false
     # 검사가 뜰 때마다 플러그인 정기 작업의 매일 돌기가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
     connector-task-sweep-cron: "-"
+  knowledge-seed:
+    # 검사는 처음 채우기 차례를 직접 부른다
+    run-cron: "-"
   event-watch:
     # 검사가 뜰 때마다 사건 감지 확인이 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
     check-cron: "-"

@@ -215,6 +215,30 @@ class EvalApiTest {
 
 
     @Test
+    @DisplayName("실행 마감이 지난 채 도는 같은 그룹의 평가가 슬롯을 쥐었으면 그 줄을 실패로 끝내고 202 로 새로 시작한다. 마감 전이면 200 이다")
+    void expiredRunningHolderIsClosed() throws Exception {
+        primaryAgentOf(evaluationUser(1L));
+        QualityRun stuck = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
+            Instant.now().minusSeconds(7200));
+        stuck.limitUntil(Instant.now().plusSeconds(3600));
+        stuck.occupySlot();
+        Long stuckId = runs.save(stuck).id();
+
+        assertThat(api("POST", EVALS, admin, "{\"bundles\":[\"service-concepts\"]}").statusCode()).as("마감 전이면 도는 줄을 돌려준다").isEqualTo(200);
+        transactions.executeWithoutResult(status -> runs.findById(stuckId).orElseThrow().limitUntil(Instant.now().minusSeconds(1)));
+
+        HttpResponse<String> started = api("POST", EVALS, admin, "{\"bundles\":[\"service-concepts\"]}");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(120));
+
+        assertThat(started.statusCode()).isEqualTo(202);
+        QualityRun closed = runs.findById(stuckId).orElseThrow();
+        assertThat(closed.status()).isEqualTo(QualityRunStatus.FAILED);
+        assertThat(closed.evalResult().isolatedAt()).isNotNull();
+        assertThat(closed.holdsSlot()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("평가 사용자의 것이 아닌 대화와 없는 평가는 404 다")
     void otherConversationIsNotFound() throws Exception {
         evaluationUser();
