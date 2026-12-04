@@ -171,6 +171,7 @@ export function AgentDetailBody({
           code={code}
           initial={introduction}
           editable={canManageAccess}
+          primary={primary}
           onSaved={setName}
         />
       ) : null}

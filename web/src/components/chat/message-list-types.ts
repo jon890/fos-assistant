@@ -35,6 +35,8 @@ export type Props = {
   onAnswer?(text: string, replyTo: number | null): void;
   /** 답 아래 결과물 줄을 누르면 옆 패널에 그 파일을 연다 */
   onOpenArtifact(messageId: Turn["id"], path: string, name: string): void;
+  /** 기본 비서와의 대화에서 기본 비서에게 지은 이름이다. 기다림 글이 쓴다(agent-avatar spec DECISION21). 없으면 "비서" 다 */
+  assistantName?: string | null;
   /** 사용자 메시지 맨 앞의 스킬 커맨드를 칩으로 그린다. */
   skillCommandChips: boolean;
   /** 실패하거나 중지한 결과 전달을 다시 전달한다 */

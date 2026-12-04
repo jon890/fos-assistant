@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.feedback.application.ReactionLedger;
 import com.bifos.assistant.followup.application.FollowUpService;
@@ -122,6 +123,7 @@ public class ProactiveCheckRun implements CheckTurn {
         RoomConversations rooms,
         AgentExecutionRepository executions,
         ContextAssembler contextAssembler,
+        AssistantNameInstructions assistantName,
         CheckResultParser parser,
         CheckAnswerRenderer renderer,
         CheckReportFactory reportFactory,
