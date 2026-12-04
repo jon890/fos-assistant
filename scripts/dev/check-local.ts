@@ -11,15 +11,20 @@
 // public-safe 출력에는 비공개 값이 있을 수 있어 성공·실패 모두 화면에 보인 뒤 로그를 지운다.
 // 조사 뒤 로그 정리: rm -r -- "<출력한 원본 로그의 상위 폴더>". 자동으로 만료하지 않는다.
 //
-// 사용법: node scripts/dev/check-local.ts [--fast | --skip-browser] [브라우저 spec ...]
+// 사용법: node scripts/dev/check-local.ts [--fast [--all] | --skip-browser] [브라우저 spec ...]
 // --fast 는 PR 을 열기 전에 쓴다. 몇 분 안에 끝나는 단계만 돈다.
-//   공개 정보, PR 크기, 파일 길이, 마이그레이션 버전과 새 SQL 의 COMMENT, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/ 의 단위 테스트, 품질(컴파일과 구조 규칙, 포맷) 검사다.
+//   공개 정보, PR 크기, 파일 길이, 마이그레이션 버전과 새 SQL 의 COMMENT, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/ 의 단위 테스트, 구조 규칙(archTest), 품질(코드 규칙, 포맷) 검사다.
+//   바뀐 파일을 CI 의 경로 판정(scripts/ci/ci-paths.mjs 의 classify)으로 나눠, CI 가 돌리지 않을 단계는 건너뛰고 그 까닭을 출력한다.
+//     CI 의 web job 이 돌지 않을 변경이면 web-install, web-typecheck, web-test 와 품질의 ESLint, Prettier 를 건너뛴다.
+//     CI 의 backend 와 quality job 이 함께 돌지 않을 변경이면 archTest 와 품질의 Gradle 검사(Checkstyle, Spotless)를 건너뛴다.
+//     CI 의 quality job 이 돌지 않을 변경이면 품질 단계 전체를 건너뛴다. 공개 정보, PR 크기, 파일 길이, 단위 테스트는 늘 돈다.
+//   --all 을 함께 주면 바뀐 경로와 상관없이 빠른 검사를 모두 돈다.
 //   추적하지 않는 Markdown 파일이 있으면 경고하고 계속한다. 일부 문서 검사는 추적 파일만 보므로 stage 한 뒤 다시 확인한다.
 //   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.
 //   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 //   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
-//   origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 추적하지 않은 파일도 포함한다.
-//   비교 기준이 없으면 분류 검사를 돌린다. 바뀐 것이 없으면 건너뛴다.
+//   경로 판정과 분류 검사 모두 origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 추적하지 않은 파일도 포함한다.
+//   비교 기준이 없으면 분류 검사를 돌리고, 경로 판정은 모든 단계를 돈다. 바뀐 것이 없으면 분류 검사는 건너뛰고 경로 판정은 모든 단계를 돈다.
 //   나머지 backend 테스트, MySQL, 웹 빌드, 브라우저, e2e, 커넥터, Hermes 는 PR CI 가 확인한다.
 //   금융 대역을 실행하지 않는 --fast 에서는 tossinvest 의존성을 설치하지 않는다.
 // 전체 검사는 tossinvest 의존성을 설치하기 전에 로컬 bun 버전을 .tool-versions 의 bun(CI 의 `bun-version-file` 이 읽는 값)과 비교해 다르면 알린다(멈추지 않는다).
@@ -34,6 +39,7 @@ import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, rmdirSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { classify } from "../ci/ci-paths.mjs";
 
 // 저장소 root 는 이 파일의 두 단계 위다. 셸의 `cd "$(dirname "$0")/../.." && pwd` 처럼 링크를 풀지 않은 경로를 쓴다.
 const ROOT = resolve(dirname(process.argv[1] ?? fileURLToPath(import.meta.url)), "../..");
@@ -100,14 +106,48 @@ export function tail(log: string, count = 40): string {
   return lines.slice(-count).join("\n") + (ends ? "\n" : "");
 }
 
+/** --fast 가 바뀐 경로로 정한 단계별 실행 여부와, 건너뛴 단계의 까닭. */
+export type FastPlan = { web: boolean; gradle: boolean; quality: boolean; skipped: string[] };
+
+/**
+ * 바뀐 파일 목록으로 --fast 의 단계를 고른다. files 가 null(비교 기준 없음)이거나 비면 모두 돈다.
+ * 판정은 CI 의 classify 를 그대로 쓴다. CI 가 돌리지 않을 검사를 로컬에서도 기다리지 않게 하려는 것이다.
+ */
+export function fastPlan(files: string[] | null, all = false): FastPlan {
+  if (all || files === null) return { web: true, gradle: true, quality: true, skipped: [] };
+  const result = classify(files);
+  const web = result.web.run;
+  const quality = result.quality.run;
+  const gradle = quality && result.backend.run;
+  const skipped: string[] = [];
+  if (!web) skipped.push("web-install, web-typecheck, web-test, 품질의 ESLint 와 Prettier (CI 의 web job 입력이 바뀌지 않음)");
+  if (!gradle) skipped.push("arch-test, 품질의 Gradle 검사 (CI 의 backend 와 quality job 입력이 함께 바뀌지 않음)");
+  if (!quality) skipped.push("quality (CI 의 quality job 입력이 바뀌지 않음)");
+  return { web, gradle, quality, skipped };
+}
+
+/** origin/main 과의 공통 조상부터 작업 트리까지 바뀐 파일과 추적하지 않은 파일. 비교 기준을 구하지 못하면 null. */
+function changedSinceBase(): string[] | null {
+  const base = capture("git", ["-C", ROOT, "merge-base", "origin/main", "HEAD"]);
+  if (base.status !== 0 || base.stdout.trim() === "") return null;
+  // -z 로 받아 한글이나 공백이 든 경로도 따옴표 없이 그대로 읽는다. 이름 변경은 옛 경로와 새 경로를 모두 낸다.
+  const changed = capture("git", ["-C", ROOT, "diff", "--name-only", "--no-renames", "-z", base.stdout.trim()]);
+  const untracked = capture("git", ["-C", ROOT, "ls-files", "-z", "--others", "--exclude-standard"]);
+  if (changed.status !== 0 || untracked.status !== 0) return null;
+  return [...changed.stdout.split("\0"), ...untracked.stdout.split("\0")].filter(Boolean);
+}
+
 function main(argv: string[]): number {
   const args = [...argv];
   let fast = false;
+  let all = false;
   let skipBrowser = false;
-  if (args[0] === "--fast") { fast = true; skipBrowser = true; args.shift(); }
-  else if (args[0] === "--skip-browser") { skipBrowser = true; args.shift(); }
+  if (args[0] === "--fast") {
+    fast = true; skipBrowser = true; args.shift();
+    if (args[0] === "--all") { all = true; args.shift(); }
+  } else if (args[0] === "--skip-browser") { skipBrowser = true; args.shift(); }
   if (args[0]?.startsWith("--")) {
-    console.error(`옵션은 --fast 나 --skip-browser 중 하나만 맨 앞에 준다: ${args[0]}`);
+    console.error(`옵션은 --fast [--all] 나 --skip-browser 중 하나만 맨 앞에 준다: ${args[0]}`);
     return 2;
   }
   if (skipBrowser && args.length > 0) {
@@ -127,7 +167,7 @@ function main(argv: string[]): number {
   const logDir = mkdtempSync(join(tmpRoot, "fos-assistant-check."));
   let status = 1;
   try {
-    status = checks(logDir, fast, skipBrowser, args);
+    status = checks(logDir, fast, all, skipBrowser, args);
   } catch (error) {
     if (!(error instanceof StepFailed)) throw error;
     status = 1;
@@ -138,7 +178,7 @@ function main(argv: string[]): number {
   return status;
 }
 
-function checks(logDir: string, fast: boolean, skipBrowser: boolean, specs: string[]): number {
+function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolean, specs: string[]): number {
   const seconds = () => Math.floor(Date.now() / 1000);
 
   // 단계를 돌린다. 실패하면 StepFailed 를 던진다. allowFailure 면 던지지 않고 false 를 돌려준다.
@@ -278,22 +318,38 @@ function checks(logDir: string, fast: boolean, skipBrowser: boolean, specs: stri
   const script = (path: string, ...args: string[]): Action => cmd(process.execPath, [join(ROOT, path), ...args], ROOT);
   const publicSafe = script("scripts/checks/check-public-safe.ts");
   const quality = script("scripts/checks/quality.ts", "check");
+  const archTest = cmd("./gradlew", ["archTest"], join(ROOT, "backend"));
 
   console.log(`임시 로그(성공 시 삭제, 실패 시 보존): ${logDir}`);
   if (fast) {
     warnUntrackedDocs();
+    const plan = fastPlan(all ? null : changedSinceBase(), all);
+    if (plan.skipped.length > 0) {
+      console.log("바뀐 경로로 건너뛰는 단계(모두 돌리려면 --fast --all):");
+      for (const reason of plan.skipped) console.log(`  ${reason}`);
+    }
     step("public-safe", publicSafe);
     const prSizePassed = step("pr-size", checkPrSize, true);
     step("file-length", fileLength);
-    if (ensurePnpm() !== 0) return 1;
-    step("web-install", webInstall);
+    // 품질 단계의 ESLint 와 커넥터 Prettier 가 web 의 의존성을 쓰므로 품질만 돌 때도 설치한다.
+    if (plan.web || plan.quality) {
+      if (ensurePnpm() !== 0) return 1;
+      step("web-install", webInstall);
+    }
     step("migration-versions", cmd("node", ["scripts/checks/check-migration-versions.mjs", "--check-comments"], ROOT));
     step("plugin-versions", script("scripts/checks/check-plugin-versions.ts", "origin/main"));
     checkPurgeClassification();
-    step("web-typecheck", checkWebTypes);
-    step("web-test", webTest);
+    if (plan.web) {
+      step("web-typecheck", checkWebTypes);
+      step("web-test", webTest);
+    }
     step("unit", unit);
-    step("quality", quality);
+    // 구조 규칙은 Gradle 의 test 가 돌리고 qualityCheck 에는 없다. --fast 는 test 를 돌리지 않으므로 따로 부른다.
+    if (plan.gradle) step("arch-test", archTest);
+    if (plan.quality) {
+      const skip = [...(plan.gradle ? [] : ["--skip-backend"]), ...(plan.web ? [] : ["--skip-web"])];
+      step("quality", skip.length === 0 ? quality : script("scripts/checks/quality.ts", "check", ...skip));
+    }
     if (!prSizePassed) {
       console.error("나머지 빠른 검사를 통과했다. PR 크기 단계가 실패했다.");
       return 1;
