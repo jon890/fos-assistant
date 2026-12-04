@@ -48,6 +48,8 @@
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
 | `/admin/models` | 그룹 모델 설정과 모델 숨김 |
 | `/admin/tools` | 그룹의 화면에 보일 도구와 도구마다 켜진 에이전트 수 |
+| `/admin/instructions` | 공통 지침의 절 목록. 절마다 넣는 실행, 상태(기본값, 고침, 기본값이 바뀜), 마지막으로 고친 사람과 때, 글자 수. "전체 미리보기" 창이 실행 종류별 전체 글과 글자 수를 보인다. 읽지 못한 줄이 있으면 목록 대신 그 안내([`docs/features/admin/shared-instructions/README.md`](../../docs/features/admin/shared-instructions/README.md)) |
+| `/admin/instructions/{key}` | 공통 지침 절 하나. 경고, 편집 영역과 글자 수, 저장과 기본값으로 되돌리기, 충돌 때 쓰던 글과의 비교, 기본값이 바뀐 절의 비교와 두 단추, 이력의 줄 단위 비교와 되돌리기, 짝 품질 묶음의 평가 시작 |
 | `/admin/usage` | 금액, 모델, 토큰이 보이는 사용량 |
 | `/admin/executions/{id}` | 실제 모델과 토큰, 금액, 시각 구간, 오류 코드, 도구 원본, 실은 문맥 항목의 참조가 보이는 실행 하나. 참조의 뜻은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 「로그와 저장」 이 갖는다 |
 | `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 「다시 확인」([`docs/features/connectors/connector/README.md`](../../docs/features/connectors/connector/README.md)) |

@@ -9,8 +9,11 @@ import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
 import { Textarea } from "@/components/ui/textarea";
 import { describeAdminError } from "@/components/error-message";
 import { LineDiffView } from "@/components/admin/line-diff-view";
+import { SharedInstructionDefaultChange } from "@/components/admin/shared-instruction-default-change";
+import { SharedInstructionEval } from "@/components/admin/shared-instruction-eval";
 import { SharedInstructionHistory } from "@/components/admin/shared-instruction-history";
 import {
+  changeSharedInstructionDefault,
   fetchSharedInstruction,
   restoreSharedInstruction,
   saveSharedInstruction,
@@ -166,7 +169,7 @@ function BodyForm({
 
 /**
  * 관리자 「공통 지침」 의 절 화면이다. 경고, 편집, 글자 수, 이력과 비교, 되돌리기를 둔다
- * (docs/features/admin/shared-instructions/design.md 의 「화면(PR2)」).
+ * (docs/features/admin/shared-instructions/design.md 의 「화면(PR2)」). 기본값이 바뀐 절의 비교와 품질 평가 시작도 여기 둔다.
  *
  * <p>편집 중의 글은 화면 상태에 두고 다시 읽기와 409 로 덮지 않는다(rule-69). 409 를 받으면 쓰던 글을 남긴 채 절을 다시 읽어 지금 글과의 차이를
  * 보이고, 다시 읽은 `revision` 으로 다시 저장할 수 있게 한다. 저장과 되돌리기가 성공했을 때만 편집 중의 글을 새 글로 맞춘다.
@@ -244,6 +247,22 @@ export function SharedInstructionEditor({
         {failure !== null ? (
           <LoadFailure message={failure} onRetry={reload} />
         ) : null}
+        <SharedInstructionDefaultChange
+          section={section}
+          busy={busy}
+          onChoose={(action) =>
+            void apply(
+              changeSharedInstructionDefault(
+                sectionKey,
+                action,
+                section.revision,
+              ),
+              action === "ADOPT"
+                ? "새 기본값으로 바꿨어요."
+                : "고친 글을 그대로 써요.",
+            )
+          }
+        />
         <BodyForm
           section={section}
           draft={draft}
@@ -277,6 +296,7 @@ export function SharedInstructionEditor({
             )
           }
         />
+        <SharedInstructionEval qualityBundles={section.qualityBundles} />
       </div>
     </PageFrame>
   );

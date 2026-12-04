@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { readInstructionResult } from "@/components/admin/shared-instruction-editor";
+import { SharedInstructionPreviewButton } from "@/components/admin/shared-instruction-preview";
 import { formatWhen } from "@/lib/format";
 import {
   fetchSharedInstructions,
@@ -61,6 +62,7 @@ export function SharedInstructionList() {
     <PageFrame
       title="공통 지침"
       description="모든 에이전트 실행에 들어가는 공통 지침이에요. 절을 열어 이 그룹의 글을 고치고, 이력이나 기본값으로 되돌려요."
+      action={<SharedInstructionPreviewButton />}
     >
       {failure !== null ? (
         <LoadFailure
