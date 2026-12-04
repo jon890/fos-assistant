@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -200,15 +201,18 @@ public class SavedLogins {
     }
 
 
-    /** 다시 로그인에 넣을 아이디와 비밀번호를 바이트로 푼다. 풀지 못하면 빈 값이다. 받은 쪽이 넣은 뒤 바로 지운다. */
-    public Optional<LoginCredentials> open(Long userId, String site) {
-        Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, lower(site)).filter(BrowserSavedLogin::hasValues);
+    /** 다시 로그인 화면에서 필요한 칸만 바이트로 푼다. 풀지 못하면 빈 값이다. 받은 쪽이 넣은 뒤 바로 지운다. */
+    public Optional<LoginCredentials> open(Long userId, String site, Set<String> fields) {
+        Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, lower(site))
+            .filter(row -> row.hasValues() && row.enabled() && row.status() == SavedLoginStatus.READY);
         if (found.isEmpty()) {
             return Optional.empty();
         }
         BrowserSavedLogin row = found.get();
-        Optional<byte[]> username = cipher.openBytes(row.contentKeyId(), userId, aad(row, USERNAME), row.usernameSealed());
-        Optional<byte[]> password = cipher.openBytes(row.contentKeyId(), userId, aad(row, PASSWORD), row.passwordSealed());
+        Optional<byte[]> username = fields.contains("username")
+            ? cipher.openBytes(row.contentKeyId(), userId, aad(row, USERNAME), row.usernameSealed()) : Optional.of(new byte[0]);
+        Optional<byte[]> password = fields.contains("password")
+            ? cipher.openBytes(row.contentKeyId(), userId, aad(row, PASSWORD), row.passwordSealed()) : Optional.of(new byte[0]);
         if (username.isEmpty() || password.isEmpty()) {
             username.ifPresent(value -> Arrays.fill(value, (byte)0));
             password.ifPresent(value -> Arrays.fill(value, (byte)0));

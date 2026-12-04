@@ -76,7 +76,7 @@ class ServiceConceptsInstructionsTest {
         String connectionLine = lineStartingWith(instructions, "- 외부 서비스 연결");
 
         assertThat(connectionLine)
-            .contains("없다고 끝내지 않는다", "browser_tab_open", "browser_page_read", "로그인 카드", "연결했다고 말하지 않는다", "주소를 묻는다", "/connections")
+            .contains("없다고 끝내지 않는다", "service_connect", "browser_page_read", "로그인 카드", "연결했다고 말하지 않는다", "주소를 묻는다", "/connections")
             .doesNotContain("없다고 알리고");
     }
 

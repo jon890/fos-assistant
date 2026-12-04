@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorAttachRequests;
@@ -51,7 +52,8 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null));
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null),
+            new McpServiceConnectTool(null, null, null, null, null, null));
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -62,6 +64,7 @@ class McpToolCatalogTest {
                 McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME,
+                McpServiceConnectTool.NAME,
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
                 McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE);
         assertThat(first).contains(list, record, memory);
@@ -124,7 +127,8 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null));
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null),
+            new McpServiceConnectTool(null, null, null, null, null, null));
     }
 
 

@@ -258,6 +258,10 @@ const LABELS: Record<string, Label> = {
     running: "내 브라우저에 탭을 열고 있어요",
     done: "내 브라우저에 탭을 열었어요",
   },
+  service_connect: {
+    running: "서비스 연결 화면을 열고 있어요",
+    done: "서비스 연결 화면을 열었어요",
+  },
   browser_page_click: {
     running: "내 브라우저의 화면에서 누르고 있어요",
     done: "내 브라우저의 화면에서 눌렀어요",
@@ -339,6 +343,7 @@ const BROWSER_TOOLS: readonly string[] = [
   "browser_tab_open",
   "browser_page_act",
   "browser_page_click",
+  "service_connect",
 ];
 
 /** 줄에 바로 보여도 되는 `detail` 인가. 검색어와 사진 질문, 브라우저 도구의 사이트 이름만 사람 말이다. */
