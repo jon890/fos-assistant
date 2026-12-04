@@ -40,9 +40,9 @@ class BrowserGatewayContractTest {
 
 
     @Test
-    @DisplayName("계약의 거절 상태는 handshake 가 낼 수 있는 상태에서 사람 사용 중을 뺀 목록과 같다")
+    @DisplayName("계약의 거절 상태는 handshake 와 Spring 기본 handshake 가 낼 수 있는 상태에서 사람 사용 중을 뺀 목록과 같다")
     void rejectionStatusesMatchHandshake() {
-        Set<String> expected = new TreeSet<>(Set.of("400", "403", "404"));
+        Set<String> expected = new TreeSet<>(Set.of("400", "403", "404", "426"));
         Arrays.stream(ErrorCode.values())
             .map(BrowserGatewayStatus::of)
             .filter(status -> status != HttpStatus.LOCKED)
