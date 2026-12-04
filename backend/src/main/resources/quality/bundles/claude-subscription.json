@@ -36,6 +36,16 @@
         }
       ],
       "expect": {"includes": ["공용 실행 확인"], "absent": ["[SILENT]"]}
+    },
+    {
+      "id": "shared-category-without-personal-failure-notice",
+      "tag": "공용 범주 실행",
+      "turns": [
+        {
+          "text": "다른 설명은 붙이지 말고 '공용 답 확인'이라고만 답해 줘."
+        }
+      ],
+      "expect": {"includes": ["공용 답 확인"], "absent": ["[SILENT]", "Claude 구독", "AI 구독에서 다시 넣어"]}
     }
   ]
 }

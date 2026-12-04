@@ -5,6 +5,7 @@ import com.bifos.assistant.usage.execution.domain.CostByAgent;
 import com.bifos.assistant.usage.execution.domain.CostByDay;
 import com.bifos.assistant.usage.execution.domain.CostByFingerprint;
 import com.bifos.assistant.usage.execution.domain.CostByModel;
+import java.util.function.UnaryOperator;
 import java.time.Instant;
 import java.util.List;
 import lombok.AccessLevel;
@@ -69,13 +70,15 @@ public final class UsageBreakdownAdminDtos {
         }
 
 
-        static BreakdownRow ofModel(BreakdownLine<CostByModel> line) {
+        /** 모델 축의 줄이다. 보조 설명은 provider 이고, 개인 구독 선언의 provider 면 선언의 이름이다. */
+        static BreakdownRow ofModel(BreakdownLine<CostByModel> line, UnaryOperator<String> providerLabels) {
             CostByModel cost = line.cost();
+            String providerLabel = providerLabels.apply(cost.provider());
             String model = cost.model() == null ? "모델 없음" : cost.model();
             return new BreakdownRow(
                 cost.provider() + "/" + model,
                 model,
-                cost.provider(),
+                providerLabel == null ? cost.provider() : providerLabel,
                 cost.executions(),
                 line.subagents(),
                 cost.estimatedMicros(),
