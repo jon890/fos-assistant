@@ -74,6 +74,19 @@ class PendingMessageStoreTest {
 
 
     @Test
+    @DisplayName("글이 가리킨 메시지 번호는 버전을 올리지 않고 그 글에만 쓰고 같은 값으로 읽힌다")
+    void encodesReplyMessageIdWithoutNewVersion() {
+        PendingMessages plain = PendingMessages.EMPTY.append("가게: 마트", NOW, 42L).append("우산", NOW);
+        PendingMessages steered = plain.withSteering(plain.items().getLast().id(), true);
+
+        assertThat(PendingMessageStore.encode(plain)).startsWith("{\"version\":1,").containsOnlyOnce("\"replyMessageId\":42");
+        assertThat(PendingMessageStore.decode(PendingMessageStore.encode(plain))).isEqualTo(plain);
+        assertThat(PendingMessageStore.encode(steered)).startsWith("{\"version\":2,");
+        assertThat(PendingMessageStore.decode(PendingMessageStore.encode(steered))).isEqualTo(steered);
+    }
+
+
+    @Test
     @DisplayName("대기 글이 없는 대화는 빈 줄을 주고 칸이 비어 있다")
     void readsEmptyQueueForConversationWithoutItems() {
         queue(otherConversation, "남의 글");

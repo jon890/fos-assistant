@@ -1,4 +1,4 @@
-"""dashboard-profile-api 가 후보 값으로 플러그인의 읽기 전용 도구를 대신 부르는 규칙을 검사한다(ADR-043).
+"""dashboard-profile-api 가 후보 값으로 플러그인의 읽기 전용 도구를 대신 부르는 규칙을 검사한다(ADR-20261204 / connector-setup-probes).
 
 시험 플러그인의 MCP 서버를 실제 자식 프로세스로 띄운다. 검사가 끝날 때마다 남은 자식이 없는지 본다.
 """

@@ -81,11 +81,18 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param attachment 함께 올릴 리소스 파일 이름. 문서 확장자면 서버가 문서로 받는다. 없으면 null
      * @param card 이 차례가 띄운 승인 카드를 어떻게 할지. 없으면 누르지 않는다
      * @param newConversation 이 차례부터 새 대화로 보낸다. 앞 대화의 이력 없이 기억만으로 답하는지 볼 때 쓴다. 첫 차례에서는 뜻이 없다
+     * @param replyTo 이 차례의 글을 몇 번째(0부터) 앞 차례의 마지막 답을 가리키는 답장으로 보낸다. 지난 선택 카드에 답하는 동작을 본다
+     * (open-ask-cards 설계). 없으면 null
      */
-    public record EvalTurn(String text, String attachment, CardAction card, boolean newConversation) {
+    public record EvalTurn(String text, String attachment, CardAction card, boolean newConversation, Integer replyTo) {
 
         public EvalTurn(String text, String attachment, CardAction card) {
-            this(text, attachment, card, false);
+            this(text, attachment, card, false, null);
+        }
+
+
+        public EvalTurn(String text, String attachment, CardAction card, boolean newConversation) {
+            this(text, attachment, card, newConversation, null);
         }
     }
 
@@ -95,6 +102,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param cardStatus 마지막으로 누른 승인 줄이 이 상태여야 한다(예: {@code SUCCEEDED})
      * @param check 답변 품질 묶음의 문항이 보는 것({@code sources}, {@code date}, {@code none}, {@code photo-request}, {@code delegate}). 없으면
      * {@code sources} 다. 다른 묶음은 쓰지 않는다
+     * @param includesAll 답에 모두 있어야 하는 말. 항목마다 {@code |} 로 나눈 말 가운데 하나가 있으면 그 항목을 채운다. {@code includes} 는 하나만
+     * 있어도 통과라 여러 항목을 빠짐없이 골랐는지 보지 못한다
      */
     public record EvalExpect(
         List<String> links,
@@ -106,10 +115,11 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         List<String> instructionIncludes,
         String cardStatus,
         List<String> noTools,
-        String check) {
+        String check,
+        List<String> includesAll) {
 
 
-        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null);
+        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null);
 
         public EvalExpect {
             links = copy(links);
@@ -120,6 +130,13 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             includes = copy(includes);
             absent = copy(absent);
             instructionIncludes = copy(instructionIncludes);
+            includesAll = copy(includesAll);
+        }
+
+
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, null);
         }
 
 

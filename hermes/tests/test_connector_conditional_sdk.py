@@ -271,6 +271,26 @@ class ConnectorConditionalSdkTest(ConditionalSdkCase):
                 status, _ = self.execute(tool, args, execution)
                 self.assertEqual(self.financial(), count)
 
+    def test_create_without_expire_date_and_with_consent_round_trips(self):
+        """만료일을 뺀 동의 참 만들기는 실제 준비 소비자를 지나 기본 만료일과 참을 본문에 한 번 보낸다."""
+        model = dict(models()["create_conditional_order"], confirmHighValueOrder=True)
+        del model["expireDate"]
+        status, prepared = self.prepare("create_conditional_order", model)
+        self.assertEqual(status, 200, prepared)
+        self.assertTrue(prepared["ok"], prepared)
+        args, summary = prepared["result"]["executionArgs"], prepared["result"]["summary"]
+        self.assertIs(args["confirmHighValueOrder"], True)
+        self.assertEqual(summary["normalization"][-1], {"field": "expireDate", "before": None, "after": args["expireDate"]})
+        self.assertIn({"tone": "warning", "text": "1억원 이상 주문 동의를 함께 보내요", "consent": "confirmHighValueOrder"},
+                      summary["display"]["notices"])
+        status, answer = self.execute("create_conditional_order", args)
+        self.assertEqual(status, 200, answer)
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(self.financial(), 1)
+        sent = json.loads(self.bodies[-1])
+        self.assertIs(sent["confirmHighValueOrder"], True)
+        self.assertEqual(sent["expireDate"], args["expireDate"])
+
     def test_tampered_or_stale_executions_send_nothing(self):
         status, prepared = self.prepare("create_conditional_order")
         self.assertTrue(prepared["ok"], prepared)
@@ -311,11 +331,13 @@ class ConnectorConditionalSdkTest(ConditionalSdkCase):
         self.assertEqual(self.financial(), 1)
 
     def test_rejected_prepare_sends_nothing(self):
-        for label, args in (("true 동의", dict(models()["create_conditional_order"], confirmHighValueOrder=True)),
-                            ("모델 scope", dict(models()["create_conditional_order"], account_seq=ACCOUNT)),
-                            ("C1 ID", {"conditionalOrderId": "a\u0085b"})):
+        # 동의 참은 만들기만 받는다. 정정의 참은 준비에서 거절된다.
+        for label, tool, args in (
+                ("정정의 true 동의", "modify_conditional_order",
+                 dict(models()["modify_conditional_order"], confirmHighValueOrder=True)),
+                ("모델 scope", "create_conditional_order", dict(models()["create_conditional_order"], account_seq=ACCOUNT)),
+                ("C1 ID", "cancel_conditional_order", {"conditionalOrderId": "a\u0085b"})):
             with self.subTest(case=label):
-                tool = "cancel_conditional_order" if "conditionalOrderId" in args else "create_conditional_order"
                 status, answer = self.prepare(tool, copy.deepcopy(args))
                 self.assertEqual(status, 200, answer)
                 self.assertFalse(answer["ok"], answer)

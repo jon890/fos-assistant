@@ -3,7 +3,11 @@ package com.bifos.assistant.hermes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
 import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -84,5 +88,28 @@ class ConnectorErrorDetailTest {
             .isEmpty();
         assertThat(ConnectorErrorDetail.fromStored("not json")).isEmpty();
         assertThat(ConnectorErrorDetail.fromStored(null)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("외부 오류는 크기와 형식을 확인하고 선언한 코드의 값만 저장한다")
+    void upstreamRequiresDeclaration() {
+        var body = JSON.readTree("""
+            {"code":"DEMO_REJECTED","upstream":{"code":"confirm-high-value-required",
+              "message":"토스의 \u202e\u200b설명", "data":{"tick":"0.5","object":{},"flag":true}}}
+            """);
+        var detail = ConnectorErrorDetail.fromAnswer(body).orElseThrow();
+        var result = CallResult.failure(ConnectorCallError.INVALID_INPUT, detail);
+        assertThat(ConnectorUnknownErrors.NONE.admitUpstream(result).detail().upstream()).isNull();
+        var allowed = new ConnectorUnknownErrors(Map.of("DEMO_REJECTED", ""))
+            .withUpstreamCodes(JSON.readTree("[\"DEMO_REJECTED\"]"));
+        var stored = allowed.admitUpstream(result).detail().toStored();
+        assertThat(ConnectorErrorDetail.fromStored(stored).orElseThrow().upstream())
+            .contains("confirm-high-value-required", "토스의 설명", "tick", "flag").doesNotContain("object");
+        var unknown = ConnectorUnknownDetail.fromAnswer(body).orElseThrow();
+        assertThat(allowed.admit(unknown).map(ConnectorUnknownDetail::toStored))
+            .flatMap(ConnectorUnknownDetail::fromStored).contains(unknown);
+        assertThat(new ConnectorUnknownErrors(Map.of("DEMO_REJECTED", ""))
+            .admit(unknown).orElseThrow().upstream()).isNull();
     }
 }

@@ -8,9 +8,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.modelchoice.application.SharedModelPolicy;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
@@ -26,6 +28,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.hermes.infra.ProfileModelDefaultsClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -72,6 +75,8 @@ class ModelCategoryResolutionTest {
 
     private final Agent agent = mock(Agent.class);
 
+    private final EvaluationModelPins pins = new EvaluationModelPins();
+
     private ModelTierService service;
 
 
@@ -80,7 +85,7 @@ class ModelCategoryResolutionTest {
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
         when(visibility.hiddenFor(any())).thenReturn(HiddenModels.none());
         service = new ModelTierService(
-            store, users, options, visibility, mock(GroupModelCatalogService.class), availability, choices, Clock.systemUTC());
+            store, users, options, visibility, mock(GroupModelCatalogService.class), availability, choices, Clock.systemUTC(), new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class)), pins);
         when(options.optionsForAgent(any(), any())).thenReturn(SHARED_OPTIONS);
         when(availability.declaration(PERSONAL)).thenReturn(Optional.of(declaration()));
         when(users.findById(1L)).thenReturn(Optional.empty());
@@ -113,6 +118,25 @@ class ModelCategoryResolutionTest {
 
         assertThat(resolved.choice().model()).isEqualTo("personal-mid");
         assertThat(resolved.tier()).isEqualTo(ModelTier.MEDIUM);
+    }
+
+
+    @Test
+    @DisplayName("평가가 모델을 고정한 대화는 사용자 turn, 자동 turn, 맡긴 실행이 모두 단계와 범주 대신 그 모델로 돈다")
+    void pinnedConversationRunsThePinnedModel() {
+        use(CategoryUse.USABLE);
+        Conversation conversation = chosen(PERSONAL, ModelTier.PRO);
+        when(conversation.id()).thenReturn(77L);
+        ModelChoice pinned = ModelChoice.of("openrouter", "vendor/model:free", null);
+        pins.pin(77L, pinned);
+
+        assertThat(service.resolve(USER, conversation, agent)).isEqualTo(new ResolvedModelTier(pinned, null));
+        assertThat(service.resolveAutomatic(USER, conversation, agent, ModelTier.HIGH)).isEqualTo(new ResolvedModelTier(pinned, null));
+        assertThat(service.resolveDelegated(USER, conversation, agent, new CategoryChoice(PERSONAL, ModelTier.PRO)))
+            .isEqualTo(new ResolvedModelTier(pinned, null));
+
+        pins.release(77L);
+        assertThat(service.resolve(USER, conversation, agent).category()).isEqualTo(PERSONAL);
     }
 
 

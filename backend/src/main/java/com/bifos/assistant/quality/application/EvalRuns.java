@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.quality.application.dto.OpenedEval;
 import com.bifos.assistant.quality.domain.EvalResult;
+import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
@@ -55,6 +56,12 @@ class EvalRuns {
      * 못한 실행이 슬롯을 쥐었다. 그 줄은 응답에 넣지 않는다
      */
     public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, int itemCount, Long requestedByUserId) {
+        return open(evaluationUserId, bundleIds, tier, null, itemCount, requestedByUserId);
+    }
+
+
+    /** 모델을 고정한 평가도 여는 {@link #open(Long, List, String, int, Long)} 이다. {@code model} 은 결과에 적고 실행기가 쓴다. */
+    public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, PinnedModel model, int itemCount, Long requestedByUserId) {
         return slot.underLock(() -> {
             AppUser evaluation = users.findById(evaluationUserId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVALUATION_USER_MISSING, "the evaluation user is missing"));
@@ -71,7 +78,7 @@ class EvalRuns {
                 runs.flush();
             }
             QualityRun created = QualityRun.startEval(evaluation.groupId(), QualityRunTrigger.ADMIN, requestedByUserId, itemCount,
-                EvalResult.started(tier, bundleIds), clock.instant());
+                EvalResult.started(tier, model, bundleIds), clock.instant());
             created.occupySlot();
             return new OpenedEval(runs.save(created), true);
         });

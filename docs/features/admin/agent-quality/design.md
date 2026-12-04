@@ -297,8 +297,8 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | --- | --- |
 | `id` | 묶음 안에서 유일 |
 | `tag` | 문항을 분류하는 이름. 빈 문자열은 받을 수 없다 |
-| `turns[]` | 차례. 각 차례는 `text`(보낼 글), 선택 `attachment`(리소스 파일 이름. 문서 확장자면 서버가 문서로 받는다), 선택 `card`(`approve`, `reject`, `leave`), 선택 `newConversation`(참이면 이 차례부터 새 대화로 보낸다. 첫 차례에는 뜻이 없다. 스펙 DECISION46) |
-| `expect` | 규칙 판정. 서비스 개념의 기대(`tools`, `noTools`, `links`, `linkPrefixes`, `noLinkPrefixes`, `includes`, `absent`, `instructionIncludes`)와 답변 품질의 `check`(`sources`, `date`, `none`, `photo-request`, `delegate`), 카드 결과 `cardStatus`(예: `SUCCEEDED`) |
+| `turns[]` | 차례. 각 차례는 `text`(보낼 글), 선택 `attachment`(리소스 파일 이름. 문서 확장자면 서버가 문서로 받는다), 선택 `card`(`approve`, `reject`, `leave`), 선택 `newConversation`(참이면 이 차례부터 새 대화로 보낸다. 첫 차례에는 뜻이 없다. 스펙 DECISION46), 선택 `replyTo`(0부터 센 앞 차례 번호. 그 차례가 끝난 뒤의 마지막 답을 가리키는 답장으로 보낸다. 같은 대화의 앞 차례만 가리킨다. [지난 선택 카드 설계](../../chat/open-ask-cards/design.md)) |
+| `expect` | 규칙 판정. 서비스 개념의 기대(`tools`, `noTools`, `links`, `linkPrefixes`, `noLinkPrefixes`, `includes`, `includesAll`, `absent`, `instructionIncludes`). 답변 품질의 `check`(`sources`, `date`, `none`, `photo-request`, `delegate`), 카드 결과 `cardStatus`(예: `SUCCEEDED`). `includes` 는 말 하나만 있어도 통과이고, `includesAll` 은 항목마다 `\|` 로 나눈 말 가운데 하나가 답에 있어야 한다 |
 | `keepConversation` | 통과해도 대화를 30일 남긴다. 답변 품질의 사람 비교 문항(스펙 DECISION38) |
 
 묶음 파일을 바꾸면 `backend/` 에서 `./gradlew test --tests '*EvalBundlesTest'` 를 실행한다. 이 테스트는 운영 리소스에 있는 모든 묶음을 읽는다.
@@ -341,7 +341,7 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | 칸 | `EVAL` 에서 |
 | --- | --- |
 | `kind`, `trigger_type` | `EVAL`, `ADMIN`. PR2b 가 `SCHEDULED` 를 더한다 |
-| `result_json` | `{tier, bundles[], items[], cleaned}`. `bundles` 는 묶음마다 `id`, `status`, `passed`, `ran`, `skipped`, `errors`(판정까지 가지 못한 문항 수: 시간 초과, 보내기 거절, 한도 거절, 카드 실패, 답 없음, 평가가 멈춰 돌지 못함(`NOT_RUN`). 이 수가 하나라도 있으면 묶음은 비율을 넘어도 통과가 아니다. 옛 평가가 보내기·읽기 오류를 「오류」 로 따로 둔 것과 같은 뜻이고, 카드 실패도 문항이 판정까지 가지 못한 것이라 같이 센다). `items` 는 문항마다 `bundle`, `question`, `status`(`RUNNING`, `PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`(평가 환경 오류면 `ENVIRONMENT`), `failures`(규칙 미달의 고정 코드와 대상), `elapsedMs`, `startedAt`, `conversationId`(비우기용 내부 번호, 시작 때 적는다), `conversationPublicId` 와 `executionIds`(실패나 `keep` 만, 30일), `keep`. `cleaned` 는 모든 문항이 만든 것을 지웠는지다. 답변 품질 기준의 묶음에는 `answer`(출처 문항 통과 수와 전체, 열린 링크와 확인한 링크, 확인 못 한 링크, 날짜 통과, 형식을 어긴 문항 수와 형식을 본 문항 수, 출처 링크 합, 기준 미달 코드 `reasons`), 문항에는 `answer`(보는 것, 그것을 채웠는지, 출처 링크와 열림·닫힘·확인 못 함 수, 형식 참고 칸, 마지막 답이 보충 글인지 `supplement`. 이 칸이 생기기 전의 기록은 null)를 더한다. 답 본문과 주소는 담지 않는다 |
+| `result_json` | `{tier, model, bundles[], items[], cleaned}`. `bundles` 는 묶음마다 `id`, `status`, `passed`, `ran`, `skipped`, `errors`(판정까지 가지 못한 문항 수: 시간 초과, 보내기 거절, 한도 거절, 카드 실패, 답 없음, 평가가 멈춰 돌지 못함(`NOT_RUN`). 이 수가 하나라도 있으면 묶음은 비율을 넘어도 통과가 아니다. 옛 평가가 보내기와 읽기 오류를 "오류" 로 따로 둔 것과 같은 뜻이고, 카드 실패도 문항이 판정까지 가지 못한 것이라 같이 센다). `model` 은 모델을 고정한 평가의 `{provider, model, reasoningEffort}` 이고 단계로 돈 평가는 null 이다. `items` 는 문항마다 `bundle`, `question`, `tag`(묶음 파일의 문항 분류), `usage`(아래 "모델을 고정한 평가" 의 문항 사용량), `status`(`RUNNING`, `PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`(평가 환경 오류면 `ENVIRONMENT`), `failures`(규칙 미달의 고정 코드와 대상), `elapsedMs`, `startedAt`, `conversationId`(비우기용 내부 번호, 시작 때 적는다), `conversationPublicId` 와 `executionIds`(실패나 `keep` 만, 30일), `keep`. `cleaned` 는 모든 문항이 만든 것을 지웠는지다. 답변 품질 기준의 묶음에는 `answer`(출처 문항 통과 수와 전체, 열린 링크와 확인한 링크, 확인 못 한 링크, 날짜 통과, 형식을 어긴 문항 수와 형식을 본 문항 수, 출처 링크 합, 기준 미달 코드 `reasons`), 문항에는 `answer`(보는 것, 그것을 채웠는지, 출처 링크와 열림, 닫힘, 확인 못 함 수, 형식 참고 칸, 마지막 답이 보충 글인지 `supplement`. 이 칸이 생기기 전의 기록은 null)를 더한다. 답 본문과 주소는 담지 않는다 |
 
 `result_json` 의 모양이 `kind` 마다 다르다. 지금 `QualityRun.results` 는 `FeatureResultsConverter` 로 `List<FeatureResult>` 에 묶여 있고 JPA 변환기는 `kind` 를 보지 못한다. 그래서 엔티티 칸을 JSON 문자열로 두고, `kind` 별 읽기·쓰기는 domain 의 codec 두 개(지금 `FeatureResultsConverter` 를 JPA 변환기에서 정적 codec 으로 바꾼 것과 새 `EvalResult` codec)가 한다. 지금 변환기처럼 codec 안의 정적 `JsonMapper` 를 쓴다. 엔티티는 `kind` 가 맞지 않는 읽기·쓰기를 거절한다. `item_count` 는 `EVAL` 에서 고른 문항 수이고 PR1 의 `record` 처럼 결과 수로 덮지 않는다. 답 본문과 질문 본문은 담지 않는다.
 
@@ -373,7 +373,7 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | 요청 | 응답 |
 | --- | --- |
 | `GET /api/v1/admin/quality/eval-bundles` | 묶음 목록(`id`, `title`, 문항 수, 상한) |
-| `POST /api/v1/admin/quality/evals` | 본문 `{bundles: [id...], tier}`. `bundles` 가 비면 전체, `tier` 가 없으면 평가 사용자에게 걸리는 기본 단계(스펙 DECISION41). 202 와 새 줄. 같은 그룹의 도는 평가가 있으면 새로 만들지 않고 200 과 그 줄(PR1 의 확인 시작과 같다). 화면과 스크립트는 200 이면 "평가가 돌고 있다" 를 보인다. 다른 그룹의 평가나 시나리오, 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐었으면 그 줄 없이 409 `QUALITY_RUN_BUSY`. 평가 전용 사용자가 없으면 409 `EVALUATION_USER_MISSING`, 기본 에이전트가 없어 준비가 덜 됐으면 409 `EVALUATION_USER_NOT_READY`. 없는 묶음 id 는 400 `QUALITY_EVAL_BUNDLE_UNKNOWN`, 모르는 단계는 400 |
+| `POST /api/v1/admin/quality/evals` | 본문 `{bundles: [id...], tier, model}`. `model`(`{provider, model, reasoningEffort}`)은 아래 "모델을 고정한 평가" 이고 `tier` 와 함께 주면 400 이다. `bundles` 가 비면 전체, `tier` 가 없으면 평가 사용자에게 걸리는 기본 단계(스펙 DECISION41). 202 와 새 줄. 같은 그룹의 도는 평가가 있으면 새로 만들지 않고 200 과 그 줄(PR1 의 확인 시작과 같다). 화면과 스크립트는 200 이면 "평가가 돌고 있다" 를 보인다. 다른 그룹의 평가나 시나리오, 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐었으면 그 줄 없이 409 `QUALITY_RUN_BUSY`. 평가 전용 사용자가 없으면 409 `EVALUATION_USER_MISSING`, 기본 에이전트가 없어 준비가 덜 됐으면 409 `EVALUATION_USER_NOT_READY`. 없는 묶음 id 는 400 `QUALITY_EVAL_BUNDLE_UNKNOWN`, 모르는 단계는 400 |
 | `GET /api/v1/admin/quality/evals?cursor=` | 최근 순 목록. 품질 화면 둘째 칸 |
 | `GET /api/v1/admin/quality/evals/{publicId}` | 한 줄과 묶음 결과, 문항 결과. `environmentError` 는 PR1 의 확인과 같은 뜻이다(「평가 환경 오류」) |
 | `GET /api/v1/admin/quality/conversations/{publicId}/messages` | 평가 사용자의 대화만 연다. 남겨 둔 실패 대화와 사람 비교 문항의 답을 관리자가 읽는다. 다른 사용자의 대화는 404 다(PR1 의 트리 조회와 같은 이유, 이 문서 DECISION8) |
@@ -382,6 +382,20 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 
 `/admin/quality` 둘째 칸에 평가 목록을 그린다. 줄마다 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간이다. 펼치면 묶음 결과와 문항 결과, 실패와 사람 비교 문항의 대화 보기(위 메시지 API)와 실행 트리 보기(PR1)로 잇는다.
 「지금 돌리기」 는 묶음을 여럿 고르고(기본 전체) 모델 단계를 고르는 작은 창이다. 도는 평가가 있으면 단추를 막고 「평가가 돌고 있다」 와 그 줄로 가는 길을 보인다.
+
+### 모델을 고정한 평가
+
+같은 묶음을 모델만 바꿔 돌려 비교할 때 쓴다(#1069 무료 모델 파일럿). 단계는 그룹 단계표를 거치므로 단계만으로는 어느 모델이 돌았는지 고정하지 못한다.
+Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 지원한다([Hermes 계약](../../../../hermes/docs/contract/runs-api.md) 의 모델 목록 칸). 그래서 Hermes 쪽 변경 없이 평가 profile 에 인증만 넣으면 된다.
+
+- 평가 시작 요청의 `model` 이 있으면 실행기가 문항 대화를 열 때마다 `chat.modelchoice` 의 `EvaluationModelPins` 에 그 대화와 모델을 넣고, 문항을 비운 뒤 뺀다. `ModelTierService` 의 `resolve`, `resolveAutomatic`, `resolveDelegated` 는 고정된 대화면 단계와 범주를 보지 않고 그 모델을 돌려준다. 그래서 사용자 turn, 카드 뒤 자동 turn, 맡긴 실행, 대화 요약이 모두 그 모델로 간다. 숨긴 모델 판정은 그대로 한다.
+- 고정은 메모리에만 둔다. 그룹 단계표와 대화의 단계 칸은 바꾸지 않아 사람의 대화와 함께 도는 배포 뒤 확인은 영향을 받지 않는다. 재기동하면 평가가 `INTERRUPTED` 로 끝나 그 대화로 다시 보내지 않으므로 잃어도 된다.
+- 문항을 마칠 때 문항의 모든 대화(앞 대화 포함)의 루트와 자손 실행을 세어 `usage` 에 적는다. 실행 수, 끝난 도구 사건 수, 입력과 출력 토큰, 금액(실제 청구액, 없으면 환산액), 실제로 돈 provider 와 모델과 강도(실행 줄의 값, 곧 Hermes 가 알려 준 실제 경로), 실패한 실행의 오류 코드다. 단계로 돈 평가도 같은 칸을 적어 기준 모델의 실제 경로를 남긴다.
+- 규칙 판정에서 미달이어도 판정한 대화의 마지막 루트 실행이 실패했으면 그 문항은 `FAILED`, 까닭 `RUN_FAILED` 이고 판정까지 가지 못한 문항으로 센다. 실행이 실패해도 보내기는 끝난 것으로 돌아와 규칙 판정까지 가므로, 무료 한도나 제공업체 장애가 품질 미달로 섞이지 않게 한다.
+- 고정했는데 다른 provider 나 모델로 돈 실행이 있으면 그 문항은 `FAILED`, 까닭 `MODEL_MISMATCH` 이고 판정까지 가지 못한 문항(묶음의 오류)으로 센다. 다른 모델의 답은 고정한 모델의 품질이 아니기 때문이다.
+- 맡긴 실행도 같은 모델로 가므로 맡은 에이전트의 profile 에도 그 provider 의 인증이 있어야 한다. 파일럿 묶음은 맡기기 문항을 두지 않는다.
+- 유료 경로로 넘어가지 않게 하는 것은 세 겹이다. profile 의 `fallback_providers` 는 비어 있고(Hermes 계약), `run-eval.ts` 는 OpenRouter 모델 id 가 `:free` 로 끝나지 않으면 `--allow-paid` 없이 거절하며, 다른 모델로 돈 실행은 위 `MODEL_MISMATCH` 로 드러난다.
+- `run-eval.ts` 의 `--provider`, `--model`, `--reasoning-effort` 가 이 요청을 보내고, 보고서 끝에 문항 `tag` 별 비교표(품질 통과율, 완료율, 평균 시간, 도구 호출, 토큰, 금액, 판정 못 한 까닭)를 낸다. 품질 통과율은 판정까지 간 문항 가운데 통과 비율, 완료율은 돈 문항 가운데 판정까지 간 비율이다. 무료 한도나 제공업체 장애는 판정 못 한 까닭과 실패 실행의 오류 코드로 드러나고 품질 통과율에는 들지 않는다.
 
 ### 기능 PR 의 배포 뒤 확인
 

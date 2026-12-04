@@ -33,7 +33,7 @@ READ_COMMITTED 새 트랜잭션에서 주인과 대상 상태를 다시 확인�
 `MediaObservationService`는 보낸 첨부의 관찰을 저장하고 목록으로 읽는 동기 서비스다.
 REST 조회·사용자 정정과 서명된 MCP 조회·기록을 제공한다.
 전용 UI와 실제 분석 호출은 아직 제공하지 않는다.
-결정과 기각 근거는 [ADR-20261010 / media-observation-storage](../../../../backend/docs/adr/ADR-20261010-media-observation-storage.md)가 갖는다.
+사진과 함께 관찰을 지우는 이유는 [관찰 보관 ADR](../../../../backend/docs/adr/ADR-20261204-media-observation-retention.md), 본문 저장의 근거는 [관찰 암호화 ADR](../../../../backend/docs/adr/ADR-20261204-media-observation-body-encryption.md)에 있다.
 
 쓰기 전에 현재 대화 주인과 업로더, 삭제·만료 상태를 확인하고 원본의 SHA-256과 크기를 직접 계산한다.
 사용자·대화·첨부 잠금을 잡은 같은 트랜잭션에서 관찰 revision과 암호화한 본문, 요청 UUID와 hash를 한 줄에 저장한다.
@@ -59,7 +59,7 @@ summary와 claim·uncertainty의 글자 수는 Unicode code point로 세고 관�
 
 ## 같은 조건의 제출과 응답 검사
 
-완료 결과 재사용은 없다. 같은 분석 조건의 다른 실행 제출도 새 revision을 만든다. 까닭은 [ADR-20261102 / media-observation-request-merge](../../../../backend/docs/adr/ADR-20261102-media-observation-request-merge.md)가 갖는다.
+완료 결과 재사용은 없다. 같은 분석 조건의 다른 실행 제출도 새 revision을 만든다. 까닭은 [ADR-20261204 / media-observation-revision](../../../../backend/docs/adr/ADR-20261204-media-observation-revision.md)가 갖는다.
 provider 또는 model을 확인하지 못한 제출은 대문자 예약 표식 `UNKNOWN`을 쓴다.
 executionId를 가짜 provider/modelVersion이나 promptVersion에 넣거나 USER 출처로 바꾸어 미확인 정체성을 숨기지 않는다.
 
@@ -435,7 +435,7 @@ sequenceDiagram
 지난 대화를 다시 읽을 때 사람이 쓴 것과 우리가 덧붙인 것이 섞이지 않게 한다.
 
 **이번 메시지의 사진은 줄인 사본을 실행 입력에 이미지로 함께 싣는다.**
-입력을 글 파트 하나와 사진마다 「N번째 사진」 글 파트, 이미지 파트를 이은 목록으로 보낸다. 모양은 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「`/v1/runs` 에 사진을 싣는 법」 이 갖는다.
+입력을 글 파트 하나와 사진마다 "N번째 사진" 글 파트, 이미지 파트를 이은 목록으로 보낸다. 모양은 [`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md#v1runs-에-사진을-싣는-법) 의 "`/v1/runs` 에 사진 입력 방식" 이 갖는다.
 사진이 없으면 입력은 지금처럼 문자열이다. 사본의 크기와 한 턴 상한, 기다리는 시간은 `AttachmentImages` 가 갖는다.
 
 | 무엇 | 어떻게 되나 |
@@ -680,7 +680,7 @@ MCP 는 `userId`, `executionId`, `errorCode`, 같은 `reason` 을 별도 warn �
 네이버 블로그 스킬은 미리보기 HTML 을 먼저 저장하고 스티커를 한 번에 하나씩 받는다.
 `source_url` 은 `render_draft` 의 값을 바꾸지 않고 전달한다.
 스티커 하나가 실패하면 나머지는 건너뛰고 저장한 HTML 을 유지한다. 받지 못한 스티커는 빈 그림으로 보인다.
-[MCP 서버 일시 정지](../../../../hermes/docs/hermes-contract.md#mcp-서버-일시-정지)로 미리보기 HTML 저장이 함께 막히지 않게 하기 위해서다.
+[MCP 서버 일시 정지](../../../../hermes/docs/contract/tool-hooks.md#mcp-서버-일시-정지)로 미리보기 HTML 저장이 함께 막히지 않게 하기 위해서다.
 
 **쓰기는 답에 결과물을 연결하지 않는다.**
 현재 대화에 쓴 HTML 은 turn 끝에 `ArtifactService.recordTurn` 이 찾아 그 답에 묶는다.

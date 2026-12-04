@@ -20,7 +20,7 @@
 - 가계부의 예산은 가족 단위다. 월 예산과 예산 항목(카테고리 묶음과 월 한도)이 있고 지난달을 읽어도 지금 설정으로 계산한다. 지출 한 건에는 기록한 사람(`userUuid`)이 있다.
 - 말일 같은 정한 시각에 비서를 돌리는 길은 예약 작업(`task.kind = TURN`)이다. 결과는 기본 대화에 남고 작업의 알림 설정에 따라 알린다([예약 작업](../schedule/README.md)). 작업 시각은 다섯 칸 cron 이고 Spring `CronExpression` 으로 읽으므로 말일(`L`)을 쓸 수 있다(`TaskSchedule.parseCron`). 사람이 작업을 만들거나 비서가 대화에서 `task_create` 로 만든다.
 - 아침 브리핑은 [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) 의 PR5 로 구현했다(PR #944, 2026-11-30 머지). 연결한 플러그인을 보고 아침에 처리하면 좋을 것을 모델이 고르고(그 스펙 DECISION14), 기본 대화에 답 하나와 웹 푸시 한 줄을 남긴다.
-- Control Plane 은 플러그인의 서비스 이름과 의미를 모른다. 서비스 쪽 판단은 플러그인 선언과 플러그인 도구가 갖는다([ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md), [rule-65](../../../code-rules/rule-65.md)).
+- Control Plane 은 플러그인의 서비스 이름과 의미를 모른다. 서비스 쪽 판단은 플러그인 선언과 플러그인 도구가 갖는다([ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md), [rule-65](../../../code-rules/rule-65.md)).
 - 예약 turn 과 브리핑 turn 이 쓰기 도구를 부르면 바로 돌지 않고 승인 카드가 생긴다([예약 작업](../schedule/README.md) 의 「요구」, [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12).
 
 ## 범위
@@ -66,7 +66,7 @@
 | DECISION4 | 가계부 예산 한도 | 자동으로 고치지 않는다. 목표는 예산과 따로 저장한다 | 사용자 2026-11-30 | 예산은 가족이 가계부에서 정한 값이다 |
 | DECISION5 | 리뷰와 목표의 숫자 | 도구 응답과 가계부 스킬의 계산 스크립트 출력에서만 가져온다. 모델이 더하거나 어림하지 않는다 | 작성자 | 가계부 월 리포트 절차의 원칙과 같다(fos-accountbook `plugin/skills/accountbook-api/references/monthly-report.md`) |
 | DECISION6 | 말일과 달의 시간대 | Asia/Seoul 이다 | 작성자 | 아침 브리핑과 대화방의 날짜 판정이 Asia/Seoul 이다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION33) |
-| DECISION7 | 가계부를 아는 곳 | 목표 계산, 80% 판정, 리뷰 절차는 가계부 플러그인과 가계부 서버가 갖는다. fos-assistant Control Plane 은 가계부라는 이름과 의미를 모르고 범용 흐름만 더한다 | 작성자 | [ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md), [rule-65](../../../code-rules/rule-65.md) |
+| DECISION7 | 가계부를 아는 곳 | 목표 계산, 80% 판정, 리뷰 절차는 가계부 플러그인과 가계부 서버가 갖는다. fos-assistant Control Plane 은 가계부라는 이름과 의미를 모르고 범용 흐름만 더한다 | 작성자 | [ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md), [rule-65](../../../code-rules/rule-65.md) |
 | DECISION8 | 기능 폴더 이름 | `spending-review` | 작성자 | 사용자가 얻는 능력을 명사구로 쓴다 |
 | DECISION9 | 사람이 없는 turn 의 목표 저장 | 예약 turn 과 브리핑 turn 은 목표를 바로 저장하지 못한다. 저장은 사람의 확정을 거친다 | 작성자 | DECISION2 의 「사용자가 확정하면」 과, 사람이 묻지 않은 turn 의 쓰기를 승인 카드로 보내는 지금 경계([예약 작업](../schedule/README.md) 의 「요구」)를 함께 지킨다 |
 | DECISION10 | 목표를 두는 곳 | 가계부(fos-accountbook)에 새 「월 목표」 데이터를 두고 플러그인 도구로 읽고 쓴다. fos-assistant 의 기억이나 할 일에 두지 않는다 | 사용자 2026-11-30 | 지출과 예산의 주인이 가계부라 같은 가족 단위로 두면 진행 계산(REQ5)을 가계부 서버가 한다. 기억은 사용자마다라 가족 목표를 나누지 못하고, 할 일은 금액과 달을 칸으로 갖지 않는다 |

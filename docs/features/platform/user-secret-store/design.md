@@ -32,7 +32,7 @@
 - PR3 한 벌이 운영 코드 상한을 넘어 배포 순서로 셋으로 나눈다. PR3a 는 대시보드가 원격 중계 정의를 받는 길, PR3b 는 Control Plane 중계와 원격 옮기기, PR3c 는 대시보드의 보관 파일과 OAuth 파일 읽기 지우기다. PR3c 는 PR3b 의 옮기기가 원격 사본까지 남은 대상 0 으로 끝난 뒤에 나간다. 옛 경로를 지운 뒤 옮기지 못한 연결이 끊긴 #1156 을 되풀이하지 않으려는 것이다
 - 중계 주소는 http(s) 이고 경로의 끝이 `/internal/connector-relay/r<바인딩 번호>.<패딩 없는 base64url HMAC>` 이다. 그 앞 경로 조각은 8개까지 받는다. Control Plane 이 값 받기 주소처럼 `gateway-base-url` 에서 끝의 `/internal/browser-gateway` 만 떼어 만들기 때문이다. 대시보드는 이 모양으로 중계 정의를 알아본다. 소유 기록에 표시를 따로 두지 않는다
 - 칸이 없는 원격 플러그인은 중계로 바꾸지 않는다. 지킬 값이 없고, 칸 없는 플러그인에는 값 표식을 주지 않는다("값 표식" 의 발급 조건). 그 정의는 보관 파일과 상관없어 PR3c 가 옛 경로를 지워도 끊기지 않는다. 대시보드는 그런 플러그인의 `relay_url` 설치와 원격 purge 를 400 으로 거절한다
-- 카탈로그의 원격 항목은 `remote: {url, headers: [{name, prefix, field}]}` 를 낸다. `field` 는 칸 `key` 다. Control Plane 이 값을 칸 key 로 갖고 있어 env 이름을 거치지 않는다. [ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 "Control Plane 은 서비스 주소를 모른다" 를 원격 플러그인에 한해 바꾼다
+- 카탈로그의 원격 항목은 `remote: {url, headers: [{name, prefix, field}]}` 를 낸다. `field` 는 칸 `key` 다. Control Plane 이 값을 칸 key 로 갖고 있어 env 이름을 거치지 않는다. 원격 주소와 헤더 틀을 받는 경계는 [ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md)가 정한다
 - 원격 바인딩 설치는 `bind: {vault, relay_url}`, 원격 purge 는 `{vault, connector, relay_urls: {profile: 주소}, profiles}` 다. 중계 표식이 바인딩마다 달라 profile 마다 주소를 받는다. 원격 purge 의 `oauth_moved` 는 받고 무시한다
 - PR3a 뒤 export 는 원격 사본 정의 바인딩의 `.env` 사본을 `env` 로 준다. 지금 운영 중인 PR2 Control Plane 도 같은 답을 받아, 보관 파일도 암호문도 없이 사본만 남은 원격 연결을 감싸 쓰고 `READY` 로 돌린다(스펙 DECISION19, DECISION20)
 - 그렇게 옮겨진 원격 연결은 암호문이 생기고 `vault_stored` 가 거짓이라 옮기기 후보 조회(`ConnectorConnectionRepository.findMigrationCandidates`)에서 빠진다. 그래도 `.env` 사본은 남는다. PR3b 의 원격 옮기기 다시 열기는 해제하지 않은 원격 연결을 모두 다시 열어야 한다. 그래야 PR3c 앞의 "남은 대상 0" 이 원격 사본까지 센 값이 된다. 다시 여는 조건은 아래 "PR3b 구현 개정" 이 정한다
@@ -217,7 +217,7 @@ fos-ctx 는 그 서버의 호출이고 `credential` 이 문자열이면 `{"actio
 - **값 받기 주소**: 정의 env `FOS_ASSISTANT_CONNECTOR_VALUES_URL`. 제한 시간 5초, 다시 부르지 않는다. redirect 를 따라가지 않는다
 - 실패를 stderr 에 쓸 때는 지금처럼 까닭 낱말만 쓰고 traceback 을 쓰지 않는다
 
-값 받기 실패는 도구 오류라 Hermes 의 연속 실패 정지 수에 든다([MCP 서버 일시 정지](../../../../hermes/docs/hermes-contract.md#mcp-서버-일시-정지)). 정상 흐름에서는 거절이 생기지 않으므로 받아들인다.
+값 받기 실패는 도구 오류라 Hermes 의 연속 실패 정지 수에 든다([MCP 서버 일시 정지](../../../../hermes/docs/contract/tool-hooks.md#mcp-서버-일시-정지)). 정상 흐름에서는 거절이 생기지 않으므로 받아들인다.
 
 ### 실행기 정의
 
@@ -277,7 +277,7 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 1. 대시보드 `POST /api/connector-secrets/export` 에 `{vault, connector, profiles}` 를 보낸다. `profiles` 는 그 연결이 붙은 바인딩의 profile 이다. 대시보드는 보관 파일을 풀어 주고, 없으면 그 profile 들의 옛 `.env` 사본을 준다(스펙 DECISION20). 사본은 필수 칸이 모두 있어야 하고, profile 마다 값이 다르면 고르지 않고 `unreadable` 로 답한다. 답은 `{source: "vault" | "env" | "none" | "unreadable", values, oauth}` 다. `oauth` 는 단추 연결의 OAuth 파일에서 읽은 provider, refresh token, scope 이고, 파일이 없으면 빠지며 풀 수 없으면 `unreadable` 이다(PR2). 대시보드에 닿지 못하면 이 연결은 건너뛰고 다음 주기에 다시 한다
 2. 이미 암호문이 있으면 풀어 받은 값과 비교만 한다. `none` 인데 암호문이 있으면 앞 주기가 파일을 지운 뒤 멈춘 것이라 3 으로 간다. 암호문이 없으면 감싸 쓰고, 같은 트랜잭션 안에서 다시 읽어 풀어 받은 값과 같은지 본다. 다르면 되돌린다
 3. 커밋한 뒤 대시보드 `POST /api/connector-secrets/purge` 에 `{vault, connector, values_url, profiles}` 를 보낸다. 대시보드는 쓰기 전에 설정 백업을 남기고, 이 순서로 쓴다. 그 profile 들의 그 플러그인 stdio 바인딩을 새 실행기 정의로 바꾸고 이름 대응에 `credential: true` 를 쓴다. 그다음 `.env` 의 그 칸 줄을 지우고, 마지막에 보관 파일과 대기 파일을 지운다. 앞에서 멈추면 파일이 남고 다음 주기가 다시 한다. 칸 있는 원격 연결은 3 앞에서 마지막 목록을 쓰고 본문 `relay_urls` 의 원격 purge 로 원격 바인딩을 중계 정의로 바꾼다(아래 "PR3 원격 중계" 의 옮기기 줄). OAuth 파일과 대기 OAuth 파일은 본문에 `oauth_moved: true` 가 있을 때만 지운다(PR2 Control Plane 은 늘 보낸다). 답은 profile 마다 정의를 바꿨는지(`restart_required`)다
-4. 정의를 바꾼 바인딩은 지금 재설치와 같이 재시작 대기로 둔다. 같은 이름의 정의를 바꾸면 gateway 재시작 전까지 옛 연결이 남기 때문이다([설정 저장과 gateway 연결 확인](../../../../hermes/docs/hermes-contract.md#설정-저장과-gateway-연결-확인)). 그동안 판정이 그 바인딩의 호출을 지금처럼 "관리자의 반영을 기다리라" 로 막아, 옛 프로세스에 표식이 가지 않는다. 바인딩 어긋남 맞추기(`ConnectorBindingApplier`)는 재시작 대기인 바인딩을 다시 설치하지 않는 지금 규칙 그대로다. 암호문이 이번 주기 전에 이미 있었으면 앞 주기의 purge 가 정의를 바꾼 뒤 응답만 잃었을 수 있어, 답과 상관없이 그 profile 들을 모두 재시작 대기로 둔다. 대기로 둘 때 진행 중인 설치 시도를 버려, 대기 전에 보낸 설치와 확인의 응답이 늦게 와도 `READY` 로 대기를 지우지 못하게 한다. 옛 정의에서 남은 자동 반영 실패 표시도 지우고 대기 시각을 지금부터 센다. 재시작 감지와 운영의 재시작 작업은 실패 표시가 있는 바인딩을 빼므로, 표시가 남으면 재시작 뒤에도 대기가 풀리지 않는다
+4. 정의를 바꾼 바인딩은 지금 재설치와 같이 재시작 대기로 둔다. 같은 이름의 정의를 바꾸면 gateway 재시작 전까지 옛 연결이 남기 때문이다([설정 저장과 gateway 연결 확인](../../../../hermes/docs/contract/mcp-connectors.md#설정-저장과-gateway-연결-확인)). 그동안 판정이 그 바인딩의 호출을 지금처럼 "관리자의 반영을 기다리라" 로 막아, 옛 프로세스에 표식이 가지 않는다. 바인딩 어긋남 맞추기(`ConnectorBindingApplier`)는 재시작 대기인 바인딩을 다시 설치하지 않는 지금 규칙 그대로다. 암호문이 이번 주기 전에 이미 있었으면 앞 주기의 purge 가 정의를 바꾼 뒤 응답만 잃었을 수 있어, 답과 상관없이 그 profile 들을 모두 재시작 대기로 둔다. 대기로 둘 때 진행 중인 설치 시도를 버려, 대기 전에 보낸 설치와 확인의 응답이 늦게 와도 `READY` 로 대기를 지우지 못하게 한다. 옛 정의에서 남은 자동 반영 실패 표시도 지우고 대기 시각을 지금부터 센다. 재시작 감지와 운영의 재시작 작업은 실패 표시가 있는 바인딩을 빼므로, 표시가 남으면 재시작 뒤에도 대기가 풀리지 않는다
 5. purge 가 성공하면 주인 행을 잠근 채 바인딩을 다시 읽어, 1 뒤에 붙은 로컬 바인딩이 없을 때 `vault_stored` 를 거짓으로 바꾼다. 있으면 그 profile 까지 넣어 3 을 다시 한다. 실패하면 참으로 두어 다음 주기가 2 의 비교부터 다시 한다
 6. `none`(암호문도 없음), `unreadable`, 2 의 대조 실패면 연결을 `PENDING` 과 "다시 연결 필요" 로 두고 파일은 지우지 않는다(스펙 DECISION18). 판정이 `READY` 가 아닌 연결의 호출을 막으므로 남은 파일과 옛 정의로 값이 나가지 않는다. 다음 주기에 옮겨지면 표시를 지우고 `READY` 로 돌린다(스펙 DECISION19)
 
@@ -347,7 +347,7 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 
 | 동작 | 근거 | 확인 |
 | --- | --- | --- |
-| `pre_tool_call` 의 `modify` 가 MCP 도구 인자에 얕게 합쳐진다. 중계 도구 `tool_call` 로 부를 때도 안쪽 인자에 합쳐진다 | [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 "확장 지점" 표와 "hook 이 받는 것", `_fos_payment` 운영 | PR1a 가 계약 검사에 두 경로를 더한다 |
+| `pre_tool_call` 의 `modify` 가 MCP 도구 인자에 얕게 합쳐진다. 중계 도구 `tool_call` 로 부를 때도 안쪽 인자에 합쳐진다 | [확장 지점](../../../../hermes/docs/contract/extension-points.md#확장-지점)과 [hook 이 받는 것](../../../../hermes/docs/contract/tool-hooks.md#hook-이-받는-것), `_fos_payment` 운영 | PR1a 가 계약 검사에 두 경로를 더한다 |
 | 닫힌 스키마(`additionalProperties: false`)의 MCP 도구는 선언하지 않은 인자를 부르기 전에 거절한다 | v0.23.5 `tools/arg_validation.py` 의 `_closed_schema_refusal` | 실행기가 스키마를 열므로 거절되지 않는지 계약 검사로 본다 |
 | stdio 자식 env 는 정의의 `env` 와 몇 이름뿐이다 | 같은 문서의 "MCP 프로세스의 환경 값" | 지금 그대로 |
 | 대화가 없어도 MCP 서버를 띄우고, 원격은 180초마다 keepalive 를 보낸다 | 같은 문서의 "원격 MCP 연결의 keepalive 와 쉬기" | 지금 그대로 |
@@ -398,7 +398,7 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 의 "플러그인 도구 호출을 묻는다" | `_fos_credential` 넣기와 이름 대응의 `credential` 표시 | PR1 |
 | [MCP 와 토큰](../mcp/README.md) 의 "하위 에이전트 session 을 등록할 때" | 끝 소식을 모든 등록에 적는다는 것과 값 받기의 "지금 도는 실행" | PR1 |
 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "실행기 정의와 옛 보관 파일"(옛 "보관 파일 암호화와 실행기 설계") | 실행기 정의와 실행기 절을 이 설계를 가리키게 줄이고, 보관 파일 절은 PR3 이 지운다 | PR1, PR3 |
-| [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) | 위 "Hermes 에 기대는 것" 의 첫 두 줄과 실행기 정의 | PR1 |
+| [`hermes/docs/contract/tool-hooks.md`](../../../../hermes/docs/contract/tool-hooks.md) | 위 "Hermes 에 기대는 것" 의 첫 두 줄과 실행기 정의 | PR1 |
 | [`connectors/README.md`](../../../../connectors/README.md) 의 "비밀값과 권한" | 값 없이 도구를 등록하고 값은 도구를 부를 때 env 에서 읽는다는 규칙 | PR1 |
 | [플러그인 연결](../../connectors/connector/README.md) 의 "보관 파일" 과 등록 표 | 값의 자리와 "다시 연결 필요" | PR1 |
 | [플러그인 OAuth 연결 설계](../../connectors/connector-oauth/design.md) | OAuth 파일, 대기 파일, 갱신과 취소 본문 | PR2 |
@@ -449,7 +449,7 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | DECISION6 | 저장 거절 오류 코드 | 새 코드 없이 `SECRET_STORE_UNAVAILABLE` 을 쓴다 | 작성자 | 서버 비밀값과 같은 원인(KEK 없음)이다. 화면마다 문구를 정한다 |
 | DECISION7 | 옮기기의 주체 | Control Plane 기동 작업이 대시보드에서 값을 받아 감싸고, 대조한 뒤에 대시보드에 지우기와 정의 바꾸기를 시킨다 | 작성자 | 감쌀 key 는 Control Plane 에만 있다. 대조 전에 지우지 않으려면 지우라는 신호도 Control Plane 이 내야 한다. 옮기지 못한 연결은 "다시 연결 필요" 로 두어 판정이 막으므로, 남은 파일과 옛 정의로 값이 나가지 않는다(스펙 DECISION18) |
 | DECISION8 | 직접 입력 연결의 "다시 연결 필요" | 단추 연결의 `auth.reconnectRequired` 를 모든 연결에 쓴다 | 작성자 | 화면과 알림이 이미 있는 표시다. 새 상태 값을 만들지 않는다 |
-| DECISION9 | 단추 연결의 갱신 주체(스펙 DECISION17) | 제공자 호출은 대시보드에 두고, refresh token 원본은 Control Plane 이 갖고 요청마다 넘긴다 | 작성자 | 제공자 표를 옮기면 Control Plane 이 서비스 주소를 알게 된다(ADR-043). 대시보드가 파일 없이 돌면 Hermes 쪽에 남는 것이 없다 |
+| DECISION9 | 단추 연결의 갱신 주체(스펙 DECISION17) | 제공자 호출은 대시보드에 두고, refresh token 원본은 Control Plane 이 갖고 요청마다 넘긴다 | 작성자 | 제공자 주소는 대시보드에서 관리한다([ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md)). 대시보드가 파일 없이 돌면 Hermes 쪽에 남는 것이 없다 |
 | DECISION10 | 토큰 통로의 확인 | `k` 는 값 받기 뒤 2분 안에만 열고, 실행 밖 호출은 요청마다 5분짜리 `d` 표식을 쓴다 | 작성자 | access token 도 값이다(스펙 DECISION1). 실행 밖 호출이 `k` 를 열게 하면 15분마다 도는 사건 감지 때문에 통로가 거의 늘 열려 있다(독립 검토 2026-12-02). 통로 주소를 호출마다 바꾸면 자식을 매번 다시 띄워야 한다 |
 | DECISION11 | 토큰 없이 도구 목록을 내지 못하는 원격 서버(가치투자 온톨로지) | 서버는 고치지 않는다. 값 없는 목록 요청이 거절되면 중계가 마지막 확인에서 받은 목록으로 답한다. 목록은 연결 줄의 새 칸 `relay_tools` 에 둔다 | 사용자 2026-12-02 | 서버를 토큰 없이 답하게 고치면 Claude Code 와 Codex 가 401 로 OAuth 로그인을 시작하는 흐름이 바뀌고 다른 저장소 작업이 PR3 앞에 놓인다. 값을 내주는 수준은 두 쪽이 같다. 도구가 바뀌면 "연결 다시 확인" 이 필요한 비용은 받아들인다. 스펙 DECISION23 의 "고친다" 를 원격 서버에 한해 이 처리로 바꾼다 |
 | DECISION12 | PR1 의 나눔 | Hermes 묶음(PR1a)과 Control Plane(PR1b) 둘로 나눠 앞의 것을 먼저 배포한다 | 작성자 | plugin 은 한 배포 동안 옛 Control Plane 을 받는다(rule-66). 값은 PR1b 배포 때 한 번에 옮겨진다 |
@@ -464,5 +464,5 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | --- | --- | --- | --- |
 | 스펙 DECISION1, DECISION2, DECISION8, DECISION12, DECISION13, 이 설계 DECISION1, DECISION2, DECISION4 | architecture(security) | [ADR-20261202 / connector-secrets](../../../adr/ADR-20261202-connector-secrets.md). [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) 에 대체된 부분 줄을 단다 | 이 설계의 "값 보관", "값 표식", "실행기", 구현 뒤 `code-architecture.md` |
 | 스펙 DECISION17, 이 설계 DECISION9, DECISION10 | architecture | 같은 ADR. [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) 에 대체된 부분 줄을 단다 | 이 설계의 "PR2 단추 연결" |
-| 이 설계의 PR3 구현 개정(카탈로그의 원격 주소와 헤더 틀) | architecture | 같은 ADR. [ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 에 대체된 부분 줄을 단다 | 이 설계의 "PR3 원격 중계", 대시보드 plugin README 의 "카탈로그 응답" |
+| 이 설계의 PR3 구현 개정(카탈로그의 원격 주소와 헤더 틀) | architecture | [ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md) 에 카탈로그의 책임을 기록한다 | 이 설계의 "PR3 원격 중계", 대시보드 plugin README 의 "카탈로그 응답" |
 | 이 설계 DECISION3, DECISION5 부터 DECISION8, DECISION12 부터 DECISION14 | architecture | 필요 없음. 기존 관례(서버 한 대 메모리, 저장한 로그인의 감싸기, 배포 순서)를 따르는 내부 선택이다 | 이 설계 |

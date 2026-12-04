@@ -14,7 +14,7 @@
 | REQ6 | 화면은 입력창에 쓴 글만 보낼 때 `steer: true` 를 싣는다(대기 경로 두 곳 모두). 서버는 그 표시가 있고, 설정이 켜져 있고, 스킬 커맨드가 아니고, 대기 줄이 비어 있고, 그 대화의 turn 이 끼울 수 있는 종류이고 루트 run 이 있을 때만 끼운다. run 과 turn 종류는 대화 번호로 `TurnCancellation` 의 handle 에서 찾는다 |
 | REQ7 | 다시 생성이 고른 질문 행에 steer 칸이 차 있으면 `MESSAGE_NOT_LATEST` 로 거절한다. 이력 응답이 말풍선에 steer 칸을 실어 화면이 그 답의 다시 생성 단추를 숨긴다 |
 | REQ8 | `assistant.chat.steer.enabled`(기본 `false`)가 꺼져 있으면 `SteerService` 가 Hermes 를 부르지 않고 지금 경로만 탄다 |
-| REQ9 | `HermesRunsClient.steer` 와 가짜 Hermes(`StubHermesRunsClient`, E2E 의 `test/e2e/fake-hermes`)의 steer 경로·`pending_steer`. `hermes-contract.md` 의 steer 절과 ADR-048 을 고친다 |
+| REQ9 | `HermesRunsClient.steer` 와 가짜 Hermes(`StubHermesRunsClient`, E2E 의 `test/e2e/fake-hermes`)의 steer 경로, `pending_steer`. `hermes/docs/contract/runs-api.md` 의 steer 절과 ADR-048 을 고친다 |
 | REQ10 | 코드가 아니라 배포 뒤 절차다. 설계는 설정 하나로 켜고 끄게 해 둔다. 확인 결과는 운영 저장소가 갖는다 |
 
 ## 책임과 경계

@@ -56,7 +56,8 @@ test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () 
   assert.deepEqual(running(["connectors/package.ts"]), ["backend", "e2e", "hermes", "quality"]);
   assert.deepEqual(running(["connectors/Dockerfile"]), ["backend", "e2e", "hermes", "quality"]);
   assert.deepEqual(running(["connectors/career/plugin/agent-skills/career/SKILL.md"]), ["hermes"]);
-  assert.deepEqual(running(["hermes/docs/hermes-contract.md"]), ["hermes"]);
+  assert.deepEqual(running(["hermes/docs/contract/INDEX.md"]), ["hermes"]);
+  assert.deepEqual(running(["hermes/docs/contract/runs-api.md"]), ["hermes"]);
   assert.deepEqual(running(["web/test/node/a.test.ts"]), ["web"]);
   assert.deepEqual(running(["web/test/unit/a.test.ts"]), ["web"]);
   assert.deepEqual(running(["web/test/screenshots/tour.shots.ts"]), ["browser"]);

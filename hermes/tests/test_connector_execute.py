@@ -650,6 +650,24 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         self.assertNotIn("retry", body)
         self.assertNotIn("raw-provider-text", json.dumps(body, ensure_ascii=False))
 
+    def test_approved_execution_forwards_only_declared_bounded_upstream_errors(self):
+        self.rewrite("connector.json", lambda value: value["errors"].update(
+            DEMO_REJECTED={"category": "invalid_input", "upstream": True},
+            DEMO_UNKNOWN={"category": "outcome_unknown", "upstream": True}))
+        upstream = {"code": "confirm-high-value-required", "message": "고액\t\u202e\u200b동의가 필요해요",
+                    "data": {"tick": "0.5", "object": {}, "oversize": "x" * 101, "flag": True}}
+        for code, expected_status in (("DEMO_REJECTED", 200), ("DEMO_UNKNOWN", 504)):
+            with self.subTest(code):
+                status, body = self.fixed_execute({"error": {"code": code, "upstream": upstream}})
+                self.assertEqual(status, expected_status)
+                self.assertEqual(body["code"], code)
+                self.assertEqual(body["upstream"], {
+                    "code": "confirm-high-value-required", "message": "고액동의가 필요해요",
+                    "data": {"tick": "0.5", "flag": True}})
+                self.assertNotIn("retry", body)
+        _, body = self.fixed_execute({"error": {"code": "DEMO_FORBIDDEN", "upstream": upstream}})
+        self.assertNotIn("upstream", body)
+
     def test_outcome_unknown_forwards_only_code_and_declared_retry_identifier(self):
         """`outcome_unknown` 코드가 `retry_key` 를 선언하면 504 본문에 코드와 그 칸 하나만 싣는다.
 

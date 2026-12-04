@@ -8,6 +8,8 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.util.Map;
 import java.util.Optional;
@@ -23,8 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 기본 비서와 늘 이어지는 대화방을 찾고 만든다(docs/features/agent/agent-team/spec.md 의 REQ8). 규칙은 {@code docs/features/agent/agent-team/README.md}
  * 의 「대화방」 이 갖는다.
  *
- * <p>대화방은 사용자마다 지우지 않은 것 가운데 {@code id} 가 가장 큰 것 하나를 이어 쓴다. 점검 대화({@code CheckConversations})와
- * 같은 규칙이고 에이전트가 아니라 사용자로만 찾는다.
+ * <p>대화방은 사용자마다 지우지 않은 것 가운데 {@code id} 가 가장 큰 것 하나를 이어 쓴다.
  */
 @Component
 @RequiredArgsConstructor
@@ -35,6 +36,7 @@ public class RoomConversations {
 
     private final ConversationRepository conversations;
     private final PrimaryAgents primaryAgents;
+    private final AppUserRepository users;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
@@ -77,6 +79,26 @@ public class RoomConversations {
             });
         } finally {
             lock.unlock();
+        }
+    }
+
+
+    /**
+     * 요청 없이 사용자 번호만 있을 때 대화방을 찾고, 없으면 만든다. 사람이 없을 때 생긴 결과와 살펴보기 제안이 쓴다. 사용자가 없거나 기본 비서가
+     * 없어 만들 수 없으면 비어 있다.
+     */
+    public Optional<Conversation> findOrCreateOf(Long userId) {
+        Optional<AppUser> user = users.findById(userId);
+        if (user.isEmpty()) {
+            return Optional.empty();
+        }
+        AppUser found = user.get();
+        try {
+            return Optional.of(findOrCreate(
+                new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role())));
+        } catch (ApiException ex) {
+            // 기본 비서가 없어 기본 대화를 만들 수 없다
+            return Optional.empty();
         }
     }
 }

@@ -5,6 +5,14 @@ export const CONNECTOR_ACTION_ERROR_MESSAGES: Record<string, string> = {
   CONNECTOR_BROWSER_UNAVAILABLE:
     "브라우저를 켤 수 없어요. 잠시 뒤 다시 승인해 주세요.",
   CONNECTOR_BROWSER_HELD: "직접 쓰고 계신 브라우저를 돌려준 뒤 승인해 주세요.",
+  PRODUCT_OFFER_NOT_FOUND: "카드를 찾지 못했어요.",
+  PRODUCT_OFFER_NOT_OPEN: "이미 고르거나 끝난 카드예요.",
+  PRODUCT_OFFER_INVALID_CHOICE:
+    "그 판매처에서는 고른 옵션이나 수량으로 살 수 없어요. 다른 값을 골라 주세요.",
+  PRODUCT_OFFER_PREPARE_FAILED:
+    "주문 내용을 정리하지 못했어요. 잠시 뒤 다시 골라 주세요.",
+  // 배포 중이라 새 실행을 잠깐 받지 않는다. 승인 카드는 그대로 남는다(무중단 배포 스펙 REQ1).
+  SERVICE_UPDATING: "업데이트 중이에요. 잠시 뒤 다시 해 주세요.",
 };
 
 const FALLBACK_MESSAGE =

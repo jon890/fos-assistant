@@ -3,13 +3,16 @@
 import {
   useCallback,
   useMemo,
+  useState,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
 } from "react";
 import { ListTodo } from "lucide-react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
-import { activeAsk, progressLine } from "@/lib/todo";
+import { activeAskAnswer, progressLine } from "@/lib/todo";
+import { askDeadline } from "@/lib/ask-state";
+import { useAskExpired } from "./use-ask-expired";
 import {
   focusVisible,
   scrollToFlowApproval,
@@ -33,6 +36,7 @@ import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
 import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
+import { useProductOffers } from "./use-product-offers";
 
 /**
  * 맡긴 일 카드와, 어느 맡긴 일에도 딸리지 않은 묻는 카드, 화면 넘기기를 옆 패널의 「할 일」 탭에 모으고 위 막대 한 줄
@@ -131,9 +135,17 @@ export function useConversationTodo({
       ),
     [tasks.cards, shownAnswers],
   );
-  const approvals = useApprovalList({
+  /** 판매처 단추가 승인 카드를 연 횟수다. 승인 줄을 다시 읽게 한다 */
+  const [offerChoices, setOfferChoices] = useState(0);
+  const offers = useProductOffers({
     conversationId,
     refreshKey,
+    shownAnswers,
+    onChosen: () => setOfferChoices((count) => count + 1),
+  });
+  const approvals = useApprovalList({
+    conversationId,
+    refreshKey: refreshKey + offerChoices,
     attached: attachedApprovals,
     shownAnswers,
   });
@@ -159,10 +171,13 @@ export function useConversationTodo({
     approvals: approvals.actions,
     onGivenBack: handoffs.givenBack,
   });
-  const ask =
+  const askAnswer =
     conversation?.writable === false
       ? null
-      : activeAsk(turns, selectedVersions, sending);
+      : activeAskAnswer(turns, selectedVersions, sending);
+  // 하루가 지나 닫힌 마지막 카드는 세지 않는다(open-ask-cards 스펙 DECISION15).
+  const askExpired = useAskExpired(askDeadline(askAnswer?.createdAt));
+  const ask = askAnswer && !askExpired ? askAnswer.ask : null;
   const activeTasks = tasks.cards.filter(taskActive);
   // 숨은 답의 카드에 딸린 승인은 패널에 따로 보이지만 그 맡긴 일은 이미 한 건으로 셌다. 두 번 세지 않는다.
   const hiddenCardApprovals = activeTasks
@@ -277,14 +292,18 @@ export function useConversationTodo({
     );
     const followUpCards = followUps.forAnswer(executionId);
     const answerApprovals = approvals.renderForAnswer(executionId);
+    const answerOffers = offers.forAnswer(executionId);
     if (
       mine.length === 0 &&
       followUpCards.length === 0 &&
-      answerApprovals === null
+      answerApprovals === null &&
+      answerOffers.length === 0
     )
       return null;
 
     return [
+      // 상품 고르기 카드는 그 카드가 연 승인 카드보다 먼저 그린다.
+      ...answerOffers,
       // 맡긴 일 카드에 붙지 않은 그 답의 승인 카드다. 답 바로 아래, 맡긴 일 카드보다 먼저 그린다.
       answerApprovals,
       ...mine.map((card) => (
@@ -344,8 +363,8 @@ export function useConversationTodo({
         ...handoffs.loginCardsFor(executionId),
       ],
       // 답에 붙지 않은 로그인 카드와 승인 카드는 대화 맨 아래에 그린다.
-      looseCards: [...handoffs.looseLogins, approvals.view],
-      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${browserCards.version}|${approvals.version}`,
+      looseCards: [...handoffs.looseLogins, ...offers.loose, approvals.view],
+      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${browserCards.version}|${approvals.version}|${offers.version}`,
     },
     progress,
     entry,

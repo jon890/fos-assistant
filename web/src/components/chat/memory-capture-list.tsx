@@ -9,6 +9,10 @@ import {
   undoMemoryCapture,
   type MemoryCapture,
 } from "@/lib/memory-capture-api";
+import {
+  captureHeadline,
+  documentCapture,
+} from "@/lib/memory-capture-headline";
 
 /** 그리는 줄이다. 거절한 기록은 그리지 않는다. */
 export function shownCaptures(captures: MemoryCapture[]): MemoryCapture[] {
@@ -170,7 +174,9 @@ function ProposalCard({
       data-status={capture.status}
       className="rounded-md border border-border bg-muted p-3 text-sm"
     >
-      <p className="text-xs text-muted-foreground">받아들이면 기억해요</p>
+      <p className="text-xs text-muted-foreground">
+        {captureHeadline(capture)}
+      </p>
       {capture.externalRead ? (
         <p
           data-testid="memory-capture-external-read"
@@ -194,15 +200,17 @@ function ProposalCard({
           >
             받아들이기
           </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            data-testid="memory-capture-edit-accept"
-            disabled={actions.busy}
-            onClick={() => actions.open("edit-accept")}
-          >
-            고쳐서 받아들이기
-          </Button>
+          {documentCapture(capture) ? null : (
+            <Button
+              size="xs"
+              variant="outline"
+              data-testid="memory-capture-edit-accept"
+              disabled={actions.busy}
+              onClick={() => actions.open("edit-accept")}
+            >
+              고쳐서 받아들이기
+            </Button>
+          )}
           <Button
             size="xs"
             variant="outline"
@@ -235,20 +243,21 @@ function RememberedLine({
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 break-words">
-          {capture.kind === "UPDATED" ? "기억을 고쳤어요" : "기억했어요"}:{" "}
-          {capture.title}
+          {captureHeadline(capture)}: {capture.title}
         </span>
         {actions.mode === null ? (
           <>
-            <Button
-              size="xs"
-              variant="link"
-              data-testid="memory-capture-edit"
-              disabled={actions.busy}
-              onClick={() => actions.open("edit")}
-            >
-              고치기
-            </Button>
+            {documentCapture(capture) ? null : (
+              <Button
+                size="xs"
+                variant="link"
+                data-testid="memory-capture-edit"
+                disabled={actions.busy}
+                onClick={() => actions.open("edit")}
+              >
+                고치기
+              </Button>
+            )}
             {capture.kind === "PROPOSED" ? null : (
               <Button
                 size="xs"

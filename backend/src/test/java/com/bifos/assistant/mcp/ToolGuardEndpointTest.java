@@ -291,7 +291,7 @@ class ToolGuardEndpointTest {
 
 
     private Conversation checkConversation(String root) {
-        Conversation conversation = Conversation.startedForCheck(owner.id(), "점검", agent.id(), NOW);
+        Conversation conversation = Conversation.startedForCheckRun(owner.id(), "점검", agent.id(), NOW);
         conversation.assignNewSession(root);
         return conversations.save(conversation);
     }

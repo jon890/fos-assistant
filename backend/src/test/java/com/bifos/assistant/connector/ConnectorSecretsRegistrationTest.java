@@ -31,6 +31,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorConnectionS
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -185,6 +186,63 @@ class ConnectorSecretsRegistrationTest {
         assertThat(secrets.open(stored(user, DEMO))).contains(Map.of("token", NEW_TOKEN));
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), isNull(), isNull(),
             eq(false), eq(new BindValues(VALUES_URL, null)));
+    }
+
+
+    @Test
+    @DisplayName("값 받기 주소로 붙은 바인딩은 값을 바꿔 다시 설치해도 바뀐 것이 없다는 답이면 그 자리에서 확인해 READY 로 남는다")
+    void replacingValuesKeepsUnchangedLocalBindingReady() {
+        CurrentUser user = user();
+        service.register(user, DEMO, Map.of("token", TOKEN));
+        Agent agent = agent(user);
+        long bindingId = readyBinding(agent, stored(user, DEMO), "demo");
+
+        service.register(user, DEMO, Map.of("token", NEW_TOKEN));
+
+        ConnectorBinding binding = bindings.findById(bindingId).orElseThrow();
+        assertThat(binding.status()).isEqualTo(BindingStatus.READY);
+        assertThat(binding.restartRequired()).isFalse();
+        verify(connector).probe(agent.hermesProfile(), "demo");
+    }
+
+
+    @Test
+    @DisplayName("재시작 대기인 바인딩은 값을 바꿔 다시 설치해 바뀐 것이 없다는 답을 받아도 확인하지 않고 재시작 대기로 남는다")
+    void replacingValuesKeepsRestartWait() {
+        CurrentUser user = user();
+        service.register(user, DEMO, Map.of("token", TOKEN));
+        Agent agent = agent(user);
+        ConnectorBinding waiting = ConnectorBinding.pending(agent, stored(user, DEMO), "demo", NOW);
+        waiting.installed(true, NOW);
+        long bindingId = bindings.save(waiting).id();
+
+        service.register(user, DEMO, Map.of("token", NEW_TOKEN));
+
+        ConnectorBinding binding = bindings.findById(bindingId).orElseThrow();
+        assertThat(binding.status()).isEqualTo(BindingStatus.PENDING);
+        assertThat(binding.restartRequired()).isTrue();
+        verify(connector, never()).probe(agent.hermesProfile(), "demo");
+    }
+
+
+    @Test
+    @DisplayName("반영 예정이 남은 바인딩은 값을 바꿔 다시 설치해 바뀐 것이 없다는 답을 받아도 확인하지 않고 그 예정을 둔다")
+    void replacingValuesKeepsScheduledApply() {
+        CurrentUser user = user();
+        service.register(user, DEMO, Map.of("token", TOKEN));
+        Agent agent = agent(user);
+        Instant due = Instant.parse("2099-01-01T00:00:00Z");
+        ConnectorBinding scheduled = ConnectorBinding.pending(agent, stored(user, DEMO), "demo", NOW);
+        scheduled.installed(false, NOW);
+        scheduled.scheduleApply(due);
+        long bindingId = bindings.save(scheduled).id();
+
+        service.register(user, DEMO, Map.of("token", NEW_TOKEN));
+
+        ConnectorBinding binding = bindings.findById(bindingId).orElseThrow();
+        assertThat(binding.status()).isEqualTo(BindingStatus.PENDING);
+        assertThat(binding.applyDueAt()).isEqualTo(due);
+        verify(connector, never()).probe(agent.hermesProfile(), "demo");
     }
 
 

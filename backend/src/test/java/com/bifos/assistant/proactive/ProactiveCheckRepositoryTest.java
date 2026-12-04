@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
@@ -45,6 +44,7 @@ class ProactiveCheckRepositoryTest {
     private static final long USER = 930_001L;
     private static final long OTHER_USER = 930_002L;
     private static final long AGENT = 930_101L;
+    private static final long OTHER_AGENT = 930_102L;
     private static final long CONVERSATION = 930_201L;
     private static final long OTHER_CONVERSATION = 930_202L;
 
@@ -114,39 +114,6 @@ class ProactiveCheckRepositoryTest {
 
 
     @Test
-    @DisplayName("점검 대화 찾기는 지운 대화와 보통 대화와 다른 사용자의 대화를 고르지 않는다")
-    void findsOnlyLiveCheckConversationOfThatUserAndAgent() {
-        Conversation expected = save(Conversation.startedForCheck(USER, "점검", AGENT, NOW));
-        Conversation deleted = save(Conversation.startedForCheck(USER, "지운 점검", AGENT, NOW));
-        transactions.executeWithoutResult(status -> conversations.deleteIfActive(deleted.id(), USER, NOW));
-        save(Conversation.startedBy(USER, "보통", AGENT, NOW));
-        save(Conversation.startedForCheck(OTHER_USER, "남의 점검", AGENT, NOW));
-
-        Optional<Conversation> found = transactions.execute(
-            status -> conversations.findFirstByUserIdAndAgentIdAndPurposeAndDeletedAtIsNullOrderByIdDesc(
-                USER, AGENT, ConversationPurpose.CHECK));
-
-        assertThat(found).as("고른 점검 대화").map(Conversation::id).contains(expected.id());
-        assertThat(found.orElseThrow().purpose()).isEqualTo(ConversationPurpose.CHECK);
-    }
-
-
-    @Test
-    @DisplayName("점검 대화가 지운 것뿐이면 찾지 못한다")
-    void findsNothingWhenOnlyDeletedCheckConversationExists() {
-        Conversation deleted = save(Conversation.startedForCheck(USER, "지운 점검", AGENT, NOW));
-        transactions.executeWithoutResult(status -> conversations.deleteIfActive(deleted.id(), USER, NOW));
-        save(Conversation.startedBy(USER, "보통", AGENT, NOW));
-
-        Optional<Conversation> found = transactions.execute(
-            status -> conversations.findFirstByUserIdAndAgentIdAndPurposeAndDeletedAtIsNullOrderByIdDesc(
-                USER, AGENT, ConversationPurpose.CHECK));
-
-        assertThat(found).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("살펴보기 수는 점검 대화와 루트 session 이 모두 같은 줄만 센다")
     void countsChecksPerConversationAndRootSession() {
         saveCheck(CONVERSATION, "session-a", 1L);
@@ -164,50 +131,72 @@ class ProactiveCheckRepositoryTest {
 
 
     @Test
-    @DisplayName("지난 살펴보기는 그 대화에서 넘긴 상태가 아니고 모델 없이 건너뛰지 않은 마지막 줄이다")
-    void findsLastCheckOfConversationWhoseStatusIsNotGiven() {
+    @DisplayName("지난 살펴보기는 그 사용자와 에이전트의 단추와 매일 깨우기 줄 가운데 넘긴 상태가 아니고 모델 없이 건너뛰지 않은 마지막 줄이다")
+    void findsLastWakeCheckOfUserAndAgent() {
         ProactiveCheck finished = saveCheck(CONVERSATION, "session-a", 11L);
         transactions.executeWithoutResult(status -> {
             ProactiveCheck row = checks.findById(finished.id()).orElseThrow();
             row.succeed(CheckOutcome.NOTHING_NEW, null, 2, 0, NOW.plusSeconds(60));
         });
-        ProactiveCheck skipped = saveCheck(CONVERSATION, null, null);
+        ProactiveCheck skipped = saveCheck(OTHER_CONVERSATION, null, null);
         transactions.executeWithoutResult(status -> {
             ProactiveCheck row = checks.findById(skipped.id()).orElseThrow();
             row.skip(CheckSkippedReason.UNREAD_REPORT, NOW.plusSeconds(120));
         });
-        saveCheck(CONVERSATION, "session-a", 12L);
-        saveCheck(OTHER_CONVERSATION, "session-a", 13L);
+        saveCheck(OTHER_CONVERSATION, "session-a", 12L);
+        saveCheck(USER, OTHER_AGENT, CheckTrigger.MANUAL, NOW);
+        saveCheck(USER, AGENT, CheckTrigger.EVENT, NOW);
+        saveCheck(USER, AGENT, CheckTrigger.BRIEFING, NOW);
 
         Optional<ProactiveCheck> last = transactions.execute(
-            status -> checks.findFirstByConversationIdAndStatusNotAndSkippedReasonIsNullOrderByIdDesc(
-                CONVERSATION, CheckStatus.RUNNING));
+            status -> checks.findFirstByUserIdAndAgentIdAndStatusNotAndSkippedReasonIsNullAndTriggerInOrderByIdDesc(
+                USER, AGENT, CheckStatus.RUNNING, CheckTrigger.WAKE_TRIGGERS));
 
-        assertThat(last).map(ProactiveCheck::id).contains(finished.id());
+        assertThat(last).as("다른 대화에서 돌았어도 같은 에이전트의 줄이다").map(ProactiveCheck::id).contains(finished.id());
         assertThat(last.orElseThrow().outcome()).isEqualTo(CheckOutcome.NOTHING_NEW);
         assertThat(last.orElseThrow().toolCalls()).isEqualTo(2);
     }
 
 
     @Test
-    @DisplayName("최근 보고 읽기는 그 대화에서 기간 안에 시작해 보고를 남긴 살펴보기만 최근 것부터 돌려준다")
-    void readsRecentReportedChecksOfConversation() {
+    @DisplayName("최근 보고 읽기는 그 사용자와 에이전트의 점검 자리 계기에서 기간 안에 시작해 보고를 남긴 살펴보기만 최근 것부터 돌려준다")
+    void readsRecentReportedChecksOfUserAndAgent() {
         Instant after = NOW.minus(Duration.ofDays(30));
-        ProactiveCheck old = reportedCheck(CONVERSATION, after.minusSeconds(1));
-        ProactiveCheck boundary = reportedCheck(CONVERSATION, after);
-        ProactiveCheck first = reportedCheck(CONVERSATION, after.plusSeconds(1));
-        ProactiveCheck second = reportedCheck(CONVERSATION, NOW);
+        ProactiveCheck old = reportedCheck(AGENT, CheckTrigger.MANUAL, after.minusSeconds(1));
+        ProactiveCheck boundary = reportedCheck(AGENT, CheckTrigger.MANUAL, after);
+        ProactiveCheck first = reportedCheck(AGENT, CheckTrigger.SCHEDULED, after.plusSeconds(1));
+        ProactiveCheck event = reportedCheck(AGENT, CheckTrigger.EVENT, after.plusSeconds(2));
+        ProactiveCheck second = reportedCheck(AGENT, CheckTrigger.MANUAL, NOW);
         ProactiveCheck silent = saveCheck(CONVERSATION, "session-a", 21L);
-        ProactiveCheck elsewhere = reportedCheck(OTHER_CONVERSATION, NOW);
+        ProactiveCheck otherAgent = reportedCheck(OTHER_AGENT, CheckTrigger.MANUAL, NOW);
+        ProactiveCheck briefing = reportedCheck(AGENT, CheckTrigger.BRIEFING, NOW);
 
         List<ProactiveCheck> recent = transactions.execute(
-            status -> checks.findByConversationIdAndReportIsNotNullAndStartedAtAfterOrderByIdDesc(CONVERSATION, after));
+            status -> checks.findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+                USER, AGENT, after, CheckTrigger.SPOT_TRIGGERS));
 
         assertThat(recent)
-            .as("기간의 시작 시각과 같은 줄, 보고 없는 줄, 다른 대화는 빠진다")
+            .as("기간의 시작 시각과 같은 줄, 보고 없는 줄, 다른 에이전트, 아침 브리핑은 빠진다")
             .extracting(ProactiveCheck::id)
-            .containsExactly(second.id(), first.id())
-            .doesNotContain(old.id(), boundary.id(), silent.id(), elsewhere.id());
+            .containsExactly(second.id(), event.id(), first.id())
+            .doesNotContain(old.id(), boundary.id(), silent.id(), otherAgent.id(), briefing.id());
+    }
+
+
+    @Test
+    @DisplayName("열지 않은 보고는 그 사용자와 에이전트의 단추와 매일 깨우기 보고만 본다")
+    void unreadReportIsKeyedByUserAndAgent() {
+        reportedCheck(AGENT, CheckTrigger.EVENT, NOW);
+        reportedCheck(AGENT, CheckTrigger.BRIEFING, NOW);
+        reportedCheck(OTHER_AGENT, CheckTrigger.MANUAL, NOW);
+
+        assertThat(checks.existsByUserIdAndAgentIdAndReportIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
+            USER, AGENT, CheckTrigger.WAKE_TRIGGERS)).as("사건 실행, 아침 브리핑, 다른 에이전트의 보고").isFalse();
+
+        reportedCheck(AGENT, CheckTrigger.SCHEDULED, NOW);
+
+        assertThat(checks.existsByUserIdAndAgentIdAndReportIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
+            USER, AGENT, CheckTrigger.WAKE_TRIGGERS)).isTrue();
     }
 
 
@@ -225,9 +214,16 @@ class ProactiveCheckRepositoryTest {
     }
 
 
-    /** 그 시각에 시작해 보고를 남긴 살펴보기 줄이다. */
-    private ProactiveCheck reportedCheck(long conversationId, Instant startedAt) {
-        ProactiveCheck check = ProactiveCheck.started(USER, AGENT, conversationId, CheckTrigger.MANUAL, false, startedAt);
+    private ProactiveCheck saveCheck(long userId, long agentId, CheckTrigger trigger, Instant startedAt) {
+        ProactiveCheck check = ProactiveCheck.started(userId, agentId, CONVERSATION, trigger, false, startedAt);
+        check.succeed(CheckOutcome.NOTHING_NEW, null, 0, 0, startedAt.plusSeconds(10));
+        return transactions.execute(status -> checks.save(check));
+    }
+
+
+    /** 그 에이전트와 계기로 그 시각에 시작해 보고를 남긴 살펴보기 줄이다. */
+    private ProactiveCheck reportedCheck(long agentId, CheckTrigger trigger, Instant startedAt) {
+        ProactiveCheck check = ProactiveCheck.started(USER, agentId, CONVERSATION, trigger, false, startedAt);
         check.succeed(
             CheckOutcome.FINDINGS,
             new CheckReport(List.of("변화"), List.of(), List.of(), List.of(), List.of()),

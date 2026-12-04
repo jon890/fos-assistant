@@ -10,11 +10,13 @@ import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.reply.application.dto.ReplySection;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,26 +43,53 @@ public class ReplyInput {
 
     /** 답장이 아니면 빈 구역이다. */
     public ReplySection section(Long conversationId, ReplyRef reply) {
-        if (reply == null) {
-            return ReplySection.EMPTY;
+        return section(conversationId, reply, List.of());
+    }
+
+
+    /**
+     * 질문 줄의 답장 구역 뒤에, 합친 질문의 글마다 가리킨 메시지의 구역을 줄 순서로 붙인다(open-ask-cards 설계 「실행 입력」).
+     *
+     * <p>글마다 구역은 그 글을 적어 어느 글이 어느 메시지를 가리키는지 알게 한다. 그림과 사진은 넣지 않는다(설계 DECISION4).
+     *
+     * @param partReplies 가리킨 메시지가 있는 글. 없으면 빈 목록
+     */
+    public ReplySection section(Long conversationId, ReplyRef reply, List<SentParts.PartReply> partReplies) {
+        ReplySection whole = reply == null ? ReplySection.EMPTY : wholeSection(conversationId, reply);
+        if (partReplies.isEmpty()) {
+            return whole;
         }
-        Optional<ChatMessage> found = messages.findById(reply.messageId())
-            .filter(it -> conversationId.equals(it.conversationId()));
+        // 같은 메시지를 가리킨 글이 여럿이면 원래 글은 한 번만 넣고 그 글들을 함께 적는다.
+        Map<Long, List<String>> textsById = new LinkedHashMap<>();
+        for (SentParts.PartReply part : partReplies) {
+            textsById.computeIfAbsent(part.replyMessageId(), id -> new ArrayList<>()).add("\"" + part.text() + "\"");
+        }
+        StringBuilder text = new StringBuilder(whole.text());
+        textsById.forEach((messageId, texts) -> {
+            text.append("[사용자가 집은 메시지]\n")
+                .append("사용자가 이 메시지를 가리키며 아래 글 가운데 ").append(String.join(", ", texts)).append(" 를 보냈다. ")
+                .append("이 메시지 안의 질문에 한 답이면 그 질문을 낸 일을 이어 가고, 그 일이 이미 끝났거나 필요 없어졌으면 그렇다고 알린다.\n");
+            Optional<ChatMessage> found = find(conversationId, messageId);
+            if (found.isEmpty()) {
+                text.append("원래 메시지를 찾을 수 없다. 집은 메시지를 보았다고 하지 않는다.\n\n");
+                return;
+            }
+            appendQuote(text, found.get());
+            text.append('\n');
+        });
+        return new ReplySection(text.toString(), whole.extras(), whole.labels());
+    }
+
+
+    private ReplySection wholeSection(Long conversationId, ReplyRef reply) {
+        Optional<ChatMessage> found = find(conversationId, reply.messageId());
         StringBuilder text = new StringBuilder("[사용자가 집은 메시지]\n")
             .append("사용자가 이 메시지를 가리키며 아래 글을 보냈다. 「이것」, 「이 그림」, 「이 글」 은 이 메시지다.\n");
         if (found.isEmpty()) {
             return new ReplySection(text.append("원래 메시지를 찾을 수 없다. 집은 메시지를 보았다고 하지 않는다.\n\n").toString(), List.of(), List.of());
         }
         ChatMessage message = found.get();
-        // 옮긴 줄은 다른 대화에서 사람 없이 돈 실행의 답이다. 메일 같은 바깥 글이 섞일 수 있어 사용자의 말로 넣지 않는다(설계 DECISION3)
-        boolean transfer = RoomLines.isTransfer(message);
-        boolean answer = message.role() == MessageRole.ASSISTANT || transfer;
-        String quoted = answer ? MediaPathMask.strip(message.content()) : message.content();
-        if (quoted.length() > QUOTE_LIMIT) {
-            quoted = quoted.substring(0, QUOTE_LIMIT) + "\n(뒤를 잘랐다)";
-        }
-        text.append("쓴 사람: ").append(transfer ? "다른 대화에서 사람 없이 돈 실행. 기본 대화로 옮겨 온 결과다" : answer ? "비서" : "사용자").append('\n')
-            .append("<quoted-message>\n").append(transfer ? ExternalData.wrap(quoted) : quoted).append("\n</quoted-message>\n");
+        appendQuote(text, message);
         List<ExtraImage> extras = new ArrayList<>();
         List<String> labels = new ArrayList<>();
         List<String> lines = new ArrayList<>();
@@ -95,6 +124,25 @@ public class ReplyInput {
             }
         }
         return new ReplySection(text.append('\n').toString(), extras, labels);
+    }
+
+
+    private Optional<ChatMessage> find(Long conversationId, Long messageId) {
+        return messages.findById(messageId).filter(it -> conversationId.equals(it.conversationId()));
+    }
+
+
+    /** 쓴 사람과 원래 글 전문을 붙인다. 답 글은 그림 경로를 가리고 상한에서 자른다. */
+    private static void appendQuote(StringBuilder text, ChatMessage message) {
+        // 옮긴 줄은 다른 대화에서 사람 없이 돈 실행의 답이다. 메일 같은 바깥 글이 섞일 수 있어 사용자의 말로 넣지 않는다(설계 DECISION3)
+        boolean transfer = RoomLines.isTransfer(message);
+        boolean answer = message.role() == MessageRole.ASSISTANT || transfer;
+        String quoted = answer ? MediaPathMask.strip(message.content()) : message.content();
+        if (quoted.length() > QUOTE_LIMIT) {
+            quoted = quoted.substring(0, QUOTE_LIMIT) + "\n(뒤를 잘랐다)";
+        }
+        text.append("쓴 사람: ").append(transfer ? "다른 대화에서 사람 없이 돈 실행. 기본 대화로 옮겨 온 결과다" : answer ? "비서" : "사용자").append('\n')
+            .append("<quoted-message>\n").append(transfer ? ExternalData.wrap(quoted) : quoted).append("\n</quoted-message>\n");
     }
 
 

@@ -130,6 +130,7 @@ class SteerServiceTest {
     private CurrentUser dad;
     private Conversation conversation;
     private CountDownLatch release;
+    private Thread running;
     private final List<ChatEvent> received = new CopyOnWriteArrayList<>();
     private Runnable unsubscribe = () -> {
     };
@@ -164,9 +165,11 @@ class SteerServiceTest {
 
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws InterruptedException {
         unsubscribe.run();
-        release.countDown();
+        if (running != null) {
+            finish(running);
+        }
         stub().beforeAwait(() -> {
         });
         awaitAllIdle();
@@ -390,17 +393,19 @@ class SteerServiceTest {
     }
 
 
-    /** 완료 기다림에서 붙잡힌 turn 을 다른 스레드에서 돌린다. 루트 run 이 적힌 뒤 돌아온다. */
-    private Thread startRunningTurn(String text) {
+    /** 사건 스트림이 관측 상태를 저장한 뒤 결과 조회에 도착할 때까지 기다린다. */
+    private Thread startRunningTurn(String text) throws InterruptedException {
+        CountDownLatch awaitingResult = new CountDownLatch(1);
         CountDownLatch gate = release;
         stub().beforeAwait(() -> {
             try {
-                gate.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+                awaitingResult.countDown();
+                gate.await();
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
             }
         });
-        Thread running = Thread.ofVirtual().start(() -> {
+        running = Thread.ofVirtual().start(() -> {
             try {
                 chat.stream(dad, conversation.id(), text, null, event -> {
                 });
@@ -408,15 +413,15 @@ class SteerServiceTest {
                 // 단언은 이력과 대기 줄로 한다.
             }
         });
-        awaitUntil("도는 turn 의 루트 run", () -> turns.findByConversation(conversation.id())
-            .map(TurnHandle::getRootRun).isPresent());
+        assertThat(awaitingResult.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).as("결과 조회 진입").isTrue();
         return running;
     }
 
 
     private void finish(Thread running) throws InterruptedException {
         release.countDown();
-        running.join(WAIT_LIMIT.toMillis());
+        assertThat(running.join(WAIT_LIMIT)).as("검사가 띄운 turn 종료").isTrue();
+        this.running = null;
         awaitIdle();
     }
 

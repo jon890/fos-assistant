@@ -39,7 +39,6 @@ from .connector_policy import (
 from .connector_manifest_io import (_connector_roots, _connector_command, _read_assistant_json, _read_connector_json,
                                     _read_mcp_definition, _read_plugin_manifest, _read_plugin_manifests)
 from .connector_release import RELEASE_FIELDS, _release_fields
-
 from .connector_schema import (
     BIND_MODE,
     CONNECTOR_COMMAND_ENV,
@@ -57,6 +56,7 @@ from .connector_schema import (
     FIELD_KEY_RE,
     HERMES_TOOL_NAME_MAX_CHARS,
     HERMES_TOOL_PREFIX_MAX_CHARS,
+    LINK_KINDS,
     OUTCOME_UNKNOWN,
     OWNER_ATTACHMENTS_ENV_RE,
     OWNER_ATTACHMENTS_VALUE_RE,
@@ -103,7 +103,7 @@ def _appearance_or_none(connector_id: str, name: str, read):
 def _load_connector(connector_id: str, entry: dict) -> dict:
     """plugin 디렉터리의 플러그인 manifest 와 `assistant.json`(옛 이름 `connector.json`), MCP 정의를 읽어 검증한다. 틀리면 예외다.
 
-    형식 규칙은 `connectors/README.md` 의 「assistant.json」 이 소유한다(ADR-043).
+    형식 규칙은 `connectors/README.md` 의 「assistant.json」 이 소유한다(ADR-20261026 / plugin-standard-format).
     """
     root = entry["root"]
     if not CONNECTOR_ID_RE.match(connector_id):
@@ -134,7 +134,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     icon = _appearance_or_none(connector_id, "icon", lambda: _connector_icon(root, declared.get("icon")))
     link = _appearance_or_none(connector_id, "link", lambda: _connector_link(declared.get("link")))
     readme_url = _appearance_or_none(connector_id, "readme_url", lambda: _connector_link(declared.get("readme_url")))
-    link_kind = "project" if declared.get("link_kind") == "project" else "service"
+    link_kind = declared["link_kind"] if declared.get("link_kind") in LINK_KINDS else "service"
     release = _release_fields(lambda name, read: _appearance_or_none(connector_id, name, read), manifests, root, declared)
     fields = _connector_fields(declared.get("fields"))
     # 표준 플러그인에는 확인 도구가 없다. 연결 확인은 그 서버가 낸 도구 목록으로 한다.
@@ -371,8 +371,8 @@ def _connector_catalog_response(include_standard: bool = False):
           "owner_browser_login_url": manifest["owner_browser_login_url"], **_catalog_remote(manifest),
           "single_binding": manifest["single_binding"], "skills": sorted(manifest["skills"]),
           **_catalog_agent_skills(manifest),
-          # 결과를 모르는 코드와 그 재시도 식별자 칸 이름이다. Control Plane 이 504 본문을 이 선언과 대조한다
-          # (ADR-20261013 unknown-retry-key). `retry_key` 를 선언하지 않은 코드는 null 이다.
+          **({"upstream_errors": upstream} if (upstream := [code for code, contract in manifest["error_contracts"].items()
+                                                           if contract.get("upstream")]) else {}),
           "unknown_errors": {code: (manifest["error_contracts"].get(code) or {}).get("retry_key")
                              for code, word in sorted(manifest["errors"].items()) if word == OUTCOME_UNKNOWN},
           # `ask` 일 때만 싣는다. 이 칸을 모르는 옛 Control Plane 은 선언하지 않은 도구를 지금처럼 거절한다(rule-66).

@@ -1053,8 +1053,8 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
-    @DisplayName("도구를 선언한 커넥터는 probe 가 낸 선언 밖 도구를 세고, 다시 등록하면 0 으로 되돌린다")
-    void countsUndeclaredToolsAndResetsOnReRegistration() {
+    @DisplayName("도구를 선언한 커넥터는 probe 가 낸 선언 밖 도구를 세고, 다시 등록하면 그 자리의 probe 로 다시 센다")
+    void countsUndeclaredToolsAndRecountsOnReRegistration() {
         when(connector.readCatalog()).thenReturn(List.of(POLICY_MANIFEST));
         CurrentUser user = user(UserRole.MEMBER, 1L);
         service.register(user, DEMO, VALUES);
@@ -1066,6 +1066,8 @@ class ConnectorConnectionServiceTest {
 
         assertThat(checked.undeclaredTools()).isEqualTo(1);
         assertThat(checked.bindings()).extracting(BoundAgentSummary::status).containsExactly(BindingStatus.READY);
+        // 바뀐 것 없는 재설치는 그 자리에서 probe 한다. 서버가 선언 밖 도구를 더 내지 않으면 0 으로 돌아간다.
+        when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
         assertThat(service.register(user, DEMO, VALUES).undeclaredTools()).isZero();
     }
 

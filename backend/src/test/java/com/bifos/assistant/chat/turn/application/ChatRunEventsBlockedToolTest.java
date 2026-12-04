@@ -7,6 +7,7 @@ import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.turn.application.dto.SequenceCounter;
+import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -46,7 +47,8 @@ class ChatRunEventsBlockedToolTest {
         mock(ExecutionEventRepository.class),
         mock(TurnCancellation.class),
         mock(UserExecutionLimiter.class),
-        mock(BackgroundTasks.class));
+        mock(BackgroundTasks.class),
+        DeployIntakeTestSupport.receiving());
 
 
     @Test

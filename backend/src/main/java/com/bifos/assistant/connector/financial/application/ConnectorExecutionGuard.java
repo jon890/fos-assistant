@@ -22,6 +22,7 @@ public class ConnectorExecutionGuard {
         require(node != null && node.isObject());
         var keys = new HashSet<>(node.propertyNames());
         keys.remove("kinds");
+        keys.remove("consent_args");
         // 구매 탭 허락의 선언은 계약에 넣지 않는다. 승인 줄의 snapshot 비교를 바꾸지 않으려는 것이다(purchase-flow 설계 「PR1 구매 탭 허락」).
         keys.remove("navigation");
         // 상품 고르기 카드 도구도 계약에 넣지 않는다. 카드는 승인 줄이 아니다(purchase-flow 설계 「PR3 상품 고르기 카드」).
@@ -71,7 +72,17 @@ public class ConnectorExecutionGuard {
             require(manifest.fields().stream().anyMatch(f -> name.equals(f.key()) && !f.secret()));
             scopes.add(new ScopeField(arg, name));
         }
-        return new ConnectorExecutionGuardContract(protocol, prepare, scopes, declared, kinds);
+        var consent = new ArrayList<String>();
+        if (node.has("consent_args")) {
+            JsonNode namesNode = node.get("consent_args");
+            require(namesNode.isArray() && namesNode.size() <= 4);
+            for (JsonNode name : namesNode) {
+                String arg = text(name);
+                require(arg.matches("[A-Za-z][A-Za-z0-9_]{0,63}") && !consent.contains(arg));
+                consent.add(arg);
+            }
+        }
+        return new ConnectorExecutionGuardContract(protocol, prepare, scopes, declared, kinds, consent);
     }
 
 

@@ -3,12 +3,12 @@
 - **status**: `accepted`
 - Date: 2026-10-07
 - 바뀐 부분: 연결 칸의 CDP 주소와 CDP 주소마다의 작업 잠금은 [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 가 바꿨다. 커넥터는 바인딩 주인의 「내 브라우저」 에 Control Plane 중계로 붙고, 잠금은 블로그 아이디마다 하나다
-- 바뀐 부분: 임시저장 글을 읽는 도구 둘을 더하고 문체를 사용자의 Memory 에 두는 것은 [ADR-20261009 / naver-blog-primitives](../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 가 정한다
+- 바뀐 부분: 임시저장 글을 읽는 도구 둘을 더하고 문체를 사용자의 Memory 에 두는 것은 [ADR-20261204 / naver-blog-draft-reading](../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md) 와 [ADR-20261204 / naver-blog-writing-style](../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-writing-style.md) 가 정한다
 - **결정**: 네이버 블로그 임시저장을 범용 커넥터 `naver-blog` 로 만든다. 블로그 전용 profile 과 전용 에이전트를 두지 않고, 사용자가 연결을 자기 에이전트에 붙인다([ADR-083](ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 
   | 항목 | 정한 것 |
   | --- | --- |
-  | 자리 | `hermes/connectors/naver-blog/`. TypeScript 묶음 파일을 Bun 으로 실행한다([ADR-084](../../connectors/gmail/docs/adr/ADR-084-gmail-typescript-filters.md) 와 같은 방식) |
+  | 자리 | `connectors/naver-blog/`. TypeScript 묶음 파일을 Bun 으로 실행한다([ADR-20261011 / connector-source-build](../../hermes/docs/adr/ADR-20261011-connector-source-build.md)). 저장소 안의 자리는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 가 옮겼다 |
   | 계정에 닿는 길 | 사용자가 로그인해 둔 Chrome 의 원격 디버깅(CDP) 주소와 블로그 아이디를 연결 칸으로 받는다. 네이버 비밀번호와 쿠키는 받지 않는다. CDP 주소는 그 브라우저를 조작하는 권한이라 비밀 칸이다 |
   | 운영 값 | 없다. `operator_env` 와 `operator_secrets` 를 두지 않는다 |
   | 사진 | 대화에 첨부한 사진만 쓴다. 에이전트가 사진을 본다(2026-10-09 부터 이번 메시지의 사진은 실행 입력에 실리고, 지난 메시지의 사진만 `vision_analyze` 로 읽는다. [ADR-20261009 / native-image-input](../../backend/docs/adr/ADR-20261009-native-image-input.md)). 올릴 때는 커넥터가 파일을 읽어 바이트를 CDP 로 편집기의 파일 입력에 넣는다. 사진 저장소(S3)와 아이폰 업로드 경로는 두지 않는다 |
@@ -28,7 +28,7 @@
 
   코드와 문서에서 확인한 제약이 결정의 모양을 정했다.
   - 승인한 호출은 대시보드가 MCP 서버를 새로 띄워 60초 안에 끝나야 한다([커넥터 연결](../features/connectors/connector-policy/README.md) 의 「커넥터 승인」). 사진 스무 장 넘게 올리고 스티커, 지도, 태그를 넣은 뒤 저장까지 60초 안에 끝난다는 실측이 없다
-  - Hermes 가 쥔 MCP 연결의 도구 호출 제한 시간은 기본 300초다([`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md)). 읽기 도구가 50초쯤 기다리는 것은 들어간다
+  - Hermes 가 쥔 MCP 연결의 도구 호출 제한 시간은 기본 300초다([`hermes/docs/contract/delegation.md`](../../hermes/docs/contract/delegation.md)). 읽기 도구가 50초쯤 기다리는 것은 들어간다
   - Chrome 은 Hermes 컨테이너 밖에서 돈다. 커넥터가 보는 첨부 경로를 Chrome 은 같은 경로로 보지 못한다. `DOM.setFileInputFiles` 는 브라우저 쪽 경로만 받는다
   - 첨부 경로에는 사용자 디렉터리 키(64자리 16진수)가 든다([ADR-091](ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)). 승인 카드는 그 덩어리를 가리고, 상시 허락을 닫은 도구는 가려진 인자가 있으면 승인하지 못한다([ADR-065](ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md))
   - `artifact_write` 는 base64 를 받지 않고 파일 하나가 5MB 까지다([ADR-028](../../backend/docs/adr/ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md)). 결과물 화면은 `img-src 'self' data:` 만 허용한다
@@ -37,7 +37,7 @@
 
 - **대안 기각**:
   - **블로그 전용 profile 을 Control Plane 도구 계약에 넣는다(#222 의 첫 안)**: 전용 에이전트를 두지 않는다는 사용자 결정과 맞지 않는다. 터미널로 스크립트를 돌리는 구조도 그대로 남는다.
-  - **커넥터를 운영 저장소에 둔다**: CDP 주소와 블로그 아이디를 사용자가 넣으면 운영 값 없이 돈다. 네이버 블로그는 공개된 서비스이고 계정은 사용자 자신의 브라우저 세션이다. [ADR-064](../../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 의 「여기 두는 커넥터」 에 든다.
+  - **커넥터를 운영 저장소에 둔다**: CDP 주소와 블로그 아이디를 사용자가 넣으면 운영 값 없이 돈다. 네이버 블로그는 공개된 서비스이고 계정은 사용자 자신의 브라우저 세션이다. [ADR-20261203 / general-purpose-plugins](../../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md) 의 범용 플러그인 기준 에 든다.
   - **사진 저장소(S3)와 아이폰 업로드를 커넥터에 넣는다**: 연결에 S3 key 를 더 담아야 하고, 내려받은 사진을 에이전트가 읽을 자리를 실행 공간마다 새로 정해야 한다. 대화 첨부가 같은 일을 한다.
   - **승인한 호출 안에서 끝까지 기다린다**: 60초를 넘기면 대시보드가 504 로 끊고 줄이 `UNKNOWN` 이 된다. 탭에 반쯤 들어간 글이 남는다.
   - **커넥터 manifest 에 실행 제한 시간 칸을 두고 플랫폼의 60초를 늘린다**: Control Plane, 대시보드 plugin, 실행 중 줄 정리를 함께 바꿔야 한다. 다른 커넥터의 승인 대기와 동시 실행 한도를 길게 붙잡는다. 이 커넥터 하나를 위해 공통 계약을 바꾸지 않는다.

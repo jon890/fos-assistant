@@ -20,6 +20,9 @@ CONNECTOR_STATE = ".fos-connectors.json"
 # 소유 기록 항목이 명시해야 하는 설치 방식이다.
 BIND_MODE = "bind"
 
+# `assistant.json` 의 `link_kind` 로 받는 값이다. `own` 은 직접 만든 서비스라 연결 화면 카드가 "서비스 열기" 로 보인다. 그 밖의 값은 `service` 로 읽는다. Control Plane 의 `ConnectorAppearance` 와 같은 목록이다.
+LINK_KINDS = ("service", "project", "own")
+
 
 CONNECTOR_SKILL_PARTS = ("references", "templates")
 

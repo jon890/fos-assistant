@@ -110,12 +110,12 @@ public class EvalBundles {
         };
         UnaryOperator<List<String>> list = items -> items.stream().map(text).toList();
         List<EvalTurn> turns = question.turns().stream()
-            .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation()))
+            .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation(), turn.replyTo()))
             .toList();
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
-            expect.cardStatus(), list.apply(expect.noTools()), expect.check());
+            expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()));
         if (missing[0]) {
             return Optional.empty();
         }
@@ -203,9 +203,14 @@ public class EvalBundles {
             if (question.turns().isEmpty()) {
                 throw invalid(name, "question " + question.id() + " has no turns");
             }
-            for (EvalTurn turn : question.turns()) {
+            for (int index = 0; index < question.turns().size(); index++) {
+                EvalTurn turn = question.turns().get(index);
                 if (turn.text() == null || turn.text().isBlank()) {
                     throw invalid(name, "question " + question.id() + " has an empty turn");
+                }
+                if (turn.replyTo() != null && !repliesInSameConversation(question.turns(), turn.replyTo(), index)) {
+                    // 같은 대화의 앞 차례 답만 가리킨다. 사이에 새 대화로 넘긴 차례가 있으면 그 답은 다른 대화에 있다.
+                    throw invalid(name, "question " + question.id() + " replies to a turn that is not before it");
                 }
                 slots(name, question.id(), turn.text());
                 if (turn.attachment() != null && !new ClassPathResource("quality/" + turn.attachment()).exists()) {
@@ -214,7 +219,7 @@ public class EvalBundles {
             }
             EvalExpect expect = question.expect();
             List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
-                expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools());
+                expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools(), expect.includesAll());
             if (expect.check() != null && (!bundle.pass().answerQuality() || !AnswerQualityJudge.CHECKS.contains(expect.check()))) {
                 // 답변 품질 기준만 문항의 check 를 읽는다. 다른 묶음에 적으면 판정에 쓰이지 않아 조용히 통과한다.
                 throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
@@ -250,5 +255,12 @@ public class EvalBundles {
 
     private static IllegalStateException invalid(String name, String reason) {
         return new IllegalStateException("invalid eval bundle " + name + ": " + reason);
+    }
+
+
+    /** {@code replyTo} 가 {@code index} 앞의 차례이고, 그 뒤부터 {@code index} 까지 새 대화로 넘긴 차례가 없다. */
+    private static boolean repliesInSameConversation(List<EvalTurn> turns, int replyTo, int index) {
+        return replyTo >= 0 && replyTo < index
+            && turns.subList(replyTo + 1, index + 1).stream().noneMatch(EvalTurn::newConversation);
     }
 }
