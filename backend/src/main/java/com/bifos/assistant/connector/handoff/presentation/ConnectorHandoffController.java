@@ -127,12 +127,14 @@ public class ConnectorHandoffController {
 
     /**
      * 일의 하위 작업 줄 하나와 그 뒤에 이어지는 줄을 그만둔다. 주인의 대화가 아니거나 그 대화의 일과 줄이 아니면 없는 대화와 같은 응답이다. 답은
-     * {@code docs/features/agent/multi-task-card/design.md} 의 「그만두기」 가 갖는다. 일 카드는 카드 응답이 일 카드를 내는 단계 전까지 비어 있다.
+     * {@code docs/features/agent/multi-task-card/design.md} 의 「그만두기」 가 갖는다. 답의 카드는 그만둔 뒤의 그 일 카드이고, 아직 카드가 아니면 비어 있다.
      */
     @PostMapping("/api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/stop")
     public TaskStopView stopSubtask(@PathVariable UUID conversationId, @PathVariable Long workId, @PathVariable Long subtaskId) {
         CurrentUser user = currentUser.require();
-        return stopView(subtasks.stopSubtask(user.id(), conversations.requireOwnId(user, conversationId), workId, subtaskId));
+        Long id = conversations.requireOwnId(user, conversationId);
+        SubtaskStopResult result = subtasks.stopSubtask(user.id(), id, workId, subtaskId);
+        return new TaskStopView(TaskStopResult.valueOf(result.name()), tasks.work(user, id, workId).orElse(null));
     }
 
 
@@ -140,12 +142,9 @@ public class ConnectorHandoffController {
     @PostMapping("/api/v1/chat/conversations/{conversationId}/works/{workId}/stop")
     public TaskStopView stopWork(@PathVariable UUID conversationId, @PathVariable Long workId) {
         CurrentUser user = currentUser.require();
-        return stopView(subtasks.stopWork(user.id(), conversations.requireOwnId(user, conversationId), workId));
-    }
-
-
-    private static TaskStopView stopView(SubtaskStopResult result) {
-        return new TaskStopView(TaskStopResult.valueOf(result.name()), null);
+        Long id = conversations.requireOwnId(user, conversationId);
+        SubtaskStopResult result = subtasks.stopWork(user.id(), id, workId);
+        return new TaskStopView(TaskStopResult.valueOf(result.name()), tasks.work(user, id, workId).orElse(null));
     }
 
 

@@ -14,6 +14,7 @@ import {
   Menu,
   Plug,
   Receipt,
+  ScrollText,
   ShieldCheck,
   Users,
   Wrench,
@@ -28,7 +29,7 @@ import { ScreenTransition } from "./screen-transition";
 /**
  * 관리자 메뉴의 묶음과 줄이다. 순서는 `docs/features/admin/admin-area/spec.md` 의 REQ1 이 정한다.
  *
- * <p>기억 줄은 그 화면을 만드는 PR 이 「비서 설정」 의 마지막에 더한다.
+ * <p>기억 줄은 그 화면을 만드는 PR 이 「비서 설정」 의 「공통 지침」 앞에 더한다(공통 지침 설계 DECISION12).
  */
 const GROUPS = [
   {
@@ -47,6 +48,7 @@ const GROUPS = [
       { href: "/admin/agents", label: "에이전트", icon: Bot },
       { href: "/admin/models", label: "모델", icon: Cpu },
       { href: "/admin/tools", label: "도구", icon: Wrench },
+      { href: "/admin/instructions", label: "공통 지침", icon: ScrollText },
     ],
   },
   {

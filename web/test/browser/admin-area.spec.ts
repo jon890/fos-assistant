@@ -53,7 +53,7 @@ test("관리자 입구를 누르면 탭 바와 옆 막대가 없는 관리자 �
 
   const menu = await openAdminMenu(page, testInfo);
   await expect(menu.locator("section > p")).toHaveText(["살펴보기", "비서 설정", "사용자와 자원"]);
-  await expect(menu.getByRole("link")).toHaveText(["요약", "품질", "사용량과 비용", "에이전트", "모델", "도구", "사용자", "외부 서비스 연결", "브라우저", "파일 공간", "서버 비밀값"]);
+  await expect(menu.getByRole("link")).toHaveText(["요약", "품질", "사용량과 비용", "에이전트", "모델", "도구", "공통 지침", "사용자", "외부 서비스 연결", "브라우저", "파일 공간", "서버 비밀값"]);
   await expect(menu.getByRole("link", { name: "요약", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(menu.locator('[aria-current="page"]')).toHaveCount(1);
 });
@@ -224,11 +224,13 @@ test("관리자 연결 목록은 붙인 에이전트마다 한 줄이고 갓 붙
   }
 });
 
-test("MEMBER 역할이 관리자 영역의 에이전트 주소를 열면 홈으로 넘어간다", async ({ context, page }) => {
+test("MEMBER 역할이 관리자 영역의 에이전트와 공통 지침 주소를 열면 홈으로 넘어간다", async ({ context, page }) => {
   await setSession(context, { email: "member@example.com", name: "가족 사용자" });
   await page.goto("/admin/agents");
   await expect(page).toHaveURL(HOME_URL);
   await page.goto("/admin/agents/browser");
+  await expect(page).toHaveURL(HOME_URL);
+  await page.goto("/admin/instructions");
   await expect(page).toHaveURL(HOME_URL);
 });
 

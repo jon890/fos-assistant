@@ -8,6 +8,7 @@ import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
 import type { Handoff, HandoffAction } from "@/lib/handoff";
 import {
+  taskActive,
   taskProgressLine,
   taskStateText,
   type TaskCard,
@@ -17,7 +18,7 @@ import { HandoffCard } from "./handoff-list";
 import { TaskCardMenu, type TaskStopOutcome } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
 
-/** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안과 옆 패널이 같은 값을 쓴다. */
+/** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안의 카드가 쓴다. */
 export type TaskCardActions = {
   handoffsOf: (card: TaskCard) => Handoff[];
   onOpenHandoff: (handoff: Handoff) => void;
@@ -35,8 +36,7 @@ export type TaskCardActions = {
 /**
  * 맡긴 일 카드 하나다. 그 일을 맡긴 답 아래에 한 자리로 있고 상태만 바뀐다(spec REQ5). 끝난 카드와 실패, 그만둔 카드는 한 줄로 접는다.
  *
- * <p>확인 필요면 넘기기 카드와 승인 카드를 이 안에 그린다. 옆 패널(`inPanel`)에서는 승인 카드를 대화 안 카드에만 그리므로 한 줄 안내와
- * 「이 카드로 가기」 만 둔다. 같은 승인 카드가 두 자리에서 따로 보내지 않게 하려는 것이다.
+ * <p>확인 필요면 넘기기 카드와 승인 카드를 이 안에 그린다. 카드는 대화 흐름에만 그린다(chat-flow-only spec REQ2). 그 답이 화면에 없으면 대화 맨 아래다.
  *
  * <p>진행 중이거나 확인 필요인 카드는 머리 아래에 한 줄을 둔다. 맡은 에이전트의 마지막 중간 안내면 「비서 안내」 라벨을 붙이고, 없으면 마지막
  * 도구의 정해 둔 문구다(spec REQ8, DECISION4). 이 줄이 바뀌어도 대화에는 새 줄이 생기지 않는다.
@@ -45,14 +45,10 @@ export function TaskCardView({
   card,
   actions,
   renderApproval,
-  inPanel = false,
-  onGoTo,
 }: {
   card: TaskCard;
   actions: TaskCardActions;
   renderApproval?: (actionId: string) => ReactNode;
-  inPanel?: boolean;
-  onGoTo?: () => void;
 }) {
   const agent = labelIdentity(card.agent);
   // 그만두기 답의 한 줄이다. 그 답 뒤 카드가 그 상태인 동안만 보인다. 누른 쪽 카드에만 보인다.
@@ -75,11 +71,11 @@ export function TaskCardView({
       data-testid="task-card"
       data-task-id={card.taskId}
       data-state={card.state}
-      data-in-panel={inPanel ? "true" : undefined}
+      // 진행 중과 확인 필요인 카드는 위 막대 한 줄과 알림 진입이 찾는 대화 흐름의 카드다.
+      data-flow-todo={taskActive(card) ? "true" : undefined}
       className={cn(
-        "rounded-lg border border-border text-sm",
+        "mt-2 rounded-lg border border-border text-sm",
         folded ? "px-3 py-2" : "bg-card p-3",
-        inPanel ? null : "mt-2",
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -117,17 +113,6 @@ export function TaskCardView({
           </Button>
         ) : null}
         <div className="ml-auto flex items-center">
-          {onGoTo ? (
-            <Button
-              type="button"
-              variant="link"
-              size="xs"
-              className={touchTarget}
-              onClick={onGoTo}
-            >
-              이 카드로 가기
-            </Button>
-          ) : null}
           <TaskCardMenu
             card={card}
             onHistory={actions.onHistory}
@@ -178,15 +163,10 @@ export function TaskCardView({
         </div>
       ) : null}
       {/* 카드에 딸린 승인 카드는 상태와 상관없이 대화 안 카드에만 그린다. 실행 중이거나 결과를 모르는 승인도 따로 세지 않기 때문이다. */}
-      {card.approvalIds.length > 0 && !inPanel && renderApproval ? (
+      {card.approvalIds.length > 0 && renderApproval ? (
         <div className="mt-2 flex flex-col gap-2">
           {card.approvalIds.map((id) => renderApproval(id))}
         </div>
-      ) : null}
-      {card.approvalIds.length > 0 &&
-      inPanel &&
-      card.state === "NEEDS_ACTION" ? (
-        <p className="mt-2 text-muted-foreground">승인을 기다려요</p>
       ) : null}
     </section>
   );
