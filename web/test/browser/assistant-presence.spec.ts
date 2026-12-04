@@ -236,11 +236,24 @@ test("휴대폰 키보드가 올라오거나 세로가 낮으면 새 대화 캐�
   const composer = page.getByRole("textbox", { name: "메시지" });
   await expect(start).toBeVisible();
   await composer.focus();
-  // 아이폰 Safari 는 창이 줄지 않아 키보드 표지로 안다(use-keyboard-viewport.ts).
-  await page.evaluate(() => (document.documentElement.dataset.keyboard = "open"));
+  // 아이폰 Safari 는 창이 줄지 않아 키보드 표지로 안다(use-keyboard-viewport.ts). 키보드가 화면 아래를 가린 것처럼
+  // 보이는 높이를 400px 로 줄이고, 그 안에 입력창 전체가 들어오는지 본다.
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    root.dataset.keyboard = "open";
+    root.style.setProperty("--keyboard-viewport-height", "400px");
+    root.style.setProperty("--keyboard-viewport-top", "0px");
+  });
   await expect(start).toBeHidden();
-  await expect(composer).toBeInViewport({ ratio: 1 });
-  await page.evaluate(() => delete document.documentElement.dataset.keyboard);
+  const visible = (await composer.boundingBox())!;
+  expect(visible.y).toBeGreaterThanOrEqual(0);
+  expect(visible.y + visible.height).toBeLessThanOrEqual(400);
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    delete root.dataset.keyboard;
+    root.style.removeProperty("--keyboard-viewport-height");
+    root.style.removeProperty("--keyboard-viewport-top");
+  });
   await expect(start).toBeVisible();
   // 안드로이드 Chrome 은 창이 줄어 세로 높이로 안다.
   await page.setViewportSize({ width: 360, height: 420 });
