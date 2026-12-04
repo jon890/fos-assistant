@@ -77,8 +77,8 @@ v0.21.5 소스로 확인했다. **`skill_view` 를 두고 `skill_manage` 만 도
 
 도구를 빼도 안내문은 남는다.
 `agent/prompt_builder.py` 의 색인 안내문은 `skill_manage` 가 있든 없든
-「If a skill has issues, fix it with skill_manage(action='patch').」 와
-「After difficult/iterative tasks, offer to save as a skill.」 를 싣는다.
+"If a skill has issues, fix it with skill_manage(action='patch')." 와
+"After difficult/iterative tasks, offer to save as a skill." 를 싣는다.
 `skill_manage` 가 있을 때만 붙는 것은 `SKILLS_GUIDANCE` 와 memory 안내의 `skill_manage` 문장이다.
 
 그래서 Control Plane 은 실행 입력 앞 단락으로 모델에게 쓰지 말라고 알리고, 서명 plugin 이 호출을 막는다.
@@ -110,7 +110,7 @@ v0.21.5 부터는 `usage` 에 cache 칸이 오고 `HttpHermesRunsClient` 가 `ca
 
 - gateway 는 내장 명령과 plugin 명령을 먼저 본 뒤 `_hm_skill_slash_rewrite`(`gateway/run_inbound.py`)가 `/<스킬> 할 일` 을 스킬 호출 메시지로 **통째로 바꿔** 일반 메시지로 넘긴다. 등록되지 않은 이름은 모델에 보내지 않고 `Unknown command` 로 답한다
 - CLI(`cli.py` 의 `_run_skill_slash_command`)와 TUI 도 같은 builder 를 쓴다
-- 메시지는 `agent/skill_commands.py` 의 `build_skill_invocation_message` 가 만든다. 「사용자가 이 스킬을 호출했다」는 첫 줄, 전처리한 `SKILL.md` 본문, 스킬 디렉터리, 보조 파일 목록과 `skill_view(name, file_path)` 로 읽으라는 안내, 사용자가 붙인 할 일 순이다
+- 메시지는 `agent/skill_commands.py` 의 `build_skill_invocation_message` 가 만든다. "사용자가 이 스킬을 호출했다"는 첫 줄, 전처리한 `SKILL.md` 본문, 스킬 디렉터리, 보조 파일 목록과 `skill_view(name, file_path)` 로 읽으라는 안내, 사용자가 붙인 할 일 순이다
 - 본문은 `skill_view` 를 **Python 함수로 직접** 불러 읽는다. 도구 호출을 거치지 않으므로 `skills` toolset 이 닫혀 있어도 동작한다
 - 슬래시 이름은 소문자로 바꾸고 공백과 `_` 를 `-` 로 바꾼 것이다(`slugify_skill_name`). 내장 명령과 겹치면 자동 등록하지 않는다
 - 전역 `skills.disabled` 와 `skills.platform_disabled.<platform>` 에 있는 스킬은 막힌다. 색인에서 숨기는 조건부 스킬 조건(`requires_toolsets` 등)은 슬래시 경로에 적용되지 않는다
@@ -122,7 +122,7 @@ v0.21.5 부터는 `usage` 에 cache 칸이 오고 `HttpHermesRunsClient` 가 `ca
 - API server 실행은 `platform="api_server"` 로 묶여 `skill_view` 와 색인이 `skills.platform_disabled.api_server` 를 적용받는다
 
 그래서 웹 입력창의 스킬 커맨드는 Control Plane 이 해석한다. 결정은 [ADR-035](../../../backend/docs/adr/ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md) 에 있다.
-Control Plane 이 「`skill_view` 로 읽고 따르라」는 입력으로 바꿔 보내면 아래 조건이 걸린다.
+Control Plane 이 "`skill_view` 로 읽고 따르라"는 입력으로 바꿔 보내면 아래 조건이 걸린다.
 
 | 조건 | 까닭 |
 | --- | --- |

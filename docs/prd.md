@@ -135,7 +135,7 @@
 - **지난 turn 으로 되감지 않는다.** 다시 생성은 마지막 답에만 열고, 보낸 메시지는 고치지 않는다.
   질문을 바꾸려면 중지하고 새로 보낸다. 근거는 [ADR-024](adr/ADR-024-메시지-수정을-없애고-중지한-뒤-다시-보낸다.md) 에 있다.
   대화의 맥락을 Hermes session 이 갖고 있어 이 저장소가 되감을 수 없다.
-  근거는 [ADR-022](adr/ADR-022-답을-다시-생성하거나-메시지를-고치면-같은-session-에-새-버전으로-쌓는다.md) 에 있다.
+  근거는 [ADR-20261204 / answer-regenerate](adr/ADR-20261204-answer-regenerate.md) 에 있다.
 - **Hermes 가 스스로 띄운 background 하위 에이전트는 중지로 멈추지 않는다.**
   `delegate_task` 의 background 자식은 부모 run 에서 떨어져 돌고, Hermes API server 에 그 자식을 멈추는 HTTP 경로가 없다.
   그 사실은 [`hermes/docs/contract/delegation.md`](../hermes/docs/contract/delegation.md#native-하위-에이전트를-멈추는-길) 의 "native 하위 에이전트를 멈추는 길" 절이 갖는다.

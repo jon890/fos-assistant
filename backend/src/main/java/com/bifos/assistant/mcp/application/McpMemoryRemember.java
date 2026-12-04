@@ -22,7 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * Control Plane MCP 도구 {@code memory_remember} 의 정의와 처리다(ADR-20261007 / memory-remember). 계약은 {@code docs/features/memory/memory/README.md} 의
+ * Control Plane MCP 도구 {@code memory_remember} 의 정의와 처리다(ADR-20261204 / memory-direct-save). 계약은 {@code docs/features/memory/memory/README.md} 의
  * 「에이전트가 기억을 남기는 길」 이 갖는다.
  */
 @Service
@@ -113,11 +113,11 @@ public class McpMemoryRemember {
 
 
     /**
-     * 사람에 관한 사실 하나를 바로 저장하거나 제안으로 남기고 그 결과를 한 줄 글로 돌려준다(ADR-20261007 / memory-remember). 결과마다의
+     * 사람에 관한 사실 하나를 바로 저장하거나 제안으로 남기고 그 결과를 한 줄 글로 돌려준다(ADR-20261204 / memory-direct-save). 결과마다의
      * 글과 {@code isError} 는 이 메서드 끝의 {@code switch} 가 갖는다.
      *
      * <p>주인은 origin 실행의 사용자다. 바로 저장할지는 실행의 출처로 정하고 {@code propose_only} 는 제안으로 낮추기만 한다. 사람이 보낸 turn 의 루트
-     * 실행이고, 부정 표지가 질문과 본문에 함께 있거나 함께 없고(ADR-20261008 / memory-remember-guard), 그 실행이 아직 바깥
+     * 실행이고, 부정 표지가 질문과 본문에 함께 있거나 함께 없고(ADR-20261204 / memory-direct-save), 그 실행이 아직 바깥
      * 도구를 부르지 않았어야 한다. 하나라도 어긋나면 제안으로 내린다.
      *
      * @param summary 매 실행의 요약 구역에 들 한 줄 요약. 주지 않았으면 null 이고, 빈 글이면 요약이 없다
