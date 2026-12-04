@@ -160,7 +160,7 @@ orch cleanup sweep --repo "$(pwd)" --apply
 ### 로컬 검사와 PR
 
 push 전에 `node scripts/dev/check-local.ts --fast` 로 빠른 검사만 돌리고 PR 을 연다.
-무거운 검사는 PR CI 가 돌리므로 로컬에서 기다리지 않는다.
+그 밖의 무거운 검사는 CI 가 돌리므로 로컬에서 기다리지 않는다. 화면 PR 의 브라우저 테스트는 아래 규칙대로 로컬에서 돌린다.
 `--fast` 는 바뀐 경로를 CI 와 같은 규칙으로 판정해 CI 가 돌리지 않을 웹 단계와 Gradle 품질 검사를 건너뛰고, 건너뛴 단계를 출력한다. 경로와 상관없이 모두 돌리려면 `--fast --all` 을 쓴다.
 공개 정보 검사는 추적 파일의 지금 내용만 보므로, 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 어느 단계를 돌리고 무엇을 CI 에 넘기는지는 그 스크립트의 머리말이 갖는다.
@@ -170,7 +170,18 @@ push 전에 `node scripts/dev/check-local.ts --fast` 로 빠른 검사만 돌리
 node scripts/dev/check-local.ts --fast
 ```
 
-PR CI 는 느린 검사(브라우저 shard 와 E2E)를 기본으로 건너뛰고 하루 한 번 정기 실행이 돌린다. 경로가 정한 PR 은 라벨 없이도 돌고, 그 목록은 [ADR-20261202 / ci-job-selection](docs/adr/ADR-20261202-ci-job-selection.md) 와 `ci-paths.mjs` 가 갖는다. 목록에 없어도 화면 흐름을 크게 바꾸는 등 빈틈이면 작성자가 `검사:전체` 라벨을 붙인다. 다음 push 부터 PR 에서도 돈다.
+**무거운 검사(브라우저 shard 와 E2E)는 PR 과 main push 에서 돌지 않는다**(사용자 결정 2026-12-04).
+
+1. main 에서 하루 4번(6시간마다) 도는 정기 실행이 돌린다. 경로를 지우거나 화면 흐름, 모델 지시문, Hermes toolset 목록을 바꾸는 등 위험한 PR 은 작성자나 코디네이터가 `검사:전체` 라벨을 붙여 머지 전에 돌린다. 라벨은 붙인 뒤의 다음 push 부터 적용된다.
+2. 화면(`web/`)이나 화면이 부르는 API 를 바꾼 PR 은 PR 을 열기 전에 관련 브라우저 테스트 파일을 로컬에서 데스크톱과 모바일로 돌리고, 돌린 파일과 결과를 PR 본문에 적는다. `--project` 를 주지 않으면 두 폭을 모두 돈다.
+3. 정기 실행의 실패는 `브라우저 실패`, `E2E 실패` 라벨의 이슈로 남는다. 보이는 대로 바로 고친다. 그 사이 열린 PR 이 같은 실패를 이어받기 때문이다.
+
+```bash
+# cwd: 저장소 root. 바꾼 화면의 spec 파일 이름을 준다
+pnpm --dir web test:browser chat.spec.ts
+```
+
+규칙과 까닭은 [ADR-20261202 / ci-job-selection](docs/adr/ADR-20261202-ci-job-selection.md) 가 갖는다.
 
 공개 정보 검사의 값 목록은 repository secret `PUBLIC_REPO_DENYLIST` 다. `fos-home-infra` 의 목록이 바뀌면 secret 도 다시 넣는다.
 

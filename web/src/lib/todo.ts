@@ -63,6 +63,11 @@ export type ProgressCounts = {
   loose: number;
 };
 
+/** 위 막대 "확인할 일 N건" 의 N 이다. 비서 얼굴도 이 셈으로 사람을 기다리는지 정한다(agent-avatar 스펙 DECISION5) */
+export function needsCount(counts: ProgressCounts): number {
+  return counts.needing.length + counts.loose;
+}
+
 /**
  * 위 막대 한 줄이다(single-chat-ui spec REQ6, DECISION25, DECISION45). 확인 필요가 있으면 「확인할 일 N건」, 없고 진행 중이
  * 있으면 「맡긴 일 N건 진행 중」 이다. 둘 다 없으면 null 이다.
@@ -72,7 +77,7 @@ export type ProgressCounts = {
 export function progressLine(
   counts: ProgressCounts,
 ): { text: string; card: number | null } | null {
-  const needs = counts.needing.length + counts.loose;
+  const needs = needsCount(counts);
   if (needs > 0)
     return {
       text: `확인할 일 ${needs}건`,

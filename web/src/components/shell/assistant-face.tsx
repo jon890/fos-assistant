@@ -1,33 +1,32 @@
 import { cn } from "cn";
+import { AgentJelly } from "@/components/agent/agent-jelly";
+import { STILL_FACE, type FaceLook } from "@/lib/jelly-mood";
 
 /**
- * 비서의 얼굴 표시다. 살구빛 동그라미에 눈과 웃는 입을 선으로 그린다(warm-companion 스펙 DECISION23).
+ * 위 막대와 넓은 화면 머리 줄의 비서 얼굴이다. 답 자리와 같은 비서 젤리 캐릭터다(agent-avatar 스펙 DECISION19).
  *
- * <p>이모지는 기기마다 모양이 달라 쓰지 않는다. 앱 이름 옆 꾸밈이라 낭독기에는 읽히지 않는다.
- * 비서 캐릭터로 바꿀 때는 이 부품만 고친다.
+ * <p>모습은 기본 대화가 답의 상태와 답 자리가 보이는지로 정한다(같은 스펙 REQ6, DECISION5). 옆에 상태 글이 없는 꾸밈이라
+ * 읽기 프로그램에는 숨긴다(DECISION16).
  */
-export function AssistantFace({ className }: { className?: string }) {
+export function AssistantFace({
+  look = STILL_FACE,
+  className,
+  "data-testid": testId = "assistant-face",
+}: {
+  look?: FaceLook;
+  className?: string;
+  "data-testid"?: string;
+}) {
   return (
     <span
-      data-testid="assistant-face"
+      data-testid={testId}
       aria-hidden="true"
       className={cn(
-        "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary",
+        "flex size-7 shrink-0 items-center justify-center",
         className,
       )}
     >
-      <svg
-        viewBox="0 0 24 24"
-        className="size-5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      >
-        <path d="M8.5 10v1" />
-        <path d="M15.5 10v1" />
-        <path d="M8 14.5c1 1.4 2.4 2 4 2s3-.6 4-2" />
-      </svg>
+      <AgentJelly mood={look.mood} motion={look.motion} className="size-7" />
     </span>
   );
 }
