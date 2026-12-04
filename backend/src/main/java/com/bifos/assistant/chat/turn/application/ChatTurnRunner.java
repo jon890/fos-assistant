@@ -18,6 +18,7 @@ import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
@@ -80,6 +81,7 @@ class ChatTurnRunner {
     private final TurnSteerLedger steerLedger;
     private final ChatDeliveryInput deliveryInput;
     private final ReplyInput replyInput;
+    private final PersonalRunFailures personalFailures;
 
 
     /**
@@ -251,6 +253,7 @@ class ChatTurnRunner {
                 executions.fail(
                     pending.execution(), pending.agent(), result, choice, ErrorCode.PROVIDER_BLOCKED.name());
                 chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, ErrorCode.PROVIDER_BLOCKED.name());
+                noticePersonalFailure(conversation, started, pending, result);
                 throw new ApiException(ErrorCode.PROVIDER_BLOCKED, "every account of the chosen provider is blocked");
             }
             executions.fail(pending.execution(), pending.agent(), result, choice, hermesStatus(result));
@@ -258,6 +261,7 @@ class ChatTurnRunner {
             if (RunResult.IMAGE_UNSUPPORTED.equals(result.statusLabel())) {
                 notices.post(conversation.id(), IMAGE_UNSUPPORTED_NOTICE);
             }
+            noticePersonalFailure(conversation, started, pending, result);
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the agent run did not complete");
         } finally {
             settleSteer(handle, routed.conversation().id(), steerEnd);
@@ -300,6 +304,13 @@ class ChatTurnRunner {
     private static final class SteerEnd {
         Long executionId;
         RunResult result;
+    }
+
+
+    /** 개인 구독 범주 실행의 실패면 그 종류의 안내를 대화에 남긴다(Claude 구독 설계 「실패 분류」). */
+    private void noticePersonalFailure(
+        Conversation conversation, StartedModelExecution<PendingTurn> started, PendingTurn pending, RunResult result) {
+        personalFailures.handle(started, pending.agent().id(), result).ifPresent(text -> notices.post(conversation.id(), text));
     }
 
 

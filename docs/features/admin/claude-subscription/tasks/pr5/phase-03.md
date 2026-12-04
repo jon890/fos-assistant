@@ -68,7 +68,6 @@
 
 ### 6. 테스트
 
-- `PersonalRunFailuresTest`: 실측 글(phase 01 표)마다 종류와 안내가 맞다. 재설정 시각이 서비스 시간대로 바뀐다. 맞지 않는 글과 공용 범주 실행은 비어 있다.
 - `ProviderCredentialFailuresTest`(가짜 대시보드 클라이언트): 설계 검증 전략 REQ7, REQ8 행의 사례.
   - 같은 번호로 다시 썼고 바뀐 것이 없으면 `REJECTED` 와 알림 하나. 같은 실패가 이어져도 알림은 하나다.
   - 새 값이 데이터베이스에만 커밋되고 profile 에는 옛 번호인 동안 시작한 실행의 인증 실패는 거절이 아니다.
@@ -78,13 +77,13 @@
   - 새 토큰을 넣으면 `ACTIVE` 로 돌아온다.
   - `UNAVAILABLE` 에서 다시 쓰기가 `changed` 참이면 관리자 알림이 없고, 거짓이면 관리자마다 하나, 읽지 않은 채 있으면 늘지 않는다. 자격이 없으면 아무것도 보내지 않는다.
 - 같은 테스트: Control Plane 을 다시 띄워 번호가 빈 실행(`revisionAtStart == null`)의 인증 실패는 거절이 아니다. 반영기가 거절이 아닌 답에서만 번호를 적고 지우기 성공 때 뺀다. 겹친 새 저장은 가짜 대시보드 클라이언트의 `putCredential` 안에서 새 토큰을 저장하는 훅으로 재현한다(rule-60, 시간에 기대지 않음). `installable` 거짓이면 관리자 알림이 간다.
-- `ModelExecutionStartTest`: 개인 구독 범주의 시작이 잠금 안에서 반영 확인 번호를 읽어 `StartedModelExecution` 에 넣고, 공용 범주는 null 이다.
-- `ChatTurnRunner` 의 기존 테스트 자리(가짜 Hermes 실패 응답은 실측과 같이 `output` 에 글을 둔다, rule-64): 개인 구독 실행이 한도(시각 있음, 없음), 인증, 쓸 수 없음, 결제, 과부하 글로 실패하면 실행 줄이 실패이고 대화에 그 안내 알림 줄이 남으며 Hermes 요청이 한 번이다. 관리자 알림은 쓸 수 없음에서만 생긴다.
+- `ProviderCredentialFailuresTest` 안에서: 개인 구독 범주의 시작이 잠금 안에서 반영 확인 번호를 읽어 `StartedModelExecution` 에 넣고, 공용 범주는 null 이다.
+- `ChatTurnRunnerPersonalFailureTest`(가짜 Hermes 실패 응답은 실측과 같이 `output` 에 글을 둔다, rule-64. 패턴과 안내는 저장소의 선언 파일을 그대로 읽는다): 개인 구독 실행이 한도(시각 있음, 없음), 인증, 쓸 수 없음, 결제, 과부하 글로 실패하면 실행 줄이 실패이고 대화에 그 안내 알림 줄이 남으며 Hermes 요청이 한 번이다. 재설정 시각은 서비스 시간대로 바뀐다. 맞는 패턴이 없는 실패는 안내 줄을 더하지 않는다. 관리자 알림 수는 `ProviderCredentialFailuresTest` 가 본다.
 
 ## 검증
 
 ```bash
-cd backend && ./gradlew test --tests '*PersonalRunFailures*' --tests '*ProviderCredentialFailures*' --tests '*ProviderCredentialReflector*' --tests '*ModelExecutionStart*' --tests '*ChatTurnRunner*' --tests '*Notification*'
+cd backend && ./gradlew test --tests '*ProviderCredentialFailuresTest' --tests '*ChatTurnRunnerPersonalFailureTest' --tests '*ProviderCredentialReflectorTest' --tests '*AgentRunner*' --tests '*ChatAttachmentTurnTest'
 cd backend && ./gradlew archTest
 cd web && node --test test/unit/notification.test.ts
 ```
@@ -102,15 +101,16 @@ cd web && node --test test/unit/notification.test.ts
 | `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialFailures.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialReflector.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialStore.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/subscription/domain/ProviderCredential.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/notification/domain/type/NotificationKind.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/notification/domain/type/NotificationTargetType.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/subscription/domain/ProviderCredential.java` | 수정 (거절됨, 만료 알림 시각) |
 | `web/src/lib/notification.ts` | 수정 |
 | `docs/features/proactive/attention/README.md` | 수정 |
 | `docs/features/admin/claude-subscription/design.md` | 수정 (알림 종류 이름, 재설정 시각의 시간대) |
 | `backend/docs/data-schema.md` | 수정 (목록 화면 갈 곳에 두 값) |
-| `backend/src/test/java/com/bifos/assistant/chat/ModelExecutionStartTest.java` | 신규 또는 수정 |
-| `backend/src/test/java/com/bifos/assistant/chat/modelchoice/application/PersonalRunFailuresTest.java` | 신규 |
-| `backend/src/test/java/com/bifos/assistant/subscription/application/ProviderCredentialFailuresTest.java` | 신규 |
-| `backend/src/test/java/com/bifos/assistant/chat/turn/application/ChatTurnRunnerPersonalFailureTest.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialNotices.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/orchestration/AgentRunnerSubmitFailureTest.java` | 수정 (생성자) |
+| `backend/src/test/java/com/bifos/assistant/orchestration/AgentRunnerConnectorContextTest.java` | 수정 (생성자) |
+| `backend/src/test/java/com/bifos/assistant/subscription/ProviderCredentialFailuresTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/chat/ChatTurnRunnerPersonalFailureTest.java` | 신규 |
 | `web/test/unit/notification.test.ts` | 수정 |

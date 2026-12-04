@@ -1,0 +1,93 @@
+package com.bifos.assistant.subscription.application;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.subscription.application.ProviderCredentialReflector.Rewrite;
+import com.bifos.assistant.subscription.domain.ProviderCredential;
+import com.bifos.assistant.subscription.domain.type.CredentialState;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+/**
+ * 개인 구독 범주 실행이 실패한 뒤 토큰 상태와 알림을 다룬다(Claude 구독 설계 「실패 분류」, 「인증 실패를 거절로 보는 조건」).
+ *
+ * <p>모든 판단은 그 에이전트의 잠금({@link AgentCredentialLocks}) 안에서 다시 읽은 값으로 한다. 사용자 행 잠금은 그 안에서 짧게 쥔다(「메모리 잠금,
+ * 그다음 행 잠금」). 토큰 사본은 지우지 않는다. 자격을 잃은 profile 의 사본은 맞추기 주기가 지운다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ProviderCredentialFailures implements PersonalCredentialFailures {
+
+    private final ProviderCredentialReflector reflector;
+    private final ProviderCredentialStore store;
+    private final ProviderCredentialNotices notices;
+    private final AgentCredentialLocks locks;
+    private final AgentRepository agents;
+    private final ModelProviderDeclarations declarations;
+
+
+    @Override
+    public String appliedRevision(Long agentId, String declarationId) {
+        return reflector.appliedRevision(agentId, declarationId);
+    }
+
+
+    @Override
+    public void authFailed(Long agentId, String declarationId, String revisionAtStart) {
+        if (revisionAtStart == null) {
+            // 다시 띄운 뒤 아직 맞추지 않았거나 새 값이 profile 에 쓰이기 전에 시작한 실행이다. 그 실행이 쓴 토큰을 알 수 없다
+            return;
+        }
+        locks.with(agentId, () -> {
+            Long owner = agents.findById(agentId).map(Agent::ownerUserId).orElse(null);
+            Optional<ProviderCredential> item = owner == null ? Optional.empty() : store.read(owner).find(declarationId);
+            if (item.isEmpty() || item.get().state() != CredentialState.ACTIVE || !revisionAtStart.equals(item.get().revision())) {
+                return null;
+            }
+            // 같은 번호의 값이 이미 있다고 확인했을 때만 거절로 본다. 고쳐 썼으면 줄이 어긋났던 것이다(설계 DECISION9)
+            if (reflector.rewriteLocked(agentId, declarationId) != Rewrite.UNCHANGED) {
+                return null;
+            }
+            declarations.find(declarationId).ifPresent(declaration -> {
+                if (store.markRejected(owner, declarationId, revisionAtStart, rejectedTitle(declaration), rejectedBody(declaration))) {
+                    log.info("개인 구독 토큰을 거절됨으로 바꿨다 user={} provider={} revision={}", owner, declarationId, revisionAtStart);
+                }
+            });
+            return null;
+        });
+    }
+
+
+    @Override
+    public void unavailable(Long agentId, String declarationId) {
+        locks.with(agentId, () -> {
+            Rewrite rewrite = reflector.rewriteLocked(agentId, declarationId);
+            if (rewrite == Rewrite.NOT_ELIGIBLE || rewrite == Rewrite.CHANGED) {
+                // 자격이 없으면 알릴 일이 아니고, 고쳐 썼으면 provider 플러그인이 빠졌던 것이라 다음 실행부터 돈다
+                return null;
+            }
+            Agent agent = agents.findById(agentId).orElse(null);
+            Optional<ModelProviderDeclaration> declaration = declarations.find(declarationId);
+            if (agent != null && agent.ownerUserId() != null && declaration.isPresent()) {
+                notices.unavailable(agent.ownerUserId(), declaration.get());
+            }
+            return null;
+        });
+    }
+
+
+    private static String rejectedTitle(ModelProviderDeclaration declaration) {
+        return declaration.providerLabel() + " 토큰을 다시 넣어 주세요";
+    }
+
+
+    private static String rejectedBody(ModelProviderDeclaration declaration) {
+        return declaration.providerLabel() + " 토큰이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 넣어 주세요.";
+    }
+}

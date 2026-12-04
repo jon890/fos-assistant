@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import java.util.Optional;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
@@ -147,7 +148,8 @@ class AgentRunnerConnectorContextTest {
             executionRepository,
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
-            new ModelExecutionStart(null));
+            new ModelExecutionStart(null, null),
+            mock(PersonalRunFailures.class));
     }
 
 

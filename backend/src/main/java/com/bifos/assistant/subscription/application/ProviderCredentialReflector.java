@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,6 +70,14 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
     private final BackgroundTasks backgroundTasks;
     private final SubscriptionProperties properties;
 
+    /**
+     * 에이전트마다, 선언마다 profile 에 반영됐다고 확인한 토큰 번호다(Claude 구독 설계 「인증 실패를 거절로 보는 조건」 1).
+     *
+     * <p>대시보드 plugin 이 거절하지 않은 쓰기의 답을 받으면 에이전트 잠금 안에서 적고, 지우기가 성공하면 뺀다. Control Plane 을 다시 띄우면
+     * 비어 있다가 첫 맞추기에서 채운다.
+     */
+    private final Map<Long, Map<String, String>> applied = new ConcurrentHashMap<>();
+
 
     @Override
     public <T> T locked(Long agentId, Supplier<T> work) {
@@ -90,8 +99,84 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
         }
         for (ProviderCredential item : items) {
             hermes.deleteCredential(agent.hermesProfile(), item.provider());
+            forget(agent.id(), item.provider());
         }
         modelOptions.invalidate(agent);
+    }
+
+
+    /** 그 에이전트 profile 에 그 선언의 토큰이 반영됐다고 확인한 번호다. 없으면 null 이다. */
+    public String appliedRevision(Long agentId, String provider) {
+        return applied.getOrDefault(agentId, Map.of()).get(provider);
+    }
+
+
+    /** 실패 뒤 다시 쓰기의 결과다. */
+    public enum Rewrite {
+        /** 비공개 에이전트가 아니거나 주인의 항목이 쓸 수 있는 상태가 아니다. 아무것도 보내지 않았다. */
+        NOT_ELIGIBLE,
+        /** profile 의 값이 달라 고쳐 썼다. */
+        CHANGED,
+        /** 같은 번호의 값이 이미 있었다. */
+        UNCHANGED,
+        /** 플러그인 원본이 없거나, 대시보드가 거절했거나, 토큰을 풀지 못했거나, 대시보드를 부르지 못했다. */
+        NOT_WRITTEN
+    }
+
+
+    /**
+     * 실패한 실행의 profile 에 지금 항목을 다시 쓴다(Claude 구독 설계 「실패 분류」). 그 에이전트의 잠금을 쥔 채 부른다.
+     *
+     * <p>맞추기와 달리 거절 답에서 사본을 지우지 않는다. 인증 실패 처리는 {@code DELETE} 를 보내지 않는다.
+     */
+    public Rewrite rewriteLocked(Long agentId, String provider) {
+        Agent agent = agents.findById(agentId).orElse(null);
+        if (agent == null || agent.isDeleted() || agent.runtime() != RuntimeKind.HERMES || agent.hermesProfile() == null
+            || agent.visibility() != AgentVisibility.PRIVATE || agent.ownerUserId() == null) {
+            return Rewrite.NOT_ELIGIBLE;
+        }
+        Optional<ProviderCredential> credential = store.read(agent.ownerUserId()).find(provider);
+        Optional<ModelProviderDeclaration> declaration = declarations.find(provider);
+        if (credential.isEmpty() || !credential.get().state().usable() || declaration.isEmpty()) {
+            return Rewrite.NOT_ELIGIBLE;
+        }
+        if (!declaration.get().installable()) {
+            return Rewrite.NOT_WRITTEN;
+        }
+        try {
+            Optional<String> value = cipher.open(credential.get().keyId(), KeyOwner.user(agent.ownerUserId()),
+                ProviderCredentialService.aad(agent.ownerUserId(), provider), credential.get().sealed());
+            if (value.isEmpty()) {
+                return Rewrite.NOT_WRITTEN;
+            }
+            ModelProviderCredentialWrite answer = hermes.putCredential(agent.hermesProfile(), provider, value.get(), credential.get().revision());
+            if (answer.refused()) {
+                log.warn("실패 뒤 다시 쓰기를 대시보드 plugin 이 거절했다 agent={} provider={} reason={}", agentId, provider, answer.reason());
+                return Rewrite.NOT_WRITTEN;
+            }
+            remember(agentId, provider, credential.get().revision());
+            if (answer.changed()) {
+                modelOptions.invalidate(agent);
+                return Rewrite.CHANGED;
+            }
+            return Rewrite.UNCHANGED;
+        } catch (RuntimeException ex) {
+            log.warn("실패 뒤 개인 구독 토큰을 다시 쓰지 못했다 agent={} provider={} kind={}", agentId, provider, ex.getClass().getSimpleName());
+            return Rewrite.NOT_WRITTEN;
+        }
+    }
+
+
+    private void remember(Long agentId, String provider, String revision) {
+        applied.computeIfAbsent(agentId, id -> new ConcurrentHashMap<>()).put(provider, revision);
+    }
+
+
+    private void forget(Long agentId, String provider) {
+        Map<String, String> byProvider = applied.get(agentId);
+        if (byProvider != null) {
+            byProvider.remove(provider);
+        }
     }
 
 
@@ -255,6 +340,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
                 return new Result(deleteWhenIdle(agent, provider), revision);
             }
             hermes.deleteCredential(agent.hermesProfile(), provider);
+            forget(agentId, provider);
             return new Result(Outcome.DELETED, revision);
         } catch (ApiException ex) {
             log.debug("개인 구독 토큰을 profile 에 반영하지 못했다 agent={} provider={} code={}", agentId, provider, ex.code());
@@ -289,6 +375,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             deleteWhenIdle(agent, declaration.id());
             return Outcome.DEFERRED;
         }
+        remember(agent.id(), declaration.id(), credential.revision());
         if (answer.changed()) {
             log.info("개인 구독 토큰을 profile 에 썼다 agent={} provider={} revision={}", agent.id(), declaration.id(), credential.revision());
             // 다시 읽기 간격 안이어도 바로 다시 읽어야 이 대화들에 범주가 보인다.
@@ -303,6 +390,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             return Outcome.DEFERRED;
         }
         hermes.deleteCredential(agent.hermesProfile(), provider);
+        forget(agent.id(), provider);
         return Outcome.DELETED;
     }
 
