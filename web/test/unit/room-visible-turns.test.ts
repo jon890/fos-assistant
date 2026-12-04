@@ -68,3 +68,17 @@ test("알림 줄 없이 맡긴 답 뒤에 온 결과 답은 질문 없이 연 �
     ],
   );
 });
+
+test("앞 질문의 turn 이 답 없이 실패해 사용자 글 바로 뒤에 온 결과 답도 전달 묶음이 붙어 다시 생성 단추를 두지 않는다", () => {
+  const { visible } = visibleTurns(
+    [
+      turn(30, "USER", "오늘 날씨는?"),
+      turn(31, "ASSISTANT", "조사 결과를 정리했어요", {
+        executionId: 7,
+        delivery: { id: 4, status: "DELIVERED" },
+      }),
+    ],
+    {},
+  );
+  assert.equal(visible.find((line) => line.turn.id === 31)?.afterSystem, true);
+});

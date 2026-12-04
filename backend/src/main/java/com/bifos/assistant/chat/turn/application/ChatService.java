@@ -297,7 +297,7 @@ public class ChatService {
             }
             ChatMessage last = active.getLast();
             ChatMessage previousAnswer = last.role() == MessageRole.ASSISTANT ? last : null;
-            ChatMessage question = previousAnswer == null ? last : ChatTurnRouting.previousQuestion(active, previousAnswer);
+            ChatMessage question = previousAnswer == null ? last : chatTurnRouting.regenerableQuestion(active, previousAnswer);
             if (question == null || question.role() != MessageRole.USER) {
                 throw new ApiException(ErrorCode.MESSAGE_NOT_LATEST, "the latest message is not a question");
             }

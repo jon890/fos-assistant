@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.reply.application.ReplyTargets;
@@ -64,6 +65,7 @@ class ChatTurnRouting {
     private final ReplyTargets replyTargets;
     private final ConversationEntry entry;
     private final RoomConversations rooms;
+    private final ResultDeliveryReads deliveryReads;
 
 
     /**
@@ -375,6 +377,18 @@ class ChatTurnRouting {
      */
     List<ChatMessage> answerableMessages(Long conversationId) {
         return activeMessages(conversationId).stream().filter(message -> !RoomLines.interjected(message)).toList();
+    }
+
+
+    /**
+     * 다시 생성할 질문이다. 답의 실행이 결과 전달 묶음의 마지막 시도면 결과 답이라 다시 만들 질문이 없다. 알림 줄 없이 온 결과 답은 그 앞의 사람
+     * turn 이 답 없이 실패했으면 바로 앞이 사용자 글일 수 있어 위치만으로 가리지 못한다. 그 밖에는 {@link #previousQuestion} 이다.
+     */
+    ChatMessage regenerableQuestion(List<ChatMessage> active, ChatMessage answer) {
+        if (deliveryReads.isDeliveryTurn(answer.executionId())) {
+            return null;
+        }
+        return previousQuestion(active, answer);
     }
 
 

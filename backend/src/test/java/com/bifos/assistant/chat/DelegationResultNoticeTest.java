@@ -207,6 +207,27 @@ class DelegationResultNoticeTest {
 
 
     @Test
+    @DisplayName("다음 질문의 turn 이 답 없이 실패한 뒤 온 결과 답은 바로 앞이 사용자 글이어도 다시 생성하지 않는다")
+    void resultAnswerAfterFailedQuestionIsNotRegenerated() {
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "조사해 줘", Instant.now().minusSeconds(50)));
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "조사원에게 맡겼어요", root.id(), Instant.now().minusSeconds(40)));
+        // 위임이 도는 동안 보낸 다음 질문의 turn 이 답을 남기지 못하고 실패했다.
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "오늘 날씨는?", Instant.now().minusSeconds(30)));
+        stub().willReturn(result("auto", "completed", "정리한 답"));
+
+        finished(delegated());
+        awaitIdle(conversation.id());
+
+        assertThat(history()).extracting(ChatMessage::role)
+            .containsExactly(MessageRole.USER, MessageRole.ASSISTANT, MessageRole.USER, MessageRole.ASSISTANT);
+        assertThatThrownBy(() -> chat.regenerate(dad, conversation.id(), event -> {
+        }))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MESSAGE_NOT_LATEST));
+        assertThat(stub().received()).as("다시 생성으로 Hermes 에 보낸 것이 없다").hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("예약 작업 turn 이 맡긴 위임의 결과도 알림 줄 없이 결과 답으로 오고 그 답에 묶음 상태가 붙는다")
     void unattendedDelegationResultArrivesAsAnswer() {
         executionMarks.markUnattended(root.id());

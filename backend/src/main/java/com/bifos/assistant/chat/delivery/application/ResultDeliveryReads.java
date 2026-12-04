@@ -69,6 +69,16 @@ public class ResultDeliveryReads {
     }
 
 
+    /**
+     * 그 실행이 결과 전달 묶음의 마지막 시도인가. 그 실행의 답은 사용자 질문 없이 연 결과 답이다. 다시 생성과 먼저 알리기 실패 카드가 알림 줄
+     * 대신 이것으로 결과 답을 알아본다.
+     */
+    @Transactional(readOnly = true)
+    public boolean isDeliveryTurn(Long executionId) {
+        return executionId != null && deliveries.existsByLastAttemptExecutionId(executionId);
+    }
+
+
     /** 알림 줄과 상관없이 그 대화의 모든 묶음이 전한 위임 결과의 실행 번호다. 배포 확인이 맡긴 답의 도구 응답으로 전한 결과를 가른다. */
     @Transactional(readOnly = true)
     public Set<Long> delegationResults(Long conversationId) {
