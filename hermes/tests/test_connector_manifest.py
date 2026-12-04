@@ -917,6 +917,18 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
             "write_note": {"risk": "WRITE", "approval": "required", "grant": True, "outbound": False, "conversation_grant": False, "identifiers": [], "arg_labels": {}},
         })
 
+    def test_control_plane_only_hides_tool_and_preserves_the_catalog_policy(self):
+        self.declare(lambda tools: tools["env_view"].update(control_plane_only=True))
+
+        manifest = self.plugin._connector_manifest(DEMO)
+        self.assertIn("env_view", manifest["server"]["tools"]["exclude"])
+        self.assertNotIn("list_scopes", manifest["server"]["tools"]["exclude"])
+        self.assertIs(self.catalog()[0]["tools"]["env_view"]["control_plane_only"], True)
+
+        self.declare(lambda tools: tools["env_view"].update(control_plane_only=1))
+        self.assertEqual(self.catalog(), [])
+
+
     def test_toss_stock_tools_are_read_without_approval_or_grant(self):
         """실제 종목 참조 선언을 카탈로그 reader로 읽어 READ/none을 확인한다."""
         declared = json.loads((ROOT.parent / "connectors/tossinvest/assistant.json").read_text())

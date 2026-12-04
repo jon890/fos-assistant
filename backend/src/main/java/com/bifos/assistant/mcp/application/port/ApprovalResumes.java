@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.UUID;
 
 /**
  * 에이전트가 사람 화면에서 멈춘 승인한 작업을 같은 승인으로 이어 가는 길이다(docs/features/browser/browser-cowork/spec.md 의 REQ8, REQ9).
@@ -22,6 +24,12 @@ public interface ApprovalResumes {
     /** 하위 작업 밖의 실행이 이어 간다. */
     default String resume(CurrentUser user, Long conversationId, String stuck, boolean end) {
         return resume(user, conversationId, null, stuck, end);
+    }
+
+
+    /** 호출한 실행의 대화와 하위 작업에서 고른다. {@code offer} 를 모르는 구현은 그 인자를 쓰지 않는다. */
+    default String resume(CurrentUser user, AgentExecution origin, String stuck, boolean end, UUID offer) {
+        return resume(user, origin.conversationId(), origin.subtaskId(), stuck, end);
     }
 
 

@@ -2,17 +2,17 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
  * 에이전트가 사람 화면에서 멈춘 승인한 작업을 같은 승인으로 이어 가는 MCP 도구다(docs/features/browser/browser-cowork/spec.md 의 REQ8, REQ9).
  *
- * <p>인자가 없다. 이어 갈 승인은 호출한 실행의 대화에서만 고르고, 하위 작업 실행이면 같은 하위 작업의 승인만 고른다. 결과는 늘 오류가 아닌 글이다. Hermes 는 같은 서버의 오류 결과가 연속
+ * <p>이어 갈 승인은 호출한 실행의 대화에서만 고르고, 하위 작업 실행이면 같은 하위 작업의 승인만 고른다. 결과는 늘 오류가 아닌 글이다. Hermes 는 같은 서버의 오류 결과가 연속
  * 3회면 그 서버를 잠시 막으므로, 이어 갈 승인이 없다는 답이 이 서버의 다른 도구를 막지 않게 한다.
  */
 @Service
@@ -30,20 +30,26 @@ public class McpApprovalResumeTool {
 
 
     public Map<String, Object> resume(McpCaller caller, String stuck, boolean end) {
-        AgentExecution origin = caller.originExecution();
-        return McpToolService.success(resumes.resume(caller.user(), origin.conversationId(), origin.subtaskId(), stuck, end));
+        return resume(caller, stuck, end, null);
+    }
+
+
+    public Map<String, Object> resume(McpCaller caller, String stuck, boolean end, UUID offer) {
+        return McpToolService.success(resumes.resume(caller.user(), caller.originExecution(), stuck, end, offer));
     }
 
 
     public Map<String, Object> definition() {
         var schema = new LinkedHashMap<String, Object>(Map.of("type", "object", "additionalProperties", false, "properties",
-            Map.of("stuck", Map.of("type", "string", "minLength", 1, "maxLength", MAX_STUCK), "end", Map.of("type", "boolean")),
+            Map.of("stuck", Map.of("type", "string", "minLength", 1, "maxLength", MAX_STUCK), "end", Map.of("type", "boolean"),
+                "offer", Map.of("type", "string", "format", "uuid")),
             "required", List.of()));
         return Map.of("name", NAME, "description",
             "승인한 주문서 채우기처럼 사용자가 승인한 작업이 멈췄을 때 새 승인 없이 같은 승인으로 멈춘 단계부터 한 번 이어 간다. 로그인 같은 사람이 해야 "
                 + "하는 화면에서 멈췄으면 그 멈춤을 알린 뒤 사용자가 이 대화에 메시지를 보냈을 때만 부른다. 승인한 주문서 채우기가 탭을 넘겼으면 그 탭에서 "
                 + "주문서에 닿은 뒤 부른다. 주문서에 닿지 못하면 stuck 에 멈춘 단계를 한 줄로 적어 부르고, 그러면 사용자에게 그 탭을 넘긴다. "
                 + "사용자가 다른 판매처로 하자고 하는 등 이 승인을 그만두면 end 를 참으로 부른다. "
+                + "판매처 단추로 승인한 구매는 offer 에 상품 고르기 카드 번호를 넣어 시작하거나 이어 간다. "
                 + "결과는 승인한 작업의 결과이고, 이어 갈 승인이 없으면 그렇다고 알려 준다.",
             "inputSchema", schema);
     }
