@@ -1,0 +1,18 @@
+package com.bifos.assistant.orchestration.application.dto;
+
+import java.util.List;
+
+/**
+ * 일 하나에 저장할 하위 작업 하나다.
+ *
+ * @param name 줄 이름
+ * @param agentId 맡을 에이전트. 부르는 쪽이 요청자가 쓸 수 있는 에이전트인지 확인했다
+ * @param task 맡을 에이전트에게 줄 지시
+ * @param after 먼저 끝나야 하는 같은 요청 안의 순번. 자기보다 앞 순번만 받는다
+ */
+public record NewSubtask(String name, Long agentId, String task, List<Integer> after) {
+
+    public NewSubtask {
+        after = List.copyOf(after);
+    }
+}
