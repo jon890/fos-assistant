@@ -92,7 +92,7 @@ v0.23.5 에서 확인했다.
 | 호출부 | 경로를 찾지 못했을 때 |
 | --- | --- |
 | 플러그인 프롬프트에 넘기는 세션 정보(`agent/system_prompt.py` 의 `_plugin_session_info`) | `cwd` 가 빈 문자열이다 |
-| 프로젝트 지침 파일 찾기(`agent/prompt_builder.py` 의 `build_context_files_prompt`) | 프로세스의 작업 디렉터리에서 찾는다. 그곳이 Hermes 설치 폴더 안이면 건너뛴다(`_project_context_suppressed`) |
+| 프로젝트 지침 파일 찾기(`agent/prompt_builder.py` 의 `build_context_files_prompt`) | 프로세스의 작업 디렉터리에서 찾는다. gateway 에서는 그곳이 Hermes 설치 폴더 안이면 건너뛴다(`_project_context_suppressed`) |
 | 스킬 프롬프트의 코딩 모드 판정(`agent/coding_context.py` 의 `_resolve_cwd`) | `resolve_agent_cwd` 로 다시 찾고, 프로세스의 작업 디렉터리를 쓴다 |
 | MCP stdio 서버 실행(`tools/mcp_tool_transport.py` 의 `_stdio_launch`) | 서버 설정에 `cwd` 가 없을 때만 이 경로를 찾는다. 못 찾으면 Hermes 프로세스의 작업 디렉터리를 물려받는다 |
 
@@ -102,11 +102,11 @@ v0.23.5 에서 확인했다.
 | --- | --- |
 | `cwd` 를 빼거나 `.` 로 둔다 | docker 의 기본 작업 디렉터리 `/root` 에서 셸이 돈다(`tools/terminal_tool.py` 의 `_backend_default_cwd`) |
 | `cwd` 를 지금 `/workspace` 에 붙이는 사용자 디렉터리로 두고 `docker_mount_cwd_to_workspace` 를 켠다 | Hermes 가 이미 붙은 마운트를 다시 써서 셸은 `/workspace` 에서 돈다(`tools/environments/docker.py` 의 `_existing_host_mount`). 그러나 Hermes 쪽 프로젝트 지침 파일 찾기도 그 디렉터리를 보므로, 사용자가 쓸 수 있는 그곳의 지침 파일(`.hermes.md`, `AGENTS.md` 등)이 우선순위에 따라 시스템 프롬프트에 들어갈 수 있다 |
-| `cwd` 를 그와 다른 호스트 디렉터리로 두고 `docker_mount_cwd_to_workspace` 를 켠다 | `/workspace` 가 이미 붙어 있어 Hermes 가 비어 있는 다른 마운트 위치를 골라 셸의 작업 디렉터리도 그곳으로 바뀐다(`_free_host_cwd_mount`) |
+| `cwd` 를 그와 다른 호스트 디렉터리로 두고 `docker_mount_cwd_to_workspace` 를 켠다 | 셸의 작업 디렉터리가 `/workspace` 밖으로 바뀐다. 이미 붙은 다른 마운트(예: 읽기 전용 첨부 디렉터리)를 가리키면 그 마운트 위치에서 셸이 시작하고, 아직 붙지 않은 디렉터리면 `/workspace` 가 이미 쓰이고 있어 Hermes 가 비어 있는 다른 위치를 골라 붙인다(`_existing_host_mount`, `_free_host_cwd_mount`) |
 | docker 전용 작업 디렉터리 칸을 쓴다 | 그런 칸이 없다. `terminal.cwd` 하나뿐이다 |
 
 Hermes 쪽에 빈 `/workspace` 디렉터리를 만들면 경고는 사라진다.
-대신 `cwd` 설정이 없는 MCP stdio 서버가 Hermes 프로세스의 작업 디렉터리 대신 그 디렉터리에서 뜨고, 프로젝트 지침 파일 찾기와 코딩 모드 판정도 그 디렉터리를 본다.
+대신 위 표의 호출부가 모두 그 디렉터리를 쓴다. 플러그인 세션 정보의 `cwd` 가 빈 문자열에서 `/workspace` 로 바뀌고, `cwd` 설정이 없는 MCP stdio 서버가 Hermes 프로세스의 작업 디렉터리 대신 그 디렉터리에서 뜨고, 프로젝트 지침 파일 찾기와 코딩 모드 판정도 그 디렉터리를 본다.
 근본 수정은 Hermes 가 컨테이너 backend 의 cwd 를 호스트에서 검사하지 않는 것이다.
 
 ### 컨테이너
