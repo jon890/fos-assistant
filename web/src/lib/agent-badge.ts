@@ -90,6 +90,26 @@ export function badgeColorClass(color: unknown, code: string | null): string {
   return COLOR_CLASSES[asAgentColor(color) ?? autoColor(code)];
 }
 
+/**
+ * 색마다 젤리 캐릭터의 색 class 다. 규칙은 `globals.css` 의 젤리 색 절에 있다(docs/features/chat/agent-avatar/design.md 의
+ * 「캐릭터 색과 배지(PR3)」). 이름표와 같은 색 토큰을 쓴다.
+ */
+const JELLY_TINT_CLASSES: Record<AgentColor, string> = {
+  VIOLET: "jelly-tint-violet",
+  BLUE: "jelly-tint-blue",
+  TEAL: "jelly-tint-teal",
+  GREEN: "jelly-tint-green",
+  AMBER: "jelly-tint-amber",
+  ORANGE: "jelly-tint-orange",
+  ROSE: "jelly-tint-rose",
+  SLATE: "jelly-tint-slate",
+};
+
+/** 전문 에이전트 젤리의 색 class 다. 이름표(`badgeColorClass`)와 같이 고른 색이 없으면 `code` 로 정한 자동 색이다. */
+export function jellyTintClass(color: unknown, code: string | null): string {
+  return JELLY_TINT_CLASSES[asAgentColor(color) ?? autoColor(code)];
+}
+
 /** 아이콘이 없을 때 그릴 이름 첫 글자다. 이름이 없으면 「?」 다. */
 export function initialOf(name: string | null): string {
   // 이모지처럼 두 코드 단위로 된 글자를 반으로 자르지 않게 코드 포인트로 꺼낸다.
