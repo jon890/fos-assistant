@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -35,6 +36,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -66,14 +68,15 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     private final TransactionTemplate transactions;
     private final ConnectorActionBodies bodies;
     private final ServiceConnectTabs connectTabs;
+    private final LoginPages pages;
 
 
     /**
      * {@inheritDoc}
      *
      * <p>줄을 적기 전에 저장한 로그인으로 다시 로그인한다(in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」 의 에이전트 도구, 설계 DECISION11). 마치면 줄을
-     * 적지 않고 대화에 알림 줄을 남긴 뒤 탭을 새로 고친다. 새로 연 탭에 로그인 칸이 없었으면 줄도 알림 줄도 없이 탭만 새로 고친다. 끝나지 않았으면 줄을 적고
-     * 카드가 남은 로그인 탭을 이어받는다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
+     * 적지 않고 대화에 알림 줄을 남긴 뒤 탭을 새로 고친다. 새로 연 탭에 로그인 칸이 없었으면 줄도 알림 줄도 없이 탭만 새로 고친다. 끝나지 않았으면 같은 대화와
+     * 사이트의 열린 카드를 가리키거나, 없으면 줄을 적고 카드가 남은 로그인 탭을 이어받는다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
      */
     @Override
     public String requestLogin(CurrentUser user, Long originExecutionId, String tabId) {
@@ -129,6 +132,14 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             return new ConnectRequested(REFRESHED, null);
         }
         alerts.blocked(user.id(), result);
+        if (connect == null) {
+            Optional<ConnectorAction> open = openCard(user, origin, tabId, result.site());
+            if (open.isPresent()) {
+                relogin.discard(user.id(), result);
+                touch(open.get());
+                return new ConnectRequested(REQUESTED, open.get().publicId());
+            }
+        }
         ConnectorAction written;
         try {
             written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, connect));
@@ -138,6 +149,50 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         }
         logins.adopt(written.publicId(), user.id(), result);
         return new ConnectRequested(REQUESTED, written.publicId());
+    }
+
+
+    /**
+     * 그 대화에서 같은 사이트의 열린 로그인 카드다. 이어 간 실행이 같은 로그인 화면을 다시 만나도 카드를 하나로 둔다(in-chat-login 설계 「PR1 에이전트 도구의
+     * 로그인 신호」). 같은 탭이면 바로 맞고, 다른 탭이면 그 카드의 탭을 지금 읽어 등록 도메인이 같을 때만 맞는다. 탭이 없어진 카드는 이어받지 않는다.
+     */
+    private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, String tabId, String knownSite) {
+        List<ConnectorAction> open = actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)
+            .stream().filter(action -> Objects.equals(action.conversationId(), origin.conversationId()))
+            .filter(action -> action.handoff().need() == HandoffNeed.LOGIN && action.handoff().tab() != null).toList();
+        if (open.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ConnectorAction> sameTab = open.stream().filter(action -> action.handoff().tab().equals(tabId)).reduce((first, second) -> second);
+        if (sameTab.isPresent()) {
+            return sameTab;
+        }
+        Optional<String> site = knownSite.isEmpty() ? site(user.id(), tabId) : Optional.of(knownSite);
+        if (site.isEmpty()) {
+            return Optional.empty();
+        }
+        return open.stream().filter(action -> site(user.id(), action.handoff().tab()).filter(site.get()::equals).isPresent())
+            .reduce((first, second) -> second);
+    }
+
+
+    /** 그 탭의 지금 등록 도메인이다. 읽지 못하면 빈 값이다. */
+    private Optional<String> site(Long userId, String tab) {
+        return pages.read(userId, tab).map(page -> LoginSites.site(page.host()).orElse(page.host()));
+    }
+
+
+    /** 이어받은 카드의 넘기기 시각을 새로 적어 웹이 그 카드를 다시 펼치게 한다. 닫혔으면 바꾸지 않는다. 실패해도 카드는 그대로 가리킨다. */
+    private void touch(ConnectorAction card) {
+        try {
+            transactions.executeWithoutResult(status -> {
+                if (actions.touchHandoff(card.id(), clock.instant()) == 1) {
+                    new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(card));
+                }
+            });
+        } catch (RuntimeException ex) {
+            log.warn("open login card touch failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 

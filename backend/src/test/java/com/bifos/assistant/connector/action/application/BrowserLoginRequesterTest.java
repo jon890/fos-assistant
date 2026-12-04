@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -17,12 +18,15 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
+import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
@@ -39,9 +43,11 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -72,8 +78,9 @@ class BrowserLoginRequesterTest {
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final ConnectorActionBodies bodies = mock(ConnectorActionBodies.class);
     private final ServiceConnectTabs connectTabs = mock(ServiceConnectTabs.class);
+    private final LoginPages pages = mock(LoginPages.class);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
-        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs);
+        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
 
@@ -93,6 +100,10 @@ class BrowserLoginRequesterTest {
         });
         when(transactions.execute(any())).thenAnswer(call -> ((TransactionCallback<Object>)call.getArgument(0)).doInTransaction(
             mock(TransactionStatus.class)));
+        doAnswer(call -> {
+            ((Consumer<TransactionStatus>)call.getArgument(0)).accept(mock(TransactionStatus.class));
+            return null;
+        }).when(transactions).executeWithoutResult(any());
     }
 
 
@@ -247,5 +258,51 @@ class BrowserLoginRequesterTest {
         verify(relogin).reload(OWNER.id(), "TAB1");
         verify(connectTabs).remember(OWNER.id(), ORIGIN, "TAB1", "kakao.com", true);
         verify(actions, never()).saveAndFlush(any());
+    }
+
+
+    @Test
+    @DisplayName("같은 대화에 같은 사이트의 열린 로그인 카드가 있으면 실행과 탭이 달라도 새 줄 없이 그 카드를 다시 펼친다")
+    void openCardOfSameSiteIsReused() {
+        ConnectorAction open = openCard(CONVERSATION, "TAB0");
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
+        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://accounts.kakao.com/login", "accounts.kakao.com", true)));
+        Relogin skipped = Relogin.skipped("kakao.com");
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(skipped);
+        when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(actions, never()).saveAndFlush(any());
+        verify(actions).touchHandoff(eq(90L), any());
+        verify(relogin).discard(OWNER.id(), skipped);
+        verify(logins, never()).adopt(any(), anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("열린 로그인 카드가 다른 사이트이거나 다른 대화의 것이면 새 줄을 적는다")
+    void openCardOfOtherSiteOrConversationIsNotReused() {
+        ConnectorAction otherSite = openCard(CONVERSATION, "TAB0");
+        ConnectorAction otherConversation = openCard(99L, "TAB1");
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN))
+            .thenReturn(List.of(otherSite, otherConversation));
+        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com", true)));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("kakao.com"));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        assertThat(saved.get().toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
+        verify(actions, never()).touchHandoff(anyLong(), any());
+    }
+
+
+    private static ConnectorAction openCard(Long conversationId, String tab) {
+        ConnectorAction card = mock(ConnectorAction.class);
+        when(card.id()).thenReturn(90L);
+        when(card.publicId()).thenReturn(UUID.randomUUID());
+        when(card.conversationId()).thenReturn(conversationId);
+        when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, tab, Instant.parse("2026-12-02T00:00:00Z")));
+        return card;
     }
 }
