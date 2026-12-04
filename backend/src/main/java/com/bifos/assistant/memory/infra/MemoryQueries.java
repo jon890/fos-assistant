@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.infra;
 
+import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -27,10 +28,17 @@ public final class MemoryQueries {
     }
 
 
-    /** 목록 API 가 내는 항목이다. 볼 수 있는 항목 가운데 종류가 MEMORY 인 것이다. 문서는 문서 API 가 따로 낸다(ADR-057). */
+    /** 목록 API 는 볼 수 있는 기억과 요청자 자신의 지식 문서 제안을 낸다. */
     public static Specification<Memory> listedFor(Long userId, Long groupId) {
         return (root, query, builder) -> builder.and(
-            readable(root, builder, userId, groupId), builder.equal(root.get("entryType"), MemoryEntryType.MEMORY));
+            readable(root, builder, userId, groupId),
+            builder.or(
+                builder.equal(root.get("entryType"), MemoryEntryType.MEMORY),
+                builder.and(
+                    builder.equal(root.get("entryType"), MemoryEntryType.DOCUMENT),
+                    builder.equal(root.get("scope"), MemoryScope.USER),
+                    builder.equal(root.get("status"), MemoryStatus.PROPOSED),
+                    builder.equal(root.get("collection"), MemoryCollection.KNOWLEDGE.key()))));
     }
 
 
