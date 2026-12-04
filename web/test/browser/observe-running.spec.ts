@@ -6,7 +6,6 @@ import {
   waitForStreamedContentAfterLoad,
   type FakeHermesControl,
 } from "./fixtures.ts";
-import { seedArchived } from "./helpers.ts";
 import type { BrowserContext, Locator, Page } from "../../node_modules/@playwright/test/index.js";
 
 /** 보는 창이 도는 turn 을 다시 묻는 주기다. 화면의 값과 같아야 한다. */
@@ -237,33 +236,6 @@ test("도는 turn 이 없는 대화는 조회를 되풀이하지 않는다", asy
   // 요청이 더 가지 않는 것을 보려면 기다릴 조건이 없다. 주기 한 번을 넘길 만큼 고정으로 기다린다.
   await page.waitForTimeout(OBSERVE_INTERVAL_MS + 1_500);
   expect(runningRequests(), "도는 turn 이 없는데 조회를 되풀이했다").toBe(afterOpen);
-});
-
-test("보는 중에 다른 대화로 옮기면 입력창이 풀리고 옮기기 전 대화를 더 묻지 않는다", async ({ context, page, hermes }, testInfo) => {
-  // 사람이 보내는 대화는 기본 대화 하나라 옮겨 갈 대화는 보관함 대화로 만든다.
-  const targetTitle = `옮겨 갈 대화 검사 ${testInfo.project.name} ${Date.now()}`;
-  const target = await seedArchived(targetTitle);
-  const conversationId = await startHeldTurn(page, hermes, "다른 창 옮기기 검사");
-  try {
-    const other = await openOtherWindow(context, conversationId);
-    const runningRequests = countRunningRequests(other, conversationId);
-    await expect(composer(other).getByRole("button", { name: "중지" })).toBeEnabled({ timeout: 10_000 });
-
-    await other.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "설정" }).click();
-    await other.getByRole("navigation", { name: "설정 메뉴" }).getByRole("link", { name: "지난 대화" }).click();
-    await other.getByRole("navigation", { name: "지난 대화" }).getByRole("link", { name: targetTitle }).click();
-    await expect(other).toHaveURL(new RegExp(`/chat/${target}$`));
-    await expect(other.getByTestId("read-only-notice")).toBeVisible();
-    await expect(other.getByTestId("observing-notice")).toHaveCount(0);
-    await expect(composer(other).getByRole("button", { name: "중지" })).toHaveCount(0);
-
-    const afterMove = runningRequests();
-    // 요청이 더 가지 않는 것을 보려면 기다릴 조건이 없다. 주기 한 번을 넘길 만큼 고정으로 기다린다.
-    await other.waitForTimeout(OBSERVE_INTERVAL_MS + 1_500);
-    expect(runningRequests(), "옮긴 뒤에도 옮기기 전 대화를 물었다").toBe(afterMove);
-  } finally {
-    await releaseAndSettle(page, hermes);
-  }
 });
 
 test("보낸 창을 새로 고치면 기다리는 표시를 보이고 끝나면 답을 읽는다", async ({ page, hermes }) => {

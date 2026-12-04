@@ -7,7 +7,6 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
-import com.bifos.assistant.chat.conversation.application.dto.ConversationPage;
 import com.bifos.assistant.chat.conversation.application.port.ConversationTaskLabels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
@@ -15,7 +14,6 @@ import com.bifos.assistant.chat.conversation.application.dto.TaskLabel;
 import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ChooseModelTierRequest;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationPageView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationRefView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.MessagePageView;
@@ -39,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -185,33 +182,7 @@ public class ChatController {
     }
 
 
-    /** 대화 목록을 최근에 바뀐 것부터 한 쪽 돌려준다. 다음 쪽은 {@code nextCursor} 를 {@code cursor} 로 넘겨 읽는다. */
-    @GetMapping("/conversations")
-    public ConversationPageView conversations(
-        @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "30") int limit) {
-        CurrentUser user = currentUser.require();
-        ConversationPage page = chat.conversationsOf(user, cursor, limit);
-        Predicate<Conversation> writable = entry.writableFor(user);
-        // 목록은 에이전트와 작업 이름을 줄마다 읽지 않고 한 번에 읽는다. 행이 없는 줄은 그 칸만 비운다.
-        Map<Long, Agent> byId = agents.byIds(page.items().stream().map(Conversation::agentId).toList());
-        Map<Long, TaskLabel> labels = labelsOf(page.items().stream()
-            .map(Conversation::taskId)
-            .filter(Objects::nonNull)
-            .distinct()
-            .toList());
-        return new ConversationPageView(
-            page.items().stream()
-                .map(conversation -> ConversationView.of(
-                    conversation,
-                    byId.get(conversation.agentId()),
-                    conversation.taskId() == null ? null : labels.get(conversation.taskId()),
-                    writable.test(conversation)))
-                .toList(),
-            page.nextCursor());
-    }
-
-
-    /** 대화 한 줄을 읽는다. 목록의 첫 쪽에 없는 오래된 대화를 열 때 쓴다. */
+    /** 대화 한 줄을 읽는다. 요청자가 볼 수 있는 대화만 돌려준다. */
     @GetMapping("/conversations/{conversationId}")
     public ConversationView conversation(@PathVariable UUID conversationId) {
         Conversation found = chat.conversationOf(currentUser.require(), conversationId);
