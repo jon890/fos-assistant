@@ -4,7 +4,7 @@
 플러그인을 연결하고 붙이는 흐름은 [`docs/features/connectors/connector/README.md`](../docs/features/connectors/connector/README.md), 승인은 [`docs/features/connectors/connector-policy/README.md`](../docs/features/connectors/connector-policy/README.md) 의 「플러그인 승인」 이 갖는다.
 
 이 저장소가 유지보수하는 범용 플러그인을 만들고 PR 로 올리는 방법이다.
-어떤 플러그인을 여기 두는지와 그 근거는 [ADR-064](../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 가, 이 디렉터리를 저장소 루트에 두는 까닭은 [ADR-20261201 / connectors-root](../docs/adr/ADR-20261201-connectors-root.md) 가 갖는다.
+어떤 플러그인을 여기 두는지와 그 근거는 [ADR-20261203 / general-purpose-plugins](../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md) 가, 이 디렉터리를 저장소 루트에 두는 까닭은 [ADR-20261201 / connectors-root](../docs/adr/ADR-20261201-connectors-root.md) 가 갖는다.
 `assistant.json` 의 형식은 이 파일의 「assistant.json」 이, 위험도와 승인은 [플러그인 도구 정책](../docs/features/connectors/connector-policy/README.md) 이 갖는다.
 따라 할 본보기는 [`connectors/gmail/`](gmail) 이고, 개발 문서는 [Gmail 플러그인](../docs/features/connectors/gmail-connector/README.md), 사용자 안내는 [Gmail README](gmail/README.md) 다.
 
@@ -440,7 +440,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `link` | 선택. 서비스의 공식 사이트나 프로젝트 GitHub의 HTTPS 주소 |
 | `readme_url` | 선택. 플러그인 README의 HTTPS 주소. `link`와 따로 검사한다 |
 | `changelog_url` | 선택. 플러그인 `CHANGELOG.md` 의 HTTPS 주소. 화면의 "전체 기록" 링크다. `readme_url` 과 같은 규칙으로 따로 검사한다 |
-| `link_kind` | 선택. `project`면 `link`를 「프로젝트 GitHub」로 표시한다. 없거나 다른 값이면 `service`로 읽고 「공식 사이트」로 표시한다 |
+| `link_kind` | 선택. `project`면 `link`를 "프로젝트 GitHub"로 표시한다. `own`은 사용자가 직접 만든 서비스(가계부처럼 사람들이 모르는 서비스)이고, 연결 화면 목록 카드가 `link`를 "서비스 열기" 단추로 바로 보인다. 없거나 다른 값이면 `service`로 읽고 "공식 사이트"로 "자세히" 안에 표시한다 |
 | `tier` | 선택. `stable`이면 외부 서비스 연결 화면의 안정 구역에 보이고 사용 사례 탭에 사례가 들어간다. 없으면 실험이다. 실험 플러그인은 `experimental`을 따로 적지 않는다. 그 밖의 값은 대시보드가 경고와 함께 실험으로 읽고 계약 테스트가 막는다. 연결, 바인딩, 도구 정책, 승인은 이 칸을 읽지 않는다([안정 플러그인과 실험 플러그인](../docs/features/connectors/connector-tiers/design.md)) |
 | `fields[].key` | 칸 번호. 요청의 `values` 와 저장의 키다. `^[a-z][a-z0-9_]{0,31}$`, 플러그인 안에서 유일 |
 | `fields[].env` | 이 칸 값을 쓸 profile `.env` 이름. `.mcp.json` 의 서버 env 가 `${이름}` 으로 참조해야 한다 |

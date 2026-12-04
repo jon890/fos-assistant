@@ -86,3 +86,8 @@ test("하위 에이전트를 만드는 도구와 하위 에이전트 사건은 �
 test("다른 에이전트에게 맡기는 Control Plane 도구는 연결된 서비스가 아니라 「다른 에이전트」 다", () => {
   assert.equal(toolKind("mcp__fos_assistant__agent_delegate").name, "다른 에이전트");
 });
+
+test("지식 문서 도구는 기억 종류로 묶인다", () => {
+  assert.deepEqual(toolKind("mcp__fos_assistant__knowledge_write"), toolKind("memory_read"));
+  assert.deepEqual(toolKind("knowledge_archive"), toolKind("memory_read"));
+});

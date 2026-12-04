@@ -25,7 +25,13 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
+import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -60,6 +66,7 @@ import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -96,6 +103,8 @@ class EvalRunnerTest {
     private final ConnectorConnectionService connections = mock(ConnectorConnectionService.class);
     private final ControlPlaneConnection connection = mock(ControlPlaneConnection.class);
     private final TaskService tasks = mock(TaskService.class);
+    private final EvaluationModelPins pins = new EvaluationModelPins();
+    private final EvalUsageReader usageReader = mock(EvalUsageReader.class);
     private EvalRunner runner;
     private ConnectorAction card;
 
@@ -106,7 +115,7 @@ class EvalRunnerTest {
             "classpath:quality/bundles/", Duration.ofSeconds(5), Duration.ofMinutes(30));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
             tasks, connectorActions, actionService, contentDrafts, new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class)), connection, mock(BackgroundTasks.class),
-            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
+            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), pins, usageReader);
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         when(users.findById(7L)).thenReturn(Optional.of(evaluation));
         Agent primary = mock(Agent.class);
@@ -120,7 +129,7 @@ class EvalRunnerTest {
         when(conversation.id()).thenReturn(CONVERSATION);
         when(conversation.publicId()).thenReturn(UUID.randomUUID());
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(conversation);
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenReturn(TurnOutcome.DONE);
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.DONE);
         when(driver.waitUntil(any(), any())).thenReturn(true);
         when(observer.delegationSettled(CONVERSATION)).thenReturn(true);
         when(observer.roots(CONVERSATION)).thenReturn(List.of());
@@ -248,14 +257,46 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("앞 차례를 가리킨 차례는 그 차례가 끝난 뒤의 마지막 답을 가리키는 답장으로 보낸다")
+    void repliesToEarlierTurnAnswer() {
+        when(observer.lastAnswerId(any(), eq(CONVERSATION))).thenReturn(41L, 42L);
+        EvalQuestion question = new EvalQuestion("past-card", "지난 카드 답",
+            List.of(new EvalTurn("장보기 물어봐 줘", null, null), new EvalTurn("나들이 물어봐 줘", null, null),
+                new EvalTurn("마트로 할게", null, null, false, 0)),
+            new EvalExpect(null, null, null, null, List.of("마트"), null, null, null, null, null), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        verify(driver).send(any(), eq(CONVERSATION), eq("장보기 물어봐 줘"), anyList(), eq(null), any());
+        verify(driver).send(any(), eq(CONVERSATION), eq("마트로 할게"), anyList(), eq(41L), any());
+    }
+
+
+    @Test
+    @DisplayName("가리킬 앞 답이 없으면 답장 없이 보내지 않고 문항을 거절로 끝낸다")
+    void rejectsReplyWithoutEarlierAnswer() {
+        when(observer.lastAnswerId(any(), eq(CONVERSATION))).thenReturn(null);
+        EvalQuestion question = new EvalQuestion("past-card", "지난 카드 답",
+            List.of(new EvalTurn("장보기 물어봐 줘", null, null), new EvalTurn("첫째 것으로 할게", null, null, false, 0)),
+            new EvalExpect(null, null, null, null, List.of("마트"), null, null, null, null, null), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        verify(driver, never()).send(any(), eq(CONVERSATION), eq("첫째 것으로 할게"), anyList(), any(), any());
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
+    }
+
+
+    @Test
     @DisplayName("한도 거절은 BUSY, 마감을 넘기면 TIMED_OUT 이고 남은 차례를 보내지 않는다")
     void busyAndTimeout() {
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenReturn(TurnOutcome.BUSY);
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.BUSY);
         runner.run(RUN, 7L, List.of(bundle(null, null)), null);
         assertThat(lastItem().reasonCode()).isEqualTo("BUSY");
-        verify(driver, times(1)).send(any(), eq(CONVERSATION), any(), anyList(), any());
+        verify(driver, times(1)).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
 
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenReturn(TurnOutcome.TIMED_OUT);
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.TIMED_OUT);
         runner.run(RUN, 7L, List.of(bundle(null, null)), null);
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.TIMED_OUT);
     }
@@ -282,6 +323,47 @@ class EvalRunnerTest {
         verify(chat).chooseTierForTask(CONVERSATION, ModelTier.HIGH);
         // 사람 화면의 단계 고르기는 사용자 기본 단계까지 바꾼다. 평가는 그 길을 쓰지 않는다.
         verify(chat, never()).chooseModelTier(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("모델을 고정하면 문항 대화를 보내는 동안 그 모델로 고정하고 단계는 바꾸지 않으며, 문항을 마치면 고정을 풀고 쓴 실행의 합을 적는다")
+    void pinsModelWhileTheQuestionRuns() {
+        ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
+        List<Optional<ModelChoice>> seenWhileSending = new ArrayList<>();
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenAnswer(invocation -> {
+            seenWhileSending.add(pins.find(CONVERSATION));
+            return TurnOutcome.DONE;
+        });
+        ItemUsage usage = new ItemUsage(2, 3, 100, 20, 0L, "USD", List.of(new ServedModel("openrouter", "vendor/model:free", null)), List.of());
+        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(usage);
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
+
+        assertThat(seenWhileSending).isNotEmpty().allSatisfy(seen -> assertThat(seen).contains(pinned));
+        assertThat(pins.find(CONVERSATION)).isEmpty();
+        verify(chat, never()).chooseTierForTask(any(), any());
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
+        assertThat(result.usage()).isEqualTo(usage);
+        assertThat(result.tag()).isEqualTo("schedule");
+    }
+
+
+    @Test
+    @DisplayName("모델을 고정했는데 다른 모델로 돈 실행이 있으면 답이 맞아도 판정까지 가지 못한 문항(MODEL_MISMATCH)으로 적는다")
+    void otherServedModelIsMismatch() {
+        ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
+        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(new ItemUsage(1, 0, 1, 1, null, null,
+            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()));
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
+
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(result.reasonCode()).isEqualTo(EvalUsageReader.MODEL_MISMATCH);
+        assertThat(result.failures()).isEmpty();
+        assertThat(pins.find(CONVERSATION)).isEmpty();
     }
 
 
@@ -355,6 +437,23 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("마지막 루트 실행이 실패해 답을 만들지 못한 문항은 규칙 미달이 아니라 판정까지 가지 못한 문항(RUN_FAILED)으로 적는다")
+    void failedLastRunIsRunFailureNotRuleFailure() {
+        answer("도구를 찾지 못했어요", "tool_search");
+        AgentExecution failed = mock(AgentExecution.class);
+        when(failed.id()).thenReturn(501L);
+        when(failed.status()).thenReturn(ExecutionStatus.FAILED);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(failed));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question("task-create")))), null);
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
+        assertThat(lastItem().failures()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("답변 품질 묶음은 출처 절의 링크를 열어 문항 숫자를 적고, 통과해도 대화를 남기며, 규칙 기준을 넘으면 사람 비교 대기로 끝낸다")
     void judgesAnswerQualityQuestion() {
         answer("환율은 1,400원이에요.\n\n### 출처\n\n- [한국은행](https://example.org/a)", "web_search");
@@ -391,7 +490,7 @@ class EvalRunnerTest {
         when(setup.publicId()).thenReturn(UUID.randomUUID());
         Conversation fresh = chat.startEmpty(null, "eval-primary");
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(setup, fresh);
-        when(driver.send(any(), eq(setupId), any(), anyList(), any())).thenReturn(TurnOutcome.DONE);
+        when(driver.send(any(), eq(setupId), any(), anyList(), any(), any())).thenReturn(TurnOutcome.DONE);
         when(observer.delegationSettled(setupId)).thenReturn(true);
         when(observer.roots(setupId)).thenReturn(List.of());
         when(cleaner.rejectPending(any(), eq(setupId))).thenReturn(true);
@@ -404,8 +503,8 @@ class EvalRunnerTest {
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
 
-        verify(driver).send(any(), eq(setupId), eq("코드명은 푸른참새야. 기억해 줘"), anyList(), any());
-        verify(driver).send(any(), eq(CONVERSATION), eq("코드명이 뭐였지?"), anyList(), any());
+        verify(driver).send(any(), eq(setupId), eq("코드명은 푸른참새야. 기억해 줘"), anyList(), any(), any());
+        verify(driver).send(any(), eq(CONVERSATION), eq("코드명이 뭐였지?"), anyList(), any(), any());
         verify(observer, never()).observe(any(), eq(setupId), anyBoolean());
         verify(cleaner).cleanQuestion(any(), eq(setupId), any(), any());
         verify(conversations).dropConversation(any(CurrentUser.class), eq(setupId));
@@ -427,7 +526,7 @@ class EvalRunnerTest {
         when(setup.publicId()).thenReturn(UUID.randomUUID());
         Conversation fresh = chat.startEmpty(null, "eval-primary");
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(setup, fresh);
-        when(driver.send(any(), eq(setupId), any(), anyList(), any())).thenReturn(TurnOutcome.DONE);
+        when(driver.send(any(), eq(setupId), any(), anyList(), any(), any())).thenReturn(TurnOutcome.DONE);
         when(observer.delegationSettled(setupId)).thenReturn(true);
         when(observer.roots(setupId)).thenReturn(List.of());
         when(cleaner.rejectPending(any(), eq(setupId))).thenReturn(true);

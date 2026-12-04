@@ -1,5 +1,7 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.task.config.TaskProperties;
 import com.bifos.assistant.agent.application.AgentService;
@@ -91,6 +93,7 @@ public class TaskRunStarter {
     private final BackgroundTasks backgroundTasks;
     private final TaskRunFinisher finisher;
     private final ConnectorScheduledTasks routes;
+    private final DeployIntake intake;
 
 
     /**
@@ -103,7 +106,13 @@ public class TaskRunStarter {
         List<TaskRun> queued = runs.findByStatusOrderByScheduledForAscIdAsc(TaskRunStatus.QUEUED);
         int started = 0;
         for (TaskRun run : queued) {
-            try {
+            // 배포 중에는 발화 줄을 QUEUED 로 두고 시작만 미룬다. 풀린 뒤 지금 규칙의 시작 시한 안이면 연다(무중단 배포 스펙 REQ2).
+            // 입장권은 발화 줄을 RUNNING 으로 적거나 turn 잠금을 잡을 때까지 쥔다.
+            Optional<Admission> admitted = intake.admitAuto();
+            if (admitted.isEmpty()) {
+                break;
+            }
+            try (Admission admission = admitted.get()) {
                 if (start(run.id(), now)) {
                     started++;
                 }

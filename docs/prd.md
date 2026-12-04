@@ -91,16 +91,16 @@
 플러그인이 연결 하나를 에이전트 하나에만 붙이라고 선언하면 그 연결은 한 에이전트에만 붙는다([ADR-20261008 / connector-binding-guards](adr/ADR-20261008-connector-binding-guards.md)).
 연결 전, 해제 후, 뗀 뒤에는 그 에이전트가 플러그인 도구를 부르지 못해야 한다.
 플러그인을 하나 더 붙이는 일은 plugin 에 `assistant.json` 을 두고 운영 목록에 한 줄을 더하는 것으로 끝나고, Control Plane 과 웹을 고치지 않는다.
-누구나 자기 계정으로 쓸 수 있는 서비스의 플러그인은 이 저장소의 `connectors/` 에 두고 기여를 받는다([ADR-064](../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
+누구나 자기 계정으로 쓸 수 있는 서비스의 플러그인은 이 저장소의 `connectors/` 에 두고 기여를 받는다([ADR-20261203 / general-purpose-plugins](../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)).
 화면과 상태 계약은 [플러그인 연결](features/connectors/connector/README.md)이 갖는다.
 
 ### 토스증권 REST 확장
 
 연결한 계좌로 공식 REST 조회와 일반주문·조건주문을 사용한다. WebSocket은 포함하지 않는다.
 조회는 공식 필드와 페이지를 보존하고 계좌번호는 마스킹한다. 금융 동작은 저장한 실행 내용과 전체 전략을 사용자가 매번 승인한다.
-고액 확인은 서버가 계산한 금액을 사용자가 명시적으로 확인할 때만 허용한다. 조건주문은 외부 서비스가 미래에 자동 주문을 만들 수 있음을 표시한다.
+토스가 고액 동의를 요구해 거절한 일반 주문은 사용자가 원하면 동의 경고가 있는 새 카드로 준비한다. 사용자가 그 카드를 승인하면 동의가 함께 간다. 조건주문은 외부 서비스가 미래에 자동 주문을 만들 수 있음을 표시한다.
 완료는 [플러그인 연결](features/connectors/connector/README.md)의 공식 41개 REST operation이 실제 도구 또는 내부 인증에 연결되고 권한·필드·페이지·오류 시험을 통과한 상태다.
-일반 주문의 생성과 취소는 승인 카드에서 한 건씩 실행되게 열었다([ADR-20261013 / financial-order-opening](adr/ADR-20261013-financial-order-opening.md)). 일반 주문 정정과 조건주문 쓰기는 아직 열지 않았다. 지금 도구와 operation 은 [토스증권 플러그인](features/connectors/tossinvest-connector/README.md)가 갖는다. 금융은 승인 시점 가격·환율·전략 기준을 해시에 묶어 실행 자식에서 재검사한다.
+일반 주문의 생성과 취소는 승인 카드에서 한 건씩 실행되게 열었다([ADR-20261013 / financial-order-opening](adr/ADR-20261013-financial-order-opening.md)). 조건주문의 만들기와 취소도 같은 준비 도구와 승인 카드로 열었다(같은 ADR 의 2026-12-04 개정). 일반 주문과 조건주문의 정정은 열지 않았다. 지금 도구와 operation 은 [토스증권 플러그인](features/connectors/tossinvest-connector/README.md)가 갖는다. 금융은 승인 시점 가격, 환율, 전략 기준을 해시에 묶어 실행 자식에서 재검사한다.
 
 ## 로드맵
 
@@ -138,7 +138,7 @@
   근거는 [ADR-022](adr/ADR-022-답을-다시-생성하거나-메시지를-고치면-같은-session-에-새-버전으로-쌓는다.md) 에 있다.
 - **Hermes 가 스스로 띄운 background 하위 에이전트는 중지로 멈추지 않는다.**
   `delegate_task` 의 background 자식은 부모 run 에서 떨어져 돌고, Hermes API server 에 그 자식을 멈추는 HTTP 경로가 없다.
-  그 사실은 [`hermes/docs/hermes-contract.md`](../hermes/docs/hermes-contract.md#native-하위-에이전트를-멈추는-길) 의 「native 하위 에이전트를 멈추는 길」 절이 갖는다.
+  그 사실은 [`hermes/docs/contract/delegation.md`](../hermes/docs/contract/delegation.md#native-하위-에이전트를-멈추는-길) 의 "native 하위 에이전트를 멈추는 길" 절이 갖는다.
 - **대화를 데이터베이스에서 지우지 않는다.** 지우면 목록에서 숨긴다.
   실행 기록이 그 대화를 가리키고 비용이 거기서 나온다.
 - **결과물의 스크립트를 돌리지 않는다.** 에이전트가 만든 HTML 은 읽기만 한다.
@@ -174,7 +174,7 @@
 - 사용자가 turn 을 중지할 때 Hermes `delegate_task` 하위 에이전트를 실제로 멈추는 것.
   지금은 origin 실행이나 그 루트 실행이 `CANCELLED` 인 하위 에이전트의 Control Plane MCP 호출만 거절한다([ADR-037](../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)).
   루트와 origin 사이의 중간 실행만 중지된 경우는 보지 않는다.
-  멈출 수 있는 길은 profile 플러그인 쪽에 있고, 부모 run 이 끝난 뒤의 자식은 그 길로도 멈추지 못한다([`hermes/docs/hermes-contract.md`](../hermes/docs/hermes-contract.md#native-하위-에이전트를-멈추는-길))
+  멈출 수 있는 길은 profile 플러그인 쪽에 있고, 부모 run 이 끝난 뒤의 자식은 그 길로도 멈추지 못한다([`hermes/docs/contract/delegation.md`](../hermes/docs/contract/delegation.md#native-하위-에이전트를-멈추는-길))
 - 여러 Control Plane 이 함께 세는 사용자 실행 한도. 지금은 한 프로세스 안의 사용자 잠금으로 세고 만든다([`docs/features/agent/execution/README.md`](features/agent/execution/README.md) 의 「서버 한 대 전제」)
 - Hermes native 하위 에이전트와 cron 을 사용자 실행 한도에 넣는 것. Control Plane 이 제출하지 않아 세지 못한다
 - GitHub 가져오기([ADR-20261009 / skill-package](adr/ADR-20261009-skill-package.md))

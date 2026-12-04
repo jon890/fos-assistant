@@ -79,7 +79,7 @@ export function findDocReferences(text: string, file = "README.md"): DocReferenc
       const path = link
         ? posix.normalize(posix.join(posix.dirname(file), link[1] + match[1]))
         : match[1];
-      if (path.includes("NNN") || path.includes("%")) continue;
+      if (path.includes("NNN") || path.includes("%") || path.includes("*")) continue;
       found.push({ path, section: match[2], line: index + 1 });
       if (match[2] === undefined) continue;
       // 「A」, 「B」 와 「C」 처럼 이어 적은 절도 같은 문서의 절로 읽는다
@@ -145,6 +145,7 @@ const UNIQUE_HEADING_DIRECTORIES = [
   "backend/docs",
   "web/docs",
   "hermes/docs",
+  "hermes/docs/contract",
 ];
 
 test("코드와 프롬프트가 가리키는 문서 파일이 있다", async () => {

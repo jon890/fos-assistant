@@ -27,7 +27,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 3. 그 답이 아직 받지 않은 앞 기록이거나 이전 버전으로 숨었으면 대화 맨 아래에 그린다. 패널로 보내지 않는다.
 
 위 막대 한 줄은 기다리는 승인을 센다. 누르면 셈에 패널에만 있는 것(넘기기, 다른 대화에서 기다리는 것)이 없을 때 패널을 열지 않고 대화 안의 맨 위 승인 카드로 간다. 새 승인 줄이 생겨도 패널을 저절로 열지 않는다(사용자 2026-12-02). 이 대화의 승인 알림으로 들어오면 패널을 열지 않고 그 승인 카드로 가며, 다른 대화에서 기다리는 것이 있을 때만 "할 일" 탭을 연다.
-처음부터 끝나 있던 원고 저장("끝난 저장 N건 보기")만 옆 패널의 "할 일" 탭에 남는다. 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면" 과 [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md) 이 갖는다.
+처음부터 끝나 있던 원고 저장("끝난 저장 N건 보기")만 옆 패널의 "할 일" 탭에 남는다. 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면" 과 [ADR-20261204 / side-panel-tasks](../../../../web/docs/adr/ADR-20261204-side-panel-tasks.md) 이 갖는다.
 코드는 `components/chat/approval-list.tsx`(상태를 드는 훅 `useApprovalList`)가 갖는다.
 
 | 때 | 화면 |
@@ -199,7 +199,7 @@ sequenceDiagram
 
 #### 이름 대응
 
-Hermes 는 MCP 도구를 `mcp__<서버>__<도구>` 로 등록하면서 글자를 바꾸고 긴 이름을 줄인다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「MCP 도구의 등록 이름」).
+Hermes 는 MCP 도구를 `mcp__<서버>__<도구>` 로 등록하면서 글자를 바꾸고 긴 이름을 줄인다([`hermes/docs/contract/tool-hooks.md`](../../../../hermes/docs/contract/tool-hooks.md#mcp-도구의-등록-이름) 의 "MCP 도구의 등록 이름").
 등록 이름에서 원래 이름을 되찾을 수 없으므로, 설치가 대응을 그 profile 의 `.fos-connector-tools.json` 에 적는다. 형식은 `hermes/plugins/dashboard-profile-api/connector_state.py` 가 갖는다.
 hook 은 `prefix` 로 그 호출이 어느 플러그인 서버의 것인지만 알고, 원래 도구 이름은 `tools` 에서만 찾는다. 이 파일이 있는 profile 에서만 hook 이 플러그인 도구 호출을 묻는다.
 
@@ -313,7 +313,7 @@ manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.of
 | 같은 승인을 두 번 누른다 | 둘째는 `CONNECTOR_ACTION_NOT_PENDING` 이다. 실행은 한 번이다 |
 | "내 브라우저"를 쓰는 플러그인의 줄을 승인했는데 브라우저를 켜지 못한다 | 승인 트랜잭션 전에 켜 보고(`ConnectorApprovalBrowser`), 못 켜면 409 `CONNECTOR_BROWSER_UNAVAILABLE` 이다. 줄은 `PENDING` 그대로라 다시 승인할 수 있고, 승인 피드백 사건도 생기지 않는다. 기능이 꺼졌으면 `BROWSER_DISABLED` 다([browser-cowork 스펙](../../browser/browser-cowork/spec.md) 의 REQ2) |
 | 실행 요청이 시간 안에 답하지 않거나 연결이 끊긴다 | `UNKNOWN`. 다시 실행하지 않는다 |
-| 도구가 `errors` 표에서 `outcome_unknown` 인 코드로 끝난다 | `UNKNOWN`. 다시 실행하지 않는다. 그 코드와, 선언한 `retry_key` 의 값 하나를 `result_text` 에 남겨 자동 turn 입력에 싣는다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md)). 에이전트가 그 값을 실어 같은 도구를 다시 부르면 상시 허락과 대화 허락을 보지 않고 새 승인을 받는다 |
+| 도구가 `errors` 표에서 `outcome_unknown` 인 코드로 끝난다 | `UNKNOWN`. 다시 실행하지 않는다. 그 코드와 선택으로 선언한 `retry_key` 의 값 하나를 `result_text` 에 남겨 자동 turn 입력에 싣는다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md)). 에이전트가 그 값을 실어 같은 도구를 다시 부르면 상시 허락과 대화 허락을 보지 않고 새 승인을 받는다 |
 | 실행을 보낸 뒤 서버가 다시 뜬다 | 기동 정리(`ConnectorActionSweeper`)가 `EXECUTING` 을 `UNKNOWN` 으로 바꾸고 대화에 전한다 |
 | 실행의 시간 제한보다 오래 `EXECUTING` 으로 남았다 | 주기 정리(`ConnectorActionExpirer`)가 결과를 적지 못한 것으로 보고 `UNKNOWN` 으로 바꾼다 |
 | 사용자가 거절한다 | `REJECTED`. 알림 줄만 남긴다 |
@@ -334,7 +334,7 @@ manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.of
 ### 승인 대기 안내를 모델이 읽는 방식
 
 **승인 카드를 띄운 판정 글은 `[승인 대기]` 로 시작한다.** 일반 승인(`ConnectorApprovalReply.PENDING_MARKER`)과 금융 준비(`ConnectorFinancialProducer.APPROVAL_PENDING_MESSAGE`)가 같은 표시를 쓴다.
-Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도구 결과처럼 `<untrusted_tool_result>` 로 감싼다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md#도구-결과를-바꾸는-hook)).
+Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도구 결과처럼 `<untrusted_tool_result>` 로 감싼다([`tool-hooks.md`](../../../../hermes/docs/contract/tool-hooks.md#도구-결과를-바꾸는-hook)).
 감싸기 머리말이 외부 데이터로 읽으라고 하므로, 모델은 표시 없이 온 승인 대기 안내를 확인되지 않은 주장으로 읽고 「승인 카드가 확인되지 않았다」 고 답했다(2026-11-02 운영, 프리장 지정가와 정규장 금액 주문 두 번).
 그래서 trusted 인 공통 실행 지침(`ContextAssembler` 의 「승인 카드」 절)이 그 표시를 설명한다.
 
@@ -353,7 +353,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 코드는 `ConnectorActionService`, `ConnectorActionApproval`, `ConnectorActionLifecycle` 이 갖는다.
 새로고침 뒤 승인 대기 상태와 가짜 Hermes 호출 수는 [승인·거절 탐색 QA](../../../../web/test/browser/README.md#승인거절-탐색-qa)에서 확인한다.
 
-바뀔 예정. 쇼핑 구매에서는 판매처 단추를 누를 때 구매를 승인하고, 플러그인이 주문서를 확인한 뒤 결제 단계까지 진행한다. [쇼핑 구매 설계](../purchase-flow/design.md#pr4-단추-한-번)
+바뀔 예정. 쇼핑 구매에서는 판매처 단추를 누를 때 구매를 승인하고, 플러그인이 주문서를 확인하고 사람이 결제수단 카드에서 허락한 결제수단으로 결제 단계까지 진행한다. [쇼핑 구매 설계](../purchase-flow/design.md#pr4-단추-한-번)
 
 ### 승인의 불변식
 
@@ -412,7 +412,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 
 - Control Plane 은 승인 줄의 에이전트에 붙은 바인딩의 profile 로 보낸다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)). 대시보드는 승인 여부를 다시 확인하지 않는다
 - 플러그인 MCP 서버를 자식으로 한 번 띄워 등록 이름이 `hermes_tool` 과 같은 도구가 정확히 하나일 때 부른다. 시간 제한은 `CONNECTOR_EXECUTE_TIMEOUT_SECONDS` 이고 동시 실행은 `call` 과 같은 한도를 함께 쓴다
-- 도구가 `errors` 표에 있는 코드로 실패하면 그 코드와 복구 계약을 싣고, Control Plane 은 같은 규칙으로 다시 검증해 `FAILED` 줄에 저장한다. `outcome_unknown` 인 코드는 504 로 답해 `UNKNOWN` 이 된다. 504 본문에는 그 코드와 선언한 재시도 식별자만 싣고, Control Plane 은 같은 형식으로 다시 검증해 `UNKNOWN` 줄에 저장한다
+- 도구가 `errors` 표에 있는 코드로 실패하면 그 코드와 복구 계약을 답에 넣고, Control Plane 은 같은 규칙으로 다시 검증해 `FAILED` 줄에 저장한다. `outcome_unknown` 인 코드는 504 로 답해 `UNKNOWN` 이 된다. 504 본문에 그 코드를 넣고, 선언이 있으면 재시도 식별자를 더한다. `upstream: true` 를 선언한 코드는 실패와 결과 모름의 본문에 제한한 외부 오류를 더한다. Control Plane 은 카탈로그의 `upstream_errors` 와 대조해 저장하고 결과 turn 에서 외부 글로 감싼다
 - 도구가 오류 없이 끝났는데 구조화 결과도 JSON 텍스트도 없으면 첫 텍스트 칸의 글로 성공을 답한다. 실행된 쓰기를 실패로 기록하지 않기 위해서다
 - 플러그인의 도구 하나는 프로세스 안의 상태에 기대지 않아야 한다. 이 경로는 Hermes 가 쥔 MCP 연결이 아니라 새 프로세스에서 돈다
 
@@ -477,12 +477,12 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 - [ ] [배포 뒤 원격 확인](../../chat/content-draft/README.md#배포-뒤-원격-확인) 표를 그 테스트 글로 돌았다. start 는 1회, 재접속과 재시작 뒤 추가 start 와 저장 클릭은 0회, claim 뒤의 불확실한 결과는 `UNKNOWN` 이다
 - [ ] [읽기 부작용 확인](../naver-blog-connector/README.md#읽기-부작용-확인) 을 같은 자리에서 돌아 `read_draft` 를 `WRITE` 로 둘지 정했다
 - [x] `UNKNOWN` 뒤 새 snapshot 재저장을 감수할지 정했다. 감수(2026-10-13 사용자 결정)했고, 그 뒤 결과를 기다리는 `UNKNOWN` 은 #526 이 막았다([승인 요청과 조회 port](../../chat/content-draft/README.md#승인-요청과-조회-port) 의 `CONTENT_DRAFT_RESULT_UNKNOWN`)
-- [ ] 두 확인의 결과를 [ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 적었다
+- [ ] 두 확인의 결과를 [ADR-20261204 / naver-blog-draft-reading](../../../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 적었다
 
 토스 매매 개방은 아래가 모두 채워지고 소유자가 개방을 명시적으로 승인해야 Go 다.
 
 - [x] [매매 개방 조건](../tossinvest-connector/README.md#매매-개방-조건) 표의 모든 줄이 「있음」 이다. 승인 카드의 summary 와 계좌 표시, 공개 진입점 연결이 이 표에 든다
-- [x] 첫 개방은 `create_order` 와 `cancel_order` 뿐이다. `modify_order` 와 조건주문 쓰기는 별도 개방이다
+- [x] 열린 금융 동작은 일반 주문과 조건주문의 만들기와 취소다. 금융 준비는 플러그인 선언(`operations`)에 있는 도구만 넘기고 두 정정은 선언하지 않는다
 
 Go 를 낸 뒤 개방 PR 을 배포하고 아래를 확인한다. 어긋나면 [되돌리기](../tossinvest-connector/README.md#되돌리기) 로 닫는다.
 
@@ -804,7 +804,7 @@ purge는 메시지와 첨부를 정리하면서 두 플러그인 테이블의 �
 연결을 붙인 에이전트가 플러그인에서 읽은 글이 모델, 셸, 웹, 다른 플러그인, Memory, 결과물, 기록으로 가는 길을 갖는다.
 길마다 지금 무엇이 막고 무엇이 막지 않는지, 제품 정책상 허용인지 승인인지 거절인지를 흐름 판정 코드와 함께 적는다.
 원칙과 기본값을 지금 바꾸지 않은 까닭은 [ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md) 가 갖는다.
-이 절은 실제 유출 사고를 다루지 않고, 지원하는 도구로 생길 수 있는 흐름의 범위를 정한다. 실행 공간은 [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 과 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 가 갖는다.
+이 절은 실제 유출 사고를 다루지 않고, 지원하는 도구로 생길 수 있는 흐름의 범위를 정한다. 실행 공간은 [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 과 [`hermes/docs/contract/sandbox.md`](../../../../hermes/docs/contract/sandbox.md) 가 갖는다.
 
 ### 원칙
 
@@ -835,7 +835,7 @@ purge는 메시지와 첨부를 정리하면서 두 플러그인 테이블의 �
 | 승인 카드 | 사람이 그 호출의 인자를 보고 정한다. 상시 허락을 닫은 도구는 가려지는 글이 있으면 승인하지 못한다 | 상시 허락이 있는 기간의 호출. 사람이 본문을 읽지 않고 누르는 것 |
 | 실행 공간 | 등록한 profile 의 셸, 파일 도구, `execute_code` 가 profile `.env`, 연결 보관 파일, 대응 파일, 다른 사용자의 파일에 닿지 않는다 | 밖으로 나가는 요청. 실행 공간을 적용하지 않은 profile. 컨테이너 밖에서 도는 web, browser 도구 |
 | 바인딩의 주인과 공개 범위 | 연결이 붙은 에이전트는 `PRIVATE` 이고 주인이 자기 연결만 붙인다. 남이 주인의 계정으로 외부 서비스를 부르지 못한다 | 주인 자신의 실행 안에서 글이 어디로 가는지 |
-| `memory_remember` 의 바깥 도구 확인 | 그 대화의 도구가 모두 안쪽 목록(`McpMemoryRemember.INTERNAL_TOOLS`)에 들 때만 바로 저장할 수 있다. 플러그인 도구, 웹, 하위 에이전트, `agent_status` 가 하나라도 있으면 제안으로 둔다. 나머지 조건은 [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「바로 저장 판정」 이 갖는다 | 사건 저장이 실패해 도구 시작 줄이 빠진 대화 |
+| `memory_remember` 의 바깥 도구 확인 | 그 대화의 도구가 모두 안쪽 목록(`McpCaptureJudge.INTERNAL_TOOLS`)에 들 때만 바로 저장할 수 있다. 플러그인 도구, 웹, 하위 에이전트, `agent_status` 가 하나라도 있으면 제안으로 둔다. 나머지 조건은 [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 "바로 저장 판정" 이 갖는다 | 사건 저장이 실패해 도구 시작 줄이 빠진 대화 |
 | 도구 내용 가림 | 플러그인 도구의 입력과 결과는 실행 기록에 `[연결 도구 내용 가림]`만 남는다. 실행 트리에서 플러그인 호출 뒤에는 일반 도구 내용과 하위 에이전트 목표도 길이만 남긴다. 호출 전에는 비밀 모양을 가리고 길이를 자른다 | 이미 저장된 사건. 이전 turn에서 읽은 본문. Hermes가 보내기 전에 자른 원문 길이 |
 
 ### 흐름 판정 코드
@@ -877,7 +877,7 @@ purge는 메시지와 첨부를 정리하면서 두 플러그인 테이블의 �
 | RF-08a | `execute_code` 스크립트 안에서 플러그인 도구로 | 거절 | `NO_SESSION` | `fos-ctx` `pre_tool_call` | `test_read_data_flow` `test_connector_call_from_code_has_no_session_and_is_blocked` |
 | RF-09 | `web` 도구의 검색어나 주소로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 연결이 붙은 에이전트에서도 `web`은 주인 등급으로 둔다. 숨은 지시로 본문이 검색어나 주소에 실려 나갈 수 있는 위험을 감당한다(2026-10-08 사용자 결정(#320)) | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |
 | RF-10 | 내장 `browser` 도구의 주소로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 관리자 등급이고 profile 틀은 꺼 둔다. 사건 실행 트리에서는 도구 판정이 막는다 | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |
-| RF-11 | 사용자 `/workspace` 의 파일로 | 허용 | `SAME_OWNER_SINK` | 실행 공간의 사용자 디렉터리 | 별도 시험 없음. 실행 공간 측정은 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 가 갖는다 |
+| RF-11 | 사용자 `/workspace` 의 파일로 | 허용 | `SAME_OWNER_SINK` | 실행 공간의 사용자 디렉터리 | 별도 시험 없음. 실행 공간 측정은 [`hermes/docs/contract/sandbox.md`](../../../../hermes/docs/contract/sandbox.md) 가 갖는다 |
 | RF-12 | `artifact_write` 결과물로 | 허용 | `SAME_OWNER_SINK` | Control Plane. 대화 주인만 읽고 스크립트와 외부 이미지를 막는 머리글을 붙인다. 결과물 안의 링크는 사용자가 누르면 새 창으로 열린다 | `ArtifactTest` 의 머리글 시험과 남의 대화 시험, `test_read_data_flow` `test_control_plane_sinks_keep_body_and_get_signed_context` |
 | RF-13 | `memory_remember` 로 | 사용자 승인 | `PROPOSAL_ONLY` | Control Plane. 대화에 바깥 도구가 있으면 제안이다 | `McpMemoryRememberToolTest` 의 플러그인 READ 시험과 바깥 도구 시험 |
 | RF-14 | `follow_up_propose` 로 | 사용자 승인 | `PROPOSAL_ONLY` | Control Plane. 사람이 받아들여야 할 일이 된다 | `McpFollowUpToolTest` |
@@ -897,7 +897,7 @@ RF-21의 근거는 Hermes v0.21.5(태그 `v2026.9.24`)의 소스다.
 
 | 번호 | 흐름 | 판정 | 코드 | 판정하는 곳 | 합성 시험 |
 | --- | --- | --- | --- | --- | --- |
-| RC-01 | 실행 공간을 적용한 profile 의 셸이 `.env` 나 보관 파일로 | 거절 | `CREDENTIAL_ABSENT` | 실행 공간에 그 경로가 없다 | 운영과 같은 이미지의 측정. [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「측정 결과」 |
+| RC-01 | 실행 공간을 적용한 profile 의 셸이 `.env` 나 보관 파일로 | 거절 | `CREDENTIAL_ABSENT` | 실행 공간에 그 경로가 없다 | 운영과 같은 이미지의 측정. [`hermes/docs/contract/sandbox.md`](../../../../hermes/docs/contract/sandbox.md#측정-결과) 의 "측정 결과" |
 | RC-02 | 실행 공간을 적용하지 않은 profile 의 셸이 `.env` 나 보관 파일로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. ADR-083 이 감수한다 | 해당 없음 |
 | RC-03 | 스킬 앞머리가 값을 실행 공간에 넣게 하는 길 | 거절 | `CREDENTIAL_ABSENT` | Control Plane 의 스킬 저장과 도구 저장(`AGENT_SKILL_REQUESTS_SECRETS`), 대시보드 plugin 의 manifest 검증 | `SkillFrontmatterTest`, `AgentToolServiceTest`, `test_connectors_contract` |
 | RC-04 | 실행 기록, 승인 카드, 응답으로 | 허용(가림) | `REDACTED_RECORD` | `ToolDetailRedactor`. 비밀 모양과 비밀 키 이름의 값을 가린다 | `ToolDetailRedactorTest` |

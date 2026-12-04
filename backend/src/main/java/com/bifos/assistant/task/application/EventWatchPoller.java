@@ -1,5 +1,7 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.connector.connection.application.ConnectorEventWatches;
@@ -77,6 +79,7 @@ public class EventWatchPoller {
     private final TransactionTemplate transactions;
     private final BackgroundTasks backgroundTasks;
     private final Clock clock;
+    private final DeployIntake intake;
 
     private final AtomicBoolean running = new AtomicBoolean();
 
@@ -101,10 +104,20 @@ public class EventWatchPoller {
     }
 
 
-    /** 켜진 바인딩을 번호 순으로 하나씩 확인한다. */
+    /**
+     * 켜진 바인딩을 번호 순으로 하나씩 확인한다.
+     *
+     * <p>배포 중이면 Hermes 의 사건 목록을 읽기 전에 멈춘다. 읽은 위치를 옮기지 않아 풀린 뒤 다음 돌기가 같은 사건을 다시 읽는다(무중단 배포 스펙
+     * REQ2). 입장권은 살펴보기의 turn 잠금을 잡을 때까지 쥔다.
+     */
     public void checkAll() {
         for (EventWatchTarget target : watches.targets()) {
-            try {
+            Optional<Admission> admitted = intake.admitAuto();
+            if (admitted.isEmpty()) {
+                log.info("배포 중이라 사건 감지 확인을 풀린 뒤로 미룬다");
+                return;
+            }
+            try (Admission admission = admitted.get()) {
                 check(target);
             } catch (RuntimeException ex) {
                 log.warn("사건 감지 확인이 실패했다 bindingId={}", target.bindingId(), ex);

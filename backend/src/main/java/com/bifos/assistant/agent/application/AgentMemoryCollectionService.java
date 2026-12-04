@@ -33,6 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
  * (ADR-053, ADR-20261008 / agent-memory-grants-admin).
  *
  * <p>커넥터 에이전트와 찾지 못한 에이전트는 아무것도 받지 않는다. 커넥터 에이전트는 줄이 있어도 같다(ADR-045).
+ *
+ * <p>찾은 에이전트는 줄과 상관없이 {@link AgentMemoryGrants#KNOWLEDGE} 를 받는다. 그 collection 은 줄로 두지 않고 관리자의 저장도 바꾸지 않는다
+ * (ADR-20261203 / personal-knowledge).
  */
 @Slf4j
 @Service
@@ -56,8 +59,11 @@ public class AgentMemoryCollectionService {
         if (agent.isEmpty()) {
             return AgentMemoryGrants.none();
         }
-        List<AgentMemoryCollection> rows = grants.findByIdAgentId(agentId);
-        return new AgentMemoryGrants(rows.stream().map(AgentMemoryCollection::collection).collect(Collectors.toSet()));
+        Set<String> collections = grants.findByIdAgentId(agentId).stream()
+            .map(AgentMemoryCollection::collection)
+            .collect(Collectors.toSet());
+        collections.add(AgentMemoryGrants.KNOWLEDGE);
+        return new AgentMemoryGrants(collections);
     }
 
 
@@ -111,17 +117,19 @@ public class AgentMemoryCollectionService {
      * <p>목록에 없는 key 의 거절은 잠금 뒤에 지금 줄을 읽고 한다. 잠금 전에 판정하면 다른 저장이 동시에 뗀 줄을 기준으로 받아들인다.
      * 바뀐 것이 없으면 아무것도 쓰지 않는다.
      *
-     * @param next 받을 collection 전체다. 비어 있으면 모두 뗀다
+     * @param next 받을 collection 전체다. 비어 있으면 모두 뗀다. {@link AgentMemoryGrants#KNOWLEDGE} 는 늘 받으므로 무시한다
      * @param listedCollections 그룹의 collection 목록 key 다. 지금 받는 줄의 key 는 목록에 없어도 둘 수 있다
      * @param changedByUserId 바꾸는 관리자다
      * @throws ApiException 없거나 지운 에이전트면 {@code AGENT_NOT_FOUND}, 목록에도 지금
      * 줄에도 없는 collection 이 있으면 {@code VALIDATION_FAILED}
      */
     @Transactional
-    public void replace(Long agentId, Set<String> next, Set<String> listedCollections, Long changedByUserId) {
+    public void replace(Long agentId, Set<String> requested, Set<String> listedCollections, Long changedByUserId) {
         requireEditable(agents.findByIdForUpdate(agentId));
         Map<String, AgentMemoryCollection> current = grants.findByIdAgentId(agentId).stream()
+            .filter(row -> !AgentMemoryGrants.KNOWLEDGE.equals(row.collection()))
             .collect(Collectors.toMap(AgentMemoryCollection::collection, Function.identity()));
+        Set<String> next = requested.stream().filter(key -> !AgentMemoryGrants.KNOWLEDGE.equals(key)).collect(Collectors.toSet());
         for (String key : next) {
             if (!listedCollections.contains(key) && !current.containsKey(key)) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "no such memory collection");

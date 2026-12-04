@@ -37,6 +37,7 @@
 | 엔티티 | `Conversation` 은 이 칸을 넣지도 고치지도 않는다. 먼저 읽어 둔 대화를 저장할 때 그 사이 바뀐 대기 줄을 덮지 않는다 |
 | 글 번호 | 줄 안의 마지막 번호보다 크고 받은 시각의 마이크로초 이상이다. 비운 뒤 더한 글이 보낸 글의 번호를 다시 받지 않는다. 서버 시계가 크게 뒤로 가지 않는다는 전제다 |
 | 버전 2(2026-11-16) | 글에 `messageId`(이미 보인 steer 말풍선의 번호)나 `steering`(끼우기를 기다리는 중)이 차면 `version` 2 로 그 칸을 함께 쓴다. 없으면 버전 1 그대로다. 앞 이미지는 버전 2 를 읽지 못한다고 보고 그 줄을 보내지 않는다. 상한은 `messageId` 가 없는 글만 센다([ADR-20261116 / run-steer](ADR-20261116-run-steer.md)) |
+| 가리킨 메시지(2026-12-03) | 지난 선택 카드의 답인 글은 `replyMessageId` 를 더 쓴다. 버전은 올리지 않는다. 앞 이미지는 모르는 칸을 버리고 그 글을 평범한 글로 보낸다([지난 선택 카드 설계](../features/chat/open-ask-cards/design.md)) |
 
 **글마다 테이블 행 하나를 두는 것을 기각했다.** 대기 글은 보내기 전까지만 있고 대화 하나에 다섯 개를 넘지 않는다. 대화와 수명이 같아 따로 둘 까닭이 없다.
 
@@ -61,7 +62,7 @@
 화면이 Enter 와 보내기 단추를 막았고, 서버는 두 번째 turn 을 `CONVERSATION_BUSY` 로 거절하며 그 글을 저장하지 않았다.
 답이 길거나 도구를 여러 번 부르는 turn 에서는 사용자가 떠오른 말을 적어 두고 끝나기를 기다려야 했다.
 
-Hermes 에는 도는 실행에 지시를 더하는 `POST /v1/runs/{run_id}/steer` 가 있다([`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md)).
+Hermes 에는 도는 실행에 지시를 더하는 `POST /v1/runs/{run_id}/steer` 가 있다([`hermes/docs/contract/runs-api.md`](../../hermes/docs/contract/runs-api.md)).
 그러나 steer 는 실행이 `running` 일 때만 받고, 실행이 먼저 끝나면 넣지 못한 글이 종료 상태의 `pending_steer` 로 돌아오며, 중지하면 버려진다.
 어느 경우에도 넣지 못한 글을 받아 둘 자리가 Control Plane 에 있어야 한다.
 그래서 대기열을 먼저 만들고 steer 는 그 위에 얹는다.

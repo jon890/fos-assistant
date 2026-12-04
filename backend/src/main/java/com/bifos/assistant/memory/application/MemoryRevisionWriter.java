@@ -69,7 +69,7 @@ class MemoryRevisionWriter {
      */
     void beforeDelete(CurrentUser user, Memory memory) {
         saveRevision(memory, MemoryChangeType.DELETED, user);
-        memories.clearSupersededBy(memory.id());
+        memories.releaseSupersededBy(memory);
         vectorCache.evict(memory.id());
     }
 

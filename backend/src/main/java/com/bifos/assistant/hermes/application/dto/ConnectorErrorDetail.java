@@ -15,13 +15,13 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>대시보드 plugin 이 manifest 의 {@code errors} 표로 걸러 보내지만 Control Plane 도 같은 규칙으로 다시 본다. 코드는 대문자와
  * 숫자와 밑줄로 64자까지, 세부 칸은 넷까지이고 칸 이름은 소문자로 시작하는 32자까지, 값은 절댓값 10억 이하의 정수와
- * boolean 만이다. 규칙에 맞지 않는 칸은 버린다. 글 값을 받지 않으므로 외부 서비스의 오류 원문이 이 길로 들어오지 못한다.
+ * boolean 만이다. 규칙에 맞지 않는 칸은 버린다. 외부 서비스의 설명은 선언을 확인한 뒤 별도 칸에 둔다.
  *
  * @param code 커넥터가 선언한 오류 코드
  * @param details 세부 칸. 값은 {@link Long} 이나 {@link Boolean} 이다. 없으면 빈 map
  * @param recovery 복구 어휘. 선언하지 않았으면 null
  */
-public record ConnectorErrorDetail(String code, Map<String, Object> details, ConnectorRecovery recovery) {
+public record ConnectorErrorDetail(String code, Map<String, Object> details, ConnectorRecovery recovery, String upstream) {
 
 
     /** 승인 줄의 {@code result_text} 에 저장한 글이 이 형식임을 밝히는 {@code kind} 값이다. 성공 결과 글과 구분한다. */
@@ -36,6 +36,16 @@ public record ConnectorErrorDetail(String code, Map<String, Object> details, Con
     private static final Pattern DETAIL_KEY = Pattern.compile("[a-z][a-z0-9_]{0,31}");
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+    public ConnectorErrorDetail(String code, Map<String, Object> details, ConnectorRecovery recovery) {
+        this(code, details, recovery, null);
+    }
+
+
+    public ConnectorErrorDetail withoutUpstream() {
+        return upstream == null ? this : new ConnectorErrorDetail(code, details, recovery);
+    }
+
 
     /** 세부 값은 상한 안의 {@link Long} 과 {@link Boolean} 만 받는다. 다른 값은 저장 글을 만들 수 없어 여기서 막는다. */
     public ConnectorErrorDetail {
@@ -67,7 +77,8 @@ public record ConnectorErrorDetail(String code, Map<String, Object> details, Con
             details(answer.get("details")),
             recovery != null && recovery.isString()
                 ? ConnectorRecovery.fromWord(recovery.asString()).orElse(null)
-                : null));
+                : null,
+            ConnectorUpstreamError.read(answer.get("upstream"))));
     }
 
 
@@ -111,6 +122,7 @@ public record ConnectorErrorDetail(String code, Map<String, Object> details, Con
         if (recovery != null) {
             stored.put("recovery", recovery.word());
         }
+        ConnectorUpstreamError.write(stored, upstream);
         return stored.toString();
     }
 

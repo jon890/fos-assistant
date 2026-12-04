@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.domain;
 
+import com.bifos.assistant.agent.application.dto.AgentMemoryGrants;
 import java.util.List;
 
 /**
@@ -20,6 +21,9 @@ public record MemoryCollection(String key, String displayName) {
         new MemoryCollection("finance", "재무"),
         new MemoryCollection("home", "집"),
         new MemoryCollection("identity", "신원"));
+
+    /** 그룹 목록 끝에 늘 붙는 개인 지식 collection 이다(ADR-20261203 / personal-knowledge). 그룹 설정 줄에 두지 않는다. */
+    public static final MemoryCollection KNOWLEDGE = new MemoryCollection(AgentMemoryGrants.KNOWLEDGE, "개인 지식");
 
     /** {@link #DEFAULTS} 의 key 만 순서대로 모은 목록이다. */
     public static final List<String> DEFAULT_KEYS = DEFAULTS.stream().map(MemoryCollection::key).toList();

@@ -4,11 +4,13 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.shared.concurrent.CallerLogContext;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ApiExceptionLog;
+import com.bifos.assistant.shared.web.SseShutdown;
 import java.time.Duration;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -26,10 +28,19 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class ChatEventStreams {
 
     private final Duration heartbeat;
+    private final SseShutdown shutdown;
 
 
-    public ChatEventStreams(@Value("${assistant.chat.stream-heartbeat:20s}") Duration heartbeat) {
+    @Autowired
+    public ChatEventStreams(@Value("${assistant.chat.stream-heartbeat:20s}") Duration heartbeat, SseShutdown shutdown) {
         this.heartbeat = heartbeat;
+        this.shutdown = shutdown;
+    }
+
+
+    /** 서버 종료를 보지 않는 스트림이다. Spring 없이 controller 를 만드는 검사가 쓴다. */
+    public ChatEventStreams(Duration heartbeat) {
+        this(heartbeat, new SseShutdown());
     }
 
 
@@ -40,7 +51,7 @@ public class ChatEventStreams {
      * {@link ApiException} 은 전역 처리기와 같은 수준으로 남긴다({@link ApiExceptionLog}).
      */
     public SseEmitter open(Consumer<Consumer<ChatEvent>> work) {
-        SseEmitter emitter = new SseEmitter(0L);
+        SseEmitter emitter = shutdown.register(new SseEmitter(0L));
         Channel channel = new Channel(emitter);
         Thread worker = Thread.ofVirtual().name("chat-stream-").start(CallerLogContext.wrap(() -> {
             try {
@@ -71,7 +82,7 @@ public class ChatEventStreams {
      * 응답이 열리면 먼저 쓴다.
      */
     public SseEmitter follow(Function<Consumer<ChatEvent>, Runnable> subscribe) {
-        SseEmitter emitter = new SseEmitter(0L);
+        SseEmitter emitter = shutdown.register(new SseEmitter(0L));
         Channel channel = new Channel(emitter);
         channel.comment("connected");
         Runnable unsubscribe = subscribe.apply(event -> {

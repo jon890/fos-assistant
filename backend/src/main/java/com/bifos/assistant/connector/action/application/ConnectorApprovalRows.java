@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
@@ -31,6 +32,7 @@ public class ConnectorApprovalRows {
     private final AppUserRepository users;
     private final ConnectorActionBodies bodies;
     private final ConnectorActionSignals signals;
+    private final ConnectorWorkLogs workLogs;
 
 
     public ConnectorApprovalRows(
@@ -39,11 +41,22 @@ public class ConnectorApprovalRows {
         ConnectorActionBodies bodies,
         ApplicationEventPublisher events,
         NotificationService notifications,
-        ConversationNotices conversations) {
+        ConversationNotices conversations,
+        ConnectorWorkLogs workLogs) {
         this.actions = actions;
         this.users = users;
         this.bodies = bodies;
         this.signals = new ConnectorActionSignals(events, notifications, conversations);
+        this.workLogs = workLogs;
+    }
+
+
+    /**
+     * 승인 줄이 아닌 판정 줄을 저장한다. 허용한 쓰기면 같은 트랜잭션에서 작업 기록을 쓴다(ADR-20261203 / work-log). 기록이 실패하면 예외가 나가
+     * 트랜잭션과 함께 줄도 되돌려진다.
+     */
+    public ConnectorAction storeDecided(ConnectorAction action, AgentExecution origin, Optional<ToolPolicy> declared, String argsJson) {
+        return workLogs.storeDecided(action, origin, declared, argsJson);
     }
 
 

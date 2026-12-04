@@ -50,7 +50,7 @@
 앞 단락은 대화 turn 만 지나고 맡긴 실행은 지나지 않는다. `instructions` 는 모든 실행이 지난다. 목록은 고정 지침(답변 형식, 도구 호출) 바로 뒤, 범위마다 다른 절과 사람마다 다른 기억 글 앞에 둔다. 그래야 실행마다 같은 앞부분이 길어져 모델 제공사의 프롬프트 캐시에 함께 든다.
 
 **스펙이 말하는 「실행 입력」 은 Hermes 요청 본문의 `instructions` 값이다.** 검증은 그 값을 본다.
-[`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「부모의 `instructions` 는 자식에게 가지 않는다」 는 Hermes 가 넘기지 않는다는 뜻이다. 맡긴 실행은 Control Plane 이 `AgentRunner` 에서 따로 조립하므로 같은 목록을 받는다.
+[`delegation.md`](../../../../hermes/docs/contract/delegation.md#부모의-instructions-는-자식에게-가지-않는다) 의 "부모의 `instructions` 는 자식에게 가지 않는다" 는 Hermes 가 넘기지 않는다는 뜻이다. 맡긴 실행은 Control Plane 이 `AgentRunner` 에서 따로 조립하므로 같은 목록을 받는다.
 
 ## 인터페이스와 데이터
 

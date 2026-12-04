@@ -14,6 +14,9 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.deploy.application.dto.Admission;
+import com.bifos.assistant.deploy.application.dto.DeployIntakeReopened;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -68,6 +71,7 @@ public class NextTurnDispatcher {
     private final BackgroundTasks backgroundTasks;
     private final SteerLedger steerLedger;
     private final ConversationEntry entry;
+    private final DeployIntake intake;
 
     private final Clock clock = Clock.systemUTC();
 
@@ -153,12 +157,34 @@ public class NextTurnDispatcher {
     }
 
 
+    /**
+     * 이어지는 실행(대기 메시지, 위임 결과, 승인 결과)을 여는 자리다. 배포가 끊길 일이 없다는 답을 받은 뒤에는 열지 않고 저장된 채 둔다. 받지
+     * 않기가 풀리면 {@link #onIntakeReopened} 가 다시 연다(무중단 배포 스펙 REQ4). 입장권은 turn 잠금을 잡을 때까지 쥔다.
+     */
     public void tryNext(Long conversationId) {
-        resettleSteer(conversationId);
-        if (tryPendingOrSkipUnreadable(conversationId)) {
+        Optional<Admission> admitted = intake.admitFollowUp();
+        if (admitted.isEmpty()) {
+            log.info("배포 중이라 다음 turn 을 풀린 뒤로 미룬다 conversationId={}", conversationId);
             return;
         }
-        wake.tryWake(conversationId);
+        try (Admission admission = admitted.get()) {
+            resettleSteer(conversationId);
+            if (tryPendingOrSkipUnreadable(conversationId)) {
+                return;
+            }
+            wake.tryWake(conversationId);
+        }
+    }
+
+
+    /** 받지 않기가 풀리면 미뤄 둔 대기 메시지와 결과를 기동 뒤와 같은 차례로 이어 준다. 운영 요청 스레드를 붙잡지 않게 따로 돈다. */
+    @EventListener
+    public void onIntakeReopened(DeployIntakeReopened event) {
+        try {
+            backgroundTasks.start("deploy-reopened-" + event.pauseId(), this::dispatchAfterStartup);
+        } catch (RuntimeException | Error ex) {
+            log.warn("받지 않기가 풀린 뒤 대화를 깨우지 못했다 pauseId={}", event.pauseId(), ex);
+        }
     }
 
 

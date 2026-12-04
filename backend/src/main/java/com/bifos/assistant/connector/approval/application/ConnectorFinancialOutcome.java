@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import java.time.Instant;
 import lombok.AccessLevel;
@@ -26,6 +27,12 @@ final class ConnectorFinancialOutcome {
      * @param result 실패 결과. 응답을 잃었으면 null. 성공 결과는 받지 않는다
      */
     static void settle(ConnectorAction action, ConnectorActionExecution row, CallResult result, ConnectorActionBodies bodies, Instant now) {
+        settle(action, row, result, null, bodies, now);
+    }
+
+
+    static void settle(ConnectorAction action, ConnectorActionExecution row, CallResult result, ConnectorUnknownDetail unknown,
+        ConnectorActionBodies bodies, Instant now) {
         if (action.status() != ActionStatus.EXECUTING) {
             throw new IllegalStateException("connector action must be EXECUTING but is " + action.status());
         }
@@ -35,7 +42,11 @@ final class ConnectorFinancialOutcome {
         boolean consumed = row != null && row.consumedAt() != null;
         if (result == null) {
             if (row == null || consumed) {
-                action.unknown(now);
+                if (unknown == null) {
+                    action.unknown(now);
+                } else {
+                    bodies.unknown(action, unknown.toStored(), now);
+                }
             } else {
                 bodies.fail(action, ConnectorCallError.UNAVAILABLE.word(), null, now);
             }

@@ -26,6 +26,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -198,24 +200,34 @@ public final class ChatDtos {
      * 응답 중에 보내는 메시지다. 글만 받는다.
      *
      * @param steer 입력창에 쓴 글이다. 참이면 도는 실행에 끼워 넣어 본다(ADR-20261116 / run-steer). 카드 답은 싣지 않는다
+     * @param replyMessageId 지난 선택 카드에 한 답이면 그 카드가 든 답의 번호(open-ask-cards 설계). 아니면 null
      */
     public record PendingMessageRequest(
         @NotBlank @Size(max = 8000) String text,
-        Boolean steer) {
+        Boolean steer,
+        Long replyMessageId) {
 
         public PendingMessageRequest(String text) {
-            this(text, null);
+            this(text, null, null);
+        }
+
+
+        public PendingMessageRequest(String text, Boolean steer) {
+            this(text, steer, null);
         }
     }
 
     /**
      * @param messageId 이미 대화에 보인 steer 말풍선의 번호. 화면은 멈추지 않은 줄에서 이 글을 그리지 않는다. 보통 글은 null
      * @param steering 끼우기 답을 기다리는 중이다. 취소할 수 없다
+     * @param replyMessageId 지난 선택 카드에 한 답이면 그 카드가 든 답의 번호. 대기 말풍선이 인용 상자를 그린다. 아니면 null
      */
-    public record PendingMessageView(Long id, String text, Instant createdAt, Long messageId, boolean steering) {
+    public record PendingMessageView(
+        Long id, String text, Instant createdAt, Long messageId, boolean steering, Long replyMessageId) {
         static PendingMessageView from(PendingMessage message) {
             return new PendingMessageView(
-                message.id(), message.content(), message.createdAt(), message.messageId(), message.steering());
+                message.id(), message.content(), message.createdAt(), message.messageId(), message.steering(),
+                message.replyMessageId());
         }
     }
 
@@ -382,9 +394,10 @@ public final class ChatDtos {
 
     /**
      * 대화의 답 아래에 그릴 기억 기록 하나다(ADR-20261007 / memory-remember).
-     * <p>{@code kind} 는 {@code CREATED}, {@code UPDATED}, {@code PROPOSED} 이고 {@code status} 는 항목의 지금 승인 상태다. 풀지
+     * <p>{@code kind} 는 {@code CREATED}, {@code UPDATED}, {@code PROPOSED}, {@code ARCHIVED} 이고 {@code status} 는 항목의 지금 승인 상태다. 풀지
      * 못한 항목은 본문을 싣지 않는다. {@code replacedTitles} 는 합치기에서 대신한(제안이면 대신할) 옛 기억 가운데 요청자가 지금 읽을 수 있는 것의
-     * 제목이고 합치기가 아니면 빈 배열이다.
+     * 제목이고 합치기가 아니면 빈 배열이다. {@code document} 는 개인 지식 문서의 기록이고, {@code archive} 는 그 항목이 보관(제안이면 보관 제안)이다
+     * (ADR-20261203 / personal-knowledge).
      */
     public record MemoryCaptureView(
         Long id,
@@ -398,7 +411,10 @@ public final class ChatDtos {
         boolean alwaysInject,
         boolean externalRead,
         Instant createdAt,
-        List<String> replacedTitles) {
+        List<String> replacedTitles,
+        boolean document,
+        String documentKey,
+        boolean archive) {
         static MemoryCaptureView from(CapturedMemory captured, Long answerExecutionId) {
             var capture = captured.capture();
             var memory = captured.memory();
@@ -414,7 +430,10 @@ public final class ChatDtos {
                 memory.alwaysInject(),
                 capture.externalRead(),
                 capture.createdAt(),
-                captured.replacedTitles());
+                captured.replacedTitles(),
+                memory.entryType() == MemoryEntryType.DOCUMENT,
+                memory.documentKey(),
+                memory.retrieval() == MemoryRetrieval.ARCHIVE);
         }
     }
 

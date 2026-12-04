@@ -70,7 +70,7 @@ class AgentMemoryCollectionServiceTest {
     void newAgentsReceiveCoreOnce() {
         Agent agent = agents.save(agent());
 
-        assertThat(service.grantsOf(agent.id()).collections()).containsExactly("core");
+        assertThat(service.grantsOf(agent.id()).collections()).containsExactlyInAnyOrder("core", AgentMemoryGrants.KNOWLEDGE);
 
         agents.save(agent);
         agents.saveAndFlush(agents.findById(agent.id()).orElseThrow());
@@ -88,7 +88,7 @@ class AgentMemoryCollectionServiceTest {
         agents.save(agents.findById(agent.id()).orElseThrow());
         agents.saveAndFlush(agents.findById(agent.id()).orElseThrow());
 
-        assertThat(service.grantsOf(agent.id()).collections()).containsExactly("career");
+        assertThat(service.grantsOf(agent.id()).collections()).containsExactlyInAnyOrder("career", AgentMemoryGrants.KNOWLEDGE);
     }
 
 
@@ -97,7 +97,7 @@ class AgentMemoryCollectionServiceTest {
     void agentsSavedWithFlushAlsoReceiveCore() {
         Agent agent = agents.saveAndFlush(agent());
 
-        assertThat(service.grantsOf(agent.id()).collections()).containsExactly("core");
+        assertThat(service.grantsOf(agent.id()).collections()).containsExactlyInAnyOrder("core", AgentMemoryGrants.KNOWLEDGE);
     }
 
 
@@ -110,7 +110,7 @@ class AgentMemoryCollectionServiceTest {
 
         AgentMemoryGrants granted = service.grantsOf(agent.id());
 
-        assertThat(granted.collections()).containsExactlyInAnyOrder("core", "career", "identity");
+        assertThat(granted.collections()).containsExactlyInAnyOrder("core", "career", "identity", AgentMemoryGrants.KNOWLEDGE);
     }
 
 
@@ -123,12 +123,12 @@ class AgentMemoryCollectionServiceTest {
 
 
     @Test
-    @DisplayName("줄을 모두 뺀 에이전트는 core 도 받지 않는다")
-    void agentsWithEveryRowRemovedReceiveNothing() {
+    @DisplayName("줄을 모두 뺀 에이전트는 core 도 받지 않고 개인 지식만 받는다")
+    void agentsWithEveryRowRemovedReceiveOnlyKnowledge() {
         Agent agent = agents.save(agent());
         grants.deleteAll(grants.findByIdAgentId(agent.id()));
 
-        assertThat(service.grantsOf(agent.id()).collections()).isEmpty();
+        assertThat(service.grantsOf(agent.id()).collections()).containsExactly(AgentMemoryGrants.KNOWLEDGE);
     }
 
 
@@ -141,7 +141,7 @@ class AgentMemoryCollectionServiceTest {
 
         service.replace(agent.id(), Set.of("career"), LISTED, ADMIN_ID);
 
-        assertThat(service.grantsOf(agent.id()).collections()).containsExactly("career");
+        assertThat(service.grantsOf(agent.id()).collections()).containsExactlyInAnyOrder("career", AgentMemoryGrants.KNOWLEDGE);
         // 새것부터 낸다. 한 저장의 기록은 collection key 순서로 들어가므로 core 가 career 보다 뒤에 들어갔다.
         assertThat(service.recentChangesOf(agent.id()))
             .extracting(
@@ -195,13 +195,13 @@ class AgentMemoryCollectionServiceTest {
 
 
     @Test
-    @DisplayName("빈 목록이면 모두 떼어 그 에이전트는 아무것도 받지 않는다")
+    @DisplayName("빈 목록이면 모두 떼어 그 에이전트는 개인 지식만 받는다")
     void emptyListRevokesEverything() {
         Agent agent = agents.save(agent());
 
         service.replace(agent.id(), Set.of(), LISTED, ADMIN_ID);
 
-        assertThat(service.grantsOf(agent.id()).collections()).isEmpty();
+        assertThat(service.grantsOf(agent.id()).collections()).containsExactly(AgentMemoryGrants.KNOWLEDGE);
         assertThat(service.recentChangesOf(agent.id()))
             .extracting(AgentMemoryCollectionChange::collection, AgentMemoryCollectionChange::changeType)
             .containsExactly(tuple("core", AgentMemoryCollectionChangeType.REVOKED));
@@ -223,7 +223,7 @@ class AgentMemoryCollectionServiceTest {
         grants.save(AgentMemoryCollection.of(agent.id(), "identity"));
         service.replace(agent.id(), Set.of("core", "identity"), LISTED, ADMIN_ID);
 
-        assertThat(service.grantsOf(agent.id()).collections()).containsExactlyInAnyOrder("core", "identity");
+        assertThat(service.grantsOf(agent.id()).collections()).containsExactlyInAnyOrder("core", "identity", AgentMemoryGrants.KNOWLEDGE);
     }
 
 

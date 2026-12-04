@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.context.application.ContextAssembler;
+import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.infra.MemoryRepository;
@@ -16,6 +17,7 @@ import com.bifos.assistant.memory.presentation.MemoryDtos.CreateDocumentRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentSummaryView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.MemoryView;
+import com.bifos.assistant.memory.presentation.MemoryDtos.PlaceDocumentRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UpdateDocumentRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -45,6 +47,9 @@ class MemoryDocumentTest {
     MemoryService memories;
 
     @Autowired
+    KnowledgeDocuments knowledge;
+
+    @Autowired
     MemoryRepository repository;
 
     @Autowired
@@ -67,7 +72,7 @@ class MemoryDocumentTest {
     void setUp() {
         revisionRepository.deleteAll();
         repository.deleteAll();
-        controller = new MemoryDocumentController(memories, currentUser);
+        controller = new MemoryDocumentController(memories, currentUser, knowledge);
         as(DAD);
     }
 
@@ -201,10 +206,35 @@ class MemoryDocumentTest {
 
 
     @Test
+    @DisplayName("개인 지식의 주인만 읽은 판 번호로 보관하고 되살릴 수 있다")
+    void archivesAndRestoresOwnKnowledge() {
+        DocumentView document = controller.create(new CreateDocumentRequest("knowledge", NAME, "이사 준비", MARK));
+        DocumentSummaryView archived = controller.archive(document.id(), new PlaceDocumentRequest(document.revision()));
+        assertThat(archived.archived()).isTrue();
+        assertThat(controller.list()).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo(document.id());
+            assertThat(row.archived()).isTrue();
+        });
+        assertThat(controller.get(document.id()).content()).isEqualTo(MARK);
+        assertCode(() -> controller.restore(document.id(), new PlaceDocumentRequest(document.revision())), ErrorCode.MEMORY_REVISION_CONFLICT);
+
+        as(KID);
+        assertCode(() -> controller.restore(document.id(), new PlaceDocumentRequest(archived.revision())), ErrorCode.MEMORY_NOT_FOUND);
+
+        as(DAD);
+        DocumentSummaryView restored = controller.restore(document.id(), new PlaceDocumentRequest(archived.revision()));
+        assertThat(restored.archived()).isFalse();
+        assertThat(restored.revision()).isEqualTo(archived.revision() + 1);
+        DocumentView ordinary = createDocument();
+        assertCode(() -> controller.archive(ordinary.id(), new PlaceDocumentRequest(ordinary.revision())), ErrorCode.MEMORY_NOT_FOUND);
+    }
+
+
+    @Test
     @DisplayName("문서는 Memory 목록에 나오지 않는다")
     void documentIsNotListedAsMemory() {
         Long id = createDocument().id();
-        MemoryController memoryController = new MemoryController(memories, context, sources, currentUser);
+        MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge);
 
         assertThat(memoryController.readable()).extracting(MemoryView::id).doesNotContain(id);
     }
