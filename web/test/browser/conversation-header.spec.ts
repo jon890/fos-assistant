@@ -39,10 +39,16 @@ test("기본 비서의 답에는 이름표가 없고 다른 에이전트의 답�
     const mentioned = await page.request.post("/api/chat", {
       data: { conversationId, text: "운동화 찾아줘" },
     });
+    expect(mentioned.ok()).toBeTruthy();
     const { executionId } = (await mentioned.json()) as { executionId: number };
     await relabelExecution(isolatedMember.email, executionId, shopper);
 
+    const history = page.waitForResponse((response) =>
+      new URL(response.url()).pathname ===
+        `/api/chat/conversations/${conversationId}/messages/page` && response.ok(),
+    );
     await page.goto(`/chat/${conversationId}`);
+    await (await history).finished();
     const answers = page.getByTestId("assistant-message");
     await expect(answers).toHaveCount(2);
     await expect(answers.first().getByTestId("answer-agent-name")).toHaveCount(0);
