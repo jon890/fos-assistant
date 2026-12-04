@@ -21,6 +21,13 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     Optional<ProductOffer> findByPublicIdAndUserId(UUID publicId, Long userId);
 
 
+    /**
+     * 잠그기 전에 대화 번호만 읽는다. 카드 엔티티를 먼저 올리면 이어지는 잠금 읽기가 잠금 전 상태를 그대로 쓴다.
+     */
+    @Query("select o.conversationId from ProductOffer o where o.publicId = :publicId and o.userId = :userId")
+    Optional<Long> findConversationIdByPublicIdAndUserId(@Param("publicId") UUID publicId, @Param("userId") Long userId);
+
+
     Optional<ProductOffer> findFirstByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(
         Long userId, Long conversationId, OfferStatus status, Instant now);
 

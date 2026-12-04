@@ -1051,7 +1051,7 @@ action을 지우면 실행 내용도 지운다.
 | `connector_id`, `binding_id` | 그 호출의 플러그인과 바인딩. 고를 때 이 바인딩으로 주문서 준비를 부른다 |
 | `dedupe_key` | VARCHAR(64) NOT NULL UNIQUE. 같은 도구 호출의 다시 오기를 한 카드로 묶는다. 승인 줄의 `dedupe_key` 와 같은 식이다 |
 | `snapshot`, `snapshot_key_id` | MEDIUMTEXT, BIGINT NOT NULL. 플러그인이 낸 카드 원문 JSON 의 암호문과 그 key. 지난 구매가가 있어 늘 암호화하고, 암호화가 꺼져 있으면 카드를 만들지 않는다. AAD 는 `product_offer:<id>:column:snapshot:user:<주인>` |
-| `status` | `OPEN`, `CHOSEN`, `CANCELLED`, `EXPIRED`, `FOLDED`. 상태 이름은 `OfferStatus` 가 갖는다. 줄을 잠그고 `OPEN` 에서 한 번만 바뀐다. 수명이 지난 `OPEN` 은 읽을 때 `EXPIRED` 로 보이고, 고르기가 오면 `EXPIRED` 로 적는다. 같은 대화에 새 카드가 생기면 대화 줄을 먼저 잠그고 그 트랜잭션에서 수명 안의 `OPEN` 만 `FOLDED` 로 적는다. 이미 고른 카드와 승인 줄은 바꾸지 않는다. 준비가 승인 카드를 열지 못하면 `CHOSEN` 을 `OPEN` 으로 되돌린다. 적용된 표 주석은 처음 네 값만 적는다. 주석만 고치려고 마이그레이션을 더하지 않는다 |
+| `status` | `OPEN`, `CHOSEN`, `CANCELLED`, `EXPIRED`, `FOLDED`. 상태 이름은 `OfferStatus` 가 갖는다. 줄을 잠그고 `OPEN` 에서 한 번만 바뀐다. 수명이 지난 `OPEN` 은 읽을 때 `EXPIRED` 로 보이고, 고르기가 오면 `EXPIRED` 로 적는다. 같은 대화에 새 카드가 생기면 대화 줄을 먼저 잠그고 그 트랜잭션에서 수명 안의 `OPEN` 만 `FOLDED` 로 적는다. 고르기와 취소는 대화 줄을 잠근 뒤에 다시 읽은 상태로 판단한다. 이미 고른 카드와 승인 줄은 바꾸지 않는다. 준비가 승인 카드를 열지 못하면 `CHOSEN` 을 `OPEN` 으로 되돌린다. 적용된 표 주석은 처음 네 값만 적는다. 주석만 고치려고 마이그레이션을 더하지 않는다 |
 | `expires_at` | 만든 때부터 30분 |
 | `choice` | VARCHAR(4096) NULL. 고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 원문으로 다시 계산한 예상 합계(`total_krw`), 판매처를 누른 시각(`chosen_at`)을 담은 JSON. 주문서 실행을 시작할 때 이 값을 다시 대조한다 |
 | `action_id` | BIGINT NULL, FK 없음. 고른 뒤 열린 승인 줄(`connector_action.id`). 하나뿐이다 |
