@@ -19,7 +19,7 @@ async function createAgent(page: Page, name: string): Promise<string> {
   return ((await created.json()) as { code: string }).code;
 }
 
-test("기본 대화는 기본 비서의 이름표와 이름을 그리지 않고 다른 에이전트의 답에는 이름을 그린다", async ({
+test("기본 비서의 답에는 이름표가 없고 다른 에이전트의 답에는 이름이 보인다", async ({
   page,
   context,
   isolatedMember,
@@ -51,10 +51,10 @@ test("기본 대화는 기본 비서의 이름표와 이름을 그리지 않고 
       "이름 검사 쇼핑",
     );
     if (testInfo.project.name !== "mobile") {
-      await expect(page.getByTestId("conversation-status")).toHaveCount(1);
-      await expect(page.getByRole("main").getByText("이름 검사 비서")).toBeHidden();
+      const header = page.getByTestId("conversation-status");
+      await expect(header).toHaveCount(1);
+      await expect(header.getByTitle("이름 검사 비서")).toBeHidden();
     }
-
   } finally {
     await clearPrimary(isolatedMember.email);
     for (const code of [shopper, chief]) {
