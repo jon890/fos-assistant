@@ -10,4 +10,6 @@ covers: `docs/features/agent/multi-task-card/spec.md`, `docs/features/agent/mult
 
 하위 작업 실행이 넘기기나 승인을 남기고 끝나면 줄이 멈추고(`PAUSED`) 자리를 비운다. 사람이 넘기기를 닫거나, 저장한 로그인으로 다시 로그인하거나, 승인이 끝나면 같은 Hermes session 으로 대화 메시지 없이 다시 실행한다. 하위 작업의 승인 결과는 비서의 자동 turn 이 아니라 그 하위 작업이 받고, `approval_resume` 은 부른 실행의 하위 작업 안의 승인만 고른다. 줄과 일 그만두기 API(`POST .../works/{workId}/subtasks/{subtaskId}/stop`, `POST .../works/{workId}/stop`), 하위 작업 넘기기의 "그만할래요", 맡긴 답의 중지가 같은 그만두기로 남은 넘기기와 승인을 정리한다.
 
-일을 만드는 도구와 카드, 결과 답은 아직 켜지 않아 사용자에게 달라진 것은 한도 하나다.
+일의 모든 하위 작업이 끝나면 끝남인 줄이 있는 일만 그 일 하나를 담은 결과 답을 알림 줄 없이 연다(`WorkResultSource`). 결과 답을 열 수 없으면 실행 없는 실패 묶음으로 남겨 다시 전달로 받는다. 카드 응답(`GET .../tasks`)은 일 하나를 카드 하나(`workId`, `subtasks`)로 내고 하위 작업 줄 상태로 카드 상태를 계산한다.
+
+일을 만드는 도구와 웹의 일 카드는 아직 켜지 않아 사용자에게 달라진 것은 한도 하나다.

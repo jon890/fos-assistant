@@ -10,7 +10,7 @@ import {
 import { ListTodo } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TooltipButton } from "@/components/ui/tooltip-button";
-import { activeAskAnswer, progressLine } from "@/lib/todo";
+import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
 import {
@@ -188,7 +188,7 @@ export function useConversationTodo({
     (sum, waiting) => sum + waiting.approvals + waiting.handoffs,
     0,
   );
-  const line = progressLine({
+  const counts = {
     running: activeTasks
       .filter((card) => card.state === "RUNNING")
       .map((card) => card.taskId),
@@ -196,7 +196,8 @@ export function useConversationTodo({
       .filter((card) => card.state === "NEEDS_ACTION")
       .map((card) => card.taskId),
     loose: approvals.count + handoffs.count + elsewhereCount + (ask ? 1 : 0),
-  });
+  };
+  const line = progressLine(counts);
   // 패널에 남는 것은 지난 저장과 챙기는 할 일이다. 대화 흐름에 확인할 것이 있으면 패널은 그리로 가는 안내를 보인다.
   const inFlow = line !== null;
   const hasContent =
@@ -370,6 +371,8 @@ export function useConversationTodo({
     },
     progress,
     entry,
+    /** 위 막대 "확인할 일" 이 1건 이상이다 */
+    needsAction: needsCount(counts) > 0,
     status: browserCards.status,
     panel:
       panelTarget?.kind === "todo" ? (

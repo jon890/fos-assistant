@@ -5,14 +5,16 @@ on:
     # labeled 는 넣지 않는다. pr-size 가 PR 마다 라벨을 붙여, 넣으면 진행 중인 CI 가 취소되고 다시 돈다.
     # 「검사:전체」 라벨은 붙인 뒤의 다음 push 부터 적용된다.
     types: [opened, synchronize, reopened]
+  # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
   # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
   # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
   push:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # 한국 시간 매일 04:23. PR 이 거의 없는 시간에 전체 검사를 돌려 동시 job 한도를 PR CI 와 다투지 않는다.
-    - cron: '23 19 * * *'
+    # 한국 시간 04:23, 10:23, 16:23, 22:23. 6시간마다 main 에서 느린 검사까지 모두 돌려 머지된 회귀를 반나절 안에 드러낸다.
+    # 6시간 간격 조합 가운데 PR 을 열고 머지하는 일이 가장 적은 시각이라 동시 job 한도를 PR CI 와 덜 다툰다(최근 PR 200개의 시각으로 고름).
+    - cron: '23 1,7,13,19 * * *'
 
 permissions:
   contents: read

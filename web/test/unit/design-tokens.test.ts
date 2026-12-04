@@ -99,6 +99,17 @@ test(":root 와 .dark 가 새 토큰을 모두 값으로 선언한다", async ()
   }
 });
 
+test("젤리 캐릭터의 색을 라이트와 다크에서 모두 hex 로 선언한다", async () => {
+  // 젤리 캐릭터만 쓰는 색이라 @theme 에 두지 않는다(docs/features/chat/agent-avatar/design.md 의 「캐릭터 그림(PR2)」).
+  const source = await readFile(GLOBALS_CSS, "utf-8");
+  const jelly = ["fill", "deep", "ink", "shine", "blush", "drop"].map((name) => `jelly-${name}`);
+  for (const selector of [":root", ".dark"]) {
+    const body = block(source, selector);
+    const missing = jelly.filter((name) => !new RegExp(`^\\s*--${name}:\\s*#[\\da-f]{6};`, "im").test(body));
+    assert.deepEqual(missing, [], `${selector} 에 빠진 젤리 토큰: ${missing.join(", ")}`);
+  }
+});
+
 test("옛 토큰 이름이 globals.css 어디에도 남지 않는다", async () => {
   const source = await readFile(GLOBALS_CSS, "utf-8");
   const variables = new Set([

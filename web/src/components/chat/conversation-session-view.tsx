@@ -15,6 +15,7 @@ import { ConversationNotFound } from "./conversation-not-found";
 import { TopBarSlot } from "@/components/shell/chat-chrome";
 import { cn } from "cn";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
+import { useJellyFace } from "./use-jelly-face";
 import { useConversationTodo } from "./use-conversation-todo";
 import type { Props } from "./conversation-session-view-types";
 
@@ -116,6 +117,7 @@ export function ConversationSessionView({
     paging,
     messagesLoading,
   });
+  const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
   const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
   if (notFound) {
@@ -136,7 +138,9 @@ export function ConversationSessionView({
             progress={todo.progress}
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
-            {...(room ? { room, status: todo.status, assistantName } : {})}
+            {...(room
+              ? { room, status: todo.status, assistantName, face: face.look! }
+              : {})}
           />
         )}
         {room ? (
@@ -187,6 +191,7 @@ export function ConversationSessionView({
             // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
             skillCommandChips={skillCommandsEnabled}
             assistantName={currentAgent?.primary ? assistantName : null}
+            liveAvatar={face.liveAvatar}
             selectedVersions={selectedVersions}
             onVersionChange={changeVersion}
             onRegenerate={

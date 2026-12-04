@@ -3,6 +3,7 @@ package com.bifos.assistant.context.application;
 import com.bifos.assistant.context.application.InstructionRows.Row;
 import com.bifos.assistant.context.application.InstructionRows.Version;
 import com.bifos.assistant.context.application.dto.DefaultChangeAction;
+import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
 import com.bifos.assistant.context.application.dto.SharedInstructionSection;
 import com.bifos.assistant.context.application.dto.SharedInstructionState;
@@ -66,6 +67,22 @@ public class SharedInstructionEditor {
         return InstructionSections.all().stream()
             .map(section -> view(section, decode(admin.groupId(), section, rows.get(section.key().settingKey())), people, false))
             .toList();
+    }
+
+
+    /**
+     * 그 범위의 실행에 들어가는 공통 지침 전체 글이다. 실행 조립과 같은 함수로 만든다(설계 DECISION9). 실행마다 바뀌는 지시와 기억 구역은 넣지 않는다.
+     *
+     * @throws ApiException 관리자가 아니면 {@code FORBIDDEN}, 읽지 못한 줄이 있으면 {@code SHARED_INSTRUCTION_UNREADABLE}. 실행은 그 절을 기본값으로
+     * 조립하지만 미리보기는 목록 읽기처럼 오류로 올린다(설계 「실패와 일관성」)
+     */
+    public String preview(CurrentUser admin, InstructionScope scope) {
+        requireAdmin(admin);
+        Map<String, String> rows = settings.readByPrefix(admin.groupId(), GroupSetting.INSTRUCTION_PREFIX);
+        for (InstructionSections.Section section : InstructionSections.all()) {
+            decode(admin.groupId(), section, rows.get(section.key().settingKey()));
+        }
+        return SharedInstructions.compose(admin.groupId(), rows, scope);
     }
 
 
@@ -260,6 +277,7 @@ public class SharedInstructionEditor {
             last == null ? null : last.savedByName(),
             last == null ? null : last.savedAt(),
             last == null ? null : last.reason(),
+            section.qualityBundles(),
             withVersions ? versions : List.of());
     }
 

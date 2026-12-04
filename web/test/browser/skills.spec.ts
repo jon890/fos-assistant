@@ -242,6 +242,7 @@ test("참고 파일이 20개를 넘거나 10만 자를 넘거나 합계가 1MB �
   await upload.setInputFiles(
     Array.from({ length: 21 }, (_, i) => ({ name: `f${i + 1}.md`, mimeType: "text/markdown", buffer: Buffer.from("x") })),
   );
+  await expect(page.getByText("references/f21.md", { exact: true })).toBeVisible();
   await save.click();
   await expect(page.getByRole("alert").filter({ hasText: "참고 파일은 20개까지 둘 수 있어요." })).toBeVisible();
 
@@ -249,6 +250,7 @@ test("참고 파일이 20개를 넘거나 10만 자를 넘거나 합계가 1MB �
   await page.getByLabel("스킬 이름").fill("over-limit");
   await page.getByRole("textbox", { name: "SKILL.md 본문" }).fill(skillMd("over-limit", "한도를 넘어요"));
   await upload.setInputFiles({ name: "long.md", mimeType: "text/markdown", buffer: Buffer.from("x".repeat(100_001)) });
+  await expect(page.getByText("references/long.md", { exact: true })).toBeVisible();
   await save.click();
   await expect(page.getByRole("alert").filter({ hasText: "long.md 파일이 100,000자를 넘어요." })).toBeVisible();
 
@@ -262,6 +264,7 @@ test("참고 파일이 20개를 넘거나 10만 자를 넘거나 합계가 1MB �
       buffer: Buffer.from("x".repeat(100_000)),
     })),
   );
+  await expect(page.getByText("references/big11.md", { exact: true })).toBeVisible();
   await save.click();
   await expect(page.getByRole("alert").filter({ hasText: "합쳐 1MB 까지 저장할 수 있어요." })).toBeVisible();
   expect(puts).toEqual([]);

@@ -11,6 +11,7 @@ import java.util.List;
  * @param revision 그 절의 쓰기 번호. 줄이 없으면 0 이다. 쓰기 요청이 함께 보낸다
  * @param baseDefault 마지막 저장 때의 기본값. 고치지 않은 절이면 null 이다
  * @param lastSavedAt 마지막 버전의 시각. 기본값으로 되돌린 버전도 센다. 버전이 없으면 null 이다
+ * @param qualityBundles 그 절과 짝인 품질 묶음 id. 없으면 빈 목록이다
  * @param versions 새것부터의 이력. 목록 읽기에서는 비어 있다
  */
 public record SharedInstructionSection(
@@ -26,5 +27,6 @@ public record SharedInstructionSection(
     String lastSavedByName,
     Instant lastSavedAt,
     String lastReason,
+    List<String> qualityBundles,
     List<SharedInstructionVersion> versions) {
 }
