@@ -238,7 +238,7 @@ public class HandoffRelogins {
         Optional<CurrentUser> owner = sync ? Optional.empty() : owner(action);
         if (owner.isPresent() && resumesOnServer(owner.get(), action)) {
             try {
-                if (continuation.resume(owner.get(), action.conversationId(), HandoffNeed.LOGIN,
+                if (continuation.resume(owner.get(), action.conversationId(), HandoffNeed.LOGIN, handoffs.titleOf(action),
                     () -> handoffs.close(action, false, HandoffOutcome.DONE)) == HandoffCloseResult.ALREADY_CLOSED) {
                     return false;
                 }

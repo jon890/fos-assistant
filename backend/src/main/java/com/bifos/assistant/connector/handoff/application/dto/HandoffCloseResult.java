@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
 /**
- * 단추로 넘기기를 닫은 답이다. 웹은 {@link #CONTINUE} 와 {@link #STOPPED} 에서만 단추의 글을 다음 메시지로 보낸다. 뜻은
+ * 단추로 넘기기를 닫은 답이다. 웹은 {@link #CONTINUE} 에서만 이어 가는 글을 다음 메시지로 보낸다. 뜻은
  * {@code docs/features/chat/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
  */
 public enum HandoffCloseResult {
@@ -11,7 +11,7 @@ public enum HandoffCloseResult {
     RESUMED,
     /** 이 요청이 닫았고 연결만 부탁한 사이트 연결이 끝났다. 대화에 연결 알림 줄을 남겼고 글을 보내지 않는다. */
     CONNECTED,
-    /** 이 요청이 닫았고 사람이 그만뒀다. */
+    /** 이 요청이 닫았고 사람이 그만뒀다. 대화에 그 사이트의 일만 그만뒀다는 알림 줄을 남겼고 웹은 글을 보내지 않는다. */
     STOPPED,
     /** 이 요청이 닫았지만 남긴 탭이나 연결이 없어 이어 가지 않는다. 대화에 알림 줄을 남겼다. */
     UNAVAILABLE,

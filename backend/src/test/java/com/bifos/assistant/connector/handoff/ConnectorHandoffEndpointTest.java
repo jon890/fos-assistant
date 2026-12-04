@@ -71,6 +71,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -539,14 +540,40 @@ class ConnectorHandoffEndpointTest {
         assertThat(handoffs.open(user(), conversation.id())).singleElement()
             .satisfies(card -> assertThat(card.handoffId()).isEqualTo(second));
 
+        String site = handoffs.open(user(), conversation.id()).getFirst().connectorTitle();
         assertThat(controller.close(conversation.publicId(), second, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
             .isEqualTo(HandoffCloseResult.STOPPED);
         assertThat(handoffs.open(user(), conversation.id())).isEmpty();
         assertThat(jdbc.queryForList("SELECT read_at FROM notification"))
             .extracting(row -> row.get("READ_AT") != null)
             .containsExactly(true, true);
-        assertThat(systemLines()).isEmpty();
+        assertThat(systemLines()).containsExactly(site + " 일은 그만뒀어요. 다른 일은 그대로 이어 가요.");
         verify(tabs, never()).close(anyLong(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만 닫고, 그 사이트 이름으로 그만뒀다는 알림 줄만 남기며 비서에게 보낼 글을 만들지 않는다")
+    void stopClosesOnlyThatCardAndNamesItsSite() throws Exception {
+        conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
+        UUID stopped = handoffOf("root-25", "call-25", "TAB1", "naver-shopping");
+        UUID kept = handoffOf("root-26", "call-26", "TAB2", "naver-blog");
+        asOwner();
+        Map<UUID, String> sites = handoffs.open(user(), conversation.id()).stream()
+            .collect(Collectors.toMap(HandoffView::handoffId, HandoffView::connectorTitle));
+        assertThat(sites.get(stopped)).isNotEqualTo(sites.get(kept));
+
+        assertThat(controller.close(conversation.publicId(), stopped, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
+            .isEqualTo(HandoffCloseResult.STOPPED);
+
+        assertThat(handoffs.open(user(), conversation.id())).singleElement()
+            .satisfies(card -> assertThat(card.handoffId()).isEqualTo(kept));
+        assertThat(systemLines()).containsExactly(sites.get(stopped) + " 일은 그만뒀어요. 다른 일은 그대로 이어 가요.");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .as("그만두기는 사용자 메시지도 turn 도 만들지 않는다")
+            .allSatisfy(message -> assertThat(message.role()).isEqualTo(MessageRole.SYSTEM));
+        assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE dedupe_key = ?", String.class,
+            ConnectorActionKey.of(PROFILE, "root-25", "root-25", "call-25").value())).isEqualTo("STOPPED");
     }
 
 

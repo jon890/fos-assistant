@@ -30,6 +30,9 @@ import org.springframework.stereotype.Service;
  * 넘기기 카드의 단추가 그 카드 하나를 닫는다(spec REQ3, REQ4). 닫기는 열린 줄에만 시각을 적는 조건부 갱신이라, 같은 카드를 두 창에서 눌러도
  * 처음 닫은 요청만 단추의 글을 보내라는 답을 받는다(spec DECISION15). 글은 웹이 다음 메시지로 보낸다(설계 DECISION2).
  *
+ * <p>「그만할래요」 와 「사지 않을래요」 는 웹이 글을 보내지 않는다. 그 사이트의 일만 그만뒀다는 알림 줄을 여기서 남긴다. 「이 일은 그만할게요」 같은 글을
+ * 비서에게 보내면 대화에 함께 있던 다른 일을 멈추라는 뜻으로 읽을 수 있어서다(2026-12-04 운영에서 네이버 카드의 그만두기가 LinkedIn 일을 멈췄다).
+ *
  * <p>「다 했어요」 는 닫기 전에 이어 갈 수 있는지 본다. 남긴 탭이 없어졌거나 연결이 끊겼으면 카드를 닫고 대화에 알림 줄을 남긴 뒤 이어 가지 않는다.
  * 탭 확인은 CDP 를 부르므로 트랜잭션 밖에서 한다. 표는 {@code docs/features/chat/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
  *
@@ -43,6 +46,8 @@ public class HandoffButtons {
 
     static final String TAB_GONE = "화면이 닫혀 이어 갈 수 없어요. 다시 맡겨 주세요.";
     static final String CONNECTION_GONE = "연결이 끊겨 이어 갈 수 없어요. 「외부 서비스 연결」을 확인한 뒤 다시 맡겨 주세요.";
+    /** 그만둔 뒤의 알림 줄 끝 말이다. 대화의 다른 일은 그대로라는 것을 사람과 다음 turn 의 비서에게 함께 알린다. */
+    static final String OTHERS_KEPT = "다른 일은 그대로 이어 가요.";
 
     private final ConnectorHandoffRepository actions;
     private final ConnectorHandoffs handoffs;
@@ -88,7 +93,7 @@ public class HandoffButtons {
         }
         if (closed == HandoffOutcome.DONE && (need == HandoffNeed.LOGIN || need == HandoffNeed.CONNECTION)
             && loginContinuation.requiresServerResume(user, conversationId)) {
-            return loginContinuation.resume(user, conversationId, need, () -> handoffs.close(action, false, closed));
+            return loginContinuation.resume(user, conversationId, need, handoffs.titleOf(action), () -> handoffs.close(action, false, closed));
         }
         if (!handoffs.close(action, false, closed)) {
             return HandoffCloseResult.ALREADY_CLOSED;
@@ -97,7 +102,18 @@ public class HandoffButtons {
             notice(conversationId, blocked.get());
             return HandoffCloseResult.UNAVAILABLE;
         }
-        return outcome == HandoffCloseOutcome.DONE ? HandoffCloseResult.CONTINUE : HandoffCloseResult.STOPPED;
+        if (closed == HandoffOutcome.STOPPED) {
+            notice(conversationId, stoppedNotice(handoffs.titleOf(action), need));
+            return HandoffCloseResult.STOPPED;
+        }
+        return HandoffCloseResult.CONTINUE;
+    }
+
+
+    /** 그만둔 넘기기의 알림 줄이다. 어느 사이트의 일인지 이름으로 적어 다른 일과 섞이지 않게 한다. */
+    static String stoppedNotice(String site, HandoffNeed need) {
+        String stopped = need == HandoffNeed.PAYMENT ? site + " 결제는 하지 않고 그만뒀어요." : site + " 일은 그만뒀어요.";
+        return stopped + " " + OTHERS_KEPT;
     }
 
 
@@ -121,12 +137,12 @@ public class HandoffButtons {
     }
 
 
-    /** 카드는 이미 닫혔으므로 알림 줄을 남기지 못해도 이어 갈 수 없다는 답은 그대로 준다. 실패하면 로그만 남긴다. */
+    /** 카드는 이미 닫혔으므로 알림 줄을 남기지 못해도 답은 그대로 준다. 실패하면 로그만 남긴다. */
     private void notice(Long conversationId, String text) {
         try {
             conversations.post(conversationId, text);
         } catch (RuntimeException ex) {
-            log.warn("이어 갈 수 없다는 알림 줄을 남기지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
+            log.warn("넘기기를 닫은 알림 줄을 남기지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
         }
     }
 
