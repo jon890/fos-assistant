@@ -53,7 +53,7 @@ test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 「대화」 �
   await expect(page.getByTestId("start-assistant-name")).toHaveCount(0);
   await expect(page.getByTestId("assistant-face")).toHaveCount(0);
   await expect(page.getByTestId("header-assistant-face")).toHaveCount(0);
-  await expect(page.getByRole("main").getByTestId("agent-badge")).toHaveCount(0);
+  await expect(page.getByRole("main").locator(".agent-avatar")).toHaveCount(0);
 
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("대화방에 처음 보내는 글");
