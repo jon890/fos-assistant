@@ -11,7 +11,7 @@
 | [답변 품질](answer-quality/README.md) | 구현됨 | [스펙](answer-quality/spec.md), [설계](answer-quality/design.md) |
 | [화면 틀과 메뉴 배치](app-shell/README.md) | 구현됨 | [스펙](app-shell/spec.md), [설계](app-shell/design.md) |
 | [비서 중심 대화](assistant-hub/README.md) | 구현됨 | [스펙](assistant-hub/spec.md), [설계](assistant-hub/design.md) |
-| [화면에서 잘 보이는 비서](assistant-presence/README.md) | 설계까지 | [스펙](assistant-presence/spec.md), [설계](assistant-presence/design.md) |
+| [화면에서 잘 보이는 비서](assistant-presence/README.md) | 일부 구현 | [스펙](assistant-presence/spec.md), [설계](assistant-presence/design.md) |
 | [사진 첨부와 결과물](attachment/README.md) | 구현됨 | [스펙](attachment/spec.md) |
 | [대화와 대기열](chat/README.md) | 구현됨 | [스펙](chat/spec.md), [설계](chat/design.md) |
 | [확인할 카드는 대화 흐름에 두기](chat-flow-only/README.md) | 구현됨 | [스펙](chat-flow-only/spec.md) |

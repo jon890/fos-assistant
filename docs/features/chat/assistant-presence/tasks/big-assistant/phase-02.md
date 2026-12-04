@@ -50,23 +50,25 @@
 ### 4. 새 `web/src/components/chat/live-line.tsx`
 
 `LiveLine({ state, onClick })` 단추(`data-testid="live-line"`)는 `runningLine(state)` 의 `label` 과 `target` 을 한 칸 띄워 한 줄 말줄임으로 그린다. 걸린 시간은 없다.
-`RoomPresence` 부품은 기본 대화에서 `todo.status ?? (live ? <LiveLine/> : null) ?? todo.progress` 를 골라 `TopBarSlot slot="subtitle"` 와 `actions` 에 넣고, 머리 줄에 같은 노드를 넘길 수 있게 노드를 돌려주는 훅 `useRoomLine` 을 함께 둔다. 지금 하는 일 줄을 누르면 `scrollToLiveRef.current?.()` 를 부른다.
+`useRoomChrome({ notFound, settling, startScreen, room, todo, live, activity, conversationId })` 훅을 같은 파일에 둔다. 묶음 보임은 조건 없이 `notFound ? "shown" : settling ? "pending" : startScreen ? "start" : "shown"` 이다(대화 줄이 오기 전에도 빈 대화면 `start` 라 얼굴이 보였다 사라지지 않는다). 한 줄은 기본 대화에서만 `todo.status ?? (live && activity ? <LiveLine/> : null) ?? todo.progress` 다. `RoomTopBar({ line, entry })` 가 `TopBarSlot` 의 `subtitle`, `actions` 에 넣는다. 지금 하는 일 줄을 누르면 그 대화의 `[data-testid="message-scroll"][data-conversation-id]` 안에서 `[data-live-answer], [data-testid="pending-assistant"]` 를 찾아 `scrollIntoView({ block: "end" })` 한다. ref 를 그리는 동안 넘기면 React lint(`Cannot access refs during render`)가 막으므로 DOM 찾기를 쓴다.
 
 ### 5. `web/src/components/chat/conversation-session-view.tsx`, `web/src/components/chat/conversation-header.tsx`
 
-대화 화면은 `useShellPresence(settling ? "pending" : startScreen ? "start" : "shown")` 를 기본 대화일 때 알린다(기본 대화가 아니면 `shown`). `TopBarSlot` 세 줄을 `RoomPresence` 로 바꾼다. 머리 줄은 `room` 이면 세 칸 grid 의 가운데 칸(`header-presence`)에 `presence === "shown"` 일 때만 `AssistantPresence`(제목 `assistantName`, 얼굴 `header-assistant-face`, 제목 `header-assistant-name`, 한 줄 `line`)를 두고 오른쪽 칸에 `entry` 를 둔다. 머리 줄 높이는 묶음 높이(80px)에 `pb-3` 를 더한 값으로 고정한다. 왼쪽 얼굴을 지운다. 기본 대화가 아닌 대화는 지금 그대로다.
+대화 화면은 `useRoomChrome` 을 부르고 `TopBarSlot` 세 줄을 `RoomTopBar` 로 바꾼다. 파일은 400줄을 넘지 않는다. 머리 줄은 `room` 이면 세 칸 grid 의 가운데 칸(`header-presence`)에 `presence === "shown"` 일 때만 `AssistantPresence`(제목 `assistantName`, 얼굴 `header-assistant-face`, 제목 `header-assistant-name`, 한 줄 `line`)를 두고 오른쪽 칸에 `entry` 를 둔다. 높이는 `presence !== "start"` 일 때만 묶음 80px 에 `pb-3` 를 더한 `h-23` 으로 고정하고, 새 대화 화면은 지금 높이다. 왼쪽 얼굴을 지운다. 기본 대화가 아닌 대화(`AgentHeader`)는 지금 그대로다.
 
-### 6. `web/src/components/chat/message-list.tsx`, `web/src/components/chat/message-list-types.ts`, `web/src/components/chat/message-bubble.tsx`
+### 6. `web/src/components/chat/message-bubble.tsx`
 
-도는 답 줄(`pending-assistant` 줄과 `streaming` 인 답 줄)에 `data-live-answer` 를 단다. `MessageList` 는 선택 속성 `scrollToLiveRef` 에 스크롤 상자 안 `[data-live-answer]` 를 `scrollIntoView({ block: "end" })` 하는 함수를 넣는다.
+흐르는 답 줄(`MessageBubble` 의 `streaming`)에 `data-live-answer` 를 단다. 첫 글 전의 `pending-assistant` 줄은 test id 로 찾는다. `MessageList` 와 그 속성 타입은 바꾸지 않는다.
 
 ### 7. 이 phase 를 검증하는 새 `web/test/browser/assistant-presence.spec.ts` 와 기존 브라우저 테스트
 
-새 spec 은 360px 와 1280px 에서 "토리" 사용자의 가운데 묶음(얼굴 44px, 제목, 가로 가운데 차이 1px 안), 이름 짓기 전(휴대폰 앱 이름, 넓은 화면 제목 없음), 가짜 Hermes 검색 도구가 도는 동안 한 줄이 알약과 같은 문장과 대상이고 걸린 시간이 없는지, 위로 스크롤한 뒤 누르면 도는 답 줄 끝이 보이는지, 답이 끝나면 줄이 사라지는지, 위 막대와 머리 줄 높이가 한 줄 유무와 상관없이 같은지, 브라우저 도구 동안 큰 얼굴과 답 자리 캐릭터가 모두 `browser`, `loop` 인지, 캐릭터가 `aria-hidden` 이고 한 줄 조상에 `aria-live` 가 없는지 본다.
-기존 단언을 새 규칙에 맞춘다. `agent-avatar-motion.spec.ts`(답 자리가 보이면 눈만 깜박인다), `browser-card.spec.ts`(상태 줄이 보이면 제목이 숨는다), `warm-chat-screen.spec.ts`(얼굴이 제목 왼쪽), `agent-team-room.spec.ts`, `agent-avatar-name.spec.ts`, `conversation-header.spec.ts`, `shell.spec.ts`, `composer-start-agent.spec.ts`(`conversation-status`, 위 막대 제목 자리).
+새 사용자 도우미(`signInAsNewPerson`, `saveName`)는 `agent-avatar-name.spec.ts` 에서 `web/test/browser/new-person.ts` 로 옮겨 두 spec 이 함께 쓴다. 지금 하는 일 줄은 위 막대와 머리 줄 두 곳에 그려지므로 `filter({ visible: true })` 로 본다. 새 spec 은 360px 와 1280px 에서 "토리" 사용자의 가운데 묶음(얼굴 44px, 제목, 가로 가운데 차이 1px 안), 이름 짓기 전(휴대폰 앱 이름, 넓은 화면 제목 없음), 가짜 Hermes 검색 도구가 도는 동안 한 줄이 알약과 같은 문장과 대상이고 걸린 시간이 없는지, 위로 스크롤한 뒤 누르면 도는 답 줄 끝이 보이는지, 답이 끝나면 줄이 사라지는지, 위 막대와 머리 줄 높이가 한 줄 유무와 상관없이 같은지, 브라우저 도구 동안 큰 얼굴과 답 자리 캐릭터가 모두 `browser`, `loop` 인지, 캐릭터가 `aria-hidden` 이고 한 줄 조상에 `aria-live` 가 없는지 본다.
+기존 단언을 새 규칙에 맞춘다. `agent-avatar-motion.spec.ts`(답 자리가 보이면 눈만 깜박인다, 새 대화 화면에서 위 막대 얼굴을 본뜨는 "여섯 상태" 사진은 인사 위 캐릭터 `start-assistant` 를 본뜬다), `browser-card.spec.ts`(상태 줄이 보이면 제목이 숨는다), `warm-chat-screen.spec.ts`(얼굴이 제목 왼쪽), `agent-team-room.spec.ts`, `agent-avatar-name.spec.ts`, `conversation-header.spec.ts`, `shell.spec.ts`, `composer-start-agent.spec.ts`(`conversation-status`, 위 막대 제목 자리).
 
 
 ### 8. `web/src/components/chat/start-screen.tsx`, `web/src/app/globals.css`
+
+읽는 중 빈 자리와 이름 줄은 이름 유무와 상관없이 같은 높이(캐릭터 96px 와 이름 줄 24px)를 잡는다. 그래야 목록이 늦게 와도, 이름을 지은 사용자와 짓지 않은 사용자 모두 입력창이 밀리지 않는다.
 
 `StartScreenHeader` 의 `h1` 앞에 `data-testid="start-assistant"` 묶음(`data-start-assistant` 표지)을 둔다. 목록을 읽었고 실패하지 않았고 기본 비서가 있으면 96px(`size-24`) `AgentJelly`(`idle`, `blink`)와 지은 이름(`start-assistant-name`, 없으면 그리지 않음)을 그리고, 읽는 중이면 같은 높이의 빈 자리만 둔다. 실패나 기본 비서 없음이면 묶음을 그리지 않는다. `globals.css` 에 `html[data-keyboard="open"] [data-start-assistant]` 와 `@media (max-height: 30rem)` 숨김을 더한다.
 
@@ -83,8 +85,9 @@
 ```bash
 cd web && node --test test/unit/jelly-mood.test.ts test/unit/running-line.test.ts test/unit/activity-state.test.ts
 cd web && pnpm typecheck && pnpm lint
-cd web && pnpm test:browser test/browser/assistant-presence.spec.ts test/browser/agent-avatar-motion.spec.ts test/browser/agent-avatar-name.spec.ts test/browser/agent-team-room.spec.ts test/browser/browser-card.spec.ts test/browser/warm-chat-screen.spec.ts test/browser/conversation-header.spec.ts test/browser/shell.spec.ts test/browser/composer-start-agent.spec.ts
+cd web && pnpm test:browser test/browser/assistant-presence.spec.ts test/browser/agent-avatar-motion.spec.ts test/browser/agent-avatar-name.spec.ts test/browser/agent-team-room.spec.ts test/browser/browser-card.spec.ts test/browser/warm-chat-screen.spec.ts test/browser/conversation-header.spec.ts test/browser/shell.spec.ts test/browser/composer-start-agent.spec.ts test/browser/start-screen.spec.ts
 node scripts/docs/move-features.ts --check
+node scripts/checks/check-file-length.mjs
 ```
 
 ## 변경 파일
@@ -99,11 +102,9 @@ node scripts/docs/move-features.ts --check
 | `web/src/components/chat/live-line.tsx` | 신규 |
 | `web/src/components/chat/conversation-session-view.tsx` | 수정 |
 | `web/src/components/chat/conversation-header.tsx` | 수정 |
-| `web/src/components/chat/message-list.tsx` | 수정 |
-| `web/src/components/chat/message-list-types.ts` | 수정 |
 | `web/src/components/chat/message-bubble.tsx` | 수정 |
-| `web/src/components/chat/use-jelly-face.ts` | 수정 |
 | `web/test/browser/assistant-presence.spec.ts` | 신규 |
+| `web/test/browser/new-person.ts` | 신규 (새 사용자로 들어오기, 이름 저장, 대본 보내기 도우미를 `agent-avatar-name.spec.ts` 에서 옮긴다) |
 | `web/test/browser/agent-avatar-motion.spec.ts` | 수정 |
 | `web/test/browser/browser-card.spec.ts` | 수정 |
 | `web/test/browser/warm-chat-screen.spec.ts` | 수정 |
@@ -125,3 +126,4 @@ node scripts/docs/move-features.ts --check
 | `docs/features/chat/assistant-presence/design.md` | 수정 |
 | `web/docs/code-architecture.md` | 수정 |
 | `docs/features/**/README.md` | 신규/수정 |
+| `web/test/browser/start-screen.spec.ts` | 수정 (바뀌지 않으면 그대로 둔다) |
