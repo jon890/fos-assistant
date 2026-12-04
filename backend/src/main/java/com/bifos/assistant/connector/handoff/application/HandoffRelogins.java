@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -53,6 +54,7 @@ public class HandoffRelogins {
     private final PendingMessageService pending;
     private final HandoffLoginContinuation continuation;
     private final AppUserRepository users;
+    private final SubtaskExecutionRepository subtaskExecutions;
     private final BackgroundTasks tasks;
     private final Clock clock;
     /** 결과를 기다리는 동안 목록 API 에서 뺄 넘기기다. */
@@ -226,6 +228,13 @@ public class HandoffRelogins {
      */
     private boolean relogged(ConnectorAction action, Relogin result, boolean sync) {
         String notice = "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.";
+        if (!sync && subtaskExecutions.findSubtaskId(action.originExecutionId()) != null) {
+            // 하위 작업은 대기 메시지나 이어 가는 turn 없이 넘기기만 닫는다. 닫기 사건을 받은 쪽이 같은 하위 작업을 다시 실행한다(multi-task-card 설계)
+            if (handoffs.close(action, false, HandoffOutcome.DONE)) {
+                post(action, notice);
+            }
+            return false;
+        }
         Optional<CurrentUser> owner = sync ? Optional.empty() : owner(action);
         if (owner.isPresent() && resumesOnServer(owner.get(), action)) {
             try {

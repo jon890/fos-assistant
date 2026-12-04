@@ -18,6 +18,7 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -89,17 +90,24 @@ public class LinkImageFetcher {
      * @throws LinkImageRejectedException 받지 못했을 때. 까닭은 {@link LinkImageRejectedException#reason()} 이다
      */
     public LinkImage fetch(URI link) {
-        return fetch(link, true);
+        return fetch(link, true, properties.totalTimeout());
     }
 
 
     /** 이미 읽은 페이지에서 고른 주소를 받는다. 이 주소에서 또 다른 페이지의 대표 사진을 고르지 않는다. */
     public LinkImage fetchDirect(URI link) {
-        return fetch(link, false);
+        return fetch(link, false, properties.totalTimeout());
     }
 
 
-    private LinkImage fetch(URI link, boolean readPage) {
+    /** 묶음을 받는 쪽의 남은 시간도 함께 적용한다. */
+    public LinkImage fetchDirect(URI link, Duration remaining) {
+        Duration timeout = remaining.compareTo(properties.totalTimeout()) < 0 ? remaining : properties.totalTimeout();
+        return fetch(link, false, timeout);
+    }
+
+
+    private LinkImage fetch(URI link, boolean readPage, Duration timeout) {
         SocketCancellation cancellation = new SocketCancellation();
         Future<LinkImage> future;
         try {
@@ -108,7 +116,7 @@ public class LinkImageFetcher {
             throw reject(Reason.FAILED, "busy", host(link), ex);
         }
         try {
-            return future.get(properties.totalTimeout().toMillis(), TimeUnit.MILLISECONDS);
+            return future.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             future.cancel(true);

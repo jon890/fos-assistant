@@ -1,0 +1,7 @@
+{
+  "id": "bad-primary-name",
+  "title": "기본 이름으로 되돌리는 이름",
+  "questions": [
+    {"id":"name","tag":"비서 이름","primaryName":"비서","turns":[{"text":"너 이름이 뭐야?"}],"expect":{"includes":["비서"]}}
+  ]
+}

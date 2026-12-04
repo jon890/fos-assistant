@@ -115,10 +115,13 @@ public final class AgentDtos {
      * 이름과 소개, 아이콘, 색을 바꾸는 요청이다. 네 칸을 모두 보낸다. 이름 밖의 null 이나 빈 글은 비우기다.
      *
      * <p>길이와 목록 판정은 {@code AgentIntroduction.of} 가 한다. 앞뒤 공백을 뗀 뒤에 세야 하므로 요청 본문 검증을 걸지 않는다.
+     * 기본 비서의 빈 이름은 기본 이름 「비서」 로 돌아간다(docs/features/chat/agent-avatar/spec.md 의 REQ1, DECISION12). 다른 에이전트의 빈
+     * 이름은 지금처럼 거절한다.
      */
     public record ChangeIntroductionRequest(String name, String description, String icon, AgentColor color) {
-        AgentIntroduction toIntroduction() {
-            return AgentIntroduction.of(name, description, icon, color);
+        AgentIntroduction toIntroduction(boolean primary) {
+            boolean blank = name == null || name.isBlank();
+            return AgentIntroduction.of(primary && blank ? AgentIntroduction.PRIMARY_NAME : name, description, icon, color);
         }
     }
 

@@ -131,7 +131,7 @@ public class BrowserRelogin {
                 if (originKey != null) {
                     origins.put(originKey, now);
                 }
-            });
+            }, origin);
         }
         boolean blockedSite = sites.loginForUser(userId).test(form.url());
         // 저장한 로그인 호스트를 기준으로 판정해야 그 호스트 밖의 화면이 로그인 화면이 아닌 것(DONE)으로 읽힌다
@@ -150,12 +150,12 @@ public class BrowserRelogin {
             origins.put(originKey, now);
         }
         savedLogins.markAttempt(userId, site);
-        return drive(userId, tab, site, target.loginHost());
+        return drive(userId, tab, site, target.loginHost(), origin);
     }
 
 
     /** 새 로그인 탭을 열어 저장한 값을 넣고 결과 표대로 기록한다. */
-    private Relogin drive(Long userId, String tab, String site, String loginHost) {
+    private Relogin drive(Long userId, String tab, String site, String loginHost, Long origin) {
         Optional<LoginTab> opened = driver.open(userId, tab);
         if (opened.isEmpty()) {
             record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
@@ -170,7 +170,7 @@ public class BrowserRelogin {
         }
         Judged last;
         try {
-            last = fill.fillAll(userId, loginTab, site);
+            last = fill.fillAll(userId, loginTab, site, origin);
         } catch (RuntimeException ex) {
             log.warn("relogin fill failed site={} kind={}", site, ex.getClass().getSimpleName());
             close(userId, loginTab);

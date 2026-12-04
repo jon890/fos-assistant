@@ -1,5 +1,11 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import java.util.function.Supplier;
+
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.chat.turn.application.dto.CarriedResults;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
@@ -18,6 +24,7 @@ import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
@@ -27,6 +34,7 @@ import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -52,7 +60,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class ChatTurnRunner {
+public class ChatTurnRunner {
     private static final String PERSONAL_IMAGE_UNSUPPORTED_NOTICE = "이 대화에서는 지금 사진을 보낼 수 없어요.";
 
     static final String IMAGE_UNSUPPORTED_NOTICE = "이 에이전트는 사진을 받지 못해요.";
@@ -74,12 +82,55 @@ class ChatTurnRunner {
     private final AgentToolService agentTools;
     private final ChatTurnStopper chatTurnStopper;
     private final DelegationTargetsInstructions delegationTargets;
+    private final AssistantNameInstructions assistantName;
     private final MentionInputs mentionInputs;
     private final RoomContext roomContext;
     private final ConversationNotices notices;
     private final TurnSteerLedger steerLedger;
     private final ChatDeliveryInput deliveryInput;
     private final ReplyInput replyInput;
+    private final PersonalRunFailures personalFailures;
+    private final BackgroundTasks background;
+    private final ConversationEventHub hub;
+
+
+    /** 대화가 비어 있을 때만 메시지를 저장하고, 같은 차례 잠금을 실행에 넘긴다. */
+    public void runCardTurn(CurrentUser user, Long conversationId, Supplier<CardTurnInput> save) {
+        Routed routed = chatTurnRouting.route(user, conversationId, "", null, List.of());
+        TurnHandle handle = chatTurnRouting.openTurn(user, routed);
+        boolean started = false;
+        try {
+            CardTurnInput input = save.get();
+            if (input != null) {
+                background.start("card-turn-" + conversationId, () -> runSavedCardTurn(user, routed, handle, input));
+                started = true;
+            }
+        } finally {
+            if (!started) {
+                turns.close(handle);
+            }
+        }
+    }
+
+
+    private void runSavedCardTurn(CurrentUser user, Routed routed, TurnHandle handle, CardTurnInput input) {
+        Long conversationId = routed.conversation().id();
+        Consumer<ChatEvent> emit = event -> hub.publish(conversationId, event);
+        try {
+            ChatMessage message = input.message();
+            emit.accept(ChatEvent.user(routed.conversation().publicId(), message.id(), message.content()));
+            var intent = new TurnIntent.Fresh(List.of(), List.of(), null, null, message.id(), input.instruction());
+            var turn = runTurn(user, routed, message.content(), intent, emit, true, handle);
+            emit.accept(ChatTurnCompletion.eventOf(turn));
+        } catch (ApiException ex) {
+            emit.accept(ChatEvent.error(ex.code().name(), ex.getMessage()));
+        } catch (RuntimeException ex) {
+            log.warn("카드 메시지 실행 실패 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
+            emit.accept(ChatEvent.error(ErrorCode.INTERNAL_ERROR.name(), "internal error"));
+        } finally {
+            turns.close(handle);
+        }
+    }
 
 
     /**
@@ -123,7 +174,12 @@ class ChatTurnRunner {
             Instant startedAt = clock.instant();
             artifactStore.ensureFolder(conversation.id());
             SkillCommand command = routed.command();
-            String asked = (command == null ? text : command.hermesInput()) + inputSuffixOf(intent);
+            String cardLead = intent instanceof TurnIntent.Fresh fresh && fresh.cardInstruction() != null
+                ? fresh.cardInstruction() + "\n\n" : "";
+            String asked = cardLead + (command == null ? text : command.hermesInput()) + inputSuffixOf(intent);
+            if (!cardLead.isEmpty()) {
+                asked = cardLead + ExternalData.wrap(text);
+            }
             // 답장으로 집은 것은 사진 참조 뒤, 질문 앞에 넣고 이미지를 이번 사진과 한 예산으로 함께 넣는다(스펙 chat-reference REQ7)
             // 대기 줄에서 합친 질문은 글마다 가리킨 메시지를 따로 넣는다(open-ask-cards 설계 「실행 입력」)
             ReplySection reply = replyInput.section(conversation.id(), routed.reply(), partRepliesOf(intent, text));
@@ -136,13 +192,15 @@ class ChatTurnRunner {
             AssembledContext context = contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261007 / memory-remember)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
-            context = contextAssembler.withResponseInstructions(context, TurnIntent.scope(intent));
+            context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id());
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
+            // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
+            context = assistantName.appendTo(context, user, routed.agent());
             ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
                 context.chars(),
                 null,
@@ -251,6 +309,7 @@ class ChatTurnRunner {
                 executions.fail(
                     pending.execution(), pending.agent(), result, choice, ErrorCode.PROVIDER_BLOCKED.name());
                 chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, ErrorCode.PROVIDER_BLOCKED.name());
+                noticePersonalFailure(conversation, started, pending, result);
                 throw new ApiException(ErrorCode.PROVIDER_BLOCKED, "every account of the chosen provider is blocked");
             }
             executions.fail(pending.execution(), pending.agent(), result, choice, hermesStatus(result));
@@ -258,6 +317,7 @@ class ChatTurnRunner {
             if (RunResult.IMAGE_UNSUPPORTED.equals(result.statusLabel())) {
                 notices.post(conversation.id(), IMAGE_UNSUPPORTED_NOTICE);
             }
+            noticePersonalFailure(conversation, started, pending, result);
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the agent run did not complete");
         } finally {
             settleSteer(handle, routed.conversation().id(), steerEnd);
@@ -300,6 +360,13 @@ class ChatTurnRunner {
     private static final class SteerEnd {
         Long executionId;
         RunResult result;
+    }
+
+
+    /** 개인 구독 범주 실행의 실패면 그 종류의 안내를 대화에 남긴다(Claude 구독 설계 「실패 분류」). */
+    private void noticePersonalFailure(
+        Conversation conversation, StartedModelExecution<PendingTurn> started, PendingTurn pending, RunResult result) {
+        personalFailures.handle(started, pending.agent().id(), result).ifPresent(text -> notices.post(conversation.id(), text));
     }
 
 

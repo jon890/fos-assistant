@@ -10,6 +10,7 @@ import com.bifos.assistant.orchestration.application.dto.AgentRun;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.turn.application.ContextSourceRefs;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
@@ -87,6 +88,7 @@ public class AgentRunner {
     private final TurnDate turnDate;
     private final DeployIntake intake;
     private final ModelExecutionStart modelExecutionStart;
+    private final PersonalRunFailures personalFailures;
 
 
     /**
@@ -141,7 +143,7 @@ public class AgentRunner {
         // 살펴보기 트리 아래의 실행은 질문 없이 조립한다. 살펴보기에 질문 기반 선별을 잇는 것은 단계 4 다(ADR-20261015 / memory-hybrid-selection)
         AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : task);
         InstructionScope scope = scopeOf(rootExecutionId, proactiveTree);
-        context = contextAssembler.withResponseInstructions(context, scope);
+        context = contextAssembler.withResponseInstructions(context, user, scope);
         ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
             context.chars(),
             null,
@@ -251,6 +253,8 @@ public class AgentRunner {
                 : result.statusLabel() == null ? "UNKNOWN" : result.statusLabel().toUpperCase();
             AgentExecution failed = childRunEvents.end(
                 recording, () -> executions.fail(execution, target, result, choice, code), ExecutionEventType.RUN_FAILED, code);
+            // 맡긴 실행은 대화에 알림 줄을 남기지 않는다. 토큰 상태와 관리자 알림만 같게 다룬다(Claude 구독 설계 「실패 분류」)
+            personalFailures.handle(started, target.id(), result);
             return new AgentRun(failed, ChildResult.failed(failed.id(), code), null);
         }
 

@@ -109,3 +109,18 @@ test("다시 연결 알림은 공개 식별자 없이 외부 서비스 연결 �
     "/connections",
   );
 });
+
+test("개인 구독 알림은 주인에게는 AI 구독 화면, 관리자에게는 모델 화면으로 간다", () => {
+  assert.equal(
+    notificationHref(view({ kind: "SUBSCRIPTION_TOKEN_REJECTED", targetType: "AI_SUBSCRIPTION", targetId: null })),
+    "/settings/ai-subscription",
+  );
+  assert.equal(
+    notificationHref(view({ kind: "SUBSCRIPTION_TOKEN_EXPIRING", targetType: "AI_SUBSCRIPTION", targetId: null })),
+    "/settings/ai-subscription",
+  );
+  assert.equal(
+    notificationHref(view({ kind: "SUBSCRIPTION_UNAVAILABLE", targetType: "ADMIN_MODELS", targetId: null })),
+    "/admin/models",
+  );
+});

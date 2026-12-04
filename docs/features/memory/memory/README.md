@@ -343,7 +343,7 @@ sequenceDiagram
 에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다.
 
 - 주인은 origin 실행의 사용자, 범위는 `USER`, collection 은 `knowledge` 다. 인자로 받지 않고 모르는 칸은 `-32602` 라 지식 밖 문서와 그룹 지식을 쓰는 길이 없다
-- 바로 저장 판정은 아래 "바로 저장 판정" 의 조건 1~5(`McpCaptureJudge`)와 제목, 본문의 민감 글 판정(조건 7)이다. `propose_only` 는 제안으로 낮추기만 한다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다
+- 바로 저장 판정은 아래 "바로 저장 판정" 의 조건 1~5(`McpCaptureJudge`)와 제목, 본문의 민감 글 판정(조건 7)이다. `propose_only` 는 제안으로 낮추기만 한다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다. 처음 채우기(`KNOWLEDGE_SEED`) 트리의 `knowledge_write` 만 상한이 5(`McpKnowledgeTools.SEED_CAPTURE_MAX`)다
 - `knowledge_write` 는 새 문서면 `document_key`, 고치기면 `memory_id` 를 받는다. 같은 key 의 받아들인 문서가 있으면 쓰지 않고 그 번호를 `memory_id` 로 고치라고 알린다. 같은 key 의 제안이 있으면 "같은 제안이 이미 있다" 이고, 두 호출이 같은 key 를 함께 넣어 유일 색인에 걸리면 같은 key 의 문서가 있다고 답한다. 바로 고치기는 본문만 바꾸고 제목은 그대로다
 - `knowledge_archive` 는 바로 저장이면 `retrieval` 을 `ARCHIVE` 로 바꾸는 판 하나를 남기고(`ARCHIVED` 기록), 아니면 보관 제안을 남긴다
 - 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새 문서다. 기록에 대상 번호와 버전을 남기고, 받아들일 때 대상이 그 사이 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 받아들이면 옛 문서의 key 를 비우고 대체를 채운 뒤 새 문서가 그 key 를 넘겨받는다(`MemoryReplacements`). 대상이 지워졌거나 이미 대체됐으면 새 문서는 key 없이 받아들여진다
@@ -546,7 +546,7 @@ Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/contr
 
 #### 공통 실행 지침
 
-`ContextAssembler.withResponseInstructions` 는 Memory 예산 밖에 답변 형식과 도구 호출 지침을 더한다.
+`ContextAssembler.withResponseInstructions` 는 Memory 예산 밖에 답변 형식과 도구 호출 지침을 더한다. 절의 글은 요청자 그룹이 고친 글이 있으면 그 글이고 없으면 기본값이다([공통 지침](../../admin/shared-instructions/README.md)).
 대화, Control Plane 이 시작한 자식 실행, 먼저 살펴보기에 같은 도구 호출 지침을 보내고, 새 profile 과 기존 profile 모두 다음 실행부터 받는다.
 로컬 MCP 도구는 같은 서버의 읽기 도구라도 각각 호출하도록 안내한다. Hermes 의 단건 제한과 원격 도구 구분은 [도구 hook 과 승인](../../../../hermes/docs/contract/tool-hooks.md#tool_call-의-단건-제한)이 갖는다.
 

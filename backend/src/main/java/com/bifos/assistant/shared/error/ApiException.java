@@ -34,6 +34,16 @@ public class ApiException extends RuntimeException {
     }
 
 
+    public String responseReason() {
+        return null;
+    }
+
+
+    public String responseReference() {
+        return null;
+    }
+
+
     public List<String> missingToolsets() {
         return missingToolsets;
     }

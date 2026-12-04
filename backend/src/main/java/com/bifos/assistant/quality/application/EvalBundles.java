@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalBundle;
@@ -119,7 +120,8 @@ public class EvalBundles {
         if (missing[0]) {
             return Optional.empty();
         }
-        return Optional.of(new EvalQuestion(question.id(), question.tag(), turns, filled, question.keepConversation(), question.requires()));
+        return Optional.of(new EvalQuestion(
+            question.id(), question.tag(), turns, filled, question.keepConversation(), question.requires(), question.primaryName()));
     }
 
 
@@ -200,6 +202,9 @@ public class EvalBundles {
             if (question.requires() != null && !REQUIRES.containsKey(question.requires().declaration())) {
                 throw invalid(name, "question " + question.id() + " requires an unknown declaration " + question.requires().declaration());
             }
+            if (question.primaryName() != null && !validPrimaryName(question.primaryName())) {
+                throw invalid(name, "question " + question.id() + " has a primaryName outside the agent name rule");
+            }
             if (question.turns().isEmpty()) {
                 throw invalid(name, "question " + question.id() + " has no turns");
             }
@@ -250,6 +255,16 @@ public class EvalBundles {
                 throw invalid(name, "question " + questionId + " uses unknown slot {" + matcher.group(1) + "}");
             }
         }
+    }
+
+
+    /** 에이전트 이름 규칙(앞뒤 공백을 뗀 1자부터 상한까지)을 지키고 앞뒤 공백이 없다. 기본 이름은 되돌리기와 같아 문항의 뜻이 없다. */
+    private static boolean validPrimaryName(String primaryName) {
+        String stripped = primaryName.strip();
+        return stripped.equals(primaryName)
+            && !stripped.isEmpty()
+            && stripped.length() <= AgentIntroduction.MAX_NAME_CHARS
+            && !AgentIntroduction.PRIMARY_NAME.equals(stripped);
     }
 
 

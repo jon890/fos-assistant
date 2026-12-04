@@ -209,9 +209,15 @@ function conditionalDisplay(
   add(`종목 (${region})`, symbol, symbolRef);
   add("조건 종류", `${TYPE_LABELS[shown.type]} (${shown.type})`, "type");
   add("수량 (주)", shown.quantity, "quantity");
+  // 기본 만료일은 따로 행을 두지 않고 만료일 행에 밝힌다. 표기 변경 행과 합쳐 16행 상한을 넘지 않게 한다.
+  const defaulted = normalization.some((change) => change.before === null);
   add(
     "만료일",
-    shown.expireDate ?? "없음",
+    shown.expireDate
+      ? defaulted
+        ? `기본값 1년 (${shown.expireDate})`
+        : shown.expireDate
+      : "없음",
     shown.expireDate ? "expireDate" : undefined,
   );
   if (cancel) add("지금 상태", STATUS_LABELS[shown.status] ?? shown.status);
@@ -250,10 +256,7 @@ function conditionalDisplay(
     }
   }
   for (const change of normalization) {
-    if (change.before === null) {
-      add("만료일 기본값", `입력 생략 → ${change.after}`);
-      continue;
-    }
+    if (change.before === null) continue;
     const labels: Record<string, string> = {
       symbol: "종목",
       quantity: "수량",

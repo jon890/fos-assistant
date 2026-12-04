@@ -48,6 +48,7 @@ async function callRoute(
     | "revokeConversationGrant",
   value: unknown,
   approveBody: unknown = { grant: null, argLabels: { to: "요청의 가짜 이름" } },
+  headers?: HeadersInit,
 ) {
   const webRequire = createRequire(
     new URL("../../package.json", import.meta.url),
@@ -92,10 +93,12 @@ async function callRoute(
       module,
       exports: module.exports,
       TextEncoder,
+      URL,
       require: (name: string) => dependencies[name] ?? webRequire(name),
     });
     return module.exports;
   }
+  dependencies["@/lib/same-origin"] = await load("../../src/lib/same-origin.ts");
   dependencies["@/lib/content-draft-snapshot"] = await load(
     "../../src/lib/content-draft-snapshot.ts",
   );
@@ -126,8 +129,8 @@ async function callRoute(
   const request = new Request(
     "https://example.test/action",
     kind === "approve"
-      ? { method: "POST", body: JSON.stringify(approveBody) }
-      : undefined,
+      ? { method: "POST", body: JSON.stringify(approveBody), headers }
+      : { headers },
   );
   const handler =
     kind === "list" || kind === "conversationGrants"
@@ -140,6 +143,17 @@ async function callRoute(
   });
   return { response, calls };
 }
+
+test("승인 줄을 바꾸는 요청은 다른 출처에서 오면 Control Plane 을 부르기 전에 거절한다", async () => {
+  for (const kind of ["approve", "reject", "acknowledge"] as const) {
+    const { response, calls } = await callRoute(kind, item({}), undefined, {
+      origin: "https://other.example",
+      host: "example.test",
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(calls, []);
+  }
+});
 
 test("Python producer의 표시 이름은 조회·승인·거절 응답에 남고 원문 결과는 버린다", async () => {
   for (const catalog of catalogs) {

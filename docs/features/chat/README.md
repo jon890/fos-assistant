@@ -6,7 +6,7 @@
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
-| [일하는 모습을 보이는 에이전트 아바타](agent-avatar/README.md) | 스펙만 | [스펙](agent-avatar/spec.md) |
+| [일하는 모습을 보이는 에이전트 아바타](agent-avatar/README.md) | 일부 구현 | [스펙](agent-avatar/spec.md), [설계](agent-avatar/design.md) |
 | [비서가 찾은 사진](agent-found-image/README.md) | 구현됨 | [스펙](agent-found-image/spec.md), [설계](agent-found-image/design.md) |
 | [답변 품질](answer-quality/README.md) | 구현됨 | [스펙](answer-quality/spec.md), [설계](answer-quality/design.md) |
 | [화면 틀과 메뉴 배치](app-shell/README.md) | 구현됨 | [스펙](app-shell/spec.md), [설계](app-shell/design.md) |
@@ -22,4 +22,4 @@
 | [휴대폰의 기본 대화와 맡긴 일 카드](mobile-default-chat/README.md) | 구현됨 | [스펙](mobile-default-chat/spec.md), [설계](mobile-default-chat/design.md) |
 | [지난 선택 카드 열어 두기](open-ask-cards/README.md) | 구현됨 | [스펙](open-ask-cards/spec.md), [설계](open-ask-cards/design.md) |
 | [기본 대화 하나와 아래 탭 바](single-chat-ui/README.md) | 구현됨 | [스펙](single-chat-ui/spec.md), [설계](single-chat-ui/design.md) |
-| [따뜻한 동반자 화면](warm-companion/README.md) | 일부 구현 | [스펙](warm-companion/spec.md), [설계](warm-companion/design.md) |
+| [따뜻한 동반자 화면](warm-companion/README.md) | 구현됨 | [스펙](warm-companion/spec.md), [설계](warm-companion/design.md) |

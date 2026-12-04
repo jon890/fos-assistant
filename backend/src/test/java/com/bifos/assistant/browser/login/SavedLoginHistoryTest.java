@@ -53,19 +53,20 @@ class SavedLoginHistoryTest {
 
 
     @Test
-    @DisplayName("90일이 지난 항목과 1시간이 지난 시도 시각은 더할 때와 정리할 때 빠진다")
-    void prunesOldEntries() {
+    @DisplayName("1시간이 지난 시도 시각은 더할 때와 정리할 때 빠지고, 날짜별 항목은 90일이 지나도 남는다")
+    void prunesOldAttemptsAndKeepsDays() {
         SavedLoginHistory history = SavedLoginHistory.parse("{\"days\":[],\"attempts\":[\""
             + NOW.minus(Duration.ofHours(2)) + "\",\"" + NOW.minusSeconds(60) + "\"]}")
             .add(SavedLoginEvent.SAVED, null, NOW.minus(Duration.ofDays(100)));
 
         SavedLoginHistory later = history.add(SavedLoginEvent.USED, null, NOW);
 
-        assertThat(later.days()).extracting(SavedLoginHistory.Day::kind).containsExactly(SavedLoginEvent.USED);
+        assertThat(later.days()).extracting(SavedLoginHistory.Day::kind).containsExactly(SavedLoginEvent.USED, SavedLoginEvent.SAVED);
         assertThat(later.toJson()).contains(NOW.minusSeconds(60).toString())
             .doesNotContain(NOW.minus(Duration.ofHours(2)).toString());
         assertThat(later.pruned(NOW.plus(Duration.ofHours(2))).toJson()).contains("\"attempts\":[]");
-        assertThat(history.pruned(NOW.plus(Duration.ofDays(91))).isEmpty()).isTrue();
+        assertThat(history.pruned(NOW.plus(Duration.ofDays(91))).days()).extracting(SavedLoginHistory.Day::kind)
+            .containsExactly(SavedLoginEvent.SAVED);
     }
 
 

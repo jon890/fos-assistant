@@ -8,7 +8,6 @@ import type { Page } from "../../node_modules/@playwright/test/index.js";
  */
 
 const OFFER_ID = "1a2b3c4d-0000-4000-8000-000000000001";
-const ACTION_ID = "1a2b3c4d-0000-4000-8000-000000000002";
 const FAR = "2099-01-01T00:00:00Z";
 
 const value = (label: string, extra_krw: number | null, sold_out = false) => ({
@@ -77,7 +76,7 @@ function offer(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** 대화를 만들고 카드 목록과 승인 줄 읽기를 대역한 뒤 연다. 승인 줄을 읽은 횟수를 센다. */
+/** 대화를 만들고 카드 목록과 승인 줄 읽기를 대역한 뒤 연다. 카드 읽기 횟수를 센다. */
 async function openWith(page: Page, card: Record<string, unknown>) {
   const created = await page.request.post("/api/chat", {
     data: { text: `상품 고르기 ${Date.now()}`, agentCode: "browser" },
@@ -92,7 +91,7 @@ async function openWith(page: Page, card: Record<string, unknown>) {
       await new Promise(() => {});
     },
   );
-  const state = { offers: [card], approvalReads: 0, offerReads: 0 };
+  const state = { offers: [card], offerReads: 0 };
   await page.route(
     `**/api/chat/conversations/${conversationId}/product-offers`,
     (route) => {
@@ -103,7 +102,6 @@ async function openWith(page: Page, card: Record<string, unknown>) {
   await page.route(
     `**/api/chat/conversations/${conversationId}/connector-actions`,
     (route) => {
-      state.approvalReads += 1;
       return route.fulfill({ json: [] });
     },
   );
@@ -167,12 +165,11 @@ for (const width of [1280, 360]) {
   });
 }
 
-test("판매처 단추는 금액 없이 고른 값만 보내고, 고른 뒤에는 단추를 끄고 승인 카드를 다시 읽는다", async ({
+test("판매처 단추는 고른 값만 보내고, 주문을 요청했다고 표시한다", async ({
   page,
 }) => {
-  const state = await openWith(page, offer());
+  await openWith(page, offer());
   const card = page.getByTestId("product-offer-card");
-  const readsBefore = state.approvalReads;
   let sent: unknown = null;
   await page.route(`**/api/product-offers/${OFFER_ID}/choose`, (route) => {
     sent = route.request().postDataJSON();
@@ -180,7 +177,6 @@ test("판매처 단추는 금액 없이 고른 값만 보내고, 고른 뒤에�
       json: offer({
         status: "CHOSEN",
         choice: { store: "가게A", total_krw: 38800, quantity: 2 },
-        actionId: ACTION_ID,
       }),
     });
   });
@@ -190,12 +186,34 @@ test("판매처 단추는 금액 없이 고른 값만 보내고, 고른 뒤에�
     "POST",
     /\/choose$/,
   );
-  await expect(card).toContainText("가게A에서 38,800원으로 골랐어요");
+  await expect(card).toContainText("가게A에서 38,800원으로 주문 진행을 요청했어요.");
   expect(sent).toEqual({ seller: 0, options: { 맛: "달콤" }, quantity: 2 });
   await expect(card.getByTestId("product-offer-choose").first()).toBeDisabled();
   await expect(card.getByTestId("product-offer-cancel")).toHaveCount(0);
-  await expect.poll(() => state.approvalReads).toBeGreaterThan(readsBefore);
 });
+
+for (const width of [1280, 360]) {
+  test(`폭 ${width}px 에서 답변 중 선택을 거절하면 안내와 선택한 금액이 남는다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openWith(page, offer());
+    const card = page.getByTestId("product-offer-card");
+    const seller = card.getByTestId("product-offer-choose").first();
+    await page.route(`**/api/product-offers/${OFFER_ID}/choose`, (route) =>
+      route.fulfill({ status: 409, json: { code: "CONVERSATION_BUSY" } }),
+    );
+    const refused = page.waitForResponse(
+      (response) => new URL(response.url()).pathname.endsWith("/choose"),
+    );
+    await seller.click();
+    expect((await refused).status()).toBe(409);
+    await expect(card.getByRole("alert")).toHaveText("답변이 끝나면 다시 눌러 주세요.");
+    await expect(card.getByLabel("맛")).toHaveValue("달콤");
+    await expect(seller).toHaveText("38,800원 사기");
+    await expect(seller).toBeEnabled();
+  });
+}
 
 test("고를 수 없는 값이라고 서버가 거절하면 안내를 보이고 카드는 열려 있다", async ({
   page,
@@ -293,14 +311,13 @@ test("판매처 단추를 두 번 빨리 눌러도 고르기 요청은 한 번�
       json: offer({
         status: "CHOSEN",
         choice: { store: "가게A", total_krw: 38800, quantity: 2 },
-        actionId: ACTION_ID,
       }),
     });
   });
   await card.getByTestId("product-offer-choose").first().dblclick();
   await expect.poll(() => chooses).toBe(1);
   release();
-  await expect(card).toContainText("가게A에서 38,800원으로 골랐어요");
+  await expect(card).toContainText("가게A에서 38,800원으로 주문 진행을 요청했어요.");
   expect(chooses).toBe(1);
 });
 
@@ -316,7 +333,6 @@ test("이미 고르거나 끝난 카드라는 답이면 안내 없이 카드 목
       offer({
         status: "CHOSEN",
         choice: { store: "가게B", total_krw: 35800, quantity: 2 },
-        actionId: ACTION_ID,
       }),
     ];
     return route.fulfill({
@@ -325,7 +341,7 @@ test("이미 고르거나 끝난 카드라는 답이면 안내 없이 카드 목
     });
   });
   await card.getByTestId("product-offer-choose").first().click();
-  await expect(card).toContainText("가게B에서 35,800원으로 골랐어요");
+  await expect(card).toContainText("가게B에서 35,800원으로 주문 진행을 요청했어요.");
   expect(state.offerReads).toBeGreaterThan(reads);
   await expect(card.getByRole("alert")).toHaveCount(0);
 });
