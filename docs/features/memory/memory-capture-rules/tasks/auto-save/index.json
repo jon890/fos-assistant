@@ -1,0 +1,75 @@
+{
+  "name": "auto-save",
+  "description": "기억 저장 기준 PR1a: 에이전트가 남기는 기억과 지식 문서를 승인 없이 바로 저장하고 출처 표시와 비밀값 막기, 새 저장 기준 지시를 둔다",
+  "pr_scope": "memory_remember 와 knowledge_write, knowledge_archive 가 출처와 상관없이 바로 저장하고 출처 표시를 남기며 비밀값을 막고, 먼저 살펴보기와 처음 채우기는 기억을 쓰지 않게 하고, 지시와 블로그 문체 스킬과 /memory 의 출처 표시를 새 기준으로 바꾼다.",
+  "deferred": [
+    {
+      "what": "PR1b 바로 지우기: memory_forget 이 승인 카드 없이 바로 지우고(MemoryForgetIntent, 지우기 대기 FORGOTTEN, 다음 메시지나 24시간 전 되돌리기, 확정과 이력 값 지우기, 관리자 확정 API), 승인 카드 코드와 기다리는 승인 줄을 닫고, memory_forget 인자를 실행 사건에서 가리고, 답 아래 '지웠어요' 줄을 그린다",
+      "why": "설계의 PR1 전체가 운영 코드 줄 상한(1500)을 넘어 바로 저장과 출처 표시를 먼저 내고, 독립적으로 동작하는 지우기를 뒤 PR 로 나눴다",
+      "after": "이 계획(auto-save) PR 머지"
+    },
+    {
+      "what": "PR2 주제 문서 한 꼴과 하루 정리(설계의 PR2 표)",
+      "why": "스펙 DECISION18 의 PR 순서",
+      "after": "PR1b 배포"
+    },
+    {
+      "what": "PR3 자동 보관(설계의 PR3 표)",
+      "why": "스펙 DECISION18 의 PR 순서",
+      "after": "PR2 배포"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/memory/memory-capture-rules/spec.md",
+  "design": "docs/features/memory/memory-capture-rules/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ4",
+    "REQ5",
+    "REQ6",
+    "REQ10"
+  ],
+  "total_phases": 6,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": ["REQ2", "REQ5"]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": ["REQ4"]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": ["REQ2"]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": ["REQ1", "REQ4", "REQ6", "REQ10"]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": ["REQ5"]
+    },
+    {
+      "number": 6,
+      "file": "phase-06.md",
+      "execution_profile": "standard",
+      "requirements": ["REQ1", "REQ2", "REQ4", "REQ5", "REQ6", "REQ10"]
+    }
+  ]
+}
