@@ -9,6 +9,7 @@ public record RepoPlaybook(String site, String title, List<String> domains, Stri
         return "repo:" + site + "#" + section;
     }
 
+
     public record Section(String key, String title, String file, String body) {
     }
 }
