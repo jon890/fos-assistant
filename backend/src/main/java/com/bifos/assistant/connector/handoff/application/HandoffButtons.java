@@ -11,9 +11,11 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +29,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>「다 했어요」 는 닫기 전에 이어 갈 수 있는지 본다. 남긴 탭이 없어졌거나 연결이 끊겼으면 카드를 닫고 대화에 알림 줄을 남긴 뒤 이어 가지 않는다.
  * 탭 확인은 CDP 를 부르므로 트랜잭션 밖에서 한다. 표는 {@code docs/features/chat/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
+ *
+ * <p>하위 작업 실행의 넘기기는 글을 보내지 않는다. 닫으면 {@code RESUMED} 를 주고 그 하위 작업이 같은 session 으로 이어 간다
+ * (docs/features/agent/multi-task-card/design.md 의 「멈춤과 조용한 이어 가기」).
  */
 @Slf4j
 @Service
@@ -42,6 +47,8 @@ public class HandoffButtons {
     private final BrowserLeftTabs tabs;
     private final ConversationNotices conversations;
     private final HandoffLoginContinuation loginContinuation;
+    private final SubtaskExecutionRepository subtaskExecutions;
+    private final SubtaskScheduler subtasks;
 
 
     /**
@@ -61,6 +68,10 @@ public class HandoffButtons {
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
             : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : HandoffOutcome.DONE;
         HandoffNeed need = action.handoff().need();
+        Long subtaskId = subtaskExecutions.findSubtaskId(action.originExecutionId());
+        if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
+            return closeOfSubtask(user, action, closed, subtaskId);
+        }
         if (closed == HandoffOutcome.DONE && (need == HandoffNeed.LOGIN || need == HandoffNeed.CONNECTION)
             && loginContinuation.requiresServerResume(user, conversationId)) {
             return loginContinuation.resume(user, conversationId, need, () -> handoffs.close(action, false, closed));
@@ -73,6 +84,21 @@ public class HandoffButtons {
             return HandoffCloseResult.UNAVAILABLE;
         }
         return outcome == HandoffCloseOutcome.DONE ? HandoffCloseResult.CONTINUE : HandoffCloseResult.STOPPED;
+    }
+
+
+    /**
+     * 하위 작업 실행의 넘기기는 대화에 글을 보내지 않으므로 답이 늘 {@code RESUMED} 다(multi-task-card 설계 DECISION4, DECISION5). 「다 했어요」 는 닫기
+     * 사건을 받은 쪽이 같은 하위 작업을 다시 실행하고, 「그만할래요」 는 그 줄과 뒤에 이어지는 줄을 그만둔다. 읽기 전용 대화의 서버 이어 가기보다 먼저 본다.
+     */
+    private HandoffCloseResult closeOfSubtask(CurrentUser user, ConnectorAction action, HandoffOutcome closed, Long subtaskId) {
+        if (!handoffs.close(action, false, closed)) {
+            return HandoffCloseResult.ALREADY_CLOSED;
+        }
+        if (closed == HandoffOutcome.STOPPED) {
+            subtasks.stopSubtask(user.id(), subtaskId);
+        }
+        return HandoffCloseResult.RESUMED;
     }
 
 

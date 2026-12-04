@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.approval.application;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionResult;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -26,6 +27,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -82,6 +84,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
     static final String SOURCE = "CONNECTOR_ACTION";
 
     private final ConnectorActionService actions;
+    private final ConnectorActionRepository rows;
     private final Clock clock;
     private final ContextProperties contextProperties;
     private final ServiceTimeProperties serviceTime;
@@ -96,7 +99,12 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
     @Override
     public List<AutoTurnResult> undelivered(Long conversationId) {
         Instant now = clock.instant();
-        return actions.undeliveredResults(conversationId).stream()
+        List<ConnectorActionResult> undelivered = actions.undeliveredResults(conversationId);
+        // 하위 작업 실행의 승인 결과는 비서의 자동 turn 이 아니라 그 하위 작업의 다시 실행이 받는다(multi-task-card 설계 「멈춤과 조용한 이어 가기」)
+        Set<UUID> inSubtasks = undelivered.isEmpty() ? Set.of()
+            : Set.copyOf(rows.findPublicIdsInSubtasks(undelivered.stream().map(ConnectorActionResult::actionId).toList()));
+        return undelivered.stream()
+            .filter(result -> !inSubtasks.contains(result.actionId()))
             .map(result -> autoTurnResult(result, now))
             .toList();
     }

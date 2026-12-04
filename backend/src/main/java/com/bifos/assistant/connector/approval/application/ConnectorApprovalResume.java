@@ -109,14 +109,16 @@ public class ConnectorApprovalResume implements ApprovalResumes {
 
 
     @Override
-    public String resume(CurrentUser user, Long conversationId, String stuck, boolean end) {
+    public String resume(CurrentUser user, Long conversationId, Long subtaskId, String stuck, boolean end) {
         require(!TransactionSynchronizationManager.isActualTransactionActive());
+        // 하위 작업 실행은 같은 하위 작업의 승인만, 그 밖의 실행은 하위 작업 밖의 승인만 고른다. 남의 하위 작업이나 그만둔 일의 결제를 이어 가지 않는다
+        // (multi-task-card 설계 「멈춤과 조용한 이어 가기」)
         Optional<ConnectorAction> found = conversationId == null ? Optional.empty()
-            : actions.findFirstByUserIdAndConversationIdAndStatusOrderByIdDesc(user.id(), conversationId, ActionStatus.WAITING);
+            : actions.findLatestInScope(user.id(), conversationId, ActionStatus.WAITING, subtaskId).stream().findFirst();
         if (found.isEmpty()) {
             // 같은 대화에서 이어 가는 중인 줄이 있으면 다시 부른 것이다. 새로 준비하지 않게 알린다.
-            return conversationId != null && actions.findFirstByUserIdAndConversationIdAndStatusOrderByIdDesc(user.id(), conversationId,
-                ActionStatus.EXECUTING).filter(action -> action.waiting() != null).isPresent() ? RUNNING : NONE;
+            return conversationId != null && actions.findLatestInScope(user.id(), conversationId, ActionStatus.EXECUTING, subtaskId).stream()
+                .findFirst().filter(action -> action.waiting() != null).isPresent() ? RUNNING : NONE;
         }
         ConnectorAction waiting = found.get();
         UUID actionId = waiting.publicId();
@@ -347,6 +349,17 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             }
         }
         return ended;
+    }
+
+
+    /**
+     * 그만둔 하위 작업의 사람 기다림을 끝낸다(multi-task-card 설계 「그만두기」). 그만둔 일이라 결과를 전하지 않는다. 트랜잭션 밖에서 부른다.
+     *
+     * @return 이 호출이 끝냈으면 참. 그 사이 이어 갔거나 끝났으면 거짓
+     */
+    public boolean endWaiting(Long userId, UUID actionId) {
+        require(!TransactionSynchronizationManager.isActualTransactionActive());
+        return endLocked(userId, actionId, clock.instant(), true);
     }
 
 

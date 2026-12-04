@@ -1,0 +1,17 @@
+package com.bifos.assistant.orchestration.application.dto;
+
+import java.util.List;
+
+/**
+ * 그만두기가 사용자 잠금 안에서 바꾼 줄과, 그 가운데 실행 중이던 줄의 지금 실행이다. 잠금 밖에서 넘기기와 승인을 정리하고 실행을 멈출 때 쓴다.
+ *
+ * @param subtaskIds 이 호출이 {@code STOPPED} 로 바꾼 하위 작업
+ * @param runningExecutionIds 그 가운데 실행 중이던 하위 작업의 지금 실행
+ */
+public record StoppedSubtasks(List<Long> subtaskIds, List<Long> runningExecutionIds) {
+
+    public StoppedSubtasks {
+        subtaskIds = List.copyOf(subtaskIds);
+        runningExecutionIds = List.copyOf(runningExecutionIds);
+    }
+}

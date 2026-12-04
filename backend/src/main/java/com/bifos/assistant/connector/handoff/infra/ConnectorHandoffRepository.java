@@ -58,6 +58,16 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findOpen(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
 
 
+    /** 그 하위 작업의 실행(하위 작업 자신과 그 안에서 맡긴 실행)이 만든 넘기기와 승인 줄이다. 번호 순이다. */
+    @Query("""
+            select a from ConnectorAction a
+            where (a.status is not null or a.handoff.need is not null)
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            order by a.id
+            """)
+    List<ConnectorAction> findOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
     Optional<ConnectorAction> findByPublicId(UUID publicId);
 
 

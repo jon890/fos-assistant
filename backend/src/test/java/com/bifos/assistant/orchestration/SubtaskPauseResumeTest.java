@@ -1,0 +1,276 @@
+package com.bifos.assistant.orchestration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
+import com.bifos.assistant.connector.approval.application.ConnectorActionResultSource;
+import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+
+/**
+ * 하위 작업의 멈춤과 조용한 이어 가기를 본다(docs/features/agent/multi-task-card/design.md 의 「멈춤과 조용한 이어 가기」, 스펙 REQ5).
+ *
+ * <p>넘기기와 승인 줄은 판정 경로가 남기는 모양으로 직접 넣고, 닫기와 승인 끝은 실제 서비스나 그 사건으로 낸다. 하위 작업 자리를 하나로 줄여 멈춘 줄이 자리를
+ * 비우는지 본다.
+ */
+@BackendIntegrationTest
+@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=1"})
+class SubtaskPauseResumeTest extends SubtaskTestSupport {
+
+    private static final String LOGIN_DONE = "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
+
+    @Autowired
+    HandoffButtons buttons;
+
+    @Autowired
+    ConnectorApprovalResume approvalResumes;
+
+    @Autowired
+    ConnectorActionResultSource resultSource;
+
+    @Autowired
+    ApplicationEventPublisher events;
+
+
+    @Test
+    @DisplayName("열린 로그인 넘기기를 남기고 끝나면 멈추고, 다 했어요로 닫으면 RESUMED 이고 같은 session 에 로그인 끝 글로 다시 실행하며 대화 메시지는 그대로다")
+    void pausesOnOpenLoginAndResumesSilently() {
+        AgentExecution origin = originTurn();
+        String mark = held("로그인작업");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        long messagesBefore = messages.count();
+
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "열린 넘기기를 남긴 하위 작업이 멈춘다");
+        assertThat(row(workId, 0).pausedAt()).isNotNull();
+
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "같은 하위 작업이 다시 실행해 끝난다");
+        List<HermesRunCommand> runs = subtaskRuns(running);
+        assertThat(runs).hasSize(2);
+        assertThat(runs.get(1).input()).isEqualTo(LOGIN_DONE);
+        assertThat(runs).extracting(HermesRunCommand::sessionId).containsOnly(running.runtimeSessionId());
+        assertThat(messages.count()).isEqualTo(messagesBefore);
+    }
+
+
+    @Test
+    @DisplayName("실행이 도는 동안 사람이 로그인을 마치면 실행 끝에 끝남이 아니라 다시 실행하고, 같은 기다림은 두 번 넘어가지 않는다")
+    void closedDuringRunResumesOnce() {
+        AgentExecution origin = originTurn();
+        String mark = held("먼저닫힘");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", Instant.now(), "DONE");
+
+        release(mark);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "다시 실행한 뒤 끝난다");
+        List<HermesRunCommand> runs = subtaskRuns(running);
+        assertThat(runs).hasSize(2);
+        assertThat(runs.get(1).input()).isEqualTo(LOGIN_DONE);
+    }
+
+
+    @Test
+    @DisplayName("승인을 기다리며 멈춘 하위 작업은 승인이 실행되면 그 결과로 이어 가고, 그 결과는 비서의 자동 turn 원천에 없다")
+    void approvalResultResumesWithoutAutoTurn() {
+        AgentExecution origin = originTurn();
+        String mark = held("승인작업");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID approval = insertAction(running.currentExecutionId(), origin.conversationId(), "PENDING", null, null, null);
+
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "승인을 기다리며 멈춘다");
+
+        jdbc.update("UPDATE connector_action SET status = 'SUCCEEDED', decided_at = ?, executed_at = ? WHERE public_id = ?",
+            Timestamp.from(Instant.now()), Timestamp.from(Instant.now()), bytes(approval));
+        assertThat(resultSource.undelivered(origin.conversationId())).extracting(AutoTurnResult::key).doesNotContain(approval.toString());
+        events.publishEvent(new ConnectorActionChanged(origin.conversationId(), approval));
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "승인 결과로 이어 가 끝난다");
+        assertThat(subtaskRuns(running)).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT result_delivered_at FROM connector_action WHERE public_id = ?", Timestamp.class,
+            bytes(approval))).as("다시 실행 입력에 넣은 결과는 전했다고 적는다").isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("승인이 거절되면 다시 시도하지 말고 마무리하라는 글로 이어 간다")
+    void rejectedApprovalResumesWithWrapUp() {
+        AgentExecution origin = originTurn();
+        String mark = held("거절작업");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID approval = insertAction(running.currentExecutionId(), origin.conversationId(), "PENDING", null, null, null);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "승인을 기다리며 멈춘다");
+
+        jdbc.update("UPDATE connector_action SET status = 'REJECTED', decided_at = ? WHERE public_id = ?", Timestamp.from(Instant.now()),
+            bytes(approval));
+        events.publishEvent(new ConnectorActionChanged(origin.conversationId(), approval));
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "거절 글로 이어 가 끝난다");
+        assertThat(subtaskRuns(running).get(1).input()).contains("거절했다").contains("다시 시도하지 말고");
+    }
+
+
+    @Test
+    @DisplayName("1분 훑기는 사건을 놓친 멈춘 줄을 다시 실행한다")
+    void sweepResumesPausedWhoseEventWasMissed() {
+        AgentExecution origin = originTurn();
+        String mark = held("놓친사건");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(handoff));
+        scheduler.sweepOnce();
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "훑기가 다시 실행해 끝난다");
+    }
+
+
+    @Test
+    @DisplayName("approval_resume 은 하위 작업 실행이면 같은 하위 작업의 기다림만, 대화 turn 이면 하위 작업 밖의 기다림만 고른다")
+    void approvalResumeStaysInScope() {
+        AgentExecution origin = originTurn();
+        String mark = held("범위");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID mine = insertWaiting(running.currentExecutionId(), origin.conversationId());
+        UUID chats = insertWaiting(origin.id(), origin.conversationId());
+
+        // 테스트에는 남긴 탭이 있던 브라우저가 없어 고른 줄을 끝낸다. 끝난 줄이 고른 줄이다.
+        approvalResumes.resume(dad, origin.conversationId(), running.id(), null, false);
+        assertThat(status(mine)).isEqualTo("FAILED");
+        assertThat(status(chats)).isEqualTo("WAITING");
+
+        approvalResumes.resume(dad, origin.conversationId(), null, null, false);
+        assertThat(status(chats)).isEqualTo("FAILED");
+        release(mark);
+    }
+
+
+    @Test
+    @DisplayName("멈춘 하위 작업은 자리를 비워 기다리던 다른 하위 작업이 시작하고 끝난다")
+    void pausedFreesSlot() {
+        AgentExecution origin = originTurn();
+        String first = held("앞자리");
+        Long workId = create(origin, step(first), step("뒷자리"));
+        DelegatedSubtask running = runningRow(workId);
+        assertThat(row(workId, 1).status()).isEqualTo(SubtaskStatus.WAITING);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+
+        release(first);
+
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "자리가 비어 뒤 줄이 끝난다");
+        assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.PAUSED);
+        assertThat(row(workId, 0).workFinishedAt()).isNull();
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(handoff));
+        events.publishEvent(new ConnectorActionChanged(origin.conversationId(), handoff));
+        eventually(() -> row(workId, 0).workFinishedAt() != null, "멈춘 줄도 이어 가 일이 마무리된다");
+    }
+
+
+    @Test
+    @DisplayName("넘기기와 승인을 함께 기다리면 둘 다 끝나야 다시 실행하고, 두 결과를 한 입력으로 넘긴다")
+    void waitsForBothHandoffAndApproval() {
+        AgentExecution origin = originTurn();
+        String mark = held("둘다");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        UUID approval = insertAction(running.currentExecutionId(), origin.conversationId(), "PENDING", null, null, null);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(handoff));
+        events.publishEvent(new ConnectorActionChanged(origin.conversationId(), handoff));
+        scheduler.sweepOnce();
+        assertThat(row(workId, 0).status()).as("승인이 남아 멈춘 채다").isEqualTo(SubtaskStatus.PAUSED);
+
+        jdbc.update("UPDATE connector_action SET status = 'REJECTED', decided_at = ? WHERE public_id = ?", Timestamp.from(Instant.now()),
+            bytes(approval));
+        events.publishEvent(new ConnectorActionChanged(origin.conversationId(), approval));
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "둘 다 끝나 이어 간다");
+        assertThat(subtaskRuns(running).get(1).input()).contains(LOGIN_DONE).contains("거절했다");
+    }
+
+
+    @Test
+    @DisplayName("이어 간 실행이 approval_resume 으로 기다림을 풀지 못하면 같은 글로 되풀이하지 않고 멈춘다")
+    void unresolvedWaitingApprovalDoesNotLoop() {
+        AgentExecution origin = originTurn();
+        String mark = held("되풀이");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        insertWaiting(running.currentExecutionId(), origin.conversationId());
+
+        release(mark);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "한 번 이어 간 뒤 멈춘다");
+        List<HermesRunCommand> runs = subtaskRuns(running);
+        assertThat(runs).hasSize(2);
+        assertThat(runs.get(1).input()).contains("approval_resume");
+        scheduler.sweepOnce();
+        assertThat(subtaskRuns(running)).as("훑기도 다시 실행하지 않는다").hasSize(2);
+        jdbc.update("UPDATE connector_action SET status = 'FAILED' WHERE status = 'WAITING'");
+        events.publishEvent(new ConnectorActionChanged(origin.conversationId(), UUID.randomUUID()));
+        scheduler.sweepOnce();
+        eventually(() -> row(workId, 0).status().terminal(), "수명이 끝낸 승인으로 마무리한다");
+    }
+
+
+    /** 하위 작업이 시작해 실행 줄이 붙을 때까지 기다린 줄이다. */
+    private DelegatedSubtask runningRow(Long workId) {
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "하위 작업의 실행 줄이 붙는다");
+        return row(workId, 0);
+    }
+
+
+    /** 그 하위 작업의 session 으로 대역 Hermes 에 간 실행이다. */
+    private List<HermesRunCommand> subtaskRuns(DelegatedSubtask subtask) {
+        return stub().received().stream().filter(command -> subtask.runtimeSessionId().equals(command.sessionId())).toList();
+    }
+
+
+    private String status(UUID actionId) {
+        return jdbc.queryForObject("SELECT status FROM connector_action WHERE public_id = ?", String.class, bytes(actionId));
+    }
+
+
+    private UUID insertWaiting(Long executionId, Long conversationId) {
+        UUID id = insertAction(executionId, conversationId, "WAITING", "LOGIN", Instant.now(), "DONE");
+        jdbc.update("UPDATE connector_action SET waiting_since = ?, resume_step = 'product', executed_at = ? WHERE public_id = ?",
+            Timestamp.from(Instant.now()), Timestamp.from(Instant.now()), bytes(id));
+        return id;
+    }
+}

@@ -9,37 +9,40 @@ import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnClosed;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.SubtaskOrder;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
-import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.util.ExternalData;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
-import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
+import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
+import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
+import java.util.LinkedHashSet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -58,15 +61,11 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class SubtaskScheduler {
 
-    static final String RESULTS_HEADER = "앞 작업이 끝났다. 아래 결과를 받아 위 일을 한다.";
-
     private static final List<SubtaskStatus> TERMINAL = Arrays.stream(SubtaskStatus.values()).filter(SubtaskStatus::terminal).toList();
 
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks store;
-    private final SubtaskTexts texts;
-    private final SubtaskExecutionRepository subtaskExecutions;
-    private final ExecutionOutputs outputs;
+    private final SubtaskWaits waits;
     private final UserExecutionLimiter limiter;
     private final AgentDelegationService delegations;
     private final ChildExecutionRunner children;
@@ -119,6 +118,21 @@ public class SubtaskScheduler {
     }
 
 
+    /**
+     * 멈춘 하위 작업의 기다림이 끝났을 때 다시 실행을 청한다(설계 「멈춤과 조용한 이어 가기」). 넘기기 닫기, 다시 로그인, 승인 끝을 아는 {@code connector} 가
+     * 부른다. {@code PAUSED} 인 줄만 다루고, 실행 중에 온 요청은 버린다. 그 실행의 끝은 실행 끝의 전이가 판정한다. 예외는 로그만 남긴다.
+     */
+    public void requestResume(Long userId, Long subtaskId) {
+        try {
+            if (store.resumeIfReady(userId, subtaskId)) {
+                schedule(userId);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("멈춘 하위 작업을 다시 줄 세우지 못했다 subtaskId={}", subtaskId, ex);
+        }
+    }
+
+
     /** 위임 실행이 끝나면 하위 작업의 실행이었을 때 그 하위 작업을 옮기고, 자리가 비었으니 차례를 정한다. 예외는 다른 리스너를 막지 않게 로그만 남긴다. */
     @EventListener
     public void onDelegationFinished(DelegationFinished event) {
@@ -143,8 +157,17 @@ public class SubtaskScheduler {
     }
 
 
-    /** turn 이 닫혀 사용자 자리가 비면 차례를 정한다. */
+    /** turn 이 닫혀 사용자 자리가 비면 차례를 정한다. 중지로 닫혔으면 그 답이 만든 일을 그만둔다(설계 「그만두기」 의 맡긴 답의 중지). */
     void onTurnClosed(TurnClosed closed) {
+        if (closed.stopped()) {
+            try {
+                // 실행 멈춤이 끝나기를 기다리므로 turn 을 닫는 스레드를 붙잡지 않는다
+                backgroundTasks.start("subtask-answer-stop-" + closed.conversationId(),
+                    () -> stopWorksOfStoppedAnswers(closed.conversationId()));
+            } catch (RuntimeException | Error ex) {
+                log.warn("멈춘 맡긴 답의 일을 그만두는 스레드를 띄우지 못했다 conversationId={}", closed.conversationId(), ex);
+            }
+        }
         try {
             conversations.findById(closed.conversationId())
                 .map(Conversation::userId)
@@ -168,13 +191,21 @@ public class SubtaskScheduler {
             .findAllById(waiting.stream().flatMap(row -> row.dependsOn().stream()).distinct().toList())
             .stream()
             .collect(Collectors.toMap(DelegatedSubtask::id, DelegatedSubtask::status));
+        // 사람이 멈춘 맡긴 답이 만든 일은 시작하지 않는다. 그 일은 맡긴 답의 중지 처리가 그만둔다(설계 「그만두기」)
+        Set<Long> stoppedOrigins = executions
+            .findAllById(waiting.stream().map(DelegatedSubtask::originExecutionId).filter(Objects::nonNull).distinct().toList())
+            .stream()
+            .filter(origin -> origin.status() == ExecutionStatus.CANCELLED)
+            .map(AgentExecution::id)
+            .collect(Collectors.toSet());
         int maxActive = properties.current().maxActive();
         long used = store.used(userId);
         for (DelegatedSubtask row : waiting) {
             if (used >= store.max()) {
                 break;
             }
-            if (!row.dependsOn().stream().allMatch(id -> previous.get(id) == SubtaskStatus.SUCCEEDED)) {
+            if (!row.dependsOn().stream().allMatch(id -> previous.get(id) == SubtaskStatus.SUCCEEDED)
+                || stoppedOrigins.contains(row.originExecutionId())) {
                 continue;
             }
             if (!store.start(row.id())) {
@@ -233,7 +264,7 @@ public class SubtaskScheduler {
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
-            String input = compose(subtask);
+            String input = store.inputOf(subtask);
             Handoff handoff = new Handoff();
             handedOff = true;
             delegations.runs().run(
@@ -322,7 +353,13 @@ public class SubtaskScheduler {
                 for (DelegatedSubtask subtask : subtasks.findByUserIdAndStatus(userId, SubtaskStatus.RUNNING)) {
                     store.settleRunning(userId, subtask.id(), staleBefore);
                 }
-                subtasks.findByUserIdAndWorkFinishedAtIsNull(userId).stream()
+                // 기다림이 끝난 사건을 놓친 멈춘 줄을 다시 줄 세운다.
+                for (DelegatedSubtask subtask : subtasks.findByUserIdAndStatus(userId, SubtaskStatus.PAUSED)) {
+                    store.resumeIfReady(userId, subtask.id());
+                }
+                List<DelegatedSubtask> open = subtasks.findByUserIdAndWorkFinishedAtIsNull(userId);
+                open.stream().map(DelegatedSubtask::conversationId).distinct().forEach(this::stopWorksOfStoppedAnswers);
+                open.stream()
                     .map(DelegatedSubtask::workId)
                     .distinct()
                     .forEach(workId -> store.settleWork(userId, workId));
@@ -335,57 +372,109 @@ public class SubtaskScheduler {
 
 
     /**
-     * 맡은 에이전트에게 보낼 글이다(설계 「앞 결과 넘기기」). 지시 뒤에 앞 하위 작업마다 이름과 결과를 붙인다. 결과는 결과 실행의 답이고, 그 실행이
-     * 끝난 뒤 끝난 그 하위 작업 안의 위임 답이 있으면 함께 넣는다. 다른 에이전트가 외부 글을 읽어 쓴 것이라 {@link ExternalData} 로 감싸고 하나마다
-     * 길이 상한에서 자른다. 저장하지 않고 시작할 때마다 만든다.
+     * 그 하위 작업과 그 뒤에 이어지는 끝나지 않은 하위 작업을 그만둔다. 같은 일의 다른 줄은 계속 돈다.
+     *
+     * @throws ApiException 요청자의 그 대화의 일과 줄이 아니면 {@code CONVERSATION_NOT_FOUND}. 없는 번호와 같은 답이다(rule-49)
      */
-    String compose(DelegatedSubtask subtask) {
-        String task = texts.task(subtask);
-        List<Long> dependsOn = subtask.dependsOn();
-        if (dependsOn.isEmpty()) {
-            return task;
+    public SubtaskStopResult stopSubtask(Long userId, Long conversationId, Long workId, Long subtaskId) {
+        List<DelegatedSubtask> rows = owned(userId, conversationId, workId);
+        if (rows.stream().noneMatch(row -> row.id().equals(subtaskId))) {
+            throw notFound();
         }
-        int maxChars = properties.current().stepInputMaxChars();
-        StringBuilder input = new StringBuilder(task).append("\n\n").append(RESULTS_HEADER);
-        subtasks.findAllById(dependsOn).stream()
-            .sorted(Comparator.comparingInt(DelegatedSubtask::seq))
-            .forEach(previous -> input.append("\n\n## ")
-                .append(texts.name(previous))
-                .append('\n')
-                .append(ExternalData.wrap(clip(resultOf(previous), maxChars))));
-        return input.toString();
+        return stop(userId, workId, SubtaskOrder.withDependents(rows, subtaskId), false);
     }
 
 
-    /** 결과 실행의 답과, 그 뒤에 끝난 그 하위 작업 안의 위임 답이다. */
-    private String resultOf(DelegatedSubtask previous) {
-        AgentExecution result = previous.resultExecutionId() == null
-            ? null
-            : executions.findById(previous.resultExecutionId()).orElse(null);
-        if (result == null) {
-            return "";
+    /** 그 하위 작업의 줄 그만두기다. 넘기기의 「그만할래요」 처럼 하위 작업 번호만 아는 Control Plane 쪽이 부른다. 없으면 이미 끝난 것과 같다. */
+    public SubtaskStopResult stopSubtask(Long userId, Long subtaskId) {
+        return subtasks.findById(subtaskId)
+            .filter(row -> Objects.equals(row.userId(), userId))
+            .map(row -> stopSubtask(userId, row.conversationId(), row.workId(), subtaskId))
+            .orElse(SubtaskStopResult.ALREADY_ENDED);
+    }
+
+
+    /**
+     * 일 전체를 그만둔다. 일에 그만둔 시각을 적어 결과 답이 열리지 않는다.
+     *
+     * @throws ApiException 요청자의 그 대화의 일이 아니면 {@code CONVERSATION_NOT_FOUND}
+     */
+    public SubtaskStopResult stopWork(Long userId, Long conversationId, Long workId) {
+        List<DelegatedSubtask> rows = owned(userId, conversationId, workId);
+        return stop(userId, workId, rows.stream().map(DelegatedSubtask::id).collect(Collectors.toCollection(LinkedHashSet::new)), true);
+    }
+
+
+    /**
+     * 사람이 맡긴 답을 멈췄으면 그 답이 만든 일을 일 그만두기처럼 그만둔다. 중지로 닫힌 turn 뒤와 1분 훑기가 부른다. 그 대화에서 마무리하지 않은 일 가운데 맡긴 답
+     * 실행이 {@code CANCELLED} 인 일이다.
+     */
+    void stopWorksOfStoppedAnswers(Long conversationId) {
+        Map<Long, List<DelegatedSubtask>> works = subtasks.findByConversationIdAndWorkFinishedAtIsNullAndWorkStoppedAtIsNull(conversationId)
+            .stream()
+            .collect(Collectors.groupingBy(DelegatedSubtask::workId));
+        works.forEach((workId, rows) -> {
+            DelegatedSubtask first = rows.getFirst();
+            boolean answerStopped = first.originExecutionId() != null && executions.findById(first.originExecutionId())
+                .filter(origin -> origin.status() == ExecutionStatus.CANCELLED)
+                .isPresent();
+            if (answerStopped) {
+                log.info("멈춘 맡긴 답이 만든 일을 그만둔다 workId={}", workId);
+                stopWork(first.userId(), conversationId, workId);
+            }
+        });
+    }
+
+
+    private SubtaskStopResult stop(Long userId, Long workId, Set<Long> targets, boolean whole) {
+        List<Long> open = subtasks.findAllById(targets).stream()
+            .filter(row -> !row.status().terminal())
+            .map(DelegatedSubtask::id)
+            .toList();
+        if (open.isEmpty()) {
+            return SubtaskStopResult.ALREADY_ENDED;
         }
-        List<String> parts = new ArrayList<>();
-        parts.add(nonNull(outputs.open(result)));
-        for (AgentExecution inside : subtaskExecutions.findSucceededInside(previous.id())) {
-            if (result.finishedAt() != null && inside.finishedAt() != null && inside.finishedAt().isAfter(result.finishedAt())) {
-                parts.add(nonNull(outputs.open(inside)));
+        if (waits.executing(open)) {
+            return SubtaskStopResult.APPROVED_RUNNING;
+        }
+        StoppedSubtasks stopped = store.stop(userId, workId, open, whole);
+        if (stopped.subtaskIds().isEmpty()) {
+            return SubtaskStopResult.ALREADY_ENDED;
+        }
+        closeWaits(userId, stopped.subtaskIds());
+        if (!stopped.runningExecutionIds().isEmpty()) {
+            stopped.runningExecutionIds().forEach(delegations::stopSubtree);
+            // 정리와 멈춤 사이에 도는 실행이 새로 낸 승인과 넘기기를 닫는다. 멈춘 실행은 새 줄을 만들지 못한다(DelegatedTaskStop 과 같은 순서)
+            closeWaits(userId, stopped.subtaskIds());
+        }
+        return SubtaskStopResult.STOPPED;
+    }
+
+
+    private void closeWaits(Long userId, List<Long> subtaskIds) {
+        for (Long subtaskId : subtaskIds) {
+            try {
+                waits.close(userId, subtaskId);
+            } catch (RuntimeException ex) {
+                log.warn("그만둔 하위 작업의 넘기기와 승인을 정리하지 못했다 subtaskId={}", subtaskId, ex);
             }
         }
-        return String.join("\n\n", parts);
     }
 
 
-    private static String clip(String text, int maxChars) {
-        if (text.length() <= maxChars) {
-            return text;
+    /** 요청자의 그 대화의 일이다. 아니면 없는 번호와 같은 답이다. */
+    private List<DelegatedSubtask> owned(Long userId, Long conversationId, Long workId) {
+        List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
+        if (rows.isEmpty() || rows.stream().anyMatch(row -> !Objects.equals(row.userId(), userId)
+            || !Objects.equals(row.conversationId(), conversationId))) {
+            throw notFound();
         }
-        return text.substring(0, maxChars) + "\n(앞 작업 결과가 길어 " + maxChars + "자에서 잘랐다)";
+        return rows;
     }
 
 
-    private static String nonNull(String text) {
-        return text == null ? "" : text;
+    private static ApiException notFound() {
+        return new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist");
     }
 
 
