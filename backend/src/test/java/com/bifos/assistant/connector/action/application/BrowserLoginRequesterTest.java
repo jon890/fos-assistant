@@ -30,6 +30,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -211,6 +212,40 @@ class BrowserLoginRequesterTest {
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.RELOGGED);
 
         verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(actions, never()).saveAndFlush(any());
+    }
+
+
+    @Test
+    @DisplayName("새로 연 탭에 로그인 칸이 없었으면 줄과 알림 줄 없이 로그인 탭을 닫고 멈춘 탭을 새로 고친 뒤 refreshed 를 돌려준다")
+    void noLoginScreenRefreshesStuckTab() {
+        Relogin stale = new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, "kakao.com", LoginStep.UNKNOWN, null,
+            new LoginTab("LOGIN", "accounts.kakao.com", () -> {
+            }));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(stale);
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REFRESHED);
+
+        var order = inOrder(relogin);
+        order.verify(relogin).discard(OWNER.id(), stale);
+        order.verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(actions, never()).saveAndFlush(any());
+        verify(conversations, never()).post(anyLong(), anyString());
+        verify(logins, never()).adopt(any(), anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("사이트 연결의 탭에 로그인 칸이 없었으면 멈춘 탭을 새로 고치고 연결 탭으로 기억한 뒤 로그인 화면이 아니라고 돌려준다")
+    void connectNoLoginScreenIsNotLoginPage() {
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
+            .thenReturn(new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, "kakao.com", LoginStep.UNKNOWN, null, null));
+        AgentExecution origin = executions.findById(ORIGIN).orElseThrow();
+
+        assertThat(requester.requestConnect(OWNER, origin, "TAB1", "kakao.com", true).status()).isEqualTo(ServiceConnectRequests.NOT_LOGIN_PAGE);
+
+        verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(connectTabs).remember(OWNER.id(), ORIGIN, "TAB1", "kakao.com", true);
         verify(actions, never()).saveAndFlush(any());
     }
 }

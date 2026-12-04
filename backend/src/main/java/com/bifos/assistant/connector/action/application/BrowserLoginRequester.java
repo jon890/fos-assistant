@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -20,6 +21,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
@@ -70,7 +72,8 @@ class BrowserLoginRequester implements BrowserLoginRequests {
      * {@inheritDoc}
      *
      * <p>줄을 적기 전에 저장한 로그인으로 다시 로그인한다(in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」 의 에이전트 도구, 설계 DECISION11). 마치면 줄을
-     * 적지 않고 대화에 알림 줄을 남긴 뒤 탭을 새로 고친다. 끝나지 않았으면 줄을 적고 카드가 남은 로그인 탭을 이어받는다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
+     * 적지 않고 대화에 알림 줄을 남긴 뒤 탭을 새로 고친다. 새로 연 탭에 로그인 칸이 없었으면 줄도 알림 줄도 없이 탭만 새로 고친다. 끝나지 않았으면 줄을 적고
+     * 카드가 남은 로그인 탭을 이어받는다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
      */
     @Override
     public String requestLogin(CurrentUser user, Long originExecutionId, String tabId) {
@@ -114,6 +117,16 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             }
             relogin.reload(user.id(), tabId);
             return new ConnectRequested(RELOGGED, null);
+        }
+        if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {
+            // 같은 주소로 새로 연 탭에 로그인 칸이 없었다. 멈춘 탭을 새로 고쳐 다시 읽게 하고, 로그인됐는지는 모델이 그 화면으로 판단한다
+            relogin.discard(user.id(), result);
+            relogin.reload(user.id(), tabId);
+            if (connect != null) {
+                connectTabs.remember(user.id(), origin.id(), tabId, connect.site(), connect.then());
+                return new ConnectRequested(ServiceConnectRequests.NOT_LOGIN_PAGE, null);
+            }
+            return new ConnectRequested(REFRESHED, null);
         }
         alerts.blocked(user.id(), result);
         ConnectorAction written;
