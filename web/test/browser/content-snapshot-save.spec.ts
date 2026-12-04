@@ -236,7 +236,7 @@ test("승인 전 원고는 버전과 넣는 사진, 넣지 않는 사진을 보�
 
   await card.getByTestId("content-draft-approve").click();
   await expect(card).toHaveAttribute("data-status", "SAVING");
-  expect(body).toEqual({ grant: null });
+  expect(body).toEqual({});
   await page.clock.runFor(POLL_MS);
   await expect(card).toHaveAttribute("data-status", "SUCCEEDED");
   await expect(card.getByTestId("content-draft-result")).toHaveText(
@@ -484,7 +484,7 @@ test("일반 승인 줄에 밀린 끝난 원고도 job 목록에서 다시 찾�
   await expect(group).toHaveAttribute("data-count", "20");
   await group.getByTestId("approval-group-toggle").click();
   await expect(group.getByTestId("approval-approve-all")).toBeVisible();
-  await expect(group.getByTestId("approval-grant").first()).toBeVisible();
+  await expect(group.getByTestId("approval-grant")).toHaveCount(0);
   const pendingCards = flow.getByTestId("content-draft-card");
   await expect(pendingCards).toHaveCount(1);
   await expect(pendingCards).toHaveAttribute("data-status", "PREVIEW_READY");

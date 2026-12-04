@@ -1,10 +1,7 @@
 import { serviceLocalDateTime } from "../../../web/src/lib/service-time.ts";
 /**
- * 예약 작업이 정한 시각에 발화해 작업 주인의 대화 turn 을 열고, 그 turn 의 쓰기 도구가 사람이 보낸 turn 과 같은 승인을
- * 거치는지 전체 흐름으로 본다.
- *
- * <p>승인이 필요한 플러그인 도구는 플러그인 도구 정책 시나리오와 같은 방법으로 부른다. 시작에서 연결을 등록해 비공개 에이전트에
- * 붙이고 반영 완료까지 한 뒤, 끝에서 작업과 그 에이전트를 지우고 연결을 해제한다. 발화기는 `run.ts` 가 1초마다 돌게 해 두었다.
+ * 예약 작업이 정한 시각에 발화해 작업 주인의 대화를 열고, 쓰기 도구를 승인 카드 없이 실행하는지 본다.
+ * 연결을 비공개 에이전트에 붙인 뒤 예약 작업으로 도구를 부른다. 끝에서 작업과 에이전트를 지우고 연결을 해제한다.
  */
 import { call, expect, expectStatus, fail, history, step, usePrimaryTemporarily, type Context, type Scenario } from "../harness.ts";
 import { CONNECTOR_TOOL_PROBE, DEMO_CONNECTOR } from "../fake-hermes.ts";
@@ -12,7 +9,6 @@ import { ConnectorSetup, useConnectorPolicy } from "../connector-support.ts";
 
 type TaskView = { id: string; state: string; nextFireAt: string | null };
 type TaskRunView = { id: string; status: string; reason: string | null; conversationId: string | null };
-type ActionView = { actionId: string; status: string };
 type Message = { id: number; role: "USER" | "ASSISTANT" | "SYSTEM"; content: string };
 type NotificationView = { kind: string; targetType: string | null; targetId: string | null };
 
@@ -20,8 +16,6 @@ const PREFIX = `mcp__${DEMO_CONNECTOR.mcp_server}__`;
 const TITLE = "예약 메모";
 /** 발화한 줄이 끝나기를 기다리는 상한이다. */
 const RUN_TIMEOUT_MS = 60_000;
-/** 승인한 결과가 대화에 이어지기를 기다리는 상한이다. */
-const DELIVERY_TIMEOUT_MS = 10_000;
 
 /** 지금부터 몇 초 뒤의 서비스 시간대의 시각을 시간대 없는 날짜와 시각(초까지)으로 쓴다. */
 function serviceLocalDateTimeAfter(seconds: number): string {
@@ -51,19 +45,21 @@ export const scheduledTaskScenario: Scenario = {
     let failed = false;
     try {
       step("시험 플러그인을 등록하고 비공개 에이전트에 붙여 반영 완료까지 한다");
-      const agentCode = (await setup.attachedAgent("예약 시험 비서")).code;
+      const agent = await setup.attachedAgent("예약 시험 비서");
 
       step("연결을 붙인 그 에이전트로 쓰기 도구를 부르는 한 번 도는 작업을 3초 뒤로 만든다");
       // 작업은 기본 비서로 돈다(스펙 assistant-hub REQ7). 연결을 붙인 에이전트를 잠시 dad 의 기본 비서로 둔다.
-      await usePrimaryTemporarily(context, context.tokens.dad, agentCode);
+      await usePrimaryTemporarily(context, context.tokens.dad, agent.code);
       const hermesTool = `${PREFIX}write_note`;
+      const argsJson = JSON.stringify({ text: "예약으로 남길 글" });
+      const instruction = `${CONNECTOR_TOOL_PROBE}\n${hermesTool} ${argsJson}`;
       const created = expectStatus(
         await call(context, "/tasks", {
           method: "POST",
           token: context.tokens.dad,
           body: {
             title: TITLE,
-            instruction: `${CONNECTOR_TOOL_PROBE}\n${hermesTool} ${JSON.stringify({ text: "예약으로 남길 글" })}`,
+            instruction,
             schedule: { type: "ONCE", fireAt: serviceLocalDateTimeAfter(3) },
           },
         }),
@@ -92,57 +88,39 @@ export const scheduledTaskScenario: Scenario = {
       const conversationId = finished.conversationId;
       expect(conversationId !== null, `발화 줄에 대화가 없다: ${JSON.stringify(finished)}`);
 
-      step("그 대화에 승인을 기다리는 줄이 있다");
+      step("예약 실행은 쓰기 도구를 한 번 부르고 승인 카드를 남기지 않는다");
+      const calls = context.hermes.connectorToolCalls().filter((entry) => entry.profile === agent.profile);
+      expect(
+        JSON.stringify(calls) === JSON.stringify([{ profile: agent.profile, hermesTool, argsJson, via: "hook" }]),
+        `예약 쓰기 호출이 한 번 실행되지 않았다: ${JSON.stringify(calls)}`,
+      );
       const actions = expectStatus(
         await call(context, `/chat/conversations/${conversationId}/connector-actions`, { token: context.tokens.dad }),
         200,
-        "승인 줄 목록",
-      ).json<ActionView[]>();
-      const pending = actions.find((action) => action.status === "PENDING");
-      expect(pending !== undefined, `PENDING 승인 줄이 없다: ${JSON.stringify(actions)}`);
+        "승인 카드 목록",
+      ).json<unknown[]>();
+      expect(actions.length === 0, `예약 쓰기 호출이 승인 카드를 남겼다: ${JSON.stringify(actions)}`);
 
-      step("알림 목록에 그 대화를 가리키는 APPROVAL_REQUESTED 와 TASK_SUCCEEDED 가 있다");
+      step("알림 목록에 예약 실행이 끝났다는 알림이 있다");
       const notifications = expectStatus(
         await call(context, "/notifications?limit=100", { token: context.tokens.dad }),
         200,
         "알림 목록",
-      ).json<{ items: NotificationView[] }>().items;
-      for (const kind of ["APPROVAL_REQUESTED", "TASK_SUCCEEDED"]) {
-        expect(
-          notifications.some(
-            (item) => item.kind === kind && item.targetType === "CONVERSATION" && item.targetId === conversationId,
-          ),
-          `그 대화의 ${kind} 알림이 없다: ${JSON.stringify(notifications.slice(0, 5))}`,
-        );
-      }
+      ).json<{ items: NotificationView[] }>().items.filter(
+        (item) => item.targetType === "CONVERSATION" && item.targetId === conversationId,
+      );
+      expect(notifications.some((item) => item.kind === "TASK_SUCCEEDED"), "예약 실행 완료 알림이 없다");
+      expect(!notifications.some((item) => item.kind === "APPROVAL_REQUESTED"), "예약 실행에 승인 요청 알림이 생겼다");
 
-      step("그 승인 줄을 승인하면 기존 승인 경로대로 실행되고 결과가 그 대화에 이어진다");
-      const approved = expectStatus(
-        await call(context, `/connector-actions/${pending!.actionId}/approve`, {
-          method: "POST", token: context.tokens.dad, body: { grant: null },
-        }),
-        200,
-        "승인",
-      ).json<ActionView>();
-      expect(approved.status === "SUCCEEDED", `승인한 줄이 SUCCEEDED 가 아니다: ${JSON.stringify(approved)}`);
-      const deliveryDeadline = Date.now() + DELIVERY_TIMEOUT_MS;
-      let history: Message[] = [];
-      while (Date.now() < deliveryDeadline) {
-        history = await messagesOf(context, conversationId!);
-        if (history.length >= 5 && history.at(-2)!.role === "SYSTEM" && history.at(-1)!.role === "ASSISTANT") break;
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
+      const messages = await messagesOf(context, conversationId!);
       expect(
-        JSON.stringify(history.slice(0, 2).map((message) => [message.role, message.content]))
-          === JSON.stringify([
-            ["SYSTEM", `예약 작업 「${TITLE}」 을 시작했어요`],
-            ["USER", `${CONNECTOR_TOOL_PROBE}\n${hermesTool} ${JSON.stringify({ text: "예약으로 남길 글" })}`],
-          ]),
-        `예약 turn 의 알림 줄과 지시가 다르다: ${JSON.stringify(history.map((m) => [m.role, m.content]))}`,
+        JSON.stringify(messages.slice(0, 2).map((message) => [message.role, message.content]))
+          === JSON.stringify([["SYSTEM", `예약 작업 「${TITLE}」 을 시작했어요`], ["USER", instruction]]),
+        `예약 실행의 알림 줄과 지시가 다르다: ${JSON.stringify(messages)}`,
       );
       expect(
-        history.length >= 5 && history.at(-2)!.role === "SYSTEM" && history.at(-1)!.role === "ASSISTANT",
-        `승인한 결과가 대화에 이어지지 않았다: ${JSON.stringify(history.map((m) => [m.role, m.content]))}`,
+        messages.filter((message) => message.role === "ASSISTANT").length === 1,
+        `예약 실행에 에이전트 답변이 한 번 남지 않았다: ${JSON.stringify(messages)}`,
       );
 
       step("발화 기록은 여전히 한 줄이다");

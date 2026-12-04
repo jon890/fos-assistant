@@ -13,6 +13,7 @@ import {
   giveBackSends,
   handoffCloseSends,
   HUMAN_BROWSER_DONE,
+  handoffKey,
   inChatHandoff,
   newHandoffs,
   type Handoff,
@@ -121,12 +122,12 @@ export function useConversationHandoffs({
       // 처음 성공한 읽기의 카드는 이미 있던 것이라 건너뛴다. 그 뒤에 처음 보인 것 가운데 가장 최근 것이 로그인이면 그 카드로 간다.
       const fresh = known ? newHandoffs(known.ids, shown)[0] : undefined;
       if (writable && fresh && inChatHandoff(fresh.need))
-        setLoginJump(fresh.handoffId);
+        setLoginJump(handoffKey(fresh));
       seen.current = {
         conversationId,
         ids: new Set([
           ...idsFor(known, conversationId),
-          ...result.data.map((handoff) => handoff.handoffId),
+          ...result.data.map(handoffKey),
         ]),
       };
       // 보이던 넘기기가 닫혔으면 「내 브라우저」 탭의 패널을 닫고, 「할 일」 탭이면 기억만 지운다. 다른 옆 패널은 건드리지 않는다.
@@ -162,9 +163,9 @@ export function useConversationHandoffs({
     writable &&
     latest !== undefined &&
     inChatHandoff(latest.need) &&
-    loginJump !== latest.handoffId
+    loginJump !== handoffKey(latest)
   )
-    setLoginJump(latest.handoffId);
+    setLoginJump(handoffKey(latest));
 
   // 알림에서 들어왔다. 같은 대화를 보는 중에 눌러도 검색어가 바뀌어 여기로 온다. 성공한 읽기가 있을 때 처리한다.
   useEffect(() => {
@@ -252,7 +253,7 @@ export function useConversationHandoffs({
         key={handoff.handoffId}
         conversationId={conversationId}
         handoff={handoff}
-        jump={handoff.handoffId === loginJump}
+        jump={loginJump?.startsWith(`${handoff.handoffId}@`) ?? false}
         jumpFromNotice={entry && handoff.handoffId === latest?.handoffId}
         error={
           loginError?.id === handoff.handoffId ? loginError.message : undefined
@@ -264,7 +265,7 @@ export function useConversationHandoffs({
         key={handoff.handoffId}
         conversationId={conversationId}
         handoff={handoff}
-        jump={handoff.handoffId === loginJump}
+        jump={loginJump?.startsWith(`${handoff.handoffId}@`) ? loginJump : null}
         jumpFromNotice={entry && handoff.handoffId === latest?.handoffId}
         screenOpen={handoff.handoffId === loginScreen}
         error={

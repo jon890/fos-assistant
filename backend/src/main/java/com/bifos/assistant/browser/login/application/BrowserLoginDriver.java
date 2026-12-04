@@ -79,6 +79,16 @@ public class BrowserLoginDriver {
 
 
     /**
+     * 막 연 탭의 판정이 1초 이어질 때까지 기다려 그 화면을 읽는다. 상한을 넘으면 마지막에 읽은 화면이다. 사이트 연결이 연 탭이 로그인 화면인지 볼 때
+     * 쓴다(chat-service-connection 설계 「PR2 연결 도구」). 화면을 바꾸지 않는다. 브라우저가 꺼졌거나 탭이 없으면 빈 값이다.
+     */
+    public Optional<LoginForm> settle(Long userId, String tab) {
+        requireNotHeld(userId);
+        return onTab(userId, tab, connection -> await(connection, LoginForm.Progress.FRESH, Double.NaN).form());
+    }
+
+
+    /**
      * 로그인 잠금을 잡고 멈춘 탭의 지금 주소로 새 로그인 탭을 연다. 캐시와 서비스 워커를 거치지 않는다. 멈춘 탭이 {@code https} 공개 주소가 아니거나
      * 로그인을 막는 사이트면 빈 값이고, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다.
      */

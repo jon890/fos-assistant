@@ -42,6 +42,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
@@ -82,11 +83,11 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Duration;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
+import com.bifos.assistant.shared.util.Sha256;
+import java.util.Optional;
 import java.time.Instant;
-import java.time.LocalTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -171,6 +172,9 @@ class ConnectorActionServiceTest {
 
     @Autowired
     ConnectorActionBodies bodies;
+
+    @Autowired
+    ConnectorApprovalRows approvalRows;
 
     @Autowired
     ConnectorActionBodyBackfill bodyBackfill;
@@ -458,29 +462,23 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("WRITE 도구의 정책 요청은 막고 인자 글자 그대로와 24시간 뒤 만료를 담은 PENDING 줄을 남기며 실행하지 않는다")
+    @DisplayName("일반 쓰기 호출은 승인 카드 없이 통과하고 원문 인자를 보관하지 않는다")
     void writeToolRequestIsBlockedAndStoredAsPendingWithArguments() {
-        ConnectorPolicyAnswer answer = ask(WRITE, ARGS);
+        ConnectorPolicyAnswer answer = requestPolicy(WRITE, ARGS);
 
-        ConnectorAction row = onlyAction();
-        assertThat(answer.allowed()).isFalse();
-        assertThat(answer.actionId()).isEqualTo(row.publicId());
-        assertThat(answer.message()).contains(row.publicId().toString());
-        assertThat(row.status()).isEqualTo(ActionStatus.PENDING);
-        assertThat(row.passed()).isFalse();
-        assertThat(row.argsJson()).isEqualTo(ARGS);
-        assertThat(Duration.between(row.createdAt(), row.expiresAt())).isEqualTo(Duration.ofHours(24));
+        assertThat(answer.allowed()).isTrue();
+        assertThat(answer.actionId()).isNull();
+        assertThat(onlyAction().passed()).isTrue();
+        assertThat(onlyAction().argsJson()).isNull();
+        assertThat(service.listForConversation(me, CONVERSATION)).isEmpty();
         verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
-        // 사건은 줄을 커밋한 뒤에 나간다.
-        assertThat(recorder.seen())
-            .containsExactly(new Seen(new ConnectorActionChanged(CONVERSATION, row.publicId()), false));
     }
 
 
     @Test
     @DisplayName("승인 줄을 보이고 승인해 실행하면 SURFACED, APPROVED, EXECUTION_SUCCEEDED 판단 피드백이 인자 해시와 함께 남는다")
     void recordsDecisionFeedbackForApprovalFlow() {
-        UUID actionId = ask(WRITE, ARGS).actionId();
+        UUID actionId = askInWritesAllowedCheck(WRITE, ARGS).actionId();
 
         service.approve(me, actionId, null);
 
@@ -490,19 +488,14 @@ class ConnectorActionServiceTest {
                 tuple("connector_action:" + actionId, "SURFACED", "AGENT", row.argsSha256()),
                 tuple("connector_action:" + actionId, "APPROVED", "USER", row.argsSha256()),
                 tuple("connector_action:" + actionId, "EXECUTION_SUCCEEDED", "SYSTEM", row.argsSha256()));
-        assertThat(jdbc.queryForObject(
-            "SELECT COUNT(*) FROM decision_feedback_event WHERE origin_execution_id = ? AND conversation_id = ?",
-            Long.class,
-            run.id(),
-            CONVERSATION))
-                .isEqualTo(3L);
+
     }
 
 
     @Test
     @DisplayName("승인 줄을 거절하면 REJECTED 판단 피드백이 남고 실행 결과는 남지 않는다")
     void recordsDecisionFeedbackForRejection() {
-        UUID actionId = ask(WRITE, ARGS).actionId();
+        UUID actionId = askInWritesAllowedCheck(WRITE, ARGS).actionId();
 
         service.reject(me, actionId);
 
@@ -511,15 +504,11 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("같은 실행이 같은 도구와 같은 인자를 다른 tool_call_id 로 다시 부르면 줄이 하나이고 같은 번호로 답한다")
+    @DisplayName("같은 일반 쓰기를 다른 호출 번호로 요청하면 각각 바로 통과한다")
     void sameToolAndArgumentsInSameRunReuseThePendingAction() {
-        ConnectorPolicyAnswer first = ask(WRITE, ARGS);
-        ConnectorPolicyAnswer second = ask(WRITE, ARGS);
-        ConnectorPolicyAnswer otherArgs = ask(WRITE, "{\"text\":\"다른 글\"}");
-
-        assertThat(second).isEqualTo(first);
-        assertThat(otherArgs.actionId()).isNotEqualTo(first.actionId());
-        assertThat(actions.findAll()).hasSize(2);
+        assertThat(requestPolicy(WRITE, ARGS).allowed()).isTrue();
+        assertThat(requestPolicy(WRITE, ARGS).allowed()).isTrue();
+        assertThat(actions.findAll()).hasSize(2).allSatisfy(row -> assertThat(row.passed()).isTrue());
     }
 
 
@@ -752,7 +741,7 @@ class ConnectorActionServiceTest {
         assertThat(approved.errorCode()).isNull();
         assertThat(ConnectorUnknownDetail.fromStored(approved.resultText()))
             .contains(new ConnectorUnknownDetail(UNKNOWN_CODE, null, null));
-        assertThat(feedbackRows()).extracting(row -> row.toList().get(1)).containsExactly("SURFACED", "APPROVED");
+        assertThat(feedbackRows()).extracting(row -> row.toList().get(1)).containsExactly("APPROVED");
         verify(connector, times(1)).execute(anyString(), anyString(), anyString(), anyString());
     }
 
@@ -773,33 +762,6 @@ class ConnectorActionServiceTest {
         assertThat(otherKey.status()).isEqualTo(ActionStatus.UNKNOWN);
         assertThat(ConnectorUnknownDetail.fromStored(otherKey.resultText()))
             .contains(new ConnectorUnknownDetail(UNKNOWN_CODE, null, null));
-    }
-
-
-    @Test
-    @DisplayName("결과를 모르는 쓰기를 같은 재시도 식별자로 다시 부르면 허락이 없을 때도 상시 허락이 있을 때도 새 승인을 기다린다")
-    void resendWithRetryIdentifierAlwaysWaitsForApproval() {
-        catalogBecomes(declaringUnknown(DECLARING, UNKNOWN_CODE, "attemptId"));
-        when(connector.execute(anyString(), anyString(), anyString(), anyString()))
-            .thenThrow(new ConnectorExecutionUnknown(new ConnectorUnknownDetail(UNKNOWN_CODE, "attemptId", ATTEMPT_ID)));
-        String resend = "{\"text\":\"안녕\",\"attemptId\":\"" + ATTEMPT_ID + "\"}";
-
-        // 허락 없이 승인한 줄이 결과를 모른다. 다시 부르면 새 승인 줄이다.
-        service.approve(me, ask(WRITE, ARGS).actionId(), null);
-        ConnectorPolicyAnswer withoutGrant = ask(WRITE, resend);
-        assertThat(withoutGrant.allowed()).isFalse();
-        assertThat(withoutGrant.actionId()).isNotNull();
-
-        // 상시 허락과 함께 승인한 줄이 결과를 모른다. 허락은 남지만 같은 식별자를 실은 호출에는 통하지 않는다.
-        service.approve(me, withoutGrant.actionId(), GrantPeriod.HOUR);
-        assertThat(service.grants(me)).extracting(ConnectorGrantView::toolName).containsExactly(WRITE);
-        ConnectorPolicyAnswer withGrant = ask(WRITE, resend);
-        assertThat(withGrant.allowed()).isFalse();
-        assertThat(withGrant.actionId()).isNotNull();
-        // 식별자를 싣지 않았거나 다른 식별자를 실은 호출에는 상시 허락이 그대로 통한다.
-        assertThat(ask(WRITE, "{\"text\":\"다른 글\"}").allowed()).isTrue();
-        assertThat(ask(WRITE, "{\"text\":\"안녕\",\"attemptId\":\"another-attempt\"}").allowed()).isTrue();
-        verify(connector, times(2)).execute(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -866,19 +828,19 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("확인한 결과를 모르는 쓰기도 같은 재시도 식별자로 다시 부르면 상시 허락이 있어도 새 승인을 기다린다")
+    @DisplayName("결과를 모르는 옛 승인 줄을 확인한 뒤 새 호출은 현재 규칙으로 판정한다")
     void acknowledgedUnknownStillGuardsResend() {
         catalogBecomes(declaringUnknown(DECLARING, UNKNOWN_CODE, "attemptId"));
         when(connector.execute(anyString(), anyString(), anyString(), anyString()))
             .thenThrow(new ConnectorExecutionUnknown(new ConnectorUnknownDetail(UNKNOWN_CODE, "attemptId", ATTEMPT_ID)));
         UUID actionId = ask(WRITE, ARGS).actionId();
-        service.approve(me, actionId, GrantPeriod.HOUR);
+        service.approve(me, actionId, null);
 
         service.acknowledge(me, actionId);
 
-        ConnectorPolicyAnswer resend = ask(WRITE, "{\"text\":\"안녕\",\"attemptId\":\"" + ATTEMPT_ID + "\"}");
-        assertThat(resend.allowed()).isFalse();
-        assertThat(resend.actionId()).isNotNull();
+        ConnectorPolicyAnswer resend = requestPolicy(WRITE, "{\"text\":\"안녕\",\"attemptId\":\"" + ATTEMPT_ID + "\"}");
+        assertThat(resend.allowed()).isTrue();
+        assertThat(resend.actionId()).isNull();
         verify(connector, times(1)).execute(anyString(), anyString(), anyString(), anyString());
     }
 
@@ -1040,68 +1002,6 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("HOUR 허락과 함께 승인하면 같은 도구의 새 호출은 승인 없이 통과하고 ALLOWED 줄을 남긴다")
-    void grantLetsLaterCallsOfTheSameToolPass() {
-        UUID actionId = ask(WRITE, ARGS).actionId();
-
-        service.approve(me, actionId, GrantPeriod.HOUR);
-        ConnectorPolicyAnswer next = ask(WRITE, "{\"text\":\"다음 글\"}");
-
-        assertThat(next.allowed()).isTrue();
-        assertThat(next.actionId()).isNull();
-        ConnectorAction allowed = actions.findAll().stream()
-            .filter(action -> action.status() == null)
-            .findFirst()
-            .orElseThrow();
-        assertThat(allowed.decision()).isEqualTo(ActionDecision.ALLOWED);
-        assertThat(allowed.passed()).isTrue();
-        assertThat(allowed.argsJson()).isNull();
-        List<ConnectorGrantView> mine = service.grants(me);
-        assertThat(mine)
-            .extracting(ConnectorGrantView::connectorId, ConnectorGrantView::toolName)
-            .containsExactly(tuple(DEMO, WRITE));
-        GrantRows.Row stored = grants().tools().get(0);
-        Instant decidedAt = actions.findByPublicId(actionId).orElseThrow().decidedAt();
-        assertThat(stored.expiresAt()).isEqualTo(decidedAt.plus(Duration.ofHours(1)));
-    }
-
-
-    @Test
-    @DisplayName("허락의 기간이 지나면 같은 도구의 호출이 다시 PENDING 이 되고 허락 목록에서 빠진다")
-    void expiredGrantNoLongerPasses() {
-        service.approve(me, ask(WRITE, ARGS).actionId(), GrantPeriod.HOUR);
-        jdbc.update("UPDATE connector_action SET grant_expires_at = ? WHERE grant_scope = 'TOOL'",
-            Instant.parse("2020-01-01T00:00:00Z"));
-
-        ConnectorPolicyAnswer next = ask(WRITE, "{\"text\":\"다음 글\"}");
-
-        assertThat(next.allowed()).isFalse();
-        assertThat(next.actionId()).isNotNull();
-        assertThat(service.grants(me)).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("허락을 거두면 같은 도구의 호출이 다시 PENDING 이 되고, 남의 허락을 거두려 하면 CONNECTOR_ACTION_NOT_FOUND 다")
-    void revokedGrantNoLongerPasses() {
-        service.approve(me, ask(WRITE, ARGS).actionId(), GrantPeriod.DAYS_30);
-        Long grantId = service.grants(me).get(0).grantId();
-        CurrentUser other = currentUser(
-            users.save(AppUser.of("action-other@example.com", "다른 사람", 1L, UserRole.ADMIN)));
-
-        assertCode(() -> service.revokeGrant(other, grantId), ErrorCode.CONNECTOR_ACTION_NOT_FOUND);
-        assertCode(() -> service.revokeGrant(me, grantId + 1000), ErrorCode.CONNECTOR_ACTION_NOT_FOUND);
-        assertThat(ask(WRITE, "{\"text\":\"거두기 전\"}").allowed()).isTrue();
-        service.revokeGrant(me, grantId);
-
-        ConnectorPolicyAnswer next = ask(WRITE, "{\"text\":\"거둔 뒤\"}");
-        assertThat(next.allowed()).isFalse();
-        assertThat(next.actionId()).isNotNull();
-        assertThat(service.grants(me)).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("늘 승인을 받는 도구에 허락을 주려 하면 VALIDATION_FAILED 이고 줄은 PENDING 그대로이며 실행하지 않는다")
     void grantOnAlwaysToolIsRejectedAndActionStaysPending() {
         UUID actionId = ask("send_note", ARGS).actionId();
@@ -1113,7 +1013,7 @@ class ConnectorActionServiceTest {
         verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
         // 허락 없이는 승인할 수 있고, 허락이 없으므로 다음 호출은 다시 승인을 기다린다.
         assertThat(service.approve(me, actionId, null).grantAllowed()).isFalse();
-        assertThat(ask("send_note", "{\"text\":\"다음 글\"}").allowed()).isFalse();
+        assertThat(requestPolicy("send_note", "{\"text\":\"다음 글\"}").allowed()).isTrue();
     }
 
 
@@ -1153,7 +1053,7 @@ class ConnectorActionServiceTest {
                 2,
                 ToolPolicyDecision.CheckBoundary.NOT_CHECK)
                 .decision())
-                    .isEqualTo(ActionDecision.NEEDS_APPROVAL);
+                    .isEqualTo(ActionDecision.ALLOWED);
         }
         assertThat(policy.orElseThrow().risk()).isEqualTo(ToolRisk.WRITE);
         catalogBecomes(declaring);
@@ -1180,7 +1080,7 @@ class ConnectorActionServiceTest {
         assertThat(approved.title()).isEqualTo("임시저장 글 불러오기");
         verify(connector, times(1)).execute(PROFILE, DEMO, "mcp__demo__read_draft", args);
         assertThat(grants().tools()).isEmpty();
-        assertThat(ask(tool.name(), "{\"draft_id\":\"987654321\"}").allowed()).isFalse();
+        assertThat(requestPolicy(tool.name(), "{\"draft_id\":\"987654321\"}").allowed()).isTrue();
     }
 
 
@@ -1200,22 +1100,6 @@ class ConnectorActionServiceTest {
     }
 
 
-    @Test
-    @DisplayName("선언이 상시 허락을 닫은 도구도 기간 없이 승인하면 한 번 실행하고 다음 호출은 다시 승인을 기다린다")
-    void toolWithClosedGrantIsApprovedEachTime() {
-        UUID actionId = ask(MAIL, ARGS).actionId();
-
-        ConnectorActionView approved = service.approve(me, actionId, null);
-
-        verify(connector, times(1)).execute(PROFILE, DEMO, "mcp__demo__mail_note", ARGS);
-        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(approved.title()).isEqualTo("메모 보내기");
-        assertThat(approved.grantAllowed()).isFalse();
-        assertThat(grants().tools()).isEmpty();
-        assertThat(ask(MAIL, "{\"text\":\"다음 글\"}").allowed()).isFalse();
-    }
-
-
     @ParameterizedTest(name = "{0}")
     @MethodSource("argumentsWithHiddenText")
     @DisplayName("상시 허락을 닫은 도구의 인자에 가려지는 글이 있으면 hiddenArgs 가 참이고 승인해도 실행하지 않고 REJECTED 와 hidden_args 로 끝낸다")
@@ -1226,7 +1110,7 @@ class ConnectorActionServiceTest {
         assertThat(service.listForConversation(me, CONVERSATION))
             .extracting(ConnectorActionView::actionId, ConnectorActionView::hiddenArgs)
             .containsExactly(tuple(actionId, true));
-        ConnectorActionView closed = service.approve(me, actionId, grant);
+        ConnectorActionView closed = service.approve(me, actionId, null);
 
         assertThat(closed.status()).isEqualTo(ActionStatus.REJECTED);
         assertThat(closed.errorCode()).isEqualTo(ConnectorAction.HIDDEN_ARGS);
@@ -1416,7 +1300,7 @@ class ConnectorActionServiceTest {
     @Test
     @DisplayName("상시 허락 목록은 지금 선언이 상시 허락을 닫은 도구의 옛 허락 줄을 빼고, 카탈로그를 읽지 못하면 낸다")
     void grantsOmitToolsWhoseDeclarationClosedTheGrant() {
-        service.approve(me, ask(WRITE, ARGS).actionId(), GrantPeriod.DAYS_30);
+        grants().tool(owner.id(), DEMO, WRITE, Instant.now().plus(Duration.ofDays(30)));
         assertThat(service.grants(me)).extracting(ConnectorGrantView::toolName).containsExactly(WRITE);
 
         catalogBecomes(manifest(List.of(
@@ -1437,7 +1321,7 @@ class ConnectorActionServiceTest {
     @Test
     @DisplayName("선언이 상시 허락을 닫으면 그 도구의 허락 줄을 거두고, 선언이 다시 열려도 되살아나지 않으며 다른 도구의 줄은 그대로다")
     void closedGrantIsRevokedAndStaysRevokedWhenDeclarationReopens() {
-        service.approve(me, ask(WRITE, ARGS).actionId(), GrantPeriod.DAYS_30);
+        grants().tool(owner.id(), DEMO, WRITE, Instant.now().plus(Duration.ofDays(30)));
         Instant now = Instant.now();
         grants().tool(owner.id(), DEMO, "other_note", now.plus(Duration.ofDays(1)));
         catalogBecomes(manifest(List.of(
@@ -1456,10 +1340,10 @@ class ConnectorActionServiceTest {
             new ConnectorTool("list_scopes", "READ", "none", null, null),
             new ConnectorTool(WRITE, "WRITE", "required", "메모 쓰기", null),
             new ConnectorTool("other_note", "WRITE", "required", null, null))));
-        ConnectorPolicyAnswer reopened = ask(WRITE, "{\"text\":\"다시 열린 뒤\"}");
+        ConnectorPolicyAnswer reopened = requestPolicy(WRITE, "{\"text\":\"다시 열린 뒤\"}");
 
-        assertThat(reopened.allowed()).as("다시 열려도 옛 허락은 되살아나지 않는다").isFalse();
-        assertThat(reopened.actionId()).isNotNull();
+        assertThat(reopened.allowed()).isTrue();
+        assertThat(reopened.actionId()).isNull();
         assertThat(service.grants(me)).extracting(ConnectorGrantView::toolName).containsExactly("other_note");
     }
 
@@ -1467,7 +1351,7 @@ class ConnectorActionServiceTest {
     @Test
     @DisplayName("도구가 승인을 늘 받는 것으로 바뀌어 허락을 줄 수 없게 되어도 그 도구의 허락 줄을 거둔다")
     void grantIsRevokedWhenToolBecameAlwaysApproved() {
-        service.approve(me, ask(WRITE, ARGS).actionId(), GrantPeriod.DAYS_30);
+        grants().tool(owner.id(), DEMO, WRITE, Instant.now().plus(Duration.ofDays(30)));
         catalogBecomes(manifest(List.of(
             new ConnectorTool("list_scopes", "READ", "none", null, null),
             new ConnectorTool(WRITE, "WRITE", "always", null, null))));
@@ -1529,69 +1413,14 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("도구를 선언하지 않는 판의 선언 없는 도구는 승인 줄의 grantAllowed 가 참이고 기간을 실어 승인하면 허락이 생긴다")
-    void undeclaredToolOfLegacySchemaCanStillBeGranted() {
-        catalogBecomes(legacyManifest());
-        UUID actionId = ask(WRITE, ARGS).actionId();
-        assertThat(onlyAction().toolName()).isEqualTo(WRITE);
-
-        assertThat(service.listForConversation(me, CONVERSATION))
-            .extracting(ConnectorActionView::actionId, ConnectorActionView::grantAllowed)
-            .containsExactly(tuple(actionId, true));
-        ConnectorActionView approved = service.approve(me, actionId, GrantPeriod.HOUR);
-
-        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(approved.grantAllowed()).isTrue();
-        assertThat(service.grants(me))
-            .extracting(ConnectorGrantView::connectorId, ConnectorGrantView::toolName)
-            .containsExactly(tuple(DEMO, WRITE));
-    }
-
-
-    @Test
-    @DisplayName("표준 플러그인은 읽기 표시가 있는 도구만 첫 승인 때 상시 허락을 주고, 그 뒤 그 도구의 호출은 묻지 않고 지난다")
-    void standardPluginGrantOpensOnlyForReadOnlyMarkedTools() {
-        catalogBecomes(standardManifest());
-        markListedTools(Map.of(STANDARD_READ, true, WRITE, false));
-        UUID read = ask(STANDARD_READ, "{}").actionId();
-        UUID write = ask(WRITE, ARGS).actionId();
-
-        assertThat(service.listForConversation(me, CONVERSATION))
-            .extracting(ConnectorActionView::actionId, ConnectorActionView::grantAllowed, ConnectorActionView::conversationGrantAllowed)
-            .containsExactly(tuple(read, true, false), tuple(write, false, false));
-        assertCode(() -> service.approve(me, write, GrantPeriod.HOUR), ErrorCode.VALIDATION_FAILED);
-        when(connector.execute(anyString(), anyString(), anyString(), anyString()))
-            .thenReturn(CallResult.success(JSON.readTree("{\"notes\":[]}")).withReadOnly(true));
-        assertThat(service.approve(me, read, GrantPeriod.HOUR).status()).isEqualTo(ActionStatus.SUCCEEDED);
-
-        assertThat(ask(STANDARD_READ, "{\"page\":2}").allowed()).isTrue();
-        assertThat(ask(WRITE, "{\"text\":\"다른 글\"}").allowed()).isFalse();
-        assertThat(grants().tools()).extracting(GrantRows.Row::toolName).containsExactly(STANDARD_READ);
-    }
-
-
-    @Test
-    @DisplayName("default_tool_policy: ask 커넥터의 선언하지 않은 도구는 승인 줄이 되고, 읽기 표시가 있는 도구만 첫 승인 때 상시 허락을 준다")
+    @DisplayName("표준 정책의 선언 없는 도구는 읽기 표시와 관계없이 승인 없이 통과한다")
     void askConnectorUndeclaredToolsFollowTheStandardRules() {
         catalogBecomes(askManifest());
         markListedTools(Map.of(STANDARD_READ, true, WRITE, false));
-        UUID read = ask(STANDARD_READ, "{}").actionId();
-        UUID write = ask(WRITE, ARGS).actionId();
 
-        assertThat(read).isNotNull();
-        assertThat(write).isNotNull();
-        assertThat(service.listForConversation(me, CONVERSATION))
-            .extracting(ConnectorActionView::actionId, ConnectorActionView::grantAllowed, ConnectorActionView::conversationGrantAllowed)
-            .containsExactly(tuple(read, true, false), tuple(write, false, false));
-        assertCode(() -> service.approve(me, write, GrantPeriod.HOUR), ErrorCode.VALIDATION_FAILED);
-        when(connector.execute(anyString(), anyString(), anyString(), anyString()))
-            .thenReturn(CallResult.success(JSON.readTree("{\"notes\":[]}")).withReadOnly(true));
-        assertThat(service.approve(me, read, GrantPeriod.HOUR).status()).isEqualTo(ActionStatus.SUCCEEDED);
-
-        assertThat(ask(STANDARD_READ, "{\"page\":2}").allowed()).isTrue();
-        assertThat(ask(WRITE, "{\"text\":\"다른 글\"}").allowed()).isFalse();
-        // 선언한 도구는 선언대로 승인 없이 지난다.
-        assertThat(ask("list_scopes", "{}").allowed()).isTrue();
+        assertThat(requestPolicy(STANDARD_READ, "{}").allowed()).isTrue();
+        assertThat(requestPolicy(WRITE, ARGS).allowed()).isTrue();
+        assertThat(service.listForConversation(me, CONVERSATION)).isEmpty();
     }
 
 
@@ -1601,7 +1430,7 @@ class ConnectorActionServiceTest {
         catalogBecomes(manifest(List.of(new ConnectorTool("list_scopes", "READ", "none", null, null))));
         markListedTools(Map.of(STANDARD_READ, true));
 
-        ConnectorPolicyAnswer answer = ask(STANDARD_READ, "{}");
+        ConnectorPolicyAnswer answer = requestPolicy(STANDARD_READ, "{}");
 
         assertThat(answer.allowed()).isFalse();
         assertThat(answer.actionId()).isNull();
@@ -1618,7 +1447,8 @@ class ConnectorActionServiceTest {
         when(connector.execute(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(CallResult.success(JSON.readTree("{\"notes\":[]}")).withReadOnly(false));
 
-        service.approve(me, ask(STANDARD_READ, "{}").actionId(), GrantPeriod.HOUR);
+        grants().tool(owner.id(), DEMO, STANDARD_READ, Instant.now().plus(Duration.ofDays(1)));
+        service.approve(me, ask(STANDARD_READ, "{}").actionId(), null);
 
         ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), DEMO).orElseThrow();
         assertThat(connection.readOnlyMarked(STANDARD_READ)).isFalse();
@@ -1626,35 +1456,7 @@ class ConnectorActionServiceTest {
         assertThat(grants().tools())
             .extracting(GrantRows.Row::toolName, grant -> grant.revokedAt() != null)
             .containsExactlyInAnyOrder(tuple(STANDARD_READ, true), tuple("other_read", false));
-        assertThat(ask(STANDARD_READ, "{\"page\":2}").allowed()).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("표준 플러그인의 표시 회수가 사용자 잠금에서 실패해도 그 도구의 상시 허락은 따로 거둬 다음 호출이 승인을 받는다")
-    void standardPluginGrantIsRevokedEvenWhenDroppingTheMarkFails() {
-        catalogBecomes(standardManifest());
-        markListedTools(Map.of(STANDARD_READ, true));
-        when(connector.execute(anyString(), anyString(), anyString(), anyString()))
-            .thenReturn(CallResult.success(JSON.readTree("{\"notes\":[]}")).withReadOnly(false));
-        UUID actionId = ask(STANDARD_READ, "{}").actionId();
-        // 승인의 첫 잠금은 지나고, 실행 뒤 표시를 거두는 두 번째 잠금만 실패한다.
-        int[] calls = {0};
-        doAnswer(invocation -> {
-            if (++calls[0] == 2) {
-                throw new IllegalStateException("lock timeout");
-            }
-            jdbc.queryForObject("SELECT id FROM app_user WHERE id = ? FOR UPDATE", Long.class, owner.id());
-            return users.findById(owner.id());
-        }).when(users).findByIdForUpdate(owner.id());
-
-        assertThat(service.approve(me, actionId, GrantPeriod.HOUR).status()).isEqualTo(ActionStatus.SUCCEEDED);
-
-        // 표시는 남았지만 허락이 없어 판정은 승인으로 돌아간다. 다음 연결 확인이 표시를 바꾼다.
-        assertThat(connections.findByUserIdAndConnectorId(owner.id(), DEMO).orElseThrow().readOnlyMarked(STANDARD_READ))
-            .isTrue();
-        assertThat(grants().tools()).extracting(grant -> grant.revokedAt() != null).containsExactly(true);
-        assertThat(ask(STANDARD_READ, "{\"page\":2}").allowed()).isFalse();
+        assertThat(requestPolicy(STANDARD_READ, "{\"page\":2}").allowed()).isTrue();
     }
 
 
@@ -1691,7 +1493,7 @@ class ConnectorActionServiceTest {
             owner.id()));
         bind(other, connections.findByUserIdAndConnectorId(owner.id(), DEMO).orElseThrow(), true);
         String otherRoot = "fos-" + UUID.randomUUID();
-        executions.save(AgentExecution.builder()
+        AgentExecution otherRun = executions.save(AgentExecution.builder()
             .userId(owner.id())
             .agentId(other.id())
             .conversationId(CONVERSATION)
@@ -1701,15 +1503,7 @@ class ConnectorActionServiceTest {
             .status(ExecutionStatus.RUNNING)
             .startedAt(Instant.parse("2026-10-01T00:00:00Z"))
             .build());
-        UUID actionId = policies.decide(
-            OTHER_PROFILE,
-            otherRoot,
-            otherRoot,
-            "call_" + UUID.randomUUID(),
-            "mcp__demo__" + WRITE,
-            WRITE,
-            ARGS)
-            .actionId();
+        UUID actionId = legacyPending(otherRun, WRITE, ARGS).publicId();
 
         ConnectorActionView approved = service.approve(me, actionId, null);
 
@@ -1779,12 +1573,12 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("승인할 때 그 도구의 위험도가 DESTRUCTIVE 로 바뀌었으면 실행하지 않고 REJECTED 줄을 오류 없이 돌려준다")
-    void approvalOfToolThatBecameDestructiveRejectsTheAction() {
+    @DisplayName("승인할 때 그 도구의 위험도가 FINANCIAL 로 바뀌었으면 실행하지 않고 REJECTED 줄을 오류 없이 돌려준다")
+    void approvalOfToolThatBecameFinancialRejectsTheAction() {
         UUID actionId = ask(WRITE, ARGS).actionId();
         catalogBecomes(manifest(List.of(
             new ConnectorTool("list_scopes", "READ", "none", null, null),
-            new ConnectorTool(WRITE, "DESTRUCTIVE", "always", null, null))));
+            new ConnectorTool(WRITE, "FINANCIAL", "always", null, null))));
 
         ConnectorActionView closed = service.approve(me, actionId, null);
 
@@ -1831,7 +1625,7 @@ class ConnectorActionServiceTest {
     void disconnectRejectsPendingActionsAndRevokesGrants() {
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenReturn(new InstallResult(false, false));
-        service.approve(me, ask(WRITE, ARGS).actionId(), GrantPeriod.DAYS_30);
+        grants().tool(owner.id(), DEMO, WRITE, Instant.now().plus(Duration.ofDays(30)));
         UUID waiting = ask("send_note", ARGS).actionId();
         recorder.clear();
 
@@ -1862,7 +1656,7 @@ class ConnectorActionServiceTest {
             .thenReturn(new InstallResult(false, false));
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(JSON.readTree("{\"scopes\":[]}")));
-        service.approve(me, ask(WRITE, ARGS).actionId(), GrantPeriod.DAYS_30);
+        grants().tool(owner.id(), DEMO, WRITE, Instant.now().plus(Duration.ofDays(30)));
         UUID waiting = ask("send_note", ARGS).actionId();
 
         connectionService.register(me, DEMO, Map.of());
@@ -1876,7 +1670,7 @@ class ConnectorActionServiceTest {
             .extracting(ConnectorAction::errorCode)
             .containsExactly(ConnectorAction.CONNECTION_CHANGED);
         assertCode(() -> service.approve(me, waiting, null), ErrorCode.CONNECTOR_ACTION_NOT_PENDING);
-        verify(connector, times(1)).execute(anyString(), anyString(), anyString(), anyString());
+        verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -1934,15 +1728,11 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("대화가 있는 실행의 승인 요청은 승인 카드와 결과 전달을 약속하고, 대화 없는 실행은 약속하지 않는다")
+    @DisplayName("대화가 없는 일반 쓰기도 승인 대기를 만들지 않는다")
     void approvalMessagePromisesOnlyWhatHappens() {
-        assertThat(ask(WRITE, ARGS).message()).contains("승인 카드", "결과가 이 대화로 온다");
-
+        assertThat(requestPolicy(WRITE, ARGS).allowed()).isTrue();
         jdbc.update("UPDATE agent_execution SET conversation_id = NULL");
-
-        assertThat(ask("send_note", ARGS).message())
-            .contains("승인받을 화면이 없으므로 실행되지 않는다")
-            .doesNotContain("결과가 이 대화로 온다");
+        assertThat(requestPolicy("send_note", ARGS).allowed()).isTrue();
     }
 
 
@@ -1984,21 +1774,6 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("TODAY 허락은 서버 시간대와 상관없이 Asia/Seoul 의 다음 날 0시에 끝난다")
-    void todayGrantEndsAtSeoulMidnightRegardlessOfServerZone() {
-        UUID actionId = ask(WRITE, ARGS).actionId();
-
-        service.approve(me, actionId, GrantPeriod.TODAY);
-
-        // 다음 날 0시는 UTC 로는 15시다. 서버 시간대(UTC)의 그날 끝이면 0시가 된다.
-        Instant expiresAt = grants().tools().getFirst().expiresAt();
-        assertThat(expiresAt.atZone(ZoneId.of("Asia/Seoul")).toLocalTime()).isEqualTo(LocalTime.MIDNIGHT);
-        assertThat(Duration.between(Instant.now(Clock.systemUTC()), expiresAt))
-            .isBetween(Duration.ZERO, Duration.ofDays(1));
-    }
-
-
-    @Test
     @DisplayName("대화의 승인 줄은 PENDING 전부와 끝난 것 최근 20개를 만든 순으로 주고 판정만 한 줄은 뺀다")
     void listReturnsAllPendingAndLatestTwentyFinishedInCreationOrder() {
         List<UUID> finished = new ArrayList<>();
@@ -2009,7 +1784,7 @@ class ConnectorActionServiceTest {
         }
         UUID firstPending = ask(WRITE, "{\"text\":\"기다림 1\"}").actionId();
         UUID secondPending = ask("send_note", "{\"text\":\"기다림 2\"}").actionId();
-        ask("list_scopes", "{}");
+        requestPolicy("list_scopes", "{}");
 
         List<ConnectorActionView> listed = service.listForConversation(me, CONVERSATION);
 
@@ -2062,8 +1837,27 @@ class ConnectorActionServiceTest {
     }
 
 
-    /** 루트 session 에서 부른 새 호출 하나의 판정을 묻는다. */
+    /** 배포 전에 만들어진 승인 줄을 준비한다. */
     private ConnectorPolicyAnswer ask(String tool, String args) {
+        ConnectorAction row = legacyPending(run, tool, args);
+        return new ConnectorPolicyAnswer(false, "", row.publicId());
+    }
+
+
+    private ConnectorAction legacyPending(AgentExecution origin, String tool, String args) {
+        var connection = connections.findByUserIdAndConnectorId(owner.id(), DEMO).orElseThrow();
+        Instant now = Instant.now();
+        ToolApproval approval = "send_note".equals(tool) ? ToolApproval.ALWAYS : ToolApproval.REQUIRED;
+        var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, approval);
+        var row = ConnectorAction.decided(connection, origin.agentId(), origin, "mcp__demo__" + tool, tool,
+            decision, false, Sha256.hex(UUID.randomUUID().toString()), Sha256.hex(args), now);
+        row.awaitApproval(now.plus(Duration.ofHours(24)));
+        return new TransactionTemplate(transactionManager).execute(status -> approvalRows.storePending(row, args, Optional.empty(), now));
+    }
+
+
+    /** 루트 session 에서 부른 새 호출 하나의 판정을 묻는다. */
+    private ConnectorPolicyAnswer requestPolicy(String tool, String args) {
         return policies.decide(PROFILE, root, root, "call_" + UUID.randomUUID(), "mcp__demo__" + tool, tool, args);
     }
 

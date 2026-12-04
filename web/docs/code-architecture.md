@@ -48,6 +48,8 @@
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
 | `/admin/models` | 그룹 모델 설정과 모델 숨김 |
 | `/admin/tools` | 그룹의 화면에 보일 도구와 도구마다 켜진 에이전트 수 |
+| `/admin/instructions` | 공통 지침의 절 목록. 절마다 넣는 실행, 상태(기본값, 고침, 기본값이 바뀜), 마지막으로 고친 사람과 때, 글자 수. "전체 미리보기" 창이 실행 종류별 전체 글과 글자 수를 보인다. 읽지 못한 줄이 있으면 목록 대신 그 안내([`docs/features/admin/shared-instructions/README.md`](../../docs/features/admin/shared-instructions/README.md)) |
+| `/admin/instructions/{key}` | 공통 지침 절 하나. 경고, 편집 영역과 글자 수, 저장과 기본값으로 되돌리기, 충돌 때 쓰던 글과의 비교, 기본값이 바뀐 절의 비교와 두 단추, 이력의 줄 단위 비교와 되돌리기, 짝 품질 묶음의 평가 시작 |
 | `/admin/usage` | 금액, 모델, 토큰이 보이는 사용량 |
 | `/admin/executions/{id}` | 실제 모델과 토큰, 금액, 시각 구간, 오류 코드, 도구 원본, 실은 문맥 항목의 참조가 보이는 실행 하나. 참조의 뜻은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 「로그와 저장」 이 갖는다 |
 | `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 「다시 확인」([`docs/features/connectors/connector/README.md`](../../docs/features/connectors/connector/README.md)) |
@@ -102,7 +104,7 @@
 
 **키보드가 올라온 동안.** 글 칸에 초점이 있고 보이는 화면(`visualViewport`)이 창보다 120px 넘게 줄었으면 body 를 보이는 화면의 높이와 위치에 고정한다. 아이폰 Safari 는 키보드가 올라와도 창이 줄지 않아, 이렇게 해야 탭 바가 키보드 바로 위에, 입력창이 그 위에 온다. 창이 함께 주는 안드로이드 Chrome 은 조건이 맞지 않아 `interactive-widget=resizes-content` 로 같은 배치가 된다. 판정과 값은 `use-keyboard-viewport.ts`, 고정은 `globals.css` 의 `html[data-keyboard="open"]` 규칙이 갖는다.
 
-**좁은 화면 위 막대는 한 줄이다.** 서랍 단추와 "새 대화" 는 없다. 제목은 화면이 정한 이름이고 없으면 앱 이름이다. 기본 대화는 비서 이름을 짓기 전(이름이 "비서")이면 제목을 정하지 않아 앱 이름이고, 지었으면 그 이름이다(`lib/agent.ts` 의 `chosenAssistantName`). 기본 대화와 앱 이름을 보이는 대화 곳에서는 그 앞에 비서 얼굴(`shell/assistant-face.tsx`)을 둔다. 얼굴과 앱 이름은 한 묶음이라 브라우저 상태 줄이 보이는 동안 함께 숨는다. 기본 대화는 이름 아래에 맡긴 일 한 줄, 오른쪽 끝에 "할 일" 단추를 이 막대에 그리고, 대화 머리 줄은 휴대폰에서 숨긴다. 보관함 대화는 왼쪽에 "지난 대화" 로 돌아가는 단추가 있다. 위 막대의 자리는 화면 틀이 갖고 대화 화면이 그 자리에 그린다(`chat-chrome.tsx`).
+**좁은 화면 위 막대는 한 줄이다.** 서랍 단추와 "새 대화" 는 없다. 제목은 화면이 정한 이름이고 없으면 앱 이름이다. 기본 대화는 비서 이름을 짓기 전(이름이 "비서")이면 제목을 정하지 않아 앱 이름이고, 지었으면 그 이름이다(`lib/agent.ts` 의 `chosenAssistantName`). 기본 대화와 앱 이름을 보이는 대화 곳에서는 그 앞에 비서 얼굴(`shell/assistant-face.tsx`)을 둔다. 얼굴은 비서 젤리 캐릭터(`agent/agent-jelly.tsx`)이고, 기본 대화가 `useShellFace` 로 알린 모습(답의 상태, 답 자리가 보이는지, 확인할 일)으로 움직인다. 브라우저 상태 줄이 보이는 동안은 제목만 숨고 얼굴은 남는다. 넓은 화면 기본 대화 머리 줄도 같은 얼굴을 이름 앞에 둔다. 기본 대화는 이름 아래에 맡긴 일 한 줄, 오른쪽 끝에 "할 일" 단추를 이 막대에 그리고, 대화 머리 줄은 휴대폰에서 숨긴다. 보관함 대화는 왼쪽에 "지난 대화" 로 돌아가는 단추가 있다. 위 막대의 자리는 화면 틀이 갖고 대화 화면이 그 자리에 그린다(`chat-chrome.tsx`).
 
 **항목마다 아이콘을 글자 앞이나 위에 둔다.** 아이콘은 `lucide-react` 에서 고르고 낭독기에서는 숨긴다. 이름은 글자가 읽는다.
 
@@ -261,7 +263,8 @@
 | --- | --- |
 | `primary` | 주 단추(한 화면에서 지금 누를 단추 하나)와 사람이 보낸 말풍선. 그 위 글자는 `primary-foreground` 다 |
 | `primary-strong` | 주 단추를 눌렀을 때와 마우스를 올렸을 때 |
-| `primary-soft`, `primary-soft-foreground` | 지금 고른 것의 바탕과 글자(본문 글자색). 골라진 탭과 옆 막대의 알약, 비서 얼굴 바탕 |
+| `primary-soft`, `primary-soft-foreground` | 지금 고른 것의 바탕과 글자(본문 글자색). 골라진 탭과 옆 막대의 알약 |
+| `jelly-*` | 비서 젤리 캐릭터의 몸, 선, 볼 홍조, 땀방울. 캐릭터만 쓰므로 `@theme` 에 두지 않고 `globals.css` 의 젤리 절이 읽는다. 몸 바탕은 `primary-soft` 와 같은 살구빛이다 |
 | `ring` | 초점 테두리 |
 | `signal`, `pill` | 일하는 중을 알리는 청록 점과 작업 과정 알약 |
 | `success`, `warning`, `info`, `destructive` 와 각 `-soft` | 상태를 알리는 배지와 알림 상자. 안내(`info`)는 중립 갈색이다 |
@@ -270,7 +273,7 @@
 | `muted` | 상태를 알리지 않는 낮은 표면. 라이트에서 바탕과 거의 같아 상태 표시에는 쓰지 않는다 |
 | `foreground-soft` | 옅은 바탕(옅은 주색, 알약, 고른 줄) 위의 설명과 시각. 보조 글자(`muted-foreground`)는 그 위에서 대비가 모자란다 |
 
-**상태는 색과 아이콘을 함께 쓴다.** 비서 얼굴을 그릴 때는 옅은 주색(`primary-soft`) 바탕을 쓴다. 링크는 글자색에 늘 밑줄이다.
+**상태는 색과 아이콘을 함께 쓴다.** 비서 젤리 캐릭터의 상태도 색이 아닌 모양과 소품으로 나눈다. 링크는 글자색에 늘 밑줄이다.
 강조 색과 공통 부품, 움직임 토큰의 규칙은 [rule-56](../../docs/code-rules/rule-56.md)이 갖는다.
 
 글꼴은 Pretendard 다. 한국어 화면에서 인상의 절반을 글꼴이 정한다.

@@ -30,7 +30,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-035](ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md) | 대화창의 스킬 커맨드는 Control Plane 이 해석해 Hermes 에 넘긴다 | Accepted |
 | [ADR-036](ADR-036-추천-질문은-사용자의-대화-이력으로-모델이-만들고-메모리에만-둔다.md) | 추천 질문은 사용자의 대화 이력으로 모델이 만들고 메모리에만 둔다 | Accepted. 에이전트의 한 줄 소개를 없앤 부분은 [ADR-20261110 / agent-introduction](../../../docs/adr/ADR-20261110-agent-introduction.md) 이 대체한다 |
 | [ADR-037](ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md) | Hermes 하위 에이전트 session 의 주인은 만들 때 등록한 줄로 정한다 | Accepted. ADR-031, ADR-032 의 하위 에이전트 session 판정을 대체한다 |
-| [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) | 위임 결과는 Control Plane 이 부모 대화의 다음 turn 을 열어 전한다 | Accepted. ADR-017 의 「결과는 모델이 다시 묻는다」 를 대체한다. 「부모는 맡긴 뒤 기다리지 않는다」 는 대화 turn 의 맡김에서 [ADR-20261121 / delegate-wait](ADR-20261121-delegate-wait.md) 가 대체한다. 「연속 상한」 행은 [ADR-20261201 / browser-approval-wake](ADR-20261201-browser-approval-wake.md) 가 일부 대체한다 |
+| [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) | 위임 결과는 Control Plane 이 부모 대화의 다음 turn 을 열어 전한다 | Accepted. ADR-017 의 "결과는 모델이 다시 묻는다" 를 대체한다. "부모는 맡긴 뒤 기다리지 않는다" 는 대화 turn 의 맡김에서 [ADR-20261121 / delegate-wait](ADR-20261121-delegate-wait.md) 가 대체한다. "연속 상한" 행은 [ADR-20261201 / browser-approval-wake](ADR-20261201-browser-approval-wake.md) 가 일부 대체한다. 하위 작업 결과는 [ADR-20261204 / work-result-answer](ADR-20261204-work-result-answer.md) 가 일 단위로 부분 대체한다 |
 | [ADR-046](ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md) | 운영 비밀은 operator_env 와 다른 칸으로 선언하고 자식 MCP 프로세스에만 넣는다 | Accepted. 플러그인 선언에 칸을 더한다. 지금은 그 칸을 거절한다 |
 | [ADR-047](ADR-047-도구-내용은-비밀값과-UUID를-가린-뒤-중계하고-저장한다.md) | 도구 내용은 비밀값과 UUID를 가린 뒤 중계하고 저장한다 | Accepted. ADR-038의 관리자 원문 보기를 가린 값으로 바꾼다 |
 | [ADR-049](ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) | 커넥터 도구 호출은 profile plugin 의 hook 이 Control Plane 에 물어 판정한다 | Accepted. 플러그인 선언에 도구 정책을 더한다. 연결용 profile 의 코드 실행 경로 부분은 ADR-083 이 대체한다 |
@@ -83,6 +83,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261204 / media-observation-retention](ADR-20261204-media-observation-retention.md) | 사진 관찰은 원본 첨부의 수명을 따른다 | Accepted |
 | [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 저장 요청마다 불변 revision으로 남긴다 | Accepted |
 | [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | Accepted. ADR-017 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다. 일을 만드는 도구는 아직 켜지 않았다 |
+| [ADR-20261204 / work-result-answer](ADR-20261204-work-result-answer.md) | 맡긴 일의 결과는 일 하나가 모두 끝났을 때 알림 줄 없는 결과 답 하나로 전한다 | Accepted. ADR-040 의 깨우기를 하위 작업에서, ADR-075 의 "묶음은 알림 줄과 함께 생긴다" 를 일 묶음에서 부분 대체한다 |
 
 ## 보관
 

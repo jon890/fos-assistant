@@ -1,0 +1,306 @@
+package com.bifos.assistant.connector.handoff;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
+import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
+import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.nio.ByteBuffer;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * 카드 응답이 일 하나를 카드 하나로 내고 줄 상태로 카드 상태를 계산하는지 본다(multi-task-card 스펙 REQ2, REQ5, 설계 「카드 응답」).
+ * 하위 작업 줄과 실행 줄, 판정 줄은 각 경로가 남기는 모양으로 직접 넣는다.
+ */
+@BackendIntegrationTest
+class WorkTaskCardsTest {
+
+    private static final String PROFILE = "work-cards-test";
+    private static final String TITLE = "일 카드 대화";
+    private static final Instant NOW = Instant.parse("2026-12-04T00:00:00Z");
+
+    @Autowired
+    DelegatedTaskCards tasks;
+
+    @Autowired
+    SubtaskScheduler scheduler;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    ResultDeliveryRecorder deliveries;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    TestClock clock;
+
+    private AppUser owner;
+    private Agent agent;
+    private Conversation conversation;
+    private AgentExecution answer;
+
+
+    @BeforeEach
+    void setUp() {
+        cleanup();
+        clock.set(NOW);
+        owner = users.save(AppUser.of("work-cards@example.com", "주인", 1L, UserRole.MEMBER));
+        agent = McpCallSigner.agentFor(agents, PROFILE);
+        conversation = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), NOW));
+        answer = execution(null, null, NOW.minusSeconds(5), NOW.minusSeconds(1), ExecutionStatus.SUCCEEDED);
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        cleanup();
+    }
+
+
+    @Test
+    @DisplayName("하위 작업 셋인 일은 저장 직후 카드 하나와 줄 셋이고, 하위 작업 실행은 따로 맡긴 일 카드가 되지 않는다")
+    void multiSubtaskWorkIsCardAtOnce() {
+        List<DelegatedSubtask> rows = work(3, List.of(List.of(), List.of(0), List.of(0, 1)));
+        AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(120), null, ExecutionStatus.RUNNING);
+        running(rows.getFirst(), run);
+
+        TaskCardsView view = tasks.cards(user(), conversation.id());
+
+        assertThat(view.cards()).singleElement().satisfies(card -> {
+            assertThat(card.taskId()).isNull();
+            assertThat(card.workId()).isEqualTo(rows.getFirst().workId());
+            assertThat(card.answerExecutionId()).isEqualTo(answer.id());
+            assertThat(card.state()).isEqualTo(TaskCardState.RUNNING);
+            assertThat(card.summarizing()).isFalse();
+            assertThat(card.subtasks()).extracting(SubtaskLineView::state)
+                .containsExactly(SubtaskLineState.RUNNING, SubtaskLineState.WAITING_PREVIOUS, SubtaskLineState.WAITING_PREVIOUS);
+            assertThat(card.subtasks()).extracting(SubtaskLineView::name).containsExactly("줄 0", "줄 1", "줄 2");
+        });
+    }
+
+
+    @Test
+    @DisplayName("하위 작업 하나인 일은 30초 전에는 카드가 아니고 일을 만든 시각 뒤 30초에 다시 읽게 한다")
+    void singleSubtaskWorkWaitsThirtySeconds() {
+        work(1, List.of(List.of()));
+
+        TaskCardsView early = tasks.cards(user(), conversation.id());
+        assertThat(early.cards()).isEmpty();
+        assertThat(early.recheckAt()).isEqualTo(NOW.plusSeconds(30));
+
+        clock.advance(Duration.ofSeconds(31));
+        assertThat(tasks.cards(user(), conversation.id()).cards()).singleElement()
+            .satisfies(card -> assertThat(card.state()).isEqualTo(TaskCardState.RUNNING));
+    }
+
+
+    @Test
+    @DisplayName("한 줄이 로그인 넘기기에서 멈추면 그 줄과 카드가 확인 필요이고 넘기기가 카드에 든다. 넘기기를 닫은 뒤 사람 turn 은 카드에 묶이지 않는다")
+    void pausedLineNeedsAction() {
+        List<DelegatedSubtask> rows = work(1, List.of(List.of()));
+        AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(10), NOW.minusSeconds(5), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), rows.getFirst().id());
+        UUID handoff = action(run, null, "LOGIN", null, null);
+
+        TaskCardView card = onlyCard();
+        assertThat(card.state()).isEqualTo(TaskCardState.NEEDS_ACTION);
+        assertThat(card.handoffIds()).containsExactly(handoff);
+        assertThat(card.subtasks().getFirst().state()).isEqualTo(SubtaskLineState.NEEDS_ACTION);
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE origin_execution_id = ?",
+            Timestamp.from(NOW.minusSeconds(3)), run.id());
+        jdbc.update("UPDATE delegated_subtask SET status = 'WAITING' WHERE id = ?", rows.getFirst().id());
+        execution(null, null, NOW.minusSeconds(2), NOW.minusSeconds(1), ExecutionStatus.SUCCEEDED);
+
+        assertThat(tasks.cards(user(), conversation.id()).cards()).singleElement().satisfies(only -> {
+            assertThat(only.workId()).isEqualTo(rows.getFirst().workId());
+            assertThat(only.state()).isEqualTo(TaskCardState.RUNNING);
+        });
+    }
+
+
+    @Test
+    @DisplayName("모두 끝나 결과 답 전이면 결과를 정리하는 중이고, 결과 답이 끝나면 끝남과 결과 답으로, 실패하면 다시 전달 묶음만 준다")
+    void summarizingThenResult() {
+        List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of()));
+        Long workId = rows.getFirst().workId();
+        jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED', work_finished_at = ? WHERE work_id = ?", Timestamp.from(NOW), workId);
+
+        TaskCardView summarizing = onlyCard();
+        assertThat(summarizing.state()).isEqualTo(TaskCardState.RUNNING);
+        assertThat(summarizing.summarizing()).isTrue();
+
+        DeliveryAttemptRef attempt = deliveries.openForWork(
+            conversation.id(), List.of(new DeliveryItemRef("WORK", String.valueOf(workId))), null, workId, NOW);
+        AgentExecution resultAnswer = execution(null, null, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
+        deliveries.attachExecution(attempt, resultAnswer.id());
+        deliveries.finish(attempt, DeliveryAttemptStatus.FAILED, "INTERNAL_ERROR");
+
+        TaskCardView failed = onlyCard();
+        assertThat(failed.state()).isEqualTo(TaskCardState.SUCCEEDED);
+        assertThat(failed.summarizing()).isFalse();
+        assertThat(failed.resultDelivery().status()).isEqualTo("FAILED");
+        assertThat(failed.resultExecutionId()).as("실패한 시도의 실행에는 답 메시지가 없다").isNull();
+
+        jdbc.update("UPDATE result_delivery SET status = 'DELIVERED', last_attempt_status = 'SUCCEEDED' WHERE id = ?", attempt.deliveryId());
+        TaskCardView done = onlyCard();
+        assertThat(done.state()).isEqualTo(TaskCardState.SUCCEEDED);
+        assertThat(done.resultExecutionId()).isEqualTo(resultAnswer.id());
+    }
+
+
+    @Test
+    @DisplayName("일 그만두기 뒤 그 일 카드는 그만둠이고, 다른 사용자의 카드에는 이 일이 없다")
+    void stoppedWorkCard() {
+        List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of(0)));
+        Long workId = rows.getFirst().workId();
+
+        scheduler.stopWork(owner.id(), conversation.id(), workId);
+
+        assertThat(tasks.work(user(), conversation.id(), workId)).hasValueSatisfying(card -> {
+            assertThat(card.state()).isEqualTo(TaskCardState.STOPPED);
+            assertThat(card.subtasks()).extracting(SubtaskLineView::state).containsOnly(SubtaskLineState.STOPPED);
+        });
+        AppUser other = users.save(AppUser.of("work-cards-other@example.com", "남", 1L, UserRole.MEMBER));
+        CurrentUser stranger = new CurrentUser(other.id(), other.email(), "남", 1L, UserRole.MEMBER);
+        assertThat(tasks.cards(stranger, conversation.id()).cards()).isEmpty();
+    }
+
+
+    /** 맡긴 답 아래 일 하나를 저장한다. {@code after} 는 줄마다 앞 줄의 순번이다. */
+    private List<DelegatedSubtask> work(int size, List<List<Integer>> after) {
+        List<DelegatedSubtask> saved = new ArrayList<>();
+        for (int seq = 0; seq < size; seq++) {
+            List<Long> dependsOn = after.get(seq).stream().map(index -> saved.get(index).id()).toList();
+            Long workId = saved.isEmpty() ? null : saved.getFirst().id();
+            DelegatedSubtask row = subtasks.save(DelegatedSubtask.waiting(
+                workId, seq, "work-cards-" + UUID.randomUUID(), owner.id(), conversation.id(), answer.id(), null,
+                agent.id(), "줄 " + seq, "지시 " + seq, dependsOn, "fos-" + UUID.randomUUID(), NOW));
+            if (workId == null) {
+                jdbc.update("UPDATE delegated_subtask SET work_id = id WHERE id = ?", row.id());
+            }
+            saved.add(subtasks.findById(row.id()).orElseThrow());
+        }
+        return saved;
+    }
+
+
+    private void running(DelegatedSubtask row, AgentExecution run) {
+        jdbc.update("UPDATE delegated_subtask SET status = 'RUNNING', current_execution_id = ? WHERE id = ?", run.id(), row.id());
+    }
+
+
+    /** 실행 줄이다. 하위 작업이 있으면 그 하위 작업의 실행으로 적는다. */
+    private AgentExecution execution(
+        AgentExecution parent, DelegatedSubtask subtask, Instant startedAt, Instant finishedAt, ExecutionStatus status) {
+        AgentExecution.Builder builder = AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(conversation.id())
+            .agentId(agent.id())
+            .profileName(PROFILE)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(status);
+        if (parent != null) {
+            builder.parentExecutionId(parent.id()).rootExecutionId(parent.treeRootId()).delegationKey("work-" + UUID.randomUUID());
+        }
+        if (finishedAt == null) {
+            builder.startedAt(startedAt);
+        } else {
+            builder.timing(startedAt, finishedAt);
+        }
+        AgentExecution saved = executions.save(builder.build());
+        if (subtask != null) {
+            jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", subtask.id(), saved.id());
+        }
+        return executions.findById(saved.id()).orElseThrow();
+    }
+
+
+    private UUID action(AgentExecution origin, String status, String need, Instant closedAt, String outcome) {
+        UUID publicId = UUID.randomUUID();
+        byte[] bytes = ByteBuffer.allocate(16).putLong(publicId.getMostSignificantBits()).putLong(publicId.getLeastSignificantBits()).array();
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
+                + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need,"
+                + " handoff_at, handoff_closed_at, handoff_outcome)"
+                + " VALUES (?, ?, ?, 'work-cards', 'search_products', 'mcp__work_cards__search_products', 'READ',"
+                + " 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            bytes, owner.id(), agent.id(), status, origin.id(), conversation.id(), UUID.randomUUID().toString(), "0".repeat(64),
+            Timestamp.from(origin.startedAt()), need, need == null ? null : Timestamp.from(origin.startedAt()),
+            closedAt == null ? null : Timestamp.from(closedAt), outcome);
+        return publicId;
+    }
+
+
+    private TaskCardView onlyCard() {
+        List<TaskCardView> cards = tasks.cards(user(), conversation.id()).cards();
+        assertThat(cards).hasSize(1);
+        return cards.getFirst();
+    }
+
+
+    private CurrentUser user() {
+        return new CurrentUser(owner.id(), owner.email(), "주인", 1L, UserRole.MEMBER);
+    }
+
+
+    private void cleanup() {
+        jdbc.update("DELETE FROM connector_action WHERE connector_id = 'work-cards'");
+        jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
+        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
+        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
+        jdbc.update("DELETE FROM app_user WHERE email LIKE 'work-cards%@example.com'");
+    }
+}

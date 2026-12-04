@@ -71,25 +71,6 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("이 대화에서 계속 허용을 누르면 대화 허락과 함께 승인하고 기간은 싣지 않는다", async ({
-  page,
-}) => {
-  await openWith(page, "대화 허락 승인", [action()]);
-  let body: unknown;
-  await page.route(
-    `**/api/connector-actions/${ACTION_ID}/approve`,
-    (route: Route) => {
-      body = route.request().postDataJSON();
-      return route.fulfill({ json: action({ status: "SUCCEEDED" }) });
-    },
-  );
-
-  await page.getByTestId("approval-conversation-grant").click();
-
-  await expect(page.getByTestId("approval-list")).toHaveCount(0);
-  expect(body).toEqual({ grant: null, conversationGrant: true });
-});
-
 test("밖으로 나가는 동작과 가려진 내용이 있는 줄에는 이 대화에서 계속 허용 단추가 없다", async ({
   page,
 }) => {
@@ -105,49 +86,14 @@ test("밖으로 나가는 동작과 가려진 내용이 있는 줄에는 이 대
   await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
-test("이 대화에서 계속 허용 중인 동작을 보이고 다시 묻기를 누르면 거두고 줄이 사라진다", async ({
-  page,
-}) => {
-  const { conversationId, state } = await openWith(
-    page,
-    "대화 허락 거두기",
-    [],
-    [
-      {
-        grantId: 7,
-        title: "메모 쓰기",
-        expiresAt: "2026-10-13T00:00:00Z",
-        agentName: null,
-      },
-      {
-        grantId: 8,
-        title: "글 불러오기",
-        expiresAt: "2026-10-13T05:30:00Z",
-        agentName: "글 다듬기",
-      },
-    ],
-  );
-  const rows = page.getByTestId("conversation-grant");
-  // 끝나는 시각은 가족이 사는 곳의 시각으로 보인다.
-  await expect(rows.nth(0)).toHaveText(
-    /2026\. 10\. 13\. 오전 9:00까지 이 대화에서 묻지 않고 실행해요:\s*「메모 쓰기」/,
-  );
-  await expect(rows.nth(0)).not.toContainText("에이전트만");
-  await expect(rows.nth(1)).toHaveText(
-    /오후 2:30까지 이 대화에서 묻지 않고 실행해요:\s*「글 불러오기」 · 글 다듬기 에이전트만/,
-  );
-  let method: string | null = null;
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/connector-conversation-grants/7`,
-    (route: Route) => {
-      method = route.request().method();
-      state.grants = [];
-      return route.fulfill({ status: 204, body: "" });
-    },
-  );
-
-  await page.getByTestId("conversation-grant-revoke").first().click();
-
-  await expect(page.getByTestId("conversation-grant-list")).toHaveCount(0);
-  expect(method).toBe("DELETE");
+test("서버에 옛 대화 허락이 남아 있어도 답에 허락 목록을 보이지 않는다", async ({ page }) => {
+  await openWith(page, "옛 대화 허락", [action()], [{
+    grantId: 7,
+    title: "이전에 허용한 메모 쓰기",
+    expiresAt: "2099-10-13T00:00:00Z",
+    agentName: null,
+  }]);
+  await expect(page.getByTestId("approval-approve")).toBeVisible();
+  await expect(page.getByText("이전에 허용한 메모 쓰기")).toHaveCount(0);
+  await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });

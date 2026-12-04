@@ -6,6 +6,7 @@ import {
   ConnectionLoading,
   ConnectionSummary,
 } from "@/components/connector/connection-summary";
+import { ConnectionEntryFold } from "@/components/connector/connection-entry-fold";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BoundAgents } from "@/components/connector/connector-bound-agents";
@@ -13,7 +14,6 @@ import { ConnectorConnectedNotice } from "@/components/connector/connector-conne
 import { ScheduledTaskNotice } from "@/components/connector/scheduled-task-notice";
 import { ConnectorHeading } from "@/components/connector/connector-identity";
 import { ConnectorChanges } from "@/components/connector/connector-changes";
-import { ConnectorGrants } from "@/components/connector/connector-grants";
 import { ConnectorToolsSection } from "@/components/connector/connector-tools";
 import { useConnectionPoll } from "@/components/connector/use-binding-poll";
 import { ConnectorFieldInput } from "@/components/connector/connector-field-input";
@@ -79,6 +79,8 @@ export function ConnectorConnectionPanel({
   // 새 등록·확인 결과나 해제가 오면 안내를 새로 그려 앞선 「다시 만들기」 결과나 만든 결과가 남지 않게 한다.
   // 준비된 연결을 그대로 두고 건너뛴 결과면 새로 그리지 않는다. 작성 중인 전문 에이전트 입력이 사라지지 않게 한다.
   const [noticeRound, setNoticeRound] = useState(0);
+  // 저장에 성공할 때마다 입력 칸 접기를 새로 그려, 펼쳐 둔 「값 바꾸기」 도 다시 접는다.
+  const [saveRound, setSaveRound] = useState(0);
   const busy = pending !== null;
 
   const validId = CONNECTOR_ID_PATTERN.test(id);
@@ -205,6 +207,7 @@ export function ConnectorConnectionPanel({
     const result = await registerConnection(id, submitted);
     setPending(null);
     if (!result.ok) return setError(result);
+    setSaveRound((round) => round + 1);
     showConnected(result.data);
   }
 
@@ -358,7 +361,7 @@ export function ConnectorConnectionPanel({
           ) : null}
           {available ? (
             <form onSubmit={save} className="space-y-3">
-              {buttonFields.map(renderField)}
+              {folded.size > 0 ? buttonFields.map(renderField) : null}
               {oauth ? (
                 <OAuthConnect
                   oauth={oauth}
@@ -371,19 +374,16 @@ export function ConnectorConnectionPanel({
                   onStart={() => void connectWithOAuth()}
                 />
               ) : null}
-              {folded.size > 0 ? (
-                <details className="space-y-3" data-testid="manual-entry">
-                  <summary className="cursor-pointer text-sm text-muted-foreground">
-                    직접 입력
-                  </summary>
-                  {fields
-                    .filter((field) => folded.has(field.key))
-                    .map(renderField)}
-                  {manualSubmit}
-                </details>
-              ) : (
-                manualSubmit
-              )}
+              <ConnectionEntryFold
+                key={saveRound}
+                byButton={folded.size > 0}
+                folded={status === "READY" && !auth.reconnectRequired}
+              >
+                {fields
+                  .filter((field) => folded.size === 0 || folded.has(field.key))
+                  .map(renderField)}
+                {manualSubmit}
+              </ConnectionEntryFold>
             </form>
           ) : null}
           {available && status !== "DISCONNECTED" ? (
@@ -402,7 +402,6 @@ export function ConnectorConnectionPanel({
             undeclaredTools={connection.undeclaredTools}
             standard={connector?.standardPlugin ? connection : undefined}
           />
-          <ConnectorGrants connectorId={id} refreshKey={connection} />
           <ConnectorChanges connector={connector} title={title} />
           {status !== "DISCONNECTED" ? (
             <Button

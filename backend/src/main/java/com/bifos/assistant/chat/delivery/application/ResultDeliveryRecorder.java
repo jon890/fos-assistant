@@ -98,12 +98,45 @@ public class ResultDeliveryRecorder {
         Long noticeMessageId,
         Long delegationNoticeMessageId,
         Instant now) {
-        if (items.isEmpty()) {
-            throw new IllegalArgumentException("a result delivery needs at least one item");
-        }
+        requireItems(items);
         ResultDelivery delivery = deliveries.save(
             ResultDelivery.opened(conversationId, itemsJson(items), noticeMessageId, delegationNoticeMessageId, now));
         return new DeliveryAttemptRef(delivery.id(), delivery.attemptCount());
+    }
+
+
+    /**
+     * 일의 결과 답을 전하는 묶음을 저장한다. 알림 줄을 만들지 않는 출처면 {@code noticeMessageId} 가 null 이다.
+     *
+     * @param workId 이 묶음이 결과 답을 전하는 일. 일이 아니면 null
+     * @throws IllegalArgumentException {@code items} 가 비었을 때
+     */
+    @Transactional
+    public DeliveryAttemptRef openForWork(
+        Long conversationId, List<DeliveryItemRef> items, Long noticeMessageId, Long workId, Instant now) {
+        requireItems(items);
+        ResultDelivery delivery = deliveries.save(
+            ResultDelivery.openedForWork(conversationId, itemsJson(items), noticeMessageId, workId, now));
+        return new DeliveryAttemptRef(delivery.id(), delivery.attemptCount());
+    }
+
+
+    /**
+     * 자동 turn 을 열 수 없는 일의 묶음을 실행 없는 {@code FAILED} 로 남긴다. 결과를 전했다고 적는 트랜잭션 안에서 부른다. 사용자가 다시 전달로 받는다.
+     *
+     * @throws IllegalArgumentException {@code items} 가 비었을 때
+     */
+    @Transactional
+    public void openFailed(Long conversationId, List<DeliveryItemRef> items, Long workId, String errorCode, Instant now) {
+        requireItems(items);
+        deliveries.save(ResultDelivery.failedWithoutRun(conversationId, itemsJson(items), workId, errorCode, now));
+    }
+
+
+    private static void requireItems(List<DeliveryItemRef> items) {
+        if (items.isEmpty()) {
+            throw new IllegalArgumentException("a result delivery needs at least one item");
+        }
     }
 
 

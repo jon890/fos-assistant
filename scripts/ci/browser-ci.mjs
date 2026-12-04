@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const LABEL = "브라우저 실패";
+// 상주 루프와 사람이 정기 실행의 실패 이슈를 이 라벨로 찾는다. 제목은 분류에 쓰지 않는다.
+export const LABEL = "브라우저 실패";
 
 export function latestJobs(jobs) {
   const grouped = Map.groupBy(jobs, (job) => job.name);
@@ -139,7 +140,7 @@ export async function collectJobFailures(jobs, readReport) {
 
 // 처리하는 사람이 이슈에서 바로 읽도록 새 이슈 본문 끝에 붙인다. 재발 댓글에는 붙이지 않는다.
 export const HANDLING =
-  "PR 에서 난 실패는 그 PR 에서 고친다. 이 이슈는 main 과 매일 실행에서 모인 실패다. 고치거나, 고치지 않는 까닭을 적어 닫는다.";
+  "PR 에서 난 실패는 그 PR 에서 고친다. 이 이슈는 main 의 정기 실행(6시간마다)과 수동 실행에서 모인 실패다. 고치거나, 고치지 않는 까닭을 적어 닫는다.";
 
 function markerFor(file, project) {
   const hash = createHash("sha256").update(`${project}:${file}`).digest("hex");
@@ -154,7 +155,7 @@ export async function publishFailures(failures, api, context) {
     await api("POST", `${prefix}/labels`, {
       name: LABEL,
       color: "D73A4A",
-      description: "main 과 매일 실행에서 발견한 브라우저 검사 실패",
+      description: "main 의 정기 실행과 수동 실행에서 발견한 브라우저 검사 실패",
     });
   }
   const open = await api(

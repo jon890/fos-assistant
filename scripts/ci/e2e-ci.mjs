@@ -19,7 +19,7 @@ export const UNKNOWN_SCENARIO = "시나리오 기록 없음";
 
 // 처리하는 사람이 이슈에서 바로 읽도록 새 이슈 본문 끝에 붙인다. 재발 댓글에는 붙이지 않는다.
 export const HANDLING =
-  "PR 에서 난 실패는 그 PR 에서 고친다. 이 이슈는 main 과 매일 실행에서 모인 실패다. 고치거나, 고치지 않는 까닭을 적어 닫는다.";
+  "PR 에서 난 실패는 그 PR 에서 고친다. 이 이슈는 main 의 정기 실행(6시간마다)과 수동 실행에서 모인 실패다. 고치거나, 고치지 않는 까닭을 적어 닫는다.";
 
 /**
  * run.ts 가 실패하면 stderr 에 `실패: {"status":"FAILED","scenario":"…","elapsedMs":…}` 한 줄을 남긴다.
@@ -51,7 +51,7 @@ export async function publishFailure(scenario, api, context) {
     await api("POST", `${prefix}/labels`, {
       name: LABEL,
       color: "D73A4A",
-      description: "main 과 매일 실행에서 발견한 E2E 검사 실패",
+      description: "main 의 정기 실행과 수동 실행에서 발견한 E2E 검사 실패",
     });
   }
   const open = await api(
