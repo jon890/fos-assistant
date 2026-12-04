@@ -35,6 +35,14 @@ public interface LoginJudgeExecutionRepository extends Repository<LoginJudgeMark
         @Param("profileName") String profileName, @Param("rootSessionId") String rootSessionId, @Param("sessionId") String sessionId);
 
 
+    /** 어느 profile 이든 두 session 가운데 하나라도 판단 실행의 session 인가. profile 을 모를 때 쓴다. */
+    @Query(value = """
+        select count(*) from agent_execution
+        where hermes_session_id in (:rootSessionId, :sessionId) and login_judge = true
+        """, nativeQuery = true)
+    long countJudgeSessionsInAnyProfile(@Param("rootSessionId") String rootSessionId, @Param("sessionId") String sessionId);
+
+
     /**
      * {@code before} 전에 끝났는데 Hermes 기록을 아직 지우지 못한 판단 실행이다. 오래된 차례로 {@code limit} 줄까지다. 막 멈춘 실행은 Hermes 가 아직
      * 기록을 쓸 수 있어 끝난 때로 제외한다.

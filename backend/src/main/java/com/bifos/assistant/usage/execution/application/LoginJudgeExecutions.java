@@ -30,12 +30,18 @@ public class LoginJudgeExecutions {
     }
 
 
-    /** 그 profile 에서 도구를 부른 session 이나 그 루트 session 이 판단 실행의 session 인가. 실행 줄이 끝났어도 참이다. */
+    /**
+     * 그 profile 에서 도구를 부른 session 이나 그 루트 session 이 판단 실행의 session 인가. 실행 줄이 끝났어도 참이다. 값이 빠져도 거절하는 쪽으로
+     * 본다. 한 session 만 있으면 그것으로, profile 이 없으면 모든 profile 에서 찾는다.
+     */
     public boolean judgeSession(String profileName, String rootSessionId, String sessionId) {
-        if (profileName == null || rootSessionId == null || sessionId == null) {
+        String root = rootSessionId != null ? rootSessionId : sessionId;
+        String session = sessionId != null ? sessionId : rootSessionId;
+        if (root == null) {
             return false;
         }
-        return judges.countJudgeSessions(profileName, rootSessionId, sessionId) > 0;
+        long found = profileName == null ? judges.countJudgeSessionsInAnyProfile(root, session) : judges.countJudgeSessions(profileName, root, session);
+        return found > 0;
     }
 
 

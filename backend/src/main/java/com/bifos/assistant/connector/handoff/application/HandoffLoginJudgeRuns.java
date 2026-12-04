@@ -32,7 +32,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>그 로그인 넘기기를 낸 실행(origin 실행)의 에이전트 profile 로, Control Plane 이 정한 새 session 에서 돈다. 실행 줄은 대화 없이 만들고 Hermes 에
  * 보내기 전에 판단 표시를 커밋해, 도구 판정이 그 session 의 도구 호출을 모두 거절하게 한다. 20초 안에 끝나지 않으면 멈추라고 보내고 실패로 본다. 실행 줄과
- * 사용량만 남기고 입력과 답은 실행 줄, 사건, 로그에 넣지 않는다. 끝난 판단은 session 과 기록 파일을 바로 지우고, 멈춘 판단은 점검이 나중에 지운다.
+ * 사용량만 남기고 입력과 답은 실행 줄, 사건, 로그에 넣지 않는다. 끝난 판단은 session 과 기록 파일을 바로 지우고, 점검이 1분 뒤에 한 번 더 지운다. 멈춘 판단은 점검만 지운다.
  * 트랜잭션 밖에서 부른다.
  */
 @Slf4j
@@ -118,7 +118,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             return Optional.empty();
         } finally {
             if (awaited) {
-                purge.purge(execution, agent);
+                purge.purgeNow(execution, agent);
             }
         }
     }

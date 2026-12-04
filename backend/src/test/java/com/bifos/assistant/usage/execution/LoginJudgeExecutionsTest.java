@@ -53,6 +53,10 @@ class LoginJudgeExecutionsTest {
         assertThat(judges.judgeSession(PROFILE, session, "compressed")).isTrue();
         assertThat(judges.judgeSession(PROFILE, other, other)).isFalse();
         assertThat(judges.judgeSession("someone-else", session, session)).isFalse();
+        assertThat(judges.judgeSession(PROFILE, null, session)).as("루트가 빠져도 거절하는 쪽").isTrue();
+        assertThat(judges.judgeSession(PROFILE, session, null)).as("도구를 부른 session 이 빠져도 거절하는 쪽").isTrue();
+        assertThat(judges.judgeSession(null, session, session)).as("profile 이 빠지면 모든 profile 에서 찾는다").isTrue();
+        assertThat(judges.judgeSession(PROFILE, null, null)).isFalse();
     }
 
 

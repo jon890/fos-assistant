@@ -112,7 +112,7 @@ class HandoffLoginJudgeRunsTest {
         assertThat(command.getValue().input()).isEqualTo("화면 요약");
         assertThat(command.getValue().sessionId()).isEqualTo("login-judge-x");
         verify(recorder).complete(judge, agent, result, CHOICE);
-        verify(purge).purge(judge, agent);
+        verify(purge).purgeNow(judge, agent);
     }
 
 
@@ -126,7 +126,7 @@ class HandoffLoginJudgeRunsTest {
 
         verify(runtime).stop(HERMES, "run-1");
         verify(recorder).fail(judge, "HERMES_RUN_TIMEOUT");
-        verify(purge, never()).purge(any(), any());
+        verify(purge, never()).purgeNow(any(), any());
     }
 
 

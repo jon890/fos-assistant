@@ -13,6 +13,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.application.dto.RunLookup;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
@@ -78,6 +79,31 @@ class LoginJudgePurgeTest {
         doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down")).when(runtime).deleteSession(HERMES, "login-judge-x");
         assertThat(purge.purge(execution, agent)).isFalse();
 
+        verify(judges, never()).markPurged(90L);
+    }
+
+
+    @Test
+    @DisplayName("바로 지우기는 지운 때를 적지 않아 점검이 한 번 더 지운다")
+    void purgeNowLeavesTheRowForTheSweep() {
+        when(files.delete("dad", "login-judge-x")).thenReturn(true);
+
+        purge.purgeNow(execution, agent);
+
+        verify(runtime).deleteSession(HERMES, "login-judge-x");
+        verify(judges, never()).markPurged(90L);
+    }
+
+
+    @Test
+    @DisplayName("멈추라고 보낸 run 이 아직 돌면 지우지 않고 다음 점검으로 미룬다")
+    void skipsWhileTheRunIsStillRunning() {
+        when(execution.hermesRunId()).thenReturn("run-1");
+        when(runtime.lookupRun(HERMES, "run-1")).thenReturn(RunLookup.running());
+
+        assertThat(purge.purge(execution, agent)).isFalse();
+
+        verify(runtime, never()).deleteSession(HERMES, "login-judge-x");
         verify(judges, never()).markPurged(90L);
     }
 
