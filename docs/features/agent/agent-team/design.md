@@ -870,7 +870,7 @@ Hermes 가 입력을 받은 뒤의 실패, 중지, 다시 만들기는 결과를
 
 #### 이력 API
 
-`SYSTEM` 줄에 `nativeResult` 를 더한다. 내장 위임 결과의 알림 줄이면 `{ "status": "SUCCEEDED" | "FAILED" }`, 아니면 없다. 화면은 이 칸이 있는 줄을 대화 에이전트의 이름표(`AgentBadge`)와 저장된 글로 그린다. 기한과 중지 알림 줄은 지금 알림 줄처럼 글만 보인다.
+`SYSTEM` 줄에 `nativeResult` 를 더한다. 내장 위임 결과의 알림 줄이면 `{ "status": "SUCCEEDED" | "FAILED" }`, 아니면 없다. 화면은 이 칸이 있는 줄을 대화 에이전트의 이름표(`AgentBadge`, 2026-12-04 부터 움직이지 않는 젤리 `AgentAvatar`)와 저장된 글로 그린다. 기한과 중지 알림 줄은 지금 알림 줄처럼 글만 보인다.
 값은 `chat` 의 port `AutoTurnNoticeLabels.statusesByNotice(conversationId)` 가 준다. 구현은 등록 줄의 `notice_message_id` 와 `result_status` 를 읽는다. 다시 전달해도 첫 줄 번호는 그대로라 새로 고쳐도 같다.
 자동 turn 이 도는 동안은 `system` 사건에 `AutoTurnResult.noticeStatus` 를 같은 칸으로 싣는다.
 
