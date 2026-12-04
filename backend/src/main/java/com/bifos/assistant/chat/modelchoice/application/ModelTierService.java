@@ -47,6 +47,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>범주는 실행 종류로 정한다(Claude 구독 설계 DECISION15). 사용자가 보낸 turn({@link #resolve})만 대화의 범주를 읽는다. 자동
  * turn({@link #resolveAutomatic})과 대화 없는 실행({@link #detachedChoice})은 공용 범주다. 맡긴 실행({@link #resolveDelegated})은
  * 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다. 공용 범주의 해석은 범주가 생기기 전과 같다.
+ *
+ * <p>평가가 모델을 고정한 대화({@link EvaluationModelPins})는 실행 종류와 상관없이 그 모델로 돈다.
  */
 @Service
 @RequiredArgsConstructor
@@ -62,6 +64,7 @@ public class ModelTierService {
     private final ModelCategoryChoices categoryChoices;
     private final Clock clock;
     private final SharedModelPolicy sharedPolicy;
+    private final EvaluationModelPins pins;
 
 
     /**
@@ -146,7 +149,7 @@ public class ModelTierService {
         if (tiers == null || tiers.stream().anyMatch(tier -> tier == null || tier.tier() == null)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "all model tiers must be supplied exactly once");
         }
-        List<ModelTierOptions.Tier> normalizedTiers = tiers.stream().map(ModelTierService::normalize).toList();
+        List<ModelTierOptions.Tier> normalizedTiers = tiers.stream().map(TierMappingRules::normalize).toList();
         if (normalizedTiers.size() != ModelTier.values().length
             || normalizedTiers.stream()
                 .map(ModelTierOptions.Tier::tier)
@@ -155,13 +158,13 @@ public class ModelTierService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "all model tiers must be supplied exactly once");
         }
         for (ModelTierOptions.Tier tier : normalizedTiers) {
-            if (!isValidMapping(tier)) {
+            if (!TierMappingRules.isValidMapping(tier)) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "invalid model tier definition");
             }
         }
         ModelSetting stored = settings.read(user.groupId());
         List<ModelTierOptions.Tier> changed = normalizedTiers.stream()
-            .filter(tier -> !isFallback(tier))
+            .filter(tier -> !TierMappingRules.isFallback(tier))
             .filter(tier -> {
                 ModelSetting.Stop before = stored.stop(tier.tier());
                 return !Objects.equals(tier.provider(), before.provider()) || !Objects.equals(tier.model(), before.model());
@@ -208,6 +211,10 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolve(CurrentUser user, Conversation conversation, Agent agent) {
+        ResolvedModelTier pinned = pinned(user, conversation, agent);
+        if (pinned != null) {
+            return pinned;
+        }
         boolean chosen = conversation.modelSelectionMode() == ModelSelectionMode.TIER;
         CategoryChoice selected = chosen
             ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
@@ -236,6 +243,10 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveAutomatic(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
+        ResolvedModelTier pinned = pinned(user, conversation, agent);
+        if (pinned != null) {
+            return pinned;
+        }
         return shared(user, agent, tier != null ? tier : tierOf(user, conversation));
     }
 
@@ -246,6 +257,10 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveDelegated(CurrentUser user, Conversation conversation, Agent agent, CategoryChoice parent) {
+        ResolvedModelTier pinned = pinned(user, conversation, agent);
+        if (pinned != null) {
+            return pinned;
+        }
         CategoryChoice inherited = parent != null ? parent
             : conversation.modelSelectionMode() == ModelSelectionMode.TIER
                 ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
@@ -286,6 +301,17 @@ public class ModelTierService {
     @Transactional(readOnly = true)
     public void requireRunnable(CurrentUser user, Agent agent, ModelChoice choice) {
         sharedPolicy.requireRunnable(user.groupId(), agent, choice);
+    }
+
+
+    /** 평가가 모델을 고정한 대화면 그 모델이다. 단계와 범주는 없고 숨긴 모델이면 거절한다. 고정하지 않았으면 null 이다. */
+    private ResolvedModelTier pinned(CurrentUser user, Conversation conversation, Agent agent) {
+        ModelChoice choice = conversation == null ? null : pins.find(conversation.id()).orElse(null);
+        if (choice == null) {
+            return null;
+        }
+        sharedPolicy.requireRunnable(user.groupId(), agent, choice);
+        return new ResolvedModelTier(choice, null);
     }
 
 
@@ -413,45 +439,6 @@ public class ModelTierService {
             .filter(row -> row.slug().equals(provider))
             .mapToInt(row -> row.models().size())
             .sum();
-    }
-
-
-    private static ModelTierOptions.Tier normalize(ModelTierOptions.Tier tier) {
-        return new ModelTierOptions.Tier(
-            tier.tier(),
-            tier.label(),
-            blankToNull(tier.provider()),
-            blankToNull(tier.model()),
-            tier.reasoningEffort());
-    }
-
-
-    private static boolean isValidMapping(ModelTierOptions.Tier tier) {
-        if (tier == null || tier.tier() == null) {
-            return false;
-        }
-        if (isFallback(tier)) {
-            return true;
-        }
-        return tier.model() != null
-            && tier.model().length() <= ModelChoice.MODEL_MAX_LENGTH
-            && (tier.provider() == null || tier.provider().length() <= ModelChoice.PROVIDER_MAX_LENGTH)
-            && tier.reasoningEffort() != null
-            && ModelChoice.REASONING_EFFORTS.contains(tier.reasoningEffort());
-    }
-
-
-    private static boolean isFallback(ModelTierOptions.Tier tier) {
-        return tier.provider() == null && tier.model() == null && tier.reasoningEffort() == null;
-    }
-
-
-    private static String blankToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String stripped = value.strip();
-        return stripped.isEmpty() ? null : stripped;
     }
 
 

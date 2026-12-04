@@ -1,0 +1,299 @@
+"""고정 Hermes에서 실행한다. 인자는 고정 provider 플러그인 저장소 경로다."""
+
+import base64
+import contextlib
+import http.server
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from types import ModuleType
+import urllib.error
+import urllib.request
+import uuid
+
+import yaml
+
+
+HERMES = Path(__file__).resolve().parents[2]
+DECLARATION = json.loads((HERMES / "model-providers/claude-subscription/provider.json").read_text())
+PROVIDER = DECLARATION["hermesProvider"]
+MODEL = "sonnet"
+REPLY = "fixture reply"
+
+
+class ExternalEndpoint(http.server.BaseHTTPRequestHandler):
+    def reject(self):
+        # 플러그인 목록 갱신은 모델 호출과 별개다. 이 요청도 밖으로 내보내지 않는다.
+        if (self.command, self.path) != ("CONNECT", "hermes-agent.nousresearch.com:443"):
+            self.server.calls.append((self.command, self.path))
+        self.send_error(502)
+
+    do_CONNECT = do_GET = do_POST = reject
+
+    def log_message(self, *args):
+        pass
+
+
+@contextlib.contextmanager
+def external_endpoint():
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), ExternalEndpoint) as server:
+        server.calls = []
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}", server.calls
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def credentials():
+    package = ModuleType("live_dashboard")
+    package.__path__ = [str(HERMES / "plugins/dashboard-profile-api")]
+    sys.modules[package.__name__] = package
+    from live_dashboard import model_provider_credentials
+    return model_provider_credentials
+
+
+def request(url, key, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    with urllib.request.urlopen(urllib.request.Request(url, data=data, headers={
+        "Authorization": f"Bearer {key}", "Content-Type": "application/json",
+    }), timeout=15) as response:
+        return json.load(response)
+
+
+def observe(action, ready, process):
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
+        assert process.poll() is None, f"gateway 종료 코드 {process.returncode}"
+        try:
+            result = action()
+        except (ConnectionError, urllib.error.URLError) as error:
+            if isinstance(error, urllib.error.HTTPError):
+                raise
+        else:
+            if ready(result):
+                return result
+        time.sleep(0.1)
+    raise AssertionError("gateway 응답 대기 시간 초과")
+
+
+@contextlib.contextmanager
+def gateway(root):
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    # 매 실행에 새로 만드는 로컬 테스트 인증 값이다.
+    profile_env = {"API_SERVER_KEY": secrets.token_hex(24)}
+    key = profile_env["API_SERVER_KEY"]
+    for profile in (root / ".hermes/profiles").iterdir():
+        with (profile / ".env").open("a") as env_file:
+            env_file.writelines(f"{name}={value}\n" for name, value in profile_env.items())
+    endpoint = f"http://127.0.0.1:{port}"
+    env = dict(os.environ, API_SERVER_ENABLED="true", API_SERVER_HOST="127.0.0.1",
+               API_SERVER_PORT=str(port), GATEWAY_MULTIPLEX_PROFILES="true", **profile_env)
+    log = root / "gateway.log"
+    with log.open("w") as output, subprocess.Popen(
+        [sys.executable, "-m", "hermes_cli.main", "gateway", "run"],
+        env=env, stdout=output, stderr=subprocess.STDOUT,
+    ) as process:
+        try:
+            observe(lambda: request(endpoint + "/health", key), bool, process)
+            yield endpoint, key, process
+        except BaseException:
+            print(log.read_text(), file=sys.stderr)
+            raise
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+
+
+def run(gateway_info, profile, image=None):
+    endpoint, key, process = gateway_info
+    prefix = "" if profile == "default" else f"/p/{profile}"
+    url = f"{endpoint}{prefix}/v1/runs"
+    message = "fixture request"
+    if image:
+        message = [{"role": "user", "content": [
+            {"type": "text", "text": message},
+            {"type": "image_url", "image_url": {"url": image}},
+        ]}]
+    started = request(url, key, {"input": message, "provider": PROVIDER, "model": MODEL})
+    return observe(lambda: request(f"{url}/{started['run_id']}", key),
+                   lambda result: result["status"] in {"completed", "failed", "cancelled"}, process)
+
+
+def write_config(home, config):
+    (home / "config.yaml").write_text(yaml.safe_dump(config))
+
+
+def prepare_catalog_cache(home):
+    # 기동 중 모델과 플러그인 목록을 최신화하는 외부 조회를 막는다.
+    (home / "cache").mkdir()
+    (home / "cache/plugin-catalog.json").write_text('{"entries": [], "removed": []}')
+    (home / "models_dev_cache.json").write_text('{"fixture": {"id": "fixture", "models": {}}}')
+
+
+def prepare_vision_credentials(home):
+    (home / ".env").write_text("OPENROUTER_API_KEY=fixture-openrouter\nDEEPINFRA_API_KEY=fixture-deepinfra\n")
+    # Nous vision은 env의 API key 대신 auth.json의 inference 토큰을 읽는다.
+    def segment(value):
+        return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+
+    header = segment({"alg": "RS256"})
+    claims = segment({"scope": "inference:invoke", "exp": int(time.time()) + 3600})
+    (home / "auth.json").write_text(json.dumps({
+        "version": 1, "active_provider": "nous",
+        "providers": {"nous": {"access_token": f"{header}.{claims}.fixture"}},
+    }))
+
+
+def turns(login):
+    log = login / "turns.jsonl"
+    return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def auxiliary_client():
+    from agent.auxiliary_client import _resolve_auto_route
+    for task in ("title_generation", "compression"):
+        client, model, routed = _resolve_auto_route({"provider": PROVIDER, "model": MODEL}, task=task)
+        assert client is not None and model == MODEL and routed == PROVIDER, (task, model, routed)
+        assert type(client).__module__.endswith(".directsdk"), type(client)
+        client.close()
+
+
+def check(root, plugin_source, proxy, calls):
+    home = root / ".hermes"
+    home.mkdir()
+    cli = root / "claude"
+    cli.write_text(f"#!{sys.executable}\n" + Path(__file__).with_name("fake_claude.py").read_text())
+    cli.chmod(0o700)
+    fixture_path = f"{root}{os.pathsep}{os.defpath}"
+    os.environ.clear()
+    os.environ.update(HOME=str(root), HERMES_HOME=str(home), PATH=fixture_path, TMPDIR=str(root),
+                      FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT=str(plugin_source), HTTP_PROXY=proxy,
+                      HTTPS_PROXY=proxy, ALL_PROXY=proxy, NO_PROXY="127.0.0.1,localhost")
+    provider_dir = Path("plugins/model-providers") / DECLARATION["plugin"]
+    shutil.copytree(plugin_source / DECLARATION["plugin"], home / provider_dir)
+    cfg = {"model": {"provider": PROVIDER, "default": MODEL}, "fallback_providers": [],
+           "platform_toolsets": {"api_server": ["no_mcp"]}, "model_catalog": {"enabled": False},
+           "auxiliary": {"title_generation": {"enabled": False}}}
+    default_login = root / "gateway-login"
+    default_login.mkdir()
+    (default_login / "scenario").write_text("normal")
+    default_settings = {"isolate_profile_logins": True, "claude_config_dir": str(default_login)}
+    write_config(home, dict(cfg, plugins={"entries": {PROVIDER: {"settings": default_settings}}}))
+    prepare_catalog_cache(home)
+    env = DECLARATION["credential"]["env"]
+    (home / ".env").write_text(f"{env}=fixture-gateway-login\n")
+    auxiliary_client()
+    api = credentials()
+    logins = {}
+    for profile in ("unlinked", "removed", "reserve", "unknown", "configured-vision", "text-mode", "unsupported", "native"):
+        directory = home / "profiles" / profile
+        directory.mkdir(parents=True)
+        prepare_catalog_cache(directory)
+        (directory / api.MANAGED_MARKER).touch()
+        if profile in {"configured-vision", "text-mode", "unsupported", "native"}:
+            prepare_vision_credentials(directory)
+        config = dict(cfg)
+        if profile in {"unlinked", "removed"}:
+            config["model"] = {"provider": "openrouter", "default": "fixture/public-model"}
+        if profile == "configured-vision":
+            config["auxiliary"] = {"vision": {"provider": "openrouter"}}
+        write_config(directory, config)
+        if profile == "unlinked":
+            shutil.copytree(plugin_source / DECLARATION["plugin"], directory / provider_dir)
+            continue
+        result = api._put(profile, DECLARATION, "sk-ant-oat01-" + uuid.uuid4().hex, "fixture")
+        answer = json.loads(result.body)
+        if profile == "configured-vision":
+            assert answer == {"changed": False, "refused": True, "reason": "IMAGE_NOT_NATIVE"}, answer
+            assert not (directory / provider_dir).exists()
+            assert env not in (directory / ".env").read_text()
+            continue
+        assert answer == {"changed": True, "refused": False, "reason": None}, answer
+        if profile == "removed":
+            deleted = api._delete(profile, DECLARATION["id"], DECLARATION)
+            assert json.loads(deleted.body) == {"changed": True, "refused": False, "reason": None}
+            assert not (directory / provider_dir).exists()
+            assert env not in (directory / ".env").read_text()
+            continue
+        config = yaml.safe_load((directory / "config.yaml").read_text())
+        settings = config["plugins"]["entries"][PROVIDER]["settings"]
+        assert settings["extra_usage"] == "stop" and settings["extra_usage_reserve_percent"] == "95", settings
+        login = Path(settings["claude_config_dir"])
+        assert login.is_relative_to(directory)
+        (login / "scenario").write_text(profile)
+        logins[profile] = login
+        if profile == "text-mode":
+            config["agent"] = {"image_input_mode": "text"}
+        if profile == "unsupported":
+            config["agent"] = {"image_input_mode": "native"}
+            config["model"]["supports_vision"] = False
+        write_config(directory, config)
+
+    from PIL import Image
+    buffer = BytesIO()
+    Image.new("RGB", (8, 8), "red").save(buffer, format="PNG")
+    image = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+    with gateway(root) as live:
+        default = run(live, "default")
+        assert default["status"] == "completed" and turns(default_login), default
+        count = len(turns(default_login))
+        unlinked = run(live, "unlinked")
+        assert unlinked["status"] == "failed" and "isolate_profile_logins" in str(unlinked), unlinked
+        assert len(turns(default_login)) == count
+        first = run(live, "reserve")
+        assert first["status"] == "completed" and REPLY in str(first), first
+        count = len(turns(logins["reserve"]))
+        assert count == 1, first
+        denied = run(live, "reserve")
+        assert denied["status"] == "failed" and "95%" in str(denied), denied
+        assert len(turns(logins["reserve"])) == count
+        unknown = run(live, "unknown")
+        assert unknown["status"] == "failed" and "usage" in str(unknown), unknown
+        assert not turns(logins["unknown"])
+        # 앞선 공용 기본 모델의 메타데이터 조회는 사진 실행의 외부 요청과 구분한다.
+        external_before_photo = len(calls)
+        for profile, expected_mode in (("text-mode", "text"), ("unsupported", "native"), ("native", "native")):
+            result = api._check_image(profile, PROVIDER, MODEL)
+            decision = json.loads(result.body)
+            assert decision["mode"] == expected_mode, decision
+            assert decision["supportsVision"] is (profile != "unsupported"), decision
+            # Control Plane은 실제 응답의 두 조건이 모두 맞을 때만 사진을 보낸다.
+            if decision["mode"] == "native" and decision["supportsVision"] is True:
+                result = run(live, profile, image)
+                assert result["status"] == "completed", result
+            else:
+                assert not turns(logins[profile])
+        messages = turns(logins["native"])
+        assert any(part.get("type") == "image" and part["source"]["data"] == image.split(",", 1)[1]
+                   for message in messages for part in message["content"]), messages
+        assert calls[external_before_photo:] == [], calls[external_before_photo:]
+        endpoint, key, _ = live
+        catalog = request(f"{endpoint}/p/removed/api/model/options", key)
+        subscription_rows = [row for row in catalog["providers"] if row["slug"] == PROVIDER]
+        assert not subscription_rows or all(row["authenticated"] is False for row in subscription_rows), subscription_rows
+        assert not (home / "profiles/removed" / provider_dir).exists()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="claude-subscription-live-") as tmp, external_endpoint() as (proxy, calls):
+        check(Path(tmp), Path(sys.argv[1]).resolve(), proxy, calls)
+    print("Claude 구독 gateway 실측 통과")
