@@ -382,7 +382,7 @@ class AgentPendingToolsetsTest {
             deleted.id());
         jdbc.update("UPDATE agent SET visibility = 'GROUP', pending_default_toolsets = 'web,file' WHERE id = ?", agent.id());
         jdbc.update("UPDATE agent SET pending_default_toolsets = NULL WHERE id <> ?", agent.id());
-        String sql = new ClassPathResource("db/migration/V20261201234861__group_agent_sandbox_toolsets.sql")
+        String sql = new ClassPathResource("db/migration/V20261204114459__group_agent_sandbox_toolsets.sql")
             .getContentAsString(StandardCharsets.UTF_8)
             .lines()
             .filter(line -> !line.startsWith("--"))
