@@ -37,7 +37,7 @@ contracts/
   .redocly.yaml
   .redocly.lint-ignore.yaml
   control-plane/
-    openapi.yaml          # info, servers 없음, 보안 방식, 영역 파일의 paths 를 $ref 로 묶음
+    openapi.yaml          # info, servers 없음(no-empty-servers 만 끔), 보안 방식, 영역 파일의 paths 를 $ref 로 묶음
     common.yaml           # ErrorResponse, ErrorCode enum, 페이지 같은 공용 스키마
     chat.yaml, agent.yaml, connectors.yaml, browser.yaml, memory.yaml,
     proactive.yaml, admin.yaml, platform.yaml, internal.yaml
@@ -47,7 +47,7 @@ contracts/
 
 - 영역 파일 이름은 `scripts/docs/feature-areas.json` 의 영역 id 를 쓴다. `/internal` 은 호출자가 Hermes 플러그인과 운영 작업이라 기능 영역과 따로 `internal.yaml` 하나에 둔다.
 - OpenAPI 3.0.3 을 쓴다. 참고 저장소의 Java 생성 template 과 응답 검증기가 3.0 을 기준으로 맞춰져 있다. 3.1 은 nullable 표기가 달라 생성기마다 결과가 갈린다.
-- lint 는 Redocly 의 recommended 규칙에 경고도 실패로 본다. 응답이 `$ref` 하지 않는 `ErrorCode` 와 `x-sse-event` 로만 가리키는 SSE 이벤트 스키마는 `no-unused-components` 경고가 나므로, 그 스키마 이름만 `.redocly.lint-ignore.yaml` 에 까닭과 함께 둔다. 규칙 자체는 끄지 않는다.
+- lint 는 Redocly 의 recommended 규칙에 경고도 실패로 본다. 진입 파일은 서버 주소를 적지 않으므로(공개 저장소에 운영 주소를 두지 않는다) `.redocly.yaml` 에서 `no-empty-servers` 하나만 끄고 까닭을 주석으로 남긴다. 응답이 `$ref` 하지 않는 `ErrorCode` 와 `x-sse-events` 로만 가리키는 SSE 이벤트 스키마는 `no-unused-components` 경고가 나므로, 그 스키마 이름만 `.redocly.lint-ignore.yaml` 에 까닭과 함께 둔다. 규칙 자체는 끄지 않는다.
 - 각 경로에 영역 tag 를 단다. 경로 목록 대조와 영역별 응답 검사가 tag 로 영역을 고른다.
 - 공용 모델과 enum 은 독립 component schema 로 두고 `$ref` 로 연결한다. 2단계 Java 생성이 inline enum 과 `allOf` 상속을 받지 못한다(참고 저장소 ADR-022 의 함정).
 
@@ -65,8 +65,10 @@ contracts/
 
 ### SSE 와 바이너리 (스펙 DECISION15)
 
-- SSE 경로는 응답 `text/event-stream` 에 `x-sse-event` 로 이벤트 본문 스키마를 가리킨다. 이벤트 본문은 `type` 칸을 discriminator 로 쓰는 `oneOf` 다(대화 이벤트는 지금도 `type` 칸으로 종류를 구분한다).
-- 웹 생성 스크립트가 `x-sse-event` 를 읽어 경로별 이벤트 타입 별칭을 내보낸다. 응답 검사는 MockMvc 로 받은 이벤트마다 `data` 를 그 스키마로 대조한다.
+- SSE 스트림은 종류를 가리는 방식이 둘이다. 대화 스트림은 이름 없는 이벤트의 본문 `type` 칸으로, 브라우저 화면 스트림은 SSE 의 `event:` 이름(`frame`, `tabs` 등)으로 종류를 나누고 본문에는 종류 칸이 없다.
+- 그래서 SSE 경로의 `text/event-stream` 응답에 `x-sse-events` 를 단다. 값은 `by`(`body-type` 이나 `event-name`)와 `schemas`(종류 이름에서 스키마 `$ref` 로 가는 표)다. `body-type` 이면 본문의 `type` 값이, `event-name` 이면 `event:` 이름이 표의 키다.
+- 웹 생성 스크립트가 `x-sse-events` 를 읽어 경로별 이벤트 타입(종류 이름과 본문의 쌍)을 내보낸다. 응답 검사는 MockMvc 로 받은 이벤트마다 `event:` 이름과 `data` 를 함께 읽어 표에서 스키마를 고르고 대조한다. 표에 없는 종류는 실패다.
+- 도구 테스트에 두 방식의 예시 스트림(본문 `type` 하나, `event:` 이름 하나)을 넣어, 이름과 본문을 함께 보는지 확인한다.
 - 파일 응답은 `format: binary` 로 적는다. 웹은 `Response` 를 그대로 받는다.
 
 ### 중계 경로 (스펙 DECISION14)
@@ -76,7 +78,11 @@ contracts/
 ### 첫 계약 추출 (PR1)
 
 1. springdoc 이 있는 상태에서 일회성 테스트 하나가 MockMvc 로 `/v3/api-docs` 를 받아 파일로 쓴다. 이 테스트는 커밋하지 않는다.
-2. 스크립트가 경로 앞부분과 컨트롤러 패키지로 영역을 정해 영역 파일로 나눈다. 패키지와 영역의 대응은 `docs/features/<영역>/` 아래 기능 README 의 `covers:` 를 따른다.
+2. 스크립트가 경로로 영역을 정해 영역 파일로 나눈다. 기능 README 의 `covers:` 는 문서 영향 목록이라 한 경로가 여러 영역에 걸리거나 어디에도 없을 수 있어 쓰지 않는다. 규칙은 아래 순서이고 `contracts/README.md` 에 같은 표를 둔다.
+   - `/internal/` 로 시작하면 무조건 `internal.yaml` 이다.
+   - `/api/v1/admin/` 으로 시작하면 `admin.yaml` 이다.
+   - 나머지는 `/api/v1/` 다음 첫 조각을 영역으로 대응한 표로 정한다. 예: `chat`, `conversations` 는 대화, `memory`, `memories` 는 기억이다. 컨트롤러가 다른 패키지에 있어도(대화 패키지의 기억 사용 경로 등) 경로의 첫 조각이 정한다.
+   - 표에 없는 첫 조각이 나오면 스크립트가 실패한다. 새 첫 조각을 쓰는 PR 은 표에 한 줄을 더한다.
 3. springdoc 이 `Object`, `Map`, `ResponseEntity<?>` 로 뽑아 모양이 비는 응답은 실제 반환 record 를 읽어 채운다. 채우지 못한 것은 `{}` 로 두고 그 영역 PR 이 채운다. PR1 본문에 남은 수를 적는다.
 4. lint 를 통과시킨 뒤 springdoc 의존성을 지운다. 경로 목록 대조 테스트가 같은 PR 에서 통과해야 한다.
 
@@ -87,6 +93,10 @@ contracts/
 - `ContractPathsTest` 는 기존 전체 컨텍스트 테스트 기반([ADR-20261007 / test-context-base](../../../../backend/docs/adr/ADR-20261007-test-context-base.md))에서 `RequestMappingHandlerMapping` 의 (메서드, 경로 패턴) 목록을 꺼낸다. 그중 `/api/v1/` 과 `/internal/` 로 시작하는 것만 남긴다(스펙 DECISION6). 그래서 `/mcp` 와 Spring Boot 의 `/error` 는 따로 빼지 않아도 제외된다.
 - 계약은 swagger-parser 로 진입 파일을 읽어 `$ref` 로 묶인 영역 파일까지 푼다. Gradle 안에서 Node 를 부르지 않는다.
 - 경로 변수 이름은 비교하지 않고 자리만 비교한다(`/a/{id}` 와 `/a/{conversationId}` 는 같다).
+- 여러 조각을 받는 경로 변수(`/api/v1/workspace/files/{*path}`)는 OpenAPI 로 그대로 쓸 수 없다. 계약에는 `/api/v1/workspace/files/{path}` 로 적고 그 매개변수에 `x-multi-segment: true` 를 단다. 테스트는 `{*x}` 를 여러 조각 자리로, 일반 `{x}` 와 다른 자리로 본다. 그래서 한쪽에만 `x-multi-segment` 가 있으면 실패한다.
+- 메서드를 적지 않은 매핑은 실패로 본다. 계약은 메서드마다 연산을 적어야 하기 때문이다. 예외는 테스트 안의 허용 목록(매핑 위치와 까닭)에만 둔다. 지금 허용할 것은 브라우저 중계의 `/internal/browser-gateway/**` 모든 메서드 404 처리 하나다. 이 처리는 외부가 기대고 부르는 연산이 아니라 실패 응답이라 계약에 연산으로 적지 않는다.
+- WebSocket 경로는 MVC 매핑 목록에 없다. 스펙 DECISION6 이 `/internal` 전부를 넣기로 했으므로 계약에 적는다. 브라우저 중계의 WebSocket handshake 를 `GET /internal/browser-gateway/{rest}`(`x-multi-segment`)에 `x-websocket: true` 와 101 응답으로 적는다. 테스트는 WebSocket 처리기 등록(`WebSocketHandlerRegistry` 가 만든 URL 매핑)에서 경로를 따로 읽어 `x-websocket` 이 달린 연산과 양쪽으로 대조한다.
+- 테스트는 두 방향을 다 본다. 코드에만 있는 경로와 계약에만 있는 경로를 각각 실패로 낸다. 도구 테스트에 경로를 더한 경우, 지운 경우, 여러 조각 경로, 메서드 없는 매핑, WebSocket 경로를 예시로 넣는다.
 
 ### 응답 검사 (REQ3, 스펙 DECISION16)
 
@@ -112,20 +122,30 @@ contracts/
 - 패키지는 `com.bifos.assistant.shared.contract.<영역 파일 이름>` 이다. 계약 영역(`connectors`, `platform`, `internal` 등)은 Java 기능 패키지(`connector`, `usage` 등)와 1:1 로 맞지 않고, admin 아래에는 정해진 패키지만 둘 수 있다(rule-79). `shared` 는 층 순서 밖이라 어느 기능이든 쓸 수 있고, 생성 record 는 다른 패키지를 쓰지 않으므로 `shared` 가 도메인 패키지를 쓰지 않는다는 규칙도 지킨다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
 - 최상위 클래스의 단순 이름은 운영 코드 전체에서 하나여야 한다(rule-78). `*Dtos` 안의 중첩 record 는 이 규칙에 들지 않는다. 같은 이름의 최상위 클래스(`shared.error.ErrorResponse`, `application.dto` 의 record 등)가 같은 응답이면 그 영역 PR 이 직접 쓴 클래스를 지우고 생성 record 로 바꾼다. 다른 뜻의 클래스면 계약의 스키마 이름에 `View` 를 붙여 피한다. 겹침은 rule-78 테스트가 잡는다.
 - 백엔드 이미지는 지금 `backend` 폴더만 build context 로 받는다(`backend/Dockerfile`, `publish-images.yml`). 2단계 PR 이 웹과 같은 방식으로 `repo` build context 를 더해 builder 단계가 `contracts/` 를 `/contracts` 로 복사하고, Gradle 생성 작업이 `../contracts` 를 읽게 한다. 1단계는 테스트에서만 계약을 읽고 이미지 빌드는 테스트를 돌리지 않으므로 이미지를 바꾸지 않는다.
+- 생성 작업은 영역 파일마다 하나씩 두고 출력 폴더를 `build/generated/openapi/<영역>` 으로 나눈다. `common.yaml` 의 공용 스키마는 `common` 작업 하나만 `shared.contract.common` 에 만들고, 다른 영역 작업은 `importMappings` 로 그 클래스를 가리켜 다시 만들지 않는다. 모든 생성 작업을 main source set 에 넣고 `compileJava` 가 그 작업들에 기대게 한다.
+- 계약의 `ErrorCode` enum 은 웹 비교용이라 Java 로 만들지 않는다. Java 의 `shared.error.ErrorCode` 와 단순 이름이 겹치기 때문이다. `common` 작업의 생성 제외 목록에 둔다.
 - 3단계(컨트롤러 인터페이스 생성)는 2단계를 마친 뒤 따로 정한다. 지금 설계하지 않는다.
 
 ### 버전과 변경 기록 (스펙 DECISION9, DECISION17, REQ7)
 
 - 진입 파일 `info.version` 은 1.0.0 에서 시작한다. `info.description` 맨 위에 `X.Y.Z 은 …` 기록 줄을 새것이 위로 쌓는다.
 - PR 은 `contracts/changes/<이름>.<등급>.md` 를 더한다. 이름은 브랜치 이름에서 `jon890/` 을 뺀 슬러그다. 본문은 기록 줄 문장이다.
-- `scripts/contracts/changes.ts check --base origin/main` 이 아래를 본다. CI 의 `unit` 잡에서 돈다. `unit` 은 필수 검사 이름이고 의존성 없이 도는 잡이다. 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.
+- `test/repo/doc-files.test.ts` 는 `docs/` 밖의 Markdown 을 정해진 자리만 허용한다. PR1 이 `OUTSIDE_DOCS` 에 `^contracts/changes/[a-z0-9._-]+\.(major|minor|patch)\.md$` 를 더하고, 까닭(계약 변경 조각은 버전 PR 이 읽고 지우는 입력이다)을 주석으로 남긴다. 맞는 이름과 틀린 이름(등급 없음, 하위 폴더)의 테스트도 함께 더한다. `contracts/README.md` 는 이미 README 규칙이 허용한다.
+- `scripts/contracts/changes.ts check --base <SHA> --head <SHA>` 가 아래를 본다. CI 의 `unit` 잡에서 PR 이벤트일 때만 돌고, base 는 이벤트의 `pull_request.base.sha` 로 고정한다(지금 `unit` 잡이 마이그레이션 버전 검사의 기준을 고르는 방식과 같다). `unit` 은 필수 검사 이름이고 의존성 없이 도는 잡이다. 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.
+- 일반 PR 은 아래를 지킨다.
   - `contracts/control-plane/` 을 바꿨으면 새 조각이 있다. 새 조각이 있으면 계약을 바꿨다.
-  - `info.version` 과 기록 줄이 base 와 같다. 단, 버전 PR(브랜치 `contract-version`)은 이 검사 대신 조각을 모두 적용했는지 본다.
+  - 조각은 더하기만 한다. base 에 있던 조각을 지우거나 고치면 실패다. 잘못 지운 조각을 되살리는 것은 base 에 없는 조각을 더하는 것이라 허용된다.
+  - `info.version` 과 기록 줄이 base 와 같다.
   - 조각 이름과 등급 형식.
-- `scripts/contracts/changes.ts apply` 가 조각을 main 에 들어온 순서(조각을 더한 커밋의 순서)로 읽어 등급마다 버전을 올리고 기록 줄을 더한 뒤 조각을 지운다.
+- 버전 PR 은 아래를 지킨다. 버전 PR 인지는 head 브랜치가 `contract-version` 이고 PR 작성자가 저장소에 설치한 App 의 봇 계정인지로 정한다. 둘 중 하나만 맞으면 실패다.
+  - 같은 base 에서 `apply` 를 다시 돌린 결과와 PR 의 전체 변경이 같아야 한다. 계약 본문이나 다른 파일을 함께 바꾸면 실패다.
+  - base 가 움직여 결과가 달라지면 실패하고, main push 로 다시 도는 workflow 가 브랜치를 새로 만들어 고친다.
+- 첫 계약(PR1)은 base 에 계약이 없을 때만 조각 없이 들어올 수 있다. 이 예외도 테스트에 둔다.
+- 테스트는 조각 누락, 버전 직접 수정, 기존 조각 삭제, 봇이 아닌 계정의 `contract-version` 브랜치, 버전 PR 의 계약 본문 변경, base 가 움직인 버전 PR, 첫 계약 예외를 각각 넣는다.
+- `scripts/contracts/changes.ts apply` 가 조각을 main 에 들어온 순서(main 의 첫 부모 이력에서 조각을 더한 커밋의 순서)로 읽어 등급마다 버전을 올리고 기록 줄을 더한 뒤 조각을 지운다.
 - `.github/workflows/contract-version.yml` 은 main push 에서 `contracts/changes/**` 나 이 workflow 파일이 바뀌었을 때, 그리고 수동 실행(`workflow_dispatch`)으로 돈다. workflow 파일이 트리거에 들어 있어 PR2 머지 때도 한 번 돌고, 그 사이 쌓인 조각을 적용한다.
   - 남은 조각이 없으면 아무것도 하지 않고 끝난다. 버전 PR 머지도 조각을 지워 이 workflow 를 깨우지만, 남은 조각이 없으므로 새 PR 을 열지 않는다.
-  - `actions/create-github-app-token` 으로 App 토큰을 받는다. 기본 `GITHUB_TOKEN` 이 연 PR 과 push 에는 CI 가 돌지 않아 필수 검사가 채워지지 않기 때문이다.
+  - `actions/create-github-app-token` 으로 App 토큰을 받는다. 기본 `GITHUB_TOKEN` 으로 push 한 커밋은 다른 workflow 를 깨우지 않고, 그 토큰으로 연 PR 의 CI 는 사람이 실행을 승인할 때까지 기다릴 수 있다. 어느 쪽이든 사람 없이 필수 검사가 채워지지 않는다.
   - 브랜치 `contract-version` 을 main 에서 새로 만들어 `apply` 결과를 커밋하고 push 한다. 이 브랜치는 봇만 쓰므로 매번 main 에서 다시 만든다. 열린 버전 PR 이 있으면 그 PR 의 브랜치를 갈아 끼우고, 없으면 새로 연다.
   - `concurrency` 그룹 하나로 직렬화한다. 버전 PR 이 머지되기 전에 계약 PR 이 더 들어오면 같은 버전 PR 에 모인다.
 - 버전 PR 은 다른 PR 처럼 머지 큐가 머지한다. 사람 확인이 필요 없는 PR 이라 PR 본문에 "같은 세션 검증: 해당 없음, 버전 봇" 을 적는다.
@@ -143,7 +163,7 @@ contracts/
 
 | 요구 | 어디서 확인하나 |
 | --- | --- |
-| REQ1 | CI `quality` 잡의 Redocly lint(실패하면 필수 검사 `web` 이 실패한다). `ContractPathsTest` 가 범위 안 경로가 모두 계약에 있음을 본다 |
+| REQ1 | CI `quality` 잡의 Redocly lint(필수 검사 `quality` 와 `web` 이 함께 실패한다). `ContractPathsTest` 가 범위 안 경로가 모두 계약에 있음을 본다 |
 | REQ2 | PR1 의 백엔드 테스트가 로그인한 사용자로 `/v3/api-docs` 와 `/swagger-ui/index.html` 에 404 를 받는다. 로그인하지 않은 요청의 상태 코드는 단정하지 않는다. 배포 뒤 코디네이터가 같은 경로를 확인한다 |
 | REQ3 | 영역 PR 마다 응답 검사를 붙인 테스트. `OpenApiResponseContractTest` 가 칸을 지우거나 타입을 바꾼 응답이 실패하는지 본다 |
 | REQ4 | 웹 `typecheck`. 영역 PR 이 그 영역 호출에 `unknown` 이 남지 않았음을 grep 검사로 보인다. 마지막 영역 PR 이 `callControlPlane<` 옛 시그니처를 지운다 |
@@ -151,7 +171,7 @@ contracts/
 | REQ6 | 2단계 영역 PR 의 컴파일과 응답 검사 |
 | REQ7 | `scripts/contracts/changes.ts` 의 Node 테스트(조각 누락, 직접 버전 수정, 적용 순서). workflow 는 버전 봇 PR 머지 뒤 첫 계약 PR 로 확인한다 |
 
-CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend 와 web 판정으로 넣는다. `quality` 는 필수 검사 이름이 아니고, 실패하면 `web` 판정이 실패해 머지를 막는다(`scripts/ci/ci-required.ts`). `contracts/changes/**` 만 바뀐 버전 PR 도 같은 잡이 돈다.
+CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, quality 출력으로 넣는다. 계약 lint 는 `quality` 잡 안에서 `quality` 출력이 참일 때 돈다. 그래서 `contracts/**` 만 바뀐 PR 도 lint 가 돌게 하고, 그 경우를 `scripts/ci/ci-paths.test.ts` 에 더한다. `quality` 와 `web` 은 둘 다 필수 검사이고 `web` 판정도 `quality` 성공을 요구한다(`scripts/ci/ci-required.ts`). `contracts/changes/**` 만 바뀐 버전 PR 도 같은 잡이 돈다.
 
 ## 사람 할 일
 
@@ -189,7 +209,7 @@ PR 나누기는 스펙이 정한 순서를 바꾸지 않는다. 스펙의 PR2(�
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
-| DECISION1 | 버전 봇의 자리 | 머지 뒤 GitHub App 토큰으로 버전 PR 을 열고, 머지 큐가 머지한다 | 사용자 2026-12-04 | main 은 PR 없이 push 할 수 없고 관리자에게도 같은 규칙이 걸린다. 기본 토큰이 연 PR 에는 CI 가 돌지 않는다 |
+| DECISION1 | 버전 봇의 자리 | 머지 뒤 GitHub App 토큰으로 버전 PR 을 열고, 머지 큐가 머지한다 | 사용자 2026-12-04 | main 은 PR 없이 push 할 수 없고 관리자에게도 같은 규칙이 걸린다. 기본 토큰의 push 는 CI 를 깨우지 않고, 그 토큰이 연 PR 의 CI 는 사람 승인을 기다릴 수 있다 |
 | DECISION2 | OpenAPI 버전 | 3.0.3 | 작성자 | 2단계 Java 템플릿과 응답 검증기가 3.0 기준이다 |
 | DECISION3 | 경로 목록 대조의 계약 읽기 | swagger-parser 로 진입 파일을 직접 읽는다 | 작성자 | Gradle 테스트가 Node 묶기 단계에 기대지 않는다 |
 | DECISION4 | 응답에 계약 밖 칸이 더 붙은 경우 | 경고로 남기고 실패시키지 않는다 | 작성자 | 칸 추가는 소비자에게 호환되는 변경으로 둔다(스펙 DECISION16 이 설계에 맡김) |

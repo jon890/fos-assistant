@@ -1,6 +1,6 @@
 # Control Plane API 계약
 
-상태: 스펙만
+상태: 설계까지
 
 covers: `docs/features/platform/api-contracts/spec.md`
 
