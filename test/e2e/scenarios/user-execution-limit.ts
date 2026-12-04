@@ -203,14 +203,20 @@ export const userExecutionLimitScenario: Scenario = {
     const originalLimit = process.env[LIMIT_ENV];
     try {
       for (const limit of limits) {
-        process.env[LIMIT_ENV] = String(limit);
-        await context.restartControlPlane();
+        const override = limit === BASELINE_LIMIT ? undefined : String(limit);
+        if (process.env[LIMIT_ENV] !== override) {
+          if (override === undefined) delete process.env[LIMIT_ENV];
+          else process.env[LIMIT_ENV] = override;
+          await context.restartControlPlane();
+        }
         await measure(context, limit, { agentCode: auntAgent.code, profile: profile! }, kidAgent.code);
       }
     } finally {
-      if (originalLimit === undefined) delete process.env[LIMIT_ENV];
-      else process.env[LIMIT_ENV] = originalLimit;
-      await context.restartControlPlane();
+      if (process.env[LIMIT_ENV] !== originalLimit) {
+        if (originalLimit === undefined) delete process.env[LIMIT_ENV];
+        else process.env[LIMIT_ENV] = originalLimit;
+        await context.restartControlPlane();
+      }
       // 기본 비서는 지울 수 없어 먼저 기본 비서를 없앤다.
       await clearPrimary(context, context.tokens.kid);
       await call(context, `/agents/${kidAgent.code}`, { method: "DELETE", token: context.tokens.kid });
