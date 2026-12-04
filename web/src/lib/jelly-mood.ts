@@ -199,3 +199,10 @@ export function applyDelegatedTool(
   copy.set(executionId, next);
   return copy;
 }
+
+/** 상태 갱신 함수로 넘길 `applyDelegatedTool` 이다 */
+export function withDelegatedTool(
+  event: DelegatedToolEvent,
+): (state: DelegatedTools) => DelegatedTools {
+  return (state) => applyDelegatedTool(state, event);
+}

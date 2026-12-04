@@ -19,7 +19,7 @@ export const PrimaryAgentProvider = PrimaryAgentContext.Provider;
  * 에이전트 하나의 젤리 캐릭터다(docs/features/chat/agent-avatar/spec.md 의 DECISION1, DECISION27, design.md 의 「캐릭터 색과 배지(PR3)」).
  *
  * <p>기본 비서는 살구빛 젤리 그대로다. 그 밖의 에이전트는 이름표와 같은 색으로 칠하고 왼쪽 위에 고른 이모지나 이름 첫 글자 배지를 단다.
- * 크기는 놓이는 자리가 `className` 으로 정한다. 그림과 배지는 읽기 프로그램에 숨긴다. 이름은 옆 글이 말한다(스펙 DECISION16).
+ * 크기는 놓이는 자리가 `className` 으로 정한다. `data-testid` 는 PR2 의 얼굴처럼 `data-mood` 가 있는 그림에 단다. 그림과 배지는 읽기 프로그램에 숨긴다. 이름은 옆 글이 말한다(스펙 DECISION16).
  */
 export function AgentAvatar({
   agent,
@@ -39,7 +39,6 @@ export function AgentAvatar({
   return (
     <span
       aria-hidden="true"
-      data-testid={testId}
       data-primary={primary ? "true" : undefined}
       className={cn(
         "agent-avatar",
@@ -47,7 +46,12 @@ export function AgentAvatar({
         className,
       )}
     >
-      <AgentJelly mood={mood} motion={motion} className="size-full" />
+      <AgentJelly
+        data-testid={testId}
+        mood={mood}
+        motion={motion}
+        className="size-full"
+      />
       {primary ? null : (
         <span data-testid="agent-avatar-badge" className="agent-avatar-badge">
           {agent.icon || initialOf(agent.name)}

@@ -217,7 +217,8 @@ test("움직임 줄이기에서는 캐릭터가 멈춘 그림이고 기다림 �
   }
 });
 
-test("여섯 상태는 흑백의 28px 와 20px 에서 모양과 소품으로 서로 다르게 보인다", async ({ page }, testInfo) => {
+// 셋째 줄은 전문 에이전트 캐릭터(PR3)다. `AgentAvatar` 와 같은 상자, 색 class, 배지로 감싸 결과 줄의 가장 작은 크기인 20px 로 찍는다.
+test("여섯 상태는 흑백의 28px 와 20px, 전문 에이전트 20px 에서 모양과 소품으로 서로 다르게 보인다", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "스펙이 정한 360px 에서 찍는다");
   await openRoomAsNewPerson(page, testInfo);
   for (const theme of ["light", "dark"] as const) {
@@ -230,10 +231,10 @@ test("여섯 상태는 흑백의 28px 와 20px 에서 모양과 소품으로 서
         sheet.id = "jelly-sheet";
         sheet.style.cssText = "position:fixed;inset:0;z-index:9999;display:grid;align-content:start;justify-content:start;gap:16px;padding:16px;background:var(--background);filter:grayscale(1)";
         moods.forEach((mood, index) => {
-          for (const size of [28, 20]) {
+          for (const size of [28, 20, -20]) {
             const clone = source.cloneNode(true) as SVGSVGElement;
             // 복제한 그림마다 그라데이션과 자르기 id 를 바꿔 앞 그림의 정의를 가리키지 않게 한다.
-            const suffix = `-sheet-${index}-${size}`;
+            const suffix = `-sheet-${index}-${size < 0 ? "agent" : size}`;
             clone.querySelectorAll("[id]").forEach((node) => (node.id += suffix));
             clone.querySelectorAll("[fill^='url('], [clip-path^='url(']").forEach((node) => {
               for (const attribute of ["fill", "clip-path"]) {
@@ -244,7 +245,21 @@ test("여섯 상태는 흑백의 28px 와 20px 에서 모양과 소품으로 서
             clone.setAttribute("data-mood", mood);
             clone.setAttribute("data-motion", "still");
             clone.setAttribute("class", "agent-jelly");
-            clone.style.cssText = `width:${size}px;height:${size}px;grid-row:${size === 28 ? 1 : 2};grid-column:${index + 1}`;
+            const row = size === 28 ? 1 : size === 20 ? 2 : 3;
+            const px = Math.abs(size);
+            if (row === 3) {
+              const box = document.createElement("span");
+              box.className = "agent-avatar jelly-tint-rose";
+              box.style.cssText = `width:${px}px;height:${px}px;grid-row:3;grid-column:${index + 1}`;
+              clone.style.cssText = "width:100%;height:100%";
+              const badge = document.createElement("span");
+              badge.className = "agent-avatar-badge";
+              badge.textContent = "쇼";
+              box.append(clone, badge);
+              sheet.append(box);
+              continue;
+            }
+            clone.style.cssText = `width:${px}px;height:${px}px;grid-row:${row};grid-column:${index + 1}`;
             sheet.append(clone);
           }
         });
@@ -253,13 +268,13 @@ test("여섯 상태는 흑백의 28px 와 20px 에서 모양과 소품으로 서
       { dark: theme === "dark", moods: [...MOODS] },
     );
     const sheet = page.locator("#jelly-sheet");
-    await expect(sheet.locator("svg")).toHaveCount(MOODS.length * 2);
+    await expect(sheet.locator("svg")).toHaveCount(MOODS.length * 3);
     // 상태마다 보이는 소품이 다르다. idle 은 소품이 없다.
     for (const mood of MOODS.filter((name) => name !== "idle")) {
       await expect(sheet.locator(`svg[data-mood="${mood}"] .jelly-prop-${mood}`).first()).toBeVisible();
     }
     const path = testInfo.outputPath(`warm-agent-avatar-gray-${theme}.png`);
-    await page.screenshot({ path, clip: { x: 0, y: 0, width: 360, height: 110 } });
+    await page.screenshot({ path, clip: { x: 0, y: 0, width: 360, height: 150 } });
     await testInfo.attach(`gray-${theme}`, { path, contentType: "image/png" });
   }
 });
