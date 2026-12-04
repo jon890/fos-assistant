@@ -242,8 +242,8 @@ public class ConnectorHandoffs {
             ? PaymentHandoffResult.fromStored(action.resultText()) : Optional.<PaymentHandoffResult>empty();
         return new HandoffView(
             action.publicId(),
-            action.connectorId(),
-            titleOf(action.connectorId()),
+            ServiceConnectArgs.connectorOf(action),
+            titleOf(ServiceConnectArgs.connectorOf(action)),
             action.handoff().need(),
             action.handoff().tab(),
             action.handoff().at(),
@@ -396,7 +396,7 @@ public class ConnectorHandoffs {
 
 
     /** 카탈로그의 플러그인 이름이다. 읽지 못하면 플러그인 번호다. */
-    private String titleOf(String connectorId) {
+    String titleOf(String connectorId) {
         if (ControlPlaneActions.CONNECTOR_ID.equals(connectorId)) {
             return ControlPlaneActions.TITLE;
         }

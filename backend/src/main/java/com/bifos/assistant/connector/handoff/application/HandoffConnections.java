@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
@@ -49,7 +50,7 @@ public class HandoffConnections {
     @Transactional(readOnly = true)
     public ConnectionCardView view(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = open(user, conversationId, handoffId);
-        String connectorId = action.connectorId();
+        String connectorId = ServiceConnectArgs.connectorOf(action);
         Optional<ConnectorConnection> connection = connections.findByUserIdAndConnectorId(user.id(), connectorId);
         String status = connection.map(ConnectorConnection::status).orElse(ConnectionStatus.DISCONNECTED).name();
         boolean saved = connection.filter(found -> savedSince(found, action.handoff().at())).isPresent();

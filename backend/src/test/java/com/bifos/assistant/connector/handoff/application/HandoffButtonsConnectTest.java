@@ -27,6 +27,8 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,12 +45,19 @@ class HandoffButtonsConnectTest {
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final HandoffLoginContinuation continuation = mock(HandoffLoginContinuation.class);
     private final CardLoginFinish logins = mock(CardLoginFinish.class);
-    private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class),
+    private final ConnectorConnectionRepository connections = mock(ConnectorConnectionRepository.class);
+    private final HandoffSiteNames siteNames = mock(HandoffSiteNames.class);
+    private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
         mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
-        mock(HandoffSiteNames.class));
+        siteNames);
 
 
     private UUID card(boolean then) {
+        return card(new ServiceConnectArgs("timetreeapp.com", then), HandoffNeed.LOGIN, "TAB1");
+    }
+
+
+    private UUID card(ServiceConnectArgs args, HandoffNeed need, String tab) {
         UUID id = UUID.randomUUID();
         ConnectorAction action = mock(ConnectorAction.class);
         when(action.userId()).thenReturn(7L);
@@ -56,8 +65,9 @@ class HandoffButtonsConnectTest {
         when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(action.toolName()).thenReturn(ControlPlaneActions.SERVICE_CONNECT);
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));
-        when(action.argsJson()).thenReturn(new ServiceConnectArgs("timetreeapp.com", then).json());
-        when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.parse("2026-12-03T00:00:00Z")));
+        when(action.argsJson()).thenReturn(args.json());
+        when(action.handoff()).thenReturn(ActionHandoff.open(need, tab, Instant.parse("2026-12-03T00:00:00Z")));
+        when(siteNames.of(action)).thenReturn("Gmail");
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
         when(handoffs.closeConnectOnly(action)).thenReturn(true);
         return id;
@@ -111,5 +121,23 @@ class HandoffButtonsConnectTest {
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
         verify(conversations, never()).post(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("연결만 부탁한 플러그인 카드는 연결이 READY 일 때만 연결로 닫고 플러그인 이름으로 알림 줄을 남긴다")
+    void pluginCardEndsWhenConnectionIsReady() {
+        UUID ready = card(ServiceConnectArgs.plugin("gmail", false), HandoffNeed.CONNECTION, null);
+        UUID notReady = card(ServiceConnectArgs.plugin("gmail", false), HandoffNeed.CONNECTION, null);
+        ConnectorConnection connection = mock(ConnectorConnection.class);
+        when(connection.status()).thenReturn(ConnectionStatus.READY);
+        when(connections.findByUserIdAndConnectorId(7L, "gmail")).thenReturn(Optional.empty());
+
+        assertThat(buttons.close(OWNER, 40L, notReady, HandoffCloseOutcome.DONE)).isNotEqualTo(HandoffCloseResult.CONNECTED);
+        verify(conversations, never()).post(anyLong(), anyString());
+
+        when(connections.findByUserIdAndConnectorId(7L, "gmail")).thenReturn(Optional.of(connection));
+        assertThat(buttons.close(OWNER, 40L, ready, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONNECTED);
+        verify(conversations).post(40L, "연결됐어요. 이제 Gmail 일을 맡겨 주세요.");
     }
 }
