@@ -244,11 +244,8 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     /** 살펴보기 트리의 실행이 만든 승인 줄 가운데 사람의 답을 기다리는 것의 수다. 주인이 확인한 줄은 세지 않는다. */
     @Query("""
             select count(a) from ConnectorAction a
-            where a.status in :statuses and a.acknowledgedAt is null and exists (
-                select e.id from AgentExecution e
-                where e.id = a.originExecutionId and e.userId = a.userId
-                  and (e.id = :rootId or e.rootExecutionId = :rootId)
-            )
+            where a.status in :statuses and a.acknowledgedAt is null and exists (select e.id from AgentExecution e
+                where e.id = a.originExecutionId and e.userId = a.userId and (e.id = :rootId or e.rootExecutionId = :rootId))
             """)
     long countWaitingForTree(@Param("rootId") Long rootId, @Param("statuses") Collection<ActionStatus> statuses);
 
