@@ -224,7 +224,6 @@ class ResultDeliveryRetryTest {
         assertThat(history())
             .extracting(ChatMessage::role, ChatMessage::content)
             .containsExactly(
-                tuple(MessageRole.SYSTEM, "조사원 에이전트의 결과가 도착했어요"),
                 tuple(MessageRole.SYSTEM, RETRY_NOTICE),
                 tuple(MessageRole.ASSISTANT, "다시 정리한 답"));
         ResultDelivery after = deliveries.findById(delivery.id()).orElseThrow();
@@ -346,7 +345,7 @@ class ResultDeliveryRetryTest {
             ErrorCode.DELIVERY_NOT_RETRYABLE);
 
         assertThat(attemptTotal()).as("만든 시도 수").isEqualTo(1);
-        assertThat(messagesOf(MessageRole.SYSTEM)).hasSize(1);
+        assertThat(messagesOf(MessageRole.SYSTEM)).isEmpty();
         assertThat(stub().received()).hasSize(1);
         assertThat(events).isEmpty();
     }
@@ -373,7 +372,7 @@ class ResultDeliveryRetryTest {
             ErrorCode.DELIVERY_NOT_RETRYABLE);
         ChatMessage retryNotice = messagesOf(MessageRole.SYSTEM).getLast();
         assertThat(retryNotice.content()).isEqualTo(RETRY_NOTICE);
-        assertThat(chat.deliveryStates(conversation.id()))
+        assertThat(noticeStates())
             .as("붙잡은 동안 이력이 보는 상태")
             .containsEntry(retryNotice.id(), new DeliveryState(delivery.id(), DeliveryStatus.DELIVERING));
         RunningTurn running = chat.running(dad, conversation.id());
@@ -554,7 +553,7 @@ class ResultDeliveryRetryTest {
         ResultDelivery after = deliveries.findById(delivery.id()).orElseThrow();
         assertThat(after.status()).isEqualTo(DeliveryStatus.FAILED);
         assertThat(after.attemptCount()).isEqualTo(1);
-        assertThat(messagesOf(MessageRole.SYSTEM)).hasSize(1);
+        assertThat(messagesOf(MessageRole.SYSTEM)).isEmpty();
         assertThat(stub().received()).hasSize(1);
     }
 
@@ -579,19 +578,18 @@ class ResultDeliveryRetryTest {
 
 
     @Test
-    @DisplayName("이력의 묶음 상태는 실패 뒤 첫 알림 줄에, 다시 전달 뒤에는 다시 전달의 알림 줄에만 붙는다")
+    @DisplayName("알림 줄 없이 실패한 묶음은 알림 줄 상태에 없다가 다시 전달 뒤에는 다시 전달의 알림 줄에만 붙는다")
     void movesDeliveryStateToLatestNotice() {
         ResultDelivery delivery = failedDelivery(delegated(ExecutionStatus.SUCCEEDED, "조사 결과"));
-        ChatMessage firstNotice = messagesOf(MessageRole.SYSTEM).getFirst();
 
-        assertThat(chat.deliveryStates(conversation.id()))
-            .isEqualTo(Map.of(firstNotice.id(), new DeliveryState(delivery.id(), DeliveryStatus.FAILED)));
+        assertThat(messagesOf(MessageRole.SYSTEM)).isEmpty();
+        assertThat(delivery.status()).isEqualTo(DeliveryStatus.FAILED);
 
         chat.retryDelivery(dad, conversation.id(), delivery.id(), events::add);
 
         ChatMessage retryNotice = messagesOf(MessageRole.SYSTEM).getLast();
         assertThat(retryNotice.content()).isEqualTo(RETRY_NOTICE);
-        assertThat(chat.deliveryStates(conversation.id()))
+        assertThat(noticeStates())
             .isEqualTo(Map.of(retryNotice.id(), new DeliveryState(delivery.id(), DeliveryStatus.DELIVERED)));
     }
 
@@ -605,7 +603,13 @@ class ResultDeliveryRetryTest {
             null,
             Instant.now());
 
-        assertThat(chat.deliveryStates(conversation.id())).isEmpty();
+        assertThat(noticeStates()).isEmpty();
+    }
+
+
+    /** 이력 API 가 알림 줄 아래에 그리는 묶음 상태다. 그 대화의 모든 알림 줄로 묻는다. */
+    private Map<Long, DeliveryState> noticeStates() {
+        return recorder.statesByNotice(conversation.id(), messagesOf(MessageRole.SYSTEM).stream().map(ChatMessage::id).toList());
     }
 
 

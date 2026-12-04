@@ -37,6 +37,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.AttentionTestCandidates;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -117,6 +118,9 @@ class AttentionServiceTest {
 
     @Autowired
     ResultDeliveryRepository deliveries;
+
+    @Autowired
+    ExecutionQuestions executionQuestions;
 
     @Autowired
     PlatformTransactionManager transactionManager;
@@ -229,9 +233,11 @@ class AttentionServiceTest {
     @DisplayName("답 메시지 앞이 사용자 글인 다시 생성의 실패는 실패 카드에 있다")
     void showsRegenerateFailure() {
         Conversation conversation = conversationOf(dad, "주간 장보기 목록 정리");
-        message(ChatMessage.fromUser(conversation.id(), dad.id(), "목록 정리해 줘", NOW.minusSeconds(900)));
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "목록 정리해 줘", NOW.minusSeconds(900)));
         message(ChatMessage.fromAssistant(conversation.id(), "정리했어요", null, NOW.minusSeconds(880)));
-        failedRoot(dad, conversation, NOW.minusSeconds(600), NOW.minusSeconds(540));
+        AgentExecution regenerated = failedRoot(dad, conversation, NOW.minusSeconds(600), NOW.minusSeconds(540));
+        // 다시 생성은 실제 turn 처럼 그 실행에 질문을 잇는다(ChatTurnRunner 의 recordQuestion).
+        executionQuestions.link(regenerated.id(), question.id());
 
         assertThat(onlyItem(service.view(dad), CardKey.FAILURES).conversationId())
             .isEqualTo(conversation.publicId());

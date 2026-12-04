@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Globe,
   KeyRound,
+  ListChecks,
   ShieldQuestion,
   Sunrise,
   type LucideIcon,
@@ -49,6 +50,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   {
     label: "대화",
     links: [
+      { href: "/settings/work-log", label: "작업 기록", icon: ListChecks },
       { href: "/tasks", label: "예약 작업", icon: CalendarClock },
       { href: "/memory", label: "기억", icon: Brain },
     ],

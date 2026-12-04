@@ -15,7 +15,6 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
-import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -176,16 +175,6 @@ public class ChatService {
 
 
     /**
-     * 그 대화의 알림 줄 번호마다 그 줄이 마지막 시도의 마지막 알림 줄인 묶음의 번호와 상태다. 이력 API 가 쓴다.
-     *
-     * <p>주인 확인은 부르는 쪽이 마친 번호로 부른다.
-     */
-    public Map<Long, DeliveryState> deliveryStates(Long conversationId) {
-        return chatDeliveryTurns.deliveryStates(conversationId);
-    }
-
-
-    /**
      * 예약 작업의 지시로 사용자의 질문 없이 turn 하나를 돌린다(ADR-076).
      *
      * <p>부르는 쪽이 그 대화의 turn 잠금을 이미 잡았다. 사람이 보낸 turn 과 같은 경로를 탄다. 그래서 커넥터 도구 판정과
@@ -306,7 +295,7 @@ public class ChatService {
             }
             ChatMessage last = active.getLast();
             ChatMessage previousAnswer = last.role() == MessageRole.ASSISTANT ? last : null;
-            ChatMessage question = previousAnswer == null ? last : ChatTurnRouting.previousQuestion(active, previousAnswer);
+            ChatMessage question = previousAnswer == null ? last : chatTurnRouting.regenerableQuestion(active, previousAnswer);
             if (question == null || question.role() != MessageRole.USER) {
                 throw new ApiException(ErrorCode.MESSAGE_NOT_LATEST, "the latest message is not a question");
             }

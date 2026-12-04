@@ -2,6 +2,7 @@
 
 import { useAnswerAgent } from "@/components/agent/agent-badge";
 import { Button } from "@/components/ui/button";
+import { DeliveryRetry } from "./delivery-retry";
 import { ResultArrivalLines, ResultAvatar } from "./delegation-lines";
 import Link from "next/link";
 import { AnswerBody } from "./answer-body";
@@ -39,10 +40,6 @@ export function SystemMessage({
     ? lineLink.href
     : turn.notice
       ? notificationHref(turn.notice)
-      : null;
-  const delivery =
-    turn.delivery?.status === "FAILED" || turn.delivery?.status === "STOPPED"
-      ? turn.delivery
       : null;
   return (
     <li
@@ -127,27 +124,14 @@ export function SystemMessage({
           ) : null}
         </p>
       )}
-      {delivery ? (
-        <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
-          <span data-testid="delivery-status">
-            {delivery.status === "FAILED"
-              ? "결과를 정리하지 못했어요"
-              : "결과 정리를 중지했어요"}
-          </span>
-          {/* 읽기 전용 대화는 다시 전달을 넘기지 않는다. 상태만 보이고 단추를 그리지 않는다. */}
-          {onRetryDelivery ? (
-            <Button
-              type="button"
-              variant={delivery.status === "FAILED" ? "outline" : "ghost"}
-              size="xs"
-              data-testid="delivery-retry"
-              disabled={deliveryRetrying}
-              onClick={() => onRetryDelivery(delivery.id)}
-            >
-              결과 다시 전달
-            </Button>
-          ) : null}
-        </div>
+      {turn.delivery ? (
+        <DeliveryRetry
+          deliveryId={turn.delivery.id}
+          status={turn.delivery.status}
+          onRetry={onRetryDelivery}
+          retrying={deliveryRetrying}
+          className="justify-center"
+        />
       ) : null}
     </li>
   );

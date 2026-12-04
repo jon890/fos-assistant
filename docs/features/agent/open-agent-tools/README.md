@@ -11,9 +11,9 @@ PR1(주인 등급과 기본 켜기)이 들어갔다. 지금 동작은 이렇다.
 - 새로 만드는 모든 에이전트가 운영 설정의 기본 도구를 켠 채 만들어진다. 기존 비공개 에이전트에는 배포 때 한 번 켠다
 - 실행 공간 도구가 켜진 에이전트도 주인을 바꿀 수 있고, 바꾸면 새 주인의 실행 공간으로 다시 저장한다. 바꾸는 동안 그 에이전트의 새 실행은 "다른 설정 변경이 끝날 때까지 기다린 뒤 다시 시도" 로 거절되고, 바꾸기가 실패하면 옛 주인의 공간으로 되돌린다
 
-그룹 공개 전용 공간(PR2), 사람이 없는 실행(PR3), 돈만 승인(PR4)은 아직이다. 작업 기록(PR5)은 아래 "작업 기록" 절만큼 들어갔다.
+그룹 공개 전용 공간(PR2), 사람이 없는 실행(PR3), 돈만 승인(PR4)은 아직이다. 작업 기록(PR5)은 기록 쓰기와 본인 조회를 제공한다.
 
-covers: `docs/features/agent/open-agent-tools/spec.md`, `docs/features/agent/open-agent-tools/design.md`, `backend/src/main/java/com/bifos/assistant/worklog/`
+covers: `docs/features/agent/open-agent-tools/spec.md`, `docs/features/agent/open-agent-tools/design.md`, `backend/src/main/java/com/bifos/assistant/worklog/`, `web/src/app/settings/work-log/`
 
 ## 작업 기록
 
@@ -21,7 +21,7 @@ covers: `docs/features/agent/open-agent-tools/spec.md`, `docs/features/agent/ope
 줄에는 사람 말 요약, 에이전트, 대상, 시각, 결과가 남고 인자 원문은 가린 뒤 주인의 데이터 key 로 봉인한다. 결과는 한 번만 채운다. 대화를 지우면 그 대화 줄의 원문만, 사용자를 지우면 줄이 지워진다. 칸과 바꾸는 길은 [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 `work_log` 가 갖는다.
 셸 명령은 도구 판정이 허용하기 직전에 남긴다. fos-ctx 가 셸 계열 호출의 인자를 v2 질의로 함께 보내고, 옛 v1 질의는 원문 없이 남긴다. 읽기만 하는 `read_file`, `search_files` 는 남기지 않는다. 실행을 풀지 못한 셸 호출은 그 session 이 대화의 것이면 막는다.
 비밀값 줄은 값과 원문 없이 대상과 요약만 남는다. 저장한 로그인 사용 기록은 90일로 자르지 않는다.
-사용자가 기록을 보는 "작업 기록" 화면은 아직 없다.
+설정의 "대화" 묶음에서 "작업 기록"을 열면 내 기록을 최신순으로 보고 에이전트와 종류로 고를 수 있다. 관리자도 자기 기록만 본다. 줄에서 볼 수 있는 대화와 실행 기록으로 이동하고, 원문이 있는 줄은 "원문 보기"로 펼친다. 지운 대화는 링크 대신 "지운 대화"로 표시하고 원문 정리가 끝나면 "원문 삭제됨"을 보인다.
 
 ## 도구로 쓰기
 

@@ -4,7 +4,6 @@ import {
   useCallback,
   useMemo,
   type Dispatch,
-  type ReactNode,
   type SetStateAction,
 } from "react";
 import { ListTodo } from "lucide-react";
@@ -18,7 +17,7 @@ import {
   scrollToFlowTodo,
   useFlowTodoSeek,
 } from "./todo-entry-focus";
-import { taskActive, type TaskCard } from "@/lib/task-card";
+import { taskActive, taskCardKey, type TaskCard } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
 import { visibleTurns } from "./visible-turns";
 import type { SidePanelTarget } from "./conversation-session-types";
@@ -36,6 +35,11 @@ import { useConversationTasks } from "./use-conversation-tasks";
 import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
 import { useProductOffers } from "./use-product-offers";
+import {
+  answerTaskSlots,
+  failedDeliveryRows,
+  looseTaskCards,
+} from "./todo-task-slots";
 
 /**
  * 사람이 확인할 카드를 대화 흐름에 놓고 위 막대 한 줄(`progress`)과 「할 일」 단추(`entry`), 옆 패널의 「할 일」 탭을 만든다. 자리 규칙은
@@ -63,6 +67,8 @@ export function useConversationTodo({
   liveExecutionId,
   paging,
   messagesLoading = false,
+  onRetryDelivery,
+  deliveryRetrying = false,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -88,6 +94,9 @@ export function useConversationTodo({
   paging: MessagePaging;
   /** 메시지 이력을 읽는 중이다. 그동안은 목록 대신 뼈대가 그려져 카드를 찾지 않는다 */
   messagesLoading?: boolean;
+  /** 일 카드와 대화 끝의 「결과 다시 전달」 이 부른다. 읽기 전용 대화는 주지 않는다 */
+  onRetryDelivery?: (deliveryId: number) => void;
+  deliveryRetrying?: boolean;
 }) {
   const openTodo = useCallback(
     () =>
@@ -132,7 +141,10 @@ export function useConversationTodo({
   const flowTasks = useMemo(
     () =>
       tasks.cards.filter(
-        (card) => shownAnswers.has(card.answerExecutionId) || taskActive(card),
+        (card) =>
+          (card.answerExecutionId !== null &&
+            shownAnswers.has(card.answerExecutionId)) ||
+          taskActive(card),
       ),
     [tasks.cards, shownAnswers],
   );
@@ -181,9 +193,7 @@ export function useConversationTodo({
   const askExpired = useAskExpired(askDeadline(askAnswer?.createdAt));
   const ask = askAnswer && !askExpired ? askAnswer.ask : null;
   const activeTasks = tasks.cards.filter(taskActive);
-  const looseTasks = activeTasks.filter(
-    (card) => !shownAnswers.has(card.answerExecutionId),
-  );
+  const looseTasks = looseTaskCards(tasks.cards, shownAnswers, taskActive);
   const elsewhereCount = tasks.elsewhere.reduce(
     (sum, waiting) => sum + waiting.approvals + waiting.handoffs,
     0,
@@ -191,10 +201,10 @@ export function useConversationTodo({
   const counts = {
     running: activeTasks
       .filter((card) => card.state === "RUNNING")
-      .map((card) => card.taskId),
+      .map(taskCardKey),
     needing: activeTasks
       .filter((card) => card.state === "NEEDS_ACTION")
-      .map((card) => card.taskId),
+      .map(taskCardKey),
     loose: approvals.count + handoffs.count + elsewhereCount + (ask ? 1 : 0),
   };
   const line = progressLine(counts);
@@ -222,6 +232,8 @@ export function useConversationTodo({
     onDoneHandoff: handoffs.done,
     onResult: (card) => void navigation.onResult(card),
     onRetry: (card) => void navigation.onRetry(card),
+    onRetryDelivery,
+    deliveryRetrying,
   };
   const goTo = (card: TaskCard) => void navigation.goTo(card);
 
@@ -269,49 +281,30 @@ export function useConversationTodo({
     </div>
   );
 
-  /** 그 답 아래에 그릴 맡긴 일 카드다. */
-  const tasksFor = (executionId: number | null | undefined): ReactNode => {
-    const mine = tasks.cards.filter(
-      (card) => card.answerExecutionId === executionId,
-    );
-    const followUpCards = followUps.forAnswer(executionId);
-    const answerApprovals = approvals.renderForAnswer(executionId);
-    const answerHandoffs = handoffs.othersFor(executionId);
-    const answerOffers = offers.forAnswer(executionId);
-    if (
-      mine.length === 0 &&
-      followUpCards.length === 0 &&
-      answerApprovals === null &&
-      answerHandoffs.length === 0 &&
-      answerOffers.length === 0
-    )
-      return null;
-
-    return [
-      // 상품 고르기 카드는 그 카드가 연 승인 카드보다 먼저 그린다.
-      ...answerOffers,
-      // 맡긴 일 카드에 붙지 않은 그 답의 승인과 넘기기 카드다. 답 바로 아래, 맡긴 일 카드보다 먼저 그린다.
-      answerApprovals,
-      ...answerHandoffs,
-      ...mine.map(taskView),
-      ...followUpCards,
-    ];
-  };
   const taskView = (card: TaskCard) => (
     <TaskCardView
-      key={card.taskId}
+      key={taskCardKey(card)}
       card={card}
       actions={taskActions}
       renderApproval={approvals.renderAttached}
     />
   );
+  /** 그 답 아래에 그릴 맡긴 일 카드다. */
+  const tasksFor = answerTaskSlots({
+    cards: tasks.cards,
+    followUpsFor: followUps.forAnswer,
+    approvalsFor: approvals.renderForAnswer,
+    handoffsFor: handoffs.othersFor,
+    offersFor: offers.forAnswer,
+    taskView,
+  });
 
   const progress = line ? (
     <button
       type="button"
       data-testid="task-progress"
       onClick={() => {
-        const card = activeTasks.find((row) => row.taskId === line.card);
+        const card = activeTasks.find((row) => taskCardKey(row) === line.card);
         if (card) return goTo(card);
         // 확인할 것은 모두 대화 흐름에 있다. 맨 위 카드로 간다.
         scrollToFlowTodo(conversationId);
@@ -355,6 +348,11 @@ export function useConversationTodo({
         ...handoffs.looseLogins,
         ...handoffs.looseOthers,
         ...looseTasks.map(taskView),
+        ...failedDeliveryRows(
+          tasks.failedDeliveries,
+          onRetryDelivery,
+          deliveryRetrying,
+        ),
         ...followUps.loose,
         ...offers.loose,
         approvals.view,
@@ -367,7 +365,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.resultDelivery?.status ?? ""}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     entry,

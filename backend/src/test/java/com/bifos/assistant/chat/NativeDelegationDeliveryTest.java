@@ -40,6 +40,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -208,6 +209,46 @@ class NativeDelegationDeliveryTest {
             .containsExactly("하위 작업이 끝났어요 · 첫 일", "하위 작업이 끝났어요 · 둘째 일", "정리한 답");
         assertThat(stub().received()).hasSize(1);
         assertThat(stub().received().getFirst().input()).contains("첫 결과").contains("둘째 결과");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 위임 결과와 내장 위임 결과가 한 자동 turn 에 들면 내장 위임 결과의 알림 줄만 남고 그 줄 번호와 사건이 그 결과를 가리킨다")
+    void delegationResultLeavesOnlyNativeNotice() {
+        AgentExecution delegated = AgentExecution.builder()
+            .userId(dad.id())
+            .conversationId(conversation.id())
+            .agentId(chief.id())
+            .parentExecutionId(origin.id())
+            .rootExecutionId(origin.treeRootId())
+            .delegationKey(UUID.randomUUID().toString())
+            .profileName(PROFILE)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .timing(Instant.now().minusSeconds(30), Instant.now().minusSeconds(5))
+            .build();
+        delegated.recordOutput("맡긴 조사 결과");
+        executions.save(delegated);
+        long binding = stopped("SUCCEEDED", "장보기 목록을 정리했다", "장보기 목록 정리");
+
+        finished();
+        awaitIdle();
+
+        assertThat(history()).extracting(ChatMessage::role, ChatMessage::content)
+            .containsExactly(
+                tuple(MessageRole.SYSTEM, "하위 작업이 끝났어요 · 장보기 목록 정리"),
+                tuple(MessageRole.ASSISTANT, "정리한 답"));
+        assertThat(stub().received()).hasSize(1);
+        assertThat(stub().received().getFirst().input()).contains("맡긴 조사 결과").contains("장보기 목록을 정리했다");
+        Long noticeId = history().getFirst().id();
+        assertThat(column(binding, "notice_message_id")).isEqualTo(noticeId);
+        assertThat(seen).filteredOn(event -> "system".equals(event.type()))
+            .singleElement()
+            .satisfies(event -> {
+                assertThat(event.messageId()).isEqualTo(noticeId);
+                assertThat(event.nativeResult()).isNotNull();
+                assertThat(event.deliveredResults()).isNull();
+            });
     }
 
 
