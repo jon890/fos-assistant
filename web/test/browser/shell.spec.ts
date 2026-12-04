@@ -77,6 +77,39 @@ test("기본 대화에서 보내면 같은 주소에 남고 새로 고쳐도 이
   await expect(page.getByTestId("assistant-message").last()).toBeInViewport();
 });
 
+test("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을 유지한다", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(CONVERSATION_URL);
+  const room = page.url();
+  const rowPath = `/api/chat/conversations/${new URL(room).pathname.split("/").at(-1)}`;
+  let rowAvailable = false;
+  await page.route((url) => url.pathname === rowPath, async (route) => {
+    if (rowAvailable) await route.continue();
+    else await route.fulfill({ status: 503 });
+  });
+
+  await page.reload();
+  const retry = page.getByRole("button", { name: "대화 정보 다시 읽기" });
+  const composer = page.getByRole("textbox", { name: "메시지" });
+  await expect(retry).toBeVisible();
+  await expect(page).toHaveURL(room);
+  await expect(composer).toHaveCount(0);
+  rowAvailable = true;
+  await retry.click();
+  await waitForStartComposer(page);
+  await expect(retry).toHaveCount(0);
+
+  rowAvailable = false;
+  await send(page, `대화 정보 재시도 검사 ${testInfo.project.name} ${Date.now()}`);
+  await expect(retry).toBeVisible();
+  await composer.fill("다음에 보내려고 쓰던 글");
+  await expect(page).toHaveURL(room);
+  rowAvailable = true;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(composer).toHaveValue("다음에 보내려고 쓰던 글");
+});
+
 test("없앤 주소는 기본 대화로 넘어가고 새 대화 단축키는 아무것도 열지 않는다", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);

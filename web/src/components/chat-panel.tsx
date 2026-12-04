@@ -25,6 +25,7 @@ import { useRouter } from "next/navigation";
 import { requestConversation, type Conversation } from "@/lib/conversation";
 import { fetchChatAgents } from "@/lib/chat-api";
 import { primaryCode, type AgentView } from "@/lib/agent";
+import { Button } from "@/components/ui/button";
 
 export function ChatPanel({
   initialConversationId,
@@ -98,6 +99,9 @@ export function ChatPanel({
 
   const router = useRouter();
   const [conversation, setConversation] = useState<Conversation>();
+  const [failedConversationId, setFailedConversationId] = useState<
+    string | null
+  >(null);
   const conversationRequest = useRef(0);
   const refresh = useCallback(async () => {
     const id = activeConversationId.current;
@@ -108,17 +112,27 @@ export function ChatPanel({
       activeConversationId.current === id;
     try {
       const response = await requestConversation(id);
-      const row = response.ok
-        ? ((await response.json()) as Conversation)
-        : null;
+      if (!response.ok) {
+        const error =
+          response.status === 404
+            ? ((await response.json()) as { code?: string })
+            : null;
+        if (current()) {
+          if (error?.code === "CONVERSATION_NOT_FOUND") router.replace("/");
+          else setFailedConversationId(id);
+        }
+        return;
+      }
+      const row = (await response.json()) as Conversation;
       if (!current()) return;
-      if (row?.id !== id || row.purpose !== "ROOM") {
+      if (row.id !== id || row.purpose !== "ROOM") {
         router.replace("/");
         return;
       }
       setConversation(row);
+      setFailedConversationId(null);
     } catch {
-      if (current()) router.replace("/");
+      if (current()) setFailedConversationId(id);
     }
   }, [router]);
   useEffect(() => {
@@ -131,6 +145,7 @@ export function ChatPanel({
     if (activeConversationId.current !== row.id) return;
     ++conversationRequest.current;
     setConversation(row);
+    setFailedConversationId(null);
   }, []);
   const currentConversation =
     conversation?.id === conversationId ? conversation : undefined;
@@ -152,23 +167,43 @@ export function ChatPanel({
       setConversationId(initialConversationId);
     }
   }
-  if (session.initialConversationId !== null && !currentConversation)
-    return null;
-
   return (
-    <ConversationSession
-      key={session.generation}
-      initialConversationId={session.initialConversationId}
-      conversationId={conversationId}
-      onConversationIdChange={setConversationId}
-      agents={agents}
-      agentsLoading={agentsLoading}
-      agentsError={agentsError}
-      onRetryAgents={() => void readAgents()}
-      agentCode={agentCode}
-      currentConversation={currentConversation}
-      refresh={refresh}
-      replace={replace}
-    />
+    <div className="flex h-full min-h-0 flex-col">
+      {failedConversationId !== null &&
+        failedConversationId === conversationId && (
+          <div
+            role="alert"
+            className="flex shrink-0 items-center justify-between gap-2 px-2 text-sm"
+          >
+            대화 정보를 읽지 못했어요.
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => void refresh()}
+            >
+              대화 정보 다시 읽기
+            </Button>
+          </div>
+        )}
+      <div className="min-h-0 flex-1">
+        {(session.initialConversationId === null || currentConversation) && (
+          <ConversationSession
+            key={session.generation}
+            initialConversationId={session.initialConversationId}
+            conversationId={conversationId}
+            onConversationIdChange={setConversationId}
+            agents={agents}
+            agentsLoading={agentsLoading}
+            agentsError={agentsError}
+            onRetryAgents={() => void readAgents()}
+            agentCode={agentCode}
+            currentConversation={currentConversation}
+            refresh={refresh}
+            replace={replace}
+          />
+        )}
+      </div>
+    </div>
   );
 }
