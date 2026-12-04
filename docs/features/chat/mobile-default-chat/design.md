@@ -56,7 +56,7 @@ stateDiagram-v2
 
 ### 단추 닫기 API
 
-`POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/close`, 본문 `{"outcome": "DONE" | "STOP"}`.
+`POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/close`, 본문 `{"outcome": "DONE" | "STOP"}`. 답은 `{"result", "siteName"}` 이고 `siteName` 은 `CONTINUE` 에만 있다.
 웹은 같은 주소의 서버 라우트(`/api/chat/conversations/<id>/handoffs/<handoffId>/close`)를 거친다(rule-55).
 
 | 답 `result` | 언제 | 웹이 하는 일 |
@@ -69,6 +69,7 @@ stateDiagram-v2
 대화가 요청자의 것이 아니거나, 넘기기가 그 대화의 것이 아니면 지금 다른 대화 경로와 같은 `CONVERSATION_NOT_FOUND` 다(rule-49).
 
 **단추의 글은 그 카드의 일만 가리킨다(2026-12-04 고침).** 기본 대화에는 넘기기와 맡긴 일이 함께 있을 수 있다. "이 일은 그만할게요" 를 비서에게 보냈더니 비서가 마지막에 진행 중이던 다른 일(커리어 담당에게 맡긴 일)을 멈췄다. 그래서 그만두기는 비서에게 글을 보내지 않고 서버가 사이트 이름을 적은 알림 줄만 남긴다. 넘기기를 낸 실행은 이미 끝났으므로 멈출 실행이 없다. `CONTINUE` 의 이어 가는 글은 웹 `handoffDoneText` 가 단계 글 앞에 `[<사이트>]` 를, 끝에 "다른 일은 그대로 두세요." 를 붙인다. 읽기 전용 대화에서 서버가 이어 가는 글(`HandoffLoginContinuation`)도 같은 모양이다.
+사이트 이름은 `HandoffSiteNames` 가 정해 `CONTINUE` 답의 `siteName` 으로 준다. 플러그인의 넘기기는 카탈로그의 플러그인 이름이다. Control Plane 이 낸 넘기기(사이트 연결, 에이전트의 브라우저 로그인, 화면 조작)는 플러그인 번호가 모두 같으므로 사이트 연결의 사이트를, 없으면 남긴 탭의 지금 주소에서 읽은 사이트를 쓴다. 그만둔 알림 줄도 같은 이름이다.
 
 이어 갈 수 있는지는 닫기 전에 본다.
 
