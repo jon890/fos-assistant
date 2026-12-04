@@ -68,7 +68,7 @@ def _session_provider_response(name, session_id):
         return _rejected("session 저장소를 읽지 못했다", 503)
 
 
-# profile 디렉터리 아래 Hermes 가 session 기록 파일과 요청 덤프를 두는 폴더다.
+# profile 디렉터리 아래 Hermes 가 session 기록 파일과 요청 덤프를 두는 폴더다. 폴더와 파일 이름은 hermes_contract.py 의 SESSION_FILES 가 선언한다.
 SESSIONS_DIR = "sessions"
 
 
