@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.connection.application;
+package com.bifos.assistant.connector.connection.application.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

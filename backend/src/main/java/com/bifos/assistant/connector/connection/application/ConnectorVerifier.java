@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.browser.application.BrowserGatewayTokens;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorLoginRequired;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorVerified;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;

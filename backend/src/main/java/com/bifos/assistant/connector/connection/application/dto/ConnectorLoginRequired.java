@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.connection.application;
+package com.bifos.assistant.connector.connection.application.dto;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -20,7 +20,7 @@ public class ConnectorLoginRequired extends ApiException {
     private final String tab;
 
 
-    ConnectorLoginRequired(String tab) {
+    private ConnectorLoginRequired(String tab) {
         super(ErrorCode.CONNECTOR_LOGIN_REQUIRED, "the connector check stopped at a login screen");
         this.tab = tab;
     }
@@ -33,7 +33,7 @@ public class ConnectorLoginRequired extends ApiException {
 
 
     /** 확인 도구의 성공 결과가 로그인에서 멈춘 모양이면 그 탭을 담아 돌려준다. */
-    static Optional<ConnectorLoginRequired> of(JsonNode result) {
+    public static Optional<ConnectorLoginRequired> of(JsonNode result) {
         if (result == null || !result.isObject() || !"HUMAN_ACTION_REQUIRED".equals(result.path("status").asString(""))) {
             return Optional.empty();
         }
