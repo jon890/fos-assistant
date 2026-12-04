@@ -170,6 +170,12 @@ test("붙은 곳이 없는 준비된 연결을 열면 막 연결하지 않아도
   await offer(page).getByRole("button", { name: "만들기" }).click();
   const form = page.getByTestId("specialist-agent-form");
   await expect(form.getByRole("textbox", { name: "이름" })).toHaveValue(SPECIALIST);
+  // 만들기 화면의 미리보기와 "이모지 없음" 칸은 글자 없는 색 젤리다(assistant-presence spec REQ6, REQ7).
+  const noEmoji = form.getByRole("group", { name: "아이콘" }).getByRole("button", { name: "이모지 없음" });
+  await expect(noEmoji).toHaveText("");
+  await expect(noEmoji.locator(".agent-avatar")).toHaveCount(1);
+  await expect(form.locator(".agent-avatar").first()).not.toHaveAttribute("data-primary", /.*/);
+  await expect(form.getByText("이름 첫 글자")).toHaveCount(0);
   await form.getByRole("button", { name: "나중에" }).click();
   await expect(offer(page)).toHaveCount(0);
 });
