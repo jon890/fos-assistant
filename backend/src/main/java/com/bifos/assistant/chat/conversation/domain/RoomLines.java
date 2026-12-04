@@ -9,12 +9,18 @@ import lombok.NoArgsConstructor;
  *
  * <p>옮긴 줄은 보관함 대화에 남은 사람 없는 turn 의 답을 기본 대화에 다시 적은 {@code SYSTEM} 메시지다. 본문이 암호화될 수 있어 SQL 로
  * 찾지 않고 읽은 뒤 머리 글로 본다. 화면의 {@code web/src/lib/room.ts} 가 같은 머리로 그 줄을 그린다.
+ *
+ * <p>살펴보기의 결과 메시지({@link #RESULT_HEAD})도 옮긴 줄로 본다. 다시 생성과 질문 묶음에서 빠지고, 답장은 바깥 글로 감싸고, 기억 판정은
+ * 바깥 글을 읽은 대화로 본다(check-result-message 설계 DECISION2).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RoomLines {
 
     /** 옮긴 줄의 첫 줄 머리다. 그 뒤에 「「메일 담당」 이 새 메일을 살펴봤어요」 같은 글이 온다. */
     public static final String TRANSFER_HEAD = "[옮긴 결과] ";
+
+    /** 결과 메시지의 머리다. 그 뒤에 버전 번호가 붙은 JSON 이 온다. 읽고 쓰기는 {@code RoomResults} 가 갖는다. */
+    public static final String RESULT_HEAD = "[결과 메시지] ";
 
 
     /** 옮긴 줄의 본문이다. 첫 줄 뒤에 빈 줄과 원래 답 전문을 둔다. */
@@ -23,9 +29,16 @@ public final class RoomLines {
     }
 
 
-    /** 옮긴 줄인가. */
+    /** 옮긴 줄인가. 결과 메시지도 옮긴 줄이다. */
     public static boolean isTransfer(ChatMessage message) {
-        return message.role() == MessageRole.SYSTEM && message.content().startsWith(TRANSFER_HEAD);
+        return message.role() == MessageRole.SYSTEM
+            && (message.content().startsWith(TRANSFER_HEAD) || message.content().startsWith(RESULT_HEAD));
+    }
+
+
+    /** 결과 메시지인가. */
+    public static boolean isResult(ChatMessage message) {
+        return message.role() == MessageRole.SYSTEM && message.content().startsWith(RESULT_HEAD);
     }
 
 

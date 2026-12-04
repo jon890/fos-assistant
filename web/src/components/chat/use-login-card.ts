@@ -27,8 +27,8 @@ export type LoginValues = Partial<Record<LoginField, string>>;
 
 /**
  * 로그인 카드의 상태를 읽고 값을 제출한다. 처음 그릴 때 한 번 읽고, 휴대폰 승인을 기다리는 동안 2초마다 다시 읽는다. 끝이면 안내를 보인 뒤
- * `onFinished` 를 부르고, 제출 뒤 칸을 알아보지 못하면 원격 화면을 연다. 승인 화면이면 남은 시간을 1초마다 줄여 보이고, 승인을 오래
- * 기다려도 원격 화면은 「화면 보기」 로만 연다(설계 「PR6 승인 화면 읽기」). 화면을 열 때는 서버가 로그인 탭에 제출
+ * `onFinished` 를 부른다. 승인 화면이면 남은 시간을 1초마다 줄여 보인다. 원격 화면은 어느 단계에서도 저절로 열지 않고 사람이 단추를 누를 때만
+ * 연다. 제출 뒤 칸을 알아보지 못해도 카드가 큰 「화면에서 직접 할게요」 를 보일 뿐이다(스펙 DECISION64). 화면을 열 때는 서버가 로그인 탭에 제출
  * 감지를 걸고 그 탭(`screenTab`)을 돌려준다. 화면의 「다 했어요」 는 서버가 받은 값을 저장하거나, 못 받았으면 `reenter` 로 칸을 다시 보인다.
  * 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 단계 표와 「PR2 저장」 이 갖는다.
  */
@@ -93,9 +93,8 @@ export function useLoginCard(
           DONE_DELAY_MS,
         );
       }
-      if (next.step === "UNKNOWN" && submitted) openScreen();
     },
-    [openScreen, updateClock],
+    [updateClock],
   );
 
   // 카드가 사라지면 끝난 안내 뒤의 닫기를 보내지 않는다
