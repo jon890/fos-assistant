@@ -222,6 +222,8 @@ test("움직임 줄이기에서는 캐릭터가 멈춘 그림이고 기다림 �
 test("여섯 상태는 흑백의 28px 와 20px, 전문 에이전트 20px 에서 모양과 소품으로 서로 다르게 보인다", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "스펙이 정한 360px 에서 찍는다");
   await openRoomAsNewPerson(page, testInfo);
+  // 인사 위 캐릭터는 에이전트 목록을 읽은 뒤 그려진다.
+  await expect(page.getByTestId("start-assistant").locator("svg")).toBeVisible();
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate(
       ({ dark, moods }) => {
