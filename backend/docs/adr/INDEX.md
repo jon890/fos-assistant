@@ -78,6 +78,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261204 / agent-profile-binding](ADR-20261204-agent-profile-binding.md) | 대화는 에이전트가 가리키는 Hermes profile에서 실행한다 | Accepted |
 | [ADR-20261204 / connector-generic-connection](ADR-20261204-connector-generic-connection.md) | Control Plane 은 플러그인 연결을 공통 흐름으로 처리한다 | Accepted |
 | [ADR-20261204 / connector-setup-probes](ADR-20261204-connector-setup-probes.md) | 연결 확인과 입력 선택지에는 승인 없는 읽기 도구만 쓴다 | Accepted |
+| [ADR-20261204 / finished-work](ADR-20261204-finished-work.md) | 완료한 일은 저장하지 않고 네 기록을 읽어 새 최상위 패키지 finishedwork 가 모은다 | Accepted |
 | [ADR-20261204 / group-model-visibility](ADR-20261204-group-model-visibility.md) | 그룹의 모델 숨김을 목록과 실행에 함께 적용한다 | Accepted |
 | [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공한 뒤 커밋한다 | Accepted |
 | [ADR-20261204 / media-observation-retention](ADR-20261204-media-observation-retention.md) | 사진 관찰은 원본 첨부의 수명을 따른다 | Accepted |

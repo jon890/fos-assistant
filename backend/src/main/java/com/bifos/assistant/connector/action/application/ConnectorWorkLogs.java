@@ -42,8 +42,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ConnectorWorkLogs {
 
-    /** 승인 카드로 실행한 줄의 키 앞붙임이다. */
-    static final String CARD_PREFIX = "connector-card:";
+    /** 승인 카드로 실행한 줄의 키 앞붙임이다. 완료한 일이 승인한 일과 겹치는 작업 기록 줄을 가릴 때도 읽는다. */
+    public static final String CARD_PREFIX = "connector-card:";
+
+    /** 승인 카드로 한 화면 조작 단계의 키 앞붙임이다. 쓰는 곳은 {@link BrowserPageActRunner} 다. */
+    public static final String BROWSER_CARD_PREFIX = "browser-card:";
 
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;

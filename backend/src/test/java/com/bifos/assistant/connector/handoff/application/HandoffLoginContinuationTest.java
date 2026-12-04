@@ -80,12 +80,12 @@ class HandoffLoginContinuationTest {
 
 
     @Test
-    @DisplayName("읽기 전용 대화에서 실행 자리를 잡고 카드를 한 번 닫은 뒤 같은 대화에서 작업을 이어 간다")
+    @DisplayName("읽기 전용 대화에서 실행 자리를 잡고 카드를 한 번 닫은 뒤 같은 대화에서 그 사이트 이름을 붙인 글로 작업을 이어 간다")
     void resumesArchivedConversationAfterClosingCard() {
         when(close.getAsBoolean()).thenReturn(true);
         assertThat(continuation.requiresServerResume(OWNER, CONVERSATION_ID)).isTrue();
 
-        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close)).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, "네이버 쇼핑", close)).isEqualTo(HandoffCloseResult.RESUMED);
         var order = inOrder(turns, close);
         order.verify(turns).open(OWNER.id(), CONVERSATION_ID);
         order.verify(close).getAsBoolean();
@@ -93,7 +93,7 @@ class HandoffLoginContinuationTest {
         verify(tasks).start(anyString(), task.capture());
         task.getValue().run();
         verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle),
-            eq("「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."), any());
+            eq("[네이버 쇼핑] 「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."), any());
         verify(turns).close(handle);
         assertThat(admissions).as("이어 가기가 끝나면 배포 입장권을 닫는다").hasValue(0);
     }
@@ -104,11 +104,11 @@ class HandoffLoginContinuationTest {
     void resumesConnectionWithConnectionText() {
         when(close.getAsBoolean()).thenReturn(true);
 
-        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.CONNECTION, close)).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.CONNECTION, "네이버 쇼핑", close)).isEqualTo(HandoffCloseResult.RESUMED);
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
         verify(tasks).start(anyString(), task.capture());
         task.getValue().run();
-        verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), eq("연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."), any());
+        verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), eq("[네이버 쇼핑] 연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."), any());
     }
 
 
@@ -118,7 +118,7 @@ class HandoffLoginContinuationTest {
         when(close.getAsBoolean()).thenReturn(true);
         doThrow(new ApiException(ErrorCode.HERMES_RUN_FAILED, "Hermes 요청 상세"))
             .when(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), any());
-        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close)).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, "네이버 쇼핑", close)).isEqualTo(HandoffCloseResult.RESUMED);
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
         verify(tasks).start(anyString(), task.capture());
 
@@ -136,7 +136,7 @@ class HandoffLoginContinuationTest {
     void leavesCardOpenWhileConversationIsBusy() {
         when(turns.open(OWNER.id(), CONVERSATION_ID)).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
 
-        assertThatThrownBy(() -> continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close))
+        assertThatThrownBy(() -> continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, "네이버 쇼핑", close))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CONVERSATION_BUSY));
         verifyNoInteractions(close, chat, tasks);
     }
@@ -147,7 +147,7 @@ class HandoffLoginContinuationTest {
     void leavesCardOpenWhileDeployIsDrained() {
         when(intake.admitFollowUp()).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close))
+        assertThatThrownBy(() -> continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, "네이버 쇼핑", close))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.SERVICE_UPDATING));
         verifyNoInteractions(close, chat, tasks);
         verify(turns, never()).open(OWNER.id(), CONVERSATION_ID);
@@ -157,7 +157,7 @@ class HandoffLoginContinuationTest {
     @Test
     @DisplayName("다른 요청이 먼저 카드를 닫았으면 실행 자리를 놓고 작업을 이어 가지 않는다")
     void releasesSlotWithoutRepeatingClosedCard() {
-        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, "네이버 쇼핑", close)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
         verify(turns).close(handle);
         assertThat(admissions).as("배포 입장권").hasValue(0);
         verifyNoInteractions(chat, tasks);

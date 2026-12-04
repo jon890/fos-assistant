@@ -1,0 +1,68 @@
+package com.bifos.assistant.finishedwork.domain;
+
+import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/**
+ * 결과 답 본문(마크다운)의 첫 문장을 사람이 읽을 글로 자른다. 완료한 일의 맡긴 일 줄을 펼쳤을 때의 결과 한 줄이다(todo-screen 스펙 DECISION10).
+ *
+ * <p>코드 블록과 머리글 줄은 건너뛰고, 첫 번째 글 줄에서 인용, 목록 표시와 강조, 인라인 코드, 링크 기호를 지운 뒤 마침표, 물음표, 느낌표 뒤 공백이나 줄 끝에서
+ * 자른다. 소수점처럼 뒤에 공백이 없는 마침표는 자르지 않는다. {@link #LIMIT} 자를 넘으면 잘라 말줄임표를 붙인다.
+ */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class FirstSentence {
+    /** 결과 한 줄의 최대 글자 수다. 화면 한두 줄에 들어가는 길이로 정했다. */
+    public static final int LIMIT = 120;
+
+    private static final Pattern HEADING = Pattern.compile("#{1,6}\\s");
+    private static final Pattern LEAD = Pattern.compile("^(?:>\\s*|[-*+]\\s+|\\d+[.)]\\s+)+");
+    private static final Pattern IMAGE_OR_LINK = Pattern.compile("!?\\[([^\\]]*)\\]\\([^)]*\\)");
+    private static final Pattern STRONG = Pattern.compile("\\*\\*|__|~~");
+    private static final Pattern EMPHASIS = Pattern.compile("(^|[^\\p{L}\\p{N}])[*_]([^*_]+)[*_](?=[^\\p{L}\\p{N}]|$)");
+
+
+    /** @return 첫 문장. 글이 없으면 null */
+    public static String of(String markdown) {
+        if (markdown == null) {
+            return null;
+        }
+        boolean fence = false;
+        for (String line : markdown.split("\\R")) {
+            String trimmed = line.strip();
+            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                fence = !fence;
+                continue;
+            }
+            String plain = fence || HEADING.matcher(trimmed).lookingAt() ? "" : clean(trimmed);
+            if (!plain.isEmpty()) {
+                return cut(plain);
+            }
+        }
+        return null;
+    }
+
+
+    private static String clean(String line) {
+        String text = LEAD.matcher(line).replaceFirst("");
+        text = IMAGE_OR_LINK.matcher(text).replaceAll("$1");
+        text = STRONG.matcher(text).replaceAll("");
+        text = EMPHASIS.matcher(text).replaceAll("$1$2");
+        return text.replace("`", "").strip();
+    }
+
+
+    private static String cut(String text) {
+        int end = text.length();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            boolean last = i + 1 == text.length();
+            if (c == '。' || (c == '.' || c == '?' || c == '!') && (last || Character.isWhitespace(text.charAt(i + 1)))) {
+                end = i + 1;
+                break;
+            }
+        }
+        String sentence = text.substring(0, end).strip();
+        return sentence.length() > LIMIT ? sentence.substring(0, LIMIT) + "…" : sentence;
+    }
+}
