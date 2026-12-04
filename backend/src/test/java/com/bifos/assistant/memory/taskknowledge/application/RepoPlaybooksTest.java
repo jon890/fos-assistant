@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -63,7 +64,7 @@ class RepoPlaybooksTest {
     private static PathMatchingResourcePatternResolver resolver(Path site) {
         return new PathMatchingResourcePatternResolver() {
             @Override
-            public Resource[] getResources(String location) throws java.io.IOException {
+            public Resource[] getResources(String location) throws IOException {
                 try (var files = Files.walk(site)) {
                     return files.filter(Files::isRegularFile).map(FileSystemResource::new).toArray(Resource[]::new);
                 }
