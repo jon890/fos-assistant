@@ -26,10 +26,10 @@
 ### 1. 지금 동작 문서
 
 - `docs/features/proactive/proactive/README.md` 의 "대화에 남는 것": 요약 알림 줄을 결과 메시지로 바꾸고, 남기는 때를 다섯 칸 판정으로 고친다(단추 살펴보기도 새로 알릴 것이 없으면 남기지 않는다).
-- `docs/features/proactive/check-result-message/README.md`: 상태를 구현 중으로, PR1 이 만든 지금 동작을 적는다. `covers:` 줄의 지운 `CheckRoomSummary.java` 를 `CheckResultLines.java`, `web/src/components/chat/result-message.tsx`, `web/src/lib/room.ts` 로 바꾼다.
+- `docs/features/proactive/check-result-message/README.md`: 상태는 PR2 가 남아 "일부 구현" 으로 두고, PR1 이 만든 지금 동작을 적는다. `covers:` 줄의 지운 `CheckRoomSummary.java` 를 `CheckResultLines.java`, `web/src/components/chat/result-message.tsx`, `web/src/lib/room.ts` 로 바꾼다.
 - `docs/features/chat/history-removal/design.md` 의 "기본 대화의 요약 알림 줄(PR1)": 이 설계로 바뀌었다는 줄.
 - `docs/features/proactive/personal-knowledge/design.md` 의 근거 지식 문서: 결과 메시지의 줄 종류 하나와 링크 종류 하나로 더한다고 고친다.
-- `backend/docs/data-schema.md`: 옮긴 줄은 `[옮긴 결과] ` 와 `[결과 메시지] ` 두 머리로 알아본다.
+- `backend/docs/data-schema.md` 의 두 머리 설명은 앞 PR 이 이미 고쳤다.
 
 ### 2. ADR 개정 줄
 
@@ -37,7 +37,7 @@
 
 ### 3. 영역 목록
 
-`node scripts/docs/move-features.ts` 로 영역 목록을 다시 만든다.
+`node scripts/docs/move-features.ts` 로 영역 목록을 다시 만든다. 상태 줄은 PR2 가 남아 "일부 구현" 그대로라 목록은 바뀌지 않는다.
 
 ## 검증
 
@@ -54,9 +54,6 @@ node --test test/repo/doc-files.test.ts
 | `docs/features/proactive/check-result-message/README.md` | 수정 |
 | `docs/features/chat/history-removal/design.md` | 수정 |
 | `docs/features/proactive/personal-knowledge/design.md` | 수정 |
-| `backend/docs/data-schema.md` | 수정 |
 | `docs/adr/ADR-20261203-check-run-spot.md` | 수정 |
 | `docs/adr/ADR-20261130-room-results.md` | 수정 |
 | `backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md` | 수정 |
-| `docs/features/**/README.md` | 신규/수정 |
-| `docs/features/README.md` | 수정 |
