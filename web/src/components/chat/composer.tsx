@@ -140,7 +140,7 @@ export function Composer(props: Props) {
         data-testid="composer-shell"
         className={cn(
           "relative flex flex-col gap-1 px-2 pt-1.5 pb-2",
-          "rounded-2xl border border-input bg-card focus-within:border-ring",
+          "rounded-2xl border border-input bg-card shadow-float focus-within:border-ring",
         )}
       >
         {skillNames && skillMenuOpen && skillQuery !== null ? (
