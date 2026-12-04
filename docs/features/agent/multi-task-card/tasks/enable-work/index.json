@@ -1,0 +1,76 @@
+{
+  "name": "enable-work",
+  "description": "맡기기 도구와 / 스킬 맡기기가 일을 만들게 켜고, 맡긴 답이 일 단위로 결과를 기다리게 한다",
+  "pr_scope": "설계 PR 나눔의 PR1-5 켜기. agent_delegate_steps 와 replaces, agent_delegate 와 / 스킬이 일을 만들기, agent_status 와 agent_stop 의 새 인자, 맡긴 답의 일 단위 기다림, 압축 때 하위 작업 session 바꾸기, / 스킬 일 카드를 질문 아래에 두기, 남은 함께 고치는 문서와 품질 묶음. 구현 중 운영 코드가 상한의 80% 를 넘으면 phase 04 의 웹 카드 자리부터 남은 범위로 미룬다.",
+  "deferred": [
+    {
+      "what": "PR2 화면: 큰 작업 카드의 줄, 줄 결과 읽기 API, 줄과 머리의 그만두기 단추, 위 막대 셈",
+      "why": "스펙 DECISION13 의 PR 순서",
+      "after": "이 PR 머지"
+    },
+    {
+      "what": "PR3 브라우저 차례: BrowserTurns, browser_turn_wait, BROWSER_WAIT",
+      "why": "스펙 DECISION13 의 PR 순서",
+      "after": "이 PR 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/agent/multi-task-card/spec.md",
+  "design": "docs/features/agent/multi-task-card/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ6",
+    "REQ7"
+  ],
+  "total_phases": 5,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ7"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ6",
+        "REQ7"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1"
+      ]
+    }
+  ]
+}
