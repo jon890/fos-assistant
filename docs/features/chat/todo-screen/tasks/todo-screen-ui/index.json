@@ -1,0 +1,67 @@
+{
+  "name": "todo-screen-ui",
+  "description": "메인 내비게이션의 할 일 곳과 점, /todo 화면, 대화의 at/card 진입, 승인 묶음 대상 이름",
+  "pr_scope": "메인 내비게이션 둘째 곳 \"할 일\" 과 그 점, 챙기는 할 일과 최근 7일 완료한 일을 보이는 /todo 화면, \"대화에서 보기\" 의 대화 진입, 승인 묶음 줄의 대상 이름을 완성한다.",
+  "deferred": [
+    {
+      "what": "옆 패널과 위 막대 \"할 일\" 단추를 없애고 넘기기 원격 화면을 카드 자리로 옮긴다(스펙 REQ6-REQ8, PR2)",
+      "why": "스펙 DECISION8 이 새 화면을 먼저 내고 옆 패널은 나중에 없애도록 정했다",
+      "after": "이 PR(PR1b)이 머지된 뒤"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/chat/todo-screen/spec.md",
+  "design": "docs/features/chat/todo-screen/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ3",
+    "REQ4",
+    "REQ5"
+  ],
+  "total_phases": 4,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ4"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ3",
+        "REQ4",
+        "REQ5"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ3",
+        "REQ4",
+        "REQ5"
+      ]
+    }
+  ]
+}
