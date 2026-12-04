@@ -290,7 +290,7 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
   expect(settled.closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("제출 뒤 칸을 알아보지 못하는 화면이면 로그인 탭으로 그 자리에 화면이 열린다", async ({ page }) => {
+test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저절로 열지 않고, 큰 「화면에서 직접 할게요」 를 누르면 로그인 탭으로 그 자리에 연다", async ({ page }) => {
   const fake = await fakeScreen(page);
   const { card } = await cardWithLogin(page, STATE, [
     { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN1" },
@@ -298,6 +298,20 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 로그인 탭으로 
   await card.getByLabel("아이디").fill("fos-test-user");
   await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
   await card.getByRole("button", { name: "로그인" }).click();
+
+  // 스펙 DECISION64: 원격 화면은 사람이 누를 때만 연다
+  const direct = card.getByRole("button", { name: "화면에서 직접 할게요" });
+  await expect(direct).toBeVisible();
+  await expect(card.getByRole("button", { name: "화면 보기" })).toHaveCount(0);
+  await expect(card.getByTestId("login-card-screen")).toHaveCount(0);
+  expect(await fake.opens()).toHaveLength(0);
+  // 카드로 할 수 없는 화면이라 카드 폭을 채우는 기본 단추다
+  const [directWidth, formWidth] = await Promise.all([
+    direct.evaluate((element) => element.getBoundingClientRect().width),
+    card.locator("form").evaluate((element) => element.getBoundingClientRect().width),
+  ]);
+  expect(directWidth).toBe(formWidth);
+  await direct.click();
 
   await expect(card.getByTestId("login-card-screen")).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
@@ -413,11 +427,11 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
     });
   });
 
-  await card.getByRole("button", { name: "화면 보기" }).click();
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
   const screen = card.getByTestId("login-card-screen");
   await expect(card).toContainText("로그인하는 중이에요. 잠시 뒤 다시 해 주세요.");
   await expect(screen).toHaveCount(0);
-  await card.getByRole("button", { name: "화면 보기" }).click();
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
   await fake.push([
@@ -433,6 +447,7 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   await expect(screen).toHaveCount(0);
   await expect(card).toContainText("한 번 더 넣어 주세요");
   await expect(card.getByRole("button", { name: "화면 보기" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).toHaveCount(0);
   await card.getByLabel("아이디").fill("fos-test-user");
   await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
   await card.getByRole("button", { name: "저장", exact: true }).click();
@@ -630,3 +645,22 @@ test("기억한 간편 로그인이 있어도 접힌 카드는 고르지 않고,
   expect(methods).toEqual([{ name: "모모", label: "모모로 로그인" }]);
 });
 
+test("펼친 카드가 기억한 간편 로그인을 고른 결과가 칸을 알아보지 못하는 화면이어도 원격 화면을 저절로 열지 않는다", async ({ page }) => {
+  const fake = await fakeScreen(page);
+  const methods: unknown[] = [];
+  await page.route(`**/handoffs/${ID}/login/method`, (route) => {
+    methods.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...STATE, step: "UNKNOWN", fields: [], options: [], method: null, tab: "POP1" } });
+  });
+  const { card } = await cardWithLogin(page, { ...STATE, method: { name: "모모", label: "모모로 로그인" } }, []);
+
+  const direct = card.getByRole("button", { name: "화면에서 직접 할게요" });
+  await expect(direct).toBeVisible();
+  expect(methods).toEqual([{ name: "모모", label: "모모로 로그인" }]);
+  await expect(card.getByTestId("login-card-screen")).toHaveCount(0);
+  expect(await fake.opens()).toHaveLength(0);
+
+  await direct.click();
+  await expect(card.getByTestId("login-card-screen")).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+});

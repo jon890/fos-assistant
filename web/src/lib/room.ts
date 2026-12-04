@@ -1,3 +1,5 @@
+import { isPublicId } from "./conversation-id.ts";
+
 /**
  * 대화방이 날이 바뀐 첫 메시지에서 앞 맥락을 요약했을 때 남기는 알림 줄의 첫 줄이다.
  *
@@ -30,7 +32,122 @@ export function roomTransferOf(
     : { title: rest.slice(0, gap), body: rest.slice(gap + 2) };
 }
 
-/** 기본 대화에 turn 잠금 없이 끼어든 줄(옮긴 줄, 알림 줄)인가. 질문과 답 묶음과 다시 생성 판정에서 뺀다 */
+/**
+ * 기본 대화의 결과 메시지 머리다. 그 뒤에 버전 번호가 붙은 JSON 이 온다(check-result-message 설계 "결과 메시지의 저장 모양").
+ *
+ * <p>Control Plane 의 `RoomLines.RESULT_HEAD` 와 같은 글이다. `test/repo/room-notice.test.ts` 가 두 글자를 대조한다.
+ */
+export const ROOM_RESULT_HEAD = "[결과 메시지] ";
+
+/** 모르는 버전이나 읽지 못한 JSON 을 대신하는 글이다. Control Plane 의 `RoomResults.UNREADABLE` 과 같다 */
+export const ROOM_RESULT_UNREADABLE = "결과를 보이지 못했어요";
+
+export type RoomResultLine = {
+  type: string;
+  text: string;
+  source?: { kind: string; connectorId?: string; title?: string } | null;
+  link?: { kind: string; url?: string; conversationId?: string } | null;
+};
+
+export type RoomResult = {
+  v: 1;
+  kind: string;
+  agent: {
+    code: string | null;
+    name: string;
+    icon?: string | null;
+    color?: string | null;
+  };
+  lines: RoomResultLine[];
+  rootExecutionId: number | null;
+  detail: string;
+};
+
+/**
+ * 결과 메시지면 그 값을, 머리는 있지만 읽지 못했거나 모르는 버전이면 `{ unreadable: true }` 를, 결과 메시지가 아니면 null 을 돌려준다.
+ * 줄의 모양이 틀리면 그 줄만 뺀다.
+ */
+export function roomResultOf(
+  content: string,
+): RoomResult | { unreadable: true } | null {
+  if (!content.startsWith(ROOM_RESULT_HEAD)) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(content.slice(ROOM_RESULT_HEAD.length));
+  } catch {
+    return { unreadable: true };
+  }
+  if (typeof raw !== "object" || raw === null) return { unreadable: true };
+  const value = raw as Record<string, unknown>;
+  if (value.v !== 1) return { unreadable: true };
+  const agent = (value.agent ?? {}) as Record<string, unknown>;
+  const name =
+    typeof agent.name === "string" && agent.name.trim() ? agent.name : "비서";
+  const lines = Array.isArray(value.lines)
+    ? value.lines.filter(
+        (line): line is RoomResultLine =>
+          typeof line === "object" &&
+          line !== null &&
+          typeof (line as RoomResultLine).type === "string" &&
+          typeof (line as RoomResultLine).text === "string",
+      )
+    : [];
+  return {
+    v: 1,
+    kind: typeof value.kind === "string" ? value.kind : "CHECK",
+    agent: {
+      name,
+      code: typeof agent.code === "string" ? agent.code : null,
+      icon: typeof agent.icon === "string" ? agent.icon : null,
+      color: typeof agent.color === "string" ? agent.color : null,
+    },
+    lines,
+    rootExecutionId:
+      typeof value.rootExecutionId === "number" ? value.rootExecutionId : null,
+    detail: typeof value.detail === "string" ? value.detail : "",
+  };
+}
+
+/**
+ * 결과 메시지의 읽을 수 있는 글이다. 첫 줄 "이름의 결과", 줄마다의 글, 빈 줄, 자세히 보기 차례다. Control Plane 의
+ * `RoomResults.readable` 과 같은 규칙이고 `test/repo/room-notice.test.ts` 가 같은 표본으로 대조한다. 결과 메시지가 아니면 null 이다.
+ */
+export function roomResultText(content: string): string | null {
+  const result = roomResultOf(content);
+  if (result === null) return null;
+  if ("unreadable" in result) return ROOM_RESULT_UNREADABLE;
+  const name = result.agent.name;
+  const hangul = /[가-힣]$/.test(name);
+  const rows = [
+    `${name}${hangul ? "" : " "}의 결과`,
+    ...result.lines
+      .map((line) => line.text)
+      .filter((text) => text.trim().length > 0),
+  ];
+  const detail = result.detail.trim();
+  return detail ? `${rows.join("\n")}\n\n${detail}` : rows.join("\n");
+}
+
+/** 결과 메시지 줄 끝에 그릴 링크다. 정해진 종류(원문, 연결 화면, 승인)만 주소를 주고, 모르는 종류와 모양이 틀린 링크는 null 이라 글만 그린다 */
+export function roomResultLinkKind(
+  line: RoomResultLine,
+): "ORIGINAL" | "CONNECTIONS" | "APPROVAL" | null {
+  const link = line.link;
+  if (!link) return null;
+  if (link.kind === "ORIGINAL")
+    return typeof link.url === "string" && /^https?:\/\//i.test(link.url)
+      ? "ORIGINAL"
+      : null;
+  if (link.kind === "CONNECTIONS") return "CONNECTIONS";
+  if (link.kind === "APPROVAL")
+    return typeof link.conversationId === "string" &&
+      isPublicId(link.conversationId)
+      ? "APPROVAL"
+      : null;
+  return null;
+}
+
+/** 기본 대화에 turn 잠금 없이 끼어든 줄(옮긴 줄, 결과 메시지, 알림 줄)인가. 질문과 답 묶음과 다시 생성 판정에서 뺀다 */
 export function isRoomInterjection(turn: {
   role: string;
   content: string;
@@ -39,7 +156,8 @@ export function isRoomInterjection(turn: {
   return (
     turn.role === "SYSTEM" &&
     ((turn.notice !== undefined && turn.notice !== null) ||
-      roomTransferOf(turn.content) !== null)
+      roomTransferOf(turn.content) !== null ||
+      turn.content.startsWith(ROOM_RESULT_HEAD))
   );
 }
 
