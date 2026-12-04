@@ -15,6 +15,7 @@ import { TopBarSlot } from "@/components/shell/chat-chrome";
 import { cn } from "cn";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useJellyFace } from "./use-jelly-face";
+import { useChatPlaceEntry } from "./use-chat-place-entry";
 import { useConversationTodo } from "./use-conversation-todo";
 import { ResultTodosProvider } from "./result-todos";
 import type { Props } from "./conversation-session-view-types";
@@ -119,6 +120,8 @@ export function ConversationSessionView({
     onRetryDelivery: readOnly ? undefined : (id) => void retryDeliveryTurn(id),
     deliveryRetrying: deliveryRetrying || sending,
   });
+  // 「할 일」 화면의 「대화에서 보기」 는 메시지와 카드를 처음 읽은 뒤 그 답과 카드로 간다.
+  useChatPlaceEntry({ ready: !messagesLoading && todo.tasksReady, paging });
   const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
   const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
