@@ -1,0 +1,97 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.application.port.AgentRuntime;
+import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 판단 실행의 Hermes session 과 기록 파일을 둘 다 지웠을 때만 지운 때를 적고, 남은 줄은 점검이 다시 지우는지 본다(in-chat-login 설계 「실패와 일관성」). */
+class LoginJudgePurgeTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-04T12:00:00Z");
+    private static final RuntimeTarget HERMES = new RuntimeTarget(RuntimeKind.HERMES, "http://hermes", "dad");
+
+    private final LoginJudgeExecutions judges = mock(LoginJudgeExecutions.class);
+    private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
+    private final AgentService agents = mock(AgentService.class);
+    private final AgentRuntimes runtimes = mock(AgentRuntimes.class);
+    private final AgentRuntime runtime = mock(AgentRuntime.class);
+    private final HermesSessionFilesClient files = mock(HermesSessionFilesClient.class);
+    private final LoginJudgePurge purge = new LoginJudgePurge(judges, executions, agents, runtimes, files, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final AgentExecution execution = mock(AgentExecution.class);
+    private final Agent agent = mock(Agent.class);
+
+
+    @BeforeEach
+    void setUp() {
+        when(execution.id()).thenReturn(90L);
+        when(execution.agentId()).thenReturn(3L);
+        when(execution.hermesSessionId()).thenReturn("login-judge-x");
+        when(agent.runtimeTarget()).thenReturn(HERMES);
+        when(runtimes.of(HERMES)).thenReturn(runtime);
+    }
+
+
+    @Test
+    @DisplayName("session 과 기록 파일을 모두 지우면 지운 때를 적는다")
+    void marksAfterBothDeletes() {
+        when(files.delete("dad", "login-judge-x")).thenReturn(true);
+
+        assertThat(purge.purge(execution, agent)).isTrue();
+
+        verify(runtime).deleteSession(HERMES, "login-judge-x");
+        verify(judges).markPurged(90L);
+    }
+
+
+    @Test
+    @DisplayName("기록 파일을 지우지 못했거나 session 지우기가 실패하면 적지 않아 점검이 다시 지운다")
+    void leavesRowWhenAnyDeleteFails() {
+        when(files.delete("dad", "login-judge-x")).thenReturn(false);
+        assertThat(purge.purge(execution, agent)).isFalse();
+
+        doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down")).when(runtime).deleteSession(HERMES, "login-judge-x");
+        assertThat(purge.purge(execution, agent)).isFalse();
+
+        verify(judges, never()).markPurged(90L);
+    }
+
+
+    @Test
+    @DisplayName("점검은 1분 전에 끝난 판단 실행만 찾아 지운다")
+    void sweepPurgesRowsEndedBeforeTheSettleTime() {
+        when(judges.unpurged(eq(NOW.minus(LoginJudgePurge.SETTLE)), anyInt())).thenReturn(List.of(90L));
+        when(executions.findById(90L)).thenReturn(Optional.of(execution));
+        when(agents.findById(3L)).thenReturn(Optional.of(agent));
+        when(files.delete("dad", "login-judge-x")).thenReturn(true);
+
+        purge.sweep();
+
+        verify(judges).markPurged(90L);
+    }
+}
