@@ -10,7 +10,7 @@ covers: `hermes/plugins/dashboard-profile-api/connector_vault.py`, `hermes/plugi
 
 로컬 플러그인의 칸 값(설계의 PR1a, PR1b)과 단추 연결의 refresh token(PR2), 원격 플러그인의 Control Plane 중계(PR3a, PR3b), 사본으로 붙은 원격 연결의 중계 옮기기(PR3b2), 대시보드의 보관 파일과 OAuth 파일 읽기와 보관 key 코드 지우기(PR3c)가 들어갔다. Hermes 쪽에는 연결 값을 푸는 key 도 코드도 없다.
 
-- 등록과 단추 연결은 칸 값을 `connector_connection` 의 암호문 칸에 주인의 데이터 key 로 감싸 쓰고 보관 파일을 쓰지 않는다. KEK 나 데이터 key 를 쓸 수 없으면 `SECRET_STORE_UNAVAILABLE` 로 거절하고 연결 화면이 "지금은 연결 값을 저장할 수 없어요. 관리자에게 알려 주세요." 를 보인다. 해제는 두 칸을 비운다
+- 등록과 단추 연결은 칸 값을 `connector_connection` 의 암호문 칸에 주인의 데이터 key 로 감싸 쓰고 보관 파일을 쓰지 않는다. KEK 나 데이터 key 를 쓸 수 없으면 `SECRET_STORE_UNAVAILABLE` 로 거절하고 연결 화면이 "지금은 연결 값을 저장할 수 없어요. 관리자에게 알려 주세요." 를 보인다. 대화 안 연결 카드도 같은 문구를 보인다. 해제는 두 칸을 비운다. 사용자 정리는 그 사용자의 연결 줄을 바인딩과 함께 지운다
 - 로컬 바인딩은 값 받기 주소로 설치해 값 없는 중계 정의로 뜬다. 도구 판정이 허용할 때 일회용 값 표식(`credential`)을 주고, fos-ctx 가 그 표식을 넣으며, 실행기가 `POST /internal/connector-values` 에서 주인의 실행이 지금 돌 때만 그 연결의 값을 받는다
 - 단추 연결의 refresh token 과 받은 scope 는 같은 암호문의 `oauth` 칸에 있다. 교환과 갱신, 취소는 Control Plane 이 refresh token 을 요청 본문으로 넘기고 대시보드는 파일 없이 제공자를 부른다. 갱신으로 바뀐 refresh token 은 Control Plane 이 그 연결의 갱신 잠금과 주인 행 잠금 안에서 다시 쓴다
 - 토큰 통로의 `k` 표식은 값 받기가 그 연결의 값을 내준 뒤 2분 안에만 access token 을 준다. 실행 밖 호출은 요청마다 5분짜리 `d` 표식 주소를 넣는다
