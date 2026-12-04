@@ -4,6 +4,7 @@ import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -39,6 +40,7 @@ public class SessionOwnerResolver {
     private final HermesSessionBindingRepository bindings;
     private final AgentExecutionRepository executions;
     private final DelegationParentResolver parents;
+    private final LoginJudgeExecutions judges;
 
 
     /**
@@ -50,6 +52,10 @@ public class SessionOwnerResolver {
     public AgentExecution resolve(String profileName, String rootSessionId, String sessionId) {
         if (isBlank(profileName) || isBlank(rootSessionId) || isBlank(sessionId)) {
             throw reject(profileName, "profile 이나 session 이 비었다");
+        }
+        // 로그인 판단 실행은 도구를 쓰지 않는다. 실행 줄의 상태를 보기 전에 거절해 줄이 끝난 뒤의 호출도 막는다(in-chat-login 설계 DECISION32)
+        if (judges.judgeSession(profileName, rootSessionId, sessionId)) {
+            throw reject(profileName, "로그인 판단 실행의 session 이다 LOGIN_JUDGE");
         }
         Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
         if (binding.isPresent()) {
