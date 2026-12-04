@@ -83,8 +83,7 @@ function DeleteConfirm({
         <AlertDialogHeader>
           <AlertDialogTitle>{name} 에이전트를 지울까요?</AlertDialogTitle>
           <AlertDialogDescription>
-            에이전트를 지우면 새 대화를 시작할 수 없어요. 지난 대화는 읽을 수
-            있어요.
+            에이전트를 지우면 새 대화를 시작할 수 없어요.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error ? (

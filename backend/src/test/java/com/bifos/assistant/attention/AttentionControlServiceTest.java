@@ -159,9 +159,9 @@ class AttentionControlServiceTest {
 
 
     @Test
-    @DisplayName("실패 항목을 실패 카드에서 숨기면 그 카드와 건수에서 빠지고 HIDDEN 사건이 한 줄이며 같은 대화가 이어서 하기에 보인다")
+    @DisplayName("실패 항목을 실패 카드에서 숨기면 그 카드와 건수에서 빠지고 HIDDEN 사건이 한 줄이다")
     void hidesFailureFromFailuresCardOnly() {
-        Conversation conversation = failedConversation("주간 장보기 목록 정리");
+        failedConversation("주간 장보기 목록 정리");
         AttentionItem failure = onlyItem(attention.view(dad), CardKey.FAILURES);
         int before = attention.summary(dad);
 
@@ -169,9 +169,6 @@ class AttentionControlServiceTest {
 
         AttentionView after = attention.view(dad);
         assertThat(card(after, CardKey.FAILURES).items()).isEmpty();
-        assertThat(card(after, CardKey.CONTINUE).items())
-            .extracting(AttentionItem::conversationId)
-            .containsExactly(conversation.publicId());
         assertThat(attention.summary(dad)).isEqualTo(before - 1);
         assertThat(events(AttentionEventType.HIDDEN)).containsExactly(tuple(failure.itemKey(), failure.stateKey(), null, null));
     }
@@ -188,27 +185,6 @@ class AttentionControlServiceTest {
 
         assertThat(controlRows()).containsExactly(tuple("FAILURES", "HIDE", failure.stateKey(), null));
         assertThat(events(AttentionEventType.HIDDEN)).hasSize(1);
-    }
-
-
-    @Test
-    @DisplayName("이어서 하기 카드에서 같은 대화를 숨겨도 실패 카드의 숨기기 줄은 그대로다")
-    void keepsControlsSeparatePerCard() {
-        failedConversation("주간 장보기 목록 정리");
-        AttentionItem failure = onlyItem(attention.view(dad), CardKey.FAILURES);
-        controls.hide(dad, CardKey.FAILURES, failure.itemKey(), failure.stateKey());
-        AttentionItem recent = onlyItem(attention.view(dad), CardKey.CONTINUE);
-
-        controls.hide(dad, CardKey.CONTINUE, recent.itemKey(), recent.stateKey());
-
-        AttentionView after = attention.view(dad);
-        assertThat(recent.itemKey()).isEqualTo(failure.itemKey());
-        assertThat(card(after, CardKey.CONTINUE).items()).isEmpty();
-        assertThat(card(after, CardKey.FAILURES).items()).isEmpty();
-        assertThat(controlRows())
-            .containsExactlyInAnyOrder(
-                tuple("FAILURES", "HIDE", failure.stateKey(), null),
-                tuple("CONTINUE", "HIDE", recent.stateKey(), null));
     }
 
 

@@ -14,7 +14,6 @@ import {
   pruneControls,
   ratioText,
   reasonText,
-  showsReason,
   seoulInputToIso,
   snoozeUntil,
   visibleNowCount,
@@ -40,7 +39,7 @@ function item(overrides: Partial<AttentionItem>): AttentionItem {
     conversationId: null,
     agentName: "장보기 비서",
     at: "2026-10-05T11:00:00Z",
-    why: why("CONVERSATION_RECENT", []),
+    why: why("APPROVAL_PENDING", []),
     execution: null,
     actionId: null,
     followUp: null,
@@ -251,7 +250,6 @@ test("항목의 단추는 docs/features/proactive/attention/README.md 「동작�
   assert.deepEqual(labels(item({ why: why("DELIVERY_FAILED", ["DELIVERY_NOT_DONE"]), conversationId })), [
     ["link", "대화 열기"],
   ]);
-  assert.deepEqual(labels(item({ why: why("CONVERSATION_RECENT", []), conversationId })), []);
 });
 
 test("갈 곳이 없는 항목에는 링크 단추가 없다", () => {
@@ -269,9 +267,4 @@ test("비율은 반올림한 퍼센트이고 전체가 0 이면 대시다", () =
   assert.equal(ratioText(2, 3), "67%");
   assert.equal(ratioText(0, 5), "0%");
   assert.equal(ratioText(0, 0), "-");
-});
-
-test("「이어서 하기」 항목의 이유 줄은 감추고 나머지는 그린다", () => {
-  assert.equal(showsReason(why("CONVERSATION_RECENT", [])), false);
-  assert.equal(showsReason(why("APPROVAL_PENDING", [])), true);
 });
