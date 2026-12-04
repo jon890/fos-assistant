@@ -11,7 +11,11 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,9 +47,7 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         assertThat(answers().getFirst().input())
             .contains("<external-data>\n[올리브영] 결과\n</external-data>")
             .contains("<external-data>\n[쿠팡] 결과\n</external-data>")
-            .contains("## [가계부] 이름");
-        // 가계부 줄의 입력에는 두 조회 결과가 들어 있어 대역 Hermes 가 그 표지로 답한다. 세 줄 모두 끝남이고 결과가 감싸인 것만 본다.
-        assertThat(answers().getFirst().input().split("상태: 끝남\n", -1)).hasSize(4);
+            .contains("<external-data>\n[가계부] 결과\n</external-data>");
         assertThat(messages.findByConversationIdOrderByIdAsc(origin.conversationId()))
             .noneMatch(message -> message.role() == MessageRole.SYSTEM);
         ResultDelivery delivery = deliveryOf(work);
@@ -85,7 +87,7 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         release("[그만둘 일]");
 
         eventually(() -> row(failed, 0).workFinishedAt() != null && row(stopped, 0).workFinishedAt() != null, "두 일이 마무리된다");
-        eventually(() -> subtasks.findFinishedWithUndeliveredRuns().isEmpty(), "실행 줄에 전했다고 적힌다");
+        eventually(() -> subtasks.findFinishedWithUndeliveredRuns(Instant.EPOCH).isEmpty(), "실행 줄에 전했다고 적힌다");
         assertThat(statuses(stopped)).containsExactly(STOPPED);
         assertThat(answers()).isEmpty();
         assertThat(deliveries.findByConversationId(origin.conversationId())).isEmpty();
@@ -146,6 +148,40 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         eventually(() -> deliveries.findByConversationId(origin.conversationId()).size() == 1, "실패 묶음이 남는다");
         assertThat(deliveryOf(work).lastAttemptErrorCode()).isEqualTo("AGENT_DISABLED");
         assertThat(answers()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("일이 아닌 위임 결과와 일의 결과가 한 대화에 함께 있으면 일의 결과 답은 혼자 한 turn 이고 위임 결과는 다음 turn 으로 간다")
+    void deliversWorkAloneBesideDelegationResult() {
+        AgentExecution origin = originTurn();
+        AgentExecution delegated = executions.save(AgentExecution.builder()
+            .userId(dad.id())
+            .conversationId(origin.conversationId())
+            .agentId(worker.id())
+            .profileName(worker.code())
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .parentExecutionId(origin.id())
+            .rootExecutionId(origin.treeRootId())
+            .delegationKey("plain-" + UUID.randomUUID())
+            .timing(Instant.now().minusSeconds(5), Instant.now().minusSeconds(1))
+            .build());
+        Long work = create(origin, step(held("[함께 끝날 일]")));
+
+        release("[함께 끝날 일]");
+
+        // 전했다는 표시는 결과 답을 제출하기 전에 커밋되므로 두 묶음이 모두 끝나기를 기다린다.
+        eventually(() -> deliveries.findByConversationId(origin.conversationId()).stream()
+            .filter(delivery -> delivery.status() == DeliveryStatus.DELIVERED)
+            .count() == 2, "일의 결과와 위임 결과가 각각 전해진다");
+        assertThat(executions.findById(delegated.id()).orElseThrow().resultDeliveredAt()).isNotNull();
+        assertThat(delivered(work)).isTrue();
+        List<HermesRunCommand> delegationTurns = stub().received().stream()
+            .filter(command -> command.input().contains("맡긴 일의 결과가 도착했다"))
+            .toList();
+        assertThat(answers()).singleElement().satisfies(answer -> assertThat(answer.input()).doesNotContain("맡긴 일의 결과가 도착했다"));
+        assertThat(delegationTurns).singleElement().satisfies(turn -> assertThat(turn.input()).doesNotContain(RESULT_ANSWER));
     }
 
 
