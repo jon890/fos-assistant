@@ -16,6 +16,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import com.bifos.assistant.worklog.application.WorkLogReads;
 import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -42,6 +43,12 @@ public class FinishedWorkService {
     /** 오늘을 포함한 날 수다(todo-screen 스펙 DECISION6). */
     static final int DAYS = 7;
 
+    /**
+     * 승인과 쓰기를 범위 첫 순간보다 앞으로 더 읽는 폭이다. 범위 첫날 전에 시작해 범위 안에 끝난 맡긴 일을 펼치면 그 앞쪽 쓰기와 승인도 보여야 한다.
+     * 맡긴 일 카드의 후보를 고르는 폭({@code FinishedTaskCards.STARTED_WINDOW})과 같다. 따로 줄이 되는 것은 범위 안에 끝난 것만이다.
+     */
+    static final Duration LINES_WINDOW = Duration.ofDays(7);
+
     private final ClosedFollowUps followUps;
     private final FinishedApprovals approvals;
     private final WorkLogReads workLogs;
@@ -60,8 +67,8 @@ public class FinishedWorkService {
         LocalDate firstDay = today.minusDays(DAYS - 1L);
         Instant from = firstDay.atStartOfDay(zone).toInstant();
         List<ClosedFollowUp> closed = followUps.since(user.id(), from);
-        List<FinishedApproval> approved = approvals.since(user.id(), from);
-        List<SettledWorkLog> writes = workLogs.settledWrites(user.id(), from);
+        List<FinishedApproval> approved = approvals.since(user.id(), from.minus(LINES_WINDOW));
+        List<SettledWorkLog> writes = workLogs.settledWrites(user.id(), from.minus(LINES_WINDOW));
         List<FinishedTaskCard> cards = taskCards.since(user, from, approved.stream().map(FinishedApproval::conversationId).toList());
         Set<Long> executionIds = Stream.of(
             cards.stream().map(FinishedTaskCard::anchorExecutionId),

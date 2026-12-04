@@ -36,6 +36,7 @@ import java.util.UUID;
  * <ul>
  * <li>카드에 묶인 쓰기와 승인은 그 카드가 범위 안에 끝났고 사람이 있으면 그 맡긴 일 줄의 안 줄이 되고, 끝나지 않았으면 아직 보이지 않는다.
  * <li>사람이 없는 카드 안의 승인은 따로 승인한 일 줄이고, 그 안의 쓰기는 보이지 않는다(todo-screen 스펙 DECISION21, DECISION24).
+ * <li>승인과 쓰기는 범위 첫 순간보다 앞의 것까지 받는다. 범위 안에 끝난 맡긴 일의 안 줄은 범위 앞의 것도 보이고, 따로 줄은 범위 안에 끝난 것만이다.
  * <li>승인 카드를 거친 쓰기는 승인한 일 쪽만 줄이다. 작업 기록의 승인 카드 줄은 키 앞붙임으로 뺀다.
  * </ul>
  */
@@ -83,7 +84,9 @@ final class FinishedItems {
         for (FinishedApproval approval : approvals) {
             FinishedTaskCard card = cardOfAction.get(approval.publicId());
             if (card == null || !attended(card)) {
-                standalone.add(approval);
+                if (!approval.executedAt().isBefore(from)) {
+                    standalone.add(approval);
+                }
             } else if (shown(card)) {
                 lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(new FinishedLine(FinishedKind.APPROVAL, approval.title(),
                     approval.pluginName(), stateOf(approval.status()), approval.executedAt()));
@@ -99,7 +102,8 @@ final class FinishedItems {
                     lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(new FinishedLine(FinishedKind.AGENT, write.summary(),
                         write.target(), FinishedState.valueOf(write.result().name()), write.resultAt()));
                 }
-            } else if (attended(write.executionId(), conversationsByPublicId.get(write.conversationPublicId()))) {
+            } else if (!write.resultAt().isBefore(from)
+                && attended(write.executionId(), conversationsByPublicId.get(write.conversationPublicId()))) {
                 items.add(agent(write));
             }
         }

@@ -231,6 +231,40 @@ class FinishedWorkServiceTest {
 
 
     @Test
+    @DisplayName("범위 첫날 전에 시작해 범위 안에 끝난 맡긴 일은 범위 앞의 쓰기와 승인도 펼친 줄에 담는다. 범위 앞의 따로 줄은 없다")
+    void taskStartedBeforeRange() {
+        Instant before = FROM.minusSeconds(3600);
+        AgentExecution answer = fixture.root(owner, agent, room, before, before.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        AgentExecution delegated = fixture.delegation(answer, agent, before.plusSeconds(1), FROM.plusSeconds(3600),
+            ExecutionStatus.SUCCEEDED);
+        fixture.workLog(delegated, room.publicId(), "SEND", "hook:early", "Gmail 에서 메일 보내기를 했다", "DONE", before.plusSeconds(60));
+        fixture.action(delegated, "notion", "write_page", "WRITE", "SUCCEEDED", before.plusSeconds(100), before.plusSeconds(120));
+        fixture.workLog(answer, room.publicId(), "SEND", "hook:old", "범위 앞에 보냈다", "DONE", before.plusSeconds(4));
+
+        FinishedWorkView view = service.list(owner);
+
+        assertThat(view.items()).extracting(FinishedItem::key).containsExactly("task:" + delegated.id());
+        assertThat(view.items().getFirst().detail().lines()).extracting(FinishedLine::kind)
+            .containsExactly(FinishedKind.AGENT, FinishedKind.APPROVAL);
+    }
+
+
+    @Test
+    @DisplayName("사람이 맡긴 일이 끝난 뒤 비서가 결과를 받아 이어서 한 쓰기는 비서가 한 일 줄이다")
+    void writeInResultTurn() {
+        Instant t = FROM.plusSeconds(6 * 86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        AgentExecution delegated = fixture.delegation(answer, agent, t.plusSeconds(1), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        AgentExecution resultTurn = fixture.root(owner, agent, room, t.plusSeconds(110), t.plusSeconds(130), ExecutionStatus.SUCCEEDED);
+        UUID write = fixture.workLog(resultTurn, room.publicId(), "SEND", "hook:r1", "Gmail 에서 메일 보내기를 했다", "DONE",
+            t.plusSeconds(120));
+
+        assertThat(service.list(owner).items()).extracting(FinishedItem::key)
+            .containsExactly("log:" + write, "task:" + delegated.id());
+    }
+
+
+    @Test
     @DisplayName("지운 대화의 할 일과 쓰기도 나오지만 대화에서 보기 갈 곳이 없다. 다른 사용자의 기록은 나오지 않는다")
     void deletedConversationAndOtherUsers() {
         Instant t = FROM.plusSeconds(5 * 86400);

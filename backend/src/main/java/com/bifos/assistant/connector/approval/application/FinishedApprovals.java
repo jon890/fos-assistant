@@ -48,7 +48,7 @@ public class FinishedApprovals {
                     id -> ConnectorActionDetails.readManifest(catalog, id));
                 String pluginName = manifest.map(ConnectorManifest::title).filter(title -> !title.isBlank()).orElse(action.connectorId());
                 return new FinishedApproval(action.publicId(), action.originExecutionId(), action.conversationId(), action.connectorId(),
-                    pluginName, action.toolName(), ConnectorActionDetails.view(action, manifest).title(), action.risk(), action.status(),
+                    pluginName, action.toolName(), ConnectorActionDetails.title(action, manifest), action.risk(), action.status(),
                     action.executedAt(), drafts.contains(action.id()));
             })
             .toList();
