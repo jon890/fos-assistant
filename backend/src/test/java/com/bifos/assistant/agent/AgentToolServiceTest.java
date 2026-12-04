@@ -297,10 +297,7 @@ class AgentToolServiceTest {
                 new ToolsetCatalogEntry("web", "Web", "검색"),
                 new ToolsetCatalogEntry("terminal", "Terminal", "셸")));
 
-        // terminal 은 관리자 등급이라 관리자가 켠다.
-        CurrentUser admin = new CurrentUser(9L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
-
-        assertThatThrownBy(() -> service.write(admin, agent, List.of("web", "terminal")))
+        assertThatThrownBy(() -> service.write(owner, agent, List.of("web", "terminal")))
             .isInstanceOfSatisfying(ApiException.class, ex -> {
                 assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_SKILL_REQUESTS_SECRETS);
                 assertThat(ex.getMessage()).endsWith(": legacy-env");
@@ -321,5 +318,23 @@ class AgentToolServiceTest {
 
         assertThat(result.toolsets()).extracting(AgentToolView::name).containsExactly("web");
         verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant"), "u1");
+    }
+
+
+    @Test
+    @DisplayName("비밀 요청 스킬이 올라가 있어도 주인은 그림 만들기를 켠다. 그 값에 닿는 것은 셸 계열뿐이다")
+    void ownerEnablesImageToolEvenWhenUploadedSkillRequestsSecrets() {
+        when(skillFiles.uploadedRequestingSecrets(agent.hermesProfile())).thenReturn(List.of("legacy-env"));
+        when(toolsets.readCatalog())
+            .thenReturn(List.of(
+                new ToolsetCatalogEntry("web", "Web", "검색"),
+                new ToolsetCatalogEntry("image_gen", "그림", "그림")));
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(List.of("web"), List.of("web", "image_gen"));
+
+        AgentToolsetsView result = service.write(owner, agent, List.of("web", "image_gen"));
+
+        assertThat(result.toolsets()).extracting(AgentToolView::name).containsExactly("web", "image_gen");
+        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "image_gen", "fos-assistant"), "u1");
     }
 }

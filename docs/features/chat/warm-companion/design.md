@@ -15,7 +15,7 @@
 | REQ6 | PR2. `approval-card.tsx` 의 단추 줄을 같은 폭의 두 칸으로 바꾸고 승인 단추 글을 `approveLabel(action)` 이 고른다. 구매 요약(`checkout-summary.tsx`)을 큰 상품 이름과 예상 합계, 초록 띠로 다시 그린다. 맡긴 일 그만두기 확인 창의 두 단추도 같은 폭으로 둔다 |
 | REQ7 | PR3. 새 결과 블록 `<result>` 의 형식 안내를 Control Plane 이 모든 실행의 공통 지시에 넣고, 아침 브리핑 지시가 이 블록을 쓰게 한다. 웹은 블록을 결과 카드로 그린다. 품질 묶음 `warm-companion` 에 문항을 더한다 |
 | REQ8 | PR3. `web/src/lib/result-block.ts` 가 블록을 읽고 `resultLayout` 이 영수증, 접힌 내역, 줄 목록을 고른다. 어긋난 블록과 닫히지 않은 블록은 코드 블록으로 보인다. 마크다운 표는 둥근 카드 안에 그린다 |
-| REQ9 | PR4. 휴대폰 위 막대(`mobile-top-bar.tsx`)가 앱 이름을 보일 때만 그 앞에 얼굴 그림(`AssistantFace`)을 둔다. 답 옆 이름표는 지금처럼 기본 비서 답에서 숨긴다 |
+| REQ9 | PR4. 휴대폰 위 막대(`mobile-top-bar.tsx`)가 앱 이름을 보일 때만 그 앞에 얼굴 그림(`AssistantFace`)을 둔다. 기본 대화는 비서 이름을 짓기 전이면 대화 화면이 제목을 넘기지 않아 앱 이름이고, 지었으면 그 이름이다(비서 이름과 얼굴 스펙 DECISION6, DECISION24). 답 옆 이름표는 지금처럼 기본 비서 답에서 숨긴다 |
 | REQ10 | PR4. 사람 말풍선을 주색 면으로, 답의 글 문단을 흰 말풍선으로 묶는 rehype 플러그인을 더한다. 표, 코드, 그림, 카드는 말풍선 밖에 둔다. 도는 작업 과정의 접힌 줄을 청록 알약으로 그린다 |
 | REQ11 | PR4. 입력창을 떠 있는 둥근 상자로, 탭 바와 옆 막대의 골라진 곳을 옅은 주색 알약으로 바꾼다. 키보드 위에 붙는 규칙은 그대로다 |
 
@@ -213,10 +213,10 @@ Control Plane 의 안내는 이렇게 둔다.
 
 | 부분 | 바꾸는 곳 | 모양 |
 | --- | --- | --- |
-| 위 막대 | `shell/mobile-top-bar.tsx`, `shell/app-shell.tsx`, 새 `shell/assistant-face.tsx` | `app-shell` 이 대화 곳(`onChat`)이고, 제목이 앱 이름이고, 보관함 대화가 아닐 때만 `face` 를 넘긴다. 사용 사례, 연결, 설정 화면의 위 막대도 앱 이름을 보이지만 얼굴은 두지 않는다(스펙 DECISION8). 얼굴(28px 원, `bg-primary-soft`, 눈과 웃는 입을 `currentColor` 선으로 그린 인라인 SVG, `aria-hidden`)과 앱 이름을 한 묶음으로 두어, 상태 줄이 있을 때 지금 규칙(`group-has-[[data-status-line]]`)으로 함께 숨는다. 넓은 화면 머리 줄과 보관함에는 두지 않는다 |
-| 사람 말풍선 | `chat/message-bubble.tsx`, `chat/version-switcher.tsx` | `bg-primary text-primary-foreground rounded-xl rounded-br-sm`. 폭 70% 는 그대로. 말풍선 안의 요소는 주색 면 위 글자색을 쓴다. 스킬 칩은 `bg-card text-foreground`, 버전을 넘기는 단추와 그 글자는 `text-primary-foreground`, 그 단추의 마우스 올림은 `bg-primary-strong` 이다(`version-switcher` 에 말풍선 안 모양을 고르는 속성을 둔다). 초점 테두리는 말풍선과 같은 색이라 `outline-offset-2` 로 말풍선 밖 바탕 위에 그린다(바탕 위 4.9:1, 7.7:1). 보낸 시각은 지금처럼 말풍선 밖이다 |
+| 위 막대 | `shell/mobile-top-bar.tsx`, `shell/app-shell.tsx`, `chat/conversation-session.tsx`, 새 `shell/assistant-face.tsx` | 기본 대화는 `conversation-session` 이 `chosenAssistantName`(`lib/agent.ts`, 아바타 스펙의 `assistantNameOf` 와 같은 기본 이름 판단)으로 제목을 정한다. 이름이 처음 이름 "비서" 면 넘기지 않아 앱 이름이고, 사용자가 지은 이름이면 그 이름이다. `app-shell` 은 대화 곳(`onChat`)이고 보관함 대화가 아니며, 기본 대화이거나 화면이 정한 제목이 없을 때만 `face` 를 넘긴다. 사용 사례, 연결, 설정 화면의 위 막대도 앱 이름을 보이지만 얼굴은 두지 않는다(스펙 DECISION8). 얼굴(28px 원, `bg-primary-soft`, 눈과 웃는 입을 `currentColor` 선으로 그린 인라인 SVG, `aria-hidden`)과 앱 이름을 한 묶음으로 두어, 상태 줄이 있을 때 지금 규칙(`group-has-[[data-status-line]]`)으로 함께 숨는다. 넓은 화면 머리 줄과 보관함에는 두지 않는다 |
+| 사람 말풍선 | `chat/user-bubble.tsx`(저장된 행과 대기 말풍선이 함께 쓰는 상자), `chat/outgoing-message.tsx`(첨부를 올리는 동안), `chat/message-bubble.tsx`(스킬 칩), `chat/version-switcher.tsx`, `chat/document-chip.tsx` | `bg-primary text-primary-foreground rounded-xl rounded-br-sm`. 문서 칩은 칩 바탕 위 글자색(`text-foreground`)을 스스로 정한다. 폭 70% 는 그대로. 말풍선 안의 요소는 주색 면 위 글자색을 쓴다. 스킬 칩은 `bg-card text-foreground`, 버전을 넘기는 단추와 그 글자는 `text-primary-foreground`, 그 단추의 마우스 올림은 `bg-primary-strong` 이다(`version-switcher` 의 `onPrimary`. 초점 테두리도 `primary-foreground` 다). 초점 테두리는 말풍선과 같은 색이라 `outline-offset-2` 로 말풍선 밖 바탕 위에 그린다(바탕 위 4.9:1, 7.7:1). 보낸 시각은 지금처럼 말풍선 밖이다 |
 | 답 말풍선 | `chat/markdown-plugins.ts` 에 `rehypeAnswerBubbles`, `chat/markdown.tsx` 에 `bubbles` 속성, `chat/answer-body.tsx` 가 켠다 | 아래 "말풍선으로 묶기" |
-| 작업 과정 한 줄 | `chat/activity/activity-block.tsx`, `globals.css` | 도는 동안에는 바깥 상자의 테두리와 바탕을 없애고 머리 줄을 `rounded-full bg-pill text-pill-foreground` 알약으로 그린다. 앞에 `signal` 색 회전 표시, 지금 하는 일 문장, 대상 글, 걸린 시간이고 알약 안 글자는 모두 `pill-foreground` 다(지금 `text-muted-foreground` 인 대상 글과 시간도 바꾼다). 글자가 반짝이는 효과는 알약 안에서 `pill-foreground` 와 `foreground` 사이를 오가는 `.activity-shimmer-pill` 을 쓴다. 두 색 모두 알약 위 4.5:1 을 넘어 어느 순간에도 기준 아래로 내려가지 않는다. 누르면 알약 아래에 지금의 펼친 목록을 `rounded-lg border bg-card` 상자로 보인다. 끝나면 지금의 접힌 상자 줄로 돌아간다 |
+| 작업 과정 한 줄 | `chat/activity/activity-block.tsx`, `chat/activity/activity-line.tsx`(도는 줄, 400줄 상한 때문에 나눴다), `globals.css` | 도는 동안에는 바깥 상자의 테두리와 바탕을 없애고 머리 줄을 `rounded-full bg-pill text-pill-foreground` 알약으로 그린다. 앞에 `signal` 색 회전 표시, 지금 하는 일 문장, 대상 글, 걸린 시간이고 알약 안 글자는 모두 `pill-foreground` 다(지금 `text-muted-foreground` 인 대상 글과 시간도 바꾼다). 글자가 반짝이는 효과는 알약 안에서 `pill-foreground` 와 `foreground` 사이를 오가는 `.activity-shimmer-pill` 을 쓴다. 두 색 모두 알약 위 4.5:1 을 넘어 어느 순간에도 기준 아래로 내려가지 않는다. 누르면 알약 아래에 지금의 펼친 목록을 `rounded-lg border bg-card` 상자로 보인다. 끝나면 지금의 접힌 상자 줄로 돌아간다 |
 | 입력창 | `chat/composer.tsx` | `rounded-2xl border-input bg-card shadow-float`. 테두리는 3:1 을 지키려고 `input` 을 그대로 쓴다. 보내기 단추는 지금처럼 원형 주색 |
 | 탭 바와 옆 막대 | `shell/places.tsx` | 골라진 곳의 아이콘 뒤에 `rounded-full bg-primary-soft` 알약(탭 바는 44x28px, 옆 막대는 줄 전체), 글자는 본문 글자색과 `font-semibold`. 고르지 않은 곳은 `muted-foreground`. 탭 하나의 높이는 44px 이상이고 위아래 여백만 줄인다. 탭 바 바탕은 `bg-card` 와 위 테두리 |
 
@@ -226,6 +226,7 @@ Control Plane 의 안내는 이렇게 둔다.
 | --- | --- |
 | 문단, 제목, 목록, 인용, 가로줄, 출처 절(`section.answer-sources`) | 표, 코드 블록(mermaid 포함), 그림 하나뿐인 문단 |
 
+맨 위 자식만 본다. 목록이나 인용 안에 든 코드와 표는 그 글과 함께 말풍선 안에 남는다. 글을 끊으면 목록 번호와 인용 줄이 나뉘기 때문이다.
 말풍선은 `w-fit max-w-full rounded-xl rounded-tl-sm border border-border bg-card px-4 py-2.5` 이다. 글이 짧으면 왼쪽에 붙은 좁은 말풍선이고, 길면 대화 폭까지 넓어진다. 선택 카드와 결과 카드는 마크다운 조각 밖이라 말풍선 아래 대화 폭에 그대로 놓인다.
 플러그인은 흐림 효과(`rehypeRevealFade`)와 줄바꿈 처리 뒤 맨 끝에 돈다. 위치로 구간을 찾는 흐림이 먼저 끝나야 하기 때문이다. 다른 곳의 `Markdown`(작업 과정, 스킬 미리보기, 관리자 화면)은 `bubbles` 를 켜지 않아 바뀌지 않는다.
 흐르는 중에 표의 구분 줄이 도착하면 그 줄부터 말풍선 밖으로 옮겨진다. 한 번의 자리 이동이고 입력창은 다시 만들어지지 않는다(rule-69).

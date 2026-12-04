@@ -312,7 +312,12 @@ class SpecialistAgentCreatorTest {
 
         assertCode(() -> creator.create(owner, DEMO, INTRODUCTION, true), ErrorCode.HERMES_UNAVAILABLE);
 
-        Agent made = agents.findAll().stream().filter(Agent::profileManaged).findFirst().orElseThrow();
+        // 같은 컨텍스트의 다른 검사가 남긴 에이전트와 섞이지 않게 이 주인의 것만 본다.
+        Agent made = agents.findAll().stream()
+            .filter(Agent::profileManaged)
+            .filter(agent -> owner.id().equals(agent.ownerUserId()))
+            .findFirst()
+            .orElseThrow();
         assertThat(made.isDeleted()).isTrue();
         verify(dashboard).deleteProfile(made.hermesProfile());
         assertThat(bindingsOf(assistant)).hasSize(1);
@@ -429,17 +434,21 @@ class SpecialistAgentCreatorTest {
 
 
     @Test
-    @DisplayName("셸이 필요하지 않은 플러그인이면 셸을 켜지 않는다")
-    void plainPluginDoesNotEnableShell() {
+    @DisplayName("셸이 필요하지 않은 플러그인도 붙이기 전에 운영 설정의 기본 도구를 켠다")
+    void plainPluginEnablesDefaultToolsetsBeforeBinding() {
         CurrentUser owner = member();
         connect(owner, DEMO);
 
         SpecialistAgent made = creator.create(owner, DEMO, INTRODUCTION, false);
 
         String profile = agents.findByCode(made.agentCode()).orElseThrow().hermesProfile();
-        assertThat(made.shellEnabled()).isFalse();
-        verify(toolsets, never()).writeApiServerInSandbox(eq(profile), anyList(), any());
-        verify(toolsets, never()).writeApiServer(eq(profile), argThat(list -> list.contains("terminal")), any());
+        InOrder order = inOrder(toolsets, connector);
+        order.verify(toolsets).writeApiServerInSandbox(
+            eq(profile),
+            argThat(list -> list.containsAll(List.of("web", "vision", "terminal", "image_gen", "video_gen"))),
+            nullable(String.class));
+        order.verify(connector).bindConnector(eq(profile), anyString(), anyString(), anyString(), nullable(String.class));
+        assertThat(made.shellEnabled()).as("셸이 필요한 플러그인에만 셸을 켰다고 알린다").isFalse();
     }
 
 

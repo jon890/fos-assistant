@@ -98,7 +98,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("승인은 대화 흐름에, 넘기기는 「할 일」 탭에 보이고, 「내 브라우저」 를 보는 중에 새 승인이 와도 탭을 바꾸지 않는다", async ({
+test("승인과 넘기기는 대화 흐름에만 보이고, 「할 일」 탭은 대화로 안내하며, 「내 브라우저」 를 보는 중에 새 승인이 와도 탭을 바꾸지 않는다", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -108,24 +108,34 @@ test("승인은 대화 흐름에, 넘기기는 「할 일」 탭에 보이고, �
   const events = await routeEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
 
-  // 처음 열 때 이미 있던 승인은 대화 맨 아래에 보이고 패널은 열지 않는다(사용자 2026-12-03).
+  // 처음 열 때 이미 있던 승인과 넘기기는 띄운 답이 화면에 없어 대화 맨 아래에 보이고 패널은 열지 않는다(chat-flow-only spec REQ1).
   const summary = progressLine(page);
-  const inFlow = page.getByTestId("message-scroll").getByTestId("approval-card");
+  const scroll = page.getByTestId("message-scroll");
+  const inFlow = scroll.getByTestId("approval-card");
   await expect(summary).toHaveText("확인할 일 2건");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(inFlow).toHaveCount(1);
+  await expect(scroll.getByTestId("handoff-card")).toHaveCount(1);
 
-  // 셈에 패널에만 있는 넘기기가 섞였으니 한 줄을 누르면 패널을 연다.
+  // 한 줄을 눌러도 패널을 열지 않는다(REQ5).
   await summary.click();
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+
+  // 「할 일」 단추로 연 탭에는 카드를 다시 그리지 않고 대화로 안내한다(REQ6).
+  await openTodo(page);
   const todo = page.getByTestId("todo-tab-todo");
-  await expect(todo).toBeVisible();
-  await expect(todo.getByTestId("handoff-card")).toHaveCount(1);
-  // 패널에는 같은 승인 카드를 다시 그리지 않는다.
+  await expect(todo.getByTestId("todo-in-flow")).toContainText(
+    "확인할 일은 대화에 있어요",
+  );
+  await expect(todo.getByTestId("handoff-card")).toHaveCount(0);
   await expect(todo.getByTestId("approval-card")).toHaveCount(0);
+  await expect(todo).not.toContainText("지금 할 일이 없어요");
   // 넘기기를 고르기 전에는 「내 브라우저」 탭을 누를 수 없다.
   await expect(page.getByRole("tab", { name: "내 브라우저" })).toBeDisabled();
+  await todo.getByRole("button", { name: "대화에서 보기" }).click();
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 
-  await todo.getByRole("button", { name: "내 브라우저 열기" }).click();
+  await scroll.getByRole("button", { name: "내 브라우저 열기" }).click();
   await expect(page.getByTestId("handoff-panel")).toBeVisible();
   await expect(page.getByRole("tab", { name: "내 브라우저" })).toHaveAttribute(
     "aria-selected",
@@ -137,12 +147,11 @@ test("승인은 대화 흐름에, 넘기기는 「할 일」 탭에 보이고, �
   await events.bump();
   await expect(summary).toHaveText("확인할 일 3건", { timeout: 15_000 });
   await expect(page.getByTestId("handoff-panel")).toBeVisible();
-  await expect(todo).toHaveCount(0);
-
-  await page.getByRole("tab", { name: "맡긴 일" }).click();
   await expect(inFlow).toHaveCount(2);
 
-  // 보던 넘기기는 기억해 「내 브라우저」 탭으로 돌아간다.
+  // 보던 넘기기는 기억해 「맡긴 일」 탭에서 「내 브라우저」 탭으로 돌아간다.
+  await page.getByRole("tab", { name: "맡긴 일" }).click();
+  await expect(todo).toBeVisible();
   await page.getByRole("tab", { name: "내 브라우저" }).click();
   await expect(page.getByTestId("handoff-panel")).toBeVisible();
 });
@@ -260,7 +269,7 @@ test("「모두 승인」 중에 패널을 열었다 닫아도 끝까지 보내�
   expect(approvals.posts).toEqual([0, 1, 2].map((i) => sameTool(i).actionId));
 });
 
-test("「할 일」 탭의 넘기기 카드 「다 했어요」 는 패널을 닫고 정해 둔 글을 보낸다", async ({
+test("대화 흐름의 넘기기 카드 「다 했어요」 는 정해 둔 글을 보낸다", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -268,7 +277,6 @@ test("「할 일」 탭의 넘기기 카드 「다 했어요」 는 패널을 �
   const state = { handoffs: [HANDOFF] as unknown[], actions: [action(0)] };
   await routeTodo(page, conversationId, state);
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
   state.handoffs = [];
   await page
     .getByTestId("handoff-card")
@@ -295,8 +303,7 @@ test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「�
   const state = { handoffs: [payment] as unknown[], actions: [action(0)] };
   await routeTodo(page, conversationId, state);
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
-  const card = page.getByTestId("handoff-card");
+  const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
   await expect(card.getByRole("button", { name: "결제했어요" })).toBeVisible();
   await expect(card.getByRole("button", { name: "다 했어요" })).toHaveCount(0);
   state.handoffs = [];
@@ -317,8 +324,8 @@ test("「할 일」 탭을 보는 중에 기억한 넘기기가 닫히면 패널
   await routeTodo(page, conversationId, state);
   const events = await routeEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
   await page
+    .getByTestId("message-scroll")
     .getByTestId("handoff-card")
     .first()
     .getByRole("button", { name: "내 브라우저 열기" })

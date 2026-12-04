@@ -26,7 +26,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 2. 그 밖의 줄은 그 줄을 띄운 답(승인 줄 응답의 `rootExecutionId`) 바로 아래에 그린다.
 3. 그 답이 아직 받지 않은 앞 기록이거나 이전 버전으로 숨었으면 대화 맨 아래에 그린다. 패널로 보내지 않는다.
 
-위 막대 한 줄은 기다리는 승인을 센다. 누르면 셈에 패널에만 있는 것(넘기기, 다른 대화에서 기다리는 것)이 없을 때 패널을 열지 않고 대화 안의 맨 위 승인 카드로 간다. 새 승인 줄이 생겨도 패널을 저절로 열지 않는다(사용자 2026-12-02). 이 대화의 승인 알림으로 들어오면 패널을 열지 않고 그 승인 카드로 가며, 다른 대화에서 기다리는 것이 있을 때만 "할 일" 탭을 연다.
+위 막대 한 줄은 기다리는 승인을 센다. 누르면 패널을 열지 않고 대화 흐름의 맨 위 카드로 간다. 새 승인 줄이 생겨도 패널을 저절로 열지 않는다(사용자 2026-12-02). 승인 알림으로 들어와도 패널을 열지 않고 대화 흐름의 맨 위 카드로 간다. 다른 대화의 승인은 기본 대화 맨 아래 한 줄이 그 대화로 데려간다([확인할 카드는 대화 흐름에 두기](../../chat/chat-flow-only/README.md)).
 처음부터 끝나 있던 원고 저장("끝난 저장 N건 보기")만 옆 패널의 "할 일" 탭에 남는다. 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면" 과 [ADR-20261204 / side-panel-tasks](../../../../web/docs/adr/ADR-20261204-side-panel-tasks.md) 이 갖는다.
 코드는 `components/chat/approval-list.tsx`(상태를 드는 훅 `useApprovalList`)가 갖는다.
 
@@ -875,7 +875,7 @@ purge는 메시지와 첨부를 정리하면서 두 플러그인 테이블의 �
 | RF-05 | 다른 플러그인의 쓰기로, 상시 허락이 없거나 닫혔을 때 | 사용자 승인 | `PER_CALL_APPROVAL` | Control Plane 판정 | `ToolPolicyDecisionTest` |
 | RF-06 | `DESTRUCTIVE`, `FINANCIAL` 도구로 | 거절 | `RISK_NOT_OPEN` | Control Plane 판정. 설치가 모델에게서 뺀다 | `ToolPolicyDecisionTest` |
 | RF-07 | 먼저 살펴보기 트리 안에서 쓰기로 | 거절. 쓰기를 허용한 살펴보기는 사용자 승인 | `READ_ONLY_RUN`, `PER_CALL_APPROVAL` | Control Plane 판정 | `ToolPolicyDecisionTest` 의 살펴보기 시험 |
-| RF-08 | 셸과 `execute_code` 를 거쳐 인터넷으로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 셸 계열은 관리자 등급이다. 사건 실행 트리에서는 `fos-ctx` 의 도구 판정이 셸과 `execute_code` 호출을 막는다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md)) | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |
+| RF-08 | 셸과 `execute_code` 를 거쳐 인터넷으로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 셸 계열은 관리자 등급이다. 사건 실행 트리에서는 `fos-ctx` 의 도구 판정이 셸과 `execute_code` 호출을 막는다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md)). 도구 판정은 셸 계열 인자를 작업 기록의 원문으로만 받고 판정에 쓰지 않는다([ADR-20261203 / work-log](../../../adr/ADR-20261203-work-log.md)) | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |
 | RF-08a | `execute_code` 스크립트 안에서 플러그인 도구로 | 거절 | `NO_SESSION` | `fos-ctx` `pre_tool_call` | `test_read_data_flow` `test_connector_call_from_code_has_no_session_and_is_blocked` |
 | RF-09 | `web` 도구의 검색어나 주소로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 연결이 붙은 에이전트에서도 `web`은 주인 등급으로 둔다. 숨은 지시로 본문이 검색어나 주소에 실려 나갈 수 있는 위험을 감당한다(2026-10-08 사용자 결정(#320)) | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |
 | RF-10 | 내장 `browser` 도구의 주소로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 관리자 등급이고 profile 틀은 꺼 둔다. 사건 실행 트리에서는 도구 판정이 막는다 | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |

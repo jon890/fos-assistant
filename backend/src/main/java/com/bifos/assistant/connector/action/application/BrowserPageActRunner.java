@@ -9,7 +9,7 @@ import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOu
 import com.bifos.assistant.connector.action.application.port.ControlPlaneActionRunner;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
-import com.bifos.assistant.orchestration.application.WorkLogContexts;
+import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -41,7 +41,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
     private final BrowserAgentControl control;
     private final BrowserPageActs acts;
     private final AgentExecutionRepository executions;
-    private final WorkLogContexts contexts;
+    private final RunWorkLogs contexts;
 
 
     @Override

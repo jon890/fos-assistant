@@ -24,6 +24,8 @@ PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 # Control Plane 의 `ModelChoice.REASONING_EFFORTS` 와 같은 값이다.
 EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
+# Control Plane 의 `ProviderFailureKind` 와 같은 값이다.
+FAILURE_KINDS = frozenset({"QUOTA", "AUTH", "BILLING", "OVERLOAD", "UNAVAILABLE"})
 
 
 def _text(value) -> bool:
@@ -36,6 +38,24 @@ def _valid_model(model) -> bool:
     efforts = model.get("efforts")
     return (isinstance(efforts, list) and bool(efforts)
             and all(isinstance(effort, str) and effort in EFFORTS for effort in efforts))
+
+
+def python_pattern(pattern: str) -> str:
+    """선언의 Java 정규식을 Python 정규식으로 옮긴다. 이름 붙은 group 의 표기만 다르다."""
+    return pattern.replace("(?<", "(?P<").replace("(?P<=", "(?<=").replace("(?P<!", "(?<!")
+
+
+def _valid_failure(failure) -> bool:
+    """실패 패턴 하나다. 종류, 컴파일되는 패턴, 대화에 보일 안내 글을 갖는다."""
+    if not isinstance(failure, dict) or failure.get("kind") not in FAILURE_KINDS:
+        return False
+    if not _text(failure.get("pattern")) or not _text(failure.get("notice")):
+        return False
+    try:
+        re.compile(python_pattern(failure["pattern"]))
+    except re.error:
+        return False
+    return True
 
 
 def _valid_declaration(value) -> bool:
@@ -63,7 +83,9 @@ def _valid_declaration(value) -> bool:
     if not isinstance(readers, list) or not all(_text(reader) for reader in readers):
         return False
     pricing = value.get("pricing")
-    return (isinstance(value.get("pluginSettings"), dict) and isinstance(value.get("failures"), list)
+    failures = value.get("failures")
+    return (isinstance(value.get("pluginSettings"), dict) and isinstance(failures, list)
+            and all(_valid_failure(failure) for failure in failures)
             and isinstance(pricing, dict) and _text(pricing.get("provider")))
 
 

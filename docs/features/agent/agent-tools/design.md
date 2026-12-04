@@ -62,7 +62,7 @@
 
 - `Agent.sandboxOwner()`: 주인이 없거나 `GROUP` 이면 `a<id>`, 아니면 `u<주인>`.
 - `PRIVATE_ONLY_TOOLSETS` 에서 셸 계열을 뺀다. 사진 계열과 실행 공간 밖 도구는 남는다(스펙 DECISION14).
-- 공개 범위 변경(`changeVisibilityLocked`), 관리자 수정(`AgentAdminService.update`), 사용자 정리의 그룹 에이전트 넘기기(`AgentUserPurge.transferGroupAgents`)가 `sandboxOwner()` 를 바꾸면, 같은 잠금 안에서 실행 공간 도구가 켜진 경우 새 키로 `writeApiServerInSandbox` 를 부르고 `scripts/` 스킬이 있으면 `SkillPublisher` 로 다시 게시한다. `requireOwnerChangeSafe` 는 지운다.
+- 공개 범위 변경(`changeVisibilityLocked`), 관리자 수정(`AgentAdminService.update`), 사용자 정리의 그룹 에이전트 넘기기(`AgentUserPurge.transferGroupAgents`)가 `sandboxOwner()` 를 바꾸면, 같은 잠금 안에서 실행 공간 도구가 켜진 경우 새 키로 `writeApiServerInSandbox` 를 부르고 `scripts/` 스킬이 있으면 `SkillPublisher` 로 다시 게시한다. `requireOwnerChangeSafe` 는 지운다. 이 가운데 관리자 수정과 그룹 에이전트 넘기기의 주인 바꾸기는 [에이전트 도구 기본 열기](../open-agent-tools/design.md) PR1 이 먼저 넣었다. `GROUP` 의 `a<id>` 키와 공개 범위 변경, `SkillPublisher` 다시 게시는 아직 하지 않았다.
 - 「내 파일」 로 내주기(`McpFileSpaceTools`)는 이미 `agent.sandboxOwner()` 에서 읽어 요청자 `userId` 의 「내 파일」 에 넣는다. 작업 폴더 화면은 `u<사용자>` 로 고정이라 에이전트 공간을 보이지 않는다. 둘 다 바꾸지 않는다.
 - `AgentPendingToolsets.enablePending` 의 「그룹이거나 주인이 없으면 `NOT_ALLOWED`」 를 셸 계열에 한해 푼다. 데이터 마이그레이션으로 그룹 공개 에이전트의 `pending_default_toolsets` 에 셸 계열을 더한다.
 

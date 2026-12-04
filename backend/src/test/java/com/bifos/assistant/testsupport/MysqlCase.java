@@ -31,6 +31,8 @@ public @interface MysqlCase {
         /** Flyway 마이그레이션이 실제 DDL 로 만든 스키마(FK, 제약, 색인)에 기대는 동작이다. */
         MIGRATION_DDL,
         /** 저장소 인터페이스 밖의 쿼리가 MySQL 문법을 지나는지 본다(rule-51 이 이 검사에 맡긴 몫). */
-        QUERY_OUTSIDE_REPOSITORY
+        QUERY_OUTSIDE_REPOSITORY,
+        /** MySQL 은 단일 표 UPDATE 의 SET 대입을 왼쪽부터 평가해 앞 칸의 새 값을 뒤 칸이 읽는다. H2 는 갱신 전 값을 읽는다. */
+        UPDATE_ASSIGNMENT_ORDER
     }
 }

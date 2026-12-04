@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  executionProviderLabel,
   knownProviderLabel,
   providerLabel,
 } from "../../src/lib/provider-label.ts";
@@ -36,4 +37,14 @@ test("knownProviderLabel 은 모르는 id 와 빈 값에 null 을 준다", () =>
   assert.equal(knownProviderLabel("   "), null);
   assert.equal(knownProviderLabel(null), null);
   assert.equal(knownProviderLabel(undefined), null);
+});
+
+test("실행 기록 줄은 서버가 실은 개인 구독 이름을 먼저 쓰고 없으면 provider 표를 쓴다", () => {
+  assert.equal(
+    executionProviderLabel({ provider: "personal-hermes", providerLabel: "Claude 구독" }),
+    "Claude 구독",
+  );
+  assert.equal(executionProviderLabel({ provider: "openai-codex", providerLabel: null }), "ChatGPT 구독");
+  assert.equal(executionProviderLabel({ provider: "openai-codex" }), "ChatGPT 구독");
+  assert.equal(executionProviderLabel({ provider: null, providerLabel: " " }), null);
 });
