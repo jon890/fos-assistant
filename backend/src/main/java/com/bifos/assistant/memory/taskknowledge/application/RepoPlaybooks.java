@@ -1,6 +1,8 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook;
+import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook.Section;
 import com.bifos.assistant.shared.util.Sha256;
 import java.io.IOException;
 import java.net.IDN;
@@ -26,7 +28,7 @@ public class RepoPlaybooks {
     private static final List<String> FILES = List.of("PLAYBOOK.md", "references/access.md",
         "references/flow.md", "references/blocks.md", "references/handoff.md");
 
-    private final List<Playbook> playbooks;
+    private final List<RepoPlaybook> playbooks;
 
 
     public RepoPlaybooks(ResourcePatternResolver resources) throws IOException {
@@ -44,18 +46,18 @@ public class RepoPlaybooks {
     }
 
 
-    public List<Playbook> all() {
+    public List<RepoPlaybook> all() {
         return playbooks;
     }
 
 
-    public Optional<Playbook> find(String site) {
+    public Optional<RepoPlaybook> find(String site) {
         return playbooks.stream().filter(playbook -> playbook.site().equals(site)).findFirst();
     }
 
 
     public List<String> sitesForConnector(String connector) {
-        return playbooks.stream().filter(playbook -> connector.equals(playbook.connector())).map(Playbook::site).toList();
+        return playbooks.stream().filter(playbook -> connector.equals(playbook.connector())).map(RepoPlaybook::site).toList();
     }
 
 
@@ -65,12 +67,12 @@ public class RepoPlaybooks {
         }
         var known = find(site.strip().toLowerCase(Locale.ROOT));
         if (known.isPresent()) {
-            return known.map(Playbook::site);
+            return known.map(RepoPlaybook::site);
         }
         String host = host(site);
         String match = null;
         int longest = 0;
-        for (Playbook playbook : playbooks) {
+        for (RepoPlaybook playbook : playbooks) {
             for (String domain : playbook.domains()) {
                 if (domain.length() > longest && LoginSites.belongs(host, domain)) {
                     match = playbook.site();
@@ -107,7 +109,7 @@ public class RepoPlaybooks {
     }
 
 
-    private static Playbook parse(String site, Map<String, String> files) {
+    private static RepoPlaybook parse(String site, Map<String, String> files) {
         require(files.keySet().containsAll(FILES), site);
         String[] main = files.get(FILES.getFirst()).replace("\r\n", "\n").split("(?m)^---[ \\t]*\\n", 3);
         require(main.length == 3 && main[0].isEmpty(), site);
@@ -134,7 +136,7 @@ public class RepoPlaybooks {
             readSections(site, file, file.equals(FILES.getFirst()) ? main[2] : source.replace("\r\n", "\n"), sections);
         }
         String version = HexFormat.of().formatHex(digest.digest(), 0, 4);
-        return new Playbook(site, metadata.get("title"), hosts, connector, version, List.copyOf(sections.values()));
+        return new RepoPlaybook(site, metadata.get("title"), hosts, connector, version, List.copyOf(sections.values()));
     }
 
 
@@ -164,16 +166,5 @@ public class RepoPlaybooks {
         if (!valid) {
             throw new IllegalStateException("잘못된 작업 지식 파일: " + subject);
         }
-    }
-
-
-    public record Playbook(String site, String title, List<String> domains, String connector, String version, List<Section> sections) {
-
-        public String ref(String section) {
-            return "repo:" + site + "#" + section;
-        }
-    }
-
-    public record Section(String key, String title, String file, String body) {
     }
 }

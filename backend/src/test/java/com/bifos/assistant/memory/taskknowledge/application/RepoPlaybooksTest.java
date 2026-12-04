@@ -3,13 +3,14 @@ package com.bifos.assistant.memory.taskknowledge.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.core.io.PathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
@@ -31,7 +32,7 @@ class RepoPlaybooksTest {
 
         var shopping = playbooks.find("naver-shopping").orElseThrow();
         assertThat(shopping.version()).matches("[0-9a-f]{8}");
-        assertThat(shopping.sections()).extracting(RepoPlaybooks.Section::key).contains("blocks", "screen-flow", "past-purchases");
+        assertThat(shopping.sections()).extracting(RepoPlaybook.Section::key).contains("blocks", "screen-flow", "past-purchases");
     }
 
 
@@ -64,7 +65,7 @@ class RepoPlaybooksTest {
             @Override
             public Resource[] getResources(String location) throws java.io.IOException {
                 try (var files = Files.walk(site)) {
-                    return files.filter(Files::isRegularFile).map(PathResource::new).toArray(Resource[]::new);
+                    return files.filter(Files::isRegularFile).map(FileSystemResource::new).toArray(Resource[]::new);
                 }
             }
         };

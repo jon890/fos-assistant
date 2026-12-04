@@ -2,8 +2,8 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
-import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks.Playbook;
-import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks.Section;
+import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook;
+import com.bifos.assistant.memory.taskknowledge.application.dto.RepoPlaybook.Section;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -48,13 +48,13 @@ public class McpTaskKnowledgeRead {
 
 
     public Map<String, Object> read(McpCaller caller, JsonNode arguments) {
-        Optional<Playbook> matched = arguments.has("site")
+        Optional<RepoPlaybook> matched = arguments.has("site")
             ? playbooks.siteKey(arguments.path("site").asString()).flatMap(playbooks::find) : Optional.empty();
         if (matched.isEmpty()) {
             return result(Map.of("items", List.of(), "sites", playbooks.all().stream()
                 .map(playbook -> Map.of("site", playbook.site(), "title", playbook.title(), "domains", playbook.domains())).toList()));
         }
-        Playbook playbook = matched.get();
+        RepoPlaybook playbook = matched.get();
         String key = arguments.path("section").asString("").strip();
         Optional<Section> section = playbook.sections().stream().filter(candidate -> candidate.key().equals(key)).findFirst();
         if (section.isPresent()) {
@@ -70,7 +70,7 @@ public class McpTaskKnowledgeRead {
     }
 
 
-    private String record(McpCaller caller, Playbook playbook, String section, String title, String mode) {
+    private String record(McpCaller caller, RepoPlaybook playbook, String section, String title, String mode) {
         String ref = playbook.ref(section);
         String callId = caller.context().toolCallId();
         trail.read(caller.executionId(), ref, playbook.version(), mode, callId);
