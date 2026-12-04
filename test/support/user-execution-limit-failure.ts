@@ -38,7 +38,7 @@ globalThis.fetch = async (input, options) => {
 const context = {
   api: "http://fixture.invalid",
   tokens: { aunt: "aunt", kid: "kid", dad: "dad", signin: "signin" },
-  hermes: { slowRuns() {}, resetRunConcurrency() {} },
+  hermes: { holdRuns: () => () => {}, runConcurrency: () => ({ held: 0 }) },
 } as unknown as Context;
 
 try {
