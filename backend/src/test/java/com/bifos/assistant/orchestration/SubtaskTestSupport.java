@@ -150,6 +150,7 @@ abstract class SubtaskTestSupport {
         // 마무리한 일은 커밋 뒤 스레드가 결과 답을 열거나 실패 묶음을 남긴다. 그 쓰기가 다음 검사로 새지 않게 끝나기를 기다린다.
         eventually(
             () -> subtasks.findFinishedWithUndeliveredRuns().isEmpty()
+                && jdbc.queryForObject("SELECT COUNT(*) FROM result_delivery WHERE status = 'DELIVERING'", Long.class) == 0
                 && executions.findAll().stream().noneMatch(e -> e.status().name().equals("RUNNING")),
             "마무리한 일의 결과 전달이 끝난다");
         jdbc.update("DELETE FROM connector_action");
@@ -217,9 +218,10 @@ abstract class SubtaskTestSupport {
     }
 
 
-    /** 그 표지의 지시가 대역 Hermes 에 제출됐다. */
+    /** 그 표지의 지시가 대역 Hermes 에 제출됐다. 일의 결과 답은 줄 이름에 표지가 들어 있어 세지 않는다. */
     boolean submitted(String mark) {
-        return stub().received().stream().anyMatch(command -> command.input().contains(mark));
+        return stub().received().stream()
+            .anyMatch(command -> command.input().contains(mark) && !command.input().contains(RESULT_ANSWER));
     }
 
 
