@@ -131,23 +131,13 @@ public class ProductOffer extends CreatedAtEntity {
     }
 
 
-    /** 준비가 승인 줄을 열지 못했다. 같은 카드로 다시 고를 수 있게 되돌린다. */
-    public void reopen() {
-        if (status != OfferStatus.CHOSEN || actionId != null) {
-            throw new IllegalStateException("product offer is not reopenable");
-        }
-        this.status = OfferStatus.OPEN;
-        this.choice = null;
-    }
-
-
-    /** 골랐는데 아직 승인 줄을 적지 못한 카드인가. 앞 고르기가 승인 카드를 열기 전에 끊기면 이 상태로 남고, 다시 고르기가 이어서 연다. */
+    /** 사용자가 골랐고 아직 시작한 승인 줄이 없는가. */
     public boolean awaitingCheckout() {
         return status == OfferStatus.CHOSEN && actionId == null;
     }
 
 
-    /** 이 카드의 고르기 시도가 연 승인 줄을 적는다. 부르는 쪽이 지금 적힌 시도가 그 시도인지 본다. */
+    /** 이 카드가 연 승인 줄을 적는다. 카드 줄을 잠근 트랜잭션에서 부른다. */
     public void attach(Long actionId) {
         if (!awaitingCheckout()) {
             throw new IllegalStateException("product offer is not awaiting checkout");
