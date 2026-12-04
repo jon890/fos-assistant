@@ -25,6 +25,10 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     List<DelegatedSubtask> findByWorkIdOrderBySeqAsc(Long workId);
 
 
+    /** 그 사용자의 그 대화의 줄이다. 카드 조회가 읽는다. */
+    List<DelegatedSubtask> findByUserIdAndConversationIdOrderByWorkIdAscSeqAsc(Long userId, Long conversationId);
+
+
     List<DelegatedSubtask> findByUserIdAndStatus(Long userId, SubtaskStatus status);
 
 

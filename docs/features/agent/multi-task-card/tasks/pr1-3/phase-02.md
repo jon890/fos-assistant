@@ -38,7 +38,7 @@
 
 ### 2. 줄 상태와 카드 상태 계산
 
-새 `backend/src/main/java/com/bifos/assistant/connector/handoff/application/WorkCardState.java`(정적 함수). `application.dto` 의 enum 을 돌려주므로 `domain` 에 두지 않는다(`PackageLayoutRules` 의 domain 은 dto 를 쓰지 않는다).
+새 `backend/src/main/java/com/bifos/assistant/connector/handoff/application/WorkCardState.java`(package-private 정적 함수). `application.dto` 의 enum 을 돌려주므로 `domain` 에 두지 않고(`PackageLayoutRules` 의 domain 은 dto 를 쓰지 않는다), 빈이 아닌 공개 타입을 막는 규칙 때문에 같은 패키지에서만 쓴다. 단위 테스트도 같은 패키지에 둔다.
 
 - `line(status, previousStatuses, needsAction)`: 설계의 줄 상태 표. `RUNNING` 은 진행 중, `PAUSED` 는 사람 손이 있으면 확인 필요 아니면 진행 중, `WAITING` 은 앞이 모두 `SUCCEEDED` 면 차례 대기 아니면 앞 작업 대기(앞이 `FAILED`, `SKIPPED` 면 못 함, `STOPPED` 면 그만둠으로 보임), `BROWSER_WAIT` 는 브라우저 대기, 끝 상태는 끝남, 실패, 못 함, 그만둠.
 - `card(lines, workStopped, summarizing)`: 확인 필요 줄이 있으면 `NEEDS_ACTION`. 아니면 끝나지 않은 줄이 있거나 `summarizing` 이면 `RUNNING`. `workStopped` 면 `STOPPED`. 끝남이 있으면 `SUCCEEDED`, 실패나 못 함이 있으면 `FAILED`, 아니면 `STOPPED`.
@@ -63,7 +63,7 @@
 
 ### 5. 테스트
 
-- 새 `backend/src/test/java/com/bifos/assistant/connector/handoff/WorkCardStateTest.java`(단위): 줄 상태 표의 각 행, 카드 상태(확인 필요 우선, 기다리는 줄만 남은 카드는 진행 중, 결과를 정리하는 중은 진행 중, 끝남이 섞인 실패는 끝남, 모두 실패나 못 함은 실패, 모두 그만둠은 그만둠, 일 그만두기는 그만둠).
+- 새 `backend/src/test/java/com/bifos/assistant/connector/handoff/application/WorkCardStateTest.java`(단위): 줄 상태 표의 각 행, 카드 상태(확인 필요 우선, 기다리는 줄만 남은 카드는 진행 중, 결과를 정리하는 중은 진행 중, 끝남이 섞인 실패는 끝남, 모두 실패나 못 함은 실패, 모두 그만둠은 그만둠, 일 그만두기는 그만둠).
 - 새 `backend/src/test/java/com/bifos/assistant/connector/handoff/WorkTaskCardsTest.java`(통합, 카드 API 를 HTTP 로 부른다. `DelegatedTaskCardsTest` 의 호출 방식을 따른다): 하위 작업 셋인 일은 저장 직후 카드 하나이고 `subtasks` 가 셋이며 하위 작업 실행이 따로 카드가 되지 않는다. 하나인 일은 30초 전에 카드가 아니고 `recheckAt` 이 일을 만든 시각 뒤 30초다(시계 고정). 줄 하나가 로그인 넘기기에서 멈추면 그 줄과 카드가 `NEEDS_ACTION` 이고 `handoffIds` 에 그 넘기기가 있다. 모두 끝나 결과 답 전이면 `summarizing` 참, 결과 답이 끝나면 `SUCCEEDED` 와 `resultExecutionId`. 다른 사용자의 대화는 `CONVERSATION_NOT_FOUND`. `/works/{workId}/stop` 응답의 `card` 가 그만둠인 그 일 카드다. 결과 답이 실패한 끝난 일은 `resultDelivery.status` 가 `FAILED` 이고 `resultExecutionId` 가 비어 있다. 하위 작업의 넘기기를 닫은 뒤 시작한 상관없는 사람 turn 이 일 카드에 묶이지 않는다.
 - `DelegatedTaskCardsTest` 의 기존 사례가 통과한다(맡긴 일 카드는 새 칸만 비어 있다).
 
@@ -89,15 +89,15 @@ node --test test/repo/doc-files.test.ts
 | `backend/src/main/java/com/bifos/assistant/orchestration/infra/DelegatedSubtaskRepository.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/WorkCardState.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/DeliveryRef.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/WorkCardsView.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/presentation/ConnectorHandoffController.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/SubtaskLineState.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/SubtaskLineView.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/WorkTaskCards.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/TaskCardView.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskCards.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/connector/handoff/WorkCardStateTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/connector/handoff/application/WorkCardStateTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/connector/handoff/WorkTaskCardsTest.java` | 신규 |
-| `backend/src/test/java/com/bifos/assistant/connector/handoff/DelegatedTaskCardsTest.java` | 수정 |
 | `docs/features/chat/mobile-default-chat/spec.md` | 수정 |
 | `docs/features/chat/mobile-default-chat/design.md` | 수정 |
 | `docs/features/agent/delegated-work/spec.md` | 수정 |

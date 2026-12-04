@@ -95,6 +95,8 @@ stateDiagram-v2
 
 카드는 저장하지 않는다. 대화의 실행 줄과 판정 줄을 읽어 조회할 때 만든다(spec DECISION11, ADR-074 의 지금 화면과 같은 방식). `GET /api/v1/chat/conversations/{conversationId}/tasks` 가 카드 목록과 다시 읽을 시각(`recheckAt`)을 함께 준다. 구현은 `DelegatedTaskCards` 다.
 
+하위 작업으로 나눠 맡긴 일(일)은 일 하나가 카드 하나다. 카드 상태는 하위 작업 줄의 상태로 정하고, 하위 작업 실행과 그 판정 줄은 아래 표의 맡긴 일 카드에 들지 않는다. 하위 작업의 넘기기를 닫은 뒤의 turn 도 묶지 않는다. 일 카드의 칸과 상태 계산, 카드가 되는 때는 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "카드 응답" 이 갖고, 구현은 `WorkTaskCards` 다.
+
 | 항목 | 원본 |
 | --- | --- |
 | 카드 하나 | 맡긴 일 하나다. 기준은 turn 이 바로 맡긴 실행(`delegation_key` 가 있고 부모가 루트)이다. 그 아래 손자 실행은 같은 카드다. 비서가 플러그인을 바로 불러 멈췄으면 그 turn 의 루트 실행이 기준이다(spec DECISION17) |

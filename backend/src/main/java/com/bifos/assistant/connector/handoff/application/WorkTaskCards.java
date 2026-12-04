@@ -1,0 +1,200 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.application.dto.AgentLabel;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
+import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
+import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
+import com.bifos.assistant.connector.handoff.application.dto.WorkCardsView;
+import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.usage.execution.application.ExecutionProgress;
+import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
+import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 일 하나를 카드 하나로 만든다(docs/features/agent/multi-task-card/design.md 의 「카드 응답」). 줄 상태와 카드 상태는 {@link WorkCardState} 가 계산한다.
+ * 맡긴 일 카드는 {@link DelegatedTaskCards} 가 만들고, 하위 작업 실행과 그 판정 줄을 이 클래스에 넘긴다.
+ */
+@Component
+@RequiredArgsConstructor
+class WorkTaskCards {
+
+    private final WorkViews works;
+    private final ResultDeliveryReads deliveries;
+    private final AgentService agents;
+    private final ExecutionProgress progress;
+    private final ConnectorToolNames toolNames;
+
+
+    /**
+     * 그 대화의 일 카드다. 하위 작업이 둘 이상인 일은 늘 카드다. 하나인 일은 넘기기나 승인 줄이 있거나 일을 만든 뒤 {@code cardAfter} 가 지났을 때 카드다.
+     *
+     * @param runs 하위 작업 실행과 그 아래 실행({@code subtask_id} 가 있다)
+     * @param rows 그 실행들이 낸 판정 줄
+     */
+    WorkCardsView build(Long userId, Long conversationId, List<AgentExecution> runs, List<TaskActionRow> rows, Instant now, Duration cardAfter) {
+        List<WorkSubtaskView> all = works.of(userId, conversationId);
+        if (all.isEmpty()) {
+            return new WorkCardsView(List.of(), null);
+        }
+        Map<Long, AgentExecution> runById = runs.stream().collect(Collectors.toMap(AgentExecution::id, run -> run, (a, b) -> a));
+        Map<Long, List<TaskActionRow>> rowsBySubtask = new LinkedHashMap<>();
+        for (TaskActionRow row : rows) {
+            AgentExecution origin = runById.get(row.originExecutionId());
+            if (origin != null && origin.subtaskId() != null) {
+                rowsBySubtask.computeIfAbsent(origin.subtaskId(), id -> new ArrayList<>()).add(row);
+            }
+        }
+        Map<Long, ResultDelivery> byWork = deliveries.byWork(conversationId);
+        Map<Long, Agent> labels = agents.byIds(all.stream().map(WorkSubtaskView::agentId).distinct().toList());
+        Map<Long, List<WorkSubtaskView>> grouped = all.stream()
+            .collect(Collectors.groupingBy(WorkSubtaskView::workId, LinkedHashMap::new, Collectors.toList()));
+        List<TaskCardView> cards = new ArrayList<>();
+        Instant recheckAt = null;
+        for (List<WorkSubtaskView> work : grouped.values()) {
+            WorkSubtaskView first = work.getFirst();
+            boolean hasRows = work.stream().anyMatch(line -> !rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).isEmpty());
+            Instant cardAt = first.queuedAt().plus(cardAfter);
+            if (work.size() < 2 && !hasRows && now.isBefore(cardAt)) {
+                if (first.workFinishedAt() == null) {
+                    recheckAt = recheckAt == null || cardAt.isBefore(recheckAt) ? cardAt : recheckAt;
+                }
+                continue;
+            }
+            cards.add(card(work, rowsBySubtask, runById, byWork.get(first.workId()), labels));
+        }
+        return new WorkCardsView(cards, recheckAt);
+    }
+
+
+    private TaskCardView card(
+        List<WorkSubtaskView> work,
+        Map<Long, List<TaskActionRow>> rowsBySubtask,
+        Map<Long, AgentExecution> runById,
+        ResultDelivery delivery,
+        Map<Long, Agent> labels) {
+        WorkSubtaskView first = work.getFirst();
+        Map<Long, SubtaskStatus> statuses = work.stream()
+            .collect(Collectors.toMap(WorkSubtaskView::subtaskId, WorkSubtaskView::status));
+        Map<Long, SubtaskLineState> lineStates = new LinkedHashMap<>();
+        for (WorkSubtaskView line : work) {
+            List<SubtaskStatus> previous = line.dependsOn().stream().map(statuses::get).filter(Objects::nonNull).toList();
+            boolean needsAction = rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(TaskActionRow::needsAction);
+            lineStates.put(line.subtaskId(), WorkCardState.line(line.status(), previous, needsAction));
+        }
+        boolean stopped = first.workStoppedAt() != null;
+        boolean summarizing = first.workFinishedAt() != null && !stopped
+            && work.stream().anyMatch(line -> line.status() == SubtaskStatus.SUCCEEDED)
+            && (delivery == null || delivery.status() == DeliveryStatus.DELIVERING);
+        TaskCardState state = WorkCardState.card(lineStates.values(), stopped, summarizing);
+        Map<Long, TaskCardProgress> lineProgress = progressOf(work, lineStates, runById);
+        List<SubtaskLineView> lines = new ArrayList<>();
+        List<UUID> handoffIds = new ArrayList<>();
+        List<UUID> approvalIds = new ArrayList<>();
+        for (WorkSubtaskView line : work) {
+            List<TaskActionRow> its = rowsBySubtask.getOrDefault(line.subtaskId(), List.of());
+            List<UUID> handoffs = its.stream().filter(TaskActionRow::openHandoff).map(TaskActionRow::publicId).toList();
+            List<UUID> approvals = its.stream()
+                .filter(row -> row.shownApproval() || state == TaskCardState.STOPPED && row.status() == ActionStatus.REJECTED
+                    && ConnectorActionService.TASK_STOPPED.equals(row.errorCode()))
+                .map(TaskActionRow::publicId)
+                .toList();
+            handoffIds.addAll(handoffs);
+            approvalIds.addAll(approvals);
+            lines.add(new SubtaskLineView(line.subtaskId(), line.name(), AgentLabel.of(labels.get(line.agentId())),
+                lineStates.get(line.subtaskId()), lineProgress.get(line.subtaskId()), handoffs, approvals));
+        }
+        Long resultExecutionId = state == TaskCardState.SUCCEEDED && delivery != null && delivery.status() == DeliveryStatus.DELIVERED
+            ? delivery.lastAttemptExecutionId()
+            : null;
+        return new TaskCardView(
+            null,
+            first.originExecutionId(),
+            state,
+            AgentLabel.of(labels.get(first.agentId())),
+            first.queuedAt(),
+            handoffIds,
+            approvalIds,
+            null,
+            resultExecutionId,
+            state == TaskCardState.RUNNING || state == TaskCardState.NEEDS_ACTION ? latestProgress(work, lineStates, lineProgress, runById) : null,
+            first.workId(),
+            first.originExecutionId() == null ? first.questionMessageId() : null,
+            summarizing,
+            delivery == null ? null : new DeliveryRef(delivery.id(), delivery.status().name()),
+            lines);
+    }
+
+
+    /** 진행 중이거나 확인 필요인 줄마다 그 줄의 지금 실행의 마지막 안내, 없으면 마지막으로 시작한 도구다. */
+    private Map<Long, TaskCardProgress> progressOf(
+        List<WorkSubtaskView> work, Map<Long, SubtaskLineState> lineStates, Map<Long, AgentExecution> runById) {
+        Map<Long, AgentExecution> sources = new LinkedHashMap<>();
+        for (WorkSubtaskView line : work) {
+            SubtaskLineState state = lineStates.get(line.subtaskId());
+            AgentExecution current = line.currentExecutionId() == null ? null : runById.get(line.currentExecutionId());
+            if (current != null && (state == SubtaskLineState.RUNNING || state == SubtaskLineState.NEEDS_ACTION)) {
+                sources.put(line.subtaskId(), current);
+            }
+        }
+        if (sources.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> texts = progress.lines(sources.values());
+        Map<Long, String> tools = progress.lastTools(sources.values().stream()
+            .map(AgentExecution::id)
+            .filter(id -> !texts.containsKey(id))
+            .toList());
+        Map<String, ConnectorToolName> connectors = toolNames.namesOf(Set.copyOf(tools.values()));
+        Map<Long, TaskCardProgress> found = new LinkedHashMap<>();
+        sources.forEach((subtaskId, run) -> {
+            String text = texts.get(run.id());
+            String tool = text == null ? tools.get(run.id()) : null;
+            if (text != null || tool != null) {
+                found.put(subtaskId, new TaskCardProgress(text, tool, tool == null ? null : connectors.get(tool)));
+            }
+        });
+        return found;
+    }
+
+
+    /** 카드의 한 줄은 가장 늦게 시작한 진행 중 줄의 것이다. */
+    private static TaskCardProgress latestProgress(
+        List<WorkSubtaskView> work,
+        Map<Long, SubtaskLineState> lineStates,
+        Map<Long, TaskCardProgress> lineProgress,
+        Map<Long, AgentExecution> runById) {
+        return work.stream()
+            .filter(line -> lineProgress.containsKey(line.subtaskId()))
+            .filter(line -> lineStates.get(line.subtaskId()) == SubtaskLineState.RUNNING)
+            .max(Comparator.comparing(line -> runById.get(line.currentExecutionId()).startedAt()))
+            .map(line -> lineProgress.get(line.subtaskId()))
+            .orElse(null);
+    }
+}
