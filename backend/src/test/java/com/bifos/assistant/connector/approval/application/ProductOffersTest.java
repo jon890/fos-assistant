@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
+import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
@@ -147,6 +150,24 @@ class ProductOffersTest extends FinancialConnectorTestBase {
         }
         offer.put("v", 2);
         assertThat(showCard(UUID.randomUUID().toString()).message()).contains("만들지 못했다");
+        assertThat(offers.list(user, conversationId())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 없는 실행이 카드 도구를 부르면 ATTENDED_ONLY 거절 줄만 남고 카드 도구 HTTP 와 카드 줄이 없다")
+    void unattendedRunCannotShowCard() {
+        assertThat(jdbc.update("update agent_execution set unattended = true where hermes_session_id = ?", session)).isEqualTo(1);
+        String call = UUID.randomUUID().toString();
+
+        var answer = showCard(call);
+
+        assertThat(answer.allowed()).isFalse();
+        assertThat(answer.actionId()).isNull();
+        var recorded = actions.findByDedupeKey(ConnectorActionKey.of(profile, session, session, call).value()).orElseThrow();
+        assertThat(recorded.decision()).isEqualTo(ActionDecision.DENIED);
+        assertThat(recorded.denyReason()).isEqualTo(ActionDenyReason.ATTENDED_ONLY);
+        assertThat(offerCalls.get()).isZero();
         assertThat(offers.list(user, conversationId())).isEmpty();
     }
 

@@ -29,7 +29,7 @@ class MemoryDocumentControllerTest {
         when(currentUser.require()).thenReturn(DAD);
         when(memories.collectionsFor(DAD)).thenReturn(MemoryCollection.DEFAULTS);
 
-        assertThat(new MemoryDocumentController(memories, currentUser).collections())
+        assertThat(new MemoryDocumentController(memories, currentUser, null).collections())
             .extracting(CollectionView::key, CollectionView::displayName)
             .contains(tuple("identity", "신원"))
             .hasSize(MemoryCollection.DEFAULTS.size());
