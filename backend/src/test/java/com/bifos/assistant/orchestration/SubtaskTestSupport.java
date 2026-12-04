@@ -50,12 +50,16 @@ import org.springframework.beans.factory.annotation.Autowired;
  * 하위 작업 통합 검사의 공통 준비다. 대역 Hermes 는 지시에 든 표지마다 문을 두어 그 실행을 붙잡고, 문을 열면 {@code <표지> 결과} 로 끝난다.
  *
  * <p>일을 만드는 MCP 도구는 아직 없어 {@link SubtaskScheduler#create} 로 바로 저장한다. 맡긴 답의 실행은 사람 turn 하나로 만든다.
+ *
+ * <p>마무리한 일은 결과 답을 연다. 깨우기가 꺼진 검사에서는 그 일이 실행 없는 실패 묶음으로 남는다.
  */
 abstract class SubtaskTestSupport {
 
     static final Duration WAIT_LIMIT = Duration.ofSeconds(15);
     static final String WORKER = "subtask-worker";
     private static final String CHIEF = "subtask-chief";
+    /** 일의 결과 답 입력의 머리다({@code WorkResultSource}). */
+    static final String RESULT_ANSWER = "맡긴 일이 모두 끝났다";
 
     @Autowired
     TestPrimaryAgents primaries;
@@ -118,6 +122,7 @@ abstract class SubtaskTestSupport {
     void setUpSubtasks() {
         stub().reset();
         jdbc.update("DELETE FROM connector_action");
+        jdbc.update("DELETE FROM result_delivery");
         subtasks.deleteAll();
         executionEvents.deleteAll();
         executions.deleteAll();
@@ -142,13 +147,24 @@ abstract class SubtaskTestSupport {
             () -> subtasks.findAll().stream().allMatch(row -> row.status().terminal())
                 && executions.findAll().stream().noneMatch(e -> e.status().name().equals("RUNNING")),
             "남은 하위 작업과 실행이 끝난다");
+        // 마무리한 일은 커밋 뒤 스레드가 결과 답을 열거나 실패 묶음을 남긴다. 그 쓰기가 다음 검사로 새지 않게 끝나기를 기다린다.
+        eventually(
+            () -> subtasks.findFinishedWithUndeliveredRuns().isEmpty()
+                && executions.findAll().stream().noneMatch(e -> e.status().name().equals("RUNNING")),
+            "마무리한 일의 결과 전달이 끝난다");
         jdbc.update("DELETE FROM connector_action");
     }
 
 
-    /** 대역 Hermes 가 지시에 든 표지의 문이 열릴 때까지 기다린 뒤 답한다. 표지가 없으면 바로 답한다. */
+    /**
+     * 대역 Hermes 가 지시에 든 표지의 문이 열릴 때까지 기다린 뒤 답한다. 표지가 없으면 바로 답한다. 일의 결과 답은 줄 이름에 표지가 들어 있으므로 표지를 보지 않고
+     * 바로 답한다.
+     */
     void answerByMarks() {
         stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result("run-" + UUID.randomUUID(), "completed", "결과 답");
+            }
             for (Map.Entry<String, CountDownLatch> gate : gates.entrySet()) {
                 if (command.input().contains(gate.getKey())) {
                     await(gate.getValue());

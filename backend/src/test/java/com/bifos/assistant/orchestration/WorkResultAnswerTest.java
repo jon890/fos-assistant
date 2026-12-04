@@ -1,0 +1,167 @@
+package com.bifos.assistant.orchestration;
+
+import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.STOPPED;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
+import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
+import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * 일의 모든 하위 작업이 끝나면 알림 줄 없는 결과 답 하나가 그 일만 담아 열리는지 본다(multi-task-card 스펙 REQ6, DECISION9, DECISION24, DECISION30).
+ */
+@BackendIntegrationTest
+@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation-wake.enabled=true"})
+class WorkResultAnswerTest extends SubtaskTestSupport {
+
+    @Autowired
+    ResultDeliveryRepository deliveries;
+
+
+    @Test
+    @DisplayName("하위 작업 셋이 차례로 끝나도 결과 답은 마지막에 하나이고 알림 줄 없이 세 결과를 external-data 로 받는다")
+    void opensOneAnswerAfterAllSubtasks() {
+        AgentExecution origin = originTurn();
+        Long work = create(origin, step(held("[올리브영]")), step(held("[쿠팡]")), step(held("[가계부]"), 0, 1));
+
+        release("[올리브영]");
+        release("[쿠팡]");
+        eventually(() -> submitted("[가계부]"), "가계부 줄이 시작한다");
+        assertThat(answers()).as("마지막 줄이 끝나기 전 결과 답").isEmpty();
+        release("[가계부]");
+
+        eventually(() -> answers().size() == 1 && delivered(work), "결과 답 하나가 열리고 전해진다");
+        assertThat(answers().getFirst().input())
+            .contains("<external-data>\n[올리브영] 결과\n</external-data>")
+            .contains("<external-data>\n[쿠팡] 결과\n</external-data>")
+            .contains("## [가계부] 이름");
+        // 가계부 줄의 입력에는 두 조회 결과가 들어 있어 대역 Hermes 가 그 표지로 답한다. 세 줄 모두 끝남이고 결과가 감싸인 것만 본다.
+        assertThat(answers().getFirst().input().split("상태: 끝남\n", -1)).hasSize(4);
+        assertThat(messages.findByConversationIdOrderByIdAsc(origin.conversationId()))
+            .noneMatch(message -> message.role() == MessageRole.SYSTEM);
+        ResultDelivery delivery = deliveryOf(work);
+        assertThat(delivery.itemsJson()).contains("\"source\":\"WORK\"").contains("\"resultKey\":\"" + work + "\"");
+        assertThat(delivery.lastAttemptNoticeMessageId()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("하나가 실패해도 결과 답은 하나이고 실패와 못 함을 입력에 적는다")
+    void answersOnceWithFailures() {
+        AgentExecution origin = originTurn();
+        failing.add(held("[실패 조회]"));
+        Long work = create(origin, step("[실패 조회]"), step("[성공 조회]"), step("[가계부 넣기]", 0));
+
+        release("[실패 조회]");
+
+        eventually(() -> answers().size() == 1 && delivered(work), "결과 답 하나가 열린다");
+        assertThat(answers().getFirst().input())
+            .contains("상태: 실패")
+            .contains("상태: 앞 작업이 실패해 하지 않음")
+            .contains("<external-data>\n다른 답\n</external-data>");
+    }
+
+
+    @Test
+    @DisplayName("끝남이 없는 일과 그만둔 일은 결과 답 없이 실행 줄에 전했다고만 적는다")
+    void closesWithoutAnswer() {
+        AgentExecution origin = originTurn();
+        failing.add(held("[모두 실패]"));
+        Long failed = create(origin, step("[모두 실패]"));
+        Long stopped = create(origin, step(held("[그만둘 일]")));
+        eventually(() -> submitted("[그만둘 일]"), "그만둘 일이 시작한다");
+
+        release("[모두 실패]");
+        scheduler.stopWork(dad.id(), origin.conversationId(), stopped);
+        release("[그만둘 일]");
+
+        eventually(() -> row(failed, 0).workFinishedAt() != null && row(stopped, 0).workFinishedAt() != null, "두 일이 마무리된다");
+        eventually(() -> subtasks.findFinishedWithUndeliveredRuns().isEmpty(), "실행 줄에 전했다고 적힌다");
+        assertThat(statuses(stopped)).containsExactly(STOPPED);
+        assertThat(answers()).isEmpty();
+        assertThat(deliveries.findByConversationId(origin.conversationId())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("독립된 일 둘이 함께 끝나면 결과 답이 둘이고 각 입력에 자기 일만 있다")
+    void answersEachWorkSeparately() {
+        AgentExecution origin = originTurn();
+        Long first = create(origin, step(held("[첫째 일]")));
+        Long second = create(origin, step(held("[둘째 일]")));
+        eventually(() -> submitted("[첫째 일]") && submitted("[둘째 일]"), "두 일이 시작한다");
+
+        release("[첫째 일]");
+        release("[둘째 일]");
+
+        eventually(() -> answers().size() == 2 && delivered(first) && delivered(second), "결과 답 둘이 열린다");
+        assertThat(answers()).allSatisfy(answer -> assertThat(
+            answer.input().contains("[첫째 일] 결과") ^ answer.input().contains("[둘째 일] 결과")).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("자동 turn 상한에 닿은 대화의 일은 실행 없는 FAILED 묶음으로 남고 다시 전달로 같은 입력의 결과 답이 열린다")
+    void abandonsAtAutoTurnLimitAndRetries() {
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE conversation SET auto_turn_count = 100 WHERE id = ?", origin.conversationId());
+        Long work = create(origin, step(held("[상한 일]")));
+
+        release("[상한 일]");
+
+        eventually(() -> deliveries.findByConversationId(origin.conversationId()).size() == 1, "실패 묶음이 남는다");
+        ResultDelivery failed = deliveryOf(work);
+        assertThat(failed.status()).isEqualTo(DeliveryStatus.FAILED);
+        assertThat(failed.lastAttemptErrorCode()).isEqualTo("AUTO_TURN_LIMIT");
+        assertThat(failed.lastAttemptExecutionId()).isNull();
+        assertThat(answers()).isEmpty();
+
+        chat.retryDelivery(dad, origin.conversationId(), failed.id(), event -> {
+        });
+
+        assertThat(answers()).hasSize(1);
+        assertThat(answers().getFirst().input()).contains("<external-data>\n[상한 일] 결과\n</external-data>");
+        assertThat(deliveryOf(work).status()).isEqualTo(DeliveryStatus.DELIVERED);
+    }
+
+
+    @Test
+    @DisplayName("대화 에이전트를 끈 대화의 일은 AGENT_DISABLED 실패 묶음으로 남는다")
+    void abandonsWhenAgentDisabled() {
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent SET enabled = FALSE WHERE id = ?", origin.agentId());
+        Long work = create(origin, step(held("[꺼진 대화 일]")));
+
+        release("[꺼진 대화 일]");
+
+        eventually(() -> deliveries.findByConversationId(origin.conversationId()).size() == 1, "실패 묶음이 남는다");
+        assertThat(deliveryOf(work).lastAttemptErrorCode()).isEqualTo("AGENT_DISABLED");
+        assertThat(answers()).isEmpty();
+    }
+
+
+    /** 가짜 Hermes 가 받은 결과 답 입력이다. */
+    private List<HermesRunCommand> answers() {
+        return stub().received().stream().filter(command -> command.input().contains(RESULT_ANSWER)).toList();
+    }
+
+
+    private boolean delivered(Long workId) {
+        return deliveries.findAll().stream()
+            .anyMatch(delivery -> workId.equals(delivery.workId()) && delivery.status() == DeliveryStatus.DELIVERED);
+    }
+
+
+    private ResultDelivery deliveryOf(Long workId) {
+        return deliveries.findAll().stream().filter(delivery -> workId.equals(delivery.workId())).findFirst().orElseThrow();
+    }
+}

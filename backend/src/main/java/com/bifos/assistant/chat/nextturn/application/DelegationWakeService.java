@@ -59,6 +59,12 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class DelegationWakeService {
 
+    /** 깨우기가 꺼져 자동 turn 을 열지 못한 결과의 실패 코드다. */
+    static final String AUTO_TURN_DISABLED = "AUTO_TURN_DISABLED";
+
+    /** 자동 turn 상한에 닿아 열지 못한 결과의 실패 코드다. */
+    static final String AUTO_TURN_LIMIT = "AUTO_TURN_LIMIT";
+
     /** 자동 turn 한도에 닿았을 때 대화에 남기는 알림 줄이다. 같은 줄이 연달아 쌓이지 않게 글로 견준다. */
     static final String LIMIT_NOTICE = "자동으로 이어 가는 횟수를 넘었어요. 이어서 하려면 메시지를 보내 주세요";
 
@@ -180,7 +186,11 @@ public class DelegationWakeService {
      */
     public void tryWake(Long conversationId) {
         DelegationWakeProperties settings = properties.current();
-        if (!settings.enabled() || undeliveredMarks(conversationId).isEmpty()) {
+        if (undeliveredMarks(conversationId).isEmpty()) {
+            return;
+        }
+        if (!settings.enabled()) {
+            abandonSeparate(conversationId, AUTO_TURN_DISABLED);
             return;
         }
         if (inFailureBackoff(conversationId)) {
@@ -192,9 +202,12 @@ public class DelegationWakeService {
         }
         Conversation conversation = found.get();
         Optional<Agent> agent = agents.findById(conversation.agentId());
-        if (agent.isEmpty()
-            || agent.get().isDeleted()
-            || !agent.get().enabled()) {
+        if (agent.isEmpty() || agent.get().isDeleted()) {
+            abandonSeparate(conversationId, ErrorCode.AGENT_NOT_FOUND.name());
+            return;
+        }
+        if (!agent.get().enabled()) {
+            abandonSeparate(conversationId, ErrorCode.AGENT_DISABLED.name());
             return;
         }
         Optional<AppUser> user = users.findById(conversation.userId());
@@ -204,6 +217,7 @@ public class DelegationWakeService {
         }
         if (conversation.autoTurnCount() >= settings.maxAutoTurns()) {
             noticeLimitReached(conversation);
+            abandonSeparate(conversationId, AUTO_TURN_LIMIT);
             return;
         }
         AppUser owner = user.get();
@@ -230,6 +244,24 @@ public class DelegationWakeService {
         } catch (RuntimeException | Error ex) {
             log.warn("자동 turn 스레드를 띄우지 못했다 conversationId={}", conversationId, ex);
             turns.close(handle);
+        }
+    }
+
+
+    /**
+     * 자동 turn 을 열 수 없는 까닭을 확인한 자리에서 따로 전하는 출처(일의 결과 답)의 결과를 기다리게 두지 않고 실행 없는 실패 묶음으로 남긴다
+     * (docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」). 사용자가 다시 전달로 받는다. 한 출처가 실패해도 다른 출처는 본다.
+     */
+    private void abandonSeparate(Long conversationId, String errorCode) {
+        for (AutoTurnResultSource source : sources) {
+            if (!source.separate()) {
+                continue;
+            }
+            try {
+                source.abandon(conversationId, errorCode);
+            } catch (RuntimeException ex) {
+                log.warn("열 수 없는 자동 turn 의 결과를 실패 묶음으로 남기지 못했다 conversationId={} source={}", conversationId, source.source(), ex);
+            }
         }
     }
 
