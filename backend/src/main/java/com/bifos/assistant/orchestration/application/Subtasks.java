@@ -113,8 +113,9 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      * @return 적었다. 거짓이면 그 사이 훑기가 줄을 다시 줄 세웠거나(새 시도를 시작했어도 같다) 그만둔 것이라 부르는 쪽이 방금 만든 실행을 멈춘다.
      * 멈추지 않으면 다시 시작한 시도와 두 번 돈다
      */
-    boolean attach(Long subtaskId, Long executionId, Instant startedAt) {
-        return Boolean.TRUE.equals(transactions.execute(status -> {
+    boolean attach(Long userId, Long subtaskId, Long executionId, Instant startedAt) {
+        // 훑기의 오래된 줄 되살리기와 같은 사용자 잠금에서 한다. 따로 하면 붙인 직후 훑기가 줄을 되돌려 두 시도가 함께 돈다.
+        return Boolean.TRUE.equals(locked(userId, now -> {
             if (subtasks.attachExecution(subtaskId, executionId, startedAt) == 0) {
                 return false;
             }

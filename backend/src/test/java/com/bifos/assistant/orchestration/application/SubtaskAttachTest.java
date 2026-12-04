@@ -47,7 +47,7 @@ class SubtaskAttachTest {
         Long late = execution(userId);
 
         Instant firstAttempt = row.updatedAt();
-        assertThat(store.attach(row.id(), late, firstAttempt)).as("다시 줄 선 줄").isFalse();
+        assertThat(store.attach(userId, row.id(), late, firstAttempt)).as("다시 줄 선 줄").isFalse();
         assertThat(subtaskExecutions.findSubtaskId(late)).isNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).isNull();
 
@@ -55,7 +55,7 @@ class SubtaskAttachTest {
         Instant secondAttempt = firstAttempt.plusSeconds(60);
         jdbc.update("update delegated_subtask set status = 'RUNNING', updated_at = ? where id = ?",
             Timestamp.from(secondAttempt), row.id());
-        assertThat(store.attach(row.id(), late, firstAttempt)).as("앞 시도의 늦은 실행").isFalse();
+        assertThat(store.attach(userId, row.id(), late, firstAttempt)).as("앞 시도의 늦은 실행").isFalse();
         assertThat(subtaskExecutions.findSubtaskId(late)).isNull();
 
         // 앞 시도가 실행 줄을 만들지 못하고 끝나도 새 시도를 실패로 바꾸거나 다시 줄 세우지 않는다.
@@ -64,7 +64,7 @@ class SubtaskAttachTest {
         assertThat(subtasks.findById(row.id()).orElseThrow().status()).as("앞 시도가 끝난 뒤").isEqualTo(SubtaskStatus.RUNNING);
 
         Long current = execution(userId);
-        assertThat(store.attach(row.id(), current, secondAttempt)).as("지금 시도의 실행").isTrue();
+        assertThat(store.attach(userId, row.id(), current, secondAttempt)).as("지금 시도의 실행").isTrue();
         assertThat(subtaskExecutions.findSubtaskId(current)).isEqualTo(row.id());
         assertThat(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).isEqualTo(current);
     }

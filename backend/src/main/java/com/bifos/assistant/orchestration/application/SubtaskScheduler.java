@@ -240,7 +240,7 @@ public class SubtaskScheduler {
                 user, conversation.get(), origin, agent, input, keyOf(subtask), false,
                 new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId()),
                 execution -> {
-                    if (!store.attach(subtaskId, execution.id(), subtask.updatedAt())) {
+                    if (!store.attach(userId, subtaskId, execution.id(), subtask.updatedAt())) {
                         log.warn("다시 줄 선 하위 작업의 늦은 실행을 멈춘다 subtaskId={} executionId={}", subtaskId, execution.id());
                         delegations.runs().markStopping(execution);
                     }
