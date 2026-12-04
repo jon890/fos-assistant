@@ -13,11 +13,11 @@ import {
   delegationLabels,
 } from "./skill-command";
 import { useStarterSuggestions } from "./use-starter-suggestions";
-import { chosenAssistantName } from "@/lib/assistant-name";
 import { useShellTitle } from "@/components/shell/app-shell";
 import { useShellChatPurpose } from "@/components/shell/chat-chrome";
 import { useUseCaseHandoff } from "./use-use-case-handoff";
 import { fetchCommandSkills } from "@/lib/chat-api";
+import { chosenAssistantName } from "@/lib/agent";
 import { agentLabel } from "@/lib/format";
 import type { SkillListView } from "@/lib/skill";
 import { ConversationSessionProps } from "./conversation-session-types";

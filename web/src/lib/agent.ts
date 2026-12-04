@@ -84,6 +84,40 @@ export function primaryCode(agents: AgentView[]): string {
   return agents.find((agent) => agent.primary === true)?.code ?? "";
 }
 
+/** 기본 비서의 기본 이름이다. 이름이 이것이면 사용자가 이름을 짓기 전이다(docs/features/chat/agent-avatar/spec.md 의 DECISION12). */
+export const PRIMARY_AGENT_NAME = "비서";
+
+/**
+ * 사용자가 기본 비서에게 지은 이름이다. 기본 비서가 없거나 이름이 기본 이름이면 null 이다(agent-avatar spec DECISION12, DECISION24).
+ * 위 막대, 넓은 화면 머리 줄, 기다림 글이 이 값 하나로 고른다.
+ */
+export function assistantNameOf(agents: AgentView[]): string | null {
+  return chosenAssistantName(
+    agents.find((agent) => agent.primary === true)?.name,
+  );
+}
+
+/**
+ * 기본 비서 이름 하나가 지은 이름인지 본다. 비었거나 기본 이름이면 null, 아니면 앞뒤 공백을 뺀 이름이다.
+ * 휴대폰 기본 대화의 위 막대는 대화 줄의 에이전트 이름으로 이 값을 고른다(warm-companion 스펙 REQ9).
+ */
+export function chosenAssistantName(
+  name: string | null | undefined,
+): string | null {
+  const trimmed = name?.trim();
+  return trimmed && trimmed !== PRIMARY_AGENT_NAME ? trimmed : null;
+}
+
+/**
+ * 이름 뒤에 주격 조사를 붙인다. 끝 글자가 받침 있는 한글이면 "이", 그 밖은 "가" 다(agent-avatar spec DECISION21).
+ * 영문 끝 글자를 받침으로 읽는 `withParticle` 과 달리 스펙이 한글 받침만 보게 정했다.
+ */
+export function subjectOf(name: string): string {
+  const code = (name.at(-1) ?? "").charCodeAt(0) - 0xac00;
+  const closed = code >= 0 && code <= 11171 && code % 28 > 0;
+  return `${name}${closed ? "이" : "가"}`;
+}
+
 /**
  * 새 대화 화면에 보일 추천 질문이다. `GENERATING` 은 Control Plane 이 만드는 중이라 `prompts` 가 비어 있다.
  */

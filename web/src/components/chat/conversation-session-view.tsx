@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useReplyTarget } from "./use-reply-target";
 import { Composer } from "./composer";
 import { ConversationHeader } from "./conversation-header";
@@ -13,9 +12,10 @@ import { ActivityPanel } from "./activity/activity-panel";
 import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
 import { ReadOnlyNotice } from "./read-only-notice";
+import { ConversationNotFound } from "./conversation-not-found";
 import { TopBarSlot } from "@/components/shell/chat-chrome";
 import { cn } from "cn";
-import { primaryCode } from "@/lib/agent";
+import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useConversationTodo } from "./use-conversation-todo";
 import type { Props } from "./conversation-session-view-types";
 
@@ -89,6 +89,7 @@ export function ConversationSessionView({
   // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
+  const assistantName = assistantNameOf(agents);
   // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69). 대화 줄은 기다리지 않는다.
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
@@ -118,20 +119,7 @@ export function ConversationSessionView({
   });
 
   if (notFound) {
-    return (
-      <section
-        data-testid="conversation-not-found"
-        className="mx-auto max-w-3xl py-12 text-center"
-      >
-        <h1 className="text-lg font-semibold">대화를 찾을 수 없어요</h1>
-        <Link
-          href="/"
-          className="mt-4 inline-block rounded-md bg-muted px-3 py-2 text-sm"
-        >
-          대화로
-        </Link>
-      </section>
-    );
+    return <ConversationNotFound />;
   }
 
   // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워지므로, 앞뒤 형제만 조건부로 그리고 가운데에서 아래로 옮기는 것은 감싸는 요소의 클래스로만 한다.
@@ -149,7 +137,7 @@ export function ConversationSessionView({
             progress={todo.progress}
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
-            {...(room ? { room, status: todo.status } : {})}
+            {...(room ? { room, status: todo.status, assistantName } : {})}
           />
         )}
         {room ? (
@@ -199,6 +187,7 @@ export function ConversationSessionView({
             }
             // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
             skillCommandChips={skillCommandsEnabled}
+            assistantName={currentAgent?.primary ? assistantName : null}
             selectedVersions={selectedVersions}
             onVersionChange={changeVersion}
             onRegenerate={
