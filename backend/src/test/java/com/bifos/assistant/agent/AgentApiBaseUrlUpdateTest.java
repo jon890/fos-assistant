@@ -26,6 +26,7 @@ import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.AdminAgentVie
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.CreateAgentRequest;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.UpdateAgentRequest;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
+import com.bifos.assistant.agent.application.AgentSandboxRelocation;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.port.AgentConnectorDetacher;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
@@ -78,6 +79,15 @@ class AgentApiBaseUrlUpdateTest {
     private final AgentEndpointProbe endpointProbe = mock(AgentEndpointProbe.class);
     private final HermesProfileRunGate runGate = mock(HermesProfileRunGate.class);
 
+    private final AgentDefaultToolsets defaultToolsets = new AgentDefaultToolsets(
+        hermesToolsets,
+        mock(ProfileSkillFiles.class),
+        mock(AgentConnectorBindings.class),
+        mock(BackgroundTasks.class),
+        mock(PeopleProperties.class),
+        agents,
+        mock(TransactionTemplate.class));
+
     /** 그룹 공개 검사는 실제 서비스가 한다. 도구 목록을 읽는 대역만 이 테스트가 정한다. */
     private final AgentLifecycleService lifecycle = new AgentLifecycleService(
         agents,
@@ -92,15 +102,8 @@ class AgentApiBaseUrlUpdateTest {
         mock(ProfileSkillFiles.class),
         mock(AgentConnectorBindings.class),
         mock(AgentConnectorDetacher.class),
-        new AgentDefaultToolsets(
-            hermesToolsets,
-            mock(ProfileSkillFiles.class),
-            mock(AgentConnectorBindings.class),
-            mock(BackgroundTasks.class),
-            mock(PeopleProperties.class),
-            agents,
-            mock(TransactionTemplate.class)),
-        runGate,
+        defaultToolsets,
+        new AgentSandboxRelocation(defaultToolsets, runGate),
         mock(TransactionTemplate.class),
         Clock.systemUTC(), mock(AgentProfileChanges.class));
 
