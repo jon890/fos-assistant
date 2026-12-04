@@ -55,14 +55,15 @@ export const agentToolsScenario: Scenario = {
     const builtinNames = (await builtinToolsets.json() as { data: { name: string }[] }).data.map((entry) => entry.name);
     expect(!builtinNames.includes("fos-assistant"), "MCP 서버가 내장 도구 목록에 들어 있다");
 
-    step("주인은 자기 등급의 web만 켤 수 있다");
+    step("주인은 자기 등급의 web 과 terminal 을 켤 수 있고 관리자 등급은 켜지 못한다");
     const initial = expectStatus(
       await call(context, "/agents/kid-tools/tools", { token: context.tokens.kid }),
       200,
       "도구 목록 조회",
     ).json<ToolsetsView>().toolsets;
     expect(initial.some((tool) => tool.name === "web" && tool.editable), "web이 주인에게 편집 가능하지 않다");
-    expect(initial.some((tool) => tool.name === "terminal" && !tool.editable && tool.requiresPrivate), "terminal 등급이 다르다");
+    expect(initial.some((tool) => tool.name === "terminal" && tool.editable && tool.requiresPrivate), "terminal 등급이 다르다");
+    expect(initial.some((tool) => tool.name === "browser" && !tool.editable), "browser 등급이 다르다");
     context.hermes.dropNextAppliedToolset("web");
     const notApplied = expectStatus(
       await call(context, "/agents/kid-tools/tools", {
@@ -84,15 +85,15 @@ export const agentToolsScenario: Scenario = {
     ).json<ToolsetsView>().toolsets;
     expect(enabled.some((tool) => tool.name === "web" && tool.enabled), "web이 켜진 목록으로 오지 않는다");
 
-    step("주인이 terminal을 켜려 하면 거절한다");
+    step("주인이 관리자 등급의 browser 를 켜려 하면 거절한다");
     const refused = expectStatus(
       await call(context, "/agents/kid-tools/tools", {
         method: "PUT",
         token: context.tokens.kid,
-        body: { enabled: ["web", "terminal"] },
+        body: { enabled: ["web", "browser"] },
       }),
       403,
-      "주인의 terminal 켜기",
+      "주인의 browser 켜기",
     );
     const refusedBody = refused.json<{ code: string; missingToolsets?: string[] }>();
     expect(refusedBody.code === "FORBIDDEN", `기대한 오류 코드가 아니다: ${refused.body}`);
@@ -128,15 +129,15 @@ export const agentToolsScenario: Scenario = {
       await setSandboxUnavailable(context.hermesBaseUrl, false);
     }
 
-    step("관리자는 개인 에이전트에 terminal을 켤 수 있다");
+    step("주인은 확인 없이 자기 개인 에이전트에 terminal을 켤 수 있다");
     expectStatus(
-      await call(context, "/admin/agents/kid-tools/tools", {
+      await call(context, "/agents/kid-tools/tools", {
         method: "PUT",
-        token: context.tokens.dad,
+        token: context.tokens.kid,
         body: { enabled: ["web", "terminal"] },
       }),
       200,
-      "관리자의 terminal 켜기",
+      "주인의 terminal 켜기",
     );
     const ownerResponse = await fetch(`${context.hermesBaseUrl}/__test/last-sandbox-owner`);
     expect(ownerResponse.status === 200, "마지막 실행 공간 주인을 읽지 못했다");

@@ -77,7 +77,7 @@ export function ConversationSessionView({
   agentMissing,
   currentAgent,
   agentPending,
-  startScreen,
+  startScreen: emptyStart,
   skillCommandsEnabled,
   skillNames,
   skillDescriptions,
@@ -116,12 +116,13 @@ export function ConversationSessionView({
     setDraft,
     liveExecutionId: executionId,
     paging,
+    messagesLoading,
   });
-
+  // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
+  const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
   if (notFound) {
     return <ConversationNotFound />;
   }
-
   // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워지므로, 앞뒤 형제만 조건부로 그리고 가운데에서 아래로 옮기는 것은 감싸는 요소의 클래스로만 한다.
   return (
     <section className="relative flex h-full min-h-0 min-w-0">
@@ -232,7 +233,6 @@ export function ConversationSessionView({
             onReply={readOnly ? undefined : setReplyTo}
           />
         )}
-
         <div
           className={cn(
             startScreen

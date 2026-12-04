@@ -12,38 +12,13 @@ import { touchTarget } from "./touch-target";
 import { ChatCardFrame } from "./chat-card-frame";
 
 /**
- * 옆 패널의 「할 일」 탭에 그 대화의 화면 넘기기 카드를 보인다. 플러그인이 사람이 해야 하는 화면에서 멈추면 생긴다.
+ * 화면 넘기기 카드 하나다. 플러그인이 사람이 해야 하는 화면에서 멈추면 생기고, 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 그린다.
  *
- * <p>「내 브라우저 열기」 는 남긴 탭을 같은 패널의 「내 브라우저」 탭에 띄운다. 「다 했어요」 와 「그만할래요」 는 그 카드만 닫고 정해 둔 글을 다음
+ * <p>「내 브라우저 열기」 는 남긴 탭을 옆 패널의 「내 브라우저」 탭에 띄운다. 「다 했어요」 와 「그만할래요」 는 그 카드만 닫고 정해 둔 글을 다음
  * 메시지로 보낸다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 둘이다(`handoffActions`).
  * 다른 질문을 보내도 카드는 남는다. 같은 플러그인의 다음 호출이 넘기기 없이 끝나면 서버가 닫는다. 읽기와 상태는 `useConversationHandoffs` 가 갖는다.
- */
-export function HandoffList({
-  handoffs,
-  onOpen,
-  onDone,
-}: {
-  handoffs: Handoff[];
-  onOpen: (handoff: Handoff) => void;
-  onDone: (handoff: Handoff, action: HandoffAction) => void;
-}) {
-  if (handoffs.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-2">
-      {handoffs.map((handoff) => (
-        <HandoffCard
-          key={handoff.handoffId}
-          handoff={handoff}
-          onOpen={() => onOpen(handoff)}
-          onDone={(action) => onDone(handoff, action)}
-        />
-      ))}
-    </div>
-  );
-}
-
-/**
- * 넘기기 카드 하나다. `onStop` 을 주면 보관함 대화의 카드라 「그만할래요」 만 둔다. 보관함 대화에는 이어 가는 글을 보낼 수 없기 때문이다
+ *
+ * <p>`onStop` 을 주면 보관함 대화의 카드라 「그만할래요」 만 둔다. 보관함 대화에는 이어 가는 글을 보낼 수 없기 때문이다
  * (single-chat-ui design DECISION9).
  */
 export function HandoffCard({

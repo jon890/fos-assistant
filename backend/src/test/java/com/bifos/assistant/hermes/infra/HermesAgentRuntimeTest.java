@@ -1,10 +1,12 @@
 package com.bifos.assistant.hermes.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
@@ -23,6 +25,8 @@ import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,7 +40,8 @@ class HermesAgentRuntimeTest {
 
     private final HermesRunsClient client = mock(HermesRunsClient.class);
     private final HermesRunEventStream stream = mock(HermesRunEventStream.class);
-    private final HermesAgentRuntime runtime = new HermesAgentRuntime(client, stream);
+    private final InMemoryHermesProfileRunGate runGate = new InMemoryHermesProfileRunGate();
+    private final HermesAgentRuntime runtime = new HermesAgentRuntime(client, stream, runGate);
 
 
     @Test
@@ -58,6 +63,27 @@ class HermesAgentRuntimeTest {
         assertThat(result.outcome()).isEqualTo(RunOutcome.SUCCEEDED);
         assertThat(result.statusLabel()).isEqualTo("completed");
         assertThat(result.output()).isEqualTo("답");
+    }
+
+
+    @Test
+    @DisplayName("주인을 바꾸는 동안 막힌 profile 의 새 실행은 Hermes 에 보내지 않고 AGENT_BUSY 로 거절한다")
+    void rejectsRunsWhileProfileClosed() {
+        RunCommand command = new RunCommand(TARGET, "입력", null, null, null, null, null);
+        runGate.close(UNIT);
+        runGate.close(UNIT);
+        runGate.open(UNIT);
+
+        assertThatThrownBy(() -> runtime.submit(command))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_BUSY));
+        assertThatThrownBy(() -> runtime.runToCompletion(command))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_BUSY));
+        verifyNoInteractions(client);
+
+        runGate.open(UNIT);
+        when(client.submit(any())).thenReturn("run-1");
+
+        assertThat(runtime.submit(command)).isEqualTo("run-1");
     }
 
 
