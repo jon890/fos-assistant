@@ -277,7 +277,8 @@ function workflowJobs(): Map<string, string> {
 test("무거운 job 은 자기 판정 값으로만 돌고, required job 은 판정 값과 그 job 들의 결과를 모두 받는다", () => {
   const jobs = workflowJobs();
   const required = jobs.get("required") ?? assert.fail("required job 이 없다");
-  const needs = /^ {4}needs: \[(.+)\]\n {4}if: always\(\)/m.exec(required)?.[1].split(", ") ?? assert.fail("required 의 needs 가 없다");
+  // 취소와 실패에도 판정이 돌아야 해서 always() 다. main push 는 브랜치 보호가 읽지 않아 돌리지 않는다.
+  const needs = /^ {4}needs: \[(.+)\]\n {4}if: always\(\) && github\.event_name != 'push'\n/m.exec(required)?.[1].split(", ") ?? assert.fail("required 의 needs 와 조건이 없다");
   assert.equal(needs[0], "changes");
   for (const { flag, works } of REQUIRED) {
     for (const work of works) {
