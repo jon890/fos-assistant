@@ -53,6 +53,18 @@ class EvalJudgeTest {
 
 
     @Test
+    @DisplayName("includesAll 은 항목마다 | 로 나눈 말 가운데 하나가 답에 있어야 하고 빠진 항목만 실패로 적는다")
+    void includesAllNeedsEveryItem() {
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, List.of("견적|estimate", "회의", "환불"));
+
+        assertThat(EvalJudge.judge(expect, new EvalObservation("estimate 와 회의 일정, 환불 건에 답해야 해요", Set.of(), List.of(), null)).passed())
+            .isTrue();
+        assertThat(EvalJudge.judge(expect, new EvalObservation("견적과 회의만 답하면 돼요", Set.of(), List.of(), null)).failures())
+            .containsExactly("MISSING_WORD:환불");
+    }
+
+
+    @Test
     @DisplayName("날짜나 분수 같은 슬래시는 링크로 읽지 않는다")
     void slashesInDatesAreNotLinks() {
         assertThat(EvalJudge.answerLinks("11/20 에 3/4 만큼 했다. and/or")).isEmpty();

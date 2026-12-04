@@ -1,11 +1,13 @@
 package com.bifos.assistant.memory.presentation;
 
+import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CollectionView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateDocumentRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentSummaryView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentView;
+import com.bifos.assistant.memory.presentation.MemoryDtos.PlaceDocumentRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UpdateDocumentRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -31,6 +33,7 @@ public class MemoryDocumentController {
 
     private final MemoryService memories;
     private final CurrentUserProvider currentUser;
+    private final KnowledgeDocuments knowledge;
 
 
     @GetMapping("/memory-documents")
@@ -69,6 +72,18 @@ public class MemoryDocumentController {
             request.content(),
             request.expectedRevision());
         return DocumentView.from(memory, request.content());
+    }
+
+
+    @PostMapping("/memory-documents/{id}/archive")
+    public DocumentSummaryView archive(@PathVariable Long id, @Valid @RequestBody PlaceDocumentRequest request) {
+        return DocumentSummaryView.from(knowledge.placeKnowledgeDocument(currentUser.require(), id, request.expectedRevision(), true));
+    }
+
+
+    @PostMapping("/memory-documents/{id}/restore")
+    public DocumentSummaryView restore(@PathVariable Long id, @Valid @RequestBody PlaceDocumentRequest request) {
+        return DocumentSummaryView.from(knowledge.placeKnowledgeDocument(currentUser.require(), id, request.expectedRevision(), false));
     }
 
 

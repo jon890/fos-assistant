@@ -14,6 +14,7 @@ import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
+import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
@@ -299,6 +300,7 @@ class KnowledgeDocumentsTest {
         archive(old, true);
 
         Long proposed = write(null, "이사 준비", "이사 끝, 정산만 남음", old, false).memoryId();
+        assertThat(knowledge.proposalOf(memory(proposed))).isEqualTo(new KnowledgeProposal(KnowledgeProposal.Kind.UPDATE, old));
         memories.accept(DAD, proposed);
 
         assertThat(memory(proposed).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);

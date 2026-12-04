@@ -87,6 +87,12 @@ public class McpCaptureJudge {
     }
 
 
+    /** 살펴보기에서 남기는 지식은 항상 사용자의 검토를 거친다. */
+    boolean directKnowledgeAllowed(McpCaller caller, AgentExecution origin, String content) {
+        return !checkGuard.isCheckTree(origin) && directAllowed(caller, origin, content, null);
+    }
+
+
     /**
      * 조건 5. 예약 작업 turn(single-chat-ui 스펙 DECISION52)과 아침 브리핑 루트(DECISION50)는 세지 않는다. 바깥 글은 조건 4 가 따로
      * 본다. 예약 turn 을 알아볼 구현이 없으면 예약 turn 도 센다.

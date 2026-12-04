@@ -41,7 +41,7 @@ export function draftOf(setting: AgentMemorySetting): AgentMemoryDraft {
 export function grantsOf(draft: AgentMemoryDraft): { collection: string }[] {
   return Object.keys(draft)
     .sort()
-    .filter((key) => draft[key].granted)
+    .filter((key) => key !== "knowledge" && draft[key].granted)
     .map((key) => ({ collection: key }));
 }
 

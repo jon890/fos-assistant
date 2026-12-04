@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { describeFailure } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { decideMemoryProposal } from "@/lib/memory-api";
 import { ExpandableRow } from "./expandable-row";
@@ -10,12 +11,14 @@ import type { Memory } from "./memory-list";
 /** 에이전트가 제안해 사람의 검토를 기다리는 기억 한 줄이다. 펼쳐 본문을 보고 받아들이거나 거절한다. */
 export function MemoryProposal({
   memory,
+  targetTitle,
   open,
   readAt,
   onToggle,
   onChanged,
 }: {
   memory: Memory;
+  targetTitle?: string;
   open: boolean;
   readAt: string;
   onToggle(): void;
@@ -33,23 +36,39 @@ export function MemoryProposal({
     } catch {
       setError("제안을 처리하지 못했어요.");
       return;
+      setPending(null);
+      return;
+    }
+    try {
+      if (!response.ok) {
+        setError(await describeFailure(response));
+        return;
+      }
+      await onChanged();
     } finally {
       setPending(null);
     }
-    if (!response.ok) {
-      setError("제안을 처리하지 못했어요.");
-      return;
-    }
-    await onChanged();
   }
   return (
     <ExpandableRow
       title={memory.title}
       meta={<MemoryMeta memory={memory} readAt={readAt} />}
+      anchorId={`memory-${memory.id}`}
       open={open}
       onToggle={onToggle}
       tone="review"
     >
+      {memory.documentProposal ? (
+        <p className="mb-2 break-words text-sm text-muted-foreground">
+          {memory.documentProposal === "NEW"
+            ? "받아들이면 지식 문서로 남겨요."
+            : targetTitle
+              ? memory.documentProposal === "ARCHIVE"
+                ? `받아들이면 "${targetTitle}" 문서를 보관해요.`
+                : `받아들이면 "${targetTitle}" 문서를 대신해요.`
+              : "대신할 문서를 찾을 수 없어요. 받아들이면 별도 문서로 남겨요."}
+        </p>
+      ) : null}
       {memory.unreadable ? (
         <p className="text-sm text-muted-foreground">
           이 기억은 지금 읽지 못해요.
