@@ -78,7 +78,7 @@ class EvalBundlesTest {
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
-        "reply-across-conversation"})
+        "reply-across-conversation", "bad-primary-name"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))
@@ -165,5 +165,15 @@ class EvalBundlesTest {
         EvalBundle bundle = load("classpath*:quality/bundles/").find("spending-review").orElseThrow();
 
         assertThat(bundle.questions()).allSatisfy(question -> assertThat(question.requires()).isEqualTo(new EvalRequires("scheduled_tasks")));
+    }
+
+
+    @Test
+    @DisplayName("에이전트 아바타 묶음은 이름을 지은 문항에서만 기본 비서 이름을 정하고 채워도 그 이름이 남는다")
+    void agentAvatarBundleNamesPrimaryPerQuestion() {
+        EvalBundle bundle = load("classpath*:quality/bundles/").find("agent-avatar").orElseThrow();
+
+        assertThat(bundle.questions()).extracting(EvalQuestion::primaryName).containsExactly("토리", "모모", null);
+        assertThat(EvalBundles.fill(bundle.questions().getFirst(), Map.of())).get().extracting(EvalQuestion::primaryName).isEqualTo("토리");
     }
 }

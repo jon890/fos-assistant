@@ -108,6 +108,7 @@ class EvalRunner {
     private final ServiceTimeProperties serviceTime;
     private final EvaluationModelPins pins;
     private final EvalUsageReader usageReader;
+    private final EvalPrimaryName primaryName;
 
 
     /** 평가 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#open} 이 먼저 만든다. */
@@ -138,6 +139,7 @@ class EvalRunner {
                 .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
             // 준비 뒤에 가상 사실이 더해졌거나 지워졌어도 문항이 같은 요약 구역으로 돌게 한다
             evaluationUsers.ensureFacts(evaluation);
+            primaryName.reset(evaluation);
             Map<String, String> slots = slotValues.of(evaluation);
             for (EvalBundle bundle : bundles) {
                 Duration timeout = Optional.ofNullable(properties.current().evalTimeoutOverride())
@@ -146,7 +148,8 @@ class EvalRunner {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
                     }
-                    QuestionEnd end = runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout);
+                    QuestionEnd end = primaryName.run(runId, bundle.id(), question, evaluation,
+                        () -> runQuestion(runId, bundle, question, evaluation, primary, new ModelPick(tier, model), slots, timeout), new QuestionEnd(true, false));
                     cleanedAll &= end.cleaned();
                     if (end.environment()) {
                         log.warn("평가 비서의 Control Plane MCP 연결이 끊겨 남은 문항을 보내지 않는다 runId={} profile={}", runId,
