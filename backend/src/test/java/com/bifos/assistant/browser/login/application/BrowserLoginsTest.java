@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -189,6 +190,59 @@ class BrowserLoginsTest {
         verify(driver).close(OWNER, "LOGIN1", Set.of());
         assertThat(released).hasValue(1);
         assertThat(ReflectionTestUtils.getField(logins, "entries").toString()).doesNotContain(SECRET);
+    }
+
+
+    @Test
+    @DisplayName("카드 로그인이 끝나면 로그인 탭을 닫은 뒤 그 탭을 연 멈춘 탭을 새로 고친다")
+    void finishReloadsStuckTab() {
+        UUID key = UUID.randomUUID();
+        LoginTab fromStuck = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(fromStuck));
+        LoginValues filled = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(fromStuck), any(), eq(filled)))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 2), submitted(LoginStep.CREDENTIALS)));
+
+        assertThat(logins.submit(OWNER, key, STUCK, filled).step()).isEqualTo(LoginStep.DONE);
+
+        var order = inOrder(driver);
+        order.verify(driver).close(OWNER, "LOGIN1", Set.of());
+        order.verify(driver).reload(OWNER, STUCK);
+    }
+
+
+    @Test
+    @DisplayName("멈춘 탭을 새로 고치지 못해도 카드 로그인은 저장한 끝을 돌려준다")
+    void stuckReloadFailureKeepsDone() {
+        UUID key = UUID.randomUUID();
+        LoginTab fromStuck = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(fromStuck));
+        when(driver.reload(OWNER, STUCK)).thenThrow(new IllegalStateException("cdp"));
+        LoginValues filled = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(fromStuck), any(), eq(filled)))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 2), submitted(LoginStep.CREDENTIALS)));
+
+        LoginCardState done = logins.submit(OWNER, key, STUCK, filled);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(done.notice()).isEqualTo("saved");
+        assertThat(released).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("로그인 없이 카드를 닫으면 멈춘 탭을 새로 고치지 않는다")
+    void closingWithoutLoginKeepsStuckTab() {
+        UUID key = UUID.randomUUID();
+        LoginTab fromStuck = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(fromStuck));
+        when(driver.fill(eq(OWNER), eq(fromStuck), any(), any())).thenReturn(submittedJudged(LoginStep.WRONG, form(LOGIN, 2, "username", "password"),
+            submitted(LoginStep.CREDENTIALS)));
+        logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));
+
+        logins.end(key, false);
+
+        verify(driver, never()).reload(anyLong(), anyString());
     }
 
 

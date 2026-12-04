@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -42,6 +43,22 @@ public class LoginCards {
         LoginStep step = form.get().step(LoginForm.Progress.FRESH);
         LoginCardState state = new LoginCardState(site, LoginSites.name(site), step, form.get().cardFields(step), null, stuckTab);
         return offer(userId, site, state, form.get(), false, stuckTab, false);
+    }
+
+
+    /**
+     * 로그인을 마친 카드의 멈춘 탭을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인
+     * 화면으로 본다. 저장한 로그인으로 다시 로그인한 뒤의 새로 고침과 같다. 멈춘 탭을 모르거나 없어졌으면 아무것도 하지 않는다. 던지지 않는다.
+     */
+    void reloadStuck(Long userId, LoginTab tab) {
+        if (tab == null || tab.stuckTab() == null) {
+            return;
+        }
+        try {
+            driver.reload(userId, tab.stuckTab());
+        } catch (RuntimeException ex) {
+            log.warn("card login stuck tab reload failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 

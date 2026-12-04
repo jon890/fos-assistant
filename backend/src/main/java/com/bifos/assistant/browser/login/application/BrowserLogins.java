@@ -381,7 +381,7 @@ public class BrowserLogins {
     }
 
 
-    /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. */
+    /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫은 다음 멈춘 탭을 새로 고친다({@link LoginCards#reloadStuck}). */
     void finish(LoginEntry entry) {
         entry.finished = true;
         SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
@@ -403,6 +403,7 @@ public class BrowserLogins {
             entry.notice = outcome.notice().orElse(null);
             entry.wipe();
             close(entry, Set.of());
+            cards.reloadStuck(entry.userId, entry.tab);
         }
         log.info("card login finished site={} outcome={}", entry.site, outcome);
     }
