@@ -69,7 +69,12 @@ backend/src/main/resources/playbooks/<사이트 key>/
 
 1. 저장소 playbook 의 사이트 key 와 같으면 그 key
 2. 주소나 호스트가 어느 playbook 의 `domains` 와 같거나 그 하위 호스트면 그 key. 여럿에 맞으면 가장 긴 것
-3. 아니면 등록 도메인(eTLD+1, 예: `musinsa.com`)이다. 계산은 저장한 로그인이 쓰는 `LoginSites` 의 Guava `InternetDomainName` 을 같이 쓴다
+3. 아니면 등록 도메인(eTLD+1, 예: `musinsa.com`)에서 낸 key 다. 계산은 저장한 로그인이 쓰는 `LoginSites` 의 Guava `InternetDomainName` 을 같이 쓴다. 문서 key 의 허용 문자에 점이 없으므로 아래 규칙으로 바꾼다(DECISION16)
+   - 국제화 도메인은 먼저 ASCII(punycode, `xn--` 꼴)로 바꾸고 소문자로 둔다
+   - 등록 도메인에 하이픈이 없으면 점을 하이픈으로 바꾼다(`musinsa.com` 은 `musinsa-com`). DNS 이름표는 하이픈으로 시작하거나 끝나지 않으므로 이렇게 바꾼 key 는 원래 도메인으로 되돌릴 수 있고, 목록은 되돌린 도메인을 사이트 이름으로 보인다
+   - 하이픈이 있으면(`foo-co.kr` 와 `foo.co.kr` 처럼 점을 바꾸면 같아지는 경우) 점을 하이픈으로 바꾼 뒤 `-` 와 등록 도메인 SHA-256 의 앞 6자리를 붙인다. 목록은 key 대신 그 사이트 항목의 제목을 보인다
+   - 바꾼 key 가 64자를 넘으면 앞 57자에 `-` 와 같은 해시 6자리를 붙여 64자로 맞춘다
+   - 저장과 사이트별 찾기, `TASK_SITE_VISIT` 줄이 모두 이 한 함수를 쓴다
 4. "무신사" 같은 이름처럼 key 로 풀 수 없으면 실패하지 않고, 그 사용자의 개인 항목과 공용 항목에 있는 사이트 key 와 저장소 playbook 목록을 돌려줘 모델이 고르게 한다. 주제(`topic`)로 찾아 같은 주제가 없을 때도 같은 방식으로 아래 주제 목록을 돌려준다
 
 그래서 무신사처럼 저장소 playbook 이 없는 사이트도 첫 번째에 남긴 개인 항목을 두 번째에 같은 key 로 찾는다(REQ7, 스펙 DECISION8).
@@ -88,7 +93,7 @@ backend/src/main/resources/playbooks/<사이트 key>/
 | 공용 작업 지식 | `SERVICE`(새 값) | `task-knowledge` | `DOCUMENT` | `ACCEPTED` | 없음 | 평문(DECISION4) |
 | 공용 고침 제안 | `SERVICE` | `task-knowledge` | `DOCUMENT` | `PROPOSED`, 닫은 뒤 `ACCEPTED` 나 `REJECTED` | 없음 | 평문. 닫으면 본문을 비운다 |
 
-- 문서 key 는 지금 key 모양(`[a-z0-9][a-z0-9-]{0,127}`)을 지켜 `<사이트 key>--<절 key>` 다. 사이트가 아닌 일은 `topic-` 뒤에 주인 key 로 낸 정규화한 주제의 HMAC 앞 16자리다. 개인은 지금 유일 제약 `uk_memory_user_document` 를 쓰고, 공용은 `scope` 가 `SERVICE` 이고 `status` 가 `ACCEPTED` 일 때만 값을 갖는 생성 컬럼에 유일 제약을 둔다. 제안은 key 없이 둔다
+- 문서 key 는 지금 key 모양(`[a-z0-9][a-z0-9-]{0,127}`)을 지켜 `<사이트 key>--<절 key>` 다. 사이트 key 는 64자, 절 key 는 32자까지라 둘을 합쳐도 128자 안이다. 절 key 는 소문자 영문, 숫자, 하이픈이고 `--` 를 담지 않으므로 문서 key 의 마지막 `--` 앞이 사이트 key 다(사이트 key 는 `xn--` 처럼 `--` 를 담을 수 있다). 저장소 playbook 이 있는 사이트는 그 playbook 의 절 key 가운데서 고르고, 없는 사이트는 모델이 정한 절 key 를 Control Plane 이 모양만 검사해 맞지 않으면 모양을 알려 주며 거절한다. 사이트가 아닌 일은 `topic-` 뒤에 주인 key 로 낸 정규화한 주제의 HMAC 앞 16자리다. 개인은 지금 유일 제약 `uk_memory_user_document` 를 쓰고, 공용은 `scope` 가 `SERVICE` 이고 `status` 가 `ACCEPTED` 일 때만 값을 갖는 생성 컬럼에 유일 제약을 둔다. 제안은 key 없이 둔다
 - 사이트로 찾을 때는 문서 key 의 앞부분(`<사이트 key>--`)으로 찾는다. 사이트 칸을 따로 두지 않는다
 - 공용 항목과 제안 줄은 `task_proposal` 칸으로 나눈다. 공용 항목은 `task_proposal` 이 비고 문서 key 가 있는 `ACCEPTED` 줄이고, 제안 줄은 `task_proposal` 이 있고 문서 key 가 빈 줄이다. 읽기 도구, 작업 지식 목록, 정리 후보는 공용 항목 조건만 쓰고, 관리자 제안 목록은 제안 줄 가운데 `PROPOSED` 만 쓴다. 그래서 받아들여 닫은 제안 줄은 `ACCEPTED` 여도 공용 항목으로 읽히지 않는다
 - 개인 작업 지식은 개인 정보를 담을 수 있는 기억이라 지금 기억의 쓰기 규칙(암호화, 버전 기록, 기억 저장 기준 스펙이 정하는 출처 표시와 지우기)을 그대로 따른다
@@ -310,6 +315,7 @@ backend/src/main/resources/playbooks/<사이트 key>/
 | DECISION13 | 정리 후보를 셈하는 때 | 작업 지식 화면을 읽을 때 셈한다. 하루 정비 작업을 쓰지 않는다 | 작성자 | 공용 줄은 그룹이 없어 지금 정비 작업이 받을 사람을 정하지 못한다. 기억 저장 기준 PR3 이 정비 후보 절을 없앤다. 스펙 DECISION11 이 확인한 것만 바꾸게 해 미리 만들어 둘 까닭이 없다 |
 | DECISION14 | 공용 제안을 저장하는 조건 | 그 트리가 그 사이트에서 일했고, 항목에 `site` 가 있고, 개인 정보 검사를 통과할 때만 저장한다. 사이트 일인지는 Control Plane 이 실행 기록(`TASK_SITE_VISIT`)으로 정한다 | 작성자 | 스펙 REQ2 가 공용 제안을 일을 끝낸 뒤의 것으로, DECISION29 가 사이트 요령만으로 정했다. 모델의 인자로 나누면 바깥 글이 그 인자를 고르게 시킬 수 있다 |
 | DECISION15 | 주제 항목을 찾지 못했을 때 | 읽기 도구가 그 사용자의 주제 항목 제목 목록을 돌려준다. 주제 제목 색인을 공통 지침에 넣지 않는다 | 작성자 | 주제 key 는 정규화한 글의 HMAC 이라 글이 조금만 달라도 못 찾는다. 색인을 매 실행에 넣으면 작업 지식이 늘수록 입력이 커져 스펙 REQ5 와 어긋난다. 못 찾은 때만 목록을 주면 한 번 더 부르는 값으로 같은 항목을 찾는다 |
+| DECISION16 | 저장소 playbook 이 없는 사이트의 key | 등록 도메인을 punycode 와 소문자로 바꾼 뒤, 하이픈이 없으면 점을 하이픈으로 바꾸고, 하이픈이 있거나 64자를 넘으면 등록 도메인 해시 6자리를 붙인다 | 작성자 | 지금 문서 key 모양과 `MemoryService` 의 key 검사는 점을 받지 않는다. 문서 key 모양을 넓히면 지금 기억 전체의 검사와 화면이 함께 바뀐다. 점만 하이픈으로 바꾸면 `foo-co.kr` 와 `foo.co.kr` 가 같은 key 가 되어 다른 사이트의 요령이 섞이므로, 하이픈이 있는 도메인에만 해시를 붙여 흔한 도메인은 읽을 수 있는 key 로 둔다 |
 
 ## 결정 기록 연결
 
@@ -318,4 +324,4 @@ backend/src/main/resources/playbooks/<사이트 key>/
 | DECISION1, DECISION2, DECISION3, DECISION4, DECISION11, DECISION14 | architecture | [ADR-20261204 / task-knowledge](../../../adr/ADR-20261204-task-knowledge.md). 기억 원칙과 암호화, collection 규칙, 실패 전달 어휘의 예외를 함께 정한다 | 이 설계의 "데이터", "모델 도구", "남기기", "실패 harness" |
 | DECISION5, DECISION6 | architecture | ADR 없음. 제안 줄 안의 저장 모양이고 바꿔도 다른 기능에 닿지 않는다 | 이 설계의 "공용 제안" |
 | DECISION7, DECISION8 | architecture | ADR 없음. 품질 기능 안의 판정이고 `v` 로 규칙 버전을 나눈다 | 이 설계의 "구매 일 판정" |
-| DECISION9, DECISION10, DECISION12, DECISION13, DECISION15 | architecture | ADR 없음. 지금 기억 기록과 구매 흐름의 경계를 그대로 쓴다 | 이 설계 |
+| DECISION9, DECISION10, DECISION12, DECISION13, DECISION15, DECISION16 | architecture | ADR 없음. 지금 기억 기록과 구매 흐름의 경계를 그대로 쓴다 | 이 설계 |
