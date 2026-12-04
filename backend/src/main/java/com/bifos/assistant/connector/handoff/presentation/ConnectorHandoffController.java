@@ -20,7 +20,10 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import com.bifos.assistant.connector.handoff.application.dto.LoginActionRequest;
 import com.bifos.assistant.connector.handoff.application.dto.LoginMethodRequest;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
+import com.bifos.assistant.connector.handoff.application.dto.TaskStopResult;
 import com.bifos.assistant.connector.handoff.application.dto.TaskStopView;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -67,6 +70,7 @@ public class ConnectorHandoffController {
     private final HandoffRelogins relogins;
     private final DelegatedTaskCards tasks;
     private final DelegatedTaskStop stops;
+    private final SubtaskScheduler subtasks;
     private final ElsewhereWaits elsewhere;
     private final ConversationAccess conversations;
     private final CurrentUserProvider currentUser;
@@ -118,6 +122,30 @@ public class ConnectorHandoffController {
     public TaskStopView stop(@PathVariable UUID conversationId, @PathVariable Long taskId) {
         CurrentUser user = currentUser.require();
         return stops.stop(user, conversations.requireOwnId(user, conversationId), taskId);
+    }
+
+
+    /**
+     * 일의 하위 작업 줄 하나와 그 뒤에 이어지는 줄을 그만둔다. 주인의 대화가 아니거나 그 대화의 일과 줄이 아니면 없는 대화와 같은 응답이다. 답은
+     * {@code docs/features/agent/multi-task-card/design.md} 의 「그만두기」 가 갖는다. 일 카드는 카드 응답이 일 카드를 내는 단계 전까지 비어 있다.
+     */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/stop")
+    public TaskStopView stopSubtask(@PathVariable UUID conversationId, @PathVariable Long workId, @PathVariable Long subtaskId) {
+        CurrentUser user = currentUser.require();
+        return stopView(subtasks.stopSubtask(user.id(), conversations.requireOwnId(user, conversationId), workId, subtaskId));
+    }
+
+
+    /** 일 전체를 그만둔다. 결과 답 없이 일이 그만둠으로 접힌다. 응답 규칙은 줄 그만두기와 같다. */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/works/{workId}/stop")
+    public TaskStopView stopWork(@PathVariable UUID conversationId, @PathVariable Long workId) {
+        CurrentUser user = currentUser.require();
+        return stopView(subtasks.stopWork(user.id(), conversations.requireOwnId(user, conversationId), workId));
+    }
+
+
+    private static TaskStopView stopView(SubtaskStopResult result) {
+        return new TaskStopView(TaskStopResult.valueOf(result.name()), null);
     }
 
 

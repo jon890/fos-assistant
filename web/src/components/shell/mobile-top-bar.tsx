@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "cn";
+import { AssistantFace } from "./assistant-face";
 import { HISTORY_PATH } from "./settings-area";
 
 type Props = {
@@ -10,6 +11,8 @@ type Props = {
   title: string;
   /** 보관함 대화를 보는 중이다. 왼쪽에 「지난 대화」 로 돌아가는 단추를 둔다 */
   archived: boolean;
+  /** 기본 대화에서 앱 이름을 보일 때 그 앞에 비서 얼굴을 둔다(warm-companion 스펙 REQ9) */
+  face: boolean;
   /** 대화 화면이 이름 아래 한 줄과 오른쪽 끝 단추를 그릴 자리다(`TopBarSlot`) */
   onSubtitleSlot(node: HTMLElement | null): void;
   onActionSlot(node: HTMLElement | null): void;
@@ -25,6 +28,7 @@ type Props = {
 export function MobileTopBar({
   title,
   archived,
+  face,
   onSubtitleSlot,
   onActionSlot,
   onStatusSlot,
@@ -47,11 +51,15 @@ export function MobileTopBar({
         </Link>
       ) : null}
       <div className="group/top flex min-w-0 flex-1 flex-col justify-center">
-        <span
-          data-testid="top-bar-title"
-          className="min-w-0 truncate text-sm font-medium group-has-[[data-status-line]]/top:hidden"
-        >
-          {title}
+        {/* 얼굴과 제목은 한 묶음이라 상태 줄이 보이는 동안 함께 숨는다. */}
+        <span className="flex min-w-0 items-center gap-2 group-has-[[data-status-line]]/top:hidden">
+          {face ? <AssistantFace /> : null}
+          <span
+            data-testid="top-bar-title"
+            className="min-w-0 truncate text-sm font-medium"
+          >
+            {title}
+          </span>
         </span>
         <div ref={onStatusSlot} className="min-w-0 empty:hidden" />
         <div ref={onSubtitleSlot} className="min-w-0" />
