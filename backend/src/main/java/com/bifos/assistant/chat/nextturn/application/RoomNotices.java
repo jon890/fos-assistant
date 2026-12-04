@@ -1,6 +1,8 @@
 package com.bifos.assistant.chat.nextturn.application;
 
 import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
+import com.bifos.assistant.chat.conversation.domain.RoomResults;
+import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
@@ -70,6 +72,16 @@ public class RoomNotices {
     public void transfer(Long userId, String firstLine, String answer) {
         // 답에 남은 Hermes 쪽 그림 경로는 답 메시지처럼 가린다. 옮긴 줄은 SYSTEM 이라 응답이 따로 가리지 않는다
         write(userId, RoomLines.transferred(firstLine, MediaPathMask.strip(answer)), null, null);
+    }
+
+
+    /**
+     * 살펴보기의 결과 메시지를 기본 대화에 적는다(check-result-message 설계 「결과 메시지의 저장 모양」). 자세히 보기에 남은 Hermes 쪽 그림
+     * 경로는 답 메시지처럼 가린다.
+     */
+    public void result(Long userId, RoomResult result) {
+        String detail = result.detail() == null ? null : MediaPathMask.strip(result.detail());
+        write(userId, RoomResults.content(result.withDetail(detail)), null, null);
     }
 
 

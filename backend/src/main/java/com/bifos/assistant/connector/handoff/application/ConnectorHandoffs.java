@@ -389,6 +389,12 @@ public class ConnectorHandoffs {
     }
 
 
+    /** 카드와 단추의 글에 쓸 플러그인 이름이다. 카탈로그에서 읽지 못하면 플러그인 번호다. */
+    String titleOf(ConnectorAction action) {
+        return titleOf(action.connectorId());
+    }
+
+
     /** 카탈로그의 플러그인 이름이다. 읽지 못하면 플러그인 번호다. */
     private String titleOf(String connectorId) {
         if (ControlPlaneActions.CONNECTOR_ID.equals(connectorId)) {

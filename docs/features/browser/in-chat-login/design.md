@@ -168,7 +168,8 @@ PR8 과 PR9 는 판단을 모델로 옮기고 경계는 지금 자리에 둔다(
 | `CODE` | 「문자로 받은 인증번호를 넣어 주세요」 와 칸 |
 | `SETTLED` | "휴대폰에서 승인해 주세요. 끝났으면 '로그인을 마쳤어요' 를 눌러 주세요" 와 "로그인을 마쳤어요", "화면 보기". 2초마다 다시 판정해 `DONE` 이 되면 저절로 닫는다. PR6 부터는 5분이 지나도 원격 화면을 저절로 열지 않고(스펙 REQ18), 승인 화면으로 읽히면 "PR6 승인 화면 읽기" 의 승인 카드가 된다 |
 | `DONE`, 「로그인을 마쳤어요」 | 웹이 저장 안내를 1.5초 보인 뒤 지금 닫기 API 를 `done` 으로 불러 처음 닫은 때만 정해 둔 글을 보낸다(스펙 DECISION20). `SETTLED` 에서 「로그인을 마쳤어요」 로 닫으면 진행 기록이 끝난 로그인으로 보고 저장한다 |
-| `UNKNOWN`, 「화면 보기」 | 지금 화면 부품(`browser-screen.tsx`)을 그 카드 자리(1024px 보다 좁으면 전체 화면)에 로그인 탭(없으면 멈춘 탭)으로 열고 「다 했어요」 를 둔다(스펙 DECISION13). `/browser?tab=` 옮기기와 같은 입력 `tab` 을 쓴다 |
+| `UNKNOWN` | 카드 폭을 채우는 큰 기본 단추 "화면에서 직접 할게요". 제출 뒤에 `UNKNOWN` 이 와도 원격 화면을 저절로 열지 않는다(스펙 DECISION64) |
+| "화면에서 직접 할게요", "화면 보기" | 지금 화면 부품(`browser-screen.tsx`)을 그 카드 자리(1024px 보다 좁으면 전체 화면)에 로그인 탭(없으면 멈춘 탭)으로 열고 "다 했어요" 를 둔다(스펙 DECISION13). `/browser?tab=` 옮기기와 같은 입력 `tab` 을 쓴다 |
 
 「그만할래요」 는 지금 닫기 API 의 `stop` 이다. 카드가 어느 길로 닫히든(단추, 같은 플러그인의 다음 호출, 그만두기) `ConnectorHandoffs.close` 가 커밋한 뒤 진행 기록을 끝내고, 진행 기록이 칸을 비우고 로그인 탭을 닫은 뒤 잠금을 놓는다.
 
@@ -939,7 +940,7 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 | ID | 경계와 환경 | 무엇을 보는가 |
 | --- | --- | --- |
 | REQ1 | `ConnectorHandoffsTest`(새로 만든다), `McpBrowserTabToolsTest`, `web/test/browser/login-card.spec.ts` | 플러그인과 에이전트 도구가 같은 `LOGIN` 줄을 내고 알림이 한 건이다. 이메일 칸 하나인 화면과 계정 관리 화면은 신호를 내지 않는다. 카드가 그 답 아래에 뜨고 보고 있는 대화면 펼치며, 「맡긴 일 N건」 에 세지 않는다. 사이트와 이름이 탭 주소에서 온다 |
-| REQ2 | `web/test/browser/login-form-script.spec.ts`(실제 Chromium 의 합성 로그인 화면), `BrowserLoginDriverTest`(가짜 CDP), `ConnectorHandoffLoginControllerTest`, `web/test/browser/login-card.spec.ts` | 판정 표의 단계마다 합성 화면이 그 단계가 된다. 아이디만 받는 화면, 인증번호, 같은 호스트로 돌아오는 로그인(`SETTLED`), 틀린 비밀번호의 두 근거, 보안문자(`UNKNOWN`), 카드 번호 칸이 `CODE` 가 되지 않는 것을 지난다. `UNKNOWN` 에서 카드 자리에 화면이 열린다. `SETTLED` 는 PR6 부터 "화면 보기" 를 누를 때만 연다. PR8 개정: `LoginJudgeTest`(가짜 판단 포트)로 단계마다 카드가 맞고, 판단 실패와 `NOT_LOGIN` 이 `screen: primary` 이며 원격 화면이 저절로 열리지 않는다. 같은 호스트에 머무는 합성 화면에서 끝 확인 탭이 열리고 닫히며, 끝 확인이 실패하면 "로그인을 마쳤어요" 다 |
+| REQ2 | `web/test/browser/login-form-script.spec.ts`(실제 Chromium 의 합성 로그인 화면), `BrowserLoginDriverTest`(가짜 CDP), `ConnectorHandoffLoginControllerTest`, `web/test/browser/login-card.spec.ts` | 판정 표의 단계마다 합성 화면이 그 단계가 된다. 아이디만 받는 화면, 인증번호, 같은 호스트로 돌아오는 로그인(`SETTLED`), 틀린 비밀번호의 두 근거, 보안문자(`UNKNOWN`), 카드 번호 칸이 `CODE` 가 되지 않는 것을 지난다. `UNKNOWN` 은 큰 "화면에서 직접 할게요" 를 누를 때만 카드 자리에 화면을 연다(제출 뒤와 기억한 간편 로그인을 고른 뒤 모두). `SETTLED` 는 PR6 부터 "화면 보기" 를 누를 때만 연다. PR8 개정: `LoginJudgeTest`(가짜 판단 포트)로 단계마다 카드가 맞고, 판단 실패와 `NOT_LOGIN` 이 `screen: primary` 이며 원격 화면이 저절로 열리지 않는다. 같은 호스트에 머무는 합성 화면에서 끝 확인 탭이 열리고 닫히며, 끝 확인이 실패하면 "로그인을 마쳤어요" 다 |
 | REQ3 | `SavedLoginsTest`, `BrowserLoginsTest` | 끝 단계에서 묻지 않고 저장하고, 스위치가 꺼졌거나 막는 사이트이거나 새 비밀번호 화면이면 저장하지 않는다. 원격 화면의 제출 감지가 화면을 옮겨도 값을 받고, 비밀번호 칸 둘이면 받지 않으며, 못 받으면 `reenter` 다 |
 | REQ4 | `BrowserReloginTest`, `ConnectorHandoffEndpointTest`, `hermes/tests/test_fos_ctx.py` | 상한 안에 `DONE` 이면 `relogged` 와 `[다시 로그인]` 결과, 그동안 목록과 사건에 카드가 없다. `SETTLED` 면 `relogged` 가 아니고 카드가 뜬다. 넘으면 대기 메시지로 잇는다. 옛 fos-ctx 의 알림은 기다리지 않는다. 공통 실행 지침에 머리표 설명이 있다. PR8 개정: 다시 로그인이 판단 호출로 칸을 찾고, 같은 호스트 사이트가 끝 확인을 지나면 카드 없이 `relogged` 다 |
 | REQ5 | `BrowserReloginTest`, `CheckoutApprovalTest`, `CheckoutReloginsTest`, `web/test/browser/login-card.spec.ts` | 결과 표의 행마다 줄 상태, 기록, 카드가 맞다. `SETTLED`(휴대폰 승인 대기)면 로그인 탭이 남고 카드가 그 탭을 이어받아 "휴대폰에서 승인해 주세요" 를 보이며, 판정이 `DONE` 이 되기 전에는 알림 줄 "다시 로그인했어요" 와 도구 재시도가 나가지 않는다. 상한은 실제 시도만 세어 `rate_limited` 뒤 1시간이 지나면 다시 된다. 같은 실행의 두 번째 로그인 화면은 시도하지 않는다. 주문서 채우기가 같은 승인으로 이어지고 기다림 알림이 나가지 않는다 |

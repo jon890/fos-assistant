@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | [지금 화면과 알림, 할 일](attention/README.md) | 구현됨 | [스펙](attention/spec.md), [설계](attention/design.md) |
 | [브리핑 줄](briefing-lines/README.md) | 구현됨 | [스펙](briefing-lines/spec.md), [설계](briefing-lines/design.md) |
-| [살펴보기 결과 메시지](check-result-message/README.md) | 설계까지 | [스펙](check-result-message/spec.md), [설계](check-result-message/design.md) |
+| [살펴보기 결과 메시지](check-result-message/README.md) | 일부 구현 | [스펙](check-result-message/spec.md), [설계](check-result-message/design.md) |
 | [사용자 개인 지식 그래프](personal-knowledge/README.md) | 일부 구현 | [스펙](personal-knowledge/spec.md), [설계](personal-knowledge/design.md) |
 | [먼저 살펴보기 기능](proactive/README.md) | 구현됨 | [스펙](proactive/spec.md), [설계](proactive/design.md) |
 | [예약 작업 기능](schedule/README.md) | 구현됨 | 없음 |

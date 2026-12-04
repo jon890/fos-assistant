@@ -20,6 +20,8 @@ import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.conversation.domain.RoomResults;
+import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
@@ -256,6 +258,38 @@ class RoomNoticesTest {
             assertThat(line.content()).startsWith("[옮긴 결과] 「그림 담당」 의 살펴보기 결과예요\n\n그림을 만들었어요");
             assertThat(line.content()).doesNotContain("MEDIA:");
         });
+    }
+
+
+    @Test
+    @DisplayName("결과 메시지는 머리와 JSON 으로 남고 그림 경로를 가리며, 답장으로 집으면 JSON 대신 읽을 수 있는 글이 바깥 글로 감싸여 들어간다")
+    void resultLineIsStoredAsJsonAndQuotedAsReadableText() {
+        Conversation room = rooms.findOrCreate(dad);
+        RoomResult result = new RoomResult(
+            RoomResult.VERSION,
+            RoomResult.CHECK,
+            new RoomResult.Agent("gmail", "Gmail 담당", null, null),
+            List.of(new RoomResult.Line("QUESTION", "이 주문을 취소할지 알려 주세요", null, null)),
+            null,
+            "그림을 만들었어요\nMEDIA:/tmp/hermes/cache/a.png");
+
+        roomNotices.result(dad.id(), result);
+
+        ChatMessage line = messages.findByConversationIdOrderByIdAsc(room.id()).stream()
+            .filter(RoomLines::isResult)
+            .findFirst()
+            .orElseThrow();
+        assertThat(line.content()).startsWith("[결과 메시지] {\"v\":1,").doesNotContain("MEDIA:");
+        assertThat(RoomResults.read(line.content())).map(RoomResult::lines).contains(result.lines());
+
+        chat.stream(dad, room.id(), "취소해 줘", null, List.of(), null, new ReplyPick(line.id(), null, null), event -> {
+        });
+        String input = ((StubHermesRunsClient)hermes).received().getLast().input();
+        assertThat(input)
+            .contains("쓴 사람: 다른 대화에서 사람 없이 돈 실행")
+            .contains("<external-data>")
+            .contains("Gmail 담당의 결과\n이 주문을 취소할지 알려 주세요")
+            .doesNotContain("\"lines\"");
     }
 
 

@@ -1,7 +1,7 @@
 import { ASK_CLOSE, ASK_OPEN } from "./ask.ts";
 import { readAttributes, unescape } from "./block-text.ts";
 import { RESULT_CLOSE, RESULT_OPEN } from "./result-block.ts";
-import { roomTransferOf } from "./room.ts";
+import { roomResultText, roomTransferOf } from "./room.ts";
 
 /** 답장 상자의 작은 그림 하나다. `ChatDtos.ReplyImageView` 를 그대로 받는다 */
 export type ReplyImage = {
@@ -14,7 +14,7 @@ export type ReplyImage = {
 /** 보낸 답장 위의 상자다. `ChatDtos.ReplyView` 를 그대로 받는다(스펙 chat-reference REQ6) */
 export type ReplyView = {
   messageId: number;
-  /** `SYSTEM` 은 기본 대화의 옮긴 줄이다. 집을 수 있는 알림 줄은 그것뿐이다 */
+  /** `SYSTEM` 은 기본 대화의 옮긴 줄이나 결과 메시지다. 집을 수 있는 알림 줄은 그것뿐이다 */
   role: "USER" | "ASSISTANT" | "SYSTEM" | null;
   excerpt: string;
   available: boolean;
@@ -100,7 +100,7 @@ function questionOf(line: string): string | null {
 
 /**
  * 메시지에서 집은 것을 만든다. `pick` 이 없으면 메시지 전체(그 안의 사진과 그림 포함)다. 저장되지 않은 줄, 알림 줄, steer 말풍선은
- * 집지 않는다(스펙 DECISION14). 알림 줄 가운데 기본 대화의 옮긴 줄만 집는다(single-chat-ui 설계 DECISION3).
+ * 집지 않는다(스펙 DECISION14). 알림 줄 가운데 기본 대화의 옮긴 줄과 결과 메시지만 집는다(single-chat-ui 설계 DECISION3).
  */
 export function replyTargetOf(
   message: PickableMessage,
@@ -108,7 +108,9 @@ export function replyTargetOf(
 ): ReplyTarget | null {
   if (
     typeof message.id !== "number" ||
-    (message.role === "SYSTEM" && roomTransferOf(message.content) === null) ||
+    (message.role === "SYSTEM" &&
+      roomTransferOf(message.content) === null &&
+      roomResultText(message.content) === null) ||
     (message.steer !== undefined && message.steer !== null)
   )
     return null;
@@ -137,7 +139,11 @@ export function replyTargetOf(
   return {
     messageId: message.id,
     role: message.role,
-    excerpt: excerptOf(message.content),
+    // 결과 메시지는 JSON 대신 읽을 수 있는 글로 앞부분을 만든다. 서버의 ReplyViews 와 같다
+    excerpt: excerptOf(
+      (message.role === "SYSTEM" ? roomResultText(message.content) : null) ??
+        message.content,
+    ),
     available: true,
     images: [...photos, ...images],
     attachmentId: pick?.attachmentId ?? null,

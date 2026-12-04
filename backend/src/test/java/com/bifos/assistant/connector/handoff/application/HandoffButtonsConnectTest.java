@@ -44,7 +44,8 @@ class HandoffButtonsConnectTest {
     private final HandoffLoginContinuation continuation = mock(HandoffLoginContinuation.class);
     private final CardLoginFinish logins = mock(CardLoginFinish.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class),
-        mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class));
+        mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
+        mock(HandoffSiteNames.class));
 
 
     private UUID card(boolean then) {
@@ -72,7 +73,7 @@ class HandoffButtonsConnectTest {
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONNECTED);
 
         verify(conversations).post(40L, "연결됐어요. 이제 timetreeapp.com 일을 맡겨 주세요.");
-        verify(continuation, never()).resume(eq(OWNER), anyLong(), any(), any());
+        verify(continuation, never()).resume(eq(OWNER), anyLong(), any(), any(), any());
         verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE));
     }
 
