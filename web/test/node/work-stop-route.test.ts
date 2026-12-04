@@ -30,6 +30,7 @@ async function stopWork(
   workId: string,
   answer: unknown,
   calls: unknown[] = [],
+  origin?: string,
 ): Promise<Response> {
   const webRequire = createRequire(
     new URL("../../package.json", import.meta.url),
@@ -47,6 +48,13 @@ async function stopWork(
     },
     "@/lib/conversation-id": conversationId,
     "@/lib/task-card": taskCard,
+    // 다른 출처 판정은 same-origin 의 테스트가 본다. 여기서는 라우트가 그 판정을 먼저 부르는지만 본다.
+    "@/lib/same-origin": {
+      rejectCrossOrigin: (request: Request) =>
+        request.headers.get("origin") === "https://evil.example.test"
+          ? new Response(null, { status: 403 })
+          : null,
+    },
   };
   const source = await readFile(
     new URL(
@@ -73,7 +81,8 @@ async function stopWork(
       context: { params: Promise<{ conversationId: string; workId: string }> },
     ) => Promise<Response>;
   };
-  return route.POST(new Request("http://localhost/", { method: "POST" }), {
+  const headers: Record<string, string> = origin ? { origin } : {};
+  return route.POST(new Request("http://localhost/", { method: "POST", headers }), {
     params: Promise.resolve({ conversationId: CONVERSATION, workId }),
   });
 }
@@ -112,4 +121,12 @@ test("일 그만두기 라우트는 모양이 틀린 답을 502 로 바꾼다", 
   const response = await stopWork("7", { result: "GONE" });
 
   assert.equal(response.status, 502);
+});
+
+test("다른 출처의 그만두기 요청은 Control Plane 을 부르지 않고 403 이다", async () => {
+  const calls: unknown[] = [];
+  const response = await stopWork("7", { result: "STOPPED", card: CARD }, calls, "https://evil.example.test");
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(calls, []);
 });
