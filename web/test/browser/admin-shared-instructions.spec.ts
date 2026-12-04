@@ -285,9 +285,11 @@ test("기본값이 바뀐 절은 세 글 비교와 두 단추를 보이고 어�
   await expect(changed.getByRole("region", { name: "지금 기본값과 고친 글" }).locator('[data-diff="added"]')).toHaveText([
     /고친 실패 안내/,
   ]);
+  // 「고친 글 유지」 는 글을 바꾸지 않으므로 저장하지 않은 편집 중의 글을 덮지 않는다(rule-69).
+  await page.getByRole("textbox", { name: "본문" }).fill("아직 저장하지 않은 글");
   await clickAndWaitForResponse(page, changed.getByRole("button", { name: "고친 글 유지" }), "POST", /\/default-change$/);
   await expect(changed).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "본문" })).toHaveValue("고친 실패 안내");
+  await expect(page.getByRole("textbox", { name: "본문" })).toHaveValue("아직 저장하지 않은 글");
 
   state.set("TOOL_FAILURE", original);
   await page.reload();
@@ -365,4 +367,22 @@ test("짝 묶음이 있는 절은 그 묶음만 고른 평가 시작 창을 열�
   await expect(none).toContainText("이 절과 짝인 평가 묶음이 없어요");
   await expect(none.getByRole("link", { name: "품질 화면 열기" })).toHaveAttribute("href", "/admin/quality");
   await expect(none.getByRole("button", { name: "평가 시작" })).toHaveCount(0);
+});
+
+test("재시작 중의 409 는 안내만 보이고 충돌 비교를 띄우지 않는다", async ({ page }) => {
+  await stub(page, {
+    answer: () => ({ status: 409, json: { code: "SERVICE_UPDATING", message: "업데이트 중이에요. 잠시 뒤 다시 보내 주세요." } }),
+  });
+  await page.goto("/admin/instructions/SERVICE_CONCEPTS");
+  const editor = page.getByRole("textbox", { name: "본문" });
+  await editor.fill("내가 쓰던 글");
+
+  const rejected = page.waitForResponse(
+    (response) => response.request().method() === "PUT" && response.url().endsWith("/SERVICE_CONCEPTS"),
+  );
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  expect((await rejected).status()).toBe(409);
+  await expect(page.getByRole("alert").filter({ hasText: "업데이트 중" })).toBeVisible();
+  await expect(editor).toHaveValue("내가 쓰던 글");
+  await expect(page.getByRole("region", { name: "지금 저장된 글과 쓰던 글의 차이" })).toHaveCount(0);
 });

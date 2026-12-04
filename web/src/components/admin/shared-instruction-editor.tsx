@@ -188,20 +188,28 @@ export function SharedInstructionEditor({
   // 처음 읽었을 때만 편집 영역을 채운다.
   if (section !== null && draft === null) setDraft(section.body);
 
-  async function apply(request: Promise<Response>, done: string) {
+  /**
+   * 쓰기 요청을 보내고 결과를 반영한다. `keepDraft` 면 성공해도 편집 중의 글을 그대로 둔다. 글이 바뀌지 않는 「고친 글 유지」 가 쓴다(rule-69).
+   */
+  async function apply(
+    request: Promise<Response>,
+    done: string,
+    keepDraft = false,
+  ) {
     setBusy(true);
     setMessage(null);
     const result = await readInstructionResult<SharedInstruction>(request);
     setBusy(false);
     if (result.ok) {
       setSection(result.data);
-      setDraft(result.data.body);
+      if (!keepDraft) setDraft(result.data.body);
       setConflict(false);
       setMessage({ error: false, text: done });
       return;
     }
     setMessage({ error: true, text: result.text });
-    if (result.status === 409) {
+    // 409 에는 재시작 중의 SERVICE_UPDATING 도 있다. 충돌 비교는 다른 관리자의 저장일 때만 보인다.
+    if (result.code === "SHARED_INSTRUCTION_CONFLICT") {
       setConflict(true);
       reload();
     }
@@ -260,6 +268,7 @@ export function SharedInstructionEditor({
               action === "ADOPT"
                 ? "새 기본값으로 바꿨어요."
                 : "고친 글을 그대로 써요.",
+              action === "KEEP",
             )
           }
         />
