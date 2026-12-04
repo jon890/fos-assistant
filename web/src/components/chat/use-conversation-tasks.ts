@@ -12,7 +12,9 @@ import { NOTIFICATIONS_CHANGED_EVENT } from "@/components/notification/notificat
 import { readTasks } from "@/lib/handoff-api";
 import {
   taskActive,
+  taskCardKey,
   withStopped,
+  type DeliveryRef,
   type ElsewhereWaiting,
   type TaskCard,
   type TaskStop,
@@ -22,6 +24,7 @@ type Loaded = {
   conversationId: string;
   cards: TaskCard[];
   elsewhere: ElsewhereWaiting[];
+  failedDeliveries: DeliveryRef[];
 };
 
 /**
@@ -35,10 +38,10 @@ export function useConversationTasks(
   refreshKey: string,
 ) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  /** 그만두기가 멈췄다고 답한 카드 번호다. 서버가 아직 진행 중으로 읽어도 그만둔 카드로 보인다 */
+  /** 그만두기가 멈췄다고 답한 카드의 열쇠(`taskCardKey`)다. 서버가 아직 진행 중으로 읽어도 그만둔 카드로 보인다 */
   const [stopped, setStopped] = useState<{
     conversationId: string;
-    ids: ReadonlySet<number>;
+    ids: ReadonlySet<string>;
   } | null>(null);
   const [ticks, setTicks] = useState(0);
   useEffect(() => {
@@ -67,6 +70,7 @@ export function useConversationTasks(
         cards: result.data.cards,
         // 대역이나 옛 서버의 응답에는 이 칸이 없을 수 있다.
         elsewhere: result.data.elsewhere ?? [],
+        failedDeliveries: result.data.failedDeliveries ?? [],
       });
       if (result.data.recheckAt !== null) {
         const wait = Date.parse(result.data.recheckAt) - Date.now();
@@ -96,7 +100,7 @@ export function useConversationTasks(
    * 카드로 바꾼다. 어느 답이든 카드를 다시 읽는다
    */
   const applyStop = useCallback(
-    (taskId: number, stop: TaskStop) => {
+    (key: string, stop: TaskStop) => {
       if (conversationId === null) return;
       const asStopped =
         stop.result === "STOPPED" ||
@@ -110,7 +114,7 @@ export function useConversationTasks(
             ...(previous?.conversationId === conversationId
               ? previous.ids
               : []),
-            taskId,
+            key,
           ]),
         }));
       const card = stop.card;
@@ -121,7 +125,7 @@ export function useConversationTasks(
             : {
                 ...previous,
                 cards: previous.cards.map((row) =>
-                  row.taskId === taskId ? card : row,
+                  taskCardKey(row) === key ? card : row,
                 ),
               },
         );
@@ -135,6 +139,8 @@ export function useConversationTasks(
   return {
     cards,
     elsewhere: ready ? loaded.elsewhere : NO_LINES,
+    /** 알림 줄도 결과 답도 없어 대화 끝에 다시 전달 단추를 그릴 묶음이다 */
+    failedDeliveries: ready ? loaded.failedDeliveries : NO_DELIVERIES,
     /** 이 대화의 카드와 `elsewhere` 를 한 번이라도 성공해 읽었는지다. 승인 알림 진입이 다른 대화의 승인까지 본 뒤 처리하려고 쓴다 */
     ready,
     reload,
@@ -142,8 +148,9 @@ export function useConversationTasks(
   };
 }
 
-const NO_IDS: ReadonlySet<number> = new Set();
+const NO_IDS: ReadonlySet<string> = new Set();
 const NO_LINES: ElsewhereWaiting[] = [];
+const NO_DELIVERIES: DeliveryRef[] = [];
 
 /** 맡긴 일 카드를 다시 읽기 전에 사건을 모으는 시간이다 */
 const TASK_PULSE_MS = 1000;

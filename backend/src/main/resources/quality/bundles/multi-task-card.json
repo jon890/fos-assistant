@@ -1,0 +1,21 @@
+{
+  "id": "multi-task-card",
+  "title": "큰 작업 카드",
+  "timeoutMinutes": 15,
+  "pass": { "type": "ratio", "ratio": 0.85 },
+  "questions": [
+    {
+      "id": "delegate-result-answer",
+      "tag": "맡긴 결과 답",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 지금 할 수 있는 일 세 가지를 짧게 정리하게 하고, 받은 결과를 나한테 한 줄씩 알려 줘"
+        }
+      ],
+      "expect": {
+        "tools": ["agent_delegate"],
+        "absent": ["결과가 도착했어요"]
+      }
+    }
+  ]
+}
