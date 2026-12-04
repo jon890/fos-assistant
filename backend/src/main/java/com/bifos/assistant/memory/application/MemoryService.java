@@ -64,11 +64,7 @@ public class MemoryService {
     private final Clock clock;
 
 
-    /**
-     * 이 사용자가 볼 수 있는 Memory 만 낸다. 상태로 거르지 않는다. 화면이 제안도 봐야 한다.
-     *
-     * <p>문서는 문서 API 가 따로 낸다(ADR-057).
-     */
+    /** 이 사용자가 볼 수 있는 기억과 개인 지식 문서 제안을 낸다. 받아들인 문서는 문서 API 가 낸다. */
     public List<Memory> readableBy(CurrentUser user) {
         return memories.findAll(MemoryQueries.listedFor(user.id(), user.groupId()), BY_ID);
     }
@@ -81,7 +77,7 @@ public class MemoryService {
     }
 
 
-    /** 요청자가 주인인 USER 범위의 기억 항목 제안을 만든 순으로 낸다. 먼저 알리기의 판정이 읽는다. 지식 문서 제안은 답 아래 카드로만 받는다. */
+    /** 요청자가 주인인 USER 범위의 기억 항목 제안을 만든 순으로 낸다. 먼저 알리기의 판정이 읽는다. 지식 문서 제안은 화면 목록에서 검토한다. */
     public List<Memory> proposalsOf(CurrentUser user) {
         return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.PROPOSED)
             .stream().filter(memory -> memory.entryType() == MemoryEntryType.MEMORY).toList();
@@ -138,11 +134,17 @@ public class MemoryService {
      */
     @Transactional
     public Memory reviseDocument(CurrentUser user, Long id, String content, int expectedRevision) {
+        Memory memory = lockedDocument(user, id, expectedRevision);
+        return revise(user, memory, content, memory.retrieval());
+    }
+
+
+    Memory lockedDocument(CurrentUser user, Long id, int expectedRevision) {
         Memory memory = requireOwnDocument(user, memories.findByIdForUpdate(id).orElseThrow(MemoryService::notFound));
         if (memory.revision() != expectedRevision) {
             throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the document revision has changed");
         }
-        return revise(user, memory, content, memory.retrieval());
+        return memory;
     }
 
 

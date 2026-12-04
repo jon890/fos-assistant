@@ -158,7 +158,7 @@ public class AgentMemorySettingService {
             key,
             displayName,
             listed,
-            rows.containsKey(key),
+            MemoryCollection.KNOWLEDGE.key().equals(key) || rows.containsKey(key),
             entries.getOrDefault(key, 0L));
     }
 }

@@ -107,7 +107,9 @@ public class QualityAdminController {
     @PostMapping("/evals")
     public ResponseEntity<EvalView> startEval(@RequestBody(required = false) StartEvalRequest request) {
         CurrentUser admin = currentUser.requireAdmin();
-        StartedEval started = evals.start(admin, request == null ? List.of() : request.bundles(), request == null ? null : request.tier());
+        StartedEval started = request == null
+            ? evals.start(admin, List.of(), null)
+            : evals.start(admin, request.bundles(), request.tier(), request.model());
         return ResponseEntity.status(started.created() ? HttpStatus.ACCEPTED : HttpStatus.OK).body(started.eval());
     }
 

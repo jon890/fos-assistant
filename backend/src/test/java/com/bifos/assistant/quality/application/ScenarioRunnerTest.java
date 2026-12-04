@@ -75,7 +75,7 @@ class ScenarioRunnerTest {
     private static final UUID CARD = UUID.randomUUID();
     private static final String MEANING = "보험 서류 내는 일을 챙기기로 했다고 말한다";
 
-    private final ScenarioRuns runs = mock(ScenarioRuns.class);
+    private final EvalRuns runs = mock(EvalRuns.class);
     private final QualityRunRepository rows = mock(QualityRunRepository.class);
     private final EvalCleaner cleaner = mock(EvalCleaner.class);
     private final DeployCheckCleaner conversations = mock(DeployCheckCleaner.class);
@@ -133,8 +133,8 @@ class ScenarioRunnerTest {
             cardStatus.set(FollowUpStatus.OPEN);
             return card(FollowUpStatus.OPEN);
         });
-        when(runs.record(eq(RUN), any(), anyInt())).thenReturn(true);
-        when(runs.finish(eq(RUN), any(Boolean.class))).thenReturn(finished);
+        when(runs.recordStep(eq(RUN), any(), anyInt())).thenReturn(true);
+        when(runs.finishScenario(eq(RUN), any(Boolean.class))).thenReturn(finished);
         when(finished.status()).thenReturn(QualityRunStatus.FAILED);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
         // 뜻 판정은 평가 사용자의 기본 에이전트로 도는 대화 없는 실행이다. 가짜 런타임이 그 답을 준다
@@ -162,7 +162,7 @@ class ScenarioRunnerTest {
         verify(runtime).submit(judgeInput.capture());
         assertThat(judgeInput.getValue().input()).startsWith(ScenarioRunner.PROMPT_MARK).contains(MEANING, "자동차 보험 갱신 서류 제출을 할 일로 잡아 두었어요");
         verify(executions).complete(eq(judgeExecution), any(), eq(judged), any());
-        verify(runs).finish(RUN, true);
+        verify(runs).finishScenario(RUN, true);
     }
 
 
@@ -211,7 +211,7 @@ class ScenarioRunnerTest {
 
         assertThat(statuses()).containsExactly(Map.entry("ask", ScenarioStepStatus.TIMED_OUT));
         assertThat(finalStep("ask").reason()).isEqualTo(ScenarioRunner.TIMED_OUT);
-        verify(runs).finish(RUN, true);
+        verify(runs).finishScenario(RUN, true);
     }
 
 
@@ -266,13 +266,13 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("마감으로 줄이 이미 끝나 단계를 적지 못하면 남은 단계를 멈추고 대화만 비운다")
     void stopsWhenTheRunWasExpired() {
-        when(runs.record(eq(RUN), any(), anyInt())).thenReturn(false);
+        when(runs.recordStep(eq(RUN), any(), anyInt())).thenReturn(false);
 
         runner.run(RUN, 7L, scenario());
 
         verify(driver, never()).send(any(), any(), any(), anyList(), any());
         verify(cleaner).cleanQuestion(any(), eq(CONVERSATION), any(), any());
-        verify(runs).finish(RUN, true);
+        verify(runs).finishScenario(RUN, true);
     }
 
 
@@ -285,7 +285,7 @@ class ScenarioRunnerTest {
 
         assertThat(finalStep("ask").status()).isEqualTo(ScenarioStepStatus.ERROR);
         assertThat(finalStep("ask").reason()).isEqualTo(ScenarioRunner.RUN_FAILED);
-        verify(runs).finish(RUN, true);
+        verify(runs).finishScenario(RUN, true);
     }
 
 
@@ -297,7 +297,7 @@ class ScenarioRunnerTest {
         when(expired.running()).thenReturn(false);
         when(expired.finishedAt()).thenReturn(endedAt);
         when(rows.findById(RUN)).thenReturn(Optional.of(expired));
-        when(runs.record(eq(RUN), any(), anyInt())).thenReturn(false);
+        when(runs.recordStep(eq(RUN), any(), anyInt())).thenReturn(false);
 
         runner.run(RUN, 7L, scenario());
 
@@ -408,7 +408,7 @@ class ScenarioRunnerTest {
 
     private Map<String, StepResult> lastResults() {
         ArgumentCaptor<StepResult> captor = ArgumentCaptor.forClass(StepResult.class);
-        verify(runs, atLeastOnce()).record(eq(RUN), captor.capture(), anyInt());
+        verify(runs, atLeastOnce()).recordStep(eq(RUN), captor.capture(), anyInt());
         return captor.getAllValues().stream()
             .collect(Collectors.toMap(StepResult::id, step -> step, (first, second) -> second, LinkedHashMap::new));
     }

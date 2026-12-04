@@ -7,9 +7,11 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.quality.application.dto.EvalBundleView;
 import com.bifos.assistant.quality.application.dto.EvalMessageView;
+import com.bifos.assistant.quality.application.dto.EvalModelPin;
 import com.bifos.assistant.quality.application.dto.EvalPage;
 import com.bifos.assistant.quality.application.dto.EvalView;
 import com.bifos.assistant.quality.application.dto.StartedEval;
@@ -19,6 +21,7 @@ import com.bifos.assistant.quality.application.dto.ScenarioDefinitionView;
 import com.bifos.assistant.quality.application.dto.ScenarioPage;
 import com.bifos.assistant.quality.application.dto.ScenarioRunView;
 import com.bifos.assistant.quality.application.dto.StartedScenario;
+import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.ScenarioDefinition;
 import com.bifos.assistant.quality.infra.ScenarioDefinitions;
 import com.bifos.assistant.quality.domain.QualityRun;
@@ -66,7 +69,6 @@ public class EvalService {
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
     private final ScenarioDefinitions scenarioDefinitions;
-    private final ScenarioRuns scenarioRuns;
     private final ScenarioRunner scenarioRunner;
 
 
@@ -82,10 +84,21 @@ public class EvalService {
      *
      * @param bundleIds 고른 묶음. 비면 전체
      * @param tier 고른 모델 단계. 없으면 평가 사용자에게 걸리는 기본 단계(사용자 기본, 없으면 그룹 기본)를 풀어 결과에 적는다
+     * @param model 고정할 모델. 있으면 단계를 쓰지 않고 문항 대화의 모든 실행이 이 provider 와 모델로 돈다. provider 와 모델이 모두 있어야 하고
+     * 단계와 함께 줄 수 없다
      * @throws ApiException 평가 사용자가 없으면 {@code EVALUATION_USER_MISSING}, 기본 에이전트가 없으면 {@code EVALUATION_USER_NOT_READY}, 모르는 묶음이면
-     * {@code QUALITY_EVAL_BUNDLE_UNKNOWN}, 다른 그룹의 실행이나 비우기를 마치지 못한 실행이 실행 슬롯을 쥐었으면 {@code QUALITY_RUN_BUSY}
+     * {@code QUALITY_EVAL_BUNDLE_UNKNOWN}, 모델과 단계를 함께 주거나 모델의 provider 와 모델 가운데 하나가 비면 {@code VALIDATION_FAILED}, 다른 그룹의 실행이나 비우기를 마치지 못한 실행이 실행 슬롯을 쥐었으면 {@code QUALITY_RUN_BUSY}
      */
     public StartedEval start(CurrentUser admin, List<String> bundleIds, ModelTier tier) {
+        return start(admin, bundleIds, tier, null);
+    }
+
+
+    public StartedEval start(CurrentUser admin, List<String> bundleIds, ModelTier tier, EvalModelPin pin) {
+        ModelChoice model = pin == null ? null : ModelChoice.of(pin.provider(), pin.model(), pin.reasoningEffort());
+        if (model != null && (tier != null || model.usesDefaultModel())) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "a pinned model needs provider and model and no tier");
+        }
         AppUser evaluation = evaluationUsers.find(admin.groupId())
             .orElseThrow(() -> new ApiException(ErrorCode.EVALUATION_USER_MISSING, "prepare the evaluation user first"));
         List<EvalBundle> chosen = chosen(bundleIds);
@@ -94,13 +107,15 @@ public class EvalService {
             // 기본 에이전트가 없으면 문항을 하나도 보내지 못한다. 줄을 만들지 않고 준비부터 하게 한다.
             throw new ApiException(ErrorCode.EVALUATION_USER_NOT_READY, "finish preparing the evaluation user first");
         }
-        String usedTier = tier != null ? tier.name() : defaultTier(user);
+        String usedTier = model != null ? null : tier != null ? tier.name() : defaultTier(user);
+        PinnedModel pinned = model == null ? null : new PinnedModel(model.provider(), model.model(), model.reasoningEffort());
         int itemCount = chosen.stream().mapToInt(bundle -> bundle.questions().size()).sum();
         // 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐고 있으면 먼저 다시 비운다. 비우면 슬롯을 놓아 이 요청이 새 줄을 만든다
         cleaner.recleanFinished();
-        OpenedEval opened = runs.open(evaluation.id(), chosen.stream().map(EvalBundle::id).toList(), usedTier, itemCount, admin.id(), deadline(chosen));
+        OpenedEval opened = runs.open(evaluation.id(), chosen.stream().map(EvalBundle::id).toList(), usedTier, pinned, itemCount, admin.id(),
+            deadline(chosen));
         if (opened.created()) {
-            runner.launch(opened.run().id(), evaluation.id(), chosen, tier);
+            runner.launch(opened.run().id(), evaluation.id(), chosen, tier, model);
         }
         return new StartedEval(EvalView.of(opened.run()), opened.created());
     }
@@ -211,7 +226,7 @@ public class EvalService {
         }
         // 비우기를 마치지 못한 지난 줄이 슬롯을 쥐었으면 먼저 다시 비워 놓게 한다
         cleaner.recleanFinished();
-        OpenedScenario opened = scenarioRuns.open(evaluation.id(), definition, scenarioDeadline(definition), admin.id());
+        OpenedScenario opened = runs.openScenario(evaluation.id(), definition, scenarioDeadline(definition), admin.id());
         if (opened.created()) {
             scenarioRunner.launch(opened.run().id(), evaluation.id(), definition);
         }

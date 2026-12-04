@@ -55,7 +55,6 @@ class EvalCleaner {
     private final ArtifactVaultService vault;
     private final DeployCheckCleaner deployCheckCleaner;
     private final EvalRuns evalRuns;
-    private final ScenarioRuns scenarioRuns;
     private final QualityRunSlot slot;
     private final QualityRunRepository runs;
     private final EvaluationUserService evaluationUsers;
@@ -192,7 +191,7 @@ class EvalCleaner {
 
     /** 비우기가 끝나지 않은 끝난 시나리오 줄의 대화를 대화 번호로 다시 비운다. 다 비우면 비우기 끝남을 적고 슬롯을 놓는다. */
     private void recleanScenarios() {
-        for (Long runId : scenarioRuns.uncleaned()) {
+        for (Long runId : evalRuns.uncleanedScenarios()) {
             try {
                 QualityRun run = runs.findById(runId).orElseThrow();
                 Optional<AppUser> evaluation = evaluationUsers.find(run.groupId());
@@ -204,7 +203,7 @@ class EvalCleaner {
                     }
                 }
                 if (all) {
-                    scenarioRuns.markCleaned(runId);
+                    evalRuns.markScenarioCleaned(runId);
                 }
             } catch (RuntimeException ex) {
                 log.warn("끝난 시나리오를 다시 비우지 못했다 runId={}", runId, ex);
@@ -253,7 +252,7 @@ class EvalCleaner {
                 Set<UUID> conversations = new HashSet<>();
                 run.scenarioResult().steps().stream().map(StepResult::conversationPublicId).filter(Objects::nonNull).forEach(conversations::add);
                 if (!conversations.isEmpty()) {
-                    scenarioRuns.dropLinks(run.id(), drop(run.groupId(), conversations));
+                    evalRuns.dropScenarioLinks(run.id(), drop(run.groupId(), conversations));
                 }
             }
         }

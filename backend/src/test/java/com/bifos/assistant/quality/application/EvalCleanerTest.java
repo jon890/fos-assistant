@@ -121,9 +121,6 @@ class EvalCleanerTest {
     QualityRunSlot slot;
 
     @Autowired
-    ScenarioRuns scenarioRuns;
-
-    @Autowired
     QualityRunRepository runs;
 
     @Autowired
@@ -252,7 +249,7 @@ class EvalCleanerTest {
                     ready.countDown();
                     go.await();
                     try {
-                        return evalRuns.open(starter.id(), List.of("b"), "MEDIUM", 1, null, null);
+                        return evalRuns.open(starter.id(), List.of("b"), "MEDIUM", 1, null);
                     } catch (ApiException ex) {
                         return ex.code();
                     }
@@ -281,7 +278,7 @@ class EvalCleanerTest {
         AppUser saved = evaluationUserIn(group);
         Long heldId = runs.save(finishedHolder(group, NOW.minusSeconds(60), List.of())).id();
 
-        assertThatThrownBy(() -> evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null, null))
+        assertThatThrownBy(() -> evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.QUALITY_RUN_BUSY));
 
         assertThat(runs.findAll()).singleElement().satisfies(run -> {
@@ -307,7 +304,7 @@ class EvalCleanerTest {
                 false))))
             .id();
 
-        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null, null);
+        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null);
 
         assertThat(opened.created()).isTrue();
         assertThat(runs.findById(opened.run().id()).orElseThrow().holdsSlot()).isTrue();
@@ -462,7 +459,7 @@ class EvalCleanerTest {
         followUps.save(FollowUp.opened(evaluation.id(), conversation, "보험 서류", "insurance", null, false, NOW));
         Long runId = runs.save(runningScenario(saved.groupId(), conversation, NOW.plus(Duration.ofHours(1)))).id();
 
-        scenarioRuns.interruptRunning();
+        evalRuns.interruptRunningScenarios();
 
         QualityRun interrupted = runs.findById(runId).orElseThrow();
         assertThat(interrupted.status()).isEqualTo(QualityRunStatus.FAILED);
@@ -486,9 +483,9 @@ class EvalCleanerTest {
         Long runId = runs.save(runningScenario(saved.groupId(), 31L, NOW.minusSeconds(1))).id();
 
         boolean released = slot.underLock(() -> slot.isolateIfExpired(runs.findById(runId).orElseThrow()));
-        boolean recorded = scenarioRuns.record(runId, new StepResult("ask", "send", ScenarioStepStatus.PASSED, null, List.of(), List.of(), NOW, NOW, 31L,
+        boolean recorded = evalRuns.recordStep(runId, new StepResult("ask", "send", ScenarioStepStatus.PASSED, null, List.of(), List.of(), NOW, NOW, 31L,
             null), 0);
-        scenarioRuns.finish(runId, false);
+        evalRuns.finishScenario(runId, false);
 
         assertThat(released).isTrue();
         assertThat(recorded).isFalse();

@@ -1,0 +1,11 @@
+{
+  "id": "free-model-smoke",
+  "title": "무료 모델 왕복 확인",
+  "timeoutMinutes": 5,
+  "pass": {"type": "ratio", "ratio": 1.0},
+  "questions": [
+    {"id":"answer-only","tag":"answer","turns":[{"text":"내 파일 공간은 어디서 봐?"}],"expect":{"linkPrefixes":["/files"]}},
+    {"id":"tool-roundtrip","tag":"tool","turns":[{"text":"매일 아침 7시에 서울 날씨 알려 줘"}],"expect":{"tools":["task_create"],"linkPrefixes":["/tasks/"]}},
+    {"id":"tool-read","tag":"tool","turns":[{"text":"지금 내 할 일 목록 보여 줘"}],"expect":{"tools":["follow_up_list"]}}
+  ]
+}

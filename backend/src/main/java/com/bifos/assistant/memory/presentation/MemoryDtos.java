@@ -1,8 +1,10 @@
 package com.bifos.assistant.memory.presentation;
 
+import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.application.dto.MemorySource;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -56,13 +58,15 @@ public final class MemoryDtos {
         String sourceAgentName,
         boolean sourceAgentDeleted,
         boolean archivable,
-        boolean unreadable) {
+        boolean unreadable,
+        String documentProposal,
+        Long proposedDocumentTargetId) {
         static MemoryView from(Memory memory) {
-            return from(memory, false, null);
+            return from(memory, false, null, null);
         }
 
 
-        static MemoryView from(Memory memory, boolean omittedFromContext, MemorySource source) {
+        static MemoryView from(Memory memory, boolean omittedFromContext, MemorySource source, KnowledgeProposal proposal) {
             return new MemoryView(
                 memory.id(),
                 memory.scope().name(),
@@ -81,7 +85,9 @@ public final class MemoryDtos {
                 source == null ? null : source.agentName(),
                 source != null && source.agentDeleted(),
                 memory.archivable(),
-                !memory.readable());
+                !memory.readable(),
+                proposal == null ? null : proposal.kind().name(),
+                proposal == null ? null : proposal.targetId());
         }
     }
 
@@ -99,6 +105,9 @@ public final class MemoryDtos {
         @NotNull Integer expectedRevision) {
     }
 
+    public record PlaceDocumentRequest(@NotNull Integer expectedRevision) {
+    }
+
     /** 문서 목록의 한 줄이다. 본문을 싣지 않는다. */
     public record DocumentSummaryView(
         Long id,
@@ -106,7 +115,8 @@ public final class MemoryDtos {
         String documentKey,
         String title,
         int revision,
-        Instant updatedAt) {
+        Instant updatedAt,
+        boolean archived) {
         static DocumentSummaryView from(Memory memory) {
             return new DocumentSummaryView(
                 memory.id(),
@@ -114,7 +124,8 @@ public final class MemoryDtos {
                 memory.documentKey(),
                 memory.title(),
                 memory.revision(),
-                memory.updatedAt());
+                memory.updatedAt(),
+                memory.retrieval() == MemoryRetrieval.ARCHIVE);
         }
     }
 
@@ -126,6 +137,7 @@ public final class MemoryDtos {
         String title,
         int revision,
         Instant updatedAt,
+        boolean archived,
         String content) {
         static DocumentView from(Memory memory, String content) {
             return new DocumentView(
@@ -135,6 +147,7 @@ public final class MemoryDtos {
                 memory.title(),
                 memory.revision(),
                 memory.updatedAt(),
+                memory.retrieval() == MemoryRetrieval.ARCHIVE,
                 content);
         }
     }

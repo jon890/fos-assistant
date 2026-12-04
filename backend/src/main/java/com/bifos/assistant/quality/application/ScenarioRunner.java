@@ -67,7 +67,7 @@ class ScenarioRunner {
     private static final String INVALID_OUTPUT = "SCENARIO_JUDGE_INVALID";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final ScenarioRuns runs;
+    private final EvalRuns runs;
     private final QualityRunRepository rows;
     private final EvalCleaner cleaner;
     private final DeployCheckCleaner conversations;
@@ -84,7 +84,7 @@ class ScenarioRunner {
     private final Clock clock;
 
 
-    /** 시나리오 줄 하나를 요청 밖에서 돌린다. 줄은 {@link ScenarioRuns#open} 이 먼저 만든다. */
+    /** 시나리오 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#openScenario} 이 먼저 만든다. */
     void launch(Long runId, Long evaluationUserId, ScenarioDefinition definition) {
         background.start("scenario-run-" + runId, () -> run(runId, evaluationUserId, definition));
     }
@@ -104,7 +104,7 @@ class ScenarioRunner {
             Context context = new Context(evaluation, primary, conversation, definition, runDeadline);
             for (Step step : definition.steps()) {
                 StepResult result = runStep(runId, step, context);
-                if (result == null || !runs.record(runId, result, context.judgeCalls)) {
+                if (result == null || !runs.recordStep(runId, result, context.judgeCalls)) {
                     // 마감으로 줄이 이미 끝났다. 끝낸 쪽이 단계를 끊김으로 닫았다
                     break;
                 }
@@ -118,7 +118,7 @@ class ScenarioRunner {
             if (conversation == null) {
                 // 대화를 열기 전에 멈추면 단계가 모두 미실행으로만 남아 까닭이 보이지 않는다. 첫 단계를 실행 오류로 적는다
                 Step first = definition.steps().getFirst();
-                runs.record(runId, new StepResult(first.id(), first.action(), ScenarioStepStatus.ERROR, RUN_FAILED, expected(first), List.of(), startedAt,
+                runs.recordStep(runId, new StepResult(first.id(), first.action(), ScenarioStepStatus.ERROR, RUN_FAILED, expected(first), List.of(), startedAt,
                     clock.instant(), null, null), 0);
             }
         } finally {
@@ -145,9 +145,9 @@ class ScenarioRunner {
             log.warn("시나리오 대화를 비우지 못했다 runId={}", runId, ex);
         }
         try {
-            QualityRun run = runs.finish(runId, cleaned);
+            QualityRun run = runs.finishScenario(runId, cleaned);
             if (conversation != null && run.status() == QualityRunStatus.PASSED && conversations.dropConversation(evaluation, conversation.id())) {
-                runs.dropLinks(runId, Set.of(conversation.publicId()));
+                runs.dropScenarioLinks(runId, Set.of(conversation.publicId()));
             }
         } catch (RuntimeException ex) {
             // 줄이 RUNNING 으로 남으면 마감이나 재기동이 끝내고 다시 비우기가 대화를 찾는다
@@ -166,7 +166,7 @@ class ScenarioRunner {
         UUID conversationPublicId = context.conversation.publicId();
         Instant startedAt = clock.instant();
         List<String> expected = expected(step);
-        if (!runs.record(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+        if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
             conversationId, conversationPublicId), 0)) {
             return null;
         }
