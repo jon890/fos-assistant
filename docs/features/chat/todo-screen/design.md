@@ -1,6 +1,7 @@
 # 할 일 화면과 옆 패널 없애기 기술 설계
 
-스펙은 [`spec.md`](spec.md)(확인 2026-12-04)다. 아직 구현하지 않았다.
+스펙은 [`spec.md`](spec.md)(확인 2026-12-04)다.
+PR1 은 DECISION12 대로 서버(PR1a, 완료한 일 API)와 화면(PR1b)으로 나눴다. PR1a 를 구현했고 화면과 PR2 는 아직이다.
 이 문서는 PR1(메인 내비게이션의 "할 일" 화면)과 PR2(옆 패널 없애기와 넘기기 원격 화면 옮기기)가 함께 쓴다.
 
 ## 요구사항 연결
@@ -42,10 +43,10 @@ flowchart LR
 | `finishedwork`(새 최상위 패키지) | (PR1) 완료한 일 API, 서비스 시간대의 7일 범위, 네 기록을 줄로 바꾸고 줄이 되지 않는 것을 빼는 분류, 맡긴 일 안의 쓰기와 승인을 그 맡긴 일 줄에 넣기, 승인 묶음 만들기, "대화에서 보기" 갈 곳. 읽기만 하고 쓰지 않는다. 층 순서(`TopLevelPackageOrder.ORDER`)에서 `task` 와 `attention` 사이에 둔다 |
 | `followup` | (PR1) 사용자와 기간으로 닫은 할 일(`DONE`, `DROPPED`)을 읽는 입구. 답의 루트 실행 번호는 지금 `RoomFollowUps` 가 붙이는 방식과 같게 구한다 |
 | `connector.handoff` | (PR1) 사용자와 기간으로 끝난 맡긴 일 카드와 일 카드를 읽는 입구(`FinishedTaskCards`, 새). 카드가 되는 조건과 상태 계산은 대화 하나를 읽는 `DelegatedTaskCards`, `WorkTaskCards` 와 한 벌만 둔다. 지금 private 인 계산을 같은 하위 기능 안의 공유 클래스로 옮겨 두 입구가 함께 부른다 |
-| `connector.action` | (PR1) 사용자와 기간으로 사람이 승인해 실행이 끝난 줄을 읽는 입구 |
+| `connector.approval` | (PR1) 사용자와 기간으로 사람이 승인해 실행이 끝난 줄을 읽는 입구(`FinishedApprovals`). 원고 저장 줄인지 `contentdraft` 의 job 링크로 함께 읽으려고 `connector.action` 이 아니라 그 위 하위 기능에 둔다. 승인 카드 작업 기록의 키 앞붙임 두 개는 `connector.action` 의 `ConnectorWorkLogs` 공개 상수다 |
 | `worklog` | (PR1) 사용자와 기간으로 결과가 찬 쓰기 줄을 읽는 질의와, 그것을 패키지 밖에 내는 읽기 서비스. 저장소를 패키지 밖에서 쓰지 못하게 하는 검사(`WorkLogPlacementTest`)는 유지하고, 그 검사가 고정한 저장소 메서드 목록(`READS_AND_INSERT`)에 새 질의를 더한다 |
-| `usage.execution` | 바꾸지 않는다. 실행 번호로 루트, 부모, `delegation_key`, `subtask_id`, `question_message_id`, `unattended` 를 읽는 지금 저장소를 쓴다 |
-| `chat.conversation` | 바꾸지 않는다. 대화 번호로 종류(`purpose`), 지운 시각, 공개 번호를 읽는 지금 조회를 쓴다 |
+| `usage.execution` | (PR1) 루트 번호 목록 가운데 사람이 있는 루트를 한 번에 고르는 읽기(`ExecutionAgentQuery.attendedRoots`)를 더한다. 루트 찾기는 지금 `treeRootIdsOf` 를 쓴다 |
+| `chat.conversation` | (PR1) 번호나 공개 번호 목록으로 대화의 종류, 지운 여부, 공개 번호를 한 번에 읽는 조회(`ConversationFacts`)와, 한 대화에서 실행이나 메시지 번호로 답 본문을 읽는 조회(`AnswerTexts`)를 더한다 |
 | 웹 | (PR1) 곳 목록, 점 provider, `/todo` 화면, 대화 화면의 `at`, `card` 진입. (PR2) 옆 패널과 "할 일" 단추 지우기, 넘기기 카드의 원격 화면, 넘기기 알림 진입 |
 
 의존 방향은 `finishedwork` 가 아래 모듈을 부르는 한 방향뿐이다. 아래 모듈은 `finishedwork` 를 모른다.
@@ -89,7 +90,8 @@ flowchart LR
 | `items[].kind` | `TASK`(맡긴 일), `FOLLOW_UP`(할 일), `APPROVAL`(승인한 일), `AGENT`(비서가 한 일) |
 | `items[].state` | `DONE`(끝남), `FAILED`(실패), `DROPPED`(그만둠), `UNKNOWN`(결과 모름) |
 | `items[].finishedAt`, `items[].day` | 끝난 시각과 그 서비스 시간대 날짜 |
-| `items[].title` | 줄 제목. 아래 표 |
+| `items[].title` | 줄 제목. 아래 표. 맡긴 일은 null 이다 |
+| `items[].agent` | 맡긴 일을 맡은 에이전트 이름표. 화면이 대화 카드와 같은 함수로 머리 글을 만든다. 다른 종류는 null |
 | `items[].detail` | 펼친 내용. 아래 "펼친 내용(PR1)" |
 | `items[].chat` | "대화에서 보기" 갈 곳 `{conversationId, executionId, messageId, card}`. 답의 실행 번호와 메시지 번호 가운데 하나만 찬다. 갈 곳이 없으면 null |
 
@@ -114,7 +116,7 @@ flowchart LR
 
 | 종류 | 원본과 조건 | 끝난 시각 | 제목 |
 | --- | --- | --- | --- |
-| 맡긴 일(`TASK`) | `FinishedTaskCards`. 지금 카드가 되는 조건(넘기기, 이어 간 turn, 30초 넘은 맡김, 승인 줄)을 지나고 상태가 끝남, 실패, 그만둠인 카드. 사람이 있는 카드여야 한다. 일 카드(큰 작업)는 일 하나가 한 줄이고 결과 답을 정리하는 중이면 아직 끝나지 않은 것이다 | 맡긴 일 카드는 카드에 묶인 실행(기준 실행과 이어 간 turn)의 `finished_at`, 넘기기 닫은 시각, 카드 안 승인의 `executed_at` 가운데 가장 늦은 것. 일 카드는 결과 답 정리가 끝난 때(`result_delivery.last_attempt_finished_at`)이고, 결과 답 없이 끝난 일(모두 그만둠)은 `work_stopped_at`, 그 밖은 `work_finished_at` 이다. 결과 정리가 자정을 넘겨도 카드가 끝 상태로 보인 날에 묶인다 | 대화의 카드 머리와 같은 글. 맡긴 일 카드는 "<에이전트>에게 맡긴 일", 일 카드는 큰 작업 카드 화면(큰 작업 카드 PR2)의 머리 글을 같은 웹 함수로 만든다 |
+| 맡긴 일(`TASK`) | `FinishedTaskCards`. 지금 카드가 되는 조건(넘기기, 이어 간 turn, 30초 넘은 맡김, 승인 줄)을 지나고 상태가 끝남, 실패, 그만둠인 카드. 사람이 있는 카드여야 한다. 일 카드(큰 작업)는 일 하나가 한 줄이고 결과 답을 정리하는 중이면 아직 끝나지 않은 것이다 | 맡긴 일 카드는 카드에 묶인 실행(기준 실행과 그 아래, 이어 간 turn 과 그 아래)의 `finished_at`, 넘기기 닫은 시각, 카드 안 승인의 `executed_at` 가운데 가장 늦은 것. 카드가 끝 상태면 묶인 실행이 모두 끝났으므로 기준 실행과 이어 간 turn 만 볼 때와 같거나 더 늦다. 일 카드는 결과 답 정리가 끝난 때(`result_delivery.last_attempt_finished_at`)이고, 결과 답 없이 끝난 일(모두 그만둠)은 `work_stopped_at`, 그 밖은 `work_finished_at` 이다. 결과 정리가 자정을 넘겨도 카드가 끝 상태로 보인 날에 묶인다 | 대화의 카드 머리와 같은 글. 맡긴 일 카드는 "<에이전트>에게 맡긴 일", 일 카드는 큰 작업 카드 화면(큰 작업 카드 PR2)의 머리 글을 같은 웹 함수로 만든다. 서버는 `title` 을 비우고 `agent` 를 준다 |
 | 할 일(`FOLLOW_UP`) | `follow_up` 의 `DONE`, `DROPPED`. 대화와 계기를 가리지 않는다. `REJECTED` 와 `PROPOSED` 는 들지 않는다 | `closed_at` | 할 일 제목 |
 | 승인한 일(`APPROVAL`) | `connector_action` 가운데 `decided_at` 이 있고 상태가 `SUCCEEDED`, `FAILED`, `UNKNOWN` 인 줄. 사람이 승인을 누른 것이라 origin 실행의 계기를 가리지 않는다(스펙 DECISION24). 위 표대로 카드에 묶인 줄은 그 맡긴 일 줄에 든다. 거절, 만료, 원고가 바뀌어 거절된 줄(`REJECTED`, `EXPIRED`)은 들지 않는다. 기억 지우기처럼 플러그인이 아닌 동작도 승인 줄이면 같다 | `executed_at` | 카드의 제목(`ConnectorActionView.titleOf` 와 같은 규칙) |
 | 비서가 한 일(`AGENT`) | `work_log` 가운데 종류가 `WRITE`, `SEND`, `BROWSER` 이고 `result` 가 찼으며 키가 승인 카드 앞붙임(`connector-card:`, `browser-card:`)이 아닌 줄. 그 실행이 사람이 있는 실행이어야 한다. 위 표대로 카드에 묶인 줄은 그 맡긴 일 줄에 든다 | `result_at` | 작업 기록의 `summary`(예: "Gmail 에서 메일 보내기를 했다") |
@@ -149,8 +151,8 @@ flowchart LR
 | --- | --- | --- |
 | 맡긴 일 | `result`: 끝남이면 결과 답의 첫 문장, 실패면 실패 까닭의 코드, 그만둠이면 비어 있다. `lines[]`: 그 맡긴 일 안에서 한 쓰기의 작업 기록 요약과 결과, 승인한 일의 제목과 대상과 결과. 끝난 시각 순 | 첫 문장은 서버가 결과 답(맡긴 일 카드는 `resultExecutionId` 의 답, 일 카드는 `result_delivery` 의 답)의 본문을 풀어 첫 문장만 잘라 준다. 본문 전체를 응답에 넣지 않는다. 자르는 규칙(마침표, 물음표, 느낌표, 줄바꿈, 글자 수 상한)과 마크다운 기호 지우기는 구현 계획에서 정함. 실패 까닭은 실행의 `error_code` 를 주고 화면이 지금 실행 상태 글(`lib/execution-status.ts`)과 같은 대응표로 사람 말로 바꾼다. 대응이 없으면 "끝내지 못했어요". 지금 대응표는 일반 사용자에게 대부분 "실패" 만 주고, 넘기기를 이어 갈 수 없어 끝난 실패는 오류 코드도 없다. 그래서 스펙 DECISION10 의 실패 까닭은 지금 대부분 "끝내지 못했어요" 다. 저장된 사람 말 까닭이 없어 새로 만들지 않는다. 그만둠은 화면이 "그만뒀어요" |
 | 할 일 | `dueAt` | 화면이 기한과 "끝냈어요" 나 "그만뒀어요" 를 보인다 |
-| 승인한 일 | `target`(플러그인 이름), `acknowledgeNotice`: 결과 모름이면 카드가 보이던 안내의 종류(원고 저장인가) | 화면이 "<제목>, <대상>" 과 "했어요", "실패했어요" 를 보인다. 결과 모름은 지금 카드의 안내 상수(`UNKNOWN_ACTION_NOTICE`, 원고 저장은 `content-draft-save-card.tsx` 의 결과 모름 글)를 그대로 쓴다 |
-| 승인 묶음 | 위 칸에 더해 `members[]`: 줄마다 공개 번호, 상태, 대상 이름 | 대상 이름은 서버가 묶음 카드의 줄 이름 규칙(`approval-group.tsx` 의 `itemLabel`, 화면에 보이는 첫 핵심 인자 값)과 같게 만든다. 인자 JSON 전체는 목록 응답에 넣지 않는다. 두 쪽 규칙을 어떻게 한 벌로 지킬지(서버가 핵심 인자 판정을 주는지, 같은 판정을 테스트로 맞추는지)는 구현 계획에서 정함. 인자 본문이 지워졌으면 "N번째" |
+| 승인한 일 | `target`(플러그인 manifest 의 이름, 읽지 못하면 플러그인 id), `acknowledgeNotice`: 결과 모름일 때만 차고 원고 저장이면 `CONTENT_DRAFT`, 그 밖은 `ACTION` | 화면이 "<제목>, <대상>" 과 "했어요", "실패했어요" 를 보인다. 결과 모름은 지금 카드의 안내 상수(`UNKNOWN_ACTION_NOTICE`, 원고 저장은 `content-draft-save-card.tsx` 의 결과 모름 글)를 그대로 쓴다 |
+| 승인 묶음 | 위 칸에 더해 `members[]`: 줄마다 공개 번호, 상태, 대상 이름 | 대상 이름은 서버가 묶음 카드의 줄 이름 규칙(`approval-group.tsx` 의 `itemLabel`, 화면에 보이는 첫 핵심 인자 값)과 같게 만든다. PR1a 는 크기 때문에 이 칸을 늘 null 로 두고 뒤 PR 이 채운다. 인자 JSON 전체는 목록 응답에 넣지 않는다. 두 쪽 규칙을 어떻게 한 벌로 지킬지(서버가 핵심 인자 판정을 주는지, 같은 판정을 테스트로 맞추는지)는 구현 계획에서 정함. 인자 본문이 지워졌으면 "N번째" |
 | 비서가 한 일 | `target`(작업 기록의 대상 서비스나 사이트) | 화면이 대상과 결과("했어요", "실패했어요", "결과를 모르겠어요")를 보인다 |
 
 맡긴 일의 `lines` 와 묶음의 `members` 가 다섯 줄을 넘으면 화면이 처음 다섯 줄과 "N건 더 보기" 로 접는다.
@@ -233,8 +235,8 @@ flowchart LR
 - **같은 일이 두 줄이 되지 않는다.** 승인한 쓰기의 작업 기록 줄은 키 앞붙임으로 빼고, 카드에 묶인 승인과 쓰기는 그 맡긴 일 줄에만 넣는다(DECISION15). 맡긴 일 줄이 아직 끝나지 않았으면 안의 줄도 아직 보이지 않는다. 그 맡긴 일이 끝난 날의 줄에 함께 나온다
 - **날짜 경계.** 범위는 서버 시계(`Clock`)와 서비스 시간대로 한 번 정하고 응답의 `today`, `from` 으로 화면에 알린다. 자정을 넘겨 화면을 열어 둔 채면 다음 읽기에서 묶음이 바뀐다
 - **결과가 늦게 찬 작업 기록.** 결과는 한 번만 채워지고(`WHERE result IS NULL`) 확인 중인 줄은 빠지므로, 결과가 찬 뒤 다음 읽기에 그 날짜로 나온다
-- **질의 범위.** 끝난 시각 칸에 사용자와 시각 색인이 없는 원본(`connector_action.executed_at`, `follow_up.closed_at`, `agent_execution.finished_at`, `delegated_subtask.work_finished_at`)은 사용자 색인으로 넓게 읽고 끝난 시각으로 다시 고른다. 7일 넘게 걸린 일도 잡도록 하한을 넓히는 방식과 새 색인이 필요한지는 구현 계획에서 실측으로 정한다. 테이블은 늘리지 않는다
-- **후보를 고르는 길과 질의 수.** 맡긴 일 카드의 후보 실행은 `agent_execution` 의 사용자와 시작 시각 색인(`ix_execution_user_started`)으로 범위 하한을 넓혀 읽고 `finished_at` 으로 고른다. 그 실행들의 대화 번호로 카드 계산에 필요한 넘기기와 승인 줄을 대화 묶음 단위로 한 번에 읽는다. 루트 판정과 대화 종류도 번호 목록으로 한 번에 읽는다. 원본마다 질의 수가 줄 수에 비례하지 않게(대화나 실행 하나마다 질의하지 않게) 한다. 새 질의가 MySQL 방언이나 동적 조건을 쓰면 `RepositoryQueryMysqlTest` 에 더한다([rule-51](../../../code-rules/rule-51.md))
+- **질의 범위.** 끝난 시각 칸에 사용자와 시각 색인이 없는 원본은 사용자 색인으로 넓게 읽고 끝난 시각으로 다시 고른다. 작업 기록은 `idx_work_log_user_occurred` 로 일어난 시각을, 승인 줄은 `idx_connector_action_user_created` 로 만든 시각을 범위 첫 순간의 7일 전까지 넓혀 읽는다. 할 일은 `idx_follow_up_user_status` 로 닫은 줄을 읽는다. 그보다 오래 걸린 쓰기와 승인은 빠진다. 배포 뒤 운영 실측으로 빠지는 줄이 없는지 확인한다. 새 색인과 테이블은 늘리지 않는다
+- **후보를 고르는 길과 질의 수.** 맡긴 일 카드는 대화 화면의 카드 응답과 같은 계산(`DelegatedTaskCards`)을 대화마다 부른다. 계산이 이어 간 turn, 같은 플러그인 호출, 결과 답 자리, 일 목록을 대화마다 읽도록 짜여 있어 대화 묶음으로 읽으면 계산이 두 벌이 되기 때문이다(DECISION3). 후보 대화는 범위 첫 순간의 7일 전 이후에 시작한 그 사용자 실행의 대화(`ix_execution_user_started`)와 범위 안에 실행한 승인 줄의 대화이고, 점검 대화는 읽지 않는다. 위임 없이 루트 turn 이 넘기기만 연 카드도 잡으려고 `delegation_key` 로 좁히지 않는다. 그래서 질의 수는 후보 대화 수에 비례하고 대화 하나의 비용은 대화 화면을 한 번 여는 것과 같다. 지난 대화 없애기 PR2(#1234) 뒤에는 사람이 있는 대화가 기본 대화 하나라 한둘이다. 루트 판정과 대화 종류, 결과 답 본문은 번호 목록으로 한 번에 읽는다. 새 질의가 MySQL 방언이나 동적 조건을 쓰면 `RepositoryQueryMysqlTest` 에 더한다([rule-51](../../../code-rules/rule-51.md))
 - **배포 순서.** PR1 은 서버와 화면을 함께 내거나 서버를 먼저 낸다. 서버만 나가도 API 를 부르는 화면이 없을 뿐이다. PR2 는 웹만 바꾼다. PR2 가 PR1 보다 먼저 나가면 할 일 목록과 끝난 저장을 볼 곳이 없어지므로 PR1 이 머지된 뒤에만 시작한다(스펙 DECISION8)
 - **함께 진행 중인 작업과의 순서.** 아래 표
 

@@ -7,7 +7,7 @@
 `finishedwork` 패키지의 서비스가 phase 01 과 03 의 입구를 불러 최근 7일의 끝난 일을 한 목록(`today`, `from`, `items`)으로 만든다.
 줄이 되는 것과 되지 않는 것, 맡긴 일 줄에 넣기, 승인 묶음, 펼친 내용, "대화에서 보기" 갈 곳을 여기서 정하고 `GET /api/v1/finished-work` 로 낸다.
 
-**범위 외**: 승인 묶음의 대상 이름(phase 05), 문서(phase 06). 화면(뒤 PR, index 의 deferred).
+**범위 외**: 승인 묶음의 대상 이름(뒤 PR, index 의 deferred), 문서(phase 05). 화면(뒤 PR, index 의 deferred).
 
 ## 컨텍스트
 
@@ -42,7 +42,7 @@
   - `title`: 할 일은 할 일 제목, 승인한 일은 `FinishedApproval.title`, 비서가 한 일은 작업 기록 `summary`, 맡긴 일은 null.
 - `application/dto/FinishedDetail.java`: `record FinishedDetail(String result, String errorCode, Instant dueAt, String target, String acknowledgeNotice, List<FinishedLine> lines, List<FinishedMember> members)`. 종류마다 쓰는 칸은 설계 "펼친 내용(PR1)" 의 표다. 쓰지 않는 칸은 null 이나 빈 목록이다. `acknowledgeNotice` 는 승인한 일의 상태가 `UNKNOWN` 일 때만 차고, 원고 저장이면 `CONTENT_DRAFT`, 아니면 `ACTION` 이다. 화면이 지금 카드의 결과 모름 안내 글을 고르는 데 쓴다.
 - `application/dto/FinishedLine.java`: 맡긴 일 안의 줄. `record FinishedLine(FinishedKind kind, String title, String target, FinishedState state, Instant finishedAt)`. 쓰기는 `AGENT` 와 작업 기록 요약, 승인은 `APPROVAL` 과 승인 제목이다.
-- `application/dto/FinishedMember.java`: 승인 묶음의 한 건. `record FinishedMember(UUID actionId, FinishedState state, String label)`. 이 phase 에서는 `label` 을 늘 null 로 둔다. phase 05 가 채운다. null 이면 화면이 "N번째" 를 쓴다.
+- `application/dto/FinishedMember.java`: 승인 묶음의 한 건. `record FinishedMember(UUID actionId, FinishedState state, String label)`. 이 phase 에서는 `label` 을 늘 null 로 둔다. 뒤 PR 이 채운다(index 의 deferred). null 이면 화면이 "N번째" 를 쓴다.
 - `application/dto/ChatPlace.java`: `record ChatPlace(UUID conversationId, Long executionId, Long messageId, String card)`. `executionId` 와 `messageId` 가운데 하나만 찬다.
 
 ### 2. 첫 문장 자르기

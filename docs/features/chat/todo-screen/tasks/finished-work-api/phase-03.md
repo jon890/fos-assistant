@@ -19,9 +19,9 @@
 - **대화마다 그 계산을 한 번 부른다.** 설계 "실패와 일관성" 은 대화 묶음 단위로 한 번에 읽으라고 했으나, 카드 계산은 대화마다의 질의(이어 간 turn, 같은 플러그인 호출, 결과 답 자리, 일 목록)로 짜여 있다. 묶음 읽기로 바꾸면 그 계산을 두 벌로 만들거나 크게 고쳐야 해 설계 DECISION3(한 벌)과 PR 크기 상한을 함께 지키지 못한다. 대신 읽을 대화를 줄인다.
   - 후보 대화는 그 사용자의 실행 가운데 `from` 7일 전 이후에 시작한 실행의 대화 전부와, 부르는 쪽이 넘긴 대화(그 기간에 실행한 승인 줄의 대화)다. 위임 없이 루트 turn 이 넘기기만 연 카드(`DelegatedTaskCards.build` 의 `its.stream().anyMatch(TaskActionRow::handoff)`)도 잡으려고 `delegation_key` 로 좁히지 않는다. 색인 `ix_execution_user_started (user_id, started_at DESC)` 를 탄다.
   - 점검 대화(`ConversationPurpose.CHECKS`)는 사람이 없는 일이라 읽지 않는다. 대화 종류는 phase 01 의 `ConversationFacts.of` 로 한 번에 읽는다.
-  - 질의 수는 후보 대화 수에 비례하고, 대화 하나의 계산 비용은 대화 화면의 카드 응답 한 번과 같다(그 대화의 기록 전체를 읽는다). 지난 대화 정리(지난 대화 없애기 PR2, #1234)가 main 에 들어간 뒤에는 사람이 있는 대화가 기본 대화 하나라 읽는 대화가 한둘이 된다. 그 전에는 최근 7일에 쓴 보관함 대화 수만큼 읽는다. 이 결정과 전제는 phase 06 이 설계 문서의 "실패와 일관성" 에 고쳐 적는다.
+  - 질의 수는 후보 대화 수에 비례하고, 대화 하나의 계산 비용은 대화 화면의 카드 응답 한 번과 같다(그 대화의 기록 전체를 읽는다). 지난 대화 정리(지난 대화 없애기 PR2, #1234)가 main 에 들어간 뒤에는 사람이 있는 대화가 기본 대화 하나라 읽는 대화가 한둘이 된다. 그 전에는 최근 7일에 쓴 보관함 대화 수만큼 읽는다. 이 결정과 전제는 phase 05 가 설계 문서의 "실패와 일관성" 에 고쳐 적는다.
 - 카드의 끝난 시각:
-  - 맡긴 일 카드는 카드에 묶인 실행(`members`, 기준 실행과 그 아래, 이어 간 turn)의 `finished_at`, 카드 안 넘기기 줄의 `closedAt`, 카드 안 승인 줄의 `executed_at` 가운데 가장 늦은 것이다. 카드가 끝 상태면 묶인 실행이 모두 끝났으므로 설계의 "기준 실행과 이어 간 turn" 과 같은 값이거나 더 늦다. 이 차이도 phase 06 이 설계에 적는다.
+  - 맡긴 일 카드는 카드에 묶인 실행(`members`, 기준 실행과 그 아래, 이어 간 turn)의 `finished_at`, 카드 안 넘기기 줄의 `closedAt`, 카드 안 승인 줄의 `executed_at` 가운데 가장 늦은 것이다. 카드가 끝 상태면 묶인 실행이 모두 끝났으므로 설계의 "기준 실행과 이어 간 turn" 과 같은 값이거나 더 늦다. 이 차이도 phase 05 가 설계에 적는다.
   - 일 카드는 결과 답 정리가 끝난 때(`ResultDelivery.lastAttemptFinishedAt`)이고, 결과 답이 없으면 `workStoppedAt`, 그 밖은 `workFinishedAt` 이다. `WorkSubtaskView` 와 `ResultDeliveryReads.byWork` 를 다시 읽는다.
 - `TaskActionRow` 에는 지금 승인 실행 시각이 없다. 레코드에 `Instant executedAt` 을 더하고 `ConnectorHandoffRepository.findTaskRows` 의 `select new` 에 `a.executedAt` 을 더한다. 이 레코드를 만드는 곳은 그 JPQL 하나뿐이다(`git grep "new TaskActionRow("` 0건).
 - 일 카드의 묶인 실행은 그 일의 하위 작업 실행과 그 아래(`subtask_id` 가 그 일의 하위 작업 번호인 실행)다. `read` 가 이미 `runs` 로 나눠 둔다.

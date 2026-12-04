@@ -4,6 +4,11 @@
   "pr_scope": "새 최상위 패키지 finishedwork 가 할 일, 맡긴 일 카드, 승인한 일, 작업 기록을 읽어 최근 7일의 완료한 일을 주는 서버 API 를 완성한다.",
   "deferred": [
     {
+      "what": "승인 묶음 줄의 대상 이름(members[].label): 웹 approvalArgs 의 첫 핵심 인자 규칙을 Java 로 옮긴 ApprovalItemLabel(connector.action.domain)과 두 모듈의 같은 입력 표 테스트",
+      "why": "phase 04 까지 운영 코드가 1335줄로 상한 1500줄의 80% 를 넘었다. label 이 null 이면 화면이 \"N번째\" 를 보이는 상태가 계약에 이미 있고 화면은 PR1b 라 사용자에게 달라지는 것이 없다",
+      "after": "이 PR 이 머지된 뒤 PR1b 에서 함께 하거나 따로 작은 PR 로 한다"
+    },
+    {
       "what": "PR1b: 메인 내비게이션의 다섯째 곳 \"할 일\"(/todo), 곳의 점 provider, \"할 일\" 화면(챙기는 할 일과 완료한 일), 대화 화면의 at, atMessage, card 진입, 웹 문서와 다른 기능 문서의 네 곳 개정 줄",
       "why": "서버와 화면을 한 PR 에 넣으면 운영 코드 변경이 저장소 상한(scripts/pr/pr-size.mjs 의 1500줄)을 넘는다. 설계 DECISION12 가 서버 먼저로 나누기로 정했다",
       "after": "이 PR(finished-work-api)이 머지되어 GET /api/v1/finished-work 가 main 에 있다"
@@ -24,7 +29,7 @@
     "REQ4",
     "REQ5"
   ],
-  "total_phases": 6,
+  "total_phases": 5,
   "current_phase": 5,
   "phases": [
     {
@@ -66,14 +71,6 @@
     {
       "number": 5,
       "file": "phase-05.md",
-      "execution_profile": "standard",
-      "requirements": [
-        "REQ4"
-      ]
-    },
-    {
-      "number": 6,
-      "file": "phase-06.md",
       "execution_profile": "standard",
       "requirements": [
         "REQ5"

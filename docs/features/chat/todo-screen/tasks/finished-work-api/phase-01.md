@@ -7,7 +7,7 @@
 완료한 일이 읽을 네 원본 가운데 셋(닫은 할 일, 승인해 실행한 줄, 결과가 찬 작업 기록)과 보조 조회(대화 사실, 답 본문, 사람 없는 루트)를 사용자와 기간으로 읽는 공개 입구를 만든다.
 다음 phase 의 `finishedwork` 가 이 입구만 불러 저장소를 직접 쓰지 않게 하려는 것이다.
 
-**범위 외**: 맡긴 일 카드 읽기(phase 02, 03), 모으기와 분류(phase 04), API(phase 05).
+**범위 외**: 맡긴 일 카드 읽기(phase 02, 03), 모으기와 분류(phase 04), API(phase 04).
 
 ## 컨텍스트
 
@@ -30,7 +30,7 @@
 - 승인 줄의 원고 저장 여부는 도구 이름이나 인자로 고르지 않는다. 지금 승인 목록 응답(`ConnectorActionController.list`)처럼 `contentdraft` 의 job 링크로 정한다.
 - 승인 카드 앞붙임(`connector-card:`, `browser-card:`)은 지금 `connector.action` 의 package-private 상수(`ConnectorWorkLogs.CARD_PREFIX`, `BrowserPageActRunner.KEY_PREFIX`)다. `BrowserPageActRunner` 는 클래스도 package-private 이라 상수만 public 으로 바꿔서는 밖에서 읽지 못한다. 두 값을 public 클래스 `ConnectorWorkLogs` 의 `public static final` 상수 `CARD_PREFIX`, `BROWSER_CARD_PREFIX` 로 모으고 `BrowserPageActRunner.KEY_PREFIX` 는 `ConnectorWorkLogs.BROWSER_CARD_PREFIX` 를 가리킨다. 같은 값을 두 벌 두지 않는다.
 - 공개 유틸 클래스는 application 에 두지 못한다(`PackageLayoutRules` 의 "public 클래스인데 Spring 빈이 아니다", [rule-70](../../../../../code-rules/rule-70.md)). 순수 계산은 `domain` 에 둔다. 서비스 안의 중첩 타입은 private 이어야 한다(rule-25, `ArchitectureRules.SERVICES_DO_NOT_EXPOSE_NESTED_TYPES`). 응답 record 는 `application/dto` 에 둔다.
-- 승인 묶음의 대상 이름(`itemLabel`)은 phase 05 가 더한다. 이 phase 의 `FinishedApproval` 에는 그 칸이 없다.
+- 승인 묶음의 대상 이름(`itemLabel`)은 뒤 PR 이 더한다(index 의 deferred). 이 phase 의 `FinishedApproval` 에는 그 칸이 없다.
 
 ## 작업 항목
 
