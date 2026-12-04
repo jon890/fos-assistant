@@ -21,6 +21,13 @@ public class ConversationAccess {
     private final ConversationRepository conversations;
 
 
+    /** 그 대화가 점검 종류(옛 점검 대화나 점검 자리)인가. 지운 대화도 본다. 없는 대화는 거짓이다. */
+    public boolean isCheck(Long conversationId) {
+        return conversationId != null
+            && conversations.findById(conversationId).map(conversation -> conversation.purpose().isCheck()).orElse(false);
+    }
+
+
     public Conversation requireOwn(CurrentUser user, Long conversationId) {
         return conversations
             .findByIdAndUserIdAndDeletedAtIsNull(conversationId, user.id())

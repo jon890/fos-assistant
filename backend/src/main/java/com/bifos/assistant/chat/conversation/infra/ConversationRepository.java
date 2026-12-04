@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -137,23 +138,23 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
 
     /**
-     * 그 사용자의 지우지 않았고 목록에서 숨기지 않은 대화를 최근 것부터 첫 쪽만큼 읽는다. {@code excluded} 목적의 대화는 뺀다. 대화방을
-     * 빼는 데 쓴다. 개수는 {@code pageable} 이 정한다.
+     * 그 사용자의 지우지 않았고 목록에서 숨기지 않은 대화를 최근 것부터 첫 쪽만큼 읽는다. {@code excluded} 목적의 대화는 뺀다. 대화방과
+     * 점검 자리를 빼는 데 쓴다. 개수는 {@code pageable} 이 정한다.
      */
-    List<Conversation> findByUserIdAndPurposeNotAndDeletedAtIsNullAndHiddenAtIsNullOrderByUpdatedAtDescIdDesc(
-        Long userId, ConversationPurpose excluded, Pageable pageable);
+    List<Conversation> findByUserIdAndPurposeNotInAndDeletedAtIsNullAndHiddenAtIsNullOrderByUpdatedAtDescIdDesc(
+        Long userId, Collection<ConversationPurpose> excluded, Pageable pageable);
 
 
     /** {@code (updatedAt, id)} 로 정한 자리 바로 다음 줄부터 읽는다. 정렬과 숨긴 대화, 뺄 목적을 빼는 것은 첫 쪽과 같다. */
     @Query("""
             select c from Conversation c
-             where c.userId = :userId and c.purpose <> :excluded and c.deletedAt is null and c.hiddenAt is null
+             where c.userId = :userId and c.purpose not in :excluded and c.deletedAt is null and c.hiddenAt is null
                and (c.updatedAt < :updatedAt or (c.updatedAt = :updatedAt and c.id < :id))
              order by c.updatedAt desc, c.id desc
             """)
     List<Conversation> findPageAfter(
         @Param("userId") Long userId,
-        @Param("excluded") ConversationPurpose excluded,
+        @Param("excluded") Collection<ConversationPurpose> excluded,
         @Param("updatedAt") Instant updatedAt,
         @Param("id") Long id,
         Pageable pageable);
@@ -178,14 +179,14 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
 
     /**
-     * 그 session 이나 루트가 점검 대화의 것인가. 대화의 지금 session 과 루트, 그 profile 의 실행 줄이 적은 session 을 함께 본다. 점검
+     * 그 session 이나 루트가 점검 종류 대화(옛 점검 대화와 점검 자리)의 것인가. 대화의 지금 session 과 루트, 그 profile 의 실행 줄이 적은 session 을 함께 본다. 점검
      * 대화의 session 을 새로 연 뒤에도 옛 session 은 실행 줄에 남아서다. 도구 판정이 도는 실행 없는 호출을 막을지 정한다
      * (ADR-20261105 / event-watch).
      */
     @Query("""
             select case when count(c) > 0 then true else false end
               from Conversation c
-             where c.purpose = :purpose
+             where c.purpose in :purposes
                and (c.hermesSessionId in (:sessionId, :rootSessionId)
                     or c.hermesRootSessionId in (:sessionId, :rootSessionId)
                     or c.id in (select e.conversationId from AgentExecution e
@@ -195,7 +196,46 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
         @Param("profile") String profile,
         @Param("sessionId") String sessionId,
         @Param("rootSessionId") String rootSessionId,
-        @Param("purpose") ConversationPurpose purpose);
+        @Param("purposes") Collection<ConversationPurpose> purposes);
+
+
+    /** {@code createdBefore} 전에 만든 지우지 않은 그 목적의 대화 번호다. 정리기가 매분 다 쓴 점검 자리를 찾는다. */
+    @Query("""
+            select c.id from Conversation c
+             where c.purpose = :purpose and c.deletedAt is null and c.createdAt < :createdBefore
+             order by c.id
+            """)
+    List<Long> findOpenIdsOfPurpose(
+        @Param("purpose") ConversationPurpose purpose,
+        @Param("createdBefore") Instant createdBefore,
+        Pageable page);
+
+
+    /**
+     * 점검 자리를 지운 것으로 적는다. 그 자리에 도는 실행이 없을 때만 쓴다. 지웠으면 1 이다.
+     *
+     * <p>목적 조건이 있어 기본 대화와 옛 점검 대화는 이 길로 지울 수 없다. 도는 실행 조건을 같은 갱신에서 다시 봐, 판정과 쓰기 사이에 열린
+     * 실행이 있는 자리를 지우지 않는다(rule-68).
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Conversation c set c.deletedAt = :now
+             where c.id = :id and c.purpose = :checkRun
+               and c.deletedAt is null
+               and not exists (select e.id from AgentExecution e
+                                where e.conversationId = c.id
+                                  and e.status = :running)
+            """)
+    int closeCheckRun(
+        @Param("id") Long id,
+        @Param("now") Instant now,
+        @Param("checkRun") ConversationPurpose checkRun,
+        @Param("running") ExecutionStatus running);
+
+
+    default int closeCheckRun(Long id, Instant now) {
+        return closeCheckRun(id, now, ConversationPurpose.CHECK_RUN, ExecutionStatus.RUNNING);
+    }
 
 
     /** 보낼 session 을 채우고 {@code updatedAt} 을 올린다. session 이 null 이면 있던 값을 둔다. 트랜잭션은 {@code ConversationWriter} 가 연다. */
