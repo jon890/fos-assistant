@@ -164,6 +164,24 @@ class UserExecutionLimiterTest {
 
 
     @Test
+    @DisplayName("하위 작업 안의 위임은 대화 한 자리를 남기고, 하위 작업 자리가 찼으면 사용자 자리가 남아도 거절된다")
+    void subtaskDescendantKeepsConversationSlotAndHonorsSubtaskSlots() {
+        limiter.admit(userId, ExecutionAdmission.SUBTASK_DESCENDANT, () -> false, () -> saveRunning(userId, 10L, 1L));
+        limiter.admit(userId, ExecutionAdmission.SUBTASK_DESCENDANT, () -> false, () -> saveRunning(userId, 10L, 1L));
+
+        assertUserBusy(() -> limiter.admit(
+            userId, ExecutionAdmission.SUBTASK_DESCENDANT, () -> false, () -> saveRunning(userId, 10L, 1L)));
+        limiter.acquireTurn(userId);
+        assertThat(limiter.used(userId)).as("위임 둘과 대화 turn 하나").isEqualTo(3);
+
+        Long other = NEXT_USER_ID.incrementAndGet();
+        assertUserBusy(() -> limiter.admit(
+            other, ExecutionAdmission.SUBTASK_DESCENDANT, () -> true, () -> saveRunning(other, 10L, 1L)));
+        assertThat(limiter.used(other)).as("하위 작업 자리가 찬 사용자").isZero();
+    }
+
+
+    @Test
     @DisplayName("turn 자리 둘과 자식 줄 하나면 셋째 자식은 USER_BUSY 이고 줄을 만들지 않는다")
     void rejectsChildWhenTurnsAndChildFillLimit() {
         limiter.acquireTurn(userId);

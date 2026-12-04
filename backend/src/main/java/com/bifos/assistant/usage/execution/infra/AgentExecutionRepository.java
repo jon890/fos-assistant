@@ -127,14 +127,6 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     int recordResultReceiver(@Param("id") Long id, @Param("receiverId") Long receiverId);
 
 
-    /**
-     * 한 루트 아래에서 그 상태인 위임 실행의 수다. 위임 동시 한도를 셀 때 쓴다.
-     *
-     * <p>{@code delegation_key} 가 없는 자식(흐름의 하위 실행, 과거 Memory 제안)은 세지 않는다.
-     */
-    long countByRootExecutionIdAndStatusAndDelegationKeyIsNotNull(Long rootExecutionId, ExecutionStatus status);
-
-
     /** 한 루트 아래의 위임 실행 수다. 상태와 무관하게 센다. 먼저 살펴보기 한 번이 맡긴 수를 적을 때 쓴다(ADR-080). */
     long countByRootExecutionIdAndDelegationKeyIsNotNull(Long rootExecutionId);
 
@@ -176,7 +168,8 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
      * 그 대화에 아직 전하지 않은 끝난 위임 결과를 오래된 순으로 읽는다.
      *
      * <p>대화 turn 이 직접 맡긴 실행과 사람이 스킬을 맡긴 부모 없는 위임 실행(비서 중심 대화 스펙 REQ10)만 낸다. 손자 실행은 빼고 자식이
-     * {@code agent_status} 로 읽는다. {@code CANCELLED} 는 사용자나 부모가 멈춘 것이라 전하지 않는다.
+     * {@code agent_status} 로 읽는다. {@code CANCELLED} 는 사용자나 부모가 멈춘 것이라 전하지 않는다. 하위 작업의 실행은 일 하나가 모두 끝난 뒤 결과
+     * 답 하나로 전하므로 뺀다(docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」).
      */
     @Query("""
             select e from AgentExecution e
@@ -185,6 +178,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
                 and e.status in (com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.SUCCEEDED,
                     com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.FAILED)
                 and e.resultDeliveredAt is null
+                and e.subtaskId is null
                 and (e.parentExecutionId is null
                     or exists (select p.id from AgentExecution p
                         where p.id = e.parentExecutionId and p.parentExecutionId is null))
@@ -201,6 +195,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
                 and e.status in (com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.SUCCEEDED,
                     com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.FAILED)
                 and e.resultDeliveredAt is null
+                and e.subtaskId is null
                 and (e.parentExecutionId is null
                     or exists (select p.id from AgentExecution p
                         where p.id = e.parentExecutionId and p.parentExecutionId is null))
