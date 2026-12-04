@@ -98,7 +98,9 @@ contracts/
 - 여러 조각을 받는 경로 변수(`/api/v1/workspace/files/{*path}`)는 OpenAPI 로 그대로 쓸 수 없다. 계약에는 `/api/v1/workspace/files/{path}` 로 적고 그 매개변수에 `x-multi-segment: true` 를 단다. 테스트는 `{*x}` 를 여러 조각 자리로, 일반 `{x}` 와 다른 자리로 본다. 그래서 한쪽에만 `x-multi-segment` 가 있으면 실패한다.
 - 메서드를 적지 않은 매핑은 실패로 본다. 계약은 메서드마다 연산을 적어야 하기 때문이다. 예외는 테스트 안의 허용 목록(매핑 위치와 까닭)에만 둔다. 지금 허용할 것은 브라우저 중계 컨트롤러의 `/internal/browser-gateway/{token}/**` 모든 메서드 처리 하나다. 화면에서 온 요청이면 403, 아니면 404 를 내는 실패 전용 응답이라 외부가 기대고 부르는 연산이 아니고, 계약에 연산으로 적지 않는다.
 - WebSocket 경로는 MVC 매핑 목록에 없다. 스펙 DECISION6 이 `/internal` 전부를 넣기로 했으므로 계약에 적는다. 처리기 등록은 `/internal/browser-gateway/**` 전체를 받지만 연결에 성공하는 주소는 handshake 판정이 정한 `/internal/browser-gateway/{token}/devtools/{kind}/{id}`(`kind` 는 `page`, `browser`)뿐이고 나머지는 404 다. 그래서 계약에는 이 좁은 주소를 `GET` 연산으로 적는다. `kind` 는 enum, `id` 는 handshake 판정과 같은 형식(영문, 숫자, 하이픈 1~128자)의 pattern, 연산에는 `x-websocket: true` 를 단다.
-- 응답은 101(연결 전환)과, 연결을 거절할 때 handshake 가 내는 빈 본문 상태를 모두 적는다. 화면에서 온 요청(`Origin` 이 있음)은 403, 주소나 접근 표식이 맞지 않으면 404, 연결 전환 머리 형식이 틀리면 400 이고, 중계 판정의 실패는 브라우저 상태와 HTTP 상태의 대응표가 정한 409, 423, 502, 503 이다. 테스트는 계약의 거절 상태 목록이 handshake 의 거절 상태와 그 대응표가 낼 수 있는 상태 목록과 같은지 본다. 이미 403 을 확인하는 WebSocket 통합 테스트도 이 연산의 계약에 연결한다.
+- 응답은 101(연결 전환)과, 연결을 거절할 때 handshake 가 내는 빈 본문 상태를 모두 적는다. 화면에서 온 요청(`Origin` 이 있음)은 403, 주소나 접근 표식이 맞지 않으면 404, 연결 전환 머리 형식이 틀리면 400 이고, 중계 판정의 실패는 브라우저 상태와 HTTP 상태의 대응표가 정한 409, 502, 503 이다.
+- 사람이 브라우저를 쓰는 중이면 handshake 는 거절하지 않고 그 경우를 대응표에 넘기기 전에 따로 처리해 연결을 연다. 연결은 101 로 열린 뒤 WebSocket 처리기가 Chrome 에 붙기 전에 종료 코드 4423 으로 닫힌다. 대응표의 HTTP 423 은 일반 HTTP 중계에서만 나오므로 이 연산의 거절 응답에 넣지 않는다. 계약에는 101 응답의 설명과 `x-websocket-close-codes` 에 4423 과 그 뜻을 적는다.
+- 테스트는 계약의 거절 상태 목록이, handshake 의 거절 상태와 대응표가 낼 수 있는 상태에서 handshake 가 먼저 처리하는 사람 사용 중(423)을 뺀 목록과 같은지 본다. 사람 사용 중에는 101 로 열린 뒤 4423 으로 닫히는지도 본다. 이미 403 을 확인하는 WebSocket 통합 테스트도 이 연산의 계약에 연결한다.
 - 원본은 handshake 판정이다. 테스트는 계약의 `x-websocket` 연산 경로가 handshake 판정의 경로 규칙과 같은지 보고(판정 클래스의 경로 규칙을 테스트가 읽을 수 있게 둔다), 허용 주소는 handshake 를 통과하고 같은 등록 아래 다른 주소(`kind` 가 다른 것, 조각이 더 많은 것)는 404 인지 확인한다. 그 연산 경로가 WebSocket 처리기 등록 아래에 있는지도 본다.
 - 101 만 있는 연산은 Redocly recommended 의 `operation-2xx-response` 경고가 난다. 이 연산 하나만 `.redocly.lint-ignore.yaml` 에 까닭(WebSocket 연결 전환은 2xx 가 없다)과 함께 두고, 같은 lint 설정으로 CI 에서 확인한다.
 - 테스트는 두 방향을 다 본다. 코드에만 있는 경로와 계약에만 있는 경로를 각각 실패로 낸다. 도구 테스트에 경로를 더한 경우, 지운 경우, 여러 조각 경로, 메서드 없는 매핑, WebSocket 경로를 예시로 넣는다.
@@ -189,7 +191,8 @@ CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, 
 1. GitHub App 을 만들어 이 저장소에만 설치한다. 권한은 contents 쓰기, pull requests 쓰기만 준다.
 2. 저장소 secret 에 App ID 와 private key 를 넣는다. 이름은 `CONTRACT_BOT_APP_ID`, `CONTRACT_BOT_PRIVATE_KEY` 다.
 3. 코디네이터가 머지 큐 설정 `queue.shared_groups` 에 `contracts: "^contracts/"` 묶음을 넣고(설정 반영됨, 2026-12-04), 버전 PR 과 main 이 서로 다른 계약 파일과 조각을 바꾼 경우를 큐 판정에 넣어 최신화가 필요하다고 나오는지 확인한다.
-4. 버전 봇 PR(PR2)이 머지되기 전에 1부터 3까지 마친다. 1과 2를 못 마치면 "실패와 일관성" 의 "App 토큰이 없을 때" 처럼 조각이 남을 뿐이다. 3을 마치기 전에는 PR2 를 머지하지 않는다. 낡은 CI 결과로 버전 PR 이 머지될 수 있기 때문이다.
+4. PR2 의 머지 필수 조건은 3(큐 설정과 큐 판정 확인)뿐이다. 낡은 CI 결과로 버전 PR 이 머지될 수 있기 때문이다.
+5. 1과 2(App 과 secret)는 PR2 머지를 막지 않는다. 없으면 PR2 머지 뒤 workflow 가 실패하고 조각이 main 에 남는다. 1과 2를 마친 뒤 workflow 를 수동 실행하면 그때까지 쌓인 조각을 버전 PR 하나로 적용한다("실패와 일관성" 의 "App 토큰이 없을 때").
 
 ## PR 나누기
 
