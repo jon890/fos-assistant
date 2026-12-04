@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class BrowserPageActRunner implements ControlPlaneActionRunner {
     /** 승인 카드로 한 화면 조작 단계의 작업 기록 키 앞붙임이다. */
-    static final String KEY_PREFIX = "browser-card:";
+    static final String KEY_PREFIX = ConnectorWorkLogs.BROWSER_CARD_PREFIX;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserPageActs acts;

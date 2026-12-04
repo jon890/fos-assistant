@@ -21,6 +21,20 @@ import org.springframework.data.repository.query.Param;
 
 public interface ConnectorActionRepository extends JpaRepository<ConnectorAction, Long> {
 
+    /**
+     * 사람이 승인을 눌러 실행이 {@code executedFrom} 이상에 끝난 그 상태의 줄이다. 실행 시각에는 색인이 없어 만든 시각
+     * ({@code idx_connector_action_user_created})을 {@code createdFrom} 까지 넓게 읽는다. 실행 시각 순이다.
+     */
+    @Query("""
+        select a from ConnectorAction a
+        where a.userId = :userId and a.createdAt >= :createdFrom and a.decidedAt is not null
+          and a.status in :statuses and a.executedAt >= :executedFrom
+        order by a.executedAt, a.id
+        """)
+    List<ConnectorAction> findDecidedExecuted(@Param("userId") Long userId, @Param("statuses") Collection<ActionStatus> statuses,
+        @Param("createdFrom") Instant createdFrom, @Param("executedFrom") Instant executedFrom);
+
+
     /** 그 상태의 줄 수다. 배포가 실행 중인 승인한 호출을 셀 때 쓴다. */
     long countByStatus(ActionStatus status);
 

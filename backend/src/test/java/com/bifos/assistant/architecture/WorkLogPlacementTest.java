@@ -28,7 +28,7 @@ import org.springframework.data.jpa.repository.Modifying;
 class WorkLogPlacementTest {
 
     private static final Set<String> MODIFYING = Set.of("settle", "settleBySource", "settleExecution", "eraseRaw", "deleteByUser");
-    private static final Set<String> READS_AND_INSERT = Set.of("saveAndFlush", "findByUserIdAndSourceKey");
+    private static final Set<String> READS_AND_INSERT = Set.of("saveAndFlush", "findByUserIdAndSourceKey", "findSettled");
 
 
     @Test

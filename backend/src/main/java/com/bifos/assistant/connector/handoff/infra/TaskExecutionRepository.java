@@ -26,6 +26,12 @@ public interface TaskExecutionRepository extends Repository<AgentExecution, Long
         Long userId, Long conversationId, Instant since);
 
 
+    /** 그 사용자가 그 시각 뒤에 시작한 실행의 대화 번호다. 완료한 일이 카드를 계산할 대화를 고른다. 색인 {@code ix_execution_user_started} 를 탄다. */
+    @Query("select distinct e.conversationId from AgentExecution e where e.userId = :userId and e.startedAt >= :since"
+        + " and e.conversationId is not null")
+    List<Long> findConversationIdsStartedSince(@Param("userId") Long userId, @Param("since") Instant since);
+
+
     /** 카드의 기준 실행 줄을 쓰기 잠금으로 읽는다. 쓰지 않고 잠그기만 한다. 같은 카드의 그만두기 둘이 여기서 줄을 선다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from AgentExecution e where e.id = :id")

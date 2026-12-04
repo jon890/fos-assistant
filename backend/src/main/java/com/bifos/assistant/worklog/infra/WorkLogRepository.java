@@ -1,8 +1,11 @@
 package com.bifos.assistant.worklog.infra;
 
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
+import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
@@ -13,7 +16,7 @@ import org.springframework.data.repository.query.Param;
 /**
  * 작업 기록 저장소다(ADR-20261203 / work-log).
  *
- * <p>{@code JpaRepository} 를 넓히지 않고 쓸 메서드만 연다. 줄을 바꾸는 길은 넣기, 결과 한 번 채우기, 대화의 원문 지우기, 사용자의 줄 지우기
+ * <p>{@code JpaRepository} 를 넓히지 않고 쓸 메서드만 연다. 읽기는 키로 한 줄 찾기와 완료한 일의 결과가 찬 줄 읽기다. 줄을 바꾸는 길은 넣기, 결과 한 번 채우기, 대화의 원문 지우기, 사용자의 줄 지우기
  * 넷뿐이다. 다른 패키지는 이 저장소를 쓰지 못한다({@code WorkLogPlacementTest}).
  *
  * <p>갱신 질의는 영속성 컨텍스트를 비우지 않는다. 부르는 쪽 트랜잭션이 승인 줄 같은 다른 엔티티를 고치는 중이라, 비우면 그 변경이 분리돼
@@ -26,6 +29,13 @@ public interface WorkLogRepository extends Repository<WorkLog, Long> {
 
 
     Optional<WorkLog> findByUserIdAndSourceKey(Long userId, String sourceKey);
+
+
+    /** 그 종류의 줄 가운데 {@code occurredFrom} 이후에 일어나 결과가 {@code resultFrom} 이상에 찬 줄이다. 결과 시각 순이다. */
+    @Query("SELECT w FROM WorkLog w WHERE w.userId = :userId AND w.kind IN :kinds AND w.occurredAt >= :occurredFrom "
+        + "AND w.result IS NOT NULL AND w.resultAt >= :resultFrom ORDER BY w.resultAt, w.id")
+    List<WorkLog> findSettled(@Param("userId") Long userId, @Param("kinds") Collection<WorkLogKind> kinds,
+        @Param("occurredFrom") Instant occurredFrom, @Param("resultFrom") Instant resultFrom);
 
 
     /** 결과가 빈 줄 하나를 채운다. 이미 채운 줄은 그대로 둔다(rule-68). */
