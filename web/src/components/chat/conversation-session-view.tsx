@@ -134,7 +134,6 @@ export function ConversationSessionView({
       </section>
     );
   }
-
   // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 앞뒤 형제만 조건부로 그리고, 가운데에서 아래로
   // 옮기는 것은 감싸는 요소의 클래스로만 한다. 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워진다.
   return (
@@ -245,7 +244,6 @@ export function ConversationSessionView({
             onReply={readOnly ? undefined : setReplyTo}
           />
         )}
-
         <div
           className={cn(
             startScreen
