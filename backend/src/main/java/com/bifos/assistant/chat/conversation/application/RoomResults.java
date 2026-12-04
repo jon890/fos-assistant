@@ -77,7 +77,7 @@ public final class RoomResults {
     }
 
 
-    /** 이름이 한글 음절로 끝나면 조사를 바로 붙이고, 아니면 한 칸 띄운다(스펙의 「Gmail 을」, 「네이버 쇼핑을」). */
+    /** 이름이 한글 음절로 끝나면 조사를 바로 붙이고, 아니면 한 칸 띄운다. 스펙 인수 조건의 표기를 따른다. */
     private static boolean endsWithHangul(String word) {
         char last = word.charAt(word.length() - 1);
         return last >= '가' && last <= '힣';
