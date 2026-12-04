@@ -7,12 +7,12 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 저장소 최상위 `contracts/control-plane/` 에 진입 파일 `openapi.yaml` 과 영역 파일을 둔다. 첫 계약은 PR1 에서 springdoc 이 낸 문서를 한 번 받아 영역별로 나누고 다듬는다. Redocly CLI lint 가 경고 하나도 실패로 본다 |
-| REQ2 | PR1 이 springdoc 의존성과 그 버전 줄을 지운다. 문서 경로는 보안 설정에서 따로 열지 않았으므로 의존성만 지우면 로그인한 요청은 404, 로그인하지 않은 요청은 401 을 받는다 |
+| REQ2 | PR1 이 springdoc 의존성과 그 버전 줄을 지운다. 문서 경로는 보안 설정에서 따로 열지 않았으므로 의존성만 지우면 로그인한 요청은 404 를 받고, 로그인하지 않은 요청은 지금처럼 인증 단계에서 거절된다 |
 | REQ3 | 백엔드 테스트 도구 `OpenApiResponseContract` 가 MockMvc 응답을 계약의 그 경로, 메서드, 상태 코드 스키마와 대조한다. 영역 PR 이 그 영역의 컨트롤러 테스트에 붙인다 |
-| REQ4 | 웹 `pnpm contracts` 가 `openapi-typescript` 로 진입 파일에서 타입을 만든다. `callControlPlane` 호출이 `paths` 타입에서 응답 타입을 꺼내 쓴다. 영역 PR 이 그 영역의 `unknown` 과 직접 쓴 응답 타입을 바꾼다 |
+| REQ4 | 웹 `pnpm contracts` 가 `openapi-typescript` 로 진입 파일에서 타입을 만든다. 서버 쪽 호출은 경로 틀로 응답 타입을 고르는 새 호출 함수를 쓰고, 중계된 응답을 읽는 브라우저 코드는 생성된 스키마 타입을 쓴다. 영역 PR 이 그 영역의 `unknown` 과 직접 쓴 응답 타입을 바꾼다 |
 | REQ5 | 백엔드 테스트 `ContractPathsTest` 가 Spring 의 요청 매핑 목록과 계약의 경로, 메서드 목록이 같은지 본다. PR1 에 넣는다 |
 | REQ6 | 모든 영역의 1단계가 끝난 뒤 OpenAPI Generator Gradle 플러그인이 영역 파일마다 record 를 만든다. 패키지와 이름은 "인터페이스와 데이터" 의 2단계 절이 정한다 |
-| REQ7 | PR 은 `contracts/changes/<이름>.<등급>.md` 조각을 더한다. CI 의 `quality` 잡이 조각 누락과 버전 직접 수정을 막는다. main 에 조각이 들어오면 `contract-version` workflow 가 GitHub App 토큰으로 버전 PR 을 열거나 고친다 |
+| REQ7 | PR 은 `contracts/changes/<이름>.<등급>.md` 조각을 더한다. CI 의 `unit` 잡이 조각 누락과 버전 직접 수정을 막는다. main 에 조각이 들어오면 `contract-version` workflow 가 GitHub App 토큰으로 버전 PR 을 열거나 고친다 |
 
 ## 책임과 경계
 
@@ -35,6 +35,7 @@
 contracts/
   README.md
   .redocly.yaml
+  .redocly.lint-ignore.yaml
   control-plane/
     openapi.yaml          # info, servers 없음, 보안 방식, 영역 파일의 paths 를 $ref 로 묶음
     common.yaml           # ErrorResponse, ErrorCode enum, 페이지 같은 공용 스키마
@@ -46,8 +47,14 @@ contracts/
 
 - 영역 파일 이름은 `scripts/docs/feature-areas.json` 의 영역 id 를 쓴다. `/internal` 은 호출자가 Hermes 플러그인과 운영 작업이라 기능 영역과 따로 `internal.yaml` 하나에 둔다.
 - OpenAPI 3.0.3 을 쓴다. 참고 저장소의 Java 생성 template 과 응답 검증기가 3.0 을 기준으로 맞춰져 있다. 3.1 은 nullable 표기가 달라 생성기마다 결과가 갈린다.
+- lint 는 Redocly 의 recommended 규칙에 경고도 실패로 본다. 응답이 `$ref` 하지 않는 `ErrorCode` 와 `x-sse-event` 로만 가리키는 SSE 이벤트 스키마는 `no-unused-components` 경고가 나므로, 그 스키마 이름만 `.redocly.lint-ignore.yaml` 에 까닭과 함께 둔다. 규칙 자체는 끄지 않는다.
 - 각 경로에 영역 tag 를 단다. 경로 목록 대조와 영역별 응답 검사가 tag 로 영역을 고른다.
 - 공용 모델과 enum 은 독립 component schema 로 두고 `$ref` 로 연결한다. 2단계 Java 생성이 inline enum 과 `allOf` 상속을 받지 못한다(참고 저장소 ADR-022 의 함정).
+
+### 도구를 두는 곳
+
+- 저장소 루트에는 `package.json` 이 없다. Redocly CLI 와 `openapi-typescript` 는 `web/package.json` 의 devDependencies 에 버전을 고정해 넣고, `pnpm --dir web contracts:lint` 와 `pnpm --dir web contracts` 로 부른다. CI 의 `quality` 잡은 이미 web 의존성을 설치한다.
+- 조각 검사 `scripts/contracts/changes.ts` 와 그 테스트는 의존성 없는 Node 로 돈다. `unit` 잡이 의존성을 설치하지 않고 `scripts/**/*.test.ts` 를 돌리기 때문이다. 진입 파일의 `info.version` 줄과 기록 줄은 이 스크립트가 줄 단위로 읽고 쓸 수 있는 고정된 모양으로 둔다.
 
 ### 오류 응답과 오류 code (스펙 DECISION7)
 
@@ -77,7 +84,7 @@ contracts/
 
 ### 경로 목록 대조 (스펙 DECISION8, REQ5)
 
-- `ContractPathsTest` 는 테스트 컨텍스트의 `RequestMappingHandlerMapping` 에서 (메서드, 경로 패턴) 목록을 꺼낸다. `/mcp` 와 actuator 경로는 계약 범위 밖이라 뺀다(스펙 DECISION6). 이 제외 목록은 테스트 안의 상수 하나다.
+- `ContractPathsTest` 는 기존 전체 컨텍스트 테스트 기반([ADR-20261007 / test-context-base](../../../../backend/docs/adr/ADR-20261007-test-context-base.md))에서 `RequestMappingHandlerMapping` 의 (메서드, 경로 패턴) 목록을 꺼낸다. 그중 `/api/v1/` 과 `/internal/` 로 시작하는 것만 남긴다(스펙 DECISION6). 그래서 `/mcp` 와 Spring Boot 의 `/error` 는 따로 빼지 않아도 제외된다.
 - 계약은 swagger-parser 로 진입 파일을 읽어 `$ref` 로 묶인 영역 파일까지 푼다. Gradle 안에서 Node 를 부르지 않는다.
 - 경로 변수 이름은 비교하지 않고 자리만 비교한다(`/a/{id}` 와 `/a/{conversationId}` 는 같다).
 
@@ -93,27 +100,31 @@ contracts/
 
 - `web/scripts/generate-contracts.ts` 가 `openapi-typescript`(7.x, `immutable: true`)로 `web/src/lib/contracts/generated/control-plane.ts` 를 만들고, `ErrorCode` 배열과 SSE 이벤트 별칭을 같은 폴더에 쓴다. 이 폴더는 `.gitignore` 에 넣는다.
 - `package.json` 의 `predev`, `prebuild`, `pretypecheck`, `pretest:node` 가 생성을 부른다. 브라우저 테스트와 E2E 는 `dev` 나 `build` 를 거치므로 따로 걸지 않는다.
-- `callControlPlane` 에 경로 문자열로 응답 타입을 고르는 겹쳐 쓰기 시그니처를 더한다. 지금 `callControlPlane<T>` 는 영역 PR 이 옮길 때까지 남긴다. 마지막 영역 PR 이 옛 시그니처를 지운다.
-- `web/Dockerfile` 의 builder 단계가 `repo` build context 에서 `contracts/` 를 복사한 뒤 생성한다. 이미 문서 복사에 쓰는 context 다.
+- 지금 `callControlPlane(path)` 는 `/api/v1/x/${id}` 처럼 값이 채워진 문자열을 받아 그 문자열로는 계약의 경로 키를 고를 수 없다. 그래서 `web/src/lib/control-plane.ts` 에 새 함수 `callContract(method, template, { params, query, body })` 를 더한다. `template` 은 계약의 경로 키(`/api/v1/x/{id}`)이고 함수가 `params` 로 주소를 채운다. 응답 타입은 `paths[template][method]` 의 2xx 응답 본문이다. 결과는 지금처럼 `ControlPlaneResult` 로 돌려준다.
+- `requestControlPlane` 과 `forwardControlPlane` 으로 응답을 그대로 넘기는 Next 경로는 서버 쪽에서 본문을 읽지 않는다. 그 응답을 읽는 브라우저 코드가 직접 쓴 타입 대신 생성된 `components["schemas"]` 타입을 쓴다. 영역 PR 이 그 영역의 브라우저 쪽 타입도 함께 바꾼다.
+- 옛 `callControlPlane<T>` 는 영역 PR 이 옮길 때까지 남기고, 마지막 영역 PR 이 지운다.
+- 생성 스크립트는 계약 폴더를 환경 변수 `CONTRACTS_DIR` 로 받고 기본값은 `../contracts` 다. `web/Dockerfile` 의 builder 단계(WORKDIR `/app`)가 `repo` build context 에서 `contracts/` 를 `/contracts` 로 복사하므로 기본값이 그대로 맞는다. `repo` context 는 지금 runner 단계의 문서 복사에만 쓰지만 같은 빌드에 이미 주어져 있다.
 - ky 와 클라이언트 생성은 이번 범위 밖이다(스펙 DECISION10). `fetchControlPlane` 을 바꾸지 않는다.
 
 ### 2단계: record DTO 생성 (REQ6)
 
 - OpenAPI Generator Gradle 플러그인이 영역 파일마다 `build/generated/openapi` 에 record 를 만든다. 템플릿은 참고 저장소의 `java-record` 템플릿을 가져와 `contracts/templates/java-record/` 에 둔다.
-- 패키지는 `com.bifos.assistant.<기능>.presentation.contract` 다. ADR-20261015 / package-layout 에서 presentation 이 웹 계층의 입출력(`*Dtos`)을 두는 자리이고, 생성 record 도 웹 계층의 입출력이다. `PackageLayoutRules` 에 `presentation.contract` 를 허용하는 줄을 그 PR 이 더한다.
-- 기존 `*Dtos` 안의 중첩 record 와 이름이 같아도 패키지가 달라 충돌하지 않는다. 영역 PR 이 컨트롤러 반환 타입을 생성 record 로 바꾸고 옛 중첩 record 를 지운다.
+- 패키지는 `com.bifos.assistant.shared.contract.<영역 파일 이름>` 이다. 계약 영역(`connectors`, `platform`, `internal` 등)은 Java 기능 패키지(`connector`, `usage` 등)와 1:1 로 맞지 않고, admin 아래에는 정해진 패키지만 둘 수 있다(rule-79). `shared` 는 층 순서 밖이라 어느 기능이든 쓸 수 있고, 생성 record 는 다른 패키지를 쓰지 않으므로 `shared` 가 도메인 패키지를 쓰지 않는다는 규칙도 지킨다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
+- 최상위 클래스의 단순 이름은 운영 코드 전체에서 하나여야 한다(rule-78). `*Dtos` 안의 중첩 record 는 이 규칙에 들지 않는다. 같은 이름의 최상위 클래스(`shared.error.ErrorResponse`, `application.dto` 의 record 등)가 같은 응답이면 그 영역 PR 이 직접 쓴 클래스를 지우고 생성 record 로 바꾼다. 다른 뜻의 클래스면 계약의 스키마 이름에 `View` 를 붙여 피한다. 겹침은 rule-78 테스트가 잡는다.
+- 백엔드 이미지는 지금 `backend` 폴더만 build context 로 받는다(`backend/Dockerfile`, `publish-images.yml`). 2단계 PR 이 웹과 같은 방식으로 `repo` build context 를 더해 builder 단계가 `contracts/` 를 `/contracts` 로 복사하고, Gradle 생성 작업이 `../contracts` 를 읽게 한다. 1단계는 테스트에서만 계약을 읽고 이미지 빌드는 테스트를 돌리지 않으므로 이미지를 바꾸지 않는다.
 - 3단계(컨트롤러 인터페이스 생성)는 2단계를 마친 뒤 따로 정한다. 지금 설계하지 않는다.
 
 ### 버전과 변경 기록 (스펙 DECISION9, DECISION17, REQ7)
 
 - 진입 파일 `info.version` 은 1.0.0 에서 시작한다. `info.description` 맨 위에 `X.Y.Z 은 …` 기록 줄을 새것이 위로 쌓는다.
 - PR 은 `contracts/changes/<이름>.<등급>.md` 를 더한다. 이름은 브랜치 이름에서 `jon890/` 을 뺀 슬러그다. 본문은 기록 줄 문장이다.
-- `scripts/contracts/changes.ts check --base origin/main` 이 아래를 본다. CI 의 `quality` 잡에서 돌린다. 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.
+- `scripts/contracts/changes.ts check --base origin/main` 이 아래를 본다. CI 의 `unit` 잡에서 돈다. `unit` 은 필수 검사 이름이고 의존성 없이 도는 잡이다. 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.
   - `contracts/control-plane/` 을 바꿨으면 새 조각이 있다. 새 조각이 있으면 계약을 바꿨다.
   - `info.version` 과 기록 줄이 base 와 같다. 단, 버전 PR(브랜치 `contract-version`)은 이 검사 대신 조각을 모두 적용했는지 본다.
   - 조각 이름과 등급 형식.
 - `scripts/contracts/changes.ts apply` 가 조각을 main 에 들어온 순서(조각을 더한 커밋의 순서)로 읽어 등급마다 버전을 올리고 기록 줄을 더한 뒤 조각을 지운다.
-- `.github/workflows/contract-version.yml` 은 main push 에서 `contracts/changes/**` 가 바뀌었을 때 돈다.
+- `.github/workflows/contract-version.yml` 은 main push 에서 `contracts/changes/**` 나 이 workflow 파일이 바뀌었을 때, 그리고 수동 실행(`workflow_dispatch`)으로 돈다. workflow 파일이 트리거에 들어 있어 PR2 머지 때도 한 번 돌고, 그 사이 쌓인 조각을 적용한다.
+  - 남은 조각이 없으면 아무것도 하지 않고 끝난다. 버전 PR 머지도 조각을 지워 이 workflow 를 깨우지만, 남은 조각이 없으므로 새 PR 을 열지 않는다.
   - `actions/create-github-app-token` 으로 App 토큰을 받는다. 기본 `GITHUB_TOKEN` 이 연 PR 과 push 에는 CI 가 돌지 않아 필수 검사가 채워지지 않기 때문이다.
   - 브랜치 `contract-version` 을 main 에서 새로 만들어 `apply` 결과를 커밋하고 push 한다. 이 브랜치는 봇만 쓰므로 매번 main 에서 다시 만든다. 열린 버전 PR 이 있으면 그 PR 의 브랜치를 갈아 끼우고, 없으면 새로 연다.
   - `concurrency` 그룹 하나로 직렬화한다. 버전 PR 이 머지되기 전에 계약 PR 이 더 들어오면 같은 버전 PR 에 모인다.
@@ -132,15 +143,15 @@ contracts/
 
 | 요구 | 어디서 확인하나 |
 | --- | --- |
-| REQ1 | CI `quality` 잡의 Redocly lint. `ContractPathsTest` 가 범위 안 경로가 모두 계약에 있음을 본다 |
-| REQ2 | PR1 의 백엔드 테스트가 로그인한 사용자로 `/v3/api-docs` 와 `/swagger-ui/index.html` 에 404 를 받는다. 배포 뒤 코디네이터가 같은 경로를 확인한다 |
+| REQ1 | CI `quality` 잡의 Redocly lint(실패하면 필수 검사 `web` 이 실패한다). `ContractPathsTest` 가 범위 안 경로가 모두 계약에 있음을 본다 |
+| REQ2 | PR1 의 백엔드 테스트가 로그인한 사용자로 `/v3/api-docs` 와 `/swagger-ui/index.html` 에 404 를 받는다. 로그인하지 않은 요청의 상태 코드는 단정하지 않는다. 배포 뒤 코디네이터가 같은 경로를 확인한다 |
 | REQ3 | 영역 PR 마다 응답 검사를 붙인 테스트. `OpenApiResponseContractTest` 가 칸을 지우거나 타입을 바꾼 응답이 실패하는지 본다 |
 | REQ4 | 웹 `typecheck`. 영역 PR 이 그 영역 호출에 `unknown` 이 남지 않았음을 grep 검사로 보인다. 마지막 영역 PR 이 `callControlPlane<` 옛 시그니처를 지운다 |
 | REQ5 | `ContractPathsTest`. 계약에 없는 경로를 더한 컨트롤러로 실패하는지 같은 테스트 파일이 본다 |
 | REQ6 | 2단계 영역 PR 의 컴파일과 응답 검사 |
 | REQ7 | `scripts/contracts/changes.ts` 의 Node 테스트(조각 누락, 직접 버전 수정, 적용 순서). workflow 는 버전 봇 PR 머지 뒤 첫 계약 PR 로 확인한다 |
 
-CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, quality 잡으로 넣는다. `contracts/changes/**` 만 바뀐 버전 PR 도 같은 잡이 돈다.
+CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend 와 web 판정으로 넣는다. `quality` 는 필수 검사 이름이 아니고, 실패하면 `web` 판정이 실패해 머지를 막는다(`scripts/ci/ci-required.ts`). `contracts/changes/**` 만 바뀐 버전 PR 도 같은 잡이 돈다.
 
 ## 사람 할 일
 
@@ -183,8 +194,10 @@ PR 나누기는 스펙이 정한 순서를 바꾸지 않는다. 스펙의 PR2(�
 | DECISION3 | 경로 목록 대조의 계약 읽기 | swagger-parser 로 진입 파일을 직접 읽는다 | 작성자 | Gradle 테스트가 Node 묶기 단계에 기대지 않는다 |
 | DECISION4 | 응답에 계약 밖 칸이 더 붙은 경우 | 경고로 남기고 실패시키지 않는다 | 작성자 | 칸 추가는 소비자에게 호환되는 변경으로 둔다(스펙 DECISION16 이 설계에 맡김) |
 | DECISION5 | 누락과 null | 다르게 본다. 늘 오는 칸은 `required`, null 일 수 있으면 `nullable`, `NON_NULL` 칸은 `required` 밖 | 작성자 | 지금 응답은 기본으로 null 칸을 내고, 일부 칸만 `@JsonInclude(NON_NULL)` 로 뺀다 |
-| DECISION6 | 조각 검사의 자리 | 기존 필수 잡 `quality` 안 | 작성자 | 필수 검사 목록과 브랜치 보호를 바꾸지 않는다 |
+| DECISION6 | 조각 검사의 자리 | 기존 필수 잡 `unit` 안. lint 는 `quality` 안 | 작성자 | 필수 검사 목록과 브랜치 보호를 바꾸지 않는다. 조각 검사는 의존성이 필요 없고 lint 는 web 의존성이 필요하다 |
 | DECISION7 | 버전 봇을 넣는 PR | PR1 뒤, 응답 검사 첫 적용 앞의 독립 PR | 작성자 | 조각을 만드는 첫 계약 변경 전에 봇이 있어야 하고, PR1 은 이미 크다 |
-| DECISION8 | 2단계 생성 패키지 | `<기능>.presentation.contract` | 작성자 | 생성 record 는 웹 계층의 입출력이다. 패키지가 달라 기존 `*Dtos` 와 이름이 부딪히지 않는다 |
+| DECISION8 | 2단계 생성 패키지 | `shared.contract.<영역 파일 이름>`. 이름이 겹치면 직접 쓴 클래스를 지우거나 스키마에 `View` 를 붙인다 | 작성자 | 계약 영역과 Java 기능이 1:1 이 아니고 admin 패키지 모양이 정해져 있다(rule-79). 단순 이름은 전체에서 하나여야 한다(rule-78) |
 | DECISION9 | PR1 의 크기 | 코디네이터가 `규모:예외` 를 붙인다 | 작성자 | 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 보지 못한다 |
 | DECISION10 | 첫 적용 영역 | 기억 영역 | 작성자 | 기능 수가 가장 적고 SSE 가 없어 도구 연결만 확인하기 좋다 |
+| DECISION11 | 웹의 경로별 타입 호출 | 경로 틀과 인자를 받는 새 함수 `callContract`. 중계 경로는 브라우저 쪽에서 스키마 타입을 쓴다 | 작성자 | 값이 채워진 경로 문자열로는 계약의 경로 키를 고를 수 없다 |
+| DECISION12 | 계약 도구를 두는 곳 | Redocly 와 `openapi-typescript` 는 `web` devDependencies, 조각 스크립트는 의존성 없는 Node | 작성자 | 루트에 `package.json` 이 없고 `unit` 잡은 의존성을 설치하지 않는다 |
