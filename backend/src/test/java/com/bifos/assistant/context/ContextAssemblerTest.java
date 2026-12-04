@@ -141,7 +141,7 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("Memory 없이도 GFM 표와 로컬 MCP 단건 호출 지침과 길이와 지문을 보낸다")
     void addsResponseInstructionsWithoutMemory() {
-        AssembledContext result = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.PROACTIVE);
+        AssembledContext result = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.PROACTIVE);
 
         assertThat(result.instructions())
             .contains(
@@ -163,8 +163,8 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("기억을 남기는 실행에는 작업 마무리 지침도 싣는다")
     void addsMemoryInstructionsOnlyWhenRemembering() {
-        AssembledContext remembering = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.SCHEDULED);
-        AssembledContext plain = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.PROACTIVE);
+        AssembledContext remembering = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.SCHEDULED);
+        AssembledContext plain = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.PROACTIVE);
 
         assertThat(remembering.instructions())
             .startsWith("# 답변 형식")
@@ -202,11 +202,11 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("대화 실행에만 최신 정보와 출처 절을 넣고 예약과 살펴보기의 글은 그 절과 기억 지침을 뺀 것과 같다")
     void addsSearchInstructionsOnlyToConversation() {
-        String conversation = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.CONVERSATION)
+        String conversation = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.CONVERSATION)
             .instructions();
-        String scheduled = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.SCHEDULED)
+        String scheduled = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.SCHEDULED)
             .instructions();
-        String proactive = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.PROACTIVE)
+        String proactive = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.PROACTIVE)
             .instructions();
 
         assertThat(conversation)
@@ -240,7 +240,7 @@ class ContextAssemblerTest {
                 "서로 기대지 않는 검색은 한 차례에 5~8개를 함께 부른다",
                 "주소마다 web_extract 를 따로 부르고 한 차례에 함께 부른다",
                 "execute_code 안에서 web_search 나 web_extract 를 반복문으로 부르지 않는다")
-            .containsSubsequence("# 답변 형식", "# 도구 호출", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 기억");
+            .containsSubsequence("# 답변 형식", "# 도구 호출", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 문제를 말하면 고치기", "# 기억");
         assertThat(scheduled).doesNotContain("# 최신 정보와 출처", "web_search", "# 확인을 마치고 답하기").contains("# 기억");
         assertThat(proactive).doesNotContain("# 최신 정보와 출처", "web_search", "# 확인을 마치고 답하기", "# 기억");
         String search = conversation.substring(
@@ -255,7 +255,7 @@ class ContextAssemblerTest {
     @DisplayName("답 모양 규칙은 모든 범위에 들고 출처 목록 꼴은 대화 실행에만 든다")
     void addsAnswerShapeToAllScopesAndSourceListFormToConversation() {
         for (InstructionScope scope : InstructionScope.values()) {
-            assertThat(assembler.withResponseInstructions(AssembledContext.empty(), scope).instructions())
+            assertThat(assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, scope).instructions())
                 .as(scope.name())
                 .contains(
                     "첫머리에 결론이나 핵심 답을 둔다",
@@ -272,6 +272,7 @@ class ContextAssemblerTest {
                     "이전 값, 지금 값, 변화량을 한 줄이나 표에 나란히 쓴다",
                     "종가와 등락률을 먼저 쓴다",
                     "본문 끝에 바로 할 일을 구체적으로 쓴다",
+                    "내 도구로 할 수 있는 일은 사용자에게 넘기지 않고 이 답에서 먼저 하고, 끝에는 사용자만 할 수 있는 일",
                     "하나나 한 코스를 골라 준다",
                     "숙소 후보와 총예산",
                     "공식 출처로 확인한 체중당 용량과 복용 간격",
@@ -289,6 +290,7 @@ class ContextAssemblerTest {
                     "끝에 「다음에 볼 일정」 을 두고",
                     "첫 줄에 판단과 확신 정도(높음, 중간, 낮음)를 쓰고",
                     "답 끝에 「현재 판단」 한 줄과 사용자가 바로 할 행동 하나를 둔다",
+                    "그 행동은 내가 도구로 대신할 수 없는 것으로 고른다",
                     "그 안내를 첫 줄에 두고 다음 줄에 판단과 확신 정도를 쓴다",
                     "「항목 | 확인 내용 | 평가」 표",
                     "확인, 주장, 미확인 중 하나",
@@ -299,9 +301,9 @@ class ContextAssemblerTest {
                     "주소를 글자로 그대로 쓰지 않고",
                     "머리 줄 바로 다음에 각 열의 구분 줄을 반드시 둔다");
         }
-        String conversation = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.CONVERSATION)
+        String conversation = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.CONVERSATION)
             .instructions();
-        String scheduled = assembler.withResponseInstructions(AssembledContext.empty(), InstructionScope.SCHEDULED)
+        String scheduled = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.SCHEDULED)
             .instructions();
 
         assertThat(conversation).contains(
@@ -332,7 +334,7 @@ class ContextAssemblerTest {
             body)));
         AssembledContext memory = new AssembledContext(body, body.length(), List.of(3L), bundle);
 
-        AssembledContext result = assembler.withResponseInstructions(memory, InstructionScope.PROACTIVE);
+        AssembledContext result = assembler.withResponseInstructions(memory, MEMBER, InstructionScope.PROACTIVE);
 
         assertThat(result.instructions())
             .startsWith("# 답변 형식")

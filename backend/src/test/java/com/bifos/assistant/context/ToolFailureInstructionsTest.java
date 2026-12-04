@@ -2,6 +2,7 @@ package com.bifos.assistant.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.InstructionScope;
@@ -22,7 +23,7 @@ class ToolFailureInstructionsTest {
 
 
     private String instructions(InstructionScope scope) {
-        return assembler.withResponseInstructions(AssembledContext.empty(), scope).instructions();
+        return assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
     }
 
 

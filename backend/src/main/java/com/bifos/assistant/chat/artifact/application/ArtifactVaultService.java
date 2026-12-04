@@ -165,8 +165,7 @@ public class ArtifactVaultService {
     private Optional<ArtifactKept> vault(
         Long ownerUserId, Long conversationId, String relativePath, boolean revive, VaultOrigin origin, String title,
         String description, Duration wait) {
-        String rootPath = ArtifactReferences.normalize(relativePath);
-        ArtifactBundleReader.requireVaultable(rootPath);
+        String rootPath = ArtifactBundleReader.requireVaultableRoot(relativePath);
         return withSlot(wait, () -> {
             ArtifactBundle bundle = reader.scan(conversationId, rootPath, properties);
             return locked(
