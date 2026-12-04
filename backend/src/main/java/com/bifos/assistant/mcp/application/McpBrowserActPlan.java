@@ -7,6 +7,13 @@ import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageActStatus;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
+import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -59,15 +66,25 @@ final class McpBrowserActPlan {
     }
 
 
-    /** 카드 없이 거절할 까닭이다. 받을 수 있으면 비어 있다. */
     static Optional<Map<String, Object>> refusal(PageRead read, List<PageStep> steps) {
+        return refusal(read, steps, false);
+    }
+
+
+    static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps) {
+        return request(read, tabId, steps, false);
+    }
+
+
+    /** 카드 없이 거절할 까닭이다. 받을 수 있으면 비어 있다. */
+    static Optional<Map<String, Object>> refusal(PageRead read, List<PageStep> steps, boolean handoff) {
         for (int i = 0; i < steps.size(); i++) {
             PageStep step = steps.get(i);
             Optional<Map<String, Object>> element = read.element(step.ref());
             if (element.isEmpty()) {
                 return refuse("unknown_element", (i + 1) + "번째 단계의 ref 가 지금 화면에 없다. browser_page_read 로 다시 읽고 그 ref 로 부른다.");
             }
-            boolean humanOnly = Boolean.TRUE.equals(element.get().get("human_only"));
+            boolean humanOnly = Boolean.TRUE.equals(element.get().get("human_only")) || handoff && i == steps.size() - 1;
             if (step.action() != PageStep.Action.CLICK && humanOnly) {
                 return refuse("human_only", "비밀번호·인증·카드 칸은 사람이 직접 넣는다. 카드를 띄우지 않았다. 사용자에게 그 칸을 직접 채워 달라고 알린다.");
             }
@@ -101,13 +118,14 @@ final class McpBrowserActPlan {
      * 카드에 넣을 것이다. {@link #refusal} 이 비어 있을 때만 부른다. 마지막 단계가 사람만 할 단추면 멈출 곳으로 뺀다. 지문은 남은 단계의 대상
      * 요소로 만든다. 멈출 단추는 누르지 않으므로 넣지 않는다.
      */
-    static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps) {
+    static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff) {
         List<BrowserActRequest.Step> rows = new ArrayList<>();
         String stop = null;
-        for (PageStep step : steps) {
+        for (int i = 0; i < steps.size(); i++) {
+            PageStep step = steps.get(i);
             Map<String, Object> element = read.element(step.ref()).orElseThrow();
             String label = String.valueOf(element.getOrDefault("label", ""));
-            if (Boolean.TRUE.equals(element.get("human_only"))) {
+            if (Boolean.TRUE.equals(element.get("human_only")) || handoff && i == steps.size() - 1) {
                 stop = label;
             } else {
                 // 켜고 끄는 요소의 누르기는 카드에 「끄기」, 「켜기」 로 보인다(design DECISION14)
@@ -119,6 +137,42 @@ final class McpBrowserActPlan {
         }
         String screen = read.screen(rows.stream().map(row -> row.step().ref()).toList());
         return new BrowserActRequest(tabId, screen, read.title(), read.site(), rows, stop);
+    }
+
+
+    /** 화면을 조작하고, 실제로 사람 몫에서 멈춘 경우에만 넘기기 카드를 띄운다. */
+    static Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
+        PageActLog actLog) {
+        boolean stop = request.stopLabel() != null;
+        PageActResult result = acts.act(caller.user().id(), request.tabId(), request.screen(),
+            request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
+        String status = result.status().name().toLowerCase(Locale.ROOT);
+        if (result.status() == PageActStatus.HANDED_OFF) {
+            return handOff(requests, caller, request.tabId(), result.done());
+        }
+        Map<String, Object> body = Map.of("status", status, "done", result.done(), "site", request.site(), "message",
+            "browser_page_read 로 화면을 다시 읽어 작업 결과를 확인한다. 끝나지 않았으면 현재 화면을 보고 이어서 한다.");
+        return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
+            : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, "browser_page_read 로 작업 결과와 현재 화면을 확인한다"));
+    }
+
+
+    /** 구매 탭 조작 결과를 일반 조작과 같은 도구 응답으로 옮긴다. */
+    static Map<String, Object> purchaseResult(BrowserTabRequests requests, McpCaller caller, String tabId, PurchaseActOutcome outcome) {
+        String status = String.valueOf(outcome.body().get("status"));
+        if ("handed_off".equals(status)) {
+            return handOff(requests, caller, tabId, outcome.body().get("done"));
+        }
+        return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
+            "승인한 상품 화면을 다시 읽고 완료한 단계와 다음 조작을 확인한다"))
+            : McpToolService.success(JSON.writeValueAsString(outcome.body()));
+    }
+
+
+    static Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done) {
+        boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
+        return McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "done", done,
+            "message", requested ? "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다." : "마지막 단추는 사용자가 직접 누른다.")));
     }
 
 

@@ -107,7 +107,7 @@ Hermes의 `DELETE /api/env`는 본문 `{ "profile": "<profile>", "key": "ACCOUNT
 
 펼친 헤더는 연결을 만들 때 HTTP 클라이언트의 기본 헤더가 되고, 그 연결이 사는 동안 바뀌지 않는다.
 Hermes 는 헤더에 `mcp-protocol-version` 이 없으면 더한다.
-위 「설정 저장과 gateway 연결 확인」 의 연결 재사용이 원격 서버에도 같다. profile `.env` 의 토큰을 바꿔도 이미 붙은 연결은 옛 헤더를 보낸다.
+위 "설정 저장과 gateway 연결 확인" 의 연결 재사용이 원격 서버에도 같다. profile `.env` 의 토큰을 바꿔도 이미 붙은 연결은 옛 헤더를 보낸다.
 토큰 교체는 그 연결을 다시 만들어야 반영된다.
 [Streamable HTTP 연결](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/tools/mcp_tool_transport.py)이 근거다.
 

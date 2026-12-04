@@ -1,6 +1,6 @@
 package com.bifos.assistant.memory.application.dto;
 
-/** {@code memory_remember} 한 번의 결과다. 도구 결과 글은 {@code McpMemoryRemember} 가 갖는다(ADR-20261007 / memory-remember). */
+/** {@code memory_remember} 한 번의 결과다. 도구 결과 글은 {@code McpMemoryRemember} 가 갖는다(ADR-20261204 / memory-direct-save). */
 public enum MemoryRememberOutcome {
     /** 바로 저장해 새 항목을 만들었다. */
     REMEMBERED,

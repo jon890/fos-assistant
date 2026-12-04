@@ -140,7 +140,7 @@ test("실제 Python 카탈로그의 메일 인자 이름과 선언 밖 충돌 �
     return route.fulfill({ json: action({ status: "SUCCEEDED", argLabels }) });
   });
   await card.getByTestId("approval-approve").click();
-  await expect.poll(() => submitted).toEqual({ grant: null });
+  await expect.poll(() => submitted).toEqual({});
 });
 
 test("네이버 본문 이름과 가림 안내는 표시만 바꾸며 승인 금지는 유지한다", async ({
@@ -411,7 +411,7 @@ test("승인을 누르면 허락 없이 승인하고 실행이 끝난 카드는 
   await page.getByTestId("approval-approve").click();
 
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
-  expect(body).toEqual({ grant: null });
+  expect(body).toEqual({});
 });
 
 test("승인했지만 실행하지 않고 끝난 줄도 카드가 사라진다", async ({ page }) => {
@@ -432,28 +432,13 @@ test("승인했지만 실행하지 않고 끝난 줄도 카드가 사라진다",
   await expect(page.getByText("not_executable")).toHaveCount(0);
 });
 
-test("승인하고 묻지 않기에서 고른 기간으로 승인한다", async ({ page }) => {
-  const { state } = await openWith(page, "묻지 않기 검사", action());
-  let body: unknown;
-  await page.route(
-    `**/api/connector-actions/${ACTION_ID}/approve`,
-    (route: Route) => {
-      body = route.request().postDataJSON();
-      state.actions = [action({ status: "SUCCEEDED" })];
-      return route.fulfill({ json: state.actions[0] });
-    },
-  );
+test("옛 승인 줄에서 허락을 줄 수 있다고 해도 승인과 거절만 보인다", async ({ page }) => {
+  await openWith(page, "옛 승인 카드", action({ grantAllowed: true, conversationGrantAllowed: true }));
 
-  await page.getByTestId("approval-grant").click();
-  await expect(page.getByRole("menuitem")).toHaveText([
-    "1시간 동안",
-    "오늘 하루",
-    "30일 동안",
-  ]);
-  await page.getByRole("menuitem", { name: "오늘 하루" }).click();
-
-  await expect(page.getByTestId("approval-list")).toHaveCount(0);
-  expect(body).toEqual({ grant: "TODAY" });
+  await expect(page.getByTestId("approval-approve")).toBeVisible();
+  await expect(page.getByTestId("approval-reject")).toBeVisible();
+  await expect(page.getByTestId("approval-grant")).toHaveCount(0);
+  await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
 test("허락을 줄 수 없는 동작에는 묻지 않기 단추가 없다", async ({ page }) => {
@@ -958,7 +943,7 @@ test("묶음 안에서 건마다 승인하고 거절하며 펼친 상태가 남�
   await expect(group).toHaveAttribute("data-count", "2");
 
   expect(calls).toEqual([
-    { actionId: ids[1], kind: "approve", body: { grant: null } },
+    { actionId: ids[1], kind: "approve", body: {} },
     { actionId: ids[2], kind: "reject", body: null },
   ]);
   await expect(
@@ -989,7 +974,7 @@ test("모두 승인은 펼친 묶음에서 건마다 차례로 승인하고 카�
     ids.map((actionId) => ({
       actionId,
       kind: "approve",
-      body: { grant: null },
+      body: {},
     })),
   );
 });
@@ -1171,7 +1156,7 @@ test("모두 승인 중 묶음이 한 장이 되어도 남은 줄의 단추는 �
   await expect(card).toHaveCount(1);
   await expect(card.getByTestId("approval-approve")).toBeDisabled();
   await expect(card.getByTestId("approval-reject")).toBeDisabled();
-  await expect(card.getByTestId("approval-grant")).toBeDisabled();
+  await expect(card.getByTestId("approval-grant")).toHaveCount(0);
   release();
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
 });
@@ -1484,7 +1469,7 @@ test("금융 주문 줄을 「할 일」 탭에서 승인하고 거절해도 같
   await expect(progressLine(page)).toHaveCount(0);
 
   expect(calls).toEqual([
-    { actionId: first, kind: "approve", body: { grant: null } },
+    { actionId: first, kind: "approve", body: {} },
     { actionId: second, kind: "reject", body: null },
   ]);
   expect(writes).toEqual([
@@ -1653,7 +1638,7 @@ test.describe("360px 의 승인 단추 묶음", () => {
     await expectTwinButtons(card.getByTestId("approval-reject"), card.getByTestId("approval-approve"));
   });
 
-  test("글을 정하지 않은 동작은 그만두기와 승인이고 계속 허용과 묻지 않기가 아래에 남는다", async ({
+  test("일반 승인 카드에는 그만두기와 승인만 같은 크기로 보인다", async ({
     page,
   }) => {
     await openWith(page, "일반 단추 검사", action({ conversationGrantAllowed: true }));
@@ -1663,12 +1648,8 @@ test.describe("360px 의 승인 단추 묶음", () => {
     await expect(reject).toHaveText("그만두기");
     await expect(approve).toHaveText("승인");
     await expectTwinButtons(reject, approve);
-    const approveBox = (await approve.boundingBox())!;
-    for (const id of ["approval-conversation-grant", "approval-grant"]) {
-      const box = (await card.getByTestId(id).boundingBox())!;
-      expect(box.y, id).toBeGreaterThan(approveBox.y + approveBox.height - 1);
-      expect(box.height, id).toBeGreaterThanOrEqual(44);
-    }
+    await expect(card.getByTestId("approval-conversation-grant")).toHaveCount(0);
+    await expect(card.getByTestId("approval-grant")).toHaveCount(0);
   });
 
   test("승인할 수 없는 줄은 그만두기 하나가 단추 줄의 폭을 채운다", async ({ page }) => {

@@ -4,7 +4,7 @@
 - Date: 2026-12-04
 - **decision-type**: `architecture`
 - **현재 규칙의 원본**: [큰 작업 카드 스펙](../../../docs/features/agent/multi-task-card/spec.md)(DECISION1, DECISION5, DECISION10, DECISION14, DECISION15, DECISION23), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/multi-task-card/design.md) 의 "하위 작업 줄", "차례 정하기", "앞 결과 넘기기", 코드는 `orchestration.application.SubtaskScheduler` 와 `Subtasks`
-- [ADR-017](../../../docs/adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다. 무엇을 몇 개로 나누고 누구에게 맡길지는 그대로 Hermes 의 비서가 정한다
+- [ADR-20261204 / agent-boundary](../../../docs/adr/ADR-20261204-agent-boundary.md)(옛 ADR-017) 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다. 무엇을 몇 개로 나누고 누구에게 맡길지는 그대로 Hermes 의 비서가 정한다
 
 ### 결정
 

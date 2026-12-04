@@ -68,14 +68,14 @@ class ToolPolicyDecisionTest {
     void undeclaredToolOfLegacySchemaNeedsApprovalAsWrite() {
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 1, Optional.empty(), false, 2, NOT_CHECK))
             .isEqualTo(new ToolPolicyDecision(
-                ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
+                ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
     }
 
 
     @Test
-    @DisplayName("위험도가 DESTRUCTIVE, FINANCIAL, PURCHASE 이면 상시 허락이 있어도 RISK_NOT_OPEN 으로 거절하고 위험도와 승인 방식을 남긴다")
+    @DisplayName("위험도가 FINANCIAL, PURCHASE 이면 상시 허락이 있어도 RISK_NOT_OPEN 으로 거절하고 위험도와 승인 방식을 남긴다")
     void destructiveAndFinancialRiskAreDenied() {
-        for (ToolRisk risk : new ToolRisk[] {ToolRisk.DESTRUCTIVE, ToolRisk.FINANCIAL, ToolRisk.PURCHASE}) {
+        for (ToolRisk risk : new ToolRisk[] {ToolRisk.FINANCIAL, ToolRisk.PURCHASE}) {
             Optional<ToolPolicy> declared = Optional.of(new ToolPolicy(risk, ToolApproval.ALWAYS, null, false));
 
             assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, true, 2, NOT_CHECK))
@@ -122,7 +122,7 @@ class ToolPolicyDecisionTest {
 
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, closed, true, 2, NOT_CHECK))
             .isEqualTo(new ToolPolicyDecision(
-                ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
+                ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
     }
 
 
@@ -139,7 +139,7 @@ class ToolPolicyDecisionTest {
     void approvalRequiredWithoutGrantNeedsApproval() {
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, false, 2, NOT_CHECK))
             .isEqualTo(new ToolPolicyDecision(
-                ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
+                ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
     }
 
 
@@ -150,7 +150,7 @@ class ToolPolicyDecisionTest {
 
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, true, 2, NOT_CHECK))
             .isEqualTo(new ToolPolicyDecision(
-                ActionDecision.NEEDS_APPROVAL, null, ToolRisk.SENSITIVE, ToolApproval.ALWAYS));
+                ActionDecision.ALLOWED, null, ToolRisk.SENSITIVE, ToolApproval.ALWAYS));
     }
 
 
@@ -203,9 +203,9 @@ class ToolPolicyDecisionTest {
     @Test
     @DisplayName("살펴보기 트리에서도 앞선 거절이 먼저이고 인자 크기 판정은 뒤다")
     void readOnlyRunKeepsOrderAroundOtherDenials() {
-        Optional<ToolPolicy> destructive = Optional.of(new ToolPolicy(ToolRisk.DESTRUCTIVE, ToolApproval.ALWAYS, null, false));
+        Optional<ToolPolicy> financial = Optional.of(new ToolPolicy(ToolRisk.FINANCIAL, ToolApproval.ALWAYS, null, false));
 
-        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, destructive, false, 2, READ_ONLY)
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, financial, false, 2, READ_ONLY)
             .denyReason())
                 .isEqualTo(ActionDenyReason.RISK_NOT_OPEN);
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, false, 16 * 1024 + 1, READ_ONLY)
@@ -226,7 +226,7 @@ class ToolPolicyDecisionTest {
             .isEqualTo(new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.REQUIRED));
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, false, 2, NOT_CHECK))
             .isEqualTo(new ToolPolicyDecision(
-                ActionDecision.NEEDS_APPROVAL, null, ToolRisk.READ, ToolApproval.REQUIRED));
+                ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.REQUIRED));
     }
 
 
@@ -266,9 +266,9 @@ class ToolPolicyDecisionTest {
 
 
     @Test
-    @DisplayName("쓰기를 허용한 살펴보기에서도 DESTRUCTIVE, FINANCIAL, PURCHASE 는 RISK_NOT_OPEN 이고 큰 인자는 ARGS_TOO_LARGE 다")
+    @DisplayName("쓰기를 허용한 살펴보기에서도 FINANCIAL, PURCHASE 는 RISK_NOT_OPEN 이고 큰 인자는 ARGS_TOO_LARGE 다")
     void approvalOnlyKeepsRiskAndArgsDenials() {
-        for (ToolRisk risk : new ToolRisk[] {ToolRisk.DESTRUCTIVE, ToolRisk.FINANCIAL, ToolRisk.PURCHASE}) {
+        for (ToolRisk risk : new ToolRisk[] {ToolRisk.FINANCIAL, ToolRisk.PURCHASE}) {
             Optional<ToolPolicy> declared = Optional.of(new ToolPolicy(risk, ToolApproval.ALWAYS, null, false));
 
             assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, true, 2, APPROVAL_ONLY)
@@ -292,7 +292,7 @@ class ToolPolicyDecisionTest {
         Optional<ToolPolicy> undeclared = Optional.of(
             new ToolPolicy(ToolRisk.WRITE, ToolApproval.REQUIRED, null, false, Set.of(), false));
         ToolPolicyDecision allowed = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
-        ToolPolicyDecision needsApproval = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
+        ToolPolicyDecision needsApproval = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
 
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, inside, false, true, 2, NOT_CHECK))
             .isEqualTo(allowed);

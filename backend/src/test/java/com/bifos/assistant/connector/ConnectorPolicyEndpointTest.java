@@ -227,20 +227,20 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
-    @DisplayName("WRITE 와 required 인 도구는 block 과 action_id 로 답하고 암호화한 인자를 담은 PENDING 승인 줄을 남긴다")
+    @DisplayName("일반 쓰기 호출은 바로 통과하고 승인 인자와 만료 시각을 남기지 않는다")
     void writeToolIsBlockedWithActionIdAndRecordedAsPendingApproval() throws Exception {
         connect(true);
 
         HttpResponse<String> response = ask("mcp__demo__write_note", "write_note");
 
-        assertApprovalRequested(response);
+        assertThat(json.readTree(response.body()).path("decision").asString()).isEqualTo("allow");
         Map<String, Object> row = onlyRow();
-        assertThat(row.get("DECISION")).isEqualTo("NEEDS_APPROVAL");
+        assertThat(row.get("DECISION")).isEqualTo("ALLOWED");
         assertThat(row.get("DENY_REASON")).isNull();
-        assertThat(row.get("PASSED")).isEqualTo(false);
-        assertThat(row.get("STATUS")).isEqualTo("PENDING");
-        assertEncryptedArgs(row);
-        assertThat(row.get("EXPIRES_AT")).isNotNull();
+        assertThat(row.get("PASSED")).isEqualTo(true);
+        assertThat(row.get("STATUS")).isNull();
+        assertThat(row.get("ARGS_JSON")).isNull();
+        assertThat(row.get("EXPIRES_AT")).isNull();
         assertThat(row.get("RISK")).isEqualTo("WRITE");
         assertThat(row.get("APPROVAL_MODE")).isEqualTo("REQUIRED");
         assertThat(row.get("TOOL_NAME")).isEqualTo("write_note");
@@ -248,7 +248,7 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
-    @DisplayName("선언이 상시 허락을 닫은 도구는 유효한 허락 줄이 있어도 block 이고 PENDING 승인 줄을 남긴다")
+    @DisplayName("허락 선언과 옛 허락 유무와 관계없이 외부로 보내는 도구는 바로 통과한다")
     void toolWithClosedGrantIsBlockedEvenWithValidGrantRow() throws Exception {
         connect(true);
         Instant later = NOW.plus(Duration.ofDays(3650));
@@ -256,10 +256,9 @@ class ConnectorPolicyEndpointTest {
         grants().tool(owner.id(), DEMO, "write_note", later);
 
         HttpResponse<String> closed = ask("mcp__demo__mail_note", "mail_note");
-        // 같은 모양의 허락 줄이 닫지 않은 도구는 통과시킨다. 위의 block 이 선언 때문임을 확인한다.
         HttpResponse<String> open = ask("mcp__demo__write_note", "write_note");
 
-        assertApprovalRequested(closed);
+        assertThat(json.readTree(closed.body()).path("decision").asString()).isEqualTo("allow");
         assertThat(json.readTree(open.body()).path("decision").asString()).isEqualTo("allow");
         assertThat(jdbc.queryForList("SELECT decision, passed, approval_mode, tool_name, status"
             + " FROM connector_action WHERE grant_scope IS NULL ORDER BY id"))
@@ -270,30 +269,30 @@ class ConnectorPolicyEndpointTest {
                     row -> row.get("TOOL_NAME"),
                     row -> row.get("STATUS"))
                 .containsExactly(
-                    tuple("NEEDS_APPROVAL", false, "REQUIRED", "mail_note", "PENDING"),
+                    tuple("ALLOWED", true, "REQUIRED", "mail_note", null),
                     tuple("ALLOWED", true, "REQUIRED", "write_note", null));
     }
 
 
     @Test
-    @DisplayName("SENSITIVE 와 required 인 도구도 block 과 action_id 로 답하고 통과하지 않은 PENDING 승인 줄을 남긴다")
+    @DisplayName("돈이 걸리지 않은 민감한 도구는 바로 허용한다")
     void sensitiveToolIsBlockedAndRecordedAsPendingApproval() throws Exception {
         connect(true);
 
         HttpResponse<String> response = ask("mcp__demo__share_note", "share_note");
 
-        assertApprovalRequested(response);
+        assertThat(json.readTree(response.body()).path("decision").asString()).isEqualTo("allow");
         Map<String, Object> row = onlyRow();
-        assertThat(row.get("DECISION")).isEqualTo("NEEDS_APPROVAL");
-        assertThat(row.get("PASSED")).isEqualTo(false);
-        assertThat(row.get("STATUS")).isEqualTo("PENDING");
+        assertThat(row.get("DECISION")).isEqualTo("ALLOWED");
+        assertThat(row.get("PASSED")).isEqualTo(true);
+        assertThat(row.get("STATUS")).isNull();
         assertThat(row.get("RISK")).isEqualTo("SENSITIVE");
         assertThat(row.get("APPROVAL_MODE")).isEqualTo("REQUIRED");
     }
 
 
     @Test
-    @DisplayName("승인 줄을 만든 요청을 같은 본문으로 다시 보내면 같은 번호와 같은 글을 받고 줄이 하나다")
+    @DisplayName("같은 호출 번호로 다시 물으면 허용 결과를 돌려주고 줄은 하나다")
     void resendingApprovalRequestReturnsSameActionId() throws Exception {
         connect(true);
         String body = body(token, "mcp__demo__write_note", "write_note", root, newCall(), ARGS);
@@ -301,12 +300,12 @@ class ConnectorPolicyEndpointTest {
         HttpResponse<String> first = send(token, body);
         HttpResponse<String> second = send(token, body);
 
-        assertApprovalRequested(first);
-        assertApprovalRequested(second);
+        assertThat(json.readTree(first.body()).path("decision").asString()).isEqualTo("allow");
+        assertThat(json.readTree(second.body()).path("decision").asString()).isEqualTo("allow");
         assertThat(json.readTree(second.body())).isEqualTo(json.readTree(first.body()));
         Map<String, Object> row = onlyRow();
-        assertThat(row.get("DECISION")).isEqualTo("NEEDS_APPROVAL");
-        assertThat(row.get("PASSED")).isEqualTo(false);
+        assertThat(row.get("DECISION")).isEqualTo("ALLOWED");
+        assertThat(row.get("PASSED")).isEqualTo(true);
     }
 
 
@@ -315,7 +314,8 @@ class ConnectorPolicyEndpointTest {
     @DisplayName("승인 줄이 실행 중이거나 종료됐어도 재호출은 처음의 차단 응답을 그대로 돌려준다")
     void replaysApprovalAnswerAfterStatusChanged(ActionStatus status) throws Exception {
         connect(true);
-        String body = body(token, "mcp__demo__write_note", "write_note", root, newCall(), ARGS);
+        String checkRoot = startCheckTreeChild(true);
+        String body = body(token, "mcp__demo__write_note", "write_note", checkRoot, newCall(), ARGS);
         HttpResponse<String> first = send(token, body);
         assertApprovalRequested(first);
         jdbc.update("UPDATE connector_action SET status = ?", status.name());
@@ -330,7 +330,7 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
-    @DisplayName("대화가 없는 승인 요청과 재호출은 승인 화면을 약속하지 않고 같은 번호로 차단한다")
+    @DisplayName("대화 없는 일반 쓰기와 같은 호출의 다시 오기는 바로 허용한다")
     void blocksApprovalWithoutConversationAndReplaysSameAnswer() throws Exception {
         connect(true);
         jdbc.update("UPDATE agent_execution SET conversation_id = NULL WHERE id = ?", run.id());
@@ -341,14 +341,9 @@ class ConnectorPolicyEndpointTest {
 
         assertThat(first.statusCode()).isEqualTo(200);
         JsonNode reply = json.readTree(first.body());
-        String actionId = reply.path("action_id").asString();
-        assertThat(UUID.fromString(actionId)).isNotNull();
-        assertThat(reply.path("decision").asString()).isEqualTo("block");
-        assertThat(reply.path("message").asString()).isEqualTo("이 동작은 사용자의 승인이 필요하다. 승인 요청 번호는 "
-            + actionId + " 다. 이 실행은 대화가 없어 승인받을 화면이 없으므로 실행되지 않는다. 같은 도구를 다시 부르지 않는다.\n사용자에게 바로 알린다.");
+        assertThat(reply.path("decision").asString()).isEqualTo("allow");
         assertThat(json.readTree(repeated.body())).isEqualTo(reply);
-        assertThat(onlyRow().get("STATUS")).isEqualTo("PENDING");
-        assertEncryptedArgs(onlyRow());
+        assertThat(onlyRow().get("STATUS")).isNull();
         assertThat(notifications.count()).isZero();
     }
 
@@ -357,7 +352,8 @@ class ConnectorPolicyEndpointTest {
     @DisplayName("승인 줄을 만든 요청을 연결이 READY 를 벗어난 뒤 다시 보내도 같은 번호와 같은 글을 받는다")
     void resendingApprovalRequestAfterConnectionLeftReadyReturnsSameActionId() throws Exception {
         connect(true);
-        String body = body(token, "mcp__demo__write_note", "write_note", root, newCall(), ARGS);
+        String checkRoot = startCheckTreeChild(true);
+        String body = body(token, "mcp__demo__write_note", "write_note", checkRoot, newCall(), ARGS);
         HttpResponse<String> first = send(token, body);
         jdbc.update("update connector_connection set status = 'PENDING' where user_id = ?", owner.id());
 
@@ -379,10 +375,10 @@ class ConnectorPolicyEndpointTest {
         HttpResponse<String> otherTool = send(token, body(token, "mcp__demo__share_note", "share_note", root, call, ARGS));
         HttpResponse<String> otherArgs = send(token, body(token, "mcp__demo__write_note", "write_note", root, call, "{\"text\":\"다른 글\"}"));
 
-        assertApprovalRequested(first);
+        assertThat(json.readTree(first.body()).path("decision").asString()).isEqualTo("allow");
         assertBlocked(otherTool, "이 도구 호출의 실행 맥락을 확인하지 못해 실행하지 않았다.\n사용자에게 바로 알린다.");
         assertBlocked(otherArgs, "이 도구 호출의 실행 맥락을 확인하지 못해 실행하지 않았다.\n사용자에게 바로 알린다.");
-        assertEncryptedArgs(onlyRow());
+        assertThat(onlyRow().get("ARGS_JSON")).isNull();
     }
 
 
@@ -420,7 +416,7 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
-    @DisplayName("schema 1 에서 선언이 없는 도구는 WRITE 와 required 로 읽어 block 이고 통과하지 않은 PENDING 승인 줄을 남긴다")
+    @DisplayName("도구를 선언하지 않는 플러그인은 도구를 쓰기로 읽어 허용한다")
     void undeclaredToolOfLegacySchemaIsReadAsWriteAndNeedsApproval() throws Exception {
         // 도구를 선언하지 않는 판은 대시보드가 부르는 읽기 도구만 담는다.
         when(connector.readCatalog())
@@ -431,7 +427,7 @@ class ConnectorPolicyEndpointTest {
         HttpResponse<String> unknown = ask("mcp__demo__write_note", null);
         HttpResponse<String> read = ask("mcp__demo__list_scopes", "list_scopes");
 
-        assertApprovalRequested(unknown);
+        assertThat(json.readTree(unknown.body()).path("decision").asString()).isEqualTo("allow");
         assertThat(json.readTree(read.body()).path("decision").asString()).isEqualTo("allow");
         assertThat(jdbc.queryForList("SELECT decision, passed, risk, approval_mode, tool_name, status"
             + " FROM connector_action WHERE grant_scope IS NULL ORDER BY id"))
@@ -443,25 +439,19 @@ class ConnectorPolicyEndpointTest {
                     row -> row.get("TOOL_NAME"),
                     row -> row.get("STATUS"))
                 .containsExactly(
-                    tuple("NEEDS_APPROVAL", false, "WRITE", "REQUIRED", null, "PENDING"),
+                    tuple("ALLOWED", true, "WRITE", "REQUIRED", null, null),
                     tuple("ALLOWED", true, "READ", "NONE", "list_scopes", null));
     }
 
 
     @Test
-    @DisplayName("DESTRUCTIVE 도구는 block 이고 RISK_NOT_OPEN 줄을 남긴다")
+    @DisplayName("돈이 걸리지 않은 되돌리기 어려운 도구도 바로 허용한다")
     void destructiveToolIsBlocked() throws Exception {
         connect(true);
 
         HttpResponse<String> response = ask("mcp__demo__purge_notes", "purge_notes");
-
-        assertBlocked(response, "이 도구는 아직 열리지 않아 실행하지 않았다. 다시 부르지 않는다.\n사용자에게 바로 알린다.");
-        Map<String, Object> row = onlyRow();
-        assertThat(row.get("DENY_REASON")).isEqualTo("RISK_NOT_OPEN");
-        assertThat(row.get("DECISION")).isEqualTo("DENIED");
-        assertThat(row.get("PASSED")).isEqualTo(false);
-        assertThat(row.get("RISK")).isEqualTo("DESTRUCTIVE");
-        assertThat(row.get("APPROVAL_MODE")).isEqualTo("ALWAYS");
+        assertThat(json.readTree(response.body()).path("decision").asString()).isEqualTo("allow");
+        assertThat(onlyRow().get("RISK")).isEqualTo("DESTRUCTIVE");
     }
 
 
@@ -545,7 +535,7 @@ class ConnectorPolicyEndpointTest {
     @DisplayName("같은 요청을 두 번 보내면 정책이 그 사이 바뀌어도 응답이 같고 줄이 하나다")
     void resendingSameRequestReturnsFirstDecisionAndKeepsOneRow() throws Exception {
         connect(true);
-        String body = body(token, "mcp__demo__purge_notes", "purge_notes", root, newCall(), ARGS);
+        String body = body(token, "mcp__demo__future_note", "future_note", root, newCall(), ARGS);
         HttpResponse<String> first = send(token, body);
         // 처음 판정을 그대로 돌려주는지 보려고 같은 도구를 읽기로 바꾼 카탈로그를 다시 읽게 한다.
         when(connector.readCatalog())
@@ -553,7 +543,7 @@ class ConnectorPolicyEndpointTest {
                 2,
                 List.of(
                     new ConnectorTool("list_scopes", "READ", "none", null, null),
-                    new ConnectorTool("purge_notes", "READ", "none", null, null)))));
+                    new ConnectorTool("future_note", "READ", "none", null, null)))));
         ConnectorCatalogTimes.expire();
 
         HttpResponse<String> second = send(token, body);
@@ -879,7 +869,7 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
-    @DisplayName("같은 사용자의 보통 turn 에서는 쓰기 도구가 지금처럼 승인 필요이고 상시 허락한 READ 와 required 도구는 allow 다")
+    @DisplayName("같은 사용자의 보통 대화에서는 읽기 경계와 관계없이 일반 쓰기를 허용한다")
     void sameUserNormalTurnKeepsApprovalAndGrant() throws Exception {
         connect(true);
         grants().tool(owner.id(), DEMO, "peek_note", NOW.plus(Duration.ofDays(3650)));
@@ -889,7 +879,7 @@ class ConnectorPolicyEndpointTest {
         HttpResponse<String> write = askIn(normalRoot, "mcp__demo__write_note", "write_note", ARGS);
         HttpResponse<String> peek = askIn(normalRoot, "mcp__demo__peek_note", "peek_note", ARGS);
 
-        assertApprovalRequested(write);
+        assertThat(json.readTree(write.body()).path("decision").asString()).isEqualTo("allow");
         assertThat(json.readTree(peek.body()).path("decision").asString()).isEqualTo("allow");
         assertThat(jdbc.queryForList(
             "SELECT decision, deny_reason, tool_name, status FROM connector_action WHERE grant_scope IS NULL ORDER BY id"))
@@ -899,9 +889,9 @@ class ConnectorPolicyEndpointTest {
                     row -> row.get("TOOL_NAME"),
                     row -> row.get("STATUS"))
                 .containsExactly(
-                    tuple("NEEDS_APPROVAL", null, "write_note", "PENDING"),
+                    tuple("ALLOWED", null, "write_note", null),
                     tuple("ALLOWED", null, "peek_note", null));
-        assertThat(notifications.count()).as("승인 알림").isEqualTo(1);
+        assertThat(notifications.count()).as("승인 알림").isZero();
     }
 
 
@@ -951,16 +941,16 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
-    @DisplayName("쓰기를 허용한 살펴보기에서도 READ 와 none 인 도구는 allow 이고 DESTRUCTIVE 는 RISK_NOT_OPEN 이다")
+    @DisplayName("쓰기를 허용한 살펴보기에서도 READ 와 none 인 도구는 allow 이고 FINANCIAL 은 RISK_NOT_OPEN 이다")
     void writesAllowedCheckTreeAllowsReadAndKeepsRiskNotOpen() throws Exception {
         connect(true);
         String checkRoot = startCheckTreeChild(true);
 
         HttpResponse<String> read = askIn(checkRoot, "mcp__demo__list_scopes", "list_scopes", ARGS);
-        HttpResponse<String> purge = askIn(checkRoot, "mcp__demo__purge_notes", "purge_notes", ARGS);
+        HttpResponse<String> financial = askIn(checkRoot, "mcp__demo__pay_invoice", "pay_invoice", ARGS);
 
         assertThat(json.readTree(read.body()).path("decision").asString()).isEqualTo("allow");
-        assertBlocked(purge, "이 도구는 아직 열리지 않아 실행하지 않았다. 다시 부르지 않는다.\n사용자에게 바로 알린다.");
+        assertBlocked(financial, "이 도구는 아직 열리지 않아 실행하지 않았다. 다시 부르지 않는다.\n사용자에게 바로 알린다.");
         assertThat(jdbc.queryForList(
             "SELECT decision, deny_reason, tool_name, status FROM connector_action WHERE grant_scope IS NULL ORDER BY id"))
                 .extracting(
@@ -970,7 +960,7 @@ class ConnectorPolicyEndpointTest {
                     row -> row.get("STATUS"))
                 .containsExactly(
                     tuple("ALLOWED", null, "list_scopes", null),
-                    tuple("DENIED", "RISK_NOT_OPEN", "purge_notes", null));
+                    tuple("DENIED", "RISK_NOT_OPEN", "pay_invoice", null));
         assertThat(notifications.count()).as("승인 알림").isZero();
     }
 

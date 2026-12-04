@@ -267,7 +267,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     if briefing and "tool" in briefing:
         call_tools.add(briefing["tool"])
     excluded = sorted(name for name, policy in tools.items()
-                      if policy["approval"] == "always" or policy.get("control_plane_only"))
+                      if policy["risk"] in {"FINANCIAL", "PURCHASE"} or policy.get("control_plane_only"))
     if excluded:
         definition["tools"] = {"exclude": excluded}
     return {

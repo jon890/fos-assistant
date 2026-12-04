@@ -21,8 +21,6 @@ export type ConnectorActionStatus =
   | "REJECTED"
   | "EXPIRED";
 
-export type GrantPeriod = "HOUR" | "TODAY" | "DAYS_30";
-
 export const CONNECTOR_ACTION_STATUSES: readonly ConnectorActionStatus[] = [
   "PENDING",
   "EXECUTING",
@@ -32,12 +30,6 @@ export const CONNECTOR_ACTION_STATUSES: readonly ConnectorActionStatus[] = [
   "WAITING",
   "REJECTED",
   "EXPIRED",
-];
-
-export const GRANT_PERIODS: readonly GrantPeriod[] = [
-  "HOUR",
-  "TODAY",
-  "DAYS_30",
 ];
 
 /**
@@ -358,15 +350,10 @@ export const readConnectorActions = (conversationId: string) =>
     `/api/chat/conversations/${conversationId}/connector-actions`,
   );
 
-/** `conversationGrant` 가 참이면 이 대화에서 계속 허용한다. `grant` 와 함께 보내지 않는다. */
-export const approveConnectorAction = (
-  actionId: string,
-  grant: GrantPeriod | null,
-  conversationGrant = false,
-) =>
+export const approveConnectorAction = (actionId: string) =>
   call<ConnectorAction>(`/api/connector-actions/${actionId}/approve`, {
     method: "POST",
-    body: conversationGrant ? { grant, conversationGrant } : { grant },
+    body: {},
   });
 
 export const rejectConnectorAction = (actionId: string) =>

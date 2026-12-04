@@ -31,7 +31,7 @@ export function useBulkApproval(
     setBulk({ key, actionIds: group.map((action) => action.actionId) });
     setError(null);
     for (const action of group) {
-      const result = await approveConnectorAction(action.actionId, null);
+      const result = await approveConnectorAction(action.actionId);
       if (!result.ok) {
         setError({ key, message: result.message });
         reload();
