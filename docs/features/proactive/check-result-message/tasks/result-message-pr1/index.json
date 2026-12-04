@@ -1,0 +1,88 @@
+{
+  "name": "result-message-pr1",
+  "description": "살펴보기 결과를 기본 대화에 이름표와 출처 아이콘 줄이 있는 결과 메시지로 남기고 화면이 그린다",
+  "pr_scope": "살펴보기 결과를 회색 요약 줄 대신 결과 메시지 규격(이름표, 아이콘 줄, 답장하기와 자세히 보기, 할 일 제안 카드)으로 남기고 화면에 그린다.",
+  "deferred": [
+    {
+      "what": "승인 뒤 점검 자리에서 이어진 살펴보기 답을 결과 메시지로 남긴다(REQ12)",
+      "why": "스펙 DECISION6 이 PR2 로 나눴다. 기본 대화로 옮기는 길이 살펴보기 turn 과 다르다",
+      "after": "이 계획의 결과 메시지 규격(머리, JSON, 화면 컴포넌트)이 main 에 머지된 뒤"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/proactive/check-result-message/spec.md",
+  "design": "docs/features/proactive/check-result-message/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ3",
+    "REQ4",
+    "REQ5",
+    "REQ6",
+    "REQ7",
+    "REQ8",
+    "REQ9"
+  ],
+  "total_phases": 5,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ4",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ3",
+        "REQ4",
+        "REQ5",
+        "REQ6",
+        "REQ9"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ5",
+        "REQ6",
+        "REQ9"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ3",
+        "REQ5",
+        "REQ6",
+        "REQ7",
+        "REQ8",
+        "REQ9"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ7"
+      ]
+    }
+  ]
+}
