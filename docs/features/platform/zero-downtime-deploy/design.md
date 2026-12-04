@@ -66,6 +66,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 | `ChatController` 메시지 보내기(`POST /messages`, `POST /messages/stream`)와 다시 생성, 결과 다시 전하기 | 막음 | 대화 turn 을 연다. 다시 생성은 `POST /conversations/{id}/regenerate/stream`, 다시 전하기는 `POST /conversations/{id}/deliveries/{deliveryId}/retry/stream` 이다 |
 | `PendingMessageController` 대기 글 더하기(`POST`)와 지금 보내기(`POST /send`) | 막음 | 지금 보내기는 turn 을 바로 연다. 더하기는 다음 차례에 turn 을 연다 |
 | `ConnectorActionController` 승인(`/approve`) | 막음 | 승인한 외부 호출을 시작한다 |
+| `ProductOfferController` 판매처 선택(`/choose`) | 막음 | 사용자가 고른 판매처의 주문을 진행하는 대화 차례를 연다 |
 | `ConnectorActionController` 거절(`/reject`)과 결과 확인(`/acknowledge`) | 막음 | 둘 다 상태를 저장한 뒤 `ConnectorActionSignals.publish` 로 변경 사건을 내고, 그 사건이 부모 대화의 turn 을 열 수 있다. 거절 직후 열리는 turn 은 요청 갈래가 아니라 이어지는 실행 갈래(`admitFollowUp`)가 받는다 |
 | `ConnectorHandoffController` 넘기기의 로그인 요청(`/login`, `/login/done`, `/login/action`, `/login/method`, `/login/retry`) | 막지 않음 | 다섯 모두 열린 로그인 탭에 사람 손을 대신 넣을 뿐 Hermes 실행이나 승인한 외부 호출을 새로 열지 않는다. 넘기기가 닫혀 이어지는 turn 은 이어지는 실행 갈래(`NextTurnDispatcher.tryNext`)가 받는다 |
 | `ConnectorHandoffController` 카드 닫기(`/close`)의 읽기 전용 대화 이어 가기 | 이어지는 실행으로 확인 | 닫은 뒤 같은 대화에서 turn 을 연다. `HandoffLoginContinuation` 이 카드를 닫기 전에 이어지는 실행 갈래(`admitFollowUp`)로 입장권을 받아 이어 가기가 끝날 때까지 쥔다. 끊길 일 없음 뒤면 카드를 닫지 않고 409 로 거절해 카드가 남는다 |

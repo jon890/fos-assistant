@@ -71,7 +71,8 @@ final class ConnectorCheckoutSnapshot {
         long shipping = amount(summary.get("shippingFeeKrw"));
         long total = amount(summary.get("expectedTotalKrw"));
         require(item > 0 && item + shipping == total);
-        equal(args.get("expectedTotalKrw"), summary.get("expectedTotalKrw"));
+        // 판매처 단추에서 승인한 상한은 준비 가격이 내려가도 달라지지 않는다.
+        require(amount(args.get("expectedTotalKrw")) >= total);
     }
 
 
