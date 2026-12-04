@@ -35,7 +35,7 @@
 - `V20261204114459__memory_provenance.sql`: `memory.provenance` JSON NULL(DDL 만, rule-50)
 - `MemoryProvenance`(종류 `EXTERNAL`, `UNATTENDED`, `CLEANUP`, 표시 `Mark`, 더하기 `with`: 종류와 대화가 같으면 늦은 것 하나, 종류마다 최근 대화 5개), `MemoryProvenanceConverter`, `Memory.provenance`
 
-### 2. 판정 `McpCaptureJudge.provenanceOf`
+### 2. 판정 `McpCaptureJudge.originOf`
 
 - `UNATTENDED`: origin 이 루트가 아니거나 대화가 없거나 사람의 질문이 없다
 - `EXTERNAL`: `externalRead` 거나 질문 없는 루트 실행(origin 자신, 아침 브리핑, 예약 turn 제외)이 같은 시작 시각 뒤에 있다. `ExecutionQuestionRepository.findRunIdsWithoutQuestion` 이 `since`(`started_at`)를 받는다

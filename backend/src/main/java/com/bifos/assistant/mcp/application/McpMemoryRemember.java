@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import static com.bifos.assistant.mcp.application.McpToolService.failure;
 import static com.bifos.assistant.mcp.application.McpToolService.success;
@@ -143,7 +144,7 @@ public class McpMemoryRemember {
         if (MemoryCollection.KNOWLEDGE.key().equals(collection)) {
             return failure(ToolFailureText.alternative("지식은 이 도구로 남기지 않는다.", "knowledge_write 로 지식 문서를 남긴다"));
         }
-        boolean externalRead = origin.conversationId() != null && judge.externalRead(origin.conversationId());
+        CaptureOrigin source = judge.originOf(caller, origin);
         MemoryRememberResult remembered = memoryCaptures.remember(
             caller.user(),
             access,
@@ -155,10 +156,10 @@ public class McpMemoryRemember {
                 memoryId,
                 origin.id(),
                 origin.conversationId(),
-                externalRead,
+                source.externalRead(),
                 archivable,
                 replaces,
-                judge.provenanceOf(caller, origin)));
+                source.marks()));
         log.info("memory remember userId={} executionId={} outcome={}", caller.user().id(), origin.id(), remembered.outcome());
         return resultOf(remembered);
     }

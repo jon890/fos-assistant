@@ -24,7 +24,19 @@ class MemorySecretsTest {
         "password = hunter22",
         "PIN 은 1234",
         "핀번호는 0000",
-        "암호는 s3cret!"})
+        "암호는 s3cret!",
+        "비밀번호 abcd1234",
+        "비밀번호가 abcd1234",
+        "비밀번호를 abcd1234로 바꿨어",
+        "PIN 1234",
+        "password is hunter22",
+        "내 핀 1234",
+        "주민번호 900101 1234567",
+        "주민번호 900101.1234567",
+        "카드 4111.1111.1111.1111",
+        "카드 4111 - 1111 - 1111 - 1111",
+        "카드 ４１１１ １１１１ １１１１ １１１１",
+        "국민은행 계좌 123456 78 901234"})
     @DisplayName("비밀값 모양을 찾는다")
     void detectsSecrets(String text) {
         assertThat(MemorySecrets.present(text)).isTrue();
@@ -42,7 +54,12 @@ class MemorySecretsTest {
         "비밀번호는 바꿨어",
         "주거래 은행은 국민은행이다",
         "생일은 1990년 1월 1일",
-        "카드 4111 1111 1111 1112"})
+        "카드 4111 1111 1111 1112",
+        "비밀번호를 바꿨다",
+        "핀란드 여행은 2027년",
+        "password manager 를 쓴다",
+        "회의는 2026.12.04 10:30",
+        "엄마 010 1234 5678, 아빠 010-9876-5432"})
     @DisplayName("전화번호, 주소, 회원번호, 숫자 없는 글은 비밀값이 아니다")
     void ignoresNonSecrets(String text) {
         assertThat(MemorySecrets.present(text)).isFalse();

@@ -350,7 +350,7 @@ sequenceDiagram
 
 #### 출처 표시
 
-`memory.provenance` 는 그 기억이나 지식 문서를 어디서 알았는지의 표시다. 저장을 막지 않고, 실행에 넣지 않는다. 판정은 `McpCaptureJudge.provenanceOf`, 더하는 규칙과 JSON 모양은 `MemoryProvenance` 가 갖는다. `/memory` 에 보이는 것은 아직 만들지 않았다(기억 저장 기준 설계의 PR1b).
+`memory.provenance` 는 그 기억이나 지식 문서를 어디서 알았는지의 표시다. 저장을 막지 않고, 실행에 넣지 않는다. 판정은 `McpCaptureJudge.originOf`, 더하는 규칙과 JSON 모양은 `MemoryProvenance` 가 갖는다. `/memory` 에 보이는 것은 아직 만들지 않았다(기억 저장 기준 설계의 PR1b).
 
 | 표시 | 붙는 때 | 어디서 본다 |
 | --- | --- | --- |

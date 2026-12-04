@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
+import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.UnaskedRootRuns;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
@@ -70,16 +71,17 @@ public class McpCaptureJudge {
      * <p>{@code UNATTENDED} 는 origin 실행만 본다. 결과 전달 turn 이 있던 기본 대화에서 사용자가 직접 한 말까지 사람 없는 실행에서 온 것으로 보이지 않게 한다.
      * 대화에 섞인 무인 실행의 결과는 바깥 글처럼 {@code EXTERNAL} 로 본다.
      */
-    public List<Mark> provenanceOf(McpCaller caller, AgentExecution origin) {
+    public CaptureOrigin originOf(McpCaller caller, AgentExecution origin) {
         Instant now = clock.instant();
         List<Mark> marks = new ArrayList<>();
         if (unattended(caller, origin)) {
             marks.add(new Mark(Kind.UNATTENDED, origin.conversationId(), origin.id(), now));
         }
-        if (origin.conversationId() != null && (externalRead(origin.conversationId()) || hasUnaskedRun(origin.conversationId(), origin.id()))) {
+        boolean externalRead = origin.conversationId() != null && externalRead(origin.conversationId());
+        if (externalRead || origin.conversationId() != null && hasUnaskedRun(origin.conversationId(), origin.id())) {
             marks.add(new Mark(Kind.EXTERNAL, origin.conversationId(), origin.id(), now));
         }
-        return marks;
+        return new CaptureOrigin(List.copyOf(marks), externalRead);
     }
 
 

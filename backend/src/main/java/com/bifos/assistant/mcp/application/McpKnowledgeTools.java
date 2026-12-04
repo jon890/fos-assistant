@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import static com.bifos.assistant.mcp.application.McpToolService.failure;
 import static com.bifos.assistant.mcp.application.McpToolService.success;
 
+import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
@@ -80,11 +81,12 @@ public class McpKnowledgeTools {
         if (!within(strippedTitle, TITLE_MAX) || !within(strippedContent, CONTENT_MAX)) {
             return failure(ToolFailureText.alternative("title 은 1자부터 200자까지, content 는 1자부터 12000자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
+        CaptureOrigin source = judge.originOf(caller, origin);
         KnowledgeResult result;
         try {
             result = knowledge.write(caller.user(), new KnowledgeWriteRequest(
-                documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), externalRead(origin),
-                judge.provenanceOf(caller, origin)));
+                documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
+                source.marks()));
         } catch (DataIntegrityViolationException ex) {
             // 같은 key 를 두 호출이 함께 넣으면 유일 색인이 막고 트랜잭션은 되돌려졌다. 같은 key 의 문서가 있다고 답한다
             return failure(ToolFailureText.alternative("같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다"));
@@ -98,14 +100,9 @@ public class McpKnowledgeTools {
     public Map<String, Object> archive(McpCaller caller, long memoryId) {
         AgentExecution origin = caller.originExecution();
         KnowledgeResult result = knowledge.archive(caller.user(), new KnowledgeArchiveRequest(
-            memoryId, origin.id(), origin.conversationId(), externalRead(origin)));
+            memoryId, origin.id(), origin.conversationId(), origin.conversationId() != null && judge.externalRead(origin.conversationId())));
         log.info("knowledge archive userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
         return resultOf(result);
-    }
-
-
-    private boolean externalRead(AgentExecution origin) {
-        return origin.conversationId() != null && judge.externalRead(origin.conversationId());
     }
 
 
