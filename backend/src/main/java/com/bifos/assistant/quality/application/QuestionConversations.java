@@ -2,7 +2,9 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
@@ -30,6 +32,9 @@ final class QuestionConversations {
     private final CurrentUser evaluation;
     private final Agent primary;
     private final ModelTier tier;
+    /** 고정한 모델. 있으면 {@code tier} 대신 이 값으로 문항 대화의 모든 실행이 돈다 */
+    private final ModelChoice model;
+    private final EvaluationModelPins pins;
     private final Instant startedAt;
     private final List<Long> setupIds = new ArrayList<>();
     private Conversation conversation;
@@ -42,12 +47,27 @@ final class QuestionConversations {
         }
         conversation = chat.startEmpty(evaluation, primary.code());
         runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.RUNNING, null, List.of(), 0, startedAt, conversation.id(),
-            conversation.publicId(), List.of(), question.keepConversation(), setupIds), 0);
-        if (tier != null) {
+            conversation.publicId(), List.of(), question.keepConversation(), setupIds, null, question.tag(), null), 0);
+        if (model != null) {
+            // 그룹 단계표를 바꾸지 않고 이 대화만 고정한다. 문항을 비운 뒤 {@link #release} 가 푼다
+            pins.pin(conversation.id(), model);
+        } else if (tier != null) {
             // 대화의 단계만 바꾼다. 사람 화면의 단계 고르기는 사용자 기본 단계까지 바꿔, 다음 평가와 배포 뒤 확인의 단계가 움직인다.
             chat.chooseTierForTask(conversation.id(), tier);
         }
         return conversation.id();
+    }
+
+
+    /** 문항이 연 모든 대화의 모델 고정을 푼다. 고정하지 않았으면 아무것도 하지 않는다. */
+    void release() {
+        if (model == null) {
+            return;
+        }
+        setupIds.forEach(pins::release);
+        if (conversation != null) {
+            pins.release(conversation.id());
+        }
     }
 
 
