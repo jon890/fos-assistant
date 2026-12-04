@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.contentdraft.application;
 
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
@@ -88,6 +89,7 @@ public class ContentDraftSaveApproval {
     private final ConnectorApprovalBrowser approvalBrowser;
     private final Clock clock;
     private final ConnectorWorkLogs workLogs;
+    private final StoppedSubtaskActions stoppedSubtasks;
 
 
     /**
@@ -219,6 +221,10 @@ public class ContentDraftSaveApproval {
         if (action.status() != ActionStatus.PENDING || locked.job().status() != ContentDraftJobStatus.PREVIEW_READY) {
             throw notPending();
         }
+        if (stoppedSubtasks.stopped(action)) {
+            // 그만둔 하위 작업의 승인이 남았다. 저장하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
+            throw new ContentDraftRefusal(ConnectorAction.TASK_STOPPED);
+        }
         Instant now = now();
         if (!action.expiresAt().isAfter(now)) {
             throw new ContentDraftRefusal(ContentDraftRefusal.EXPIRED);
@@ -271,7 +277,7 @@ public class ContentDraftSaveApproval {
         if (ContentDraftRefusal.EXPIRED.equals(code)) {
             action.expire(now);
         } else {
-            action.refuse(ConnectorAction.NOT_EXECUTABLE, now);
+            action.refuse(ConnectorAction.TASK_STOPPED.equals(code) ? ConnectorAction.TASK_STOPPED : ConnectorAction.NOT_EXECUTABLE, now);
         }
         // 거절은 작업 기록을 남기기 전에 정해지므로 채울 줄이 없다.
         job.stale(code.equals("stale") ? ErrorCode.CONTENT_DRAFT_STALE.name() : ConnectorAction.NOT_EXECUTABLE);

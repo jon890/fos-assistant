@@ -22,6 +22,7 @@ import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
@@ -239,6 +240,40 @@ class AgentControllerLifecycleTest {
             .andExpect(jsonPath("$[0].primary").value(true))
             .andExpect(jsonPath("$[1].code").value("a-other"))
             .andExpect(jsonPath("$[1].primary").value(false));
+    }
+
+
+    @Test
+    @DisplayName("기본 비서의 이름을 비워 저장하면 기본 이름 「비서」 로 저장한다")
+    void blankNameOnPrimaryFallsBackToDefaultName() throws Exception {
+        Agent primary = agent("a-primary", AgentVisibility.PRIVATE, KID.id());
+        when(reservedProfileNames.profileOf(KID.email())).thenReturn(Optional.of("kid"));
+        when(agents.findByHermesProfileAndDeletedAtIsNull("kid")).thenReturn(Optional.of(primary));
+        when(lifecycle.changeIntroduction(eq(KID), eq("a-primary"), any())).thenReturn(primary);
+
+        mvc.perform(patch("/api/v1/agents/{code}/introduction", "a-primary")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"  \",\"description\":null,\"icon\":null,\"color\":null}"))
+            .andExpect(status().isOk());
+
+        verify(lifecycle).changeIntroduction(KID, "a-primary", new AgentIntroduction(AgentIntroduction.PRIMARY_NAME, null, null, null));
+    }
+
+
+    @Test
+    @DisplayName("기본 비서가 아닌 에이전트의 이름은 비워 저장할 수 없다")
+    void blankNameOnOtherAgentIsRejected() throws Exception {
+        Agent primary = agent("a-primary", AgentVisibility.PRIVATE, KID.id());
+        when(reservedProfileNames.profileOf(KID.email())).thenReturn(Optional.of("kid"));
+        when(agents.findByHermesProfileAndDeletedAtIsNull("kid")).thenReturn(Optional.of(primary));
+
+        mvc.perform(patch("/api/v1/agents/{code}/introduction", "a-other")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"\",\"description\":null,\"icon\":null,\"color\":null}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value(ErrorCode.VALIDATION_FAILED.name()));
+
+        verify(lifecycle, never()).changeIntroduction(any(), anyString(), any());
     }
 
 

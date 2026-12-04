@@ -156,6 +156,13 @@ class ProactiveCheckResults {
     }
 
 
+    /** 대화와 보고를 남기지 않는 답이다. 처음 채우기가 쓴다. 결과는 무소식으로 적는다. */
+    CheckAnswer silentAnswer() {
+        outcome = CheckOutcome.NOTHING_NEW;
+        return new CheckAnswer("", false, true);
+    }
+
+
     /**
      * 아침 브리핑의 답이다. 결과 블록을 읽지 않고 답을 그대로 보통 답 하나로 남긴다. 앞뒤 공백을 뗀 답이 {@link #SILENT} 와 같거나 비면
      * 대화와 알림을 남기지 않는다(spec DECISION42).

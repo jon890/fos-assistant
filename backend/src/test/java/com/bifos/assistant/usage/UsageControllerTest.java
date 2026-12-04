@@ -1,5 +1,8 @@
 package com.bifos.assistant.usage;
 
+import static org.assertj.core.api.Assertions.tuple;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -35,6 +38,7 @@ import com.bifos.assistant.admin.usage.presentation.UsageBreakdownAdminDtos;
 import com.bifos.assistant.usage.summary.presentation.UsageController;
 import com.bifos.assistant.usage.summary.presentation.UsageDtos;
 import jakarta.persistence.EntityManagerFactory;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import org.hibernate.SessionFactory;
@@ -101,8 +105,10 @@ class UsageControllerTest {
                 CredentialScope.SHARED_HOUSEHOLD,
                 AgentVisibility.PRIVATE,
                 USER_ID)));
-        controller = new UsageController(rootExecutions, currentUser, agentService, trees, skillUsage, summaries, new ServiceTimeProperties("Asia/Seoul"));
-        breakdownController = new UsageBreakdownAdminController(currentUser, summaries, new ServiceTimeProperties("Asia/Seoul"));
+        controller = new UsageController(rootExecutions, currentUser, agentService, trees, skillUsage, summaries, new ServiceTimeProperties("Asia/Seoul"),
+            new ModelProviderDeclarations(List::of, Clock.systemUTC()));
+        breakdownController = new UsageBreakdownAdminController(currentUser, summaries, new ServiceTimeProperties("Asia/Seoul"),
+            new ModelProviderDeclarations(List::of, Clock.systemUTC()));
         // 대역이어도 관리자 확인은 실제 판정을 탄다. 그래야 MEMBER 역할의 거절을 볼 수 있다.
         doCallRealMethod().when(currentUser).requireAdmin();
         signInAs(UserRole.ADMIN);
@@ -487,4 +493,41 @@ class UsageControllerTest {
             .startedAt(Instant.now())
             .build());
     }
+
+
+    @Test
+    @DisplayName("개인 구독 provider 의 실행 줄과 모델 묶음에는 선언의 이름이 실리고 공용 줄은 비고 MEMBER 역할에게는 비어 있다")
+    void personalProviderRowsCarryDeclarationLabel() {
+        detailedExecution();
+        AgentExecution personal = executions.save(AgentExecution.builder()
+            .userId(USER_ID)
+            .agentId(agent.id())
+            .profileName("dad")
+            .provider("personal-hermes")
+            .model("sonnet")
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .timing(Instant.now(), Instant.now())
+            .build());
+        ModelProviderDeclarations declarations = new ModelProviderDeclarations(() -> List.of(new ModelProviderDeclaration(
+            "personal-sub", "Personal", "개인 구독", "personal-hermes",
+            List.of(new ModelProviderDeclaration.Model("sonnet", "Sonnet", List.of("low"))), List.of(), true)),
+            Clock.systemUTC());
+        controller = new UsageController(rootExecutions, currentUser, agentService, trees, skillUsage, summaries,
+            new ServiceTimeProperties("Asia/Seoul"), declarations);
+        breakdownController = new UsageBreakdownAdminController(currentUser, summaries, new ServiceTimeProperties("Asia/Seoul"), declarations);
+
+        assertThat(controller.myExecutions(50))
+            .extracting(UsageDtos.ExecutionView::provider, UsageDtos.ExecutionView::providerLabel)
+            .contains(tuple("personal-hermes", "개인 구독"), tuple("example-provider", null));
+        assertThat(breakdownController.breakdown("model", null).rows())
+            .extracting(UsageBreakdownAdminDtos.BreakdownRow::label, UsageBreakdownAdminDtos.BreakdownRow::detail)
+            .contains(tuple("sonnet", "개인 구독"), tuple("example-model-large", "example-provider"));
+        signInAs(UserRole.MEMBER);
+        assertThat(controller.myExecutions(50))
+            .filteredOn(row -> row.id().equals(personal.id()))
+            .extracting(UsageDtos.ExecutionView::providerLabel)
+            .containsExactly((String)null);
+    }
+
 }

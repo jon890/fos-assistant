@@ -23,6 +23,7 @@ content_draft_revision|CONVERSATION|id|DELETE|DELETE|KEEP|draft_id FK로 원고�
 content_draft_snapshot|CONVERSATION|id|KEEP|KEEP|KEEP|conversation_id와 owner_user_id에 속한다. 본문 없는 권한 지문과 참조, 저장 job 칸을 원고 삭제 후에도 보존하는 계약이다.
 conversation|CONVERSATION|id|SCRUB|SCRUB|KEEP|user_id에 속한다. 사용량 참조를 남기고 제목과 그 key(title_key_id), Hermes session, 대기 줄(pending_messages), 찾은 주소의 해시(found_link_hashes)를 비운 뒤 purged_at을 적는다.
 decision_feedback_event|CONVERSATION|id|DELETE|DELETE|KEEP|user_id와 conversation_id FK가 있다. 사용자의 대화 삭제가 사건을 지운다. 정리기가 지운 점검 자리(CHECK_RUN)의 사건은 시스템이 닫은 자리라 다음 판단이 읽도록 남긴다. 에이전트 정리는 사건을 건드리지 않는다.
+delegated_subtask|CONVERSATION|id|DELETE|DELETE|KEEP|user_id와 conversation_id에 FK 없이 속한다. 줄 이름과 지시가 사용자의 글이라 대화 정리가 Subtasks로 지운다. 실행 기록은 agent_execution이 남긴다. 사용자 정리는 대화 정리를 거친다.
 deploy_pause|GLOBAL|id|KEEP|KEEP|KEEP|배포마다 받지 않기를 켜고 닫은 기록이다. 사용자, 대화, 에이전트를 가리키지 않는다(무중단 배포 설계).
 execution_context_source|CONVERSATION|execution_id|KEEP|KEEP|KEEP|execution_id로 실행에 속한다. 주입 본문 없이 출처 참조만 남기는 계약이다.
 execution_event|CONVERSATION|id|SCRUB|SCRUB|KEEP|execution_id로 실행에 속한다. 실행 사건과 사용량은 남기고 detail을 비운다.
@@ -30,6 +31,7 @@ execution_skill_use|CONVERSATION|id|KEEP|KEEP|KEEP|execution_id로 실행에 속
 follow_up|USER|id|DELETE|KEEP|KEEP|user_id FK에 속한다. 대화 참조에 FK를 두지 않고 사용자의 할 일을 남기는 계약이다. 먼저 살펴보기가 낸 제안 줄(dedupe_key가 있는 줄)은 대화 purge가 본문과 함께 지우고, 받아들인 줄은 제안 본문만 비운다.
 group_setting|GLOBAL|group_id|KEEP|KEEP|KEEP|group_id로 나눈 그룹 공용 설정이다. 모델 설정이 여기 있다.
 hermes_session_binding|CONVERSATION|id|SCRUB|SCRUB|KEEP|user_id와 origin_execution_id에 속한다. session 소유권 참조는 실행 기록과 함께 남기고, 대화 purge는 내장 위임 결과의 goal_preview와 result_text와 그 key(result_key_id)만 비운다. 사용자 정리는 대화 정리를 거친다.
+knowledge_seed|USER|user_id|DELETE|KEEP|KEEP|user_id 가 기본 키이자 FK(ON DELETE CASCADE)다(ADR-20261203 / personal-knowledge). 처음 채우기의 일회성 작업 상태라 사용자 정리가 줄을 지운다. proactive_check_id 는 FK 가 없어 대화와 에이전트 정리가 건드리지 않는다.
 media_observation|CONVERSATION|id|DELETE|DELETE|KEEP|attachment_id FK와 conversation_id에 속한다. 대화 purge가 관찰 본문을 지운다.
 memory|USER|id|DELETE|KEEP|KEEP|owner_user_id 또는 group_id에 속한다. 개인 기억을 넣어 검사하며 대화 삭제가 승인된 기억을 지우지 않는다.
 memory_capture|CONVERSATION|id|KEEP|KEEP|KEEP|user_id와 conversation_id에 속한다. 기억 항목 삭제 뒤에도 기억한 기록을 남기는 계약이다.

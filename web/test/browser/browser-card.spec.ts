@@ -170,8 +170,14 @@ test("마지막 답의 로그인 카드가 열려 있으면 카드는 기다리�
       ? page.getByRole("banner").getByTestId("status-line")
       : page.getByTestId("conversation-status").getByTestId("status-line");
   await expect(status).toHaveText("로그인을 기다리는 중");
-  if (testInfo.project.name === "mobile")
+  if (testInfo.project.name === "mobile") {
     await expect(page.getByTestId("top-bar-title")).toBeHidden();
+    // 얼굴과 앱 이름은 한 묶음이라 상태 줄이 보이는 동안 함께 숨는다(warm-companion spec REQ9).
+    await expect(page.getByTestId("assistant-face")).toBeHidden();
+  } else {
+    // 검사 사용자의 기본 비서는 「브라우저 비서」 로 지은 이름이다. 상태 줄이 보이는 동안은 그 줄이 이름 자리를 쓴다(agent-avatar spec REQ2).
+    await expect(page.getByTestId("header-assistant-name")).toBeHidden();
+  }
   await status.click();
   await expect(card).toBeInViewport();
 });

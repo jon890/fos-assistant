@@ -120,6 +120,7 @@ public final class UsageDtos {
      * @param hasChildren 이 실행이 부른 실행이 있는가. 화면이 트리로 들어갈 곳을 고를 때 쓴다
      * @param retryOfExecutionId 막혀서 넘어오며 이 실행이 대신한 직전 실행. 첫 시도면 null
      * @param skillNames 이 실행에서 쓴 스킬 이름. 없으면 빈 목록
+     * @param providerLabel provider 가 개인 구독 선언의 것이면 선언의 이름. 아니면 null 이고 화면이 provider 로 이름을 정한다
      */
     public record ExecutionView(
         Long id,
@@ -127,6 +128,7 @@ public final class UsageDtos {
         String agentCode,
         String agentName,
         String provider,
+        String providerLabel,
         String model,
         String reasoningEffort,
         String costMode,
@@ -167,6 +169,7 @@ public final class UsageDtos {
             UUID conversationPublicId,
             boolean hasChildren,
             List<String> skillNames,
+            String providerLabel,
             boolean internal) {
             return new ExecutionView(
                 execution.id(),
@@ -174,6 +177,7 @@ public final class UsageDtos {
                 !internal || agent == null ? null : agent.code(),
                 agent == null ? null : agent.name(),
                 internal ? execution.provider() : null,
+                internal ? providerLabel : null,
                 internal ? execution.model() : null,
                 internal ? execution.reasoningEffort() : null,
                 internal ? execution.costMode().name() : null,

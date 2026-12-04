@@ -50,6 +50,18 @@ public record ProviderCredential(
     }
 
 
+    /** 거절됨으로 바꾸고 거절 알림을 보낸 시각을 적은 항목이다. */
+    public ProviderCredential rejected(Instant noticedAt) {
+        return new ProviderCredential(provider, keyId, sealed, prefix, savedAt, revision, CredentialState.REJECTED, noticedAt, expiryNoticeAt);
+    }
+
+
+    /** 만료 미리 알림을 보낸 시각을 적은 항목이다. */
+    public ProviderCredential expiryNoticed(Instant noticedAt) {
+        return new ProviderCredential(provider, keyId, sealed, prefix, savedAt, revision, state, rejectedNoticeAt, noticedAt);
+    }
+
+
     @Override
     public String toString() {
         return "ProviderCredential[provider=" + provider + ", state=" + state + ", revision=" + revision + "]";

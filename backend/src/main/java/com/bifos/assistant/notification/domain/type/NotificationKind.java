@@ -39,5 +39,11 @@ public enum NotificationKind {
     /** 저장한 로그인을 꺼내려는 것을 막았다. 같은 사이트의 읽지 않은 알림이 있으면 더하지 않는다(in-chat-login 설계 DECISION13). */
     SAVED_LOGIN_BLOCKED,
     /** 배포가 끊길 일이 없다는 답을 받은 뒤 정한 시간 안에 받지 않기를 풀지 않아 서버가 풀었다. 관리자에게만 간다(무중단 배포 스펙 REQ7). */
-    DEPLOY_NOT_RELEASED
+    DEPLOY_NOT_RELEASED,
+    /** 개인 구독 토큰이 거절돼 「다시 넣어 주세요」 가 됐다. 다시 넣기 전까지 하나만 간다(Claude 구독 스펙 REQ8). */
+    SUBSCRIPTION_TOKEN_REJECTED,
+    /** 개인 구독 토큰이 곧 끝난다. 넣은 날마다 하나만 간다(Claude 구독 스펙 REQ9). */
+    SUBSCRIPTION_TOKEN_EXPIRING,
+    /** 개인 구독 provider 를 부르지 못했고 다시 쓰기로 고쳐지지 않았다. 관리자에게만 가고 읽지 않은 것이 있으면 더하지 않는다(Claude 구독 스펙 REQ7). */
+    SUBSCRIPTION_UNAVAILABLE
 }

@@ -28,13 +28,15 @@ class OpensRunCoverageTest {
         "PendingMessageController#enqueue",
         "PendingMessageController#send",
         "ConnectorActionController#approve",
+        "ProductOfferController#choose",
         "ConnectorActionController#reject",
         "ConnectorActionController#acknowledge",
         "SkillDelegationController#delegate",
         "ProactiveCheckController#start",
         "QualityAdminController#startCheck",
         "QualityAdminController#retryCheck",
-        "QualityAdminController#startEval");
+        "QualityAdminController#startEval",
+        "QualityAdminController#startScenario");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")

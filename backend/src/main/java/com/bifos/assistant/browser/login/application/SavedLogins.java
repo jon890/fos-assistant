@@ -67,6 +67,7 @@ public class SavedLogins {
     private final BrowserSiteBlocks siteBlocks;
     private final Clock clock;
     private final TransactionTemplate transactions;
+    private final SavedLoginWorkLogs workLogs;
 
 
     /** 저장과 다시 로그인을 할 수 있는가. 설정 값이 켜져 있고 KEK 를 쓸 수 있어야 한다(스펙 DECISION24). */
@@ -242,17 +243,21 @@ public class SavedLogins {
     }
 
 
-    /** 그 사용자의 「저장한 로그인」 목록이다. 기능이 꺼져도 보인다. */
+    /**
+     * 그 사용자의 「저장한 로그인」 목록이다. 기능이 꺼져도 보인다. 아이디를 풀기 전에 요청마다 작업 기록 한 줄을 남기고, 남기지 못하면 아이디를 빈 글로
+     * 보인다(ADR-20261203 / work-log).
+     */
     public SavedLoginList list(Long userId) {
         Instant now = clock.instant();
         Predicate<String> blocked = siteBlocks.loginForUser(userId);
         List<BrowserSavedLogin> rows = repository.findByUserIdOrderBySiteAsc(userId);
+        boolean showUsernames = rows.stream().anyMatch(BrowserSavedLogin::hasValues) && workLogs.listing(userId);
         List<SavedLoginList.Item> items = rows.stream()
             .filter(row -> row.hasValues() || row.hasMethod())
             .map(row -> new SavedLoginList.Item(
                 row.site(),
                 LoginSites.name(row.site()),
-                row.hasValues() ? username(row) : "",
+                row.hasValues() && showUsernames ? username(row) : "",
                 row.savedAt(),
                 row.lastUsedAt(),
                 row.status(),
@@ -299,7 +304,7 @@ public class SavedLogins {
 
 
     /**
-     * 90일이 지난 기록과 1시간이 지난 시도 시각을 뺀다. 값도 방식도 없고 스위치가 켜져 있고 기록이 비면 줄을 지운다. 브라우저 점검과 같은 간격으로
+     * 1시간이 지난 시도 시각을 뺀다. 값도 방식도 없고 스위치가 켜져 있고 기록이 비면 줄을 지운다. 날짜별 기록은 사용자를 지울 때까지 남는다. 브라우저 점검과 같은 간격으로
      * 돈다. 한 줄이 경합으로 실패해도 다음 줄을 본다.
      */
     @Scheduled(
@@ -370,7 +375,7 @@ public class SavedLogins {
     }
 
 
-    /** 목록에 보일 기록이다. 90일이 지난 항목은 정리 전이라도 빼고, 마지막 사건이 늦은 것부터다. */
+    /** 목록에 보일 기록이다. 마지막 사건이 늦은 것부터다. */
     private static List<SavedLoginList.History> history(BrowserSavedLogin row, Instant now) {
         return row.readHistory().pruned(now).days().stream()
             .map(day -> new SavedLoginList.History(

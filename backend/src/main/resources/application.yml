@@ -60,6 +60,8 @@ assistant:
     # 개인 구독 토큰을 에이전트 profile 마다 있어야 할 상태로 맞추는 시각(Claude 구독 설계 「토큰 반영」). 기동할 때도 한 번 돈다
     reconcile-cron: "30 */10 * * * *"
     reconcile-on-start: true
+    # 넣은 날로부터 선언의 수명에서 미리 알릴 일수를 뺀 날이 지난 토큰에 만료 미리 알림을 남기는 시각(Claude 구독 스펙 REQ9)
+    expiry-cron: "0 15 9 * * *"
   people:
     # 첫 로그인에 만든 기본 에이전트에 켜는 도구다. 셸 계열은 실행 공간 정책에 등록된 profile 에서만 켜고,
     # 등록되지 않았으면 빼고 나머지만 켠다(ADR-20261008-default-toolsets).
@@ -170,9 +172,14 @@ assistant:
     delegate-wait-max: ${ASSISTANT_DELEGATION_DELEGATE_WAIT_MAX:2m}
     # 맡긴 일이 이 시간을 넘기면 답 아래에 맡긴 일 카드가 생긴다. 답 안 기다림 상한과 따로 정한다(mobile-default-chat spec DECISION24)
     card-after: 30s
+    # 한 사용자의 하위 작업이 동시에 쓰는 자리 수. 하위 작업 자신과 그 안에서 맡긴 실행을 함께 센다(multi-task-card spec DECISION1)
+    max-running-subtasks: 4
+    # 하위 작업에 넘기는 앞 하위 작업 결과 하나의 길이 상한
+    step-input-max-chars: 20000
   user-execution:
-    # 한 사용자가 Hermes 에 동시에 맡길 수 있는 실행 수. turn 자리와 RUNNING 실행 줄의 합이다(ADR-069)
-    max-running: 4
+    # 한 사용자가 Hermes 에 동시에 맡길 수 있는 실행 수. turn 자리와 RUNNING 실행 줄의 합이다(ADR-069).
+    # 하위 작업 4자리와 대화 한 자리가 함께 들어가게 5다(multi-task-card spec DECISION5)
+    max-running: 5
     # 백그라운드 실행이 돈 뒤에도 남겨 둘 사용자 자리 수
     background-reserve: 1
     # Hermes 에서 끝났는지 모르는 run 의 자리를 쥐는 상한. 비우면 hermes.run-timeout 과 같다
@@ -351,6 +358,9 @@ assistant:
     briefing-auto-create: true
     # 플러그인이 선언한 정기 작업 가운데 빠진 것을 만들고, 해제된 연결의 켜진 작업을 멈추는 매일 돌기(서비스 시간대, 초 포함 6필드)
     connector-task-sweep-cron: "0 0 4 * * *"
+  knowledge-seed:
+    # 개인 지식 처음 채우기가 도는 줄을 정리하고 다음 사용자 하나를 여는 때(초 포함 6필드, ADR-20261203 / personal-knowledge). 검사에서는 - 로 끈다
+    run-cron: "30 * * * * *"
   event-watch:
     # 사건 감지의 목록 확인이 도는 때(초 포함 6필드, ADR-20261105 / event-watch). 검사에서는 - 로 끈다
     check-cron: "0 */15 * * * *"

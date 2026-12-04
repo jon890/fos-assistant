@@ -71,6 +71,9 @@ VALUES (900000001, 900000001, 'DELIVERING', 1, '2020-01-01 00:00:00', '2020-01-0
 INSERT INTO subagent_usage_job (id, execution_id, child_session_id, profile_name, api_base_url, status, created_at, next_attempt_at, expires_at, attempts, backoff_attempts)
 VALUES (900000001, 900000001, 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', 'RECORDED', '2020-01-01 00:00:00', '2020-01-01 00:00:00', '2099-01-01 00:00:00', 1, 1);
 
+INSERT INTO knowledge_seed (user_id, state, attempts, proactive_check_id, updated_at)
+VALUES (900000001, 'DONE', 0, 900000001, '2020-01-01 00:00:00');
+
 INSERT INTO user_data_key (id, user_id, kek_id, wrapped_key, created_at)
 VALUES (900000001, 900000001, 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00');
 
@@ -91,6 +94,9 @@ VALUES (900000001, '00000000-0000-4000-8000-000900000001', 900000001, 900000001,
 
 INSERT INTO content_draft_creation_call (id, call_key, identity_key, creation_request_id, session_id, tool_call_id)
 VALUES (900000001, UNHEX(LPAD(HEX(900000001), 64, '0')), UNHEX(LPAD(HEX(900000001), 64, '0')), 900000001, 'coverage-900000001', 'coverage-900000001');
+
+INSERT INTO delegated_subtask (id, work_id, seq, create_key, user_id, conversation_id, origin_execution_id, agent_id, name_text, task_text, depends_on, status, queued_at, runtime_session_id, correlation_session_id, created_at, updated_at)
+VALUES (900000001, 900000001, 0, 'coverage-900000001', 900000001, 900000001, 900000001, 900000001, 'coverage-900000001', 'coverage-900000001', '[]', 'WAITING', '2020-01-01 00:00:00', 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00', '2020-01-01 00:00:00');
 
 INSERT INTO decision_feedback_event (id, user_id, subject_type, subject_key, event_type, actor, contract_version, occurred_at)
 VALUES (900000001, 900000001, 'FOLLOW_UP', 'coverage-900000001', 'SURFACED', 'USER', 1, '2020-01-01 00:00:00');

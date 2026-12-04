@@ -1,0 +1,275 @@
+package com.bifos.assistant.orchestration;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import java.time.Instant;
+import java.sql.Timestamp;
+import java.nio.ByteBuffer;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.orchestration.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * 하위 작업 통합 검사의 공통 준비다. 대역 Hermes 는 지시에 든 표지마다 문을 두어 그 실행을 붙잡고, 문을 열면 {@code <표지> 결과} 로 끝난다.
+ *
+ * <p>일을 만드는 MCP 도구는 아직 없어 {@link SubtaskScheduler#create} 로 바로 저장한다. 맡긴 답의 실행은 사람 turn 하나로 만든다.
+ */
+abstract class SubtaskTestSupport {
+
+    static final Duration WAIT_LIMIT = Duration.ofSeconds(15);
+    static final String WORKER = "subtask-worker";
+    private static final String CHIEF = "subtask-chief";
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    ChatService chat;
+
+    @Autowired
+    SubtaskScheduler scheduler;
+
+    @Autowired
+    Subtasks store;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionEventRepository executionEvents;
+
+    @Autowired
+    MemoryRepository memories;
+
+    @Autowired
+    HermesRunsClient hermes;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    /** 표지마다 실행을 붙잡는 문이다. */
+    final Map<String, CountDownLatch> gates = new ConcurrentHashMap<>();
+
+    /** 실패로 끝낼 표지다. */
+    final Set<String> failing = ConcurrentHashMap.newKeySet();
+
+    CurrentUser dad;
+    Agent worker;
+
+
+    StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+
+
+    @BeforeEach
+    void setUpSubtasks() {
+        stub().reset();
+        jdbc.update("DELETE FROM connector_action");
+        subtasks.deleteAll();
+        executionEvents.deleteAll();
+        executions.deleteAll();
+        messages.deleteAll();
+        conversations.deleteAll();
+        agents.deleteAll();
+        memories.deleteAll();
+        users.deleteAll();
+        AppUser user = users.save(AppUser.of("subtask-dad@example.com", "dad", 1L, UserRole.MEMBER));
+        dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+        primaries.make(user, agents.save(agent(CHIEF)));
+        worker = agents.save(agent(WORKER));
+        answerByMarks();
+    }
+
+
+    @AfterEach
+    void releaseGates() {
+        gates.values().forEach(CountDownLatch::countDown);
+        // 붙잡힌 실행과 자리가 나면 시작할 대기 줄이 끝나기를 기다려 다음 검사의 지우기와 겹치지 않게 한다.
+        eventually(
+            () -> subtasks.findAll().stream().allMatch(row -> row.status().terminal())
+                && executions.findAll().stream().noneMatch(e -> e.status().name().equals("RUNNING")),
+            "남은 하위 작업과 실행이 끝난다");
+        jdbc.update("DELETE FROM connector_action");
+    }
+
+
+    /** 대역 Hermes 가 지시에 든 표지의 문이 열릴 때까지 기다린 뒤 답한다. 표지가 없으면 바로 답한다. */
+    void answerByMarks() {
+        stub().willAnswer(command -> {
+            for (Map.Entry<String, CountDownLatch> gate : gates.entrySet()) {
+                if (command.input().contains(gate.getKey())) {
+                    await(gate.getValue());
+                    String status = failing.contains(gate.getKey()) ? "failed" : "completed";
+                    return result("run-" + UUID.randomUUID(), status, gate.getKey() + " 결과");
+                }
+            }
+            return result("run-" + UUID.randomUUID(), "completed", "다른 답");
+        });
+    }
+
+
+    /** 표지에 문을 달고 그 표지를 돌려준다. */
+    String held(String mark) {
+        gates.put(mark, new CountDownLatch(1));
+        return mark;
+    }
+
+
+    void release(String mark) {
+        gates.get(mark).countDown();
+    }
+
+
+    /** 사람 turn 하나를 돌려 맡긴 답의 실행으로 쓴다. */
+    AgentExecution originTurn() {
+        ChatTurn turn = chat.send(dad, null, "맡길 일을 정한다", CHIEF);
+        return executions.findById(turn.executionId()).orElseThrow();
+    }
+
+
+    NewSubtask step(String mark, Integer... after) {
+        return new NewSubtask(mark + " 이름", worker.id(), mark + " 를 한다", List.of(after));
+    }
+
+
+    Long create(AgentExecution origin, NewSubtask... steps) {
+        return scheduler.create(
+            dad.id(), origin.conversationId(), origin.id(), null, "create-" + UUID.randomUUID(), List.of(steps));
+    }
+
+
+    List<SubtaskStatus> statuses(Long workId) {
+        return subtasks.findByWorkIdOrderBySeqAsc(workId).stream().map(DelegatedSubtask::status).toList();
+    }
+
+
+    DelegatedSubtask row(Long workId, int seq) {
+        return subtasks.findByWorkIdOrderBySeqAsc(workId).get(seq);
+    }
+
+
+    /** 그 표지의 지시가 대역 Hermes 에 제출됐다. */
+    boolean submitted(String mark) {
+        return stub().received().stream().anyMatch(command -> command.input().contains(mark));
+    }
+
+
+    static void eventually(BooleanSupplier condition, String what) {
+        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError(WAIT_LIMIT + " 안에 이루어지지 않았다: " + what);
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(ex);
+            }
+        }
+    }
+
+
+    static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw new IllegalStateException("기다린 신호가 " + WAIT_LIMIT + " 안에 오지 않았다");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+
+    private Agent agent(String code) {
+        return Agent.of(
+            code,
+            code,
+            code,
+            "http://agent-runtime.test/p/" + code,
+            CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD,
+            AgentVisibility.PRIVATE,
+            dad.id());
+    }
+
+
+    private static HermesRunResult result(String runId, String status, String output) {
+        return HermesRunResult.of(runId, "session-" + runId, status, output, "model", "provider", TokenUsage.empty());
+    }
+
+
+    /** 판정 경로가 남기는 모양의 넘기기나 승인 줄을 넣는다. 공개 번호를 돌려준다. */
+    UUID insertAction(Long executionId, Long conversationId, String status, String need, Instant closedAt, String outcome) {
+        UUID publicId = UUID.randomUUID();
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
+                + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, expires_at,"
+                + " handoff_need, handoff_at, handoff_closed_at, handoff_outcome)"
+                + " VALUES (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            bytes(publicId), dad.id(), worker.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), status, executionId, conversationId,
+            UUID.randomUUID().toString(), "0".repeat(64), Timestamp.from(Instant.now()), Timestamp.from(Instant.now().plusSeconds(600)),
+            need, need == null ? null : Timestamp.from(Instant.now()), closedAt == null ? null : Timestamp.from(closedAt), outcome);
+        return publicId;
+    }
+
+
+    static byte[] bytes(UUID id) {
+        return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
+    }
+}

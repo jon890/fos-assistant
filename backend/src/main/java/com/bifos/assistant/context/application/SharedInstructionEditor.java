@@ -229,10 +229,16 @@ public class SharedInstructionEditor {
                     throw conflict();
                 }
                 Row next = change.apply(current, section.defaultBody(), now());
-                if (next != current) {
-                    settings.write(groupId, key.settingKey(), next.encode());
-                    log.info("shared instruction written groupId={} section={} revision={}", groupId, key, next.revision());
+                if (next == current) {
+                    return;
                 }
+                if (firstWrite.get()) {
+                    // 줄을 다시 읽고 고르는 write 는 그 사이 다른 첫 저장이 넣은 줄을 덮을 수 있어 넣기만 한다
+                    settings.insert(groupId, key.settingKey(), next.encode());
+                } else {
+                    settings.write(groupId, key.settingKey(), next.encode());
+                }
+                log.info("shared instruction written groupId={} section={} revision={}", groupId, key, next.revision());
             });
         } catch (PessimisticLockingFailureException ex) {
             // 잠금을 기다리다 deadlock 이나 시간 초과로 졌다. 다른 쓰기가 먼저 했으므로 다시 읽게 한다

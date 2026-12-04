@@ -54,10 +54,17 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 profile 의 에이전트로 도는 사건 살펴보기나 아침 브리핑이 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
+    /** 그 실행의 트리 루트가 개인 지식 처음 채우기 turn 인가(ADR-20261203 / personal-knowledge). 이 트리만 지식 문서 제안을 받는다. */
+    public boolean isKnowledgeSeedTree(AgentExecution execution) {
+        return checks.existsByRootExecutionIdAndTrigger(execution.treeRootId(), CheckTrigger.KNOWLEDGE_SEED);
+    }
+
+
+    /** 그 profile 의 에이전트로 도는 사건 살펴보기나 아침 브리핑, 처음 채우기가 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
     public boolean eventRunningOn(String profileName) {
         return checks.existsOnProfile(profileName, CheckTrigger.EVENT, CheckStatus.RUNNING)
-            || checks.existsOnProfile(profileName, CheckTrigger.BRIEFING, CheckStatus.RUNNING);
+            || checks.existsOnProfile(profileName, CheckTrigger.BRIEFING, CheckStatus.RUNNING)
+            || checks.existsOnProfile(profileName, CheckTrigger.KNOWLEDGE_SEED, CheckStatus.RUNNING);
     }
 
 
