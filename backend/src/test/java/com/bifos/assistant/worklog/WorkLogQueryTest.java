@@ -169,6 +169,23 @@ class WorkLogQueryTest {
     }
 
 
+    @Test
+    @DisplayName("실행 기록만 없거나 다른 사용자의 대화를 가리킬 때 지운 대화로 표시하지 않는다")
+    void distinguishesDeletedConversationsFromUnavailableLinks() throws Exception {
+        Conversation active = conversations.save(Conversation.startedBy(owner.id(), "남아 있는 대화", null, clock.instant()));
+        Conversation foreign = conversations.save(Conversation.startedBy(other.id(), "다른 사용자의 대화", null, clock.instant()));
+        record(owner, 12L, "비서", WorkLogKind.SHELL, foreign.publicId(), null, null);
+        record(owner, 12L, "비서", WorkLogKind.SHELL, active.publicId(), Long.MAX_VALUE, null);
+
+        JsonNode items = page(owner, "").path("items");
+        assertThat(items.get(0).path("conversationPublicId").asString()).isEqualTo(active.publicId().toString());
+        assertThat(items.get(0).path("executionId").isNull()).isTrue();
+        assertThat(items.get(0).path("deletedConversation").asBoolean()).isFalse();
+        assertThat(items.get(1).path("conversationPublicId").isNull()).isTrue();
+        assertThat(items.get(1).path("deletedConversation").asBoolean()).isFalse();
+    }
+
+
     private AgentExecution execution(Long conversationId) {
         return executions.save(AgentExecution.builder().userId(owner.id()).conversationId(conversationId)
             .agentId(12L).profileName("work-log-query").costMode(CostMode.SUBSCRIPTION)

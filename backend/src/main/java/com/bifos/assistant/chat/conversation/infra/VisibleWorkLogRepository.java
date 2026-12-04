@@ -20,9 +20,10 @@ public interface VisibleWorkLogRepository extends VisibleWorkLogEntries, Reposit
      */
     @Override
     @Query("SELECT new com.bifos.assistant.worklog.application.dto.WorkLogPage$Entry(\n" + """
-            w.publicId, w.agentName, c.publicId, e.id,
-            CASE WHEN w.rawErasedAt IS NOT NULL OR (w.conversationPublicId IS NOT NULL AND c.id IS NULL)
-                      OR (w.executionId IS NOT NULL AND e.id IS NULL)
+            w.publicId, w.agentName,
+            CASE WHEN c.deletedAt IS NULL AND w.rawErasedAt IS NULL THEN c.publicId ELSE NULL END,
+            e.id,
+            CASE WHEN w.rawErasedAt IS NOT NULL OR c.deletedAt IS NOT NULL
                  THEN true ELSE false END,
             w.kind, w.target, w.summary, w.occurredAt, w.result,
             CASE WHEN w.rawErasedAt IS NOT NULL THEN true ELSE false END,
@@ -30,9 +31,9 @@ public interface VisibleWorkLogRepository extends VisibleWorkLogEntries, Reposit
                  THEN true ELSE false END)
         FROM WorkLog w
         LEFT JOIN Conversation c ON c.publicId = w.conversationPublicId AND c.userId = w.userId
-            AND c.deletedAt IS NULL AND w.rawErasedAt IS NULL
         LEFT JOIN AgentExecution e ON e.id = w.executionId AND e.userId = w.userId
-            AND w.rawErasedAt IS NULL AND (w.conversationPublicId IS NULL OR c.id IS NOT NULL)
+            AND w.rawErasedAt IS NULL
+            AND (w.conversationPublicId IS NULL OR (c.id IS NOT NULL AND c.deletedAt IS NULL))
         LEFT JOIN WorkLog cursor ON cursor.publicId = :cursor AND cursor.userId = w.userId
         WHERE w.userId = :userId
             AND (:agentId IS NULL OR w.agentId = :agentId)
