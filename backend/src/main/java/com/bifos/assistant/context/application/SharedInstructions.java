@@ -33,6 +33,16 @@ public class SharedInstructions {
      */
     public String compose(Long groupId, InstructionScope scope) {
         Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
+        return compose(groupId, rows, scope);
+    }
+
+
+    /**
+     * 이미 읽은 그룹의 {@code INSTRUCTION.} 줄로 글을 조립한다. 관리자 미리보기가 실행과 같은 글을 만들려고 이 함수를 쓴다(설계 DECISION9).
+     *
+     * @param rows 설정 종류에서 줄 값으로의 표. 고친 절의 줄만 있다
+     */
+    static String compose(Long groupId, Map<String, String> rows, InstructionScope scope) {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
             if (section.appliesTo(scope)) {
