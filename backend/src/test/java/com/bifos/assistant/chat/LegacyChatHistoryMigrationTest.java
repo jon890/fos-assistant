@@ -20,13 +20,13 @@ class LegacyChatHistoryMigrationTest {
     @DisplayName("옛 대화만 지운 시각을 넣고 관련 제안, 판단 피드백, 보고를 정리한다")
     void clearsLegacyConversationsAndPreservesCurrentData() throws SQLException {
         MysqlTestDatabase db = MysqlTestDatabase.create();
-        migrate(db, "20261201234849");
+        migrate(db, "20261201234856");
         try (var connection = DriverManager.getConnection(db.url(), db.username(), db.password());
             Statement statement = connection.createStatement()) {
             seed(statement);
         }
 
-        migrate(db, "20261201234851");
+        migrate(db, "20261201234858");
 
         try (var connection = DriverManager.getConnection(db.url(), db.username(), db.password());
             Statement statement = connection.createStatement()) {

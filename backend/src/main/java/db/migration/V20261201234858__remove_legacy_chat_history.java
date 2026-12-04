@@ -6,7 +6,7 @@ import org.flywaydb.core.api.migration.BaseJavaMigration;
 import org.flywaydb.core.api.migration.Context;
 
 /** 옛 대화를 숨기고, 대화 정리 작업이 지우지 않는 옛 기록을 함께 비운다. */
-public class V20261201234851__remove_legacy_chat_history extends BaseJavaMigration {
+public class V20261201234858__remove_legacy_chat_history extends BaseJavaMigration {
 
     private static final String TARGETS = """
         SELECT c.id FROM conversation c JOIN app_user u ON u.id = c.user_id
