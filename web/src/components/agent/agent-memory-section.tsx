@@ -72,10 +72,10 @@ function CollectionRow({
             className="size-4 accent-primary"
             aria-label={`${collection.displayName} 받음`}
             checked={row.granted}
-            disabled={disabled}
+            disabled={disabled || collection.key === "knowledge"}
             onChange={(event) => onPick({ granted: event.target.checked })}
           />
-          받음
+          {collection.key === "knowledge" ? "항상 받음" : "받음"}
         </label>
       </div>
       {missing ? <p className="text-sm text-warning">{missing}</p> : null}

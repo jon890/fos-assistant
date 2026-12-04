@@ -74,7 +74,7 @@ public class McpController {
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
     private static final String MEMORY_REMEMBER = "memory_remember";
     private static final String WAIT_SECONDS = "wait_seconds";
-    /** 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 할 일 제안, 승인 카드만 띄우는 도구를 받는다. 지식 문서 도구는 검토 목록이 생길 때까지 받지 않는다. */
+    /** 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 제안과 승인 카드만 띄우는 도구를 받는다. */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
         MEMORY_READ,
         MEMORY_SEARCH,
@@ -83,6 +83,7 @@ public class McpController {
         AGENT_STATUS,
         AGENT_STOP,
         FOLLOW_UP_PROPOSE,
+        McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE,
         McpConnectorListTool.NAME,
         McpMediaObservationTools.LIST,
         // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
