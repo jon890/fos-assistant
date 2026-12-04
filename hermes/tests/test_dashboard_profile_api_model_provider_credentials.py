@@ -210,6 +210,31 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertEqual(self.delete().body["changed"], False)
         self.assertEqual(self.delete(profile="nobody").body["changed"], False)
 
+    def test_writes_and_deletes_on_profile_with_only_the_connector_host_marker(self):
+        # 관리 표식 전에 만든 profile 은 운영자가 둔 플러그인 표식만 있다. 토큰도 다른 플러그인 경로처럼 받는다.
+        self.make_profile("legacy")
+        legacy = self.root / "legacy"
+        (legacy / self.plugin.CONNECTOR_HOST_MARKER).write_text("", encoding="utf-8")
+        (legacy / ".env").write_text("OTHER_SETTING=kept\n", encoding="utf-8")
+        self.home = legacy
+
+        written = self.put(profile="legacy")
+
+        self.assertEqual(written.status_code, 200)
+        self.assertEqual(written.body, {"changed": True, "refused": False, "reason": None})
+        self.assertIn("%s=%s\n" % (self.declaration["credential"]["env"], TOKEN), self.env())
+        self.assertTrue(self.plugin_dir().is_dir())
+        self.assertTrue(list(legacy.glob(".fos-model-provider-*")))
+        self.assertFalse((legacy / self.plugin.MANAGED_MARKER).exists())
+
+        deleted = self.delete(profile="legacy")
+
+        self.assertEqual(deleted.body, {"changed": True, "refused": False, "reason": None})
+        self.assertEqual(self.env(), "OTHER_SETTING=kept\n")
+        self.assertFalse(self.plugin_dir().exists())
+        self.assertFalse(list(legacy.glob(".fos-model-provider-*")))
+        self.assertNotIn("providers", self.profile_config())
+
     def test_delete_works_after_the_declaration_is_gone(self):
         self.put()
         module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]

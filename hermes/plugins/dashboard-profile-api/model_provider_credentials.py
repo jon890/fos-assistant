@@ -18,7 +18,6 @@ import shutil
 import tempfile
 
 from .common import (
-    MANAGED_MARKER,
     _atomic_private_write,
     _env_line,
     _env_line_key,
@@ -27,6 +26,7 @@ from .common import (
     _json_object,
     _profile_rejection,
     _rejected,
+    _service_profile,
     logger,
 )
 from .model_providers import DECLARATION_ID_RE, DECLARATION_ROOT, PLUGIN_ROOT_ENV, _load_declarations
@@ -222,7 +222,8 @@ def _home(profile: str):
     if not profile_exists(profile):
         return None, None
     home = get_profile_dir(profile)
-    if not (home / MANAGED_MARKER).is_file():
+    # 관리 표식 전에 만든 profile 은 플러그인 표식만 있다. 그 profile 에도 플러그인 비밀을 쓰므로 토큰도 같은 판정으로 받는다.
+    if not _service_profile(home):
         return None, _rejected("관리 표식이 없는 profile 이다", 401)
     return home, None
 
@@ -277,7 +278,7 @@ def _put(profile: str, declaration: dict, value: str, revision: str):
 def _delete(profile: str, provider: str, declaration):
     home, _ = _home(profile)
     if home is None:
-        # 없는 profile 과 관리 표식이 없는 profile 에는 쓰기가 쓴 적이 없다. 지울 것이 없으므로 성공으로 답한다.
+        # 없는 profile 과 두 표식이 모두 없는 profile 에는 쓰기가 쓴 적이 없다. 지울 것이 없으므로 성공으로 답한다.
         return _answer(False)
     # 선언이 묶음에서 사라졌으면 쓸 때 표식에 남긴 선언으로 지운다. 표식도 없으면 이 profile 에 쓴 적이 없다.
     declaration = declaration or _marked_declaration(home, provider)

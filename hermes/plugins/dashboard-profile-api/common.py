@@ -23,6 +23,15 @@ MANAGED_MARKER = ".fos-assistant-managed"
 # 운영자가 사람이 만든 profile 에 두는 표식이다. 그 profile 이 플러그인의 바인딩 설치를 받는다는 뜻이다.
 # 이 plugin 은 이 파일을 쓰지 않는다(ADR-083).
 CONNECTOR_HOST_MARKER = ".fos-connector-host"
+
+
+def _service_profile(directory: pathlib.Path) -> bool:
+    """이 서비스가 쓰는 profile 인가. 관리 표식이나, 관리 표식 전에 만든 profile 에 운영자가 둔 플러그인 표식을 본다.
+
+    어느 profile 에 쓸지는 Control Plane 이 바인딩으로 고른다. 이 함수는 표식이 없는 profile 에 쓰지 않게 막는다.
+    profile 을 지우는 판정은 이 함수가 아니라 관리 표식만 본다.
+    """
+    return (directory / MANAGED_MARKER).is_file() or (directory / CONNECTOR_HOST_MARKER).is_file()
 # Control Plane MCP 서버 이름이다.
 CONTROL_PLANE_MCP = "fos-assistant"
 

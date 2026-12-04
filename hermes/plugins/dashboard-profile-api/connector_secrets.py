@@ -16,14 +16,13 @@ import asyncio
 import json
 
 from .common import (
-    CONNECTOR_HOST_MARKER,
-    MANAGED_MARKER,
     PROFILE_NAME_RE,
     _env_line_key,
     _env_value,
     _json_object,
     _rejected,
     logger,
+    _service_profile,
 )
 from .connector_binding_migration import _migrate_binding
 from .connector_launch import _is_launcher, _values_url_ok
@@ -61,7 +60,7 @@ def _bindings(vault: str, connector: str, profiles: list) -> list:
             continue
         directory = get_profile_dir(profile)
         state_path = directory / CONNECTOR_STATE
-        if (not ((directory / MANAGED_MARKER).is_file() or (directory / CONNECTOR_HOST_MARKER).is_file())
+        if (not _service_profile(directory)
                 or state_path.is_symlink() or not state_path.is_file()):
             continue
         entry = _connector_state(json.loads(state_path.read_text(encoding="utf-8"))).get(connector)
