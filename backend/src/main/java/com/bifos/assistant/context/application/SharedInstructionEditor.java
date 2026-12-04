@@ -18,6 +18,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -199,11 +201,13 @@ public class SharedInstructionEditor {
     private SharedInstructionSection write(CurrentUser admin, InstructionSectionKey key, long revision, Change change) {
         InstructionSections.Section section = InstructionSections.of(key);
         Long groupId = admin.groupId();
+        // 줄이 없던 절에 새 줄을 넣는 쓰기인지 기록한다. 중복 key 는 그 첫 저장끼리 겹쳤을 때만 충돌로 바꾼다
+        AtomicBoolean firstWrite = new AtomicBoolean(false);
         try {
             transactions.executeWithoutResult(status -> {
-                Row current = settings.readForUpdate(groupId, key.settingKey())
-                    .map(raw -> decode(groupId, section, raw))
-                    .orElseGet(Row::empty);
+                Optional<String> raw = settings.readForUpdate(groupId, key.settingKey());
+                firstWrite.set(raw.isEmpty());
+                Row current = raw.map(value -> decode(groupId, section, value)).orElseGet(Row::empty);
                 if (current.revision() != revision) {
                     throw conflict();
                 }
@@ -213,7 +217,13 @@ public class SharedInstructionEditor {
                     log.info("shared instruction written groupId={} section={} revision={}", groupId, key, next.revision());
                 }
             });
-        } catch (DataIntegrityViolationException | PessimisticLockingFailureException ex) {
+        } catch (PessimisticLockingFailureException ex) {
+            // 잠금을 기다리다 deadlock 이나 시간 초과로 졌다. 다른 쓰기가 먼저 했으므로 다시 읽게 한다
+            throw conflict();
+        } catch (DataIntegrityViolationException ex) {
+            if (!firstWrite.get()) {
+                throw ex;
+            }
             throw conflict();
         }
         return section(admin, key);
