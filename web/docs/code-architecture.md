@@ -21,6 +21,7 @@
 | `/privacy` | 데이터 보관 안내. 로그인 없이 열리며 로그인 화면에서 안내 링크로 간다. [`docs/privacy.md`](../../docs/privacy.md)의 대화 보관·암호화 한계·모델 제공사 전달·삭제와 연결 해제 안내를 다섯 절로 요약한다. 공개 화면 틀을 쓰며 로그인 없는 렌더는 Control Plane을 부르지 않는다. 로그인한 사용자가 열면 설정 틀 안에 보이고 로그인 안내와 「로그인 화면으로」 를 그리지 않는다 |
 | `/memory` | 에이전트가 남긴 기억의 검토와 고치기, 개인 문서. 구성은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) |
 | `/new` | 전의 새 대화 주소. `/` 로 넘긴다 |
+| `/todo` | "할 일" 곳. 위쪽 챙기는 할 일과 아래쪽 최근 7일의 완료한 일. 완료한 일 줄의 "대화에서 보기" 는 `/chat/{id}?at=<실행 번호>&card=<카드 열쇠>`(질문 메시지 아래 카드면 `atMessage=<메시지 번호>`)로 가고 대화 화면이 한 번 읽고 지운다([`docs/features/chat/todo-screen/README.md`](../../docs/features/chat/todo-screen/README.md)) |
 | `/use-cases` | 「사용 사례」 곳. 지금 맡길 사례와 연결하면 맡길 사례의 카드([`docs/features/chat/single-chat-ui/README.md`](../../docs/features/chat/single-chat-ui/README.md) 의 「사용 사례 탭」) |
 | `/settings/history` | 지난 대화의 옛 주소다. `/settings` 로 넘긴다 |
 | `/executions/{id}` | 실행 하나의 도구와 하위 에이전트 실행 트리 |
@@ -61,16 +62,16 @@
 
 ## 화면 틀
 
-위쪽 가로 메뉴를 두지 않는다. 네 곳(대화, 사용 사례, 연결, 설정)을 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대로 보인다([`docs/features/chat/single-chat-ui/spec.md`](../../docs/features/chat/single-chat-ui/spec.md) 의 REQ3, DECISION4, DECISION34).
+위쪽 가로 메뉴를 두지 않는다. 다섯 곳(대화, 할 일, 사용 사례, 연결, 설정)을 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대로 보인다([`docs/features/chat/single-chat-ui/spec.md`](../../docs/features/chat/single-chat-ui/spec.md) 의 REQ3, DECISION4, DECISION34, [`docs/features/chat/todo-screen/spec.md`](../../docs/features/chat/todo-screen/spec.md) 의 REQ1, DECISION3).
 화면 높이를 채우고 그 안에서 메시지 영역만 스크롤한다. 입력창은 늘 아래(휴대폰은 탭 바 바로 위)에 붙어 있다.
 
 ```
 넓은 화면
 ┌막대┬─ 대화 ─────────────────────────────┬─ 옆 패널 ─┐
 │ 대화│            (얼굴)          [할 일] │ (열었을 때)│
-│ 사용│          비서 이름                 │           │
-│ 사례│      검색하고 있어요 날씨          │           │
-│     ├───────────────────────────────────┤           │
+│ 할 일│          비서 이름                │           │
+│ 사용│      검색하고 있어요 날씨          │           │
+│ 사례├───────────────────────────────────┤           │
 │ 연결│ 메시지                             │           │
 │ 설정├───────────────────────────────────┤           │
 │     │ 입력창                       ■ / ↑ │           │
@@ -85,17 +86,19 @@
 │ 메시지                      │
 ├────────────────────────────┤
 │ 입력창                ■ / ↑ │
-├──────┬──────┬──────┬───────┤
-│(대화)│사용 사례│ 연결 │ 설정 │  ← 아래 탭 바. 골라진 탭의 아이콘 뒤에 알약
-└──────┴──────┴──────┴───────┘
+├─────┬─────┬─────┬────┬────┤
+│(대화)│할 일•│사용 사례│연결│설정│  ← 아래 탭 바. 골라진 탭의 아이콘 뒤에 알약, • 은 할 일 점
+└─────┴─────┴─────┴────┴────┘
 ```
 
-네 곳과 순서는 `components/shell/places.tsx` 의 배열 하나가 갖고 탭 바와 옆 막대가 같은 배열을 그린다. 넓이는 CSS 로만 나누고, 숨긴 쪽은 낭독기에도 보이지 않아 두 막대의 이름이 같다(「주요 화면」).
+다섯 곳과 순서는 `components/shell/places.tsx` 의 배열 하나가 갖고 탭 바와 옆 막대가 같은 배열을 그린다.
+"할 일" 곳은 사용자의 열린 할 일이 하나라도 있으면 아이콘 옆에 점을 붙이고 이름에도 "볼 것이 있어요" 를 알린다. 화면 틀의 `TodoDotProvider`(`components/shell/todo-dot.tsx`)가 `GET /api/follow-ups` 와 할 일 변경 사건(`ATTENTION_CHANGED_EVENT`), 기본 대화와 "할 일" 화면이 읽은 목록으로 정한다. 넓이는 CSS 로만 나누고, 숨긴 쪽은 낭독기에도 보이지 않아 두 막대의 이름이 같다("주요 화면").
 골라진 곳만 옅은 주색(`primary-soft`) 알약 바탕에 본문 글자색이다. 탭 바는 아이콘 뒤의 작은 알약, 옆 막대는 줄 전체가 알약이다. 탭은 아이콘과 이름을 함께 두고 높이 44px 이상이다([따뜻한 동반자](../../docs/features/chat/warm-companion/README.md) 스펙 REQ11).
 
 | 곳 | 주소 | 골라진 것으로 보는 주소 |
 | --- | --- | --- |
 | 대화 | `/` | `/`, `/chat/` 아래의 기본 대화. 대화 화면이 목적을 알리기 전에는 「대화」 로 본다 |
+| 할 일 | `/todo` | 그 아래 |
 | 사용 사례 | `/use-cases` | 그 아래 |
 | 연결 | `/connections` | 그 아래 |
 | 설정 | `/settings` | 설정 틀의 나머지 주소와 보관함 대화(`/chat/` 아래의 기본 대화가 아닌 것) |
@@ -194,7 +197,7 @@
 `MEMBER` 역할 사용자가 `/admin` 아래의 주소를 열면 `/` 로 넘긴다. 역할을 읽지 못했으면 넘기지 않고 읽지 못했다는 안내를 보인다.
 화면 목록과 일반 화면에서 옮겨 온 것은 [`docs/features/platform/users/README.md`](../../docs/features/platform/users/README.md) 의 「관리자 영역」 절이 갖는다.
 
-| 너비 | 네 곳 | 작업 과정 패널 |
+| 너비 | 다섯 곳 | 작업 과정 패널 |
 | --- | --- | --- |
 | `lg` 이상 | 왼쪽 옆 막대 | 대화 오른쪽에 붙는다 |
 | `md` 이상 `lg` 미만 | 왼쪽 옆 막대 | 대화 위에 겹친다 |
@@ -266,7 +269,7 @@
 | `primary` | 주 단추(한 화면에서 지금 누를 단추 하나)와 사람이 보낸 말풍선. 그 위 글자는 `primary-foreground` 다 |
 | `primary-strong` | 주 단추를 눌렀을 때와 마우스를 올렸을 때 |
 | `primary-soft`, `primary-soft-foreground` | 지금 고른 것의 바탕과 글자(본문 글자색). 골라진 탭과 옆 막대의 알약 |
-| `jelly-*` | 비서 젤리 캐릭터의 몸, 선, 볼 홍조, 땀방울. 캐릭터만 쓰므로 `@theme` 에 두지 않고 `globals.css` 의 젤리 절이 읽는다. 몸 바탕은 `primary-soft` 와 같은 살구빛이다. 전문 에이전트 캐릭터(`agent/agent-avatar.tsx`)는 `jelly-tint-*` class 가 이 토큰을 그 에이전트의 이름표 색(`agent-*`, `agent-*-soft`)으로 덮는다 |
+| `jelly-*` | 비서 젤리 캐릭터의 몸, 선, 볼 홍조, 땀방울. 캐릭터만 쓰므로 `@theme` 에 두지 않고 `globals.css` 의 젤리 절이 읽는다. 몸 바탕은 `primary-soft` 와 같은 살구빛이다. 전문 에이전트 캐릭터(`agent/agent-avatar.tsx`)는 `jelly-tint-*` class 가 이 토큰을 그 에이전트의 이름표 색(`agent-*`, `agent-*-soft`)으로 덮는다. 이름표 자리(맡김 줄, 답 옆, 머리 줄, 에이전트 목록, 설정)도 원 배지가 아니라 움직이지 않는 이 캐릭터다 |
 | `ring` | 초점 테두리 |
 | `signal`, `pill` | 일하는 중을 알리는 청록 점과 작업 과정 알약 |
 | `success`, `warning`, `info`, `destructive` 와 각 `-soft` | 상태를 알리는 배지와 알림 상자. 안내(`info`)는 중립 갈색이다 |

@@ -68,6 +68,10 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
     long countByProposedByExecutionId(Long executionId);
 
 
+    /** 그 실행들이 제안한 줄 가운데 그 상태인 것의 수다. 살펴보기 결과 메시지의 제안 줄이 센다. */
+    long countByProposedByExecutionIdInAndStatus(Collection<Long> executionIds, FollowUpStatus status);
+
+
     /** 같은 실행의 같은 결과 항목으로 이미 만든 제안이다. 키는 서버가 계산한 SHA-256 16진수다. */
     Optional<FollowUp> findByUserIdAndDedupeKey(Long userId, String dedupeKey);
 

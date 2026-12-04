@@ -176,7 +176,7 @@ final class FinishedItems {
             : states.contains(FinishedState.UNKNOWN) ? FinishedState.UNKNOWN : FinishedState.DONE;
         Instant finishedAt = group.stream().map(FinishedApproval::executedAt).max(Comparator.naturalOrder()).orElseThrow();
         List<FinishedMember> members = group.stream()
-            .map(approval -> new FinishedMember(approval.publicId(), stateOf(approval.status()), null))
+            .map(approval -> new FinishedMember(approval.publicId(), stateOf(approval.status()), approval.label()))
             .toList();
         return item("approvals:" + first.publicId(), FinishedKind.APPROVAL, state, finishedAt, first.title(), null,
             FinishedDetail.approval(first.pluginName(), state == FinishedState.UNKNOWN ? FinishedDetail.ACTION_NOTICE : null, members),

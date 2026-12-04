@@ -188,7 +188,7 @@ class FinishedWorkServiceTest {
 
 
     @Test
-    @DisplayName("승인 카드로 한 쓰기는 승인한 일 한 줄이고, 같은 답의 같은 도구 승인 둘은 한 줄로 묶이며 하나가 실패면 묶음도 실패다")
+    @DisplayName("승인 카드로 한 쓰기는 승인한 일 한 줄이고, 같은 답의 같은 도구 승인 둘은 대상 이름을 가진 한 줄로 묶이며 하나가 실패면 묶음도 실패다")
     void approvalOnceAndGroups() {
         Instant t = FROM.plusSeconds(3 * 86400);
         AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
@@ -205,6 +205,8 @@ class FinishedWorkServiceTest {
         assertThat(group.state()).isEqualTo(FinishedState.FAILED);
         assertThat(group.finishedAt()).isEqualTo(t.plusSeconds(30));
         assertThat(group.detail().members()).extracting(member -> member.actionId()).containsExactly(first, second);
+        // 대상 이름은 대화의 묶음 카드가 보이는 첫 인자 값이다(todo-screen 설계 「펼친 내용(PR1)」).
+        assertThat(group.detail().members()).extracting(member -> member.label()).containsOnly("a@example.com");
     }
 
 

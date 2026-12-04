@@ -3,6 +3,7 @@ package com.bifos.assistant.agent;
 import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
+import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
 import com.bifos.assistant.quality.application.EvaluationUserService;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -121,7 +122,8 @@ class AgentApiBaseUrlUpdateTest {
             mock(AgentDefaultToolsets.class),
             TestAgentProfileChanges.passthrough()),
         currentUser,
-        mock(AgentCapabilitiesReader.class));
+        mock(AgentCapabilitiesReader.class),
+        mock(PrimaryAgents.class));
 
     private Agent agent;
 

@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { cn } from "cn";
-import { AgentBadge, type AgentIdentity } from "@/components/agent/agent-badge";
+import { AgentAvatar } from "@/components/agent/agent-avatar";
+import type { AgentIdentity } from "@/components/agent/agent-badge";
 import { agentLabel } from "@/lib/format";
 import { AssistantPresence } from "@/components/shell/assistant-presence";
 import type { ShellPresence } from "@/components/shell/chat-chrome";
@@ -106,7 +107,12 @@ function AgentHeader({
         )}
       >
         {/* 좁은 화면의 잠긴 대화는 글자를 숨기고 이름표만 보인다. 이름은 읽기 프로그램에 남긴다(spec 의 DECISION15) */}
-        <AgentBadge agent={answerAgent} size="sm" />
+        <AgentAvatar
+          agent={answerAgent}
+          mood="idle"
+          motion="still"
+          className="size-6"
+        />
         <div className="flex min-h-8 min-w-0 flex-col justify-center">
           {/* 읽는 중에는 이름 칸을 그리지 않는다. 모르는 동안 "등록된 에이전트가 없어요" 가 잠깐 보이지 않게 한다 */}
           {agentName === null ? null : (
