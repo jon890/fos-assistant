@@ -10,7 +10,8 @@ import java.util.UUID;
  *
  * @param key 웹 {@code taskCardKey} 와 같은 {@code task:<번호>}, {@code work:<번호>}
  * @param finishedAt 끝 상태({@code SUCCEEDED}, {@code FAILED}, {@code STOPPED})일 때 끝난 시각. 아니면 null
- * @param anchorExecutionId 사람이 있는 일인지 볼 실행. 맡긴 일 카드는 기준 실행, 일 카드는 하위 작업 실행. 아직 없으면 null
+ * @param anchorExecutionId 사람이 있는 일인지 볼 실행. 맡긴 일 카드는 기준 실행, 일 카드는 하위 작업 실행이고 하위 작업 실행이 없으면 일을 맡긴
+ * 실행. 둘 다 없으면 null
  * @param answerExecutionId 카드를 그리는 답의 실행. 질문 메시지 아래 카드면 null
  * @param anchorMessageId 카드를 그리는 질문 메시지. 답 아래 카드면 null
  * @param errorCode 실패 카드의 상태를 정한 실행의 오류 코드. 일 카드와 실패가 아닌 카드는 null

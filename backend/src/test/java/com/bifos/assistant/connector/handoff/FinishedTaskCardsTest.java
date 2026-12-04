@@ -174,6 +174,40 @@ class FinishedTaskCardsTest {
 
 
     @Test
+    @DisplayName("실행이 끝난 뒤 승인만 기다리던 카드를 그만두면 그만두기가 거절한 시각에 끝난 것이다")
+    void stoppedWhileWaitingApproval() {
+        Instant start = FROM.plusSeconds(30_000);
+        AgentExecution answer = fixture.root(owner, agent, room, start, start.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        AgentExecution delegated = fixture.delegation(answer, agent, start.plusSeconds(1), start.plusSeconds(60), ExecutionStatus.SUCCEEDED);
+        UUID approval = fixture.action(delegated, "gmail", "send_mail", "WRITE", "REJECTED", start.plusSeconds(5000), null);
+        jdbc.update("UPDATE connector_action SET error_code = 'task_stopped' WHERE public_id = ?", FinishedWorkFixture.bytes(approval));
+
+        FinishedTaskCard card = byKey().get("task:" + delegated.id());
+
+        assertThat(card.state()).isEqualTo(TaskCardState.STOPPED);
+        assertThat(card.finishedAt()).isEqualTo(start.plusSeconds(5000));
+    }
+
+
+    @Test
+    @DisplayName("하위 작업 실행 없이 실행 전에 그만둔 일은 일을 맡긴 실행으로 사람이 있는 일인지 본다")
+    void workStoppedBeforeRunUsesOrigin() {
+        Instant start = FROM.plusSeconds(40_000);
+        AgentExecution answer = fixture.root(owner, agent, room, start, start.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        DelegatedSubtask line = subtasks.save(DelegatedSubtask.waiting(null, 0, "finished-" + UUID.randomUUID(), owner.id(), room.id(),
+            answer.id(), null, agent.id(), "검색", "검색해 줘", List.of(), "fos-" + UUID.randomUUID(), start));
+        jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'STOPPED', work_stopped_at = ? WHERE id = ?",
+            Timestamp.from(start.plusSeconds(90)), line.id());
+
+        FinishedTaskCard card = byKey().get("work:" + line.id());
+
+        assertThat(card.executionIds()).isEmpty();
+        assertThat(card.anchorExecutionId()).isEqualTo(answer.id());
+        assertThat(card.finishedAt()).isEqualTo(start.plusSeconds(90));
+    }
+
+
+    @Test
     @DisplayName("점검 대화의 카드, 남의 카드, 후보 기간 앞에 시작한 일만 있는 대화의 카드는 없다")
     void skipsCheckForeignAndOld() {
         Conversation check = fixture.checkRun(owner, agent, FROM);

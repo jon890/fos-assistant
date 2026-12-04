@@ -94,7 +94,8 @@ public class FinishedTaskCards {
             ? Stream.of(
                 bundle.members().stream().map(AgentExecution::finishedAt),
                 bundle.rows().stream().map(TaskActionRow::closedAt),
-                bundle.rows().stream().map(TaskActionRow::executedAt))
+                bundle.rows().stream().map(TaskActionRow::executedAt),
+                bundle.rows().stream().map(TaskActionRow::decidedAt))
                 .flatMap(times -> times)
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder())
@@ -117,7 +118,8 @@ public class FinishedTaskCards {
                 finishedAt = line.workStoppedAt() != null ? line.workStoppedAt() : line.workFinishedAt();
             }
         }
-        Long anchor = bundle.members().isEmpty() ? null : bundle.members().getFirst().id();
+        // 실행 전에 그만두거나 시작하지 못하고 끝난 일은 하위 작업 실행이 없다. 그때는 일을 맡긴 실행으로 사람이 있는 일인지 본다.
+        Long anchor = !bundle.members().isEmpty() ? bundle.members().getFirst().id() : line == null ? null : line.originExecutionId();
         return new FinishedTaskCard("work:" + view.workId(), null, view.workId(), conversationId, view.state(), view.agent(), finishedAt,
             anchor, view.answerExecutionId(), view.anchorMessageId(), view.resultExecutionId(), view.resultMessageId(), null, ids(bundle),
             approvals(bundle));
