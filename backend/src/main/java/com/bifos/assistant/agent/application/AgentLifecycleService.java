@@ -155,7 +155,9 @@ public class AgentLifecycleService {
 
         provisioner.provision(profileName);
         try {
-            if (AgentToolPolicy.hasPrivateOnlyToolset(hermesToolsets.readEnabled(apiBaseUrl, profileName))) {
+            // 틀의 셸 계열은 실행 공간 설정 없이 local 로 돌 수 있다. 실행 공간 도구는 만든 뒤 기본 도구 쓰기가 실행 공간 안에서 켠다.
+            List<String> templateToolsets = hermesToolsets.readEnabled(apiBaseUrl, profileName);
+            if (AgentToolPolicy.hasPrivateOnlyToolset(templateToolsets) || AgentToolPolicy.hasSandboxToolset(templateToolsets)) {
                 throw new ApiException(
                     ErrorCode.HERMES_PROVISION_FAILED, "the new profile did not get the safe default toolsets");
             }
@@ -226,7 +228,13 @@ public class AgentLifecycleService {
         if (agent.enabled() && visibility == AgentVisibility.GROUP) {
             requireGroupSafe(agent.apiBaseUrl(), agent.hermesProfile());
         }
+        String previousSandboxOwner = agent.sandboxOwner();
         agent.changeAccess(agent.enabled(), visibility, ownerId);
+        // 그룹 공개면 에이전트 전용 공간, 비공개면 주인 공간이다. 거절될 수 있는 검사를 모두 마친 뒤 저장 바로 앞에서 옮긴다.
+        // 꺼진 에이전트는 Hermes 를 부르지 않는다. 관리자 경로가 켤 때 지금 키로 다시 저장한다.
+        if (agent.enabled()) {
+            rewriteSandboxForOwner(agent, previousSandboxOwner);
+        }
         return agents.save(agent);
     }
 
@@ -312,7 +320,8 @@ public class AgentLifecycleService {
 
 
     /**
-     * 그 profile 을 그룹에 공개해도 되는지 본다. 셸이나 파일 등급의 도구가 켜져 있으면 거절한다.
+     * 그 profile 을 그룹에 공개해도 되는지 본다. 그룹 공개에서 켜지 못하는 도구(사진 계열, 실행 공간 밖 위험 도구)가 켜져 있으면
+     * 거절한다. 셸 계열은 그룹 공개면 에이전트 전용 공간으로 옮겨 쓰므로 막지 않는다.
      *
      * <p>{@link Agent} 가 아니라 주소와 profile 이름을 받는다. 관리자 경로는 행을 만들기 전의 요청 값으로,
      * 또는 바꿀 새 주소로 검사하기 때문이다.
@@ -320,16 +329,18 @@ public class AgentLifecycleService {
     public void requireGroupSafe(String apiBaseUrl, String profileName) {
         if (AgentToolPolicy.hasPrivateOnlyToolset(hermesToolsets.readEnabled(apiBaseUrl, profileName))) {
             throw new ApiException(
-                ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE, "shell and file toolsets require a private agent");
+                ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE, "these toolsets require a private agent");
         }
     }
 
 
     /**
-     * 주인이 바뀐 에이전트의 실행 공간 도구를 새 주인의 공간으로 다시 저장한다(ADR-20261203 / open-tool-tiers).
+     * 주인이나 공개 범위가 바뀌어 실행 공간 주인 키({@link Agent#sandboxOwner()})가 달라진 에이전트의 실행 공간 도구를 새 공간으로
+     * 다시 저장한다(ADR-20261203 / open-tool-tiers). 키가 그대로면 아무것도 하지 않는다. 그룹 공개 에이전트의 주인 바꾸기가 그렇다.
      *
-     * <p>도구를 쓸 때 profile 의 실행 공간이 그때 주인의 디렉터리로 정해진다. 주인만 바꾸면 새 주인의 에이전트가 옛 주인의 파일을
-     * 읽고 쓴다. 부르는 쪽이 에이전트 행을 잠근 트랜잭션 안에서 주인을 바꾼 엔티티로 부른다. plugin 은 도구 목록을 쓸 때 실행 공간
+     * <p>도구를 쓸 때 profile 의 실행 공간이 그때 주인 키의 디렉터리로 정해진다. 키를 맞추지 않으면 새 주인의 에이전트가 옛 주인의 파일을
+     * 읽고 쓰거나, 그룹 공개로 바꾼 에이전트를 그룹 사용자가 주인의 공간에서 쓴다. 부르는 쪽이 에이전트 행을 잠근 트랜잭션 안에서 주인이나
+     * 공개 범위를 바꾼 엔티티로 부른다. plugin 은 도구 목록을 쓸 때 실행 공간
      * 설정(스크립트 스킬의 마운트 포함)을 새 주인 키로 다시 쓴다. 실행 공간 도구가 꺼져 있으면 아무것도 하지 않는다. 사진 첨부는
      * 실행 때 주인 키로 고르므로 다음 실행부터 새 주인의 것만 붙는다.
      *
@@ -339,10 +350,23 @@ public class AgentLifecycleService {
      * 모르면 오류 로그를 남기고 푼다. 그 에이전트를 아예 못 쓰게 두는 것보다 낫다고 정했다. 그때 Hermes 의 키와 데이터베이스의 주인이
      * 다를 수 있다(설계 open-agent-tools 의 "주인 바꾸기의 Hermes 쓰기와 커밋 사이").
      *
-     * @param previousSandboxOwner 주인을 바꾸기 전 {@link Agent#sandboxOwner()}
-     * @throws ApiException 정책 밖 profile 이라 새 공간으로 다시 쓰지 못했다. 부르는 쪽의 주인 바꾸기도 되돌린다
+     * @param previousSandboxOwner 주인이나 공개 범위를 바꾸기 전 {@link Agent#sandboxOwner()}
+     * @throws ApiException 정책 밖 profile 이라 새 공간으로 다시 쓰지 못했다. 부르는 쪽의 바꾸기도 되돌린다
      */
     public void rewriteSandboxForOwner(Agent agent, String previousSandboxOwner) {
+        if (!previousSandboxOwner.equals(agent.sandboxOwner())) {
+            rewriteSandbox(agent, previousSandboxOwner);
+        }
+    }
+
+
+    /**
+     * 키가 같아도 지금 실행 공간 주인 키로 다시 저장한다. 꺼진 동안 공개 범위나 주인이 바뀌었을 수 있는 에이전트를 켤 때 부른다.
+     * 막기와 되돌리기는 {@link #rewriteSandboxForOwner} 와 같다.
+     *
+     * @param previousSandboxOwner 되돌려지면 다시 쓸 키. 데이터베이스에 남아 있던 행의 {@link Agent#sandboxOwner()} 다
+     */
+    public void rewriteSandbox(Agent agent, String previousSandboxOwner) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             throw new IllegalStateException("the owner change must run inside a transaction");
         }

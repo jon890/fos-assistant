@@ -40,6 +40,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** 관리자가 에이전트를 등록하고 고치는 유스케이스의 결과와 검사 순서를 본다. */
 class AgentAdminServiceTest {
@@ -188,7 +189,7 @@ class AgentAdminServiceTest {
 
 
     @Test
-    @DisplayName("주인이 그대로인 접근 변경은 실행 공간을 다시 저장하지 않는다")
+    @DisplayName("끄는 접근 변경은 Hermes 의 실행 공간을 다시 저장하지 않는다")
     void keepsAccessChangeWithSameOwner() {
         Agent agent = privateAgent(1L);
 
@@ -198,6 +199,37 @@ class AgentAdminServiceTest {
         assertThat(saved.ownerUserId()).isEqualTo(1L);
         verify(agents).save(agent);
         verify(lifecycle, never()).rewriteSandboxForOwner(any(Agent.class), any());
+        verify(lifecycle, never()).rewriteSandbox(any(Agent.class), any());
+    }
+
+
+    @Test
+    @DisplayName("꺼진 에이전트를 켜면 꺼진 동안 바뀐 공개 범위까지 맞추도록 지금 키로 실행 공간을 다시 저장한다")
+    void rewritesSandboxWhenEnabling() {
+        Agent agent = privateAgent(1L);
+        ReflectionTestUtils.setField(agent, "id", 42L);
+        agent.changeAccess(false, AgentVisibility.GROUP, 1L);
+
+        service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null, null));
+
+        assertThat(agent.enabled()).isTrue();
+        verify(lifecycle).rewriteSandbox(agent, "a42");
+        verify(lifecycle, never()).rewriteSandboxForOwner(any(Agent.class), any());
+    }
+
+
+    @Test
+    @DisplayName("주인이 그대로여도 그룹으로 바꾸면 에이전트 전용 공간으로 실행 공간을 다시 저장한다")
+    void rewritesSandboxWhenChangedToGroup() {
+        Agent agent = privateAgent(1L);
+        ReflectionTestUtils.setField(agent, "id", 42L);
+
+        service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null, null));
+
+        assertThat(agent.sandboxOwner()).isEqualTo("a42");
+        verify(lifecycle).requireGroupSafe(API_BASE_URL, "dad-profile");
+        verify(lifecycle).rewriteSandboxForOwner(agent, "u1");
+        verify(agents).save(agent);
     }
 
 
