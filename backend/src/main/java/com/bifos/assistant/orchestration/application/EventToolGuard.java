@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.orchestration.application.dto.ShellArgs;
 import com.bifos.assistant.orchestration.application.dto.ToolGuardAnswer;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
@@ -28,6 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
  * 점검 대화, 그 profile 에서 도는 사건 살펴보기를 차례로 본다. 사건 실행은 점검 대화에서만 돌기 때문에, 도는 실행으로 풀린 보통 대화와
  * 점검 대화의 사용자 turn 은 그 실행의 판정을 따른다.
  *
+ * <p>허용하는 셸 명령과 파일 쓰기는 답하기 전에 작업 기록을 커밋하고, 커밋하지 못하면 막는다({@link RunWorkLogs}, ADR-20261203 /
+ * work-log). 실행을 풀지 못한 셸 계열 호출은 그 session 이 Control Plane 대화의 것이면 막는다. 등록하지 못한 자식이나 끝난 실행 뒤에 남은
+ * 호출이 기록 없이 실행되지 않게 하려는 것이다.
+ *
  * <p>{@code mcp} 패키지의 인증 주체를 모르게 하려고 profile 이름과 session 을 문자열로 받는다. 까닭은 로그에만 남기고 session 값은
  * 적지 않는다.
  */
@@ -51,12 +56,16 @@ public class EventToolGuard {
     static final String IMAGE_TOOL = "image_generate";
     /** 어느 실행인지 풀지 못해 막을 때의 글이다. */
     static final ToolFailureText UNRESOLVED_MESSAGE = ToolFailureText.askUser("이 도구 호출의 실행 맥락을 확인하지 못해 막았다. 다시 부르지 않는다.");
+    /** 셸 명령을 작업 기록에 남기지 못해 막을 때의 글이다(스펙 open-agent-tools DECISION30). */
+    static final ToolFailureText WORK_LOG_MESSAGE = ToolFailureText.alternative(
+        "작업 기록을 남기지 못해 이 명령을 실행하지 않았다.", "실행 공간을 쓰지 않는 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다");
 
     private final HermesSessionBindingRepository bindings;
     private final AgentExecutionRepository executions;
     private final ConversationRepository conversations;
     private final ProactiveCheckGuard checks;
     private final SessionOwnerResolver owners;
+    private final RunWorkLogs shellLogs;
 
 
     /**
@@ -64,8 +73,12 @@ public class EventToolGuard {
      * @param rootSessionId 서명을 확인한 루트 session
      * @param sessionId 서명을 확인한, 도구를 부른 session
      * @param hermesTool 서명을 확인한 도구의 등록 이름
+     * @param toolCallId 서명을 확인한 도구 호출 번호. 셸 줄의 키가 된다
+     * @param args 서명을 확인한 셸 인자. 옛 fos-ctx 질의와 셸 밖 도구는 null 이다
      */
-    public ToolGuardAnswer decide(String profileName, String rootSessionId, String sessionId, String hermesTool) {
+    public ToolGuardAnswer decide(
+        String profileName, String rootSessionId, String sessionId, String hermesTool, String toolCallId, ShellArgs args) {
+        Call call = new Call(profileName, rootSessionId, sessionId, hermesTool, toolCallId, args);
         Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
         if (binding.isPresent()) {
             if (!binding.get().rootSessionId().equals(rootSessionId)) {
@@ -75,7 +88,7 @@ public class EventToolGuard {
             if (origin.isEmpty()) {
                 return blocked(profileName, UNRESOLVED_MESSAGE, "등록의 origin 실행이 없다");
             }
-            return judge(profileName, origin.get(), hermesTool, "등록된 자식");
+            return judge(call, origin.get(), "등록된 자식");
         }
         List<AgentExecution> running = executions.findTop2ByHermesSessionIdAndStatusAndProfileName(
             rootSessionId, ExecutionStatus.RUNNING, profileName);
@@ -83,7 +96,7 @@ public class EventToolGuard {
             return blocked(profileName, UNRESOLVED_MESSAGE, "루트에서 도는 실행이 둘 이상이다");
         }
         if (running.size() == 1) {
-            return judge(profileName, running.get(0), hermesTool, "루트에서 도는 실행");
+            return judge(call, running.get(0), "루트에서 도는 실행");
         }
         if (conversations.existsSessionWithPurpose(profileName, sessionId, rootSessionId, ConversationPurpose.CHECKS)) {
             return blocked(profileName, UNRESOLVED_MESSAGE, "점검 대화의 session 인데 도는 실행이 없다");
@@ -91,7 +104,31 @@ public class EventToolGuard {
         if (checks.eventRunningOn(profileName)) {
             return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 이고 그 profile 에서 사건 살펴보기가 돈다");
         }
+        if (RunWorkLogs.SHELL_TOOLS.contains(hermesTool) && conversations.existsSession(profileName, sessionId, rootSessionId)) {
+            return blocked(profileName, UNRESOLVED_MESSAGE, "대화의 session 인데 셸 호출의 실행을 풀지 못했다");
+        }
+        // 대화에 없는 session 은 Control Plane 밖에서 연 운영자 경로라 기록하지 않고 통과한다
         return ToolGuardAnswer.allow();
+    }
+
+
+    /** 서명을 확인한 질의 하나다. */
+    private record Call(String profileName, String rootSessionId, String sessionId, String hermesTool, String toolCallId, ShellArgs args) {
+    }
+
+
+    private ToolGuardAnswer judge(Call call, AgentExecution execution, String via) {
+        ToolGuardAnswer answer = judge(call.profileName(), execution, call.hermesTool(), via);
+        if (!answer.allowed() || !RunWorkLogs.recorded(call.hermesTool())) {
+            return answer;
+        }
+        try {
+            shellLogs.record(execution, call.profileName(), call.rootSessionId(), call.sessionId(), call.toolCallId(), call.args());
+            return answer;
+        } catch (RuntimeException ex) {
+            log.warn("셸 작업 기록을 남기지 못해 막았다 profile={} reason={}", call.profileName(), ex.getClass().getSimpleName());
+            return ToolGuardAnswer.block(WORK_LOG_MESSAGE.text());
+        }
     }
 
 

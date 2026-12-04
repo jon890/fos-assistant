@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -30,6 +32,11 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.connector.secret.application.ConnectorSecretWorkLogs;
+import com.bifos.assistant.worklog.application.WorkLogWriter;
+import com.bifos.assistant.worklog.domain.WorkLogUnavailable;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -121,6 +128,9 @@ class ConnectorCredentialsTest {
     JdbcTemplate jdbc;
 
     @Autowired
+    ConnectorSecretWorkLogs secretWorkLogs;
+
+    @Autowired
     HermesConnectorClient connector;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -176,6 +186,36 @@ class ConnectorCredentialsTest {
         // 이미 쓴 표식은 무엇에 묶였는지도 지워져 연결 번호 없이 남는다.
         assertThat(output.getOut()).contains("connector-values rejected connection=- reason=ticket")
             .doesNotContain(ticket).doesNotContain(SECRET).doesNotContain(root);
+    }
+
+
+    @Test
+    @DisplayName("표식으로 값을 받으면 값 없는 작업 기록 한 줄이 그 실행의 맥락으로 남고, 기록을 남기지 못하면 값을 풀지 않고 key_unavailable 이다")
+    void redeemIsLoggedBeforeOpening() throws Exception {
+        assertThat(redeem(allowedTicket(root, root), mine.vault()).statusCode()).isEqualTo(200);
+
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM work_log WHERE user_id = ?", owner.id());
+        assertThat(rows).hasSize(1);
+        assertThat(rows.getFirst().get("kind")).isEqualTo("SECRET");
+        assertThat(rows.getFirst().get("target")).isEqualTo("검사용 메모");
+        assertThat(rows.getFirst().get("summary")).isEqualTo("검사용 메모 의 연결 값을 꺼냈다");
+        assertThat(((Number)rows.getFirst().get("execution_id")).longValue()).isEqualTo(run.id());
+        assertThat(rows.getFirst().get("raw_sealed")).isNull();
+        assertThat(rows.getFirst().get("result")).isEqualTo("DONE");
+
+        ConnectorSecretWorkLogs target = AopTestUtils.getTargetObject(secretWorkLogs);
+        WorkLogWriter real = (WorkLogWriter)ReflectionTestUtils.getField(target, "writer");
+        WorkLogWriter failing = mock(WorkLogWriter.class);
+        when(failing.record(any())).thenThrow(new WorkLogUnavailable("data key is unavailable"));
+        ReflectionTestUtils.setField(target, "writer", failing);
+        try {
+            HttpResponse<String> refused = redeem(allowedTicket(root, root), mine.vault());
+            assertThat(refused.statusCode()).isEqualTo(503);
+            assertThat(refused.body()).contains("key_unavailable").doesNotContain(SECRET);
+        } finally {
+            ReflectionTestUtils.setField(target, "writer", real);
+        }
+        assertThat(jdbc.queryForList("SELECT id FROM work_log WHERE user_id = ?", owner.id())).hasSize(1);
     }
 
 
@@ -317,6 +357,7 @@ class ConnectorCredentialsTest {
 
 
     private void deleteRows() {
+        jdbc.update("DELETE FROM work_log");
         jdbc.update("DELETE FROM connector_action");
         jdbc.update("DELETE FROM hermes_session_binding");
         bindings.deleteAll();

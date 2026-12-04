@@ -30,6 +30,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -67,6 +68,7 @@ class BrowserReloginTest {
     private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
     private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
+    private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
     private final ReloginGate gate = spy(new ReloginGate());
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final AtomicInteger released = new AtomicInteger();
@@ -91,10 +93,11 @@ class BrowserReloginTest {
 
     @BeforeEach
     void setUp() {
-        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, new SavedLoginFill(saved, driver, sites),
+        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, new SavedLoginFill(saved, driver, sites, workLogs),
             mock(ProviderRelogin.class), Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         tab = new LoginTab("LOGIN", "nid.naver.com", released::incrementAndGet);
         when(saved.available()).thenReturn(true);
+        when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
         when(saved.open(OWNER, "naver.com")).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
@@ -193,11 +196,44 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("아이디와 비밀번호가 다른 화면이어도 다시 로그인 한 번에 작업 기록은 한 줄이고, 부른 실행을 맥락으로 남기며 끝에 결과를 채운다")
+    void oneWorkLogPerRelogin() {
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.USERNAME, form(LOGIN_URL, 1, "username"),
+            call.getArgument(2)));
+        fillReturns(
+            new Judged(LoginStep.CREDENTIALS, form(LOGIN_URL, 2, "password"), progress(Optional.of(LoginStep.USERNAME), 1), true),
+            new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), progress(Optional.of(LoginStep.CREDENTIALS), 2), true));
+
+        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
+
+        verify(workLogs, times(1)).opening(OWNER, 11L, "naver.com");
+        verify(workLogs).finished(1L, WorkLogResult.DONE);
+        verify(saved, times(2)).open(OWNER, "naver.com");
+    }
+
+
+    @Test
+    @DisplayName("작업 기록을 남기지 못하면 저장한 값을 풀지 않고 넣지도 않는다")
+    void noWorkLogNoOpen() {
+        when(workLogs.opening(any(), any(), anyString())).thenThrow(new IllegalStateException("data key"));
+        fillReturns(new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
+
+        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
+        assertThat(filled).isEmpty();
+        verify(saved, never()).open(any(), any());
+        verify(workLogs, never()).finished(any(), any());
+    }
+
+
+    @Test
     @DisplayName("설정이 꺼졌거나 줄이 없거나 사람이 쥐었거나 로그인 카드가 로그인 탭을 쥐면 시도하지 않고 기록도 없다")
     void skipsWithoutRecord() {
         when(saved.available()).thenReturn(false);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         when(saved.available()).thenReturn(true);
+        when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
 
         when(humans.held(OWNER)).thenReturn(true);
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);

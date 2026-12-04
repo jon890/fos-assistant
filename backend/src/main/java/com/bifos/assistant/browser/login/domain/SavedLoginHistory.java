@@ -20,16 +20,14 @@ import tools.jackson.databind.json.JsonMapper;
  * 저장한 로그인 한 줄의 사용 기록이다({@code browser_saved_login.history}, docs/features/browser/in-chat-login/design.md 의 「PR2 사용 기록」).
  *
  * <p>모양은 {@code {"days": [...], "attempts": [...]}} 다. {@code days} 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶는다.
- * 그래서 항목 수는 90일 × 종류와 까닭의 쌍 수를 넘지 못하고, 막은 꺼내기가 몰려도 그날 그 까닭의 수만 늘어 다른 기록을 밀어내지 않는다.
- * 개수로 자르지 않고 90일로만 자른다. {@code attempts} 는 최근 1시간에 실제로 다시 로그인을 시도한 시각이고 다시 로그인(PR3)이
+ * 그래서 항목 수는 하루에 종류와 까닭의 쌍 수를 넘지 못하고, 막은 꺼내기가 몰려도 그날 그 까닭의 수만 늘어 다른 기록을 밀어내지 않는다.
+ * 날짜별 묶음은 자르지 않고 사용자를 지울 때까지 남긴다. 꺼내기마다의 줄은 작업 기록이 갖는다(ADR-20261203 / work-log). {@code attempts} 는 최근 1시간에 실제로 다시 로그인을 시도한 시각이고 다시 로그인(PR3)이
  * 더한다({@link #attempt}). 1시간이 지난 것은 뺀다.
  *
  * <p>아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다. 바꾸는 메서드는 새 값을 돌려준다.
  */
 public final class SavedLoginHistory {
 
-    /** 기록을 남기는 기간이다. */
-    public static final Duration KEEP = Duration.ofDays(90);
     /** 시도 시각을 남기는 기간이다. */
     public static final Duration ATTEMPT_WINDOW = Duration.ofHours(1);
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -103,7 +101,7 @@ public final class SavedLoginHistory {
     }
 
 
-    /** 사건 하나를 더하고 90일이 지난 항목과 1시간이 지난 시도를 뺀다. */
+    /** 사건 하나를 더하고 1시간이 지난 시도를 뺀다. */
     public SavedLoginHistory add(SavedLoginEvent kind, SavedLoginReason result, Instant now) {
         LocalDate day = LocalDate.ofInstant(now, ZoneOffset.UTC);
         List<Day> next = new ArrayList<>();
@@ -138,13 +136,11 @@ public final class SavedLoginHistory {
     }
 
 
-    /** 90일이 지난 항목과 1시간이 지난 시도를 뺀다. 날은 UTC 날짜로 센다. */
+    /** 1시간이 지난 시도를 뺀다. 날짜별 묶음은 그대로 둔다. */
     public SavedLoginHistory pruned(Instant now) {
-        LocalDate oldest = LocalDate.ofInstant(now.minus(KEEP), ZoneOffset.UTC);
         Instant attemptFrom = now.minus(ATTEMPT_WINDOW);
-        List<Day> keptDays = days.stream().filter(item -> !item.day().isBefore(oldest)).toList();
         List<Instant> keptAttempts = attempts.stream().filter(at -> at.isAfter(attemptFrom)).toList();
-        return new SavedLoginHistory(keptDays, keptAttempts);
+        return new SavedLoginHistory(days, keptAttempts);
     }
 
 

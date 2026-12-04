@@ -56,7 +56,7 @@ public class WorkLogWriter {
         if (existing.isPresent()) {
             return existing.get();
         }
-        SealedText sealed = entry.raw() == null ? null : seal(context.userId(), entry.sourceKey(), pack(entry.raw()));
+        SealedText sealed = entry.raw() == null ? null : seal(context.userId(), entry.sourceKey(), pack(entry));
         return logs.saveAndFlush(WorkLog.started(
             context.userId(),
             context.agentId(),
@@ -98,9 +98,24 @@ public class WorkLogWriter {
      * 앞부분은 UTF-8 글자 중간에서 자르지 않는다.
      */
     static String pack(String raw) {
+        return pack(raw, null, null);
+    }
+
+
+    /** 부르는 쪽이 이미 앞부분만 받았으면 그 전체 길이와 해시를 그대로 남긴다(셸 명령, 설계 「셸 명령 원문의 전달」). */
+    private static String pack(WorkLogEntry entry) {
+        return pack(entry.raw(), entry.rawBytes(), entry.rawSha256());
+    }
+
+
+    private static String pack(String raw, Long totalBytes, String totalSha256) {
         byte[] bytes = raw.getBytes(StandardCharsets.UTF_8);
         Map<String, Object> packed = new LinkedHashMap<>();
-        if (bytes.length <= RAW_LIMIT_BYTES) {
+        if (totalBytes != null) {
+            packed.put("head", bytes.length <= RAW_LIMIT_BYTES ? raw : head(bytes));
+            packed.put("bytes", totalBytes);
+            packed.put("sha256", totalSha256);
+        } else if (bytes.length <= RAW_LIMIT_BYTES) {
             packed.put("text", raw);
         } else {
             packed.put("head", head(bytes));

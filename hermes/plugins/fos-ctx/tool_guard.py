@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import secrets
 import sqlite3
@@ -13,6 +15,7 @@ from .context import (
     logger,
     root_session,
     sign_tool_guard,
+    sign_tool_guard_v2,
     signing_key,
 )
 
@@ -27,6 +30,14 @@ SAFE_TOOLS = frozenset({
 # 인자에 따라 안전하지 않은 안전 목록 도구다. `vision_analyze` 는 로컬 경로도 받아 Hermes 쪽 사진 파일을 읽는다.
 # 원격 주소와 직접 실은 이미지만 묻지 않는다.
 VISION_TOOL = "vision_analyze"
+# 셸 계열 Hermes 도구 이름이다. 원본은 `hermes/tests/hermes_contract.py` 의 `terminal`, `file`, `code_execution` toolset 이다.
+# 이 이름이면 인자를 함께 보내 Control Plane 이 실행 전에 작업 기록의 원문으로 남긴다(fos-assistant 설계 open-agent-tools).
+SHELL_TOOLS = frozenset({
+    "terminal", "process_manage", "read_file", "write_file", "patch", "search_files", "execute_code",
+})
+# 인자 글을 통째로 보내는 상한이다. 넘으면 앞부분과 전체 바이트 수, 전체 SHA-256 만 보내 질의 크기와 `POLICY_TIMEOUT` 을 지킨다.
+SHELL_ARGS_MAX_BYTES = 64 * 1024
+GUARD_V2 = 2
 # 판정 경로의 마지막 조각이다. `FOS_CTX_POLICY_URL` 의 마지막 조각을 이것으로 바꿔 같은 Control Plane 에 묻는다.
 GUARD_PATH = "tool-guard"
 # 코드 실행 안의 호출에 만드는 판정 요청용 번호의 접두사다. Control Plane 은 이 번호를 서명 확인에만 쓴다.
@@ -55,9 +66,21 @@ def is_safe(tool_name: str, args, remote_only) -> bool:
     return True
 
 
+def shell_args(args):
+    """인자를 한 번 직렬화한 글과, 넘쳐 앞부분만 보낼 때의 전체 바이트 수와 SHA-256 이다. 넘치지 않으면 뒤 둘은 None 이다."""
+    text = json.dumps(args, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    raw = text.encode("utf-8")
+    if len(raw) <= SHELL_ARGS_MAX_BYTES:
+        return text, None, None
+    # UTF-8 글자 중간에서 자르지 않는다
+    head = raw[:SHELL_ARGS_MAX_BYTES].decode("utf-8", errors="ignore")
+    return head, len(raw), hashlib.sha256(raw).hexdigest()
+
+
 def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_only):
     """안전 목록 밖의 도구 호출을 Control Plane 에 묻는다. 통과면 None, 아니면 글이 든 `block` 이다.
 
+    셸 계열 이름이면 인자 글을 함께 보내고 v2 로 서명한다. Control Plane 이 v2 를 받은 뒤에 배포한다.
     코드 실행(`execute_code`, 상주 kernel) 안의 호출도 session 을 넘기고 `tool_call_id` 는 비운다.
     그 호출은 `code-exec:` 번호를 만들어 묻는다(스펙 hermes-upgrade REQ6). 예외는 부르는 쪽(`hooks.event_guard`)이 잡는다.
     """
@@ -84,8 +107,18 @@ def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_
         "session_id": session_id,
         "tool_call_id": tool_call_id,
         "hermes_tool": tool_name,
-        "sig": sign_tool_guard(signing_key(token), tool_name, root, session_id, tool_call_id),
     }
+    if tool_name in SHELL_TOOLS:
+        text, total_bytes, total_sha256 = shell_args(args)
+        body["v"] = GUARD_V2
+        body["args"] = text
+        if total_bytes is not None:
+            body["args_bytes"] = total_bytes
+            body["args_sha256"] = total_sha256
+        body["sig"] = sign_tool_guard_v2(signing_key(token), tool_name, root, session_id, tool_call_id,
+                                         text, total_bytes, total_sha256)
+    else:
+        body["sig"] = sign_tool_guard(signing_key(token), tool_name, root, session_id, tool_call_id)
     status, answer = _post_json(url, body, token, POLICY_TIMEOUT)
     if status == 404:
         # 이 경로가 없는 옛 Control Plane 이다. 옛 Control Plane 은 사건 실행을 읽기 경계의 toolset 으로만 열어
