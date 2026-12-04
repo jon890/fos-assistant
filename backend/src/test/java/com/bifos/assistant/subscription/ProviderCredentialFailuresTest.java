@@ -17,6 +17,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures.UnavailableOutcome;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
@@ -244,16 +245,17 @@ class ProviderCredentialFailuresTest {
 
 
     @Test
-    @DisplayName("쓸 수 없음은 다시 쓰기로 고쳐지면 알리지 않고, 고쳐지지 않으면 관리자에게 읽지 않은 것 하나만 남긴다")
+    @DisplayName("쓸 수 없음은 다시 쓰기로 고쳐지면 알리지 않고 고쳤다고 답하며, 고쳐지지 않으면 관리자에게 읽지 않은 것 하나만 남기고 알렸다고 답한다")
     void unavailableNotifiesAdminsOnlyWhenRewriteDoesNotFix() {
         saveAndReflect();
 
-        failures.unavailable(first.id(), PROVIDER);
+        assertThat(failures.unavailable(first.id(), PROVIDER)).isEqualTo(UnavailableOutcome.REPAIRED);
         assertThat(notifications(admin, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isZero();
 
         when(profiles.putCredential(anyString(), anyString(), anyString(), anyString())).thenReturn(SAME);
-        failures.unavailable(first.id(), PROVIDER);
-        failures.unavailable(second.id(), PROVIDER);
+        assertThat(failures.unavailable(first.id(), PROVIDER)).isEqualTo(UnavailableOutcome.NOTIFIED);
+        // 이미 읽지 않은 알림이 있어 더하지 않아도 관리자는 알고 있다
+        assertThat(failures.unavailable(second.id(), PROVIDER)).isEqualTo(UnavailableOutcome.NOTIFIED);
 
         assertThat(notifications(admin, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isEqualTo(1);
         assertThat(notifications(owner, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isZero();
@@ -267,12 +269,12 @@ class ProviderCredentialFailuresTest {
         Agent shared = agent(owner, AgentVisibility.GROUP);
         reset(profiles);
 
-        failures.unavailable(shared.id(), PROVIDER);
+        assertThat(failures.unavailable(shared.id(), PROVIDER)).isEqualTo(UnavailableOutcome.NONE);
         verify(profiles, never()).putCredential(anyString(), anyString(), anyString(), anyString());
         assertThat(notifications(admin, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isZero();
 
         declare(false);
-        failures.unavailable(first.id(), PROVIDER);
+        assertThat(failures.unavailable(first.id(), PROVIDER)).isEqualTo(UnavailableOutcome.NOTIFIED);
         assertThat(notifications(admin, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isEqualTo(1);
     }
 

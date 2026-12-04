@@ -97,7 +97,7 @@ flowchart LR
 | `models` | 관리자가 단계에 고를 수 있는 모델 id 와 표시 이름, 받는 강도 목록. 사진을 받는 모델만 둔다. 선언 검사가 이것을 지킨다 |
 | `pricing.provider`, `pricing.stripSuffixes` | 가격표에서 찾을 provider 이름과 모델 이름에서 뗄 꼬리(긴 맥락 표시) |
 | `tokenReaders` | 토큰이 profile `.env` 에 있으면 그 토큰을 읽는 다른 Hermes provider 이름. Anthropic 직접 호출 provider 를 둔다. 아래 「공용 실행이 사용자 토큰으로 가는 길」 의 실행 막기에만 쓴다. 공용 목록과 관리자 저장은 바꾸지 않는다 |
-| `failures` | Hermes 실패 글 정규식과 종류(`QUOTA`, `AUTH`, `BILLING`, `OVERLOAD`, `UNAVAILABLE`), 대화에 보일 안내 문구. `QUOTA` 는 재설정 시각을 뽑는 이름 붙은 group 을 갖는다. PR5 가 실측으로 채운다 |
+| `failures` | Hermes 실패 글 정규식과 종류(`QUOTA`, `AUTH`, `BILLING`, `OVERLOAD`, `UNAVAILABLE`, `CONNECT_FAILED`), 대화에 보일 안내 문구. `QUOTA` 는 재설정 시각을 뽑는 이름 붙은 group 을 갖는다. PR5 가 실측으로 채운다 |
 
 선언은 사용자에게 보이는 플러그인 선언(`assistant.json`)과 따로다. 사용자 화면의 「외부 서비스 연결」 목록에 나오지 않는다(스펙 DECISION17, DECISION20).
 
@@ -228,7 +228,8 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 | `QUOTA` | 대화에 안내. 재설정 시각은 서비스 시간대로 쓴다. 사용자마다의 시간대 칸이 없다(2026-12-04 개정, PR5) |
 | `AUTH` | 아래 「인증 실패를 거절로 보는 조건」 을 모두 채울 때만 항목을 `REJECTED` 로 두고 알림 하나를 남긴다. 채우지 못하면 거절로 보지 않는다. 이 처리는 `DELETE` 를 보내지 않는다. 자격을 잃은 profile 의 토큰은 「`RUNNING` 실행 줄 없음」 을 잠금 안에서 확인하는 맞추기 주기만 지운다. 어느 쪽이든 이번 실행은 실패이고 대화에 안내가 보인다 |
 | `BILLING`, `OVERLOAD` | 대화에 안내 |
-| `UNAVAILABLE` | 에이전트 잠금 안에서 자격을 다시 읽고, 자격이 있으면 그 profile 에 `PUT` 을 먼저 한 번 보낸다. 자격이 없으면 보내지 않고 관리자에게도 알리지 않는다. `changed` 가 참이면 provider 플러그인이 빠졌던 것이라 관리자에게 알리지 않는다. 거짓이면(CLI 없음 등) `ADMIN` 에게 알림 하나. 같은 선언의 알림이 읽지 않은 채 있으면 더하지 않는다. 어느 쪽이든 대화에 안내가 보인다 |
+| `UNAVAILABLE` | provider 플러그인이 profile 에 토큰이 없다며 거절한 글(로그인 격리)이다. 설치나 토큰 반영 문제임이 확실한 신호라서 이것에만 다시 쓰기와 관리자 알림을 연결한다. 에이전트 잠금 안에서 자격을 다시 읽고, 자격이 있으면 그 profile 에 `PUT` 을 먼저 한 번 보낸다. 자격이 없으면 보내지 않고 관리자에게도 알리지 않는다. `changed` 가 참이면 토큰이나 플러그인이 빠졌던 것이라 알리지 않고, 대화 안내에 다시 보내 달라는 문장을 붙인다. 거짓이거나 쓰지 못했으면 `ADMIN` 에게 알림 하나. 같은 선언의 알림이 읽지 않은 채 있으면 더하지 않는다. 그 그룹 관리자에게 읽지 않은 알림이 있을 때만 대화 안내에 "관리자에게 알렸어요" 를 붙인다(2026-12-04 개정) |
+| `CONNECT_FAILED` | Hermes 공통 `no_credentials` 글이다. 실행 파일 없음, 플러그인 없음, 그 밖의 로그인 문제가 모두 같은 글이라 원인을 가리지 못한다(고정 Hermes `gateway/run_turn_runner.py` 의 `_resolution_failure_reply`). 다시 쓰거나 알리지 않고 대화에 안내만 한다. 빠진 플러그인과 토큰은 맞추기 주기가 다시 쓴다(2026-12-04 개정) |
 
 **인증 실패를 거절로 보는 조건.** 실행이 실제로 쓴 토큰이 지금 사용자가 넣어 둔 토큰과 같은 버전일 때만 거절로 본다.
 
