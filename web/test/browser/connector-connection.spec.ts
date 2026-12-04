@@ -295,6 +295,29 @@ test("상태 줄은 칸 값을 보이지 않고, 연결된 뒤에는 입력 칸�
   await expect(page.getByTestId("connection-edit").locator("summary")).toBeHidden();
 });
 
+test("연결된 상태에서 값 바꾸기를 펼쳐 저장하면 입력 칸을 다시 접는다", async ({
+  page,
+}) => {
+  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
+    route.fulfill({ json: ready }),
+  );
+  await page.goto(`/connections/${DEMO_ID}`);
+  const edit = page.getByTestId("connection-edit");
+  await edit.locator("summary").click();
+  await page.getByLabel("토큰", { exact: true }).fill("demo_ok_0123456789");
+  await page.getByRole("button", { name: "불러오기" }).click();
+  await expect(page.getByLabel("범위", { exact: true })).toHaveValue(SCOPE_ID);
+  await clickAndWaitForResponse(
+    page,
+    edit.getByRole("button", { name: "값 바꾸기" }),
+    "POST",
+    /\/connections\/demo-notes$/,
+  );
+  await expect(page.getByTestId("connection-status")).toHaveText("연결됨");
+  await expect(edit).not.toHaveAttribute("open");
+  await expect(page.getByLabel("토큰", { exact: true })).toBeHidden();
+});
+
 test("선택지 조회가 실패하면 비밀 칸을 비운다", async ({ page }) => {
   await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
     route.fulfill({ json: disconnected }),

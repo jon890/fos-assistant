@@ -80,6 +80,8 @@ export function ConnectorConnectionPanel({
   // 새 등록·확인 결과나 해제가 오면 안내를 새로 그려 앞선 「다시 만들기」 결과나 만든 결과가 남지 않게 한다.
   // 준비된 연결을 그대로 두고 건너뛴 결과면 새로 그리지 않는다. 작성 중인 전문 에이전트 입력이 사라지지 않게 한다.
   const [noticeRound, setNoticeRound] = useState(0);
+  // 저장에 성공할 때마다 입력 칸 접기를 새로 그려, 펼쳐 둔 「값 바꾸기」 도 다시 접는다.
+  const [saveRound, setSaveRound] = useState(0);
   const busy = pending !== null;
 
   const validId = CONNECTOR_ID_PATTERN.test(id);
@@ -206,6 +208,7 @@ export function ConnectorConnectionPanel({
     const result = await registerConnection(id, submitted);
     setPending(null);
     if (!result.ok) return setError(result);
+    setSaveRound((round) => round + 1);
     showConnected(result.data);
   }
 
@@ -373,6 +376,7 @@ export function ConnectorConnectionPanel({
                 />
               ) : null}
               <ConnectionEntryFold
+                key={saveRound}
                 byButton={folded.size > 0}
                 folded={status === "READY" && !auth.reconnectRequired}
               >
