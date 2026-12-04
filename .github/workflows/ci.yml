@@ -8,6 +8,7 @@ on:
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
   # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
   # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
+  # main push 는 필수 검사 판정 job(required)을 돌리지 않는다. 브랜치 보호는 PR 에만 걸리고, 실행의 결론은 검사 job 이 정한다.
   push:
     branches: [main]
   workflow_dispatch:
@@ -718,10 +719,12 @@ jobs:
   # job 결과가 그 이름의 check run 이 된다. GITHUB_TOKEN 으로 check run 을 API 로 만들면 다른 실행의 check suite 에 붙어
   # 필수 검사가 Expected 로 남을 수 있고, Dependabot 과 fork PR 의 읽기 전용 토큰으로는 만들 수도 없다.
   # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 예전 판정 job 과 달리 scripts/ci 만 받아 준비를 줄였다.
+  # main push 에서는 돌지 않는다. 브랜치 보호가 읽지 않는 이름이고, 동시 job 한도에 밀려 job 6개가 1~3분씩 runner 를
+  # 기다려 이 실행을 기다리는 이미지 게시가 그만큼 늦었다(2026-12-04 측정). 검사 job 이 실패하면 실행이 실패로 끝난다.
   required:
     name: ${{ matrix.check }}
     needs: [changes, backend-tests, quality, browser-backend, browser, e2e-tests, hermes-connectors, hermes-python]
-    if: always()
+    if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
