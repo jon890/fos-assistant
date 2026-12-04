@@ -55,10 +55,14 @@
 - `helpers.ts` 의 `todoEntry`, `openTodo` 를 지운다.
 - `todo-panel.spec.ts` 를 지우며 남길 확인을 옮긴다. `?todo=open` 진입이 흐름 카드로 가고 주소에서 지움, 기다리는 일이 없으면 대화만 연다는 사례는 `approval-card.spec.ts` 로, 넘기기 카드의 "다 했어요" 와 결제 단추 사례는 `handoff-card.spec.ts` 에 이미 있는지 보고 없으면 옮긴다. 패널을 열었다 닫는 사례는 지운다.
 - `shell.spec.ts` 와 `assistant-presence.spec.ts` 는 "할 일" 단추가 없음을 확인하게 고친다.
-- `room-follow-ups.spec.ts` 의 패널 할 일 절 사례는 할 일 화면(`todo-screen.spec.ts`)에 같은 확인이 있으면 지우고, 점은 탭 바의 "할 일" 곳 점(`todo-screen.spec.ts` 의 확인 방식)으로 바꾼다.
+- `room-follow-ups.spec.ts` 의 보관함 대화 진입 사례("살펴보기 넘기기 알림으로 들어오면 기본 대화의 카드로 간다", 보관함 승인 진입)는 남기고, 넘기기 사례에는 `handoff-screen` 이 0개인지 확인을 더한다. 패널 할 일 절 사례는 할 일 화면(`todo-screen.spec.ts`)에 같은 확인이 있으면 지우고, 점은 탭 바의 "할 일" 곳 점(`todo-screen.spec.ts` 의 확인 방식)으로 바꾼다.
 - `content-snapshot-save.spec.ts` 의 지난 저장 펼치기와 더 읽기 사례는 지우고, 끝난 저장이 대화에 다시 쌓이지 않는 확인만 남긴다.
 - `task-card.spec.ts`, `ask-card.spec.ts`, `stop.spec.ts`, `login-card.spec.ts`, `approval-card.spec.ts` 의 패널 확인은 지우거나 패널이 없다는 확인으로 바꾼다. `stop.spec.ts` 가 "할 일" 단추로 풀이를 띄우던 사례는 다른 단추로 바꾼다.
 - `test/screenshots/tour.shots.ts` 의 패널 사진을 지운다.
+
+### 7. 옆 패널을 설명하는 코드 주석(rule-53)
+
+`lib/notification.ts` 의 진입 설명, `approval-list.tsx` 머리 주석, `use-conversation-todo.tsx` 머리 주석을 지금 동작으로 고친다.
 
 ## 검증
 
@@ -67,10 +71,11 @@ cd web && pnpm typecheck
 cd web && pnpm lint
 cd web && pnpm test:node
 cd web && pnpm test:browser approval-card.spec.ts room-follow-ups.spec.ts content-snapshot-save.spec.ts task-card.spec.ts ask-card.spec.ts stop.spec.ts shell.spec.ts login-card.spec.ts assistant-presence.spec.ts todo-screen.spec.ts handoff-card.spec.ts
-grep -rn "todo-entry\|todo-panel\|TodoPanel\|openTodo" web/src web/test
+cd web && pnpm test:browser artifact.spec.ts activity-panel.spec.ts
+grep -rn '"todo-entry"\|TodoPanel\|openTodo\|todoEntry\|useTodoPanelControl\|handoff-panel\|ContentDraftHistory' web/src web/test
 ```
 
-마지막 grep 은 아무것도 내지 않아야 한다.
+마지막 grep 은 아무것도 내지 않아야 한다. 패널이 없다는 확인(`getByTestId("todo-panel")` 이 0개)은 테스트에 남아도 된다.
 
 ## 변경 파일
 
@@ -101,3 +106,4 @@ grep -rn "todo-entry\|todo-panel\|TodoPanel\|openTodo" web/src web/test
 | `web/test/browser/login-card.spec.ts` | 수정 |
 | `web/test/browser/assistant-presence.spec.ts` | 수정 |
 | `web/test/screenshots/tour.shots.ts` | 수정 |
+| `web/src/lib/notification.ts` | 수정 (주석) |

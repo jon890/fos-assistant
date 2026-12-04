@@ -33,6 +33,10 @@
 - `docs/features/browser/in-chat-login/design.md` 의 "PR1 카드의 자리(웹)" 개정 줄
 - `web/docs/code-architecture.md` 의 위 막대 "할 일" 단추, 옆 패널 그림, 탭 바를 숨기는 곳
 
+### 2-1. 옆 패널을 지금 동작으로 적은 그 밖의 문서
+
+`docs/features/connectors/connector-policy/README.md`(끝난 저장이 옆 패널에 남는다는 줄과 옮길 ADR 링크), `docs/features/chat/assistant-presence/README.md`, `docs/features/chat/app-shell/README.md`, `docs/features/chat/single-chat-ui/README.md`, `docs/features/chat/chat/README.md`, `docs/prd.md` 의 옆 패널과 "할 일" 단추 줄을 지금 동작으로 고친다. 옮기는 ADR 을 가리키는 `web/docs/adr/archive/ADR-20261112-handoff-drawer.md`, `web/docs/adr/archive/ADR-20261113-todo-tab.md` 의 링크도 고친다. 설계 검증 전략의 REQ8 줄이 가리키는 보관함 진입 테스트를 `room-follow-ups.spec.ts` 로 고친다.
+
 ### 3. 이 기능의 README 와 설계
 
 - `docs/features/chat/todo-screen/README.md` 의 `상태:` 를 `구현됨` 으로, 지금 동작에 옆 패널이 없고 넘기기 원격 화면이 카드 자리라는 것을, "아직 하지 않은 것" 을 지운다. `covers:` 를 확인한다.
@@ -40,6 +44,8 @@
 - `node scripts/docs/move-features.ts` 로 영역 목록을 다시 만든다.
 
 ### 4. 계획 폴더 지우기
+
+이 PR 은 경로를 지우고 화면 흐름을 바꾸므로 `검사:전체` 라벨 대상이다(설계 "검증 전략"). PR 본문에 적고 코디네이터에게 라벨을 요청한다.
 
 이 계획 폴더 `docs/features/chat/todo-screen/tasks/remove-side-panel/` 를 마지막 커밋에서 지운다.
 
@@ -74,3 +80,11 @@ node scripts/dev/check-local.ts --fast
 | `web/docs/code-architecture.md` | 수정 |
 | `docs/features/chat/todo-screen/README.md` | 수정 |
 | `docs/features/chat/todo-screen/design.md` | 수정 |
+| `docs/features/connectors/connector-policy/README.md` | 수정 |
+| `docs/features/chat/assistant-presence/README.md` | 수정 |
+| `docs/features/chat/app-shell/README.md` | 수정 |
+| `docs/features/chat/single-chat-ui/README.md` | 수정 |
+| `docs/features/chat/chat/README.md` | 수정 |
+| `docs/prd.md` | 수정 |
+| `web/docs/adr/archive/ADR-20261112-handoff-drawer.md` | 수정 |
+| `web/docs/adr/archive/ADR-20261113-todo-tab.md` | 수정 |
