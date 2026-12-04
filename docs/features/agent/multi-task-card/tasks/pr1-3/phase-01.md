@@ -7,7 +7,7 @@
 일의 모든 하위 작업이 끝 상태가 되면 `SUCCEEDED` 가 있는 일만 그 일 하나를 담은 자동 turn 을 알림 줄 없이 연다. 끝남이 없거나 그만둔 일은 결과 답 없이 실행 줄에 전했다고만 적는다.
 자동 turn 을 열 수 없는 일은 기다리게 두지 않고 실행 없는 `FAILED` 묶음으로 남겨 다시 전달로 받게 한다.
 
-**범위 외**: 카드 응답은 phase 2. 일이 아닌 위임(`DELEGATION` 출처) 결과의 알림 줄 없애기는 phase 3. 맡긴 답이 기다리는 시간 안에 받는 길(`DelegationWaiter`)은 PR1-4.
+**범위 외**: 카드 응답은 phase 2. 일이 아닌 위임(`DELEGATION` 출처) 결과의 알림 줄 없애기는 다음 PR(index.json deferred). 맡긴 답이 기다리는 시간 안에 받는 길(`DelegationWaiter`)은 PR1-4.
 
 ## 컨텍스트
 
@@ -55,7 +55,7 @@
 
 - `chat/delivery/domain/ResultDelivery.java`: `work_id` 칸 `workId`, 실행 없이 `FAILED` 로 시작하는 팩토리 `failedWithoutRun(conversationId, itemsJson, workId, errorCode, now)`(상태 `FAILED`, 마지막 시도 `FAILED`, 시작과 끝 시각 `now`).
 - `chat/delivery/application/ResultDeliveryRecorder.java`(385줄): 쓰기만 더한다. `open(...)` 에 `workId` 를 받는 오버로드, `openFailed(conversationId, items, workId, errorCode, now)`.
-- 새 `chat/delivery/application/ResultDeliveryReads.java`: 묶음 읽기를 모으는 자리. 이 phase 는 일 번호로 묶음을 읽는 `byWork(conversationId)`(`Map<Long, ResultDelivery>`, 일마다 가장 늦은 묶음)를 둔다. phase 2 카드와 phase 3 이력 API 가 더 쓴다.
+- 새 `chat/delivery/application/ResultDeliveryReads.java`: 묶음 읽기를 모으는 자리. 이 phase 는 일 번호로 묶음을 읽는 `byWork(conversationId)`(`Map<Long, ResultDelivery>`, 일마다 가장 늦은 묶음)를 둔다. phase 2 카드가 쓰고 다음 PR 의 이력 API 가 더 쓴다.
 - `chat/delivery/infra/ResultDeliveryRepository.java`: `findByConversationIdAndWorkIdIsNotNull`.
 
 ### 4. 자동 turn 을 열 수 없는 일을 `FAILED` 묶음으로 남긴다

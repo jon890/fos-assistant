@@ -1,20 +1,29 @@
 {
   "name": "pr1-3",
-  "description": "큰 작업 카드 PR1-3: 일 하나의 결과 답, 위임 결과 알림 줄 없애기, 카드 응답의 일 카드, 웹 파서와 그만두기 경로와 다시 전달 단추",
-  "pr_scope": "끝난 일마다 알림 줄 없는 결과 답 하나를 따로 전하고, 위임 결과의 알림 줄을 없애 다시 전달 단추를 카드와 결과 답 아래로 옮기며, 카드 응답과 웹이 일 카드를 지금 카드 모양으로 보인다.",
+  "description": "큰 작업 카드 PR1-3: 일 하나의 결과 답과 카드 응답의 일 카드",
+  "pr_scope": "끝난 일마다 알림 줄 없는 결과 답 하나를 따로 열고, 카드 응답이 일 하나를 카드 하나로 내며 하위 작업 줄 상태로 카드 상태를 계산한다.",
   "deferred": [
     {
-      "what": "PR1-4 일을 만드는 길 켜기: agent_delegate_steps 와 replaces, agent_delegate 와 / 스킬 맡기기가 하위 작업 하나인 일을 만들기, agent_status 의 work_id 와 인자 없는 호출, agent_stop 의 subtask_id, 맡긴 답의 일 단위 기다림(DelegationWaiter), 압축 때 하위 작업의 runtime_session_id 바꾸기, ADR-20261121 / delegate-wait 부분 대체, 나머지 함께 고치는 문서(대화 안 로그인, 실행 기록과 한도, ADR-069 값, 에이전트 스킬의 도구 표, 비서 중심 대화의 / 스킬), 품질 묶음 multi-task-card 문항",
-      "why": "PR1-3 의 운영 코드 어림이 상한(1,500줄)의 80% 를 넘어 설계의 PR 나눔이 정한 대로 도구 켜기와 문서를 넷째 단계로 뗐다. 이 PR 은 일을 테스트로만 만들어 배포해도 지금 동작이 깨지지 않는다",
+      "what": "위임 결과의 \"결과가 도착했어요\" 알림 줄 없애기와 다시 전달 단추 자리 옮기기(결과 답 아래, 대화 끝), 이력 API 와 배포 확인(DeployCheckObserver)의 묶음 읽기, 에이전트 팀과 비서 중심 대화, 에이전트 스킬 문서. 계획은 코디네이터 인계 폴더의 multi-task-card-pr1-4/pr1-3-deferred-phase-03-notice-removal.md",
+      "why": "phase 1, 2 뒤 운영 코드가 1,276줄로 상한(1,500줄)의 80% 를 넘어 계획대로 미뤘다. 웹 단추와 함께 나가야 다시 전달 단추가 보이지 않는 사이가 생기지 않는다",
       "after": "PR1-3 머지"
+    },
+    {
+      "what": "웹이 일 카드를 지금 카드 모양으로 보이기(파서의 workId, anchorMessageId, 카드 열쇠, /works/{workId}/stop 경로, 카드와 결과 답과 대화 끝의 다시 전달 단추). 계획은 같은 폴더의 pr1-3-deferred-phase-04-web.md",
+      "why": "같은 크기 까닭이다. 일을 만드는 길이 켜지기 전에는 일 카드가 생기지 않아 지금 화면이 깨지지 않는다",
+      "after": "PR1-3 머지. 일을 만드는 길을 켜는 PR 보다 먼저거나 같은 PR"
+    },
+    {
+      "what": "PR1-5 일을 만드는 길 켜기: agent_delegate_steps 와 replaces, agent_delegate 와 / 스킬 맡기기가 하위 작업 하나인 일을 만들기, agent_status 의 work_id 와 인자 없는 호출, agent_stop 의 subtask_id, 맡긴 답의 일 단위 기다림(DelegationWaiter)과 ADR-20261121 / delegate-wait 부분 대체, 압축 때 하위 작업의 runtime_session_id 바꾸기, 나머지 함께 고치는 문서, 품질 묶음 multi-task-card 문항",
+      "why": "설계의 PR 나눔이 상한에 가까우면 도구 켜기와 문서를 넷째 단계로 떼라고 정했다",
+      "after": "위 두 항목 머지"
     },
     {
       "what": "PR2 큰 작업 카드 화면, PR3 브라우저 차례",
       "why": "스펙 DECISION13 의 PR 순서다",
-      "after": "PR1-4 머지"
+      "after": "PR1-5 머지"
     }
   ],
-  "size_note": "검사기의 추정(수정 파일마다 20%)은 운영 코드 2,061줄이지만 작업 항목으로 어림하면 1,400줄 안팎이다. 구현 중 커밋 크기 안내가 상한의 80% 를 넘기면 phase 3 과 phase 4 를 함께 PR1-4 로 미룬다. phase 3 만 남기면 새 결과 답의 다시 전달 단추가 웹에 보이지 않는 사이가 생긴다. phase 2 가 DeliveryRef 를 만들어 phase 1, 2 만으로 컴파일된다",
   "status": "in_progress",
   "created_at": "2026-12-04",
   "spec": "docs/features/agent/multi-task-card/spec.md",
@@ -25,8 +34,8 @@
     "REQ5",
     "REQ6"
   ],
-  "total_phases": 4,
-  "current_phase": 3,
+  "total_phases": 2,
+  "current_phase": 2,
   "phases": [
     {
       "number": 1,
@@ -43,23 +52,6 @@
       "requirements": [
         "REQ2",
         "REQ5"
-      ]
-    },
-    {
-      "number": 3,
-      "file": "phase-03.md",
-      "execution_profile": "standard",
-      "requirements": [
-        "REQ6"
-      ]
-    },
-    {
-      "number": 4,
-      "file": "phase-04.md",
-      "execution_profile": "standard",
-      "requirements": [
-        "REQ2",
-        "REQ6"
       ]
     }
   ]
