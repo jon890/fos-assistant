@@ -124,8 +124,14 @@ sequenceDiagram
 ### 에이전트 도구
 
 에이전트가 쓸 toolset 이다. 목록은 그 profile 설정의 `platform_toolsets.api_server` 가 갖고, 이 저장소는 등급 판정과 화면을 준다.
-근거는 [ADR-029](../../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 에 있고, 등급 표는 `agent/domain/AgentToolPolicy` 한 곳이 갖는다.
-첫 로그인에 켜는 기본 도구는 [`docs/features/platform/users/README.md`](../../platform/users/README.md) 의 「첫 에이전트의 기본 도구」 가 갖는다.
+근거는 [ADR-029](../../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 와 [ADR-20261203 / open-tool-tiers](../../../adr/ADR-20261203-open-tool-tiers.md) 에 있고, 등급 표는 `agent/domain/AgentToolPolicy` 한 곳이 갖는다.
+
+- **주인 등급**: 실행 공간 안에서 돌거나 다른 사용자의 데이터에 닿지 않는 도구다. 웹, 사진 읽기, 할 일, 되묻기, 스킬, 위임과 셸, 파일, 코드 실행, 그림 만들기, 동영상 만들기다. 주인이 확인 창 없이 켜고 끈다
+- **관리자 등급**: 격리 장치가 없어 다른 사용자의 데이터나 운영자 계정에 닿는 도구다. 지난 대화 찾기, 집 기기, Spotify, Discord, 브라우저, 컴퓨터 조작, 소리 내어 읽기, 예약 실행이다. `MEMBER` 의 도구 절에는 누를 수 없는 항목으로 보이고 "다른 사람의 데이터에 닿아 관리자만 켤 수 있어요" 가 붙는다
+
+**새로 만드는 모든 에이전트는 운영 설정 `assistant.people.default-toolsets` 의 도구를 켠 채 만들어진다.** 첫 로그인의 기본 비서, 사용자가 만든 에이전트, 관리자 등록이 커밋 뒤 요청 밖에서 켜고, 플러그인 전문 에이전트는 연결을 붙이기 전에 같은 요청 안에서 켠다(`AgentDefaultToolsets`). 기본값은 주인 등급 도구 전체이고 운영자가 빼면 켜지지 않는다. 실행 공간을 쓰지 못하면 실행 공간 도구만 빼고 켜고 만들기는 실패하지 않는다. 셸이 필요한 플러그인의 전문 에이전트는 운영 목록과 상관없이 셸 계열을 더한다.
+첫 로그인의 기본 도구는 [`docs/features/platform/users/README.md`](../../platform/users/README.md) 의 "첫 에이전트의 기본 도구" 가 갖는다.
+기존 비공개 에이전트에는 PR1 배포 때 마이그레이션이 다시 시도 칸(`pending_default_toolsets`)에 셸, 파일, 코드 실행, 그림 만들기, 동영상 만들기를 한 번 더하고 5분 주기 작업이 켠다. 비밀값 요청 스킬이 있으면 셸 계열만 알리지 않고 건너뛴다.
 기본 비서의 「그림 만들기」 를 Control Plane 이 스스로 켜고 다시 시도하는 규칙은 [비서가 만든 이미지](../../chat/generated-image/README.md) 의 「기본 비서에 켜기」 가 갖는다.
 
 - 쓸 때는 켤 toolset 과 Control Plane MCP `fos-assistant`, 그 에이전트에 붙은 플러그인 서버 이름으로 `platform_toolsets.api_server` 를 통째로 쓴다. 대시보드 plugin 은 허용 목록 밖의 이름과 플러그인 서버 이름이 빠진 목록을 거절한다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)). `agent.disabled_toolsets` 는 모든 platform 에 적용되므로 보내지 않는다
@@ -145,7 +151,7 @@ sequenceDiagram
 
 | 무엇 | 어떻게 되나 |
 | --- | --- |
-| 관리자 등급을 바꾸려 한다 | 주인의 직접 변경은 거절한다. `ADMIN` 이 켤 때는 확인 창을 거치고 허락은 이때 한 번이다 |
+| 관리자 등급을 바꾸려 한다 | 주인의 직접 변경은 거절한다. `ADMIN` 이 켤 때는 확인 창을 거치고 허락은 이때 한 번이다. 주인 등급은 확인 창 없이 바로 저장한다 |
 | 그룹 공개 에이전트에 셸·파일·사진 계열을 켠다, 또는 그 계열이 켜진 profile 로 그룹 공개 에이전트를 만들거나 고친다 | 거절한다. 먼저 `PRIVATE` 로 바꾸거나 최종 listener 주소의 도구를 끈다 |
 | 주인도 `ADMIN` 도 아닌 사용자가 보거나 바꾸려 한다 | 거절한다 |
 | 도구 변경, 관리자 수정, 공개 범위 변경이 동시에 들어온다 | 에이전트 행을 잠그고 차례로 검사한다. 도구 변경과 관리자 수정(`AgentAdminService.update`)은 이미 잠겨 있으면 곧바로 `AGENT_BUSY` 다. 주인의 공개 범위 변경은 잠금을 기다린다. 연결 붙이기가 커밋한 바인딩을 보고 판정해야 하기 때문이다 |
@@ -156,8 +162,8 @@ sequenceDiagram
 | 정책은 유효한데 이 profile 에 적용되지 않는다(`default` profile 이거나, 목록에 없고 `isolate_unlisted` 가 꺼져 있다. [ADR-20261121 / sandbox-default-policy](../../../../hermes/docs/adr/ADR-20261121-sandbox-default-policy.md)) | 실행 공간 도구를 켜거나 켠 채 다른 도구를 바꾸면 409 `AGENT_SANDBOX_UNAVAILABLE` 이다. 사진 플러그인 설치도 409 다. local 로 켜지 않는다. Control Plane 은 기동할 때 실행 공간 도구가 켜진 에이전트를 다시 저장하고, 정책 밖이면 그 도구를 끈다([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)) |
 | `image_gen` 을 켜거나 켠 채 다른 도구를 바꾼다 | 같은 쓰기에서 plugin 이 그 profile 에 이미지 서비스 설정을 넣는다. 이미 있는 설정은 그대로 둔다. 설정을 쓰지 못하거나 plugin 이 옛 버전이면 저장이 실패하고 아무것도 바뀌지 않는다. 화면은 저장 실패를 알린다([ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md)) |
 | 관리자가 기본 비서의 `image_gen` 을 끈다 | Control Plane 이 그 비서를 다시 켜지 않는다. 켜지기를 기다리던 비서를 사람이 켜도 더 기다리지 않는다 |
-| 실행 공간 도구가 켜진 에이전트의 주인을 관리자가 바꾼다 | 409 `AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF`. 격리한 실행 공간이 옛 주인을 가리킬 수 있어 막는다. Control Plane 은 profile 별 격리 상태를 조회하지 않으므로 정책 밖 profile 의 에이전트도 같다. 그런 에이전트의 셸은 기동 작업이 끈다. 셸·파일·사진 계열만 켜졌거나 주인이 그대로인 접근 변경은 막지 않는다 |
-| 올린 스킬 가운데 비밀 요청 칸이 있는 것이 있는데 실행 공간 도구를 켜거나 켠 채 둔다 | 409 `AGENT_SKILL_REQUESTS_SECRETS`. Hermes 에 쓰지 않고 메시지에 그 스킬 이름을 싣는다. 지금 버전과 표식 없이 남은 더 새 버전을 함께 본다 |
+| 실행 공간 도구가 켜진 에이전트의 주인을 관리자가 바꾼다, 또는 사용자 정리가 그룹 공개 에이전트를 넘긴다 | 같은 잠금 안에서 거절될 수 있는 검사를 모두 마친 뒤 저장 바로 앞에서 지금 도구 목록을 새 주인 키로 다시 저장한다. plugin 이 실행 공간 설정(스크립트 스킬 마운트 포함)을 새 주인으로 다시 쓰므로 스킬은 따로 게시하지 않는다. 정책 밖 profile 이라 다시 쓰지 못하면 409 `AGENT_SANDBOX_UNAVAILABLE` 이고 주인은 바뀌지 않는다. 사진 첨부는 실행 때 주인 키로 고르므로 다음 실행부터 새 주인의 것만 붙는다 |
+| 올린 스킬 가운데 비밀 요청 칸이 있는 것이 있는데 셸 계열(셸, 파일, 코드 실행)을 켜거나 켠 채 둔다 | 409 `AGENT_SKILL_REQUESTS_SECRETS`. Hermes 에 쓰지 않고 메시지에 그 스킬 이름을 싣는다. 지금 버전과 표식 없이 남은 더 새 버전을 함께 본다 |
 | 대시보드나 listener 가 멈춰 있다 | 도구 절만 열리지 않는다. 대화는 그대로 돈다 |
 
 ### 에이전트 만들기와 지우기
