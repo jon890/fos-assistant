@@ -1,0 +1,130 @@
+package com.bifos.assistant.orchestration.infra;
+
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+/**
+ * 하위 작업 줄의 저장과 조건부 전이다(docs/features/agent/multi-task-card/design.md 의 「하위 작업의 상태」).
+ *
+ * <p>상태를 바꾸는 쿼리는 모두 지금 상태를 조건으로 건다(rule-68). 바꾼 줄 수가 0 이면 다른 쪽이 먼저 바꿨다. 시각 칸은 auditing 을 거치지
+ * 않으므로 부르는 쪽이 준 시각을 적는다(rule-1).
+ */
+public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubtask, Long> {
+
+    Optional<DelegatedSubtask> findByCreateKey(String createKey);
+
+
+    List<DelegatedSubtask> findByWorkIdOrderBySeqAsc(Long workId);
+
+
+    List<DelegatedSubtask> findByUserIdAndStatus(Long userId, SubtaskStatus status);
+
+
+    boolean existsByUserIdAndStatus(Long userId, SubtaskStatus status);
+
+
+    /** 마무리하지 않은 일의 줄이다. 훑기가 일마다 정리한다. */
+    List<DelegatedSubtask> findByUserIdAndWorkFinishedAtIsNull(Long userId);
+
+
+    /** 끝나지 않은 줄이 있거나 마무리하지 않은 일이 있는 사용자다. 훑기가 돈다. */
+    @Query("""
+            select distinct s.userId from DelegatedSubtask s
+            where s.status not in :terminal or s.workFinishedAt is null
+            """)
+    List<Long> findUsersWithOpenWork(@Param("terminal") Collection<SubtaskStatus> terminal);
+
+
+    /** 차례 대기 줄을 실행 중으로 바꾼다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'RUNNING', s.updatedAt = :now
+            where s.id = :id and s.status = 'WAITING'
+            """)
+    int start(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /** 실행 중인 줄을 다시 줄 세운다. 다시 줄 선 줄은 먼저 맡긴 줄보다 앞에 선다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.resumedAt = :now, s.updatedAt = :now
+            where s.id = :id and s.status = 'RUNNING'
+            """)
+    int requeue(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /** 시작하려던 줄을 차례 대기로 되돌린다. 서버 전체 자리를 얻지 못했을 때 쓰고, 다시 줄 선 것으로 보지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.updatedAt = :now
+            where s.id = :id and s.status = 'RUNNING'
+            """)
+    int unstart(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /** 실행 중인 줄에 지금 실행을 적는다. 훑기가 이 시도의 실행인지 보는 {@code updated_at} 은 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.currentExecutionId = :executionId
+            where s.id = :id and s.status = 'RUNNING'
+            """)
+    int attachExecution(@Param("id") Long id, @Param("executionId") Long executionId);
+
+
+    /** 실행 중인 줄을 그 실행의 결과로 끝낸다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'SUCCEEDED', s.resultExecutionId = :executionId,
+                s.updatedAt = :now, s.endedAt = :now
+            where s.id = :id and s.status = 'RUNNING'
+            """)
+    int succeed(@Param("id") Long id, @Param("executionId") Long executionId, @Param("now") Instant now);
+
+
+    /** 그 상태인 줄을 끝 상태({@code FAILED}, {@code SKIPPED}, {@code STOPPED})로 바꾼다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = :to, s.updatedAt = :now, s.endedAt = :now
+            where s.id = :id and s.status = :from
+            """)
+    int end(
+        @Param("id") Long id, @Param("from") SubtaskStatus from, @Param("to") SubtaskStatus to, @Param("now") Instant now);
+
+
+    /** 일의 모든 줄에 마무리 시각을 적는다. 바꾼 줄이 있으면 이 호출이 마무리한 쪽이다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.workFinishedAt = :now
+            where s.workId = :workId and s.workFinishedAt is null
+            """)
+    int markWorkFinished(@Param("workId") Long workId, @Param("now") Instant now);
+
+
+    /**
+     * 그 사용자의 하위 작업 4자리에 드는 수다. 하위 작업에 딸린 {@code RUNNING} 실행 줄(하위 작업 자신과 그 아래)과, {@code RUNNING} 인데 그
+     * 아래 도는 실행 줄이 아직 없는 하위 작업을 더한다.
+     */
+    @Query(value = """
+            select (select count(*) from agent_execution e
+                    where e.user_id = :userId and e.status = 'RUNNING' and e.subtask_id is not null)
+                 + (select count(*) from delegated_subtask s
+                    where s.user_id = :userId and s.status = 'RUNNING'
+                      and not exists (select 1 from agent_execution e
+                                      where e.subtask_id = s.id and e.status = 'RUNNING'))
+            """, nativeQuery = true)
+    long countRunningSlots(@Param("userId") Long userId);
+
+
+    /** 대화를 정리할 때 그 대화의 줄을 지운다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from DelegatedSubtask s where s.conversationId = :conversationId")
+    int deleteByConversation(@Param("conversationId") Long conversationId);
+}

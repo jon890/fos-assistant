@@ -1,0 +1,171 @@
+package com.bifos.assistant.orchestration.domain;
+
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.shared.domain.CreatedAtEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.experimental.Accessors;
+
+/**
+ * 비서가 일 하나를 나눠 맡긴 하위 작업 한 줄이다(docs/features/agent/multi-task-card/design.md 의 「하위 작업 줄」).
+ *
+ * <p>일(카드)의 값은 같은 일의 줄마다 적는다. 처음 저장할 때 적는 칸 말고는 엔티티 저장으로 바꾸지 않는다. 상태와 실행 칸, 일의 두 시각은
+ * {@code DelegatedSubtaskRepository} 의 조건부 update 로만 바꾼다(rule-68). 그래서 그 칸들은 {@code updatable = false} 다.
+ *
+ * <p>{@code name_text} 와 {@code task_text} 는 모델이 쓴 글이라 사용자 데이터 key 로 암호화한다. AAD 에 줄 번호가 들어가 저장한 뒤
+ * {@link #sealTexts} 로 바꾼다.
+ */
+@Entity
+@Table(name = "delegated_subtask")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Accessors(fluent = true)
+public class DelegatedSubtask extends CreatedAtEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    /** 그 일의 첫 줄 번호다. 첫 줄은 저장한 뒤 같은 트랜잭션에서 {@link #joinWork} 로 적는다. */
+    @Column(name = "work_id", nullable = false)
+    private Long workId;
+
+    @Column(name = "seq", nullable = false, updatable = false)
+    private int seq;
+
+    @Column(name = "create_key", nullable = false, length = 128, updatable = false)
+    private String createKey;
+
+    @Column(name = "user_id", nullable = false, updatable = false)
+    private Long userId;
+
+    @Column(name = "conversation_id", nullable = false, updatable = false)
+    private Long conversationId;
+
+    @Column(name = "origin_execution_id", updatable = false)
+    private Long originExecutionId;
+
+    @Column(name = "question_message_id", updatable = false)
+    private Long questionMessageId;
+
+    @Column(name = "agent_id", nullable = false, updatable = false)
+    private Long agentId;
+
+    @Column(name = "name_text", nullable = false, length = 1024)
+    private String nameText;
+
+    @Column(name = "task_text", nullable = false, columnDefinition = "MEDIUMTEXT")
+    private String taskText;
+
+    @Column(name = "text_key_id")
+    private Long textKeyId;
+
+    /** 쉼표로 이은 번호를 대괄호로 감싼 JSON 배열이다. {@link #dependsOn()} 이 읽는다. */
+    @Column(name = "depends_on", nullable = false, length = 1024)
+    private String dependsOnJson;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 16, updatable = false)
+    private SubtaskStatus status;
+
+    @Column(name = "queued_at", nullable = false, updatable = false)
+    private Instant queuedAt;
+
+    @Column(name = "resumed_at", updatable = false)
+    private Instant resumedAt;
+
+    @Column(name = "paused_at", updatable = false)
+    private Instant pausedAt;
+
+    @Column(name = "current_execution_id", updatable = false)
+    private Long currentExecutionId;
+
+    @Column(name = "result_execution_id", updatable = false)
+    private Long resultExecutionId;
+
+    @Column(name = "runtime_session_id", nullable = false, length = 128, updatable = false)
+    private String runtimeSessionId;
+
+    @Column(name = "correlation_session_id", nullable = false, length = 128, updatable = false)
+    private String correlationSessionId;
+
+    @Column(name = "work_stopped_at", updatable = false)
+    private Instant workStoppedAt;
+
+    @Column(name = "work_finished_at", updatable = false)
+    private Instant workFinishedAt;
+
+    @Column(name = "updated_at", nullable = false, updatable = false)
+    private Instant updatedAt;
+
+    @Column(name = "ended_at", updatable = false)
+    private Instant endedAt;
+
+
+    /**
+     * 차례 대기로 새 줄을 만든다. 일 번호는 비어 있으면 저장한 뒤 {@link #joinWork} 로 적는다. 이름과 지시는 평문으로 두고 저장한 뒤
+     * {@link #sealTexts} 가 바꾼다.
+     *
+     * @param sessionId 이 하위 작업이 쓰는 새 Hermes session. 두 session 칸에 같이 적는다
+     */
+    public static DelegatedSubtask waiting(
+        Long workId, int seq, String createKey, Long userId, Long conversationId, Long originExecutionId,
+        Long questionMessageId, Long agentId, String name, String task, List<Long> dependsOn, String sessionId,
+        Instant now) {
+        DelegatedSubtask subtask = new DelegatedSubtask();
+        subtask.workId = workId == null ? 0L : workId;
+        subtask.seq = seq;
+        subtask.createKey = createKey;
+        subtask.userId = userId;
+        subtask.conversationId = conversationId;
+        subtask.originExecutionId = originExecutionId;
+        subtask.questionMessageId = questionMessageId;
+        subtask.agentId = agentId;
+        subtask.nameText = name;
+        subtask.taskText = task;
+        subtask.dependsOnJson = dependsOn.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
+        subtask.status = SubtaskStatus.WAITING;
+        subtask.queuedAt = now;
+        subtask.updatedAt = now;
+        subtask.runtimeSessionId = sessionId;
+        subtask.correlationSessionId = sessionId;
+        return subtask;
+    }
+
+
+    /** 그 일의 첫 줄이 저장된 뒤 일 번호를 적는다. 같은 트랜잭션 안에서만 부른다. */
+    public void joinWork(Long firstId) {
+        this.workId = firstId;
+    }
+
+
+    /** 저장한 뒤 이름과 지시를 암호문으로 바꾼다. 같은 트랜잭션 안에서만 부른다. */
+    public void sealTexts(String sealedName, String sealedTask, Long keyId) {
+        this.nameText = sealedName;
+        this.taskText = sealedTask;
+        this.textKeyId = keyId;
+    }
+
+
+    /** 먼저 {@code SUCCEEDED} 가 되어야 하는 같은 일의 하위 작업 번호다. */
+    public List<Long> dependsOn() {
+        String inner = dependsOnJson.substring(1, dependsOnJson.length() - 1).trim();
+        if (inner.isEmpty()) {
+            return List.of();
+        }
+        return Arrays.stream(inner.split(",")).map(String::trim).map(Long::valueOf).toList();
+    }
+}
