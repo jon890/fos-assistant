@@ -222,7 +222,7 @@ backend/src/main/resources/playbooks/<사이트 key>/
 | 한 번에 끝남 | 결제 넘기기가 열렸고(위험도 `PURCHASE` 승인 줄이 `SUCCEEDED` 이고 넘기기가 `PAYMENT`) 위 셋이 아니다. 로그인, 캡차, 앱 승인의 넘기기는 들어가도 된다 |
 | 실패 | 나머지. 판매처를 골랐지만 승인 줄이 생기지 않은 일도 여기 든다 |
 
-- 상품 주소는 고른 카드 `choice` 의 주소나 카드 없는 주문서 준비 승인 줄의 인자를 그 사용자의 key 로 풀어 읽고, 추적 인자와 조각을 뗀 뒤 비교한다. 비교 값은 남기지 않는다. 새 대화의 다시 맡김은 주문서 준비를 다시 불러 승인 줄이 생긴 일만 센다. 다른 대화의 같은 사용자 일이 기간 안에 없으면 주소를 읽지 못해도 다시 맡김이 아니고, 있는데 이 일의 주소를 읽지 못하면 `UNDECIDED` 다
+- 상품 주소는 고른 카드 `choice` 의 주소나 카드 없는 주문서 준비 승인 줄의 인자를 그 사용자의 key 로 풀어 읽고, 추적 인자와 조각을 뗀 뒤 비교한다. 비교 값은 남기지 않는다. 새 대화의 다시 맡김은 주문서 준비를 다시 불러 승인 줄이 생긴 일만 센다. 다른 대화의 같은 사용자 일이 기간 안에 없으면 주소를 읽지 못해도 다시 맡김이 아니고, 같은 상품이 없는데 이 일이나 뒤 일의 주소를 읽지 못한 것이 있으면 `UNDECIDED` 다
 - 판정은 매시간 도는 작업이 일의 끝에서 24시간이 지난 일을 한 번 판정해 일의 첫 turn 의 루트 실행 줄의 새 칸 `agent_execution.task_outcome`(JSON 글, `VARCHAR(1024)`)과 `task_ended_at` 에 전용 UPDATE 로 쓴다. 칸이 비어 있을 때만 쓰는 조건부 UPDATE 라 두 번 쓰지 않는다. 모양은 `{v: 1, connector, outcome, tokens, executionCount, toolBlocked, workaroundDone, playbook, endedAt}` 이다. `toolBlocked` 는 전용 도구 실패가 있었는지, `workaroundDone` 은 막힌 뒤 결과와 상관없이 결제 넘기기에 닿았는지, `playbook` 은 그 일이 읽은 저장소 playbook 버전이다. 아직 판정하지 않은 일은 화면에 "판정 대기" 수로만 보인다
 - 판정 중 정리된 대화의 카드처럼 읽을 수 없는 줄이 있어 결과를 정하지 못하면 `outcome` 을 `UNDECIDED` 로 두고 비율에서 뺀다. 결과 값은 `ONE_SHOT`, `RETRIED`, `HANDED_OFF`, `FAILED`, `ABANDONED`, `UNDECIDED` 다
 - 판정 규칙을 바꾸면 `v` 를 올리고 화면은 같은 `v` 끼리만 비율을 낸다

@@ -107,6 +107,25 @@ class TaskOutcomeJobTest {
 
 
     @Test
+    @DisplayName("다른 대화에서 다시 부른 주문서 준비의 상품 주소를 읽지 못하면 같은 상품인지 몰라 판정하지 못한다")
+    void leavesUndecidedWhenLaterUrlUnreadable() {
+        long user = data.user(false);
+        long conversation = data.next();
+        long root = data.turn(user, conversation, t0, true, 1, 1);
+        long action = data.purchase(user, conversation, root, t0.plusSeconds(60), "SUCCEEDED");
+        data.handoff(action, "PAYMENT", null, t0.plusSeconds(600), "DONE");
+        data.card(user, conversation, root, t0.plusSeconds(30), URL, action, "CHOSEN");
+        long other = data.next();
+        long otherRoot = data.turn(user, other, t0.plusSeconds(3600), true, 1, 1);
+        data.purchase(user, other, otherRoot, t0.plusSeconds(3610), "PENDING");
+
+        job.judgeSettled(now);
+
+        assertThat(read(root).path("outcome").stringValue()).isEqualTo("UNDECIDED");
+    }
+
+
+    @Test
     @DisplayName("사람에게 넘긴 일, 사지 않기로 한 일, 막힌 도구와 실패를 결과대로 적는다")
     void judgesHandoffAbandonAndFailure() {
         long user = data.user(false);

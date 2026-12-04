@@ -139,8 +139,8 @@ public class TaskOutcomeJob {
 
 
     /**
-     * 같은 사용자가 끝 뒤 기간 안에 다른 대화에서 같은 플러그인으로 같은 상품의 주문서 준비를 다시 불렀는가(승인 줄이 있는 일). 그런 일이 없으면 거짓이고, 있는데 이 일의 상품
-     * 주소를 읽지 못했으면 정할 수 없어 null 이다.
+     * 같은 사용자가 끝 뒤 기간 안에 다른 대화에서 같은 플러그인으로 같은 상품의 주문서 준비를 다시 불렀는가(승인 줄이 있는 일). 그런 일이 없으면 거짓이다.
+     * 같은 상품이 하나라도 있으면 참이고, 이 일이나 뒤 일의 상품 주소를 읽지 못해 확인할 수 없으면 null 이다.
      */
     private Boolean reordered(PurchaseTask task, List<PurchaseTask> all, Instant end) {
         Instant until = end.plus(properties.reorderWindow());
@@ -157,7 +157,11 @@ public class TaskOutcomeJob {
             return null;
         }
         String product = sameProduct(task.productUrl());
-        return later.stream().anyMatch(other -> other.productUrl() != null && product.equals(sameProduct(other.productUrl())));
+        if (later.stream().anyMatch(other -> other.productUrl() != null && product.equals(sameProduct(other.productUrl())))) {
+            return true;
+        }
+        // 뒤 일의 주소를 읽지 못했으면 같은 상품일 수 있어 정하지 않는다.
+        return later.stream().anyMatch(other -> other.productUrl() == null) ? null : false;
     }
 
 
