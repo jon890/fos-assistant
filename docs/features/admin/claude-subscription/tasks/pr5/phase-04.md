@@ -30,7 +30,7 @@
 
 `@Scheduled(cron = "${assistant.subscription.expiry-cron}")` 의 `runScheduled()` 와 테스트가 부르는 `checkAll()`. 사용자마다 예외를 삼키고 다음 사용자로 간다. 선언을 읽지 못했으면 아무것도 하지 않는다.
 
-### 2. `ProviderCredentialStore.markExpiryNoticed(userId, provider, revision, title, body)`
+### 2. `ProviderCredentialStore.markExpiryNoticed(phase 03 커밋이 거절 쓰기와 함께 더했다) (userId, provider, revision, title, body)`
 
 잠그고 다시 읽어 조건이 맞으면 `expiryNoticeAt` 을 쓰고 `SUBSCRIPTION_TOKEN_EXPIRING` 알림(갈 곳 `AI_SUBSCRIPTION`)을 남긴다. 썼으면 참이다.
 
@@ -64,9 +64,8 @@ node scripts/dev/check-local.ts --fast
 | 파일 | 변경 |
 |---|---|
 | `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialExpiryNotice.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/subscription/application/ProviderCredentialStore.java` | 수정 |
 | `backend/src/main/resources/application.yml` | 수정 |
-| `backend/src/test/resources/` 의 테스트 설정 | 수정 |
+| `backend/src/test/resources/application-test.yml` | 수정 |
 | `backend/src/main/resources/quality/bundles/claude-subscription.json` | 수정 |
 | `docs/features/admin/claude-subscription/README.md` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/subscription/application/ProviderCredentialExpiryNoticeTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/subscription/ProviderCredentialExpiryNoticeTest.java` | 신규 |

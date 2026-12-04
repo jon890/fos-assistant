@@ -60,6 +60,8 @@ assistant:
     # 개인 구독 토큰을 에이전트 profile 마다 있어야 할 상태로 맞추는 시각(Claude 구독 설계 「토큰 반영」). 기동할 때도 한 번 돈다
     reconcile-cron: "30 */10 * * * *"
     reconcile-on-start: true
+    # 넣은 날로부터 선언의 수명에서 미리 알릴 일수를 뺀 날이 지난 토큰에 만료 미리 알림을 남기는 시각(Claude 구독 스펙 REQ9)
+    expiry-cron: "0 15 9 * * *"
   people:
     # 첫 로그인에 만든 기본 에이전트에 켜는 도구다. 셸 계열은 실행 공간 정책에 등록된 profile 에서만 켜고,
     # 등록되지 않았으면 빼고 나머지만 켠다(ADR-20261008-default-toolsets).
