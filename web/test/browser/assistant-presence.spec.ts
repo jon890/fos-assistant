@@ -130,13 +130,22 @@ test("가운데 묶음은 막대 위에 겹쳐 떠 대화 영역을 밀어내지
   const box = (await presence(page, testInfo).boundingBox())!;
   expect(box.y + box.height).toBeGreaterThan(barBox.y + barBox.height);
   // rule-69: 묶음을 빼도 대화 스크롤 상자와 입력창 자리가 같다. 묶음이 레이아웃 흐름 밖에 있다.
+  // 두 상태를 한 번의 동기 실행 안에서 재서, 그 사이 다른 갱신이 끼어 배치가 바뀌는 경우를 뺀다.
   const scroll = page.getByTestId("message-scroll");
-  const composer = page.getByRole("textbox", { name: "메시지" });
-  const shown = { scroll: (await scroll.boundingBox())!, composer: (await composer.boundingBox())! };
-  await presence(page, testInfo).evaluate((node) => ((node as HTMLElement).style.display = "none"));
-  expect((await scroll.boundingBox())!).toEqual(shown.scroll);
-  expect((await composer.boundingBox())!).toEqual(shown.composer);
-  await presence(page, testInfo).evaluate((node) => ((node as HTMLElement).style.display = ""));
+  const boxes = await presence(page, testInfo).evaluate((node) => {
+    const element = node as HTMLElement;
+    const read = () =>
+      ['[data-testid="message-scroll"]', 'textarea[aria-label="메시지"]'].map((selector) => {
+        const rect = document.querySelector(selector)!.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      });
+    const shown = read();
+    element.style.display = "none";
+    const hidden = read();
+    element.style.display = "";
+    return { shown, hidden };
+  });
+  expect(boxes.hidden).toEqual(boxes.shown);
   // 대화 첫 줄은 맨 위로 올려도 묶음 아래에서 시작해 얼굴과 이름에 가리지 않는다.
   await scroll.evaluate((node) => node.scrollTo({ top: 0 }));
   const first = (await page.getByTestId("user-message").first().boundingBox())!;
