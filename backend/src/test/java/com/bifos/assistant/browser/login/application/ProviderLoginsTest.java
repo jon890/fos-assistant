@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -363,7 +364,7 @@ class ProviderLoginsTest {
     void savedAccountValuesFillOnlyTheirHost() {
         when(saved.available()).thenReturn(true);
         when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
-        when(saved.open(OWNER, "momo-id.net")).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+        when(saved.open(eq(OWNER), eq("momo-id.net"), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
             SECRET.getBytes(StandardCharsets.UTF_8))));
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         onFormSubmit = () -> {
@@ -394,7 +395,7 @@ class ProviderLoginsTest {
 
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(typed).isEmpty();
-        verify(saved, never()).open(anyLong(), anyString());
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
         verify(saved, never()).markAttempt(anyLong(), anyString());
         verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
     }
@@ -428,7 +429,7 @@ class ProviderLoginsTest {
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).isEmpty();
-        verify(saved, never()).open(anyLong(), anyString());
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
         assertThat(cdp.closed).contains(LOGIN_TAB);
     }
 
@@ -766,7 +767,7 @@ class ProviderLoginsTest {
         assertThat(providerPresses()).isEqualTo(1);
         verify(saved).markAttempt(OWNER, "example.com");
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
-        verify(saved, never()).open(anyLong(), anyString());
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
         assertThat(cdp.closed).contains(LOGIN_TAB);
         assertThat(loginHold.held(OWNER)).isFalse();
     }
@@ -833,7 +834,7 @@ class ProviderLoginsTest {
     void reloginFillsAccountValues() {
         remembered(LABEL);
         when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
-        when(saved.open(OWNER, "momo-id.net")).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+        when(saved.open(eq(OWNER), eq("momo-id.net"), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
             SECRET.getBytes(StandardCharsets.UTF_8))));
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         onFormSubmit = () -> {
@@ -849,7 +850,7 @@ class ProviderLoginsTest {
         verify(saved).markAttempt(OWNER, "momo-id.net");
         verify(saved).record(OWNER, "momo-id.net", SavedLoginEvent.USED, null);
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
-        verify(saved, never()).open(OWNER, "example.com");
+        verify(saved, never()).open(eq(OWNER), eq("example.com"), anySet());
         assertThat(loginHold.held(OWNER)).isFalse();
     }
 

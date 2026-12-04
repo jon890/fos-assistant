@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - **개정(2026-12-04)**: `assistant.user-execution.max-running` 의 기본값을 5로 올린다. 하위 작업 4자리와 대화 한 자리가 함께 들어가게 하려는 것이다. 하위 작업 안에서 맡긴 실행은 한 자리를 남기는 판정과 하위 작업 4자리 판정을 같은 잠금 안에서 받는다([ADR-20261204 / subtask-scheduling](../../backend/docs/adr/ADR-20261204-subtask-scheduling.md)). 세는 방법은 그대로다.
-- **결정**: Control Plane 이 Hermes 에 제출하는 실행을 사용자마다 센다. 한 사용자가 동시에 쥘 수 있는 자리는 `assistant.user-execution.max-running`(기본 4)이다.
+- **결정**: Control Plane 이 Hermes 에 제출하는 실행을 사용자마다 센다. 한 사용자가 동시에 쥘 수 있는 자리는 `assistant.user-execution.max-running`(기본 5)이다.
   세는 기준은 인증된 사용자다. 실행 줄의 `user_id` 와 turn 을 연 사용자를 쓰고 요청 본문의 값은 보지 않는다.
 
   한 사용자가 쥔 자리는 아래 셋의 합이다.

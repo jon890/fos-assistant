@@ -1,0 +1,23 @@
+package com.bifos.assistant.browser.login.application;
+
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 카드 로그인이 끝난 것을 서버가 확인했는지 본다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」 의 3). 진행 기록이 끝(저장
+ * 포함)을 보았거나 판정이 끝 단계였을 때만 참이다. 원격 화면에서 값 없이 마쳤거나 승인을 기다리면 거짓이라, 로그인 상태를 확인하지 못하면 연결됐다고 말하지 않는다.
+ */
+@Component
+@RequiredArgsConstructor
+public class CardLoginFinish {
+
+    private final BrowserLogins logins;
+
+
+    /** 그 주인의 그 넘기기 카드 로그인이 끝났는가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
+    public boolean loggedIn(Long userId, UUID key) {
+        return logins.entry(userId, key).filter(entry -> entry.finished || entry.step == LoginStep.DONE).isPresent();
+    }
+}

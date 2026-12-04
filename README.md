@@ -235,14 +235,6 @@ One family actually uses it, and that is the only deployment so far.
 Java, Node.js, pnpm, Bun, and Python versions are pinned in [`.tool-versions`](.tool-versions) at the repository root, and CI reads the same file.
 Run `mise install` (or `asdf install`) in the repository root to match them.
 
-On macOS, Homebrew mise older than 2026.12.2 fails `mise install` while checking pnpm's signature.
-That build's HTTP client cannot speak TLS 1.3 to the Sigstore trust-root server.
-Lowering the pnpm version fails with the same error.
-12.21.0 and 12.25.1 are both signed by the release workflow, and only a binary already on disk runs.
-mise 2026.12.2 and newer use rustls for that connection, and the signature check passes.
-If Homebrew stable is older, use the binary from the [mise releases](https://github.com/jdx/mise/releases).
-Leave signature checks on.
-
 | Tool | Version |
 | --- | --- |
 | Java, Node.js, pnpm, Bun, Python | [`.tool-versions`](.tool-versions). Python runs the Hermes plugin tests and only its major.minor is pinned |
