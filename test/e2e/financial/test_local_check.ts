@@ -19,6 +19,7 @@ function fixture() {
     if (executable) chmodSync(target, 0o755);
   }
   put("scripts/dev/check-local.ts", readFileSync(join(repo, "scripts/dev/check-local.ts"), "utf8"));
+  put("scripts/ci/ci-paths.mjs", readFileSync(join(repo, "scripts/ci/ci-paths.mjs"), "utf8"));
   for (const name of inputs) put(name, "baseline");
   for (const name of ["check-public-safe", "quality", "check-mysql-migration", "check-connectors", "check-plugin-versions"]) put(`scripts/checks/${name}.ts`, "process.exit(0);\n");
   function git(...args: string[]) {
