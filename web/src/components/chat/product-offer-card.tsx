@@ -25,14 +25,14 @@ const won = (value: number) => `${WON.format(value)}원`;
 /**
  * 상품 고르기 카드다(docs/features/connectors/purchase-flow/design.md 의 「카드 그리기」). 플러그인이 낸 원문만으로 그리고
  * 서비스 이름을 모른다. 옵션과 수량을 바꾸면 판매처 단추의 예상 합계가 바뀌고, 판매처 단추를 누르면 서버가 다시 계산해
- * 그 판매처의 승인 카드를 연다. 수명은 서버 시각(`expiresAt`)으로 정한다. 카드가 떠도 옆 패널을 열지 않는다.
+ * 그 판매처의 주문 진행을 시작한다. 수명은 서버 시각(`expiresAt`)으로 정한다. 카드가 떠도 옆 패널을 열지 않는다.
  */
 export function ProductOfferCard({
   offer,
   onChanged,
 }: {
   offer: ProductOffer;
-  /** 고르기나 취소가 카드를 바꿨다. 받은 카드로 바꿔 그리고, 고르기면 승인 카드를 다시 읽는다 */
+  /** 고르기나 취소가 카드를 바꿨다. 받은 카드로 바꿔 그리고, 고른 결과를 화면에 반영한다 */
   onChanged: (next: ProductOffer | null) => void;
 }) {
   const snapshot = offer.snapshot;
@@ -63,7 +63,7 @@ export function ProductOfferCard({
   const status = expired
     ? "시간이 지나 고를 수 없어요. 다시 찾아 달라고 말씀해 주세요."
     : offer.status === "CHOSEN" && offer.choice
-      ? `${offer.choice.store}에서 ${won(offer.choice.total_krw)}으로 골랐어요. 승인 카드에서 확인해 주세요.`
+      ? `${offer.choice.store}에서 ${won(offer.choice.total_krw)}으로 주문 진행을 요청했어요.`
       : offer.status === "CANCELLED"
         ? "취소했어요"
         : "옵션과 수량을 고르고 판매처를 눌러 주세요";

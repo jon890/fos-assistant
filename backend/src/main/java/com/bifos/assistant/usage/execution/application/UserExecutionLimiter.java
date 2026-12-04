@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -151,6 +152,17 @@ public class UserExecutionLimiter implements InterruptibleWork {
      * @throws IllegalStateException {@code CHILD} 나 {@code BACKGROUND} 를 활성 트랜잭션 안에서 불렀다
      */
     public <T> T admit(Long userId, ExecutionAdmission admission, Supplier<T> create) {
+        return admit(userId, admission, () -> false, create);
+    }
+
+
+    /**
+     * {@link #admit(Long, ExecutionAdmission, Supplier)} 와 같고, {@code SUBTASK_DESCENDANT} 면 같은 잠금 안에서 하위 작업 4자리가 찼는지도
+     * 본다(docs/features/agent/multi-task-card/design.md 의 「차례 정하기」).
+     *
+     * @param subtaskSlotsFull 잠금 안에서 부른다. 참이면 거절한다
+     */
+    public <T> T admit(Long userId, ExecutionAdmission admission, BooleanSupplier subtaskSlotsFull, Supplier<T> create) {
         if (admission == ExecutionAdmission.TURN_ROOT) {
             return create.get();
         }
@@ -163,19 +175,40 @@ public class UserExecutionLimiter implements InterruptibleWork {
         try {
             UserExecutionProperties settings = properties.current();
             Usage usage = usage(userId);
-            int reserve = admission == ExecutionAdmission.BACKGROUND_CHILD
+            int reserve = admission == ExecutionAdmission.BACKGROUND_CHILD || admission == ExecutionAdmission.SUBTASK_DESCENDANT
                 ? Math.max(1, settings.backgroundReserve())
                 : settings.backgroundReserve();
             boolean full;
             if (admission == ExecutionAdmission.CHILD) {
                 full = usage.total() >= settings.maxRunning();
             } else {
-                full = usage.total() + 1 + reserve > settings.maxRunning();
+                full = usage.total() + 1 + reserve > settings.maxRunning()
+                    || admission == ExecutionAdmission.SUBTASK_DESCENDANT && subtaskSlotsFull.getAsBoolean();
             }
             if (full) {
                 throw reject(userId, admission.name(), usage, settings.maxRunning());
             }
             return create.get();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+
+    /**
+     * 그 사용자의 잠금을 쥔 채 {@code work} 를 부른다. 하위 작업 차례 정하기가 4자리를 세고 줄을 바꾸는 일을 손자의 한도 판정과 겹치지 않게
+     * 한다. 안에서 Hermes 를 부르거나 기다리지 않는다. 안에서 바꾼 줄은 잠금을 놓기 전에 커밋해야 하므로 활성 트랜잭션 안에서 부르면 거절한다.
+     *
+     * @throws IllegalStateException 활성 트랜잭션 안에서 불렀다
+     */
+    public <T> T underUserLock(Long userId, Supplier<T> work) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("work under the user lock must run outside a transaction");
+        }
+        ReentrantLock lock = lockOf(userId);
+        lock.lock();
+        try {
+            return work.get();
         } finally {
             lock.unlock();
         }

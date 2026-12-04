@@ -142,6 +142,25 @@ class McpDelegateWaitTest {
 
 
     @Test
+    @DisplayName("wait 가 거짓이면 실행 중인 자식의 번호를 돌려주고 결과를 가져가지 않는다")
+    void returnsExecutionWithoutWaiting() throws Exception {
+        stub().willAnswer(McpDelegateWaitTest::completed);
+        holdChild();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+
+        JsonNode result = result(send(toolCall(arguments("오래 걸리는 일").put("wait", false),
+            McpCallSigner.context(token, "agent_delegate", root, root, "call_" + UUID.randomUUID()))));
+
+        assertThat(result.path("status").asString()).isEqualTo("RUNNING");
+        assertThat(result.has("note")).isFalse();
+        assertThat(result.has("output")).isFalse();
+        release.countDown();
+        assertThat(awaitFinished(result.path("execution_id").asLong()).resultDeliveredAt()).isNull();
+    }
+
+
+    @Test
     @DisplayName("상한을 넘긴 맡김은 RUNNING 과 짧게 끝내라는 note 를 주고 전했다고 적지 않는다")
     void returnsRunningWithNoteWhenChildOutlastsLimit() throws Exception {
         stub().willAnswer(McpDelegateWaitTest::completed);

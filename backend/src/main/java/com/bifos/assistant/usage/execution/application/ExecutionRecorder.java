@@ -7,6 +7,7 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
+import com.bifos.assistant.usage.execution.application.port.SubtaskSlots;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.ExecutionConversation;
@@ -14,6 +15,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionObservationRepository;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
@@ -21,6 +23,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 에이전트 turn 하나를 한 줄로 남긴다. 그래야 사용량을 사용자, 모델, provider 로 되짚을 수 있다.
@@ -39,6 +42,9 @@ public class ExecutionRecorder {
     private final ExecutionContextSourceWriter contextSources;
     private final ExecutionCompletionRecorder completion;
     private final ExecutionObservationRepository observations;
+    private final SubtaskExecutionRepository subtaskExecutions;
+    private final SubtaskSlots subtaskSlots;
+    private final TransactionTemplate transactions;
 
 
     /**
@@ -201,18 +207,23 @@ public class ExecutionRecorder {
             modelTier,
             requestReceivedAt,
             effortSource(requested),
-            admissionOf(conversation, parentExecutionId, rootExecutionId, delegationKey));
+            parentExecutionId == null ? null : subtaskExecutions.findSubtaskId(parentExecutionId));
     }
 
 
     /**
      * 부모가 있으면 자식, 대화만 있으면 대화 turn 의 루트, 둘 다 없으면 백그라운드 실행이다. 부모 없이 위임 키가 있는 실행(스킬 맡기기, 비서 중심
-     * 대화 스펙 REQ10)은 turn 자리를 쥐지 않으므로 자식처럼 사용자 한도로 센다(ADR-069).
+     * 대화 스펙 REQ10)은 turn 자리를 쥐지 않으므로 자식처럼 사용자 한도로 센다(ADR-069). 부모가 하위 작업에 딸렸으면 하위 작업 안의
+     * 위임이다(docs/features/agent/multi-task-card/design.md 의 「차례 정하기」).
      */
     private ExecutionAdmission admissionOf(
-        ExecutionConversation conversation, Long parentExecutionId, Long rootExecutionId, DelegationKey delegationKey) {
+        ExecutionConversation conversation, Long parentExecutionId, Long rootExecutionId, DelegationKey delegationKey,
+        Long parentSubtaskId) {
         if (parentExecutionId == null && conversation != null && delegationKey != null) {
             return ExecutionAdmission.CHILD;
+        }
+        if (parentSubtaskId != null) {
+            return ExecutionAdmission.SUBTASK_DESCENDANT;
         }
         if (parentExecutionId != null) {
             Long rootId = rootExecutionId == null ? parentExecutionId : rootExecutionId;
@@ -243,11 +254,14 @@ public class ExecutionRecorder {
         ModelTier modelTier,
         Instant requestReceivedAt,
         ReasoningEffortSource effortSource,
-        ExecutionAdmission admission) {
+        Long parentSubtaskId) {
+        ExecutionAdmission admission = admissionOf(
+            conversation, parentExecutionId, rootExecutionId, delegationKey, parentSubtaskId);
         AgentExecution execution = limiter.admit(
             user.id(),
             admission,
-            () -> executions.save(base(user, conversation, agent)
+            () -> subtaskSlots.full(user.id()),
+            () -> inSubtask(parentSubtaskId, executions.save(base(user, conversation, agent)
                 .hermesSessionId(hermesSessionId)
                 .delegationKey(delegationKey == null ? null : delegationKey.value())
                 .parentExecutionId(parentExecutionId)
@@ -264,9 +278,18 @@ public class ExecutionRecorder {
                 .runtimeFingerprint(context.runtimeFingerprint())
                 .instructionsHash(context.instructionsHash())
                 .status(ExecutionStatus.RUNNING)
-                .build()));
+                .build())));
         contextSources.write(execution.id(), context.sources());
         return execution;
+    }
+
+
+    /** 하위 작업 안에서 맡긴 실행이면 부모의 하위 작업을 같은 잠금 안에서 적는다. 그래야 다음 판정이 이 줄을 4자리에 센다. */
+    private AgentExecution inSubtask(Long subtaskId, AgentExecution saved) {
+        if (subtaskId != null) {
+            transactions.executeWithoutResult(status -> subtaskExecutions.assign(saved.id(), subtaskId));
+        }
+        return saved;
     }
 
 
