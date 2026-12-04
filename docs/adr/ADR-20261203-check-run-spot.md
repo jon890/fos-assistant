@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-12-03
+- **개정(2026-12-04)**: 결과는 요약 알림 줄 대신 [살펴보기 결과 메시지](../features/proactive/check-result-message/design.md) 로 남고, 자세히 보기에 검사를 마친 결과 블록의 렌더링을 둔다. 모델의 답 전문은 지금처럼 옮기지 않는다.
 - **decision-type**: `architecture`
 - **areas**: `proactive`, `chat`, `data`
 - **현재 규칙의 원본**: [지난 대화 화면 없애기 설계](../features/chat/history-removal/design.md) 의 "살펴보기가 도는 자리(PR1)" 부터 "매일 깨우기 건너뛰기(PR1)" 까지, 구현한 뒤에는 [`docs/features/proactive/proactive/README.md`](../features/proactive/proactive/README.md). 아직 구현하지 않았다

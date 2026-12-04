@@ -69,6 +69,7 @@ PR3 은 웹과, Control Plane 카드 응답의 칸 하나(`delegationIds`)를 �
 | 보관함 대화의 답 자리 | `useJellyFace`, `useLiveAvatar` | 대화 에이전트가 기본 비서가 아니어도 답 자리 캐릭터를 둔다. 캐릭터는 답 줄 문맥(`useAnswerAgent`)의 에이전트 색이다. 위 막대 얼굴은 지금처럼 기본 대화만이다 |
 
 움직이지 않는 자리의 이름표(맡김 줄, 승인 카드의 요청자, 에이전트 목록, 보관함 답 옆)는 `AgentBadge` 그대로다(스펙 DECISION27).
+개정(2026-12-04): [화면에서 잘 보이는 비서 설계](../assistant-presence/design.md) 의 "원 배지 없애기(PR2)" 가 `AgentBadge` 를 지웠다. 위 자리는 모두 움직이지 않는 `AgentAvatar`(`idle`, `still`)다.
 
 [큰 작업 카드 스펙](../../agent/multi-task-card/spec.md) DECISION24 는 `agent_delegate` 위임의 결과 도착 줄을 만들지 않기로 했다(그 PR1-4). 그 뒤 새로 생기는 결과 줄은 Hermes 내장 위임 결과 줄이고, 결과 도착 줄은 이미 저장된 옛 줄만 그린다. 맡긴 일의 끝남과 실패는 그때부터 카드의 캐릭터(REQ9)가 보인다. 이 PR 은 두 줄의 부품을 함께 바꿔 어느 쪽이 먼저 머지돼도 결과 줄이 캐릭터로 보인다. 큰 작업 카드의 일 카드(`taskId` 가 없는 카드)는 `delegationIds` 가 비어 진행 중이면 생각 중으로 보인다. 일의 하위 작업 줄을 캐릭터로 바꾸는 것은 그 기능이 정한다.
 
@@ -189,6 +190,8 @@ SVG 안 그라데이션의 id 는 `useId` 로 부품마다 다르게 한다. 한
 ### 캐릭터 색과 배지(PR3)
 
 `AgentAvatar({ agent, mood, motion, className })` 는 크기 상자(`className`, 예: `size-6`) 안에 `AgentJelly` 를 꽉 채운다.
+
+개정(2026-12-04): [화면에서 잘 보이는 비서 설계](../assistant-presence/design.md) 의 "원 배지 없애기(PR2)" 가 이 절을 바꿨다. 이모지를 고르지 않은 에이전트는 배지가 없고 `initialOf` 는 지웠다. 대화 화면 밖(목록, 설정)은 선택 속성 `primary` 로 기본 비서를 알리고, 주면 문맥보다 앞선다. 아래 표의 "이름 첫 글자" 는 옛 규칙의 기록이다.
 
 | 대화 상대 | 몸 색 | 배지 |
 | --- | --- | --- |
