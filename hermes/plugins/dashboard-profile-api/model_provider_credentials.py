@@ -18,7 +18,6 @@ import shutil
 import tempfile
 
 from .common import (
-    MANAGED_MARKER,
     _atomic_private_write,
     _env_line,
     _env_line_key,
@@ -30,6 +29,15 @@ from .common import (
     _service_profile,
     logger,
 )
+from .model_provider_files import (
+    PROFILE_HOME,
+    _legacy,
+    _marked_declaration,
+    _operator_owned,
+    _plugin_target,
+    _profile_dirs,
+    _revision_marker,
+)
 from .model_providers import DECLARATION_ID_RE, DECLARATION_ROOT, PLUGIN_ROOT_ENV, _load_declarations
 
 CREDENTIAL_PATH = "/api/model-provider-credentials"
@@ -39,16 +47,10 @@ CREDENTIAL_ROUTES = frozenset({
 })
 # Control Plane 이 넣거나 바꿀 때마다 정하는 비밀이 아닌 번호다.
 REVISION_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
-# 선언의 플러그인 설정 값 안에서 그 profile 디렉터리로 바꾸는 자리다. 로그인 폴더처럼 profile 마다 다른 값에 쓴다.
-PROFILE_HOME = "{profileHome}"
 PROVIDER_READS_TOKEN = "PROVIDER_READS_TOKEN"
 IMAGE_NOT_NATIVE = "IMAGE_NOT_NATIVE"
 # 플러그인 표식만 있는 profile 에 운영자가 둔 provider 자료(토큰 env 줄, 플러그인 폴더, 설정)가 이미 있어 쓰지 않는다.
 OPERATOR_OWNED = "OPERATOR_OWNED"
-
-
-def _revision_marker(home: pathlib.Path, provider: str) -> pathlib.Path:
-    return home / (".fos-model-provider-%s.json" % provider)
 
 
 def _marker_value(declaration: dict, revision: str) -> bytes:
@@ -57,21 +59,6 @@ def _marker_value(declaration: dict, revision: str) -> bytes:
             "credential": {"env": declaration["credential"]["env"]}, "pluginSettings": declaration["pluginSettings"],
             "models": [{"id": model["id"]} for model in declaration["models"]]}
     return json.dumps({"revision": revision, "declaration": kept}, ensure_ascii=False, sort_keys=True).encode()
-
-
-def _marked_declaration(home: pathlib.Path, provider: str):
-    """표식 파일에 남긴 선언이다. 없거나 읽지 못하면 None 이다."""
-    try:
-        value = json.loads(_revision_marker(home, provider).read_text(encoding="utf-8"))
-        declaration = value["declaration"]
-        return declaration if isinstance(declaration, dict) and declaration.get("id") == provider else None
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-
-
-def _plugin_target(home: pathlib.Path, declaration: dict) -> pathlib.Path:
-    """Hermes 가 profile 마다 훑는 provider 플러그인 자리다(`providers/__init__.py` 의 `_user_plugins_dir`)."""
-    return home / "plugins" / "model-providers" / declaration["plugin"]
 
 
 def _plugin_source(declaration: dict):
@@ -85,17 +72,6 @@ def _plugin_source(declaration: dict):
 def _settings(declaration: dict, home: pathlib.Path) -> dict:
     return {key: value.replace(PROFILE_HOME, str(home)) if isinstance(value, str) else value
             for key, value in declaration["pluginSettings"].items()}
-
-
-def _profile_dirs(declaration: dict, home: pathlib.Path) -> list:
-    """`{profileHome}` 로 시작하는 설정 값이 가리키는 그 profile 아래 디렉터리다. 지울 때 함께 지운다."""
-    result = []
-    for value in declaration["pluginSettings"].values():
-        if isinstance(value, str) and value.startswith(PROFILE_HOME + "/"):
-            path = pathlib.Path(value.replace(PROFILE_HOME, str(home), 1))
-            if home in path.parents:
-                result.append(path)
-    return result
 
 
 def _dict(parent: dict, key: str) -> dict:
@@ -229,26 +205,6 @@ def _home(profile: str):
     if not _service_profile(home):
         return None, _rejected("관리 표식이 없는 profile 이다", 401)
     return home, None
-
-
-def _legacy(home: pathlib.Path) -> bool:
-    """관리 표식 없이 플러그인 표식만 있는 profile 인가. 사람이 만든 profile 이라 운영자 자료가 있을 수 있다."""
-    return not (home / MANAGED_MARKER).is_file()
-
-
-def _operator_owned(home: pathlib.Path, declaration: dict, config: dict) -> bool:
-    """이 서비스가 쓴 표식 없이 provider 자료가 이미 있는가. 있으면 운영자가 둔 것이므로 덮어쓰지 않는다."""
-    if _revision_marker(home, declaration["id"]).is_file():
-        return False
-    env_path = home / ".env"
-    text = env_path.read_text(encoding="utf-8") if env_path.is_file() else ""
-    if any(_env_line_key(line) == declaration["credential"]["env"] for line in text.splitlines()):
-        return True
-    if any(path.exists() for path in [_plugin_target(home, declaration), *_profile_dirs(declaration, home)]):
-        return True
-    provider = declaration["hermesProvider"]
-    return bool(((config.get("plugins") or {}).get("entries") or {}).get(provider)
-                or ((config.get("providers") or {}).get(provider) or {}).get("models"))
 
 
 def _answer(changed: bool, reason=None):
