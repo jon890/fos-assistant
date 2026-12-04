@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import { originalRequest, type TaskCard } from "@/lib/task-card";
+import { originalRequest, taskCardKey, type TaskCard } from "@/lib/task-card";
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
 import { scrollToTask } from "./task-stop-actions";
@@ -50,6 +50,18 @@ export function taskCardNavigation({
     },
     /** 「다시 맡기기」 다. 원래 요청을 입력창에 채운다. 그 답을 받지 않았으면 답을 열어 묶음의 질문을 읽는다. */
     onRetry: async (card: TaskCard) => {
+      // 맡긴 답이 없는 카드(사람이 `/` 스킬로 맡긴 일)는 그 질문이 원래 요청이다.
+      if (card.answerExecutionId === null) {
+        const asked =
+          card.anchorMessageId === null
+            ? null
+            : await paging.openMessage({ messageId: card.anchorMessageId });
+        const question = asked?.find(
+          (turn) => turn.id === card.anchorMessageId,
+        );
+        if (question) setDraft(question.content);
+        return;
+      }
       const loaded = await paging.openMessage({
         executionId: card.answerExecutionId,
       });
@@ -66,16 +78,20 @@ export function taskCardNavigation({
     /** 그 카드로 간다. 카드가 달린 답이 이전 버전으로 숨었거나 아직 받지 않았으면 그 답을 먼저 연다. */
     goTo: async (card: TaskCard) => {
       setPanelTarget(null);
-      if (!shownAnswers.has(card.answerExecutionId)) {
+      if (
+        card.answerExecutionId !== null &&
+        !shownAnswers.has(card.answerExecutionId)
+      ) {
         const loaded = await paging.openMessage({
           executionId: card.answerExecutionId,
         });
-        const answer = loaded && answerOf(loaded, card.answerExecutionId);
+        const answer =
+          loaded && answerOf(loaded, card.answerExecutionId as number);
         if (answer) paging.jumpTo(answer.id);
       }
       // 버전을 바꾸거나 답을 받았으면 카드가 그려진 다음 그림에서 찾는다.
       window.requestAnimationFrame(() =>
-        window.requestAnimationFrame(() => scrollToTask(card.taskId)),
+        window.requestAnimationFrame(() => scrollToTask(taskCardKey(card))),
       );
     },
   };

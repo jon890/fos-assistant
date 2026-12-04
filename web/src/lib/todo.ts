@@ -55,10 +55,10 @@ export function activeAskAnswer(
 
 /** 위 막대 한 줄을 세는 원본이다 */
 export type ProgressCounts = {
-  /** 진행 중인 맡긴 일 카드 번호다 */
-  running: readonly number[];
-  /** 확인 필요인 맡긴 일 카드 번호다 */
-  needing: readonly number[];
+  /** 진행 중인 맡긴 일 카드의 열쇠(`taskCardKey`)다 */
+  running: readonly string[];
+  /** 확인 필요인 맡긴 일 카드의 열쇠다 */
+  needing: readonly string[];
   /** 카드에 딸리지 않은 묻는 카드, 넘기기, 승인과 다른 대화에서 기다리는 승인과 넘기기의 수다 */
   loose: number;
 };
@@ -71,7 +71,7 @@ export type ProgressCounts = {
  */
 export function progressLine(
   counts: ProgressCounts,
-): { text: string; card: number | null } | null {
+): { text: string; card: string | null } | null {
   const needs = counts.needing.length + counts.loose;
   if (needs > 0)
     return {

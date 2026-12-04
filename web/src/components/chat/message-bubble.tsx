@@ -17,6 +17,7 @@ import { ActivityBlock } from "./activity/activity-block";
 import { MessageActions } from "./message-actions";
 import type { VersionSlot } from "@/lib/message-versions";
 import { DelegationLines } from "./delegation-lines";
+import { DeliveryRetry } from "./delivery-retry";
 import { SystemMessage } from "./system-message";
 import { UserMessageRow } from "./user-message-bubbles";
 import type { DelegationLine } from "@/lib/delegation";
@@ -223,6 +224,16 @@ function MessageBubbleRow({
         />
       </div>
       <DelegationLines lines={delegations} />
+      {/* 알림 줄 없이 온 결과 답의 묶음이 실패하거나 멈췄으면 이 답 아래에 다시 전달 단추를 둔다 */}
+      {turn.delivery ? (
+        <DeliveryRetry
+          deliveryId={turn.delivery.id}
+          status={turn.delivery.status}
+          onRetry={onRetryDelivery}
+          retrying={deliveryRetrying}
+          className="mt-2"
+        />
+      ) : null}
       {turn.status === "CANCELLED" ? (
         <p
           data-testid="stopped-mark"

@@ -61,18 +61,18 @@ test("이전 버전의 답을 보고 있으면 없고, 최신 버전이면 그 �
 
 test("위 막대 한 줄은 확인 필요를 먼저, 없으면 진행 중을 센다", () => {
   assert.equal(progressLine({ running: [], needing: [], loose: 0 }), null);
-  assert.deepEqual(progressLine({ running: [7], needing: [], loose: 0 }), {
+  assert.deepEqual(progressLine({ running: ["task:7"], needing: [], loose: 0 }), {
     text: "맡긴 일 1건 진행 중",
-    card: 7,
+    card: "task:7",
   });
-  assert.deepEqual(progressLine({ running: [7, 8], needing: [], loose: 0 }), {
+  assert.deepEqual(progressLine({ running: ["task:7", "work:8"], needing: [], loose: 0 }), {
     text: "맡긴 일 2건 진행 중",
     card: null,
   });
   // 확인 필요가 있으면 진행 중은 글에 들지 않는다.
-  assert.deepEqual(progressLine({ running: [7], needing: [9], loose: 0 }), {
+  assert.deepEqual(progressLine({ running: ["task:7"], needing: ["work:9"], loose: 0 }), {
     text: "확인할 일 1건",
-    card: 9,
+    card: "work:9",
   });
 });
 

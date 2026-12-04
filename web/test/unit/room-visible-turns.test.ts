@@ -49,3 +49,22 @@ test("답 뒤에 끼어든 옮긴 줄과 알림 줄은 묶음을 나누지 않�
   );
   assert.equal(visible.find((line) => line.turn.id === 12)?.afterSystem, false);
 });
+
+test("알림 줄 없이 맡긴 답 뒤에 온 결과 답은 질문 없이 연 답으로 보아 다시 생성 단추를 두지 않는다", () => {
+  const { visible } = visibleTurns(
+    [
+      turn(20, "USER", "조사해 줘"),
+      turn(21, "ASSISTANT", "조사원에게 맡겼어요", { executionId: 5 }),
+      turn(22, "ASSISTANT", "조사 결과를 정리했어요", { executionId: 6 }),
+    ],
+    {},
+  );
+  assert.deepEqual(
+    visible.map((line) => [line.turn.id, line.afterSystem === true]),
+    [
+      [20, false],
+      [21, false],
+      [22, true],
+    ],
+  );
+});

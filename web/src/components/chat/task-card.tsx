@@ -9,11 +9,13 @@ import { labelIdentity } from "@/lib/delegation";
 import type { Handoff, HandoffAction } from "@/lib/handoff";
 import {
   taskActive,
+  taskCardKey,
   taskProgressLine,
   taskStateText,
   type TaskCard,
   type TaskCardState,
 } from "@/lib/task-card";
+import { DeliveryRetry } from "./delivery-retry";
 import { HandoffCard } from "./handoff-list";
 import { TaskCardMenu, type TaskStopOutcome } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
@@ -31,6 +33,9 @@ export type TaskCardActions = {
   onHistory: (card: TaskCard) => void;
   /** 「⋯」 의 「그만두기」 를 확인 창에서 고른 뒤 부른다 */
   onStop: (card: TaskCard) => Promise<TaskStopOutcome>;
+  /** 일 카드의 결과 답이 실패하거나 멈췄을 때 「결과 다시 전달」 이 부른다. 읽기 전용 대화는 주지 않는다 */
+  onRetryDelivery?: (deliveryId: number) => void;
+  deliveryRetrying?: boolean;
 };
 
 /**
@@ -64,12 +69,16 @@ export function TaskCardView({
     card.state === "NEEDS_ACTION" ? actions.handoffsOf(card) : [];
   const line = folded
     ? null
-    : taskProgressLine(card.progress, card.state === "RUNNING");
+    : taskProgressLine(
+        card.progress,
+        card.state === "RUNNING",
+        card.summarizing,
+      );
   return (
     <section
       aria-label={`${agent.name}에게 맡긴 일`}
       data-testid="task-card"
-      data-task-id={card.taskId}
+      data-task-key={taskCardKey(card)}
       data-state={card.state}
       // 진행 중과 확인 필요인 카드는 위 막대 한 줄과 알림 진입이 찾는 대화 흐름의 카드다.
       data-flow-todo={taskActive(card) ? "true" : undefined}
@@ -149,6 +158,16 @@ export function TaskCardView({
             {line.text}
           </span>
         </p>
+      ) : null}
+      {/* 일 카드의 결과 답 묶음은 카드만 다시 전달 단추를 갖는다(알림 줄과 결과 답 아래에는 두지 않는다) */}
+      {card.resultDelivery ? (
+        <DeliveryRetry
+          deliveryId={card.resultDelivery.deliveryId}
+          status={card.resultDelivery.status}
+          onRetry={actions.onRetryDelivery}
+          retrying={actions.deliveryRetrying ?? false}
+          className="mt-1"
+        />
       ) : null}
       {handoffs.length > 0 ? (
         <div className="mt-2 flex flex-col gap-2">

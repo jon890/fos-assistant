@@ -18,7 +18,10 @@ export type VisibleTurn = {
   turn: Turn;
   userVersion?: VersionSlot;
   answerVersion?: VersionSlot;
-  /** 알림 줄이 연 turn 의 답이다. 다시 만들 질문이 없어 다시 생성 단추를 두지 않는다 */
+  /**
+   * 사용자 질문 없이 연 자동 turn 의 답이다. 알림 줄 뒤의 답이거나, 알림 줄 없이 다른 답 뒤에 온 결과 답이다. 다시 만들 질문이 없어 다시 생성 단추를
+   * 두지 않는다. 서버의 `ChatTurnRouting.previousQuestion` 과 같은 규칙이다
+   */
   afterSystem?: boolean;
   /** 이 답 앞에 steer 말풍선이 있다. 서버가 다시 생성을 거절하므로 단추를 두지 않는다(ADR-20261116 / run-steer) */
   afterSteer?: boolean;
@@ -67,12 +70,12 @@ export function visibleTurns(
             answerIndex === fold.answers.length - 1
           ),
       )
-      .map((answer) => ({
+      .map((answer, answerIndex) => ({
         order: answer.latestId,
         line: {
           turn: answer.message,
           answerVersion: answer.version,
-          afterSystem: fold.user.role === "SYSTEM",
+          afterSystem: fold.user.role === "SYSTEM" || answerIndex > 0,
           afterSteer: fold.steers.some((steer) => steer.id < answer.latestId),
         } satisfies VisibleTurn,
       }));
