@@ -143,6 +143,13 @@ public class AgentExecution {
     @Column(name = "subtask_id", insertable = false, updatable = false)
     private Long subtaskId;
 
+    /** 구매 일 판정 JSON 글과 그 일이 끝난 시각. 판정 작업({@code quality.taskoutcome})의 조건부 UPDATE 로만 쓰고 엔티티 저장은 덮지 않는다. */
+    @Column(name = "task_outcome", length = 1024, insertable = false, updatable = false)
+    private String taskOutcome;
+
+    @Column(name = "task_ended_at", insertable = false, updatable = false)
+    private Instant taskEndedAt;
+
     @Column(name = "input_tokens")
     private Long inputTokens;
 

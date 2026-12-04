@@ -16,7 +16,7 @@ test.describe("넓은 화면", () => {
     const menu = settingsMenu(page);
     for (const [group, links] of [
       ["비서", ["에이전트"]],
-      ["대화", ["지난 대화", "작업 기록", "예약 작업", "기억"]],
+      ["대화", ["작업 기록", "예약 작업", "기억"]],
       ["알림", ["알림", "아침 브리핑"]],
       ["연결", ["내 브라우저"]],
       ["내 데이터", ["파일 공간"]],
@@ -34,12 +34,11 @@ test.describe("넓은 화면", () => {
     await expect(page.getByRole("main").getByRole("heading", { name: "에이전트", level: 1 })).toBeVisible();
   });
 
-  test("예약 작업과 기억, 지난 대화는 설정 틀 안에서 그 줄이 골라진 채 열린다", async ({ page }, testInfo) => {
+  test("예약 작업과 기억은 설정 틀 안에서 그 줄이 골라진 채 열린다", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "mobile", "넓은 화면 사례다");
     for (const [pathname, label] of [
       ["/tasks", "예약 작업"],
       ["/memory", "기억"],
-      ["/settings/history", "지난 대화"],
     ] as const) {
       await page.goto(pathname);
       await expect(settingsMenu(page).getByRole("link", { name: label })).toHaveAttribute("aria-current", "page");

@@ -2,7 +2,7 @@
  * 두 번째 플러그인이 코드 변경 없이 붙는지 전체 흐름으로 본다.
  *
  * <p>대역의 카탈로그에는 시험 플러그인만 있다. Control Plane 은 그 선언만 읽고 등록, 확인, 해제까지 돈다. 시험 플러그인은
- * 칸 이름과 env 이름이 다른 서비스와 겹치지 않는다. 연결은 계정 하나이고 에이전트를 만들지 않는다(ADR-083). 값은 Control Plane 의
+ * 칸 이름과 env 이름이 다른 서비스와 겹치지 않는다. 연결은 계정 하나이고 에이전트를 만들지 않는다(ADR-20261204 / connector-binding). 값은 Control Plane 의
  * 암호문 칸에만 두고 대역의 보관 파일에 쓰지 않는다. 에이전트에 붙이는 흐름은 연결 붙이기 시나리오가 본다.
  */
 import { call, expect, expectStatus, step, type Scenario } from "../harness.ts";

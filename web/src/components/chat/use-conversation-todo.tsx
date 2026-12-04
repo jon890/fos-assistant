@@ -32,8 +32,9 @@ import { taskStopActions } from "./task-stop-actions";
 import { taskCardNavigation } from "./task-card-navigation";
 import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
-import { ElsewhereLines } from "./elsewhere-lines";
+import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
+import { withResultRoots } from "./result-todos";
 import { useProductOffers } from "./use-product-offers";
 import {
   answerTaskSlots,
@@ -131,11 +132,20 @@ export function useConversationTodo({
     if (sending && liveExecutionId !== null) ids.add(liveExecutionId);
     return ids;
   }, [turns, selectedVersions, sending, liveExecutionId]);
+  // 할 일 카드는 보이는 결과 메시지 아래에도 붙는다(check-result-message 설계 「할 일 제안 카드(PR1)」).
+  const todoAnswers = useMemo(
+    () =>
+      withResultRoots(
+        shownAnswers,
+        visibleTurns(turns, selectedVersions).visible,
+      ),
+    [shownAnswers, turns, selectedVersions],
+  );
   const followUps = useRoomFollowUps({
     conversationId,
     room: conversation?.purpose === "ROOM",
     refreshKey: `${refreshKey}:${taskRefresh}`,
-    shownAnswers,
+    shownAnswers: todoAnswers,
   });
   // 맡긴 일 카드는 답 아래에 모두, 답이 화면에 없으면 진행 중과 확인 필요만 대화 맨 아래에 그린다. 그 카드에 딸린 승인은 카드 안에 그린다.
   const flowTasks = useMemo(
@@ -246,7 +256,7 @@ export function useConversationTodo({
   );
   const changeTab = useTodoPanelControl({
     conversationId,
-    // 승인과 넘기기 알림은 보관함 대화의 것일 수 있다. 그것은 맡긴 일 응답의 `elsewhere` 로 오므로 그것과 넘기기 목록까지 읽은 뒤 진입을 처리한다.
+    // 내부 점검에서 기다리는 승인과 넘기기도 맡긴 일 응답의 `elsewhere` 로 받은 뒤 진입을 처리한다.
     ready: approvals.ready && tasks.ready && handoffs.ready,
     hasContent,
     onEntry: seekFlowTodo,
@@ -343,7 +353,7 @@ export function useConversationTodo({
         browserCards.cardFor(executionId),
         ...handoffs.loginCardsFor(executionId),
       ],
-      // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 다른 대화에서 기다리는 것은 그 아래 한 줄씩이다.
+      // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 내부 점검에서 기다리는 카드는 그 아래에 그린다.
       looseCards: [
         ...handoffs.looseLogins,
         ...handoffs.looseOthers,
@@ -357,13 +367,20 @@ export function useConversationTodo({
         ...offers.loose,
         approvals.view,
         tasks.elsewhere.length > 0 ? (
-          <ElsewhereLines key="elsewhere" lines={tasks.elsewhere} />
+          <ElsewhereSection
+            key="elsewhere"
+            lines={tasks.elsewhere}
+            refreshKey={refreshKey}
+            onChanged={tasks.reload}
+          />
         ) : null,
       ],
       tasksVersion: `${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.resultDelivery?.status ?? ""}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     entry,
+    /** 결과 메시지 아래에 그릴 할 일 카드다 */
+    resultTodos: followUps.forAnswer,
     /** 위 막대 "확인할 일" 이 1건 이상이다 */
     needsAction: needsCount(counts) > 0,
     status: browserCards.status,

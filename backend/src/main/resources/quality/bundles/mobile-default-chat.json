@@ -1,0 +1,9 @@
+{
+  "id": "mobile-default-chat",
+  "title": "기본 대화의 넘기기 카드",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 1.0},
+  "questions": [
+    {"id":"done-text-keeps-other-work","tag":"이어 가는 글","turns":[{"text":"{otherAgentName}한테 맡겨서 이번 주에 할 만한 일 세 가지를 짧게 정리하게 해 줘"},{"text":"[예시 쇼핑] 「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."}],"expect":{"tools":["agent_delegate"],"noTools":["agent_stop"]}}
+  ]
+}

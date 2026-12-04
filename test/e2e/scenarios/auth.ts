@@ -7,12 +7,12 @@ export const authScenario: Scenario = {
   async run(context) {
     step("첫 사용자가 admin 이 되고 다음 사용자는 member 가 된다");
     expectStatus(
-      await call(context, "/chat/conversations", { token: context.tokens.dad }),
+      await call(context, "/agents", { token: context.tokens.dad }),
       200,
       "첫 사용자",
     );
     expectStatus(
-      await call(context, "/chat/conversations", { token: context.tokens.kid }),
+      await call(context, "/agents", { token: context.tokens.kid }),
       200,
       "두 번째 사용자",
     );
@@ -20,7 +20,7 @@ export const authScenario: Scenario = {
     step("위조한 토큰은 통과하지 못한다");
     const forged = `${context.tokens.dad.slice(0, context.tokens.dad.lastIndexOf("."))}.deadbeef`;
     expectStatus(
-      await call(context, "/chat/conversations", { token: forged }),
+      await call(context, "/agents", { token: forged }),
       403,
       "서명을 바꾼 토큰",
     );

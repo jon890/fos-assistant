@@ -2,7 +2,6 @@
 import { call, expect, expectStatus, step, type Response, type Scenario } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 
-type Conversation = { id: string; title: string };
 type Turn = { conversationId: string };
 type ChatEvent = { type: string; conversationId?: string; executionId?: number };
 
@@ -19,9 +18,9 @@ export const conversationManageScenario: Scenario = {
   name: "대화 관리",
 
   async run(context) {
-    step("지난 대화는 이름을 바꾸지 못하고, 지운 대화는 목록과 메시지와 보내기에서 빠진다");
+    step("지난 대화는 이름을 바꾸지 못하고, 지운 대화는 조회와 메시지와 보내기에서 빠진다");
     // 사람이 보내는 대화는 기본 대화 하나라 지울 지난 대화는 테스트 지원 API 로 만든다. 기본 대화는 지우지 못한다.
-    const id = expectStatus(await call(context, "/test-support/chat/archived", {
+    const id = expectStatus(await call(context, "/test-support/chat/non-room-conversations", {
       method: "POST", token: context.tokens.dad,
       body: { agentCode: "dad", title: "관리할 대화", check: false },
     }), 200, "관리할 대화 생성").json<Turn>().conversationId;
@@ -37,10 +36,9 @@ export const conversationManageScenario: Scenario = {
       method: "DELETE", token: context.tokens.dad,
     }), 204, "대화 삭제");
 
-    const listed = expectStatus(await call(context, "/chat/conversations", {
+    expectStatus(await call(context, `/chat/conversations/${id}`, {
       token: context.tokens.dad,
-    }), 200, "삭제 뒤 목록").json<{ items: Conversation[] }>().items;
-    expect(!listed.some((conversation) => conversation.id === id), "지운 대화가 목록에 남았다");
+    }), 404, "지운 대화 조회");
     expectStatus(await call(context, `/chat/conversations/${id}/messages/page`, {
       token: context.tokens.dad,
     }), 404, "지운 대화 메시지");

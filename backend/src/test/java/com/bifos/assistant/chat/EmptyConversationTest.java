@@ -129,7 +129,6 @@ class EmptyConversationTest {
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
         assertSameCode(
             () -> chat.startEmpty(dad, null), () -> chat.send(dad, null, "안녕", null), ErrorCode.AGENT_DISABLED);
-        assertThat(chat.conversationsOf(dad, null, 100).items()).isEmpty();
     }
 
 

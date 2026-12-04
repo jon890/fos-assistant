@@ -189,8 +189,10 @@ test("답이 도는 동안 작업 과정은 청록 알약 한 줄이고 누르�
   }
 });
 
-test("휴대폰 기본 대화 위 막대에 얼굴과 비서 이름이 있고 골라진 탭에만 알약이 있으며 입력창은 떠 있는 둥근 상자다", async ({ page }, testInfo) => {
+test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이 있고 골라진 탭에만 알약이 있으며 입력창은 떠 있는 둥근 상자다", async ({ page }, testInfo) => {
   await openRoom(page, testInfo);
+  // 새 대화 화면에서는 위 막대 가운데가 비므로 메시지가 있는 대화로 만든다(assistant-presence 스펙 DECISION21).
+  await answerOf(page, `위 막대 검사 ${testInfo.project.name}`);
   const shell = page.getByTestId("composer-shell");
   await expect(shell).toHaveCSS("border-top-left-radius", "28px");
   expect(await shell.evaluate((node) => getComputedStyle(node).boxShadow)).not.toBe("none");
@@ -212,13 +214,13 @@ test("휴대폰 기본 대화 위 막대에 얼굴과 비서 이름이 있고 �
   const header = page.getByRole("banner").first();
   const face = header.getByTestId("assistant-face");
   await expect(face).toBeVisible();
-  // 검사용 기본 비서는 이름을 지어 두어 앱 이름 대신 그 이름이 얼굴 뒤에 보인다(agent-avatar spec DECISION24).
+  // 검사용 기본 비서는 이름을 지어 두어 앱 이름 대신 그 이름이 얼굴 아래에 보인다(agent-avatar spec DECISION24, assistant-presence spec REQ1).
   // 이름을 짓기 전("비서")이면 앱 이름인 것은 test/node/assistant-name.test.ts 가 본다.
   await expect(header.getByTestId("top-bar-title")).not.toHaveText(APP_NAME);
   await expect(header.getByTestId("top-bar-title")).not.toBeEmpty();
   const faceBox = (await face.boundingBox())!;
   const titleBox = (await header.getByTestId("top-bar-title").boundingBox())!;
-  expect(faceBox.x + faceBox.width).toBeLessThanOrEqual(titleBox.x);
+  expect(faceBox.y + faceBox.height).toBeLessThanOrEqual(titleBox.y + 1);
 
   const tabs = page.locator("nav[data-tab-bar]");
   const links = tabs.getByRole("link");

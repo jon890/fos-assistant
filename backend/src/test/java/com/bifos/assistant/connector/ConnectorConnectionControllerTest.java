@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bifos.assistant.connector.connection.application.ConnectorBindingAlerts;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.application.ConnectorIcons;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
@@ -88,7 +89,7 @@ class ConnectorConnectionControllerTest {
     private final ConnectionLifecycleListener lifecycle = mock(ConnectionLifecycleListener.class);
     private final ScheduledTaskStates scheduledTasks = mock(ScheduledTaskStates.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new ConnectorConnectionController(service, specialists, List.of(lifecycle), scheduledTasks, currentUser),
+        new ConnectorConnectionController(service, mock(ConnectorIcons.class), specialists, List.of(lifecycle), scheduledTasks, currentUser),
         new ConnectorConnectionAdminController(service, currentUser, alerts),
         new AdminAgentConnectionController(bindingService, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())

@@ -119,7 +119,6 @@ const REASONS: Record<
     { signal: null, text: "맡긴 일이 진행 중이에요" },
   ],
   DELEGATION_FINISHED: [{ signal: null, text: "맡긴 일이 끝났어요" }],
-  CONVERSATION_RECENT: [{ signal: null, text: "최근에 나눈 대화예요" }],
   PROBLEM_SURFACED: [
     { signal: null, text: "에이전트가 먼저 다룰 문제로 골랐어요" },
   ],
@@ -127,9 +126,6 @@ const REASONS: Record<
 };
 
 /** 이유 줄을 그릴지다. 「이어서 하기」 카드의 항목은 이유가 모두 같은 말이라 줄을 감춘다. */
-export function showsReason(why: AttentionWhy): boolean {
-  return why.trigger !== "CONVERSATION_RECENT";
-}
 
 /**
  * 항목의 이유 한 줄이다. `signals` 가 여럿이면 표의 위쪽 줄을, 표에 없는 조합은 그 `trigger` 의 「없음」 줄을 쓴다.
@@ -187,7 +183,6 @@ export function itemHref(item: AttentionItem): string | null {
     case "EXECUTION_FAILED":
     case "DELIVERY_FAILED":
     case "APPROVAL_PENDING":
-    case "CONVERSATION_RECENT":
     case "FOLLOW_UP_PROPOSED":
     case "FOLLOW_UP_OPEN":
     case "PROBLEM_SURFACED":

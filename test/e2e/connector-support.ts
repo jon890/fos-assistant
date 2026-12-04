@@ -1,8 +1,8 @@
 /**
  * 연결을 에이전트에 붙여 플러그인 도구를 부르는 시나리오들이 함께 쓰는 준비다.
  *
- * <p>연결 등록, 비공개 에이전트 만들기, 붙이기, 반영 확인을 차례로 한다(ADR-083). 새 서버를 더한 붙이기는 재시작이 필요 없어
- * Control Plane 이 반영 지연 뒤 스스로 확인해 `READY` 로 만든다(ADR-20261007 / connector-live-reload). 값 교체처럼 재시작 대기가 된
+ * <p>연결 등록, 비공개 에이전트 만들기, 붙이기, 반영 확인을 차례로 한다(ADR-20261204 / connector-binding). 새 서버를 더한 붙이기는 재시작이 필요 없어
+ * Control Plane 이 반영 지연 뒤 스스로 확인해 `READY` 로 만든다(ADR-20261204 / connector-apply). 값 교체처럼 재시작 대기가 된
  * 바인딩만 관리자인 dad 가 반영 완료를 눌러야 한다. 만든 것은 {@link ConnectorSetup} 이 적어 두고 시나리오 끝에서 되돌린다.
  */
 import { call, expect, expectStatus, fail, restorePrimaries, seedConversation, type Context } from "./harness.ts";

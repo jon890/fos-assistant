@@ -27,7 +27,7 @@ import org.springframework.data.domain.DomainEvents;
  * 사용자 한 사람과 커넥터 하나의 연결이다(ADR-20261204 / connector-generic-connection).
  *
  * <p>상태는 「값이 확인돼 쓸 수 있는가」 다. 에이전트에 설치되고 반영됐는지는 바인딩({@link ConnectorBinding})이 갖는다.
- * 연결의 메서드는 에이전트를 켜거나 끄지 않는다(ADR-083).
+ * 연결의 메서드는 에이전트를 켜거나 끄지 않는다(ADR-20261204 / connector-binding).
  *
  * <p>상태를 바꾸는 메서드는 시각을 인자로 받는다. 비밀 칸의 원문을 받는 메서드는 두지 않는다.
  */
@@ -141,7 +141,7 @@ public class ConnectorConnection extends CreatedAtEntity {
     }
 
 
-    /** 에이전트 없는 연결이다. 값은 보관 파일에 두고 에이전트에는 바인딩으로 붙인다(ADR-083). */
+    /** 에이전트 없는 연결이다. 값은 연결 줄의 암호문 칸에 두고(ADR-20261202 / connector-secrets) 에이전트에는 바인딩으로 붙인다(ADR-20261204 / connector-binding). */
     public static ConnectorConnection pending(Long userId, String connectorId, Instant now) {
         return new ConnectorConnection(userId, connectorId, now);
     }

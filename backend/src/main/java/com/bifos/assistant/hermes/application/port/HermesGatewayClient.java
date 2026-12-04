@@ -3,7 +3,7 @@ package com.bifos.assistant.hermes.application.port;
 import java.time.Instant;
 import java.util.Optional;
 
-/** 대시보드 plugin 의 {@code GET /api/gateway} 로 공유 gateway 의 기동 시각을 읽는다(ADR-20261120 / connector-auto-apply). */
+/** 대시보드 plugin 의 {@code GET /api/gateway} 로 공유 gateway 의 기동 시각을 읽는다(ADR-20261204 / connector-apply). */
 public interface HermesGatewayClient {
 
     /**

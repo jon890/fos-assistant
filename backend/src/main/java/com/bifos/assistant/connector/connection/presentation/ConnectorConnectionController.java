@@ -3,6 +3,8 @@ package com.bifos.assistant.connector.connection.presentation;
 import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.application.ConnectorIcons;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorIconView;
 import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
@@ -34,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ConnectorConnectionController {
     private final ConnectorConnectionService connections;
+    private final ConnectorIcons icons;
     private final SpecialistAgentCreator specialists;
     private final List<ConnectionLifecycleListener> lifecycle;
     private final ScheduledTaskStates scheduledTasks;
@@ -45,6 +48,14 @@ public class ConnectorConnectionController {
         return connections.catalog(currentUser.require()).stream()
             .map(ConnectorView::from)
             .toList();
+    }
+
+
+    /** 결과 메시지의 출처 아이콘을 그릴 플러그인 이름과 아이콘이다. 카탈로그 캐시만 읽는다. */
+    @GetMapping("/connectors/icons")
+    public List<ConnectorIconView> icons() {
+        currentUser.require();
+        return icons.all();
     }
 
 
