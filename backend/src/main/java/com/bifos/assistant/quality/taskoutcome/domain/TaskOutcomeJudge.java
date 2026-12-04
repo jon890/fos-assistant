@@ -27,22 +27,19 @@ public final class TaskOutcomeJudge {
     static final String STOPPED = "STOPPED";
     static final String SUCCEEDED = "SUCCEEDED";
     static final String REJECTED = "REJECTED";
-    /** 맡긴 일 카드를 그만둬 닫은 승인 줄의 {@code error_code} 다({@code ConnectorAction.TASK_STOPPED}). */
-    static final String TASK_STOPPED = "task_stopped";
     private static final Set<String> ENDED = Set.of("FAILED", REJECTED, "UNKNOWN", "EXPIRED");
 
 
     /**
      * 판정 표의 앞 줄부터 본다. 그만둠, 사람에게 넘김, 다시 맡김, 한 번에 끝남, 실패 순이다.
      *
-     * <p>그만둠은 사용자가 스스로 멈춘 일이다. 승인 거절, 넘기기 카드의 "사지 않을래요" 나 "그만할래요", 맡긴 일 카드의 그만두기다(스펙 REQ9 의
-     * "사용자가 사지 않기로 하고 멈춘 일"). 비서가 막혀 넘긴 카드를 사람이 그만둔 것은 막힌 결과라 사람에게 넘김이다. 승인 카드를 그대로 둬
-     * 만료된 일은 실패다.
+     * <p>그만둠은 결제 넘기기 카드의 "사지 않을래요" 와 승인 거절뿐이다(사용자 2026-12-04). 로그인, 캡차 카드의 "그만할래요" 와 맡긴 일 카드
+     * 그만두기는 비서가 막혀 넘긴 경우 사람에게 넘김이고 그 밖에는 실패다. 승인 카드가 만료된 일도 실패다.
      */
     public static TaskOutcomeKind judge(TaskSignals signals) {
         boolean stuck = STUCK.equals(signals.handoffNeed()) && signals.handoffNote();
-        if (!stuck && STOPPED.equals(signals.handoffOutcome())
-            || REJECTED.equals(signals.status()) && (signals.errorCode() == null || TASK_STOPPED.equals(signals.errorCode()))) {
+        if (PAYMENT.equals(signals.handoffNeed()) && STOPPED.equals(signals.handoffOutcome())
+            || REJECTED.equals(signals.status()) && signals.errorCode() == null) {
             return TaskOutcomeKind.ABANDONED;
         }
         if (stuck) {

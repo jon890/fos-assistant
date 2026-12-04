@@ -16,12 +16,13 @@ class TaskOutcomeJudgeTest {
 
 
     @Test
-    @DisplayName("사지 않기로 닫았거나, 승인을 거절했거나, 맡긴 일을 그만둔 일은 그만둠이고 시스템이 닫았거나 만료된 승인은 그만둠이 아니다")
+    @DisplayName("결제 넘기기에서 사지 않기로 닫았거나 승인을 거절한 일만 그만둠이고, 그만할래요와 맡긴 일 그만두기, 시스템이 닫은 거절, 만료는 실패다")
     void abandonsOnlyByPerson() {
         assertThat(judge("SUCCEEDED", null, "PAYMENT", false, "STOPPED", false, false)).isEqualTo(TaskOutcomeKind.ABANDONED);
-        assertThat(judge("WAITING", null, "LOGIN", false, "STOPPED", false, false)).as("그만할래요").isEqualTo(TaskOutcomeKind.ABANDONED);
         assertThat(judge("REJECTED", null, null, false, null, true, true)).isEqualTo(TaskOutcomeKind.ABANDONED);
-        assertThat(judge("REJECTED", "task_stopped", null, false, null, false, false)).isEqualTo(TaskOutcomeKind.ABANDONED);
+        assertThat(judge("WAITING", null, "LOGIN", false, "STOPPED", false, false)).as("그만할래요").isEqualTo(TaskOutcomeKind.FAILED);
+        assertThat(judge("REJECTED", "task_stopped", null, false, null, false, false)).as("맡긴 일 그만두기")
+            .isEqualTo(TaskOutcomeKind.FAILED);
         assertThat(judge("REJECTED", "not_executable", null, false, null, false, false)).isEqualTo(TaskOutcomeKind.FAILED);
         assertThat(judge("EXPIRED", null, null, false, null, false, false)).isEqualTo(TaskOutcomeKind.FAILED);
     }
