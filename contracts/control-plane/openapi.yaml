@@ -531,6 +531,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    serviceBearer:
+      type: http
+      scheme: bearer
+      description: 서비스끼리 쓰는 Bearer 토큰이다. 사용자 JWT 가 아니다.
   schemas:
     ErrorCode:
       $ref: './common.yaml#/components/schemas/ErrorCode'

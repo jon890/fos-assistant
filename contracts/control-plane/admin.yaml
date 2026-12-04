@@ -926,8 +926,14 @@ paths:
       - admin
       operationId: startCheck
       responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
         '200':
-          description: OK
+          description: 이미 도는 것을 돌려준다
           content:
             application/json:
               schema:
@@ -978,8 +984,14 @@ paths:
           type: string
           format: uuid
       responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployCheckView'
         '200':
-          description: OK
+          description: 이미 도는 것을 돌려준다
           content:
             application/json:
               schema:
@@ -1075,8 +1087,14 @@ paths:
             schema:
               $ref: '#/components/schemas/StartEvalRequest'
       responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalView'
         '200':
-          description: OK
+          description: 이미 도는 것을 돌려준다
           content:
             application/json:
               schema:
@@ -1219,8 +1237,14 @@ paths:
               $ref: '#/components/schemas/StartScenarioRequest'
         required: true
       responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioRunView'
         '200':
-          description: OK
+          description: 이미 도는 것을 돌려준다
           content:
             application/json:
               schema:

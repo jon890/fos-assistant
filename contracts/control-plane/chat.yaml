@@ -681,11 +681,12 @@ paths:
         content:
           application/json:
             schema:
-              type: string
+              type: object
+              additionalProperties: true
         required: true
       responses:
-        '200':
-          description: OK
+        '201':
+          description: 만들었다
           content:
             application/json:
               schema:
@@ -746,7 +747,17 @@ paths:
         content:
           application/json:
             schema:
-              type: string
+              type: object
+              required:
+              - expectedRevision
+              - draft
+              properties:
+                expectedRevision:
+                  type: integer
+                  format: int64
+                draft:
+                  type: object
+                  additionalProperties: true
         required: true
       responses:
         '200':
@@ -891,7 +902,44 @@ paths:
           content:
             text/event-stream:
               schema:
-                $ref: common.yaml#/components/schemas/SseEmitter
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  approval:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delegation:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delta:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  done:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  error:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  image:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  interim:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  pending:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  reset:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  started:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  steer:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  stopped:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  subagent:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  switched:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  system:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  tool:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  user:
+                    $ref: '#/components/schemas/ChatStreamEvent'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -917,7 +965,44 @@ paths:
           content:
             text/event-stream:
               schema:
-                $ref: common.yaml#/components/schemas/SseEmitter
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  approval:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delegation:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delta:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  done:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  error:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  image:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  interim:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  pending:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  reset:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  started:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  steer:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  stopped:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  subagent:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  switched:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  system:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  tool:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  user:
+                    $ref: '#/components/schemas/ChatStreamEvent'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1764,7 +1849,44 @@ paths:
           content:
             text/event-stream:
               schema:
-                $ref: common.yaml#/components/schemas/SseEmitter
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  approval:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delegation:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delta:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  done:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  error:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  image:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  interim:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  pending:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  reset:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  started:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  steer:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  stopped:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  subagent:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  switched:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  system:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  tool:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  user:
+                    $ref: '#/components/schemas/ChatStreamEvent'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1994,7 +2116,44 @@ paths:
           content:
             text/event-stream:
               schema:
-                $ref: common.yaml#/components/schemas/SseEmitter
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  approval:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delegation:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delta:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  done:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  error:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  image:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  interim:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  pending:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  reset:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  started:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  steer:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  stopped:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  subagent:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  switched:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  system:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  tool:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  user:
+                    $ref: '#/components/schemas/ChatStreamEvent'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -3896,3 +4055,79 @@ components:
         full:
           type: boolean
     StreamingResponseBody: {}
+    ChatStreamEvent:
+      type: object
+      required:
+      - type
+      properties:
+        type:
+          type: string
+        text:
+          type: string
+        toolName:
+          type: string
+        detail:
+          type: string
+        conversationId:
+          type: string
+          format: uuid
+        messageId:
+          type: integer
+          format: int64
+        executionId:
+          type: integer
+          format: int64
+        code:
+          type: string
+        message:
+          type: string
+        phase:
+          type: string
+        durationMs:
+          type: integer
+          format: int64
+        failed:
+          type: boolean
+        subagentId:
+          type: string
+        goal:
+          type: string
+        model:
+          type: string
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        alreadyStreamed:
+          type: boolean
+        streamedPrefixLength:
+          type: integer
+          format: int32
+        interimId:
+          type: string
+        delegation:
+          type: object
+          additionalProperties: true
+        deliveredResults:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        steer:
+          type: object
+          additionalProperties: true
+        nativeResult:
+          type: object
+          additionalProperties: true
+        connector:
+          $ref: common.yaml#/components/schemas/ConnectorToolName
+        notice:
+          type: object
+          additionalProperties: true
+        parts:
+          type: array
+          items:
+            type: object
+            additionalProperties: true

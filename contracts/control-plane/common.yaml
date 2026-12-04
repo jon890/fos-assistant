@@ -450,12 +450,6 @@ components:
           type: string
         value:
           type: string
-    SseEmitter:
-      type: object
-      properties:
-        timeout:
-          type: integer
-          format: int64
     ConnectorToolName:
       type: object
       properties:

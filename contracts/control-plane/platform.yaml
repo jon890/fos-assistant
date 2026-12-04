@@ -62,7 +62,14 @@ paths:
           content:
             text/event-stream:
               schema:
-                $ref: common.yaml#/components/schemas/SseEmitter
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  created:
+                    $ref: '#/components/schemas/NotificationStreamEvent'
+                  read:
+                    $ref: '#/components/schemas/NotificationStreamEvent'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -406,3 +413,17 @@ components:
       properties:
         endpoint:
           type: string
+    NotificationStreamEvent:
+      type: object
+      required:
+      - type
+      - unreadCount
+      properties:
+        type:
+          type: string
+        notificationId:
+          type: string
+          format: uuid
+        unreadCount:
+          type: integer
+          format: int64

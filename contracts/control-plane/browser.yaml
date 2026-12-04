@@ -179,7 +179,20 @@ paths:
           content:
             text/event-stream:
               schema:
-                $ref: common.yaml#/components/schemas/SseEmitter
+                type: string
+              x-sse-events:
+                by: event-name
+                schemas:
+                  frame:
+                    $ref: '#/components/schemas/BrowserScreenFrame'
+                  tabs:
+                    $ref: '#/components/schemas/BrowserScreenTabs'
+                  dialog:
+                    $ref: '#/components/schemas/BrowserScreenDialog'
+                  hold:
+                    $ref: '#/components/schemas/BrowserScreenHold'
+                  closed:
+                    $ref: '#/components/schemas/BrowserScreenClosed'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -196,7 +209,8 @@ paths:
         content:
           application/json:
             schema:
-              type: string
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: OK
@@ -332,3 +346,36 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Deleted'
+    BrowserScreenFrame:
+      type: object
+      required:
+      - data
+      - width
+      - height
+      properties:
+        data:
+          type: string
+        width:
+          type: integer
+          format: int32
+        height:
+          type: integer
+          format: int32
+    BrowserScreenTabs:
+      type: array
+      items:
+        type: object
+        additionalProperties: true
+    BrowserScreenDialog:
+      type: object
+      additionalProperties: true
+    BrowserScreenHold:
+      type: object
+      additionalProperties: true
+    BrowserScreenClosed:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
