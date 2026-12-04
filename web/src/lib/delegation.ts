@@ -52,6 +52,11 @@ export function labelIdentity(
   };
 }
 
+/** 맡긴 일 카드의 머리 글이다. 대화의 카드와 「할 일」 화면의 완료한 일 줄이 같은 글을 쓴다 */
+export function taskHeadText(label: AgentLabel | null | undefined): string {
+  return `${labelIdentity(label).name}에게 맡긴 일`;
+}
+
 /** 결과 도착 줄 한 줄의 글이다. 「쇼핑 담당이 끝냈어요」 */
 export function resultArrivalText(line: DelegationLine): string {
   const name = withParticle(labelIdentity(line.agent).name, "이", "가");

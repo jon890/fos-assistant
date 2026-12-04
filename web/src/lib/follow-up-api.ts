@@ -1,7 +1,7 @@
 import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
 
 /**
- * 할 일이 바뀌었을 수 있다는 브라우저 사건이다. 기본 대화의 할 일 카드와 옆 패널 「할 일」 절이 받아 다시 읽는다.
+ * 할 일이 바뀌었을 수 있다는 브라우저 사건이다. 기본 대화의 할 일 카드와 옆 패널 「할 일」 절, 「할 일」 화면과 메인 내비게이션의 점이 받아 다시 읽는다.
  * 할 일 창 안의 동작은 경로를 바꾸지 않아, 화면을 옮길 때 다시 읽는 효과가 돌지 않기 때문이다.
  */
 export const ATTENTION_CHANGED_EVENT = "attention-changed";
@@ -81,6 +81,14 @@ export function dropFollowUp(
   id: string,
 ): Promise<MemoryApiResult<FollowUpView>> {
   return followUpRequest(`/api/follow-ups/${id}/drop`, { method: "POST" });
+}
+
+/** 사용자의 받아들이기 전 제안과 열린 할 일을 모두 읽는다. 「할 일」 화면과 메인 내비게이션의 점이 읽는다 */
+export function readFollowUps(): Promise<MemoryApiResult<FollowUpView[]>> {
+  return memoryRequest<FollowUpView[]>(
+    "/api/follow-ups",
+    "할 일을 읽지 못했어요.",
+  );
 }
 
 /** 기본 대화가 보일 할 일 한 줄이다. `answerExecutionId` 가 있으면 그 답 아래에 카드로 보인다. */

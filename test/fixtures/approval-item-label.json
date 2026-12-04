@@ -1,0 +1,23 @@
+{
+  "description": "승인 묶음에서 한 건을 가리키는 이름의 사례 표다. 웹 approval-group.tsx 의 itemLabel(approvalArgs 의 첫 core 값)과 backend ApprovalItemLabel 이 같은 표로 맞춘다. args 는 카드가 받는 인자 JSON 글, label 은 기대 이름이고 null 이면 화면이 N번째를 보인다.",
+  "cases": [
+    { "name": "짧은 첫 글", "args": "{\"to\":\"a@example.com\",\"subject\":\"안녕\"}", "label": "a@example.com" },
+    { "name": "빈 값 건너뛰기", "args": "{\"a\":null,\"b\":\"\",\"c\":[],\"d\":{},\"e\":\"장보기\"}", "label": "장보기" },
+    { "name": "긴 글 뒤의 짧은 값", "args": "{\"body\":\"first line\\nsecond line\",\"title\":\"제목\"}", "label": "제목" },
+    { "name": "80자 넘는 글 뒤의 숫자", "args": "{\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"count\":3}", "label": "3" },
+    { "name": "80자 글은 짧은 값", "args": "{\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}", "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+    { "name": "짧은 값이 없으면 비지 않은 첫 값", "args": "{\"body\":\"line one\\nline two\",\"note\":\"a\\nb\"}", "label": "line one\nline two" },
+    { "name": "불린", "args": "{\"urgent\":true}", "label": "true" },
+    { "name": "소수와 정수 꼴 소수", "args": "{\"price\":1.50,\"n\":2}", "label": "1.5" },
+    { "name": "정수 꼴 소수", "args": "{\"n\":3.0}", "label": "3" },
+    { "name": "아주 큰 수", "args": "{\"n\":1e21}", "label": "1e+21" },
+    { "name": "아주 작은 수", "args": "{\"n\":1.5e-7}", "label": "1.5e-7" },
+    { "name": "배열 번호 꼴 키가 앞", "args": "{\"b\":\"뒤\",\"2\":\"둘\",\"1\":\"하나\"}", "label": "하나" },
+    { "name": "객체만 있으면 들여쓴 JSON", "args": "{\"filter\":{\"from\":\"a\",\"tags\":[1,\"x\"],\"empty\":{}}}", "label": "{\n  \"from\": \"a\",\n  \"tags\": [\n    1,\n    \"x\"\n  ],\n  \"empty\": {}\n}" },
+    { "name": "들여쓴 JSON 의 글 이스케이프", "args": "{\"list\":[\"a\\\"b\",\"c\\td\"]}", "label": "[\n  \"a\\\"b\",\n  \"c\\td\"\n]" },
+    { "name": "모두 빈 값", "args": "{\"a\":null,\"b\":\"\"}", "label": null },
+    { "name": "객체가 아닌 인자", "args": "[\"a\"]", "label": null },
+    { "name": "깨진 JSON", "args": "{\"a\":", "label": null },
+    { "name": "인자 없음", "args": null, "label": null }
+  ]
+}
