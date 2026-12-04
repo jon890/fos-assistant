@@ -268,6 +268,7 @@ export function useConversationEvents({
         // 위임 결과 알림 줄은 전한 결과를 함께 받아, 이력을 다시 읽기 전에도 이름표 줄로 그린다.
         deliveredResults: event.deliveredResults ?? undefined,
         nativeResult: event.nativeResult ?? undefined,
+        arrivedLive: true,
         // 기본 대화의 알림 줄은 갈 곳을 함께 받아 이력을 다시 읽기 전에도 링크를 그리고 끼어든 줄로 알아본다.
         notice: event.notice ?? undefined,
       };
@@ -328,7 +329,9 @@ export function useConversationEvents({
             ),
           );
         }
-        // `started` 전에 실패한 자동 turn 도 알림 줄의 전달 상태가 바뀌었으므로 이력을 다시 읽어 「결과 다시 전달」 을 그린다.
+        // `started` 전에 실패한 자동 turn 도 전달 상태가 바뀌었으므로 이력을 다시 읽어 「결과 다시 전달」 을 그린다.
+        // 알림 줄 없는 위임 결과의 단추는 카드 응답의 대화 끝에 있어 카드도 다시 읽는다.
+        setApprovalRefresh((count) => count + 1);
         await refreshMessages(id, selectionVersion.current).catch(() => {});
       }
       return;

@@ -294,15 +294,6 @@ class ChatDeliveryInput {
     }
 
 
-    static String delegationNotice(List<AgentExecution> results, Map<Long, Agent> resultAgents) {
-        String first = agentName(results.getFirst(), resultAgents);
-        if (results.size() == 1) {
-            return first + " 에이전트의 결과가 도착했어요";
-        }
-        return first + " 외 " + (results.size() - 1) + "개 에이전트의 결과가 도착했어요";
-    }
-
-
     /** 에이전트 행이 없으면 실행 줄에 적힌 profile 이름으로 대신한다. */
     static String agentName(AgentExecution execution, Map<Long, Agent> resultAgents) {
         Agent agent = resultAgents.get(execution.agentId());

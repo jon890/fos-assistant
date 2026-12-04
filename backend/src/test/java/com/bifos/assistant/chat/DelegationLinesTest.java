@@ -259,9 +259,9 @@ class DelegationLinesTest {
 
 
     @Test
-    @DisplayName("위임 결과 알림 줄에 그 줄이 전한 결과가 붙고 그 아래 답은 대화의 에이전트가 쓴다")
-    void resultNoticeCarriesDeliveredResults() {
-        AgentExecution done = executions.save(execution(root, shopper, ExecutionStatus.SUCCEEDED, "key-1"));
+    @DisplayName("위임 결과는 알림 줄과 결과 도착 줄 없이 결과 답으로 오고 그 답은 대화의 에이전트가 쓴다")
+    void delegationResultsArriveAsAnswerWithoutNotice() {
+        executions.save(execution(root, shopper, ExecutionStatus.SUCCEEDED, "key-1"));
         AgentExecution failed = executions.save(execution(root, chief, ExecutionStatus.FAILED, "key-2"));
         List<ChatEvent> received = new CopyOnWriteArrayList<>();
         cleanups.add(hub.subscribe(conversation.id(), received::add));
@@ -270,10 +270,30 @@ class DelegationLinesTest {
         awaitIdle();
 
         List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversation.id());
-        assertThat(history).extracting(ChatMessage::role).containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
-        ChatMessage notice = history.getFirst();
+        assertThat(history).extracting(ChatMessage::role).containsExactly(MessageRole.ASSISTANT);
         ResultDelivery delivery = deliveries.findByConversationId(conversation.id()).getFirst();
-        assertThat(delivery.delegationNoticeMessageId()).isEqualTo(notice.id());
+        assertThat(delivery.delegationNoticeMessageId()).as("위임 결과 알림 줄").isNull();
+        assertThat(delivery.lastAttemptNoticeMessageId()).as("마지막 알림 줄").isNull();
+        assertThat(received).as("알림 줄 사건").noneMatch(event -> "system".equals(event.type()));
+        assertThat(executions.findById(history.getLast().executionId()).orElseThrow().agentId())
+            .as("결과로 다시 쓴 답은 대화의 에이전트가 쓴다")
+            .isEqualTo(chief.id());
+    }
+
+
+    @Test
+    @DisplayName("이미 저장된 옛 위임 결과 알림 줄에는 그 줄이 전한 결과가 그대로 붙는다")
+    void storedResultNoticeStillCarriesDeliveredResults() {
+        AgentExecution done = executions.save(execution(root, shopper, ExecutionStatus.SUCCEEDED, "key-1"));
+        AgentExecution failed = executions.save(execution(root, chief, ExecutionStatus.FAILED, "key-2"));
+        ChatMessage notice = messages.save(ChatMessage.fromSystem(conversation.id(), "쇼핑 담당 외 1개 에이전트의 결과가 도착했어요", Instant.now()));
+        deliveries.save(ResultDelivery.opened(
+            conversation.id(),
+            "{\"version\":1,\"items\":[{\"source\":\"DELEGATION\",\"resultKey\":\"" + done.id()
+                + "\"},{\"source\":\"DELEGATION\",\"resultKey\":\"" + failed.id() + "\"}]}",
+            notice.id(),
+            notice.id(),
+            Instant.now()));
 
         Map<Long, List<DelegationLine>> results = chat.deliveredResults(dad, conversation.id(), List.of(notice.id()));
         assertThat(results).containsOnlyKeys(notice.id());
@@ -282,14 +302,6 @@ class DelegationLinesTest {
             .containsExactly(
                 tuple(done.id(), ExecutionStatus.SUCCEEDED, "쇼핑 담당"),
                 tuple(failed.id(), ExecutionStatus.FAILED, "비서"));
-        assertThat(received)
-            .as("자동 turn 이 도는 동안 그리는 알림 줄 사건도 같은 결과를 싣는다")
-            .filteredOn(event -> "system".equals(event.type()))
-            .singleElement()
-            .satisfies(event -> assertThat(event.deliveredResults()).isEqualTo(results.get(notice.id())));
-        assertThat(executions.findById(history.getLast().executionId()).orElseThrow().agentId())
-            .as("결과로 다시 쓴 답은 대화의 에이전트가 쓴다")
-            .isEqualTo(chief.id());
     }
 
 

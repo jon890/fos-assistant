@@ -41,12 +41,18 @@ function notice(id: number, content: string, delivery: Delivery): Row {
   };
 }
 
-function answer(id: number, content: string, executionId: number): Row {
+function answer(id: number, content: string, executionId: number, delivery: Delivery = null): Row {
   return {
     id, role: "ASSISTANT", content, senderName: null, executionId, hasChildren: false, switchedTo: null,
     replacesMessageId: null, createdAt: new Date().toISOString(), attachments: [], artifacts: [], activity: null,
-    status: "SUCCEEDED", delivery: null,
+    status: "SUCCEEDED", delivery,
   };
+}
+
+/** 카드 목록을 대역한다. `failed()` 가 대화 끝에 다시 전달 단추를 그릴 묶음이다. */
+async function routeFailedDeliveries(page: Page, conversationId: string, failed: () => Row[]) {
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route: Route) =>
+    route.fulfill({ json: { cards: [], recheckAt: null, elsewhere: [], failedDeliveries: failed() } }));
 }
 
 /** 저장된 메시지 끝에 `extra()` 가 돌려주는 줄을 덧붙여 이력으로 준다. */
@@ -274,4 +280,80 @@ test("다른 turn 이 도는 동안 단추가 막히고 그 turn 이 끝나면 �
   await expect(composer.getByRole("button", { name: "중지" })).toHaveCount(0, { timeout: 15_000 });
   await expect(button).toBeEnabled();
   expect(retryRequests).toEqual([]);
+});
+
+test("알림 줄 없이 온 결과 답의 묶음이 실패하면 그 답 아래에 상태와 단추를 보인다", async ({ page }) => {
+  const conversationId = await createConversation(page, "결과 답 아래 단추 검사");
+  await routeMessages(page, conversationId, () => [
+    answer(RETRY_ANSWER_ID, "정리하다 멈춘 답", RETRY_EXECUTION_ID, { id: DELIVERY_ID, status: "STOPPED" }),
+  ]);
+  await holdEvents(page, conversationId);
+  await page.goto(`/chat/${conversationId}`);
+
+  const resultAnswer = page.getByTestId("assistant-message").last();
+  await expect(resultAnswer).toContainText("정리하다 멈춘 답");
+  await expect(resultAnswer.getByTestId("delivery-status")).toHaveText("결과 정리를 중지했어요");
+  await expect(resultAnswer.getByRole("button", { name: "결과 다시 전달" })).toBeEnabled();
+  await expect(page.getByTestId("system-message")).toHaveCount(0);
+  await expect(page.getByTestId("delivery-retry")).toHaveCount(1);
+});
+
+test("알림 줄도 결과 답도 없는 실패 묶음은 대화 끝에 단추를 보이고, 다시 전달한 뒤 사라진다", async ({ page }) => {
+  const conversationId = await createConversation(page, "대화 끝 단추 검사");
+  let retried = false;
+  await routeMessages(page, conversationId, () => retried
+    ? [notice(RETRY_NOTICE_ID, RETRY_NOTICE, { id: DELIVERY_ID, status: "DELIVERED" }), answer(RETRY_ANSWER_ID, RETRY_ANSWER, RETRY_EXECUTION_ID)]
+    : []);
+  await routeFailedDeliveries(page, conversationId, () => retried ? [] : [{ deliveryId: DELIVERY_ID, status: "FAILED" }]);
+  await holdEvents(page, conversationId);
+  const retryRequests: string[] = [];
+  await page.route(`**/api/chat/conversations/${conversationId}/deliveries/*/retry`, async (route: Route) => {
+    retryRequests.push(new URL(route.request().url()).pathname);
+    retried = true;
+    await route.fulfill({ status: 200, headers: SSE_HEADERS, body: eventStream([
+      { type: "system", conversationId, messageId: RETRY_NOTICE_ID, text: RETRY_NOTICE },
+      { type: "started", conversationId, executionId: RETRY_EXECUTION_ID },
+      { type: "delta", text: RETRY_ANSWER },
+      { type: "done", conversationId, messageId: RETRY_ANSWER_ID, executionId: RETRY_EXECUTION_ID },
+    ]) });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const end = page.getByTestId("failed-delivery");
+  await expect(end.getByTestId("delivery-status")).toHaveText("결과를 정리하지 못했어요");
+  await end.getByRole("button", { name: "결과 다시 전달" }).click();
+
+  await expect(page.getByTestId("assistant-message").last()).toContainText(RETRY_ANSWER);
+  await expect(page.getByTestId("failed-delivery")).toHaveCount(0);
+  await expect(page.getByTestId("delivery-retry")).toHaveCount(0);
+  expect(retryRequests).toEqual([`/api/chat/conversations/${conversationId}/deliveries/${DELIVERY_ID}/retry`]);
+});
+
+test("대화를 연 채 결과 답 turn 이 시작 전에 실패하면 알림 줄이 없어도 새로 고치지 않고 대화 끝에 단추를 보인다", async ({ page }) => {
+  const conversationId = await createConversation(page, "알림 줄 없는 시작 전 실패 검사");
+  let failed = false;
+  let firstMessagesServed!: () => void;
+  const messagesServed = new Promise<void>((resolve) => {
+    firstMessagesServed = resolve;
+  });
+  await routeMessages(page, conversationId, () => [], () => firstMessagesServed());
+  await routeFailedDeliveries(page, conversationId, () => failed ? [{ deliveryId: DELIVERY_ID, status: "FAILED" }] : []);
+  let eventRequests = 0;
+  await page.route(`**/api/chat/conversations/${conversationId}/events`, async (route: Route) => {
+    eventRequests += 1;
+    if (eventRequests > 1) {
+      await new Promise(() => {});
+      return;
+    }
+    await messagesServed;
+    failed = true;
+    await route.fulfill({ status: 200, headers: SSE_HEADERS, body: eventStream([
+      { type: "error", conversationId, code: "HERMES_UNAVAILABLE", message: "connection refused" },
+    ]) });
+  });
+
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(page.getByTestId("failed-delivery").getByRole("button", { name: "결과 다시 전달" })).toBeEnabled();
+  await expect(page.getByTestId("system-message")).toHaveCount(0);
 });

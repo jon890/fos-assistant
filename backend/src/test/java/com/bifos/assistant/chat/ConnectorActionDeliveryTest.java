@@ -530,7 +530,7 @@ class ConnectorActionDeliveryTest {
 
 
     @Test
-    @DisplayName("위임 결과와 승인 결과가 함께 있으면 자동 turn 한 번에 알림 줄 둘과 두 단락으로 전하고 Memory 항목 뒤로 두 결과의 참조를 남긴다")
+    @DisplayName("위임 결과와 승인 결과가 함께 있으면 자동 turn 한 번에 승인 결과의 알림 줄 하나와 두 단락으로 전하고 Memory 항목 뒤로 두 결과의 참조를 남긴다")
     void delegationAndApprovalResultsShareOneAutoTurn() {
         Memory always = memoryService.create(dad, MemoryScope.USER, "자전거 보관", "자전거는 지하 2층 보관대에 둔다", true);
         Agent worker = agents.save(agent("worker", "조사원", dad.id()));
@@ -558,7 +558,8 @@ class ConnectorActionDeliveryTest {
 
         assertThat(history())
             .extracting(ChatMessage::content)
-            .containsExactly("조사원 에이전트의 결과가 도착했어요", "승인한 「이름 없는 동작」 실행이 끝났어요", "정리한 답");
+            .as("위임 결과는 알림 줄이 없다")
+            .containsExactly("승인한 「이름 없는 동작」 실행이 끝났어요", "정리한 답");
         assertThat(deliveredInput())
             .contains("맡긴 일의 결과가 도착했다.\n\n[출처: 맡긴 일, 에이전트: 조사원, 실행 번호: " + done.id()
                 + ", 상태: SUCCEEDED, 끝난 시각: " + executedText() + "]\n조사 결과\n\n"

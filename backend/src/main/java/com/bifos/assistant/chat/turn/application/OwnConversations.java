@@ -9,6 +9,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -33,6 +34,7 @@ public class OwnConversations {
     private final ConversationRepository conversations;
     private final ChatMessageRepository messages;
     private final ResultDeliveryRepository deliveries;
+    private final ExecutionQuestions questions;
 
 
     /**
@@ -67,15 +69,26 @@ public class OwnConversations {
 
 
     /**
-     * 그 시각에 시작한 turn 을 사용자가 보냈는지 본다.
+     * 그 시각에 시작한 그 실행의 turn 을 사용자가 보냈는지 본다. 예약 작업의 turn 은 지시를 사용자 글로 저장하므로 사용자가 보낸 turn 에 든다.
      *
-     * <p>그 시각까지 그 대화에 저장된 메시지 가운데 답이 아닌 가장 최근 메시지가 사용자 글이면 참이다. 다시 생성도 든다.
-     * 자동 turn 은 그 메시지가 알림 줄이라 거짓이다. 실패한 turn 에는 답 메시지가 없을 수 있어 실행의 시작 시각으로 질문을
-     * 찾는다.
+     * <ol>
+     * <li>결과 전달 묶음의 마지막 시도가 그 실행이면 결과를 전하는 자동 turn 이라 거짓이다. 그 실패는 묶음의 실패로 따로 센다.
+     * <li>실행에 질문 메시지가 이어졌으면 사람이 보낸 질문이나 다시 생성이라 참이다.
+     * <li>그 밖에는 그 시각까지 그 대화에 저장된 가장 최근 메시지가 사용자 글일 때만 참이다. 예약 작업은 지시를 저장한 뒤 바로 시작한다.
+     * 알림 줄 뒤에 연 자동 turn 과, 알림 줄 없이 맡긴 답 뒤에 연 위임 결과의 turn(multi-task-card 설계 DECISION16)은 거짓이다. 그 turn 을
+     * 다시 전달해 마지막 시도가 아니게 돼도 그렇다.
+     * </ol>
+     *
+     * <p>실패한 turn 에는 답 메시지가 없을 수 있어 실행의 시작 시각으로 찾는다.
      */
-    public boolean startedByUser(Long conversationId, Instant startedAt) {
-        return messages.findTopByConversationIdAndRoleNotAndCreatedAtLessThanEqualOrderByIdDesc(
-            conversationId, MessageRole.ASSISTANT, startedAt)
+    public boolean startedByUser(Long conversationId, Long executionId, Instant startedAt) {
+        if (deliveries.existsByLastAttemptExecutionId(executionId)) {
+            return false;
+        }
+        if (questions.messageIdOf(executionId).isPresent()) {
+            return true;
+        }
+        return messages.findTopByConversationIdAndCreatedAtLessThanEqualOrderByIdDesc(conversationId, startedAt)
             .map(ChatMessage::role)
             .filter(MessageRole.USER::equals)
             .isPresent();
