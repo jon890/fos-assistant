@@ -20,7 +20,7 @@ const TOOL_FAILURE_GUIDE = "# 도구가 실패했을 때\n\n다른 방법을 해
 const APPROVAL_CARD_GUIDE = "# 승인 카드\n\n[승인 대기] 판정 글 안내\n둘째 줄";
 const SERVICE_CONCEPTS_GUIDE = "# 이 서비스의 기능\n\n개념 목록 안내\n- 파일 공간: /files";
 const MEMORY_GUIDE = "# 기억\n\nmemory_remember 안내";
-const TASK_KNOWLEDGE_GUIDE = "# 작업 지식\n\n필요한 작업 지식을 읽는다";
+const TASK_KNOWLEDGE_GUIDE = "# 작업 지식\n\n필요한 작업 지식을 읽는다\n저장소 playbook: naver-shopping (shopping.naver.com)";
 const MEMORY_BODY = "# 지금 묻는 사람에 대해 아는 것\n\n- Memory 본문";
 const SERVICE_CONCEPTS = new URL(
   "../../../backend/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",

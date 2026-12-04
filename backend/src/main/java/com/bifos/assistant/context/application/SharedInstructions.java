@@ -52,7 +52,7 @@ public class SharedInstructions {
             if (section.appliesTo(scope)) {
                 String body = currentBody(groupId, section, rows.get(section.key().settingKey()));
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
-                    body += "\n\n저장소 playbook: " + playbooks.all().stream()
+                    body += "\n저장소 playbook: " + playbooks.all().stream()
                         .map(playbook -> playbook.site() + " (" + String.join(", ", playbook.domains()) + ")")
                         .collect(Collectors.joining("; "));
                 }
