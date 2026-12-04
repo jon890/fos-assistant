@@ -103,6 +103,8 @@ export function AskCard({
     <form
       data-testid="ask-card"
       data-state={state}
+      // 답을 기다리는 질문 카드는 위 막대 한 줄과 알림 진입이 찾는 대화 흐름의 카드다.
+      data-flow-todo={state === "open" ? "true" : undefined}
       data-ask-index={askIndex}
       className="my-3 flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card data-[highlight=true]:ring-2 data-[highlight=true]:ring-ring"
       onSubmit={(event) => {

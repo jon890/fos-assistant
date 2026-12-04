@@ -93,7 +93,40 @@ public class HttpHermesModelProviderClient implements HermesModelProviderClient 
         }
         return new ModelProviderDeclaration(
             id, categoryName, providerLabel, hermesProvider, parsed, readers, installable.booleanValue(),
-            credentialOf(id, entry.get("credential")));
+            credentialOf(id, entry.get("credential")), pricingOf(entry.get("pricing")), failuresOf(id, entry.get("failures")));
+    }
+
+
+    /** 가격 칸이다. 없거나 모양이 틀리면 null 이고 그 선언의 실행은 가격을 찾지 않는다. */
+    private static ModelProviderDeclaration.Pricing pricingOf(JsonNode node) {
+        String provider = text(node, "provider");
+        if (provider == null) {
+            return null;
+        }
+        List<String> suffixes = node.get("stripSuffixes") == null ? List.of() : texts(node.get("stripSuffixes"));
+        return new ModelProviderDeclaration.Pricing(provider, suffixes == null ? List.of() : suffixes);
+    }
+
+
+    /** 실패 패턴이다. 모르는 종류나 읽히지 않는 패턴의 항목만 뺀다. 패턴 원문은 로그에 남기지 않는다. */
+    private static List<ModelProviderDeclaration.Failure> failuresOf(String id, JsonNode node) {
+        if (node == null || !node.isArray()) {
+            return List.of();
+        }
+        List<ModelProviderDeclaration.Failure> result = new ArrayList<>();
+        for (JsonNode item : node) {
+            String kind = text(item, "kind");
+            String pattern = text(item, "pattern");
+            String notice = text(item, "notice");
+            try {
+                result.add(new ModelProviderDeclaration.Failure(
+                    ModelProviderDeclaration.FailureKind.valueOf(kind), pattern, notice));
+            } catch (IllegalArgumentException | NullPointerException ex) {
+                // PatternSyntaxException 도 IllegalArgumentException 이다
+                log.warn("실패 패턴 항목을 읽지 못해 뺀다 id={} kind={}", id, kind);
+            }
+        }
+        return List.copyOf(result);
     }
 
 

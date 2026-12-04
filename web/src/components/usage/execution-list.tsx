@@ -9,6 +9,8 @@ export type UsageExecution = {
   agentCode: string | null;
   agentName: string | null;
   provider: string | null;
+  /** provider 가 개인 구독 선언의 것이면 선언의 이름. 아니면 null 이다 */
+  providerLabel?: string | null;
   model: string | null;
   /** 요청에 실은 reasoning effort. 고르지 않았거나 이 칸이 생기기 전 실행이면 null */
   reasoningEffort: string | null;
