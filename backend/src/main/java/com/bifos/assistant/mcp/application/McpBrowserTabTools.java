@@ -343,7 +343,9 @@ public class McpBrowserTabTools {
                 return McpBrowserActPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
             }
             runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), opened.get(), site);
-            return McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "tab_id", opened.get(), "site", site)));
+            // 연 탭이 로그인 화면이면 읽기 없이도 대화에 로그인 카드를 띄운다(in-chat-login 설계 「PR1 에이전트 도구의 로그인 신호」)
+            Optional<LoginSignal> login = loginSignal.opened(caller, opened.get()).filter(signal -> !signal.relogged());
+            return login.isPresent() ? McpBrowserActPlan.login(login.get()) : McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "tab_id", opened.get(), "site", site)));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
                 access.post(caller, Reason.BROWSER_CAPACITY);
@@ -393,7 +395,8 @@ public class McpBrowserTabTools {
                 List.of("tab_ids")),
             definition(OPEN,
                 "사용자의 「내 브라우저」 에 그 주소로 새 탭을 바로 열고 새 tab_id 를 돌려준다. 승인 카드 없이 연다. http, https 의 공개 웹 주소만 받는다. "
-                    + "그 tab_id 로 browser_page_read 를 불러 읽는다. 결제, 로그인, 게시는 사람이 한다.",
+                    + "그 tab_id 로 browser_page_read 를 불러 읽는다. 결제, 로그인, 게시는 사람이 한다. 연 화면이 로그인 화면이면 status 가 login_required 이고 "
+                    + "대화에 로그인 카드를 띄운 것이니, 사용자에게 그 카드에서 로그인해 달라고만 알리고 message 를 따른다.",
                 Map.of("url", Map.of("type", "string", "minLength", 1, "maxLength", MAX_URL)),
                 List.of("url")),
             definition(CLICK,

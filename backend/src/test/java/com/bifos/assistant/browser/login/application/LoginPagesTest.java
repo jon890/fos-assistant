@@ -1,10 +1,16 @@
 package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +35,22 @@ class LoginPagesTest {
         assertThat(LoginPages.asks(form("https://nid.naver.com/user2/help/myInfo", "password", "password"))).isFalse();
         assertThat(LoginPages.accountLogin("ACCOUNTS.KAKAO.COM")).isTrue();
         assertThat(LoginPages.accountLogin("kakao.com")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("방금 연 탭은 문서가 열려 로그인 칸이 보일 때까지 다시 읽고, 같은 웹 화면을 두 번 잇달아 읽으면 로그인 화면이 아닌 것으로 끝낸다")
+    void opensLoginWaitsForDocument() {
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        LoginPages pages = new LoginPages(driver);
+        pages.openedTiming(Duration.ofMillis(1), Duration.ofSeconds(2));
+        when(driver.inspect(7L, "K1")).thenReturn(Optional.empty(), Optional.of(form("about:blank")), Optional.of(form("https://accounts.kakao.com/login/")),
+            Optional.of(form("https://accounts.kakao.com/login/", "username", "password")));
+        when(driver.inspect(7L, "N1")).thenReturn(Optional.of(form("https://news.example.com/")));
+
+        assertThat(pages.opensLogin(7L, "K1")).isTrue();
+        assertThat(pages.opensLogin(7L, "N1")).isFalse();
+        verify(driver, times(2)).inspect(7L, "N1");
     }
 
 

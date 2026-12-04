@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -42,22 +43,46 @@ public class BrowserLoginSignal {
         if (!pages.asksLogin(caller.user().id(), tabId)) {
             return Optional.empty();
         }
+        return Optional.of(raise(caller, tabId));
+    }
+
+
+    /**
+     * 방금 연 탭이 로그인 화면이면 읽기와 같은 결과에 그 탭 번호({@code tab_id})를 더해 돌려주고 대화에 로그인 카드를 띄운다. 연 뒤 문서가 열리기를
+     * 상한 안에서 기다려 판정한다({@link LoginPages#opensLogin}). 아니면 빈 값이고, 다시 로그인했으면 {@link LoginSignal#RELOGGED} 다.
+     */
+    public Optional<LoginSignal> opened(McpCaller caller, String tabId) {
+        if (!pages.opensLogin(caller.user().id(), tabId)) {
+            return Optional.empty();
+        }
+        LoginSignal signal = raise(caller, tabId);
+        if (signal.relogged()) {
+            return Optional.of(signal);
+        }
+        Map<String, String> body = new LinkedHashMap<>(signal.body());
+        body.put("tab_id", tabId);
+        return Optional.of(new LoginSignal(body, signal.requested()));
+    }
+
+
+    /** 카드를 요청하고 그 결과로 모델에 줄 글을 고른다. */
+    private LoginSignal raise(McpCaller caller, String tabId) {
         String status = request(caller, tabId);
         if (status.isEmpty()) {
             // 같은 실행과 탭의 호출이 겹쳐 줄의 유일 제약에 걸렸을 수 있다. 다시 읽으면 앞 호출이 적은 줄을 본다
             status = request(caller, tabId);
         }
         if (BrowserLoginRequests.RELOGGED.equals(status)) {
-            return Optional.of(LoginSignal.RELOGGED);
+            return LoginSignal.RELOGGED;
         }
         if (BrowserLoginRequests.REQUESTED.equals(status)) {
-            return Optional.of(new LoginSignal(Map.of("status", STATUS, "message",
-                "로그인 화면이라 화면 글을 읽지 않았다. 대화에 로그인 카드를 띄웠다. " + WAIT), true));
+            return new LoginSignal(Map.of("status", STATUS, "message",
+                "로그인 화면이라 화면 글을 읽지 않았다. 대화에 로그인 카드를 띄웠다. " + WAIT), true);
         }
         String why = BrowserLoginRequests.CLOSED.equals(status) ? "이 실행에서 띄운 로그인 카드가 이미 닫혔는데 아직 로그인 화면이다"
             : BrowserLoginRequests.NO_CONVERSATION.equals(status) ? "카드를 보일 대화가 없는 실행이다" : "로그인 카드를 띄우지 못했다";
-        return Optional.of(new LoginSignal(Map.of("status", STATUS, "message",
-            "로그인 화면이라 화면 글을 읽지 않았다. " + why + ". 사용자에게 「내 브라우저」에서 로그인해 달라고 알린다."), false));
+        return new LoginSignal(Map.of("status", STATUS, "message",
+            "로그인 화면이라 화면 글을 읽지 않았다. " + why + ". 사용자에게 「내 브라우저」에서 로그인해 달라고 알린다."), false);
     }
 
 

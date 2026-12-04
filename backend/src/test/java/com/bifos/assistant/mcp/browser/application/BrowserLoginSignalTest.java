@@ -99,6 +99,25 @@ class BrowserLoginSignalTest {
     }
 
 
+    @Test
+    @DisplayName("방금 연 탭이 로그인 화면이면 읽기 없이 카드를 띄우고 결과에 탭 번호를 더하며, 아니면 카드를 요청하지 않는다")
+    void openedTabRaisesCard() {
+        when(pages.opensLogin(7L, "K1")).thenReturn(true);
+        when(requests.requestLogin(user, 31L, "K1")).thenReturn(BrowserLoginRequests.REQUESTED);
+
+        LoginSignal opened = signal.opened(caller, "K1").orElseThrow();
+
+        assertThat(opened.requested()).isTrue();
+        assertThat(opened.body()).containsEntry("status", "login_required").containsEntry("tab_id", "K1");
+
+        when(requests.requestLogin(user, 31L, "K1")).thenReturn(BrowserLoginRequests.RELOGGED);
+        assertThat(signal.opened(caller, "K1").orElseThrow().relogged()).isTrue();
+
+        assertThat(signal.opened(caller, "K2")).isEmpty();
+        verify(requests, never()).requestLogin(user, 31L, "K2");
+    }
+
+
     private static PageRead read(Map<String, Object> element) {
         return new PageRead(PageReadStatus.OK, "www.example.com", "로그인", "본문", false, List.of(element), false, "S1");
     }

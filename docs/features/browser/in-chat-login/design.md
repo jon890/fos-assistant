@@ -13,7 +13,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | PR1. 플러그인의 `need: login` 넘기기는 지금 판정 줄(`connector_action`)에 그대로 적힌다. 에이전트 브라우저 도구는 읽은 탭이 로그인 화면이면 Control Plane 동작 줄(`connector_id` 가 `fos-assistant`)에 `LOGIN` 넘기기를 적는다(「PR1 에이전트 도구의 로그인 신호」). 웹은 `need` 가 `LOGIN` 인 넘기기를 옆 패널 대신 그 실행의 답 아래에 로그인 카드로 그리고, 보고 있는 대화면 펼친다. 사이트와 이름은 Control Plane 이 탭 주소로 정해 카드 응답에 넣는다(「PR1 사이트와 이름」) |
+| REQ1 | PR1. 플러그인의 `need: login` 넘기기는 지금 판정 줄(`connector_action`)에 그대로 적힌다. 에이전트 브라우저 도구는 읽거나 연 탭이 로그인 화면이면 Control Plane 동작 줄(`connector_id` 가 `fos-assistant`)에 `LOGIN` 넘기기를 적는다("PR1 에이전트 도구의 로그인 신호"). 웹은 `need` 가 `LOGIN` 인 넘기기를 옆 패널 대신 그 실행의 답 아래에 로그인 카드로 그리고, 보고 있는 대화면 펼친다. 사이트와 이름은 Control Plane 이 탭 주소로 정해 카드 응답에 넣는다("PR1 사이트와 이름") |
 | REQ2 | PR1. `browser.login` 의 운전기(`BrowserLoginDriver`)가 고정 식 `login-form.js` 로 단계를 판정하고, 카드 API 가 받은 값을 Control Plane 이 새로 연 로그인 탭의 칸에 CDP 글자 넣기로 넣어 제출한 뒤 다음 단계를 돌려준다(「PR1 로그인 화면 판정」, 「PR1 로그인 탭과 잠금」, 「PR1 카드 API」). 칸을 알아보지 못하는 단계면 웹이 그 카드 자리에 지금 화면 부품을 연다 |
 | REQ3 | PR2. 카드 로그인이 끝 단계에 닿으면 진행 기록(`BrowserLogins`)의 값을 `SavedLogins.save` 에 넘긴다. 원격 화면으로 끝낸 사이트는 제출할 때 받은 값을 쓰고, 없으면 카드가 다시 넣는 칸을 보인다(「PR2 저장」) |
 | REQ4 | PR3. `BrowserRelogin.attempt` 가 저장한 값으로 같은 운전기를 돌린다. 플러그인 넘기기는 fos-ctx 가 알림의 응답을 기다려 결과를 바꾸고, 에이전트 도구는 MCP 도구 안에서 다시 로그인한 뒤 다시 읽는다("PR3 같은 실행 안에서 이어 가기"). 시간 상한을 넘으면 대기 메시지로 잇는다 |
@@ -152,6 +152,8 @@ PR6 과 PR7 도 이 경계를 그대로 쓴다.
 
 - 판정 식의 단계가 `CREDENTIALS` 다. 이메일 칸 하나뿐인 보통 화면이 로그인으로 잡히지 않게 `USERNAME` 으로는 내지 않는다
 - 탭이 계정 로그인 호스트(`nid.naver.com`, `accounts.google.com`, `accounts.kakao.com`, `appleid.apple.com`)이고 판정 식의 단계가 `USERNAME` 이다. 같은 호스트의 계정 관리 화면은 단계가 `UNKNOWN` 이라 신호를 내지 않고 그대로 읽는다(설계 DECISION18). 2026-12-02 에 도구의 기본 막는 목록이 없어져 이 호스트도 읽히므로, 읽은 화면에 비밀 칸이 없어도 이 호스트면 판정 식을 돌린다. 그룹이 막은 사이트는 읽기가 막혀 신호를 내지 않는다
+
+탭 열기(`browser_tab_open`)도 연 탭을 같은 판정으로 본다. 모델이 연 뒤 읽지 않고 사람에게 로그인을 맡기면 카드 없이 답의 브라우저 카드만 남기 때문이다. 연 직후에는 문서가 아직 열리는 중이라, 로그인 화면으로 판정되거나 같은 웹 화면을 두 번 잇달아 읽을 때까지 0.5초마다 5초까지 다시 읽는다(`LoginPages.opensLogin`). 로그인 화면이면 읽기와 같은 결과에 `tab_id` 를 더해 돌려준다. 저장한 로그인으로 다시 로그인했으면 지금처럼 연 탭만 알린다.
 
 줄은 `connector_id` 가 `fos-assistant` 이고 동작 이름이 `browser_login` 인 Control Plane 동작 줄이다. `dedupe_key` 는 동작, 사용자, origin 실행, 탭의 SHA-256 이라 같은 실행이 같은 탭에서 다시 만나도 한 줄이다. 넘기기 칸은 지금 `HUMAN_STEP` 처럼 같은 트랜잭션이 직접 적고, 처음 적을 때 알림 `HANDOFF_REQUESTED` 한 건이다.
 모델이 받는 글은 플러그인 넘기기의 `HUMAN_ACTION_REQUIRED` 와 같은 뜻이다. 사람이 로그인할 때까지 같은 탭을 다시 읽지 말라고 한다.
