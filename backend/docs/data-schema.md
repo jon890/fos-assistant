@@ -785,6 +785,9 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 ### execution_context_source
 
 실행 하나에 실은 문맥 항목의 참조다. 어느 답에 어느 기록이 들어갔는지 나중에 찾으려고 남기고, 제목과 본문은 남기지 않는다.
+작업 지식 도구가 절 목록이나 본문을 내면 `TASK_KNOWLEDGE_READ` 줄에 `repo:<사이트>#<절>@<버전>` 을 남긴다. 절 목록의 참조는 `#index` 다.
+화면이나 플러그인 도구가 다룬 사이트는 `TASK_SITE_VISIT` 줄의 `source_ref` 에 사이트 key 만 적는다. 같은 실행의 같은 사이트는 한 줄이다.
+
 조립한 항목은 실행 줄을 만들 때 한 번에 적고, `memory_read` 가 본문을 내 준 항목은 실행 중에 `MEMORY_READ` 줄로 덧붙인다([`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 「본문을 읽으면 남는 기록」).
 `OMITTED` 줄은 자리가 없어 빠진 Memory 항목이거나 결과를 알 수 없어 본문을 싣지 않은 승인 결과다. `source` 가 `MEMORY_` 로 시작하는 `OMITTED` 줄의 수는 `agent_execution.context_omitted_items` 와 같다.
 
@@ -795,7 +798,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 | `selector` | 고른 규칙의 이름과 버전. 값의 목록과 뜻은 `ContextSelection` 의 Javadoc 이 갖는다. `MEMORY_READ` 줄은 비어 있다 |
 | `selection_rank` | 같은 실행의 같은 `source` 안에서 고른 순서. 1 부터 센다. `OMITTED` 줄도 순서를 받는다 |
 | `keyword_score`, `semantic_score`, `selection_score` | 키워드 점수, 의미 점수, 합친 점수. 점수 없이 고르는 규칙은 비워 둔다 |
-| `tool_call_id` | `MEMORY_READ` 줄을 남긴 `memory_read` 호출의 Hermes 도구 호출 id. 작업 과정의 「기억을 떠올렸어요」 줄과 연결한다. 그 밖의 줄과 컬럼을 더하기 전의 줄은 비어 있다 |
+| `tool_call_id` | `MEMORY_READ` 줄을 남긴 `memory_read` 호출의 Hermes 도구 호출 id. 작업 과정의 "기억을 떠올렸어요" 줄과 연결한다. `TASK_KNOWLEDGE_READ` 줄에도 읽은 호출의 id 를 둔다. 그 밖의 줄과 컬럼을 더하기 전의 줄은 비어 있다 |
 
 사용 신호(읽혔는가, 고쳐졌는가, 관련 없다고 눌렀는가)는 이 테이블의 컬럼으로 두지 않는다. 이 테이블은 넣기만 하고, 그 신호는 실행 뒤에 온다.
 실행 줄을 지우지 않으므로 이 줄도 지우지 않는다.

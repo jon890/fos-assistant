@@ -22,10 +22,11 @@ class GuardRejected(ValueError):
     `code` 는 플러그인이 `errors` 표에 선언한 오류 코드이고 선언하지 않은 코드는 담지 않는다.
     """
 
-    def __init__(self, stage=None, code=None):
+    def __init__(self, stage=None, code=None, details=None):
         super().__init__("금융 입력을 검증하지 못했다")
         self.stage = stage
         self.code = code
+        self.details = details
 
 
 def _require(condition, stage=None):

@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -84,6 +85,7 @@ public class ConnectorFinancialIntake {
         .build();
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ConnectorFinancialProducer producer;
+    private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final ConnectorExecutionGuard guard;
     private final ProactiveCheckGuard checks;
     private final ProductOfferIntake offers;
@@ -230,11 +232,15 @@ public class ConnectorFinancialIntake {
     static ToolFailureText declaredMessage(ConnectorErrorDetail declared) {
         var failure = new StringBuilder("준비 도구가 요청을 거절했다. 오류 코드: ").append(declared.code())
             .append(". 승인 카드를 만들지 않았고 실행하지도 않았다. 같은 인자로 다시 부르지 않는다.");
+        if (!declared.details().isEmpty()) {
+            failure.append(" 화면 정보: ").append(declared.details());
+        }
         if (declared.recovery() != null) {
             failure.append('\n').append(recoveryLine(declared.recovery()));
         }
         return ToolFailureText.alternative(failure.toString(),
-            "플러그인 스킬에 이 오류 코드의 안내가 있으면 그대로 따르고, 없으면 준비하지 못한 까닭으로 오류 코드를 사용자에게 알린다");
+            declared.recovery() == ConnectorRecovery.WORKAROUND ? "작업 지식의 막히는 곳과 우회를 읽어 필요한 정보를 확인한다"
+                : "작업 지식이나 플러그인 스킬에서 이 오류 코드의 안내를 찾아 따르고, 없으면 준비하지 못한 까닭을 사용자에게 알린다");
     }
 
 
@@ -244,6 +250,8 @@ public class ConnectorFinancialIntake {
             case FIX_INPUT -> "복구: 인자가 대상과 맞지 않았다. 대상을 다시 읽어 인자를 고치고, 바꾼 값을 사용자에게 확인받은 뒤 다시 부른다.";
             case RECHECK -> "복구: 대상의 지금 상태가 요청과 맞지 않았다. 다시 조회해 지금 상태를 사용자에게 알리고 어떻게 할지 묻는다.";
             case RECONNECT -> "복구: 연결의 권한이나 로그인이 모자라다. 사용자에게 연결이나 로그인을 다시 확인해 달라고 안내한다.";
+            case WORKAROUND -> ConnectorActionResultSource.recoveryInput(recovery)
+                + " 준비가 거절된 구매는 화면에서 정보를 확인한 뒤 새 상품 고르기 카드에서 다시 선택받는다.";
             case RETRY_LATER -> "복구: 서비스가 잠시 응답하지 않았다. 잠시 뒤 다시 시도할지 사용자에게 묻는다.";
         };
     }
@@ -270,10 +278,17 @@ public class ConnectorFinancialIntake {
             args.set("options", choice.get("options"));
             answer = producer.request(Sha256.hex("v1-product-offer\n" + offer.publicId()), () -> caller, binding.profile(),
                 HermesToolName.of(binding.mcpServer(), tool), tool, JSON.writeValueAsString(args), offer, user, started::set);
+            if (started.get() != null) {
+                taskKnowledgeTrail.visitConnector(caller.id(), binding.connectorId());
+            }
         } catch (RuntimeException ex) {
             log.warn("상품 고르기 카드로 주문을 시작하지 못했다 offerId={} stage={} kind={}", offer.publicId(),
                 stageOf(ex), ex.getClass().getSimpleName());
-            return ConnectorPolicyAnswer.blocked(rejectedMessage(ex), rejectedNote(ex));
+            String message = rejectedMessage(ex);
+            if (ex instanceof FinancialPrepareRejected rejected && rejected.declared().isPresent()) {
+                message = "상품 고르기 카드에서 주문서 준비 단계가 거절됐다. " + message;
+            }
+            return ConnectorPolicyAnswer.blocked(message, rejectedNote(ex));
         }
         var run = started.get();
         if (run != null) {

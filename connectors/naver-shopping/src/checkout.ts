@@ -3,7 +3,7 @@ import { PRODUCT_STATE } from "./expressions.ts";
 import { chooseOption, MissingFields } from "./parse-product.ts";
 import { readStore, type StoreRead } from "./product-read.ts";
 import { browserUrl, type Env } from "./session.ts";
-import { workInTab, type Page, type TabOptions } from "./tab.ts";
+import { workInTab, viewportDetails, type Page, type TabOptions } from "./tab.ts";
 import { classifyUrl, resolveShortUrl, type ShortResolver } from "./urls.ts";
 
 /** 준비가 만드는 실행 도구의 이름. `assistant.json` 의 `execution_guard.operations` 와 같다. */
@@ -106,7 +106,7 @@ export function priceCheckout(
 
 /**
  * 열린 상품 탭에서 상태를 읽어(옵션이 있으면 드롭다운을 한 번 연다) 금액을 계산한다. 칸이 비면 진단 줄을 남기고 바뀐 화면이다.
- * 옵션을 읽지 못했으면 그 까닭을 `parse.options` 진단 줄로 남긴다. 결과는 `NAVER_SHOPPING_OPTIONS_UNKNOWN` 그대로다.
+ * 옵션을 읽지 못했으면 그 까닭을 `parse.options` 진단 줄로 남긴다. 준비와 가격 다시 보기에서 서로 다른 오류 코드로 돌려준다.
  */
 export async function priceOnPage(
   page: Page,
@@ -123,9 +123,15 @@ export async function priceOnPage(
       logDiagnostic(tool, "parse.options", read.unknownReasons);
     return priceCheckout(read, input.url, input.options, input.quantity);
   } catch (error) {
-    if (!(error instanceof MissingFields)) throw error;
-    logDiagnostic(tool, "parse.checkout", error.fields);
-    throw new ToolError("NAVER_SHOPPING_PAGE_CHANGED");
+    if (error instanceof MissingFields) {
+      logDiagnostic(tool, "parse.checkout", error.fields);
+    } else if (!(error instanceof ToolError) || error.code !== "NAVER_SHOPPING_OPTIONS_UNKNOWN") {
+      throw error;
+    }
+    const code = tool === PREPARE_TOOL
+      ? "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE"
+      : "NAVER_SHOPPING_START_PRICE_UNREADABLE";
+    throw new ToolError(code, null, null, await viewportDetails(page));
   }
 }
 

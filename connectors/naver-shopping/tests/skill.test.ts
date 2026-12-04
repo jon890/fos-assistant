@@ -9,6 +9,10 @@ const SKILL = readFileSync(
   new URL("../skills/naver-shopping/SKILL.md", import.meta.url),
   "utf8",
 );
+const PLAYBOOK = readFileSync(
+  new URL("../../../backend/src/main/resources/playbooks/naver-shopping/PLAYBOOK.md", import.meta.url),
+  "utf8",
+);
 const MANIFEST = JSON.parse(
   readFileSync(new URL("../assistant.json", import.meta.url), "utf8"),
 ) as { tools: Record<string, { description: string }> };
@@ -25,6 +29,7 @@ const LIMIT_PATTERNS = [
 test("스킬과 도구 설명에 검색과 상세 읽기의 숫자 한도가 없다", () => {
   const texts = [
     SKILL,
+    PLAYBOOK,
     ...Object.values(MANIFEST.tools).map((tool) => tool.description),
   ];
   for (const pattern of LIMIT_PATTERNS)
@@ -32,16 +37,21 @@ test("스킬과 도구 설명에 검색과 상세 읽기의 숫자 한도가 없
 });
 
 test("자주 산 상품은 지난 구매 내역을 먼저 찾고, 못 찾으면 알린 뒤 상품 찾기로 이어 간다", () => {
-  expect(SKILL).toContain("「자주 산 ○○」 처럼 지난 구매를 가리키면");
-  expect(SKILL).toContain(
+  expect(PLAYBOOK).toContain(`"자주 산 ○○" 처럼 지난 구매를 가리키면`);
+  expect(PLAYBOOK).toContain(
     "지난 구매 내역 찾기(`find_shopping_purchases`)를 먼저 부른다",
   );
-  expect(SKILL).toContain(
+  expect(PLAYBOOK).toContain(
     "묻지 않고 찾지 못했다고 알린 뒤 상품 찾기로 이어 간다",
   );
-  expect(SKILL).toContain("최근 구매가(`amount_krw`), 구매 날짜(`paid_at`)");
+  expect(PLAYBOOK).toContain("최근 구매가(`amount_krw`), 구매 날짜(`paid_at`)");
+});
+
+test("스킬이 상품 탐색을 시작하기 전에 작업 지식 읽기를 안내한다", () => {
+  expect(SKILL).toContain("`task_knowledge_read`");
+  expect(SKILL).toContain("`site: naver-shopping`");
 });
 
 test("그만 찾은 때와 까닭을 답에 쓰게 한다", () => {
-  expect(SKILL).toContain("그만 찾은 까닭");
+  expect(PLAYBOOK).toContain("그만 찾은 까닭");
 });

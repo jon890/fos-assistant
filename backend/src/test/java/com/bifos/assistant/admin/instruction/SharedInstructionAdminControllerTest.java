@@ -98,16 +98,17 @@ class SharedInstructionAdminControllerTest {
             .andExpect(jsonPath("$.versions[0].revision").value(1))
             .andExpect(jsonPath("$.versions[0].savedByName").value("관리자"));
 
+        String serviceSection = "$[" + InstructionSectionKey.SERVICE_CONCEPTS.ordinal() + "]";
         mvc.perform(get("/api/v1/admin/shared-instructions"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(InstructionSectionKey.values().length))
-            .andExpect(jsonPath("$[7].key").value("SERVICE_CONCEPTS"))
-            .andExpect(jsonPath("$[7].body").value("고친 글"))
-            .andExpect(jsonPath("$[7].lastSavedByName").value("관리자"))
-            .andExpect(jsonPath("$[7].scopes.length()").value(3))
-            .andExpect(jsonPath("$[7].qualityBundles[0]").value("service-concepts"))
-            .andExpect(jsonPath("$[7].versions").doesNotExist())
-            .andExpect(jsonPath("$[7].baseDefault").doesNotExist());
+            .andExpect(jsonPath(serviceSection + ".key").value("SERVICE_CONCEPTS"))
+            .andExpect(jsonPath(serviceSection + ".body").value("고친 글"))
+            .andExpect(jsonPath(serviceSection + ".lastSavedByName").value("관리자"))
+            .andExpect(jsonPath(serviceSection + ".scopes.length()").value(3))
+            .andExpect(jsonPath(serviceSection + ".qualityBundles[0]").value("service-concepts"))
+            .andExpect(jsonPath(serviceSection + ".versions").doesNotExist())
+            .andExpect(jsonPath(serviceSection + ".baseDefault").doesNotExist());
         mvc.perform(put("/api/v1/admin/shared-instructions/SERVICE_CONCEPTS")
             .contentType("application/json").content("{\"body\":\"늦은 글\",\"revision\":0}"))
             .andExpect(status().isConflict())

@@ -216,7 +216,7 @@ test("화면 드롭다운으로 옵션을 읽은 상품도 판매 중 상태에 
   expect(clicks()).toHaveLength(0);
 });
 
-test("화면 드롭다운의 다음 단계 값이 비어 있으면 지금처럼 드롭다운을 한 번 열어 보고 OPTIONS_UNKNOWN 이다", async () => {
+test("화면 드롭다운의 다음 단계 값이 비어 있으면 지금처럼 드롭다운을 한 번 열어 보고 PREPARE_PRICE_UNREADABLE 이다", async () => {
   const { body } = await prepare(
     {
       product: BRAND_PRODUCT,
@@ -230,7 +230,7 @@ test("화면 드롭다운의 다음 단계 값이 비어 있으면 지금처럼 
     },
     { url: BRAND_URL, options: ["검정", "1m"], quantity: 1 },
   );
-  expect(body).toEqual({ error: { code: "NAVER_SHOPPING_OPTIONS_UNKNOWN" } });
+  expect(body).toMatchObject({ error: { code: "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE" } });
   expect(clicks()).toHaveLength(1);
 });
 
@@ -271,7 +271,7 @@ test("구매 상자를 늦게 그려도 상품 정보는 화면 드롭다운의 
   expect(clicks()).toHaveLength(0);
 });
 
-test("기다려도 구매 상자를 그리지 않고 열 단추도 없으면 OPTIONS_UNKNOWN 이고, 진단 줄에 단계와 까닭만 남긴다", async () => {
+test("기다려도 구매 상자를 그리지 않고 열 단추도 없으면 PREPARE_PRICE_UNREADABLE 이고, 진단 줄에 단계와 까닭만 남긴다", async () => {
   const config: ShopConfig = {
     product: BRAND_PRODUCT,
     noBuyButton: true,
@@ -282,7 +282,7 @@ test("기다려도 구매 상자를 그리지 않고 열 단추도 없으면 OPT
     options: [],
     quantity: 1,
   });
-  expect(body).toEqual({ error: { code: "NAVER_SHOPPING_OPTIONS_UNKNOWN" } });
+  expect(body).toMatchObject({ error: { code: "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE" } });
   // 단추를 찾지 못한 열기 식은 누르지 않고 거짓을 돌려준다. 한 번만 부른다.
   expect(shop!.count(OPEN_OPTION_LISTS)).toBe(1);
   expect(diagnostics()).toEqual([
@@ -295,7 +295,7 @@ test("기다려도 구매 상자를 그리지 않고 열 단추도 없으면 OPT
       tool: "prepare_checkout",
       stage: "price.failed",
       missing: [],
-      code: "naver_shopping_options_unknown",
+      code: "naver_shopping_prepare_price_unreadable",
     },
   ]);
   const text = written.join("");

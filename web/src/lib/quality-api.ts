@@ -142,6 +142,7 @@ export type TaskOutcomeWeek = {
   undecided: number;
   oneShotRate: number | null;
   tokensPerTask: number | null;
+  playbookVersions?: string[];
 };
 
 /** 사 달라고 맡긴 구매 일의 플러그인별 주간 판정이다. 모든 그룹을 합친 값이고 사용자와 본문은 없다. */

@@ -1,3 +1,5 @@
+import manifest from "../assistant.json";
+
 /** 도구가 내는 오류 코드. assistant.json 의 `errors` 표와 같은 이름이다. */
 export type ErrorCode =
   | "NAVER_SHOPPING_INVALID_INPUT"
@@ -16,7 +18,13 @@ export type ErrorCode =
   | "NAVER_SHOPPING_PRICE_CHANGED"
   | "NAVER_SHOPPING_CLAIM_REJECTED"
   | "NAVER_SHOPPING_CHECKOUT_FAILED"
-  | "NAVER_SHOPPING_TAB_GONE";
+  | "NAVER_SHOPPING_TAB_GONE"
+  | "NAVER_SHOPPING_SEARCH_READ_FAILED"
+  | "NAVER_SHOPPING_PRODUCT_READ_FAILED"
+  | "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE"
+  | "NAVER_SHOPPING_START_PRICE_UNREADABLE"
+  | "NAVER_SHOPPING_BUY_BUTTON_UNREADABLE"
+  | "NAVER_SHOPPING_SHEET_TAB_GONE";
 
 /**
  * 사람에게 넘기는 단계와 남긴 탭이다. fos-ctx hook 이 이 칸을 보고 Control Plane 에 화면 넘기기를 알린다.
@@ -43,6 +51,7 @@ export class ToolError extends Error {
     readonly code: ErrorCode,
     readonly handoff: Handoff | null = null,
     readonly resume: Resume | null = null,
+    readonly details?: { viewport_width: number; narrow_layout: boolean },
   ) {
     super(code);
   }
@@ -109,11 +118,16 @@ export function toolFailure(error: unknown) {
     return handoffResult(error.code, error.handoff, error.resume);
   const code =
     error instanceof ToolError ? error.code : "NAVER_SHOPPING_UNAVAILABLE";
+  const contract = manifest.errors[code];
+  const workaround = typeof contract === "object" && "recovery" in contract && contract.recovery === "workaround";
+  const details = error instanceof ToolError ? error.details : undefined;
   return {
     content: [
       {
         type: "text" as const,
-        text: JSON.stringify({ error: { code } }),
+        text: JSON.stringify({ error: { code, ...details },
+          ...(workaround ? { message: "그 사이트의 작업 지식에서 막히는 곳과 우회를 읽고 화면 도구로 이어 간다. 다른 길은 3번까지 시도한다. "
+            + "안 되면 시도한 길과 막힌 곳을 알려 사람에게 넘긴다. 승인과 주문서 확인, 결제는 정해진 절차를 따른다." } : {}) }),
       },
     ],
     isError: true,
