@@ -35,6 +35,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -68,9 +69,10 @@ class HandoffReloginsTest {
     private final PendingMessageService pending = mock(PendingMessageService.class);
     private final HandoffLoginContinuation continuation = mock(HandoffLoginContinuation.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
+    private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
     private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, pending, continuation, users,
-        tasks, Clock.systemUTC());
+        subtaskExecutions, tasks, Clock.systemUTC());
     private ConnectorAction action;
 
 
@@ -84,6 +86,8 @@ class HandoffReloginsTest {
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
         when(relogin.possible(OWNER)).thenReturn(true);
+        // 하위 작업 밖 실행의 넘기기다. 감싼 Long 을 돌려주는 mock 의 기본값은 0 이라 null 을 정해 둔다
+        when(subtaskExecutions.findSubtaskId(anyLong())).thenReturn(null);
         when(handoffs.close(eq(action), eq(false), any())).thenReturn(true);
         when(users.findById(OWNER)).thenReturn(Optional.of(AppUser.of("owner@example.com", "주인", 1L, UserRole.MEMBER)));
     }
@@ -149,6 +153,27 @@ class HandoffReloginsTest {
         verify(pending).enqueue(any(CurrentUser.class), eq(CONVERSATION), eq(HandoffRelogins.RELOGGED_MESSAGE));
         assertThat(HandoffRelogins.RELOGGED_MESSAGE).startsWith("[다시 로그인]");
         assertThat(relogins.running(HANDOFF)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("하위 작업 실행의 넘기기를 뒤에서 다시 로그인하면 대기 메시지와 서버 이어 가기 없이 DONE 으로 닫고 알림 줄만 남긴다")
+    void subtaskReloggedLaterClosesWithoutPendingMessage() throws Exception {
+        when(subtaskExecutions.findSubtaskId(11L)).thenReturn(5L);
+        CountDownLatch release = new CountDownLatch(1);
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenAnswer(ignored -> {
+            release.await(5, TimeUnit.SECONDS);
+            return done();
+        });
+
+        assertThat(relogins.run(action, true, Instant.now().minus(Duration.ofSeconds(30)))).isFalse();
+        release.countDown();
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        verify(handoffs).close(action, false, HandoffOutcome.DONE);
+        verify(notices).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
+        verify(pending, never()).enqueue(any(), any(), anyString());
+        verify(continuation, never()).resume(any(), any(), any(), any());
     }
 
 

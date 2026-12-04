@@ -15,7 +15,7 @@ import sys
 import tempfile
 import threading
 import time
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 import urllib.error
 import urllib.request
 import uuid
@@ -168,6 +168,50 @@ def turns(login):
     return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
 
+def failure_kind(result):
+    """실패한 실행의 글을 선언의 `failures` 로 나눈다. Control Plane 과 같이 첫 번째로 맞는 항목이다."""
+    import re
+    text = "\n".join(str(result.get(field) or "") for field in ("output", "error"))
+    for failure in DECLARATION["failures"]:
+        match = re.search(failure["pattern"].replace("(?<", "(?P<"), text)
+        if match:
+            return failure["kind"], match.groupdict().get("resetAt")
+    return None, None
+
+
+def delegation_inherits(directory):
+    """위임 설정이 빈 profile 의 하위 에이전트는 부모 provider 와 모델을 이어받는다."""
+    from tools.delegate_tool_routes import resolve_task_routes
+    config = yaml.safe_load((directory / "config.yaml").read_text()).get("delegation") or {}
+    parent = SimpleNamespace(provider=PROVIDER, model=MODEL, base_url="process://" + PROVIDER, api_key="",
+                             api_mode="chat_completions", request_overrides=None)
+    routes, error = resolve_task_routes([{"goal": "fixture"}], config, parent)
+    assert error is None and len(routes) == 1 and routes[0].error is None, (error, routes)
+    assert routes[0].creds["provider"] is None and routes[0].creds["model"] is None, routes[0].creds
+
+
+def shared_auxiliary_stays_shared(directory, calls):
+    """토큰을 쓴 profile 에서 공용 provider 의 보조 호출이 실패해도 Anthropic 직접 호출로 넘어가지 않는다."""
+    from agent.auxiliary_client import call_llm
+    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    before = len(calls)
+    token = set_hermes_home_override(str(directory))
+    try:
+        try:
+            call_llm("compression", main_runtime={"provider": "openrouter", "model": "fixture/public-model"},
+                     messages=[{"role": "user", "content": "fixture"}], timeout=10)
+        except Exception:  # 공용 대역이 502 로 답해 실패하는 것이 기대값이다
+            pass
+        else:
+            raise AssertionError("공용 대역이 거절했는데 보조 호출이 성공했다")
+    finally:
+        reset_hermes_home_override(token)
+    made = calls[before:]
+    # 대조: profile `.env` 의 공용 key 로 공용 대역을 실제로 불렀다. 같은 `.env` 에 사용자 토큰도 있다
+    assert any("openrouter" in path for _, path in made), made
+    return made
+
+
 def auxiliary_client():
     from agent.auxiliary_client import _resolve_auto_route
     for task in ("title_generation", "compression"):
@@ -204,15 +248,17 @@ def check(root, plugin_source, proxy, calls):
     auxiliary_client()
     api = credentials()
     logins = {}
-    for profile in ("unlinked", "removed", "reserve", "unknown", "configured-vision", "text-mode", "unsupported", "native"):
+    failing = ("rate_limit", "billing_error", "authentication_failed")
+    for profile in ("unlinked", "removed", "reserve", "unknown", "configured-vision", "text-mode", "unsupported", "native",
+                    "shared", "noplugin", *failing):
         directory = home / "profiles" / profile
         directory.mkdir(parents=True)
         prepare_catalog_cache(directory)
         (directory / api.MANAGED_MARKER).touch()
-        if profile in {"configured-vision", "text-mode", "unsupported", "native"}:
+        if profile in {"configured-vision", "text-mode", "unsupported", "native", "shared"}:
             prepare_vision_credentials(directory)
         config = dict(cfg)
-        if profile in {"unlinked", "removed"}:
+        if profile in {"unlinked", "removed", "shared"}:
             config["model"] = {"provider": "openrouter", "default": "fixture/public-model"}
         if profile == "configured-vision":
             config["auxiliary"] = {"vision": {"provider": "openrouter"}}
@@ -237,9 +283,13 @@ def check(root, plugin_source, proxy, calls):
         config = yaml.safe_load((directory / "config.yaml").read_text())
         settings = config["plugins"]["entries"][PROVIDER]["settings"]
         assert settings["extra_usage"] == "stop" and settings["extra_usage_reserve_percent"] == "95", settings
+        if profile == "noplugin":
+            # 토큰은 있고 provider 플러그인 폴더만 빠진 profile 이다. 실패 글이 쓸 수 없음으로 나뉘어야 한다.
+            shutil.rmtree(directory / provider_dir)
+            continue
         login = Path(settings["claude_config_dir"])
         assert login.is_relative_to(directory)
-        (login / "scenario").write_text(profile)
+        (login / "scenario").write_text("normal" if profile == "shared" else profile)
         logins[profile] = login
         if profile == "text-mode":
             config["agent"] = {"image_input_mode": "text"}
@@ -258,6 +308,7 @@ def check(root, plugin_source, proxy, calls):
         count = len(turns(default_login))
         unlinked = run(live, "unlinked")
         assert unlinked["status"] == "failed" and "isolate_profile_logins" in str(unlinked), unlinked
+        assert failure_kind(unlinked) == ("UNAVAILABLE", None), unlinked
         assert len(turns(default_login)) == count
         first = run(live, "reserve")
         assert first["status"] == "completed" and REPLY in str(first), first
@@ -265,9 +316,20 @@ def check(root, plugin_source, proxy, calls):
         assert count == 1, first
         denied = run(live, "reserve")
         assert denied["status"] == "failed" and "95%" in str(denied), denied
+        assert failure_kind(denied) == ("QUOTA", "2100-01-01T00:00:00Z"), denied
         assert len(turns(logins["reserve"])) == count
         unknown = run(live, "unknown")
         assert unknown["status"] == "failed" and "usage" in str(unknown), unknown
+        assert failure_kind(unknown) == ("QUOTA", None), unknown
+        # 한도, 결제, 인증 실패는 실패로 끝나고 다른 provider 나 Anthropic 직접 호출로 넘어가지 않는다(스펙 REQ7, REQ20).
+        external_before_failures = len(calls)
+        for profile, kind in zip(failing, ("QUOTA", "BILLING", "AUTH")):
+            failed = run(live, profile)
+            assert failed["status"] == "failed" and failure_kind(failed)[0] == kind, failed
+        assert calls[external_before_failures:] == [], calls[external_before_failures:]
+        missing = run(live, "noplugin")
+        assert missing["status"] == "failed" and failure_kind(missing)[0] == "UNAVAILABLE", missing
+        delegation_inherits(home / "profiles/reserve")
         assert not turns(logins["unknown"])
         # 앞선 공용 기본 모델의 메타데이터 조회는 사진 실행의 외부 요청과 구분한다.
         external_before_photo = len(calls)
@@ -291,6 +353,11 @@ def check(root, plugin_source, proxy, calls):
         subscription_rows = [row for row in catalog["providers"] if row["slug"] == PROVIDER]
         assert not subscription_rows or all(row["authenticated"] is False for row in subscription_rows), subscription_rows
         assert not (home / "profiles/removed" / provider_dir).exists()
+        # 토큰을 쓴 profile 에서 공용 provider 의 보조 호출이 실패해도 사용자 토큰으로 Anthropic 을 부르지 않는다(스펙 REQ20).
+        # gateway 의 공용 실행은 Hermes 가 몇 분 동안 스스로 다시 시도해 실측 시간을 넘기므로 보조 호출만 직접 일으킨다.
+        made = shared_auxiliary_stays_shared(home / "profiles/shared", calls)
+        assert not [call for call in made if "anthropic.com" in call[1]], made
+        assert not turns(logins["shared"])
 
 
 if __name__ == "__main__":

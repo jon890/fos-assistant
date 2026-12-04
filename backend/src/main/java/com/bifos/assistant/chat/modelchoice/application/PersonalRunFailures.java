@@ -1,0 +1,96 @@
+package com.bifos.assistant.chat.modelchoice.application;
+
+import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.runtime.application.dto.RunResult;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+
+/**
+ * 개인 구독 범주로 돈 실행의 실패 글을 선언의 패턴으로 나누고, 종류에 따른 동작을 부른 뒤 대화에 보일 안내를 준다(Claude 구독 설계 「실패 분류」).
+ *
+ * <p>공용 범주 실행과 맞는 패턴이 없는 글은 지금 일반 실패 그대로다. 다시 시도하거나 다른 범주로 돌리지 않는다(스펙 DECISION13).
+ * 재설정 시각은 서비스 시간대로 쓴다. 사용자마다의 시간대 칸은 없다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class PersonalRunFailures {
+
+    private static final DateTimeFormatter RESET_AT = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
+    private static final String RESET_AT_SLOT = "{" + ModelProviderDeclaration.RESET_AT + "}";
+
+    private final ModelProviderDeclarations declarations;
+    private final ObjectProvider<PersonalCredentialFailures> failures;
+    private final ServiceTimeProperties serviceTime;
+
+
+    /**
+     * 실패한 실행을 나눈다. 인증 실패와 쓸 수 없음은 토큰 상태와 알림을 다루는 port 를 부른다. port 의 실패는 로그만 남기고 안내는 그대로 준다.
+     *
+     * @return 대화에 남길 안내. 개인 구독 범주가 아니거나 맞는 패턴이 없으면 비어 있다
+     */
+    public Optional<String> handle(StartedModelExecution<?> started, Long agentId, RunResult result) {
+        String category = started == null ? null : started.model().category();
+        if (category == null || result == null) {
+            return Optional.empty();
+        }
+        Optional<ModelProviderDeclaration.FailureMatch> match = declarations.find(category)
+            .flatMap(declaration -> declaration.classify(textOf(result)));
+        if (match.isEmpty()) {
+            return Optional.empty();
+        }
+        act(match.get().kind(), agentId, category, started.appliedRevision());
+        return Optional.of(noticeOf(match.get()));
+    }
+
+
+    private void act(ModelProviderDeclaration.FailureKind kind, Long agentId, String category, String revision) {
+        PersonalCredentialFailures actions = failures.getIfAvailable();
+        if (actions == null) {
+            return;
+        }
+        try {
+            switch (kind) {
+                case AUTH -> actions.authFailed(agentId, category, revision);
+                case UNAVAILABLE -> actions.unavailable(agentId, category);
+                default -> {
+                    // 한도, 결제, 과부하는 안내만 한다
+                }
+            }
+        } catch (RuntimeException ex) {
+            // 실패 기록과 안내를 가리지 않는다. 메시지는 값을 담을 수 있어 종류만 남긴다
+            log.warn("개인 구독 실패 뒤 처리를 하지 못했다 agent={} category={} kind={} error={}",
+                agentId, category, kind, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private String noticeOf(ModelProviderDeclaration.FailureMatch match) {
+        if (!match.notice().contains(RESET_AT_SLOT)) {
+            return match.notice();
+        }
+        String when;
+        try {
+            when = match.resetAt() == null ? "재설정 시각" : RESET_AT.format(Instant.parse(match.resetAt()).atZone(serviceTime.zone()));
+        } catch (DateTimeParseException ex) {
+            when = "재설정 시각";
+        }
+        return match.notice().replace(RESET_AT_SLOT, when);
+    }
+
+
+    private static String textOf(RunResult result) {
+        String output = result.output() == null ? "" : result.output();
+        return result.error() == null ? output : output + "\n" + result.error();
+    }
+}

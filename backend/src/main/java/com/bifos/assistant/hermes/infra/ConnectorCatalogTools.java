@@ -70,7 +70,8 @@ final class ConnectorCatalogTools {
                 conversationGrant(policy),
                 attendedOnly(policy),
                 paymentContext(policy),
-                replacesPending(policy)));
+                replacesPending(policy),
+                policy.has("control_plane_only") && !Boolean.FALSE.equals(policy.path("control_plane_only").booleanValue())));
         }
         return List.copyOf(tools);
     }

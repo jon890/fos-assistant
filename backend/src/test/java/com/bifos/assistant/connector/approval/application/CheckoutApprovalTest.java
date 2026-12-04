@@ -21,6 +21,7 @@ import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -458,6 +459,61 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(claims()).isEqualTo(1L);
         assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).as("멈출 때마다 한 번이다")
             .isEqualTo(ReloggedResume.KEPT);
+    }
+
+
+    @Test
+    @DisplayName("그만둔 하위 작업의 기다림은 다시 로그인을 마쳐도 같은 승인으로 이어 가지 않는다")
+    void reloggedResumeSkipsStoppedSubtask() {
+        browserRunning();
+        var answer = prepare(UUID.randomUUID().toString());
+        fill = execution -> CallResult.success(resumable("login"));
+        publicApproval.approve(user, answer.actionId(), null, false);
+        idle();
+        inStoppedSubtask(action(answer));
+        fill = claimThen(sheet(expected));
+
+        try {
+            assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.KEPT);
+
+            assertThat(action(answer).status()).isEqualTo(ActionStatus.WAITING);
+            assertThat(fills.get()).as("주문서 채우기를 다시 보내지 않는다").isEqualTo(1);
+        } finally {
+            jdbc.update("delete from delegated_subtask");
+        }
+    }
+
+
+    @Test
+    @DisplayName("그만둔 하위 작업이 남긴 구매 승인은 사람이 눌러도 실행하지 않고 task_stopped 로 끝낸다")
+    void approvalOfStoppedSubtaskIsRefused() {
+        browserRunning();
+        var answer = prepare(UUID.randomUUID().toString());
+        inStoppedSubtask(action(answer));
+
+        try {
+            publicApproval.approve(user, answer.actionId(), null, false);
+
+            var refused = action(answer);
+            assertThat(refused.status()).isEqualTo(ActionStatus.REJECTED);
+            assertThat(refused.errorCode()).isEqualTo(ConnectorAction.TASK_STOPPED);
+            assertThat(fills.get()).isZero();
+        } finally {
+            jdbc.update("delete from delegated_subtask");
+        }
+    }
+
+
+    /** 그 승인 줄을 만든 실행을 그만둔 하위 작업의 실행으로 만든다. */
+    private void inStoppedSubtask(ConnectorAction action) {
+        Timestamp now = Timestamp.from(clock.instant());
+        String key = "stopped-" + UUID.randomUUID();
+        jdbc.update("insert into delegated_subtask (work_id, seq, create_key, user_id, conversation_id, agent_id, name_text, task_text,"
+            + " depends_on, status, queued_at, runtime_session_id, correlation_session_id, created_at, updated_at)"
+            + " values (0, 0, ?, ?, ?, 0, '이름', '지시', '[]', 'STOPPED', ?, 's', 's', ?, ?)",
+            key, action.userId(), action.conversationId() == null ? 0L : action.conversationId(), now, now, now);
+        Long subtaskId = jdbc.queryForObject("select id from delegated_subtask where create_key = ?", Long.class, key);
+        assertThat(jdbc.update("update agent_execution set subtask_id = ? where id = ?", subtaskId, action.originExecutionId())).isEqualTo(1);
     }
 
 

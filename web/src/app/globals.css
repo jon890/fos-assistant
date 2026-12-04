@@ -368,8 +368,9 @@ html[data-keyboard="open"] [data-tab-bar] {
 }
 
 /*
- * 작업 과정의 도는 줄이다. 글자 위로 밝은 띠가 지나가 아직 하고 있다는 것을 알린다(docs/features/chat/app-shell/spec.md REQ11).
+ * 작업 과정의 도는 줄이다. 글자 위로 띠가 지나가 아직 하고 있다는 것을 알린다(docs/features/chat/app-shell/spec.md REQ11).
  * 글자색을 그라데이션으로 칠하고 그 위치를 옮긴다. 줄인 움직임 설정에서는 아래에서 멈춘다.
+ * 청록 알약 위에 그리므로 알약 글자색과 본문 글자색 사이만 오간다. 두 색 모두 알약 위 4.5:1 을 넘는다(warm-companion 설계 "대화 화면(PR4)").
  */
 @keyframes activity-shimmer {
   from {
@@ -380,14 +381,14 @@ html[data-keyboard="open"] [data-tab-bar] {
   }
 }
 
-.activity-shimmer {
+.activity-shimmer-pill {
   background-image: linear-gradient(
     90deg,
-    var(--color-foreground-soft) 0%,
-    var(--color-foreground-soft) 40%,
-    var(--color-muted-foreground) 50%,
-    var(--color-foreground-soft) 60%,
-    var(--color-foreground-soft) 100%
+    var(--color-pill-foreground) 0%,
+    var(--color-pill-foreground) 40%,
+    var(--color-foreground) 50%,
+    var(--color-pill-foreground) 60%,
+    var(--color-pill-foreground) 100%
   );
   background-size: 200% 100%;
   background-clip: text;
@@ -424,7 +425,7 @@ html[data-keyboard="open"] [data-tab-bar] {
   }
 
   /* 도는 줄의 글자는 움직이지 않는다. 한 번 흐르고 멈추는 것도 하지 않는다. */
-  .activity-shimmer {
+  .activity-shimmer-pill {
     animation: none !important;
   }
 

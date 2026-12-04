@@ -26,7 +26,8 @@ async def _guard_operation(profile, manifest, entry, body, env, prepare=False):
             async with PROFILE_WRITE_LOCK:
                 await asyncio.to_thread(_guard_hide_financial, get_profile_dir(profile), {manifest["id"]: entry})
     if not prepare and "execution" not in body:
-        _require(policy["risk"] not in {"FINANCIAL", "DESTRUCTIVE", "PURCHASE"}, "risk")
+        _require(not policy.get("control_plane_only")
+                 and policy["risk"] not in {"FINANCIAL", "DESTRUCTIVE", "PURCHASE"}, "risk")
         return None
     guard = manifest.get("execution_guard")
     # 상품 고르기 카드 도구는 실행 도구가 아니라 카드 원문을 내는 READ/none 도구다(purchase-flow 설계 「PR3 상품 고르기 카드」).

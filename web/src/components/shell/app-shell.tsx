@@ -115,6 +115,9 @@ function ShellBody({
 
   const onChat = pathname === "/" || pathname.startsWith("/chat/");
   const place = placeOf(pathname, inSettingsArea, onChat ? purpose : null);
+  const archived = onChat && purpose !== null && purpose !== "ROOM";
+  // 기본 대화는 앱 이름이나 사용자가 지은 비서 이름 앞에 비서 얼굴을 둔다(warm-companion 스펙 REQ9, agent-avatar 스펙 DECISION6).
+  const face = onChat && !archived && (title === null || purpose === "ROOM");
 
   return (
     <TitleContext.Provider value={setTitle}>
@@ -129,7 +132,8 @@ function ShellBody({
               <>
                 <MobileTopBar
                   title={title ?? appName}
-                  archived={onChat && purpose !== null && purpose !== "ROOM"}
+                  archived={archived}
+                  face={face}
                   onSubtitleSlot={setSubtitleSlot}
                   onActionSlot={setActionSlot}
                   onStatusSlot={setStatusSlot}

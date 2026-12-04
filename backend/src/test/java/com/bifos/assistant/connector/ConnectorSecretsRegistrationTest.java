@@ -149,6 +149,7 @@ class ConnectorSecretsRegistrationTest {
 
     @AfterEach
     void tearDown() {
+        jdbc.update("DELETE FROM work_log");
         bindings.deleteAll();
         connections.deleteAll();
         agents.deleteAll();
@@ -410,6 +411,13 @@ class ConnectorSecretsRegistrationTest {
             assertThat(values.oauthTokenUrl()).isNull();
             assertThat(values.toString()).doesNotContain(TOKEN);
         });
+        // 값을 풀기 전에 값 없는 작업 기록이 남는다(ADR-20261203 / work-log)
+        Map<String, Object> logged = jdbc.queryForMap("SELECT * FROM work_log WHERE user_id = ? ORDER BY id LIMIT 1", user.id());
+        assertThat(logged.get("kind")).isEqualTo("SECRET");
+        assertThat(logged.get("summary")).isEqualTo("플러그인 호출에 연결 값을 넣었다");
+        assertThat(logged.get("execution_id")).isNull();
+        assertThat(logged.get("raw_sealed")).isNull();
+        assertThat(logged.get("result")).isEqualTo("DONE");
         assertThat(requestValues.forBinding("no-such-profile", DEMO)).isEmpty();
         jdbc.update("UPDATE connector_connection SET secrets_sealed = NULL, secrets_key_id = NULL, vault_stored = TRUE WHERE id = ?",
             stored(user, DEMO).id());

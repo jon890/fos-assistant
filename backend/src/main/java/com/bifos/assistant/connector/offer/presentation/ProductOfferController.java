@@ -8,6 +8,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ErrorResponse;
+import com.bifos.assistant.shared.web.OpensRun;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,7 @@ public class ProductOfferController {
 
 
     /** 본문에 금액을 받지 않는다. 서버가 카드 원문으로 다시 계산한다. */
+    @OpensRun
     @PostMapping("/product-offers/{offerId}/choose")
     public OfferView choose(@PathVariable UUID offerId, @RequestBody OfferChoice choice) {
         return offers.choose(currentUser.require(), offerId, choice);

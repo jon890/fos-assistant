@@ -17,8 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code group_setting} 줄을 읽고, 잠그고 읽고, 쓰는 공통 부분이다(ADR-20261202 / table-drop-steps).
  *
  * <p>값은 문자열로만 다룬다. JSON 의 모양과 버전, 검사는 설정 종류를 쓰는 기능이 갖는다. 줄 전체를 다시 쓰는 저장은
- * {@link #readForUpdate} 로 잠그고 읽은 뒤 {@link #write} 로 쓴다. 그룹에 줄이 아직 없으면 잠글 줄이 없어, 첫 저장 둘이
- * 동시에 오면 한쪽이 중복 key 나 deadlock 오류로 실패한다. 값을 조용히 잃지는 않는다.
+ * {@link #readForUpdate} 로 잠그고 읽은 뒤 {@link #write} 로 쓴다. 그룹에 줄이 아직 없으면 잠글 줄이 없다. MySQL 은 빈 자리를 잠가 첫 저장
+ * 둘 가운데 한쪽이 deadlock 이나 중복 key 오류로 실패하지만, H2 는 빈 자리를 잠그지 않아 {@link #write} 가 그 사이 다른 쪽이 넣은 줄을
+ * 다시 읽고 고쳐 덮을 수 있다. 첫 저장이 겹치면 안 되는 기능은 줄이 없다고 읽었을 때 {@link #insert} 로 쓴다.
  */
 @Service
 @RequiredArgsConstructor
@@ -74,5 +75,15 @@ public class GroupSettingStore {
         settings.findById(new GroupSettingId(groupId, settingKey)).ifPresentOrElse(
             row -> row.change(settingValue, now),
             () -> settings.saveAndFlush(GroupSetting.of(groupId, settingKey, settingValue, now)));
+    }
+
+
+    /**
+     * 새 줄을 넣는다. {@link #readForUpdate} 로 줄이 없다고 읽은 쓰기가 쓴다. 줄을 다시 읽지 않으므로, 그 사이 다른 트랜잭션이 같은 줄을
+     * 넣었으면 덮지 않고 이 호출에서 {@code DataIntegrityViolationException} 이나 {@code PessimisticLockingFailureException} 으로 실패한다.
+     */
+    @Transactional
+    public void insert(Long groupId, String settingKey, String settingValue) {
+        settings.insert(groupId, settingKey, settingValue, clock.instant().truncatedTo(ChronoUnit.MICROS));
     }
 }

@@ -7,7 +7,7 @@ import {
   formatTokens,
 } from "@/lib/format";
 import { recordedTierLabel } from "@/lib/model-tiers";
-import { providerLabel } from "@/lib/provider-label";
+import { executionProviderLabel } from "@/lib/provider-label";
 
 /**
  * 서버가 여덟에서 자르지만(`ExecutionTreeService.MAX_DEPTH`), 화면도 스스로 멈춘다.
@@ -143,7 +143,7 @@ export function ExecutionNode({
               className="truncate text-xs text-muted-foreground"
               data-testid="execution-node-runtime"
             >
-              {[providerLabel(node.provider), node.model]
+              {[executionProviderLabel(node), node.model]
                 .filter(Boolean)
                 .join(" · ") || "모델 정보 없음"}
               {node.modelTier ? ` · ${tierLabel(node.modelTier)}` : ""}

@@ -17,6 +17,7 @@ import { useShellTitle } from "@/components/shell/app-shell";
 import { useShellChatPurpose } from "@/components/shell/chat-chrome";
 import { useUseCaseHandoff } from "./use-use-case-handoff";
 import { fetchCommandSkills } from "@/lib/chat-api";
+import { chosenAssistantName } from "@/lib/agent";
 import { agentLabel } from "@/lib/format";
 import type { SkillListView } from "@/lib/skill";
 import { ConversationSessionProps } from "./conversation-session-types";
@@ -111,11 +112,24 @@ export function ConversationSession(props: ConversationSessionProps) {
     turns.length === 0 &&
     !sending &&
     outgoing === null;
-  useShellTitle(startScreen && !room ? null : (selectedAgent ?? null));
+  // 기본 대화의 휴대폰 위 막대는 비서 얼굴과, 이름을 짓기 전이면 앱 이름, 지었으면 그 이름이다(warm-companion 스펙 REQ9, agent-avatar 스펙 DECISION6, DECISION24).
+  useShellTitle(
+    room
+      ? chosenAssistantName(currentConversation?.agentName)
+      : startScreen
+        ? null
+        : (selectedAgent ?? null),
+  );
   useShellChatPurpose(currentConversation?.purpose ?? null);
   const currentAgent = agentMissing
     ? undefined
     : agents.find((agent) => agent.code === agentCode);
+  // 대화 줄이나 에이전트 목록을 읽기 전에는 머리 줄이 대화의 에이전트를 모른다. 그동안 이름 칸을 비워 "없어요" 가 잠깐 보이지 않게 한다.
+  // 에이전트 행이 없는 대화는 대화 줄만으로 "지운 에이전트" 를 알므로 목록을 기다리지 않는다.
+  const agentPending =
+    !agentMissing &&
+    (props.agentsLoading ||
+      (conversationId !== null && currentConversation === undefined));
   const starters = useStarterSuggestions(
     startScreen && currentAgent ? currentAgent.code : null,
   );
@@ -206,6 +220,7 @@ export function ConversationSession(props: ConversationSessionProps) {
         agentLocked={agentLocked}
         agentMissing={agentMissing}
         currentAgent={currentAgent}
+        agentPending={agentPending}
         startScreen={startScreen}
         skillCommandsEnabled={skillCommandsEnabled}
         skillNames={skillNames}

@@ -1,0 +1,45 @@
+package com.bifos.assistant.orchestration.application.port;
+
+import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
+import java.time.Instant;
+import java.util.Collection;
+
+/**
+ * 하위 작업이 사람 손(넘기기, 승인)을 기다리는지 묻는다(docs/features/agent/multi-task-card/design.md 의 「멈춤과 조용한 이어 가기」).
+ * {@code orchestration} 은 넘기기와 승인을 모르므로 {@code connector} 가 구현한다.
+ *
+ * <p>기다림은 그 하위 작업의 모든 실행(하위 작업 자신과 그 안에서 맡긴 실행)이 만든 넘기기와 승인 줄이다. 앞 실행이 남긴 승인을 다음 실행이 이어 가도
+ * 그 결과를 놓치지 않는다.
+ */
+public interface SubtaskWaits {
+
+    /**
+     * 그 하위 작업의 기다림이다.
+     *
+     * @param since 기준 실행이 시작한 시각. 이 뒤에 끝난 기다림만 이어 갈 글이 된다. 앞 실행에 이미 넘긴 기다림은 다시 넘기지 않는다
+     */
+    SubtaskWaitState of(Long subtaskId, Instant since);
+
+
+    /**
+     * 다시 실행할 때 맡은 에이전트에게 보낼 글이다. {@link #of} 의 글을 이어 붙이고, 넣은 승인 결과 줄에 전했다고 적어 자동 turn 이 다시 내지 않게 한다.
+     *
+     * @return 이어 갈 글이 없으면 빈 글
+     */
+    String resumeInput(Long subtaskId, Instant since);
+
+
+    /**
+     * 그만두기의 트랜잭션 안에서 사용자 행과 그 하위 작업들의 승인 줄을 잠그고, 승인한 실행({@code EXECUTING})이 있으면 아무것도 바꾸지 않고 참을 준다. 없으면
+     * {@code PENDING} 승인을 {@code task_stopped} 로 거절한다. 승인과 이어 가기가 같은 순서(사용자 행, 승인 줄)로 잠그므로 확인과 그만두기 사이에 결제가
+     * 시작하지 않는다(rule-68).
+     */
+    boolean lockForStop(Long userId, Collection<Long> subtaskIds);
+
+
+    /**
+     * 그만둔 하위 작업의 남은 기다림을 정리한다. 열린 넘기기를 그만둠으로 닫고, {@code PENDING} 승인을 {@code task_stopped} 로 거절하고, 사람 화면에서 멈춘
+     * {@code WAITING} 승인을 끝낸다. 그만둔 일의 외부 동작이 나중에 승인이나 {@code approval_resume} 으로 실행되지 않게 한다. 트랜잭션 밖에서 부른다.
+     */
+    void close(Long userId, Long subtaskId);
+}
