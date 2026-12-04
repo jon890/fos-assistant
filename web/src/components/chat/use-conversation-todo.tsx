@@ -344,6 +344,7 @@ export function useConversationTodo({
     </TooltipButton>
   );
   return {
+    openTodo,
     messageCards: {
       // 기본 대화면 기본 비서 답의 이름을 숨긴다(chat-service-connection spec REQ13).
       room: conversation?.purpose === "ROOM",

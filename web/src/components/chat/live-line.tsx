@@ -1,9 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   TopBarSlot,
   useShellPresence,
+  type PresenceFloat,
   type ShellPresence,
 } from "@/components/shell/chat-chrome";
 import { runningLine } from "./activity/activity-summary";
@@ -20,15 +21,48 @@ const LIVE_ANSWER = '[data-live-answer], [data-testid="pending-assistant"]';
  * 대화를 옮기는 동안 앞 대화의 목록이 남아 있어도 이 대화의 목록만 본다.
  */
 function scrollToLiveAnswer(conversationId: string | null): void {
-  const list =
-    conversationId === null
-      ? document.querySelector('[data-testid="message-scroll"]')
-      : document.querySelector(
-          `[data-testid="message-scroll"][data-conversation-id="${CSS.escape(conversationId)}"]`,
-        );
-  list
+  messageScrollOf(conversationId)
     ?.querySelector<HTMLElement>(LIVE_ANSWER)
     ?.scrollIntoView({ block: "end" });
+}
+
+/** 그 대화의 메시지 스크롤 상자다. 대화를 옮기는 동안 앞 대화의 목록이 남아 있어도 이 대화의 것만 찾는다 */
+function messageScrollOf(conversationId: string | null): HTMLElement | null {
+  return conversationId === null
+    ? document.querySelector('[data-testid="message-scroll"]')
+    : document.querySelector(
+        `[data-testid="message-scroll"][data-conversation-id="${CSS.escape(conversationId)}"]`,
+      );
+}
+
+/** 맨 위에서 이만큼 넘게 내려 보면 묶음을 접는다. 스크롤 끝의 작은 튐에 묶음이 접혔다 펴지지 않게 둔다 */
+const COMPACT_AFTER_PX = 8;
+
+/**
+ * 대화를 맨 위에서 내려 본 동안인지다(docs/features/chat/assistant-presence/spec.md 의 DECISION25). 그 동안 가운데 묶음은
+ * 이름을 접고 얼굴만 작게 남겨, 대화가 묶음 아래로 지나가는 자리를 줄인다. 맨 위로 돌아오면 다시 편다.
+ * 묶음을 보이지 않는 동안은 스크롤을 보지 않고 편 상태다.
+ */
+function useScrolledAway(
+  conversationId: string | null,
+  enabled: boolean,
+): boolean {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const list = messageScrollOf(conversationId);
+    if (!list) return;
+    const read = () => setAway(list.scrollTop > COMPACT_AFTER_PX);
+    list.addEventListener("scroll", read, { passive: true });
+    // 대화를 열 때 맨 아래로 옮긴 스크롤은 이 구독보다 먼저 끝났을 수 있어 다음 그림에서 한 번 읽는다.
+    const frame = window.requestAnimationFrame(read);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      list.removeEventListener("scroll", read);
+      setAway(false);
+    };
+  }, [conversationId, enabled]);
+  return enabled && away;
 }
 
 /**
@@ -79,13 +113,13 @@ export function useRoomChrome({
   /** 새 대화 화면이다 */
   startScreen: boolean;
   room: boolean;
-  /** 브라우저 상태 줄(`status`)과 맡긴 일 한 줄(`progress`)이다 */
-  todo: { status: ReactNode; progress: ReactNode };
+  /** 브라우저 상태 줄(`status`)과 맡긴 일 한 줄(`progress`), 할 일 화면 열기(`openTodo`)다 */
+  todo: { status: ReactNode; progress: ReactNode; openTodo: () => void };
   /** 답이 도는지다. 큰 얼굴이 움직이는 조건과 같은 값이라 한 줄과 큰 얼굴이 같은 순간에 바뀐다 */
   live: boolean;
   activity: ActivityState | null;
   conversationId: string | null;
-}): { presence: ShellPresence; line: ReactNode } {
+}): { presence: ShellPresence; line: ReactNode; float: PresenceFloat } {
   // 이력을 다 읽기 전에는 새 대화 화면인지 몰라 가운데를 비운다(설계 DECISION7). 대화가 없는 화면은 지금처럼 얼굴과 이름을 둔다.
   const presence: ShellPresence = notFound
     ? "shown"
@@ -94,7 +128,14 @@ export function useRoomChrome({
       : startScreen
         ? "start"
         : "shown";
-  useShellPresence(presence);
+  // 얼굴과 이름을 누르면 할 일 화면을 연다. 대화를 내려 본 동안은 묶음을 접는다(스펙 DECISION25).
+  const compact = useScrolledAway(conversationId, room && presence === "shown");
+  const openTodo = room ? todo.openTodo : null;
+  const float = useMemo(
+    () => ({ compact, onOpen: openTodo }),
+    [compact, openTodo],
+  );
+  useShellPresence(presence, float);
   const line = !room
     ? null
     : (todo.status ??
@@ -103,7 +144,7 @@ export function useRoomChrome({
       ) : null) ??
       todo.progress ??
       null);
-  return { presence, line };
+  return { presence, line, float };
 }
 
 /** 휴대폰 위 막대의 이름 아래 한 줄 자리와 오른쪽 끝 자리에 기본 대화의 한 줄과 「할 일」 단추를 넣는다 */
