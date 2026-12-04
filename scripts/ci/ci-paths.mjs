@@ -15,7 +15,7 @@ export const JOBS = ["backend", "web", "browser", "e2e", "hermes", "quality"];
 const ALL = JOBS;
 // main push 에서 돌리는 가벼운 검사. quality job 이 웹 테스트, typecheck, 빌드를 함께 돈다.
 const PUSH_JOBS = ["web", "quality"];
-// PR 에서 기본으로 건너뛰는 느린 검사. 정기 실행, 수동 실행, 전체 검사 라벨이 붙은 PR 에서만 돈다.
+// PR 과 main push 에서 건너뛰는 느린 검사. 정기 실행(6시간마다), 수동 실행, 전체 검사 라벨이 붙은 PR 에서만 돈다.
 export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
 // 서버 없는 브라우저 spec(web/test/browser/playwright.pure.config.ts)을 돌릴지 내는 출력 이름.
@@ -141,98 +141,36 @@ export function gate({ changes, run, result }) {
 
 /**
  * PR 판정에서 느린 검사를 뺀다. 전체 검사 라벨이 붙었으면 그대로 둔다.
- * keep 에 든 느린 job 은 라벨이 없어도 판정대로 돌린다.
- * 화면 회귀는 정기 실행이 하루 안에 잡는다. 결정과 까닭은 ADR-20261202-ci-job-selection 이 갖는다.
+ * 느린 검사는 6시간마다 도는 정기 실행이 main 에서 잡는다. 결정과 까닭은 ADR-20261202-ci-job-selection 이 갖는다.
  */
-export function withoutSlow(result, full, keep = []) {
+export function withoutSlow(result, full) {
   if (full) return result;
   const next = { ...result };
   for (const job of SLOW_JOBS) {
-    if (next[job].run && !keep.includes(job)) next[job] = { run: false, because: `(PR 에서는 정기 실행으로 미룸. 「${FULL_LABEL}」 라벨로 돌린다)` };
+    if (next[job].run) next[job] = { run: false, because: `(PR 에서는 정기 실행으로 미룸. 「${FULL_LABEL}」 라벨로 돌린다)` };
   }
   return next;
 }
 
-// 지우거나 이름을 바꾸면 e2e 와 브라우저 검사가 그 경로를 부르는지 PR 에서 확인해야 하는 파일.
-// 컨트롤러는 API 경로를, 웹 api·page·components 는 화면과 호출 경로를 정한다.
-export const ROUTE_FILES = [
-  /^backend\/src\/main\/java\/.*\/presentation\/(?:.*\/)?[^/]*Controller\.java$/,
-  /^web\/src\/app\/api\//,
-  /^web\/src\/app\/(?:.*\/)?page\.tsx$/,
-  /^web\/src\/components\//,
-];
-
-/** 지워진(이름 변경의 옛 경로 포함) 파일 중 API 나 화면 경로를 정하던 것이 있으면 true. */
-export function removesRoute(removed) {
-  return removed.some((file) => ROUTE_FILES.some((pattern) => pattern.test(file)));
-}
-
-// 모델이 받는 지시문을 만드는 파일. 고치면 가짜 Hermes 가 답에서 지침을 빼는 규칙과 어긋나 E2E 가 깨질 수 있다.
-// 앞 둘은 지침 상수를 가진 Control Plane 클래스(조립하는 클래스와 절마다 둔 *Instructions 클래스), 뒤는 가짜 Hermes 의 MODEL_GUIDE_HEADERS 를 가진 파일이다.
-export const GUIDE_FILES = [
-  /^backend\/src\/main\/java\/com\/bifos\/assistant\/context\/application\/ContextAssembler\.java$/,
-  /^backend\/src\/main\/java\/com\/bifos\/assistant\/context\/application\/[A-Za-z]+Instructions\.java$/,
-  /^test\/e2e\/fake-hermes\/scenario-fixtures\.ts$/,
-];
-
-/** 바꾼 파일(추가, 수정, 삭제, 이름 변경의 두 경로 모두) 중 모델 지시문을 만드는 것이 있으면 true. */
-export function touchesGuide(files) {
-  return files.some((file) => GUIDE_FILES.some((pattern) => pattern.test(file)));
-}
-
-// profile 의 Hermes toolset 목록을 정하고 쓰는 파일과, 그 쓰기를 받는 가짜 Hermes 다. 고치면 도구 켜기 E2E 와 브라우저 검사가 깨질 수 있다.
-// 앞 넷은 Control Plane 이 목록을 만들고 보내는 클래스, 뒤 둘은 가짜 Hermes 가 목록을 검사하는 경로와 그 toolset 목록이다.
-export const TOOLSET_FILES = [
-  /^backend\/src\/main\/java\/com\/bifos\/assistant\/agent\/domain\/AgentToolPolicy\.java$/,
-  /^backend\/src\/main\/java\/com\/bifos\/assistant\/agent\/application\/(?:AgentToolService|AgentDefaultToolsets)\.java$/,
-  /^backend\/src\/main\/java\/com\/bifos\/assistant\/hermes\/infra\/HttpHermesToolsetClient\.java$/,
-  /^test\/e2e\/fake-hermes\/(?:dashboard|runtime-fixtures)\.ts$/,
-];
-
-/** 바꾼 파일 중 Hermes toolset 목록을 정하거나 받는 것이 있으면 true. */
-export function touchesToolsets(files) {
-  return files.some((file) => TOOLSET_FILES.some((pattern) => pattern.test(file)));
-}
-
-/** 라벨 없이도 PR 에서 돌릴 느린 job. 모델 지시문은 E2E 만, toolset 목록은 E2E 와 브라우저를 돌린다. */
-export function slowJobsToKeep(files) {
-  const keep = new Set();
-  if (touchesGuide(files)) keep.add("e2e");
-  if (touchesToolsets(files)) for (const job of SLOW_JOBS) keep.add(job);
-  return [...keep];
-}
-
-/** PR 의 merge 커밋이 첫 부모(base) 에 대해 바꾼 파일과 지운 파일. 이름 변경은 옛 경로(지움)와 새 경로(추가)로 낸다. */
+/** PR 의 merge 커밋이 첫 부모(base) 에 대해 바꾼 파일. 이름 변경은 옛 경로와 새 경로를 모두 낸다. */
 function changedFiles() {
   const parents = execFileSync("git", ["rev-list", "--parents", "-n", "1", "HEAD"], { encoding: "utf8" }).trim().split(" ");
   if (parents.length !== 3) throw new Error(`PR merge 커밋이 아니다(부모 ${parents.length - 1}개). checkout 의 ref 와 fetch-depth 를 확인한다`);
-  const output = execFileSync("git", ["diff", "--name-status", "--no-renames", "-z", "HEAD^1", "HEAD"], { encoding: "utf8" });
-  const tokens = output.split("\0").filter(Boolean);
-  const files = [];
-  const removed = [];
-  // --name-status -z 는 상태와 경로를 번갈아 낸다. --no-renames 라 경로는 항상 하나다.
-  for (let i = 0; i + 1 < tokens.length; i += 2) {
-    files.push(tokens[i + 1]);
-    if (tokens[i] === "D") removed.push(tokens[i + 1]);
-  }
-  return { files, removed };
+  return execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"], { encoding: "utf8" }).split("\0").filter(Boolean);
 }
 
 function main() {
   const [command] = process.argv.slice(2);
   if (command === "changes") {
     // main 에 들어온 커밋은 PR CI 를 이미 통과했다. push 는 빌드가 깨졌는지만 보고,
-    // 정기 실행과 수동 실행이 모든 검사를 돌려 판정 규칙이 놓친 것을 잡는다.
+    // 6시간마다 도는 정기 실행과 수동 실행이 느린 검사를 포함한 모든 검사를 돌려 판정 규칙이 놓친 것을 잡는다.
     const event = process.env.GITHUB_EVENT_NAME;
     let result;
     let pure;
     if (event === "pull_request") {
-      const { files, removed } = changedFiles();
-      // 경로를 지운 PR 은 라벨이 없어도 e2e 와 브라우저를 돌린다. 지운 경로를 부르는 쪽은 PR 에서 드러나야 한다.
-      // 모델 지시문을 만드는 파일을 바꾼 PR 은 E2E 만 라벨 없이 돌린다. 브라우저는 그 파일을 읽지 않는다.
-      // Hermes toolset 목록을 정하거나 받는 파일을 바꾼 PR 은 E2E 와 브라우저를 라벨 없이 돌린다.
-      const classified = classify(files);
-      result = withoutSlow(classified, process.env.FULL_LABEL === "true" || removesRoute(removed), slowJobsToKeep(files));
+      const classified = classify(changedFiles());
+      // 느린 검사는 라벨이 있을 때만 PR 에서 돈다. 위험한 PR 은 작성자가 라벨로 미리 돌린다.
+      result = withoutSlow(classified, process.env.FULL_LABEL === "true");
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
       pure = classified.browser.run;
     } else {

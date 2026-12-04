@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
 import type { ActivitySummary } from "@/lib/chat-event";
@@ -36,6 +42,8 @@ type Props =
       expanded: boolean;
       onExpandedChange(value: boolean): void;
       onOpenPanel?(): void;
+      /** 도는 동안 알약 앞에 둘 비서 캐릭터다(agent-avatar 스펙 REQ5). 끝나면 그리지 않는다 */
+      avatar?: ReactNode;
     }
   | {
       mode: "saved";
@@ -166,45 +174,49 @@ export function ActivityBlock(props: Props) {
         !running && "rounded-lg border border-border bg-card",
       )}
     >
-      <button
-        type="button"
-        data-testid="activity-toggle"
-        aria-expanded={expanded}
-        onClick={() =>
-          props.mode === "live"
-            ? props.onExpandedChange(!expanded)
-            : setSavedExpanded(!expanded)
-        }
-        className={cn(
-          "flex min-h-11 w-full min-w-0 items-center gap-2 px-3 text-left text-[0.8125rem] font-medium",
-          running && "rounded-full bg-pill px-4 text-pill-foreground",
-        )}
-      >
-        <span className="sr-only">작업 과정: </span>
-        {props.mode === "live" && props.state.endedAt === null ? (
-          <>
-            <RunningLine
-              latest={latest ?? null}
-              label={latestLabel}
-              target={latestTarget}
-              elapsed={formatElapsed(now - props.state.startedAt)}
-            />
-          </>
-        ) : (
-          <>
-            <OutcomeIcon outcome={outcome} />
-            <span className="min-w-0 flex-1 truncate">{summaryLabel}</span>
-          </>
-        )}
-        <ChevronRight
-          aria-hidden="true"
+      {/* 캐릭터 줄은 끝난 뒤에도 남겨 단추가 새로 만들어지지 않게 한다(rule-69). 캐릭터만 도는 동안 그린다. */}
+      <div className="flex min-w-0 items-center gap-2">
+        {running && props.mode === "live" ? props.avatar : null}
+        <button
+          type="button"
+          data-testid="activity-toggle"
+          aria-expanded={expanded}
+          onClick={() =>
+            props.mode === "live"
+              ? props.onExpandedChange(!expanded)
+              : setSavedExpanded(!expanded)
+          }
           className={cn(
-            "size-4 shrink-0 transition-transform duration-base ease-out",
-            running ? "text-pill-foreground" : "text-muted-foreground",
-            expanded && "rotate-90",
+            "flex min-h-11 w-full min-w-0 flex-1 items-center gap-2 px-3 text-left text-[0.8125rem] font-medium",
+            running && "rounded-full bg-pill px-4 text-pill-foreground",
           )}
-        />
-      </button>
+        >
+          <span className="sr-only">작업 과정: </span>
+          {props.mode === "live" && props.state.endedAt === null ? (
+            <>
+              <RunningLine
+                latest={latest ?? null}
+                label={latestLabel}
+                target={latestTarget}
+                elapsed={formatElapsed(now - props.state.startedAt)}
+              />
+            </>
+          ) : (
+            <>
+              <OutcomeIcon outcome={outcome} />
+              <span className="min-w-0 flex-1 truncate">{summaryLabel}</span>
+            </>
+          )}
+          <ChevronRight
+            aria-hidden="true"
+            className={cn(
+              "size-4 shrink-0 transition-transform duration-base ease-out",
+              running ? "text-pill-foreground" : "text-muted-foreground",
+              expanded && "rotate-90",
+            )}
+          />
+        </button>
+      </div>
       {/* 하는 일이 바뀔 때 낭독기가 읽는다. 단추 안에 두면 걸린 시간이 바뀔 때마다 읽는다. */}
       <p className="sr-only" aria-live="polite" data-testid="activity-announce">
         {running
