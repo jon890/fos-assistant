@@ -19,8 +19,13 @@ type Message = { id: number; role: "USER" | "ASSISTANT" | "SYSTEM"; content: str
 type Probe = { answer: string; conversationId: string };
 type PendingView = { actionId: string; argsJson: string; hiddenArgs: boolean; grantAllowed: boolean };
 
-/** `run.ts` 가 Control Plane 에 준 승인 대기 시간과 같아야 한다. */
-const APPROVAL_TTL_MS = 15_000;
+/**
+ * `run.ts` 가 Control Plane 에 주는 승인 대기 시간이다. 만료 단계가 이만큼 실제로 기다리므로 짧게 둔다.
+ *
+ * <p>다른 플러그인 시나리오도 승인 요청을 만든 뒤 몇 단계를 거쳐 승인하므로, 느린 러너에서 그 사이에 만료되지 않을 만큼은 남긴다.
+ * 만료 정리는 1초마다 돈다.
+ */
+export const APPROVAL_TTL_MS = 5_000;
 const PREFIX = `mcp__${DEMO_CONNECTOR.mcp_server}__`;
 const AGENDA_PREFIX = `mcp__${AGENDA_CONNECTOR.mcp_server}__`;
 /** Gmail 필터 id 처럼 32자 이상의 영숫자 식별자다. 식별자로 선언하지 않은 칸에서는 가려진다. */
