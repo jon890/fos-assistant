@@ -61,7 +61,7 @@
 ## 검증
 
 ```bash
-cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*ConnectorIconsTest'
+cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*ConnectorIconsTest' --tests '*ConnectorConnectionControllerTest'
 cd web && node --test test/unit/result-message-lines.test.ts
 cd web && pnpm exec tsc --noEmit
 cd web && pnpm exec eslint src/components/chat src/lib src/app/api/connectors
@@ -77,6 +77,7 @@ cd web && HEAVY_SLOTS=2 orch slot heavy -- pnpm test:browser check-result-messag
 | `backend/src/main/java/com/bifos/assistant/connector/connection/application/dto/ConnectorIconView.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/connection/presentation/ConnectorConnectionController.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/connector/ConnectorIconsTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorConnectionControllerTest.java` | 수정 |
 | `web/src/app/api/connectors/icons/route.ts` | 신규 |
 | `web/src/lib/connector-icons.ts` | 신규 |
 | `web/src/components/chat/elsewhere-lines.tsx` | 수정 |
