@@ -20,6 +20,7 @@ const TOOL_FAILURE_GUIDE = "# 도구가 실패했을 때\n\n다른 방법을 해
 const APPROVAL_CARD_GUIDE = "# 승인 카드\n\n[승인 대기] 판정 글 안내\n둘째 줄";
 const SERVICE_CONCEPTS_GUIDE = "# 이 서비스의 기능\n\n개념 목록 안내\n- 파일 공간: /files";
 const MEMORY_GUIDE = "# 기억\n\nmemory_remember 안내";
+const TASK_KNOWLEDGE_GUIDE = "# 작업 지식\n\n필요한 작업 지식을 읽는다";
 const MEMORY_BODY = "# 지금 묻는 사람에 대해 아는 것\n\n- Memory 본문";
 const SERVICE_CONCEPTS = new URL(
   "../../../backend/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
@@ -45,6 +46,10 @@ const REPORTED_PROBLEM = new URL(
   "../../../backend/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
   import.meta.url,
 );
+const TASK_KNOWLEDGE_INSTRUCTIONS = new URL(
+  "../../../backend/src/main/java/com/bifos/assistant/context/application/TaskKnowledgeInstructions.java",
+  import.meta.url,
+);
 const MEMORY_INSTRUCTIONS = new URL(
   "../../../backend/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
   import.meta.url,
@@ -58,8 +63,8 @@ const APPROVAL_CARD = new URL(
   import.meta.url,
 );
 
-test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승인 카드, 서비스 개념 목록, 기억 지침을 빼고 Memory 본문을 보존한다", () => {
-  const instructions = [RESPONSE_GUIDE, RESULT_BLOCK_GUIDE, TOOL_CALL_GUIDE, TOOL_FAILURE_GUIDE, APPROVAL_CARD_GUIDE, SERVICE_CONCEPTS_GUIDE, MEMORY_GUIDE, MEMORY_BODY].join("\n\n");
+test("답변 형식 뒤의 공통 지침을 빼고 Memory 본문을 보존한다", () => {
+  const instructions = [RESPONSE_GUIDE, RESULT_BLOCK_GUIDE, TOOL_CALL_GUIDE, TOOL_FAILURE_GUIDE, APPROVAL_CARD_GUIDE, SERVICE_CONCEPTS_GUIDE, MEMORY_GUIDE, TASK_KNOWLEDGE_GUIDE, MEMORY_BODY].join("\n\n");
 
   assert.equal(withoutResponseGuide(instructions), MEMORY_BODY);
 });
@@ -82,6 +87,7 @@ test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상�
     [MEMORY_INSTRUCTIONS, "SECTION"],
     [MEMORY_INSTRUCTIONS, "PERSONAL_KNOWLEDGE"],
     [MEMORY_INSTRUCTIONS, "WORK_WRAPUP"],
+    [TASK_KNOWLEDGE_INSTRUCTIONS, "SECTION"],
   ];
   const headers = parts.flatMap(([file, name]) => {
     const block = new RegExp(`${name} = """([\\s\\S]*?)"""`).exec(readFileSync(file, "utf8"));
