@@ -1,6 +1,6 @@
 # rule-75
 
-application 직하의 클래스는 25개를 넘지 않는다.
+application 직하의 클래스는 상한을 넘지 않는다.
 
 검사: [APPLICATION_PACKAGE_SIZE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
@@ -10,8 +10,7 @@ application 직하의 클래스는 25개를 넘지 않는다.
 
 ## 예외와 검토 범위
 
-최상위 타입만 센다. 값과 인터페이스를 dto와 port로 옮긴 뒤에도 넘으면 하위 기능으로 나눈다.
-하위 기능으로 나누는 기준은 이동 전 application 직하가 30개 이상인 기능이다. 이 기준은 ADR에 있다.
+상한은 30개이며 최상위 타입만 센다. 값과 인터페이스를 dto와 port로 옮긴 뒤에도 상한에 닿으면 하위 기능으로 나눈다.
 
 ## 이 저장소의 사례
 
