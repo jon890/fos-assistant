@@ -104,6 +104,9 @@ test("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을
   await expect(retry).toBeVisible();
   await composer.fill("다음에 보내려고 쓰던 글");
   await expect(page).toHaveURL(room);
+  // 답변을 마칠 때 자동으로 다시 읽는다. 그 요청도 실패한 뒤에 수동 재시도만 성공하게 한다.
+  await expect(page.getByRole("button", { name: "중지", exact: true })).toHaveCount(0);
+  await expect(retry).toBeVisible();
   rowAvailable = true;
   await retry.click();
   await expect(retry).toHaveCount(0);
