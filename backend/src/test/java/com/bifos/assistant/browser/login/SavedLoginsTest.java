@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -395,7 +396,7 @@ class SavedLoginsTest {
             assertThat(target.loginHost()).isEqualTo("nid.naver.com");
             assertThat(target.recentAttempts()).isZero();
         });
-        LoginCredentials opened = savedLogins.open(owner, "naver.com").orElseThrow();
+        LoginCredentials opened = savedLogins.open(owner, "naver.com", Set.of("username", "password")).orElseThrow();
         assertThat(new String(opened.password(), StandardCharsets.UTF_8)).isEqualTo(PASSWORD);
         assertThat(new String(opened.username(), StandardCharsets.UTF_8)).isEqualTo(USERNAME);
 
@@ -444,7 +445,7 @@ class SavedLoginsTest {
             assertThat(target.loginHost()).isEqualTo("www.oliveyoung.co.kr");
         });
         assertThat(savedLogins.anyReady(owner)).isTrue();
-        assertThat(savedLogins.open(owner, "oliveyoung.co.kr")).isEmpty();
+        assertThat(savedLogins.open(owner, "oliveyoung.co.kr", Set.of("username"))).isEmpty();
         SavedLoginList list = savedLogins.list(owner);
         assertThat(list.items()).singleElement().satisfies(item -> {
             assertThat(item.username()).isEmpty();
