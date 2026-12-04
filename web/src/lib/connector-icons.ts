@@ -30,10 +30,14 @@ let loaded: Promise<Map<string, ConnectorIconEntry>> | null = null;
 export function readConnectorIcons(): Promise<Map<string, ConnectorIconEntry>> {
   loaded ??= fetch("/api/connectors/icons", { cache: "no-store" })
     .then((response) => (response.ok ? response.json() : []))
-    .then(
-      (rows: unknown) =>
-        new Map(safeConnectorIcons(rows).map((row) => [row.id, row])),
-    )
+    .then((rows: unknown) => {
+      const found = new Map(
+        safeConnectorIcons(rows).map((row) => [row.id, row]),
+      );
+      // 실패 응답이나 빈 목록(카탈로그 장애)은 두지 않는다. 다음 결과 메시지가 다시 읽는다
+      if (found.size === 0) loaded = null;
+      return found;
+    })
     .catch(() => {
       loaded = null;
       return new Map<string, ConnectorIconEntry>();

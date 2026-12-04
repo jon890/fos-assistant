@@ -10,7 +10,7 @@ import { asPage } from "./message-pages.ts";
 /**
  * 기본 대화의 살펴보기 결과 메시지를 그리는지 본다(check-result-message 스펙 REQ1, REQ3, REQ4, REQ5, REQ6, REQ8, REQ9).
  *
- * <p>결과 메시지의 줄을 서버가 만드는 규칙은 backend 테스트(`CheckResultLinesTest`, `CheckResultMessageTest`)가 본다. 여기서는 서버가 남기는
+ * <p>결과 메시지의 줄을 서버가 만드는 규칙은 살펴보기가 결과 메시지를 쓰는 다음 PR 의 backend 테스트가 본다. 여기서는 서버가 남기는
  * 모양의 줄을 이력 응답 끝에 더해 화면이 그리는 것만 본다.
  */
 

@@ -9,6 +9,7 @@ test("결과 메시지 줄의 링크는 원문, 연결 화면, 승인 자리 세
   assert.equal(roomResultLinkKind(line({ kind: "CONNECTIONS" })), "CONNECTIONS");
   assert.equal(roomResultLinkKind(line({ kind: "APPROVAL", conversationId: "4f0c8f8e-0000-4000-8000-000000000001" })), "APPROVAL");
   assert.equal(roomResultLinkKind(line({ kind: "APPROVAL" })), null);
+  assert.equal(roomResultLinkKind(line({ kind: "APPROVAL", conversationId: "../admin" })), null);
   assert.equal(roomResultLinkKind(line({ kind: "MEMORY", url: "/memory?memory=1" })), null);
   assert.equal(roomResultLinkKind(line(null)), null);
 });

@@ -1,3 +1,5 @@
+import { isPublicId } from "./conversation-id.ts";
+
 /**
  * 대화방이 날이 바뀐 첫 메시지에서 앞 맥락을 요약했을 때 남기는 알림 줄의 첫 줄이다.
  *
@@ -138,7 +140,10 @@ export function roomResultLinkKind(
       : null;
   if (link.kind === "CONNECTIONS") return "CONNECTIONS";
   if (link.kind === "APPROVAL")
-    return typeof link.conversationId === "string" ? "APPROVAL" : null;
+    return typeof link.conversationId === "string" &&
+      isPublicId(link.conversationId)
+      ? "APPROVAL"
+      : null;
   return null;
 }
 
