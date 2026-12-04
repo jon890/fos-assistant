@@ -16,6 +16,7 @@ import { ConversationNotFound } from "./conversation-not-found";
 import { TopBarSlot } from "@/components/shell/chat-chrome";
 import { cn } from "cn";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
+import { useJellyFace } from "./use-jelly-face";
 import { useConversationTodo } from "./use-conversation-todo";
 import type { Props } from "./conversation-session-view-types";
 
@@ -117,6 +118,7 @@ export function ConversationSessionView({
     liveExecutionId: executionId,
     paging,
   });
+  const face = useJellyFace({ currentAgent, room, sending, activity, todo });
 
   if (notFound) {
     return <ConversationNotFound />;
@@ -137,7 +139,9 @@ export function ConversationSessionView({
             progress={todo.progress}
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
-            {...(room ? { room, status: todo.status, assistantName } : {})}
+            {...(room
+              ? { room, status: todo.status, assistantName, face: face.look! }
+              : {})}
           />
         )}
         {room ? (
@@ -188,6 +192,8 @@ export function ConversationSessionView({
             // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
             skillCommandChips={skillCommandsEnabled}
             assistantName={currentAgent?.primary ? assistantName : null}
+            liveMood={face.live}
+            onLiveAvatarVisible={face.onAnswerVisible}
             selectedVersions={selectedVersions}
             onVersionChange={changeVersion}
             onRegenerate={

@@ -9,7 +9,7 @@ import {
 } from "react";
 import { ListTodo } from "lucide-react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
-import { activeAskAnswer, progressLine } from "@/lib/todo";
+import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
 import {
@@ -185,7 +185,7 @@ export function useConversationTodo({
       (sum, waiting) => sum + waiting.approvals + waiting.handoffs,
       0,
     );
-  const line = progressLine({
+  const counts = {
     running: activeTasks
       .filter((card) => card.state === "RUNNING")
       .map((card) => card.taskId),
@@ -196,7 +196,8 @@ export function useConversationTodo({
       Math.max(approvals.count - hiddenCardApprovals, 0) +
       panelOnly +
       (ask ? 1 : 0),
-  });
+  };
+  const line = progressLine(counts);
   const hasContent =
     activeTasks.length > 0 ||
     approvals.history !== null ||
@@ -364,6 +365,8 @@ export function useConversationTodo({
     },
     progress,
     entry,
+    /** 위 막대 "확인할 일" 이 1건 이상이다 */
+    needsAction: needsCount(counts) > 0,
     status: browserCards.status,
     panel:
       panelTarget?.kind === "todo" ? (
