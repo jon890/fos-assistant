@@ -65,6 +65,8 @@
 
 ### 5. 이 phase 를 검증하는 테스트
 
+- `backend/src/test/java/com/bifos/assistant/testsupport/FinishedWorkFixture.java`(신규): 완료한 일 테스트들이 할 일, 승인 줄, 작업 기록, 실행, 답을 끝난 시각까지 정해 넣는 도우미. 뒤 phase 의 테스트도 쓴다.
+
 - `backend/src/test/java/com/bifos/assistant/followup/ClosedFollowUpsTest.java`(신규, `@BackendIntegrationTest`): `from` 바로 앞과 바로 뒤에 닫은 할 일, `REJECTED`, `PROPOSED`, `OPEN`, 남의 할 일을 만들고 `since` 가 `from` 이후의 `DONE`, `DROPPED` 둘만 주는지 본다.
 - `backend/src/test/java/com/bifos/assistant/worklog/WorkLogReadsTest.java`(신규): 종류 다섯과 결과 빈 줄, `result_at` 경계 앞뒤, 남의 줄을 넣고 결과가 찬 `WRITE`, `SEND`, `BROWSER` 만 나오는지 본다. 줄은 `WorkLogWriter` 로 넣는다.
 - `backend/src/test/java/com/bifos/assistant/connector/approval/FinishedApprovalsTest.java`(신규): `SUCCEEDED`, `FAILED`, `UNKNOWN`(승인함), `REJECTED`, `EXPIRED`, 승인하지 않은 `PENDING`, 실행 시각이 `from` 앞인 줄, 남의 줄을 만들고 앞의 셋만 나오는지, 제목과 `pluginName` 이 채워지는지, 원고 저장 job 링크가 있는 줄의 `contentDraft` 가 참인지 본다.
@@ -102,6 +104,7 @@ java -version
 | `backend/src/main/java/com/bifos/assistant/chat/conversation/infra/ChatMessageRepository.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/usage/execution/application/ExecutionAgentQuery.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/architecture/WorkLogPlacementTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/testsupport/FinishedWorkFixture.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/followup/ClosedFollowUpsTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/worklog/WorkLogReadsTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/connector/approval/FinishedApprovalsTest.java` | 신규 |
