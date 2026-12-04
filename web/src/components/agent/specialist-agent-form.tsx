@@ -7,7 +7,6 @@ import { Notice } from "@/components/ui/notice";
 import {
   AGENT_DESCRIPTION_MAX_CHARS,
   AGENT_NAME_MAX_CHARS,
-  initialOf,
   type AgentColor,
 } from "@/lib/agent-badge";
 import type { BoundAgent } from "@/lib/connection";
@@ -19,7 +18,7 @@ import {
   type DetachOption,
   type SpecialistAgentResult,
 } from "@/lib/specialist-agent";
-import { AgentBadge } from "./agent-badge";
+import { AgentAvatar } from "./agent-avatar";
 import { IntroductionPickers } from "./agent-introduction-section";
 
 /**
@@ -117,13 +116,17 @@ export function SpecialistAgentForm({
       data-testid="specialist-agent-form"
     >
       <div className="flex items-center gap-3">
-        <AgentBadge
+        <AgentAvatar
           agent={{
             name: trimmedName || draft.name,
             code: connectorId,
             icon,
             color,
           }}
+          primary={false}
+          mood="idle"
+          motion="still"
+          className="size-8"
         />
         <p className="min-w-0 truncate text-sm">
           「{title}」 하나만 맡는 에이전트를 만들어요. 도구는 새 에이전트
@@ -157,7 +160,6 @@ export function SpecialistAgentForm({
       </label>
       <IntroductionPickers
         code={connectorId}
-        initialLetter={initialOf(trimmedName || draft.name)}
         icon={icon}
         color={color}
         onIcon={setIcon}

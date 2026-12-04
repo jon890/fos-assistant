@@ -40,7 +40,7 @@ export type AgentView = {
   primary?: boolean;
   /** 한 줄 소개. 없으면 null 이다 */
   description?: string | null;
-  /** 아이콘 목록(`agent-badge.ts` 의 `AGENT_ICONS`)의 이모지. 없으면 이름 첫 글자를 그린다 */
+  /** 아이콘 목록(`agent-badge.ts` 의 `AGENT_ICONS`)의 이모지. 없으면 배지 없는 색 젤리로 그린다 */
   icon?: string | null;
   /** 색 이름. 없으면 `code` 로 정한 자동 색이다 */
   color?: string | null;

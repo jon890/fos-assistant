@@ -15,11 +15,10 @@ import {
   asAgentColor,
   badgeColorClass,
   capabilitiesLine,
-  initialOf,
   type AgentColor,
 } from "@/lib/agent-badge";
 import { PRIMARY_AGENT_NAME, type AgentCapabilities } from "@/lib/agent";
-import { AgentBadge } from "./agent-badge";
+import { AgentAvatar } from "./agent-avatar";
 
 /** 상세 「소개」 절이 처음 받는 값이다. 일반 목록이나 관리자 목록의 줄에서 온다. */
 export type AgentIntroductionValue = {
@@ -131,7 +130,13 @@ export function AgentIntroductionSection({
         때도 이 소개를 봐요.
       </p>
       <div className="mt-4 flex items-center gap-3">
-        <AgentBadge agent={preview} />
+        <AgentAvatar
+          agent={preview}
+          primary={primary}
+          mood="idle"
+          motion="still"
+          className="size-8"
+        />
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{preview.name}</p>
           <p className="truncate text-xs text-muted-foreground">
@@ -173,7 +178,6 @@ export function AgentIntroductionSection({
           </label>
           <IntroductionPickers
             code={code}
-            initialLetter={initialOf(preview.name)}
             icon={icon}
             color={color}
             onIcon={(value) => {
@@ -243,17 +247,19 @@ function NameField({
   );
 }
 
-/** 아이콘과 색 고르기다. 고르지 않으면 이름 첫 글자와 자동 색으로 그린다. 전문 에이전트 만들기 화면도 쓴다 */
+/**
+ * 아이콘과 색 고르기다. 아이콘을 고르지 않으면 배지 없는 색 젤리, 색을 고르지 않으면 자동 색으로 그린다. 전문 에이전트 만들기 화면도 쓴다.
+ * 첫 칸 "이모지 없음" 은 지금 고르는 중인 색의 배지 없는 젤리라 색을 바꾸면 저장 전에도 바로 바뀐다
+ * (docs/features/chat/assistant-presence/spec.md 의 DECISION20).
+ */
 export function IntroductionPickers({
   code,
-  initialLetter,
   icon,
   color,
   onIcon,
   onColor,
 }: {
   code: string;
-  initialLetter: string;
   icon: string | null;
   color: AgentColor | null;
   onIcon(value: string | null): void;
@@ -269,13 +275,19 @@ export function IntroductionPickers({
           className="mt-1 flex flex-wrap gap-1"
         >
           <Choice
-            label="이름 첫 글자"
+            label="이모지 없음"
             checked={icon === null}
             onSelect={() => {
               onIcon(null);
             }}
           >
-            {initialLetter}
+            <AgentAvatar
+              agent={{ name: "", code, icon: null, color }}
+              primary={false}
+              mood="idle"
+              motion="still"
+              className="size-5"
+            />
           </Choice>
           {AGENT_ICONS.map((value) => (
             <Choice
