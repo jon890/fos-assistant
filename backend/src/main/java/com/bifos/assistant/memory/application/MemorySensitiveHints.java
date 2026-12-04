@@ -8,7 +8,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 제목이나 본문이 민감해 보이는가. 바로 저장을 막는 데만 쓴다(ADR-20261008 / memory-remember-guard).
+ * 제목이나 본문이 민감해 보이는가. 바로 저장을 막는 데만 쓴다(ADR-20261204 / memory-direct-save).
  *
  * <p>모델이 {@code sensitive} 를 거짓으로 줘도 건강, 금융, 신원과 신념의 낱말이나 여섯 자리 이상의 숫자열, 메일 주소가 있으면 제안으로 내린다.
  * 낱말 목록은 잘못 걸리는 경우가 있다. 잘못 걸려도 제안 카드가 될 뿐이라 넓게 잡는다. 민감도 값은 바꾸지 않는다.

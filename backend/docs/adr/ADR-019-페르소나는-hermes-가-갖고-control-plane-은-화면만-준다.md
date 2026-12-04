@@ -110,7 +110,7 @@ profile 디렉터리에는 `.env` 와 `auth.json` 이 함께 있다.
 부모에게 표식이 든 줄을 넣고 부모와 자식에게 같은 것을 물어, 자식만 그 줄을 모르는 것을 확인했다.
 `SOUL.md` 는 그 자식도 읽는다.
 
-그 자식이 어떤 위임인지는 [ADR-017](../../../docs/adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 이 나눠 두었다.
+그 자식이 어떤 위임인지는 [ADR-20261204 / agent-boundary](../../../docs/adr/ADR-20261204-agent-boundary.md) 이 나눠 두었다.
 같은 profile 안에서 Hermes 가 스스로 만드는 `delegate_task` 가 여기 해당한다.
 다른 에이전트를 부르는 `agent_delegate` 는 profile 이 달라지므로 그쪽의 성격을 읽는다.
 

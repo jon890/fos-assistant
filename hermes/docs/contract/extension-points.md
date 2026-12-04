@@ -61,7 +61,7 @@ NousResearch 의 Hermes Agent 를 Agent Runtime 으로 쓴다.
 그 확장 지점에 설치하는 plugin 과 profile 틀은 이 저장소의 [`hermes/`](../..) 에 있다. 배치는 [`hermes/docs/code-architecture.md`](../code-architecture.md) 의 "디렉터리 배치와 배포 순서" 가, 설치 묶음과 운영 값은 [`hermes/README.md`](../../README.md) 가 갖는다.
 운영값과 실행 절차는 비공개 저장소 `fos-home-infra` 에 둔다.
 버전이 붙은 설명은 그 버전에서 확인한 계약이다.
-2026-09-28 조사로 확인한 버전 차이는 [「버전을 올릴 때 달라지는 계약」](upgrade.md#버전을-올릴-때-달라지는-계약) 에 모았다.
+2026-09-28 조사로 확인한 버전 차이는 ["버전을 올릴 때 달라지는 계약"](upgrade.md#버전을-올릴-때-달라지는-계약) 에 모았다.
 
 ### profile 이 곧 사용자 격리 단위다
 
@@ -137,7 +137,7 @@ hook 목록은 `hermes_cli/plugins.py`의 `VALID_HOOKS`가 갖고, 그중 아래
 | hook | 얻는 것 |
 | --- | --- |
 | `post_llm_call` | LLM 호출 하나 단위의 모델, provider, 토큰 |
-| `pre_tool_call`, `post_tool_call` | 도구 호출과 소요 시간. `post_tool_call` 은 `tool_name`, `session_id`, `tool_call_id`, `duration_ms`, `status`(`ok`, `error`, `blocked` 등), `error_type`, `error_message`, `result` 를 넘긴다. 결과로 판정한 실패는 `error_type` 이 늘 `tool_error` 이고 결과의 `error_type` 칸은 버린다. `error_message` 는 결과 JSON 의 `error` 칸이고, 결과가 JSON 으로 읽히지 않으면 일반 실패 표시(`error`)다(v0.23.2 `model_tools._tool_result_observer_fields`, `agent/display.py` 의 `_detect_tool_failure`). 사건이 없는 코드 실행 안의 호출에도 불리고, 그때 `tool_call_id` 는 빈 글이다. fos-ctx 가 이 값으로 실행 기록을 보낸다([fos-ctx 「도구 기록을 보낸다」](../../plugins/fos-ctx/README.md#도구-기록을-보낸다)) |
+| `pre_tool_call`, `post_tool_call` | 도구 호출과 소요 시간. `post_tool_call` 은 `tool_name`, `session_id`, `tool_call_id`, `duration_ms`, `status`(`ok`, `error`, `blocked` 등), `error_type`, `error_message`, `result` 를 넘긴다. 결과로 판정한 실패는 `error_type` 이 늘 `tool_error` 이고 결과의 `error_type` 칸은 버린다. `error_message` 는 결과 JSON 의 `error` 칸이고, 결과가 JSON 으로 읽히지 않으면 일반 실패 표시(`error`)다(v0.23.2 `model_tools._tool_result_observer_fields`, `agent/display.py` 의 `_detect_tool_failure`). 사건이 없는 코드 실행 안의 호출에도 불리고, 그때 `tool_call_id` 는 빈 글이다. fos-ctx 가 이 값으로 실행 기록을 보낸다([fos-ctx "도구 기록을 보낸다"](../../plugins/fos-ctx/README.md#도구-기록을-보낸다)) |
 | `subagent_start`, `subagent_stop` | subagent 실행 경계 |
 
 **`pre_tool_call` 의 `modify` 는 MCP 도구 인자에도 합쳐진다(v0.23.5).** `{**args, **partial}` 로 원래 인자 뒤에 병합하고(`hermes_cli/plugins.py`), `tool_call` 중계는 실제 도구로 hook 을 다시 불러(`model_tools.py` 의 `skip_pre_tool_call_hook=False`) 안쪽 인자에 합친다. hook 은 도구 실행보다 먼저 돌고, 바뀐 인자로 인자 검사를 받은 뒤 MCP 서버에 그대로 간다(`tools/mcp_tool_handlers.py` 의 `call_tool(tool_name, arguments=args`).
