@@ -280,6 +280,8 @@ export function ConnectorConnectionPanel({
   }
 
   const status = connection.status;
+  // 단추를 쓸 수 없는 플러그인의 입력 칸은 쓸 수 있게 연결된 뒤에만 「값 바꾸기」 로 접는다.
+  const editFolded = status === "READY" && !auth.reconnectRequired;
   const renderField = (field: ConnectorField) => (
     <ConnectorFieldInput
       key={field.key}
@@ -358,7 +360,7 @@ export function ConnectorConnectionPanel({
           ) : null}
           {available ? (
             <form onSubmit={save} className="space-y-3">
-              {buttonFields.map(renderField)}
+              {folded.size > 0 ? buttonFields.map(renderField) : null}
               {oauth ? (
                 <OAuthConnect
                   oauth={oauth}
@@ -382,7 +384,25 @@ export function ConnectorConnectionPanel({
                   {manualSubmit}
                 </details>
               ) : (
-                manualSubmit
+                // 연결된 뒤에는 「값 바꾸기」 로 접고, 연결 전이나 다시 연결해야 하면 펼친다.
+                // 같은 details 에 open 만 바꿔, 상태가 바뀌어도 입력 칸을 다시 만들지 않는다(rule-69).
+                <details
+                  className="space-y-3"
+                  data-testid="connection-edit"
+                  open={!editFolded || undefined}
+                >
+                  <summary
+                    className={
+                      editFolded
+                        ? "cursor-pointer text-sm text-muted-foreground"
+                        : "hidden"
+                    }
+                  >
+                    값 바꾸기
+                  </summary>
+                  {fields.map(renderField)}
+                  {manualSubmit}
+                </details>
               )}
             </form>
           ) : null}
