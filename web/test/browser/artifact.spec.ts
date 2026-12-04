@@ -91,6 +91,25 @@ test("답 아래 결과물을 누르면 스크립트가 막힌 iframe 에 사진
   await expect(frame.contentFrame().locator("img")).toBeVisible();
 });
 
+test("보관에 실패한 까닭과 주소를 링크 없이 표시한다", async ({ page }) => {
+  const address = "https://cdn.example.test/blocked.png?v=2";
+  await page.route("**/api/artifact-vault", (route) => route.fulfill({
+    status: 422,
+    json: {
+      code: "ARTIFACT_VAULT_UNSUPPORTED",
+      reason: "image_blocked",
+      reference: address,
+    },
+  }));
+  const rows = await sendProbe(page);
+  await rows.first().getByRole("button").click();
+  const panel = page.getByTestId("artifact-panel");
+  await panel.getByTestId("artifact-vault").click();
+  const alert = panel.getByRole("alert");
+  await expect(alert).toHaveText(`서버에서 접근할 수 없는 이미지 주소예요. ${address}`);
+  await expect(alert.getByRole("link")).toHaveCount(0);
+});
+
 test("결과물 패널을 연 채 작업 과정 패널을 열면 결과물 패널이 닫힌다", async ({ page }, testInfo) => {
   const rows = await sendProbe(page);
   const block = page.locator('[data-testid="activity-block"][data-mode="saved"]').last();
