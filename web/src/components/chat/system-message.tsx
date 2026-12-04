@@ -1,9 +1,9 @@
 "use client";
 
-import { AgentBadge, useAnswerAgent } from "@/components/agent/agent-badge";
+import { useAnswerAgent } from "@/components/agent/agent-badge";
 import { Button } from "@/components/ui/button";
 import { DeliveryRetry } from "./delivery-retry";
-import { ResultArrivalLines } from "./delegation-lines";
+import { ResultArrivalLines, ResultAvatar } from "./delegation-lines";
 import Link from "next/link";
 import { AnswerBody } from "./answer-body";
 import type { Turn } from "./message-types";
@@ -14,11 +14,11 @@ import { systemLineLink } from "@/lib/system-line-link";
 /**
  * 대화에 남는 알림 줄이다. 사람이 쓴 말도 에이전트의 답도 아니라 복사, 다시 생성, 판 넘기기를 두지 않는다.
  *
- * <p>위임 결과 알림 줄은 저장된 글 대신 결과마다 맡은 에이전트의 이름표 줄을 그린다. 결과 전달이 끝나지 않은 묶음의 마지막 알림
+ * <p>위임 결과 알림 줄은 저장된 글 대신 결과마다 맡은 에이전트의 캐릭터 줄을 그린다. 결과 전달이 끝나지 않은 묶음의 마지막 알림
  * 줄에는 상태와 「결과 다시 전달」 을 둔다. 대화방의 요약 줄은 첫 줄만 보이고 요약은 펼쳐 본다.
  * 기본 대화의 옮긴 줄은 첫 줄과 「펼쳐 보기」 로 그리고 답 전문은 답과 같은 `AnswerBody` 로 그려 선택 카드와 결과 카드가 원문 태그로 보이지 않게 한다. 답할 수는 없다. 답장으로 집을 수 있다.
  * 알림 줄은 그 알림의 갈 곳으로 가는 링크를 붙인다(single-chat-ui 설계 「사람이 없을 때 생긴 결과의 자리」).
- * Hermes 내장 위임 결과 줄(`nativeResult`)은 대화 에이전트의 이름표를 앞에 붙이고 저장된 글을 그대로 쓴다.
+ * Hermes 내장 위임 결과 줄(`nativeResult`)은 대화 에이전트의 캐릭터를 앞에 붙이고 저장된 글을 그대로 쓴다(agent-avatar 스펙 DECISION25).
  */
 export function SystemMessage({
   turn,
@@ -48,14 +48,21 @@ export function SystemMessage({
       className="flex min-w-0 flex-col items-center gap-1.5 px-4"
     >
       {turn.deliveredResults && turn.deliveredResults.length > 0 ? (
-        <ResultArrivalLines lines={turn.deliveredResults} />
+        <ResultArrivalLines
+          lines={turn.deliveredResults}
+          arrivedLive={turn.arrivedLive === true}
+        />
       ) : turn.nativeResult ? (
         <p
           data-testid="native-result-line"
           data-status={turn.nativeResult.status}
           className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-muted-foreground"
         >
-          <AgentBadge agent={agent} size="sm" />
+          <ResultAvatar
+            agent={agent}
+            status={turn.nativeResult.status}
+            arrivedLive={turn.arrivedLive === true}
+          />
           <span className="min-w-0 break-words">{turn.content}</span>
         </p>
       ) : transfer !== null ? (

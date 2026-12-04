@@ -6,6 +6,7 @@ import { readEventStream } from "@/lib/stream";
 import { fetchLiveImages, openConversationEvents } from "@/lib/chat-api";
 import type { ChatEvent } from "@/lib/chat-event";
 import { receiveDelegation } from "@/lib/delegation";
+import { withDelegatedTool } from "@/lib/jelly-mood";
 import { applySteerEvent } from "./steer";
 import { useTaskPulse } from "./use-conversation-tasks";
 import {
@@ -26,6 +27,7 @@ type Context = Pick<
   | "setApprovalRefresh"
   | "setTaskPulse"
   | "setLiveDelegations"
+  | "setDelegatedTools"
   | "setLiveImages"
   | "panelTarget"
   | "setPanelTarget"
@@ -48,6 +50,7 @@ export function useConversationEffects({
   setApprovalRefresh,
   setTaskPulse,
   setLiveDelegations,
+  setDelegatedTools,
   setLiveImages,
   panelTarget,
   setPanelTarget,
@@ -104,11 +107,11 @@ export function useConversationEffects({
       try {
         const response = await openConversationEvents(id, controller.signal);
         if (response.ok) {
-          // 연결하기 전과 다시 붙는 동안 저장된 그림은 사건을 못 받았을 수 있어 연결 뒤에 맞춘다.
+          // 연결 전과 다시 붙는 동안 사건을 놓친 그림과 대기 줄을 맞추고, 끝 사건을 놓쳤을 수 있는 맡긴 실행의 도는 도구는 비운다.
           void reloadLiveImages(id);
-          // 최초 연결 직전과 다시 붙는 동안 바뀐 대기 줄은 사건을 못 받을 수 있어 연결 뒤에 맞춘다.
           void pending.reload();
           if (reconnected) {
+            setDelegatedTools(new Map());
             setApprovalRefresh((count) => count + 1);
             await runConversationTask(() => resumeAfterReconnect(id));
           }
@@ -143,8 +146,9 @@ export function useConversationEffects({
             // 맡긴 실행의 도구 사건은 도는 답의 작업 과정에 바로 넣는다. 도는 답이 없으면 버리고 끝난 뒤에는 트리가 그린다.
             // 앞 답이 맡겨 둔 실행의 사건은 지금 도는 다른 답에 넣지 않는다. 실행 번호가 정해지기 전이면 붙잡아 둔다.
             if (event.type === "delegation_activity") {
-              // 안내가 없는 카드의 한 줄은 마지막 도구의 문구라 도구 사건에도 카드를 다시 읽는다.
+              // 카드의 한 줄은 마지막 도구의 문구라 카드를 다시 읽고, 카드 캐릭터가 볼 도는 도구를 답이 끝난 뒤에도 모은다.
               pulseTasks();
+              setDelegatedTools(withDelegatedTool(event));
               const routed = routeDelegationActivity(
                 heldDelegationActivity.current,
                 currentExecutionId.current,

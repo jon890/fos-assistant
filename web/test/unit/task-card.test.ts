@@ -232,3 +232,18 @@ test("일 카드의 메뉴에는 진행 내역이 없고, 결과를 정리하는
   assert.deepEqual(taskMenu("SUCCEEDED", true), []);
   assert.deepEqual(taskProgressLine(null, true, true), { interim: false, text: "결과를 정리하고 있어요" });
 });
+
+test("카드가 보는 맡긴 실행 번호를 읽고, 옛 응답에 없으면 카드 번호 하나로 본다(agent-avatar 설계 DECISION11)", () => {
+  const base = {
+    taskId: 11,
+    answerExecutionId: 10,
+    state: "RUNNING",
+    agent: null,
+    startedAt: "2026-12-04T00:00:00Z",
+  };
+  const read = safeTaskCards({ cards: [{ ...base, delegationIds: [11, 12, "x"] }, { ...base, taskId: 13 }] });
+  assert.deepEqual(
+    read.cards.map((card) => card.delegationIds),
+    [[11, 12], [13]],
+  );
+});
