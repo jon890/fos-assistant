@@ -151,6 +151,7 @@ sequenceDiagram
 | `tools.<이름>.conversation_grant` | 참이면 승인 카드의 「이 대화에서 계속 허용」 을 받는다. 없으면 거짓이다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 선언한다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)) |
 | `tools.<이름>.identifiers` | 승인 카드가 길이로 가리지 않을 맨 위 인자 이름. `approval` 이 `required` 인 도구에만 선언한다([ADR-089](../../../adr/ADR-089-커넥터가-식별자로-선언한-인자는-승인-카드에서-길이와-모양으로-가리지-않고-값을-보인다.md)) |
 | `tools.<이름>.payment_context` | 참이면 판정이 허용할 때 그 대화의 마지막 결제 넘기기 맥락을 응답에 싣고 hook 이 인자 `_fos_payment` 로 넣는다. 없으면 거짓이다. `READ` 도구에만 선언한다(아래 「도구 호출 판정」) |
+| `tools.<이름>.control_plane_only` | 참이면 모델의 도구 목록에서 빼고 모델의 직접 호출을 거절한다. Control Plane 의 준비 경로에서는 보호 선언을 확인한 뒤에만 부른다. |
 | `tools.<이름>.pending` | `"replace"` 이면 그 도구의 새 승인 줄이 같은 사용자의 같은 도구에서 답을 기다리는 앞 줄을 닫는다. 값은 `"replace"` 하나이고, 없으면 줄이 저마다 남는다. `approval` 이 `required` 인 도구에만 선언한다(아래 「승인이 필요한 호출」). 이 칸을 모르는 옛 대시보드 plugin 은 그 플러그인을 카탈로그에서 빼므로 대시보드 plugin 을 먼저 배포한다 |
 | `default_tool_policy` | `tools` 에 없는 도구의 처리. `deny`(없을 때의 기본값)나 `ask` 만 받는다. 아래 「일부 도구만 선언하기」 |
 
@@ -250,6 +251,7 @@ manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.of
 - 일반 쓰기와 외부로 보내는 도구는 승인 카드 없이 실행한다. 설정해 둔 상시 허락과 대화 허락은 배포 때 거두고 이후에는 만들지 않는다.
 - 배포 전에 뜬 카드는 기한까지 남는다. 기존 카드에서 승인하면 저장한 인자로 실행하고, 허락 기간이나 대화 허락을 요청하면 거절한다.
 - 플러그인의 `execution_guard.prepare_tool` 을 부른 호출은 판정 전에 금융 준비(`ConnectorFinancialIntake`)로 넘긴다. 같은 `dedupe_key` 의 금융 줄이 이미 있으면 처음 판정을 이르게 돌려주지 않고 같은 길로 보내 같은 승인 번호로 답한다. 인자는 `{v: 1, tool, args}` 로 엄격히 읽고, `tool` 이 선언의 `operations` 에서 `CREATE` 나 `CANCEL` 이며 종류가 `ORDER` 일 때만 넘긴다. 답은 언제나 막힘이고, 같은 의도 차단을 빼면 거절은 어느 검사에 걸렸는지 밝히지 않는다(답의 종류는 [토스증권 플러그인](../tossinvest-connector/README.md)이 갖는다). 살펴보기 트리(`ProactiveCheckGuard.checkOf`, 매일 깨우기 포함) 안의 호출은 넘기지 않고 줄 없이 막는다. 살펴보기가 아닌 일반 예약 작업의 호출은 승인 줄을 만든다([ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md))
+- 상품 고르기 카드를 쓰는 구매는 사람이 판매처 단추를 눌러 승인한다. Control Plane 이 그 카드의 예상 합계 안에서 준비와 실행을 연다.
 - `PURCHASE` 도구는 `FINANCIAL` 과 같이 직접 호출을 `RISK_NOT_OPEN` 으로 거절하고 상시 허락과 대화 허락을 만들지 않는다. 금융 보호 선언의 `operations` 에 든 도구만 연다(선언 검사가 본다).
 - 금융 준비 도구가 `attended_only` 이고 호출한 실행이 사람이 없는 실행이면 금융 준비로 넘기지 않고 아래 판정이 `ATTENDED_ONLY` 로 거절한다. 같은 키의 금융 줄이 이미 있는 다시 오기는 지금처럼 금융 준비가 맡는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md))
 - `attended_only` 를 선언한 도구를 사람이 없는 실행이 부르면 위험도와 상관없이 `ATTENDED_ONLY` 로 거절하고 승인 줄을 만들지 않는다. 사람이 없는 실행은 호출한 실행의 트리 루트 줄의 `agent_execution.unattended` 가 참인 것이다. 예약 작업 turn, 먼저 살펴보기 turn(매일 깨우기와 사건 감지 포함), 그 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. 순서는 `RISK_NOT_OPEN` 뒤, 아래 살펴보기 읽기 경계 앞이다. Control Plane 은 boolean 이 아닌 값을 참으로 읽는다([ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md))
@@ -280,7 +282,7 @@ manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.of
 
 - 설치는 그 profile 의 `fos-ctx` 를 묶음의 버전으로 바꾸고, 파일이 바뀌었으면 `plugin_updated: true` 로 답한다. 떠 있는 gateway 가 옛 코드를 쥐고 있을 수 있어 Control Plane 은 그 바인딩을 재시작 대기로 둔다
 - 서버 정의의 `tools.exclude` 나 대응의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이고 `policy_hook` 은 그대로다([ADR-20261009 / connector-install-drift](../../../adr/ADR-20261009-connector-install-drift.md)). 그래서 플러그인 하나의 manifest 가 바뀌어도 같은 profile 의 다른 플러그인은 판정을 통과한다
-- 어긋난 서버의 `approval: always` 도구는 공유 gateway 를 재시작하기 전까지 모델에 등록된 채일 수 있다. 그 호출도 hook 이 묻고, 그 바인딩은 `READY` 가 아니어서 Control Plane 이 막는다
+- 어긋난 서버의 금융·구매 도구와 `control_plane_only: true` 인 도구는 공유 gateway 를 재시작하기 전까지 모델에 등록된 채일 수 있다. 그 호출도 hook 이 묻고, 그 바인딩은 `READY` 가 아니어서 Control Plane 이 막는다
 - 대응에서 서버가 빠지면 판정 없이 나가므로 서버 목록과 접두사가 다르면 계속 `policy_hook` 이 거짓이다. 거짓이면 대시보드가 조건 이름만 경고 로그에 남긴다
 - 연결 확인과 관리자 반영 완료는 설치를 다시 보낸 뒤에 `policy_hook` 을 읽는다. 옛 버전의 `fos-ctx` 를 가진 바인딩은 연결 확인 한 번으로 새 버전이 되고 재시작 대기가 된다
 - Control Plane 은 `policy_hook` 이 참이 아니면 그 바인딩을 `READY` 로 두지 않는다. 옛 대시보드 plugin 은 이 칸을 내지 않고, 없는 칸은 거짓으로 읽는다

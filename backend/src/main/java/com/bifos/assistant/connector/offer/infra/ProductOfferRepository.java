@@ -1,7 +1,9 @@
 package com.bifos.assistant.connector.offer.infra;
 
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +19,10 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
 
 
     Optional<ProductOffer> findByPublicIdAndUserId(UUID publicId, Long userId);
+
+
+    Optional<ProductOffer> findFirstByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(
+        Long userId, Long conversationId, OfferStatus status, Instant now);
 
 
     /** 그 대화의 카드를 만든 차례로 읽는다. */

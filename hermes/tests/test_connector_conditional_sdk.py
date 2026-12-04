@@ -273,7 +273,10 @@ class ConnectorConditionalSdkTest(ConditionalSdkCase):
 
     def test_create_without_expire_date_and_with_consent_round_trips(self):
         """만료일을 뺀 동의 참 만들기는 실제 준비 소비자를 지나 기본 만료일과 참을 본문에 한 번 보낸다."""
-        model = dict(models()["create_conditional_order"], confirmHighValueOrder=True)
+        # 종목, 수량, 두 조건의 감시가와 주문가가 모두 바뀌어도 기본 만료일까지 카드 16행 안에 든다.
+        model = dict(models()["create_conditional_order"], confirmHighValueOrder=True,
+                     first={"orderSide": "SELL", "triggerPrice": "0110.00", "orderPrice": "110.0"},
+                     second={"orderSide": "SELL", "triggerPrice": "090", "orderPrice": "90.0"})
         del model["expireDate"]
         status, prepared = self.prepare("create_conditional_order", model)
         self.assertEqual(status, 200, prepared)
@@ -281,6 +284,10 @@ class ConnectorConditionalSdkTest(ConditionalSdkCase):
         args, summary = prepared["result"]["executionArgs"], prepared["result"]["summary"]
         self.assertIs(args["confirmHighValueOrder"], True)
         self.assertEqual(summary["normalization"][-1], {"field": "expireDate", "before": None, "after": args["expireDate"]})
+        self.assertEqual(len(summary["normalization"]), 7)
+        self.assertLessEqual(len(summary["display"]["rows"]), 16)
+        self.assertIn({"label": "만료일", "value": f"기본값 1년 ({args['expireDate']})", "ref": "expireDate"},
+                      summary["display"]["rows"])
         self.assertIn({"tone": "warning", "text": "1억원 이상 주문 동의를 함께 보내요", "consent": "confirmHighValueOrder"},
                       summary["display"]["notices"])
         status, answer = self.execute("create_conditional_order", args)

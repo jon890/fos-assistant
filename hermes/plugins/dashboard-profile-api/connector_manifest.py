@@ -266,8 +266,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     call_tools = option_tools if standard else {verify["tool"]} | option_tools
     if briefing and "tool" in briefing:
         call_tools.add(briefing["tool"])
-    # 모델이 직접 부를 수 없는 금융과 구매 도구를 등록에서 뺀다.
-    excluded = sorted(name for name, policy in tools.items() if policy["risk"] in {"FINANCIAL", "PURCHASE"})
+    excluded = sorted(name for name, policy in tools.items()
+                      if policy["risk"] in {"FINANCIAL", "PURCHASE"} or policy.get("control_plane_only"))
     if excluded:
         definition["tools"] = {"exclude": excluded}
     return {

@@ -261,7 +261,7 @@ class ConnectorActionApproval {
         ConnectorBinding binding, ConnectorManifest manifest, ConnectorAction action, boolean readOnlyMarked) {
         return ToolPolicyDecision.decide(
             ConnectorPolicyService.usableStatus(binding.connection(), binding),
-            ConnectorPolicyService.ownServerTool(manifest, action.hermesTool()),
+            ConnectorToolPolicies.ownServerTool(manifest, action.hermesTool()),
             ConnectorToolPolicies.decisionSchema(manifest),
             ConnectorToolPolicies.find(manifest, action.toolName()),
             false,

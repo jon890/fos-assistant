@@ -38,6 +38,9 @@ import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
+import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Clock;
 import java.time.Instant;
@@ -88,6 +91,9 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     static final String SENT = ToolFailureText.askUser("같은 승인으로 이어 가기를 보냈지만 결과를 읽지 못했다. 새로 준비하지 말고 사용자에게 승인 카드와 「내 브라우저」 를 확인해 달라고 한다.").text();
 
     private final ConnectorFinancialApproval approval;
+    private final ConnectorFinancialIntake intake;
+    private final OfferApprovals offers;
+    private final SessionOwnerResolver owners;
     private final ConnectorExecutionCurrent current;
     private final ConnectorExecutionGuard guard;
     private final ConnectorFinancialConflicts conflicts;
@@ -109,6 +115,38 @@ public class ConnectorApprovalResume implements ApprovalResumes {
 
 
     @Override
+    public String resume(CurrentUser user, AgentExecution caller, String stuck, boolean end, UUID offerId) {
+        Long conversationId = caller.conversationId();
+        if (conversationId == null || owners.unattendedTree(caller)) {
+            return NONE;
+        }
+        if (offerId == null) {
+            var waiting = actions.findFirstByUserIdAndConversationIdAndStatusOrderByIdDesc(user.id(), conversationId, ActionStatus.WAITING);
+            if (waiting.isPresent()) {
+                return resumeWaiting(user, conversationId, stuck, end, waiting.get());
+            }
+        }
+        var selected = offers.find(user.id(), conversationId, offerId, clock.instant());
+        if (selected.isEmpty()) {
+            return offerId == null ? resume(user, conversationId, stuck, end) : NONE;
+        }
+        var offer = selected.get();
+        if (offer.actionId() != null) {
+            return actions.findById(offer.actionId())
+                .filter(action -> Objects.equals(action.userId(), user.id()) && Objects.equals(action.conversationId(), conversationId))
+                .map(action -> action.status() == ActionStatus.WAITING
+                    ? resumeWaiting(user, conversationId, stuck, end, action) : render(user, conversationId, action.publicId(), RUNNING))
+                .orElse(NONE);
+        }
+        if (!offer.expiresAt().isAfter(clock.instant()) || stuck != null || end) {
+            return NONE;
+        }
+        var started = intake.open(user, caller, offer);
+        return started.actionId() == null ? started.message() : render(user, conversationId, started.actionId(), SENT);
+    }
+
+
+    @Override
     public String resume(CurrentUser user, Long conversationId, String stuck, boolean end) {
         require(!TransactionSynchronizationManager.isActualTransactionActive());
         Optional<ConnectorAction> found = conversationId == null ? Optional.empty()
@@ -118,7 +156,11 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             return conversationId != null && actions.findFirstByUserIdAndConversationIdAndStatusOrderByIdDesc(user.id(), conversationId,
                 ActionStatus.EXECUTING).filter(action -> action.waiting() != null).isPresent() ? RUNNING : NONE;
         }
-        ConnectorAction waiting = found.get();
+        return resumeWaiting(user, conversationId, stuck, end, found.get());
+    }
+
+
+    private String resumeWaiting(CurrentUser user, Long conversationId, String stuck, boolean end, ConnectorAction waiting) {
         UUID actionId = waiting.publicId();
         if (!waiting.expiresAt().isAfter(clock.instant())
             || !browsers.runningSince(user.id(), waiting.waiting().since())) {

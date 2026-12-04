@@ -1,3 +1,4 @@
+import { rejectCrossOrigin } from "@/lib/same-origin";
 import {
   connectorActionCall,
   connectorActionResponse,
@@ -11,6 +12,8 @@ type Context = { params: Promise<{ actionId: string }> };
 
 /** 기존 카드의 동작을 한 번 승인한다. */
 export async function POST(request: Request, { params }: Context) {
+  const crossOrigin = rejectCrossOrigin(request);
+  if (crossOrigin) return crossOrigin;
   const { actionId } = await params;
   if (!isActionId(actionId)) return invalidConnectorActionRequest();
   const parsed = await readJsonBody(request);

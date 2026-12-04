@@ -1,5 +1,10 @@
 package com.bifos.assistant.connector.approval.application;
 
+import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.confirmedTool;
+import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.internalTool;
+import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.ownServerTool;
+import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.servesTool;
+
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
@@ -13,7 +18,6 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
-import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary;
@@ -202,6 +206,10 @@ public class ConnectorPolicyService {
         String argsSha256 = Sha256.hex(argsJson);
         Optional<ConnectorAction> recorded = actions.findByDedupeKey(dedupeKey);
         if (recorded.isPresent() && !ConnectorFinancialIntake.owns(recorded.get())) {
+            var internal = readManifest(recorded.get().connectorId()).flatMap(value -> internalTool(value, hermesTool));
+            if (internal.isPresent()) {
+                return internal.get();
+            }
             return replayed(recorded.get(), hermesTool, argsSha256);
         }
         final AgentExecution origin;
@@ -245,6 +253,10 @@ public class ConnectorPolicyService {
         // 등록 이름과 맞는 것을 확인한 원래 이름만 쓴다. manifest 가 없으면 확인할 수 없어 비운다.
         String confirmedTool = manifest.map(value -> confirmedTool(value, hermesTool, toolName))
             .orElse(null);
+        var internal = manifest.flatMap(value -> internalTool(value, hermesTool));
+        if (internal.isPresent()) {
+            return internal.get();
+        }
         Optional<ToolPolicy> declared = manifest.flatMap(value -> ConnectorToolPolicies.find(value, confirmedTool)); // 카드와 알림, 기록이 같은 제목을 쓴다
         boolean unattended = owners.unattendedTree(origin);
         // 금융 준비 도구의 호출과 같은 키의 금융 줄은 금융 준비가 맡는다(ADR-20261013 / financial-order-opening).
@@ -410,40 +422,6 @@ public class ConnectorPolicyService {
         return connection.status() == ConnectionStatus.READY && binding.status() == BindingStatus.READY
             ? ConnectionStatus.READY
             : ConnectionStatus.PENDING;
-    }
-
-
-    /**
-     * 등록 이름이 그 바인딩의 MCP 서버가 낸 도구의 것인가.
-     *
-     * <p>manifest 를 읽었으면 그 서버 이름으로 본다. 읽지 못했으면 붙일 때 적어 둔 서버 이름으로 고른다. 그 호출은 정책을 확인하지
-     * 못한 줄로 남는다.
-     */
-    private static boolean servesTool(
-        ConnectorBinding binding, Optional<ConnectorManifest> manifest, String hermesTool) {
-        if (manifest.isPresent()) {
-            return ownServerTool(manifest.get(), hermesTool);
-        }
-        return binding.mcpServer() != null && hermesTool.startsWith(HermesToolName.of(binding.mcpServer(), ""));
-    }
-
-
-    /** 등록 이름이 그 커넥터의 MCP 서버가 낸 도구의 것인가. 서버 이름까지의 앞부분이 같은지로 본다. */
-    static boolean ownServerTool(ConnectorManifest manifest, String hermesTool) {
-        return hermesTool.startsWith(HermesToolName.of(manifest.mcpServer(), ""));
-    }
-
-
-    /**
-     * hook 이 보낸 원래 이름으로 등록 이름을 다시 계산해 hook 이 받은 등록 이름과 다르면 이름이 없는 호출로 읽는다. 다른
-     * 서버의 등록 이름이면 다시 계산한 값과 같을 수 없어 이름이 없는 호출이 된다.
-     */
-    private static String confirmedTool(ConnectorManifest manifest, String hermesTool, String toolName) {
-        if (toolName == null
-            || !HermesToolName.of(manifest.mcpServer(), toolName).equals(hermesTool)) {
-            return null;
-        }
-        return toolName;
     }
 
 
