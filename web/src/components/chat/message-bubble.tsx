@@ -19,6 +19,8 @@ import type { VersionSlot } from "@/lib/message-versions";
 import { DelegationLines } from "./delegation-lines";
 import { DeliveryRetry } from "./delivery-retry";
 import { SystemMessage } from "./system-message";
+import { ResultMessage } from "./result-message";
+import { roomResultOf } from "@/lib/room";
 import { UserMessageRow } from "./user-message-bubbles";
 import type { DelegationLine } from "@/lib/delegation";
 export type {
@@ -133,6 +135,17 @@ function MessageBubbleRow({
     onReply: canReply && !streaming ? () => pick() : undefined,
     copyText: turn.content,
   });
+
+  const result = turn.role === "SYSTEM" ? roomResultOf(turn.content) : null;
+  if (result !== null) {
+    return (
+      <ResultMessage
+        turn={turn}
+        result={result}
+        onReply={canReply ? () => pick() : undefined}
+      />
+    );
+  }
 
   if (turn.role === "SYSTEM") {
     return (
