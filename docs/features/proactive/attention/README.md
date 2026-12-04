@@ -32,7 +32,7 @@ covers: `backend/src/main/java/com/bifos/assistant/attention/`, `backend/src/mai
 | `failures` | 실패 | 「실패한 일이 없어요」 |
 | `needs_me` | 내 차례 | 「확인할 것이 없어요」 |
 | `delegated` | 맡긴 일 | 「맡긴 일이 없어요」 |
-| `continue` | 이어서 하기 | 「최근 대화가 없어요」 |
+| `continue` | 빈 카드. 기존 카드 열쇠를 유지한다 | |
 | `reports` | 보고 | 「새 보고가 없어요」 |
 
 - 「맡긴 일」 칸은 대화를 가리지 않고 도는 위임과 최근 끝난 위임을 보인다. 대화 안의 맡긴 일 카드([채팅](../../chat/chat/README.md) 의 「맡긴 일 카드」)는 그 대화의 맡긴 일을 그 답 아래에 보이는 따로 만든 view 다. 둘은 같은 실행 줄을 읽지만 서로의 수를 쓰지 않는다
@@ -66,7 +66,6 @@ covers: `backend/src/main/java/com/bifos/assistant/attention/`, `backend/src/mai
 | `DELEGATION_RUNNING` | `LONG_RUNNING` | 맡긴 일이 오래 걸리고 있어요 |
 | `DELEGATION_RUNNING` | 없음 | 맡긴 일이 진행 중이에요 |
 | `DELEGATION_FINISHED` | 없음 | 맡긴 일이 끝났어요 |
-| `CONVERSATION_RECENT` | 없음 | 최근에 나눈 대화예요 |
 | `PROBLEM_SURFACED` | 없음 | 에이전트가 먼저 다룰 문제로 골랐어요 |
 | `PROACTIVE_REPORT_TRIGGER` | 없음 | 새 보고가 있어요 |
 
@@ -86,7 +85,6 @@ covers: `backend/src/main/java/com/bifos/assistant/attention/`, `backend/src/mai
 | 할 일 제안 | 「받아들이기」, 「거절」, 「고치기」 |
 | 열린 할 일 | 「끝냄」, 「그만둠」, 「고치기」 |
 | 맡긴 일 | 「작업 과정 보기」 |
-| 이어서 하기 | 제목을 누르면 대화가 열린다 |
 
 원래 기록으로 가는 것은 `OPENED`, 받아들이기와 끝냄 같은 동작은 `ACTED` 사건이다. 사건을 남기지 못해도 동작은 그대로 한다.
 
@@ -95,7 +93,7 @@ covers: `backend/src/main/java/com/bifos/assistant/attention/`, `backend/src/mai
 - **숨기기**: 그 항목에 새 변화(`stateKey` 가 바뀜)가 올 때까지 숨긴다
 - **미루기**: 「내일 아침」 은 다음 날 오전 9시(`Asia/Seoul`), 「일주일 뒤」 는 7일 뒤 같은 시각이다. 부르는 쪽이 기한을 계산해 보낸다
 - 제어는 원래 기록을 바꾸지 않는다. 숨긴 승인 대기도 그 대화의 승인 카드에는 그대로 있고, 웹 알림의 읽음 상태도 바뀌지 않는다
-- 제어는 카드마다 따로 걸린다. 실패 카드에서 숨긴 대화가 이어서 하기 카드에 보일 수 있다
+- 제어는 카드마다 따로 걸린다
 
 ### 화면(알림)
 
@@ -150,7 +148,6 @@ sequenceDiagram
 | `FOLLOW_UP_OPEN` | `needs_me` | `follow_up` | `OPEN` | 기한이 `due-soon` 안이거나 지났다. 또는 연결한 대화에 결과가 도착했다 | 끝냄, 그만둠 | `updated_at`, 기한 구간(없음, `DUE_SOON`, `OVERDUE`), 연결한 대화의 마지막 결과 전달 시각 | `USER_CONFIRMED` |
 | `DELEGATION_RUNNING` | `delegated` | 주인의 위임 실행 | `RUNNING`. 요청자의 지우지 않은 대화에 속한다 | 시작한 지 `long-running-after` 를 넘었다 | 끝남 | `status` | `CONTROL_PLANE` |
 | `DELEGATION_FINISHED` | `delegated` | 주인의 위임 실행 | 끝났고 `finished_at` 이 `delegated-window` 안. 요청자의 지우지 않은 대화에 속한다 | 아니다 | 없다 | `status` | `CONTROL_PLANE` |
-| `CONVERSATION_RECENT` | `continue` | 주인의 지우지 않은 대화 | `updated_at` 순으로 `continue-count` 개 | 아니다 | 없다 | `updated_at` | `CONTROL_PLANE` |
 | `PROACTIVE_REPORT_TRIGGER` | `reports` | 요청자의 `proactive_check` | 검사를 거친 보고가 있고 점검 대화가 지워지지 않았다 | 아니다 | 보고 열람 | `proactive_check` 번호 | `CONTROL_PLANE` |
 
 기간과 개수 이름은 `assistant.attention` 설정이고 기본값은 `application.yml` 과 `AttentionProperties` 가 갖는다.
@@ -215,7 +212,6 @@ sequenceDiagram
 | `EXECUTION_STATE` | 판정 시각(`readAt`) | `EXECUTION_FAILED`, `DELEGATION_RUNNING`, `DELEGATION_FINISHED` |
 | `APPROVAL_REQUEST` | 승인 줄의 `created_at` | `APPROVAL_PENDING` |
 | `MEMORY_PROPOSAL` | Memory 의 `updated_at` | `MEMORY_PROPOSED` |
-| `CONVERSATION` | 대화의 `updated_at` | `CONVERSATION_RECENT` |
 | `FOLLOW_UP` | 할 일의 `updated_at` | `FOLLOW_UP_PROPOSED`, `FOLLOW_UP_OPEN` |
 | `RESULT_DELIVERY` | 묶음의 `updated_at` | `DELIVERY_FAILED` |
 | `PROACTIVE_CHECK` | 살펴보기의 `finished_at` | `PROACTIVE_REPORT_TRIGGER` |
@@ -226,7 +222,7 @@ sequenceDiagram
 
 먼저 알리기는 보이기만 한다. 단추는 이미 있는 경로로 보내고, 사용자가 누를 때만 돈다.
 
-- 실패한 turn, 결과 전달 실패, 이어서 하기는 `/chat/{대화 공개 식별자}` 로 간다. 다시 보낼지는 사람이 대화에서 정하고, 결과 전달 실패의 응답에는 묶음 번호를 싣지 않는다
+- 실패한 turn과 결과 전달 실패는 `/chat/{대화 공개 식별자}` 로 간다. 다시 보낼지는 사람이 대화에서 정하고, 결과 전달 실패의 응답에서 묶음 번호는 빠진다
 - 승인 대기는 그 대화의 승인 카드로 가고, 승인과 거절은 기존 플러그인 승인 경로다. Memory 제안은 `/memory`, 맡긴 일은 `/executions/{번호}`, 할 일은 아래 「API(할 일)」 로 간다
 
 ### API(먼저 알리기와 지금 화면의 판정)
@@ -236,7 +232,7 @@ sequenceDiagram
 
 `itemKey` 에 `:` 와 UUID 가 들어 있어 경로 대신 본문으로 받는다.
 **제어 사건을 남기지 못하면 숨기기, 미루기, 되돌리기도 실패한다.** 현재 숨김과 미루기를 그 사건에서 구하므로, 사건 없이 성공한 응답은 사용자가 숨긴 항목을 다시 보이게 한다.
-**제어는 카드마다 따로 둔다.** 같은 대화가 실패 카드와 이어서 하기 카드에 함께 열쇠로 쓰여도, 한 카드에서 숨긴 것이 다른 카드의 제어를 덮어쓰지 않는다.
+**제어는 카드마다 따로 둔다.** 한 카드에서 숨긴 것이 다른 카드의 제어를 덮어쓰지 않는다.
 `hide`, `snooze`, `restore`, `events` 는 같은 요청을 다시 보내도 같은 성공 응답이다.
 `hide`, `snooze`, `restore` 는 선택 칸 `requestKey`(1자부터 100자)를 받는다. 같은 사용자의 같은 동작, 카드, 항목, `requestKey` 는 사건 하나로 합친다. 키가 없으면 지금 마지막 제어가 이미 같은 결과(같은 상태로 숨김, 같은 기한으로 미룸, 이미 복원)일 때만 사건을 더하지 않는다.
 

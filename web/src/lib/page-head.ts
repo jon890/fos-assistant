@@ -40,9 +40,4 @@ export const PAGE_HEADS = {
     title: "사용 사례",
     description: "이런 일을 맡길 수 있어요. 고르면 비서에게 바로 맡겨요.",
   },
-  history: {
-    title: "지난 대화",
-    description:
-      "지난 대화를 읽기만 할 수 있어요. 이어서 할 일은 비서에게 맡겨요.",
-  },
 } as const;

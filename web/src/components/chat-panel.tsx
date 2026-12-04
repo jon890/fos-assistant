@@ -21,9 +21,11 @@ import {
   useState,
 } from "react";
 import { ConversationSession } from "./chat/conversation-session";
-import { useConversation } from "./shell/conversations-provider";
+import { useRouter } from "next/navigation";
+import { requestConversation, type Conversation } from "@/lib/conversation";
 import { fetchChatAgents } from "@/lib/chat-api";
 import { primaryCode, type AgentView } from "@/lib/agent";
+import { Button } from "@/components/ui/button";
 
 export function ChatPanel({
   initialConversationId,
@@ -95,7 +97,58 @@ export function ChatPanel({
     };
   }, [readAgents]);
 
-  const currentConversation = useConversation(conversationId);
+  const router = useRouter();
+  const [conversation, setConversation] = useState<Conversation>();
+  const [failedConversationId, setFailedConversationId] = useState<
+    string | null
+  >(null);
+  const conversationRequest = useRef(0);
+  const refresh = useCallback(async () => {
+    const id = activeConversationId.current;
+    if (!id) return;
+    const request = ++conversationRequest.current;
+    const current = () =>
+      conversationRequest.current === request &&
+      activeConversationId.current === id;
+    try {
+      const response = await requestConversation(id);
+      if (!response.ok) {
+        const error =
+          response.status === 404
+            ? ((await response.json()) as { code?: string })
+            : null;
+        if (current()) {
+          if (error?.code === "CONVERSATION_NOT_FOUND") router.replace("/");
+          else setFailedConversationId(id);
+        }
+        return;
+      }
+      const row = (await response.json()) as Conversation;
+      if (!current()) return;
+      if (row.id !== id || row.purpose !== "ROOM") {
+        router.replace("/");
+        return;
+      }
+      setConversation(row);
+      setFailedConversationId(null);
+    } catch {
+      if (current()) setFailedConversationId(id);
+    }
+  }, [router]);
+  useEffect(() => {
+    void refresh();
+    return () => {
+      ++conversationRequest.current;
+    };
+  }, [conversationId, refresh]);
+  const replace = useCallback((row: Conversation) => {
+    if (activeConversationId.current !== row.id) return;
+    ++conversationRequest.current;
+    setConversation(row);
+    setFailedConversationId(null);
+  }, []);
+  const currentConversation =
+    conversation?.id === conversationId ? conversation : undefined;
   // 대화 줄이 바뀌면 그리는 중에 그 대화의 에이전트로 맞춘다. 처음 그릴 때 이미 줄이 있으면 그때도 맞춘다.
   const [seenConversation, setSeenConversation] =
     useState<typeof currentConversation>(undefined);
@@ -115,17 +168,42 @@ export function ChatPanel({
     }
   }
   return (
-    <ConversationSession
-      key={session.generation}
-      initialConversationId={session.initialConversationId}
-      conversationId={conversationId}
-      onConversationIdChange={setConversationId}
-      agents={agents}
-      agentsLoading={agentsLoading}
-      agentsError={agentsError}
-      onRetryAgents={() => void readAgents()}
-      agentCode={agentCode}
-      currentConversation={currentConversation}
-    />
+    <div className="flex h-full min-h-0 flex-col">
+      {failedConversationId !== null &&
+        failedConversationId === conversationId && (
+          <div
+            role="alert"
+            className="flex shrink-0 items-center justify-between gap-2 px-2 text-sm"
+          >
+            대화 정보를 읽지 못했어요.
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => void refresh()}
+            >
+              대화 정보 다시 읽기
+            </Button>
+          </div>
+        )}
+      <div className="min-h-0 flex-1">
+        {(session.initialConversationId === null || currentConversation) && (
+          <ConversationSession
+            key={session.generation}
+            initialConversationId={session.initialConversationId}
+            conversationId={conversationId}
+            onConversationIdChange={setConversationId}
+            agents={agents}
+            agentsLoading={agentsLoading}
+            agentsError={agentsError}
+            onRetryAgents={() => void readAgents()}
+            agentCode={agentCode}
+            currentConversation={currentConversation}
+            refresh={refresh}
+            replace={replace}
+          />
+        )}
+      </div>
+    </div>
   );
 }

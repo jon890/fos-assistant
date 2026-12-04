@@ -204,7 +204,7 @@ export const skillsScenario: Scenario = {
     );
 
     step("켜진 스킬이 아닌 커맨드는 Hermes 에 보내지 않고 거절하며 대화를 만들지 않는다");
-    const conversationsBefore = await conversationCount(context);
+    const conversationsBefore = await roomId(context);
     const rejected = expectStatus(
       await call(context, "/chat/messages", {
         method: "POST",
@@ -229,7 +229,7 @@ export const skillsScenario: Scenario = {
         && !rejectedStream.some((event) => event.type === "started"),
       `스트림이 SKILL_COMMAND_UNKNOWN 오류로 시작하지 않는다: ${JSON.stringify(rejectedStream)}`,
     );
-    const conversationsAfter = await conversationCount(context);
+    const conversationsAfter = await roomId(context);
     expect(conversationsAfter === conversationsBefore, `거절한 커맨드가 대화를 만들었다: ${conversationsBefore} → ${conversationsAfter}`);
 
     step("끄면 목록에 꺼진 것으로 보인다");
@@ -313,12 +313,10 @@ async function events(response: Response): Promise<ChatEvent[]> {
   return received;
 }
 
-async function conversationCount(context: Context): Promise<number> {
-  return expectStatus(
-    await call(context, "/chat/conversations?limit=100", { token: context.tokens.dad }),
-    200,
-    "대화 목록",
-  ).json<{ items: unknown[] }>().items.length;
+async function roomId(context: Context): Promise<string | null> {
+  const room = await call(context, "/chat/conversations/room", { token: context.tokens.dad });
+  if (room.status === 404) return null;
+  return expectStatus(room, 200, "기본 대화 조회").json<{ id: string }>().id;
 }
 
 async function listOf(context: Context, token: string): Promise<SkillList> {

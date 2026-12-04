@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { seedArchived, waitForStartComposer } from "./helpers.ts";
+import { waitForStartComposer } from "./helpers.ts";
 import { cleanupMemories, confirmDelete, createMemory, memoryRow, openRow, reloadMemoryListBySaving } from "./memory-page.ts";
 import type { Locator, Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
 
@@ -25,15 +25,7 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
-function conversationNav(page: Page) {
-  return page.getByRole("navigation", { name: "지난 대화" });
-}
-
 /** 보관함에서 그 대화로 가는 링크다. 대화상자가 열린 동안에는 목록이 접근성 트리에서 빠지므로 역할로 찾지 않는다. */
-function conversationLink(page: Page, id: string) {
-  return page.locator(`nav[aria-label="지난 대화"] a[href="/chat/${id}"]`);
-}
-
 /**
  * 답을 받아 오는 요청을 붙잡아 둔다. 붙잡힌 동안 화면은 보낸 말풍선과 기다림 줄을 그대로 둔다.
  * 돌려준 함수를 부르면 요청이 나간다.
@@ -46,14 +38,6 @@ async function holdChatStream(page: Page): Promise<() => void> {
     await route.continue();
   });
   return release;
-}
-
-async function openDeleteDialog(page: Page, _testInfo: TestInfo, title: string) {
-  await conversationNav(page).getByRole("button", { name: `${title} 메뉴` }).click();
-  await page.getByRole("menuitem", { name: "지우기" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "대화 지우기" });
-  await expect(dialog).toBeVisible();
-  return dialog;
 }
 
 /** `data-leaving` 이 붙은 대화 줄의 주소를 `window.leavingSeen` 에 적어 둔다. 줄은 곧 사라지므로 붙는 순간에 적는다. */
@@ -192,63 +176,6 @@ test("줄인 움직임에서 말풍선은 이동하지 않고 흐려짐만 한�
     release();
   }
   await expect(page.getByRole("button", { name: "답 복사" })).toBeVisible({ timeout: 30_000 });
-});
-
-test("줄인 움직임에서 대화상자는 크기 변화를 하지 않는다", async ({ page }, testInfo) => {
-  const title = `움직임 대화상자 ${testInfo.project.name} ${Date.now()}`;
-  await seedArchived(title);
-  await page.goto("/settings/history");
-  await openDeleteDialog(page, testInfo, title);
-  const content = page.locator('[data-slot="alert-dialog-content"]');
-  expect(Number(await enterVariable(content, "--tw-enter-scale")), "줄이지 않은 대화상자의 시작 크기").toBe(0.96);
-  expect(await content.evaluate((node) => getComputedStyle(node).animationDuration)).toBe("0.2s");
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(Number(await enterVariable(content, "--tw-enter-scale")), "줄인 움직임에서 대화상자의 시작 크기").toBe(1);
-});
-
-test("대화를 지우면 줄이 나가는 움직임을 거쳐 사라진다", async ({ page }, testInfo) => {
-  const title = `움직임 삭제 ${testInfo.project.name} ${Date.now()}`;
-  const id = await seedArchived(title);
-  await recordLeavingRows(page);
-  await page.goto("/settings/history");
-  const dialog = await openDeleteDialog(page, testInfo, title);
-  expect(await leavingSeen(page), "지우기 전에는 나가는 줄이 없다").toEqual([]);
-  await dialog.getByRole("button", { name: "지우기" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(conversationLink(page, id)).toHaveCount(0);
-  expect(await leavingSeen(page), "사라지기 전에 data-leaving 이 붙은 줄").toEqual([`/chat/${id}`]);
-});
-
-test("줄인 움직임에서는 지운 대화 줄이 기다리지 않고 사라진다", async ({ page }, testInfo) => {
-  const title = `움직임 바로 삭제 ${testInfo.project.name} ${Date.now()}`;
-  const id = await seedArchived(title);
-  await recordLeavingRows(page);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/settings/history");
-  const dialog = await openDeleteDialog(page, testInfo, title);
-  await dialog.getByRole("button", { name: "지우기" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(conversationLink(page, id)).toHaveCount(0);
-  expect(await leavingSeen(page), "줄인 움직임에서는 나가는 움직임을 기다리지 않는다").toEqual([]);
-});
-
-test("지우기가 실패하면 줄이 나가는 움직임 없이 남는다", async ({ page }, testInfo) => {
-  const title = `움직임 삭제 실패 ${testInfo.project.name} ${Date.now()}`;
-  const id = await seedArchived(title);
-  await recordLeavingRows(page);
-  await page.route("**/api/chat/conversations/*", (route) => route.request().method() === "DELETE"
-    ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ code: "INTERNAL_ERROR", message: "지우기 실패" }) })
-    : route.continue());
-  await page.goto("/settings/history");
-  const dialog = await openDeleteDialog(page, testInfo, title);
-  await dialog.getByRole("button", { name: "지우기" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(conversationNav(page).getByRole("alert")).toContainText("지우기 실패");
-  const link = conversationLink(page, id);
-  await expect(link).toBeVisible();
-  expect(await link.evaluate((node) => node.closest("li")?.hasAttribute("data-leaving")), "남은 줄의 data-leaving 속성").toBe(false);
-  expect(await leavingSeen(page), "실패한 지우기는 나가는 움직임을 시작하지 않는다").toEqual([]);
 });
 
 test("새 기억은 등장 움직임을 갖고 지운 기억은 나가는 움직임을 거쳐 사라진다", async ({ page }, testInfo) => {

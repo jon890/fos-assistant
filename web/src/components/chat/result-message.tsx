@@ -27,7 +27,7 @@ import {
 } from "@/lib/room";
 import { AnswerBody } from "./answer-body";
 import { AssistantRow } from "./assistant-row";
-import { elsewhereHref } from "./elsewhere-lines";
+import { elsewhereHref } from "./elsewhere-section";
 import { useResultTodos } from "./result-todos";
 import type { Turn } from "./message-types";
 import { revealedTime } from "./variants";
@@ -225,10 +225,14 @@ function LineLink({ line }: { line: RoomResultLine }) {
         연결 확인
       </Link>
     );
-  if (kind === "APPROVAL" && line.link?.conversationId)
+  const approvalHref =
+    kind === "APPROVAL" && line.link?.conversationId
+      ? elsewhereHref(line.link.conversationId)
+      : null;
+  if (approvalHref)
     return (
       <Link
-        href={elsewhereHref(line.link.conversationId)}
+        href={approvalHref}
         prefetch={false}
         data-testid="result-line-link"
         className={className}

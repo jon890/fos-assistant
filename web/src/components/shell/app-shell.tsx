@@ -13,8 +13,7 @@ import {
   type SetStateAction,
 } from "react";
 import { AdminShell } from "./admin-shell";
-import { ChatChromeProvider, type ChatPurpose } from "./chat-chrome";
-import { ConversationsProvider } from "./conversations-provider";
+import { ChatChromeProvider } from "./chat-chrome";
 import { MobileTopBar } from "./mobile-top-bar";
 import { NavPendingBody, NavStatus } from "./nav-pending";
 import { hidesTabBar, placeOf } from "./place-of";
@@ -82,7 +81,6 @@ function ShellBody({
   const inSettingsArea = isSettingsArea(pathname, hasSession);
   const appName = useAppName();
   const [title, setTitle] = useState<string | null>(null);
-  const [purpose, setPurpose] = useState<ChatPurpose>(null);
   const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
@@ -93,7 +91,6 @@ function ShellBody({
   const todoDot = useTodoDot();
   const chrome = useMemo(
     () => ({
-      setPurpose,
       setFace,
       slots: {
         subtitle: subtitleSlot,
@@ -118,11 +115,9 @@ function ShellBody({
   if (inAdminArea)
     return <AdminShell ready={wide !== null}>{children}</AdminShell>;
 
-  const onChat = pathname === "/" || pathname.startsWith("/chat/");
-  const place = placeOf(pathname, inSettingsArea, onChat ? purpose : null);
-  const archived = onChat && purpose !== null && purpose !== "ROOM";
+  const place = placeOf(pathname, inSettingsArea);
   // 기본 대화는 앱 이름이나 사용자가 지은 비서 이름 앞에 비서 얼굴을 둔다(warm-companion 스펙 REQ9, agent-avatar 스펙 DECISION6).
-  const face = onChat && !archived && (title === null || purpose === "ROOM");
+  const face = pathname === "/" || pathname.startsWith("/chat/");
   const dots = todoDot ? (["todo"] as const) : [];
 
   return (
@@ -138,7 +133,6 @@ function ShellBody({
               <>
                 <MobileTopBar
                   title={title ?? appName}
-                  archived={archived}
                   face={face}
                   faceLook={faceLook}
                   onSubtitleSlot={setSubtitleSlot}
@@ -254,15 +248,13 @@ export function AppShell({
           <ShellAccountContext.Provider value={account}>
             <AppNameContext.Provider value={appName}>
               {/* 관리자 영역에서는 대화 목록을 읽지 않는다. */}
-              <ConversationsProvider enabled={signedIn && !inAdminArea}>
-                <NotificationsProvider enabled={signedIn && !inAdminArea}>
-                  <TodoDotProvider enabled={signedIn && !inAdminArea}>
-                    <ShellBody signedIn={signedIn} hasSession={hasSession}>
-                      {children}
-                    </ShellBody>
-                  </TodoDotProvider>
-                </NotificationsProvider>
-              </ConversationsProvider>
+              <NotificationsProvider enabled={signedIn && !inAdminArea}>
+                <TodoDotProvider enabled={signedIn && !inAdminArea}>
+                  <ShellBody signedIn={signedIn} hasSession={hasSession}>
+                    {children}
+                  </ShellBody>
+                </TodoDotProvider>
+              </NotificationsProvider>
             </AppNameContext.Provider>
           </ShellAccountContext.Provider>
         </DisplayNameContext.Provider>
