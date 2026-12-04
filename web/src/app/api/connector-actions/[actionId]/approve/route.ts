@@ -1,3 +1,4 @@
+import { rejectCrossOrigin } from "@/lib/same-origin";
 import {
   connectorActionCall,
   connectorActionResponse,
@@ -18,6 +19,8 @@ type Context = { params: Promise<{ actionId: string }> };
  * 계속 허용한다. 둘을 함께 보내면 입력 오류다.
  */
 export async function POST(request: Request, { params }: Context) {
+  const crossOrigin = rejectCrossOrigin(request);
+  if (crossOrigin) return crossOrigin;
   const { actionId } = await params;
   if (!isActionId(actionId)) return invalidConnectorActionRequest();
   const parsed = await readJsonBody(request);

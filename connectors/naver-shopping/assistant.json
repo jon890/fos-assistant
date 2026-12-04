@@ -59,6 +59,7 @@
       "description": "Prepare a Naver shopping offer card with buyable sellers. 판매처를 비교해 알린 뒤 사용자가 고르고 살 수 있게 카드를 띄울 때 한 번 부릅니다. 입력은 {v: 1, title, sellers, compare_url, last_purchase, defaults}입니다. title은 상품 이름 짐작(100자까지), sellers는 네이버페이로 바로 살 수 있는 스마트스토어·브랜드스토어 상품 주소 목록(1~8개, get_product_detail의 store url이나 catalog sellers 가운데 naver_pay_buy가 참인 url), compare_url은 선택인 가격비교(catalog) 주소, last_purchase는 지난 구매 내역에서 찾았을 때만 {amount_krw, paid_at}, defaults는 선택인 미리 고를 값 {options: 옵션 값 글 배열, quantity: 1~99}입니다. 판매처마다 상품 화면을 다시 읽어 카드의 금액을 정하므로 가격을 넣지 않습니다. 카드에서 사용자가 옵션과 수량, 판매처를 고르면 그 판매처의 주문서 승인 카드가 뜹니다. 이 호출은 주문서를 열지 않습니다. 카드를 띄웠다는 답이 오면 사용자에게 카드에서 골라 달라고 알리고 같은 요청을 다시 부르지 않습니다."
     },
     "prepare_checkout": {
+      "control_plane_only": true,
       "risk": "READ",
       "attended_only": true,
       "title": "주문서 준비하기",
