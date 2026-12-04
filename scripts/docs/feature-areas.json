@@ -24,6 +24,7 @@
     "delegated-work": "agent",
     "multi-task-card": "agent",
     "execution": "agent",
+    "infer-and-continue": "agent",
     "run-trace": "agent",
     "service-concepts": "agent",
     "tool-fallback": "agent",
