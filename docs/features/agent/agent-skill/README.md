@@ -228,6 +228,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 인자와 결과 모양은 `McpToolService` 가, 거절 코드는 `DelegationResult.Failure` 가 갖는다. 코드만으로는 알 수 없는 것은 아래다.
 
 - `agent_delegate` 의 `wait: false` 는 실행 번호를 바로 돌려준다. 끝난 결과는 다음 답으로 전한다.
+- `agent_delegate` 의 선택 인자 `title`(30자까지)은 맡긴 일 카드에 보일 작업 이름이다. 맡긴 실행 줄의 `task_title` 에 한 번만 적고, 없으면 카드는 맡은 에이전트 이름을 보인다.
 - `agent_delegate` 는 대화 turn 의 루트가 맡기면 그 답 안에서 상한(`assistant.delegation.delegate-wait-max`, 0 이면 기다리지 않음)까지 결과를 기다린다. 끝나면 `agent_status` 와 같은 모양으로 결과를 주고 전했다고 적는다. 끝나지 않았거나 손자 위임, 먼저 살펴보기면 실행 번호와 `RUNNING`(끝나지 않았으면 짧게 답을 끝내라는 `note`)을 주고, 끝난 결과는 아래 「위임 결과가 도착했을 때」 로 다음 turn 에 전한다. 한 답 안의 상한은 처음 기다리기 시작한 때부터 세고 같은 답의 맡김은 차례로 기다린다. 사용자가 그 답을 중지하면 곧 풀리고 전했다고 적지 않는다([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md), `DelegationWaiter`)
 - `agent_status` 의 `wait_seconds` 는 먼저 살펴보기 트리에서만 기다린다. 상한은 `assistant.delegation.status-wait-max` 다. 살펴보기가 끝난 뒤에는 자동 turn 을 열지 않기 때문이다([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md))
 - 물을 수 없는 실행은 까닭을 나누지 않고 모두 `NOT_FOUND` 하나다
