@@ -368,7 +368,7 @@ export const connectorBindingScenario: Scenario = {
       expect(afterActions.length === 0, `뗀 뒤 쓰기 호출이 승인 줄을 남겼다: ${JSON.stringify(afterActions)}`);
       expect(mine().length === reachedBeforeUnbind, `뗀 뒤 호출이 플러그인 서버에 닿았다: ${JSON.stringify(mine())}`);
 
-      step("다시 두 에이전트에 붙인 뒤 연결을 해제하면 붙은 바인딩이 모두 떼어지고 보관 파일이 지워진다");
+      step("다시 두 에이전트에 붙인 뒤 연결을 해제하면 붙은 바인딩이 모두 떼어지고 대시보드에 다른 요청은 없다");
       const second = await setup.createAgent("일정 비서");
       for (const target of [agent, second]) await bind(context, owner, target.code, DEMO_CONNECTOR.id);
       const requestsAtDisconnect = context.hermes.connectorRequests().length;
@@ -383,8 +383,8 @@ export const connectorBindingScenario: Scenario = {
       const disconnectRequests = context.hermes.connectorRequests().slice(requestsAtDisconnect);
       expect(
         [...disconnectRequests.slice(0, 2)].sort().join(" | ") === [`unbind ${agent.profile}`, `unbind ${second.profile}`].sort().join(" | ")
-          && disconnectRequests.length === 3 && disconnectRequests[2] === "vault delete",
-        `해제가 두 바인딩을 뗀 뒤 보관 파일을 지우지 않았다: ${disconnectRequests.join(" | ")}`,
+          && disconnectRequests.length === 2,
+        `해제가 두 바인딩만 떼야 한다: ${disconnectRequests.join(" | ")}`,
       );
       for (const target of [agent, second]) {
         expect(

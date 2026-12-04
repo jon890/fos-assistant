@@ -29,19 +29,14 @@ export function createConnectorRoutes(state: FakeHermesState, { bindingInstall }
         return true;
       }
       const body = JSON.parse((await readBody(request)) || "{}") as {
-        tool?: string; values?: Record<string, string>; vault?: string;
+        tool?: string; values?: Record<string, string>; vault?: unknown;
       };
-      // 칸 값은 본문의 `values` 나 보관 파일 가운데 정확히 하나에서 온다.
-      if ((body.values === undefined) === (body.vault === undefined)) {
-        send(response, 400, { error: "values or vault is required" });
+      // 칸 값은 본문의 `values` 로만 온다. 실제 plugin 처럼 보관 파일 이름(`vault`)은 받지 않는다(사용자 비밀값 보관 PR3c).
+      if (typeof body.values !== "object" || body.values === null || body.vault !== undefined) {
+        send(response, 400, { error: "values is required" });
         return true;
       }
-      const stored = body.vault === undefined ? undefined : state.vaults.get(body.vault);
-      if (body.vault !== undefined && stored?.connector !== callMatch[1]) {
-        send(response, 400, { error: "no such vault for this connector" });
-        return true;
-      }
-      const values = stored?.values ?? body.values;
+      const values = body.values;
       if (body.tool !== connector.verify.tool) {
         send(response, 200, { ok: false, error: "invalid_input" });
         return true;
