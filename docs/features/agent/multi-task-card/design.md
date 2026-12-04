@@ -1,6 +1,6 @@
 # 큰 작업 카드 기술 설계
 
-스펙은 [`spec.md`](spec.md)(확인 2026-12-04, 코디네이터가 사용자 위임으로 확인)다. 아래 "PR 나눔" 의 PR1-1(하위 작업 저장과 차례 정하기)을 구현했고 나머지는 아직이다.
+스펙은 [`spec.md`](spec.md)(확인 2026-12-04, 코디네이터가 사용자 위임으로 확인)다. 아래 "PR 나눔" 의 PR1-1(하위 작업 저장과 차례 정하기)과 PR1-2(멈춤과 이어 가기, 그만두기)를 구현했고 나머지는 아직이다.
 
 지금은 맡긴 실행 하나가 카드 하나이고, 맡긴 실행이 끝날 때마다 비서 대화의 자동 turn 이 결과를 받는다. 이 설계는 그 사이에 **일**(카드 하나)과 **하위 작업**(줄 하나)을 Control Plane 이 저장하는 단위로 넣는다. 맡긴 실행은 하위 작업의 한 번 실행이 되고, 하위 작업은 사람 손이나 브라우저 차례를 기다린 뒤 같은 Hermes session 으로 다시 실행된다.
 
@@ -190,6 +190,17 @@ stateDiagram-v2
 
 넘기기 알림은 도구 결과를 바꾸는 hook 안에서 실행이 끝나기 전에 오고, 승인 줄은 판정 때 생기므로 실행이 끝날 때 이미 있다.
 
+기다림은 그 하위 작업의 모든 실행(`subtask_id`)이 만든 줄로 본다. 앞 실행이 남긴 `WAITING` 승인을 다음 실행이 `approval_resume` 으로 이어 가도 그 결과를 놓치지 않는다. 한 기다림의 결과를 한 번만 넘기려고, 입력이 되는 끝난 기다림은 기준 실행(하위 작업 자신의 실행 가운데 마지막 `SUCCEEDED`)이 시작한 뒤에 끝난 것만이다. Hermes 가 바빠 실패한 시도는 기준이 아니다. 끝난 시각은 줄 종류마다 아래 칸이다.
+
+| 줄 | 끝난 시각 |
+| --- | --- |
+| 넘기기 | `handoff_closed_at` |
+| 실행한 승인(`SUCCEEDED`, `FAILED`, `UNKNOWN`) | `executed_at`. 확인한 `UNKNOWN` 은 `acknowledged_at` |
+| 거절, 만료 | `decided_at` |
+| 이어 갈 수 있게 된 `WAITING` 승인 | 비서 단계면 다시 멈출 때마다 바뀌는 `executed_at`, 그 밖은 `handoff_closed_at` |
+
+이어 간 실행이 `approval_resume` 으로 `WAITING` 승인을 풀지 못하고 끝나면(사람이 브라우저를 쥐고 있는 등) 그 승인은 기준 실행 전의 것이라 다시 넘기지 않고, 하위 작업은 사람 손을 기다리는 것으로 보아 `PAUSED` 로 둔다. 같은 글로 실행을 되풀이하지 않는다. 수명이 승인을 끝내거나 사람이 다시 닫으면 이어 간다.
+
 **다시 실행을 청하는 곳**은 `orchestration` 의 `SubtaskResume`(이름은 plan 이 정한다) 하나다. `PAUSED` 인 줄만 다룬다. `RUNNING` 인 동안 온 사건은 버리고, 위 실행 끝의 전이가 그 실행이 만든 끝난 기다림으로 판정한다. `PAUSED` 인 줄의 남은 기다림을 다시 묻고, 사람 손을 기다리는 것이 없으면 `WAITING` 으로 바꾸고 `resumed_at` 을 적은 뒤 차례 정하기를 부른다. 넘기기가 닫힌 `WAITING` 승인은 기다림으로 보지 않는다. 그 승인은 이어 간 실행이 `approval_resume` 으로 끝낸다. `EXECUTING` 승인은 끝날 때까지 기다린다.
 
 | 부르는 곳(`connector`) | 언제 | 대화에 |
@@ -208,9 +219,9 @@ stateDiagram-v2
 | 끝난 것 | 입력 |
 | --- | --- |
 | "다 했어요" 나 로그인 끝으로 닫은 넘기기 | 웹이 보내던 정해 둔 글(`HandoffButtons`, `HandoffLoginContinuation` 의 글)과 같은 글 |
-| 저장한 로그인으로 다시 로그인 | `RELOGGED_MESSAGE` 와 같은 글 |
+| 저장한 로그인으로 다시 로그인 | 로그인 끝 글과 같은 글. 뒤에서 마친 다시 로그인은 지금처럼 `DONE` 으로 닫혀 사람의 로그인 끝과 구분하지 않는다 |
 | 넘기기가 닫힌 `WAITING` 승인 | "멈춘 승인한 작업을 이어 간다. `approval_resume` 도구를 한 번 부른다" |
-| 승인한 실행의 결과(`SUCCEEDED`, 확인한 `UNKNOWN`) | 지금 자동 turn 이 받던 글과 같은 글(`ConnectorActionResultSource` 의 글 만들기를 함께 쓴다) |
+| 승인한 실행의 결과(`SUCCEEDED`, `FAILED`, 확인한 `UNKNOWN`) | 지금 자동 turn 이 받던 글과 같은 글(`ConnectorActionResultSource` 의 글 만들기를 함께 쓴다). 실패와 모르는 결과는 그 글이 사용자에게 묻거나 새 승인을 받으라고 하므로 "하위 작업에서는 사용자에게 물을 수 없다. 같은 동작을 새 승인으로 다시 시도하지 말고 지금까지 한 것으로 마무리한다" 를 붙인다(DECISION6 을 실패에도 쓴다) |
 | 거절, 만료 | "사용자가 그 동작을 거절했다(또는 답이 없어 만료됐다). 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다" (DECISION6) |
 | 브라우저 차례(PR3) | "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다" |
 
@@ -353,7 +364,7 @@ stateDiagram-v2
 | PR | 범위 | 선행 | 검증 | 운영 코드 어림 |
 | --- | --- | --- | --- | --- |
 | PR1-1 저장과 차례 | 마이그레이션(테이블, 두 칸), 하위 작업 줄과 상태, 차례 정하기와 4자리, 사용자 한도 5, 손자를 4자리에 세기와 `BACKGROUND_CHILD` 판정, 루트당 한도에서 하위 작업 빼기, 앞 결과 넘기기, 실행 끝의 전이(`SUCCEEDED`, `FAILED` 와 뒤 줄 `SKIPPED`, `HERMES_BUSY`, `STOPPED`), 일의 마무리 표시, 훑기, 위임 결과 직접 조회에서 `subtask_id` 가 있는 줄 빼기 | 이 설계 | REQ3, REQ4 의 통합 테스트 | 1,300줄 |
-| PR1-2 멈춤과 이어 가기, 그만두기 | `SubtaskWaits` port 와 `connector` 구현, `PAUSED` 전이, `SubtaskResume` 과 부르는 곳 전부, 승인 결과와 `approval_resume` 의 하위 작업 구분, 줄과 일 그만두기 API 와 네 입구(`WAITING` 승인 끝내기 포함) | PR1-1 | REQ5 의 이어 가기, REQ7 의 처리 | 1,300줄 |
+| PR1-2 멈춤과 이어 가기, 그만두기 | `SubtaskWaits` port 와 `connector` 구현, `PAUSED` 전이, 다시 실행 청하기(`SubtaskScheduler.requestResume`)와 부르는 곳 전부(넘기기와 승인의 변경 사건 하나로 받음), 승인 결과와 `approval_resume` 의 하위 작업 구분, 줄과 일 그만두기 API, 넘기기의 그만할래요와 맡긴 답의 중지(`WAITING` 승인 끝내기 포함). `agent_stop` 의 `subtask_id` 와 `replaces` 는 PR1-3 이 같은 그만두기로 부른다 | PR1-1 | REQ5 의 이어 가기, REQ7 의 처리 | 1,300줄 |
 | PR1-3 결과 답과 카드, 켜기 | `WorkResultSource` 와 따로 전하는 자동 turn, 열 수 없는 일의 `FAILED` 묶음, 일과 일이 아닌 위임의 알림 줄 없애기와 다시 전달 단추 자리, 늦게 끝난 손자의 결과 넣기, 맡긴 답의 일 단위 기다림, 카드 응답의 일 카드와 상태 계산, 카드가 되는 때, `bind` 제외, 웹 파서와 그만두기 경로와 다시 전달 단추, `agent_delegate_steps` 와 `agent_delegate`, `/` 스킬, `agent_status` 와 `agent_stop` 의 새 인자, 함께 고치는 문서 | PR1-2 | REQ1, REQ2 의 서버 판정, REQ5 의 카드 상태, REQ6 의 결과 답 | 1,450줄 |
 | PR2 화면 | 큰 작업 카드와 줄, 줄 상태 문구와 머리 셈, 줄 결과 읽기 API(`GET .../works/{workId}/subtasks/{subtaskId}/result`)와 펼치기, 줄과 머리의 그만두기 단추, 위 막대 셈 | PR1 전부 | REQ2, REQ5 의 줄 상태, REQ6 의 줄 결과, REQ7 의 단추, REQ9 의 브라우저 테스트 | 900줄 |
 | PR3 브라우저 차례 | `BrowserTurns` 와 사건, 판정과 브라우저 도구의 차례 청하기, 막힘 기록과 `BROWSER_WAIT`, `browser_turn_wait`, 로그인 쥐기와 놓기 | PR1 전부(PR2 와 순서 무관) | REQ8 | 900줄 |
