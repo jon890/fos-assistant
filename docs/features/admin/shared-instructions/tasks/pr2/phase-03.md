@@ -36,9 +36,9 @@
 
 위 메뉴 줄과 주석.
 
-### 2. `web/src/app/admin/instructions/page.tsx` 와 `web/src/app/admin/instructions/loading.tsx`
+### 2. `web/src/app/admin/instructions/page.tsx`
 
-메타 제목 "공통 지침". `SharedInstructionList` 를 그린다.
+메타 제목 "공통 지침". `SharedInstructionList` 를 그린다. 화면이 브라우저에서 읽으므로 `loading.tsx` 는 두지 않는다(`web/test/unit/loading-routes.test.ts`).
 
 ### 3. `web/src/components/admin/shared-instruction-list.tsx`
 
@@ -91,7 +91,6 @@ cd web && HEAVY_SLOTS=2 orch slot heavy -- pnpm test:browser admin-shared-instru
 |---|---|
 | `web/src/components/shell/admin-shell.tsx` | 수정 |
 | `web/src/app/admin/instructions/page.tsx` | 신규 |
-| `web/src/app/admin/instructions/loading.tsx` | 신규 |
 | `web/src/app/admin/instructions/[key]/page.tsx` | 신규 |
 | `web/src/components/admin/shared-instruction-list.tsx` | 신규 |
 | `web/src/components/admin/shared-instruction-editor.tsx` | 신규 |
