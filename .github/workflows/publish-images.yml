@@ -27,36 +27,18 @@ env:
   IMAGE_PREFIX: ghcr.io/jon890/fos-assistant
 
 jobs:
-  # 같은 commit 의 CI workflow(ci.yml) push 실행이 통과해야 게시한다. 검사를 여기서 다시 돌리지 않고 그 실행을 기다린다.
-  # 운영 배포도 그 실행을 읽는다. 한도 안에 끝나지 않거나 통과하지 못하면 까닭과 실행 주소를 남기고 실패한다.
-  tests:
+  # 세 이미지를 태그 없이 digest 로 먼저 올리고, 같은 commit 의 CI workflow(ci.yml) push 실행이 통과한 뒤에만 증명과 태그를 붙인다.
+  # 검사를 여기서 다시 돌리지 않고 그 실행을 기다린다. 운영 배포도 그 실행을 읽는다. 빌드를 기다림과 겹쳐
+  # CI 가 끝난 뒤 빌드를 시작하던 때보다 bundle 태그가 빨리 붙는다(2026-12-04). 기다림이 한도 안에 끝나지 않거나
+  # CI 가 통과하지 못하면 까닭과 실행 주소를 남기고 실패하고, 올린 digest 에는 증명도 태그도 붙지 않는다.
+  publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    # 빌드 약 4분, CI 기다림 한도 50분, 증명과 태그 약 1분.
+    timeout-minutes: 60
+    # 레지스트리 쓰기와 출처 증명 권한은 이 job 에만 준다. actions: read 는 CI 실행을 읽는다.
     permissions:
       contents: read
       actions: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/ci
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 같은 commit 의 CI 결과 기다리기
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WAIT_CI_MINUTES: '50'
-        run: node scripts/ci/wait-ci.ts
-
-  publish:
-    needs: tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    # 레지스트리 쓰기와 출처 증명 권한은 이 job 에만 준다.
-    permissions:
-      contents: read
       packages: write
       id-token: write
       attestations: write
@@ -128,6 +110,13 @@ jobs:
           provenance: false
           sbom: false
           outputs: type=image,name=${{ env.IMAGE_PREFIX }}-bundle,push-by-digest=true,name-canonical=true,push=true
+
+      # 여기까지는 태그 없는 digest 뿐이라 운영 쪽이 받지 않는다. CI 가 통과해야 아래 증명과 태그로 넘어간다.
+      - name: 같은 commit 의 CI 결과 기다리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_CI_MINUTES: '50'
+        run: node scripts/ci/wait-ci.ts
 
       # 출처 증명은 GitHub 의 증명 API 에 저장한다. 홈서버가 그 API 를 익명으로 읽어 저장소, 브랜치, workflow, commit 을 확인한다.
       - name: backend 출처 증명
