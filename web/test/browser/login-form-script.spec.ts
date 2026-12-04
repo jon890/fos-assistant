@@ -68,6 +68,33 @@ test("숨은 칸과 읽기 전용 칸은 세지 않는다", async ({ page }) => 
   expect(state.fields.map((field) => field.kind)).toEqual(["username", "password"]);
 });
 
+// 카카오 계정 로그인 화면의 칸 구조다(2026-12-04 실제 화면에서 읽음). 처음 화면은 아이디와 비밀번호 칸이고, 제출 뒤 추가 인증은 새 문서 없이
+// 같은 문서 안에서 칸 없는 안내와 단추로 다시 그린다
+const KAKAO_LOGIN = `
+  <div id="root"><form>
+    <input type="text" name="loginId" autocomplete="webauthn" placeholder="카카오메일 아이디, 이메일, 전화번호 ">
+    <input type="password" name="password" autocomplete="off" placeholder="비밀번호">
+    <label><input type="checkbox" name="saveSignedIn">간편로그인 정보 저장</label>
+    <button type="submit">로그인</button><button type="button">QR코드 로그인</button>
+  </form></div>`;
+
+test("카카오 계정 로그인 화면은 아이디와 비밀번호 칸이고, 같은 문서에 그린 추가 인증은 칸이 없다", async ({ page }) => {
+  await page.setContent(KAKAO_LOGIN);
+  const login = (await page.evaluate(read())) as State;
+
+  expect(login.fields.map((field) => field.kind)).toEqual(["username", "password"]);
+  expect(login.newPassword).toBe(false);
+
+  await page.evaluate(() => {
+    document.getElementById("root")!.innerHTML =
+      '<img alt="새로운 메시지를 확인해 주세요"><p>카카오톡으로 보낸 메시지를 확인해 주세요</p><button type="button">확인</button>';
+  });
+  const auth = (await page.evaluate(read())) as State;
+
+  expect(auth.fields).toEqual([]);
+  expect(auth.timeOrigin).toBe(login.timeOrigin);
+});
+
 test("초점 명령은 종류가 같은 칸에만 초점을 주고 이미 있던 글을 고르며, 우리가 넣은 표시를 남긴다", async ({ page }) => {
   await page.setContent(`<input type="email" value="old"><input type="password">`);
 
