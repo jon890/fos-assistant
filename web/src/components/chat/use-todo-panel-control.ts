@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { isPublicId } from "@/lib/conversation-id";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   HANDOFF_ENTRY_OPEN,
@@ -29,12 +30,14 @@ export function useTodoPanelControl({
   conversationId: string | null;
   ready: boolean;
   hasContent: boolean;
-  /** 알림 진입에 부른다. 대화 흐름의 맨 위 카드로 간다 */
-  onEntry: () => void;
+  /** 지정한 점검의 카드로 간다. 번호가 없으면 맨 위 카드로 간다 */
+  onEntry: (target?: string) => void;
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
 }): (tab: TodoTab) => void {
   const searchParams = useSearchParams();
-  const todoEntry = searchParams.get(TODO_ENTRY_PARAM) === HANDOFF_ENTRY_OPEN;
+  const value = searchParams.get(TODO_ENTRY_PARAM);
+  const target = value !== null && isPublicId(value) ? value : undefined;
+  const todoEntry = value === HANDOFF_ENTRY_OPEN || target !== undefined;
   const elsewhereHandoff =
     handoffEntry(searchParams.get(HANDOFF_ENTRY_PARAM), conversationId) ===
     "elsewhere";
@@ -44,14 +47,23 @@ export function useTodoPanelControl({
 
   useEffect(() => {
     if (!entry || !ready) return;
-    onEntry();
+    onEntry(target);
     // 경로는 그대로라 대화 화면이 다시 만들어지지 않는다. 다른 검색어는 둔다.
     const rest = new URLSearchParams(searchParams.toString());
     rest.delete(TODO_ENTRY_PARAM);
     if (elsewhereHandoff) rest.delete(HANDOFF_ENTRY_PARAM);
     const query = rest.toString();
     router.replace(query ? `${pathname}?${query}` : pathname);
-  }, [entry, elsewhereHandoff, ready, onEntry, router, pathname, searchParams]);
+  }, [
+    entry,
+    elsewhereHandoff,
+    ready,
+    onEntry,
+    router,
+    pathname,
+    searchParams,
+    target,
+  ]);
 
   const hadContent = useRef(hasContent);
   useEffect(() => {

@@ -1,5 +1,7 @@
 package com.bifos.assistant.admin.quality.presentation;
 
+import com.bifos.assistant.admin.quality.application.TaskOutcomeReport;
+import com.bifos.assistant.admin.quality.application.dto.TaskOutcomeReportView;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.EvaluationUserView;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.PrepareEvaluationUserRequest;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.StartEvalRequest;
@@ -51,6 +53,7 @@ public class QualityAdminController {
     private final EvaluationUserService evaluationUsers;
     private final DeployCheckService checks;
     private final EvalService evals;
+    private final TaskOutcomeReport taskOutcomes;
     private final CurrentUserProvider currentUser;
 
 
@@ -165,6 +168,18 @@ public class QualityAdminController {
     public ScenarioRunView scenarioRun(@PathVariable UUID publicId) {
         CurrentUser admin = currentUser.requireAdmin();
         return evals.scenarioRun(admin, publicId);
+    }
+
+
+    /**
+     * 사 달라고 맡긴 구매 일의 주별 판정이다(docs/features/memory/task-knowledge/spec.md 의 REQ9). 모든 그룹을 합친 값이다.
+     * {@code weeks} 는 1 에서 26 사이로 맞춘다.
+     */
+    @GetMapping("/task-outcomes")
+    public TaskOutcomeReportView taskOutcomes(
+        @RequestParam(required = false) String connector, @RequestParam(defaultValue = "8") int weeks) {
+        currentUser.requireAdmin();
+        return taskOutcomes.report(Math.clamp(weeks, 1, 26), connector == null || connector.isBlank() ? null : connector);
     }
 
 

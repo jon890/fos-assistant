@@ -94,7 +94,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 연결의 등록, 확인, 해제가 보관 파일과 붙은 바인딩을 다루는 순서와 실패 처리를 본다(ADR-083).
+ * 연결의 등록, 확인, 해제가 보관 파일과 붙은 바인딩을 다루는 순서와 실패 처리를 본다(ADR-20261204 / connector-binding).
  *
  * <p>대시보드는 대역이다. 붙은 바인딩은 행을 직접 넣어 만든다. 붙이는 경로는 {@code ConnectorBindingServiceTest} 가 본다.
  */

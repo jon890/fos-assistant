@@ -182,7 +182,7 @@ flowchart LR
 | --- | --- |
 | `todo-panel.tsx`, `use-todo-panel-control.ts`, `content-draft-history.tsx`, 패널 안 "확인할 일은 대화에 있어요" 와 "지금 할 일이 없어요" | `?todo=open` 과 보관함 대화 넘기기 알림의 진입(지금 `use-todo-panel-control.ts` 의 진입 처리)은 대화 흐름 카드 찾기(`todo-entry-focus.ts`) 옆의 작은 hook 으로 옮긴다. 하는 일은 지금과 같다 |
 | `SidePanelTarget` 의 `TodoPanelTarget` 갈래와 그것을 여닫던 곳(`use-conversation-todo.tsx` 의 `openTodo`, `closePanel`, `entry`, `panel`) | 작업 과정과 결과물 패널의 `SidePanelTarget` 갈래와 Esc 닫기는 그대로다 |
-| 휴대폰 위 막대의 `TopBarSlot` "할 일" 단추, 넓은 화면 `ConversationHeader` 의 `entry` | 위 막대 한 줄(`progressLine`)과 누르면 가는 곳은 그대로다 |
+| 휴대폰 위 막대의 `TopBarSlot` "할 일" 단추, 넓은 화면 `ConversationHeader` 의 `entry` | 위 막대 한 줄(`progressLine`)과 누르면 가는 곳은 그대로다. 개정(2026-12-04, [화면에서 잘 보이는 비서 설계](../assistant-presence/design.md) DECISION2): 기본 대화의 위 막대와 머리 줄은 좌우 3rem 칸의 세 칸 줄이라 단추만 지우고 오른쪽 칸은 남긴다. 오른쪽 칸을 지우려면 왼쪽 칸도 함께 지워야 가운데 비서 묶음이 화면 가운데에 남는다 |
 | `use-room-follow-ups.tsx` 의 패널 절(`section`) | 답 아래 할 일 제안 카드와 받아들인 할 일의 답 아래 줄은 그대로다. 열린 할 일 수는 점 provider 에 계속 알린다 |
 | 없음 | 시트가 탭 바를 숨기는 CSS(`body:has([data-slot="sheet-content"])`)는 작업 과정 패널과 결과물 패널도 쓰므로 남긴다 |
 | 승인 목록의 끝난 저장 기록(`approval-list.tsx` 의 `history`, `finishedJobs`) | 끝난 원고 저장은 PR1 의 완료한 일에 이미 있다. 끝난 원고 job 을 이어 읽던 `useContentDraftJobs` 는 흐름의 원고 카드가 쓰는 부분만 남긴다 |

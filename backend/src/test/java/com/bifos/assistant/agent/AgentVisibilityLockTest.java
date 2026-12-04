@@ -49,7 +49,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 붙이기와 공개 범위 변경이 같은 에이전트에 함께 올 때 에이전트 행 잠금으로 줄을 서는지 본다(ADR-083).
+ * 붙이기와 공개 범위 변경이 같은 에이전트에 함께 올 때 에이전트 행 잠금으로 줄을 서는지 본다(ADR-20261204 / connector-binding).
  *
  * <p>{@link AgentVisibilityMysqlLockTest} 가 같은 검사를 MySQL 에서 돌린다. 테스트 클래스에 트랜잭션을 두지 않는다. 서비스의
  * 트랜잭션과 행 잠금이 실제로 돌아야 동시 요청의 차례를 볼 수 있다. Hermes 대시보드와 커넥터, 도구 목록 경로만 대역이다.

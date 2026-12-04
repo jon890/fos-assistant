@@ -81,7 +81,7 @@
 | [rule-58](rule-58.md) | 사용자 문구는 해요체와 제품 용어를 쓰고 내부 값은 관리자 영역에서만 보인다. | [리뷰](../../AGENTS.md) |
 | [rule-59](rule-59.md) | web import는 별칭을 쓰되 Node 테스트가 읽는 런타임 모듈은 상대 import를 쓴다. | [no-restricted-imports](../../web/eslint.config.mjs), [리뷰](../../AGENTS.md) |
 | [rule-60](rule-60.md) | 브라우저 테스트는 빌드·실행 환경을 분리하고 타이밍 가정을 두지 않는다. | [리뷰](../../AGENTS.md) |
-| [rule-61](rule-61.md) | 수가 정해지지 않은 목록과 비용 큰 탭은 자동 prefetch를 끈다. | [대화 요청 수](../../web/test/browser/conversation-requests.spec.ts), [사용량 탭](../../web/test/browser/usage.spec.ts), [리뷰](../../AGENTS.md) |
+| [rule-61](rule-61.md) | 수가 정해지지 않은 목록과 비용 큰 탭은 자동 prefetch를 끈다. | [사용량 탭](../../web/test/browser/usage.spec.ts), [리뷰](../../AGENTS.md) |
 | [rule-62](rule-62.md) | 운영 코드에 테스트 전용 인증·상태 우회를 만들지 않는다. | [리뷰](../../AGENTS.md) |
 | [rule-63](rule-63.md) | Hermes core를 고치기 전에 plugin·profile·API 경계를 쓴다. | [리뷰](../../AGENTS.md) |
 | [rule-64](rule-64.md) | 새 Hermes 내부 의존은 같은 변경에 계약 테스트로 선언한다. | [Hermes 계약](../../hermes/tests/hermes_contract.py), [리뷰](../../AGENTS.md) |

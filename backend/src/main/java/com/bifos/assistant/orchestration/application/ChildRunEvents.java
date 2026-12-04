@@ -42,7 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>순서 번호는 실행마다 {@link ChildRunRecording} 하나가 1 부터 센다. 시작, 스트림 사건, 끝의 기록과 번호 증가는 모두 그
  * {@code ChildRunRecording} 을 잠근 채 한다. 성공을 먼저 기록했으면 짧은 시간 동안 앞서 적은 도구 시작의 완료만 받는다.
  *
- * <p>연결 도구의 내용은 스트림을 열 때 넘기는 {@link ToolDetailScope} 가 가린다(ADR-047, ADR-083). 도구 사건은 대화 화면의 도는 답에
+ * <p>연결 도구의 내용은 스트림을 열 때 넘기는 {@link ToolDetailScope} 가 가린다(ADR-047, ADR-20261204 / connector-binding). 도구 사건은 대화 화면의 도는 답에
  * 그리도록 {@link DelegatedRunActivity} 로도 알린다. 받는 쪽이 직접 위임인지 가른다.
  *
  * <p>중간 안내({@code message.interim})는 실행 사건으로 남기지 않고, 마지막 한 줄만 실행 줄에 적어 맡긴 일 카드가 읽는다

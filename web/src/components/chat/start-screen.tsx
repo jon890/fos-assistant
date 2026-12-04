@@ -1,6 +1,7 @@
 "use client";
 
-import { primaryCode, type AgentView } from "@/lib/agent";
+import { assistantNameOf, primaryCode, type AgentView } from "@/lib/agent";
+import { AgentJelly } from "@/components/agent/agent-jelly";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
@@ -26,7 +27,7 @@ export const PRIMARY_UNAVAILABLE_NOTICE =
   "비서를 쓸 수 없어요. 관리자에게 알려 주세요";
 
 /**
- * 입력창 위에 인사를 그린다. 목록을 읽지 못했거나 기본 비서가 없으면 인사 아래에 안내를 보인다.
+ * 입력창 위에 비서 캐릭터와 인사를 그린다. 목록을 읽지 못했거나 기본 비서가 없으면 캐릭터 없이 인사 아래에 안내를 보인다.
  */
 export function StartScreenHeader({
   displayName,
@@ -37,6 +38,12 @@ export function StartScreenHeader({
 }: HeaderProps) {
   return (
     <div className="mx-auto mt-auto w-full max-w-3xl pb-2">
+      {loading || (!agentsError && primaryCode(agents) !== "") ? (
+        <StartAssistant
+          name={loading ? null : assistantNameOf(agents)}
+          ready={!loading}
+        />
+      ) : null}
       <h1 className="mb-11 text-center text-2xl font-semibold">
         {displayName
           ? `${displayName}님, 무엇을 도와드릴까요?`
@@ -60,6 +67,42 @@ export function StartScreenHeader({
           {PRIMARY_UNAVAILABLE_NOTICE}
         </Notice>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * 인사 위 가운데의 96px 비서 캐릭터와 지은 이름이다(docs/features/chat/assistant-presence/spec.md 의 REQ5, DECISION2, DECISION13).
+ * 기본 모습으로 눈을 깜박인다. 캐릭터는 읽기 프로그램에 숨기고 이름은 보이는 글이다.
+ *
+ * <p>목록을 읽는 동안(`ready` 가 거짓)은 같은 높이의 빈 자리를 잡아 목록이 늦게 와도 인사와 입력창이 밀리지 않는다(rule-69).
+ * 이름 줄도 이름이 없을 때 같은 높이로 비워 두어, 이름을 지은 사용자와 짓지 않은 사용자의 입력창 자리가 같다.
+ * 키보드가 올라온 동안과 세로가 낮은 화면에서는 `globals.css` 가 `data-start-assistant` 를 숨긴다(설계 DECISION8).
+ */
+function StartAssistant({
+  name,
+  ready,
+}: {
+  name: string | null;
+  ready: boolean;
+}) {
+  return (
+    <div
+      data-testid="start-assistant"
+      data-start-assistant=""
+      className="mb-4 flex flex-col items-center gap-1"
+    >
+      <div className="size-24">
+        {ready ? (
+          <AgentJelly mood="idle" motion="blink" className="size-full" />
+        ) : null}
+      </div>
+      <p
+        data-testid={name ? "start-assistant-name" : undefined}
+        className="h-6 w-full truncate text-center text-base leading-6 font-medium"
+      >
+        {name}
+      </p>
     </div>
   );
 }

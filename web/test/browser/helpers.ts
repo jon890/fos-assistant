@@ -270,23 +270,14 @@ export async function seedConversation(
   return conversationId;
 }
 
-/**
- * 그 에이전트와의 보관함 대화(기본 대화가 아닌 대화)를 그 제목으로 만들고 공개 식별자를 돌려준다. 사람이 보낼 수 있는 대화는 기본 대화
- * 하나라(docs/features/chat/single-chat-ui/spec.md 의 REQ2) 화면에서 보관함 대화를 만들 길이 없다.
- */
-export async function seedArchived(
+/** 주소 이동 검사에서 사용할 기본 대화 밖의 대화를 만든다. */
+export async function seedNonRoomConversation(
   title: string,
   { agentCode = "browser", check = false, email = TEST_EMAIL } = {},
 ): Promise<string> {
-  const response = await testSupport(email, "POST", "chat/archived", { agentCode, title, check });
-  expect(response.status, `보관함 대화를 만들지 못했다: ${await response.clone().text()}`).toBe(200);
+  const response = await testSupport(email, "POST", "chat/non-room-conversations", { agentCode, title, check });
+  expect(response.status, `검사 대화를 만들지 못했다: ${await response.clone().text()}`).toBe(200);
   return ((await response.json()) as { conversationId: string }).conversationId;
-}
-
-/** 그 대화를 보관함 대화(보통 대화)로 바꾼다. 기본 대화에서 묻고 답한 뒤 지난 대화로 만드는 검사가 쓴다. */
-export async function archiveConversation(conversationId: string, email = TEST_EMAIL) {
-  const response = await testSupport(email, "POST", `chat/conversations/${conversationId}/archive`);
-  expect(response.status, "대화를 보관함으로 옮기지 못했다").toBe(204);
 }
 
 /**

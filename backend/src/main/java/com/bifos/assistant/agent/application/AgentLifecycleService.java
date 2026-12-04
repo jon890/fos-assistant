@@ -44,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>공개 범위 변경과 지우기는 에이전트 번호를 트랜잭션 밖에서 읽고, 트랜잭션은 잠금 읽기로 시작한다. MySQL 의 REPEATABLE READ
  * 는 트랜잭션의 첫 일반 읽기에서 읽는 시점을 정한다. 잠금을 기다리기 전에 일반 읽기를 하면 기다린 뒤의 바인딩 조회가 붙이기가
- * 그 사이 커밋한 바인딩을 보지 못한다(ADR-083).
+ * 그 사이 커밋한 바인딩을 보지 못한다(ADR-20261204 / connector-binding).
  */
 @Service
 @Slf4j
@@ -191,7 +191,7 @@ public class AgentLifecycleService {
      *
      * <p>켜진 에이전트를 그룹으로 바꿀 때만 도구를 검사한다. 관리자 경로의 수정과 같은 기준이다.
      *
-     * <p>연결이 붙은 에이전트는 그룹으로 바꾸지 못한다(ADR-083). 붙이기와 같은 에이전트 행을 기다려 잠그므로, 붙이기가 그 잠금을
+     * <p>연결이 붙은 에이전트는 그룹으로 바꾸지 못한다(ADR-20261204 / connector-binding). 붙이기와 같은 에이전트 행을 기다려 잠그므로, 붙이기가 그 잠금을
      * 쥔 동안 온 요청은 붙이기가 커밋한 바인딩을 보고 거절된다.
      */
     public Agent changeVisibility(CurrentUser user, String code, AgentVisibility visibility) {
@@ -250,7 +250,7 @@ public class AgentLifecycleService {
     /**
      * 에이전트를 지운다. 행은 남기고 지운 시각을 적는다.
      *
-     * <p>붙은 연결을 먼저 모두 뗀다(ADR-083). 사람이 만든 profile 은 거두지 않으므로 떼지 않으면 그 profile 에 커넥터 서버와
+     * <p>붙은 연결을 먼저 모두 뗀다(ADR-20261204 / connector-binding). 사람이 만든 profile 은 거두지 않으므로 떼지 않으면 그 profile 에 커넥터 서버와
      * 값이 남는다. 그 뒤 Control Plane 이 만든 profile 이면 profile 을 거둔다. 떼거나 거두다 실패하면 지우지 않고 그 오류를
      * 올린다. 지운 것으로 적은 뒤에는 다시 거둘 길이 없기 때문이다. 운영에서 만든 profile 과 사용자의 기본 profile 은 남긴다.
      *

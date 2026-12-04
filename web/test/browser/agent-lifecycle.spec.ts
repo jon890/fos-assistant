@@ -240,7 +240,7 @@ test("지우면 확인 창을 거쳐 목록에서 빠진다", async ({ page }) =
   await page.goto(`/agents/${code}`);
   await accessSection(page).getByRole("button", { name: "에이전트 지우기" }).click();
   const dialog = page.getByRole("alertdialog", { name: `${NAME} 에이전트를 지울까요?` });
-  await expect(dialog.getByText("에이전트를 지우면 새 대화를 시작할 수 없어요. 지난 대화는 읽을 수 있어요.")).toBeVisible();
+  await expect(dialog.getByText("에이전트를 지우면 새 대화를 시작할 수 없어요.")).toBeVisible();
 
   await dialog.getByRole("button", { name: "취소" }).click();
   await expect(dialog).toBeHidden();

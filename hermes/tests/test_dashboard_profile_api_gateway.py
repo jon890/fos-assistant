@@ -1,4 +1,4 @@
-"""dashboard-profile-api 의 공유 gateway 기동 시각 조회를 검사한다(ADR-20261120 / connector-auto-apply)."""
+"""dashboard-profile-api 의 공유 gateway 기동 시각 조회를 검사한다(ADR-20261204 / connector-apply)."""
 
 import os
 import pathlib
