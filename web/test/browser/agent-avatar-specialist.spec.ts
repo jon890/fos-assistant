@@ -138,18 +138,20 @@ test.describe("움직임을 켠 브라우저", () => {
   test("맡긴 일 카드의 캐릭터가 맡은 에이전트의 지금 일과 카드 상태를 따라 바뀌고, 끝나면 한 번 움직인 뒤 멈춘다", async ({ page }, testInfo) => {
     const { conversationId, executionId } = await createConversation(page, `운동화 맡기기 ${Date.now()}`);
     const taskId = executionId + 1000;
-    let cards = [card(executionId, "RUNNING")];
+    // 넘기기 뒤 다시 맡긴 실행처럼 카드 번호와 다른 맡긴 실행도 카드가 본다(설계 DECISION11).
+    const again = taskId + 5;
+    let cards = [card(executionId, "RUNNING", { delegationIds: [taskId, again] })];
     await routeTasks(page, conversationId, () => cards);
     const started = gate();
     const completed = gate();
     await routeEvents(page, conversationId, [
-      { ready: started.ready, events: [activity(conversationId, taskId, "browser_exec", "started")] },
+      { ready: started.ready, events: [activity(conversationId, again, "browser_exec", "started")] },
       {
         ready: completed.ready,
         events: [
-          activity(conversationId, taskId, "browser_exec", "started"),
-          activity(conversationId, taskId, "web_search", "started"),
-          activity(conversationId, taskId, "browser_exec", "completed"),
+          activity(conversationId, again, "browser_exec", "started"),
+          activity(conversationId, again, "web_search", "started"),
+          activity(conversationId, again, "browser_exec", "completed"),
         ],
       },
     ]);
