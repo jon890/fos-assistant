@@ -225,7 +225,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             select a from ConnectorAction a
             where a.status = :status
               and coalesce(a.waiting.resumedAt, case
-                when a.risk = com.bifos.assistant.connector.connection.domain.type.ToolRisk.PURCHASE
+                when a.risk = PURCHASE
                   and a.decidedAt < a.createdAt then a.createdAt
                 else a.decidedAt end) < :before
               and not exists (select s.id from ContentDraftSnapshot s where s.job.actionId = a.id)
