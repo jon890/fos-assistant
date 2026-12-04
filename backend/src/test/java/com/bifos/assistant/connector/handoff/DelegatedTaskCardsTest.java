@@ -268,6 +268,31 @@ class DelegatedTaskCardsTest {
 
 
     @Test
+    @DisplayName("맡길 때 받은 작업 이름은 카드에 보이고, 한 번만 적히며 30자를 넘으면 잘리고, 없으면 카드는 이름 없이 간다")
+    void taskTitle() {
+        AgentExecution root = root(NOW.minusSeconds(60), NOW.minusSeconds(55), ExecutionStatus.SUCCEEDED);
+        AgentExecution shopping = delegation(root, NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
+        assertThat(onlyCard().title()).isNull();
+
+        assertThat(progress.recordTitle(shopping.id(), shopping.userId(), "  \n ")).isFalse();
+        assertThat(progress.recordTitle(shopping.id(), shopping.userId(), "두유\n  주문")).isTrue();
+        assertThat(onlyCard().title()).isEqualTo("두유 주문");
+
+        // 같은 호출이 다시 와도 앞의 이름을 덮지 않는다.
+        assertThat(progress.recordTitle(shopping.id(), shopping.userId(), "다른 이름")).isFalse();
+        assertThat(onlyCard().title()).isEqualTo("두유 주문");
+
+        finish(shopping.id(), NOW.minusSeconds(1));
+        assertThat(onlyCard().title()).isEqualTo("두유 주문");
+
+        AgentExecution other = delegation(root, NOW.minusSeconds(50), null, ExecutionStatus.RUNNING);
+        assertThat(progress.recordTitle(other.id(), other.userId(), "가".repeat(40))).isTrue();
+        assertThat(progress.titles(List.of(executions.findById(other.id()).orElseThrow())).get(other.id()))
+            .hasSize(ExecutionProgress.TITLE_LIMIT);
+    }
+
+
+    @Test
     @DisplayName("「그만할래요」 로 닫은 카드는 그만둠, 이어 갈 수 없어 닫은 카드는 실패로 접힌다")
     void stoppedAndUnavailable() {
         AgentExecution stoppedRoot = root(NOW.minusSeconds(60), NOW.minusSeconds(55), ExecutionStatus.SUCCEEDED);
