@@ -100,6 +100,11 @@ stateDiagram-v2
     RUNNING --> BROWSER_WAIT: 브라우저 차례 때문에 멈춤(PR3)
     RUNNING --> FAILED: 실행 실패
     PAUSED --> WAITING: 기다림이 모두 끝남
+    RUNNING --> WAITING: 사람의 고침(옛 실행이 멈춘 뒤 시작)
+    PAUSED --> WAITING: 사람의 고침
+    SUCCEEDED --> WAITING: 사람의 고침, 고친 줄의 뒤 줄
+    FAILED --> WAITING: 사람의 고침, 고친 줄의 뒤 줄
+    SKIPPED --> WAITING: 고친 줄의 뒤 줄
     BROWSER_WAIT --> WAITING: 브라우저 차례가 옴(PR3)
     WAITING --> SKIPPED: 앞 하위 작업이 FAILED 나 SKIPPED
     WAITING --> STOPPED: 그만두기, 앞 하위 작업이 STOPPED
@@ -121,7 +126,7 @@ stateDiagram-v2
 | 확인 필요 | `PAUSED` 이고 사람 손을 기다리는 것이 있다. 열린 넘기기, `PENDING` 승인, 주인이 확인하지 않은 `UNKNOWN` 승인이다. 맡은 에이전트의 질문(맡긴 일의 계획과 진행 스펙 REQ1)도 그 기능이 여기에 더한다 |
 | 끝남, 실패, 못 함, 그만둠 | `SUCCEEDED`, `FAILED`, `SKIPPED`, `STOPPED` |
 
-모든 전이는 `where id = ? and status = ?` 조건부 update 다(rule-68). 한 사용자의 전이와 차례 고르기는 사용자마다의 JVM 잠금 안에서 하고, Hermes 를 부르거나 결과를 기다리는 일은 잠금 밖에서 한다. 서버 한 대 전제는 사용자 실행 한도([ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md))와 같다.
+끝 상태는 사람의 고침(`replaces`, 스펙 DECISION32)으로만 다시 `WAITING` 이 된다. 이 전이는 지금 상태 하나가 아니라 `STOPPED` 가 아닌 줄을 조건으로 건다. 그만둔 줄은 고치지 않는다. 그 밖의 모든 전이는 `where id = ? and status = ?` 조건부 update 다(rule-68). 한 사용자의 전이와 차례 고르기는 사용자마다의 JVM 잠금 안에서 하고, Hermes 를 부르거나 결과를 기다리는 일은 잠금 밖에서 한다. 서버 한 대 전제는 사용자 실행 한도([ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md))와 같다.
 
 **일의 마무리는 어느 전이에서든 한 번이다.** 하위 작업을 끝 상태로 바꾼 쪽(실행 끝, 차례 정하기의 `SKIPPED`, 그만두기)은 같은 잠금 안에서 그 일의 모든 줄이 끝 상태인지 보고, 그렇다면 `work_finished_at` 조건부 update 를 한다. 1분 훑기도 모든 줄이 끝 상태인데 `work_finished_at` 이 빈 일을 마무리한다.
 
@@ -139,7 +144,7 @@ stateDiagram-v2
 - `work_id`, `replaces`, `subtask_id` 와 `after` 의 하위 작업 번호는 요청자의 같은 대화의 일만 받는다. 다른 사용자나 다른 대화의 번호는 없는 번호와 같은 답이다(rule-49). 줄 결과 API 와 그만두기 API 도 같다
 - 하위 작업의 실행이나 그 아래 실행이 `agent_delegate_steps` 를 부르면 거절하고 "하위 작업 안에서는 `agent_delegate` 로 맡긴다" 고 안내한다. 하위 작업 안의 `agent_delegate` 는 손자 위임이다
 - 뒤에 더한 줄의 `origin_execution_id` 와 `question_message_id` 는 그 일의 첫 줄 값을 그대로 쓴다. 카드 자리와 실행의 부모가 바뀌지 않는다
-- `work_id` 에 더하기는 `work_finished_at` 이 빈 일만 받는다. 마무리한 일은 새 일로 맡기라고 거절한다(스펙 DECISION21). `replaces` 의 다시 하기와 더하기는 한 사용자 잠금, 한 트랜잭션이라 그 사이 일이 마무리되는 경합이 없다. 다시 줄 선 줄은 옛 실행이 멈출 때까지 시작하지 않는다
+- `work_id` 에 더하기는 `work_finished_at` 이 빈 일만 받는다. 마무리한 일은 새 일로 맡기라고 거절한다(스펙 DECISION21). `replaces` 의 다시 하기와 더하기는 한 사용자 잠금, 한 트랜잭션이라 그 사이 일이 마무리되는 경합이 없다. 다시 줄 선 줄은 옛 넘기기와 승인을 정리하고 옛 실행이 멈출 때까지 시작하지 않는다. 같은 고침 요청이 다시 오면 고친 줄의 `edit_key` 로 알아보고 다시 줄 세우지 않는다
 - 루트당 위임 한도, 서버 전체 위임 한도, 사용자 실행 한도로 거절하지 않는다. 저장한 뒤 차례를 기다린다(스펙 DECISION23)
 - 도구 설명은 스펙 DECISION4, DECISION6 의 기준(결과가 하나로 모이는 일이 일 하나, 따로 보면 되는 일은 도구를 따로 부른다)과 `after` 쓰는 법을 담는다
 
