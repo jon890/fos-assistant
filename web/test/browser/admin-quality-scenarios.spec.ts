@@ -168,3 +168,15 @@ test("다른 평가가 돌아 시작이 거절되면 안내를 보인다", async
   await page.getByRole("region", { name: "시나리오" }).getByRole("button", { name: "시나리오 시작" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "다른 평가가 돌고 있거나" })).toBeVisible();
 });
+
+test("평가 사용자 준비가 덜 끝났으면 「시나리오 시작」 을 막고 이유를 알린다", async ({ page }) => {
+  await fakeScenarios(page, () => []);
+  await page.route("**/api/admin/quality/evaluation-user", (route) =>
+    route.fulfill({ status: 200, json: { ready: false, hermesProfile: "evaluation", missing: ["MEMORY"] } }),
+  );
+  await page.goto("/admin/quality");
+
+  const section = page.getByRole("region", { name: "시나리오" });
+  await expect(section.getByRole("button", { name: "시나리오 시작" })).toBeDisabled();
+  await expect(section.getByText("평가 사용자 준비가 덜 끝나")).toBeVisible();
+});

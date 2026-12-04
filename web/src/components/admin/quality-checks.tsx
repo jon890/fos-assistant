@@ -279,7 +279,9 @@ export function QualityChecks() {
               </section>
             ) : null}
             {hasUser ? <QualityEvals /> : null}
-            {hasUser ? <QualityScenarios /> : null}
+            {hasUser ? (
+              <QualityScenarios ready={loaded.evaluation.ready} />
+            ) : null}
           </div>
         )}
         <QualityTaskOutcomes />

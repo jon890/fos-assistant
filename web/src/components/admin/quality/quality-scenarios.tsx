@@ -168,7 +168,7 @@ function useScenarioRuns() {
  *
  * <p>목록에서 시나리오 하나를 골라 시작한다. 도는 실행이 있으면 단추를 막고 그 줄로 가는 길을 보인다.
  */
-export function QualityScenarios() {
+export function QualityScenarios({ ready }: { ready: boolean }) {
   const { loaded, failed, running, loadingMore, reload, more } =
     useScenarioRuns();
   const [chosen, setChosen] = useState("");
@@ -216,12 +216,18 @@ export function QualityScenarios() {
             size="sm"
             loading={busy}
             loadingText="시작하는 중…"
-            disabled={busy || running !== null}
+            disabled={busy || running !== null || !ready}
             onClick={() => void start()}
           >
             시나리오 시작
           </Button>
         </div>
+      ) : null}
+      {!ready ? (
+        <Notice variant="info" role="status">
+          평가 사용자 준비가 덜 끝나 시나리오를 시작할 수 없어요. 위의 준비
+          칸에서 빠진 것을 채워 주세요.
+        </Notice>
       ) : null}
       {running !== null ? (
         <Notice variant="info" role="status">
