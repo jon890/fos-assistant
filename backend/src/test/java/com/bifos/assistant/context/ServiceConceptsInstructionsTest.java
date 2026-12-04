@@ -67,6 +67,19 @@ class ServiceConceptsInstructionsTest {
     }
 
 
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
+    @DisplayName("목록에 없는 서비스는 없다고 끝내지 않고 내 브라우저로 열어 로그인 카드로 이어 간다")
+    void unknownServiceGoesThroughBrowser(InstructionScope scope) {
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), scope).instructions();
+        String connectionLine = lineStartingWith(instructions, "- 외부 서비스 연결");
+
+        assertThat(connectionLine)
+            .contains("없다고 끝내지 않는다", "service_connect", "browser_page_read", "로그인 카드", "연결했다고 말하지 않는다", "주소를 묻는다", "/connections")
+            .doesNotContain("없다고 알리고");
+    }
+
+
     private static String lineStartingWith(String text, String prefix) {
         return text.lines().filter(line -> line.startsWith(prefix)).findFirst().orElseThrow();
     }
