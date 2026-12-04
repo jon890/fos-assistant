@@ -70,13 +70,16 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int unstart(@Param("id") Long id, @Param("now") Instant now);
 
 
-    /** 실행 중인 줄에 지금 실행을 적는다. 훑기가 이 시도의 실행인지 보는 {@code updated_at} 은 바꾸지 않는다. */
+    /**
+     * 그 시도가 아직 실행 중일 때만 지금 실행을 적는다. 시도는 줄을 {@code RUNNING} 으로 바꾼 {@code updated_at} 으로 가린다. 훑기가 다시 줄
+     * 세우고 새 시도를 시작했으면 앞 시도의 늦은 실행은 붙지 않는다. 훑기가 이 시도의 실행인지 보는 {@code updated_at} 은 바꾸지 않는다.
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update DelegatedSubtask s set s.currentExecutionId = :executionId
-            where s.id = :id and s.status = 'RUNNING'
+            where s.id = :id and s.status = 'RUNNING' and s.updatedAt = :startedAt
             """)
-    int attachExecution(@Param("id") Long id, @Param("executionId") Long executionId);
+    int attachExecution(@Param("id") Long id, @Param("executionId") Long executionId, @Param("startedAt") Instant startedAt);
 
 
     /** 실행 중인 줄을 그 실행의 결과로 끝낸다. */

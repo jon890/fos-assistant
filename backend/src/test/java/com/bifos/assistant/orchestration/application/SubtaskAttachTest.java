@@ -6,6 +6,7 @@ import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -36,7 +37,7 @@ class SubtaskAttachTest {
 
 
     @Test
-    @DisplayName("훑기가 다시 줄 세운 뒤 늦게 생긴 실행은 붙지 않고, 실행 중인 줄에만 실행과 하위 작업이 함께 적힌다")
+    @DisplayName("다시 줄 섰거나 새 시도가 시작된 뒤 늦게 생긴 실행은 붙지 않고, 지금 시도의 실행만 하위 작업과 함께 적힌다")
     void attachesOnlyWhileRunning() {
         Long userId = NEXT_ID.incrementAndGet();
         DelegatedSubtask row = subtasks.saveAndFlush(DelegatedSubtask.waiting(
@@ -44,14 +45,20 @@ class SubtaskAttachTest {
             "fos-" + UUID.randomUUID(), Instant.parse("2026-12-04T00:00:00Z")));
         Long late = execution(userId);
 
-        assertThat(store.attach(row.id(), late)).as("다시 줄 선 줄").isFalse();
+        Instant firstAttempt = row.updatedAt();
+        assertThat(store.attach(row.id(), late, firstAttempt)).as("다시 줄 선 줄").isFalse();
         assertThat(subtaskExecutions.findSubtaskId(late)).isNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).isNull();
 
-        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", row.id());
-        Long current = execution(userId);
+        // 훑기가 다시 줄 세운 뒤 새 시도를 시작했다. 앞 시도의 늦은 실행은 새 시도에도 붙지 않는다.
+        Instant secondAttempt = firstAttempt.plusSeconds(60);
+        jdbc.update("update delegated_subtask set status = 'RUNNING', updated_at = ? where id = ?",
+            Timestamp.from(secondAttempt), row.id());
+        assertThat(store.attach(row.id(), late, firstAttempt)).as("앞 시도의 늦은 실행").isFalse();
+        assertThat(subtaskExecutions.findSubtaskId(late)).isNull();
 
-        assertThat(store.attach(row.id(), current)).as("실행 중인 줄").isTrue();
+        Long current = execution(userId);
+        assertThat(store.attach(row.id(), current, secondAttempt)).as("지금 시도의 실행").isTrue();
         assertThat(subtaskExecutions.findSubtaskId(current)).isEqualTo(row.id());
         assertThat(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).isEqualTo(current);
     }

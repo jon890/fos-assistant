@@ -115,14 +115,15 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     /**
-     * 하위 작업의 실행 줄이 생긴 직후 부른다. 줄이 아직 {@code RUNNING} 이면 지금 실행과 실행 줄의 하위 작업을 한 트랜잭션에서 적는다.
+     * 하위 작업의 실행 줄이 생긴 직후 부른다. 그 시도가 아직 {@code RUNNING} 이면 지금 실행과 실행 줄의 하위 작업을 한 트랜잭션에서 적는다.
      *
-     * @return 적었다. 거짓이면 그 사이 훑기가 줄을 다시 줄 세웠거나 그만둔 것이라 부르는 쪽이 방금 만든 실행을 멈춘다. 멈추지 않으면 다시 시작한
-     * 시도와 두 번 돈다
+     * @param startedAt 그 시도를 시작할 때 줄에 적힌 {@code updated_at}
+     * @return 적었다. 거짓이면 그 사이 훑기가 줄을 다시 줄 세웠거나(새 시도를 시작했어도 같다) 그만둔 것이라 부르는 쪽이 방금 만든 실행을 멈춘다.
+     * 멈추지 않으면 다시 시작한 시도와 두 번 돈다
      */
-    boolean attach(Long subtaskId, Long executionId) {
+    boolean attach(Long subtaskId, Long executionId, Instant startedAt) {
         return Boolean.TRUE.equals(transactions.execute(status -> {
-            if (subtasks.attachExecution(subtaskId, executionId) == 0) {
+            if (subtasks.attachExecution(subtaskId, executionId, startedAt) == 0) {
                 return false;
             }
             subtaskExecutions.assign(executionId, subtaskId);
