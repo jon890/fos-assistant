@@ -12,6 +12,7 @@ import com.bifos.assistant.context.application.dto.InstructionSectionKey;
 import com.bifos.assistant.context.application.dto.SharedInstructionSection;
 import com.bifos.assistant.context.application.dto.SharedInstructionState;
 import com.bifos.assistant.context.application.dto.SharedInstructionVersion;
+import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -24,6 +25,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -31,6 +33,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -50,6 +53,8 @@ class SharedInstructionAdminTest {
 
     private static final InstructionSectionKey KEY = InstructionSectionKey.SERVICE_CONCEPTS;
 
+    private static final Pattern HEADING = Pattern.compile("^# ", Pattern.MULTILINE);
+
     @Autowired
     SharedInstructionEditor editor;
 
@@ -64,6 +69,9 @@ class SharedInstructionAdminTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    EvalBundles bundles;
 
     private Long groupId;
     private Long otherGroupId;
@@ -287,11 +295,46 @@ class SharedInstructionAdminTest {
 
 
     @Test
+    @DisplayName("미리보기는 실행 조립과 같은 글이고 범위마다 절 수가 14, 11, 8 이며 고친 절은 고친 글로 보인다")
+    void previewsEachScope() {
+        Map<InstructionScope, Integer> counts = Map.of(
+            InstructionScope.CONVERSATION, 14, InstructionScope.SCHEDULED, 11, InstructionScope.PROACTIVE, 8);
+        for (InstructionScope scope : InstructionScope.values()) {
+            String text = editor.preview(admin, scope);
+            assertThat(text).isEqualTo(shared.compose(groupId, scope));
+            assertThat(HEADING.matcher(text).results().count()).as(scope.name()).isEqualTo(counts.get(scope).longValue());
+        }
+
+        save(admin, "고친 서비스 기능 글");
+
+        for (InstructionScope scope : InstructionScope.values()) {
+            assertThat(editor.preview(admin, scope)).contains("# 이 서비스의 기능\n\n고친 서비스 기능 글");
+        }
+        assertThat(editor.preview(otherAdmin, InstructionScope.PROACTIVE)).doesNotContain("고친 서비스 기능 글");
+        assertCode(() -> editor.preview(member, InstructionScope.CONVERSATION), ErrorCode.FORBIDDEN);
+    }
+
+
+    @Test
+    @DisplayName("절마다의 짝 묶음은 모두 있는 품질 묶음이고 이 서비스의 기능 절은 서비스 개념 묶음과 짝이다")
+    void qualityBundlesExist() {
+        List<SharedInstructionSection> sections = editor.list(admin);
+
+        assertThat(sections).flatMap(SharedInstructionSection::qualityBundles)
+            .isNotEmpty()
+            .allSatisfy(id -> assertThat(bundles.find(id)).as(id).isPresent());
+        assertThat(section().qualityBundles()).containsExactly("service-concepts");
+        assertThat(editor.section(admin, InstructionSectionKey.TOOL_CALL).qualityBundles()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("읽지 못한 줄이 있으면 관리자 읽기와 그 절의 쓰기는 오류이고 줄은 그대로이며 조립은 기본값이다")
     void unreadableRow() {
         settings.write(groupId, KEY.settingKey(), "{broken");
 
         assertCode(() -> editor.list(admin), ErrorCode.SHARED_INSTRUCTION_UNREADABLE);
+        assertCode(() -> editor.preview(admin, InstructionScope.PROACTIVE), ErrorCode.SHARED_INSTRUCTION_UNREADABLE);
         assertCode(() -> editor.section(admin, KEY), ErrorCode.SHARED_INSTRUCTION_UNREADABLE);
         assertCode(() -> editor.save(admin, KEY, "새 글", 0), ErrorCode.SHARED_INSTRUCTION_UNREADABLE);
         assertThat(settings.read(groupId, KEY.settingKey())).contains("{broken");

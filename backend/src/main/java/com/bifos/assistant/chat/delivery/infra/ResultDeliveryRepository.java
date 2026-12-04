@@ -27,6 +27,10 @@ public interface ResultDeliveryRepository extends JpaRepository<ResultDelivery, 
     List<ResultDelivery> findByConversationId(Long conversationId);
 
 
+    /** 그 대화에서 일의 결과 답을 전하는 묶음이다. 번호순이다. */
+    List<ResultDelivery> findByConversationIdAndWorkIdIsNotNullOrderByIdAsc(Long conversationId);
+
+
     /** 그 대화에서 마지막 시도의 마지막 알림 줄이 그 번호들 가운데 있는 묶음이다. */
     List<ResultDelivery> findByConversationIdAndLastAttemptNoticeMessageIdIn(Long conversationId, Collection<Long> noticeIds);
 

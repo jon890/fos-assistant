@@ -100,14 +100,33 @@ class LoginFormTest {
 
 
     @Test
-    @DisplayName("로그인 칸 없이 로그인 호스트 밖이면 DONE, 같은 호스트의 새 문서면 SETTLED 다")
+    @DisplayName("로그인 칸 없이 로그인 호스트 밖이면 DONE, 같은 호스트의 새 문서나 글자 칸이 없는 같은 문서면 SETTLED 다")
     void doneAndSettled() {
         var progress = submitted(LoginStep.CREDENTIALS, "username", "password");
 
         assertThat(form("https://shopping.naver.com/", FIRST + 5, false, "text").step(progress)).isEqualTo(LoginStep.DONE);
         assertThat(form("https://nid.naver.com/approve", FIRST + 5, false).step(progress)).isEqualTo(LoginStep.SETTLED);
-        assertThat(form("https://nid.naver.com/approve", FIRST, false).step(progress)).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(form("https://nid.naver.com/approve", FIRST + 5, false, "text").step(progress)).isEqualTo(LoginStep.SETTLED);
+        assertThat(form("https://nid.naver.com/approve", FIRST, false).step(progress)).isEqualTo(LoginStep.SETTLED);
+        // 같은 문서에 알아보지 못한 글자 칸(보안문자)이 남으면 원격 화면이 받는다
+        assertThat(form("https://nid.naver.com/approve", FIRST, false, "text").step(progress)).isEqualTo(LoginStep.UNKNOWN);
         assertThat(form("https://nid.naver.com/approve", FIRST + 5, false).step(LoginForm.Progress.FRESH)).isEqualTo(LoginStep.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("카카오 계정 로그인 화면은 칸이 보이고, 제출 뒤 같은 문서에 그린 카카오톡 추가 인증은 원격 화면이 아니라 SETTLED 다")
+    void kakaoAdditionalAuthInSameDocument() {
+        String kakao = "https://accounts.kakao.com/login/?continue=https%3A%2F%2Faccounts.kakao.com%2Fweblogin%2Faccount#login";
+        LoginForm login = form(kakao, FIRST, false, "username", "password");
+
+        assertThat(login.step(LoginForm.Progress.FRESH)).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(login.cardFields(LoginStep.CREDENTIALS)).containsExactly("username", "password");
+        assertThat(LoginSites.name(LoginSites.site(login.host()).orElseThrow())).isEqualTo("카카오");
+
+        // 카카오 계정은 제출 뒤 추가 인증 화면을 새 문서 없이 같은 문서 안에서 그린다. 글자 칸이 없다
+        var progress = new LoginForm.Progress("accounts.kakao.com", Optional.of(LoginStep.CREDENTIALS), FIRST, Set.of("username", "password"), false);
+        assertThat(form(kakao, FIRST, false).step(progress)).isEqualTo(LoginStep.SETTLED);
     }
 
 

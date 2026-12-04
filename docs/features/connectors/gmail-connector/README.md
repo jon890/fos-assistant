@@ -99,8 +99,8 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 - `reply_to_message` 는 받는 사람과 제목을 원래 메일에서 채우지 않는다. 인자로 받은 그대로 보낸다. 승인한 것과 보낸 것이 같아야 하기 때문이다. 서버는 원래 메일의 스레드와 `Message-ID` 를 읽어 `In-Reply-To` 와 `References` 머리만 채운다
 - `create_draft` 의 `reply_to_message_id` 를 주면 그 메일의 스레드에 답장 초안을 만든다
 - 본문은 글(`text/plain`)로만 보낸다. 첨부를 붙이는 인자는 없다
-- `get_message` 의 `body` 는 `text/plain` 부분을 먼저 쓰고, 없으면 `text/html` 에서 태그를 뗀 글을 쓴다. 20,000자에서 자르고 잘랐으면 `body_truncated` 가 참이다. HTML 의 `script`, `style`, `head`, `title`, `template`, `noscript` 안의 글은 버린다. `</head>` 를 닫지 않은 메일은 `<body>` 에서 본문이 시작한다고 읽되, 다른 숨김 태그 안의 `<body>` 는 숨김을 풀지 않는다. 머리 값은 1,000자, 첨부 목록은 50개, 첨부 이름은 255자에서 자른다. Gmail 의 응답이 10MB 를 넘으면 `GMAIL_UNAVAILABLE` 이다. `get_thread` 는 메일마다 5,000자, 메일 20개까지다
-- 첨부는 이름, 종류, 크기만 낸다. 내용을 읽는 도구는 없다
+- `get_message` 의 `body` 는 `text/plain` 부분을 먼저 쓰고, 없거나 비었거나 공백뿐이면 `text/html` 에서 태그를 뗀 글을 쓴다. 파일 이름 없는 본문 조각이 내용(`body.data`) 없이 따로 받을 번호(`body.attachmentId`)만 가지고 오면 `users.messages.attachments.get` 으로 그 조각을 받는다. 도구 호출 하나에서 5번까지, 조각 하나는 2MB 까지 받고, 받지 못하면 그 조각은 빈 글이다. 20,000자에서 자르고 잘랐으면 `body_truncated` 가 참이다. HTML 의 `script`, `style`, `head`, `title`, `template`, `noscript` 안의 글은 버린다. `</head>` 를 닫지 않은 메일은 `<body>` 에서 본문이 시작한다고 읽되, 다른 숨김 태그 안의 `<body>` 는 숨김을 풀지 않는다. 머리 값은 1,000자, 첨부 목록은 50개, 첨부 이름은 255자에서 자른다. Gmail 의 응답이 10MB 를 넘으면 `GMAIL_UNAVAILABLE` 이다. `get_thread` 는 메일마다 5,000자, 메일 20개까지다
+- 첨부는 이름, 종류, 크기만 낸다. 내용을 읽는 도구는 없다. 파일 이름이 있는 조각은 따로 받지 않는다
 - 읽기 도구 셋(`search_messages`, `get_message`, `get_thread`)의 결과에는 `notice` 칸이 더 붙는다. 아래 「보안」 이 갖는다
 - 결과의 `labels` 는 Gmail 의 라벨 번호다. 시스템 라벨은 번호가 이름과 같고, 사용자 라벨의 이름은 `list_labels` 로 찾는다
 - `message_id`, `thread_id`, `reply_to_message_id` 는 영문자, 숫자, `_`, `-` 로 된 64자까지의 글만 받는다. 아니면 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 이다
@@ -138,7 +138,7 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 
 보관(`INBOX` 라벨 떼기)에 `gmail.modify` 가 필요해 더 작은 scope 를 고를 수 없다.
 [`플러그인 테스트`](../../../../connectors/gmail/tests)가 `TRASH` 와 `SPAM` 의 거절을 보고, 대역이 받은 요청이 허용 목록 안에만 있는지 본다.
-필터 설정의 조회·생성·삭제와 라벨 생성·변경, 메일의 `batchModify` 는 허용한다. 메일의 휴지통·삭제와 첨부, 전달 주소 설정은 허용하지 않는다.
+필터 설정의 조회, 생성, 삭제와 라벨 생성과 변경, 메일의 `batchModify` 는 허용한다. 첨부 endpoint 는 파일 이름 없는 본문 조각을 받는 `GET` 만 허용한다. 메일의 휴지통 이동과 삭제, 이름 있는 첨부 받기, 전달 주소 설정은 허용하지 않는다.
 
 **더 넓은 scope 로 받은 토큰을 넣지 않는다.** `https://mail.google.com/` 으로 받은 토큰도 등록은 되지만, 그 토큰이 새면 메일을 영구히 지울 수 있다.
 

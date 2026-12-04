@@ -17,6 +17,10 @@ export const SEARCH_CONCURRENCY = 5;
 export const HEADER_MAX_CHARS = 1_000;
 export const ATTACHMENTS_MAX = 50;
 export const FILENAME_MAX_CHARS = 255;
+/** 파일 이름 없는 본문 조각을 따로 받는 상한이다. 도구 호출 하나에서 받는 횟수와 조각 하나의 바이트 수를 막는다. */
+export const BODY_PART_FETCH_MAX = 5;
+export const BODY_PART_MAX_BYTES = 2 * 1024 * 1024;
+export const ATTACHMENT_ID = /^[A-Za-z0-9_-]{1,4096}$/;
 export const ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const ADDRESS =
   /^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
