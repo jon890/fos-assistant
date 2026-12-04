@@ -6,6 +6,7 @@
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
+| [Control Plane API 계약](api-contracts/README.md) | 설계까지 | [스펙](api-contracts/spec.md), [설계](api-contracts/design.md) |
 | [Hermes 버전 올리기](hermes-upgrade/README.md) | 구현됨 | [스펙](hermes-upgrade/spec.md), [설계](hermes-upgrade/design.md) |
 | [MCP 와 토큰](mcp/README.md) | 구현됨 | 없음 |
 | [Agent Runtime 추상화](runtime-abstraction/README.md) | 구현됨 | [스펙](runtime-abstraction/spec.md), [설계](runtime-abstraction/design.md) |
