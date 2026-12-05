@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.orchestration.application.dto.AgentRun;
 import com.bifos.assistant.orchestration.domain.ChildResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -82,16 +83,16 @@ public class ChildExecutionRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
-        return delegate(user, conversation, parent, agent, task, delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled);
+        return delegate(user, conversation, parent, agent, task, delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled).result();
     }
 
 
     /**
      * {@link #delegate(CurrentUser, Conversation, AgentExecution, Agent, String, DelegationKey, Consumer, BiConsumer, BooleanSupplier)} 와
      * 같되 정해 둔 session 으로 돈다. 하위 작업이 다시 실행될 때 같은 Hermes session 을 이어 쓴다(docs/features/agent/multi-task-card/design.md
-     * 의 DECISION4).
+     * 의 DECISION4). 압축으로 Hermes 가 다른 session 을 돌려주면 부르는 쪽이 기억하도록 그 session 을 함께 돌려준다.
      */
-    public ChildResult delegate(
+    public AgentRun delegate(
         CurrentUser user,
         Conversation conversation,
         AgentExecution parent,
@@ -114,8 +115,7 @@ public class ChildExecutionRunner {
             onSubmitted,
             cancelled,
             null,
-            delegationKey)
-            .result();
+            delegationKey);
     }
 
 
@@ -137,10 +137,29 @@ public class ChildExecutionRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
+        return runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onStarted, onSubmitted,
+            cancelled).result();
+    }
+
+
+    /**
+     * {@link #runUnparented(CurrentUser, Conversation, Agent, String, DelegationKey, ModelTier, boolean, Consumer, BiConsumer, BooleanSupplier)}
+     * 와 같되 정해 둔 session 으로 돌고 Hermes 가 알려 준 session 을 함께 돌려준다. 맡긴 답이 없는 하위 작업({@code /} 스킬로 맡긴 일)이 쓴다.
+     */
+    public AgentRun runUnparented(
+        CurrentUser user,
+        Conversation conversation,
+        Agent agent,
+        String task,
+        DelegationKey delegationKey,
+        ModelTier tier,
+        boolean unattended,
+        RunSession session,
+        Consumer<AgentExecution> onStarted,
+        BiConsumer<AgentExecution, String> onSubmitted,
+        BooleanSupplier cancelled) {
         // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다. 예약 작업의 실행은 공용 범주로 돈다(unattended)
         return runner.run(
-            user, conversation, agent, task, null, null, RunSession.fresh(), onStarted, onSubmitted, cancelled, null, delegationKey, tier,
-            unattended)
-            .result();
+            user, conversation, agent, task, null, null, session, onStarted, onSubmitted, cancelled, null, delegationKey, tier, unattended);
     }
 }

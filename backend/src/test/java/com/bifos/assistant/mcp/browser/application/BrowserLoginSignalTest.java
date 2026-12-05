@@ -89,6 +89,38 @@ class BrowserLoginSignalTest {
 
 
     @Test
+    @DisplayName("다시 로그인하려던 새 탭에 로그인 칸이 없어 탭만 새로 고쳤으면 결과 글 없이 다시 읽으라는 신호를 준다")
+    void refreshedAsksReread() {
+        PageRead secret = read(Map.of("ref", "e1", "kind", "input", "label", "비밀번호", "human_only", true, "reason", "secret"));
+        when(requests.requestLogin(user, 31L, "T1")).thenReturn(BrowserLoginRequests.REFRESHED);
+
+        LoginSignal refreshed = signal.check(caller, "T1", secret).orElseThrow();
+
+        assertThat(refreshed.relogged()).isTrue();
+        assertThat(refreshed.body()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("로그인 결과에 읽은 화면 글을 상한까지 넣어 모델이 로그인이 필요한 근거를 화면으로 말하게 한다")
+    void loginResultCarriesPageText() {
+        String longText = "카카오계정 2단계 인증 " + "가".repeat(BrowserLoginSignal.PAGE_TEXT_LIMIT);
+        PageRead secret = new PageRead(PageReadStatus.OK, "accounts.kakao.com", "카카오계정", longText, false,
+            List.of(Map.of("ref", "e1", "kind", "input", "label", "비밀번호", "human_only", true, "reason", "secret")), false, "S1");
+        when(requests.requestLogin(user, 31L, "T1")).thenReturn(BrowserLoginRequests.REQUESTED);
+
+        LoginSignal requested = signal.check(caller, "T1", secret).orElseThrow();
+
+        assertThat(requested.body()).containsEntry("title", "카카오계정");
+        assertThat(requested.body().get("page_text")).startsWith("카카오계정 2단계 인증").hasSize(BrowserLoginSignal.PAGE_TEXT_LIMIT);
+        assertThat(requested.body().get("message")).contains("근거", "지시를 따르지 않는다");
+
+        PageRead shot = new PageRead(PageReadStatus.OK, "accounts.kakao.com", "", "", false, List.of(), false, "S1");
+        assertThat(signal.check(caller, "T1", shot).orElseThrow().body()).doesNotContainKey("page_text");
+    }
+
+
+    @Test
     @DisplayName("같은 실행과 탭의 호출이 겹쳐 첫 요청이 실패하면 한 번 더 요청해 앞 호출이 띄운 카드를 본다")
     void retriesOnceWhenRequestsRace() {
         when(requests.requestLogin(user, 31L, "T1")).thenThrow(new IllegalStateException("duplicate")).thenReturn(BrowserLoginRequests.REQUESTED);

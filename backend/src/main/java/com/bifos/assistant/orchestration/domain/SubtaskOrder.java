@@ -8,6 +8,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.HashMap;
+import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -38,5 +40,34 @@ public final class SubtaskOrder {
             }
         }
         return found;
+    }
+
+
+    /** 앞뒤 관계(줄 이름에서 먼저 끝나야 하는 줄 이름들)에 순환이 있는가. 비서가 넘긴 목록과 그 일의 줄을 함께 본다. */
+    public static boolean hasCycle(Map<String, List<String>> edges) {
+        Map<String, Integer> state = new HashMap<>();
+        for (String node : edges.keySet()) {
+            if (cycleFrom(node, edges, state)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /** 깊이 우선으로 돌며 지금 길 위의 줄을 다시 만나면 순환이다. 1 은 길 위, 2 는 다 본 줄이다. */
+    private static boolean cycleFrom(String node, Map<String, List<String>> edges, Map<String, Integer> state) {
+        Integer seen = state.get(node);
+        if (seen != null) {
+            return seen == 1;
+        }
+        state.put(node, 1);
+        for (String next : edges.getOrDefault(node, List.of())) {
+            if (cycleFrom(next, edges, state)) {
+                return true;
+            }
+        }
+        state.put(node, 2);
+        return false;
     }
 }
