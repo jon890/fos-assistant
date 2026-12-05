@@ -163,6 +163,27 @@ test("닫기 전에 이미 있던 뒤 질문은 새 요청으로 보지 않는�
   assert.equal(next.links.follows.get(21), 10);
 });
 
+test("닫기에 실패한 뒤 다시 누른 시도는 새 기록이라 그때의 기준으로 묶인다", () => {
+  // 첫 시도(a#1)는 닫기에 실패해 지워졌고, 그사이 사람이 질문을 보낸 뒤 다시 눌렀다(a#2).
+  const turns: LinkTurn[] = [
+    answer(1, 10),
+    { id: 2, role: "USER", content: "다른 질문" },
+    answer(3, 20),
+  ];
+  const first = linkRequests(
+    NO_LINKS,
+    [answer(1, 10)],
+    null,
+    [closed("a#1", 10)],
+    NONE,
+  );
+  const retry = [closed("a#2", 10)];
+  const clicked = linkRequests(first.links, turns, null, retry, NONE);
+  assert.deepEqual(clicked.waiting, retry);
+  const next = linkRequests(clicked.links, turns, 21, retry, NONE);
+  assert.equal(next.links.follows.get(21), 10);
+});
+
 test("연결이 돌아도 처음 요청 판정은 멈춘다", () => {
   const loop = new Map([
     [1, 2],
