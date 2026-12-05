@@ -73,7 +73,7 @@ class HandoffButtonsConnectTest {
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONNECTED);
 
         verify(conversations).post(40L, "연결됐어요. 이제 timetreeapp.com 일을 맡겨 주세요.");
-        verify(continuation, never()).resume(eq(OWNER), anyLong(), any(), any(), any());
+        verify(continuation, never()).resume(any());
         verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE));
     }
 

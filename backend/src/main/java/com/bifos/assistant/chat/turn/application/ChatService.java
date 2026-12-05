@@ -231,10 +231,13 @@ public class ChatService {
     }
 
 
-    /** 읽기 전용 대화의 카드 완료 단추가 정해 둔 글로 그 대화의 맥락에서 작업을 잇는다. 글은 웹 카드의 「다 했어요」 글과 같다. 대화 잠금은 부르는 쪽이 쥔다. */
-    public void runContinuation(CurrentUser owner, Long conversationId, TurnHandle handle, String text, Consumer<ChatEvent> onEvent) {
+    /**
+     * 비서 turn 의 로그인이나 연결 카드를 마친 뒤 정해 둔 글로 그 대화의 맥락에서 작업을 잇는다. 사용자 메시지를 남기지 않고 {@code text} 는 Hermes 입력에만
+     * 쓰며, 답은 {@code originExecutionId} 의 답을 잇는다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」). 대화 잠금은 부르는 쪽이 쥔다.
+     */
+    public void runContinuation(CurrentUser owner, Long conversationId, TurnHandle handle, String text, Long originExecutionId, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
-        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.Fresh(), onEvent, true, handle);
+        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.LoginContinuation(originExecutionId), onEvent, true, handle);
         onEvent.accept(ChatTurnCompletion.eventOf(turn));
     }
 

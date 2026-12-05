@@ -19,6 +19,7 @@ import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.application.dto.AssembledContext;
@@ -291,7 +292,14 @@ class ChatTurnLifecycle {
                 regenerate.previousAnswer().id(),
                 clock.instant());
         }
-        return ChatMessage.fromAssistant(pending.conversation().id(), answer, executionId, clock.instant());
+        ChatMessage message = ChatMessage.fromAssistant(pending.conversation().id(), answer, executionId, clock.instant());
+        if (pending.intent() instanceof TurnIntent.LoginContinuation continuation && continuation.originExecutionId() != null) {
+            // 카드가 있던 답을 잇는다. 그 turn 이 답 없이 끝났으면 잇는 답 없이 따로 보인다
+            messages.findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(
+                pending.conversation().id(), continuation.originExecutionId(), MessageRole.ASSISTANT)
+                .ifPresent(previous -> message.continuing(previous.id()));
+        }
+        return message;
     }
 
 
