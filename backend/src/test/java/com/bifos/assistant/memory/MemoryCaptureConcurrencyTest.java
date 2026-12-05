@@ -24,6 +24,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
 import java.util.Set;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -132,7 +133,7 @@ class MemoryCaptureConcurrencyTest {
         try {
             Future<MemoryRememberResult> remembering = pool.submit(() -> captureService.remember(
                 USER, CORE, new MemoryRememberRequest("산책 시간", ORIGINAL, null, null,
-                    false, null, 903L, null, true, false, false)));
+                    null, 903L, null, false, false, List.of(), List.of())));
             if (!read.await(20, TimeUnit.SECONDS)) {
                 remembering.get(1, TimeUnit.SECONDS);
                 throw new AssertionError("중복 후보 조회에 도달하지 않았다");

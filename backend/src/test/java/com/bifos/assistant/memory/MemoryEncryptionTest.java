@@ -187,15 +187,12 @@ class MemoryEncryptionTest {
 
     @Test
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("에이전트의 바로 저장과 제안도 제목과 본문을 데이터 key 의 암호문으로 남긴다")
+    @DisplayName("에이전트의 바로 저장도 제목과 본문을 데이터 key 의 암호문으로 남긴다")
     void rememberPathsStoreCiphertext() {
-        MemoryRememberResult direct = captures.remember(ADMIN, CORE, remember(TITLE, FIRST, true));
-        MemoryRememberResult proposed = captures.remember(ADMIN, CORE, remember("제안 " + TITLE, SECOND, false));
+        MemoryRememberResult direct = captures.remember(ADMIN, CORE, remember(TITLE, FIRST));
 
         assertThat(direct.outcome()).isEqualTo(MemoryRememberOutcome.REMEMBERED);
-        assertThat(proposed.outcome()).isEqualTo(MemoryRememberOutcome.PROPOSED);
         assertSealed(memoryRow(direct.memoryId()), TITLE, FIRST);
-        assertSealed(memoryRow(proposed.memoryId()), TITLE, SECOND);
         assertThat(reread(direct.memoryId()).content()).isEqualTo(FIRST);
     }
 
@@ -287,7 +284,7 @@ class MemoryEncryptionTest {
         assertCode(() -> memories.create(locked, MemoryScope.USER, TITLE, FIRST, false), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertCode(() -> memories.proposeUser(locked, TITLE, FIRST, 1L), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertCode(() -> memories.update(locked, plain, SECOND, false, null), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
-        assertThat(captures.remember(locked, CORE, remember(TITLE, FIRST, true)).outcome())
+        assertThat(captures.remember(locked, CORE, remember(TITLE, FIRST)).outcome())
             .isEqualTo(MemoryRememberOutcome.ENCRYPTION_UNAVAILABLE);
 
         assertThat(repository.count()).isEqualTo(before);
@@ -512,10 +509,10 @@ class MemoryEncryptionTest {
     }
 
 
-    private static MemoryRememberRequest remember(String title, String content, boolean direct) {
+    private static MemoryRememberRequest remember(String title, String content) {
         // 실행마다 남기는 수에 상한이 있어 호출마다 다른 실행 번호를 쓴다
         return new MemoryRememberRequest(
-            title, content, null, null, false, null, EXECUTIONS.incrementAndGet(), null, direct, false, false);
+            title, content, null, null, null, EXECUTIONS.incrementAndGet(), null, false, false, List.of(), List.of());
     }
 
 
