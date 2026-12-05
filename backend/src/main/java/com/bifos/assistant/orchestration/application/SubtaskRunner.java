@@ -1,5 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.application.BrowserTurns;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -60,6 +62,7 @@ public class SubtaskRunner {
     private final SubtaskTexts texts;
     private final WorkViews views;
     private final SubtaskWaits waits;
+    private final BrowserTurns browserTurns;
     private final DelegatedAsks asks;
     private final LiveProperties<DelegationProperties> properties;
 
@@ -188,6 +191,8 @@ public class SubtaskRunner {
     static final String GRANDCHILD_FAILED = "맡긴 실행(%s)이 이어 가다 실패했다.";
     /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
     static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
+    /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
+    static final String BROWSER_TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
 
 
     /**
@@ -200,6 +205,8 @@ public class SubtaskRunner {
         if (since == null) {
             return compose(subtask);
         }
+        // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
+        boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
         List<String> parts = new ArrayList<>(List.of(waits.resumeInput(subtask.id(), since), asks.resumeInput(subtask, since)));
         List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
@@ -211,7 +218,10 @@ public class SubtaskRunner {
                 : GRANDCHILD_FAILED.formatted(name));
         }
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
-        return input.isBlank() ? RESUME_FALLBACK : input;
+        if (!input.isBlank()) {
+            return input;
+        }
+        return browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK;
     }
 
 

@@ -19,6 +19,10 @@ import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -31,15 +35,18 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 지식 문서의 바로 쓰기와 제안, 고치기와 보관 제안을 받아들일 때의 key 옮기기, 되돌리기를 확인한다
- * (docs/features/proactive/personal-knowledge/spec.md 의 REQ2, REQ3, REQ6).
+ * 지식 문서의 바로 쓰기와 출처 표시, 남아 있던 제안과 거절 줄을 만난 쓰기, 고치기와 보관 제안을 받아들일 때의 key 옮기기, 되돌리기를 확인한다
+ * (docs/features/proactive/personal-knowledge/spec.md 의 REQ2, REQ3, REQ6, docs/features/memory/memory-capture-rules/spec.md 의 REQ2, REQ5).
  */
 @BackendIntegrationTest
 class KnowledgeDocumentsTest {
@@ -73,6 +80,9 @@ class KnowledgeDocumentsTest {
     @Autowired
     AgentMemoryCollectionRepository grants;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
     private Long agentId;
 
 
@@ -87,13 +97,28 @@ class KnowledgeDocumentsTest {
     }
 
 
-    private KnowledgeResult write(String key, String title, String content, Long memoryId, boolean direct) {
-        return knowledge.write(DAD, new KnowledgeWriteRequest(key, title, content, memoryId, EXECUTIONS.incrementAndGet(), 77L, direct, !direct));
+    private KnowledgeResult write(String key, String title, String content, Long memoryId) {
+        return knowledge.write(DAD, new KnowledgeWriteRequest(key, title, content, memoryId, EXECUTIONS.incrementAndGet(), 77L, false, List.of()));
     }
 
 
-    private KnowledgeResult archive(Long memoryId, boolean direct) {
-        return knowledge.archive(DAD, new KnowledgeArchiveRequest(memoryId, EXECUTIONS.incrementAndGet(), 77L, direct, false));
+    private KnowledgeResult archive(Long memoryId) {
+        return knowledge.archive(DAD, new KnowledgeArchiveRequest(memoryId, EXECUTIONS.incrementAndGet(), 77L, false));
+    }
+
+
+    /**
+     * 이 기능 전에 에이전트가 남긴 제안을 만든다. 지금 에이전트는 제안을 만들지 않지만 남은 제안은 사람이 화면에서 받아들인다(스펙 DECISION42).
+     *
+     * @param target 고치기나 보관 제안이면 대신할 문서, 새 문서 제안이면 null
+     */
+    private Long leftoverProposal(String key, String title, String content, Memory target, MemoryRetrieval retrieval) {
+        long execution = EXECUTIONS.incrementAndGet();
+        Memory saved = repository.save(Memory.proposed(DAD.id(), title, content,
+            new MemoryPlacement(MemoryCollection.KNOWLEDGE.key(), retrieval), execution, null, Instant.now()).asDocument(key));
+        captures.save(MemoryCapture.of(saved.id(), DAD.id(), 77L, execution, MemoryCaptureKind.PROPOSED,
+            target == null ? null : target.revision(), null, false).replacing(target == null ? List.of() : List.of(target.id())));
+        return saved.id();
     }
 
 
@@ -121,7 +146,7 @@ class KnowledgeDocumentsTest {
     @Test
     @DisplayName("바로 쓴 지식 문서는 다음 조립에 있고 기록을 되돌리면 없다")
     void directWriteIsInjectedAndUndoRemovesIt() {
-        KnowledgeResult created = write("moving", "이사 준비", "다음 달 15일까지 이사 준비", null, true);
+        KnowledgeResult created = write("moving", "이사 준비", "다음 달 15일까지 이사 준비", null);
 
         assertThat(created.outcome()).isEqualTo(Outcome.CREATED);
         Memory stored = memory(created.memoryId());
@@ -137,53 +162,73 @@ class KnowledgeDocumentsTest {
 
 
     @Test
-    @DisplayName("새 문서 제안은 받아들이기 전에는 실리지 않고, 거절하면 같은 key 를 다시 쓸 수 있다")
-    void proposalIsNotInjectedUntilAccepted() {
-        KnowledgeResult proposed = write("moving", "이사 업체 견적", "견적을 비교한다", null, false);
+    @DisplayName("바깥 글을 읽은 대화에서 쓴 문서도 바로 쓰이고 출처 표시가 남는다. 대화로 고쳐도 남고 사람이 화면에서 고치면 사라진다")
+    void externalWriteIsDirectWithProvenance() {
+        Mark external = new Mark(Kind.EXTERNAL, 77L, 1L, Instant.parse("2026-12-04T00:00:00Z"));
+        Long id = knowledge.write(DAD, new KnowledgeWriteRequest("interview", "면접", "면접은 12월 10일", null, EXECUTIONS.incrementAndGet(), 77L,
+            true, List.of(external))).memoryId();
 
-        assertThat(proposed.outcome()).isEqualTo(Outcome.PROPOSED);
-        assertThat(context()).doesNotContain("이사 업체 견적");
-        assertThat(memories.proposalsOf(DAD)).isEmpty();
-        assertThat(write("moving", "이사 업체 견적", "견적을 비교한다", null, false).outcome()).isEqualTo(Outcome.ALREADY_PROPOSED);
+        assertThat(memory(id).status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(memory(id).provenance().marks()).containsExactly(external);
+        assertThat(write(null, "면접", "면접은 12월 11일", id).outcome()).isEqualTo(Outcome.UPDATED);
+        assertThat(memory(id).provenance().marks()).containsExactly(external);
+        assertThat(context()).contains("면접");
 
-        memories.reject(DAD, proposed.memoryId());
-        assertThat(memory(proposed.memoryId()).documentKey()).isNull();
-        assertThat(write("moving", "이사 업체 견적", "견적을 비교한다", null, false).outcome()).isEqualTo(Outcome.REJECTED_BEFORE);
-        assertThat(write("moving", "이사 준비", "다음 달 이사", null, true).outcome()).isEqualTo(Outcome.CREATED);
+        memories.reviseDocument(DAD, id, "사람이 화면에서 고친 본문", memory(id).revision());
+        assertThat(memory(id).provenance().isEmpty()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("같은 key 의 남은 제안은 본문이 같으면 받아들이고 되돌리면 제안으로 돌아가며, 본문이 다르면 지우고 이번 본문으로 새로 만든다")
+    void leftoverProposalWithSameKey() {
+        Long same = leftoverProposal("moving", "이사 업체 견적", "견적을 비교한다", null, MemoryRetrieval.SEARCH);
+        KnowledgeResult accepted = write("moving", "이사 업체 견적", "견적을 비교한다", null);
+        assertThat(accepted.outcome()).isEqualTo(Outcome.CREATED);
+        assertThat(accepted.memoryId()).isEqualTo(same);
+        assertThat(memory(same).status()).isEqualTo(MemoryStatus.ACCEPTED);
+        captureService.undo(DAD, captures.findFirstByMemoryIdAndKindOrderByIdDesc(same, MemoryCaptureKind.CREATED).orElseThrow().id());
+        assertThat(memory(same).status()).isEqualTo(MemoryStatus.PROPOSED);
+        assertThat(memory(same).content()).isEqualTo("견적을 비교한다");
+
+        Long differs = leftoverProposal("exam", "시험", "다음 주 시험", null, MemoryRetrieval.SEARCH);
+        KnowledgeResult created = write("exam", "시험", "다음 주 수요일 시험", null);
+        assertThat(created.outcome()).isEqualTo(Outcome.CREATED);
+        assertThat(repository.findById(differs)).isEmpty();
+        assertThat(memory(created.memoryId()).content()).isEqualTo("다음 주 수요일 시험");
     }
 
 
     @Test
     @DisplayName("받아들인 새 문서 제안은 실린다. 같은 key 의 받아들인 문서가 있으면 고치라고 답한다")
     void acceptedProposalIsInjectedAndSameKeyAsksForUpdate() {
-        KnowledgeResult proposed = write("moving", "이사 준비", "다음 달 이사", null, false);
+        Long proposed = leftoverProposal("moving", "이사 준비", "다음 달 이사", null, MemoryRetrieval.SEARCH);
 
-        memories.accept(DAD, proposed.memoryId());
+        memories.accept(DAD, proposed);
 
         assertThat(context()).contains("이사 준비");
-        KnowledgeResult again = write("moving", "다른 제목", "다른 본문", null, true);
+        KnowledgeResult again = write("moving", "다른 제목", "다른 본문", null);
         assertThat(again.outcome()).isEqualTo(Outcome.KEY_EXISTS);
-        assertThat(again.memoryId()).isEqualTo(proposed.memoryId());
+        assertThat(again.memoryId()).isEqualTo(proposed);
     }
 
 
     @Test
     @DisplayName("고치기 제안은 받아들이기 전 옛 문서만, 뒤에는 새 문서만 실리고 key 가 새 문서로 간다. 새 문서를 지우면 옛 문서가 key 와 함께 돌아온다")
     void updateProposalMovesKeyOnAccept() {
-        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null, true).memoryId();
+        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null).memoryId();
 
-        KnowledgeResult proposed = write(null, "이사 준비 바뀜", "다음 달 20일 이사", old, false);
-        assertThat(proposed.outcome()).isEqualTo(Outcome.UPDATE_PROPOSED);
+        Long proposed = leftoverProposal(null, "이사 준비 바뀜", "다음 달 20일 이사", memory(old), MemoryRetrieval.SEARCH);
         assertThat(context()).contains("이사 준비").doesNotContain("이사 준비 바뀜");
 
-        memories.accept(DAD, proposed.memoryId());
-        assertThat(memory(proposed.memoryId()).documentKey()).isEqualTo("moving");
+        memories.accept(DAD, proposed);
+        assertThat(memory(proposed).documentKey()).isEqualTo("moving");
         assertThat(memory(old).documentKey()).isNull();
-        assertThat(memory(old).supersededByMemoryId()).isEqualTo(proposed.memoryId());
+        assertThat(memory(old).supersededByMemoryId()).isEqualTo(proposed);
         assertThat(context()).contains("이사 준비 바뀜");
-        assertThat(memories.documentsOf(DAD)).extracting(Memory::id).containsExactly(proposed.memoryId());
+        assertThat(memories.documentsOf(DAD)).extracting(Memory::id).containsExactly(proposed);
 
-        memories.delete(DAD, proposed.memoryId());
+        memories.delete(DAD, proposed);
         assertThat(memory(old).documentKey()).isEqualTo("moving");
         assertThat(memory(old).supersededByMemoryId()).isNull();
         assertThat(context()).contains("이사 준비");
@@ -193,8 +238,8 @@ class KnowledgeDocumentsTest {
     @Test
     @DisplayName("고치기 제안 뒤 옛 문서가 바뀌었으면 받아들이기를 막는다")
     void updateProposalConflictsWhenTargetChanged() {
-        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null, true).memoryId();
-        Long proposed = write(null, "이사 준비", "다음 달 20일 이사", old, false).memoryId();
+        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null).memoryId();
+        Long proposed = leftoverProposal(null, "이사 준비", "다음 달 20일 이사", memory(old), MemoryRetrieval.SEARCH);
         memories.reviseDocument(DAD, old, "사람이 고친 본문", 1);
 
         assertCode(() -> memories.accept(DAD, proposed), ErrorCode.MEMORY_REVISION_CONFLICT);
@@ -204,9 +249,9 @@ class KnowledgeDocumentsTest {
     @Test
     @DisplayName("같은 문서를 대신하는 두 고치기 제안은 먼저 받아들인 것이 key 를 갖는다")
     void firstAcceptedUpdateWins() {
-        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null, true).memoryId();
-        Long first = write(null, "이사 준비", "다음 달 20일 이사", old, false).memoryId();
-        Long second = write(null, "이사 준비", "다음 달 25일 이사", old, false).memoryId();
+        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null).memoryId();
+        Long first = leftoverProposal(null, "이사 준비", "다음 달 20일 이사", memory(old), MemoryRetrieval.SEARCH);
+        Long second = leftoverProposal(null, "이사 준비", "다음 달 25일 이사", memory(old), MemoryRetrieval.SEARCH);
 
         memories.accept(DAD, first);
         memories.accept(DAD, second);
@@ -221,13 +266,13 @@ class KnowledgeDocumentsTest {
     @Test
     @DisplayName("바로 보관한 문서는 실리지 않고 되돌리면 돌아온다")
     void directArchiveAndUndo() {
-        Long id = write("moving", "이사 준비", "다음 달 이사", null, true).memoryId();
+        Long id = write("moving", "이사 준비", "다음 달 이사", null).memoryId();
 
-        assertThat(archive(id, true).outcome()).isEqualTo(Outcome.ARCHIVED);
+        assertThat(archive(id).outcome()).isEqualTo(Outcome.ARCHIVED);
         assertThat(memory(id).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
         assertThat(context()).doesNotContain("이사 준비");
         assertCode(() -> memories.bodyFor(DAD, memories.accessOf(agentId), id), ErrorCode.MEMORY_NOT_FOUND);
-        assertThat(archive(id, true).outcome()).isEqualTo(Outcome.ALREADY_ARCHIVED);
+        assertThat(archive(id).outcome()).isEqualTo(Outcome.ALREADY_ARCHIVED);
 
         captureService.undo(DAD, captureOf(id, MemoryCaptureKind.ARCHIVED));
         assertThat(memory(id).retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
@@ -238,14 +283,13 @@ class KnowledgeDocumentsTest {
     @Test
     @DisplayName("보관 제안은 받아들이기 전에는 옛 문서가 그대로 실리고, 받아들이면 key 를 가진 보관 문서가 남는다")
     void archiveProposalKeepsOldUntilAccepted() {
-        Long old = write("moving", "이사 준비", "다음 달 이사", null, true).memoryId();
+        Long old = write("moving", "이사 준비", "다음 달 이사", null).memoryId();
 
-        KnowledgeResult proposed = archive(old, false);
-        assertThat(proposed.outcome()).isEqualTo(Outcome.ARCHIVE_PROPOSED);
+        Long proposed = leftoverProposal(null, "이사 준비", "다음 달 이사", memory(old), MemoryRetrieval.ARCHIVE);
         assertThat(context()).contains("이사 준비");
 
-        memories.accept(DAD, proposed.memoryId());
-        Memory archived = memory(proposed.memoryId());
+        memories.accept(DAD, proposed);
+        Memory archived = memory(proposed);
         assertThat(archived.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
         assertThat(archived.documentKey()).isEqualTo("moving");
         assertThat(context()).doesNotContain("이사 준비");
@@ -255,27 +299,27 @@ class KnowledgeDocumentsTest {
     @Test
     @DisplayName("남의 문서, 일반 기억 항목, 다른 collection 문서는 고치거나 보관할 대상이 아니다")
     void targetsOnlyOwnKnowledgeDocuments() {
-        Long kids = knowledge.write(KID, new KnowledgeWriteRequest("exam", "기말 시험", "다음 주 시험", null, 1L, 78L, true, false)).memoryId();
+        Long kids = knowledge.write(KID, new KnowledgeWriteRequest("exam", "기말 시험", "다음 주 시험", null, 1L, 78L, false, List.of())).memoryId();
         Long plain = memories.create(DAD, MemoryScope.USER, "일반 기억", "본문", false).id();
         Long other = memories.createDocument(DAD, "core", "profile", "프로필", "본문").id();
 
-        assertThat(write(null, "고침", "고친 본문", kids, true).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
-        assertThat(write(null, "고침", "고친 본문", plain, true).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
-        assertThat(write(null, "고침", "고친 본문", other, true).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
-        assertThat(archive(kids, true).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
+        assertThat(write(null, "고침", "고친 본문", kids).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
+        assertThat(write(null, "고침", "고친 본문", plain).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
+        assertThat(write(null, "고침", "고친 본문", other).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
+        assertThat(archive(kids).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
     }
 
 
     @Test
-    @DisplayName("바로 저장 조건이어도 민감해 보이는 글은 제안이고, 한 실행은 세 번까지만 남긴다")
-    void sensitiveTextIsProposedAndRunIsCapped() {
-        assertThat(write("bank", "계좌", "계좌번호 110-123-456789", null, true).outcome()).isEqualTo(Outcome.PROPOSED);
+    @DisplayName("건강처럼 민감한 주제도 바로 쓰이고, 한 실행은 세 번까지만 남긴다")
+    void sensitiveTopicIsDirectAndRunIsCapped() {
+        assertThat(write("health", "허리 치료", "요즘 허리 디스크 치료 중", null).outcome()).isEqualTo(Outcome.CREATED);
 
         long execution = EXECUTIONS.incrementAndGet();
         for (int i = 0; i < 3; i++) {
-            knowledge.write(DAD, new KnowledgeWriteRequest("goal-" + i, "목표 " + i, "본문 " + i, null, execution, 77L, true, false));
+            knowledge.write(DAD, new KnowledgeWriteRequest("goal-" + i, "목표 " + i, "본문 " + i, null, execution, 77L, false, List.of()));
         }
-        assertThat(knowledge.write(DAD, new KnowledgeWriteRequest("goal-9", "목표 9", "본문 9", null, execution, 77L, true, false)).outcome())
+        assertThat(knowledge.write(DAD, new KnowledgeWriteRequest("goal-9", "목표 9", "본문 9", null, execution, 77L, false, List.of())).outcome())
             .isEqualTo(Outcome.TOO_MANY);
     }
 
@@ -283,8 +327,8 @@ class KnowledgeDocumentsTest {
     @Test
     @DisplayName("고치기 제안 카드는 대신할 지식 문서의 제목을 보인다")
     void updateProposalShowsReplacedTitle() {
-        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null, true).memoryId();
-        Long proposed = write(null, "이사 준비 바뀜", "다음 달 20일 이사", old, false).memoryId();
+        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null).memoryId();
+        Long proposed = leftoverProposal(null, "이사 준비 바뀜", "다음 달 20일 이사", memory(old), MemoryRetrieval.SEARCH);
 
         assertThat(captureService.capturesOf(DAD, 77L))
             .filteredOn(captured -> captured.memory().id().equals(proposed))
@@ -296,14 +340,48 @@ class KnowledgeDocumentsTest {
     @Test
     @DisplayName("보관한 문서의 고치기 제안을 받아들여도 보관한 채로 남는다")
     void updateProposalKeepsArchive() {
-        Long old = write("moving", "이사 준비", "다음 달 이사", null, true).memoryId();
-        archive(old, true);
+        Long old = write("moving", "이사 준비", "다음 달 이사", null).memoryId();
+        archive(old);
 
-        Long proposed = write(null, "이사 준비", "이사 끝, 정산만 남음", old, false).memoryId();
+        Long proposed = leftoverProposal(null, "이사 준비", "이사 끝, 정산만 남음", memory(old), MemoryRetrieval.ARCHIVE);
         assertThat(knowledge.proposalOf(memory(proposed))).isEqualTo(new KnowledgeProposal(KnowledgeProposal.Kind.UPDATE, old));
         memories.accept(DAD, proposed);
 
         assertThat(memory(proposed).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
         assertThat(context()).doesNotContain("이사 준비");
+    }
+
+
+    @Test
+    @DisplayName("문서를 고칠 때는 요청의 제목이 아니라 남을 제목과 새 본문으로 비밀값을 본다")
+    void reviseChecksKeptTitleForSecrets() {
+        Long id = write("salary-account", "급여 계좌", "월급 받는 곳을 적는다", null).memoryId();
+
+        assertThat(write(null, "급여 정보", "123456-78-901234", id).outcome()).isEqualTo(Outcome.SECRET_REFUSED);
+        assertThat(memory(id).content()).isEqualTo("월급 받는 곳을 적는다");
+    }
+
+
+    @Test
+    @DisplayName("같은 key 의 남은 제안을 받아들일 때는 남을 제안의 제목으로 비밀값을 보고 비밀값이면 제안으로 둔다")
+    void leftoverProposalChecksKeptTitleForSecrets() {
+        Long proposal = leftoverProposal("salary", "급여 계좌", "123456-78-901234", null, MemoryRetrieval.SEARCH);
+
+        assertThat(write("salary", "급여 정보", "123456-78-901234", null).outcome()).isEqualTo(Outcome.SECRET_REFUSED);
+        assertThat(memory(proposal).status()).isEqualTo(MemoryStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("풀지 못한 같은 key 의 제안은 지우지 않고 암호화를 쓸 수 없다고 답한다")
+    void unreadableLeftoverProposalIsKept() {
+        // 그 사용자의 데이터 key 로 묶인 줄이어야 깬 제목을 풀지 못한다. 바로 쓴 문서가 그 key 를 만든다
+        Long sealed = write("sealed-plan", "묶인 계획", "묶인 본문", null).memoryId();
+        Long proposal = leftoverProposal("broken-plan", "깨질 계획", "옛 본문", null, MemoryRetrieval.SEARCH);
+        jdbc.update("UPDATE memory SET title = 'v1.AAAAAAAAAAAAAAAA.AAAA', data_key_id = (SELECT data_key_id FROM memory WHERE id = ?) WHERE id = ?",
+            sealed, proposal);
+
+        assertThat(write("broken-plan", "새 계획", "새 본문", null).outcome()).isEqualTo(Outcome.ENCRYPTION_UNAVAILABLE);
+        assertThat(repository.findById(proposal)).isPresent();
     }
 }

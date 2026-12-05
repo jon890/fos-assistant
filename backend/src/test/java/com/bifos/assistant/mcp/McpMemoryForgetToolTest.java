@@ -256,8 +256,8 @@ class McpMemoryForgetToolTest {
 
 
     @Test
-    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 지우기 카드는 띄우고 기억은 그대로다")
-    void checkTreeRaisesCardWithoutWrites() throws Exception {
+    @DisplayName("먼저 살펴보기는 기억을 지우지 않고 지우기 카드도 띄우지 않는다")
+    void checkTreeDoesNotForget() throws Exception {
         Memory memory = memories.create(current(dad), MemoryScope.USER, "살펴보기 기억", "본문", false);
         ProactiveCheck check = ProactiveCheck.started(dad.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
         check.attachRoot(run.id(), root);
@@ -265,9 +265,9 @@ class McpMemoryForgetToolTest {
         try {
             JsonNode result = call(memory.id());
 
-            assertThat(isError(result)).as(text(result)).isFalse();
-            assertThat(actions.findAll()).singleElement()
-                .satisfies(card -> assertThat(card.status()).isEqualTo(ActionStatus.PENDING));
+            assertThat(isError(result)).isTrue();
+            assertThat(text(result)).startsWith("먼저 살펴보기는 기억을 쓰지 않는다.");
+            assertThat(actions.findAll()).isEmpty();
             assertThat(memoryRepository.findById(memory.id())).isPresent();
         } finally {
             checks.delete(saved);

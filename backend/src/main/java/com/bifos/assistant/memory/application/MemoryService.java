@@ -135,7 +135,7 @@ public class MemoryService {
     @Transactional
     public Memory reviseDocument(CurrentUser user, Long id, String content, int expectedRevision) {
         Memory memory = lockedDocument(user, id, expectedRevision);
-        return revise(user, memory, content, memory.retrieval());
+        return revisionWriter.reviseOnScreen(user, memory, content, null, memory.retrieval());
     }
 
 
@@ -313,7 +313,7 @@ public class MemoryService {
         MemoryRetrieval retrieval = alwaysInject
             ? MemoryRetrieval.ALWAYS
             : memory.retrieval() == MemoryRetrieval.ARCHIVE ? MemoryRetrieval.ARCHIVE : MemoryRetrieval.SEARCH;
-        return revise(user, memory, content, screenSummary(memory, content, retrieval), retrieval).withArchivable(archivable);
+        return revisionWriter.reviseOnScreen(user, memory, content, screenSummary(memory, content, retrieval), retrieval).withArchivable(archivable);
     }
 
 
