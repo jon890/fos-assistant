@@ -9,7 +9,7 @@ type ListForAnswer = (executionId: number | null | undefined) => ReactNode[];
 
 /**
  * 그 답 아래에 그릴 카드를 모으는 함수를 만든다. 상품 고르기, 맡긴 일 카드에 붙지 않은 승인과 넘기기, 맡긴 일 카드, 할 일 줄 차례다.
- * 맡긴 답이 없는 카드(`answerExecutionId` 가 null)는 답 아래에 두지 않고 대화 끝(`looseTasks`)에 둔다.
+ * 맡긴 답이 없는 카드(`answerExecutionId` 가 null)는 답 아래에 두지 않고 그 질문 아래(`@/lib/task-card-slots` 의 `questionTaskCards`)에 둔다.
  */
 export function answerTaskSlots({
   cards,
@@ -54,21 +54,6 @@ export function answerTaskSlots({
       ...followUpCards,
     ];
   };
-}
-
-/**
- * 대화 끝에 둘 맡긴 일 카드다. 그 답이 화면에 없는 진행 중과 확인 필요 카드, 맡긴 답이 없는 카드(사람이 `/` 스킬로 맡긴 일)다.
- */
-export function looseTaskCards(
-  cards: readonly TaskCard[],
-  shownAnswers: ReadonlySet<number>,
-  active: (card: TaskCard) => boolean,
-): TaskCard[] {
-  return cards.filter((card) =>
-    card.answerExecutionId === null
-      ? true
-      : active(card) && !shownAnswers.has(card.answerExecutionId),
-  );
 }
 
 /**

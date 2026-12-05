@@ -67,6 +67,7 @@ export function MessageList({
   room = false,
   onReply,
   renderTasks,
+  renderQuestionTasks,
   looseCards,
   renderLogins,
   tasksVersion = "",
@@ -300,6 +301,11 @@ export function MessageList({
                             : undefined
                         }
                       />
+                      {turn.role === "USER" &&
+                      typeof turn.id === "number" &&
+                      renderQuestionTasks
+                        ? renderQuestionTasks(turn.id)
+                        : null}
                       {turn.role === "ASSISTANT" && renderTasks
                         ? renderTasks(
                             pendingAssistant
