@@ -346,4 +346,15 @@ class KnowledgeDocumentsTest {
         assertThat(memory(proposed).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
         assertThat(context()).doesNotContain("이사 준비");
     }
+
+
+    @Test
+    @DisplayName("문서를 고칠 때는 요청의 제목이 아니라 남을 제목과 새 본문으로 비밀값을 본다")
+    void reviseChecksKeptTitleForSecrets() {
+        Long id = write("salary-account", "급여 계좌", "월급 받는 곳을 적는다", null).memoryId();
+
+        assertThat(write(null, "급여 정보", "123456-78-901234", id).outcome()).isEqualTo(Outcome.SECRET_REFUSED);
+        assertThat(memory(id).content()).isEqualTo("월급 받는 곳을 적는다");
+    }
+
 }

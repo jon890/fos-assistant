@@ -175,6 +175,10 @@ public class KnowledgeDocuments {
             return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
         }
         Memory target = found.get();
+        // 고치기는 지금 제목을 그대로 둔다. 요청의 제목이 아니라 남을 제목과 새 본문을 함께 본다
+        if (MemorySecrets.present(target.title(), request.content())) {
+            return KnowledgeResult.of(Outcome.SECRET_REFUSED);
+        }
         if (request.content().equals(target.content())) {
             return new KnowledgeResult(Outcome.ALREADY_KNOWN, target.id());
         }

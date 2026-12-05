@@ -326,6 +326,10 @@ public class MemoryCaptureService {
             ? MemorySummaryBackfill.ruleSummary(memory, request.content(), memory.retrieval())
             : memory.summary();
         String summary = request.summary() == null ? current : request.summary();
+        // 고치기는 지금 제목을 그대로 둔다. 요청의 제목이 아니라 남을 제목과 새 본문, 요약을 함께 본다
+        if (MemorySecrets.present(memory.title(), request.content(), summary)) {
+            return MemoryRememberResult.of(MemoryRememberOutcome.SECRET_REFUSED);
+        }
         if (request.content().equals(memory.content()) && summary.equals(memory.summary())) {
             return new MemoryRememberResult(MemoryRememberOutcome.ALREADY_KNOWN, memory.id());
         }

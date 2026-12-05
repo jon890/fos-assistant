@@ -930,6 +930,20 @@ class McpMemoryRememberToolTest {
 
 
     @Test
+    @DisplayName("기억을 고칠 때는 요청의 제목이 아니라 남을 제목과 새 본문으로 비밀값을 본다")
+    void updateChecksKeptTitleForSecrets() throws Exception {
+        askedInThisTurn();
+        call(remember("급여 계좌", "월급 받는 곳", null));
+        Memory created = onlyMemory();
+
+        JsonNode refused = call(remember("급여 정보", "123456-78-901234", null).put("memory_id", created.id()));
+
+        assertThat(text(refused)).startsWith("status=secret_refused.");
+        assertThat(onlyMemory().content()).isEqualTo("월급 받는 곳");
+    }
+
+
+    @Test
     @DisplayName("그 에이전트가 받지 않는 collection 은 저장하지 않고 오류로 답한다")
     void rejectsCollectionOutsideAgentGrants() throws Exception {
         askedInThisTurn();
