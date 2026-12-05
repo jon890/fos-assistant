@@ -17,6 +17,21 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
+import com.bifos.assistant.notification.application.NotificationService;
+import org.springframework.context.ApplicationEventPublisher;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.shared.util.Sha256;
+import java.time.Duration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
@@ -99,6 +114,21 @@ class ApprovalNotificationTest {
 
     @Autowired
     ConnectorActionService service;
+
+    @Autowired
+    ConnectorApprovalRows approvalRows;
+
+    @Autowired
+    ApplicationEventPublisher publisher;
+
+    @Autowired
+    NotificationService notificationService;
+
+    @Autowired
+    ConversationNotices conversationNotices;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @Autowired
     ConnectorActionRepository actions;
@@ -198,23 +228,6 @@ class ApprovalNotificationTest {
 
 
     @Test
-    @DisplayName("조용한 시간의 승인 요청은 승인 카드를 유지하고 알림과 알림 사건만 생략한다")
-    void quietCheckKeepsApprovalWithoutNotification() {
-        doReturn(false).when(checkNotifications).allows(any(), any());
-
-        ConnectorPolicyAnswer answer = ask(root, WRITE, ARGS);
-
-        assertThat(answer.actionId()).isNotNull();
-        assertThat(actions.findAll()).singleElement().satisfies(action -> {
-            assertThat(action.publicId()).isEqualTo(answer.actionId());
-            assertThat(action.status()).isEqualTo(ActionStatus.PENDING);
-        });
-        assertThat(notifications.findAll()).isEmpty();
-        assertThat(received).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("승인 줄을 새로 만들면 그 대화를 가리키는 APPROVAL_REQUESTED 가 하나 생기고 커밋 뒤 created 사건이 간다")
     void newApprovalCreatesRequestedNotificationForItsConversation() {
         ConnectorPolicyAnswer answer = ask(root, WRITE, ARGS);
@@ -228,17 +241,6 @@ class ApprovalNotificationTest {
         assertThat(notice.targetType()).isEqualTo(NotificationTargetType.CONVERSATION);
         assertThat(notice.targetPublicId()).isEqualTo(conversation.publicId());
         assertThat(received).containsExactly(NotificationEvent.created(notice.publicId(), 1));
-    }
-
-
-    @Test
-    @DisplayName("같은 실행이 같은 호출을 다시 판정받아 앞선 승인 줄을 돌려받으면 알림이 늘지 않는다")
-    void reusedPendingActionDoesNotNotifyAgain() {
-        ConnectorPolicyAnswer first = ask(root, WRITE, ARGS);
-        ConnectorPolicyAnswer second = ask(root, WRITE, ARGS);
-
-        assertThat(second.actionId()).isEqualTo(first.actionId());
-        assertThat(notifications.findAll()).hasSize(1);
     }
 
 
@@ -483,10 +485,31 @@ class ApprovalNotificationTest {
     }
 
 
-    /** 루트 session 에서 부른 새 호출 하나의 판정을 묻는다. */
+    /**
+     * 그 session 의 실행에 배포 전에 만들어진 승인 줄을 준비하고 새 요청 알림을 낸다. 지금은 승인 줄을 새로 만드는 판정이 없어 줄과 알림을 직접
+     * 만든다.
+     */
     private ConnectorPolicyAnswer ask(String session, String tool, String args) {
-        return policies.decide(
-            PROFILE, session, session, "call_" + UUID.randomUUID(), "mcp__demo__" + tool, tool, args);
+        AgentExecution origin = executions.findAll().stream()
+            .filter(each -> session.equals(each.hermesSessionId()))
+            .findFirst()
+            .orElseThrow();
+        var connection = connections.findByUserIdAndConnectorId(owner.id(), DEMO).orElseThrow();
+        Instant now = Instant.now();
+        var declared = ConnectorToolPolicies.find(DECLARING, tool);
+        var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
+        var row = ConnectorAction.decided(connection, origin.agentId(), origin, "mcp__demo__" + tool, tool,
+            decision, false, Sha256.hex(UUID.randomUUID().toString()), Sha256.hex(args), now);
+        row.awaitApproval(now.plus(Duration.ofHours(24)));
+        ConnectorActionSignals signals = new ConnectorActionSignals(publisher, notificationService, conversationNotices);
+        ConnectorAction saved = new TransactionTemplate(transactionManager).execute(status -> {
+            ConnectorAction stored = approvalRows.storePending(row, args, declared, now);
+            if (stored.conversationId() != null) {
+                signals.notifyRequested(stored, ConnectorActionView.titleOf(declared));
+            }
+            return stored;
+        });
+        return new ConnectorPolicyAnswer(false, "", saved.publicId());
     }
 
 
