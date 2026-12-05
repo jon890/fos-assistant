@@ -86,19 +86,19 @@ public class WorkDelegations {
     public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task, String title,
         Map<String, String> handovers) {
         String name = WorkStep.nameOf(title == null || title.isBlank() ? task : title, NAME_MAX_CHARS);
-        return create(user, origin, createKey, List.of(new WorkStep("1", name, agentCode, task, List.of(), List.of(), null)), null, handovers);
+        return create(user, origin, createKey, List.of(new WorkStep("1", name, agentCode, task, List.of(), List.of(), null)), null, null, handovers);
     }
 
 
     /**
      * 하위 작업 목록을 새 일로 저장하거나 {@code workId} 의 일에 더한다. {@code replaces} 가 있는 하위 작업은 사람이 고쳐 달라고 한 그 줄을 새 지시로 같은
-     * 자리에서 다시 하고, 그 뒤에 이어지는 줄도 함께 다시 한다(스펙 DECISION32).
+     * 자리에서 다시 하고, 그 뒤에 이어지는 줄도 함께 다시 한다(스펙 DECISION32). 일 이름 {@code title} 은 새 일에만 적고, 더한 줄은 그 일의 이름을 잇는다.
      *
      * @param createKey 이 요청의 키. 같은 요청이 다시 오면 먼저 저장한 일을 돌려준다
      * @param handovers 에이전트 코드마다 지시 앞에 붙일 서버 안내(사용자 원문 파일). 길이 상한은 모델이 쓴 지시로만 재고, 안내는 잰 뒤에 붙인다
      */
     public WorkCreated create(
-        CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> written, Long workId, Map<String, String> handovers) {
+        CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> written, Long workId, String title, Map<String, String> handovers) {
         try {
             WorkOrigin kind = kindOf(origin);
             if (kind != WorkOrigin.WORK) {
@@ -126,7 +126,7 @@ public class WorkDelegations {
             }
             Plan plan = planOf(user, steps, order);
             if (target.workId() == null) {
-                Long created = scheduler.create(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news());
+                Long created = scheduler.create(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
                 return WorkCreated.saved(created, store.savedIds(createKey, created));
             }
             Set<Long> resets = resetsOf(target, steps);

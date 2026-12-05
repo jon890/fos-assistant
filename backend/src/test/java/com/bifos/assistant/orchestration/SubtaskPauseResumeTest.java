@@ -10,7 +10,11 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -48,6 +52,12 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
     @Autowired
     ApplicationEventPublisher events;
 
+    @Autowired
+    DelegatedTaskCards cards;
+
+    @Autowired
+    WorkViews views;
+
 
     @Test
     @DisplayName("열린 로그인 넘기기를 남기고 끝나면 멈추고, 다 했어요로 닫으면 RESUMED 이고 같은 session 에 로그인 끝 글로 다시 실행하며 대화 메시지는 그대로다")
@@ -71,6 +81,37 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         assertThat(runs.get(1).input()).isEqualTo(LOGIN_DONE);
         assertThat(runs).extracting(HermesRunCommand::sessionId).containsOnly(running.runtimeSessionId());
         assertThat(messages.count()).isEqualTo(messagesBefore);
+    }
+
+
+    @Test
+    @DisplayName("멈추기 전에 남긴 보고가 멈춘 카드 줄에 보이고, 이어 간 새 실행의 보고가 그것을 바꾸며, 옛 실행으로 부른 보고는 받지 않는다")
+    void reportSurvivesPauseAndResumedRunReplacesIt() {
+        AgentExecution origin = originTurn();
+        String mark = held("보고멈춤");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        Long firstRun = running.currentExecutionId();
+        assertThat(store.recordReport(dad.id(), firstRun, summaryOnly("로그인을 기다려요")).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+        UUID handoff = insertAction(firstRun, origin.conversationId(), null, "LOGIN", null, null);
+        String resumed = held("로그인을 마쳤어요");
+
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "열린 넘기기를 남긴 하위 작업이 멈춘다");
+        assertThat(cards.work(dad, origin.conversationId(), workId)).hasValueSatisfying(card -> assertThat(card.subtasks().getFirst().report().summary()).isEqualTo("로그인을 기다려요"));
+
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+        eventually(() -> {
+            DelegatedSubtask line = row(workId, 0);
+            return line.status() == SubtaskStatus.RUNNING && line.currentExecutionId() != null && !line.currentExecutionId().equals(firstRun);
+        }, "이어 간 새 실행이 돈다");
+        Long secondRun = row(workId, 0).currentExecutionId();
+
+        assertThat(store.recordReport(dad.id(), firstRun, summaryOnly("옛 실행의 보고")).kind()).isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
+        assertThat(store.recordReport(dad.id(), secondRun, summaryOnly("저장까지 마쳤어요")).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+        assertThat(views.of(dad.id(), origin.conversationId())).singleElement()
+            .satisfies(line -> assertThat(line.report().summary()).isEqualTo("저장까지 마쳤어요"));
+        release(resumed);
     }
 
 
@@ -316,5 +357,10 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         jdbc.update("UPDATE connector_action SET waiting_since = ?, resume_step = 'product', executed_at = ? WHERE public_id = ?",
             Timestamp.from(Instant.now()), Timestamp.from(Instant.now()), bytes(id));
         return id;
+    }
+
+
+    private static SubtaskReport summaryOnly(String summary) {
+        return new SubtaskReport(null, null, summary, List.of(), null, null, null, null);
     }
 }

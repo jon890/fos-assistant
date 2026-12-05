@@ -108,7 +108,7 @@ public class McpWorkTools {
 
 
     /** 일 하나를 하위 작업으로 나눠 맡기거나, {@code workId} 의 일에 더하거나 고친다. 일을 만드는 실행만 받는다. */
-    public Map<String, Object> delegateSteps(McpCaller caller, List<WorkStep> steps, Long workId, boolean withUserMessage) {
+    public Map<String, Object> delegateSteps(McpCaller caller, List<WorkStep> steps, Long workId, String title, boolean withUserMessage) {
         Map<String, String> handovers = new HashMap<>();
         if (withUserMessage && works.kindOf(caller.originExecution()) == WorkOrigin.WORK) {
             for (WorkStep step : steps) {
@@ -122,7 +122,8 @@ public class McpWorkTools {
                 handovers.put(step.agentCode(), handover.prefix());
             }
         }
-        WorkCreated created = works.create(caller.user(), caller.originExecution(), keyOf(caller), steps, workId, handovers);
+        String workTitle = title == null || title.isBlank() ? null : WorkStep.nameOf(title, WorkDelegations.NAME_MAX_CHARS);
+        WorkCreated created = works.create(caller.user(), caller.originExecution(), keyOf(caller), steps, workId, workTitle, handovers);
         if (!created.accepted()) {
             return refusal(created);
         }
@@ -294,16 +295,6 @@ public class McpWorkTools {
      * {@link McpToolService} 를 쓰므로 목록({@link McpToolCatalog})은 빈 없이 부른다.
      */
     public static List<Map<String, Object>> definitions(DelegationProperties delegation) {
-        Map<String, Object> step = Map.of(
-            "type", "object",
-            "properties", Map.of(
-                "key", Map.of("type", "string"),
-                "name", Map.of("type", "string", "maxLength", WorkDelegations.NAME_MAX_CHARS),
-                "agent_code", Map.of("type", "string"),
-                "task", Map.of("type", "string", "minLength", 1, "maxLength", WorkDelegations.TASK_MAX_CHARS),
-                "after", Map.of("type", "array", "items", Map.of("anyOf", List.of(Map.of("type", "string"), Map.of("type", "integer")))),
-                "replaces", Map.of("type", "integer")),
-            "required", List.of("key", "name", "agent_code", "task"));
         return List.of(
             Map.of(
                 "name", DELEGATE,
@@ -325,8 +316,9 @@ public class McpWorkTools {
                     "type", "object",
                     "additionalProperties", false,
                     "properties", Map.of(
-                        "steps", Map.of("type", "array", "minItems", 1, "maxItems", WorkDelegations.MAX_STEPS, "items", step),
+                        "steps", Map.of("type", "array", "minItems", 1, "maxItems", WorkDelegations.MAX_STEPS, "items", stepSchema()),
                         "work_id", Map.of("type", "integer"),
+                        "title", Map.of("type", "string", "maxLength", WorkDelegations.NAME_MAX_CHARS),
                         "with_user_message", Map.of("type", "boolean")),
                     "required", List.of("steps"))),
             Map.of(
@@ -353,6 +345,21 @@ public class McpWorkTools {
                     "properties", Map.of(
                         "execution_id", Map.of("type", "integer"),
                         "subtask_id", Map.of("type", "integer")))));
+    }
+
+
+    /** {@code agent_delegate_steps} 의 단계 하나의 모양이다. */
+    private static Map<String, Object> stepSchema() {
+        return Map.of(
+            "type", "object",
+            "properties", Map.of(
+                "key", Map.of("type", "string"),
+                "name", Map.of("type", "string", "maxLength", WorkDelegations.NAME_MAX_CHARS),
+                "agent_code", Map.of("type", "string"),
+                "task", Map.of("type", "string", "minLength", 1, "maxLength", WorkDelegations.TASK_MAX_CHARS),
+                "after", Map.of("type", "array", "items", Map.of("anyOf", List.of(Map.of("type", "string"), Map.of("type", "integer")))),
+                "replaces", Map.of("type", "integer")),
+            "required", List.of("key", "name", "agent_code", "task"));
     }
 
 
@@ -392,7 +399,7 @@ public class McpWorkTools {
             + "진행 중인 일에 단계를 더하거나 고칠 때는 agent_status 를 인자 없이 불러 work_id 와 subtask_id 를 얻고 work_id 를 준다. "
             + "사용자가 한 단계를 다른 조건으로 다시 해 달라고 하면 그 단계의 replaces 에 subtask_id 를 넣고 새 task 로 부른다. 끝난 단계도 같은 자리에서 다시 하고, "
             + "그 뒤에 이어지던 단계도 새 결과로 다시 한다. 이미 끝난 일은 work_id 없이 새 일로 맡긴다. after 에는 같은 일의 subtask_id 도 넣을 수 있다. "
-            + "with_user_message 는 agent_delegate 와 같다. "
+            + "with_user_message 는 agent_delegate 와 같다. 새 일을 맡길 때는 카드 맨 위에 보일 일 이름을 title 에 준다(예: 이번 달 가계부 정리). "
             + (waitSeconds <= 0
                 ? "끝날 때까지 기다리지 않고 번호를 바로 돌려받는다. 결과는 일 전체가 끝나면 이 대화의 다음 차례에 하나로 전달된다."
                 : "대화에서는 최대 " + waitSeconds + "초까지 일 전체의 결과를 기다려 subtasks 의 output 으로 함께 돌려준다. "

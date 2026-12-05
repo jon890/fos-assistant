@@ -28,13 +28,17 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -62,6 +66,7 @@ class McpReportToolTest {
     private static final String SHARED = "report-shared";
     private static final String TARGET_CODE = "report-target";
     private static final String TARGET_PROFILE = "profile-of-" + TARGET_CODE;
+    private static final String JWT_SECRET = "test-secret-test-secret-test-secret-test-secret";
 
     @LocalServerPort
     int port;
@@ -186,8 +191,7 @@ class McpReportToolTest {
         JsonNode byTurn = refusal(call("agent_report", arguments, sharedToken, turnRoot, turnRoot));
         JsonNode byNative = refusal(call("agent_report", arguments, targetToken, line.runtimeSessionId(), nativeChild));
 
-        assertThat(List.of(byGrandchild, byTurn, byNative)).allSatisfy(refused ->
-            assertThat(refused.path("code").asString()).isEqualTo("NOT_ALLOWED"));
+        assertThat(List.of(byGrandchild, byTurn, byNative)).allSatisfy(refused -> assertThat(refused.path("code").asString()).isEqualTo("NOT_ALLOWED"));
         assertThat(subtasks.findById(line.id()).orElseThrow().reportText()).isNull();
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", grandchild.id());
     }
@@ -208,6 +212,101 @@ class McpReportToolTest {
         assertThat(refused.path("message").asString()).contains("applied, waiting, not_yet");
         assertThat(json.readTree(unknown.body()).path("error").path("code").asInt()).isEqualTo(-32602);
         assertThat(subtasks.findById(line.id()).orElseThrow().reportText()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("실제 호출로 남긴 보고가 카드 응답에 가려 보이고 일 이름이 붙으며, 다시 부르면 카드의 보고가 바뀐다")
+    void reportShowsMaskedOnCardOverHttp() throws Exception {
+        String root = McpCallSigner.newRoot();
+        Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
+        Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "맡기기", agentId, Instant.now()));
+        McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
+        ObjectNode steps = json.createObjectNode().put("title", "프로필 정리");
+        steps.set("steps", json.createArrayNode()
+            .add(json.createObjectNode().put("key", "a").put("name", "헤드라인").put("agent_code", TARGET_CODE).put("task", "헤드라인을 바꿔 줘"))
+            .add(json.createObjectNode().put("key", "b").put("name", "소개").put("agent_code", TARGET_CODE).put("task", "소개를 바꿔 줘")));
+        long workId = result(call("agent_delegate_steps", steps, sharedToken, root, root)).path("work_id").asLong();
+        DelegatedSubtask line = runningLineOf(workId);
+        ObjectNode arguments = json.createObjectNode().put("kind", "travel").put("summary", "카드 4111-1111-1111-1111 로 결제했어요");
+        arguments.set("fields", json.createArrayNode()
+            .add(json.createObjectNode().put("name", "연락처").put("after", "dad.kim@example.com").put("state", "applied"))
+            .add(json.createObjectNode().put("name", "금액").put("before", "10,000원").put("after", "12,800원").put("state", "applied"))
+            .add(json.createObjectNode().put("name", "날짜").put("after", "2026-12-05").put("state", "waiting").put("wait_label", "배송 기다림")));
+        arguments.set("next_action", json.createObjectNode().put("label", "가기").put("url", "http://example.com/next"));
+
+        result(call("agent_report", arguments, targetToken, line.runtimeSessionId(), line.runtimeSessionId()));
+        String body = tasksBody(conversation);
+
+        assertThat(body).doesNotContain("dad.kim@example.com", "4111-1111-1111-1111", "http://example.com/next")
+            .contains("12,800원", "2026-12-05", "배송 기다림");
+        JsonNode card = cardOf(body, workId);
+        JsonNode report = lineOf(card, line.id()).path("report");
+        assertThat(card.path("workTitle").asString()).isEqualTo("프로필 정리");
+        assertThat(report.path("kind").isNull()).isTrue();
+        assertThat(report.path("nextAction").isNull()).isTrue();
+        assertThat(report.path("fields").get(0).path("sensitive").asBoolean()).isTrue();
+        assertThat(report.path("fields").get(0).path("after").isNull()).isTrue();
+        assertThat(lineOf(card, line.id()).has("stepCount")).isTrue();
+
+        result(call("agent_report", json.createObjectNode().put("summary", "다시 정리했어요"), targetToken,
+            line.runtimeSessionId(), line.runtimeSessionId()));
+
+        assertThat(lineOf(cardOf(tasksBody(conversation), workId), line.id()).path("report").path("summary").asString())
+            .isEqualTo("다시 정리했어요");
+    }
+
+
+    /** 주인의 토큰으로 실제 카드 응답을 읽는다. */
+    private String tasksBody(Conversation conversation) throws Exception {
+        Instant now = Instant.now();
+        String jwt = Jwts.builder()
+            .subject(user.email())
+            .claim("name", "가")
+            .issuedAt(Date.from(now))
+            .expiration(Date.from(now.plusSeconds(600)))
+            .signWith(Keys.hmacShaKeyFor(JWT_SECRET.getBytes(StandardCharsets.UTF_8)))
+            .compact();
+        HttpResponse<String> response = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+            + "/api/v1/chat/conversations/" + conversation.publicId() + "/tasks"))
+            .header("Authorization", "Bearer " + jwt)
+            .GET()
+            .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as("카드 응답: %s", response.body()).isEqualTo(200);
+        return response.body();
+    }
+
+
+    private JsonNode cardOf(String body, long workId) {
+        for (JsonNode card : json.readTree(body).path("cards")) {
+            if (card.path("workId").asLong() == workId) {
+                return card;
+            }
+        }
+        throw new AssertionError("일 카드가 없다: " + body);
+    }
+
+
+    private static JsonNode lineOf(JsonNode card, long subtaskId) {
+        for (JsonNode line : card.path("subtasks")) {
+            if (line.path("subtaskId").asLong() == subtaskId) {
+                return line;
+            }
+        }
+        throw new AssertionError("카드 줄이 없다: " + card);
+    }
+
+
+    /** 그 일에서 실행이 도는 첫 줄을 기다린다. */
+    private DelegatedSubtask runningLineOf(long workId) throws InterruptedException {
+        awaitTrue(() -> subtasks.findByWorkIdOrderBySeqAsc(workId).stream().anyMatch(this::runs), "하위 작업이 돈다");
+        return subtasks.findByWorkIdOrderBySeqAsc(workId).stream().filter(this::runs).findFirst().orElseThrow();
+    }
+
+
+    private boolean runs(DelegatedSubtask line) {
+        return line.status() == SubtaskStatus.RUNNING && line.currentExecutionId() != null
+            && executions.findById(line.currentExecutionId()).map(row -> row.status() == ExecutionStatus.RUNNING).orElse(false);
     }
 
 
