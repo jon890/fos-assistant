@@ -135,7 +135,7 @@ stateDiagram-v2
 | 차례 대기 | `WAITING` 이고 앞 하위 작업이 모두 `SUCCEEDED` |
 | 앞 작업 대기 | `WAITING` 이고 끝나지 않은 앞 하위 작업이 있다. 앞 하위 작업이 `FAILED`, `SKIPPED`, `STOPPED` 인 `WAITING` 줄은 전이가 바로 바꾸므로 생기지 않는다. 사건을 놓쳐 남았으면 훑기 전까지 그 앞 하위 작업에 맞춰 못 함이나 그만둠으로 보인다 |
 | 브라우저 대기 | `BROWSER_WAIT`. 앞에 선 수는 차례 줄에서 읽는다(PR3) |
-| 확인 필요 | `PAUSED` 이고 사람 손을 기다리는 것이 있다. 열린 넘기기, `PENDING` 승인, 주인이 확인하지 않은 `UNKNOWN` 승인이다. 맡은 에이전트의 질문(맡긴 일의 계획과 진행 스펙 REQ1)도 그 기능이 여기에 더한다 |
+| 확인 필요 | `PAUSED` 이고 사람 손을 기다리는 것이 있다. 열린 넘기기, `PENDING` 승인, 주인이 확인하지 않은 `UNKNOWN` 승인, 하위 작업 자신이 올린 열린 질문이다. 질문은 [맡은 에이전트의 질문 카드 설계](../delegated-ask/design.md) 의 "멈춤과 이어 가기" 가 더한다 |
 | 끝남, 실패, 못 함, 그만둠 | `SUCCEEDED`, `FAILED`, `SKIPPED`, `STOPPED` |
 
 끝 상태는 사람의 고침(`replaces`, 스펙 DECISION32)으로만 다시 `WAITING` 이 된다. 이 전이는 지금 상태 하나가 아니라 `STOPPED` 가 아닌 줄을 조건으로 건다. 그만둔 줄은 고치지 않는다. 그 밖의 모든 전이는 `where id = ? and status = ?` 조건부 update 다(rule-68). 한 사용자의 전이와 차례 고르기는 사용자마다의 JVM 잠금 안에서 하고, Hermes 를 부르거나 결과를 기다리는 일은 잠금 밖에서 한다. 서버 한 대 전제는 사용자 실행 한도([ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md))와 같다.
@@ -215,6 +215,7 @@ stateDiagram-v2
 | 실행한 승인(`SUCCEEDED`, `FAILED`, `UNKNOWN`) | `executed_at`. 확인한 `UNKNOWN` 은 `acknowledged_at` |
 | 거절, 만료 | `decided_at` |
 | 이어 갈 수 있게 된 `WAITING` 승인 | 비서 단계면 다시 멈출 때마다 바뀌는 `executed_at`, 그 밖은 `handoff_closed_at` |
+| 답한 질문 | `ask_answered_at`. 질문은 `connector` 의 기다림이 아니라 `orchestration` 의 `DelegatedAsks` 가 합친다 |
 
 이어 간 실행이 `approval_resume` 으로 `WAITING` 승인을 풀지 못하고 끝나면(사람이 브라우저를 쥐고 있는 등) 그 승인은 기준 실행 전의 것이라 다시 넘기지 않고, 하위 작업은 사람 손을 기다리는 것으로 보아 `PAUSED` 로 둔다. 같은 글로 실행을 되풀이하지 않는다. 수명이 승인을 끝내거나 사람이 다시 닫으면 이어 간다. 승인 줄에 붙은 넘기기(결제 등)를 사람이 마치면 승인 결과와 함께 그 넘기기의 끝 글도 넘긴다. 수명이 끝나 실패한 승인은 넘기기가 열린 채 남아도 사람을 기다리는 것으로 보지 않고 실패 결과로 이어 간다.
 
@@ -228,7 +229,7 @@ stateDiagram-v2
 | 저장한 로그인으로 다시 로그인(`HandoffRelogins`) | 지금은 대기 메시지 `RELOGGED_MESSAGE` 를 대화에 넣는다 | 하위 작업이면 넣지 않고 `SubtaskResume` 을 부른다. 다시 로그인했다는 알림 줄은 지금처럼 남는다 |
 | 승인한 주문서의 다시 로그인 이어 가기(`ConnectorApprovalResume.resumeRelogged`) | 지금은 결과를 자동 turn 으로 전한다 | 하위 작업이면 결과를 그 하위 작업의 다시 실행 입력으로 넘긴다 |
 | 승인 줄이 끝나는 곳(`ConnectorActionListener`) | 하위 작업의 승인이 실행을 마쳤다(`SUCCEEDED`), 거절됐다, 만료됐다, 주인이 `UNKNOWN` 을 확인했다 | 승인 줄의 알림 줄("거절됐어요" 등)은 지금처럼 남는다 |
-| 맡긴 일의 계획과 진행 기능(뒤에 만든다) | 맡은 에이전트의 질문에 사람이 답했다 | 그 기능이 이 자리를 쓴다 |
+| 질문 카드의 답 API(`orchestration` 의 `DelegatedAskAnswers`) | 맡은 에이전트의 질문에 사람이 답했다 | 대화에 메시지를 남기지 않는다. 범위는 [맡은 에이전트의 질문 카드 설계](../delegated-ask/design.md) 의 "답하기" 다 |
 | 1분 훑기(`orchestration`) | 위 사건을 놓쳤어도 `PAUSED` 인데 사람 손을 기다리는 것이 없으면 청한다 | |
 
 다시 실행할 때의 입력은 `SubtaskWaits.resumeInput(executionId)` 가 시작할 때 만든다. 그 하위 작업의 마지막 실행(`current_execution_id`)과 그 아래 실행이 만든 기다림 가운데 끝난 것이 입력이 된다. 다음 실행이 새 기다림을 만들면 그다음 입력은 그 실행의 것이라, 한 기다림의 결과는 한 번만 넘어간다.
@@ -285,7 +286,7 @@ stateDiagram-v2
 | `handoffIds`, `approvalIds` | 줄마다 나눈 것을 모은 것(지금 웹이 그린다) |
 | `subtasks` | 줄마다 `subtaskId`, 이름, 맡은 에이전트, 줄 상태, `progress`, `handoffIds`, `approvalIds`, 브라우저 앞에 선 수(PR3)(새 칸) |
 
-**카드가 되는 때**는 하위 작업이 둘 이상인 일은 저장한 즉시, 하나인 일은 넘기기나 승인 줄이 있거나 일을 만든 뒤 `card-after`(30초)를 넘겼을 때다. 하나인 일의 `recheckAt` 도 일을 만든 시각으로 센다(스펙 DECISION12).
+**카드가 되는 때**는 하위 작업이 둘 이상인 일은 저장한 즉시, 하나인 일은 넘기기나 승인 줄이 있거나 열린 질문이 있거나 일을 만든 뒤 `card-after`(30초)를 넘겼을 때다. 카드와 줄의 `asks` 는 그 일의 질문 목록이다([맡은 에이전트의 질문 카드 설계](../delegated-ask/design.md) 의 "카드 응답"). 하나인 일의 `recheckAt` 도 일을 만든 시각으로 센다(스펙 DECISION12).
 
 **"다 했어요" 뒤 turn 묶기(`DelegatedTaskCards.bind`)는 하위 작업의 넘기기에 쓰지 않는다.** 그 넘기기는 글 없이 닫히므로 다음에 오는 상관없는 turn 이 묶여 그만두기에 함께 멈출 수 있다. 일 카드의 이어 감은 `subtask_id` 로 안다.
 
