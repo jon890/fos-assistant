@@ -127,6 +127,72 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("로그인을 마치고 이어 가는 turn 은 카드를 띄운 turn 이 쥔 차례를 물려받아 기다리던 일에 넘기지 않는다")
+    void continuationTakesOverHeldTurn() {
+        turns.request(USER, "turn:1", false);
+        turns.request(USER, "subtask:2", true);
+        states.put("turn:1", HolderState.LOGIN);
+        turns.refresh(USER);
+
+        turns.handOver(USER, "turn:1", "turn:5");
+        states.put("turn:1", HolderState.GONE);
+        turns.refresh(USER);
+
+        assertThat(turns.usable(USER, "turn:5")).isTrue();
+        assertThat(turns.known(USER, "turn:1")).isFalse();
+        assertThat(turns.ahead(USER, "subtask:2")).contains(1);
+        assertThat(granted).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기다리는 줄에 선 turn 의 자리는 이어 가는 turn 이 그대로 이어받는다")
+    void continuationKeepsWaitingPlace() {
+        turns.request(USER, "subtask:1", true);
+        turns.request(USER, "turn:1", false);
+        turns.request(USER, "subtask:3", true);
+
+        turns.handOver(USER, "turn:1", "turn:5");
+
+        assertThat(turns.ahead(USER, "turn:5")).contains(1);
+        assertThat(turns.ahead(USER, "subtask:3")).contains(2);
+        assertThat(turns.known(USER, "turn:1")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("로그인 시간이 지나 차례를 놓은 turn 을 이어 가면 쥔 쪽을 밀어내지 않고 줄 맨 앞에 선다")
+    void continuationOfLapsedLoginJoinsFront() {
+        turns.request(USER, "turn:1", false);
+        turns.request(USER, "subtask:2", true);
+        turns.request(USER, "subtask:3", true);
+        states.put("turn:1", HolderState.LOGIN);
+        turns.refresh(USER);
+        clock.advance(Duration.ofMinutes(5));
+        turns.refresh(USER);
+
+        turns.handOver(USER, "turn:1", "turn:5");
+
+        assertThat(turns.usable(USER, "subtask:2")).isTrue();
+        assertThat(turns.ahead(USER, "turn:5")).contains(1);
+        assertThat(turns.ahead(USER, "subtask:3")).contains(2);
+        assertThat(turns.known(USER, "turn:1")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("카드를 띄운 turn 이 브라우저 줄에 없으면 이어 가는 turn 에 넘길 자리가 없다")
+    void continuationWithoutPlaceDoesNothing() {
+        turns.request(USER, "subtask:1", true);
+
+        turns.handOver(USER, "turn:1", "turn:5");
+
+        assertThat(turns.known(USER, "turn:5")).isFalse();
+        assertThat(turns.usable(USER, "subtask:1")).isTrue();
+    }
+
+
+    @Test
     @DisplayName("다른 쪽 로그인 탭이 남은 동안 넘겨받은 쪽은 건수 없이 기다리고 탭이 닫히면 다시 차례를 받는다")
     void waitsForOtherLoginTab() {
         BrowserUsageHandle tab = loginHold.hold(USER, 3L);

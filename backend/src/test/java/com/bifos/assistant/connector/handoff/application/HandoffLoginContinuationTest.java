@@ -33,6 +33,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Instant;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,9 +62,10 @@ class HandoffLoginContinuationTest {
     private final BooleanSupplier close = mock(BooleanSupplier.class);
     private final TurnHandle handle = mock(TurnHandle.class);
     private final DeployIntake intake = mock(DeployIntake.class);
+    private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final AtomicInteger admissions = new AtomicInteger();
     private final HandoffLoginContinuation continuation = new HandoffLoginContinuation(
-        access, agents, turns, chat, events, notices, tasks, intake);
+        access, agents, turns, chat, events, notices, tasks, intake, loginTurns);
 
 
     @BeforeEach
@@ -93,9 +95,15 @@ class HandoffLoginContinuationTest {
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
         verify(tasks).start(anyString(), task.capture());
         task.getValue().run();
+        ArgumentCaptor<Consumer<ChatEvent>> relay = ArgumentCaptor.captor();
         verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle),
-            eq("[네이버 쇼핑] 「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."), eq(ORIGIN_ID), any());
+            eq("[네이버 쇼핑] 「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."), eq(ORIGIN_ID), relay.capture());
         verify(turns).close(handle);
+        // 이어 가는 turn 의 루트 실행이 생기면 카드를 띄운 turn 의 브라우저 차례 자리를 물려받고, 사건은 대화로 그대로 보낸다
+        ChatEvent started = ChatEvent.started(null, 42L, null);
+        relay.getValue().accept(started);
+        verify(loginTurns).continued(OWNER.id(), ORIGIN_ID, 42L);
+        verify(events).publish(CONVERSATION_ID, started);
         assertThat(admissions).as("이어 가기가 끝나면 배포 입장권을 닫는다").hasValue(0);
     }
 

@@ -53,6 +53,7 @@ class HandoffLoginContinuation implements HeldContinuations {
     private final ConversationNotices notices;
     private final BackgroundTasks tasks;
     private final DeployIntake intake;
+    private final HandoffLoginTurns loginTurns;
     /** 대화가 바빠 미룬 이어 가기다. 대화마다 하나만 둔다. 같은 대화의 넘기기는 한 번에 하나만 열려 있다. */
     private final Map<Long, Deferred> deferred = new ConcurrentHashMap<>();
 
@@ -70,7 +71,8 @@ class HandoffLoginContinuation implements HeldContinuations {
         ConversationEventHub events,
         ConversationNotices notices,
         BackgroundTasks tasks,
-        DeployIntake intake) {
+        DeployIntake intake,
+        HandoffLoginTurns loginTurns) {
         this.access = access;
         this.agents = agents;
         this.turns = turns;
@@ -79,6 +81,7 @@ class HandoffLoginContinuation implements HeldContinuations {
         this.notices = notices;
         this.tasks = tasks;
         this.intake = intake;
+        this.loginTurns = loginTurns;
     }
 
 
@@ -193,7 +196,13 @@ class HandoffLoginContinuation implements HeldContinuations {
         Long conversationId = continuation.conversationId();
         try (admission) {
             chat.runContinuation(continuation.user(), conversationId, handle, continuation.text(), continuation.originExecutionId(),
-                event -> events.publish(conversationId, event));
+                event -> {
+                    // 루트 실행이 생기면 Hermes 로 보내기 전에 카드를 띄운 turn 의 브라우저 차례 자리를 물려받는다
+                    if (ChatEvent.STARTED.equals(event.type())) {
+                        loginTurns.continued(continuation.user().id(), continuation.originExecutionId(), event.executionId());
+                    }
+                    events.publish(conversationId, event);
+                });
         } catch (RuntimeException ex) {
             log.warn("로그인 뒤 이어 가기에 실패했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
             ErrorCode code = ex instanceof ApiException api ? api.code() : ErrorCode.INTERNAL_ERROR;

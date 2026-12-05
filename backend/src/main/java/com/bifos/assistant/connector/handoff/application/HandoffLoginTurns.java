@@ -35,4 +35,25 @@ public class HandoffLoginTurns {
             log.warn("로그인 카드 요청을 브라우저 차례 줄에 알리지 못했다 kind={}", ex.getClass().getSimpleName());
         }
     }
+
+
+    /**
+     * 로그인을 마치고 이어 가는 turn 이 그 카드를 띄운 실행의 차례 자리를 물려받게 한다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」). 이어 가는 turn 은 루트
+     * 실행이 새로 생겨 열쇠가 다르다. 물려받지 않으면 카드를 띄운 turn 의 열쇠가 쓰지 않는 것으로 풀리고, 이어 가는 turn 은 그사이 줄에 선 일의 뒤에 선다.
+     * 실패해도 이어 가기는 그대로 한다.
+     */
+    public void continued(Long userId, Long originExecutionId, Long executionId) {
+        try {
+            if (originExecutionId == null || executionId == null) {
+                return;
+            }
+            var origin = executions.findById(originExecutionId).filter(execution -> userId.equals(execution.userId()));
+            var next = executions.findById(executionId).filter(execution -> userId.equals(execution.userId()));
+            if (origin.isPresent() && next.isPresent()) {
+                turns.handOver(userId, BrowserTurnKeys.of(origin.get()), BrowserTurnKeys.of(next.get()));
+            }
+        } catch (RuntimeException ex) {
+            log.warn("이어 가는 turn 에 브라우저 차례 자리를 넘기지 못했다 kind={}", ex.getClass().getSimpleName());
+        }
+    }
 }

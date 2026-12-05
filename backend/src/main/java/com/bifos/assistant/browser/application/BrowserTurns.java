@@ -229,6 +229,45 @@ public class BrowserTurns {
 
 
     /**
+     * 앞 열쇠의 자리를 새 열쇠가 물려받는다. 로그인을 마치고 같은 답을 이어 가는 turn 이 카드를 띄운 turn 의 차례를 잇게 한다(multi-task-card 설계
+     * 「비서의 먼저 로그인(PR4)」). 앞 열쇠가 차례를 쥐었으면 새 열쇠가 받은 차례처럼 쥐고, 기다리는 줄에 섰으면 그 자리에 서고, 로그인 시간이 지나 놓았던
+     * 열쇠면 줄 맨 앞에 선다(스펙 DECISION36). 앞 열쇠가 줄에 없으면 아무것도 하지 않는다.
+     */
+    public void handOver(Long userId, String from, String to) {
+        Line line = lines.get(userId);
+        if (line == null || from.equals(to)) {
+            return;
+        }
+        Optional<String> granted = Optional.empty();
+        synchronized (line) {
+            if (!inLine(line, from)) {
+                return;
+            }
+            touch(line, from);
+            touch(line, to);
+            if (line.holder != null && line.holder.key.equals(from)) {
+                line.waiting.remove(to);
+                line.holder = new Holder(to, clock.instant());
+            } else if (line.waiting.contains(from)) {
+                List<String> order = new ArrayList<>(line.waiting);
+                order.remove(to);
+                order.set(order.indexOf(from), to);
+                line.waiting.clear();
+                line.waiting.addAll(order);
+            } else if (line.lapsed.contains(from)) {
+                toFront(line, to);
+                granted = promote(line);
+            }
+            line.lapsed.remove(from);
+            line.parking.remove(from);
+            line.blocked.remove(from);
+            line.notifyAll();
+        }
+        granted.ifPresent(next -> publish(userId, next));
+    }
+
+
+    /**
      * 그 사용자의 쥔 쪽과 기다리는 쪽이 아직 살아 있는지 묻고 끝난 것을 뺀다. 로그인을 기다리는 쪽은 로그인 시간을, 차례를 받고 쓰지 않은 쪽은 받은 뒤 시간을 본다.
      * turn 이 닫히거나 하위 작업이 멈춘 뒤와 주기마다 부른다. 상태를 묻는 동안은 줄을 잠그지 않는다.
      */
