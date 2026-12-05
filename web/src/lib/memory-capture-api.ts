@@ -4,14 +4,21 @@ import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
  * 에이전트가 대화에서 남긴 기억 기록 한 줄이다. `ChatDtos.MemoryCaptureView` 를 그대로 받는다.
  *
  * <p>`status` 는 항목의 지금 승인 상태다. 제안(`PROPOSED`)을 받아들이면 `kind` 는 그대로 두고 `ACCEPTED` 가 된다.
+ * 대화에서 지운 기록(`FORGOTTEN`, `FORGOTTEN_PART`)은 본문이 없고, 통째 지운 항목이나 확정되어 없는 항목은 `status` 가 `FORGOTTEN` 이다.
  */
 export type MemoryCapture = {
   id: number;
   memoryId: number;
   executionId: number;
   answerExecutionId?: number | null;
-  kind: "CREATED" | "UPDATED" | "PROPOSED" | "ARCHIVED";
-  status: "ACCEPTED" | "PROPOSED" | "REJECTED";
+  kind:
+    | "CREATED"
+    | "UPDATED"
+    | "PROPOSED"
+    | "ARCHIVED"
+    | "FORGOTTEN"
+    | "FORGOTTEN_PART";
+  status: "ACCEPTED" | "PROPOSED" | "REJECTED" | "FORGOTTEN";
   title: string;
   content: string;
   alwaysInject: boolean;
@@ -25,12 +32,16 @@ export type MemoryCapture = {
   documentKey?: string | null;
   /** 그 항목이 보관(제안이면 보관 제안)이다. */
   archive?: boolean;
+  /** 지금 되돌릴 수 있다. 지우기 기록은 같은 대화의 다음 메시지 전이고 24시간 안일 때만 참이다. */
+  undoable?: boolean;
 };
 
 const READ_FAILED = "기억 기록을 읽지 못했어요.";
 const ACT_FAILED = "처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 const UNDO_CONFLICT =
   "그 뒤에 바뀌어 되돌릴 수 없어요. 기억 화면에서 고쳐 주세요.";
+/** 지우기를 되돌리지 못했을 때의 안내다. 다음 메시지를 보냈거나 24시간이 지나 지우기가 확정됐다. */
+export const FORGET_UNDO_CONFLICT = "다음 메시지를 보낸 뒤라 되돌릴 수 없어요.";
 
 export const readMemoryCaptures = (conversationId: string) =>
   memoryRequest<MemoryCapture[]>(
@@ -38,9 +49,10 @@ export const readMemoryCaptures = (conversationId: string) =>
     READ_FAILED,
   );
 
-/** 되돌린다. 그 뒤에 바뀐 항목은 되돌릴 수 없다는 안내를 준다. */
+/** 되돌린다. 되돌릴 수 없으면 `conflictMessage` 를 안내로 준다. 기본은 그 뒤에 바뀐 항목의 안내다. */
 export async function undoMemoryCapture(
   id: number,
+  conflictMessage: string = UNDO_CONFLICT,
 ): Promise<MemoryApiResult<null>> {
   const result = await memoryRequest<null>(
     `/api/memory-captures/${id}/undo`,
@@ -48,7 +60,7 @@ export async function undoMemoryCapture(
     { method: "POST" },
   );
   return !result.ok && result.code === "MEMORY_REVISION_CONFLICT"
-    ? { ...result, message: UNDO_CONFLICT }
+    ? { ...result, message: conflictMessage }
     : result;
 }
 

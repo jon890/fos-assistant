@@ -205,3 +205,88 @@ test("합치기가 아닌 기록 줄은 합친 제목을 보이지 않는다", a
   await expect(page.getByTestId("memory-capture")).toContainText("기억했어요");
   await expect(page.getByTestId("memory-capture-replaced")).toHaveCount(0);
 });
+
+test("대화에서 지운 기록은 본문 없는 지웠어요 줄과 되돌리기를 보이고 되돌리면 사라진다", async ({
+  page,
+}) => {
+  const forgotten = capture(0, {
+    kind: "FORGOTTEN",
+    status: "FORGOTTEN",
+    title: "매운 음식",
+    content: "",
+    undoable: true,
+  });
+  const { state } = await open(page, "지운 기억 기록 검사 하나", [forgotten]);
+  const undone: string[] = [];
+  await page.route("**/api/memory-captures/*/undo", (route: Route) => {
+    undone.push(route.request().url());
+    state.captures = [];
+    return route.fulfill({ status: 204 });
+  });
+
+  const row = page.getByTestId("memory-capture");
+  await expect(row).toHaveAttribute("data-kind", "FORGOTTEN");
+  await expect(row).toContainText("지웠어요: 매운 음식");
+  await expect(page.getByTestId("memory-capture-content")).toHaveCount(0);
+  await expect(page.getByTestId("memory-capture-edit")).toHaveCount(0);
+  await page.getByTestId("memory-capture-undo").click();
+
+  await expect(page.getByTestId("memory-captures")).toHaveCount(0);
+  expect(undone).toHaveLength(1);
+});
+
+test("되돌릴 수 없는 지우기 기록은 되돌리기 없이 머리 글만 보인다", async ({
+  page,
+}) => {
+  await open(page, "지운 기억 기록 검사 둘", [
+    capture(0, {
+      kind: "FORGOTTEN",
+      status: "FORGOTTEN",
+      title: "",
+      content: "",
+      undoable: false,
+    }),
+    capture(0, {
+      id: 2,
+      memoryId: 102,
+      kind: "FORGOTTEN_PART",
+      status: "ACCEPTED",
+      title: "음식",
+      content: "",
+      undoable: false,
+    }),
+  ]);
+
+  const rows = page.getByTestId("memory-capture");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveText("지웠어요");
+  await expect(rows.nth(1)).toContainText("기억 일부를 지웠어요: 음식");
+  await expect(page.getByTestId("memory-capture-undo")).toHaveCount(0);
+});
+
+test("지우기를 되돌리지 못하면 다음 메시지를 보낸 뒤라는 안내를 보인다", async ({
+  page,
+}) => {
+  await open(page, "지운 기억 기록 검사 셋", [
+    capture(0, {
+      kind: "FORGOTTEN",
+      status: "FORGOTTEN",
+      title: "매운 음식",
+      content: "",
+      undoable: true,
+    }),
+  ]);
+  await page.route("**/api/memory-captures/*/undo", (route: Route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: "MEMORY_REVISION_CONFLICT", message: "the forget can no longer be undone" },
+    }),
+  );
+
+  await page.getByTestId("memory-capture-undo").click();
+
+  await expect(
+    page.getByTestId("memory-captures").getByRole("alert"),
+  ).toContainText("다음 메시지를 보낸 뒤라 되돌릴 수 없어요.",
+  );
+});
