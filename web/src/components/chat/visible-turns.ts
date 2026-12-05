@@ -13,6 +13,11 @@ import type { Turn } from "./message-types";
 import { splitByRanges, type PageRange } from "../../lib/message-pages.ts";
 import { isSteerTurn } from "./steer.ts";
 
+/** 아직 저장되지 않고 흐르는 답 줄이다. 저장되기 전의 줄은 임시 문자열 id 를 갖는다 */
+export function isPendingAnswer(turn: Turn): boolean {
+  return typeof turn.id === "string" && turn.id.startsWith("assistant-");
+}
+
 /** 대화 목록에 그릴 줄 하나와 그 줄에 붙는 판 정보다. */
 export type VisibleTurn = {
   turn: Turn;

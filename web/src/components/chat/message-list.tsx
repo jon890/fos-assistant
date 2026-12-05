@@ -12,7 +12,7 @@ import { useLiveAvatar, WaitingIndicator } from "./waiting-indicator";
 import { OutgoingMessageView } from "./outgoing-message";
 import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
-import { pagedVisibleTurns } from "./visible-turns";
+import { isPendingAnswer, pagedVisibleTurns } from "./visible-turns";
 import { useListAskCards } from "./use-list-ask-cards";
 import type { ReplyQuote } from "./ask-replies";
 import { isSteerTurn } from "./steer";
@@ -82,10 +82,7 @@ export function MessageList({
   const openFailedTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(openFailedTimer.current), []);
   const streamedAnswer = turns.some(
-    (turn) =>
-      typeof turn.id === "string" &&
-      turn.id.startsWith("assistant-") &&
-      turn.content,
+    (turn) => isPendingAnswer(turn) && turn.content,
   );
   const { visible, latestView, gapAfter } = useMemo(
     () => pagedVisibleTurns(turns, paging.pages.ranges, selectedVersions),
@@ -217,25 +214,16 @@ export function MessageList({
               {/* 끼어든 옮긴 줄과 알림 줄은 마지막 답 판정에서 뺀다. 그 뒤에 와도 다시 생성과 답하기가 남는다 */}
               {visible.map(
                 (
-                  {
-                    turn,
-                    userVersion,
-                    answerVersion,
-                    afterSystem,
-                    afterSteer,
-                    continued,
-                  },
+                  { turn, userVersion, answerVersion, afterSystem, afterSteer },
                   index,
                 ) => {
-                  const pendingAssistant =
-                    typeof turn.id === "string" &&
-                    turn.id.startsWith("assistant-");
+                  const pendingAssistant = isPendingAnswer(turn);
                   const isLastRegular = lastRegularId === turn.id;
                   return (
                     <Fragment key={turn.id}>
                       <MessageBubble
                         turn={turn}
-                        continued={continued}
+                        continued={visible[index]?.continued}
                         conversationId={conversationId}
                         onOpenSaved={openSaved}
                         initialActivityExpanded={
