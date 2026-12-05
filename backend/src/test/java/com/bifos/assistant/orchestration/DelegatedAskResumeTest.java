@@ -18,11 +18,13 @@ import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.user.domain.AppUser;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -191,7 +193,7 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("답의 모양이 틀리거나 그 일의 질문이 아니면 거절하고 아무것도 적지 않는다")
+    @DisplayName("답의 모양이 틀리거나, 그 일의 질문이 아니거나, 다른 사용자가 답하면 거절하고 아무것도 적지 않는다")
     void rejectsMalformedOrForeignAnswer() {
         AgentExecution origin = originTurn();
         String mark = held("거절");
@@ -199,6 +201,10 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
         DelegatedSubtask running = runningRow(workId);
         open(running.currentExecutionId());
         Long askId = running.currentExecutionId();
+        AppUser mom = users.save(AppUser.of("subtask-mom@example.com", "mom", dad.groupId(), UserRole.MEMBER));
+
+        assertThatThrownBy(() -> answers.answer(mom.id(), origin.conversationId(), workId, askId, List.of(List.of("국민카드"))))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
 
         assertThatThrownBy(() -> answers.answer(dad.id(), origin.conversationId(), workId, askId, List.of(List.of("국민카드", "현대카드"))))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
