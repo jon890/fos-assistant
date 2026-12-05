@@ -95,7 +95,7 @@ class ContractShapeTest {
     @DisplayName("본문 없이 204 로 끝나는 연산은 200 이 아니라 204 를 적는다")
     void noContentOperationsDeclare204() {
         for (String key : List.of("POST /api/v1/browser/screen/input", "DELETE /api/v1/browser", "POST /api/v1/browser/takeover",
-            "POST /api/v1/browser/give-back", "DELETE /api/v1/admin/browsers/{id}", "DELETE /api/v1/chat/conversations/{conversationId}", "POST /internal/hermes/attachment-inspect/validate")) {
+            "POST /api/v1/browser/give-back", "DELETE /api/v1/admin/browsers/{id}", "DELETE /api/v1/chat/conversations/{conversationId}", "POST /internal/hermes/attachment-inspect/validate", "DELETE /api/v1/tasks/{taskId}", "POST /internal/hermes/found-links")) {
             assertThat(operation(key).getResponses()).as(key).containsKey("204").doesNotContainKey("200");
         }
     }
@@ -199,5 +199,41 @@ class ContractShapeTest {
         Schema<?> canonical = schemas.get("CanonicalDraft");
         assertThat(canonical.getProperties().get("tags").getType()).isEqualTo("array");
         assertThat(canonical.getProperties().get("blocks").getType()).isEqualTo("array");
+    }
+
+
+    @Test
+    @DisplayName("파일과 이미지를 돌려주는 연산은 JSON 이 아니라 실제 미디어 타입의 binary 로 적는다")
+    void binaryOperationsDeclareBinaryContent() {
+        for (String key : List.of("GET /api/v1/artifact-vault/{id}/archive", "GET /api/v1/artifact-vault/{id}/content",
+            "GET /api/v1/artifact-vault/{id}/files/{path}", "GET /api/v1/chat/conversations/{conversationId}/files/{path}",
+            "GET /api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}", "GET /api/v1/workspace/files/{path}",
+            "GET /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-frame",
+            "POST /internal/hermes/image-source", "POST /internal/hermes/attachment-inspect")) {
+            var content = operation(key).getResponses().get("200").getContent();
+            assertThat(content).as(key).isNotNull().doesNotContainKey("application/json");
+            content.values().forEach(media -> {
+                assertThat(media.getSchema().getType()).as(key).isEqualTo("string");
+                assertThat(media.getSchema().getFormat()).as(key).isEqualTo("binary");
+            });
+        }
+        assertThat(operation("GET /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-frame").getResponses())
+            .containsKey("204");
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드 요청은 base64 문자열이 아니라 JSON 객체로 적는다")
+    void loginCardBodiesAreObjects() {
+        String base = "POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login";
+        for (String suffix : List.of("", "/action", "/method")) {
+            Schema<?> body = resolve(operation(base + suffix).getRequestBody().getContent().get("application/json").getSchema());
+            assertThat(body.getType()).as(suffix).isEqualTo("object");
+            assertThat(body.getAdditionalProperties()).as(suffix).isEqualTo(false);
+        }
+        Schema<?> action = resolve(operation(base + "/action").getRequestBody().getContent().get("application/json").getSchema());
+        assertThat(action.getRequired()).containsExactly("action");
+        Schema<?> method = resolve(operation(base + "/method").getRequestBody().getContent().get("application/json").getSchema());
+        assertThat(method.getRequired()).containsExactlyInAnyOrder("name", "label");
     }
 }
