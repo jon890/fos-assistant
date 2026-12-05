@@ -9,7 +9,6 @@ import com.bifos.assistant.connector.handoff.domain.WaitingRow;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ElsewhereWaits {
 
     /** 사람의 답을 기다리는 승인 줄의 상태다. 주인이 확인한 {@code UNKNOWN} 은 빼고 센다. */
-    static final Set<ActionStatus> WAITING = EnumSet.of(ActionStatus.PENDING, ActionStatus.UNKNOWN);
+    static final Set<ActionStatus> WAITING = ActionStatus.AWAITING_ANSWER;
 
     private final ConnectorHandoffRepository actions;
     private final OwnConversations conversations;

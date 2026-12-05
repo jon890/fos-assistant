@@ -9,6 +9,7 @@ import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.purge.application.ConversationPurger;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.FollowUpSuggestions;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
@@ -43,6 +44,9 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
     @Autowired
     FollowUpRepository followUpRows;
+
+    @Autowired
+    FollowUpSuggestions suggestions;
 
     @Autowired
     FollowUpSuggestionBodies bodies;
@@ -237,6 +241,23 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
         assertThat(outcomes)
             .containsExactly(SuggestionOutcome.INVALID, SuggestionOutcome.INVALID, SuggestionOutcome.CREATED);
         assertThat(rowsOf(user)).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("실행 번호 묶음이 낸 제안 수는 아직 PROPOSED 인 줄만 세고 받아들인 줄과 다른 실행의 줄은 세지 않는다")
+    void countsOnlyProposedRowsOfExecutions() throws InterruptedException {
+        CurrentUser user = owner();
+        Agent agent = newAgent(user);
+        wake(user, agent, suggestionOutput());
+        Long executionId = rowsOf(user).getFirst().proposedByExecutionId();
+        assertThat(suggestions.countProposedBy(List.of(executionId))).isEqualTo(2);
+
+        followUps.accept(user, rowsOf(user).getFirst().publicId());
+
+        assertThat(suggestions.countProposedBy(List.of(executionId))).isEqualTo(1);
+        assertThat(suggestions.countProposedBy(List.of(executionId + 1_000_000))).isZero();
+        assertThat(suggestions.countProposedBy(List.of())).isZero();
     }
 
 

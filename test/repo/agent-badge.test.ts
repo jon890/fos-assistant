@@ -10,7 +10,6 @@ import {
   autoColor,
   badgeColorClass,
   capabilitiesLine,
-  initialOf,
 } from "../../web/src/lib/agent-badge.ts";
 
 const AGENT_DOMAIN = join(
@@ -45,10 +44,7 @@ test("고른 색이 있으면 그 색을, 모르는 값이면 자동 색을 쓴�
   assert.equal(badgeColorClass("PINK", "x"), badgeColorClass(null, "x"));
 });
 
-test("머리글자와 할 수 있는 일 줄", () => {
-  assert.equal(initialOf(" 비서"), "비");
-  assert.equal(initialOf(null), "?");
-  assert.equal(initialOf("🍳 요리"), "🍳");
+test("할 수 있는 일 줄", () => {
   assert.equal(capabilitiesLine({ connectors: ["네이버 쇼핑"], skills: ["장보기"] }), "네이버 쇼핑 · 장보기");
   assert.equal(capabilitiesLine(undefined), "");
 });

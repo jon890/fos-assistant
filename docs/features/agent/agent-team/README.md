@@ -32,7 +32,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 | 답과 대화 머리 | 그 대화의 에이전트 아이콘·색·이름. 값은 대화 줄(`ConversationView` 의 `agentIcon`, `agentColor`)에서 온다. 이름표는 늘 지금 값이다. 좁은 화면의 잠긴 대화는 이름 대신 이름표만 보인다 |
 | 에이전트 목록 | 이름표, 이름, 소개 한 줄과 그 아래 할 수 있는 일. 소개가 없으면 할 수 있는 일만 보인다 |
 | 기본 대화의 시작 화면 | 기본 비서의 이름표와 이름 |
-| 아이콘이나 색을 고르지 않았다 | 이름 첫 글자와 `code` 로 정한 자동 색 |
+| 아이콘이나 색을 고르지 않았다 | 배지 없는 젤리와 `code` 로 정한 자동 색. 이름표는 어디서나 움직이지 않는 젤리 캐릭터이고 비서는 살구빛이다([화면에서 잘 보이는 비서](../../chat/assistant-presence/README.md)) |
 
 ### 플러그인이 없어진 에이전트
 
@@ -124,6 +124,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 **기본 비서는 주인이 요청자이고 profile 이 요청자의 기본 profile(`allowed_person.hermes_profile`)인 에이전트다.** 칸을 두지 않는다(`PrimaryAgents`).
 에이전트 지우기는 profile 이 허용 목록의 누군가의 기본 profile 인 에이전트를 주인도 `ADMIN` 도 지우지 못하게 `PRIMARY_AGENT_PROTECTED` 로 거절한다. 그런 에이전트는 첫 로그인이 만든 것뿐이다. 끄기는 관리자 경로에만 있다. 사람을 허용 목록에서 지울 때의 정리는 이 판정을 타지 않는다.
 에이전트 목록 응답(`GET /api/v1/agents`)의 `primary` 가 그 에이전트가 요청자의 기본 비서인지 알려 주고, 상세 화면은 이 값이 참이면 「에이전트 지우기」 단추를 그리지 않고 「기본 비서는 지울 수 없어요.」 를 보인다.
+관리 목록과 수정 응답(`/api/v1/admin/agents`)의 `primary` 는 요청자가 아니라 주인을 기준으로, 그 에이전트가 주인의 기본 비서인지 알려 준다. 관리자 영역의 상세는 이 값으로 다른 사용자의 비서를 살구빛으로 그리고 이모지와 색 고르기를 숨긴다. 주인을 다른 사용자로 바꾼 옛 비서는 거짓이다.
 
 대화방은 지우지 않고 이어 쓰는 대화다. 그 대화에서 바깥 글을 읽는 도구나 맡기기, 맡긴 결과를 전하는 turn 이 한 번이라도 돌면 그 뒤에 남긴 기억에는 바깥 글 표시가 붙는다. 저장은 막지 않는다. [Memory](../../memory/memory/README.md) 의 "출처 표시" 가 대화 전체를 보기 때문이다. 예약 작업 turn 은 세지 않고, 옮긴 줄을 답장으로 집은 대화는 바깥 글로 본다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION52).
 
