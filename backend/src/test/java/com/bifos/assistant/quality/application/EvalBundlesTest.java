@@ -51,6 +51,21 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("올리브영과 쿠팡 결제 내역 문항은 읽기 도구의 성공을 요구하고 채워도 유지된다")
+    void paymentHistoryQuestionsRequireSuccessfulRead() {
+        var questions = load("classpath:quality/bundles/").find("task-knowledge").orElseThrow().questions().stream()
+            .filter(item -> item.id().endsWith("-payment-history")).toList();
+
+        assertThat(questions).hasSize(2).allSatisfy(question -> {
+            assertThat(question.expect().toolsSucceeded()).containsExactly("task_knowledge_read");
+            assertThat(question.expect().sectionsRead()).hasSize(1).allSatisfy(ref -> assertThat(ref).matches("repo:(oliveyoung|coupang)#payment-history"));
+            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().toolsSucceeded()).containsExactly("task_knowledge_read");
+            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().sectionsRead()).isEqualTo(question.expect().sectionsRead());
+        });
+    }
+
+
+    @Test
     @DisplayName("지난 선택 카드 문항은 셋째 차례가 첫 차례의 답을 가리킨다")
     void readsReplyToTurns() {
         EvalQuestion question = load("classpath:quality/bundles/").find("open-ask-cards").orElseThrow().questions().getFirst();
