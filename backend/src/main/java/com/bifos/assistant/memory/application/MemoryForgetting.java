@@ -23,7 +23,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -97,7 +101,7 @@ public class MemoryForgetting {
         Instant at = now();
         MemoryCaptureKind kind;
         if (remainingContent == null) {
-            List<Long> older = memories.findIdsSupersededByMemory(memory.id());
+            List<Long> older = supersededChain(memory.id());
             toForgotten(user.id(), memory, at);
             older.forEach(id -> memories.findByIdForUpdate(id)
                 .filter(row -> row.status() == MemoryStatus.ACCEPTED)
@@ -158,7 +162,7 @@ public class MemoryForgetting {
             if (memory.status() != MemoryStatus.FORGOTTEN) {
                 throw conflict("the memory is not waiting to be forgotten");
             }
-            List<Long> older = memories.findIdsSupersededByMemory(memory.id());
+            List<Long> older = supersededChain(memory.id());
             restore(user.id(), memory, at);
             older.forEach(id -> memories.findByIdForUpdate(id)
                 .filter(row -> row.status() == MemoryStatus.FORGOTTEN)
@@ -278,6 +282,23 @@ public class MemoryForgetting {
     }
 
 
+    /** 이 기억이 대신한 옛 줄을 여러 단계로 따라가 모두 낸다. 여러 번 합쳐 A 를 B 가, B 를 C 가 대신했으면 C 의 옛 줄은 B 와 A 다. */
+    private List<Long> supersededChain(Long memoryId) {
+        List<Long> found = new ArrayList<>();
+        Set<Long> seen = new HashSet<>(Set.of(memoryId));
+        Deque<Long> next = new ArrayDeque<>(List.of(memoryId));
+        while (!next.isEmpty()) {
+            for (Long older : memories.findIdsSupersededByMemory(next.poll())) {
+                if (seen.add(older)) {
+                    found.add(older);
+                    next.add(older);
+                }
+            }
+        }
+        return found;
+    }
+
+
     /** 쓰는 중 주제 문서인가. 기억 항목이거나 문서이고, 받아들였고, 대체되지 않았다. 출처 원문과 제안, 거절, 대기 줄은 아니다. */
     private static boolean topicDocument(Memory memory) {
         return memory.status() == MemoryStatus.ACCEPTED
@@ -305,7 +326,7 @@ public class MemoryForgetting {
     /** 지우기 대기 줄과 그 줄과 함께 대기로 바꾼 옛 대체 줄을 지운다. 부르는 쪽의 트랜잭션 안에서 돈다. */
     private void eraseForgotten(Long memoryId) {
         Instant at = now();
-        for (Long older : memories.findIdsSupersededByMemory(memoryId)) {
+        for (Long older : supersededChain(memoryId)) {
             memories.findByIdForUpdate(older).filter(row -> row.status() == MemoryStatus.FORGOTTEN).ifPresent(row -> erase(row, at));
         }
         erase(memories.findByIdForUpdate(memoryId).orElseThrow(), at);

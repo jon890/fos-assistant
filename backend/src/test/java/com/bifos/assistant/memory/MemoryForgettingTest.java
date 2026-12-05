@@ -352,6 +352,30 @@ class MemoryForgettingTest {
 
 
     @Test
+    @DisplayName("여러 번 합쳐 대신한 옛 줄도 모든 단계가 함께 대기가 되고, 되돌리면 함께 돌아오며, 확정하면 함께 지워진다")
+    void supersededChainFollows() {
+        Memory oldest = memory("매운 음식을 못 먹는다");
+        Memory middle = memory("매운 음식과 해산물을 못 먹는다");
+        Memory newest = memory("매운 음식과 해산물, 견과류를 못 먹는다");
+        MemorySupersedeRows.supersede(jdbc, oldest.id(), middle.id());
+        MemorySupersedeRows.supersede(jdbc, middle.id(), newest.id());
+
+        forget(newest.id(), null);
+        assertThat(memories.findById(oldest.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
+        assertThat(memories.findById(middle.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
+
+        forgetting.undo(DAD, captureOf(newest.id()));
+        assertThat(memories.findById(oldest.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
+
+        forget(newest.id(), null);
+        forgetting.settle(newest.id());
+        assertThat(memories.findById(oldest.id())).isEmpty();
+        assertThat(memories.findById(middle.id())).isEmpty();
+        assertThat(revisionsOf(oldest.id())).allSatisfy(revision -> assertThat(revision.blanked()).isTrue());
+    }
+
+
+    @Test
     @DisplayName("지운 기억의 앞선 기억했어요 기록은 되돌리지 못한다")
     void earlierCaptureCannotBeUndone() {
         Memory memory = memory("매운 음식을 못 먹는다");
