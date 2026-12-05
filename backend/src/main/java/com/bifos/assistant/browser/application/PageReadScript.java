@@ -182,7 +182,11 @@ final class PageReadScript {
         String text = value.path("text").asString("");
         // 사이트는 식이 실제로 돈 문서의 주소에서 얻는다. 앞서 조회한 탭 목록의 주소는 그 사이 바뀌었을 수 있다
         String documentSite = BlockedSites.host(value.path("url").asString(""));
-        return new PageRead(PageReadStatus.OK, documentSite.isEmpty() ? site : documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
+        if (documentSite.isEmpty()) {
+            // 식이 돈 문서의 주소를 확인하지 못하면 어느 사이트의 글인지 알 수 없어 버린다
+            return PageRead.failed(PageReadStatus.PAGE_CHANGED);
+        }
+        return new PageRead(PageReadStatus.OK, documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value, allowed),
             "");
