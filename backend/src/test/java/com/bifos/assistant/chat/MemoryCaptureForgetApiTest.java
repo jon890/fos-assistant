@@ -269,7 +269,7 @@ class MemoryCaptureForgetApiTest {
 
 
     private static byte[] readMigration() {
-        try (var in = MemoryCaptureForgetApiTest.class.getResourceAsStream("/db/migration/V20261204150018__expire_pending_memory_forget.sql")) {
+        try (var in = MemoryCaptureForgetApiTest.class.getResourceAsStream("/db/migration/V20261204150024__expire_pending_memory_forget.sql")) {
             assertThat(in).isNotNull();
             return in.readAllBytes();
         } catch (IOException ex) {
