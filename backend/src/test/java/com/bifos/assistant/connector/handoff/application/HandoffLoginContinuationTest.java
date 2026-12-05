@@ -193,14 +193,36 @@ class HandoffLoginContinuationTest {
 
 
     @Test
-    @DisplayName("미룬 이어 가기를 열지 못하면(배포 중) 카드를 띄우는 일을 부르고 버린다")
+    @DisplayName("배포가 새 실행을 받지 않는 동안 끝난 이어 가기는 미뤘다가 받지 않기가 풀린 뒤 다음 turn 을 정하는 자리가 연다")
+    void defersWhileDeployIsDrained() {
+        when(intake.admitFollowUp()).thenReturn(Optional.empty());
+        when(close.getAsBoolean()).thenReturn(true);
+        Runnable announce = mock(Runnable.class);
+
+        assertThat(continuation.resumeWhenIdle(login(HandoffNeed.LOGIN), announce)).isTrue();
+        assertThat(continuation.conversations()).containsExactly(CONVERSATION_ID);
+        assertThat(continuation.start(CONVERSATION_ID)).as("아직 받지 않으면 그대로 둔다").isTrue();
+        verifyNoInteractions(close, tasks, announce);
+
+        when(intake.admitFollowUp()).thenReturn(Optional.of(new Admission(() -> {
+        })));
+        assertThat(continuation.start(CONVERSATION_ID)).isTrue();
+        verify(close).getAsBoolean();
+        verify(tasks).start(anyString(), any());
+        assertThat(continuation.conversations()).isEmpty();
+        verifyNoInteractions(announce);
+    }
+
+
+    @Test
+    @DisplayName("미룬 이어 가기를 바쁨이나 배포 밖의 까닭으로 열지 못하면 카드를 띄우는 일을 부르고 버린다")
     void announcesWhenDeferredContinuationCannotStart() {
         when(turns.open(OWNER.id(), CONVERSATION_ID)).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
         when(turns.markOf(CONVERSATION_ID)).thenReturn(new TurnMark(true, null));
         Runnable announce = mock(Runnable.class);
         assertThat(continuation.resumeWhenIdle(login(HandoffNeed.LOGIN), announce)).isTrue();
 
-        when(intake.admitFollowUp()).thenReturn(Optional.empty());
+        doThrow(new ApiException(ErrorCode.FORBIDDEN, "agent")).when(agents).requireStartable(OWNER, "assistant");
         assertThat(continuation.start(CONVERSATION_ID)).isFalse();
 
         verify(announce).run();

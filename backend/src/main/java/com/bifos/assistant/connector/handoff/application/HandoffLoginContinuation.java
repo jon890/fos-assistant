@@ -29,9 +29,9 @@ import org.springframework.stereotype.Service;
  * 이어 간다. 정해 둔 글은 Hermes 입력에만 쓰고, 답은 카드가 있던 답의 이어짐으로 저장한다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」,
  * 스펙 DECISION26, DECISION35). 하위 작업 실행의 넘기기는 여기를 거치지 않고 그 하위 작업이 다시 실행된다.
  *
- * <p>다시 로그인이 뒤에서 끝났는데 카드를 띄운 turn 이 아직 돌면 이어 가는 turn 을 열 수 없다. 미뤄 두고, 그 대화의 다음 turn 을 정하는 자리
- * ({@code NextTurnDispatcher})가 turn 이 닫힐 때 대기 메시지보다 먼저 연다({@link #resumeWhenIdle}, {@link HeldContinuations}). 미룬 것은 메모리에만
- * 있어 서버가 다시 뜨면 사라지고, 열린 카드가 남아 사람이 「다 했어요」 로 이어 간다.
+ * <p>다시 로그인이 뒤에서 끝났는데 카드를 띄운 turn 이 아직 돌거나 배포가 새 실행을 받지 않으면 이어 가는 turn 을 열 수 없다. 미뤄 두고, 그 대화의
+ * 다음 turn 을 정하는 자리({@code NextTurnDispatcher})가 turn 이 닫히거나 받지 않기가 풀릴 때 대기 메시지보다 먼저 연다({@link #resumeWhenIdle},
+ * {@link HeldContinuations}). 미룬 것은 메모리에만 있어 서버가 다시 뜨면 사라지고, 열린 카드가 남아 사람이 「다 했어요」 로 이어 간다.
  */
 @Slf4j
 @Service
@@ -132,12 +132,12 @@ class HandoffLoginContinuation implements HeldContinuations {
             }
             return true;
         } catch (ApiException ex) {
-            if (ex.code() != ErrorCode.CONVERSATION_BUSY) {
+            if (!deferrable(ex)) {
                 throw ex;
             }
             deferred.put(continuation.conversationId(), new Deferred(continuation, onClosed));
-            // 넣는 사이에 turn 이 닫혔으면 다음 turn 을 정하는 자리가 이미 지나갔다. 한 번 더 본다
-            if (!turns.markOf(continuation.conversationId()).running()) {
+            // 넣는 사이에 turn 이 닫혔으면 다음 turn 을 정하는 자리가 이미 지나갔다. 한 번 더 본다. 배포 중이면 받지 않기가 풀릴 때 그 자리가 연다
+            if (ex.code() == ErrorCode.CONVERSATION_BUSY && !turns.markOf(continuation.conversationId()).running()) {
                 start(continuation.conversationId());
             }
             return true;
@@ -151,7 +151,7 @@ class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
-    /** 미룬 이어 가기가 있으면 연다. 다시 바쁘면 다음 닫힘까지 그대로 둔다. 그 밖의 까닭으로 열지 못하면 카드를 띄우는 일을 부르고 버린다. */
+    /** 미룬 이어 가기가 있으면 연다. 다시 바쁘거나 배포 중이면 다음 차례까지 그대로 둔다. 그 밖의 까닭으로 열지 못하면 카드를 띄우는 일을 부르고 버린다. */
     @Override
     public boolean start(Long conversationId) {
         Deferred waiting = deferred.remove(conversationId);
@@ -161,7 +161,7 @@ class HandoffLoginContinuation implements HeldContinuations {
         try {
             return resume(waiting.continuation()) == HandoffCloseResult.RESUMED;
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.CONVERSATION_BUSY) {
+            if (deferrable(ex)) {
                 deferred.putIfAbsent(conversationId, waiting);
                 return true;
             }
@@ -180,6 +180,12 @@ class HandoffLoginContinuation implements HeldContinuations {
      */
     static String doneText(String site, HandoffNeed need) {
         return "[" + site + "] " + (need == HandoffNeed.CONNECTION ? CONNECTION_DONE : LOGIN_DONE) + " " + OTHERS_KEPT;
+    }
+
+
+    /** 대화가 바쁘거나 배포가 새 실행을 받지 않는 동안이라 뒤에 다시 열 수 있는 거절이다. */
+    private static boolean deferrable(ApiException ex) {
+        return ex.code() == ErrorCode.CONVERSATION_BUSY || ex.code() == ErrorCode.SERVICE_UPDATING;
     }
 
 
