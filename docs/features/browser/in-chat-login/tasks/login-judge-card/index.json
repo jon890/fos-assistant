@@ -1,0 +1,86 @@
+{
+  "name": "login-judge-card",
+  "description": "로그인 카드의 조회와 넣기, 누르기를 모델 판단으로 바꾸고 2026-12-05 운영 확인의 카드 문제 셋을 고친다(PR8a2)",
+  "pr_scope": "화면 요약과 판단 호출을 만들어 로그인 카드의 조회, 값 넣기, 단추 누르기가 판단 결과를 쓰게 하고 승인 낱말과 단추 글 모양 규칙을 지우며 웹의 새 단계와 카드 문제 셋을 고친다.",
+  "deferred": [
+    {
+      "what": "PR8b: 2단계 인증 요청, 로그인 끝 확인(끝은 지금처럼 호스트를 떠난 판정과 간편 로그인 끝 규칙이 정한다), 다시 로그인과 기억한 방식의 site, 웹 한 카드와 닫힌 넘기기, 카드가 받는 단계 넓히기",
+      "why": "PR8a2 가 운영 코드 줄 상한에 닿고 설계 DECISION48 의 나눔이 PR8b 로 정했다",
+      "after": "PR8a2 머지"
+    },
+    {
+      "what": "간편 로그인 계정 단계의 판단과, 카드가 닫힐 때 도는 판단 실행 취소",
+      "why": "간편 로그인 끝 규칙을 판단으로 옮기는 PR8b 와 같은 코드다. 판단 실행은 진행 기록의 상한(20번)과 실행 상한 시간 안에서 끝난다",
+      "after": "PR8a2 머지"
+    },
+    {
+      "what": "REQ32(카드가 받는 단계 넓히기의 남은 쓰임)",
+      "why": "설계 \"PR8, PR9 나눔\" 이 PR8b 로 정했다",
+      "after": "PR8a2 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-05",
+  "spec": "docs/features/browser/in-chat-login/spec.md",
+  "design": "docs/features/browser/in-chat-login/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ18",
+    "REQ20",
+    "REQ22",
+    "REQ23",
+    "REQ28"
+  ],
+  "total_phases": 5,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ22",
+        "REQ28"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ22",
+        "REQ28"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ18",
+        "REQ20",
+        "REQ22",
+        "REQ23",
+        "REQ28"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ18",
+        "REQ20",
+        "REQ22"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ22"
+      ]
+    }
+  ]
+}
