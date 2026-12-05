@@ -917,12 +917,15 @@ components:
           - ONCE
         cron:
           type: string
+          nullable: true
         fireAt:
           type: string
+          nullable: true
           pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$
           description: 서비스 시간대의 로컬 날짜와 시각이고 오프셋이 없다
         timeZone:
           type: string
+          nullable: true
       required:
       - type
     TaskRequest:
@@ -976,8 +979,10 @@ components:
           - ONCE
         cron:
           type: string
+          nullable: true
         fireAt:
           type: string
+          nullable: true
           pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$
           description: 서비스 시간대의 로컬 날짜와 시각이고 오프셋이 없다
     TaskView:
@@ -990,8 +995,10 @@ components:
           type: string
         agentCode:
           type: string
+          nullable: true
         agentName:
           type: string
+          nullable: true
         instruction:
           type: string
         state:
@@ -1004,9 +1011,11 @@ components:
           $ref: '#/components/schemas/ScheduleView'
         nextFireAt:
           type: string
+          nullable: true
           format: date-time
         lastFiredAt:
           type: string
+          nullable: true
           format: date-time
         conversationMode:
           type: string
@@ -1026,12 +1035,14 @@ components:
           - NEVER
         modelTier:
           type: string
+          nullable: true
           enum:
           - INSTANT
           - MEDIUM
           - HIGH
           - EXTRA_HIGH
           - PRO
+          - null
         createdAt:
           type: string
           format: date-time
@@ -1054,6 +1065,7 @@ components:
           type: string
         nextFireAt:
           type: string
+          nullable: true
           format: date-time
         connectors:
           type: array
@@ -1096,8 +1108,10 @@ components:
           type: string
         outcome:
           type: string
+          nullable: true
         invalidReason:
           type: string
+          nullable: true
         skippedReason:
           type: string
         startedAt:
@@ -1105,6 +1119,7 @@ components:
           format: date-time
         finishedAt:
           type: string
+          nullable: true
           format: date-time
     ProactiveBlockerView:
       type: object
@@ -1180,6 +1195,7 @@ components:
           type: string
         waiting:
           type: boolean
+          nullable: true
         conversationId:
           type: string
     SnoozeRequest:
@@ -1239,8 +1255,10 @@ components:
           - SKIPPED
         reason:
           type: string
+          nullable: true
         conversationId:
           type: string
+          nullable: true
           format: uuid
         startedAt:
           type: string

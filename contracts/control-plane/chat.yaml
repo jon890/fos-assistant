@@ -2360,8 +2360,10 @@ components:
           - PRO
         sharedName:
           type: string
+          nullable: true
         personal:
           type: object
+          nullable: true
           additionalProperties:
             $ref: '#/components/schemas/PersonalCategoryRequest'
       required:
@@ -2397,12 +2399,16 @@ components:
           type: string
         agentCode:
           type: string
+          nullable: true
         agentName:
           type: string
+          nullable: true
         agentIcon:
           type: string
+          nullable: true
         agentColor:
           type: string
+          nullable: true
         updatedAt:
           type: string
           format: date-time
@@ -2427,9 +2433,11 @@ components:
           - CHECK_RUN
         taskId:
           type: string
+          nullable: true
           format: uuid
         taskTitle:
           type: string
+          nullable: true
         writable:
           type: boolean
     Claim:
@@ -2750,8 +2758,10 @@ components:
       properties:
         text:
           type: string
+          nullable: true
         toolName:
           type: string
+          nullable: true
         connector:
           $ref: common.yaml#/components/schemas/ConnectorToolName
     TaskCardView:
@@ -2796,9 +2806,11 @@ components:
           $ref: '#/components/schemas/TaskCardProgress'
         workId:
           type: integer
+          nullable: true
           format: int64
         anchorMessageId:
           type: integer
+          nullable: true
           format: int64
         summarizing:
           type: boolean
@@ -2839,6 +2851,7 @@ components:
           type: boolean
         replyMessageId:
           type: integer
+          nullable: true
           format: int64
       required:
       - text
@@ -2855,11 +2868,13 @@ components:
           format: date-time
         messageId:
           type: integer
+          nullable: true
           format: int64
         steering:
           type: boolean
         replyMessageId:
           type: integer
+          nullable: true
           format: int64
     PendingQueueView:
       type: object
@@ -2890,6 +2905,7 @@ components:
             type: string
         remaining:
           type: integer
+          nullable: true
           format: int32
         expired:
           type: boolean
@@ -2963,6 +2979,7 @@ components:
           - ALREADY_CLOSED
         siteName:
           type: string
+          nullable: true
     AttachmentView:
       type: object
       properties:
@@ -3012,15 +3029,19 @@ components:
           format: date-time
         title:
           type: string
+          nullable: true
         description:
           type: string
+          nullable: true
         kind:
           type: string
         conversationId:
           type: string
+          nullable: true
           format: uuid
         conversationTitle:
           type: string
+          nullable: true
     AutoVaultRetryRequest:
       type: object
       properties:
@@ -3042,6 +3063,7 @@ components:
       properties:
         state:
           type: string
+          nullable: true
         error:
           type: string
     RenameConversationRequest:
@@ -3067,8 +3089,10 @@ components:
       properties:
         connectorId:
           type: string
+          nullable: true
         connectorTitle:
           type: string
+          nullable: true
         id:
           type: string
         title:
@@ -3077,10 +3101,13 @@ components:
           type: string
         description:
           type: string
+          nullable: true
         category:
           type: string
+          nullable: true
         icon:
           type: string
+          nullable: true
     ChatPlace:
       type: object
       properties:
@@ -3089,12 +3116,15 @@ components:
           format: uuid
         executionId:
           type: integer
+          nullable: true
           format: int64
         messageId:
           type: integer
+          nullable: true
           format: int64
         card:
           type: string
+          nullable: true
     FinishedDetail:
       type: object
       properties:
@@ -3144,6 +3174,7 @@ components:
           format: date
         title:
           type: string
+          nullable: true
         agent:
           $ref: common.yaml#/components/schemas/AgentLabel
         detail:
@@ -3189,6 +3220,7 @@ components:
           - UNKNOWN
         label:
           type: string
+          nullable: true
     FinishedWorkView:
       type: object
       properties:
@@ -3222,10 +3254,13 @@ components:
       properties:
         id:
           type: string
+          nullable: true
         name:
           type: string
+          nullable: true
         nameSource:
           type: string
+          nullable: true
         kind:
           type: string
           enum:
@@ -3235,12 +3270,14 @@ components:
           type: boolean
         defaultTier:
           type: string
+          nullable: true
           enum:
           - INSTANT
           - MEDIUM
           - HIGH
           - EXTRA_HIGH
           - PRO
+          - null
         tiers:
           type: array
           items:
@@ -3276,6 +3313,7 @@ components:
             $ref: '#/components/schemas/Category'
         selectedCategory:
           type: string
+          nullable: true
     ElsewhereWaiting:
       type: object
       properties:
@@ -3299,6 +3337,7 @@ components:
             $ref: '#/components/schemas/TaskCardView'
         recheckAt:
           type: string
+          nullable: true
           format: date-time
         elsewhere:
           type: array
@@ -3315,9 +3354,11 @@ components:
           type: boolean
         executionId:
           type: integer
+          nullable: true
           format: int64
         startedAt:
           type: string
+          nullable: true
           format: date-time
     ActivitySummary:
       type: object
@@ -3342,10 +3383,12 @@ components:
           type: string
         toolName:
           type: string
+          nullable: true
         connector:
           $ref: common.yaml#/components/schemas/ConnectorToolName
         site:
           type: string
+          nullable: true
     ArtifactView:
       type: object
       properties:
@@ -3358,17 +3401,22 @@ components:
           type: boolean
         autoVault:
           type: string
+          nullable: true
         autoVaultError:
           type: string
+          nullable: true
         kind:
           type: string
         prompt:
           type: string
+          nullable: true
         vaultItemId:
           type: integer
+          nullable: true
           format: int64
         title:
           type: string
+          nullable: true
         sourceLinks:
           type: array
           items:
@@ -3433,6 +3481,7 @@ components:
           type: boolean
         switchedTo:
           type: string
+          nullable: true
         replacesMessageId:
           type: integer
           format: int64
@@ -3477,6 +3526,7 @@ components:
           $ref: '#/components/schemas/RoomNoticeLink'
         parts:
           type: array
+          nullable: true
           items:
             $ref: '#/components/schemas/Part'
     NativeResultView:
@@ -3498,6 +3548,7 @@ components:
           format: date-time
         replyMessageId:
           type: integer
+          nullable: true
           format: int64
     ReplyImageView:
       type: object
@@ -3506,8 +3557,10 @@ components:
           type: string
         path:
           type: string
+          nullable: true
         attachmentId:
           type: integer
+          nullable: true
           format: int64
         deleted:
           type: boolean
@@ -3519,6 +3572,7 @@ components:
           format: int64
         role:
           type: string
+          nullable: true
         excerpt:
           type: string
         available:
@@ -3532,10 +3586,13 @@ components:
       properties:
         kind:
           type: string
+          nullable: true
         targetType:
           type: string
+          nullable: true
         targetId:
           type: string
+          nullable: true
     SourceReadSummary:
       type: object
       properties:
@@ -3562,6 +3619,7 @@ components:
           type: string
         child:
           type: string
+          nullable: true
     MemoryCaptureView:
       type: object
       properties:
@@ -3636,20 +3694,24 @@ components:
           - HUMAN_STEP
         tab:
           type: string
+          nullable: true
         createdAt:
           type: string
           format: date-time
         finalAmountKrw:
           type: integer
+          nullable: true
           format: int64
         expectedTotalKrw:
           type: integer
+          nullable: true
           format: int64
         originExecutionId:
           type: integer
           format: int64
         note:
           type: string
+          nullable: true
     ConnectionCardView:
       type: object
       properties:
@@ -3688,8 +3750,10 @@ components:
           type: boolean
         guideUrl:
           type: string
+          nullable: true
         guideText:
           type: string
+          nullable: true
     OAuth:
       type: object
       properties:
@@ -3756,8 +3820,10 @@ components:
       properties:
         tabId:
           type: string
+          nullable: true
         site:
           type: string
+          nullable: true
         live:
           type: boolean
     ContentDraftSummary:
@@ -3872,6 +3938,7 @@ components:
           format: date-time
         agentName:
           type: string
+          nullable: true
     ConversationRefView:
       type: object
       properties:
@@ -3887,6 +3954,7 @@ components:
             $ref: '#/components/schemas/VaultItemView'
         nextCursor:
           type: integer
+          nullable: true
           format: int64
         usedBytes:
           type: integer

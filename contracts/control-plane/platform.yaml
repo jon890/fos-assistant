@@ -351,6 +351,7 @@ components:
           type: string
         targetType:
           type: string
+          nullable: true
           enum:
           - CONVERSATION
           - TASK
@@ -362,8 +363,10 @@ components:
           - SAVED_LOGINS
           - AI_SUBSCRIPTION
           - ADMIN_MODELS
+          - null
         targetId:
           type: string
+          nullable: true
           format: uuid
         createdAt:
           type: string
@@ -386,6 +389,7 @@ components:
           type: boolean
         publicKey:
           type: string
+          nullable: true
     NotificationPageView:
       type: object
       properties:
@@ -395,6 +399,7 @@ components:
             $ref: '#/components/schemas/NotificationView'
         nextCursor:
           type: string
+          nullable: true
         unreadCount:
           type: integer
           format: int64

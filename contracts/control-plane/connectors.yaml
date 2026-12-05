@@ -482,10 +482,12 @@ components:
       properties:
         grant:
           type: string
+          nullable: true
           enum:
           - HOUR
           - TODAY
           - DAYS_30
+          - null
         conversationGrant:
           type: boolean
     AuthView:
@@ -742,8 +744,10 @@ components:
           type: string
         icon:
           type: string
+          nullable: true
         link:
           type: string
+          nullable: true
         fields:
           type: array
           items:
@@ -774,12 +778,15 @@ components:
           $ref: '#/components/schemas/ConnectorOAuthSummary'
         version:
           type: string
+          nullable: true
         changes:
           type: array
+          nullable: true
           items:
             $ref: '#/components/schemas/ConnectorChange'
         changelogUrl:
           type: string
+          nullable: true
         startUseCase:
           $ref: '#/components/schemas/StartUseCaseView'
         needsShell:
@@ -804,6 +811,7 @@ components:
           type: string
         icon:
           type: string
+          nullable: true
     GrantView:
       type: object
       properties:

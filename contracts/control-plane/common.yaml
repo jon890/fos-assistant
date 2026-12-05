@@ -105,6 +105,7 @@ components:
             format: int32
         remainingSeconds:
           type: integer
+          nullable: true
           format: int64
     ValuesRequest:
       type: object
@@ -128,6 +129,7 @@ components:
           format: date-time
         rootExecutionId:
           type: integer
+          nullable: true
           format: int64
         snapshot:
           $ref: '#/components/schemas/JsonNode'
@@ -135,6 +137,7 @@ components:
           $ref: '#/components/schemas/JsonNode'
         actionId:
           type: string
+          nullable: true
           format: uuid
     FollowUpView:
       type: object
@@ -153,6 +156,7 @@ components:
           type: boolean
         conversationId:
           type: string
+          nullable: true
           format: uuid
         proposed:
           type: boolean
@@ -229,11 +233,13 @@ components:
           $ref: '#/components/schemas/CheckoutActionSummary'
         acknowledgedAt:
           type: string
+          nullable: true
           format: date-time
         display:
           $ref: '#/components/schemas/PreparedActionDisplay'
         rootExecutionId:
           type: integer
+          nullable: true
           format: int64
     AgentLabel:
       type: object
@@ -244,13 +250,16 @@ components:
           type: string
         icon:
           type: string
+          nullable: true
         color:
           type: string
+          nullable: true
     CheckoutActionSummary:
       type: object
       properties:
         available:
           type: boolean
+          nullable: true
         title:
           type: string
         store:
@@ -313,6 +322,7 @@ components:
       properties:
         available:
           type: boolean
+          nullable: true
         accountSeq:
           type: string
         operation:
@@ -397,6 +407,7 @@ components:
           type: string
         title:
           type: string
+          nullable: true
     RestoreRequest:
       type: object
       properties:
@@ -429,11 +440,13 @@ components:
           $ref: '#/components/schemas/FormatCheck'
         supplement:
           type: boolean
+          nullable: true
     FormatCheck:
       type: object
       properties:
         sourceListForm:
           type: boolean
+          nullable: true
         bareUrls:
           type: integer
           format: int32
@@ -460,9 +473,11 @@ components:
           format: int64
         costMicros:
           type: integer
+          nullable: true
           format: int64
         currency:
           type: string
+          nullable: true
         served:
           type: array
           items:
@@ -494,6 +509,7 @@ components:
           format: date-time
         conversationPublicId:
           type: string
+          nullable: true
           format: uuid
         executionIds:
           type: array
@@ -506,6 +522,7 @@ components:
           $ref: '#/components/schemas/AnswerScore'
         tag:
           type: string
+          nullable: true
         usage:
           $ref: '#/components/schemas/ItemUsage'
     ServedModel:
@@ -697,7 +714,6 @@ components:
       - PRIMARY_AGENT_NO_CONNECTIONS
       - AGENT_TOOLS_REQUIRE_PRIVATE
       - AGENT_CONNECTIONS_REQUIRE_PRIVATE
-      - AGENT_HAS_CONNECTIONS
       - AGENT_SANDBOX_UNAVAILABLE
       - AGENT_SKILL_REQUESTS_SECRETS
       - AGENT_RUNTIME_NOT_ALLOWED
