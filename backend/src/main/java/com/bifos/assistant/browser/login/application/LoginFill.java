@@ -57,7 +57,8 @@ public class LoginFill {
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     Optional<Judged> fill(LoginEntry entry, LoginValues values) {
-        if (entry.shown == null) {
+        // 저장값을 넣어 판단을 멈춘 흐름은 카드가 판정 식 칸을 보인다. 앞 화면의 판단이 남아 있어도 쓰지 않고 판정 식으로 넣게 한다
+        if (entry.shown == null || entry.savedPaused()) {
             return Optional.empty();
         }
         if (entry.shown.judgment() == null) {

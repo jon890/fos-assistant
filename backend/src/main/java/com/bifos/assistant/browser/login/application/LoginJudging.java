@@ -118,7 +118,7 @@ public class LoginJudging {
 
     /** 판단할 수 있는 기록인가. 판단을 부를 실행이 있고, 저장값을 넣은 흐름이면 카드로 받은 값이 있어야 한다({@link LoginEntry#savedFilled}). */
     private static boolean judgeable(LoginEntry entry) {
-        return entry.judgeOrigin != null && (!entry.savedFilled || entry.username != null);
+        return entry.judgeOrigin != null && !entry.savedPaused();
     }
 
 

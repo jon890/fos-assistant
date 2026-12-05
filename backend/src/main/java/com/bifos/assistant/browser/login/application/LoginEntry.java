@@ -185,6 +185,12 @@ final class LoginEntry {
 
 
     /** 승인 화면의 기억을 모두 지운다. 사람이 값을 다시 넣었거나 처음부터 다시 할 때다. */
+    /** 저장값을 넣은 흐름이라 판단을 멈춘 동안인가. 카드로 받은 아이디가 있으면 그 값으로 가려 다시 판단한다({@link #savedFilled}). */
+    boolean savedPaused() {
+        return savedFilled && username == null;
+    }
+
+
     void forgetApproval() {
         approvalSeen = false;
         expiredBack = false;

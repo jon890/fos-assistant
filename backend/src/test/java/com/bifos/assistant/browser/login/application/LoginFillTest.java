@@ -238,6 +238,18 @@ class LoginFillTest {
 
 
     @Test
+    @DisplayName("저장값을 넣어 판단을 멈춘 흐름은 앞 화면의 판단이 남아 있어도 비워 두고 부르는 쪽이 판정 식으로 넣게 한다")
+    void savedFlowFallsBack() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"));
+        LoginEntry entry = shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1}");
+        entry.savedFilled = true;
+
+        assertThat(fill.fill(entry, values())).isEmpty();
+        assertThat(cdp.sent).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("판단이 실패해 칸 없는 카드를 보였으면 넣기 요청이 와도 판정 식으로 넣지 않는다")
     void failedJudgmentIsNotFilled() {
         elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"));
