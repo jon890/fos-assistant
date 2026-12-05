@@ -35,7 +35,7 @@ final class ReplyViews {
     private static final String RESULT_CLOSE = "</result>";
     /** 웹의 {@code RESULT_OPEN} 과 같은 여는 줄이다. */
     private static final Pattern RESULT_OPEN = Pattern.compile("^<result((?:\\s+[a-z]+=\"[^\"]*\")*)\\s*>$");
-    private static final Pattern QUESTION = Pattern.compile("^<question((?:\\s+[a-z]+=\"[^\"]*\")*)\\s*>(.*)</question>$");
+    private static final Pattern QUESTION = Pattern.compile("^<question((?:\\s+[a-z]+=\"[^\"]*\")*)\\s*>(.*?)(?:</question>)?$");
     private static final Pattern ATTRIBUTE = Pattern.compile("([a-z]+)=\"([^\"]*)\"");
 
 
