@@ -66,6 +66,7 @@ public class BrowserTurns {
         Optional<String> granted;
         BrowserTurnAnswer answer;
         synchronized (line) {
+            touch(line, key);
             if (parks) {
                 line.parking.add(key);
             }
@@ -93,6 +94,7 @@ public class BrowserTurns {
         Optional<String> granted;
         BrowserTurnAnswer answer;
         synchronized (line) {
+            touch(line, key);
             granted = promote(line);
             answer = peek(userId, line, key);
         }
@@ -190,6 +192,7 @@ public class BrowserTurns {
         Line line = line(userId);
         Optional<String> granted;
         synchronized (line) {
+            touch(line, key);
             line.parking.add(key);
             line.blocked.add(key);
             if (!(line.holder != null && line.holder.key.equals(key))) {
@@ -210,6 +213,7 @@ public class BrowserTurns {
         Line line = line(userId);
         Optional<String> granted = Optional.empty();
         synchronized (line) {
+            touch(line, key);
             if (line.holder != null && line.holder.key.equals(key)) {
                 if (line.holder.loginSince != null) {
                     line.holder.loginSince = clock.instant();
@@ -234,7 +238,9 @@ public class BrowserTurns {
             return;
         }
         Set<String> keys = new LinkedHashSet<>();
+        long since;
         synchronized (line) {
+            since = line.changes;
             if (line.holder != null) {
                 keys.add(line.holder.key);
             }
@@ -246,10 +252,12 @@ public class BrowserTurns {
         keys.forEach(key -> states.put(key, stateOf(userId, key)));
         Optional<String> granted;
         synchronized (line) {
+            // 묻는 동안 다시 청하거나 손댄 열쇠의 답은 그 전 상태라 버린다. 이어 가 브라우저를 쓰는 열쇠를 옛 GONE 으로 놓지 않는다
+            states.keySet().removeIf(key -> line.touched.getOrDefault(key, 0L) > since);
             Instant now = clock.instant();
             line.waiting.removeIf(key -> states.get(key) == HolderState.GONE);
             List<String> loggedIn = line.lapsed.stream().filter(key -> states.get(key) == HolderState.ACTIVE).toList();
-            line.lapsed.removeIf(key -> states.getOrDefault(key, HolderState.GONE) != HolderState.LOGIN);
+            line.lapsed.removeIf(key -> states.containsKey(key) && states.get(key) != HolderState.LOGIN);
             // 차례를 놓은 뒤 사람이 원격 화면에서 로그인을 마쳤다. 카드에서 손댄 것과 같이 줄 맨 앞에 선다(스펙 REQ8, DECISION22)
             loggedIn.reversed().forEach(key -> toFront(line, key));
             line.blocked.removeIf(key -> states.get(key) == HolderState.GONE);
@@ -259,6 +267,7 @@ public class BrowserTurns {
             }
             granted = promote(line);
             line.notifyAll();
+            line.touched.keySet().removeIf(key -> line.touched.get(key) <= since && !inLine(line, key));
         }
         granted.ifPresent(next -> publish(userId, next));
     }
@@ -324,6 +333,19 @@ public class BrowserTurns {
                 }
             }
         }
+    }
+
+
+    /** 줄을 잠근 채 부른다. 그 열쇠에 손댄 차례 번호를 적는다. 훑기가 묻는 동안 손댄 열쇠의 답을 버리는 데 쓴다. */
+    private static void touch(Line line, String key) {
+        line.touched.put(key, ++line.changes);
+    }
+
+
+    /** 줄을 잠근 채 부른다. 그 열쇠가 줄의 어느 칸에든 남았는가. */
+    private static boolean inLine(Line line, String key) {
+        return line.holder != null && line.holder.key.equals(key) || line.waiting.contains(key) || line.parking.contains(key)
+            || line.blocked.contains(key) || line.lapsed.contains(key);
     }
 
 
@@ -434,6 +456,9 @@ public class BrowserTurns {
         private final Set<String> blocked = new HashSet<>();
         /** 로그인 시간이 지나 차례를 놓은 열쇠다. 사람이 그 카드에서 다시 손대면 줄 맨 앞에 선다 */
         private final Set<String> lapsed = new HashSet<>();
+        /** 열쇠마다 마지막으로 청하거나 손댄 차례 번호다 */
+        private final Map<String, Long> touched = new HashMap<>();
+        private long changes;
     }
 
     /** 차례를 쥔 쪽이다. */

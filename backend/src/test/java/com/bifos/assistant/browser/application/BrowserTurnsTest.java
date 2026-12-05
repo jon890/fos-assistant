@@ -294,6 +294,40 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("훑기가 끝났다는 답을 받은 사이 같은 열쇠가 이어 가 다시 청하면 그 옛 답으로 차례를 놓지 않는다")
+    void staleGoneDoesNotReleaseResumedHolder() throws Exception {
+        CountDownLatch asked = new CountDownLatch(1);
+        CountDownLatch proceed = new CountDownLatch(1);
+        BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
+        when(holders.state(anyLong(), anyString())).thenAnswer(call -> {
+            if ("subtask:1".equals(call.getArgument(1))) {
+                asked.countDown();
+                awaitLatch(proceed);
+                return HolderState.GONE;
+            }
+            return HolderState.ACTIVE;
+        });
+        BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
+            Duration.ofSeconds(15));
+        BrowserTurns paused = new BrowserTurns(loginHold, holders, mock(ApplicationEventPublisher.class),
+            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
+        paused.request(USER, "subtask:1", true);
+        paused.request(USER, "subtask:2", true);
+        Thread refresher = new Thread(() -> paused.refresh(USER));
+        refresher.start();
+        awaitLatch(asked);
+
+        assertThat(paused.request(USER, "subtask:1", true)).isEqualTo(BrowserTurnAnswer.GRANTED);
+        proceed.countDown();
+        refresher.join(5000);
+
+        assertThat(refresher.isAlive()).isFalse();
+        assertThat(paused.usable(USER, "subtask:1")).isTrue();
+        assertThat(paused.ahead(USER, "subtask:2")).contains(1);
+    }
+
+
+    @Test
     @DisplayName("서버가 다시 떠 줄에 없는 브라우저 대기 하위 작업은 멈춘 순서로 다시 선다")
     void enqueueBlockedRestoresOrder() {
         turns.enqueueBlocked(USER, "subtask:5");
