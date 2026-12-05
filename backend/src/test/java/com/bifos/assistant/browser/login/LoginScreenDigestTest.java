@@ -60,6 +60,22 @@ class LoginScreenDigestTest {
 
 
     @Test
+    @DisplayName("아이디가 비밀번호의 앞부분이어도 비밀번호를 통째로 가리고, 주소와 링크 주소도 가리며 지문은 가리기 전 값이다")
+    void masksLongerValueFirstAndUrls() {
+        Element link = new Element(3, "a", "", "", "내 정보", "", "", "", -1, "https://a.example.com/u/user01", false);
+        LoginScreenDigest digest = new LoginScreenDigest("https://a.example.com/user01/login", "", 1, List.of(new Text(0, "user01secret 오류")),
+            List.of(link), List.of());
+
+        LoginScreenDigest masked = digest.masked(List.of("user01", "user01secret"));
+
+        assertThat(masked.texts().get(0).text()).isEqualTo("[입력한 값] 오류");
+        assertThat(masked.url()).isEqualTo("https://a.example.com/[입력한 값]/login");
+        assertThat(masked.elements().get(0).href()).isEqualTo("https://a.example.com/u/[입력한 값]");
+        assertThat(digest.url()).contains("user01");
+    }
+
+
+    @Test
     @DisplayName("보이는 비밀번호 칸 수와 새 비밀번호 표시를 센다")
     void countsBoundaryFacts() {
         Element fresh = new Element(4, "input", "password", "", "새 비밀번호", "new-password", "", "", 0, "", false);

@@ -84,4 +84,16 @@ class LoginJudgeTest {
         assertThat(input.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
         assertThat(input).contains("글".repeat(190) + "0").doesNotContain("글".repeat(190) + "149").contains("비밀번호");
     }
+
+
+    @Test
+    @DisplayName("글을 다 덜어도 16KB 를 넘는 요소 많은 요약은 부르지 않고 판단 실패다")
+    void tooManyElementsFails() {
+        List<LoginScreenDigest.Element> elements = IntStream.range(1, 400)
+            .mapToObj(n -> new LoginScreenDigest.Element(n, "button", "", "", "단추".repeat(20) + n)).toList();
+        LoginScreenDigest big = new LoginScreenDigest("https://login.example.com/", "", 1, SCREEN.texts(), elements, List.of());
+
+        assertThat(judge("{\"login\": false}").judge(ask(11L, List.of()), big)).isEmpty();
+        assertThat(runs).isEmpty();
+    }
 }
