@@ -34,6 +34,32 @@ class RepoPlaybooksTest {
         var shopping = playbooks.find("naver-shopping").orElseThrow();
         assertThat(shopping.version()).matches("[0-9a-f]{8}");
         assertThat(shopping.sections()).extracting(RepoPlaybook.Section::key).contains("blocks", "screen-flow", "past-purchases");
+
+        assertThat(playbooks.siteKey("https://blog.naver.com/PostWriteForm.naver")).contains("naver-blog");
+        assertThat(playbooks.sitesForConnector("naver-blog")).containsExactly("naver-blog");
+        assertThat(playbooks.find("naver-blog").orElseThrow().sections()).extracting(RepoPlaybook.Section::key)
+            .contains("overview", "access", "screen-flow", "blocks", "handoff");
+    }
+
+
+    @Test
+    @DisplayName("올리브영과 쿠팡 playbook 을 사이트 주소로 찾고 결제 내역 절을 읽는다")
+    void findsPaymentHistorySites() throws Exception {
+        var playbooks = new RepoPlaybooks(new PathMatchingResourcePatternResolver());
+        assertThat(playbooks.siteKey("https://www.oliveyoung.co.kr/store/main/main.do")).contains("oliveyoung");
+        assertThat(playbooks.siteKey("https://m.oliveyoung.co.kr")).contains("oliveyoung");
+        assertThat(playbooks.siteKey("https://login.coupang.com/login")).contains("coupang");
+        assertThat(playbooks.siteKey("www.coupang.com")).contains("coupang");
+        assertThat(playbooks.siteKey("https://www.coupang.com.example.com")).contains("example-com");
+
+        for (String site : List.of("oliveyoung", "coupang")) {
+            var playbook = playbooks.find(site).orElseThrow();
+            assertThat(playbook.connector()).isNull();
+            assertThat(playbook.sections()).extracting(RepoPlaybook.Section::key)
+                .contains("payment-history", "access", "screen-flow", "blocks", "handoff");
+            assertThat(playbook.sections()).extracting(RepoPlaybook.Section::body)
+                .allSatisfy(body -> assertThat(body).doesNotContainPattern("\\d{2,4}-\\d{3,4}-\\d{4}|@[a-z0-9-]+\\.[a-z]{2,}"));
+        }
     }
 
 

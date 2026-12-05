@@ -55,14 +55,16 @@ export const agentToolsScenario: Scenario = {
     const builtinNames = (await builtinToolsets.json() as { data: { name: string }[] }).data.map((entry) => entry.name);
     expect(!builtinNames.includes("fos-assistant"), "MCP 서버가 내장 도구 목록에 들어 있다");
 
-    step("주인은 자기 등급의 web 과 terminal 을 켤 수 있고 관리자 등급은 켜지 못한다");
+    step("주인은 자기 등급의 web, terminal, vision 을 켤 수 있고 관리자 등급은 켜지 못한다");
     const initial = expectStatus(
       await call(context, "/agents/kid-tools/tools", { token: context.tokens.kid }),
       200,
       "도구 목록 조회",
     ).json<ToolsetsView>().toolsets;
     expect(initial.some((tool) => tool.name === "web" && tool.editable), "web이 주인에게 편집 가능하지 않다");
-    expect(initial.some((tool) => tool.name === "terminal" && tool.editable && tool.requiresPrivate), "terminal 등급이 다르다");
+    // 셸 계열은 그룹 공개면 에이전트 전용 실행 공간에서 돌아 개인 전용이 아니다. 사진 계열은 개인 전용으로 남는다.
+    expect(initial.some((tool) => tool.name === "terminal" && tool.editable && !tool.requiresPrivate), "terminal 등급이 다르다");
+    expect(initial.some((tool) => tool.name === "vision" && tool.editable && tool.requiresPrivate), "vision 등급이 다르다");
     expect(initial.some((tool) => tool.name === "browser" && !tool.editable), "browser 등급이 다르다");
     context.hermes.dropNextAppliedToolset("web");
     const notApplied = expectStatus(
@@ -144,7 +146,16 @@ export const agentToolsScenario: Scenario = {
     const { sandboxOwner } = await ownerResponse.json() as { sandboxOwner: string | null };
     expect(sandboxOwner?.startsWith("u") === true, `주인이 있는 에이전트의 실행 공간 주인이 사용자 키가 아니다: ${sandboxOwner}`);
 
-    step("terminal이 켜진 에이전트는 그룹 공개로 바꿀 수 없다");
+    step("vision이 켜진 에이전트는 그룹 공개로 바꿀 수 없다");
+    expectStatus(
+      await call(context, "/agents/kid-tools/tools", {
+        method: "PUT",
+        token: context.tokens.kid,
+        body: { enabled: ["web", "terminal", "vision"] },
+      }),
+      200,
+      "주인의 vision 켜기",
+    );
     const groupRefused = expectStatus(
       await call(context, "/admin/agents/kid-tools", {
         method: "PATCH",
@@ -152,7 +163,7 @@ export const agentToolsScenario: Scenario = {
         body: { enabled: true, visibility: "GROUP", ownerEmail: null },
       }),
       409,
-      "terminal이 켜진 에이전트의 그룹 공개",
+      "vision이 켜진 에이전트의 그룹 공개",
     );
     expect(
       groupRefused.json<{ code: string }>().code === "AGENT_TOOLS_REQUIRE_PRIVATE",
@@ -165,11 +176,11 @@ export const agentToolsScenario: Scenario = {
         method: "PUT", token: context.tokens.dad, body: { enabled: ["web"] },
       }),
       200,
-      "경합 전 terminal 끄기",
+      "경합 전 vision 끄기",
     );
     context.hermes.holdNextConfig();
     const toolWrite = call(context, "/admin/agents/kid-tools/tools", {
-      method: "PUT", token: context.tokens.dad, body: { enabled: ["web", "terminal"] },
+      method: "PUT", token: context.tokens.dad, body: { enabled: ["web", "vision"] },
     });
     await context.hermes.waitForHeldConfig();
     const groupWrite = call(context, "/admin/agents/kid-tools", {
