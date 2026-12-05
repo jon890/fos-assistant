@@ -19,7 +19,7 @@
     }
   },
   "pluginSettings": {
-    "extra_usage": "stop",
+    "extra_usage": "notify",
     "extra_usage_reserve_percent": "95",
     "claude_config_dir": "{profileHome}/claude-subscription-login"
   },
