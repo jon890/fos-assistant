@@ -66,7 +66,6 @@ public class AgentAdminController {
             new AgentUpdateCommand(
                 request.enabled(),
                 request.visibility(),
-                request.ownerEmail(),
                 request.apiBaseUrl(),
                 request.proactiveCheckWritesAllowed(),
                 request.runtime(),

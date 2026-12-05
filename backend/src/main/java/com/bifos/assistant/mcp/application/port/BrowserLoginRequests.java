@@ -7,7 +7,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
  * 신호」). 넘기기 줄은 {@code connector} 가 갖고 {@code mcp} 가 그보다 아래라 이 인터페이스를 두고 {@code connector} 가 구현한다.
  */
 public interface BrowserLoginRequests {
-    /** 카드를 띄웠거나, 같은 실행이 같은 탭으로 띄운 카드가 아직 열려 있다. */
+    /** 카드를 띄웠거나, 같은 실행이 같은 탭으로, 또는 같은 대화가 같은 사이트로 띄운 카드가 아직 열려 있다. */
     String REQUESTED = "login_requested";
     /** 같은 실행이 같은 탭으로 띄운 카드가 이미 닫혔다. */
     String CLOSED = "closed";
@@ -15,13 +15,18 @@ public interface BrowserLoginRequests {
     String NO_CONVERSATION = "no_conversation";
     /** 저장한 로그인으로 다시 로그인하고 탭을 새로 고쳤다. 줄은 적지 않았고 같은 탭을 다시 읽으면 된다. */
     String RELOGGED = "relogged";
+    /**
+     * 저장한 로그인으로 다시 로그인하려고 같은 주소로 새로 연 탭에 로그인 칸이 없어 멈춘 탭만 새로 고쳤다. 줄과 알림 줄은 없다. 같은 탭을 다시 읽어 로그인됐는지를
+     * 모델이 화면으로 판단한다.
+     */
+    String REFRESHED = "refreshed";
 
 
     /**
-     * 그 탭으로 로그인 넘기기 줄을 적고 처음 적을 때 알림 한 건을 낸다. 같은 실행과 탭이면 줄은 하나다. 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치면
-     * 줄을 적지 않는다.
+     * 그 탭으로 로그인 넘기기 줄을 적고 처음 적을 때 알림 한 건을 낸다. 같은 실행과 탭이면 줄은 하나이고, 같은 대화에 같은 사이트의 열린 카드가 있으면 실행이
+     * 바뀌어도 새 줄 없이 그 카드를 가리킨다. 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치거나 탭만 새로 고쳤으면 줄을 적지 않는다.
      *
-     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED} 가운데 하나
+     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED} 가운데 하나
      */
     String requestLogin(CurrentUser user, Long originExecutionId, String tabId);
 }

@@ -1,6 +1,7 @@
 import { expect, setAgentVisibility, setSession, test } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
-import type { Page } from "../../node_modules/@playwright/test/index.js";
+import type { BrowserContext, Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
+import { isolatedUser } from "./helpers.ts";
 
 const AGENT_CODE = "browser";
 
@@ -12,9 +13,36 @@ function toolRow(page: Page, label: string) {
   return toolsSection(page).locator("li").filter({ hasText: label });
 }
 
-async function makePrivate(page: Page, ownerEmail = TEST_EMAIL) {
-  const response = await page.request.patch(`/api/admin/agents/${AGENT_CODE}`, {
-    data: { enabled: true, visibility: "PRIVATE", ownerEmail },
+/**
+ * 주인은 바꿀 수 없으므로 다른 사용자가 주인인 에이전트가 필요한 검사는 새 사용자를 더하고 그 사용자의 기본 에이전트를 쓴다.
+ * 돌려주는 세션으로 바꾸면 그 사용자로 보인다. 관리자 세션으로 돌아온 상태에서 끝난다.
+ */
+async function ownedAgent(
+  context: BrowserContext,
+  page: Page,
+  testInfo: TestInfo,
+): Promise<{ code: string; owner: { email: string; name: string } }> {
+  const owner = isolatedUser(testInfo, "tools-owner");
+  const profile = owner.email.split("@")[0];
+  const added = await page.request.post("/api/admin/people", {
+    data: { email: owner.email, displayName: owner.name, hermesProfile: profile },
+  });
+  expect(added.ok(), `사람을 더하지 못했다: ${added.status()} ${await added.text()}`).toBeTruthy();
+  await setSession(context, owner);
+  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
+  await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
+  const listed = (await (await page.request.get("/api/admin/agents")).json()) as {
+    code: string;
+    hermesProfile: string;
+  }[];
+  const found = listed.find((agent) => agent.hermesProfile === profile);
+  expect(found, "새 사용자의 기본 에이전트를 찾지 못했다").toBeTruthy();
+  return { code: (found as { code: string }).code, owner };
+}
+
+async function makePrivate(page: Page, code = AGENT_CODE) {
+  const response = await page.request.patch(`/api/admin/agents/${code}`, {
+    data: { enabled: true, visibility: "PRIVATE" },
   });
   if (!response.ok())
     throw new Error(
@@ -22,9 +50,9 @@ async function makePrivate(page: Page, ownerEmail = TEST_EMAIL) {
     );
 }
 
-async function disableConfigurableTools(page: Page) {
+async function disableConfigurableTools(page: Page, code = AGENT_CODE) {
   const response = await page.request.put(
-    `/api/admin/agents/${AGENT_CODE}/tools`,
+    `/api/admin/agents/${code}/tools`,
     {
       data: { enabled: [] },
     },
@@ -35,21 +63,13 @@ async function disableConfigurableTools(page: Page) {
 test("주인이 web 도구와 명령 실행 도구를 확인 창 없이 켜고, 관리자 도구는 까닭과 함께 누를 수 없다", async ({
   context,
   page,
-}) => {
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-  await makePrivate(page, "member@example.com");
-  await disableConfigurableTools(page);
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
+}, testInfo) => {
+  const { code, owner } = await ownedAgent(context, page, testInfo);
+  await makePrivate(page, code);
+  await disableConfigurableTools(page, code);
+  await setSession(context, owner);
   try {
-    await page.goto(`/agents/${AGENT_CODE}`);
+    await page.goto(`/agents/${code}`);
     const web = toolRow(page, "웹 검색");
     await expect(web.getByRole("switch")).toHaveAttribute(
       "aria-checked",
@@ -86,8 +106,7 @@ test("주인이 web 도구와 명령 실행 도구를 확인 창 없이 켜고, 
     ).toBeVisible();
   } finally {
     await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-    await makePrivate(page);
-    await disableConfigurableTools(page);
+    await disableConfigurableTools(page, code);
   }
 });
 
@@ -129,21 +148,16 @@ test("관리자가 브라우저 도구를 켤 때 확인 창을 거친다", asyn
 test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 경로로 고친다", async ({
   context,
   page,
-}) => {
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-  await makePrivate(page, "member@example.com");
-  await disableConfigurableTools(page);
+}, testInfo) => {
+  const { code } = await ownedAgent(context, page, testInfo);
+  await makePrivate(page, code);
+  await disableConfigurableTools(page, code);
   try {
-    await page.goto(`/admin/agents/${AGENT_CODE}`);
+    await page.goto(`/admin/agents/${code}`);
     const terminal = toolRow(page, "명령 실행");
     const response = page.waitForResponse(
       (candidate) =>
-        candidate.url().endsWith(`/api/admin/agents/${AGENT_CODE}/tools`) &&
+        candidate.url().endsWith(`/api/admin/agents/${code}/tools`) &&
         candidate.request().method() === "PUT",
     );
     await terminal.getByRole("switch").click();
@@ -153,8 +167,7 @@ test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 �
       "true",
     );
   } finally {
-    await makePrivate(page);
-    await disableConfigurableTools(page);
+    await disableConfigurableTools(page, code);
   }
 });
 
@@ -170,7 +183,7 @@ test("그룹 공개 에이전트를 읽는 사용자는 성격만 보고 도구 
   await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
   await makePrivate(page);
   await disableConfigurableTools(page);
-  await setAgentVisibility(AGENT_CODE, "GROUP", null);
+  await setAgentVisibility(AGENT_CODE, "GROUP");
   await setSession(context, {
     email: "member@example.com",
     name: "가족 사용자",
@@ -193,7 +206,7 @@ test("그룹 공개 에이전트에서는 셸 계열은 켤 수 있고 브라우
 }) => {
   await makePrivate(page);
   await disableConfigurableTools(page);
-  await setAgentVisibility(AGENT_CODE, "GROUP", null);
+  await setAgentVisibility(AGENT_CODE, "GROUP");
   try {
     await page.goto(`/agents/${AGENT_CODE}`);
     // 셸 계열은 그룹 공개면 에이전트 전용 실행 공간에서 돈다.
@@ -340,7 +353,7 @@ test("스위치를 Space 로 켜고 끈다", async ({ page }) => {
     await expect(web).toBeEnabled();
 
     // 그룹 공개 에이전트에서는 브라우저 스위치가 잠긴다. 잠긴 스위치는 눌러도 바뀌지 않고 확인 창도 뜨지 않는다.
-    await setAgentVisibility(AGENT_CODE, "GROUP", null);
+    await setAgentVisibility(AGENT_CODE, "GROUP");
     await page.reload();
     const browser = toolRow(page, "브라우저").getByRole("switch");
     await expect(browser).toBeDisabled();
