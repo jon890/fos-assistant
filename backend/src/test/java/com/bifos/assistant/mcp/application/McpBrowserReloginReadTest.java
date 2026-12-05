@@ -8,6 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
@@ -44,7 +45,7 @@ class McpBrowserReloginReadTest {
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserLoginSignal loginSignal = mock(BrowserLoginSignal.class);
     private final McpBrowserTabTools tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), mock(BrowserSiteBlocks.class),
-        mock(BrowserToolSites.class), mock(BrowserRunFrames.class), mock(BrowserPageActs.class), mock(BrowserToolAccess.class), loginSignal, mock(BrowserPurchaseGrant.class), null);
+        mock(BrowserToolSites.class), mock(BrowserRunFrames.class), mock(BrowserPageActs.class), mock(BrowserToolAccess.class), loginSignal, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class));
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
 
 

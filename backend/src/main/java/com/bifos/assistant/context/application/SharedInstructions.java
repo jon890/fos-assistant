@@ -1,11 +1,14 @@
 package com.bifos.assistant.context.application;
 
 import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.context.application.dto.InstructionSectionKey;
+import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -22,6 +25,7 @@ import org.springframework.stereotype.Service;
 public class SharedInstructions {
 
     private final GroupSettingStore settings;
+    private final RepoPlaybooks playbooks;
 
 
     /**
@@ -42,11 +46,17 @@ public class SharedInstructions {
      *
      * @param rows 설정 종류에서 줄 값으로의 표. 고친 절의 줄만 있다
      */
-    static String compose(Long groupId, Map<String, String> rows, InstructionScope scope) {
+    String compose(Long groupId, Map<String, String> rows, InstructionScope scope) {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
             if (section.appliesTo(scope)) {
-                parts.add(InstructionSections.render(section, currentBody(groupId, section, rows.get(section.key().settingKey()))));
+                String body = currentBody(groupId, section, rows.get(section.key().settingKey()));
+                if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
+                    body += "\n저장소 playbook: " + playbooks.all().stream()
+                        .map(playbook -> playbook.site() + " (" + String.join(", ", playbook.domains()) + ")")
+                        .collect(Collectors.joining("; "));
+                }
+                parts.add(InstructionSections.render(section, body));
             }
         }
         return String.join(ContextBudgetWriter.SEPARATOR, parts);
