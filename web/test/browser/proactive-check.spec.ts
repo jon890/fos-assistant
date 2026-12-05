@@ -1,5 +1,6 @@
-import type { Page } from "../../node_modules/@playwright/test/index.js";
-import { expect, test } from "./fixtures.ts";
+import type { Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
+import { proactiveOutput } from "../../../test/e2e/fake-hermes.ts";
+import { expect, test, type FakeHermesControl } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
 
 const AGENT_CODE = "browser";
@@ -55,9 +56,42 @@ async function startAndAwaitEnd(page: Page) {
   ).toHaveCount(0);
 }
 
-/** 기본 대화에 남은 살펴보기 요약 줄의 제목들이다. */
-function summaryLines(page: Page) {
-  return page.getByText(/^"[^"]+" 이 살펴봤어요/);
+/**
+ * 다음 살펴보기가 처음 보는 발견 하나를 내게 하고 그 제목을 돌려준다.
+ *
+ * <p>결과 메시지는 새로 알릴 것이 없으면 남지 않는다. 두 폭의 검사가 같은 사용자로 돌아 가짜 Hermes 의 기본 발견은 앞 검사가 이미 알렸을
+ * 수 있으므로, 검사마다 주제 키와 제목을 새로 만든다.
+ */
+async function nextFinding(hermes: FakeHermesControl, testInfo: TestInfo): Promise<string> {
+  const id = `${testInfo.project.name}-${Date.now().toString(36)}`;
+  const title = `살펴보기 결과 검사 자료 ${id}`;
+  await hermes.setProactiveOutput(
+    proactiveOutput({
+      version: 1,
+      outcome: "FINDINGS",
+      findings: [
+        {
+          area: "study",
+          topicKey: `study:browser-check-${id}`,
+          title,
+          sourceUrl: `https://example.com/browser/check/${id}`,
+          checkedAt: new Date().toISOString(),
+          freshness: "CURRENT",
+          whyItMatters: "검사에서만 쓰는 합성 발견이에요",
+          facts: ["검사용 원문에 적힌 합성 사실"],
+          next: { type: "QUESTION", text: "이 자료를 이번 주에 읽어 볼까요" },
+        },
+      ],
+    }),
+  );
+  return title;
+}
+
+/** 기본 대화에 남은 살펴보기 결과 메시지 가운데 발견 줄의 글이 `title` 인 것들이다. */
+function resultMessages(page: Page, title: string) {
+  return page
+    .getByTestId("result-message")
+    .filter({ has: page.getByTestId("result-line").filter({ hasText: title }) });
 }
 
 /** 검사가 바꾼 도구를 되돌린다. */
@@ -271,13 +305,13 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
   });
 }
 
-test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머물고 결과는 기본 대화의 요약 줄로 남는다", async ({
+test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머물고 결과는 기본 대화의 결과 메시지로 남는다", async ({
   page,
-}) => {
+  hermes,
+}, testInfo) => {
   try {
     await prepare(page);
-    await page.goto("/");
-    const before = await summaryLines(page).count();
+    const title = await nextFinding(hermes, testInfo);
     await page.goto(`/agents/${AGENT_CODE}`);
 
     const check = section(page);
@@ -288,10 +322,9 @@ test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머�
     expect(page.url(), "시작한 뒤에도 에이전트 화면이다").toBe(agentUrl);
     await expect(check.getByText("점검 대화 열기")).toHaveCount(0);
 
-    // 결과는 점검 자리가 아니라 기본 대화에 요약 줄 하나로 남는다.
+    // 결과는 점검 자리가 아니라 기본 대화에 결과 메시지 하나로 남는다.
     await page.goto("/");
-    await expect(summaryLines(page)).toHaveCount(before + 1);
-
+    await expect(resultMessages(page, title)).toHaveCount(1);
 
     // 에이전트 화면에서 다시 시작할 수 있다.
     await page.goto(`/agents/${AGENT_CODE}`);
@@ -301,17 +334,19 @@ test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머�
   }
 });
 
-test("기본 대화의 요약 줄 아래에 발견 반응 단추가 없고 옛 반응 경로는 404 다", async ({
+test("기본 대화의 결과 메시지 아래에 발견 반응 단추가 없고 옛 반응 경로는 404 다", async ({
   page,
-}) => {
+  hermes,
+}, testInfo) => {
   try {
     await prepare(page);
+    const title = await nextFinding(hermes, testInfo);
     await page.goto(`/agents/${AGENT_CODE}`);
     await startAndAwaitEnd(page);
 
     // 반응은 지금 화면의 제안 카드와 할 일 목록에서만 받는다.
     await page.goto("/");
-    await expect(summaryLines(page).first()).toBeVisible();
+    await expect(resultMessages(page, title)).toBeVisible();
     for (const name of ["받아들임", "나중에", "관심 없음"]) {
       await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
         0,
