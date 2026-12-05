@@ -176,11 +176,11 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 | --- | --- |
 | `context/application/AnswerFormatInstructions` | 「답변 형식」 절 글 |
 | `context/application/ContextAssembler` | 「최신 정보와 출처」 절 글과 범위마다 절을 잇는 순서 |
-| `web/src/components/ui/mermaid-block.tsx`, `web/src/lib/mermaid.ts` | 옮긴 Mermaid 그리기와 id 만들기. 개발 문서와 채팅이 함께 쓴다 |
-| `web/src/components/chat/markdown.tsx` | 채팅 마크다운 부품, 플러그인 순서 |
-| `web/src/components/chat/markdown-components.tsx` | 요소마다의 모양과 `density` 묶음, mermaid 와 코드 블록 고르기 |
-| `web/src/components/chat/code-block.tsx` | 코드 블록 칠하기. 파일 길이 기준을 지키려고 옮겼다 |
-| `web/src/components/chat/markdown-plugins.ts` | 줄바꿈 한 번, 출처 절 감싸기, 닫히지 않은 블록 표시. node 테스트가 읽도록 `.ts` 로 둔다 |
+| `web/packages/shared/src/components/ui/mermaid-block.tsx`, `web/packages/shared/src/lib/mermaid.ts` | 옮긴 Mermaid 그리기와 id 만들기. 개발 문서와 채팅이 함께 쓴다 |
+| `web/packages/shared/src/components/chat/markdown.tsx` | 채팅 마크다운 부품, 플러그인 순서 |
+| `web/packages/shared/src/components/chat/markdown-components.tsx` | 요소마다의 모양과 `density` 묶음, mermaid 와 코드 블록 고르기 |
+| `web/packages/shared/src/components/chat/code-block.tsx` | 코드 블록 칠하기. 파일 길이 기준을 지키려고 옮겼다 |
+| `web/packages/shared/src/components/chat/markdown-plugins.ts` | 줄바꿈 한 번, 출처 절 감싸기, 닫히지 않은 블록 표시. node 테스트가 읽도록 `.ts` 로 둔다 |
 | `web/src/components/chat/answer-body.tsx` | 흐르는 중인지를 마크다운 부품에 넘긴다 |
 | `web/src/app/globals.css` | 본문 글자 토큰(`--text-answer`) |
 | `test/model-eval/answer/score.ts` | 형식 판정과 보고서 칸 |

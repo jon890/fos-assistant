@@ -63,7 +63,7 @@
 - [ControlPlaneJwtFilter](../../../../backend/src/main/java/com/bifos/assistant/shared/auth/ControlPlaneJwtFilter.java)는 평가 전용 토큰의 서명과 만료를 확인하고, 발급 시점부터 30분을 넘는 토큰을 거절한다. 품질 모듈이 구현한 인증 포트는 요청마다 실행이 열려 있는지, 토큰의 실행 ID와 평가 사용자 ID가 요청과 같은지, 토큰 만료가 실행 마감보다 늦지 않은지 확인한다. 실행 종료, 정리 격리 또는 재기동 복구 시 거절한다. 메서드와 경로 허용 목록은 채팅 화면의 평가 대화 조회와 플러그인 상세의 가상 버전 조회에 필요한 API로 한정한다. 전용 조회가 실행에 속한 자료만 고른다. 다른 대화나 공유 에이전트, 운영 카탈로그, 관리자 API에는 권한이 없다.
 - [AllowedUserResolver](../../../../backend/src/main/java/com/bifos/assistant/user/application/AllowedUserResolver.java)의 일반 토큰 경로는 평가 사용자를 계속 거절한다. 전용 분기의 사용자 조회는 평가 표시와 활성 상태까지 확인한다. [SignInPolicy](../../../../backend/src/main/java/com/bifos/assistant/people/application/SignInPolicy.java)의 일반 로그인 허용과 첫 로그인 처리도 평가 사용자를 계속 거절한다.
 
-화면 확인은 [기존 모바일 브라우저 검사](../../../../web/test/browser/shell.spec.ts)의 `visualViewport` 재현 방법을 제품 화면에 적용한다. 입력창에 초점을 주고 줄어든 영역에서 탭 바와 입력창의 상대 위치를 본 뒤, 영역과 초점을 되돌려 위치가 복원됐는지 본다. 플러그인 상세의 [버전 표시](../../../../web/src/components/connector/connector-identity.tsx)에 대해 가상 카탈로그 값과 비교한다. 결과에 브라우저와 시뮬레이션 범위를 남긴다.
+화면 확인은 [기존 모바일 브라우저 검사](../../../../web/test/browser/shell.spec.ts)의 `visualViewport` 재현 방법을 제품 화면에 적용한다. 입력창에 초점을 주고 줄어든 영역에서 탭 바와 입력창의 상대 위치를 본 뒤, 영역과 초점을 되돌려 위치가 복원됐는지 본다. 플러그인 상세의 [버전 표시](../../../../web/packages/shared/src/components/connector/connector-identity.tsx)에 대해 가상 카탈로그 값과 비교한다. 결과에 브라우저와 시뮬레이션 범위를 남긴다.
 
 ## 실패와 일관성
 

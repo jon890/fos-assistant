@@ -8,7 +8,7 @@ import {
 } from "../../../test/e2e/fake-hermes.ts";
 import { contrast, readDrawnPair } from "./color.ts";
 import { conversationIdOf, expect, test } from "./fixtures.ts";
-import { progressLine, todoEntry } from "./helpers.ts";
+import { progressLine } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
 test("답 끝의 질문을 카드로 그리고 고른 답을 다음 메시지로 보낸다", async ({
@@ -284,7 +284,7 @@ test("마지막 답의 묻는 카드는 답 안에만 있고, 한 줄을 누르�
     page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
   ).toHaveCount(0);
 
-  // 묻는 카드는 패널에 그리지 않는다(chat-flow-only spec DECISION6). 한 줄은 대화의 그 카드로 간다.
+  // 묻는 카드는 대화 흐름에만 있다(chat-flow-only spec DECISION6). 한 줄은 대화의 그 카드로 간다.
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   const summary = progressLine(page);
   await expect(summary).toHaveText("확인할 일 1건");
@@ -293,12 +293,6 @@ test("마지막 답의 묻는 카드는 답 안에만 있고, 한 줄을 누르�
   const card = page.getByTestId("message-scroll").getByTestId("ask-card");
   await expect(card).toHaveCount(1);
   await expect(card).toBeInViewport();
-  await todoEntry(page).click();
-  const tab = page.getByTestId("todo-tab-todo");
-  await expect(tab.getByTestId("ask-card")).toHaveCount(0);
-  await expect(tab.getByTestId("todo-in-flow")).toBeVisible();
-  await tab.getByRole("button", { name: "대화에서 보기" }).click();
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 
   await card.getByRole("radio", { name: "행복담" }).check();
   await card.getByRole("checkbox", { name: "국밥" }).check();

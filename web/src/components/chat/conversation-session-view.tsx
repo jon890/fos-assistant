@@ -104,7 +104,6 @@ export function ConversationSessionView({
   const todo = useConversationTodo({
     conversationId,
     refreshKey: approvalRefresh,
-    panelTarget,
     setPanelTarget,
     submit: (text) => void submit([], text),
     turns,
@@ -152,14 +151,13 @@ export function ConversationSessionView({
             agentMissing={agentMissing}
             agentName={agentPending ? null : currentAgent?.name}
             progress={todo.progress}
-            entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
             {...header}
             assistantName={assistantName}
             face={face.look ?? undefined}
           />
         )}
-        {room ? <RoomTopBar line={line} entry={todo.entry} /> : null}
+        {room ? <RoomTopBar line={line} /> : null}
         {startScreen ? null : (
           <ResultTodosProvider value={todo.resultTodos}>
             <MessageList
@@ -392,7 +390,6 @@ export function ConversationSessionView({
           onClose={() => setPanelTarget(null)}
         />
       ) : null}
-      {todo.panel}
     </section>
   );
 }

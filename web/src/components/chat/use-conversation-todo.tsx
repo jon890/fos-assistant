@@ -2,28 +2,22 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { ListTodo } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { TooltipButton } from "@/components/ui/tooltip-button";
+import { useRouter } from "next/navigation";
 import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
-import {
-  focusVisible,
-  scrollToFlowTodo,
-  useFlowTodoSeek,
-} from "./todo-entry-focus";
+import { scrollToFlowTodo, useFlowTodoSeek } from "./todo-entry-focus";
 import { taskActive, taskCardKey, type TaskCard } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
 import { visibleTurns } from "./visible-turns";
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
-import { TodoPanel } from "./todo-panel";
-import { useTodoPanelControl } from "./use-todo-panel-control";
+import { useFlowEntry } from "./use-flow-entry";
 import { useConversationHandoffs } from "./use-conversation-handoffs";
 import { useBrowserCards } from "./use-browser-cards";
 import type { ActivityState } from "./activity/activity-state";
@@ -44,19 +38,19 @@ import {
 } from "@/lib/task-card-slots";
 
 /**
- * 사람이 확인할 카드를 대화 흐름에 놓고 위 막대 한 줄(`progress`)과 「할 일」 단추(`entry`), 옆 패널의 「할 일」 탭을 만든다. 자리 규칙은
+ * 사람이 확인할 카드를 대화 흐름에 놓고 위 막대 한 줄(`progress`)을 만든다. 자리 규칙은
  * `docs/features/chat/chat-flow-only/README.md` 가 갖는다. 맡긴 일 카드의 상태는 `docs/features/chat/mobile-default-chat/design.md` 의
  * 「맡긴 일 카드의 상태 모델」 이 갖는다.
  *
  * <p>승인, 넘기기, 맡긴 일 카드, 할 일 줄은 그 카드를 띄운 답 아래(`tasksFor`)에, 그 답이 화면에 없으면 대화 맨 아래(`looseCards`)에 그린다(사용자 2026-12-03).
- * 기본 대화는 다른 대화에서 기다리는 것을 맨 아래에 대화마다 한 줄로 보인다. 옆 패널의 「할 일」 탭에는 지난 저장과 챙기는 할 일만 남는다.
- * <p>주소의 `todo=open`(승인 알림 진입)은 패널을 열지 않고 대화 흐름의 맨 위 카드로 간다. 「할 일」 탭을 보는 중에 볼 것이 모두 사라지면 패널을
- * 닫는다. 넘기기와 「내 브라우저」 탭은 `useConversationHandoffs` 가 갖는다.
+ * 기본 대화는 다른 대화에서 기다리는 것을 맨 아래에 대화마다 한 줄로 보인다. 대화 옆 할 일 패널은 없다. 챙기는 할 일과 끝난 일은 메인 내비게이션의
+ * 「할 일」 화면이 보인다(todo-screen spec REQ6).
+ * <p>주소의 `todo=open`(승인 알림 진입)은 대화 흐름의 맨 위 카드로 간다(`useFlowEntry`). 넘기기와 그 카드 자리의 원격 화면은
+ * `useConversationHandoffs` 가 갖는다.
  */
 export function useConversationTodo({
   conversationId,
   refreshKey,
-  panelTarget,
   setPanelTarget,
   submit,
   turns,
@@ -74,7 +68,7 @@ export function useConversationTodo({
 }: {
   conversationId: string | null;
   refreshKey: number;
-  panelTarget: SidePanelTarget | null;
+  /** 맡긴 일 카드의 「진행 내역 보기」 가 작업 과정 패널을 연다 */
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
   submit: (text: string) => void;
   turns: Turn[];
@@ -100,21 +94,9 @@ export function useConversationTodo({
   onRetryDelivery?: (deliveryId: number) => void;
   deliveryRetrying?: boolean;
 }) {
-  const openTodo = useCallback(
-    () =>
-      setPanelTarget((previous) => ({
-        kind: "todo",
-        tab: "todo",
-        // 보던 넘기기는 기억해 「내 브라우저」 탭으로 돌아갈 수 있게 한다.
-        handoff: previous?.kind === "todo" ? previous.handoff : null,
-      })),
-    [setPanelTarget],
-  );
-  const closePanel = useCallback(() => {
-    setPanelTarget(null);
-    // 닫기 단추가 사라지므로 초점을 보이는 「할 일」 단추로 돌려준다.
-    window.requestAnimationFrame(() => focusVisible("todo-entry"));
-  }, [setPanelTarget]);
+  const router = useRouter();
+  // 옆 패널을 여는 「할 일」 단추는 메인 내비게이션의 「할 일」 곳이 대신한다(todo-screen spec REQ6, DECISION3).
+  const openTodo = useCallback(() => router.push("/todo"), [router]);
 
   const tasks = useConversationTasks(
     conversationId,
@@ -173,9 +155,6 @@ export function useConversationTodo({
   const handoffs = useConversationHandoffs({
     conversationId,
     refreshKey,
-    panelTarget,
-    setPanelTarget,
-    closePanel,
     submit,
     attached: attachedHandoffs,
     shownAnswers,
@@ -214,10 +193,6 @@ export function useConversationTodo({
     loose: approvals.count + handoffs.count + elsewhereCount + (ask ? 1 : 0),
   };
   const line = progressLine(counts);
-  // 패널에 남는 것은 지난 저장과 챙기는 할 일이다. 대화 흐름에 확인할 것이 있으면 패널은 그리로 가는 안내를 보인다.
-  const inFlow = line !== null;
-  const hasContent =
-    approvals.history !== null || followUps.panelCount > 0 || inFlow;
   const navigation = taskCardNavigation({
     paging,
     shownAnswers,
@@ -235,6 +210,7 @@ export function useConversationTodo({
         card.handoffIds.includes(handoff.handoffId),
       ),
     onOpenHandoff: handoffs.open,
+    handoffScreenFor: handoffs.screenFor,
     onDoneHandoff: handoffs.done,
     onResult: (card) => void navigation.onResult(card),
     onRetry: (card) => void navigation.onRetry(card),
@@ -250,42 +226,19 @@ export function useConversationTodo({
     !messagesLoading,
     `${turns.length}:${approvals.version}:${tasks.cards.length}:${handoffs.othersVersion}:${tasks.elsewhere.length}`,
   );
-  const changeTab = useTodoPanelControl({
+  // 넘기기 알림 진입은 원격 화면을 펼친 채 메시지와 카드가 그려진 뒤 그 넘기기 카드로 간다(todo-screen spec REQ8).
+  const { entrySeek, clearEntrySeek } = handoffs;
+  useEffect(() => {
+    if (entrySeek === null) return;
+    seekFlowTodo({ handoff: entrySeek });
+    clearEntrySeek();
+  }, [entrySeek, clearEntrySeek, seekFlowTodo]);
+  useFlowEntry({
     conversationId,
     // 내부 점검에서 기다리는 승인과 넘기기도 맡긴 일 응답의 `elsewhere` 로 받은 뒤 진입을 처리한다.
     ready: approvals.ready && tasks.ready && handoffs.ready,
-    hasContent,
     onEntry: seekFlowTodo,
-    setPanelTarget,
   });
-  /** 패널을 닫고 대화 흐름의 맨 위 카드로 간다 */
-  const showInFlow = () => {
-    setPanelTarget(null);
-    window.requestAnimationFrame(() => scrollToFlowTodo(conversationId));
-  };
-
-  const todo = (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-      {inFlow ? (
-        <div
-          data-testid="todo-in-flow"
-          className="flex flex-col items-start gap-2 rounded-lg border border-border p-3 text-sm"
-        >
-          <p className="text-muted-foreground">확인할 일은 대화에 있어요</p>
-          <Button size="sm" variant="outline" onClick={showInFlow}>
-            대화에서 보기
-          </Button>
-        </div>
-      ) : null}
-      {approvals.history}
-      {followUps.section}
-      {hasContent ? null : (
-        <p className="py-8 text-center text-sm text-muted-foreground">
-          지금 할 일이 없어요
-        </p>
-      )}
-    </div>
-  );
 
   const taskView = (card: TaskCard) => (
     <TaskCardView
@@ -320,27 +273,8 @@ export function useConversationTodo({
       {line.text}
     </button>
   ) : null;
-  const dot = followUps.panelCount > 0;
-  const entry = (
-    <TooltipButton
-      label={dot ? "할 일, 볼 것이 있어요" : "할 일"}
-      size="icon"
-      data-testid="todo-entry"
-      data-dot={dot ? "true" : undefined}
-      className="relative shrink-0"
-      onClick={openTodo}
-    >
-      <ListTodo aria-hidden="true" className="size-5" />
-      {dot ? (
-        <span
-          aria-hidden="true"
-          className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary"
-        />
-      ) : null}
-    </TooltipButton>
-  );
   return {
-    openTodo, // 큰 비서의 얼굴과 이름을 누를 때도 같은 할 일 화면을 연다
+    openTodo, // 큰 비서의 얼굴과 이름을 누르면 메인 내비게이션의 「할 일」 화면으로 간다
     tasksReady: tasks.ready, // 「대화에서 보기」 진입이 카드로 가기 전에 기다린다
     messageCards: {
       // 기본 대화면 기본 비서 답의 이름을 숨긴다(chat-service-connection spec REQ13).
@@ -378,21 +312,10 @@ export function useConversationTodo({
       tasksVersion: `${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.resultDelivery?.status ?? ""}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
-    entry,
-    resultTodos: followUps.forAnswer, // 결과 메시지 아래에 그릴 할 일 카드다
+    /** 결과 메시지 아래에 그릴 할 일 카드다 */
+    resultTodos: followUps.forAnswer,
     /** 위 막대 "확인할 일" 이 1건 이상이다 */
     needsAction: needsCount(counts) > 0,
     status: browserCards.status,
-    panel:
-      panelTarget?.kind === "todo" ? (
-        <TodoPanel
-          tab={panelTarget.tab}
-          browserEnabled={panelTarget.handoff !== null}
-          onTabChange={changeTab}
-          onClose={closePanel}
-        >
-          {panelTarget.tab === "todo" ? todo : handoffs.browser}
-        </TodoPanel>
-      ) : null,
   };
 }

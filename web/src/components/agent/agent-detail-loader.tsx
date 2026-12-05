@@ -1,10 +1,15 @@
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import { auth } from "@/auth";
 import { describeAdminError, describeError } from "@/components/error-message";
-import { AgentDetailBody } from "@/components/agent/agent-detail-body";
+import {
+  AgentDetailBody,
+  type AgentDetailProps,
+} from "@/components/agent/agent-detail-body";
 import { Notice } from "@/components/ui/notice";
 import { PageFrame } from "@/components/ui/page-frame";
 import { callControlPlane } from "@/lib/control-plane";
+import type { ControlPlaneResult } from "@/lib/control-plane-result";
 import type {
   AdminAgent,
   AgentToolsView,
@@ -16,46 +21,46 @@ import { PAGE_HEADS } from "@/lib/page-head";
 import type { ProactiveCheckStatus } from "@/lib/proactive-check";
 import type { SkillListView } from "@/lib/skill";
 
-/**
- * 에이전트 상세 화면을 읽어 그린다. 일반 화면과 관리자 영역이 함께 쓴다.
- *
- * <p>`admin` 이 참이면 관리자 목록과 관리 경로를 읽어 「모델」, 「기억 영역」, 「관리」 절을 더한다.
- * 거짓이면 역할과 상관없이 내가 쓸 수 있는 에이전트 목록만 읽는다.
- */
-export async function loadAgentDetail(
-  code: string,
-  options: { admin: boolean },
-) {
-  const { admin } = options;
+type AdminDetail = {
+  read(
+    code: string,
+  ): Promise<
+    [
+      ControlPlaneResult<AdminAgent[]>,
+      ControlPlaneResult<AgentToolsView>,
+      ControlPlaneResult<SkillListView>,
+    ]
+  >;
+  render(detail: AgentDetailProps, agent?: AdminAgent): ReactNode;
+};
+
+/** 에이전트 상세의 공통 데이터를 읽는다. 관리자 라우트는 추가 조회와 화면 조합을 넘긴다. */
+export async function loadAgentDetail(code: string, adminDetail?: AdminDetail) {
+  const admin = adminDetail !== undefined;
   const session = await auth();
   if (!session?.user?.email) redirect("/signin");
 
   const agentsResult = await callControlPlane<AgentView[]>("/api/v1/agents");
-  // 관리자 영역에서는 자기 에이전트도 관리 경로로 읽어 숨긴 도구를 확인하고 끌 수 있게 한다.
-  const useAdminTools = admin;
   const listedAgent = agentsResult.ok
     ? agentsResult.data.find((agent) => agent.code === code)
     : undefined;
   // 연결을 붙이고 떼는 것은 주인만 한다. 관리자도 남의 에이전트의 연결 절은 그리지 않는다.
   const readsConnections = listedAgent?.ownedByMe === true;
+  const agentSettings =
+    adminDetail?.read(code) ??
+    Promise.all([
+      null,
+      callControlPlane<AgentToolsView>(`/api/v1/agents/${code}/tools`),
+      callControlPlane<SkillListView>(`/api/v1/agents/${code}/skills`),
+    ]);
   const [
     personaResult,
-    adminAgentsResult,
-    toolsResult,
-    skillsResult,
+    [adminAgentsResult, toolsResult, skillsResult],
     proactiveCheckResult,
     connectionsResult,
   ] = await Promise.all([
     callControlPlane<PersonaView>(`/api/v1/agents/${code}/persona`),
-    admin
-      ? callControlPlane<AdminAgent[]>("/api/v1/admin/agents")
-      : Promise.resolve(null),
-    useAdminTools
-      ? callControlPlane<AgentToolsView>(`/api/v1/admin/agents/${code}/tools`)
-      : callControlPlane<AgentToolsView>(`/api/v1/agents/${code}/tools`),
-    callControlPlane<SkillListView>(
-      `/api/v1/${admin ? "admin/" : ""}agents/${code}/skills`,
-    ),
+    agentSettings,
     callControlPlane<ProactiveCheckStatus>(
       `/api/v1/agents/${code}/proactive-check`,
     ),
@@ -81,7 +86,7 @@ export async function loadAgentDetail(
   const tools = toolsResult.ok
     ? {
         ok: true as const,
-        data: { initialTools: toolsResult.data, admin: useAdminTools },
+        data: { initialTools: toolsResult.data, admin },
       }
     : toolsResult.code === "FORBIDDEN"
       ? null
@@ -154,29 +159,28 @@ export async function loadAgentDetail(
         capabilities: listed?.capabilities,
       }
     : undefined;
+  const detail: Omit<AgentDetailProps, "initialPersona" | "adminError"> = {
+    code,
+    name,
+    tools,
+    skills,
+    proactiveCheck,
+    connections,
+    initialVisibility: visibility,
+    canManageAccess,
+    primary,
+    assistant,
+    listHref,
+    admin,
+    introduction,
+    connectorRemoved,
+  };
 
   if (!personaResult.ok) {
-    if (personaResult.code === "AGENT_NOT_FOUND" && adminAgent) {
-      return (
-        <AgentDetailBody
-          code={code}
-          name={name}
-          initialPersona={null}
-          tools={tools}
-          skills={skills}
-          proactiveCheck={proactiveCheck}
-          connections={connections}
-          initialVisibility={visibility}
-          adminAgent={adminAgent}
-          canManageAccess={canManageAccess}
-          primary={primary}
-          assistant={assistant}
-          adminError={null}
-          listHref={listHref}
-          admin={admin}
-          introduction={introduction}
-          connectorRemoved={connectorRemoved}
-        />
+    if (personaResult.code === "AGENT_NOT_FOUND" && adminDetail && adminAgent) {
+      return adminDetail.render(
+        { ...detail, initialPersona: null, adminError: null },
+        adminAgent,
       );
     }
     const failure = (
@@ -206,25 +210,10 @@ export async function loadAgentDetail(
     );
   }
 
-  return (
-    <AgentDetailBody
-      code={code}
-      name={name}
-      initialPersona={personaResult.data}
-      tools={tools}
-      skills={skills}
-      proactiveCheck={proactiveCheck}
-      connections={connections}
-      initialVisibility={visibility}
-      adminAgent={adminAgent}
-      canManageAccess={canManageAccess}
-      primary={primary}
-      assistant={assistant}
-      adminError={adminError}
-      listHref={listHref}
-      admin={admin}
-      introduction={introduction}
-      connectorRemoved={connectorRemoved}
-    />
+  const props = { ...detail, initialPersona: personaResult.data, adminError };
+  return adminDetail ? (
+    adminDetail.render(props, adminAgent)
+  ) : (
+    <AgentDetailBody {...props} />
   );
 }

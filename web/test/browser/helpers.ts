@@ -120,27 +120,9 @@ export async function filledTierProvider(page: Page, tier: string): Promise<stri
   return provider!;
 }
 
-/**
- * 위 막대(휴대폰)나 대화 머리 줄(넓은 화면) 오른쪽 끝의 「할 일」 단추다. 두 자리에 함께 그리고 CSS 가 한쪽을 숨기므로 보이는 것만 고른다.
- */
-export function todoEntry(page: Page): Locator {
-  return page.getByTestId("todo-entry").filter({ visible: true });
-}
-
 /** 이름 아래의 맡긴 일 한 줄이다(docs/features/chat/single-chat-ui/spec.md 의 REQ6). 보이는 것만 고른다 */
 export function progressLine(page: Page): Locator {
   return page.getByTestId("task-progress").filter({ visible: true });
-}
-
-/**
- * 「할 일」 단추를 눌러 옆 패널의 「맡긴 일」 탭을 연다. 승인 카드와 넘기기 카드는 그 탭에만 있다.
- * 이미 열려 있으면 그대로 둔다.
- */
-export async function openTodo(page: Page) {
-  const tab = page.getByTestId("todo-tab-todo");
-  await expect(todoEntry(page).or(tab).first()).toBeVisible();
-  if (!(await tab.isVisible())) await todoEntry(page).click();
-  await expect(tab).toBeVisible();
 }
 
 /**

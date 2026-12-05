@@ -4,8 +4,8 @@
 
 **전체 대체** (2026-12-04). 현행 결정은 아래에서 확인한다.
 
-- [ADR-20261204 / side-panel-tasks](../ADR-20261204-side-panel-tasks.md) — 옆 패널에 모으는 것과 승인을 대화 흐름에 그리는 것
-- [ADR-20261204 / handoff-panel](../ADR-20261204-handoff-panel.md) — 넘기기 화면의 패널
+- [ADR-20261204 / side-panel-tasks](ADR-20261204-side-panel-tasks.md) — 옆 패널에 모으는 것과 승인을 대화 흐름에 그리는 것
+- [ADR-20261204 / handoff-panel](ADR-20261204-handoff-panel.md) — 넘기기 화면의 패널
 
 이하 본문은 당시 결정과 그 근거를 보존한 기록이다.
 

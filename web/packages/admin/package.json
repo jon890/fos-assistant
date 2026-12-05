@@ -1,0 +1,17 @@
+{
+  "name": "@fos/admin",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@fos/shared": "workspace:*",
+    "cn": "^0.4.0",
+    "lucide-react": "^1.48.0"
+  },
+  "peerDependencies": {
+    "next": "16.4.6",
+    "react": "19.2.7"
+  }
+}

@@ -44,7 +44,7 @@ public class McpConnectorListTool {
         return Map.of("name", NAME, "description",
             "사용자가 외부 서비스 연결을 부탁했을 때(「구글 캘린더 연결해 줘」) 부른다. 플러그인마다 id, title, connected(내 계정이 연결됐는가), "
                 + "thisAgent(이 에이전트에 붙은 상태: none 안 붙음, ready 지금 쓸 수 있음, pending 반영을 기다림), link(연결 화면 주소)를 준다. "
-                + "답에는 그 서비스의 link 를 그대로 마크다운 링크로 붙이고 그 화면에서 계정을 연결하라고 안내한다. 에이전트는 연결하지 못하므로 연결했다고 말하지 않는다. "
+                + "목록에 있는 서비스는 service_connect 를 그 id(connector_id)로 불러 대화에 연결 카드를 띄운다(이미 연결돼 있으면 카드 없이 알려 준다). 카드가 뜨지 않으면 link 를 그대로 마크다운 링크로 붙인다. 에이전트는 연결하지 못하므로 연결했다고 말하지 않는다. "
                 + "목록에 없는 서비스여도 없다고 끝내지 않는다. 사이트를 특정할 수 있으면 service_connect 를 그 공식 웹 주소로 부르고, 주소를 확실히 모르면 사용자에게 묻는다. 브라우저를 쓸 수 없으면 결과의 까닭과 링크를 알리고, 링크가 없으면 /connections 를 붙인다.",
             "inputSchema", schema);
     }

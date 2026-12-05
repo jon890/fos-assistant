@@ -4,7 +4,7 @@ import {
   activityLabel, applyChatEvent, emptyActivity, failActivity, fromTree,
 } from "../../src/components/chat/activity/activity-state.ts";
 import { activityOutcome, activityUses } from "../../src/components/chat/activity/activity-summary.ts";
-import { formatSeconds } from "../../src/lib/format.ts";
+import { formatSeconds } from "../../packages/shared/src/lib/format.ts";
 import {
   applyDelegationActivity, applyDelegationName, routeDelegationActivity, takeHeldDelegationActivity,
 } from "../../src/components/chat/activity/activity-delegation.ts";
@@ -13,7 +13,7 @@ import type {
   ExecutionEventView,
   ExecutionTreeNode,
   ExecutionTreeResponse,
-} from "../../src/components/execution/execution-tree.tsx";
+} from "../../packages/shared/src/components/execution/execution-tree.tsx";
 
 function toolStarted(sequence: number, toolName: string): ExecutionEventView {
   return {
