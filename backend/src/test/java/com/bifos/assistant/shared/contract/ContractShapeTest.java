@@ -133,6 +133,15 @@ class ContractShapeTest {
                 assertThat(range.matcher(bad).find()).as(id + " " + bad).isFalse();
             }
         }
+        Pattern instant = Pattern.compile(body.getProperties().get("connectionUpdatedAt").getPattern());
+        for (String ok : List.of("2026-10-10T00:00:02Z", "2026-10-10T00:00:02.500Z", "2026-10-10T00:00:02.123456Z",
+            "2026-10-10T00:00:02.000123Z", "2026-10-10T00:00:02.123400Z")) {
+            assertThat(instant.matcher(ok).find()).as(ok).isTrue();
+        }
+        for (String bad : List.of("2026-10-10T00:00:02.000Z", "2026-10-10T00:00:02.123000Z", "2026-10-10T00:00:02.000000Z",
+            "2026-13-10T00:00:02Z", "2026-10-10T24:00:02Z", "2026-10-10T00:00:02.1234567Z", "2026-10-10T00:00:02+00:00")) {
+            assertThat(instant.matcher(bad).find()).as(bad).isFalse();
+        }
         var protocol = resolve(body.getProperties().get("protocol"));
         assertThat(protocol.getEnum().stream().map(String::valueOf).toList()).containsExactly("approval-claim-v2");
         assertThat(body.getProperties().get("v").getEnum()).isNull();
@@ -140,6 +149,10 @@ class ContractShapeTest {
             Pattern visible = Pattern.compile(body.getProperties().get(text).getPattern());
             assertThat(visible.matcher("fos").find()).isTrue();
             assertThat(visible.matcher("   ").find()).isFalse();
+            assertThat(visible.matcher("\u00a0").find()).as(text + " NBSP").isTrue();
+            assertThat(visible.matcher("fos\u007f").find()).as(text + " DEL").isFalse();
+            assertThat(visible.matcher("a\u0000b").find()).as(text + " NUL").isFalse();
+            assertThat(visible.matcher("\u3000 ").find()).as(text + " 전각 공백").isFalse();
         }
         assertThat(body.getProperties().get("nonce").getPattern()).contains("-4[0-9a-f]{3}-[89ab]");
         assertThat(body.getProperties().get("manifestSha256").getPattern()).isEqualTo("^[0-9a-f]{64}$");
