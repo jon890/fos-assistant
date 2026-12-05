@@ -61,19 +61,30 @@ class MemoryRevisionWriter {
      * @param summary 새 요약. 빈 글이면 요약을 지운다
      */
     Memory revise(CurrentUser user, Memory memory, String content, String summary, MemoryRetrieval retrieval) {
+        return revise(user, memory, memory.readable() ? memory.title() : null, content, summary, retrieval);
+    }
+
+
+    /**
+     * 제목과 본문, 요약, 꺼내는 방식을 고친다. 고치기 전의 값을 revision 으로 남긴다. 대화의 기억 지우기가 지울 사실이 든 제목을 바꿀 때 쓴다.
+     *
+     * @param title 새 제목
+     * @param summary 새 요약. 빈 글이면 요약을 지운다
+     */
+    Memory revise(CurrentUser user, Memory memory, String title, String content, String summary, MemoryRetrieval retrieval) {
         requirePlaceable(retrieval);
         if (!memory.readable()) {
             // 풀지 못한 줄은 제목도 모른다. 덮어쓰면 제목을 잃는다
             throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "an unreadable memory cannot be revised");
         }
         // revision 을 남기기 전에 암호화한다. key 를 풀지 못하면 여기서 거절돼 revision 도 본문도 바뀌지 않는다
-        Optional<SealedMemoryText> sealed = texts.seal(memory.stored(), memory.title(), content, summary);
+        Optional<SealedMemoryText> sealed = texts.seal(memory.stored(), title, content, summary);
         // 제안 중복 키는 주인 key 의 HMAC 이다. 평문의 해시를 남기지 않는다
         String dedupKey = memory.proposalDedupKey() == null
             ? null
-            : texts.proposalDedupKey(memory.ownerUserId(), memory.title(), content);
+            : texts.proposalDedupKey(memory.ownerUserId(), title, content);
         saveRevision(memory, MemoryChangeType.UPDATED, user);
-        memory.revise(content, summary, sealed.orElse(null), retrieval, dedupKey, clock.instant());
+        memory.revise(title, content, summary, sealed.orElse(null), retrieval, dedupKey, clock.instant());
         return memories.save(memory);
     }
 

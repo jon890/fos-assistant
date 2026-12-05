@@ -20,6 +20,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryForgetOutcome;
+import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
@@ -118,7 +119,8 @@ class MemoryForgettingTest {
 
 
     private MemoryForgetOutcome forget(Long memoryId, String remaining) {
-        return forgetting.forget(DAD, MemoryAccess.owner(), memoryId, remaining, null, EXECUTIONS.incrementAndGet(), conversationId, false);
+        return forgetting.forget(DAD, MemoryAccess.owner(), memoryId, remaining == null ? null : new MemoryRemainder(null, remaining, null),
+            EXECUTIONS.incrementAndGet(), conversationId, false);
     }
 
 
@@ -202,6 +204,52 @@ class MemoryForgettingTest {
 
 
     @Test
+    @DisplayName("일부 지우기에 남길 제목을 주면 제목도 고치고, 되돌리면 지우기 전 제목으로 돌아온다")
+    void forgetPartWithTitle() {
+        Memory memory = memory("땅콩 알레르기가 있고 해산물을 좋아한다");
+
+        MemoryForgetOutcome outcome = forgetting.forget(DAD, MemoryAccess.owner(), memory.id(),
+            new MemoryRemainder("해산물", "해산물을 좋아한다", null), EXECUTIONS.incrementAndGet(), conversationId, false);
+
+        assertThat(outcome).isEqualTo(MemoryForgetOutcome.FORGOTTEN_PART);
+        Memory revised = memories.findById(memory.id()).orElseThrow();
+        assertThat(revised.title()).isEqualTo("해산물");
+        assertThat(revised.content()).isEqualTo("해산물을 좋아한다");
+
+        forgetting.undo(DAD, captureOf(memory.id()));
+
+        Memory restored = memories.findById(memory.id()).orElseThrow();
+        assertThat(restored.title()).isEqualTo("음식");
+        assertThat(restored.content()).isEqualTo("땅콩 알레르기가 있고 해산물을 좋아한다");
+    }
+
+
+    @Test
+    @DisplayName("대신한 옛 줄이 있는 기억을 일부만 지우면 옛 줄도 대기가 되고, 되돌리면 돌아오며, 확정하면 옛 줄만 지워진다")
+    void forgetPartTakesSupersededRows() {
+        Memory older = memory("땅콩 알레르기가 있다");
+        Memory newer = memory("땅콩 알레르기가 있고 해산물을 좋아한다");
+        MemorySupersedeRows.supersede(jdbc, older.id(), newer.id());
+
+        forget(newer.id(), "해산물을 좋아한다");
+        assertThat(memories.findById(older.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
+        assertThat(memoryService.readableBy(DAD)).extracting(Memory::id).doesNotContain(older.id());
+
+        forgetting.undo(DAD, captureOf(newer.id()));
+        assertThat(memories.findById(older.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
+
+        forget(newer.id(), "해산물을 좋아한다");
+        clock.advance(Duration.ofMinutes(1));
+        userMessage(clock.instant());
+        forgetting.settleCaptured(DAD.id(), conversationId);
+
+        assertThat(memories.findById(older.id())).isEmpty();
+        assertThat(revisionsOf(older.id())).allSatisfy(revision -> assertThat(revision.blanked()).isTrue());
+        assertThat(memories.findById(newer.id()).orElseThrow().content()).isEqualTo("해산물을 좋아한다");
+    }
+
+
+    @Test
     @DisplayName("같은 대화에 다음 메시지를 보내면 되돌리지 못하고, 메시지 뒤 확정이 줄을 지우고 모든 버전의 값을 비운다")
     void settleWholeAfterMessage() {
         Memory memory = memory("매운 음식을 못 먹는다");
@@ -276,7 +324,7 @@ class MemoryForgettingTest {
         Memory own = memory("매운 음식을 못 먹는다");
 
         assertThat(forget(group.id(), null)).isEqualTo(MemoryForgetOutcome.GROUP);
-        assertThat(forgetting.forget(DAD, MemoryAccess.of(Set.of("other")), own.id(), null, null, 1L, conversationId, false))
+        assertThat(forgetting.forget(DAD, MemoryAccess.of(Set.of("other")), own.id(), null, 1L, conversationId, false))
             .isEqualTo(MemoryForgetOutcome.NOT_READABLE);
         assertThat(forget(own.id(), "카드 4111-1111-1111-1111")).isEqualTo(MemoryForgetOutcome.SECRET_REFUSED);
         assertThat(memories.findById(own.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);

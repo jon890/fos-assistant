@@ -172,6 +172,26 @@ class McpMemoryForgetToolTest {
 
 
     @Test
+    @DisplayName("남길 제목을 주면 제목도 고치고, 남길 본문 없이 제목만 주면 지우지 않는다")
+    void forgetsPartWithTitle() throws Exception {
+        Memory memory = memories.create(current(dad), MemoryScope.USER, "땅콩 알레르기", "땅콩 알레르기가 있고 해산물을 좋아한다", false);
+        asked(dad, "알레르기 얘기는 기억에서 빼 줘");
+
+        JsonNode titleOnly = send(json.createObjectNode().put("memory_id", memory.id()).put("remaining_title", "음식"));
+        assertThat(isError(titleOnly)).isTrue();
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().title()).isEqualTo("땅콩 알레르기");
+
+        JsonNode result = send(json.createObjectNode().put("memory_id", memory.id())
+            .put("remaining_title", "음식").put("remaining_content", "해산물을 좋아한다"));
+
+        assertThat(isError(result)).as(text(result)).isFalse();
+        Memory revised = memoryRepository.findById(memory.id()).orElseThrow();
+        assertThat(revised.title()).isEqualTo("음식");
+        assertThat(revised.content()).isEqualTo("해산물을 좋아한다");
+    }
+
+
+    @Test
     @DisplayName("질문에 지우라는 말이 없거나, 사람의 질문이 없는 루트이거나, 맡긴 실행이면 지우지 않는다")
     void refusesWithoutHumanAsk() throws Exception {
         Memory memory = memories.create(current(dad), MemoryScope.USER, "회사 이야기", "본문", false);

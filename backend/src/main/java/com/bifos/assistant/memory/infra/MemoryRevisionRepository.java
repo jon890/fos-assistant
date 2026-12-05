@@ -58,6 +58,10 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     int blankErasedUntil(@Param("memoryId") Long memoryId, @Param("until") Instant until);
 
 
+    /** 그 기억에 그 시각으로 지운 때가 적힌 버전이 있는가. 한 지우기가 함께 대기로 둔 옛 대체 줄을 찾는다. */
+    boolean existsByIdMemoryIdAndErasedAt(Long memoryId, Instant erasedAt);
+
+
     /** 통째로 지운 기억의 모든 버전에서 주제 이름(document_key)을 지운다. 지식 문서의 key 도 지운 값이다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update MemoryRevision r set r.documentKey = null where r.id.memoryId = :memoryId and r.documentKey is not null")

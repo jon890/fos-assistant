@@ -355,8 +355,25 @@ public class Memory extends CreatedAtEntity {
         MemoryRetrieval retrieval,
         String updatedProposalDedupKey,
         Instant at) {
+        revise(title(), content, summary, sealed, retrieval, updatedProposalDedupKey, at);
+    }
+
+
+    /**
+     * 제목도 함께 고친다. 대화의 기억 지우기가 지울 사실이 든 제목을 바꿀 때 쓴다. 나머지는 {@link #revise(String, String, SealedMemoryText,
+     * MemoryRetrieval, String, Instant)} 와 같다.
+     *
+     * @param title 새 제목. {@code sealed} 가 있으면 그 제목도 이 값을 암호화한 것이다
+     */
+    public void revise(
+        String title,
+        String content,
+        String summary,
+        SealedMemoryText sealed,
+        MemoryRetrieval retrieval,
+        String updatedProposalDedupKey,
+        Instant at) {
         String newSummary = requireSummary(summary);
-        String title = title();
         // 암호문을 받았으면 저장 필드에 바로 적어 평문이 저장 필드에 놓이는 순간이 없다. 암호화가 꺼진 설치만 평문을 적는다
         this.storedTitle = sealed == null ? title : sealed.title();
         this.storedContent = sealed == null ? content : sealed.content();

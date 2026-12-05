@@ -154,7 +154,7 @@ class MemoryCaptureForgetApiTest {
 
     private Memory forgotten(String title, String content) {
         Memory memory = memories.create(dad, MemoryScope.USER, title, content, false);
-        forgetting.forget(dad, MemoryAccess.owner(), memory.id(), null, null, run.id(), conversation.id(), false);
+        forgetting.forget(dad, MemoryAccess.owner(), memory.id(), null, run.id(), conversation.id(), false);
         return memory;
     }
 

@@ -74,7 +74,7 @@ public class McpController {
     private static final String FOLLOW_UP_PROPOSE = "follow_up_propose";
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
     private static final String MEMORY_REMEMBER = "memory_remember";
-    private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_content", "remaining_summary");
+    private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
     /**
      * 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 제안과 승인 카드만 띄우는 도구를 받는다. 기억 쓰기 도구는 받지 않는다. 먼저 살펴보기는 기억을 읽기만
      * 한다(ADR-20261204 / memory-auto-save).
@@ -406,17 +406,18 @@ public class McpController {
     }
 
 
-    /** 인자는 정수 {@code memory_id} 와 선택 글 {@code remaining_content}, {@code remaining_summary} 다. */
+    /** 인자는 정수 {@code memory_id} 와 선택 글 {@code remaining_title}, {@code remaining_content}, {@code remaining_summary} 다. */
     private Map<String, Object> forgetMemory(McpCaller caller, JsonNode id, JsonNode arguments) {
         JsonNode memoryId = arguments.get("memory_id");
         if (!FORGET_FIELDS.containsAll(arguments.propertyNames())
             || memoryId == null || !memoryId.isIntegralNumber() || !memoryId.canConvertToLong()
+            || !nullOr(arguments, "remaining_title", JsonNode::isString)
             || !nullOr(arguments, "remaining_content", JsonNode::isString)
             || !nullOr(arguments, "remaining_summary", JsonNode::isString)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, memoryForget.forget(caller, memoryId.longValue(), textOrNull(arguments, "remaining_content"),
-            textOrNull(arguments, "remaining_summary")));
+        return response(id, memoryForget.forget(caller, memoryId.longValue(), textOrNull(arguments, "remaining_title"),
+            textOrNull(arguments, "remaining_content"), textOrNull(arguments, "remaining_summary")));
     }
 
 

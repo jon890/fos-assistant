@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryForgetOutcome;
+import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -69,20 +70,18 @@ public class MemoryForgetting {
 
 
     /**
-     * 요청자의 주제 문서 하나를 지운다. 남길 본문이 없으면 통째로 지우기 대기로 바꾸고, 있으면 그 본문과 요약으로 고친다. 두 경우 모두 그 문서의 지금까지 모든
-     * 버전에 지운 때를 적고 지우기 기록을 남긴다.
+     * 요청자의 주제 문서 하나를 지운다. 남길 본문이 없으면 통째로 지우기 대기로 바꾸고, 있으면 그 제목과 본문, 요약으로 고친다. 두 경우 모두 그 문서의 지금까지
+     * 모든 버전에 지운 때를 적고, 그 문서가 대신한 옛 줄(지운 사실이 든 옛 본문)을 함께 대기로 두고, 지우기 기록을 남긴다.
      *
      * @param access 그 실행이 받는 collection. 받지 않는 문서는 지우지 않는다
-     * @param remainingContent 일부만 지울 때 남길 본문. 통째로 지우면 null 이다
-     * @param remainingSummary 일부만 지울 때 남길 요약. null 이면 요약을 비운다. 지운 값이 요약에 남지 않게 한다
+     * @param remaining 일부만 지울 때 남길 값. 통째로 지우면 null 이다
      */
     @Transactional
     public MemoryForgetOutcome forget(
         CurrentUser user,
         MemoryAccess access,
         Long memoryId,
-        String remainingContent,
-        String remainingSummary,
+        MemoryRemainder remaining,
         Long executionId,
         Long conversationId,
         boolean externalRead) {
@@ -99,27 +98,26 @@ public class MemoryForgetting {
         }
         int base = memory.revision();
         Instant at = now();
+        List<Long> older = supersededChain(memory.id());
         MemoryCaptureKind kind;
-        if (remainingContent == null) {
-            List<Long> older = supersededChain(memory.id());
+        if (remaining == null) {
             toForgotten(user.id(), memory, at);
-            older.forEach(id -> memories.findByIdForUpdate(id)
-                .filter(row -> row.status() == MemoryStatus.ACCEPTED)
-                .ifPresent(row -> toForgotten(user.id(), row, at)));
             kind = MemoryCaptureKind.FORGOTTEN;
         } else {
-            String summary = memory.entryType() == MemoryEntryType.MEMORY && remainingSummary != null ? remainingSummary : "";
-            if (MemorySecrets.present(memory.title(), remainingContent, summary)) {
-                return MemoryForgetOutcome.SECRET_REFUSED;
-            }
             if (!memory.readable()) {
                 return MemoryForgetOutcome.ENCRYPTION_UNAVAILABLE;
             }
-            if (remainingContent.equals(memory.content()) && summary.equals(memory.summary())) {
+            String title = remaining.title() == null ? memory.title() : remaining.title();
+            String content = remaining.content();
+            String summary = memory.entryType() == MemoryEntryType.MEMORY && remaining.summary() != null ? remaining.summary() : "";
+            if (MemorySecrets.present(title, content, summary)) {
+                return MemoryForgetOutcome.SECRET_REFUSED;
+            }
+            if (title.equals(memory.title()) && content.equals(memory.content()) && summary.equals(memory.summary()) && older.isEmpty()) {
                 return MemoryForgetOutcome.UNCHANGED;
             }
             try {
-                revisionWriter.revise(user, memory, remainingContent, summary, memory.retrieval());
+                revisionWriter.revise(user, memory, title, content, summary, memory.retrieval());
             } catch (ApiException ex) {
                 if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
                     return MemoryForgetOutcome.ENCRYPTION_UNAVAILABLE;
@@ -128,8 +126,11 @@ public class MemoryForgetting {
             }
             kind = MemoryCaptureKind.FORGOTTEN_PART;
         }
-        // 고친 버전의 changed_at 과 같은 시각을 지운 때로 적는다. 되돌리기가 이 시각의 표시만 비운다
+        // 고친 버전의 changed_at 과 같은 시각을 지운 때로 적는다. 되돌리기와 확정이 이 시각으로 이번 지우기의 버전과 옛 줄을 찾는다
         Instant erasedAt = revisions.findById(new MemoryRevisionId(memory.id(), base)).map(MemoryRevision::changedAt).orElse(at);
+        older.forEach(id -> memories.findByIdForUpdate(id)
+            .filter(row -> row.status() == MemoryStatus.ACCEPTED)
+            .ifPresent(row -> toForgotten(user.id(), row, erasedAt)));
         revisions.markErased(memory.id(), erasedAt);
         captures.save(MemoryCapture.of(memory.id(), user.id(), conversationId, executionId, kind, base, null, externalRead));
         log.info("memory forgotten userId={} memoryId={} executionId={} kind={}", user.id(), memory.id(), executionId, kind);
@@ -158,22 +159,21 @@ public class MemoryForgetting {
             throw conflict(memory.status() == MemoryStatus.FORGOTTEN ? "the forgotten memory has changed" : "the memory has changed after it was forgotten");
         }
         Instant at = before.changedAt();
+        List<Long> older = supersededChain(memory.id());
         if (capture.kind() == MemoryCaptureKind.FORGOTTEN) {
             if (memory.status() != MemoryStatus.FORGOTTEN) {
                 throw conflict("the memory is not waiting to be forgotten");
             }
-            List<Long> older = supersededChain(memory.id());
             restore(user.id(), memory, at);
-            older.forEach(id -> memories.findByIdForUpdate(id)
-                .filter(row -> row.status() == MemoryStatus.FORGOTTEN)
-                .ifPresent(row -> restore(user.id(), row, at)));
         } else {
             if (before.blanked() || !before.readable()) {
                 throw conflict("the previous revision cannot be restored");
             }
-            revisionWriter.revise(user, memory, before.content(), before.summary(), before.retrieval());
+            revisionWriter.revise(user, memory, before.title(), before.content(), before.summary(), before.retrieval());
             revisions.unmarkErased(memory.id(), at);
         }
+        // 이번 지우기가 함께 대기로 둔 옛 줄만 되돌린다. 앞선 다른 지우기가 둔 줄은 그대로 둔다
+        older.forEach(id -> forgottenAt(id, at).ifPresent(row -> restore(user.id(), row, at)));
         log.info("memory forget undone userId={} memoryId={} kind={}", user.id(), memory.id(), capture.kind());
     }
 
@@ -225,6 +225,8 @@ public class MemoryForgetting {
                 .map(MemoryRevision::changedAt)
                 .orElse(capture.createdAt());
             revisions.blankErasedUntil(memoryId, erasedAt);
+            Instant at = now();
+            supersededChain(memoryId).forEach(id -> forgottenAt(id, erasedAt).ifPresent(row -> erase(row, at)));
         });
     }
 
@@ -296,6 +298,13 @@ public class MemoryForgetting {
             }
         }
         return found;
+    }
+
+
+    /** 그 시각의 지우기가 대기로 둔 줄이면 쓰기 잠금으로 읽어 낸다. 그 지우기는 그 줄의 버전 하나에 같은 시각을 지운 때로 적었다. */
+    private Optional<Memory> forgottenAt(Long memoryId, Instant erasedAt) {
+        return memories.findByIdForUpdate(memoryId)
+            .filter(row -> row.status() == MemoryStatus.FORGOTTEN && revisions.existsByIdMemoryIdAndErasedAt(row.id(), erasedAt));
     }
 
 
