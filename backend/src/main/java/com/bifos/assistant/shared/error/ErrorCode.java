@@ -42,6 +42,10 @@ public enum ErrorCode {
     DELIVERY_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 묶음이 {@code DELIVERING} 이나 {@code DELIVERED} 이거나, 넘길 결과가 남지 않았거나, 대화에 흐름이 붙었다(ADR-075). */
     DELIVERY_NOT_RETRYABLE(HttpStatus.CONFLICT),
+    /** 맡은 실행의 질문에 이미 답했다. 답은 한 번만 받는다(docs/features/agent/delegated-ask/design.md 의 「답하기」). */
+    ASK_ALREADY_ANSWERED(HttpStatus.CONFLICT),
+    /** 그 질문의 일이 끝나거나 그만둬 질문이 닫혔다. */
+    ASK_CLOSED(HttpStatus.CONFLICT),
     MEMORY_SCOPE_REQUIRED(HttpStatus.BAD_REQUEST),
     /** 기억을 암호화하거나 풀 주인 데이터 key 를 쓸 수 없다. 평문으로 내려 저장하지 않는다(ADR-20261103 / memory-encryption). */
     MEMORY_ENCRYPTION_UNAVAILABLE(HttpStatus.CONFLICT),
