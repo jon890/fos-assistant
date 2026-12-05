@@ -6,7 +6,7 @@ import type {
 import { asPage } from "./message-pages.ts";
 
 /**
- * 답 안 브라우저 카드와 상태 줄을 본다(docs/features/connectors/chat-service-connection/spec.md 의 REQ9, REQ10, REQ11).
+ * 답 안 요청 카드와 상태 줄을 본다(docs/features/connectors/chat-service-connection/spec.md 의 REQ9, REQ10, REQ11 과 DECISION97 부터 DECISION99).
  *
  * <p>저장된 답의 작업 과정에 브라우저 도구를 넣고, 카드 탭과 그림 응답, 열린 넘기기를 route 로 바꿔 상태를 만든다. 그림 요청은 횟수만 센다.
  */
@@ -32,11 +32,11 @@ async function createAnswer(page: Page, text: string, conversationId?: string) {
   };
 }
 
-/** 저장된 답 가운데 `browsing` 의 실행 번호인 답에 브라우저 도구를 쓴 작업 과정을 넣는다. */
+/** 저장된 답 가운데 `browsing` 의 실행 번호인 답(`"all"` 이면 모든 답)에 브라우저 도구를 쓴 작업 과정을 넣는다. */
 async function routeBrowsingAnswers(
   page: Page,
   conversationId: string,
-  browsing: number[],
+  browsing: number[] | "all",
 ) {
   await page.route(
     `**/api/chat/conversations/${conversationId}/messages/page*`,
@@ -47,7 +47,8 @@ async function routeBrowsingAnswers(
         response,
         json: asPage(turns.map((turn) =>
           turn.role === "ASSISTANT" &&
-          browsing.includes(turn.executionId as number)
+          (browsing === "all" ||
+            browsing.includes(turn.executionId as number))
             ? {
                 ...turn,
                 activity: {
@@ -104,7 +105,33 @@ async function routeCard(page: Page, conversationId: string) {
   return frames;
 }
 
-test("브라우저 도구를 쓴 답에만 카드가 생기고, 끝난 카드는 사이트 이름만 보이고 그림을 부르지 않는다", async ({
+/** 그 답이 띄운 열린 넘기기(로그인 밖) 하나를 돌려준다. `open()` 이 거짓이면 빈 목록이다. */
+async function routeHandoff(
+  page: Page,
+  conversationId: string,
+  executionId: number,
+  open: () => boolean = () => true,
+) {
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({
+        json: !open() ? [] : [
+          {
+            handoffId: "0190f5b4-0000-7000-8000-0000000000ac",
+            connectorId: "naver-shopping",
+            connectorTitle: "네이버 쇼핑",
+            need: "UNEXPECTED_PAGE",
+            tab: TAB,
+            createdAt: "2026-11-10T00:00:00Z",
+            originExecutionId: executionId,
+          },
+        ],
+      }),
+  );
+}
+
+test("끝난 답을 다시 열면 요청 카드가 없고 그림을 부르지 않는다", async ({
   page,
 }) => {
   const first = await createAnswer(page, "뉴스 사이트 읽어 줘");
@@ -115,26 +142,16 @@ test("브라우저 도구를 쓴 답에만 카드가 생기고, 끝난 카드는
   await page.goto(`/chat/${first.conversationId}`);
   const answers = page.getByTestId("assistant-message");
   await expect(answers).toHaveCount(2);
-  const card = answers.first().getByTestId("browser-card");
-  await expect(card).toHaveCount(1);
-  // 끝난 카드의 이름은 저장된 작업 과정의 사이트에서 읽는다.
-  await expect(card).toContainText("saved.example.com");
-  await expect(card.getByTestId("browser-card-state")).toHaveAttribute(
-    "data-state",
-    "done",
-  );
-  await expect(card).toContainText("끝났어요");
-  await expect(card.getByTestId("browser-card-frame")).toHaveCount(0);
-  await expect(answers.last().getByTestId("browser-card")).toHaveCount(0);
-  // 카드는 답 아래 카드의 공통 틀을 쓴다(REQ11).
-  await expect(card).toHaveAttribute("data-card-frame", "");
-  // 끝난 카드뿐이면 상태 줄이 없다.
+  // 브라우저를 쓴 답도 끝났으면 "끝났어요" 와 사이트 이름 한 줄을 남기지 않는다(DECISION99).
+  await expect(answers.first().getByTestId("request-card")).toHaveCount(0);
+  await expect(page.getByTestId("browser-card")).toHaveCount(0);
+  await expect(answers.first()).not.toContainText("saved.example.com");
   await expect(page.getByTestId("status-line")).toHaveCount(0);
   expect(frames).toEqual([]);
   expect(second.executionId).not.toBe(first.executionId);
 });
 
-test("마지막 답의 로그인 카드가 열려 있으면 카드는 기다리는 중이고 그림을 받으며, 상태 줄은 「로그인을 기다리는 중」 이고 누르면 그 카드로 간다", async ({
+test("마지막 답의 로그인 카드가 열려 있으면 요청 카드 자리에 로그인 카드만 보이고, 상태 줄은 「로그인을 기다리는 중」 이고 누르면 그 카드로 간다", async ({
   page,
 }, testInfo) => {
   const { conversationId, executionId } = await createAnswer(
@@ -163,18 +180,15 @@ test("마지막 답의 로그인 카드가 열려 있으면 카드는 기다리�
 
   await page.goto(`/chat/${conversationId}`);
   const answer = page.getByTestId("assistant-message").last();
-  const card = answer.getByTestId("browser-card");
-  await expect(card.getByTestId("browser-card-state")).toHaveAttribute(
-    "data-state",
-    "waiting",
-  );
-  await expect(card.getByTestId("browser-card-image")).toBeVisible();
-  expect(frames.every((id) => id === executionId)).toBe(true);
-  // 로그인 카드와 브라우저 카드가 같은 틀이다(REQ11).
-  await expect(answer.getByTestId("login-card")).toHaveAttribute(
+  const card = answer.getByTestId("request-card");
+  await expect(card).toHaveCount(1);
+  // 로그인 카드가 그림 대신 그 자리에 보이고 브라우저 그림 카드가 나란히 뜨지 않는다(DECISION98).
+  await expect(card.getByTestId("login-card")).toHaveAttribute(
     "data-card-frame",
     "",
   );
+  await expect(answer.getByTestId("browser-card")).toHaveCount(0);
+  expect(frames).toEqual([]);
 
   const status =
     testInfo.project.name === "mobile"
@@ -194,37 +208,149 @@ test("마지막 답의 로그인 카드가 열려 있으면 카드는 기다리�
   await expect(card).toBeInViewport();
 });
 
-test("앞 답의 열린 카드는 상태 줄에 보이지 않는다", async ({ page }) => {
+test("앞 답의 열린 넘기기는 그 답의 요청 카드 자리에 보이고 상태 줄에는 보이지 않는다", async ({
+  page,
+}) => {
   const first = await createAnswer(page, "사이트에서 확인해 줘");
   await createAnswer(page, "다른 질문", first.conversationId);
   await routeBrowsingAnswers(page, first.conversationId, [first.executionId]);
   await routeCard(page, first.conversationId);
+  await routeHandoff(page, first.conversationId, first.executionId);
+
+  await page.goto(`/chat/${first.conversationId}`);
+  const answer = page.getByTestId("assistant-message").first();
+  const card = answer.getByTestId("request-card");
+  await expect(card.getByTestId("handoff-card")).toBeVisible();
+  await expect(answer.getByTestId("browser-card")).toHaveCount(0);
+  await expect(page.getByTestId("status-line")).toHaveCount(0);
+});
+
+/** 처음 본 요청 카드의 실행 번호와 접기 시작을 기록한다. 접는 움직임은 짧아 끝난 뒤 읽지 않고 시작을 기록한다(test/browser/README.md 의 「독립성과 대기」). */
+async function watchRequestCards(page: Page) {
+  await page.addInitScript(() => {
+    const seen = window as unknown as {
+      requestCards?: string[];
+      requestCardClosing?: boolean;
+    };
+    seen.requestCards = [];
+    new MutationObserver(() => {
+      for (const card of document.querySelectorAll<HTMLElement>(
+        "[data-request-card]",
+      )) {
+        const id = card.dataset.requestCard ?? "";
+        if (!seen.requestCards?.includes(id)) seen.requestCards?.push(id);
+        if (card.dataset.closing === "true") seen.requestCardClosing = true;
+      }
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-closing"],
+    });
+  });
+  return () =>
+    page.evaluate(() => {
+      const seen = window as unknown as {
+        requestCards?: string[];
+        requestCardClosing?: boolean;
+      };
+      return {
+        cards: seen.requestCards ?? [],
+        closing: seen.requestCardClosing === true,
+      };
+    });
+}
+
+test("넘기기를 마치면 이어 간 답은 카드를 새로 만들지 않고, 처음 요청 카드가 이어 간 답까지 끝난 뒤 접히며 사라진다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "사이트에서 확인해 줘",
+  );
+  // 이어 간 답도 브라우저를 쓴 답으로 만든다. 묶이지 않으면 그 답 아래에 카드가 따로 생기거나 처음 카드가 기다림을 마칠 때까지 남는다.
+  await routeBrowsingAnswers(page, conversationId, "all");
+  await routeCard(page, conversationId);
+  let open = true;
+  await routeHandoff(page, conversationId, executionId, () => open);
   await page.route(
-    `**/api/chat/conversations/${first.conversationId}/handoffs`,
+    `**/api/chat/conversations/${conversationId}/handoffs/*/close`,
+    (route) => {
+      open = false;
+      return route.fulfill({ json: { result: "CONTINUE" } });
+    },
+  );
+  const watched = await watchRequestCards(page);
+
+  await page.goto(`/chat/${conversationId}`);
+  const answers = page.getByTestId("assistant-message");
+  await expect(answers).toHaveCount(1);
+  await answers
+    .first()
+    .getByTestId("request-card")
+    .getByRole("button", { name: "다 했어요" })
+    .click();
+  // 「다 했어요」 가 보낸 이어 가는 글에 비서가 답한다(DECISION97).
+  await expect(answers).toHaveCount(2);
+  await expect(page.getByTestId("request-card")).toHaveCount(0);
+  const seen = await watched();
+  expect(seen.cards).toEqual([String(executionId)]);
+  expect(seen.closing).toBe(true);
+  await expect(answers.last().getByTestId("request-card")).toHaveCount(0);
+  await expect(page.getByTestId("browser-card")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("끝났어요");
+});
+
+test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 답 아래에 요청 카드를 따로 두지 않는다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "쇼핑 담당에게 맡겨 줘",
+  );
+  const handoffId = "0190f5b4-0000-7000-8000-0000000000ad";
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
     (route) =>
       route.fulfill({
         json: [
           {
-            handoffId: "0190f5b4-0000-7000-8000-0000000000ac",
+            handoffId,
             connectorId: "naver-shopping",
             connectorTitle: "네이버 쇼핑",
-            need: "UNEXPECTED_PAGE",
+            need: "LOGIN",
             tab: TAB,
             createdAt: "2026-11-10T00:00:00Z",
-            originExecutionId: first.executionId,
+            originExecutionId: executionId,
           },
         ],
       }),
   );
-
-  await page.goto(`/chat/${first.conversationId}`);
-  const card = page
-    .getByTestId("assistant-message")
-    .first()
-    .getByTestId("browser-card");
-  await expect(card.getByTestId("browser-card-state")).toHaveAttribute(
-    "data-state",
-    "waiting",
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route) =>
+    route.fulfill({
+      json: {
+        cards: [
+          {
+            taskId: executionId + 1000,
+            answerExecutionId: executionId,
+            state: "NEEDS_ACTION",
+            agent: { code: "shopping", name: "쇼핑 담당", icon: null, color: null },
+            startedAt: "2026-11-29T00:00:00Z",
+            handoffIds: [handoffId],
+            approvalIds: [],
+            resultMessageId: null,
+            resultExecutionId: null,
+          },
+        ],
+        recheckAt: null,
+      },
+    }),
   );
-  await expect(page.getByTestId("status-line")).toHaveCount(0);
+
+  await page.goto(`/chat/${conversationId}`);
+  const task = page.getByTestId("task-card");
+  await expect(task.getByTestId("login-card")).toHaveCount(1);
+  // 일 카드가 그 요청의 카드라 맡긴 답 아래에 요청 카드와 로그인 카드가 따로 뜨지 않는다(DECISION100).
+  await expect(page.getByTestId("request-card")).toHaveCount(0);
+  await expect(page.getByTestId("login-card")).toHaveCount(1);
 });
