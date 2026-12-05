@@ -71,6 +71,7 @@ export function LoginCard({
     () => onDone(handoff, done),
     () => onScreenChange(true),
     expanded,
+    screenOpen,
     shared,
   );
   const { state } = login;

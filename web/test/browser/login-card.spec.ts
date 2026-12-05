@@ -391,6 +391,29 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저
   await expect.poll(() => fake.inputs).toContainEqual({ type: "tab", id: "LOGIN1" });
 });
 
+test("원격 화면이 열려 있는 동안은 상태를 다시 읽지 않아, 로그인이 끝나도 「다 했어요」 전에 카드가 닫히지 않는다", async ({ page }) => {
+  await page.clock.install();
+  const fake = await fakeScreen(page);
+  const { card, closes } = await cardWithLogin(page, { ...STATE, step: "UNKNOWN", fields: [] }, []);
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
+  const screen = card.getByTestId("login-card-screen");
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  // 사람이 원격 화면에서 로그인을 마쳐 서버 상태가 DONE 이 됐다
+  let reads = 0;
+  await page.route(`**/handoffs/${ID}/login`, (route) => {
+    reads += 1;
+    return route.fulfill({ json: { ...STATE, step: "DONE", fields: [], notice: null, tab: null } });
+  });
+
+  await page.clock.runFor(6_000);
+
+  expect(reads).toBe(0);
+  await expect(screen).toBeVisible();
+  await expect(screen.getByRole("button", { name: "다 했어요" })).toBeVisible();
+  expect(closes).toEqual([]);
+});
+
 const SETTLED = { ...STATE, step: "SETTLED", fields: [] };
 const APPROVAL = {
   guide: ["카카오톡 메시지를 확인해 주세요. <b>굵게</b> **별표**"],

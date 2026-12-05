@@ -45,6 +45,7 @@ export function useLoginCard(
   onFinished: () => void,
   onScreen: () => void,
   expanded: boolean,
+  screenOpen: boolean,
   shared?: LoginShared,
 ) {
   const { state, sending, setState, setSending, sharedRev } = useLoginShare(
@@ -156,9 +157,15 @@ export function useLoginCard(
 
   const settled = state?.step === "SETTLED";
   const relogging = state?.notice === "relogging";
-  // 접힌 카드와 보내는 중에는 읽지 않는다. 다시 로그인하는 중은 아래 따로 읽는다
+  // 접힌 카드와 보내는 중에는 읽지 않는다. 다시 로그인하는 중은 아래 따로 읽는다.
+  // 원격 화면이 열려 있으면 읽지 않는다. 읽은 끝으로 카드가 닫히면 「다 했어요」 가 받은 값을 저장하지 못한다
   const pollMs =
-    !expanded || sending || relogging || !state || state.step === "DONE"
+    !expanded ||
+    screenOpen ||
+    sending ||
+    relogging ||
+    !state ||
+    state.step === "DONE"
       ? null
       : state.step === "JUDGING"
         ? JUDGING_POLL_MS
