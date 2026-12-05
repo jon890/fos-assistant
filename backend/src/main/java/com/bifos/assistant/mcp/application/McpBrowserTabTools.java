@@ -81,6 +81,10 @@ public class McpBrowserTabTools {
     public static final int MAX_CLOSE = 20;
     /** 열 주소의 글자 수 상한이다. 카드가 읽을 수 있는 길이다. */
     public static final int MAX_URL = 2000;
+    /** 열기, 읽기, 누르기, 조작이 받는 선택 인자 이름이다. 무엇을 위한 조작인지 한 줄이고 작업 과정에 보인다(multi-task-card 설계 「작업 과정과 조작 수」). */
+    public static final String PURPOSE = "purpose";
+    /** {@link #PURPOSE} 의 글자 수 상한이다. 저장은 가린 뒤 더 짧게 자른다. */
+    public static final int MAX_PURPOSE = 200;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;

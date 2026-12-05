@@ -62,6 +62,9 @@ public class ExecutionEvent {
      */
     public static final String BLOCKED_ERROR_TYPE = "policy_blocked";
 
+    /** 조작 목적 칸의 길이다. 평문 80자를 4바이트 글자로만 채워도 암호문이 이 안에 든다. */
+    public static final int PURPOSE_COLUMN_LIMIT = 512;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Getter
@@ -148,6 +151,15 @@ public class ExecutionEvent {
     @Column(name = "error_summary", length = ERROR_SUMMARY_LIMIT)
     @Getter
     private String errorSummary;
+
+    /**
+     * 브라우저 도구가 받은 조작 목적과 그 key 다. 암호문일 수 있고 사건 줄을 저장한 뒤에야 AAD 의 번호가 생겨 {@code ToolPurposes} 의 쿼리로만 쓰고 읽는다.
+     * 테스트 스키마가 엔티티로 만들어져 읽기 전용으로 매핑한다.
+     */
+    @Column(name = "purpose_text", length = PURPOSE_COLUMN_LIMIT, insertable = false, updatable = false)
+    private String purposeText;
+    @Column(name = "purpose_key_id", insertable = false, updatable = false)
+    private Long purposeKeyId;
 
 
     private ExecutionEvent(Builder builder) {

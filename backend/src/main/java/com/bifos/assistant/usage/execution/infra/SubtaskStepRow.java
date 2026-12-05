@@ -1,0 +1,35 @@
+package com.bifos.assistant.usage.execution.infra;
+
+/**
+ * {@link ExecutionStepRepository} 가 읽는 하위 작업의 도구 완료 줄 하나다. {@code purposeKeyId} 가 있으면 {@code purpose} 는 암호문이다.
+ */
+public interface SubtaskStepRow {
+
+    Long getEventId();
+
+
+    Long getExecutionId();
+
+
+    /** 사건 줄을 남긴 실행의 주인이다. 목적의 AAD 에 쓴다. */
+    Long getUserId();
+
+
+    /** 다리 도구 줄은 plugin 기록이 본 실제 이름이다. */
+    String getToolName();
+
+
+    String getDetail();
+
+
+    Boolean getFailed();
+
+
+    String getErrorType();
+
+
+    String getPurpose();
+
+
+    Long getPurposeKeyId();
+}
