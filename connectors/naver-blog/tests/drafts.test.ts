@@ -9,7 +9,7 @@ import {
   listDrafts,
   readDraft,
 } from "../src/drafts.ts";
-import { ToolError } from "../src/errors.ts";
+import { ToolError, toolFailure } from "../src/errors.ts";
 import { acquireLock, createState, openJobDir } from "../src/jobs.ts";
 import {
   EDITOR_METHODS,
@@ -226,7 +226,7 @@ test("목록 화면의 차례가 목록 응답과 다르면 글을 누르지 않
 
 test("글쓰기 화면이 로그인 화면으로 넘어가면 그 탭을 남긴 채 로그인 넘기기로 끝나고, 다음 읽기가 그 탭을 닫는다", async () => {
   const { cdp, editor, env, otherTab } = await setup();
-  editor.host = "nid.naver.com";
+  editor.screen = "login";
 
   const error = await listDrafts(env, TIMES).catch((caught) => caught);
 
@@ -236,10 +236,28 @@ test("글쓰기 화면이 로그인 화면으로 넘어가면 그 탭을 남긴 
   expect(cdp.targetIds()).toEqual([otherTab, left]);
   expect(cdp.violations).toEqual([]);
 
-  editor.host = "blog.naver.com";
+  editor.screen = "editor";
   await listDrafts(env, TIMES);
   expect(cdp.targetIds()).toEqual([otherTab]);
 });
+
+for (const screen of ["form", "notice", "blank"] as const)
+  test(`비밀번호 칸도 편집 칸도 없는 예상 밖 화면(${screen})이면 탭을 닫고 화면 모양을 담은 NAVER_BLOG_PAGE_CHANGED 다`, async () => {
+    const { cdp, editor, env, otherTab } = await setup();
+    editor.screen = "other";
+    editor.otherScreen = screen;
+
+    const error = await listDrafts(env, TIMES).catch((caught) => caught);
+
+    expect((error as ToolError).code).toBe("NAVER_BLOG_PAGE_CHANGED");
+    expect((error as ToolError).handoff).toBeNull();
+    expect((error as ToolError).screen).toBe(screen);
+    expectOnlyOwnTabClosed(cdp, otherTab);
+    const text = toolFailure(error).content[0].text;
+    expect(JSON.parse(text)).toEqual({
+      error: { code: "NAVER_BLOG_PAGE_CHANGED", screen },
+    });
+  });
 
 test("같은 블로그에 돌고 있는 저장 작업이 있으면 탭을 열지 않고 NAVER_BLOG_BUSY 다", async () => {
   const { cdp, env } = await setup();
@@ -568,15 +586,6 @@ test("실패 뒤 쿠키 확인도 실패하면 원문 없이 unavailable로 남�
   expect((error as ToolError).code).toBe("NAVER_BLOG_UNAVAILABLE");
   expect(JSON.stringify(error)).not.toContain(upstreamText);
   expectOnlyOwnTabClosed(cdp, otherTab);
-});
-
-test("불러오기 중 문서 제목만 로그인 화면으로 바뀌어도 로그인 오류다", async () => {
-  const { env, editor } = await setup();
-  editor.loginTitleOnLoad = true;
-  const error = await readDraft(env, "224000000001", TIMES).catch(
-    (caught) => caught,
-  );
-  expect((error as ToolError).code).toBe("NAVER_BLOG_LOGIN_REQUIRED");
 });
 
 test("읽기 탭의 자동저장 요청만 세고 중복 이벤트와 다른 주소는 제외한다", async () => {

@@ -12,6 +12,7 @@ export type ErrorCode =
   | "NAVER_BLOG_DRAFT_NOT_FOUND"
   | "NAVER_BLOG_EDITOR_IN_USE"
   | "NAVER_BLOG_EDITOR_CHANGED"
+  | "NAVER_BLOG_PAGE_CHANGED"
   | "NAVER_BLOG_START_UNKNOWN"
   | "NAVER_BLOG_RSS_NOT_FOUND"
   | "NAVER_BLOG_RSS_INVALID"
@@ -27,11 +28,18 @@ export type Handoff =
   /** 사람이 브라우저를 쥐어 중계가 거절했다. 탭을 만들기 전이면 탭이 없다(fos-assistant ADR-20261116 / browser-lock). */
   | { need: "human_browser"; tab?: string };
 
-/** 코드만 싣는 오류. CDP 주소, 파일 경로, 브라우저가 준 원문을 담지 않는다. 넘기기 칸은 어휘와 탭 id 뿐이다. */
+/**
+ * 예상 밖 화면을 구조로 나눈 종류다. 화면 글은 읽지 않고 보이는 입력 칸과 글이 있는지만 본다.
+ * `form` 은 비밀번호가 아닌 입력 칸이 보이는 화면(본인 확인, 인증), `notice` 는 입력 칸 없이 글만 있는 화면(공지, 점검, 오류 안내), `blank` 는 글도 없는 화면이다.
+ */
+export type ScreenKind = "form" | "notice" | "blank";
+
+/** 코드만 싣는 오류. CDP 주소, 파일 경로, 브라우저가 준 원문을 담지 않는다. 넘기기 칸은 어휘와 탭 id 뿐이고, `screen` 은 정해진 종류뿐이다. */
 export class ToolError extends Error {
   constructor(
     readonly code: ErrorCode,
     readonly handoff: Handoff | null = null,
+    readonly screen: ScreenKind | null = null,
   ) {
     super(code);
   }
@@ -72,9 +80,13 @@ export function toolFailure(error: unknown) {
     return handoffResult(error.code, error.handoff);
   const code =
     error instanceof ToolError ? error.code : "NAVER_BLOG_UNAVAILABLE";
+  const screen = error instanceof ToolError ? error.screen : null;
   return {
     content: [
-      { type: "text" as const, text: JSON.stringify({ error: { code } }) },
+      {
+        type: "text" as const,
+        text: JSON.stringify({ error: { code, ...(screen ? { screen } : {}) } }),
+      },
     ],
     isError: true,
   };

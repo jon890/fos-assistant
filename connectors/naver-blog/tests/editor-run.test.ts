@@ -102,8 +102,7 @@ test("모든 단계가 기대한 화면이면 단계를 차례로 알리고 저�
 
 test("로그인 화면으로 넘어가면 login_required 이고 탭을 닫는다", async () => {
   const { cdp, editor, run, otherTab } = await setup();
-  editor.host = "nid.naver.com";
-  editor.docTitle = "NAVER 로그인";
+  editor.screen = "login";
 
   const failure = await run().catch((error) => error);
 

@@ -108,13 +108,6 @@ const failures = [
     prepared: 0,
   },
   {
-    name: "다른 페이지",
-    script: "document.title='private-account-page-title'",
-    reason: "page_loading",
-    candidates: 1,
-    prepared: 1,
-  },
-  {
     name: "실제 iframe 안 제목",
     script: `const frame=document.createElement('iframe');document.body.append(frame);
       const field=document.querySelector('.se-documentTitle');frame.contentDocument.body.append(field);`,
@@ -175,6 +168,40 @@ for (const scenario of failures) {
   });
 }
 
+test("문서 제목이 바뀌고 숨은 비밀번호 칸이 있어도 편집 칸이 있으면 글쓰기 화면으로 연다", async () => {
+  const page = await tab();
+  await page.js(`(() => {document.title='private-account-page-title';
+    const input=document.createElement('input');input.type='password';input.style.display='none';
+    document.body.append(input);})()`);
+  expect(await open(page)).toBe("ready");
+});
+
+test("비밀번호 칸도 편집 칸도 없는 화면은 예상 밖 화면으로 끝나고 누르거나 입력하지 않는다", async () => {
+  const page = await tab(0.15);
+  await page.js(`(() => {for (const el of document.querySelectorAll('[contenteditable]')) el.remove();
+    document.body.append(Object.assign(document.createElement('p'), {textContent: 'private-notice-marker'}));})()`);
+  const start = browser.calls.length;
+  const error = await open(page).catch((error) => error);
+  expect(error.code).toBe("editor_failed");
+  expect(error.message).toBe("글쓰기 화면이 아닌 화면에서 멈췄다");
+  expect(error.extra.open_diagnostics).toMatchObject({
+    attempts: 40,
+    last: {
+      reason: "unexpected_page",
+      page: "other",
+      screen: "notice",
+      candidates: 0,
+    },
+  });
+  expect(JSON.stringify(error.extra)).not.toContain("private");
+  for (const method of [
+    "Input.insertText",
+    "Input.dispatchKeyEvent",
+    "Input.dispatchMouseEvent",
+  ])
+    expect(browser.calls.slice(start)).not.toContain(method);
+});
+
 test("제목 복제는 ready 뒤에도 다시 판정하고 준비 후보가 늘면 입력을 거절한다", async () => {
   const page = await tab();
   expect(await open(page)).toBe("ready");
@@ -215,7 +242,6 @@ test("준비 진단 필터는 알 수 없는 문자열과 키를 버리고 개�
     last: {
       reason: "page_loading",
       page: "other",
-      host: "other",
       candidates: 100,
       prepared: 0,
       frames: 0,
@@ -240,9 +266,10 @@ test("제목의 초기 문서 이름과 화면 아래 배치는 기존 대기와
   ).toBe(draft.title);
 });
 
-test("로그인 분류는 제목 준비 실패와 구분하고 입력하지 않는다", async () => {
+test("로그인 분류는 주소와 문서 제목이 아니라 보이는 비밀번호 칸으로 하고 입력하지 않는다", async () => {
   const page = await tab();
-  await page.js("document.title='NAVER 로그인 · private-account-marker'");
+  await page.js(`(() => {const input=document.createElement('input');input.type='password';
+    input.value='private-account-marker';document.body.append(input);})()`);
   const start = browser.calls.length;
   const error = await open(page).catch((error) => error);
   expect(error.code).toBe("login_required");
