@@ -311,7 +311,7 @@ function directApproval(actionId: string, rootExecutionId: number) {
   };
 }
 
-test("맡긴 일 카드가 없는 답이 띄운 승인은 패널을 열지 않아도 그 답 바로 아래에 보이고, 위 막대 한 줄을 누르면 그 카드로 간다", async ({ page }) => {
+test("맡긴 일 카드가 없는 답이 띄운 승인은 그 답 바로 아래에 보이고, 위 막대 한 줄을 누르면 그 카드로 간다", async ({ page }) => {
   // 운영 회귀(2026-12-03): 비서가 넘기기 없이 바로 부른 승인은 맡긴 일 카드가 없어 패널에만 그려져 대화에서 보이지 않았다.
   const { conversationId, executionId } = await createConversation(page, `바로 부른 승인 ${Date.now()}`);
   const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201cc";

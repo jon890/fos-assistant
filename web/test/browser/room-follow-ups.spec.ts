@@ -9,7 +9,7 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 기본 대화의 할 일 카드와 옆 패널의 「할 일」 절, 대화 맨 아래의 「다른 대화에서 기다리는 것」 줄을 본다(single-chat-ui 스펙 REQ4, REQ6, REQ13,
+ * 기본 대화의 할 일 카드와 「할 일」 곳의 점, 대화 맨 아래의 「다른 대화에서 기다리는 것」 줄을 본다(single-chat-ui 스펙 REQ4, REQ6, REQ13,
  * chat-flow-only 스펙 REQ3, REQ4).
  *
  * <p>할 일 목록, 다른 대화의 승인과 넘기기는 대역 응답으로 준다. 서버가 그 목록을 고르는 규칙은 backend 통합 테스트(`RoomFollowUpsTest`,
