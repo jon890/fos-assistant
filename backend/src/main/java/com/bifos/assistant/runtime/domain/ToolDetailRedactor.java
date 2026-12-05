@@ -298,6 +298,28 @@ public final class ToolDetailRedactor {
     }
 
 
+    /**
+     * JSON 으로 읽지 않는 글 하나에 비밀값 규칙만 건다. 맡은 에이전트의 보고처럼 대괄호로 시작해도 JSON 이 아닌 글에 쓴다.
+     * UUID 는 바꾸지 않는다.
+     */
+    public static String redactPlain(String text) {
+        return text == null ? null : redactAssignments(redactText(text, KEEP_IDENTIFIERS));
+    }
+
+
+    /**
+     * 글에 비밀 이름이 붙은 값({@code token=...}, {@code Authorization: ...})이 있는가. 길이 규칙은 보지 않는다. 주소의 질의는 {@code ?}, {@code &},
+     * {@code #} 에서 나눠 본다.
+     */
+    public static boolean namesSecret(String text) {
+        if (text == null) {
+            return false;
+        }
+        String spaced = text.replaceAll("[?&#]", " ");
+        return !redactAssignments(spaced).equals(spaced);
+    }
+
+
     private static String redactContent(String detail, Map<String, String> identifiers) {
         String stripped = detail.stripLeading();
         if (stripped.startsWith("{") || stripped.startsWith("[")) {

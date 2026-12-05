@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
  * 하위 작업의 이름과 지시를 저장할 때 암호화하고 읽을 때 푼다(ADR-20261008 / data-encryption).
  *
  * <p>AAD 는 {@code delegated_subtask:<줄 번호>:<칸>:user:<주인>} 이다. 줄을 저장해 번호가 생긴 뒤 암호화한다. 암호화가 꺼져 있으면 평문으로 둔다.
+ * 일 이름({@code title})은 이름, 지시와 같은 key 로, 맡은 에이전트의 보고({@code report})는 따로 감싼다.
  */
 @Component
 @RequiredArgsConstructor
@@ -31,7 +32,41 @@ public class SubtaskTexts {
         }
         SealedText name = sealOne(subtask, "name", subtask.nameText());
         SealedText task = sealOne(subtask, "task", subtask.taskText());
-        subtask.sealTexts(name.content(), task.content(), name.keyId());
+        String title = subtask.workTitleText() == null ? null : sealOne(subtask, "title", subtask.workTitleText()).content();
+        subtask.sealTexts(name.content(), task.content(), title, name.keyId());
+    }
+
+
+    /** 일 이름이다. 없거나 풀지 못하면 null 이다. 읽지 못한 글을 고치기가 일 이름으로 다시 감싸 굳히지 않게 한다. */
+    public String title(DelegatedSubtask subtask) {
+        String stored = subtask.workTitleText();
+        if (stored == null || subtask.textKeyId() == null) {
+            return stored;
+        }
+        return cipher.open(subtask.textKeyId(), subtask.userId(), aad(subtask, "title"), stored).orElseGet(() -> {
+            log.warn("하위 작업 일 이름을 풀지 못했다 subtaskId={}", subtask.id());
+            return null;
+        });
+    }
+
+
+    /** 보고 JSON 을 감싼다. 암호화가 꺼져 있으면 평문과 빈 key 다. */
+    public SealedText sealReport(DelegatedSubtask subtask, String json) {
+        return cipher.seal(subtask.userId(), aad(subtask, "report"), json).orElseGet(() -> new SealedText(json, null));
+    }
+
+
+    /** 마지막 보고 JSON 이다. 없거나 풀지 못하면 빈 값이다. */
+    public Optional<String> openReport(DelegatedSubtask subtask) {
+        String stored = subtask.reportText();
+        if (stored == null || subtask.reportKeyId() == null) {
+            return Optional.ofNullable(stored);
+        }
+        Optional<String> opened = cipher.open(subtask.reportKeyId(), subtask.userId(), aad(subtask, "report"), stored);
+        if (opened.isEmpty()) {
+            log.warn("하위 작업 보고를 풀지 못했다 subtaskId={}", subtask.id());
+        }
+        return opened;
     }
 
 

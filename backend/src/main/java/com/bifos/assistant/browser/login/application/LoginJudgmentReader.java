@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,7 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 모델이 답한 로그인 판단을 화면 요약과 맞춰 확인한다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 결과 확인).
  *
  * <p>모양이 맞지 않거나, 고른 번호가 요약에 없거나, 번호의 요소 종류가 맞지 않으면 판단 실패라 빈 값이다. 간편 로그인 단추의 {@code site} 가 등록 도메인이
- * 아니면 그 단추만 뺀다. 목록은 정한 개수에서 자르고, 남은 초는 0 부터 1800 까지만 받는다. 답 글은 예외와 로그에 넣지 않는다.
+ * 아니면 그 단추만 뺀다. 승인 단추의 쓰임이 목록({@link ButtonUse}) 밖이면 쓰임만 비운다. 목록은 정한 개수에서 자르고, 남은 초는 0 부터 1800 까지만 받는다.
+ * 답 글은 예외와 로그에 넣지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class LoginJudgmentReader {
@@ -104,8 +106,34 @@ final class LoginJudgmentReader {
             screen.optionalElement(root.path("password"), Use.PASSWORD), screen.optionalElement(root.path("submit"), Use.PRESS), cut(providers, MAX_PROVIDERS),
             screen.optionalElement(root.path("code"), Use.CODE), screen.elements(root.path("codeRequests"), Use.PRESS, MAX_CODE_REQUESTS),
             screen.texts(root.path("guide"), MAX_GUIDE), seconds(root.path("remainingSeconds")), flag(root.path("expired")),
-            screen.elements(root.path("buttons"), Use.PRESS, MAX_BUTTONS), screen.optionalElement(root.path("resend"), Use.PRESS),
+            buttons(root.path("buttons"), screen), screen.optionalElement(root.path("resend"), Use.PRESS),
             screen.optionalText(root.path("error")), shown, screen.elements(root.path("accounts"), Use.PRESS, MAX_ACCOUNTS), flag(root.path("blocked")));
+    }
+
+
+    /** 단추는 {@code {n, use}} 다. 번호만 온 줄은 쓰임이 없는 단추로 받는다. */
+    private static List<LoginJudgment.Button> buttons(JsonNode value, Screen screen) {
+        List<LoginJudgment.Button> found = new ArrayList<>();
+        for (JsonNode row : array(value)) {
+            if (row.isObject()) {
+                found.add(new LoginJudgment.Button(screen.element(row.path("n"), Use.PRESS), use(row.path("use"))));
+            } else {
+                found.add(new LoginJudgment.Button(screen.element(row, Use.PRESS), null));
+            }
+        }
+        return cut(found, MAX_BUTTONS);
+    }
+
+
+    private static ButtonUse use(JsonNode value) {
+        if (!value.isString()) {
+            return null;
+        }
+        try {
+            return ButtonUse.valueOf(value.asString().strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
 
@@ -121,7 +149,7 @@ final class LoginJudgmentReader {
     }
 
 
-    /** 등록 도메인 그대로인 값만 받는다. {@code accounts.google.com} 처럼 그 아래 호스트나 등록 도메인이 아닌 글은 뺀다. */
+    /** 등록 도메인 그대로인 값만 받는다. {@code accounts.example.com} 처럼 그 아래 호스트나 등록 도메인이 아닌 글은 뺀다. */
     private static Optional<String> site(JsonNode value) {
         if (!value.isString()) {
             return Optional.empty();

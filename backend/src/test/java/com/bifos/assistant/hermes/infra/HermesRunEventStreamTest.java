@@ -112,6 +112,26 @@ class HermesRunEventStreamTest {
 
 
     @Test
+    @DisplayName("맡은 에이전트의 보고 도구와 그 MCP 별칭은 시작과 끝 사건 모두 칸 값을 남기지 않는다")
+    void suppressesReportToolContent() {
+        var mapper = JsonMapper.builder().build();
+        String marker = "dad.kim@example.com";
+        for (String tool : List.of("agent_report", "mcp__fos_assistant__agent_report")) {
+            for (String event : List.of("tool.started", "tool.completed", "tool.failed")) {
+                for (String field : List.of("preview", "detail", "result")) {
+                    var root = mapper.createObjectNode().put("event", event).put("tool", tool).put(field, marker);
+                    HermesRunEvent parsed = HermesRunEventStream.toRunEvent(root, ToolDetailScope.NONE);
+                    assertThat(parsed.detail()).as(tool + " " + event + " " + field).isNull();
+                    assertThat(mapper.writeValueAsString(parsed)).doesNotContain(marker);
+                }
+            }
+        }
+        assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__agent_report")).isTrue();
+        assertThat(WithheldToolContent.withholdsErrorText("agent_reporter")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("원고 도구의 별칭 전체와 비표준 사건은 본문을 버리고 대화 사건은 보존한다")
     void suppressesDraftAliasesWithoutReclassifyingMessages() {
         var json = JsonMapper.builder().build();

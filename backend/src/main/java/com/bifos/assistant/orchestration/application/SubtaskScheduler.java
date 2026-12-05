@@ -97,7 +97,15 @@ public class SubtaskScheduler {
     public Long create(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
         List<NewSubtask> steps) {
-        Long workId = store.save(userId, conversationId, originExecutionId, questionMessageId, createKey, steps);
+        return create(userId, conversationId, originExecutionId, questionMessageId, createKey, steps, null);
+    }
+
+
+    /** 일 이름을 붙여 일 하나를 저장하고 차례를 정한다. 이름이 없으면 null 이다. */
+    public Long create(
+        Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
+        List<NewSubtask> steps, String workTitle) {
+        Long workId = store.save(userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle);
         schedule(userId);
         return workId;
     }

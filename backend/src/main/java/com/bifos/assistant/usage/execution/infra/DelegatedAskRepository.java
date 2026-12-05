@@ -47,7 +47,8 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     /** 그 하위 작업에 딸린 실행(자신과 그 안에서 맡긴 실행)이 올린 질문이다. 올린 순서다. */
     @Query(value = """
             select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
-                   p.subtaskId as parentSubtaskId, e.agentId as agentId, e.ask.text as text, e.ask.keyId as keyId,
+                   p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
+                   e.hermesSessionId as hermesSessionId, e.ask.text as text, e.ask.keyId as keyId,
                    e.ask.askedAt as askedAt, e.ask.answeredAt as answeredAt
             from AgentExecution e left join AgentExecution p on p.id = e.parentExecutionId
             where e.subtaskId = :subtaskId and e.ask.askedAt is not null
@@ -59,7 +60,8 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     /** 그 번호들 가운데 질문을 올린 실행이다. 카드가 읽는다. */
     @Query(value = """
             select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
-                   p.subtaskId as parentSubtaskId, e.agentId as agentId, e.ask.text as text, e.ask.keyId as keyId,
+                   p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
+                   e.hermesSessionId as hermesSessionId, e.ask.text as text, e.ask.keyId as keyId,
                    e.ask.askedAt as askedAt, e.ask.answeredAt as answeredAt
             from AgentExecution e left join AgentExecution p on p.id = e.parentExecutionId
             where e.id in (:ids) and e.ask.askedAt is not null

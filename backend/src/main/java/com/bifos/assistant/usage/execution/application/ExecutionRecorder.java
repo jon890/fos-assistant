@@ -262,8 +262,8 @@ public class ExecutionRecorder {
         AgentExecution execution = limiter.admit(
             user.id(),
             admission,
-            () -> subtaskSlots.full(user.id()),
-            () -> inSubtask(parentSubtaskId, executions.save(base(user, conversation, agent)
+            () -> subtaskSlots.full(user.id(), subtaskOf(parentExecutionId, parentSubtaskId)),
+            () -> inSubtask(subtaskOf(parentExecutionId, parentSubtaskId), executions.save(base(user, conversation, agent)
                 .hermesSessionId(hermesSessionId)
                 .delegationKey(delegationKey == null ? null : delegationKey.value())
                 .parentExecutionId(parentExecutionId)
@@ -283,6 +283,12 @@ public class ExecutionRecorder {
                 .build())));
         contextSources.write(execution.id(), context.sources());
         return execution;
+    }
+
+
+    /** 잠금 안에서 부모의 하위 작업을 다시 읽는다. 잠금 밖에서 읽은 뒤 부모가 일에 들어갔어도 이 줄이 일 밖에 남지 않는다. */
+    private Long subtaskOf(Long parentExecutionId, Long readBefore) {
+        return parentExecutionId == null ? readBefore : subtaskExecutions.findSubtaskId(parentExecutionId);
     }
 
 

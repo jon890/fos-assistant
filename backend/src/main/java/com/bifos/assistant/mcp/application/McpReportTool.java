@@ -1,0 +1,96 @@
+package com.bifos.assistant.mcp.application;
+
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * 맡은 에이전트가 일을 끝내거나 멈추기 직전에 남기는 결과 보고 도구 {@code agent_report} 다(docs/features/agent/multi-task-card/design.md 의
+ * 「맡은 에이전트의 결과 보고(PR2)」). 인자와 결과는 실행 기록에 남지 않는다({@code WithheldToolContent}).
+ *
+ * <p>하위 작업 자신의 실행만 보고한다. Hermes 내장 하위 에이전트는 자기 session 이 하위 작업 실행에 묶여 같은 실행으로 풀리므로, 루트 session 에서 부른
+ * 호출만 받아 보고를 덮지 못하게 한다(spec DECISION55).
+ */
+@Service
+@RequiredArgsConstructor
+public class McpReportTool {
+
+    public static final String NAME = "agent_report";
+
+    private static final String DESCRIPTION = "다른 에이전트가 맡긴 일을 하는 중일 때만 부른다. 일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 한 번 불러 "
+        + "무엇을 바꿨는지 남긴다. 새 보고가 앞 보고를 바꾼다. summary 는 결과 한 줄이다. 바꾼 칸이 없는 조사 일은 summary 만 보낸다. "
+        + "fields 는 칸마다 name, before, after 와 state(applied 반영함, waiting 기다림, not_yet 아직)이고, 기다림이면 wait_label 에 짧은 알약 글을 둔다. "
+        + "비밀값이나 개인 식별 값(이메일, 전화번호, 주소, 계좌)이 든 칸은 sensitive 를 true 로 두고 before, after 를 비운다. "
+        + "kind 는 일 종류로 profile, resume, shopping, ledger, schedule, research 가운데 고르고 모르면 비운다. "
+        + "next_action 은 사람이 이어서 할 단추(label, url), view 는 결과를 보러 갈 사이트(site, url)이고 url 은 https 만 쓴다. 결과 글은 따로 답으로 돌려준다.";
+
+    private final WorkViews works;
+
+
+    /** 보고를 저장하고 결과를 돌려준다. */
+    public Map<String, Object> report(McpCaller caller, SubtaskReport raw) {
+        ReportOutcome outcome = Objects.equals(caller.context().sessionId(), caller.context().rootSessionId())
+            ? works.recordReport(caller.user().id(), caller.executionId(), raw)
+            : ReportOutcome.notSubtask();
+        return switch (outcome.kind()) {
+            case SAVED -> McpToolService.success("{\"saved\":true}");
+            case NOT_SUBTASK -> failure("NOT_ALLOWED", outcome.message(), "결과는 답 글로 돌려준다");
+            case INVALID -> failure("INVALID_REPORT", outcome.message(), "고쳐서 agent_report 를 다시 부른다");
+        };
+    }
+
+
+    private static Map<String, Object> failure(String code, String message, String next) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", code);
+        body.put("message", message);
+        return McpToolService.jsonFailure(body, ToolFailureText.alternative(message, next));
+    }
+
+
+    /** 도구 정의다. {@code kind} 는 모르는 값을 비우도록 스키마의 값 목록에 두지 않고 설명에만 적는다(spec DECISION39). */
+    public static Map<String, Object> definition() {
+        Map<String, Object> link = Map.of(
+            "type", "object",
+            "additionalProperties", false,
+            "properties", Map.of("label", Map.of("type", "string"), "url", Map.of("type", "string")),
+            "required", List.of("label", "url"));
+        Map<String, Object> field = Map.of(
+            "type", "object",
+            "additionalProperties", false,
+            "properties", Map.of(
+                "name", Map.of("type", "string"),
+                "before", Map.of("type", "string"),
+                "after", Map.of("type", "string"),
+                "state", Map.of("type", "string", "enum", SubtaskReport.STATES),
+                "wait_label", Map.of("type", "string"),
+                "sensitive", Map.of("type", "boolean")),
+            "required", List.of("name", "state"));
+        return Map.of(
+            "name", NAME,
+            "description", DESCRIPTION,
+            "inputSchema", Map.of(
+                "type", "object",
+                "additionalProperties", false,
+                "properties", Map.of(
+                    "kind", Map.of("type", "string"),
+                    "basis", Map.of("type", "string"),
+                    "summary", Map.of("type", "string", "minLength", 1),
+                    "fields", Map.of("type", "array", "items", field),
+                    "next_action", link,
+                    "view", Map.of(
+                        "type", "object",
+                        "additionalProperties", false,
+                        "properties", Map.of("site", Map.of("type", "string"), "url", Map.of("type", "string")),
+                        "required", List.of("site", "url"))),
+                "required", List.of("summary")));
+    }
+}

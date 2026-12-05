@@ -26,6 +26,8 @@ import { HandoffScreen, useHandoffWatches } from "./handoff-screen";
 import { FLOW_SEEK_EVENT } from "./todo-entry-focus";
 import { ConnectionCard } from "./connection-card";
 import { LoginCard } from "./login-card";
+import { useHandoffResumes } from "./use-handoff-resumes";
+import { loginCardSlots } from "./login-card-slots";
 import { EMPTY_SHARE, mergeShare, type LoginShare } from "./use-login-share";
 
 /** 대화마다 마지막으로 읽은 목록이다. `ok` 는 읽기에 성공했는지다. 실패한 첫 읽기는 빈 목록으로 둔다. */
@@ -106,6 +108,8 @@ export function useConversationHandoffs({
   );
   /** 단추를 누른 넘기기다. 서버가 닫기 전에 다시 누르지 않게 감춘다. 닫기 요청이 실패하면 다시 보인다. */
   const [hidden, setHidden] = useState<Ids | null>(null);
+  const resumes = useHandoffResumes(conversationId, attached);
+  const { start: startResume, cancel: cancelResume } = resumes;
   /** 처음 성공한 읽기부터 본 번호다. 여기에 없는 번호가 새 카드다. */
   const seen = useRef<Ids | null>(null);
   const hiddenRef = useRef(hidden);
@@ -239,8 +243,11 @@ export function useConversationHandoffs({
         ids: new Set([...idsFor(previous, conversationId), id]),
       }));
       setScreen((current) => (current === id ? null : current));
+      // 이어 간 실행이 닫기 응답보다 먼저 보일 수 있어 닫기 전에 남기고, 이어 가지 않으면 지운다.
+      if (action.outcome === "DONE") startResume(handoff);
       void closeHandoff(conversationId, id, action.outcome).then((result) => {
         if (!result.ok) {
+          cancelResume(handoff);
           if (inChatHandoff(handoff.need))
             setLoginError({ id, message: result.message });
           setHidden((previous) => {
@@ -251,11 +258,13 @@ export function useConversationHandoffs({
           return;
         }
         // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 로그인은 서버가 원래 대화에서 이어 간다.
-        if (writable && handoffCloseSends(result.data.result))
+        const sends = writable && handoffCloseSends(result.data.result);
+        if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);
+        if (sends)
           submit(handoffDoneText(handoff, result.data.siteName ?? null));
       });
     },
-    [conversationId, submit, writable],
+    [cancelResume, conversationId, startResume, submit, writable],
   );
 
   // 원격 화면의 「돌려주기」 다. 결제 밖의 열린 넘기기가 있을 때만 정해 둔 글을 보낸다(user-browser spec DECISION12, DECISION24).
@@ -308,6 +317,7 @@ export function useConversationHandoffs({
     </div>
   );
   const loginCards = logins.map((handoff) => ({
+    handoffId: handoff.handoffId,
     executionId: handoff.originExecutionId,
     card: !conversationId ? null : handoff.need === "CONNECTION" ? (
       <ConnectionCard
@@ -351,18 +361,8 @@ export function useConversationHandoffs({
     /** 그 대화의 열린 넘기기 전부다. 브라우저 카드와 상태 줄이 답마다 기다림을 정할 때 읽는다 */
     all: shown,
     loginVersion: logins.map((handoff) => handoff.handoffId).join(","),
-    looseLogins: loginCards
-      .filter(
-        ({ executionId }) =>
-          executionId == null || !shownAnswers.has(executionId),
-      )
-      .map(({ card }) => card),
-    loginCardsFor: (executionId: number | null | undefined) =>
-      loginCards
-        .filter(
-          (login) => executionId != null && login.executionId === executionId,
-        )
-        .map(({ card }) => card),
+    ...loginCardSlots(loginCards, attached, shownAnswers),
+    resumes: resumes.resumes,
     open,
     done,
     /** 그 답 아래에 그릴, 맡긴 일 카드에 묶이지 않은 로그인과 연결 밖의 넘기기 카드다 */
