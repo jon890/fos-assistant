@@ -5,7 +5,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { OPEN_LAYER_OPTION } from "../src/expressions.ts";
 import { createServer } from "../src/server.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
 import { forgetLeftTabs, readInTab, workInTab } from "../src/tab.ts";
@@ -13,6 +12,7 @@ import {
   approvalEnv,
   PLAIN_PRODUCT,
   PRODUCT_URL,
+  SHEET_URL,
   startFakeShop,
   type FakeShop,
   type ShopConfig,
@@ -67,18 +67,30 @@ const OPTION_ARGS = {
   expectedTotalKrw: 14000,
 };
 
-/** 승인한 실행처럼 채우기를 부르고 결과와 env 의 ticket 을 돌려준다. */
+/**
+ * 승인한 실행처럼 채우기를 부르고 결과와 env 의 ticket 을 돌려준다. `resume` 을 주면 이어 가기 단계 env 를 더하고,
+ * 그 단계가 `sheet` 면 비서가 주문서까지 간 것처럼 TAB1 을 주문서 탭으로 둔다.
+ */
 async function fill(
   config: ShopConfig,
   args: Record<string, unknown> = PLAIN_ARGS,
   approvalArgs: unknown = args,
   work: typeof workInTab = workInTab,
+  resume?: { tab?: string; step: string },
 ) {
   shop = startFakeShop(config);
+  if (resume?.step === "sheet")
+    shop.tabs.set("TAB1", {
+      id: "TAB1",
+      screen: "sheet",
+      href: SHEET_URL,
+      quantity: 1,
+    });
   const approval = approvalEnv(approvalArgs, shop.claimUrl);
   const env: Record<string, string | undefined> = {
     [BROWSER_URL_ENV]: shop.url,
     ...approval,
+    ...(resume ? { FOS_APPROVAL_RESUME_JSON: JSON.stringify(resume) } : {}),
   };
   const client = new Client({ name: "fill-diagnostic", version: "1.0.0" });
   const [clientTransport, serverTransport] =
@@ -124,41 +136,44 @@ function stages() {
 /** 마지막 줄. 끝난 단계와 오류 이름이다. */
 const last = () => stages().at(-1);
 
-test("끝까지 가면 단계마다 한 줄을 남기고 done 으로 끝난다", async () => {
+const SHEET = { tab: "TAB1", step: "sheet" };
+
+test("start 는 단계마다 한 줄을 남기고 done 으로 끝난다", async () => {
   const { body } = await fill(
-    {
-      product: OPTION_PRODUCT,
-      productAfterOpen: OPENED_PRODUCT,
-      layerOptions: 2,
-      layerValues: ["검정", "L"],
-      amounts: { total: 14000, summary: 14000 },
-    },
+    { product: OPTION_PRODUCT, productAfterOpen: OPENED_PRODUCT },
     OPTION_ARGS,
   );
-  expect(body.status).toBe("ORDER_SHEET_READY");
+  expect(body.status).toBe("NAVIGATE");
   expect(stages()).toEqual([
     ["approval"],
     ["tab"],
     ["login"],
     ["price"],
-    ["buy_ready"],
     ["claim"],
-    ["pre_buy"],
-    ["buy"],
-    ["layer"],
-    ["buy_now"],
-    ["sheet"],
     ["done"],
   ]);
 });
 
-for (const [name, config, args, approvalArgs, expected] of [
+test("sheet 는 승인 대조, 탭, 주문서 단계 줄을 남기고 done 으로 끝난다", async () => {
+  const { body } = await fill(
+    { product: PLAIN_PRODUCT, amounts: { total: 3300, summary: 3300 } },
+    PLAIN_ARGS,
+    PLAIN_ARGS,
+    workInTab,
+    SHEET,
+  );
+  expect(body.status).toBe("ORDER_SHEET_READY");
+  expect(stages()).toEqual([["approval"], ["tab"], ["sheet"], ["done"]]);
+});
+
+for (const [name, config, args, approvalArgs, expected, resume] of [
   [
     "실행 원문이 인자와 다름",
     { product: PLAIN_PRODUCT },
     PLAIN_ARGS,
     { ...PLAIN_ARGS, expectedTotalKrw: 1 },
     ["approval.failed", "naver_shopping_claim_rejected"],
+    undefined,
   ],
   [
     "새 탭을 열지 못함",
@@ -166,6 +181,7 @@ for (const [name, config, args, approvalArgs, expected] of [
     PLAIN_ARGS,
     PLAIN_ARGS,
     ["tab.failed", "naver_shopping_browser_unreachable"],
+    undefined,
   ],
   [
     "다시 계산한 금액이 승인보다 큼",
@@ -173,6 +189,7 @@ for (const [name, config, args, approvalArgs, expected] of [
     PLAIN_ARGS,
     PLAIN_ARGS,
     ["price.failed", "naver_shopping_price_changed"],
+    undefined,
   ],
   [
     "claim 이 거절됨",
@@ -180,67 +197,7 @@ for (const [name, config, args, approvalArgs, expected] of [
     PLAIN_ARGS,
     PLAIN_ARGS,
     ["claim.failed", "naver_shopping_claim_rejected"],
-  ],
-  [
-    "누르기 전 탭 목록을 읽지 못함",
-    { product: PLAIN_PRODUCT, listStatus: 502 },
-    PLAIN_ARGS,
-    PLAIN_ARGS,
-    ["pre_buy.failed", "naver_shopping_browser_unreachable"],
-  ],
-  [
-    "누르기 전부터 바로구매가 보임",
-    { product: PLAIN_PRODUCT, buyNowOnProduct: true },
-    PLAIN_ARGS,
-    PLAIN_ARGS,
-    ["pre_buy.failed", "naver_shopping_checkout_failed"],
-  ],
-  [
-    "구매하기 단추가 끝내 그려지지 않음",
-    { product: PLAIN_PRODUCT, noBuyButton: true },
-    PLAIN_ARGS,
-    PLAIN_ARGS,
-    ["buy_ready.failed", "naver_shopping_checkout_failed"],
-  ],
-  [
-    "claim 뒤 구매하기 단추가 눌리지 않음",
-    { product: PLAIN_PRODUCT, pressBuyFails: true },
-    PLAIN_ARGS,
-    PLAIN_ARGS,
-    ["buy.failed", "naver_shopping_checkout_failed"],
-  ],
-  [
-    "구매하기 뒤 층도 주문서도 없음",
-    { product: PLAIN_PRODUCT, buy: "nothing" },
-    PLAIN_ARGS,
-    PLAIN_ARGS,
-    ["buy.unknown", "not_seen"],
-  ],
-  [
-    "층에서 옵션을 고르지 못함",
-    {
-      product: OPTION_PRODUCT,
-      productAfterOpen: OPENED_PRODUCT,
-      layerOptions: 2,
-      layerValues: ["검정"],
-    },
-    OPTION_ARGS,
-    OPTION_ARGS,
-    ["layer.failed", "naver_shopping_checkout_failed"],
-  ],
-  [
-    "옵션을 고른 뒤에도 바로구매가 막혀 있음",
-    { product: PLAIN_PRODUCT, buyNowDisabled: true },
-    PLAIN_ARGS,
-    PLAIN_ARGS,
-    ["layer.failed", "naver_shopping_checkout_failed"],
-  ],
-  [
-    "바로구매 뒤 주문서가 열리지 않음",
-    { product: PLAIN_PRODUCT, buyNow: "nothing" },
-    PLAIN_ARGS,
-    PLAIN_ARGS,
-    ["buy_now.unknown", "sheet_not_seen"],
+    undefined,
   ],
   [
     "주문서 금액을 읽지 못함",
@@ -248,17 +205,11 @@ for (const [name, config, args, approvalArgs, expected] of [
     PLAIN_ARGS,
     PLAIN_ARGS,
     ["sheet.unknown", "amount_unread"],
-  ],
-  [
-    "주문서 금액 식이 CDP 오류로 끝남",
-    { product: PLAIN_PRODUCT, amountError: true },
-    PLAIN_ARGS,
-    PLAIN_ARGS,
-    ["sheet.unknown", "naver_shopping_unavailable"],
+    SHEET,
   ],
 ] as const) {
   test(`${name}이면 끝 줄이 ${expected.join(" ")} 이다`, async () => {
-    await fill(config as ShopConfig, args, approvalArgs);
+    await fill(config as ShopConfig, args, approvalArgs, workInTab, resume);
     expect(last()).toEqual([...expected]);
     // 끝 줄은 한 번만 남는다.
     expect(
@@ -286,30 +237,6 @@ test("알 수 없는 예외는 예외 종류 이름만 남기고 메시지를 �
   expect(written.join("")).not.toContain("합성");
 });
 
-test("구매 단추 대기 실패에 화면 모양과 크기를 남긴다. 채우기 탭도 FHD 크기를 건다", async () => {
-  const { ticket } = await fill({
-    product: PLAIN_PRODUCT,
-    responsive: true,
-    noBuyButton: true,
-  });
-  const entry = written
-    .flatMap((chunk) => chunk.split("\n"))
-    .filter(Boolean)
-    .map((line) => JSON.parse(line).naver_shopping_diagnostic)
-    .find((line) => line?.stage === "buy_ready.failed");
-  expect(entry).toEqual({
-    tool: "fill_checkout",
-    stage: "buy_ready.failed",
-    code: "naver_shopping_checkout_failed",
-    missing: ["layout_unknown", "viewport_1920x1080"],
-    at: expect.stringMatching(RUN_TIME),
-    run: runOf(ticket),
-    options: "0",
-    quantity: "1",
-    product: expect.stringMatching(/^[0-9a-f]{16}$/),
-  });
-});
-
 /** 채우기 줄 전체. */
 function fillEntries() {
   return written
@@ -319,10 +246,19 @@ function fillEntries() {
     .filter((entry) => entry?.tool === "fill_checkout");
 }
 
-test("모든 채우기 줄에 같은 실행 시각을, 승인 대조 뒤의 줄에는 Control Plane 의 ticket_id 와 같은 연결 키를 싣는다", async () => {
+test("모든 채우기 줄에 같은 실행 시각을, 승인 대조 뒤의 줄에는 Control Plane 의 ticket_id 와 같은 연결 키를, 끝 줄에는 입력의 모양을 싣는다", async () => {
   const { ticket } = await fill({ product: PLAIN_PRODUCT });
   const entries = fillEntries();
-  expect(entries.at(-1).stage).toBe("done");
+  expect(entries.at(-1)).toEqual({
+    tool: "fill_checkout",
+    stage: "done",
+    missing: [],
+    at: expect.stringMatching(RUN_TIME),
+    run: runOf(ticket),
+    options: "0",
+    quantity: "1",
+    product: expect.stringMatching(/^[0-9a-f]{16}$/),
+  });
   const times = new Set(entries.map((entry) => entry.at));
   expect(times.size).toBe(1);
   expect([...times][0]).toMatch(RUN_TIME);
@@ -330,121 +266,25 @@ test("모든 채우기 줄에 같은 실행 시각을, 승인 대조 뒤의 줄�
   for (const entry of entries.slice(1)) expect(entry.run).toBe(runOf(ticket));
 });
 
-for (const [name, config, args, reason, shape] of [
-  [
-    "층에 옵션 묶음도 드롭다운도 없음",
-    { product: OPTION_PRODUCT, productAfterOpen: OPENED_PRODUCT },
-    OPTION_ARGS,
-    "option_form_missing",
-    "lists_0",
-  ],
-  [
-    "드롭다운에 고를 값이 없음",
-    {
-      product: OPTION_PRODUCT,
-      productAfterOpen: OPENED_PRODUCT,
-      layerOptions: 2,
-      layerValues: ["검정"],
-    },
-    OPTION_ARGS,
-    "list_missing",
-    "lists_2",
-  ],
-  [
-    "드롭다운 목록이 끝내 접혀 있음",
-    {
-      product: OPTION_PRODUCT,
-      productAfterOpen: OPENED_PRODUCT,
-      layerOptions: 2,
-      layerValues: ["검정", "L"],
-      layerOpensAfter: 99,
-    },
-    OPTION_ARGS,
-    "list_closed",
-    "list_collapsed",
-  ],
-  [
-    "수량 칸이 없는데 수량이 2",
-    { product: PLAIN_PRODUCT, quantityInput: false },
-    { ...PLAIN_ARGS, quantity: 2, expectedTotalKrw: 6800 },
-    "quantity_none",
-    "quantities_0",
-  ],
-  [
-    "바로구매가 끝내 막혀 있음",
-    { product: PLAIN_PRODUCT, buyNowDisabled: true },
-    PLAIN_ARGS,
-    "buy_now_blocked",
-    "buy_now_blocked",
-  ],
-] as const) {
-  test(`층 단계에서 ${name}이면 멈춘 지점 ${reason} 과 층의 모양을 남긴다`, async () => {
-    await fill(config as ShopConfig, args);
-    const end = fillEntries().at(-1);
-    expect(end.stage).toBe("layer.failed");
-    expect(end.code).toBe("naver_shopping_checkout_failed");
-    expect(end.reason).toBe(reason);
-    // 입력의 모양만 남는다. 옵션 글과 주소는 남지 않는다.
-    expect(end.options).toBe(String(args.optionLabels.length));
-    expect(end.quantity).toBe(String(args.quantity));
-    expect(end.product).toMatch(/^[0-9a-f]{16}$/);
-    expect(end.missing).toContain("scope_layer");
-    expect(end.missing).toContain(shape);
-    expect(
-      end.missing.some((word: string) => word.startsWith("viewport_")),
-    ).toBe(true);
-  });
-}
-
-test("드롭다운에서 멈추면 층의 모양 뒤에 목록이 펼쳐졌는지와 보이는 값 수를 남기고 다시 열기는 한 번뿐이다", async () => {
-  await fill(
-    {
-      product: OPTION_PRODUCT,
-      productAfterOpen: OPENED_PRODUCT,
-      layerOptions: 2,
-      layerValues: ["흰색"],
-    },
-    OPTION_ARGS,
-  );
-  let end = fillEntries().at(-1);
-  expect(end.reason).toBe("list_missing");
-  expect(end.missing.slice(-2)).toEqual(["list_expanded", "list_values_1"]);
-  shop!.stop();
-  forgetLeftTabs();
-  written = [];
-  await fill(
-    {
-      product: OPTION_PRODUCT,
-      productAfterOpen: OPENED_PRODUCT,
-      layerOptions: 2,
-      layerValues: ["검정", "L"],
-      layerOpensAfter: 99,
-    },
-    OPTION_ARGS,
-  );
-  end = fillEntries().at(-1);
-  expect(end.reason).toBe("list_closed");
-  expect(end.missing.slice(-2)).toEqual(["list_collapsed", "list_values_0"]);
-  expect(shop!.count(OPEN_LAYER_OPTION)).toBe(2);
-});
-
 test("진단 줄에 주소, ticket, 화면 글이 섞이지 않는다", async () => {
-  const runs: Array<[ShopConfig, Record<string, unknown>]> = [
-    [{ product: PLAIN_PRODUCT }, PLAIN_ARGS],
-    [{ product: PLAIN_PRODUCT, listStatus: 502 }, PLAIN_ARGS],
-    [{ product: PLAIN_PRODUCT, buy: "nothing" }, PLAIN_ARGS],
+  const runs: Array<
+    [ShopConfig, Record<string, unknown>, { step: string } | undefined]
+  > = [
+    [{ product: PLAIN_PRODUCT }, PLAIN_ARGS, undefined],
+    [{ product: PLAIN_PRODUCT, newTabStatus: 502 }, PLAIN_ARGS, undefined],
     [
-      {
-        product: OPTION_PRODUCT,
-        productAfterOpen: OPENED_PRODUCT,
-        layerOptions: 2,
-        layerValues: ["검정"],
-      },
+      { product: OPTION_PRODUCT, productAfterOpen: OPENED_PRODUCT },
       OPTION_ARGS,
+      undefined,
+    ],
+    [
+      { product: OPTION_PRODUCT, amounts: { total: null, summary: null } },
+      OPTION_ARGS,
+      SHEET,
     ],
   ];
-  for (const [config, args] of runs) {
-    const { ticket } = await fill(config, args);
+  for (const [config, args, resume] of runs) {
+    const { ticket } = await fill(config, args, args, workInTab, resume);
     const text = written.join("");
     for (const secret of [
       ticket,

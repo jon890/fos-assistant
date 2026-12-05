@@ -50,6 +50,12 @@ public final class WithheldToolContent {
     }
 
 
+    /** 저장소 작업 지식의 결과에서 본문을 빼고 서버가 적은 제목만 남긴다. */
+    public static boolean taskKnowledgeRead(String toolName) {
+        return named(toolName, List.of("task_knowledge_read"));
+    }
+
+
     /** 사진·OCR 관찰 도구인가. */
     public static boolean mediaObservation(String toolName) {
         return named(toolName, MEDIA_OBSERVATION_TOOLS);
@@ -76,6 +82,7 @@ public final class WithheldToolContent {
         return mediaObservation(toolName)
             || contentDraft(toolName)
             || browser(toolName)
+            || taskKnowledgeRead(toolName)
             || toolName.endsWith(MEMORY_READ_TOOL_SUFFIX)
             || toolName.endsWith(MEMORY_SEARCH_TOOL_SUFFIX)
             || remembers(toolName)
