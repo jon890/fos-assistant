@@ -9,6 +9,10 @@ package com.bifos.assistant.usage.execution.application.port;
  */
 public interface SubtaskSlots {
 
-    /** 하위 작업에 딸린 도는 실행과 시작하는 중인 하위 작업의 합이 4자리 이상이다. */
-    boolean full(Long userId);
+    /**
+     * 그 하위 작업 안에 실행 하나를 더하면 4자리를 넘는다. 하위 작업에 딸린 도는 실행과 시작하는 중인 하위 작업의 합이 4자리 이상이면 참이다. 그 하위 작업이
+     * 시작하는 중이고 아래 도는 실행이 없으면 그 실행은 하위 작업이 쥔 자리를 쓰므로 거짓이다(손자 이어 가기,
+     * docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
+     */
+    boolean full(Long userId, Long subtaskId);
 }

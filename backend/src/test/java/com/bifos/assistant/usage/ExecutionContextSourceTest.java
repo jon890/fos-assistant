@@ -194,7 +194,7 @@ class ExecutionContextSourceTest {
             completion,
             mock(ExecutionObservationRepository.class),
             mock(SubtaskExecutionRepository.class),
-            userId -> false,
+            (userId, subtaskId) -> false,
             new TransactionTemplate(transactionManager));
 
         AgentExecution execution = start(swapped, adminUser());
