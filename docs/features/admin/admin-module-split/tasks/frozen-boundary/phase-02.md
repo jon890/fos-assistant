@@ -136,7 +136,6 @@ HEAVY_SLOTS=2 orch slot heavy -- ./backend/gradlew -p backend test --tests com.b
 | `backend/src/main/java/com/bifos/assistant/mcp/application/AgentTokenService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/application/dto/IssuedToken.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/admin/mcp/presentation/AgentTokenAdminDtos.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/admin/mcp/presentation/AgentTokenAdminController.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/people/application/PersonAccessService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/people/application/PersonRegistrar.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/people/application/dto/PersonAccess.java` | 수정 |
@@ -156,3 +155,5 @@ HEAVY_SLOTS=2 orch slot heavy -- ./backend/gradlew -p backend test --tests com.b
 | `backend/src/test/java/com/bifos/assistant/agent/AgentProactiveCheckWritesAdminTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/people/PersonRegistrarTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/people/HermesProfileProvisionerTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/people/FirstAdminBootstrapTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/subscription/ProviderCredentialReflectorTest.java` | 수정 |

@@ -17,9 +17,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import org.mockito.ArgumentCaptor;
+
 import com.bifos.assistant.admin.agent.application.AgentAdminService;
 import com.bifos.assistant.admin.agent.application.dto.AgentCreateCommand;
 import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
+import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
+import com.bifos.assistant.agent.application.AgentRegistrationService;
+import com.bifos.assistant.agent.application.PrimaryAgents;
+import com.bifos.assistant.agent.application.dto.ManagedAgent;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
@@ -31,7 +37,9 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.application.UserIds;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,22 +82,23 @@ class AgentAdminServiceTest {
     void returnsSavedAgentWhenCreatingGroupAgent() {
         when(agents.findByCode("group")).thenReturn(Optional.empty());
 
-        Agent created = service.create(groupCommand());
+        ManagedAgent created = service.create(groupCommand());
 
         assertThat(created)
             .extracting(
-                Agent::code,
-                Agent::name,
-                Agent::hermesProfile,
-                Agent::apiBaseUrl,
-                Agent::visibility,
-                Agent::ownerUserId)
-            .containsExactly("group", "Group", "group-profile", API_BASE_URL, AgentVisibility.GROUP, null);
-        verify(agents).save(created);
+                ManagedAgent::code,
+                ManagedAgent::name,
+                ManagedAgent::hermesProfile,
+                ManagedAgent::apiBaseUrl,
+                ManagedAgent::visibility,
+                ManagedAgent::ownerUserId)
+            .containsExactly("group", "Group", "group-profile", API_BASE_URL, "GROUP", null);
+        ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
+        verify(agents).save(saved.capture());
         verify(endpointProbe).requireReachable(API_BASE_URL, "group-profile");
         verify(lifecycle).requireGroupSafe(API_BASE_URL, "group-profile");
-        verify(lifecycle).rewriteSandbox(created, created.sandboxOwner());
-        verify(defaultToolsets).applyConfiguredAfterCommit(created);
+        verify(lifecycle).rewriteSandbox(saved.getValue(), saved.getValue().sandboxOwner());
+        verify(defaultToolsets).applyConfiguredAfterCommit(saved.getValue());
     }
 
 
@@ -111,12 +120,12 @@ class AgentAdminServiceTest {
     @Test
     @DisplayName("지운 에이전트는 관리 목록에서 빠진다")
     void leavesDeletedAgentsOutOfList() {
-        Agent live = mock(Agent.class);
-        Agent deleted = mock(Agent.class);
-        when(deleted.isDeleted()).thenReturn(true);
+        Agent live = listedAgent("live");
+        Agent deleted = listedAgent("gone");
+        deleted.markDeleted(Instant.parse("2026-01-01T00:00:00Z"));
         when(agents.findAll()).thenReturn(List.of(live, deleted));
 
-        assertThat(service.list()).containsExactly(live);
+        assertThat(service.list()).extracting(ManagedAgent::code).containsExactly("live");
     }
 
 
@@ -155,7 +164,7 @@ class AgentAdminServiceTest {
         Agent agent = privateAgent(1L);
         when(connectorBindings.hasBindings(agent.id())).thenReturn(true);
 
-        Agent updated = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null));
+        ManagedAgent updated = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null));
 
         assertThat(updated.enabled()).isFalse();
         assertThat(updated.ownerUserId()).isEqualTo(1L);
@@ -168,7 +177,7 @@ class AgentAdminServiceTest {
     void keepsAccessChangeWithSameOwner() {
         Agent agent = privateAgent(1L);
 
-        Agent saved = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null));
+        ManagedAgent saved = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null));
 
         assertThat(saved.enabled()).isFalse();
         assertThat(saved.ownerUserId()).isEqualTo(1L);
@@ -228,9 +237,9 @@ class AgentAdminServiceTest {
     void changesRuntimeOfAdminOwnedPrivateAgent() {
         Agent agent = privateAgent(ADMIN_ID);
 
-        Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
+        ManagedAgent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
 
-        assertThat(saved.runtime()).isEqualTo(RuntimeKind.ACP);
+        assertThat(saved.runtime()).isEqualTo("ACP");
         verify(agents).save(agent);
     }
 
@@ -241,9 +250,9 @@ class AgentAdminServiceTest {
         privateAgent(7L);
         when(evaluationUsers.idIn(ADMIN.groupId())).thenReturn(Optional.of(7L));
 
-        Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
+        ManagedAgent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
 
-        assertThat(saved.runtime()).isEqualTo(RuntimeKind.ACP);
+        assertThat(saved.runtime()).isEqualTo("ACP");
     }
 
 
@@ -299,8 +308,8 @@ class AgentAdminServiceTest {
         assertRuntimeRejected(runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
 
         agent.changeRuntime(RuntimeKind.ACP);
-        Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "HERMES"));
-        assertThat(saved.runtime()).isEqualTo(RuntimeKind.HERMES);
+        ManagedAgent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "HERMES"));
+        assertThat(saved.runtime()).isEqualTo("HERMES");
     }
 
 
@@ -320,9 +329,31 @@ class AgentAdminServiceTest {
 
     private AgentAdminService serviceWith(List<AgentRuntime> runtimes) {
         return new AgentAdminService(
-            agents, users, lifecycle, endpointProbe, connectorBindings,
-            new AgentRuntimeSetting(new AgentRuntimes(runtimes)), evaluationUsers, defaultToolsets,
-            TestAgentProfileChanges.passthrough());
+            new AgentRegistrationService(
+                agents,
+                lifecycle,
+                endpointProbe,
+                connectorBindings,
+                new AgentRuntimeSetting(new AgentRuntimes(runtimes)),
+                defaultToolsets,
+                TestAgentProfileChanges.passthrough(),
+                new UserIds(users),
+                mock(AgentCapabilitiesReader.class),
+                mock(PrimaryAgents.class)),
+            evaluationUsers);
+    }
+
+
+    private static Agent listedAgent(String code) {
+        return Agent.of(
+            code,
+            code,
+            code + "-profile",
+            API_BASE_URL,
+            CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD,
+            AgentVisibility.GROUP,
+            null);
     }
 
 

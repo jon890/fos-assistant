@@ -160,7 +160,7 @@ public final class AgentDtos {
                 source.name(),
                 source.label(),
                 source.description(),
-                source.tier().name(),
+                source.tier(),
                 source.enabled(),
                 source.editable(),
                 source.requiresPrivate(),

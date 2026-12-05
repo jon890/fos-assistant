@@ -16,6 +16,7 @@ import ch.qos.logback.classic.Level;
 import com.bifos.assistant.admin.agent.application.AgentAdminService;
 import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
+import com.bifos.assistant.agent.application.dto.ManagedAgent;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -248,12 +249,12 @@ class ProviderCredentialReflectorTest {
         saveToken(someoneElses.ownerUserId());
 
         Agent published = lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP);
-        Agent publishedByAdmin = administration.update(
+        ManagedAgent publishedByAdmin = administration.update(
             second.code(), new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null));
         lifecycle.delete(userOf(someoneElses.ownerUserId()), someoneElses.code());
 
         assertThat(published.visibility()).isEqualTo(AgentVisibility.GROUP);
-        assertThat(publishedByAdmin.visibility()).isEqualTo(AgentVisibility.GROUP);
+        assertThat(publishedByAdmin.visibility()).isEqualTo(AgentVisibility.GROUP.name());
         assertThat(agents.findById(someoneElses.id()).orElseThrow().isDeleted()).isTrue();
         verify(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
         verify(profiles).deleteCredential(second.hermesProfile(), PROVIDER);

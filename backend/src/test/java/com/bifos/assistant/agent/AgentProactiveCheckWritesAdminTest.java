@@ -2,6 +2,7 @@ package com.bifos.assistant.agent;
 
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
+import com.bifos.assistant.agent.application.AgentRegistrationService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import java.util.Map;
@@ -37,6 +38,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.user.application.UserIds;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
@@ -76,18 +78,19 @@ class AgentProactiveCheckWritesAdminTest {
     private final ReservedProfileNames reservedProfileNames = mock(ReservedProfileNames.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new AgentAdminController(
         new AgentAdminService(
-            agents,
-            mock(AppUserRepository.class),
-            mock(AgentLifecycleService.class),
-            mock(AgentEndpointProbe.class),
-            mock(AgentConnectorBindings.class),
-            new AgentRuntimeSetting(new AgentRuntimes(List.of())),
-            mock(EvaluationUserService.class),
-            mock(AgentDefaultToolsets.class),
-            TestAgentProfileChanges.passthrough()),
-        new CurrentUserProvider(),
-        mock(AgentCapabilitiesReader.class),
-        new PrimaryAgents(agents, reservedProfileNames)))
+            new AgentRegistrationService(
+                agents,
+                mock(AgentLifecycleService.class),
+                mock(AgentEndpointProbe.class),
+                mock(AgentConnectorBindings.class),
+                new AgentRuntimeSetting(new AgentRuntimes(List.of())),
+                mock(AgentDefaultToolsets.class),
+                TestAgentProfileChanges.passthrough(),
+                new UserIds(mock(AppUserRepository.class)),
+                mock(AgentCapabilitiesReader.class),
+                new PrimaryAgents(agents, reservedProfileNames)),
+            mock(EvaluationUserService.class)),
+        new CurrentUserProvider()))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();
 

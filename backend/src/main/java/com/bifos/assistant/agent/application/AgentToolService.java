@@ -235,7 +235,7 @@ public class AgentToolService {
                 entry.name(),
                 entry.label(),
                 entry.description(),
-                AgentToolPolicy.tierOf(entry.name()),
+                AgentToolPolicy.tierOf(entry.name()).name(),
                 enabled.contains(entry.name()),
                 AgentToolPolicy.mayEdit(user, agent, entry.name()),
                 AgentToolPolicy.requiresPrivate(entry.name()),
