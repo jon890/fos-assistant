@@ -1,7 +1,9 @@
 package com.bifos.assistant.memory.domain;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -19,8 +21,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MemorySecrets {
 
-    /** 숫자와 그 사이 구분(공백, 점, 하이픈과 그 앞뒤 공백)으로 이어진 덩어리다. */
-    private static final Pattern NUMBER_RUN = Pattern.compile("(?<!\\d)\\d(?:(?:\\s*[.\\-]\\s*|\\s)?\\d)*(?!\\d)");
+    /** 숫자 한 묶음이다. 묶음 사이가 {@link #JOINER} 면 한 덩어리로 이어 본다. */
+    private static final Pattern DIGITS = Pattern.compile("\\d+");
+    /** 숫자 묶음 사이의 구분이다. 공백 하나, 또는 점이나 하이픈과 그 앞뒤 공백. */
+    private static final Pattern JOINER = Pattern.compile("\\s|\\s*[.\\-]\\s*");
     /** 주민등록번호와 외국인등록번호. 생년월일 6자리, 성별 자리 1부터 8, 6자리를 구분을 뺀 13자리로 본다. */
     private static final Pattern RESIDENT = Pattern.compile("\\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01])[1-8]\\d{6}");
     /** 운전면허번호. 2, 2, 6, 2 자리가 구분으로 나뉜다. */
@@ -29,8 +33,8 @@ public final class MemorySecrets {
     private static final Pattern PASSPORT = Pattern.compile("여권[^\\n]{0,20}?(?<![A-Za-z])[A-Za-z]{1,2}\\s?\\d{7,8}(?!\\d)");
     /** 계좌 낱말과 은행 이름. 뒤 15자 안에 구분을 뺀 10자리 이상의 숫자 덩어리가 오면 계좌 번호다. */
     private static final Pattern ACCOUNT_WORD = Pattern.compile("계좌|통장|은행|뱅크|농협|우체국|새마을금고");
-    /** 전화번호 모양. 계좌 낱말 근처여도 계좌 번호로 보지 않는다. */
-    private static final Pattern PHONE = Pattern.compile("0\\d{1,2}(?:\\s*[.\\-]\\s*|\\s)?\\d{3,4}(?:\\s*[.\\-]\\s*|\\s)?\\d{4}");
+    /** 전화번호 모양. 앞자리는 02 나 0 다음 두 자리(010, 031)다. 계좌 낱말 근처여도 계좌 번호로 보지 않는다. */
+    private static final Pattern PHONE = Pattern.compile("(?:02|0[1-7]\\d)(?:\\s*[.\\-]\\s*|\\s)?\\d{3,4}(?:\\s*[.\\-]\\s*|\\s)?\\d{4}");
     /**
      * 비밀번호와 PIN 이름 뒤에 구분(공백, `:`, `=`, 조사, is)과 값이 온다. 값은 한글이 아닌 4자 이상이고 숫자나 기호를 하나 넣는다. 그래서 「비밀번호는
      * 바꿨어」 와 「password manager」 는 걸리지 않는다. 「핀」 과 「암호」 는 앞에 한글이 없는 낱말일 때만 보아 「핀란드」, 「암호화폐」 는 걸리지 않는다.
@@ -43,6 +47,7 @@ public final class MemorySecrets {
     private static final int ACCOUNT_WINDOW = 15;
     private static final int CARD_DIGITS_MIN = 13;
     private static final int CARD_DIGITS_MAX = 19;
+    private static final int CARD_GROUP_MIN = 3;
     private static final int RESIDENT_DIGITS = 13;
 
 
@@ -72,31 +77,91 @@ public final class MemorySecrets {
         if (PASSWORDS.stream().anyMatch(pattern -> pattern.matcher(text).find())) {
             return true;
         }
-        Matcher run = NUMBER_RUN.matcher(text);
-        while (run.find()) {
-            String digits = run.group().replaceAll("[\\s.\\-]", "");
-            if (digits.length() == RESIDENT_DIGITS && RESIDENT.matcher(digits).matches()) {
-                return true;
+        List<List<MatchResult>> runs = numberRuns(text);
+        return runs.stream().anyMatch(run -> numberSecret(text, run));
+    }
+
+
+    /**
+     * 숫자 묶음을 구분으로 이어진 덩어리로 모은다. 정규식의 겹친 반복은 긴 숫자열에서 스택을 다 쓰므로 반복문으로 모은다.
+     */
+    private static List<List<MatchResult>> numberRuns(String text) {
+        List<List<MatchResult>> runs = new ArrayList<>();
+        List<MatchResult> run = new ArrayList<>();
+        Matcher digits = DIGITS.matcher(text);
+        while (digits.find()) {
+            if (!run.isEmpty() && !JOINER.matcher(text.substring(run.getLast().end(), digits.start())).matches()) {
+                runs.add(run);
+                run = new ArrayList<>();
             }
-            if (digits.length() >= CARD_DIGITS_MIN && digits.length() <= CARD_DIGITS_MAX && luhn(digits)) {
-                return true;
-            }
-            if (digits.length() >= ACCOUNT_DIGITS_MIN && !PHONE.matcher(run.group()).matches() && nearAccountWord(text, run.start())) {
-                return true;
+            run.add(digits.toMatchResult());
+        }
+        if (!run.isEmpty()) {
+            runs.add(run);
+        }
+        return runs;
+    }
+
+
+    /**
+     * 덩어리 안에서 이어진 묶음들을 앞에서부터 하나씩 늘려 번호 후보로 본다. 카드 번호 뒤에 갱신 연도가 붙어도 그 앞 묶음들만으로 판정한다. 카드와 신분번호
+     * 후보는 세 자리 이상의 묶음만 잇는다. 공백으로 늘어놓은 짧은 숫자 목록이 우연히 Luhn 을 통과하지 않게 한다. 전화번호를 이루는 묶음은 계좌 번호 후보에서
+     * 뺀다.
+     */
+    private static boolean numberSecret(String text, List<MatchResult> run) {
+        boolean[] phone = phoneGroups(text, run);
+        for (int first = 0; first < run.size(); first++) {
+            StringBuilder digits = new StringBuilder();
+            boolean accountable = true;
+            boolean wide = true;
+            for (int last = first; last < run.size(); last++) {
+                String group = run.get(last).group();
+                digits.append(group);
+                accountable &= !phone[last];
+                wide &= group.length() >= CARD_GROUP_MIN;
+                int length = digits.length();
+                if (wide && length == RESIDENT_DIGITS && RESIDENT.matcher(digits).matches()) {
+                    return true;
+                }
+                if (wide && length >= CARD_DIGITS_MIN && length <= CARD_DIGITS_MAX && luhn(digits)) {
+                    return true;
+                }
+                if (accountable && length >= ACCOUNT_DIGITS_MIN && nearAccountWord(text, run.get(first).start())) {
+                    return true;
+                }
+                if (length > CARD_DIGITS_MAX) {
+                    break;
+                }
             }
         }
         return false;
     }
 
 
-    /** 숫자 덩어리 앞 15자 안에 계좌 낱말이 있다. */
+    /** 전화번호 모양을 이루는 묶음 표시다. 묶음 하나에서 셋까지 이어 본다. */
+    private static boolean[] phoneGroups(String text, List<MatchResult> run) {
+        boolean[] phone = new boolean[run.size()];
+        for (int first = 0; first < run.size(); first++) {
+            for (int last = first; last < Math.min(run.size(), first + 3); last++) {
+                if (PHONE.matcher(text.substring(run.get(first).start(), run.get(last).end())).matches()) {
+                    for (int each = first; each <= last; each++) {
+                        phone[each] = true;
+                    }
+                }
+            }
+        }
+        return phone;
+    }
+
+
+    /** 번호 후보 앞 15자 안에 계좌 낱말이 있다. */
     private static boolean nearAccountWord(String text, int start) {
         Matcher word = ACCOUNT_WORD.matcher(text.substring(Math.max(0, start - ACCOUNT_WINDOW - 5), start));
         return word.find();
     }
 
 
-    private static boolean luhn(String digits) {
+    private static boolean luhn(CharSequence digits) {
         int sum = 0;
         boolean twice = false;
         for (int i = digits.length() - 1; i >= 0; i--) {

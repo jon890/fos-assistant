@@ -37,7 +37,10 @@ class MemorySecretsTest {
         "카드 4111.1111.1111.1111",
         "카드 4111 - 1111 - 1111 - 1111",
         "카드 ４１１１ １１１１ １１１１ １１１１",
-        "국민은행 계좌 123456 78 901234"})
+        "국민은행 계좌 123456 78 901234",
+        "카드 4111-1111-1111-1111\n2027년 갱신",
+        "주민번호 900101-1234567 2027",
+        "국민은행 계좌 123456-78-901234 2027년 개설"})
     @DisplayName("비밀값 모양을 찾는다")
     void detectsSecrets(String text) {
         assertThat(MemorySecrets.present(text)).isTrue();
@@ -62,7 +65,9 @@ class MemorySecretsTest {
         "회의는 2026.12.04 10:30",
         "엄마 010 1234 5678, 아빠 010-9876-5432",
         "은행 연락처 010-1234-5678",
-        "국민은행 고객센터 1588-9999"})
+        "국민은행 고객센터 1588-9999",
+        "은행 연락처 010-1234-5678 내일 전화",
+        "점수 90 85 77 66 54 43 32 21 10 99 88 76"})
     @DisplayName("전화번호, 주소, 회원번호, 숫자 없는 글은 비밀값이 아니다")
     void ignoresNonSecrets(String text) {
         assertThat(MemorySecrets.present(text)).isFalse();
@@ -75,5 +80,13 @@ class MemorySecretsTest {
         assertThat(MemorySecrets.present("비밀번호", "abcd1234")).isTrue();
         assertThat(MemorySecrets.present("은행 계좌", "123456-78-901234")).isTrue();
         assertThat(MemorySecrets.present("도서관 회원번호", "1234567890")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("허용 길이 안의 긴 숫자열도 스택을 다 쓰지 않고 판정한다")
+    void longNumberRun() {
+        assertThat(MemorySecrets.present("숫자 " + "1".repeat(11_990))).isFalse();
+        assertThat(MemorySecrets.present("숫자 " + "1 ".repeat(5_990))).isFalse();
     }
 }
