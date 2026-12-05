@@ -578,7 +578,14 @@ components:
         options:
           type: array
           items:
-            $ref: '#/components/schemas/Option'
+            $ref: '#/components/schemas/LoginOption'
+    LoginOption:
+      type: object
+      properties:
+        name:
+          type: string
+        label:
+          type: string
     Tier:
       type: object
       properties:

@@ -79,7 +79,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: common.yaml#/components/schemas/StatusResponse
+                $ref: '#/components/schemas/ProactiveCheckStatus'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -756,6 +756,157 @@ paths:
       summary: GET /api/v1/tasks/{taskId}/runs
 components:
   schemas:
+    ProactiveCheckStatus:
+      type: object
+      properties:
+        available:
+          type: boolean
+          description: 지금 살펴보기를 시작할 수 있다. blockers 가 비었을 때만 참이다
+        blockers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProactiveBlockerView'
+        lastCheck:
+          type: object
+          nullable: true
+          description: 요청자가 그 에이전트로 연 마지막 살펴보기다. 없으면 null 이다
+          properties:
+            status:
+              type: string
+            outcome:
+              type: string
+              nullable: true
+            invalidReason:
+              type: string
+              nullable: true
+            skippedReason:
+              type: string
+              nullable: true
+            startedAt:
+              type: string
+              format: date-time
+            finishedAt:
+              type: string
+              format: date-time
+              nullable: true
+    AttentionItemView:
+      type: object
+      description: 항목 하나다. 해당하지 않는 execution, actionId, followUp, report 는 null 이다
+      properties:
+        itemKey:
+          type: string
+        stateKey:
+          type: string
+        attention:
+          type: string
+          description: NOW 나 LATER 다
+        channel:
+          type: string
+          description: 늘 IN_APP 이다
+        title:
+          type: string
+        conversationId:
+          type: string
+          format: uuid
+          nullable: true
+        agentName:
+          type: string
+          nullable: true
+        at:
+          type: string
+          format: date-time
+        why:
+          $ref: '#/components/schemas/AttentionWhyView'
+        execution:
+          $ref: '#/components/schemas/AttentionExecutionView'
+        actionId:
+          type: string
+          format: uuid
+          nullable: true
+        followUp:
+          $ref: '#/components/schemas/AttentionFollowUpView'
+        report:
+          $ref: '#/components/schemas/AttentionReportView'
+    AttentionExecutionView:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: integer
+          format: int64
+        status:
+          type: string
+    AttentionFollowUpView:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        waiting:
+          type: boolean
+        proposed:
+          type: boolean
+        agentProposed:
+          type: boolean
+    AttentionReportView:
+      type: object
+      nullable: true
+      properties:
+        checkId:
+          type: integer
+          format: int64
+        agentCode:
+          type: string
+        changed:
+          type: array
+          items:
+            type: string
+        done:
+          type: array
+          items:
+            type: string
+        evidence:
+          type: array
+          items:
+            type: string
+        needsApproval:
+          type: array
+          items:
+            type: string
+        next:
+          type: array
+          items:
+            type: string
+    AttentionWhyView:
+      type: object
+      properties:
+        trigger:
+          type: string
+        signals:
+          type: array
+          items:
+            type: string
+        confidence:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttentionSourceView'
+    AttentionSourceView:
+      type: object
+      properties:
+        source:
+          type: string
+        ref:
+          type: string
+        asOf:
+          type: string
+          format: date-time
     ScheduleRequest:
       type: object
       properties:
@@ -768,7 +919,8 @@ components:
           type: string
         fireAt:
           type: string
-          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$
+          description: 서비스 시간대의 로컬 날짜와 시각이고 오프셋이 없다
         timeZone:
           type: string
       required:
@@ -826,7 +978,8 @@ components:
           type: string
         fireAt:
           type: string
-          format: date-time
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$
+          description: 서비스 시간대의 로컬 날짜와 시각이고 오프셋이 없다
     TaskView:
       type: object
       properties:
@@ -1111,7 +1264,7 @@ components:
         items:
           type: array
           items:
-            $ref: common.yaml#/components/schemas/ItemView
+            $ref: '#/components/schemas/AttentionItemView'
     ViewResponse:
       type: object
       properties:

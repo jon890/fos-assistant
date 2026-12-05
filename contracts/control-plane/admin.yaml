@@ -1692,7 +1692,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: common.yaml#/components/schemas/RestoreRequest
+              $ref: '#/components/schemas/SharedInstructionRestoreRequest'
         required: true
       responses:
         '200':
@@ -2026,6 +2026,32 @@ paths:
       summary: GET /api/v1/usage/skills
 components:
   schemas:
+    SharedInstructionRestoreRequest:
+      type: object
+      required:
+      - revision
+      properties:
+        toRevision:
+          type: integer
+          format: int64
+          nullable: true
+          description: null 이면 기본값으로 되돌린다
+        revision:
+          type: integer
+          format: int64
+    PurgePreviewItem:
+      type: object
+      properties:
+        table:
+          type: string
+        action:
+          type: string
+          enum:
+          - DELETE
+          - TRANSFER
+        rows:
+          type: integer
+          format: int64
     TaskOutcomeReportView:
       type: object
       properties:
@@ -3537,7 +3563,7 @@ components:
         items:
           type: array
           items:
-            $ref: common.yaml#/components/schemas/Item
+            $ref: '#/components/schemas/PurgePreviewItem'
     EvaluationView:
       type: object
       properties:

@@ -94,7 +94,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: common.yaml#/components/schemas/ValuesRequest
+              $ref: '#/components/schemas/ConnectionValuesRequest'
         required: true
       responses:
         '200':
@@ -210,7 +210,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: common.yaml#/components/schemas/ValuesRequest
+              $ref: '#/components/schemas/ConnectionValuesRequest'
         required: true
       responses:
         '200':
@@ -456,6 +456,14 @@ paths:
       summary: POST /api/v1/product-offers/{offerId}/choose
 components:
   schemas:
+    ConnectionValuesRequest:
+      type: object
+      properties:
+        values:
+          type: object
+          additionalProperties:
+            type: string
+          description: 칸 이름과 값이다. 값에 비밀 원문이 있을 수 있다
     OfferChoice:
       type: object
       properties:

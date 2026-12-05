@@ -664,7 +664,9 @@ paths:
           content:
             application/json:
               schema:
-                type: string
+                oneOf:
+                - $ref: '#/components/schemas/WorkLogRawText'
+                - $ref: '#/components/schemas/WorkLogRawHead'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -784,6 +786,40 @@ paths:
       summary: GET /api/v1/workspace/files/{path}
 components:
   schemas:
+    WorkspaceAgentView:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        shared:
+          type: boolean
+    WorkLogRawText:
+      type: object
+      required:
+      - text
+      properties:
+        text:
+          type: string
+          description: 원문 전체다. UTF-8 로 상한 이하일 때만 쓴다
+    WorkLogRawHead:
+      type: object
+      required:
+      - head
+      - bytes
+      - sha256
+      properties:
+        head:
+          type: string
+          description: 상한까지 자른 앞부분이다
+        bytes:
+          type: integer
+          format: int64
+          description: 전체 길이(바이트)다
+        sha256:
+          type: string
+          description: 전체의 SHA-256 16진 문자열이다
     SkillFileRequest:
       type: object
       properties:
@@ -991,7 +1027,7 @@ components:
         agents:
           type: array
           items:
-            $ref: '#/components/schemas/AgentView'
+            $ref: '#/components/schemas/WorkspaceAgentView'
     EntryView:
       type: object
       properties:

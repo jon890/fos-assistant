@@ -371,6 +371,8 @@ components:
         readAt:
           type: string
           format: date-time
+          nullable: true
+          description: 읽음으로 표시한 시각이다. 읽지 않았으면 null 이다
     UnreadCountView:
       type: object
       properties:

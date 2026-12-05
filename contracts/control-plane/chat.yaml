@@ -2927,11 +2927,11 @@ components:
         options:
           type: array
           items:
-            $ref: common.yaml#/components/schemas/Option
+            $ref: common.yaml#/components/schemas/LoginOption
         provider:
           $ref: '#/components/schemas/Provider'
         method:
-          $ref: common.yaml#/components/schemas/Option
+          $ref: common.yaml#/components/schemas/LoginOption
     Provider:
       type: object
       properties:
