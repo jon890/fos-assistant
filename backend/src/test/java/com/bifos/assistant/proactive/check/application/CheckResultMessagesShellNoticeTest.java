@@ -21,6 +21,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class CheckResultMessagesShellNoticeTest {
 
     private final CheckResultMessages messages = new CheckResultMessages(
         toolOutcomes, null, null, null, null, null, mock(AgentService.class), mock(RoomNotices.class), notifications,
-        policy, transactions, Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+        policy, transactions, Clock.fixed(NOW, ZoneOffset.UTC));
 
 
     private void runOf(CheckTrigger trigger, Long rootId, long shellCalls, boolean noticeAllowed) {
