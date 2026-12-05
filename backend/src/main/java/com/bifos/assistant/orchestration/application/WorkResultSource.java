@@ -51,7 +51,7 @@ public class WorkResultSource implements AutoTurnResultSource {
 
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
-    private final SubtaskResults results;
+    private final WorkViews views;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final AgentService agents;
     private final ResultDeliveryRecorder deliveries;
@@ -184,7 +184,7 @@ public class WorkResultSource implements AutoTurnResultSource {
                 .append("\n맡은 에이전트: ").append(agent == null ? "알 수 없음" : agent.name())
                 .append("\n상태: ").append(statusText(row.status()));
             if (row.status() == SubtaskStatus.SUCCEEDED) {
-                input.append('\n').append(ExternalData.wrap(SubtaskResults.clip(results.resultOf(row), maxChars)));
+                input.append('\n').append(ExternalData.wrap(WorkViews.clip(views.resultOf(row), maxChars)));
             }
         }
         return new AutoTurnResult(String.valueOf(workId), null, input.toString());

@@ -81,8 +81,8 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 
 판정의 원본은 [설계](design.md) 의 「PR1 에이전트 도구의 로그인 신호」 다.
 
-- 에이전트 브라우저 도구의 읽기, 사진, 화면 조작이 가리킨 탭에서 판정 식의 단계가 `CREDENTIALS` 이거나, 계정 로그인 호스트(`LoginSites.ACCOUNT_LOGIN`)에서 `USERNAME` 이면 화면 글 대신 `login_required` 를 돌려준다(`LoginPages`, `BrowserLoginSignal`). 읽은 화면은 비밀 칸이 있거나 계정 로그인 호스트일 때만, 사진은 늘 판정 식을 돌린다. 그룹이 막은 사이트는 읽기가 막혀 신호를 내지 않는다.
-- 넘기기 줄은 Control Plane 동작 줄(`connector_id` 가 `fos-assistant`, 동작 이름 `browser_login`)에 `LOGIN` 넘기기로 적고 처음 적을 때 알림 한 건을 낸다(`BrowserLoginRequester`). 같은 실행이 같은 탭에서 다시 만나도 줄은 하나다. 카드는 플러그인의 `need: login` 과 같고 이름 칸은 「에이전트의 브라우저 조작」 이다.
+- 에이전트 브라우저 도구의 읽기, 사진, 화면 조작이 가리킨 탭에서 판정 식의 단계가 `CREDENTIALS` 이거나, 계정 로그인 호스트(`LoginSites.ACCOUNT_LOGIN`)에서 `USERNAME` 이면 `login_required` 를 돌려준다(`LoginPages`, `BrowserLoginSignal`). 결과에는 읽은 화면 글을 앞 2000자까지 함께 넣어, 비서가 로그인이 필요한 근거를 화면으로 말한다. 읽은 화면은 비밀 칸이 있거나 계정 로그인 호스트일 때만, 사진은 늘 판정 식을 돌린다. 그룹이 막은 사이트는 읽기가 막혀 신호를 내지 않는다.
+- 넘기기 줄은 Control Plane 동작 줄(`connector_id` 가 `fos-assistant`, 동작 이름 `browser_login`)에 `LOGIN` 넘기기로 적고 처음 적을 때 알림 한 건을 낸다(`BrowserLoginRequester`). 같은 실행이 같은 탭에서 다시 만나도 줄은 하나이고, 같은 대화에 같은 사이트의 열린 카드가 있으면 실행이 바뀌어도 새 줄 없이 그 카드를 다시 펼친다. 그 카드가 다른 탭의 것이면 그 카드로 로그인을 마친 뒤 지금 탭도 주소가 그대로일 때 새로 고친다. 카드는 플러그인의 `need: login` 과 같고 이름 칸은 "에이전트의 브라우저 조작" 이다.
 - 카드를 보일 대화가 없는 실행이거나 카드를 띄우지 못하면 실패 결과로 사람에게 「내 브라우저」 에서 로그인해 달라고 알리게 한다.
 
 ## 플러그인 연결 카드
@@ -117,7 +117,8 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 - 시도하면 카드와 같은 운전기로 새 로그인 탭에 넣는다. 아이디를 먼저 받는 사이트는 아이디를 넣은 뒤 비밀번호를 넣고, 처음부터 비밀번호만 받는 화면에는 넣지 않는다. 기록은 `USED`, `FAILED`(`wrong_password`, `wrong_unsure`, `needs_human`, `timeout`, `rate_limited`), `BLOCKED`(`not_login_page`, `site_blocked`) 이고, 시도 시각은 실제로 운전기를 돌린 것만 센다.
 - 끝나지 않으면 로그인 탭을 닫지 않고 그 넘기기의 카드 진행 기록이 이어받는다(`BrowserLogins.adopt`). 휴대폰 승인(`SETTLED`)은 성공으로 보지 않는다.
 - 플러그인 넘기기는 fos-ctx 가 `relogin: true` 로 알리고 25초까지 기다린다. Control Plane(`HandoffRelogins`)은 알림과 카드를 미룬 채 다시 로그인하고, 요청을 받은 때부터 20초 안에 마치면 넘기기를 `RELOGGED` 로 닫고 `{"relogged": true}` 로 답해 fos-ctx 가 결과를 `[다시 로그인]` 글로 바꾼다. 넘기면 카드를 `relogging` 으로 띄우고, 뒤에서 마치면 넘기기를 `DONE` 으로 닫고 같은 글을 대기 메시지로 넣는다. `relogin` 이 없는 옛 fos-ctx 의 알림은 기다리지 않고 뒤에서 한다. 쓸 수 있는 저장한 로그인이 없으면 기다리지 않고 바로 카드를 띄운다.
-- 에이전트 도구는 줄을 적기 전에 다시 로그인하고, 마치면 줄 없이 멈춘 탭을 새로 고쳐 다시 읽는다.
+- 에이전트 도구는 줄을 적기 전에 다시 로그인하고, 마치면 줄 없이 멈춘 탭을 새로 고쳐 다시 읽는다. 같은 주소로 새로 연 로그인 탭에 제출 전부터 로그인 칸이 없으면 값을 풀지 않고 멈춘 탭만 새로 고쳐 다시 읽으며, 로그인됐는지는 그 화면을 읽은 비서가 정한다.
+- 카드 로그인이 끝나면 로그인 탭을 닫은 뒤 그 카드의 멈춘 탭을 새로 고친다. 이어 가는 실행이 로그인 전 옛 화면을 읽지 않게 한다.
 - 공통 실행 지침의 "다시 로그인" 절이 `<external-data>` 밖의 `[다시 로그인]` 을 Control Plane 의 판정으로 읽게 한다.
 - 간편 로그인 방식이 있는 켜진 `READY` 줄도 다시 로그인에 쓴다(`ProviderRelogin`). 멈춘 탭이 방식을 기록할 때의 로그인 호스트의 `https` 로그인 화면(칸 없는 간편 로그인 화면 포함)이고 같은 글의 단추가 있으면, 새 로그인 탭에서 그 단추를 누르고 카드의 간편 로그인과 같은 길로 계정 사이트 저장값을 넣는다. 계정 쪽 세션이 살아 있어 곧바로 돌아오면 값을 풀지 않고 끝난다. 시도는 사이트 줄에, 계정 저장값을 넣으면 계정 줄에도 세고, 결과(`USED`, `needs_human`)는 사이트 줄에 남기며 사이트 줄은 다시 확인 필요가 되지 않는다. 같은 글의 단추가 없으면 누르지 않고 `method_missing` 을 남긴 뒤 카드로 간다. 끝나지 않으면 카드가 로그인 탭과 계정 팝업을 함께 이어받는다.
 - 막은 꺼내기의 알림(`SAVED_LOGIN_BLOCKED`)은 사용자와 사이트마다 읽지 않은 것이 하나뿐이고 누르면 "내 브라우저" 로 간다.
