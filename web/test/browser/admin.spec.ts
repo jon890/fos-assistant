@@ -1,5 +1,34 @@
 import { expect, hermesBaseUrl, setSession, test, PERSONA_AGENT_CODE, HOME_URL } from "./fixtures.ts";
-import type { Page } from "../../node_modules/@playwright/test/index.js";
+import type { BrowserContext, Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
+import { isolatedUser } from "./helpers.ts";
+
+interface OtherAgent {
+  code: string;
+  name: string;
+  apiBaseUrl: string;
+  ownerUserId: number;
+}
+
+/**
+ * 관리자가 아닌 다른 사람을 더하고 그 사람의 기본 에이전트를 돌려준다. 주인은 바꿀 수 없으므로
+ * 남의 비공개 에이전트가 필요한 검사는 처음부터 그 사람이 주인인 에이전트를 쓴다.
+ */
+async function otherPersonsAgent(context: BrowserContext, page: Page, testInfo: TestInfo): Promise<OtherAgent> {
+  const person = isolatedUser(testInfo, "other-owner");
+  const added = await page.request.post("/api/admin/people", {
+    data: { email: person.email, displayName: person.name, hermesProfile: person.email.split("@")[0] },
+  });
+  expect(added.ok(), `사람을 더하지 못했다: ${added.status()} ${await added.text()}`).toBeTruthy();
+  // 로그인 완료 요청이 사용자와 첫 에이전트를 만든다. 검사는 세션만 심으므로 내 정보 읽기로 만든다.
+  await setSession(context, person);
+  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
+  await setSession(context, { email: "browser@example.com", name: "브라우저 테스트" });
+  const listed = (await (await page.request.get("/api/admin/agents")).json()) as
+    (OtherAgent & { hermesProfile: string })[];
+  const found = listed.find((agent) => agent.hermesProfile === person.email.split("@")[0]);
+  expect(found, "새 사람의 기본 에이전트를 찾지 못했다").toBeTruthy();
+  return found as OtherAgent;
+}
 
 /** 에이전트가 여럿이라 검사가 보는 카드 하나로 좁힌다. */
 function browserCard(page: Page) {
@@ -55,26 +84,19 @@ test("관리자 에이전트 목록에서 등록한 에이전트가 보인다", 
   await expect(card.getByText(registered.hermesProfile, { exact: true })).toHaveCount(0);
 });
 
-test("관리자 목록은 다른 사람의 비공개 에이전트와 꺼진 에이전트를 표시한다", async ({ context, page }) => {
-  await setSession(context, { email: "member@example.com", name: "가족 사용자" });
-  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  await setSession(context, { email: "browser@example.com", name: "브라우저 테스트" });
-
-  const changed = await page.request.patch("/api/admin/agents/browser", {
-    data: { enabled: false, visibility: "PRIVATE", ownerEmail: "member@example.com" },
+test("관리자 목록은 다른 사람의 비공개 에이전트와 꺼진 에이전트를 표시한다", async ({ context, page }, testInfo) => {
+  const other = await otherPersonsAgent(context, page, testInfo);
+  const changed = await page.request.patch(`/api/admin/agents/${other.code}`, {
+    data: { enabled: false, visibility: "PRIVATE" },
   });
   expect(changed.ok()).toBeTruthy();
-  try {
-    await page.goto("/admin/agents");
-    const card = browserCard(page);
-    await expect(card.getByText("다른 사람 것", { exact: true })).toBeVisible();
-    await expect(card.getByText("꺼짐", { exact: true })).toBeVisible();
-  } finally {
-    const reset = await page.request.patch("/api/admin/agents/browser", {
-      data: { enabled: true, visibility: "PRIVATE", ownerEmail: "browser@example.com" },
-    });
-    expect(reset.ok()).toBeTruthy();
-  }
+  await page.goto("/admin/agents");
+  const card = page
+    .getByRole("region", { name: "등록된 에이전트" })
+    .locator("article")
+    .filter({ has: page.locator(`a[href="/admin/agents/${other.code}"]`) });
+  await expect(card.getByText("다른 사람 것", { exact: true })).toBeVisible();
+  await expect(card.getByText("꺼짐", { exact: true })).toBeVisible();
 });
 
 test("MEMBER는 관리 목록과 옛 관리 주소를 쓰지 못한다", async ({ context, page }) => {
@@ -94,7 +116,7 @@ test("MEMBER는 관리 목록과 옛 관리 주소를 쓰지 못한다", async (
 
 test("그룹 공개로 바꾸기 전에 확인하고 취소와 확인을 반영한다", async ({ page }) => {
   const reset = await page.request.patch("/api/admin/agents/browser", {
-    data: { enabled: true, visibility: "PRIVATE", ownerEmail: "browser@example.com" },
+    data: { enabled: true, visibility: "PRIVATE" },
   });
   expect(reset.ok()).toBeTruthy();
   try {
@@ -115,7 +137,7 @@ test("그룹 공개로 바꾸기 전에 확인하고 취소와 확인을 반영�
     await expect(section.getByText("그룹 공개", { exact: true })).toBeVisible();
   } finally {
     const restored = await page.request.patch("/api/admin/agents/browser", {
-      data: { enabled: true, visibility: "PRIVATE", ownerEmail: "browser@example.com" },
+      data: { enabled: true, visibility: "PRIVATE" },
     });
     expect(restored.ok()).toBeTruthy();
   }
@@ -124,7 +146,7 @@ test("그룹 공개로 바꾸기 전에 확인하고 취소와 확인을 반영�
 /** 브라우저 비서를 「나만」 으로 되돌리고 「공개와 삭제」 절에서 공개 확인 창을 연다. */
 async function openVisibilityConfirm(page: Page) {
   const reset = await page.request.patch("/api/admin/agents/browser", {
-    data: { enabled: true, visibility: "PRIVATE", ownerEmail: "browser@example.com" },
+    data: { enabled: true, visibility: "PRIVATE" },
   });
   expect(reset.ok()).toBeTruthy();
   await page.goto("/agents/browser");
@@ -248,64 +270,54 @@ test("상세 관리 절에서 사용 여부를 바꾼다", async ({ page }) => {
     await expect(section.getByTestId("agent-model-list")).toHaveCount(0);
   } finally {
     const restored = await page.request.patch("/api/admin/agents/browser", {
-      data: { enabled: true, visibility: "PRIVATE", ownerEmail: "browser@example.com" },
+      data: { enabled: true, visibility: "PRIVATE" },
     });
     expect(restored.ok()).toBeTruthy();
   }
 });
 
-test("다른 사람의 비공개 에이전트도 관리하고 수정 뒤 주인을 보존한다", async ({ context, page }) => {
-  const original = `${await hermesBaseUrl()}/p/browser`;
+test("다른 사람의 비공개 에이전트도 관리하고 수정 뒤 주인을 보존한다", async ({ context, page }, testInfo) => {
+  const other = await otherPersonsAgent(context, page, testInfo);
+  const original = other.apiBaseUrl;
   const moved = `${original.replace("127.0.0.1", "localhost")}/`;
-  await setSession(context, { email: "member@example.com", name: "가족 사용자" });
-  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  await setSession(context, { email: "browser@example.com", name: "브라우저 테스트" });
-  const assigned = await page.request.patch("/api/admin/agents/browser", {
-    data: { enabled: true, visibility: "PRIVATE", ownerEmail: "member@example.com" },
-  });
-  expect(assigned.ok()).toBeTruthy();
-  const before = await page.request.get("/api/admin/agents");
-  const ownerUserId = ((await before.json()) as { code: string; ownerUserId: number }[]).find((agent) => agent.code === "browser")?.ownerUserId;
+  const ownerUserId = other.ownerUserId;
   expect(ownerUserId).toBeTruthy();
   const ownerEmails: unknown[] = [];
   page.on("request", (request) => {
-    if (request.method() === "PATCH" && request.url().endsWith("/api/admin/agents/browser")) {
+    if (request.method() === "PATCH" && request.url().endsWith(`/api/admin/agents/${other.code}`)) {
       ownerEmails.push(request.postDataJSON().ownerEmail);
     }
   });
-  try {
-    await page.goto("/admin/agents/browser");
-    const section = adminSection(page);
-    await expect(page.getByText("이 에이전트의 성격은 주인만 볼 수 있어요.")).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "브라우저 비서 성격" })).toHaveCount(0);
-    await expect(section).toBeVisible();
+  const ownerOf = async () =>
+    ((await (await page.request.get("/api/admin/agents")).json()) as { code: string; ownerUserId: number; visibility: string }[])
+      .find((agent) => agent.code === other.code);
+  await page.goto(`/admin/agents/${other.code}`);
+  const section = adminSection(page);
+  await expect(page.getByText("이 에이전트의 성격은 주인만 볼 수 있어요.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: `${other.name} 성격` })).toHaveCount(0);
+  await expect(section).toBeVisible();
 
-    await section.getByLabel("브라우저 비서 에이전트 연결 주소").fill(moved);
-    await section.getByRole("button", { name: "주소 저장" }).click();
-    await section.getByRole("button", { name: "사용 중지" }).click();
-    await section.getByRole("button", { name: "다시 사용" }).click();
-    const afterPrivateChanges = await page.request.get("/api/admin/agents");
-    expect(((await afterPrivateChanges.json()) as { code: string; ownerUserId: number }[]).find((agent) => agent.code === "browser")?.ownerUserId).toBe(ownerUserId);
-    await accessSection(page).getByRole("button", { name: "그룹 공개로 변경" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "그룹 공개" }).click();
-    // 공개 범위에 따라 달라지는 절이 새로 고치지 않아도 바뀐다. 성격을 읽을 수 있게 되고 비공개 전용 도구는 막힌다.
-    await expect(page.getByRole("textbox", { name: "브라우저 비서 성격" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "도구" }).locator("li").filter({ hasText: "명령 실행" })
-      .getByText("그룹 공개 에이전트에는 켤 수 없어요")).toBeVisible();
-    // 공개 범위를 바꿔도 주인은 그대로다.
-    const afterGroup = await page.request.get("/api/admin/agents");
-    const grouped = ((await afterGroup.json()) as { code: string; ownerUserId: number; visibility: string }[]).find((agent) => agent.code === "browser");
-    expect(grouped?.visibility).toBe("GROUP");
-    expect(grouped?.ownerUserId).toBe(ownerUserId);
-    // 관리 절의 저장은 공개 범위와 주인을 바꾸지 않는다.
-    expect(ownerEmails).toEqual([null, null, null]);
-  } finally {
-    await setSession(context, { email: "browser@example.com", name: "브라우저 테스트" });
-    const reset = await page.request.patch("/api/admin/agents/browser", {
-      data: { enabled: true, visibility: "PRIVATE", ownerEmail: "browser@example.com", apiBaseUrl: original },
-    });
-    expect(reset.ok()).toBeTruthy();
-  }
+  await section.getByLabel(`${other.name} 에이전트 연결 주소`).fill(moved);
+  await section.getByRole("button", { name: "주소 저장" }).click();
+  await section.getByRole("button", { name: "사용 중지" }).click();
+  await section.getByRole("button", { name: "다시 사용" }).click();
+  expect((await ownerOf())?.ownerUserId).toBe(ownerUserId);
+  await accessSection(page).getByRole("button", { name: "그룹 공개로 변경" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "그룹 공개" }).click();
+  // 공개 범위에 따라 달라지는 절이 새로 고치지 않아도 바뀐다. 성격을 읽을 수 있게 되고 비공개 전용 도구는 막힌다.
+  // 셸 계열은 그룹 공개면 에이전트 전용 실행 공간에서 돌아 막지 않는다.
+  await expect(page.getByRole("textbox", { name: `${other.name} 성격` })).toBeVisible();
+  const tools = page.getByRole("region", { name: "도구" });
+  await expect(tools.locator("li").filter({ hasText: "명령 실행" }).getByRole("switch")).toBeEnabled();
+  await expect(tools.locator("li").filter({ hasText: "명령 실행" })
+    .getByText("그룹 공개 에이전트에는 켤 수 없어요")).toHaveCount(0);
+  await expect(tools.locator("li").filter({ hasText: "브라우저" })
+    .getByText("그룹 공개 에이전트에는 켤 수 없어요")).toBeVisible();
+  // 공개 범위를 바꿔도 주인은 그대로다. 관리 절의 저장은 주인을 보내지 않는다.
+  const grouped = await ownerOf();
+  expect(grouped?.visibility).toBe("GROUP");
+  expect(grouped?.ownerUserId).toBe(ownerUserId);
+  expect(ownerEmails.every((value) => value === undefined)).toBeTruthy();
 });
 
 test("MEMBER는 상세 화면의 관리 절을 보지 못한다", async ({ context, page }) => {

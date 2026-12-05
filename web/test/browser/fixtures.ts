@@ -198,7 +198,6 @@ export async function hermesBaseUrl(): Promise<string> {
 export async function setAgentVisibility(
   code: string,
   visibility: "PRIVATE" | "GROUP",
-  ownerEmail: string | null,
 ): Promise<void> {
   const token = await new SignJWT({ name: "브라우저 테스트" })
     .setProtectedHeader({ alg: "HS256" })
@@ -214,7 +213,7 @@ export async function setAgentVisibility(
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ enabled: true, visibility, ownerEmail }),
+      body: JSON.stringify({ enabled: true, visibility }),
     },
   );
   if (!response.ok) {

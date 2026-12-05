@@ -213,17 +213,14 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
-    @DisplayName("사용자와 관리자 경로 모두 도는 실행이 있으면 공개 전환과 주인 변경을 거절한다")
+    @DisplayName("사용자와 관리자 경로 모두 도는 실행이 있으면 공개 전환을 거절한다")
     void rejectsAccessChangesWhileRunning() {
         saveToken(owner);
         execution(first, ExecutionStatus.RUNNING);
-        AgentUpdateCommand transfer = new AgentUpdateCommand(
-            true, AgentVisibility.PRIVATE, userOf(someoneElses.ownerUserId()).email(), null, null, null, null);
-        AgentUpdateCommand publish = new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null, null);
+        AgentUpdateCommand publish = new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null);
 
         for (Runnable change : List.<Runnable>of(
             () -> lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP),
-            () -> administration.update(first.code(), transfer),
             () -> administration.update(first.code(), publish))) {
             assertThatThrownBy(change::run)
                 .isInstanceOf(ApiException.class)
@@ -235,7 +232,7 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
-    @DisplayName("공개 전환과 주인 변경, 수동 등록 에이전트 삭제는 사본을 트랜잭션 밖에서 먼저 지운다")
+    @DisplayName("공개 전환과 수동 등록 에이전트 삭제는 사본을 트랜잭션 밖에서 먼저 지운다")
     void clearsCopiesBeforeAccessChangesAndUnmanagedDeletion() {
         saveToken(owner);
         for (Agent original : List.of(first, second, someoneElses)) {
@@ -251,13 +248,12 @@ class ProviderCredentialReflectorTest {
         saveToken(someoneElses.ownerUserId());
 
         Agent published = lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP);
-        AgentUpdateCommand transfer = new AgentUpdateCommand(
-            true, AgentVisibility.PRIVATE, userOf(someoneElses.ownerUserId()).email(), null, null, null, null);
-        Agent transferred = administration.update(second.code(), transfer);
+        Agent publishedByAdmin = administration.update(
+            second.code(), new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null));
         lifecycle.delete(userOf(someoneElses.ownerUserId()), someoneElses.code());
 
         assertThat(published.visibility()).isEqualTo(AgentVisibility.GROUP);
-        assertThat(transferred.ownerUserId()).isEqualTo(someoneElses.ownerUserId());
+        assertThat(publishedByAdmin.visibility()).isEqualTo(AgentVisibility.GROUP);
         assertThat(agents.findById(someoneElses.id()).orElseThrow().isDeleted()).isTrue();
         verify(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
         verify(profiles).deleteCredential(second.hermesProfile(), PROVIDER);
@@ -286,19 +282,20 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
-    @DisplayName("개인 구독으로 해석한 뒤 공개됐으면 잠금 안에서 읽은 자격으로 공용 실행 줄을 시작한다")
+    @DisplayName("비공개일 때 읽어 둔 에이전트라도 시작 전에 공개됐으면 잠금 안에서 읽은 자격으로 공용 실행 줄을 시작한다")
     void checksCurrentVisibilityInsideTheExecutionStartLock() {
         saveToken(owner);
         CurrentUser user = userOf(owner);
         ResolvedModelTier personal = new ResolvedModelTier(
             ModelChoice.of("personal-sub-provider", "m1", null), ModelTier.MEDIUM, PROVIDER);
         ResolvedModelTier sharedModel = new ResolvedModelTier(ModelChoice.defaults(), null);
+        // 요청이 비공개일 때 에이전트를 읽었고, 실행을 시작하기 전에 공개됐다.
+        lifecycle.changeVisibility(user, first.code(), AgentVisibility.GROUP);
 
         var started = modelExecutionStart.start(user, first, agent -> {
             if (agent.visibility() == AgentVisibility.GROUP) {
                 return sharedModel;
             }
-            lifecycle.changeVisibility(user, first.code(), AgentVisibility.GROUP);
             return personal;
         }, (agent, model) -> {
             assertThat(agent.visibility()).isEqualTo(AgentVisibility.GROUP);

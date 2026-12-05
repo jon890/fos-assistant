@@ -14,7 +14,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | REQ2 | 등급을 옮기면 `mayEdit` 가 주인을 받는다. 화면의 확인 창과 "관리자만" 표시는 `tier` 로 그려져 저절로 없어진다 |
 | REQ3 | 남는 관리자 등급(`session_search`, `homeassistant`, `spotify`, `discord`, `browser`, `computer_use`, `tts`, `cronjob`)은 그대로 거절한다. 도구 화면은 `MEMBER` 에게도 그 항목을 누를 수 없게 보이고 이유 한 줄을 붙인다 |
 | REQ4 | 터미널 기본 설계 PR4 의 `sandboxOwner()` 그룹 키, `PRIVATE_ONLY_TOOLSETS` 에서 셸 계열 빼기, 공개 범위 변경의 다시 저장, 데이터 마이그레이션을 쓴다 |
-| REQ5 | 터미널 기본 설계 PR4 의 주인 바꾸기를 PR1 로 당긴다. `requireOwnerChangeSafe` 를 지우고 같은 잠금 안에서 새 `sandboxOwner()` 로 도구와 스크립트 스킬을 다시 저장한다 |
+| REQ5 | (2026-12-05 에 대체됨, 주인 바꾸기를 없앴다. 관리자 수정의 `ownerEmail` 과 `AGENT_HAS_CONNECTIONS` 분기가 사라지고 공개 범위 바꾸기의 실행 공간 옮기기는 남았다) 터미널 기본 설계 PR4 의 주인 바꾸기를 PR1 로 당긴다. `requireOwnerChangeSafe` 를 지우고 같은 잠금 안에서 새 `sandboxOwner()` 로 도구와 스크립트 스킬을 다시 저장한다 |
 | REQ6 | `ProactiveCheckReadiness` 가 쓰기 허용 값을 보지 않고 지금의 "허용한 에이전트" 판정 하나만 쓴다. `delegation` 과 `clarify` 를 시작 막기 목록에서 빼고, 실행 중 판정(`EventToolGuard`)이 Hermes 내장 위임과 되묻기를 막는다. 살펴보기 트리의 다른 에이전트 맡기기 거절(`CHECK_TARGET`)은 사건 트리에만 남긴다 |
 | REQ7 | 터미널 기본 설계 PR5 의 셸 사용 수 세기와 알림을 쓴다 |
 | REQ8 | 데이터 마이그레이션이 `pending_default_toolsets` 에 새로 내려온 다섯 도구를 더하고 지금의 5분 주기 `AgentPendingToolsets` 가 켠다 |
@@ -51,8 +51,8 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 - 기본 켜기 경로: `AgentLifecycleService.provisionAgent`, `AgentAdminService.create`, 플러그인 전문 에이전트 만들기([ADR-20261201 / specialist-sandbox](../../../adr/ADR-20261201-specialist-sandbox.md) 의 경로)가 커밋 뒤 `AgentDefaultToolsets.apply` 를 부른다. 전문 에이전트는 지금처럼 연결을 붙이기 전에 켠다. 대시보드가 붙일 때의 셸 설정으로 스킬 설치를 정하기 때문이다. 셸 실행 공간을 선언한 플러그인의 전문 에이전트는 운영 목록과 상관없이 셸 계열을 켜는 지금 판정(`SpecialistAgentCreator` 의 `SHELL_TOOLSETS`)을 남긴다. 운영자가 목록에서 셸을 빼도 그 플러그인의 스킬 설치가 깨지지 않게 하려는 것이다.
 - 운영 설정 기본값(`assistant.people.default-toolsets`)은 평가 사용자의 기본 비서(`EvaluationUserService`)도 쓴다. 평가가 실제 사용자와 같은 도구로 돌게 하려는 의도라 그대로 둔다. 기본값은 격리된 도구 전체(`web`, `vision`, `todo`, `clarify`, `skills`, `delegation`, `terminal`, `file`, `code_execution`, `image_gen`, `video_gen`)로 바꾼다. 운영자가 빼면 새 에이전트에 켜지지 않는다(스펙 DECISION8). 그룹 공개로 만드는 에이전트는 지금의 `allowedFor` 가 실행 공간 도구를 뺀다.
 - 실행 공간을 쓰지 못할 때: 지금 `write` 의 대체 쓰기가 실행 공간 도구를 빼고 나머지를 켠다. `image_gen` 만 지금처럼 다시 시도 표시를 남긴다. 셸 계열은 다시 시도하지 않고 주인이 화면에서 켤 때까지 꺼져 있다(REQ1).
-- 주인 바꾸기: `AgentAdminService.update` 와 `AgentUserPurge.transferGroupAgents` 의 `requireOwnerChangeSafe` 를 지웠다. 실행 공간 주인 키는 지금처럼 주인이 있으면 `u<주인 번호>` 다. 주인이 바뀌면 에이전트 행을 잠근 트랜잭션 안에서, 거절될 수 있는 검사를 모두 마친 뒤 `AgentLifecycleService.rewriteSandboxForOwner` 가 실행 공간 도구가 켜진 경우 새 키로 `writeApiServerInSandbox` 를 부른다. plugin 은 도구 목록을 쓸 때 실행 공간 설정과 스크립트 스킬 마운트를 새 키로 다시 쓰므로 스킬은 따로 다시 올리지 않는다. 정책 밖이라 다시 쓰지 못하면 주인 바꾸기를 `AGENT_SANDBOX_UNAVAILABLE` 로 거절한다. 사진 계열만 켜진 에이전트도 같은 경로다. 사진 첨부는 실행 때 `sandboxOwner()` 로 고르므로 셸이 없는 에이전트는 다음 실행에 새 주인 것만 붙는다.
-- 주인 바꾸기의 Hermes 쓰기와 커밋 사이: Hermes 를 먼저 쓰고 데이터베이스를 나중에 커밋하므로, 그 사이 옛 주인이 실행을 시작하면 새 주인의 공간을 본다. 커밋이 실패하면 Hermes 는 새 키, 데이터베이스는 옛 주인으로 남는다. 그래서 다시 저장할 목록을 먼저 읽고, 그 profile 의 새 Hermes 실행을 막은 뒤(`HermesProfileRunGate`, 막힌 profile 의 실행은 `HermesAgentRuntime` 이 `AGENT_BUSY` 로 거절한다) 쓴다. 트랜잭션이 끝나면 늘 푼다. 되돌려졌고 쓰기를 시도했으면 미리 읽은 목록을 옛 키로 다시 쓴 뒤 푼다. 읽기에서 실패했거나 정책 밖이라 거절돼 Hermes 가 바뀌지 않았으면 되돌리지 않는다. 막기는 메모리에만 있어 Control Plane 한 대 전제다.
+- (2026-12-05 에 관리자 수정 경로는 없앴다. `AgentUserPurge.transferGroupAgents` 만 남았다) 주인 바꾸기: `AgentAdminService.update` 와 `AgentUserPurge.transferGroupAgents` 의 `requireOwnerChangeSafe` 를 지웠다. 실행 공간 주인 키는 지금처럼 주인이 있으면 `u<주인 번호>` 다. 주인이 바뀌면 에이전트 행을 잠근 트랜잭션 안에서, 거절될 수 있는 검사를 모두 마친 뒤 `AgentLifecycleService.rewriteSandboxForOwner` 가 실행 공간 도구가 켜진 경우 새 키로 `writeApiServerInSandbox` 를 부른다. plugin 은 도구 목록을 쓸 때 실행 공간 설정과 스크립트 스킬 마운트를 새 키로 다시 쓰므로 스킬은 따로 다시 올리지 않는다. 정책 밖이라 다시 쓰지 못하면 주인 바꾸기를 `AGENT_SANDBOX_UNAVAILABLE` 로 거절한다. 사진 계열만 켜진 에이전트도 같은 경로다. 사진 첨부는 실행 때 `sandboxOwner()` 로 고르므로 셸이 없는 에이전트는 다음 실행에 새 주인 것만 붙는다.
+- 실행 공간 키를 바꾸는 쓰기(지금은 공개 범위 바꾸기)의 Hermes 쓰기와 커밋 사이: Hermes 를 먼저 쓰고 데이터베이스를 나중에 커밋하므로, 그 사이 옛 주인이 실행을 시작하면 새 주인의 공간을 본다. 커밋이 실패하면 Hermes 는 새 키, 데이터베이스는 옛 주인으로 남는다. 그래서 다시 저장할 목록을 먼저 읽고, 그 profile 의 새 Hermes 실행을 막은 뒤(`HermesProfileRunGate`, 막힌 profile 의 실행은 `HermesAgentRuntime` 이 `AGENT_BUSY` 로 거절한다) 쓴다. 트랜잭션이 끝나면 늘 푼다. 되돌려졌고 쓰기를 시도했으면 미리 읽은 목록을 옛 키로 다시 쓴 뒤 푼다. 읽기에서 실패했거나 정책 밖이라 거절돼 Hermes 가 바뀌지 않았으면 되돌리지 않는다. 막기는 메모리에만 있어 Control Plane 한 대 전제다.
   - 남는 창 하나: 막기 전에 접근 확인을 마치고 푼 뒤에 Hermes 로 보내는 실행이다. 접근 확인과 보내기 사이(같은 요청 안의 밀리초)에 주인 바꾸기 전체가 끝나야 생긴다.
   - 남는 창 둘: 바꾸기 전에 시작한 실행은 그 실행이 끝날 때까지 시작할 때의 공간을 쓴다. 옛 주인이 시작한 자기 실행이므로 새 주인의 파일을 보지는 않는다.
   - 남는 창 셋: 되돌리는 쓰기가 실패하거나 커밋 여부를 모르면(`STATUS_UNKNOWN`) 오류 로그(에이전트 번호, profile, 까닭)를 남기고 막기를 푼다. 그 에이전트를 아예 못 쓰게 두는 것보다 낫다고 코디네이터가 정했다. 그때 Hermes 는 새 키, 데이터베이스는 옛 주인일 수 있어 옛 주인의 실행이 새 주인의 공간을 본다. 다음 도구 저장(`AgentToolService` 가 데이터베이스의 `sandboxOwner()` 로 쓴다)이나 다음 주인 바꾸기가 키를 데이터베이스 기준으로 다시 쓴다. 오류 로그를 보면 관리자가 그 에이전트의 도구를 한 번 다시 저장한다.
@@ -64,7 +64,12 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 
 터미널 기본 설계 PR4 를 그대로 쓴다. 다른 점은 둘이다.
 
-- 주인 바꾸기는 PR1 이 이미 넣었다. 이 PR 은 공개 범위 변경(`changeVisibilityLocked`)의 키 바뀜만 더한다.
+- 주인 바꾸기는 PR1 이 이미 넣었다. 이 PR 은 공개 범위 변경(`changeVisibilityLocked`, 관리자 수정)의 키 바뀜만 더한다. `rewriteSandboxForOwner` 는 키가 그대로면 아무것도 하지 않아, 그룹 공개 에이전트의 주인 바꾸기와 사용자 정리의 넘기기는 Hermes 를 부르지 않는다.
+- 그룹 공개를 비공개로 되돌려 에이전트 공간에서 나갈 때 끝나지 않은 실행이 있으면 `AGENT_BUSY` 로 거절한다. 꺼진 채 바꿀 때도 본다. 실행 시작(`ModelExecutionStart`)은 공용 범주도 공개 범위 바꾸기와 같은 에이전트 잠금 안에서 에이전트를 다시 읽어 권한을 보고 실행 줄을 만든다. 그래서 그룹 공개일 때 받아 둔 위임이나 turn 이 비공개로 바꾼 뒤 주인 공간에서 시작하지 않는다. 파일 넣기 도구도 호출 때 읽은 같은 행으로 요청자 권한과 공간 키를 판정한다.
+- 꺼진 에이전트의 공개 범위 변경은 지금처럼 Hermes 를 부르지 않는다. 관리자 수정이 꺼진 에이전트를 켤 때 키와 상관없이 지금 키로 다시 저장해(`rewriteSandbox`) 꺼진 동안의 바뀜을 맞춘다.
+- 만들기 직후 profile 틀 검사는 셸 계열도 계속 거절한다. 틀의 셸은 실행 공간 설정 없이 local 로 돌 수 있기 때문이다.
+- 기동 작업(`AgentSandboxSweep`)이 옛 데이터로 셸이 켜진 그룹 공개 에이전트의 셸을 끄던 분기를 지운다. 그 에이전트는 에이전트 전용 공간 키로 다시 쓴다.
+- 플러그인 연결을 뗄 때의 주인 키(`DetachTarget`)도 공개 범위를 함께 읽는다. 연결이 붙은 에이전트는 비공개라 지금 값은 바뀌지 않는다.
 - 데이터 마이그레이션은 그룹 공개 에이전트의 `pending_default_toolsets` 에 셸 계열 셋만 더한다. 사진 계열은 그룹 공개에서 켜지 못한다(스펙 DECISION15). 그 뒤 공개 범위를 바꿔도 칸을 채우지 않는다(스펙 DECISION19).
 
 ### PR3 사람이 없는 실행
@@ -175,6 +180,8 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | --- | --- |
 | PR5 의 Control Plane 을 PR5 의 fos-ctx 보다 먼저 | 옛 Control Plane 에 새 질의를 보내면 서명이 맞지 않아 셸이 모두 막힌다. Control Plane 은 새 버전과 옛 버전을 모두 받는다 |
 | PR5 를 PR4 보다 먼저 | 묻지 않는 실행이 생기기 전에 기록이 있어야 한다(스펙 DECISION28) |
+
+**PR2 배포 뒤 되돌리기.** 이전 Control Plane 버전으로 되돌리기 전에 그룹 공개 에이전트의 셸 계열(셸, 파일, 코드 실행)을 먼저 끈다(사용자 결정 2026-12-04). 이전 버전은 그룹 공개 에이전트의 실행 공간 키를 주인 키로 계산해, 기동 작업이 셸이 켜진 그룹 공개 에이전트를 주인 공간으로 다시 쓴다. 그러면 그룹 사용자가 주인의 작업 폴더를 본다. 이전 버전의 코드는 바꿀 수 없어 코드로 막지 않는다. 실행 방법은 운영 저장소의 되돌리기 절차가 갖는다.
 
 **기록과 실행의 원자성.** Control Plane 이 판정하는 동작은 기록 줄을 실행 전에 커밋하므로 실행이 일어났는데 줄이 없는 일은 없다. 예외는 fos-ctx 를 불러오지 못한 profile 이다. 그 profile 의 셸은 판정 없이 돌아 기록이 남지 않는다([`tool-hooks.md`](../../../../hermes/docs/contract/tool-hooks.md) 가 적은 plugin 적재 실패). 맡기기는 판정 plugin 이 있는 profile 에만 하고(PR3), 이 경우는 ADR 에 감당할 것으로 적는다. 반대로 줄이 있는데 실행이 일어나지 않을 수 있다(커밋 뒤 Hermes 가 호출을 버린 경우). 결과를 실행 기록 hook 으로 받는 줄(키가 `hook:` 으로 시작) 가운데 결과가 오지 않은 줄은 그 실행이 끝날 때 `UNKNOWN` 으로 채운다(실행 마무리 `ExecutionCompletionRecorder` 가 새 트랜잭션에서 채우고, 실패해도 실행 마무리는 남는다). 승인 카드와 화면 조작 줄은 실행이 origin 실행보다 늦게 끝날 수 있어 Control Plane 이 실행 결과로 채운다. 실행 기록 hook 은 도구 기록을 짧게 모아 보내므로, 실행 마무리가 그보다 먼저 오면 성공한 마지막 호출도 `UNKNOWN` 으로 남는다. 결과는 한 번만 채우므로 늦게 온 성공이 덮지 않고, 이 어긋남은 감수한다. 기동 정리, 오래 남은 실행 정리, 끝난 구매 기다림, 원고 저장 job 이 승인 줄을 끝낼 때도 같은 결과로 작업 기록을 채운다.
 

@@ -5,7 +5,7 @@
 - **decision-type**: `domain-policy`
 - **areas**: `security`
 - **현재 규칙의 원본**: [에이전트 도구 기본 열기 스펙](../features/agent/open-agent-tools/spec.md) 의 REQ1 부터 REQ5 까지와 REQ8 과 DECISION1, DECISION3, DECISION5, DECISION7, DECISION8, DECISION14, [설계](../features/agent/open-agent-tools/design.md) 의 "PR1 주인 등급과 기본 켜기", "PR2 그룹 공개 에이전트 전용 공간". 구현한 뒤에는 `AgentToolPolicy` 와 [`agent-skill`](../features/agent/agent-skill/README.md) 의 "에이전트 도구"
-- [ADR-029](../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 의 등급 표, [ADR-20261008 / default-toolsets](ADR-20261008-default-toolsets.md) 의 기본 비서 한정, [ADR-20261201 / specialist-sandbox](ADR-20261201-specialist-sandbox.md) 의 전문 에이전트 예외, [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 주인 바꾸기 금지를 대체한다. 등급, 기본 켜기, 주인 바꾸기(설계의 PR1)는 구현했고 그룹 공개 전용 공간(PR2)은 아직 구현하지 않았다.
+- [ADR-029](../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 의 등급 표, [ADR-20261008 / default-toolsets](ADR-20261008-default-toolsets.md) 의 기본 비서 한정, [ADR-20261201 / specialist-sandbox](ADR-20261201-specialist-sandbox.md) 의 전문 에이전트 예외, [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 주인 바꾸기 금지를 대체한다. 등급, 기본 켜기, 주인 바꾸기(설계의 PR1)와 그룹 공개 전용 공간(PR2)을 구현했다.
 
 ### 결정
 
@@ -13,7 +13,7 @@
 
 - 격리 장치가 없어 다른 사용자의 데이터나 운영자 계정에 닿는 도구(지난 대화 검색, 홈어시스턴트, 스포티파이, 디스코드, Hermes 내장 브라우저와 화면 조작, 음성 만들기, Hermes 예약)는 관리자 등급으로 남긴다.
 - 같은 사용자의 에이전트는 작업 폴더와 사진 첨부를 함께 쓴다. 그룹 공개 에이전트와 주인 없는 에이전트만 에이전트 전용 공간을 쓴다.
-- 실행 공간 도구가 켜진 에이전트도 주인을 바꿀 수 있고, 바꿀 때 새 주인의 공간으로 다시 저장한다.
+- (2026-12-05 에 대체됨) 실행 공간 도구가 켜진 에이전트도 주인을 바꿀 수 있고, 바꿀 때 새 주인의 공간으로 다시 저장한다. 주인 바꾸기 자체를 없앴다([ADR-20261205 / no-agent-owner-change](ADR-20261205-no-agent-owner-change.md)).
 - 관리자가 끄는 길은 에이전트마다의 도구 화면과 기본 도구 목록에서 빼기 둘이다. 전체 스위치는 두지 않는다.
 - 이미 있는 에이전트에는 배포 때 이번에 내려온 도구만 한 번 켠다. 한 번 켠 뒤 주인이 끈 것은 다시 켜지 않는다.
 

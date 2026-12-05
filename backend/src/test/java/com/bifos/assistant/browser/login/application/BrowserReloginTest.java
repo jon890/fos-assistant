@@ -175,6 +175,39 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("같은 주소로 새로 연 로그인 탭에 제출 전부터 로그인 칸이 없으면 값을 풀지 않고 실패로 기록하지 않으며 로그인 탭을 결과에 남긴다")
+    void freshTabWithoutLoginFields() {
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.UNKNOWN,
+            form("https://nid.naver.com/user2/help/myInfo", 1, "text"), call.getArgument(2)));
+
+        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.NO_LOGIN_SCREEN);
+        assertThat(result.done()).isFalse();
+        assertThat(result.reason()).isNull();
+        assertThat(result.tab()).isSameAs(tab);
+        assertThat(filled).isEmpty();
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+        verify(saved, never()).record(eq(OWNER), eq("naver.com"), eq(SavedLoginEvent.FAILED), any());
+        verify(workLogs, never()).opening(any(), any(), anyString());
+        verify(logins, never()).dispose(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("새로 연 로그인 탭에 인증번호 칸만 있어도 로그인 칸이 있는 화면이라 지금처럼 카드로 넘긴다")
+    void freshTabWithCodeFieldIsNotNoLoginScreen() {
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.CODE, form(LOGIN_URL, 1, "code"),
+            call.getArgument(2)));
+
+        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
+        assertThat(result.reason()).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+    }
+
+
+    @Test
     @DisplayName("아이디를 먼저 받는 화면은 아이디를 넣은 뒤 비밀번호만의 화면에 넣고, 처음부터 비밀번호만 받는 화면에는 넣지 않는다")
     void passwordOnlyScreenNeedsUsernameStep() {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.USERNAME, form(LOGIN_URL, 1, "username"),

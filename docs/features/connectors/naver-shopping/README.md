@@ -84,17 +84,17 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 `execution_guard` 는 `{protocol: "approval-claim-v2", prepare_tool: "prepare_checkout", offer_tool: "prepare_offer", scope_fields: [], operations: {fill_checkout: "CREATE"}, kinds: {fill_checkout: "CHECKOUT"}, navigation: {checkout_pages, avoid_labels}}` 다. `navigation` 은 구매 탭 허락이 주문서로 보는 주소 앞부분과 허락 안에서도 누르지 않을 단추 이름이다([구매 흐름 설계](../purchase-flow/design.md) "PR1 구매 탭 허락"). `offer_tool` 은 판매처마다 상품 화면을 다시 읽어 상품 고르기 카드 원문을 내는 도구다([구매 흐름 설계](../purchase-flow/design.md) "PR3 상품 고르기 카드"). 판매처 단추로 승인하면 Control Plane 이 주문서를 준비하고 ticket 을 내며 결과를 판정한다. 준비 도구는 Control Plane 에서만 부른다. 칸과 판정 표는 [설계](design.md)의 "PR3 승인 카드와 주문서(REQ9~REQ13)" 가 갖는다.
 
 - **준비**: 상품 화면을 새로 읽어 옵션 글을 상태의 조합 하나로 맞추고 상품 금액((판매가 + 옵션 추가 금액) × 수량), 무료 조건을 반영한 기본 배송비, 예상 합계를 계산한다. 표준옵션 상품은 묶음마다 값 하나로 맞추고 추가 금액을 0 으로 본다(승인보다 큰 주문서 금액은 결과 판정이 넘기지 않는다). 필수 옵션 묶음마다 값이 하나뿐이면 옵션 글 없이도 그 값으로 맞춘다. 쿠폰과 포인트는 넣지 않는다. 사람이 해야 하는 화면은 넘기기가 아니라 그 코드의 오류로 끝내고 탭을 남긴다. 대시보드의 준비 경로가 넘기기 결과를 받지 않기 때문이다
-- **나눈 채우기**: Control Plane 이 이어 가기 단계 `start` 나 `sheet` 를 보내면 둘로 나눠 돈다([구매 흐름 설계](../purchase-flow/design.md) "PR1 주문서 채우기를 둘로 나눈다").
+- **나눈 채우기**: 채우기는 둘로 나눠 돈다([구매 흐름 설계](../purchase-flow/design.md) "PR1 주문서 채우기를 둘로 나눈다"). 이어 가기 단계가 `sheet` 면 주문서 확인이고, 그 밖(`start`, 옛 `product`, 단계 없음)은 모두 `start` 다.
   - `start`: 원문, ticket 대조 → 상품 탭 → 로그인 쿠키 → 가격 다시 계산(승인보다 크면 claim 없이 거절) → claim → 탭을 남기고 `{status: "NAVIGATE", tab}`. "구매하기" 부터 주문서까지 가는 누르기는 에이전트가 범용 화면 도구로 구매 탭 허락 안에서 한다
   - `sheet`: 원문, ticket 대조(claim 은 다시 쓰지 않는다) → 남긴 탭이나 새로 열린 주문서 탭 하나에서 최종 결제 금액과 주문 상품 줄(상품 번호, 옵션 글, 수량)을 읽는다. 주문서가 아니면 `NOT_SHEET`, 읽은 값이 승인과 다르면 `SHEET_MISMATCH`, 맞으면 `ORDER_SHEET_READY` 에 확인한 칸 `checked: {product, options, quantity}` 를 더한다. 읽지 못한 칸은 거짓이고 Control Plane 이 결제 넘기기 카드에 "옵션과 수량은 주문서에서 확인해 주세요" 를 보인다
   - 주문 상품 줄의 칸 위치는 실제 주문서에서 재지 않은 가설이다(`src/fields.ts` 의 `ORDER_SHEET.item*`). 실제 계정 확인에서 `checked` 가 모두 참인지 본다
   - claim 전 사람 화면에서 멈추면 이어 갈 단계는 `start` 이고, 같은 승인으로 그 탭에서 `start` 를 다시 한다
-- **한 번에 채우기**: 단계가 없는 옛 요청만 쓴다. 이 흐름은 나눈 채우기가 배포된 다음 배포에서 지운다. 원문, ticket 대조 → 상품 탭 → 가격 다시 계산(승인보다 크면 claim 없이 거절) → "구매하기" 단추가 보일 때까지 대기(안 보이면 claim 없이 거절) → claim → "구매하기" → 상품 구매 층에서 옵션, 수량 → "바로구매" → 주문서(같은 탭이나 새 탭)에서 최종 결제 금액을 읽는다. 주문서 탭을 남기고 금액과 탭을 낸다
-- **결제 단추를 누르는 코드 경로가 없다.** 누르는 식은 스마트스토어·브랜드스토어 주소에서만 누른다. 주문서 탭에서는 준비 상태, 화면 분류, 금액 읽기만 부른다. 결제 단추 선택자는 소스에 없고 검사(`tests/checkout-guard.test.ts`)의 금지 목록에만 있다
+- **"구매하기" 부터 주문서까지는 코드가 누르지 않는다.** 그 길은 사이트마다 다른 화면 조작이라 에이전트가 화면을 읽고 작업 지식 playbook 의 화면에서 주문서까지 절(`screen-flow`)을 따라 한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위"). 플러그인 코드는 승인 대조, 가격 재확인, claim, 주문서의 금액과 주문 상품 줄 확인이라는 안전 경계만 갖는다. 구매 단추와 상품 구매 층을 고정 선택자로 누르던 한 번에 채우기는 지웠다
+- **결제 단추를 누르는 코드 경로가 없다.** 누르는 식은 읽기 도구의 옵션 드롭다운 열기 하나이고 스마트스토어와 브랜드스토어 주소에서만 누른다. 주문서 탭에서는 준비 상태, 화면 분류, 금액 읽기만 부른다. 결제 단추 선택자는 소스에 없고 검사(`tests/checkout-guard.test.ts`)의 금지 목록에만 있다
 - **금액**: 주문서의 「총 주문금액」 과 결제수단 절 머리의 금액이 같을 때만 최종 금액이다. 이름, 주소, 전화번호 같은 화면 글은 결과와 로그에 싣지 않는다
-- **사람 화면에서 멈출 때**: claim 전에 로그인, 보안 확인, 기기 인증, 예상 밖 화면을 만나거나 로그인 쿠키가 없으면(그 탭을 로그인 화면으로 옮긴다) 탭을 남기고 넘기기 결과에 `resume: {step: "product"}` 를 더한다. Control Plane 은 승인을 끝내지 않고 사람을 기다리며, 사람이 풀고 메시지를 보낸 뒤 에이전트가 `approval_resume` 을 부르면 같은 승인으로 그 탭에서 상품 화면부터 한 번 더 채운다. 탭이 없으면 `NAVER_SHOPPING_TAB_GONE` 이다([browser-cowork 설계](../../browser/browser-cowork/design.md) 「PR4 이어 가기」)
-- **결과를 모를 때**: 「바로구매」 를 보낸 뒤(층이 확인되기 전의 「구매하기」 뒤 포함) 주문서나 금액을 확인하지 못하면 오류가 아니라 `{status: "UNKNOWN", tab}` 이다. 다시 보내지 않는다. Control Plane 이 그 승인을 `UNKNOWN` 으로 끝내고 탭 확인 카드를 띄운다
-- 주문서 화면은 2026-11-13, 표준옵션 상품의 층(옵션 radio 칩)은 2026-11-17 실측이다. 조합형 옵션 상품의 층과 수량 칸은 아직 재지 않았다. 칸 위치는 `src/fields.ts` 에 있다
+- **사람 화면에서 멈출 때**: claim 전에 로그인, 보안 확인, 예상 밖 화면을 만나거나 로그인 쿠키가 없으면(그 탭을 로그인 화면으로 옮긴다) 탭을 남기고 넘기기 결과에 `resume: {step: "start"}` 를 더한다. Control Plane 은 승인을 끝내지 않고 사람을 기다리며, 사람이 풀고 메시지를 보낸 뒤 에이전트가 `approval_resume` 을 부르면 같은 승인으로 그 탭에서 `start` 를 한 번 더 한다. 탭이 없으면 `NAVER_SHOPPING_TAB_GONE` 이다([browser-cowork 설계](../../browser/browser-cowork/design.md) "PR4 이어 가기")
+- **결과를 모를 때**: 주문서의 최종 금액을 읽지 못하면 오류가 아니라 `{status: "UNKNOWN", tab}` 이다. 다시 보내지 않는다. Control Plane 이 그 승인을 `UNKNOWN` 으로 끝내고 탭 확인 카드를 띄운다
+- 주문서 화면은 2026-11-13 실측이다. 칸 위치는 `src/fields.ts` 에 있다. 상품 구매 층의 실측(2026-11-17, 2026-12-03)은 작업 지식 playbook 의 `screen-flow` 절로 옮겼다
 
 바뀔 예정. 판매처 단추 한 번으로 구매를 승인하면 플러그인이 주문서와 금액을 확인하고, 사람이 결제수단 카드에서 포인트와 결제수단을 허락하면 그대로 넣은 뒤 결제 단추까지 누른다. 결제 비밀번호나 인증이 필요하면 사람이 넘기기 카드에서 입력한다. [쇼핑 구매 설계](../purchase-flow/design.md#pr4-단추-한-번)
 
@@ -134,7 +134,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 1. 앞서 사람에게 넘기며 남긴 탭이 있으면 먼저 닫는다. 그다음 중계의 `/json/new?about:blank` 로 빈 탭을 연다. 그 밖의 기존 탭은 읽지도 바꾸지도 않는다
 2. 대화상자 처리기를 걸고 페이지 사건을 켠다. 화면 크기 1920×1080(배율 1, 모바일 아님)을 걸고 상품 화면이 따로 부르는 요청의 응답 받기를 켠 뒤 그 탭을 주소로 이동시킨다. 우리 탭의 `alert`, `confirm` 은 닫기로 넘긴다. 주문서 채우기 탭도 같은 크기를 건다
 3. `document.readyState` 가 `complete` 가 될 때까지 묻는다
-4. 화면을 분류한다. 로그인(로그인 호스트), 기기 인증(로그인 호스트의 기기 경로), 캡차(보이는 캡차 요소)면 그 탭을 남기고 `isError` 가 없는 결과에 넘기기 칸(`handoff`)을 실어 끝난다. 최종 주소가 네이버(`naver.com` 과 그 하위)가 아니면 읽지 않고 그 탭을 남긴 `NAVER_SHOPPING_PAGE_CHANGED` 넘기기(`unexpected_page`)로 끝난다
+4. 화면을 분류한다. 사이트의 로그인 주소나 경로 규칙은 두지 않고 어느 사이트에나 있는 구조 신호만 본다. 보이는 비밀번호 칸이 있으면 로그인, 보이는 캡차 요소가 있으면 보안 확인이고, 그 탭을 남기고 `isError` 가 없는 결과에 넘기기 칸(`handoff`)을 넣어 끝낸다. 새 기기 확인처럼 두 신호가 없는 사람 화면은 다음 단계에서 기대한 칸을 찾지 못해 예상 밖 화면(`unexpected_page`)으로 넘기고, 어떤 화면인지는 비서가 남긴 탭을 화면 읽기 도구로 읽어 판단한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위"). 최종 주소가 네이버(`naver.com` 과 그 하위)가 아니면 읽지 않고 그 탭을 남긴 `NAVER_SHOPPING_PAGE_CHANGED` 넘기기(`unexpected_page`)로 끝난다
 5. 고정 식 하나로 상태 JSON 을 꺼내 탭을 닫기 전에 플러그인 안에서 결과로 바꾼다. 필수 칸이 비면 그 탭을 남긴 `unexpected_page` 넘기기로 끝난다
 6. 그 밖의 결과는 성공이든 실패든 그 탭을 닫는다. 전체 제한 시간은 45초다
 
@@ -163,7 +163,6 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 | `NAVER_SHOPPING_BROWSER_UNREACHABLE` | `unavailable` | `retry_later` | 중계에 닿지 않거나 비었다 |
 | `NAVER_SHOPPING_LOGIN_REQUIRED` | `credential_rejected` | `reconnect` | 로그인 쿠키가 없거나(`check_shopping_login`, 오류) 로그인 화면으로 넘어갔다(읽기 도구, 넘기기 결과) |
 | `NAVER_SHOPPING_CAPTCHA` | `unavailable` | | 보안 확인 화면이다(넘기기 결과) |
-| `NAVER_SHOPPING_DEVICE_CHECK` | `unavailable` | | 새 기기 확인 화면이다(넘기기 결과) |
 | `NAVER_SHOPPING_NOT_FOUND` | `invalid_input` | | 상품 화면에 상태는 있는데 상품이 없다 |
 | `NAVER_SHOPPING_PAGE_CHANGED` | `unavailable` | | 상태 JSON 이 기대한 모양이 아니거나 최종 주소가 네이버가 아니다(넘기기 결과) |
 | `NAVER_SHOPPING_UNAVAILABLE` | `unavailable` | `retry_later` | 시간 초과와 그 밖의 실패 |
@@ -173,7 +172,6 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 | `NAVER_SHOPPING_NOT_BUYABLE` | `invalid_input` | | 판매 중이 아니다 |
 | `NAVER_SHOPPING_PRICE_CHANGED` | `invalid_input` | `recheck` | 채우기에서 다시 계산한 예상 합계가 승인보다 크다 |
 | `NAVER_SHOPPING_CLAIM_REJECTED` | `forbidden` | | 실행 원문·ticket 대조나 claim 이 거절됐다 |
-| `NAVER_SHOPPING_CHECKOUT_FAILED` | `unavailable` | `retry_later` | 「구매하기」 단추가 그려지지 않아 claim 전에 끝났거나, claim 뒤 「바로구매」 전에 멈췄다(층의 옵션이나 수량을 못 맞춤) |
 | `NAVER_SHOPPING_TAB_GONE` | `unavailable` | | 이어 가는 채우기의 남긴 탭이 없다 |
 | `NAVER_SHOPPING_BROWSER_IN_USE` | `unavailable` | | 사람이 「직접 할게요」 로 브라우저를 쥔 동안이다(넘기기 결과 `human_browser`) |
 
@@ -181,7 +179,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 ## 화면 넘기기
 
-로그인, 캡차, 기기 인증, 예상 밖 화면은 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}` 로 끝난다. Hermes 가 같은 서버의 `isError` 결과를 연속 3회 세면 60초 동안 서버를 막아, 사람이 보안 확인을 풀고 돌아와도 다음 호출이 거절되기 때문이다. `code` 는 위 오류 표의 서버 코드이고 `need` 는 `login`, `captcha`, `device_check`, `unexpected_page`, `human_browser` 가운데 하나이고 `tab` 은 남긴 탭의 id 다. `human_browser` 는 탭을 비울 수 있다([ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md)).
+로그인, 캡차, 예상 밖 화면은 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}` 로 끝난다. Hermes 가 같은 서버의 `isError` 결과를 연속 3회 세면 60초 동안 서버를 막아, 사람이 보안 확인을 풀고 돌아와도 다음 호출이 거절되기 때문이다. `code` 는 위 오류 표의 서버 코드이고 `need` 는 `login`, `captcha`, `unexpected_page`, `human_browser` 가운데 하나이고 `tab` 은 남긴 탭의 id 다. `human_browser` 는 탭을 비울 수 있다([ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md)).
 fos-ctx 가 이 칸을 Control Plane 에 알리면 그 대화에 화면 넘기기 카드와 알림이 생긴다. 카드의 「내 브라우저 열기」 가 그 탭을 대화 위 옆 패널에 띄우고([사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」), 「다 했어요」 가 그 카드를 닫고 다음 메시지를 보내 에이전트가 멈춘 도구를 다시 부른다. 「그만할래요」 는 그 카드를 닫고 그만둔다는 글을 보낸다. 같은 대화에서 다른 질문을 보내도 카드는 남는다. 입력창으로 답했으면 쇼핑 도구의 다음 호출이 넘기기 없이 끝날 때 닫힌다. 규칙은 [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」 가 갖는다.
 남긴 탭의 id 는 MCP 서버 프로세스 메모리에만 있고 다음 탭 열기가 닫는다. 카드가 열려 있거나 그 탭에서 이어 가기를 기다리는 동안은 중계가 닫기를 거절하고, 플러그인은 그 실패를 무시한다. 결과 모양과 흐름은 [설계](design.md)의 「PR2 화면 넘기기(REQ7, REQ8)」, 예상 밖 화면은 [사람이 도와야 하는 지점 설계](../../browser/user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」 가 갖는다.
 
@@ -219,10 +217,10 @@ fos-ctx 가 이 칸을 Control Plane 에 알리면 그 대화에 화면 넘기�
 결제는 사람이 하거나 하지 않는다. 플러그인은 결제 단추를 누르지 않는다.
 
 1. **준비**: 옵션 없는 상품 주소 하나를 주고 사 달라고 한다. 상품 고르기 카드에 상품 이름, 판매처, 수량, 예상 합계가 보이는지 본다. 판매처 단추를 누르기 전에는 주문서가 열리지 않아야 한다
-2. **카드 승인**: 승인하면 「내 브라우저」 에 상품 탭이 열리고 「구매하기」, 상품 구매 층의 「바로구매」 를 거쳐 주문서 탭이 남는지 본다. 장바구니에 담기지 않았는지 본다. 대화에 결제 넘기기 카드가 최종 결제 금액과 승인한 예상 합계를 보이는지 본다
+2. **카드 승인**: 승인하면 "내 브라우저" 에 상품 탭이 열리고, 에이전트가 "구매하기", 상품 구매 층의 "바로구매" 를 거쳐 주문서 탭까지 가는지 본다. 장바구니에 담기지 않았는지 본다. 대화에 결제 넘기기 카드가 최종 결제 금액과 승인한 예상 합계를 보이는지 본다
 3. **주문서 탭에서 결제하거나 닫기**: 카드의 「내 브라우저 열기」 로 주문서 탭을 열어 금액이 카드와 같은지 본다. 카드에 「결제했어요」 와 「사지 않을래요」 두 단추가 있는지 본다. 사지 않으려면 탭을 닫고 「사지 않을래요」 를 누른다. 에이전트가 주문 확인을 부르지 않고 마치는지 본다
 4. **주문 확인**: 사람이 직접 결제한 뒤 「결제했어요」 를 누른다. 에이전트가 주문 확인을 불러 그 주문을 확인했다고 결제 금액과 함께 알리는지 본다. `AMOUNT_MISMATCH` 나 `NOT_FOUND` 가 나오면 그 profile 의 MCP 표준 오류 기록의 `check_shopping_order` 진단 줄과 「내 브라우저」 의 결제 내역을 보고 `src/fields.ts` 의 `ORDER_HISTORY` 금액 칸과 `src/parse-orders.ts` 의 `ORDER_TIME_GRACE_MS` 를 맞춘다. 결제하지 않고 「결제했어요」 를 눌렀을 때는 결제가 확인되지 않았다고 알리는지 본다
-5. 옵션이 있는 상품(색상·사이즈 표준옵션 상품 포함)으로 1~3 을 한 번 더 돈다. 카드를 승인하면 「내 브라우저」 의 상품 구매 층에서 고른 색상과 사이즈 칩이 골라진 뒤 「바로구매」 를 거쳐 주문서가 열리는지 본다. 주문서의 옵션이 카드와 같은지 본다. 표준옵션 상품의 카드는 옵션 추가 금액을 0 으로 계산한 예상 합계를 보인다. 실제 추가 금액이 있으면 주문서 금액이 커서 결제 넘기기 없이 「승인보다 커서 넘기지 않았다」 로 끝나는지 본다. 준비가 `NAVER_SHOPPING_OPTIONS_UNKNOWN` 이나 채우기가 `NAVER_SHOPPING_CHECKOUT_FAILED` 로 끝나면 옵션 칸이나 층의 칸이 실제와 다른 것이다. 준비는 그 profile 의 MCP 표준 오류 기록의 `prepare_checkout` 진단 줄(`parse.options` 의 까닭, 설계의 「준비 진단」)로 어느 칸을 못 찾았는지 본다. 진단 줄과 화면을 보고 `src/fields.ts` 의 `PRODUCT_OPTION_BUTTON`, `SCREEN_OPTIONS`, `PURCHASE_LAYER` 를 고친다. 채우기가 어느 단계에서 멈췄는지는 그 profile 의 MCP 표준 오류 기록의 `fill_checkout` 진단 줄로 본다(설계의 「채우기 진단」)
+5. 옵션이 있는 상품(색상, 사이즈 표준옵션 상품 포함)으로 1~3 을 한 번 더 돈다. 카드를 승인하면 에이전트가 상품 구매 층에서 고른 색상과 사이즈를 고르고 "바로구매" 를 거쳐 주문서까지 가는지 본다. 주문서의 옵션이 카드와 같은지 본다. 표준옵션 상품의 카드는 옵션 추가 금액을 0 으로 계산한 예상 합계를 보인다. 실제 추가 금액이 있으면 주문서 금액이 커서 결제 넘기기 없이 "승인보다 커서 넘기지 않았다" 로 끝나는지 본다. 준비가 `NAVER_SHOPPING_OPTIONS_UNKNOWN` 으로 끝나면 옵션 칸이 실제와 다른 것이다. 에이전트가 층에서 막히면 playbook 의 `screen-flow` 절을 실제 화면에 맞게 고친다. 준비는 그 profile 의 MCP 표준 오류 기록의 `prepare_checkout` 진단 줄(`parse.options` 의 까닭, 설계의 "준비 진단")로 어느 칸을 못 찾았는지 본다. 진단 줄과 화면을 보고 `src/fields.ts` 의 `PRODUCT_OPTION_BUTTON`, `SCREEN_OPTIONS` 를 고친다. 채우기가 어느 단계에서 멈췄는지는 그 profile 의 MCP 표준 오류 기록의 `fill_checkout` 진단 줄로 본다(설계의 "채우기 진단")
 6. **에이전트가 주문서까지 가기(PR1)**: 좁은 화면에서 "구매하기" 가 첫 화면 아래에 있는 상품으로 주문서 채우기를 승인한다. 새 승인 카드 없이 에이전트가 화면을 읽고 내려 보거나 팝업을 닫아 "구매하기" 를 찾고, 승인한 옵션과 수량으로 주문서까지 가는지 본다. 결제 넘기기 카드가 뜨고 "옵션과 수량은 주문서에서 확인해 주세요" 가 보이면 주문 상품 줄의 칸 위치(`ORDER_SHEET.item*`)가 실제와 다른 것이니 그 화면을 보고 고친다. 주문서에 사람이 해야 할 칸(결제 동의 등)이 있는지 본다. 결제는 하지 않는다
 7. **로그인에서 멈춘 뒤 이어 가기**: "내 브라우저" 에서 네이버를 로그아웃한 채 싼 상품의 주문서 채우기를 승인한다. 로그인 넘기기 카드와 알림이 뜨는지 본다. 그 탭에서 로그인한 뒤 "다 했어요" 를 누르면 새 승인 카드 없이 주문서까지 가고 결제 넘기기 카드가 뜨는지 본다. 결제는 하지 않는다. 30분을 넘겨 "다 했어요" 를 누르면 이어 가지 않고 새로 준비하는지 본다
 8. **가격비교 상품의 판매처 고르기**: 가격비교 상품 하나의 최저가를 비교해 사 달라고 한다. 담당이 비교를 글로 알린 뒤 대화에 상품 고르기 카드가 뜨는지, 카드의 판매처 가격, 옵션, 배송비가 각 판매처 화면과 같은지 본다. 옵션과 수량을 바꾸면 판매처 단추의 금액이 바뀌는지, 그 판매처에 없는 옵션이면 단추가 꺼지는지 본다. 판매처 단추를 누르면 고른 옵션, 수량, 금액이 사용자 메시지로 남고 주문서 확인 뒤 결제 넘기기가 뜨는지 본다. 주문서에서 비서가 결제 단추를 누르지 않은 것을 확인하고, 결제 넘기기에서 "사지 않을래요" 를 누른다. 다른 카드에서 "취소" 를 누르면 단추가 꺼지고 새 답이 생기지 않는지 본다. 카드가 뜨지 않고 `NAVER_SHOPPING_PAGE_CHANGED` 가 나오면 그 profile 의 MCP 표준 오류 기록의 `prepare_offer` 와 `get_product_detail` 진단 줄을 본다
