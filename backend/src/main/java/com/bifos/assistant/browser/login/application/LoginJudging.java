@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
@@ -28,6 +29,7 @@ import org.springframework.stereotype.Service;
  * 판정 식이 정하고, 판단만 끝이라고 보면 승인 패널 없는 {@code SETTLED} 다. 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로
  * 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class LoginJudging {
@@ -130,17 +132,23 @@ public class LoginJudging {
     }
 
 
+    /** 판단을 뒤에서 시작한다. 띄우지 못하면 그 지문을 판단 실패로 끝내 진행 중 표시가 남지 않게 한다. 카드는 {@code UNKNOWN} 이 된다. */
     private void startJudging(LoginEntry entry, LoginScreenDigest digest, String print) {
-        LoginJudgeAsk ask = ask(entry);
         JudgeSlot slot = entry.judges;
-        tasks.start("login-judge", () -> {
-            Optional<LoginJudgment> judged = Optional.empty();
-            try {
-                judged = judge.judge(ask, digest);
-            } finally {
-                slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant()));
-            }
-        });
+        try {
+            LoginJudgeAsk ask = ask(entry);
+            tasks.start("login-judge", () -> {
+                Optional<LoginJudgment> judged = Optional.empty();
+                try {
+                    judged = judge.judge(ask, digest);
+                } finally {
+                    slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant()));
+                }
+            });
+        } catch (RuntimeException ex) {
+            log.warn("로그인 판단을 띄우지 못했다: failure={}", ex.getClass().getSimpleName());
+            slot.end(print, new JudgeSlot.Result(null, digest, clock.instant()));
+        }
     }
 
 
