@@ -16,7 +16,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-/** 개인 구독의 자격을 다시 읽은 뒤 실행 줄을 커밋할 때까지 사본 지우기를 막는다. */
+/**
+ * 에이전트 잠금 안에서 그 에이전트를 다시 읽어 권한과 모델을 정하고 실행 줄을 만든다.
+ *
+ * <p>개인 구독 범주는 실행 줄을 커밋할 때까지 사본 지우기를 막는다. 공용 범주도 같은 잠금을 쓴다. 공개 범위 바꾸기가 같은 잠금 안에서 끝나지
+ * 않은 실행을 보고 실행 공간을 옮기므로, 그룹 공개일 때 받아 둔 위임이나 turn 이 비공개로 되돌린 뒤 주인 공간에서 시작하지 못한다
+ * (ADR-20261203 / open-tool-tiers).
+ */
 @Component
 @RequiredArgsConstructor
 public class ModelExecutionStart {
@@ -27,10 +33,6 @@ public class ModelExecutionStart {
 
     public <T> StartedModelExecution<T> start(
         CurrentUser user, Agent agent, Function<Agent, ResolvedModelTier> resolve, BiFunction<Agent, ResolvedModelTier, T> begin) {
-        ResolvedModelTier first = resolve(() -> resolve.apply(agent));
-        if (first.category() == null) {
-            return new StartedModelExecution<>(first, begin.apply(agent, first));
-        }
         return profileChanges.locked(agent.id(), current -> {
             ResolvedModelTier fresh = resolve(() -> {
                 if (!current.isReadableBy(user.id())) {
@@ -49,8 +51,11 @@ public class ModelExecutionStart {
 
 
     private String appliedRevision(Long agentId, String category) {
+        if (category == null) {
+            return null;
+        }
         PersonalCredentialFailures reader = failures.getIfAvailable();
-        return category == null || reader == null ? null : reader.appliedRevision(agentId, category);
+        return reader == null ? null : reader.appliedRevision(agentId, category);
     }
 
 
