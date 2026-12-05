@@ -166,14 +166,17 @@ public class WorkResultSource implements AutoTurnResultSource {
     }
 
 
-    /** 맡긴 답이 도구 응답으로 일의 결과를 받아 간다. 전했다고 적고, 하위 작업 실행이 남긴 기억 카드가 그 답에 붙게 받은 실행을 적는다. */
+    /**
+     * 맡긴 답이 도구 응답으로 일의 결과를 받아 간다. 전했다고 적고, 하위 작업 실행이 남긴 기억 카드가 그 답에 붙게 받은 실행을 적는다. 이미 전한 일이면 같은 답이
+     * 받아 갔을 때(같은 호출을 다시 보냈을 때)만 참이다.
+     */
     @Transactional
-    public int receiveInAnswer(Long workId, Long receiverId) {
-        int marked = subtaskExecutions.markWorkDelivered(workId, clock.instant());
-        if (marked > 0) {
-            subtaskExecutions.recordWorkReceiver(workId, receiverId);
+    public boolean receiveInAnswer(Long workId, Long receiverId) {
+        if (subtaskExecutions.markWorkDelivered(workId, clock.instant()) == 0) {
+            return subtaskExecutions.countWorkReceivedBy(workId, receiverId) > 0;
         }
-        return marked;
+        subtaskExecutions.recordWorkReceiver(workId, receiverId);
+        return true;
     }
 
 

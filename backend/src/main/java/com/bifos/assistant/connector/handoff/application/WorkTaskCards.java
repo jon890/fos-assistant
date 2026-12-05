@@ -85,7 +85,7 @@ class WorkTaskCards {
             // 실패했거나 결과를 다시 전달해야 하면 카드가 그 사실과 다시 전달 단추를 보인다
             boolean quick = first.workFinishedAt() != null && first.workFinishedAt().isBefore(cardAt)
                 && work.stream().allMatch(line -> line.status() == SubtaskStatus.SUCCEEDED)
-                && !retryable(byWork.get(first.workId()));
+                && (byWork.get(first.workId()) == null || !byWork.get(first.workId()).status().retryable());
             if (work.size() < 2 && !hasRows && (now.isBefore(cardAt) || quick)) {
                 if (first.workFinishedAt() == null) {
                     recheckAt = recheckAt == null || cardAt.isBefore(recheckAt) ? cardAt : recheckAt;
@@ -139,7 +139,9 @@ class WorkTaskCards {
                 lineStates.get(line.subtaskId()), lineProgress.get(line.subtaskId()), handoffs, approvals));
         }
         Long resultExecutionId = state != TaskCardState.SUCCEEDED ? null
-            : receivedByAnswer ? first.originExecutionId()
+            // 다음 turn 이 고쳐 받아 간 일은 처음 맡긴 답이 아니라 받아 간 답이 결과다
+            : receivedByAnswer ? work.stream().map(line -> runById.get(line.currentExecutionId())).filter(Objects::nonNull)
+                .map(AgentExecution::resultReceivedByExecutionId).filter(Objects::nonNull).findFirst().orElse(first.originExecutionId())
                 : delivery != null && delivery.status() == DeliveryStatus.DELIVERED ? delivery.lastAttemptExecutionId()
                     : null;
         return new TaskCardView(
@@ -164,11 +166,6 @@ class WorkTaskCards {
 
 
     /** 끝남인 줄의 결과 실행이 모두 전했다고 적혔는가. 실행 줄을 읽지 못한 줄이 있으면 거짓이다. */
-    private static boolean retryable(ResultDelivery delivery) {
-        return delivery != null && delivery.status().retryable();
-    }
-
-
     private static boolean receivedInTurn(List<WorkSubtaskView> work, Map<Long, AgentExecution> runById) {
         return work.stream()
             .filter(line -> line.status() == SubtaskStatus.SUCCEEDED)

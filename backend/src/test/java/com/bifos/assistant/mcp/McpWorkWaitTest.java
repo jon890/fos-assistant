@@ -131,9 +131,11 @@ class McpWorkWaitTest {
         String root = McpCallSigner.newRoot();
         AgentExecution answer = turn(root);
 
-        JsonNode result = result(call("agent_delegate_steps", stepsArguments(json.createArrayNode()
+        ObjectNode arguments = stepsArguments(json.createArrayNode()
             .add(step("a", "조회", "운동화를 찾아 줘", TARGET_CODE))
-            .add(step("b", "정리", "찾은 것을 정리해 줘", TARGET_CODE).set("after", json.createArrayNode().add("a")))), root));
+            .add(step("b", "정리", "찾은 것을 정리해 줘", TARGET_CODE).set("after", json.createArrayNode().add("a"))));
+        String toolCallId = "call_" + UUID.randomUUID();
+        JsonNode result = result(call("agent_delegate_steps", arguments.deepCopy(), root, toolCallId));
 
         assertThat(result.path("subtasks")).hasSize(2).allSatisfy(line -> {
             assertThat(line.path("status").asString()).isEqualTo("SUCCEEDED");
@@ -146,6 +148,9 @@ class McpWorkWaitTest {
             AgentExecution run = executions.findById(row.currentExecutionId()).orElseThrow();
             assertThat(run.resultReceivedByExecutionId()).as("기억 카드가 받아 간 답에 붙는다").isEqualTo(answer.id());
         });
+        JsonNode resent = result(call("agent_delegate_steps", arguments.deepCopy(), root, toolCallId));
+        assertThat(resent.path("subtasks")).as("첫 응답을 잃고 같은 호출을 다시 보내도 결과를 다시 받는다")
+            .allSatisfy(line -> assertThat(line.path("output").asString()).contains("맡은 일의 답"));
         Thread.sleep(500);
         assertThat(stub().received()).as("자동 결과 답이 Hermes 를 부르지 않는다").hasSize(2);
     }

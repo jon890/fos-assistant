@@ -125,8 +125,8 @@ public class DelegationWaiter {
             }
             boolean finished = ended(rows) && rows.getFirst().workFinishedAt() != null;
             if (finished && !turns.isCancelled(rootId)) {
-                // 조건부 update 다. 0줄이면 다른 쪽이 먼저 받아 가 결과는 따로 온다
-                delivered = works.receiveInAnswer(workId, origin.id()) > 0;
+                // 조건부 update 다. 다른 쪽이 먼저 받아 갔으면 결과는 따로 온다
+                delivered = works.receiveInAnswer(workId, origin.id());
             }
             int maxChars = properties.current().stepInputMaxChars();
             return new WorkWait(views.lines(rows, delivered ? maxChars : 0), true, ended(rows), needsPerson(rows), delivered);
