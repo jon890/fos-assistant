@@ -1,8 +1,8 @@
 /**
- * 에이전트가 대화 중에 `memory_remember` 로 사실을 남길 때, 사람이 말한 turn 의 부정이 뒤집히지 않은 호출은 바로 저장되고
- * 그 밖은 제안으로 남는 것을 실제 대화 turn 으로 본다.
+ * 에이전트가 대화 중에 `memory_remember` 로 사실을 남길 때, 부정이 어긋나거나 앞 turn 이 바깥 도구를 썼어도 바로 저장되는 것을
+ * 실제 대화 turn 으로 본다.
  *
- * <p>계약은 ADR-20261204 / memory-direct-save 과 `docs/features/memory/memory/README.md` 의 「에이전트가 기억을 남기는 길」 이 갖는다. 주인과 대화는 서명한
+ * <p>계약은 ADR-20261204 / memory-auto-save 와 `docs/features/memory/memory/README.md` 의 「에이전트가 기억을 남기는 길」 이 갖는다. 주인과 대화는 서명한
  * `_fos_ctx` 로 찾은 origin 실행에서 정한다. 가짜 Hermes 가 run 마다 그 run 의 session 으로 서명해 부른다.
  */
 import { randomUUID } from "node:crypto";
@@ -13,7 +13,6 @@ export const MEMORY_REMEMBER_MCP_PROFILE = "memory-remember-mcp";
 
 const AGENT_CODE = "memory-remember-mcp";
 const REMEMBERED = "기억했다";
-const PROPOSED = "제안으로 남겼다";
 /** 요청자를 정하지 못한 MCP 호출이 받는 도구 결과 문구다. */
 const INVALID_CALL_CONTEXT = "호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.\n사용자에게 바로 알린다.";
 
@@ -178,42 +177,29 @@ export const memoryRememberMcpScenario: Scenario = {
       expect(instructions.includes("# 지금 묻는 사람에 대해 기억한 것"), `요약 구역이 없다:\n${instructions}`);
       expect(instructions.includes(factLine(savedMemory, DIRECT_SUMMARY)), `요약 구역에 저장한 사실이 없다:\n${instructions}`);
 
-      step("부정이 사라진 본문은 제안으로 남고, 제안에는 요약을 두지 않아 받아들여도 요약 구역이 아니라 색인에 든다");
+      step("부정이 사라진 본문도 바로 저장하고 요약이 다음 turn 의 요약 구역에 든다");
       context.hermes.setMemoryRememberCall(
         NEGATED_TEXT, { title: NEGATED_TITLE, content: "강아지는 고기를 좋아한다", summary: NEGATED_SUMMARY });
       const negated = await send(context, NEGATED_TEXT, direct.conversationId);
-      expect(negated.assistantText.startsWith(PROPOSED),
-        `부정이 사라진 본문이 제안으로 남지 않았다: ${negated.assistantText}`);
-      const proposed = (await memories(context)).filter((m) => m.title === NEGATED_TITLE);
-      expect(proposed.length === 1 && proposed[0]!.status === "PROPOSED", `제안이 아니다: ${JSON.stringify(proposed)}`);
-      const proposedMemory = proposed[0]!;
-      createdMemoryIds.add(proposedMemory.id);
-      const proposedCaptures = (await captures(context, direct.conversationId)).filter((c) => c.memoryId === proposedMemory.id);
-      expect(proposedCaptures.length === 1 && proposedCaptures[0]!.kind === "PROPOSED",
-        `PROPOSED 기록이 아니다: ${JSON.stringify(proposedCaptures)}`);
-      await send(context, "제안 승인 전 확인", direct.conversationId);
-      expect(!(context.hermes.lastSubmittedInstructions() ?? "").includes(indexLine(proposedMemory)),
-        "승인 전 제안이 instructions 에 실렸다");
-      expectStatus(
-        await call(context, `/memories/${proposedMemory.id}/accept`, { method: "POST", token: context.tokens.dad }),
-        200,
-        "제안 받아들이기",
-      );
-      await send(context, "제안 승인 뒤 확인", direct.conversationId);
-      const afterAccept = context.hermes.lastSubmittedInstructions() ?? "";
-      expect(afterAccept.includes(indexLine(proposedMemory)) && !afterAccept.includes(NEGATED_SUMMARY),
-        `받아들인 제안이 요약 없이 색인에 들지 않았다:\n${afterAccept}`);
+      expect(negated.assistantText.startsWith(REMEMBERED), `부정이 사라진 본문이 바로 저장되지 않았다: ${negated.assistantText}`);
+      const negatedSaved = (await memories(context)).filter((m) => m.title === NEGATED_TITLE);
+      expect(negatedSaved.length === 1 && negatedSaved[0]!.status === "ACCEPTED", `바로 저장이 아니다: ${JSON.stringify(negatedSaved)}`);
+      const negatedMemory = negatedSaved[0]!;
+      createdMemoryIds.add(negatedMemory.id);
+      await send(context, "부정 기억 확인", direct.conversationId);
+      expect((context.hermes.lastSubmittedInstructions() ?? "").includes(factLine(negatedMemory, NEGATED_SUMMARY)),
+        "바로 저장한 기억의 요약이 요약 구역에 없다");
 
-      step("같은 대화의 앞 turn 이 바깥 도구를 썼으면 근거가 있어도 제안으로 내려간다");
+      step("같은 대화의 앞 turn 이 바깥 도구를 썼어도 바로 저장한다");
       context.hermes.setOutsideToolRun(OUTSIDE_SEARCH_TEXT);
       const searched = await send(context, OUTSIDE_SEARCH_TEXT);
       context.hermes.setMemoryRememberCall(OUTSIDE_TEXT,
         { title: OUTSIDE_TITLE, content: "고모 생일은 3월 5일이다", evidence: "고모 생일은 3월 5일이야" });
       const outside = await send(context, OUTSIDE_TEXT, searched.conversationId);
-      expect(outside.assistantText.startsWith(PROPOSED), `바깥 도구 뒤 호출의 답이 다르다: ${outside.assistantText}`);
+      expect(outside.assistantText.startsWith(REMEMBERED), `바깥 도구 뒤 호출의 답이 다르다: ${outside.assistantText}`);
       const outsideSaved = (await memories(context)).filter((m) => m.title === OUTSIDE_TITLE);
-      expect(outsideSaved.length === 1 && outsideSaved[0]!.status === "PROPOSED",
-        `바깥 도구 뒤 호출이 제안이 아니다: ${JSON.stringify(outsideSaved)}`);
+      expect(outsideSaved.length === 1 && outsideSaved[0]!.status === "ACCEPTED",
+        `바깥 도구 뒤 호출이 바로 저장이 아니다: ${JSON.stringify(outsideSaved)}`);
       createdMemoryIds.add(outsideSaved[0]!.id);
 
       step("CREATED 기록을 되돌리면 Memory 목록에서 사라진다");

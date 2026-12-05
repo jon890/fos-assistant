@@ -303,7 +303,7 @@ backend/src/main/resources/playbooks/<사이트 key>/
 
 | 바뀌는 것 | 고칠 문서 | PR |
 | --- | --- | --- |
-| 기억에 사람이 승인한 것만 남는다는 원칙의 예외(개인 작업 지식은 바로 쓴다) | [ADR-20261204 / task-knowledge](../../../adr/ADR-20261204-task-knowledge.md) 가 [ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-direct-save](../../../adr/ADR-20261204-memory-direct-save.md) 를 개정한다. 두 ADR 에 개정 줄을 더한다. 기억 저장 기준의 ADR 이 두 ADR 을 대체하면 그 ADR 이 이 예외를 이어받는다 | 이 PR |
+| 기억에 사람이 승인한 것만 남는다는 원칙의 예외(개인 작업 지식은 바로 쓴다) | [ADR-20261204 / task-knowledge](../../../adr/ADR-20261204-task-knowledge.md) 가 [ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-direct-save](../../../adr/archive/ADR-20261204-memory-direct-save.md) 를 개정한다. 두 ADR 에 개정 줄을 더한다. 기억 저장 기준의 ADR 이 두 ADR 을 대체하면 그 ADR 이 이 예외를 이어받는다 | 이 PR |
 | 에이전트는 받는 collection 의 기억만 받는다는 규칙의 예외(`task-knowledge` 는 조립에 들지 않고 도구로만 읽는다) | 같은 ADR 이 [ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 에 개정 줄을 둔다 | 이 PR |
 | 기억 본문 암호화의 예외(공용 범위는 평문) | 같은 ADR 이 [ADR-20261103 / memory-encryption](../../../../backend/docs/adr/ADR-20261103-memory-encryption.md) 에 개정 줄을 둔다 | 이 PR |
 | 승인한 실행 실패의 복구 어휘에 `workaround` | 같은 ADR 이 ADR-092 에 개정 줄을 둔다 | 이 PR |
