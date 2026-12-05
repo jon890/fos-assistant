@@ -76,3 +76,95 @@ test("로그인 뒤 이어 간 답은 내 메시지 없이 앞 답 바로 아래
   const width = page.viewportSize()!.width;
   expect(below!.x + below!.width).toBeLessThanOrEqual(width);
 });
+
+/** 화면이 대화 단위 SSE 를 다시 열기까지 기다리는 시간이다. 화면의 `EVENTS_RECONNECT_MS` 와 같다. */
+const EVENTS_RECONNECT_MS = 5_000;
+const CONTINUED_ID = 9_000_000_041;
+const CONTINUED_EXECUTION_ID = 9_000_000_042;
+const CONTINUED_TEXT = "로그인을 마쳐서 이어서 정리하는 중이에요";
+
+function eventStream(events: Record<string, unknown>[]): string {
+  return events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+}
+
+/**
+ * 사건 스트림 연결마다 한 묶음씩 준다. 응답이 닫히면 화면은 다시 연결하며 도는 turn 을 묻고, 돌지 않는다는 답을 받으면
+ * 그 turn 을 정리하고 이력을 다시 읽는다. 그래서 단계마다 연결 하나를 쓰고, 다음 연결은 시험이 앞 단계의 모양을 본 뒤에 푼다.
+ */
+test("이어 가는 turn 은 기다리는 동안과 흐르는 동안에도 앞 답에 붙고 저장된 뒤에도 자리가 움직이지 않는다", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await signInAsNewPerson(page, testInfo);
+  await page.goto("/");
+  await expect(page).toHaveURL(CONVERSATION_URL);
+  const roomId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const composer = page.getByRole("textbox", { name: "메시지" });
+  await composer.fill("주문 목록 정리해 줘");
+  await composer.press("Enter");
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  const history = await page.request.get(`/api/chat/conversations/${roomId}/messages/page`);
+  const answer = ((await history.json()).messages as Record<string, unknown>[]).findLast(
+    (turn) => turn.role === "ASSISTANT",
+  )!;
+
+  const started = { type: "started", conversationId: roomId, executionId: CONTINUED_EXECUTION_ID, continuesMessageId: answer.id };
+  const batches = [[started], [started, { type: "delta", text: CONTINUED_TEXT }], []];
+  const releases = batches.map(() => Promise.withResolvers<void>());
+  let continuedSaved = false;
+  let requests = 0;
+  await page.route(`**/api/chat/conversations/${roomId}/running`, (route: Route) =>
+    route.fulfill({ json: { running: false, executionId: null, startedAt: null } }));
+  await page.route(`**/api/chat/conversations/${roomId}/events`, async (route: Route) => {
+    const at = requests++;
+    if (at >= batches.length) return new Promise(() => {});
+    await releases[at].promise;
+    // 마지막 연결은 사건 없이 열린다. 화면이 끝난 turn 을 정리하며 이력을 다시 읽어 저장된 답을 받는다
+    if (at === batches.length - 1) continuedSaved = true;
+    await route.fulfill({
+      status: 200,
+      headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
+      body: eventStream(batches[at]),
+    });
+  });
+  await page.route(messagePages(roomId), async (route: Route) => {
+    const response = await route.fetch();
+    const turns = (await response.json()).messages as Record<string, unknown>[];
+    const saved = continuedSaved
+      ? [{ ...answer, id: CONTINUED_ID, executionId: CONTINUED_EXECUTION_ID, content: CONTINUED_TEXT, replacesMessageId: null, continuesMessageId: answer.id }]
+      : [];
+    await route.fulfill({ response, json: asPage([...turns, ...saved]) });
+  });
+  await page.reload();
+  const answers = page.getByTestId("assistant-message");
+  await expect(answers).toHaveCount(1);
+  const first = answers.nth(0);
+
+  // 답이 오기 전의 기다림 줄도 이름표와 이름 없이 앞 답 바로 아래에 붙는다
+  releases[0].resolve();
+  const waiting = page.getByTestId("pending-assistant");
+  await expect(waiting).toHaveAttribute("data-continued", "");
+  await expect(waiting.getByTestId("answer-agent-name")).toHaveCount(0);
+
+  // 흐르는 답도 처음부터 붙은 모양이다
+  releases[1].resolve();
+  const streaming = page.locator("[data-live-answer]");
+  await expect(streaming).toContainText(CONTINUED_TEXT, { timeout: EVENTS_RECONNECT_MS * 3 });
+  await expect(streaming).toHaveAttribute("data-continued", "");
+  await expect(streaming.getByTestId("answer-agent-name")).toHaveCount(0);
+  await expect(page.getByTestId("user-message")).toHaveCount(1);
+  const above = (await first.boundingBox())!;
+  const during = (await streaming.boundingBox())!;
+  const gap = during.y - (above.y + above.height);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(16);
+
+  // 저장된 답으로 바뀌어도 머리 줄이 생기거나 자리가 당겨지지 않는다
+  releases[2].resolve();
+  const settled = page.locator(`[data-message-id="${CONTINUED_ID}"]`);
+  await expect(settled).toHaveAttribute("data-continued", "", { timeout: EVENTS_RECONNECT_MS * 3 });
+  await expect(settled.locator("time")).toHaveCount(0);
+  await expect(page.locator("[data-live-answer]")).toHaveCount(0);
+  await expect(answers).toHaveCount(2);
+  const after = (await settled.boundingBox())!;
+  expect(Math.abs(after.y - during.y)).toBeLessThan(2);
+  expect(after.x + after.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

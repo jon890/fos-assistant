@@ -125,7 +125,7 @@ export function visibleTurns(
           turn: line,
           interjected: true,
         }))
-      : markContinued(quietScheduled(foldedVisible));
+      : quietScheduled(foldedVisible);
   let steeredUnsaved = false;
   const pendingVisible = unsaved.map((turn): VisibleTurn => {
     if (turn.role === "USER") steeredUnsaved = isSteerTurn(turn);
@@ -134,7 +134,8 @@ export function visibleTurns(
       : { turn };
   });
   return {
-    visible: [...shown, ...pendingVisible],
+    // 흐르는 답도 `started` 에서 받은 이어 간 답 번호로 처음부터 앞 답에 붙인다
+    visible: markContinued([...shown, ...pendingVisible]),
     latestView: isLatestView(folded),
   };
 }

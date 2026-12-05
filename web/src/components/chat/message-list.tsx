@@ -13,6 +13,7 @@ import { OutgoingMessageView } from "./outgoing-message";
 import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
 import { isPendingAnswer, pagedVisibleTurns } from "./visible-turns";
+import { waitingContinues } from "./pending-answer";
 import { useListAskCards } from "./use-list-ask-cards";
 import type { ReplyQuote } from "./ask-replies";
 import { isSteerTurn } from "./steer";
@@ -330,6 +331,7 @@ export function MessageList({
                 <AssistantRow
                   data-testid="pending-assistant"
                   room={room}
+                  continued={waitingContinues(visible, activity)}
                   agent={answerAgentOf({}, pendingLabel)}
                   className="animate-message-assistant"
                 >

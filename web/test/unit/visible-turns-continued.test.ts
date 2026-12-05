@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleTurns } from "../../src/components/chat/visible-turns.ts";
 import type { Turn } from "../../src/components/chat/message-types.ts";
+import { waitingContinues } from "../../src/components/chat/pending-answer.ts";
+import { emptyActivity } from "../../src/components/chat/activity/activity-state.ts";
 
 function turn(id: number, role: Turn["role"], content: string, extra: Partial<Turn> = {}): Turn {
   return { id, role, content, senderName: null, ...extra };
@@ -78,4 +80,31 @@ test("이어 간 답을 다시 이어 가면 사슬마다 이어짐으로 놓인
     ]),
     [3, 4],
   );
+});
+
+test("흐르는 답도 이어 간 답 번호가 있으면 처음부터 앞 답에 붙는다", () => {
+  assert.deepEqual(
+    continuedIds([
+      turn(1, "USER", "쿠팡 주문 목록 정리해 줘"),
+      turn(2, "ASSISTANT", "쿠팡 로그인이 필요해요"),
+      { ...turn(3, "ASSISTANT", "최근 주문"), id: "assistant-auto-1", continuesMessageId: 2 },
+    ]),
+    ["assistant-auto-1"],
+  );
+});
+
+test("답이 오기 전의 기다림 줄은 마지막 줄이 이어 간 앞 답일 때만 붙는다", () => {
+  const { visible } = visibleTurns(
+    [
+      turn(1, "USER", "쿠팡 주문 목록 정리해 줘"),
+      turn(2, "ASSISTANT", "쿠팡 로그인이 필요해요"),
+      turn(3, "SYSTEM", "쿠팡 로그인을 마쳤어요"),
+    ],
+    {},
+  );
+  const activity = (continuesMessageId: number | null) => ({ ...emptyActivity(0), continuesMessageId });
+  assert.equal(waitingContinues(visible, activity(2)), true);
+  assert.equal(waitingContinues(visible, activity(1)), false);
+  assert.equal(waitingContinues(visible, activity(null)), false);
+  assert.equal(waitingContinues(visible, null), false);
 });
