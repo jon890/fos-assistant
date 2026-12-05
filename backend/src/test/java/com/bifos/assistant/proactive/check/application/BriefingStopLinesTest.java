@@ -74,6 +74,21 @@ class BriefingStopLinesTest {
 
 
     @Test
+    @DisplayName("첫 글 줄이 모양이 틀린 결과 블록, 선택 카드, 코드 펜스를 열면 새 블록을 맨 앞에 두어 그 안에 끼지 않는다")
+    void addsBlockBeforeBrokenOpener() {
+        String untitled = "<result>\n<item>치과</item>\n</result>";
+        String ask = "<ask>\n<question>언제 갈까요?</question>\n</ask>";
+        String fence = "```\n예시\n```\n좋은 아침이에요.";
+
+        for (String answer : List.of(untitled, ask, fence)) {
+            String fixed = BriefingStopLines.apply(answer, STOPS, "");
+            assertThat(fixed).startsWith("<result title=\"멈춘 일\">");
+            assertThat(firstLines(fixed).items()).extracting(ResultItem::label).containsExactly("장보기 주문", "여행 날짜 정하기");
+        }
+    }
+
+
+    @Test
     @DisplayName("모르는 번호는 속성만 지우고 같은 번호의 둘째 줄은 버린다")
     void dropsUnknownAndDuplicateNumbers() {
         String answer = String.join("\n",

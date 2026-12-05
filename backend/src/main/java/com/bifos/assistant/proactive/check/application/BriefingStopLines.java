@@ -26,6 +26,8 @@ final class BriefingStopLines {
     static final String EMPTY_LEAD = "어제 멈춘 일이 있어요.";
     private static final String RESUME = "resume";
     private static final String VALUE = "value";
+    /** 블록이나 코드 펜스를 여는 줄의 앞머리다. 모양이 틀려도 화면은 그 줄부터 따로 읽는다. */
+    private static final List<String> OPENERS = List.of("```", "~~~", "<result", "<ask");
 
 
     /**
@@ -181,19 +183,20 @@ final class BriefingStopLines {
         }
 
 
-        /** 새 블록을 둘 줄 번호다. 첫 글 줄이 블록이면 맨 앞, 아니면 첫 글 줄 뒤다. */
+        /**
+         * 새 블록을 둘 줄 번호다. 첫 글 줄이 블록이나 코드 펜스를 여는 줄이면 모양이 맞든 틀리든 맨 앞이다. 그 뒤에 넣으면 새 블록이 그 안에 들어 코드 글로
+         * 읽힌다. 아니면 첫 글 줄(인사) 뒤다.
+         */
         private int newBlockAt() {
             int first = 0;
             while (first < lines.size() && lines.get(first).isBlank()) {
                 first++;
             }
-            int at = first;
-            for (Block block : AnswerBlocks.blocks(String.join("\n", lines))) {
-                if (block.openLine() == at) {
-                    return -1;
-                }
+            if (first == lines.size()) {
+                return -1;
             }
-            return at;
+            String head = AnswerBlocks.trim(lines.get(first));
+            return OPENERS.stream().anyMatch(head::startsWith) ? -1 : first;
         }
 
 
