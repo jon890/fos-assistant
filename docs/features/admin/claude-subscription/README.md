@@ -12,6 +12,7 @@ covers: `backend/src/main/java/com/bifos/assistant/subscription/application/Prov
 
 - 지금 단계표가 공용 범주다. 관리자가 그 이름을 정하고, 정하지 않았으면 화면이 채운 첫 칸의 provider 표시 이름이나 「기본 모델」 을 채워 둔다.
 - Hermes 묶음의 provider 선언(`hermes/model-providers/`)마다 개인 구독 범주가 하나 있다. 처음 선언은 「Claude」 다. 관리자는 그 범주를 켜고 단계마다 선언의 모델과 강도를 고른다. 기본은 꺼짐이다.
+- Claude 선언의 모델은 별칭이 아니라 버전 붙은 id 와 이름이다(예: `claude-opus-5-5` 와 "Opus 5.5"). 별칭은 플러그인이 바뀌면 가리키는 모델이 조용히 바뀌어서 쓰지 않는다. 가격은 그 id 로 찾고 실행 기록의 모델에도 id 가 남는다. 옛 설정에 저장된 `opus`, `sonnet`, `haiku` 는 읽을 때 새 id 로 바꾸고 다음 저장 때 굳는다.
 - 선언을 읽지 못했거나 Hermes 에 그 provider 플러그인의 원본이 없으면 켜지 못하고 화면이 까닭을 보인다.
 - 공용 범주의 그룹 목록에서는 선언의 provider 를 뺀다. 개인 구독 범주가 켜진 동안 공용 단계가 그 토큰을 읽는 provider 를 가리키면 그 단계 옆에 안내가 보인다.
 
