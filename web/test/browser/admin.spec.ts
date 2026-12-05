@@ -291,33 +291,41 @@ test("다른 사람의 비공개 에이전트도 관리하고 수정 뒤 주인�
   const ownerOf = async () =>
     ((await (await page.request.get("/api/admin/agents")).json()) as { code: string; ownerUserId: number; visibility: string }[])
       .find((agent) => agent.code === other.code);
-  await page.goto(`/admin/agents/${other.code}`);
-  const section = adminSection(page);
-  await expect(page.getByText("이 에이전트의 성격은 주인만 볼 수 있어요.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: `${other.name} 성격` })).toHaveCount(0);
-  await expect(section).toBeVisible();
+  // 그룹 공개로 남기면 같은 shard 의 다른 검사가 공용 사용자의 에이전트 목록에서 이 에이전트를 함께 센다.
+  try {
+    await page.goto(`/admin/agents/${other.code}`);
+    const section = adminSection(page);
+    await expect(page.getByText("이 에이전트의 성격은 주인만 볼 수 있어요.")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: `${other.name} 성격` })).toHaveCount(0);
+    await expect(section).toBeVisible();
 
-  await section.getByLabel(`${other.name} 에이전트 연결 주소`).fill(moved);
-  await section.getByRole("button", { name: "주소 저장" }).click();
-  await section.getByRole("button", { name: "사용 중지" }).click();
-  await section.getByRole("button", { name: "다시 사용" }).click();
-  expect((await ownerOf())?.ownerUserId).toBe(ownerUserId);
-  await accessSection(page).getByRole("button", { name: "그룹 공개로 변경" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "그룹 공개" }).click();
-  // 공개 범위에 따라 달라지는 절이 새로 고치지 않아도 바뀐다. 성격을 읽을 수 있게 되고 비공개 전용 도구는 막힌다.
-  // 셸 계열은 그룹 공개면 에이전트 전용 실행 공간에서 돌아 막지 않는다.
-  await expect(page.getByRole("textbox", { name: `${other.name} 성격` })).toBeVisible();
-  const tools = page.getByRole("region", { name: "도구" });
-  await expect(tools.locator("li").filter({ hasText: "명령 실행" }).getByRole("switch")).toBeEnabled();
-  await expect(tools.locator("li").filter({ hasText: "명령 실행" })
-    .getByText("그룹 공개 에이전트에는 켤 수 없어요")).toHaveCount(0);
-  await expect(tools.locator("li").filter({ hasText: "브라우저" })
-    .getByText("그룹 공개 에이전트에는 켤 수 없어요")).toBeVisible();
-  // 공개 범위를 바꿔도 주인은 그대로다. 관리 절의 저장은 주인을 보내지 않는다.
-  const grouped = await ownerOf();
-  expect(grouped?.visibility).toBe("GROUP");
-  expect(grouped?.ownerUserId).toBe(ownerUserId);
-  expect(ownerEmails.every((value) => value === undefined)).toBeTruthy();
+    await section.getByLabel(`${other.name} 에이전트 연결 주소`).fill(moved);
+    await section.getByRole("button", { name: "주소 저장" }).click();
+    await section.getByRole("button", { name: "사용 중지" }).click();
+    await section.getByRole("button", { name: "다시 사용" }).click();
+    expect((await ownerOf())?.ownerUserId).toBe(ownerUserId);
+    await accessSection(page).getByRole("button", { name: "그룹 공개로 변경" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "그룹 공개" }).click();
+    // 공개 범위에 따라 달라지는 절이 새로 고치지 않아도 바뀐다. 성격을 읽을 수 있게 되고 비공개 전용 도구는 막힌다.
+    // 셸 계열은 그룹 공개면 에이전트 전용 실행 공간에서 돌아 막지 않는다.
+    await expect(page.getByRole("textbox", { name: `${other.name} 성격` })).toBeVisible();
+    const tools = page.getByRole("region", { name: "도구" });
+    await expect(tools.locator("li").filter({ hasText: "명령 실행" }).getByRole("switch")).toBeEnabled();
+    await expect(tools.locator("li").filter({ hasText: "명령 실행" })
+      .getByText("그룹 공개 에이전트에는 켤 수 없어요")).toHaveCount(0);
+    await expect(tools.locator("li").filter({ hasText: "브라우저" })
+      .getByText("그룹 공개 에이전트에는 켤 수 없어요")).toBeVisible();
+    // 공개 범위를 바꿔도 주인은 그대로다. 관리 절의 저장은 주인을 보내지 않는다.
+    const grouped = await ownerOf();
+    expect(grouped?.visibility).toBe("GROUP");
+    expect(grouped?.ownerUserId).toBe(ownerUserId);
+    expect(ownerEmails.every((value) => value === undefined)).toBeTruthy();
+  } finally {
+    const restored = await page.request.patch(`/api/admin/agents/${other.code}`, {
+      data: { enabled: false, visibility: "PRIVATE" },
+    });
+    expect(restored.ok()).toBeTruthy();
+  }
 });
 
 test("MEMBER는 상세 화면의 관리 절을 보지 못한다", async ({ context, page }) => {
