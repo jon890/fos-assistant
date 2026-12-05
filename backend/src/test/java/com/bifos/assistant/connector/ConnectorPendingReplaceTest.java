@@ -46,7 +46,17 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import java.util.ArrayList;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.shared.util.Sha256;
+import java.time.Duration;
 import java.time.Instant;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -93,6 +103,12 @@ class ConnectorPendingReplaceTest {
 
     @Autowired
     ConnectorActionService service;
+
+    @Autowired
+    ConnectorApprovalRows approvalRows;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @Autowired
     ConnectorActionRepository actions;
@@ -203,14 +219,12 @@ class ConnectorPendingReplaceTest {
 
 
     @Test
-    @DisplayName("다른 실행이 부른 같은 도구의 카드도 닫고, 같은 실행이 같은 인자로 다시 부르면 새 카드 없이 앞 카드를 그대로 돌려준다")
-    void closesAcrossRunsButKeepsTheSameCallsCard() {
+    @DisplayName("다른 실행이 부른 같은 도구의 카드도 닫는다")
+    void closesAcrossRuns() {
         UUID first = ask(root, SAVE, "{\"food\":300000}").actionId();
 
-        UUID again = ask(root, SAVE, "{\"food\":300000}").actionId();
         UUID later = ask(startRun(), SAVE, "{\"food\":200000}").actionId();
 
-        assertThat(again).isEqualTo(first);
         assertThat(row(first).errorCode()).isEqualTo("replaced");
         assertThat(row(later).status()).isEqualTo(ActionStatus.PENDING);
     }
@@ -256,9 +270,21 @@ class ConnectorPendingReplaceTest {
     }
 
 
-    /** 주인 에이전트의 실행에서 부른 새 호출 하나의 판정을 묻는다. */
+    /** 그 session 의 실행에 배포 전에 만들어진 승인 줄을 준비한다. 지금은 승인 줄을 새로 만드는 판정이 없어 줄을 직접 저장한다. */
     private ConnectorPolicyAnswer ask(String session, String tool, String args) {
-        return policies.decide(PROFILE, session, session, "call_" + UUID.randomUUID(), "mcp__demo__" + tool, tool, args);
+        AgentExecution origin = executions.findAll().stream()
+            .filter(each -> session.equals(each.hermesSessionId()))
+            .findFirst()
+            .orElseThrow();
+        Instant now = Instant.now();
+        var declared = ConnectorToolPolicies.find(DECLARING, tool);
+        var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
+        var row = ConnectorAction.decided(connection, origin.agentId(), origin, "mcp__demo__" + tool, tool,
+            decision, false, Sha256.hex(UUID.randomUUID().toString()), Sha256.hex(args), now);
+        row.awaitApproval(now.plus(Duration.ofHours(24)));
+        ConnectorAction saved = new TransactionTemplate(transactionManager)
+            .execute(status -> approvalRows.storePending(row, args, declared, now));
+        return new ConnectorPolicyAnswer(false, "", saved.publicId());
     }
 
 

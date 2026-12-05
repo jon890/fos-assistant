@@ -6,8 +6,8 @@ import {
   connectorLinkHref,
   connectorAppearanceLinkHref,
   toolRiskCounts,
-} from "../../src/lib/connection.ts";
-import { formatChangeDate } from "../../src/lib/connection-release.ts";
+} from "../../packages/shared/src/lib/connection.ts";
+import { formatChangeDate } from "../../packages/shared/src/lib/connection-release.ts";
 
 const SVG =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";

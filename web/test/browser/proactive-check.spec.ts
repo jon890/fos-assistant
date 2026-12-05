@@ -106,7 +106,7 @@ test("허용되지 않은 도구가 켜져 있으면 까닭을 알리고 단추�
   page,
 }) => {
   try {
-    await prepare(page, ["terminal"]);
+    await prepare(page, ["cronjob"]);
     await page.goto(`/agents/${AGENT_CODE}`);
 
     const check = section(page);
@@ -114,7 +114,7 @@ test("허용되지 않은 도구가 켜져 있으면 까닭을 알리고 단추�
       check.getByRole("button", { name: "지금 살펴보기" }),
     ).toBeDisabled();
     await expect(
-      check.getByText("명령 실행 도구가 켜져 있어서 살펴볼 수 없어요.").first(),
+      check.getByText("도구가 켜져 있어서 살펴볼 수 없어요.", { exact: false }).first(),
     ).toBeVisible();
     await expect(
       check.getByText("위 도구 절에서 꺼 주세요.", { exact: false }).first(),
@@ -171,27 +171,6 @@ test("매일 깨우기는 처음에는 꺼져 있고 한국 시간으로 시각�
   }
 });
 
-test("격리 실행 공간이 필요한 도구를 켜면 매일 깨우기 저장을 막는 까닭을 보인다", async ({
-  page,
-}) => {
-  try {
-    await prepare(page, ["terminal"]);
-    await page.goto(`/agents/${AGENT_CODE}`);
-
-    const check = section(page);
-    await expect(
-      check.getByText(
-        "격리된 실행 공간이 준비되기 전에는 매일 깨우기를 켤 수 없어요.",
-      ),
-    ).toBeVisible();
-    await expect(
-      check.getByRole("switch", { name: "매일 깨우기 사용" }),
-    ).toBeDisabled();
-  } finally {
-    await restore(page);
-  }
-});
-
 test("켜진 깨우기가 도구 변경으로 막혀도 사용자가 끌 수 있다", async ({
   page,
 }) => {
@@ -202,7 +181,7 @@ test("켜진 깨우기가 도구 변경으로 막혀도 사용자가 끌 수 있
       { data: { enabled: true, time: "08:30" } },
     );
     expect(enabled.ok()).toBeTruthy();
-    await putTools(page, ["skills", "terminal"]);
+    await putTools(page, ["skills", "cronjob"]);
     await page.goto(`/agents/${AGENT_CODE}`);
 
     const check = section(page);

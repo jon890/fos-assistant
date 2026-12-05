@@ -5,6 +5,7 @@ const ICON_FONT =
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  transpilePackages: ["@fos/shared", "@fos/admin"],
   // Ships only the server files the app actually needs, which keeps the image small on a host
   // that is already close to its memory limit.
   output: "standalone",

@@ -245,3 +245,41 @@ test("카드를 처음 읽지 못하면 다시 읽기와 그만할래요가 보�
   await expect(card.getByLabel("GitHub token")).toBeVisible();
   await expect(card.locator("[data-slot=notice]")).toHaveCount(0);
 });
+
+const FIELDLESS = { ...CARD, oauth: null, fields: [] };
+
+test("칸이 없는 플러그인 카드는 연결하기 하나만 보이고, 확인이 통과하면 저장을 알아채 카드를 닫는다", async ({ page }) => {
+  const { conversationId, state } = await openConversation(page, FIELDLESS);
+  const started: string[] = [];
+  await page.route(`**/handoffs/${ID}/connection/start`, (route) => {
+    started.push(route.request().method());
+    state.saved = true;
+    return route.fulfill({ json: { result: "CONNECTED" } });
+  });
+
+  await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
+  const card = page.getByTestId("connection-card");
+  await expect(card.getByRole("link", { name: /외부 서비스 연결/ })).toHaveCount(0);
+  await card.getByRole("button", { name: "연결하기" }).click();
+
+  await expect(page.getByTestId("user-message").last()).toContainText("연결을 마쳤어요");
+  expect(started).toEqual(["POST"]);
+  expect(state.closes).toEqual([{ outcome: "DONE" }]);
+});
+
+test("칸이 없는 플러그인의 확인이 로그인에서 멈추면 카드를 닫지 않고 오류도 보이지 않는다", async ({ page }) => {
+  const { conversationId, state } = await openConversation(page, FIELDLESS);
+  let started = 0;
+  await page.route(`**/handoffs/${ID}/connection/start`, (route) => {
+    started += 1;
+    return route.fulfill({ json: { result: "LOGIN" } });
+  });
+
+  await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
+  const card = page.getByTestId("connection-card");
+  await card.getByRole("button", { name: "연결하기" }).click();
+
+  await expect.poll(() => started).toBe(1);
+  await expect(card.locator("[data-slot=notice]")).toHaveCount(0);
+  expect(state.closes).toEqual([]);
+});

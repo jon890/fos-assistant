@@ -1,6 +1,6 @@
 import type { AgentLabel } from "./delegation.ts";
 import { taskHeadText } from "./delegation.ts";
-import { executionStatusLabel } from "./execution-status.ts";
+import { executionStatusLabel } from "../../packages/shared/src/lib/execution-status.ts";
 
 /**
  * 「할 일」 화면의 완료한 일이다. 응답 계약은 docs/features/chat/todo-screen/design.md 의 「완료한 일 응답(PR1)」, 줄을 펼친 글은 같은

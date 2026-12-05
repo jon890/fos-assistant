@@ -5,7 +5,7 @@ import { memoryLines } from "../../src/components/chat/activity/activity-memory.
 import type {
   ExecutionEventView,
   ExecutionTreeResponse,
-} from "../../src/components/execution/execution-tree.tsx";
+} from "../../packages/shared/src/components/execution/execution-tree.tsx";
 import type { MemoryUse } from "../../src/lib/memory-use-api.ts";
 
 const MEMORY_READ = "mcp__fos_assistant__memory_read";

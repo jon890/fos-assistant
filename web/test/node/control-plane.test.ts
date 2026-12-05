@@ -5,8 +5,8 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as accessRevoked from "../../src/lib/access-revoked.ts";
-import * as controlPlaneLog from "../../src/lib/control-plane-log.ts";
-import * as controlPlaneResult from "../../src/lib/control-plane-result.ts";
+import * as controlPlaneLog from "../../packages/shared/src/lib/control-plane-log.ts";
+import * as controlPlaneResult from "../../packages/shared/src/lib/control-plane-result.ts";
 
 type ControlPlane = {
   isSignInAllowed: (email: string) => Promise<boolean>;

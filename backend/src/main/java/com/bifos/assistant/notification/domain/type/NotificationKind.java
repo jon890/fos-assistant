@@ -45,5 +45,7 @@ public enum NotificationKind {
     /** 개인 구독 토큰이 곧 끝난다. 넣은 날마다 하나만 간다(Claude 구독 스펙 REQ9). */
     SUBSCRIPTION_TOKEN_EXPIRING,
     /** 개인 구독 provider 를 부르지 못했고 다시 쓰기로 고쳐지지 않았다. 관리자에게만 가고 읽지 않은 것이 있으면 더하지 않는다(Claude 구독 스펙 REQ7). */
-    SUBSCRIPTION_UNAVAILABLE
+    SUBSCRIPTION_UNAVAILABLE,
+    /** 사람이 없는 실행이 셸 계열을 썼는데 결과 메시지가 남지 않았다. 쓴 수만 알린다(스펙 open-agent-tools REQ7). */
+    SHELL_USED
 }
