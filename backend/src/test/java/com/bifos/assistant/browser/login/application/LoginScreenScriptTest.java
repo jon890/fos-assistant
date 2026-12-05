@@ -109,6 +109,7 @@ class LoginScreenScriptTest {
             .isInstanceOf(IllegalStateException.class);
     }
 
+
     @Test
     @DisplayName("화면 요약은 정한 칸과 길이만 옮기고 모양이 다른 줄은 버리며, 최상위 문서가 아니면 읽지 않는다")
     void digestKeepsOnlyKnownFields() {

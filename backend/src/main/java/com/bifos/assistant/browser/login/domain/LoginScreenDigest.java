@@ -21,6 +21,7 @@ import java.util.Set;
  */
 public record LoginScreenDigest(String url, String title, double timeOrigin, List<Text> texts, List<Element> elements, List<Frame> frames) {
 
+
     /** 넣은 값과 글자가 같은 부분을 바꾸는 글이다. */
     public static final String MASK = "[입력한 값]";
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
@@ -82,6 +83,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
             return tag.equals("a") || role.equals("link");
         }
     }
+
 
     /** 다른 출처의 끼워진 화면 하나다. */
     public record Frame(String host, int width, int height) {
