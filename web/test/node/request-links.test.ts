@@ -82,6 +82,57 @@ test("서버가 적은 앞 답이 있으면 화면에서 닫지 않았어도 그
   assert.deepEqual(linked.waiting, []);
 });
 
+test("기다리는 사이 사람이 새 질문을 보내면 그 답은 처음 요청에 묶지 않고, 이어 가는 글 뒤의 답은 묶는다", () => {
+  const closed = linkRequests(NO_LINKS, [answer(1, 10)], null, [10], new Set());
+  const asked = linkRequests(
+    closed.links,
+    [answer(1, 10), { id: 2, role: "USER", content: "내일 날씨 알려 줘" }],
+    11,
+    [10],
+    new Set(),
+  );
+  assert.equal(asked.links.follows.size, 0);
+  // 새 요청이 왔으니 처음 요청 카드는 기다리지 않고 접는다.
+  assert.deepEqual(asked.waiting, []);
+
+  const continued = linkRequests(
+    closed.links,
+    [
+      answer(1, 10),
+      {
+        id: 2,
+        role: "USER",
+        content: "[네이버 쇼핑] 로그인했어요. 이어서 해 주세요. 다른 일은 그대로 두세요.",
+      },
+    ],
+    11,
+    [10],
+    new Set(),
+  );
+  assert.equal(continued.links.follows.get(11), 10);
+});
+
+test("닫기 전에 이미 있던 뒤 질문은 새 요청으로 보지 않는다", () => {
+  // 앞 답(10) 뒤에 다른 질문과 답(20)이 이미 있을 때 앞 답의 넘기기를 닫았다.
+  const turns: LinkTurn[] = [
+    answer(1, 10),
+    { id: 2, role: "USER", content: "다른 질문" },
+    answer(3, 20),
+  ];
+  const closed = linkRequests(NO_LINKS, turns, null, [10], new Set());
+  const next = linkRequests(
+    closed.links,
+    [
+      ...turns,
+      { id: 4, role: "USER", content: "[쇼핑] 다 했어요. 다른 일은 그대로 두세요." },
+    ],
+    21,
+    [10],
+    new Set(),
+  );
+  assert.equal(next.links.follows.get(21), 10);
+});
+
 test("연결이 돌아도 처음 요청 판정은 멈춘다", () => {
   const loop = new Map([
     [1, 2],
