@@ -53,6 +53,7 @@ public class SubtaskRunner {
     private final SubtaskTexts texts;
     private final WorkViews views;
     private final SubtaskWaits waits;
+    private final DelegatedAsks asks;
     private final LiveProperties<DelegationProperties> properties;
 
 
@@ -171,7 +172,8 @@ public class SubtaskRunner {
 
 
     /**
-     * 이번 시도의 입력이다. 하위 작업 자신의 성공한 실행이 있으면 멈췄다 이어 가는 것이라 같은 session 에 끝난 기다림의 글만 보낸다(설계 DECISION4).
+     * 이번 시도의 입력이다. 하위 작업 자신의 성공한 실행이 있으면 멈췄다 이어 가는 것이라 같은 session 에 끝난 기다림의 글과 답한 질문의 글만 보낸다(설계 DECISION4,
+     * docs/features/agent/delegated-ask/design.md 의 「멈춤과 이어 가기」).
      * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
      */
     String inputOf(DelegatedSubtask subtask) {
@@ -179,7 +181,9 @@ public class SubtaskRunner {
         if (since == null) {
             return compose(subtask);
         }
-        String input = waits.resumeInput(subtask.id(), since);
+        String waited = waits.resumeInput(subtask.id(), since);
+        String answered = asks.resumeInput(subtask, since);
+        String input = waited.isBlank() || answered.isBlank() ? waited + answered : waited + "\n\n" + answered;
         return input.isBlank() ? RESUME_FALLBACK : input;
     }
 

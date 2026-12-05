@@ -55,6 +55,8 @@ const MESSAGES: Record<string, string> = {
   PENDING_MESSAGE_NOT_FOUND: "이미 보낸 메시지예요.",
   DELIVERY_NOT_FOUND: "다시 전할 결과를 찾지 못했어요.",
   DELIVERY_NOT_RETRYABLE: "지금은 이 결과를 다시 전할 수 없어요.",
+  ASK_ALREADY_ANSWERED: "이미 답했어요.",
+  ASK_CLOSED: "끝났거나 그만둔 일이라 답할 수 없어요.",
   UNAUTHENTICATED: "로그인이 필요해요.",
   ACCESS_REVOKED: "사용이 중지된 계정이에요. 관리자에게 문의해 주세요.",
   PERSONA_STALE:
