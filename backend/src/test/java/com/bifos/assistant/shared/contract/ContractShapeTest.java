@@ -95,7 +95,7 @@ class ContractShapeTest {
     @DisplayName("본문 없이 204 로 끝나는 연산은 200 이 아니라 204 를 적는다")
     void noContentOperationsDeclare204() {
         for (String key : List.of("POST /api/v1/browser/screen/input", "DELETE /api/v1/browser", "POST /api/v1/browser/takeover",
-            "POST /api/v1/browser/give-back", "DELETE /api/v1/admin/browsers/{id}", "DELETE /api/v1/chat/conversations/{conversationId}")) {
+            "POST /api/v1/browser/give-back", "DELETE /api/v1/admin/browsers/{id}", "DELETE /api/v1/chat/conversations/{conversationId}", "POST /internal/hermes/attachment-inspect/validate")) {
             assertThat(operation(key).getResponses()).as(key).containsKey("204").doesNotContainKey("200");
         }
     }
@@ -183,5 +183,21 @@ class ContractShapeTest {
         }
         Operation close = operation("GET /internal/browser-gateway/{token}/json/close/{id}");
         assertThat(close.getResponses().get("4XX").getDescription()).contains("그대로 넘긴다");
+    }
+
+
+    @Test
+    @DisplayName("이미지 검사 응답은 JSON 이 아니라 이미지 bytes 이고 임의 JSON 값과 원고 배열 칸은 실제 모양으로 적는다")
+    void attachmentInspectAndJsonValues() {
+        var ok = operation("POST /internal/hermes/attachment-inspect").getResponses().get("200").getContent();
+        assertThat(ok.keySet()).containsExactlyInAnyOrder("image/jpeg", "image/png", "image/gif", "image/webp");
+        assertThat(ok.get("image/png").getSchema().getFormat()).isEqualTo("binary");
+        var schemas = ContractFiles.load().getComponents().getSchemas();
+        Schema<?> json = schemas.get("JsonNode");
+        assertThat(json.getType()).isNull();
+        assertThat(json.getProperties()).isNull();
+        Schema<?> canonical = schemas.get("CanonicalDraft");
+        assertThat(canonical.getProperties().get("tags").getType()).isEqualTo("array");
+        assertThat(canonical.getProperties().get("blocks").getType()).isEqualTo("array");
     }
 }
