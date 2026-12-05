@@ -436,39 +436,124 @@ export function withoutAskGuide(instructions: string): string {
 export const MODEL_GUIDE_HEADERS = ["# 답변 형식", "# 정리된 결과", "# 도구 호출", "# 도구가 실패했을 때", "# 승인 카드", "# 다시 로그인", "# 연결 카드", "# 작업 지식", "# 이 서비스의 기능", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 문제를 말하면 고치기", "# 기억", "# 개인 지식", "# 작업 마무리"] as const;
 
 /**
- * 모델 지침은 답에 복사하지 않고, Memory 본문은 기존처럼 되돌려 검증한다.
- * 알려진 절 제목이 뒤에 있으면 그 제목 직전까지 뺀다. 그룹이 본문에 넣은 `# ` 줄도 그 안에 남는다.
- * 뒤에 알려진 제목이 없으면 다음 `# ` 제목 앞에서 멈춘다. `##` 하위 제목은 제목이 아니다.
+ * 공통 지침 뒤에 이어질 수 있는 구역의 제목 앞부분이다. 여기서 지침을 멈춘다.
+ * 기억 요약, 색인, 맡길 수 있는 에이전트, 비서 이름, 물을 때 안내가 해당한다.
+ */
+const GUIDE_TAIL_PREFIXES = ["# 지금 묻는 사람", "# 더 물어볼 수 있는 것", "# 맡길 수 있는 에이전트", "# 너의 이름", "# 사용자에게 물을 때"];
+
+/**
+ * 모델 지침은 답에 복사하지 않고, 그 뒤의 Memory 본문과 제목 없는 지시는 남긴다.
+ * 알려진 절은 제목 다음에 빈 줄이 있는 것만 센다. 본문에 같은 제목을 빈 줄 없이 적어도 뒤의 실제 절까지 함께 뺀다.
+ * 다음 알려진 절이 없으면 기억 구역 앞에서 멈추고, 그것도 없으면 `##` 와 절 안의 `# ` 제목은 그 절에 포함하고 제목 없는 문단 앞에서 멈춘다.
  */
 export function withoutResponseGuide(instructions: string): string {
-  if (!instructions.startsWith(`${MODEL_GUIDE_HEADERS[0]}\n\n`)) return instructions;
-
   let rest = instructions;
-  for (const header of MODEL_GUIDE_HEADERS) {
-    const prefix = `${header}\n\n`;
-    if (!rest.startsWith(prefix)) continue;
-    rest = rest.slice(endOfGuideSection(rest, prefix.length)).replace(/^\n+/, "");
+  while (guideHeaderAt(rest, 0)) {
+    const header = MODEL_GUIDE_HEADERS.find((item) => rest.startsWith(`${item}\n\n`));
+    if (!header) break;
+    rest = rest.slice(endOfGuideSection(rest, header.length + 2)).replace(/^\n+/, "");
   }
   return rest;
 }
 
+function guideHeaderAt(text: string, at: number): boolean {
+  return MODEL_GUIDE_HEADERS.some((header) => text.startsWith(`${header}\n\n`, at));
+}
+
 function endOfGuideSection(text: string, from: number): number {
+  const known = earliestGuideHeader(text, from);
+  if (known < text.length) return known;
+  const tail = earliestTailHeading(text, from);
+  if (tail < text.length) return tail;
+  return endBeforeUntitledTail(text, from);
+}
+
+/** 제목 다음이 빈 줄인 알려진 절만 경계로 본다. 본문 예시의 한 줄 제목은 경계가 아니다. */
+function earliestGuideHeader(text: string, from: number): number {
   let earliest = text.length;
   for (const header of MODEL_GUIDE_HEADERS) {
     const marker = `\n\n${header}`;
     let at = text.indexOf(marker, from);
     while (at >= 0) {
       const after = at + marker.length;
-      if (after === text.length || text[after] === "\n") {
+      if (after === text.length || text.startsWith("\n\n", after)) {
         if (at < earliest) earliest = at;
         break;
       }
       at = text.indexOf(marker, at + 1);
     }
   }
-  if (earliest < text.length) return earliest;
-  const heading = text.indexOf("\n\n# ", from);
-  return heading < 0 ? text.length : heading;
+  return earliest;
+}
+
+/** 기억 구역처럼 공통 지침 뒤에 오는 제목이다. 그 제목 앞의 `\n\n` 에서 멈춘다. */
+function earliestTailHeading(text: string, from: number): number {
+  let earliest = text.length;
+  const consider = (headingAt: number) => {
+    if (!isTailHeading(text, headingAt)) return;
+    const boundary = headingAt === from ? headingAt : headingAt - 2;
+    if (boundary < earliest) earliest = boundary;
+  };
+  consider(from);
+  let at = text.indexOf("\n\n# ", from);
+  while (at >= 0) {
+    consider(at + 2);
+    at = text.indexOf("\n\n# ", at + 3);
+  }
+  return earliest;
+}
+
+function isTailHeading(text: string, at: number): boolean {
+  if (!text.startsWith("# ", at) || text.startsWith("## ", at)) return false;
+  const lineEnd = text.indexOf("\n", at);
+  const line = text.slice(at, lineEnd < 0 ? text.length : lineEnd);
+  return GUIDE_TAIL_PREFIXES.some((prefix) => line.startsWith(prefix));
+}
+
+/** `##` 한 덩어리와 절 안의 `# ` 제목은 포함하고, 제목 없는 문단이나 뒤 구역 제목 앞에서 멈춘다. */
+function endBeforeUntitledTail(text: string, from: number): number {
+  let scan = from;
+  while (scan < text.length) {
+    if (startsWithSubheading(text, scan) || startsWithInnerHeading(text, scan)) {
+      const paragraphEnd = endOfOwnedParagraph(text, scan);
+      if (paragraphEnd < 0) return text.length;
+      const next = paragraphEnd + 2;
+      if (next >= text.length) return text.length;
+      if (startsWithSubheading(text, next) || startsWithInnerHeading(text, next)) {
+        scan = next;
+        continue;
+      }
+      return paragraphEnd;
+    }
+    const nextBreak = text.indexOf("\n\n", scan);
+    if (nextBreak < 0) return text.length;
+    const next = nextBreak + 2;
+    if (startsWithSubheading(text, next) || startsWithInnerHeading(text, next)) {
+      scan = next;
+      continue;
+    }
+    return nextBreak;
+  }
+  return text.length;
+}
+
+function endOfOwnedParagraph(text: string, headingAt: number): number {
+  const lineEnd = text.indexOf("\n", headingAt);
+  if (lineEnd < 0) return -1;
+  const paragraphStart = text.startsWith("\n", lineEnd + 1) ? lineEnd + 2 : lineEnd + 1;
+  return text.indexOf("\n\n", paragraphStart);
+}
+
+function startsWithSubheading(text: string, at: number): boolean {
+  return text.startsWith("## ", at);
+}
+
+function startsWithInnerHeading(text: string, at: number): boolean {
+  if (!text.startsWith("# ", at) || text.startsWith("## ", at)) return false;
+  const lineEnd = text.indexOf("\n", at);
+  const line = text.slice(at, lineEnd < 0 ? text.length : lineEnd);
+  if (GUIDE_TAIL_PREFIXES.some((prefix) => line.startsWith(prefix))) return false;
+  return !MODEL_GUIDE_HEADERS.some((header) => line === header);
 }
 
 /** 대화 실행의 turn 전용 지시 끝에 붙는 오늘 날짜 줄이다. `TurnDate.line` 의 모양과 같아야 한다. */
