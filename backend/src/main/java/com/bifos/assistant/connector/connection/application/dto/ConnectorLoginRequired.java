@@ -32,6 +32,12 @@ public class ConnectorLoginRequired extends ApiException {
     }
 
 
+    /** 확인 도구가 사람이 해야 하는 화면에서 멈췄다는 결과인가. 로그인으로 이어 갈 수 없는 모양도 포함한다. 연결을 저장하면 안 된다. */
+    public static boolean stoppedForHuman(JsonNode result) {
+        return result != null && result.isObject() && "HUMAN_ACTION_REQUIRED".equals(result.path("status").asString(""));
+    }
+
+
     /** 확인 도구의 성공 결과가 로그인에서 멈춘 모양이면 그 탭을 담아 돌려준다. */
     public static Optional<ConnectorLoginRequired> of(JsonNode result) {
         if (result == null || !result.isObject() || !"HUMAN_ACTION_REQUIRED".equals(result.path("status").asString(""))) {

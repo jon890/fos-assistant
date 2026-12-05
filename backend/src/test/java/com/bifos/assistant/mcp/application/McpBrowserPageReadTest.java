@@ -13,12 +13,12 @@ import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -124,16 +124,15 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("읽는 사이에 탭이 플러그인이 맡는 사이트로 옮겨졌으면 읽은 내용을 돌려주지 않는다")
+    @DisplayName("읽은 문서가 플러그인이 맡는 사이트의 것이면 읽은 내용을 돌려주지 않는다")
     void dropsContentWhenTabMovedToOwnedSite() {
         when(tabs.read(7L, "A1")).thenReturn(new PageRead(PageReadStatus.OK, "shop.example.com", "제목", "비밀 내용", false, List.of(), false, "S1"));
-        when(ownedSites.refuse(eq(caller), eq("A1"), anyMap()))
-            .thenReturn(false, true);
+        when(ownedSites.refuseRead(eq(caller), any(PageRead.class), anyMap())).thenReturn(true);
 
         tools.read(caller, "A1");
 
         assertThat(sites.site(31L, "call_1")).isEmpty();
-        verify(ownedSites, times(2)).refuse(eq(caller), eq("A1"), anyMap());
+        verify(ownedSites).refuseRead(eq(caller), any(PageRead.class), anyMap());
     }
 
 

@@ -235,7 +235,7 @@ public class McpBrowserTabTools {
             failure.putAll(unavailable());
             return null;
         }
-        if (ownedSites.refuse(caller, tabId, failure)) { // 읽는 사이 탭이 옮겨졌을 수 있어 읽은 뒤 다시 판정하고 맞으면 내용을 버린다
+        if (read.status() == PageReadStatus.OK && ownedSites.refuseRead(caller, read, failure)) { // 읽은 문서의 사이트로 다시 판정한다. 맞거나 알 수 없으면 내용을 버린다
             return null;
         }
         Optional<LoginSignal> signal = loginSignal.check(caller, tabId, read);

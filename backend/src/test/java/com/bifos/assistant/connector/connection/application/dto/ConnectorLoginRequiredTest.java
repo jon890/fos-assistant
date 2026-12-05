@@ -37,4 +37,13 @@ class ConnectorLoginRequiredTest {
             "{\"status\":\"HUMAN_ACTION_REQUIRED\",\"handoff\":{\"code\":\"X\",\"need\":\"login\",\"tab\":\"AB12\",\"x\":1}}"))).isEmpty();
         assertThat(ConnectorLoginRequired.of(null)).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("로그인이 아닌 사람 화면에서 멈춘 결과도 사람이 해야 하는 멈춤으로 읽어 저장을 막게 한다")
+    void detectsAnyHumanStop() {
+        assertThat(ConnectorLoginRequired.stoppedForHuman(JSON.readTree(
+            "{\"status\":\"HUMAN_ACTION_REQUIRED\",\"handoff\":{\"code\":\"X\",\"need\":\"device_check\",\"tab\":\"AB12\"}}"))).isTrue();
+        assertThat(ConnectorLoginRequired.stoppedForHuman(JSON.readTree("{\"ok\":true}"))).isFalse();
+    }
 }

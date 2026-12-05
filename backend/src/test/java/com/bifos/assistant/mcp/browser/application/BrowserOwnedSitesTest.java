@@ -21,6 +21,9 @@ import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,6 +94,27 @@ class BrowserOwnedSitesTest {
 
         assertThat(sites.refusal(caller, GMAIL).orElseThrow().toString()).contains("unavailable");
         verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("읽은 문서의 사이트를 플러그인이 맡거나 사이트를 알 수 없거나 확인하지 못하면 읽은 결과를 버린다")
+    void refuseReadFailsClosed() {
+        when(owners.owner(OWNER, "https://mail.example.com/")).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", true, "/connections/gmail")));
+        when(owners.owner(OWNER, "https://example.com/")).thenReturn(Optional.empty());
+        Map<String, Object> failure = new HashMap<>();
+
+        assertThat(sites.refuseRead(caller, read("mail.example.com"), failure)).isTrue();
+        assertThat(sites.refuseRead(caller, read("example.com"), new HashMap<>())).isFalse();
+        assertThat(sites.refuseRead(caller, read(""), new HashMap<>())).isTrue();
+        when(owners.owner(OWNER, "https://example.com/")).thenThrow(new IllegalStateException("catalog"));
+        assertThat(sites.refuseRead(caller, read("example.com"), new HashMap<>())).isTrue();
+    }
+
+
+    private static PageRead read(String site) {
+        return new PageRead(
+            PageReadStatus.OK, site, "t", "x", false, List.of(), false, "S1");
     }
 
 
