@@ -7,6 +7,12 @@
 - **현재 규칙의 원본**: [작업 지식 스펙](../features/memory/task-knowledge/spec.md) 의 DECISION4, DECISION14, DECISION18, DECISION31, DECISION33 과 [설계](../features/memory/task-knowledge/design.md) 의 "데이터", "모델 도구", "남기기", "실패 harness". 구현한 뒤에는 [기억](../features/memory/memory/README.md) 과 [`data-schema.md`](../../backend/docs/data-schema.md) 의 `memory` 절
 - [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-direct-save](ADR-20261204-memory-direct-save.md) 의 바로 저장 판정에 개인 작업 지식의 예외를 둔다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 에 조립에 들지 않는 `task-knowledge` collection 을, [ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md) 에 평문인 서비스 공용 범위를, [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에 복구 어휘 `workaround` 를 더한다. 아직 구현하지 않았다
 
+### 2026-12-05 개정: 공용 playbook 의 운영 원본
+
+전환 배포 뒤에는 `SERVICE` 범위에 사이트별 Markdown 파일 원문을 두고 `task_knowledge_read` 가 개인 요령 다음에 공용 파일을 읽는다. 배포 파일은 전환 때 한 번 초기값으로 쓴다. 초기화는 DB 에 이미 있는 파일을 보존하고 이후 배포와 재시작은 공용 DB 파일과 이력을 유지한다. 관리자가 배포를 기다리지 않고 고친 내용을 다음 실행에서 바로 쓰려는 결정이다.
+
+관리자의 직접 편집, 이전 버전으로 되돌리기, 제안 반영은 같은 공용 파일을 바꾼다. 관리자는 제안과 현재 파일을 함께 보고 저장하며, 파일의 버전 기록을 남긴다. 개인 요령, 공용 저장 범위와 읽기 권한, 제안의 개인 정보 경계는 아래 결정에서 이어받는다. 적용할 순서와 동시 편집 계약은 [스펙](../features/memory/task-knowledge/spec.md) 과 [설계](../features/memory/task-knowledge/design.md) 에 둔다.
+
 ### 결정
 
 **저장소 playbook 은 `backend/src/main/resources/playbooks/` 의 파일, 개인 작업 지식은 `memory` 의 `USER` 범위 `task-knowledge` collection 문서, 공용 작업 지식과 고침 제안은 `memory` 의 새 범위 `SERVICE` 의 평문 문서로 둔다. 셋 모두 실행의 조립에 들지 않고 Control Plane MCP 도구 `task_knowledge_read` 로만 읽힌다. 개인 작업 지식은 사람의 승인 없이 늘 바로 쓰고, 바깥 글을 읽은 대화에서 쓴 것은 기억과 같은 출처 표시를 남긴다.**
