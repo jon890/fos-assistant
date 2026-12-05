@@ -27,6 +27,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -165,14 +166,23 @@ public class MemoryCaptureService {
             .flatMap(row -> row.replacedMemoryIds().stream())
             .distinct()
             .toList());
+        Instant now = clock.instant();
         return rows.stream()
-            .filter(row -> byId.containsKey(row.memoryId()))
-            .map(row -> new CapturedMemory(row, byId.get(row.memoryId()), shownReplaced(user, row, byId.get(row.memoryId()))
-                .stream()
-                .filter(titles::containsKey)
-                .map(titles::get)
-                .toList()))
+            .filter(row -> shown(row, byId.get(row.memoryId())))
+            .map(row -> MemoryCaptureKind.forgetting(row.kind())
+                ? new CapturedMemory(row, byId.get(row.memoryId()), List.of(), forgetting.undoable(row, now))
+                : new CapturedMemory(row, byId.get(row.memoryId()), shownReplaced(user, row, byId.get(row.memoryId()))
+                    .stream()
+                    .filter(titles::containsKey)
+                    .map(titles::get)
+                    .toList(), true))
             .toList();
+    }
+
+
+    /** 지우기 기록은 확정되어 줄이 없어도 「지웠어요」 줄로 보인다. 그 밖의 기록은 줄이 있고 지우기 대기가 아닐 때만 보인다. 지운 글이 다시 보이지 않게 한다. */
+    private static boolean shown(MemoryCapture row, Memory memory) {
+        return MemoryCaptureKind.forgetting(row.kind()) || memory != null && memory.status() != MemoryStatus.FORGOTTEN;
     }
 
 

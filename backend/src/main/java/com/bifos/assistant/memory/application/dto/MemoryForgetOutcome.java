@@ -1,6 +1,6 @@
 package com.bifos.assistant.memory.application.dto;
 
-/** 대화의 기억 지우기와 승인한 기억 지우기의 결과다(docs/features/memory/memory-capture-rules/design.md 의 「바로 지우기와 되돌리기」). */
+/** 대화의 기억 지우기의 결과다(docs/features/memory/memory-capture-rules/design.md 의 「바로 지우기와 되돌리기」). */
 public enum MemoryForgetOutcome {
     /** 지웠다. 지우기 대기로 바꿨고 되돌리기 시간이 지나면 확정된다. */
     FORGOTTEN,
@@ -17,9 +17,5 @@ public enum MemoryForgetOutcome {
     /** 남길 본문이나 요약에 비밀값이 있어 고치지 않았다. */
     SECRET_REFUSED,
     /** 주인 데이터 key 를 풀지 못해 일부 지우기를 하지 못했다. */
-    ENCRYPTION_UNAVAILABLE,
-    /** 승인 카드를 띄운 뒤 그 기억을 고쳐, 카드에 보인 내용과 달라 지우지 않았다. */
-    CHANGED,
-    /** 이미 없거나 지울 권한이 없어 지우지 않았다. */
-    GONE
+    ENCRYPTION_UNAVAILABLE
 }

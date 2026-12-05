@@ -251,46 +251,6 @@ public class MemoryForgetting {
     }
 
 
-    /**
-     * 승인 카드가 띄울 지우기 대상을 읽는다. 승인 카드 코드와 함께 지운다.
-     *
-     * @throws ApiException 없거나 남의 것이거나 문서면 MEMORY_NOT_FOUND, 그룹 기억인데 관리자가 아니면 FORBIDDEN
-     */
-    @Transactional(readOnly = true)
-    public Memory target(CurrentUser user, Long id) {
-        Memory memory = memories.findById(id).filter(found -> listed(user, found)).orElseThrow(MemoryForgetting::notFound);
-        if (memory.scope() == MemoryScope.GROUP && !user.isAdmin()) {
-            throw new ApiException(ErrorCode.FORBIDDEN, "this action is limited to the group admin");
-        }
-        return memory;
-    }
-
-
-    /** 승인한 지우기를 한다. 승인 카드 코드와 함께 지운다. */
-    @Transactional
-    public MemoryForgetOutcome forget(CurrentUser user, Long id, int expectedRevision) {
-        Optional<Memory> found = memories.findByIdForUpdate(id)
-            .filter(memory -> listed(user, memory) && (memory.scope() != MemoryScope.GROUP || user.isAdmin()));
-        if (found.isEmpty()) {
-            return MemoryForgetOutcome.GONE;
-        }
-        Memory memory = found.get();
-        if (memory.revision() != expectedRevision) {
-            return MemoryForgetOutcome.CHANGED;
-        }
-        revisionWriter.beforeDelete(user, memory);
-        memories.delete(memory);
-        return MemoryForgetOutcome.FORGOTTEN;
-    }
-
-
-    private static boolean listed(CurrentUser user, Memory memory) {
-        return memory.isReadableBy(user.id(), user.groupId())
-            && memory.entryType() == MemoryEntryType.MEMORY
-            && (memory.status() == MemoryStatus.ACCEPTED || memory.status() == MemoryStatus.PROPOSED);
-    }
-
-
     /** 쓰는 중 주제 문서인가. 기억 항목이거나 문서이고, 받아들였고, 대체되지 않았다. 출처 원문과 제안, 거절, 대기 줄은 아니다. */
     private static boolean topicDocument(Memory memory) {
         return memory.status() == MemoryStatus.ACCEPTED
@@ -338,11 +298,6 @@ public class MemoryForgetting {
     /** 버전 기록의 시각 칸(DATETIME(6))과 같은 정밀도다. 지운 때 표시를 시각으로 다시 찾으므로 저장 전후 값이 같아야 한다. */
     private Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MICROS);
-    }
-
-
-    private static ApiException notFound() {
-        return new ApiException(ErrorCode.MEMORY_NOT_FOUND, "no such memory");
     }
 
 

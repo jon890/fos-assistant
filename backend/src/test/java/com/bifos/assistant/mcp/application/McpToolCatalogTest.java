@@ -10,7 +10,6 @@ import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorAttachRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorListing;
-import com.bifos.assistant.mcp.application.port.MemoryForgetRequests;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -59,7 +58,7 @@ class McpToolCatalogTest {
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
+            new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class)),
@@ -137,7 +136,7 @@ class McpToolCatalogTest {
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
+            new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class)),

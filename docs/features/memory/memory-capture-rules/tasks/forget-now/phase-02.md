@@ -46,7 +46,7 @@
 ### 4. 기억 기록 API
 
 - `MemoryCaptureService.capturesOf` 가 지우기 기록은 줄이 없어도(확정 뒤) 낸다. `CapturedMemory.memory` 는 null 일 수 있다. `CapturedMemory` 에 `undoable` 을 더하고 지우기 기록은 `MemoryForgetting.undoable`, 그 밖은 참이다
-- `ChatDtos.MemoryCaptureView` 에 `undoable` 을 더한다. 지우기 기록은 본문을 빈 글로, 줄이 없거나 대기가 아니면 제목도 빈 글로 내고 `status` 는 줄이 없거나 대기면 `FORGOTTEN` 이다
+- `ChatDtos.MemoryCaptureView` 에 `undoable` 을 더한다. 지우기 기록은 본문을 빈 글로, 줄이 없으면(확정 뒤) 제목도 빈 글로 내고 `status` 는 줄이 없거나 대기면 `FORGOTTEN` 이다. 대기 줄과 일부 지운 줄은 제목을 낸다(제목은 지운 값이 아니다)
 - `DeployCheckCleaner.forgetCaptured` 가 `row.capture().memoryId()` 로 묶고, 지우기 기록이 있는 기억은 `MemoryForgetting.settle` 로 확정한 뒤 남은 줄이 있으면 지운다
 
 ### 5. 확정을 부르는 자리
