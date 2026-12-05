@@ -177,6 +177,13 @@ public class BrowserRelogin {
             record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
             return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, site, LoginStep.UNKNOWN, null, null);
         }
+        if (last.step() != LoginStep.DONE && last.form() != null && last.progress().submitted().isEmpty() && !last.form().hasLoginFields()) {
+            // 같은 주소로 새로 연 탭에 제출 전부터 넣을 칸이 없다. 멈춘 탭이 로그인 전 옛 화면일 수 있다. 값을 풀지 않았으므로 실패로 기록하지 않고,
+            // 로그인됐는지는 코드가 정하지 않는다. 에이전트 도구는 로그인 탭을 닫고 멈춘 탭을 새로 고쳐 모델이 화면으로 판단하게 하고, 그 밖의
+            // 부르는 쪽은 지금처럼 카드가 로그인 탭을 이어받는다
+            log.info("relogin found no login fields site={}", site);
+            return new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, site, last.step(), last.progress(), loginTab);
+        }
         SavedLoginReason reason = fill.result(userId, site, last);
         if (last.step() == LoginStep.DONE) {
             close(userId, loginTab);
