@@ -60,6 +60,15 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
         Long conversationId, Collection<Long> executionIds, MessageRole role);
 
 
+    /** 그 대화의 그 번호부터 끝까지의 줄이다. 번호 순이다. */
+    List<ChatMessage> findByConversationIdAndIdGreaterThanEqualOrderByIdAsc(Long conversationId, Long fromId);
+
+
+    /** 그 번호 앞에서 turn 을 여는 가장 가까운 줄(steer 가 아닌 내 글이나 알림 줄)이다. */
+    Optional<ChatMessage> findFirstByConversationIdAndIdLessThanAndRoleInAndSteerStateIsNullOrderByIdDesc(
+        Long conversationId, Long beforeId, Collection<MessageRole> roles);
+
+
     /** 그 대화에서 그 실행이 남긴 그 역할의 가장 최근 줄이다. */
     Optional<ChatMessage> findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(
         Long conversationId, Long executionId, MessageRole role);
