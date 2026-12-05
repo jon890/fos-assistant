@@ -26,17 +26,18 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 개인 지식 처음 채우기 작업이다(ADR-20261203 / personal-knowledge). 규칙은 {@code docs/features/proactive/personal-knowledge/design.md} 의
  * 「처음 채우기(PR1)」 가 갖는다.
+ *
+ * <p>예약해 돌리지 않는다. 먼저 살펴보기는 기억을 쓰지 않으므로 이 실행이 남길 수 있는 것이 없다(ADR-20261204 / memory-auto-save). 테이블과 함께
+ * 지우는 일은 테이블 지우기 순서(ADR-20261202 / table-drop-steps)대로 뒤 PR 이 한다.
  *
  * <p>배포 마이그레이션이 넣은 {@code knowledge_seed} 줄을 한 번에 하나씩 돌린다. 한 차례는 먼저 도는 줄의 살펴보기가 끝났는지 보고 끝났으면 결과를 적는다.
  * 도는 줄이 없을 때만 기다리는 줄 하나를 골라 그 사용자의 기본 비서로 살펴보기 계기 {@code KNOWLEDGE_SEED} 를 연다. 끝남을 사건이 아니라 다음
@@ -79,23 +80,6 @@ public class KnowledgeSeedRunner {
     private final DeployIntake intake;
     private final TransactionTemplate transactions;
     private final Clock clock;
-
-    private final AtomicBoolean running = new AtomicBoolean();
-
-
-    @Scheduled(cron = "${assistant.knowledge-seed.run-cron}")
-    public void runScheduled() {
-        if (!running.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            runOnce();
-        } catch (RuntimeException ex) {
-            log.warn("처음 채우기 차례가 실패했다", ex);
-        } finally {
-            running.set(false);
-        }
-    }
 
 
     /** 한 차례다. 도는 줄을 정리하고, 도는 줄이 남지 않았으면 기다리는 줄 하나를 연다. */

@@ -1,0 +1,363 @@
+package com.bifos.assistant.orchestration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.orchestration.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 하위 작업 안에서 맡긴 실행(손자)의 질문에 답하면 손자 session 부터 이어 가고, 그 결과를 받아 하위 작업 자신이 이어 가는 것을 본다
+ * (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」, 스펙 REQ3, REQ4).
+ *
+ * <p>질문을 올리는 도구는 아직 켜지 않았으므로 손자 실행이 도는 동안 {@link DelegatedAsks#open} 으로 질문을 연다. 하위 작업 자리를 2로 낮춰, 다른 일이
+ * 자리를 쥐고 있어도 손자 이어 가기가 멈춘 하위 작업의 자리를 쓰는지 본다.
+ */
+@BackendIntegrationTest
+@OverrideProperties("assistant.delegation.max-running-subtasks=2")
+class DelegatedAskGrandchildTest extends SubtaskTestSupport {
+
+    private static final String HELPER = "subtask-helper";
+    private static final AskContent CARD = AskContent.of(List.of(new AskContent.Question(
+        "결제 카드", "어느 카드 결제만 넣을까요?", "결제 카드가 둘이에요", false,
+        List.of(new AskContent.Option("국민카드", null, null, true), new AskContent.Option("현대카드", null, null, false)),
+        "지난달 내역이 국민카드 위주예요")));
+
+    @Autowired
+    DelegatedAsks asks;
+
+    @Autowired
+    DelegatedAskAnswers answers;
+
+    @Autowired
+    WorkViews works;
+
+    @Autowired
+    DelegatedTaskCards cards;
+
+    @Autowired
+    SubtaskExecutionRepository subtaskExecutions;
+
+    @Autowired
+    AgentDelegationService delegations;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    private ExecutorService pool;
+    private Agent helper;
+
+
+    @BeforeEach
+    void setUp() {
+        pool = Executors.newVirtualThreadPerTaskExecutor();
+        helper = agents.save(Agent.of(HELPER, "도우미", HELPER, "http://agent-runtime.test/p/" + HELPER, CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+    }
+
+
+    @AfterEach
+    void closePool() {
+        gates.values().forEach(latch -> latch.countDown());
+        pool.close();
+        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
+    }
+
+
+    @Test
+    @DisplayName("손자가 묻고 부모가 끝나면 멈추고, 답하면 손자 session 이 답만 받아 이어 간 뒤 부모 session 이 그 결과를 받아 끝낸다")
+    void resumesGrandchildThenParent() throws Exception {
+        AgentExecution origin = originTurn();
+        Long workId = create(origin, step(held("[부모]")));
+        AgentExecution parentRun = parentRun(workId);
+        AgentExecution asked = askingGrandchild(parentRun, "[손자]");
+        release("[부모]");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "손자의 열린 질문으로 멈춘다");
+
+        assertThat(view(origin, asked.id())).satisfies(ask -> {
+            assertThat(ask.agentId()).as("손자의 질문은 손자 에이전트의 이름표를 단다").isEqualTo(helper.id());
+            assertThat(ask.state()).isEqualTo(AskState.OPEN);
+        });
+        assertThat(lineState(origin, workId)).as("손자의 열린 질문이 있는 부모 줄은 확인 필요다").isEqualTo(SubtaskLineState.NEEDS_ACTION);
+        long messagesBefore = messages.count();
+
+        answer(origin, workId, asked.id(), "국민카드");
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "손자와 부모가 차례로 이어 가 끝난다");
+        List<HermesRunCommand> grandchildRuns = runsIn(asked.hermesSessionId());
+        assertThat(grandchildRuns).hasSize(2);
+        assertThat(grandchildRuns.get(1).input())
+            .contains("사람이 질문 카드에 답했다").contains("결제 카드: 국민카드").doesNotContain("[부모]");
+        List<HermesRunCommand> parentRuns = runsIn(row(workId, 0).runtimeSessionId());
+        assertThat(parentRuns).hasSize(2);
+        assertThat(parentRuns.get(1).input()).contains("맡긴 실행(도우미)이 답을 받아 이어 간 결과").contains("다른 답")
+            .doesNotContain("결제 카드: 국민카드");
+        assertThat(stub().received().indexOf(grandchildRuns.get(1))).isLessThan(stub().received().indexOf(parentRuns.get(1)));
+
+        AgentExecution resumed = executions.findAll().stream()
+            .filter(e -> e.hermesSessionId().equals(asked.hermesSessionId()) && !e.id().equals(asked.id()))
+            .findFirst().orElseThrow();
+        assertThat(resumed.parentExecutionId()).as("손자 이어 가기의 부모는 물은 손자의 부모다").isEqualTo(parentRun.id());
+        AgentExecution result = executions.findById(row(workId, 0).resultExecutionId()).orElseThrow();
+        assertThat(result.parentExecutionId()).as("하위 작업은 자신의 실행으로 끝난다").isEqualTo(origin.id());
+        assertThat(messages.count()).isEqualTo(messagesBefore);
+
+        // 제출하기 전에 멈춘 시도는 답을 보지 못했으므로 이어 간 것으로 세지 않는다
+        Instant answeredAt = jdbc.queryForObject("SELECT ask_answered_at FROM agent_execution WHERE id = ?", Timestamp.class, asked.id())
+            .toInstant();
+        Long subtaskId = row(workId, 0).id();
+        assertThat(subtaskExecutions.countStartedInSessionSince(subtaskId, asked.hermesSessionId(), answeredAt)).isEqualTo(1);
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED', submitted_at = NULL WHERE id = ?", resumed.id());
+        assertThat(subtaskExecutions.countStartedInSessionSince(subtaskId, asked.hermesSessionId(), answeredAt)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("두 손자가 물으면 하나만 답해서는 다시 돌지 않고, 둘 다 답하면 먼저 답한 손자부터 이어 간 뒤 부모가 둘의 결과를 받는다")
+    void waitsForAllAnswersAndResumesInAnswerOrder() throws Exception {
+        AgentExecution origin = originTurn();
+        Long workId = create(origin, step(held("[부모2]")));
+        AgentExecution parentRun = parentRun(workId);
+        AgentExecution first = askingGrandchild(parentRun, "[손자A]");
+        AgentExecution second = askingGrandchild(parentRun, "[손자B]");
+        release("[부모2]");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
+
+        answer(origin, workId, second.id(), "현대카드");
+        scheduler.sweepOnce();
+        assertThat(row(workId, 0).status()).as("열린 질문이 남으면 다시 줄 서지 않는다").isEqualTo(SubtaskStatus.PAUSED);
+        answer(origin, workId, first.id(), "국민카드");
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "두 손자와 부모가 이어 가 끝난다");
+        HermesRunCommand secondResume = runsIn(second.hermesSessionId()).get(1);
+        HermesRunCommand firstResume = runsIn(first.hermesSessionId()).get(1);
+        HermesRunCommand parentResume = runsIn(row(workId, 0).runtimeSessionId()).get(1);
+        assertThat(secondResume.input()).contains("결제 카드: 현대카드").doesNotContain("국민카드");
+        assertThat(firstResume.input()).contains("결제 카드: 국민카드").doesNotContain("현대카드");
+        List<HermesRunCommand> received = stub().received();
+        assertThat(received.indexOf(secondResume)).as("먼저 답한 손자부터").isLessThan(received.indexOf(firstResume));
+        assertThat(received.indexOf(firstResume)).isLessThan(received.indexOf(parentResume));
+        assertThat(parentResume.input().split("맡긴 실행\\(도우미\\)이 답을 받아 이어 간 결과", -1)).hasSize(3);
+    }
+
+
+    @Test
+    @DisplayName("손자 이어 가기의 첫 시도가 Hermes 바쁨이면 다음 시도도 같은 손자 session 에 답을 보낸다")
+    void retriesGrandchildAfterHermesBusy() throws Exception {
+        AgentExecution origin = originTurn();
+        Long workId = create(origin, step(held("[부모3]")));
+        AgentExecution asked = askingGrandchild(parentRun(workId), "[손자3]");
+        release("[부모3]");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
+
+        stub().willFail(new ApiException(ErrorCode.HERMES_BUSY, "busy"));
+        answer(origin, workId, asked.id(), "국민카드");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.WAITING && runsIn(asked.hermesSessionId()).size() == 2,
+            "바빠 다시 줄 선다");
+
+        stub().reset();
+        answerByMarks();
+        scheduler.sweepOnce();
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "훑기 뒤 손자와 부모가 이어 가 끝난다");
+        HermesRunCommand retried = stub().received().getFirst();
+        assertThat(retried.sessionId()).as("바빠 받지 못한 답을 같은 손자 session 에 다시 보낸다").isEqualTo(asked.hermesSessionId());
+        assertThat(retried.input()).contains("결제 카드: 국민카드");
+    }
+
+
+    @Test
+    @DisplayName("손자 이어 가기가 실패하면 하위 작업은 실패하지 않고 부모가 실패 글을 받아 이어 간다")
+    void parentReceivesGrandchildFailure() throws Exception {
+        AgentExecution origin = originTurn();
+        Long workId = create(origin, step(held("[부모4]")));
+        AgentExecution asked = askingGrandchild(parentRun(workId), "[손자4]");
+        release("[부모4]");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
+
+        String grandchildSession = asked.hermesSessionId();
+        stub().willAnswer(command -> result(
+            command.sessionId(), command.sessionId().equals(grandchildSession) ? "failed" : "completed", "답"));
+        answer(origin, workId, asked.id(), "국민카드");
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "부모가 이어 가 끝난다");
+        assertThat(executions.findAll().stream()
+            .filter(e -> grandchildSession.equals(e.hermesSessionId()) && !e.id().equals(asked.id())))
+                .singleElement().extracting(AgentExecution::status).isEqualTo(ExecutionStatus.FAILED);
+        assertThat(runsIn(row(workId, 0).runtimeSessionId()).get(1).input()).contains("맡긴 실행(도우미)이 이어 가다 실패했다");
+    }
+
+
+    @Test
+    @DisplayName("부모가 도는 동안 손자 질문에 답하면 부모가 끝날 때 멈추지 않고 손자, 부모 순으로 이어 간다")
+    void answerDuringParentRunResumesGrandchild() throws Exception {
+        AgentExecution origin = originTurn();
+        Long workId = create(origin, step(held("[부모5]")));
+        AgentExecution asked = askingGrandchild(parentRun(workId), "[손자5]");
+        answer(origin, workId, asked.id(), "국민카드");
+        release("[부모5]");
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "손자와 부모가 이어 가 끝난다");
+        assertThat(runsIn(asked.hermesSessionId())).hasSize(2).last().extracting(HermesRunCommand::input).asString()
+            .contains("결제 카드: 국민카드");
+        assertThat(runsIn(row(workId, 0).runtimeSessionId())).hasSize(2).last().extracting(HermesRunCommand::input).asString()
+            .contains("맡긴 실행(도우미)이 답을 받아 이어 간 결과");
+    }
+
+
+    @Test
+    @DisplayName("다른 일이 하위 작업 자리를 쥐어 자리가 모두 찼어도 손자 이어 가기는 멈춘 하위 작업의 자리로 돈다")
+    void grandchildResumeUsesSubtaskSlot() throws Exception {
+        AgentExecution origin = originTurn();
+        Long workId = create(origin, step(held("[부모6]")));
+        AgentExecution asked = askingGrandchild(parentRun(workId), "[손자6]");
+        release("[부모6]");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
+        Long other = create(origin, step(held("[다른일]")));
+        eventually(() -> submitted("[다른일]"), "다른 일이 자리 하나를 쥔다");
+
+        answer(origin, workId, asked.id(), "국민카드");
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "손자와 부모가 이어 가 끝난다");
+        assertThat(runsIn(asked.hermesSessionId())).hasSize(2);
+        assertThat(row(other, 0).status()).isEqualTo(SubtaskStatus.RUNNING);
+        release("[다른일]");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업 아래 도는 실행이 있으면 그 안의 새 실행은 지금처럼 하위 작업 자리를 하나 더 쓴다")
+    void runningSubtaskStillCountsNewDescendant() {
+        AgentExecution origin = originTurn();
+        Long first = create(origin, step(held("[자리1]")));
+        Long second = create(origin, step(held("[자리2]")));
+        eventually(() -> submitted("[자리1]") && submitted("[자리2]"), "둘이 자리 둘을 쥔다");
+
+        assertThat(store.full(dad.id(), row(first, 0).id())).as("도는 실행이 있는 하위 작업 안의 새 실행은 거절된다").isTrue();
+        release("[자리1]");
+        release("[자리2]");
+        eventually(() -> row(first, 0).status() == SubtaskStatus.SUCCEEDED && row(second, 0).status() == SubtaskStatus.SUCCEEDED,
+            "둘이 끝난다");
+    }
+
+
+    @Test
+    @DisplayName("이어 간 손자가 다시 물으면 다시 멈추고, 그 답으로 같은 손자 session 이 한 번 더 이어 간 뒤 부모는 마지막 결과만 받는다")
+    void grandchildAsksAgain() throws Exception {
+        AgentExecution origin = originTurn();
+        Long workId = create(origin, step(held("[부모7]")));
+        AgentExecution asked = askingGrandchild(parentRun(workId), "[손자7]");
+        release("[부모7]");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
+
+        String grandchildSession = asked.hermesSessionId();
+        stub().willAnswer(command -> {
+            if (grandchildSession.equals(command.sessionId()) && command.input().contains("결제 카드: 국민카드")) {
+                AgentExecution resuming = executions.findAll().stream()
+                    .filter(e -> grandchildSession.equals(e.hermesSessionId()) && e.status() == ExecutionStatus.RUNNING)
+                    .findFirst().orElseThrow();
+                transactions.execute(status -> asks.open(resuming.id(), CARD));
+                return result(command.sessionId(), "completed", "다시 물었다");
+            }
+            return result(command.sessionId(), "completed", "마지막 답");
+        });
+        answer(origin, workId, asked.id(), "국민카드");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED && runsIn(grandchildSession).size() == 2, "다시 물어 멈춘다");
+
+        AgentExecution again = executions.findAll().stream()
+            .filter(e -> grandchildSession.equals(e.hermesSessionId()) && !e.id().equals(asked.id()))
+            .findFirst().orElseThrow();
+        assertThat(view(origin, again.id()).state()).isEqualTo(AskState.OPEN);
+        assertThat(lineState(origin, workId)).isEqualTo(SubtaskLineState.NEEDS_ACTION);
+        answer(origin, workId, again.id(), "현대카드");
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "손자와 부모가 이어 가 끝난다");
+        assertThat(runsIn(grandchildSession)).hasSize(3).last().extracting(HermesRunCommand::input).asString().contains("결제 카드: 현대카드");
+        String parentInput = runsIn(row(workId, 0).runtimeSessionId()).get(1).input();
+        assertThat(parentInput).contains("마지막 답").doesNotContain("다시 물었다");
+    }
+
+
+    /** 하위 작업이 시작해 붙은 자신의 실행이다. */
+    private AgentExecution parentRun(Long workId) {
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "하위 작업의 실행 줄이 붙는다");
+        return executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+    }
+
+
+    /** 부모 실행이 도우미에게 맡긴 손자가 질문을 열고 끝날 때까지 돌린다. */
+    private AgentExecution askingGrandchild(AgentExecution parent, String mark) throws Exception {
+        held(mark);
+        String session = "fos-" + UUID.randomUUID();
+        DelegationKey key = DelegationKey.of(parent.profileName(), session, session, "call_" + UUID.randomUUID());
+        Future<DelegationResult> grandchild = pool.submit(() -> delegations.delegate(dad, parent, key, HELPER, mark + " 를 한다"));
+        eventually(() -> submitted(mark), "손자가 제출된다");
+        AgentExecution asked = executions.findAll().stream()
+            .filter(e -> parent.id().equals(e.parentExecutionId()) && helper.id().equals(e.agentId()) && e.status() == ExecutionStatus.RUNNING)
+            .filter(e -> stub().received().stream().anyMatch(c -> c.sessionId().equals(e.hermesSessionId()) && c.input().contains(mark)))
+            .findFirst().orElseThrow();
+        assertThat(Boolean.TRUE.equals(transactions.execute(status -> asks.open(asked.id(), CARD)))).isTrue();
+        release(mark);
+        assertThat(grandchild.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS).accepted()).isTrue();
+        return executions.findById(asked.id()).orElseThrow();
+    }
+
+
+    private void answer(AgentExecution origin, Long workId, Long askId, String choice) {
+        answers.answer(dad.id(), origin.conversationId(), workId, askId, List.of(List.of(choice)));
+    }
+
+
+    private DelegatedAskView view(AgentExecution origin, Long askId) {
+        return asks.views(List.of(askId), works.of(dad.id(), origin.conversationId())).getFirst();
+    }
+
+
+    private SubtaskLineState lineState(AgentExecution origin, Long workId) {
+        return cards.cards(dad, origin.conversationId()).cards().stream()
+            .filter(card -> workId.equals(card.workId()))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("일 카드가 없다"))
+            .subtasks().getFirst().state();
+    }
+
+
+    private List<HermesRunCommand> runsIn(String sessionId) {
+        return stub().received().stream().filter(command -> sessionId.equals(command.sessionId())).toList();
+    }
+}

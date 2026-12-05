@@ -5,7 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `memory`, `security`, `data`
 - **현재 규칙의 원본**: [작업 지식 스펙](../features/memory/task-knowledge/spec.md) 의 DECISION4, DECISION14, DECISION18, DECISION31, DECISION33 과 [설계](../features/memory/task-knowledge/design.md) 의 "데이터", "모델 도구", "남기기", "실패 harness". 구현한 뒤에는 [기억](../features/memory/memory/README.md) 과 [`data-schema.md`](../../backend/docs/data-schema.md) 의 `memory` 절
-- [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-direct-save](ADR-20261204-memory-direct-save.md) 의 바로 저장 판정에 개인 작업 지식의 예외를 둔다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 에 조립에 들지 않는 `task-knowledge` collection 을, [ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md) 에 평문인 서비스 공용 범위를, [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에 복구 어휘 `workaround` 를 더한다. 개인 작업 지식의 바로 쓰기와 서비스 공용 범위는 아직 구현하지 않았다
+- [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-direct-save](archive/ADR-20261204-memory-direct-save.md) 의 바로 저장 판정에 개인 작업 지식의 예외를 둔다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 에 조립에 들지 않는 `task-knowledge` collection 을, [ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md) 에 평문인 서비스 공용 범위를, [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에 복구 어휘 `workaround` 를 더한다. 개인 작업 지식의 바로 쓰기와 서비스 공용 범위는 아직 구현하지 않았다
 
 ### 2026-12-05 개정: 공용 playbook 의 운영 원본
 

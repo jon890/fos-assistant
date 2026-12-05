@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.domain.Agent;
@@ -11,6 +14,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
@@ -54,6 +58,7 @@ class WorkTaskCards {
     private final AgentService agents;
     private final ExecutionProgress progress;
     private final ConnectorToolNames toolNames;
+    private final BrowserTurns browserTurns;
     private final DelegatedAsks asks;
 
 
@@ -85,6 +90,7 @@ class WorkTaskCards {
         Map<Long, Agent> labels = agents.byIds(List.copyOf(agentIds));
         Map<Long, List<WorkSubtaskView>> grouped = all.stream()
             .collect(Collectors.groupingBy(WorkSubtaskView::workId, LinkedHashMap::new, Collectors.toList()));
+        List<List<WorkSubtaskView>> shown = new ArrayList<>();
         List<TaskCardView> cards = new ArrayList<>();
         Instant recheckAt = null;
         for (List<WorkSubtaskView> work : grouped.values()) {
@@ -103,19 +109,39 @@ class WorkTaskCards {
                 }
                 continue;
             }
-            cards.add(card(work, rowsBySubtask, asksBySubtask, runById, byWork.get(first.workId()), labels));
+            shown.add(work);
+        }
+        Map<Long, Long> steps = progress.stepCounts(shown.stream().flatMap(List::stream).map(WorkSubtaskView::subtaskId).toList());
+        for (List<WorkSubtaskView> work : shown) {
+            cards.add(card(userId, work, rowsBySubtask, asksBySubtask, runById, byWork.get(work.getFirst().workId()), labels, steps));
         }
         return new WorkCardsView(cards, recheckAt);
     }
 
 
+    /** 브라우저 대기 줄의 한 줄을 차례 줄에서 읽은 앞에 선 수로 바꾼다(설계 「브라우저 차례(PR3)」). */
+    private Map<Long, TaskCardProgress> withBrowserWaits(Long userId, Map<Long, SubtaskLineState> lineStates,
+        Map<Long, TaskCardProgress> progress) {
+        Map<Long, TaskCardProgress> lines = new LinkedHashMap<>(progress);
+        lineStates.forEach((subtaskId, lineState) -> {
+            if (lineState == SubtaskLineState.BROWSER_WAIT) {
+                int ahead = browserTurns.ahead(userId, BrowserTurnKeys.subtask(subtaskId)).orElse(0);
+                lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead), null, null));
+            }
+        });
+        return lines;
+    }
+
+
     private TaskCardView card(
+        Long userId,
         List<WorkSubtaskView> work,
         Map<Long, List<TaskActionRow>> rowsBySubtask,
         Map<Long, List<DelegatedAskView>> asksBySubtask,
         Map<Long, AgentExecution> runById,
         ResultDelivery delivery,
-        Map<Long, Agent> labels) {
+        Map<Long, Agent> labels,
+        Map<Long, Long> steps) {
         WorkSubtaskView first = work.getFirst();
         Map<Long, SubtaskStatus> statuses = work.stream()
             .collect(Collectors.toMap(WorkSubtaskView::subtaskId, WorkSubtaskView::status));
@@ -135,7 +161,7 @@ class WorkTaskCards {
         boolean summarizing = answered && !receivedByAnswer
             && (delivery == null || delivery.status() == DeliveryStatus.DELIVERING);
         TaskCardState state = WorkCardState.card(lineStates.values(), stopped, summarizing);
-        Map<Long, TaskCardProgress> lineProgress = progressOf(work, lineStates, runById);
+        Map<Long, TaskCardProgress> lineProgress = withBrowserWaits(userId, lineStates, progressOf(work, lineStates, runById));
         List<SubtaskLineView> lines = new ArrayList<>();
         List<UUID> handoffIds = new ArrayList<>();
         List<UUID> approvalIds = new ArrayList<>();
@@ -156,24 +182,20 @@ class WorkTaskCards {
             approvalIds.addAll(approvals);
             cardAsks.addAll(lineAsks);
             lines.add(new SubtaskLineView(line.subtaskId(), line.name(), AgentLabel.of(labels.get(line.agentId())),
-                lineStates.get(line.subtaskId()), lineProgress.get(line.subtaskId()), handoffs, approvals, lineAsks));
+                lineStates.get(line.subtaskId()), lineProgress.get(line.subtaskId()), handoffs, approvals, lineAsks,
+                SubtaskReportView.from(line.report()), steps.getOrDefault(line.subtaskId(), 0L)));
         }
-        Long resultExecutionId = state != TaskCardState.SUCCEEDED ? null
-            // 다음 turn 이 고쳐 받아 간 일은 처음 맡긴 답이 아니라 받아 간 답이 결과다
-            : receivedByAnswer ? work.stream().map(line -> runById.get(line.currentExecutionId())).filter(Objects::nonNull)
-                .map(AgentExecution::resultReceivedByExecutionId).filter(Objects::nonNull).findFirst().orElse(first.originExecutionId())
-                : delivery != null && delivery.status() == DeliveryStatus.DELIVERED ? delivery.lastAttemptExecutionId()
-                    : null;
         return new TaskCardView(
             null,
             first.originExecutionId(),
             state,
             AgentLabel.of(labels.get(first.agentId())),
-            first.queuedAt(),
+            // 일을 만든 시각이다. 다시 줄 서도 바뀌지 않는다
+            first.createdAt(),
             handoffIds,
             approvalIds,
             null,
-            resultExecutionId,
+            state == TaskCardState.SUCCEEDED ? resultExecutionId(work, runById, delivery, receivedByAnswer) : null,
             state == TaskCardState.RUNNING || state == TaskCardState.NEEDS_ACTION ? latestProgress(work, lineStates, lineProgress, runById) : null,
             first.workId(),
             first.originExecutionId() == null ? first.questionMessageId() : null,
@@ -182,7 +204,30 @@ class WorkTaskCards {
             lines,
             List.of(),
             null,
-            cardAsks);
+            cardAsks,
+            work.size() < 2 ? null : first.workTitle(),
+            state == TaskCardState.SUCCEEDED && partial(work));
+    }
+
+
+    /** 끝난 카드의 「결과 보기」 가 갈 답의 실행 번호다. 결과 답이 아직 전해지지 않았으면 null 이다. */
+    private static Long resultExecutionId(
+        List<WorkSubtaskView> work, Map<Long, AgentExecution> runById, ResultDelivery delivery, boolean receivedByAnswer) {
+        if (receivedByAnswer) {
+            // 다음 turn 이 고쳐 받아 간 일은 처음 맡긴 답이 아니라 받아 간 답이 결과다
+            return work.stream().map(line -> runById.get(line.currentExecutionId())).filter(Objects::nonNull)
+                .map(AgentExecution::resultReceivedByExecutionId).filter(Objects::nonNull).findFirst()
+                .orElse(work.getFirst().originExecutionId());
+        }
+        return delivery != null && delivery.status() == DeliveryStatus.DELIVERED ? delivery.lastAttemptExecutionId() : null;
+    }
+
+
+    /** 끝남인 줄의 보고에 반영하지 않은 칸이 남았는가. 실패, 못 함, 그만둠인 줄의 보고는 세지 않는다(스펙 DECISION49). */
+    private static boolean partial(List<WorkSubtaskView> work) {
+        return work.stream()
+            .filter(line -> line.status() == SubtaskStatus.SUCCEEDED && line.report() != null)
+            .anyMatch(line -> line.report().pending());
     }
 
 

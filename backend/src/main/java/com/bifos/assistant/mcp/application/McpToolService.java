@@ -81,6 +81,9 @@ public class McpToolService {
         "artifact source host is not allowed");
     private static final String EXECUTION_NOT_FOUND = "실행을 찾을 수 없습니다.";
     private static final ToolFailureText NOT_ALLOWED_IN_CHECK = ToolFailureText.askUser("먼저 살펴보기에서는 쓸 수 없는 도구입니다.");
+    /** 비밀값을 담은 기억 쓰기의 결과 글이다. 실패가 아니라 모델이 사용자에게 까닭을 알리게 한다(ADR-20261204 / memory-auto-save). */
+    static final String SECRET_REFUSED = "status=secret_refused. 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)은 기억하지 않는다. 저장하지 않았다. "
+        + "답에서 까닭을 말하고, 로그인 정보는 외부 서비스 연결이나 브라우저의 로그인 저장에 두라고 안내한다.";
     /** 기다려도 끝나지 않은 맡김에 붙이는 지시다. 결과를 짐작한 글과 결과 답이 겹치지 않게 한다. */
     static final String DELEGATE_RUNNING_NOTE = "아직 끝나지 않았다. 결과는 끝나면 이 대화의 다음 차례에 자동으로 전달된다. "
         + "이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다.";
@@ -131,6 +134,11 @@ public class McpToolService {
     /** 먼저 살펴보기 트리에서 받지 않는 도구를 부른 호출의 도구 결과다. 도구는 돌리지 않는다(ADR-080). */
     public Map<String, Object> notAllowedInCheck() {
         return failure(NOT_ALLOWED_IN_CHECK);
+    }
+
+
+    public Map<String, Object> memoryWriteInCheck() {
+        return failure(ToolFailureText.askUser("먼저 살펴보기는 기억을 쓰지 않는다."));
     }
 
 

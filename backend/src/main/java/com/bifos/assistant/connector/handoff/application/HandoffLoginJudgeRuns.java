@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /**
@@ -48,7 +49,8 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     private final AppUserRepository users;
     private final ModelTierService modelTiers;
     private final LoginJudgeExecutions judges;
-    private final ExecutionRecorder recorder;
+    /** 실행 기록은 넘기기와 로그인 진행 기록을 거쳐 이 판단으로 돌아오는 빈 순환이 있어 부를 때 꺼낸다. */
+    private final ObjectProvider<ExecutionRecorder> recorders;
     private final AgentRuntimes runtimes;
     private final LoginJudgePurge purge;
     private final LoginJudgeProperties properties;
@@ -57,6 +59,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
 
     @Override
     public Optional<String> run(LoginJudgeRun run) {
+        ExecutionRecorder recorder = recorders.getObject();
         Optional<AgentExecution> origin = executions.findById(run.originExecutionId()).filter(found -> Objects.equals(found.userId(), run.userId()));
         Optional<Agent> agent = origin.map(AgentExecution::agentId).flatMap(agents::findById);
         Optional<CurrentUser> user = users.findById(run.userId())
@@ -84,11 +87,11 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             log.warn("login judge mark failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
             return Optional.empty();
         }
-        return submit(execution, agent.get(), user.get(), resolved, run);
+        return submit(recorder, execution, agent.get(), user.get(), resolved, run);
     }
 
 
-    private Optional<String> submit(AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
+    private Optional<String> submit(ExecutionRecorder recorder, AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
         String runId = null;
         boolean awaited = false;
         try {

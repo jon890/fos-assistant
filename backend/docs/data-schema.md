@@ -92,7 +92,8 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `hermes_session_binding` | `result_text` | 함. 옆 칸 `result_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `connector_action` | `args_json`, `result_text` | 함. 옆 칸은 각각 `args_key_id`, `result_key_id`. 금융은 암호화 필수 |
 | `connector_action_execution` | `execution_args_json`, `summary_json`, `scope_json` | 함. 세 칸이 같은 `content_key_id`를 사용하며 key가 없던 줄은 평문이다 |
-| `delegated_subtask` | `name_text`, `task_text` | 함. 두 칸이 같은 `text_key_id` 를 쓴다. KEK 가 없는 설치의 줄은 평문이다 |
+| `delegated_subtask` | `name_text`, `task_text`, `work_title_text` | 함. 세 칸이 같은 `text_key_id` 를 쓴다. KEK 가 없는 설치의 줄은 평문이다 |
+| `delegated_subtask` | `report_text` | 함. 옆 칸 `report_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `product_offer` | `snapshot` | 함. 옆 칸 `snapshot_key_id`. KEK 를 쓸 수 없으면 줄을 만들지 않아 평문 줄이 없다 |
 | `notification` | `title`, `body` | 함. 두 칸이 같은 `content_key_id` 를 쓰고 빈 본문도 암호화한다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `follow_up` | `title` | 아직 |
@@ -694,11 +695,11 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 - 비어 있으면 판정하지 않았거나 구매 일의 첫 turn 이 아니다. 사람이 없는 실행과 평가 전용 사용자의 일은 판정하지 않는다
 
 **`question_message_id` 는 사람이 보낸 turn 의 질문 메시지 번호다.** 새 질문과 다시 생성의 실행에만 있고, 예약 작업, 먼저 살펴보기, 맡긴 일의 결과를 전하는 turn, 맡겨서 도는 실행은 비어 있다.
-`memory_remember` 가 바로 저장할 수 있는 실행인지 이 칸으로 판정한다([ADR-20261204 / memory-direct-save](../../docs/adr/ADR-20261204-memory-direct-save.md)).
+기억과 지식 문서의 출처 표시(`UNATTENDED`, `EXTERNAL`)를 이 칸으로 정한다([ADR-20261204 / memory-auto-save](../../docs/adr/ADR-20261204-memory-auto-save.md)).
 
-- 비어 있을 때만 `ExecutionQuestionRepository` 의 조건부 update 로 채우고 엔티티 저장에서는 빠진다(`updatable = false`). 칸을 채우지 못해도 turn 은 잇고, 그 실행의 `memory_remember` 는 제안으로만 남는다
+- 비어 있을 때만 `ExecutionQuestionRepository` 의 조건부 update 로 채우고 엔티티 저장에서는 빠진다(`updatable = false`). 칸을 채우지 못해도 turn 은 계속하고, 그 실행이 남긴 기억에는 `UNATTENDED` 표시가 붙는다
 - 외래 키를 걸지 않는다. 읽는 쪽(`TurnQuestions`)은 메시지가 없거나, `USER` 가 아니거나, 그 실행의 사용자가 보낸 것이 아니면 없는 것으로 본다
-- 질문이 없는 루트 실행이 대화에 하나라도 있으면 그 대화의 `memory_remember` 는 그 뒤로 늘 제안으로 남는다. 판정은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 "바로 저장 판정" 과 [ADR-20261204 / memory-direct-save](../../docs/adr/ADR-20261204-memory-direct-save.md) 가 갖는다
+- 같은 session 시작 뒤 질문이 없는 루트 실행이 대화에 있으면 그 뒤 그 대화에서 남긴 기억에 `EXTERNAL` 표시가 붙는다. 판정은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 "출처 표시" 가 갖는다
 - 대화를 정리하면 이 칸을 비운다. 값은 번호뿐이지만 정리한 대화의 메시지를 가리키지 않게 한다
 - 옛 `execution_question` 테이블은 지웠다. `V20261102053011` 이 그 줄을 이 칸으로 옮겼고, 배포를 확인한 뒤 `V20261102074318` 이 직전 이미지가 옛 테이블에만 쓴 질문을 다시 옮긴 다음 `V20261102074322` 가 테이블을 지웠다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 다시 옮길 때 이미 정리한 대화(`conversation.purged_at` 이 있는)의 실행은 옮기지 않고 그 실행의 칸을 비운다. 직전 이미지로 되돌린 동안 옛 코드가 정리한 대화에 앞서 옮긴 값이 남아 있을 수 있어서다. 질문이 없는 실행이 있어 이 칸은 NULL 을 허용한다
 
@@ -788,7 +789,9 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 - `work_id` 는 그 일의 첫 줄 `id` 다. 첫 줄은 같은 트랜잭션에서 저장한 직후 적으므로 `(work_id, seq)` 는 유일 제약이 아니라 색인이다. 같은 요청이 다시 오면 `create_key`(요청 키와 순번) 유일 제약으로 먼저 저장된 일을 돌려준다
 - `depends_on` 은 먼저 `SUCCEEDED` 가 되어야 하는 같은 일의 하위 작업 번호 JSON 배열이다
-- `name_text`, `task_text` 는 사용자 데이터 key 로 암호화하고 key 칸 `text_key_id` 하나를 함께 쓴다. AAD 는 `delegated_subtask:<id>:<name|task>:user:<user_id>` 다
+- `name_text`, `task_text`, `work_title_text` 는 사용자 데이터 key 로 암호화하고 key 칸 `text_key_id` 하나를 함께 쓴다. AAD 는 `delegated_subtask:<id>:<name|task|title>:user:<user_id>` 다
+- `work_title_text` 는 일 이름이다. `agent_delegate_steps` 의 `title` 을 처음 저장할 때 같은 일의 줄마다 적고, 열린 일에 더하는 줄은 첫 줄의 이름을 적는다. 없으면 비어 있다
+- `report_text` 는 맡은 에이전트가 `agent_report` 로 남긴 마지막 보고 JSON 이다. 가린 뒤 적고 보고를 부른 실행 번호와 시각을 JSON 안에 둔다. 여러 번 다시 쓰므로 `text_key_id` 대신 쓸 때의 데이터 key 를 옆 칸 `report_key_id` 에 적고, AAD 는 `delegated_subtask:<id>:report:user:<user_id>` 다. 엔티티는 두 칸을 읽기만 하고 `where id = ? and current_execution_id = ? and status = 'RUNNING'` 조건의 update 로만 적는다. 대화로 고쳐 다시 줄 서는 전이(`requeueAsNew`)가 두 칸을 비우고, 멈춘 줄을 이어 갈 때는 남긴다. `agent_report` 는 실행 사건에 인자와 결과를 남기지 않는 도구다(`WithheldToolContent`)
 - 처음 저장할 때 적는 칸 말고는 엔티티 저장으로 바꾸지 않는다. 상태와 실행 칸(`current_execution_id`, `result_execution_id`), 시각 칸, 일의 두 시각(`work_stopped_at`, `work_finished_at`)은 지금 상태를 조건으로 건 update 로만 바꾼다. 일의 두 시각은 같은 일의 모든 줄에 한 번에 적는다
 - 예외는 사람의 고침이다(큰 작업 카드 스펙 DECISION32). 고친 줄은 엔티티 저장으로 `name_text`, `task_text`, `depends_on`, `edit_keys` 를 바꾸고, 고친 줄과 그 뒤 줄은 `STOPPED` 가 아니면 끝 상태여도 `WAITING` 으로 돌아가며 `queued_at` 을 새로 적고 `result_execution_id` 를 비운다. 그 앞의 실행은 옛 지시의 것이라 이어 가기의 기준으로 보지 않는다
 - `edit_keys` 는 그 줄을 고친 요청의 키와 순번이다. 최근 것부터 쉼표로 나눠 적고 8개까지 둔다. 고침만 있는 요청은 새 줄이 없어 `create_key` 로 같은 요청을 알아보지 못하므로 이 칸으로 알아보고, 뒤 고침이 있었어도 앞 고침의 재요청이 최신 지시를 되돌리지 않는다. 고친 적이 없으면 비어 있다
@@ -838,6 +841,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
   - 대상은 `ACCEPTED`, `SEARCH`, 출처 원문이 아니고 풀 수 있는 항목이다. `superseded_by_memory_id` 가 찬 항목도 빠진다. 대상에서 빠진 항목의 벡터는 채우는 작업이 다음 주기에 비운다
   - 제목과 본문을 남기지 않는다. 벡터에서 글을 그대로 되살릴 수는 없지만 글에서 나온 값이므로 항목과 함께 지워진다. 채우는 작업은 쓰기 직전에 대상인지 다시 확인한다. 그 확인과 거의 같은 때 대상에서 빠진 항목의 벡터가 남으면 다음 주기의 정리가 비운다
 - `superseded_by_memory_id` 는 이 항목을 대신한 새 항목의 번호이고(NULL 허용), 비어 있지 않으면 어디에도 실리지 않는다(「memory 의 대체 칸」). 외래 키를 걸지 않는다
+- `provenance` 는 어디서 알았는지의 표시(JSON, NULL 허용)다. 모양은 `{"version":1,"marks":[{"kind","conversationId","executionId","at"}]}` 이고 `kind` 는 `EXTERNAL`, `UNATTENDED`, `CLEANUP` 이다. 에이전트가 바깥 글을 읽은 대화나 사람의 질문 없는 실행에서 저장하거나 고치면 더하고, 사람이 화면에서 본문을 고치면 비운다. 실행에 넣지 않고 버전 기록에 남기지 않는다. 규칙은 [기억](../../docs/features/memory/memory/README.md) 의 "출처 표시" 가 갖는다([ADR-20261204 / memory-auto-save](../../docs/adr/ADR-20261204-memory-auto-save.md))
 - `archivable` 은 정비 루프가 자동 보관해도 되는지의 표시이고 기본은 거짓이다. `memory_remember` 가 새 항목을 만들 때만 모델의 인자로 적는다. 항목의 종류를 나누는 칸이 아니다([ADR-20261015 / memory-maintenance](../../docs/adr/ADR-20261015-memory-maintenance.md))
 
 **`ACCEPTED` 인 항목만 주입한다.** `PROPOSED` 는 사람이 아직 보지 않은 것이고, 에이전트가 그것을 사실로 쓰면 안 된다.
@@ -901,7 +905,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - `execution_id` 는 기록을 남긴 origin 실행이고, 한 실행의 상한을 이 칸으로 센다
 - `base_revision` 은 `CREATED` 면 저장한 때의 버전, `UPDATED` 면 고치기 전의 버전이다. `PROPOSED` 면 비어 있고, 고치기 제안(`memory_id` 를 바로 고칠 수 없어 내린 제안)만 고칠 항목의 버전이다. 받아들일 때 고칠 항목의 버전이 이 값과 다르면 막는다
 - `previous_status` 는 기존 제안을 받아들인 `CREATED` 만 `PROPOSED` 이고 나머지는 비어 있다
-- `external_read` 는 기록을 남길 때 그 대화의 어느 실행이 바깥 글을 읽었는지다(「바로 저장 판정」 의 조건 4). 승인 카드가 이 값을 보인다. 이 컬럼이 생기기 전의 줄은 거짓이다
+- `external_read` 는 기록을 남길 때 그 대화의 어느 실행이 바깥 글을 읽었는지다([기억](../../docs/features/memory/memory/README.md) 의 "출처 표시" 의 바깥 글 조건). 이 기능 전에 남은 제안 카드가 이 값을 보인다. 이 컬럼이 생기기 전의 줄은 거짓이다
 - `replaced_memory_ids` 는 합치기에서 새 항목이 대신한 옛 항목 번호의 JSON 배열이다. 바로 저장은 실제로 대신한 번호, 제안은 받아들일 때 대신할 번호이고 받아들이면 실제로 대신한 번호로 고친다. 합치기가 아니면 `NULL` 이다. 옛 항목이 지워질 수 있어 외래 키를 걸지 않는다
 
 같은 사실을 같은 실행에서 두 번 남겨도 중복 키가 같은 항목을 하나로 둔다. 기록은 저장하거나 고친 경우에만 남는다.

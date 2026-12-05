@@ -109,6 +109,24 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int pause(@Param("id") Long id, @Param("startedAt") Instant startedAt, @Param("now") Instant now);
 
 
+    /** 그 시도의 실행이 브라우저 차례에 막혀 끝났다. 4자리에서 빠지고 차례가 오면 다시 줄 선다(설계 「브라우저 차례(PR3)」). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'BROWSER_WAIT', s.pausedAt = :now, s.updatedAt = :now
+            where s.id = :id and s.status = 'RUNNING' and s.updatedAt = :startedAt
+            """)
+    int waitBrowser(@Param("id") Long id, @Param("startedAt") Instant startedAt, @Param("now") Instant now);
+
+
+    /** 브라우저 차례가 온 줄을 앞에 다시 줄 세운다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.resumedAt = :now, s.updatedAt = :now
+            where s.id = :id and s.status = 'BROWSER_WAIT'
+            """)
+    int resumeBrowserWait(@Param("id") Long id, @Param("now") Instant now);
+
+
     /** 기다림이 모두 끝난 멈춘 줄을 앞에 다시 줄 세운다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -148,15 +166,28 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
 
     /**
      * 사람의 고침으로 줄을 처음 시작처럼 다시 줄 세운다(docs/features/agent/multi-task-card/spec.md 의 DECISION32). 끝난 줄도 받고 그만둔 줄은 바꾸지
-     * 않는다. 줄 선 시각을 새로 적어 그 앞의 실행은 옛 지시의 것으로 본다.
+     * 않는다. 줄 선 시각을 새로 적어 그 앞의 실행은 옛 지시의 것으로 본다. 옛 지시로 남긴 보고도 비운다.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update DelegatedSubtask s set s.status = 'WAITING', s.queuedAt = :now, s.resumedAt = null, s.pausedAt = null,
-                s.resultExecutionId = null, s.endedAt = null, s.updatedAt = :now
+                s.resultExecutionId = null, s.endedAt = null, s.reportText = null, s.reportKeyId = null, s.updatedAt = :now
             where s.id = :id and s.status <> 'STOPPED'
             """)
     int requeueAsNew(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /**
+     * 맡은 에이전트의 보고를 적는다. 부른 실행이 그 줄의 지금 실행이고 줄이 돌고 있을 때만 바뀐다. 손자와 끝난 실행의 호출은 0줄이다
+     * (docs/features/agent/multi-task-card/spec.md 의 DECISION55).
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.reportText = :text, s.reportKeyId = :keyId
+            where s.id = :id and s.currentExecutionId = :executionId and s.status = 'RUNNING'
+            """)
+    int recordReport(@Param("id") Long id, @Param("executionId") Long executionId, @Param("text") String text,
+        @Param("keyId") Long keyId);
 
 
     /** 다시 하는 줄의 맡은 에이전트를 바꾼다. 다른 에이전트라 앞 session 을 이어 쓰지 않고 새 session 을 두 칸에 적는다. */

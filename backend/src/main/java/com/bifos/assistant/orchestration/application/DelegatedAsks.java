@@ -25,12 +25,14 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRow;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -69,6 +71,7 @@ public class DelegatedAsks {
     private final DelegatedAskRepository asks;
     private final DelegatedSubtaskRepository subtasks;
     private final AgentExecutionRepository executions;
+    private final SubtaskExecutionRepository subtaskExecutions;
     private final ConversationRepository conversations;
     private final AgentService agents;
     private final NotificationService notifications;
@@ -129,6 +132,24 @@ public class DelegatedAsks {
      */
     String resumeInput(DelegatedSubtask subtask, Instant since) {
         return resumeInput(current(subtask), since);
+    }
+
+
+    /**
+     * 다음 시도가 이어 갈 손자 질문이다. 지금 지시로 올린 손자 질문 가운데 답했지만 아직 이어 가지 않은 것이고, 여럿이면 먼저 답한 것이다. 이어 갔다는 것은 그 손자
+     * session 으로 답한 뒤에 시작한 실행이 Hermes 바쁨이 아닌 결과로 끝났거나 아직 돈다는 뜻이다(설계 「손자의 질문」 의 다음 시도의 대상).
+     */
+    Optional<DelegatedAskRow> nextGrandchild(DelegatedSubtask subtask) {
+        return current(subtask).stream()
+            .filter(row -> grandchild(row) && row.getAnsweredAt() != null && row.getHermesSessionId() != null)
+            .filter(row -> subtaskExecutions.countStartedInSessionSince(subtask.id(), row.getHermesSessionId(), row.getAnsweredAt()) == 0)
+            .min(Comparator.comparing(DelegatedAskRow::getAnsweredAt).thenComparing(DelegatedAskRow::getExecutionId));
+    }
+
+
+    /** 손자 이어 가기의 입력이다. 그 손자 질문의 답 글만 넣는다. 넘기기와 승인의 글은 하위 작업 자신의 다음 시도가 받는다. */
+    String grandchildInput(DelegatedAskRow row) {
+        return answered(answerLines(row));
     }
 
 
@@ -236,17 +257,35 @@ public class DelegatedAsks {
     private String resumeInput(List<DelegatedAskRow> rows, Instant since) {
         StringBuilder lines = new StringBuilder();
         for (DelegatedAskRow row : rows) {
-            boolean own = !Objects.equals(row.getParentSubtaskId(), row.getSubtaskId());
             boolean fresh = row.getAnsweredAt() != null && (since == null || row.getAnsweredAt().isAfter(since));
-            if (own && fresh) {
-                content(row).filter(AskContent::hasAnswers).ifPresent(content -> {
-                    for (int index = 0; index < content.questions().size(); index++) {
-                        lines.append('\n').append(content.questions().get(index).title()).append(": ")
-                            .append(String.join(", ", content.answers().get(index)));
-                    }
-                });
+            if (!grandchild(row) && fresh) {
+                lines.append(answerLines(row));
             }
         }
+        return answered(lines.toString());
+    }
+
+
+    /** 하위 작업 안에서 맡긴 실행(손자)의 질문이다. 부모 실행이 같은 하위 작업에 있다. */
+    private static boolean grandchild(DelegatedAskRow row) {
+        return Objects.equals(row.getParentSubtaskId(), row.getSubtaskId());
+    }
+
+
+    /** 질문마다 {@code <header>: <고른 답>} 한 줄이다. 웹의 카드 답 형식과 같은 모양이다. */
+    private String answerLines(DelegatedAskRow row) {
+        StringBuilder lines = new StringBuilder();
+        content(row).filter(AskContent::hasAnswers).ifPresent(content -> {
+            for (int index = 0; index < content.questions().size(); index++) {
+                lines.append('\n').append(content.questions().get(index).title()).append(": ")
+                    .append(String.join(", ", content.answers().get(index)));
+            }
+        });
+        return lines.toString();
+    }
+
+
+    private static String answered(String lines) {
         return lines.isEmpty() ? "" : ANSWERED_HEADER + lines + "\n" + REMEMBER_HINT;
     }
 

@@ -27,7 +27,7 @@ public class McpWorkCalls {
 
     /** 받는 단계 수의 겉 상한이다. 일의 상한(8개)을 넘는 목록은 도구가 "더 크게 묶어" 로 거절하도록 여기서는 넉넉히 받는다. */
     private static final int STEPS_PARSE_MAX = 50;
-    private static final Set<String> STEPS_FIELDS = Set.of("steps", "work_id", "with_user_message");
+    private static final Set<String> STEPS_FIELDS = Set.of("steps", "work_id", "title", "with_user_message");
     private static final Set<String> STEP_FIELDS = Set.of("key", "name", "agent_code", "task", "after", "replaces");
     private static final Set<String> STATUS_FIELDS = Set.of("execution_id", "work_id", "wait_seconds");
     private static final String EXECUTION_ID = "execution_id";
@@ -47,7 +47,8 @@ public class McpWorkCalls {
     Map<String, Object> delegateSteps(McpCaller caller, JsonNode id, JsonNode arguments) {
         JsonNode steps = arguments.get("steps");
         if (!STEPS_FIELDS.containsAll(arguments.propertyNames()) || steps == null || !steps.isArray() || steps.isEmpty()
-            || steps.size() > STEPS_PARSE_MAX || !optionalLong(arguments.get(WORK_ID)) || !optionalBoolean(arguments.get("with_user_message"))) {
+            || steps.size() > STEPS_PARSE_MAX || !optionalLong(arguments.get(WORK_ID)) || !optionalBoolean(arguments.get("with_user_message"))
+            || arguments.hasNonNull("title") && !arguments.get("title").isString()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         List<WorkStep> parsed = new ArrayList<>();
@@ -58,8 +59,9 @@ public class McpWorkCalls {
             }
             parsed.add(value.get());
         }
+        JsonNode title = arguments.get("title");
         return response(id, tools.delegateSteps(caller, parsed, longOrNull(arguments.get(WORK_ID)),
-            arguments.path("with_user_message").asBoolean(false)));
+            title == null || title.isNull() ? null : title.asString(), arguments.path("with_user_message").asBoolean(false)));
     }
 
 

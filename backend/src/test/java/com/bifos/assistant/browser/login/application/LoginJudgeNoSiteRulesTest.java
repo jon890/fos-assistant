@@ -11,16 +11,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 간편 로그인 단추를 알아보는 코드에 서비스 이름 목록이 없는지 본다(스펙 DECISION55, 설계 DECISION26). 서버는 사이트 이름을 모르는 공통 장치라 단추 글의
- * 모양으로만 알아본다. 주석까지 본다. 카드 제목의 사이트 이름표({@code LoginSites})와 막는 사이트 묶음({@code BlockedSites})은 간편 로그인 판정이
+ * 로그인 판단 코드, 화면 요약 식, 판단 지시문, 간편 로그인을 고르고 따라가는 코드에 서비스 이름 목록이 없는지 본다(스펙 DECISION55, REQ28, 설계 DECISION26).
+ * 서버는 사이트 이름을 모르는 공통 장치라 화면은 모델 판단으로 읽는다. 주석까지 본다. 카드 제목의 사이트 이름표({@code LoginSites})와 막는 사이트 묶음({@code BlockedSites})은 간편 로그인 판정이
  * 아니라 빼고, 지어낸 이름(모모, Zeta)을 찾는 길은 {@code web/test/browser/login-screen-script.spec.ts} 가 실제 Chromium 에서 본다.
  */
-@DisplayName("간편 로그인 판정 코드의 서비스 이름")
-class ProviderNamesTest {
+@DisplayName("로그인 판단 코드의 사이트 규칙")
+class LoginJudgeNoSiteRulesTest {
 
-    /** 간편 로그인 단추를 찾고 고르고 따라가는 코드다. */
+    /** 로그인 화면을 판단하고, 간편 로그인 단추를 고르고 따라가는 코드다. */
     private static final List<String> FILES = List.of(
         "src/main/resources/browser/login-screen.js",
+        "src/main/resources/browser/login-judge.txt",
+        "src/main/java/com/bifos/assistant/browser/login/application/LoginJudge.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/JudgeSlot.java",
+        "src/main/java/com/bifos/assistant/browser/login/application/LoginJudgmentReader.java",
         "src/main/java/com/bifos/assistant/browser/login/application/LoginScreenScript.java",
         "src/main/java/com/bifos/assistant/browser/login/domain/ProviderButton.java",
         "src/main/java/com/bifos/assistant/browser/login/application/LoginCards.java",
@@ -34,7 +38,7 @@ class ProviderNamesTest {
 
 
     @Test
-    @DisplayName("간편 로그인 판정 코드와 주석에 서비스 이름이 없다")
+    @DisplayName("판단 코드와 지시문, 주석에 서비스 이름이 없다")
     void noServiceNames() throws IOException {
         for (String file : FILES) {
             String text = Files.readString(Path.of(file)).toLowerCase(Locale.ROOT);

@@ -1,6 +1,7 @@
 package com.bifos.assistant;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
 import com.bifos.assistant.chat.starter.config.StarterProperties;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
@@ -80,6 +81,12 @@ public class LivePropertiesConfig {
     @Bean
     public LiveProperties<ConnectorFinancialProperties> connectorFinancialPropertiesLive(ConnectorFinancialProperties value) {
         return LiveProperties.fixed(ConnectorFinancialProperties.class, value);
+    }
+
+
+    @Bean
+    public LiveProperties<BrowserTurnProperties> browserTurnPropertiesLive(BrowserTurnProperties value) {
+        return LiveProperties.fixed(BrowserTurnProperties.class, value);
     }
 
 

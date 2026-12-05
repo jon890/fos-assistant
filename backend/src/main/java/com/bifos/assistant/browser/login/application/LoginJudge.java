@@ -1,0 +1,129 @@
+package com.bifos.assistant.browser.login.application;
+
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 로그인 화면 요약을 모델에게 물어 확인한 판단을 받는다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」).
+ *
+ * <p>요약은 진행 기록이 쥔 값을 가린 뒤 {@code <external-data>} 로 감싸 보낸다. 16KB 를 넘으면 글 덩어리를 뒤에서부터 덜어 내고, 글을 다 덜어도 넘으면(요소가 아주 많은 화면) 부르지 않고 판단 실패로 둔다. 답은
+ * {@link LoginJudgmentReader} 가 보낸 요약과 맞춰 확인한다. 요약, 지시문, 답은 로그와 예외에 넣지 않고 사이트, 단계, 걸린 시간, 실패 종류만 남긴다.
+ * 판단 실행이 Hermes 를 기다리므로 트랜잭션과 로그인 잠금 밖에서 부른다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class LoginJudge {
+
+    /** 보내는 입력의 바이트 상한이다. */
+    static final int MAX_INPUT = 16 * 1024;
+    private static final String INSTRUCTIONS = load();
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String OPEN = "<external-data>";
+    private static final String CLOSE = "</external-data>";
+
+    private final LoginJudgeRuns runs;
+
+
+    /**
+     * 화면 요약을 판단한다.
+     *
+     * @return 확인을 지난 판단. origin 실행이 없거나, 실행이 실패했거나, 답이 확인을 지나지 못하면 빈 값이다
+     */
+    public Optional<LoginJudgment> judge(LoginJudgeAsk ask, LoginScreenDigest digest) {
+        if (ask.originExecutionId() == null) {
+            return Optional.empty();
+        }
+        Optional<LoginScreenDigest> fitted = fit(ask, digest.masked(ask.held()));
+        if (fitted.isEmpty()) {
+            log.warn("로그인 판단 실패: site={}, ms=0, failure=too_large", ask.site());
+            return Optional.empty();
+        }
+        LoginScreenDigest shown = fitted.get();
+        long started = System.nanoTime();
+        Optional<LoginJudgment> judged;
+        String failure = null;
+        try {
+            Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), INSTRUCTIONS, input(ask, shown)));
+            judged = answer.flatMap(text -> LoginJudgmentReader.read(text, shown));
+            if (judged.isEmpty()) {
+                failure = answer.isEmpty() ? "run" : "answer";
+            }
+        } catch (RuntimeException ex) {
+            // 예외 본문에 화면 글이 섞일 수 있어 종류만 남긴다.
+            judged = Optional.empty();
+            failure = ex.getClass().getSimpleName();
+        }
+        long ms = (System.nanoTime() - started) / 1_000_000;
+        if (failure == null) {
+            log.info("로그인 판단: site={}, stage={}, ms={}", ask.site(), judged.map(LoginJudge::stageName).orElse(""), ms);
+        } else {
+            log.warn("로그인 판단 실패: site={}, ms={}, failure={}", ask.site(), ms, failure);
+        }
+        return judged;
+    }
+
+
+    /** 판단 실행에 보낼 입력이다. 물음과 맥락 뒤에 감싼 요약을 둔다. */
+    static String input(LoginJudgeAsk ask, LoginScreenDigest digest) {
+        Map<String, Object> context = new LinkedHashMap<>();
+        context.put("question", ask.question().name().toLowerCase(Locale.ROOT));
+        context.put("site", ask.site());
+        context.put("providerSite", ask.providerSite());
+        context.put("previousStep", ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT));
+        context.put("submitted", ask.submitted());
+        Map<String, Object> screen = new LinkedHashMap<>();
+        screen.put("url", digest.url());
+        screen.put("title", digest.title());
+        screen.put("texts", digest.texts());
+        screen.put("elements", digest.elements());
+        screen.put("frames", digest.frames());
+        // 화면 글이 감싸기를 닫지 못하게 닫는 표시의 / 를 JSON 의 \/ 로 바꾼다.
+        String wrapped = JSON.writeValueAsString(screen).replace("</", "<\\/");
+        return JSON.writeValueAsString(context) + "\n" + OPEN + "\n" + wrapped + "\n" + CLOSE;
+    }
+
+
+    /** 입력이 상한 안에 들 때까지 글 덩어리를 뒤에서부터 덜어 낸다. 글을 다 덜어도 넘으면 빈 값이다. 요소를 덜면 로그인 칸이 빠질 수 있어 덜지 않는다. */
+    private static Optional<LoginScreenDigest> fit(LoginJudgeAsk ask, LoginScreenDigest digest) {
+        LoginScreenDigest fitted = digest;
+        int count = digest.texts().size();
+        while (count > 0 && input(ask, fitted).getBytes(StandardCharsets.UTF_8).length > MAX_INPUT) {
+            count = Math.max(0, count - 10);
+            fitted = digest.firstTexts(count);
+        }
+        return input(ask, fitted).getBytes(StandardCharsets.UTF_8).length > MAX_INPUT ? Optional.empty() : Optional.of(fitted);
+    }
+
+
+    private static String stageName(LoginJudgment judgment) {
+        return judgment.login() ? judgment.stage().name() : "NOT_LOGIN";
+    }
+
+
+    private static String load() {
+        try (InputStream in = LoginJudge.class.getResourceAsStream("/browser/login-judge.txt")) {
+            if (in == null) {
+                throw new IllegalStateException("browser/login-judge.txt 가 없다");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+}
