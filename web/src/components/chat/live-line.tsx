@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import {
   TopBarSlot,
   useShellPresence,
@@ -34,36 +34,6 @@ function messageScrollOf(conversationId: string | null): HTMLElement | null {
     : document.querySelector(
         `[data-testid="message-scroll"][data-conversation-id="${CSS.escape(conversationId)}"]`,
       );
-}
-
-/** 맨 위에서 이만큼 넘게 내려 보면 묶음을 접는다. 스크롤 끝의 작은 튐에 묶음이 접혔다 펴지지 않게 둔다 */
-const COMPACT_AFTER_PX = 8;
-
-/**
- * 대화를 맨 위에서 내려 본 동안인지다(docs/features/chat/assistant-presence/spec.md 의 DECISION25). 그 동안 가운데 묶음은
- * 이름을 접고 얼굴만 작게 남겨, 대화가 묶음 아래로 지나가는 자리를 줄인다. 맨 위로 돌아오면 다시 편다.
- * 묶음을 보이지 않는 동안은 스크롤을 보지 않고 편 상태다.
- */
-function useScrolledAway(
-  conversationId: string | null,
-  enabled: boolean,
-): boolean {
-  const [away, setAway] = useState(false);
-  useEffect(() => {
-    if (!enabled) return;
-    const list = messageScrollOf(conversationId);
-    if (!list) return;
-    const read = () => setAway(list.scrollTop > COMPACT_AFTER_PX);
-    list.addEventListener("scroll", read, { passive: true });
-    // 대화를 열 때 맨 아래로 옮긴 스크롤은 이 구독보다 먼저 끝났을 수 있어 다음 그림에서 한 번 읽는다.
-    const frame = window.requestAnimationFrame(read);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      list.removeEventListener("scroll", read);
-      setAway(false);
-    };
-  }, [conversationId, enabled]);
-  return enabled && away;
 }
 
 /**
@@ -121,10 +91,15 @@ export function useRoomChrome({
   activity: ActivityState | null;
   conversationId: string | null;
 }): {
-  presence: ShellPresence;
   line: ReactNode;
-  float: PresenceFloat;
-  /** 대화 화면에 달 첫 줄 여백이다. 기본 대화이거나 이력을 읽어 목적을 아직 모르는 동안이다 */
+  /** 머리 줄에 넘길 띄운 배치의 속성이다. 띄우지 않으면 비어 기본 대화가 아닌 머리 줄을 그린다 */
+  header: {
+    room?: true;
+    line?: ReactNode;
+    presence?: ShellPresence;
+    float?: PresenceFloat;
+  };
+  /** 대화 화면에 달 첫 줄 여백이다. 위쪽을 띄운 동안(`float.floating`)이다 */
   inset: string | null;
 } {
   // 이력을 다 읽기 전에는 새 대화 화면인지 몰라 가운데를 비운다(설계 DECISION7). 대화가 없는 화면은 지금처럼 얼굴과 이름을 둔다.
@@ -135,12 +110,13 @@ export function useRoomChrome({
       : startScreen
         ? "start"
         : "shown";
-  // 얼굴과 이름을 누르면 할 일 화면을 연다. 대화를 내려 본 동안은 묶음을 접는다(스펙 DECISION25).
-  const compact = useScrolledAway(conversationId, room && presence === "shown");
+  // 기본 대화이거나 이력을 읽어 목적을 아직 모르는 동안은 위 막대 없이 비서를 띄운다. 대화가 없는 화면도 지금처럼 얼굴을 둔다.
+  // 이력을 읽는 동안에도 띄워 두어 기본 대화의 첫 줄이 튀지 않는다(스펙 DECISION26). 얼굴과 이름을 누르면 할 일 화면을 연다.
+  const floating = room || settling || notFound;
   const openTodo = room ? todo.openTodo : null;
   const float = useMemo(
-    () => ({ compact, onOpen: openTodo }),
-    [compact, openTodo],
+    () => ({ floating, onOpen: openTodo }),
+    [floating, openTodo],
   );
   useShellPresence(presence, float);
   const line = !room
@@ -151,9 +127,9 @@ export function useRoomChrome({
       ) : null) ??
       todo.progress ??
       null);
-  // 이력을 읽는 동안에도 여백을 둬 기본 대화의 첫 줄이 튀지 않는다(assistant-presence 스펙 DECISION25).
-  const inset = room || settling ? PRESENCE_INSET : null;
-  return { presence, line, float, inset };
+  // 위쪽을 띄운 동안은 목적을 아직 모를 때도 띄운 머리 줄을 그려, 기본 대화로 정해질 때 대화가 밀리지 않는다.
+  const header = floating ? { room: true as const, line, presence, float } : {};
+  return { line, header, inset: floating ? PRESENCE_INSET : null };
 }
 
 /** 휴대폰 위 막대의 이름 아래 한 줄 자리와 오른쪽 끝 자리에 기본 대화의 한 줄과 「할 일」 단추를 넣는다 */

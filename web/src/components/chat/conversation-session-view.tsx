@@ -125,7 +125,7 @@ export function ConversationSessionView({
   const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
   const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
-  const { presence, line, float, inset } = useRoomChrome({
+  const { line, header, inset } = useRoomChrome({
     notFound,
     settling,
     startScreen,
@@ -153,9 +153,9 @@ export function ConversationSessionView({
             progress={todo.progress}
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
-            {...(room
-              ? { room, line, assistantName, face: face.look!, presence, float }
-              : {})}
+            {...header}
+            assistantName={assistantName}
+            face={face.look ?? undefined}
           />
         )}
         {room ? <RoomTopBar line={line} entry={todo.entry} /> : null}
