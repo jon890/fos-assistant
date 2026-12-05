@@ -168,6 +168,7 @@ export function useConversationTodo({
     activity,
     liveExecutionId,
     handoffs: handoffs.all,
+    resumedFrom: handoffs.resumedFrom,
     approvals: approvals.actions,
     onGivenBack: handoffs.givenBack,
   });
@@ -209,6 +210,7 @@ export function useConversationTodo({
       handoffs.shown.filter((handoff) =>
         card.handoffIds.includes(handoff.handoffId),
       ),
+    loginCardsOf: (card) => handoffs.attachedLoginCards(card.handoffIds),
     onOpenHandoff: handoffs.open,
     handoffScreenFor: handoffs.screenFor,
     onDoneHandoff: handoffs.done,
@@ -253,7 +255,6 @@ export function useConversationTodo({
     cards: tasks.cards,
     followUpsFor: followUps.forAnswer,
     approvalsFor: approvals.renderForAnswer,
-    handoffsFor: handoffs.othersFor,
     offersFor: offers.forAnswer,
     taskView,
   });
@@ -282,11 +283,12 @@ export function useConversationTodo({
       renderTasks: tasksFor,
       renderQuestionTasks: (messageId: number | string) =>
         questionTaskCards(tasks.cards, messageId).map(taskView),
-      // 답 안에는 브라우저 카드를 먼저, 그 아래 로그인 카드를 그린다.
-      renderLogins: (executionId: number | null | undefined) => [
-        browserCards.cardFor(executionId),
-        ...handoffs.loginCardsFor(executionId),
-      ],
+      // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).
+      renderLogins: (executionId: number | null | undefined) =>
+        browserCards.cardFor(executionId, (id) => [
+          ...handoffs.loginCardsFor(id),
+          ...handoffs.othersFor(id),
+        ]),
       // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 내부 점검에서 기다리는 카드는 그 아래에 그린다.
       looseCards: [
         ...handoffs.looseLogins,
