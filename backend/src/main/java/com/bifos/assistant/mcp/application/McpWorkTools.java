@@ -1,0 +1,401 @@
+package com.bifos.assistant.mcp.application;
+
+import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
+import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.orchestration.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import com.bifos.assistant.usage.execution.application.ExecutionProgress;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 맡기기 도구 넷({@code agent_delegate}, {@code agent_delegate_steps}, {@code agent_status}, {@code agent_stop})의 정의와 일 길이다
+ * (docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」).
+ *
+ * <p>사람의 turn 과 결과 답 자동 turn 의 루트가 맡기면 일을 만들고 일 단위로 기다린다. 그 밖(하위 작업 안의 손자, 먼저 살펴보기, 사람이 없는 실행)은
+ * {@link McpToolService} 의 지금 위임 그대로다(설계 DECISION14). 일 번호와 하위 작업 번호로 읽고 그만두기는 일을 만드는 실행만 한다. 하위 작업 안의
+ * 에이전트가 같은 대화의 다른 일을 읽거나 그만두지 못하게 한다.
+ */
+@Service
+@RequiredArgsConstructor
+public class McpWorkTools {
+
+    public static final String DELEGATE = "agent_delegate";
+    public static final String DELEGATE_STEPS = "agent_delegate_steps";
+    public static final String STATUS = "agent_status";
+    public static final String STOP = "agent_stop";
+    /** {@code agent_status} 가 끝난 줄의 결과를 보이는 앞부분 길이다. 전체 결과는 결과 답이 받는다. */
+    static final int STATUS_RESULT_CHARS = 500;
+    /** 하위 작업 실행이 붙기를 다시 보는 간격이다. */
+    private static final Duration ATTACH_POLL = Duration.ofMillis(100);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String NOT_FOUND = "일이나 하위 작업을 찾을 수 없습니다.";
+    private static final String NEEDS_USER_NOTE = "하위 작업이 카드에서 사용자의 확인(로그인, 승인, 질문)이나 브라우저 차례를 기다린다. "
+        + "끝나면 결과가 이 대화에 따로 온다. 확인할 내용을 되풀이하지 말고 카드에서 확인해 달라는 한 줄로 답을 끝낸다.";
+    private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
+    private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
+
+    private final McpToolService tools;
+    private final WorkDelegations works;
+    private final WorkViews views;
+    private final DelegationWaiter waiter;
+    private final SubtaskScheduler scheduler;
+    private final SentTextAttachments sentTexts;
+    private final LiveProperties<DelegationProperties> properties;
+    private final Clock clock;
+
+
+    /** 하나를 맡긴다. 일을 만드는 실행이면 하위 작업 하나인 일이고, 아니면 지금 위임이다. */
+    public Map<String, Object> delegate(
+        McpCaller caller, String agentCode, String task, boolean withUserMessage, boolean wait, String title) {
+        AgentExecution origin = caller.originExecution();
+        if (works.kindOf(origin) != WorkOrigin.WORK) {
+            return tools.delegate(caller, agentCode, task, withUserMessage, wait, title);
+        }
+        Map<String, String> handovers = Map.of();
+        if (withUserMessage) {
+            SentTextHandover sent = handOver(caller, agentCode);
+            if (!sent.accepted()) {
+                return handoverFailure(sent);
+            }
+            handovers = Map.of(agentCode, sent.prefix());
+        }
+        WorkCreated created = works.createSingle(caller.user(), origin, keyOf(caller), agentCode, task, title, handovers);
+        if (!created.accepted()) {
+            return refusal(created);
+        }
+        Long subtaskId = created.subtaskIds().getFirst();
+        WorkWait waited = wait ? waiter.awaitWork(origin, created.workId()) : null;
+        List<WorkLine> lines = waited != null && waited.waited() ? waited.lines() : attached(caller, created.workId());
+        WorkLine line = lines.stream().filter(it -> it.subtaskId().equals(subtaskId)).findFirst().orElse(lines.getFirst());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("work_id", created.workId());
+        body.put("subtask_id", subtaskId);
+        if (line.executionId() != null) {
+            body.put("execution_id", line.executionId());
+        }
+        body.put("status", line.status().name());
+        if (line.result() != null) {
+            body.put("output", line.result());
+        }
+        noteOf(waited, lines).ifPresent(note -> body.put("note", note));
+        return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    /** 일 하나를 하위 작업으로 나눠 맡기거나, {@code workId} 의 일에 더하거나 고친다. 일을 만드는 실행만 받는다. */
+    public Map<String, Object> delegateSteps(McpCaller caller, List<WorkStep> steps, Long workId, boolean withUserMessage) {
+        Map<String, String> handovers = new HashMap<>();
+        if (withUserMessage && works.kindOf(caller.originExecution()) == WorkOrigin.WORK) {
+            for (WorkStep step : steps) {
+                if (handovers.containsKey(step.agentCode())) {
+                    continue;
+                }
+                SentTextHandover handover = handOver(caller, step.agentCode());
+                if (!handover.accepted()) {
+                    return handoverFailure(handover);
+                }
+                handovers.put(step.agentCode(), handover.prefix());
+            }
+        }
+        WorkCreated created = works.create(caller.user(), caller.originExecution(), keyOf(caller), steps, workId, handovers);
+        if (!created.accepted()) {
+            return refusal(created);
+        }
+        WorkWait waited = waiter.awaitWork(caller.originExecution(), created.workId());
+        Map<String, Object> body = workBody(created.workId(), waited.lines());
+        noteOf(waited, waited.lines()).ifPresent(note -> body.put("note", note));
+        return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    /** {@code execution_id} 로 묻는 지금 조회다. */
+    public Map<String, Object> status(McpCaller caller, Long executionId, Duration wait) {
+        return tools.agentStatus(caller, executionId, wait);
+    }
+
+
+    /** 그 일의 줄마다 번호, 이름, 상태와 끝난 줄의 결과 앞부분이다. {@code workId} 가 null 이면 이 대화에서 마무리하지 않은 일 목록이다. */
+    public Map<String, Object> workStatus(McpCaller caller, Long workId) {
+        AgentExecution origin = caller.originExecution();
+        if (works.kindOf(origin) != WorkOrigin.WORK) {
+            return notAllowed();
+        }
+        if (workId == null) {
+            List<Map<String, Object>> open = views.open(caller.user().id(), origin.conversationId()).stream()
+                .map(lines -> workBody(lines.getFirst().workId(), lines))
+                .toList();
+            return McpToolService.success(JSON.writeValueAsString(Map.of("works", open)));
+        }
+        return views.work(caller.user().id(), origin.conversationId(), workId, STATUS_RESULT_CHARS)
+            .map(lines -> McpToolService.success(JSON.writeValueAsString(workBody(workId, lines))))
+            .orElseGet(McpWorkTools::notFound);
+    }
+
+
+    /** {@code execution_id} 로 실행 하나를 멈추는 지금 그만두기다. */
+    public Map<String, Object> stop(McpCaller caller, Long executionId) {
+        return tools.agentStop(caller, executionId);
+    }
+
+
+    /** 그 하위 작업과 그 뒤에 이어지는 하위 작업을 그만둔다. 같은 일의 다른 줄은 계속 돈다. */
+    public Map<String, Object> stopSubtask(McpCaller caller, Long subtaskId) {
+        AgentExecution origin = caller.originExecution();
+        if (works.kindOf(origin) != WorkOrigin.WORK) {
+            return notAllowed();
+        }
+        return scheduler.stopInConversation(caller.user().id(), origin.conversationId(), subtaskId)
+            .map(result -> {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("subtask_id", subtaskId);
+                body.put("result", result.name());
+                return McpToolService.success(JSON.writeValueAsString(body));
+            })
+            .orElseGet(McpWorkTools::notFound);
+    }
+
+
+    /** 하위 작업의 실행이 붙기를 제출 대기 시간까지 기다린 뒤의 줄이다. 줄을 서 있으면 기다리지 않는다. */
+    private List<WorkLine> attached(McpCaller caller, Long workId) {
+        Instant deadline = clock.instant().plus(properties.current().submitTimeout());
+        while (true) {
+            List<WorkLine> lines = views.work(caller.user().id(), caller.originExecution().conversationId(), workId, 0).orElseThrow();
+            boolean starting = lines.stream().anyMatch(line -> line.status() == SubtaskStatus.RUNNING && line.executionId() == null);
+            if (!starting || !clock.instant().isBefore(deadline)) {
+                return lines;
+            }
+            try {
+                Thread.sleep(ATTACH_POLL);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return lines;
+            }
+        }
+    }
+
+
+    /** 기다린 결과에 맞는 안내다. 기다리지 않았으면 없다. */
+    private static Optional<String> noteOf(WorkWait waited, List<WorkLine> lines) {
+        if (waited == null || !waited.waited()) {
+            return Optional.empty();
+        }
+        boolean succeeded = lines.stream().anyMatch(line -> line.status() == SubtaskStatus.SUCCEEDED);
+        if (waited.ended()) {
+            if (!succeeded) {
+                return Optional.of(NO_RESULT_NOTE);
+            }
+            return waited.delivered() ? Optional.empty() : Optional.of(LATER_NOTE);
+        }
+        return Optional.of(waited.needsPerson() ? NEEDS_USER_NOTE : McpToolService.DELEGATE_RUNNING_NOTE);
+    }
+
+
+    private static Map<String, Object> workBody(Long workId, List<WorkLine> lines) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("work_id", workId);
+        List<Map<String, Object>> subtasks = new ArrayList<>();
+        for (WorkLine line : lines) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("subtask_id", line.subtaskId());
+            item.put("name", line.name());
+            if (line.agentCode() != null) {
+                item.put("agent_code", line.agentCode());
+            }
+            item.put("status", line.status().name());
+            if (!line.after().isEmpty()) {
+                item.put("after", line.after());
+            }
+            if (line.result() != null) {
+                item.put("output", line.result());
+            }
+            subtasks.add(item);
+        }
+        body.put("subtasks", subtasks);
+        return body;
+    }
+
+
+    private SentTextHandover handOver(McpCaller caller, String agentCode) {
+        AgentExecution origin = caller.originExecution();
+        return sentTexts.handOver(
+            caller.user().id(), origin.conversationId(), origin.treeRootId(), agentCode, McpToolService.SERVER_FAILURE_NEXT);
+    }
+
+
+    private static Map<String, Object> handoverFailure(SentTextHandover sent) {
+        return McpToolService.jsonFailure(failureBody(sent.code(), sent.message()), ToolFailureText.alternative(sent.message(), sent.next()));
+    }
+
+
+    /** 같은 호출을 알아보는 키다. 지금 위임 키와 같은 값에서 만든다(ADR-032 「{@code delegation_key}」). */
+    private static String keyOf(McpCaller caller) {
+        return "tool:" + DelegationKey.of(caller.originExecution().profileName(), caller.context().rootSessionId(),
+            caller.context().sessionId(), caller.context().toolCallId()).value();
+    }
+
+
+    private static Map<String, Object> refusal(WorkCreated created) {
+        String next = switch (created.refusal()) {
+            case AGENT_UNAVAILABLE, AGENT_DISABLED -> "맡기지 않고 직접 처리하거나 다른 에이전트에 맡긴다";
+            case NOT_FOUND -> "agent_status 를 인자 없이 불러 번호를 다시 읽는다";
+            case APPROVED_RUNNING -> "승인한 작업이 끝난 뒤 다시 부른다";
+            default -> "고쳐서 다시 부른다";
+        };
+        return McpToolService.jsonFailure(failureBody(created.refusal().name(), created.detail()), ToolFailureText.alternative(created.detail(), next));
+    }
+
+
+    private static Map<String, Object> notAllowed() {
+        String message = "work_id 와 subtask_id 는 대화 답에서 맡긴 일에만 쓴다.";
+        return McpToolService.jsonFailure(failureBody("NOT_ALLOWED", message), ToolFailureText.alternative(message, "execution_id 로 묻거나 멈춘다"));
+    }
+
+
+    private static Map<String, Object> notFound() {
+        return McpToolService.jsonFailure(failureBody("NOT_FOUND", NOT_FOUND), ToolFailureText.alternative(NOT_FOUND, "agent_status 를 인자 없이 불러 번호를 다시 읽는다"));
+    }
+
+
+    private static Map<String, Object> failureBody(String code, String message) {
+        Map<String, Object> failure = new LinkedHashMap<>();
+        failure.put("code", code);
+        failure.put("message", message);
+        return failure;
+    }
+
+
+    /**
+     * 네 도구의 정의다. 설명은 스펙 DECISION4, DECISION6 의 나누는 기준과 {@code after}, {@code replaces} 쓰는 법을 담는다. 이 빈이
+     * {@link McpToolService} 를 쓰므로 목록({@link McpToolCatalog})은 빈 없이 부른다.
+     */
+    public static List<Map<String, Object>> definitions(DelegationProperties delegation) {
+        Map<String, Object> step = Map.of(
+            "type", "object",
+            "properties", Map.of(
+                "key", Map.of("type", "string"),
+                "name", Map.of("type", "string", "maxLength", WorkDelegations.NAME_MAX_CHARS),
+                "agent_code", Map.of("type", "string"),
+                "task", Map.of("type", "string", "minLength", 1, "maxLength", WorkDelegations.TASK_MAX_CHARS),
+                "after", Map.of("type", "array", "items", Map.of("anyOf", List.of(Map.of("type", "string"), Map.of("type", "integer")))),
+                "replaces", Map.of("type", "integer")),
+            "required", List.of("key", "name", "agent_code", "task"));
+        return List.of(
+            Map.of(
+                "name", DELEGATE,
+                "description", delegateDescription(delegation),
+                "inputSchema", Map.of(
+                    "type", "object",
+                    "additionalProperties", false,
+                    "properties", Map.of(
+                        "agent_code", Map.of("type", "string"),
+                        "task", Map.of("type", "string", "minLength", 1, "maxLength", McpToolService.TASK_MAX_CHARS),
+                        "with_user_message", Map.of("type", "boolean"),
+                        "wait", Map.of("type", "boolean", "default", true),
+                        "title", Map.of("type", "string", "maxLength", ExecutionProgress.TITLE_LIMIT)),
+                    "required", List.of("agent_code", "task"))),
+            Map.of(
+                "name", DELEGATE_STEPS,
+                "description", stepsDescription(delegation),
+                "inputSchema", Map.of(
+                    "type", "object",
+                    "additionalProperties", false,
+                    "properties", Map.of(
+                        "steps", Map.of("type", "array", "minItems", 1, "maxItems", WorkDelegations.MAX_STEPS, "items", step),
+                        "work_id", Map.of("type", "integer"),
+                        "with_user_message", Map.of("type", "boolean")),
+                    "required", List.of("steps"))),
+            Map.of(
+                "name", STATUS,
+                "description", "다른 에이전트에게 맡긴 일과 실행의 지금 상태를 읽는다. 인자 없이 부르면 이 대화에서 아직 끝나지 않은 일과 그 하위 작업의 번호(work_id, subtask_id)를, "
+                    + "work_id 를 주면 그 일의 하위 작업마다 상태와 끝난 결과의 앞부분을, execution_id 를 주면 그 실행의 상태와 결과를 준다. "
+                    + "결과는 끝나면 자동으로 전달되므로 기다리려고 반복해서 부르지 않는다. 사용자가 진행 상황을 묻거나 맡긴 일을 고치려 할 때 한 번 부른다. "
+                    + "먼저 살펴보기에서는 execution_id 와 wait_seconds 로 끝나기를 기다린다(최대 " + delegation.statusWaitMax().toSeconds() + "초).",
+                "inputSchema", Map.of(
+                    "type", "object",
+                    "additionalProperties", false,
+                    "properties", Map.of(
+                        "execution_id", Map.of("type", "integer"),
+                        "work_id", Map.of("type", "integer"),
+                        "wait_seconds", Map.of("type", "integer", "minimum", 0)))),
+            Map.of(
+                "name", STOP,
+                "description", "agent_delegate 나 agent_delegate_steps 로 다른 에이전트에게 맡긴 것을 멈춘다. subtask_id 를 주면 그 하위 작업과 그 뒤에 이어지는 하위 작업을 그만두고 같은 일의 나머지는 계속 돈다. "
+                    + "execution_id 를 주면 그 실행 하나를 멈추고 그 뒤의 상태를 돌려준다. 그 실행이 다시 맡긴 실행은 멈추지 않는다. 이미 끝난 실행은 끝난 상태를 그대로 돌려준다. "
+                    + "중지를 요청했는데 아직 RUNNING 이면 stop_requested 가 true 이고, 결과는 agent_status 로 다시 읽는다. stop_requested 가 없는 RUNNING 은 멈추지 못한 것이다.",
+                "inputSchema", Map.of(
+                    "type", "object",
+                    "additionalProperties", false,
+                    "properties", Map.of(
+                        "execution_id", Map.of("type", "integer"),
+                        "subtask_id", Map.of("type", "integer")))));
+    }
+
+
+    /** 기다림 상한이 0 이면 바로 돌려받는다는 설명, 아니면 그 초까지 기다려 결과를 함께 돌려준다는 설명이다(ADR-20261121 / delegate-wait). */
+    private static String delegateDescription(DelegationProperties delegation) {
+        String target = "agent_code 에는 agent_list 나 지시문의 「맡길 수 있는 에이전트」 구역에서 받은 code 를, task 에는 그 에이전트에게 줄 지시를 넣는다. "
+            + "일 하나를 하나의 에이전트에게 맡길 때 쓴다. 결과가 하나로 모여야 끝나는 여러 단계 일은 agent_delegate_steps 로 한 번에 나눠 맡기고, "
+            + "따로 보면 되는 독립된 일은 일마다 따로 맡긴다. "
+            + "구매를 맡길 때 결제 금액처럼 승인 전에 확인할 수 없는 값은 준비를 시작하는 조건으로 붙이지 않는다. "
+            + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 주고, 최종 가격 판단과 결제는 사용자가 한다. "
+            + "task 에 확인받는 방법(승인 카드, 넘기기 카드)을 정해 적지 않는다. 언제 무엇으로 확인받을지는 맡은 에이전트의 스킬과 도구가 정한다. "
+            + "맡긴 일의 결과가 사용자에게 물을 것으로 끝나면 그 질문을 선택 카드로 묻고, 답을 받으면 그 답을 붙여 같은 에이전트에게 이어서 맡긴다. "
+            + "바로 답해야 하는 동안 맡긴 일을 계속 진행하게 하려면 wait 를 false 로 준다. 번호만 바로 돌아온다. "
+            + "title 에는 맡긴 일 카드에 보일 짧은 작업 이름(예: 구매를 맡길 때 「두유 주문」, "
+            + ExecutionProgress.TITLE_LIMIT + "자까지)을 줄 수 있다. "
+            + "사용자가 붙여 넣은 글을 근거나 원문으로 넘길 때는 task 에 옮겨 적거나 요약하지 말고 with_user_message 를 true 로 켠다. "
+            + "그러면 이번 사용자 메시지가 원문 그대로 파일로 저장되고 그 경로가 맡은 에이전트에게 간다. 요청자의 비공개 에이전트에게만 쓸 수 있다. ";
+        long waitSeconds = delegation.delegateWaitMax().toSeconds();
+        if (waitSeconds <= 0) {
+            return "다른 에이전트에게 일을 맡기고 번호를 바로 돌려받는다. 끝날 때까지 기다리지 않는다. " + target
+                + "맡긴 뒤 남은 일을 계속하고, 할 일이 끝나면 맡긴 일을 알리고 답을 마친다. 맡긴 일이 끝나면 그 결과가 이 대화의 다음 차례에 자동으로 전달된다.";
+        }
+        return "다른 에이전트에게 일을 맡긴다. 대화에서는 최대 " + waitSeconds + "초까지 결과를 기다려 output 으로 함께 돌려주므로, 결과가 오면 그것으로 답한다. "
+            + "status 가 끝나지 않은 상태면 note 를 따른다. " + target
+            + "맡긴 일이 그때까지 끝나지 않으면 그 결과는 이 대화의 다음 차례에 자동으로 전달된다.";
+    }
+
+
+    private static String stepsDescription(DelegationProperties delegation) {
+        long waitSeconds = delegation.delegateWaitMax().toSeconds();
+        return "사용자의 일 하나를 하위 작업으로 나눠 다른 에이전트들에게 한 번에 맡긴다. 결과가 하나로 모여야 끝나는 일만 이 도구 한 번으로 맡긴다"
+            + "(예: 두 쇼핑몰의 결제 내역을 모아 한 표로 정리하는 일은 쇼핑몰마다의 조회 둘과 표로 정리하기, 세 단계인 일 하나다). "
+            + "따로 보면 되는 독립된 일(예: 한 쇼핑몰의 결제 내역과 다른 쇼핑몰의 주문 내역을 각각 봐 달라는 일)은 일마다 따로 맡기고, 에이전트 하나에 맡길 일은 agent_delegate 를 쓴다. "
+            + "steps 는 1~" + WorkDelegations.MAX_STEPS + "개다. 단계마다 key(이 요청 안의 이름), name(카드에 보일 짧은 이름), agent_code, task 를 넣는다. "
+            + "앞 단계의 결과가 필요한 단계는 after 에 그 key 를 넣는다. 앞 단계가 끝나면 그 결과를 받아 저절로 시작하고, 앞 단계가 실패하면 하지 않는다. "
+            + "after 가 없는 단계는 함께 돈다. " + WorkDelegations.MAX_STEPS + "개를 넘게 나누지 말고 단계를 더 크게 묶는다. "
+            + "진행 중인 일에 단계를 더하거나 고칠 때는 agent_status 를 인자 없이 불러 work_id 와 subtask_id 를 얻고 work_id 를 준다. "
+            + "사용자가 한 단계를 다른 조건으로 다시 해 달라고 하면 그 단계의 replaces 에 subtask_id 를 넣고 새 task 로 부른다. 끝난 단계도 같은 자리에서 다시 하고, "
+            + "그 뒤에 이어지던 단계도 새 결과로 다시 한다. 이미 끝난 일은 work_id 없이 새 일로 맡긴다. after 에는 같은 일의 subtask_id 도 넣을 수 있다. "
+            + "with_user_message 는 agent_delegate 와 같다. "
+            + (waitSeconds <= 0
+                ? "끝날 때까지 기다리지 않고 번호를 바로 돌려받는다. 결과는 일 전체가 끝나면 이 대화의 다음 차례에 하나로 전달된다."
+                : "대화에서는 최대 " + waitSeconds + "초까지 일 전체의 결과를 기다려 subtasks 의 output 으로 함께 돌려준다. "
+                    + "그때까지 끝나지 않으면 note 를 따르고, 결과는 일 전체가 끝난 뒤 이 대화의 다음 차례에 하나로 전달된다.");
+    }
+}

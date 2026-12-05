@@ -23,6 +23,7 @@ import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpTaskTools;
+import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpTaskKnowledgeRead;
@@ -36,7 +37,6 @@ import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -56,7 +56,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 @RestController
 @RequiredArgsConstructor
@@ -68,13 +67,12 @@ public class McpController {
     private static final String ARTIFACT_WRITE = "artifact_write";
     private static final String FILE_SPACE_PUT = McpFileSpaceTools.PUT;
     private static final String AGENT_LIST = "agent_list";
-    private static final String AGENT_STATUS = "agent_status";
-    private static final String AGENT_DELEGATE = "agent_delegate";
-    private static final String AGENT_STOP = "agent_stop";
+    private static final String AGENT_STATUS = McpWorkTools.STATUS;
+    private static final String AGENT_DELEGATE = McpWorkTools.DELEGATE;
+    private static final String AGENT_STOP = McpWorkTools.STOP;
     private static final String FOLLOW_UP_PROPOSE = "follow_up_propose";
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
     private static final String MEMORY_REMEMBER = "memory_remember";
-    private static final String WAIT_SECONDS = "wait_seconds";
     /** 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 제안과 승인 카드만 띄우는 도구를 받는다. */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
         MEMORY_READ,
@@ -118,6 +116,7 @@ public class McpController {
     private final McpKnowledgeCalls knowledgeCalls;
     private final McpConnectorAttachTool connectorAttach;
     private final McpBrowserTabCalls browserTabs;
+    private final McpWorkCalls workCalls;
     private final ProactiveCheckGuard checkGuard;
     private final BuildProperties buildProperties;
     private final Map<String, ToolHandler> handlers = handlers();
@@ -134,9 +133,10 @@ public class McpController {
             Map.entry(FILE_SPACE_PUT, (caller, id, args) -> fileSpaceCalls.put(caller, id, args)),
             Map.entry(AGENT_LIST, this::listAgents),
             Map.entry(McpConnectorListTool.NAME, this::listConnectors),
-            Map.entry(AGENT_STATUS, this::agentStatus),
-            Map.entry(AGENT_DELEGATE, this::agentDelegate),
-            Map.entry(AGENT_STOP, this::agentStop),
+            Map.entry(AGENT_STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
+            Map.entry(AGENT_DELEGATE, (caller, id, args) -> workCalls.delegate(caller, id, args)),
+            Map.entry(McpWorkTools.DELEGATE_STEPS, (caller, id, args) -> workCalls.delegateSteps(caller, id, args)),
+            Map.entry(AGENT_STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(FOLLOW_UP_PROPOSE, this::proposeFollowUp),
             Map.entry(MEMORY_REMEMBER, this::remember),
             Map.entry(McpMediaObservationTools.LIST, (caller, id, args) -> validated(id, args,
@@ -350,55 +350,6 @@ public class McpController {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, connectorList.list(caller));
-    }
-
-
-    /**
-     * 인자는 정수 {@code execution_id} 와 0 이상 정수인 선택 {@code wait_seconds} 다. 상한은 위임 쪽이 줄이고 다른 키는 인자 오류다.
-     */
-    private Map<String, Object> agentStatus(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode waitSeconds = arguments.get(WAIT_SECONDS);
-        JsonNode executionIdOnly = arguments;
-        if (waitSeconds != null) {
-            if (!waitSeconds.isIntegralNumber() || !waitSeconds.canConvertToLong() || waitSeconds.longValue() < 0) {
-                return invalidParams(id, INVALID_ARGUMENTS);
-            }
-            ObjectNode copy = ((ObjectNode)arguments).deepCopy();
-            copy.remove(WAIT_SECONDS);
-            executionIdOnly = copy;
-        }
-        if (!onlyExecutionId(executionIdOnly)) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        Duration wait = waitSeconds == null ? Duration.ZERO : Duration.ofSeconds(waitSeconds.longValue());
-        return response(
-            id, tools.agentStatus(caller, arguments.get("execution_id").longValue(), wait));
-    }
-
-
-    /** 인자는 {@code agent_status} 와 같이 정수 {@code execution_id} 하나뿐이다. */
-    private Map<String, Object> agentStop(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!onlyExecutionId(arguments)) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(
-            id, tools.agentStop(caller, arguments.get("execution_id").longValue()));
-    }
-
-
-    private static boolean onlyExecutionId(JsonNode arguments) {
-        JsonNode executionId = arguments.get("execution_id");
-        return arguments.size() == 1
-            && executionId != null
-            && executionId.isIntegralNumber()
-            && executionId.canConvertToLong();
-    }
-
-
-    private Map<String, Object> agentDelegate(McpCaller caller, JsonNode id, JsonNode arguments) {
-        var value = McpDtos.AgentDelegateArguments.from(arguments);
-        return value == null ? invalidParams(id, INVALID_ARGUMENTS)
-            : response(id, tools.delegate(caller, value.agentCode(), value.task(), value.withUserMessage(), value.waitForResult(), value.title()));
     }
 
 

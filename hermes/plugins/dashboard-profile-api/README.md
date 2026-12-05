@@ -44,6 +44,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `DELETE /api/model-provider-credentials` | 위 쓰기가 남긴 env 줄, 설정 key, 플러그인 폴더, `{profileHome}` 아래 폴더, 표식을 지운다. 다른 key 는 남긴다. 선언이 묶음에서 사라졌으면 표식에 남긴 선언 칸으로 지운다 | `{profile, provider}` | 200 `{changed, refused: false, reason: null}`. 없는 profile, 관리 표식이 없는 profile, 선언도 표식도 없는 provider, 이미 지운 것도 아무것도 지우지 않고 성공이다 | 400, 401 토큰 |
 | `POST /api/model-provider-credentials/image-check` | 현재 profile 설정으로 Hermes 의 입력 모드와 모델의 사진 지원을 각각 판정한다 | `{profile, provider, model}`. provider 와 모델은 실행에 보낼 값이다 | 200 `{mode, supportsVision}`. `supportsVision` 은 참, 거짓 또는 `null`(모름)이다 | 400 형식, 401 토큰, 404 없는 profile, 500 판정 실패 |
 | `GET /api/profiles/<이름>/sessions/<session id>/provider` | 그 profile 의 자식 session 한 줄에서 provider 와 모델만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model}`. 아래 「자식 session 의 provider」 가 칸을 갖는다 | 400 이름이나 session 번호 형식. 404 없는 profile, 없는 session, 자식이 아닌 session. 503 저장소를 읽지 못함 |
+| `DELETE /api/profiles/<이름>/sessions/<session id>/files` | 그 profile 의 `sessions/` 아래에서 그 session 의 기록 파일(`<id>.json`, `<id>.jsonl`, `session_<id>.json`)과 요청 덤프(`request_dump_<id>_*.json`)를 지운다. id 는 글자 그대로 맞춘다. 로그인 판단 실행의 기록을 지울 때 쓴다 | 없음 | 200 `{removed}`. 지울 파일이 없어도 200 이다 | 400 이름이나 session 번호 형식. 404 없는 profile. 503 지우지 못함 |
 
 표의 「그 profile」 은 있고 `default` 가 아닌 이름이다.
 기본 profile 은 400 이고 없는 profile 은 404 다. `model-defaults` 와 자식 session 의 provider 경로는 기본 profile 도 받는다.

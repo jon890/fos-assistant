@@ -138,7 +138,13 @@ const KINDS: Record<
   discord: { name: "Discord", tools: ["discord", "discord_admin"] },
   agents: {
     name: "다른 에이전트",
-    tools: ["agent_list", "agent_delegate", "agent_status", "agent_stop"],
+    tools: [
+      "agent_list",
+      "agent_delegate",
+      "agent_delegate_steps",
+      "agent_status",
+      "agent_stop",
+    ],
   },
   connections: {
     name: "외부 서비스 연결",

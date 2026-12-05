@@ -12,5 +12,11 @@ public enum RunWait {
     CONVERSATION,
 
     /** 맡긴 자식 실행과 예약 작업이 연 turn 처럼 사람이 그 자리에서 기다리지 않는 실행이다. */
-    BACKGROUND
+    BACKGROUND,
+
+    /**
+     * 로그인 화면 판단 실행이다. 설정이 아니라 20초로 정해 둔다. 넘으면 부르는 쪽이 중지를 보내고 판단 실패로 본다(docs/features/browser/in-chat-login/
+     * design.md 의 「PR8 판단 호출」).
+     */
+    LOGIN_JUDGMENT
 }

@@ -1,0 +1,20 @@
+package com.bifos.assistant.orchestration.application.dto;
+
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import java.util.List;
+
+/**
+ * 맡기기 도구가 비서에게 돌려주는 하위 작업 줄 하나다(docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」).
+ *
+ * @param agentCode 맡은 에이전트의 code. 에이전트를 찾지 못하면 null
+ * @param after 먼저 끝나야 하는 하위 작업 번호
+ * @param executionId 지금(마지막) 실행. 아직 시작하지 않았으면 null
+ * @param result 끝난 줄의 결과 글. 다른 에이전트가 쓴 글이라 감싼 채다. 끝나지 않았거나 결과를 싣지 않으면 null
+ */
+public record WorkLine(
+    Long subtaskId, Long workId, String name, String agentCode, SubtaskStatus status, List<Long> after, Long executionId, String result) {
+
+    public WorkLine {
+        after = List.copyOf(after);
+    }
+}

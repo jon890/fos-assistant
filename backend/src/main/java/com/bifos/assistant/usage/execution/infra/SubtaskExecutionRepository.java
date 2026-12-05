@@ -85,4 +85,20 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
               and subtask_id in (select x.id from delegated_subtask x where x.work_id = :workId)
             """, nativeQuery = true)
     int markWorkDelivered(@Param("workId") Long workId, @Param("now") Instant now);
+
+
+    /** 그 일의 하위 작업 실행 줄 가운데 받은 실행이 빈 줄에 {@code receiverId} 를 적는다. 하위 작업 안에서 다시 맡긴 줄은 먼저 받은 실행을 지킨다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update agent_execution set result_received_by_execution_id = :receiverId
+            where result_received_by_execution_id is null and id <> :receiverId
+              and subtask_id in (select x.id from delegated_subtask x where x.work_id = :workId)
+            """, nativeQuery = true)
+    int recordWorkReceiver(@Param("workId") Long workId, @Param("receiverId") Long receiverId);
+
+
+    /** 그 일의 하위 작업 실행 줄 가운데 {@code receiverId} 가 받아 간 줄 수다. */
+    @Query(value = "select count(*) from agent_execution where result_received_by_execution_id = :receiverId"
+        + " and subtask_id in (select x.id from delegated_subtask x where x.work_id = :workId)", nativeQuery = true)
+    int countWorkReceivedBy(@Param("workId") Long workId, @Param("receiverId") Long receiverId);
 }

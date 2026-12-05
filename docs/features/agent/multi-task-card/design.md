@@ -1,6 +1,6 @@
 # 큰 작업 카드 기술 설계
 
-스펙은 [`spec.md`](spec.md)(확인 2026-12-04, 코디네이터가 사용자 위임으로 확인)다. 아래 "PR 나눔" 의 PR1-1(하위 작업 저장과 차례 정하기), PR1-2(멈춤과 이어 가기, 그만두기), PR1-3(결과 답과 카드 응답), PR1-4(알림 줄 없애기와 웹 일 카드), PR1-5(일을 만들고 고치는 서비스)를 구현했고 나머지는 아직이다.
+스펙은 [`spec.md`](spec.md)(확인 2026-12-04, 코디네이터가 사용자 위임으로 확인)다. 아래 "PR 나눔" 의 PR1-1(하위 작업 저장과 차례 정하기), PR1-2(멈춤과 이어 가기, 그만두기), PR1-3(결과 답과 카드 응답), PR1-4(알림 줄 없애기와 웹 일 카드), PR1-5(일을 만들고 고치는 서비스), PR1-6(켜기)을 구현했고 나머지(PR2 부터)는 아직이다.
 
 2026-12-05 에 사용자가 로그인과 브라우저 차례의 결정을 다시 정했다(스펙 DECISION22, DECISION26, DECISION28, DECISION33 부터 DECISION36). 로그인은 비서가 맡기기 전에 먼저 받고, 브라우저 차례는 5분에 넘어가되 로그인 탭은 10분까지 남는다. 이 개정이 닿는 곳은 아래 "브라우저 차례(PR3)", "비서의 먼저 로그인(PR4)", "PR 나눔" 의 "2026-12-05 개정의 영향" 이다.
 
@@ -286,10 +286,11 @@ stateDiagram-v2
 | `subtasks` | 줄마다 `subtaskId`, 이름, 맡은 에이전트, 줄 상태, `progress`, `handoffIds`, `approvalIds`, 브라우저 앞에 선 수(PR3)(새 칸) |
 
 **카드가 되는 때**는 하위 작업이 둘 이상인 일은 저장한 즉시, 하나인 일은 넘기기나 승인 줄이 있거나 일을 만든 뒤 `card-after`(30초)를 넘겼을 때다. 하나인 일의 `recheckAt` 도 일을 만든 시각으로 센다(스펙 DECISION12).
+30초 안에 끝난 하나인 일은 성공했고 결과 전달이 실패하지 않았을 때만 카드가 없다. 실패한 일과 다시 전달할 결과는 30초 안에 끝나도 카드다. `/` 스킬로 맡긴 일은 실패를 알릴 답이 따로 없고, 일 묶음의 다시 전달 단추는 카드에만 있어서다.
 
 **"다 했어요" 뒤 turn 묶기(`DelegatedTaskCards.bind`)는 하위 작업의 넘기기에 쓰지 않는다.** 그 넘기기는 글 없이 닫히므로 다음에 오는 상관없는 turn 이 묶여 그만두기에 함께 멈출 수 있다. 일 카드의 이어 감은 `subtask_id` 로 안다.
 
-**웹 파서(`web/src/lib/task-card.ts` 의 `safeTaskCard`)는 `taskId` 와 `workId` 가운데 하나, `answerExecutionId` 와 `anchorMessageId` 가운데 하나가 있는 카드를 받는다**(PR1-4). 카드 열쇠는 `task:<번호>` 와 `work:<번호>` 이고 일 카드의 그만두기는 일 그만두기 경로를 부른다. 일 카드는 지금 맡긴 일 카드 모양(상태, 맡은 에이전트, 한 줄)으로 보이고 상태는 이미 일의 상태다(DECISION8). `answerExecutionId` 가 없는 카드(`/` 스킬의 일)는 그 질문 메시지 아래에 붙고, 진행 중인데 질문이 화면 밖이면 대화 끝에도 보인다(스펙 DECISION31). PR1-4 는 대화 끝에 두었고 질문 아래 자리는 PR1-6 이 만든다.
+**웹 파서(`web/src/lib/task-card.ts` 의 `safeTaskCard`)는 `taskId` 와 `workId` 가운데 하나, `answerExecutionId` 와 `anchorMessageId` 가운데 하나가 있는 카드를 받는다**(PR1-4). 카드 열쇠는 `task:<번호>` 와 `work:<번호>` 이고 일 카드의 그만두기는 일 그만두기 경로를 부른다. 일 카드는 지금 맡긴 일 카드 모양(상태, 맡은 에이전트, 한 줄)으로 보이고 상태는 이미 일의 상태다(DECISION8). `answerExecutionId` 가 없는 카드(`/` 스킬의 일)는 그 질문 메시지 아래에 붙고, 진행 중인데 질문이 화면 밖이면 대화 끝에도 보인다(스펙 DECISION31). PR1-4 는 대화 끝에 두었고 PR1-6 이 질문 아래 자리를 만들었다.
 
 ### 그만두기
 
@@ -489,7 +490,7 @@ PR1-3 이 상한에 가까워 plan 이 도구 켜기와 문서를 뗐고, 구현
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | architecture | PR1-1 이 backend ADR 을 새로 쓰고 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md)(옛 ADR-017)의 "workflow engine 이 되지 않는다" 를 부분 대체로 적는다. 스펙 DECISION10 이 비서를 다시 부르지 않고 저절로 시작하기를 골라 생긴 결정이다 | 이 설계의 "차례 정하기", 코드 |
-| 맡긴 일의 결과는 일 하나가 모두 끝났을 때 결과 답 하나로 전한다 | architecture | PR1-3 이 [ADR-20261204 / work-result-answer](../../../../backend/docs/adr/ADR-20261204-work-result-answer.md) 를 쓰고 [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 과 ADR-075 를 부분 대체로 적었다. [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 의 부분 대체는 맡긴 답의 기다림을 바꾸는 PR1-6 이 적는다 | 이 설계의 "일 하나의 결과 답" |
+| 맡긴 일의 결과는 일 하나가 모두 끝났을 때 결과 답 하나로 전한다 | architecture | PR1-3 이 [ADR-20261204 / work-result-answer](../../../../backend/docs/adr/ADR-20261204-work-result-answer.md) 를 쓰고 [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 과 ADR-075 를 부분 대체로 적었다. 맡긴 답의 기다림을 일 단위로 바꾼 PR1-6 이 [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 에 부분 대체 개정 줄을 적었다 | 이 설계의 "일 하나의 결과 답" |
 | 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | architecture | PR3 이 ADR 을 새로 쓴다. 판정 자리와 메모리 줄, 짧게 기다리는 도구를 고른 까닭과 같은 profile 호출이 뒤에 서는 위험, 차례(5분)와 로그인 탭(10분)이 따로인 까닭을 남긴다. [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 사람 잠금은 그대로이고 차례 줄 밖이다 | 이 설계의 "브라우저 차례(PR3)" |
 | 비서 답의 로그인을 마치면 사용자 메시지 없이 같은 답이 이어진다 | architecture | 필요 없음. 지금 읽기 전용 대화가 쓰는 서버 이어 가기 길을 모든 대화로 넓히는 것이고 새 경계나 계약을 만들지 않는다 | [대화 안 로그인](../../browser/in-chat-login/README.md) |
 | 하위 작업을 새 테이블 한 줄로 둔다 | architecture | 필요 없음. 테이블을 더하는 기준과 DECISION1 의 근거로 충분하고 [`data-schema.md`](../../../../backend/docs/data-schema.md) 가 칸을 갖는다 | `data-schema.md` |
