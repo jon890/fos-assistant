@@ -1,0 +1,399 @@
+package com.bifos.assistant.task;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
+import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.ResumeItems;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.task.application.BriefingStops;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.FinishedWorkFixture;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 아침 브리핑이 한 사용자의 멈춘 일을 모으고 일 하나로 묶고 짚은 것을 뺀다(resume-yesterday 스펙 REQ2, REQ3). 실행 줄, 판정 줄, 메시지는 각 경로가 남기는
+ * 모양으로 직접 넣는다. 선택 카드의 답함 규칙 자체는 {@code OpenAsksTest} 가 본다.
+ */
+@BackendIntegrationTest
+class BriefingStopsTest {
+    private static final Instant NOW = Instant.parse("2026-12-05T00:00:00Z");
+    private static final Duration WINDOW = Duration.ofDays(7);
+    private static final String STORE = "가게를 골라 주세요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n"
+        + "<option>마트</option>\n<option>시장</option>\n</ask>";
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
+    ExecutionEventRepository events;
+
+    @Autowired
+    ResultDeliveryRepository deliveries;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    DelegatedAsks asks;
+
+    @Autowired
+    ProactiveCheckRepository checks;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    BriefingStops briefingStops;
+
+    private FinishedWorkFixture fixture;
+    private CurrentUser owner;
+    private Agent agent;
+    private Conversation room;
+    private long second;
+
+
+    @BeforeEach
+    void setUp() {
+        fixture = new FinishedWorkFixture(jdbc, users, agents, conversations, executions, messages);
+        owner = fixture.user();
+        agent = fixture.agent(owner, "비서");
+        room = fixture.room(owner, agent, NOW.minus(Duration.ofDays(30)));
+        second = 0;
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
+        jdbc.update("DELETE FROM proactive_check WHERE user_id = ?", owner.id());
+        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)", owner.id());
+        fixture.cleanup();
+    }
+
+
+    @Test
+    @DisplayName("한 루트의 로그인과 승인은 한 항목이고 다른 대화의 결과를 모르는 승인, 만료 승인, 연결 넘기기가 멈춘 때 순으로 들며 자리 글이 종류를 따른다")
+    void collectsActionStops() {
+        AgentExecution shopping = turn(room, "두유 주문해 줘\n저번 거랑 같은 걸로");
+        UUID login = fixture.handoff(shopping, shopping.startedAt().plusSeconds(1), null, null);
+        UUID approval = fixture.action(shopping, "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        Conversation archive = fixture.archive(owner, agent, NOW.minus(Duration.ofDays(10)));
+        AgentExecution mail = turn(archive, "메일 보내 줘");
+        UUID unknown = fixture.action(mail, "gmail", "send_mail", "WRITE", "UNKNOWN", null, null);
+        AgentExecution expiredTurn = turn(archive, "일정 올려 줘");
+        UUID expired = fixture.action(expiredTurn, "calendar", "create_event", "WRITE", "EXPIRED", expiredTurn.startedAt().plusSeconds(30),
+            null);
+        AgentExecution connect = turn(archive, "노션 정리해 줘");
+        UUID connection = fixture.handoff(connect, connect.startedAt().plusSeconds(1), null, null);
+        jdbc.update("UPDATE connector_action SET handoff_need = 'CONNECTION' WHERE public_id = ?", FinishedWorkFixture.bytes(connection));
+
+        List<Stop> stops = collect();
+
+        assertThat(stops).extracting(Stop::id, Stop::keys, Stop::work, Stop::defaultChat).containsExactly(
+            tuple("r1", List.of("action:" + approval, "action:" + login), "answer:" + shopping.id(), true),
+            tuple("r2", List.of("action:" + unknown), "answer:" + mail.id(), false),
+            tuple("r3", List.of("action:" + expired), "answer:" + expiredTurn.id(), false),
+            tuple("r4", List.of("action:" + connection), "answer:" + connect.id(), false));
+        assertThat(stops).extracting(Stop::name).containsExactly("두유 주문해 줘", "메일 보내 줘", "일정 올려 줘", "노션 정리해 줘");
+        assertThat(stops).extracting(Stop::place)
+            .containsExactly("gmail 승인", "gmail 결과 확인", "calendar 승인", "naver-shopping 연결");
+        assertThat(stops.getFirst().lead()).isEqualTo("action:" + approval);
+        assertThat(stops.getFirst().stoppedAt()).isEqualTo(shopping.startedAt());
+    }
+
+
+    @Test
+    @DisplayName("넘기기가 대표 멈춤이면 자리 글이 사이트 로그인이다")
+    void loginPlace() {
+        AgentExecution shopping = turn(room, "두유 주문해 줘");
+        fixture.handoff(shopping, shopping.startedAt(), null, null);
+
+        assertThat(collect()).extracting(Stop::place).containsExactly("naver-shopping 로그인");
+    }
+
+
+    @Test
+    @DisplayName("플러그인이나 내 브라우저를 쓴 답의 답하지 않은 선택 카드는 들고, 답 꼴로 답했거나 입력창 답으로 같은 플러그인 일이 이어졌거나 도구가 일이 아니면 빠진다")
+    void collectsAskStops() {
+        Conversation plugin = archive();
+        AgentExecution pluginTurn = turn(plugin, "장 볼 곳 골라 줘");
+        fixture.action(pluginTurn, "gmail", "search_mail", "READ", "SUCCEEDED", pluginTurn.startedAt().plusSeconds(1), null);
+        ChatMessage pluginAsk = assistant(plugin, pluginTurn, STORE);
+        Conversation browser = archive();
+        AgentExecution browserTurn = turn(browser, "내 브라우저로 찾아 줘");
+        tool(browserTurn, "mcp__fos-ctx__browser_page_read");
+        ChatMessage browserAsk = assistant(browser, browserTurn, STORE);
+
+        Conversation answered = archive();
+        AgentExecution answeredTurn = turn(answered, "답한 카드");
+        fixture.action(answeredTurn, "gmail", "search_mail", "READ", "SUCCEEDED", answeredTurn.startedAt().plusSeconds(1), null);
+        assistant(answered, answeredTurn, STORE);
+        user(answered, "가게: 마트");
+        Conversation continued = archive();
+        AgentExecution continuedTurn = turn(continued, "이어 간 카드");
+        fixture.action(continuedTurn, "gmail", "search_mail", "READ", "SUCCEEDED", continuedTurn.startedAt().plusSeconds(1), null);
+        assistant(continued, continuedTurn, STORE);
+        AgentExecution reply = turn(continued, "응 저장해 줘");
+        fixture.action(reply, "gmail", "save_mail", "READ", "SUCCEEDED", reply.startedAt().plusSeconds(1), null);
+        Conversation web = archive();
+        AgentExecution webTurn = turn(web, "검색해 줘");
+        tool(webTurn, "web_search");
+        assistant(web, webTurn, STORE);
+        Conversation plain = archive();
+        assistant(plain, turn(plain, "그냥 물어봐"), STORE);
+
+        List<Stop> stops = collect();
+
+        assertThat(stops).extracting(Stop::keys, Stop::work, Stop::place).containsExactly(
+            tuple(List.of("ask:" + pluginAsk.id()), "answer:" + pluginTurn.id(), "가게"),
+            tuple(List.of("ask:" + browserAsk.id()), "answer:" + browserTurn.id(), "가게"));
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일의 승인과 그 결과를 전한 답의 선택 카드는 한 항목이다")
+    void groupsDeliveredAsk() {
+        AgentExecution answer = turn(room, "메일 정리 맡겨 줘");
+        AgentExecution delegated = fixture.delegation(answer, agent, answer.startedAt().plusSeconds(1), answer.startedAt().plusSeconds(60),
+            ExecutionStatus.SUCCEEDED);
+        UUID approval = fixture.action(delegated, "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        AgentExecution turn = turn(room, null);
+        ChatMessage ask = assistant(room, turn, STORE);
+        ResultDelivery delivery = deliveries.save(ResultDelivery.opened(room.id(),
+            "{\"version\":1,\"items\":[{\"source\":\"DELEGATION\",\"resultKey\":\"" + delegated.id() + "\"}]}", null, turn.startedAt()));
+        jdbc.update("UPDATE result_delivery SET last_attempt_execution_id = ? WHERE id = ?", turn.id(), delivery.id());
+
+        List<Stop> stops = collect();
+
+        assertThat(stops).singleElement().satisfies(stop -> {
+            assertThat(stop.keys()).containsExactly("action:" + approval, "ask:" + ask.id());
+            assertThat(stop.work()).isEqualTo("answer:" + answer.id());
+            assertThat(stop.name()).isEqualTo("메일 정리 맡겨 줘");
+        });
+    }
+
+
+    @Test
+    @DisplayName("다 했어요로 닫은 넘기기를 이어 간 turn 의 승인과 선택 카드는 넘기기 카드의 한 항목이다")
+    void groupsContinuedAsk() {
+        AgentExecution shopping = turn(room, "두유 주문해 줘");
+        fixture.handoff(shopping, shopping.startedAt().plusSeconds(1), shopping.startedAt().plusSeconds(10), "DONE");
+        AgentExecution continued = turn(room, "로그인했어");
+        UUID approval = fixture.action(continued, "naver-shopping", "order", "WRITE", "PENDING", null, null);
+        ChatMessage ask = assistant(room, continued, STORE);
+
+        List<Stop> stops = collect();
+
+        assertThat(stops).singleElement().satisfies(stop -> {
+            assertThat(stop.keys()).containsExactly("action:" + approval, "ask:" + ask.id());
+            assertThat(stop.work()).isEqualTo("answer:" + shopping.id());
+        });
+    }
+
+
+    @Test
+    @DisplayName("일 카드의 열린 질문은 질문 열쇠로 들고 자리 글은 첫 질문 이름표, 이름은 첫 하위 작업 이름이다")
+    void collectsOpenQuestion() {
+        AgentExecution answer = turn(room, "가계부 정리해 줘");
+        AgentExecution run = workRun(answer, "카드 내역 정리", "PAUSED");
+        transactions.executeWithoutResult(status -> asks.open(run.id(), AskContent.of(List.of(
+            new AskContent.Question("카드", "어느 카드부터 볼까요?", "정리 순서를 정하려고요", false,
+                List.of(new AskContent.Option("신용", null, null, true), new AskContent.Option("체크", null, null, false)), "더 자주 써요")))));
+        Instant asked = run.startedAt().plusSeconds(5);
+        jdbc.update("UPDATE agent_execution SET asked_at = ? WHERE id = ?", Timestamp.from(asked), run.id());
+
+        List<Stop> stops = collect();
+
+        assertThat(stops).singleElement().satisfies(stop -> {
+            assertThat(stop.keys()).containsExactly("question:" + run.id());
+            assertThat(stop.place()).isEqualTo("카드");
+            assertThat(stop.name()).isEqualTo("카드 내역 정리");
+            assertThat(stop.work()).isEqualTo("answer:" + answer.id());
+            assertThat(stop.stoppedAt()).isEqualTo(asked);
+        });
+    }
+
+
+    @Test
+    @DisplayName("승인한 줄, 다시 시도한 만료 승인, 실패한 일, 그만둔 카드, 아직 도는 일의 카드, 사람이 없는 실행, 점검 대화, 지운 대화, 짚은 열쇠, 8일 된 줄, 남의 줄은 빠진다")
+    void skipsStops() {
+        AgentExecution decided = turn(room, "승인한 일");
+        fixture.action(decided, "gmail", "send_mail", "WRITE", "SUCCEEDED", decided.startedAt().plusSeconds(60), null);
+        AgentExecution retried = turn(room, "다시 시도한 일");
+        Instant expiredAt = retried.startedAt().plusSeconds(600);
+        fixture.action(retried, "calendar", "create_event", "WRITE", "EXPIRED", expiredAt, null);
+        fixture.action(retried, "calendar", "list_events", "READ", "SUCCEEDED", expiredAt.plusSeconds(120), null);
+        AgentExecution failed = turn(room, "실패한 일");
+        fixture.action(failed, "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        fixture.failWith(failed, "HERMES_TIMEOUT");
+        AgentExecution stoppedAnswer = turn(room, "그만둔 일");
+        fixture.action(workRun(stoppedAnswer, "메일 보내기", "STOPPED"), "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        AgentExecution running = turn(room, "도는 일");
+        fixture.action(running, "gmail", "search_mail", "READ", "SUCCEEDED", running.startedAt().plusSeconds(1), null);
+        fixture.delegation(running, agent, running.startedAt().plusSeconds(2), null, ExecutionStatus.RUNNING);
+        assistant(room, running, STORE);
+        AgentExecution unattended = turn(room, "예약 작업");
+        fixture.unattended(unattended);
+        fixture.action(unattended, "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        assistant(room, unattended, STORE);
+        Conversation check = fixture.checkRun(owner, agent, NOW.minus(Duration.ofDays(2)));
+        fixture.action(turn(check, null), "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        Conversation deleted = archive();
+        fixture.action(turn(deleted, "지운 대화"), "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        fixture.delete(deleted, NOW.minusSeconds(60));
+        UUID recorded = fixture.action(turn(room, "짚은 일"), "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        record("action:" + recorded);
+        Instant old = NOW.minus(Duration.ofDays(8));
+        fixture.action(fixture.root(owner, agent, room, old, old.plusSeconds(1), ExecutionStatus.SUCCEEDED), "gmail", "send_mail", "WRITE",
+            "PENDING", null, null);
+        CurrentUser stranger = fixture.user();
+        Agent strangerAgent = fixture.agent(stranger, "남의 비서");
+        Conversation strangerRoom = fixture.room(stranger, strangerAgent, NOW.minus(Duration.ofDays(3)));
+        Instant at = NOW.minus(Duration.ofDays(1));
+        fixture.action(fixture.root(stranger, strangerAgent, strangerRoom, at, at.plusSeconds(1), ExecutionStatus.SUCCEEDED), "gmail",
+            "send_mail", "WRITE", "PENDING", null, null);
+
+        assertThat(collect()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("멈춘 일이 51건이면 이른 50건에 r1 부터 r50 까지 번호를 붙인다")
+    void limitsToFifty() {
+        Conversation archive = archive();
+        List<AgentExecution> turns = new ArrayList<>();
+        for (int index = 0; index < 51; index++) {
+            AgentExecution turn = turn(archive, "일 " + index);
+            fixture.action(turn, "gmail", "send_mail", "WRITE", "PENDING", null, null);
+            turns.add(turn);
+        }
+
+        List<Stop> stops = collect();
+
+        assertThat(stops).hasSize(50);
+        assertThat(stops.getFirst().id()).isEqualTo("r1");
+        assertThat(stops.getLast().id()).isEqualTo("r50");
+        assertThat(stops.getLast().work()).isEqualTo("answer:" + turns.get(49).id());
+    }
+
+
+    private List<Stop> collect() {
+        return briefingStops.collect(owner, NOW, WINDOW);
+    }
+
+
+    private Conversation archive() {
+        return fixture.archive(owner, agent, NOW.minus(Duration.ofDays(6)));
+    }
+
+
+    /** 내 질문으로 돈 루트 turn 이다. 질문이 null 이면 질문 메시지가 없다. 3일 전부터 차례로 시작한다. */
+    private AgentExecution turn(Conversation conversation, String question) {
+        Instant at = at();
+        AgentExecution run = fixture.root(owner, agent, conversation, at, at.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        if (question != null) {
+            ChatMessage message = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), question, at));
+            jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", message.id(), run.id());
+        }
+        return executions.findById(run.id()).orElseThrow();
+    }
+
+
+    /** 그 답이 맡긴 일의 하위 작업 한 줄과 그 실행이다. */
+    private AgentExecution workRun(AgentExecution answer, String name, String status) {
+        DelegatedSubtask line = subtasks.save(DelegatedSubtask.waiting(null, 0, "stops-" + UUID.randomUUID(), owner.id(),
+            answer.conversationId(), answer.id(), null, agent.id(), name, name + " 해 줘", List.of(), "fos-" + UUID.randomUUID(),
+            null, answer.startedAt()));
+        jdbc.update("UPDATE delegated_subtask SET work_id = id, status = ? WHERE id = ?", status, line.id());
+        AgentExecution run = fixture.delegation(answer, agent, answer.startedAt().plusSeconds(1), answer.startedAt().plusSeconds(30),
+            ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", line.id(), run.id());
+        return executions.findById(run.id()).orElseThrow();
+    }
+
+
+    private ChatMessage assistant(Conversation conversation, AgentExecution execution, String content) {
+        return messages.save(ChatMessage.fromAssistant(conversation.id(), content, execution.id(), execution.startedAt().plusSeconds(4)));
+    }
+
+
+    private void user(Conversation conversation, String content) {
+        messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), content, at()));
+    }
+
+
+    private void tool(AgentExecution execution, String toolName) {
+        events.save(ExecutionEvent.builder()
+            .executionId(execution.id())
+            .sequence(1)
+            .eventType(ExecutionEventType.TOOL_STARTED)
+            .toolName(toolName)
+            .occurredAt(execution.startedAt().plusSeconds(1))
+            .build());
+    }
+
+
+    private void record(String key) {
+        ProactiveCheck check = transactions.execute(status -> checks.save(
+            ProactiveCheck.started(owner.id(), agent.id(), room.id(), CheckTrigger.BRIEFING, false, NOW.minus(Duration.ofDays(1)))));
+        ResumeItems items = ResumeItems.of(List.of(new ResumeItems.Item("r1", List.of(key), key, room.id(), "answer:1",
+            NOW.minus(Duration.ofDays(2)), null, List.of())));
+        transactions.executeWithoutResult(status -> checks.recordResumeItems(check.id(), items));
+    }
+
+
+    private Instant at() {
+        second += 60;
+        return NOW.minus(Duration.ofDays(3)).plusSeconds(second);
+    }
+}

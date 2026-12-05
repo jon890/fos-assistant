@@ -16,10 +16,14 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Delegate;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.task.config.BriefingResumeProperties;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -45,8 +49,12 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  * <li>기본 비서가 없다: {@code AGENT_UNAVAILABLE}
  * <li>기본 비서의 profile 에 판정 plugin 이 없거나 읽지 못했다, 또는 살펴보기를 설정으로 껐다: {@code BLOCKED}. 위험한 도구를 막을 수 없다
- * <li>판정 plugin 을 확인했고 준비된 연결이 붙은 자기 전문 에이전트가 없다: {@code NO_CONNECTIONS}. 대화와 푸시를 남기지 않는다
+ * <li>판정 plugin 을 확인했고 맡길 곳, 플러그인 줄, 멈춘 일이 모두 없다: {@code NO_CONNECTIONS}. 대화와 푸시를 남기지 않는다. 멈춘 일을 짚는 설정을 껐으면
+ * 맡길 곳과 켜진 연결이 없을 때 바로 건너뛴다
  * </ul>
+ *
+ * <p>멈춘 일은 바쁨 판정 뒤에 모아 30초마다 다시 보는 {@code QUEUED} 발화가 매번 읽지 않게 한다(docs/features/proactive/resume-yesterday/design.md 의 「연결이
+ * 없는 사람의 브리핑」). 모으지 못하면 로그만 남기고 멈춘 일 없이 연다.
  */
 @Slf4j
 @Component
@@ -61,6 +69,9 @@ class BriefingTargets {
     private final BriefingConnections connections;
     private final HermesConnectorClient installs;
     private final ProactiveCheckService proactiveChecks;
+    private final BriefingStops briefingStops;
+    private final LiveProperties<BriefingResumeProperties> resume;
+    private final Clock clock;
 
 
     /**
@@ -85,7 +96,9 @@ class BriefingTargets {
             .flatMap(binding -> binding.agentIds().stream())
             .collect(Collectors.toSet());
         List<Delegate> delegates = delegates(owner, primary.get(), enabledAgentIds);
-        if (delegates.isEmpty() && !enabledAgentIds.contains(primary.get().id())) {
+        boolean connected = !delegates.isEmpty() || enabledAgentIds.contains(primary.get().id());
+        BriefingResumeProperties settings = resume.current();
+        if (!connected && !settings.enabled()) {
             skip.accept(TaskRunReason.NO_CONNECTIONS);
             return false;
         }
@@ -93,12 +106,14 @@ class BriefingTargets {
             if (!proactiveChecks.briefingRoomAvailable(owner)) {
                 return false;
             }
+            // 켜진 연결이 없어도 끈 서비스 목록은 남겨, 멈춘 일만 짚는 날에도 모델이 그 서비스를 읽지 않게 한다.
             BriefingContext context = context(bindings, primary.get().id(), delegates);
-            if (delegates.isEmpty() && context.lines().isEmpty()) {
+            List<Stop> stops = settings.enabled() ? stops(owner, settings) : List.of();
+            if (delegates.isEmpty() && context.lines().isEmpty() && stops.isEmpty()) {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);
                 return false;
             }
-            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, context, check -> {
+            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, context.withStops(stops), check -> {
                 if (!link.test(check.id(), check.conversationId())) {
                     throw new IllegalStateException("morning briefing could not link its task run");
                 }
@@ -112,6 +127,16 @@ class BriefingTargets {
             return false;
         }
         return true;
+    }
+
+
+    private List<Stop> stops(CurrentUser owner, BriefingResumeProperties settings) {
+        try {
+            return briefingStops.collect(owner, clock.instant(), settings.window());
+        } catch (RuntimeException ex) {
+            log.warn("아침 브리핑의 멈춘 일을 모으지 못했다 userId={}", owner.id(), ex);
+            return List.of();
+        }
     }
 
 

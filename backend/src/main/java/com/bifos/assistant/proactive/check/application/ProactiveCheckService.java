@@ -481,6 +481,7 @@ public class ProactiveCheckService {
             chat,
             clock,
             backgroundTasks,
-            serviceTime);
+            serviceTime,
+            transactions);
     }
 }

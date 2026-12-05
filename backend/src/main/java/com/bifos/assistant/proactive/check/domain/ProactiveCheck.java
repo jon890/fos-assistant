@@ -107,6 +107,12 @@ public class ProactiveCheck {
     @Column(name = "report_json", columnDefinition = "JSON")
     private CheckReport report;
 
+    /** 아침 브리핑이 짚은 멈춘 일이다. 엔티티 저장이 덮지 않게 읽기만 하고 저장소의 전용 갱신으로 적는다. */
+    @Convert(converter = ResumeItemsJsonConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "resume_items", columnDefinition = "JSON", insertable = false, updatable = false)
+    private ResumeItems resumeItems;
+
     /** 모델을 부르지 않고 끝난 까닭이다. */
     @Enumerated(EnumType.STRING)
     @Column(name = "skipped_reason", length = 32)
