@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.nextturn.application;
 
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.nextturn.application.dto.WakeRetryDue;
+import com.bifos.assistant.chat.nextturn.application.port.HeldContinuations;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -46,7 +47,8 @@ import org.springframework.stereotype.Service;
  * <p>다음 turn 을 정하는 자리는 이것 하나다(ADR-048). 리스너를 여럿 걸면 같은 순간에 turn 잠금을 다투고 순서가 등록
  * 순서에 달리기 때문이다. 잠금은 {@link TurnCancellation} 의 메모리 맵이라 서버 하나를 전제로 한다.
  *
- * <p>대기 메시지를 먼저 보고, 보낼 것이 없으면 끝난 위임 결과를 본다. 사용자의 말이 위임 결과보다 먼저 간다.
+ * <p>미뤄 둔 로그인 뒤 이어 가기를 먼저 보고, 그다음 대기 메시지, 보낼 것이 없으면 끝난 위임 결과를 본다. 사용자의 말이 위임 결과보다 먼저 간다.
+ * 이어 가기는 사람이 마친 로그인에서 이어지는 앞 답의 나머지라 그 뒤에 보낸 말보다 먼저 간다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」).
  */
 @Slf4j
 @Service
@@ -72,6 +74,7 @@ public class NextTurnDispatcher {
     private final SteerLedger steerLedger;
     private final ConversationEntry entry;
     private final DeployIntake intake;
+    private final HeldContinuations held;
 
     private final Clock clock = Clock.systemUTC();
 
@@ -146,6 +149,7 @@ public class NextTurnDispatcher {
     public void dispatchAfterStartup() {
         Set<Long> conversationIds = new LinkedHashSet<>(pendingMessages.conversationsReadyToSend());
         conversationIds.addAll(wake.conversationsToWake());
+        conversationIds.addAll(held.conversations());
         for (Long conversationId : conversationIds) {
             try {
                 tryNext(conversationId);
@@ -169,10 +173,21 @@ public class NextTurnDispatcher {
         }
         try (Admission admission = admitted.get()) {
             resettleSteer(conversationId);
-            if (tryPendingOrSkipUnreadable(conversationId)) {
+            if (startHeld(conversationId) || tryPendingOrSkipUnreadable(conversationId)) {
                 return;
             }
             wake.tryWake(conversationId);
+        }
+    }
+
+
+    /** 미뤄 둔 이어 가기를 연다. 실패해도 대기 메시지와 결과는 정한다. */
+    private boolean startHeld(Long conversationId) {
+        try {
+            return held.start(conversationId);
+        } catch (RuntimeException ex) {
+            log.warn("미뤄 둔 이어 가기를 열지 못했다 conversationId={}", conversationId, ex);
+            return false;
         }
     }
 

@@ -347,6 +347,20 @@ class SteerServiceTest {
 
 
     @Test
+    @DisplayName("로그인을 마치고 이어 가는 turn 에도 사용자 글을 끼운다")
+    void steersIntoLoginContinuation() throws InterruptedException {
+        Thread running = startRunningTurn("질문");
+        turns.markIntent(handle(), new TurnIntent.LoginContinuation(1L));
+
+        pending.enqueue(dad, conversation.id(), "최근 3개월만", true);
+
+        assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("최근 3개월만");
+        assertThat(steerBubbles()).singleElement().extracting(ChatMessage::steerState).isEqualTo(SteerState.DELIVERED);
+        finish(running);
+    }
+
+
+    @Test
     @DisplayName("하위 에이전트가 돌면 SUBAGENT, 맡긴 실행만 돌면 DELEGATION 을 말풍선에 적는다")
     void recordsChildKind() throws InterruptedException {
         Thread running = startRunningTurn("질문");
