@@ -5,14 +5,18 @@
 - **decision-type**: `architecture`
 - **areas**: `memory`, `security`, `data`
 - **현재 규칙의 원본**: [작업 지식 스펙](../features/memory/task-knowledge/spec.md) 의 DECISION4, DECISION14, DECISION18, DECISION31, DECISION33 과 [설계](../features/memory/task-knowledge/design.md) 의 "데이터", "모델 도구", "남기기", "실패 harness". 구현한 뒤에는 [기억](../features/memory/memory/README.md) 과 [`data-schema.md`](../../backend/docs/data-schema.md) 의 `memory` 절
-- [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-direct-save](ADR-20261204-memory-direct-save.md) 의 바로 저장 판정에 개인 작업 지식의 예외를 둔다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 에 조립에 들지 않는 `task-knowledge` collection 을, [ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md) 에 평문인 서비스 공용 범위를, [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에 복구 어휘 `workaround` 를 더한다. 아직 구현하지 않았다
+- [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-direct-save](ADR-20261204-memory-direct-save.md) 의 바로 저장 판정에 개인 작업 지식의 예외를 둔다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 에 조립에 들지 않는 `task-knowledge` collection 을, [ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md) 에 평문인 서비스 공용 범위를, [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에 복구 어휘 `workaround` 를 더한다. 개인 작업 지식의 바로 쓰기와 서비스 공용 범위는 아직 구현하지 않았다
+
+### 2026-12-05 개정: 공용 playbook 의 운영 원본
+
+관리자가 배포를 기다리지 않고 사이트 요령을 고칠 수 있게 운영 원본을 서비스 공용 파일로 옮긴다. 이 개정은 기존의 저장소 직접 읽기와 제안 수락만으로 공용 항목을 만드는 결정을 대체한다. 개인 요령과 공용 자료의 권한, 제안의 개인 정보 경계는 유지한다. 적용 순서와 동시 편집 계약은 [스펙](../features/memory/task-knowledge/spec.md) 과 [설계](../features/memory/task-knowledge/design.md) 에 둔다.
 
 ### 결정
 
-**저장소 playbook 은 `backend/src/main/resources/playbooks/` 의 파일, 개인 작업 지식은 `memory` 의 `USER` 범위 `task-knowledge` collection 문서, 공용 작업 지식과 고침 제안은 `memory` 의 새 범위 `SERVICE` 의 평문 문서로 둔다. 셋 모두 실행의 조립에 들지 않고 Control Plane MCP 도구 `task_knowledge_read` 로만 읽힌다. 개인 작업 지식은 사람의 승인 없이 늘 바로 쓰고, 바깥 글을 읽은 대화에서 쓴 것은 기억과 같은 출처 표시를 남긴다.**
+**공용 playbook 의 운영 원본은 `memory` 의 `SERVICE` 범위에 둔 사이트별 Markdown 파일이다. 배포 파일은 전환 때 한 번 기본값으로 넣으며 DB 에 이미 있는 파일과 이력을 보존한다. `task_knowledge_read` 는 개인 요령 다음에 공용 파일을 읽는다. 개인 작업 지식은 `USER` 범위의 `task-knowledge` collection 에 곧바로 쓰고, 바깥 글을 읽은 대화에서는 기억과 같은 출처 표시를 남긴다. 작업 지식은 실행 조립에 넣지 않는다.**
 
 - 공용 고침 제안은 그 트리가 그 사이트에서 일했을 때만 저장한다. 사이트에서 일했는지는 실행 기록(브라우저 화면 도구, 그 사이트 플러그인 도구)으로 Control Plane 이 정한다. 모델의 인자로 정하지 않는다.
-- 공용 항목은 관리자가 받아들인 제안으로만 생기고 바뀐다. 제안 줄은 사용자와 대화를 가리키지 않고, 제안한 사용자 수는 서버 비밀값으로 낸 HMAC 으로 센다. 제안 줄은 버전 기록을 남기지 않고 닫으면 본문을 비운다.
+- 관리자는 공용 파일을 직접 편집하거나 이전 원문을 새 버전으로 되돌린다. 제안은 대상 파일의 현재 내용을 함께 본 뒤 같은 파일에 반영하고, 파일의 변경 이력을 남긴다. 제안 줄은 사용자와 대화를 가리키지 않고, 제안한 사용자 수는 서버 비밀값으로 낸 HMAC 으로 센다. 제안 줄은 버전 기록을 남기지 않고 닫으면 본문을 비운다.
 - `SERVICE` 줄은 사용자와 그룹 key 로 쓰는 지금 쓰기 길을 타지 않고 따로 둔 평문 쓰기 길로만 쓴다. 기동 암호화 이관은 이 줄을 건너뛴다.
 - 작업 지식 도구의 결과는 참고 자료로 감싸고, 승인과 권한과 저장한 로그인의 판정은 이 결과를 읽지 않는다.
 - 승인한 실행 실패의 복구 어휘에 `workaround`(그 사이트의 우회를 읽고 화면 도구로 이어 간다)를 더한다. Control Plane 과 dashboard plugin 의 어휘 목록을 함께 바꾸고, 그 어휘를 선언하는 플러그인보다 먼저 배포한다. 보안 검사와 안전 경계의 거절에는 쓰지 않는다.
@@ -28,11 +32,11 @@
 ### 대안 기각
 
 - **새 테이블 `task_knowledge`**: 버전 기록, 대체, 받아들이기와 거절을 다시 만든다. 공용 항목도 문서 하나와 그 버전이라 기억의 모양에 맞는다.
-- **저장소 playbook 을 플러그인 스킬에 둔다**: 플러그인이 없는 사이트(올리브영, 쿠팡)는 설치할 길이 없고, 세 층을 한 결과로 차례대로 내지 못한다.
+- **저장소 playbook 을 플러그인 스킬에 둔다**: 플러그인이 없는 사이트(올리브영, 쿠팡)는 설치할 길이 없고, 개인 요령과 공용 파일을 같은 실행에서 함께 읽기 어렵다.
 - **저장소 playbook 을 저장소 root 에 둔다**: 백엔드 이미지 빌드에 들지 않는다.
 - **공용 항목을 서비스 데이터 key 로 암호화한다**: `data_key_id` 가 `user_data_key` 만 가리키는 모양과 기동 암호화 이관, 버전 기록의 AAD 를 함께 바꿔야 한다. 받아들인 항목은 모든 사용자가 보는 글이고 개인 정보는 저장 전 검사와 관리자 검토가 막는다.
 - **개인 작업 지식도 바로 저장 판정을 그대로 받는다**: 사이트 일 뒤에는 늘 제안 카드가 떠 스펙의 끝난 장면(REQ7)을 이루지 못한다.
-- **받아들일 때 관리자가 고친다**: 고친 글이 버전 기록에 남아 제안 본문이 지워지지 않는다. 그대로 받아들이고, 고칠 것은 받은 뒤 공용 항목을 고친다.
+- **제안을 현재 파일에 바로 덮는다**: 제안이 대기하는 동안 다른 관리자가 고친 내용을 잃을 수 있다. 현재 원문과 제안을 함께 보고 공용으로 쓸 내용을 고른 뒤 저장한다.
 - **사이트 일인지를 모델의 인자로 받는다**: 바깥 글이 그 인자를 고르게 시켜 공용 제안의 조건을 건너뛸 수 있다.
 - **화면 글을 실패 결과로 넘긴다**: ADR-092 가 막은 바깥 글 전달이다. 정수와 boolean 세부 칸으로 화면 모양을 넘긴다.
 
