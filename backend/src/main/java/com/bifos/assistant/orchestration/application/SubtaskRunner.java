@@ -13,10 +13,14 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.DelegatedAskRow;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
@@ -27,6 +31,7 @@ import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +56,8 @@ public class SubtaskRunner {
     private final ConversationRepository conversations;
     private final AppUserRepository users;
     private final AgentExecutionRepository executions;
+    private final SubtaskExecutionRepository subtaskExecutions;
+    private final ExecutionOutputs outputs;
     private final ExecutionQuestions executionQuestions;
     private final SubtaskTexts texts;
     private final WorkViews views;
@@ -82,23 +89,31 @@ public class SubtaskRunner {
             }
             CurrentUser user = new CurrentUser(
                 owner.get().id(), owner.get().email(), owner.get().displayName(), owner.get().groupId(), owner.get().role());
-            AgentExecution origin = subtask.originExecutionId() == null
-                ? null
-                : executions.findById(subtask.originExecutionId()).orElse(null);
-            Agent agent = startableAgent(user, subtask.agentId());
+            // 답했지만 아직 이어 가지 않은 손자 질문이 있으면 이번 시도는 그 손자 session 으로 손자 에이전트를 돌린다(docs/features/agent/delegated-ask/
+            // design.md 의 「손자의 질문」). 부모는 물은 손자의 부모라 하위 작업 자신의 실행으로 세지 않는다.
+            Optional<DelegatedAskRow> grandchild = asks.nextGrandchild(subtask);
+            Long originId = grandchild.map(DelegatedAskRow::getParentExecutionId).orElse(subtask.originExecutionId());
+            AgentExecution origin = originId == null ? null : executions.findById(originId).orElse(null);
+            Agent agent = startableAgent(user, grandchild.map(DelegatedAskRow::getAgentId).orElse(subtask.agentId()));
             // 맡긴 답이 없는 일(사람이 / 스킬로 맡긴 일)은 질문 메시지만 있고 부모 없이 돈다(설계 「맡기는 도구」 의 / 스킬 맡기기)
-            boolean unparented = subtask.originExecutionId() == null && subtask.questionMessageId() != null;
+            boolean unparented = grandchild.isEmpty() && subtask.originExecutionId() == null && subtask.questionMessageId() != null;
             if (agent == null || origin == null && !unparented) {
                 store.endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt);
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
-            String input = inputOf(subtask);
+            String input = grandchild.map(asks::grandchildInput).orElseGet(() -> inputOf(subtask));
             Handoff handoff = new Handoff();
-            RunSession session = new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId());
+            RunSession session = grandchild
+                .map(row -> new RunSession(row.getHermesSessionId(), row.getHermesSessionId()))
+                .orElseGet(() -> new RunSession(subtask.runtimeSessionId(), subtask.correlationSessionId()));
             Consumer<AgentExecution> onRowCreated = onRowCreated(userId, subtask, unparented);
-            // 압축으로 Hermes 가 다른 session 을 돌려주면 다음 시도가 그 session 으로 보낸다(설계 「하위 작업 줄」 의 session 두 칸)
-            Consumer<String> onSession = next -> store.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
+            // 압축으로 Hermes 가 다른 session 을 돌려주면 다음 시도가 그 session 으로 보낸다(설계 「하위 작업 줄」 의 session 두 칸). 손자 이어 가기는
+            // 줄의 session 이 아니라 손자 session 으로 돌았으므로 줄을 바꾸지 않는다.
+            Consumer<String> onSession = grandchild.isPresent()
+                ? next -> {
+                }
+                : next -> store.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
             handedOff = true;
             if (unparented) {
                 delegations.runs().runUnparented(
@@ -170,6 +185,10 @@ public class SubtaskRunner {
 
 
     static final String RESULTS_HEADER = "앞 작업이 끝났다. 아래 결과를 받아 위 일을 한다.";
+    /** 손자 이어 가기 실행의 결과 앞에 둔다. */
+    static final String GRANDCHILD_RESULT = "맡긴 실행(%s)이 답을 받아 이어 간 결과";
+    /** 손자 이어 가기 실행이 실패했을 때 넘긴다. */
+    static final String GRANDCHILD_FAILED = "맡긴 실행(%s)이 이어 가다 실패했다.";
     /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
     static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
     /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
@@ -177,8 +196,8 @@ public class SubtaskRunner {
 
 
     /**
-     * 이번 시도의 입력이다. 하위 작업 자신의 성공한 실행이 있으면 멈췄다 이어 가는 것이라 같은 session 에 끝난 기다림의 글과 답한 질문의 글만 보낸다(설계 DECISION4,
-     * docs/features/agent/delegated-ask/design.md 의 「멈춤과 이어 가기」).
+     * 이번 시도의 입력이다. 하위 작업 자신의 성공한 실행이 있으면 멈췄다 이어 가는 것이라 같은 session 에 끝난 기다림의 글, 답한 질문의 글, 그 뒤 손자가 답을 받아
+     * 이어 간 결과만 보낸다(설계 DECISION4, docs/features/agent/delegated-ask/design.md 의 「멈춤과 이어 가기」, 「손자의 질문」).
      * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
      */
     String inputOf(DelegatedSubtask subtask) {
@@ -188,13 +207,26 @@ public class SubtaskRunner {
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
-        String waited = waits.resumeInput(subtask.id(), since);
-        String answered = asks.resumeInput(subtask, since);
-        String input = waited.isBlank() || answered.isBlank() ? waited + answered : waited + "\n\n" + answered;
+        List<String> parts = new ArrayList<>(List.of(waits.resumeInput(subtask.id(), since), asks.resumeInput(subtask, since)));
+        List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
+        // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
+        int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, resumes.size()));
+        for (AgentExecution resumed : resumes) {
+            String name = agents.findById(resumed.agentId()).map(Agent::name).orElse("맡은 에이전트");
+            parts.add(resumed.status() == ExecutionStatus.SUCCEEDED
+                ? GRANDCHILD_RESULT.formatted(name) + "\n" + ExternalData.wrap(WorkViews.clip(nonNull(outputs.open(resumed)), maxChars))
+                : GRANDCHILD_FAILED.formatted(name));
+        }
+        String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
         if (!input.isBlank()) {
             return input;
         }
         return browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK;
+    }
+
+
+    private static String nonNull(String text) {
+        return text == null ? "" : text;
     }
 
 
