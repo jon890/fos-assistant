@@ -679,6 +679,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`unattended` 는 사람이 없는 실행인지다.** 예약 작업 turn, 먼저 살펴보기 turn, 사람이 없는 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. turn 을 열어 줄을 만든 직후 Hermes 에 보내기 전에 적고 바꾸지 않는다. 엔티티에 칸이 없고 `AgentExecutionRepository` 의 쿼리로만 읽고 쓴다. 다른 흐름의 엔티티 저장이 이 값을 덮지 않게 한다. 도구 판정이 `attended_only` 도구를 거절할 때 트리 루트 줄의 이 값을 본다([ADR-20261110 / naver-shopping-connector](../../docs/adr/ADR-20261110-naver-shopping-connector.md)).
 `CheckTrigger.unattended()` 와 이름이 같지만 뜻이 다르다. 그 값은 단추로 연 살펴보기(`MANUAL`)를 거짓으로 두고, 이 칸은 살펴보기 turn 을 모두 참으로 둔다. 이 칸이 생기기 전의 줄은 거짓이다.
 
+**`login_judge` 는 로그인 화면 판단 실행인지다.** Control Plane 이 정한 session(`login-judge-` 로 시작)으로 도는 대화 없는 실행이고, 줄을 만든 뒤 Hermes 에 보내기 전에 참으로 적고 바꾸지 않는다. 도구 판정은 이 값이 참인 줄의 session 에서 온 도구 호출을 줄의 상태와 상관없이 거절한다. **`judge_purged_at` 은 그 판단 실행의 Hermes session 과 기록 파일, 요청 덤프를 지운 때다.** 비어 있는 끝난 판단 줄은 점검이 다시 지운다. 두 칸 모두 실행 엔티티에 칸이 없고 같은 테이블의 읽기 전용 모양 `LoginJudgeMark` 와 `LoginJudgeExecutionRepository` 의 쿼리로만 읽고 쓴다. 뜻과 흐름은 [in-chat-login 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 판단 호출" 과 "실패와 일관성" 이 갖는다.
+
 **`task_outcome` 과 `task_ended_at` 은 사 달라고 맡긴 구매 일 하나의 판정이다.** 그 일의 첫 turn 루트 실행 줄에만 있다. 판정 작업(`quality.taskoutcome` 의 `TaskOutcomeJob`)이 일이 끝나고 하루가 지난 뒤 두 칸이 비어 있을 때만 조건부 UPDATE 로 한 번 적고 엔티티 저장은 덮지 않는다(`insertable = false, updatable = false`).
 
 - `task_outcome` 은 JSON 글(`VARCHAR(1024)`)이다. 모양은 `{v, connector, outcome, tokens, executionCount, toolBlocked, workaroundDone, playbook, endedAt}` 이고 뜻과 판정 표는 [작업 지식 설계](../../docs/features/memory/task-knowledge/design.md) 의 "구매 일 판정(PR1)" 이 갖는다. H2 에 JSON 함수가 없어 JSON 타입과 생성 컬럼을 쓰지 않는다
@@ -782,7 +784,9 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `depends_on` 은 먼저 `SUCCEEDED` 가 되어야 하는 같은 일의 하위 작업 번호 JSON 배열이다
 - `name_text`, `task_text` 는 사용자 데이터 key 로 암호화하고 key 칸 `text_key_id` 하나를 함께 쓴다. AAD 는 `delegated_subtask:<id>:<name|task>:user:<user_id>` 다
 - 처음 저장할 때 적는 칸 말고는 엔티티 저장으로 바꾸지 않는다. 상태와 실행 칸(`current_execution_id`, `result_execution_id`), 시각 칸, 일의 두 시각(`work_stopped_at`, `work_finished_at`)은 지금 상태를 조건으로 건 update 로만 바꾼다. 일의 두 시각은 같은 일의 모든 줄에 한 번에 적는다
-- `runtime_session_id` 와 `correlation_session_id` 는 처음 저장할 때 같은 새 `fos-<uuid>` 로 정한다. 다시 실행해도 같은 session 을 쓴다
+- 예외는 사람의 고침이다(큰 작업 카드 스펙 DECISION32). 고친 줄은 엔티티 저장으로 `name_text`, `task_text`, `depends_on`, `edit_keys` 를 바꾸고, 고친 줄과 그 뒤 줄은 `STOPPED` 가 아니면 끝 상태여도 `WAITING` 으로 돌아가며 `queued_at` 을 새로 적고 `result_execution_id` 를 비운다. 그 앞의 실행은 옛 지시의 것이라 이어 가기의 기준으로 보지 않는다
+- `edit_keys` 는 그 줄을 고친 요청의 키와 순번이다. 최근 것부터 쉼표로 나눠 적고 8개까지 둔다. 고침만 있는 요청은 새 줄이 없어 `create_key` 로 같은 요청을 알아보지 못하므로 이 칸으로 알아보고, 뒤 고침이 있었어도 앞 고침의 재요청이 최신 지시를 되돌리지 않는다. 고친 적이 없으면 비어 있다
+- `runtime_session_id` 와 `correlation_session_id` 는 처음 저장할 때 같은 새 `fos-<uuid>` 로 정한다. 다시 실행해도 같은 session 을 쓴다. 압축으로 Hermes 가 다른 session 을 돌려주면 `runtime_session_id` 만 바꾸고, 고친 줄의 맡은 에이전트가 바뀌면 두 칸을 새 값으로 바꾼다
 - 색인은 차례 조회용 `(user_id, status, resumed_at, queued_at)`, 카드 조회용 `(conversation_id, work_id)`, 일 조회용 `(work_id, seq)` 다. 외래 키는 두지 않는다
 - 대화 정리(`Subtasks.deleteSubtasks`)가 그 대화의 줄을 지운다. 사용자 정리는 대화 정리를 거친다. 실행 기록은 `agent_execution` 이 남긴다
 

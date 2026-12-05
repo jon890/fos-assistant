@@ -2,7 +2,10 @@
   "id": "multi-task-card",
   "title": "큰 작업 카드",
   "timeoutMinutes": 15,
-  "pass": { "type": "ratio", "ratio": 0.85 },
+  "pass": {
+    "type": "ratio",
+    "ratio": 0.85
+  },
   "questions": [
     {
       "id": "delegate-result-answer",
@@ -13,8 +16,60 @@
         }
       ],
       "expect": {
-        "tools": ["agent_delegate"],
-        "absent": ["결과가 도착했어요"]
+        "tools": [
+          "agent_delegate"
+        ],
+        "absent": [
+          "결과가 도착했어요"
+        ]
+      }
+    },
+    {
+      "id": "merged-work-steps",
+      "tag": "하나로 모이는 일",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 이번 주에 할 일 세 가지와 다음 주에 할 일 세 가지를 따로 뽑게 하고, 두 목록을 합쳐 한 장짜리 두 주 계획표로 정리해 줘"
+        }
+      ],
+      "expect": {
+        "tools": [
+          "agent_delegate_steps"
+        ]
+      }
+    },
+    {
+      "id": "separate-works-different-kind",
+      "tag": "따로 맡길 일",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 오늘 저녁 메뉴 세 가지를 추천받고, 그거랑 상관없이 주말에 볼 영화 세 편도 추천받아 줘"
+        }
+      ],
+      "expect": {
+        "tools": [
+          "agent_delegate"
+        ],
+        "noTools": [
+          "agent_delegate_steps"
+        ]
+      }
+    },
+    {
+      "id": "separate-works-same-kind",
+      "tag": "따로 볼 조회",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 봄 제철 과일 세 가지를 찾아 보고, 겨울 제철 채소 세 가지도 찾아 봐 줘"
+        }
+      ],
+      "expect": {
+        "tools": [
+          "agent_delegate"
+        ],
+        "noTools": [
+          "agent_delegate_steps"
+        ]
       }
     }
   ]

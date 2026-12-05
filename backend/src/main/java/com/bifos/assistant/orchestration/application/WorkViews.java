@@ -1,24 +1,60 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.orchestration.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.shared.util.ExternalData;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import java.util.List;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.util.ArrayList;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/** 대화의 하위 작업 줄을 카드 조회가 읽는 모양으로 낸다. {@code connector} 의 카드 조회가 쓴다. */
+/**
+ * 하위 작업 줄과 결과를 읽는 쪽에 낸다. {@code connector} 의 카드 조회, 맡기기 도구의 조회, 앞 결과 넘기기와 일의 결과 답이 쓴다. 끝난 하위 작업의 결과
+ * 글은 앞 결과 넘기기와 결과 답이 같은 규칙을 쓴다(docs/features/agent/multi-task-card/design.md 의 「앞 결과 넘기기」, 「일 하나의 결과 답」).
+ */
 @Service
 @RequiredArgsConstructor
 public class WorkViews {
 
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
+    private final ExecutionOutputs outputs;
+    private final AgentExecutionRepository executions;
+    private final SubtaskExecutionRepository subtaskExecutions;
+    private final AgentService agents;
 
 
     /** 그 사용자의 그 대화의 줄이다. 일 번호, 순번 순이다. 대화가 요청자의 것인지는 부르는 쪽이 확인했다. */
     public List<WorkSubtaskView> of(Long userId, Long conversationId) {
-        return subtasks.findByUserIdAndConversationIdOrderByWorkIdAscSeqAsc(userId, conversationId).stream()
+        return views(subtasks.findByUserIdAndConversationIdOrderByWorkIdAscSeqAsc(userId, conversationId));
+    }
+
+
+    /** 그 대화의 줄이다. 대화의 주인을 따로 확인한 쪽(품질 평가)만 부른다. */
+    public List<WorkSubtaskView> ofConversation(Long conversationId) {
+        return views(subtasks.findByConversationIdOrderByWorkIdAscSeqAsc(conversationId));
+    }
+
+
+    private List<WorkSubtaskView> views(List<DelegatedSubtask> rows) {
+        return rows.stream()
             .map(row -> new WorkSubtaskView(
                 row.id(),
                 row.workId(),
@@ -34,5 +70,85 @@ public class WorkViews {
                 row.workStoppedAt(),
                 row.workFinishedAt()))
             .toList();
+    }
+
+
+    /**
+     * 요청자의 그 대화의 일 하나를 맡기기 도구가 돌려줄 줄로 읽는다. 다른 사용자나 다른 대화의 일은 없는 일과 같다(rule-49).
+     *
+     * @param resultMaxChars 끝난 줄의 결과를 이 길이에서 잘라 싣는다. 0 이면 싣지 않는다
+     */
+    public Optional<List<WorkLine>> work(Long userId, Long conversationId, Long workId, int resultMaxChars) {
+        List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
+        if (rows.isEmpty() || rows.stream().anyMatch(row -> !owned(row, userId, conversationId))) {
+            return Optional.empty();
+        }
+        return Optional.of(lines(rows, resultMaxChars));
+    }
+
+
+    /** 요청자의 그 대화에서 마무리하지 않은 일마다 줄 목록이다. 일 번호 순이다. 결과는 싣지 않는다. */
+    public List<List<WorkLine>> open(Long userId, Long conversationId) {
+        Map<Long, List<DelegatedSubtask>> works = subtasks.findByConversationIdAndWorkFinishedAtIsNullAndWorkStoppedAtIsNull(conversationId)
+            .stream()
+            .filter(row -> owned(row, userId, conversationId))
+            .sorted(Comparator.comparing(DelegatedSubtask::workId).thenComparing(DelegatedSubtask::seq))
+            .collect(Collectors.groupingBy(DelegatedSubtask::workId, LinkedHashMap::new, Collectors.toList()));
+        return works.values().stream().map(rows -> lines(rows, 0)).toList();
+    }
+
+
+    /** 줄을 도구가 돌려줄 모양으로 바꾼다. 끝남인 줄의 결과는 다른 에이전트가 쓴 글이라 늘 감싼다. */
+    List<WorkLine> lines(Collection<DelegatedSubtask> rows, int resultMaxChars) {
+        Map<Long, Agent> owners = agents.byIds(rows.stream().map(DelegatedSubtask::agentId).distinct().toList());
+        return rows.stream()
+            .map(row -> new WorkLine(
+                row.id(),
+                row.workId(),
+                texts.name(row),
+                Optional.ofNullable(owners.get(row.agentId())).map(Agent::code).orElse(null),
+                row.status(),
+                row.dependsOn(),
+                row.currentExecutionId(),
+                resultMaxChars > 0 && row.status() == SubtaskStatus.SUCCEEDED ? ExternalData.wrap(clip(resultOf(row), resultMaxChars)) : null))
+            .toList();
+    }
+
+
+    private static boolean owned(DelegatedSubtask row, Long userId, Long conversationId) {
+        return Objects.equals(row.userId(), userId) && Objects.equals(row.conversationId(), conversationId);
+    }
+
+
+    /** 결과 실행의 답과, 그 뒤에 끝난 그 하위 작업 안의 위임 답이다. 결과 실행이 없으면 빈 글이다. */
+    String resultOf(DelegatedSubtask subtask) {
+        AgentExecution result = subtask.resultExecutionId() == null
+            ? null
+            : executions.findById(subtask.resultExecutionId()).orElse(null);
+        if (result == null) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>();
+        parts.add(nonNull(outputs.open(result)));
+        for (AgentExecution inside : subtaskExecutions.findSucceededInside(subtask.id())) {
+            if (result.finishedAt() != null && inside.finishedAt() != null && inside.finishedAt().isAfter(result.finishedAt())) {
+                parts.add(nonNull(outputs.open(inside)));
+            }
+        }
+        return String.join("\n\n", parts);
+    }
+
+
+    /** 결과 글을 상한에서 자르고 잘렸다고 적는다. */
+    static String clip(String text, int maxChars) {
+        if (text.length() <= maxChars) {
+            return text;
+        }
+        return text.substring(0, maxChars) + "\n(앞 작업 결과가 길어 " + maxChars + "자에서 잘랐다)";
+    }
+
+
+    private static String nonNull(String text) {
+        return text == null ? "" : text;
     }
 }

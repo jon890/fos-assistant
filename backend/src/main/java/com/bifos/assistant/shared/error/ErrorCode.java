@@ -64,7 +64,6 @@ public enum ErrorCode {
      * 연결이 붙은 에이전트는 주인을 바꾸지 못한다. 남의 값이 든 profile 이 새 주인에게 넘어가고, 새 주인은 남의 연결이라 떼지도
      * 못한다. 지금 주인이 먼저 뗀다(ADR-20261204 / connector-binding).
      */
-    AGENT_HAS_CONNECTIONS(HttpStatus.CONFLICT),
     /** 셸이나 파일 도구를 켜려 했지만 Hermes 쪽 사용자별 격리 실행 공간이 준비되지 않았다(ADR-086). 도구 목록은 바뀌지 않았다. */
     AGENT_SANDBOX_UNAVAILABLE(HttpStatus.CONFLICT),
     /**

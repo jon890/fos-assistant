@@ -57,6 +57,12 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
     }
 
 
+    /** 아이디, 비밀번호, 인증번호 칸이 하나라도 보이는가. 로그인됐는지를 정하지 않는다. 넣을 칸이 있는지만 본다. */
+    public boolean hasLoginFields() {
+        return count("username") + count("password") + count("code") > 0;
+    }
+
+
     /** 카드에 보일 칸이다. 단계에 따라 아이디, 비밀번호, 인증번호 가운데 화면에 있는 것만이다. */
     public List<String> cardFields(LoginStep step) {
         return switch (step) {

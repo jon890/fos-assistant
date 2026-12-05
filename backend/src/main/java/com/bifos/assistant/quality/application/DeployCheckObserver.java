@@ -11,6 +11,8 @@ import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.ChildObservation;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
@@ -22,6 +24,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ConversationRootExecutions;
+import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -50,6 +53,8 @@ class DeployCheckObserver {
     private final ResultDeliveryReads deliveries;
     private final ArtifactVaultFinder vault;
     private final ConnectorActionRepository connectorActions;
+    private final ExecutionContextSourceRepository contextSources;
+    private final WorkViews works;
 
 
     /** 그 대화의 루트 실행이다. 만든 순서다. 사진 조회의 두 turn, 위임의 자동 turn 이 모두 든다. */
@@ -86,8 +91,13 @@ class DeployCheckObserver {
     boolean delegationSettled(Long conversationId) {
         List<Long> rootIds = roots(conversationId).stream().map(AgentExecution::id).toList();
         List<AgentExecution> delegated = delegated(descendants(rootIds));
-        if (delegated.isEmpty()) {
+        List<WorkSubtaskView> lines = works.ofConversation(conversationId);
+        if (delegated.isEmpty() && lines.isEmpty()) {
             return true;
+        }
+        // 줄만 서고 실행이 아직 없는 하위 작업도 있으므로 마무리하지 않은 일이 있으면 끝나지 않았다
+        if (lines.stream().anyMatch(line -> line.workFinishedAt() == null && line.workStoppedAt() == null)) {
+            return false;
         }
         if (delegated.stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING)) {
             return false;
@@ -119,7 +129,13 @@ class DeployCheckObserver {
             return false;
         }
         Set<Long> batched = deliveries.delegationResults(conversationId);
-        return deliveredInTurn.stream().anyMatch(execution -> !batched.contains(execution.id()));
+        // 일의 결과는 일 묶음(WORK)으로 전한다. 묶음이 있는 일의 실행(실패한 묶음 포함)은 도구 응답으로 전한 것이 아니다
+        Set<Long> worksWithDelivery = deliveries.byWork(conversationId).keySet();
+        Map<Long, Long> workOfSubtask = new HashMap<>();
+        works.ofConversation(conversationId).forEach(line -> workOfSubtask.put(line.subtaskId(), line.workId()));
+        return deliveredInTurn.stream()
+            .filter(execution -> execution.subtaskId() == null || !worksWithDelivery.contains(workOfSubtask.get(execution.subtaskId())))
+            .anyMatch(execution -> !batched.contains(execution.id()));
     }
 
 
@@ -198,7 +214,8 @@ class DeployCheckObserver {
                 tools,
                 children,
                 kinds,
-                approvalRequested));
+                approvalRequested,
+                tree.isEmpty() ? List.of() : contextSources.taskKnowledgeRefs(tree.stream().map(AgentExecution::id).toList())));
         }
         int vaultRows = vault.putIdsOf(evaluation.id(), conversationId).size();
         boolean delivered = delegationDelivered(conversationId, rootIds, descendants);

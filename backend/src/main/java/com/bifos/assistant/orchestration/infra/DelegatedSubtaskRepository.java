@@ -29,6 +29,10 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     List<DelegatedSubtask> findByUserIdAndConversationIdOrderByWorkIdAscSeqAsc(Long userId, Long conversationId);
 
 
+    /** 그 대화의 줄이다. 대화의 주인을 따로 확인한 품질 평가가 읽는다. */
+    List<DelegatedSubtask> findByConversationIdOrderByWorkIdAscSeqAsc(Long conversationId);
+
+
     List<DelegatedSubtask> findByUserIdAndStatus(Long userId, SubtaskStatus status);
 
 
@@ -131,6 +135,37 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
             where s.id = :id and s.status in ('WAITING', 'RUNNING', 'PAUSED', 'BROWSER_WAIT')
             """)
     int stopOpen(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /** 다음에 보낼 Hermes session 을 바꾼다. 지금 값이 {@code previous} 일 때만 바꾼다. 상관 session 은 바꾸지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.runtimeSessionId = :next
+            where s.id = :id and s.runtimeSessionId = :previous
+            """)
+    int replaceRuntimeSession(@Param("id") Long id, @Param("previous") String previous, @Param("next") String next);
+
+
+    /**
+     * 사람의 고침으로 줄을 처음 시작처럼 다시 줄 세운다(docs/features/agent/multi-task-card/spec.md 의 DECISION32). 끝난 줄도 받고 그만둔 줄은 바꾸지
+     * 않는다. 줄 선 시각을 새로 적어 그 앞의 실행은 옛 지시의 것으로 본다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.queuedAt = :now, s.resumedAt = null, s.pausedAt = null,
+                s.resultExecutionId = null, s.endedAt = null, s.updatedAt = :now
+            where s.id = :id and s.status <> 'STOPPED'
+            """)
+    int requeueAsNew(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /** 다시 하는 줄의 맡은 에이전트를 바꾼다. 다른 에이전트라 앞 session 을 이어 쓰지 않고 새 session 을 두 칸에 적는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.agentId = :agentId, s.runtimeSessionId = :sessionId, s.correlationSessionId = :sessionId
+            where s.id = :id
+            """)
+    int changeAgent(@Param("id") Long id, @Param("agentId") Long agentId, @Param("sessionId") String sessionId);
 
 
     /** 일 전체를 그만둔 시각을 그 일의 모든 줄에 적는다. 이미 적혔으면 바꾸지 않는다. */

@@ -6,6 +6,7 @@ import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
@@ -48,6 +49,7 @@ public class RunTraceIntake {
     private final ExecutionConnectorCalls connectorCalls;
     private final ToolTraceWriter toolTraces;
     private final ApplicationEventPublisher events;
+    private final LoginJudgeExecutions judges;
 
     /**
      * Hermes 와 Control Plane 의 시계 차이를 감안하는 폭이다. turn 경계에 걸린 기록은 후보가 둘이 되어 버려진다.
@@ -86,7 +88,9 @@ public class RunTraceIntake {
             return false;
         }
         announce(profileName, record);
-        if (bindings.findByProfileNameAndSessionId(profileName, record.sessionId()).isPresent()) {
+        // 로그인 판단 실행은 도구 추적을 남기지 않는다(in-chat-login 설계 「PR8 판단 호출」 의 남기는 것)
+        if (judges.judgeSession(profileName, record.rootSessionId(), record.sessionId())
+            || bindings.findByProfileNameAndSessionId(profileName, record.sessionId()).isPresent()) {
             return false;
         }
         Optional<AgentExecution> execution = runningAt(profileName, record);

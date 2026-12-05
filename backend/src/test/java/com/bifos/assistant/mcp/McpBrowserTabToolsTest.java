@@ -466,7 +466,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("읽은 탭이 비밀번호 칸이 있는 로그인 화면이면 화면 글 대신 로그인 카드를 띄우고, 카드가 그 탭을 지켜 다시 읽지 못하며 줄과 알림은 하나이고 「다 했어요」 로 이어 간다")
+    @DisplayName("읽은 탭이 비밀번호 칸이 있는 로그인 화면이면 로그인 카드를 띄우고 근거로 쓸 화면 글을 함께 주며, 카드가 그 탭을 지켜 다시 읽지 못하고 줄과 알림은 하나이며 「다 했어요」 로 이어 간다")
     void loginPageRaisesLoginCard() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://www.linkedin.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}");
@@ -476,7 +476,7 @@ class McpBrowserTabToolsTest {
         JsonNode again = call("browser_page_read", tabId("TAB1"));
 
         assertThat(isError(first)).as(text(first)).isFalse();
-        assertThat(text(first)).contains("login_required", "로그인 카드").doesNotContain("화면 본문");
+        assertThat(text(first)).contains("login_required", "로그인 카드", "화면 본문", "근거");
         assertThat(text(again)).contains("unknown_tab").doesNotContain("화면 본문");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN);
@@ -596,7 +596,8 @@ class McpBrowserTabToolsTest {
 
         assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("browser_page_act", "\"human_only\":true");
         assertThat(browserTools.definitions()).filteredOn(tool -> McpBrowserTabTools.ACT.equals(tool.get("name"))).singleElement()
-            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("handoff_required", "결과를 확인"));
+            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("handoff_required", "결과를 확인",
+                "그런 단추인지 판단이 어려우면", "handoff_required 는 승인을 받는 길이 아니다"));
     }
 
 
@@ -606,7 +607,7 @@ class McpBrowserTabToolsTest {
         var tools = List.of(McpBrowserTabTools.READ, McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT);
         assertThat(browserTools.definitions()).filteredOn(tool -> tools.contains(tool.get("name"))).hasSize(tools.size())
             .allSatisfy(tool -> assertThat(String.valueOf(tool.get("description")))
-                .contains("handoff_required", "확인한 사실"));
+                .contains("handoff_required", "확인한 사실", "넘기기 카드는 사용자가 그 단추를 직접 누르게 하는 것이고 승인 카드가 아니다"));
     }
 
 

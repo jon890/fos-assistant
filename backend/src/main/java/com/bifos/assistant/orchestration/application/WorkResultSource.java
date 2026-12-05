@@ -51,7 +51,7 @@ public class WorkResultSource implements AutoTurnResultSource {
 
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
-    private final SubtaskResults results;
+    private final WorkViews views;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final AgentService agents;
     private final ResultDeliveryRecorder deliveries;
@@ -166,6 +166,20 @@ public class WorkResultSource implements AutoTurnResultSource {
     }
 
 
+    /**
+     * 맡긴 답이 도구 응답으로 일의 결과를 받아 간다. 전했다고 적고, 하위 작업 실행이 남긴 기억 카드가 그 답에 붙게 받은 실행을 적는다. 이미 전한 일이면 같은 답이
+     * 받아 갔을 때(같은 호출을 다시 보냈을 때)만 참이다.
+     */
+    @Transactional
+    public boolean receiveInAnswer(Long workId, Long receiverId) {
+        if (subtaskExecutions.markWorkDelivered(workId, clock.instant()) == 0) {
+            return subtaskExecutions.countWorkReceivedBy(workId, receiverId) > 0;
+        }
+        subtaskExecutions.recordWorkReceiver(workId, receiverId);
+        return true;
+    }
+
+
     /** 결과 답을 쓸 일인가. 그만두지 않았고 끝남인 줄이 있다. */
     static boolean answers(List<DelegatedSubtask> rows) {
         return !rows.isEmpty() && rows.getFirst().workStoppedAt() == null
@@ -184,7 +198,7 @@ public class WorkResultSource implements AutoTurnResultSource {
                 .append("\n맡은 에이전트: ").append(agent == null ? "알 수 없음" : agent.name())
                 .append("\n상태: ").append(statusText(row.status()));
             if (row.status() == SubtaskStatus.SUCCEEDED) {
-                input.append('\n').append(ExternalData.wrap(SubtaskResults.clip(results.resultOf(row), maxChars)));
+                input.append('\n').append(ExternalData.wrap(WorkViews.clip(views.resultOf(row), maxChars)));
             }
         }
         return new AutoTurnResult(String.valueOf(workId), null, input.toString());

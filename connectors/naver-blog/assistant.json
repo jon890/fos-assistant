@@ -120,6 +120,7 @@
     "NAVER_BLOG_DRAFT_NOT_FOUND": { "category": "invalid_input", "recovery": "recheck" },
     "NAVER_BLOG_EDITOR_IN_USE": "unavailable",
     "NAVER_BLOG_EDITOR_CHANGED": "unavailable",
+    "NAVER_BLOG_PAGE_CHANGED": "unavailable",
     "NAVER_BLOG_START_UNKNOWN": "outcome_unknown",
     "NAVER_BLOG_RSS_NOT_FOUND": { "category": "unavailable", "recovery": "recheck" },
     "NAVER_BLOG_RSS_INVALID": { "category": "unavailable", "recovery": "recheck" },

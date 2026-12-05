@@ -166,20 +166,20 @@ state = { phase: "waiting" } | { phase: "watching", base: string } | { phase: "o
 | --- | --- | --- | --- |
 | 네이버 쇼핑 | 로그인, 보안 확인, 기기 인증(지금과 같다) | `NAVER_SHOPPING_LOGIN_REQUIRED` 등 | `login`, `captcha`, `device_check` |
 | 네이버 쇼핑 | 최종 주소가 네이버가 아니다, 상태 JSON 의 필수 칸이 없다 | `NAVER_SHOPPING_PAGE_CHANGED` | `unexpected_page` |
-| 네이버 블로그 | 읽기 도구의 글쓰기 탭이 로그인 화면(캡차, 기기 인증 포함)으로 넘어갔다 | `NAVER_BLOG_LOGIN_REQUIRED` | `login` |
+| 네이버 블로그 | 읽기 도구의 글쓰기 탭이 로그인 화면(보이는 비밀번호 칸이 있는 화면, 2026-12-05 주소 판정에서 바꿈)으로 넘어갔다 | `NAVER_BLOG_LOGIN_REQUIRED` | `login` |
 
 넘기지 않는 것:
 
 - 탭을 열지 않는 확인 도구(`session_status`)의 로그인 없음. 사람이 볼 탭이 없다. 지금처럼 오류다. `check_shopping_login` 은 로그인이 없을 때만 로그인 화면 탭을 열어 로그인 넘기기로 끝낸다
 - 입력 오류, 없음(`NOT_FOUND`), 일시 장애. 사람이 그 화면에서 풀 것이 없다. 탭을 닫는다
 - 전체 제한 시간을 넘긴 실패. 지금처럼 일시 장애다
-- 블로그의 저장 작업(`save_draft`, `overwrite_draft`). 작업 프로세스가 탭을 갖고 결과는 `draft_job` 이 읽으므로 넘길 탭을 서버 프로세스가 모른다. 블로그는 보안 문자와 봇 탐지를 따로 가르지 않는다(로그인 호스트로 넘어간 화면은 모두 로그인이다)
+- 블로그의 저장 작업(`save_draft`, `overwrite_draft`). 작업 프로세스가 탭을 갖고 결과는 `draft_job` 이 읽으므로 넘길 탭을 서버 프로세스가 모른다. 블로그는 보안 문자와 봇 탐지를 따로 구분하지 않는다(보이는 비밀번호 칸이 있는 화면은 모두 로그인이고, 비밀번호 칸도 편집 칸도 없는 화면은 탭을 닫는 `NAVER_BLOG_PAGE_CHANGED` 다. 2026-12-05 사용자 결정)
 - 블로그의 편집기 실패(`NAVER_BLOG_EDITOR_CHANGED`)와, 탭을 닫은 뒤 쿠키로 가린 로그인 없음. 블로그 읽기는 글이 실린 편집기를 남기지 않으려고 까닭을 가리기 전에 탭을 닫는다. 편집기 탭을 남기면 네이버 자동저장이 그 탭에서 돌 수 있다
 
 ### 플러그인 안의 구조
 
 - 쇼핑: 지금은 `readInTab` 이 탭을 닫은 뒤 도구가 상태 JSON 을 읽어 칸 없음이 탭 밖에서 난다. `readInTab` 이 읽기 함수(`parse`)를 받아 탭 안에서 부르고, 그 함수나 호스트 확인이 `NAVER_SHOPPING_PAGE_CHANGED` 를 내면 탭을 남기고 `unexpected_page` 넘기기로 바꾼다. 없음(`NOT_FOUND`)은 지금처럼 탭을 닫는 오류다
-- 블로그: `withWriteTab` 이 편집기의 `login_required` 실패(탭이 로그인 호스트로 넘어감)만 탭을 닫기 전에 잡아 탭을 남기고 넘기기다. 그 밖의 실패는 지금처럼 탭을 닫은 뒤 까닭을 가린다. 남긴 탭은 다음 `withWriteTab` 이 탭을 열기 전에 닫는다
+- 블로그: `withWriteTab` 이 편집기의 `login_required` 실패(탭에 보이는 비밀번호 칸이 있다)만 탭을 닫기 전에 잡아 탭을 남기고 넘기기다. 그 밖의 실패는 지금처럼 탭을 닫은 뒤 까닭을 가린다. 남긴 탭은 다음 `withWriteTab` 이 탭을 열기 전에 닫는다
 
 ### 배포 순서
 

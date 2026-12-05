@@ -67,6 +67,7 @@ export function MessageList({
   room = false,
   onReply,
   renderTasks,
+  renderQuestionTasks,
   looseCards,
   renderLogins,
   tasksVersion = "",
@@ -300,13 +301,13 @@ export function MessageList({
                             : undefined
                         }
                       />
-                      {turn.role === "ASSISTANT" && renderTasks
-                        ? renderTasks(
+                      {turn.role === "ASSISTANT"
+                        ? renderTasks?.(
                             pendingAssistant
                               ? liveExecutionId
                               : turn.executionId,
                           )
-                        : null}
+                        : renderQuestionTasks?.(turn.id)}
                       {turn.role === "ASSISTANT" &&
                       typeof turn.executionId === "number" &&
                       capturesChanged ? (

@@ -12,6 +12,7 @@ import java.util.Set;
  * @param cardStatus 마지막으로 누른 승인 줄의 상태. 누른 줄이 없으면 null
  * @param answers 글이 있는 답 모두. 루트 실행 차례이고 위임 결과를 전하는 자동 turn 의 답도 든다. 답변 품질 판정이 본다
  * @param tools 실행 트리 전체의 끝난 도구 사건. 이름은 Hermes 쪽 이름 그대로다
+ * @param knowledgeRefs 읽은 작업 지식의 참조({@code repo:<사이트>#<절>@<버전>}). 절 목록을 읽으면 절 key 가 {@code index} 다
  */
 public record EvalObservation(
     String answer,
@@ -19,7 +20,8 @@ public record EvalObservation(
     List<String> instructions,
     String cardStatus,
     List<String> answers,
-    List<ToolObservation> tools) {
+    List<ToolObservation> tools,
+    List<String> knowledgeRefs) {
 
     public EvalObservation {
         answer = answer == null ? "" : answer;
@@ -27,10 +29,17 @@ public record EvalObservation(
         instructions = instructions == null ? List.of() : List.copyOf(instructions);
         answers = answers == null ? List.of() : List.copyOf(answers);
         tools = tools == null ? List.of() : List.copyOf(tools);
+        knowledgeRefs = knowledgeRefs == null ? List.of() : List.copyOf(knowledgeRefs);
+    }
+
+
+    public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus, List<String> answers,
+        List<ToolObservation> tools) {
+        this(answer, completedTools, instructions, cardStatus, answers, tools, null);
     }
 
 
     public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus) {
-        this(answer, completedTools, instructions, cardStatus, null, null);
+        this(answer, completedTools, instructions, cardStatus, null, null, null);
     }
 }

@@ -154,6 +154,21 @@ class McpDelegateUserMessageTest {
 
 
     @Test
+    @DisplayName("상한 길이의 지시도 원문 파일 안내를 붙여 맡긴다. 상한은 모델이 쓴 지시로만 잰다")
+    void measuresOnlyTheWrittenTask() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root, "붙여 넣은 이력서");
+        String task = "근".repeat(McpToolService.TASK_MAX_CHARS);
+
+        JsonNode delegated = result(delegate(root, MINE, task, true));
+
+        assertThat(delegated.path("status").asString()).isIn("RUNNING", "SUCCEEDED");
+        assertThat(awaitReceived(1)).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains("사용자가 보낸 글의 원문 파일: ").contains(task));
+    }
+
+
+    @Test
     @DisplayName("그룹 공개 에이전트와 다른 사용자의 에이전트로는 첨부를 만들지 않고, 이미 있어도 경로를 넘기지 않고 거절한다")
     void rejectsTargetsThatCannotReceiveAttachments() throws Exception {
         String root = McpCallSigner.newRoot();
@@ -184,9 +199,10 @@ class McpDelegateUserMessageTest {
         assertRejected(delegate(root, MINE, "받아 줘", true), "INVALID_INPUT");
         assertThat(executions.countByRootExecutionIdAndDelegationKeyIsNotNull(parent.id())).isZero();
 
-        assertThat(result(delegate(root, MINE, "그냥 맡김", false)).path("status").asString()).isEqualTo("RUNNING");
+        // 사람이 있는 대화의 맡김은 하위 작업 하나인 일이 되고, 가짜 Hermes 가 곧 끝내므로 끝났을 수도 있다.
+        assertThat(result(delegate(root, MINE, "그냥 맡김", false)).path("status").asString()).isIn("RUNNING", "SUCCEEDED");
         ObjectNode plain = json.createObjectNode().put("agent_code", MINE).put("task", "빼고 맡김");
-        assertThat(result(send(toolCall(plain, root))).path("status").asString()).isEqualTo("RUNNING");
+        assertThat(result(send(toolCall(plain, root))).path("status").asString()).isIn("RUNNING", "SUCCEEDED");
         assertThat(attachments.findByConversationIdOrderByIdAsc(conversation.id())).isEmpty();
 
         ObjectNode wrong = json.createObjectNode().put("agent_code", MINE).put("task", "잘못").put("with_user_message", "yes");
