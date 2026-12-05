@@ -357,6 +357,9 @@ public class ProactiveCheckService {
                 if (returned) {
                     // 잠금을 푼 뒤, 자리 정리 전에 적는다. 정리 뒤면 실행 사건의 detail 이 비워진다(check-result-message 설계 DECISION13)
                     recordQuietly(() -> resultMessages.write(run, conversationId), conversationId);
+                } else {
+                    // 예외나 중단으로 끝나도 셸을 썼으면 알린다(REQ7)
+                    recordQuietly(() -> resultMessages.notifyShellUseOnly(run), conversationId);
                 }
                 if (run.check().trigger() != CheckTrigger.BRIEFING) {
                     // 잠금을 푼 뒤에 본다. 승인을 기다리거나 결과를 전하는 turn 이 열렸으면 정리기가 나중에 지운다

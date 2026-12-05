@@ -62,6 +62,10 @@ public class CheckResultMessages {
 
     /** 재료가 있으면 결과 메시지를 만들어 적는다. 재료가 없거나 다섯 칸이 모두 비면 적지 않는다. */
     void write(ProactiveCheckRun run, Long conversationId) {
+        if (run.material().isEmpty()) {
+            notifyShellUseOnly(run);
+            return;
+        }
         run.material().ifPresent(material -> {
             Long rootId = run.rootExecutionId();
             CheckResultFacts facts = facts(run, conversationId, rootId, material);
@@ -71,6 +75,18 @@ public class CheckResultMessages {
                     built.detail())),
                 () -> notifyShellUse(run, facts.shellCalls()));
         });
+    }
+
+
+    /**
+     * 결과 재료가 없는 실행(결과 형식 오류, 시간이나 도구 한도로 중단)도 셸 계열을 썼으면 알린다. 예외로 끝난 실행도 이 길로 부른다.
+     */
+    void notifyShellUseOnly(ProactiveCheckRun run) {
+        Long rootId = run.rootExecutionId();
+        if (rootId == null || !run.check().trigger().unattended()) {
+            return;
+        }
+        notifyShellUse(run, quietly("셸 호출 수", rootId, () -> toolOutcomes.shellCalls(rootId), 0L));
     }
 
 
