@@ -35,8 +35,8 @@ function messageFor(file, specifier) {
     const owner = resolve(packages, relative(packages, file).split("/")[0]);
     if (!includes(owner, target))
       return "다른 패키지는 패키지 이름으로 가져온다.";
-  } else if (includes(packages, target)) {
-    return "앱에서 패키지 파일을 직접 가리키지 않는다.";
+  } else if (includes(adminPackage, target)) {
+    return "관리자 패키지는 패키지 이름으로 가져온다.";
   }
 }
 

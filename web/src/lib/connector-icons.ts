@@ -1,7 +1,7 @@
 import {
   CONNECTOR_ID_PATTERN,
   connectorIconSrc,
-} from "@fos/shared/lib/connection.ts";
+} from "../../packages/shared/src/lib/connection.ts";
 
 /** 결과 메시지의 출처 아이콘을 그릴 플러그인 하나다(check-result-message 설계 "화면") */
 export type ConnectorIconEntry = {

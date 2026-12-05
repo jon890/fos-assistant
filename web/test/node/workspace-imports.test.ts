@@ -45,3 +45,11 @@ test("관리자 라우트는 관리자를, 관리자는 공용 패키지를 가�
   }
   assert.deepEqual(await errors(sources.adminPackage, 'import "@fos/shared/lib/format.ts";'), []);
 });
+
+test("설치 없이 실행하는 Node 검사는 앱에서 공용 소스를 상대 경로로 읽는다", async () => {
+  const [result] = await eslint.lintText(
+    'import "../../packages/shared/src/lib/service-time.ts";',
+    { filePath: "src/lib/attention.ts" },
+  );
+  assert.equal(result.errorCount, 0);
+});

@@ -3,11 +3,11 @@ import type {
   ExecutionTreeNode,
   ExecutionTreeResponse,
 } from "@/components/execution/execution-tree";
-import { subagentLabel } from "@fos/shared/lib/format.ts";
+import { subagentLabel } from "../../../../packages/shared/src/lib/format.ts";
 import {
   toolLabel,
   type ConnectorToolName,
-} from "@fos/shared/lib/tool-label.ts";
+} from "../../../../packages/shared/src/lib/tool-label.ts";
 import { interimKey } from "../turn-stream-text.ts";
 import {
   applyDelegationActivity,

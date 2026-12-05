@@ -2,7 +2,7 @@
 import {
   SKILL_NAME_PATTERN,
   type SkillListView,
-} from "@fos/shared/lib/skill.ts";
+} from "../../../packages/shared/src/lib/skill.ts";
 
 /**
  * 스킬 커맨드의 이름 뒤에 올 수 있는 공백이다. Control Plane(Java) 정규식의 `\s` 와 같은 여섯 글자다.

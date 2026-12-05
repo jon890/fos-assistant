@@ -1,6 +1,6 @@
 /** 예약 작업 화면이 쓰는 모양과 시각 변환이다. 서버는 5필드 cron 과 `ONCE` 만 안다. */
 
-import type { ModelTierCode } from "@fos/shared/lib/model-tiers.ts";
+import type { ModelTierCode } from "../../packages/shared/src/lib/model-tiers.ts";
 
 export type TaskState = "ACTIVE" | "PAUSED" | "ARCHIVED";
 export type ConversationMode = "NEW_PER_RUN" | "SINGLE";
