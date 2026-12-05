@@ -82,9 +82,11 @@ public class WorkDelegations {
     }
 
 
-    /** {@code agent_delegate} 하나를 하위 작업 하나인 일로 만든다. 줄 이름은 지시의 첫 줄이다. */
-    public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task) {
-        return create(user, origin, createKey, List.of(new WorkStep("1", WorkStep.nameOf(task, NAME_MAX_CHARS), agentCode, task, List.of(), List.of(), null)), null);
+    /** {@code agent_delegate} 하나를 하위 작업 하나인 일로 만든다. 줄 이름은 {@code title}, 비었으면 지시의 첫 줄이다. {@code handovers} 는 {@link #create} 와 같다. */
+    public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task, String title,
+        Map<String, String> handovers) {
+        String name = WorkStep.nameOf(title == null || title.isBlank() ? task : title, NAME_MAX_CHARS);
+        return create(user, origin, createKey, List.of(new WorkStep("1", name, agentCode, task, List.of(), List.of(), null)), null, handovers);
     }
 
 
@@ -93,8 +95,10 @@ public class WorkDelegations {
      * 자리에서 다시 하고, 그 뒤에 이어지는 줄도 함께 다시 한다(스펙 DECISION32).
      *
      * @param createKey 이 요청의 키. 같은 요청이 다시 오면 먼저 저장한 일을 돌려준다
+     * @param handovers 에이전트 코드마다 지시 앞에 붙일 서버 안내(사용자 원문 파일). 길이 상한은 모델이 쓴 지시로만 재고, 안내는 잰 뒤에 붙인다
      */
-    public WorkCreated create(CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> steps, Long workId) {
+    public WorkCreated create(
+        CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> written, Long workId, Map<String, String> handovers) {
         try {
             WorkOrigin kind = kindOf(origin);
             if (kind != WorkOrigin.WORK) {
@@ -106,11 +110,13 @@ public class WorkDelegations {
             if (existing.isPresent()) {
                 return WorkCreated.saved(existing.get().workId(), store.savedIds(createKey, existing.get().workId()));
             }
-            Long replayed = replayedEdit(user, origin, createKey, steps);
+            Long replayed = replayedEdit(user, origin, createKey, written);
             if (replayed != null) {
                 return WorkCreated.saved(replayed, store.savedIds(createKey, replayed));
             }
-            requireTexts(steps);
+            requireTexts(written);
+            List<WorkStep> steps = written.stream().map(step -> new WorkStep(step.key(), step.name(), step.agentCode(),
+                handovers.getOrDefault(step.agentCode(), "") + step.task(), step.afterKeys(), step.afterSubtasks(), step.replaces())).toList();
             List<Integer> order = orderOf(steps);
             Target target = targetOf(user, origin, workId, steps);
             requireReferences(target, steps);

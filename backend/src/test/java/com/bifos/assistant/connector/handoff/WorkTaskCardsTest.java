@@ -146,6 +146,47 @@ class WorkTaskCardsTest {
 
 
     @Test
+    @DisplayName("하위 작업 하나인 일이 30초 안에 성공하면 카드가 없고, 실패했거나 결과 전달이 실패하면 30초 안에 끝나도 카드다")
+    void quickWorkIsCardOnlyWhenItNeedsTheUser() {
+        Long workId = work(1, List.of(List.of())).getFirst().workId();
+        Timestamp finished = Timestamp.from(NOW.plusSeconds(5));
+        jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED', work_finished_at = ? WHERE work_id = ?", finished, workId);
+        clock.advance(Duration.ofSeconds(31));
+        assertThat(tasks.cards(user(), conversation.id()).cards()).isEmpty();
+
+        DeliveryAttemptRef attempt = deliveries.openForWork(
+            conversation.id(), List.of(new DeliveryItemRef("WORK", String.valueOf(workId))), null, workId, NOW);
+        deliveries.finish(attempt, DeliveryAttemptStatus.FAILED, "INTERNAL_ERROR");
+        assertThat(onlyCard().resultDelivery().status()).isEqualTo("FAILED");
+
+        Long failedWork = work(1, List.of(List.of())).getFirst().workId();
+        jdbc.update("UPDATE delegated_subtask SET status = 'FAILED', work_finished_at = ? WHERE work_id = ?", finished, failedWork);
+        assertThat(tasks.cards(user(), conversation.id()).cards()).extracting(TaskCardView::workId).contains(failedWork);
+    }
+
+
+    @Test
+    @DisplayName("다음 turn 이 고쳐 도구 응답으로 받아 간 일은 처음 맡긴 답이 아니라 받아 간 답이 결과다")
+    void resultIsTheAnswerThatReceivedIt() {
+        List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of()));
+        Long workId = rows.getFirst().workId();
+        AgentExecution later = execution(null, null, NOW.minusSeconds(3), NOW.minusSeconds(1), ExecutionStatus.SUCCEEDED);
+        for (DelegatedSubtask row : rows) {
+            AgentExecution run = execution(answer, row, NOW.minusSeconds(10), NOW.minusSeconds(5), ExecutionStatus.SUCCEEDED);
+            jdbc.update("UPDATE agent_execution SET result_delivered_at = ?, result_received_by_execution_id = ? WHERE id = ?",
+                Timestamp.from(NOW), later.id(), run.id());
+            jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED', current_execution_id = ?, work_finished_at = ? WHERE id = ?",
+                run.id(), Timestamp.from(NOW), row.id());
+        }
+
+        TaskCardView card = onlyCard();
+        assertThat(card.workId()).isEqualTo(workId);
+        assertThat(card.state()).isEqualTo(TaskCardState.SUCCEEDED);
+        assertThat(card.resultExecutionId()).isEqualTo(later.id());
+    }
+
+
+    @Test
     @DisplayName("한 줄이 로그인 넘기기에서 멈추면 그 줄과 카드가 확인 필요이고 넘기기가 카드에 든다. 넘기기를 닫은 뒤 사람 turn 은 카드에 묶이지 않는다")
     void pausedLineNeedsAction() {
         List<DelegatedSubtask> rows = work(1, List.of(List.of()));

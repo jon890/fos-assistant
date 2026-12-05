@@ -275,7 +275,10 @@ class McpDelegateWaitTest {
     private AgentExecution turn(String root) {
         Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
         Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "맡기기", agentId, Instant.now()));
-        return McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
+        AgentExecution turn = McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
+        // 사람이 있는 turn 의 맡김은 일 단위로 기다린다(McpWorkWaitTest). 맡긴 실행 하나를 기다리는 길은 예약 작업 turn 처럼 사람이 없는 루트가 쓴다.
+        jdbc.update("UPDATE agent_execution SET unattended = true WHERE id = ?", turn.id());
+        return turn;
     }
 
 

@@ -67,6 +67,8 @@ export type Props = {
   /** 그 실행의 답 아래에 맡긴 일 카드를 그린다 */
   renderLogins?(executionId: number | null | undefined): ReactNode;
   renderTasks?(executionId: number | null | undefined): ReactNode;
+  /** 답이 아닌 메시지 아래에 `/` 스킬로 맡긴 일 카드를 그린다. 그 메시지가 질문인 카드만 그린다 */
+  renderQuestionTasks?(messageId: number | string): ReactNode;
   /** 맡긴 일 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
   tasksVersion?: string;
   /** 나눠 받은 범위와 이어 받기, 받지 않은 줄 열기다(chat-paging 설계) */

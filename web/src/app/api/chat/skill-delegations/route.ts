@@ -6,7 +6,8 @@ import { errorResponse } from "@/lib/api-response";
 
 type SkillDelegationResponse = {
   conversationId: string;
-  executionId: number;
+  /** 줄을 서 아직 시작하지 않았으면 null 이다. */
+  executionId: number | null;
 };
 
 /** `/` 목록에서 고른 전문 에이전트의 스킬을 맡긴다(docs/features/chat/assistant-hub/spec.md 의 REQ10). 결과는 대화에 따로 온다. */
