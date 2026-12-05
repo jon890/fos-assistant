@@ -19,7 +19,6 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
-import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -64,7 +63,7 @@ class CheckoutReloginsTest {
     private final ConnectorApprovalResume resumes = mock(ConnectorApprovalResume.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
     private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices,
-        mock(PendingMessageService.class), mock(HandoffLoginContinuation.class), mock(AppUserRepository.class),
+        mock(HandoffLoginContinuation.class), mock(AppUserRepository.class),
         nonSubtask(), tasks, Clock.systemUTC());
     private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, resumes, tasks);
     private ConnectorAction action;

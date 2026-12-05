@@ -23,6 +23,7 @@ export function AssistantRow({
   className,
   agent: answeredBy,
   room = false,
+  continued = false,
   ...props
 }: React.ComponentProps<"li"> & {
   /** 이름 옆에 두는 것이다. 보낸 시각이 여기 온다 */
@@ -31,6 +32,8 @@ export function AssistantRow({
   agent?: AgentIdentity;
   /** 기본 대화의 답이다. 대화의 에이전트(기본 비서)가 쓴 답이면 이름표와 이름을 그리지 않는다 */
   room?: boolean;
+  /** 앞 답을 이어 간 답이다. 이름표와 이름, 머리 줄 없이 앞 답 바로 아래에 붙여 그린다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」) */
+  continued?: boolean;
 }) {
   const conversationAgent = useAnswerAgent();
   // 기본 대화에서 기본 비서가 쓴 답이면 이름표와 이름을 그리지 않는다(chat-service-connection spec REQ13)
@@ -40,14 +43,18 @@ export function AssistantRow({
     <AnswerAgentProvider value={agent}>
       <AnswerNameHidden.Provider value={hideName}>
         <li
+          data-continued={continued ? "" : undefined}
           className={cn(
             "group grid min-w-0 gap-2",
             hideName ? "grid-cols-1" : "grid-cols-[2rem_minmax(0,1fr)]",
+            continued && "-mt-4",
             className,
           )}
           {...props}
         >
-          {hideName ? null : (
+          {hideName ? null : continued ? (
+            <span aria-hidden />
+          ) : (
             <AgentAvatar
               agent={agent}
               mood="idle"
@@ -56,17 +63,19 @@ export function AssistantRow({
             />
           )}
           <div className="min-w-0">
-            <div className="mb-1 flex min-h-8 min-w-0 items-center gap-2">
-              {hideName ? null : (
-                <span
-                  data-testid="answer-agent-name"
-                  className="truncate text-sm font-medium"
-                >
-                  {agent.name}
-                </span>
-              )}
-              {header}
-            </div>
+            {continued ? null : (
+              <div className="mb-1 flex min-h-8 min-w-0 items-center gap-2">
+                {hideName ? null : (
+                  <span
+                    data-testid="answer-agent-name"
+                    className="truncate text-sm font-medium"
+                  >
+                    {agent.name}
+                  </span>
+                )}
+                {header}
+              </div>
+            )}
             {children}
           </div>
         </li>
