@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
  * <p>web 의 {@code web/src/lib/result-block.ts} 가 이 블록을 결과 카드로 그린다. 형식을 바꾸면 그 파서도 같이 바꾼다.
  * 대화, 전문 에이전트, 살펴보기, 브리핑이 같은 형식을 써야 하므로 대화 turn 에만 붙는 선택 카드 안내와 달리 모든 범위에 넣는다.
  *
- * <p>본문 안의 빈 줄은 이 절에 남는다. 가짜 Hermes 는 다음 {@code # } 절 제목까지 이 절을 답에서 뺀다({@code MODEL_GUIDE_HEADERS}).
+ * <p>본문 안의 빈 줄은 이 절에 남는다. 가짜 Hermes 는 이 절을 다음 알려진 절이나 제목 없는 뒤 글 앞에서 뺀다({@code MODEL_GUIDE_HEADERS}).
  *
  * <p>글은 실행마다 같아야 한다. 사용자나 시각에 따라 바뀌는 값을 넣으면 프롬프트 캐시와 {@code instructions_hash} 가 깨진다.
  */

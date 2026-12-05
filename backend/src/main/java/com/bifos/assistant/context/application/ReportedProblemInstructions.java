@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
  *
  * <p>쓰기는 승인 카드가 뜨는 경우와 뜨지 않는 경우를 함께 말한다. ADR-20261203 / money-only-approval 이 구현돼 카드가 줄어도 이 글은 그대로 맞다.
  *
- * <p>본문 안의 빈 줄은 이 절에 남는다. 가짜 Hermes 는 다음 {@code # } 절 제목까지 이 절을 답에서 뺀다({@code test/e2e/fake-hermes/scenario-fixtures.ts}).
+ * <p>본문 안의 빈 줄은 이 절에 남는다. 가짜 Hermes 는 이 절을 다음 알려진 절이나 제목 없는 뒤 글 앞에서 뺀다({@code test/e2e/fake-hermes/scenario-fixtures.ts}).
  * 글은 실행마다 같아야 한다. 바뀌는 값을 넣으면 프롬프트 캐시와 {@code instructions_hash} 가 깨진다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)

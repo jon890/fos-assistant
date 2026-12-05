@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
  * <p>근거가 모자란 채로 「확인하지 못했다」 만 되풀이하지 않고, 도구로 확인할 수 있는 것은 확인한 뒤 답하게 한다. 「최신 정보와 출처」 절
  * 바로 뒤에 둔다. 먼저 살펴보기와 예약 작업에는 넣지 않는다(같은 스펙의 DECISION14).
  *
- * <p>본문 안의 빈 줄은 이 절에 남는다. 가짜 Hermes 는 다음 {@code # } 절 제목까지 이 절을 답에서 뺀다({@code test/e2e/fake-hermes/scenario-fixtures.ts}).
+ * <p>본문 안의 빈 줄은 이 절에 남는다. 가짜 Hermes 는 이 절을 다음 알려진 절이나 제목 없는 뒤 글 앞에서 뺀다({@code test/e2e/fake-hermes/scenario-fixtures.ts}).
  * 글은 실행마다 같아야 한다. 바뀌는 값을 넣으면 프롬프트 캐시와 {@code instructions_hash} 가 깨진다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
