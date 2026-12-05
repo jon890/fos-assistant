@@ -19,7 +19,7 @@
       "after": "PR2 배포 뒤"
     }
   ],
-  "status": "pending",
+  "status": "completed",
   "created_at": "2026-12-06",
   "spec": "docs/features/memory/memory-capture-rules/spec.md",
   "design": "docs/features/memory/memory-capture-rules/design.md",
@@ -29,7 +29,7 @@
     "REQ6"
   ],
   "total_phases": 4,
-  "current_phase": 1,
+  "current_phase": 4,
   "phases": [
     {
       "number": 1,
