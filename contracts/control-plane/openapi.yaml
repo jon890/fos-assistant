@@ -538,3 +538,17 @@ components:
   schemas:
     ErrorCode:
       $ref: './common.yaml#/components/schemas/ErrorCode'
+    ChatStreamEvent:
+      $ref: './chat.yaml#/components/schemas/ChatStreamEvent'
+    NotificationStreamEvent:
+      $ref: './platform.yaml#/components/schemas/NotificationStreamEvent'
+    BrowserScreenFrame:
+      $ref: './browser.yaml#/components/schemas/BrowserScreenFrame'
+    BrowserScreenTabs:
+      $ref: './browser.yaml#/components/schemas/BrowserScreenTabs'
+    BrowserScreenDialog:
+      $ref: './browser.yaml#/components/schemas/BrowserScreenDialog'
+    BrowserScreenHold:
+      $ref: './browser.yaml#/components/schemas/BrowserScreenHold'
+    BrowserScreenClosed:
+      $ref: './browser.yaml#/components/schemas/BrowserScreenClosed'

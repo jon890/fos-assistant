@@ -21,12 +21,19 @@ paths:
             application/json:
               schema: {}
         4XX:
-          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
         5XX:
-          description: 브라우저 쪽 실패다. 본문은 비어 있다
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
       security: []
       summary: GET /internal/browser-gateway/{token}/json
-      description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
+      description: 경로의 접근 표식(token)이 인증이다. Chrome 의 응답을 넘기되 본문 JSON 안의 WebSocket 주소(webSocketDebuggerUrl)는 이 중계의 주소로 바꾸고 devtoolsFrontendUrl
+        은 지운다.
   /internal/browser-gateway/{token}/json/activate/{id}:
     get:
       tags:
@@ -55,9 +62,15 @@ paths:
               schema:
                 type: string
         4XX:
-          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
         5XX:
-          description: 브라우저 쪽 실패다. 본문은 비어 있다
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
       security: []
       summary: GET /internal/browser-gateway/{token}/json/activate/{id}
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
@@ -89,9 +102,15 @@ paths:
               schema:
                 type: string
         4XX:
-          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
         5XX:
-          description: 브라우저 쪽 실패다. 본문은 비어 있다
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
       security: []
       summary: GET /internal/browser-gateway/{token}/json/close/{id}
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
@@ -117,12 +136,19 @@ paths:
             application/json:
               schema: {}
         4XX:
-          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
         5XX:
-          description: 브라우저 쪽 실패다. 본문은 비어 있다
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
       security: []
       summary: GET /internal/browser-gateway/{token}/json/list
-      description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
+      description: 경로의 접근 표식(token)이 인증이다. Chrome 의 응답을 넘기되 본문 JSON 안의 WebSocket 주소(webSocketDebuggerUrl)는 이 중계의 주소로 바꾸고 devtoolsFrontendUrl
+        은 지운다.
   /internal/browser-gateway/{token}/json/new:
     put:
       tags:
@@ -145,12 +171,19 @@ paths:
             application/json:
               schema: {}
         4XX:
-          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
         5XX:
-          description: 브라우저 쪽 실패다. 본문은 비어 있다
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
       security: []
       summary: PUT /internal/browser-gateway/{token}/json/new
-      description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
+      description: 경로의 접근 표식(token)이 인증이다. Chrome 의 응답을 넘기되 본문 JSON 안의 WebSocket 주소(webSocketDebuggerUrl)는 이 중계의 주소로 바꾸고 devtoolsFrontendUrl
+        은 지운다.
   /internal/browser-gateway/{token}/json/version:
     get:
       tags:
@@ -173,12 +206,19 @@ paths:
             application/json:
               schema: {}
         4XX:
-          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
         5XX:
-          description: 브라우저 쪽 실패다. 본문은 비어 있다
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
       security: []
       summary: GET /internal/browser-gateway/{token}/json/version
-      description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
+      description: 경로의 접근 표식(token)이 인증이다. Chrome 의 응답을 넘기되 본문 JSON 안의 WebSocket 주소(webSocketDebuggerUrl)는 이 중계의 주소로 바꾸고 devtoolsFrontendUrl
+        은 지운다.
   /internal/connector-executions/claim:
     post:
       tags:
@@ -241,23 +281,38 @@ paths:
                 v:
                   type: integer
                   format: int32
+                  enum:
+                  - 1
                 protocol:
                   type: string
+                  minLength: 1
+                  maxLength: 64
                 bindingId:
                   type: string
+                  pattern: ^[1-9][0-9]{0,18}$
                 connectionId:
                   type: string
+                  pattern: ^[1-9][0-9]{0,18}$
                 connectionUpdatedAt:
                   type: string
-                  format: date-time
+                  maxLength: 40
+                  pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3}|\.\d{6})?Z$
+                  description: Instant 의 toString 과 같은 정규 형식이고 마이크로초 단위까지만 쓴다
                 manifestSha256:
                   type: string
+                  pattern: ^[0-9a-f]{64}$
                 nonce:
                   type: string
+                  pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
                 profile:
                   type: string
+                  minLength: 1
+                  maxLength: 64
                 connectorId:
                   type: string
+                  minLength: 1
+                  maxLength: 64
+              description: 본문은 4096 바이트까지고 중복 키, 추가 키, 뒤따르는 JSON, 제어 문자를 서버가 거절한다.
   /internal/connector-relay/{token}:
     get:
       tags:
@@ -279,11 +334,15 @@ paths:
               schema:
                 type: string
         4XX:
-          description: 요청이 거절됐다
+          description: 중계가 직접 거절하면(형식 오류 등) 본문이 비어 있다. 원격 플러그인 서버가 낸 오류는 그 형식 그대로 넘긴다
           content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
+            '*/*':
+              schema: {}
+        5XX:
+          description: 중계가 직접 낸 실패(원격 redirect 거절 등)는 본문이 비어 있다. 원격이 낸 오류는 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
       security: []
       summary: GET /internal/connector-relay/{token}
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
@@ -306,12 +365,18 @@ paths:
             text/event-stream:
               schema:
                 type: string
+        '202':
+          description: 초기화 완료 알림 같은 본문 없는 요청을 받았다
         4XX:
-          description: 요청이 거절됐다
+          description: 중계가 직접 거절하면(형식 오류 등) 본문이 비어 있다. 원격 플러그인 서버가 낸 오류는 그 형식 그대로 넘긴다
           content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
+            '*/*':
+              schema: {}
+        5XX:
+          description: 중계가 직접 낸 실패(원격 redirect 거절 등)는 본문이 비어 있다. 원격이 낸 오류는 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
       security: []
       summary: POST /internal/connector-relay/{token}
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
@@ -340,11 +405,15 @@ paths:
               schema:
                 type: string
         4XX:
-          description: 요청이 거절됐다
+          description: 중계가 직접 거절하면(형식 오류 등) 본문이 비어 있다. 원격 플러그인 서버가 낸 오류는 그 형식 그대로 넘긴다
           content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
+            '*/*':
+              schema: {}
+        5XX:
+          description: 중계가 직접 낸 실패(원격 redirect 거절 등)는 본문이 비어 있다. 원격이 낸 오류는 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
       security: []
       summary: DELETE /internal/connector-relay/{token}
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.

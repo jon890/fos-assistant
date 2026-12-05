@@ -756,6 +756,7 @@ paths:
                   type: integer
                   format: int64
                   minimum: 1
+                  maximum: 9007199254740991
                 draft:
                   $ref: '#/components/schemas/ContentDraftInput'
         required: true
@@ -4149,8 +4150,10 @@ components:
           additionalProperties: true
           nullable: true
         connector:
-          $ref: common.yaml#/components/schemas/ConnectorToolName
+          type: object
           nullable: true
+          allOf:
+          - $ref: common.yaml#/components/schemas/ConnectorToolName
         notice:
           type: object
           additionalProperties: true
@@ -4186,35 +4189,65 @@ components:
             type: string
             minLength: 1
             maxLength: 30
+            pattern: ^[^#,]+$
         blocks:
           type: array
           maxItems: 500
           items:
             $ref: '#/components/schemas/ContentDraftBlock'
+      description: 직렬화한 본문이 65536 바이트를 넘으면 서버가 거절한다. 태그는 대소문자와 앞뒤 공백을 무시하고 중복될 수 없다.
     ContentDraftBlock:
+      oneOf:
+      - $ref: '#/components/schemas/ContentDraftParagraphBlock'
+      - $ref: '#/components/schemas/ContentDraftImageBlock'
+      - $ref: '#/components/schemas/ContentDraftStickerBlock'
+      - $ref: '#/components/schemas/ContentDraftMapBlock'
+      description: 종류별 필수 칸이 다르다. 문단 본문과 설명은 한 줄이고, 예약된 대괄호 표기(사진, 스티커, 지도)는 서버가 거절한다. 사진은 50개, 스티커와 지도는 각 30개까지다.
+    ContentDraftParagraphType:
+      type: string
+      enum:
+      - paragraph
+    ContentDraftImageType:
+      type: string
+      enum:
+      - image
+    ContentDraftStickerType:
+      type: string
+      enum:
+      - sticker
+    ContentDraftMapType:
+      type: string
+      enum:
+      - map
+    ContentDraftParagraphBlock:
       type: object
       additionalProperties: false
       required:
       - type
-      description: type 에 따라 쓰는 칸이 다르다. paragraph 는 text, image 는 assetId 와 선택 caption 과 observationRef, sticker 는 code, map
-        은 name 과 address.
+      - text
       properties:
         type:
-          type: string
-          enum:
-          - paragraph
-          - image
-          - sticker
-          - map
+          $ref: '#/components/schemas/ContentDraftParagraphType'
         text:
           type: string
           maxLength: 20000
+          pattern: ^[^\r\n]*$
+    ContentDraftImageBlock:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - assetId
+      properties:
+        type:
+          $ref: '#/components/schemas/ContentDraftImageType'
         assetId:
           type: string
           pattern: ^[1-9][0-9]{0,18}$
         caption:
           type: string
           maxLength: 300
+          pattern: ^[^\r\n]*$
         observationRef:
           type: object
           additionalProperties: false
@@ -4229,14 +4262,36 @@ components:
               type: integer
               format: int64
               minimum: 1
+              maximum: 9007199254740991
+    ContentDraftStickerBlock:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - code
+      properties:
+        type:
+          $ref: '#/components/schemas/ContentDraftStickerType'
         code:
           type: string
           pattern: ^[A-Za-z0-9_-]{1,64}$
+    ContentDraftMapBlock:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - name
+      - address
+      properties:
+        type:
+          $ref: '#/components/schemas/ContentDraftMapType'
         name:
           type: string
           minLength: 1
           maxLength: 200
+          pattern: ^[^\r\n\]|]+$
         address:
           type: string
           minLength: 1
           maxLength: 200
+          pattern: ^[^\r\n\]]+$
