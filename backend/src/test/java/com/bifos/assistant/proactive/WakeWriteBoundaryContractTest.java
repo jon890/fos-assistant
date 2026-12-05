@@ -185,7 +185,7 @@ class WakeWriteBoundaryContractTest {
         arguments.set("_fos_ctx", McpCallSigner.context(token, "memory_remember", root));
         JsonNode result = mcp("memory_remember", arguments).path("result");
 
-        assertThat(result).isEqualTo(json.valueToTree(tools.notAllowedInCheck()));
+        assertThat(result).isEqualTo(json.valueToTree(tools.memoryWriteInCheck()));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memory WHERE owner_user_id = ?", Long.class, owner.id()))
             .isZero();
     }
