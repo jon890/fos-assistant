@@ -1,16 +1,12 @@
 package com.bifos.assistant.admin.agent.presentation;
 
-import com.bifos.assistant.agent.application.dto.AgentCapabilities;
-import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.application.dto.ManagedAgent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -75,48 +71,25 @@ public final class AgentAdminDtos {
         String runtime,
         boolean connectorRemoved,
         boolean primary) {
-        /** 만들기 응답이다. 만들기는 허용 목록이 쥔 profile 을 받지 않으므로 기본 비서가 아니다. */
-        static AdminAgentView from(Agent agent) {
-            return from(agent, false, false);
-        }
-
-
-        /** 관리 목록이다. 할 수 있는 일 가운데 플러그인이 없어졌는지만 쓴다. {@code primaryIds} 는 주인의 기본 비서인 에이전트의 번호다. */
-        static List<AdminAgentView> list(
-            List<Agent> agents, Map<Long, AgentCapabilities> capabilities, Set<Long> primaryIds) {
-            return agents.stream()
-                .map(agent -> from(
-                    agent,
-                    capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE).connectorRemoved(),
-                    primaryIds.contains(agent.id())))
-                .toList();
-        }
-
-
-        /** 수정 응답이다. {@code primaryIds} 는 주인의 기본 비서인 에이전트의 번호다. */
-        static AdminAgentView updated(Agent agent, Set<Long> primaryIds) {
-            return from(agent, false, primaryIds.contains(agent.id()));
-        }
-
-
-        static AdminAgentView from(Agent agent, boolean connectorRemoved, boolean primary) {
+        /** 기능 서비스가 채운 관리 화면 값을 응답으로 옮긴다. 필드 이름은 그대로다. */
+        static AdminAgentView from(ManagedAgent agent) {
             return new AdminAgentView(
                 agent.id(),
                 agent.code(),
                 agent.name(),
                 agent.hermesProfile(),
                 agent.apiBaseUrl(),
-                agent.costMode().name(),
-                agent.credentialScope().name(),
-                agent.visibility().name(),
+                agent.costMode(),
+                agent.credentialScope(),
+                agent.visibility(),
                 agent.ownerUserId(),
                 agent.enabled(),
                 agent.description(),
                 agent.icon(),
-                agent.color() == null ? null : agent.color().name(),
-                agent.runtimeName(),
-                connectorRemoved,
-                primary);
+                agent.color(),
+                agent.runtime(),
+                agent.connectorRemoved(),
+                agent.primary());
         }
     }
 }

@@ -64,7 +64,7 @@ class PersonRegistrarTest {
     @Test
     @DisplayName("새 사람을 더하면 행이 생기고 profile 이 만들어진다")
     void addingNewPersonCreatesRowAndProfile() {
-        AllowedPerson added = registrar.register(EMAIL, NAME, PROFILE);
+        var added = registrar.register(EMAIL, NAME, PROFILE);
 
         verify(profiles).provision(PROFILE);
         assertThat(added.enabled()).isTrue();

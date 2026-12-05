@@ -60,6 +60,7 @@ public class SubtaskScheduler {
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks store;
     private final SubtaskWaits waits;
+    private final DelegatedAsks asks;
     private final UserExecutionLimiter limiter;
     private final AgentDelegationService delegations;
     private final SubtaskRunner runner;
@@ -405,8 +406,9 @@ public class SubtaskScheduler {
         for (Long subtaskId : subtaskIds) {
             try {
                 waits.close(userId, subtaskId);
+                asks.resolveClosed(userId, subtaskId);
             } catch (RuntimeException ex) {
-                log.warn("그만둔 하위 작업의 넘기기와 승인을 정리하지 못했다 subtaskId={}", subtaskId, ex);
+                log.warn("그만둔 하위 작업의 넘기기와 승인, 질문 알림을 정리하지 못했다 subtaskId={}", subtaskId, ex);
             }
         }
     }

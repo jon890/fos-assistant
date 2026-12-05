@@ -17,8 +17,8 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.StubHermesDashboardClient;
 import com.bifos.assistant.hermes.StubHermesDashboardClient.EnvWrite;
 import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.mcp.application.dto.AgentTokenView;
 import com.bifos.assistant.mcp.application.dto.IssuedToken;
-import com.bifos.assistant.mcp.domain.AgentToken;
 import com.bifos.assistant.people.application.HermesProfileProvisioner;
 import com.bifos.assistant.people.application.ProfileKeyFactory;
 import com.bifos.assistant.shared.error.ApiException;
@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +50,8 @@ class HermesProfileProvisionerTest {
 
     @BeforeEach
     void setUp() {
-        when(tokens.issue(anyString(), anyString())).thenReturn(new IssuedToken(mock(AgentToken.class), RAW_TOKEN));
+        when(tokens.issue(anyString(), anyString())).thenReturn(new IssuedToken(
+            new AgentTokenView(1L, PROFILE, "label", Instant.EPOCH, null, null), RAW_TOKEN));
     }
 
 

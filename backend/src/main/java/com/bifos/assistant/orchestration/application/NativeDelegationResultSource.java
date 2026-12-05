@@ -4,6 +4,7 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
+import com.bifos.assistant.chat.purge.application.port.ConversationNativeResultPurge;
 import com.bifos.assistant.context.application.ResultHeader;
 import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
@@ -25,6 +26,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -45,10 +47,12 @@ import org.springframework.transaction.annotation.Transactional;
  * profile 에서는 같은 결과를 한 번 더 정리할 수 있다. 결과를 놓치는 것보다 낫다.
  *
  * <p>입력에는 Control Plane 이 저장한 결과 글을 넣는다. 결과 글은 하위 에이전트가 쓴 글이라 {@code <external-data>} 로 감싼다.
+ *
+ * <p>지운 대화의 결과 글을 비우는 일도 맡는다. 줄과 상태와 시각은 남긴다.
  */
 @Component
 @RequiredArgsConstructor
-public class NativeDelegationResultSource implements AutoTurnResultSource {
+public class NativeDelegationResultSource implements AutoTurnResultSource, ConversationNativeResultPurge {
 
     /** 전달 묶음의 항목에 적는 출처 이름이다. 결과 이름은 등록 줄 번호다. */
     static final String SOURCE = "NATIVE_DELEGATION";
@@ -74,6 +78,13 @@ public class NativeDelegationResultSource implements AutoTurnResultSource {
     @Override
     public String source() {
         return SOURCE;
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void eraseBodies(Long conversationId) {
+        bindings.clearTextsOfConversation(conversationId);
     }
 
 
