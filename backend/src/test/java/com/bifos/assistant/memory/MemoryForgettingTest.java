@@ -296,6 +296,37 @@ class MemoryForgettingTest {
 
         assertThat(memories.findById(first.memoryId())).isEmpty();
         assertThat(memories.findById(again.memoryId()).orElseThrow().content()).isEqualTo("해산물을 좋아한다");
+        Integer keyed = jdbc.queryForObject(
+            "select count(*) from memory_revision where memory_id = ? and document_key is not null", Integer.class, first.memoryId());
+        assertThat(keyed).as("통째로 지운 지식 문서의 주제 이름도 이력에서 지운다").isZero();
+    }
+
+
+    @Test
+    @DisplayName("일부 지우기를 확정한 뒤 같은 기억을 통째로 지우면, 앞 기록의 확정이 다시 돌아도 뒤 지우기는 되돌릴 수 있다")
+    void settledEarlierForgetDoesNotSettleLaterOne() {
+        Memory memory = memory("매운 음식을 못 먹고 해산물을 좋아한다");
+        forget(memory.id(), "해산물을 좋아한다");
+        clock.advance(Duration.ofMinutes(1));
+        userMessage(clock.instant());
+        forgetting.settleCaptured(DAD.id(), conversationId);
+        clock.advance(Duration.ofMinutes(1));
+
+        forget(memory.id(), null);
+        MemoryCapture later = captureOf(memory.id());
+        forgetting.settleExpired();
+        forgetting.settleCaptured(DAD.id(), conversationId);
+
+        assertThat(memories.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
+        assertThat(forgetting.undoable(later, clock.instant())).isTrue();
+        forgetting.undo(DAD, later);
+        Memory restored = memories.findById(memory.id()).orElseThrow();
+        assertThat(restored.status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(restored.content()).isEqualTo("해산물을 좋아한다");
+        assertThat(revisionsOf(memory.id()))
+            .filteredOn(revision -> revision.id().revision() < later.baseRevision())
+            .as("앞 지우기가 지운 버전은 빈 채로 남는다")
+            .allSatisfy(revision -> assertThat(revision.blanked()).isTrue());
     }
 
 

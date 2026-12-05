@@ -187,21 +187,40 @@ public class MemoryForgetting {
 
 
     /**
-     * 그 기억의 지우기를 확정한다. 지우기 대기 줄이면 값 없는 마지막 버전을 남기고 줄과 함께 대기로 바꾼 옛 대체 줄을 지운다. 그 밖이면 지운 때가 적힌 버전의
-     * 값만 지운다. 다시 불러도 결과가 같고, 부르는 쪽의 트랜잭션이 있으면 그 안에서 돈다.
+     * 그 기억의 지우기를 되돌리기 시간과 상관없이 모두 확정한다. 지우기 대기 줄이면 값 없는 마지막 버전을 남기고 줄과 함께 대기로 바꾼 옛 대체 줄을 지운다. 그
+     * 밖이면 지운 때가 적힌 버전의 값만 지운다. 다시 기억하기, 평가 정리, 관리자 확정이 부른다. 다시 불러도 결과가 같고, 부르는 쪽의 트랜잭션이 있으면 그 안에서 돈다.
      */
     public void settle(Long memoryId) {
         transactions.executeWithoutResult(status -> {
             Optional<Memory> found = memories.findByIdForUpdate(memoryId);
             if (found.isPresent() && found.get().status() == MemoryStatus.FORGOTTEN) {
-                Instant at = now();
-                for (Long older : memories.findIdsSupersededByMemory(memoryId)) {
-                    memories.findByIdForUpdate(older).filter(row -> row.status() == MemoryStatus.FORGOTTEN).ifPresent(row -> erase(row, at));
-                }
-                erase(memories.findByIdForUpdate(memoryId).orElseThrow(), at);
+                eraseForgotten(memoryId);
                 return;
             }
             revisions.blankErased(memoryId);
+        });
+    }
+
+
+    /**
+     * 지우기 기록 하나를 확정한다. 그 기록이 적은 지운 때까지의 버전 값만 지우고, 줄은 지금의 지우기 대기가 그 기록이 만든 것일 때만 지운다. 같은 기억에 더 뒤의
+     * 지우기가 있으면 그 지우기는 되돌릴 수 있게 남는다. 다시 불러도 결과가 같다.
+     */
+    void settle(MemoryCapture capture) {
+        transactions.executeWithoutResult(status -> {
+            Long memoryId = capture.memoryId();
+            boolean pendingOfCapture = capture.kind() == MemoryCaptureKind.FORGOTTEN
+                && memories.findByIdForUpdate(memoryId)
+                    .filter(memory -> memory.status() == MemoryStatus.FORGOTTEN && memory.revision() == capture.baseRevision() + 1)
+                    .isPresent();
+            if (pendingOfCapture) {
+                eraseForgotten(memoryId);
+                return;
+            }
+            Instant erasedAt = revisions.findById(new MemoryRevisionId(memoryId, capture.baseRevision()))
+                .map(MemoryRevision::changedAt)
+                .orElse(capture.createdAt());
+            revisions.blankErasedUntil(memoryId, erasedAt);
         });
     }
 
@@ -212,9 +231,7 @@ public class MemoryForgetting {
         captures.findByUserIdAndConversationIdAndKindInAndUndoneAtIsNullAndCreatedAtAfter(userId, conversationId, KINDS, now.minus(SCAN_WINDOW))
             .stream()
             .filter(capture -> !undoable(capture, now))
-            .map(MemoryCapture::memoryId)
-            .distinct()
-            .forEach(this::settleQuietly);
+            .forEach(capture -> quietly(capture.memoryId(), () -> settle(capture)));
     }
 
 
@@ -226,13 +243,23 @@ public class MemoryForgetting {
     public void settleExpired() {
         Instant now = clock.instant();
         Instant before = now.minus(UNDO_WINDOW);
-        Set<Long> ids = new LinkedHashSet<>(memories.findForgottenIdsBefore(before));
-        ids.addAll(revisions.findErasedPendingMemoryIds(before));
+        Set<Long> ids = new LinkedHashSet<>();
+        // 대기로 바뀐 지 24시간이 지난 줄은 그 뒤 지우기가 없으므로 통째로 확정한다
+        memories.findForgottenIdsBefore(before).forEach(id -> {
+            ids.add(id);
+            quietly(id, () -> settle(id));
+        });
+        // 지운 때가 24시간 전인 버전만 비운다. 같은 기억의 더 뒤 지우기는 아직 되돌릴 수 있다
+        revisions.findErasedPendingMemoryIds(before).forEach(id -> {
+            ids.add(id);
+            quietly(id, () -> transactions.executeWithoutResult(status -> revisions.blankErasedUntil(id, before)));
+        });
         captures.findByKindInAndUndoneAtIsNullAndCreatedAtAfter(KINDS, now.minus(SCAN_WINDOW)).stream()
             .filter(capture -> !undoable(capture, now))
-            .map(MemoryCapture::memoryId)
-            .forEach(ids::add);
-        ids.forEach(this::settleQuietly);
+            .forEach(capture -> {
+                ids.add(capture.memoryId());
+                quietly(capture.memoryId(), () -> settle(capture));
+            });
         if (!ids.isEmpty()) {
             log.info("memory forgets settled count={}", ids.size());
         }
@@ -275,20 +302,31 @@ public class MemoryForgetting {
     }
 
 
+    /** 지우기 대기 줄과 그 줄과 함께 대기로 바꾼 옛 대체 줄을 지운다. 부르는 쪽의 트랜잭션 안에서 돈다. */
+    private void eraseForgotten(Long memoryId) {
+        Instant at = now();
+        for (Long older : memories.findIdsSupersededByMemory(memoryId)) {
+            memories.findByIdForUpdate(older).filter(row -> row.status() == MemoryStatus.FORGOTTEN).ifPresent(row -> erase(row, at));
+        }
+        erase(memories.findByIdForUpdate(memoryId).orElseThrow(), at);
+    }
+
+
     /** 값 없는 마지막 버전을 남기고 줄을 지운다. 벡터는 줄의 칸이라 함께 지워진다. */
     private void erase(Memory memory, Instant at) {
         Long id = memory.id();
         revisionWriter.record(null, memory, MemoryChangeType.DELETED, at);
         revisions.markErased(id, at);
         revisions.blankErased(id);
+        revisions.clearDocumentKeys(id);
         vectorCache.evict(id);
         memories.deleteAllByIds(List.of(id));
     }
 
 
-    private void settleQuietly(Long memoryId) {
+    private void quietly(Long memoryId, Runnable settle) {
         try {
-            settle(memoryId);
+            settle.run();
         } catch (RuntimeException ex) {
             log.warn("memory forget settle failed memoryId={} kind={}", memoryId, ex.getClass().getSimpleName());
         }

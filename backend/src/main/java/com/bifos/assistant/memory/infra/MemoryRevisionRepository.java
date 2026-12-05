@@ -50,6 +50,20 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     int blankErased(@Param("memoryId") Long memoryId);
 
 
+    /** 지운 때가 {@code until} 이전인 그 기억의 버전에서만 값을 지운다. 같은 기억의 더 뒤 지우기는 되돌릴 수 있게 남긴다. 다시 불러도 결과가 같다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update MemoryRevision r set r.storedTitle = '', r.storedContent = '', r.storedSummary = null, r.dataKeyId = null
+        where r.id.memoryId = :memoryId and r.erasedAt is not null and r.erasedAt <= :until and r.storedContent <> ''""")
+    int blankErasedUntil(@Param("memoryId") Long memoryId, @Param("until") Instant until);
+
+
+    /** 통째로 지운 기억의 모든 버전에서 주제 이름(document_key)을 지운다. 지식 문서의 key 도 지운 값이다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update MemoryRevision r set r.documentKey = null where r.id.memoryId = :memoryId and r.documentKey is not null")
+    int clearDocumentKeys(@Param("memoryId") Long memoryId);
+
+
     /** 지운 때가 {@code before} 이전인데 값이 아직 남은 버전의 기억 번호다. 시간 정리가 확정한다. */
     @Query("select distinct r.id.memoryId from MemoryRevision r where r.erasedAt <= :before and r.storedContent <> ''")
     List<Long> findErasedPendingMemoryIds(@Param("before") Instant before);
