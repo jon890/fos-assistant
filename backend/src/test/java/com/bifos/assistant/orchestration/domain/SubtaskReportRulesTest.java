@@ -1,0 +1,101 @@
+package com.bifos.assistant.orchestration.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.orchestration.domain.SubtaskReport.Field;
+import com.bifos.assistant.orchestration.domain.SubtaskReport.Link;
+import java.util.Collections;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class SubtaskReportRulesTest {
+
+    private static final SubtaskReportRules RULES = new SubtaskReportRules(200, 120, 40, 300, 20, 30, 2048, 12);
+
+
+    @Test
+    @DisplayName("결과 한 줄이 없거나 칸이 12개를 넘거나 모르는 state 면 고칠 방법과 함께 거절한다")
+    void rejectsMissingSummaryTooManyFieldsAndUnknownState() {
+        assertThat(RULES.problem(report(" ", List.of()))).hasValueSatisfying(text -> assertThat(text).contains("summary"));
+        assertThat(RULES.problem(report("끝", Collections.nCopies(13, field("칸", "a", "b", "applied", false)))))
+            .hasValueSatisfying(text -> assertThat(text).contains("12개"));
+        assertThat(RULES.problem(report("끝", List.of(field("칸", "a", "b", "done", false)))))
+            .hasValueSatisfying(text -> assertThat(text).contains("applied, waiting, not_yet"));
+        assertThat(RULES.problem(report("끝", List.of(field(" ", "a", "b", "applied", false))))).isPresent();
+        assertThat(RULES.problem(report("끝", Collections.nCopies(12, field("칸", "a", "b", "waiting", false))))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("sensitive 칸과 개인 식별 값이나 비밀값이 든 칸은 전후를 버리고 금액과 날짜는 남긴다")
+    void dropsSensitiveValuesAndKeepsAmountsAndDates() {
+        SubtaskReport cleaned = RULES.clean(report("dad.kim@example.com 로 보냈어요", List.of(
+            field("이메일", "old@example.com", "new@example.com", "applied", false),
+            field("전화", "", "010-1234-5678", "applied", false),
+            field("카드", null, "4111-1111-1111-1111", "applied", false),
+            field("계좌", null, "110-123-456789", "applied", false),
+            field("주민번호", null, "900101-1234567", "applied", false),
+            field("토큰", null, "token=abc123", "applied", false),
+            field("주소", "서울시 A", "서울시 B", "applied", true),
+            field("금액", "10,000원", "12,800원", "applied", false),
+            field("날짜", "2026-12-04", "2026-12-05", "waiting", false))));
+
+        assertThat(cleaned.summary()).isEqualTo("[가림] 로 보냈어요");
+        assertThat(cleaned.fields().subList(0, 7)).allSatisfy(field -> {
+            assertThat(field.sensitive()).isTrue();
+            assertThat(field.before()).isNull();
+            assertThat(field.after()).isNull();
+        });
+        assertThat(cleaned.fields().get(7)).isEqualTo(field("금액", "10,000원", "12,800원", "applied", false));
+        assertThat(cleaned.fields().get(8).after()).isEqualTo("2026-12-05");
+    }
+
+
+    @Test
+    @DisplayName("모르는 kind 는 비우고 https 가 아니거나 비밀 이름 값이 붙은 주소의 단추는 버리고 문서 주소의 긴 id 는 남긴다")
+    void cleansKindAndLinks() {
+        String notion = "https://www.notion.so/page-0123456789abcdef0123456789abcdef";
+        String uuid = "https://example.com/docs/12345678-1234-5678-9012-123456789abc";
+
+        SubtaskReport known = RULES.clean(new SubtaskReport(" Profile ", null, "끝", List.of(),
+            new Link("저장하러 가기", notion), new Link("보기", uuid), null, null));
+        SubtaskReport unknown = RULES.clean(new SubtaskReport("travel", null, "끝", List.of(),
+            new Link("가기", "http://example.com"), new Link("보기", "https://example.com/a?token=abc"), null, null));
+
+        assertThat(known.kind()).isEqualTo("profile");
+        assertThat(known.nextAction()).isEqualTo(new Link("저장하러 가기", notion));
+        assertThat(known.view()).isEqualTo(new Link("보기", uuid));
+        assertThat(unknown.kind()).isNull();
+        assertThat(unknown.nextAction()).isNull();
+        assertThat(unknown.view()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("상한을 넘는 글은 가린 뒤 잘라 말줄임표를 붙인다")
+    void clipsLongTextAfterMasking() {
+        SubtaskReport cleaned = RULES.clean(report("가".repeat(250), List.of()));
+
+        assertThat(cleaned.summary()).hasSize(200).endsWith("…");
+    }
+
+
+    @Test
+    @DisplayName("반영하지 않은 칸이 있으면 pending 이다")
+    void pendingWhenAnyFieldIsNotApplied() {
+        assertThat(report("끝", List.of(field("a", null, null, "applied", false))).pending()).isFalse();
+        assertThat(report("끝", List.of(field("a", null, null, "waiting", false))).pending()).isTrue();
+        assertThat(report("끝", List.of()).pending()).isFalse();
+    }
+
+
+    private static SubtaskReport report(String summary, List<Field> fields) {
+        return new SubtaskReport(null, null, summary, fields, null, null, null, null);
+    }
+
+
+    private static Field field(String name, String before, String after, String state, boolean sensitive) {
+        return new Field(name, before, after, state, null, sensitive);
+    }
+}

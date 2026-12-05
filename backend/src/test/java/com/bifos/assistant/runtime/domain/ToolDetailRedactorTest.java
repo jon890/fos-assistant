@@ -389,4 +389,15 @@ class ToolDetailRedactorTest {
         assertThat(ToolDetailRedactor.DETAIL_LIMIT).isEqualTo(500);
         assertThat(ExecutionEvent.DETAIL_LIMIT).isEqualTo(ToolDetailRedactor.DETAIL_LIMIT);
     }
+
+
+    @Test
+    @DisplayName("redactPlain 은 대괄호 글을 JSON 으로 읽지 않고 UUID 를 그대로 두며 비밀 이름 값만 가린다")
+    void redactsPlainTextWithoutJsonOrUuidRewrite() {
+        assertThat(ToolDetailRedactor.redactPlain("[해외] 주문 3건")).isEqualTo("[해외] 주문 3건");
+        assertThat(ToolDetailRedactor.redactPlain("문서 " + FIRST_ID)).isEqualTo("문서 " + FIRST_ID);
+        assertThat(ToolDetailRedactor.redactPlain("token=abc123 남김")).isEqualTo("token=[가림] 남김");
+        assertThat(ToolDetailRedactor.namesSecret("https://example.com/a?token=abc")).isTrue();
+        assertThat(ToolDetailRedactor.namesSecret("https://example.com/a?page=2")).isFalse();
+    }
 }

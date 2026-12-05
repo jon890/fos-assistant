@@ -1,0 +1,55 @@
+package com.bifos.assistant.runtime.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class PersonalDataPatternsTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "연락처 dad.kim@example.com 로 바꿈",
+        "010-1234-5678",
+        "01012345678",
+        "+82 10-1234-5678",
+        "02-123-4567",
+        "900101-1234567",
+        "9001011234568",
+        "4111-1111-1111-1111",
+        "4111111111111111",
+        "110-123-456789"})
+    @DisplayName("이메일, 전화번호, 주민등록번호, 카드 번호, 계좌번호 형식을 찾는다")
+    void findsPersonalData(String text) {
+        assertThat(PersonalDataPatterns.found(text)).isTrue();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "12,800원",
+        "2026-12-05",
+        "2026-12-05 14:30",
+        "주문 번호 20261205123456",
+        "주문 번호 9001011234567",
+        "바코드 8801234567893",
+        "4111111111111112",
+        "번호 9901012345678901",
+        "LinkedIn 헤드라인"})
+    @DisplayName("금액, 날짜, 긴 주문 번호, 바코드, Luhn 이 틀린 숫자, 더 긴 숫자 안의 일부는 찾지 않는다")
+    void ignoresAmountsDatesAndLongNumbers(String text) {
+        assertThat(PersonalDataPatterns.found(text)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("걸린 부분만 가리고 나머지 글은 그대로 둔다")
+    void masksOnlyMatchedParts() {
+        assertThat(PersonalDataPatterns.mask("dad.kim@example.com 에 12,800원 영수증을 보냈어요"))
+            .isEqualTo("[가림] 에 12,800원 영수증을 보냈어요");
+        assertThat(PersonalDataPatterns.mask("010-1234-5678 로 연락")).isEqualTo("[가림] 로 연락");
+        assertThat(PersonalDataPatterns.mask(null)).isNull();
+    }
+}

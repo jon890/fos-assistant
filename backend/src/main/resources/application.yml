@@ -183,6 +183,16 @@ assistant:
     max-running-subtasks: 4
     # 하위 작업에 넘기는 앞 하위 작업 결과 하나의 길이 상한
     step-input-max-chars: 20000
+    # 맡은 에이전트의 보고(agent_report)에 두는 글 길이 상한. 넘는 글은 자르고, 칸 수를 넘으면 거절한다(multi-task-card design 「맡은 에이전트의 결과 보고」)
+    report:
+      summary-max-chars: 200
+      basis-max-chars: 120
+      field-name-max-chars: 40
+      field-value-max-chars: 300
+      wait-label-max-chars: 20
+      label-max-chars: 30
+      url-max-chars: 2048
+      max-fields: 12
   user-execution:
     # 한 사용자가 Hermes 에 동시에 맡길 수 있는 실행 수. turn 자리와 RUNNING 실행 줄의 합이다(ADR-069).
     # 하위 작업 4자리와 대화 한 자리가 함께 들어가게 5다(multi-task-card spec DECISION5)

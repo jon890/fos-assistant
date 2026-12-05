@@ -267,7 +267,7 @@ class WorkTaskCardsTest {
             Long workId = saved.isEmpty() ? null : saved.getFirst().id();
             DelegatedSubtask row = subtasks.save(DelegatedSubtask.waiting(
                 workId, seq, "work-cards-" + UUID.randomUUID(), owner.id(), conversation.id(), answer.id(), null,
-                agent.id(), "줄 " + seq, "지시 " + seq, dependsOn, "fos-" + UUID.randomUUID(), NOW));
+                agent.id(), "줄 " + seq, "지시 " + seq, dependsOn, "fos-" + UUID.randomUUID(), null, NOW));
             if (workId == null) {
                 jdbc.update("UPDATE delegated_subtask SET work_id = id WHERE id = ?", row.id());
             }

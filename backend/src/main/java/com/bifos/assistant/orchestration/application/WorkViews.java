@@ -17,13 +17,17 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import java.util.List;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.util.ArrayList;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 하위 작업 줄과 결과를 읽는 쪽에 낸다. {@code connector} 의 카드 조회, 맡기기 도구의 조회, 앞 결과 넘기기와 일의 결과 답이 쓴다. 끝난 하위 작업의 결과
@@ -31,6 +35,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class WorkViews {
 
     private final DelegatedSubtaskRepository subtasks;
@@ -39,6 +44,7 @@ public class WorkViews {
     private final AgentExecutionRepository executions;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final AgentService agents;
+    private final ObjectMapper json;
 
 
     /** 그 사용자의 그 대화의 줄이다. 일 번호, 순번 순이다. 대화가 요청자의 것인지는 부르는 쪽이 확인했다. */
@@ -68,8 +74,24 @@ public class WorkViews {
                 row.currentExecutionId(),
                 row.queuedAt(),
                 row.workStoppedAt(),
-                row.workFinishedAt()))
+                row.workFinishedAt(),
+                row.createdAt(),
+                texts.title(row),
+                report(row).orElse(null)))
             .toList();
+    }
+
+
+    /** 맡은 에이전트의 마지막 보고다. 없거나 풀지 못하거나 깨졌으면 빈 값이다. */
+    public Optional<SubtaskReport> report(DelegatedSubtask row) {
+        return texts.openReport(row).flatMap(text -> {
+            try {
+                return Optional.of(json.readValue(text, SubtaskReport.class));
+            } catch (JacksonException ex) {
+                log.warn("하위 작업 보고를 읽지 못했다 subtaskId={}", row.id());
+                return Optional.empty();
+            }
+        });
     }
 
 

@@ -2,13 +2,17 @@ package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.purge.application.port.ConversationSubtaskPurge;
+import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.application.dto.WorkFinished;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.config.SubtaskReportProperties;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
@@ -26,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -37,6 +42,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 하위 작업 줄을 저장하고 상태를 옮긴다(docs/features/agent/multi-task-card/design.md 의 「하위 작업 줄」, 「하위 작업의 상태」).
@@ -62,6 +68,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     private final TransactionTemplate transactions;
     private final SubtaskWaits waits;
     private final ApplicationEventPublisher events;
+    private final SubtaskReportProperties reportProperties;
+    private final ObjectMapper json;
     private final Clock clock;
 
 
@@ -70,20 +78,48 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      *
      * @param createKey 만든 요청의 키. 줄마다 뒤에 {@code :<순번>} 을 붙여 적는다
      * @param originExecutionId 일을 맡긴 답의 실행. 하위 작업 실행의 부모다
+     * @param workTitle 비서가 붙인 일 이름. 없으면 null
      * @return 일 번호
      * @throws IllegalArgumentException 줄이 없거나, 자기 순번 이상을 가리키는 {@code after} 가 있다
      */
     Long save(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
-        List<NewSubtask> steps) {
+        List<NewSubtask> steps, String workTitle) {
         requireOrdered(steps);
         try {
             return transactions.execute(status -> insert(
-                userId, conversationId, originExecutionId, questionMessageId, createKey, steps, now()));
+                userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now()));
         } catch (DataIntegrityViolationException ex) {
             log.info("같은 요청의 일이 먼저 저장됐다 userId={}", userId);
             return subtasks.findByCreateKey(keyOf(createKey, 0)).map(DelegatedSubtask::workId).orElseThrow(() -> ex);
         }
+    }
+
+
+    /**
+     * 맡은 에이전트의 보고를 검사하고 가려 그 하위 작업의 마지막 보고로 저장한다(docs/features/agent/multi-task-card/design.md 의
+     * 「맡은 에이전트의 결과 보고(PR2)」). 부른 실행이 그 줄의 지금 실행이고 줄이 돌고 있을 때만 저장한다.
+     *
+     * @param executionId 보고를 부른 실행
+     * @param raw 모델이 보낸 값 그대로의 보고
+     */
+    @Transactional
+    public ReportOutcome recordReport(Long userId, Long executionId, SubtaskReport raw) {
+        Long subtaskId = subtaskExecutions.findSubtaskId(executionId);
+        Optional<DelegatedSubtask> row = subtaskId == null ? Optional.empty() : subtasks.findById(subtaskId);
+        if (row.isEmpty() || !row.get().userId().equals(userId) || !executionId.equals(row.get().currentExecutionId())
+            || row.get().status() != SubtaskStatus.RUNNING) {
+            return ReportOutcome.notSubtask();
+        }
+        var rules = reportProperties.rules();
+        Optional<String> problem = rules.problem(raw);
+        if (problem.isPresent()) {
+            return ReportOutcome.invalid(problem.get());
+        }
+        String report = json.writeValueAsString(rules.clean(raw).recorded(executionId, clock.instant()));
+        SealedText sealed = texts.sealReport(row.get(), report);
+        return subtasks.recordReport(subtaskId, executionId, sealed.content(), sealed.keyId()) == 1
+            ? ReportOutcome.saved() : ReportOutcome.notSubtask();
     }
 
 
@@ -377,20 +413,20 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     private Long insert(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
-        List<NewSubtask> steps, Instant now) {
+        List<NewSubtask> steps, String workTitle, Instant now) {
         var existing = subtasks.findByCreateKey(keyOf(createKey, 0));
         if (existing.isPresent()) {
             return existing.get().workId();
         }
-        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, now)
+        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now)
             .getFirst().id();
     }
 
 
-    /** 줄을 저장한다. {@code workId} 가 비면 첫 줄의 번호가 일 번호다. 순번은 {@code firstSeq} 부터다. */
+    /** 줄을 저장한다. {@code workId} 가 비면 첫 줄의 번호가 일 번호다. 순번은 {@code firstSeq} 부터다. 일 이름은 같은 일의 줄마다 같다. */
     List<DelegatedSubtask> insertRows(
         Long workId, int firstSeq, Long userId, Long conversationId, Long originExecutionId, Long questionMessageId,
-        String createKey, List<NewSubtask> steps, Instant now) {
+        String createKey, List<NewSubtask> steps, String workTitle, Instant now) {
         List<DelegatedSubtask> saved = new ArrayList<>();
         for (int index = 0; index < steps.size(); index++) {
             NewSubtask step = steps.get(index);
@@ -399,7 +435,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             Long rowWorkId = workId != null ? workId : saved.isEmpty() ? null : saved.getFirst().id();
             DelegatedSubtask row = subtasks.saveAndFlush(DelegatedSubtask.waiting(
                 rowWorkId, firstSeq + index, keyOf(createKey, index), userId, conversationId, originExecutionId, questionMessageId,
-                step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), now));
+                step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), workTitle, now));
             if (rowWorkId == null) {
                 row.joinWork(row.id());
             }

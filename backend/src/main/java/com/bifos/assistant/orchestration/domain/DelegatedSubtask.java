@@ -26,8 +26,9 @@ import lombok.experimental.Accessors;
  * <p>일(카드)의 값은 같은 일의 줄마다 적는다. 처음 저장할 때 적는 칸 말고는 엔티티 저장으로 바꾸지 않는다. 상태와 실행 칸, 일의 두 시각은
  * {@code DelegatedSubtaskRepository} 의 조건부 update 로만 바꾼다(rule-68). 그래서 그 칸들은 {@code updatable = false} 다.
  *
- * <p>{@code name_text} 와 {@code task_text} 는 모델이 쓴 글이라 사용자 데이터 key 로 암호화한다. AAD 에 줄 번호가 들어가 저장한 뒤
- * {@link #sealTexts} 로 바꾼다.
+ * <p>{@code name_text}, {@code task_text}, {@code work_title_text} 는 모델이 쓴 글이라 사용자 데이터 key 로 암호화한다. AAD 에 줄 번호가 들어가
+ * 저장한 뒤 {@link #sealTexts} 로 바꾼다. 맡은 에이전트의 보고({@code report_text})는 {@code DelegatedSubtaskRepository} 의 조건부 update 로만
+ * 적는다.
  */
 @Entity
 @Table(name = "delegated_subtask")
@@ -76,6 +77,17 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
     @Column(name = "text_key_id")
     private Long textKeyId;
+
+    /** 비서가 붙인 일 이름이다. 같은 일의 줄마다 같은 값이고 이름, 지시와 같은 {@link #textKeyId} 로 감싼다. */
+    @Column(name = "work_title_text", length = 1024)
+    private String workTitleText;
+
+    /** 맡은 에이전트가 {@code agent_report} 로 남긴 마지막 보고 JSON 이다. 가린 뒤 {@link #reportKeyId} 로 감싼다. */
+    @Column(name = "report_text", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String reportText;
+
+    @Column(name = "report_key_id", insertable = false, updatable = false)
+    private Long reportKeyId;
 
     /** 쉼표로 이은 번호를 대괄호로 감싼 JSON 배열이다. {@link #dependsOn()} 이 읽는다. */
     @Column(name = "depends_on", nullable = false, length = 1024)
@@ -128,11 +140,12 @@ public class DelegatedSubtask extends CreatedAtEntity {
      * {@link #sealTexts} 가 바꾼다.
      *
      * @param sessionId 이 하위 작업이 쓰는 새 Hermes session. 두 session 칸에 같이 적는다
+     * @param workTitle 비서가 붙인 일 이름. 없으면 null
      */
     public static DelegatedSubtask waiting(
         Long workId, int seq, String createKey, Long userId, Long conversationId, Long originExecutionId,
         Long questionMessageId, Long agentId, String name, String task, List<Long> dependsOn, String sessionId,
-        Instant now) {
+        String workTitle, Instant now) {
         DelegatedSubtask subtask = new DelegatedSubtask();
         subtask.workId = workId == null ? 0L : workId;
         subtask.seq = seq;
@@ -144,6 +157,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
         subtask.agentId = agentId;
         subtask.nameText = name;
         subtask.taskText = task;
+        subtask.workTitleText = workTitle == null || workTitle.isBlank() ? null : workTitle;
         subtask.dependsOnJson = dependsOn.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
         subtask.status = SubtaskStatus.WAITING;
         subtask.queuedAt = now;
@@ -160,24 +174,26 @@ public class DelegatedSubtask extends CreatedAtEntity {
     }
 
 
-    /** 저장한 뒤 이름과 지시를 암호문으로 바꾼다. 같은 트랜잭션 안에서만 부른다. */
-    public void sealTexts(String sealedName, String sealedTask, Long keyId) {
+    /** 저장한 뒤 이름, 지시, 일 이름을 암호문으로 바꾼다. 같은 트랜잭션 안에서만 부른다. */
+    public void sealTexts(String sealedName, String sealedTask, String sealedTitle, Long keyId) {
         this.nameText = sealedName;
         this.taskText = sealedTask;
+        this.workTitleText = sealedTitle;
         this.textKeyId = keyId;
     }
 
 
     /**
-     * 사람의 고침으로 다시 하는 줄의 이름, 지시, 앞 하위 작업을 평문으로 바꾸고 고친 요청의 키를 적는다. 같은 트랜잭션에서 {@link #sealTexts} 로 다시
-     * 감싼다.
+     * 사람의 고침으로 다시 하는 줄의 이름, 지시, 앞 하위 작업을 평문으로 바꾸고 고친 요청의 키를 적는다. 일 이름은 그대로지만 같은 key 로 감싸 있어
+     * 평문으로 받아 함께 바꾼다. 같은 트랜잭션에서 {@link #sealTexts} 로 다시 감싼다.
      */
-    public void rewrite(String name, String task, List<Long> dependsOn, String editKey) {
+    public void rewrite(String name, String task, String workTitle, List<Long> dependsOn, String editKey) {
         List<String> keys = new ArrayList<>(List.of(editKey));
         editKeys().stream().limit(EDIT_KEYS_KEPT - 1).forEach(keys::add);
         this.editKeys = String.join(",", keys);
         this.nameText = name;
         this.taskText = task;
+        this.workTitleText = workTitle;
         this.textKeyId = null;
         this.dependsOnJson = dependsOn.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
     }
