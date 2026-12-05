@@ -207,7 +207,8 @@ public class ExecutionRecorder {
             modelTier,
             requestReceivedAt,
             effortSource(requested),
-            parentExecutionId == null ? null : subtaskExecutions.findSubtaskId(parentExecutionId));
+            parentExecutionId == null ? null : subtaskExecutions.findSubtaskId(parentExecutionId),
+            null);
     }
 
 
@@ -254,8 +255,9 @@ public class ExecutionRecorder {
         ModelTier modelTier,
         Instant requestReceivedAt,
         ReasoningEffortSource effortSource,
-        Long parentSubtaskId) {
-        ExecutionAdmission admission = admissionOf(
+        Long parentSubtaskId,
+        ExecutionAdmission given) {
+        ExecutionAdmission admission = given != null ? given : admissionOf(
             conversation, parentExecutionId, rootExecutionId, delegationKey, parentSubtaskId);
         AgentExecution execution = limiter.admit(
             user.id(),
@@ -318,6 +320,18 @@ public class ExecutionRecorder {
             null,
             modelTier,
             null);
+    }
+
+
+    /**
+     * 대화 없이 도는 실행을 Control Plane 이 정한 session 과 한도 자리로 RUNNING 으로 만든다. 로그인 판단 실행이 쓴다(docs/features/browser/in-chat-login/
+     * design.md 의 「PR8 판단 호출」). 대화, 부모, 루트를 비워 실행 트리에 들지 않고, 도는 실행 안의 판단은 {@code CHILD}, 그 밖은 {@code BACKGROUND}
+     * 자리로 센다. 사용자 실행 한도에 닿으면 {@code USER_BUSY} 를 던지고 줄을 만들지 않는다. 트랜잭션 밖에서 부른다.
+     */
+    public AgentExecution startDetached(
+        CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, String hermesSessionId, ExecutionAdmission admission) {
+        return record(user, null, agent, null, null, ExecutionContextSnapshot.ofChars(0L), requested, null, hermesSessionId, null, modelTier, null,
+            effortSource(requested), null, admission);
     }
 
 
