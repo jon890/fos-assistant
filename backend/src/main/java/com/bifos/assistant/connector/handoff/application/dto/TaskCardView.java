@@ -24,6 +24,7 @@ import java.util.UUID;
  * @param subtasks 일 카드의 하위 작업 줄. 맡긴 일 카드는 비어 있다
  * @param delegationIds 이 카드가 보는 맡긴 실행 번호. 바로 맡긴 실행과, 넘기기를 닫고 이어 간 turn 이 다시 맡긴 실행이다. 화면이 그 실행의 도구
  * 사건({@code delegation_activity})으로 맡은 에이전트 캐릭터의 모습을 고른다(docs/features/chat/agent-avatar/design.md 의 DECISION11). 일 카드는 비어 있다
+ * @param title 맡길 때 모델이 준 작업 이름(예: 「두유 주문」). 없으면 null 이고 화면은 맡은 에이전트 이름을 보인다(docs/features/connectors/purchase-flow/design.md 의 「PR5 진행 표시」)
  */
 public record TaskCardView(
     Long taskId,
@@ -41,7 +42,8 @@ public record TaskCardView(
     boolean summarizing,
     DeliveryRef resultDelivery,
     List<SubtaskLineView> subtasks,
-    List<Long> delegationIds) {
+    List<Long> delegationIds,
+    String title) {
 
     public TaskCardView {
         subtasks = subtasks == null ? List.of() : List.copyOf(subtasks);
@@ -62,20 +64,27 @@ public record TaskCardView(
         Long resultExecutionId,
         TaskCardProgress progress) {
         this(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress,
-            null, null, false, null, List.of(), List.of());
+            null, null, false, null, List.of(), List.of(), null);
     }
 
 
     /** 한 줄만 바꾼 카드다. */
     public TaskCardView withProgress(TaskCardProgress line) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, line, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds);
+            resultExecutionId, line, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title);
+    }
+
+
+    /** 작업 이름만 바꾼 카드다. */
+    public TaskCardView withTitle(String name) {
+        return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, name);
     }
 
 
     /** 보는 맡긴 실행 번호만 바꾼 카드다. */
     public TaskCardView withDelegations(List<Long> ids) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, ids);
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, ids, title);
     }
 }
