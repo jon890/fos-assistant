@@ -429,8 +429,8 @@ export function withoutAskGuide(instructions: string): string {
 /**
  * Control Plane 이 instructions 맨 앞에 붙이는 모델 지침 절의 제목이다. 붙는 순서대로 둔다.
  * 「# 이 서비스의 기능」 은 모든 실행에 붙고 `ServiceConceptsInstructions` 의 상수다. 「# 최신 정보와 출처」, `VerifyBeforeAnswerInstructions` 의 「# 확인을 마치고 답하기」, `ReportedProblemInstructions` 의 「# 문제를 말하면 고치기」 는 대화 실행에만 붙는다.
- * 「# 기억」, 「# 개인 지식」, 「# 작업 마무리」 는 `MemoryInstructions` 의 세 상수이고 `memory_remember` 를 받는 실행에만 붙는다. 「# 작업 지식」 은 `TaskKnowledgeInstructions` 상수다. 절마다 제목 뒤에 빈 줄 없는 한 단락이 온다.
- * 「# 정리된 결과」, 「# 도구가 실패했을 때」 는 `ResultBlockInstructions`, `ToolFailureInstructions` 의 상수이고, 「# 승인 카드」, 「# 다시 로그인」, 「# 연결 카드」 는 `ApprovalCardInstructions` 의 세 상수다. 「# 작업 지식」 은 이 절들 다음, 서비스 개념 목록 앞에 온다. 순서는 `SharedInstructions` 의 절 목록과 같아야 한다. 그룹이 고친 절은 대역이 쓰는 기본값과 다를 수 있다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
+ * 「# 기억」, 「# 개인 지식」, 「# 작업 마무리」 는 `MemoryInstructions` 의 세 상수이고 `memory_remember` 를 받는 실행에만 붙는다. 절마다 제목 뒤에 빈 줄 없는 한 단락이 온다.
+ * 「# 정리된 결과」, 「# 도구가 실패했을 때」 는 `ResultBlockInstructions`, `ToolFailureInstructions` 의 상수이고, 「# 승인 카드」, 「# 다시 로그인」, 「# 연결 카드」 는 `ApprovalCardInstructions` 의 세 상수다. 「# 작업 지식」 은 `TaskKnowledgeInstructions` 의 상수이고 모든 실행에 붙으며, Control Plane 이 저장소 playbook 사이트 줄을 같은 단락 끝에 붙인다. 작업 지식 절은 승인 카드 뒤, 서비스 개념 목록 앞에 온다. 순서는 `SharedInstructions` 의 절 목록과 같아야 한다. 그룹이 고친 절은 대역이 쓰는 기본값과 다를 수 있다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
  * 비교하는 검사가 한꺼번에 깨진다. `test/e2e/unit/fake-hermes-controls.test.ts` 가 둘을 맞춰 본다.
  */
 export const MODEL_GUIDE_HEADERS = ["# 답변 형식", "# 정리된 결과", "# 도구 호출", "# 도구가 실패했을 때", "# 승인 카드", "# 다시 로그인", "# 연결 카드", "# 작업 지식", "# 이 서비스의 기능", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 문제를 말하면 고치기", "# 기억", "# 개인 지식", "# 작업 마무리"] as const;
