@@ -6,7 +6,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckReadiness;
 import com.bifos.assistant.proactive.check.application.dto.CheckBlocker;
 import com.bifos.assistant.proactive.check.application.dto.CheckBlockerCode;
-import com.bifos.assistant.proactive.check.application.dto.CheckReadiness;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;

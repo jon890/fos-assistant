@@ -2,10 +2,7 @@ import { toolsetText } from "@/lib/toolset-label";
 
 /** 살펴보기를 시작하지 못하게 막는 까닭이다. `toolsets` 는 `TOOLSETS_NOT_ALLOWED` 일 때만 차 있다. */
 export type ProactiveCheckBlocker = {
-  code:
-    | "DISABLED"
-    | "TOOLSETS_NOT_ALLOWED"
-    | "READINESS_UNKNOWN";
+  code: "DISABLED" | "TOOLSETS_NOT_ALLOWED" | "READINESS_UNKNOWN";
   toolsets: string[];
 };
 
