@@ -15,11 +15,10 @@ import {
   asAgentColor,
   badgeColorClass,
   capabilitiesLine,
-  initialOf,
   type AgentColor,
 } from "@/lib/agent-badge";
 import { PRIMARY_AGENT_NAME, type AgentCapabilities } from "@/lib/agent";
-import { AgentBadge } from "./agent-badge";
+import { AgentAvatar } from "./agent-avatar";
 
 /** 상세 「소개」 절이 처음 받는 값이다. 일반 목록이나 관리자 목록의 줄에서 온다. */
 export type AgentIntroductionValue = {
@@ -48,12 +47,15 @@ type ErrorPayload = { code: string; message: string };
  * 에이전트의 이름, 한 줄 소개, 아이콘, 색을 고치는 절이다(docs/features/agent/agent-team/README.md 「소개와 할 수 있는 일」).
  * 고칠 수 없는 사람에게는 읽기만 보인다. 할 수 있는 일은 붙인 서비스와 스킬에서 모으므로 여기서 고치지 않는다.
  * 기본 비서는 이름을 비워 저장할 수 있고, 서버가 기본 이름 "비서" 로 되돌린다(docs/features/chat/agent-avatar/spec.md 의 REQ1).
+ * 비서는 어디서나 살구빛 젤리라 이모지와 색 고르기를 그리지 않는다. 이미 저장된 값은 지우지 않고 저장할 때 그대로 다시 보낸다
+ * (docs/features/chat/assistant-presence/spec.md 의 DECISION14).
  */
 export function AgentIntroductionSection({
   code,
   initial,
   editable,
   primary = false,
+  assistant = primary,
   onSaved,
 }: {
   code: string;
@@ -61,6 +63,8 @@ export function AgentIntroductionSection({
   editable: boolean;
   /** 요청자의 기본 비서다. 이름 칸을 비워 저장할 수 있다 */
   primary?: boolean;
+  /** 비서 모습으로 그린다. 요청자의 기본 비서이거나 관리자가 연 다른 사용자의 비서다. 주지 않으면 `primary` 를 따른다 */
+  assistant?: boolean;
   onSaved?(name: string): void;
 }) {
   const [name, setName] = useState(initial.name);
@@ -131,7 +135,13 @@ export function AgentIntroductionSection({
         때도 이 소개를 봐요.
       </p>
       <div className="mt-4 flex items-center gap-3">
-        <AgentBadge agent={preview} />
+        <AgentAvatar
+          agent={preview}
+          primary={assistant}
+          mood="idle"
+          motion="still"
+          className="size-8"
+        />
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{preview.name}</p>
           <p className="truncate text-xs text-muted-foreground">
@@ -171,20 +181,21 @@ export function AgentIntroductionSection({
                 : `${descriptionLength - AGENT_DESCRIPTION_MAX_CHARS}자 넘게 썼어요`}
             </span>
           </label>
-          <IntroductionPickers
-            code={code}
-            initialLetter={initialOf(preview.name)}
-            icon={icon}
-            color={color}
-            onIcon={(value) => {
-              setIcon(value);
-              touched();
-            }}
-            onColor={(value) => {
-              setColor(value);
-              touched();
-            }}
-          />
+          {assistant ? null : (
+            <IntroductionPickers
+              code={code}
+              icon={icon}
+              color={color}
+              onIcon={(value) => {
+                setIcon(value);
+                touched();
+              }}
+              onColor={(value) => {
+                setColor(value);
+                touched();
+              }}
+            />
+          )}
           {error ? (
             <Notice variant="error" role="alert" className="break-all">
               {error}
@@ -243,17 +254,19 @@ function NameField({
   );
 }
 
-/** 아이콘과 색 고르기다. 고르지 않으면 이름 첫 글자와 자동 색으로 그린다. 전문 에이전트 만들기 화면도 쓴다 */
+/**
+ * 아이콘과 색 고르기다. 아이콘을 고르지 않으면 배지 없는 색 젤리, 색을 고르지 않으면 자동 색으로 그린다. 전문 에이전트 만들기 화면도 쓴다.
+ * 첫 칸 "이모지 없음" 은 지금 고르는 중인 색의 배지 없는 젤리라 색을 바꾸면 저장 전에도 바로 바뀐다
+ * (docs/features/chat/assistant-presence/spec.md 의 DECISION20).
+ */
 export function IntroductionPickers({
   code,
-  initialLetter,
   icon,
   color,
   onIcon,
   onColor,
 }: {
   code: string;
-  initialLetter: string;
   icon: string | null;
   color: AgentColor | null;
   onIcon(value: string | null): void;
@@ -269,13 +282,19 @@ export function IntroductionPickers({
           className="mt-1 flex flex-wrap gap-1"
         >
           <Choice
-            label="이름 첫 글자"
+            label="이모지 없음"
             checked={icon === null}
             onSelect={() => {
               onIcon(null);
             }}
           >
-            {initialLetter}
+            <AgentAvatar
+              agent={{ name: "", code, icon: null, color }}
+              primary={false}
+              mood="idle"
+              motion="still"
+              className="size-5"
+            />
           </Choice>
           {AGENT_ICONS.map((value) => (
             <Choice

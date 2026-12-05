@@ -136,6 +136,9 @@ export async function loadAgentDetail(
     : undefined;
   const canManageAccess = listed?.editable === true || adminAgent !== undefined;
   const primary = listed?.primary === true;
+  // 비서 모습(살구빛, 이모지와 색 고르기 없음)은 요청자 자신의 비서뿐 아니라 관리자가 연 다른 사용자의 비서에도 쓴다
+  // (docs/features/chat/assistant-presence/spec.md 의 DECISION24). 빈 이름 허용과 지우기 단추는 primary 그대로 둔다.
+  const assistant = primary || adminAgent?.primary === true;
   // 관리자 목록은 남의 비공개 에이전트에도 이 표시를 준다. 일반 목록에 없는 에이전트도 관리자 영역에서 알아보게 둘 다 본다.
   const connectorRemoved =
     listed?.connectorRemoved === true || adminAgent?.connectorRemoved === true;
@@ -167,6 +170,7 @@ export async function loadAgentDetail(
           adminAgent={adminAgent}
           canManageAccess={canManageAccess}
           primary={primary}
+          assistant={assistant}
           adminError={null}
           listHref={listHref}
           admin={admin}
@@ -215,6 +219,7 @@ export async function loadAgentDetail(
       adminAgent={adminAgent}
       canManageAccess={canManageAccess}
       primary={primary}
+      assistant={assistant}
       adminError={adminError}
       listHref={listHref}
       admin={admin}
