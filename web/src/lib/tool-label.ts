@@ -40,6 +40,10 @@ const LABELS: Record<string, Label> = {
     running: "파일 공간에 넣고 있어요",
     done: "파일 공간에 넣었어요",
   },
+  task_knowledge_read: {
+    running: "작업 지식을 읽고 있어요",
+    done: "작업 지식을 읽었어요",
+  },
   memory_read: { running: "기억을 떠올리고 있어요", done: "기억을 떠올렸어요" },
   memory_search: { running: "기억을 찾고 있어요", done: "기억을 찾았어요" },
   memory_remember: {
@@ -350,6 +354,7 @@ const BROWSER_TOOLS: readonly string[] = [
 export function isReadableDetail(toolName: string | null): boolean {
   const name = bareName(toolName);
   return (
+    name === "task_knowledge_read" ||
     name === "web_search" ||
     name === "vision_analyze" ||
     (name !== null && BROWSER_TOOLS.includes(name))

@@ -228,7 +228,7 @@ export function useConversationHandoffs({
   }, [entry, ready, router, pathname, searchParams]);
 
   // 카드의 단추다. 서버가 그 카드 하나만 닫고, 처음 닫은 「다 했어요」 일 때만 사이트 이름을 붙인 이어 가는 글을 보낸다(mobile-default-chat spec REQ3, REQ4).
-  // 그만뒀거나 이어 갈 수 없으면 서버가 대화에 알림 줄을 남기므로 여기서는 보내지 않는다. 그만두는 글을 보내면 비서가 다른 일을 멈출 수 있다.
+  // 그만뒀으면 서버가 비서의 마무리 답(못 쓰면 알림 줄)을, 이어 갈 수 없으면 알림 줄을 남기므로 여기서는 보내지 않는다. 그만두는 글을 보내면 비서가 다른 일을 멈출 수 있다.
   const done = useCallback(
     (handoff: Handoff, action: HandoffAction) => {
       if (conversationId === null) return;

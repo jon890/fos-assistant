@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -36,6 +38,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -140,6 +143,25 @@ class ExecutionContextSourceTest {
                 tuple("MEMORY_FACTS", "facts-recent-v1", 1, 0.5, 0.25, 0.75),
                 tuple("MEMORY_INDEX", null, null, null, null, null),
                 tuple("MEMORY_READ", null, null, null, null, null));
+    }
+
+
+    @Test
+    @DisplayName("같은 사이트 방문은 실행 기록 한 줄로 남는다")
+    void recordsDistinctSiteVisits() throws Exception {
+        AgentExecution execution = recorder.start(adminUser(), conversation.executionConversation(), agent(),
+            null, null, new ExecutionContextSnapshot(10L, null, null, 0));
+        var writer = new ExecutionContextSourceWriter(contextSources, transactionManager);
+        var playbooks = new RepoPlaybooks(new PathMatchingResourcePatternResolver());
+        var trail = new TaskKnowledgeTrail(playbooks, writer);
+        trail.visitHost(execution.id(), "smartstore.naver.com");
+        trail.visitConnector(execution.id(), "naver-shopping");
+        trail.visitHost(execution.id(), "orders.pay.naver.com");
+        trail.visitHost(execution.id(), "shop.musinsa.com");
+
+        assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(execution.id()))
+            .extracting(ExecutionContextSource::source, ExecutionContextSource::sourceRef)
+            .containsExactly(tuple("TASK_SITE_VISIT", "naver-shopping"), tuple("TASK_SITE_VISIT", "musinsa-com"));
     }
 
 

@@ -10,7 +10,10 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.domain.RunWait;
 import java.util.List;
 
-/** 이 turn 이 새 질문인지, 마지막 답의 다시 생성인지, {@code @} 로 맡긴 일인지, 맡긴 일의 결과를 전하는 turn 인지, 예약 작업이 연 turn 인지, 먼저 살펴보기 turn 인지. */
+/**
+ * 이 turn 이 새 질문인지, 마지막 답의 다시 생성인지, {@code @} 로 맡긴 일인지, 맡긴 일의 결과를 전하는 turn 인지, 예약 작업이 연 turn 인지, 먼저 살펴보기
+ * turn 인지, 카드에서 그만둔 일을 마무리하는 turn 인지.
+ */
 public sealed interface TurnIntent {
 
     String REGENERATE_INSTRUCTION = "사용자가 바로 앞 질문에 대한 답을 다시 받기를 원한다. 앞의 답을 되풀이하지 말고 새로 답한다.";
@@ -69,6 +72,7 @@ public sealed interface TurnIntent {
             case DelegationResults results -> !results.fromUnattended();
             case Scheduled ignored -> false;
             case ProactiveCheck ignored -> false;
+            case StopReply ignored -> true;
         };
     }
 
@@ -164,6 +168,15 @@ public sealed interface TurnIntent {
      * @param check 살펴보기만의 일을 맡는 쪽
      */
     record ProactiveCheck(CheckTurn check) implements TurnIntent {
+    }
+
+    /**
+     * 사용자가 넘기기 카드에서 그 사이트의 일을 그만둔 뒤 Control Plane 이 연 마무리 turn 이다. 비서가 그 대화에서 짧게 마무리 답을 한 번 쓴다.
+     *
+     * <p>사람이 단추로 연 turn 이라 대화의 모델로 돈다. 사용자 메시지를 남기지 않는다. 입력의 안내 글은 Control Plane 이 정한 것이라 질문으로 보이지
+     * 않게 한다(docs/features/chat/mobile-default-chat/design.md 의 「그만둔 뒤의 마무리 답」).
+     */
+    record StopReply() implements TurnIntent {
     }
 
 

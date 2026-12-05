@@ -94,7 +94,7 @@ test("맡긴 일 칸은 플러그인마다 주별 일 수, 한 번에 끝난 비
         version: 1,
         pending: 3,
         weeks: [
-          { ...week, weekStart: "2026-11-30", tasks: 5, oneShot: 2, failed: 2, abandoned: 1, oneShotRate: 0.5, tokensPerTask: 12345 },
+          { ...week, weekStart: "2026-11-30", tasks: 5, oneShot: 2, failed: 2, abandoned: 1, oneShotRate: 0.5, tokensPerTask: 12345, playbookVersions: ["deadbeef"] },
           { ...week, weekStart: "2026-11-23", tasks: 1, abandoned: 1, oneShotRate: null, tokensPerTask: 800 },
         ],
       },
@@ -111,6 +111,8 @@ test("맡긴 일 칸은 플러그인마다 주별 일 수, 한 번에 끝난 비
   await expect(weeks.nth(0)).toContainText("2026-11-30 주");
   await expect(weeks.nth(0)).toContainText("50%");
   await expect(weeks.nth(0)).toContainText("12,345");
+  await expect(weeks.nth(0)).toContainText("작업 지식 deadbeef");
+  await expect(weeks.nth(1)).not.toContainText("작업 지식");
   await expect(weeks.nth(1).getByRole("cell", { name: "-", exact: true })).toBeVisible();
 });
 

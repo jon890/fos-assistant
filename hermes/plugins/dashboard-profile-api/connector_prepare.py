@@ -104,10 +104,9 @@ def _prepare_answer(result, args, manifest, tool, env):
     # 도구 목록에 준비 도구나 읽기 전용 표시가 없으면 부르지 않고 None 이다.
     _require(result is not None, "prepare_listing")
     if result.is_error is True:
-        from .connector_mcp import _UNREADABLE, _tool_error, _tool_payload
-        payload = _tool_payload(result)
-        _, code = _tool_error(payload) if payload is not _UNREADABLE else ({}, None)
-        raise GuardRejected("prepare_tool", code if code in manifest["errors"] else _sdk_error_code(result))
+        from .connector_mcp import _connector_error_answer
+        failure = _connector_error_answer(manifest, result, {})
+        raise GuardRejected("prepare_tool", failure.get("code") or _sdk_error_code(result), failure.get("details"))
     with _stage("prepare_payload"):
         # 텍스트 JSON은 중복 키 검증 전까지 structured_content에 합치지 않는다.
         texts = [item.text for item in result.content if item.type == "text"]
