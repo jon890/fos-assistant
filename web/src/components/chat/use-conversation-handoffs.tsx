@@ -219,7 +219,8 @@ export function useConversationHandoffs({
           });
           return;
         }
-        // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 로그인은 서버가 원래 대화에서 이어 간다.
+        // 로그인과 연결은 서버가 내 메시지 없이 같은 답을 이어 가고 `RESUMED` 를 주므로 보내지 않는다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」).
+        // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다.
         if (writable && handoffCloseSends(result.data.result))
           submit(handoffDoneText(handoff, result.data.siteName ?? null));
       });

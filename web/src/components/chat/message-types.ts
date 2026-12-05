@@ -86,6 +86,8 @@ export type Turn = {
   activity?: ActivitySummary | null;
   status?: "SUCCEEDED" | "FAILED" | "CANCELLED" | "RUNNING" | null;
   replacesMessageId?: number | null;
+  /** 로그인을 마친 뒤 이어 간 답이면 그 앞 답의 메시지 번호다. 그 밖의 줄과 옛 서버 응답에는 없다 */
+  continuesMessageId?: number | null;
   /** 이 알림 줄이 결과 묶음의 마지막 알림 줄이면 그 묶음의 상태 */
   delivery?: MessageDelivery | null;
   sourceReads?: SourceReadSummary | null;

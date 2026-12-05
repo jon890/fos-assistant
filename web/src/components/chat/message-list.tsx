@@ -217,7 +217,14 @@ export function MessageList({
               {/* 끼어든 옮긴 줄과 알림 줄은 마지막 답 판정에서 뺀다. 그 뒤에 와도 다시 생성과 답하기가 남는다 */}
               {visible.map(
                 (
-                  { turn, userVersion, answerVersion, afterSystem, afterSteer },
+                  {
+                    turn,
+                    userVersion,
+                    answerVersion,
+                    afterSystem,
+                    afterSteer,
+                    continued,
+                  },
                   index,
                 ) => {
                   const pendingAssistant =
@@ -228,6 +235,7 @@ export function MessageList({
                     <Fragment key={turn.id}>
                       <MessageBubble
                         turn={turn}
+                        continued={continued}
                         conversationId={conversationId}
                         onOpenSaved={openSaved}
                         initialActivityExpanded={
