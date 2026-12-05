@@ -143,6 +143,7 @@ UPDATE connector_action_execution SET content_key_id = 900000001 WHERE action_id
 UPDATE agent_execution SET output_key_id = 900000001 WHERE id = 900000001;
 UPDATE agent_execution SET progress_line = 'coverage-900000001', progress_key_id = 900000001 WHERE id = 900000001;
 UPDATE agent_execution SET task_title = 'coverage-900000001', task_title_key_id = 900000001 WHERE id = 900000001;
+UPDATE agent_execution SET ask_text = 'coverage-900000001', ask_key_id = 900000001, asked_at = CURRENT_TIMESTAMP(6) WHERE id = 900000001;
 UPDATE conversation SET title_key_id = 900000001 WHERE id = 900000001;
 UPDATE decision_feedback_event SET conversation_id = 900000001 WHERE id = 900000001;
 UPDATE decision_feedback_event SET origin_execution_id = 900000001 WHERE id = 900000001;

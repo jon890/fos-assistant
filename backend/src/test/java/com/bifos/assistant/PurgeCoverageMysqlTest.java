@@ -385,6 +385,8 @@ class PurgeCoverageMysqlTest {
                         assertCleared("agent_execution", "progress_key_id");
                         assertCleared("agent_execution", "task_title");
                         assertCleared("agent_execution", "task_title_key_id");
+                        assertCleared("agent_execution", "ask_text");
+                        assertCleared("agent_execution", "ask_key_id");
                         assertCleared("agent_execution", "question_message_id");
                     }
                     case "execution_event" -> assertCleared("execution_event", "detail");
