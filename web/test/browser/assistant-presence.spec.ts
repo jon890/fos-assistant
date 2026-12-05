@@ -43,9 +43,9 @@ function title(page: Page, testInfo: TestInfo): Locator {
   return page.getByTestId(mobile(testInfo) ? "top-bar-title" : "header-assistant-name");
 }
 
-/** 가운데 묶음을 담은 줄이다. 휴대폰은 위 막대, 넓은 화면은 머리 줄의 세 칸 줄이다 */
+/** 가운데 묶음이 겹쳐 뜨는 줄이다. 휴대폰은 위 막대, 넓은 화면은 머리 줄이다 */
 function bar(page: Page, testInfo: TestInfo): Locator {
-  return mobile(testInfo) ? page.getByRole("banner").first() : page.getByTestId("header-presence").locator("..");
+  return mobile(testInfo) ? page.getByRole("banner").first() : page.getByTestId("header-bar");
 }
 
 /** 이름 아래 지금 하는 일 줄 가운데 보이는 것이다. 위 막대와 머리 줄에 함께 그려지고 CSS 가 한쪽을 숨긴다 */
@@ -120,6 +120,54 @@ test("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭�
   }
 });
 
+test("가운데 묶음은 막대 위에 겹쳐 떠 대화 영역을 밀어내지 않고, 걸친 자리는 누르기를 통과시킨다", async ({ page }, testInfo) => {
+  await open(page, testInfo, "토리");
+  await exchange(page, `겹침 검사 ${testInfo.project.name}`);
+  await expect(title(page, testInfo)).toHaveText("토리");
+  // DECISION25: 막대는 예전 높이(휴대폰 56px, 넓은 화면 45px)이고 묶음은 막대 아래로 걸쳐 내려온다.
+  const barBox = (await bar(page, testInfo).boundingBox())!;
+  expect(Math.round(barBox.height)).toBe(mobile(testInfo) ? 56 : 45);
+  const box = (await presence(page, testInfo).boundingBox())!;
+  expect(box.y + box.height).toBeGreaterThan(barBox.y + barBox.height);
+  // rule-69: 묶음을 빼도 대화 스크롤 상자와 입력창 자리가 같다. 묶음이 레이아웃 흐름 밖에 있다.
+  // 두 상태를 한 번의 동기 실행 안에서 재서, 그 사이 다른 갱신이 끼어 배치가 바뀌는 경우를 뺀다.
+  const scroll = page.getByTestId("message-scroll");
+  const boxes = await presence(page, testInfo).evaluate((node) => {
+    const element = node as HTMLElement;
+    const read = () =>
+      ['[data-testid="message-scroll"]', 'textarea[aria-label="메시지"]'].map((selector) => {
+        const rect = document.querySelector(selector)!.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      });
+    const shown = read();
+    element.style.display = "none";
+    const hidden = read();
+    element.style.display = "";
+    return { shown, hidden };
+  });
+  expect(boxes.hidden).toEqual(boxes.shown);
+  // 대화 첫 줄은 맨 위로 올려도 묶음 아래에서 시작해 얼굴과 이름에 가리지 않는다.
+  await scroll.evaluate((node) => node.scrollTo({ top: 0 }));
+  const first = (await page.getByTestId("user-message").first().boundingBox())!;
+  expect(first.y).toBeGreaterThanOrEqual(box.y + box.height);
+  // 묶음 안이라도 얼굴과 이름 판 밖의 빈 자리는 누르기가 아래로 지나간다. 얼굴은 누르기를 받는다.
+  const faceBox = (await face(page, testInfo).boundingBox())!;
+  const hit = (x: number, y: number) =>
+    page.evaluate(([px, py]) => {
+      const target = document.elementFromPoint(px, py);
+      return target?.closest('[data-testid$="presence"]') ? "presence" : "below";
+    }, [x, y] as const);
+  expect(await hit(box.x + 2, box.y + box.height - 2)).toBe("below");
+  expect(await hit(faceBox.x + faceBox.width / 2, faceBox.y + faceBox.height / 2)).toBe("presence");
+  // 이름 알약은 얼굴 아래쪽에 4px 겹친다.
+  const nameBox = (await title(page, testInfo).boundingBox())!;
+  expect(Math.round(faceBox.y + faceBox.height - nameBox.y)).toBe(4);
+  await shoot(page, testInfo, "overlay");
+  // 얼굴과 이름을 누르면 할 일 화면이 열린다.
+  await presence(page, testInfo).getByTestId("presence-open").click();
+  await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
+});
+
 test("이름을 짓지 않은 사용자는 휴대폰 위 막대에 앱 이름, 넓은 화면 머리 줄에는 얼굴만 있고 새 대화 화면에는 캐릭터만 있다", async ({ page }, testInfo) => {
   await open(page, testInfo, null);
   await expect(page.getByTestId("start-assistant").locator("svg")).toBeVisible();
@@ -158,6 +206,15 @@ test.describe("움직임을 켠 브라우저", () => {
     await expect(page.getByTestId("assistant-message")).toHaveCount(1, { timeout: 30_000 });
     await expect(liveLine(page)).toHaveCount(0);
     const idleHeight = await heightOf(bar(page, testInfo));
+    // DECISION25: 대화를 내려 본 동안은 이름 알약을 접고 얼굴을 32px 로 줄이며, 맨 위로 오면 편다.
+    const scroll = page.getByTestId("message-scroll");
+    await scroll.evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
+    await expect(title(page, testInfo)).toHaveAttribute("data-compact", "true");
+    await expect.poll(async () => heightOf(face(page, testInfo))).toBe(32);
+    await shoot(page, testInfo, "compact");
+    await scroll.evaluate((node) => node.scrollTo({ top: 0 }));
+    await expect(title(page, testInfo)).not.toHaveAttribute("data-compact");
+    await expect.poll(async () => heightOf(face(page, testInfo))).toBe(44);
 
     const input = `지금 하는 일 ${testInfo.project.name}`;
     await script(input, "다 찾았어요.", [
@@ -183,7 +240,6 @@ test.describe("움직임을 켠 브라우저", () => {
       await shoot(page, testInfo, "working");
 
       // DECISION17: 위로 스크롤한 뒤 누르면 도는 답 줄의 끝이 스크롤 상자 안에 보인다.
-      const scroll = page.getByTestId("message-scroll");
       await scroll.evaluate((node) => node.scrollTo({ top: 0 }));
       await expect(page.getByTestId("live-avatar")).not.toBeInViewport();
       await liveLine(page).click();
