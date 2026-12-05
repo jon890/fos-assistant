@@ -104,7 +104,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 - `DESTRUCTIVE` 를 `RISK_NOT_OPEN` 갈래에서 빼서 다른 쓰기처럼 허용한다(DECISION5). 실행한 것은 작업 기록에 남는다.
 - 결과를 모르는 쓰기를 같은 재시도 식별자로 다시 보낼 때 사람이 다시 보던 분기(`grants.resendsUnknown`, [ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md))도 지운다. 허락을 보지 않으므로 이 분기가 더는 하는 일이 없다. 같은 쓰기가 두 번 나갈 수 있고, 두 줄 모두 작업 기록에 남는다.
 - 금융과 구매 도구는 `ConnectorFinancialIntake.intercept` 가 판정 앞에서 지금처럼 맡는다. 증권 주문의 금융 승인과 구매 승인 카드는 바뀌지 않는다.
-- 쓰기를 허용한 살펴보기(`CheckBoundary.APPROVAL_ONLY`)의 승인 줄은 PR3 과 PR4 가운데 뒤에 머지되는 PR 이 "허용" 으로 바꾼다(스펙 "범위" 의 순서 줄). 먼저 머지되는 PR 은 이 갈래를 건드리지 않는다.
+- 쓰기를 허용한 살펴보기(`CheckBoundary.APPROVAL_ONLY`)의 승인 줄은 PR4 가 먼저 머지돼 PR3 이 "허용" 으로 바꿨다(`APPROVAL_ONLY` 갈래를 없앴다).
 - 선언의 `approval`, `grantable`, `conversationGrantable`, `replacesPending` 은 manifest 형식에서 지우지 않는다. 플러그인 쪽 계약을 바꾸지 않기 위해서다. `grantable: false`(ADR-065 의 밖으로 나가는 도구)는 PR5 의 작업 기록 종류 "보내기" 를 정하는 데 쓴다.
 
 **허락 거두기(REQ10).** DML 마이그레이션이 `grant_scope` 가 있고 `grant_revoked_at` 이 없는 `connector_action` 줄에 배포 시각을 채운다. 승인 카드에서 허락을 고르는 칸과 연결 화면의 허락 목록, 허락을 만드는 서버 경로를 지운다. 금융 승인은 허락을 만들지 않으므로 영향이 없다. 배포 때 남은 `PENDING` 카드는 그대로 두고 지금의 만료 규칙으로 닫힌다.
