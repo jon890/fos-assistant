@@ -1,0 +1,1156 @@
+paths:
+  /api/v1/agents:
+    get:
+      tags:
+      - agent
+      operationId: readable_1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/agents
+    post:
+      tags:
+      - agent
+      operationId: create_8
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOwnAgentRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/agents
+  /api/v1/agents/{code}:
+    delete:
+      tags:
+      - agent
+      operationId: delete_8
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/agents/{code}
+  /api/v1/agents/{code}/connections:
+    get:
+      tags:
+      - agent
+      operationId: list_24
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConnectionsResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/agents/{code}/connections
+  /api/v1/agents/{code}/connections/{connectorId}:
+    put:
+      tags:
+      - agent
+      operationId: bind
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/AgentConnectionResponse
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/agents/{code}/connections/{connectorId}
+    delete:
+      tags:
+      - agent
+      operationId: unbind
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/agents/{code}/connections/{connectorId}
+  /api/v1/agents/{code}/introduction:
+    patch:
+      tags:
+      - agent
+      operationId: changeIntroduction
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeIntroductionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/agents/{code}/introduction
+  /api/v1/agents/{code}/persona:
+    get:
+      tags:
+      - agent
+      operationId: read_3
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonaView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/agents/{code}/persona
+    put:
+      tags:
+      - agent
+      operationId: write_2
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WritePersonaRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonaView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/agents/{code}/persona
+  /api/v1/agents/{code}/skill-packages:
+    post:
+      tags:
+      - agent
+      operationId: upload_2
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: baseDigest
+        in: query
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDetailView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/agents/{code}/skill-packages
+  /api/v1/agents/{code}/skill-packages/preview:
+    post:
+      tags:
+      - agent
+      operationId: preview
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillPackagePreviewView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/agents/{code}/skill-packages/preview
+  /api/v1/agents/{code}/skills:
+    get:
+      tags:
+      - agent
+      operationId: list_22
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/SkillListView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/agents/{code}/skills
+  /api/v1/agents/{code}/skills/{name}:
+    get:
+      tags:
+      - agent
+      operationId: read_2
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDetailView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/agents/{code}/skills/{name}
+    put:
+      tags:
+      - agent
+      operationId: write_1
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WriteSkillRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDetailView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/agents/{code}/skills/{name}
+    delete:
+      tags:
+      - agent
+      operationId: delete
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/agents/{code}/skills/{name}
+  /api/v1/agents/{code}/skills/{name}/enabled:
+    put:
+      tags:
+      - agent
+      operationId: toggle
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/ToggleSkillRequest
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/agents/{code}/skills/{name}/enabled
+  /api/v1/agents/{code}/skills/{name}/restore-previous:
+    post:
+      tags:
+      - agent
+      operationId: restorePrevious
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDetailView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/agents/{code}/skills/{name}/restore-previous
+  /api/v1/agents/{code}/starters:
+    get:
+      tags:
+      - agent
+      operationId: read_12
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartersView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/agents/{code}/starters
+  /api/v1/agents/{code}/tools:
+    get:
+      tags:
+      - agent
+      operationId: read_1
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ToolsetsView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/agents/{code}/tools
+    put:
+      tags:
+      - agent
+      operationId: write
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/UpdateToolsetsRequest
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ToolsetsView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/agents/{code}/tools
+  /api/v1/agents/{code}/visibility:
+    patch:
+      tags:
+      - agent
+      operationId: changeVisibility
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeVisibilityRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/agents/{code}/visibility
+  /api/v1/work-log:
+    get:
+      tags:
+      - agent
+      operationId: page
+      parameters:
+      - name: agentId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - WRITE
+          - SEND
+          - BROWSER
+          - SHELL
+          - SECRET
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkLogPage'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/work-log
+  /api/v1/work-log/{publicId}/raw:
+    get:
+      tags:
+      - agent
+      operationId: raw
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/WorkLogRawText'
+                - $ref: '#/components/schemas/WorkLogRawHead'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/work-log/{publicId}/raw
+  /api/v1/workspace:
+    get:
+      tags:
+      - agent
+      operationId: status_1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/workspace
+  /api/v1/workspace/entries:
+    get:
+      tags:
+      - agent
+      operationId: entries
+      parameters:
+      - name: path
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/workspace/entries
+    delete:
+      tags:
+      - agent
+      operationId: delete_5
+      parameters:
+      - name: path
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/workspace/entries
+  /api/v1/workspace/files/{path}:
+    get:
+      tags:
+      - agent
+      operationId: file
+      parameters:
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+        x-multi-segment: true
+      - name: download
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 작업 폴더 안 파일의 본문이다. Content-Type 은 그 파일의 형식이다. download=1 이면 내려받기로 준다
+          headers:
+            Content-Disposition:
+              description: inline 또는 attachment; filename 이다
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/workspace/files/{path}
+components:
+  schemas:
+    WorkspaceAgentView:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        shared:
+          type: boolean
+    WorkLogRawText:
+      type: object
+      required:
+      - text
+      properties:
+        text:
+          type: string
+          description: 원문 전체다. UTF-8 로 상한 이하일 때만 쓴다
+    WorkLogRawHead:
+      type: object
+      required:
+      - head
+      - bytes
+      - sha256
+      properties:
+        head:
+          type: string
+          description: 상한까지 자른 앞부분이다
+        bytes:
+          type: integer
+          format: int64
+          description: 전체 길이(바이트)다
+        sha256:
+          type: string
+          description: 전체의 SHA-256 16진 문자열이다
+    SkillFileRequest:
+      type: object
+      properties:
+        path:
+          type: string
+          minLength: 1
+        content:
+          type: string
+      required:
+      - path
+    WriteSkillRequest:
+      type: object
+      properties:
+        skillMd:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillFileRequest'
+      required:
+      - skillMd
+    SkillDetailView:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        body:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillFileView'
+        previousSavedAt:
+          type: string
+          nullable: true
+          format: date-time
+    SkillFileView:
+      type: object
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
+        content:
+          type: string
+    WritePersonaRequest:
+      type: object
+      properties:
+        body:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        baseHash:
+          type: string
+      required:
+      - body
+    PersonaView:
+      type: object
+      properties:
+        body:
+          type: string
+        bodyHash:
+          type: string
+        editable:
+          type: boolean
+        maxChars:
+          type: integer
+          format: int32
+    CreateOwnAgentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        visibility:
+          type: string
+          enum:
+          - PRIVATE
+          - GROUP
+    AgentView:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        visibility:
+          type: string
+        acceptsAttachments:
+          type: boolean
+        editable:
+          type: boolean
+        ownedByMe:
+          type: boolean
+        primary:
+          type: boolean
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          nullable: true
+        color:
+          type: string
+          nullable: true
+        capabilities:
+          $ref: '#/components/schemas/CapabilitiesView'
+        connectorRemoved:
+          type: boolean
+    CapabilitiesView:
+      type: object
+      properties:
+        connectors:
+          type: array
+          items:
+            type: string
+        skills:
+          type: array
+          items:
+            type: string
+    SkillPackageFileView:
+      type: object
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
+        change:
+          type: string
+    SkillPackagePreviewView:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        skillMdHead:
+          type: string
+        existing:
+          type: boolean
+        baseDigest:
+          type: string
+        hasScripts:
+          type: boolean
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillPackageFileView'
+        ignored:
+          type: array
+          items:
+            type: string
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillPackageProblemView'
+    SkillPackageProblemView:
+      type: object
+      properties:
+        reason:
+          type: string
+        path:
+          type: string
+    ChangeVisibilityRequest:
+      type: object
+      properties:
+        visibility:
+          type: string
+          enum:
+          - PRIVATE
+          - GROUP
+      required:
+      - visibility
+    ChangeIntroductionRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        icon:
+          type: string
+        color:
+          type: string
+          enum:
+          - VIOLET
+          - BLUE
+          - TEAL
+          - GREEN
+          - AMBER
+          - ORANGE
+          - ROSE
+          - SLATE
+    StatusView:
+      type: object
+      properties:
+        available:
+          type: boolean
+        deletable:
+          type: boolean
+        exists:
+          type: boolean
+        runningExecutions:
+          type: integer
+          format: int32
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceAgentView'
+    EntryView:
+      type: object
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+        size:
+          type: integer
+          format: int64
+        modifiedAt:
+          type: string
+        readable:
+          type: boolean
+        openable:
+          type: boolean
+    ListingView:
+      type: object
+      properties:
+        path:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntryView'
+        truncated:
+          type: boolean
+        nextCursor:
+          type: string
+    AgentOption:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+    Entry:
+      type: object
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        agentName:
+          type: string
+        conversationPublicId:
+          type: string
+          format: uuid
+        executionId:
+          type: integer
+          format: int64
+        deletedConversation:
+          type: boolean
+        kind:
+          type: string
+          enum:
+          - WRITE
+          - SEND
+          - BROWSER
+          - SHELL
+          - SECRET
+        target:
+          type: string
+        summary:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        result:
+          type: string
+          enum:
+          - DONE
+          - FAILED
+          - UNKNOWN
+        rawErased:
+          type: boolean
+        hasRaw:
+          type: boolean
+    WorkLogPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entry'
+        nextCursor:
+          type: string
+          format: uuid
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentOption'
+    StartersView:
+      type: object
+      properties:
+        prompts:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+    AgentConnectionsResponse:
+      type: object
+      properties:
+        connections:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/AgentConnectionResponse
+        blockedReason:
+          type: string
+          nullable: true
+    DeletionView:
+      type: object
+      properties:
+        kind:
+          type: string
+        entries:
+          type: integer
+          format: int64
+        bytes:
+          type: integer
+          format: int64

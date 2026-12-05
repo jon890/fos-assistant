@@ -6,6 +6,7 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 공개 저장소에 무엇을 적지 않는지도 그 문서가 정한다.
 
 - 패키지와 경계: [`backend/docs/code-architecture.md`](docs/code-architecture.md)
+- API 의 경로와 요청, 응답: [`contracts/README.md`](../contracts/README.md). 컨트롤러보다 계약을 먼저 고친다. 계약과 경로가 다르면 `ContractPathsTest` 가 실패한다
 - 기능의 흐름: [`docs/features/`](../docs/features/)
 - 표와 칸: [`backend/docs/data-schema.md`](docs/data-schema.md)
 - Hermes 호출: [`hermes/docs/contract/INDEX.md`](../hermes/docs/contract/INDEX.md)

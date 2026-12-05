@@ -1,0 +1,719 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/memory-uses:
+    get:
+      tags:
+      - memory
+      operationId: list_14
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: executionIds
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemoryUseView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/memory-uses
+  /api/v1/chat/conversations/{conversationId}/memory-uses/reactions:
+    post:
+      tags:
+      - memory
+      operationId: react
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemoryUseReactionRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/memory-uses/reactions
+  /api/v1/memories:
+    get:
+      tags:
+      - memory
+      operationId: readable
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemoryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/memories
+    post:
+      tags:
+      - memory
+      operationId: create_3
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMemoryRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/memories
+  /api/v1/memories/{id}:
+    delete:
+      tags:
+      - memory
+      operationId: delete_2
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/memories/{id}
+    patch:
+      tags:
+      - memory
+      operationId: update_5
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMemoryRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/memories/{id}
+  /api/v1/memories/{id}/accept:
+    post:
+      tags:
+      - memory
+      operationId: accept
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/memories/{id}/accept
+  /api/v1/memories/{id}/reject:
+    post:
+      tags:
+      - memory
+      operationId: reject
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/memories/{id}/reject
+  /api/v1/memory-captures/{id}/undo:
+    post:
+      tags:
+      - memory
+      operationId: undo
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/memory-captures/{id}/undo
+  /api/v1/memory-collections:
+    get:
+      tags:
+      - memory
+      operationId: collections
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CollectionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/memory-collections
+  /api/v1/memory-documents:
+    get:
+      tags:
+      - memory
+      operationId: list_2
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DocumentSummaryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/memory-documents
+    post:
+      tags:
+      - memory
+      operationId: create_2
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDocumentRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/memory-documents
+  /api/v1/memory-documents/{id}:
+    get:
+      tags:
+      - memory
+      operationId: get_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/memory-documents/{id}
+    put:
+      tags:
+      - memory
+      operationId: update_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDocumentRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/memory-documents/{id}
+  /api/v1/memory-documents/{id}/archive:
+    post:
+      tags:
+      - memory
+      operationId: archive_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceDocumentRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentSummaryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/memory-documents/{id}/archive
+  /api/v1/memory-documents/{id}/restore:
+    post:
+      tags:
+      - memory
+      operationId: restore
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceDocumentRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentSummaryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/memory-documents/{id}/restore
+  /api/v1/memory/maintenance-candidates:
+    get:
+      tags:
+      - memory
+      operationId: candidates
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MaintenanceCandidateView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/memory/maintenance-candidates
+  /api/v1/memory/maintenance-candidates/{id}/review:
+    put:
+      tags:
+      - memory
+      operationId: review
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceReviewRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/memory/maintenance-candidates/{id}/review
+components:
+  schemas:
+    MaintenanceReviewRequest:
+      type: object
+      properties:
+        review:
+          type: string
+          enum:
+          - CORRECT
+          - INCORRECT
+      required:
+      - review
+    UpdateDocumentRequest:
+      type: object
+      properties:
+        content:
+          type: string
+          maxLength: 12000
+          minLength: 0
+        expectedRevision:
+          type: integer
+          format: int32
+      required:
+      - content
+      - expectedRevision
+    DocumentView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        collection:
+          type: string
+        documentKey:
+          type: string
+        title:
+          type: string
+        revision:
+          type: integer
+          format: int32
+        updatedAt:
+          type: string
+          format: date-time
+        archived:
+          type: boolean
+        content:
+          type: string
+    CreateDocumentRequest:
+      type: object
+      properties:
+        collection:
+          type: string
+          minLength: 1
+        documentKey:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          maxLength: 200
+          minLength: 0
+        content:
+          type: string
+          maxLength: 12000
+          minLength: 0
+      required:
+      - collection
+      - content
+      - documentKey
+      - title
+    PlaceDocumentRequest:
+      type: object
+      properties:
+        expectedRevision:
+          type: integer
+          format: int32
+      required:
+      - expectedRevision
+    DocumentSummaryView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        collection:
+          type: string
+        documentKey:
+          type: string
+        title:
+          type: string
+        revision:
+          type: integer
+          format: int32
+        updatedAt:
+          type: string
+          format: date-time
+        archived:
+          type: boolean
+    CreateMemoryRequest:
+      type: object
+      properties:
+        scope:
+          type: string
+          enum:
+          - USER
+          - GROUP
+        title:
+          type: string
+          maxLength: 200
+          minLength: 0
+        content:
+          type: string
+          minLength: 1
+        alwaysInject:
+          type: boolean
+      required:
+      - content
+      - title
+    MemoryView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        scope:
+          type: string
+        ownerUserId:
+          type: integer
+          format: int64
+        groupId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        content:
+          type: string
+        alwaysInject:
+          type: boolean
+        status:
+          type: string
+        proposedByExecutionId:
+          type: integer
+          format: int64
+        acceptedByUserId:
+          type: integer
+          format: int64
+        acceptedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        omittedFromContext:
+          type: boolean
+        sourceAgentName:
+          type: string
+        sourceAgentDeleted:
+          type: boolean
+        archivable:
+          type: boolean
+        unreadable:
+          type: boolean
+        documentProposal:
+          type: string
+        proposedDocumentTargetId:
+          type: integer
+          format: int64
+    MemoryUseReactionRequest:
+      type: object
+      properties:
+        executionId:
+          type: integer
+          format: int64
+        memoryId:
+          type: integer
+          format: int64
+        reaction:
+          type: string
+          enum:
+          - IRRELEVANT
+          - WRONG
+      required:
+      - executionId
+      - memoryId
+      - reaction
+    UpdateMemoryRequest:
+      type: object
+      properties:
+        content:
+          type: string
+          minLength: 1
+        alwaysInject:
+          type: boolean
+        archivable:
+          type: boolean
+      required:
+      - alwaysInject
+      - content
+    MaintenanceCandidateView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        memoryId:
+          type: integer
+          format: int64
+        scope:
+          type: string
+        title:
+          type: string
+        action:
+          type: string
+        summary:
+          type: string
+        archivable:
+          type: boolean
+        proposedAt:
+          type: string
+          format: date-time
+    CollectionView:
+      type: object
+      properties:
+        key:
+          type: string
+        displayName:
+          type: string
+    MemoryUseView:
+      type: object
+      properties:
+        executionId:
+          type: integer
+          format: int64
+        memoryId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        scope:
+          type: string
+        toolCallIds:
+          type: array
+          items:
+            type: string

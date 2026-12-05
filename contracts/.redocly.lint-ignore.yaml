@@ -1,0 +1,26 @@
+# 규칙을 끄지 않고 아래 한정된 곳만 예외로 둔다.
+# no-ambiguous-paths: `/conversations/by-number/{number}` 가 `/conversations/{conversationId}/...` 와 겹쳐 보인다.
+#   Spring 은 글자가 같은 `by-number` 를 먼저 고르고 뒤에 오는 조각이 달라 실제로 겹치지 않는다.
+# operation-2xx-response: WebSocket 연결 전환(101)은 2xx 가 없다.
+control-plane/openapi.yaml:
+  no-ambiguous-paths:
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1attachments'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1connector-actions'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1connector-conversation-grants'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-draft-jobs'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1events'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-ups'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1live-images'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1media-observations'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-captures'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1model-tier'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1product-offers'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1running'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1tasks'
+    - '#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-uses'
+control-plane/internal.yaml:
+  operation-2xx-response:
+    - '#/paths/~1internal~1browser-gateway~1{token}~1devtools~1{kind}~1{id}/get/responses'

@@ -1,0 +1,1090 @@
+paths:
+  /internal/browser-gateway/{token}/json:
+    get:
+      tags:
+      - internal
+      operationId: list_10
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Chrome 의 응답을 그대로 넘긴다
+          content:
+            application/json:
+              schema: {}
+        4XX:
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류).
+          content:
+            '*/*':
+              schema: {}
+        5XX:
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 200 이 아닌 상태를 내도 그 상태와 본문은 넘기지 않고 본문이 빈 502 로 바꾼다.
+          content:
+            '*/*':
+              schema: {}
+      security: []
+      summary: GET /internal/browser-gateway/{token}/json
+      description: 경로의 접근 표식(token)이 인증이다. Chrome 의 응답을 넘기되 본문 JSON 안의 WebSocket 주소(webSocketDebuggerUrl)는 이 중계의 주소로 바꾸고 devtoolsFrontendUrl
+        은 지운다.
+  /internal/browser-gateway/{token}/json/activate/{id}:
+    get:
+      tags:
+      - internal
+      operationId: activate
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Chrome 의 응답을 그대로 넘긴다
+          content:
+            text/plain:
+              schema:
+                type: string
+        4XX:
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
+        5XX:
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
+      security: []
+      summary: GET /internal/browser-gateway/{token}/json/activate/{id}
+      description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
+  /internal/browser-gateway/{token}/json/close/{id}:
+    get:
+      tags:
+      - internal
+      operationId: close_1
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Chrome 의 응답을 그대로 넘긴다
+          content:
+            text/plain:
+              schema:
+                type: string
+        4XX:
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
+        5XX:
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
+      security: []
+      summary: GET /internal/browser-gateway/{token}/json/close/{id}
+      description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
+  /internal/browser-gateway/{token}/json/list:
+    get:
+      tags:
+      - internal
+      operationId: list_9
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Chrome 의 응답을 그대로 넘긴다
+          content:
+            application/json:
+              schema: {}
+        4XX:
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류).
+          content:
+            '*/*':
+              schema: {}
+        5XX:
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 200 이 아닌 상태를 내도 그 상태와 본문은 넘기지 않고 본문이 빈 502 로 바꾼다.
+          content:
+            '*/*':
+              schema: {}
+      security: []
+      summary: GET /internal/browser-gateway/{token}/json/list
+      description: 경로의 접근 표식(token)이 인증이다. Chrome 의 응답을 넘기되 본문 JSON 안의 WebSocket 주소(webSocketDebuggerUrl)는 이 중계의 주소로 바꾸고 devtoolsFrontendUrl
+        은 지운다.
+  /internal/browser-gateway/{token}/json/new:
+    put:
+      tags:
+      - internal
+      operationId: create
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Chrome 의 응답을 그대로 넘긴다
+          content:
+            application/json:
+              schema: {}
+        4XX:
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류).
+          content:
+            '*/*':
+              schema: {}
+        5XX:
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 200 이 아닌 상태를 내도 그 상태와 본문은 넘기지 않고 본문이 빈 502 로 바꾼다.
+          content:
+            '*/*':
+              schema: {}
+      security: []
+      summary: PUT /internal/browser-gateway/{token}/json/new
+      description: 경로의 접근 표식(token)이 인증이다. Chrome 의 응답을 넘기되 본문 JSON 안의 WebSocket 주소(webSocketDebuggerUrl)는 이 중계의 주소로 바꾸고 devtoolsFrontendUrl
+        은 지운다.
+  /internal/browser-gateway/{token}/json/version:
+    get:
+      tags:
+      - internal
+      operationId: version
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Upgrade
+        in: header
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Chrome 의 응답을 그대로 넘긴다
+          content:
+            application/json:
+              schema: {}
+        4XX:
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류).
+          content:
+            '*/*':
+              schema: {}
+        5XX:
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 200 이 아닌 상태를 내도 그 상태와 본문은 넘기지 않고 본문이 빈 502 로 바꾼다.
+          content:
+            '*/*':
+              schema: {}
+      security: []
+      summary: GET /internal/browser-gateway/{token}/json/version
+      description: 경로의 접근 표식(token)이 인증이다. Chrome 의 응답을 넘기되 본문 JSON 안의 WebSocket 주소(webSocketDebuggerUrl)는 이 중계의 주소로 바꾸고 devtoolsFrontendUrl
+        은 지운다.
+  /internal/connector-executions/claim:
+    post:
+      tags:
+      - internal
+      operationId: claim
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: POST /internal/connector-executions/claim
+  /internal/connector-executions/support:
+    post:
+      tags:
+      - internal
+      operationId: support
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - serviceBearer: []
+      summary: POST /internal/connector-executions/support
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - v
+              - protocol
+              - bindingId
+              - connectionId
+              - connectionUpdatedAt
+              - manifestSha256
+              - nonce
+              - profile
+              - connectorId
+              properties:
+                v:
+                  type: integer
+                  format: int32
+                  minimum: 1
+                  maximum: 1
+                protocol:
+                  $ref: '#/components/schemas/ConnectorSupportProtocol'
+                bindingId:
+                  type: string
+                  pattern: ^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6][0-9]{0}|9223372036854775807)$
+                  description: 1 이상 Long 최댓값(9223372036854775807) 이하의 10진수 문자열이다
+                connectionId:
+                  type: string
+                  pattern: ^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6][0-9]{0}|9223372036854775807)$
+                  description: 1 이상 Long 최댓값(9223372036854775807) 이하의 10진수 문자열이다
+                connectionUpdatedAt:
+                  type: string
+                  maxLength: 40
+                  pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.(?!000Z)\d{3}|\.\d{3}(?!000Z)\d{3})?Z$
+                  description: Instant 의 toString 과 같은 정규 형식이다. 마이크로초 단위까지만 쓰고 불필요한 소수부(예 .000Z)는 패턴이 거절한다. 달력에 없는 날짜(2월 30일)는 패턴으로 막지 않고 서버가 Instant 로 읽어 toString 과 같은지 확인해 거절한다
+                manifestSha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                nonce:
+                  type: string
+                  pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+                profile:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  pattern: '^[^\u0000-\u001f\u007f-\u009f]*[^ \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$'
+                  description: 서버는 Java 의 공백(줄바꿈 없는 공백 U+00A0 은 공백이 아니다)만 있는 문자열과 ISO 제어 문자(U+0000 에서 U+001F, U+007F 에서 U+009F)를 거절한다
+                connectorId:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  pattern: '^[^\u0000-\u001f\u007f-\u009f]*[^ \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$'
+                  description: 서버는 Java 의 공백(줄바꿈 없는 공백 U+00A0 은 공백이 아니다)만 있는 문자열과 ISO 제어 문자(U+0000 에서 U+001F, U+007F 에서 U+009F)를 거절한다
+              description: 본문은 4096 바이트까지고 중복 키, 추가 키, 뒤따르는 JSON, 제어 문자를 서버가 거절한다.
+  /internal/connector-relay/{token}:
+    get:
+      tags:
+      - internal
+      operationId: relay
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 플러그인 서버의 응답을 그대로 넘긴다
+          content:
+            application/json:
+              schema: {}
+            text/event-stream:
+              schema:
+                type: string
+        4XX:
+          description: 중계가 직접 거절하면(형식 오류 등) 본문이 비어 있다. 원격 플러그인 서버가 낸 오류는 그 형식 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
+        5XX:
+          description: 중계가 직접 낸 실패(원격 redirect 거절 등)는 본문이 비어 있다. 원격이 낸 오류는 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
+      security: []
+      summary: GET /internal/connector-relay/{token}
+      description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
+    post:
+      tags:
+      - internal
+      operationId: relay_1
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 플러그인 서버의 응답을 그대로 넘긴다
+          content:
+            application/json:
+              schema: {}
+            text/event-stream:
+              schema:
+                type: string
+        '202':
+          description: 결과를 돌려줄 ID 가 없는 알림(초기화 완료 알림 등)을 받았다. 응답에는 본문이 없다
+        4XX:
+          description: 중계가 직접 거절하면(형식 오류 등) 본문이 비어 있다. 원격 플러그인 서버가 낸 오류는 그 형식 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
+        5XX:
+          description: 중계가 직접 낸 실패(원격 redirect 거절 등)는 본문이 비어 있다. 원격이 낸 오류는 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
+      security: []
+      summary: POST /internal/connector-relay/{token}
+      description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {}
+    delete:
+      tags:
+      - internal
+      operationId: relay_2
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 플러그인 서버의 응답을 그대로 넘긴다
+          content:
+            application/json:
+              schema: {}
+            text/event-stream:
+              schema:
+                type: string
+        4XX:
+          description: 중계가 직접 거절하면(형식 오류 등) 본문이 비어 있다. 원격 플러그인 서버가 낸 오류는 그 형식 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
+        5XX:
+          description: 중계가 직접 낸 실패(원격 redirect 거절 등)는 본문이 비어 있다. 원격이 낸 오류는 그대로 넘긴다
+          content:
+            '*/*':
+              schema: {}
+      security: []
+      summary: DELETE /internal/connector-relay/{token}
+      description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
+  /internal/connector-token/{mark}:
+    get:
+      tags:
+      - internal
+      operationId: token
+      parameters:
+      - name: mark
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: GET /internal/connector-token/{mark}
+  /internal/connector-values:
+    post:
+      tags:
+      - internal
+      operationId: values
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/ValuesRequest
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: POST /internal/connector-values
+  /internal/content-draft-jobs/authorize:
+    post:
+      tags:
+      - internal
+      operationId: authorize
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizeResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security: []
+      summary: POST /internal/content-draft-jobs/authorize
+  /internal/hermes/attachment-inspect:
+    post:
+      tags:
+      - internal
+      operationId: inspect
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+        required: true
+      responses:
+        '200':
+          description: 원본 또는 잘라 낸 영역의 이미지 bytes 이고 Content-Type 은 그 첨부의 이미지 형식이다
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/attachment-inspect
+  /internal/hermes/attachment-inspect/validate:
+    post:
+      tags:
+      - internal
+      operationId: validate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+        required: true
+      responses:
+        '204':
+          description: 검증을 통과했다. 본문은 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/attachment-inspect/validate
+  /internal/hermes/connector-handoff:
+    post:
+      tags:
+      - internal
+      operationId: record_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/connector-handoff
+  /internal/hermes/connector-policy:
+    post:
+      tags:
+      - internal
+      operationId: decide_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorPolicyResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/connector-policy
+  /internal/hermes/found-links:
+    post:
+      tags:
+      - internal
+      operationId: record
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+      responses:
+        '204':
+          description: 기록했다. 본문은 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/found-links
+  /internal/hermes/generated-image:
+    post:
+      tags:
+      - internal
+      operationId: upload
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                meta:
+                  type: string
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeneratedImageSaved'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/generated-image
+  /internal/hermes/image-source:
+    post:
+      tags:
+      - internal
+      operationId: read_6
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/JsonNode
+      responses:
+        '200':
+          description: 그림을 고칠 바탕 사진의 bytes 다. Content-Type 은 그 사진의 이미지 형식이다
+          headers:
+            X-Image-Source-Link:
+              description: 받은 링크의 정해진 꼴이다. 링크로 받았을 때만 있다
+              schema:
+                type: string
+            X-Image-Source-Found:
+              description: 비서가 그 대화에서 찾은 주소로 받았을 때만 있고 값은 1 이다
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/image-source
+  /internal/hermes/run-trace:
+    post:
+      tags:
+      - internal
+      operationId: receive
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '202':
+          description: 받았다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunTraceResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/run-trace
+  /internal/hermes/session-bindings/subagent:
+    post:
+      tags:
+      - internal
+      operationId: register_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: 새로 등록했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubagentRegistrationResponse'
+        '200':
+          description: 이미 등록돼 있다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubagentRegistrationResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/session-bindings/subagent
+  /internal/hermes/session-bindings/subagent/stop:
+    post:
+      tags:
+      - internal
+      operationId: stop
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubagentStopResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/session-bindings/subagent/stop
+  /internal/hermes/tool-guard:
+    post:
+      tags:
+      - internal
+      operationId: decide
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolGuardResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /internal/hermes/tool-guard
+  /internal/ops/connector-restart:
+    get:
+      tags:
+      - internal
+      operationId: restart
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestartResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - serviceBearer: []
+      summary: GET /internal/ops/connector-restart
+  /internal/ops/deploy-intake/pause:
+    post:
+      tags:
+      - internal
+      operationId: pause
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PauseRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/StatusResponse
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - serviceBearer: []
+      summary: POST /internal/ops/deploy-intake/pause
+  /internal/ops/deploy-intake/{pauseId}:
+    get:
+      tags:
+      - internal
+      operationId: status
+      parameters:
+      - name: pauseId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/StatusResponse
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - serviceBearer: []
+      summary: GET /internal/ops/deploy-intake/{pauseId}
+  /internal/ops/deploy-intake/{pauseId}/release:
+    post:
+      tags:
+      - internal
+      operationId: release
+      parameters:
+      - name: pauseId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/StatusResponse
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      security:
+      - serviceBearer: []
+      summary: POST /internal/ops/deploy-intake/{pauseId}/release
+  /internal/browser-gateway/{token}/devtools/{kind}/{id}:
+    get:
+      tags:
+      - internal
+      summary: GET /internal/browser-gateway/{token}/devtools/{kind}/{id}
+      operationId: browserGatewayDevtools
+      security: []
+      x-websocket: true
+      x-websocket-close-codes:
+        '4423': 사람이 브라우저를 쓰는 중이라 연결을 연 뒤 바로 닫는다
+      description: 브라우저 중계의 WebSocket 연결이다. 접근 표식이 인증이다.
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - page
+          - browser
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9-]{1,128}$
+      responses:
+        '101':
+          description: 연결 전환. 사람이 브라우저를 쓰는 중이면 연 뒤 종료 코드 4423 으로 닫는다
+        '400':
+          description: 연결 전환 머리 형식이 틀렸다. Spring 의 기본 handshake 는 설명 본문을 붙일 수 있다
+        '403':
+          description: 화면에서 온 요청(Origin 이 있음)이다. 본문은 비어 있다
+        '404':
+          description: 주소나 접근 표식이 맞지 않는다. 본문은 비어 있다
+        '409':
+          description: 로그인 칸에 넣는 동안의 짧은 거절이다. 본문은 비어 있다
+        '426':
+          description: 지원하지 않는 WebSocket 버전이다. Sec-WebSocket-Version 머리에 지원하는 버전을 담는다
+          headers:
+            Sec-WebSocket-Version:
+              description: 서버가 지원하는 버전
+              schema:
+                type: string
+        '502':
+          description: 브라우저 쪽 실패다. 본문은 비어 있다
+        '503':
+          description: 브라우저 중계를 쓸 수 없거나 자리가 없다. 본문은 비어 있다
+components:
+  schemas:
+    ConnectorSupportProtocol:
+      type: string
+      enum:
+      - approval-claim-v2
+      description: 서버가 받는 프로토콜 이름은 이 값 하나다. 이전 값(approval-claim-v1)은 400 으로 거절한다
+    PauseRequest:
+      type: object
+      properties:
+        force:
+          type: boolean
+    ToolGuardResponse:
+      type: object
+      properties:
+        decision:
+          type: string
+        message:
+          type: string
+    SubagentRegistrationResponse:
+      type: object
+      properties:
+        result:
+          type: string
+    SubagentStopResponse:
+      type: object
+      properties:
+        result:
+          type: string
+    RunTraceResponse:
+      type: object
+      properties:
+        accepted:
+          type: integer
+          format: int32
+    GeneratedImageSaved:
+      type: object
+      properties:
+        title:
+          type: string
+    ConnectorPolicyResponse:
+      type: object
+      properties:
+        decision:
+          type: string
+        message:
+          type: string
+        action_id:
+          type: string
+        payment_context:
+          $ref: '#/components/schemas/PaymentContextBody'
+        credential:
+          type: string
+    PaymentContextBody:
+      type: object
+      properties:
+        v:
+          type: integer
+          format: int32
+        handed_off_at_ms:
+          type: integer
+          format: int64
+        final_amount_krw:
+          type: integer
+          format: int64
+        expected_total_krw:
+          type: integer
+          format: int64
+        url:
+          type: string
+    AuthorizeResponse:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+    SupportResponse:
+      type: object
+      properties:
+        v:
+          type: integer
+          format: int32
+        protocol:
+          type: string
+        bindingId:
+          type: string
+        connectionId:
+          type: string
+        connectionUpdatedAt:
+          type: string
+        manifestSha256:
+          type: string
+        nonce:
+          type: string
+    ClaimResponse:
+      type: object
+      properties:
+        v:
+          type: integer
+          format: int32
+        allowed:
+          type: boolean
+        ticketId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+    RestartResponse:
+      type: object
+      properties:
+        restartWaiting:
+          type: integer
+          format: int64
+        oldestWaitingSince:
+          type: string
+          format: date-time
+        runningExecutions:
+          type: integer
+          format: int32
+    TokenView:
+      type: object
+      properties:
+        access_token:
+          type: string
+        expires_at:
+          type: integer
+          format: int64
