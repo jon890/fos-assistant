@@ -2,6 +2,8 @@ package com.bifos.assistant.memory.domain.entity;
 
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.MemoryProvenance;
+import com.bifos.assistant.memory.domain.MemoryProvenanceConverter;
 import com.bifos.assistant.memory.domain.MemoryText;
 import com.bifos.assistant.memory.domain.MemoryTextOpener;
 import com.bifos.assistant.memory.domain.SealedMemoryText;
@@ -11,6 +13,7 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -28,6 +31,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Memory 한 줄이다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 「memory」 가 갖는다(ADR-052).
@@ -146,20 +151,20 @@ public class Memory extends CreatedAtEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /**
-     * 이 항목을 대신한 새 항목의 번호다(ADR-20261202 / table-drop-steps). 비어 있지 않으면 어디에도 실리지 않는다. 엔티티는 이 칸을 읽기만 하고
-     * 쓰지 않는다. 칸을 채우고 비우는 일은 저장소의 전용 쿼리({@code supersede}, {@code clearSupersededBy})가 한다.
-     */
+    /** 이 항목을 대신한 새 항목의 번호다(ADR-20261202 / table-drop-steps). 엔티티는 읽기만 하고 저장소의 전용 쿼리가 채우고 비운다. */
     @Column(name = "superseded_by_memory_id", insertable = false, updatable = false)
     private Long supersededByMemoryId;
 
-    /**
-     * 정비 루프가 이 항목을 자동 보관해도 되는가(ADR-20261015 / memory-maintenance). 기본은 거짓이다. 거짓이면 변하지 않는 사실이거나 모르는
-     * 것으로 보고 자동 보관하지 않는다. 항목의 종류를 나누는 칸이 아니다.
-     */
+    /** 정비 루프가 이 항목을 자동 보관해도 되는가(ADR-20261015 / memory-maintenance). 기본은 거짓이고 항목의 종류를 나누는 칸이 아니다. */
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean archivable;
+
+    /** 어디서 알았는지의 표시다. 실행에 넣지 않는다. 더하고 비우는 규칙은 부르는 쪽이 {@link MemoryProvenance} 로 정한다. */
+    @Convert(converter = MemoryProvenanceConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "provenance", columnDefinition = "JSON")
+    private MemoryProvenance provenance = MemoryProvenance.NONE;
 
 
     private Memory(
@@ -235,15 +240,9 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-direct-save). */
-    public static Memory proposed(
-        Long ownerUserId,
-        String title,
-        String content,
-        MemoryPlacement placement,
-        Long proposedByExecutionId,
-        String proposalDedupKey,
-        Instant now) {
+    /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-auto-save). */
+    public static Memory proposed(Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId,
+        String proposalDedupKey, Instant now) {
         Memory memory = new Memory(
             MemoryScope.USER,
             ownerUserId,
@@ -260,8 +259,8 @@ public class Memory extends CreatedAtEntity {
 
 
     /**
-     * 사용자가 대화에서 직접 말해 바로 저장한 개인 항목이다(ADR-20261204 / memory-direct-save). 그 말을 승인으로 보아 곧 ACCEPTED 이고 승인한 사람은
-     * 주인이다.
+     * 에이전트가 바로 저장한 개인 항목이다(ADR-20261204 / memory-auto-save). 사람 승인 없이 곧 ACCEPTED 이고 승인한 사람 칸에는
+     * 주인을 둔다.
      */
     public static Memory remembered(
         Long ownerUserId,
@@ -365,6 +364,13 @@ public class Memory extends CreatedAtEntity {
         }
         this.revision += 1;
         this.updatedAt = at;
+    }
+
+
+    /** 출처 표시를 바꾸고 이 항목을 낸다. 더하고 비우는 규칙은 부르는 쪽이 {@link MemoryProvenance} 로 정한다. */
+    public Memory provenance(MemoryProvenance value) {
+        this.provenance = value;
+        return this;
     }
 
 

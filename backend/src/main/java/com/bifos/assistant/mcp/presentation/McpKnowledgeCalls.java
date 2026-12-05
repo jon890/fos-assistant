@@ -42,8 +42,7 @@ public class McpKnowledgeCalls {
             key == null ? null : key.stringValue(),
             arguments.get("title").stringValue(),
             arguments.get("content").stringValue(),
-            memoryId == null ? null : memoryId.longValue(),
-            proposeOnly(arguments)));
+            memoryId == null ? null : memoryId.longValue()));
     }
 
 
@@ -52,7 +51,7 @@ public class McpKnowledgeCalls {
         if (!ARCHIVE_FIELDS.containsAll(arguments.propertyNames()) || memoryId == null || !integer(memoryId) || !flag(arguments)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.archive(caller, memoryId.longValue(), proposeOnly(arguments)));
+        return response(id, tools.archive(caller, memoryId.longValue()));
     }
 
 
@@ -61,15 +60,10 @@ public class McpKnowledgeCalls {
     }
 
 
+    /** 옛 인자 {@code propose_only} 는 받고 버린다. 옛 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다(ADR-20261204 / memory-auto-save). */
     private static boolean flag(JsonNode arguments) {
         JsonNode node = arguments.get("propose_only");
         return node == null || node.isBoolean();
-    }
-
-
-    private static boolean proposeOnly(JsonNode arguments) {
-        JsonNode node = arguments.get("propose_only");
-        return node != null && node.booleanValue();
     }
 
 

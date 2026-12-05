@@ -279,25 +279,19 @@ public final class McpDtos {
     }
 
     /**
-     * {@code memory_remember} 의 인자다. 모양 검사를 마친 인자에서 만든다(ADR-20261204 / memory-direct-save).
+     * {@code memory_remember} 의 인자다. 모양 검사를 마친 인자에서 만든다(ADR-20261204 / memory-auto-save).
      *
-     * @param evidence 사용자 메시지에서 옮긴 구절. 없거나 {@code null} 이면 null
      * @param memoryId 고칠 항목 번호. 없거나 {@code null} 이면 null
      * @param collection 둘 collection. 없거나 {@code null} 이면 null
-     * @param sensitive 민감한 내용인가. 없거나 {@code null} 이면 null
      * @param archivable 자동 보관을 허락하는가. 없거나 {@code null} 이면 null
-     * @param proposeOnly 바로 저장할 수 있어도 제안으로 남기는가
      * @param replaces 새 기억이 대신할 옛 기억 번호. 없거나 {@code null} 이면 빈 목록
      */
     public record MemoryRememberArguments(
         String title,
         String content,
-        String evidence,
         Long memoryId,
         String collection,
-        Boolean sensitive,
         Boolean archivable,
-        boolean proposeOnly,
         String summary,
         List<Long> replaces) {
 
@@ -305,24 +299,23 @@ public final class McpDtos {
         /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. */
         static final int REPLACES_MAX = 10;
 
-        /** 받는 인자 이름이다. 사용자와 범위, 바로 저장 권한을 높이는 인자는 없다. */
+        /**
+         * 받는 인자 이름이다. 사용자와 범위를 높이는 인자는 없다. 옛 인자 {@code evidence}, {@code sensitive}, {@code propose_only} 는 받고 버린다. 옛
+         * 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다.
+         */
         static final Set<String> FIELDS = Set.of(
             "title", "content", "evidence", "memory_id", "collection", "sensitive", "archivable", "propose_only", "summary", "replaces");
 
         /** JSON 의 snake_case 이름을 Java record 의 이름으로 바꾼다. {@code null} 값은 없는 것으로 본다. */
         static MemoryRememberArguments from(JsonNode arguments) {
             JsonNode memoryId = arguments.get("memory_id");
-            JsonNode sensitive = arguments.get("sensitive");
             JsonNode archivable = arguments.get("archivable");
             return new MemoryRememberArguments(
                 arguments.get("title").asString(),
                 arguments.get("content").asString(),
-                optionalText(arguments, "evidence"),
                 memoryId == null || memoryId.isNull() ? null : memoryId.longValue(),
                 optionalText(arguments, "collection"),
-                sensitive == null || sensitive.isNull() ? null : sensitive.booleanValue(),
                 archivable == null || archivable.isNull() ? null : archivable.booleanValue(),
-                arguments.path("propose_only").asBoolean(false),
                 optionalText(arguments, "summary"),
                 replaces(arguments.get("replaces")));
         }
@@ -370,11 +363,11 @@ public final class McpDtos {
         }
 
 
-        /** 제목, 본문, 근거를 빼고 낸다. 로그에 남기지 않는다. */
+        /** 제목, 본문, 요약을 빼고 낸다. 로그에 남기지 않는다. */
         @Override
         public String toString() {
-            return "MemoryRememberArguments[memoryId=" + memoryId + ", collection=" + collection + ", sensitive="
-                + sensitive + ", archivable=" + archivable + ", replaces=" + replaces + "]";
+            return "MemoryRememberArguments[memoryId=" + memoryId + ", collection=" + collection + ", archivable=" + archivable
+                + ", replaces=" + replaces + "]";
         }
     }
 

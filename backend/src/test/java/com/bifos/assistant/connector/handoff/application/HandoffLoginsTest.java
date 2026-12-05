@@ -51,7 +51,8 @@ class HandoffLoginsTest {
     private final ReloginGate gate = mock(ReloginGate.class);
     private final HandoffRelogins relogins = mock(HandoffRelogins.class);
     private final LoginApprovals approvals = mock(LoginApprovals.class);
-    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class));
+    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
+        mock(HandoffLoginTurns.class));
 
 
     @BeforeEach
