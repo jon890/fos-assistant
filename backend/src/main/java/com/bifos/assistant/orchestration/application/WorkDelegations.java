@@ -82,13 +82,7 @@ public class WorkDelegations {
     }
 
 
-    /** {@code agent_delegate} 하나를 하위 작업 하나인 일로 만든다. 줄 이름은 지시의 첫 줄이다. */
-    public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task) {
-        return createSingle(user, origin, createKey, agentCode, task, null, Map.of());
-    }
-
-
-    /** 줄 이름을 {@code title} 로 준다. 비었으면 지시의 첫 줄이다. {@code handovers} 는 {@link #create(CurrentUser, AgentExecution, String, List, Long, Map)} 와 같다. */
+    /** {@code agent_delegate} 하나를 하위 작업 하나인 일로 만든다. 줄 이름은 {@code title}, 비었으면 지시의 첫 줄이다. {@code handovers} 는 {@link #create} 와 같다. */
     public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task, String title,
         Map<String, String> handovers) {
         String name = WorkStep.nameOf(title == null || title.isBlank() ? task : title, NAME_MAX_CHARS);
@@ -101,14 +95,7 @@ public class WorkDelegations {
      * 자리에서 다시 하고, 그 뒤에 이어지는 줄도 함께 다시 한다(스펙 DECISION32).
      *
      * @param createKey 이 요청의 키. 같은 요청이 다시 오면 먼저 저장한 일을 돌려준다
-     */
-    public WorkCreated create(CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> steps, Long workId) {
-        return create(user, origin, createKey, steps, workId, Map.of());
-    }
-
-
-    /**
-     * {@code handovers} 는 에이전트 코드마다 지시 앞에 붙일 서버 안내(사용자 원문 파일)다. 길이 상한은 모델이 쓴 지시로만 재고, 안내는 잰 뒤에 붙인다.
+     * @param handovers 에이전트 코드마다 지시 앞에 붙일 서버 안내(사용자 원문 파일). 길이 상한은 모델이 쓴 지시로만 재고, 안내는 잰 뒤에 붙인다
      */
     public WorkCreated create(
         CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> written, Long workId, Map<String, String> handovers) {
@@ -127,10 +114,9 @@ public class WorkDelegations {
             if (replayed != null) {
                 return WorkCreated.saved(replayed, store.savedIds(createKey, replayed));
             }
-            WorkStep.textProblem(written, NAME_MAX_CHARS, TASK_MAX_CHARS).ifPresent(problem -> {
-                throw refused(Refusal.INVALID_STEPS, problem);
-            });
-            List<WorkStep> steps = written.stream().map(step -> step.withTask(handovers.getOrDefault(step.agentCode(), "") + step.task())).toList();
+            requireTexts(written);
+            List<WorkStep> steps = written.stream().map(step -> new WorkStep(step.key(), step.name(), step.agentCode(),
+                handovers.getOrDefault(step.agentCode(), "") + step.task(), step.afterKeys(), step.afterSubtasks(), step.replaces())).toList();
             List<Integer> order = orderOf(steps);
             Target target = targetOf(user, origin, workId, steps);
             requireReferences(target, steps);
@@ -186,6 +172,30 @@ public class WorkDelegations {
             .filter(rows -> rows.stream().anyMatch(row -> row.editKeys().contains(first)))
             .map(rows -> rows.getFirst().workId())
             .orElse(null);
+    }
+
+
+    /** 이름, 에이전트, 지시가 비지 않았고 길이 안인지 본다. */
+    private static void requireTexts(List<WorkStep> steps) {
+        for (WorkStep step : steps) {
+            if (blank(step.name()) || blank(step.agentCode()) || blank(step.task())) {
+                throw refused(Refusal.INVALID_STEPS, "steps 마다 name, agent_code, task 를 비우지 않고 넣는다");
+            }
+            if (length(step.name().strip()) > NAME_MAX_CHARS || length(step.task()) > TASK_MAX_CHARS) {
+                throw refused(Refusal.INVALID_STEPS,
+                    "name 은 " + NAME_MAX_CHARS + "자, task 는 " + TASK_MAX_CHARS + "자까지다. 줄여 다시 부른다");
+            }
+        }
+    }
+
+
+    private static boolean blank(String text) {
+        return text == null || text.isBlank();
+    }
+
+
+    private static int length(String text) {
+        return text.codePointCount(0, text.length());
     }
 
 
