@@ -303,11 +303,18 @@ export function useConversationEvents({
       autoTurn.current = {
         state: { started: false, done: false, reportedError: false },
         pendingId,
-        answer: createPendingAnswer(setTurns, pendingId),
+        answer: createPendingAnswer(
+          setTurns,
+          pendingId,
+          event.continuesMessageId,
+        ),
       };
       setSending(true);
       setTurnError(null);
-      setActivity(emptyActivity(Date.now()));
+      setActivity({
+        ...emptyActivity(Date.now()),
+        continuesMessageId: event.continuesMessageId,
+      });
       setLiveExpanded(false);
       liveExpandedRef.current = false;
       setExpandedOnDone(null);

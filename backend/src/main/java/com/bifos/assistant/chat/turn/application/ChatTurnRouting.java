@@ -22,6 +22,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -66,6 +67,7 @@ class ChatTurnRouting {
     private final ConversationEntry entry;
     private final RoomConversations rooms;
     private final ResultDeliveryReads deliveryReads;
+    private final ExecutionQuestions executionQuestions;
 
 
     /**
@@ -300,6 +302,10 @@ class ChatTurnRouting {
         }
         if (intent instanceof TurnIntent.Regenerate regenerate) {
             return regenerate.question() == null ? null : regenerate.question().id();
+        }
+        if (intent instanceof TurnIntent.LoginContinuation continuation) {
+            // 사람이 마친 카드에서 이어지는 turn 이라 카드를 띄운 turn 의 질문을 잇는다. 질문 없는 실행(출처 `UNATTENDED`)으로 세지 않는다(ADR-20261204 / memory-auto-save)
+            return continuation.originExecutionId() == null ? null : executionQuestions.messageIdOf(continuation.originExecutionId()).orElse(null);
         }
         if (!(intent instanceof TurnIntent.Fresh fresh)) {
             return null;

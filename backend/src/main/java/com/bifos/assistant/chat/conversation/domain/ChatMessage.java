@@ -120,6 +120,14 @@ public class ChatMessage {
     @Getter
     private SentParts sentParts;
 
+    /**
+     * 비서 답의 로그인이나 연결을 마친 뒤 서버가 사용자 메시지 없이 이어 간 답이면 잇는 앞 답이다. 화면이 두 답을 한 답으로 이어 그린다
+     * (multi-task-card 설계 「비서의 먼저 로그인(PR4)」). 다른 메시지는 null 이다.
+     */
+    @Column(name = "continues_message_id", updatable = false)
+    @Getter
+    private Long continuesMessageId;
+
 
     protected ChatMessage() {}
 
@@ -229,6 +237,13 @@ public class ChatMessage {
             this.replyAttachmentId = reply.attachmentId();
             this.replyArtifactId = reply.artifactId();
         }
+        return this;
+    }
+
+
+    /** 답이 잇는 앞 답을 적는다. 처음 저장하기 전에만 부른다. null 이면 잇는 답이 없다. */
+    public ChatMessage continuing(Long previousAnswerId) {
+        this.continuesMessageId = previousAnswerId;
         return this;
     }
 
