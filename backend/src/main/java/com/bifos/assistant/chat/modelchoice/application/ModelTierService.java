@@ -293,6 +293,19 @@ public class ModelTierService {
 
 
     /**
+     * 대화 없는 실행이 정해 둔 칸이다. 그 칸의 정의가 비었으면 {@link #detachedChoice} 의 차례로 간다. 숨김은 {@link #detachedChoice} 처럼 판정하지 않는다.
+     * 로그인 판단 실행이 쓴다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION33).
+     */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier detachedChoice(CurrentUser user, Agent agent, ModelTier tier) {
+        if (tier == null || settings.read(user.groupId()).stop(tier).isEmpty()) {
+            return detachedChoice(user, agent);
+        }
+        return resolveTier(user, tier, agent, false, true);
+    }
+
+
+    /**
      * 보내려는 값이 그룹이 숨긴 모델이면 {@code MODEL_HIDDEN} 으로 거절한다.
      *
      * <p>실행 줄을 먼저 만든 뒤 판정하는 실행이 쓴다. 판정하는 값과 실행 줄에 적고 보내는 값이 같은 것이어야

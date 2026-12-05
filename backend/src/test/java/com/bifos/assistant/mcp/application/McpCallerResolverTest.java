@@ -4,6 +4,8 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +17,8 @@ import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.orchestration.application.DelegationParentResolver;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -45,7 +49,8 @@ class McpCallerResolverTest {
     private final AgentExecution origin = mock(AgentExecution.class);
     private final McpPrincipal principal = new McpPrincipal(1L, PROFILE, AgentTokenService.hash(TOKEN));
     private final DelegationParentResolver parents = mock(DelegationParentResolver.class);
-    private final McpCallerResolver resolver = new McpCallerResolver(owners, users, parents);
+    private final LoginJudgeExecutions judges = mock(LoginJudgeExecutions.class);
+    private final McpCallerResolver resolver = new McpCallerResolver(owners, users, parents, judges);
 
 
     @BeforeEach
@@ -93,6 +98,18 @@ class McpCallerResolverTest {
             .isSameAs(origin);
         assertThat(resolver.resolveAttachmentInspection(principal, ctx, false).originExecution())
             .isSameAs(past);
+    }
+
+
+    @Test
+    @DisplayName("로그인 판단 실행의 session 이면 최상위 사슬 경로도 실행 줄을 찾기 전에 거절한다")
+    void rejectsLoginJudgeSessionsBeforeResolvingOrigin() {
+        when(judges.judgeSession(PROFILE, ROOT_SESSION_ID, ROOT_SESSION_ID)).thenReturn(true);
+        when(parents.resolve(PROFILE, ROOT_SESSION_ID)).thenReturn(origin);
+
+        assertThatThrownBy(() -> resolver.resolve(principal, TOOL, signedContext())).isInstanceOf(ApiException.class);
+
+        verifyNoInteractions(owners, parents);
     }
 
 

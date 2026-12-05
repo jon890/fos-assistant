@@ -176,6 +176,11 @@ SESSION_COLUMNS = {
     "sessions": ("id", "source", "parent_session_id", "model", "billing_provider"),
     "session_model_usage": ("session_id", "model", "billing_provider", "task"),
 }
+# 로그인 판단 실행의 기록을 지우는 입구(session.py 의 `_session_files_delete_response`)가 기대는 폴더와 파일 이름이다.
+# Hermes 는 profile scope 의 홈 아래 이 폴더에 session 의 기록 파일과 요청 덤프를 두고, session 정리가 같은 이름을 지운다.
+# 이름이나 폴더가 바뀌면 파일이 남는데도 지운 것으로 적힌다(in-chat-login 설계 「실패와 일관성」).
+SESSION_FILES_DIR = ("sessions", "gateway/session_prune.py")
+SESSION_FILES = ("persistence/core/artifacts.py", (".json", ".jsonl"), "session_{sid}.json", "request_dump_{session_id}_*.json")
 # `sessions.source` 에서 native 하위 에이전트를 가리키는 값이다.
 # 위임 도구가 자식 에이전트를 만들 때 `platform=` 으로 넘기고, 그 값이 자식 session 의 `source` 가 된다.
 SUBAGENT_SOURCE = ("subagent", "tools/delegate_tool.py")
