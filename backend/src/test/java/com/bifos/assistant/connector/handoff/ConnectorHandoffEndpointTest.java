@@ -726,6 +726,25 @@ class ConnectorHandoffEndpointTest {
     }
 
 
+    @Test
+    @DisplayName("service_connect 가 적은 플러그인 연결 칸 카드는 인자의 플러그인 번호로 선언과 이름을 준다")
+    void serviceConnectPluginCardReadsConnectorFromArgs() {
+        conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
+        UUID card = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, ServiceConnectArgs.plugin("demo-token", false).json(), null);
+        jdbc.update("UPDATE connector_action SET handoff_need = 'CONNECTION' WHERE args_json = ?", ServiceConnectArgs.plugin("demo-token", false).json());
+        asOwner();
+
+        ConnectionCardView view = controller.connection(conversation.publicId(), card);
+
+        assertThat(view.connectorId()).isEqualTo("demo-token");
+        assertThat(view.connectorTitle()).isEqualTo("데모 토큰");
+        assertThat(handoffs.open(user(), conversation.id())).singleElement().satisfies(found -> {
+            assertThat(found.connectorId()).isEqualTo("demo-token");
+            assertThat(found.connectorTitle()).isEqualTo("데모 토큰");
+        });
+    }
+
+
     /** 대화에서 부탁한 사이트 연결의 로그인 카드 줄이다. 암호화를 쓰지 않는 시험 설치라 인자는 원문 칸에 둔다. */
     private UUID connectCard(boolean then) {
         return controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", then).json(), "TAB9");

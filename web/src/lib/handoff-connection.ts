@@ -1,5 +1,6 @@
 import { callConnectorApi } from "./connector-action.ts";
 import {
+  connectionCall,
   FIELD_KEY_PATTERN,
   type ConnectionStatus,
 } from "../../packages/shared/src/lib/connection.ts";
@@ -144,6 +145,11 @@ export function cardTakesFields(card: ConnectionCard): boolean {
   );
 }
 
+/** 칸이 없는 플러그인인가. 카드의 「연결하기」 가 확인 도구를 돌려 로그인이 필요하면 로그인 카드로 이어 간다. */
+export function cardStartsCheck(card: ConnectionCard): boolean {
+  return card.available && card.fields.length === 0 && !cardUsesButton(card);
+}
+
 /** 단추 연결만 보일 것인가. 관리자가 앱 값을 넣어 단추를 쓸 수 있을 때다(스펙 DECISION45). */
 export function cardUsesButton(card: ConnectionCard): boolean {
   return card.available && card.oauth?.ready === true;
@@ -153,4 +159,11 @@ export function cardUsesButton(card: ConnectionCard): boolean {
 export const readConnectionCard = (conversationId: string, handoffId: string) =>
   callConnectorApi<ConnectionCard>(
     `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/connection`,
+  );
+
+/** 칸이 없는 플러그인의 「연결하기」 다. `LOGIN` 이면 카드가 로그인 카드로 바뀐 것이다. */
+export const startConnection = (conversationId: string, handoffId: string) =>
+  connectionCall<{ result: "CONNECTED" | "LOGIN" }>(
+    `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/connection/start`,
+    { method: "POST" },
   );
