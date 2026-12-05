@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.domain;
 
+import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import java.util.List;
 
@@ -19,7 +20,7 @@ import java.util.List;
  * @param guide 승인 안내 글 덩어리
  * @param remainingSeconds 승인의 남은 초. 0 부터 1800 밖이거나 없으면 null 이다
  * @param expired 승인 시간이 지났다는 화면인가
- * @param buttons 승인 화면에서 카드에 올릴 단추
+ * @param buttons 승인 화면에서 카드에 올릴 단추와 그 쓰임
  * @param resend 다시 보내는 단추
  * @param error 틀렸다는 글 덩어리
  * @param consent 정보 제공 동의의 항목 글과 허용 단추. 없으면 null 이다
@@ -28,7 +29,7 @@ import java.util.List;
  */
 public record LoginJudgment(
     boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
-    List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Integer> buttons, Integer resend,
+    List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
     Integer error, Consent consent, List<Integer> accounts, boolean blocked) {
 
     public LoginJudgment {
@@ -46,6 +47,10 @@ public record LoginJudgment(
             List.of(), false);
     }
 
+
+    /** 승인 화면의 단추 하나다. {@code use} 는 쓰임 목록 밖이면 null 이다. */
+    public record Button(int n, ButtonUse use) {
+    }
 
     /** 간편 로그인 단추 하나다. {@code site} 는 등록 도메인이다. */
     public record Provider(int n, String site) {
