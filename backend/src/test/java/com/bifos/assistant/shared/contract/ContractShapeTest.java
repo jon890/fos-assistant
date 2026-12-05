@@ -236,4 +236,48 @@ class ContractShapeTest {
         Schema<?> method = resolve(operation(base + "/method").getRequestBody().getContent().get("application/json").getSchema());
         assertThat(method.getRequired()).containsExactlyInAnyOrder("name", "label");
     }
+
+
+    private static String refName(Schema<?> schema) {
+        String ref = schema.get$ref();
+        return ref == null ? null : ref.substring(ref.lastIndexOf('/') + 1);
+    }
+
+
+    @Test
+    @DisplayName("이름만 같은 서로 다른 DTO 는 서로 다른 스키마를 참조한다")
+    void sameNamedDtosUseDistinctSchemas() {
+        assertThat(refName(operation("GET /api/v1/agents/{code}/proactive-check").getResponses().get("200").getContent()
+            .get("application/json").getSchema())).isEqualTo("ProactiveCheckStatus");
+        assertThat(refName(operation("POST /api/v1/connections/{id}").getRequestBody().getContent().get("application/json").getSchema()))
+            .isEqualTo("ConnectionValuesRequest");
+        assertThat(refName(operation("POST /api/v1/admin/shared-instructions/{key}/restore").getRequestBody().getContent()
+            .get("application/json").getSchema())).isEqualTo("SharedInstructionRestoreRequest");
+        var schemas = ContractFiles.load().getComponents().getSchemas();
+        assertThat(schemas.get("WorkspaceAgentView").getProperties()).containsOnlyKeys("code", "name", "shared");
+        assertThat(schemas.get("AttentionItemView").getProperties()).containsKeys("itemKey", "stateKey", "why", "followUp", "report");
+        assertThat(schemas.get("PurgePreviewItem").getProperties()).containsOnlyKeys("table", "action", "rows");
+        assertThat(schemas.get("LoginOption").getProperties()).containsOnlyKeys("name", "label");
+    }
+
+
+    @Test
+    @DisplayName("로컬 시각, 읽지 않은 알림의 null, 작업 기록 원문은 서버가 주고받는 모양으로 적는다")
+    void localTimeNullableAndWorkLogRaw() {
+        var schemas = ContractFiles.load().getComponents().getSchemas();
+        for (String name : List.of("ScheduleRequest", "ScheduleView")) {
+            Schema<?> fireAt = (Schema<?>)schemas.get(name).getProperties().get("fireAt");
+            assertThat(fireAt.getFormat()).as(name).isNull();
+            Pattern local = Pattern.compile(fireAt.getPattern());
+            assertThat(local.matcher("2099-11-01T09:00").find()).isTrue();
+            assertThat(local.matcher("2099-11-01T09:00:30").find()).isTrue();
+            assertThat(local.matcher("2099-11-01T09:00:00Z").find()).isFalse();
+        }
+        assertThat(((Schema<?>)schemas.get("NotificationView").getProperties().get("readAt")).getNullable()).isTrue();
+        Schema<?> raw = operation("GET /api/v1/work-log/{publicId}/raw").getResponses().get("200").getContent()
+            .get("application/json").getSchema();
+        assertThat(raw.getOneOf()).hasSize(2);
+        assertThat(schemas.get("WorkLogRawText").getRequired()).containsExactly("text");
+        assertThat(schemas.get("WorkLogRawHead").getRequired()).containsExactlyInAnyOrder("head", "bytes", "sha256");
+    }
 }
