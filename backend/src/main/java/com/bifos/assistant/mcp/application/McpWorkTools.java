@@ -356,7 +356,6 @@ public class McpWorkTools {
     }
 
 
-    /** 기다림 상한이 0 이면 바로 돌려받는다는 설명, 아니면 그 초까지 기다려 결과를 함께 돌려준다는 설명이다(ADR-20261121 / delegate-wait). */
     /**
      * 맡기기 전에 로그인을 먼저 받게 하는 글이다. 로그인이 필요한지는 비서가 화면을 읽고 판단하고 사이트마다의 순서는 작업 지식이 갖는다(multi-task-card 스펙
      * DECISION26, DECISION34). 로그인 카드를 마치면 서버가 사용자 메시지 없이 같은 답을 이어 가므로 그때 맡긴다.
@@ -366,6 +365,7 @@ public class McpWorkTools {
         + "사이트마다의 확인 순서는 작업 지식을 따른다. ";
 
 
+    /** 기다림 상한이 0 이면 바로 돌려받는다는 설명, 아니면 그 초까지 기다려 결과를 함께 돌려준다는 설명이다(ADR-20261121 / delegate-wait). */
     private static String delegateDescription(DelegationProperties delegation) {
         String target = "agent_code 에는 agent_list 나 지시문의 「맡길 수 있는 에이전트」 구역에서 받은 code 를, task 에는 그 에이전트에게 줄 지시를 넣는다. "
             + "일 하나를 하나의 에이전트에게 맡길 때 쓴다. 결과가 하나로 모여야 끝나는 여러 단계 일은 agent_delegate_steps 로 한 번에 나눠 맡기고, "
