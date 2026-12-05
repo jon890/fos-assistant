@@ -44,6 +44,47 @@ class ContractShapeTest {
         Schema<?> revise = operation("PUT " + base + "/{draftId}").getRequestBody().getContent().get("application/json").getSchema();
         assertThat(revise.getRequired()).containsExactlyInAnyOrder("expectedRevision", "draft");
         assertThat(revise.getAdditionalProperties()).isEqualTo(false);
+        assertThat(revise.getProperties().get("expectedRevision").getMaximum()).isEqualByComparingTo("9007199254740991");
+        // 생성과 수정이 같은 원고 입력 스키마를 가리킨다
+        assertThat(((Schema<?>)revise.getProperties().get("draft")).get$ref()).endsWith("/ContentDraftInput");
+    }
+
+
+    @Test
+    @DisplayName("원고 블록은 종류별 필수 칸을 따로 적는다")
+    void contentDraftBlocksRequirePerKindFields() {
+        var schemas = ContractFiles.load().getComponents().getSchemas();
+        assertThat(schemas.get("ContentDraftBlock").getOneOf()).hasSize(4);
+        assertThat(schemas.get("ContentDraftParagraphBlock").getRequired()).containsExactlyInAnyOrder("type", "text");
+        assertThat(schemas.get("ContentDraftImageBlock").getRequired()).containsExactlyInAnyOrder("type", "assetId");
+        assertThat(schemas.get("ContentDraftStickerBlock").getRequired()).containsExactlyInAnyOrder("type", "code");
+        assertThat(schemas.get("ContentDraftMapBlock").getRequired()).containsExactlyInAnyOrder("type", "name", "address");
+        assertThat(schemas.get("ContentDraftParagraphBlock").getAdditionalProperties()).isEqualTo(false);
+    }
+
+
+    @Test
+    @DisplayName("이벤트 스키마는 진입 파일 components 에도 있어 묶음에서 참조가 풀린다")
+    void eventSchemasReachableFromEntry() {
+        var schemas = ContractFiles.load().getComponents().getSchemas();
+        assertThat(schemas).containsKeys("ChatStreamEvent", "NotificationStreamEvent", "BrowserScreenFrame",
+            "BrowserScreenTabs", "BrowserScreenDialog", "BrowserScreenHold", "BrowserScreenClosed");
+        // connector 는 객체 또는 null 이다(3.0.3 은 $ref 옆 nullable 을 무시하므로 type 과 allOf 를 쓴다)
+        var connector = (Schema<?>)schemas.get("ChatStreamEvent").getProperties().get("connector");
+        assertThat(connector.getNullable()).isTrue();
+        assertThat(connector.getType()).isEqualTo("object");
+    }
+
+
+    @Test
+    @DisplayName("플러그인 중계 POST 는 본문 없는 202 와 전달 오류를 적는다")
+    void connectorRelayDeclares202AndForwardedErrors() {
+        Operation post = operation("POST /internal/connector-relay/{token}");
+        assertThat(post.getResponses()).containsKeys("200", "202", "4XX", "5XX");
+        assertThat(post.getResponses().get("4XX").getContent()).containsKey("*/*");
+        Operation tabs = operation("GET /internal/browser-gateway/{token}/json/list");
+        assertThat(tabs.getResponses().get("4XX").getContent()).containsKey("*/*");
+        assertThat(tabs.getResponses().get("5XX").getContent()).containsKey("*/*");
     }
 
 
@@ -80,17 +121,20 @@ class ContractShapeTest {
         Schema<?> body = resolve(operation("POST /internal/connector-executions/support").getRequestBody().getContent().get("application/json").getSchema());
         assertThat(body.getRequired()).containsExactlyInAnyOrder("v", "protocol", "bindingId", "connectionId",
             "connectionUpdatedAt", "manifestSha256", "nonce", "profile", "connectorId");
+        assertThat(body.getProperties().get("bindingId").getPattern()).isEqualTo("^[1-9][0-9]{0,18}$");
+        assertThat(body.getProperties().get("nonce").getPattern()).contains("-4[0-9a-f]{3}-[89ab]");
+        assertThat(body.getProperties().get("manifestSha256").getPattern()).isEqualTo("^[0-9a-f]{64}$");
     }
 
 
     @Test
-    @DisplayName("브라우저 탭 중계는 실제 미디어 타입을 적고 거절 응답에 본문이 없다")
+    @DisplayName("브라우저 탭 중계는 실제 미디어 타입을 적고 거절 응답은 빈 본문과 전달 본문을 모두 허용한다")
     void gatewayRelayMediaTypes() {
         Operation close = operation("GET /internal/browser-gateway/{token}/json/close/{id}");
         assertThat(close.getResponses().get("200").getContent()).containsKey("text/plain");
         Operation list = operation("GET /internal/browser-gateway/{token}/json/list");
         assertThat(list.getResponses().get("200").getContent()).containsKey("application/json");
-        assertThat(list.getResponses().get("4XX").getContent()).isNull();
+        assertThat(list.getResponses().get("4XX").getContent()).containsKey("*/*");
         Operation relay = operation("POST /internal/connector-relay/{token}");
         assertThat(relay.getRequestBody()).isNotNull();
         assertThat(relay.getResponses().get("200").getContent()).containsKeys("application/json", "text/event-stream");
