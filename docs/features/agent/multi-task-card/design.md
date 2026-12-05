@@ -322,7 +322,7 @@ stateDiagram-v2
 
 보고 하나만 덮어 두는 까닭은 카드가 마지막 보고만 보이고 하위 작업과 1:1 이기 때문이다. 보고의 이력은 실행 사건(`agent_report` 도구 줄)에 남는다.
 
-**가림은 두 겹이다**(스펙 DECISION44). 첫째는 모델이 `sensitive` 를 표시하는 것이다. 둘째로 서버가 저장하기 전에 `before`, `after` 를 `ToolDetailRedactor` 의 비밀값 규칙과 개인 식별 값 형식(이메일, 전화번호, 카드와 계좌처럼 긴 숫자열, 주민등록번호 형식)으로 본다. 하나라도 걸리거나 `sensitive` 가 참이면 그 칸의 전과 후를 버리고 `sensitive` 를 참으로 저장한다. `summary`, `basis`, `wait_label`, 단추 글도 같은 형식에 걸리면 그 부분을 `[가림]` 으로 바꾼다. 이 형식 목록은 사이트별 분기가 아니라 안전 경계라 코드에 둔다.
+**가림은 두 겹이다**(스펙 DECISION44). 첫째는 모델이 `sensitive` 를 표시하는 것이다. 둘째로 서버가 저장하기 전에 `before`, `after` 를 `ToolDetailRedactor` 의 비밀값 규칙과 개인 식별 값 형식(이메일, 전화번호, 카드 번호, 계좌번호, 주민등록번호)으로 본다. 금액과 날짜가 걸리지 않게 카드 번호와 계좌번호는 자리 수와 묶음 모양으로 좁힌다. 형식으로 알 수 없는 주소와 이름은 모델 표시에만 맡긴다(스펙 DECISION57). 하나라도 걸리거나 `sensitive` 가 참이면 그 칸의 전과 후를 버리고 `sensitive` 를 참으로 저장한다. `summary`, `basis`, `wait_label`, 단추 글도 같은 형식에 걸리면 그 부분을 `[가림]` 으로 바꾼다. 이 형식 목록은 사이트별 분기가 아니라 안전 경계라 코드에 둔다.
 
 **작업 과정과 조작 수**(스펙 DECISION38). Control Plane 브라우저 도구(`McpBrowserTabTools` 의 열기, 읽기, 누르기, 조작)에 선택 인자 `purpose`(무엇을 위한 조작인지 한 줄)를 더한다. 도구 사건을 저장할 때 이 값을 가림 규칙에 넣은 뒤 상한에서 잘라 따로 두고, 사용자 응답에는 이 값만 내보낸다. 인자 원문(`detail`)은 지금처럼 관리자에게만 간다. 어느 칸에 둘지와 암호화는 plan 이 `execution_event` 와 `progress_line` 을 보고 정한다. 플러그인 도구는 인자를 우리가 정하지 않으므로 지금 문구를 쓴다. 조작 수는 그 하위 작업의 모든 실행(손자 포함, `subtask_id`)의 도구 완료 줄 수이고 카드 응답이 준다. 펼치면 `GET .../works/{workId}/subtasks/{subtaskId}/steps` 가 그 줄들을 차례대로 준다. 요청자의 대화와 일이 아니면 없는 번호와 같은 답이다(rule-49).
 
@@ -330,8 +330,8 @@ stateDiagram-v2
 
 | 칸 | 값 |
 | --- | --- |
-| `workTitle` | `work_title_text`. 하위 작업이 하나면 비고 웹이 줄 이름을 쓴다 |
-| `startedAt` | 일을 만든 시각. 진행 중 머리의 지난 분을 웹이 센다 |
+| `workTitle` | `work_title_text`. 하위 작업이 하나면 비고 웹이 줄 이름을 쓴다. 여럿인데 비면 웹이 "맡긴 일" 을 쓴다(스펙 DECISION53) |
+| `startedAt` | 일을 만든 시각. 진행 중 머리의 지난 시간을 웹이 센다(스펙 DECISION56) |
 | `partial` | 카드가 끝남이고, 끝난 줄의 보고에 `applied` 가 아닌 칸이 남았다(스펙 DECISION49) |
 | `subtasks[].report` | 줄의 마지막 보고. `kind`, `basis`, `summary`, `fields`(가린 칸은 전과 후 없이 `sensitive`), `nextAction`, `view`. 반영한 칸 셈("3칸 가운데 1칸 반영")은 웹이 `fields` 로 센다. 보고가 없으면 비어 웹이 지금처럼 결과 글을 쓴다(스펙 DECISION45) |
 | `subtasks[].stepCount` | 조작 수 |
