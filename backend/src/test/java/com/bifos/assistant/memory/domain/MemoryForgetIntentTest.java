@@ -22,6 +22,10 @@ class MemoryForgetIntentTest {
         "방금 말한 거 잊어",
         "고마워. 그리고 생일 기억은 지워 줘",
         "기억에서 ｓ 빼줘",
+        "그 기억 삭제해",
+        "기억에서 지워 주세요",
+        "그건 잊어버려 줘",
+        "기억에서 빼요",
     })
     void asks(String question) {
         assertThat(MemoryForgetIntent.present(question)).isTrue();
@@ -39,6 +43,11 @@ class MemoryForgetIntentTest {
         "파일 지워 줘",
         "이 메일 삭제해",
         "생일 기억해 줘",
+        "어제 약속 잊어버렸어",
+        "잊어서 미안해",
+        "기억해 달라던 거 빼먹었어",
+        "기억이 지워졌어",
+        "그 기억 삭제했어",
         "",
         "   ",
     })
