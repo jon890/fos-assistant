@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
@@ -317,6 +318,14 @@ public class SubtaskScheduler {
             .filter(row -> Objects.equals(row.userId(), userId))
             .map(row -> stopSubtask(userId, row.conversationId(), row.workId(), subtaskId))
             .orElse(SubtaskStopResult.ALREADY_ENDED);
+    }
+
+
+    /** {@code agent_stop} 의 {@code subtask_id} 다. 요청자의 그 대화의 하위 작업이 아니면 비어 있다. 없는 번호와 같은 답이다(rule-49). */
+    public Optional<SubtaskStopResult> stopInConversation(Long userId, Long conversationId, Long subtaskId) {
+        return subtasks.findById(subtaskId)
+            .filter(row -> Objects.equals(row.userId(), userId) && Objects.equals(row.conversationId(), conversationId))
+            .map(row -> stopSubtask(userId, conversationId, row.workId(), subtaskId));
     }
 
 

@@ -9,12 +9,15 @@ import com.bifos.assistant.chat.nextturn.application.SkillDelegationQuestions;
 import com.bifos.assistant.chat.nextturn.application.dto.SkillDelegationQuestion;
 import com.bifos.assistant.chat.turn.application.dto.DelegatedSkillCommand;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
+import com.bifos.assistant.orchestration.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.application.dto.SkillDelegationRun;
 import com.bifos.assistant.orchestration.application.dto.SkillDelegationStarted;
 import com.bifos.assistant.orchestration.application.dto.SkillDelegationTarget;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -26,10 +29,10 @@ import com.bifos.assistant.skill.library.application.dto.SkillSource;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
-import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -45,8 +48,8 @@ import org.springframework.stereotype.Service;
 /**
  * 전문 에이전트의 스킬을 비서 대화에서 맡긴다(docs/features/chat/assistant-hub/spec.md 의 REQ10, DECISION6, DECISION10, DECISION26, DECISION27).
  *
- * <p>{@code /} 목록에 보일 스킬을 주고, 고른 스킬을 대화 turn 없이 그 에이전트의 실행으로 맡긴다. 실행은 부모 없는 위임 실행이고 결과는 지금
- * 깨우기(ADR-040)가 결과 도착 줄과 비서 답으로 전한다. 예약 작업 지시의 {@code /에이전트 이름 · 스킬} 도 같은 실행을 쓴다. 맡길 수 있는
+ * <p>{@code /} 목록에 보일 스킬을 주고, 고른 스킬을 대화 turn 없이 하위 작업 하나인 일로 맡긴다(docs/features/agent/multi-task-card/design.md 의
+ * 「맡기는 도구」). 실행은 부모 없는 위임 실행이고 결과는 일의 결과 답으로 전한다. 예약 작업 지시의 {@code /에이전트 이름 · 스킬} 도 같은 실행을 쓴다. 맡길 수 있는
  * 에이전트는 {@code agent_list} 와 같은 기준(요청자가 쓸 수 있고 켜짐)에서 기본 비서를 뺀 것이다. 차례와 값은
  * {@code docs/features/chat/assistant-hub/design.md} 의 「PR3」 이 갖는다.
  */
@@ -54,6 +57,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class SkillDelegations {
+    private static final Duration START_POLL = Duration.ofMillis(50);
     private final AgentService agents;
     private final PrimaryAgents primaryAgents;
     private final SkillCommandCatalog skillCommands;
@@ -65,9 +69,9 @@ public class SkillDelegations {
     private final ExecutionDeliveryWriter executionMarks;
     private final AgentExecutionRepository executions;
     private final ExecutionOutputs outputs;
-    private final UserExecutionLimiter limiter;
+    private final SubtaskScheduler scheduler;
+    private final DelegatedSubtaskRepository subtasks;
     private final LiveProperties<DelegationProperties> properties;
-    private final BackgroundTasks backgroundTasks;
 
 
     /**
@@ -102,8 +106,8 @@ public class SkillDelegations {
 
 
     /**
-     * 사람이 고른 스킬을 맡긴다. 대화, 에이전트, 스킬, 자리를 차례로 보고, 질문을 남긴 뒤 실행을 띄워 실행 줄이 생기면 돌려준다. 대화 turn
-     * 잠금은 잡지 않는다.
+     * 사람이 고른 스킬을 맡긴다. 대화, 에이전트, 스킬을 차례로 보고, 질문을 남긴 뒤 하위 작업 하나인 일로 저장해 줄을 세운다. 자리가 없어도 거절하지
+     * 않는다. 첫 실행은 차례 정하기가 시작하고 그 실행을 질문에 연결한다. 대화 turn 잠금은 잡지 않는다.
      *
      * @param conversationId 이어 쓸 대화. 없으면 기본 대화
      * @param agentCode 맡을 에이전트. 글의 에이전트 이름이 그사이 바뀌어도 이 코드로 정한다
@@ -120,41 +124,39 @@ public class SkillDelegations {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "use /<skill> for the primary assistant");
         }
         requireSkill(agent, command);
-        if (!limiter.hasTurnRoom(user.id())) {
-            throw new ApiException(ErrorCode.USER_BUSY, "this user has reached the concurrent execution limit");
-        }
-        DelegationRuns runs = delegations.runs();
-        if (!runs.tryAcquire(properties.current().maxActive())) {
-            throw new ApiException(ErrorCode.USER_BUSY, "too many delegations are running");
-        }
-        SkillDelegationQuestion question;
+        // 자리가 없어도 거절하지 않고 하위 작업 하나인 일로 줄을 선다(docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」)
+        SkillDelegationQuestion question = questions.ask(user, conversationId, text);
+        Long workId;
         try {
-            question = questions.ask(user, conversationId, text);
+            workId = scheduler.create(user.id(), question.conversation().id(), null, question.messageId(), "skill:" + question.messageId(),
+                List.of(new NewSubtask(command.command().name(), agent.id(), command.command().hermesInput(), List.of(), List.of())));
         } catch (RuntimeException ex) {
-            runs.release();
-            throw ex;
-        }
-        Handoff handoff = new Handoff();
-        try {
-            backgroundTasks.start(
-                "skill-delegate-" + question.conversation().id(),
-                () -> runs.runUnparented(user, question.conversation(), agent, command.command().hermesInput(), newKey(agent), null, false,
-                    linkQuestion(question, false), handoff));
-        } catch (RuntimeException | Error ex) {
-            runs.release();
             questions.withdraw(question);
             throw ex;
         }
+        return new SkillDelegationStarted(question.conversation(), startedExecution(workId));
+    }
+
+
+    /**
+     * 차례를 받은 줄의 첫 실행 번호다. 시작은 가상 스레드가 하므로 실행 줄이 붙을 때까지 제출 상한만큼 짧게 본다. 차례를 받지 못하고 줄을 섰으면 기다리지
+     * 않고 비운다.
+     */
+    private Long startedExecution(Long workId) {
         long deadline = System.nanoTime() + properties.current().submitTimeout().toNanos();
-        if (!handoff.awaitRowDecided(deadline) && handoff.abandon()) {
-            questions.withdraw(question);
-            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "the delegation did not start in time");
+        while (true) {
+            DelegatedSubtask line = subtasks.findByWorkIdOrderBySeqAsc(workId).getFirst();
+            boolean starting = line.status() == SubtaskStatus.RUNNING && line.currentExecutionId() == null;
+            if (!starting || System.nanoTime() >= deadline) {
+                return line.currentExecutionId();
+            }
+            try {
+                Thread.sleep(START_POLL);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
         }
-        if (!handoff.rowCreated()) {
-            questions.withdraw(question);
-            throw failureOf(handoff);
-        }
-        return new SkillDelegationStarted(question.conversation(), handoff.execution().id());
     }
 
 
