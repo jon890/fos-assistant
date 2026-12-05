@@ -224,6 +224,24 @@ class BriefingStopsTest {
 
 
     @Test
+    @DisplayName("다 했어요로 닫은 넘기기를 이어 간 turn 의 승인과 선택 카드는 넘기기 카드의 한 항목이다")
+    void groupsContinuedAsk() {
+        AgentExecution shopping = turn(room, "두유 주문해 줘");
+        fixture.handoff(shopping, shopping.startedAt().plusSeconds(1), shopping.startedAt().plusSeconds(10), "DONE");
+        AgentExecution continued = turn(room, "로그인했어");
+        UUID approval = fixture.action(continued, "naver-shopping", "order", "WRITE", "PENDING", null, null);
+        ChatMessage ask = assistant(room, continued, STORE);
+
+        List<Stop> stops = collect();
+
+        assertThat(stops).singleElement().satisfies(stop -> {
+            assertThat(stop.keys()).containsExactly("action:" + approval, "ask:" + ask.id());
+            assertThat(stop.work()).isEqualTo("answer:" + shopping.id());
+        });
+    }
+
+
+    @Test
     @DisplayName("일 카드의 열린 질문은 질문 열쇠로 들고 자리 글은 첫 질문 이름표, 이름은 첫 하위 작업 이름이다")
     void collectsOpenQuestion() {
         AgentExecution answer = turn(room, "가계부 정리해 줘");

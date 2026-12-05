@@ -261,7 +261,7 @@ public class BriefingStops {
 
         /**
          * 일하던 답의 답하지 않은 선택 카드다. 맡긴 일의 결과를 전한 turn 의 답은 전달 기록으로 원래 실행의 트리를 함께 본다. 바로 다음 내 글로 돈 turn 이 같은
-         * 플러그인을 썼거나 둘 다 「내 브라우저」 를 썼으면 이어진 것으로 뺀다.
+         * 플러그인을 썼거나 둘 다 「내 브라우저」 를 썼으면 이어진 것으로 뺀다. 넘기기를 닫고 이어 간 turn 처럼 일 카드에 묶인 답은 그 카드의 일로 든다.
          */
         private void asks(Long conversationId) {
             Set<Long> candidates = runs.values().stream()
@@ -287,7 +287,7 @@ public class BriefingStops {
                 if (continued(roots, next.getOrDefault(ask.nextQuestionId(), List.of()))) {
                     continue;
                 }
-                Card card = delegated == null ? null : cardOfRun.get(delegated);
+                Card card = cardOfRun.get(delegated != null ? delegated : ask.executionId());
                 String work = card != null ? card.work() : "answer:" + (origin != null ? origin : ask.executionId());
                 found.add(new Found("ask:" + ask.messageId(), ask.createdAt(), conversationId, work, card, roots,
                     origin != null ? origin : root(ask.executionId()), null, ask.place(), null, true));
