@@ -235,37 +235,6 @@ paths:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/artifact-vault/{id}/files/{path}
   /api/v1/chat/conversations:
-    get:
-      tags:
-      - chat
-      operationId: conversations
-      parameters:
-      - name: cursor
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 30
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConversationPageView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/chat/conversations
     post:
       tags:
       - chat
@@ -2802,6 +2771,10 @@ components:
           items:
             type: integer
             format: int64
+        title:
+          type: string
+          nullable: true
+          description: 맡길 때 모델이 준 작업 이름이다. 없으면 null 이고 화면은 맡은 에이전트 이름을 보인다
     TaskStopView:
       type: object
       properties:
@@ -3260,15 +3233,6 @@ components:
           items:
             $ref: '#/components/schemas/Category'
         selectedCategory:
-          type: string
-    ConversationPageView:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/ConversationView'
-        nextCursor:
           type: string
     ElsewhereWaiting:
       type: object

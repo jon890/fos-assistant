@@ -307,8 +307,6 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1drop'
   /api/v1/follow-ups/{id}/reject:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1reject'
-  /api/v1/proactive-checks/{checkId}/report/open:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1proactive-checks~1{checkId}~1report~1open'
   /api/v1/tasks:
     $ref: './proactive.yaml#/paths/~1api~1v1~1tasks'
   /api/v1/tasks/{taskId}:
@@ -399,6 +397,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenario-runs~1{publicId}'
   /api/v1/admin/quality/scenarios:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenarios'
+  /api/v1/admin/quality/task-outcomes:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1task-outcomes'
   /api/v1/admin/secrets:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets'
   /api/v1/admin/secrets/browser-gateway:

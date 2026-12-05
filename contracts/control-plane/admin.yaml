@@ -1303,6 +1303,40 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/scenarios
+  /api/v1/admin/quality/task-outcomes:
+    get:
+      tags:
+      - admin
+      operationId: taskOutcomes
+      parameters:
+      - name: connector
+        in: query
+        required: false
+        description: 플러그인 id. 비어 있으면 모든 플러그인이다
+        schema:
+          type: string
+      - name: weeks
+        in: query
+        required: false
+        description: 1 에서 26 사이로 맞춘다. 범위 밖 값은 가까운 끝으로 바꾼다
+        schema:
+          type: integer
+          format: int32
+          default: 8
+      responses:
+        '200':
+          description: 사 달라고 맡긴 구매 일의 주별 판정이다. 모든 그룹을 합친 값이다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskOutcomeReportView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/task-outcomes
   /api/v1/admin/secrets:
     get:
       tags:
@@ -1992,6 +2026,72 @@ paths:
       summary: GET /api/v1/usage/skills
 components:
   schemas:
+    TaskOutcomeReportView:
+      type: object
+      properties:
+        weeks:
+          type: integer
+          format: int32
+        connectors:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskOutcomeConnector'
+    TaskOutcomeConnector:
+      type: object
+      properties:
+        connector:
+          type: string
+        title:
+          type: string
+        version:
+          type: integer
+          format: int32
+        pending:
+          type: integer
+          format: int64
+        weeks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskOutcomeWeek'
+    TaskOutcomeWeek:
+      type: object
+      properties:
+        weekStart:
+          type: string
+          description: 주의 첫날(yyyy-MM-dd)
+        tasks:
+          type: integer
+          format: int64
+        oneShot:
+          type: integer
+          format: int64
+        retried:
+          type: integer
+          format: int64
+        handedOff:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        abandoned:
+          type: integer
+          format: int64
+        undecided:
+          type: integer
+          format: int64
+        oneShotRate:
+          type: number
+          format: double
+          nullable: true
+        tokensPerTask:
+          type: integer
+          format: int64
+          nullable: true
+        playbookVersions:
+          type: array
+          items:
+            type: string
     SaveTokenRequest:
       type: object
       properties:
@@ -2837,6 +2937,9 @@ components:
           type: string
         connectorRemoved:
           type: boolean
+        primary:
+          type: boolean
+          description: 이 에이전트가 주인의 기본 비서다. 만들기 응답은 늘 false 다
     ConfirmRequest:
       type: object
       properties:

@@ -544,28 +544,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/follow-ups/{id}/reject
-  /api/v1/proactive-checks/{checkId}/report/open:
-    post:
-      tags:
-      - proactive
-      operationId: open
-      parameters:
-      - name: checkId
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '204':
-          description: No Content
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/proactive-checks/{checkId}/report/open
   /api/v1/tasks:
     get:
       tags:
