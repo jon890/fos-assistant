@@ -20,7 +20,8 @@ export type NotificationKind =
   | "DEPLOY_NOT_RELEASED"
   | "SUBSCRIPTION_TOKEN_REJECTED"
   | "SUBSCRIPTION_TOKEN_EXPIRING"
-  | "SUBSCRIPTION_UNAVAILABLE";
+  | "SUBSCRIPTION_UNAVAILABLE"
+  | "DELEGATED_QUESTION";
 
 /** 알림을 누르면 갈 곳의 종류다. 갈 곳이 없는 알림은 `null` 이다. `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`, `PUSH_SETTINGS`, `ADMIN_QUALITY`, `SAVED_LOGINS`, `AI_SUBSCRIPTION`, `ADMIN_MODELS` 는 목록 화면이라 `targetId` 가 없다 */
 export type NotificationTargetType =

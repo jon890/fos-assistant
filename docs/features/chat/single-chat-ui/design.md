@@ -196,6 +196,7 @@ flowchart LR
 | 종류 | 기본 대화의 줄 |
 | --- | --- |
 | `APPROVAL_REQUESTED`, `HANDOFF_REQUESTED` | 적지 않는다. 승인 카드와 넘기기 카드가 기본 대화나 「다른 대화에서 기다리는 것」 에 있다 |
+| `DELEGATED_QUESTION` | 적지 않는다. 질문 카드가 그 일의 카드 안에 있다([맡은 에이전트의 질문 카드 설계](../../agent/delegated-ask/design.md) 의 "알림") |
 | `APPROVAL_EXPIRED` | 승인 줄이 기본 대화의 것이면 적지 않는다(지금 만료 알림 줄이 그 대화에 남는다). 보관함 대화의 것이면 적는다 |
 | `TASK_SUCCEEDED`, 대화가 갈 곳인 `TASK_FAILED` | 적지 않는다. 예약 turn 이 기본 대화에 있다. 메시지를 남기기 전에 실패한 발화는 갈 곳이 작업이라 아래 행이다 |
 | `EVENT_CHECK_REPORTED` | 적지 않는다. 옮긴 줄이 있다 |
