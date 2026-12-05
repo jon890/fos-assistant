@@ -61,6 +61,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     private final LiveProperties<DelegationProperties> properties;
     private final TransactionTemplate transactions;
     private final SubtaskWaits waits;
+    private final DelegatedAsks asks;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -197,8 +198,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             }
             switch (current.status()) {
                 case SUCCEEDED -> {
-                    // 사람 손을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
-                    SubtaskWaitState state = waits.of(subtaskId, current.startedAt());
+                    // 사람 손(넘기기, 승인, 맡은 실행의 질문)을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
+                    SubtaskWaitState state = asks.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt()));
                     if (state.blocked()) {
                         subtasks.pause(subtaskId, subtask.updatedAt(), now);
                         return false;
@@ -215,9 +216,13 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         return subtasks.requeue(subtaskId, subtask.updatedAt(), now) == 1;
                     } else {
                         subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
+                        asks.resolveClosed(userId, subtaskId);
                     }
                 }
-                case CANCELLED -> subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.STOPPED, subtask.updatedAt(), now);
+                case CANCELLED -> {
+                    subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.STOPPED, subtask.updatedAt(), now);
+                    asks.resolveClosed(userId, subtaskId);
+                }
                 case RUNNING -> {
                     return false;
                 }
@@ -236,7 +241,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     boolean resumeIfReady(Long userId, Long subtaskId) {
         return Boolean.TRUE.equals(locked(userId, now -> {
             DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
-            if (subtask == null || subtask.status() != SubtaskStatus.PAUSED || waits.of(subtaskId, resumeSince(subtask)).blocked()) {
+            Instant since = subtask == null ? null : resumeSince(subtask);
+            if (subtask == null || subtask.status() != SubtaskStatus.PAUSED || asks.merge(subtask, since, waits.of(subtaskId, since)).blocked()) {
                 return false;
             }
             return subtasks.resumePaused(subtaskId, now) == 1;
@@ -275,6 +281,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                     continue;
                 }
                 stopped.add(id);
+                asks.resolveClosed(userId, id);
                 if (row.status() == SubtaskStatus.RUNNING && row.currentExecutionId() != null) {
                     runningExecutions.add(row.currentExecutionId());
                 }
