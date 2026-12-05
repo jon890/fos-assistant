@@ -409,6 +409,20 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("찍는 사이에 다른 문서로 옮겨 갔으면 사진을 버리고, 읽기의 사이트는 식이 돈 문서의 주소에서 얻는다")
+    void dropsShotWhenDocumentChangedAndReadsSiteFromDocument() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
+        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
+        ownerCdp.responses.put("location.href", "{\"result\":{\"value\":\"https://other.example.com/\"}}");
+
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
+
+        ownerCdp.responses.put("location.href", "{}");
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
+    }
+
+
+    @Test
     @DisplayName("사진은 읽기와 같은 판정을 거쳐 보이는 영역을 JPEG 로 찍고 연결을 닫으며 사이트 이름만 담는다")
     void screenshotsOwnTab() {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
