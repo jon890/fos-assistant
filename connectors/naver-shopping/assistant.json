@@ -130,7 +130,33 @@
       "category": "unavailable",
       "recovery": "retry_later"
     },
-    "NAVER_SHOPPING_TAB_GONE": "unavailable"
+    "NAVER_SHOPPING_TAB_GONE": "unavailable",
+    "NAVER_SHOPPING_SHEET_TAB_GONE": "unavailable",
+    "NAVER_SHOPPING_SEARCH_READ_FAILED": {
+      "category": "unavailable",
+      "recovery": "workaround",
+      "details": ["viewport_width", "narrow_layout"]
+    },
+    "NAVER_SHOPPING_PRODUCT_READ_FAILED": {
+      "category": "unavailable",
+      "recovery": "workaround",
+      "details": ["viewport_width", "narrow_layout"]
+    },
+    "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE": {
+      "category": "unavailable",
+      "recovery": "workaround",
+      "details": ["viewport_width", "narrow_layout"]
+    },
+    "NAVER_SHOPPING_START_PRICE_UNREADABLE": {
+      "category": "unavailable",
+      "recovery": "workaround",
+      "details": ["viewport_width", "narrow_layout"]
+    },
+    "NAVER_SHOPPING_BUY_BUTTON_UNREADABLE": {
+      "category": "unavailable",
+      "recovery": "workaround",
+      "details": ["viewport_width", "narrow_layout"]
+    }
   },
   "use_cases": [
     {"id": "compare-products", "title": "상품 비교해서 고르기", "prompt": "네이버 쇼핑에서 3만 원 안쪽 무선 마우스를 찾아서 리뷰가 많은 것 세 개를 가격과 특징으로 비교해 줘", "description": "조건에 맞는 상품을 찾아 비교해요", "category": "shopping", "icon": "scale"},

@@ -25,17 +25,17 @@ final class LoginEntry {
     final ReentrantLock lock = new ReentrantLock();
     final Long userId;
     final Instant createdAt;
-    LoginTab tab;
+    volatile LoginTab tab;
     String site = "";
     LoginForm.Progress progress = LoginForm.Progress.FRESH;
-    LoginStep step;
+    volatile LoginStep step;
     byte[] username;
     byte[] password;
     boolean newPassword;
-    boolean finished;
+    volatile boolean finished;
     /** 카드가 닫혀 맵에서 빠졌다. 그 뒤에 잠금을 잡은 요청은 새 로그인 탭을 열지 않는다. */
-    boolean ended;
-    String notice;
+    volatile boolean ended;
+    volatile String notice;
     /** 원격 화면의 제출 감지를 멈추는 것이다. 걸지 않았으면 null 이다. */
     Runnable watch;
     /** 제출 감지가 받은 아이디와 비밀번호다. 잠금 없이 CDP 사건 스레드가 바꾼다. */

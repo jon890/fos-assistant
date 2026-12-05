@@ -37,6 +37,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -93,6 +94,7 @@ public class McpBrowserTabTools {
     private final BrowserLoginSignal loginSignal;
     private final BrowserPurchaseGrant purchase;
     private final RunWorkLogs runWorkLogs;
+    private final TaskKnowledgeTrail taskKnowledgeTrail;
 
 
     /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
@@ -238,7 +240,6 @@ public class McpBrowserTabTools {
         }
         Optional<LoginSignal> signal = loginSignal.check(caller, tabId, read);
         if (signal.filter(LoginSignal::relogged).isPresent()) {
-            // 저장한 로그인으로 다시 로그인하고 탭을 새로 고쳤다. 같은 탭을 한 번 더 읽는다(in-chat-login 설계 DECISION11)
             return readPage(caller, tabId, failure, screenshot);
         }
         Optional<Map<String, Object>> login = signal.map(McpBrowserActPlan::login);
@@ -247,15 +248,13 @@ public class McpBrowserTabTools {
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
+        taskKnowledgeTrail.visitHost(caller.executionId(), read.site());
         runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, read.site());
         return read;
     }
 
 
-    /**
-     * 쓰기가 아닌 누르기({@code free_click}) 하나를 카드 없이 한다. 링크는 누르지 않고 그 주소로 탭을 옮기고, 펼치기 단추는 누른다. 그 밖의
-     * 요소는 누르지 않고 {@code write_required} 로 {@code browser_page_act} 를 안내한다. 결과에 새 화면을 넣지 않는다.
-     */
+    /** 읽기용 링크와 펼치기 단추만 카드 없이 조작한다. 쓰기가 필요하면 화면 조작 도구를 안내한다. */
     public Map<String, Object> click(McpCaller caller, String tabId, String ref) {
         Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
@@ -276,6 +275,9 @@ public class McpBrowserTabTools {
         }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
+            if (click.status() == PageClick.Status.CLICKED) {
+                taskKnowledgeTrail.visitHost(caller.executionId(), click.site());
+            }
             runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, click.site());
         }
         String status = click.status().name().toLowerCase(Locale.ROOT);
@@ -359,6 +361,7 @@ public class McpBrowserTabTools {
             if (opened.isEmpty()) {
                 return McpBrowserActPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
             }
+            taskKnowledgeTrail.visitHost(caller.executionId(), site);
             runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), opened.get(), site);
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "tab_id", opened.get(), "site", site)));
         } catch (ApiException ex) {

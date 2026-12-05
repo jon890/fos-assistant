@@ -27,6 +27,7 @@ import { HandoffCard } from "./handoff-list";
 import { HandoffBrowser } from "./handoff-browser";
 import { ConnectionCard } from "./connection-card";
 import { LoginCard } from "./login-card";
+import { EMPTY_SHARE, mergeShare, type LoginShare } from "./use-login-share";
 
 /** 대화마다 마지막으로 읽은 목록이다. `ok` 는 읽기에 성공했는지다. 실패한 첫 읽기는 빈 목록으로 둔다. */
 type Loaded = { conversationId: string; handoffs: Handoff[]; ok: boolean };
@@ -77,6 +78,18 @@ export function useConversationHandoffs({
   } | null>(null);
   const [loginJump, setLoginJump] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // 로그인 카드의 상태를 넘기기 번호별로 둔다. 응답이 끝나 카드의 자리가 바뀌어 새로 그려져도 마지막 상태와 제출 응답을 이어받는다
+  const [loginShares, setLoginShares] = useState<Record<string, LoginShare>>(
+    {},
+  );
+  const patchLogin = useCallback(
+    (id: string, patch: Partial<LoginShare>) =>
+      setLoginShares((previous) => ({
+        ...previous,
+        [id]: mergeShare(previous[id] ?? EMPTY_SHARE, patch),
+      })),
+    [],
+  );
   /** 단추를 누른 넘기기다. 서버가 닫기 전에 다시 누르지 않게 감춘다. 닫기 요청이 실패하면 다시 보인다. */
   const [hidden, setHidden] = useState<Ids | null>(null);
   /** 처음 성공한 읽기부터 본 번호다. 여기에 없는 번호가 새 카드다. */
@@ -267,6 +280,10 @@ export function useConversationHandoffs({
         jump={loginJump?.startsWith(`${handoff.handoffId}@`) ? loginJump : null}
         jumpFromNotice={entry && handoff.handoffId === latest?.handoffId}
         screenOpen={handoff.handoffId === loginScreen}
+        shared={{
+          value: loginShares[handoff.handoffId] ?? EMPTY_SHARE,
+          patch: (patch) => patchLogin(handoff.handoffId, patch),
+        }}
         error={
           loginError?.id === handoff.handoffId ? loginError.message : undefined
         }
