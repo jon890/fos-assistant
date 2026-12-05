@@ -12,7 +12,7 @@ import {
 import { cn } from "cn";
 import { formatSeconds } from "@/lib/format";
 import type { MemoryUse } from "@/lib/memory-use-api";
-import { isReadableDetail } from "@/lib/tool-label";
+import { bareName, isReadableDetail } from "@/lib/tool-label";
 import { Markdown } from "@/components/chat/markdown";
 import { ActivityKindIcon } from "./activity-icon";
 import { memoryLines } from "./activity-memory";
@@ -195,6 +195,8 @@ export function ActivityTimeline({
               {/* 명령과 도구 결과의 원본은 JSON 이나 내부 경로라 대화 화면에서는 그리지 않는다. */}
               {item.kind === "tool" &&
               item.detail &&
+              (bareName(item.name) !== "task_knowledge_read" ||
+                item.state === "done") &&
               isReadableDetail(item.name) ? (
                 <p className="break-words text-muted-foreground">
                   {item.detail}

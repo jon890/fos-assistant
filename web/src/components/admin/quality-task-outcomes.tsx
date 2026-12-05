@@ -123,6 +123,11 @@ export function QualityTaskOutcomes() {
                     >
                       <TableCell className="px-3">
                         {week.weekStart} 주
+                        {week.playbookVersions?.length ? (
+                          <div className="text-xs text-muted-foreground">
+                            작업 지식 {week.playbookVersions.join(", ")}
+                          </div>
+                        ) : null}
                       </TableCell>
                       <TableCell className="px-3 text-right tabular-nums">
                         {NUMBER.format(week.tasks)}

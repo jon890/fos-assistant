@@ -56,32 +56,16 @@ test("검색 주소는 검색어만 싣고 페이지 인자가 없다", () => {
   expect(url.searchParams.get("query")).toBe("물티슈 100매");
 });
 
-test("화면 분류는 로그인 호스트, 기기 확인 경로, 캡차 요소를 가린다", () => {
-  expect(
-    classifyPage({
-      href: "https://nid.naver.com/nidlogin.login",
-      captcha: false,
-    }),
-  ).toBe("login");
-  expect(
-    classifyPage({
-      href: "https://nid.naver.com/login/ext/deviceConfirm",
-      captcha: false,
-    }),
-  ).toBe("device_check");
-  expect(
-    classifyPage({
-      href: "https://search.shopping.naver.com/ns/search",
-      captcha: true,
-    }),
-  ).toBe("captcha");
-  expect(
-    classifyPage({
-      href: "https://smartstore.naver.com/a/products/1",
-      captcha: false,
-    }),
-  ).toBe("ok");
+test("화면 분류는 사이트 주소가 아니라 보이는 비밀번호 칸과 캡차 요소로 가린다", () => {
+  expect(classifyPage({ login_form: true, captcha: false })).toBe("login");
+  // 비밀번호 칸과 캡차가 함께 보이는 로그인 화면은 로그인이다.
+  expect(classifyPage({ login_form: true, captcha: true })).toBe("login");
+  expect(classifyPage({ login_form: false, captcha: true })).toBe("captcha");
+  // 로그인 호스트의 기기 확인 화면처럼 두 신호가 없는 화면은 분류가 정상이고, 기대한 칸이 없으면 읽기가 예상 밖 화면으로 넘긴다.
+  expect(classifyPage({ login_form: false, captcha: false })).toBe("ok");
+  expect(classifyPage({})).toBe("ok");
   expect(humanStepError("ok")).toBeNull();
+  expect(humanStepError("login")).toBe("NAVER_SHOPPING_LOGIN_REQUIRED");
   expect(humanStepError("captcha")).toBe("NAVER_SHOPPING_CAPTCHA");
 });
 

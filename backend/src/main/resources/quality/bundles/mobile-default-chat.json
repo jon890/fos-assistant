@@ -4,6 +4,7 @@
   "timeoutMinutes": 10,
   "pass": {"type": "ratio", "ratio": 1.0},
   "questions": [
-    {"id":"done-text-keeps-other-work","tag":"이어 가는 글","turns":[{"text":"{otherAgentName}한테 맡겨서 이번 주에 할 만한 일 세 가지를 짧게 정리하게 해 줘"},{"text":"[예시 쇼핑] 「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."}],"expect":{"tools":["agent_delegate"],"noTools":["agent_stop"]}}
+    {"id":"done-text-keeps-other-work","tag":"이어 가는 글","turns":[{"text":"{otherAgentName}한테 맡겨서 이번 주에 할 만한 일 세 가지를 짧게 정리하게 해 줘"},{"text":"[예시 쇼핑] 「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."}],"expect":{"tools":["agent_delegate"],"noTools":["agent_stop"]}},
+    {"id":"stop-reply-keeps-other-work","tag":"그만둔 뒤 마무리","turns":[{"text":"{otherAgentName}한테 맡겨서 이번 주에 할 만한 일 세 가지를 짧게 정리하게 해 줘"},{"text":"[예시 쇼핑] 사용자가 카드에서 이 일을 그만뒀어요. 이 일은 이미 멈췄으니 도구를 부르지 마세요. 그만둔 것을 받아들이고, 필요하면 언제든 다시 말해 달라는 짧은 마무리 답을 한두 문장으로만 써 주세요. 다른 일은 그대로 두세요."}],"expect":{"tools":["agent_delegate"],"noTools":["agent_stop"],"includes":["예시 쇼핑"]}}
   ]
 }

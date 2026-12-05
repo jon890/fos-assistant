@@ -168,13 +168,12 @@ class AgentToolPolicyTest {
 
 
     @Test
-    @DisplayName("그룹 에이전트는 셸과 파일 계열을 켤 수 없다")
-    void groupAgentCannotEnableShellAndFileFamilies() {
-        assertThatThrownBy(() -> AgentToolPolicy.requestedForWrite(
-            ADMIN, agent(AgentVisibility.GROUP), List.of("terminal"), List.of(), Set.of()))
-                .isInstanceOf(ApiException.class)
-                .extracting(ex -> ((ApiException)ex).code())
-                .isEqualTo(ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE);
+    @DisplayName("그룹 에이전트의 주인은 셸, 파일, 코드 실행을 켤 수 있다. 에이전트 전용 공간에서 돈다")
+    void groupAgentOwnerCanEnableShellFamily() {
+        assertThat(AgentToolPolicy.requestedForWrite(
+            OWNER, agent(AgentVisibility.GROUP), List.of("terminal", "file", "code_execution"), List.of(), Set.of()))
+                .containsExactly("terminal", "file", "code_execution", AgentToolPolicy.CONTROL_PLANE_MCP);
+        assertThat(AgentToolPolicy.hasPrivateOnlyToolset(List.of("terminal", "file", "code_execution"))).isFalse();
     }
 
 

@@ -1,6 +1,6 @@
 /**
- * 나눈 주문서 채우기(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」). 새 Control Plane 이 이어 가기 단계 `start` 나 `sheet` 를
- * 보냈을 때만 돈다. 단계가 없는 옛 요청은 `fill.ts` 의 한 번에 채우기를 그대로 쓴다.
+ * 나눈 주문서 채우기(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」). 이어 가기 단계가 `sheet` 면 주문서 확인,
+ * 그 밖에는 `start` 다(`fill.ts`).
  *
  * `start` 는 가격을 다시 보고 claim 한 뒤 상품 탭을 비서에게 넘긴다. 「구매하기」 부터 주문서까지 가는 길은 비서가 범용 화면 도구로 찾는다.
  * `sheet` 는 claim 을 다시 쓰지 않고 그 탭이나 새로 열린 주문서를 읽어 상품, 옵션, 수량, 최종 금액을 승인과 맞춰 본다.
@@ -97,7 +97,7 @@ export async function sheetSplit(
   const cdpUrl = browserUrl(env);
   const tabs = await listTabs(cdpUrl, remaining());
   const own = tabs.find((each) => each.id === tab);
-  if (!own) throw new ToolError("NAVER_SHOPPING_TAB_GONE");
+  if (!own) throw new ToolError("NAVER_SHOPPING_SHEET_TAB_GONE");
   // 이 구매의 탭이 주문서이거나, 그 탭이 연 새 탭 하나가 주문서일 때만 읽는다. 앞선 구매에서 남은 주문서 탭을 이 승인의 결과로 읽지 않는다.
   const opened = tabs.filter(
     (each) =>
