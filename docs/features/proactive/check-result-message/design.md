@@ -15,7 +15,7 @@
 | REQ6 | 실패한 플러그인 도구 호출과 결과 블록의 확인하지 못한 출처 글을 아래 "확인하지 못한 출처" 규칙으로 줄로 만든다. 플러그인을 알면 연결 화면 링크를 붙인다 |
 | REQ7 | 남길지는 다섯 칸(새 발견, 질문, 확인하지 못한 출처, 제안 수, 기다리는 승인 수)이 모두 비었는지로 정한다. 비면 적지 않는다. 살펴보기 줄과 보고는 지금처럼 남아 "마지막 살펴보기" 가 갱신된다 |
 | REQ8 | 바로 보이는 줄의 글은 Control Plane 이 만든다. 모델의 `summary` 와 블록 밖 글은 읽지 않는다. 화면은 줄 글을 텍스트 노드로만 그리고, 링크는 정해진 종류(원문, 연결 화면, 승인)만 그린다 |
-| REQ9 | 끝날 때 그 트리의 남은 승인 수(`CheckReportApprovalSource.pendingPublicIds`)를 세어 "승인을 기다리는 일 N건" 줄과 점검 자리로 가는 링크를 둔다 |
+| REQ9 | 끝날 때 그 트리의 남은 승인 수(`CheckReportApprovalSource.waitingCount`)를 세어 "승인을 기다리는 일 N건" 줄과 점검 자리로 가는 링크를 둔다 |
 | REQ12 | (PR2) 점검 자리의 이어진 답은 `proactive` 가 구현하는 `chat` 의 port 가 결과 메시지로 만든다. 블록이 있으면 PR1 과 같은 줄, 없으면 앞부분 세 줄이다 |
 
 ## 책임과 경계
@@ -24,10 +24,10 @@
 
 | 모듈 | 이번에 갖는 것 |
 | --- | --- |
-| `chat.conversation` | 결과 메시지의 머리와 JSON 모양(`RoomLines`), 읽을 수 있는 글로 바꾸는 규칙. 옮긴 줄 판정(`isTransfer`)이 새 머리도 옮긴 줄로 본다 |
+| `chat.conversation` | 결과 메시지의 머리(`RoomLines.RESULT_HEAD`), JSON 모양과 읽을 수 있는 글로 바꾸는 규칙(`domain.RoomResult`, `domain.RoomResults`). 옮긴 줄 판정(`RoomLines.isTransfer`)이 새 머리도 옮긴 줄로 본다 |
 | `chat.nextturn` | `RoomNotices.result` 가 결과 메시지를 적는다(PR1). 점검 자리에서 이어진 답은 port 로 `proactive` 에 물어 결과 메시지로 적는다(PR2). 보관함 대화의 답은 지금의 옮긴 줄 그대로다 |
 | `chat.reply`, `chat.turn` | 결과 메시지를 집은 답장의 인용 글과 답장 상자 앞부분을 읽을 수 있는 글에서 만든다 |
-| `proactive.check` | 결과 블록 판정 뒤의 재료를 끝날 때까지 들고, 출처 사실과 제안 수, 승인 수를 모아 결과 메시지를 만든다. 지금의 `CheckRoomSummary` 를 이 일로 바꾼다(PR1). 점검 자리의 이어진 답을 결과 메시지로 만드는 port 를 구현한다(PR2) |
+| `proactive.check` | 결과 블록 판정 뒤의 재료를 끝날 때까지 들고, 출처 사실과 제안 수, 승인 수를 모아 결과 메시지를 만든다(`CheckResultMessages`, 줄 규칙은 `CheckResultLines`). 옛 요약 줄(`CheckRoomSummary`)을 이 일로 바꿨다(PR1). 점검 자리의 이어진 답을 결과 메시지로 만드는 port 를 구현한다(PR2) |
 | `usage.execution` | 실행 트리의 도구 사건을 도구 이름마다 성공과 실패로 모은 조회. `ConnectorToolName` 에 플러그인 id 를 더한다 |
 | `connector` | `ConnectorToolNameLookup` 이 플러그인 id 를 채운다. 카탈로그 캐시로 플러그인 아이콘을 주는 가벼운 조회를 둔다. 살펴보기 트리의 기다리는 승인 수를 센다 |
 | `task` | `EventWatchPoller` 가 `EventBatch` 에 플러그인 id 를 넣는다 |
@@ -77,7 +77,7 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 | `agent` | 쓸 때의 에이전트 이름표 `{code, name, icon, color}`. 화면의 `AgentIdentity` 와 같은 모양이다. 에이전트를 지워도 이름이 남는다(스펙 DECISION16) |
 | `lines` | 바로 보이는 줄의 차례. 아래 "줄" |
 | `rootExecutionId` | 제안 카드를 붙이는 열쇠. 그 결과를 낸 turn 의 루트 실행 번호다 |
-| `detail` | 자세히 보기의 Markdown. `CHECK` 는 지금 점검 답의 렌더링(`CheckAnswerRenderer.render`), `CHECK_ANSWER` 는 답 전문이다. 그림 경로는 지금처럼 `MediaPathMask.strip` 으로 가린다 |
+| `detail` | 자세히 보기의 Markdown. `CHECK` 는 지금 점검 답의 렌더링(`CheckAnswerRenderer.render`), `CHECK_ANSWER` 는 결과 블록 태그 앞까지의 답 글이다(읽지 못한 블록의 JSON 을 보이지 않는다). 그림 경로는 지금처럼 `MediaPathMask.strip` 으로 가린다 |
 
 줄 하나는 `{type, text, source, link}` 다.
 
@@ -86,13 +86,13 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 - `source`: 아이콘 정보. `{kind: PLUGIN, connectorId, title}`, `{kind: WEB}`, `{kind: UNKNOWN}`, `{kind: WARNING}`(플러그인을 모르는 실패) 가운데 하나다. 질문, 승인, 제안 줄은 종류마다 정한 아이콘이라 비어 있다
 - `link`: `{kind: ORIGINAL, url}`, `{kind: CONNECTIONS}`, `{kind: APPROVAL, conversationId}` 가운데 하나이거나 없다. 주소는 화면이 종류로 만든다. `ORIGINAL` 의 `url` 은 판정을 통과한 `http`, `https` 주소이고 화면도 지금 링크 검사를 한 번 더 한다
 
-**읽을 수 있는 글.** `RoomLines` 가 JSON 을 사람이 읽는 글로 바꾼다. 첫 줄은 "<에이전트 이름> 의 결과", 그다음 줄마다의 `text`, 빈 줄, `detail` 이다. 답장의 인용 글(`ReplyInput.appendQuote`)과 답장 상자의 앞부분(`ReplyViews.excerpt`)이 이 글을 쓴다. 화면의 답장 상자 앞부분(`web/src/lib/reply.ts`)도 같은 규칙의 함수를 `lib/room.ts` 에 두어 쓴다. 그래서 답장하기는 바로 보이는 줄과 자세히 보기를 함께 집는다(스펙 DECISION20).
+**읽을 수 있는 글.** `RoomResults.readable` 이 JSON 을 사람이 읽는 글로 바꾼다. 첫 줄은 "<에이전트 이름> 의 결과", 그다음 줄마다의 `text`, 빈 줄, `detail` 이다. 답장의 인용 글(`ReplyInput.appendQuote`)과 답장 상자의 앞부분(`ReplyViews.excerpt`)이 이 글을 쓴다. 화면의 답장 상자 앞부분(`web/src/lib/reply.ts`)도 같은 규칙의 함수를 `lib/room.ts` 에 두어 쓴다. 그래서 답장하기는 바로 보이는 줄과 자세히 보기를 함께 집는다(스펙 DECISION20).
 
 머리 글은 `RoomLines` 와 `web/src/lib/room.ts` 에 같은 값으로 두고, 지금 `test/repo/room-notice.test.ts` 가 두 글자를 대조하는 것처럼 새 머리도 대조한다.
 
 ### 결과 메시지를 남기는 때(PR1)
 
-**결과 블록 판정과 결과 메시지 작성을 나눈다.** 지금은 `ProactiveCheckResults.answer` 가 요약(`CheckRoomSummary`)을 정하고, 무소식과 예약 침묵이면 요약을 만들지 않는다. 바꾼 뒤에는 `answer` 가 블록을 읽으면 결과 메시지의 재료(새 발견의 판정 결과, 질문, 확인하지 못한 출처 글, 자세히 보기 Markdown)를 늘 들고, 남길지는 끝날 때 정한다. 점검 자리의 답, 무소식 알림 줄, 보고, 사건 알림 수는 지금 규칙 그대로다.
+**결과 블록 판정과 결과 메시지 작성을 나눈다.** 바꾸기 전에는 `ProactiveCheckResults.answer` 가 요약(`CheckRoomSummary`)을 정하고, 무소식과 예약 침묵이면 요약을 만들지 않았다. 지금은 `answer` 가 블록을 읽으면 결과 메시지의 재료(새 발견의 판정 결과, 질문, 확인하지 못한 출처 글, 자세히 보기 Markdown)를 늘 들고, 남길지는 끝날 때 정한다. 점검 자리의 답, 무소식 알림 줄, 보고, 사건 알림 수는 지금 규칙 그대로다.
 
 끝날 때(`ProactiveCheckService.finish` 의 `returned` 갈래) 차례는 이렇다.
 
@@ -116,9 +116,9 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 
 블록을 읽지 못했거나 멈춘 살펴보기는 지금처럼 결과 메시지를 남기지 않는다. 그 사이 남은 승인은 기본 대화의 다른 대화 승인 자리에, 제안은 대화 맨 아래 카드로 보인다. 검사하지 않은 결과를 메시지로 만들지 않는 지금 규칙(ADR-081)을 지키려고 감수한다.
 
-그래서 아래가 지금과 달라진다.
+그래서 아래가 바꾸기 전과 달라졌다.
 
-| 경우 | 지금 | 바꾼 뒤 |
+| 경우 | 바꾸기 전 | 지금 |
 | --- | --- | --- |
 | 단추 살펴보기가 이미 알린 발견만 다시 봄 | "새로 알릴 것은 없어요" 요약 줄 | 남기지 않는다 |
 | 단추 살펴보기가 무소식이고 제안만 냄 | 기본 대화에 남는 것 없음(점검 자리의 무소식 알림 줄뿐) | 결과 메시지와 제안 카드 |
@@ -149,8 +149,8 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 | 승인 | 사람을 기다리는 승인이 있으면 "승인을 기다리는 일 N건" 과 아래 "승인 줄" 의 링크 |
 | 제안 | 그 트리가 낸 `PROPOSED` 줄이 있으면 "할 일 N건을 제안했어요" |
 
-조사는 이름의 끝 받침으로 고른다. Java 에는 `connector.action.ConnectorWorkLogs` 안에 같은 판정이 있으니 `shared` 의 문자열 도우미로 옮겨 함께 쓴다. 웹의 `web/src/lib/korean-particle.ts` 와 같은 규칙이다.
-모델이 쓴 글(제목, 질문, 출처 글)은 공백을 한 칸으로 합치고 줄마다 길이 상한에서 자른다. 상한 값은 지금 `CheckRoomSummary.TITLE_MAX` 처럼 구현 계획에서 정한다.
+조사는 이름의 끝 받침으로 고른다. Java 는 `connector.action.ConnectorWorkLogs` 에 있던 판정을 `shared.util.KoreanParticles` 로 옮겨 함께 쓴다. 웹의 `web/src/lib/korean-particle.ts` 와 같은 규칙이다.
+모델이 쓴 글(제목, 질문, 출처 글)은 공백을 한 칸으로 합치고 줄마다 길이 상한에서 자른다. 상한 값은 `CheckResultLines` 의 상수(제목, 질문, 출처 글마다 하나)가 갖는다.
 
 **발견의 출처 아이콘.** 아래 차례로 처음 맞는 것을 쓴다.
 
@@ -179,15 +179,10 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 
 ### 승인 줄(PR1)
 
-**승인 카드는 옮기지 않고, 그 카드가 보이는 자리로 가는 링크만 둔다(스펙 DECISION27).** 점검 자리의 승인이 보이는 자리는 지난 대화 정리 PR2 가 바꾼다.
+**승인 카드는 옮기지 않고, 그 카드가 보이는 자리로 가는 링크만 둔다(스펙 DECISION27).** 지난 대화 정리 PR2 뒤로 점검 자리의 승인 카드는 기본 대화 맨 아래의 "살펴보기에서 확인할 일" 절(`ElsewhereSection`)에 그려지고, 승인 줄 링크는 같은 화면 안의 그 카드로 스크롤한다.
 
-| 때 | 점검 자리 승인의 자리 | 승인 줄 링크 |
-| --- | --- | --- |
-| 지난 대화 정리 PR2 앞(지금 main) | 기본 대화 맨 아래의 다른 대화 줄(`ElsewhereLines`). 누르면 그 자리 주소에 할 일 진입 값을 붙여 연다 | 같은 주소. 승인을 처리해 정리기가 자리를 지운 뒤 누르면 지금의 "대화를 찾지 못했어요" 화면이다 |
-| 지난 대화 정리 PR2 뒤 | 기본 대화 맨 아래의 "살펴보기에서 확인할 일" 절(`ElsewhereSection`)에 카드가 그려진다. 기본 대화 밖 주소는 기본 대화로 넘어간다 | 같은 화면 안의 그 자리 카드로 스크롤한다 |
-
-- 링크를 만드는 일은 다른 대화 승인 자리를 그리는 코드와 같은 파일의 함수 하나로 둔다. 자리를 바꾸는 PR(지난 대화 정리 PR2, 옆 패널 없애기)이 그 함수 한 곳만 고치면 된다. 결과 메시지 PR1 이 어느 쪽 main 에서 구현되든 그때의 자리를 따른다.
-- 수는 끝날 때의 값이고, 다른 대화 승인 자리와 같은 기준으로 센다. 주인이 아직 확인하지 않은 `PENDING` 과 `UNKNOWN` 이다(`ElsewhereWaits.WAITING`). 지금 `CheckReportApprovalSource.pendingPublicIds` 는 `PENDING` 만 세므로, 같은 port 에 그 트리의 기다리는 승인 수를 주는 메서드를 더하고 `connector` 가 `ElsewhereWaits` 와 같은 상태 묶음으로 구현한다.
+- 링크는 그 절을 그리는 `elsewhere-section.tsx` 의 `elsewhereHref` 한 함수가 만든다. 자리를 바꾸는 PR(옆 패널 없애기)이 그 함수 한 곳만 고치면 된다.
+- 수는 끝날 때의 값이고, 다른 대화 승인 자리와 같은 기준으로 센다. 주인이 아직 확인하지 않은 `PENDING` 과 `UNKNOWN` 이다(`ElsewhereWaits.WAITING`). `CheckReportApprovalSource.pendingPublicIds` 는 `PENDING` 만 세므로, 같은 port 의 `waitingCount` 가 그 트리의 기다리는 승인 수를 주고 `connector` 가 `ElsewhereWaits` 와 같은 상태 묶음으로 구현한다.
 - 승인을 처리한 뒤에도 줄의 글은 그대로 남는다. 처리가 끝나 카드가 사라진 뒤 링크를 누르면 스크롤할 카드가 없어 그 자리에 머문다.
 
 ### 화면
@@ -210,9 +205,11 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 - 블록이 있는데 다섯 칸이 모두 비면 PR1 과 같이 남기지 않는다. 블록이 없을 때만 `CHECK_ANSWER` 다.
 - 화면은 `CHECK_ANSWER` 의 `detail` 에서 첫 선택 카드나 결과 카드 앞까지를 `AnswerBody` 로 그리고 세 줄 높이(`line-clamp-3`)로 자른다(스펙 DECISION29). 카드로 시작하면 바로 보이는 글이 없고 자세히 보기만 있다.
 
-### 함께 고칠 문서
+### 함께 고친 문서
 
-| PR | 문서 | 고칠 것 |
+구현 PR 에서 모두 고쳤다. 개인 지식 그래프의 줄 종류는 그 기능의 PR2 가 더한다.
+
+| PR | 문서 | 고친 것 |
 | --- | --- | --- |
 | PR1 | [먼저 살펴보기 README](../proactive/README.md) 의 "대화에 남는 것" | 요약 알림 줄을 결과 메시지로 바꾸고, 남기는 때를 다섯 칸 판정으로 고친다 |
 | PR1 | [지난 대화 정리 설계](../../chat/history-removal/design.md) 의 "기본 대화의 요약 알림 줄(PR1)" | 이 설계로 바뀌었다는 줄을 단다 |
@@ -225,7 +222,7 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 
 ## 실패와 일관성
 
-- **쓰기 실패.** 결과 메시지는 지금 요약 줄처럼 원본이 커밋된 뒤 새 트랜잭션에서 적고, 실패하면 로그만 남긴다. 살펴보기 줄, 보고, 제안은 이미 저장돼 있다. 제안 카드는 결과 메시지가 없어도 대화 맨 아래에 보인다.
+- **쓰기 실패.** 결과 메시지는 지금 요약 줄처럼 원본이 커밋된 뒤 새 트랜잭션에서 적고, 실패하면 로그만 남긴다. 승인 뒤 이어진 답의 결과 메시지를 만들다 실패해도 로그만 남기고 옮긴 줄로 적지 않는다. 검사하지 않은 블록이 섞인 답을 내보내지 않기 위해서다. 살펴보기 줄, 보고, 제안은 이미 저장돼 있다. 제안 카드는 결과 메시지가 없어도 대화 맨 아래에 보인다.
 - **센 값과 지금 상태.** 제안 수와 승인 수는 끝날 때의 값이다. 카드 자체는 할 일 응답과 승인 응답이 지금 상태로 그린다.
 - **출처 사실을 읽지 못함.** 도구 사건이나 플러그인 카탈로그를 읽지 못하면 확인 줄과 플러그인 실패 줄 없이 적는다. 플러그인 이름을 모르는 실패 글은 경고 줄로 남는다. 결과 메시지 전체를 버리지 않는다.
 - **배포 차례.** 새 머리의 줄을 그리지 못하는 화면이 새 줄을 받으면 JSON 이 회색 줄 글로 보인다. 화면과 Control Plane 이 한 번에 배포되므로 PR1 은 둘을 한 PR 에 담는다. PR1 이 크기 상한을 넘어 계획이 나누면, 화면이 새 머리를 읽는 PR 을 먼저 머지한다.
@@ -246,6 +243,8 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 | 실제 모양 | 살펴보기는 묶음 문항이 타지 않는다. 배포 뒤 사람 계정으로 단추 살펴보기를 한 번 돌려 본다(스펙 "요구사항과 인수 조건") |
 
 ## 다른 기능과의 의존
+
+개인 지식 그래프 PR2 와 옆 패널 없애기 스펙 말고는 모두 main 에 머지됐다. 아래는 겹친 곳을 어떻게 정했는지의 기록이다.
 
 | 기능 | 겹치는 곳 | 정한 것 |
 | --- | --- | --- |

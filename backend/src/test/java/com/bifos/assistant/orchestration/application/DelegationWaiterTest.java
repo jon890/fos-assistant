@@ -7,7 +7,9 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.orchestration.application.dto.DelegationWait;
+import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
@@ -44,7 +46,8 @@ class DelegationWaiterTest {
     void setUp() {
         LiveProperties<DelegationProperties> properties = LiveProperties.fixed(DelegationProperties.class,
             new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), waitMax));
-        waiter = new DelegationWaiter(delegations, turns, checkGuard, properties, executions, clock);
+        waiter = new DelegationWaiter(delegations, turns, checkGuard, properties, executions, clock, mock(DelegatedSubtaskRepository.class),
+            mock(WorkViews.class), mock(WorkFinisher.class), mock(WorkResultSource.class), mock(AgentService.class));
     }
 
 

@@ -5,7 +5,7 @@
   남은 승인 칸은 모델이 아니라 실행 트리의 실제 승인 카드에서 채운다.
 - **문제 후보 추가**: [ADR-093](ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md)에 따라 결과 버전 3의 `problemCandidates` 를 읽어 검사한다. 후보는 대화에 그리지 않는다.
 - **발견 저장 개정(2026-11-05)**: 발견을 `proactive_check_finding` 에 저장하지 않는다. 「이미 알린 것」 판정은 같은 점검 대화의 최근 보고(`proactive_check.report_json`)가 담은 알린 발견의 주제 키와 원문 주소로 한다. 「관심 없음」 주제를 내리던 예외는 없앴다. 설계는 [`docs/features/proactive/proactive/design.md`](../../../docs/features/proactive/proactive/design.md), 대체한 결정은 [ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md) 의 「발견과 문제 후보 테이블을 지운다」 다.
-- **결과 메시지 개정(2026-12-04)**: 단추 살펴보기도 새로 알릴 것이 없으면 기본 대화에 남기지 않는다. 점검 자리에서 승인 뒤 이어진 답은 블록이 없어도 앞부분을 보인다(아직 구현하지 않았다). 설계는 [살펴보기 결과 메시지 설계](../../../docs/features/proactive/check-result-message/design.md) 이고, 근거는 그 스펙의 DECISION10 과 DECISION29 다.
+- **결과 메시지 개정(2026-12-04)**: 단추 살펴보기도 새로 알릴 것이 없으면 기본 대화에 남기지 않는다. 점검 자리에서 승인 뒤 이어진 답은 블록이 없어도 앞부분을 보인다. 설계는 [살펴보기 결과 메시지 설계](../../../docs/features/proactive/check-result-message/design.md) 이고, 근거는 그 스펙의 DECISION10 과 DECISION29 다.
 - **결정**: 먼저 살펴보기([ADR-080](../../../docs/adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))의 답은 끝에 `<fos-check-result>` 블록 하나를 둔다. 블록 안은 JSON 이다.
   Control Plane 이 그 블록을 읽어 검사하고, 대화에 남길 글은 Control Plane 이 정한 모양으로 다시 쓴다. 모델이 쓴 글은 그대로 대화에 싣지 않는다.
   칸과 상한은 [`docs/features/proactive/proactive/README.md`](../../../docs/features/proactive/proactive/README.md) 의 「결과 계약」 이 갖는다.

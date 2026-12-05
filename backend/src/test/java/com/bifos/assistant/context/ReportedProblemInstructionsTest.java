@@ -61,12 +61,12 @@ class ReportedProblemInstructionsTest {
 
 
     @Test
-    @DisplayName("절 본문에는 빈 줄이 없다")
-    void hasNoBlankLineInBody() {
+    @DisplayName("절 본문의 빈 줄은 다음 절 제목 앞에 남는다")
+    void blankLinesStayInsideTheSection() {
         String conversation = instructions(InstructionScope.CONVERSATION);
         int start = conversation.indexOf(HEADER) + HEADER.length() + 2;
-        String body = conversation.substring(start, conversation.indexOf("\n\n# ", start));
+        String body = conversation.substring(start, conversation.indexOf("\n\n# 기억", start));
 
-        assertThat(body).doesNotContain("\n\n");
+        assertThat(body).contains("\n\n").doesNotContain("\n\n# ");
     }
 }

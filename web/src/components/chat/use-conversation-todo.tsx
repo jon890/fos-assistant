@@ -30,11 +30,12 @@ import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
 import { withResultRoots } from "./result-todos";
 import { useProductOffers } from "./use-product-offers";
+import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
 import {
-  answerTaskSlots,
-  failedDeliveryRows,
-  looseTaskCards,
-} from "./todo-task-slots";
+  questionTaskCards,
+  shownAnchors,
+  taskCardPlaces,
+} from "@/lib/task-card-slots";
 
 /**
  * 사람이 확인할 카드를 대화 흐름에 놓고 위 막대 한 줄(`progress`)을 만든다. 자리 규칙은
@@ -105,15 +106,16 @@ export function useConversationTodo({
     () => new Set(tasks.cards.flatMap((card) => card.handoffIds)),
     [tasks.cards],
   );
-  // 지금 대화 안에 보이는 답의 실행 번호다. 다시 생성해 이전 버전으로 숨었거나 아직 받지 않은 답의 카드는 대화 맨 아래에 그린다.
-  const shownAnswers = useMemo(() => {
-    const ids = new Set<number>();
-    for (const { turn } of visibleTurns(turns, selectedVersions).visible)
-      if (turn.role === "ASSISTANT" && typeof turn.executionId === "number")
-        ids.add(turn.executionId);
-    if (sending && liveExecutionId !== null) ids.add(liveExecutionId);
-    return ids;
-  }, [turns, selectedVersions, sending, liveExecutionId]);
+  // 지금 대화 안에 보이는 답의 실행 번호와 사람 메시지 번호다. 다시 생성해 이전 버전으로 숨었거나 아직 받지 않은 답의 카드는 대화 맨 아래에 그린다.
+  // `/` 스킬로 맡긴 일 카드는 그 질문 아래에 붙는다(multi-task-card 스펙 DECISION31).
+  const { shownAnswers, shownQuestions } = useMemo(
+    () =>
+      shownAnchors(
+        visibleTurns(turns, selectedVersions).visible,
+        sending ? liveExecutionId : null,
+      ),
+    [turns, selectedVersions, sending, liveExecutionId],
+  );
   // 할 일 카드는 보이는 결과 메시지 아래에도 붙는다(check-result-message 설계 「할 일 제안 카드(PR1)」).
   const todoAnswers = useMemo(
     () =>
@@ -130,16 +132,11 @@ export function useConversationTodo({
     shownAnswers: todoAnswers,
   });
   // 맡긴 일 카드는 답 아래에 모두, 답이 화면에 없으면 진행 중과 확인 필요만 대화 맨 아래에 그린다. 그 카드에 딸린 승인은 카드 안에 그린다.
-  const flowTasks = useMemo(
-    () =>
-      tasks.cards.filter(
-        (card) =>
-          (card.answerExecutionId !== null &&
-            shownAnswers.has(card.answerExecutionId)) ||
-          taskActive(card),
-      ),
-    [tasks.cards, shownAnswers],
+  const places = useMemo(
+    () => taskCardPlaces(tasks.cards, shownAnswers, shownQuestions, taskActive),
+    [tasks.cards, shownAnswers, shownQuestions],
   );
+  const flowTasks = places.flow;
   const attachedApprovals = useMemo(
     () => new Set(flowTasks.flatMap((card) => card.approvalIds)),
     [flowTasks],
@@ -182,7 +179,6 @@ export function useConversationTodo({
   const askExpired = useAskExpired(askDeadline(askAnswer?.createdAt));
   const ask = askAnswer && !askExpired ? askAnswer.ask : null;
   const activeTasks = tasks.cards.filter(taskActive);
-  const looseTasks = looseTaskCards(tasks.cards, shownAnswers, taskActive);
   const elsewhereCount = tasks.elsewhere.reduce(
     (sum, waiting) => sum + waiting.approvals + waiting.handoffs,
     0,
@@ -284,6 +280,8 @@ export function useConversationTodo({
       // 기본 대화면 기본 비서 답의 이름을 숨긴다(chat-service-connection spec REQ13).
       room: conversation?.purpose === "ROOM",
       renderTasks: tasksFor,
+      renderQuestionTasks: (messageId: number | string) =>
+        questionTaskCards(tasks.cards, messageId).map(taskView),
       // 답 안에는 브라우저 카드를 먼저, 그 아래 로그인 카드를 그린다.
       renderLogins: (executionId: number | null | undefined) => [
         browserCards.cardFor(executionId),
@@ -293,7 +291,7 @@ export function useConversationTodo({
       looseCards: [
         ...handoffs.looseLogins,
         ...handoffs.looseOthers,
-        ...looseTasks.map(taskView),
+        ...places.loose.map(taskView),
         ...failedDeliveryRows(
           tasks.failedDeliveries,
           onRetryDelivery,
