@@ -277,8 +277,13 @@ function indexIn(expression: string, after: string) {
  * 시험은 칸을 바꿔 로그인 화면, 없는 카테고리, 겹친 장소, 늘지 않는 저장 수를 만든다.
  */
 export class FakeEditor {
-  docTitle = "가상블로그 : 네이버 블로그";
-  host = "blog.naver.com";
+  /**
+   * 열기 판정이 보는 화면 구조. `editor` 는 편집 칸이 있는 글쓰기 화면, `login` 은 보이는 비밀번호 칸이 있는 화면,
+   * `other` 는 둘 다 없는 예상 밖 화면(공지, 점검, 본인 확인)이다. 주소와 문서 제목은 판정에 쓰지 않는다.
+   */
+  screen: "editor" | "login" | "other" = "editor";
+  /** `screen` 이 `other` 일 때 열기 판정이 돌려주는 화면 모양. */
+  otherScreen: "form" | "notice" | "blank" = "notice";
   /** 화면을 덮은 알림의 글. 비면 알림이 없다. */
   popup = "";
   /** 알림 상자의 단추 이름. */
@@ -353,8 +358,6 @@ export class FakeEditor {
   documentUnavailable = false;
   /** 참이면 글 단추를 눌렀을 때 글 대신 로그인 화면으로 넘어간다. 읽는 도중 세션이 끝난 상황을 만든다. */
   loginOnLoad = false;
-  /** 참이면 불러오기 중 호스트는 그대로이고 문서 제목만 로그인으로 바뀐다. */
-  loginTitleOnLoad = false;
   /** 참이면 글을 불러올 때 편집기 자동저장이 그 글의 고친 시각을 1초 늦춘다. */
   autosaveOnLoad = false;
   listOpen = false;
@@ -588,10 +591,9 @@ export class FakeEditor {
       const draft = this.drafts[indexIn(finder, "tpb*s.tlist")];
       if (!this.listOpen || !draft) return null;
       return () => {
-        if (this.loginOnLoad || this.loginTitleOnLoad) {
+        if (this.loginOnLoad) {
           this.listOpen = false;
-          if (this.loginOnLoad) this.host = "nid.naver.com";
-          if (this.loginTitleOnLoad) this.docTitle = "NAVER 로그인";
+          this.screen = "login";
           return;
         }
         if (this.autosaveOnLoad) draft.modiDate += 1000;
@@ -707,7 +709,6 @@ export class FakeEditor {
         this.listStatus === 200 ? `\n${JSON.stringify(body)}` : upstreamText;
       return JSON.stringify({ status: this.listStatus, text });
     }
-    if (expression === "location.hostname") return this.host;
     if (expression.includes("getDocumentData()") && this.documentUnavailable)
       return null;
     if (expression.includes("getDocumentData()") && this.document)
@@ -749,23 +750,13 @@ export class FakeEditor {
       return new Function("sessionStorage", `return (${expression});`)(storage);
     }
     if (expression.includes("const openProbe = true")) {
-      const page = this.docTitle.includes("NAVER 로그인")
-        ? "login"
-        : this.docTitle.includes("네이버 블로그")
-          ? "editor"
-          : "other";
-      const host =
-        this.host === "nid.naver.com"
-          ? "login"
-          : this.host === "blog.naver.com"
-            ? "blog"
-            : "other";
-      const prepared = host === "blog" ? 1 : 0;
+      const page = this.screen;
+      const prepared = page === "editor" ? 1 : 0;
       return {
         page,
-        host,
+        ...(page === "other" ? { screen: this.otherScreen } : {}),
         reason:
-          page === "login" || host === "login"
+          page === "login"
             ? "login_required"
             : page !== "editor"
               ? "page_loading"
