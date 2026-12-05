@@ -2,8 +2,8 @@
 
 import { createContext, useContext } from "react";
 import { cn } from "cn";
+import { AgentAvatar } from "@/components/agent/agent-avatar";
 import {
-  AgentBadge,
   AnswerAgentProvider,
   useAnswerAgent,
   type AgentIdentity,
@@ -47,7 +47,14 @@ export function AssistantRow({
           )}
           {...props}
         >
-          {hideName ? null : <AgentBadge agent={agent} />}
+          {hideName ? null : (
+            <AgentAvatar
+              agent={agent}
+              mood="idle"
+              motion="still"
+              className="size-8"
+            />
+          )}
           <div className="min-w-0">
             <div className="mb-1 flex min-h-8 min-w-0 items-center gap-2">
               {hideName ? null : (

@@ -52,10 +52,12 @@ test("기본 비서의 답에는 이름표가 없고 다른 에이전트의 답�
     const answers = page.getByTestId("assistant-message");
     await expect(answers).toHaveCount(2);
     await expect(answers.first().getByTestId("answer-agent-name")).toHaveCount(0);
-    await expect(answers.first().getByTestId("agent-badge")).toHaveCount(0);
+    await expect(answers.first().locator(":scope > .agent-avatar")).toHaveCount(0);
     await expect(answers.last().getByTestId("answer-agent-name")).toHaveText(
       "이름 검사 쇼핑",
     );
+    // `@` 맡김 답 옆 이름표는 원 배지가 아니라 맡은 에이전트의 움직이지 않는 젤리다(assistant-presence spec REQ6).
+    await expect(answers.last().locator(":scope > .agent-avatar svg")).toHaveAttribute("data-motion", "still");
     if (testInfo.project.name !== "mobile") {
       await expect(page.getByTestId("header-presence")).toHaveCount(1);
       // 넓은 화면 머리 줄은 가운데에 지은 이름을 보이고, 에이전트 이름 줄은 없다(assistant-presence spec REQ3).
