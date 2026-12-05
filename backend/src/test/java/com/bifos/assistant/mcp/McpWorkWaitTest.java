@@ -129,7 +129,7 @@ class McpWorkWaitTest {
     @DisplayName("상한 안에 모든 하위 작업이 끝나면 줄마다의 결과를 도구 응답으로 받고 자동 결과 답은 열리지 않는다")
     void returnsEveryResultWhenWorkEndsWithinLimit() throws Exception {
         String root = McpCallSigner.newRoot();
-        turn(root);
+        AgentExecution answer = turn(root);
 
         JsonNode result = result(call("agent_delegate_steps", stepsArguments(json.createArrayNode()
             .add(step("a", "조회", "운동화를 찾아 줘", TARGET_CODE))
@@ -141,7 +141,11 @@ class McpWorkWaitTest {
         });
         assertThat(result.has("note")).as("받아 간 결과는 따로 오지 않는다").isFalse();
         long workId = result.path("work_id").asLong();
-        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).allMatch(row -> row.workFinishedAt() != null);
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).allSatisfy(row -> {
+            assertThat(row.workFinishedAt()).isNotNull();
+            AgentExecution run = executions.findById(row.currentExecutionId()).orElseThrow();
+            assertThat(run.resultReceivedByExecutionId()).as("기억 카드가 받아 간 답에 붙는다").isEqualTo(answer.id());
+        });
         Thread.sleep(500);
         assertThat(stub().received()).as("자동 결과 답이 Hermes 를 부르지 않는다").hasSize(2);
     }

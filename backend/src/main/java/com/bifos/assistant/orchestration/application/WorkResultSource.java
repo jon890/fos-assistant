@@ -166,6 +166,17 @@ public class WorkResultSource implements AutoTurnResultSource {
     }
 
 
+    /** 맡긴 답이 도구 응답으로 일의 결과를 받아 간다. 전했다고 적고, 하위 작업 실행이 남긴 기억 카드가 그 답에 붙게 받은 실행을 적는다. */
+    @Transactional
+    public int receiveInAnswer(Long workId, Long receiverId) {
+        int marked = subtaskExecutions.markWorkDelivered(workId, clock.instant());
+        if (marked > 0) {
+            subtaskExecutions.recordWorkReceiver(workId, receiverId);
+        }
+        return marked;
+    }
+
+
     /** 결과 답을 쓸 일인가. 그만두지 않았고 끝남인 줄이 있다. */
     static boolean answers(List<DelegatedSubtask> rows) {
         return !rows.isEmpty() && rows.getFirst().workStoppedAt() == null
