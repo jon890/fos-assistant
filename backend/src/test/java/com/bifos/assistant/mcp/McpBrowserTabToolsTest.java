@@ -596,7 +596,8 @@ class McpBrowserTabToolsTest {
 
         assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("browser_page_act", "\"human_only\":true");
         assertThat(browserTools.definitions()).filteredOn(tool -> McpBrowserTabTools.ACT.equals(tool.get("name"))).singleElement()
-            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("handoff_required", "결과를 확인"));
+            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("handoff_required", "결과를 확인",
+                "그런 단추인지 판단이 어려우면", "handoff_required 는 승인을 받는 길이 아니다"));
     }
 
 
@@ -606,7 +607,7 @@ class McpBrowserTabToolsTest {
         var tools = List.of(McpBrowserTabTools.READ, McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT);
         assertThat(browserTools.definitions()).filteredOn(tool -> tools.contains(tool.get("name"))).hasSize(tools.size())
             .allSatisfy(tool -> assertThat(String.valueOf(tool.get("description")))
-                .contains("handoff_required", "확인한 사실"));
+                .contains("handoff_required", "확인한 사실", "넘기기 카드는 사용자가 그 단추를 직접 누르게 하는 것이고 승인 카드가 아니다"));
     }
 
 
