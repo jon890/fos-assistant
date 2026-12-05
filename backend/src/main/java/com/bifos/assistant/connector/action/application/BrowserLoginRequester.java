@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -69,6 +70,7 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     private final ConnectorActionBodies bodies;
     private final ServiceConnectTabs connectTabs;
     private final LoginPages pages;
+    private final LoginWaits waits;
 
 
     /**
@@ -136,10 +138,11 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         alerts.blocked(user.id(), result);
         if (connect == null) {
             Optional<ConnectorAction> open = openCard(user, origin, tabId, result.site());
-            if (open.isPresent()) {
+            // 고르는 사이 사람이 카드를 닫았으면 넘기기 시각을 바꾸지 못한다. 그때는 아래에서 새 카드를 만든다(rule-68)
+            if (open.isPresent() && touch(open.get())) {
                 // 다시 로그인이 남긴 로그인 탭(인증번호 단계 등)은 그 카드가 이어받는다. 카드가 이미 로그인 탭을 가졌으면 adopt 가 닫는다
                 logins.adopt(open.get().publicId(), user.id(), result);
-                touch(open.get());
+                waitOn(user, tabId, result.site(), open.get().handoff().tab());
                 return new ConnectRequested(REQUESTED, open.get().publicId());
             }
         }
@@ -185,16 +188,38 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     }
 
 
-    /** 이어받은 카드의 넘기기 시각을 새로 적어 웹이 그 카드를 다시 펼치게 한다. 닫혔으면 바꾸지 않는다. 실패해도 카드는 그대로 가리킨다. */
-    private void touch(ConnectorAction card) {
+    /**
+     * 다른 탭의 카드를 이어받았으면 지금 탭과 카드의 탭이 그 사이트의 카드 로그인을 기다리게 둔다. 로그인을 마치면 주소가 그대로인 두 탭을 새로
+     * 고친다({@link LoginWaits}). 카드의 탭도 두는 까닭은, 다시 로그인이 남긴 로그인 탭을 카드가 이어받으면 카드의 멈춘 탭이 지금 탭으로 바뀌기 때문이다.
+     */
+    private void waitOn(CurrentUser user, String tabId, String knownSite, String cardTab) {
+        if (cardTab.equals(tabId)) {
+            return;
+        }
+        Optional<String> site = knownSite.isEmpty() ? site(user.id(), tabId) : Optional.of(knownSite);
+        site.ifPresent(found -> {
+            waits.waitOn(user.id(), found, tabId);
+            waits.waitOn(user.id(), found, cardTab);
+        });
+    }
+
+
+    /**
+     * 이어받은 카드의 넘기기 시각을 새로 적어 웹이 그 카드를 다시 펼치게 한다. 그사이 카드가 닫혔거나 적지 못했으면 거짓이고, 부르는 쪽이 새 카드를
+     * 만든다.
+     */
+    private boolean touch(ConnectorAction card) {
         try {
-            transactions.executeWithoutResult(status -> {
-                if (actions.touchHandoff(card.id(), clock.instant()) == 1) {
-                    new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(card));
+            return Boolean.TRUE.equals(transactions.execute(status -> {
+                if (actions.touchHandoff(card.id(), clock.instant()) != 1) {
+                    return false;
                 }
-            });
+                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(card));
+                return true;
+            }));
         } catch (RuntimeException ex) {
             log.warn("open login card touch failed kind={}", ex.getClass().getSimpleName());
+            return false;
         }
     }
 

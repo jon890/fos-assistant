@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -79,8 +80,9 @@ class BrowserLoginRequesterTest {
     private final ConnectorActionBodies bodies = mock(ConnectorActionBodies.class);
     private final ServiceConnectTabs connectTabs = mock(ServiceConnectTabs.class);
     private final LoginPages pages = mock(LoginPages.class);
+    private final LoginWaits waits = mock(LoginWaits.class);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
-        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages);
+        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
 
@@ -285,12 +287,14 @@ class BrowserLoginRequesterTest {
             new LoginTab("LOGIN", "accounts.kakao.com", () -> {
             }));
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(code);
+        when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         verify(logins).adopt(open.publicId(), OWNER.id(), code);
         verify(relogin, never()).discard(anyLong(), any());
         verify(actions, never()).saveAndFlush(any());
+        verify(waits, never()).waitOn(anyLong(), anyString(), anyString());
     }
 
 
@@ -310,6 +314,25 @@ class BrowserLoginRequesterTest {
         verify(actions).touchHandoff(eq(90L), any());
         verify(logins).adopt(open.publicId(), OWNER.id(), skipped);
         verify(relogin, never()).discard(anyLong(), any());
+        verify(waits).waitOn(OWNER.id(), "kakao.com", "TAB1");
+        verify(waits).waitOn(OWNER.id(), "kakao.com", "TAB0");
+    }
+
+
+    @Test
+    @DisplayName("고른 열린 카드가 그사이 닫혀 다시 펼치지 못하면 그 카드를 가리키지 않고 새 줄을 적는다")
+    void closedOpenCardWritesNewRow() {
+        ConnectorAction open = openCard(CONVERSATION, "TAB1");
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
+        Relogin skipped = Relogin.skipped("kakao.com");
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(skipped);
+        when(actions.touchHandoff(eq(90L), any())).thenReturn(0);
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        assertThat(saved.get().toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
+        verify(logins, never()).adopt(eq(open.publicId()), anyLong(), any());
+        verify(logins).adopt(saved.get().publicId(), OWNER.id(), skipped);
     }
 
 
