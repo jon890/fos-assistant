@@ -83,10 +83,8 @@ class EventWatchPollerTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("새 항목은 쓰기 허용과 상관없이 읽기 경계의 EVENT 살펴보기 하나로 깨우고, 입력에 식별자와 원문 링크를 감싸 싣는다 (REQ4, REQ8)")
+    @DisplayName("새 항목은 읽기 경계의 EVENT 살펴보기 하나로 깨우고, 입력에 식별자와 원문 링크를 감싸 싣는다 (REQ4, REQ8)")
     void newItemsWakeOneReadOnlyEventCheck() throws InterruptedException {
-        agent.changeProactiveCheckWritesAllowed(true);
-        agents.save(agent);
         listing("m1", "m2");
 
         ProactiveCheck check = wakeOnce();

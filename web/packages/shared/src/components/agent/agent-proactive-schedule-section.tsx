@@ -11,7 +11,7 @@ import { SERVICE_TIME_ZONE_LABEL } from "../../lib/service-time.ts";
 import { formatWhen } from "../../lib/format.ts";
 import {
   describeLastCheck,
-  describeScheduleBlocker,
+  describeBlocker,
   fetchProactiveCheckSchedule,
   saveProactiveCheckSchedule,
   type ProactiveCheckSchedule,
@@ -185,7 +185,7 @@ function ScheduleBlockers({
     <ul className="flex flex-col gap-2">
       {blockers.map((blocker) => (
         <li key={blocker.code}>
-          <Notice variant="info">{describeScheduleBlocker(blocker)}</Notice>
+          <Notice variant="info">{describeBlocker(blocker)}</Notice>
         </li>
       ))}
     </ul>

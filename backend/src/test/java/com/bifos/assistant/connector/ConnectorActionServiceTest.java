@@ -503,16 +503,15 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("승인 줄을 보이고 승인해 실행하면 SURFACED, APPROVED, EXECUTION_SUCCEEDED 판단 피드백이 인자 해시와 함께 남는다")
+    @DisplayName("승인 줄을 승인해 실행하면 APPROVED, EXECUTION_SUCCEEDED 판단 피드백이 인자 해시와 함께 남는다")
     void recordsDecisionFeedbackForApprovalFlow() {
-        UUID actionId = askInWritesAllowedCheck(WRITE, ARGS).actionId();
+        UUID actionId = ask(WRITE, ARGS).actionId();
 
         service.approve(me, actionId, null);
 
         ConnectorAction row = onlyAction();
         assertThat(feedbackRows())
             .containsExactly(
-                tuple("connector_action:" + actionId, "SURFACED", "AGENT", row.argsSha256()),
                 tuple("connector_action:" + actionId, "APPROVED", "USER", row.argsSha256()),
                 tuple("connector_action:" + actionId, "EXECUTION_SUCCEEDED", "SYSTEM", row.argsSha256()));
 
@@ -522,11 +521,11 @@ class ConnectorActionServiceTest {
     @Test
     @DisplayName("승인 줄을 거절하면 REJECTED 판단 피드백이 남고 실행 결과는 남지 않는다")
     void recordsDecisionFeedbackForRejection() {
-        UUID actionId = askInWritesAllowedCheck(WRITE, ARGS).actionId();
+        UUID actionId = ask(WRITE, ARGS).actionId();
 
         service.reject(me, actionId);
 
-        assertThat(feedbackRows()).extracting(row -> row.toList().get(1)).containsExactly("SURFACED", "REJECTED");
+        assertThat(feedbackRows()).extracting(row -> row.toList().get(1)).containsExactly("REJECTED");
     }
 
 
@@ -589,23 +588,6 @@ class ConnectorActionServiceTest {
         assertThat(statusWhileExecuting.get()).as("실행하는 동안의 상태").isEqualTo("EXECUTING");
         assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
         assertThat(onlyAction().status()).isEqualTo(ActionStatus.SUCCEEDED);
-    }
-
-
-    @Test
-    @DisplayName("살펴보기 트리의 승인 줄은 대화 허락을 선언한 도구여도 대화 허락을 내지 않고, 실어 보내면 VALIDATION_FAILED 다")
-    void checkTreeActionCannotTakeConversationGrant() {
-        catalogBecomes(manifest(List.of(
-            new ConnectorTool("list_scopes", "READ", "none", null, null),
-            new ConnectorTool(WRITE, "WRITE", "required", "메모 쓰기", null, List.of(), null, Map.of(), false, true))));
-        UUID normal = ask(WRITE, ARGS).actionId();
-        UUID inCheck = askInWritesAllowedCheck(WRITE, "{\"text\":\"살펴보기\"}").actionId();
-
-        assertThat(service.listForConversation(me, CONVERSATION))
-            .extracting(ConnectorActionView::actionId, ConnectorActionView::conversationGrantAllowed)
-            .containsExactlyInAnyOrder(tuple(normal, true), tuple(inCheck, false));
-        assertCode(() -> service.approve(me, inCheck, null, true), ErrorCode.VALIDATION_FAILED);
-        verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -1890,7 +1872,8 @@ class ConnectorActionServiceTest {
 
 
     /**
-     * 쓰기 도구를 허용한 살펴보기 turn 을 루트로 둔 커넥터 에이전트의 위임 실행을 만들고, 그 실행에서 부른 새 호출 하나를 판정한다.
+     * 살펴보기 turn 을 루트로 둔 커넥터 에이전트의 위임 실행을 만들고, 그 실행에 배포 전에 만들어진 승인 줄을 준비한다. 지금은 쓰기를 허용한
+     * 살펴보기도 승인 줄을 만들지 않으므로 줄은 직접 준비한다.
      */
     private ConnectorPolicyAnswer askInWritesAllowedCheck(String tool, String args) {
         return askInCheck(tool, args, true);
@@ -1912,7 +1895,7 @@ class ConnectorActionServiceTest {
         check.attachRoot(checkTurn.id(), checkTurn.hermesSessionId());
         createdChecks.add(checks.save(check).id());
         String childRoot = "fos-" + UUID.randomUUID();
-        executions.save(AgentExecution.builder()
+        AgentExecution child = executions.save(AgentExecution.builder()
             .userId(owner.id())
             .agentId(agent.id())
             .conversationId(CONVERSATION)
@@ -1925,6 +1908,9 @@ class ConnectorActionServiceTest {
             .status(ExecutionStatus.RUNNING)
             .startedAt(started)
             .build());
+        if (allowWrites) {
+            return new ConnectorPolicyAnswer(false, "", legacyPending(child, tool, args).publicId());
+        }
         return policies.decide(
             PROFILE, childRoot, childRoot, "call_" + UUID.randomUUID(), "mcp__demo__" + tool, tool, args);
     }

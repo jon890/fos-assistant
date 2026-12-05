@@ -85,6 +85,14 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
 
 
     /**
+     * 그 실행들이 시작한 도구 가운데 이름이 {@code toolNames} 에 든 것의 수다. 도구 호출마다 시작 사건이 하나라 호출 수와 같다. 셸 사용 알림이
+     * 실행 트리의 셸 계열 호출 수를 센다(스펙 open-agent-tools REQ7).
+     */
+    long countByExecutionIdInAndEventTypeAndToolNameIn(
+        Collection<Long> executionIds, ExecutionEventType eventType, Collection<String> toolNames);
+
+
+    /**
      * 그 대화의 실행 가운데 바깥 글을 읽었을 수 있는 도구나 하위 에이전트를 시작한 것이 있는가(ADR-20261204 / memory-auto-save).
      *
      * <p>Hermes session 은 대화의 앞 turn 들을 이력으로 이어 가므로 지금 실행 하나가 아니라 대화 전체를 본다.
