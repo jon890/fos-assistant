@@ -2581,9 +2581,14 @@ components:
         category:
           type: string
         tags:
-          $ref: common.yaml#/components/schemas/JsonNode
+          type: array
+          items:
+            type: string
         blocks:
-          $ref: common.yaml#/components/schemas/JsonNode
+          type: array
+          items:
+            type: object
+            additionalProperties: true
     ContentDraftView:
       type: object
       properties:

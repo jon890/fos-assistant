@@ -1,67 +1,7 @@
 components:
   schemas:
     JsonNode:
-      type: object
-      properties:
-        string:
-          type: boolean
-        missingNode:
-          type: boolean
-        container:
-          type: boolean
-        floatingPointNumber:
-          type: boolean
-        nodeType:
-          type: string
-          enum:
-          - ARRAY
-          - BINARY
-          - BOOLEAN
-          - MISSING
-          - 'NULL'
-          - NUMBER
-          - OBJECT
-          - POJO
-          - STRING
-        integralNumber:
-          type: boolean
-        valueNode:
-          type: boolean
-        pojo:
-          type: boolean
-        number:
-          type: boolean
-        short:
-          type: boolean
-        int:
-          type: boolean
-        long:
-          type: boolean
-        double:
-          type: boolean
-        bigDecimal:
-          type: boolean
-        bigInteger:
-          type: boolean
-        textual:
-          type: boolean
-          deprecated: true
-        boolean:
-          type: boolean
-        binary:
-          type: boolean
-        empty:
-          type: boolean
-        array:
-          type: boolean
-        'null':
-          type: boolean
-        object:
-          type: boolean
-        float:
-          type: boolean
-        embeddedValue:
-          type: boolean
+      description: 임의의 JSON 값이다. 객체, 배열, 문자열, 숫자, 불리언, null 이 모두 올 수 있고 모양은 쓰는 곳의 설명이 정한다.
     UpdateToolsetsRequest:
       type: object
       properties:
