@@ -64,13 +64,13 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpBrowserTabTools {
-    public static final String TABS = "browser_tabs";
-    public static final String CLOSE = "browser_tab_close";
-    public static final String OPEN = "browser_tab_open";
-    public static final String READ = "browser_page_read";
-    public static final String ACT = "browser_page_act";
-    public static final String CLICK = "browser_page_click";
-    public static final String SCREENSHOT = "browser_page_screenshot";
+    public static final String TABS = McpBrowserTabDefinitions.TABS;
+    public static final String CLOSE = McpBrowserTabDefinitions.CLOSE;
+    public static final String OPEN = McpBrowserTabDefinitions.OPEN;
+    public static final String READ = McpBrowserTabDefinitions.READ;
+    public static final String ACT = McpBrowserTabDefinitions.ACT;
+    public static final String CLICK = McpBrowserTabDefinitions.CLICK;
+    public static final String SCREENSHOT = McpBrowserTabDefinitions.SCREENSHOT;
     /** 한 번에 묶을 단계 수의 상한이다. */
     public static final int MAX_STEPS = 20;
     /** 고를 선택지 이름의 글자 수 상한이다. 읽기 결과의 선택지 이름 상한과 같다. */

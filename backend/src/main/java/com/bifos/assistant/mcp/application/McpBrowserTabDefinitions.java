@@ -1,19 +1,12 @@
 package com.bifos.assistant.mcp.application;
 
-import static com.bifos.assistant.mcp.application.McpBrowserTabTools.ACT;
-import static com.bifos.assistant.mcp.application.McpBrowserTabTools.CLICK;
-import static com.bifos.assistant.mcp.application.McpBrowserTabTools.CLOSE;
 import static com.bifos.assistant.mcp.application.McpBrowserTabTools.MAX_CLOSE;
 import static com.bifos.assistant.mcp.application.McpBrowserTabTools.MAX_OPTION;
 import static com.bifos.assistant.mcp.application.McpBrowserTabTools.MAX_PURPOSE;
 import static com.bifos.assistant.mcp.application.McpBrowserTabTools.MAX_STEPS;
 import static com.bifos.assistant.mcp.application.McpBrowserTabTools.MAX_TEXT;
 import static com.bifos.assistant.mcp.application.McpBrowserTabTools.MAX_URL;
-import static com.bifos.assistant.mcp.application.McpBrowserTabTools.OPEN;
 import static com.bifos.assistant.mcp.application.McpBrowserTabTools.PURPOSE;
-import static com.bifos.assistant.mcp.application.McpBrowserTabTools.READ;
-import static com.bifos.assistant.mcp.application.McpBrowserTabTools.SCREENSHOT;
-import static com.bifos.assistant.mcp.application.McpBrowserTabTools.TABS;
 import static com.bifos.assistant.mcp.domain.BrowserToolNotices.SENSITIVE_ACTION;
 
 import java.util.LinkedHashMap;
@@ -27,6 +20,13 @@ import lombok.NoArgsConstructor;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class McpBrowserTabDefinitions {
+    static final String TABS = "browser_tabs";
+    static final String CLOSE = "browser_tab_close";
+    static final String OPEN = "browser_tab_open";
+    static final String READ = "browser_page_read";
+    static final String ACT = "browser_page_act";
+    static final String CLICK = "browser_page_click";
+    static final String SCREENSHOT = "browser_page_screenshot";
     private static final int MAX_TAB_ID = 64;
     private static final Map<String, Object> PURPOSE_SCHEMA = Map.of("type", "string", "minLength", 1, "maxLength", MAX_PURPOSE,
         "description", "무엇을 위한 조작인지 사람이 읽을 한 줄(예: 「소개 수정 창 열기」). 맡긴 일의 작업 과정에 그대로 보인다. "
