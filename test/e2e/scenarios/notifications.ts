@@ -5,7 +5,7 @@
  * 시나리오가 만든 줄을 찾아 본다. 끝에서 만든 작업을 지운다.
  */
 import { call, expect, expectStatus, fail, step, type Context, type Scenario } from "../harness.ts";
-import { serviceLocalDateTime } from "../../../web/src/lib/service-time.ts";
+import { serviceLocalDateTime } from "../../../web/packages/shared/src/lib/service-time.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 
 type NotificationView = {
