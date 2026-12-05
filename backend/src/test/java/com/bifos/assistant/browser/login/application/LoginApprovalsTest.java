@@ -259,6 +259,28 @@ class LoginApprovalsTest {
 
 
     @Test
+    @DisplayName("숨은 요소가 끼어 단추 번호만 밀려 누르지 못하면 같은 지문이라도 다시 판단해 밀린 번호의 단추를 누른다")
+    void refusedPressRejudgesShiftedButton() {
+        UUID key = UUID.randomUUID();
+        String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
+        LoginScreenDigest.Element shifted = new LoginScreenDigest.Element(4, "button", "button", "", "다른 방법으로 인증");
+        assertThat(approvalDigest(5, shifted).fingerprint()).isEqualTo(approvalDigest(5, OTHER).fingerprint());
+        when(elements.press(OWNER, tab, 5, OTHER)).thenReturn(false);
+        screenShows(approvalDigest(5, shifted), approvalAnswer(shifted));
+
+        LoginCardState state = approvals.action(OWNER, key, STUCK, id);
+        when(elements.press(OWNER, tab, 5, shifted)).thenReturn(true);
+        when(driver.settle(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
+        approvals.action(OWNER, key, STUCK, state.approval().actions().getFirst().id());
+
+        // 처음 화면, 누르지 못한 뒤, 누른 뒤의 화면을 한 번씩 판단한다
+        assertThat(judge.runs).hasSize(3);
+        verify(elements).press(OWNER, tab, 5, shifted);
+    }
+
+
+    @Test
     @DisplayName("다시 요청은 다시 보내는 단추가 있으면 그것만 누르고, 10초 안의 두 번째 요청은 아무것도 하지 않는다")
     void retryPressesResend() {
         UUID key = UUID.randomUUID();
