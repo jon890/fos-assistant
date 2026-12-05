@@ -222,8 +222,9 @@
   --agent-rose: #f5b3c5;
   --agent-slate-soft: #242832;
   --agent-slate: #c9cfdb;
-  --jelly-fill: #4a2e20;
-  --jelly-deep: #2e1b12;
+  /* 다크 바탕(#1f1a17)과 몸의 대비를 3 넘게 두어 어두운 화면에서도 캐릭터 윤곽이 보인다. 눈과 선(--jelly-ink)과도 대비 3 을 넘는다(assistant-presence 설계 DECISION14). */
+  --jelly-fill: #a8653f;
+  --jelly-deep: #74432b;
   --jelly-ink: #f6ebe1;
   --jelly-shine: #ffffff;
   --jelly-blush: #f2976a;
