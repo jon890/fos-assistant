@@ -85,19 +85,25 @@ public final class McpDtos {
     }
 
     /** 맡길 에이전트와 지시를 받는다. profile 과 사용자는 서명한 호출에서 정한다. */
-    record AgentDelegateArguments(String agentCode, String task, boolean withUserMessage, boolean waitForResult) {
+    record AgentDelegateArguments(String agentCode, String task, boolean withUserMessage, boolean waitForResult, String title) {
         static AgentDelegateArguments from(JsonNode arguments) {
             var withUserMessage = arguments.path("with_user_message");
             var wait = arguments.path("wait");
-            if (!Set.of("agent_code", "task", "with_user_message", "wait").containsAll(arguments.propertyNames())
-                || !optionalBoolean(withUserMessage) || !optionalBoolean(wait)
+            if (!Set.of("agent_code", "task", "with_user_message", "wait", "title").containsAll(arguments.propertyNames())
+                || !optionalBoolean(withUserMessage) || !optionalBoolean(wait) || !optionalText(arguments.path("title"))
                 || !McpRpc.text(arguments, "agent_code") || !McpRpc.text(arguments, "task")) {
                 return null;
             }
             String task = arguments.get("task").asString();
             return task.isBlank() || task.length() > McpToolService.TASK_MAX_CHARS ? null
                 : new AgentDelegateArguments(arguments.get("agent_code").asString(), task,
-                    withUserMessage.asBoolean(false), wait.asBoolean(true));
+                    withUserMessage.asBoolean(false), wait.asBoolean(true),
+                    arguments.path("title").isString() ? arguments.get("title").asString() : null);
+        }
+
+
+        private static boolean optionalText(JsonNode value) {
+            return value.isMissingNode() || value.isNull() || value.isString();
         }
 
 

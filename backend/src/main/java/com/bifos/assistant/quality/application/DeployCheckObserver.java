@@ -22,6 +22,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ConversationRootExecutions;
+import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -50,6 +51,7 @@ class DeployCheckObserver {
     private final ResultDeliveryReads deliveries;
     private final ArtifactVaultFinder vault;
     private final ConnectorActionRepository connectorActions;
+    private final ExecutionContextSourceRepository contextSources;
 
 
     /** 그 대화의 루트 실행이다. 만든 순서다. 사진 조회의 두 turn, 위임의 자동 turn 이 모두 든다. */
@@ -198,7 +200,8 @@ class DeployCheckObserver {
                 tools,
                 children,
                 kinds,
-                approvalRequested));
+                approvalRequested,
+                tree.isEmpty() ? List.of() : contextSources.taskKnowledgeRefs(tree.stream().map(AgentExecution::id).toList())));
         }
         int vaultRows = vault.putIdsOf(evaluation.id(), conversationId).size();
         boolean delivered = delegationDelivered(conversationId, rootIds, descendants);
