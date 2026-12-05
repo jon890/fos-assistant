@@ -238,7 +238,10 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
                 return CompletableFuture.completedFuture(
                     JSON.readTree("{\"currentIndex\":1,\"entries\":[{\"id\":11},{\"id\":12}]}"));
             }
-            String response = responses.get(method);
+            // 사진 뒤 문서 주소 확인이다. 정하지 않으면 읽기 식 답과 같은 문서에 있다
+            String response = "Runtime.evaluate".equals(method) && "location.href".equals(params.get("expression"))
+                ? responses.getOrDefault("location.href", "{\"result\":{\"value\":\"https://mail.example.com/inbox\"}}")
+                : responses.get(method);
             return CompletableFuture.completedFuture(response == null ? JSON.createObjectNode() : JSON.readTree(response));
         }
 

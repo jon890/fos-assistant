@@ -160,6 +160,11 @@ public class BrowserTabControl {
             if (data.isEmpty()) {
                 throw new IllegalStateException("screenshot missing");
             }
+            // 찍는 사이 다른 문서로 옮겨 갔으면 읽은 문서와 다른 화면이라 버린다. 주소를 확인하지 못해도 버린다
+            String after = BlockedSites.host(evaluate(connection, context, "location.href").path("result").path("value").asString(""));
+            if (!after.equals(read.site())) {
+                return PageRead.failed(PageReadStatus.PAGE_CHANGED);
+            }
             return data.length() > MAX_SCREENSHOT_BASE64 ? PageRead.failed(PageReadStatus.TOO_LARGE) : PageRead.image(read.site(), data);
         });
     }

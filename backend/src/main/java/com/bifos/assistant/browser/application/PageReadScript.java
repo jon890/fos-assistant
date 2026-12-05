@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.shared.util.Sha256;
 import java.io.IOException;
@@ -179,7 +180,9 @@ final class PageReadScript {
             elements.add(element);
         }
         String text = value.path("text").asString("");
-        return new PageRead(PageReadStatus.OK, site, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
+        // 사이트는 식이 실제로 돈 문서의 주소에서 얻는다. 앞서 조회한 탭 목록의 주소는 그 사이 바뀌었을 수 있다
+        String documentSite = BlockedSites.host(value.path("url").asString(""));
+        return new PageRead(PageReadStatus.OK, documentSite.isEmpty() ? site : documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value, allowed),
             "");
