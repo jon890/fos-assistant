@@ -115,7 +115,7 @@ public class BriefingStops {
      * 카드 하나다.
      *
      * @param work 일 열쇠
-     * @param name 일 카드의 첫 하위 작업 이름이나 맡긴 일의 작업 이름. 없으면 null
+     * @param name 일 카드의 큰 작업 이름(없으면 첫 하위 작업 이름)이나 맡긴 일의 작업 이름. 없으면 null
      */
     private record Card(String work, TaskCardState state, String name, List<AgentExecution> members) {
 
@@ -124,7 +124,9 @@ public class BriefingStops {
             String work = view.answerExecutionId() != null ? "answer:" + view.answerExecutionId()
                 : view.taskId() != null ? "task:" + view.taskId() : "work:" + view.workId();
             String name = view.taskId() == null && view.workId() != null
-                ? view.subtasks().stream().map(SubtaskLineView::name).filter(Objects::nonNull).findFirst().orElse(null)
+                ? Optional.ofNullable(view.workTitle()).filter(title -> !title.isBlank())
+                    .or(() -> view.subtasks().stream().map(SubtaskLineView::name).filter(Objects::nonNull).findFirst())
+                    .orElse(null)
                 : view.title();
             return new Card(work, view.state(), name, bundle.members());
         }

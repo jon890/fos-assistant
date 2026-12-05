@@ -335,7 +335,7 @@ class BriefingStopsTest {
     private AgentExecution workRun(AgentExecution answer, String name, String status) {
         DelegatedSubtask line = subtasks.save(DelegatedSubtask.waiting(null, 0, "stops-" + UUID.randomUUID(), owner.id(),
             answer.conversationId(), answer.id(), null, agent.id(), name, name + " 해 줘", List.of(), "fos-" + UUID.randomUUID(),
-            answer.startedAt()));
+            null, answer.startedAt()));
         jdbc.update("UPDATE delegated_subtask SET work_id = id, status = ? WHERE id = ?", status, line.id());
         AgentExecution run = fixture.delegation(answer, agent, answer.startedAt().plusSeconds(1), answer.startedAt().plusSeconds(30),
             ExecutionStatus.SUCCEEDED);
