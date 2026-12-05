@@ -124,10 +124,6 @@ public class AgentRegistrationService {
             agent.changeApiBaseUrl(apiBaseUrl);
         }
 
-        // 비어 있으면 그대로 둔다. 주소나 사용 여부만 고치는 요청이 이 설정을 끄지 않게 한다.
-        if (revision.proactiveCheckWritesAllowed() != null) {
-            agent.changeProactiveCheckWritesAllowed(revision.proactiveCheckWritesAllowed());
-        }
         // 접근 범위를 바꾼 뒤의 값으로 본다. 런타임을 건드리지 않는 수정도 새 런타임의 에이전트를 공개하지 못한다.
         runtimeSetting.apply(agent, revision.runtime(), revision.adminId(), revision.evaluationUserId());
         // 실행 공간 도구가 켜진 profile 은 실행 공간이 지금 주인 키의 디렉터리를 가리킨다. 주인이나 공개 범위가 바뀌어 키가 달라지면

@@ -29,14 +29,28 @@ test("로그인 쿠키 둘이 있으면 연결됐다고 답하고 탭을 열지 
   expect(browser.http.some((line) => line.includes("/json/new"))).toBe(false);
 });
 
-test("로그인 쿠키가 없으면 로그인이 필요하다고 실패한다", async () => {
-  browser = startFakeBrowser();
-  browser.cookies.splice(0, 1);
-  await expect(
-    checkLogin({ [BROWSER_URL_ENV]: browser.url }),
-  ).rejects.toMatchObject({
-    code: "NAVER_SHOPPING_LOGIN_REQUIRED",
+test("로그인 쿠키가 없으면 로그인 화면 탭을 남기고 login 넘기기로 끝낸다", async () => {
+  browser = startFakeBrowser({
+    href: "https://nid.naver.com/nidlogin.login",
+    loginForm: true,
   });
+  browser.cookies.splice(0, 1);
+  forgetLeftTabs();
+  const client = await connect({ [BROWSER_URL_ENV]: browser.url });
+  const result = await client.callTool({
+    name: "check_shopping_login",
+    arguments: {},
+  });
+  const body = JSON.parse((result.content as { text: string }[])[0]!.text);
+  expect(result.isError).toBeUndefined();
+  expect(body.status).toBe("HUMAN_ACTION_REQUIRED");
+  expect(body.handoff).toMatchObject({
+    code: "NAVER_SHOPPING_LOGIN_REQUIRED",
+    need: "login",
+  });
+  expect(typeof body.handoff.tab).toBe("string");
+  expect(browser.http.some((line) => line.includes("/json/new"))).toBe(true);
+  forgetLeftTabs();
 });
 
 test("중계 주소가 비면 닿지 않음, 모양이 틀리면 입력 오류다", async () => {

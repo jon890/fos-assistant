@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
-import { progressLine, todoEntry } from "./helpers.ts";
+import { progressLine } from "./helpers.ts";
+import { fakeScreen } from "./fake-screen.ts";
 import type {
   Page,
   Route,
@@ -91,18 +92,13 @@ test("맡긴 일은 답 아래 카드 하나로 보이고 「맡긴 일 N건」 
   await expect(progressLine(page)).toHaveText("맡긴 일 1건 진행 중");
   await expect(page.getByTestId("attention-notice")).toHaveCount(0);
   await progressLine(page).click();
-  await expect(page.getByTestId("todo-tab-todo")).toHaveCount(0);
   await expect(inline).toBeInViewport();
-  // 옆 패널에는 맡긴 일 카드를 그리지 않고 대화로 안내한다(chat-flow-only spec REQ2, REQ6).
-  await todoEntry(page).click();
-  const tab = page.getByTestId("todo-tab-todo");
-  await expect(tab.getByTestId("task-card")).toHaveCount(0);
-  await tab.getByRole("button", { name: "대화에서 보기" }).click();
-  await expect(tab).toHaveCount(0);
-  await expect(inline).toBeInViewport();
+  // 맡긴 일 카드는 대화 흐름에만 있다. 옆 패널은 없다(chat-flow-only spec REQ2, todo-screen spec REQ6).
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
 test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, 위 막대 한 줄을 눌러 그 카드로 간다", async ({ page }) => {
+  await fakeScreen(page);
   const { conversationId, executionId } = await createConversation(page, `로그인 필요한 쇼핑 ${Date.now()}`);
   await routeHandoffs(page, conversationId, [HANDOFF]);
   await routeTasks(page, conversationId, () => [
@@ -113,6 +109,11 @@ test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, �
   const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("task-card-state")).toHaveText("확인 필요");
   await expect(inline.getByRole("button", { name: "내 브라우저 열기" })).toBeVisible();
+  // 맡긴 일 카드 안의 넘기기도 원격 화면을 그 카드 안에서 펼친다(todo-screen design 「카드 자리의 원격 화면(PR2)」).
+  await inline.getByRole("button", { name: "내 브라우저 열기" }).click();
+  await expect(inline.getByTestId("handoff-screen")).toBeVisible();
+  await inline.getByTestId("handoff-screen").getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
   // 카드 안의 넘기기는 따로 세지 않는다. 맡긴 일 하나가 한 건이다(DECISION19).
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
   // 위쪽 「확인할 일 N건」 안내는 없다(single-chat-ui DECISION45).
@@ -179,11 +180,7 @@ test("맡긴 일에 딸린 승인은 대화 안 카드에 그리고 「맡긴 �
   const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("approval-card")).toHaveCount(1);
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
-  await todoEntry(page).click();
-  const tab = page.getByTestId("todo-tab-todo");
-  // 패널에는 맡긴 일 카드도 승인 카드도 다시 그리지 않는다.
-  await expect(tab.getByTestId("task-card")).toHaveCount(0);
-  await expect(tab.getByTestId("approval-card")).toHaveCount(0);
+  // 카드 안 승인은 대화 맨 아래 승인 목록에 다시 그리지 않는다.
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
 });
 
@@ -314,7 +311,7 @@ function directApproval(actionId: string, rootExecutionId: number) {
   };
 }
 
-test("맡긴 일 카드가 없는 답이 띄운 승인은 패널을 열지 않아도 그 답 바로 아래에 보이고, 위 막대 한 줄을 누르면 그 카드로 간다", async ({ page }) => {
+test("맡긴 일 카드가 없는 답이 띄운 승인은 그 답 바로 아래에 보이고, 위 막대 한 줄을 누르면 그 카드로 간다", async ({ page }) => {
   // 운영 회귀(2026-12-03): 비서가 넘기기 없이 바로 부른 승인은 맡긴 일 카드가 없어 패널에만 그려져 대화에서 보이지 않았다.
   const { conversationId, executionId } = await createConversation(page, `바로 부른 승인 ${Date.now()}`);
   const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201cc";
@@ -380,9 +377,7 @@ test("승인을 띄운 답이 아직 받지 않은 앞 기록이면 승인은 �
     page.getByTestId("message-scroll").getByTestId("approval-list").getByTestId("approval-card"),
   ).toHaveCount(1);
   await expect(page.getByTestId("answer-approvals")).toHaveCount(0);
-  await todoEntry(page).click();
-  // 패널의 「할 일」 탭에는 승인 카드를 다시 그리지 않는다.
-  await expect(page.getByTestId("todo-tab-todo").getByTestId("approval-card")).toHaveCount(0);
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
 test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대로 두고 누르는 높이가 44px 이상이다", async ({ page }, testInfo) => {
@@ -719,4 +714,34 @@ test("결과 답이 실패한 일 카드에는 「결과 다시 전달」 이 �
 
   await inline.getByRole("button", { name: "결과 다시 전달" }).click();
   await expect.poll(() => retries).toEqual([`/api/chat/conversations/${conversationId}/deliveries/31/retry`]);
+});
+
+test("`/` 스킬로 맡긴 일 카드는 그 질문 메시지 바로 아래에 보이고 대화 끝에 겹쳐 보이지 않는다", async ({ page }, testInfo) => {
+  const { conversationId } = await createConversation(page, `스킬 일 카드 ${Date.now()}`);
+  const { messages } = (await (
+    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+  ).json()) as { messages: { id: number; role: string }[] };
+  const questionId = messages.find((message) => message.role === "USER")?.id;
+  expect(questionId).toBeTruthy();
+  await routeTasks(page, conversationId, () => [
+    { ...workCard(0, "RUNNING"), answerExecutionId: null, anchorMessageId: questionId },
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline).toHaveCount(1);
+  await expect(inline).toHaveAttribute("data-task-key", "work:77");
+  // 질문 말풍선 뒤, 그 질문의 답 앞이다(스펙 multi-task-card DECISION31).
+  const order = await page.evaluate(() => {
+    const question = document.querySelector('[data-testid="user-message"]');
+    const card = document.querySelector('[data-testid="task-card"]');
+    const answer = document.querySelector('[data-testid="assistant-message"]');
+    if (!question || !card || !answer) return null;
+    return {
+      afterQuestion: Boolean(question.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING),
+      beforeAnswer: Boolean(card.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING),
+    };
+  });
+  expect(order).toEqual({ afterQuestion: true, beforeAnswer: true });
+  await page.screenshot({ path: testInfo.outputPath("warm-skill-work-card.png") });
 });

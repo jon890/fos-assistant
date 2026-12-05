@@ -56,7 +56,6 @@ public class AgentAdminService {
             command.enabled(),
             command.visibility(),
             command.apiBaseUrl(),
-            command.proactiveCheckWritesAllowed(),
             command.runtime(),
             adminId,
             evaluationUserId));

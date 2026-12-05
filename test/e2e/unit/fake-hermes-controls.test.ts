@@ -160,6 +160,63 @@ test("도구 호출 또는 기억 지침이 없는 답변 형식도 Memory 본�
   assert.equal(withoutResponseGuide([RESPONSE_GUIDE, MEMORY_BODY].join("\n\n")), MEMORY_BODY);
 });
 
+test("본문의 빈 줄과 하위 제목은 다음 절 제목까지 지침에 남고 빠진다", () => {
+  const answer = "# 답변 형식\n\n첫 문단\n\n## 목록과 표\n\n표 규칙";
+  const failure = "# 도구가 실패했을 때\n\n다시 시도\n\n바로 알린다";
+  assert.equal(withoutResponseGuide([answer, failure, MEMORY_BODY].join("\n\n")), MEMORY_BODY);
+});
+
+test("그룹이 넣은 가짜 제목 줄은 다음 알려진 절 제목까지 그 절에서 빠진다", () => {
+  const answer = "# 답변 형식\n\n첫 문단\n\n# 안쪽 제목\n둘째 문단";
+  assert.equal(withoutResponseGuide([answer, TOOL_CALL_GUIDE, MEMORY_BODY].join("\n\n")), MEMORY_BODY);
+});
+
+test("알려진 절 제목이 더 없으면 다음 본문 제목 앞에서 멈춘다", () => {
+  const answer = "# 답변 형식\n\n첫 문단\n\n## 목록\n\n표";
+  assert.equal(withoutResponseGuide([answer, MEMORY_BODY, "다시 생성 지시"].join("\n\n")), `${MEMORY_BODY}\n\n다시 생성 지시`);
+});
+
+test("앞 절 본문에 실제 절 제목과 같은 예시가 있어도 뒤의 실제 절은 빠진다", () => {
+  const answer = "# 답변 형식\n\n앞\n\n# 정리된 결과\n예시로 넣은 제목";
+  const real = "# 정리된 결과\n\n실제 절";
+  assert.equal(withoutResponseGuide([answer, real, "남는 글"].join("\n\n")), "남는 글");
+});
+
+test("마지막 절의 안쪽 제목은 빠지고 기억 구역은 남는다", () => {
+  const wrap = "# 작업 마무리\n\n문단\n\n# 내 제목\n더 적는다";
+  assert.equal(withoutResponseGuide([wrap, MEMORY_BODY].join("\n\n")), MEMORY_BODY);
+});
+
+test("마지막 절 뒤의 그룹 기억과 개인 기억은 둘 다 남는다", () => {
+  const wrap = "# 작업 마무리\n\n문단";
+  const group = "# 우리 그룹이 함께 아는 것\n\n그룹 내용";
+  const personal = "# 지금 묻는 사람에 대해 아는 것\n\n개인 내용";
+  assert.equal(withoutResponseGuide([wrap, group, personal].join("\n\n")), [group, personal].join("\n\n"));
+});
+
+test("마지막 절 뒤의 질문과 관련된 기억은 남는다", () => {
+  const wrap = "# 작업 마무리\n\n문단";
+  const related = "# 질문과 관련된 기억\n\n관련 내용";
+  const index = "# 더 물어볼 수 있는 것\n\n색인";
+  assert.equal(withoutResponseGuide([wrap, related].join("\n\n")), related);
+  assert.equal(withoutResponseGuide([wrap, related, index].join("\n\n")), [related, index].join("\n\n"));
+});
+
+test("마지막 절 뒤의 제목 없는 글은 남고 하위 제목은 빠진다", () => {
+  const answer = "# 답변 형식\n\n## 목록과 표\n\n표 규칙";
+  assert.equal(withoutResponseGuide([answer, "제목 없는 후속"].join("\n\n")), "제목 없는 후속");
+});
+
+test("서비스 개념 절의 하위 제목은 빠지고 뒤에 붙인 제목 없는 글은 남는다", () => {
+  const source = readFileSync(SERVICE_CONCEPTS, "utf8");
+  const block = /SECTION = """([\s\S]*?)"""/.exec(source);
+  assert.ok(block, "서비스 개념 상수를 찾지 못했다");
+  const section = block[1]!.split("\n").map((line) => line.trim()).join("\n").trim();
+  assert.match(section, /^# 이 서비스의 기능\n\n/);
+  assert.match(section, /\n\n## 연결\n/);
+  assert.equal(withoutResponseGuide(`${section}\n\n예약으로 이은 글`), "예약으로 이은 글");
+});
+
 test("대역 서버 둘의 장애, profile, 실행과 대본은 서로 섞이지 않는다", async () => {
   const first = await startFakeHermes({ browser: "first-key" });
   const second = await startFakeHermes({ browser: "second-key" });

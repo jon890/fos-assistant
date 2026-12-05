@@ -32,6 +32,7 @@ profile 관리 경로는 등록돼 있지 않다.
 | `GET /api/skills` | 지정한 profile 의 스킬 목록을 읽는다 |
 | `PUT /api/skills/toggle` | 지정한 profile 의 스킬 하나를 켜고 끈다 |
 | `GET /api/profiles/<이름>/sessions/<session id>/provider` | 그 profile 의 자식 session 한 줄에서 provider 와 모델만 읽는다 |
+| `DELETE /api/profiles/<이름>/sessions/<session id>/files` | 그 profile 의 session 하나의 기록 파일과 요청 덤프를 지운다. 로그인 판단 실행의 기록을 지울 때 쓴다 |
 
 `PUT /api/profiles/<이름>/soul` 과 `GET /api/tools/toolsets` 를 뺀 요청은 토큰 요청의 본문이나 query 를
 먼저 검사한다. 검사 규칙은 각 `_check_*` 함수가 소유한다. 공통으로 지키는 것은 셋이다.
@@ -251,7 +252,7 @@ from .routes import (
     PROFILE_PREFIX,
     PROFILE_WRITE_LOCK,
     ProfileApiProvider,
-    SESSION_PROVIDER_RE,
+    SESSION_ROUTE_RE,
     SOUL_METHODS,
     SOUL_SUFFIX,
     TOOLS_ROUTE_RE,
@@ -302,6 +303,7 @@ from .session import (
     SESSION_DB_FILE,
     SESSION_DB_TIMEOUT_SECONDS,
     SESSION_ID_RE,
+    _session_files_delete_response,
     _session_provider_response,
 )
 
@@ -374,6 +376,7 @@ def register(ctx) -> None:
     opened[CATALOG_PATH] = ["GET"]
     opened.update({"/api/profiles/<이름>/model-defaults": ["GET"], "/api/model-providers": ["GET"]})
     opened["/api/profiles/<이름>/sessions/<session id>/provider"] = ["GET"]
+    opened["/api/profiles/<이름>/sessions/<session id>/files"] = ["DELETE"]
     logger.info(
         "dashboard-profile-api: %s 를 토큰으로 연다. 스킬 루트는 %s 다",
         ", ".join(

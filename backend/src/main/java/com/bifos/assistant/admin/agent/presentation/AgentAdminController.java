@@ -62,7 +62,6 @@ public class AgentAdminController {
                 request.enabled(),
                 request.visibility(),
                 request.apiBaseUrl(),
-                request.proactiveCheckWritesAllowed(),
                 request.runtime(),
                 admin)));
     }

@@ -10,7 +10,7 @@ import {
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { TaskStopOutcome } from "./task-card-menu";
 
-/** 대화 안의 그 카드로 간다. 열쇠는 `taskCardKey` 다. 옆 패널과 위쪽 안내가 부른다. */
+/** 대화 안의 그 카드로 간다. 열쇠는 `taskCardKey` 다. 위 막대 한 줄이 부른다. */
 export function scrollToTask(key: string) {
   const element = document.querySelector<HTMLElement>(
     `[data-testid="task-card"][data-task-key="${key}"]`,

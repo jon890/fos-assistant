@@ -74,4 +74,21 @@ class CatalogSiteOwnersTest {
         when(catalog.manifests()).thenThrow(new IllegalStateException("down"));
         assertThatThrownBy(() -> owners.owner(OWNER, "https://mail.google.com/")).isInstanceOf(IllegalStateException.class);
     }
+
+
+    @Test
+    @DisplayName("번호로 찾으면 카탈로그에 있을 때만 플러그인과 연결 상태를 준다")
+    void findsById() {
+        ConnectorManifest gmail = mock(ConnectorManifest.class);
+        when(gmail.id()).thenReturn("gmail");
+        when(gmail.title()).thenReturn("Gmail");
+        when(catalog.find("gmail")).thenReturn(Optional.of(gmail));
+        when(catalog.find("nope")).thenReturn(Optional.empty());
+
+        assertThat(owners.byId(OWNER, "gmail")).hasValueSatisfying(owner -> {
+            assertThat(owner.title()).isEqualTo("Gmail");
+            assertThat(owner.connected()).isFalse();
+        });
+        assertThat(owners.byId(OWNER, "nope")).isEmpty();
+    }
 }

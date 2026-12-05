@@ -430,6 +430,20 @@ class CheckResultParserTest {
 
 
     @Test
+    @DisplayName("블록 앞 글은 첫 여는 태그 앞까지이고 닫히지 않은 블록, 서식 문자가 낀 태그, 블록을 감싼 코드 펜스 줄도 떼며 태그가 없으면 원문이다")
+    void withoutBlockKeepsTextBeforeBlock() {
+        assertThat(parser.withoutBlock("메일을 보냈어요.\n\n<fos-check-result>\n{\"version\":3}\n</fos-check-result>"))
+            .isEqualTo("메일을 보냈어요.");
+        assertThat(parser.withoutBlock("앞 글\n<fos-check-result>\n{\"version\":3,")).isEqualTo("앞 글");
+        assertThat(parser.withoutBlock("앞 글\n<fos-\u200bcheck-result>{}</fos-check-result>")).isEqualTo("앞 글");
+        assertThat(parser.withoutBlock("앞 글\n```json\n<fos-check-result>{}</fos-check-result>\n```")).isEqualTo("앞 글");
+        assertThat(parser.withoutBlock("  태그 없는 답  ")).isEqualTo("태그 없는 답");
+        assertThat(parser.withoutBlock("<fos-check-result>{}</fos-check-result>")).isEmpty();
+        assertThat(parser.withoutBlock(null)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("제안 항목이 없는 블록은 빈 목록을 낸다")
     void blockWithoutSuggestionsHasEmptyList() {
         assertThat(parser.read(block(VALID_JSON)).block().suggestions()).isEmpty();

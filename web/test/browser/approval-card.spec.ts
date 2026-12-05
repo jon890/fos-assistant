@@ -663,7 +663,7 @@ test("확인이 이미 처리된 줄이라 실패하면 문구를 보이고 목�
   await expect.poll(() => reads.count).toBeGreaterThan(before);
 });
 
-test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 셈에 더하고, 옆 패널은 저절로 열지 않는다", async ({
+test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 셈에 더하고 카드를 대화 맨 아래에 보인다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page, "승인 사건 검사");
@@ -704,7 +704,7 @@ test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 셈에 �
 
   await page.goto(`/chat/${conversationId}`);
 
-  // 대화를 연 뒤에 생긴 승인도 옆 패널을 열지 않는다. 셈이 바뀌고 카드는 대화 맨 아래에 보인다.
+  // 대화를 연 뒤에 생긴 승인도 셈이 바뀌고 카드는 대화 맨 아래에 보인다. 옆 패널은 없다.
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(
@@ -836,7 +836,7 @@ for (const [project, size] of [
       4,
     );
 
-    // 카드는 대화 맨 아래에 있고 메시지 목록을 스크롤해 마지막 카드까지 닿는다. 옆 패널은 열리지 않는다.
+    // 카드는 대화 맨 아래에 있고 메시지 목록을 스크롤해 마지막 카드까지 닿는다. 옆 패널은 없다.
     await expect(page.getByTestId("todo-panel")).toHaveCount(0);
     const last = page
       .getByTestId("message-scroll")
@@ -1441,7 +1441,7 @@ test("같은 도구의 금융 PENDING 줄 둘은 묶이지 않고 두 장으로 
   await expect(page.getByTestId("approval-financial")).toHaveCount(2);
 });
 
-test("금융 주문 줄을 「할 일」 탭에서 승인하고 거절해도 같은 서버 경로로 한 번씩만 보낸다", async ({
+test("금융 주문 줄을 대화 흐름에서 승인하고 거절해도 같은 서버 경로로 한 번씩만 보낸다", async ({
   page,
 }) => {
   const { state } = await openWithMany(page, "금융 할 일 경로 검사", [

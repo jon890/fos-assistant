@@ -9,6 +9,7 @@ import {
   Globe,
   ListTodo,
   MessageCircleQuestion,
+  Terminal,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import {
 import { formatWhen } from "@/lib/format";
 import {
   ROOM_RESULT_UNREADABLE,
+  roomResultExcerpt,
   roomResultLinkKind,
   type RoomResult,
   type RoomResultLine,
@@ -40,6 +42,7 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
   CHECKED_MORE: Ellipsis,
   APPROVALS: CircleCheckBig,
   SUGGESTIONS: ListTodo,
+  SHELL: Terminal,
 };
 
 /** 플러그인이 아닌 출처의 아이콘이다. 웹, 출처를 모르는 줄(일반), 플러그인을 모르는 실패(경고) */
@@ -54,6 +57,9 @@ const SOURCE_ICONS: Record<string, LucideIcon> = {
  *
  * <p>줄 글은 Control Plane 이 만든 평문이라 텍스트 노드로만 그린다. 링크는 원문, 연결 화면, 승인 자리 세 종류만 그리고 모르는 종류는 글만
  * 그린다. 단추는 답장하기와 자세히 보기만 둔다(스펙 DECISION20). 그 아래에 이 결과의 할 일 제안 카드를 그리고, 자세히 보기는 접어 둔다.
+ *
+ * <p>승인 뒤 이어진 답에 결과 블록이 없는 `CHECK_ANSWER` 는 줄 대신 답의 첫 카드 앞까지를 화면 폭으로 접힌 세 줄 높이로 보인다(스펙
+ * DECISION29). 카드는 바로 보이는 곳에 그리지 않고, 전문은 자세히 보기에 있다.
  */
 export function ResultMessage({
   turn,
@@ -72,6 +78,7 @@ export function ResultMessage({
   );
   const sentAt = turn.createdAt ? formatWhen(turn.createdAt) : null;
   const todos = readable ? todosFor(readable.rootExecutionId) : [];
+  const excerpt = readable ? roomResultExcerpt(readable) : "";
   return (
     <AssistantRow
       data-testid="result-message"
@@ -90,7 +97,7 @@ export function ResultMessage({
         <p className="text-sm text-muted-foreground">
           {ROOM_RESULT_UNREADABLE}
         </p>
-      ) : (
+      ) : readable.lines.length > 0 ? (
         <ul className="flex flex-col gap-1.5 text-sm leading-6">
           {readable.lines.map((line, index) => (
             <li
@@ -102,12 +109,23 @@ export function ResultMessage({
               <LineIcon line={line} icons={icons} />
               <span className="min-w-0 break-words">
                 {line.text}
-                <LineLink line={line} />
+                <LineLink
+                  line={line}
+                  rootExecutionId={readable.rootExecutionId}
+                />
               </span>
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
+      {excerpt ? (
+        <div
+          data-testid="result-excerpt"
+          className="line-clamp-3 max-h-18 overflow-hidden text-sm leading-6 [&_*:first-child]:mt-0"
+        >
+          <AnswerBody content={excerpt} streaming={false} density="compact" />
+        </div>
+      ) : null}
       <div className="mt-2 flex flex-wrap gap-1">
         {onReply ? (
           <Button
@@ -196,8 +214,14 @@ function LineIcon({
   );
 }
 
-/** 줄 끝 링크다. 정해진 세 종류만 그리고, 원문 주소는 `http`, `https` 만 받는다 */
-function LineLink({ line }: { line: RoomResultLine }) {
+/** 줄 끝 링크다. 정해진 네 종류만 그리고, 원문 주소는 `http`, `https` 만 받는다 */
+function LineLink({
+  line,
+  rootExecutionId,
+}: {
+  line: RoomResultLine;
+  rootExecutionId: number | null | undefined;
+}) {
   const kind = roomResultLinkKind(line);
   const className = "ml-1.5 underline underline-offset-2";
   if (kind === "ORIGINAL") {
@@ -214,6 +238,17 @@ function LineLink({ line }: { line: RoomResultLine }) {
       </a>
     ) : null;
   }
+  if (kind === "EXECUTION")
+    return rootExecutionId ? (
+      <Link
+        href={`/executions/${rootExecutionId}`}
+        prefetch={false}
+        data-testid="result-line-link"
+        className={className}
+      >
+        실행 기록
+      </Link>
+    ) : null;
   if (kind === "CONNECTIONS")
     return (
       <Link

@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-11-30
 - **개정(2026-12-03)**: 먼저 살펴보기가 남긴 답을 기본 대화에 옮긴 줄로 다시 적는 부분은 [ADR-20261203 / check-run-spot](ADR-20261203-check-run-spot.md) 이 바꾼다. 답 전문 대신 보고로 만든 요약 알림 줄 하나를 남기고, 점검 대화는 남지 않는다(아직 구현하지 않았다).
-- **개정(2026-12-04)**: 살펴보기의 옮긴 줄은 [살펴보기 결과 메시지](../features/proactive/check-result-message/design.md) 가 바꾼다. 살펴보기 결과는 PR1 이, 승인 뒤 점검 자리에서 이어진 답은 PR2 가 결과 메시지로 바꾼다(PR2 는 아직 구현하지 않았다). 보관함 대화의 옮긴 줄은 그대로다.
+- **개정(2026-12-04)**: 살펴보기의 옮긴 줄은 [살펴보기 결과 메시지](../features/proactive/check-result-message/design.md) 가 바꾼다. 살펴보기 결과는 PR1 이, 승인 뒤 점검 자리에서 이어진 답은 PR2 가 결과 메시지로 바꾼다. 보관함 대화의 옮긴 줄은 그대로다.
 - **decision-type**: `domain-policy`
 - **areas**: `chat`, `schedule`, `proactive`, `notification`
 - **현재 규칙의 원본**: [기본 대화 하나 설계](../features/chat/single-chat-ui/design.md) 의 「사람이 없을 때 생긴 결과의 자리」 와 「할 일과 알림의 새 자리」, 구현한 뒤에는 [`docs/features/proactive/schedule/README.md`](../features/proactive/schedule/README.md) 와 [`docs/features/proactive/proactive/README.md`](../features/proactive/proactive/README.md)
@@ -11,7 +11,7 @@
   - 예약 작업(`task.kind = TURN`)은 작업의 대화 방식과 상관없이 주인의 기본 대화(대화방, `conversation.purpose = ROOM`)에서 돈다. 발화마다 새 대화를 열지 않고 작업으로 묶은 목록도 두지 않는다(사용자 결정 2026-11-30, [기본 대화 하나 스펙](../features/chat/single-chat-ui/spec.md) DECISION44).
   - 먼저 살펴보기(단추, 매일 깨우기, 사건 감지)는 지금처럼 그 사용자와 에이전트의 점검 대화에서 돌고, 남긴 답을 기본 대화에 옮긴 줄(`SYSTEM` 메시지) 하나로 다시 적는다. 보관함 대화(기본 대화를 뺀 대화)에 사람이 없는 turn 의 답이 남을 때도 같다.
   - 사람이 이어 쓸 수 있는 대화는 기본 대화 하나다. 점검 대화도 읽기만 한다(spec DECISION47). 평가 전용 사용자만 보통 대화를 이어 쓴다.
-  - 대화로 가는 알림은 모두 기본 대화를 연다. 보관함 대화에서 기다리는 승인과 넘기기는 기본 대화의 옆 패널에서 처리한다. 승인 줄의 대화는 바꾸지 않는다.
+  - 대화로 가는 알림은 모두 기본 대화를 연다. 보관함 대화에서 기다리는 승인과 넘기기는 기본 대화의 대화 흐름 맨 아래에서 처리한다(옆 패널은 [ADR-20261204 / no-side-panel](../../web/docs/adr/ADR-20261204-no-side-panel.md) 이 없앴다). 승인 줄의 대화는 바꾸지 않는다.
 - **대체된 부분**: 이 결정이 [ADR-078](archive/ADR-078-예약-작업의-결과는-실행마다-새-대화가-기본이고-목록은-작업으로-묶는다.md) 전체를 대체한다. ADR-078 은 `superseded` 로 바꿔 `archive/` 로 옮겼다. [ADR-085](ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) 의 "지금 볼 것" 보고 카드는 기본 대화의 옮긴 줄이 대신한다.
 - **맥락**:
   - 사용자가 2026-11-29 에 PC 와 휴대폰 모두 대화를 하나로 하고 대화 목록과 「지금 볼 것」 을 없애기로 했다. 결과가 따로 열린 대화나 화면에 남으면 사람이 찾아갈 길이 보관함뿐이다.

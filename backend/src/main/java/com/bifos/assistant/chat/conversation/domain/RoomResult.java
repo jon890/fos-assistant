@@ -8,7 +8,8 @@ import java.util.List;
  * 「결과 메시지의 저장 모양」 이 갖는다. 본문은 머리 뒤의 이 값의 JSON 이다.
  *
  * @param v 버전 번호. 지금은 {@link #VERSION} 하나다
- * @param kind {@code CHECK}(살펴보기 결과)
+ * @param kind {@code CHECK}(살펴보기 결과와 블록이 있는 승인 뒤 이어진 답), {@code CHECK_ANSWER}(승인 뒤 이어진 답에 블록이 없을 때. 줄이 비고
+ * 자세히 보기가 답 글이다)
  * @param agent 쓸 때의 에이전트 이름표. 에이전트를 지워도 남는다
  * @param lines 바로 보이는 줄의 차례
  * @param rootExecutionId 제안 카드를 붙이는 열쇠. 그 결과를 낸 turn 의 루트 실행 번호다
@@ -21,6 +22,8 @@ public record RoomResult(int v, String kind, Agent agent, List<Line> lines, Long
     public static final int VERSION = 1;
 
     public static final String CHECK = "CHECK";
+
+    public static final String CHECK_ANSWER = "CHECK_ANSWER";
 
     public RoomResult {
         lines = lines == null ? List.of() : List.copyOf(lines);
@@ -42,7 +45,7 @@ public record RoomResult(int v, String kind, Agent agent, List<Line> lines, Long
      * 바로 보이는 줄 하나다. 글은 Control Plane 이 만들고 화면은 평문으로만 그린다.
      *
      * @param type {@code CHECKED}, {@code CHECKED_MORE}, {@code FINDING}, {@code FINDING_MORE}, {@code QUESTION},
-     * {@code QUESTION_MORE}, {@code SOURCE_FAILURE}, {@code APPROVALS}, {@code SUGGESTIONS}
+     * {@code QUESTION_MORE}, {@code SOURCE_FAILURE}, {@code APPROVALS}, {@code SUGGESTIONS}, {@code SHELL}
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Line(String type, String text, Source source, Link link) {
@@ -56,7 +59,7 @@ public record RoomResult(int v, String kind, Agent agent, List<Line> lines, Long
 
     /**
      * 줄 끝의 링크다. {@code kind} 는 {@code ORIGINAL}(원문 {@code url}), {@code CONNECTIONS}(연결 화면),
-     * {@code APPROVAL}(승인 카드가 있는 대화의 공개 번호 {@code conversationId}) 가운데 하나다. 주소는 화면이 종류로 만든다.
+     * {@code APPROVAL}(승인 카드가 있는 대화의 공개 번호 {@code conversationId}), {@code EXECUTION}(이 결과의 루트 실행 기록) 가운데 하나다. 주소는 화면이 종류로 만든다.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Link(String kind, String url, String conversationId) {

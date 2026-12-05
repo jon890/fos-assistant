@@ -3,35 +3,34 @@ import { readFile, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import test from "node:test";
 
-const APP_ROOT = join(import.meta.dirname, "../../src/app");
-
-const SRC_ROOT = join(APP_ROOT, "..");
+const WEB_ROOT = join(import.meta.dirname, "../..");
+const APP_ROOT = join(WEB_ROOT, "src/app");
 
 /**
  * 뼈대를 두기로 한 경로와, 그 화면의 바깥 틀(`mx-auto w-full max-w-*`)을 그리는 파일이다.
  *
  * `/agents/{code}` 처럼 대괄호 세그먼트가 있는 경로는 `web/src/app` 아래 디렉터리 이름 그대로 적는다.
- * 틀 파일은 `web/src` 기준이다. 바깥 틀이 `page.tsx` 가 아니라 그 화면의 첫 부품에 있는 경로가 있다.
+ * 틀 파일은 `web` 기준이다. 바깥 틀이 `page.tsx` 가 아니라 그 화면의 첫 부품에 있는 경로가 있다.
  * 화면 머리 틀(`PageFrame`)을 쓰는 화면은 폭을 스스로 갖지 않는다. 뼈대도 같은 부품을 `busy` 로 그리는지 본다.
  */
 const ROUTE_FRAMES: Record<string, string> = {
-  agents: "app/agents/page.tsx",
-  "agents/[code]": "components/agent/agent-detail-body.tsx",
-  "agents/[code]/skills/[name]": "components/agent/skill-editor.tsx",
-  "admin/agents": "components/agent/agent-admin-panel.tsx",
-  "admin/agents/[code]": "components/agent/agent-detail-body.tsx",
-  memory: "components/memory/memory-list.tsx",
-  "admin/usage": "components/usage/usage-screen.tsx",
-  "executions/[id]": "app/executions/[id]/page.tsx",
-  "admin/executions/[id]": "app/admin/executions/[id]/page.tsx",
-  "admin/models": "components/admin/model-admin-panel.tsx",
-  "admin/people": "app/admin/people/people-admin-panel.tsx",
-  "chat/[conversationId]": "components/chat/message-list.tsx",
-  "c/[conversationId]": "components/chat/message-list.tsx",
+  agents: "src/app/agents/page.tsx",
+  "agents/[code]": "packages/shared/src/components/agent/agent-detail-body.tsx",
+  "agents/[code]/skills/[name]": "src/components/agent/skill-editor.tsx",
+  "admin/agents": "packages/admin/src/components/agent/agent-admin-panel.tsx",
+  "admin/agents/[code]": "packages/shared/src/components/agent/agent-detail-body.tsx",
+  memory: "src/components/memory/memory-list.tsx",
+  "admin/usage": "src/components/usage/usage-screen.tsx",
+  "executions/[id]": "src/app/executions/[id]/page.tsx",
+  "admin/executions/[id]": "src/app/admin/executions/[id]/page.tsx",
+  "admin/models": "packages/admin/src/components/admin/model-admin-panel.tsx",
+  "admin/people": "packages/admin/src/components/people-admin-panel.tsx",
+  "chat/[conversationId]": "src/components/chat/message-list.tsx",
+  "c/[conversationId]": "src/components/chat/message-list.tsx",
   // 푸시를 누르면 여는 주소다. 읽음 표시 뒤 넘기는 곳이 대부분 대화라 대화 뼈대를 쓴다.
-  "n/[notificationId]": "components/chat/message-list.tsx",
+  "n/[notificationId]": "src/components/chat/message-list.tsx",
   // `/` 는 기본 대화를 열어 대화 주소로 넘긴다. 뼈대가 다른 경로를 덮지 않게 경로 묶음 안에 둔다.
-  "(home)": "components/chat/message-list.tsx",
+  "(home)": "src/components/chat/message-list.tsx",
 };
 
 /** 화면 파일에서 처음 나오는 바깥 틀의 폭을 읽는다. 틀이 없으면 `undefined` 다. */
@@ -76,7 +75,7 @@ test("callControlPlane 을 부르는 page.tsx 마다 같은 자리에 loading.ts
 
 test("경로마다 loading.tsx 의 width 가 그 화면의 바깥 틀 폭과 같다", async () => {
   for (const [route, frameFile] of Object.entries(ROUTE_FRAMES)) {
-    const frameSource = await readFile(join(SRC_ROOT, frameFile), "utf-8");
+    const frameSource = await readFile(join(WEB_ROOT, frameFile), "utf-8");
     const content = await readFile(join(APP_ROOT, route, "loading.tsx"), "utf-8");
     if (content.includes("<PageFrame")) {
       assert.match(frameSource, /<PageFrame\b/, `${frameFile} 가 화면 머리 틀을 쓰지 않는데 ${route} 의 뼈대만 쓴다`);
@@ -95,7 +94,7 @@ test("에이전트 목록 뼈대는 일반 화면과 관리자 영역이 각자 
   const member = await readFile(join(APP_ROOT, "agents/loading.tsx"), "utf-8");
   const admin = await readFile(join(APP_ROOT, "admin/agents/loading.tsx"), "utf-8");
   const memberFrame = await readFile(join(APP_ROOT, "agents/page.tsx"), "utf-8");
-  const adminFrame = await readFile(join(SRC_ROOT, "components/agent/agent-admin-panel.tsx"), "utf-8");
+  const adminFrame = await readFile(join(WEB_ROOT, ROUTE_FRAMES["admin/agents"]), "utf-8");
   // 일반 화면은 화면 머리 틀이 폭을 정한다. 관리자 영역은 자기 폭을 그대로 갖는다.
   assert.match(memberFrame, /<PageFrame\b/);
   assert.equal(frameWidth(memberFrame), undefined);

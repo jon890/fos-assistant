@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { usePathname } from "next/navigation";
 import {
   createContext,
@@ -34,6 +35,7 @@ import {
 } from "./shell-account";
 import { TodoDotProvider, useTodoDot } from "./todo-dot";
 import { useKeyboardViewport } from "./use-keyboard-viewport";
+import { AdminContext, isAdminArea } from "@/components/admin-view";
 import { NotificationsProvider } from "@/components/notification/notifications-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/components/ui/use-media-query";
@@ -47,18 +49,7 @@ const TitleContext = createContext<Dispatch<
 > | null>(null);
 /** 레이아웃이 한 번 읽은 사용자 이름이다. 화면마다 다시 읽지 않고 여기서 꺼낸다. 읽지 못했으면 null 이다 */
 const DisplayNameContext = createContext<string | null>(null);
-/** 역할이 `ADMIN` 인지다. `useAdminView()` 만 읽는다. 관리자 영역 안인지는 그 훅이 경로로 따로 본다. */
-const AdminContext = createContext(false);
-
-function isAdminArea(pathname: string): boolean {
-  return pathname === "/admin" || pathname.startsWith("/admin/");
-}
-
-/** 관리자 전용 표시를 그릴지 정한다. 역할이 `ADMIN` 이어도 관리자 영역 밖에서는 거짓이다. */
-export function useAdminView(): boolean {
-  const isAdmin = useContext(AdminContext);
-  return isAdminArea(usePathname()) && isAdmin;
-}
+export { useAdminView } from "@/components/admin-view";
 
 export function useShellDisplayName(): string | null {
   return useContext(DisplayNameContext);
@@ -125,6 +116,8 @@ function ShellBody({
   const place = placeOf(pathname, inSettingsArea);
   // 기본 대화는 위 막대 가운데에 비서 얼굴과 앱 이름이나 사용자가 지은 비서 이름을 둔다(assistant-presence 스펙 REQ1, DECISION9).
   const face = pathname === "/" || pathname.startsWith("/chat/");
+  // 기본 대화는 위 막대와 본문 위 여백 없이 대화를 화면 맨 위까지 올리고 비서를 그 위에 띄운다(assistant-presence 스펙 DECISION26).
+  const floating = face && float.floating;
   const dots = todoDot ? (["todo"] as const) : [];
 
   return (
@@ -133,7 +126,7 @@ function ShellBody({
         <NavStatus />
         <div className="flex h-full min-h-0 min-w-0 flex-1">
           <PlaceNav variant="rail" current={place} dots={dots} />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             {inSettingsArea ? (
               <SettingsShell ready={wide !== null}>{children}</SettingsShell>
             ) : (
@@ -151,7 +144,10 @@ function ShellBody({
                 <NavPendingBody>
                   <main
                     aria-busy={wide === null}
-                    className="mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5"
+                    className={cn(
+                      "mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5",
+                      floating && "pt-0",
+                    )}
                   >
                     <ScreenTransition>{children}</ScreenTransition>
                   </main>

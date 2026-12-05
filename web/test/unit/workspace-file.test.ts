@@ -9,7 +9,7 @@ import {
   joinPath,
   parseDelimited,
   previewKind,
-} from "../../src/lib/workspace-file.ts";
+} from "../../packages/shared/src/lib/workspace-file.ts";
 
 const MIB = 1024 * 1024;
 

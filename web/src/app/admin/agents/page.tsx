@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { AgentAdminPanel } from "@/components/agent/agent-admin-panel";
+import { AgentAdminPanel } from "@fos/admin/components/agent/agent-admin-panel.tsx";
 import { callControlPlane } from "@/lib/control-plane";
 import type { AdminAgent } from "@/lib/agent";
 import { readMe } from "@/lib/me";
