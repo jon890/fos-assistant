@@ -12,6 +12,7 @@ import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.task.application.TaskDispatcher;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -37,6 +38,9 @@ class BriefingResumeRunTest extends BriefingResumeTestSupport {
 
     @Autowired
     NotificationRepository notifications;
+
+    @Autowired
+    TaskDispatcher dispatcher;
 
 
     @Test
@@ -108,16 +112,33 @@ class BriefingResumeRunTest extends BriefingResumeTestSupport {
 
 
     @Test
-    @DisplayName("브리핑을 끈 사이 멈춘 일은 다시 켠 다음 날 입력에 있다")
+    @DisplayName("브리핑을 끈 날 7시에는 아무것도 돌지 않고, 다시 켠 다음 날 그사이 멈춘 일이 입력에 있다")
     void stopWhileOffAppearsAfterReenable() throws InterruptedException {
+        clock.set(SEVEN.minus(Duration.ofHours(1)));
         briefings.update(user, false, "07:00");
-        loginStop("두유 주문해 줘", YESTERDAY.minus(DAY));
-        briefings.update(user, true, "07:00");
+        loginStop("두유 주문해 줘", YESTERDAY);
         answerWith("좋은 아침이에요.");
 
-        fire(SEVEN);
+        tick(SEVEN);
 
-        assertThat(stub().received().getLast().input()).contains("- r1 | 이름 후보: 두유 주문해 줘", "멈춘 때: 2026-11-01 15:00");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_run WHERE owner_user_id = ?", Long.class, user.id())).isZero();
+        assertThat(stub().received()).isEmpty();
+
+        clock.set(SEVEN.plus(Duration.ofHours(1)));
+        briefings.update(user, true, "07:00");
+        tick(SEVEN.plus(DAY));
+
+        assertThat(stub().received()).isNotEmpty();
+        assertThat(stub().received().getLast().input()).contains("- r1 | 이름 후보: 두유 주문해 줘", "멈춘 때: 2026-11-02 15:00");
+    }
+
+
+    /** 그 시각에 발화기와 시작 단계를 돌리고 끝나기를 기다린다. */
+    private void tick(Instant at) throws InterruptedException {
+        clock.set(at);
+        dispatcher.tick(at);
+        awaitIdle();
+        dispatcher.tick(at.plusSeconds(1));
     }
 
 
