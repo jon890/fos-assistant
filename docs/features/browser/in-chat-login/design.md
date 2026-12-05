@@ -1,6 +1,6 @@
 # 로그인 정보 보관과 대화 안 로그인 기술 설계
 
-스펙은 [spec.md](spec.md)(사용자 확인 2026-11-30, 2026-12-01 사용자 결정 DECISION48, DECISION49 더함, 2026-12-03 PR6, PR7 의 REQ18 부터 REQ21 더함, 2026-12-04 로그인 판단을 모델로 옮기는 개정의 REQ22 부터 REQ31 과 DECISION63 부터 DECISION90 더함)다. 이 문서는 기능 전체의 경계와 PR1, PR2, PR3, PR5, PR6, PR7, PR8, PR9 의 상세, PR4 의 경계를 갖는다. PR8, PR9 는 앞 PR 의 글 모양 규칙 일부를 모델 판단으로 바꾼다. 바뀐 앞 절에는 첫머리에 개정 줄을 두고, 지금 규칙은 "2026-12-04 개정" 아래 절이 갖는다.
+스펙은 [spec.md](spec.md)(사용자 확인 2026-11-30, 2026-12-01 사용자 결정 DECISION48, DECISION49 더함, 2026-12-03 PR6, PR7 의 REQ18 부터 REQ21 더함, 2026-12-04 로그인 판단을 모델로 옮기는 개정의 REQ22 부터 REQ32 와 DECISION63 부터 DECISION91 더함)다. 이 문서는 기능 전체의 경계와 PR1, PR2, PR3, PR5, PR6, PR7, PR8, PR9 의 상세, PR4 의 경계를 갖는다. PR8, PR9 는 앞 PR 의 글 모양 규칙 일부를 모델 판단으로 바꾼다. 바뀐 앞 절에는 첫머리에 개정 줄을 두고, 지금 규칙은 "2026-12-04 개정" 아래 절이 갖는다.
 본문의 「설계 DECISION」 은 이 문서의 결정 표, 「스펙 DECISION」 은 스펙의 결정 표다.
 
 ## PR1 배포 순서
@@ -44,6 +44,7 @@
 | REQ29 | PR8. 판단이 2단계 인증 단계이고 요청 단추가 하나이며 그 문서에 보이는 글자 칸이 있으면 서버가 문서마다 한 번 누른다. 둘 이상이면 카드가 그 단추들을 보이고 사람이 고른 것만 누른다. 이 화면에서는 다른 방식으로 넘어가지 않는다("PR8 2단계 인증 요청") |
 | REQ30 | PR8 은 제출, 2단계 인증 요청, 기억한 방식의 간편 로그인 제공자 단추, PR9 는 바로 로그인의 제공자 단추와 계정 항목(저장 아이디와 같은 것, 기억한 계정과 같은 것)이다. 사람 없이 누르는 길은 이 다섯 종류뿐이고(2026-12-04 사용자 개정으로 기억한 계정이 더해짐), 코드가 단계, 요소 모양, 화면의 등록 도메인, 흐름의 상태로 다시 본다. 그 밖의 단추는 카드의 `action` 입구로만 누른다("PR8 값 넣기와 제출의 경계", "PR9 동의와 계정 고르기") |
 | REQ31 | PR9. 로그인 탭과 계정 로그인 탭은 지금처럼 에이전트 도구에서 가린다. 열린 로그인 넘기기의 멈춘 탭과, 판단이 로그인 화면이라 한 문서에서는 누르기와 글자 넣기를 거절하고 알림 도구로 가라는 결과를 준다. 판단이 없는 화면의 조작은 그 전에 판단 호출을 한 번 하고, 판단이 실패하면 조작하지 않는다. OAuth 승인 인자가 든 주소는 열지 않는다("PR9 비서 도구 거절") |
+| REQ32 | PR8. 닫기 API에서 넘기기가 가리키는 작업만 중단한다("PR8 로그인에서 기다리던 작업만 그만두기") |
 
 ## 책임과 경계
 
@@ -171,7 +172,7 @@ PR8 과 PR9 는 판단을 모델로 옮기고 경계는 지금 자리에 둔다(
 | `UNKNOWN` | 카드 폭을 채우는 큰 기본 단추 "화면에서 직접 할게요". 제출 뒤에 `UNKNOWN` 이 와도 원격 화면을 저절로 열지 않는다(스펙 DECISION64) |
 | "화면에서 직접 할게요", "화면 보기" | 지금 화면 부품(`browser-screen.tsx`)을 그 카드 자리(1024px 보다 좁으면 전체 화면)에 로그인 탭(없으면 멈춘 탭)으로 열고 "다 했어요" 를 둔다(스펙 DECISION13). `/browser?tab=` 옮기기와 같은 입력 `tab` 을 쓴다 |
 
-「그만할래요」 는 지금 닫기 API 의 `stop` 이다. 카드가 어느 길로 닫히든(단추, 같은 플러그인의 다음 호출, 그만두기) `ConnectorHandoffs.close` 가 커밋한 뒤 진행 기록을 끝내고, 진행 기록이 칸을 비우고 로그인 탭을 닫은 뒤 잠금을 놓는다.
+"그만할래요" 는 닫기 API 의 `STOP` 이다. 멈추는 작업과 응답은 "PR8 로그인에서 기다리던 작업만 그만두기" 가 갖는다. 카드가 어느 길로 닫히든(단추, 같은 플러그인의 다음 호출, 그만두기) `ConnectorHandoffs.close` 가 커밋한 뒤 진행 기록을 끝내고, 진행 기록이 칸을 비우고 로그인 탭을 닫은 뒤 잠금을 놓는다.
 
 ### PR1 에이전트 도구의 로그인 신호
 
@@ -789,8 +790,30 @@ LinkedIn 처럼 같은 주소에 머무는 사이트의 다시 로그인이 끝 
 - **칸과 간편 로그인을 함께 보인다.** `CREDENTIALS` 는 칸과 "로그인" 아래에 "또는" 줄과 `providers` 단추를 둔다. "어떤 계정으로 로그인할까요?" 단계(`login-card-options`)를 없앤다. 칸이 없고 단추만 있으면 단추만 보인다
 - **화면 보기의 자리.** "화면에서 직접 할게요" 는 `screen` 이 `primary` 면 큰 기본 단추, 아니면 카드 맨 아래 작은 글 단추다. 원격 화면은 누를 때만 그 카드 안(1024px 보다 좁으면 전체 화면)에 연다. 웹이 원격 화면을 저절로 여는 갈래는 작은 고침 PR #1279 가 없앴다(2026-12-04 머지). 운영에서 카드가 원격 화면을 먼저 여는 것을 다시 겪어 따로 뺐다. PR8 은 #1279 가 머지된 main 위에서 시작하고, 큰 단추와 작은 글 단추의 자리만 더한다. 원격 화면 아래에 "다 했어요" 와 "화면 접기" 를 둔다. "다 했어요" 는 지금 `login/done` 이고, "화면 접기" 는 서버를 부르지 않고 원격 화면만 접어 카드의 칸과 단계로 돌아간다(설계 DECISION42)
 - **브라우저 카드를 그리지 않는다.** 답에 로그인 넘기기가 열린 것이든 닫힌 것이든 하나라도 있으면 `use-browser-cards.tsx` 의 `cardFor` 가 그 답의 브라우저 카드를 그리지 않는다. 다음 답의 브라우저 카드는 지금처럼 그린다. 브라우저 카드 규칙의 원본은 [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR5 브라우저 카드" 이고, 이 예외를 그 절에 개정 줄로 더한다
-- **닫힌 뒤에는 한 줄만 남는다.** 넘기기 목록 API(`GET .../handoffs`)가 그 대화의 닫힌 `LOGIN` 넘기기도 `{handoffId, originExecutionId, need, closedAt, outcome, siteName}` 로 최근 50개까지 돌려준다. 웹은 그 답 아래에 "LinkedIn 로그인을 마쳤어요" 나 "로그인하지 않았어요" 한 줄만 남긴다
+- **닫힌 뒤에는 한 줄만 남는다.** 넘기기 목록 API(`GET .../handoffs`)가 그 대화의 닫힌 `LOGIN` 넘기기도 `{handoffId, originExecutionId, need, closedAt, outcome, siteName}` 로 최근 50개까지 돌려준다. 웹은 그 답 아래에 한 줄만 남긴다. 저장한 `handoff_outcome` 이 `DONE` 이면 "LinkedIn 로그인을 마쳤어요" 이고, `STOPPED` 이면 "로그인하지 않았어요" 다
 - 사이트 이름은 넘기기 줄의 새 컬럼 `connector_action.handoff_site`(등록 도메인)에서 이름표로 만든다. 카드가 사이트를 처음 정할 때 그 줄에 적는다. 새 테이블은 없고, 대화 정리의 `SCRUB` 대상에 든다
+
+### PR8 로그인에서 기다리던 작업만 그만두기
+
+스펙 REQ32 와 DECISION91 을 적용한다. 원격 화면을 연 카드의 "그만할래요" 도 이 넘기기의 닫기 API 에 `STOP` 을 보낸다. "화면 접기" 는 서버를 부르지 않는다. "다 했어요" 는 일을 이어 간다.
+
+**지금 코드는 세 갈래다.** API 결과와 저장하는 `handoff_outcome` 은 다른 값이다.
+
+- 일반 대화. `HandoffButtons.close` 는 저장 결과를 `STOPPED` 로 두고 API 결과 `STOPPED` 를 돌려준다. 그때 서버가 "<사이트> 일은 그만뒀어요. 다른 일은 그대로 이어 가요." 알림 줄을 남긴다. 알림 줄은 API 결과가 `STOPPED` 일 때만 남는다. 웹 `handoffCloseSends` 는 `CONTINUE` 일 때만 참이라, `STOPPED` 와 `RESUMED` 에서는 `use-conversation-handoffs.tsx` 가 `submit` 하지 않는다.
+- 하위 작업. 저장 결과는 `STOPPED` 이고 API 결과는 `RESUMED` 다. 알림 줄은 없다. `HandoffButtons.closeOfSubtask` 가 `SubtaskScheduler.stopSubtask` 를 부른다. 그 메서드는 `SubtaskOrder.withDependents` 로 그 줄과 `depends_on` 으로 뒤에 이어지는 줄을 함께 멈춘다.
+- 답변 중지. `ChatTurnStopper.markStoppedAndHoldPending` 이 `PendingMessageStore.hold` 로 대화 대기열을 잡는다. 그 답이 만든 일은 `SubtaskScheduler.stopWorksOfStoppedAnswers` 가 일 단위로 멈춘다.
+
+**로그인 카드의 "그만할래요" 는 이 갈래를 이렇게 쓴다.**
+
+- 일반 대화(하위 작업이 없는 넘기기). 저장 `handoff_outcome` 은 `STOPPED` 이고 API 결과도 `STOPPED` 다. 이 결과를 `RESUMED` 로 바꾸면 위 알림 줄이 빠지므로 바꾸지 않는다. 웹은 지금처럼 `submit` 하지 않는다. 넘기기를 낸 실행은 이미 끝났으므로 그 실행을 취소하지 않는다. `ChatTurnStopper` 와 `PendingMessageStore.hold` 를 부르지 않는다. 넘기기는 `STOPPED` 로 닫는다. `HandoffLoginContinuation` 과 웹의 이어 가는 글을 넣지 않는다.
+- 하위 작업의 로그인 넘기기. 저장 `handoff_outcome` 은 `STOPPED` 이고 API 결과는 `RESUMED` 다. 알림 줄은 없다. `stopSubtask` 를 부르지 않는다. 그 메서드는 뒤 줄을 중단 집합에 넣기 때문이다. `SubtaskScheduler` 에 그 번호만 멈추는 입구를 두고 로그인 `STOP` 만 그 입구를 부른다. `closeWaits` 는 그 번호의 대기 중 승인과 넘기기만 정리한다. 그 줄의 `delegated_subtask.keep_dependents` 는 참이다. 기본은 거짓이고 새 테이블은 없다.
+- `Subtasks.afterDependencies` 는 앞 줄이 `STOPPED` 이고 `keep_dependents` 가 거짓일 때만 뒤 `WAITING` 줄을 `STOPPED` 로 바꾼다. 참이면 바꾸지 않아 뒤 줄은 `WAITING` 으로 남는다. `WorkCardState.waiting` 도 `keep_dependents` 가 참인 `STOPPED` 앞 줄을 그만둔 선행으로 보지 않는다. 뒤 줄의 줄 상태는 `WAITING_PREVIOUS` 이고 카드는 남는다. 시작 조건은 앞 줄이 모두 `SUCCEEDED` 일 때뿐이라 이 뒤 줄은 시작하지 않는다.
+- 카드 API 의 다른 넘기기, `agent_stop` 의 `subtask_id`, `agent_delegate_steps` 의 `replaces`, 맡긴 답의 중지는 지금 `withDependents` 집합을 유지하고 `keep_dependents` 를 참으로 두지 않는다. 로그인 넘기기에 한해 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) DECISION5 를 고친다.
+- 같은 대화의 다른 실행, 다른 일의 하위 작업, 대기 메시지는 멈추지 않는다.
+- 같은 넘기기의 완료와 중단은 열린 줄의 조건부 닫기 한 번으로 확정한다. 중단이 먼저 확정되면 늦은 다시 로그인(`HandoffRelogins`)과 `HandoffLoginContinuation` 은 이어 가는 글을 넣지 않고 `SubtaskScheduler.requestResume` 을 부르지 않는다. `requestResume` 은 `PAUSED` 줄만 다시 실행을 청하므로 이미 `STOPPED` 인 이 줄은 다시 열리지 않는다. 이미 실행 중인 승인이면 지금처럼 아무것도 바꾸지 않고 `CONNECTOR_ACTION_EXECUTING` 으로 카드를 그대로 둔다.
+- 닫힌 뒤에는 이 카드의 진행 기록(`BrowserLogins.end`)과 화면 연결을 끝낸다. 그 기록의 판단 실행이 아직 돌면 그 실행만 취소한다. 취소는 설계 DECISION32 가 판단 실행 상한을 넘겼을 때 Hermes 에 중지를 보내는 길과 같다. 대화의 다른 실행은 취소하지 않는다. 다른 넘기기나 승인이 잡고 있지 않은 탭만 놓는다. 두 창에서 같은 카드를 닫아도 중단은 한 번이다.
+
+검증은 아래 표의 REQ32 다.
 
 ### PR9 비서의 로그인 알림
 
@@ -897,7 +920,7 @@ LinkedIn 처럼 같은 주소에 머무는 사이트의 다시 로그인이 끝 
 
 | PR | 담는 것 | 나눌 경계 후보 |
 | --- | --- | --- |
-| PR8 | 화면 요약, 판단 호출과 포트 구현, 판단 실행의 도구 거절, 결과 확인, 카드 상태와 `method` 본문, 제출 단추, 2단계 인증 요청, 끝 확인, 다시 로그인과 기억한 방식의 `site`, 승인 낱말과 단추 글 모양 규칙 지우기, 웹 한 카드와 `handoff_site` | 넘으면 PR8a(화면 요약, 판단 호출, 도구 거절, 결과 확인을 카드 `GET` 과 넣기에 쓰기, 승인 낱말과 단추 글 규칙 지우기, 웹의 새 단계와 칸 받기)와 PR8b(2단계 인증 요청, 끝 확인, 다시 로그인, 웹 한 카드와 닫힌 넘기기)로 나눈다. PR8a 만 나가도 카드는 판단한 칸과 간편 로그인을 함께 보인다 |
+| PR8 | 화면 요약, 판단 호출과 포트 구현, 판단 실행의 도구 거절, 결과 확인, 카드 상태와 `method` 본문, 제출 단추, 2단계 인증 요청, 끝 확인, 다시 로그인과 기억한 방식의 `site`, 승인 낱말과 단추 글 모양 규칙 지우기, 웹 한 카드와 `handoff_site`, 로그인 닫기의 중단 범위 | 넘으면 PR8a(화면 요약, 판단 호출, 도구 거절, 결과 확인을 카드 `GET` 과 넣기에 쓰기, 승인 낱말과 단추 글 규칙 지우기, 웹의 새 단계와 칸 받기)와 PR8b(2단계 인증 요청, 끝 확인, 다시 로그인, 웹 한 카드와 닫힌 넘기기)로 나눈다. PR8a 만 나가도 카드는 판단한 칸과 간편 로그인을 함께 보인다 |
 | PR9 | 알림 도구, 도구 거절, 비밀 칸 신호와 단계 표 지우기, 제공자 도메인 흐름, 넣는 범위, 끼워진 화면, 바로 로그인, 동의와 계정 고르기 | PR9a(알림 도구, 도구 거절, 신호 지우기)와 PR9b(제공자 도메인 흐름, 넣는 범위, 끼워진 화면, 바로 로그인, 동의, 계정 고르기). PR9b 는 저장값을 넣는 경계를 바꾸므로 따로 독립 verify 를 받는다 |
 
 PR8, PR9 가 함께 고칠 다른 문서다.
@@ -907,7 +930,8 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 | [ADR-20261204 / login-model-judgment](../../../adr/ADR-20261204-login-model-judgment.md) | 새 ADR. 로그인 판단을 모델로 옮기고 Control Plane 은 경계만 지킨다 | 이 설계 PR |
 | [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" | 등록 도메인 범위, 같은 등록 도메인의 끼워진 화면, 저장한 제공자로 묻지 않는 로그인과 다시 시도 상한 | 이 설계 PR 에 개정 줄, 구현은 PR9 |
 | [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR5 브라우저 카드" | 로그인 넘기기를 낸 답에는 브라우저 카드를 그리지 않는다 | PR8 |
-| [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `connector_action.handoff_site`, 실행 줄의 판단 실행 표시와 지우기를 마친 때 컬럼, `login_method` 의 `site` 와 `account` | PR8, PR9 |
+| [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `connector_action.handoff_site`, 실행 줄의 판단 실행 표시와 지우기를 마친 때 컬럼, `login_method` 의 `site` 와 `account`, `delegated_subtask.keep_dependents` | PR8, PR9 |
+| [큰 작업 카드 설계](../../agent/multi-task-card/design.md) DECISION5 | 로그인 넘기기의 "그만할래요"만 그 하위 작업 하나를 멈추고 뒤 줄은 `WAITING` 으로 남긴다. 다른 그만두기 입구는 지금 집합을 유지한다 | 이 설계 PR 에 개정 줄, 구현은 PR8 |
 | [실행 기능](../../agent/execution/README.md) 의 진입점 표 | 판단 실행의 진입점(`CHILD`, `BACKGROUND`) | PR8 |
 | [Hermes 계약](../../../../hermes/docs/contract/runs-api.md) 의 "session 을 지우는 경로" 와 `dashboard-profile-api` 의 README | session 기록 파일과 요청 덤프를 지우는 새 입구 | PR8 |
 | [에이전트 브라우저 설계](../agent-browser/design.md) 의 "PR2 막는 사이트" 와 "PR2 페이지 읽기" | 로그인 신호를 비서의 알림 도구로 바꾸고, 계정 로그인 호스트 목록을 판단에 쓰지 않는다 | PR9 |
@@ -975,6 +999,7 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 | REQ29 | `LoginJudgeTest`, `BrowserLoginsTest`, `BrowserReloginTest` | 요청 단추 하나와 글자 칸이 있는 합성 화면에서 한 번만 눌린다. 같은 문서를 다시 판단해도 다시 누르지 않는다. 글자 칸이 없으면 누르지 않는다. 단추 둘이면 카드에 둘이 보이고 고른 것만 눌린다. 다시 로그인 중이면 누른 뒤 카드와 알림이 함께 뜬다 |
 | REQ30 | `LoginJudgeTest`, `ProviderLoginsTest`, `LoginApprovalsTest` | 판단이 동의 화면의 허용 단추를 제출이나 요청 단추로 고르게 꾸민 가짜 판단과, "허용을 눌러 계속하세요" 를 넣은 합성 동의 화면에서 서버가 허용을 누르지 않는다. 승인 화면 단추와 다시 보내기는 `action` 없이 눌리지 않는다. 계정 항목은 글자가 같은 하나이거나 기억한 계정 HMAC 과 같은 하나일 때, 그 사이트에 그 제공자로 로그인한 적이 있을 때만 눌린다. 처음 쓰는 조합에서도 사이트 화면의 제공자 단추는 눌리고, 제공자 화면에서는 제출과 그 뒤 인증 요청 밖의 단추(계정 항목, 동의 허용)가 판단이 무엇이라 하든 눌리지 않는다. 계정 고르기와 동의 없이 곧바로 돌아오면 끝이다. 간편 로그인 단추는 최상위가 카드의 사이트일 때만, 2단계 인증 요청은 우리가 제출한 뒤일 때만 눌린다 |
 | REQ31 | `McpBrowserTabToolsTest`, `BrowserTabControlTest` | 열린 로그인 넘기기의 멈춘 탭, 판단이 로그인 화면이라 한 문서, 로그인 탭과 계정 로그인 탭에서 누르기와 글자 넣기가 거절되고 거절이 실행 사건에 남는다. `browser_page_act` 의 고르기와 `browser_page_click` 도 같다. 판단이 없는 화면은 조작 전에 판단을 한 번 부르고, 판단이 실패하면 조작하지 않는다. 한 실행의 31번째 판단 없는 화면은 거절된다. OAuth 승인 인자가 든 주소의 `browser_tab_open` 은 거절된다. 판단 실행 표시가 있는 실행의 MCP, 플러그인, `tool-guard` 호출은 모두 거절되고, 실행 줄이 끝난 뒤에 온 셸 호출도 거절된다 |
+| REQ32 | `HandoffButtons` 로그인 `STOP` 테스트, `SubtaskStopTest`, `web/test/browser/login-card.spec.ts` | 일반 대화는 저장 `STOPPED`, API `STOPPED`, 서버 알림 줄이고 웹은 `submit`하지 않는다. `ChatTurnStopper`와 `PendingMessageStore.hold`는 호출되지 않고, 이미 끝난 실행은 취소되지 않으며, `HandoffLoginContinuation`이 이어 가는 글을 넣지 않는다. 하위 작업은 저장 `STOPPED`, API `RESUMED`, 알림 줄이 없고 그 번호만 `STOPPED`이며 `keep_dependents`가 참이다. `afterDependencies` 뒤에도 뒤 줄은 `WAITING` 이고 카드가 남으며 시작하지 않는다. 같은 대화의 다른 일과 대기 메시지는 계속된다. 카드 API, `agent_stop`, `replaces`, 맡긴 답 중지는 뒤 줄까지 `STOPPED`다. 조건부 닫기가 이긴 뒤의 늦은 다시 로그인은 재개하지 않는다. 승인한 실행이 돌면 카드가 남는다. 두 창의 중단은 한 번이다. 데스크톱과 모바일에서 원격 화면을 연 채 그만두면 그 화면과 카드만 닫힌다 |
 
 `SavedLoginsTest`, `BrowserLoginDriverTest` 처럼 이 설계가 새로 만드는 클래스의 테스트는 모두 새로 만든다. 「새로 만든다」 는 지금 있는 클래스를 보는데 main 에 아직 없는 테스트에만 붙였다.
 

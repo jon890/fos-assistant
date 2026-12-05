@@ -106,7 +106,7 @@ test("사람 말풍선은 주색으로 오른쪽, 답 글은 흰 말풍선으로
   await expect(answer.locator("[data-answer-bubble] table")).toHaveCount(0);
   // 기본 비서 답 옆에는 얼굴과 이름표가 없다(REQ9).
   await expect(answer.getByTestId("answer-agent-name")).toHaveCount(0);
-  await expect(answer.getByTestId("agent-badge")).toHaveCount(0);
+  await expect(answer.locator(":scope > .agent-avatar")).toHaveCount(0);
 
   // 사람 말풍선은 열의 오른쪽 끝, 답 말풍선은 왼쪽 끝에 붙는다.
   const body = (await answer.getByTestId("assistant-body").boundingBox())!;
@@ -220,7 +220,8 @@ test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이
   await expect(header.getByTestId("top-bar-title")).not.toBeEmpty();
   const faceBox = (await face.boundingBox())!;
   const titleBox = (await header.getByTestId("top-bar-title").boundingBox())!;
-  expect(faceBox.y + faceBox.height).toBeLessThanOrEqual(titleBox.y + 1);
+  // 이름 알약은 얼굴 아래쪽에 4px 겹쳐 붙는다(assistant-presence spec DECISION25).
+  expect(Math.round(faceBox.y + faceBox.height - titleBox.y)).toBe(4);
 
   const tabs = page.locator("nav[data-tab-bar]");
   const links = tabs.getByRole("link");

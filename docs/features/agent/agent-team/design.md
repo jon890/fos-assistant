@@ -31,7 +31,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | `agent` 에 `description`, `icon`, `color` 컬럼을 더한다. 주인과 `ADMIN` 이 `PATCH /api/v1/agents/{code}/introduction` 으로 이름과 셋을 고친다. `ADMIN` 은 지우기처럼 남의 비공개 에이전트에도 닿는다. 아이콘과 색은 Control Plane 의 고정 목록으로 검사한다. 할 수 있는 일은 `AgentCapabilitiesReader` 가 연결과 바인딩이 모두 READY 인 플러그인 이름과 올린 스킬 이름으로 모은다 |
-| REQ2 | `AgentView` 에 소개, 아이콘, 색, 할 수 있는 일을 싣는다. 화면은 부품 `AgentBadge` 하나로 답, 대화 머리, 목록, 새 대화 카드, `@` 목록을 그린다. 답 이름표는 대화 줄(`ConversationView`)의 에이전트 칸으로 그린다(PR4 부터 `@` 맡김 답은 `answeredBy`). `agent_list` 결과에도 소개와 할 수 있는 일을 싣는다. 첫 에이전트는 이름 「비서」 와 고정 소개로 만들고, 이미 있는 첫 에이전트는 마이그레이션이 바꾼다 |
+| REQ2 | `AgentView` 에 소개, 아이콘, 색, 할 수 있는 일을 싣는다. 화면은 부품 `AgentBadge`(2026-12-04 [화면에서 잘 보이는 비서 설계](../../chat/assistant-presence/design.md) 가 움직이지 않는 젤리 `AgentAvatar` 로 바꿨다) 하나로 답, 대화 머리, 목록, 새 대화 카드, `@` 목록을 그린다. 답 이름표는 대화 줄(`ConversationView`)의 에이전트 칸으로 그린다(PR4 부터 `@` 맡김 답은 `answeredBy`). `agent_list` 결과에도 소개와 할 수 있는 일을 싣는다. 첫 에이전트는 이름 "비서" 와 고정 소개로 만들고, 이미 있는 첫 에이전트는 마이그레이션이 바꾼다 |
 | REQ3 | (PR2) 이력 API 의 `ASSISTANT` 줄에 그 답의 실행이 바로 맡긴 위임 자식(`delegation_key` 가 있고 부모가 그 실행인 실행 줄)의 에이전트와 상태를 싣는다. 도는 동안은 위임이 시작하고 끝날 때 새 사건 `delegation` 을 대화 단위 SSE 로 그 대화의 모든 구독에 보낸다. 아래 「PR2 협업 보이기」 |
 | REQ4 | (PR2) 위임 결과 알림 줄(`SYSTEM`)에 그 줄이 전한 자식 실행의 에이전트와 상태를 싣는다. 줄과 결과는 전달 묶음(`result_delivery`)의 새 칸 `delegation_notice_message_id` 와 `items_json` 으로 잇는다. 승인 줄(`connector_action.agent_id`)이 대화의 에이전트와 다르면 승인 카드 응답에 그 에이전트를 싣는다 |
 | REQ5 | (PR3) 화면이 연결 완료 뒤 제안을 띄우고, Control Plane 의 한 요청이 에이전트 만들기(소개 포함), 성격 틀 쓰기, 바인딩을 차례로 하고 실패하면 역순으로 거둔다. 순서는 `agent` 위의 패키지(`connector`)가 갖는다. 아래 「PR3 마법사」 |
@@ -78,7 +78,7 @@ PR1 의 책임이다.
 | 컬럼 | 타입 | 뜻 |
 | --- | --- | --- |
 | `description` | `VARCHAR(60) NULL` | 한 줄 소개. 비면 할 수 있는 일로 대신한다 |
-| `icon` | `VARCHAR(16) NULL` | 아이콘 목록의 이모지 하나. 비면 이름 첫 글자 |
+| `icon` | `VARCHAR(16) NULL` | 아이콘 목록의 이모지 하나. 비면 배지 없는 색 젤리(2026-12-04 전에는 이름 첫 글자) |
 | `color` | `VARCHAR(16) NULL` | 색 목록의 이름. 비면 `code` 로 정한 자동 색 |
 
 파일 이름 형식은 [`data-schema.md`](../../../../backend/docs/data-schema.md) 「새 버전은 UTC 작성 시각으로 정한다」 를 따르고, 번호는 다른 워크트리와 겹치지 않게 `orch queue reserve` 로 예약한다. 컬럼마다 한국어 COMMENT 를 단다.
@@ -137,10 +137,10 @@ DML 은 이미 있는 첫 에이전트를 바꾼다. 아래 조건을 모두 만
 
 | 자리 | 바뀌는 것 |
 | --- | --- |
-| 답 말풍선 `AssistantRow` | 그 대화의 에이전트 `AgentBadge` 와 이름. `MessageBubble` 과 `message-list.tsx` 의 기다림 줄이 context(`AnswerAgentProvider`)로 같은 값을 읽는다. 값은 `ConversationView` 에 더하는 `agentIcon`, `agentColor` 와 기존 `agentCode`, `agentName` 이다. 지웠지만 정리 전인 에이전트(`deleted_at` 이 있다)도 `agentCode`, `agentName` 을 null 로 내 「지운 에이전트」 로 그린다. 꺼진 에이전트도 대화 줄의 값으로 아이콘과 색을 그린다 |
-| 대화 머리 | 이름 앞에 `AgentBadge`. 좁은 화면의 잠긴 대화는 이름을 숨기던 자리에 `AgentBadge` 만 보인다(DECISION15) |
-| 새 대화 화면 카드, 에이전트 목록 `/agents` | `AgentBadge`, 이름, 소개 한 줄과 그 아래 할 수 있는 일 「네이버 쇼핑 · 장보기」. 소개가 없으면 소개 자리를 비우고 할 수 있는 일만 보인다. 카드와 `@` 줄의 접근성 이름은 에이전트 이름만 둔다 |
-| `@` 목록 | `AgentBadge` 와 이름, 소개 한 줄. 좁은 목록이라 할 수 있는 일은 싣지 않는다 |
+| 답 말풍선 `AssistantRow` | 그 대화의 에이전트 이름표(2026-12-04 부터 움직이지 않는 젤리 `AgentAvatar`)와 이름. `MessageBubble` 과 `message-list.tsx` 의 기다림 줄이 context(`AnswerAgentProvider`)로 같은 값을 읽는다. 값은 `ConversationView` 에 더하는 `agentIcon`, `agentColor` 와 기존 `agentCode`, `agentName` 이다. 지웠지만 정리 전인 에이전트(`deleted_at` 이 있다)도 `agentCode`, `agentName` 을 null 로 내 "지운 에이전트" 로 그린다. 꺼진 에이전트도 대화 줄의 값으로 아이콘과 색을 그린다 |
+| 대화 머리 | 이름 앞에 이름표(2026-12-04 부터 젤리 `AgentAvatar`). 좁은 화면의 잠긴 대화는 이름을 숨기던 자리에 이름표만 보인다(DECISION15) |
+| 새 대화 화면 카드, 에이전트 목록 `/agents` | 이름표(2026-12-04 부터 젤리 `AgentAvatar`), 이름, 소개 한 줄과 그 아래 할 수 있는 일 "네이버 쇼핑, 장보기". 소개가 없으면 소개 자리를 비우고 할 수 있는 일만 보인다. 카드와 `@` 줄의 접근성 이름은 에이전트 이름만 둔다 |
+| `@` 목록 | 이름표와 이름, 소개 한 줄. 좁은 목록이라 할 수 있는 일은 싣지 않는다 |
 | 에이전트 상세 | 성격 다음에 「소개」 절. 이름, 소개(남은 글자 수), 아이콘 고르기, 색 고르기, 저장. 할 수 있는 일은 읽기만. 대화 줄이 아직 없는 새 대화는 목록의 값으로 그린다 |
 
 답마다 에이전트를 싣지 않는다. PR1 에서 한 대화의 답은 모두 그 대화의 에이전트가 쓰기 때문이다. `@` 로 다른 에이전트가 답하는 PR4 에서 `MessageView` 에 답을 쓴 에이전트를 더한다.
@@ -648,7 +648,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 | `chat.turn.application.ChatTurnRunner` | 질문을 저장하기 전에 사용자가 보낸 turn 이면 `RoomContext.rollIfNewDay`, 그 turn 과 다시 만들기면 `RoomContext.carriedLead` 를 부르고 맡김 단락과 잇는다 |
 | `chat.turn.presentation.ChatController` | 대화방 두 경로 |
 | `usage.execution.infra.ConversationSessionExecutions` (새 저장소) | 대화와 루트 session 의 첫 실행 시각, 성공한 실행이 있는지. `AgentExecutionRepository` 가 파일 길이 상한에 닿아 따로 둔다 |
-| `agent.application.PrimaryAgents` (새 빈) | 요청자의 기본 비서 찾기와 기본 profile 을 가리키는지 판정 |
+| `agent.application.PrimaryAgents` (새 빈) | 요청자의 기본 비서 찾기와 기본 profile 을 가리키는지 판정. 2026-12-04 부터 관리 목록과 수정 응답의 주인 기준 `primary` 판정(`ownersPrimaryIds`)도 갖는다 |
 | `agent.application.port.ReservedProfileNames`, `people.application.AllowedPersonProfileNames` | `profileOf(email)` |
 | `agent.application.AgentLifecycleService` | 지우기 거절 |
 | `web/src/app/(home)/page.tsx`, `web/src/app/new/page.tsx` | `/` 는 대화방을 열어 넘기고, 새 대화 화면은 `/new` 다 |
@@ -870,7 +870,7 @@ Hermes 가 입력을 받은 뒤의 실패, 중지, 다시 만들기는 결과를
 
 #### 이력 API
 
-`SYSTEM` 줄에 `nativeResult` 를 더한다. 내장 위임 결과의 알림 줄이면 `{ "status": "SUCCEEDED" | "FAILED" }`, 아니면 없다. 화면은 이 칸이 있는 줄을 대화 에이전트의 이름표(`AgentBadge`)와 저장된 글로 그린다. 기한과 중지 알림 줄은 지금 알림 줄처럼 글만 보인다.
+`SYSTEM` 줄에 `nativeResult` 를 더한다. 내장 위임 결과의 알림 줄이면 `{ "status": "SUCCEEDED" | "FAILED" }`, 아니면 없다. 화면은 이 칸이 있는 줄을 대화 에이전트의 이름표(`AgentBadge`, 2026-12-04 부터 움직이지 않는 젤리 `AgentAvatar`)와 저장된 글로 그린다. 기한과 중지 알림 줄은 지금 알림 줄처럼 글만 보인다.
 값은 `chat` 의 port `AutoTurnNoticeLabels.statusesByNotice(conversationId)` 가 준다. 구현은 등록 줄의 `notice_message_id` 와 `result_status` 를 읽는다. 다시 전달해도 첫 줄 번호는 그대로라 새로 고쳐도 같다.
 자동 turn 이 도는 동안은 `system` 사건에 `AutoTurnResult.noticeStatus` 를 같은 칸으로 싣는다.
 

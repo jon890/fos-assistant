@@ -75,7 +75,8 @@ public class BrowserLogins {
             return cards.fresh(userId, stuckTab);
         }
         if (!entry.lock.tryLock()) {
-            throw busy();
+            // 요청이 잠금을 쥔 동안의 읽기는 오류 대신 마지막으로 알던 단계를 돌려준다
+            return Optional.ofNullable(closed.containsKey(key) ? null : LoginCards.lastKnown(entry)).orElseThrow(BrowserLogins::busy);
         }
         try {
             if (entry.ended || closed.containsKey(key)) {
