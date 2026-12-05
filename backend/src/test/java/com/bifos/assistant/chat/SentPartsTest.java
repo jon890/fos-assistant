@@ -71,4 +71,17 @@ class SentPartsTest {
         assertThat(parts.replies("가게: 마트\n\n우산\n\n날짜!")).containsExactly(
             new SentParts.PartReply(42L, "가게: 마트"), new SentParts.PartReply(43L, "날짜!"));
     }
+
+
+    @Test
+    @DisplayName("말풍선은 모든 글을 가리킨 번호와 함께 내고 본문과 경계가 어긋나면 비운다")
+    void bubblesFollowBoundaries() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        SentParts parts = new SentParts(List.of(new SentParts.Part(1L, 2, at, 42L), new SentParts.Part(2L, 3, at)));
+
+        assertThat(parts.bubbles("안녕\n\n가게요")).containsExactly(
+            new SentParts.PartReply(42L, "안녕"), new SentParts.PartReply(null, "가게요"));
+        assertThat(parts.bubbles("안녕 가게요!")).as("구분자가 없다").isEmpty();
+        assertThat(parts.bubbles("안녕\n\n가게요 더")).as("길이가 남는다").isEmpty();
+    }
 }

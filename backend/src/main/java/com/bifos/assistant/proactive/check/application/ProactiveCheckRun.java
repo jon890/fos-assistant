@@ -18,6 +18,7 @@ import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -26,6 +27,7 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import java.time.Instant;
@@ -137,7 +139,8 @@ public class ProactiveCheckRun implements CheckTurn {
         ChatService chat,
         Clock clock,
         BackgroundTasks backgroundTasks,
-        ServiceTimeProperties serviceTime) {
+        ServiceTimeProperties serviceTime,
+        TransactionTemplate transactions) {
     }
 
 
@@ -209,7 +212,8 @@ public class ProactiveCheckRun implements CheckTurn {
         var localTime = now.atZone(deps.serviceTime().zone());
         return BRIEFING_OPENING + "\n\n지금 시각: " + localTime.toLocalDateTime().withNano(0) + " (" + deps.serviceTime().name() + ")"
             + "\n\n이번에 맡길 수 있는 에이전트 code: " + (delegates.isEmpty() ? "없음" : String.join(", ", delegates))
-            + BriefingInput.sections(briefingContext, localTime.toLocalDate().minusDays(1), deps.serviceTime().name());
+            + BriefingInput.sections(
+                briefingContext, localTime.toLocalDate().minusDays(1), deps.serviceTime().zone(), deps.serviceTime().name());
     }
 
 
@@ -396,7 +400,19 @@ public class ProactiveCheckRun implements CheckTurn {
         } else {
             check.succeed(results.outcome(), results.pendingReport(), limits.toolCalls(), delegations, now);
         }
-        deps.checks().save(check);
+        if (stopped || results.outcome() != CheckOutcome.FINDINGS || !briefing() || briefingContext.stops().isEmpty()) {
+            deps.checks().save(check);
+            return;
+        }
+        // 답을 남긴 브리핑만 짚은 것으로 친다. 줄 저장과 짚은 일 기록을 한 트랜잭션에서 끝낸다(resume-yesterday 스펙 REQ3).
+        ResumeItems items = ResumeItems.of(briefingContext.stops().stream()
+            .map(stop -> new ResumeItems.Item(stop.id(), stop.keys(), stop.lead(), stop.conversationId(), stop.work(),
+                stop.stoppedAt(), null, List.of()))
+            .toList());
+        deps.transactions().executeWithoutResult(status -> {
+            deps.checks().save(check);
+            deps.checks().recordResumeItems(check.id(), items);
+        });
     }
 
 
