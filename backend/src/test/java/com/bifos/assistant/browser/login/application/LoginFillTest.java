@@ -56,6 +56,8 @@ class LoginFillTest {
     private final LoginJudging judging = mock(LoginJudging.class);
     private final List<String> typed = new ArrayList<>();
     private List<LoginScreenDigest.Element> elements = List.of();
+    /** 단추를 눌렀을 때 바뀔 화면이다. null 이면 그대로다. */
+    private List<LoginScreenDigest.Element> afterClick;
     private LoginFill fill;
 
 
@@ -95,6 +97,9 @@ class LoginFillTest {
         FakeCdp.Sent last = cdp.sent.getLast();
         if (last.method().equals("Input.insertText")) {
             typed.add(String.valueOf(last.params().get("text")));
+        }
+        if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && afterClick != null) {
+            elements = afterClick;
         }
         if (!last.method().equals("Runtime.evaluate")) {
             return;
@@ -145,6 +150,21 @@ class LoginFillTest {
 
     private List<String> sentTypes(String method) {
         return cdp.sent(method).stream().map(sent -> String.valueOf(sent.params().get("type"))).toList();
+    }
+
+
+    @Test
+    @DisplayName("제출 뒤 같은 문서의 칸 앞에 요소가 끼어 번호가 밀려도 실제로 넣은 칸을 비운다")
+    void clearsShiftedFieldsAfterSubmit() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        LoginEntry entry = shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}");
+        afterClick = List.of(button(0, "button", "닫기", -1), input(1, "text", "아이디"), input(2, "password", "비밀번호"), button(3, "submit", "로그인", 0));
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        String clear = cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression")))
+            .filter(expression -> expression.contains("\"op\":\"clear\"")).reduce((first, second) -> second).orElseThrow();
+        assertThat(clear).contains("\"ns\":[1,2]");
     }
 
 

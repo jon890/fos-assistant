@@ -16,6 +16,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -106,7 +107,7 @@ public class LoginFill {
         LoginForm.Progress after = driver.progress(entry.userId, tab.loginHost(), Optional.of(submitted), form.timeOrigin(), picks.get().fields().keySet());
         Judged judged = driver.await(connection, after, form.timeOrigin());
         if (judged.step() != LoginStep.DONE && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
-            clear(connection, filled);
+            clearAfterSubmit(connection, digest, picks.get());
         }
         return new Judged(judged.step(), judged.form(), judged.progress(), true);
     }
@@ -198,6 +199,27 @@ public class LoginFill {
             connection.send("Input.dispatchKeyEvent", Map.of("type", type, "key", "Enter", "code", "Enter", "windowsVirtualKeyCode", 13,
                 "nativeVirtualKeyCode", 13, "text", "\r")).join();
         }
+    }
+
+
+    /**
+     * 제출 뒤 같은 문서에 남은 넣은 칸을 비운다. 결과를 보이며 칸 앞에 요소가 끼면 번호가 밀리므로 지금 화면을 다시 읽어 넣은 칸을 서명으로 옮기고, 비밀번호를
+     * 넣었으면 지금 보이는 비밀번호 칸도 함께 비운다. 다시 읽지 못하면 넣을 때의 번호로 비운다.
+     */
+    private static void clearAfterSubmit(CdpConnection connection, LoginScreenDigest before, Picks picks) {
+        List<Integer> filled = picks.fields().values().stream().map(LoginScreenDigest.Element::n).toList();
+        Set<Integer> targets = new LinkedHashSet<>();
+        try {
+            LoginScreenDigest now = LoginScreenScript.digest(
+                BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.DIGEST));
+            filled.forEach(n -> find(before, now, n).ifPresent(element -> targets.add(element.n())));
+            if (picks.fields().containsKey("password")) {
+                now.elements().stream().filter(LoginScreenDigest.Element::password).forEach(element -> targets.add(element.n()));
+            }
+        } catch (RuntimeException ex) {
+            targets.addAll(filled);
+        }
+        clear(connection, List.copyOf(targets));
     }
 
 
