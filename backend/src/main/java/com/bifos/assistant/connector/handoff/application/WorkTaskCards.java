@@ -81,8 +81,11 @@ class WorkTaskCards {
             WorkSubtaskView first = work.getFirst();
             boolean hasRows = work.stream().anyMatch(line -> !rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).isEmpty());
             Instant cardAt = first.queuedAt().plus(cardAfter);
-            // 하나인 일은 30초 안에 끝났으면 카드로 만들지 않는다. 지금 맡긴 일 카드의 기준(slow)과 같다(스펙 DECISION12)
-            boolean quick = first.workFinishedAt() != null && first.workFinishedAt().isBefore(cardAt);
+            // 하나인 일은 30초 안에 성공했으면 카드로 만들지 않는다. 지금 맡긴 일 카드의 기준(slow)과 같다(스펙 DECISION12).
+            // 실패했거나 결과를 다시 전달해야 하면 카드가 그 사실과 다시 전달 단추를 보인다
+            boolean quick = first.workFinishedAt() != null && first.workFinishedAt().isBefore(cardAt)
+                && work.stream().allMatch(line -> line.status() == SubtaskStatus.SUCCEEDED)
+                && !retryable(byWork.get(first.workId()));
             if (work.size() < 2 && !hasRows && (now.isBefore(cardAt) || quick)) {
                 if (first.workFinishedAt() == null) {
                     recheckAt = recheckAt == null || cardAt.isBefore(recheckAt) ? cardAt : recheckAt;
@@ -161,6 +164,11 @@ class WorkTaskCards {
 
 
     /** 끝남인 줄의 결과 실행이 모두 전했다고 적혔는가. 실행 줄을 읽지 못한 줄이 있으면 거짓이다. */
+    private static boolean retryable(ResultDelivery delivery) {
+        return delivery != null && delivery.status().retryable();
+    }
+
+
     private static boolean receivedInTurn(List<WorkSubtaskView> work, Map<Long, AgentExecution> runById) {
         return work.stream()
             .filter(line -> line.status() == SubtaskStatus.SUCCEEDED)

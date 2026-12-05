@@ -146,6 +146,26 @@ class WorkTaskCardsTest {
 
 
     @Test
+    @DisplayName("하위 작업 하나인 일이 30초 안에 성공하면 카드가 없고, 실패했거나 결과 전달이 실패하면 30초 안에 끝나도 카드다")
+    void quickWorkIsCardOnlyWhenItNeedsTheUser() {
+        Long workId = work(1, List.of(List.of())).getFirst().workId();
+        Timestamp finished = Timestamp.from(NOW.plusSeconds(5));
+        jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED', work_finished_at = ? WHERE work_id = ?", finished, workId);
+        clock.advance(Duration.ofSeconds(31));
+        assertThat(tasks.cards(user(), conversation.id()).cards()).isEmpty();
+
+        DeliveryAttemptRef attempt = deliveries.openForWork(
+            conversation.id(), List.of(new DeliveryItemRef("WORK", String.valueOf(workId))), null, workId, NOW);
+        deliveries.finish(attempt, DeliveryAttemptStatus.FAILED, "INTERNAL_ERROR");
+        assertThat(onlyCard().resultDelivery().status()).isEqualTo("FAILED");
+
+        Long failedWork = work(1, List.of(List.of())).getFirst().workId();
+        jdbc.update("UPDATE delegated_subtask SET status = 'FAILED', work_finished_at = ? WHERE work_id = ?", finished, failedWork);
+        assertThat(tasks.cards(user(), conversation.id()).cards()).extracting(TaskCardView::workId).contains(failedWork);
+    }
+
+
+    @Test
     @DisplayName("한 줄이 로그인 넘기기에서 멈추면 그 줄과 카드가 확인 필요이고 넘기기가 카드에 든다. 넘기기를 닫은 뒤 사람 turn 은 카드에 묶이지 않는다")
     void pausedLineNeedsAction() {
         List<DelegatedSubtask> rows = work(1, List.of(List.of()));
