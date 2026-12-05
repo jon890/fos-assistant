@@ -172,6 +172,8 @@ tasks.register<Test>("archTest") {
     useJUnitPlatform {
         includeTags("architecture")
     }
+    // 전체 패키지 그래프를 만드는 ArchUnit 은 기본 512MB 힙에 들어가지 않는다.
+    maxHeapSize = "1g"
 }
 
 /**
