@@ -151,6 +151,21 @@ class AnswerBlocksTest {
 
 
     @Test
+    @DisplayName("속성이 수십만 개 붙은 줄도 스택을 넘기지 않고 끝난다")
+    void survivesHugeAttributeLines() {
+        String attributes = " a=\"\"".repeat(200_000);
+        String answer = "<result" + attributes + ">\n<item" + attributes + ">하나</item>\n</result>\n<ask>\n<question"
+            + attributes + ">질문</question>\n<option" + attributes + ">하나</option>\n</ask>";
+
+        List<Block> blocks = AnswerBlocks.blocks(answer);
+
+        assertThat(blocks).extracting(Block::kind).containsExactly(Kind.ASK);
+        assertThat(AnswerBlocks.parseResult("<result title=\"a\"" + attributes + ">\n<item>하나</item>\n</result>"))
+            .isPresent();
+    }
+
+
+    @Test
     @DisplayName("이스케이프한 값을 풀면 원래 글이다")
     void escapeRoundTrips() {
         String raw = "A & B \"따옴표\" <태그> &amp;";

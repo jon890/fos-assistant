@@ -15,20 +15,29 @@ import java.util.regex.Pattern;
  * 에이전트 답 글의 결과 블록({@code <result>})과 선택 카드({@code <ask>})를 웹과 같은 규칙으로 읽는다(resume-yesterday 설계 DECISION3).
  *
  * <p>웹 짝은 {@code web/src/lib/answer-blocks.ts}(블록 위치), {@code result-block.ts}, {@code ask.ts}, {@code block-text.ts} 다.
- * 두 쪽이 다르게 읽으면 서버가 짚은 카드와 화면의 카드가 어긋난다. 답함 사례 표 {@code test/fixtures/ask-answered.json} 을 두 쪽 테스트가
- * 함께 읽는다. 펜스 코드 블록과 네 칸 들여쓴 줄 안의 블록은 예시라 읽지 않는다.
+ * 두 쪽이 다르게 읽으면 서버가 짚은 카드와 화면의 카드가 어긋난다. 답함 사례 표 {@code test/fixtures/ask-answered.json} 과 결과 블록
+ * 사례 표 {@code test/fixtures/result-block.json} 을 두 쪽 테스트가 함께 읽는다. 펜스 코드 블록과 네 칸 들여쓴 줄 안의 블록은 예시라 읽지 않는다.
  *
  * <p>이모지 칸은 꾸밈이라 값만 옮기고 검사하지 않는다. 블록이 유효한지에 영향이 없다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class AnswerBlocks {
 
+    /** 자바스크립트 정규식의 {@code \s} 와 같은 공백이다. 자바의 {@code \s} 는 ASCII 공백만 받아 웹과 다르게 읽는다 */
+    public static final String SPACE = "[\\t\\n\\x{0B}\\f\\r \\x{A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]";
+    /** 자바스크립트 정규식의 {@code .} 와 같은 글자다. 자바의 {@code .} 는 U+0085 를 받지 않는다 */
+    public static final String ANY = "[^\\n\\r\\x{2028}\\x{2029}]";
+    /**
+     * 속성 묶음이다. 소유 수량자({@code *+})로 되돌아가지 않게 한다. 자바는 무리 되풀이를 재귀로 처리해 속성이 수천 개 붙은 줄에서 스택이
+     * 넘친다. 속성 경계가 따옴표로 정해져 결과는 같다
+     */
+    public static final String ATTRIBUTES = "((?:" + SPACE + "+[a-z]+=\"[^\"]*\")*+)";
     public static final String ASK_OPEN = "<ask>";
     public static final String ASK_CLOSE = "</ask>";
-    public static final Pattern RESULT_OPEN = Pattern.compile("^<result((?:\\s+[a-z]+=\"[^\"]*\")*)\\s*>$");
+    public static final Pattern RESULT_OPEN = Pattern.compile("^<result" + ATTRIBUTES + SPACE + "*+>$");
     public static final String RESULT_CLOSE = "</result>";
     /** 결과 블록의 항목 한 줄이다. 1번 무리는 속성, 2번 무리는 이름이다 */
-    public static final Pattern ITEM = Pattern.compile("^<item((?:\\s+[a-z]+=\"[^\"]*\")*)\\s*>(.*)</item>$");
+    public static final Pattern ITEM = Pattern.compile("^<item" + ATTRIBUTES + SPACE + "*+>(" + ANY + "*)</item>$");
     public static final int MAX_ITEMS = 50;
     public static final int MAX_LABEL = 120;
     public static final int MAX_NOTE = 160;
@@ -45,9 +54,9 @@ public final class AnswerBlocks {
 
     private static final Pattern ATTRIBUTE = Pattern.compile("([a-z]+)=\"([^\"]*)\"");
     private static final Pattern FENCE = Pattern.compile("^(`{3,}|~{3,})");
-    private static final Pattern CLOSING_FENCE = Pattern.compile("^(`{3,}|~{3,})\\s*$");
-    private static final Pattern QUESTION = Pattern.compile("^<question((?:\\s+[a-z]+=\"[^\"]*\")*)\\s*>(.*?)(</question>)?$");
-    private static final Pattern OPTION = Pattern.compile("^<option((?:\\s+[a-z]+=\"[^\"]*\")*)\\s*>(.*)</option>$");
+    private static final Pattern CLOSING_FENCE = Pattern.compile("^(`{3,}|~{3,})" + SPACE + "*+$");
+    private static final Pattern QUESTION = Pattern.compile("^<question" + ATTRIBUTES + SPACE + "*+>(" + ANY + "*?)(</question>)?$");
+    private static final Pattern OPTION = Pattern.compile("^<option" + ATTRIBUTES + SPACE + "*+>(" + ANY + "*)</option>$");
 
 
     public enum Kind {

@@ -398,6 +398,23 @@
           }
         ]
       }
+    },
+    {
+      "name": "여는 줄의 유니코드 공백과 이름의 U+0085 도 웹과 같게 읽는다",
+      "raw": "<result title=\"공백 문자\" 　>\n<item note=\"한 문장\">가나</item>\n</result>",
+      "expected": {
+        "title": "공백 문자",
+        "total": null,
+        "delta": null,
+        "since": null,
+        "items": [
+          {
+            "label": "가나",
+            "note": "한 문장",
+            "value": null
+          }
+        ]
+      }
     }
   ]
 }
