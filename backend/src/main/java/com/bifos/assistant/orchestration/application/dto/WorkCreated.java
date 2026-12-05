@@ -1,0 +1,52 @@
+package com.bifos.assistant.orchestration.application.dto;
+
+import java.util.List;
+
+/**
+ * 일을 만들거나 더한 결과다. 거절이면 {@code refusal} 이 있고 아무것도 저장하지 않았다.
+ *
+ * @param workId 일 번호. 거절이면 null
+ * @param subtaskIds 이번 요청이 저장한 하위 작업 번호. 저장한 순서다. 같은 요청이 다시 오면 먼저 저장한 줄이다
+ * @param refusal 거절 까닭
+ * @param detail 거절을 고칠 방법을 담은 한국어 한 줄. 거절이 아니면 null
+ */
+public record WorkCreated(Long workId, List<Long> subtaskIds, Refusal refusal, String detail) {
+
+    public WorkCreated {
+        subtaskIds = List.copyOf(subtaskIds);
+    }
+
+
+    public static WorkCreated saved(Long workId, List<Long> subtaskIds) {
+        return new WorkCreated(workId, subtaskIds, null, null);
+    }
+
+
+    public static WorkCreated refused(Refusal refusal, String detail) {
+        return new WorkCreated(null, List.of(), refusal, detail);
+    }
+
+
+    public boolean accepted() {
+        return refusal == null;
+    }
+
+
+    /** 거절 까닭이다. 모델에게 가는 코드다. */
+    public enum Refusal {
+        /** 키, {@code after}, 순환처럼 목록 모양이 틀렸다 */
+        INVALID_STEPS,
+        /** 그만두지 않은 하위 작업이 상한을 넘는다 */
+        TOO_MANY_STEPS,
+        AGENT_UNAVAILABLE,
+        AGENT_DISABLED,
+        /** 마무리했거나 그만둔 일에 더하려 했다 */
+        WORK_FINISHED,
+        /** 요청자의 그 대화의 일이나 하위 작업이 아니다. 없는 번호와 같다 */
+        NOT_FOUND,
+        /** 바꾸려는 하위 작업에서 승인한 실행이 돈다 */
+        APPROVED_RUNNING,
+        /** 하위 작업 안이나 일을 만들지 않는 실행에서 불렀다 */
+        NOT_ALLOWED
+    }
+}

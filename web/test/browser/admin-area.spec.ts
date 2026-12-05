@@ -161,7 +161,7 @@ test("관리 절에서 먼저 살펴보기 쓰기 허용을 켜면 위험 문구
   } finally {
     // 중간에 실패해도 다른 검사가 쓰는 에이전트를 꺼진 상태로 되돌린다.
     const restored = await page.request.patch("/api/admin/agents/browser", {
-      data: { enabled: true, visibility: "PRIVATE", ownerEmail: null, proactiveCheckWritesAllowed: false },
+      data: { enabled: true, visibility: "PRIVATE", proactiveCheckWritesAllowed: false },
     });
     expect(restored.ok(), `쓰기 허용을 되돌리지 못했다: ${restored.status()}`).toBeTruthy();
   }
