@@ -89,6 +89,7 @@ public class McpToolCatalog {
                 "inputSchema",
                 Map.of("type", "object", "additionalProperties", false, "properties", Map.of()))),
             McpWorkTools.definitions(delegation),
+            List.of(McpReportTool.definition()),
             List.<Map<String, Object>>of(
                 Map.of(
                     "name",

@@ -6,6 +6,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ExecutionLastToolRow;
 import com.bifos.assistant.usage.execution.infra.ExecutionProgressRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionProgressRow;
+import com.bifos.assistant.usage.execution.infra.SubtaskStepCountRow;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashMap;
@@ -145,6 +146,21 @@ public class ExecutionProgress {
             .filter(row -> row.getToolName() != null)
             .collect(Collectors.toMap(ExecutionLastToolRow::getExecutionId, ExecutionLastToolRow::getToolName,
                 (left, right) -> left));
+    }
+
+
+    /**
+     * 하위 작업마다 그 모든 실행(손자 포함)이 마친 도구 호출 수다. 큰 작업 카드 줄의 조작 수가 쓴다(docs/features/agent/multi-task-card/spec.md 의
+     * DECISION58). 도구를 마치지 않은 하위 작업은 빠진다.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> stepCounts(Collection<Long> subtaskIds) {
+        List<Long> ids = subtaskIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return progress.countCompletedTools(ids).stream()
+            .collect(Collectors.toMap(SubtaskStepCountRow::getSubtaskId, SubtaskStepCountRow::getSteps, Long::sum));
     }
 
 

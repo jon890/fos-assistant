@@ -75,16 +75,17 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      *
      * @param createKey 만든 요청의 키. 줄마다 뒤에 {@code :<순번>} 을 붙여 적는다
      * @param originExecutionId 일을 맡긴 답의 실행. 하위 작업 실행의 부모다
+     * @param workTitle 비서가 붙인 일 이름. 없으면 null
      * @return 일 번호
      * @throws IllegalArgumentException 줄이 없거나, 자기 순번 이상을 가리키는 {@code after} 가 있다
      */
     Long save(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
-        List<NewSubtask> steps) {
+        List<NewSubtask> steps, String workTitle) {
         requireOrdered(steps);
         try {
             return transactions.execute(status -> insert(
-                userId, conversationId, originExecutionId, questionMessageId, createKey, steps, now()));
+                userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now()));
         } catch (DataIntegrityViolationException ex) {
             log.info("같은 요청의 일이 먼저 저장됐다 userId={}", userId);
             return subtasks.findByCreateKey(keyOf(createKey, 0)).map(DelegatedSubtask::workId).orElseThrow(() -> ex);
@@ -430,20 +431,20 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     private Long insert(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
-        List<NewSubtask> steps, Instant now) {
+        List<NewSubtask> steps, String workTitle, Instant now) {
         var existing = subtasks.findByCreateKey(keyOf(createKey, 0));
         if (existing.isPresent()) {
             return existing.get().workId();
         }
-        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, now)
+        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now)
             .getFirst().id();
     }
 
 
-    /** 줄을 저장한다. {@code workId} 가 비면 첫 줄의 번호가 일 번호다. 순번은 {@code firstSeq} 부터다. */
+    /** 줄을 저장한다. {@code workId} 가 비면 첫 줄의 번호가 일 번호다. 순번은 {@code firstSeq} 부터다. 일 이름은 같은 일의 줄마다 같다. */
     List<DelegatedSubtask> insertRows(
         Long workId, int firstSeq, Long userId, Long conversationId, Long originExecutionId, Long questionMessageId,
-        String createKey, List<NewSubtask> steps, Instant now) {
+        String createKey, List<NewSubtask> steps, String workTitle, Instant now) {
         List<DelegatedSubtask> saved = new ArrayList<>();
         for (int index = 0; index < steps.size(); index++) {
             NewSubtask step = steps.get(index);
@@ -452,7 +453,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             Long rowWorkId = workId != null ? workId : saved.isEmpty() ? null : saved.getFirst().id();
             DelegatedSubtask row = subtasks.saveAndFlush(DelegatedSubtask.waiting(
                 rowWorkId, firstSeq + index, keyOf(createKey, index), userId, conversationId, originExecutionId, questionMessageId,
-                step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), now));
+                step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), workTitle, now));
             if (rowWorkId == null) {
                 row.joinWork(row.id());
             }
