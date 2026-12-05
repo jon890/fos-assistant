@@ -1,0 +1,176 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.application.dto.RunCommand;
+import com.bifos.assistant.runtime.application.dto.RunResult;
+import com.bifos.assistant.runtime.application.port.AgentRuntime;
+import com.bifos.assistant.runtime.domain.RunWait;
+import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+
+/** 로그인 판단 실행이 정한 session 으로 돌고, 답을 실행 줄에 적지 않으며, 실패를 빈 값으로 돌려주는지 본다(in-chat-login 설계 「PR8 판단 호출」). */
+class HandoffLoginJudgeRunsTest {
+
+    private static final Long USER = 5L;
+    private static final Long ORIGIN = 40L;
+    private static final RuntimeTarget HERMES = new RuntimeTarget(RuntimeKind.HERMES, "http://hermes", "dad");
+    private static final ModelChoice CHOICE = ModelChoice.of("p1", "m1", null);
+
+    private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
+    private final AgentService agents = mock(AgentService.class);
+    private final AppUserRepository users = mock(AppUserRepository.class);
+    private final ModelTierService modelTiers = mock(ModelTierService.class);
+    private final LoginJudgeExecutions judges = mock(LoginJudgeExecutions.class);
+    private final ExecutionRecorder recorder = mock(ExecutionRecorder.class);
+    private final AgentRuntimes runtimes = mock(AgentRuntimes.class);
+    private final AgentRuntime runtime = mock(AgentRuntime.class);
+    private final LoginJudgePurge purge = mock(LoginJudgePurge.class);
+    private final UserExecutionLimiter limiter = mock(UserExecutionLimiter.class);
+    private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, users, modelTiers, judges, recorder, runtimes, purge,
+        new LoginJudgeProperties(ModelTier.INSTANT), limiter);
+    private final Agent agent = mock(Agent.class);
+    private final AgentExecution origin = mock(AgentExecution.class);
+    private final AgentExecution judge = mock(AgentExecution.class);
+
+
+    @BeforeEach
+    void setUp() {
+        when(origin.userId()).thenReturn(USER);
+        when(origin.agentId()).thenReturn(3L);
+        when(executions.findById(ORIGIN)).thenReturn(Optional.of(origin));
+        when(agents.findById(3L)).thenReturn(Optional.of(agent));
+        when(agent.runtimeTarget()).thenReturn(HERMES);
+        AppUser user = mock(AppUser.class);
+        when(user.id()).thenReturn(USER);
+        when(user.role()).thenReturn(UserRole.MEMBER);
+        when(users.findById(USER)).thenReturn(Optional.of(user));
+        when(modelTiers.detachedChoice(any(CurrentUser.class), eq(agent), eq(ModelTier.INSTANT)))
+            .thenReturn(new ResolvedModelTier(CHOICE, ModelTier.INSTANT));
+        when(recorder.startDetached(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class))).thenReturn(judge);
+        when(judge.id()).thenReturn(90L);
+        when(judge.hermesSessionId()).thenReturn("login-judge-x");
+        when(runtimes.of(HERMES)).thenReturn(runtime);
+        when(runtime.submit(any())).thenReturn("run-1");
+    }
+
+
+    @Test
+    @DisplayName("정한 session 과 지시문, 20초 기다림으로 돌고 답을 돌려주며 실행 줄에는 답을 적지 않고 기록을 지운다")
+    void returnsAnswerWithoutStoringItAndPurges() {
+        RunResult result = mock(RunResult.class);
+        when(result.succeeded()).thenReturn(true);
+        when(result.output()).thenReturn("{\"login\": true}");
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenReturn(result);
+
+        Optional<String> answer = runs.run(request(true));
+
+        assertThat(answer).contains("{\"login\": true}");
+        ArgumentCaptor<String> session = ArgumentCaptor.forClass(String.class);
+        verify(recorder).startDetached(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), session.capture(), eq(ExecutionAdmission.CHILD));
+        assertThat(session.getValue()).startsWith("login-judge-");
+        InOrder order = inOrder(judges, runtime);
+        order.verify(judges).markJudge(90L);
+        order.verify(runtime).submit(any());
+        ArgumentCaptor<RunCommand> command = ArgumentCaptor.forClass(RunCommand.class);
+        verify(runtime).submit(command.capture());
+        assertThat(command.getValue().instructions()).isEqualTo("지시문");
+        assertThat(command.getValue().input()).isEqualTo("화면 요약");
+        assertThat(command.getValue().sessionId()).isEqualTo("login-judge-x");
+        verify(recorder).complete(judge, agent, result, CHOICE);
+        verify(purge).purgeNow(judge, agent);
+    }
+
+
+    @Test
+    @DisplayName("20초를 넘기면 멈추라고 보내고 원격 run 이 끝날 때까지 자리를 쥐며, 실패로 남기고 기록 지우기는 점검에 맡긴다")
+    void timeoutStopsAndFailsWithoutImmediatePurge() {
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT)))
+            .thenThrow(new ApiException(ErrorCode.HERMES_RUN_TIMEOUT, "timeout"));
+
+        assertThat(runs.run(request(false))).isEmpty();
+
+        verify(limiter).holdUntilRemoteEnds(USER, 90L, HERMES, "run-1", false);
+        verify(recorder).fail(judge, "HERMES_RUN_TIMEOUT");
+        verify(purge, never()).purgeNow(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("판단 표시를 적지 못하면 Hermes 에 보내지 않고 줄을 실패로 남긴다")
+    void markFailureDoesNotSubmit() {
+        doThrow(new IllegalStateException("db")).when(judges).markJudge(90L);
+
+        assertThat(runs.run(request(false))).isEmpty();
+
+        verify(runtime, never()).submit(any());
+        verify(recorder).fail(judge, "LOGIN_JUDGE_MARK_FAILED");
+    }
+
+
+    @Test
+    @DisplayName("사용자 실행 한도에 닿으면 실행을 보내지 않고 빈 값이다")
+    void userBusyIsEmpty() {
+        when(recorder.startDetached(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class)))
+            .thenThrow(new ApiException(ErrorCode.USER_BUSY, "busy"));
+
+        assertThat(runs.run(request(false))).isEmpty();
+
+        verify(runtime, never()).submit(any());
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 origin 실행이나 Hermes 가 아닌 에이전트면 줄을 만들지 않고 빈 값이다")
+    void foreignOriginOrOtherRuntimeIsEmpty() {
+        when(origin.userId()).thenReturn(6L);
+        assertThat(runs.run(request(false))).isEmpty();
+
+        when(origin.userId()).thenReturn(USER);
+        when(agent.runtimeTarget()).thenReturn(new RuntimeTarget(RuntimeKind.ACP, "acp", "dad"));
+        assertThat(runs.run(request(false))).isEmpty();
+
+        verify(recorder, never()).startDetached(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class));
+    }
+
+
+    private static LoginJudgeRun request(boolean child) {
+        return new LoginJudgeRun(USER, ORIGIN, child, "지시문", "화면 요약");
+    }
+}

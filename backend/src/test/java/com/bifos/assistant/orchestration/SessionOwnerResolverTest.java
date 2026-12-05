@@ -77,6 +77,17 @@ class SessionOwnerResolverTest {
     }
 
 
+    @Test
+    @DisplayName("로그인 판단 실행의 session 은 도는 동안에도 끝난 뒤에도 origin 실행을 정하지 않고 거절한다")
+    void loginJudgeSessionIsRejectedWhetherRunningOrEnded() {
+        jdbc.update("UPDATE agent_execution SET login_judge = TRUE WHERE id = ?", dadRun.id());
+
+        assertRejected(PROFILE, root, root);
+        setStatus(dadRun, ExecutionStatus.SUCCEEDED);
+        assertRejected(PROFILE, root, root);
+    }
+
+
     @Test // 1
     @DisplayName("등록한 하위 에이전트는 origin 실행이 끝난 뒤에도 그 실행으로 정한다")
     void registeredSubagentIsDecidedByOriginRunEvenAfterItEnds() {
