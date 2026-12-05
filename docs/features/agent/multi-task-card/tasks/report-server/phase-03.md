@@ -59,6 +59,11 @@
 - `backend/src/test/java/com/bifos/assistant/mcp/McpWorkToolsTest.java`: `title` 을 준 `agent_delegate_steps` 의 일 카드에 일 이름이 보이고, `work_id` 로 더한 줄도 같은 이름이다. `title` 이 없는 하나인 일은 `workTitle` 이 비어 있다
 - `backend/src/test/java/com/bifos/assistant/orchestration/WorkDelegationsTest.java`: `replaces` 로 끝난 줄을 다시 하면 그 줄과 뒤 줄의 보고가 비고, 일 이름은 그대로 읽힌다
 
+## 구현 메모
+
+- 조작 수는 새 저장소와 서비스 대신 카드 진행 한 줄을 이미 읽는 `ExecutionProgressRepository#countCompletedTools` 와 `ExecutionProgress#stepCounts` 에 두었다. 행 모양은 `usage/execution/infra/SubtaskStepCountRow.java` 다.
+- `McpReportCardTest` 는 `McpReportToolTest#reportShowsMaskedOnCardOverHttp` 로, `SubtaskReportResumeTest` 는 `SubtaskPauseResumeTest#reportSurvivesPauseAndResumedRunReplacesIt` 로 같은 테스트 준비 안에 두었다. `replaces` 의 보고 비우기는 `McpWorkToolsTest#replacesRedoesSameLine` 이 본다.
+
 ## 검증
 
 ```bash
