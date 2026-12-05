@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class MemoryForgetIntentTest {
 
     @ParameterizedTest(name = "「{0}」 는 지우라는 말이다")
+    @DisplayName("기억을 지우라는 말을 받는다")
     @ValueSource(strings = {
         "매운 음식 못 먹는다는 거 기억에서 지워",
         "그 기억 지워 줘",
@@ -28,6 +29,7 @@ class MemoryForgetIntentTest {
 
 
     @ParameterizedTest(name = "「{0}」 는 지우라는 말이 아니다")
+    @DisplayName("지우지 말라는 말과 기억 밖의 지우기는 받지 않는다")
     @ValueSource(strings = {
         "그 기억은 지우지 마",
         "기억에서 삭제하지 말아 줘",
