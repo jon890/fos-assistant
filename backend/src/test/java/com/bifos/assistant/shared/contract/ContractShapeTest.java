@@ -274,6 +274,10 @@ class ContractShapeTest {
             assertThat(local.matcher("2099-11-01T09:00:00Z").find()).isFalse();
         }
         assertThat(((Schema<?>)schemas.get("NotificationView").getProperties().get("readAt")).getNullable()).isTrue();
+        for (String field : List.of("cron", "fireAt")) {
+            assertThat(((Schema<?>)schemas.get("ScheduleView").getProperties().get(field)).getNullable()).as(field).isTrue();
+        }
+        assertThat(((Schema<?>)schemas.get("ConversationView").getProperties().get("agentName")).getNullable()).isTrue();
         Schema<?> raw = operation("GET /api/v1/work-log/{publicId}/raw").getResponses().get("200").getContent()
             .get("application/json").getSchema();
         assertThat(raw.getOneOf()).hasSize(2);
