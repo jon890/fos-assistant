@@ -83,6 +83,10 @@ public class ProactiveCheckReadiness {
         if (AgentToolPolicy.ATTACHMENT_INSPECTION.equals(name)) {
             return true;
         }
+        // 상품 페이지 도구는 웹 검색을 켠 profile 에 설정 저장 때 자동으로 붙고 웹 페이지를 읽기만 한다.
+        if (AgentToolPolicy.PRODUCT_PAGE.equals(name)) {
+            return true;
+        }
         if (ALWAYS_BLOCKED_TOOLSETS.contains(name)) {
             return false;
         }

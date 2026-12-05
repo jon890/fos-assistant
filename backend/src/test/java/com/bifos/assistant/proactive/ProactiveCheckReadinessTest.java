@@ -89,6 +89,14 @@ class ProactiveCheckReadinessTest {
 
 
     @Test
+    @DisplayName("웹 검색을 켜면 자동으로 붙는 상품 페이지 도구가 있어도 살펴보기 준비 상태를 막지 않는다")
+    void productPageToolsetDoesNotBlockReadiness() {
+        enabled(List.of("web", "fos-product-page", "skills"));
+        assertThat(readiness(true).check(agent).available()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("cronjob 과 모르는 MCP 서버가 켜져 있으면 두 이름을 정렬해 TOOLSETS_NOT_ALLOWED 에 싣는다")
     void reportsDisallowedToolsetsSorted() {
         enabled(List.of("other-mcp", "web", "skills", "cronjob", "fos-assistant"));
