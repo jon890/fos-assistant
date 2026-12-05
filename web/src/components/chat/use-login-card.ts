@@ -336,25 +336,35 @@ function useStatePolling(
 ) {
   useEffect(() => {
     if (!settled) return;
+    let alive = true;
     const timer = window.setInterval(() => {
       const started = token();
       void callLoginCard(conversationId, handoffId).then((result) => {
-        if (result.ok && started === token()) accept(result.state, false);
+        if (alive && result.ok && started === token())
+          accept(result.state, false);
       });
     }, SETTLED_POLL_MS);
-    return () => window.clearInterval(timer);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
   }, [accept, conversationId, token, handoffId, settled]);
 
   // 저장한 로그인으로 다시 로그인하는 동안은 끝나기를 되풀이해 읽는다. 실패하면 카드가 그 단계로 바뀌고, 마치면 넘기기가 닫혀 카드가 사라진다
   useEffect(() => {
     if (!relogging) return;
+    let alive = true;
     const timer = window.setInterval(() => {
       const started = token();
       void callLoginCard(conversationId, handoffId).then((result) => {
+        if (!alive) return;
         if (!result.ok) window.clearInterval(timer);
         else if (started === token()) accept(result.state, false);
       });
     }, SETTLED_POLL_MS);
-    return () => window.clearInterval(timer);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
   }, [accept, conversationId, token, handoffId, relogging]);
 }
