@@ -5,7 +5,7 @@ import {
   oauthAppTitle,
   rewriteSummary,
   signingConfirmText,
-} from "../../src/lib/connector-oauth-admin-api.ts";
+} from "../../packages/admin/src/lib/connector-oauth-admin-api.ts";
 import { notificationHref } from "../../src/lib/notification.ts";
 
 test("OAuth 앱 줄의 제목은 플러그인마다인 앱에만 플러그인 이름을 붙인다", () => {

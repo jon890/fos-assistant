@@ -23,10 +23,10 @@
 | `chat.modelchoice.application.ModelTierService` | 역할에 따라 단계 목록 응답에서 뺄 값. 판정은 지금처럼 `InternalValuePolicy` 를 부른다 |
 | `admin.model.presentation.ModelAdminController` | 다시 읽기 경로와 관리자 검사. 응답 모양은 `ModelAdminDtos` 에 둔다 |
 | `web/src/app/api/admin/model-catalog/refresh/route.ts` | 브라우저의 요청을 Control Plane 으로 넘기는 서버 라우트([rule-55](../../../code-rules/rule-55.md)) |
-| `web/src/lib/model-settings.ts` | 다시 읽기를 부르는 함수와 숨김 후보만 다시 읽는 함수 |
-| `web/src/components/admin/model-admin-panel.tsx` | 「목록 새로 읽기」 단추와 안내. 두 절(그룹 모델 설정, 모델 숨김)이 같은 다시 읽기를 쓰므로 둘의 부모가 갖는다 |
+| `web/packages/admin/src/lib/model-settings.ts` | 다시 읽기를 부르는 함수와 숨김 후보만 다시 읽는 함수 |
+| `web/packages/admin/src/components/admin/model-admin-panel.tsx` | "목록 새로 읽기" 단추와 안내. 두 절(그룹 모델 설정, 모델 숨김)이 같은 다시 읽기를 쓰므로 둘의 부모가 갖는다 |
 | `web/src/components/chat/model-picker.tsx` | 세로 목록 |
-| `web/src/lib/model-tiers.ts` | `<모델> · <강도>` 문구를 만드는 함수 하나. 입력창과 예약 작업 화면이 함께 쓴다 |
+| `web/packages/shared/src/lib/model-tiers.ts` | `<모델> · <강도>` 문구를 만드는 함수 하나. 입력창과 예약 작업 화면이 함께 쓴다 |
 
 새 테이블, 새 설정 값, 새 패키지는 없다. Hermes 호출은 이미 있는 `HermesModelClient.readCatalog(..., refresh=true)` 를 쓴다.
 

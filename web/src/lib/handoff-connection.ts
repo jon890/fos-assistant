@@ -3,7 +3,7 @@ import {
   connectionCall,
   FIELD_KEY_PATTERN,
   type ConnectionStatus,
-} from "./connection.ts";
+} from "../../packages/shared/src/lib/connection.ts";
 
 /**
  * 연결 카드 API(`/api/chat/conversations/:id/handoffs/:handoffId/connection`)가 돌려주는 것이다. 플러그인 선언과 연결 상태만 있고 연결 값은 없다.

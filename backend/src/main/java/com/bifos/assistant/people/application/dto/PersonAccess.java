@@ -1,6 +1,5 @@
 package com.bifos.assistant.people.application.dto;
 
-import com.bifos.assistant.people.domain.AllowedPerson;
 import java.time.Instant;
 
 /**
@@ -8,5 +7,5 @@ import java.time.Instant;
  *
  * @param evaluation 배포 뒤 확인에 쓰는 평가 전용 사용자인가. 관리자 사용자 목록이 「평가용」 으로 표시한다
  */
-public record PersonAccess(AllowedPerson person, boolean joined, Instant lastConversationAt, boolean evaluation) {
+public record PersonAccess(PersonSnapshot person, boolean joined, Instant lastConversationAt, boolean evaluation) {
 }

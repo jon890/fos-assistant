@@ -51,7 +51,7 @@ export function findForbidden(files: readonly string[], read: (file: string) => 
 }
 
 test("운영 코드에 특정 서비스의 이름이 없다", () => {
-  const files = trackedWorktreeFiles(ROOT, ["backend/src/main", "web/src", "hermes/plugins"]);
+  const files = trackedWorktreeFiles(ROOT, ["backend/src/main", "web/src", "web/packages", "hermes/plugins"]);
   assert.ok(files.length > 0, "검사할 파일 목록이 비었다");
 
   const offenders = findForbidden(files, (file) => readFileSync(join(ROOT, file), "utf8"));

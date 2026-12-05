@@ -6,7 +6,7 @@ import {
   keepValidRows,
   redactControlPlanePath,
   warnControlPlane,
-} from "../../src/lib/control-plane-log.ts";
+} from "../../packages/shared/src/lib/control-plane-log.ts";
 
 /** undici 의 fetch 가 연결을 거절당했을 때 던지는 모양이다. 메시지에 주소가 들어간다. */
 function refused(): TypeError {

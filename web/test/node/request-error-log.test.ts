@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
-import * as controlPlaneLog from "../../src/lib/control-plane-log.ts";
+import * as controlPlaneLog from "../../packages/shared/src/lib/control-plane-log.ts";
 
 /** 실제 파일을 읽어 실행한다. `@/` 경로는 넘긴 것으로 바꾼다. */
 async function load<T>(

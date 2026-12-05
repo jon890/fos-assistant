@@ -3,9 +3,12 @@
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
 import type { AgentLabel } from "./delegation.ts";
-import { keepValidRows } from "./control-plane-log.ts";
+import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
 import { isConversationId } from "./conversation-id.ts";
-import { toolLabel, type ConnectorToolName } from "./tool-label.ts";
+import {
+  toolLabel,
+  type ConnectorToolName,
+} from "../../packages/shared/src/lib/tool-label.ts";
 
 export type TaskCardState =
   "NEEDS_ACTION" | "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";

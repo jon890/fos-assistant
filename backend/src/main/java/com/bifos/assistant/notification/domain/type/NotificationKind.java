@@ -47,5 +47,7 @@ public enum NotificationKind {
     /** 개인 구독 provider 를 부르지 못했고 다시 쓰기로 고쳐지지 않았다. 관리자에게만 가고 읽지 않은 것이 있으면 더하지 않는다(Claude 구독 스펙 REQ7). */
     SUBSCRIPTION_UNAVAILABLE,
     /** 맡은 실행이 질문 카드를 올렸다. 답하거나 그 일이 끝나 질문이 닫히면 읽음이 된다(docs/features/agent/delegated-ask/design.md 의 「알림」). */
-    DELEGATED_QUESTION
+    DELEGATED_QUESTION,
+    /** 사람이 없는 실행이 셸 계열을 썼는데 결과 메시지가 남지 않았다. 쓴 수만 알린다(스펙 open-agent-tools REQ7). */
+    SHELL_USED
 }

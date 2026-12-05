@@ -64,17 +64,17 @@ Control Plane 이 실행마다 넣는 공통 답변 지침에 「최신 정보�
 무엇이 바뀌었는지 묻는 답은 주요 항목을 모두 꼽아 바뀌지 않은 항목도 「변화 없음」 으로 표에 넣는다(스펙 DECISION41). 계획의 금액은 근거가 있는 것만 쓰고 나머지는 「미확인」 으로 두며 합계는 확인한 금액만 더한다(스펙 DECISION42). 조건이 빠진 질문은 묻기만 하지 않고 둔 가정과 후보 두세 개를 먼저 보인다(스펙 DECISION43).
 표의 칸에는 30자 안의 짧은 구만 넣고, 칸에 문장이나 해석이 들어갈 내용(뉴스와 그 해석, 근거 설명)은 항목마다 `###` 제목과 짧은 문단이나 목록으로 쓴다(스펙 DECISION45).
 
-대화 화면은 이 모양을 아래처럼 그린다. 부품은 `web/src/components/chat/markdown.tsx` 와 `markdown-components.tsx`, 플러그인은 `markdown-plugins.ts` 다.
+대화 화면은 이 모양을 아래처럼 그린다. 부품은 `web/packages/shared/src/components/chat/markdown.tsx` 와 `markdown-components.tsx`, 플러그인은 `markdown-plugins.ts` 다.
 
 | 무엇 | 대화 답과 스킬 미리보기 | 작업 과정 블록 |
 | --- | --- | --- |
 | 본문 | 15px, 줄 간격 1.75(`--text-answer`), 문단 간격 12px | 14px, 줄 간격 24px, 문단 간격 8px(지금과 같다) |
 | 제목 | `##` 18px, `###` 16px 굵게, 위 여백 | 같은 굵기, 작은 크기 |
 | 줄바꿈 한 번 | 줄바꿈으로 보인다. 코드 안은 그대로다 | 같다 |
-| 굵게, 기울임, 취소선 | 닫는 기호 앞이 따옴표나 괄호이고 뒤에 조사가 붙어도(`**‘보통’**으로`) 풀린다. 문법 플러그인은 `web/src/lib/markdown-syntax.ts` 이고 개발 문서도 같다 | 같다 |
+| 굵게, 기울임, 취소선 | 닫는 기호 앞이 따옴표나 괄호이고 뒤에 조사가 붙어도(`**‘보통’**으로`) 풀린다. 문법 플러그인은 `web/packages/shared/src/lib/markdown-syntax.ts` 이고 개발 문서도 같다 | 같다 |
 | 표, 인용, 구분선, 링크 | 둥근 테두리 안에서 칸 글을 줄바꿈하고 칸마다 최소 폭(64px)을 둔다. 최소 폭의 합이나 칸의 가장 긴 낱말이 본문보다 넓을 때만 가로 스크롤. 왼쪽 선, 가는 선, `info` 색 | 같다 |
 | 출처 절 | 글이 「출처」 인 제목부터 다음 제목 앞까지. 위 구분선과 14px 회색 글자 | 같다 |
-| Mermaid | 개발 문서와 같은 그리기(`web/src/components/ui/mermaid-block.tsx`). 라이브러리는 그림이 있을 때만 불러온다 | 같다 |
+| Mermaid | 개발 문서와 같은 그리기(`web/packages/shared/src/components/ui/mermaid-block.tsx`). 라이브러리는 그림이 있을 때만 불러온다 | 같다 |
 
 ## 검색 서비스
 

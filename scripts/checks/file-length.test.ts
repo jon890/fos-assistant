@@ -32,7 +32,7 @@ test("전체 줄 수는 빈 줄과 주석을 포함하고 마지막 개행을 �
 
 test("언어별 범위와 시험 및 생성물 제외를 판정한다", () => {
   for (const file of ["backend/src/main/java/App.java", "backend/src/main/resources/db/migration/App.java"]) assert.equal(limitFor(file), 500);
-  for (const file of ["web/src/page.tsx", "web/src/a.ts", "connectors/demo/src/server.ts", "scripts/tool.ts", "scripts/tool.mjs", "hermes/plugins/demo/__init__.py", "connectors/demo/scripts/tool.py"]) assert.equal(limitFor(file), 400);
+  for (const file of ["web/src/page.tsx", "web/src/a.ts", "web/packages/shared/src/a.tsx", "web/packages/admin/src/a.ts", "connectors/demo/src/server.ts", "scripts/tool.ts", "scripts/tool.mjs", "hermes/plugins/demo/__init__.py", "connectors/demo/scripts/tool.py"]) assert.equal(limitFor(file), 400);
   for (const file of ["backend/src/test/java/App.java", "test/helper.ts", "web/src/a.test.ts", "web/src/a.spec.tsx", "hermes/tests/helper.py", "hermes/plugins/test_demo.py", "hermes/plugins/demo_test.py", "connectors/demo/tests/helper.py", "hermes/plugins/demo/dist/a.py", "scripts/bundle/tool.mjs", "scripts/node_modules/tool/index.mjs", "connectors/demo/scripts/build.ts", "web/out/page.tsx"]) assert.equal(limitFor(file), null, file);
 });
 
@@ -70,12 +70,14 @@ test("새 파일은 상한까지 통과하고 한 줄만 초과해도 실패한�
   const f = fixture(t);
   f.put("backend/src/main/App.java", 500);
   f.put("web/src/page.tsx", 400);
+  f.put("web/packages/shared/src/a.tsx", 400);
   f.put("hermes/plugins/demo.py", 400);
   assert.deepEqual(checkFileLengths(f.root).errors, []);
   f.put("backend/src/main/App.java", 501);
   f.put("web/src/page.tsx", 401);
+  f.put("web/packages/shared/src/a.tsx", 401);
   f.put("hermes/plugins/demo.py", 401);
-  assert.equal(checkFileLengths(f.root).errors.length, 3);
+  assert.equal(checkFileLengths(f.root).errors.length, 4);
 });
 
 test("기존 파일은 기준값까지 통과하고 늘어나면 실패한다", (t) => {
