@@ -34,3 +34,4 @@ covers: `connectors/career/plugin/src/wanted/`, `connectors/career/plugin/src/br
 
 설계의 세 PR(원티드 도구, 범용 "내 브라우저" 조작, LinkedIn 반영 지침)과 승인한 카드로 이어 가기가 모두 머지됐다.
 배포 뒤 사람 계정으로 원티드와 LinkedIn 을 처음 반영해 보는 확인은 아직 하지 않았다. 확인 절차는 운영 저장소가 갖는다.
+LinkedIn 저장 확인을 대화로 보는 문항은 기본 비서가 커리어 에이전트에게 맡기는 길을 타서 품질 묶음 `career-evidence` 에 둔다. 이 기능의 묶음 파일은 따로 없다.
