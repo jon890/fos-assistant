@@ -113,11 +113,6 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
 
     /**
-     * 지운 에이전트를 정리할 때 그 에이전트의 살펴보기를 모두 지운다. 지운 행 수를 돌려준다.
-     *
-     * <p>외래 키로 이 살펴보기를 가리키는 표는 없다.
-     */
-    /**
      * 브리핑 줄에 짚은 멈춘 일을 적는다. 엔티티 저장이 이 칸을 덮지 않게 이 칸만 바꾼다(rule-68).
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -137,6 +132,11 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
         Long userId, CheckTrigger trigger, Instant after);
 
 
+    /**
+     * 지운 에이전트를 정리할 때 그 에이전트의 살펴보기를 모두 지운다. 지운 행 수를 돌려준다.
+     *
+     * <p>외래 키로 이 살펴보기를 가리키는 표는 없다.
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from ProactiveCheck c where c.agentId = :agentId")
     int deleteAllOfAgent(@Param("agentId") Long agentId);

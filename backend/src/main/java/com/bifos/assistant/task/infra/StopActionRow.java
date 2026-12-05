@@ -3,7 +3,6 @@ package com.bifos.assistant.task.infra;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -17,9 +16,6 @@ import java.util.UUID;
 public record StopActionRow(UUID publicId, Long conversationId, Long originExecutionId, String connectorId, ActionStatus status,
     HandoffNeed need, Instant handoffAt, Instant handoffClosedAt, Instant acknowledgedAt, Instant createdAt, Instant decidedAt) {
 
-
-    private static final Set<ActionStatus> WAITING = Set.of(ActionStatus.PENDING, ActionStatus.UNKNOWN);
-
     public boolean openHandoff() {
         return need != null && handoffClosedAt == null;
     }
@@ -27,7 +23,7 @@ public record StopActionRow(UUID publicId, Long conversationId, Long originExecu
 
     /** 사람을 기다리는 줄이다. 닫히지 않은 넘기기, 답을 기다리거나 주인이 확인하지 않은 결과를 모르는 승인, 만료 승인이다. */
     public boolean stop() {
-        return openHandoff() || status == ActionStatus.EXPIRED || (WAITING.contains(status) && acknowledgedAt == null);
+        return openHandoff() || status == ActionStatus.EXPIRED || (ActionStatus.AWAITING_ANSWER.contains(status) && acknowledgedAt == null);
     }
 
 

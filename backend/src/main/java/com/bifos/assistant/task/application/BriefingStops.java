@@ -275,7 +275,7 @@ public class BriefingStops {
             load(delegatedOf.keySet());
             candidates.addAll(delegatedOf.keySet());
             List<OpenAsk> open = openAsks.of(conversationId, candidates);
-            Map<Long, List<AgentExecution>> next = queries.findByQuestionMessageIdIn(
+            Map<Long, List<AgentExecution>> next = queries.findByConversationIdAndQuestionMessageIdIn(conversationId,
                 open.stream().map(OpenAsk::nextQuestionId).filter(Objects::nonNull).toList()).stream()
                 .collect(Collectors.groupingBy(AgentExecution::questionMessageId));
             for (OpenAsk ask : open) {

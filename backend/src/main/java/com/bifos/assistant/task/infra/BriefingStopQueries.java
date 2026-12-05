@@ -47,8 +47,8 @@ public interface BriefingStopQueries extends Repository<AgentExecution, Long> {
     List<AgentExecution> findByIdInOrRootExecutionIdIn(Collection<Long> ids, Collection<Long> roots);
 
 
-    /** 그 질문 메시지로 돈 실행이다. */
-    List<AgentExecution> findByQuestionMessageIdIn(Collection<Long> messageIds);
+    /** 그 대화에서 그 질문 메시지로 돈 실행이다. 대화 번호로 대화 색인을 탄다. */
+    List<AgentExecution> findByConversationIdAndQuestionMessageIdIn(Long conversationId, Collection<Long> messageIds);
 
 
     /** 그 사용자가 그 시각 뒤에 올리고 아직 답하지 않은 맡은 에이전트의 질문이 있는 대화다. */
