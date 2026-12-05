@@ -7,6 +7,7 @@ import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.media.Schema;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -69,10 +70,12 @@ class ContractShapeTest {
         var schemas = ContractFiles.load().getComponents().getSchemas();
         assertThat(schemas).containsKeys("ChatStreamEvent", "NotificationStreamEvent", "BrowserScreenFrame",
             "BrowserScreenTabs", "BrowserScreenDialog", "BrowserScreenHold", "BrowserScreenClosed");
-        // connector 는 객체 또는 null 이다(3.0.3 은 $ref 옆 nullable 을 무시하므로 type 과 allOf 를 쓴다)
+        // connector 는 객체 또는 null 이다(allOf 안의 객체 제약은 바깥 nullable 로 풀리지 않으므로 type 과 properties 를 직접 쓴다)
         var connector = (Schema<?>)schemas.get("ChatStreamEvent").getProperties().get("connector");
         assertThat(connector.getNullable()).isTrue();
         assertThat(connector.getType()).isEqualTo("object");
+        assertThat(connector.getAllOf()).isNull();
+        assertThat(connector.getProperties()).containsKeys("service", "title");
     }
 
 
@@ -121,7 +124,23 @@ class ContractShapeTest {
         Schema<?> body = resolve(operation("POST /internal/connector-executions/support").getRequestBody().getContent().get("application/json").getSchema());
         assertThat(body.getRequired()).containsExactlyInAnyOrder("v", "protocol", "bindingId", "connectionId",
             "connectionUpdatedAt", "manifestSha256", "nonce", "profile", "connectorId");
-        assertThat(body.getProperties().get("bindingId").getPattern()).isEqualTo("^[1-9][0-9]{0,18}$");
+        for (String id : List.of("bindingId", "connectionId")) {
+            Pattern range = Pattern.compile(body.getProperties().get(id).getPattern());
+            for (String ok : List.of("1", "123", "9223372036854775807", "9223372036854775806", "1000000000000000000")) {
+                assertThat(range.matcher(ok).find()).as(id + " " + ok).isTrue();
+            }
+            for (String bad : List.of("0", "01", "9223372036854775808", "9999999999999999999", "10000000000000000000", "-1", "")) {
+                assertThat(range.matcher(bad).find()).as(id + " " + bad).isFalse();
+            }
+        }
+        var protocol = resolve(body.getProperties().get("protocol"));
+        assertThat(protocol.getEnum().stream().map(String::valueOf).toList()).containsExactly("approval-claim-v2");
+        assertThat(body.getProperties().get("v").getEnum()).isNull();
+        for (String text : List.of("profile", "connectorId")) {
+            Pattern visible = Pattern.compile(body.getProperties().get(text).getPattern());
+            assertThat(visible.matcher("fos").find()).isTrue();
+            assertThat(visible.matcher("   ").find()).isFalse();
+        }
         assertThat(body.getProperties().get("nonce").getPattern()).contains("-4[0-9a-f]{3}-[89ab]");
         assertThat(body.getProperties().get("manifestSha256").getPattern()).isEqualTo("^[0-9a-f]{64}$");
     }
@@ -138,5 +157,18 @@ class ContractShapeTest {
         Operation relay = operation("POST /internal/connector-relay/{token}");
         assertThat(relay.getRequestBody()).isNotNull();
         assertThat(relay.getResponses().get("200").getContent()).containsKeys("application/json", "text/event-stream");
+    }
+
+
+    @Test
+    @DisplayName("Chrome 오류를 빈 502 로 바꾸는 경로는 그 동작을 적고 탭 닫기와 활성화는 전달을 적는다")
+    void gatewayJsonRewritesUpstreamErrors() {
+        for (String path : List.of("json", "json/list", "json/new", "json/version")) {
+            Operation op = operation((path.equals("json/new") ? "PUT " : "GET ") + "/internal/browser-gateway/{token}/" + path);
+            assertThat(op.getResponses().get("5XX").getDescription()).as(path).contains("502");
+            assertThat(op.getResponses().get("4XX").getDescription()).as(path).doesNotContain("그대로 넘긴다");
+        }
+        Operation close = operation("GET /internal/browser-gateway/{token}/json/close/{id}");
+        assertThat(close.getResponses().get("4XX").getDescription()).contains("그대로 넘긴다");
     }
 }
