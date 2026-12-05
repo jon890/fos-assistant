@@ -88,6 +88,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `agent_execution` | `task_title` | 함. 옆 칸 `task_title_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `agent_execution` | `ask_text` | 함. 옆 칸 `ask_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `execution_event` | `detail` | 아직 |
+| `execution_event` | `purpose_text` | 함. 옆 칸 `purpose_key_id`. AAD 는 `execution_event:<id>:purpose:user:<실행 주인>` 이다. KEK 가 없는 설치의 줄은 평문이다 |
 | `hermes_session_binding` | `goal_preview` | 함. 옆 칸 `result_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `hermes_session_binding` | `result_text` | 함. 옆 칸 `result_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `connector_action` | `args_json`, `result_text` | 함. 옆 칸은 각각 `args_key_id`, `result_key_id`. 금융은 암호화 필수 |
@@ -748,6 +749,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocked` 이고, 요약은 연결 상태나 플러그인이 선언한 거절 코드만 적는다. 응답은 이 줄에 `blocked` 표시를 모두에게 넣는다. 흐름은 [`docs/features/agent/run-trace/README.md`](../../docs/features/agent/run-trace/README.md) 의 "막힌 도구 호출" 절이 갖는다.
 
 **`called_tool_name` 은 중계 도구 `tool_call` 줄이 실제로 부른 도구의 등록 이름이다.** Hermes 사건은 다리 이름 `tool_call` 만 보내고, 실제 이름은 같은 plugin 기록에만 온다. 그 기록을 `TOOL_COMPLETED` 줄에 옮길 때 함께 적는다. 다른 도구 줄과 기록이 오지 않은 줄, 128자를 넘는 이름은 비어 있다. 모델의 인자가 아니라 hook 이 본 등록 이름이라 도구 이름 칸처럼 모두에게 응답에 넣는다. 화면은 「찾은 도구를 썼어요」 대신 이 도구의 이름을 보인다([`docs/features/chat/chat/README.md`](../../docs/features/chat/chat/README.md) 의 「작업 과정에 보이는 근거」).
+**`purpose_text`, `purpose_key_id` 는 Control Plane 브라우저 도구가 받은 조작 목적이다.** 열기, 읽기, 누르기, 조작 도구의 선택 인자 `purpose` 를 비밀값 규칙과 개인 식별 값 형식으로 가리고 평문 80자에서 자른 뒤, 그 호출의 `TOOL_COMPLETED` 줄을 저장한 다음 전용 update 로 한 번 적는다. AAD 에 줄 번호가 들어 저장 전에는 쓸 수 없어 엔티티는 읽기 전용으로 매핑한다. 지운 대화의 실행 줄에는 적지 않고, 대화를 지우면 비운다. 플러그인 도구와 목적을 받지 않은 줄은 비어 있다. 흐름은 [큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "작업 과정과 조작 수" 가 갖는다.
 맡긴 자식 실행은 성공을 먼저 기록한 뒤에도 같은 실행의 시작 줄과 호출 번호가 맞는 도구 완료를 짧게 더 받는다. 이 완료 줄의 `sequence` 는 실행 종료 줄보다 뒤에 온다. 수집 범위는 [자식 실행 설계](../../docs/features/chat/assistant-hub/design.md#실패와-일관성)가 갖는다.
 
 ### subagent_usage_job

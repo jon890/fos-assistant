@@ -9,6 +9,7 @@ import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.usage.execution.application.ToolPurposes;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,10 +20,14 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 「내 브라우저」 탭 도구의 인자 모양을 확인하고 {@link McpBrowserTabTools} 로 넘긴다. 스키마를 벗어난 인자는 다른 도구처럼 JSON-RPC 인자
  * 오류다. 값의 뜻(목록에 있는 탭인지, 공개 웹 주소인지)은 도구 결과의 실패로 답한다.
+ *
+ * <p>열기, 읽기, 누르기, 조작은 선택 인자 {@code purpose} 를 받는다. 다른 인자를 확인하기 전에 떼어 그 호출의 조작 목적으로 {@link ToolPurposes} 에
+ * 맡기고, 그 도구의 끝 사건 줄에 적힌다(docs/features/agent/multi-task-card/design.md 의 「작업 과정과 조작 수」).
  */
 @Component
 @RequiredArgsConstructor
@@ -48,6 +53,7 @@ public class McpBrowserTabCalls {
     private final McpBrowserTabTools tools;
     private final McpServiceConnectTool connects;
     private final McpBrowserTurnWaitTool turnWait;
+    private final ToolPurposes purposes;
 
 
     Map<String, Object> tabs(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -72,7 +78,8 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> open(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return url(arguments).map(url -> response(id, tools.open(caller, url))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+        return withoutPurpose(caller, arguments).flatMap(McpBrowserTabCalls::url).map(url -> response(id, tools.open(caller, url)))
+            .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
 
@@ -83,7 +90,8 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return tabId(arguments).map(tab -> response(id, tools.read(caller, tab))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+        return withoutPurpose(caller, arguments).flatMap(McpBrowserTabCalls::tabId).map(tab -> response(id, tools.read(caller, tab)))
+            .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
 
@@ -92,7 +100,12 @@ public class McpBrowserTabCalls {
     }
 
 
-    Map<String, Object> click(McpCaller caller, JsonNode id, JsonNode arguments) {
+    Map<String, Object> click(McpCaller caller, JsonNode id, JsonNode given) {
+        Optional<JsonNode> rest = withoutPurpose(caller, given);
+        if (rest.isEmpty()) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        JsonNode arguments = rest.get();
         JsonNode tabValue = arguments.get("tab_id");
         String ref = arguments.path("ref").asString("");
         if (arguments.size() != 2 || tabValue == null || !tabValue.isString() || tabValue.asString().isBlank()
@@ -103,7 +116,12 @@ public class McpBrowserTabCalls {
     }
 
 
-    Map<String, Object> act(McpCaller caller, JsonNode id, JsonNode arguments) {
+    Map<String, Object> act(McpCaller caller, JsonNode id, JsonNode given) {
+        Optional<JsonNode> rest = withoutPurpose(caller, given);
+        if (rest.isEmpty()) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        JsonNode arguments = rest.get();
         JsonNode tabValue = arguments.get("tab_id");
         JsonNode handoff = arguments.get("handoff_required");
         boolean validFields = handoff == null ? arguments.size() == 2 : arguments.size() == 3 && handoff.isBoolean();
@@ -114,6 +132,29 @@ public class McpBrowserTabCalls {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, tools.act(caller, tab.get(), steps.get(), handoff != null && handoff.asBoolean()));
+    }
+
+
+    /**
+     * 선택 인자 {@code purpose} 를 떼어 나머지 인자를 돌려준다. 있으면 그 호출의 조작 목적으로 맡긴다. 인자가 객체가 아니거나 {@code purpose} 가 글이
+     * 아니거나 {@link McpBrowserTabTools#MAX_PURPOSE} 자(코드 포인트, 스키마의 maxLength 와 같은 단위)를 넘으면 빈 값이고 인자 오류다.
+     */
+    private Optional<JsonNode> withoutPurpose(McpCaller caller, JsonNode arguments) {
+        if (!(arguments instanceof ObjectNode object)) {
+            return Optional.empty();
+        }
+        JsonNode purpose = object.get(McpBrowserTabTools.PURPOSE);
+        if (purpose == null) {
+            return Optional.of(object);
+        }
+        if (!purpose.isString() || purpose.asString().isEmpty()
+            || purpose.asString().codePointCount(0, purpose.asString().length()) > McpBrowserTabTools.MAX_PURPOSE) {
+            return Optional.empty();
+        }
+        ObjectNode rest = object.deepCopy();
+        rest.remove(McpBrowserTabTools.PURPOSE);
+        purposes.record(caller.executionId(), caller.context() == null ? null : caller.context().toolCallId(), purpose.asString());
+        return Optional.of(rest);
     }
 
 

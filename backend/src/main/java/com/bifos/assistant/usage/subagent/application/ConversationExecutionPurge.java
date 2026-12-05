@@ -7,6 +7,7 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionProgressRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionQuestionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionStepRepository;
 import com.bifos.assistant.usage.subagent.infra.SubagentUsageJobRepository;
 import java.time.Instant;
 import java.util.List;
@@ -18,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 지운 대화의 실행 기록에서 본문을 지운다(ADR-20261008 / conversation-purge).
  *
- * <p>실행 줄과 사건 줄은 남긴다. 사용량 합계가 지운 대화의 실행도 센다. 지우는 것은 답 본문과 중간 안내, 맡은 실행의 질문과 답, 사건의 {@code detail} 이다.
+ * <p>실행 줄과 사건 줄은 남긴다. 사용량 합계가 지운 대화의 실행도 센다. 지우는 것은 답 본문과 중간 안내, 맡은 실행의 질문과 답, 사건의 {@code detail} 과 조작 목적이다.
  */
 @Component
 @RequiredArgsConstructor
@@ -29,6 +30,7 @@ public class ConversationExecutionPurge {
     private final ExecutionQuestionRepository questions;
     private final ExecutionProgressRepository progress;
     private final DelegatedAskRepository asks;
+    private final ExecutionStepRepository steps;
     private final SubagentUsageJobRepository usageJobs;
 
 
@@ -55,7 +57,7 @@ public class ConversationExecutionPurge {
 
 
     /**
-     * 답 본문과 중간 안내, 사건의 {@code detail} 을 비우고 질문 메시지와의 연결을 끊는다. 대화 줄을 잠근 부르는 쪽의 트랜잭션 안에서만 돈다.
+     * 답 본문과 중간 안내, 사건의 {@code detail} 과 조작 목적을 비우고 질문 메시지와의 연결을 끊는다. 대화 줄을 잠근 부르는 쪽의 트랜잭션 안에서만 돈다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void eraseBodies(Long conversationId) {
@@ -64,5 +66,6 @@ public class ConversationExecutionPurge {
         progress.clearOf(conversationId);
         asks.clearOf(conversationId);
         events.clearDetailsOf(conversationId);
+        steps.clearPurposesOf(conversationId);
     }
 }
