@@ -1,0 +1,83 @@
+{
+  "name": "resume-button",
+  "description": "아침 브리핑에서 짚은 멈춘 일의 [이어 하기] 단추와 그 동작(살아 있는 카드로 가기, 비서에게 다시 시키기)",
+  "pr_scope": "이어 하기 API 와 멈춤 다시 판정, 다시 시키기와 멈춘 일 기록 구역, 탭이 사라진 넘기기 닫기와 하위 작업 그만두기, 대기 글의 resume 칸과 기록 포트와 취소 사건, 웹 resume 속성과 단추와 카드로 가기와 문구, 브라우저 테스트, 기능 README 를 한 PR 로 끝낸다.",
+  "deferred": [
+    {
+      "what": "웹(phase-05 의 단추, 카드로 가기, 문구와 phase-06 의 브라우저 테스트). 운영 코드 줄 수가 scripts/pr/pr-size.mjs 의 상한에 걸릴 때만 미룬다",
+      "why": "설계 「PR 나눔」 이 PR2 가 넘치면 서버(API, 대기 줄)와 웹을 나누기로 정했다. 서버만 배포돼도 단추가 없어 지금 동작이 깨지지 않는다",
+      "after": "이 PR(서버의 이어 하기 API 와 대기 줄)이 머지됐다"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-06",
+  "spec": "docs/features/proactive/resume-yesterday/spec.md",
+  "design": "docs/features/proactive/resume-yesterday/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ3",
+    "REQ6",
+    "REQ7",
+    "REQ8"
+  ],
+  "total_phases": 6,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "deep",
+      "requirements": [
+        "REQ7"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "deep",
+      "requirements": [
+        "REQ6",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "deep",
+      "requirements": [
+        "REQ6",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "deep",
+      "requirements": [
+        "REQ3",
+        "REQ7",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6",
+        "REQ7",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 6,
+      "file": "phase-06.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6",
+        "REQ7",
+        "REQ8"
+      ]
+    }
+  ]
+}
