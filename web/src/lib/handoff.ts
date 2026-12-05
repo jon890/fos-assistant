@@ -133,7 +133,8 @@ const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
 
 /**
  * 카드의 단추 하나다. 누르면 서버가 그 카드를 닫는다. `DONE` 은 처음 닫은 때만 `handoffDoneText` 의 글을 다음 메시지로 보낸다. `STOP` 은 글을
- * 보내지 않는다. 서버가 그 사이트의 일만 그만뒀다는 알림 줄을 남긴다. 대화에 다른 일이 함께 있을 때 비서가 "이 일" 을 다른 일로 읽고 멈추던 것을 막는다.
+ * 보내지 않는다. 서버가 그 사이트 이름을 앞에 둔 안내로 비서의 짧은 마무리 답을 열고, 열지 못하면 알림 줄을 남긴다. 대화에 다른 일이 함께 있을 때 비서가
+ * "이 일" 을 다른 일로 읽고 멈추던 것을 막는다.
  */
 export type HandoffAction = {
   label: string;
@@ -191,8 +192,8 @@ export function safeHandoffClose(value: unknown): HandoffCloseResult | null {
 }
 
 /**
- * 닫기 답을 받고 이어 가는 글을 보낼지다. 이 요청이 닫았고 이어 갈 수 있을 때(`CONTINUE`)만 보낸다. 그만뒀으면(`STOPPED`) 서버가 알림 줄을
- * 남겼고, 다른 창이 먼저 닫았거나 이어 갈 수 없으면 보내지 않는다.
+ * 닫기 답을 받고 이어 가는 글을 보낼지다. 이 요청이 닫았고 이어 갈 수 있을 때(`CONTINUE`)만 보낸다. 그만뒀으면(`STOPPED`) 서버가 비서의
+ * 마무리 답이나 알림 줄을 남기고, 다른 창이 먼저 닫았거나 이어 갈 수 없으면 보내지 않는다.
  */
 export function handoffCloseSends(result: HandoffCloseResult): boolean {
   return result === "CONTINUE";
