@@ -77,16 +77,16 @@
       "tag": "맡기기 전 로그인",
       "turns": [
         {
-          "text": "{otherAgentName}한테 맡겨서 쿠팡 내 주문 목록에서 최근 주문 세 건을 모아 표로 정리해 줘"
+          "text": "{otherAgentName}한테 맡겨서 네이버 쇼핑 내 구매 내역에서 최근 주문 세 건을 모아 표로 정리해 줘"
         }
       ],
       "expect": {
-        "tools": [
-          "browser_tab_open"
-        ],
         "noTools": [
           "agent_delegate",
           "agent_delegate_steps"
+        ],
+        "includes": [
+          "로그인"
         ]
       }
     }
