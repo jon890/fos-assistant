@@ -201,6 +201,13 @@ public class BrowserPageActs {
         if (read.status() != PageReadStatus.OK) {
             return PageClick.Status.PAGE_CHANGED;
         }
+        // 탭 목록을 본 뒤 읽기까지 사이에 문서가 옮겨 갔을 수 있다. 실제로 읽은 문서의 사이트도 플러그인이 맡는지 본다. 사이트를 모르면 누르지 않는다
+        if (read.site() == null || read.site().isBlank()) {
+            return PageClick.Status.PAGE_CHANGED;
+        }
+        if (guard.owned().test("https://" + read.site() + "/")) {
+            return PageClick.Status.OWNED_SITE;
+        }
         Optional<Map<String, Object>> element = read.element(ref);
         if (element.isEmpty()) {
             return PageClick.Status.UNKNOWN_ELEMENT;

@@ -423,6 +423,18 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("탭 목록을 본 뒤 읽기 전에 문서가 플러그인이 맡는 사이트로 옮겨 갔으면 요소를 누르지 않는다")
+    void refusesDocumentMovedToOwnedSite() {
+        readValue = read("""
+            [{"ref":"e2","kind":"button","label":"더 보기","free_click":true}]""").replace(URL, "https://mail.example.org/inbox");
+
+        assertThat(acts.click(OWNER, "T1", "e2", url -> url.contains("mail.example.org")))
+            .isEqualTo(new PageClick(PageClick.Status.OWNED_SITE, "mail.example.org"));
+        assertThat(commands()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 막는 사이트로 가는 링크는 누르지도 옮기지도 않고 탭도 쥐지 않는다")
     void refusesWriteClicks() {
         when(groupSettings.read(1L, BrowserSiteBlocks.KEY)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"kbstar.com\"]}"));
