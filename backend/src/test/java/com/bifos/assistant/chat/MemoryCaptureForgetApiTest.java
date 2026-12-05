@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import com.bifos.assistant.admin.memory.presentation.MemoryForgetAdminController;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -230,7 +232,7 @@ class MemoryCaptureForgetApiTest {
     @DisplayName("마이그레이션은 승인을 기다리던 기억 지우기 카드를 만료로 닫는다")
     void migrationExpiresPendingForgetCards() {
         // 적용된 마이그레이션은 다시 돌지 않으므로 같은 문장을 지금 스키마에 한 번 더 실행해 칸 이름이 맞는지 본다
-        String sql = new String(readMigration(), java.nio.charset.StandardCharsets.UTF_8);
+        String sql = new String(readMigration(), StandardCharsets.UTF_8);
 
         assertThat(sql).contains("tool_name = 'memory_forget'", "status = 'PENDING'", "SET expires_at = created_at");
         jdbc.execute(sql);
@@ -241,7 +243,7 @@ class MemoryCaptureForgetApiTest {
         try (var in = MemoryCaptureForgetApiTest.class.getResourceAsStream("/db/migration/V20261204150018__expire_pending_memory_forget.sql")) {
             assertThat(in).isNotNull();
             return in.readAllBytes();
-        } catch (java.io.IOException ex) {
+        } catch (IOException ex) {
             throw new IllegalStateException(ex);
         }
     }

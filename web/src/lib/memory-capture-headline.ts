@@ -14,7 +14,9 @@ export const forgetCapture = (capture: MemoryCapture) =>
  */
 export function captureHeadline(capture: MemoryCapture): string {
   if (forgetCapture(capture)) {
-    return capture.kind === "FORGOTTEN_PART" ? "기억 일부를 지웠어요" : "지웠어요";
+    return capture.kind === "FORGOTTEN_PART"
+      ? "기억 일부를 지웠어요"
+      : "지웠어요";
   }
   const replacing = (capture.replacedTitles ?? []).length > 0;
   if (capture.status === "PROPOSED") {

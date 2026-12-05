@@ -63,7 +63,9 @@ function useCaptureActions(
       setError(null);
     },
     async undo() {
-      const conflict = forgetCapture(capture) ? FORGET_UNDO_CONFLICT : undefined;
+      const conflict = forgetCapture(capture)
+        ? FORGET_UNDO_CONFLICT
+        : undefined;
       if (await run(() => undoMemoryCapture(capture.id, conflict)))
         onChanged(capture.id);
     },
