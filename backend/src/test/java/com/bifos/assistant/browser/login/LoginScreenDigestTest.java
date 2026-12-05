@@ -35,6 +35,16 @@ class LoginScreenDigestTest {
 
 
     @Test
+    @DisplayName("지문은 매초 바뀌는 단추 글의 숫자에도 그대로다")
+    void fingerprintIgnoresDigitsInLabels() {
+        Element first = new Element(3, "button", "button", "", "인증 다시 받기 (02:59)");
+        Element next = new Element(3, "button", "button", "", "인증 다시 받기 (02:58)");
+
+        assertThat(digest(1, "", first).fingerprint()).isEqualTo(digest(1, "", next).fingerprint());
+    }
+
+
+    @Test
     @DisplayName("서명이 같은 요소는 다른 번호의 새 문서에서도 하나로 찾는다")
     void signatureFindsTheSameElement() {
         LoginScreenDigest stuck = digest(1, "", USERNAME, PASSWORD);

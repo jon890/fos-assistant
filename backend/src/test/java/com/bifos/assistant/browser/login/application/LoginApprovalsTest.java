@@ -3,7 +3,6 @@ package com.bifos.assistant.browser.login.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -22,8 +21,8 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
-import com.bifos.assistant.browser.login.domain.ApprovalScreen;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -58,11 +57,14 @@ class LoginApprovalsTest {
     private static final Long OWNER = 7L;
     private static final String STUCK = "STUCK";
     private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
-    private static final ApprovalScreen.Button OTHER = new ApprovalScreen.Button(2, "다른 방법으로 인증", false);
-    private static final ApprovalScreen.Button RESEND = new ApprovalScreen.Button(3, "다시 보내기", true);
+    private static final Long ORIGIN = 41L;
+    private static final LoginScreenDigest.Element OTHER = new LoginScreenDigest.Element(2, "button", "button", "", "다른 방법으로 인증");
+    private static final LoginScreenDigest.Element RESEND = new LoginScreenDigest.Element(3, "button", "button", "", "다시 보내기");
+    private static final String CREDENTIALS = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2}";
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-    private final BrowserLoginScreen screen = mock(BrowserLoginScreen.class);
+    private final LoginElements elements = mock(LoginElements.class);
+    private final JudgeDoubles judge = new JudgeDoubles();
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
     private final SavedLogins saved = mock(SavedLogins.class);
     private final AtomicInteger released = new AtomicInteger();
@@ -86,8 +88,35 @@ class LoginApprovalsTest {
     }
 
 
-    private static ApprovalScreen approvalScreen(double origin, ApprovalScreen.Button... buttons) {
-        return new ApprovalScreen(origin, List.of("카카오톡 메시지를 확인해 주세요"), 299, false, List.of(buttons), 3, false, false);
+    /** 승인 화면의 요약이다. 글 0 은 안내다. */
+    private static LoginScreenDigest approvalDigest(double origin, LoginScreenDigest.Element... buttons) {
+        return new LoginScreenDigest("https://nid.naver.com/approve", "", origin, List.of(new LoginScreenDigest.Text(0, "카카오톡 메시지를 확인해 주세요")),
+            List.of(buttons), List.of());
+    }
+
+
+    /** 승인 화면 판단이다. 다시 보내기 단추는 쓰임이 resend, 나머지는 other_method 다. */
+    private static String approvalAnswer(LoginScreenDigest.Element... buttons) {
+        List<String> rows = new ArrayList<>();
+        for (LoginScreenDigest.Element button : buttons) {
+            rows.add("{\"n\": " + button.n() + ", \"use\": \"" + (button == RESEND ? "resend" : "other_method") + "\"}");
+        }
+        return "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"remainingSeconds\": 299, \"buttons\": [" + String.join(", ", rows) + "]}";
+    }
+
+
+    /** 아이디와 비밀번호 칸 화면의 요약이다. */
+    private static LoginScreenDigest loginDigest(double origin) {
+        return new LoginScreenDigest(LOGIN, "", origin, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")),
+            List.of());
+    }
+
+
+    /** 로그인 탭이 보일 화면과 판단을 바꾼다. */
+    private void screenShows(LoginScreenDigest digest, String answer) {
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(digest));
+        judge.answer.set(answer);
     }
 
 
@@ -96,9 +125,11 @@ class LoginApprovalsTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        logins = new BrowserLogins(driver, screen, mock(LoginSubmitWatch.class), saved, BrowserLoginsTest.cards(driver, screen, saved),
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved);
+        LoginJudging judging = judge.judging(elements, cards, clock);
+        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), saved, cards,
             BrowserLoginsTest.passthroughSteps(), clock);
-        approvals = new LoginApprovals(logins, screen, driver, fill, BrowserLoginsTest.passthroughSteps(), BrowserLoginsTest.cards(driver, screen, saved), clock);
+        approvals = new LoginApprovals(logins, elements, judging, driver, fill, BrowserLoginsTest.passthroughSteps(), cards, clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
@@ -108,16 +139,18 @@ class LoginApprovalsTest {
     }
 
 
-    /** 아이디와 비밀번호를 넣어 휴대폰 승인을 기다리고, 승인 화면을 한 번 읽은 기록을 만든다. 카드 상태를 돌려준다. */
-    private LoginCardState settled(UUID key, ApprovalScreen read) {
+    /** 아이디와 비밀번호를 넣어 휴대폰 승인을 기다리고, 그 화면을 판단한 기록을 만든다. 처음 본 화면은 1초 뒤에 판단해 두 번 읽는다. 카드 상태를 돌려준다. */
+    private LoginCardState settled(UUID key, LoginScreenDigest digest, String answer) {
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
             .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted(), true));
         logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", "fos-test-user".getBytes(StandardCharsets.UTF_8), "password",
             "fos-test-secret-Lp2".getBytes(StandardCharsets.UTF_8))));
         when(driver.judge(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
-        when(screen.read(OWNER, "LOGIN1")).thenReturn(Optional.of(read));
-        return logins.view(OWNER, key, STUCK);
+        screenShows(digest, answer);
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        return logins.view(OWNER, key, STUCK, ORIGIN);
     }
 
 
@@ -125,10 +158,12 @@ class LoginApprovalsTest {
     @DisplayName("카드에 보인 번호의 단추를 같은 문서에서 누르고, 인증번호 칸이 생기면 CODE 로 칸을 보인다")
     void pressesShownButton() {
         UUID key = UUID.randomUUID();
-        String id = settled(key, approvalScreen(5, OTHER)).approval().actions().getFirst().id();
-        when(screen.press(OWNER, tab, 5, OTHER, true)).thenReturn(true);
+        String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
+        when(elements.press(OWNER, tab, 5, OTHER)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/approve", 5, "code"), submitted()));
+        screenShows(new LoginScreenDigest("https://nid.naver.com/approve", "", 5, List.of(), List.of(new LoginScreenDigest.Element(1, "input", "number", "",
+            "인증번호")), List.of()), "{\"login\": true, \"stage\": \"code\", \"code\": 1}");
 
         LoginCardState state;
         try (LogCapture logs = LogCapture.of(LoginApprovals.class, Level.DEBUG)) {
@@ -139,7 +174,7 @@ class LoginApprovalsTest {
         assertThat(state.step()).isEqualTo(LoginStep.CODE);
         assertThat(state.fields()).containsExactly("code");
         assertThat(state.approval()).isNull();
-        verify(screen).press(OWNER, tab, 5, OTHER, true);
+        verify(elements).press(OWNER, tab, 5, OTHER);
     }
 
 
@@ -147,10 +182,11 @@ class LoginApprovalsTest {
     @DisplayName("단추를 눌러 아이디와 비밀번호 화면으로 바뀌면 시간 지남이 아니라 그 화면의 칸을 보인다")
     void pressToLoginFormShowsFields() {
         UUID key = UUID.randomUUID();
-        String id = settled(key, approvalScreen(5, OTHER)).approval().actions().getFirst().id();
-        when(screen.press(OWNER, tab, 5, OTHER, true)).thenReturn(true);
+        String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
+        when(elements.press(OWNER, tab, 5, OTHER)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 6, "username", "password"), submitted()));
+        screenShows(loginDigest(6), CREDENTIALS);
 
         LoginCardState state = approvals.action(OWNER, key, STUCK, id);
 
@@ -164,7 +200,7 @@ class LoginApprovalsTest {
     @DisplayName("승인 화면을 본 적 없는 SETTLED 기록(로그인을 마치고 같은 주소에 머무는 화면)은 다시 요청을 받지 않는다")
     void retryNeedsApprovalScreen() {
         UUID key = UUID.randomUUID();
-        settled(key, new ApprovalScreen(5, List.of(), null, false, List.of(), 60, true, true));
+        settled(key, approvalDigest(5), "{\"login\": true, \"stage\": \"done\"}");
 
         assertThat(approvals.retry(OWNER, key, STUCK).step()).isEqualTo(LoginStep.SETTLED);
 
@@ -174,10 +210,23 @@ class LoginApprovalsTest {
 
 
     @Test
+    @DisplayName("화면에 있어도 판단이 고르지 않은 단추는 카드에 오르지 않아 누를 번호가 없다")
+    void unchosenButtonIsNotOffered() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState state = settled(key, approvalDigest(5, OTHER, RESEND), approvalAnswer(OTHER));
+
+        assertThat(state.approval().actions()).extracting(LoginApproval.Action::label).containsExactly(OTHER.label());
+        assertThat(approvals.action(OWNER, key, STUCK, "0123456789abcdef").step()).isEqualTo(LoginStep.SETTLED);
+        verify(elements, never()).press(anyLong(), any(), anyDouble(), eq(RESEND));
+    }
+
+
+    @Test
     @DisplayName("모르는 번호, 휴대폰 승인을 기다리지 않는 기록, 기록이 없는 넘기기에는 누르지 않고 지금 상태를 돌려준다")
     void refusesUnknownActions() {
         UUID key = UUID.randomUUID();
-        settled(key, approvalScreen(5, OTHER));
+        settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
 
         assertThat(approvals.action(OWNER, key, STUCK, "0123456789abcdef").step()).isEqualTo(LoginStep.SETTLED);
         assertThat(approvals.action(OWNER, UUID.randomUUID(), STUCK, "0123456789abcdef").tab()).as("기록이 없으면 멈춘 탭을 판정한다").isEqualTo(STUCK);
@@ -189,17 +238,17 @@ class LoginApprovalsTest {
         logins.submit(OWNER, code, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2})));
         assertThat(approvals.action(OWNER, code, STUCK, "0123456789abcdef").step()).isEqualTo(LoginStep.CODE);
 
-        verify(screen, never()).press(anyLong(), any(), anyDouble(), any(), anyBoolean());
+        verify(elements, never()).press(anyLong(), any(), anyDouble(), any());
     }
 
 
     @Test
-    @DisplayName("누르기 직전 확인이 어긋나면 누르지 않고 다시 읽은 승인 화면을 돌려준다")
+    @DisplayName("누르기 직전 확인이 어긋나면 누르지 않고 지금 화면을 바로 판단한 승인 화면을 돌려준다")
     void returnsFreshStateWhenPressRefused() {
         UUID key = UUID.randomUUID();
-        String id = settled(key, approvalScreen(5, OTHER)).approval().actions().getFirst().id();
-        when(screen.press(OWNER, tab, 5, OTHER, true)).thenReturn(false);
-        when(screen.read(OWNER, "LOGIN1")).thenReturn(Optional.of(approvalScreen(9, RESEND)));
+        String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
+        when(elements.press(OWNER, tab, 5, OTHER)).thenReturn(false);
+        screenShows(approvalDigest(9, RESEND), approvalAnswer(RESEND));
 
         LoginCardState state = approvals.action(OWNER, key, STUCK, id);
 
@@ -213,8 +262,8 @@ class LoginApprovalsTest {
     @DisplayName("다시 요청은 다시 보내는 단추가 있으면 그것만 누르고, 10초 안의 두 번째 요청은 아무것도 하지 않는다")
     void retryPressesResend() {
         UUID key = UUID.randomUUID();
-        settled(key, approvalScreen(5, OTHER, RESEND));
-        when(screen.press(OWNER, tab, 5, RESEND, true)).thenReturn(true);
+        settled(key, approvalDigest(5, OTHER, RESEND), approvalAnswer(OTHER, RESEND));
+        when(elements.press(OWNER, tab, 5, RESEND)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
 
@@ -222,9 +271,28 @@ class LoginApprovalsTest {
         now = now.plusSeconds(9);
         approvals.retry(OWNER, key, STUCK);
 
-        verify(screen, times(1)).press(anyLong(), any(), anyDouble(), any(), anyBoolean());
+        verify(elements, times(1)).press(anyLong(), any(), anyDouble(), any());
         verify(driver, never()).reopen(anyLong(), any());
         verify(fill, never()).card(anyLong(), any(), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("다시 보내기로 같은 문서의 남은 시간만 다시 차면 앞 판단의 시계를 쓰지 않고 다시 판단해 새 남은 시간을 보인다")
+    void resendRefreshesTimer() {
+        UUID key = UUID.randomUUID();
+        settled(key, approvalDigest(5, RESEND), approvalAnswer(RESEND));
+        now = now.plusSeconds(400);
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).approval().remaining()).isZero();
+        when(elements.press(OWNER, tab, 5, RESEND)).thenReturn(true);
+        when(driver.settle(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
+
+        LoginCardState again = approvals.retry(OWNER, key, STUCK);
+
+        assertThat(again.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(again.approval().remaining()).isEqualTo(299);
+        assertThat(judge.runs).hasSize(2);
     }
 
 
@@ -232,13 +300,14 @@ class LoginApprovalsTest {
     @DisplayName("다시 보내는 단추가 없으면 처음 주소로 다시 열어 처음 상태에서 저장값을 넣고, 저장값이 없으면 칸을 보인다")
     void retryRestartsLogin() {
         UUID key = UUID.randomUUID();
-        settled(key, approvalScreen(5, OTHER));
+        settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
         LoginForm login = form(LOGIN, 10, "username", "password");
         when(driver.judge(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
         when(driver.reopen(OWNER, tab)).thenReturn(true);
         when(fill.card(OWNER, tab, "naver.com", login, LoginStep.CREDENTIALS)).thenReturn(Optional.empty());
+        screenShows(loginDigest(10), CREDENTIALS);
 
         LoginCardState state = approvals.retry(OWNER, key, STUCK);
 
@@ -255,19 +324,19 @@ class LoginApprovalsTest {
     @DisplayName("시간이 지나 로그인 칸이 이미 보이면 다시 열지 않고 저장값으로 넣어 새 승인 기다림이 되며, 다시 요청 뒤 정말 틀린 비밀번호는 시간 지남이 아니라 WRONG 이다")
     void retryUsesVisibleLoginForm() {
         UUID key = UUID.randomUUID();
-        settled(key, approvalScreen(5, OTHER));
+        settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
         LoginForm login = form(LOGIN, 10, "username", "password");
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.WRONG, login, submitted()));
         assertThat(logins.view(OWNER, key, STUCK).approval()).isEqualTo(LoginApproval.expiredOnly());
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
         when(fill.card(OWNER, tab, "naver.com", login, LoginStep.CREDENTIALS))
             .thenReturn(Optional.of(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 11), submitted(), true)));
-        when(screen.read(OWNER, "LOGIN1")).thenReturn(Optional.of(approvalScreen(11)));
+        screenShows(approvalDigest(11), approvalAnswer());
 
         LoginCardState again = approvals.retry(OWNER, key, STUCK);
 
         assertThat(again.step()).isEqualTo(LoginStep.SETTLED);
-        assertThat(again.approval().expired()).isFalse();
+        assertThat(again.approval()).as("저장값을 넣은 흐름은 넣은 값을 가릴 수 없어 판단하지 않으므로 승인 패널이 없다").isNull();
         verify(driver, never()).reopen(anyLong(), any());
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         assertThat(entry.username).as("저장값으로 넣었으니 카드에 앞서 넣은 값은 저장 후보가 아니다").isNull();
@@ -276,12 +345,13 @@ class LoginApprovalsTest {
         verify(saved, never()).save(anyLong(), anyString(), anyString(), any());
 
         UUID wrong = UUID.randomUUID();
-        settled(wrong, approvalScreen(5, OTHER));
+        settled(wrong, approvalDigest(5, OTHER), approvalAnswer(OTHER));
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.WRONG, login, submitted()));
         logins.view(OWNER, wrong, STUCK);
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
         when(fill.card(OWNER, tab, "naver.com", login, LoginStep.CREDENTIALS))
             .thenReturn(Optional.of(new Judged(LoginStep.WRONG, login, submitted(), true)));
+        screenShows(loginDigest(12), "{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"password\": 2}");
 
         LoginCardState state = approvals.retry(OWNER, wrong, STUCK);
 
@@ -294,7 +364,7 @@ class LoginApprovalsTest {
     @DisplayName("로그인 탭을 다시 열지 못하면 진행을 되돌리지 않고 지금 상태를 돌려준다")
     void retryKeepsStateWhenReopenFails() {
         UUID key = UUID.randomUUID();
-        settled(key, approvalScreen(5, OTHER));
+        settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
         when(driver.reopen(OWNER, tab)).thenReturn(false);
 
         LoginCardState state = approvals.retry(OWNER, key, STUCK);
@@ -308,7 +378,7 @@ class LoginApprovalsTest {
     @DisplayName("다른 요청이 진행 기록을 쥐고 있으면 3초 기다린 뒤 BROWSER_LOGIN_BUSY 이고, 카드가 닫힌 뒤에는 누르지 않는다")
     void waitsForLockThenBusy() throws Exception {
         UUID key = UUID.randomUUID();
-        String id = settled(key, approvalScreen(5, OTHER)).approval().actions().getFirst().id();
+        String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         CountDownLatch held = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(1);
@@ -341,8 +411,8 @@ class LoginApprovalsTest {
     @DisplayName("다시 요청은 로그인 탭의 수명을 다시 시작해, 처음부터 10분이 지나도 마지막 요청부터 10분 전에는 닫지 않는다")
     void retryExtendsTabLifetime() {
         UUID key = UUID.randomUUID();
-        settled(key, approvalScreen(5, OTHER, RESEND));
-        when(screen.press(OWNER, tab, 5, RESEND, true)).thenReturn(true);
+        settled(key, approvalDigest(5, OTHER, RESEND), approvalAnswer(OTHER, RESEND));
+        when(elements.press(OWNER, tab, 5, RESEND)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
 

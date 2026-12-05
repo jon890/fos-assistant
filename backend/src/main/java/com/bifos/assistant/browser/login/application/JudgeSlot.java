@@ -89,6 +89,17 @@ final class JudgeSlot {
     }
 
 
+    /**
+     * 그 지문의 결과를 지운다. 사람이 누른 단추가 같은 문서의 남은 시간만 바꿔 지문이 그대로일 때(다시 보내기) 새 화면을 다시 판단하게 한다. 도는 판단은
+     * 건드리지 않고 호출 수는 되돌리지 않는다.
+     */
+    synchronized void forget(String print) {
+        if (!print.equals(running)) {
+            results.remove(print);
+        }
+    }
+
+
     /** 잡은 자리의 판단을 마친다. 기다리는 쪽을 깨운다. */
     synchronized void end(String print, Result result) {
         results.put(print, result);

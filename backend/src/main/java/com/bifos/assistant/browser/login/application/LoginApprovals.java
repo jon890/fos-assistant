@@ -3,7 +3,6 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.domain.ApprovalScreen;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
@@ -38,7 +37,8 @@ public class LoginApprovals {
     static final Duration RETRY_GAP = Duration.ofSeconds(10);
 
     private final BrowserLogins logins;
-    private final BrowserLoginScreen screen;
+    private final LoginElements elements;
+    private final LoginJudging judging;
     private final BrowserLoginDriver driver;
     private final SavedLoginFill fill;
     private final ProviderSteps steps;
@@ -59,11 +59,11 @@ public class LoginApprovals {
         }
         LoginEntry entry = waitLocked(found.get());
         try {
-            ApprovalScreen.Button button = entry.actions.get(actionId);
-            if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED || button == null) {
+            LoginEntry.Pick pick = entry.actions.get(actionId);
+            if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED || pick == null) {
                 return LoginCards.state(entry, null);
             }
-            return pressAndSettle(entry, button);
+            return pressAndSettle(entry, pick);
         } finally {
             entry.lock.unlock();
         }
@@ -71,7 +71,7 @@ public class LoginApprovals {
 
 
     /**
-     * 시간이 지난 승인을 다시 요청한다. 승인 화면에 다시 보내는 단추가 있으면 그것을 누르고, 없으면 로그인 화면으로 다시 가서 처음부터 한다(저장한 값이
+     * 시간이 지난 승인을 다시 요청한다. 카드에 보인 판단이 다시 보내는 단추를 골랐으면 그것을 누르고, 없으면 로그인 화면으로 다시 가서 처음부터 한다(저장한 값이
      * 있으면 그 값으로, 없으면 카드가 칸을 다시 보인다). 같은 진행 기록에서 10초 안에 다시 오면 아무것도 하지 않고 지금 상태를 돌려준다.
      *
      * @throws ApiException {@link #action} 과 같다
@@ -90,14 +90,9 @@ public class LoginApprovals {
                 return LoginCards.state(entry, null);
             }
             entry.retriedAt = now;
-            if (!entry.expiredBack) {
-                Optional<ApprovalScreen> read = screen.read(userId, entry.working().tab());
-                Optional<ApprovalScreen.Button> resend = read.filter(each -> each.approval(entry.approvalSeen))
-                    .flatMap(each -> each.buttons().stream().filter(ApprovalScreen.Button::resend).findFirst());
-                if (resend.isPresent()) {
-                    entry.approvalOrigin = read.get().timeOrigin();
-                    return pressAndSettle(entry, resend.get());
-                }
+            Optional<LoginEntry.Pick> resend = entry.expiredBack ? Optional.empty() : entry.resend();
+            if (resend.isPresent()) {
+                return pressAndSettle(entry, resend.get());
             }
             return restart(entry);
         } finally {
@@ -125,6 +120,7 @@ public class LoginApprovals {
             if (filled.isPresent()) {
                 // 저장값으로 새로 넣었다. 카드에 앞서 넣은 값은 이번 로그인에 쓰지 않아 저장 후보에서 지운다
                 entry.wipe();
+                entry.savedFilled = true;
                 entry.valuesAt = null;
                 judged = filled.get();
             }
@@ -152,30 +148,39 @@ public class LoginApprovals {
         // 다시 연 화면에 같은 글의 단추가 없다. 기억한 방식이 있어도 선택지를 다시 보인다
         entry.methodMissing = entry.provider == null;
         LoginCardState state = LoginCards.state(entry, judged.form());
-        return entry.provider != null || judged.form() == null ? state
-            : cards.offer(entry.userId, entry.site, state, judged.form(), false, entry.tab.tab(), true);
+        LoginCardState offered = entry.provider != null || judged.form() == null ? state
+            : cards.offer(entry.userId, entry.site, state, judged.form(), false, LoginJudging.options(entry.shown), true);
+        // 앞서 본 판단은 승인 화면의 것이다. 다시 연 로그인 화면을 바로 판단해 그 화면의 단추로 선택지를 고른다
+        return judging.card(entry, entry.working().tab(), offered, true);
     }
 
 
     /** 사람이 고른 단추를 누르고 단계가 바뀔 때까지 기다린다. 누르기 직전 확인이 어긋나면 누르지 않고 다시 읽은 상태를 돌려준다. */
-    private LoginCardState pressAndSettle(LoginEntry entry, ApprovalScreen.Button button) {
+    private LoginCardState pressAndSettle(LoginEntry entry, LoginEntry.Pick pick) {
         LoginTab tab = entry.working();
-        if (!screen.press(entry.userId, tab, entry.approvalOrigin, button, entry.approvalSeen)) {
+        if (!elements.press(entry.userId, tab, pick.origin(), pick.element())) {
             log.info("card approval press skipped site={}", entry.site);
-            return LoginCards.state(entry, null, entry.show(tab.tab(), screen.read(entry.userId, tab.tab())));
+            // 화면이 바뀌어 누르지 않았다. 사람이 고른 뒤라 1초를 기다리지 않고 지금 화면을 바로 판단한다
+            return judging.card(entry, tab.tab(), LoginCards.state(entry, null), true);
         }
         log.info("card approval pressed site={}", entry.site);
+        // 다시 보내기처럼 같은 문서의 남은 시간만 바뀌면 지문이 같아 앞 판단의 시계를 쓰게 된다. 누른 화면의 판단을 지워 바뀐 화면을 다시 판단한다
+        if (entry.shown != null) {
+            entry.judges.forget(entry.shown.digest().fingerprint());
+            entry.shown = null;
+        }
         // 사람이 고른 단추로 바뀐 화면이다. 로그인 칸이 보여도 시간 지남이 아니라 그 화면의 단계다. 다시 승인 화면이면 다시 본 것으로 둔다
         entry.approvalSeen = false;
         return apply(entry, steps.afterFill(entry, driver.settle(entry.userId, tab, entry.progress)));
     }
 
 
-    /** 누르거나 다시 넣은 뒤의 판정으로 단계를 정한다. 카드 상태 읽기와 같은 규칙이다. */
+    /** 누르거나 다시 넣은 뒤의 판정으로 단계를 정하고 바뀐 화면을 바로 판단한다. 카드 상태 읽기와 같은 규칙이다. */
     private LoginCardState apply(LoginEntry entry, Judged judged) {
         entry.progress = judged.progress();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
-        return LoginCards.state(entry, judged.form(), logins.settle(entry, judged));
+        LoginCardState state = LoginCards.state(entry, judged.form(), logins.settle(entry, judged));
+        return entry.finished ? state : judging.card(entry, entry.working().tab(), state, true);
     }
 
 
