@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
  * 「절 목록」). {@link SharedInstructions} 가 쓴다.
  *
  * <p>기본값은 지금 상수 파일에 그대로 둔다. 저장소 테스트와 가짜 Hermes 검사가 그 파일의 텍스트 블록을 직접 읽는다. 상수의 글은 {@code # 제목\n\n본문}
- * 이고 첫 빈 줄에서 제목과 본문을 나눈다.
+ * 이고 첫 빈 줄에서 제목과 본문을 나눈다. 본문 안의 빈 줄과 {@code ##} 하위 제목은 그 절에 남는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class InstructionSections {
