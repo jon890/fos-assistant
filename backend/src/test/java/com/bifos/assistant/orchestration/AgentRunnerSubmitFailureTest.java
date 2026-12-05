@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
@@ -151,7 +152,7 @@ class AgentRunnerSubmitFailureTest {
             mock(AgentExecutionRepository.class),
             new TurnDate(Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
-            new ModelExecutionStart(null, null),
+            new ModelExecutionStart(TestAgentProfileChanges.lockedOn(agent), null),
             mock(PersonalRunFailures.class));
     }
 

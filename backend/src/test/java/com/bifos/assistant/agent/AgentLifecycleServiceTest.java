@@ -45,6 +45,9 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.http.HttpStatus;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.Duration;
@@ -379,16 +382,43 @@ class AgentLifecycleServiceTest {
 
 
     @Test
-    @DisplayName("셸 도구가 켜진 에이전트는 그룹으로 바꾸지 못한다")
-    void cannotChangeToGroupWhenShellToolEnabled() {
+    @DisplayName("셸 도구가 켜진 에이전트를 그룹으로 바꾸면 에이전트 전용 공간으로, 비공개로 되돌리면 주인 공간으로 다시 저장한다")
+    void movesShellSandboxWhenVisibilityChanges() {
         CurrentUser kid = member();
         Agent created = create(kid, "숙제 도우미", null);
         when(toolsets.readEnabled(created.apiBaseUrl(), created.hermesProfile()))
             .thenReturn(WITH_TERMINAL);
+        clearInvocations(toolsets);
+
+        lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP);
+
+        Agent stored = agents.findByCode(created.code()).orElseThrow();
+        assertThat(stored.visibility()).isEqualTo(AgentVisibility.GROUP);
+        verify(toolsets).writeApiServerInSandbox(
+            created.hermesProfile(), List.of("web", "terminal", "fos-assistant"), "a" + stored.id());
+
+        lifecycle.changeVisibility(kid, created.code(), AgentVisibility.PRIVATE);
+
+        verify(toolsets).writeApiServerInSandbox(
+            created.hermesProfile(), List.of("web", "terminal", "fos-assistant"), "u" + kid.id());
+    }
+
+
+    @Test
+    @DisplayName("셸 도구가 켜진 에이전트의 실행 공간을 옮기지 못하면 그룹으로 바꾸지 않는다")
+    void keepsPrivateWhenSandboxCannotMoveToGroup() {
+        CurrentUser kid = member();
+        Agent created = create(kid, "숙제 도우미", null);
+        when(toolsets.readEnabled(created.apiBaseUrl(), created.hermesProfile()))
+            .thenReturn(WITH_TERMINAL);
+        doThrow(new HermesRequestRejected(
+            ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "unlisted", new HttpClientErrorException(HttpStatus.CONFLICT), true))
+                .when(toolsets)
+                .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
         assertCode(
             () -> lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP),
-            ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE);
+            ErrorCode.AGENT_SANDBOX_UNAVAILABLE);
 
         assertThat(agents.findByCode(created.code()).orElseThrow().visibility()).isEqualTo(AgentVisibility.PRIVATE);
     }

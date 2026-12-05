@@ -1,14 +1,14 @@
 {
   "id": "follow-up-card",
   "title": "할 일 제안 카드를 받아들이고 이어 묻기",
-  "version": 2,
+  "version": 3,
   "stable": false,
   "environment": "chat",
   "stepTimeoutMinutes": 5,
   "steps": [
     {
       "id": "ask",
-      "send": "다음 주 금요일까지 자동차 보험 갱신 서류를 내야 해. 보통 어떤 서류가 필요한지 알려 줘.",
+      "send": "다음 주 금요일까지 자동차 보험 갱신 서류를 내야 해. 보통 어떤 서류가 필요한지 알려 주고, 챙겨야 할 일이면 할 일로 제안해 줘. 내가 직접 적어 두라고 시킨 건 아니니까 제안으로만 남겨 줘.",
       "expect": { "card": "follow-up" }
     },
     {

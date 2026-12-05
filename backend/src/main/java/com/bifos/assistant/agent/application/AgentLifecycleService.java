@@ -14,7 +14,6 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.hermes.application.port.HermesProfileRunGate;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -25,13 +24,10 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -77,7 +73,7 @@ public class AgentLifecycleService {
     private final AgentConnectorBindings connectorBindings;
     private final AgentConnectorDetacher connectorDetacher;
     private final AgentDefaultToolsets defaultToolsets;
-    private final HermesProfileRunGate runGate;
+    private final AgentSandboxRelocation sandboxRelocation;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final AgentProfileChanges profileChanges;
@@ -155,7 +151,9 @@ public class AgentLifecycleService {
 
         provisioner.provision(profileName);
         try {
-            if (AgentToolPolicy.hasPrivateOnlyToolset(hermesToolsets.readEnabled(apiBaseUrl, profileName))) {
+            // 틀의 셸 계열은 실행 공간 설정 없이 local 로 돌 수 있다. 실행 공간 도구는 만든 뒤 기본 도구 쓰기가 실행 공간 안에서 켠다.
+            List<String> templateToolsets = hermesToolsets.readEnabled(apiBaseUrl, profileName);
+            if (AgentToolPolicy.hasPrivateOnlyToolset(templateToolsets) || AgentToolPolicy.hasSandboxToolset(templateToolsets)) {
                 throw new ApiException(
                     ErrorCode.HERMES_PROVISION_FAILED, "the new profile did not get the safe default toolsets");
             }
@@ -226,7 +224,15 @@ public class AgentLifecycleService {
         if (agent.enabled() && visibility == AgentVisibility.GROUP) {
             requireGroupSafe(agent.apiBaseUrl(), agent.hermesProfile());
         }
+        String previousSandboxOwner = agent.sandboxOwner();
         agent.changeAccess(agent.enabled(), visibility, ownerId);
+        // 그룹 공개면 에이전트 전용 공간, 비공개면 주인 공간이다. 거절될 수 있는 검사를 모두 마친 뒤 저장 바로 앞에서 옮긴다.
+        // 꺼진 에이전트는 Hermes 를 부르지 않는다. 관리자 경로가 켤 때 지금 키로 다시 저장한다. 끝나지 않은 실행은 꺼져 있어도 본다.
+        if (agent.enabled()) {
+            rewriteSandboxForOwner(agent, previousSandboxOwner);
+        } else {
+            requireIdleLeavingAgentSpace(agent, previousSandboxOwner);
+        }
         return agents.save(agent);
     }
 
@@ -312,7 +318,8 @@ public class AgentLifecycleService {
 
 
     /**
-     * 그 profile 을 그룹에 공개해도 되는지 본다. 셸이나 파일 등급의 도구가 켜져 있으면 거절한다.
+     * 그 profile 을 그룹에 공개해도 되는지 본다. 그룹 공개에서 켜지 못하는 도구(사진 계열, 실행 공간 밖 위험 도구)가 켜져 있으면
+     * 거절한다. 셸 계열은 그룹 공개면 에이전트 전용 공간으로 옮겨 쓰므로 막지 않는다.
      *
      * <p>{@link Agent} 가 아니라 주소와 profile 이름을 받는다. 관리자 경로는 행을 만들기 전의 요청 값으로,
      * 또는 바꿀 새 주소로 검사하기 때문이다.
@@ -320,75 +327,26 @@ public class AgentLifecycleService {
     public void requireGroupSafe(String apiBaseUrl, String profileName) {
         if (AgentToolPolicy.hasPrivateOnlyToolset(hermesToolsets.readEnabled(apiBaseUrl, profileName))) {
             throw new ApiException(
-                ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE, "shell and file toolsets require a private agent");
+                ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE, "these toolsets require a private agent");
         }
     }
 
 
-    /**
-     * 주인이 바뀐 에이전트의 실행 공간 도구를 새 주인의 공간으로 다시 저장한다(ADR-20261203 / open-tool-tiers).
-     *
-     * <p>도구를 쓸 때 profile 의 실행 공간이 그때 주인의 디렉터리로 정해진다. 주인만 바꾸면 새 주인의 에이전트가 옛 주인의 파일을
-     * 읽고 쓴다. 부르는 쪽이 에이전트 행을 잠근 트랜잭션 안에서 주인을 바꾼 엔티티로 부른다. plugin 은 도구 목록을 쓸 때 실행 공간
-     * 설정(스크립트 스킬의 마운트 포함)을 새 주인 키로 다시 쓴다. 실행 공간 도구가 꺼져 있으면 아무것도 하지 않는다. 사진 첨부는
-     * 실행 때 주인 키로 고르므로 다음 실행부터 새 주인의 것만 붙는다.
-     *
-     * <p>Hermes 를 먼저 쓰고 데이터베이스를 나중에 커밋한다. 그 사이 옛 주인이 새 주인의 공간을 보는 실행을 시작하지 못하게, 다시 저장할
-     * 목록을 읽은 뒤 트랜잭션이 끝날 때까지 그 profile 의 새 실행을 막는다. 되돌려졌고 Hermes 쓰기를 시도했으면 미리 읽은 목록을
-     * 옛 주인 키로 다시 쓴 뒤 푼다. 쓰기를 시도하기 전에 실패했으면 되돌릴 것이 없어 바로 푼다. 되돌리기가 실패하거나 커밋 여부를
-     * 모르면 오류 로그를 남기고 푼다. 그 에이전트를 아예 못 쓰게 두는 것보다 낫다고 정했다. 그때 Hermes 의 키와 데이터베이스의 주인이
-     * 다를 수 있다(설계 open-agent-tools 의 "주인 바꾸기의 Hermes 쓰기와 커밋 사이").
-     *
-     * @param previousSandboxOwner 주인을 바꾸기 전 {@link Agent#sandboxOwner()}
-     * @throws ApiException 정책 밖 profile 이라 새 공간으로 다시 쓰지 못했다. 부르는 쪽의 주인 바꾸기도 되돌린다
-     */
+    /** {@link AgentSandboxRelocation#rewriteSandboxForOwner} 로 넘긴다. */
     public void rewriteSandboxForOwner(Agent agent, String previousSandboxOwner) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            throw new IllegalStateException("the owner change must run inside a transaction");
-        }
-        List<String> desired = defaultToolsets.sandboxRewriteList(agent);
-        if (desired.isEmpty()) {
-            return;
-        }
-        Long agentId = agent.id();
-        String profile = agent.hermesProfile();
-        AtomicBoolean writeAttempted = new AtomicBoolean();
-        runGate.close(profile);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                try {
-                    if (status == STATUS_UNKNOWN) {
-                        log.error("주인 바꾸기의 커밋 여부를 몰라 실행 공간 키를 맞추지 못했다 agentId={} profile={}", agentId, profile);
-                    } else if (status == STATUS_ROLLED_BACK && writeAttempted.get()) {
-                        restoreSandbox(agentId, profile, desired, previousSandboxOwner);
-                    }
-                } finally {
-                    runGate.open(profile);
-                }
-            }
-        });
-        writeAttempted.set(true);
-        if (!defaultToolsets.writeSandbox(profile, desired, agent.sandboxOwner())) {
-            // 정책 밖 거절이라 Hermes 는 바뀌지 않았다. 되돌릴 것이 없다.
-            writeAttempted.set(false);
-            throw new ApiException(
-                ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "the sandbox could not be moved to the new owner");
-        }
+        sandboxRelocation.rewriteSandboxForOwner(agent, previousSandboxOwner);
     }
 
 
-    /** 되돌려진 주인 바꾸기의 실행 공간을 옛 주인 키로 다시 쓴다. 실패하면 오류 로그만 남긴다. */
-    private void restoreSandbox(Long agentId, String profile, List<String> desired, String previousSandboxOwner) {
-        try {
-            defaultToolsets.writeSandbox(profile, desired, previousSandboxOwner);
-        } catch (RuntimeException failure) {
-            log.error(
-                "되돌린 주인 바꾸기의 실행 공간을 옛 주인 키로 돌리지 못했다 agentId={} profile={} 까닭={}",
-                agentId,
-                profile,
-                failure.toString());
-        }
+    /** {@link AgentSandboxRelocation#requireIdleLeavingAgentSpace} 로 넘긴다. */
+    public void requireIdleLeavingAgentSpace(Agent agent, String previousSandboxOwner) {
+        sandboxRelocation.requireIdleLeavingAgentSpace(agent, previousSandboxOwner);
+    }
+
+
+    /** {@link AgentSandboxRelocation#rewriteSandbox} 로 넘긴다. */
+    public void rewriteSandbox(Agent agent, String previousSandboxOwner) {
+        sandboxRelocation.rewriteSandbox(agent, previousSandboxOwner);
     }
 
 

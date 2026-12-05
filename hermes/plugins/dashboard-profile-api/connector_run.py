@@ -9,7 +9,7 @@ import pathlib
 import re
 from .connector_guard import _guard_request_body, EXECUTION_ENV
 from .connector_prepare import _guard_offer, _guard_operation, _run_connector_prepare, _prepare_answer, _guard_result_safe
-from .connector_guard_validation import _guard_stage
+from .connector_guard_validation import GuardRejected, _guard_stage
 
 # 옛 기능 모듈의 import 계약을 유지하려고 이동한 이름도 다시 내보낸다.
 
@@ -216,7 +216,7 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
     from starlette.responses import JSONResponse
     global _connector_calls
 
-    def failed(word, stage, code="-"):
+    def failed(word, stage, code="-", details=None):
         if not prepare:
             return JSONResponse({"ok": False, "error": word}, status_code=200)
         answer = {"ok": False, "error": word, "stage": stage, "code": code}
@@ -224,6 +224,8 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         recovery = (manifest["error_contracts"].get(code) or {}).get("recovery") if stage == "prepare_tool" else None
         if recovery is not None:
             answer["recovery"] = recovery
+        if stage == "prepare_tool" and details:
+            answer["details"] = details
         return JSONResponse(answer, status_code=200)
 
     manifest = _connector_manifest(connector_id) if CONNECTOR_ID_RE.match(connector_id) else None
@@ -338,7 +340,7 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         if progress["sent"]:
             # 도구 호출을 보낸 뒤다. 실행됐는지 알 수 없다.
             return _rejected("도구 호출 뒤에 실패해 실행 결과를 모른다", 504)
-        return failed("unavailable", stage, code)
+        return failed("unavailable", stage, code, error.details if isinstance(error, GuardRejected) else None)
     finally:
         _connector_calls -= 1
         for name in EXECUTION_ENV:
