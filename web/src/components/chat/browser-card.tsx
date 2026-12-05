@@ -21,7 +21,8 @@ const noop = () => {};
  * `docs/features/connectors/chat-service-connection/design.md` 의 「PR5 브라우저 카드」 가 갖는다.
  *
  * <p>그림은 카드가 화면에 보이고 끝나지 않았을 때만 2초마다 받는다. 끝나면 그림을 버린다. 그림 자리는 그림이 있든 없든 높이가 같다.
- * 누르면 그 탭을 원격 화면으로 카드 자리(좁은 화면은 전체 화면)에 연다.
+ * 누르면 그 탭을 원격 화면으로 카드 자리(좁은 화면은 전체 화면)에 연다. 끝난 카드는 감싼 요청 카드(`RequestCard`)가 접는 동안만 그려지고,
+ * 그동안 상태 글 없이 빈 그림 자리만 남긴다(chat-service-connection spec DECISION99).
  */
 export function BrowserCard({
   conversationId,
@@ -118,7 +119,7 @@ export function BrowserCard({
         title={title}
         status={
           <span data-testid="browser-card-state" data-state={state}>
-            {cardLine(state, lastTool)}
+            {done ? null : cardLine(state, lastTool)}
           </span>
         }
       >
@@ -139,7 +140,7 @@ export function BrowserCard({
               onGivenBack={onGivenBack}
             />
           </div>
-        ) : done ? null : (
+        ) : (
           <button
             type="button"
             data-testid="browser-card-frame"
@@ -148,7 +149,7 @@ export function BrowserCard({
             onClick={() => onScreenChange(true)}
             className="flex aspect-video w-full max-w-sm items-center justify-center overflow-hidden rounded-md border border-border bg-muted"
           >
-            {frame ? (
+            {frame && !done ? (
               // eslint-disable-next-line @next/next/no-img-element -- 저장하지 않는 blob 그림이라 이미지 최적화를 거치지 않는다
               <img
                 data-testid="browser-card-image"
