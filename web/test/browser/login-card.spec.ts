@@ -616,6 +616,63 @@ test("단추를 보내기 전에 시작한 상태 읽기가 늦게 와도 단추
   await expect(card.getByTestId("login-approval")).toHaveCount(0);
 });
 
+test("화면을 읽는 동안 도는 표시를 보이고 1초 뒤 다시 읽어 판단이 끝나면 칸을 보인다", async ({ page }) => {
+  await page.clock.install();
+  const { card } = await cardWithLogin(page, { ...STATE, step: "JUDGING", fields: [], screen: "secondary" }, []);
+  let reads = 0;
+  await page.route(`**/handoffs/${ID}/login`, (route) => {
+    reads += 1;
+    return route.fulfill({ json: STATE });
+  });
+  await expect(card.getByTestId("login-card-judging")).toHaveText("로그인 화면을 읽고 있어요");
+  await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).toHaveCount(1);
+
+  await page.clock.runFor(1_000);
+
+  await expect.poll(() => reads).toBeGreaterThan(0);
+  await expect(card.getByLabel("아이디")).toBeVisible();
+  await expect(card.getByTestId("login-card-judging")).toHaveCount(0);
+});
+
+test("로그인 화면이 아니면 안내와 큰 「화면에서 직접 할게요」, 「로그인을 마쳤어요」 를 보인다", async ({ page }) => {
+  const { card, closes } = await cardWithLogin(page, { ...STATE, step: "NOT_LOGIN", fields: [], screen: "primary" }, []);
+
+  await expect(card.getByTestId("login-card-text")).toContainText("로그인 화면을 찾지 못했어요");
+  const screen = card.getByRole("button", { name: "화면에서 직접 할게요" });
+  await expect(screen).toHaveCount(1);
+  await expect(screen).toHaveClass(/h-1[2-9]|h-\[/);
+  await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+  await expect.poll(() => closes.length).toBe(1);
+});
+
+test("펼친 카드는 칸 단계에서도 다시 읽어 사이트 화면이 승인으로 바뀌면 승인 카드를 보인다", async ({ page }) => {
+  await page.clock.install();
+  const { card } = await cardWithLogin(page, STATE, []);
+  await expect(card.getByLabel("아이디")).toBeVisible();
+  await page.route(`**/handoffs/${ID}/login`, (route) => route.fulfill({ json: { ...SETTLED, approval: APPROVAL } }));
+
+  await page.clock.runFor(2_000);
+
+  await expect(card.getByTestId("login-approval")).toContainText("카카오톡 메시지를 확인해 주세요.");
+  await expect(card.getByLabel("아이디")).toHaveCount(0);
+});
+
+test("승인 단추는 쓰임이 있으면 그 이름을, 없으면 긴 화면 글을 자르지 않고 줄을 바꿔 보인다", async ({ page }) => {
+  const long = "등록한 휴대폰으로 인증 요청을 다시 보내고 앱에서 확인하기 (최대 3회까지 다시 보낼 수 있어요)";
+  const actions = [
+    { id: "0123456789abcdef0123456789abcdef", label: long, resend: false, use: null },
+    { id: "fedcba9876543210fedcba9876543210", label: "Resend", resend: true, use: "RESEND" },
+  ];
+  const { card } = await cardWithLogin(page, { ...SETTLED, approval: { ...APPROVAL, actions } }, []);
+  const approval = card.getByTestId("login-approval");
+
+  const wrapped = approval.getByRole("button", { name: long });
+  await expect(wrapped).toHaveText(long);
+  await expect(approval.getByRole("button", { name: "다시 보내기" })).toBeVisible();
+  const fits = await wrapped.evaluate((button) => button.scrollWidth <= button.clientWidth);
+  expect(fits).toBe(true);
+});
+
 test("사이트 칸과 간편 로그인 단추를 함께 보이고, 간편 로그인을 고르면 고른 글을 보내 계정 로그인 칸을 보인다", async ({ page }) => {
   const options = [
     { name: "모모", label: "모모로 로그인" },
