@@ -47,14 +47,13 @@ test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 「대화」 �
   const roomUrl = page.url();
   // 배포 뒤 처음 열면 빈 방이다.
   await expect(page.getByTestId("user-message")).toHaveCount(0);
-  // 대화방은 넓은 화면 머리 줄에 기본 비서의 이름표 대신 상태 줄 자리를 둔다(chat-service-connection spec REQ13). 휴대폰 위 막대는 새 사람의 기본 비서가 이름을 짓기 전("비서")이라 얼굴과 앱 이름을 보인다(agent-avatar spec DECISION6).
-  if (testInfo.project.name === "mobile") {
-    await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("검사용 비서");
-    await expect(page.getByRole("banner").getByTestId("assistant-face")).toBeVisible();
-  } else {
-    await expect(page.getByTestId("conversation-status")).toHaveCount(1);
-    await expect(page.getByRole("main").getByTestId("agent-badge")).toHaveCount(0);
-  }
+  // 빈 방은 새 대화 화면이라 위 막대와 머리 줄 가운데가 비고, 인사 위에 비서 캐릭터만 있다. 새 사람의 기본 비서는 이름을 짓기 전이라
+  // 캐릭터 아래 이름이 없다(assistant-presence spec REQ5, DECISION13, DECISION21). 대화방은 기본 비서의 이름표를 두지 않는다(chat-service-connection spec REQ13).
+  await expect(page.getByTestId("start-assistant").locator("svg")).toBeVisible();
+  await expect(page.getByTestId("start-assistant-name")).toHaveCount(0);
+  await expect(page.getByTestId("assistant-face")).toHaveCount(0);
+  await expect(page.getByTestId("header-assistant-face")).toHaveCount(0);
+  await expect(page.getByRole("main").locator(".agent-avatar")).toHaveCount(0);
 
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("대화방에 처음 보내는 글");

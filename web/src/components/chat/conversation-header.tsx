@@ -2,9 +2,17 @@
 
 import type { ReactNode } from "react";
 import { cn } from "cn";
-import { AgentBadge, type AgentIdentity } from "@/components/agent/agent-badge";
+import { AgentAvatar } from "@/components/agent/agent-avatar";
+import type { AgentIdentity } from "@/components/agent/agent-badge";
 import { agentLabel } from "@/lib/format";
-import { AssistantFace } from "@/components/shell/assistant-face";
+import {
+  AssistantPresence,
+  PresenceFade,
+} from "@/components/shell/assistant-presence";
+import type {
+  PresenceFloat,
+  ShellPresence,
+} from "@/components/shell/chat-chrome";
 import type { FaceLook } from "@/lib/jelly-mood";
 
 type Props = {
@@ -19,21 +27,74 @@ type Props = {
   entry: ReactNode;
   /** 기본 대화는 휴대폰에서 머리 줄을 숨기고 위 막대가 같은 줄을 보인다(single-chat-ui spec REQ6) */
   hideOnMobile: boolean;
-  /** 기본 대화다. 이름표와 에이전트 이름 대신 상태 줄을 둔다(chat-service-connection spec REQ13) */
+  /** 기본 대화다. 가운데에 비서 묶음을 둔다(assistant-presence spec REQ3) */
   room?: boolean;
-  /** 상태 줄이다. 기본 대화에서만 그린다. 셀 것이 없으면 null 이다 */
-  status?: ReactNode;
-  /** 기본 비서에게 지은 이름이다. 기본 대화에서만 그린다. 짓기 전이면 null 이다(agent-avatar spec REQ2, DECISION13) */
+  /** 기본 대화의 이름 아래 한 줄이다. 대화 화면이 상태 줄, 지금 하는 일, 맡긴 일 한 줄 가운데 하나를 골랐다 */
+  line?: ReactNode;
+  /** 기본 비서에게 지은 이름이다. 기본 대화에서만 그린다. 짓기 전이면 null 이다(assistant-presence spec DECISION12) */
   assistantName?: string | null;
-  /** 기본 대화의 비서 얼굴 모습이다. 위 막대 얼굴과 같다(agent-avatar spec REQ6, DECISION13) */
+  /** 기본 대화의 비서 얼굴 모습이다. 위 막대 얼굴과 같다(assistant-presence spec REQ4) */
   face?: FaceLook;
+  /** 기본 대화의 가운데 묶음을 보일지다. 위 막대와 같은 값이다 */
+  presence?: ShellPresence;
+  /** 기본 대화의 가운데 묶음 모양과 누르는 동작이다. 위 막대와 같은 값이다 */
+  float?: PresenceFloat;
 };
 
 /**
- * 메시지가 있는 대화와 기본 대화의 머리 줄이다. 그 대화의 이름표와 이름, 이름 아래 맡긴 일 한 줄, 오른쪽 끝 「할 일」 단추를 둔다
- * (docs/features/chat/app-shell/spec.md 의 REQ10, single-chat-ui design 「위 막대 한 줄」). 대화의 에이전트는 바뀌지 않는다.
+ * 메시지가 있는 대화와 기본 대화의 머리 줄이다(docs/features/chat/app-shell/spec.md 의 REQ10, single-chat-ui design 「위 막대 한 줄」).
+ * 대화의 에이전트는 바뀌지 않는다.
  */
-export function ConversationHeader({
+export function ConversationHeader(props: Props) {
+  return props.room ? <RoomHeader {...props} /> : <AgentHeader {...props} />;
+}
+
+/**
+ * 기본 대화의 머리 줄이다. 예전 높이(45px, 단추 32px 와 아래 여백, 선) 한 줄로 오른쪽 끝에 「할 일」 단추를 둔다.
+ * 가운데 비서 묶음은 레이아웃 흐름 밖에서 머리 줄 위에 겹쳐 띄워 대화 영역을 밀어내지 않는다
+ * (docs/features/chat/assistant-presence/spec.md 의 DECISION25). 좌우에 같은 폭을 비워 묶음의 가운데가 머리 줄 가운데와 같다.
+ * 이력을 읽는 동안과 새 대화 화면(`start`)은 묶음을 그리지 않는다(스펙 DECISION21). 높이는 묶음과 상관없이 같다.
+ */
+function RoomHeader({
+  entry,
+  hideOnMobile,
+  line = null,
+  assistantName = null,
+  face,
+  presence = "pending",
+  float,
+}: Props) {
+  return (
+    <div
+      data-testid="header-bar"
+      className={cn(
+        "relative flex min-w-0 items-center justify-end border-b border-border pb-3",
+        hideOnMobile && "max-md:hidden",
+      )}
+    >
+      {presence === "shown" && face ? (
+        <>
+          <PresenceFade className="h-8" />
+          <AssistantPresence
+            data-testid="header-presence"
+            className="absolute inset-x-16 -top-4"
+            look={face}
+            title={assistantName}
+            line={line}
+            compact={float?.compact}
+            onOpen={float?.onOpen}
+            faceTestId="header-assistant-face"
+            titleTestId="header-assistant-name"
+          />
+        </>
+      ) : null}
+      <div className="flex min-h-8 items-center justify-end">{entry}</div>
+    </div>
+  );
+}
+
+/** 기본 대화가 아닌 대화의 머리 줄이다. 그 대화의 이름표와 이름, 이름 아래 맡긴 일 한 줄, 오른쪽 끝 「할 일」 단추를 둔다 */
+function AgentHeader({
   answerAgent,
   agentLocked,
   agentMissing,
@@ -41,10 +102,6 @@ export function ConversationHeader({
   progress,
   entry,
   hideOnMobile,
-  room = false,
-  status = null,
-  assistantName = null,
-  face,
 }: Props) {
   return (
     <div
@@ -60,30 +117,18 @@ export function ConversationHeader({
         )}
       >
         {/* 좁은 화면의 잠긴 대화는 글자를 숨기고 이름표만 보인다. 이름은 읽기 프로그램에 남긴다(spec 의 DECISION15) */}
-        {room ? null : <AgentBadge agent={answerAgent} size="sm" />}
-        {/* 기본 대화는 이름 앞에 비서 얼굴을 둔다. 상태 줄이 보이는 동안에도 얼굴은 남는다(agent-avatar spec DECISION13, DECISION20) */}
-        {room ? (
-          <AssistantFace look={face} data-testid="header-assistant-face" />
-        ) : null}
-        <div
-          data-testid={room ? "conversation-status" : undefined}
-          className="group/head flex min-h-8 min-w-0 flex-col justify-center"
-        >
-          {/* 브라우저 상태 줄이 보이는 동안은 그 줄이 이름 자리를 쓴다(chat-service-connection spec DECISION48) */}
-          {room && assistantName ? (
-            <span
-              data-testid="header-assistant-name"
-              className="min-w-0 truncate text-sm font-medium text-foreground group-has-[[data-status-line]]/head:hidden"
-            >
-              {assistantName}
-            </span>
-          ) : null}
-          {room ? status : null}
+        <AgentAvatar
+          agent={answerAgent}
+          mood="idle"
+          motion="still"
+          className="size-6"
+        />
+        <div className="flex min-h-8 min-w-0 flex-col justify-center">
           {/* 읽는 중에는 이름 칸을 그리지 않는다. 모르는 동안 "등록된 에이전트가 없어요" 가 잠깐 보이지 않게 한다 */}
           {agentName === null ? null : (
             <div
               data-testid="conversation-agent-name"
-              className={room ? "hidden" : "flex min-w-0 items-center gap-2"}
+              className="flex min-w-0 items-center gap-2"
             >
               <span
                 className={agentLocked ? "shrink-0 max-md:hidden" : "shrink-0"}

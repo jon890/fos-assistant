@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ATTENTION_CHANGED_EVENT } from "@/lib/follow-up-api";
 import { readRoomFollowUps, type RoomFollowUp } from "@/lib/follow-up-api";
+import { useReportOpenFollowUps } from "@/components/shell/todo-dot";
 import { FollowUpCard } from "./follow-up-card";
 import { FollowUpDialog } from "./follow-up-dialog";
 
@@ -43,6 +44,8 @@ export function useRoomFollowUps({
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [changes, setChanges] = useState(0);
   const [adding, setAdding] = useState(false);
+  // 기본 대화는 변경 사건마다 목록을 다시 읽어 알리므로, 여는 동안 점이 따로 읽지 않는다.
+  const reportOpen = useReportOpenFollowUps(room && conversationId !== null);
 
   useEffect(() => {
     const bump = () => setChanges((count) => count + 1);
@@ -54,13 +57,16 @@ export function useRoomFollowUps({
     if (!room || conversationId === null) return;
     let stale = false;
     void readRoomFollowUps(conversationId).then((result) => {
-      if (!stale && result.ok)
-        setLoaded({ conversationId, rows: result.data ?? [] });
+      if (stale || !result.ok) return;
+      const rows = result.data ?? [];
+      setLoaded({ conversationId, rows });
+      // 기본 대화는 사용자의 모든 열린 할 일을 받는다. 대화 중 비서가 바로 만든 할 일이 메인 내비게이션의 점에 여기서 잡힌다(todo-screen 설계 「메인 내비게이션과 점(PR1)」).
+      reportOpen(rows.filter((row) => row.followUp.status === "OPEN").length);
     });
     return () => {
       stale = true;
     };
-  }, [room, conversationId, refreshKey, changes]);
+  }, [room, conversationId, refreshKey, changes, reportOpen]);
 
   const rows =
     room && loaded !== null && loaded.conversationId === conversationId

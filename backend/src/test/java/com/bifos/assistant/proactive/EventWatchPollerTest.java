@@ -6,6 +6,7 @@ import com.bifos.assistant.task.application.EventWatchPoller;
 import com.bifos.assistant.testsupport.LogCapture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,6 +15,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RoomLines;
+import com.bifos.assistant.chat.conversation.domain.RoomResult;
+import com.bifos.assistant.chat.conversation.domain.RoomResults;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.connector.connection.domain.EventWatchState;
 import com.bifos.assistant.connector.connection.domain.type.EventWatchResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
@@ -27,12 +34,14 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * 사건 감지의 확인과 깨우기 계약이다(ADR-20261105 / event-watch). 요구사항은 {@code docs/features/proactive/proactive/spec.md} 의 REQ 다.
@@ -42,6 +51,16 @@ import org.junit.jupiter.api.Test;
 @BackendIntegrationTest
 @LongProactiveCheckTimeouts
 class EventWatchPollerTest extends EventWatchTestSupport {
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    RoomConversations rooms;
+
+    @Autowired
+    ChatMessageRepository messages;
+
 
     @Test
     @DisplayName("새 항목이 없는 확인은 모델 실행 줄과 살펴보기 줄 없이 상태 하나만 덮어쓴다 (REQ1)")
@@ -326,6 +345,28 @@ class EventWatchPollerTest extends EventWatchTestSupport {
         ConnectorCatalogTimes.expire();
         assertThatThrownBy(() -> watches.enable(user.id(), other.id(), CONNECTOR, clock.instant()))
             .isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("사건 실행의 결과 메시지는 사건 묶음의 플러그인 id 로 사건 줄을 맨 앞에 두고, 입력 식별자의 발견에 그 플러그인 아이콘을 단다")
+    void eventResultMessageCarriesPluginId() throws InterruptedException {
+        primaries.make(user, agent);
+        listing("m1");
+        stub().willAnswer(command -> answer(eventFinding("m1")));
+
+        wakeOnce();
+
+        Conversation room = rooms.find(user.id()).orElseThrow();
+        RoomResult result = messages.findByConversationIdOrderByIdAsc(room.id()).stream()
+            .filter(RoomLines::isResult)
+            .map(line -> RoomResults.read(line.content()).orElseThrow())
+            .findFirst()
+            .orElseThrow();
+        assertThat(result.lines()).extracting(RoomResult.Line::type, RoomResult.Line::text).startsWith(
+            tuple("CHECKED", "메모 새 메모 1건을 확인했어요"), tuple("FINDING", FINDING_TITLE));
+        assertThat(result.lines().get(0).source()).isEqualTo(new RoomResult.Source("PLUGIN", CONNECTOR, "메모"));
+        assertThat(result.lines().get(1).source().connectorId()).isEqualTo(CONNECTOR);
     }
 
 

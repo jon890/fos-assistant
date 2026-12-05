@@ -17,6 +17,11 @@ export type AdminAgent = {
   color?: string | null;
   /** 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록에서만 온다. 옛 응답에는 없을 수 있다 */
   connectorRemoved?: boolean;
+  /**
+   * 이 에이전트가 주인의 기본 비서다. 사용자 목록의 `primary`(요청자의 기본 비서)와 달리 주인을 기준으로 한다.
+   * 관리자 영역이 다른 사용자의 비서를 살구빛으로 그리는 데 쓴다. 옛 응답에는 없을 수 있어 없으면 거짓이다
+   */
+  primary?: boolean;
 };
 
 /** 에이전트가 할 수 있는 일이다. 붙어 쓸 수 있는 플러그인 이름과 올린 스킬 이름이다(docs/features/agent/agent-team/README.md 「소개와 할 수 있는 일」). */
@@ -40,7 +45,7 @@ export type AgentView = {
   primary?: boolean;
   /** 한 줄 소개. 없으면 null 이다 */
   description?: string | null;
-  /** 아이콘 목록(`agent-badge.ts` 의 `AGENT_ICONS`)의 이모지. 없으면 이름 첫 글자를 그린다 */
+  /** 아이콘 목록(`agent-badge.ts` 의 `AGENT_ICONS`)의 이모지. 없으면 배지 없는 색 젤리로 그린다 */
   icon?: string | null;
   /** 색 이름. 없으면 `code` 로 정한 자동 색이다 */
   color?: string | null;

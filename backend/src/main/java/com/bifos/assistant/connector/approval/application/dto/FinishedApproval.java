@@ -15,6 +15,7 @@ import java.util.UUID;
  * @param title 승인 카드의 제목과 같은 글
  * @param status {@code SUCCEEDED}, {@code FAILED}, {@code UNKNOWN} 가운데 하나
  * @param contentDraft 원고 저장 job 이 연결된 줄인가
+ * @param label 승인 묶음에서 이 건을 가리키는 이름({@code ApprovalItemLabel}). 보일 인자가 없으면 null
  */
 public record FinishedApproval(
     UUID publicId,
@@ -27,5 +28,6 @@ public record FinishedApproval(
     ToolRisk risk,
     ActionStatus status,
     Instant executedAt,
-    boolean contentDraft) {
+    boolean contentDraft,
+    String label) {
 }

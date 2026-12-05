@@ -5,7 +5,8 @@ import type { Turn } from "./message-types";
 import { scrollToTask } from "./task-stop-actions";
 import type { MessagePaging } from "./use-message-pages";
 
-function answerOf(turns: Turn[], executionId: number) {
+/** 받은 줄 가운데 그 실행 번호의 답이다. 「대화에서 보기」 진입도 쓴다 */
+export function answerOf(turns: Turn[], executionId: number) {
   return turns.find(
     (turn): turn is Turn & { id: number } =>
       turn.role === "ASSISTANT" &&

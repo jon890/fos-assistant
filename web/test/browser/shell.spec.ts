@@ -2,9 +2,9 @@ import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { openTodo, todoEntry, waitForStartComposer } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
-// 화면 틀의 네 곳을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」).
+// 화면 틀의 다섯 곳을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」, todo-screen spec REQ1).
 
-const PLACE_LABELS = ["대화", "사용 사례", "연결", "설정"];
+const PLACE_LABELS = ["대화", "할 일", "사용 사례", "연결", "설정"];
 
 function places(page: Page) {
   return page.getByRole("navigation", { name: "주요 화면" });
@@ -15,7 +15,7 @@ async function send(page: Page, text: string): Promise<void> {
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
-test("두 폭 모두 네 곳이 이 순서로 하나만 보이고 대화 목록과 새 대화, 대화 검색이 없다", async ({ page }, testInfo) => {
+test("두 폭 모두 다섯 곳이 이 순서로 하나만 보이고 대화 목록과 새 대화, 대화 검색이 없다", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const nav = places(page);
@@ -40,7 +40,7 @@ test("두 폭 모두 네 곳이 이 순서로 하나만 보이고 대화 목록�
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 });
 
-test("네 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다", async ({ page }) => {
+test("다섯 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const room = page.url();
@@ -50,6 +50,9 @@ test("네 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면
   await places(page).getByRole("link", { name: "설정" }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(places(page).getByRole("link", { name: "설정" })).toHaveAttribute("aria-current", "page");
+  await places(page).getByRole("link", { name: /^할 일/ }).click();
+  await expect(page).toHaveURL(/\/todo$/);
+  await expect(places(page).getByRole("link", { name: /^할 일/ })).toHaveAttribute("aria-current", "page");
   await places(page).getByRole("link", { name: "사용 사례" }).click();
   await expect(page).toHaveURL(/\/use-cases$/);
   await expect(page.getByRole("heading", { name: "사용 사례", level: 1 })).toBeVisible();
@@ -185,7 +188,7 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
   });
 });
 
-test("기본 대화의 위쪽에는 상태 줄 자리와 「할 일」 단추 한 줄만 있고 휴대폰은 머리 줄이 없다", async ({ page }, testInfo) => {
+test("기본 대화의 위쪽에는 가운데 비서 묶음과 「할 일」 단추만 있고 휴대폰은 머리 줄이 없다", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   await waitForStartComposer(page);
@@ -194,15 +197,15 @@ test("기본 대화의 위쪽에는 상태 줄 자리와 「할 일」 단추 �
   await expect(todoEntry(page)).toHaveCount(1);
   if (testInfo.project.name === "mobile") {
     const header = page.getByRole("banner").first();
-    // 검사용 기본 비서는 이름을 지어 두어 위 막대에 앱 이름 대신 그 이름과 얼굴이 보인다(agent-avatar spec DECISION6, DECISION24).
+    // 검사용 기본 비서는 이름을 지어 두어 위 막대 가운데에 앱 이름 대신 그 이름과 얼굴이 보인다(agent-avatar spec DECISION24, assistant-presence spec REQ1).
     await expect(header.getByTestId("top-bar-title")).not.toHaveText("검사용 비서");
     await expect(header.getByTestId("assistant-face")).toBeVisible();
     await expect(header.getByTestId("todo-entry")).toBeVisible();
     // 머리 줄의 에이전트 이름표가 없다.
     await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
   } else {
-    // 넓은 화면의 머리 줄에 상태 줄 자리가 있다(chat-service-connection spec REQ13).
-    await expect(page.getByTestId("conversation-status")).toBeAttached();
+    // 넓은 화면의 머리 줄은 기본 비서의 이름표 대신 가운데 비서 묶음을 둔다(assistant-presence spec REQ3).
+    await expect(page.getByTestId("header-presence").getByTestId("header-assistant-face")).toBeVisible();
     await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
   }
 });

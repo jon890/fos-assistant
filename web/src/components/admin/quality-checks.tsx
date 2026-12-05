@@ -10,6 +10,7 @@ import { describeAdminError } from "@/components/error-message";
 import { EvaluationUserPanel } from "@/components/admin/evaluation-user-panel";
 import { QualityCheckRow } from "@/components/admin/quality-check-row";
 import { QualityEvals } from "@/components/admin/quality-evals";
+import { QualityScenarios } from "@/components/admin/quality/quality-scenarios";
 import { QualityTaskOutcomes } from "@/components/admin/quality-task-outcomes";
 import {
   fetchEvaluationUser,
@@ -177,7 +178,7 @@ function useQualityChecks() {
 }
 
 /**
- * 관리자 「품질」 화면이다. 첫 칸은 배포 뒤 확인 기록(docs/features/admin/agent-quality/spec.md 의 REQ4), 둘째 칸은 평가 기록(REQ9)이다.
+ * 관리자 「품질」 화면이다. 첫 칸은 배포 뒤 확인 기록(docs/features/admin/agent-quality/spec.md 의 REQ4), 둘째 칸은 평가 기록(REQ9), 셋째 칸은 시나리오 실행 기록(docs/features/admin/scenario-checks/spec.md 의 REQ5, REQ6)이다.
  *
  * <p>평가 사용자가 없으면 기록 대신 준비 칸만 보인다.
  */
@@ -278,6 +279,9 @@ export function QualityChecks() {
               </section>
             ) : null}
             {hasUser ? <QualityEvals /> : null}
+            {hasUser ? (
+              <QualityScenarios ready={loaded.evaluation.ready} />
+            ) : null}
           </div>
         )}
         <QualityTaskOutcomes />
