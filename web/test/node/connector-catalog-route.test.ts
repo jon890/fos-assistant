@@ -5,11 +5,11 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import { toolText } from "../../src/lib/connector-tool-text.ts";
-import * as connection from "../../src/lib/connection.ts";
-import * as connectionRelease from "../../src/lib/connection-release.ts";
-import * as connectionOAuth from "../../src/lib/connection-oauth.ts";
+import * as connection from "../../packages/shared/src/lib/connection.ts";
+import * as connectionRelease from "../../packages/shared/src/lib/connection-release.ts";
+import * as connectionOAuth from "../../packages/shared/src/lib/connection-oauth.ts";
 import * as connectionStart from "../../src/lib/connection-start.ts";
-import { AGENT_CODE_PATTERN } from "../../src/lib/agent.ts";
+import { AGENT_CODE_PATTERN } from "../../packages/shared/src/lib/agent.ts";
 
 const SVG =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";

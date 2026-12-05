@@ -56,9 +56,9 @@ class ServiceConceptsInstructionsTest {
     @DisplayName("모델 단계와 에이전트는 바꾸지 않고, 에이전트를 바꿔 달라면 링크 없이 맡기며, 도구가 없는 예약 작업은 만들었다고 말하지 않는다")
     void modelTierAndAgentPickAreGuidedNotChanged(InstructionScope scope) {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
-        String tierLine = lineStartingWith(instructions, "- 모델 단계");
-        String agentLine = lineStartingWith(instructions, "- 에이전트 바꾸기");
-        String scheduleLine = lineStartingWith(instructions, "- 예약 작업");
+        String tierLine = blockStartingWith(instructions, "- 모델 단계");
+        String agentLine = blockStartingWith(instructions, "- 에이전트 바꾸기");
+        String scheduleLine = blockStartingWith(instructions, "- 예약 작업");
 
         assertThat(tierLine).contains("바꾸지 않는다", "입력창의 모델 단계 단추");
         assertThat(agentLine).contains("바뀌지 않는다", "링크를 붙이지 않는다", "맡겨 처리한다", "agent_delegate", "agent_list")
@@ -73,7 +73,7 @@ class ServiceConceptsInstructionsTest {
     @DisplayName("목록에 없는 서비스는 없다고 끝내지 않고 내 브라우저로 열어 로그인 카드로 이어 간다")
     void unknownServiceGoesThroughBrowser(InstructionScope scope) {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
-        String connectionLine = lineStartingWith(instructions, "- 외부 서비스 연결");
+        String connectionLine = blockStartingWith(instructions, "- 외부 서비스 연결");
 
         assertThat(connectionLine)
             .contains("없다고 끝내지 않는다", "service_connect", "browser_page_read", "로그인 카드", "연결했다고 말하지 않는다", "주소를 묻는다", "/connections")
@@ -81,7 +81,27 @@ class ServiceConceptsInstructionsTest {
     }
 
 
-    private static String lineStartingWith(String text, String prefix) {
-        return text.lines().filter(line -> line.startsWith(prefix)).findFirst().orElseThrow();
+    /** 개념 한 덩어리다. 들여 쓴 하위 목록은 포함하고, 다음 개념이나 `# ` 제목 앞에서 끊는다. */
+    private static String blockStartingWith(String text, String prefix) {
+        List<String> lines = text.lines().toList();
+        int start = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).startsWith(prefix)) {
+                start = i;
+                break;
+            }
+        }
+        if (start < 0) {
+            throw new AssertionError(prefix);
+        }
+        StringBuilder block = new StringBuilder(lines.get(start));
+        for (int i = start + 1; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (line.startsWith("- ") || line.startsWith("# ")) {
+                break;
+            }
+            block.append('\n').append(line);
+        }
+        return block.toString();
     }
 }

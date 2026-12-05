@@ -2,10 +2,10 @@ package com.bifos.assistant.usage.execution.infra;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ConversationDelivery;
-import com.bifos.assistant.usage.execution.domain.CostByAgent;
+import com.bifos.assistant.usage.execution.application.dto.CostByAgent;
 import com.bifos.assistant.usage.execution.domain.DailyCostRow;
-import com.bifos.assistant.usage.execution.domain.CostByFingerprint;
-import com.bifos.assistant.usage.execution.domain.CostByModel;
+import com.bifos.assistant.usage.execution.application.dto.CostByFingerprint;
+import com.bifos.assistant.usage.execution.application.dto.CostByModel;
 import com.bifos.assistant.usage.execution.domain.ExecutionAgentRef;
 import com.bifos.assistant.usage.execution.domain.ExecutionSessionRef;
 import com.bifos.assistant.usage.execution.domain.MonthlyCost;
@@ -324,7 +324,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
      * 실행 줄이 없는 native 자식은 {@code UsageSummaryService} 가 원장 줄로 더한다(ADR-062).
      */
     @Query("""
-            select new com.bifos.assistant.usage.execution.domain.CostByAgent(
+            select new com.bifos.assistant.usage.execution.application.dto.CostByAgent(
                 e.agentId,
                 a.code,
                 a.name,
@@ -349,7 +349,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
 
     /** 모델과 provider 별 합계. RUNNING 은 빠진다. */
     @Query("""
-            select new com.bifos.assistant.usage.execution.domain.CostByModel(
+            select new com.bifos.assistant.usage.execution.application.dto.CostByModel(
                 e.provider,
                 e.model,
                 count(e),
@@ -389,7 +389,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
      * 견줄 것이 없기 때문이다.
      */
     @Query("""
-            select new com.bifos.assistant.usage.execution.domain.CostByFingerprint(
+            select new com.bifos.assistant.usage.execution.application.dto.CostByFingerprint(
                 e.runtimeFingerprint,
                 count(e),
                 sum(e.estimatedCostMicros),
@@ -472,4 +472,13 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     /** 그 루트 실행과 그 트리의 실행 번호다. 처음 채우기가 그 트리가 남긴 지식 제안을 셀 때 쓴다. */
     @Query("select e.id from AgentExecution e where e.id = :rootId or e.rootExecutionId = :rootId")
     List<Long> findIdsInTree(@Param("rootId") Long rootId);
+
+
+    /** 그 사용자의 그 루트 실행 트리에서 하위 작업이 아닌 실행이 돌고 있는가. 브라우저 차례 줄이 turn 열쇠를 놓을지 본다. */
+    @Query("""
+            select count(e) > 0 from AgentExecution e
+            where e.userId = :userId and (e.id = :rootId or e.rootExecutionId = :rootId) and e.subtaskId is null
+              and e.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.RUNNING
+            """)
+    boolean existsRunningInTree(@Param("userId") Long userId, @Param("rootId") Long rootId);
 }

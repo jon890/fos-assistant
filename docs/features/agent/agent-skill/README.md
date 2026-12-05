@@ -4,7 +4,7 @@
 
 사용자가 에이전트를 만들고 고치고, 에이전트가 다른 에이전트에게 일을 맡기고, 스킬을 붙여 쓰는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/skill/`, `backend/src/main/java/com/bifos/assistant/agent/`, `web/src/components/agent/`, `web/src/app/agents/`, `web/src/lib/agent-api.ts`
+covers: `backend/src/main/java/com/bifos/assistant/skill/`, `backend/src/main/java/com/bifos/assistant/agent/`, `web/src/components/agent/`, `web/src/app/agents/`, `web/packages/shared/src/lib/agent-api.ts`
 
 ## 요구
 
@@ -63,7 +63,7 @@ sequenceDiagram
 | 상세의 성격, 도구, 스킬 | 성격과 스킬은 그 에이전트를 쓸 수 있는 사람, 도구는 주인과 `ADMIN`. 고치는 것은 주인과 `ADMIN` | 일반 화면은 올린 스킬만 보인다. 관리하는 사람에게는 「스킬 추가」 와 「스킬 파일 올리기」 가 있다. 다른 사람의 비공개 에이전트는 관리자 영역의 상세에서 관리자 경로로 읽고 쓴다 |
 | 상세의 이 에이전트가 쓰는 연결 | 그 에이전트의 주인. 관리자도 남의 에이전트에는 그리지 않는다 | [플러그인 연결](../../connectors/connector/README.md) 의 「요구」 |
 | 상세의 공개와 삭제 | 주인과 `ADMIN` | 연결이 붙은 에이전트를 그룹 공개로 바꾸려 하면 연결을 먼저 떼라고 안내한다 |
-| 관리자 영역 상세의 관리 절 | `ADMIN` | 사용 여부, Hermes 주소, 「먼저 살펴보기에 쓰기 도구 허용」. 마지막 칸은 누르면 바로 저장되고, 켜져 있는 동안 「켜면 먼저 살펴보기가 셸, 파일, 브라우저, 외부 메시지 같은 관리자 도구를 써서, 웹 결과 속 글이 명령 실행이나 외부 연락으로 이어질 수 있어요」 를 경고로 보인다 |
+| 관리자 영역 상세의 관리 절 | `ADMIN` | 사용 여부, Hermes 주소. "먼저 살펴보기에 쓰기 도구 허용" 칸은 없앴다 |
 
 에이전트의 소개, 아이콘, 색과 할 수 있는 일은 [에이전트 팀](../agent-team/README.md) 이 갖는다. 상세의 「소개」 절은 성격 다음에 둔다.
 

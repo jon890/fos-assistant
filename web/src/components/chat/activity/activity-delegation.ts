@@ -1,7 +1,7 @@
 import type { ChatEvent } from "@/lib/chat-event";
 import { labelIdentity } from "../../../lib/delegation.ts";
-import { subagentLabel } from "../../../lib/format.ts";
-import { bareName } from "../../../lib/tool-label.ts";
+import { subagentLabel } from "../../../../packages/shared/src/lib/format.ts";
+import { bareName } from "../../../../packages/shared/src/lib/tool-label.ts";
 import type { ActivityItem, ActivityState } from "./activity-state";
 
 /** 막힌 도구 끝 사건의 `code` 다. */

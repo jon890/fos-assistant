@@ -6,7 +6,7 @@ import ReactMarkdown from "../../node_modules/react-markdown/index.js";
 import {
   rehypeRevealFade,
   type TailFade,
-} from "../../src/components/chat/reveal-fade.ts";
+} from "../../packages/shared/src/components/chat/reveal-fade.ts";
 
 /** 보인 글 `text` 에서 `from` 부터 `to` 까지가 새로 보인 글일 때의 마크다운 결과다. */
 function render(text: string, from: number, to: number, progress = 0.2) {

@@ -83,6 +83,9 @@ final class CheckResultLines {
         if (facts.suggestions() > 0) {
             lines.add(new Line("SUGGESTIONS", "할 일 " + facts.suggestions() + "건을 제안했어요", null, null));
         }
+        if (facts.shellCalls() > 0) {
+            lines.add(shellLine(facts.shellCalls()));
+        }
         String detail = material.detail();
         if (failures.size() > MAX_ITEMS) {
             // 렌더러의 같은 절은 블록 글만 읽어, 도구 사건으로 찾은 실패가 빠진다
@@ -92,6 +95,12 @@ final class CheckResultLines {
             detail = detail == null || detail.isBlank() ? all : detail + "\n\n" + all;
         }
         return Optional.of(new Built(lines, detail));
+    }
+
+
+    /** 사람이 없는 실행이 셸 계열을 쓴 줄이다. 링크는 이 결과 메시지의 루트 실행 기록으로 간다(스펙 open-agent-tools REQ7). */
+    static Line shellLine(long calls) {
+        return new Line("SHELL", "셸 명령 " + calls + "개를 실행했어요", null, new Link("EXECUTION", null, null));
     }
 
 

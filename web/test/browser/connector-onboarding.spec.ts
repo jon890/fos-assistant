@@ -11,7 +11,7 @@ import type {
   Page,
   TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
-import { BINDING_POLL_MS } from "../../src/lib/binding-poll.ts";
+import { BINDING_POLL_MS } from "../../packages/shared/src/lib/binding-poll.ts";
 
 /**
  * 외부 서비스를 연결하면 고르는 화면 없이 「<서비스> 담당」 전문 에이전트에 저절로 붙는 흐름을 본다

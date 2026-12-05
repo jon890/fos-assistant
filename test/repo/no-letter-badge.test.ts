@@ -35,7 +35,7 @@ export function findLetterBadges(files: readonly string[], read: (file: string) 
 }
 
 test("화면 코드에 원 배지 부품과 이름 첫 글자를 꺼내는 식이 없다", () => {
-  const files = trackedWorktreeFiles(ROOT, ["web/src"]);
+  const files = trackedWorktreeFiles(ROOT, ["web/src", "web/packages"]);
   assert.ok(files.length > 0, "검사할 파일 목록이 비었다");
 
   const offenders = findLetterBadges(files, (file) => readFileSync(join(ROOT, file), "utf8"));

@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { PeopleAdminPanel } from "./people-admin-panel";
+import { PeopleAdminPanel } from "@fos/admin/components/people-admin-panel.tsx";
 import { callControlPlane } from "@/lib/control-plane";
-import type { Person } from "@/lib/people";
+import type { Person } from "@fos/admin/lib/people.ts";
 
 export default async function PeopleAdminPage() {
   const session = await auth();

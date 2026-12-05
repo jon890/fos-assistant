@@ -8,6 +8,7 @@ import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -123,7 +124,6 @@ public class AgentExecution {
     @Enumerated(EnumType.STRING)
     @Column(name = "event_observation", nullable = false, length = 20)
     private EventObservation eventObservation = EventObservation.UNKNOWN;
-
     @Column(name = "error_code", length = 64)
     private String errorCode;
 
@@ -135,14 +135,12 @@ public class AgentExecution {
     /** 맡긴 실행의 마지막 중간 안내와 그 key. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. */
     @Column(name = "progress_line", length = 1024, insertable = false, updatable = false)
     private String progressLine;
-
     @Column(name = "progress_key_id", insertable = false, updatable = false)
     private Long progressKeyId;
 
     /** 맡긴 일 카드의 작업 이름과 그 key. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. 테스트 스키마가 엔티티로 만들어져 읽기 전용으로 매핑한다. */
     @Column(name = "task_title", length = 1024, insertable = false, updatable = false)
     private String taskTitle;
-
     @Column(name = "task_title_key_id", insertable = false, updatable = false)
     private Long taskTitleKeyId;
 
@@ -150,10 +148,12 @@ public class AgentExecution {
     @Column(name = "subtask_id", insertable = false, updatable = false)
     private Long subtaskId;
 
+    @Embedded
+    private ExecutionAsk ask;
+
     /** 구매 일 판정 JSON 글과 그 일이 끝난 시각. 판정 작업({@code quality.taskoutcome})의 조건부 UPDATE 로만 쓰고 엔티티 저장은 덮지 않는다. */
     @Column(name = "task_outcome", length = 1024, insertable = false, updatable = false)
     private String taskOutcome;
-
     @Column(name = "task_ended_at", insertable = false, updatable = false)
     private Instant taskEndedAt;
 

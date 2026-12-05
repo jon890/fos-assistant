@@ -16,4 +16,12 @@ public interface ConnectorSiteOwners {
      * @throws RuntimeException 카탈로그를 읽지 못했다. 부르는 쪽은 맡는지 알 수 없으므로 열지 않는다
      */
     Optional<SiteOwner> owner(CurrentUser user, String url);
+
+
+    /**
+     * 번호로 찾은 플러그인과 요청자의 연결 상태다(PR2 후반, 대화의 연결 요청). 카탈로그에 없으면 빈 값이다.
+     *
+     * @throws RuntimeException 카탈로그를 읽지 못했다
+     */
+    Optional<SiteOwner> byId(CurrentUser user, String connectorId);
 }

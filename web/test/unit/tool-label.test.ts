@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { connectorLabel, isReadableDetail, toolLabel } from "../../src/lib/tool-label.ts";
+import { connectorLabel, isReadableDetail, toolLabel } from "../../packages/shared/src/lib/tool-label.ts";
 
 test("terminal 은 도는 중에 「작업하고 있어요」, 끝나면 「작업을 했어요」 다", () => {
   assert.equal(toolLabel("terminal", true), "작업하고 있어요");
@@ -176,6 +176,15 @@ test("브라우저 도구는 사진 보기를 사람 말로 보이고 서버가 
   assert.equal(isReadableDetail("browser_tab_open"), true);
   assert.equal(isReadableDetail("browser_page_click"), true);
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_exec"), false);
+});
+
+test("브라우저 차례 기다리기는 사람 말로 보이고 앞에 선 건수를 줄에 보인다", () => {
+  assert.equal(
+    toolLabel("mcp__fos_assistant__browser_turn_wait", true),
+    "브라우저 차례를 기다리고 있어요",
+  );
+  assert.equal(toolLabel("browser_turn_wait", false), "브라우저 차례를 기다렸어요");
+  assert.equal(isReadableDetail("mcp__fos_assistant__browser_turn_wait"), true);
 });
 
 test("지식 문서 도구는 바로 남긴 것과 제안 모두에 맞는 말로 보인다", () => {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { callControlPlane } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
-import { PUBLIC_ID } from "@/lib/quality-api";
+import { PUBLIC_ID } from "@fos/admin/lib/quality-api.ts";
 
 /** 관리자. 평가 전용 사용자의 대화 메시지만 연다. 다른 사용자의 대화는 404 다. */
 export async function GET(

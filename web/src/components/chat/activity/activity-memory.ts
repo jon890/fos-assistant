@@ -1,5 +1,5 @@
 import type { MemoryUse } from "@/lib/memory-use-api";
-import { bareName } from "../../../lib/tool-label.ts";
+import { bareName } from "../../../../packages/shared/src/lib/tool-label.ts";
 import { shownToolName, type ActivityItem } from "./activity-state.ts";
 
 /** 「기억을 떠올렸어요」 줄로 보이는 도구다. 중계 도구로 부른 것도 실제 이름으로 본다. */

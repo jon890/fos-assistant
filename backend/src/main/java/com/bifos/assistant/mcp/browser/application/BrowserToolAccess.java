@@ -2,12 +2,14 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -16,7 +18,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-/** 브라우저를 켜도 되는 실행에서만 시작을 시도하고 실패한 까닭을 대화에 남긴다. */
+/**
+ * 브라우저를 켜도 되는 실행에서만 시작을 시도하고 실패한 까닭을 대화에 남긴다. 브라우저를 쓰기 전에 사용자마다 한 건씩 쓰는 차례를 청한다
+ * (docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」).
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -30,6 +35,7 @@ public class BrowserToolAccess {
     private final BrowserStartPolicy policy;
     private final UserBrowserService browsers;
     private final BrowserRefusalNotices notices;
+    private final BrowserTurnRequests turns;
 
 
     public boolean canStart(McpCaller caller) {
@@ -39,6 +45,15 @@ public class BrowserToolAccess {
 
     public boolean writeBlocked(McpCaller caller) {
         return policy.writeBlocked(caller.originExecution());
+    }
+
+
+    /** 브라우저 차례를 청한다. 차례이면 비어 있고, 아니면 모델에게 줄 도구 실패다. 하위 작업은 멈추고, 그 밖은 차례를 기다리라고 안내한다. */
+    public Optional<Map<String, Object>> turn(McpCaller caller) {
+        boolean subtask = caller.originExecution().subtaskId() != null;
+        return turns.refusal(caller.originExecution()).map(message -> McpToolService.jsonFailure(
+            Map.of("status", "not_your_turn", "message", message),
+            ToolFailureText.alternative("not_your_turn", subtask ? "지금 단계에서 멈추고 짧게 끝낸다" : "browser_turn_wait 로 차례를 기다린 뒤 같은 호출을 다시 한다")));
     }
 
 

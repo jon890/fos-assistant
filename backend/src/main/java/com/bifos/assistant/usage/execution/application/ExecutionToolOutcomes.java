@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,8 +26,26 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ExecutionToolOutcomes {
 
+    /**
+     * 셸 계열 Hermes 도구 이름이다. 원본은 {@code hermes/tests/hermes_contract.py} 의 {@code terminal}, {@code file}, {@code code_execution}
+     * toolset 이다. 작업 기록({@code RunWorkLogs})과 셸 사용 알림이 같은 이름을 쓴다.
+     */
+    public static final Set<String> SHELL_TOOLS = Set.of(
+        "terminal", "process_manage", "read_file", "write_file", "patch", "search_files", "execute_code");
+
     private final AgentExecutionRepository executions;
     private final ExecutionEventRepository events;
+
+
+    /**
+     * 그 트리가 부른 셸 계열 도구 호출 수다. 모델이 부른 호출만 센다. {@code execute_code} 안의 스크립트가 부르는 일은 따로 남지 않을 수
+     * 있다. 막은 호출도 시작 사건이 있으면 센다.
+     */
+    @Transactional(readOnly = true)
+    public long shellCalls(Long rootExecutionId) {
+        List<Long> ids = treeIds(rootExecutionId);
+        return ids.isEmpty() ? 0 : events.countByExecutionIdInAndEventTypeAndToolNameIn(ids, ExecutionEventType.TOOL_STARTED, SHELL_TOOLS);
+    }
 
 
     /** 루트와 그 자식 실행의 번호다. 루트를 먼저 둔다. */

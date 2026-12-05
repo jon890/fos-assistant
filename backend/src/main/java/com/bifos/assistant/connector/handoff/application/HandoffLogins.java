@@ -35,6 +35,7 @@ public class HandoffLogins {
     private final HandoffRelogins relogins;
     private final LoginApprovals approvals;
     private final ProviderLogins providers;
+    private final HandoffLoginTurns turns;
 
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -61,6 +62,7 @@ public class HandoffLogins {
             values.wipe();
             throw busy();
         }
+        turns.touched(action);
         try {
             return logins.submit(user.id(), handoffId, action.handoff().tab(), values);
         } finally {
@@ -71,7 +73,9 @@ public class HandoffLogins {
 
     /** 카드 자리에 원격 화면을 연다. 화면으로 열 탭에 제출 감지를 건다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState screen(CurrentUser user, Long conversationId, UUID handoffId) {
-        String tab = open(user, conversationId, handoffId).handoff().tab();
+        ConnectorAction action = open(user, conversationId, handoffId);
+        String tab = action.handoff().tab();
+        turns.touched(action);
         if (!gate.enterCard(user.id())) {
             throw busy();
         }
@@ -88,22 +92,25 @@ public class HandoffLogins {
      * 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다.
      */
     public LoginCardState action(CurrentUser user, Long conversationId, UUID handoffId, String actionId) {
-        String tab = open(user, conversationId, handoffId).handoff().tab();
-        return card(user, handoffId, () -> approvals.action(user.id(), handoffId, tab, actionId));
+        ConnectorAction opened = open(user, conversationId, handoffId);
+        turns.touched(opened);
+        return card(user, handoffId, () -> approvals.action(user.id(), handoffId, opened.handoff().tab(), actionId));
     }
 
 
     /** 시간이 지난 승인을 다시 요청한다(설계 「PR6 다시 요청」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState retry(CurrentUser user, Long conversationId, UUID handoffId) {
-        String tab = open(user, conversationId, handoffId).handoff().tab();
-        return card(user, handoffId, () -> approvals.retry(user.id(), handoffId, tab));
+        ConnectorAction opened = open(user, conversationId, handoffId);
+        turns.touched(opened);
+        return card(user, handoffId, () -> approvals.retry(user.id(), handoffId, opened.handoff().tab()));
     }
 
 
     /** 카드에서 고른 간편 로그인 단추를 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String label) {
-        String tab = open(user, conversationId, handoffId).handoff().tab();
-        return card(user, handoffId, () -> providers.method(user.id(), handoffId, tab, label));
+        ConnectorAction opened = open(user, conversationId, handoffId);
+        turns.touched(opened);
+        return card(user, handoffId, () -> providers.method(user.id(), handoffId, opened.handoff().tab(), label));
     }
 
 
@@ -130,7 +137,7 @@ public class HandoffLogins {
 
     /** 사람이 원격 화면에서 로그인을 마쳤다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState done(CurrentUser user, Long conversationId, UUID handoffId) {
-        open(user, conversationId, handoffId);
+        turns.touched(open(user, conversationId, handoffId));
         return logins.done(user.id(), handoffId);
     }
 

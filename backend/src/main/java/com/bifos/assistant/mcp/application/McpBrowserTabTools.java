@@ -27,6 +27,7 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
@@ -95,6 +96,7 @@ public class McpBrowserTabTools {
     private final BrowserPurchaseGrant purchase;
     private final RunWorkLogs runWorkLogs;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
+    private final BrowserOwnedSites ownedSites;
 
 
     /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
@@ -183,7 +185,7 @@ public class McpBrowserTabTools {
             return McpToolService.jsonFailure(Map.of("status", "read_only_run", "message", "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다."),
                 ToolFailureText.askUser("read_only_run"));
         }
-        Optional<Map<String, Object>> refused = off(caller).or(() -> noConversation(caller)).or(() -> start(caller));
+        Optional<Map<String, Object>> refused = off(caller).or(() -> McpBrowserActPlan.noConversation(caller)).or(() -> start(caller));
         if (refused.isPresent()) {
             return refused.get();
         }
@@ -222,20 +224,22 @@ public class McpBrowserTabTools {
 
     /** 그 탭을 읽거나 찍는다. 읽지 못하면 {@code failure} 에 도구 결과를 채우고 {@code null} 이다. 읽으면 그 사이트를 도구 줄에 적는다. */
     private PageRead readPage(McpCaller caller, String tabId, Map<String, Object> failure, boolean screenshot) {
+        if (ownedSites.refuse(caller, tabId, failure)) {
+            return null;
+        }
         PageRead read;
         try {
             read = screenshot ? tabs.screenshot(caller.user().id(), tabId) : tabs.read(caller.user().id(), tabId);
         } catch (ApiException ex) {
-            if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
-                log.warn("browser page read tool failed executionId={} kind={}", caller.executionId(), ex.code());
-                failure.putAll(unavailable());
-                return null;
-            }
-            failure.putAll(humanHeld("읽지 않았다"));
+            log.info("browser page read tool stopped executionId={} kind={}", caller.executionId(), ex.code());
+            failure.putAll(ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld("읽지 않았다") : unavailable());
             return null;
         } catch (RuntimeException ex) {
             log.warn("browser page read tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             failure.putAll(cdpFailure(ex, "읽지 못했다"));
+            return null;
+        }
+        if (read.status() == PageReadStatus.OK && ownedSites.refuseRead(caller, read, failure)) { // 읽은 문서의 사이트로 다시 판정한다. 맞거나 알 수 없으면 내용을 버린다
             return null;
         }
         Optional<LoginSignal> signal = loginSignal.check(caller, tabId, read);
@@ -262,7 +266,7 @@ public class McpBrowserTabTools {
         }
         PageClick click;
         try {
-            click = acts.click(caller.user().id(), tabId, ref);
+            click = acts.click(caller.user().id(), tabId, ref, ownedSites.owns(caller));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -292,6 +296,7 @@ public class McpBrowserTabTools {
             case UNKNOWN_ELEMENT, PAGE_CHANGED -> McpToolService.jsonFailure(Map.of("status", status, "message",
                 "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다."),
                 ToolFailureText.alternative(status, "browser_page_read 로 다시 읽고 그 ref 로 다시 부른다"));
+            case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(McpBrowserActPlan::unavailable);
             case BROWSER_STOPPED, UNKNOWN_TAB, BLOCKED_SITE -> McpBrowserActPlan.readFailure(PageReadStatus.valueOf(click.status().name()));
             case TAKEN_OVER -> humanHeld("누르지 않았다");
         };
@@ -355,6 +360,10 @@ public class McpBrowserTabTools {
             return McpToolService.jsonFailure(
                 Map.of("status", "blocked_site", "message", "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다."),
                 ToolFailureText.askUser("blocked_site"));
+        }
+        Optional<Map<String, Object>> owned = ownedSites.refusal(caller, url.strip());
+        if (owned.isPresent()) {
+            return owned.get();
         }
         try {
             Optional<String> opened = tabs.open(caller.user().id(), url.strip(), access.canStart(caller));
@@ -458,7 +467,7 @@ public class McpBrowserTabTools {
     private Optional<Map<String, Object>> off(McpCaller caller) {
         AgentControlStatus status = control.status(caller.user());
         if (status.allowed()) {
-            return Optional.empty();
+            return access.turn(caller); // 쓸 수 있으면 사용자마다 한 건씩 쓰는 차례를 청한다(multi-task-card 「브라우저 차례(PR3)」)
         }
         return Optional.of(McpToolService.jsonFailure(access.refusal(caller, status), ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT))));
     }
@@ -478,16 +487,6 @@ public class McpBrowserTabTools {
         return McpToolService.jsonFailure(
             Map.of("status", "browser_capacity", "message", "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요"),
             ToolFailureText.askUser("browser_capacity"));
-    }
-
-
-    private static Optional<Map<String, Object>> noConversation(McpCaller caller) {
-        if (caller.originExecution().conversationId() != null) {
-            return Optional.empty();
-        }
-        return Optional.of(McpToolService.jsonFailure(
-            Map.of("status", "no_conversation", "message", "조작 결과를 알릴 대화가 없는 실행이라 화면을 조작하지 않았다."),
-            ToolFailureText.askUser("no_conversation")));
     }
 
 

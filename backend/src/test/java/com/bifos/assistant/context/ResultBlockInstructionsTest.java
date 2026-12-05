@@ -38,9 +38,9 @@ class ResultBlockInstructionsTest {
             .contains("<result title=\"", "<item ", "</result>", "화면은 더하지 않으므로")
             .contains("비용 표", "지금처럼 표로 쓴다", "JSON 결과 블록과는 다른 것이다");
         assertThat(instructions(scope)).as("실행마다 같은 글이라 프롬프트 캐시를 깨지 않는다").isEqualTo(instructions);
-        assertThat(instructions.split("# 정리된 결과\n\n", 2)[1].split("\n\n", 2)[0])
-            .as("가짜 Hermes 가 절을 찾도록 제목 뒤는 빈 줄 없는 한 단락이다")
-            .contains("</result>", "그림 문자 하나로");
+        assertThat(instructions.split("# 정리된 결과\n\n", 2)[1].split("\n\n# 도구 호출", 2)[0])
+            .as("다음 절 제목 앞까지가 이 절이고, 예시와 쓰는 법 사이에 빈 줄이 있다")
+            .contains("</result>", "그림 문자 하나로", "\n\n");
     }
 
 

@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -21,6 +22,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -64,6 +66,7 @@ public class HandoffButtons {
     private final SubtaskScheduler subtasks;
     private final HandoffSiteNames siteNames;
     private final HandoffStopReplies stopReplies;
+    private final ConnectorConnectionService connectionService;
 
 
     /**
@@ -89,11 +92,19 @@ public class HandoffButtons {
         if (action.handoff().closedAt() != null) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
+        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
+            && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
+            // 칸이 없는 플러그인의 로그인을 마쳤다. 연결이 쓸 수 있는 상태가 되게 확인 도구를 한 번 더 돈다. 아직 로그인 전이면 아래가 이어 가 비서가 화면을 본다
+            // 로그인 잠금이 남아 있으면 확인 도구의 브라우저 접근이 거절되므로 먼저 로그인 기록을 끝내 탭과 잠금을 놓는다
+            logins.release(handoffId, true);
+            reverify(user, ServiceConnectArgs.connectorOf(action));
+        }
         Optional<ServiceConnectArgs> connectOnly = ServiceConnectArgs.of(action).filter(args -> !args.then());
-        if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && logins.loggedIn(user.id(), handoffId)) {
-            // 연결만 부탁했고 서버가 로그인 마침을 확인했다. 탭이 없어도 연결은 끝났고 이어 갈 일이 없다. 확인하지 못했으면 아래처럼 이어 가 비서가 화면을 본다
+        if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && connected(user, handoffId, connectOnly.get())) {
+            // 연결만 부탁했고 서버가 로그인 마침이나 플러그인 연결을 확인했다. 탭이 없어도 연결은 끝났고 이어 갈 일이 없다. 확인하지 못했으면 아래처럼 이어 가 비서가 화면을 본다
             if (handoffs.closeConnectOnly(action)) {
-                notice(conversationId, ServiceConnectArgs.connectedNotice(connectOnly.get().site()));
+                notice(conversationId, connectOnly.get().forPlugin() ? ServiceConnectArgs.connectedNoticeOf(siteNames.of(action))
+                    : ServiceConnectArgs.connectedNotice(connectOnly.get().site()));
                 return HandoffCloseView.of(HandoffCloseResult.CONNECTED);
             }
             // 이미 닫혔거나 그사이 이어 할 일이 생겼다. 줄을 다시 읽어 판정한다. 닫혔으면 이미 닫혔다고, then 이 참이 됐으면 지금 닫기 규칙대로 답한다
@@ -130,6 +141,31 @@ public class HandoffButtons {
             return HandoffCloseView.of(HandoffCloseResult.STOPPED);
         }
         return new HandoffCloseView(HandoffCloseResult.CONTINUE, site);
+    }
+
+
+    /** 로그인을 마친 플러그인의 연결을 빈 값으로 다시 확인한다. 통과하지 못하면 연결 상태를 바꾸지 않는다. */
+    private void reverify(CurrentUser user, String connectorId) {
+        try {
+            connectionService.register(user, connectorId, Map.of());
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.CONNECTOR_LOGIN_REQUIRED && ex.code() != ErrorCode.CONNECTOR_CREDENTIAL_REJECTED) {
+                // 확인 인프라 장애다. 연결 없이 닫히지 않게 알린다
+                throw ex;
+            }
+            // 아직 로그인 전이다. 연결 상태는 그대로이고 닫기가 이어 간다
+            log.info("로그인 뒤 연결 확인이 통과하지 못했다 connector={} code={}", connectorId, ex.code());
+        }
+    }
+
+
+    /** 연결만 부탁한 카드의 연결이 끝났는가. 플러그인 카드는 그 연결이 쓸 수 있는 상태(READY)인지, 사이트 카드는 서버가 본 로그인 마침인지 본다. */
+    private boolean connected(CurrentUser user, UUID handoffId, ServiceConnectArgs args) {
+        if (args.forPlugin()) {
+            return connections.findByUserIdAndConnectorId(user.id(), args.connector())
+                .filter(connection -> connection.status() == ConnectionStatus.READY).isPresent();
+        }
+        return logins.loggedIn(user.id(), handoffId);
     }
 
 

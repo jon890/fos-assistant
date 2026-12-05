@@ -1,8 +1,8 @@
 -- 삭제 전 모든 테이블에 한 행씩 넣는다. 900000001은 검사마다 고유 번호로 치환한다.
 -- nullable FK는 참조 대상 삽입 뒤 연결한다. FK 검사와 CHECK는 끄지 않는다.
 
-INSERT INTO agent (id, code, name, hermes_profile, api_base_url, cost_mode, credential_scope, visibility, owner_user_id, enabled, created_at, profile_managed, proactive_check_writes_allowed)
-VALUES (900000001, 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', 'http://agent-runtime.test', 'SUBSCRIPTION', 'SHARED_HOUSEHOLD', 'PRIVATE', 900000001, 1, '2020-01-01 00:00:00', 0, 1);
+INSERT INTO agent (id, code, name, hermes_profile, api_base_url, cost_mode, credential_scope, visibility, owner_user_id, enabled, created_at, profile_managed)
+VALUES (900000001, 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', 'http://agent-runtime.test', 'SUBSCRIPTION', 'SHARED_HOUSEHOLD', 'PRIVATE', 900000001, 1, '2020-01-01 00:00:00', 0);
 
 INSERT INTO agent_execution (id, user_id, conversation_id, agent_id, profile_name, cost_mode, status, input_tokens, output_tokens, estimated_cost_micros, started_at, output_text, event_observation, question_message_id)
 VALUES (900000001, 900000001, 900000001, 900000001, 'coverage-900000001', 'SUBSCRIPTION', 'SUCCEEDED', 17, 23, 123, '2020-01-01 00:00:00', '지워야 할 실행 본문', 'coverage-900000001', 900000001);
@@ -143,6 +143,7 @@ UPDATE connector_action_execution SET content_key_id = 900000001 WHERE action_id
 UPDATE agent_execution SET output_key_id = 900000001 WHERE id = 900000001;
 UPDATE agent_execution SET progress_line = 'coverage-900000001', progress_key_id = 900000001 WHERE id = 900000001;
 UPDATE agent_execution SET task_title = 'coverage-900000001', task_title_key_id = 900000001 WHERE id = 900000001;
+UPDATE agent_execution SET ask_text = 'coverage-900000001', ask_key_id = 900000001, asked_at = CURRENT_TIMESTAMP(6) WHERE id = 900000001;
 UPDATE conversation SET title_key_id = 900000001 WHERE id = 900000001;
 UPDATE decision_feedback_event SET conversation_id = 900000001 WHERE id = 900000001;
 UPDATE decision_feedback_event SET origin_execution_id = 900000001 WHERE id = 900000001;

@@ -95,7 +95,8 @@ test("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭�
   const greeting = page.getByRole("heading", { level: 1, name: /무엇을 도와드릴까요\?$/ });
   expect((await start.boundingBox())!.y).toBeLessThan((await greeting.boundingBox())!.y);
   await expect(face(page, testInfo)).toHaveCount(0);
-  await expect(page.getByTestId("todo-entry").filter({ visible: true })).toHaveCount(1);
+  // 「할 일」 단추는 메인 내비게이션으로 옮겨 위 막대에 없다(todo-screen spec REQ6).
+  await expect(page.getByTestId("todo-entry")).toHaveCount(0);
   await shoot(page, testInfo, "start");
 
   // DECISION21: 첫 메시지를 보내면 큰 캐릭터가 사라지고 가운데에 얼굴과 이름이 나타난다.
@@ -135,11 +136,8 @@ test("위 막대 없이 대화가 위 끝까지 올라가고 비서는 그 위�
   const scroll = page.getByTestId("message-scroll");
   expect(Math.round((await scroll.boundingBox())!.y)).toBe(Math.round(barBox.y));
   const box = (await presence(page, testInfo).boundingBox())!;
-  // 「할 일」 단추는 오른쪽 위에 떠 있는 44px 원이다.
-  const entry = page.getByTestId("todo-entry").filter({ visible: true });
-  const entryBox = (await entry.boundingBox())!;
-  expect([Math.round(entryBox.width), Math.round(entryBox.height)]).toEqual([44, 44]);
-  expect(await entry.evaluate((node) => getComputedStyle(node).borderTopLeftRadius)).not.toBe("0px");
+  // 오른쪽 위에 떠 있던 「할 일」 단추는 없앴다. 할 일은 메인 내비게이션의 「할 일」 곳으로 간다(todo-screen spec REQ6, 사용자 2026-12-05).
+  await expect(page.getByTestId("todo-entry")).toHaveCount(0);
   // rule-69: 묶음을 빼도 대화 스크롤 상자와 입력창 자리가 같다. 묶음이 레이아웃 흐름 밖에 있다.
   // 두 상태를 한 번의 동기 실행 안에서 재서, 그 사이 다른 갱신이 끼어 배치가 바뀌는 경우를 뺀다.
   const boxes = await presence(page, testInfo).evaluate((node) => {
@@ -173,9 +171,10 @@ test("위 막대 없이 대화가 위 끝까지 올라가고 비서는 그 위�
   const nameBox = (await title(page, testInfo).boundingBox())!;
   expect(Math.round(faceBox.y + faceBox.height - nameBox.y)).toBe(8);
   await shoot(page, testInfo, "overlay");
-  // 얼굴과 이름을 누르면 할 일 화면이 열린다.
+  // 얼굴과 이름을 누르면 메인 내비게이션의 「할 일」 화면으로 간다. 옆 패널은 없다(todo-screen spec REQ6).
   await presence(page, testInfo).getByTestId("presence-open").click();
-  await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
+  await expect(page).toHaveURL(/\/todo$/);
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
 test("대화가 없는 화면은 비서를 띄우지 않아 안내 제목이 가리지 않는다", async ({ page }, testInfo) => {
