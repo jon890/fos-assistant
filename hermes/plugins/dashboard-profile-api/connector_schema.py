@@ -104,7 +104,7 @@ ERROR_CODE_RE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 
 # `errors` 표의 객체 항목이 고를 수 있는 복구 어휘다. 플러그인은 글을 쓰지 않고 어휘만 고른다.
 # Control Plane 의 `ConnectorRecovery` 와 같다. 한쪽을 바꾸면 다른 쪽도 바꾼다.
-ERROR_RECOVERIES = frozenset({"recheck", "reconnect", "fix_input", "retry_later"})
+ERROR_RECOVERIES = frozenset({"recheck", "reconnect", "fix_input", "retry_later", "workaround"})
 
 
 # 오류 하나가 넘길 수 있는 세부 칸의 수와 정수 값의 절댓값 상한이다. Control Plane 이 같은 상한으로 다시 본다.

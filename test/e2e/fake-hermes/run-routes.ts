@@ -237,6 +237,16 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
           state.proactiveScript = undefined;
           state.proactiveInputs.push({ profile: profile!, input: submittedText(submitted.input) });
         }
+        const output = (proactiveRun ? script?.output ?? defaultProactiveOutput() : undefined)
+          ?? memoryReadOutput
+          ?? followUpProposeOutput
+          ?? rememberOutput
+          ?? connectorOutput
+          ?? (registeredChild === undefined ? undefined : `하위 에이전트 session: ${registeredChild}`)
+          ?? state.scripts.get(input)?.output
+          ?? specialOutputFor(input)
+          ?? `[${state.who} on profile ${profile}]${instructionsEcho} ${input}`;
+        if (!starterRun) state.lastSubmittedOutput = output;
         const heldByNext = state.holdNextRun && !starterRun;
         if (heldByNext) state.holdNextRun = false;
         const held = heldByNext || script?.hold === true;
@@ -247,15 +257,7 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
           session_id: sessionId,
                   // 실제 Hermes 와 같이 요청 본문의 값을 그대로 되돌려 준다. 실제로 돈 모델이 아니다.
           model: submitted.model ?? profile!,
-          output: (proactiveRun ? script?.output ?? defaultProactiveOutput() : undefined)
-            ?? memoryReadOutput
-            ?? followUpProposeOutput
-            ?? rememberOutput
-            ?? connectorOutput
-            ?? (registeredChild === undefined ? undefined : `하위 에이전트 session: ${registeredChild}`)
-            ?? state.scripts.get(input)?.output
-            ?? specialOutputFor(input)
-            ?? `[${state.who} on profile ${profile}]${instructionsEcho} ${input}`,
+          output,
           input,
           provider: submitted.provider ?? null,
           interruptEvents: input === "스트림 중단 검사",

@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.taskoutcome.application;
 import com.bifos.assistant.connector.offer.application.PurchaseTaskFacts;
 import com.bifos.assistant.connector.offer.application.dto.PluginCall;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseTask;
+import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
 import com.bifos.assistant.quality.taskoutcome.application.dto.TaskCandidate;
 import com.bifos.assistant.quality.taskoutcome.application.dto.TaskOutcomeScope;
 import com.bifos.assistant.quality.taskoutcome.config.TaskOutcomeProperties;
@@ -11,6 +12,7 @@ import com.bifos.assistant.quality.taskoutcome.domain.TaskSignals;
 import com.bifos.assistant.quality.taskoutcome.domain.type.TaskOutcomeKind;
 import com.bifos.assistant.quality.taskoutcome.infra.TaskOutcomeRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
@@ -21,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +51,11 @@ public class TaskOutcomeJob {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> TRACKING = Set.of("fbclid", "gclid");
 
+    private static final Pattern VERSIONED_REPO_REF = Pattern.compile("repo:([a-z0-9-]+)#[a-z0-9-]+@([a-f0-9]{8})");
+
     private final TaskOutcomeTasks tasks;
+    private final RepoPlaybooks playbooks;
+    private final ExecutionContextSourceRepository contextSources;
     private final PurchaseTaskFacts facts;
     private final TaskOutcomeRepository executions;
     private final TaskOutcomeProperties properties;
@@ -133,10 +140,23 @@ public class TaskOutcomeJob {
             .put("executionCount", ids.size())
             .put("toolBlocked", blocked)
             .put("workaroundDone", blocked && TaskOutcomeJudge.reachedPayment(task.status(), task.handoffNeed()))
-            .putNull("playbook")
+            .put("playbook", playbookVersion(task.connectorId(), ids).orElse(null))
             .put("endedAt", end.toString());
         Integer updated = new TransactionTemplate(transactionManager).execute(status -> executions.writeOutcome(candidate.rootId(), JSON.writeValueAsString(outcome), end));
         return updated != null && updated > 0;
+    }
+
+
+    private Optional<String> playbookVersion(String connector, Set<Long> executionIds) {
+        List<String> sites = playbooks.sitesForConnector(connector);
+        if (sites.isEmpty()) {
+            return Optional.empty();
+        }
+        return contextSources.taskKnowledgeRefs(executionIds).stream()
+            .map(VERSIONED_REPO_REF::matcher)
+            .filter(ref -> ref.matches() && sites.contains(ref.group(1)))
+            .map(ref -> ref.group(2))
+            .findFirst();
     }
 
 

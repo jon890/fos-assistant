@@ -11,7 +11,6 @@ import com.bifos.assistant.shared.util.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
-import java.util.Map;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -200,7 +199,7 @@ final class HttpHermesConnectorGuard {
                 // ConnectorErrorDetail 이 다시 본다. 소문자인 SDK 거절 코드와 다른 단계의 코드는 로그에만 남는다.
                 if (PREPARE_TOOL_STAGE.equals(stage)) {
                     declared = ConnectorErrorDetail.fromAnswer(answer)
-                        .map(found -> new ConnectorErrorDetail(found.code(), Map.of(), found.recovery()))
+                        .map(found -> new ConnectorErrorDetail(found.code(), found.details(), found.recovery()))
                         .orElse(null);
                 }
             }

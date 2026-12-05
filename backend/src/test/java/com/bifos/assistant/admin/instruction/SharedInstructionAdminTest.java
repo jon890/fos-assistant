@@ -25,7 +25,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -295,14 +294,13 @@ class SharedInstructionAdminTest {
 
 
     @Test
-    @DisplayName("미리보기는 실행 조립과 같은 글이고 범위마다 절 수가 14, 11, 8 이며 고친 절은 고친 글로 보인다")
+    @DisplayName("미리보기는 실행 조립과 같은 글이고 실행 범위에 드는 절을 보인다")
     void previewsEachScope() {
-        Map<InstructionScope, Integer> counts = Map.of(
-            InstructionScope.CONVERSATION, 14, InstructionScope.SCHEDULED, 11, InstructionScope.PROACTIVE, 8);
         for (InstructionScope scope : InstructionScope.values()) {
             String text = editor.preview(admin, scope);
             assertThat(text).isEqualTo(shared.compose(groupId, scope));
-            assertThat(HEADING.matcher(text).results().count()).as(scope.name()).isEqualTo(counts.get(scope).longValue());
+            long sectionCount = editor.list(admin).stream().filter(section -> section.scopes().contains(scope)).count();
+            assertThat(HEADING.matcher(text).results().count()).as(scope.name()).isEqualTo(sectionCount);
         }
 
         save(admin, "고친 서비스 기능 글");

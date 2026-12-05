@@ -7,6 +7,8 @@ import { EXPRESSIONS, PAGE_PROBE, READY_STATE } from "../src/expressions.ts";
 export type FakePage = {
   /** 이동한 뒤 `location.href`. */
   href?: string;
+  /** 보이는 비밀번호 칸이 있다(로그인 화면). */
+  loginForm?: boolean;
   captcha?: boolean;
   /** 상태를 꺼내는 식이 받을 값(JSON 글이나 null). */
   state?: string | null;
@@ -100,6 +102,7 @@ export function startFakeBrowser(page: FakePage = {}): FakeBrowser {
                 value: {
                   href:
                     page.href ?? "https://search.shopping.naver.com/ns/search",
+                  login_form: page.loginForm === true,
                   captcha: page.captcha === true,
                 },
               },
