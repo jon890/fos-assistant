@@ -11,7 +11,12 @@ import { readBenefits, readStore } from "./product-read.ts";
 import type { Benefits } from "./store-api.ts";
 import { parseSearch, searchLooksChanged } from "./parse-search.ts";
 import { browserUrl, type Env } from "./session.ts";
-import { readInTab, type Page, type TabOptions } from "./tab.ts";
+import {
+  readInTab,
+  viewportDetails,
+  type Page,
+  type TabOptions,
+} from "./tab.ts";
 import {
   classifyUrl,
   resolveShortUrl,
@@ -52,12 +57,12 @@ export async function searchProducts(
 ) {
   const cdpUrl = browserUrl(env);
   const checked = checkQuery(query);
-  // 읽기는 탭 안에서 한다. 칸이 없으면 탭을 남긴 예상 밖 화면 넘기기가 된다.
+  // 읽기는 탭 안에서 한다. 상품 목록을 읽지 못하면 일반 화면으로 확인하도록 안내한다.
   const products = await deps.read(
     cdpUrl,
     searchUrl(checked, sort),
     SEARCH_STATE,
-    (raw) => {
+    async (raw, page) => {
       const state = parseJson(raw);
       const found = parseSearch(state);
       if (found === null || searchLooksChanged(state, found)) {
@@ -66,7 +71,12 @@ export async function searchProducts(
           "parse",
           found === null ? ["products"] : ["item"],
         );
-        throw new ToolError("NAVER_SHOPPING_PAGE_CHANGED");
+        throw new ToolError(
+          "NAVER_SHOPPING_SEARCH_READ_FAILED",
+          null,
+          null,
+          page ? await viewportDetails(page) : undefined,
+        );
       }
       return found;
     },
@@ -144,10 +154,15 @@ export async function productDetail(
     } catch (error) {
       if (!(error instanceof MissingFields)) throw error;
       logDiagnostic(tool, `parse.${target.kind}`, error.fields);
-      throw new ToolError("NAVER_SHOPPING_PAGE_CHANGED");
+      throw new ToolError(
+        "NAVER_SHOPPING_PRODUCT_READ_FAILED",
+        null,
+        null,
+        page ? await viewportDetails(page) : undefined,
+      );
     }
   };
-  // 읽기는 탭 안에서 한다. 칸이 없으면 탭을 남긴 예상 밖 화면 넘기기가 되고, 없는 상품은 탭을 닫는 오류다.
+  // 읽기는 탭 안에서 한다. 칸을 읽지 못하면 화면 확인을 안내한다.
   return deps.read(
     cdpUrl,
     target.url,

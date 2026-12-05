@@ -18,6 +18,7 @@ const RESULT_BLOCK_GUIDE = "# 정리된 결과\n\n결과 블록 안내\n<result 
 const TOOL_CALL_GUIDE = "# 도구 호출\n\n로컬 MCP 도구 단건 호출 안내";
 const TOOL_FAILURE_GUIDE = "# 도구가 실패했을 때\n\n다른 방법을 해 본 뒤에 묻는 안내\n둘째 줄";
 const APPROVAL_CARD_GUIDE = "# 승인 카드\n\n[승인 대기] 판정 글 안내\n둘째 줄";
+const TASK_KNOWLEDGE_GUIDE = "# 작업 지식\n\ntask_knowledge_read 안내\n저장소 playbook: naver-shopping (shopping.naver.com)";
 const SERVICE_CONCEPTS_GUIDE = "# 이 서비스의 기능\n\n개념 목록 안내\n- 파일 공간: /files";
 const MEMORY_GUIDE = "# 기억\n\nmemory_remember 안내";
 const MEMORY_BODY = "# 지금 묻는 사람에 대해 아는 것\n\n- Memory 본문";
@@ -53,19 +54,23 @@ const RESULT_BLOCK = new URL(
   "../../../backend/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java",
   import.meta.url,
 );
+const TASK_KNOWLEDGE = new URL(
+  "../../../backend/src/main/java/com/bifos/assistant/context/application/TaskKnowledgeInstructions.java",
+  import.meta.url,
+);
 const APPROVAL_CARD = new URL(
   "../../../backend/src/main/java/com/bifos/assistant/context/application/ApprovalCardInstructions.java",
   import.meta.url,
 );
 
-test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승인 카드, 서비스 개념 목록, 기억 지침을 빼고 Memory 본문을 보존한다", () => {
-  const instructions = [RESPONSE_GUIDE, RESULT_BLOCK_GUIDE, TOOL_CALL_GUIDE, TOOL_FAILURE_GUIDE, APPROVAL_CARD_GUIDE, SERVICE_CONCEPTS_GUIDE, MEMORY_GUIDE, MEMORY_BODY].join("\n\n");
+test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승인 카드, 작업 지식, 서비스 개념 목록, 기억 지침을 빼고 Memory 본문을 보존한다", () => {
+  const instructions = [RESPONSE_GUIDE, RESULT_BLOCK_GUIDE, TOOL_CALL_GUIDE, TOOL_FAILURE_GUIDE, APPROVAL_CARD_GUIDE, TASK_KNOWLEDGE_GUIDE, SERVICE_CONCEPTS_GUIDE, MEMORY_GUIDE, MEMORY_BODY].join("\n\n");
 
   assert.equal(withoutResponseGuide(instructions), MEMORY_BODY);
 });
 
 test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상수의 제목과 순서가 같다", () => {
-  // SharedInstructions 는 답변 형식(AnswerFormatInstructions), 정리된 결과(ResultBlockInstructions), 도구 호출, 도구 실패, 승인 카드와 다시 로그인과 연결 카드(ApprovalCardInstructions 의 세 상수), 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 기억과 개인 지식과 작업 마무리(MemoryInstructions 의 세 상수)를 이 순서로 잇는다.
+  // SharedInstructions 는 답변 형식(AnswerFormatInstructions), 정리된 결과(ResultBlockInstructions), 도구 호출, 도구 실패, 승인 카드와 다시 로그인과 연결 카드(ApprovalCardInstructions 의 세 상수), 작업 지식(TaskKnowledgeInstructions), 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 기억과 개인 지식과 작업 마무리(MemoryInstructions 의 세 상수)를 이 순서로 잇는다.
   // 같은 이름 SECTION 이 여러 파일에 있으므로 (파일, 상수) 짝의 차례로 절 제목을 모은다.
   const parts: [URL, string][] = [
     [ANSWER_FORMAT, "RESPONSE_INSTRUCTIONS"],
@@ -75,6 +80,7 @@ test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상�
     [APPROVAL_CARD, "SECTION"],
     [APPROVAL_CARD, "RELOGIN"],
     [APPROVAL_CARD, "CONNECTION_CARD"],
+    [TASK_KNOWLEDGE, "SECTION"],
     [SERVICE_CONCEPTS, "SECTION"],
     [CONTEXT_ASSEMBLER, "SEARCH_INSTRUCTIONS"],
     [VERIFY_BEFORE_ANSWER, "SECTION"],
