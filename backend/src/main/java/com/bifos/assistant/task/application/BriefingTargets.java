@@ -106,7 +106,8 @@ class BriefingTargets {
             if (!proactiveChecks.briefingRoomAvailable(owner)) {
                 return false;
             }
-            BriefingContext context = connected ? context(bindings, primary.get().id(), delegates) : BriefingContext.EMPTY;
+            // 켜진 연결이 없어도 끈 서비스 목록은 남겨, 멈춘 일만 짚는 날에도 모델이 그 서비스를 읽지 않게 한다.
+            BriefingContext context = context(bindings, primary.get().id(), delegates);
             List<Stop> stops = settings.enabled() ? stops(owner, settings) : List.of();
             if (delegates.isEmpty() && context.lines().isEmpty() && stops.isEmpty()) {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);

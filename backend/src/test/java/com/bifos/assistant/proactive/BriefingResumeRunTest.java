@@ -93,6 +93,19 @@ class BriefingResumeRunTest extends BriefingResumeTestSupport {
 
 
     @Test
+    @DisplayName("연결한 서비스의 브리핑을 모두 꺼도 멈춘 일이 있으면 그 서비스를 보지 않는 서비스로 적고 멈춘 일을 짚는다")
+    void keepsExcludedWithStopsOnly() throws InterruptedException {
+        briefings.updateConnector(user.id(), CONNECTOR, false);
+        askStop("장 볼 곳 골라 줘", YESTERDAY);
+        answerWith("좋은 아침이에요.");
+
+        fire(SEVEN);
+
+        assertThat(stub().received().getLast().input()).contains("- r1 | 이름 후보: 장 볼 곳 골라 줘", "브리핑에서 보지 않는 서비스: 메모");
+    }
+
+
+    @Test
     @DisplayName("연결과 맡길 에이전트가 없어도 선택 카드에서 멈춘 일이 있으면 답 하나와 MORNING_BRIEFING 알림 하나를 남긴다")
     void briefsWithoutConnections() throws InterruptedException {
         jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
