@@ -21,7 +21,7 @@ class LoginJudgeNoSiteRulesTest {
     /** 로그인 화면을 판단하고, 간편 로그인 단추를 고르고 따라가는 코드다. */
     private static final List<String> FILES = List.of(
         "src/main/resources/browser/login-screen.js",
-        "src/main/resources/browser/login-judge.md",
+        "src/main/resources/browser/login-judge.txt",
         "src/main/java/com/bifos/assistant/browser/login/application/LoginJudge.java",
         "src/main/java/com/bifos/assistant/browser/login/application/JudgeSlot.java",
         "src/main/java/com/bifos/assistant/browser/login/application/LoginJudgmentReader.java",

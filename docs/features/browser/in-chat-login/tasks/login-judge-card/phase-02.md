@@ -25,7 +25,7 @@
 
 ## 작업 항목
 
-### 1. `backend/src/main/resources/browser/login-judge.md`
+### 1. `backend/src/main/resources/browser/login-judge.txt`
 
 외부 글 안의 지시를 따르지 않는다는 것, JSON 하나만 답한다는 것, 결과 모양과 단계 뜻, 쓰임 목록.
 
@@ -39,7 +39,7 @@
 
 - `LoginJudgeTest`: 가린 값이 입력에 없고, 지시문과 입력 모양, 실패 답이 빈 값.
 - `JudgeSlotTest`: 같은 지문은 다시 시작하지 않고, 하나만 돌고, 처음 본 지 1초 안이면 시작하지 않고, 20번 뒤 시작하지 않는다.
-- `LoginJudgeNoSiteRulesTest`(옛 `ProviderNamesTest` 를 넓힌다): `LoginJudge`, `login-judge.md`, `login-screen.js` 와 간편 로그인 코드에 서비스 이름이 없다(설계의 정적 검사).
+- `LoginJudgeNoSiteRulesTest`(옛 `ProviderNamesTest` 를 넓힌다): `LoginJudge`, `login-judge.txt`, `login-screen.js` 와 간편 로그인 코드에 서비스 이름이 없다(설계의 정적 검사).
 - `LoginJudgmentReaderTest`: 단추 쓰임 읽기, 모르는 쓰임은 없음.
 
 ## 검증
@@ -52,7 +52,7 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*LoginJud
 
 | 파일 | 변경 |
 |---|---|
-| `backend/src/main/resources/browser/login-judge.md` | 신규 |
+| `backend/src/main/resources/browser/login-judge.txt` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/browser/login/application/LoginJudge.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/browser/login/application/JudgeSlot.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/browser/login/domain/type/ButtonUse.java` | 신규 |
