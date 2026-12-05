@@ -4,7 +4,7 @@ import test from "node:test";
 import { createElement } from "../../node_modules/react/index.js";
 import { renderToStaticMarkup } from "../../node_modules/react-dom/server.js";
 import ReactMarkdown from "../../node_modules/react-markdown/index.js";
-import { MARKDOWN_SYNTAX_PLUGINS } from "../../src/lib/markdown-syntax.ts";
+import { MARKDOWN_SYNTAX_PLUGINS } from "../../packages/shared/src/lib/markdown-syntax.ts";
 
 function render(text: string): string {
   return renderToStaticMarkup(

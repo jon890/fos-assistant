@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.login.application.port.LoginWorkLogContexts;
@@ -52,8 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RunWorkLogs implements LoginWorkLogContexts {
 
     /** 셸 계열 Hermes 도구 이름이다. 원본은 {@code hermes/tests/hermes_contract.py} 의 {@code terminal}, {@code file}, {@code code_execution} toolset 이다. */
-    public static final Set<String> SHELL_TOOLS = Set.of(
-        "terminal", "process_manage", "read_file", "write_file", "patch", "search_files", "execute_code");
+    public static final Set<String> SHELL_TOOLS = ExecutionToolOutcomes.SHELL_TOOLS;
     /** 셸 계열 가운데 작업 기록에 남기는 이름이다. */
     static final Set<String> RECORDED_TOOLS = Set.of("terminal", "process_manage", "write_file", "patch", "execute_code");
     /** 셸 줄의 키 앞붙임이다. 플러그인 줄과 같은 호출 번호여도 겹치지 않게 한다. */

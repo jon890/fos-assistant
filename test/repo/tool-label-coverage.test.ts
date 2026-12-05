@@ -12,8 +12,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { toolKind } from "../../web/src/lib/tool-kind.ts";
-import { LABELED_TOOLS, toolLabel } from "../../web/src/lib/tool-label.ts";
+import { toolKind } from "../../web/packages/shared/src/lib/tool-kind.ts";
+import { LABELED_TOOLS, toolLabel } from "../../web/packages/shared/src/lib/tool-label.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const read = (relative: string) => readFileSync(join(ROOT, relative), "utf8");

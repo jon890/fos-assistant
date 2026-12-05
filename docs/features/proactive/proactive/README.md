@@ -7,7 +7,7 @@
 설계와 옮기는 순서는 [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 이 갖는다.
 가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 코드와 화면에서 지웠다. 그 테이블은 지웠다.
 
-covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/main/java/com/bifos/assistant/task/`, `web/src/components/agent/agent-proactive-*`, `web/src/app/admin/agents/[code]/`, `web/src/lib/proactive-check.ts`
+covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/main/java/com/bifos/assistant/task/`, `web/packages/shared/src/components/agent/agent-proactive-*`, `web/src/app/admin/agents/[code]/`, `web/packages/shared/src/lib/proactive-check.ts`
 
 ## 요구
 
@@ -19,7 +19,7 @@ covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/mai
 - 사용자는 에이전트 상세의 단추로 살펴보기를 시작하거나, 매일 깨우기를 켜서 정한 시각에 돌린다. 매일 깨우기는 기본 꺼짐이다.
 - 살펴보기는 살펴보기마다 새로 만드는 점검 자리에서 돌고, 결과는 기본 대화의 결과 메시지 하나로 남는다. 점검 자리는 사용자에게 보이지 않는다. 아침 브리핑은 기본 대화에서 돈다. 같은 에이전트를 쓰는 다른 사용자의 살펴보기는 따로다.
 - 관리자가 쓰기 도구를 허용하지 않은 에이전트의 살펴보기는 읽기만 하고, 그 경계는 Control Plane 이 강제한다.
-- 살펴보기가 끝나도 문제 후보를 가치 평가에 잇지 않는다. 결과 블록의 제안은 기본 대화 옆 패널의 「할 일」 절에 제안 카드로 보인다.
+- 살펴보기가 끝나도 문제 후보를 가치 평가로 넘기지 않는다. 결과 블록의 제안은 기본 대화의 그 결과 아래(보이지 않으면 대화 맨 아래)에 제안 카드로 보인다.
 - 사용자에게 스킬을 부르라고 안내하지 않는다. 살펴보기는 분야 지침 스킬 없이 Control Plane 지시만으로 돈다(2026-11-05 사용자 결정).
 
 ### 새 설계
@@ -28,7 +28,7 @@ covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/mai
 
 1. 매일 깨우기가 기억에서 목표와 최근 일을 꺼낸다. 아래 「기억에서 꺼내는 것」 이다
 2. 그 목표와 관련된 변화를 읽기만 하며 살펴본다. 쓰기 도구는 아래 「읽기 경계」 가 막고, 실제 쓰기는 승인 카드만 거친다
-3. 챙길 것이 있으면 기본 대화 옆 패널의 「할 일」 절에 제안 카드로 보인다. 제안은 할 일(`follow_up`)의 `PROPOSED` 줄이고 새 테이블을 만들지 않는다
+3. 챙길 것이 있으면 기본 대화의 그 결과 아래(보이지 않으면 대화 맨 아래)에 제안 카드로 보인다. 제안은 할 일(`follow_up`)의 `PROPOSED` 줄이고 새 테이블을 만들지 않는다
 4. 사용자의 반응은 반응 기록에 남고 기억 정비 루프의 신호가 된다. 기억을 직접 고치지 않는다
 
 | 걸음 | 지금 |
@@ -164,8 +164,9 @@ sequenceDiagram
 꺼진 일정은 Hermes 가 복구돼도 발화하지 않으며, 이미 대기 중인 발화도 시작 단계에서 작업 상태를 다시 확인한다.
 
 발화 직전에 요청자의 권한, 에이전트 사용 가능 여부, 켜진 도구와 격리 준비를 다시 검사한다.
-`terminal`, `file`, `code_execution` 도구가 켜져 있고 `assistant.proactive-check.isolated-execution-enabled` 가 거짓이면 켜기 저장과 발화를 거절한다. 관리자 쓰기 도구 허용만으로 통과하지 못한다.
-이 설정은 전역이다. [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)의 실행 공간을 셸 계열 도구가 켜진 profile 모두에 운영에서 확인한 뒤에만 켜고, 일부만 격리했으면 기본값 `false` 를 유지한다. 절차는 `fos-home-infra` 가 갖는다.
+셸 계열(`terminal`, `file`, `code_execution`), 위임, 되묻기 도구가 켜져 있어도 시작을 막지 않는다. 막는 toolset 은 `cronjob` 하나다. 격리 실행 공간 설정(`isolated-execution-enabled`)과 `ISOLATED_EXECUTION_REQUIRED` 막음 사유는 없앴다.
+사람이 없는 실행이 셸 계열을 쓰면 실행 기록에 남고, 살펴보기 결과에 셸을 썼다는 줄을 더한다. 결과 메시지를 남기지 않는 실행이어도 셸을 썼으면 "셸 사용" 알림 하나를 보낸다(조용한 시간에는 보내지 않는다).
+위임은 Control Plane 의 `agent_delegate` 만 맡기기 상한 안에서 받고 Hermes 내장 위임(`delegate_task`)과 되묻기(`clarify`)는 사람 없는 실행에서 막는다.
 
 예약 실행에서 검사를 통과한 새 발견, 질문, 출처 장애가 모두 없으면 모델이 `FINDINGS` 로 답했어도 무소식으로 다룬다.
 대화 답과 무소식 알림 줄, 보고를 남기지 않는다. 그래서 이미 알린 발견의 되풀이가 다음 날 깨우기를 `UNREAD_REPORT` 로 막지 않는다. 같은 블록의 제안은 저장한다.
@@ -180,8 +181,8 @@ sequenceDiagram
 - **확인은 모델 없이 돈다.** `EventWatchPoller` 가 `assistant.event-watch.check-cron`(기본 15분)마다 사건 감지를 켠 바인딩을 차례로 본다. 대시보드 plugin 의 `events` 경로가 그 profile 의 연결 값으로 플러그인의 `event_watch` 조회 도구를 부르고 식별자, 받은 시각, 라벨만 돌려준다. 새 항목이 없으면 살펴보기 줄과 실행 줄을 만들지 않고 바인딩 줄의 상태만 덮어쓴다
 - **같은 항목으로 두 번 깨우지 않는다.** 확인 지점은 결과를 다 쓴 마지막 조회를 시작한 Control Plane 의 시각이다. 다음 조회는 지점보다 `overlap`(30분) 앞부터 받고, 그 구간에서 이미 본 식별자를 뺀다. 메일의 `Date` 머리는 보낸 사람이 쓰는 값이라 지점으로 쓰지 않는다. 처음 켜면 지점은 켠 시각이다
 - **새 항목이 있으면 `EVENT` 살펴보기 하나를 연다.** 사용자의 메인 에이전트에서 돈다. 입력의 「새 사건」 절에 원천 이름, 새 항목 수, 식별자와 원문 링크를 `<external-data>` 로 싣는다(20개까지). 지시는 사건 실행 규칙(`ProactiveCheckInstructions.EVENT_RULES`)을 더하고, 쓸 수 있는 도구를 적는다. 알릴 항목은 결과 블록의 `findings` 한 칸씩이고 `topicKey` 가 항목 식별자다. 지점과 이미 본 식별자는 살펴보기 줄과 같은 트랜잭션에서 옮긴다
-- **사건 실행은 늘 읽기 경계다.** 에이전트의 쓰기 허용과 상관없이 `writes_allowed` 를 거짓으로 적는다. 준비 판정(`ProactiveCheckReadiness.checkEvent`)은 설정 꺼짐만 보고 켜 둔 toolset 으로 막지 않는다
-- **사건 실행 트리의 위험한 도구 호출은 막는다.** fos-ctx 의 `pre_tool_call` 이 안전 목록(`web`, `vision`, `todo`, `skills` 의 읽기 도구와 도구 찾기) 밖의 도구 호출마다 Control Plane 의 `POST /internal/hermes/tool-guard` 에 묻는다. `EventToolGuard` 가 자식 등록, 루트에서 도는 실행, 점검 자리나 옛 점검 대화의 session, 그 profile 에서 도는 사건 살펴보기 순으로 보고 사건 실행 트리이거나 풀지 못하면 막는다. 위임, 셸, 프로세스, 파일, 코드 실행, 원격 연결(`manage_connections`), 로컬 경로의 사진 읽기가 막힌다. 보통 대화에서는 같은 도구가 그대로 돈다. 순서와 예외는 [설계](design.md) 의 "사건 실행의 도구 판정" 과 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 "도구 판정" 이 갖는다
+- **사건 실행은 늘 읽기 경계다.** `writes_allowed` 를 시작 종류로 정해 거짓으로 적는다(에이전트 설정은 없앴다). 셸 계열은 받고 플러그인 쓰기는 읽기 경계로 거절하며, 쓰고 싶은 일은 제안으로만 남긴다. 준비 판정(`ProactiveCheckReadiness.checkEvent`)은 설정 꺼짐만 보고 켜 둔 toolset 으로 막지 않는다
+- **사건 실행 트리의 위험한 도구 호출은 막는다.** fos-ctx 의 `pre_tool_call` 이 안전 목록(`web`, `vision`, `todo`, `skills` 의 읽기 도구와 도구 찾기) 밖의 도구 호출마다 Control Plane 의 `POST /internal/hermes/tool-guard` 에 묻는다. `EventToolGuard` 가 자식 등록, 루트에서 도는 실행, 점검 자리나 옛 점검 대화의 session, 그 profile 에서 도는 사건 살펴보기 순으로 보고 사건 실행 트리이거나 풀지 못하면 막는다. 위임, 되묻기, 원격 연결(`manage_connections`), 로컬 경로의 사진 읽기가 막힌다. 셸, 프로세스, 파일, 코드 실행은 받는다. 보통 대화에서는 같은 도구가 그대로 돈다. 순서와 예외는 [설계](design.md) 의 "사건 실행의 도구 판정" 과 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 "도구 판정" 이 갖는다
 - **판정 plugin 이 없거나 gateway 가 옛 판을 쥐었을 수 있으면 깨우지 않는다.** 깨울 때마다 그 바인딩의 설치 상태를 읽어 `tool_guard` 와 `policy_hook` 을 요구하고, 그 에이전트의 바인딩 가운데 gateway 재시작을 기다리는 것이 없어야 한다. 아니면 `BLOCKED` 로 적고 지점을 둔다
 - **바쁘거나 막히면 지점을 옮기지 않는다.** 사용자에게 도는 turn 이 있거나 같은 에이전트의 살펴보기가 돌면 `BUSY`, 바인딩, 연결, 에이전트, 도구 조건이 맞지 않으면 `BLOCKED` 로 적고 다음 확인에서 같은 항목을 다시 받는다. 읽지 않은 보고로는 건너뛰지 않는다
 - **하루 상한이 둘이다.** 바인딩마다 서비스 시간대의 하루에 `max-runs-per-day`(12) 번까지 깨운다. 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`)은 예약 작업의 발화와 사건 실행을 함께 센다. 상한에 닿으면 조회하지 않고 지점을 둔다. 모델 없이 끝난 확인은 어느 상한에도 들지 않는다
@@ -336,7 +337,7 @@ turn 이 어떻게 끝나든 잠금을 풀기 전에 `ProactiveCheckService` 가
 ### 발견 반응
 
 옛 점검 대화의 답 아래에 발견마다 두던 "받아들임", "나중에", "관심 없음" 단추와 그 API 는 지웠다. 같은 반응을 두 곳에서 받지 않으려는 것이다.
-반응은 옆 패널 「할 일」 절과 답 아래의 제안 카드에서만 받고, 다음 살펴보기는 입력의 최근 제안(거절 포함)과 마지막 반응을 보고 판단한다. 「관심 없음」 주제를 기간 동안 자동으로 내리던 판정도 없어, 같은 주제가 가끔 다시 알려질 수 있다.
+반응은 대화 흐름의 제안 카드에서만 받고, 다음 살펴보기는 입력의 최근 제안(거절 포함)과 마지막 반응을 보고 판단한다. "관심 없음" 주제를 기간 동안 자동으로 내리던 판정도 없어, 같은 주제가 가끔 다시 알려질 수 있다.
 
 ### 문제 후보
 

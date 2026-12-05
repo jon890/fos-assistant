@@ -179,7 +179,7 @@ public class ProactiveCheckRun implements CheckTurn {
     }
 
 
-    /** 시작할 때 옮겨 적은 쓰기 허용 값으로 지시를 고른다. */
+    /** 시작할 때 적은 쓰기 허용 값으로 지시를 고른다. */
     @Override
     public String instructions() {
         if (briefing()) {

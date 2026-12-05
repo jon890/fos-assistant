@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { serviceLocalDateTime } from "../../src/lib/service-time.ts";
+import { serviceLocalDateTime } from "../../packages/shared/src/lib/service-time.ts";
 import { choiceOf, describeSchedule, hasSeconds, runReasonText, scheduleRequestOf } from "../../src/lib/task.ts";
 
 

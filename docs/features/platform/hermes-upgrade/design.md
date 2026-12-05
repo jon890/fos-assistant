@@ -38,7 +38,7 @@ application 이 새로 보는 것은 포트 DTO 의 boolean 하나(`HermesRunRes
 | `chat/turn/ChatTurnRunner`, `chat/recovery/RecoveredRunRecorder` | steer 정리에서 `pendingSteerKnown()` 이 거짓이면 중지 판정보다 먼저 `SteerSettlement.unknown()` 을 고른다 |
 | 새 실행을 보내는 자리(`ChatRunEvents.submit`, `AgentRunner`, `RoomContext`) | 보내기 전에 `LostRunRelease` 로 같은 profile 의 잃었을 수 있는 지난 실행을 `releaseIfLost` 로 넘긴다. 고르는 쿼리는 `usage/execution/infra/LostRunCandidateRepository` 가 갖는다(실행 저장소가 길이 상한에 닿아 나눴다) |
 | `shared/error/ErrorCode` | `REMOTE_RUN_LOST(BAD_GATEWAY)` 를 더한다. 재기동 정리의 같은 이름 문자열 상수와 뜻이 같다 |
-| `web/src/components/error-message.ts` | `REMOTE_RUN_LOST` 의 문구를 v0.21.6 에서 같은 상황이 보이던 `HERMES_UNAVAILABLE` 문구와 같게 둔다 |
+| `web/packages/shared/src/components/error-message.ts` | `REMOTE_RUN_LOST` 의 문구를 v0.21.6 에서 같은 상황이 보이던 `HERMES_UNAVAILABLE` 문구와 같게 둔다 |
 | `hermes/plugins/fos-ctx` | REQ5, REQ6 |
 | `hermes/tests` | REQ7, REQ8 |
 

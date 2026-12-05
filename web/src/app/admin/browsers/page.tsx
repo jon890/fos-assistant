@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { redirectMemberHome } from "@/lib/me";
-import { AdminBrowserList } from "@/components/browser/admin-browser-list";
+import { AdminBrowserList } from "@fos/admin/components/browser/admin-browser-list.tsx";
 
 export default async function BrowserAdminPage() {
   const session = await auth();

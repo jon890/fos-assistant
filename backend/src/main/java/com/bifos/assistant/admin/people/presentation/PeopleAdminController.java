@@ -5,7 +5,7 @@ import com.bifos.assistant.people.application.PersonPurgePreview;
 import com.bifos.assistant.people.application.PersonRegistrar;
 import com.bifos.assistant.people.application.dto.PurgePreview;
 import com.bifos.assistant.people.application.dto.PersonAccess;
-import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.people.application.dto.PersonSnapshot;
 import com.bifos.assistant.admin.people.presentation.PeopleAdminDtos.CreatePersonRequest;
 import com.bifos.assistant.admin.people.presentation.PeopleAdminDtos.PersonView;
 import com.bifos.assistant.admin.people.presentation.PeopleAdminDtos.UpdatePersonRequest;
@@ -52,7 +52,7 @@ public class PeopleAdminController {
     @PostMapping
     public PersonView create(@Valid @RequestBody CreatePersonRequest request) {
         currentUser.requireAdmin();
-        AllowedPerson person = registrar.register(request.email(), request.displayName(), request.hermesProfile());
+        PersonSnapshot person = registrar.register(request.email(), request.displayName(), request.hermesProfile());
         // 방금 더한 사람은 아직 로그인하지 않았다. 사용자를 다시 뒤지지 않고 거짓으로 둔다.
         return PersonView.of(person, false, null);
     }

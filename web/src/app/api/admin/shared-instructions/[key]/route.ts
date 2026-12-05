@@ -1,7 +1,7 @@
 import {
   sharedInstructionRoute,
   type SectionRouteContext,
-} from "@/lib/shared-instructions-route";
+} from "@/app/api/admin/shared-instructions/route-helper";
 
 /** 관리자. 절 하나와 이력이다. */
 export async function GET(request: Request, context: SectionRouteContext) {

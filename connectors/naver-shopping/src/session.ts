@@ -1,5 +1,6 @@
 import { CdpSession, httpJson, wsUrlFor } from "./cdp.ts";
 import { ToolError } from "./errors.ts";
+import { workInTab } from "./tab.ts";
 
 export type Env = Record<string, string | undefined>;
 
@@ -25,16 +26,24 @@ export function browserUrl(env: Env) {
   return cdpUrl;
 }
 
+/** 로그인이 없을 때 여는 네이버 로그인 화면이다. assistant.json 의 `owner_browser_login_url` 과 같다. */
+export const LOGIN_URL = "https://nid.naver.com/nidlogin.login";
+
 /**
- * 브라우저 대상에 붙어 `.naver.com` 의 로그인 쿠키 둘이 있는지 본다. 탭은 열지 않는다.
+ * 브라우저 대상에 붙어 `.naver.com` 의 로그인 쿠키 둘이 있는지 본다. 로그인이 있으면 탭은 열지 않는다.
  * 쿠키가 만료됐는지는 보지 않는다. 만료된 로그인은 다음 도구가 로그인 화면을 만나 드러난다.
+ * 로그인이 없으면 로그인 화면을 탭으로 열어 남기고 `login` 넘기기와 그 탭으로 끝낸다. 연결 카드가 그 탭으로 사용자를 로그인시킨다.
  */
 export async function checkLogin(
   env: Env,
   { timeoutMs = 8_000 }: { timeoutMs?: number } = {},
 ) {
-  if (!(await hasLoginCookies(browserUrl(env), timeoutMs)))
-    throw new ToolError("NAVER_SHOPPING_LOGIN_REQUIRED");
+  const cdpUrl = browserUrl(env);
+  if (!(await hasLoginCookies(cdpUrl, timeoutMs)))
+    // 로그인 화면이면 workInTab 이 탭을 남기며 넘기기로 끝낸다. 로그인 화면이 아니면 넘기기 없는 로그인 필요다.
+    return workInTab(cdpUrl, LOGIN_URL, async () => {
+      throw new ToolError("NAVER_SHOPPING_LOGIN_REQUIRED");
+    });
   return { browser: "connected", logged_in: true };
 }
 

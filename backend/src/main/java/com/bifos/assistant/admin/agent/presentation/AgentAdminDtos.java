@@ -1,17 +1,12 @@
 package com.bifos.assistant.admin.agent.presentation;
 
-import com.bifos.assistant.agent.application.dto.AgentCapabilities;
-import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.application.dto.ManagedAgent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
-import com.bifos.assistant.agent.presentation.AgentDtos.AgentView;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -36,15 +31,12 @@ public final class AgentAdminDtos {
      *
      * @param apiBaseUrl 새 Hermes API 주소. 비어 있으면 지금 값을 그대로 둔다. 다른 것만 고치는 요청이
      * 주소를 지우면 안 되기 때문이다
-     * @param proactiveCheckWritesAllowed 「먼저 살펴보기에 쓰기 도구 허용」. 비어 있으면 지금 값을 그대로 둔다. 같은
-     * 까닭이다(ADR-082)
      * @param runtime 새 런타임의 이름. 비어 있으면 지금 값을 그대로 둔다
      */
     public record UpdateAgentRequest(
         @NotNull Boolean enabled,
         @NotNull AgentVisibility visibility,
         String apiBaseUrl,
-        Boolean proactiveCheckWritesAllowed,
         String runtime) {
     }
 
@@ -53,8 +45,6 @@ public final class AgentAdminDtos {
      *
      * <p>그룹 모델 설정은 별도 관리자 경로에서 다룬다(ADR-20261101 / model-setting).
      *
-     * @param proactiveCheckWritesAllowed 「먼저 살펴보기에 쓰기 도구 허용」. 관리자 전용 값이라 사용자 응답
-     * {@link AgentView} 에는 싣지 않는다(ADR-063, ADR-082)
      * @param description 한 줄 소개. 관리자 영역 상세가 남의 비공개 에이전트의 소개를 이 값으로 그린다. 없으면 null
      * @param icon 아이콘. 없으면 null
      * @param color 색 이름. 없으면 null
@@ -75,56 +65,31 @@ public final class AgentAdminDtos {
         String visibility,
         Long ownerUserId,
         boolean enabled,
-        boolean proactiveCheckWritesAllowed,
         String description,
         String icon,
         String color,
         String runtime,
         boolean connectorRemoved,
         boolean primary) {
-        /** 만들기 응답이다. 만들기는 허용 목록이 쥔 profile 을 받지 않으므로 기본 비서가 아니다. */
-        static AdminAgentView from(Agent agent) {
-            return from(agent, false, false);
-        }
-
-
-        /** 관리 목록이다. 할 수 있는 일 가운데 플러그인이 없어졌는지만 쓴다. {@code primaryIds} 는 주인의 기본 비서인 에이전트의 번호다. */
-        static List<AdminAgentView> list(
-            List<Agent> agents, Map<Long, AgentCapabilities> capabilities, Set<Long> primaryIds) {
-            return agents.stream()
-                .map(agent -> from(
-                    agent,
-                    capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE).connectorRemoved(),
-                    primaryIds.contains(agent.id())))
-                .toList();
-        }
-
-
-        /** 수정 응답이다. {@code primaryIds} 는 주인의 기본 비서인 에이전트의 번호다. */
-        static AdminAgentView updated(Agent agent, Set<Long> primaryIds) {
-            return from(agent, false, primaryIds.contains(agent.id()));
-        }
-
-
-        static AdminAgentView from(Agent agent, boolean connectorRemoved, boolean primary) {
+        /** 기능 서비스가 채운 관리 화면 값을 응답으로 옮긴다. 필드 이름은 그대로다. */
+        static AdminAgentView from(ManagedAgent agent) {
             return new AdminAgentView(
                 agent.id(),
                 agent.code(),
                 agent.name(),
                 agent.hermesProfile(),
                 agent.apiBaseUrl(),
-                agent.costMode().name(),
-                agent.credentialScope().name(),
-                agent.visibility().name(),
+                agent.costMode(),
+                agent.credentialScope(),
+                agent.visibility(),
                 agent.ownerUserId(),
                 agent.enabled(),
-                agent.proactiveCheckWritesAllowed(),
                 agent.description(),
                 agent.icon(),
-                agent.color() == null ? null : agent.color().name(),
-                agent.runtimeName(),
-                connectorRemoved,
-                primary);
+                agent.color(),
+                agent.runtime(),
+                agent.connectorRemoved(),
+                agent.primary());
         }
     }
 }

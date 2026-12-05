@@ -24,7 +24,7 @@ const MODULE_DOC = /^(?:(?:backend|web|hermes)\/)?docs\/[^/]+\.md$|^hermes\/docs
 const FEATURE_DOC = /^docs\/features\/[^/]+\/[^/]+\/README\.md$/;
 /** connectors/ 바로 아래 범용 플러그인이다. 커리어 모듈은 hermes/connectors 에서 옮기기 전에도 이 검사 밖이었다. */
 const PLUGIN_DIR = /^connectors\/(?!career\/)[^/]+\//;
-const SCAN_DIRS = ["backend/src/main", "web/src", "hermes", "connectors", "scripts", "docs", "backend/docs", "web/docs"];
+const SCAN_DIRS = ["backend/src/main", "web/src", "web/packages", "hermes", "connectors", "scripts", "docs", "backend/docs", "web/docs"];
 
 export function limitFor(file) {
   if (MODULE_DOC.test(file)) return 1000;
@@ -36,7 +36,7 @@ export function limitFor(file) {
     if (/^(test_.*|.*_test)\.py$/.test(parts.at(-1))) return null;
     return 400;
   }
-  if ((file.startsWith("web/src/") || (PLUGIN_DIR.test(file) && file.split("/")[2] === "src")) && /\.tsx?$/.test(file)) return 400;
+  if ((/^web\/(?:packages\/[^/]+\/)?src\//.test(file) || (PLUGIN_DIR.test(file) && file.split("/")[2] === "src")) && /\.tsx?$/.test(file)) return 400;
   if (file.startsWith("scripts/") && /\.(ts|mjs)$/.test(file)) return 400;
   return null;
 }

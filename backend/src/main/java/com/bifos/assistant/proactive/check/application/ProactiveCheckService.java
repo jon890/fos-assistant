@@ -221,7 +221,7 @@ public class ProactiveCheckService {
                 agent.id(),
                 spot.id(),
                 CheckTrigger.SCHEDULED,
-                agent.proactiveCheckWritesAllowed(),
+                true,
                 clock.instant());
             skipped.skip(CheckSkippedReason.UNREAD_REPORT, clock.instant());
             saveLinked(skipped, beforeRun);
@@ -293,9 +293,9 @@ public class ProactiveCheckService {
 
     private ProactiveCheck startedCheck(CurrentUser user, Agent agent, Long conversationId, CheckTrigger trigger,
         List<Delegate> delegates) {
-        // 시작할 때 옮긴 값이 실행의 경계를 정한다. 사건 감지와 처음 채우기는 항상 읽기로 돌고 브리핑의 쓰기는 승인 카드로 간다.
-        boolean writesAllowed = trigger == CheckTrigger.BRIEFING
-            || trigger != CheckTrigger.EVENT && trigger != CheckTrigger.KNOWLEDGE_SEED && agent.proactiveCheckWritesAllowed();
+        // 시작 종류가 실행의 경계를 정한다. 사건 감지와 처음 채우기는 항상 읽기로 돌고, 나머지는 쓰기를 허용한다. 브리핑의 플러그인 쓰기는
+        // 플러그인 판정이 따로 막고(ConnectorPolicyService.checkBoundary) 제안으로만 남긴다.
+        boolean writesAllowed = trigger != CheckTrigger.EVENT && trigger != CheckTrigger.KNOWLEDGE_SEED;
         ProactiveCheck check = ProactiveCheck.started(user.id(), agent.id(), conversationId, trigger, writesAllowed, clock.instant());
         if (trigger == CheckTrigger.BRIEFING) {
             check.recordBriefingDelegates(delegates.stream().map(Delegate::id).toList());
@@ -357,6 +357,9 @@ public class ProactiveCheckService {
                 if (returned) {
                     // 잠금을 푼 뒤, 자리 정리 전에 적는다. 정리 뒤면 실행 사건의 detail 이 비워진다(check-result-message 설계 DECISION13)
                     recordQuietly(() -> resultMessages.write(run, conversationId), conversationId);
+                } else {
+                    // 예외나 중단으로 끝나도 셸을 썼으면 알린다(REQ7)
+                    recordQuietly(() -> resultMessages.notifyShellUseOnly(run), conversationId);
                 }
                 if (run.check().trigger() != CheckTrigger.BRIEFING) {
                     // 잠금을 푼 뒤에 본다. 승인을 기다리거나 결과를 전하는 turn 이 열렸으면 정리기가 나중에 지운다

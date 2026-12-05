@@ -1,5 +1,5 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
-import { openTodo, todoEntry, waitForStartComposer } from "./helpers.ts";
+import { waitForStartComposer } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 // 화면 틀의 다섯 곳을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」, todo-screen spec REQ1).
@@ -175,12 +175,8 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
     await expect.poll(tabBottom).toBeGreaterThan(page.viewportSize()!.height - 2);
   });
 
-  test("옆 패널 시트가 덮는 동안과 내 브라우저 화면에서는 탭 바가 없다", async ({ page }) => {
+  test("내 브라우저 화면에서는 탭 바가 없다", async ({ page }) => {
     await page.goto("/");
-    await expect(places(page)).toBeVisible();
-    await openTodo(page);
-    await expect(page.locator("[data-tab-bar]")).toBeHidden();
-    await page.keyboard.press("Escape");
     await expect(places(page)).toBeVisible();
     await page.goto("/browser");
     await expect(page.locator("main").first()).toHaveAttribute("aria-busy", "false");
@@ -188,19 +184,19 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
   });
 });
 
-test("기본 대화의 위쪽에는 가운데 비서 묶음과 「할 일」 단추만 있고 휴대폰은 머리 줄이 없다", async ({ page }, testInfo) => {
+test("기본 대화의 위쪽에는 가운데 비서 묶음만 있고 「할 일」 단추가 없으며 휴대폰은 머리 줄이 없다", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   await waitForStartComposer(page);
   await send(page, `머리 줄 검사 ${Date.now()}`);
   await expect(page.getByTestId("assistant-message").last()).toBeVisible({ timeout: 30_000 });
-  await expect(todoEntry(page)).toHaveCount(1);
+  // 「할 일」 단추는 메인 내비게이션의 「할 일」 곳으로 옮겼다(todo-screen spec REQ6).
+  await expect(page.getByTestId("todo-entry")).toHaveCount(0);
   if (testInfo.project.name === "mobile") {
     const header = page.getByRole("banner").first();
     // 검사용 기본 비서는 이름을 지어 두어 위 막대 가운데에 앱 이름 대신 그 이름과 얼굴이 보인다(agent-avatar spec DECISION24, assistant-presence spec REQ1).
     await expect(header.getByTestId("top-bar-title")).not.toHaveText("검사용 비서");
     await expect(header.getByTestId("assistant-face")).toBeVisible();
-    await expect(header.getByTestId("todo-entry")).toBeVisible();
     // 머리 줄의 에이전트 이름표가 없다.
     await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
   } else {
