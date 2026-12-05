@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import java.util.List;
 import java.util.Optional;
@@ -100,6 +101,20 @@ class LoginJudgmentReaderTest {
         assertThat(judged.remainingSeconds()).isNull();
         assertThat(judged.expired()).isTrue();
         assertThat(read("{\"login\": true, \"stage\": \"approval\", \"remainingSeconds\": 90}").orElseThrow().remainingSeconds()).isEqualTo(90);
+    }
+
+
+    @Test
+    @DisplayName("승인 단추는 쓰임을 함께 받고, 목록 밖 쓰임과 번호만 온 단추는 쓰임이 없다")
+    void readsButtonUses() {
+        LoginJudgment judged = read("""
+            {"login": true, "stage": "approval", "buttons": [{"n": 3, "use": "resend"}, {"n": 4, "use": "Other_Method"},
+              {"n": 5, "use": "외워 둔 글"}, 7]}
+            """).orElseThrow();
+
+        assertThat(judged.buttons()).containsExactly(new LoginJudgment.Button(3, ButtonUse.RESEND), new LoginJudgment.Button(4, ButtonUse.OTHER_METHOD),
+            new LoginJudgment.Button(5, null), new LoginJudgment.Button(7, null));
+        assertThat(read("{\"login\": true, \"stage\": \"approval\", \"buttons\": [{\"n\": 1, \"use\": \"resend\"}]}")).as("입력 칸을 단추로").isEmpty();
     }
 
 

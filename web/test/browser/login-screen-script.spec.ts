@@ -215,3 +215,85 @@ test("고른 간편 로그인 단추는 같은 글이고 맨 위 요소일 때�
   });
   expect(((await page.evaluate(provider("모모로 로그인"))) as Providers).ok).toBe(false);
 });
+
+type Digest = {
+  top: boolean;
+  url: string;
+  timeOrigin: number;
+  texts: { n: number; text: string; within: number }[];
+  elements: { n: number; tag: string; type: string; label: string; form: number; href: string }[];
+  frames: { host: string }[];
+};
+
+function command(order: Record<string, unknown>) {
+  return SOURCE.replace("__COMMAND__", JSON.stringify(order));
+}
+
+test("화면 요약은 보이는 글과 요소만 담고 칸의 값, 숨은 요소, 쿼리를 담지 않는다", async ({ page }) => {
+  await page.route("https://login.example.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<form><label for="id">아이디</label><input id="id" value="fos-test-secret-U1">
+        <input type="password" aria-label="비밀번호" value="fos-test-secret-P1">
+        <button type="button">보기</button><button>로그인</button></form>
+        <p>처음 오셨나요?</p><div style="display:none"><button>숨김</button></div>
+        <div aria-hidden="true"><a href="/x">가림</a></div>
+        <a href="https://kauth.example.net/start"><img src="/img/kakao_login.png" alt="" width="40" height="20"></a>
+        <textarea>fos-test-secret-T1</textarea>`,
+    }),
+  );
+  await page.goto("https://login.example.com/login?next=fos-test-secret-Q");
+  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  const json = JSON.stringify(digest);
+
+  expect(digest.top).toBe(true);
+  expect(digest.url).toBe("https://login.example.com/login");
+  expect(json).not.toContain("fos-test-secret");
+  expect(json).not.toContain("숨김");
+  expect(json).not.toContain("가림");
+  expect(digest.elements.map((each) => [each.tag, each.type, each.label])).toEqual([
+    ["input", "", "아이디"],
+    ["input", "password", "비밀번호"],
+    ["button", "button", "보기"],
+    ["button", "", "로그인"],
+    ["a", "", "kakao_login.png"],
+    ["textarea", "", ""],
+  ]);
+  expect(digest.elements[3].form).toBe(0);
+  expect(digest.elements[4].href).toBe("kauth.example.net");
+  expect(digest.texts.map((each) => each.text)).toContain("처음 오셨나요?");
+});
+
+test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주고, 초점은 입력 칸에만 준다", async ({ page }) => {
+  await page.setContent(`<input aria-label="아이디"><button>로그인</button>`);
+  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  const [field, button] = digest.elements;
+
+  const located = (await page.evaluate(
+    command({ op: "locate", origin: digest.timeOrigin, n: button.n, tag: "button", label: "로그인" }),
+  )) as { ok: boolean; x?: number };
+  expect(located.ok).toBe(true);
+  expect(located.x).toBeGreaterThan(0);
+  const otherLabel = (await page.evaluate(
+    command({ op: "locate", origin: digest.timeOrigin, n: button.n, tag: "button", label: "가입" }),
+  )) as { ok: boolean };
+  expect(otherLabel.ok).toBe(false);
+  const otherDocument = (await page.evaluate(
+    command({ op: "locate", origin: digest.timeOrigin + 1, n: button.n, tag: "button", label: "로그인" }),
+  )) as { ok: boolean };
+  expect(otherDocument.ok).toBe(false);
+
+  const focused = (await page.evaluate(
+    command({ op: "focus", origin: digest.timeOrigin, n: field.n, tag: "input", label: "아이디" }),
+  )) as { ok: boolean };
+  expect(focused.ok).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.hasAttribute("data-fos-login"))).toBe(true);
+  const buttonFocus = (await page.evaluate(
+    command({ op: "focus", origin: digest.timeOrigin, n: button.n, tag: "button", label: "로그인" }),
+  )) as { ok: boolean };
+  expect(buttonFocus.ok).toBe(false);
+
+  await page.fill("input", "fos-test-secret-C1");
+  await page.evaluate(command({ op: "clear", ns: [field.n] }));
+  expect(await page.inputValue("input")).toBe("");
+});
