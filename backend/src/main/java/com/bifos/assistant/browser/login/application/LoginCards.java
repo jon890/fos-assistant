@@ -83,6 +83,16 @@ public class LoginCards {
     }
 
 
+    /**
+     * 잠금 없이 읽는 마지막 단계다. 칸이 필요 없는 단계(승인 기다림, 끝, 알 수 없음)만 돌려주고, 칸이 필요한 단계이거나 첫 제출이 도는 중이거나
+     * 카드가 닫혔으면 null 이다. 칸 없는 응답은 입력칸을 지우기 때문이다.
+     */
+    static LoginCardState lastKnown(LoginEntry entry) {
+        boolean known = entry.finished || entry.step == LoginStep.SETTLED || entry.step == LoginStep.DONE || entry.step == LoginStep.UNKNOWN;
+        return entry.ended || !known ? null : state(entry, null);
+    }
+
+
     static LoginCardState state(LoginEntry entry, LoginForm form) {
         return state(entry, form, entry.expiredBack ? LoginApproval.expiredOnly() : null);
     }
