@@ -270,6 +270,11 @@ const LABELS: Record<string, Label> = {
     running: "서비스 연결 화면을 열고 있어요",
     done: "서비스 연결 화면을 열었어요",
   },
+  // 사용자의 브라우저는 하나라 한 건씩 쓴다. 앞에 선 수는 detail 로 온다(multi-task-card 「브라우저 차례(PR3)」).
+  browser_turn_wait: {
+    running: "브라우저 차례를 기다리고 있어요",
+    done: "브라우저 차례를 기다렸어요",
+  },
   browser_page_click: {
     running: "내 브라우저의 화면에서 누르고 있어요",
     done: "내 브라우저의 화면에서 눌렀어요",
@@ -352,6 +357,7 @@ const BROWSER_TOOLS: readonly string[] = [
   "browser_page_act",
   "browser_page_click",
   "service_connect",
+  "browser_turn_wait",
 ];
 
 /** 줄에 바로 보여도 되는 `detail` 인가. 검색어와 사진 질문, 브라우저 도구의 사이트 이름만 사람 말이다. */

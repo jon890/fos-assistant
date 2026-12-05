@@ -472,4 +472,13 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     /** 그 루트 실행과 그 트리의 실행 번호다. 처음 채우기가 그 트리가 남긴 지식 제안을 셀 때 쓴다. */
     @Query("select e.id from AgentExecution e where e.id = :rootId or e.rootExecutionId = :rootId")
     List<Long> findIdsInTree(@Param("rootId") Long rootId);
+
+
+    /** 그 사용자의 그 루트 실행 트리에서 하위 작업이 아닌 실행이 돌고 있는가. 브라우저 차례 줄이 turn 열쇠를 놓을지 본다. */
+    @Query("""
+            select count(e) > 0 from AgentExecution e
+            where e.userId = :userId and (e.id = :rootId or e.rootExecutionId = :rootId) and e.subtaskId is null
+              and e.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.RUNNING
+            """)
+    boolean existsRunningInTree(@Param("userId") Long userId, @Param("rootId") Long rootId);
 }

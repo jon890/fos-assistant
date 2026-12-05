@@ -30,6 +30,13 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     Optional<Long> findIdByProposalDedupKey(@Param("proposalDedupKey") String proposalDedupKey);
 
 
+    /** 엔티티를 먼저 읽지 않고 그 주인, collection, key 의 개인 문서 번호만 찾는다. 쓰기 전에 잠가 다시 읽는다(rule-68). */
+    @Query("select m.id from Memory m where m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
+        + " and m.ownerUserId = :ownerUserId and m.collection = :collection and m.documentKey = :documentKey")
+    Optional<Long> findUserDocumentId(
+        @Param("ownerUserId") Long ownerUserId, @Param("collection") String collection, @Param("documentKey") String documentKey);
+
+
     List<Memory> findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
         MemoryScope scope, Long ownerUserId, MemoryEntryType entryType);
 

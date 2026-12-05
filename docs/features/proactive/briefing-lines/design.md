@@ -21,7 +21,7 @@
 - 플러그인마다 브리핑에 넣을지 정하는 설정은 없다. 비슷한 선례는 에이전트 상세의 「새 항목 살펴보기」(사건 감지) 스위치로, 에이전트에 붙은 연결마다 켜고 끈다(기본 꺼짐).
 - 토스증권 플러그인은 보유 종목을 `get_holdings` 로 읽는다. 토스 API 의 보유 종목 개요(`HoldingsOverview`)는 연결한 계좌 하나(연결의 "계좌" 칸, 헤더 `X-Tossinvest-Account`)의 총 매입금액, 평가금액, 손익, 전일 대비 손익(`dailyProfitLoss`, 금액과 비율)을 주고, 합계 금액은 원화(`krw`, 국내 종목만의 합)와 달러(`usd`, 미국 종목만의 합이고 없을 수 있음)를 따로 주고 통화 사이를 더하지 않는다. 전일 대비 비율만 전체 자산을 원화로 환산한 기준이다. 종목마다(`HoldingsItem`) 이름, 통화(`KRW`, `USD`), 평가금액, 손익, 전일 대비 손익이 그 종목의 통화로 있다. 개요에는 기준 날짜 칸이 없다(`connectors/tossinvest/src/api-contract-generated.ts`, `account-tools.ts`).
 - 토스증권 플러그인은 조건주문을 목록과 상세로 읽는다(`list_conditional_orders`, `get_conditional_order`, 승인 `none`). 조건주문 상세에는 발동 시각 칸이 없고, 발동으로 나간 주문 번호(`triggeredOrderId`)를 주문 상세(`get_order`)로 읽으면 주문 시각(`orderedAt`)과 체결 시각(`execution.filledAt`)이 나온다(같은 파일, `conditional-body.ts`).
-- 브리핑 트리에서 웹 검색과 웹 페이지 읽기(`web_search`, `web_extract`)는 fos-ctx 의 안전 목록이라 막히지 않는다([`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 「도구 판정」). 다만 그 도구가 있으려면 실행하는 profile 에 `web` toolset 이 켜져 있어야 하고, 운영의 기본 비서와 토스증권 전문 에이전트에 켜져 있는지는 이 저장소에서 확인하지 못한다. 바깥 글을 읽은 날은 기본 대화의 기억이 제안 카드로 남는다([기억](../../memory/memory/README.md) 의 「바로 저장 판정」 조건 4).
+- 브리핑 트리에서 웹 검색과 웹 페이지 읽기(`web_search`, `web_extract`)는 fos-ctx 의 안전 목록이라 막히지 않는다([`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 "도구 판정"). 다만 그 도구가 있으려면 실행하는 profile 에 `web` toolset 이 켜져 있어야 하고, 운영의 기본 비서와 토스증권 전문 에이전트에 켜져 있는지는 이 저장소에서 확인하지 못한다. 바깥 글을 읽은 날은 기본 대화의 기억이 제안 카드로 남는다([기억](../../memory/memory/README.md) 의 "출처 표시" 조건 4).
 
 ## 요구사항 연결
 
