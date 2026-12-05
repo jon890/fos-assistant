@@ -33,8 +33,22 @@ export type LoginValues = Partial<Record<LoginField, string>>;
  * 카드가 다시 그려져도 이어받을 상태다. 넘기기 번호마다 위쪽이 들고, 제출 요청이 도는 중에 카드가 지워졌다 새로 그려져도
  * 마지막 상태와 제출 응답을 이어받는다.
  */
-export type LoginShare = { state: LoginCardState | null; sending: boolean };
-export const EMPTY_SHARE: LoginShare = { state: null, sending: false };
+export type LoginShare = {
+  state: LoginCardState | null;
+  sending: boolean;
+  /** 제출 요청의 시작과 끝마다 오른다. 그 앞에 시작한 읽기의 응답이 새 카드에 늦게 와도 버리게 한다(rule-68) */
+  rev: number;
+};
+export const EMPTY_SHARE: LoginShare = { state: null, sending: false, rev: 0 };
+
+/** 위쪽 저장소와 카드 안 저장소가 같이 쓰는 갱신이다. `sending` 이 바뀌면 `rev` 를 올린다. */
+export function mergeShare(
+  previous: LoginShare,
+  patch: Partial<LoginShare>,
+): LoginShare {
+  const rev = patch.sending === undefined ? 0 : 1;
+  return { ...previous, ...patch, rev: previous.rev + rev };
+}
 export type LoginShared = {
   value: LoginShare;
   patch: (patch: Partial<LoginShare>) => void;
@@ -55,7 +69,7 @@ export function useLoginCard(
   expanded: boolean,
   shared?: LoginShared,
 ) {
-  const { state, sending, setState, setSending, sharedSending } =
+  const { state, sending, setState, setSending, sharedRev } =
     useLoginShare(shared);
   const [values, setValues] = useState<LoginValues>({});
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
@@ -69,6 +83,10 @@ export function useLoginCard(
   const finishTimer = useRef<number | null>(null);
   // 사람이 보낸 요청의 시작과 끝마다 바꾸는 세대다. 그 앞에 시작한 상태 읽기의 응답이 늦게 오면 새 상태를 덮지 않게 버린다(rule-68)
   const generation = useRef(0);
+  // 읽기를 시작한 때의 세대와 제출 번호다. 카드가 다시 그려져도 이어지는 제출 번호까지 같아야 응답을 받는다
+  const [token] = useState(
+    () => () => `${generation.current}:${sharedRev.current}`,
+  );
   const bump = useCallback(() => {
     generation.current += 1;
   }, []);
@@ -128,15 +146,14 @@ export function useLoginCard(
   useEffect(() => {
     let alive = true;
     let timer: number | null = null;
-    const started = generation.current;
+    const started = token();
     const read = (attempt: number) => {
       void callLoginCard(conversationId, handoffId).then((result) => {
         if (!alive) return;
         if (result.ok) {
           setLoadFailure(null);
-          // 제출 요청이 도는 중이면 그 응답이 더 새 것이라 이 읽기의 결과로 덮지 않는다
-          if (started === generation.current && !sharedSending.current)
-            accept(result.state, false);
+          // 읽기를 시작한 뒤 제출 요청이 있었으면 그 응답이 더 새 것이라 이 읽기의 결과로 덮지 않는다
+          if (started === token()) accept(result.state, false);
           return;
         }
         if (attempt + 1 < INITIAL_RETRY_MAX) {
@@ -151,7 +168,7 @@ export function useLoginCard(
       alive = false;
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [accept, conversationId, handoffId, loadTry]);
+  }, [accept, conversationId, handoffId, loadTry, token]);
   const reload = useCallback(() => {
     setLoadFailure(null);
     setLoadTry((count) => count + 1);
@@ -163,7 +180,7 @@ export function useLoginCard(
     handoffId,
     settled,
     state?.notice === "relogging",
-    generation,
+    token,
     accept,
   );
 
@@ -253,11 +270,12 @@ function useLoginShare(shared?: LoginShared) {
   const [local, setLocal] = useState<LoginShare>(EMPTY_SHARE);
   const { state, sending } = shared?.value ?? local;
   const patchRef = useRef<(patch: Partial<LoginShare>) => void>(() => {});
-  const sharedSending = useRef(sending);
+  const rev = shared?.value.rev ?? local.rev;
+  const sharedRev = useRef(rev);
   useLayoutEffect(() => {
     patchRef.current =
-      shared?.patch ?? ((patch) => setLocal((c) => ({ ...c, ...patch })));
-    sharedSending.current = sending;
+      shared?.patch ?? ((patch) => setLocal((c) => mergeShare(c, patch)));
+    sharedRev.current = rev;
   });
   const setState = useCallback(
     (next: LoginCardState) => patchRef.current({ state: next }),
@@ -267,7 +285,7 @@ function useLoginShare(shared?: LoginShared) {
     (next: boolean) => patchRef.current({ sending: next }),
     [],
   );
-  return { state, sending, setState, setSending, sharedSending };
+  return { state, sending, setState, setSending, sharedRev };
 }
 
 /**
@@ -356,38 +374,37 @@ function useApprovalRequests(
 
 /**
  * 휴대폰 승인을 기다리는 동안(`settled`)과 저장한 로그인으로 다시 로그인하는 동안(`relogging`) 2초마다 카드 상태를 다시 읽는다. 읽기를 시작한 뒤
- * 사람의 요청이 있었으면(`generation` 이 바뀌었으면) 그 응답은 버린다.
+ * 사람의 요청이 있었으면(`token` 이 바뀌었으면) 그 응답은 버린다.
  */
 function useStatePolling(
   conversationId: string,
   handoffId: string,
   settled: boolean,
   relogging: boolean,
-  generation: RefObject<number>,
+  token: () => string,
   accept: (next: LoginCardState, submitted: boolean) => void,
 ) {
   useEffect(() => {
     if (!settled) return;
     const timer = window.setInterval(() => {
-      const started = generation.current;
+      const started = token();
       void callLoginCard(conversationId, handoffId).then((result) => {
-        if (result.ok && started === generation.current)
-          accept(result.state, false);
+        if (result.ok && started === token()) accept(result.state, false);
       });
     }, SETTLED_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [accept, conversationId, generation, handoffId, settled]);
+  }, [accept, conversationId, token, handoffId, settled]);
 
   // 저장한 로그인으로 다시 로그인하는 동안은 끝나기를 되풀이해 읽는다. 실패하면 카드가 그 단계로 바뀌고, 마치면 넘기기가 닫혀 카드가 사라진다
   useEffect(() => {
     if (!relogging) return;
     const timer = window.setInterval(() => {
-      const started = generation.current;
+      const started = token();
       void callLoginCard(conversationId, handoffId).then((result) => {
         if (!result.ok) window.clearInterval(timer);
-        else if (started === generation.current) accept(result.state, false);
+        else if (started === token()) accept(result.state, false);
       });
     }, SETTLED_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [accept, conversationId, generation, handoffId, relogging]);
+  }, [accept, conversationId, token, handoffId, relogging]);
 }

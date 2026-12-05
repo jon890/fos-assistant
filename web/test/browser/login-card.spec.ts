@@ -718,6 +718,53 @@ test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가
   await expect(next.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
 });
 
+test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 응답의 단계를 덮지 않는다", async ({ page }) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  const events = await routeHandoffEvents(page, conversationId);
+  let origin: number | null = executionId;
+  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route) =>
+    route.fulfill({ json: [{ ...HANDOFF, originExecutionId: origin }] }),
+  );
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  let postFinished = () => {};
+  const postDone = new Promise<void>((resolve) => (postFinished = resolve));
+  let moved = false;
+  await page.route(`**/handoffs/${ID}/login`, async (route) => {
+    if (route.request().method() === "POST") {
+      await held;
+      await route.fulfill({ json: SETTLED });
+      return postFinished();
+    }
+    if (!moved) return route.fulfill({ json: STATE });
+    // 제출이 잠금을 쥔 동안 새 카드의 처음 읽기는 겹침을 받는다
+    reads += 1;
+    // 제출 전 상태를 읽은 응답이 제출 응답보다 늦게 도착한다
+    await postDone;
+    return route.fulfill({ json: STATE });
+  });
+  await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
+  const card = page.getByTestId("login-card");
+  await card.getByLabel("아이디").fill("fos-test-user");
+  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
+  await card.getByRole("button", { name: "로그인" }).click();
+
+  // 응답이 끝나 카드의 자리가 바뀌어 새로 그려진다
+  moved = true;
+  origin = null;
+  await events.bump();
+  await expect.poll(() => reads).toBeGreaterThan(0);
+  release();
+
+  const next = page.getByTestId("login-card");
+  await expect(next).toContainText("휴대폰에서 승인해 주세요");
+  await expect(next.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
+});
+
 test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와 다시 읽기를 보인다", async ({ page }) => {
   await page.clock.install();
   let fail = true;

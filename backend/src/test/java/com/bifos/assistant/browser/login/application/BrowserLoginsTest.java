@@ -338,7 +338,7 @@ class BrowserLoginsTest {
                 filling.countDown();
                 release.await(5, TimeUnit.SECONDS);
             }
-            return new Judged(LoginStep.WRONG, form(LOGIN, 2, "username", "password"), submitted(LoginStep.CREDENTIALS));
+            return submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS));
         });
         logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));
         ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -346,9 +346,9 @@ class BrowserLoginsTest {
             Future<LoginCardState> second = pool.submit(() -> logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)));
             assertThat(filling.await(5, TimeUnit.SECONDS)).isTrue();
 
-            assertThat(logins.view(OWNER, key, STUCK).step()).as("잠금을 못 잡아도 마지막 단계를 돌려준다").isEqualTo(LoginStep.WRONG);
+            assertThat(logins.view(OWNER, key, STUCK).step()).as("잠금을 못 잡아도 마지막 단계를 돌려준다").isEqualTo(LoginStep.SETTLED);
             release.countDown();
-            assertThat(second.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.WRONG);
+            assertThat(second.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.SETTLED);
         } finally {
             pool.shutdownNow();
         }

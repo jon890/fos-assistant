@@ -27,7 +27,7 @@ import { HandoffCard } from "./handoff-list";
 import { HandoffBrowser } from "./handoff-browser";
 import { ConnectionCard } from "./connection-card";
 import { LoginCard } from "./login-card";
-import { EMPTY_SHARE, type LoginShare } from "./use-login-card";
+import { EMPTY_SHARE, mergeShare, type LoginShare } from "./use-login-card";
 
 /** 대화마다 마지막으로 읽은 목록이다. `ok` 는 읽기에 성공했는지다. 실패한 첫 읽기는 빈 목록으로 둔다. */
 type Loaded = { conversationId: string; handoffs: Handoff[]; ok: boolean };
@@ -86,7 +86,7 @@ export function useConversationHandoffs({
     (id: string, patch: Partial<LoginShare>) =>
       setLoginShares((previous) => ({
         ...previous,
-        [id]: { ...(previous[id] ?? EMPTY_SHARE), ...patch },
+        [id]: mergeShare(previous[id] ?? EMPTY_SHARE, patch),
       })),
     [],
   );
