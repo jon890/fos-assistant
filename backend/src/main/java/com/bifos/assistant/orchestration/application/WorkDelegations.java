@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
@@ -105,7 +104,11 @@ public class WorkDelegations {
             }
             var existing = subtasks.findByCreateKey(createKey + ":0");
             if (existing.isPresent()) {
-                return WorkCreated.saved(existing.get().workId(), savedIds(createKey, existing.get().workId()));
+                return WorkCreated.saved(existing.get().workId(), store.savedIds(createKey, existing.get().workId()));
+            }
+            Long replayed = replayedEdit(user, origin, createKey, steps);
+            if (replayed != null) {
+                return WorkCreated.saved(replayed, store.savedIds(createKey, replayed));
             }
             requireTexts(steps);
             List<Integer> order = orderOf(steps);
@@ -121,7 +124,7 @@ public class WorkDelegations {
             Plan plan = planOf(user, steps, order);
             if (target.workId() == null) {
                 Long created = scheduler.create(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news());
-                return WorkCreated.saved(created, store.savedIds(createKey));
+                return WorkCreated.saved(created, store.savedIds(createKey, created));
             }
             Set<Long> resets = resetsOf(target, steps);
             Set<Long> held = new LinkedHashSet<>(resets);
@@ -146,6 +149,25 @@ public class WorkDelegations {
         } catch (StepsRefused ex) {
             return ex.result;
         }
+    }
+
+
+    /**
+     * 고침만 있는 같은 요청이 먼저 처리됐으면 그 일 번호다. 새 줄이 없어 {@code create_key} 로 알아보지 못하므로 고친 줄의 {@code edit_key} 로 본다.
+     * 검사를 다시 거치지 않아 처음과 같은 답을 준다. 요청자의 그 대화의 일이 아니면 null 이다.
+     */
+    private Long replayedEdit(CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> steps) {
+        String first = createKey + ":0";
+        return steps.stream()
+            .map(WorkStep::replaces)
+            .filter(Objects::nonNull)
+            .findFirst()
+            .flatMap(subtasks::findById)
+            .filter(row -> owned(user, origin, row))
+            .map(row -> subtasks.findByWorkIdOrderBySeqAsc(row.workId()))
+            .filter(rows -> rows.stream().anyMatch(row -> first.equals(row.editKey())))
+            .map(rows -> rows.getFirst().workId())
+            .orElse(null);
     }
 
 
@@ -378,7 +400,7 @@ public class WorkDelegations {
                 // 고침만 있는 요청은 새 줄이 없어 고친 줄에 남긴 키로 같은 요청을 알아본다
                 if (subtasks.findByCreateKey(createKey + ":0").isPresent()
                     || rows.stream().anyMatch(row -> (createKey + ":0").equals(row.editKey()))) {
-                    return new WorkSaved(workId, savedIds(createKey, workId), WorkSaved.NONE, null);
+                    return new WorkSaved(workId, store.savedIds(createKey, workId), WorkSaved.NONE, null);
                 }
                 if (rows.isEmpty() || rows.getFirst().workFinishedAt() != null || rows.getFirst().workStoppedAt() != null) {
                     return WorkSaved.refused(Refusal.WORK_FINISHED);
@@ -427,24 +449,9 @@ public class WorkDelegations {
         } catch (DataIntegrityViolationException ex) {
             log.info("같은 요청의 하위 작업이 먼저 더해졌다 userId={}", userId);
             return subtasks.findByCreateKey(createKey + ":0")
-                .map(row -> new WorkSaved(row.workId(), savedIds(createKey, row.workId()), WorkSaved.NONE, null))
+                .map(row -> new WorkSaved(row.workId(), store.savedIds(createKey, row.workId()), WorkSaved.NONE, null))
                 .orElseThrow(() -> ex);
         }
-    }
-
-
-    /** 그 요청이 저장하거나 고친 하위 작업 번호다. 새 줄은 만든 키, 고친 줄은 고친 키의 순번 순이다. */
-    private List<Long> savedIds(String createKey, Long workId) {
-        Map<Integer, Long> byPosition = new TreeMap<>();
-        String prefix = createKey + ":";
-        for (DelegatedSubtask row : subtasks.findByWorkIdOrderBySeqAsc(workId)) {
-            for (String key : new String[] {row.createKey(), row.editKey()}) {
-                if (key != null && key.startsWith(prefix) && key.substring(prefix.length()).chars().allMatch(Character::isDigit)) {
-                    byPosition.put(Integer.parseInt(key.substring(prefix.length())), row.id());
-                }
-            }
-        }
-        return List.copyOf(byPosition.values());
     }
 
 

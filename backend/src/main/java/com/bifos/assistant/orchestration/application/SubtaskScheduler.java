@@ -70,8 +70,11 @@ public class SubtaskScheduler {
     private final BackgroundTasks backgroundTasks;
     private final Clock clock;
     private final AtomicBoolean sweeping = new AtomicBoolean();
-    /** 사람의 고침으로 다시 줄 섰지만 옛 넘기기와 승인을 아직 정리하지 않아 시작하지 않을 줄이다. 서버 한 대 전제다. */
-    private final Set<Long> held = ConcurrentHashMap.newKeySet();
+    /**
+     * 사람의 고침으로 다시 줄 섰지만 옛 넘기기와 승인을 아직 정리하지 않아 시작하지 않을 줄과 붙잡은 요청 수다. 고침이 겹치면 마지막 요청이 풀 때까지
+     * 붙잡는다. 서버 한 대 전제다.
+     */
+    private final Map<Long, Integer> held = new ConcurrentHashMap<>();
 
 
     @PostConstruct
@@ -209,7 +212,7 @@ public class SubtaskScheduler {
                 continue;
             }
             // 사람의 고침으로 다시 줄 선 줄은 옛 정리가 끝나고 옛 실행이 멈출 때까지 시작하지 않는다. 같은 session 에 두 실행이 함께 돌지 않게 한다
-            if (held.contains(row.id()) || subtaskExecutions.countRunning(row.id()) > 0) {
+            if (held.containsKey(row.id()) || subtaskExecutions.countRunning(row.id()) > 0) {
                 continue;
             }
             if (!store.start(row.id())) {
@@ -368,13 +371,13 @@ public class SubtaskScheduler {
 
     /** 그 줄들의 시작을 붙잡는다. 고친 줄의 옛 넘기기와 승인을 정리하기 전에 부른다. */
     void holdStart(Collection<Long> subtaskIds) {
-        held.addAll(subtaskIds);
+        subtaskIds.forEach(id -> held.merge(id, 1, Integer::sum));
     }
 
 
     /** 붙잡은 시작을 놓는다. 부르는 쪽이 이어서 차례를 정한다. */
     void releaseStart(Collection<Long> subtaskIds) {
-        held.removeAll(subtaskIds);
+        subtaskIds.forEach(id -> held.computeIfPresent(id, (key, count) -> count > 1 ? count - 1 : null));
     }
 
 

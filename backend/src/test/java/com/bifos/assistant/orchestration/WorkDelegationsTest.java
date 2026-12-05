@@ -204,6 +204,10 @@ class WorkDelegationsTest extends SubtaskTestSupport {
         assertThat(mixedOnce.subtaskIds()).hasSize(2).contains(row(workId, 1).id());
         assertThat(mixedTwice.subtaskIds()).isEqualTo(mixedOnce.subtaskIds());
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(3);
+        scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, first);
+        assertThat(works.create(dad, origin, "replay-redo", redoOnly, workId).subtaskIds())
+            .as("고친 줄을 그 뒤 그만뒀어도 같은 요청은 검사를 다시 거치지 않고 처음과 같은 답이다")
+            .isEqualTo(once.subtaskIds());
         List.of("[Q1]", "[Q2]", "[Q3]").forEach(this::release);
     }
 

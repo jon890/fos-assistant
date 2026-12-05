@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -86,16 +87,18 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     }
 
 
-    /** 그 요청이 저장한 하위 작업 번호다. 저장한 순서다. */
-    List<Long> savedIds(String createKey) {
-        List<Long> ids = new ArrayList<>();
-        for (int seq = 0;; seq++) {
-            var row = subtasks.findByCreateKey(keyOf(createKey, seq));
-            if (row.isEmpty()) {
-                return ids;
+    /** 그 요청이 저장하거나 고친 하위 작업 번호다. 새 줄은 만든 키, 고친 줄은 고친 키의 순번 순이다. */
+    List<Long> savedIds(String createKey, Long workId) {
+        Map<Integer, Long> byPosition = new TreeMap<>();
+        String prefix = createKey + ":";
+        for (DelegatedSubtask row : subtasks.findByWorkIdOrderBySeqAsc(workId)) {
+            for (String key : new String[] {row.createKey(), row.editKey()}) {
+                if (key != null && key.startsWith(prefix) && key.substring(prefix.length()).chars().allMatch(Character::isDigit)) {
+                    byPosition.put(Integer.parseInt(key.substring(prefix.length())), row.id());
+                }
             }
-            ids.add(row.get().id());
         }
+        return List.copyOf(byPosition.values());
     }
 
 
