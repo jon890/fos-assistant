@@ -13,7 +13,7 @@ export type SlotCard = {
 /** 그 질문 메시지 아래에 붙일 카드다. 맡긴 답이 있는 카드는 답 아래에 붙으므로 빼낸다. */
 export function questionTaskCards<T extends SlotCard>(
   cards: readonly T[],
-  messageId: number,
+  messageId: number | string,
 ): T[] {
   return cards.filter(
     (card) =>
@@ -37,4 +37,55 @@ export function looseTaskCards<T extends SlotCard>(
     if (card.anchorMessageId === null) return true;
     return active(card) && !shownQuestions.has(card.anchorMessageId);
   });
+}
+
+/** 화면에 보이는 답의 실행 번호와 사람 메시지 번호다. 답을 받는 중이면 그 실행 번호도 보이는 답으로 친다. */
+export function shownAnchors(
+  visible: readonly {
+    turn: { role: string; id?: unknown; executionId?: unknown };
+  }[],
+  liveExecutionId: number | null,
+): { shownAnswers: Set<number>; shownQuestions: Set<number> } {
+  const shownAnswers = new Set<number>();
+  const shownQuestions = new Set<number>();
+  for (const { turn } of visible) {
+    if (turn.role === "ASSISTANT" && typeof turn.executionId === "number")
+      shownAnswers.add(turn.executionId);
+    if (turn.role === "USER" && typeof turn.id === "number")
+      shownQuestions.add(turn.id);
+  }
+  if (liveExecutionId !== null) shownAnswers.add(liveExecutionId);
+  return { shownAnswers, shownQuestions };
+}
+
+/** 대화 흐름(답이나 질문 아래)에 그릴 카드다. 붙을 자리가 화면에 있거나 진행 중인 카드다. */
+export function flowTaskCards<T extends SlotCard>(
+  cards: readonly T[],
+  shownAnswers: ReadonlySet<number>,
+  shownQuestions: ReadonlySet<number>,
+  active: (card: T) => boolean,
+): T[] {
+  return cards.filter((card) => {
+    if (card.answerExecutionId !== null)
+      return shownAnswers.has(card.answerExecutionId) || active(card);
+    if (
+      card.anchorMessageId !== null &&
+      shownQuestions.has(card.anchorMessageId)
+    )
+      return true;
+    return active(card);
+  });
+}
+
+/** 대화 흐름(답이나 질문 아래)에 그릴 카드와 대화 끝에 둘 카드다. */
+export function taskCardPlaces<T extends SlotCard>(
+  cards: readonly T[],
+  shownAnswers: ReadonlySet<number>,
+  shownQuestions: ReadonlySet<number>,
+  active: (card: T) => boolean,
+): { flow: T[]; loose: T[] } {
+  return {
+    flow: flowTaskCards(cards, shownAnswers, shownQuestions, active),
+    loose: looseTaskCards(cards, shownAnswers, shownQuestions, active),
+  };
 }

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  flowTaskCards,
   looseTaskCards,
   questionTaskCards,
+  shownAnchors,
 } from "../../src/lib/task-card-slots.ts";
 
 type Card = {
@@ -69,4 +71,29 @@ test("맡긴 답의 카드는 그 답이 화면 밖이고 진행 중일 때만 �
     keys(looseTaskCards([ANSWER], new Set([3]), new Set(), active)),
     [],
   );
+});
+
+test("질문이 화면에 있으면 끝난 스킬 카드도 질문 아래에 남고, 화면 밖이면 진행 중인 카드만 흐름에 남는다", () => {
+  assert.deepEqual(
+    keys(flowTaskCards(CARDS, new Set([3]), new Set([40]), active)),
+    ["answer", "skill", "skill-done"],
+  );
+  assert.deepEqual(
+    keys(flowTaskCards(CARDS, new Set(), new Set(), active)),
+    ["answer", "skill"],
+  );
+});
+
+test("보이는 답의 실행 번호와 사람 메시지 번호를 나눠 모으고 받는 중인 답도 보이는 답으로 친다", () => {
+  const { shownAnswers, shownQuestions } = shownAnchors(
+    [
+      { turn: { role: "USER", id: 40 } },
+      { turn: { role: "ASSISTANT", id: 41, executionId: 3 } },
+      { turn: { role: "USER", id: "local-1" } },
+    ],
+    9,
+  );
+
+  assert.deepEqual([...shownAnswers], [3, 9]);
+  assert.deepEqual([...shownQuestions], [40]);
 });

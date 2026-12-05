@@ -301,18 +301,13 @@ export function MessageList({
                             : undefined
                         }
                       />
-                      {turn.role === "USER" &&
-                      typeof turn.id === "number" &&
-                      renderQuestionTasks
-                        ? renderQuestionTasks(turn.id)
-                        : null}
-                      {turn.role === "ASSISTANT" && renderTasks
-                        ? renderTasks(
+                      {turn.role === "ASSISTANT"
+                        ? renderTasks?.(
                             pendingAssistant
                               ? liveExecutionId
                               : turn.executionId,
                           )
-                        : null}
+                        : renderQuestionTasks?.(turn.id)}
                       {turn.role === "ASSISTANT" &&
                       typeof turn.executionId === "number" &&
                       capturesChanged ? (
