@@ -58,7 +58,7 @@ local 셸은 Hermes 프로세스의 사용자로 돌아 다른 profile 의 `.env
   - **연결이 붙은 기본 에이전트에서 READ 결과를 셸이 인터넷으로 보낼 수 있다.** [커넥터 READ 데이터의 흐름](../features/connectors/connector-policy/README.md) 의 RF-08 이다. 지금까지는 관리자가 셸을 켠 에이전트에만 있던 길이 모든 기본 에이전트로 넓어진다. web 의 RF-09 는 2026-10-08 사용자 결정 #320 으로 이미 감당하기로 했다.
   - `execute_code` 는 [ADR-20261008 / execute-code-unattended](../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 에 따라 실행 공간에서 승인 없이 돈다.
   - 같은 사용자의 에이전트끼리 `/workspace` 를 함께 쓴다. 웹 도구가 없는 에이전트가 쓴 파일도 기본 에이전트의 셸이 읽어 보낼 수 있다.
-  - (2026-12-03 에 대체됨) 에이전트 주인은 셸 계열을 스스로 끄지 못하고, 셸 계열이 켜진 기본 에이전트는 주인을 바꾸지 못했다. 지금은 셸 계열이 주인 등급이라 주인이 켜고 끄며, 주인을 바꾸면 새 주인의 실행 공간으로 다시 저장한다([ADR-20261203 / open-tool-tiers](ADR-20261203-open-tool-tiers.md)).
+  - (2026-12-03 에 대체됨) 에이전트 주인은 셸 계열을 스스로 끄지 못하고, 셸 계열이 켜진 기본 에이전트는 주인을 바꾸지 못했다. 지금은 셸 계열이 주인 등급이라 주인이 켜고 끄며, 주인은 바꿀 수 없다([ADR-20261203 / open-tool-tiers](ADR-20261203-open-tool-tiers.md), [ADR-20261205 / no-agent-owner-change](ADR-20261205-no-agent-owner-change.md)).
   - **운영이 정책에 profile 을 등록하기 전에 첫 로그인하면 web 만 켜진다.** 등록한 뒤 관리자가 에이전트 도구 화면에서 셸 계열을 켠다. 등록하지 않은 채 관리자가 켜면 ADR-086 대로 local 로 켜지므로, 반드시 등록을 먼저 한다.
   - **plugin 을 Control Plane 보다 먼저 배포한다.** 옛 plugin 은 `require_sandbox` 를 몰라 400 으로 거절하고, 그때 Control Plane 은 아무 도구도 켜지 않고 경고만 남긴다. 사람의 도구 저장은 이 칸을 싣지 않아 영향이 없다.
   - 기존 기본 에이전트에는 적용되지 않는다. 관리자 도구 화면에서 켠다. 절차는 운영 저장소가 갖는다.

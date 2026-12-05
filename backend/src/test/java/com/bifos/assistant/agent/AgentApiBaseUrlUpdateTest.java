@@ -10,11 +10,8 @@ import com.bifos.assistant.runtime.application.AgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,7 +37,6 @@ import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.application.port.ProfileProvisioning;
 import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
 import com.bifos.assistant.hermes.application.port.HermesProfileRunGate;
-import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.agent.domain.Agent;
@@ -56,19 +52,15 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.mockito.InOrder;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.client.HttpClientErrorException;
 
 /** 관리 화면이 에이전트를 등록하고 Hermes 주소를 고치는 길을 검사한다. */
 class AgentApiBaseUrlUpdateTest {
@@ -334,7 +326,7 @@ class AgentApiBaseUrlUpdateTest {
     @Test
     @DisplayName("그룹 에이전트를 끄는 요청은 도구를 읽지 않는다")
     void skipsToolReadWhenDisablingGroupAgent() {
-        AdminAgentView view = controller.update("dad", new UpdateAgentRequest(false, AgentVisibility.GROUP, null, null, null));
+        AdminAgentView view = controller.update("dad", new UpdateAgentRequest(false, AgentVisibility.GROUP, null, null));
 
         assertThat(view.enabled()).isFalse();
         verifyNoInteractions(hermesToolsets);
@@ -354,213 +346,6 @@ class AgentApiBaseUrlUpdateTest {
 
         assertThat(agent.enabled()).isFalse();
         verify(agents, never()).save(agent);
-    }
-
-
-    @Test
-    @DisplayName("셸이나 사진 계열만 켜진 에이전트도 주인을 바꾸고 새 주인의 실행 공간으로 다시 저장한다")
-    void changesOwnerAndRewritesSandboxForNewOwner() {
-        for (List<String> enabled : List.of(List.of("terminal", "web"), List.of("vision"), List.of("image_gen"))) {
-            agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-            AppUser next = owner(2L);
-            when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-            when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(enabled);
-
-            controller.update(
-                "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
-
-            assertThat(agent.ownerUserId()).as(enabled.toString()).isEqualTo(2L);
-            List<String> desired = new ArrayList<>(enabled);
-            desired.add("fos-assistant");
-            verify(hermesToolsets).writeApiServerInSandbox("dad", desired, "u2");
-        }
-    }
-
-
-    @Test
-    @DisplayName("정책 밖 profile 이라 새 주인의 공간으로 옮기지 못하면 주인을 바꾸지 않는다")
-    void keepsOwnerWhenSandboxCannotMove() {
-        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-        AppUser next = owner(2L);
-        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
-        doThrow(new HermesRequestRejected(
-            ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "unlisted", new HttpClientErrorException(HttpStatus.CONFLICT), true))
-                .when(hermesToolsets)
-                .writeApiServerInSandbox(anyString(), anyList(), anyString());
-
-        assertThatThrownBy(() -> controller.update(
-            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null)))
-                .isInstanceOf(ApiException.class)
-                .extracting(ex -> ((ApiException)ex).code())
-                .isEqualTo(ErrorCode.AGENT_SANDBOX_UNAVAILABLE);
-
-        verify(agents, never()).save(agent);
-    }
-
-
-    @Test
-    @DisplayName("주인 바꾸기는 Hermes 를 쓰기 전에 그 profile 의 새 실행을 막고 커밋한 뒤에 푼다")
-    void blocksRunsUntilOwnerChangeCommits() {
-        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-        AppUser next = owner(2L);
-        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
-
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
-
-        InOrder order = inOrder(runGate, hermesToolsets);
-        order.verify(runGate).close("dad");
-        order.verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u2");
-        verify(runGate, never()).open(anyString());
-
-        complete(TransactionSynchronization.STATUS_COMMITTED);
-
-        verify(runGate).open("dad");
-        verify(hermesToolsets, never()).writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
-    }
-
-
-    @Test
-    @DisplayName("주인 바꾸기를 커밋하지 못하면 옛 주인의 실행 공간으로 다시 저장한 뒤 실행을 푼다")
-    void restoresPreviousOwnerSandboxWhenCommitFails() {
-        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-        AppUser next = owner(2L);
-        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
-
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
-        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
-
-        InOrder order = inOrder(runGate, hermesToolsets);
-        order.verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u2");
-        order.verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u1");
-        order.verify(runGate).open("dad");
-    }
-
-
-    @Test
-    @DisplayName("옛 주인의 실행 공간으로 되돌리지 못해도 그 profile 의 실행 막기를 푼다")
-    void reopensRunsWhenRestoreFails() {
-        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-        AppUser next = owner(2L);
-        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
-        doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"))
-            .when(hermesToolsets)
-            .writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
-
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
-        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
-
-        verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u1");
-        verify(runGate).open("dad");
-    }
-
-
-    @Test
-    @DisplayName("Hermes 를 읽지 못해 실패한 주인 바꾸기는 실행을 막지 않고 아무것도 쓰지 않는다")
-    void doesNotBlockRunsWhenReadFails() {
-        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-        AppUser next = owner(2L);
-        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
-
-        assertThatThrownBy(() -> controller.update(
-            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null)))
-                .isInstanceOf(ApiException.class);
-        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
-
-        verify(runGate, never()).close(anyString());
-        verify(hermesToolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
-    }
-
-
-    @Test
-    @DisplayName("정책 밖이라 Hermes 가 바뀌지 않은 주인 바꾸기는 되돌리는 쓰기 없이 실행을 푼다")
-    void reopensRunsWithoutRestoreWhenUnlisted() {
-        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-        AppUser next = owner(2L);
-        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
-        doThrow(new HermesRequestRejected(
-            ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "unlisted", new HttpClientErrorException(HttpStatus.CONFLICT), true))
-                .when(hermesToolsets)
-                .writeApiServerInSandbox(anyString(), anyList(), anyString());
-
-        assertThatThrownBy(() -> controller.update(
-            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null)))
-                .isInstanceOf(ApiException.class);
-        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
-
-        verify(hermesToolsets, never()).writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
-        verify(runGate).open("dad");
-    }
-
-
-    @Test
-    @DisplayName("커밋 여부를 모르면 되돌리는 쓰기 없이 실행을 푼다")
-    void reopensRunsWithoutRestoreWhenOutcomeUnknown() {
-        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-        AppUser next = owner(2L);
-        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
-
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
-        complete(TransactionSynchronization.STATUS_UNKNOWN);
-
-        verify(hermesToolsets, never()).writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
-        verify(runGate).open("dad");
-    }
-
-
-    @Test
-    @DisplayName("Hermes 쓰기가 실패해 되돌려진 주인 바꾸기도 옛 주인 키로 다시 저장하고 실행을 푼다")
-    void reopensRunsWhenSandboxWriteFails() {
-        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-        AppUser next = owner(2L);
-        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
-        doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"))
-            .when(hermesToolsets)
-            .writeApiServerInSandbox(anyString(), anyList(), eq("u2"));
-
-        assertThatThrownBy(() -> controller.update(
-            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null)))
-                .isInstanceOf(ApiException.class);
-        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
-
-        verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u1");
-        verify(runGate).open("dad");
-    }
-
-
-    @Test
-    @DisplayName("셸 도구가 꺼진 에이전트는 주인을 바꿔 저장한다")
-    void changesOwnerWhenShellToolsetsOff() {
-        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-        AppUser next = owner(2L);
-        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("web", "fos-assistant"));
-
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
-
-        assertThat(agent.ownerUserId()).isEqualTo(2L);
-    }
-
-
-    @Test
-    @DisplayName("실행 공간을 쓰지 않는 개인 전용 도구만 켜졌으면 주인을 바꿀 수 있다")
-    void changesOwnerWhenOnlyNonSandboxPrivateToolsetsOn() {
-        agent.changeAccess(true, AgentVisibility.PRIVATE, 1L);
-        AppUser next = owner(2L);
-        when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad"))
-            .thenReturn(List.of("browser", "session_search", "fos-assistant"));
-
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
-
-        assertThat(agent.ownerUserId()).isEqualTo(2L);
     }
 
 
@@ -593,6 +378,6 @@ class AgentApiBaseUrlUpdateTest {
 
 
     private static UpdateAgentRequest request(String apiBaseUrl) {
-        return new UpdateAgentRequest(true, AgentVisibility.GROUP, null, apiBaseUrl, null);
+        return new UpdateAgentRequest(true, AgentVisibility.GROUP, apiBaseUrl, null);
     }
 }

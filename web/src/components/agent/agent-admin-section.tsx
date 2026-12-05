@@ -43,8 +43,7 @@ export function AgentAdminSection({ initialAgent, visibility }: Props) {
       const response = await updateAdminAgent(agent.code, {
         enabled: changes.enabled ?? agent.enabled,
         visibility,
-        // 공개 범위와 주인은 바꾸지 않는다. 주인을 비워 보내 기존 주인을 그대로 둔다.
-        ownerEmail: null,
+        // 공개 범위는 바꾸지 않는다. 주인은 바꿀 수 없다.
         apiBaseUrl: changes.apiBaseUrl,
       });
       if (!response.ok) {

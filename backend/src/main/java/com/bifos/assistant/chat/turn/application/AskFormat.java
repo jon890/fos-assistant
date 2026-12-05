@@ -28,9 +28,9 @@ public final class AskFormat {
             </ask>
 
             - 태그 하나를 한 줄에 쓴다. 코드 블록 안에 두지 않는다
-            - question 은 네 개까지 둔다. 선택지는 그 question 바로 아래에 여섯 개까지 둔다
+            - question 은 네 개까지 둔다. 선택지는 그 question 줄 바로 아래 줄에 여섯 개까지 둔다. option 은 question 의 형제 줄이고, question 안에 넣지 않는다. question 은 한 줄로 닫고 뒤에 닫는 줄을 따로 두지 않는다
             - header 는 40자, 묻는 문장은 400자, 선택지는 120자, description 은 240자 안에서 쓴다
-            - 한 question 안에 같은 이름의 선택지를 두지 않는다
+            - 같은 question 아래 선택지끼리 이름이 겹치지 않게 한다
             - 속성 값에 큰따옴표가 필요하면 &quot; 로 쓴다
             - 여럿을 고를 수 있으면 question 에 multiple="true" 를 붙인다
             - 선택지마다 뜻을 보여 주는 emoji 를 그림 문자 하나로 붙일 수 있다. 글자나 여러 이모지를 넣지 않는다

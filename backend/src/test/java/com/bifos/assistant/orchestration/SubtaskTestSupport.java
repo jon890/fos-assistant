@@ -49,7 +49,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /**
  * 하위 작업 통합 검사의 공통 준비다. 대역 Hermes 는 지시에 든 표지마다 문을 두어 그 실행을 붙잡고, 문을 열면 {@code <표지> 결과} 로 끝난다.
  *
- * <p>일을 만드는 MCP 도구는 아직 없어 {@link SubtaskScheduler#create} 로 바로 저장한다. 맡긴 답의 실행은 사람 turn 하나로 만든다.
+ * <p>MCP 도구를 거치지 않는 검사는 {@link SubtaskScheduler#create} 로 바로 저장한다. 맡긴 답의 실행은 사람 turn 하나로 만든다.
  *
  * <p>마무리한 일은 결과 답을 연다. 깨우기가 꺼진 검사에서는 그 일이 실행 없는 실패 묶음으로 남는다.
  */
@@ -166,7 +166,7 @@ abstract class SubtaskTestSupport {
     void answerByMarks() {
         stub().willAnswer(command -> {
             if (command.input().contains(RESULT_ANSWER)) {
-                return result("run-" + UUID.randomUUID(), "completed", "결과 답");
+                return result(command.sessionId(), "completed", "결과 답");
             }
             // 앞 결과 단락에는 앞 줄의 표지가 다시 나온다. 그 표지에 걸리지 않게 지시 부분만 본다.
             String instruction = instructionOf(command.input());
@@ -174,10 +174,10 @@ abstract class SubtaskTestSupport {
                 if (instruction.contains(gate.getKey())) {
                     await(gate.getValue());
                     String status = failing.contains(gate.getKey()) ? "failed" : "completed";
-                    return result("run-" + UUID.randomUUID(), status, gate.getKey() + " 결과");
+                    return result(command.sessionId(), status, gate.getKey() + " 결과");
                 }
             }
-            return result("run-" + UUID.randomUUID(), "completed", "다른 답");
+            return result(command.sessionId(), "completed", "다른 답");
         });
     }
 
@@ -277,8 +277,9 @@ abstract class SubtaskTestSupport {
     }
 
 
-    private static HermesRunResult result(String runId, String status, String output) {
-        return HermesRunResult.of(runId, "session-" + runId, status, output, "model", "provider", TokenUsage.empty());
+    /** 실제 Hermes 처럼 보낸 session 을 그대로 돌려준다. 압축으로 session 이 바뀌는 경우는 그 검사가 따로 답을 정한다. */
+    static HermesRunResult result(String sessionId, String status, String output) {
+        return HermesRunResult.of("run-" + UUID.randomUUID(), sessionId, status, output, "model", "provider", TokenUsage.empty());
     }
 
 

@@ -139,6 +139,13 @@ public class AgentExecution {
     @Column(name = "progress_key_id", insertable = false, updatable = false)
     private Long progressKeyId;
 
+    /** 맡긴 일 카드의 작업 이름과 그 key. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. 테스트 스키마가 엔티티로 만들어져 읽기 전용으로 매핑한다. */
+    @Column(name = "task_title", length = 1024, insertable = false, updatable = false)
+    private String taskTitle;
+
+    @Column(name = "task_title_key_id", insertable = false, updatable = false)
+    private Long taskTitleKeyId;
+
     /** 속한 하위 작업(multi-task-card 설계). 시작할 때 {@code SubtaskExecutionRepository} 가 적고 엔티티 저장은 덮지 않는다. */
     @Column(name = "subtask_id", insertable = false, updatable = false)
     private Long subtaskId;

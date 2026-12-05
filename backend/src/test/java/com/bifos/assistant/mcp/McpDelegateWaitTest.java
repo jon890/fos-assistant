@@ -19,6 +19,7 @@ import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -90,6 +91,9 @@ class McpDelegateWaitTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    ExecutionProgress progress;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private final CountDownLatch release = new CountDownLatch(1);
@@ -138,6 +142,29 @@ class McpDelegateWaitTest {
         AgentExecution child = awaitFinished(result.path("execution_id").asLong());
         assertThat(child.resultDeliveredAt()).as("받아 간 결과는 깨우기가 다시 열지 않는다").isNotNull();
         assertThat(child.resultReceivedByExecutionId()).isEqualTo(parent.id());
+    }
+
+
+    @Test
+    @DisplayName("title 을 주면 맡긴 실행 줄에 작업 이름이 한 번 적히고, 글이 아닌 title 은 거절한다")
+    void recordsTaskTitle() throws Exception {
+        stub().willAnswer(McpDelegateWaitTest::completed);
+        holdChild();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+
+        JsonNode result = result(send(toolCall(arguments("두유를 사 줘").put("wait", false).put("title", " 두유\n주문 "),
+            McpCallSigner.context(token, "agent_delegate", root, root, "call_" + UUID.randomUUID()))));
+
+        long executionId = result.path("execution_id").asLong();
+        assertThat(progress.titles(List.of(executions.findById(executionId).orElseThrow())))
+            .containsEntry(executionId, "두유 주문");
+        HttpResponse<String> bad = send(toolCall(arguments("두유를 사 줘").put("title", 7),
+            McpCallSigner.context(token, "agent_delegate", root, root, "call_" + UUID.randomUUID())));
+        assertThat(json.readTree(bad.body()).path("result").path("isError").asBoolean()
+            || json.readTree(bad.body()).has("error")).as("본문: %s", bad.body()).isTrue();
+        release.countDown();
+        awaitFinished(executionId);
     }
 
 
