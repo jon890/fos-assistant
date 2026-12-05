@@ -19,6 +19,10 @@ public interface SubtaskStepRow {
     String getToolName();
 
 
+    /** Hermes 가 적은 도구 이름이다. 중계 도구 줄은 중계 도구의 이름이다. 실행 기록 화면처럼 덧붙임 공개 판단에 쓴다. */
+    String getRecordedToolName();
+
+
     String getDetail();
 
 

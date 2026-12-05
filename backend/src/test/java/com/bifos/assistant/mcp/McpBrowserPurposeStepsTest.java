@@ -30,19 +30,25 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeCdpTargets;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
+import com.bifos.assistant.usage.execution.application.SubtaskSteps;
 import com.bifos.assistant.usage.execution.application.dto.SubtaskStepView;
 import com.bifos.assistant.usage.execution.application.dto.SubtaskStepsView;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -183,15 +189,17 @@ class McpBrowserPurposeStepsTest {
 
 
     @Test
-    @DisplayName("purpose 가 글이 아니거나 너무 길면 인자 오류이고 목적을 맡기지 않는다")
+    @DisplayName("purpose 가 글이 아니거나 200자(코드 포인트)를 넘으면 인자 오류이고 목적을 맡기지 않는다")
     void malformedPurposeIsInvalidParams() throws Exception {
         JsonNode number = call("browser_tab_open", "call-number", json.createObjectNode().put("url", "https://www.linkedin.com/").put("purpose", 3));
         JsonNode longer = call("browser_page_read", "call-long", json.createObjectNode().put("tab_id", "TAB1").put("purpose", "가".repeat(201)));
+        JsonNode emoji = call("browser_page_read", "call-emoji", json.createObjectNode().put("tab_id", "TAB1").put("purpose", "😀".repeat(200)));
         attachRunToLine();
         completed("mcp__fos_ctx__browser_tab_open", "call-number", 1);
 
         assertThat(number.path("error").path("code").asInt()).isEqualTo(-32602);
         assertThat(longer.path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(emoji.path("error").path("code").asInt()).as("상한은 스키마처럼 코드 포인트로 센다").isNotEqualTo(-32602);
         assertThat(reads.steps(current(dad), conversation.id(), line.workId(), line.id()).steps())
             .singleElement().satisfies(step -> assertThat(step.purpose()).isNull());
     }
@@ -220,6 +228,62 @@ class McpBrowserPurposeStepsTest {
             () -> reads.result(current(dad), conversation.id(), line.workId(), line.id() + 1_000_000));
         assertThat(hidden).allSatisfy(read -> assertThatThrownBy(read::run).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND)));
+    }
+
+
+    @Test
+    @DisplayName("중계 도구로 부른 브라우저 줄의 덧붙임은 실행 기록 화면처럼 중계 도구 이름으로 판단해 MEMBER 에게 숨긴다. 이름은 실제로 부른 도구다")
+    void relayedBrowserDetailFollowsTheRecordedTool() {
+        attachRunToLine();
+        ExecutionEvent direct = completed("mcp__fos_ctx__browser_tab_open", "call-direct", 1);
+        ExecutionEvent relayed = completed(ExecutionEvent.BRIDGE_TOOL, "call-relay", 2);
+        jdbc.update("UPDATE execution_event SET detail = 'linkedin.com' WHERE id IN (?, ?)", direct.id(), relayed.id());
+        jdbc.update("UPDATE execution_event SET called_tool_name = 'mcp__fos_ctx__browser_tab_open' WHERE id = ?", relayed.id());
+
+        SubtaskStepsView view = reads.steps(current(dad), conversation.id(), line.workId(), line.id());
+
+        assertThat(view.steps()).extracting(SubtaskStepView::toolName)
+            .containsExactly("mcp__fos_ctx__browser_tab_open", "mcp__fos_ctx__browser_tab_open");
+        assertThat(view.steps()).extracting(SubtaskStepView::detail).containsExactly("linkedin.com", null);
+    }
+
+
+    @Test
+    @DisplayName("HTTP 로는 대화의 공개 번호로 읽고, 남의 대화는 404 이며, 상한을 넘는 줄은 자르고 알리고, 풀지 못한 목적은 비운다")
+    void stepsOverHttp() throws Exception {
+        attachRunToLine();
+        ExecutionEvent broken = completed("mcp__fos_ctx__browser_tab_open", "call-broken", 1);
+        jdbc.update("UPDATE execution_event SET purpose_text = 'not-a-sealed-value', purpose_key_id = 1 WHERE id = ?", broken.id());
+        for (int i = 0; i < SubtaskSteps.MAX_STEPS; i++) {
+            events.save(ExecutionEvent.builder().executionId(run.id()).sequence(i + 2).eventType(ExecutionEventType.TOOL_COMPLETED)
+                .toolName("mcp__fos_ctx__browser_tabs").occurredAt(Instant.now()).build());
+        }
+        AppUser mom = users.save(AppUser.of("purpose-mom-" + UUID.randomUUID() + "@example.com", "엄마", 4474L, UserRole.MEMBER));
+        AllowedPerson momAccess = people.save(AllowedPerson.of(mom.email(), mom.displayName(), "purpose-mom-" + mom.id()));
+        try {
+            HttpResponse<String> own = get(dad, "/steps");
+            HttpResponse<String> others = get(mom, "/steps");
+
+            assertThat(own.statusCode()).as(own.body()).isEqualTo(200);
+            JsonNode body = json.readTree(own.body());
+            assertThat(body.path("truncated").asBoolean()).isTrue();
+            assertThat(body.path("steps")).hasSize(SubtaskSteps.MAX_STEPS);
+            assertThat(body.path("steps").get(0).path("purpose").isNull()).as(body.path("steps").get(0).toString()).isTrue();
+            assertThat(others.statusCode()).isEqualTo(404);
+            assertThat(get(mom, "/result").statusCode()).isEqualTo(404);
+        } finally {
+            people.delete(momAccess);
+        }
+    }
+
+
+    private HttpResponse<String> get(AppUser user, String suffix) throws Exception {
+        Instant now = Instant.now();
+        String jwt = Jwts.builder().subject(user.email()).issuedAt(Date.from(now)).expiration(Date.from(now.plusSeconds(600)))
+            .signWith(Keys.hmacShaKeyFor("test-secret-test-secret-test-secret-test-secret".getBytes(StandardCharsets.UTF_8))).compact();
+        return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/chat/conversations/"
+            + conversation.publicId() + "/works/" + line.workId() + "/subtasks/" + line.id() + suffix))
+            .header("Authorization", "Bearer " + jwt).GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 
 

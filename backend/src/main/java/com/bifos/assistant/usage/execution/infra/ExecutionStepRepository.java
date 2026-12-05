@@ -40,7 +40,7 @@ public interface ExecutionStepRepository extends Repository<ExecutionEvent, Long
     @Query(
         value = """
                 select e.id as eventId, e.execution_id as executionId, a.user_id as userId,
-                       coalesce(e.called_tool_name, e.tool_name) as toolName, e.detail as detail, e.failed as failed,
+                       coalesce(e.called_tool_name, e.tool_name) as toolName, e.tool_name as recordedToolName, e.detail as detail, e.failed as failed,
                        e.error_type as errorType, e.purpose_text as purpose, e.purpose_key_id as purposeKeyId
                   from execution_event e
                   join agent_execution a on a.id = e.execution_id

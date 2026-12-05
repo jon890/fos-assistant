@@ -137,7 +137,7 @@ public class McpBrowserTabCalls {
 
     /**
      * 선택 인자 {@code purpose} 를 떼어 나머지 인자를 돌려준다. 있으면 그 호출의 조작 목적으로 맡긴다. 인자가 객체가 아니거나 {@code purpose} 가 글이
-     * 아니거나 {@link McpBrowserTabTools#MAX_PURPOSE} 자를 넘으면 빈 값이고 인자 오류다.
+     * 아니거나 {@link McpBrowserTabTools#MAX_PURPOSE} 자(코드 포인트, 스키마의 maxLength 와 같은 단위)를 넘으면 빈 값이고 인자 오류다.
      */
     private Optional<JsonNode> withoutPurpose(McpCaller caller, JsonNode arguments) {
         if (!(arguments instanceof ObjectNode object)) {
@@ -147,7 +147,8 @@ public class McpBrowserTabCalls {
         if (purpose == null) {
             return Optional.of(object);
         }
-        if (!purpose.isString() || purpose.asString().isEmpty() || purpose.asString().length() > McpBrowserTabTools.MAX_PURPOSE) {
+        if (!purpose.isString() || purpose.asString().isEmpty()
+            || purpose.asString().codePointCount(0, purpose.asString().length()) > McpBrowserTabTools.MAX_PURPOSE) {
             return Optional.empty();
         }
         ObjectNode rest = object.deepCopy();

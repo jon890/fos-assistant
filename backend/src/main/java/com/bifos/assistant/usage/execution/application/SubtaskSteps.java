@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 스펙 DECISION38, DECISION58).
  *
  * <p>줄은 카드의 조작 수와 같은 도구 완료 줄이다. 그 하위 작업이 요청자의 것인지는 부르는 쪽이 확인했다. 도구 줄의 덧붙임은 실행 기록 화면과 같은 규칙({@link
- * ToolDetailPolicy})으로 싣고, 결과 보기의 서버 가림(스펙 DECISION57)과 같게 개인 식별 값 형식을 가린다. 목적은 저장할 때 이미 가렸다.
+ * ToolDetailPolicy})으로 넣고, 판단에는 실행 기록 화면처럼 Hermes 가 적은 도구 이름(중계 도구 줄은 중계 도구)을 쓴다. 그리고 결과 보기의 서버 가림(스펙 DECISION57)과 같게 개인 식별 값 형식을 가린다. 목적은 저장할 때 이미 가렸다.
  */
 @Component
 @RequiredArgsConstructor
@@ -49,7 +49,7 @@ public class SubtaskSteps {
                 row.getToolName(),
                 row.getToolName() == null ? null : connectors.get(row.getToolName()),
                 purposes.open(row.getEventId(), row.getUserId(), row.getPurpose(), row.getPurposeKeyId()).orElse(null),
-                ToolDetailPolicy.visibleTo(viewer, row.getToolName(), true) ? PersonalDataPatterns.mask(row.getDetail()) : null,
+                ToolDetailPolicy.visibleTo(viewer, row.getRecordedToolName(), true) ? PersonalDataPatterns.mask(row.getDetail()) : null,
                 Boolean.TRUE.equals(row.getFailed()),
                 ExecutionEvent.BLOCKED_ERROR_TYPE.equals(row.getErrorType())))
             .toList();
