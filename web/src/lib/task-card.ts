@@ -50,6 +50,11 @@ export type TaskCard = {
    * 화면은 라우트가 읽은 값을 그대로 받으므로 없을 수 있다고 보고 `taskDelegationIds` 로 꺼낸다.
    */
   delegationIds?: number[];
+  /**
+   * 맡길 때 모델이 준 작업 이름(예: 「두유 주문」)이다. 있으면 카드 머리에 맡은 에이전트 이름 대신 보인다. 옛 서버 응답과 이름 없이
+   * 맡긴 카드에는 없다(docs/features/connectors/purchase-flow/design.md 의 「PR5 진행 표시」)
+   */
+  title?: string | null;
 };
 
 /**
@@ -165,6 +170,24 @@ export function withStopped(
         }
       : card,
   );
+}
+
+/**
+ * 진행 중이거나 확인 필요인 카드의 「N분째」 다. 시작 뒤 1분이 안 지났으면 null 이다. 한 시간부터는 「N시간째」 다.
+ * 시계는 화면이 1분마다 다시 읽어 넘기고 서버는 부르지 않는다.
+ */
+export function taskElapsedText(startedAt: string, now: number): string | null {
+  const started = Date.parse(startedAt);
+  if (Number.isNaN(started)) return null;
+  const minutes = Math.floor((now - started) / 60_000);
+  if (minutes < 1) return null;
+  return minutes < 60 ? `${minutes}분째` : `${Math.floor(minutes / 60)}시간째`;
+}
+
+/** 카드 머리의 이름이다. 작업 이름이 있으면 그것이고, 없으면 맡은 에이전트 이름으로 「○○에게 맡긴 일」 이다 */
+export function taskCardName(card: TaskCard, agentName: string): string {
+  const title = card.title?.trim();
+  return title ? title : `${agentName}에게 맡긴 일`;
 }
 
 /** 카드 맨 위 한 줄의 상태 글이다 */
@@ -329,6 +352,10 @@ function safeTaskCard(value: unknown): TaskCard | null {
     resultMessageId: number("resultMessageId"),
     resultExecutionId: number("resultExecutionId"),
     progress: safeProgress(row.progress),
+    title:
+      typeof row.title === "string" && row.title.trim() !== ""
+        ? row.title.trim()
+        : null,
     delegationIds: Array.isArray(row.delegationIds)
       ? (row.delegationIds as unknown[]).filter(
           (id): id is number => typeof id === "number",
