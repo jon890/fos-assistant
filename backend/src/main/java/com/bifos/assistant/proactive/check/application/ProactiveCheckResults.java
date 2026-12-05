@@ -20,6 +20,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.domain.type.FindingKind;
 import com.bifos.assistant.proactive.check.domain.type.FindingReason;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import java.time.Instant;
@@ -124,7 +125,8 @@ class ProactiveCheckResults {
             return new CheckAnswer(NOTHING_NEW_NOTICE, true, false);
         }
         Instant now = deps.clock().instant();
-        Announced announced = announcedSince(now.minus(deps.properties().current().digestWindow()));
+        Announced announced = announcedSince(
+            deps.checks(), check.userId(), check.agentId(), now.minus(deps.properties().current().digestWindow()));
         List<JudgedFinding> judged = judge(block, now, announced.keys());
         List<JudgedFinding> fresh = judged.stream().filter(each -> each.kind() == FindingKind.NEW).toList();
         long newFindings = fresh.size();
@@ -221,12 +223,12 @@ class ProactiveCheckResults {
 
     /**
      * 그 시각 뒤에 시작해 보고를 남긴 같은 사용자와 에이전트의 살펴보기를 한 번 읽어, 이미 알린 주제 키와 원문 주소, 받아들인 문제 키를 만든다. 보고를
-     * 남긴 살펴보기만 사용자에게 알린 것이다.
+     * 남긴 살펴보기만 사용자에게 알린 것이다. 승인 뒤 이어진 답({@link CheckSpotAnswerResults})도 같은 규칙으로 읽는다.
      */
-    private Announced announcedSince(Instant after) {
-        List<CheckReport> reports = deps.checks()
+    static Announced announcedSince(ProactiveCheckRepository checks, Long userId, Long agentId, Instant after) {
+        List<CheckReport> reports = checks
             .findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
-                check.userId(), check.agentId(), after, CheckTrigger.SPOT_TRIGGERS)
+                userId, agentId, after, CheckTrigger.SPOT_TRIGGERS)
             .stream()
             .map(ProactiveCheck::report)
             .toList();
@@ -244,7 +246,7 @@ class ProactiveCheckResults {
 
 
     /** 되풀이 판정에 쓰는 이미 알린 묶음과 받아들인 문제 키다. */
-    private record Announced(Set<AnnouncedKey> keys, Set<String> acceptedProblemKeys) {
+    record Announced(Set<AnnouncedKey> keys, Set<String> acceptedProblemKeys) {
     }
 
 
