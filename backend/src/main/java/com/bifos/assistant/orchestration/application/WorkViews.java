@@ -30,6 +30,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.application.dto.SubtaskResult;
 import com.bifos.assistant.orchestration.config.SubtaskReportProperties;
 import java.time.Clock;
 import org.springframework.transaction.annotation.Transactional;
@@ -167,6 +168,32 @@ public class WorkViews {
                 row.currentExecutionId(),
                 resultMaxChars > 0 && row.status() == SubtaskStatus.SUCCEEDED ? ExternalData.wrap(clip(resultOf(row), resultMaxChars)) : null))
             .toList();
+    }
+
+
+    /**
+     * 요청자의 그 대화의 그 일의 줄 하나와 그 결과 글이다. 다른 사용자, 다른 대화, 다른 일의 줄은 없는 줄과 같다(rule-49). 결과 글은 앞 결과 넘기기와 결과 답이
+     * 쓰는 같은 글이고, 끝남이 아니라 결과 실행이 없으면 비어 있다(docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」).
+     */
+    @Transactional(readOnly = true)
+    public Optional<SubtaskResult> result(Long userId, Long conversationId, Long workId, Long subtaskId) {
+        return line(userId, conversationId, workId, subtaskId)
+            .map(row -> new SubtaskResult(row.id(), row.status(), row.resultExecutionId() == null ? null : resultOf(row)));
+    }
+
+
+    /** 요청자의 그 대화의 그 일의 줄인가. 작업 과정 읽기가 줄의 주인을 확인한다. */
+    @Transactional(readOnly = true)
+    public boolean owns(Long userId, Long conversationId, Long workId, Long subtaskId) {
+        return line(userId, conversationId, workId, subtaskId).isPresent();
+    }
+
+
+    private Optional<DelegatedSubtask> line(Long userId, Long conversationId, Long workId, Long subtaskId) {
+        if (workId == null || subtaskId == null) {
+            return Optional.empty();
+        }
+        return subtasks.findById(subtaskId).filter(row -> owned(row, userId, conversationId) && workId.equals(row.workId()));
     }
 
 
