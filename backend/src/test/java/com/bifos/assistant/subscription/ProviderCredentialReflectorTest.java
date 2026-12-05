@@ -218,8 +218,8 @@ class ProviderCredentialReflectorTest {
         saveToken(owner);
         execution(first, ExecutionStatus.RUNNING);
         AgentUpdateCommand transfer = new AgentUpdateCommand(
-            true, AgentVisibility.PRIVATE, userOf(someoneElses.ownerUserId()).email(), null, null, null, null);
-        AgentUpdateCommand publish = new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null, null);
+            true, AgentVisibility.PRIVATE, userOf(someoneElses.ownerUserId()).email(), null, null, null);
+        AgentUpdateCommand publish = new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null);
 
         for (Runnable change : List.<Runnable>of(
             () -> lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP),
@@ -252,7 +252,7 @@ class ProviderCredentialReflectorTest {
 
         Agent published = lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP);
         AgentUpdateCommand transfer = new AgentUpdateCommand(
-            true, AgentVisibility.PRIVATE, userOf(someoneElses.ownerUserId()).email(), null, null, null, null);
+            true, AgentVisibility.PRIVATE, userOf(someoneElses.ownerUserId()).email(), null, null, null);
         Agent transferred = administration.update(second.code(), transfer);
         lifecycle.delete(userOf(someoneElses.ownerUserId()), someoneElses.code());
 

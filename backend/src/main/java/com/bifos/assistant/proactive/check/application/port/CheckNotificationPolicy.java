@@ -14,4 +14,8 @@ public interface CheckNotificationPolicy {
 
     /** 지금 끝난 아침 브리핑의 푸시를 보내도 되는가. 22시부터 07시 전(서비스 시간대)이면 거짓이다. 미뤘다가 보내지 않는다(spec DECISION41). */
     boolean briefingPushAllowed(Long userId, Instant now);
+
+
+    /** 지금 사람이 없는 실행의 알림을 내도 되는가. 조용한 시간(22시부터 07시 전)이면 거짓이고 미뤘다가 보내지 않는다. */
+    boolean unattendedNoticeAllowed(Instant now);
 }

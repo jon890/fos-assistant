@@ -9,6 +9,7 @@ import {
   Globe,
   ListTodo,
   MessageCircleQuestion,
+  Terminal,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -40,6 +41,7 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
   CHECKED_MORE: Ellipsis,
   APPROVALS: CircleCheckBig,
   SUGGESTIONS: ListTodo,
+  SHELL: Terminal,
 };
 
 /** 플러그인이 아닌 출처의 아이콘이다. 웹, 출처를 모르는 줄(일반), 플러그인을 모르는 실패(경고) */
@@ -102,7 +104,10 @@ export function ResultMessage({
               <LineIcon line={line} icons={icons} />
               <span className="min-w-0 break-words">
                 {line.text}
-                <LineLink line={line} />
+                <LineLink
+                  line={line}
+                  rootExecutionId={readable.rootExecutionId}
+                />
               </span>
             </li>
           ))}
@@ -196,8 +201,14 @@ function LineIcon({
   );
 }
 
-/** 줄 끝 링크다. 정해진 세 종류만 그리고, 원문 주소는 `http`, `https` 만 받는다 */
-function LineLink({ line }: { line: RoomResultLine }) {
+/** 줄 끝 링크다. 정해진 네 종류만 그리고, 원문 주소는 `http`, `https` 만 받는다 */
+function LineLink({
+  line,
+  rootExecutionId,
+}: {
+  line: RoomResultLine;
+  rootExecutionId: number | null | undefined;
+}) {
   const kind = roomResultLinkKind(line);
   const className = "ml-1.5 underline underline-offset-2";
   if (kind === "ORIGINAL") {
@@ -214,6 +225,17 @@ function LineLink({ line }: { line: RoomResultLine }) {
       </a>
     ) : null;
   }
+  if (kind === "EXECUTION")
+    return rootExecutionId ? (
+      <Link
+        href={`/executions/${rootExecutionId}`}
+        prefetch={false}
+        data-testid="result-line-link"
+        className={className}
+      >
+        실행 기록
+      </Link>
+    ) : null;
   if (kind === "CONNECTIONS")
     return (
       <Link

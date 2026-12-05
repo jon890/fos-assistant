@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckReadiness;
 import com.bifos.assistant.proactive.check.application.dto.CheckBlocker;
 import com.bifos.assistant.proactive.check.application.dto.CheckBlockerCode;
@@ -22,7 +21,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.task.config.ProactiveScheduleProperties;
 import com.bifos.assistant.task.application.ProactiveScheduleService;
 import com.bifos.assistant.task.infra.TaskRepository;
 import java.time.Clock;
@@ -36,7 +34,6 @@ class ProactiveScheduleServiceTest {
 
     private final AgentService agents = mock(AgentService.class);
     private final ProactiveCheckReadiness readiness = mock(ProactiveCheckReadiness.class);
-    private final HermesToolsetClient toolsets = mock(HermesToolsetClient.class);
     private final TaskRepository tasks = mock(TaskRepository.class);
     private final ProactiveCheckRepository checks = mock(ProactiveCheckRepository.class);
     private final Agent agent = mock(Agent.class);
@@ -49,7 +46,7 @@ class ProactiveScheduleServiceTest {
         when(agents.requireReadable(user, "career")).thenReturn(agent);
         when(readiness.check(agent)).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "unavailable"));
 
-        var schedule = service(false).get(user, "career");
+        var schedule = service().get(user, "career");
 
         assertThat(schedule.enabled()).isFalse();
         assertThat(schedule.schedulingAvailable()).isFalse();
@@ -63,75 +60,35 @@ class ProactiveScheduleServiceTest {
         when(agents.requireReadable(user, "career")).thenReturn(agent);
         when(readiness.check(agent)).thenThrow(new ApiException(ErrorCode.AGENT_NOT_FOUND, "missing"));
 
-        assertThatThrownBy(() -> service(false).get(user, "career")).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service().get(user, "career")).isInstanceOf(ApiException.class);
     }
 
 
     @Test
-    @DisplayName("격리 실행 공간이 없고 터미널 도구가 켜져 있으면 매일 깨우기를 켜지 못한다")
-    void rejectsEnablingScheduleWhenTerminalIsEnabledWithoutIsolation() {
-        ProactiveScheduleService service = service(false);
-        when(agents.requireStartable(user, "career")).thenReturn(agent);
-        when(agent.apiBaseUrl()).thenReturn("http://agent-runtime.test");
-        when(agent.hermesProfile()).thenReturn("career");
-        when(readiness.check(agent)).thenReturn(new CheckReadiness(List.of()));
-        when(toolsets.readEnabled("http://agent-runtime.test", "career")).thenReturn(List.of("terminal"));
-
-        assertThatThrownBy(() -> service.update(user, "career", true, "09:00", "Asia/Seoul"))
-            .isInstanceOf(ApiException.class)
-            .extracting(error -> ((ApiException)error).code())
-            .isEqualTo(ErrorCode.PROACTIVE_CHECK_UNAVAILABLE);
-
-        verify(tasks, never()).save(any());
-        verifyNoInteractions(checks);
-    }
-
-
-    @Test
-    @DisplayName("격리 실행 공간이 없을 때 터미널 도구는 화면에 막는 까닭과 함께 보인다")
-    void reportsTerminalBlockerWhenIsolationIsDisabled() {
-        ProactiveScheduleService service = service(false);
-        when(agents.requireReadable(user, "career")).thenReturn(agent);
-        when(agent.apiBaseUrl()).thenReturn("http://agent-runtime.test");
-        when(agent.hermesProfile()).thenReturn("career");
-        when(readiness.check(agent)).thenReturn(new CheckReadiness(List.of()));
-        when(toolsets.readEnabled("http://agent-runtime.test", "career")).thenReturn(List.of("web", "terminal"));
-
-        assertThat(service.get(user, "career").schedulingAvailable()).isFalse();
-        assertThat(service.get(user, "career").blockers()).singleElement().satisfies(blocker -> {
-            assertThat(blocker.code().name()).isEqualTo("ISOLATED_EXECUTION_REQUIRED");
-            assertThat(blocker.toolsets()).containsExactly("terminal");
-        });
-    }
-
-
-    @Test
-    @DisplayName("격리 실행 공간을 확인한 설정이 켜지면 매일 깨우기 발화가 격리 제한을 통과한다")
-    void allowsScheduledCheckWhenIsolationIsConfirmed() {
+    @DisplayName("셸 계열 도구가 켜져 있어도 준비 판정이 막지 않으면 매일 깨우기를 켤 수 있다")
+    void allowsSchedulingWhenShellToolsetsAreEnabled() {
         when(agents.requireStartable(user, "career")).thenReturn(agent);
         when(readiness.check(agent)).thenReturn(new CheckReadiness(List.of()));
 
-        assertThat(service(true).schedulingAvailable(user, "career")).isTrue();
-        verifyNoInteractions(toolsets);
+        assertThat(service().schedulingAvailable(user, "career")).isTrue();
     }
 
 
     @Test
-    @DisplayName("격리 설정을 켜도 준비 판정의 매일 깨우기 차단 사유는 유지한다")
-    void retainsReadinessBlockerWhenIsolationIsConfirmed() {
+    @DisplayName("준비 판정의 매일 깨우기 차단 사유는 유지한다")
+    void retainsReadinessBlocker() {
         when(agents.requireStartable(user, "career")).thenReturn(agent);
         when(readiness.check(agent))
             .thenReturn(new CheckReadiness(List.of(CheckBlocker.of(CheckBlockerCode.DISABLED))));
 
-        assertThat(service(true).schedulingAvailable(user, "career")).isFalse();
-        verifyNoInteractions(toolsets);
+        assertThat(service().schedulingAvailable(user, "career")).isFalse();
     }
 
 
     @Test
     @DisplayName("옛 화면이 다른 시간대를 보내면 매일 깨우기를 바꾸지 않는다")
     void rejectsLegacyZone() {
-        assertThatThrownBy(() -> service(true).update(user, "career", false, "09:00", "Europe/London"))
+        assertThatThrownBy(() -> service().update(user, "career", false, "09:00", "Europe/London"))
             .isInstanceOfSatisfying(ApiException.class,
                 error -> assertThat(error.code()).isEqualTo(ErrorCode.TASK_SCHEDULE_INVALID));
 
@@ -139,12 +96,10 @@ class ProactiveScheduleServiceTest {
     }
 
 
-    private ProactiveScheduleService service(boolean isolatedExecutionEnabled) {
+    private ProactiveScheduleService service() {
         return new ProactiveScheduleService(
             agents,
             readiness,
-            toolsets,
-            new ProactiveScheduleProperties(isolatedExecutionEnabled),
             tasks,
             checks,
             new ServiceTimeProperties("Asia/Seoul"),

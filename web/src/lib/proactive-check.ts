@@ -5,7 +5,6 @@ export type ProactiveCheckBlocker = {
   code:
     | "DISABLED"
     | "TOOLSETS_NOT_ALLOWED"
-    | "ISOLATED_EXECUTION_REQUIRED"
     | "READINESS_UNKNOWN";
   toolsets: string[];
 };
@@ -95,22 +94,7 @@ export function describeBlocker(blocker: ProactiveCheckBlocker): string {
         .join(", ");
       return `${names} 도구가 켜져 있어서 살펴볼 수 없어요. 위 도구 절에서 꺼 주세요.`;
     }
-    case "ISOLATED_EXECUTION_REQUIRED":
-      return "격리된 실행 공간이 준비되기 전에는 매일 깨우기를 켤 수 없어요.";
   }
-}
-
-/** 사람이 곁에 없는 매일 깨우기를 막는 까닭이다. */
-export function describeScheduleBlocker(
-  blocker: ProactiveCheckBlocker,
-): string {
-  if (blocker.code === "ISOLATED_EXECUTION_REQUIRED") {
-    const names = blocker.toolsets
-      .map((name) => toolsetText(name, { label: name, description: "" }).label)
-      .join(", ");
-    return `${names} 도구가 켜져 있어요. 격리된 실행 공간이 준비되기 전에는 매일 깨우기를 켤 수 없어요.`;
-  }
-  return describeBlocker(blocker);
 }
 
 /**

@@ -125,14 +125,16 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("사건 살펴보기 turn 의 session 과 그 압축 교체 session 은 block 이다")
+    @DisplayName("사건 살펴보기 turn 은 셸 계열만 allow 이고 위임과 화면 조작은 압축 교체 session 까지 block 이다")
     void eventCheckTurnIsBlocked() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
         AgentExecution turn = running(root, check.id(), null);
         checkRow(check.id(), CheckTrigger.EVENT, turn.id());
 
-        assertBlocked(ask("terminal", root, root), "새 사건 살펴보기");
+        assertAllowed(ask("terminal", root, root));
+        assertAllowed(ask("write_file", root, "compressed-" + UUID.randomUUID()));
+        assertBlocked(ask("browser_click", root, root), "새 사건 살펴보기");
         assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "새 사건 살펴보기");
     }
 
@@ -151,7 +153,7 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("사건 살펴보기 트리에 등록된 자식 session 은 block 이다")
+    @DisplayName("사건 살펴보기 트리에 등록된 자식 session 도 셸 계열만 allow 이다")
     void registeredChildOfEventTreeIsBlocked() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
@@ -160,7 +162,8 @@ class ToolGuardEndpointTest {
         String child = "child-" + UUID.randomUUID();
         bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, child, turn, root, root));
 
-        assertBlocked(ask("write_file", root, child), "새 사건 살펴보기");
+        assertAllowed(ask("write_file", root, child));
+        assertBlocked(ask("browser_click", root, child), "새 사건 살펴보기");
     }
 
 
@@ -224,6 +227,8 @@ class ToolGuardEndpointTest {
         assertBlocked(ask("image_generate", root, root), "그림을 만들 수 없다");
         assertBlocked(ask("image_generate", root, child), "그림을 만들 수 없다");
         assertAllowed(ask("terminal", root, root));
+        assertBlocked(ask("delegate_task", root, root), "사람이 없는 실행");
+        assertBlocked(ask("clarify", root, child), "사람이 없는 실행");
     }
 
 
@@ -238,6 +243,7 @@ class ToolGuardEndpointTest {
         running(root, scheduled.id(), null);
 
         assertAllowed(ask("image_generate", root, root));
+        assertAllowed(ask("clarify", root, root));
     }
 
 

@@ -10,11 +10,15 @@ import com.bifos.assistant.followup.application.FollowUpSuggestions;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts.Plugin;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.proactive.check.application.port.CheckReportApprovalSource;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.application.dto.ToolOutcome;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +28,7 @@ import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 끝난 살펴보기의 결과 메시지를 만들어 기본 대화에 적는다(check-result-message 설계 「결과 메시지를 남기는 때(PR1)」).
@@ -39,6 +44,8 @@ public class CheckResultMessages {
     /** Hermes {@code web} 도구 묶음의 읽기 도구다. 하나라도 성공했으면 웹을 한 곳으로 센다. */
     static final Set<String> WEB_READ_TOOLS = Set.of("web_search", "web_extract");
 
+    static final String SHELL_NOTICE_BODY = "사람이 없는 실행이 실행 공간에서 명령을 실행했어요. 자세한 기록은 사용량의 실행 기록에서 볼 수 있어요";
+
     private final ExecutionToolOutcomes toolOutcomes;
     private final ConnectorToolNames toolNames;
     private final SourceReadSummaries sourceReads;
@@ -47,6 +54,10 @@ public class CheckResultMessages {
     private final ConversationNotices notices;
     private final AgentService agents;
     private final RoomNotices roomNotices;
+    private final NotificationService notifications;
+    private final CheckNotificationPolicy policy;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
 
 
     /** 재료가 있으면 결과 메시지를 만들어 적는다. 재료가 없거나 다섯 칸이 모두 비면 적지 않는다. */
@@ -54,11 +65,32 @@ public class CheckResultMessages {
         run.material().ifPresent(material -> {
             Long rootId = run.rootExecutionId();
             CheckResultFacts facts = facts(run, conversationId, rootId, material);
-            CheckResultLines.build(material, facts).ifPresent(built -> roomNotices.result(
+            CheckResultLines.build(material, facts).ifPresentOrElse(built -> roomNotices.result(
                 run.check().userId(),
                 new RoomResult(RoomResult.VERSION, RoomResult.CHECK, agentOf(run.check().agentId()), built.lines(), rootId,
-                    built.detail())));
+                    built.detail())),
+                () -> notifyShellUse(run, facts.shellCalls()));
         });
+    }
+
+
+    /**
+     * 결과 메시지가 남지 않은 실행이 셸 계열을 썼으면 쓴 수만 알림 하나로 알린다. 조용한 시간에는 알리지 않는다. 알림에는 갈 곳을 두지 않는다.
+     * 점검 자리는 결과가 없으면 지워지고, 알림 갈 곳에는 실행 기록이 없다. 실행 기록은 사용량 화면에서 찾는다.
+     */
+    private void notifyShellUse(ProactiveCheckRun run, long shellCalls) {
+        if (shellCalls <= 0 || !policy.unattendedNoticeAllowed(clock.instant())) {
+            return;
+        }
+        quietly("셸 사용 알림", run.rootExecutionId(), () -> {
+            transactions.executeWithoutResult(status -> notifications.notify(
+                run.check().userId(),
+                NotificationKind.SHELL_USED,
+                "셸 명령 " + shellCalls + "개를 실행했어요",
+                SHELL_NOTICE_BODY,
+                null));
+            return null;
+        }, null);
     }
 
 
@@ -74,7 +106,10 @@ public class CheckResultMessages {
         long waiting = rootId == null ? 0 : quietly("승인 수", rootId, () -> approvals.waitingCount(rootId), 0L);
         String spot = waiting == 0 ? null
             : quietly("점검 자리", rootId, () -> notices.publicIdOf(conversationId).map(UUID::toString).orElse(null), null);
-        return new CheckResultFacts(plugins(outcomes, rootId), webRead, Set.copyOf(urls), run.event(), proposed, waiting, spot);
+        // 사람이 단추를 눌러 연 살펴보기는 지켜보고 있으므로 알리지 않는다
+        long shell = rootId == null || !run.check().trigger().unattended() ? 0
+            : quietly("셸 호출 수", rootId, () -> toolOutcomes.shellCalls(rootId), 0L);
+        return new CheckResultFacts(plugins(outcomes, rootId), webRead, Set.copyOf(urls), run.event(), proposed, waiting, spot, shell);
     }
 
 

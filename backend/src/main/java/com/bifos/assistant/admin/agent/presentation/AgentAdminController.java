@@ -68,7 +68,6 @@ public class AgentAdminController {
                 request.visibility(),
                 request.ownerEmail(),
                 request.apiBaseUrl(),
-                request.proactiveCheckWritesAllowed(),
                 request.runtime(),
                 admin));
         return AdminAgentView.updated(updated, primaryAgents.ownersPrimaryIds(List.of(updated)));

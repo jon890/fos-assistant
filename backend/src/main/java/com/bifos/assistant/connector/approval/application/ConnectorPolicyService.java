@@ -277,7 +277,7 @@ public class ConnectorPolicyService {
             }
         }
         // 직접 부른 호출도 위임 자식의 호출도 같은 트리 루트로 경계가 정해진다. 살펴보기 turn 의 트리면 루트가 그 turn 이다
-        // (ADR-080). 그 살펴보기가 쓰기 도구를 허용했으면 쓰기를 거절하지 않고 승인 줄로 보낸다(ADR-082).
+        // (ADR-080). 사건 실행과 아침 브리핑은 쓰기를 실행하지 않고 제안만 하므로 읽기 경계다.
         CheckBoundary boundary = checkBoundary(origin);
         ToolPolicyDecision decision = manifest.map(value -> ToolPolicyDecision.decide(
             usable,
@@ -373,11 +373,14 @@ public class ConnectorPolicyService {
     }
 
 
-    /** 살펴보기 줄을 한 번 읽어 경계를 정한다. 줄이 없으면 살펴보기 트리가 아니다. */
+    /**
+     * 살펴보기 줄을 한 번 읽어 경계를 정한다. 줄이 없으면 살펴보기 트리가 아니다. 사건 실행, 아침 브리핑, 처음 채우기는 읽기 경계이고
+     * 나머지 살펴보기(단추, 매일 깨우기)는 대화와 같은 판정을 받는다.
+     */
     private CheckBoundary checkBoundary(AgentExecution origin) {
         return checkGuard
             .checkOf(origin)
-            .map(check -> check.writesAllowed() ? CheckBoundary.APPROVAL_ONLY : CheckBoundary.READ_ONLY)
+            .map(check -> check.directWritesAllowed() ? CheckBoundary.NOT_CHECK : CheckBoundary.READ_ONLY)
             .orElse(CheckBoundary.NOT_CHECK);
     }
 

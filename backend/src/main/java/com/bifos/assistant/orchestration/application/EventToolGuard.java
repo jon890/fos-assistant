@@ -13,6 +13,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -22,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 안전 목록 밖의 도구 호출 하나가 사건 살펴보기나 아침 브리핑 트리에서 왔는지 판정한다(ADR-20261105 / event-watch, ADR-20261130 /
  * morning-briefing).
  *
- * <p>사람이 없는 실행(예약 작업, 먼저 살펴보기, 그 결과를 전하는 turn)의 그림 만들기도 여기서 막는다(ADR-20261119 /
- * image-gen-defaults). 실행을 찾지 못한 호출은 Control Plane 밖에서 연 session 이라 이 판정으로 막지 않는다.
+ * <p>사람이 없는 실행(예약 작업, 먼저 살펴보기, 그 결과를 전하는 turn)의 그림 만들기와 Hermes 내장 위임, 되묻기도 여기서 막는다
+ * (ADR-20261119 / image-gen-defaults, 스펙 open-agent-tools DECISION23). 사건 살펴보기 트리는 셸 계열만 허용하고 나머지는 막는다. 실행을 찾지 못한 호출은 Control Plane 밖에서 연 session 이라 이 판정으로 막지 않는다.
  *
  * <p>순서는 {@code docs/features/proactive/proactive/design.md} 의 「사건 실행의 도구 판정」 이 갖는다. 자식 등록, 루트 session 에서 도는 실행,
  * 점검 대화, 그 profile 에서 도는 사건 살펴보기를 차례로 본다. 사건 실행은 점검 대화에서만 돌기 때문에, 도는 실행으로 풀린 보통 대화와
@@ -55,6 +56,12 @@ public class EventToolGuard {
     static final ToolFailureText IMAGE_MESSAGE = ToolFailureText.askUser(
         "이번 실행은 사람이 직접 부탁한 것이 아니라(예약 작업, 먼저 살펴보기, 그 결과를 전하는 실행) 그림을 만들 수 없다. "
             + "다시 부르지 말고 결과에 그림은 만들지 못했다고 적는다. 사용자가 대화에서 직접 부탁하면 만들 수 있다.");
+    /** 사람이 없는 실행에서 Hermes 내장 위임과 되묻기를 막을 때 모델이 받는 글이다(스펙 open-agent-tools DECISION23). */
+    static final ToolFailureText UNATTENDED_MESSAGE = ToolFailureText.alternative(
+        "이번 실행은 사람이 없는 실행이라 이 도구를 쓸 수 없다. 다시 부르지 않는다.",
+        "다른 에이전트에 맡기려면 맡기기 도구(agent_delegate)를 쓰고, 사용자에게 물을 것은 결과에 적는다");
+    /** Hermes 내장 위임과 되묻기 도구 이름이다. 원본은 {@code hermes/tests/hermes_contract.py} 의 {@code delegation}, {@code clarify} toolset 이다. */
+    static final Set<String> UNATTENDED_BLOCKED_TOOLS = Set.of("delegate_task", "clarify");
     /** Hermes 의 그림 만들기 도구다. 구독 한도를 쓰므로 사람이 연 실행에서만 부른다. */
     static final String IMAGE_TOOL = "image_generate";
     /** 어느 실행인지 풀지 못해 막을 때의 글이다. */
@@ -137,6 +144,10 @@ public class EventToolGuard {
 
     private ToolGuardAnswer judge(String profileName, AgentExecution execution, String hermesTool, String via) {
         if (checks.isEventTree(execution)) {
+            // 사건 실행이 더 받는 것은 셸 계열뿐이다. 호출은 작업 기록에 남고 실행이 끝나면 사용자에게 알린다.
+            if (RunWorkLogs.SHELL_TOOLS.contains(hermesTool)) {
+                return ToolGuardAnswer.allow();
+            }
             return blocked(profileName, EVENT_MESSAGE, via + "가 사건 살펴보기 트리다");
         }
         if (checks.isBriefingTree(execution)) {
@@ -146,6 +157,9 @@ public class EventToolGuard {
             return blocked(profileName, KNOWLEDGE_SEED_MESSAGE, via + "가 처음 채우기 트리다");
         }
         // 트리 루트로 본다. 사람이 없는 실행이 맡긴 하위 실행과 그 결과를 전하는 turn 도 여기서 막힌다.
+        if (UNATTENDED_BLOCKED_TOOLS.contains(hermesTool) && owners.unattendedTree(execution)) {
+            return blocked(profileName, UNATTENDED_MESSAGE, via + "가 사람이 없는 실행인데 " + hermesTool + " 을 부르려 했다");
+        }
         if (IMAGE_TOOL.equals(hermesTool) && owners.unattendedTree(execution)) {
             return blocked(profileName, IMAGE_MESSAGE, via + "가 사람이 없는 실행인데 그림을 만들려 했다");
         }

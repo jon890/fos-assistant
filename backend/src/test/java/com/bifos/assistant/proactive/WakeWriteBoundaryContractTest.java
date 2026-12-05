@@ -158,22 +158,20 @@ class WakeWriteBoundaryContractTest {
 
     @ParameterizedTest(name = "쓰기 허용 {0}")
     @ValueSource(booleans = {false, true})
-    @DisplayName("깨우기 트리에서 커넥터 쓰기 도구는 쓰기 허용과 관계없이 allow 가 되지 않고 읽기 도구만 allow 다")
-    void connectorWriteNeverPassesInWakeTree(boolean writesAllowed) throws Exception {
+    @DisplayName("깨우기 트리에서 커넥터 쓰기 도구는 쓰기 허용이면 승인 줄 없이 allow 이고 아니면 block 이다")
+    void connectorWriteFollowsWritesAllowedInWakeTree(boolean writesAllowed) throws Exception {
         startWake(writesAllowed);
 
         JsonNode write = policy("mcp__wakedemo__write_note", "write_note");
         JsonNode read = policy("mcp__wakedemo__list_notes", "list_notes");
 
-        assertThat(write.path("decision").asString()).isEqualTo("block");
+        assertThat(write.path("decision").asString()).isEqualTo(writesAllowed ? "allow" : "block");
         assertThat(read.path("decision").asString()).isEqualTo("allow");
         List<Map<String, Object>> writeRows = jdbc.queryForList(
             "SELECT decision, passed FROM connector_action WHERE user_id = ? AND tool_name = 'write_note'", owner.id());
         assertThat(writeRows).hasSize(1);
-        assertThat(writeRows.getFirst().get("PASSED")).as("쓰기 줄은 실행으로 넘어가지 않는다").isEqualTo(false);
-        assertThat(writeRows.getFirst().get("DECISION"))
-            .as("읽기 전용이면 막고, 쓰기를 허용했으면 승인 카드로만 보낸다")
-            .isEqualTo(writesAllowed ? "NEEDS_APPROVAL" : "DENIED");
+        assertThat(writeRows.getFirst().get("PASSED")).isEqualTo(writesAllowed);
+        assertThat(writeRows.getFirst().get("DECISION")).isEqualTo(writesAllowed ? "ALLOWED" : "DENIED");
     }
 
 
@@ -194,8 +192,8 @@ class WakeWriteBoundaryContractTest {
 
 
     @Test
-    @DisplayName("아침 브리핑 트리에서 일반 쓰기와 삭제는 승인 카드로 가고 예약 작업을 바로 만드는 도구는 받지 않는다")
-    void briefingTreeWritesOnlyThroughApproval() throws Exception {
+    @DisplayName("아침 브리핑 트리에서 일반 쓰기와 삭제는 읽기 경계로 거절되고 예약 작업을 바로 만드는 도구는 받지 않는다")
+    void briefingTreeRefusesWrites() throws Exception {
         AgentExecution run = executions.findAll().stream()
             .filter(execution -> root.equals(execution.hermesSessionId()))
             .findFirst()
@@ -216,7 +214,7 @@ class WakeWriteBoundaryContractTest {
         assertThat(jdbc.queryForList(
             "SELECT tool_name, decision FROM connector_action WHERE user_id = ? ORDER BY id", owner.id()))
                 .extracting(row -> row.get("TOOL_NAME") + ":" + row.get("DECISION"))
-                .containsExactly("write_note:NEEDS_APPROVAL", "purge_notes:NEEDS_APPROVAL");
+                .containsExactly("write_note:DENIED", "purge_notes:DENIED");
         assertThat(created).isEqualTo(json.valueToTree(tools.notAllowedInCheck()));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ?", Long.class, owner.id())).isZero();
     }

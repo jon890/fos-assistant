@@ -81,26 +81,24 @@ class ProactiveCheckReadinessTest {
 
 
     @Test
-    @DisplayName("내부 원본 조회가 자동 추가되어도 읽기 전용과 쓰기 허용의 살펴보기 준비 상태를 막지 않는다")
+    @DisplayName("내부 원본 조회가 자동 추가되어도 살펴보기 준비 상태를 막지 않는다")
     void internalOriginalInspectionDoesNotBlockReadiness() {
         enabled(List.of("web", "skills", "fos-attachments"));
-        assertThat(readiness(true).check(agent).available()).isTrue();
-        agent.changeProactiveCheckWritesAllowed(true);
         assertThat(readiness(true).check(agent).available()).isTrue();
     }
 
 
     @Test
-    @DisplayName("delegation 과 terminal 이 켜져 있으면 두 이름을 정렬해 TOOLSETS_NOT_ALLOWED 에 싣는다")
+    @DisplayName("cronjob 과 모르는 MCP 서버가 켜져 있으면 두 이름을 정렬해 TOOLSETS_NOT_ALLOWED 에 싣는다")
     void reportsDisallowedToolsetsSorted() {
-        enabled(List.of("terminal", "web", "skills", "delegation", "fos-assistant"));
+        enabled(List.of("other-mcp", "web", "skills", "cronjob", "fos-assistant"));
 
         CheckReadiness result = readiness(true).check(agent);
 
         assertThat(result.blockers())
             .as("막는 까닭")
             .containsExactly(
-                new CheckBlocker(CheckBlockerCode.TOOLSETS_NOT_ALLOWED, List.of("delegation", "terminal")));
+                new CheckBlocker(CheckBlockerCode.TOOLSETS_NOT_ALLOWED, List.of("cronjob", "other-mcp")));
         assertThat(result.available()).isFalse();
     }
 
@@ -129,7 +127,7 @@ class ProactiveCheckReadinessTest {
     @Test
     @DisplayName("설정을 끄면 DISABLED 를 맨 앞에 두고 나머지 까닭도 함께 모은다")
     void disabledComesFirstAndOtherBlockersAreStillCollected() {
-        enabled(List.of("web", "skills", "terminal", "fos-assistant"));
+        enabled(List.of("web", "skills", "cronjob", "fos-assistant"));
 
         CheckReadiness result = readiness(false).check(agent);
 
@@ -141,24 +139,10 @@ class ProactiveCheckReadinessTest {
 
 
     @Test
-    @DisplayName("쓰기 허용이 꺼져 있으면 terminal 하나만 켜져도 TOOLSETS_NOT_ALLOWED 다")
-    void writesOffBlocksTerminal() {
-        enabled(List.of("web", "skills", "terminal", "fos-assistant"));
-
-        CheckReadiness result = readiness(true).check(agent);
-
-        assertThat(result.blockers())
-            .as("막는 까닭")
-            .containsExactly(new CheckBlocker(CheckBlockerCode.TOOLSETS_NOT_ALLOWED, List.of("terminal")));
-    }
-
-
-    @Test
-    @DisplayName("쓰기 허용을 켜면 terminal, file 같은 관리자 등급 toolset 과 Control Plane MCP 가 켜져 있어도 막는 까닭이 없다")
-    void writesOnAllowsKnownToolsetsAndControlPlaneMcp() {
-        agent.changeProactiveCheckWritesAllowed(true);
+    @DisplayName("terminal, file, delegation, clarify 같은 도구와 Control Plane MCP 가 켜져 있어도 막는 까닭이 없다")
+    void allowsKnownToolsetsDelegationClarifyAndControlPlaneMcp() {
         enabled(
-            List.of("web", "skills", "terminal", "file", "browser", "code_execution", "tts", "fos-assistant"));
+            List.of("web", "skills", "terminal", "file", "browser", "code_execution", "tts", "delegation", "clarify", "fos-assistant"));
 
         CheckReadiness result = readiness(true).check(agent);
 
@@ -168,9 +152,8 @@ class ProactiveCheckReadinessTest {
 
 
     @Test
-    @DisplayName("쓰기 허용을 켜도 delegation, clarify, cronjob 과 모르는 MCP 서버는 정렬해 TOOLSETS_NOT_ALLOWED 에 싣는다")
-    void writesOnStillBlocksDelegationClarifyCronjobAndUnknownServers() {
-        agent.changeProactiveCheckWritesAllowed(true);
+    @DisplayName("cronjob 과 모르는 MCP 서버는 terminal 같은 허용 도구와 섞여도 정렬해 TOOLSETS_NOT_ALLOWED 에 싣는다")
+    void stillBlocksCronjobAndUnknownServers() {
         enabled(
             List.of("terminal", "delegation", "web", "other-mcp", "cronjob", "clarify", "fos-assistant"));
 
@@ -180,14 +163,14 @@ class ProactiveCheckReadinessTest {
             .as("막는 까닭")
             .containsExactly(new CheckBlocker(
                 CheckBlockerCode.TOOLSETS_NOT_ALLOWED,
-                List.of("clarify", "cronjob", "delegation", "other-mcp")));
+                List.of("cronjob", "other-mcp")));
         assertThat(result.available()).isFalse();
     }
 
 
     @Test
-    @DisplayName("붙은 커넥터 서버가 켜져 있으면 읽기 전용에서도 막는 까닭이 없다")
-    void boundConnectorServerIsAllowedWhenWritesOff() {
+    @DisplayName("붙은 커넥터 서버가 켜져 있으면 막는 까닭이 없다")
+    void boundConnectorServerIsAllowed() {
         when(connectorBindings.connectorServers(agent.id())).thenReturn(Set.of("career"));
         enabled(List.of("web", "skills", "fos-assistant", "career"));
 
@@ -199,32 +182,15 @@ class ProactiveCheckReadinessTest {
 
 
     @Test
-    @DisplayName("붙은 커넥터 서버가 켜져 있으면 쓰기 허용에서도 막는 까닭이 없다")
-    void boundConnectorServerIsAllowedWhenWritesOn() {
-        agent.changeProactiveCheckWritesAllowed(true);
-        when(connectorBindings.connectorServers(agent.id())).thenReturn(Set.of("career"));
-        enabled(List.of("web", "skills", "fos-assistant", "career"));
-
-        CheckReadiness result = readiness(true).check(agent);
-
-        assertThat(result.blockers()).as("막는 까닭").isEmpty();
-        assertThat(result.available()).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("붙지 않은 MCP 서버는 다른 서버가 붙어 있어도 읽기 전용과 쓰기 허용 모두 TOOLSETS_NOT_ALLOWED 다")
+    @DisplayName("붙지 않은 MCP 서버는 다른 서버가 붙어 있어도 TOOLSETS_NOT_ALLOWED 다")
     void unboundMcpServerIsStillNotAllowed() {
         when(connectorBindings.connectorServers(agent.id())).thenReturn(Set.of("career"));
         enabled(List.of("web", "skills", "career", "other-mcp"));
 
-        CheckReadiness readOnly = readiness(true).check(agent);
-        agent.changeProactiveCheckWritesAllowed(true);
-        CheckReadiness writes = readiness(true).check(agent);
+        CheckReadiness result = readiness(true).check(agent);
 
-        CheckBlocker expected = new CheckBlocker(CheckBlockerCode.TOOLSETS_NOT_ALLOWED, List.of("other-mcp"));
-        assertThat(readOnly.blockers()).as("읽기 전용").containsExactly(expected);
-        assertThat(writes.blockers()).as("쓰기 허용").containsExactly(expected);
+        assertThat(result.blockers())
+            .containsExactly(new CheckBlocker(CheckBlockerCode.TOOLSETS_NOT_ALLOWED, List.of("other-mcp")));
     }
 
 }

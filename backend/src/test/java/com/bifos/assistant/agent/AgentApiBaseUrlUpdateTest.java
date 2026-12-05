@@ -334,7 +334,7 @@ class AgentApiBaseUrlUpdateTest {
     @Test
     @DisplayName("그룹 에이전트를 끄는 요청은 도구를 읽지 않는다")
     void skipsToolReadWhenDisablingGroupAgent() {
-        AdminAgentView view = controller.update("dad", new UpdateAgentRequest(false, AgentVisibility.GROUP, null, null, null, null));
+        AdminAgentView view = controller.update("dad", new UpdateAgentRequest(false, AgentVisibility.GROUP, null, null, null));
 
         assertThat(view.enabled()).isFalse();
         verifyNoInteractions(hermesToolsets);
@@ -367,7 +367,7 @@ class AgentApiBaseUrlUpdateTest {
             when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(enabled);
 
             controller.update(
-                "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+                "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
 
             assertThat(agent.ownerUserId()).as(enabled.toString()).isEqualTo(2L);
             List<String> desired = new ArrayList<>(enabled);
@@ -390,7 +390,7 @@ class AgentApiBaseUrlUpdateTest {
                 .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
         assertThatThrownBy(() -> controller.update(
-            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null)))
+            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null)))
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException)ex).code())
                 .isEqualTo(ErrorCode.AGENT_SANDBOX_UNAVAILABLE);
@@ -407,7 +407,7 @@ class AgentApiBaseUrlUpdateTest {
         when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
         when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
 
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
 
         InOrder order = inOrder(runGate, hermesToolsets);
         order.verify(runGate).close("dad");
@@ -429,7 +429,7 @@ class AgentApiBaseUrlUpdateTest {
         when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
         when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
 
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
         InOrder order = inOrder(runGate, hermesToolsets);
@@ -450,7 +450,7 @@ class AgentApiBaseUrlUpdateTest {
             .when(hermesToolsets)
             .writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
 
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
         verify(hermesToolsets).writeApiServerInSandbox("dad", List.of("terminal", "fos-assistant"), "u1");
@@ -467,7 +467,7 @@ class AgentApiBaseUrlUpdateTest {
         when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
 
         assertThatThrownBy(() -> controller.update(
-            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null)))
+            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null)))
                 .isInstanceOf(ApiException.class);
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
@@ -489,7 +489,7 @@ class AgentApiBaseUrlUpdateTest {
                 .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
         assertThatThrownBy(() -> controller.update(
-            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null)))
+            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null)))
                 .isInstanceOf(ApiException.class);
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
@@ -506,7 +506,7 @@ class AgentApiBaseUrlUpdateTest {
         when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
         when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
 
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
         complete(TransactionSynchronization.STATUS_UNKNOWN);
 
         verify(hermesToolsets, never()).writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
@@ -526,7 +526,7 @@ class AgentApiBaseUrlUpdateTest {
             .writeApiServerInSandbox(anyString(), anyList(), eq("u2"));
 
         assertThatThrownBy(() -> controller.update(
-            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null)))
+            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null)))
                 .isInstanceOf(ApiException.class);
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
@@ -543,7 +543,7 @@ class AgentApiBaseUrlUpdateTest {
         when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
         when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("web", "fos-assistant"));
 
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
 
         assertThat(agent.ownerUserId()).isEqualTo(2L);
     }
@@ -558,7 +558,7 @@ class AgentApiBaseUrlUpdateTest {
         when(hermesToolsets.readEnabled(CURRENT_URL, "dad"))
             .thenReturn(List.of("browser", "session_search", "fos-assistant"));
 
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
 
         assertThat(agent.ownerUserId()).isEqualTo(2L);
     }
@@ -593,6 +593,6 @@ class AgentApiBaseUrlUpdateTest {
 
 
     private static UpdateAgentRequest request(String apiBaseUrl) {
-        return new UpdateAgentRequest(true, AgentVisibility.GROUP, null, apiBaseUrl, null, null);
+        return new UpdateAgentRequest(true, AgentVisibility.GROUP, null, apiBaseUrl, null);
     }
 }

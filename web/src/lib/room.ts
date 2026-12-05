@@ -128,10 +128,10 @@ export function roomResultText(content: string): string | null {
   return detail ? `${rows.join("\n")}\n\n${detail}` : rows.join("\n");
 }
 
-/** 결과 메시지 줄 끝에 그릴 링크다. 정해진 종류(원문, 연결 화면, 승인)만 주소를 주고, 모르는 종류와 모양이 틀린 링크는 null 이라 글만 그린다 */
+/** 결과 메시지 줄 끝에 그릴 링크다. 정해진 종류(원문, 연결 화면, 승인, 실행 기록)만 주소를 주고, 모르는 종류와 모양이 틀린 링크는 null 이라 글만 그린다 */
 export function roomResultLinkKind(
   line: RoomResultLine,
-): "ORIGINAL" | "CONNECTIONS" | "APPROVAL" | null {
+): "ORIGINAL" | "CONNECTIONS" | "APPROVAL" | "EXECUTION" | null {
   const link = line.link;
   if (!link) return null;
   if (link.kind === "ORIGINAL")
@@ -139,6 +139,7 @@ export function roomResultLinkKind(
       ? "ORIGINAL"
       : null;
   if (link.kind === "CONNECTIONS") return "CONNECTIONS";
+  if (link.kind === "EXECUTION") return "EXECUTION";
   if (link.kind === "APPROVAL")
     return typeof link.conversationId === "string" &&
       isPublicId(link.conversationId)

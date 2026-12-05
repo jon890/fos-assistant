@@ -221,7 +221,7 @@ public class ProactiveCheckService {
                 agent.id(),
                 spot.id(),
                 CheckTrigger.SCHEDULED,
-                agent.proactiveCheckWritesAllowed(),
+                true,
                 clock.instant());
             skipped.skip(CheckSkippedReason.UNREAD_REPORT, clock.instant());
             saveLinked(skipped, beforeRun);
@@ -293,9 +293,9 @@ public class ProactiveCheckService {
 
     private ProactiveCheck startedCheck(CurrentUser user, Agent agent, Long conversationId, CheckTrigger trigger,
         List<Delegate> delegates) {
-        // 시작할 때 옮긴 값이 실행의 경계를 정한다. 사건 감지와 처음 채우기는 항상 읽기로 돌고 브리핑의 쓰기는 승인 카드로 간다.
-        boolean writesAllowed = trigger == CheckTrigger.BRIEFING
-            || trigger != CheckTrigger.EVENT && trigger != CheckTrigger.KNOWLEDGE_SEED && agent.proactiveCheckWritesAllowed();
+        // 시작 종류가 실행의 경계를 정한다. 사건 감지와 처음 채우기는 항상 읽기로 돌고, 나머지는 쓰기를 허용한다. 브리핑의 플러그인 쓰기는
+        // 플러그인 판정이 따로 막고(ConnectorPolicyService.checkBoundary) 제안으로만 남긴다.
+        boolean writesAllowed = trigger != CheckTrigger.EVENT && trigger != CheckTrigger.KNOWLEDGE_SEED;
         ProactiveCheck check = ProactiveCheck.started(user.id(), agent.id(), conversationId, trigger, writesAllowed, clock.instant());
         if (trigger == CheckTrigger.BRIEFING) {
             check.recordBriefingDelegates(delegates.stream().map(Delegate::id).toList());
