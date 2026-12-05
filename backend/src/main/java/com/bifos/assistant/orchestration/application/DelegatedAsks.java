@@ -18,6 +18,9 @@ import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
@@ -39,6 +42,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -70,6 +74,8 @@ public class DelegatedAsks {
     private final NotificationService notifications;
     private final TextCipher cipher;
     private final JsonMapper mapper;
+    private final UserExecutionLimiter limiter;
+    private final TransactionTemplate transactions;
     private final Clock clock;
 
 
@@ -155,19 +161,19 @@ public class DelegatedAsks {
 
 
     /** 줄을 고쳐 맡겨 다시 줄 세우기 전에 올린 질문이다. 옛 지시의 것이라 닫힌 것으로 본다. */
-    static boolean stale(DelegatedAskRow row, Instant queuedAt) {
+    private static boolean stale(DelegatedAskRow row, Instant queuedAt) {
         return queuedAt != null && row.getAskedAt().isBefore(queuedAt);
     }
 
 
     /** 그 하위 작업의 그 질문이다. 질문이 없거나 그 하위 작업의 실행이 아니면 비어 있다. */
-    Optional<DelegatedAskRow> find(Long subtaskId, Long askId) {
+    public Optional<DelegatedAskRow> find(Long subtaskId, Long askId) {
         return asks.findBySubtask(subtaskId).stream().filter(row -> row.getExecutionId().equals(askId)).findFirst();
     }
 
 
     /** 저장한 질문과 답이다. 풀지 못하거나 대화 정리로 지웠으면 비어 있다. */
-    Optional<AskContent> content(DelegatedAskRow row) {
+    public Optional<AskContent> content(DelegatedAskRow row) {
         if (row.getText() == null) {
             return Optional.empty();
         }
@@ -183,15 +189,25 @@ public class DelegatedAsks {
     }
 
 
-    /** 답을 적는다. 부르는 쪽이 사용자 잠금의 트랜잭션에서 하위 작업이 끝나지 않았는지 본 뒤 부른다. 알림을 읽음으로 바꾼다. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    boolean answer(DelegatedAskRow row, AskContent answered) {
-        Sealed sealed = seal(row.getUserId(), row.getExecutionId(), answered);
-        if (asks.answer(row.getExecutionId(), sealed.text(), sealed.keyId(), now()) == 0) {
-            return false;
-        }
-        notifications.resolve(row.getUserId(), NotificationKind.DELEGATED_QUESTION, sourceOf(row.getExecutionId()));
-        return true;
+    /**
+     * 답을 적고 알림을 읽음으로 바꾼다. 그만두기와 같은 사용자 잠금의 트랜잭션에서 하위 작업 상태를 본 뒤 적으므로, 그만둔 뒤에는 답이 적히지 않는다. 두 창에서
+     * 함께 답해도 조건부 갱신으로 하나만 적힌다(rule-68). 잠금을 놓기 전에 커밋한다.
+     *
+     * @throws ApiException 그 하위 작업이 끝났거나 고쳐 다시 줄 섰으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
+     */
+    public void answer(Long userId, DelegatedAskRow row, AskContent answered) {
+        limiter.underUserLock(userId, () -> transactions.execute(status -> {
+            DelegatedSubtask subtask = subtasks.findById(row.getSubtaskId()).orElse(null);
+            if (subtask == null || subtask.status().terminal() || stale(row, subtask.queuedAt())) {
+                throw new ApiException(ErrorCode.ASK_CLOSED, "the work of this question has ended");
+            }
+            Sealed sealed = seal(row.getUserId(), row.getExecutionId(), answered);
+            if (asks.answer(row.getExecutionId(), sealed.text(), sealed.keyId(), now()) == 0) {
+                throw new ApiException(ErrorCode.ASK_ALREADY_ANSWERED, "this question is already answered");
+            }
+            notifications.resolve(row.getUserId(), NotificationKind.DELEGATED_QUESTION, sourceOf(row.getExecutionId()));
+            return null;
+        }));
     }
 
 

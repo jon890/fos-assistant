@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-12-05
 - **decision-type**: `architecture`
-- **현재 규칙의 원본**: [맡은 에이전트의 질문 카드 스펙](../../../docs/features/agent/delegated-ask/spec.md)(DECISION2, DECISION3, DECISION4, DECISION10), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/delegated-ask/design.md) 의 "질문 올리기", "질문의 저장", "멈춤과 이어 가기", "답하기", 코드는 `orchestration.application.DelegatedAsks` 와 `DelegatedAskAnswers`
+- **현재 규칙의 원본**: [맡은 에이전트의 질문 카드 스펙](../../../docs/features/agent/delegated-ask/spec.md)(DECISION2, DECISION3, DECISION4, DECISION10), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/delegated-ask/design.md) 의 "질문 올리기", "질문의 저장", "멈춤과 이어 가기", "답하기", 코드는 `orchestration.application.DelegatedAsks` 와 `connector.handoff.application.DelegatedAskAnswers`
 - [ADR-026](../../../docs/adr/ADR-026-에이전트가-물을-것은-답-끝의-태그로-두고-화면이-카드로-그린다.md) 을 부분 대체한다. 비서 자신의 질문은 그대로 답 끝의 `<ask>` 태그다. ADR-026 이 버린 대안 가운데 "Control Plane 의 MCP 서버에 `ask_user` 도구를 둔다" 를 맡은 실행에만 쓰고, "run 을 멈추고 기다린다" 는 여전히 쓰지 않는다
 
 ### 결정

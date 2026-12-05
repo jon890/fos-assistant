@@ -229,7 +229,7 @@ stateDiagram-v2
 | 저장한 로그인으로 다시 로그인(`HandoffRelogins`) | 지금은 대기 메시지 `RELOGGED_MESSAGE` 를 대화에 넣는다 | 하위 작업이면 넣지 않고 `SubtaskResume` 을 부른다. 다시 로그인했다는 알림 줄은 지금처럼 남는다 |
 | 승인한 주문서의 다시 로그인 이어 가기(`ConnectorApprovalResume.resumeRelogged`) | 지금은 결과를 자동 turn 으로 전한다 | 하위 작업이면 결과를 그 하위 작업의 다시 실행 입력으로 넘긴다 |
 | 승인 줄이 끝나는 곳(`ConnectorActionListener`) | 하위 작업의 승인이 실행을 마쳤다(`SUCCEEDED`), 거절됐다, 만료됐다, 주인이 `UNKNOWN` 을 확인했다 | 승인 줄의 알림 줄("거절됐어요" 등)은 지금처럼 남는다 |
-| 질문 카드의 답 API(`orchestration` 의 `DelegatedAskAnswers`) | 맡은 에이전트의 질문에 사람이 답했다 | 대화에 메시지를 남기지 않는다. 범위는 [맡은 에이전트의 질문 카드 설계](../delegated-ask/design.md) 의 "답하기" 다 |
+| 질문 카드의 답 API(`DelegatedAskAnswers`) | 맡은 에이전트의 질문에 사람이 답했다 | 대화에 메시지를 남기지 않는다. 범위는 [맡은 에이전트의 질문 카드 설계](../delegated-ask/design.md) 의 "답하기" 다 |
 | 1분 훑기(`orchestration`) | 위 사건을 놓쳤어도 `PAUSED` 인데 사람 손을 기다리는 것이 없으면 청한다 | |
 
 다시 실행할 때의 입력은 `SubtaskWaits.resumeInput(executionId)` 가 시작할 때 만든다. 그 하위 작업의 마지막 실행(`current_execution_id`)과 그 아래 실행이 만든 기다림 가운데 끝난 것이 입력이 된다. 다음 실행이 새 기다림을 만들면 그다음 입력은 그 실행의 것이라, 한 기다림의 결과는 한 번만 넘어간다.

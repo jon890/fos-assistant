@@ -1,9 +1,9 @@
-package com.bifos.assistant.orchestration.presentation;
+package com.bifos.assistant.connector.handoff.presentation;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.orchestration.application.DelegatedAskAnswers;
-import com.bifos.assistant.orchestration.presentation.DelegatedAskDtos.AskAnswerRequest;
-import com.bifos.assistant.orchestration.presentation.DelegatedAskDtos.AskAnswerResponse;
+import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
+import com.bifos.assistant.connector.handoff.presentation.DelegatedAskDtos.AskAnswerRequest;
+import com.bifos.assistant.connector.handoff.presentation.DelegatedAskDtos.AskAnswerResponse;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;

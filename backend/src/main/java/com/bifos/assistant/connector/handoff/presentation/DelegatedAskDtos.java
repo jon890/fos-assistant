@@ -1,4 +1,4 @@
-package com.bifos.assistant.orchestration.presentation;
+package com.bifos.assistant.connector.handoff.presentation;
 
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
