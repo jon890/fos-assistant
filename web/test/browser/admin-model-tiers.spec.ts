@@ -155,8 +155,8 @@ function claude(overrides: Record<string, unknown> = {}) {
     enabled: false,
     tiers: EMPTY_TIERS,
     models: [
-      { id: "haiku", label: "Haiku", efforts: ["low", "medium"] },
-      { id: "sonnet", label: "Sonnet", efforts: ["low", "high"] },
+      { id: "claude-haiku-5-5", label: "Haiku 5.5", efforts: ["low", "medium"] },
+      { id: "claude-sonnet-5-5", label: "Sonnet 5.5", efforts: ["low", "high"] },
     ],
     tokenReaders: ["anthropic"],
     ...overrides,
@@ -198,7 +198,7 @@ test("설치할 수 없는 선언이면 그 까닭이 보이고 켜기 칸이 �
   await expect(group.getByLabel("Claude 켜기")).toBeDisabled();
 });
 
-test("Claude 를 켜고 Instant 에 Haiku, Medium 에 Sonnet 을 고르면 그 표를 함께 저장한다", async ({ page }) => {
+test("Claude 를 켜고 Instant 에 Haiku 5.5, Medium 에 Sonnet 5.5 를 고르면 그 표를 함께 저장한다", async ({ page }) => {
   const saved = await stub(page, CATALOG, { providersRead: true, personal: [claude()] });
   await page.goto("/admin/models");
 
@@ -206,8 +206,8 @@ test("Claude 를 켜고 Instant 에 Haiku, Medium 에 Sonnet 을 고르면 그 �
   await group.getByLabel("Claude 켜기").check();
   const save = page.getByRole("region", { name: "그룹 모델 설정" }).getByRole("button", { name: "저장" });
   await expect(save).toBeDisabled();
-  await group.getByLabel("Instant 모델").selectOption({ label: "Haiku" });
-  await group.getByLabel("Medium 모델").selectOption({ label: "Sonnet" });
+  await group.getByLabel("Instant 모델").selectOption({ label: "Haiku 5.5" });
+  await group.getByLabel("Medium 모델").selectOption({ label: "Sonnet 5.5" });
   await group.getByLabel("Medium 강도").selectOption("high");
   // 공용 Instant 가 Anthropic 직접 호출이 아니므로 토큰 안내가 없다.
   await expect(page.getByText("토큰을 넣은 사용자의 비공개 에이전트에서는", { exact: false })).toHaveCount(0);
@@ -217,8 +217,8 @@ test("Claude 를 켜고 Instant 에 Haiku, Medium 에 Sonnet 을 고르면 그 �
   const body = saved[0] as { personal: Record<string, { enabled: boolean; tiers: Tier[] }> };
   expect(body.personal["claude-subscription"].enabled).toBe(true);
   expect(body.personal["claude-subscription"].tiers.slice(0, 2)).toMatchObject([
-    { tier: "INSTANT", model: "haiku", reasoningEffort: "low" },
-    { tier: "MEDIUM", model: "sonnet", reasoningEffort: "high" },
+    { tier: "INSTANT", model: "claude-haiku-5-5", reasoningEffort: "low" },
+    { tier: "MEDIUM", model: "claude-sonnet-5-5", reasoningEffort: "high" },
   ]);
 });
 
@@ -230,7 +230,7 @@ test("Claude 가 켜졌고 공용 단계가 Anthropic 직접 호출이면 그 �
     (url) => url.pathname === "/api/admin/model-tiers",
     (route) =>
       route.fulfill({
-        json: { tiers, groupDefaultTier: null, providersRead: true, personal: [claude({ enabled: true, tiers: EMPTY_TIERS.map((item) => (item.tier === "INSTANT" ? { ...item, model: "haiku", reasoningEffort: "low" } : item)) })] },
+        json: { tiers, groupDefaultTier: null, providersRead: true, personal: [claude({ enabled: true, tiers: EMPTY_TIERS.map((item) => (item.tier === "INSTANT" ? { ...item, model: "claude-haiku-5-5", reasoningEffort: "low" } : item)) })] },
       }),
   );
   await page.route(

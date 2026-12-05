@@ -42,10 +42,29 @@ export function parseAsk(raw: string): Ask | null {
   if (lines[0] !== ASK_OPEN || lines.at(-1) !== ASK_CLOSE) return null;
 
   const questions: AskQuestion[] = [];
+  // 선택지를 question 안에 넣은 꼴(`<question>문장` 뒤 option, `</question>` 로 닫음)을 읽는다.
+  let nestedOpen = false;
+  // 한 줄 question 뒤에 남는 `</question>` 줄은 질문마다 한 번만 받는다.
+  let strayUsed = false;
   for (const line of lines.slice(1, -1)) {
+    if (line === "</question>") {
+      const current = questions.at(-1);
+      if (nestedOpen) {
+        nestedOpen = false;
+      } else if (current && current.options.length > 0 && !strayUsed) {
+        strayUsed = true;
+      } else {
+        return null;
+      }
+      continue;
+    }
     const question =
-      /^<question((?:\s+[a-z]+="[^"]*")*)\s*>(.*)<\/question>$/.exec(line);
+      /^<question((?:\s+[a-z]+="[^"]*")*)\s*>(.*?)(<\/question>)?$/.exec(line);
     if (question) {
+      if (nestedOpen) return null;
+      nestedOpen = question[3] === undefined;
+      strayUsed = false;
+      if (question[2].includes("<")) return null;
       const attributes = readAttributes(question[1]);
       const text = unescape(question[2]).trim();
       if (text.length === 0 || text.length > MAX_TEXT) return null;
@@ -82,6 +101,7 @@ export function parseAsk(raw: string): Ask | null {
     return null;
   }
 
+  if (nestedOpen) return null;
   if (questions.length === 0 || questions.length > MAX_QUESTIONS) return null;
   if (questions.some((question) => question.options.length > MAX_OPTIONS))
     return null;

@@ -135,7 +135,7 @@ main 의 휴대폰 위 막대는 기본 대화에서 대화 에이전트 이름(
 늘어난 몸(`waiting`)과 녹아내린 몸(`failed`)은 움직임이 아니라 기본 모양으로 둔다. 움직임을 꺼도 모양이 남아 흑백과 정지 그림에서 상태가 구분된다(스펙 DECISION15, DECISION26).
 한 번 움직이고 멈추는 끝남과 실패(스펙 DECISION17)는 PR3 이 `data-motion` 에 값을 더해 만든다. PR2 는 끝남과 실패를 그리기만 하고 대화 화면 어디에도 쓰지 않는다.
 
-색은 모두 `globals.css` 의 젤리 토큰이다. 젤리 몸(`--jelly-fill`, `--jelly-deep`), 눈과 선(`--jelly-ink`), 볼 홍조(`--jelly-blush`), 땀방울(`--jelly-drop`)을 라이트와 다크마다 둔다. 소품 바탕은 `card`, 반짝임은 `success` 다. 비서 젤리의 바탕은 지금 얼굴 바탕과 같은 살구빛이다. PR3 은 젤리 토큰을 에이전트 색으로 덮어 같은 부품을 쓴다.
+색은 모두 `globals.css` 의 젤리 토큰이다. 젤리 몸(`--jelly-fill`, `--jelly-deep`), 눈과 선(`--jelly-ink`), 볼 홍조(`--jelly-blush`), 땀방울(`--jelly-drop`)을 라이트와 다크마다 둔다. 소품 바탕은 `card`, 반짝임은 `success` 다. 비서 젤리의 바탕은 지금 얼굴 바탕과 같은 살구빛이다. 개정(2026-12-05, [화면에서 잘 보이는 비서 설계](../assistant-presence/design.md) DECISION14): 다크는 `primary-soft` 와 같은 짙은 갈색이면 어두운 바탕과 구분되지 않아, 몸을 바탕과 대비 3 을 넘는 밝은 살구 갈색으로 둔다. PR3 은 젤리 토큰을 에이전트 색으로 덮어 같은 부품을 쓴다.
 SVG 안 그라데이션의 id 는 `useId` 로 부품마다 다르게 한다. 한 화면에 캐릭터가 여럿이다.
 캐릭터는 늘 `aria-hidden` 이고 초점을 받지 않는다(스펙 DECISION16). 움직임 줄이기에서는 `globals.css` 가 젤리 안의 모든 애니메이션을 끈다(스펙 DECISION10).
 되풀이 움직임의 길이(0.9초부터 4초)는 화면 전환용 길이 토큰(최대 260ms)의 범위 밖이다. 작업 과정 알약의 `activity-shimmer`(2초)처럼 `globals.css` 의 키프레임 절에 값으로 두고 부품에는 적지 않는다(rule-56). 젤리 토큰은 `design-tokens.test.ts` 가 라이트와 다크에 모두 있는지 본다.
