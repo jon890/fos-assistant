@@ -77,4 +77,16 @@ class ReplyViewsTest {
     void usesLastDuplicateAttribute() {
         assertThat(ReplyViews.excerpt("<result title=\"앞\" title=\"뒤\">\n<item>항목</item>\n</result>")).isEqualTo("뒤");
     }
+
+
+    @Test
+    @DisplayName("선택지를 question 안에 넣은 블록과 남는 닫는 줄이 있는 블록도 질문 한 줄로 줄인다")
+    void readsNestedAndStrayCloseAsk() {
+        assertThat(ReplyViews.excerpt("<ask>\n<question header=\"점심\">무엇을 먹을까?\n<option>국밥</option>\n</question>\n</ask>"))
+            .isEqualTo("점심");
+        assertThat(ReplyViews.excerpt("<ask>\n<question>무엇을 먹을까?\n<option>국밥</option>\n</question>\n</ask>"))
+            .isEqualTo("무엇을 먹을까?");
+        assertThat(ReplyViews.excerpt("<ask>\n<question header=\"점심\">무엇을 먹을까?</question>\n<option>국밥</option>\n</question>\n</ask>"))
+            .isEqualTo("점심");
+    }
 }

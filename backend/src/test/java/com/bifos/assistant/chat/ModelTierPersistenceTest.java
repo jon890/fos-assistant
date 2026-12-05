@@ -104,7 +104,7 @@ class ModelTierPersistenceTest {
     void namedAndPersonalSettingRoundTrips() {
         store.saveTiers(GROUP_ID, stops("example-fast", "example-deep"), ModelTier.HIGH);
         List<ModelSetting.Stop> claude = new ArrayList<>(ModelSetting.emptyTiers());
-        claude.set(0, new ModelSetting.Stop(ModelTier.INSTANT, null, "haiku", "low"));
+        claude.set(0, new ModelSetting.Stop(ModelTier.INSTANT, null, "claude-haiku-5-5", "low"));
 
         store.update(GROUP_ID, current -> current
             .withSharedName("OpenAI")
@@ -112,7 +112,7 @@ class ModelTierPersistenceTest {
 
         ModelSetting setting = store.read(GROUP_ID);
         assertThat(setting.sharedName()).isEqualTo("OpenAI");
-        assertThat(setting.personal().get("claude-subscription").tiers().getFirst().model()).isEqualTo("haiku");
+        assertThat(setting.personal().get("claude-subscription").tiers().getFirst().model()).isEqualTo("claude-haiku-5-5");
         assertThat(setting.tiers()).extracting(ModelSetting.Stop::model)
             .containsExactly("example-fast", "example-deep", "example-fast", null, null);
         assertThat(settings.findById(MODEL_ID).orElseThrow().settingValue()).contains("\"version\":2");
