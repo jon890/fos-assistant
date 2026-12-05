@@ -29,6 +29,7 @@ public record TaskOutcomeReportView(int weeks, List<Connector> connectors) {
      * @param weekStart 주의 첫날(yyyy-MM-dd)
      * @param tasks 끝난 일 수. 그만둠과 판정하지 못한 일도 든다
      * @param oneShotRate 한 번에 끝난 비율. 그만둠과 판정하지 못한 일을 뺀 분모가 0 이면 null
+     * @param playbookVersions 조회한 주들에서 이 주에 처음 나타난 작업 지식 버전
      * @param tokensPerTask 판정한 일 하나당 token 평균. 판정하지 못한 일은 뺀다. 없으면 null
      */
     public record Week(
@@ -41,6 +42,7 @@ public record TaskOutcomeReportView(int weeks, List<Connector> connectors) {
         long abandoned,
         long undecided,
         Double oneShotRate,
-        Long tokensPerTask) {
+        Long tokensPerTask,
+        List<String> playbookVersions) {
     }
 }

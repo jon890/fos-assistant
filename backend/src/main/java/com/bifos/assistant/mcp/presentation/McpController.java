@@ -25,6 +25,7 @@ import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
@@ -78,6 +79,7 @@ public class McpController {
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
         MEMORY_READ,
         MEMORY_SEARCH,
+        McpTaskKnowledgeRead.NAME,
         AGENT_LIST,
         AGENT_DELEGATE,
         AGENT_STATUS,
@@ -100,6 +102,7 @@ public class McpController {
         McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE, McpFollowUpTools.DONE);
 
     private final McpToolService tools;
+    private final McpTaskKnowledgeRead taskKnowledge;
     private final McpArtifactCalls artifactCalls;
     private final McpFileSpaceCalls fileSpaceCalls;
     private final McpCallerResolver callers;
@@ -125,6 +128,8 @@ public class McpController {
         return Map.ofEntries(
             Map.entry(MEMORY_READ, this::readMemory),
             Map.entry(MEMORY_SEARCH, this::searchMemory),
+            Map.entry(McpTaskKnowledgeRead.NAME, (caller, id, args) -> McpTaskKnowledgeRead.accepts(args)
+                ? response(id, taskKnowledge.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
             Map.entry(FILE_SPACE_PUT, (caller, id, args) -> fileSpaceCalls.put(caller, id, args)),
             Map.entry(AGENT_LIST, this::listAgents),
