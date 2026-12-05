@@ -43,7 +43,7 @@ function title(page: Page, testInfo: TestInfo): Locator {
   return page.getByTestId(mobile(testInfo) ? "top-bar-title" : "header-assistant-name");
 }
 
-/** 가운데 묶음이 겹쳐 뜨는 줄이다. 휴대폰은 위 막대, 넓은 화면은 머리 줄이다 */
+/** 비서 묶음과 단추가 떠 있는 위쪽 자리다. 휴대폰은 위 막대 자리(`banner`), 넓은 화면은 머리 줄 자리다 */
 function bar(page: Page, testInfo: TestInfo): Locator {
   return mobile(testInfo) ? page.getByRole("banner").first() : page.getByTestId("header-bar");
 }
@@ -51,6 +51,11 @@ function bar(page: Page, testInfo: TestInfo): Locator {
 /** 이름 아래 지금 하는 일 줄 가운데 보이는 것이다. 위 막대와 머리 줄에 함께 그려지고 CSS 가 한쪽을 숨긴다 */
 function liveLine(page: Page): Locator {
   return page.getByTestId("live-line").filter({ visible: true });
+}
+
+/** 대화 스크롤 상자의 위 끝이다. 이름 아래 줄이 생기고 사라져도 같아야 한다(REQ2) */
+async function scrollTopOf(page: Page): Promise<number> {
+  return Math.round((await page.getByTestId("message-scroll").boundingBox())!.y);
 }
 
 async function heightOf(locator: Locator): Promise<number> {
@@ -97,9 +102,9 @@ test("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭�
   await exchange(page, `큰 비서 검사 ${testInfo.project.name}`);
   await expect(start).toHaveCount(0);
   await expect(title(page, testInfo)).toHaveText("토리");
-  // REQ1, REQ3: 얼굴은 44px 이고 묶음의 가로 가운데가 화면(넓은 화면은 머리 줄) 가운데와 같다.
+  // REQ1, REQ3: 얼굴은 60px 이고 묶음의 가로 가운데가 화면(넓은 화면은 대화 화면) 가운데와 같다.
   const faceBox = (await face(page, testInfo).boundingBox())!;
-  expect(Math.round(faceBox.width)).toBe(44);
+  expect(Math.round(faceBox.width)).toBe(60);
   const box = (await presence(page, testInfo).boundingBox())!;
   const frame = mobile(testInfo) ? { x: 0, width: page.viewportSize()!.width } : (await bar(page, testInfo).boundingBox())!;
   expect(Math.abs(box.x + box.width / 2 - (frame.x + frame.width / 2))).toBeLessThanOrEqual(1);
@@ -120,18 +125,23 @@ test("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭�
   }
 });
 
-test("가운데 묶음은 막대 위에 겹쳐 떠 대화 영역을 밀어내지 않고, 걸친 자리는 누르기를 통과시킨다", async ({ page }, testInfo) => {
+test("위 막대 없이 대화가 위 끝까지 올라가고 비서는 그 위에 떠 있으며, 묶음의 빈 자리는 누르기를 통과시킨다", async ({ page }, testInfo) => {
   await open(page, testInfo, "토리");
   await exchange(page, `겹침 검사 ${testInfo.project.name}`);
   await expect(title(page, testInfo)).toHaveText("토리");
-  // DECISION25: 막대는 예전 높이(휴대폰 56px, 넓은 화면 45px)이고 묶음은 막대 아래로 걸쳐 내려온다.
+  // DECISION26: 위 막대가 없어 대화 스크롤 상자가 위쪽 자리의 위 끝에서 시작하고, 위쪽 84px 만 옅게 덮는다.
   const barBox = (await bar(page, testInfo).boundingBox())!;
-  expect(Math.round(barBox.height)).toBe(mobile(testInfo) ? 56 : 45);
+  expect(Math.round(barBox.height)).toBe(84);
+  const scroll = page.getByTestId("message-scroll");
+  expect(Math.round((await scroll.boundingBox())!.y)).toBe(Math.round(barBox.y));
   const box = (await presence(page, testInfo).boundingBox())!;
-  expect(box.y + box.height).toBeGreaterThan(barBox.y + barBox.height);
+  // 「할 일」 단추는 오른쪽 위에 떠 있는 44px 원이다.
+  const entry = page.getByTestId("todo-entry").filter({ visible: true });
+  const entryBox = (await entry.boundingBox())!;
+  expect([Math.round(entryBox.width), Math.round(entryBox.height)]).toEqual([44, 44]);
+  expect(await entry.evaluate((node) => getComputedStyle(node).borderTopLeftRadius)).not.toBe("0px");
   // rule-69: 묶음을 빼도 대화 스크롤 상자와 입력창 자리가 같다. 묶음이 레이아웃 흐름 밖에 있다.
   // 두 상태를 한 번의 동기 실행 안에서 재서, 그 사이 다른 갱신이 끼어 배치가 바뀌는 경우를 뺀다.
-  const scroll = page.getByTestId("message-scroll");
   const boxes = await presence(page, testInfo).evaluate((node) => {
     const element = node as HTMLElement;
     const read = () =>
@@ -159,13 +169,29 @@ test("가운데 묶음은 막대 위에 겹쳐 떠 대화 영역을 밀어내지
     }, [x, y] as const);
   expect(await hit(box.x + 2, box.y + box.height - 2)).toBe("below");
   expect(await hit(faceBox.x + faceBox.width / 2, faceBox.y + faceBox.height / 2)).toBe("presence");
-  // 이름 알약은 얼굴 아래쪽에 4px 겹친다.
+  // 이름 알약은 얼굴 아래쪽에 8px 겹친다.
   const nameBox = (await title(page, testInfo).boundingBox())!;
-  expect(Math.round(faceBox.y + faceBox.height - nameBox.y)).toBe(4);
+  expect(Math.round(faceBox.y + faceBox.height - nameBox.y)).toBe(8);
   await shoot(page, testInfo, "overlay");
   // 얼굴과 이름을 누르면 할 일 화면이 열린다.
   await presence(page, testInfo).getByTestId("presence-open").click();
   await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
+});
+
+test("대화가 없는 화면은 비서를 띄우지 않아 안내 제목이 가리지 않는다", async ({ page }, testInfo) => {
+  await open(page, testInfo, "토리");
+  await exchange(page, `대화 없음 검사 ${testInfo.project.name}`);
+  // 지워진 대화를 여는 것처럼 메시지 읽기가 「대화를 찾을 수 없어요」 로 답하게 한다.
+  await page.route("**/api/chat/conversations/*/messages/page*", (route) =>
+    route.fulfill({ status: 404, json: { code: "CONVERSATION_NOT_FOUND", message: "대화가 없다" } }),
+  );
+  await page.reload();
+  const heading = page.getByRole("heading", { name: "대화를 찾을 수 없어요" });
+  await expect(heading).toBeVisible();
+  const headingBox = (await heading.boundingBox())!;
+  const hitsHeading = await heading.evaluate((node, [x, y]) => node.contains(document.elementFromPoint(x, y)), [headingBox.x + headingBox.width / 2, headingBox.y + headingBox.height / 2] as const);
+  expect(hitsHeading).toBe(true);
+  await expect(page.getByTestId("top-bar-presence")).toHaveCount(0);
 });
 
 test("이름을 짓지 않은 사용자는 휴대폰 위 막대에 앱 이름, 넓은 화면 머리 줄에는 얼굴만 있고 새 대화 화면에는 캐릭터만 있다", async ({ page }, testInfo) => {
@@ -205,16 +231,13 @@ test.describe("움직임을 켠 브라우저", () => {
     await send(page, long);
     await expect(page.getByTestId("assistant-message")).toHaveCount(1, { timeout: 30_000 });
     await expect(liveLine(page)).toHaveCount(0);
-    const idleHeight = await heightOf(bar(page, testInfo));
-    // DECISION25: 대화를 내려 본 동안은 이름 알약을 접고 얼굴을 32px 로 줄이며, 맨 위로 오면 편다.
+    const idleTop = await scrollTopOf(page);
+    // DECISION26: 대화를 맨 아래로 내려 봐도 접지 않고 60px 얼굴과 이름을 늘 펼친다. 대화가 비서 뒤로 지나간다.
     const scroll = page.getByTestId("message-scroll");
     await scroll.evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
-    await expect(title(page, testInfo)).toHaveAttribute("data-compact", "true");
-    await expect.poll(async () => heightOf(face(page, testInfo))).toBe(32);
-    await shoot(page, testInfo, "compact");
-    await scroll.evaluate((node) => node.scrollTo({ top: 0 }));
-    await expect(title(page, testInfo)).not.toHaveAttribute("data-compact");
-    await expect.poll(async () => heightOf(face(page, testInfo))).toBe(44);
+    await expect(title(page, testInfo)).toBeVisible();
+    expect(await heightOf(face(page, testInfo))).toBe(60);
+    await shoot(page, testInfo, "scrolled");
 
     const input = `지금 하는 일 ${testInfo.project.name}`;
     await script(input, "다 찾았어요.", [
@@ -235,8 +258,8 @@ test.describe("움직임을 켠 브라우저", () => {
       await expect(pill).toContainText("서울 날씨");
       // REQ8: 한 줄은 바뀔 때마다 따로 알리지 않는다.
       expect(await liveLine(page).evaluate((node) => node.closest("[aria-live]"))).toBeNull();
-      // 이름 아래 줄이 생겨도 위 막대와 머리 줄 높이가 같다.
-      expect(await heightOf(bar(page, testInfo))).toBe(idleHeight);
+      // 이름 아래 줄이 생겨도 대화 스크롤 상자 자리가 같다.
+      expect(await scrollTopOf(page)).toBe(idleTop);
       await shoot(page, testInfo, "working");
 
       // DECISION17: 위로 스크롤한 뒤 누르면 도는 답 줄의 끝이 스크롤 상자 안에 보인다.
@@ -255,13 +278,13 @@ test.describe("움직임을 켠 브라우저", () => {
       await expect(presence(page, testInfo).getByTestId("status-line")).toBeVisible();
       await expect(liveLine(page)).toHaveCount(0);
       await expect(title(page, testInfo)).toHaveText("토리");
-      expect(await heightOf(bar(page, testInfo))).toBe(idleHeight);
+      expect(await scrollTopOf(page)).toBe(idleTop);
     } finally {
       await finish(page, () => hermes.releaseLongActivity(), 2);
     }
-    // 답이 끝나면 지금 하는 일 줄이 없고 높이는 그대로다.
+    // 답이 끝나면 지금 하는 일 줄이 없고 대화 자리는 그대로다.
     await expect(liveLine(page)).toHaveCount(0);
-    expect(await heightOf(bar(page, testInfo))).toBe(idleHeight);
+    expect(await scrollTopOf(page)).toBe(idleTop);
   });
 });
 
