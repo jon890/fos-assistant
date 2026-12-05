@@ -172,6 +172,8 @@ tasks.register<Test>("archTest") {
     useJUnitPlatform {
         includeTags("architecture")
     }
+    // 운영과 테스트 클래스를 모두 읽어 기본 힙(512MB)으로는 모자란다. test 태스크와 같은 크기다.
+    maxHeapSize = "1g"
 }
 
 /**

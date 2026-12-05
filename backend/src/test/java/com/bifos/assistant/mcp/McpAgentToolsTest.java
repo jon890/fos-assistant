@@ -217,7 +217,8 @@ class McpAgentToolsTest {
         JsonNode status = byName.get("agent_status").path("inputSchema");
         assertThat(status.path("properties").path("execution_id").path("type").asString())
             .isEqualTo("integer");
-        assertThat(status.path("required").get(0).asString()).isEqualTo("execution_id");
+        assertThat(status.path("properties").path("work_id").path("type").asString()).isEqualTo("integer");
+        assertThat(status.has("required")).as("인자 없이 부르면 열린 일 목록이다").isFalse();
         assertThat(status.has("additionalProperties")).isFalse();
     }
 
@@ -688,7 +689,6 @@ class McpAgentToolsTest {
         McpCallSigner.running(executions, userA.id(), null, SHARED, root);
 
         List<ObjectNode> invalid = new ArrayList<>();
-        invalid.add(json.createObjectNode());
         invalid.add(json.createObjectNode().put("execution_id", "12"));
         invalid.add(json.createObjectNode().put("execution_id", 1.5));
         invalid.add(json.createObjectNode().put("execution_id", 12).put("user_id", userB.id()));
@@ -1134,7 +1134,7 @@ class McpAgentToolsTest {
         assertThat(schema.has("additionalProperties")).isFalse();
         assertThat(schema.path("properties").path("execution_id").path("type").asString())
             .isEqualTo("integer");
-        assertThat(schema.path("required").get(0).asString()).isEqualTo("execution_id");
+        assertThat(schema.path("properties").path("subtask_id").path("type").asString()).isEqualTo("integer");
         assertThat(stop.path("description").asString()).contains("agent_delegate", "agent_status");
     }
 
@@ -1451,7 +1451,10 @@ class McpAgentToolsTest {
     private AgentExecution turn(AppUser user, String root) {
         Long agentId = agents.findByCode(GROUP_CODE).orElseThrow().id();
         Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "맡기기", agentId, Instant.now()));
-        return McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
+        AgentExecution turn = McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
+        // 사람이 있는 대화 turn 의 맡김은 일을 만든다(McpWorkToolsTest). 이 클래스는 맡긴 실행 하나로 맡기는 길을 보므로 사람이 없는 실행으로 적는다.
+        jdbc.update("UPDATE agent_execution SET unattended = true WHERE id = ?", turn.id());
+        return turn;
     }
 
 

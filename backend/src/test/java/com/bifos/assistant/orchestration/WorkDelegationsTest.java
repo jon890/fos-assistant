@@ -10,6 +10,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,8 +48,8 @@ class WorkDelegationsTest extends SubtaskTestSupport {
             step("olive", held("[D1]"), List.of()),
             step("coupang", held("[D2]"), List.of()));
 
-        WorkCreated created = works.create(dad, origin, "steps-1", steps, null);
-        WorkCreated again = works.create(dad, origin, "steps-1", steps, null);
+        WorkCreated created = create(dad, origin, "steps-1", steps, null);
+        WorkCreated again = create(dad, origin, "steps-1", steps, null);
 
         assertThat(created.accepted()).as("결과: %s", created).isTrue();
         assertThat(again.workId()).isEqualTo(created.workId());
@@ -64,7 +65,7 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     @DisplayName("겹치는 key, 없는 after, 순환, 9개, 다른 대화의 일과 그만둔 하위 작업은 아무것도 저장하지 않고 거절한다")
     void refusesInvalidStepsWithoutSaving() {
         AgentExecution origin = originTurn();
-        Long otherWork = works.create(dad, origin, "other", List.of(step("a", held("[O1]"), List.of())), null).workId();
+        Long otherWork = create(dad, origin, "other", List.of(step("a", held("[O1]"), List.of())), null).workId();
         // 대화 번호에는 외래 키가 없어 같은 사용자의 다른 대화의 일로 옮겨 둔다
         jdbc.update("UPDATE delegated_subtask SET conversation_id = conversation_id + 1000000 WHERE work_id = ?", otherWork);
         long before = subtasks.count();
@@ -85,11 +86,11 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     @DisplayName("하위 작업의 실행이 맡기면 일을 만들지 않고 agent_delegate 로 하나씩 맡기라고 거절한다")
     void refusesInsideSubtask() {
         AgentExecution origin = originTurn();
-        Long workId = works.create(dad, origin, "inside", List.of(step("a", held("[I1]"), List.of())), null).workId();
+        Long workId = create(dad, origin, "inside", List.of(step("a", held("[I1]"), List.of())), null).workId();
         eventually(() -> row(workId, 0).currentExecutionId() != null, "하위 작업 실행이 생긴다");
         AgentExecution inside = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
 
-        WorkCreated refused = works.create(dad, inside, "inside-2", List.of(step("b", "[I2]", List.of())), null);
+        WorkCreated refused = create(dad, inside, "inside-2", List.of(step("b", "[I2]", List.of())), null);
 
         assertThat(refused.refusal()).isEqualTo(Refusal.NOT_ALLOWED);
         assertThat(refused.detail()).contains("agent_delegate");
@@ -102,7 +103,7 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     @DisplayName("끝난 하위 작업을 고쳐 달라고 하면 같은 줄이 새 지시로 다시 돌고 뒤 줄도 새 결과로 다시 하며 그 사이 일이 마무리되지 않는다")
     void redoesFinishedSubtaskInPlaceWithDependents() {
         AgentExecution origin = originTurn();
-        WorkCreated created = works.create(dad, origin, "redo", List.of(
+        WorkCreated created = create(dad, origin, "redo", List.of(
             step("coupang", "[R1]", List.of()),
             step("book", "[R2]", List.of("coupang")),
             step("other", held("[R3]"), List.of())), null);
@@ -111,7 +112,7 @@ class WorkDelegationsTest extends SubtaskTestSupport {
             "앞 두 줄이 끝난다");
         Long coupangId = row(workId, 0).id();
 
-        WorkCreated redone = works.create(dad, origin, "redo-2",
+        WorkCreated redone = create(dad, origin, "redo-2",
             List.of(new WorkStep("coupang-new", "[R1b] 이름", WORKER, held("[R1b]") + " 를 한다", List.of(), List.of(), coupangId)), workId);
 
         assertThat(redone.accepted()).as("결과: %s", redone).isTrue();
@@ -138,16 +139,16 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     @DisplayName("열린 일에 더하면 뒤 순번으로 붙고 마무리한 일에 더하기는 새 일로 맡기라고 거절한다")
     void appendsToOpenWorkAndRefusesFinishedWork() {
         AgentExecution origin = originTurn();
-        Long workId = works.create(dad, origin, "append", List.of(step("a", held("[P1]"), List.of())), null).workId();
+        Long workId = create(dad, origin, "append", List.of(step("a", held("[P1]"), List.of())), null).workId();
 
-        WorkCreated appended = works.create(dad, origin, "append-2", List.of(step("b", held("[P2]"), List.of())), workId);
+        WorkCreated appended = create(dad, origin, "append-2", List.of(step("b", held("[P2]"), List.of())), workId);
 
         assertThat(appended.workId()).isEqualTo(workId);
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::seq).containsExactly(0, 1);
         release("[P1]");
         release("[P2]");
         eventually(() -> row(workId, 0).workFinishedAt() != null, "일이 마무리된다");
-        WorkCreated late = works.create(dad, origin, "append-3", List.of(step("c", "[P3]", List.of())), workId);
+        WorkCreated late = create(dad, origin, "append-3", List.of(step("c", "[P3]", List.of())), workId);
         assertThat(late.refusal()).isEqualTo(Refusal.WORK_FINISHED);
         assertThat(late.detail()).contains("새 일");
     }
@@ -160,7 +161,7 @@ class WorkDelegationsTest extends SubtaskTestSupport {
         stub().willAnswer(command -> command.input().contains("[S1]")
             ? result("compressed-session", "completed", "[S1] 결과")
             : result(command.sessionId(), "completed", "결과 답"));
-        Long workId = works.create(dad, origin, "session", List.of(step("a", "[S1]", List.of())), null).workId();
+        Long workId = create(dad, origin, "session", List.of(step("a", "[S1]", List.of())), null).workId();
         String before = row(workId, 0).correlationSessionId();
 
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "하위 작업이 끝난다");
@@ -175,7 +176,7 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     void singleDelegationIsWorkOfOneSubtask() {
         AgentExecution origin = originTurn();
 
-        WorkCreated created = works.createSingle(dad, origin, "single-" + UUID.randomUUID(), WORKER, held("[One]") + " 을 한다\n자세히는 이렇다");
+        WorkCreated created = works.createSingle(dad, origin, "single-" + UUID.randomUUID(), WORKER, held("[One]") + " 을 한다\n자세히는 이렇다", null, Map.of());
 
         assertThat(created.subtaskIds()).hasSize(1);
         assertThat(store.name(row(created.workId(), 0))).isEqualTo("[One] 을 한다");
@@ -186,17 +187,17 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     @DisplayName("같은 고침 요청이 다시 오면 다시 줄 세우지 않고 처음과 같은 번호 목록을 돌려준다")
     void replaysRedoOnlyAndMixedRequest() {
         AgentExecution origin = originTurn();
-        Long workId = works.create(dad, origin, "replay", List.of(step("a", held("[Q1]"), List.of()), step("b", held("[Q2]"), List.of())), null)
+        Long workId = create(dad, origin, "replay", List.of(step("a", held("[Q1]"), List.of()), step("b", held("[Q2]"), List.of())), null)
             .workId();
         Long first = row(workId, 0).id();
         List<WorkStep> redoOnly = List.of(redo("a2", "[Q1b]", first, List.of()));
 
-        WorkCreated once = works.create(dad, origin, "replay-redo", redoOnly, workId);
+        WorkCreated once = create(dad, origin, "replay-redo", redoOnly, workId);
         var queuedAt = row(workId, 0).queuedAt();
-        WorkCreated twice = works.create(dad, origin, "replay-redo", redoOnly, workId);
+        WorkCreated twice = create(dad, origin, "replay-redo", redoOnly, workId);
         List<WorkStep> mixed = List.of(step("c", held("[Q3]"), List.of()), redo("b2", "[Q2b]", row(workId, 1).id(), List.of()));
-        WorkCreated mixedOnce = works.create(dad, origin, "replay-mixed", mixed, workId);
-        WorkCreated mixedTwice = works.create(dad, origin, "replay-mixed", mixed, workId);
+        WorkCreated mixedOnce = create(dad, origin, "replay-mixed", mixed, workId);
+        WorkCreated mixedTwice = create(dad, origin, "replay-mixed", mixed, workId);
 
         assertThat(once.subtaskIds()).containsExactly(first);
         assertThat(twice.subtaskIds()).isEqualTo(once.subtaskIds());
@@ -205,7 +206,7 @@ class WorkDelegationsTest extends SubtaskTestSupport {
         assertThat(mixedTwice.subtaskIds()).isEqualTo(mixedOnce.subtaskIds());
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(3);
         scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, first);
-        assertThat(works.create(dad, origin, "replay-redo", redoOnly, workId).subtaskIds())
+        assertThat(create(dad, origin, "replay-redo", redoOnly, workId).subtaskIds())
             .as("고친 줄을 그 뒤 그만뒀어도 같은 요청은 검사를 다시 거치지 않고 처음과 같은 답이다")
             .isEqualTo(once.subtaskIds());
         List.of("[Q1]", "[Q2]", "[Q3]").forEach(this::release);
@@ -217,7 +218,7 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     void redoesRunningSubtaskAfterOldRunStops() {
         AgentExecution origin = originTurn();
         String old = held("[K1]");
-        Long workId = works.create(dad, origin, "running", List.of(step("a", old, List.of())), null).workId();
+        Long workId = create(dad, origin, "running", List.of(step("a", old, List.of())), null).workId();
         eventually(() -> row(workId, 0).currentExecutionId() != null, "줄이 돈다");
         Long oldRun = row(workId, 0).currentExecutionId();
         UUID pending = insertAction(oldRun, origin.conversationId(), "PENDING", null, null, null);
@@ -225,7 +226,7 @@ class WorkDelegationsTest extends SubtaskTestSupport {
         jdbc.update("UPDATE connector_action SET waiting_since = ?, resume_step = 'product' WHERE public_id = ?",
             Timestamp.from(Instant.now()), bytes(waiting));
 
-        WorkCreated redone = works.create(dad, origin, "running-2", List.of(redo("a2", held("[K2]"), row(workId, 0).id(), List.of())), workId);
+        WorkCreated redone = create(dad, origin, "running-2", List.of(redo("a2", held("[K2]"), row(workId, 0).id(), List.of())), workId);
         scheduler.schedule(dad.id());
 
         assertThat(redone.accepted()).as("결과: %s", redone).isTrue();
@@ -245,11 +246,11 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     @DisplayName("승인한 실행이 도는 줄은 고치지 않고 아무것도 바꾸지 않는다")
     void refusesRedoWhileApprovedRunIsExecuting() {
         AgentExecution origin = originTurn();
-        Long workId = works.create(dad, origin, "approved", List.of(step("a", held("[E1]"), List.of())), null).workId();
+        Long workId = create(dad, origin, "approved", List.of(step("a", held("[E1]"), List.of())), null).workId();
         eventually(() -> row(workId, 0).currentExecutionId() != null, "줄이 돈다");
         insertAction(row(workId, 0).currentExecutionId(), origin.conversationId(), "EXECUTING", null, null, null);
 
-        WorkCreated refused = works.create(dad, origin, "approved-2", List.of(redo("a2", "[E2]", row(workId, 0).id(), List.of())), workId);
+        WorkCreated refused = create(dad, origin, "approved-2", List.of(redo("a2", "[E2]", row(workId, 0).id(), List.of())), workId);
 
         assertThat(refused.refusal()).isEqualTo(Refusal.APPROVED_RUNNING);
         assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.RUNNING);
@@ -263,14 +264,14 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     void redoesPausedSubtaskAsFreshStart() {
         AgentExecution origin = originTurn();
         String first = held("[M1]");
-        Long workId = works.create(dad, origin, "paused", List.of(step("a", first, List.of()), step("b", held("[M9]"), List.of())), null)
+        Long workId = create(dad, origin, "paused", List.of(step("a", first, List.of()), step("b", held("[M9]"), List.of())), null)
             .workId();
         eventually(() -> row(workId, 0).currentExecutionId() != null, "줄이 돈다");
         UUID handoff = insertAction(row(workId, 0).currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
         release(first);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다리며 멈춘다");
 
-        works.create(dad, origin, "paused-2", List.of(redo("a2", "[M2]", row(workId, 0).id(), List.of())), workId);
+        create(dad, origin, "paused-2", List.of(redo("a2", "[M2]", row(workId, 0).id(), List.of())), workId);
 
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "고친 줄이 새로 돌아 끝난다");
         String input = stub().received().stream()
@@ -286,11 +287,11 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     @DisplayName("다른 사용자의 하위 작업 번호를 고치려 하면 없는 번호와 같은 답이다")
     void refusesOthersSubtaskAsNotFound() {
         AgentExecution origin = originTurn();
-        Long mine = works.create(dad, origin, "mine", List.of(step("a", held("[U1]"), List.of())), null).workId();
-        Long others = works.create(dad, origin, "others", List.of(step("a", held("[U2]"), List.of())), null).workId();
+        Long mine = create(dad, origin, "mine", List.of(step("a", held("[U1]"), List.of())), null).workId();
+        Long others = create(dad, origin, "others", List.of(step("a", held("[U2]"), List.of())), null).workId();
         jdbc.update("UPDATE delegated_subtask SET user_id = user_id + 1000000 WHERE work_id = ?", others);
 
-        WorkCreated refused = works.create(dad, origin, "others-2", List.of(redo("x", "[U3]", row(others, 0).id(), List.of())), mine);
+        WorkCreated refused = create(dad, origin, "others-2", List.of(redo("x", "[U3]", row(others, 0).id(), List.of())), mine);
 
         assertThat(refused.refusal()).isEqualTo(Refusal.NOT_FOUND);
         jdbc.update("UPDATE delegated_subtask SET user_id = user_id - 1000000 WHERE work_id = ?", others);
@@ -318,14 +319,14 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     @DisplayName("두 고침이 서로를 기다리게 바꾸면 뒤 고침은 최신 줄로 순환을 보고 거절해 일이 멈춰 남지 않는다")
     void refusesRedoThatMakesCycleWithEarlierRedo() {
         AgentExecution origin = originTurn();
-        Long workId = works.create(dad, origin, "cycle", List.of(step("a", held("[C1]"), List.of()), step("b", held("[C2]"), List.of())), null)
+        Long workId = create(dad, origin, "cycle", List.of(step("a", held("[C1]"), List.of()), step("b", held("[C2]"), List.of())), null)
             .workId();
         Long a = row(workId, 0).id();
         Long b = row(workId, 1).id();
 
-        WorkCreated first = works.create(dad, origin, "cycle-1",
+        WorkCreated first = create(dad, origin, "cycle-1",
             List.of(new WorkStep("a2", "[C1b] 이름", WORKER, "[C1b] 를 한다", List.of(), List.of(b), a)), workId);
-        WorkCreated second = works.create(dad, origin, "cycle-2",
+        WorkCreated second = create(dad, origin, "cycle-2",
             List.of(new WorkStep("b2", "[C2b] 이름", WORKER, "[C2b] 를 한다", List.of(), List.of(a), b)), workId);
 
         assertThat(first.accepted()).as("결과: %s", first).isTrue();
@@ -343,10 +344,10 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     void checksStepLimitAgainstLatestRowsWhenAppending() {
         AgentExecution origin = originTurn();
         List<WorkStep> seven = IntStream.range(0, 7).mapToObj(index -> step("k" + index, held("[L" + index + "]"), List.of())).toList();
-        Long workId = works.create(dad, origin, "limit", seven, null).workId();
+        Long workId = create(dad, origin, "limit", seven, null).workId();
 
-        WorkCreated eighth = works.create(dad, origin, "limit-1", List.of(step("e", held("[L7]"), List.of())), workId);
-        WorkCreated ninth = works.create(dad, origin, "limit-2", List.of(step("f", "[L8]", List.of())), workId);
+        WorkCreated eighth = create(dad, origin, "limit-1", List.of(step("e", held("[L7]"), List.of())), workId);
+        WorkCreated ninth = create(dad, origin, "limit-2", List.of(step("f", "[L8]", List.of())), workId);
 
         assertThat(eighth.accepted()).as("결과: %s", eighth).isTrue();
         assertThat(ninth.refusal()).isEqualTo(Refusal.TOO_MANY_STEPS);
@@ -360,14 +361,14 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     @DisplayName("앞 고침이 뒤 고침 다음에 다시 와도 최신 지시를 옛 지시로 되돌리지 않는다")
     void replayOfEarlierRedoKeepsLaterInstruction() {
         AgentExecution origin = originTurn();
-        Long workId = works.create(dad, origin, "older", List.of(step("a", held("[R0]"), List.of()), step("b", held("[RB]"), List.of())), null)
+        Long workId = create(dad, origin, "older", List.of(step("a", held("[R0]"), List.of()), step("b", held("[RB]"), List.of())), null)
             .workId();
         Long a = row(workId, 0).id();
         List<WorkStep> k1 = List.of(redo("a1", "[RK1]", a, List.of()));
 
-        WorkCreated first = works.create(dad, origin, "older-k1", k1, workId);
-        works.create(dad, origin, "older-k2", List.of(redo("a2", "[RK2]", a, List.of())), workId);
-        WorkCreated replay = works.create(dad, origin, "older-k1", k1, workId);
+        WorkCreated first = create(dad, origin, "older-k1", k1, workId);
+        create(dad, origin, "older-k2", List.of(redo("a2", "[RK2]", a, List.of())), workId);
+        WorkCreated replay = create(dad, origin, "older-k1", k1, workId);
 
         assertThat(replay.subtaskIds()).isEqualTo(first.subtaskIds());
         assertThat(store.name(row(workId, 0))).isEqualTo("[RK2] 이름");
@@ -380,12 +381,12 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     @DisplayName("그만둔 줄을 앞 작업으로 가리키면 저장하는 잠금 안에서 보고 저장하지 않는다")
     void refusesAfterStoppedSubtaskInsideLock() {
         AgentExecution origin = originTurn();
-        Long workId = works.create(dad, origin, "after-stopped", List.of(step("a", held("[AS1]"), List.of()), step("b", held("[AS2]"), List.of())), null)
+        Long workId = create(dad, origin, "after-stopped", List.of(step("a", held("[AS1]"), List.of()), step("b", held("[AS2]"), List.of())), null)
             .workId();
         Long stopped = row(workId, 0).id();
         scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, stopped);
 
-        WorkCreated refused = works.create(dad, origin, "after-stopped-2",
+        WorkCreated refused = create(dad, origin, "after-stopped-2",
             List.of(new WorkStep("c", "[AS3] 이름", WORKER, "[AS3] 를 한다", List.of(), List.of(stopped), null)), workId);
 
         assertThat(refused.refusal()).isEqualTo(Refusal.INVALID_STEPS);
@@ -406,10 +407,15 @@ class WorkDelegationsTest extends SubtaskTestSupport {
 
 
     private WorkCreated assertRefused(AgentExecution origin, List<WorkStep> steps, Long workId, Refusal refusal) {
-        WorkCreated result = works.create(dad, origin, "refused-" + UUID.randomUUID(), steps, workId);
+        WorkCreated result = create(dad, origin, "refused-" + UUID.randomUUID(), steps, workId);
         assertThat(result.refusal()).as("결과: %s", result).isEqualTo(refusal);
         assertThat(result.detail()).isNotBlank();
         return result;
+    }
+
+
+    private WorkCreated create(CurrentUser user, AgentExecution origin, String key, List<WorkStep> steps, Long workId) {
+        return works.create(user, origin, key, steps, workId, Map.of());
     }
 
 
