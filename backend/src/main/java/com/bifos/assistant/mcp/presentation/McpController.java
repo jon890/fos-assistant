@@ -398,7 +398,7 @@ public class McpController {
     private Map<String, Object> agentDelegate(McpCaller caller, JsonNode id, JsonNode arguments) {
         var value = McpDtos.AgentDelegateArguments.from(arguments);
         return value == null ? invalidParams(id, INVALID_ARGUMENTS)
-            : response(id, tools.delegate(caller, value.agentCode(), value.task(), value.withUserMessage(), value.waitForResult()));
+            : response(id, tools.delegate(caller, value.agentCode(), value.task(), value.withUserMessage(), value.waitForResult(), value.title()));
     }
 
 

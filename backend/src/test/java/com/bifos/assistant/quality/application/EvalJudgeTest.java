@@ -9,6 +9,7 @@ import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import java.util.ArrayList;
+import com.bifos.assistant.quality.application.dto.ToolObservation;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -61,6 +62,46 @@ class EvalJudgeTest {
             .isTrue();
         assertThat(EvalJudge.judge(expect, new EvalObservation("견적과 회의만 답하면 돼요", Set.of(), List.of(), null)).failures())
             .containsExactly("MISSING_WORD:환불");
+    }
+
+
+    @Test
+    @DisplayName("toolsSucceeded 는 실패하지 않고 끝난 호출이 있는 도구만 통과시킨다")
+    void toolsSucceededIgnoresFailedCalls() {
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, List.of("task_knowledge_read"));
+        var failed = new ToolObservation("mcp__fos_assistant__task_knowledge_read", true);
+        var ok = new ToolObservation("mcp__fos_assistant__task_knowledge_read", false);
+        var other = new ToolObservation("mcp__fos_assistant__memory_search", false);
+
+        assertThat(EvalJudge.judge(expect, observed(failed, other)).failures()).containsExactly("TOOL_NOT_SUCCEEDED:task_knowledge_read");
+        assertThat(EvalJudge.judge(expect, observed()).failures()).containsExactly("TOOL_NOT_SUCCEEDED:task_knowledge_read");
+        assertThat(EvalJudge.judge(expect, observed(failed, ok)).passed()).isTrue();
+        assertThat(EvalJudge.judge(EvalExpect.NONE, observed(failed)).passed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("sectionsRead 는 그 사이트 절의 본문을 읽은 기록이 있어야 하고 목차만 읽거나 다른 사이트만 읽으면 실패한다")
+    void sectionsReadNeedsThatSitesBody() {
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, List.of("repo:coupang#payment-history"));
+        String failure = "SECTION_NOT_READ:repo:coupang#payment-history";
+
+        assertThat(EvalJudge.judge(expect, withRefs("repo:coupang#index@1a2b3c4d")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("repo:oliveyoung#payment-history@1a2b3c4d")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs()).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("repo:coupang#payment-history-old@1a2b3c4d")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("repo:coupang#index@1a2b3c4d", "repo:coupang#payment-history@1a2b3c4d")).passed()).isTrue();
+        assertThat(EvalJudge.judge(EvalExpect.NONE, withRefs()).passed()).isTrue();
+    }
+
+
+    private static EvalObservation withRefs(String... refs) {
+        return new EvalObservation("답", Set.of(), List.of(), null, List.of("답"), List.of(), List.of(refs));
+    }
+
+
+    private static EvalObservation observed(ToolObservation... tools) {
+        return new EvalObservation("답", Set.of(), List.of(), null, List.of("답"), List.of(tools));
     }
 
 

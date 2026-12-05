@@ -26,10 +26,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import com.bifos.assistant.shared.util.ExternalData;
-import java.util.Comparator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -51,13 +50,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
-    static final String RESULTS_HEADER = "앞 작업이 끝났다. 아래 결과를 받아 위 일을 한다.";
-    /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
-    static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
+    /** {@code runtime_session_id} 칸의 길이다. */
+    private static final int RUNTIME_SESSION_MAX = 128;
 
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
-    private final SubtaskResults results;
     private final AgentExecutionRepository executions;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final UserExecutionLimiter limiter;
@@ -87,6 +84,32 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             log.info("같은 요청의 일이 먼저 저장됐다 userId={}", userId);
             return subtasks.findByCreateKey(keyOf(createKey, 0)).map(DelegatedSubtask::workId).orElseThrow(() -> ex);
         }
+    }
+
+
+    /** 그 요청이 저장하거나 고친 하위 작업 번호다. 새 줄은 만든 키, 고친 줄은 고친 키의 순번 순이다. */
+    List<Long> savedIds(String createKey, Long workId) {
+        Map<Integer, Long> byPosition = new TreeMap<>();
+        String prefix = createKey + ":";
+        for (DelegatedSubtask row : subtasks.findByWorkIdOrderBySeqAsc(workId)) {
+            List<String> keys = new ArrayList<>(row.editKeys());
+            keys.add(row.createKey());
+            for (String key : keys) {
+                if (key != null && key.startsWith(prefix) && key.substring(prefix.length()).chars().allMatch(Character::isDigit)) {
+                    byPosition.put(Integer.parseInt(key.substring(prefix.length())), row.id());
+                }
+            }
+        }
+        return List.copyOf(byPosition.values());
+    }
+
+
+    /** 압축으로 Hermes 가 다른 session 을 돌려주면 이 하위 작업이 다음에 보낼 session 을 바꾼다. 상관 session 은 두고, 다른 쪽이 먼저 바꿨으면 두지 않는다. */
+    void replaceRuntimeSession(Long subtaskId, String previous, String next) {
+        if (next == null || next.isBlank() || next.equals(previous) || next.length() > RUNTIME_SESSION_MAX) {
+            return;
+        }
+        transactions.executeWithoutResult(status -> subtasks.replaceRuntimeSession(subtaskId, previous, next));
     }
 
 
@@ -213,7 +236,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     boolean resumeIfReady(Long userId, Long subtaskId) {
         return Boolean.TRUE.equals(locked(userId, now -> {
             DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
-            if (subtask == null || subtask.status() != SubtaskStatus.PAUSED || waits.of(subtaskId, resumeSince(subtaskId)).blocked()) {
+            if (subtask == null || subtask.status() != SubtaskStatus.PAUSED || waits.of(subtaskId, resumeSince(subtask)).blocked()) {
                 return false;
             }
             return subtasks.resumePaused(subtaskId, now) == 1;
@@ -221,10 +244,13 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     }
 
 
-    /** 다시 실행의 기준 실행(하위 작업 자신의 마지막 성공 실행)이 시작한 시각이다. 없으면 null 이다. */
-    Instant resumeSince(Long subtaskId) {
-        AgentExecution last = subtaskExecutions.findLastSucceededOwn(subtaskId);
-        return last == null ? null : last.startedAt();
+    /**
+     * 다시 실행의 기준 실행(하위 작업 자신의 마지막 성공 실행)이 시작한 시각이다. 없으면 null 이다. 사람의 고침으로 줄을 다시 줄 세운 뒤({@code queued_at}
+     * 뒤)의 실행만 본다. 그 앞의 실행은 옛 지시의 것이라 새 지시는 처음 시작처럼 보낸다.
+     */
+    Instant resumeSince(DelegatedSubtask subtask) {
+        AgentExecution last = subtaskExecutions.findLastSucceededOwn(subtask.id());
+        return last == null || last.startedAt().isBefore(subtask.queuedAt()) ? null : last.startedAt();
     }
 
 
@@ -300,7 +326,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      *
      * @return 이 호출이 일을 마무리했다
      */
-    private boolean settleWorkLocked(Long workId, Instant now) {
+    boolean settleWorkLocked(Long workId, Instant now) {
         for (boolean changed = true; changed;) {
             changed = false;
             List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
@@ -336,45 +362,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     }
 
 
-    /**
-     * 이번 시도의 입력이다. 하위 작업 자신의 성공한 실행이 있으면 멈췄다 이어 가는 것이라 같은 session 에 끝난 기다림의 글만 보낸다(설계 DECISION4).
-     * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
-     */
-    String inputOf(DelegatedSubtask subtask) {
-        Instant since = resumeSince(subtask.id());
-        if (since == null) {
-            return compose(subtask);
-        }
-        String input = waits.resumeInput(subtask.id(), since);
-        return input.isBlank() ? RESUME_FALLBACK : input;
-    }
-
-
-    /**
-     * 맡은 에이전트에게 보낼 글이다(설계 「앞 결과 넘기기」). 지시 뒤에 앞 하위 작업마다 이름과 결과를 붙인다. 결과는 결과 실행의 답이고, 그 실행이
-     * 끝난 뒤 끝난 그 하위 작업 안의 위임 답이 있으면 함께 넣는다. 다른 에이전트가 외부 글을 읽어 쓴 것이라 {@link ExternalData} 로 감싸고 하나마다
-     * 길이 상한에서 자른다. 저장하지 않고 시작할 때마다 만든다.
-     */
-    String compose(DelegatedSubtask subtask) {
-        String task = texts.task(subtask);
-        List<Long> dependsOn = subtask.dependsOn();
-        if (dependsOn.isEmpty()) {
-            return task;
-        }
-        int maxChars = properties.current().stepInputMaxChars();
-        StringBuilder input = new StringBuilder(task).append("\n\n").append(RESULTS_HEADER);
-        subtasks.findAllById(dependsOn).stream()
-            .sorted(Comparator.comparingInt(DelegatedSubtask::seq))
-            .forEach(previous -> input.append("\n\n## ")
-                .append(texts.name(previous))
-                .append('\n')
-                .append(ExternalData.wrap(SubtaskResults.clip(results.resultOf(previous), maxChars))));
-        return input.toString();
-    }
-
-
     /** 사용자 잠금 안에서 트랜잭션 하나로 돌리고 잠금을 놓기 전에 커밋한다. */
-    private <T> T locked(Long userId, Function<Instant, T> work) {
+    <T> T locked(Long userId, Function<Instant, T> work) {
         return limiter.underUserLock(userId, () -> transactions.execute(status -> work.apply(now())));
     }
 
@@ -393,26 +382,36 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         if (existing.isPresent()) {
             return existing.get().workId();
         }
+        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, now)
+            .getFirst().id();
+    }
+
+
+    /** 줄을 저장한다. {@code workId} 가 비면 첫 줄의 번호가 일 번호다. 순번은 {@code firstSeq} 부터다. */
+    List<DelegatedSubtask> insertRows(
+        Long workId, int firstSeq, Long userId, Long conversationId, Long originExecutionId, Long questionMessageId,
+        String createKey, List<NewSubtask> steps, Instant now) {
         List<DelegatedSubtask> saved = new ArrayList<>();
-        for (int seq = 0; seq < steps.size(); seq++) {
-            NewSubtask step = steps.get(seq);
-            List<Long> dependsOn = step.after().stream().map(index -> saved.get(index).id()).toList();
-            Long workId = saved.isEmpty() ? null : saved.getFirst().id();
+        for (int index = 0; index < steps.size(); index++) {
+            NewSubtask step = steps.get(index);
+            List<Long> dependsOn = new ArrayList<>(step.afterExisting());
+            step.after().forEach(after -> dependsOn.add(saved.get(after).id()));
+            Long rowWorkId = workId != null ? workId : saved.isEmpty() ? null : saved.getFirst().id();
             DelegatedSubtask row = subtasks.saveAndFlush(DelegatedSubtask.waiting(
-                workId, seq, keyOf(createKey, seq), userId, conversationId, originExecutionId, questionMessageId,
+                rowWorkId, firstSeq + index, keyOf(createKey, index), userId, conversationId, originExecutionId, questionMessageId,
                 step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), now));
-            if (workId == null) {
+            if (rowWorkId == null) {
                 row.joinWork(row.id());
             }
             texts.seal(row);
             saved.add(row);
         }
         subtasks.flush();
-        return saved.getFirst().id();
+        return saved;
     }
 
 
-    private static void requireOrdered(List<NewSubtask> steps) {
+    static void requireOrdered(List<NewSubtask> steps) {
         if (steps.isEmpty()) {
             throw new IllegalArgumentException("a work needs at least one subtask");
         }

@@ -7,13 +7,19 @@ const REASONS = [
   "login_required",
   "draft_notice",
   "popup",
+  "unexpected_page",
   "ready",
 ] as const;
 export type OpenReason = (typeof REASONS)[number];
 export type OpenSample = {
   reason: OpenReason;
+  /** 구조로 나눈 화면 종류. 보이는 비밀번호 칸이면 `login`, 편집 칸이나 편집기 흔적이 있으면 `editor` 다. */
   page: "editor" | "login" | "other";
-  host: "blog" | "login" | "other";
+  /**
+   * `page` 가 `other` 일 때만 있는 화면 모양. 글은 읽지 않고 보이는 입력 칸과 글자가 있는지만 본다.
+   * 입력 칸이 보이면 `form`, 글자만 있으면 `notice`, 둘 다 없으면 `blank` 다.
+   */
+  screen?: "form" | "notice" | "blank";
   document_state: "loading" | "interactive" | "complete" | "other";
   page_focused: boolean;
   page_visible: boolean;
@@ -54,7 +60,9 @@ export function filterOpenDiagnostics(
     last: {
       reason: choice(s.reason, REASONS, "page_loading"),
       page: choice(s.page, ["editor", "login", "other"], "other"),
-      host: choice(s.host, ["blog", "login", "other"], "other"),
+      ...(s.screen === "form" || s.screen === "notice" || s.screen === "blank"
+        ? { screen: s.screen }
+        : {}),
       document_state: choice(
         s.document_state,
         ["loading", "interactive", "complete", "other"],
