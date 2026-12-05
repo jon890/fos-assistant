@@ -18,7 +18,7 @@
 - 이름과 지시의 암호화는 `orchestration/infra/SubtaskTexts.java` 가 한다. AAD 는 `delegated_subtask:<id>:<칸>:user:<user_id>`, KEK 가 없으면 평문이다. 같은 방식으로 `title` 과 `report` 칸을 더한다.
 - 비밀값 가림은 `runtime/domain/ToolDetailRedactor.java` 다. 공개 메서드 `redact` 는 `{` 나 `[` 로 시작하는 글을 JSON 으로 읽고 실패하면 통째로 가리므로, 보고 글에는 쓰지 않는다. 글 하나에 비밀값 규칙(`redactText` 와 `redactAssignments`)만 거는 공개 메서드를 더한다.
 - `orchestration/application/` 직하에는 클래스가 이미 30개라 상한(`architecture/PackageLayoutRules.java` 의 `APPLICATION_SIZE_LIMIT`)에 닿았다. 새 클래스를 그 자리에 두지 않는다. 검사와 정리는 `orchestration/domain` 의 순수 클래스, 저장 진입점은 이미 있는 `Subtasks`(436줄), 읽기는 `WorkViews`(154줄)에 둔다. 서비스가 밖에 내는 타입은 중첩하지 않고 `application/dto` 에 둔다(rule-25).
-- 마이그레이션 번호는 예약해 두었다: `V20261204150008__subtask_report.sql`. 문자열 칸 정렬 규칙과 DDL 만 담는 규칙은 `backend/docs/data-schema.md` 의 "마이그레이션 작성 규칙" 이다.
+- 마이그레이션 번호는 예약해 두었다: `V20261204150015__subtask_report.sql`. 문자열 칸 정렬 규칙과 DDL 만 담는 규칙은 `backend/docs/data-schema.md` 의 "마이그레이션 작성 규칙" 이다.
 
 ## 의도 메모
 
@@ -32,7 +32,7 @@
 
 ## 작업 항목
 
-### 1. `backend/src/main/resources/db/migration/V20261204150008__subtask_report.sql`
+### 1. `backend/src/main/resources/db/migration/V20261204150015__subtask_report.sql`
 
 DDL 만 둔다. 칸마다 `COMMENT` 를 단다.
 
@@ -114,7 +114,7 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew archTest
 
 | 파일 | 변경 |
 |---|---|
-| `backend/src/main/resources/db/migration/V20261204150008__subtask_report.sql` | 신규 |
+| `backend/src/main/resources/db/migration/V20261204150015__subtask_report.sql` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/runtime/domain/PersonalDataPatterns.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/runtime/domain/ToolDetailRedactor.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/orchestration/domain/DelegatedSubtask.java` | 수정 |
