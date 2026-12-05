@@ -278,6 +278,13 @@ class ContractShapeTest {
             assertThat(((Schema<?>)schemas.get("ScheduleView").getProperties().get(field)).getNullable()).as(field).isTrue();
         }
         assertThat(((Schema<?>)schemas.get("ConversationView").getProperties().get("agentName")).getNullable()).isTrue();
+        for (String field : List.of("lastError", "startedAt", "lastActiveAt")) {
+            assertThat(((Schema<?>)schemas.get("BrowserView").getProperties().get(field)).getNullable()).as(field).isTrue();
+        }
+        for (String field : List.of("savedAt", "lastUsedAt")) {
+            assertThat(((Schema<?>)schemas.get("Item").getProperties().get(field)).getNullable()).as(field).isTrue();
+        }
+        assertThat(schemas.get("LoginMethod").getNullable()).isTrue();
         Schema<?> raw = operation("GET /api/v1/work-log/{publicId}/raw").getResponses().get("200").getContent()
             .get("application/json").getSchema();
         assertThat(raw.getOneOf()).hasSize(2);
