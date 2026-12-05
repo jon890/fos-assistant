@@ -178,6 +178,22 @@ test("위 막대 없이 대화가 위 끝까지 올라가고 비서는 그 위�
   await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
 });
 
+test("대화가 없는 화면은 비서를 띄우지 않아 안내 제목이 가리지 않는다", async ({ page }, testInfo) => {
+  await open(page, testInfo, "토리");
+  await exchange(page, `대화 없음 검사 ${testInfo.project.name}`);
+  // 지워진 대화를 여는 것처럼 메시지 읽기가 「대화를 찾을 수 없어요」 로 답하게 한다.
+  await page.route("**/api/chat/conversations/*/messages/page*", (route) =>
+    route.fulfill({ status: 404, json: { code: "CONVERSATION_NOT_FOUND", message: "대화가 없다" } }),
+  );
+  await page.reload();
+  const heading = page.getByRole("heading", { name: "대화를 찾을 수 없어요" });
+  await expect(heading).toBeVisible();
+  const headingBox = (await heading.boundingBox())!;
+  const hitsHeading = await heading.evaluate((node, [x, y]) => node.contains(document.elementFromPoint(x, y)), [headingBox.x + headingBox.width / 2, headingBox.y + headingBox.height / 2] as const);
+  expect(hitsHeading).toBe(true);
+  await expect(page.getByTestId("top-bar-presence")).toHaveCount(0);
+});
+
 test("이름을 짓지 않은 사용자는 휴대폰 위 막대에 앱 이름, 넓은 화면 머리 줄에는 얼굴만 있고 새 대화 화면에는 캐릭터만 있다", async ({ page }, testInfo) => {
   await open(page, testInfo, null);
   await expect(page.getByTestId("start-assistant").locator("svg")).toBeVisible();

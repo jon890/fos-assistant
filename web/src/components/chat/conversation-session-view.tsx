@@ -142,7 +142,8 @@ export function ConversationSessionView({
   return (
     <section className={cn("relative flex h-full min-h-0 min-w-0", inset)}>
       {startScreen ? null : <h1 className="sr-only">대화</h1>}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* 띄운 머리 줄의 위치 기준이다. 넓은 화면에서 옆 패널을 열어도 대화 열 위에만 떠 패널을 덮지 않는다. */}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* 비어 있는 기본 대화도 머리 줄을 둔다. 휴대폰과 목적을 모를 때는 숨기고 기본 대화면 위 막대가 같은 줄과 단추를 보인다. */}
         {(!startScreen || room) && (
           <ConversationHeader

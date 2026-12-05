@@ -110,9 +110,10 @@ export function useRoomChrome({
       : startScreen
         ? "start"
         : "shown";
-  // 기본 대화이거나 이력을 읽어 목적을 아직 모르는 동안은 위 막대 없이 비서를 띄운다. 대화가 없는 화면도 지금처럼 얼굴을 둔다.
-  // 이력을 읽는 동안에도 띄워 두어 기본 대화의 첫 줄이 튀지 않는다(스펙 DECISION26). 얼굴과 이름을 누르면 할 일 화면을 연다.
-  const floating = room || settling || notFound;
+  // 기본 대화이거나 이력을 읽어 목적을 아직 모르는 동안은 위 막대 없이 비서를 띄운다. 이력을 읽는 동안에도 띄워 두어 기본 대화의
+  // 첫 줄이 튀지 않는다(스펙 DECISION26). 대화가 없는 화면은 첫 줄 여백이 없어 띄운 묶음이 안내를 가리므로 제목 막대로 둔다.
+  // 얼굴과 이름을 누르면 할 일 화면을 연다.
+  const floating = !notFound && (room || settling);
   const openTodo = room ? todo.openTodo : null;
   const float = useMemo(
     () => ({ floating, onOpen: openTodo }),
