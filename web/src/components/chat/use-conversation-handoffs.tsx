@@ -35,6 +35,8 @@ type Loaded = { conversationId: string; handoffs: Handoff[]; ok: boolean };
 /** 대화마다 들고 있는 번호 묶음이다. 대화가 바뀌면 버린다. */
 type Ids = { conversationId: string; ids: ReadonlySet<string> };
 
+const EMPTY_EXECUTIONS: readonly number[] = [];
+
 function idsFor(current: Ids | null, conversationId: string): Set<string> {
   return new Set(
     current?.conversationId === conversationId ? current.ids : undefined,
@@ -92,6 +94,11 @@ export function useConversationHandoffs({
   );
   /** 단추를 누른 넘기기다. 서버가 닫기 전에 다시 누르지 않게 감춘다. 닫기 요청이 실패하면 다시 보인다. */
   const [hidden, setHidden] = useState<Ids | null>(null);
+  /** 이어 가게 닫은 넘기기를 띄운 실행이다. 요청 카드가 이어 가는 실행을 그 카드에 묶으려고 읽는다(chat-service-connection spec DECISION98). */
+  const [resumed, setResumed] = useState<{
+    conversationId: string;
+    ids: readonly number[];
+  } | null>(null);
   /** 처음 성공한 읽기부터 본 번호다. 여기에 없는 번호가 새 카드다. */
   const seen = useRef<Ids | null>(null);
   const hiddenRef = useRef(hidden);
@@ -220,11 +227,24 @@ export function useConversationHandoffs({
           return;
         }
         // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 로그인은 서버가 원래 대화에서 이어 간다.
-        if (writable && handoffCloseSends(result.data.result))
+        const sends = writable && handoffCloseSends(result.data.result);
+        // 맡긴 일 카드의 넘기기는 하위 작업이 이어 가므로 요청 카드에 묶을 실행이 없다.
+        const origin = attached.has(id) ? null : handoff.originExecutionId;
+        if ((sends || result.data.result === "RESUMED") && origin != null)
+          setResumed((previous) => ({
+            conversationId,
+            ids: [
+              ...(previous?.conversationId === conversationId
+                ? previous.ids
+                : []),
+              origin,
+            ],
+          }));
+        if (sends)
           submit(handoffDoneText(handoff, result.data.siteName ?? null));
       });
     },
-    [conversationId, setPanelTarget, submit, writable],
+    [attached, conversationId, setPanelTarget, submit, writable],
   );
 
   // 패널의 「돌려주기」 다. 결제 밖의 열린 넘기기가 있을 때만 정해 둔 글을 보낸다(user-browser spec DECISION12, DECISION24).
@@ -240,6 +260,12 @@ export function useConversationHandoffs({
   const loose = others.filter((handoff) => !attached.has(handoff.handoffId));
   // 보관함 대화의 로그인과 연결 카드도 그 대화에 그린다. 기본 대화의 「다른 대화에서 기다리는 것」 줄이 이리로 온다(chat-flow-only spec REQ3).
   const logins = shown.filter((handoff) => inChatHandoff(handoff.need));
+  // 맡긴 일 카드에 묶인 로그인과 연결 카드는 그 일 카드 안에 그린다(chat-service-connection spec DECISION100).
+  const looseLoginIds = new Set(
+    logins
+      .filter((handoff) => !attached.has(handoff.handoffId))
+      .map((handoff) => handoff.handoffId),
+  );
   // 넘기기 카드는 승인 카드처럼 대화 흐름에 그린다(chat-flow-only spec REQ1). 위 막대 한 줄과 알림 진입이 찾는 표시를 단다.
   const otherCard = (handoff: Handoff) => (
     <div key={handoff.handoffId} data-flow-todo="true">
@@ -259,6 +285,7 @@ export function useConversationHandoffs({
     </div>
   );
   const loginCards = logins.map((handoff) => ({
+    handoffId: handoff.handoffId,
     executionId: handoff.originExecutionId,
     card: !conversationId ? null : handoff.need === "CONNECTION" ? (
       <ConnectionCard
@@ -304,16 +331,30 @@ export function useConversationHandoffs({
     loginVersion: logins.map((handoff) => handoff.handoffId).join(","),
     looseLogins: loginCards
       .filter(
-        ({ executionId }) =>
-          executionId == null || !shownAnswers.has(executionId),
+        ({ handoffId, executionId }) =>
+          looseLoginIds.has(handoffId) &&
+          (executionId == null || !shownAnswers.has(executionId)),
       )
       .map(({ card }) => card),
     loginCardsFor: (executionId: number | null | undefined) =>
       loginCards
         .filter(
-          (login) => executionId != null && login.executionId === executionId,
+          (login) =>
+            looseLoginIds.has(login.handoffId) &&
+            executionId != null &&
+            login.executionId === executionId,
         )
         .map(({ card }) => card),
+    /** 맡긴 일 카드 안에 그릴 로그인과 연결 카드다 */
+    attachedLoginCards: (handoffIds: readonly string[]) =>
+      loginCards
+        .filter((login) => handoffIds.includes(login.handoffId))
+        .map(({ card }) => card),
+    /** 이 화면에서 이어 가게 닫은 넘기기를 띄운 실행이다 */
+    resumedFrom:
+      resumed !== null && resumed.conversationId === conversationId
+        ? resumed.ids
+        : EMPTY_EXECUTIONS,
     open,
     done,
     /** 그 답 아래에 그릴, 맡긴 일 카드에 묶이지 않은 로그인과 연결 밖의 넘기기 카드다 */

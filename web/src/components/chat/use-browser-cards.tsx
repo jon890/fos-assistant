@@ -20,10 +20,20 @@ import {
   type BrowserCatalog,
   type HumanWait,
 } from "@/lib/status-line";
+import {
+  linkRequests,
+  NO_LINKS,
+  requestChain,
+  requestRoot,
+  type RequestLinks,
+} from "@/lib/request-links";
 import { BrowserCard } from "./browser-card";
 import { RequestCard } from "./request-card";
 import type { ActivityState } from "./activity/activity-state";
 import type { Turn } from "./message-types";
+
+/** 넘기기를 이어 가게 닫은 뒤 이어 가는 실행을 기다리는 시간(ms)이다. 그 안에 새 실행이 보이지 않으면 요청 카드를 접는다. */
+const RESUME_WAIT_MS = 30_000;
 
 /** 답 하나의 도구 줄이다. 이름과 사이트(도는 답만), 플러그인 서비스 이름이다. */
 type ToolUse = {
@@ -44,6 +54,7 @@ export function useBrowserCards({
   activity,
   liveExecutionId,
   handoffs,
+  resumedFrom = [],
   approvals,
   onGivenBack,
 }: {
@@ -56,6 +67,8 @@ export function useBrowserCards({
   liveExecutionId: number | null;
   /** 그 대화의 열린 넘기기다. `originExecutionId` 가 그 넘기기를 띄운 트리의 루트다 */
   handoffs: Handoff[];
+  /** 이 화면에서 「다 했어요」 로 이어 가게 닫은 넘기기를 띄운 실행이다. 그 뒤 처음 보이는 실행을 그 요청 카드에 묶는다 */
+  resumedFrom?: readonly number[];
   approvals: ConnectorAction[];
   /** 카드의 원격 화면에서 「돌려주기」 를 누른 뒤 부른다. 열린 넘기기가 있으면 대화를 이어 간다 */
   onGivenBack?: () => void;
@@ -73,6 +86,28 @@ export function useBrowserCards({
     [],
   );
   const live = sending ? liveExecutionId : null;
+  // 넘기기를 마친 뒤 이어 간 실행은 처음 요청 카드에 묶는다(chat-service-connection spec DECISION98). 판정은 `@/lib/request-links` 가 갖는다.
+  const [links, setLinks] = useState<RequestLinks>(NO_LINKS);
+  const [expired, setExpired] = useState<ReadonlySet<number>>(new Set());
+  const linked = linkRequests(links, turns, live, resumedFrom, expired);
+  if (linked.changed) setLinks(linked.links);
+  const { follows } = linked.links;
+  const waitingKey = linked.waiting.join(",");
+  // 기다리는 시간 안에 이어 간 실행이 보이지 않으면 그 요청 카드를 접는다.
+  useEffect(() => {
+    if (!waitingKey) return;
+    const timer = window.setTimeout(
+      () =>
+        setExpired(
+          (prev) => new Set([...prev, ...waitingKey.split(",").map(Number)]),
+        ),
+      RESUME_WAIT_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [waitingKey]);
+  const rootOf = (executionId: number) => requestRoot(follows, executionId);
+  const chainOf = (root: number) => requestChain(follows, root);
+  const awaiting = new Set(linked.waiting);
 
   const usesOf = (executionId: number): ToolUse[] => {
     if (executionId === live)
@@ -150,27 +185,34 @@ export function useBrowserCards({
     );
 
   /**
-   * 그 답 아래에 그릴 요청 카드다(chat-service-connection spec DECISION97 부터 DECISION99). `steps` 는 그 답이 띄운 로그인과 넘기기 카드이고,
-   * 있으면 그림 대신 그 카드가 그 자리에 보인다. 실행이 끝나고 사람 몫도 없으면 접은 뒤 사라진다. 브라우저도 사람 몫도 없는 답이면 null 이다.
+   * 그 답 아래에 그릴 요청 카드다(chat-service-connection spec DECISION97 부터 DECISION99). `stepsOf` 는 그 실행이 띄운 로그인과 넘기기 카드이고,
+   * 있으면 그림 대신 그 카드가 그 자리에 보인다. 넘기기를 마친 뒤 이어 간 실행은 처음 요청 카드에 묶여 그 카드가 열린 채로 이어 보이고,
+   * 이어 간 답 아래에는 카드를 그리지 않는다. 묶인 실행이 모두 끝나고 사람 몫도 없으면 접은 뒤 사라진다. 브라우저도 사람 몫도 없는 답이면 null 이다.
    */
   const cardFor = (
     executionId: number | null | undefined,
-    steps: ReactNode[] = [],
+    stepsOf: (executionId: number) => ReactNode[],
   ): ReactNode => {
-    if (typeof executionId !== "number") return steps;
-    const uses = conversationId === null ? [] : browserUses(executionId);
-    if (uses.length === 0 && steps.length === 0) return null;
+    if (typeof executionId !== "number" || follows.has(executionId))
+      return null;
+    const chain = chainOf(executionId);
+    const steps = chain.flatMap(stepsOf);
+    const browsing =
+      conversationId === null
+        ? []
+        : chain.flatMap((id) => browserUses(id).map((use) => ({ id, use })));
+    if (browsing.length === 0 && steps.length === 0) return null;
     const state = cardState(
-      executionId === live,
-      waitsOf(executionId),
-      actingOf(executionId),
+      chain.some((id) => id === live || awaiting.has(id)),
+      chain.flatMap(waitsOf),
+      chain.some(actingOf),
     );
     const finished = state === "done" && steps.length === 0;
     if (!finished) opened.current.add(executionId);
     else if (!opened.current.has(executionId) || closed.has(executionId))
       return null;
-    const last = uses.at(-1);
-    const named = uses.findLast((use) => use.site || use.service);
+    const last = browsing.at(-1);
+    const named = browsing.findLast(({ use }) => use.site || use.service)?.use;
     return (
       <RequestCard
         key={`request-card-${executionId}`}
@@ -183,13 +225,13 @@ export function useBrowserCards({
         ) : conversationId !== null && last ? (
           <BrowserCard
             conversationId={conversationId}
-            executionId={executionId}
+            executionId={last.id}
             state={state}
             screenOpen={openScreen === executionId}
             onScreenChange={(open) => setOpenScreen(open ? executionId : null)}
             onGivenBack={onGivenBack}
             name={named?.site ?? named?.service ?? null}
-            lastTool={last.name}
+            lastTool={last.use.name}
           />
         ) : null}
       </RequestCard>
@@ -213,7 +255,9 @@ export function useBrowserCards({
           running: lastAnswer === live,
           waits: waitsOf(lastAnswer),
           acting: actingOf(lastAnswer),
-          browsing: browserUses(lastAnswer).length > 0,
+          browsing: chainOf(rootOf(lastAnswer)).some(
+            (id) => browserUses(id).length > 0,
+          ),
         });
   const status =
     key === null || lastAnswer === null ? null : (
@@ -224,7 +268,7 @@ export function useBrowserCards({
         onClick={() =>
           document
             .querySelector<HTMLElement>(
-              `[data-browser-card-execution="${lastAnswer}"]`,
+              `[data-browser-card-execution="${rootOf(lastAnswer)}"]`,
             )
             ?.scrollIntoView({ block: "nearest" })
         }
@@ -237,6 +281,6 @@ export function useBrowserCards({
   return {
     cardFor,
     status,
-    version: `${catalog === null}:${key}:${handoffs.length}:${approvals.length}:${openScreen}:${closed.size}`,
+    version: `${catalog === null}:${key}:${handoffs.length}:${approvals.length}:${openScreen}:${closed.size}:${follows.size}:${waitingKey}`,
   };
 }

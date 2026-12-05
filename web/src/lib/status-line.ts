@@ -63,7 +63,7 @@ export type HumanWait = "login" | "approval" | "human";
 export type CardState = "working" | "waiting" | "done";
 
 /**
- * 답이 돌거나 그 답이 띄운 화면 조작 승인이 실행 중이면 일하는 중, 끝났고 열린 사람 카드가 있으면 기다리는 중, 그 밖은 끝났어요다.
+ * 답이 돌거나 그 답이 띄운 화면 조작 승인이 실행 중이면 일하는 중, 끝났고 열린 사람 카드가 있으면 기다리는 중, 그 밖은 끝남이다.
  */
 export function cardState(
   running: boolean,

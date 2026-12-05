@@ -32,11 +32,11 @@ async function createAnswer(page: Page, text: string, conversationId?: string) {
   };
 }
 
-/** 저장된 답 가운데 `browsing` 의 실행 번호인 답에 브라우저 도구를 쓴 작업 과정을 넣는다. */
+/** 저장된 답 가운데 `browsing` 의 실행 번호인 답(`"all"` 이면 모든 답)에 브라우저 도구를 쓴 작업 과정을 넣는다. */
 async function routeBrowsingAnswers(
   page: Page,
   conversationId: string,
-  browsing: number[],
+  browsing: number[] | "all",
 ) {
   await page.route(
     `**/api/chat/conversations/${conversationId}/messages/page*`,
@@ -47,7 +47,8 @@ async function routeBrowsingAnswers(
         response,
         json: asPage(turns.map((turn) =>
           turn.role === "ASSISTANT" &&
-          browsing.includes(turn.executionId as number)
+          (browsing === "all" ||
+            browsing.includes(turn.executionId as number))
             ? {
                 ...turn,
                 activity: {
@@ -104,17 +105,18 @@ async function routeCard(page: Page, conversationId: string) {
   return frames;
 }
 
-/** 그 답이 띄운 열린 넘기기(로그인 밖) 하나를 돌려준다. */
+/** 그 답이 띄운 열린 넘기기(로그인 밖) 하나를 돌려준다. `open()` 이 거짓이면 빈 목록이다. */
 async function routeHandoff(
   page: Page,
   conversationId: string,
   executionId: number,
+  open: () => boolean = () => true,
 ) {
   await page.route(
     `**/api/chat/conversations/${conversationId}/handoffs`,
     (route) =>
       route.fulfill({
-        json: [
+        json: !open() ? [] : [
           {
             handoffId: "0190f5b4-0000-7000-8000-0000000000ac",
             connectorId: "naver-shopping",
@@ -223,26 +225,22 @@ test("앞 답의 열린 넘기기는 그 답의 요청 카드 자리에 보이�
   await expect(page.getByTestId("status-line")).toHaveCount(0);
 });
 
-test("사람 몫을 마치면 요청 카드가 접히며 사라지고 끝났다는 줄을 남기지 않는다", async ({
-  page,
-}) => {
-  const { conversationId, executionId } = await createAnswer(
-    page,
-    "사이트에서 확인해 줘",
-  );
-  await routeBrowsingAnswers(page, conversationId, [executionId]);
-  await routeCard(page, conversationId);
-  await routeHandoff(page, conversationId, executionId);
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/handoffs/*/close`,
-    (route) => route.fulfill({ json: { result: "RESUMED" } }),
-  );
-  // 접는 움직임은 짧아 끝난 뒤 읽지 않고 시작을 기록한다(test/browser/README.md 의 「독립성과 대기」).
+/** 처음 본 요청 카드의 실행 번호와 접기 시작을 기록한다. 접는 움직임은 짧아 끝난 뒤 읽지 않고 시작을 기록한다(test/browser/README.md 의 「독립성과 대기」). */
+async function watchRequestCards(page: Page) {
   await page.addInitScript(() => {
-    const seen = window as unknown as { requestCardClosing?: boolean };
+    const seen = window as unknown as {
+      requestCards?: string[];
+      requestCardClosing?: boolean;
+    };
+    seen.requestCards = [];
     new MutationObserver(() => {
-      if (document.querySelector('[data-request-card][data-closing="true"]'))
-        seen.requestCardClosing = true;
+      for (const card of document.querySelectorAll<HTMLElement>(
+        "[data-request-card]",
+      )) {
+        const id = card.dataset.requestCard ?? "";
+        if (!seen.requestCards?.includes(id)) seen.requestCards?.push(id);
+        if (card.dataset.closing === "true") seen.requestCardClosing = true;
+      }
     }).observe(document, {
       subtree: true,
       childList: true,
@@ -250,19 +248,109 @@ test("사람 몫을 마치면 요청 카드가 접히며 사라지고 끝났다�
       attributeFilter: ["data-closing"],
     });
   });
+  return () =>
+    page.evaluate(() => {
+      const seen = window as unknown as {
+        requestCards?: string[];
+        requestCardClosing?: boolean;
+      };
+      return {
+        cards: seen.requestCards ?? [],
+        closing: seen.requestCardClosing === true,
+      };
+    });
+}
+
+test("넘기기를 마치면 이어 간 답은 카드를 새로 만들지 않고, 처음 요청 카드가 이어 간 답까지 끝난 뒤 접히며 사라진다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "사이트에서 확인해 줘",
+  );
+  // 이어 간 답도 브라우저를 쓴 답으로 만든다. 묶이지 않으면 그 답 아래에 카드가 따로 생기거나 처음 카드가 기다림을 마칠 때까지 남는다.
+  await routeBrowsingAnswers(page, conversationId, "all");
+  await routeCard(page, conversationId);
+  let open = true;
+  await routeHandoff(page, conversationId, executionId, () => open);
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs/*/close`,
+    (route) => {
+      open = false;
+      return route.fulfill({ json: { result: "CONTINUE" } });
+    },
+  );
+  const watched = await watchRequestCards(page);
 
   await page.goto(`/chat/${conversationId}`);
-  const answer = page.getByTestId("assistant-message").last();
-  const card = answer.getByTestId("request-card");
-  await card.getByRole("button", { name: "다 했어요" }).click();
-  await expect(answer.getByTestId("request-card")).toHaveCount(0);
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as { requestCardClosing?: boolean })
-          .requestCardClosing,
-    ),
-  ).toBe(true);
-  await expect(answer).not.toContainText("끝났어요");
-  await expect(answer.getByTestId("browser-card")).toHaveCount(0);
+  const answers = page.getByTestId("assistant-message");
+  await expect(answers).toHaveCount(1);
+  await answers
+    .first()
+    .getByTestId("request-card")
+    .getByRole("button", { name: "다 했어요" })
+    .click();
+  // 「다 했어요」 가 보낸 이어 가는 글에 비서가 답한다(DECISION97).
+  await expect(answers).toHaveCount(2);
+  await expect(page.getByTestId("request-card")).toHaveCount(0);
+  const seen = await watched();
+  expect(seen.cards).toEqual([String(executionId)]);
+  expect(seen.closing).toBe(true);
+  await expect(answers.last().getByTestId("request-card")).toHaveCount(0);
+  await expect(page.getByTestId("browser-card")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("끝났어요");
+});
+
+test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 답 아래에 요청 카드를 따로 두지 않는다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "쇼핑 담당에게 맡겨 줘",
+  );
+  const handoffId = "0190f5b4-0000-7000-8000-0000000000ad";
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            handoffId,
+            connectorId: "naver-shopping",
+            connectorTitle: "네이버 쇼핑",
+            need: "LOGIN",
+            tab: TAB,
+            createdAt: "2026-11-10T00:00:00Z",
+            originExecutionId: executionId,
+          },
+        ],
+      }),
+  );
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route) =>
+    route.fulfill({
+      json: {
+        cards: [
+          {
+            taskId: executionId + 1000,
+            answerExecutionId: executionId,
+            state: "NEEDS_ACTION",
+            agent: { code: "shopping", name: "쇼핑 담당", icon: null, color: null },
+            startedAt: "2026-11-29T00:00:00Z",
+            handoffIds: [handoffId],
+            approvalIds: [],
+            resultMessageId: null,
+            resultExecutionId: null,
+          },
+        ],
+        recheckAt: null,
+      },
+    }),
+  );
+
+  await page.goto(`/chat/${conversationId}`);
+  const task = page.getByTestId("task-card");
+  await expect(task.getByTestId("login-card")).toHaveCount(1);
+  // 일 카드가 그 요청의 카드라 맡긴 답 아래에 요청 카드와 로그인 카드가 따로 뜨지 않는다(DECISION100).
+  await expect(page.getByTestId("request-card")).toHaveCount(0);
+  await expect(page.getByTestId("login-card")).toHaveCount(1);
 });
