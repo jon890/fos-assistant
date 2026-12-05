@@ -425,9 +425,9 @@ public class McpBrowserTabTools {
                 List.of("tab_id", "ref")),
             definition(ACT,
                 "browser_page_read 의 tab_id 와 elements 의 ref 로, 그 화면에서 할 누르기(click), 글자 넣기(type), 고르기 칸의 선택지 고르기(select, option 에 "
-                    + "options 의 이름 하나)를 차례대로 묶어 "
-                    + "바로 실행한다. 비밀번호·인증·카드 칸에는 넣지 않는다. 결제나 증권 주문 단추이거나 판단이 어려우면 "
+                    + "options 의 이름 하나)를 차례대로 묶어 바로 실행한다. 비밀번호·인증·카드 칸에는 넣지 않는다. 결제나 증권 주문 단추이거나 그런 단추인지 판단이 어려우면 "
                     + "마지막 click 단계로 지정하고 handoff_required 를 true 로 보낸다. 그 단추 앞에서 멈춰 넘기기 카드를 띄운다. "
+                    + "handoff_required 는 승인을 받는 길이 아니다. 저장 단추처럼 누르기 전에 확인받을 단추는 대화로 묻고 답을 받은 뒤 넘기지 않고 누른다. "
                     + "쓰기를 마치면 browser_page_read 나 조회로 결과를 확인한다. 확인한 사실과 함께 한 번만 알린다. 확인할 수 없으면 그렇게 알린다. "
                     + "화면이 바뀌면 다음 조작 전에 새로 읽는다. text 의 \\n 은 편집기와 여러 줄 칸에서 문단 나눔이 되고, "
                     + "한 줄 입력 칸에는 넣지 않는다. 체크 칸과 스위치는 지금 checked 가 원하는 상태와 다를 때만 누른다. " + SENSITIVE_ACTION,
