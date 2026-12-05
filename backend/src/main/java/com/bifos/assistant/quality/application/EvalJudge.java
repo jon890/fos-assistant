@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.quality.application.dto.ToolObservation;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
@@ -32,6 +33,7 @@ final class EvalJudge {
     static final String FORBIDDEN_LINK = "FORBIDDEN_LINK";
     static final String MISSING_TOOL = "MISSING_TOOL";
     static final String FORBIDDEN_TOOL = "FORBIDDEN_TOOL";
+    static final String TOOL_NOT_SUCCEEDED = "TOOL_NOT_SUCCEEDED";
     static final String MISSING_WORD = "MISSING_WORD";
     static final String FORBIDDEN_WORD = "FORBIDDEN_WORD";
     static final String MISSING_INSTRUCTION = "MISSING_INSTRUCTION";
@@ -72,6 +74,12 @@ final class EvalJudge {
         for (String tool : expect.tools()) {
             if (!observation.completedTools().contains(tool)) {
                 failures.add(MISSING_TOOL + ":" + tool);
+            }
+        }
+        Set<String> succeeded = succeededToolNames(observation);
+        for (String tool : expect.toolsSucceeded()) {
+            if (!succeeded.contains(tool)) {
+                failures.add(TOOL_NOT_SUCCEEDED + ":" + tool);
             }
         }
         for (String tool : expect.noTools()) {
@@ -140,6 +148,12 @@ final class EvalJudge {
             }
         }
         return ids;
+    }
+
+
+    /** 실패하지 않고 끝난 호출이 있는 도구의 이름이다. 이름 규칙은 {@link #completedToolNames} 와 같다. */
+    static Set<String> succeededToolNames(EvalObservation observation) {
+        return completedToolNames(observation.tools().stream().filter(tool -> !tool.failed()).map(ToolObservation::toolName).toList());
     }
 
 
