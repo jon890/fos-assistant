@@ -210,6 +210,19 @@ class LoginApprovalsTest {
 
 
     @Test
+    @DisplayName("화면에 있어도 판단이 고르지 않은 단추는 카드에 오르지 않아 누를 번호가 없다")
+    void unchosenButtonIsNotOffered() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState state = settled(key, approvalDigest(5, OTHER, RESEND), approvalAnswer(OTHER));
+
+        assertThat(state.approval().actions()).extracting(LoginApproval.Action::label).containsExactly(OTHER.label());
+        assertThat(approvals.action(OWNER, key, STUCK, "0123456789abcdef").step()).isEqualTo(LoginStep.SETTLED);
+        verify(elements, never()).press(anyLong(), any(), anyDouble(), eq(RESEND));
+    }
+
+
+    @Test
     @DisplayName("모르는 번호, 휴대폰 승인을 기다리지 않는 기록, 기록이 없는 넘기기에는 누르지 않고 지금 상태를 돌려준다")
     void refusesUnknownActions() {
         UUID key = UUID.randomUUID();
@@ -304,7 +317,7 @@ class LoginApprovalsTest {
         LoginCardState again = approvals.retry(OWNER, key, STUCK);
 
         assertThat(again.step()).isEqualTo(LoginStep.SETTLED);
-        assertThat(again.approval().expired()).isFalse();
+        assertThat(again.approval()).as("저장값을 넣은 흐름은 넣은 값을 가릴 수 없어 판단하지 않으므로 승인 패널이 없다").isNull();
         verify(driver, never()).reopen(anyLong(), any());
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         assertThat(entry.username).as("저장값으로 넣었으니 카드에 앞서 넣은 값은 저장 후보가 아니다").isNull();

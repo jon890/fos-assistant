@@ -100,6 +100,10 @@ class ProviderLoginsTest {
     private final AtomicInteger providerClicks = new AtomicInteger();
     /** 판단 자리의 시계다. 처음 본 화면은 1초 그대로여야 판단하므로 검사가 옮긴다. */
     private final TestClock judgeClock = new TestClock();
+    /** 판단 실행이 받은 입력이다. */
+    private final List<String> judgeInputs = new ArrayList<>();
+    /** 계정 사이트 승인 화면의 안내 글이다. */
+    private String approvalText = "앱에서 승인해 주세요";
     private ProviderSteps steps;
     private ProviderLogins providers;
     private BrowserLogins logins;
@@ -150,7 +154,10 @@ class ProviderLoginsTest {
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         LoginCards cards = new LoginCards(driver, saved, sites, new LoginWaits(driver, Clock.systemUTC()));
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.ofNullable(judgeAnswer(judged))), cards, JudgeDoubles.NOW,
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+            judgeInputs.add(run.input());
+            return Optional.ofNullable(judgeAnswer(judged));
+        }), cards, JudgeDoubles.NOW,
             judgeClock);
         logins = new BrowserLogins(driver, judging, new LoginFill(driver, sites, humans, judging), watcher, saved, cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
@@ -210,7 +217,7 @@ class ProviderLoginsTest {
         if (op.equals("digest")) {
             judged = page;
             state.put("url", page == null ? "about:blank" : page.url);
-            state.put("texts", page != null && approval(page) ? List.of(Map.of("n", 0, "text", "앱에서 승인해 주세요", "within", -1)) : List.of());
+            state.put("texts", page != null && approval(page) ? List.of(Map.of("n", 0, "text", approvalText, "within", -1)) : List.of());
             state.put("elements", page == null ? List.of() : elements(page));
             return JSON.writeValueAsString(Map.of("result", Map.of("value", state)));
         }
@@ -578,6 +585,25 @@ class ProviderLoginsTest {
         assertThat(cdp.closed).contains(POPUP, LOGIN_TAB);
         assertThat(loginHold.guarded(OWNER)).isEmpty();
         assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("계정 사이트 저장값을 넣은 뒤 화면이 넣은 아이디를 그려도 판단하지 않아 저장 아이디가 판단 입력에 가지 않는다")
+    void savedValuesAreNotJudged() {
+        when(saved.available()).thenReturn(true);
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
+        when(saved.open(eq(OWNER), eq("momo-id.net"), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+            SECRET.getBytes(StandardCharsets.UTF_8))));
+        approvalText = USER + " 로 요청을 보냈어요";
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+
+        choose(LABEL);
+        LoginCardState waiting = card();
+
+        assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(judgeInputs).isNotEmpty().noneMatch(input -> input.contains(USER) || input.contains(SECRET));
     }
 
 

@@ -36,6 +36,11 @@ final class LoginEntry {
     volatile LoginStep step;
     byte[] username;
     byte[] password;
+    /**
+     * 이 흐름의 탭에 저장값을 넣었다(다시 로그인이 넘긴 기록, 다시 요청, 간편 로그인 계정 탭). 저장값은 넣은 뒤 바로 지워 판단 요약에서 가릴 수 없으므로,
+     * 카드로 받은 값이 없는 동안은 판단하지 않고 판정 식 카드를 둔다(스펙 REQ7).
+     */
+    boolean savedFilled;
     boolean newPassword;
     volatile boolean finished;
     /** 카드가 닫혀 맵에서 빠졌다. 그 뒤에 잠금을 잡은 요청은 새 로그인 탭을 열지 않는다. */

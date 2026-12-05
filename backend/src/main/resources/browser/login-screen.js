@@ -4,7 +4,7 @@
 // 요소 번호(n)는 보이는지와 상관없이 ELEMENTS 에 맞는 요소 전체의 문서 차례라 같은 문서에서 다른 요소가 숨거나 나타나도 바뀌지 않는다.
 // 번호를 DOM 에 적지 않는다. locate 는 요소를 화면 안으로 옮기고 그 가운데의 맨 위 요소가 그 요소나 그 안일 때 좌표를 돌려주고, focus 는
 // 쓸 수 있는 입력 칸에 우리가 넣은 표시(data-fos-login)를 남기고 초점을 준다. 둘 다 같은 문서(origin)이고 같은 번호의 요소가 같은 태그와
-// 이름표일 때만 다룬다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 선택 상태, 글쓰기 칸의 안 글은 돌려주지 않는다. 누르기는 서버가 CDP 로 한다.
+// 이름표(남은 시간처럼 바뀌는 숫자는 빼고 비교한다)일 때만 다룬다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 선택 상태, 글쓰기 칸의 안 글은 돌려주지 않는다. 누르기는 서버가 CDP 로 한다.
 ((command) => {
   const visible = (el) => {
     const box = el.getBoundingClientRect();
@@ -52,7 +52,7 @@
     }
     if (order.op === "locate" || order.op === "focus") {
       const el = all[order.n];
-      const same = el && performance.timeOrigin === order.origin && el.tagName.toLowerCase() === order.tag && labelOf(el) === order.label && shown(el);
+      const same = el && performance.timeOrigin === order.origin && el.tagName.toLowerCase() === order.tag && labelOf(el).replace(/\d/g, "") === order.label.replace(/\d/g, "") && shown(el);
       if (!same) return { top: window === window.top, ok: false };
       el.scrollIntoView({ block: "center", behavior: "instant" });
       if (order.op === "focus") {

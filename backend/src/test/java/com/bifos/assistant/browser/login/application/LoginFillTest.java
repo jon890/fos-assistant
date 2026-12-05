@@ -218,4 +218,17 @@ class LoginFillTest {
         assertThat(fill.fill(entry, values())).isEmpty();
         assertThat(cdp.sent).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("판단이 실패해 칸 없는 카드를 보였으면 넣기 요청이 와도 판정 식으로 넣지 않는다")
+    void failedJudgmentIsNotFilled() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"));
+        LoginEntry entry = shown("{}");
+
+        Judged judged = fill.fill(entry, values()).orElseThrow();
+
+        assertThat(judged.submitted()).isFalse();
+        assertThat(cdp.sent).isEmpty();
+    }
 }

@@ -80,7 +80,7 @@ public class ProviderSteps {
         Optional<RunningBrowser> running = tabs.running(userId);
         Optional<LoginForm> before = driver.inspect(userId, entry.tab.tab());
         Optional<LoginScreenDigest.Element> button = elements.digest(userId, entry.tab.tab())
-            .flatMap(digest -> LoginElements.button(digest, chosen.label()));
+            .flatMap(digest -> LoginElements.button(digest, chosen.name(), chosen.label()));
         if (running.isEmpty() || before.isEmpty() || button.isEmpty()) {
             return Optional.empty();
         }
@@ -92,7 +92,7 @@ public class ProviderSteps {
             })) {
             events.send("Target.setDiscoverTargets", Map.of("discover", true)).join();
             watch.listen(connector, browser.cdp(), entry.tab.tab());
-            if (!elements.pressLabel(userId, entry.tab, chosen.label())) {
+            if (!elements.pressLabel(userId, entry.tab, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
             entry.provider = new ProviderStage(chosen.label(), chosen.name(), options, before.get().timeOrigin());
@@ -274,6 +274,7 @@ public class ProviderSteps {
         if (filled.isEmpty()) {
             return judged;
         }
+        entry.savedFilled = true;
         Judged last = null;
         try {
             // 팝업이 스스로 닫히면 넣은 직후의 판정은 알 수 없음이다. 사이트로 돌아왔는지 본 뒤에 작업 기록의 결과를 채운다

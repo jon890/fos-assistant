@@ -66,7 +66,7 @@ public class ProviderRelogin {
             fill.record(userId, site, SavedLoginEvent.BLOCKED, reason);
             return Relogin.blocked(site, reason, !blockedSite);
         }
-        if (elements.digest(userId, tab).flatMap(digest -> LoginElements.button(digest, label)).isEmpty()) {
+        if (elements.digest(userId, tab).flatMap(digest -> LoginElements.button(digest, target.method().name(), label)).isEmpty()) {
             return missing(userId, site, step);
         }
         started.run();

@@ -51,7 +51,7 @@ public class LoginJudging {
      * @param after 넣거나 누른 뒤의 화면인가. 참이면 판정 식이 이미 화면이 그대로이기를 기다렸으니 1초를 다시 기다리지 않고 앞 카드도 돌려주지 않는다
      */
     LoginCardState card(LoginEntry entry, String tab, LoginCardState formState, boolean after) {
-        if (entry.judgeOrigin == null || entry.finished || entry.expiredBack || formState.step() == LoginStep.DONE) {
+        if (!judgeable(entry) || entry.finished || entry.expiredBack || formState.step() == LoginStep.DONE) {
             return formState;
         }
         Optional<LoginScreenDigest> read = elements.digest(entry.userId, tab);
@@ -92,7 +92,7 @@ public class LoginJudging {
     Optional<JudgeSlot.Result> now(LoginEntry entry, LoginScreenDigest digest) {
         String print = digest.fingerprint();
         Optional<JudgeSlot.Result> found = entry.judges.result(print);
-        if (found.isPresent() || entry.judgeOrigin == null) {
+        if (found.isPresent() || !judgeable(entry)) {
             return found;
         }
         try {
@@ -113,6 +113,12 @@ public class LoginJudging {
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant()));
         }
         return entry.judges.result(print);
+    }
+
+
+    /** 판단할 수 있는 기록인가. 판단을 부를 실행이 있고, 저장값을 넣은 흐름이면 카드로 받은 값이 있어야 한다({@link LoginEntry#savedFilled}). */
+    private static boolean judgeable(LoginEntry entry) {
+        return entry.judgeOrigin != null && (!entry.savedFilled || entry.username != null);
     }
 
 

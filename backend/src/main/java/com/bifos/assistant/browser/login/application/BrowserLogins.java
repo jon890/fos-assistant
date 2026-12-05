@@ -250,6 +250,7 @@ public class BrowserLogins {
         entry.progress = result.progress();
         entry.step = result.step();
         entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
+        entry.savedFilled = true;
         if (closed.containsKey(key) || entries.putIfAbsent(key, entry) != null) {
             close(entry, ALL_FIELDS);
             return;
