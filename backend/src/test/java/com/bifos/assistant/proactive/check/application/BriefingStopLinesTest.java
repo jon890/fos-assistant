@@ -1,0 +1,180 @@
+package com.bifos.assistant.proactive.check.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Block;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Kind;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.ResultBlock;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.ResultItem;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class BriefingStopLinesTest {
+    private static final Instant STOPPED = Instant.parse("2026-12-04T06:02:00Z");
+    private static final Stop LOGIN = stop("r1", "장보기 주문", "장보기 사이트 로그인");
+    private static final Stop ASK = stop("r2", "여행 날짜 정하기", "날짜");
+    private static final List<Stop> STOPS = List.of(LOGIN, ASK);
+
+
+    @Test
+    @DisplayName("모델이 지시를 지킨 답은 그대로다")
+    void keepsCompliantAnswer() {
+        String answer = String.join("\n",
+            "좋은 아침이에요.",
+            "<result title=\"오늘\">",
+            "<item emoji=\"⏸\" note=\"로그인을 기다려요\" resume=\"r1\">장보기</item>",
+            "<item emoji=\"⏸\" note=\"날짜를 골라 주세요\" resume=\"r2\">여행</item>",
+            "<item note=\"오후 3시\">치과</item>",
+            "</result>");
+
+        assertThat(BriefingStopLines.apply(answer, STOPS, "")).isEqualTo(answer);
+    }
+
+
+    @Test
+    @DisplayName("뒤에 쓴 멈춘 일 줄은 맨 앞으로 옮기고 빠뜨린 일은 정해 둔 줄로 채운다")
+    void movesAndFillsStopLines() {
+        String answer = String.join("\n",
+            "좋은 아침이에요.",
+            "<result title=\"오늘\">",
+            "<item note=\"오후 3시\">치과</item>",
+            "<item emoji=\"⏸\" note=\"날짜를 골라 주세요\" resume=\"r2\" value=\"1\">여행</item>",
+            "</result>");
+
+        List<ResultItem> items = firstLines(BriefingStopLines.apply(answer, STOPS, "")).items();
+
+        assertThat(items).extracting(ResultItem::label).containsExactly("장보기 주문", "여행", "치과");
+        assertThat(items.getFirst().note()).isEqualTo("장보기 사이트 로그인에서 멈췄어요");
+        assertThat(items.getFirst().attributes()).containsEntry("resume", "r1");
+        assertThat(items.get(1).value()).as("모델 줄의 값 칸은 뺀다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("블록이 없거나 코드 블록 안에만 있으면 첫 글 줄 뒤에 새 블록을 둔다")
+    void addsBlockWhenMissing() {
+        String plain = "좋은 아침이에요.\n오늘은 일정이 없어요.";
+        String coded = "좋은 아침이에요.\n```\n<result title=\"예시\">\n<item>예시</item>\n</result>\n```";
+
+        for (String answer : List.of(plain, coded)) {
+            String fixed = BriefingStopLines.apply(answer, STOPS, "");
+            assertThat(fixed).startsWith("좋은 아침이에요.\n\n<result title=\"멈춘 일\">");
+            assertThat(firstLines(fixed).items()).extracting(ResultItem::label).containsExactly("장보기 주문", "여행 날짜 정하기");
+        }
+    }
+
+
+    @Test
+    @DisplayName("모르는 번호는 속성만 지우고 같은 번호의 둘째 줄은 버린다")
+    void dropsUnknownAndDuplicateNumbers() {
+        String answer = String.join("\n",
+            "<result title=\"오늘\">",
+            "<item resume=\"r9\">치과</item>",
+            "<item resume=\"r1\">장보기 하나</item>",
+            "<item resume=\"r1\">장보기 둘</item>",
+            "</result>");
+
+        List<ResultItem> items = firstLines(BriefingStopLines.apply(answer, STOPS, "")).items();
+
+        assertThat(items).extracting(ResultItem::label).containsExactly("장보기 하나", "여행 날짜 정하기", "치과");
+        assertThat(items.get(2).attributes()).doesNotContainKey("resume");
+    }
+
+
+    @Test
+    @DisplayName("멈춘 일 줄만 있던 값 블록은 비어 지우고 영수증 모양 블록에는 넣지 않는다")
+    void skipsReceiptAndRemovesEmptiedBlock() {
+        String answer = String.join("\n",
+            "이번 달 지출이에요.",
+            "<result title=\"지출\" total=\"3,000원\">",
+            "<item value=\"3,000원\">교통</item>",
+            "</result>",
+            "<result title=\"멈춘 일\">",
+            "<item resume=\"r1\" value=\"1\">장보기</item>",
+            "</result>");
+
+        String fixed = BriefingStopLines.apply(answer, STOPS, "");
+        List<Block> blocks = AnswerBlocks.blocks(fixed);
+
+        assertThat(blocks).hasSize(2);
+        assertThat(blocks.getFirst().result().title()).isEqualTo("멈춘 일");
+        assertThat(blocks.getFirst().result().items()).extracting(ResultItem::label).containsExactly("장보기", "여행 날짜 정하기");
+        assertThat(blocks.get(1).result().lines()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("항목이 50개를 넘으면 멈춘 일이 아닌 뒤 항목을 뺀다")
+    void capsItems() {
+        String items = IntStream.rangeClosed(1, 50).mapToObj(index -> "<item>소식 " + index + "</item>")
+            .collect(Collectors.joining("\n"));
+        String answer = "<result title=\"소식\">\n" + items + "\n</result>";
+
+        List<ResultItem> fixed = firstLines(BriefingStopLines.apply(answer, STOPS, "")).items();
+
+        assertThat(fixed).hasSize(50);
+        assertThat(fixed.subList(0, 2)).extracting(ResultItem::label).containsExactly("장보기 주문", "여행 날짜 정하기");
+        assertThat(fixed.getLast().label()).isEqualTo("소식 48");
+    }
+
+
+    @Test
+    @DisplayName("이름과 멈춘 자리의 특수 문자와 줄바꿈은 이스케이프하고 한 줄로 편다")
+    void escapesNames() {
+        Stop odd = stop("r1", "A & B \"따옴표\"\n<태그>", "가 < 나");
+
+        ResultItem item = firstLines(BriefingStopLines.apply("안녕하세요.", List.of(odd), "")).items().getFirst();
+
+        assertThat(item.label()).isEqualTo("A & B \"따옴표\" <태그>");
+        assertThat(item.note()).isEqualTo("가 < 나에서 멈췄어요");
+    }
+
+
+    @Test
+    @DisplayName("빈 답과 [SILENT] 는 안내 한 줄과 새 블록, 플러그인 글로 채운다")
+    void fillsEmptyAnswers() {
+        for (String answer : List.of("", "  [SILENT]  ")) {
+            String fixed = BriefingStopLines.apply(answer, STOPS, "달력: 오후 3시 치과");
+
+            assertThat(fixed).startsWith(BriefingStopLines.EMPTY_LEAD).endsWith("\n\n달력: 오후 3시 치과");
+            assertThat(firstLines(fixed).items()).extracting(ResultItem::label).containsExactly("장보기 주문", "여행 날짜 정하기");
+        }
+    }
+
+
+    @Test
+    @DisplayName("입력의 멈춘 일 구역은 외부 자료로 감싸고 멈춘 때를 서비스 시간대로 적는다")
+    void wrapsStopSection() {
+        BriefingContext context = BriefingContext.EMPTY.withStops(STOPS);
+
+        String input = BriefingInput.sections(context, LocalDate.parse("2026-12-04"), ZoneId.of("Asia/Seoul"), "Asia/Seoul");
+
+        assertThat(input).contains("<external-data").contains("멈춘 일")
+            .contains("- r1 | 이름 후보: 장보기 주문 | 멈춘 자리: 장보기 사이트 로그인 | 멈춘 때: 2026-12-04 15:02 (Asia/Seoul) | 기본 대화");
+        assertThat(input.indexOf("<external-data")).isLessThan(input.indexOf("- r1"));
+    }
+
+
+    private static Stop stop(String id, String name, String place) {
+        return new Stop(id, name, place, STOPPED, true, List.of("action:" + id), "action:" + id, 1L, "answer:" + id);
+    }
+
+
+    /** 고친 답을 다시 읽어 첫 줄 목록 블록을 낸다. */
+    private static ResultBlock firstLines(String answer) {
+        return AnswerBlocks.blocks(answer).stream()
+            .filter(block -> block.kind() == Kind.RESULT && block.result().lines())
+            .findFirst()
+            .orElseThrow()
+            .result();
+    }
+}

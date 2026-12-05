@@ -415,6 +415,23 @@
           }
         ]
       }
+    },
+    {
+      "name": "서버가 정해 둔 멈춘 일 줄은 이스케이프를 풀어 읽는다",
+      "raw": "<result title=\"멈춘 일\">\n<item emoji=\"⏸\" note=\"가 &lt; 나 로그인에서 멈췄어요\" resume=\"r1\">A &amp; B &quot;따옴표&quot; &lt;태그&gt;</item>\n</result>",
+      "expected": {
+        "title": "멈춘 일",
+        "total": null,
+        "delta": null,
+        "since": null,
+        "items": [
+          {
+            "label": "A & B \"따옴표\" <태그>",
+            "note": "가 < 나 로그인에서 멈췄어요",
+            "value": null
+          }
+        ]
+      }
     }
   ]
 }

@@ -3,16 +3,24 @@ package com.bifos.assistant.proactive.check.application;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 플러그인이 보낸 줄과 안내를 브리핑 입력의 구역으로 만든다. */
+/** 플러그인이 보낸 줄과 안내, 멈춘 일을 브리핑 입력의 구역으로 만든다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BriefingInput {
 
-    static String sections(BriefingContext context, LocalDate yesterday, String zoneName) {
+    private static final DateTimeFormatter STOPPED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+
+    static String sections(BriefingContext context, LocalDate yesterday, ZoneId zone, String zoneName) {
         StringBuilder input = new StringBuilder();
+        if (!context.stops().isEmpty()) {
+            input.append("\n\n").append(ExternalData.wrap(stops(context.stops(), zone, zoneName)));
+        }
         if (!context.lines().isEmpty()) {
             StringBuilder lines = new StringBuilder("플러그인 브리핑 줄");
             for (var plugin : context.lines()) {
@@ -34,6 +42,27 @@ final class BriefingInput {
             input.append("\n\n브리핑에서 보지 않는 서비스: ").append(String.join(", ", context.excluded()));
         }
         return input.toString();
+    }
+
+
+    /**
+     * 멈춘 일 구역이다. 이름 후보와 멈춘 자리는 사용자 글과 사이트 이름이라 외부 자료로 감싼다(rule-57). 줄바꿈은 한 줄로 편다.
+     */
+    private static String stops(List<BriefingContext.Stop> stops, ZoneId zone, String zoneName) {
+        StringBuilder section = new StringBuilder("멈춘 일");
+        for (var stop : stops) {
+            section.append("\n- ").append(stop.id())
+                .append(" | 이름 후보: ").append(oneLine(stop.name()))
+                .append(" | 멈춘 자리: ").append(oneLine(stop.place()))
+                .append(" | 멈춘 때: ").append(STOPPED_AT.format(stop.stoppedAt().atZone(zone))).append(" (").append(zoneName)
+                .append(") | ").append(stop.defaultChat() ? "기본 대화" : "다른 대화");
+        }
+        return section.toString();
+    }
+
+
+    private static String oneLine(String text) {
+        return text == null ? "" : text.replaceAll("\\s+", " ").strip();
     }
 
 
