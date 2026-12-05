@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -48,7 +47,6 @@ public class HandoffConnections {
     private final ConnectorConnectionRepository connections;
     private final ConnectorConnectionService connectionService;
     private final ConnectorHandoffs handoffs;
-    private final BrowserTabControl browserTabs;
     /** 사용자와 플러그인마다 마지막으로 값을 저장한 시각이다. 사용자 수와 플러그인 수의 곱을 넘지 않는다. */
     private final Map<String, Instant> lastStored = new ConcurrentHashMap<>();
 
@@ -83,25 +81,12 @@ public class HandoffConnections {
      */
     public ConnectionStartView start(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = open(user, conversationId, handoffId);
-        String connectorId = ServiceConnectArgs.connectorOf(action);
         try {
-            connectionService.register(user, connectorId, Map.of());
+            connectionService.register(user, ServiceConnectArgs.connectorOf(action), Map.of());
             return new ConnectionStartView(ConnectionStartView.CONNECTED);
         } catch (ConnectorLoginRequired login) {
             // 그사이 닫혔으면 바꾸지 못한다. 카드가 다시 읽고 닫힌 것을 안다
             handoffs.toLogin(action, login.tab());
-            return new ConnectionStartView(ConnectionStartView.LOGIN);
-        } catch (ApiException failure) {
-            // 칸 없는 플러그인의 확인 도구는 로그인이 없으면 탭 없이 입력 거절로 끝난다. 선언한 로그인 주소로 탭을 열어 로그인 카드로 이어 간다
-            if (failure.code() != ErrorCode.CONNECTOR_CREDENTIAL_REJECTED) {
-                throw failure;
-            }
-            Optional<String> tab = manifest(connectorId).filter(found -> found.fields().isEmpty())
-                .map(ConnectorManifest::ownerBrowserLoginUrl).flatMap(url -> browserTabs.open(user.id(), url, true));
-            if (tab.isEmpty()) {
-                throw failure;
-            }
-            handoffs.toLogin(action, tab.get());
             return new ConnectionStartView(ConnectionStartView.LOGIN);
         }
     }
