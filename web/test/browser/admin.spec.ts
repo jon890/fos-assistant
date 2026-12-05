@@ -315,7 +315,13 @@ test("다른 사람의 비공개 에이전트도 관리하고 수정 뒤 주인�
       .getByText("그룹 공개 에이전트에는 켤 수 없어요")).toHaveCount(0);
     await expect(tools.locator("li").filter({ hasText: "브라우저" })
       .getByText("그룹 공개 에이전트에는 켤 수 없어요")).toBeVisible();
-    // 공개 범위를 바꿔도 주인은 그대로다. 관리 절의 저장은 주인을 보내지 않는다.
+    // 같은 화면에서 관리 설정을 저장해도 새 공개 범위와 주인을 보존한다.
+    const saved = page.waitForResponse((response) =>
+      response.request().method() === "PATCH" &&
+      response.url().endsWith(`/api/admin/agents/${other.code}`),
+    );
+    await section.getByRole("button", { name: "사용 중지" }).click();
+    expect((await saved).ok()).toBeTruthy();
     const grouped = await ownerOf();
     expect(grouped?.visibility).toBe("GROUP");
     expect(grouped?.ownerUserId).toBe(ownerUserId);

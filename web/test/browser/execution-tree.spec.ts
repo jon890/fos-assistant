@@ -493,6 +493,19 @@ function terminalTreeFixture() {
   };
 }
 
+test("품질 실행 상세는 평가 실행 조회로 트리를 그린다", async ({ page }) => {
+  await page.route("**/api/admin/quality/executions/980/tree", (route) =>
+    route.fulfill({ json: terminalTreeFixture() }),
+  );
+  const treeResponse = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/admin/quality/executions/980/tree",
+  );
+  await page.goto("/admin/quality/executions/980");
+  expect((await treeResponse).ok()).toBeTruthy();
+  await expect(page.getByRole("heading", { name: "명령 비서" })).toBeVisible();
+  await expect(page.getByTestId("execution-tree")).toBeVisible();
+});
+
 test("관리자는 붐벼서 실패한 실행의 상세에서 안내 문구와 오류 코드를 함께 본다", async ({ page, hermes }) => {
   await hermes.busy();
   try {

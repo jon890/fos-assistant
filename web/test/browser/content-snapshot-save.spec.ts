@@ -1,5 +1,4 @@
 import { expect, test } from "./fixtures.ts";
-import { openTodo } from "./helpers.ts";
 import type {
   Page,
   Route,
@@ -301,18 +300,17 @@ test("확인하지 않은 UNKNOWN 원고는 접지 않고 「확인했어요」 
     "임시저장했는지 확인하지 못했어요. 블로그의 임시저장 글에서 직접 확인한 뒤 「확인했어요」를 눌러 주세요.",
   );
   await expect(card.getByRole("button")).toHaveText(["확인했어요"]);
-  await expect(page.getByTestId("content-draft-finished")).toHaveCount(0);
 
   await card.getByTestId("content-draft-acknowledge").click();
   await expect(card).toHaveCount(0);
   expect(counts.posts).toBe(1);
 });
 
-test("확인한 UNKNOWN 원고는 끝난 저장으로 접히고 펼치면 단추 없이 지난 결과만 보인다", async ({
+test("확인한 UNKNOWN 원고는 대화에 다시 쌓지 않는다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page, "원고 확인함");
-  await routeDraft(page, conversationId, {
+  const counts = await routeDraft(page, conversationId, {
     actions: [
       {
         ...draftAction(conversationId, "UNKNOWN", "UNKNOWN"),
@@ -321,34 +319,25 @@ test("확인한 UNKNOWN 원고는 끝난 저장으로 접히고 펼치면 단추
     ],
   });
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
+  await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
 
-  const card = page.getByTestId("content-draft-card");
-  await expect(card).toHaveCount(0);
-  await page.getByTestId("content-draft-finished").click();
-  await expect(card.getByTestId("content-draft-result")).toHaveText(
-    "임시저장했는지 확인하지 못했어요. 블로그의 임시저장 글에서 직접 확인해 주세요.",
-  );
-  await expect(card.getByRole("button")).toHaveText(["닫기"]);
+  // 끝난 저장은 「할 일」 화면의 완료한 일이 보인다(todo-screen spec DECISION1).
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  await expect(page.getByTestId("content-draft-card")).toHaveCount(0);
 });
 
-for (const [status, text] of [
-  ["FAILED", "지금은 저장할 수 없어요. 원고는 그대로 남아 있어요."],
-] as const) {
-  test(`${status} 원고에는 다시 저장 단추가 없다`, async ({ page }) => {
+for (const status of ["FAILED"] as const) {
+  test(`처음부터 ${status} 인 원고는 대화에 그리지 않고 다시 저장하지 않는다`, async ({ page }) => {
     const conversationId = await createConversation(page, `원고 ${status}`);
     const counts = await routeDraft(page, conversationId, {
       actions: [draftAction(conversationId, status, status)],
     });
     await page.goto(`/chat/${conversationId}`);
-    await openTodo(page);
+    await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
 
-    // 처음부터 끝나 있던 원고 카드는 접혀 있다가 펼치면 보인다.
-    const card = page.getByTestId("content-draft-card");
-    await expect(card).toHaveCount(0);
-    await page.getByTestId("content-draft-finished").click();
-    await expect(card.getByTestId("content-draft-result")).toHaveText(text);
-    await expect(card.getByRole("button")).toHaveText(["닫기"]);
+    // 처음부터 끝나 있던 원고 카드는 대화에 쌓지 않는다.
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("content-draft-card")).toHaveCount(0);
     expect(counts.job).toBe(0);
     expect(counts.posts).toBe(0);
   });
@@ -478,7 +467,7 @@ test("일반 승인 줄에 밀린 끝난 원고도 job 목록에서 다시 찾�
   });
   await page.goto(`/chat/${conversationId}`);
 
-  // 기다리는 줄은 대화 흐름에, 끝난 저장은 옆 패널의 지난 저장에 보인다.
+  // 기다리는 줄만 대화 흐름에 보이고 끝난 저장은 쌓지 않는다.
   const flow = page.getByTestId("message-scroll");
   const group = flow.getByTestId("approval-group");
   await expect(group).toHaveAttribute("data-count", "20");
@@ -488,21 +477,10 @@ test("일반 승인 줄에 밀린 끝난 원고도 job 목록에서 다시 찾�
   const pendingCards = flow.getByTestId("content-draft-card");
   await expect(pendingCards).toHaveCount(1);
   await expect(pendingCards).toHaveAttribute("data-status", "PREVIEW_READY");
-  await openTodo(page);
-  const history = page.getByTestId("todo-tab-todo");
-  await expect(history.getByTestId("content-draft-finished")).toHaveText(
-    "끝난 저장 1건 보기",
-  );
-  await history.getByTestId("content-draft-finished").click();
-  const finished = history.getByTestId("content-draft-card");
-  await expect(finished).toHaveCount(1);
-  await expect(finished).toHaveAttribute("data-status", "SUCCEEDED");
-  await expect(finished.getByTestId("content-draft-revision")).toHaveText(
-    "원고 1번째 버전",
-  );
+  await expect(page.getByTestId("content-draft-card")).toHaveCount(1);
 });
 
-test("원고 job 이 21개면 이전 저장 더 보기로 오래된 원고를 찾고 같은 actionId 는 한 장만 그린다", async ({
+test("끝난 원고 job 만 있으면 대화에 쌓지 않고 이전 페이지를 읽지 않으며 같은 actionId 는 한 장만 센다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page, "원고 다음 페이지");
@@ -523,29 +501,20 @@ test("원고 job 이 21개면 이전 저장 더 보기로 오래된 원고를 �
     ],
     pages: {
       "": { items: recent, next: cursor },
-      // 다음 페이지가 앞 페이지의 줄을 다시 주어도 한 장이다.
       [cursor]: { items: [recent[5], job(1)], next: null },
     },
   });
   await page.goto(`/chat/${conversationId}`);
-  await openTodo(page);
+  await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
 
-  const cards = page.getByTestId("content-draft-card");
-  await expect(cards).toHaveCount(0);
-  await expect(page.getByTestId("content-draft-more")).toHaveCount(0);
-  await page.getByTestId("content-draft-finished").click();
-  await expect(cards).toHaveCount(20);
-  await page.getByTestId("content-draft-more").click();
-  await expect(cards).toHaveCount(21);
-  await expect(cards.last().getByTestId("content-draft-revision")).toHaveText(
-    "원고 1번째 버전",
-  );
-  await expect(page.getByTestId("content-draft-more")).toHaveCount(0);
-  expect(counts.cursors).toContain(cursor);
+  // 끝난 저장의 이전 페이지는 「할 일」 화면의 완료한 일이 보인다(todo-screen spec DECISION1).
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  await expect(page.getByTestId("content-draft-card")).toHaveCount(0);
+  expect(counts.cursors).not.toContain(cursor);
   expect(counts.posts).toBe(0);
 });
 
-test("원고 job 목록이 비면 원고 카드와 더 보기 단추가 없다", async ({
+test("원고 job 목록이 비면 원고 카드가 없다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page, "원고 빈 목록");
@@ -553,5 +522,4 @@ test("원고 job 목록이 비면 원고 카드와 더 보기 단추가 없다",
   await page.goto(`/chat/${conversationId}`);
   await expect.poll(() => counts.cursors.length).toBeGreaterThan(0);
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
-  await expect(page.getByTestId("content-draft-more")).toHaveCount(0);
 });

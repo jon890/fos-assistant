@@ -1,7 +1,7 @@
 # 할 일 화면과 옆 패널 없애기 기술 설계
 
 스펙은 [`spec.md`](spec.md)(확인 2026-12-04)다.
-PR1 은 DECISION12 대로 서버(PR1a, 완료한 일 API)와 화면(PR1b)으로 나눴다. PR1a 와 PR1b 를 구현했고 PR2 는 아직이다.
+PR1 은 DECISION12 대로 서버(PR1a, 완료한 일 API)와 화면(PR1b)으로 나눴다. PR1a, PR1b, PR2 를 모두 구현했다.
 이 문서는 PR1(메인 내비게이션의 "할 일" 화면)과 PR2(옆 패널 없애기와 넘기기 원격 화면 옮기기)가 함께 쓴다.
 
 ## 요구사항 연결
@@ -258,9 +258,9 @@ flowchart LR
 | REQ3 | 서버 통합 테스트(H2, 고정 `Clock`)가 원본마다 기록을 직접 만들어 확인. 웹 unit 테스트가 날짜 머리와 접기 | 11월 27일 23:59(한국 시각) 제외와 11월 28일 0:00 포함, 네 종류와 상태 대응, 빠지는 것(예약 작업과 살펴보기의 쓰기, 예약 작업 루트 아래 위임 자식의 카드와 쓰기, 셸과 비밀값, 확인 중, 거절과 만료와 원고가 바뀐 승인, 받아들이기 전 제안), 승인 카드 쓰기가 한 번만 보임, 승인 묶음, 맡긴 일 안의 쓰기와 승인이 그 줄에 듦, 지운 대화의 줄. 화면은 "오늘", "어제", "12월 2일(화)" 와 비서가 한 일 다섯 줄 접기 |
 | REQ4 | 브라우저 테스트(`todo-screen.spec.ts`), 가짜 Hermes 로 승인 카드와 맡긴 일 카드를 만드는 지금 흐름(`approval-card.spec.ts`, `task-card.spec.ts` 의 준비 도우미)을 쓴다 | 펼치고 접기, 결과 한 줄, 안의 줄 다섯 줄 접기, "대화에서 보기" 가 대화 탭의 그 카드로 스크롤, 받지 않은 앞 기록이면 주변을 받아 연다(`chat-paging.spec.ts` 의 준비 방식), 기본 대화 밖과 지운 대화와 직접 더한 할 일에는 단추가 없음 |
 | REQ5 | 서버 통합 테스트와 브라우저 테스트(`isolatedMember` 둘) | 다른 사용자의 끝난 일이 응답에 없음, 남의 할 일 끝냄과 그만둠과 고치기가 404 이고 그 할 일이 그대로임 |
-| REQ6 | 브라우저 테스트 데스크톱과 모바일. 지금 패널을 보던 spec(`todo-panel.spec.ts` 는 지우고 남길 확인은 옮긴다, `room-follow-ups.spec.ts`, `content-snapshot-save.spec.ts`, `task-card.spec.ts`, `approval-card.spec.ts`, `ask-card.spec.ts`, `login-card.spec.ts`, `stop.spec.ts`, `shell.spec.ts`, 화면 사진 `screenshots/tour.shots.ts`, 공용 도우미 `todoEntry`, `openTodo`) | "할 일" 단추와 패널이 없음, 위 막대 한 줄과 `?todo=open` 이 흐름 카드로 감, 작업 과정 패널과 결과물 패널은 그대로 열림 |
+| REQ6 | 브라우저 테스트 데스크톱과 모바일. 지금 패널을 보던 spec(`todo-panel.spec.ts` 는 지우고 남길 확인은 `flow-entry.spec.ts` 로 옮긴다, `room-follow-ups.spec.ts`, `content-snapshot-save.spec.ts`, `task-card.spec.ts`, `approval-card.spec.ts`, `ask-card.spec.ts`, `login-card.spec.ts`, `stop.spec.ts`, `shell.spec.ts`, 화면 사진 `screenshots/tour.shots.ts`, 공용 도우미 `todoEntry`, `openTodo`) | "할 일" 단추와 패널이 없음, 위 막대 한 줄과 `?todo=open` 이 흐름 카드로 감, 작업 과정 패널과 결과물 패널은 그대로 열림 |
 | REQ7 | 브라우저 테스트(`handoff-card.spec.ts` 를 다시 쓴다), 1280px 과 360px, 그리고 1023px 과 1024px 경계 한 번 | 카드 자리와 전체 화면, 하나만 펼침, 새 답이 와도 펼친 채, 다른 곳에 갔다 오면 접힘, 단추 넷과 결제 단추, 주소가 바뀌면 묻기, 닫기와 넘기기 닫기의 차이, 전체 화면의 Esc 가 답을 멈추지 않고 화면만 접음, 탭 바 숨김, 맡긴 일 카드 안 넘기기 |
-| REQ8 | 브라우저 테스트(`handoff-card.spec.ts` 의 알림 진입, `connection-card.spec.ts` 의 보관함 진입), 웹 unit(`notification.test.ts`) | 기본 대화 알림이 최근 넘기기 카드로 스크롤하고 화면을 펼침, `?handoff=open` 도 같음, 보관함 대화 알림은 지금 길, 열 것이 없으면 대화만 |
+| REQ8 | 브라우저 테스트(`handoff-card.spec.ts` 의 알림 진입, `room-follow-ups.spec.ts` 의 보관함 진입), 웹 unit(`notification.test.ts`) | 기본 대화 알림이 최근 넘기기 카드로 스크롤하고 화면을 펼침, `?handoff=open` 도 같음, 보관함 대화 알림은 지금 길, 열 것이 없으면 대화만 |
 
 기능 묶음 문항은 더하지 않는다(스펙 DECISION16). 비서의 대화 동작과 Hermes 와 주고받는 것을 바꾸지 않는다.
 화면을 바꾸는 PR 이라 고친 브라우저 테스트 파일을 PR 을 열기 전에 로컬에서 두 폭으로 돌리고 결과를 PR 본문에 적는다(저장소 `AGENTS.md` 의 "로컬 검사와 PR"). PR2 는 경로를 지우고 화면 흐름을 바꾸므로 `검사:전체` 라벨 대상이다.
@@ -270,8 +270,8 @@ flowchart LR
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 완료한 일은 저장하지 않고 네 기록을 읽어 새 최상위 패키지가 모은다(DECISION1, DECISION2) | architecture, areas: data | PR1 이 `backend/docs/adr/` 에 새 ADR 로 남긴다. 사건 테이블을 더하는 안과 `attention` 에 두는 안을 기각한 이유를 남긴다 | 이 문서의 "완료한 일 응답(PR1)", `finishedwork` 코드 |
-| 대화 옆 패널을 없애고 할 일과 완료한 일은 메인 내비게이션 화면에서 본다(DECISION7) | architecture | PR2 가 `web/docs/adr/` 에 새 ADR 로 남기고 [ADR-20261204 / side-panel-tasks](../../../../web/docs/adr/ADR-20261204-side-panel-tasks.md) 를 전체 대체로 보관한다 | 이 문서의 "옆 패널 지우기(PR2)", [확인할 카드는 대화 흐름에 두기](../chat-flow-only/README.md) |
-| 넘기기 원격 화면은 그 카드 자리에서 펼친다(DECISION6) | architecture | PR2 가 `web/docs/adr/` 에 새 ADR 로 남기고 [ADR-20261204 / handoff-panel](../../../../web/docs/adr/ADR-20261204-handoff-panel.md) 를 전체 대체로 보관한다 | 이 문서의 "카드 자리의 원격 화면(PR2)", [사람이 도와야 하는 지점](../../browser/user-browser/README.md) 의 "대화 위 화면" |
+| 대화 옆 패널을 없애고 할 일과 완료한 일은 메인 내비게이션 화면에서 본다(DECISION7) | architecture | PR2 가 [ADR-20261204 / no-side-panel](../../../../web/docs/adr/ADR-20261204-no-side-panel.md) 로 남기고 [ADR-20261204 / side-panel-tasks](../../../../web/docs/adr/archive/ADR-20261204-side-panel-tasks.md) 를 전체 대체로 보관한다 | 이 문서의 "옆 패널 지우기(PR2)", [확인할 카드는 대화 흐름에 두기](../chat-flow-only/README.md) |
+| 넘기기 원격 화면은 그 카드 자리에서 펼친다(DECISION6) | architecture | PR2 가 [ADR-20261204 / handoff-in-card](../../../../web/docs/adr/ADR-20261204-handoff-in-card.md) 로 남기고 [ADR-20261204 / handoff-panel](../../../../web/docs/adr/archive/ADR-20261204-handoff-panel.md) 를 전체 대체로 보관한다 | 이 문서의 "카드 자리의 원격 화면(PR2)", [사람이 도와야 하는 지점](../../browser/user-browser/README.md) 의 "대화 위 화면" |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |

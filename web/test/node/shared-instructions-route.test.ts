@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
-import * as api from "../../src/lib/shared-instructions-api.ts";
+import * as api from "../../packages/admin/src/lib/shared-instructions-api.ts";
 
 /**
  * 공통 지침 서버 라우트 다섯을 실제로 실행한다. Control Plane 호출과 같은 출처 확인만 바꾸고, 받은 경로와 요청을 `calls` 에 남긴다.
@@ -31,11 +31,11 @@ async function load(file: string, dependencies: Record<string, unknown>): Promis
 
 async function routes(answer: Answer, calls: unknown[]) {
   const apiResponse = await load("lib/api-response.ts", {});
-  const helper = await load("lib/shared-instructions-route.ts", {
+  const helper = await load("app/api/admin/shared-instructions/route-helper.ts", {
     "@/lib/api-response": apiResponse,
     "@/lib/json-body": await load("lib/json-body.ts", {}),
     "@/lib/same-origin": { rejectCrossOrigin: () => null },
-    "@/lib/shared-instructions-api": api,
+    "@fos/admin/lib/shared-instructions-api.ts": api,
     "@/lib/control-plane": {
       callControlPlane: async (path: string, init: unknown) => {
         calls.push({ path, init });
@@ -45,8 +45,8 @@ async function routes(answer: Answer, calls: unknown[]) {
   });
   const dependencies = {
     "@/lib/api-response": apiResponse,
-    "@/lib/shared-instructions-api": api,
-    "@/lib/shared-instructions-route": helper,
+    "@fos/admin/lib/shared-instructions-api.ts": api,
+    "@/app/api/admin/shared-instructions/route-helper": helper,
   };
   type Handler = (request: Request, context?: unknown) => Promise<Response>;
   const base = "app/api/admin/shared-instructions";

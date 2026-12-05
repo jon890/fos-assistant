@@ -71,7 +71,7 @@
 도구의 넣기는 보관 자리가 비기를 10초까지 기다린다. 자동 보관이 도는 동안 바로 거절되지 않게 한다. 「보관」 단추와 자동 보관은 지금처럼 기다리지 않는다.
 
 먼저 살펴보기 트리에서는 `artifact_write` 와 같이 쓰기 도구를 허용한 점검에서만 받는다(스펙 DECISION21). `McpController.writeAllowedInCheck` 는 인자의 `conversation_id` 를 점검 대화와 대조하는데 이 도구에는 그 인자가 없다. 이 도구는 origin 실행의 대화 번호가 점검 대화와 같은지로 대조한다.
-웹의 도구 이름표(`web/src/lib/tool-label.ts`)에 이 도구를 더한다. fos-ctx 의 `REQUIRED_TOOLS` 는 고치지 않는다. 서명이 없는 호출은 Control Plane 이 `invalidContext` 로 거절한다.
+웹의 도구 이름표(`web/packages/shared/src/lib/tool-label.ts`)에 이 도구를 더한다. fos-ctx 의 `REQUIRED_TOOLS` 는 고치지 않는다. 서명이 없는 호출은 Control Plane 이 `invalidContext` 로 거절한다.
 `McpMemoryRemember.INTERNAL_TOOLS` 에 더한다. 이 도구의 결과에는 바깥 글이 없다.
 
 ### 받는 형식

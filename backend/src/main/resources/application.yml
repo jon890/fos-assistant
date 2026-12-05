@@ -268,8 +268,6 @@ assistant:
   proactive-check:
     # 먼저 살펴보기(ADR-080). 꺼 두면 살펴보기를 시작하지 않는다
     enabled: true
-    # ADR-086의 기존 profile 반영과 격리 실행 확인 전에는 셸·파일·코드 실행 toolset의 매일 깨우기를 막는다(ADR-085)
-    isolated-execution-enabled: false
     # 살펴보기 turn 하나가 돌 수 있는 시간. hermes.run-timeout 보다 짧지 않으면 기동에 실패한다
     max-duration: 4m
     # 살펴보기 turn 하나가 시작할 수 있는 도구 호출 수
@@ -365,9 +363,6 @@ assistant:
     briefing-auto-create: true
     # 플러그인이 선언한 정기 작업 가운데 빠진 것을 만들고, 해제된 연결의 켜진 작업을 멈추는 매일 돌기(서비스 시간대, 초 포함 6필드)
     connector-task-sweep-cron: "0 0 4 * * *"
-  knowledge-seed:
-    # 개인 지식 처음 채우기가 도는 줄을 정리하고 다음 사용자 하나를 여는 때(초 포함 6필드, ADR-20261203 / personal-knowledge). 검사에서는 - 로 끈다
-    run-cron: "30 * * * * *"
   event-watch:
     # 사건 감지의 목록 확인이 도는 때(초 포함 6필드, ADR-20261105 / event-watch). 검사에서는 - 로 끈다
     check-cron: "0 */15 * * * *"
@@ -398,6 +393,15 @@ assistant:
     event-retention: 90d
     # 보관 기간이 지난 지표 사건을 지우는 시각. Control Plane 의 시간대를 따른다
     cleanup-cron: "0 30 4 * * *"
+  browser-turn:
+    # 브라우저 차례를 기다리는 도구 browser_turn_wait 한 번의 상한. 그동안 같은 profile 의 다른 MCP 호출이 뒤에 서므로 짧게 둔다
+    wait-max: 20s
+    # 로그인을 기다리며 브라우저 차례를 쥐는 시간. 로그인 탭과 잠금은 따로 10분까지 남는다
+    login-hold: 5m
+    # 차례를 넘겨받은 대화 쪽 실행이 이 안에 브라우저를 쓰지 않으면 놓는다
+    grant-hold: 1m
+    # 차례를 쥔 쪽과 기다리는 쪽이 아직 살아 있는지 다시 보는 간격
+    sweep-delay: 15s
   browser:
     # 사용자마다 하나씩 두는 브라우저. 꺼져 있으면 아래 운영 값이 비어도 기동하고 상태 조회 말고 모두 503 이다
     enabled: ${ASSISTANT_BROWSER_ENABLED:false}

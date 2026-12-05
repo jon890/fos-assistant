@@ -6,7 +6,6 @@ Instant.now()\ \uB97C\ \uC9C1\uC811\ \uBD80\uB974\uC9C0\ \uC54A\uB294\uB2E4=d3d7
 Jackson\ 2\ \uC758\ core\ \uC640\ databind\ \uC5D0\ \uC758\uC874\uD558\uC9C0\ \uC54A\uB294\uB2E4=5f79dd7c-de4a-4c30-921f-73f0c7a81711
 MessageDigest.getInstance\ \uB294\ Sha256\ \uB9CC\ \uBD80\uB978\uB2E4=d3f00600-4e52-412f-ab23-2abb80f9eefd
 Transactional\ \uC740\ application\ \uC548\uC5D0\uC11C\uB9CC\ \uC4F4\uB2E4=54473729-2b30-4508-9d02-64e810d6f34b
-admin\ \uC740\ \uAE30\uB2A5\uC758\ application\ \uACFC\ application.dto\ \uB9CC\ \uC4F4\uB2E4=e1be49e6-a286-4c59-8ec4-4ca4590de81e
 application\ \uC9C1\uD558\uC5D0\uB294\ \uBE48\uB9CC\ \uB454\uB2E4=03c78fb9-ab27-4aa6-8de1-224e26cb04e0
 domain\ \uC740\ \uC6F9\ \uACC4\uCE35\uC5D0\ \uC758\uC874\uD558\uC9C0\ \uC54A\uB294\uB2E4=fda5b75e-596a-4968-8f75-c511a5d04433
 domain.type\ \uC740\ \uC704\ \uCE35\uC5D0\ \uC758\uC874\uD558\uC9C0\ \uC54A\uB294\uB2E4=0dbe6f1e-065e-4044-81ad-31fc37fb29f9

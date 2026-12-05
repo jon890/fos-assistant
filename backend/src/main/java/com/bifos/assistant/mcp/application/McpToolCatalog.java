@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
@@ -30,6 +31,7 @@ public class McpToolCatalog {
     private final McpConnectorAttachTool connectorAttach;
     private final McpBrowserTabTools browserTabs;
     private final McpServiceConnectTool serviceConnect;
+    private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpTaskKnowledgeRead taskKnowledge;
 
 
@@ -154,7 +156,7 @@ public class McpToolCatalog {
                         "required",
                         List.of("query")))),
             taskTools.definitions(), followUpTools.definitions(),
-            List.of(memoryForget.definition(), connectorAttach.definition(), serviceConnect.definition()), browserTabs.definitions(),
+            List.of(memoryForget.definition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition()), browserTabs.definitions(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()))
             .flatMap(List::stream)
             .map(McpToolCatalog::allowRuntimeContext).toList();

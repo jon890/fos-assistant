@@ -1,14 +1,18 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorLoginRequired;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionValuesStored;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
+import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -41,6 +45,8 @@ public class HandoffConnections {
     private final ConnectorCatalogCache catalog;
     private final ConnectionOAuth oauth;
     private final ConnectorConnectionRepository connections;
+    private final ConnectorConnectionService connectionService;
+    private final ConnectorHandoffs handoffs;
     /** 사용자와 플러그인마다 마지막으로 값을 저장한 시각이다. 사용자 수와 플러그인 수의 곱을 넘지 않는다. */
     private final Map<String, Instant> lastStored = new ConcurrentHashMap<>();
 
@@ -49,7 +55,7 @@ public class HandoffConnections {
     @Transactional(readOnly = true)
     public ConnectionCardView view(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = open(user, conversationId, handoffId);
-        String connectorId = action.connectorId();
+        String connectorId = ServiceConnectArgs.connectorOf(action);
         Optional<ConnectorConnection> connection = connections.findByUserIdAndConnectorId(user.id(), connectorId);
         String status = connection.map(ConnectorConnection::status).orElse(ConnectionStatus.DISCONNECTED).name();
         boolean saved = connection.filter(found -> savedSince(found, action.handoff().at())).isPresent();
@@ -63,6 +69,26 @@ public class HandoffConnections {
         return new ConnectionCardView(
             connectorId, manifest.title(), status, saved, true, button,
             manifest.fields().stream().map(ConnectionCardView.Field::from).toList());
+    }
+
+
+    /**
+     * 칸이 없는 플러그인의 "연결하기" 다. 빈 값으로 연결 등록의 확인 도구를 한 번 돌린다. 통과하면 연결을 저장하고, 확인 도구가 로그인 화면에서 멈추면 카드
+     * 줄을 그 탭의 로그인 카드로 바꾼다. 로그인을 마치면 닫기가 확인을 한 번 더 돈다(chat-service-connection 설계). 이 메서드는 트랜잭션 밖에서 돈다. 확인 호출이
+     * 트랜잭션 안으로 들어가면 안 된다.
+     *
+     * @throws ApiException 그 밖의 확인 실패는 연결 등록과 같은 오류다
+     */
+    public ConnectionStartView start(CurrentUser user, Long conversationId, UUID handoffId) {
+        ConnectorAction action = open(user, conversationId, handoffId);
+        try {
+            connectionService.register(user, ServiceConnectArgs.connectorOf(action), Map.of());
+            return new ConnectionStartView(ConnectionStartView.CONNECTED);
+        } catch (ConnectorLoginRequired login) {
+            // 그사이 닫혔으면 바꾸지 못한다. 카드가 다시 읽고 닫힌 것을 안다
+            handoffs.toLogin(action, login.tab());
+            return new ConnectionStartView(ConnectionStartView.LOGIN);
+        }
     }
 
 

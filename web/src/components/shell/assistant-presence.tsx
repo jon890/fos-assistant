@@ -7,8 +7,8 @@ import type { FaceLook } from "@/lib/jelly-mood";
 const PILL = "presence-glass rounded-full";
 
 /**
- * 오른쪽 위에 떠 있는 「할 일」 단추의 반투명 원이다(assistant-presence 스펙 DECISION26). 안에 든 단추가 원을 꽉 채운다.
- * 안이 비면 원도 숨는다.
+ * 오른쪽 위 단추 자리의 반투명 원이다(assistant-presence 스펙 DECISION26). 안에 든 단추가 원을 꽉 채운다.
+ * 안이 비면 원도 숨는다. 기본 대화는 「할 일」 단추를 없애(todo-screen 스펙 REQ6) 이 자리가 비어 있다.
  */
 export const GLASS_ACTION =
   "presence-glass pointer-events-auto flex size-11 items-center justify-center rounded-full empty:hidden [&>button]:size-full [&>button]:rounded-full";

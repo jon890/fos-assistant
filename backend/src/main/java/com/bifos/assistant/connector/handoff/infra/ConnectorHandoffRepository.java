@@ -35,6 +35,20 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     int record(@Param("id") Long id, @Param("need") HandoffNeed need, @Param("tab") String tab, @Param("now") Instant now);
 
 
+    /**
+     * 열린 연결 칸 카드를 로그인 카드로 바꾼다. 확인 도구가 로그인 화면에서 멈추고 남긴 탭을 적는다.
+     *
+     * @return 바꾼 줄 수. 이미 닫혔거나 연결 칸 카드가 아니면 0
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ConnectorAction a set a.handoff.need = :to, a.handoff.tab = :tab, a.handoff.at = :now
+            where a.id = :id and a.handoff.need = :from and a.handoff.closedAt is null
+            """)
+    int switchNeed(@Param("id") Long id, @Param("from") HandoffNeed from, @Param("to") HandoffNeed to, @Param("tab") String tab,
+        @Param("now") Instant now);
+
+
     /** 그 루트 실행의 트리가 띄운 열린 사람 카드(승인 대기나 승인 뒤 실행 중인 줄, 닫히지 않은 넘기기)가 있는가. 브라우저 카드가 그림을 남길지 본다. */
     @Query("""
             select count(a) > 0 from ConnectorAction a
@@ -56,6 +70,28 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
             order by a.handoff.at desc, a.id desc
             """)
     List<ConnectorAction> findOpen(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
+
+
+    /** 그 하위 작업의 실행이 띄운 그 단계의 열린 넘기기가 있는가. 브라우저 차례 줄이 로그인을 기다리는 하위 작업의 차례를 쥘지 본다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a
+            where a.handoff.need = :need and a.handoff.closedAt is null
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            """)
+    boolean existsOpenOfSubtask(@Param("subtaskId") Long subtaskId, @Param("need") HandoffNeed need);
+
+
+    /** 그 루트 실행 트리의 하위 작업이 아닌 실행이 띄운 그 단계의 열린 넘기기가 있는가. 닫힌 turn 이 로그인을 기다리며 차례를 쥘지 본다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a
+            where a.handoff.need = :need and a.handoff.closedAt is null
+              and exists (
+                select e.id from AgentExecution e
+                where e.id = a.originExecutionId and e.userId = a.userId and e.subtaskId is null
+                  and (e.id = :rootId or e.rootExecutionId = :rootId)
+              )
+            """)
+    boolean existsOpenInTree(@Param("rootId") Long rootId, @Param("need") HandoffNeed need);
 
 
     /** 그 하위 작업의 실행(하위 작업 자신과 그 안에서 맡긴 실행)이 만든 넘기기와 승인 줄이다. 번호 순이다. */

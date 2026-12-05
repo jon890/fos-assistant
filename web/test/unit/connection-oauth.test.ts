@@ -12,7 +12,7 @@ import {
   safeCompletion,
   safeRevoke,
   safeStart,
-} from "../../src/lib/connection-oauth.ts";
+} from "../../packages/shared/src/lib/connection-oauth.ts";
 test("제공자 이름은 화면 이름으로 바꾸고 모르는 이름은 그대로 쓴다", () => {
   assert.equal(providerName("github"), "GitHub");
   assert.equal(providerName("google"), "Google");

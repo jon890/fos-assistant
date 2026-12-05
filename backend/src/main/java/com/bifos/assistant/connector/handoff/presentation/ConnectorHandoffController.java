@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffConnections;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
+import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
@@ -168,6 +169,14 @@ public class ConnectorHandoffController {
     public ConnectionCardView connection(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
         return connections.view(user, conversations.requireOwnId(user, conversationId), handoffId);
+    }
+
+
+    /** 칸이 없는 플러그인의 연결 카드에서 "연결하기" 를 누른다. 확인이 통과하면 저장하고, 로그인 화면에서 멈추면 카드를 로그인 카드로 바꾼다. */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection/start")
+    public ConnectionStartView startConnection(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
+        CurrentUser user = currentUser.require();
+        return connections.start(user, conversations.requireOwnId(user, conversationId), handoffId);
     }
 
 

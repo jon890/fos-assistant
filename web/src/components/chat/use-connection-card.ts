@@ -11,6 +11,7 @@ import {
 } from "@/lib/connection-oauth";
 import {
   readConnectionCard,
+  startConnection,
   type ConnectionCard,
 } from "@/lib/handoff-connection";
 
@@ -136,6 +137,20 @@ export function useConnectionCard(
     }
   };
 
+  /**
+   * 칸이 없는 플러그인의 「연결하기」 다. 확인이 통과하면 다시 읽어 저장을 알아채고, 로그인 화면에서 멈췄으면 서버가 카드를 로그인 카드로 바꾼다.
+   * 바뀐 카드는 대화가 다시 읽어 보인다.
+   */
+  const begin = async () => {
+    setBusy(true);
+    setFailure(null);
+    const result = await startConnection(conversationId, handoffId);
+    setBusy(false);
+    if (!result.ok) return setFailure(result.message);
+    if (result.data.result === "LOGIN") return;
+    if (!(await refresh())) setFailure(UNCHECKED);
+  };
+
   /** 연결 화면에서 마쳤다고 누른 때다. 아직이면 알린다. */
   const recheck = () =>
     void refresh().then((saved) => {
@@ -151,6 +166,7 @@ export function useConnectionCard(
     finished,
     save,
     connect,
+    begin,
     recheck,
     /** 카드를 처음 읽지 못했을 때 다시 읽는다 */
     reload: () => {

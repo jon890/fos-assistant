@@ -1,5 +1,8 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
@@ -60,6 +63,7 @@ public class SubtaskScheduler {
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks store;
     private final SubtaskWaits waits;
+    private final DelegatedAsks asks;
     private final UserExecutionLimiter limiter;
     private final AgentDelegationService delegations;
     private final SubtaskRunner runner;
@@ -69,6 +73,7 @@ public class SubtaskScheduler {
     private final TurnCancellation turns;
     private final LiveProperties<DelegationProperties> properties;
     private final BackgroundTasks backgroundTasks;
+    private final BrowserTurns browserTurns;
     private final Clock clock;
     private final AtomicBoolean sweeping = new AtomicBoolean();
     /**
@@ -146,6 +151,10 @@ public class SubtaskScheduler {
                 // Hermes 가 바빠 되돌린 줄은 다음 실행 끝이나 훑기가 시작한다. 바로 부르면 바쁜 동안 같은 시작을 되풀이한다.
                 return;
             }
+            if (execution.subtaskId() != null) {
+                // 끝났거나 사람 손을 기다리는 하위 작업은 브라우저 차례를 놓는다. 로그인을 기다리면 쥔다(설계 「브라우저 차례(PR3)」)
+                browserTurns.refresh(execution.userId());
+            }
             if (execution.subtaskId() != null
                 && subtasks.findById(execution.subtaskId()).filter(row -> row.status() == SubtaskStatus.STOPPED).isPresent()) {
                 // 실행 취소로 그만둠이 된 줄(맡긴 답 중지, agent_stop)의 남은 승인과 넘기기를 정리한다. 승인 끝내기는 트랜잭션 밖이어야 해 새 스레드에서 한다
@@ -157,6 +166,33 @@ public class SubtaskScheduler {
             }
         } catch (RuntimeException ex) {
             log.warn("끝난 실행의 하위 작업을 옮기지 못했다 executionId={}", event.executionId(), ex);
+        }
+    }
+
+
+    /**
+     * 브라우저 차례가 브라우저 대기 하위 작업에 왔으면 앞에 다시 줄 세우고 차례를 정한다. 로그인 탭이 아직 브라우저를 잠갔으면 풀린 뒤 다시 오는 사건을 기다린다.
+     * 차례를 넘긴 쪽의 잠금과 트랜잭션 밖에서 하도록 새 스레드에서 한다.
+     */
+    @EventListener
+    public void onBrowserTurnGranted(BrowserTurnGranted granted) {
+        BrowserTurnKeys.subtaskId(granted.holderKey()).ifPresent(subtaskId -> {
+            try {
+                backgroundTasks.start("subtask-browser-" + subtaskId, () -> resumeBrowserWait(granted.userId(), subtaskId));
+            } catch (RuntimeException | Error ex) {
+                log.warn("브라우저 차례가 온 하위 작업을 이어 가는 스레드를 띄우지 못했다 subtaskId={}", subtaskId, ex);
+            }
+        });
+    }
+
+
+    private void resumeBrowserWait(Long userId, Long subtaskId) {
+        try {
+            if (browserTurns.usable(userId, BrowserTurnKeys.subtask(subtaskId)) && store.resumeBrowserWait(userId, subtaskId)) {
+                schedule(userId);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("브라우저 차례가 온 하위 작업을 다시 줄 세우지 못했다 subtaskId={}", subtaskId, ex);
         }
     }
 
@@ -173,10 +209,10 @@ public class SubtaskScheduler {
             }
         }
         try {
-            conversations.findById(closed.conversationId())
-                .map(Conversation::userId)
-                .filter(userId -> subtasks.existsByUserIdAndStatus(userId, SubtaskStatus.WAITING))
-                .ifPresent(this::schedule);
+            Optional<Long> owner = conversations.findById(closed.conversationId()).map(Conversation::userId);
+            // 닫힌 turn 이 쥔 브라우저 차례를 놓는다. 그 turn 의 로그인 넘기기가 열려 있으면 쥔다
+            owner.ifPresent(browserTurns::refresh);
+            owner.filter(userId -> subtasks.existsByUserIdAndStatus(userId, SubtaskStatus.WAITING)).ifPresent(this::schedule);
         } catch (RuntimeException ex) {
             log.warn("turn 이 닫힌 뒤 하위 작업 차례를 정하지 못했다 conversationId={}", closed.conversationId(), ex);
         }
@@ -284,6 +320,7 @@ public class SubtaskScheduler {
                 for (DelegatedSubtask subtask : subtasks.findByUserIdAndStatus(userId, SubtaskStatus.PAUSED)) {
                     store.resumeIfReady(userId, subtask.id());
                 }
+                requeueBrowserWaits(userId);
                 List<DelegatedSubtask> open = subtasks.findByUserIdAndWorkFinishedAtIsNull(userId);
                 open.stream().map(DelegatedSubtask::conversationId).distinct().forEach(this::stopWorksOfStoppedAnswers);
                 open.stream()
@@ -293,6 +330,25 @@ public class SubtaskScheduler {
                 schedule(userId);
             } catch (RuntimeException ex) {
                 log.warn("하위 작업을 훑지 못했다 userId={}", userId, ex);
+            }
+        }
+    }
+
+
+    /**
+     * 브라우저 대기 줄이 차례 줄에 없으면(서버가 다시 떴다) 멈춘 순서로 다시 세우고, 받은 차례의 사건을 놓쳤으면 다시 줄 세운다(설계 「브라우저 차례(PR3)」).
+     */
+    private void requeueBrowserWaits(Long userId) {
+        List<DelegatedSubtask> waiting = subtasks.findByUserIdAndStatus(userId, SubtaskStatus.BROWSER_WAIT).stream()
+            .sorted(SubtaskOrder.of(DelegatedSubtask::pausedAt, DelegatedSubtask::queuedAt, DelegatedSubtask::id))
+            .toList();
+        for (DelegatedSubtask subtask : waiting) {
+            String key = BrowserTurnKeys.subtask(subtask.id());
+            if (!browserTurns.known(userId, key)) {
+                browserTurns.enqueueBlocked(userId, key);
+            }
+            if (browserTurns.usable(userId, key)) {
+                store.resumeBrowserWait(userId, subtask.id());
             }
         }
     }
@@ -398,6 +454,8 @@ public class SubtaskScheduler {
             // 정리와 멈춤 사이에 도는 실행이 새로 낸 승인과 넘기기를 닫는다. 멈춘 실행은 새 줄을 만들지 못한다(DelegatedTaskStop 과 같은 순서)
             closeWaits(userId, stopped.subtaskIds());
         }
+        // 그만둔 하위 작업을 브라우저 차례 줄에서 뺀다
+        browserTurns.refresh(userId);
     }
 
 
@@ -405,8 +463,9 @@ public class SubtaskScheduler {
         for (Long subtaskId : subtaskIds) {
             try {
                 waits.close(userId, subtaskId);
+                asks.resolveClosed(userId, subtaskId);
             } catch (RuntimeException ex) {
-                log.warn("그만둔 하위 작업의 넘기기와 승인을 정리하지 못했다 subtaskId={}", subtaskId, ex);
+                log.warn("그만둔 하위 작업의 넘기기와 승인, 질문 알림을 정리하지 못했다 subtaskId={}", subtaskId, ex);
             }
         }
     }

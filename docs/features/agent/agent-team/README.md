@@ -4,7 +4,7 @@
 
 사용자가 에이전트를 이름표와 소개로 구분해 보고, 기본 비서와 전문 에이전트가 나눠 일하는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)과 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroduction.java`, `backend/src/main/java/com/bifos/assistant/agent/domain/type/AgentColor.java`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentCapabilitiesReader.java`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorNameLookup.java`, `web/src/components/agent/agent-badge.tsx`, `web/src/components/agent/agent-introduction-section.tsx`, `web/src/lib/agent-badge.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationLines.java`, `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationLineNotifier.java`, `web/src/components/chat/delegation-lines.tsx`, `web/src/lib/delegation.ts`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/SpecialistAgentCreator.java`, `web/src/lib/specialist-agent.ts`, `web/src/components/agent/specialist-agent-form.tsx`, `web/src/components/agent/specialist-agent-offer.tsx`, `web/src/components/agent/specialist-agent-dialog.tsx`, `web/src/components/connector/connector-connected-notice.tsx`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionLines.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionInputs.java`, `web/src/lib/mention.ts`, `backend/src/main/java/com/bifos/assistant/agent/application/PrimaryAgents.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomConversations.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomContext.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/RoomController.java`, `web/src/app/(home)/page.tsx`, `web/src/lib/room.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java`
+covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroduction.java`, `backend/src/main/java/com/bifos/assistant/agent/domain/type/AgentColor.java`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentCapabilitiesReader.java`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorNameLookup.java`, `web/packages/shared/src/components/agent/agent-badge.tsx`, `web/packages/shared/src/components/agent/agent-introduction-section.tsx`, `web/packages/shared/src/lib/agent-badge.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationLines.java`, `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationLineNotifier.java`, `web/src/components/chat/delegation-lines.tsx`, `web/src/lib/delegation.ts`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/SpecialistAgentCreator.java`, `web/src/lib/specialist-agent.ts`, `web/src/components/agent/specialist-agent-form.tsx`, `web/src/components/agent/specialist-agent-offer.tsx`, `web/src/components/agent/specialist-agent-dialog.tsx`, `web/src/components/connector/connector-connected-notice.tsx`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionLines.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionInputs.java`, `web/src/lib/mention.ts`, `backend/src/main/java/com/bifos/assistant/agent/application/PrimaryAgents.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomConversations.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomContext.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/RoomController.java`, `web/src/app/(home)/page.tsx`, `web/src/lib/room.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java`
 
 ## 요구
 
@@ -20,7 +20,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 ## 소개와 할 수 있는 일
 
 에이전트마다 한 줄 소개, 아이콘, 색을 둔다. 주인과 `ADMIN` 이 상세의 「소개」 절(성격 다음)에서 이름과 함께 고친다(`PATCH /api/v1/agents/{code}/introduction`). `ADMIN` 은 지우기처럼 남의 비공개 에이전트에도 닿는다.
-고를 수 있는 아이콘과 색, 소개 상한은 `AgentIntroduction` 과 `AgentColor` 가 갖고, 화면의 `web/src/lib/agent-badge.ts` 가 같은 목록을 갖는다. 목록 밖 값과 상한을 넘는 소개는 `VALIDATION_FAILED` 다.
+고를 수 있는 아이콘과 색, 소개 상한은 `AgentIntroduction` 과 `AgentColor` 가 갖고, 화면의 `web/packages/shared/src/lib/agent-badge.ts` 가 같은 목록을 갖는다. 목록 밖 값과 상한을 넘는 소개는 `VALIDATION_FAILED` 다.
 저장은 에이전트 행을 잠근 뒤 한다. `Agent` 는 저장할 때 모든 칸을 쓰므로 잠그지 않으면 그 사이 바뀐 공개 범위나 주인을 옛 값으로 덮는다.
 
 **할 수 있는 일은 저장하지 않고 읽을 때 모은다.** 연결과 바인딩이 모두 `READY` 인 플러그인의 이름(카탈로그의 `title`)과 올린 스킬 이름이다. 올린 스킬에는 게시가 timeout 으로 끝나 표식 없이 남은 더 새 버전도 든다.
@@ -126,14 +126,14 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 에이전트 목록 응답(`GET /api/v1/agents`)의 `primary` 가 그 에이전트가 요청자의 기본 비서인지 알려 주고, 상세 화면은 이 값이 참이면 「에이전트 지우기」 단추를 그리지 않고 「기본 비서는 지울 수 없어요.」 를 보인다.
 관리 목록과 수정 응답(`/api/v1/admin/agents`)의 `primary` 는 요청자가 아니라 주인을 기준으로, 그 에이전트가 주인의 기본 비서인지 알려 준다. 관리자 영역의 상세는 이 값으로 다른 사용자의 비서를 살구빛으로 그리고 이모지와 색 고르기를 숨긴다. 주인을 다른 사용자로 바꾼 옛 비서는 거짓이다.
 
-대화방은 지우지 않고 이어 쓰는 대화다. 그 대화에서 바깥 글을 읽는 도구나 맡기기, 맡긴 결과를 전하는 turn 이 한 번이라도 돌면 그 뒤의 기억은 바로 저장되지 않고 제안으로 남는다. [Memory](../../memory/memory/README.md) 의 「바로 저장 판정」 조건 4·5 가 대화 전체를 보기 때문이다. 이 동작은 그대로 두기로 했다. 예약 작업 turn 은 조건 5 에서 빠지고, 옮긴 줄을 답장으로 집은 대화는 조건 4 에 걸린다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION52).
+대화방은 지우지 않고 이어 쓰는 대화다. 그 대화에서 바깥 글을 읽는 도구나 맡기기, 맡긴 결과를 전하는 turn 이 한 번이라도 돌면 그 뒤에 남긴 기억에는 바깥 글 표시가 붙는다. 저장은 막지 않는다. [Memory](../../memory/memory/README.md) 의 "출처 표시" 가 대화 전체를 보기 때문이다. 예약 작업 turn 은 세지 않고, 옮긴 줄을 답장으로 집은 대화는 바깥 글로 본다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION52).
 
 ### 날이 바뀐 첫 메시지
 
 대화방에서 사용자가 보낸 turn 과 예약 turn 이 질문을 저장하기 전에 `RoomContext` 가 판정한다. 예약 turn 은 날을 넘겼으면 그 turn 입력에도 요약 단락을 붙인다. 다시 만들기와 자동 결과 전달은 판정하지 않는다.
 
 1. 대화의 지금 루트 session 으로 돈 루트 실행 가운데 가장 이른 `started_at` 의 Asia/Seoul 날짜가 오늘보다 앞이면 날을 넘었다. 실행이 없으면 넘지 않았다
-2. 넘었으면 대화의 에이전트와 대화가 고른 모델로 옛 보낼 session 에 요약 요청(첫 줄 `[대화 요약 요청]`)을 보낸다. 대화 밖 실행으로 남겨 그 대화의 `memory_remember` 바로 저장 판정([기억](../../memory/memory/README.md) 의 「바로 저장 판정」 5)에 걸리지 않는다. 옛 루트에 성공한 실행이 없으면 앞 요약도 요청에 함께 넣는다
+2. 넘었으면 대화의 에이전트와 대화가 고른 모델로 옛 보낼 session 에 요약 요청(첫 줄 `[대화 요약 요청]`)을 보낸다. 대화 밖 실행으로 남겨 그 대화의 기억 출처 표시([기억](../../memory/memory/README.md) 의 "출처 표시")에 걸리지 않는다. 옛 루트에 성공한 실행이 없으면 앞 요약도 요청에 함께 넣는다
 3. 성공하면 알림 줄 「어제까지 이야기를 요약해 이어요」(빈 줄 뒤에 요약, 4,000자까지)을 질문 앞에 남기고 두 session 칸을 새 `fos-<uuid>` 로 바꾼다(`ConversationSessions.renew`). 화면은 첫 줄과 「요약 보기」 펼치기로 그린다
 4. 실패하면 아무것도 바꾸지 않고 옛 session 으로 turn 을 잇는다. 루트가 그대로라 다음 메시지가 다시 요약한다
 

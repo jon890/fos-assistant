@@ -74,6 +74,13 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
     }
 
 
+    /** 사진 뒤 문서 주소 확인에 답한다. 읽기 식 답이 보고한 주소와 같은 문서에 있다고 본다. */
+    private String documentUrl() {
+        String url = pageRead == null ? "" : JSON.readTree(pageRead).path("result").path("value").path("url").asString("");
+        return "{\"result\":{\"value\":" + JSON.writeValueAsString(url) + "}}";
+    }
+
+
     @Override
     public CdpConnection connect(URI cdp, String targetId, Consumer<CdpEvent> events, Runnable closed) {
         return new CdpConnection() {
@@ -87,8 +94,9 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
                 String answer = switch (method) {
                     case "Page.getFrameTree" -> "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}";
                     case "Page.createIsolatedWorld" -> "{\"executionContextId\":7}";
-                    case "Runtime.evaluate" -> expression.contains("\"op\":") ? "{\"result\":{\"value\":{\"ok\":true}}}"
-                        : loginForm != null && expression.contains("USERNAME_AUTOCOMPLETE") ? loginForm : pageRead == null ? "{}" : pageRead;
+                    case "Runtime.evaluate" -> "location.href".equals(expression) ? documentUrl()
+                        : expression.contains("\"op\":") ? "{\"result\":{\"value\":{\"ok\":true}}}"
+                            : loginForm != null && expression.contains("USERNAME_AUTOCOMPLETE") ? loginForm : pageRead == null ? "{}" : pageRead;
                     case "Page.captureScreenshot" -> "{\"data\":\"/9j/AAA=\"}";
                     case "Input.insertText" -> {
                         inserted.add(String.valueOf(params.get("text")));
