@@ -42,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 지식 문서의 바로 쓰기와 출처 표시, 남아 있던 제안과 거절 줄을 만난 쓰기, 고치기와 보관 제안을 받아들일 때의 key 옮기기, 되돌리기를 확인한다
@@ -78,6 +79,9 @@ class KnowledgeDocumentsTest {
 
     @Autowired
     AgentMemoryCollectionRepository grants;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private Long agentId;
 
@@ -357,4 +361,17 @@ class KnowledgeDocumentsTest {
         assertThat(memory(id).content()).isEqualTo("월급 받는 곳을 적는다");
     }
 
+
+    @Test
+    @DisplayName("풀지 못한 같은 key 의 제안은 지우지 않고 암호화를 쓸 수 없다고 답한다")
+    void unreadableLeftoverProposalIsKept() {
+        // 그 사용자의 데이터 key 로 묶인 줄이어야 깬 제목을 풀지 못한다. 바로 쓴 문서가 그 key 를 만든다
+        Long sealed = write("sealed-plan", "묶인 계획", "묶인 본문", null).memoryId();
+        Long proposal = leftoverProposal("broken-plan", "깨질 계획", "옛 본문", null, MemoryRetrieval.SEARCH);
+        jdbc.update("UPDATE memory SET title = 'v1.AAAAAAAAAAAAAAAA.AAAA', data_key_id = (SELECT data_key_id FROM memory WHERE id = ?) WHERE id = ?",
+            sealed, proposal);
+
+        assertThat(write("broken-plan", "새 계획", "새 본문", null).outcome()).isEqualTo(Outcome.ENCRYPTION_UNAVAILABLE);
+        assertThat(repository.findById(proposal)).isPresent();
+    }
 }

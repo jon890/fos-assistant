@@ -144,6 +144,10 @@ public class KnowledgeDocuments {
             return new KnowledgeResult(Outcome.KEY_EXISTS, sameKey.get().id());
         }
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.PROPOSED) {
+            // 풀지 못한 제안은 본문을 비교할 수 없고, 지운 뒤 새 문서의 암호화가 막히면 제안만 잃는다. 지우기 전에 멈춘다
+            if (!sameKey.get().readable()) {
+                return KnowledgeResult.of(Outcome.ENCRYPTION_UNAVAILABLE);
+            }
             if (request.content().equals(sameKey.get().content())) {
                 return acceptProposal(user, request, sameKey.get().id());
             }
