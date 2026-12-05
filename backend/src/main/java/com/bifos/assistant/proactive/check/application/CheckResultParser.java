@@ -111,6 +111,25 @@ public class CheckResultParser {
     }
 
 
+    /**
+     * 결과 블록 앞의 글이다. 첫 여는 태그부터 끝까지를 떼고 앞뒤 공백을 뗀다. 블록을 감싼 코드 펜스의 여는 줄이 끝에 남으면 그 줄도 뗀다. 태그가
+     * 없으면 원문의 앞뒤 공백만 뗀다. 블록이 없거나 읽지 못한 승인 뒤 이어진 답을 자세히 보기에 둘 때, 블록의 JSON 이 보이지 않게 쓴다.
+     */
+    public String withoutBlock(String answer) {
+        if (answer == null) {
+            return "";
+        }
+        String text = canonicalTags(answer);
+        int open = text.indexOf(OPEN_TAG);
+        String before = (open < 0 ? text : text.substring(0, open)).strip();
+        int lastLine = before.lastIndexOf('\n') + 1;
+        if (open >= 0 && before.startsWith(CODE_FENCE, lastLine)) {
+            before = before.substring(0, lastLine).strip();
+        }
+        return before;
+    }
+
+
     /** 태그 글자 사이에 서식 문자가 몇 개든 끼어도 맞는 패턴이다. */
     private static Pattern looseTag(String tag) {
         return Pattern.compile(tag.chars()
