@@ -16,16 +16,14 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
+          description: Chrome 의 응답을 그대로 넘긴다
           content:
             application/json:
               schema: {}
         4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
+          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+        5XX:
+          description: 브라우저 쪽 실패다. 본문은 비어 있다
       security: []
       summary: GET /internal/browser-gateway/{token}/json
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
@@ -51,16 +49,15 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
+          description: Chrome 의 응답을 그대로 넘긴다
           content:
-            application/json:
-              schema: {}
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
+            text/plain:
               schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
+                type: string
+        4XX:
+          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+        5XX:
+          description: 브라우저 쪽 실패다. 본문은 비어 있다
       security: []
       summary: GET /internal/browser-gateway/{token}/json/activate/{id}
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
@@ -86,16 +83,15 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
+          description: Chrome 의 응답을 그대로 넘긴다
           content:
-            application/json:
-              schema: {}
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
+            text/plain:
               schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
+                type: string
+        4XX:
+          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+        5XX:
+          description: 브라우저 쪽 실패다. 본문은 비어 있다
       security: []
       summary: GET /internal/browser-gateway/{token}/json/close/{id}
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
@@ -116,16 +112,14 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
+          description: Chrome 의 응답을 그대로 넘긴다
           content:
             application/json:
               schema: {}
         4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
+          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+        5XX:
+          description: 브라우저 쪽 실패다. 본문은 비어 있다
       security: []
       summary: GET /internal/browser-gateway/{token}/json/list
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
@@ -146,16 +140,14 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
+          description: Chrome 의 응답을 그대로 넘긴다
           content:
             application/json:
               schema: {}
         4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
+          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+        5XX:
+          description: 브라우저 쪽 실패다. 본문은 비어 있다
       security: []
       summary: PUT /internal/browser-gateway/{token}/json/new
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
@@ -176,16 +168,14 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
+          description: Chrome 의 응답을 그대로 넘긴다
           content:
             application/json:
               schema: {}
         4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
+          description: 거절한다. 화면에서 온 요청이나 맞지 않는 표식, 형식 오류이고 본문은 비어 있다
+        5XX:
+          description: 브라우저 쪽 실패다. 본문은 비어 있다
       security: []
       summary: GET /internal/browser-gateway/{token}/json/version
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
@@ -230,6 +220,44 @@ paths:
       security:
       - serviceBearer: []
       summary: POST /internal/connector-executions/support
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - v
+              - protocol
+              - bindingId
+              - connectionId
+              - connectionUpdatedAt
+              - manifestSha256
+              - nonce
+              - profile
+              - connectorId
+              properties:
+                v:
+                  type: integer
+                  format: int32
+                protocol:
+                  type: string
+                bindingId:
+                  type: string
+                connectionId:
+                  type: string
+                connectionUpdatedAt:
+                  type: string
+                  format: date-time
+                manifestSha256:
+                  type: string
+                nonce:
+                  type: string
+                profile:
+                  type: string
+                connectorId:
+                  type: string
   /internal/connector-relay/{token}:
     get:
       tags:
@@ -243,7 +271,13 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
+          description: 플러그인 서버의 응답을 그대로 넘긴다
+          content:
+            application/json:
+              schema: {}
+            text/event-stream:
+              schema:
+                type: string
         4XX:
           description: 요청이 거절됐다
           content:
@@ -265,7 +299,13 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
+          description: 플러그인 서버의 응답을 그대로 넘긴다
+          content:
+            application/json:
+              schema: {}
+            text/event-stream:
+              schema:
+                type: string
         4XX:
           description: 요청이 거절됐다
           content:
@@ -275,6 +315,11 @@ paths:
       security: []
       summary: POST /internal/connector-relay/{token}
       description: 경로의 접근 표식(token)이 인증이다. 본문은 받은 그대로 넘기므로 모양을 정하지 않는다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {}
     delete:
       tags:
       - internal
@@ -287,7 +332,13 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
+          description: 플러그인 서버의 응답을 그대로 넘긴다
+          content:
+            application/json:
+              schema: {}
+            text/event-stream:
+              schema:
+                type: string
         4XX:
           description: 요청이 거절됐다
           content:

@@ -490,8 +490,8 @@ paths:
           type: integer
           format: int64
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1328,8 +1328,8 @@ paths:
       - admin
       operationId: deleteGateway
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1417,8 +1417,8 @@ paths:
         schema:
           type: string
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1824,8 +1824,8 @@ paths:
         schema:
           type: string
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:

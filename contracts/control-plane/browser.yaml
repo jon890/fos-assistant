@@ -41,8 +41,8 @@ paths:
       - browser
       operationId: delete_1
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -80,8 +80,8 @@ paths:
       - browser
       operationId: giveBack
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -212,8 +212,8 @@ paths:
               type: object
               additionalProperties: true
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -270,8 +270,8 @@ paths:
             schema:
               $ref: '#/components/schemas/TakeoverRequest'
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -365,13 +365,44 @@ components:
       type: array
       items:
         type: object
-        additionalProperties: true
+        required:
+        - id
+        - title
+        - url
+        - active
+        - agent
+        properties:
+          id:
+            type: string
+          title:
+            type: string
+          url:
+            type: string
+          active:
+            type: boolean
+          agent:
+            type: boolean
     BrowserScreenDialog:
       type: object
-      additionalProperties: true
+      required:
+      - open
+      properties:
+        open:
+          type: boolean
+        type:
+          type: string
+        message:
+          type: string
     BrowserScreenHold:
       type: object
-      additionalProperties: true
+      required:
+      - human
+      - approved
+      properties:
+        human:
+          type: boolean
+        approved:
+          type: boolean
     BrowserScreenClosed:
       type: object
       required:

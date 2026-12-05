@@ -198,8 +198,8 @@ paths:
               $ref: '#/components/schemas/UnregisterCurrentRequest'
         required: true
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -257,8 +257,8 @@ paths:
               $ref: '#/components/schemas/SignInCheckRequest'
         required: true
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:

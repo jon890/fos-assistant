@@ -134,8 +134,8 @@ paths:
           type: integer
           format: int64
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -391,8 +391,8 @@ paths:
           type: string
           format: uuid
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 본문 없이 처리했다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -681,8 +681,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: true
+              $ref: '#/components/schemas/ContentDraftInput'
         required: true
       responses:
         '201':
@@ -748,6 +747,7 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               required:
               - expectedRevision
               - draft
@@ -755,9 +755,9 @@ paths:
                 expectedRevision:
                   type: integer
                   format: int64
+                  minimum: 1
                 draft:
-                  type: object
-                  additionalProperties: true
+                  $ref: '#/components/schemas/ContentDraftInput'
         required: true
       responses:
         '200':
@@ -1002,6 +1002,10 @@ paths:
                   tool:
                     $ref: '#/components/schemas/ChatStreamEvent'
                   user:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  delegation_activity:
+                    $ref: '#/components/schemas/ChatStreamEvent'
+                  task_progress:
                     $ref: '#/components/schemas/ChatStreamEvent'
         4XX:
           description: 요청이 거절됐다
@@ -4064,70 +4068,175 @@ components:
           type: string
         text:
           type: string
+          nullable: true
         toolName:
           type: string
+          nullable: true
         detail:
           type: string
+          nullable: true
         conversationId:
           type: string
           format: uuid
+          nullable: true
         messageId:
           type: integer
           format: int64
+          nullable: true
         executionId:
           type: integer
           format: int64
+          nullable: true
         code:
           type: string
+          nullable: true
         message:
           type: string
+          nullable: true
         phase:
           type: string
+          nullable: true
         durationMs:
           type: integer
           format: int64
+          nullable: true
         failed:
           type: boolean
+          nullable: true
         subagentId:
           type: string
+          nullable: true
         goal:
           type: string
+          nullable: true
         model:
           type: string
+          nullable: true
         inputTokens:
           type: integer
           format: int64
+          nullable: true
         outputTokens:
           type: integer
           format: int64
+          nullable: true
         alreadyStreamed:
           type: boolean
+          nullable: true
         streamedPrefixLength:
           type: integer
           format: int32
+          nullable: true
         interimId:
           type: string
+          nullable: true
         delegation:
           type: object
           additionalProperties: true
+          nullable: true
         deliveredResults:
           type: array
           items:
             type: object
             additionalProperties: true
+          nullable: true
         steer:
           type: object
           additionalProperties: true
+          nullable: true
         nativeResult:
           type: object
           additionalProperties: true
+          nullable: true
         connector:
           $ref: common.yaml#/components/schemas/ConnectorToolName
+          nullable: true
         notice:
           type: object
           additionalProperties: true
+          nullable: true
         parts:
           type: array
           items:
             type: object
             additionalProperties: true
+          nullable: true
+      description: type 값에 따라 쓰는 칸이 다르다. 쓰지 않는 칸은 null 이거나 빠진다.
+    ContentDraftInput:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      - category
+      - tags
+      - blocks
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        category:
+          type: string
+          minLength: 1
+          maxLength: 50
+        tags:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            minLength: 1
+            maxLength: 30
+        blocks:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ContentDraftBlock'
+    ContentDraftBlock:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      description: type 에 따라 쓰는 칸이 다르다. paragraph 는 text, image 는 assetId 와 선택 caption 과 observationRef, sticker 는 code, map
+        은 name 과 address.
+      properties:
+        type:
+          type: string
+          enum:
+          - paragraph
+          - image
+          - sticker
+          - map
+        text:
+          type: string
+          maxLength: 20000
+        assetId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        caption:
+          type: string
+          maxLength: 300
+        observationRef:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - revision
+          properties:
+            id:
+              type: string
+              pattern: ^[1-9][0-9]{0,18}$
+            revision:
+              type: integer
+              format: int64
+              minimum: 1
+        code:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        address:
+          type: string
+          minLength: 1
+          maxLength: 200
