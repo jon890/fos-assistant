@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { readConnectors } from "@/lib/connection";
 import type { ConnectorAction } from "@/lib/connector-action";
 import type { Handoff } from "@/lib/handoff";
@@ -15,6 +21,7 @@ import {
   type HumanWait,
 } from "@/lib/status-line";
 import { BrowserCard } from "./browser-card";
+import { RequestCard } from "./request-card";
 import type { ActivityState } from "./activity/activity-state";
 import type { Turn } from "./message-types";
 
@@ -26,8 +33,8 @@ type ToolUse = {
 };
 
 /**
- * 답 안 브라우저 카드와 대화의 상태 줄을 만든다. 판정은 `@/lib/status-line` 이, 카탈로그는 판정에 플러그인 도구가 있을 때 한 번만 읽는다.
- * 동작은 `docs/features/connectors/chat-service-connection/design.md` 의 「PR5 브라우저 카드」, 「PR5 상태 줄」 이 갖는다.
+ * 답 안 요청 카드와 대화의 상태 줄을 만든다. 판정은 `@/lib/status-line` 이, 카탈로그는 판정에 플러그인 도구가 있을 때 한 번만 읽는다.
+ * 동작은 `docs/features/connectors/chat-service-connection/design.md` 의 「PR5 브라우저 카드」, 「PR5 상태 줄」, 「요청 카드」 가 갖는다.
  */
 export function useBrowserCards({
   conversationId,
@@ -56,6 +63,15 @@ export function useBrowserCards({
   const [catalog, setCatalog] = useState<BrowserCatalog | null>(null);
   // 원격 화면을 연 카드의 실행 번호다. 카드가 다시 만들어져도 열린 화면을 지킨다.
   const [openScreen, setOpenScreen] = useState<number | null>(null);
+  // 이 화면에서 끝나지 않은 상태로 본 답이다. 끝난 채로 처음 본 답은 접는 움직임 없이 그리지 않는다.
+  const opened = useRef(new Set<number>());
+  // 접기를 마친 답이다.
+  const [closed, setClosed] = useState<ReadonlySet<number>>(new Set());
+  const close = useCallback(
+    (executionId: number) =>
+      setClosed((prev) => new Set(prev).add(executionId)),
+    [],
+  );
   const live = sending ? liveExecutionId : null;
 
   const usesOf = (executionId: number): ToolUse[] => {
@@ -133,29 +149,50 @@ export function useBrowserCards({
       isBrowserTool(use.name, catalog, use.site),
     );
 
-  /** 그 답 안에 그릴 브라우저 카드다. 브라우저 도구를 쓰지 않은 답이면 null 이다. */
-  const cardFor = (executionId: number | null | undefined): ReactNode => {
-    if (conversationId === null || typeof executionId !== "number") return null;
-    const uses = browserUses(executionId);
-    if (uses.length === 0) return null;
-    const last = uses[uses.length - 1];
+  /**
+   * 그 답 아래에 그릴 요청 카드다(chat-service-connection spec DECISION97 부터 DECISION99). `steps` 는 그 답이 띄운 로그인과 넘기기 카드이고,
+   * 있으면 그림 대신 그 카드가 그 자리에 보인다. 실행이 끝나고 사람 몫도 없으면 접은 뒤 사라진다. 브라우저도 사람 몫도 없는 답이면 null 이다.
+   */
+  const cardFor = (
+    executionId: number | null | undefined,
+    steps: ReactNode[] = [],
+  ): ReactNode => {
+    if (typeof executionId !== "number") return steps;
+    const uses = conversationId === null ? [] : browserUses(executionId);
+    if (uses.length === 0 && steps.length === 0) return null;
+    const state = cardState(
+      executionId === live,
+      waitsOf(executionId),
+      actingOf(executionId),
+    );
+    const finished = state === "done" && steps.length === 0;
+    if (!finished) opened.current.add(executionId);
+    else if (!opened.current.has(executionId) || closed.has(executionId))
+      return null;
+    const last = uses.at(-1);
     const named = uses.findLast((use) => use.site || use.service);
     return (
-      <BrowserCard
-        key={`browser-card-${executionId}`}
-        conversationId={conversationId}
+      <RequestCard
+        key={`request-card-${executionId}`}
         executionId={executionId}
-        state={cardState(
-          executionId === live,
-          waitsOf(executionId),
-          actingOf(executionId),
-        )}
-        screenOpen={openScreen === executionId}
-        onScreenChange={(open) => setOpenScreen(open ? executionId : null)}
-        onGivenBack={onGivenBack}
-        name={named?.site ?? named?.service ?? null}
-        lastTool={last.name}
-      />
+        closing={finished}
+        onClosed={() => close(executionId)}
+      >
+        {steps.length > 0 ? (
+          steps
+        ) : conversationId !== null && last ? (
+          <BrowserCard
+            conversationId={conversationId}
+            executionId={executionId}
+            state={state}
+            screenOpen={openScreen === executionId}
+            onScreenChange={(open) => setOpenScreen(open ? executionId : null)}
+            onGivenBack={onGivenBack}
+            name={named?.site ?? named?.service ?? null}
+            lastTool={last.name}
+          />
+        ) : null}
+      </RequestCard>
     );
   };
 
@@ -200,6 +237,6 @@ export function useBrowserCards({
   return {
     cardFor,
     status,
-    version: `${catalog === null}:${key}:${handoffs.length}:${approvals.length}:${openScreen}`,
+    version: `${catalog === null}:${key}:${handoffs.length}:${approvals.length}:${openScreen}:${closed.size}`,
   };
 }

@@ -113,8 +113,10 @@ export function statusLine({
 }
 
 /** 카드의 한 줄이다. 일하는 중이면 마지막 브라우저 도구로 동사를 고른다. */
-export function cardLine(state: CardState, lastTool: string | null): string {
-  if (state === "done") return "끝났어요";
+export function cardLine(
+  state: Exclude<CardState, "done">,
+  lastTool: string | null,
+): string {
   if (state === "waiting") return "사람을 기다리는 중이에요";
   const bare = bareName(lastTool);
   if (bare === "browser_page_act") return "화면에 입력하고 있어요";
