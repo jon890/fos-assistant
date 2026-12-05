@@ -115,12 +115,11 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             || row.get().status() != SubtaskStatus.RUNNING) {
             return ReportOutcome.notSubtask();
         }
-        var rules = reportProperties.rules();
-        Optional<String> problem = rules.problem(raw);
+        Optional<String> problem = reportProperties.rules().problem(raw);
         if (problem.isPresent()) {
             return ReportOutcome.invalid(problem.get());
         }
-        String report = json.writeValueAsString(rules.clean(raw).recorded(executionId, clock.instant()));
+        String report = json.writeValueAsString(reportProperties.rules().clean(raw).recorded(executionId, clock.instant()));
         SealedText sealed = texts.sealReport(row.get(), report);
         return subtasks.recordReport(subtaskId, executionId, sealed.content(), sealed.keyId()) == 1
             ? ReportOutcome.saved() : ReportOutcome.notSubtask();
