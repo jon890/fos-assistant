@@ -342,28 +342,11 @@ public class Memory extends CreatedAtEntity {
 
 
     /**
-     * 본문과 요약, 꺼내는 방식을 고치고 revision 을 하나 올린다. 풀지 못한 줄은 부르는 쪽이 먼저 거절하고, 고치기 전의 값은 부르는 쪽이
-     * {@link MemoryRevision#of} 로 먼저 남긴다.
+     * 제목과 본문, 요약, 꺼내는 방식을 고치고 revision 을 하나 올린다. 풀지 못한 줄은 부르는 쪽이 먼저 거절하고, 고치기 전의 값은 부르는 쪽이
+     * {@link MemoryRevision#of} 로 먼저 남긴다. 제목은 대화의 기억 지우기만 바꾸고 나머지는 지금 제목을 그대로 준다.
      *
      * @param summary 새 요약. 빈 글이면 요약이 없다
-     * @param sealed 주인 데이터 key 로 암호화한 제목과 새 본문, 새 요약. 암호화가 꺼진 설치면 null 이다
-     */
-    public void revise(
-        String content,
-        String summary,
-        SealedMemoryText sealed,
-        MemoryRetrieval retrieval,
-        String updatedProposalDedupKey,
-        Instant at) {
-        revise(title(), content, summary, sealed, retrieval, updatedProposalDedupKey, at);
-    }
-
-
-    /**
-     * 제목도 함께 고친다. 대화의 기억 지우기가 지울 사실이 든 제목을 바꿀 때 쓴다. 나머지는 {@link #revise(String, String, SealedMemoryText,
-     * MemoryRetrieval, String, Instant)} 와 같다.
-     *
-     * @param title 새 제목. {@code sealed} 가 있으면 그 제목도 이 값을 암호화한 것이다
+     * @param sealed 주인 데이터 key 로 암호화한 새 제목과 본문, 요약. 암호화가 꺼진 설치면 null 이다
      */
     public void revise(
         String title,
