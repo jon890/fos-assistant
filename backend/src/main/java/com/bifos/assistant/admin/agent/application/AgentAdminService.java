@@ -16,7 +16,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,35 +81,27 @@ public class AgentAdminService {
 
 
     /**
-     * 관리자가 에이전트의 사용 여부와 공개 범위, 주인, 주소를 고친다.
+     * 관리자가 에이전트의 사용 여부와 공개 범위, 주소를 고친다. 주인은 바꾸지 못한다(ADR-20261205 / no-owner-change).
      *
-     * <p>연결이 붙은 에이전트는 그룹으로 바꾸지 못하고 주인도 바꾸지 못한다(ADR-20261204 / connector-binding). 주인을 바꾸면 남의 값이 든 profile 이 새
-     * 주인에게 넘어가고, 새 주인은 남의 연결이라 떼지도 못한다. 바인딩은 에이전트 행을 잠근 뒤에 읽는다. 잠금은 경합하면 곧바로
+     * <p>연결이 붙은 에이전트는 그룹으로 바꾸지 못한다(ADR-20261204 / connector-binding). 바인딩은 에이전트 행을 잠근 뒤에 읽는다. 잠금은 경합하면 곧바로
      * {@code AGENT_BUSY} 로 거절하므로 붙이기가 잠금을 쥔 동안에는 이 수정이 거절되고, 이 수정이 먼저 잠그면 붙이기가 기다렸다가
      * 이 커밋을 보고 판정한다. 트랜잭션의 첫 읽기가 이 잠금 읽기라 뒤의 바인딩 조회는 잠금을 얻기 전에 커밋된 바인딩을 본다.
      */
     public Agent update(String code, AgentUpdateCommand command) {
         return profileChanges.update(code,
-            current -> current.visibility() == AgentVisibility.PRIVATE
-                && (command.visibility() == AgentVisibility.GROUP || !Objects.equals(nextOwner(current, command), current.ownerUserId())),
+            current -> current.visibility() == AgentVisibility.PRIVATE && command.visibility() == AgentVisibility.GROUP,
             () -> updateLocked(code, command));
     }
 
 
     private Agent updateLocked(String code, AgentUpdateCommand command) {
         Agent agent = requireAgentForUpdate(code);
-        // 주인은 공개 범위와 별개다(ADR-033). 새 주인을 주지 않으면 그룹으로 바꿔도 지금 주인이 남는다.
-        Long ownerId = nextOwner(agent, command);
+        // 주인은 바꾸지 못한다. 그룹으로 바꿔도 지금 주인이 남는다(ADR-033).
+        Long ownerId = agent.ownerUserId();
         if (command.visibility() == AgentVisibility.PRIVATE && ownerId == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a private agent needs an owner");
         }
-        boolean ownerChanges = !Objects.equals(ownerId, agent.ownerUserId());
-        if ((ownerChanges || command.visibility() == AgentVisibility.GROUP)
-            && connectorBindings.hasBindings(agent.id())) {
-            if (ownerChanges) {
-                throw new ApiException(
-                    ErrorCode.AGENT_HAS_CONNECTIONS, "detach the connections before changing the owner");
-            }
+        if (command.visibility() == AgentVisibility.GROUP && connectorBindings.hasBindings(agent.id())) {
             throw new ApiException(
                 ErrorCode.AGENT_CONNECTIONS_REQUIRE_PRIVATE, "an agent with connections must stay private");
         }
@@ -129,7 +120,7 @@ public class AgentAdminService {
         if (command.proactiveCheckWritesAllowed() != null) {
             agent.changeProactiveCheckWritesAllowed(command.proactiveCheckWritesAllowed());
         }
-        // 접근 범위와 주인을 바꾼 뒤의 값으로 본다. 런타임을 건드리지 않는 수정도 새 런타임의 에이전트를 공개하거나 넘기지 못한다
+        // 접근 범위를 바꾼 뒤의 값으로 본다. 런타임을 건드리지 않는 수정도 새 런타임의 에이전트를 공개하지 못한다
         Long evaluationUserId = command.admin() == null
             ? null : evaluationUsers.idIn(command.admin().groupId()).orElse(null);
         runtimeSetting.apply(
@@ -147,13 +138,6 @@ public class AgentAdminService {
             lifecycle.requireIdleLeavingAgentSpace(agent, previousSandboxOwner);
         }
         return agents.save(agent);
-    }
-
-
-    private Long nextOwner(Agent agent, AgentUpdateCommand command) {
-        return command.ownerEmail() == null || command.ownerEmail().isBlank()
-            ? agent.ownerUserId()
-            : ownerId(command.visibility(), command.ownerEmail());
     }
 
 

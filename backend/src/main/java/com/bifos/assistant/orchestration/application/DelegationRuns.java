@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.nextturn.application.dto.DelegationStarted;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.orchestration.application.dto.AgentRun;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -116,6 +117,7 @@ final class DelegationRuns {
         boolean checkTree,
         Handoff handoff) {
         run(user, conversation, origin, agent, task, delegationKey, checkTree, RunSession.fresh(), execution -> {
+        }, session -> {
         }, handoff);
     }
 
@@ -123,6 +125,9 @@ final class DelegationRuns {
     /**
      * {@link #run(CurrentUser, Conversation, AgentExecution, Agent, String, DelegationKey, boolean, Handoff)} 와 같되 정해 둔 session 으로 돌고,
      * 실행 줄이 생긴 직후 기다리는 쪽을 깨우기 전에 {@code onRowCreated} 를 부른다. 하위 작업의 실행이 쓴다.
+     *
+     * @param onSession 실행이 끝나 Hermes 가 알려 준 session 을 받는다. 끝 사건({@code DelegationFinished})보다 먼저 불러, 이어서 다시 실행하는
+     * 시도가 바뀐 session 을 읽게 한다. 실행 줄을 만들지 못했으면 부르지 않는다
      */
     void run(
         CurrentUser user,
@@ -134,6 +139,7 @@ final class DelegationRuns {
         boolean checkTree,
         RunSession session,
         Consumer<AgentExecution> onRowCreated,
+        Consumer<String> onSession,
         Handoff handoff) {
         Long rootId = origin.treeRootId();
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget());
@@ -143,7 +149,7 @@ final class DelegationRuns {
                 handoff.markCheckEnded();
                 return;
             }
-            children.delegate(
+            AgentRun ran = children.delegate(
                 user,
                 conversation,
                 origin,
@@ -167,6 +173,7 @@ final class DelegationRuns {
                     turns.trackRun(rootId, agent.runtimeTarget(), runId);
                 },
                 () -> handoff.abandoned() || delegation.stopRequested() || rootTurnStopped(rootId));
+            acceptSession(onSession, ran);
         } catch (DataIntegrityViolationException ex) {
             failure = ex;
             log.info("같은 위임 키의 실행 줄이 먼저 저장됐다 originExecutionId={}", origin.id());
@@ -215,10 +222,31 @@ final class DelegationRuns {
         boolean unattended,
         Consumer<AgentExecution> onRowCreated,
         Handoff handoff) {
+        runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onRowCreated, session -> {
+        }, handoff);
+    }
+
+
+    /**
+     * {@link #runUnparented(CurrentUser, Conversation, Agent, String, DelegationKey, ModelTier, boolean, Consumer, Handoff)} 와 같되 정해 둔
+     * session 으로 돈다. 맡긴 답이 없는 하위 작업({@code /} 스킬로 맡긴 일)이 쓴다. {@code onSession} 은 {@link #run} 과 같다.
+     */
+    void runUnparented(
+        CurrentUser user,
+        Conversation conversation,
+        Agent agent,
+        String task,
+        DelegationKey delegationKey,
+        ModelTier tier,
+        boolean unattended,
+        RunSession session,
+        Consumer<AgentExecution> onRowCreated,
+        Consumer<String> onSession,
+        Handoff handoff) {
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget());
         RuntimeException failure = null;
         try {
-            children.runUnparented(
+            AgentRun ran = children.runUnparented(
                 user,
                 conversation,
                 agent,
@@ -226,6 +254,7 @@ final class DelegationRuns {
                 delegationKey,
                 tier,
                 unattended,
+                session,
                 execution -> {
                     delegation.bindExecution(execution.id());
                     running.put(execution.id(), delegation);
@@ -240,6 +269,7 @@ final class DelegationRuns {
                     }
                 },
                 () -> handoff.abandoned() || delegation.stopRequested());
+            acceptSession(onSession, ran);
         } catch (RuntimeException ex) {
             failure = ex;
             if (isUserBusy(ex)) {
@@ -258,6 +288,19 @@ final class DelegationRuns {
             if (executionId != null) {
                 publishFinished(conversation, executionId);
             }
+        }
+    }
+
+
+    /** 끝난 실행의 session 을 넘긴다. 받는 쪽의 예외가 실행의 정리를 막지 않게 로그만 남긴다. */
+    private static void acceptSession(Consumer<String> onSession, AgentRun ran) {
+        if (ran == null || ran.sessionId() == null) {
+            return;
+        }
+        try {
+            onSession.accept(ran.sessionId());
+        } catch (RuntimeException ex) {
+            log.warn("끝난 위임 실행의 session 을 넘기지 못했다", ex);
         }
     }
 

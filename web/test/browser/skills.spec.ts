@@ -501,7 +501,7 @@ test("그룹 에이전트를 다른 사용자가 열면 목록과 부르는 방�
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
   await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
   await putSkill(page, PERSONA_GROUP_AGENT_CODE, name, "함께 쓰는 스킬");
-  await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "GROUP", null);
+  await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "GROUP");
   try {
     await setSession(context, { email: "member@example.com", name: "가족 사용자" });
     await page.goto(`/agents/${PERSONA_GROUP_AGENT_CODE}`);
@@ -516,6 +516,6 @@ test("그룹 에이전트를 다른 사용자가 열면 목록과 부르는 방�
   } finally {
     await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
     await removeSkill(page, PERSONA_GROUP_AGENT_CODE, name);
-    await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "PRIVATE", TEST_EMAIL);
+    await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "PRIVATE");
   }
 });

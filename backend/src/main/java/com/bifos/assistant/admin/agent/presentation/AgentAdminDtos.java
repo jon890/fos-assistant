@@ -43,7 +43,6 @@ public final class AgentAdminDtos {
     public record UpdateAgentRequest(
         @NotNull Boolean enabled,
         @NotNull AgentVisibility visibility,
-        String ownerEmail,
         String apiBaseUrl,
         Boolean proactiveCheckWritesAllowed,
         String runtime) {

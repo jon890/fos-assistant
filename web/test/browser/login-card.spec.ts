@@ -57,7 +57,7 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(page.getByTestId("task-progress")).toHaveCount(0);
   await expect(page).not.toHaveURL(/handoff=/);
-  await card.getByRole("button", { name: "화면 보기" }).click();
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
 
   const screen = card.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
@@ -230,7 +230,7 @@ async function cardWithLogin(
     await expect(card).toHaveAttribute("data-expanded", "true");
     return { card, posts, closes };
   }
-  await expect(card).toContainText("네이버 로그인이 필요해요");
+  await expect(card).toContainText("네이버 로그인하기");
   // 대화를 열 때 이미 있던 카드는 접혀 있다
   await expect(card).toHaveAttribute("data-expanded", "false");
   if (expand) await card.getByRole("button", { name: "로그인하기" }).click();
@@ -255,7 +255,7 @@ test("카드의 아이디·비밀번호 뒤 인증번호를 넣으면 저장 안
   await expect(card.getByLabel("비밀번호")).toHaveCount(0);
   await expect(card.getByLabel("인증번호")).toHaveAttribute("autocomplete", "one-time-code");
   await card.getByLabel("인증번호").fill("123456");
-  await card.getByRole("button", { name: "로그인" }).click();
+  await card.getByRole("button", { name: "확인", exact: true }).click();
 
   await expect(card).toContainText("로그인 정보를 저장했어요");
   await expect(page.getByTestId("login-card")).toHaveCount(0);
@@ -264,6 +264,68 @@ test("카드의 아이디·비밀번호 뒤 인증번호를 넣으면 저장 안
     { code: "123456" },
   ]);
   expect(closes).toEqual([{ outcome: "DONE" }]);
+});
+
+test("카드는 서비스 색 머리 띠와 큰 칸으로 그리고, 접힌 카드는 카드 전체가 서비스 색 단추다", async ({ page }) => {
+  const naver = "rgb(3, 199, 90)";
+  const { card } = await cardWithLogin(page, STATE, [], false);
+  // 접힌 카드는 카드 전체가 서비스 색 단추이고 아이콘은 글자로 그린 단순 표시다(스펙 REQ33)
+  const open = card.getByTestId("login-card-open");
+  await expect(open).toHaveCSS("background-color", naver);
+  await expect(open.getByTestId("service-icon")).toContainText("N");
+  await open.click();
+
+  await expect(card.getByTestId("login-card-band")).toHaveCSS("background-color", naver);
+  await expect(card.getByTestId("login-card-band")).toContainText("네이버 로그인");
+  for (const label of ["아이디", "비밀번호"]) {
+    const box = await card.getByLabel(label).boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
+    const size = await card.getByLabel(label).evaluate((input) => parseFloat(getComputedStyle(input).fontSize));
+    expect(size).toBeGreaterThanOrEqual(16);
+  }
+  // 저장은 묻지 않고 안내만 한다. 체크박스가 없다
+  await expect(card).toContainText("다음부터 자동으로 로그인해요");
+  await expect(card.getByRole("checkbox")).toHaveCount(0);
+  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
+  await card.getByRole("button", { name: "보기" }).click();
+  await expect(card.getByLabel("비밀번호")).toHaveAttribute("type", "text");
+  await card.getByRole("button", { name: "숨기기" }).click();
+  await expect(card.getByLabel("비밀번호")).toHaveAttribute("type", "password");
+  await card.getByLabel("아이디").fill("fos-test-user");
+  const submit = card.getByRole("button", { name: "네이버로 로그인" });
+  await expect(submit).toHaveCSS("background-color", naver);
+  // 원격 화면은 맨 아래 작은 글 단추로만 연다
+  await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).toHaveCount(1);
+});
+
+test("색을 정하지 않은 사이트는 기본 색과 이름의 첫 글자로 그리고, 인증번호는 큰 칸 하나다", async ({ page }) => {
+  const plain = { ...STATE, site: "example.com", siteName: "example.com", step: "CODE", fields: ["code"] };
+  const { card } = await cardWithLogin(page, plain, []);
+  await expect(card.getByTestId("login-card-band").getByTestId("service-icon")).toContainText("E");
+  await expect(card.getByLabel("인증번호")).toHaveCount(1);
+  const box = await card.getByLabel("인증번호").boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(56);
+  await expect(card).toContainText("인증번호는 이번 한 번만 쓰고 저장하지 않아요");
+});
+
+test("저장한 값으로 다시 로그인하는 동안은 칸 없이 한 줄과 도는 표시만 보인다", async ({ page }) => {
+  const relogging = { ...STATE, site: "", siteName: "", step: "UNKNOWN", fields: [], notice: "relogging" };
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route) =>
+    route.fulfill({ json: [{ ...HANDOFF, originExecutionId: executionId }] }),
+  );
+  await page.route(`**/handoffs/${ID}/login`, (route) => route.fulfill({ json: relogging }));
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("assistant-message").last().getByTestId("login-card");
+  await expect(card.getByRole("status")).toContainText("다시 로그인하는 중이에요");
+  await expect(card.getByTestId("login-card-text")).toHaveText(
+    "저장한 로그인 정보로 다시 로그인하고 있어요. 잠시만 기다려 주세요.",
+  );
+  await expect(card.getByRole("textbox")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "그만할래요" })).toBeVisible();
 });
 
 test("틀린 비밀번호면 안내와 칸이 다시 보이고 비밀번호 칸은 비어 있다", async ({ page }) => {
@@ -308,7 +370,8 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저
   // 스펙 DECISION64: 원격 화면은 사람이 누를 때만 연다
   const direct = card.getByRole("button", { name: "화면에서 직접 할게요" });
   await expect(direct).toBeVisible();
-  await expect(card.getByRole("button", { name: "화면 보기" })).toHaveCount(0);
+  // 큰 단추 하나만 있고 맨 아래 작은 글 단추는 없다
+  await expect(direct).toHaveCount(1);
   await expect(card.getByTestId("login-card-screen")).toHaveCount(0);
   expect(await fake.opens()).toHaveLength(0);
   // 카드로 할 수 없는 화면이라 카드 폭을 채우는 기본 단추다
@@ -378,7 +441,7 @@ test("남은 시간이 0 이 되면 「시간이 지났어요」 와 「다시 �
   await expect(card.getByRole("button", { name: "다시 요청" })).toBeVisible();
   await expect(card.getByRole("button", { name: "로그인을 마쳤어요" })).toHaveCount(0);
   await expect(card.getByTestId("login-card-text")).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "화면 보기" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).toBeVisible();
 });
 
 test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시 닫을 수 있다", async ({ page }) => {
@@ -452,7 +515,6 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
 
   await expect(screen).toHaveCount(0);
   await expect(card).toContainText("한 번 더 넣어 주세요");
-  await expect(card.getByRole("button", { name: "화면 보기" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).toHaveCount(0);
   await card.getByLabel("아이디").fill("fos-test-user");
   await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
@@ -554,7 +616,7 @@ test("단추를 보내기 전에 시작한 상태 읽기가 늦게 와도 단추
   await expect(card.getByTestId("login-approval")).toHaveCount(0);
 });
 
-test("간편 로그인 선택지에서 사이트 아이디를 고르면 칸을 보이고, 간편 로그인을 고르면 고른 글을 보내 계정 로그인 칸을 보인다", async ({ page }) => {
+test("사이트 칸과 간편 로그인 단추를 함께 보이고, 간편 로그인을 고르면 고른 글을 보내 계정 로그인 칸을 보인다", async ({ page }) => {
   const options = [
     { name: "모모", label: "모모로 로그인" },
     { name: "페이스북", label: "페이스북으로 로그인" },
@@ -562,17 +624,15 @@ test("간편 로그인 선택지에서 사이트 아이디를 고르면 칸을 �
   const { card } = await cardWithLogin(page, { ...STATE, options, provider: null }, []);
   const choices = card.getByTestId("login-card-options");
   await expect(choices).toBeVisible();
-  // 고르기 전에는 칸을 숨긴다
-  await expect(card.getByLabel("아이디")).toHaveCount(0);
-  await expect(choices.getByRole("button")).toHaveText(["네이버 아이디로", "모모로", "페이스북으로"]);
-
-  await choices.getByRole("button", { name: "네이버 아이디로" }).click();
+  // 묻는 단계 없이 칸과 "또는" 아래 간편 로그인 단추가 함께 보인다(스펙 DECISION64)
   await expect(card.getByLabel("아이디")).toBeVisible();
-  await expect(choices).toHaveCount(0);
+  await expect(choices).toContainText("또는");
+  // 아이콘 글자는 화면 읽기에서 감추므로 단추 이름으로 본다
+  await expect(choices.getByRole("button")).toHaveCount(2);
+  await expect(choices.getByRole("button").first()).toHaveAccessibleName("모모로 계속");
+  await expect(choices.getByRole("button").last()).toHaveAccessibleName("페이스북으로 계속");
 
-  await page.reload();
-  const again = page.getByTestId("assistant-message").last().getByTestId("login-card");
-  await again.getByRole("button", { name: "로그인하기" }).click();
+  const again = card;
   const methods: unknown[] = [];
   await page.route(`**/handoffs/${ID}/login/method`, (route) => {
     methods.push(route.request().postDataJSON());
@@ -580,7 +640,7 @@ test("간편 로그인 선택지에서 사이트 아이디를 고르면 칸을 �
       json: { ...STATE, site: "naver.com", options: [], provider: { site: "momo-id.net", siteName: "momo-id.net", name: "모모" }, tab: "POP1" },
     });
   });
-  await again.getByTestId("login-card-options").getByRole("button", { name: "모모로" }).click();
+  await again.getByTestId("login-card-options").getByRole("button", { name: "모모로 계속" }).click();
 
   await expect(again.getByTestId("login-card-provider")).toHaveText("모모 계정으로 로그인");
   await expect(again.getByLabel("아이디")).toBeVisible();
@@ -609,7 +669,8 @@ test("기억한 간편 로그인이면 선택지 없이 「모모로 로그인�
   release();
 
   const choices = card.getByTestId("login-card-options");
-  await expect(choices.getByRole("button")).toHaveText(["네이버 아이디로", "Zeta로"]);
+  await expect(choices.getByRole("button")).toHaveCount(1);
+  await expect(choices.getByRole("button")).toHaveAccessibleName("Zeta로 계속");
   await expect(card.getByTestId("login-card-method")).toHaveCount(0);
   expect(methods).toHaveLength(1);
 });
