@@ -121,7 +121,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertEqual(response.body, {"changed": True, "refused": False, "reason": None})
         self.assertEqual((self.plugin_dir() / "sub" / "code.py").read_text(encoding="utf-8"), "VALUE = 1\n")
         settings = self.profile_config()["plugins"]["entries"][self.provider]["settings"]
-        self.assertEqual(settings["extra_usage"], "stop")
+        self.assertEqual(settings["extra_usage"], "notify")
         self.assertEqual(settings["extra_usage_reserve_percent"], "95")
         login = pathlib.Path(settings["claude_config_dir"])
         self.assertEqual(login.parent, self.home)
@@ -144,6 +144,23 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         (self.source / "sub" / "code.py").write_text("VALUE = 2\n", encoding="utf-8")
         self.assertTrue(self.put(value=OTHER_TOKEN, revision="r2").body["changed"])
         self.assertEqual((self.plugin_dir() / "sub" / "code.py").read_text(encoding="utf-8"), "VALUE = 2\n")
+
+    def test_same_token_and_revision_rewrites_changed_plugin_settings(self):
+        self.put()
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        path = module.DECLARATION_ROOT / self.declaration["id"] / "provider.json"
+        original = path.read_text(encoding="utf-8")
+        try:
+            declared = json.loads(original)
+            declared["pluginSettings"]["extra_usage"] = "allow"
+            path.write_text(json.dumps(declared), encoding="utf-8")
+            response = self.put()
+            self.assertTrue(response.body["changed"])
+            settings = self.profile_config()["plugins"]["entries"][self.provider]["settings"]
+            self.assertEqual(settings["extra_usage"], "allow")
+            self.assertEqual(self.put().body["changed"], False)
+        finally:
+            path.write_text(original, encoding="utf-8")
 
     def test_refuses_profile_whose_provider_reads_the_token(self):
         self.set_config(model={"default": "claude-sonnet", "provider": self.declaration["tokenReaders"][0]})

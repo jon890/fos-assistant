@@ -14,7 +14,7 @@
 | REQ5 | `ModelTierService` 의 해석이 단계 대신 (범주, 단계) 짝을 정하고 그 범주의 단계표로 provider 와 모델을 만든다. 공용 범주는 지금 코드 경로 그대로이고, 개인 구독 범주만 빈 단계를 그 범주의 기본 단계로 바꾼다 |
 | REQ17 | 범주를 쓸 수 있는지는 「범주를 쓸 수 있는 조건」 표 하나로 정하고, 목록과 실행이 같은 판정을 부른다. 토큰을 지운 대화는 Hermes 를 부르기 전에 실행 줄을 실패로 남긴다. 관리자가 끈 범주는 해석에서 그룹 기본 범주로 바꾸고 저장된 값은 건드리지 않는다 |
 | REQ18 | 범주는 실행 종류로 정한다. 사용자가 보낸 turn 만 대화의 범주를 읽는다. `detachedChoice`(추천 질문, 품질 평가)와 대화 안의 자동 turn(예약 작업, 아침 브리핑, 살펴보기)은 단계가 있든 없든 공용 범주로 해석한다. 지금은 단계가 없는 자동 turn 이 `resolve` 로 가서 대화의 값을 읽으므로(`ChatTurnRunner.tierOf`) 이 갈래를 바꾼다. 위임은 부모 실행의 해석 결과(범주, 단계)를 자식 해석에 넘기고, 자식 에이전트에서 그 범주를 쓸 수 없으면 공용 범주로 바꾼다 |
-| REQ19 | provider 선언이 provider 플러그인 설정(초과 과금 멈춤, 여유 비율 95)을 갖고, 대시보드 plugin 이 토큰을 쓸 때 그 profile 의 provider 플러그인 설정으로 쓴다. 고정 Hermes 와 고정 provider 플러그인, 가짜 Claude Code CLI 로 도는 실측 검사가 지킨다 |
+| REQ19 | provider 선언이 provider 플러그인 설정(초과 사용 알림 notify, 여유 비율 95)을 갖고, 대시보드 plugin 이 토큰을 쓸 때 그 profile 의 provider 플러그인 설정으로 쓴다. notify 는 사용량 조회 실패와 여유 비율로 요청을 거절하지 않는다. 여유 비율 값은 선언에 남기지만 적용되지 않는다. 고정 Hermes 와 고정 provider 플러그인, 가짜 Claude Code CLI 로 도는 실측 검사가 지킨다 |
 | REQ20 | v0.23.2 의 보조 호출 넘김은 profile 의 기본 provider 가 정해져 있고 `fallback_providers` 와 보조 호출의 `fallback_chain` 이 비어 있으면 다른 provider 를 찾지 않는다. 지금 profile 틀이 이 조건이다. 틀의 그 값을 계약 검사로 고정하고, 토큰을 읽을 수 있는 profile 의 공용 실행에서 Anthropic 직접 호출을 막고, 실측 검사로 확인한다. 「보조 호출과 하위 에이전트」 |
 | REQ2 | 설정에 "AI 구독" 화면을 더한다. 저장 경로가 선언의 형식 정규식만 검사한다. 관리자가 켜지 않았고 남은 토큰도 없으면 목록이 비고 설정 줄을 그리지 않으며, 넣기는 `SUBSCRIPTION_NOT_OFFERED` 로 거절한다. 끈 동안 토큰이 남았으면 지우기만 받는다. 화면 안내 문구는 선언의 `credential.guide` 가 갖는다 |
 | REQ3 | `app_user.provider_credentials` JSON 칸에 주인의 데이터 key 로 감싼 암호문을 둔다. `OwnedTextCipher.seal` 이 빈 값이거나 예외면 저장하지 않는다. 「토큰 보관」 |
@@ -93,7 +93,7 @@ flowchart LR
 | `credential.env`, `credential.pattern` | 토큰을 쓸 env 이름과 형식 정규식. 넣을 때 확인은 이 정규식뿐이다(스펙 DECISION9) |
 | `credential.lifetimeDays`, `credential.noticeBeforeDays` | 365 와 30. 만료 미리 알림의 날짜 계산에 쓴다 |
 | `credential.guide.howTo`, `credential.guide.notices` | "AI 구독" 화면이 그대로 보이는 토큰 만드는 방법과 늘 보이는 안내(한도를 함께 쓴다, 초과 사용을 꺼 둔다). Control Plane 과 웹이 서비스 이름을 모르게 선언이 갖는다(2026-12-02 개정, PR3) |
-| `pluginSettings` | 토큰을 쓸 때 함께 쓸 provider 플러그인 설정. 초과 과금 멈춤과 여유 비율 95, 로그인 폴더를 profile 아래로 두는 값이 여기 있다. 대시보드 plugin 은 `models` 의 모델마다 profile `config.yaml` 의 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 도 함께 쓰고 지운다(아래 "보조 호출과 하위 에이전트" 의 사진 입력). 고정 플러그인(`claude-subscription-directsdk`)은 profile `config.yaml` 의 `plugins.entries.<hermesProvider>.settings` 에서 읽으므로 그 자리에 쓴다. 값은 `extra_usage: stop`, `extra_usage_reserve_percent: "95"`, `claude_config_dir` 이고, 값 안의 `{profileHome}` 은 대시보드 plugin 이 그 profile 디렉터리로 바꾼다(2026-12-03, PR4) |
+| `pluginSettings` | 토큰을 쓸 때 함께 쓸 provider 플러그인 설정. 초과 사용 알림, 여유 비율 95, 로그인 폴더를 profile 아래로 두는 값이 여기 있다. 대시보드 plugin 은 `models` 의 모델마다 profile `config.yaml` 의 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 도 함께 쓰고 지운다(아래 "보조 호출과 하위 에이전트" 의 사진 입력). 고정 플러그인(`claude-subscription-directsdk`)은 profile `config.yaml` 의 `plugins.entries.<hermesProvider>.settings` 에서 읽으므로 그 자리에 쓴다. 값은 `extra_usage: notify`, `extra_usage_reserve_percent: "95"`, `claude_config_dir` 이고, 값 안의 `{profileHome}` 은 대시보드 plugin 이 그 profile 디렉터리로 바꾼다. notify 는 요청 전에 사용량을 조회하지 않고 여유 비율을 적용하지 않는다. 여유 비율은 ask 와 stop 에서만 요청을 막으므로 값은 남겨 둔다(2026-12-03 에 stop 으로 두고, 2026-12-05 에 notify 로 바꿈. 스펙 DECISION39) |
 | `models` | 관리자가 단계에 고를 수 있는 모델 id 와 표시 이름, 받는 강도 목록. 사진을 받는 모델만 둔다. 선언 검사가 이것을 지킨다 |
 | `pricing.provider`, `pricing.stripSuffixes` | 가격표에서 찾을 provider 이름과 모델 이름에서 뗄 꼬리(긴 맥락 표시) |
 | `tokenReaders` | 토큰이 profile `.env` 에 있으면 그 토큰을 읽는 다른 Hermes provider 이름. Anthropic 직접 호출 provider 를 둔다. 아래 「공용 실행이 사용자 토큰으로 가는 길」 의 실행 막기에만 쓴다. 공용 목록과 관리자 저장은 바꾸지 않는다 |
@@ -106,7 +106,7 @@ flowchart LR
 | 경로 | 하는 일 |
 | --- | --- |
 | `GET /api/model-providers` | 선언 목록과 선언마다 `installable`(고정 원본에 그 플러그인 폴더가 있는가)을 낸다. Control Plane 은 30초마다 다시 읽고, 읽지 못하면 마지막으로 읽은 목록을 쓴다 |
-| `PUT /api/model-provider-credentials` | 본문 `{profile, provider, value, revision}`. 관리 표식이 있는 profile 에만 provider 플러그인 폴더 복사, 그 설정, 토큰 줄, `revision` 표식을 쓴다. 이미 같은 값과 번호면 쓰지 않는다. 답은 `{changed, refused, reason}` 이다. `refused` 가 참이면 아무것도 쓰지 않았고 `reason` 은 `PROVIDER_READS_TOKEN`(기본 provider 가 `tokenReaders` 에 있음)이나 `IMAGE_NOT_NATIVE`(아래 「사진 입력」 의 두 판정 가운데 하나라도 원본 전달이 아님)다. 값은 로그와 답에 남기지 않는다 |
+| `PUT /api/model-provider-credentials` | 본문 `{profile, provider, value, revision}`. 관리 표식이 있는 profile 에만 provider 플러그인 폴더 복사, 그 설정, 토큰 줄, `revision` 표식을 쓴다. 플러그인 폴더, 렌더된 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 `pluginSettings` 가 들어 있어 토큰과 번호가 같아도 그 값이 다르면 다시 쓴다. Control Plane 맞추기는 번호가 같아도 PUT 을 보내므로, 이미 토큰이 있는 profile 도 다음 10분 주기에 새 선언 값으로 다시 쓰인다. 답은 `{changed, refused, reason}` 이다. `refused` 가 참이면 아무것도 쓰지 않았고 `reason` 은 `PROVIDER_READS_TOKEN`(기본 provider 가 `tokenReaders` 에 있음)이나 `IMAGE_NOT_NATIVE`(아래 사진 입력의 두 판정 가운데 하나라도 원본 전달이 아님)다. 값은 로그와 답에 남기지 않는다 |
 | `POST /api/model-provider-credentials/image-check` | 본문 `{profile, provider, model}`. 그 profile 의 지금 설정으로 Hermes 의 두 사진 판정을 불러 `{mode, supportsVision}` 을 답한다. `mode` 는 `native` 나 `text`, `supportsVision` 은 참, 거짓, 모름이다. 아래 「사진 입력」 의 실행 전 확인이 쓴다 |
 | `DELETE /api/model-provider-credentials` | 본문 `{profile, provider}`. 토큰 줄, provider 플러그인 설정과 폴더를 지운다. 없으면 성공으로 답한다 |
 
