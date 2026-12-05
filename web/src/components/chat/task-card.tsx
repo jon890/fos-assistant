@@ -1,18 +1,20 @@
 "use client";
 
 import { MessageCircle } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/agent/agent-avatar";
 import { useLatch } from "@/components/agent/use-latch";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
-import { labelIdentity, taskHeadText } from "@/lib/delegation";
+import { labelIdentity } from "@/lib/delegation";
 import { taskLook } from "@/lib/jelly-mood";
 import type { Handoff, HandoffAction } from "@/lib/handoff";
 import {
   taskActive,
   taskCardKey,
+  taskCardName,
   taskDelegationIds,
+  taskElapsedText,
   taskProgressLine,
   taskStateText,
   type TaskCard,
@@ -74,6 +76,11 @@ export function TaskCardView({
     card.state === "SUCCEEDED" ||
     card.state === "FAILED" ||
     card.state === "STOPPED";
+  // 진행 중이거나 확인 필요인 카드는 「N분째」 를 1분마다 다시 그린다. 서버는 다시 부르지 않는다.
+  const active = taskActive(card);
+  const now = useMinuteClock(active);
+  const elapsed = active ? taskElapsedText(card.startedAt, now) : null;
+  const name = taskCardName(card, agent.name);
   const handoffs =
     card.state === "NEEDS_ACTION" ? actions.handoffsOf(card) : [];
   const line = folded
@@ -85,7 +92,7 @@ export function TaskCardView({
       );
   return (
     <section
-      aria-label={taskHeadText(card.agent)}
+      aria-label={name}
       data-testid="task-card"
       data-task-key={taskCardKey(card)}
       data-state={card.state}
@@ -104,8 +111,11 @@ export function TaskCardView({
           className="size-6"
           data-testid="task-avatar"
         />
-        <span className="min-w-0 truncate text-muted-foreground">
-          {taskHeadText(card.agent)}
+        <span
+          data-testid="task-card-name"
+          className="min-w-0 truncate text-muted-foreground"
+        >
+          {name}
         </span>
         <span aria-hidden="true" className="text-muted-foreground">
           ·
@@ -113,6 +123,19 @@ export function TaskCardView({
         <span data-testid="task-card-state" className="shrink-0 font-medium">
           {taskStateText(card.state)}
         </span>
+        {elapsed ? (
+          <>
+            <span aria-hidden="true" className="text-muted-foreground">
+              ·
+            </span>
+            <span
+              data-testid="task-card-elapsed"
+              className="shrink-0 text-muted-foreground"
+            >
+              {elapsed}
+            </span>
+          </>
+        ) : null}
         {card.state === "SUCCEEDED" &&
         (card.resultMessageId !== null || card.resultExecutionId !== null) ? (
           <Button
@@ -204,4 +227,15 @@ export function TaskCardView({
       ) : null}
     </section>
   );
+}
+
+/** 켜 있는 동안 1분마다 지금 시각을 새로 읽는다. 카드의 「N분째」 를 다시 그리려는 것이다 */
+function useMinuteClock(enabled: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [enabled]);
+  return now;
 }

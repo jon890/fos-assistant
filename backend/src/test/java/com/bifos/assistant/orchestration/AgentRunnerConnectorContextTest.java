@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration;
 
 import java.util.Optional;
+import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
@@ -152,7 +153,7 @@ class AgentRunnerConnectorContextTest {
             executionRepository,
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
-            new ModelExecutionStart(null, null),
+            new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null),
             mock(PersonalRunFailures.class));
     }
 
@@ -289,7 +290,8 @@ class AgentRunnerConnectorContextTest {
     @Test
     @DisplayName("위임 실행이 성공하면 조립한 Memory와 답을 실행 기록에 남긴다")
     void recordsAnswerAsOutputTextForDelegatedRun() {
-        Agent agent = agent();
+        // 실행 시작이 잠금 안에서 다시 읽은 에이전트로 실행을 기록한다.
+        Agent agent = LOCKED_AGENT;
         DelegationKey key = DelegationKey.of("parent-profile", "fos-root", "fos-root", "call_1");
 
         AgentRun run = run(agent, null, key);
@@ -380,6 +382,10 @@ class AgentRunnerConnectorContextTest {
             tier,
             unattended);
     }
+
+
+    /** 실행 시작이 잠금 안에서 다시 읽는 에이전트다. */
+    private static final Agent LOCKED_AGENT = agent();
 
 
     private static Agent agent() {

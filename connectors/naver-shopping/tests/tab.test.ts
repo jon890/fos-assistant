@@ -64,16 +64,17 @@ test("우리 탭에 뜬 대화상자는 닫기로 넘긴다", async () => {
 for (const [name, page, code, need] of [
   [
     "로그인",
-    { href: "https://nid.naver.com/nidlogin.login" },
+    { href: "https://nid.naver.com/nidlogin.login", loginForm: true },
     "NAVER_SHOPPING_LOGIN_REQUIRED",
     "login",
   ],
   ["캡차", { captcha: true }, "NAVER_SHOPPING_CAPTCHA", "captcha"],
+  // 사이트 주소를 보지 않는다. 다른 호스트로 열린 로그인 양식도 로그인이다.
   [
-    "기기 인증",
-    { href: "https://nid.naver.com/login/ext/deviceConfirm" },
-    "NAVER_SHOPPING_DEVICE_CHECK",
-    "device_check",
+    "주소와 상관없이 비밀번호 칸이 보이는",
+    { loginForm: true },
+    "NAVER_SHOPPING_LOGIN_REQUIRED",
+    "login",
   ],
 ] as const) {
   test(`${name} 화면이면 아무것도 누르지 않고 탭을 남긴 채 그 코드와 넘기기 칸으로 끝난다`, async () => {
@@ -87,6 +88,29 @@ for (const [name, page, code, need] of [
     expectNoInput(browser!);
   });
 }
+
+test("비밀번호 칸도 캡차도 없는 로그인 호스트의 화면(기기 확인 같은 것)은 읽기가 기대한 칸을 못 찾아 예상 밖 화면으로 넘긴다", async () => {
+  browser = startFakeBrowser({
+    href: "https://nid.naver.com/login/ext/deviceConfirm",
+    state: null,
+  });
+  await expect(
+    readInTab(
+      browser.url,
+      TARGET,
+      SEARCH_STATE,
+      (raw) => {
+        if (raw === null) throw new ToolError("NAVER_SHOPPING_PAGE_CHANGED");
+        return raw;
+      },
+      { timeoutMs: 5_000, pollMs: 1 },
+    ),
+  ).rejects.toMatchObject({
+    code: "NAVER_SHOPPING_PAGE_CHANGED",
+    handoff: { need: "unexpected_page", tab: "tab-1" },
+  });
+  expectNoInput(browser);
+});
 
 test("제한 시간 안에 준비되지 않으면 실패하고 그 탭을 닫는다", async () => {
   browser = startFakeBrowser({ loadingPolls: 1_000_000 });
@@ -115,7 +139,11 @@ test("이동이 망 오류로 실패하면 바뀐 화면이 아니라 일시 장
 
 test("다음 탭 열기는 새 탭을 열기 전에 앞서 사람에게 넘긴 탭을 닫는다", async () => {
   await expect(
-    read({ href: "https://nid.naver.com/nidlogin.login", state: "[]" }),
+    read({
+      href: "https://nid.naver.com/nidlogin.login",
+      loginForm: true,
+      state: "[]",
+    }),
   ).rejects.toMatchObject({ code: "NAVER_SHOPPING_LOGIN_REQUIRED" });
   browser!.stop();
   browser = startFakeBrowser({ state: "[]" });

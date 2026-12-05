@@ -77,11 +77,12 @@ public final class AgentToolPolicy {
         "session_search");
     /** 실행 공간에서 셸 명령과 파일에 닿는 toolset 이다. */
     private static final Set<String> SHELL_TOOLSETS = Set.of(TERMINAL, FILE, CODE_EXECUTION);
+    /**
+     * 그룹 공개 에이전트에 켜지 못하는 toolset 이다. 셸 계열은 그룹 공개면 에이전트 전용 공간에서 돌아 여기 없다
+     * ({@link Agent#sandboxOwner()}). 사진 계열은 에이전트 전용 공간에 사진 첨부를 붙이지 않아 남는다(스펙 open-agent-tools DECISION15).
+     */
     // session_search 는 그 profile 의 모든 플랫폼 대화와, `profile` 인자로 다른 profile 의 대화까지 읽는다.
     private static final Set<String> PRIVATE_ONLY_TOOLSETS = Set.of(
-        "terminal",
-        "file",
-        "code_execution",
         "vision",
         "image_gen",
         "video_gen",
@@ -195,7 +196,7 @@ public final class AgentToolPolicy {
         }
         if (agent.visibility() == AgentVisibility.GROUP && result.stream().anyMatch(AgentToolPolicy::requiresPrivate)) {
             throw new ApiException(
-                ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE, "shell and file toolsets require a private agent");
+                ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE, "these toolsets require a private agent");
         }
         result.add(CONTROL_PLANE_MCP);
         if (agent.acceptsAttachments()

@@ -38,6 +38,27 @@ class RepoPlaybooksTest {
 
 
     @Test
+    @DisplayName("올리브영과 쿠팡 playbook 을 사이트 주소로 찾고 결제 내역 절을 읽는다")
+    void findsPaymentHistorySites() throws Exception {
+        var playbooks = new RepoPlaybooks(new PathMatchingResourcePatternResolver());
+        assertThat(playbooks.siteKey("https://www.oliveyoung.co.kr/store/main/main.do")).contains("oliveyoung");
+        assertThat(playbooks.siteKey("https://m.oliveyoung.co.kr")).contains("oliveyoung");
+        assertThat(playbooks.siteKey("https://login.coupang.com/login")).contains("coupang");
+        assertThat(playbooks.siteKey("www.coupang.com")).contains("coupang");
+        assertThat(playbooks.siteKey("https://www.coupang.com.example.com")).contains("example-com");
+
+        for (String site : List.of("oliveyoung", "coupang")) {
+            var playbook = playbooks.find(site).orElseThrow();
+            assertThat(playbook.connector()).isNull();
+            assertThat(playbook.sections()).extracting(RepoPlaybook.Section::key)
+                .contains("payment-history", "access", "screen-flow", "blocks", "handoff");
+            assertThat(playbook.sections()).extracting(RepoPlaybook.Section::body)
+                .allSatisfy(body -> assertThat(body).doesNotContainPattern("\\d{2,4}-\\d{3,4}-\\d{4}|@[a-z0-9-]+\\.[a-z]{2,}"));
+        }
+    }
+
+
+    @Test
     @DisplayName("참고 파일 누락과 절 key 중복은 기동을 막는다")
     void rejectsInvalidBundle() throws Exception {
         Path site = temp.resolve("playbooks/shop");
