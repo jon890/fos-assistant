@@ -293,13 +293,27 @@ class ChatTurnLifecycle {
                 clock.instant());
         }
         ChatMessage message = ChatMessage.fromAssistant(pending.conversation().id(), answer, executionId, clock.instant());
-        if (pending.intent() instanceof TurnIntent.LoginContinuation continuation && continuation.originExecutionId() != null) {
-            // 카드가 있던 답을 잇는다. 그 turn 이 답 없이 끝났으면 잇는 답 없이 따로 보인다
-            messages.findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(
-                pending.conversation().id(), continuation.originExecutionId(), MessageRole.ASSISTANT)
-                .ifPresent(previous -> message.continuing(previous.id()));
+        Long continued = continuedAnswerId(pending.conversation().id(), pending.intent());
+        if (continued != null) {
+            message.continuing(continued);
         }
         return message;
+    }
+
+
+    /**
+     * 로그인을 마치고 이어 가는 turn 이면 카드가 있던 답의 번호다. {@code started} 사건과 저장하는 답이 같은 번호를 쓴다.
+     *
+     * @return 다른 turn 이거나 그 turn 이 답 없이 끝났으면 null. 그때 이어 간 답은 따로 보인다
+     */
+    Long continuedAnswerId(Long conversationId, TurnIntent intent) {
+        if (!(intent instanceof TurnIntent.LoginContinuation continuation) || continuation.originExecutionId() == null) {
+            return null;
+        }
+        return messages.findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(
+            conversationId, continuation.originExecutionId(), MessageRole.ASSISTANT)
+            .map(ChatMessage::id)
+            .orElse(null);
     }
 
 
