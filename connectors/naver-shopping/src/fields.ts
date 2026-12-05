@@ -1,6 +1,13 @@
 /**
  * 네이버 화면의 상태 JSON 에서 칸을 찾는 위치다.
  *
+ * **이 표는 판단 재료를 모으는 자리다.** 사이트마다의 순서와 요령(어느 단추를 어떤 차례로 누르는지)은 두지 않고 비서와 작업 지식 playbook 이 맡는다
+ * (docs/code-architecture.md 「모델 판단을 구조로 정하는 범위」). 여기 남은 칸은 둘 가운데 하나다.
+ * - 안전 경계: 승인 카드의 금액(상품 가격, 옵션 추가 금액, 배송비), 주문서의 최종 금액과 주문 상품 줄, 결제 확인의 금액. 1원이라도 큰 값을 막아야 해
+ *   모델이 화면 글에서 읽은 값으로 대신하지 않는다
+ * - 판단 재료: 검색 결과, 상품 정보, 적립, 구매 내역처럼 모델에게 줄 값을 화면 글보다 정확하고 짧게 꺼내는 칸. 못 읽으면 지어내지 않고 `null` 이나
+ *   `*_unknown` 으로 알려 모델이 화면 읽기 도구로 넘어가게 한다
+ *
  * **검색 화면은 2026-11-13 실제 화면으로 쟀다.** App Router 의 조각(`self.__next_f.push`)을 이은 글에서 `productName` 을 가진
  * 객체를 꺼내고, 그 칸 이름이 아래 `SEARCH_ITEM` 이다. **상품 화면(`PRODUCT_STATE_PATH`, `PRODUCT`)도 2026-11-13 실제 화면으로
  * 쟀다**(옵션 칸 제외: 그때 잰 상품이 모두 `optionUsable: false` 였다. 표준옵션 칸은 2026-11-16 에 쟀고, 조합형 옵션 칸 이름은 아직 가설이다). **가격비교 묶음 화면(`CATALOG`)은
@@ -131,7 +138,7 @@ export const CATALOG_SELLERS_API = {
  * 상품 화면의 옵션 드롭다운 단추(2026-11-16 실측, 구조만). 색상·사이즈 표준옵션 상품에서 `aria-haspopup="listbox"` 단추가
  * 문서에 하나 보였고, 그 단추와 조상의 class 는 빌드마다 바뀌는 해시(`H4ArHznl5E` 꼴)라 class 로 고르지 않는다.
  * 상품 화면의 다른 드롭다운(리뷰 정렬 같은 것)을 누르지 않게 `OPEN_OPTION_LISTS` 가 범위를 좁힌다.
- * 보이는 단추가 하나면 그것을 누른다. 둘 이상이면 「구매하기」 단추(`PURCHASE_LAYER.buyLabel`)의 조상을 안쪽부터 올라가며 처음
+ * 보이는 단추가 하나면 그것을 누른다. 둘 이상이면 「구매하기」 단추(`BUY_LABEL`)의 조상을 안쪽부터 올라가며 처음
  * 단추가 든 조상을 찾고, 그 안의 보이는 단추가 정확히 하나일 때만 누른다. 옵션 단추는 구매 단추와 같은 구매 상자에 있기 때문이다.
  * 그 조상에 단추가 둘 이상이면(페이지 래퍼까지 올라가 다른 드롭다운이 섞인 경우 포함) 어느 것인지 모르므로 누르지 않는다.
  * `body` 까지 가도 없거나 「구매하기」 가 없어도 누르지 않는다. 누르지 못하면 읽기는 `options_unknown` 으로 끝난다.
@@ -142,6 +149,7 @@ export const PRODUCT_OPTION_BUTTON = 'button[aria-haspopup="listbox"]';
  * 상품 화면의 구매 상자 단추(2026-12-01 실측, 구조만). 글이 아니라 `data-shp-area-id` 로 찾는다.
  * 넓은 모양(1280px 이상)은 `buy` 단추의 글이 「구매하기」 와 정확히 같고 옵션 드롭다운 `optselect` 가 본문에 있다.
  * 좁은 모양(1024px 이하)은 `buy_open` 단추 하나이고 글이 「구매하기구매하기」 로 이어 읽혀 글로 맞추면 놓친다. 옵션 드롭다운은 없다.
+ * 상품 읽기가 구매 상자가 그려졌는지와 화면 모양(진단)을 볼 때만 쓰고 누르지 않는다. 주문서까지 가는 요령은 작업 지식 playbook 의 `screen-flow` 절이 갖는다.
  */
 export const BUY_AREA = {
   wide: 'button[data-shp-area-id="buy"]',
@@ -167,48 +175,8 @@ export const SCREEN_OPTIONS = {
   option: '[role="option"]',
 };
 
-/**
- * 상품 구매 층. 상품 화면의 「구매하기」 를 누르면 같은 화면에 뜨고 옵션·수량과 「장바구니」, 「바로구매」, 「닫기」 가 있다(2026-11-13 실측).
- * 단추는 글이 정확히 같은 보이는 것만 고른다.
- *
- * 표준옵션 상품의 층(2026-11-17 실측, 구조만): 층은 `div[role=dialog]` 이고 옵션은 묶음마다 `[role=radiogroup]` 안의
- * `button[role=radio]` 칩이다. 처음엔 모두 `aria-checked="false"` 다. 색상 칩은 글이 없고 안의 `img` 의 `alt` 가 「<값>false」 꼴이며,
- * 사이즈 칩은 글이 값이다. 고르기 전에는 「바로구매」 가 `disabled` 다. 드롭다운(`optionButton`)·`role=option`·수량 칸은 이 층에 없었다.
- * 드롭다운 경로와 수량 칸은 아직 재지 않은 조합형 옵션 층을 위한 가설로 남긴다.
- *
- * 옵션이 하나뿐인 상품의 좁은 화면 층(2026-12-03 실측, 구조만): 층은 `div[role=dialog]` 이고 `a[role=button]` 드롭다운 하나가
- * `aria-controls` 없이 `aria-expanded="true"` 로 펼쳐진 채 올라온다. 값은 층 안의 `a[role=option]` 이다. 누르면 펼침과 접힘이 바뀌고
- * 접혀도 값 요소는 크기 0 으로 남는다. 고르기 전에는 수량 칸이 없고 「바로구매」 가 막혀 있다.
- */
-export const PURCHASE_LAYER = {
-  buyLabel: "구매하기",
-  buyNowLabel: "바로구매",
-  /** 「바로구매」 단추에서 가장 가까운 층. 없으면 문서 전체를 본다. 칩 경로는 층을 찾지 못하면 고르지 않는다. */
-  layer:
-    '[role="dialog"], [aria-modal="true"], [class*="layer" i], [class*="modal" i], [class*="sheet" i]',
-  /** 옵션 묶음 하나. 층 안의 보이는 가장 바깥 묶음 차례가 옵션 글의 차례다(안쪽에 겹친 슬라이드용 묶음은 세지 않는다. 2026-11-17 실측). */
-  radioGroup: '[role="radiogroup"]',
-  /** 묶음 안의 값 칩. 글이 값이고, 글이 없으면 안의 `img` 의 `alt` 에서 끝의 `true`·`false` 를 뗀 것이 값이다. */
-  radio: '[role="radio"]',
-  radioImage: "img",
-  optionButton: 'button[aria-haspopup="listbox"]',
-  /**
-   * 층을 찾았을 때 그 안의 옵션 드롭다운. `button` 과 함께 `a[role=button]` 드롭다운도 센다. 12-01 개편 뒤 같은 사이트가 상품 화면의
-   * 드롭다운을 `a[role=button][aria-haspopup=listbox]`(`BUY_AREA.optionButton`)로 그리고, 좁은 화면의 구매 층도 같은 꼴일 수 있다
-   * (가설. 층 안은 실측하지 못했다). 층을 찾지 못해 문서 전체를 볼 때는 본문과 떠 있는 구매 영역의 두 벌을 세지 않게 `optionButton` 만 쓴다.
-   */
-  layerOptionButtons:
-    'button[aria-haspopup="listbox"], [role="button"][aria-haspopup="listbox"]',
-  /** `a[role=button]` 꼴 옵션 드롭다운. 층 진단(`LAYER_SHAPE`)이 따로 센다. */
-  roleOptionButton: '[role="button"][aria-haspopup="listbox"]',
-  /** 펼쳐진 옵션 드롭다운 단추. `aria-controls` 가 값 목록을 가리킨다. */
-  openedOptionButton: 'button[aria-haspopup="listbox"][aria-expanded="true"]',
-  /** 층을 찾았을 때 그 안의 펼쳐진 드롭다운. `layerOptionButtons` 와 같은 두 꼴이다. */
-  layerOpenedOptionButtons:
-    'button[aria-haspopup="listbox"][aria-expanded="true"], [role="button"][aria-haspopup="listbox"][aria-expanded="true"]',
-  optionItem: '[role="option"]',
-  quantityInput: 'input[type="number"], input[inputmode="numeric"]',
-};
+/** 상품 화면 구매 상자의 「구매하기」 단추 글. 옵션 드롭다운의 범위를 좁히고 구매 상자가 그려졌는지 볼 때만 쓴다. 누르지 않는다. */
+export const BUY_LABEL = "구매하기";
 
 /**
  * 주문서 화면(2026-11-13 실측). Next.js pages router 이고 금액이 든 상태 전역이 없어 화면 요소에서 읽는다.

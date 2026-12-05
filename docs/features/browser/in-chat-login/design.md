@@ -795,7 +795,7 @@ LinkedIn 처럼 같은 주소에 머무는 사이트의 다시 로그인이 끝 
 
 **지금 코드는 세 갈래다.** API 결과와 저장하는 `handoff_outcome` 은 다른 값이다.
 
-- 일반 대화. `HandoffButtons.close` 는 저장 결과를 `STOPPED` 로 두고 API 결과 `STOPPED` 를 돌려준다. 그때 서버가 "<사이트> 일은 그만뒀어요. 다른 일은 그대로 이어 가요." 알림 줄을 남긴다. 알림 줄은 API 결과가 `STOPPED` 일 때만 남는다. 웹 `handoffCloseSends` 는 `CONTINUE` 일 때만 참이라, `STOPPED` 와 `RESUMED` 에서는 `use-conversation-handoffs.tsx` 가 `submit` 하지 않는다.
+- 일반 대화. `HandoffButtons.close` 는 저장 결과를 `STOPPED` 로 두고 API 결과 `STOPPED` 를 돌려준다. 그때 서버가 비서의 짧은 마무리 turn 을 열고, 열지 못하거나 실패하면 "<사이트> 일은 그만뒀어요. 다른 일은 그대로 이어 가요." 알림 줄을 남긴다([휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 "그만둔 뒤의 마무리 답"). 마무리 답과 알림 줄은 API 결과가 `STOPPED` 일 때만 남는다. 웹 `handoffCloseSends` 는 `CONTINUE` 일 때만 참이라, `STOPPED` 와 `RESUMED` 에서는 `use-conversation-handoffs.tsx` 가 `submit` 하지 않는다.
 - 하위 작업. 저장 결과는 `STOPPED` 이고 API 결과는 `RESUMED` 다. 알림 줄은 없다. `HandoffButtons.closeOfSubtask` 가 `SubtaskScheduler.stopSubtask` 를 부른다. 그 메서드는 `SubtaskOrder.withDependents` 로 그 줄과 `depends_on` 으로 뒤에 이어지는 줄을 함께 멈춘다.
 - 답변 중지. `ChatTurnStopper.markStoppedAndHoldPending` 이 `PendingMessageStore.hold` 로 대화 대기열을 잡는다. 그 답이 만든 일은 `SubtaskScheduler.stopWorksOfStoppedAnswers` 가 일 단위로 멈춘다.
 

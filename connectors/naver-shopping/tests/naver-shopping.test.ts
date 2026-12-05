@@ -126,6 +126,7 @@ test("지원하지 않는 정렬은 상품 검색 탭을 열기 전에 거절한
 test("사람이 해야 하는 화면이면 오류가 아닌 결과에 넘기기 칸(code, need, 남긴 탭)을 싣는다", async () => {
   browser = startFakeBrowser({
     href: "https://nid.naver.com/nidlogin.login",
+    loginForm: true,
     state: "[]",
   });
   const client = await connect({ [BROWSER_URL_ENV]: browser.url });

@@ -1,35 +1,21 @@
 /**
  * 주문서 준비와 채우기를 위한 가짜 브라우저와 가짜 claim 창구. 실제 네이버 화면이 아니다.
  *
- * 탭마다 화면 상태(상품, 상품 구매 층, 주문서)를 두고, 상수 식과 함수 선언을 받으면 그 상태를 바꾼다.
+ * 탭마다 화면 상태(상품, 주문서, 로그인)를 두고 상수 식에 답한다. 주문서까지 가는 누르기는 비서가 하므로 테스트가 탭을 주문서로 옮긴다.
  * 받은 HTTP 경로, CDP 명령, claim 을 한 줄로 이은 기록(`log`)에 남겨 테스트가 차례와 화면별 식을 본다.
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
-  BUY_NOW_ENABLED,
-  CHOOSE_LAYER_RADIO,
-  CHOOSE_OPTION,
   EXPRESSIONS,
-  FILL_FUNCTIONS,
-  GLOBAL_OBJECT,
   BUY_BOX_DRAWN,
-  BUY_VISIBLE,
-  LAYER_OPEN,
-  LAYER_OPTION_FORM,
-  LAYER_SHAPE,
-  LIST_SHAPE,
-  OPEN_LAYER_OPTION,
   OPEN_OPTION_LISTS,
   ORDER_SHEET_AMOUNT,
   ORDER_SHEET_ITEMS,
   PAGE_PROBE,
-  PRESS_BUY,
-  PRESS_BUY_NOW,
   PRODUCT_LAYOUT,
   PRODUCT_SCREEN_OPTIONS,
   PRODUCT_STATE,
   READY_STATE,
-  SET_QUANTITY,
 } from "../src/expressions.ts";
 import { VIEWPORT_WIDTH } from "../src/tab.ts";
 
@@ -37,7 +23,7 @@ export const PRODUCT_URL = "https://smartstore.naver.com/shop/products/123";
 export const SHEET_URL =
   "https://orders.pay.naver.com/ordersheet/seller/00000000-0000-4000-8000-000000000000";
 
-export type Screen = "blank" | "product" | "layer" | "sheet" | "login";
+export type Screen = "blank" | "product" | "sheet" | "login";
 
 export type ShopConfig = {
   /**
@@ -65,37 +51,14 @@ export type ShopConfig = {
   productAfterOpen?: unknown;
   /** 상품 주소로 이동했을 때의 화면. 기본은 상품이다. */
   landing?: "product" | "login";
-  /** 「구매하기」 뒤. 기본은 층이다. */
-  buy?: "layer" | "sheet-same" | "sheet-new" | "nothing";
-  /** 층의 옵션 드롭다운을 열려고 하면 새 탭에 주문서가 열린다(층을 잘못 알아본 경우). */
-  sheetOnLayerOption?: boolean;
   /** 상품 화면에 「구매하기」 단추가 없다. */
   noBuyButton?: boolean;
   /** 「구매하기」 단추를 이만큼 평가한 뒤에 그린다(`Infinity` 면 끝내 그리지 않는다). 없으면 처음부터 보인다. */
   buyButtonAfter?: number;
-  /** 「구매하기」 단추는 보이는데 누르면 눌리지 않는다(claim 뒤 사라진 경우). */
-  pressBuyFails?: boolean;
-  /** 누르기 전부터 상품 화면에 「바로구매」 단추가 보인다. */
-  buyNowOnProduct?: boolean;
-  /** 주문서 금액 식에 CDP 오류로 답한다. */
-  amountError?: boolean;
-  /** 「바로구매」 뒤. 기본은 같은 탭이 주문서로 넘어간다. */
-  buyNow?: "same" | "new" | "nothing";
-  /** 층 안의 옵션 드롭다운 수와 고를 수 있는 값. */
-  layerOptions?: number;
-  layerValues?: string[];
-  /** 층의 드롭다운을 이만큼 연 뒤에야 값 목록이 펼쳐진다. 그 전의 값 고르기는 `closed` 다. 없으면 처음 열 때 펼쳐진다. */
-  layerOpensAfter?: number;
-  /** 층 안의 옵션 묶음(radio 칩)마다 칩의 값. 있으면 묶음을 모두 고르기 전까지 「바로구매」 가 막혀 있다. */
-  layerRadios?: string[][];
-  /** 칩을 눌러도 골라지지 않는다. */
-  radioStaysUnchecked?: boolean;
-  /** 「바로구매」 가 끝내 막혀 있다. */
-  buyNowDisabled?: boolean;
-  /** 층 안의 수량 칸이 있는가. 기본은 있다. */
-  quantityInput?: boolean;
   /** 주문서의 주문 상품 줄(`ORDER_SHEET_ITEMS` 의 답). 없으면 읽지 못한 빈 목록이다. */
   sheetItems?: unknown;
+  /** 주문서 금액 식에 CDP 오류로 답한다. */
+  amountError?: boolean;
   /** 주문서의 두 금액. */
   amounts?: { total: number | null; summary: number | null };
   /** claim 응답 상태. 기본 200. */
@@ -153,15 +116,6 @@ export function startFakeShop(config: ShopConfig = {}) {
   let screenChecks = 0;
   /** 받은 응답의 본문(요청 id 별). */
   const bodies = new Map<string, string>();
-  /** 묶음마다 고른 칩의 값. */
-  const checked: (string | undefined)[] = [];
-  /** 실제로 누른 칩의 묶음 차례. */
-  const radioPresses: number[] = [];
-  let layerOpens = 0;
-  const listExpanded = () => layerOpens >= (config.layerOpensAfter ?? 1);
-  const buyNowBlocked = () =>
-    config.buyNowDisabled === true ||
-    (config.layerRadios ?? []).some((_, index) => checked[index] === undefined);
   const userTab: Tab = {
     id: "USER0",
     screen: "blank",
@@ -349,49 +303,8 @@ export function startFakeShop(config: ShopConfig = {}) {
           }
           return;
         }
-        if (message.method === "Runtime.callFunctionOn") {
-          if (!FILL_FUNCTIONS.has(source)) return fail();
-          const [value, label, press] = params.arguments.map(
-            (a: { value: unknown }) => a.value,
-          );
-          const inLayer = tab.screen === "layer";
-          let out: unknown = false;
-          if (source === CHOOSE_LAYER_RADIO) {
-            const group = inLayer
-              ? config.layerRadios?.[value as number]
-              : undefined;
-            const hits = (group ?? []).filter((chip) => chip === label).length;
-            if (hits === 0) out = "missing";
-            else if (hits > 1) out = "ambiguous";
-            else if (checked[value as number] === label) out = "checked";
-            else if (press !== true) out = "unchecked";
-            else {
-              radioPresses.push(value as number);
-              if (!config.radioStaysUnchecked)
-                checked[value as number] = label as string;
-              out = "pressed";
-            }
-          } else if (source === OPEN_LAYER_OPTION) {
-            if (config.sheetOnLayerOption) newTab("sheet", SHEET_URL);
-            out = inLayer && (value as number) < (config.layerOptions ?? 0);
-            if (out === true) layerOpens += 1;
-          } else if (source === CHOOSE_OPTION)
-            out =
-              inLayer && !listExpanded()
-                ? "closed"
-                : inLayer &&
-                    (config.layerValues ?? []).includes(value as string)
-                  ? "ok"
-                  : "missing";
-          else if (source === SET_QUANTITY) {
-            if (!inLayer || config.quantityInput === false) out = null;
-            else {
-              tab.quantity = value as number;
-              out = tab.quantity;
-            }
-          }
-          return reply({ result: { value: out } });
-        }
+        // 함수 선언 호출은 받지 않는다. 플러그인은 식만 부른다.
+        if (message.method === "Runtime.callFunctionOn") return fail();
         if (message.method === "Emulation.setDeviceMetricsOverride") {
           tab.width = params.width;
           tab.height = params.height;
@@ -411,18 +324,19 @@ export function startFakeShop(config: ShopConfig = {}) {
         const narrow =
           config.responsive === true &&
           (tab.width ?? DEFAULT_WIDTH) < WIDE_FROM;
-        if (source === GLOBAL_OBJECT)
-          return reply({ result: { type: "object", objectId: "global-1" } });
         if (source !== VIEWPORT_WIDTH && !EXPRESSIONS.has(source))
           return fail();
         const value = (v: unknown): void => reply({ result: { value: v } });
         if (source === READY_STATE) return value("complete");
         if (source === PAGE_PROBE)
-          return value({ href: tab.href, captcha: false });
+          return value({
+            href: tab.href,
+            login_form: tab.screen === "login",
+            captcha: false,
+          });
         if (source === VIEWPORT_WIDTH) return value(tab.width ?? DEFAULT_WIDTH);
         if (source === PRODUCT_STATE) {
-          if (tab.screen !== "product" && tab.screen !== "layer")
-            return value(null);
+          if (tab.screen !== "product") return value(null);
           const product =
             optionsOpened && config.productAfterOpen !== undefined
               ? config.productAfterOpen
@@ -463,75 +377,9 @@ export function startFakeShop(config: ShopConfig = {}) {
         }
         const buyDrawn = () =>
           !config.noBuyButton && buyChecks > (config.buyButtonAfter ?? -1);
-        if (source === BUY_VISIBLE) {
-          buyChecks++;
-          return value(tab.screen === "product" && buyDrawn());
-        }
         if (source === BUY_BOX_DRAWN) {
           buyChecks++;
           return value(tab.screen === "product" && buyDrawn());
-        }
-        if (source === PRESS_BUY) {
-          if (tab.screen !== "product" || !buyDrawn() || config.pressBuyFails)
-            return value(false);
-          const buy = config.buy ?? "layer";
-          if (buy === "layer") tab.screen = "layer";
-          else if (buy === "sheet-same") {
-            tab.screen = "sheet";
-            tab.href = SHEET_URL;
-          } else if (buy === "sheet-new") newTab("sheet", SHEET_URL);
-          return value(true);
-        }
-        if (source === LAYER_OPEN)
-          return value(
-            tab.screen === "layer" ||
-              (tab.screen === "product" && config.buyNowOnProduct === true),
-          );
-        if (source === LAYER_OPTION_FORM)
-          return value(
-            tab.screen === "layer"
-              ? {
-                  radios: config.layerRadios?.length ?? 0,
-                  lists: config.layerOptions ?? 0,
-                }
-              : null,
-          );
-        if (source === LAYER_SHAPE)
-          return value(
-            tab.screen === "layer"
-              ? {
-                  scoped: true,
-                  radios: config.layerRadios?.length ?? 0,
-                  lists: config.layerOptions ?? 0,
-                  roleLists: 0,
-                  quantities: config.quantityInput === false ? 0 : 1,
-                  buyNow: !buyNowBlocked(),
-                  width: tab.width ?? DEFAULT_WIDTH,
-                  height: tab.height ?? DEFAULT_HEIGHT,
-                }
-              : null,
-          );
-        if (source === LIST_SHAPE)
-          return value(
-            tab.screen === "layer"
-              ? {
-                  expanded: listExpanded(),
-                  values: listExpanded()
-                    ? (config.layerValues ?? []).length
-                    : 0,
-                }
-              : null,
-          );
-        if (source === BUY_NOW_ENABLED)
-          return value(tab.screen === "layer" && !buyNowBlocked());
-        if (source === PRESS_BUY_NOW) {
-          if (tab.screen !== "layer" || buyNowBlocked()) return value(false);
-          const buyNow = config.buyNow ?? "same";
-          if (buyNow === "same") {
-            tab.screen = "sheet";
-            tab.href = SHEET_URL;
-          } else if (buyNow === "new") newTab("sheet", SHEET_URL);
-          return value(true);
         }
         if (source === ORDER_SHEET_ITEMS)
           return value(
@@ -558,9 +406,7 @@ export function startFakeShop(config: ShopConfig = {}) {
     log,
     tabs,
     cdpLines,
-    /** 실제로 누른 칩의 묶음 차례. */
-    radioPresses,
-    /** 그 식이나 함수 선언을 부른 횟수. */
+    /** 그 식을 부른 횟수. */
     count: (source: string) =>
       cdpLines().filter((line) => line.source === source).length,
     stop: () => server.stop(true),
