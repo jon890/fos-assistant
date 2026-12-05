@@ -192,7 +192,7 @@ export function LoginForm({
   );
 }
 
-/** 제출 단추 글이다. 사이트 이름을 알면 「네이버로 로그인」 처럼 쓴다. */
+/** 제출 단추 글이다. 사이트 이름을 알면 「<사이트>로 로그인」 처럼 쓴다. */
 function submitLabel(
   siteName: string,
   reenter: boolean,
