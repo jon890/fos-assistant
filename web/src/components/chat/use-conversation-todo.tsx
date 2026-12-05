@@ -349,8 +349,7 @@ export function useConversationTodo({
       renderTasks: tasksFor,
       renderQuestionTasks: (messageId: number | string) =>
         questionTaskCards(tasks.cards, messageId).map(taskView),
-      // 답 안에는 요청 카드 하나를 그린다. 그 답의 로그인과 넘기기 카드는 브라우저 그림 대신 그 자리에 보인다(chat-service-connection spec DECISION98).
-      // 넘기기를 마친 뒤 이어 간 답의 카드는 처음 요청 카드 자리에 그린다.
+      // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).
       renderLogins: (executionId: number | null | undefined) =>
         browserCards.cardFor(executionId, (id) => [
           ...handoffs.loginCardsFor(id),
