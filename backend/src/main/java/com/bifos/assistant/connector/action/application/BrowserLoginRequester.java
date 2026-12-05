@@ -162,12 +162,14 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     /**
      * 그 대화에서 같은 사이트의 열린 로그인 카드다. 이어 간 실행이 같은 로그인 화면을 다시 만나도 카드를 하나로 둔다(in-chat-login 설계 「PR1 에이전트 도구의
      * 로그인 신호」). 같은 탭이면 바로 맞고, 다른 탭이면 그 카드의 탭을 지금 읽어 등록 도메인이 같을 때만 맞는다. 탭이 없어진 카드는 이어받지 않는다. 어느
-     * 쪽이든 카드가 이미 다른 사이트에 로그인하는 중이면 맞지 않는다. 같은 탭이 그사이 다른 사이트의 로그인 화면으로 옮겨 갔을 때다.
+     * 쪽이든 카드가 이미 다른 사이트에 로그인하는 중이면 맞지 않는다. 같은 탭이 그사이 다른 사이트의 로그인 화면으로 옮겨 갔을 때다. 다른 하위 작업의
+     * 카드도 맞지 않는다({@link #sameSubtask}).
      */
     private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, String tabId, String knownSite) {
         List<ConnectorAction> open = actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)
             .stream().filter(action -> Objects.equals(action.conversationId(), origin.conversationId()))
-            .filter(action -> action.handoff().need() == HandoffNeed.LOGIN && action.handoff().tab() != null).toList();
+            .filter(action -> action.handoff().need() == HandoffNeed.LOGIN && action.handoff().tab() != null)
+            .filter(action -> sameSubtask(action, origin)).toList();
         if (open.isEmpty()) {
             return Optional.empty();
         }
@@ -182,6 +184,16 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         return open.stream().filter(action -> !action.handoff().tab().equals(tabId))
             .filter(action -> site(user.id(), action.handoff().tab()).filter(site.get()::equals).isPresent()).filter(sameLogin)
             .reduce((first, second) -> second);
+    }
+
+
+    /**
+     * 카드를 만든 실행과 지금 실행이 같은 하위 작업에 속하는가(둘 다 하위 작업 밖이어도 같다). 하위 작업의 로그인 기다림과 로그인 뒤 다시 깨우기는 카드를
+     * 만든 실행의 하위 작업으로만 찾으므로, 다른 하위 작업의 카드를 이어받으면 지금 하위 작업은 기다리지도 깨어나지도 않는다.
+     */
+    private boolean sameSubtask(ConnectorAction card, AgentExecution origin) {
+        return Objects.equals(card.originExecutionId(), origin.id()) || card.originExecutionId() != null && executions
+            .findById(card.originExecutionId()).filter(cardOrigin -> Objects.equals(cardOrigin.subtaskId(), origin.subtaskId())).isPresent();
     }
 
 

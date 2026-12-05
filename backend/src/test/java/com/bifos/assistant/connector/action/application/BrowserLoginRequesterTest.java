@@ -94,6 +94,7 @@ class BrowserLoginRequesterTest {
         when(origin.conversationId()).thenReturn(CONVERSATION);
         when(origin.agentId()).thenReturn(3L);
         when(executions.findById(ORIGIN)).thenReturn(Optional.of(origin));
+        when(executions.findById(30L)).thenReturn(Optional.of(mock(AgentExecution.class)));
         when(actions.findByDedupeKey(anyString())).thenReturn(Optional.empty());
         when(conversations.publicIdOf(CONVERSATION)).thenReturn(Optional.of(UUID.randomUUID()));
         when(actions.saveAndFlush(any(ConnectorAction.class))).thenAnswer(call -> {
@@ -354,6 +355,27 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("같은 대화라도 다른 하위 작업의 실행이 만든 열린 카드는 이어받지 않고 새 줄을 적는다")
+    void openCardOfOtherSubtaskIsNotReused() {
+        AgentExecution subtaskRun = mock(AgentExecution.class);
+        when(subtaskRun.id()).thenReturn(32L);
+        when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
+        when(subtaskRun.agentId()).thenReturn(3L);
+        when(subtaskRun.subtaskId()).thenReturn(5L);
+        when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
+        ConnectorAction open = openCard(CONVERSATION, "TAB1");
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
+        when(relogin.attempt(OWNER.id(), "TAB1", 32L)).thenReturn(Relogin.skipped("kakao.com"));
+        when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
+
+        assertThat(requester.requestLogin(OWNER, 32L, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        assertThat(saved.get().toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
+        verify(actions, never()).touchHandoff(anyLong(), any());
+    }
+
+
+    @Test
     @DisplayName("열린 로그인 카드가 다른 사이트이거나 다른 대화의 것이면 새 줄을 적는다")
     void openCardOfOtherSiteOrConversationIsNotReused() {
         ConnectorAction otherSite = openCard(CONVERSATION, "TAB0");
@@ -375,6 +397,7 @@ class BrowserLoginRequesterTest {
         when(card.id()).thenReturn(90L);
         when(card.publicId()).thenReturn(UUID.randomUUID());
         when(card.conversationId()).thenReturn(conversationId);
+        when(card.originExecutionId()).thenReturn(30L);
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, tab, Instant.parse("2026-12-02T00:00:00Z")));
         return card;
     }
