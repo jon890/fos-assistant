@@ -17,6 +17,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.application.port.SubtaskSlots;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
@@ -200,24 +201,36 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 }
                 return false;
             }
+            boolean busy = current.status() == ExecutionStatus.FAILED && ErrorCode.HERMES_BUSY.name().equals(current.errorCode());
+            boolean grandchildResume = !own(current, subtaskId);
             switch (current.status()) {
                 case SUCCEEDED -> {
                     // 사람 손(넘기기, 승인, 맡은 실행의 질문)을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
+                    // 손자 이어 가기가 끝났거나 답을 받고 아직 이어 가지 않은 손자 질문이 있으면 끝내지 않고 다음 시도(남은 손자나 부모)로 다시 줄 선다
+                    // (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
                     SubtaskWaitState state = asks.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt()));
                     if (state.blocked()) {
                         subtasks.pause(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
-                    if (state.resumable()) {
+                    if (state.resumable() || grandchildResume || asks.nextGrandchild(subtask).isPresent()) {
                         subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
                     subtasks.succeed(subtaskId, current.id(), now);
                 }
                 case FAILED -> {
-                    if (ErrorCode.HERMES_BUSY.name().equals(current.errorCode())) {
+                    if (busy) {
                         // Hermes 의 동시 실행 상한에 닿은 것은 실패가 아니다. 앞에 다시 줄 선다(설계 DECISION15).
                         return subtasks.requeue(subtaskId, subtask.updatedAt(), now) == 1;
+                    } else if (grandchildResume) {
+                        // 손자 이어 가기의 실패는 하위 작업의 실패가 아니다. 부모가 다음 시도에서 실패를 입력으로 받는다.
+                        if (asks.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt())).blocked()) {
+                            subtasks.pause(subtaskId, subtask.updatedAt(), now);
+                        } else {
+                            subtasks.requeue(subtaskId, subtask.updatedAt(), now);
+                        }
+                        return false;
                     } else {
                         subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
                         asks.resolveClosed(userId, subtaskId);
@@ -234,6 +247,13 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             settleWorkLocked(subtask.workId(), now);
             return false;
         }));
+    }
+
+
+    /** 하위 작업 자신의 실행이다. 부모가 없거나 부모가 그 하위 작업 밖이다. 아니면 그 안에서 맡긴 실행(손자 이어 가기 포함)이다. */
+    private boolean own(AgentExecution execution, Long subtaskId) {
+        return execution.parentExecutionId() == null
+            || !subtaskId.equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
     }
 
 
