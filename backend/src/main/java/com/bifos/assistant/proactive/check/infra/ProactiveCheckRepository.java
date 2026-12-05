@@ -3,6 +3,7 @@ package com.bifos.assistant.proactive.check.infra;
 import java.util.Collection;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import java.time.Instant;
@@ -116,6 +117,26 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
      *
      * <p>외래 키로 이 살펴보기를 가리키는 표는 없다.
      */
+    /**
+     * 브리핑 줄에 짚은 멈춘 일을 적는다. 엔티티 저장이 이 칸을 덮지 않게 이 칸만 바꾼다(rule-68).
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ProactiveCheck c set c.resumeItems = :items where c.id = :id")
+    int recordResumeItems(@Param("id") Long id, @Param("items") ResumeItems items);
+
+
+    /** 그 사용자의 브리핑 줄 가운데 {@code after} 뒤에 시작해 짚은 일을 적은 것이다. 짚었는지 볼 때 그 열쇠를 모은다. */
+    default List<ResumeItems> findResumeItemsSince(Long userId, Instant after) {
+        return findByUserIdAndTriggerAndStartedAtAfterAndResumeItemsIsNotNull(userId, CheckTrigger.BRIEFING, after).stream()
+            .map(ProactiveCheck::resumeItems)
+            .toList();
+    }
+
+
+    List<ProactiveCheck> findByUserIdAndTriggerAndStartedAtAfterAndResumeItemsIsNotNull(
+        Long userId, CheckTrigger trigger, Instant after);
+
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from ProactiveCheck c where c.agentId = :agentId")
     int deleteAllOfAgent(@Param("agentId") Long agentId);
