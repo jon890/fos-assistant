@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain;
 
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.shared.util.Sha256;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -154,18 +155,23 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     }
 
 
-    /** 넣은 값과 글자가 같은 부분을 {@link #MASK} 로 바꾼 요약이다(스펙 REQ7). 빈 값은 보지 않는다. */
+    /**
+     * 넣은 값과 글자가 같은 부분을 {@link #MASK} 로 바꾼 요약이다(스펙 REQ7). 주소와 링크 주소도 가린다. 빈 값은 보지 않는다. 모델에 보낼 때만 쓰고 지문과 요소
+     * 찾기는 가리기 전 요약으로 한다.
+     */
     public LoginScreenDigest masked(List<String> values) {
-        List<String> held = values.stream().filter(value -> value != null && !value.isEmpty()).toList();
+        // 한 값이 다른 값의 앞부분이면 짧은 값을 먼저 바꿔 긴 값의 나머지가 드러나지 않게 긴 값부터 바꾼다.
+        List<String> held = values.stream().filter(value -> value != null && !value.isEmpty())
+            .sorted(Comparator.comparingInt(String::length).reversed()).toList();
         if (held.isEmpty()) {
             return this;
         }
         List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), mask(text.text(), held), text.within())).toList();
         List<Element> maskedElements = elements.stream()
             .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), mask(element.label(), held), element.autocomplete(),
-                element.name(), element.id(), element.form(), element.href(), element.disabled()))
+                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled()))
             .toList();
-        return new LoginScreenDigest(url, mask(title, held), timeOrigin, maskedTexts, maskedElements, frames);
+        return new LoginScreenDigest(mask(url, held), mask(title, held), timeOrigin, maskedTexts, maskedElements, frames);
     }
 
 

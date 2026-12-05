@@ -137,7 +137,7 @@
         el.getAttribute("aria-label") || (byId && byId.innerText) || (el.closest("label") && el.closest("label").innerText) ||
           el.getAttribute("placeholder") || text || el.getAttribute("title") || el.getAttribute("alt") ||
           (image && (image.getAttribute("alt") || fileName(image.getAttribute("src")))) || "",
-      ).slice(0, 80);
+      ).slice(0, 80).trim();
     };
     const host = (href) => {
       try {
@@ -200,7 +200,7 @@
       if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA", "OPTION"].includes(el.tagName) || el.isContentEditable) continue;
       if (!Array.from(el.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())) continue;
       if (!visible(el) || el.closest("[aria-hidden=true]")) continue;
-      const text = clean(Array.from(el.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join(" ")).slice(0, 200);
+      const text = clean(Array.from(el.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join(" ")).slice(0, 200).trim();
       const holder = el.closest(ELEMENTS);
       if (text) texts.push({ n: texts.length, text, within: holder ? all.indexOf(holder) : -1 });
     }
@@ -211,7 +211,7 @@
     return {
       top: window === window.top,
       url: location.origin + location.pathname,
-      title: clean(document.title).slice(0, 200),
+      title: clean(document.title).slice(0, 200).trim(),
       timeOrigin: performance.timeOrigin,
       texts,
       elements,

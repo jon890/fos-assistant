@@ -21,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 로그인 화면 요약을 모델에게 물어 확인한 판단을 받는다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」).
  *
- * <p>요약은 진행 기록이 쥔 값을 가린 뒤 {@code <external-data>} 로 감싸 보낸다. 16KB 를 넘으면 글 덩어리를 뒤에서부터 덜어 낸다. 답은
+ * <p>요약은 진행 기록이 쥔 값을 가린 뒤 {@code <external-data>} 로 감싸 보낸다. 16KB 를 넘으면 글 덩어리를 뒤에서부터 덜어 내고, 글을 다 덜어도 넘으면(요소가 아주 많은 화면) 부르지 않고 판단 실패로 둔다. 답은
  * {@link LoginJudgmentReader} 가 보낸 요약과 맞춰 확인한다. 요약, 지시문, 답은 로그와 예외에 넣지 않고 사이트, 단계, 걸린 시간, 실패 종류만 남긴다.
  * 판단 실행이 Hermes 를 기다리므로 트랜잭션과 로그인 잠금 밖에서 부른다.
  */
@@ -49,7 +49,12 @@ public class LoginJudge {
         if (ask.originExecutionId() == null) {
             return Optional.empty();
         }
-        LoginScreenDigest shown = fit(ask, digest.masked(ask.held()));
+        Optional<LoginScreenDigest> fitted = fit(ask, digest.masked(ask.held()));
+        if (fitted.isEmpty()) {
+            log.warn("로그인 판단 실패: site={}, ms=0, failure=too_large", ask.site());
+            return Optional.empty();
+        }
+        LoginScreenDigest shown = fitted.get();
         long started = System.nanoTime();
         Optional<LoginJudgment> judged;
         String failure = null;
@@ -94,15 +99,15 @@ public class LoginJudge {
     }
 
 
-    /** 입력이 상한 안에 들 때까지 글 덩어리를 뒤에서부터 덜어 낸다. */
-    private static LoginScreenDigest fit(LoginJudgeAsk ask, LoginScreenDigest digest) {
+    /** 입력이 상한 안에 들 때까지 글 덩어리를 뒤에서부터 덜어 낸다. 글을 다 덜어도 넘으면 빈 값이다. 요소를 덜면 로그인 칸이 빠질 수 있어 덜지 않는다. */
+    private static Optional<LoginScreenDigest> fit(LoginJudgeAsk ask, LoginScreenDigest digest) {
         LoginScreenDigest fitted = digest;
         int count = digest.texts().size();
         while (count > 0 && input(ask, fitted).getBytes(StandardCharsets.UTF_8).length > MAX_INPUT) {
             count = Math.max(0, count - 10);
             fitted = digest.firstTexts(count);
         }
-        return fitted;
+        return input(ask, fitted).getBytes(StandardCharsets.UTF_8).length > MAX_INPUT ? Optional.empty() : Optional.of(fitted);
     }
 
 
