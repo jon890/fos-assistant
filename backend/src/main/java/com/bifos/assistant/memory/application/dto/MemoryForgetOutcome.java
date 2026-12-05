@@ -1,6 +1,6 @@
 package com.bifos.assistant.memory.application.dto;
 
-/** 대화의 기억 지우기의 결과다(docs/features/memory/memory-capture-rules/design.md 의 「바로 지우기와 되돌리기」). */
+/** 대화의 기억 지우기의 결과다(docs/features/memory/memory-capture-rules/design.md 의 「바로 지우기와 되돌리기(PR1)」). */
 public enum MemoryForgetOutcome {
     /** 지웠다. 지우기 대기로 바꿨고 되돌리기 시간이 지나면 확정된다. */
     FORGOTTEN,

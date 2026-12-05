@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 대화 허락이 없고, 승인 뒤 결과는 다음 turn 이 아니라 알림 줄로만 남긴다. 예외는 범용 「내 브라우저」 의 승인 카드
  * ({@link #BROWSER_APPROVAL_TOOLS})다. 이어 가는 줄({@link #continues})은 사람이 연 흐름이고 깨우기가 켜져 있으면 자동 turn 으로 결과를 전한다
  * (docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 승인한 카드로 이어 가기」). 탭 열기·닫기와 기억 지우기는 카드 없이 하지만, 지난
- * 줄이 카드로 보이도록 정책과 제목을 남긴다(기억 지우기는 docs/features/memory/memory-capture-rules/design.md 의 「바로 지우기와 되돌리기」).
+ * 줄이 카드로 보이도록 정책과 제목을 남긴다(기억 지우기는 docs/features/memory/memory-capture-rules/design.md 의 「바로 지우기와 되돌리기(PR1)」).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ControlPlaneActions {

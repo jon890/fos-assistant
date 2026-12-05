@@ -38,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 대화의 기억 지우기를 한다. 지운 줄은 바로 지우지 않고 지우기 대기({@code FORGOTTEN})로 두었다가, 같은 대화의 다음 메시지나 24시간 뒤 확정해 줄과
- * 이력의 값을 지운다. 계약은 {@code docs/features/memory/memory-capture-rules/design.md} 의 「바로 지우기와 되돌리기」 가 갖는다.
+ * 이력의 값을 지운다. 계약은 {@code docs/features/memory/memory-capture-rules/design.md} 의 「바로 지우기와 되돌리기(PR1)」 가 갖는다.
  *
  * <p>대상은 요청자의 쓰는 중 주제 문서다. 받는 조건(사람이 보낸 turn, 질문 원문의 지우라는 말)은 부르는 쪽이 본다. 지우기, 되돌리기, 확정은 그 줄을
  * 쓰기 잠금으로 읽고 한 트랜잭션에서 버전 기록과 함께 바꾼다. 확정은 다시 불러도 결과가 같다.
