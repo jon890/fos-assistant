@@ -311,8 +311,9 @@ public class AgentDelegationService {
             throw ex;
         }
         boolean checkTree = checkGuard.isCheckTree(origin);
-        // 다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖이다(ADR-20261204 / connector-binding). 아침 브리핑만 판정 plugin 이 있는 전문 에이전트에 맡긴다.
-        if (checkTree && !checkGuard.briefingDelegateAllowed(origin, agent)) {
+        // 사건 실행과 처음 채우기 트리는 맡기지 않는다. 브리핑은 판정 plugin 이 있는 전문 에이전트에, 단추와 매일 깨우기는 판정 plugin 이 있는
+        // 에이전트에 지금의 상한 안에서 맡긴다(스펙 open-agent-tools DECISION23).
+        if (checkTree && !checkGuard.delegateAllowed(origin, agent)) {
             return rejected(Failure.CHECK_TARGET, origin, "살펴보기 트리에서 다른 에이전트에 맡기려 했다");
         }
 

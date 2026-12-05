@@ -2,7 +2,7 @@
  * 답 안 브라우저 카드의 상태와 대화의 상태 줄을 정하는 순수 함수다. 판정은 `docs/features/connectors/chat-service-connection/design.md` 의
  * 「PR5 브라우저 카드」, 「PR5 상태 줄」 이 갖는다. 이 파일은 상대 import 만 쓴다. 단위 테스트가 `node --test` 로 직접 불러서다.
  */
-import { bareName } from "./tool-label.ts";
+import { bareName } from "../../packages/shared/src/lib/tool-label.ts";
 
 const MCP_PREFIX = "mcp__";
 
@@ -63,7 +63,7 @@ export type HumanWait = "login" | "approval" | "human";
 export type CardState = "working" | "waiting" | "done";
 
 /**
- * 답이 돌거나 그 답이 띄운 화면 조작 승인이 실행 중이면 일하는 중, 끝났고 열린 사람 카드가 있으면 기다리는 중, 그 밖은 끝났어요다.
+ * 답이 돌거나 그 답이 띄운 화면 조작 승인이 실행 중이면 일하는 중, 끝났고 열린 사람 카드가 있으면 기다리는 중, 그 밖은 끝남이다.
  */
 export function cardState(
   running: boolean,
@@ -113,8 +113,10 @@ export function statusLine({
 }
 
 /** 카드의 한 줄이다. 일하는 중이면 마지막 브라우저 도구로 동사를 고른다. */
-export function cardLine(state: CardState, lastTool: string | null): string {
-  if (state === "done") return "끝났어요";
+export function cardLine(
+  state: Exclude<CardState, "done">,
+  lastTool: string | null,
+): string {
   if (state === "waiting") return "사람을 기다리는 중이에요";
   const bare = bareName(lastTool);
   if (bare === "browser_page_act") return "화면에 입력하고 있어요";

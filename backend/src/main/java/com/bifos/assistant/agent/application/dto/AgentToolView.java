@@ -1,12 +1,10 @@
 package com.bifos.assistant.agent.application.dto;
 
-import com.bifos.assistant.agent.domain.AgentToolPolicy;
-
 public record AgentToolView(
     String name,
     String label,
     String description,
-    AgentToolPolicy.Tier tier,
+    String tier,
     boolean enabled,
     boolean editable,
     boolean requiresPrivate,

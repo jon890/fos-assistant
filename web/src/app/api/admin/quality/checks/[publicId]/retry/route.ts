@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { callControlPlane } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
-import { PUBLIC_ID } from "@/lib/quality-api";
+import { PUBLIC_ID } from "@fos/admin/lib/quality-api.ts";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
 /** 관리자. 같은 기능 묶음으로 확인을 다시 시작한다. 이미 도는 확인이 있으면 그 줄이 200 으로 온다. */

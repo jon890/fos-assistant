@@ -31,17 +31,12 @@ public record ToolPolicyDecision(
     /** {@code assistant.json} 이 없어 도구를 선언하지 않는 표준 플러그인의 schema 값이다(ADR-20261101 / plugin-without-assistant-json). */
     private static final int STANDARD_SCHEMA = 3;
 
-    /** 호출이 먼저 살펴보기 트리 안에 있는지와 그 살펴보기가 쓰기 도구를 허용했는지다. 저장하지 않는다. */
+    /** 호출이 읽기 경계의 살펴보기 트리 안에 있는지다. 저장하지 않는다. */
     public enum CheckBoundary {
-        /** 살펴보기 트리 밖의 호출이다. 보통 판정을 그대로 한다. */
+        /** 읽기 경계 밖의 호출이다. 보통 판정을 그대로 한다. */
         NOT_CHECK,
-        /** 읽기 경계의 살펴보기다(ADR-080). 위험도가 {@code READ} 이고 승인 방식이 {@code none} 인 도구만 받는다. */
-        READ_ONLY,
-        /**
-         * 쓰기 도구를 허용한 살펴보기다(ADR-082). 위험도가 {@code READ} 이고 승인 방식이 {@code none} 인 도구는 받고, 나머지는 상시
-         * 허락을 보지 않고 승인 필요로 판정한다.
-         */
-        APPROVAL_ONLY
+        /** 읽기 경계의 살펴보기다(사건 실행, 아침 브리핑, 처음 채우기). 위험도가 {@code READ} 이고 승인 방식이 {@code none} 인 도구만 받는다. */
+        READ_ONLY
     }
 
 
@@ -147,11 +142,6 @@ public record ToolPolicyDecision(
         }
         if (argsBytes > MAX_ARGS_BYTES) {
             return denied(ActionDenyReason.ARGS_TOO_LARGE, policy);
-        }
-        // 쓰기를 허용한 살펴보기도 사람이 보지 않는 실행이라 웹 결과의 글이 쓰기를 부를 수 있다. 상시 허락과 선언의 승인 방식을 보지
-        // 않고 승인 줄로 보내, 사람이 승인해야만 외부에 쓴다(ADR-082). 인자 상한은 승인 줄에 원문을 두므로 그 앞에서 본다.
-        if (boundary == CheckBoundary.APPROVAL_ONLY && !readWithoutApproval) {
-            return new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, policy.risk(), policy.approval());
         }
         return new ToolPolicyDecision(ActionDecision.ALLOWED, null, policy.risk(), policy.approval());
     }

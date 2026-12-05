@@ -50,7 +50,7 @@
 
 ### 저장 판정을 출처 표시로 바꾼다(PR1)
 
-`McpCaptureJudge.directAllowed` 와 `directKnowledgeAllowed` 를 지우고 `provenanceOf(caller, origin)` 하나로 바꾼다. 지금 조건을 그대로 계산하되 저장을 막는 대신 표시를 낸다.
+`McpCaptureJudge.directAllowed` 와 `directKnowledgeAllowed` 를 지우고 `originOf(caller, origin)` 하나로 바꾼다(출처 표시와 바깥 글 여부를 함께 낸다). 지금 조건을 그대로 계산하되 저장을 막는 대신 표시를 낸다.
 
 | 표시 | 붙는 때 | 지금 판정의 자리 |
 | --- | --- | --- |
@@ -74,7 +74,7 @@
 PR1 은 새 제안을 만들지 않지만 지금 줄은 남는다. 바로 저장이 그 줄과 부딪힐 때를 정한다.
 
 - **같은 글의 제안(`PROPOSED`).** 같은 제목과 본문의 제안이 있으면 요약이 달라도 그 줄을 받아들여 이번 호출의 요약과 출처 표시로 저장한다. 지금은 요약이 다르면 받아들이지 않는다. 사람이 보지 않은 요약이 들어가는 것을 막으려던 규칙인데, 이제 모든 저장이 사람 확인 없이 들어가므로 같은 기준을 쓴다
-- **같은 key 의 지식 문서 제안.** 그 제안 줄을 이번 호출의 본문으로 고쳐 받아들인다
+- **같은 key 의 지식 문서 제안.** 본문이 같으면 받아들이고, 다르면 그 제안 줄을 지우고 이번 호출의 본문으로 새로 만든다. 고쳐 받아들이면 되돌릴 때 제안의 본문을 되살릴 길이 없다(구현 리뷰 2026-12-05)
 - **같은 글의 거절 줄(`REJECTED`).** 그 줄을 지우고 새로 만든다. 지금 결과 `REJECTED_BEFORE` 는 쓰지 않는다. 사용자가 "기억해" 라고 한 글이 예전 거절 때문에 남지 않는 일을 막는다
 - PR2 까지 화면의 검토할 기억에서 남은 제안을 받아들이거나 거절할 수 있다(스펙 DECISION42). PR2 가 화면과 API 를 지운 뒤에는 하루 정리가 남은 제안을 옮기거나 지우고, 거절 줄을 지운다(아래 "하루 정리")
 
@@ -113,6 +113,8 @@ PR1 은 새 제안을 만들지 않지만 지금 줄은 남는다. 바로 저장
 - 작업 지식 설계의 `task_knowledge_write` 도 개인 항목을 저장하기 전에 같은 검사를 부른다(아래 "다른 기능과의 의존")
 - 지시에도 같은 규칙을 적는다. 코드 검사는 지시를 놓친 경우를 막는 마지막 자리다
 - 화면에서 사람이 쓰는 글은 검사하지 않는다
+- 글은 NFKC 로 바꿔 전각 숫자를 같은 숫자로 보고, 숫자 사이의 공백, 점, 하이픈을 빼고 자릿수를 센다. 비밀번호 이름 뒤에는 공백, 조사(가, 를 등), `is` 를 받고, 값은 한글이 아닌 4자 이상이며 숫자나 기호를 하나 넣어야 한다
+- 한글로 쓴 숫자("일이삼사")와 이름 없이 값만 준 비밀번호는 모양으로 막지 않고 지시에 맡긴다. 감수할 위험이다(독립 verify 2026-12-04)
 
 ### 바로 지우기와 되돌리기(PR1)
 
@@ -412,7 +414,7 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 
 | 바뀌는 규칙 | 고칠 곳 | 언제 |
 | --- | --- | --- |
-| 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 에이전트는 허용된 collection 만 받는다(하루 정리 예외), 옛 기억은 대체 표시로 남긴다 | [ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md), [ADR-20261204 / memory-direct-save](../../../adr/ADR-20261204-memory-direct-save.md), [ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md), [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md), [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md), [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md), [ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md), [ADR-20261202 / memory-supersede](../../../adr/ADR-20261202-memory-supersede.md) 의 개정 줄과 목록 상태 칸 | 이 설계 PR |
+| 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 에이전트는 허용된 collection 만 받는다(하루 정리 예외), 옛 기억은 대체 표시로 남긴다 | [ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md), [ADR-20261204 / memory-direct-save](../../../adr/archive/ADR-20261204-memory-direct-save.md), [ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md), [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md), [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md), [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md), [ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md), [ADR-20261202 / memory-supersede](../../../adr/ADR-20261202-memory-supersede.md) 의 개정 줄과 목록 상태 칸 | 이 설계 PR |
 | memory-direct-save 전체 대체 | 그 ADR 의 status 를 `superseded` 로 바꾸고 `archive/` 로 옮기며 그 ADR 을 지금 근거로 가리키는 문서와 코드 주석을 [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md) 로 바꾼다 | PR1(코드가 바뀌는 때) |
 | 기억의 "바로 저장 판정", "도구 계약(Memory)", "지식 문서", "대화에 보이는 것", "기억 화면" | [기억 README](../memory/README.md) | PR1, PR2 |
 | 기억의 "요약 구역", "합치기", "기억의 대체" | [기억 README](../memory/README.md) | PR2 |

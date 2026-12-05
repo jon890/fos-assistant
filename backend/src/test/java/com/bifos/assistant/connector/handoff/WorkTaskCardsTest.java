@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
@@ -20,6 +21,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -94,6 +96,9 @@ class WorkTaskCardsTest {
 
     @Autowired
     TestClock clock;
+
+    @Autowired
+    BrowserTurns browserTurns;
 
     private AppUser owner;
     private Agent agent;
@@ -335,6 +340,25 @@ class WorkTaskCardsTest {
         clock.advance(Duration.ofSeconds(31));
 
         assertThat(onlyCard().workTitle()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("브라우저 대기 줄의 한 줄은 차례 줄에서 읽은 앞에 선 수다")
+    void browserWaitLineShowsAhead() {
+        List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of()));
+        AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
+        running(rows.getFirst(), run);
+        jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT', paused_at = ? WHERE id = ?", Timestamp.from(NOW), rows.get(1).id());
+        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), true);
+        browserTurns.enqueueBlocked(owner.id(), BrowserTurnKeys.subtask(rows.get(1).id()));
+
+        TaskCardView card = onlyCard();
+
+        assertThat(card.state()).isEqualTo(TaskCardState.RUNNING);
+        SubtaskLineView waiting = card.subtasks().get(1);
+        assertThat(waiting.state()).isEqualTo(SubtaskLineState.BROWSER_WAIT);
+        assertThat(waiting.progress().text()).isEqualTo("브라우저 차례를 기다려요 · 앞에 1건");
     }
 
 

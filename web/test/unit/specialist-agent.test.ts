@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { BoundAgent } from "../../src/lib/connection.ts";
+import type { BoundAgent } from "../../packages/shared/src/lib/connection.ts";
 import {
   DETACH_LOCKED_REASON,
   createdMessage,
   detachOption,
   specialistDraft,
 } from "../../src/lib/specialist-agent.ts";
-import { AGENT_ICONS } from "../../src/lib/agent-badge.ts";
+import { AGENT_ICONS } from "../../packages/shared/src/lib/agent-badge.ts";
 
 function bound(agentName: string): BoundAgent {
   return {

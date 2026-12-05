@@ -138,7 +138,7 @@
   --code-function: #0369a1;
   --code-type: #9f1239;
   --code-comment: #5f6b7a;
-  /* 에이전트 이름표의 색이다. 이름은 backend 의 AgentColor 와 web/src/lib/agent-badge.ts 가 같이 갖는다 */
+  /* 에이전트 이름표의 색이다. 이름은 backend 의 AgentColor 와 공용 패키지의 agent-badge.ts 가 같이 갖는다 */
   --agent-violet-soft: #ece6ff;
   --agent-violet: #4c2fc9;
   --agent-blue-soft: #e3edfd;
@@ -266,6 +266,13 @@ html {
 /* 시트는 문서 끝에 그려지므로 탭 바의 속성으로는 알 수 없어 body 가 시트를 가졌는지로 본다. */
 body:has([data-slot="sheet-content"]) [data-tab-bar] {
   display: none;
+}
+
+/* 카드 자리의 원격 화면(넘기기, 브라우저 카드, 로그인 카드)이 1024px 미만에서 전체 화면으로 덮는 동안 탭 바를 숨긴다. 화면이 폭과 높이를 다 쓴다. */
+@media (width < 1024px) {
+  body:has([data-card-screen]) [data-tab-bar] {
+    display: none;
+  }
 }
 
 /* 아이폰에서 키보드가 올라와 있는 동안 화면 틀을 보이는 화면에 맞춰 아래 탭 바가 키보드 바로 위에 붙게 한다. */

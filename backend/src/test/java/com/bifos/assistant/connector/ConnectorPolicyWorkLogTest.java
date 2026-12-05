@@ -55,7 +55,18 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
+import java.time.Duration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -102,6 +113,12 @@ class ConnectorPolicyWorkLogTest {
     ConnectorPolicyService policies;
     @Autowired
     ConnectorActionService service;
+
+    @Autowired
+    ConnectorApprovalRows approvalRows;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
     @Autowired
     ConnectorWorkLogs workLogs;
     @Autowired
@@ -309,10 +326,17 @@ class ConnectorPolicyWorkLogTest {
         var check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
         check.attachRoot(run.id(), session);
         checkId = checks.save(check).id();
-        var answer = policies.decide(PROFILE, session, session, "call_" + UUID.randomUUID(), "mcp__demo__" + WRITE, WRITE, "{\"text\":\"안녕\"}");
-        assertThat(answer.allowed()).isFalse();
-        assertThat(answer.actionId()).isNotNull();
-        return answer.actionId();
+        // 지금은 승인 줄을 새로 만드는 판정이 없어 배포 전에 만들어진 승인 줄을 직접 저장한다.
+        var connection = connections.findByUserIdAndConnectorId(owner.id(), DEMO).orElseThrow();
+        Instant now = Instant.now();
+        var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
+        String args = "{\"text\":\"안녕\"}";
+        var row = ConnectorAction.decided(connection, run.agentId(), run, "mcp__demo__" + WRITE, WRITE,
+            decision, false, Sha256.hex(UUID.randomUUID().toString()), Sha256.hex(args), now);
+        row.awaitApproval(now.plus(Duration.ofHours(24)));
+        return new TransactionTemplate(transactionManager)
+            .execute(status -> approvalRows.storePending(row, args, ConnectorToolPolicies.find(DECLARING, WRITE), now))
+            .publicId();
     }
 
 

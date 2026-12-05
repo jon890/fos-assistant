@@ -93,7 +93,7 @@ PR2 는 안정 셋의 `assistant.json` 만 바꾸므로 그 셋의 버전을 올
 
 | 자리 | 바뀌는 것 |
 | --- | --- |
-| `web/src/lib/connection.ts` | `ConnectorSummary` 에 `tier?: "stable" \| "experimental"` |
+| `web/packages/shared/src/lib/connection.ts` | `ConnectorSummary` 에 `tier?: "stable" \| "experimental"` |
 | `web/src/lib/connection-route.ts` 의 `safeSummary` | `item.tier === "stable" ? "stable" : "experimental"` 로 복사한다. 옛 응답에는 칸이 없어 모두 실험이다 |
 | `web/src/components/connector/connector-catalog.tsx` | 플러그인을 "안정", "실험" 구역으로 나누고 위쪽에 두 탭을 둔다 |
 

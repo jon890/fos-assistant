@@ -109,6 +109,24 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int pause(@Param("id") Long id, @Param("startedAt") Instant startedAt, @Param("now") Instant now);
 
 
+    /** 그 시도의 실행이 브라우저 차례에 막혀 끝났다. 4자리에서 빠지고 차례가 오면 다시 줄 선다(설계 「브라우저 차례(PR3)」). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'BROWSER_WAIT', s.pausedAt = :now, s.updatedAt = :now
+            where s.id = :id and s.status = 'RUNNING' and s.updatedAt = :startedAt
+            """)
+    int waitBrowser(@Param("id") Long id, @Param("startedAt") Instant startedAt, @Param("now") Instant now);
+
+
+    /** 브라우저 차례가 온 줄을 앞에 다시 줄 세운다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.resumedAt = :now, s.updatedAt = :now
+            where s.id = :id and s.status = 'BROWSER_WAIT'
+            """)
+    int resumeBrowserWait(@Param("id") Long id, @Param("now") Instant now);
+
+
     /** 기다림이 모두 끝난 멈춘 줄을 앞에 다시 줄 세운다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

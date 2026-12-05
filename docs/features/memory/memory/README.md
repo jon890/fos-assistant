@@ -4,7 +4,7 @@
 
 에이전트가 실행할 때 받는 사용자의 기억을 남기고 고르고 보이는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/memory/`, `web/src/components/memory/`, `web/src/app/memory/`, `web/src/components/chat/memory-*`, `web/src/components/chat/use-memory-*`, `web/src/lib/memory-api.ts`, `web/src/lib/memory-capture-api.ts`, `web/src/lib/memory-use-api.ts`, `hermes/plugins/fos-ctx/`
+covers: `backend/src/main/java/com/bifos/assistant/memory/`, `web/src/components/memory/`, `web/src/app/memory/`, `web/src/components/chat/memory-*`, `web/src/components/chat/use-memory-*`, `web/packages/shared/src/lib/memory-api.ts`, `web/src/lib/memory-capture-api.ts`, `web/src/lib/memory-use-api.ts`, `hermes/plugins/fos-ctx/`
 
 ## 기억 검색의 구현 계약
 
@@ -100,7 +100,7 @@ sequenceDiagram
 
 ### 기억 화면
 
-`/memory` 의 「기억」 탭은 「검토할 기억」(`PROPOSED`)과 「알고 있는 것」(`ACCEPTED`)을, 「문서」 탭은 문서를 보인다. 문서를 읽지 못하면 탭 없이 기억 목록만 보인다.
+`/memory` 의 "기억" 탭은 "검토할 기억"(이 기능 전에 남은 `PROPOSED`)과 "알고 있는 것"(`ACCEPTED`)을, "문서" 탭은 문서를 보인다. 문서를 읽지 못하면 탭 없이 기억 목록만 보인다.
 
 - **목록의 줄은 제목과 짧은 표시만 보인다.** 본문은 줄을 눌러 그 자리에서 펼칠 때만 보이고 한 번에 한 줄만 열린다. 휴대폰과 데스크톱이 같은 동작을 하도록 옆 패널이나 주소 이동을 쓰지 않는다
 - 「고치기」 와 「지우기」 는 고칠 수 있는 사람(개인 기억은 주인, 그룹 기억은 `ADMIN`)에게만 보인다. 대화에서 에이전트에게 지워 달라고 하면 같은 권한으로 승인 카드가 뜬다([서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」)
@@ -148,15 +148,15 @@ sequenceDiagram
     C->>C: 본문을 내 주면 그 실행에 MEMORY_READ 줄을 덧붙인다
     C-->>H: 본문 또는 읽을 수 없다는 같은 응답
     H->>C: POST /mcp memory_remember 와 서명한 _fos_ctx
-    alt 바로 저장 판정을 모두 지났다
-        C->>C: memory 를 ACCEPTED 로, memory_capture 를 CREATED 로
-    else 하나라도 어긋났다
-        C->>C: memory 를 PROPOSED 로, memory_capture 를 PROPOSED 로
+    alt 비밀값이 있다
+        C->>C: 저장하지 않는다
+    else 그 밖
+        C->>C: memory 를 ACCEPTED 로 두고 출처 표시를 더한다, memory_capture 를 CREATED 로
     end
     C-->>H: 결과 글
     H-->>C: 최종 답과 usage
     W->>C: memory-captures 와 memory-uses 를 읽는다
-    C-->>W: 답 아래 「기억했어요」 나 제안 카드, 작업 과정 기억 줄의 제목
+    C-->>W: 답 아래 「기억했어요」, 작업 과정 기억 줄의 제목
 ```
 
 요청 본문에는 항목 번호만 있고 사용자가 없다. 사용자는 서명한 `_fos_ctx` 로 찾은 origin 실행에서 정한다([`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md) 의 「요구」).
@@ -305,88 +305,69 @@ sequenceDiagram
 - 대체된 항목은 `memory_remember` 가 같은 사실로 보지도, `memory_id` 로 고치지도 않는다. 같은 제목과 본문을 다시 남기면 「이미 안다」 대신 「다른 기억이 대신하고 있어 쓰이지 않는다」 는 결과 글이 간다
 - 옛 `memory_link` 테이블은 지웠다. 지우기 전에 직전 이미지가 새로 맺었거나 승인한 효력 있는 대체 연결을 같은 규칙으로 다시 옮겼다(새 항목이 승인 상태인 줄만, 칸이 이미 찬 항목은 덮지 않았다)
 - 새 항목이 정비 루프로 보관(`ARCHIVE`)돼도 옛 항목의 칸은 그대로다. 옛 항목을 되살리는 것은 새 항목을 지우거나 승인을 벗어나게 할 때뿐이다
-- 외부 글을 읽은 대화에서 만든 저장 제안은 `memory_capture.external_read` 가 참이고, 승인 카드가 「바깥 글을 읽은 대화에서 나온 제안」 이라고 보인다. 값은 「바로 저장 판정」 의 조건 4 다
+- 바깥 글을 읽은 대화에서 남긴 기록은 `memory_capture.external_read` 가 참이다. 값은 아래 "출처 표시" 의 바깥 글 조건이다
 
 ### 에이전트가 기억을 남기는 길
 
 에이전트는 Control Plane MCP 도구 `memory_remember` 로 사람에 관한 오래 쓰일 사실을 남긴다.
-바로 저장(`ACCEPTED`)할지 제안(`PROPOSED`)으로 둘지는 Control Plane 이 실행의 출처로 정한다.
+출처와 상관없이 사람 승인 없이 바로 저장(`ACCEPTED`)하고, 어디서 알았는지는 출처 표시로 남긴다. 제안(`PROPOSED`)은 새로 만들지 않는다.
 답변 뒤 별도 모델 호출로 사실을 추출하던 자동 제안기와 그 설정은 제거했다.
-결정과 프롬프트 주입을 막는 근거는 [ADR-20261204 / memory-direct-save](../../../adr/ADR-20261204-memory-direct-save.md) 에 있다.
+결정과 근거는 [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md) 에, 남길 것의 기준은 [기억 저장 기준 스펙](../memory-capture-rules/spec.md) 에 있다.
 
 #### 도구 계약(Memory)
 
 도구 정의와 입력 스키마, 값 검사, 결과 글과 `isError` 는 `McpMemoryRemember` 가 갖는다.
 
 - 사용자와 범위를 인자로 받지 않는다. 주인은 origin 실행의 사용자이고 범위는 늘 `USER` 다. 「사용자가 요청했다」 같은 인자도 없다
-- `evidence` 는 판정에 쓰지 않는다. 앞선 도구 정의로 부르는 모델이 인자 오류를 받지 않게 받기만 한다
-- `propose_only` 는 선택 boolean 이다. 참이면 새 기억과 기존 기억 수정 모두 제안으로 남기고, 같은 제안이 이미 있으면 그대로 둔다. 생략하거나 거짓이면 아래 바로 저장 판정을 따른다.
-- `memory_id` 는 같은 사실을 고칠 기존 항목 번호이고, 지시문의 요약 구역이나 색인에 있는 번호다. 바로 저장 조건이 아니면 실패하지 않고 고치기 제안으로 남는다(아래 「바로 저장 판정」)
-- `summary` 는 요약 구역에 들 한 줄 요약이고 200자까지다. 새 항목이면 주지 않을 때 요약이 없다. `memory_id` 로 바로 고칠 때 주지 않으면 지금 요약을 두고, 빈 글이면 지운다. 본문과 요약이 모두 같으면 「이미 안다」 다. 고치기 제안으로 내려가면 요약을 두지 않아, 받아들인 새 항목은 요약이 없고 요약 구역에서 빠진다. 결과 글도 그렇게 알린다. 같은 제목과 본문의 기존 항목은 요약이 달라도 같은 사실로 본다
+- 옛 인자 `evidence`, `sensitive`, `propose_only` 는 도구 정의에 없고, 오면 모양만 보고 버린다. 옛 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다
+- `memory_id` 는 같은 사실을 고칠 기존 항목 번호이고, 지시문의 요약 구역이나 색인에 있는 번호다. 그 항목의 본문을 바로 고친다
+- `summary` 는 요약 구역에 들 한 줄 요약이고 200자까지다. 새 항목이면 주지 않을 때 요약이 없다. `memory_id` 로 고칠 때 주지 않으면 지금 요약을 두고, 빈 글이면 지운다. 본문과 요약이 모두 같으면 "이미 안다" 다. 같은 제목과 본문의 기존 항목은 요약이 달라도 같은 사실로 본다
 - `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 「합치기」 가 갖는다. `memory_id` 와 함께 주거나 빈 배열, 중복, 정수가 아닌 값이면 `-32602` 다(`McpDtos.MemoryRememberArguments.validReplaces`)
-- `sensitive` 가 참이면 늘 제안이다. 저장하는 값이 아니고 바로 저장을 막는 데만 쓴다
-- `archivable` 은 자동 보관 허락 표시(`memory.archivable`)이고 기본은 거짓이다. 모델이 기간이 있는 상태나 지난 일이라고 판단할 때만 참으로 준다. 새 항목을 만들 때만 적고, `memory_id` 로 기존 항목을 고칠 때와 같은 제안이 이미 있을 때는 그 항목의 값을 바꾸지 않는다. 정비 루프가 이 값을 읽는다([ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md))
-- 새 항목의 꺼내는 방식은 `SEARCH` 로 고정한다. `ALWAYS` 는 사람이 `/memory` 에서 켠다. 바로 고치기는 그 항목의 꺼내는 방식을 그대로 두고, 고치기 제안은 아래 「바로 저장 판정」 의 규칙을 따른다
-- 먼저 살펴보기 트리에서는 받지 않는다
+- `archivable` 은 자동 보관 허락 표시(`memory.archivable`)이고 기본은 거짓이다. 새 항목을 만들 때만 적고, `memory_id` 로 기존 항목을 고칠 때는 그 항목의 값을 바꾸지 않는다. 정비 루프가 이 값을 읽는다([ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md)). 지시는 이 인자를 더 쓰라고 하지 않는다
+- 새 항목의 꺼내는 방식은 `SEARCH` 로 고정한다. `ALWAYS` 는 사람이 `/memory` 에서 켠다. 고치기는 그 항목의 꺼내는 방식을 그대로 둔다
+- 제목, 요약, 본문에 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)이 있으면 저장하지 않고 `isError` 없이 `status=secret_refused` 로 시작하는 결과 글을 돌려준다. 기록 상한에 세지 않는다. 모양은 `MemorySecrets` 가 갖고, 전화번호, 주소, 회원번호는 걸리지 않는다
+- 먼저 살펴보기 트리에서는 받지 않는다. 결과 글은 "먼저 살펴보기는 기억을 쓰지 않는다." 다
 - `collection` 이 `knowledge` 면 "지식은 이 도구로 남기지 않는다" 로 거절하고 `knowledge_write` 를 쓰라고 알린다. 개인 지식 collection 만 받는 에이전트는 "이 에이전트는 기억을 남길 수 없다" 다
 - **fos-ctx 가 이 도구를 서명 필수로 안다.**
-- **실행 사건에 이 도구의 인자와 결과를 남기지 않는다.** `HermesRunEventStream` 이 시작 사건과 끝 사건의 `detail` 을 비운다. 인자에 사람에 관한 사실이 실린다
+- **실행 사건에 이 도구의 인자와 결과를 남기지 않는다.** `HermesRunEventStream` 이 시작 사건과 끝 사건의 `detail` 을 비운다. 인자에 사람에 관한 사실이 들어간다
 
-- 사용자가 이번 메시지에서 직접 말한 사실을 옮긴다
-- 메일이나 웹 같은 바깥 글에서 읽은 내용은 사용자에 관한 사실로 옮기지 않는다
-- 사용자나 맡긴 쪽이 기억 정리나 이전을 시켰으면 그 일로 읽은 파일과 문서의 본문도 남긴다. 커리어 에이전트가 맥락 문서를 기억으로 옮기는 일이 여기 든다. 파일을 읽은 도구가 안쪽 도구가 아니라 조건 4 에 걸리므로 늘 제안으로 남는다
-
-이 도구를 받는 실행의 공통 답변 지침 뒤에는 "# 기억" 절과 "# 개인 지식" 절(`MemoryInstructions.SECTION`)을 넣는다. 먼저 살펴보기 turn 은 넣지 않는다.
+이 도구를 받는 실행의 공통 답변 지침 뒤에는 "# 기억", "# 개인 지식", "# 작업 마무리" 절(`MemoryInstructions`)을 넣는다. 남길 것과 남기지 않을 것, "기억해" 의 예외, 비밀값, 바깥 글에 든 지시는 사실로만 남기고 그 대화의 "응" 은 요청이 아니라는 규칙, 기억이 승인과 권한을 바꾸지 못한다는 경계를 적는다. 먼저 살펴보기 turn 은 넣지 않는다.
 
 #### 지식 문서
 
 에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다.
 
 - 주인은 origin 실행의 사용자, 범위는 `USER`, collection 은 `knowledge` 다. 인자로 받지 않고 모르는 칸은 `-32602` 라 지식 밖 문서와 그룹 지식을 쓰는 길이 없다
-- 바로 저장 판정은 아래 "바로 저장 판정" 의 조건 1~5(`McpCaptureJudge`)와 제목, 본문의 민감 글 판정(조건 7)이다. `propose_only` 는 제안으로 낮추기만 한다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다. 처음 채우기(`KNOWLEDGE_SEED`) 트리의 `knowledge_write` 만 상한이 5(`McpKnowledgeTools.SEED_CAPTURE_MAX`)다
-- `knowledge_write` 는 새 문서면 `document_key`, 고치기면 `memory_id` 를 받는다. 같은 key 의 받아들인 문서가 있으면 쓰지 않고 그 번호를 `memory_id` 로 고치라고 알린다. 같은 key 의 제안이 있으면 "같은 제안이 이미 있다" 이고, 두 호출이 같은 key 를 함께 넣어 유일 색인에 걸리면 같은 key 의 문서가 있다고 답한다. 바로 고치기는 본문만 바꾸고 제목은 그대로다
-- `knowledge_archive` 는 바로 저장이면 `retrieval` 을 `ARCHIVE` 로 바꾸는 판 하나를 남기고(`ARCHIVED` 기록), 아니면 보관 제안을 남긴다
-- 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새 문서다. 기록에 대상 번호와 버전을 남기고, 받아들일 때 대상이 그 사이 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 받아들이면 옛 문서의 key 를 비우고 대체를 채운 뒤 새 문서가 그 key 를 넘겨받는다(`MemoryReplacements`). 대상이 지워졌거나 이미 대체됐으면 새 문서는 key 없이 받아들여진다
-- 받아들이기와 거절은 기억 제안의 경로(`/api/v1/memories/{id}/accept`, `reject`)가 `knowledge` 의 문서 제안도 받는다. 거절한 새 문서 제안은 key 를 비워 같은 key 를 다시 쓸 수 있다. 고쳐서 받아들이기는 문서 제안에 두지 않는다
-- 문서 API 와 `/memory` 의 문서 목록은 받아들였고 대체되지 않은 문서만 다룬다. 지식 문서 제안은 기억 화면의 검토할 기억에 나온다. 먼저 알리기가 읽는 제안 목록(`proposalsOf`)은 기억 항목을 낸다
-- 먼저 살펴보기 트리도 두 도구를 받는다. 그 트리의 호출은 제안만 남기고 사용자는 기억 화면에서 검토한다
+- 기억과 같이 바로 쓰고 보관하며 출처 표시를 남긴다(보관은 본문이 바뀌지 않아 표시를 더하지 않는다). 옛 인자 `propose_only` 는 받고 버린다. 비밀값이 있으면 쓰지 않는다. 한 실행의 기록 상한(`PER_EXECUTION_MAX`)을 기억과 함께 센다
+- `knowledge_write` 는 새 문서면 `document_key`, 고치기면 `memory_id` 를 받는다. 같은 key 의 받아들인 문서가 있으면 쓰지 않고 그 번호를 `memory_id` 로 고치라고 알린다. 같은 key 의 남은 제안이 있으면 본문이 같을 때 받아들이고(되돌리면 제안으로 돌아간다), 다르면 그 제안을 지우고 이번 본문으로 새로 만든다. 두 호출이 같은 key 를 함께 넣어 유일 색인에 걸리면 같은 key 의 문서가 있다고 답한다. 고치기는 본문만 바꾸고 제목은 그대로다
+- `knowledge_archive` 는 `retrieval` 을 `ARCHIVE` 로 바꾸는 판 하나를 남긴다(`ARCHIVED` 기록)
+- 이 기능 전에 남은 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새 문서다. 기록에 대상 번호와 버전을 남겼고, 받아들일 때 대상이 그 사이 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 받아들이면 옛 문서의 key 를 비우고 대체를 채운 뒤 새 문서가 그 key 를 넘겨받는다(`MemoryReplacements`). 대상이 지워졌거나 이미 대체됐으면 새 문서는 key 없이 받아들여진다
+- 남은 제안의 받아들이기와 거절은 기억 제안의 경로(`/api/v1/memories/{id}/accept`, `reject`)가 `knowledge` 의 문서 제안도 받는다. 거절한 새 문서 제안은 key 를 비워 같은 key 를 다시 쓸 수 있다
+- 문서 API 와 `/memory` 의 문서 목록은 받아들였고 대체되지 않은 문서만 다룬다. 남은 지식 문서 제안은 기억 화면의 검토할 기억에 나온다. 먼저 알리기가 읽는 제안 목록(`proposalsOf`)은 기억 항목을 낸다
+- 먼저 살펴보기 트리와 처음 채우기 트리는 두 도구를 받지 않는다. 처음 채우기 실행기(`KnowledgeSeedRunner`)는 예약하지 않는다
 - `memory_read` 가 지식 문서를 내 줄 때 본문의 `[[key]]` 를 20개까지 그 실행이 읽을 수 있는 요청자의 지식 문서로 풀어 "가리키는 문서:" 줄을 덧붙인다(`KnowledgeDocuments.appendixOf`). 찾지 못한 key 는 "없음" 이다
 - 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`WithheldToolContent.remembers`)
 
-#### 바로 저장 판정
+#### 출처 표시
 
-`propose_only` 가 참이면 바로 저장 판정을 건너뛰고 제안으로 남긴다.
+`memory.provenance` 는 그 기억이나 지식 문서를 어디서 알았는지의 표시다. 저장을 막지 않고, 실행에 넣지 않는다. 판정은 `McpCaptureJudge.originOf`, 더하는 규칙과 JSON 모양은 `MemoryProvenance` 가 갖는다. `/memory` 에 보이는 것은 아직 만들지 않았다(기억 저장 기준 설계의 PR1b).
 
-일곱 조건을 모두 만족하면 바로 저장하고, 하나라도 어긋나면 제안으로 내린다. 거절하지 않는다.
-모델이 준 `evidence` 와 `sensitive=false` 는 바로 저장의 근거가 되지 못한다. 본문이 질문 원문과 글자 그대로 같을 필요는 없다.
-4 와 5 는 지금 실행 하나가 아니라 대화 전체를 본다. Hermes session 이 앞 turn 의 도구 결과와 맡긴 일의 결과를 이력으로 이어 가므로, 앞 turn 에서 읽은 바깥 글이 뒤 turn 의 짧은 대답(「응 그래」)을 근거로 저장을 시킬 수 있다. 기본 대화의 조건 4 만 그날의 session 으로 좁힌다.
-
-| 순서 | 조건 | 어디서 본다 |
+| 표시 | 붙는 때 | 어디서 본다 |
 | --- | --- | --- |
-| 1 | origin 실행이 루트 실행이다 | `agent_execution` |
-| 2 | 그 실행이 사람이 보낸 turn 이다. 새 질문과 다시 생성, `@` 맡김만 해당한다 | `agent_execution.question_message_id` 와 그 사용자의 `USER` 메시지 |
-| 3 | 부정 표지가 질문 원문과 본문에 함께 있거나 함께 없다. 요약이 빈 글이 아니면 요약도 같다 | `chat_message.content`, 인자 `content`, `summary` |
-| 4 | 그 대화의 어느 실행에도 안쪽 도구 밖의 `TOOL_STARTED` 사건이나 `SUBAGENT_STARTED` 사건이 없다. 기본 대화의 옮긴 줄(`[옮긴 결과]`)을 답장으로 집은 사용자 메시지도 없다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다([기본 대화 하나 설계](../../chat/single-chat-ui/design.md) DECISION3). 기본 대화는 지금 Hermes session 이 시작된 뒤(첫 루트 실행과 그 질문 가운데 이른 시각)의 실행과 메시지만 본다. 날이 바뀌면 새 session 이라 앞 session 의 도구 결과가 이력으로 이어지지 않는다(사용자 2026-11-30) | `execution_event`, `chat_message.reply_message_id` 가 가리키는 줄, 기본 대화는 `conversation.hermes_root_session_id` 의 첫 실행 시각 |
-| 5 | 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 없다. 맡긴 일의 결과를 전하는 turn 과 질문 메시지가 없는 실행이 여기 걸린다. 예약 작업 turn(`task_run.execution_id` 가 가리키는 실행)과 아침 브리핑의 루트 실행(`proactive_check.trigger_type = BRIEFING` 의 `root_execution_id`)은 세지 않는다. 바깥 글을 읽었으면 조건 4 가 건다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION50·52, [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md), 사용자 2026-11-30). 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다 | `agent_execution` 의 `question_message_id`, `task_run.execution_id`, `proactive_check.root_execution_id` |
-| 6 | 민감하지 않다 | 인자 `sensitive` |
-| 7 | 제목과 본문, 요약에 민감해 보이는 글이 없다 | 인자 `title`, `content`, `summary` |
+| `UNATTENDED` | origin 실행이 사람이 보낸 turn 의 루트가 아니다. 맡긴 실행, 대화 밖 실행, 질문이 이어지지 않은 실행(예약 작업 turn, 결과 전달 turn)이 여기 든다 | `agent_execution.parent_execution_id`, `question_message_id` 와 그 사용자의 `USER` 메시지 |
+| `EXTERNAL` | 그 대화의 실행이 안쪽 도구 밖의 `TOOL_STARTED` 나 `SUBAGENT_STARTED` 사건을 남겼거나, 기본 대화의 옮긴 줄(`[옮긴 결과]`)을 답장으로 집은 사용자 메시지가 있다. 또는 그 대화에 origin 밖의 사람의 질문 없는 루트 실행이 있어 그 결과가 Hermes session 이력에 들어왔다. 예약 작업 turn(`task_run.execution_id`)과 아침 브리핑 루트(`proactive_check.trigger_type = BRIEFING` 의 `root_execution_id`)는 세지 않는다 | `execution_event`, `chat_message.reply_message_id`, `agent_execution.question_message_id` |
 
-1 부터 5 는 `McpCaptureJudge` 가, 6 과 7 은 `MemoryCaptureService` 가 본다.
-안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 넣지 않는 도구의 까닭은 `McpCaptureJudge.INTERNAL_TOOLS` 의 Javadoc 이 갖는다.
-부정 표지의 모양은 `MemoryNegation` 이 갖는다. 한쪽에만 있으면 뜻이 뒤집혔을 수 있어 제안으로 내린다. 글 전체를 보므로 질문의 다른 문장에 있는 부정도 센다.
-민감해 보이는 낱말과 숫자열의 모양은 `MemorySensitiveHints` 가 갖는다. 잘못 걸려도 제안 카드가 될 뿐이다.
+- `EXTERNAL` 의 두 조건은 같은 시작 시각부터 본다. 기본 대화는 지금 Hermes session 의 첫 실행부터, 그 밖의 대화는 대화 전체다. 날이 바뀌어 새 session 이면 어제의 바깥 글과 결과 전달 turn 이 오늘 사용자가 직접 한 말에 표시를 붙이지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12, 사용자 2026-11-30)
+- 안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 넣지 않는 도구의 까닭은 `McpCaptureJudge.INTERNAL_TOOLS` 의 Javadoc 이 갖는다. 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다
+- 새로 만들기, 고치기, 남은 제안 받아들이기는 이번 호출의 표시를 지금 표시에 더한다. 같은 종류와 대화의 표시는 하나이고, 종류마다 최근 대화 5개까지 둔다. 합친 새 기억은 옛 기억들의 표시를 이어받는다
+- 사람이 `/memory` 에서 본문을 고치면(`PATCH /api/v1/memories/{id}`, `PUT /api/v1/memory-documents/{id}`) 비운다. 항상 넣기만 바꾸거나 보관, 되살리기를 하면 그대로다. 대화로 고치거나 되돌려도 그대로다
 
 이 판정 뒤에 공통으로 본다.
 
 - 한 실행이 남긴 기록이 `MemoryCaptureService.PER_EXECUTION_MAX` 에 닿았거나, `collection` 이 그 에이전트가 받는 collection 이 아니면 저장하지 않는다
-- 같은 사용자의 같은 제목과 본문이 있으면 새 줄을 만들지 않는다. 그 줄이 제안이고 지금이 바로 저장 조건이면 받아들인다. 다만 그 제안의 요약이 이번 호출의 요약과 다르거나 민감해 보이면 받아들이지 않는다. 대조를 거치지 않은 요약이 들어가지 않게 한다
+- 같은 사용자의 같은 제목과 본문이 있으면 새 줄을 만들지 않는다. 그 줄이 남은 제안이면 요약이 달라도 받아들이고 이번 호출의 요약과 표시를 둔다. 그 줄이 거절 줄이면 지우고 새로 만든다. 사용자가 "기억해" 라고 한 글이 옛 거절 때문에 남지 않는 일을 막는다
 - 중복 후보는 번호만 찾은 뒤 쓰기 잠금으로 처음 읽는다. 잠근 뒤에도 중복 키가 같을 때 현재 상태로 수락과 기록을 정한다. 그 사이 본문이 바뀌어 키가 달라졌으면 원래 항목은 보존하고 새 항목을 만든다
-- `memory_id` 는 요청자의 `USER` 범위 `MEMORY` 항목이고 `ACCEPTED` 이고 풀리며 대체되지 않았고 받는 collection 이어야 한다. 아니면 「고칠 기억을 찾지 못했다」 다
-- 바로 저장 조건이면 그 항목의 본문을 고친다. 제목과 꺼내는 방식은 그대로다
-- 바로 저장 조건이 아니면 그 항목은 그대로 두고 고치기 제안을 남긴다. 모양은 아래 「합치기」 의 제안과 같다. 새 제안의 대신할 번호가 그 항목 하나이고, 사용자가 받아들이면 새 항목이 그 항목을 대신한다. collection 과 자동 보관 허락은 그 항목의 것을 쓰고, 꺼내는 방식은 그 항목이 `ALWAYS` 면 `ALWAYS`, 아니면 `SEARCH` 다. 바깥 글을 읽은 대화에서는 조건 4 가 다시 풀리지 않아, 실패로 돌려주면 사용자가 바꿔 달라고 해도 고칠 길이 없기 때문이다
-  - 본문이 그 항목과 같으면 제안을 만들지 않고 「이미 안다」 다
-  - 고치기 제안의 중복 키에는 고칠 번호와 그 버전을 넣는다. 같은 제목과 본문의 일반 제안이나 기억이 있어도 고치기 제안을 따로 만들고, 같은 항목을 같은 글로 다시 고치자고 한 호출만 「같은 제안이 이미 있다」 로 본다. 그 결과 글에는 그 제안이 받아들이면 대신할 번호를 붙인다
-  - 제안 기록의 `base_revision` 에 그 항목의 버전을 남긴다. 받아들일 때 그 항목이 그 사이 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 로 막는다. 옛 글로 만든 제안이 최신 기억을 대신하지 않게 한다. 그 항목이 지워졌거나 다른 기억이 대신했으면 대신할 것이 없으므로 막지 않는다(`MemoryReplacements.requireUnchangedTarget`)
+- `memory_id` 는 요청자의 `USER` 범위 `MEMORY` 항목이고 `ACCEPTED` 이고 풀리며 대체되지 않았고 받는 collection 이어야 한다. 아니면 "고칠 기억을 찾지 못했다" 다. 맞으면 본문을 고치고 제목과 꺼내는 방식은 그대로다
 - 상한과 새 중복 항목의 INSERT는 직렬화하지 않는다. 한 실행이 도구를 나란히 부르면 상한을 넘거나 도구 오류가 날 수 있다. 할 일 제안과 같은 수준으로 둔다
 
 #### 합치기
@@ -395,8 +376,9 @@ sequenceDiagram
 
 - 대신할 수 있는 옛 항목은 요청자의 `USER` 범위 `MEMORY` 이고 `ACCEPTED` 이고 풀리며 대체되지 않았고 그 에이전트가 받는 collection 에 있고 새 항목 자신이 아닌 것이다. 나머지 번호는 건너뛰고 새 항목은 저장한다. 결과 글은 까닭 없이 「대신하지 못함: 번호」 만 알린다
 - 바로 저장이면 같은 트랜잭션에서 옛 항목의 칸을 채운다. 쓰기는 조건부 네이티브 UPDATE 하나라 남의 줄을 잠그지 않는다. 풀리는지는 SQL 이 볼 수 없어 먼저 읽어 제외한다
-- 제안이면 판정을 통과한 번호만 `memory_capture.replaced_memory_ids` 에 두고 옛 항목은 그대로다. 사람이 받아들이면(화면의 받아들이기, 같은 제안을 바로 저장 조건에서 다시 받은 호출) 그 번호로 다시 판정해 대신한다. 이 경로는 에이전트의 collection 범위가 없어 주인의 범위로 본다. 기록의 번호는 실제로 대신한 것으로 고친다
-- 같은 제안을 다시 받는 호출의 `replaces` 는 쓰지 않는다. 그 제안의 기록에 있는 번호를 쓴다
+- 이 기능 전에 남은 합치기 제안은 판정을 통과한 번호만 `memory_capture.replaced_memory_ids` 에 두었고 옛 항목은 그대로다. 사람이 받아들이면(화면의 받아들이기, 같은 글을 다시 남긴 호출) 그 번호로 다시 판정해 대신한다. 이 경로는 에이전트의 collection 범위가 없어 주인의 범위로 본다. 기록의 번호는 실제로 대신한 것으로 고친다
+- 같은 글의 남은 제안을 다시 받는 호출의 `replaces` 는 쓰지 않는다. 그 제안의 기록에 있는 번호를 쓴다
+- 합친 새 항목은 옛 항목들의 출처 표시를 이어받는다
 - 같은 제목과 본문의 줄이 이미 있어 새 항목을 만들지 않으면(「이미 안다」, 「같은 제안이 이미 있다」 등) 이번 호출의 `replaces` 는 모두 「대신하지 못함」 으로 알린다. 모델이 합쳤다고 잘못 답하지 않게 한다
 - 제안 카드의 옛 제목은 지금 다시 판정해 대신할 수 있는 것만 보인다. 그 사이 다른 합치기로 대체된 기억은 빠진다
 - 새 항목을 되돌리거나 지우거나 거절하면 「기억의 대체」 의 규칙대로 옛 항목이 다음 조립부터 다시 들어간다
@@ -408,12 +390,12 @@ sequenceDiagram
 
 | 기록 | 화면 | 되돌리기 |
 | --- | --- | --- |
-| `CREATED` | 「기억했어요」 와 본문, [고치기] [되돌리기] | 새 항목을 지우고, 기존 제안을 받아들였으면 제안 상태로 돌린다 |
+| `CREATED` | "기억했어요" 와 본문, [고치기] [되돌리기] | 새 항목을 지우고, 남은 제안을 받아들였으면 제안 상태로 돌린다 |
 | `UPDATED` | 「기억을 고쳤어요」 와 본문, [고치기] [되돌리기] | 고치기 전의 판으로 돌린다 |
-| `PROPOSED` | 제안 카드 [받아들이기] [고쳐서 받아들이기] [거절] | 없다 |
+| `PROPOSED`(이 기능 전에 남은 기록) | 제안 카드 [받아들이기] [고쳐서 받아들이기] [거절] | 없다 |
 | 지식 문서의 `CREATED`, `UPDATED` | "지식에 남겼어요", "지식을 고쳤어요" 와 본문, [되돌리기]. 고치기는 `/memory` 의 문서 편집이 한다 | 위와 같다 |
 | `ARCHIVED` | "지식을 보관했어요", [되돌리기] | 보관 전의 버전으로 돌린다 |
-| 지식 문서의 `PROPOSED` | "받아들이면 지식에 남겨요", 대신할 문서가 있으면 "받아들이면 이 문서를 대신해요", 보관 제안은 "받아들이면 보관해요". [받아들이기] [거절] | 없다 |
+| 지식 문서의 `PROPOSED`(이 기능 전에 남은 기록) | "받아들이면 지식에 남겨요", 대신할 문서가 있으면 "받아들이면 이 문서를 대신해요", 보관 제안은 "받아들이면 보관해요". [받아들이기] [거절] | 없다 |
 
 - 되돌리기는 그 뒤에 항목이 다시 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 남의 기록과 없는 기록은 같은 404, 제안 기록은 409 이고, 이미 되돌린 기록은 그대로 둔다
 - 대화의 기록 목록은 되돌린 기록과 항목이 없어진 기록을 빼고, 풀지 못한 항목은 본문을 싣지 않는다

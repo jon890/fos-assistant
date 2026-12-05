@@ -6,7 +6,7 @@ import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as handoff from "../../src/lib/handoff.ts";
 import * as conversationId from "../../src/lib/conversation-id.ts";
-import * as controlPlaneLog from "../../src/lib/control-plane-log.ts";
+import * as controlPlaneLog from "../../packages/shared/src/lib/control-plane-log.ts";
 
 const CONVERSATION = "0190f5b4-0000-7000-8000-000000000001";
 

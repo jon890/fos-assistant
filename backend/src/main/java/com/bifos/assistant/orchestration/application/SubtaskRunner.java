@@ -1,5 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.application.BrowserTurns;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -53,6 +55,8 @@ public class SubtaskRunner {
     private final SubtaskTexts texts;
     private final WorkViews views;
     private final SubtaskWaits waits;
+    private final BrowserTurns browserTurns;
+    private final DelegatedAsks asks;
     private final LiveProperties<DelegationProperties> properties;
 
 
@@ -168,13 +172,16 @@ public class SubtaskRunner {
     static final String RESULTS_HEADER = "앞 작업이 끝났다. 아래 결과를 받아 위 일을 한다.";
     /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
     static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
+    /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
+    static final String BROWSER_TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
     /** 결과 보고를 부르라는 안내다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
     static final String REPORT_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report 를 한 번 불러 무엇을 바꿨는지 남긴다. "
         + "비밀값이나 개인 식별 값이 든 칸은 sensitive 를 true 로 두고 전과 후를 비운다.";
 
 
     /**
-     * 이번 시도의 입력이다. 하위 작업 자신의 성공한 실행이 있으면 멈췄다 이어 가는 것이라 같은 session 에 끝난 기다림의 글만 보낸다(설계 DECISION4).
+     * 이번 시도의 입력이다. 하위 작업 자신의 성공한 실행이 있으면 멈췄다 이어 가는 것이라 같은 session 에 끝난 기다림의 글과 답한 질문의 글만 보낸다(설계 DECISION4,
+     * docs/features/agent/delegated-ask/design.md 의 「멈춤과 이어 가기」).
      * 없으면 처음 시작이라 지시와 앞 결과를 보낸다.
      */
     String inputOf(DelegatedSubtask subtask) {
@@ -182,8 +189,15 @@ public class SubtaskRunner {
         if (since == null) {
             return compose(subtask);
         }
-        String input = waits.resumeInput(subtask.id(), since);
-        return input.isBlank() ? RESUME_FALLBACK : input;
+        // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
+        boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
+        String waited = waits.resumeInput(subtask.id(), since);
+        String answered = asks.resumeInput(subtask, since);
+        String input = waited.isBlank() || answered.isBlank() ? waited + answered : waited + "\n\n" + answered;
+        if (!input.isBlank()) {
+            return input;
+        }
+        return browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK;
     }
 
 

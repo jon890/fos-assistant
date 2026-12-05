@@ -4,7 +4,7 @@
 
 대화마다 모델과 단계를 고르고, 실행이 쓴 토큰과 사용량을 기록해 보이는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/model/`, `backend/src/main/java/com/bifos/assistant/usage/`, `backend/src/main/java/com/bifos/assistant/chat/**/Model*`, `web/src/components/usage/`, `web/src/app/admin/usage/`, `web/src/lib/usage-api.ts`, `web/src/lib/provider-label.ts`, `web/src/components/chat/model-picker.tsx`, `web/src/components/admin/group-tier-settings.tsx`, `web/src/components/chat/use-composer-model.ts`, `web/src/lib/chat-api.ts`
+covers: `backend/src/main/java/com/bifos/assistant/model/`, `backend/src/main/java/com/bifos/assistant/usage/`, `backend/src/main/java/com/bifos/assistant/chat/**/Model*`, `web/src/components/usage/`, `web/src/app/admin/usage/`, `web/src/lib/usage-api.ts`, `web/packages/shared/src/lib/provider-label.ts`, `web/src/components/chat/model-picker.tsx`, `web/packages/admin/src/components/admin/group-tier-settings.tsx`, `web/src/components/chat/use-composer-model.ts`, `web/src/lib/chat-api.ts`
 
 ## 요구
 
@@ -94,7 +94,7 @@ sequenceDiagram
 **단계를 고르는 곳에는 역할과 상관없이 칸마다 모델 이름과 강도를 보인다.** 입력창의 모델 선택과 예약 작업 화면의 모델 단계가 그곳이다. 강도는 저장된 값(`medium`, `xhigh` 등)을 그대로 보이고 provider 는 보이지 않는다. 닫힌 모델 단추는 칸 이름만 보인다. 그 밖의 사용자 화면에는 모델 이름이 없다. 결정은 [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) 가 갖는다.
 보이는 강도는 관리자가 정한 값이다. Hermes 가 모델에 맞춰 강도를 낮춰 보내면 실제와 다를 수 있고, 실제 값은 관리자 영역의 실행 기록에 남는다.
 
-관리자 화면은 provider id 원문 대신 Hermes 목록이 준 표시 이름을 쓰고, 목록이 없는 화면은 `web/src/lib/provider-label.ts` 의 `providerLabel()` 이 준 이름을 쓴다.
+관리자 화면은 provider id 원문 대신 Hermes 목록이 준 표시 이름을 쓰고, 목록이 없는 화면은 `web/packages/shared/src/lib/provider-label.ts` 의 `providerLabel()` 이 준 이름을 쓴다.
 관리자가 숨김을 편집하는 칸만 id 를 그대로 받는다. 저장 형식과 API 는 id 를 그대로 쓴다.
 
 모델 목록은 저장하지 않는다. Hermes 가 답한 것을 Control Plane 메모리에 profile 마다 `assistant.chat.model-options-ttl` 동안 들고 있고, Control Plane 이 다시 뜨면 비어서 시작한다.

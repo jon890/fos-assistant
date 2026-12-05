@@ -120,7 +120,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 
 ### 화면
 
-새 오류 코드 `SERVICE_UPDATING` 은 409 다. 화면의 `use-conversation-send` 는 4xx 를 시작 전 거절로 다뤄 글을 되돌리므로, 거절 경로에서 이 코드를 대기 메시지로 넣지 않는 것만 확인한다. 문구는 `web/src/components/error-message.ts` 에 "업데이트 중이에요. 잠시 뒤 다시 보내 주세요." 로 더한다. 승인 카드, 살펴보기, 관리자 품질 화면은 같은 표를 쓰는 오류 표시를 따른다.
+새 오류 코드 `SERVICE_UPDATING` 은 409 다. 화면의 `use-conversation-send` 는 4xx 를 시작 전 거절로 다뤄 글을 되돌리므로, 거절 경로에서 이 코드를 대기 메시지로 넣지 않는 것만 확인한다. 문구는 `web/packages/shared/src/components/error-message.ts` 에 "업데이트 중이에요. 잠시 뒤 다시 보내 주세요." 로 더한다. 승인 카드, 살펴보기, 관리자 품질 화면은 같은 표를 쓰는 오류 표시를 따른다.
 
 재시작 틈에는 Control Plane 이 응답하지 못한다. 웹의 `control-plane.ts` 가 연결 거절(요청이 서버에 닿지 않은 것이 확실한 경우)을 지금의 502 대신 `SERVICE_UPDATING` 409 로 돌려준다. 그 밖의 연결 실패는 지금처럼 끊김으로 다룬다. 웹 서버 자신이 재시작하는 틈은 브라우저의 fetch 실패라 지금의 끊김 처리(저장되지 않았으면 글을 되돌림)를 따른다.
 

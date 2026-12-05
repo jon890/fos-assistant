@@ -6,7 +6,7 @@ import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const root = join(import.meta.dirname, "../..");
 const serverConfig = "backend/src/main/resources/application.yml";
-const webConfig = "web/src/lib/service-time.ts";
+const webConfig = "web/packages/shared/src/lib/service-time.ts";
 
 test("서비스 시간대를 서버 설정과 화면 공통 모듈에서만 정한다", () => {
   const read = (file: string) => readFileSync(join(root, file), "utf8");
@@ -19,6 +19,7 @@ test("서비스 시간대를 서버 설정과 화면 공통 모듈에서만 정�
     "backend/src/main/java",
     "backend/src/main/resources",
     "web/src",
+    "web/packages",
   ]).filter((file) => !/\/db\/(?:migration|comments)\/|\.(?:test|spec)\.[^.]+$/.test(file));
   assert.ok(files.includes(serverConfig) && files.includes(webConfig));
 

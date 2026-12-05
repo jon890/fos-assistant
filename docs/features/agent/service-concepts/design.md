@@ -56,7 +56,7 @@
 
 ### 개념 목록 지침
 
-머리 줄 `# 이 서비스의 기능` 아래에 개념마다 한 줄을 둔다. 줄의 꼴은 「이름(사용자가 부르는 말): 화면 주소. 할 일」 이다. 글은 `ServiceConceptsInstructions` 가 갖고, 아래는 PR1 의 뜻이다.
+머리 줄 `# 이 서비스의 기능` 아래에 개념마다 이름, 사용자가 부르는 말, 화면 주소, 할 일을 적는다. 이름과 주소는 첫 줄에 둔다. 갈래가 많은 연결 절차는 그 아래 하위 목록으로 쓴다. 글은 `ServiceConceptsInstructions` 가 갖고, 아래는 PR1 의 뜻이다.
 
 | 개념 | 주소 | PR1 의 할 일 |
 | --- | --- | --- |
@@ -213,7 +213,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | 도구 | 먼저 살펴보기(사건 살펴보기 포함) |
 | --- | --- |
 | `follow_up_propose`, `follow_up_list` | 늘 받는다. 살펴보기 트리의 할 일은 `requested` 와 관계없이 제안이다 |
-| `memory_forget` | 카드만 띄우므로 늘 받는다(스펙 DECISION32) |
+| `memory_forget` | 받지 않는다. 먼저 살펴보기는 기억을 쓰지 않는다([기억 저장 기준 스펙](../../memory/memory-capture-rules/spec.md) DECISION49, ADR-20261204 / memory-auto-save). 처음에는 카드만 띄우므로 늘 받았다(스펙 DECISION32) |
 | `follow_up_done` | 바로 바꾸는 도구라 `writes_allowed` 가 참일 때만 받는다(스펙 REQ10). 받더라도 살펴보기 트리는 바로 바꾸는 실행이 아니라 상태를 바꾸지 않는다 |
 
 ## PR4 연결 붙이기 승인 카드
@@ -283,7 +283,7 @@ PR2 의 Control Plane 승인 줄과 같다(위 「지우기 승인 카드」). �
 - 배포 순서는 없다. Control Plane 만 바뀌고 Hermes 의 MCP 등록은 서버 하나라 도구가 늘어도 등록을 고치지 않는다
 - 평가는 CI 와 배포에서 돌지 않는다. 판정의 단위 테스트만 CI 에서 돈다
 - 배포 직후 첫 먼저 살펴보기는 지침 지문(`instructions_hash`)이 바뀌어 기억 신호를 한 번 「바뀜」 으로 본다(`ProactiveCheckInput`). 지침을 바꾸는 모든 배포와 같고 한 번뿐이라 막지 않는다
-- 대화 화면의 링크는 서비스 안 주소여도 새 탭에서 열린다(`web/src/components/chat/markdown.tsx`). `/new?agent=` 도 새 탭에서 그 에이전트가 골라진 새 대화를 연다. 화면은 바꾸지 않는다
+- 대화 화면의 링크는 서비스 안 주소여도 새 탭에서 열린다(`web/packages/shared/src/components/chat/markdown.tsx`). `/new?agent=` 도 새 탭에서 그 에이전트가 골라진 새 대화를 연다. 화면은 바꾸지 않는다
 
 ## 검증 전략
 

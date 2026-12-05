@@ -6,5 +6,5 @@ export default async function AgentPersonaPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  return loadAgentDetail(code, { admin: false });
+  return loadAgentDetail(code);
 }

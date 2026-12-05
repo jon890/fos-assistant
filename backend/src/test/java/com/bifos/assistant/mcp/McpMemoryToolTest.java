@@ -197,6 +197,7 @@ class McpMemoryToolTest {
                 "memory_forget",
                 "connector_attach",
                 "service_connect",
+                "browser_turn_wait",
                 "browser_tabs",
                 "browser_page_read",
                 "browser_page_screenshot",

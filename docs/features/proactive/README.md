@@ -11,6 +11,6 @@
 | [살펴보기 결과 메시지](check-result-message/README.md) | 구현됨 | [스펙](check-result-message/spec.md), [설계](check-result-message/design.md) |
 | [사용자 개인 지식 그래프](personal-knowledge/README.md) | 일부 구현 | [스펙](personal-knowledge/spec.md), [설계](personal-knowledge/design.md) |
 | [먼저 살펴보기 기능](proactive/README.md) | 구현됨 | [스펙](proactive/spec.md), [설계](proactive/design.md) |
-| [어제 멈춘 일 짚기](resume-yesterday/README.md) | 스펙만 | [스펙](resume-yesterday/spec.md) |
+| [어제 멈춘 일 짚기](resume-yesterday/README.md) | 설계까지 | [스펙](resume-yesterday/spec.md), [설계](resume-yesterday/design.md) |
 | [예약 작업 기능](schedule/README.md) | 구현됨 | 없음 |
 | [월말 지출 리뷰와 절감 목표](spending-review/README.md) | 구현됨 | [스펙](spending-review/spec.md), [설계](spending-review/design.md) |

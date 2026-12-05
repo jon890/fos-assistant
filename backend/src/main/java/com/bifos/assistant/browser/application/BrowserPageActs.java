@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -128,6 +129,15 @@ public class BrowserPageActs {
      * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
      */
     public PageClick click(Long userId, String tabId, String ref) {
+        return click(userId, tabId, ref, url -> false);
+    }
+
+
+    /**
+     * {@link #click(Long, String, String)} 와 같고, 그 탭의 주소나 링크 목적지를 {@code owned} 가 참으로 보면(플러그인이 맡는 사이트) 누르지 않고
+     * {@link PageClick.Status#OWNED_SITE} 로 끝낸다. 그때 결과의 사이트는 맡는 쪽 호스트다.
+     */
+    public PageClick click(Long userId, String tabId, String ref, Predicate<String> owned) {
         if (holds.held(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
@@ -148,12 +158,23 @@ public class BrowserPageActs {
             if (!readable.test(page.get().url())) {
                 return new PageClick(PageClick.Status.BLOCKED_SITE, site);
             }
+            if (owned.test(page.get().url())) {
+                return new PageClick(PageClick.Status.OWNED_SITE, site);
+            }
+            AtomicReference<String> movedTo = new AtomicReference<>();
+            ClickGuard guard = new ClickGuard(readable, target -> {
+                if (!owned.test(target)) {
+                    return false;
+                }
+                movedTo.set(BlockedSites.host(target));
+                return true;
+            }, movedTo);
             PageClick.Status status;
             AtomicBoolean taken = new AtomicBoolean();
             try (CdpConnection connection = connector.connect(browser.cdp(), page.get().id(), event -> {
             }, () -> {
             })) {
-                status = clickOn(connection, browser, page.get(), ref, readable, () -> {
+                status = clickOn(connection, browser, page.get(), ref, guard, () -> {
                     taken.set(true);
                     connection.close();
                 }, () -> taken.get() || holds.held(userId));
@@ -164,7 +185,7 @@ public class BrowserPageActs {
                 throw new IllegalStateException("page click failed", ex);
             }
             browsers.touch(userId);
-            return new PageClick(status, site);
+            return new PageClick(status, status == PageClick.Status.OWNED_SITE && movedTo.get() != null ? movedTo.get() : site);
         }
     }
 
@@ -173,12 +194,19 @@ public class BrowserPageActs {
      * 그 연결에서 요소 하나를 다룬다. 탭을 쥔 뒤 「직접 할게요」 회수 감시에 연결을 등록하고, 등록 직후와 다루기 직전에 잠금을 다시 본다. 사람이
      * 가져갔으면 아무것도 하지 않고 {@link PageClick.Status#TAKEN_OVER} 다. 그 사이 가져가면 감시가 연결을 닫아 남은 명령이 가지 않는다.
      */
-    private PageClick.Status clickOn(CdpConnection connection, RunningBrowser browser, CdpTarget page, String ref, Predicate<String> readable,
+    private PageClick.Status clickOn(CdpConnection connection, RunningBrowser browser, CdpTarget page, String ref, ClickGuard guard,
         Runnable takeOver, BooleanSupplier takenOver) {
         long context = BrowserTabControl.isolatedContext(connection);
-        PageRead read = BrowserTabControl.readOn(connection, context, page.url(), readable);
+        PageRead read = BrowserTabControl.readOn(connection, context, page.url(), guard.readable());
         if (read.status() != PageReadStatus.OK) {
             return PageClick.Status.PAGE_CHANGED;
+        }
+        // 탭 목록을 본 뒤 읽기까지 사이에 문서가 옮겨 갔을 수 있다. 실제로 읽은 문서의 사이트도 플러그인이 맡는지 본다. 사이트를 모르면 누르지 않는다
+        if (read.site() == null || read.site().isBlank()) {
+            return PageClick.Status.PAGE_CHANGED;
+        }
+        if (guard.owned().test("https://" + read.site() + "/")) {
+            return PageClick.Status.OWNED_SITE;
         }
         Optional<Map<String, Object>> element = read.element(ref);
         if (element.isEmpty()) {
@@ -198,8 +226,11 @@ public class BrowserPageActs {
             Object href = element.get().get(PageRead.HREF);
             if ("link".equals(element.get().get("kind"))) {
                 // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소, 막는 사이트)을 다시 지난다
-                if (!(href instanceof String target) || !readable.test(target)) {
+                if (!(href instanceof String target) || !guard.readable().test(target)) {
                     return PageClick.Status.BLOCKED_SITE;
+                }
+                if (guard.owned().test(target)) {
+                    return PageClick.Status.OWNED_SITE;
                 }
                 connection.send("Page.navigate", Map.of("url", target)).join();
                 return PageClick.Status.CLICKED;
@@ -211,6 +242,10 @@ public class BrowserPageActs {
         }
     }
 
+
+    /** 누르기가 지킬 경계다. 읽을 수 있는 주소인지와 플러그인이 맡는 주소인지다. 맡는 주소였으면 그 호스트를 {@code movedTo} 에 남긴다. */
+    private record ClickGuard(Predicate<String> readable, Predicate<String> owned, AtomicReference<String> movedTo) {
+    }
 
     /** 승인 때의 승인 지문과 단계, 끝에 넘길지, 마지막 사람 몫 단추를 누를지, 작업 기록의 맥락이다. 맥락이 없으면 기록하지 않는다. */
     private record Approved(String screen, List<PageStep> steps, boolean stop, boolean allowHuman, PageActLog actLog) {

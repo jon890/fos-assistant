@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.AgentTokenView;
 import com.bifos.assistant.mcp.application.dto.IssuedToken;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.hermes.application.dto.HermesProfileName;
@@ -48,12 +49,12 @@ public class AgentTokenService {
         RANDOM.nextBytes(bytes);
         String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         AgentToken saved = tokens.save(AgentToken.issueFor(profileName, hash(raw), label));
-        return new IssuedToken(saved, raw);
+        return new IssuedToken(AgentTokenView.of(saved), raw);
     }
 
 
-    public List<AgentToken> list() {
-        return tokens.findAll();
+    public List<AgentTokenView> list() {
+        return tokens.findAll().stream().map(AgentTokenView::of).toList();
     }
 
 

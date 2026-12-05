@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,6 +26,7 @@ import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -78,8 +80,9 @@ class McpBrowserActGrantTest {
         when(contexts.of(execution)).thenReturn(log.context());
         tools = new McpBrowserTabTools(control, tabs, requests, new BrowserSiteBlocks(mock(GroupSettingStore.class),
             mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
-            new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserService.class), mock(BrowserRefusalNotices.class)),
-            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class));
+            new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserService.class), mock(BrowserRefusalNotices.class),
+                mock(BrowserTurnRequests.class)),
+            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class));
     }
 
 
@@ -142,7 +145,7 @@ class McpBrowserActGrantTest {
             new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Runtime.evaluate")));
         when(purchase.act(eq(caller), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenReturn(Optional.empty());
         when(acts.act(eq(7L), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenThrow(crashed);
-        when(acts.click(7L, "T1", "e1")).thenThrow(crashed);
+        when(acts.click(eq(7L), eq("T1"), eq("e1"), any())).thenThrow(crashed);
 
         String act = tools.act(caller, "T1", steps).toString();
         String click = tools.click(caller, "T1", "e1").toString();

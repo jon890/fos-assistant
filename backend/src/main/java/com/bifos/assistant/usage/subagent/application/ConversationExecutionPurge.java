@@ -4,6 +4,7 @@ import com.bifos.assistant.usage.execution.domain.ExecutionSessionRef;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionProgressRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionQuestionRepository;
 import com.bifos.assistant.usage.subagent.infra.SubagentUsageJobRepository;
@@ -17,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 지운 대화의 실행 기록에서 본문을 지운다(ADR-20261008 / conversation-purge).
  *
- * <p>실행 줄과 사건 줄은 남긴다. 사용량 합계가 지운 대화의 실행도 센다. 지우는 것은 답 본문과 중간 안내, 사건의 {@code detail} 이다.
+ * <p>실행 줄과 사건 줄은 남긴다. 사용량 합계가 지운 대화의 실행도 센다. 지우는 것은 답 본문과 중간 안내, 맡은 실행의 질문과 답, 사건의 {@code detail} 이다.
  */
 @Component
 @RequiredArgsConstructor
@@ -27,6 +28,7 @@ public class ConversationExecutionPurge {
     private final ExecutionEventRepository events;
     private final ExecutionQuestionRepository questions;
     private final ExecutionProgressRepository progress;
+    private final DelegatedAskRepository asks;
     private final SubagentUsageJobRepository usageJobs;
 
 
@@ -60,6 +62,7 @@ public class ConversationExecutionPurge {
         executions.clearOutputsOf(conversationId);
         questions.clearOf(conversationId);
         progress.clearOf(conversationId);
+        asks.clearOf(conversationId);
         events.clearDetailsOf(conversationId);
     }
 }

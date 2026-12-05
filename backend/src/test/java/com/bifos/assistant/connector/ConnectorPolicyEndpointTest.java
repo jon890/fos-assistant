@@ -13,7 +13,6 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -50,8 +49,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -309,26 +306,6 @@ class ConnectorPolicyEndpointTest {
     }
 
 
-    @ParameterizedTest
-    @EnumSource(value = ActionStatus.class, names = "PENDING", mode = EnumSource.Mode.EXCLUDE)
-    @DisplayName("승인 줄이 실행 중이거나 종료됐어도 재호출은 처음의 차단 응답을 그대로 돌려준다")
-    void replaysApprovalAnswerAfterStatusChanged(ActionStatus status) throws Exception {
-        connect(true);
-        String checkRoot = startCheckTreeChild(true);
-        String body = body(token, "mcp__demo__write_note", "write_note", checkRoot, newCall(), ARGS);
-        HttpResponse<String> first = send(token, body);
-        assertApprovalRequested(first);
-        jdbc.update("UPDATE connector_action SET status = ?", status.name());
-        jdbc.update("UPDATE connector_connection SET status = 'PENDING' WHERE user_id = ?", owner.id());
-
-        HttpResponse<String> repeated = send(token, body);
-
-        assertThat(json.readTree(repeated.body())).isEqualTo(json.readTree(first.body()));
-        assertThat(onlyRow().get("STATUS")).isEqualTo(status.name());
-        assertThat(onlyRow().get("PASSED")).isEqualTo(false);
-    }
-
-
     @Test
     @DisplayName("대화 없는 일반 쓰기와 같은 호출의 다시 오기는 바로 허용한다")
     void blocksApprovalWithoutConversationAndReplaysSameAnswer() throws Exception {
@@ -345,23 +322,6 @@ class ConnectorPolicyEndpointTest {
         assertThat(json.readTree(repeated.body())).isEqualTo(reply);
         assertThat(onlyRow().get("STATUS")).isNull();
         assertThat(notifications.count()).isZero();
-    }
-
-
-    @Test
-    @DisplayName("승인 줄을 만든 요청을 연결이 READY 를 벗어난 뒤 다시 보내도 같은 번호와 같은 글을 받는다")
-    void resendingApprovalRequestAfterConnectionLeftReadyReturnsSameActionId() throws Exception {
-        connect(true);
-        String checkRoot = startCheckTreeChild(true);
-        String body = body(token, "mcp__demo__write_note", "write_note", checkRoot, newCall(), ARGS);
-        HttpResponse<String> first = send(token, body);
-        jdbc.update("update connector_connection set status = 'PENDING' where user_id = ?", owner.id());
-
-        HttpResponse<String> second = send(token, body);
-
-        assertApprovalRequested(first);
-        assertThat(json.readTree(second.body())).isEqualTo(json.readTree(first.body()));
-        assertThat(rows()).isEqualTo(1);
     }
 
 
@@ -921,22 +881,20 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
-    @DisplayName("쓰기를 허용한 살펴보기에서 쓰기 도구는 상시 허락이 있어도 action_id 와 PENDING 승인 줄과 승인 알림을 만든다")
-    void writeToolInWritesAllowedCheckTreeAsksApprovalEvenWithGrant() throws Exception {
+    @DisplayName("쓰기를 허용한 살펴보기에서 쓰기 도구는 승인 줄과 승인 알림 없이 allow 이다")
+    void writeToolInWritesAllowedCheckTreeIsAllowedWithoutApproval() throws Exception {
         connect(true);
         grants().tool(owner.id(), DEMO, "write_note", NOW.plus(Duration.ofDays(3650)));
         String checkRoot = startCheckTreeChild(true);
 
         HttpResponse<String> response = askIn(checkRoot, "mcp__demo__write_note", "write_note", ARGS);
 
-        assertApprovalRequested(response);
+        assertThat(json.readTree(response.body()).path("decision").asString()).isEqualTo("allow");
         Map<String, Object> row = onlyRow();
-        assertThat(row.get("DECISION")).isEqualTo("NEEDS_APPROVAL");
-        assertThat(row.get("DENY_REASON")).isNull();
-        assertThat(row.get("PASSED")).isEqualTo(false);
-        assertThat(row.get("STATUS")).isEqualTo("PENDING");
-        assertEncryptedArgs(row);
-        assertThat(notifications.count()).as("승인 알림").isEqualTo(1);
+        assertThat(row.get("DECISION")).isEqualTo("ALLOWED");
+        assertThat(row.get("PASSED")).isEqualTo(true);
+        assertThat(row.get("STATUS")).isNull();
+        assertThat(notifications.count()).as("승인 알림").isZero();
     }
 
 
@@ -994,8 +952,8 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
-    @DisplayName("쓰기를 허용한 살펴보기 turn 이 직접 부른 커넥터 쓰기 도구는 승인 줄과 승인 알림이 된다")
-    void directWriteCallOfWritesAllowedCheckTurnAsksApproval() throws Exception {
+    @DisplayName("쓰기를 허용한 살펴보기 turn 이 직접 부른 커넥터 쓰기 도구는 승인 줄 없이 allow 이다")
+    void directWriteCallOfWritesAllowedCheckTurnIsAllowed() throws Exception {
         Agent plain = plainAgent();
         bind(plain, connection(owner, DEMO, true), true);
         String plainToken = tokens.issue(PLAIN_PROFILE, "plain").rawToken();
@@ -1003,13 +961,12 @@ class ConnectorPolicyEndpointTest {
 
         HttpResponse<String> write = send(plainToken, body(plainToken, "mcp__demo__write_note", "write_note", checkRoot, newCall(), ARGS));
 
-        assertApprovalRequested(write);
+        assertThat(json.readTree(write.body()).path("decision").asString()).isEqualTo("allow");
         Map<String, Object> row = onlyRow();
-        assertThat(row.get("DECISION")).isEqualTo("NEEDS_APPROVAL");
-        assertThat(row.get("STATUS")).isEqualTo("PENDING");
-        assertEncryptedArgs(row);
+        assertThat(row.get("DECISION")).isEqualTo("ALLOWED");
+        assertThat(row.get("STATUS")).isNull();
         assertThat(((Number)row.get("AGENT_ID")).longValue()).isEqualTo(plain.id());
-        assertThat(notifications.count()).as("승인 알림").isEqualTo(1);
+        assertThat(notifications.count()).as("승인 알림").isZero();
     }
 
 

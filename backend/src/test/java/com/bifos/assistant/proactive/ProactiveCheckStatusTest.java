@@ -190,14 +190,14 @@ class ProactiveCheckStatusTest {
     void blockersCarryCodeAndToolsets() throws Exception {
         Agent privateAgent = agent(AgentVisibility.PRIVATE);
         when(currentUser.require()).thenReturn(owner);
-        when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "terminal"));
+        when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "cronjob"));
 
         mvc.perform(get("/api/v1/agents/{code}/proactive-check", privateAgent.code()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.available").value(false))
             .andExpect(jsonPath("$.blockers.length()").value(1))
             .andExpect(jsonPath("$.blockers[0].code").value("TOOLSETS_NOT_ALLOWED"))
-            .andExpect(jsonPath("$.blockers[0].toolsets[0]").value("terminal"));
+            .andExpect(jsonPath("$.blockers[0].toolsets[0]").value("cronjob"));
     }
 
 
