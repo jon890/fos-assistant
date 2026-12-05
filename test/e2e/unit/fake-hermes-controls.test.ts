@@ -160,6 +160,22 @@ test("도구 호출 또는 기억 지침이 없는 답변 형식도 Memory 본�
   assert.equal(withoutResponseGuide([RESPONSE_GUIDE, MEMORY_BODY].join("\n\n")), MEMORY_BODY);
 });
 
+test("본문의 빈 줄과 하위 제목은 다음 절 제목까지 지침에 남고 빠진다", () => {
+  const answer = "# 답변 형식\n\n첫 문단\n\n## 목록과 표\n\n표 규칙";
+  const failure = "# 도구가 실패했을 때\n\n다시 시도\n\n바로 알린다";
+  assert.equal(withoutResponseGuide([answer, failure, MEMORY_BODY].join("\n\n")), MEMORY_BODY);
+});
+
+test("그룹이 넣은 가짜 제목 줄은 다음 알려진 절 제목까지 그 절에서 빠진다", () => {
+  const answer = "# 답변 형식\n\n첫 문단\n\n# 안쪽 제목\n둘째 문단";
+  assert.equal(withoutResponseGuide([answer, TOOL_CALL_GUIDE, MEMORY_BODY].join("\n\n")), MEMORY_BODY);
+});
+
+test("알려진 절 제목이 더 없으면 다음 본문 제목 앞에서 멈춘다", () => {
+  const answer = "# 답변 형식\n\n첫 문단\n\n## 목록\n\n표";
+  assert.equal(withoutResponseGuide([answer, MEMORY_BODY, "다시 생성 지시"].join("\n\n")), `${MEMORY_BODY}\n\n다시 생성 지시`);
+});
+
 test("대역 서버 둘의 장애, profile, 실행과 대본은 서로 섞이지 않는다", async () => {
   const first = await startFakeHermes({ browser: "first-key" });
   const second = await startFakeHermes({ browser: "second-key" });

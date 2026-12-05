@@ -429,13 +429,17 @@ export function withoutAskGuide(instructions: string): string {
 /**
  * Control Plane 이 instructions 맨 앞에 붙이는 모델 지침 절의 제목이다. 붙는 순서대로 둔다.
  * 「# 이 서비스의 기능」 은 모든 실행에 붙고 `ServiceConceptsInstructions` 의 상수다. 「# 최신 정보와 출처」, `VerifyBeforeAnswerInstructions` 의 「# 확인을 마치고 답하기」, `ReportedProblemInstructions` 의 「# 문제를 말하면 고치기」 는 대화 실행에만 붙는다.
- * 「# 기억」, 「# 개인 지식」, 「# 작업 마무리」 는 `MemoryInstructions` 의 세 상수이고 `memory_remember` 를 받는 실행에만 붙는다. 절마다 제목 뒤에 빈 줄 없는 한 단락이 온다.
+ * 「# 기억」, 「# 개인 지식」, 「# 작업 마무리」 는 `MemoryInstructions` 의 세 상수이고 `memory_remember` 를 받는 실행에만 붙는다. 절 본문의 빈 줄과 `##` 하위 제목은 그 절에 남는다.
  * 「# 정리된 결과」, 「# 도구가 실패했을 때」 는 `ResultBlockInstructions`, `ToolFailureInstructions` 의 상수이고, 「# 승인 카드」, 「# 다시 로그인」, 「# 연결 카드」 는 `ApprovalCardInstructions` 의 세 상수다. 「# 작업 지식」 은 `TaskKnowledgeInstructions` 의 상수이고 모든 실행에 붙으며, Control Plane 이 저장소 playbook 사이트 줄을 같은 단락 끝에 붙인다. 작업 지식 절은 승인 카드 뒤, 서비스 개념 목록 앞에 온다. 순서는 `SharedInstructions` 의 절 목록과 같아야 한다. 그룹이 고친 절은 대역이 쓰는 기본값과 다를 수 있다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
  * 비교하는 검사가 한꺼번에 깨진다. `test/e2e/unit/fake-hermes-controls.test.ts` 가 둘을 맞춰 본다.
  */
 export const MODEL_GUIDE_HEADERS = ["# 답변 형식", "# 정리된 결과", "# 도구 호출", "# 도구가 실패했을 때", "# 승인 카드", "# 다시 로그인", "# 연결 카드", "# 작업 지식", "# 이 서비스의 기능", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 문제를 말하면 고치기", "# 기억", "# 개인 지식", "# 작업 마무리"] as const;
 
-/** 모델 지침은 답에 복사하지 않고, Memory 본문은 기존처럼 되돌려 검증한다. */
+/**
+ * 모델 지침은 답에 복사하지 않고, Memory 본문은 기존처럼 되돌려 검증한다.
+ * 알려진 절 제목이 뒤에 있으면 그 제목 직전까지 뺀다. 그룹이 본문에 넣은 `# ` 줄도 그 안에 남는다.
+ * 뒤에 알려진 제목이 없으면 다음 `# ` 제목 앞에서 멈춘다. `##` 하위 제목은 제목이 아니다.
+ */
 export function withoutResponseGuide(instructions: string): string {
   if (!instructions.startsWith(`${MODEL_GUIDE_HEADERS[0]}\n\n`)) return instructions;
 
@@ -443,10 +447,28 @@ export function withoutResponseGuide(instructions: string): string {
   for (const header of MODEL_GUIDE_HEADERS) {
     const prefix = `${header}\n\n`;
     if (!rest.startsWith(prefix)) continue;
-    const nextSection = rest.indexOf("\n\n", prefix.length);
-    rest = nextSection < 0 ? "" : rest.slice(nextSection + 2);
+    rest = rest.slice(endOfGuideSection(rest, prefix.length)).replace(/^\n+/, "");
   }
   return rest;
+}
+
+function endOfGuideSection(text: string, from: number): number {
+  let earliest = text.length;
+  for (const header of MODEL_GUIDE_HEADERS) {
+    const marker = `\n\n${header}`;
+    let at = text.indexOf(marker, from);
+    while (at >= 0) {
+      const after = at + marker.length;
+      if (after === text.length || text[after] === "\n") {
+        if (at < earliest) earliest = at;
+        break;
+      }
+      at = text.indexOf(marker, at + 1);
+    }
+  }
+  if (earliest < text.length) return earliest;
+  const heading = text.indexOf("\n\n# ", from);
+  return heading < 0 ? text.length : heading;
 }
 
 /** 대화 실행의 turn 전용 지시 끝에 붙는 오늘 날짜 줄이다. `TurnDate.line` 의 모양과 같아야 한다. */
