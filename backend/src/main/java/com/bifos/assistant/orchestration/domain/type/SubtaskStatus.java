@@ -3,7 +3,8 @@ package com.bifos.assistant.orchestration.domain.type;
 /**
  * 하위 작업 줄의 저장 상태다(docs/features/agent/multi-task-card/design.md 의 「하위 작업의 상태」).
  *
- * <p>화면의 줄 상태는 이 값과 남은 기다림으로 카드 조회가 계산한다. 끝 상태는 넷이고 다시 바뀌지 않는다.
+ * <p>화면의 줄 상태는 이 값과 남은 기다림으로 카드 조회가 계산한다. 끝 상태는 넷이다. 실행과 그만두기는 끝 상태를 바꾸지 않고, 사람이 대화로 고친
+ * 하위 작업과 그 뒤 줄만 {@code STOPPED} 가 아니면 차례 대기로 돌아간다(docs/features/agent/multi-task-card/spec.md 의 DECISION32).
  */
 public enum SubtaskStatus {
     /** 차례나 앞 하위 작업을 기다린다 */
@@ -22,7 +23,7 @@ public enum SubtaskStatus {
     STOPPED;
 
 
-    /** 다시 바뀌지 않는 끝 상태인가. */
+    /** 끝 상태인가. 사람의 고침으로 다시 하는 경우 말고는 바뀌지 않는다. */
     public boolean terminal() {
         return this == SUCCEEDED || this == FAILED || this == SKIPPED || this == STOPPED;
     }

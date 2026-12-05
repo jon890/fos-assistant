@@ -232,7 +232,7 @@ test("커서 진단 직렬화는 허용 값만 복사하고 기존 사본 번호
   expect(error.backup_draft_id).toBe("224000000002");
   expect(error.open_diagnostics).toMatchObject({
     attempts: 40,
-    last: { reason: "page_loading", host: "other", candidates: 100, frames: 0 },
+    last: { reason: "page_loading", candidates: 100, frames: 0 },
   });
   expect(error.focus_diagnostics.attempts).toBe(0);
   expect(error.focus_diagnostics.samples).toHaveLength(10);

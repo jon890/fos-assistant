@@ -13,6 +13,7 @@ import {
   tempList,
 } from "./editor/drafts.ts";
 import { open } from "./editor/open.ts";
+import { filterOpenDiagnostics } from "./editor/open-diagnostics.ts";
 import {
   ABORTED,
   closeTab,
@@ -23,7 +24,7 @@ import {
 } from "./editor/page.ts";
 import { settleReadPopup } from "./editor/read-popup.ts";
 import { readSettings } from "./editor/settings.ts";
-import { logToolDiagnostic, ToolError } from "./errors.ts";
+import { logToolDiagnostic, type ScreenKind, ToolError } from "./errors.ts";
 import {
   JOB_ID_PATTERN,
   jobAlive,
@@ -55,6 +56,7 @@ function hasDiagnosis(diagnosis: unknown) {
  * 편집기 단계의 실패를 도구 오류로 바꾼다. 화면에서 읽은 글과 문장은 싣지 않는다.
  * 까닭을 모르는 실패는 로그인 쿠키를 한 번 더 보고, 쿠키가 없으면 로그인이 풀린 것으로 알린다.
  * 읽는 도중 세션이 끝나면 목록 응답이 로그인 화면으로 넘어가 모양 오류로만 보이기 때문이다.
+ * 쿠키가 있는데 끝까지 편집기 흔적이 없던 화면이면 구조로 나눈 화면 종류(`screen`)를 담은 `NAVER_BLOG_PAGE_CHANGED` 다.
  * 쿠키가 있는데 화면 진단(`extra.diagnosis`)을 실은 편집기 실패는 `NAVER_BLOG_EDITOR_CHANGED` 다. 진단을 읽는 자리는 발행 설정과 카테고리 목록을 여는 단계다.
  * 그 밖의 실패(시간 초과, 중단, 목록 응답 오류, 문서 모양 오류)는 `NAVER_BLOG_UNAVAILABLE` 로 둔다.
  * 모델에게는 코드만 가므로, 단계와 화면 진단은 표준 오류에 한 줄로 남긴다.
@@ -85,6 +87,8 @@ async function toolErrorOf(
     )
       return checked;
   }
+  const screen = unexpectedScreen(error);
+  if (screen) return new ToolError("NAVER_BLOG_PAGE_CHANGED", null, screen);
   if (
     error instanceof EditorError &&
     error.code === "editor_failed" &&
@@ -129,11 +133,24 @@ async function closeLeftTabs(cdpUrl: string) {
 }
 
 /**
+ * 편집기 흔적이 끝까지 없던 화면에서 멈춘 실패면 그 화면의 구조 종류를, 아니면 `null` 을 준다.
+ * 열기가 `unexpected_page` 와 `screen` 으로 알린다. 종류는 진단 필터를 거친 정해진 값뿐이다.
+ */
+function unexpectedScreen(error: unknown): ScreenKind | null {
+  if (!(error instanceof EditorError) || error.code !== "editor_failed")
+    return null;
+  const diagnostics = filterOpenDiagnostics(error.extra.open_diagnostics);
+  if (diagnostics?.last.reason !== "unexpected_page") return null;
+  return diagnostics.last.screen ?? "blank";
+}
+
+/**
  * 그 블로그의 글쓰기 화면을 새 탭에 열고 `work` 를 돌린 뒤 탭을 닫는다. `tool` 은 실패 진단 줄에 싣는 도구 이름이다.
  * 같은 블로그에 돌고 있는 저장 작업이 있으면 탭을 열지 않고 `NAVER_BLOG_BUSY` 다.
  * 「작성 중인 글이 있습니다」 알림은 닫지 않고 `notice` 로 알린다. 닫으면 사용자가 쓰던 자동저장본이 버려질 수 있다.
  * 읽기는 잠금을 잡지 않는다. 읽는 동안 시작한 저장 작업은 자기 탭의 화면을 따로 대조한다.
  * 탭이 로그인 화면으로 넘어가면 그 탭을 남기고 `login` 넘기기로 끝난다. 편집기가 없는 화면이라 남겨도 글이 실린 편집기가 남지 않는다.
+ * 비밀번호 칸도 편집기 흔적도 없는 예상 밖 화면은 넘기지 않는다(로그인만 넘긴다, 사용자 결정 2026-11-12 과 2026-12-05). 탭을 닫고 화면 종류를 담은 `NAVER_BLOG_PAGE_CHANGED` 다.
  * 그 밖의 실패는 지금처럼 탭을 먼저 닫은 뒤 까닭을 가린다.
  */
 export async function withWriteTab<T>(
