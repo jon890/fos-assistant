@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.tree.application.dto;
 
 import com.bifos.assistant.usage.execution.domain.InternalValuePolicy;
 import com.bifos.assistant.usage.execution.domain.ToolDetailPolicy;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -76,7 +77,7 @@ public record ExecutionEventView(
     public static ExecutionEventView from(
         ExecutionEvent event, CurrentUser viewer, String subagentUsageStatus, ConnectorToolName connector,
         String delegatedAgentName) {
-        boolean hidden = event.eventType().isTool() && !ToolDetailPolicy.visibleTo(viewer, event.toolName());
+        boolean hidden = event.eventType().isTool() && !ToolDetailPolicy.visibleTo(viewer, event.toolName(), event.eventType() == ExecutionEventType.TOOL_COMPLETED);
         boolean internal = InternalValuePolicy.visibleTo(viewer);
         return new ExecutionEventView(
             event.sequence(),

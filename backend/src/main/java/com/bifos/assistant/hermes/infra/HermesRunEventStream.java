@@ -395,7 +395,7 @@ public class HermesRunEventStream {
     /** {@code memory_read} 도구의 사건 가운데 시작이 아닌 것이다. Hermes 가 뒤에 결과를 싣기 시작해도 본문을 남기지 않는다. */
     private static boolean memoryReadResult(String type, String toolName) {
         return toolName != null
-            && toolName.endsWith(WithheldToolContent.MEMORY_READ_TOOL_SUFFIX)
+            && (toolName.endsWith(WithheldToolContent.MEMORY_READ_TOOL_SUFFIX) || WithheldToolContent.taskKnowledgeRead(toolName))
             && !MEMORY_READ_STARTED.equalsIgnoreCase(type);
     }
 
