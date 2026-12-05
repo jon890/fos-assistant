@@ -356,6 +356,45 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("앞 고침이 뒤 고침 다음에 다시 와도 최신 지시를 옛 지시로 되돌리지 않는다")
+    void replayOfEarlierRedoKeepsLaterInstruction() {
+        AgentExecution origin = originTurn();
+        Long workId = works.create(dad, origin, "older", List.of(step("a", held("[R0]"), List.of()), step("b", held("[RB]"), List.of())), null)
+            .workId();
+        Long a = row(workId, 0).id();
+        List<WorkStep> k1 = List.of(redo("a1", "[RK1]", a, List.of()));
+
+        WorkCreated first = works.create(dad, origin, "older-k1", k1, workId);
+        works.create(dad, origin, "older-k2", List.of(redo("a2", "[RK2]", a, List.of())), workId);
+        WorkCreated replay = works.create(dad, origin, "older-k1", k1, workId);
+
+        assertThat(replay.subtaskIds()).isEqualTo(first.subtaskIds());
+        assertThat(store.name(row(workId, 0))).isEqualTo("[RK2] 이름");
+        release("[R0]");
+        release("[RB]");
+    }
+
+
+    @Test
+    @DisplayName("그만둔 줄을 앞 작업으로 가리키면 저장하는 잠금 안에서 보고 저장하지 않는다")
+    void refusesAfterStoppedSubtaskInsideLock() {
+        AgentExecution origin = originTurn();
+        Long workId = works.create(dad, origin, "after-stopped", List.of(step("a", held("[AS1]"), List.of()), step("b", held("[AS2]"), List.of())), null)
+            .workId();
+        Long stopped = row(workId, 0).id();
+        scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, stopped);
+
+        WorkCreated refused = works.create(dad, origin, "after-stopped-2",
+            List.of(new WorkStep("c", "[AS3] 이름", WORKER, "[AS3] 를 한다", List.of(), List.of(stopped), null)), workId);
+
+        assertThat(refused.refusal()).isEqualTo(Refusal.INVALID_STEPS);
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(2);
+        release("[AS1]");
+        release("[AS2]");
+    }
+
+
     private static WorkStep redo(String key, String mark, Long subtaskId, List<String> after) {
         return new WorkStep(key, mark + " 이름", WORKER, mark + " 를 한다", new ArrayList<>(after), List.of(), subtaskId);
     }

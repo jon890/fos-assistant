@@ -20,4 +20,13 @@ public record WorkStep(
         afterKeys = List.copyOf(afterKeys);
         afterSubtasks = List.copyOf(afterSubtasks);
     }
+
+
+    /** 지시의 첫 줄을 줄 이름 길이로 자른다. 이름 없이 하나만 맡긴 일의 줄 이름이다. */
+    public static String nameOf(String task, int maxChars) {
+        String first = task.strip().lines().findFirst().orElse("").strip();
+        return first.codePointCount(0, first.length()) <= maxChars
+            ? first
+            : first.substring(0, first.offsetByCodePoints(0, maxChars - 1)) + "…";
+    }
 }

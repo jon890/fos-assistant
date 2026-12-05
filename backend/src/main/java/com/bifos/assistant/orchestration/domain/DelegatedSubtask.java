@@ -11,6 +11,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -34,6 +35,9 @@ import lombok.experimental.Accessors;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Accessors(fluent = true)
 public class DelegatedSubtask extends CreatedAtEntity {
+
+    /** 고친 요청의 키를 남기는 수다. 같은 요청이 다시 오는 것은 그 요청 바로 뒤라 이 정도면 충분하다. */
+    public static final int EDIT_KEYS_KEPT = 8;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -102,9 +106,9 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "correlation_session_id", nullable = false, length = 128, updatable = false)
     private String correlationSessionId;
 
-    /** 이 줄을 마지막으로 고쳐 다시 하게 한 요청의 키와 순번이다. 같은 고침 요청이 다시 오면 알아본다. */
-    @Column(name = "edit_key", length = 128)
-    private String editKey;
+    /** 이 줄을 고쳐 다시 하게 한 요청의 키와 순번이다. 최근 것부터 쉼표로 잇고 {@link #EDIT_KEYS_KEPT} 개까지 둔다. 같은 고침 요청이 다시 오면 알아본다. */
+    @Column(name = "edit_keys", length = 1024)
+    private String editKeys;
 
     @Column(name = "work_stopped_at", updatable = false)
     private Instant workStoppedAt;
@@ -169,11 +173,19 @@ public class DelegatedSubtask extends CreatedAtEntity {
      * 감싼다.
      */
     public void rewrite(String name, String task, List<Long> dependsOn, String editKey) {
-        this.editKey = editKey;
+        List<String> keys = new ArrayList<>(List.of(editKey));
+        editKeys().stream().limit(EDIT_KEYS_KEPT - 1).forEach(keys::add);
+        this.editKeys = String.join(",", keys);
         this.nameText = name;
         this.taskText = task;
         this.textKeyId = null;
         this.dependsOnJson = dependsOn.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
+    }
+
+
+    /** 이 줄을 고친 요청의 키와 순번이다. 최근 것이 앞이다. */
+    public List<String> editKeys() {
+        return editKeys == null || editKeys.isBlank() ? List.of() : List.of(editKeys.split(","));
     }
 
 

@@ -92,7 +92,9 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         Map<Integer, Long> byPosition = new TreeMap<>();
         String prefix = createKey + ":";
         for (DelegatedSubtask row : subtasks.findByWorkIdOrderBySeqAsc(workId)) {
-            for (String key : new String[] {row.createKey(), row.editKey()}) {
+            List<String> keys = new ArrayList<>(row.editKeys());
+            keys.add(row.createKey());
+            for (String key : keys) {
                 if (key != null && key.startsWith(prefix) && key.substring(prefix.length()).chars().allMatch(Character::isDigit)) {
                     byPosition.put(Integer.parseInt(key.substring(prefix.length())), row.id());
                 }

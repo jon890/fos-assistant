@@ -84,7 +84,7 @@ public class WorkDelegations {
 
     /** {@code agent_delegate} 하나를 하위 작업 하나인 일로 만든다. 줄 이름은 지시의 첫 줄이다. */
     public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task) {
-        return create(user, origin, createKey, List.of(new WorkStep("1", nameOf(task), agentCode, task, List.of(), List.of(), null)), null);
+        return create(user, origin, createKey, List.of(new WorkStep("1", WorkStep.nameOf(task, NAME_MAX_CHARS), agentCode, task, List.of(), List.of(), null)), null);
     }
 
 
@@ -135,7 +135,7 @@ public class WorkDelegations {
                         case WORK_FINISHED -> "이 일은 이미 끝났다. work_id 없이 새 일로 맡긴다";
                         case APPROVED_RUNNING -> "고치려는 하위 작업에서 사용자가 승인한 작업이 돌고 있다. 끝난 뒤 다시 부른다";
                         case TOO_MANY_STEPS -> TOO_MANY;
-                        default -> "고치는 사이 이 일의 하위 작업이 바뀌었다(그만뒀거나 앞뒤가 순환한다). agent_status 로 번호를 다시 읽고 고친다";
+                        default -> "가리킨 하위 작업이 그만둔 줄이거나 앞뒤가 순환한다. agent_status 로 번호를 다시 읽고 고친다";
                     });
                 }
                 scheduler.cleanUpStopped(user.id(), saved.stopped());
@@ -163,7 +163,7 @@ public class WorkDelegations {
             .flatMap(subtasks::findById)
             .filter(row -> owned(user, origin, row))
             .map(row -> subtasks.findByWorkIdOrderBySeqAsc(row.workId()))
-            .filter(rows -> rows.stream().anyMatch(row -> first.equals(row.editKey())))
+            .filter(rows -> rows.stream().anyMatch(row -> row.editKeys().contains(first)))
             .map(rows -> rows.getFirst().workId())
             .orElse(null);
     }
@@ -278,8 +278,9 @@ public class WorkDelegations {
                 if (target.workId() == null) {
                     throw refused(Refusal.INVALID_STEPS, "새 일의 after 에는 같은 요청의 key 만 넣는다. 열린 일을 고치려면 work_id 를 준다");
                 }
-                if (!statuses.containsKey(id) || statuses.get(id) == SubtaskStatus.STOPPED) {
-                    throw refused(Refusal.INVALID_STEPS, id + " 는 이 일의 그만두지 않은 하위 작업이 아니다. agent_status 로 번호를 다시 읽는다");
+                // 그만둔 줄인지는 저장하는 잠금 안에서 최신 줄로 본다(rule-68)
+                if (!statuses.containsKey(id)) {
+                    throw refused(Refusal.INVALID_STEPS, id + " 는 이 일의 하위 작업이 아니다. agent_status 로 번호를 다시 읽는다");
                 }
             }
         }
@@ -372,7 +373,7 @@ public class WorkDelegations {
                 List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
                 // 고침만 있는 요청은 새 줄이 없어 고친 줄에 남긴 키로 같은 요청을 알아본다
                 if (subtasks.findByCreateKey(createKey + ":0").isPresent()
-                    || rows.stream().anyMatch(row -> (createKey + ":0").equals(row.editKey()))) {
+                    || rows.stream().anyMatch(row -> row.editKeys().contains(createKey + ":0"))) {
                     return new WorkSaved(workId, store.savedIds(createKey, workId), WorkSaved.NONE, null);
                 }
                 if (rows.isEmpty() || rows.getFirst().workFinishedAt() != null || rows.getFirst().workStoppedAt() != null) {
@@ -380,8 +381,7 @@ public class WorkDelegations {
                 }
                 Map<Long, DelegatedSubtask> byId = rows.stream().collect(Collectors.toMap(DelegatedSubtask::id, Function.identity()));
                 // 잠금 밖에서 본 줄은 그사이 다른 고침이 바꿨을 수 있다. 그만둔 줄과 순환을 최신 줄로 다시 본다(rule-68)
-                if (redoes.stream().anyMatch(redo -> byId.get(redo.subtaskId()).status() == SubtaskStatus.STOPPED)
-                    || SubtaskOrder.hasCycle(edgesAfter(rows, steps, redoes))) {
+                if (referencesStopped(byId, steps, redoes) || SubtaskOrder.hasCycle(edgesAfter(rows, steps, redoes))) {
                     return WorkSaved.refused(Refusal.INVALID_STEPS);
                 }
                 if (rows.stream().filter(row -> row.status() != SubtaskStatus.STOPPED).count() + steps.size() > MAX_STEPS) {
@@ -433,6 +433,18 @@ public class WorkDelegations {
     }
 
 
+    /** 이 요청이 고치거나 앞 작업으로 가리킨 기존 줄 가운데 없어졌거나 그만둔 줄이 있는가. */
+    private static boolean referencesStopped(Map<Long, DelegatedSubtask> byId, List<NewSubtask> steps, List<SubtaskRedo> redoes) {
+        List<Long> ids = new ArrayList<>();
+        steps.forEach(step -> ids.addAll(step.afterExisting()));
+        redoes.forEach(redo -> {
+            ids.add(redo.subtaskId());
+            ids.addAll(redo.afterExisting());
+        });
+        return ids.stream().anyMatch(id -> !byId.containsKey(id) || byId.get(id).status() == SubtaskStatus.STOPPED);
+    }
+
+
     /** 이 요청을 저장한 뒤의 앞뒤 관계다. 그만둔 줄은 빼고, 고친 줄은 새 관계로, 새 줄은 {@code new:<순번>} 으로 둔다. */
     private static Map<String, List<String>> edgesAfter(List<DelegatedSubtask> rows, List<NewSubtask> steps, List<SubtaskRedo> redoes) {
         Map<String, List<String>> edges = new HashMap<>();
@@ -454,15 +466,6 @@ public class WorkDelegations {
         afterNew.forEach(index -> to.add("new:" + index));
         afterExisting.forEach(id -> to.add("#" + id));
         return to;
-    }
-
-
-    /** 지시의 첫 줄을 줄 이름 길이로 자른다. */
-    static String nameOf(String task) {
-        String first = task.strip().lines().findFirst().orElse("").strip();
-        return first.codePointCount(0, first.length()) <= NAME_MAX_CHARS
-            ? first
-            : first.substring(0, first.offsetByCodePoints(0, NAME_MAX_CHARS - 1)) + "…";
     }
 
 
