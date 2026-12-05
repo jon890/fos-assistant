@@ -121,7 +121,11 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     @Override
-    public boolean full(Long userId) {
+    public boolean full(Long userId, Long subtaskId) {
+        if (subtaskId != null && subtaskExecutions.countRunning(subtaskId) == 0
+            && subtasks.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.RUNNING).isPresent()) {
+            return false;
+        }
         return used(userId) >= max();
     }
 
