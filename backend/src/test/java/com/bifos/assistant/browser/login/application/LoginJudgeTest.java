@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
+import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
@@ -27,8 +29,8 @@ class LoginJudgeTest {
     private final List<LoginJudgeRun> runs = new ArrayList<>();
 
 
-    private static LoginJudge.Ask ask(Long origin, List<String> held) {
-        return new LoginJudge.Ask(7L, origin, false, LoginJudge.Question.AFTER_SUBMIT, "example.com", null, LoginStep.CREDENTIALS, true, held);
+    private static LoginJudgeAsk ask(Long origin, List<String> held) {
+        return new LoginJudgeAsk(7L, origin, false, JudgeQuestion.AFTER_SUBMIT, "example.com", null, LoginStep.CREDENTIALS, true, held);
     }
 
 

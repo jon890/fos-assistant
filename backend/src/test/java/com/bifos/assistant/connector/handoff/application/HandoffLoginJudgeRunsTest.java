@@ -38,7 +38,9 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,7 +65,8 @@ class HandoffLoginJudgeRunsTest {
     private final AgentRuntime runtime = mock(AgentRuntime.class);
     private final LoginJudgePurge purge = mock(LoginJudgePurge.class);
     private final UserExecutionLimiter limiter = mock(UserExecutionLimiter.class);
-    private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, users, modelTiers, judges, recorder, runtimes, purge,
+    private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, users, modelTiers, judges,
+        new StaticListableBeanFactory(Map.of("recorder", recorder)).getBeanProvider(ExecutionRecorder.class), runtimes, purge,
         new LoginJudgeProperties(ModelTier.INSTANT), limiter);
     private final Agent agent = mock(Agent.class);
     private final AgentExecution origin = mock(AgentExecution.class);
