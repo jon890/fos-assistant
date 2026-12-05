@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { cn } from "cn";
 
-/** 끝난 요청 카드가 접히는 시간(ms)이다. 클래스의 `duration-300` 과 같다. */
-const CLOSE_MS = 300;
+/** 끝난 요청 카드가 접히는 시간(ms)이다. `globals.css` 의 `collapsible` 이 쓰는 `--duration-slow` 와 같다. */
+const CLOSE_MS = 260;
 
 /**
  * 요청 하나의 카드 자리다. 그 답의 브라우저 그림 카드나 로그인, 넘기기 카드 가운데 지금 단계 하나를 담는다.
- * `closing` 이 참이 되면 높이와 투명도를 줄여 미끄러지듯 접은 뒤 `onClosed` 를 부른다. 끝났다는 줄은 남기지 않는다.
+ * `closing` 이 참이 되면 `collapsible` 로 높이를 줄여 미끄러지듯 접은 뒤 `onClosed` 를 부른다. 끝났다는 줄은 남기지 않는다.
  * 동작은 `docs/features/connectors/chat-service-connection/spec.md` 의 DECISION97 부터 DECISION99 가 갖는다.
  *
  * <p>상태 줄이 이 자리로 옮겨 가도록 `data-browser-card-execution` 을 단다.
@@ -48,14 +47,10 @@ export function RequestCard({
       data-request-card={executionId}
       data-browser-card-execution={executionId}
       data-closing={closing ? "true" : undefined}
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
-        folded ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
-      )}
+      data-open={folded ? "false" : "true"}
+      className="collapsible"
     >
-      <div className={cn("min-h-0", closing && "overflow-hidden")}>
-        {children}
-      </div>
+      <div>{children}</div>
     </div>
   );
 }
