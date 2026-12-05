@@ -48,13 +48,18 @@ public class LoginCards {
 
     /**
      * 로그인을 마친 카드의 멈춘 탭을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인
-     * 화면으로 본다. 저장한 로그인으로 다시 로그인한 뒤의 새로 고침과 같다. 멈춘 탭을 모르거나 없어졌으면 아무것도 하지 않는다. 던지지 않는다.
+     * 화면으로 본다. 저장한 로그인으로 다시 로그인한 뒤의 새로 고침과 같다. 멈춘 탭이 로그인 탭을 열 때의 주소({@code startUrl})에 그대로 있을 때만
+     * 새로 고친다. 그사이 사람이 그 탭에서 다른 화면(결제 등)으로 갔으면 입력을 지우지 않게 두고, 멈춘 탭을 모르거나 없어졌어도 아무것도 하지 않는다.
+     * 던지지 않는다.
      */
     void reloadStuck(Long userId, LoginTab tab) {
-        if (tab == null || tab.stuckTab() == null) {
+        if (tab == null || tab.stuckTab() == null || tab.startUrl() == null) {
             return;
         }
         try {
+            if (driver.inspect(userId, tab.stuckTab()).filter(form -> tab.startUrl().equals(form.url())).isEmpty()) {
+                return;
+            }
             driver.reload(userId, tab.stuckTab());
         } catch (RuntimeException ex) {
             log.warn("card login stuck tab reload failed kind={}", ex.getClass().getSimpleName());

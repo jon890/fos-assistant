@@ -212,6 +212,23 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("멈춘 탭이 로그인 탭을 열 때의 주소를 떠났으면 사람이 간 화면의 입력을 지우지 않게 새로 고치지 않는다")
+    void movedStuckTabIsNotReloaded() {
+        UUID key = UUID.randomUUID();
+        LoginTab fromStuck = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(fromStuck));
+        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form("https://order.naver.com/checkout", 1, "text")));
+        LoginValues filled = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(fromStuck), any(), eq(filled)))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 2), submitted(LoginStep.CREDENTIALS)));
+
+        assertThat(logins.submit(OWNER, key, STUCK, filled).step()).isEqualTo(LoginStep.DONE);
+
+        verify(driver, never()).reload(anyLong(), anyString());
+    }
+
+
+    @Test
     @DisplayName("멈춘 탭을 새로 고치지 못해도 카드 로그인은 저장한 끝을 돌려준다")
     void stuckReloadFailureKeepsDone() {
         UUID key = UUID.randomUUID();
