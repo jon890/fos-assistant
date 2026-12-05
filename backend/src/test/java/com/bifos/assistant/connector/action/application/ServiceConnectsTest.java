@@ -84,6 +84,7 @@ class ServiceConnectsTest {
         origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         when(origin.conversationId()).thenReturn(40L);
+        when(origin.subtaskId()).thenReturn(null);
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
         when(siteBlocks.forUser(7L)).thenReturn(url -> url.contains("blocked.example"));
         when(owners.owner(eq(OWNER), anyString())).thenReturn(Optional.empty());
@@ -276,6 +277,50 @@ class ServiceConnectsTest {
 
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE);
         verify(tabs).open(7L, URL, true);
+    }
+
+
+    @Test
+    @DisplayName("다른 하위 작업이 연 같은 플러그인 카드는 다시 펼치지 않고 자기 카드를 새로 적는다")
+    void otherSubtaskPluginCardIsNotReused() {
+        UUID id = UUID.randomUUID();
+        ConnectorAction open = card(id, ServiceConnectArgs.plugin("gmail", false));
+        AgentExecution cardOrigin = mock(AgentExecution.class);
+        when(cardOrigin.subtaskId()).thenReturn(5L);
+        when(open.originExecutionId()).thenReturn(30L);
+        when(executions.findById(30L)).thenReturn(Optional.of(cardOrigin));
+        when(origin.subtaskId()).thenReturn(6L);
+        when(owners.byId(OWNER, "gmail")).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", false, "/connections/gmail")));
+        when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(open));
+        when(actions.saveAndFlush(any())).thenAnswer(call -> {
+            ConnectorAction saved = call.getArgument(0);
+            ReflectionTestUtils.setField(saved, "publicId", UUID.randomUUID());
+            return saved;
+        });
+
+        Map<String, Object> body = connects.connectPlugin(OWNER, 31L, "gmail", false);
+
+        assertThat(body).containsEntry("status", ServiceConnectRequests.CONNECTION_REQUESTED).doesNotContainKey("reused");
+        assertThat(body.get("handoff_id")).isNotEqualTo(id.toString());
+        verify(actions).saveAndFlush(argThat(row -> row != open));
+    }
+
+
+    @Test
+    @DisplayName("같은 하위 작업이 연 같은 플러그인 카드는 다시 펼친다")
+    void sameSubtaskPluginCardIsReused() {
+        UUID id = UUID.randomUUID();
+        ConnectorAction open = card(id, ServiceConnectArgs.plugin("gmail", false));
+        AgentExecution cardOrigin = mock(AgentExecution.class);
+        when(cardOrigin.subtaskId()).thenReturn(5L);
+        when(open.originExecutionId()).thenReturn(30L);
+        when(executions.findById(30L)).thenReturn(Optional.of(cardOrigin));
+        when(origin.subtaskId()).thenReturn(5L);
+        when(owners.byId(OWNER, "gmail")).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", false, "/connections/gmail")));
+        when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(open));
+        when(actions.findByPublicIdForUpdate(id)).thenReturn(Optional.of(open));
+
+        assertThat(connects.connectPlugin(OWNER, 31L, "gmail", false)).containsEntry("handoff_id", id.toString()).containsEntry("reused", true);
     }
 
 
