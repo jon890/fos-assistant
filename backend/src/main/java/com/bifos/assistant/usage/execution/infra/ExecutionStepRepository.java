@@ -6,7 +6,6 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 사건 줄의 조작 목적({@code purpose_text}, {@code purpose_key_id})을 적고, 하위 작업의 작업 과정을 읽는 저장소다
@@ -20,10 +19,9 @@ public interface ExecutionStepRepository extends Repository<ExecutionEvent, Long
      * 저장한 사건 줄에 조작 목적을 한 번 적는다. 이미 적힌 줄과 지운 대화의 실행 줄에는 적지 않는다. 대화를 지우는 쪽은 지운 시각을 먼저 적고 본문을 비우므로,
      * 비운 뒤에 다시 적히지 않는다.
      *
-     * <p>사건을 받는 스레드는 트랜잭션 없이 부르므로 이 쿼리가 스스로 연다. 실패하면 이 쿼리의 트랜잭션만 되돌린다.
+     * <p>트랜잭션은 {@code ToolPurposes} 가 연다.
      */
     @Modifying
-    @Transactional
     @Query(
         value = """
                 update execution_event set purpose_text = :text, purpose_key_id = :keyId

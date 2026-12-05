@@ -20,6 +20,8 @@ import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 조작 목적을 가리고 잘라 그 호출의 끝 줄에만 적는지 본다(docs/features/agent/multi-task-card/design.md 의 「작업 과정과 조작 수」).
@@ -28,7 +30,7 @@ class ToolPurposesTest {
 
     private final ExecutionStepRepository steps = mock(ExecutionStepRepository.class);
     private final TextCipher cipher = mock(TextCipher.class);
-    private final ToolPurposes purposes = new ToolPurposes(steps, cipher);
+    private final ToolPurposes purposes = new ToolPurposes(steps, cipher, new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
 
     @Test

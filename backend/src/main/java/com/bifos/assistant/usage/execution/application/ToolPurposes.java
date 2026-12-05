@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Control Plane 브라우저 도구가 받은 조작 목적을 그 도구의 끝 사건 줄에 적는다(docs/features/agent/multi-task-card/design.md 의 「작업 과정과 조작 수」).
@@ -41,6 +42,7 @@ public class ToolPurposes {
 
     private final ExecutionStepRepository steps;
     private final TextCipher cipher;
+    private final TransactionTemplate transactions;
 
     private final Map<String, String> pending = new LinkedHashMap<>(16, 0.75f, false) {
         @Override
@@ -82,13 +84,14 @@ public class ToolPurposes {
             return;
         }
         try {
+            // 사건을 받는 스레드는 트랜잭션 없이 부르므로 쓰기 하나만 감싼다. 실패하면 이 쓰기만 되돌린다.
             if (!cipher.enabled()) {
-                steps.recordPurpose(saved.id(), purpose, null);
+                transactions.executeWithoutResult(status -> steps.recordPurpose(saved.id(), purpose, null));
                 return;
             }
             SealedText sealed = cipher.seal(execution.userId(), aad(saved.id(), execution.userId()), purpose)
                 .orElseThrow(() -> new IllegalStateException("purpose encryption is not enabled"));
-            steps.recordPurpose(saved.id(), sealed.content(), sealed.keyId());
+            transactions.executeWithoutResult(status -> steps.recordPurpose(saved.id(), sealed.content(), sealed.keyId()));
         } catch (RuntimeException ex) {
             log.warn("조작 목적을 사건 줄에 적지 못했다 executionId={}", saved.executionId(), ex);
         }
