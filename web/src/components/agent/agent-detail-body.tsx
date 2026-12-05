@@ -53,6 +53,8 @@ type Props = {
   canManageAccess: boolean;
   /** 이 에이전트가 요청자의 기본 비서이면 참이다. 「공개와 삭제」 절이 지우기 단추를 감춘다. */
   primary?: boolean;
+  /** 비서 모습으로 그린다. 요청자의 기본 비서이거나 관리자가 연 다른 사용자의 비서다. 소개 절이 고르기를 숨긴다. */
+  assistant?: boolean;
   adminError: string | null;
   /** 에이전트를 지운 뒤 돌아갈 목록 주소다. 일반 화면의 뒤로 가기도 여기로 간다. */
   listHref: string;
@@ -101,6 +103,7 @@ export function AgentDetailBody({
   adminAgent,
   canManageAccess,
   primary = false,
+  assistant = false,
   adminError,
   listHref,
   admin,
@@ -136,7 +139,7 @@ export function AgentDetailBody({
     <>
       {connectorRemoved ? (
         <Notice variant="warning" className="mb-8">
-          {CONNECTOR_REMOVED_NOTICE}. 지난 대화는 그대로 볼 수 있어요.
+          {CONNECTOR_REMOVED_NOTICE}.
           {canManageAccess && !primary
             ? " 필요 없으면 아래 「공개와 삭제」 에서 지워 주세요."
             : null}
@@ -168,6 +171,7 @@ export function AgentDetailBody({
           initial={introduction}
           editable={canManageAccess}
           primary={primary}
+          assistant={assistant}
           onSaved={setName}
         />
       ) : null}

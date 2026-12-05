@@ -1,5 +1,5 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
-import { seedArchived, waitForStartComposer } from "./helpers.ts";
+import { waitForStartComposer } from "./helpers.ts";
 import { ARTIFACT_PROBE, ARTIFACT_SAME_NAME_PROBE } from "../../../test/e2e/fake-hermes.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
@@ -128,29 +128,6 @@ test("결과물 패널을 연 채 작업 과정 패널을 열면 결과물 패�
   }
   await expect(page.getByTestId("activity-panel")).toBeVisible();
   await expect(page.getByTestId("artifact-panel")).toHaveCount(0);
-});
-
-test("결과물 패널을 연 채 다른 대화로 옮기면 패널이 닫힌다", async ({ page }, testInfo) => {
-  // 사람이 보내는 대화는 기본 대화 하나라 옮겨 갈 다른 대화는 보관함 대화로 만든다.
-  const other = await seedArchived(`결과물 옮겨 갈 대화 ${testInfo.project.name} ${Date.now()}`);
-  const target = await createConversation(page, ARTIFACT_PROBE);
-
-  await page.goto(`/chat/${other}`);
-  await expect(page.getByTestId("read-only-notice")).toBeVisible();
-  await page.getByTestId("read-only-notice").getByRole("link", { name: "대화로" }).click();
-  await expect(page).toHaveURL(new RegExp(`/chat/${target}$`));
-  const rows = page.getByTestId("assistant-message").last().getByTestId("message-artifact");
-  await expect(rows).toHaveCount(1, { timeout: 30_000 });
-  await rows.first().getByRole("button").click();
-  await expect(page.getByTestId("artifact-panel")).toBeVisible();
-
-  // 뒤로 가기는 화면을 다시 읽지 않고 앞 대화로 옮긴다. 표시가 남아 있으면 같은 화면에서 대화만 바뀐 것이다.
-  await page.evaluate(() => { (window as Window & { __sameDocument?: boolean }).__sameDocument = true; });
-  await page.goBack();
-  await expect(page).toHaveURL(new RegExp(`/chat/${other}$`));
-  await expect(page.getByTestId("artifact-panel")).toHaveCount(0);
-  expect(await page.evaluate(() => (window as Window & { __sameDocument?: boolean }).__sameDocument),
-    "대화를 옮길 때 화면을 새로 읽었다").toBe(true);
 });
 
 test("폴더 이름이 같은 결과물은 답 아래 줄과 패널 머리가 같은 이름을 보인다", async ({ page }) => {

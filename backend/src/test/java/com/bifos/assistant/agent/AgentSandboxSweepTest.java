@@ -75,6 +75,7 @@ class AgentSandboxSweepTest {
     private Agent groupAgent;
     private Agent unlisted;
     private Agent broken;
+    private Agent ownedGroup;
 
 
     @BeforeEach
@@ -90,7 +91,7 @@ class AgentSandboxSweepTest {
         unlisted = agents.save(agent(UNLISTED, AgentVisibility.PRIVATE, owner.id()));
         broken = agents.save(agent(BROKEN, AgentVisibility.PRIVATE, owner.id()));
         groupAgent = agents.save(agent(GROUP_AGENT, AgentVisibility.GROUP, null));
-        agents.save(agent(OWNED_GROUP, AgentVisibility.GROUP, owner.id()));
+        ownedGroup = agents.save(agent(OWNED_GROUP, AgentVisibility.GROUP, owner.id()));
         // 배포 전에 있던 에이전트처럼 한 번 점검할 표시를 켠다. 마이그레이션이 하는 일이다.
         jdbc.update("UPDATE agent SET sandbox_check_pending = TRUE WHERE hermes_profile LIKE 'sweep-%'");
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of());
@@ -179,12 +180,12 @@ class AgentSandboxSweepTest {
 
 
     @Test
-    @DisplayName("주인이 있는 그룹 공개 에이전트의 셸은 한 번 점검에서 끄고 실행 공간 쓰기를 하지 않는다")
-    void removesShellFromGroupAgentWithOwner() {
+    @DisplayName("주인이 있는 그룹 공개 에이전트의 셸은 끄지 않고 에이전트 전용 공간으로 다시 쓴다")
+    void rewritesGroupAgentWithOwnerIntoAgentSpace() {
         sweep.sweepAll();
 
-        verify(toolsets).writeApiServer(OWNED_GROUP, List.of("web", "fos-assistant"), "u" + owner.id());
-        verify(toolsets, never()).writeApiServerInSandbox(eq(OWNED_GROUP), anyList(), anyString());
+        verify(toolsets).writeApiServerInSandbox(OWNED_GROUP, List.of("web", "terminal", "fos-assistant"), "a" + ownedGroup.id());
+        verify(toolsets, never()).writeApiServer(eq(OWNED_GROUP), anyList(), anyString());
     }
 
 

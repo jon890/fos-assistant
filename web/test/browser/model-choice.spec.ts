@@ -67,10 +67,6 @@ function stop(page: Page, label: string): Locator {
   return list(page).getByRole("radio", { name: label, exact: true });
 }
 
-function isConversationList(url: URL): boolean {
-  return url.pathname === "/api/chat/conversations";
-}
-
 function isTierSave(url: URL): boolean {
   return /\/api\/chat\/conversations\/[^/]+\/model-tier$/.test(url.pathname);
 }
@@ -665,7 +661,7 @@ test("좁은 폭에서도 목록이 화면 안에 열리고 입력칸 폭이 남
   });
 });
 
-test("대화 목록이 오기 전에는 이미 있는 대화의 모델 단추를 막는다", async ({
+test("대화 한 줄이 오기 전에는 입력창을 열지 않는다", async ({
   page,
 }) => {
   await serveTiers(page, FILLED_TIERS);
@@ -675,7 +671,7 @@ test("대화 목록이 오기 전에는 이미 있는 대화의 모델 단추를
     release = resolve;
   });
   await page.route(
-    (url) => isConversationList(url),
+    (url) => url.pathname === `/api/chat/conversations/${conversationId}`,
     async (route) => {
       if (route.request().method() === "GET") await gate;
       await route.fallback();
@@ -692,19 +688,9 @@ test("대화 목록이 오기 전에는 이미 있는 대화의 모델 단추를
     ]),
   );
 
-  // 에이전트 목록이 와도 기존 대화의 에이전트는 아직 모른다. 첫 에이전트의 사진 도구를 대신 주지 않는다.
-  await composer(page).fill("목록을 기다리며 쓴 글");
-  await composer(page).evaluate((node) =>
-    node.setAttribute("data-kept", "true"),
-  );
-  await expect(page.getByTestId("attachment-input")).toHaveCount(0);
-  // 적힌 칸을 모르는 채 고르게 하지 않는다.
-  await expect(trigger(page)).toBeDisabled();
+  await expect(composer(page)).toHaveCount(0);
   release();
   await expect(trigger(page)).toBeEnabled();
   await expect(page.getByTestId("attachment-input")).toBeAttached();
-  await expect(composer(page)).toHaveValue("목록을 기다리며 쓴 글");
-  await expect(composer(page)).toHaveAttribute("data-kept", "true");
   await expect(trigger(page)).toHaveText("Medium");
 });
-

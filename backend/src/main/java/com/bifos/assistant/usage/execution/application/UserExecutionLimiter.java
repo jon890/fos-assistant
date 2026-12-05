@@ -57,6 +57,8 @@ public class UserExecutionLimiter implements InterruptibleWork {
     private final Map<Long, Integer> turnSlots = new ConcurrentHashMap<>();
     private final Set<Long> backgroundConversations = ConcurrentHashMap.newKeySet();
     private final Map<Long, Set<Long>> remoteEndHolds = new ConcurrentHashMap<>();
+    /** 끝났는지 모르는 run 의 실행 번호와 그 run 이 도는 곳의 단위(Hermes profile)다. 실행 공간을 옮겨도 되는지 볼 때 쓴다. */
+    private final Map<Long, String> remoteEndUnits = new ConcurrentHashMap<>();
 
 
     /**
@@ -240,7 +242,7 @@ public class UserExecutionLimiter implements InterruptibleWork {
 
 
     /**
-     * 모든 사용자가 지금 쥔 자리의 합이다. 운영 정기 작업이 공유 gateway 를 재시작해도 되는지 볼 때 쓴다(ADR-20261120 / connector-auto-apply).
+     * 모든 사용자가 지금 쥔 자리의 합이다. 운영 정기 작업이 공유 gateway 를 재시작해도 되는지 볼 때 쓴다(ADR-20261204 / connector-apply).
      *
      * <p>turn 자리, 원격 종료 확인 자리, {@code RUNNING} 실행 줄을 모두 더한다. 대화 turn 의 루트 줄은 turn 자리와 겹쳐 실제보다 많이 세지만,
      * 재기동 뒤 turn 자리 없이 남은 루트 줄도 놓치지 않는다. 많이 세면 재시작이 늦어질 뿐이고 적게 세면 도는 실행을 끊는다. 사용자 잠금을 잡지
@@ -297,6 +299,7 @@ public class UserExecutionLimiter implements InterruptibleWork {
             if (!remoteEndHolds.computeIfAbsent(userId, id -> new HashSet<>()).add(executionId)) {
                 return;
             }
+            remoteEndUnits.put(executionId, target.unit());
         } finally {
             lock.unlock();
         }
@@ -308,6 +311,15 @@ public class UserExecutionLimiter implements InterruptibleWork {
             log.warn("Hermes 에서 끝났는지 확인할 스레드를 띄우지 못해 사용자 자리를 곧바로 돌려준다 executionId={} runId={}", executionId, runId, ex);
             releaseRemoteEnd(userId, executionId);
         }
+    }
+
+
+    /**
+     * 그 단위(Hermes profile)에서 끝났는지 아직 확인하지 못한 run 이 있는가. 실행 줄은 이미 닫혔어도 원격 run 이 대기열에 남아 있을 수
+     * 있다. {@code remote-end-max-wait} 를 넘겨 포기한 run 은 세지 않는다.
+     */
+    public boolean holdsUnconfirmedRunOn(String unit) {
+        return unit != null && remoteEndUnits.containsValue(unit);
     }
 
 
@@ -408,6 +420,7 @@ public class UserExecutionLimiter implements InterruptibleWork {
                 held.remove(executionId);
                 return held.isEmpty() ? null : held;
             });
+            remoteEndUnits.remove(executionId);
         } finally {
             lock.unlock();
         }

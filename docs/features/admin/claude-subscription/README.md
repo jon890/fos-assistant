@@ -28,7 +28,7 @@ covers: `backend/src/main/java/com/bifos/assistant/subscription/application/Prov
 ### profile 에 쓰기
 
 - 넣거나 바꾸면 그 사용자가 주인인 비공개 에이전트 profile 마다 바로 쓴다. Control Plane 이 뜰 때와 10분마다 모든 에이전트를 다시 맞춘다. 공개 에이전트, 주인의 항목이 없는 에이전트에는 지우기만 보낸다. 실패한 profile 은 다음 맞추기가 다시 한다. 판정은 `ProviderCredentialReflector` 가 에이전트마다 메모리 잠금 안에서 한다.
-- 대시보드 plugin(`PUT /api/model-provider-credentials`)이 provider 플러그인 폴더, 그 설정(한도 초과 과금 멈춤, 여유 비율 95, profile 아래 로그인 폴더), 선언 모델마다 사진 지원 표시, 토큰 env 줄을 한 번에 쓰고 같은 값이면 쓰지 않는다. profile 기본 provider 가 토큰을 읽는 provider 이거나 Hermes 의 사진 판정이 원본 전달이 아니면 쓰지 않고 거절하고, Control Plane 은 도는 실행이 없을 때 그 profile 의 사본을 지운다.
+- 대시보드 plugin(`PUT /api/model-provider-credentials`)이 provider 플러그인 폴더, 그 설정(한도 초과 과금 멈춤, 여유 비율 95, profile 아래 로그인 폴더), 선언 모델마다 사진 지원 표시, 토큰 env 줄을 한 번에 쓰고 같은 값이면 쓰지 않는다. 관리 표식이 없는 profile 이라 거절되는 것처럼 대시보드 plugin 이 오류로 답하면 Control Plane 은 에이전트, provider, 오류 코드를 경고 로그로 남긴다. profile 기본 provider 가 토큰을 읽는 provider 이거나 Hermes 의 사진 판정이 원본 전달이 아니면 쓰지 않고 거절하고, Control Plane 은 도는 실행이 없을 때 그 profile 의 사본을 지운다.
 - 쓴 뒤 그 profile 의 모델 목록을 한 번 다시 읽어, 목록에 provider 가 인증됨으로 보이면 그 대화들에 개인 구독 범주가 보인다.
 - 새 비공개 에이전트에는 생성이 커밋된 직후 토큰을 쓴다. 사본이 있을 수 있는 비공개 에이전트를 공개하거나 주인을 바꿀 때는 실행이 끝난 뒤 다시 요청해야 한다. 실행 중이 아니면 사본을 지우고 변경한다. 관리형이 아닌 비공개 에이전트를 지울 때도 사본을 먼저 거둔다.
 - 사본을 지운 뒤 다른 설정 조건에 걸려 변경이 실패할 수 있다. 에이전트가 비공개로 남으면 다음 맞추기 주기가 사본을 다시 쓴다.

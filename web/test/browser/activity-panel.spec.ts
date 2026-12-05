@@ -418,6 +418,8 @@ test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보�
         event(4, "TOOL_COMPLETED", "web_search", query),
         event(5, "TOOL_STARTED", "mcp__ledger__query", "select"),
         event(6, "TOOL_COMPLETED", "mcp__ledger__query", raw),
+        event(7, "TOOL_STARTED", "mcp__fos_assistant__task_knowledge_read", '{"site":"naver-shopping"}'),
+        event(8, "TOOL_COMPLETED", "mcp__fos_assistant__task_knowledge_read", "네이버 쇼핑 · 막히는 곳과 우회"),
       ],
     },
   } }));

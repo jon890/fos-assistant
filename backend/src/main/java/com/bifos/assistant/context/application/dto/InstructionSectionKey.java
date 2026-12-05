@@ -19,6 +19,7 @@ public enum InstructionSectionKey {
     APPROVAL_CARD,
     RELOGIN,
     CONNECTION_CARD,
+    TASK_KNOWLEDGE,
     SERVICE_CONCEPTS,
     SEARCH,
     VERIFY,

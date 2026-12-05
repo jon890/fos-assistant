@@ -1,0 +1,85 @@
+package com.bifos.assistant.quality.taskoutcome;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.quality.taskoutcome.domain.TaskOutcomeJudge;
+import com.bifos.assistant.quality.taskoutcome.domain.TaskSignals;
+import com.bifos.assistant.quality.taskoutcome.domain.type.TaskOutcomeKind;
+import java.time.Instant;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 구매 일 판정 표(docs/features/memory/task-knowledge/design.md 의 「구매 일 판정(PR1)」)의 줄마다 결과와 끝을 본다. */
+class TaskOutcomeJudgeTest {
+
+    private static final Instant T = Instant.parse("2026-12-01T00:00:00Z");
+
+
+    @Test
+    @DisplayName("결제 넘기기에서 사지 않기로 닫았거나 승인을 거절한 일만 그만둠이고, 그만할래요와 맡긴 일 그만두기, 시스템이 닫은 거절, 만료는 실패다")
+    void abandonsOnlyByPerson() {
+        assertThat(judge("SUCCEEDED", null, "PAYMENT", false, "STOPPED", false, false)).isEqualTo(TaskOutcomeKind.ABANDONED);
+        assertThat(judge("REJECTED", null, null, false, null, true, true)).isEqualTo(TaskOutcomeKind.ABANDONED);
+        assertThat(judge("WAITING", null, "LOGIN", false, "STOPPED", false, false)).as("그만할래요").isEqualTo(TaskOutcomeKind.FAILED);
+        assertThat(judge("REJECTED", "task_stopped", null, false, null, false, false)).as("맡긴 일 그만두기")
+            .isEqualTo(TaskOutcomeKind.FAILED);
+        assertThat(judge("REJECTED", "not_executable", null, false, null, false, false)).isEqualTo(TaskOutcomeKind.FAILED);
+        assertThat(judge("EXPIRED", null, null, false, null, false, false)).isEqualTo(TaskOutcomeKind.FAILED);
+    }
+
+
+    @Test
+    @DisplayName("비서가 주문서에 닿지 못해 한 줄을 남기고 넘긴 일은 다시 맡겨도 사람에게 넘김이다")
+    void handsOffBeforeRetry() {
+        assertThat(judge("WAITING", null, "UNEXPECTED_PAGE", true, null, true, false)).isEqualTo(TaskOutcomeKind.HANDED_OFF);
+        assertThat(judge("FAILED", null, "UNEXPECTED_PAGE", true, "STOPPED", false, false)).as("넘긴 카드를 사람이 그만뒀다")
+            .isEqualTo(TaskOutcomeKind.HANDED_OFF);
+        assertThat(judge("WAITING", null, "UNEXPECTED_PAGE", false, null, false, false)).as("플러그인이 낸 예상 밖 화면")
+            .isEqualTo(TaskOutcomeKind.FAILED);
+    }
+
+
+    @Test
+    @DisplayName("결제 넘기기에 닿았어도 같은 대화에서 곧 다시 맡겼거나 다른 대화에서 같은 상품을 다시 준비하면 다시 맡김이다")
+    void retriesOverOneShot() {
+        assertThat(judge("SUCCEEDED", null, "PAYMENT", false, "DONE", true, false)).isEqualTo(TaskOutcomeKind.RETRIED);
+        assertThat(judge("SUCCEEDED", null, "PAYMENT", false, "DONE", false, true)).isEqualTo(TaskOutcomeKind.RETRIED);
+        assertThat(judge("SUCCEEDED", null, "PAYMENT", false, "DONE", false, false)).isEqualTo(TaskOutcomeKind.ONE_SHOT);
+        assertThat(judge("SUCCEEDED", null, "PAYMENT", false, null, false, false)).as("넘기기 카드를 닫지 않았다")
+            .isEqualTo(TaskOutcomeKind.ONE_SHOT);
+    }
+
+
+    @Test
+    @DisplayName("결제 넘기기에 닿지 못한 일은 실패이고, 상품 주소를 읽지 못해 다시 준비를 가릴 수 없으면 판정하지 못한다")
+    void failsOrUndecided() {
+        assertThat(judge("FAILED", "purchase_amount_changed", null, false, null, false, false)).isEqualTo(TaskOutcomeKind.FAILED);
+        assertThat(judge(null, null, null, false, null, false, false)).as("판매처를 골랐지만 승인 줄이 없다").isEqualTo(TaskOutcomeKind.FAILED);
+        assertThat(judge("SUCCEEDED", null, "PAYMENT", false, null, false, null)).isEqualTo(TaskOutcomeKind.UNDECIDED);
+    }
+
+
+    @Test
+    @DisplayName("끝은 넘기기의 닫기, 승인 줄의 끝, 다음 일 시작 가운데 먼저 온 것이고 끝 사건이 없으면 빈 값이다")
+    void endsAtFirstEvent() {
+        Instant closed = T.plusSeconds(600);
+        Instant next = T.plusSeconds(300);
+        assertThat(TaskOutcomeJudge.endEvent(signals("SUCCEEDED", "PAYMENT"), closed, closed, next)).contains(next);
+        assertThat(TaskOutcomeJudge.endEvent(signals("SUCCEEDED", "PAYMENT"), closed, closed, null)).contains(closed);
+        assertThat(TaskOutcomeJudge.endEvent(signals("FAILED", null), null, T.plusSeconds(60), null)).contains(T.plusSeconds(60));
+        assertThat(TaskOutcomeJudge.endEvent(signals("SUCCEEDED", "LOGIN"), closed, closed, null)).as("로그인 넘기기의 닫기는 끝이 아니다")
+            .isEmpty();
+        assertThat(TaskOutcomeJudge.endEvent(signals(null, null), null, null, null)).isEmpty();
+    }
+
+
+    private static TaskOutcomeKind judge(
+        String status, String error, String need, boolean note, String outcome, boolean retried, Boolean reordered) {
+        return TaskOutcomeJudge.judge(new TaskSignals(status, error, need, note, outcome, retried, reordered));
+    }
+
+
+    private static TaskSignals signals(String status, String need) {
+        return new TaskSignals(status, null, need, false, null, false, false);
+    }
+}

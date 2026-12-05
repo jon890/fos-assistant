@@ -13,8 +13,12 @@ import {
   type SetStateAction,
 } from "react";
 import { AdminShell } from "./admin-shell";
-import { ChatChromeProvider, type ChatPurpose } from "./chat-chrome";
-import { ConversationsProvider } from "./conversations-provider";
+import {
+  ChatChromeProvider,
+  IDLE_FLOAT,
+  type PresenceFloat,
+  type ShellPresence,
+} from "./chat-chrome";
 import { MobileTopBar } from "./mobile-top-bar";
 import { NavPendingBody, NavStatus } from "./nav-pending";
 import { hidesTabBar, placeOf } from "./place-of";
@@ -28,6 +32,7 @@ import {
   ShellAccountContext,
   useAppName,
 } from "./shell-account";
+import { TodoDotProvider, useTodoDot } from "./todo-dot";
 import { useKeyboardViewport } from "./use-keyboard-viewport";
 import { NotificationsProvider } from "@/components/notification/notifications-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -81,25 +86,26 @@ function ShellBody({
   const inSettingsArea = isSettingsArea(pathname, hasSession);
   const appName = useAppName();
   const [title, setTitle] = useState<string | null>(null);
-  const [purpose, setPurpose] = useState<ChatPurpose>(null);
   const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
-  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [faceLook, setFace] = useState<FaceLook>(STILL_FACE);
+  const [presence, setPresence] = useState<ShellPresence>("pending");
+  const [float, setFloat] = useState<PresenceFloat>(IDLE_FLOAT);
   useKeyboardViewport();
   // 첫 그림에서 폭을 모르면(null) 준비 중으로 알린다. 배치는 CSS 가 나눈다.
   const wide = useMediaQuery("(min-width: 768px)");
+  const todoDot = useTodoDot();
   const chrome = useMemo(
     () => ({
-      setPurpose,
       setFace,
+      setPresence,
+      setFloat,
       slots: {
         subtitle: subtitleSlot,
         actions: actionSlot,
-        status: statusSlot,
       },
     }),
-    [subtitleSlot, actionSlot, statusSlot],
+    [subtitleSlot, actionSlot],
   );
 
   if (!signedIn) {
@@ -116,18 +122,17 @@ function ShellBody({
   if (inAdminArea)
     return <AdminShell ready={wide !== null}>{children}</AdminShell>;
 
-  const onChat = pathname === "/" || pathname.startsWith("/chat/");
-  const place = placeOf(pathname, inSettingsArea, onChat ? purpose : null);
-  const archived = onChat && purpose !== null && purpose !== "ROOM";
-  // 기본 대화는 앱 이름이나 사용자가 지은 비서 이름 앞에 비서 얼굴을 둔다(warm-companion 스펙 REQ9, agent-avatar 스펙 DECISION6).
-  const face = onChat && !archived && (title === null || purpose === "ROOM");
+  const place = placeOf(pathname, inSettingsArea);
+  // 기본 대화는 위 막대 가운데에 비서 얼굴과 앱 이름이나 사용자가 지은 비서 이름을 둔다(assistant-presence 스펙 REQ1, DECISION9).
+  const face = pathname === "/" || pathname.startsWith("/chat/");
+  const dots = todoDot ? (["todo"] as const) : [];
 
   return (
     <TitleContext.Provider value={setTitle}>
       <ChatChromeProvider value={chrome}>
         <NavStatus />
         <div className="flex h-full min-h-0 min-w-0 flex-1">
-          <PlaceNav variant="rail" current={place} />
+          <PlaceNav variant="rail" current={place} dots={dots} />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {inSettingsArea ? (
               <SettingsShell ready={wide !== null}>{children}</SettingsShell>
@@ -135,12 +140,12 @@ function ShellBody({
               <>
                 <MobileTopBar
                   title={title ?? appName}
-                  archived={archived}
                   face={face}
                   faceLook={faceLook}
+                  presence={presence}
+                  float={float}
                   onSubtitleSlot={setSubtitleSlot}
                   onActionSlot={setActionSlot}
-                  onStatusSlot={setStatusSlot}
                 />
                 {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
                 <NavPendingBody>
@@ -157,6 +162,7 @@ function ShellBody({
               variant="tabs"
               current={place}
               hidden={hidesTabBar(pathname)}
+              dots={dots}
             />
           </div>
         </div>
@@ -250,13 +256,13 @@ export function AppShell({
           <ShellAccountContext.Provider value={account}>
             <AppNameContext.Provider value={appName}>
               {/* 관리자 영역에서는 대화 목록을 읽지 않는다. */}
-              <ConversationsProvider enabled={signedIn && !inAdminArea}>
-                <NotificationsProvider enabled={signedIn && !inAdminArea}>
+              <NotificationsProvider enabled={signedIn && !inAdminArea}>
+                <TodoDotProvider enabled={signedIn && !inAdminArea}>
                   <ShellBody signedIn={signedIn} hasSession={hasSession}>
                     {children}
                   </ShellBody>
-                </NotificationsProvider>
-              </ConversationsProvider>
+                </TodoDotProvider>
+              </NotificationsProvider>
             </AppNameContext.Provider>
           </ShellAccountContext.Provider>
         </DisplayNameContext.Provider>

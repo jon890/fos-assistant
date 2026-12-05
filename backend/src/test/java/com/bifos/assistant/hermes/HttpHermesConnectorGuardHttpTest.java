@@ -297,6 +297,24 @@ class HttpHermesConnectorGuardHttpTest {
 
 
     @Test
+    @DisplayName("준비에서 선언한 화면 폭과 복구 어휘를 읽고 다른 단계의 거절은 숨긴다")
+    void prepareWorkaroundReadsDeclaredDetails() throws Exception {
+        status = 200;
+        answer = """
+            {"ok":false,"error":"unavailable","stage":"prepare_tool","code":"DEMO_READ_FAILED",
+             "recovery":"workaround","details":{"viewport_width":780,"narrow_layout":true}}
+            """;
+        var declared = client.prepare("test-profile", "demo", "tool", "{}").detail();
+        assertThat(declared.recovery().word()).isEqualTo("workaround");
+        assertThat(declared.details()).containsEntry("narrow_layout", true);
+        assertThat(declared.details().get("viewport_width")).isInstanceOf(Number.class);
+
+        answer = answer.replace("prepare_tool", "owner");
+        assertThat(client.prepare("test-profile", "demo", "tool", "{}").detail()).isNull();
+    }
+
+
+    @Test
     @DisplayName("실제 준비 HTTP가 멈춰도 2초 제한 뒤 실패하고 요청은 한 번이다")
     void prepareTimeoutHasNoRetry() throws Exception {
         blocked = true;

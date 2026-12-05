@@ -1,44 +1,12 @@
-import { CONVERSATION_URL, expect, hermesBaseUrl, setSession, test } from "./fixtures.ts";
+import { CONVERSATION_URL, expect, hermesBaseUrl, test } from "./fixtures.ts";
 import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
-import { TEST_EMAIL } from "./settings.ts";
-import type { Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
+import { exchange, nameField, saveName, signInAsNewPerson } from "./new-person.ts";
 
 /**
  * 사용자가 기본 비서에게 이름을 짓는 것을 본다(docs/features/chat/agent-avatar/spec.md 의 REQ1, REQ2).
  *
- * <p>기본 비서는 허용 목록의 사람이 처음 들어올 때 생기므로 관리자가 사람을 더한 뒤 그 사람으로 들어온다. 더한 사람은 지워지지 않아
- * 검사와 폭마다 다른 이메일과 profile 을 쓴다. 다른 검사가 쓰는 검사 사용자의 기본 비서 이름은 건드리지 않는다.
+ * <p>새 사용자로 들어온다(`new-person.ts`). 다른 검사가 쓰는 검사 사용자의 기본 비서 이름은 건드리지 않는다.
  */
-
-const ADMIN = { email: TEST_EMAIL, name: "브라우저 테스트" };
-
-async function signInAsNewPerson(page: Page, testInfo: TestInfo): Promise<string> {
-  const profile = `avatar${Date.now().toString(36)}${testInfo.project.name.replace(/[^a-z0-9]/g, "")}`;
-  const person = { email: `${profile}@example.com`, name: "이름 짓는 사람" };
-  await setSession(page.context(), ADMIN);
-  const added = await page.request.post("/api/admin/people", {
-    data: { email: person.email, displayName: person.name, hermesProfile: profile },
-  });
-  expect(added.ok(), `사람을 더하지 못했다: ${added.status()} ${await added.text()}`).toBeTruthy();
-  await setSession(page.context(), person);
-  // 실제 로그인은 로그인 완료 요청이 사용자와 첫 에이전트를 만든다. 검사는 세션만 심으므로 내 정보 읽기로 사용자를 만든다.
-  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  const agents = (await (await page.request.get("/api/agents")).json()) as { code: string; primary?: boolean }[];
-  const primary = agents.find((agent) => agent.primary === true);
-  expect(primary, "첫 로그인이 기본 비서를 만들지 않았다").toBeDefined();
-  return primary!.code;
-}
-
-function nameField(page: Page) {
-  return page.getByRole("region", { name: "소개" }).getByLabel("이름", { exact: true });
-}
-
-async function saveName(page: Page, name: string) {
-  const section = page.getByRole("region", { name: "소개" });
-  await nameField(page).fill(name);
-  await section.getByRole("button", { name: "소개 저장" }).click();
-  await expect(section.getByText("저장했어요.")).toBeVisible();
-}
 
 test("설정의 비서 이름 칸에 지은 이름은 다시 열어도 남고, 비워 저장하면 「비서」 로 돌아간다", async ({ page }, testInfo) => {
   const code = await signInAsNewPerson(page, testInfo);
@@ -130,18 +98,21 @@ test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토�
   }
 });
 
-test("넓은 화면 기본 대화 머리 줄 왼쪽에 지은 이름이 보이고, 짓기 전에는 이름이 없으며, 긴 이름은 한 줄에서 말줄임이 된다", async ({ page }, testInfo) => {
+test("넓은 화면 기본 대화 머리 줄 가운데에 지은 이름이 보이고, 짓기 전에는 이름이 없으며, 긴 이름은 한 줄에서 말줄임이 된다", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "휴대폰은 머리 줄 대신 위 막대가 이름을 보인다");
   const code = await signInAsNewPerson(page, testInfo);
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
-  await expect(page.getByTestId("conversation-status")).toHaveCount(1);
+  // 새 대화 화면에서는 머리 줄 가운데가 비므로 메시지가 있는 대화로 만든다(assistant-presence spec DECISION21).
+  await exchange(page, `머리 줄 이름 ${testInfo.project.name}`);
+  await expect(page.getByTestId("header-assistant-face")).toBeVisible();
+  // 짓기 전에는 이름 없이 얼굴만 둔다(assistant-presence spec DECISION12).
   await expect(page.getByTestId("header-assistant-name")).toHaveCount(0);
 
   await page.goto(`/agents/${code}`);
   await saveName(page, "토리");
   await page.goto("/");
-  await expect(page.getByTestId("conversation-status").getByTestId("header-assistant-name")).toHaveText("토리");
+  await expect(page.getByTestId("header-presence").getByTestId("header-assistant-name")).toHaveText("토리");
 
   const longName = "아주 긴 이름을 가진 우리 집 비서".repeat(5);
   await page.goto(`/agents/${code}`);

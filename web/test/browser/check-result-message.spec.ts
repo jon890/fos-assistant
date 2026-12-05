@@ -144,6 +144,15 @@ async function openRoomWithResult(page: Page, testInfo: TestInfo) {
     s1: "0190f5b4-0000-7000-8000-00000000b001",
     s2: "0190f5b4-0000-7000-8000-00000000b002",
   };
+  await page.route(`**/api/chat/conversations/${roomId}/tasks`, (route: Route) =>
+    route.fulfill({
+      json: {
+        cards: [],
+        recheckAt: null,
+        elsewhere: [{ conversationId: SPOT, title: "주문 살펴보기", approvals: 1, handoffs: 0 }],
+      },
+    }),
+  );
   await page.route(`**/api/chat/conversations/${roomId}/follow-ups`, (route: Route) =>
     route.fulfill({
       json: [
@@ -201,7 +210,7 @@ test("살펴보기 결과는 에이전트 이름표를 단 메시지로 출처 �
   // REQ9: 승인 줄의 링크는 승인 카드가 보이는 자리로 간다
   await expect(lines.filter({ hasText: "승인을 기다리는 일 1건" }).getByTestId("result-line-link")).toHaveAttribute(
     "href",
-    `/chat/${SPOT}?todo=open`,
+    `?todo=${SPOT}`,
   );
 
   // 웹 출처는 종류 아이콘이다
@@ -222,6 +231,11 @@ test("살펴보기 결과는 에이전트 이름표를 단 메시지로 출처 �
 
   // 읽지 못한 결과 메시지는 결과를 보이지 못했다는 글이다
   await expect(page.getByTestId("result-message").last()).toContainText("결과를 보이지 못했어요");
+
+  const room = page.url();
+  await result.getByRole("link", { name: "승인 카드로 가기" }).click();
+  await expect(page).toHaveURL(room);
+  await expect(page.getByTestId("elsewhere-conversation").filter({ hasText: "주문 살펴보기" })).toBeInViewport();
 });
 
 test("결과 메시지 아래에 그 살펴보기의 제안 카드가 있고, 받아들이면 챙기는 할 일이 되며, 답장하기는 그 결과를 집는다", async ({

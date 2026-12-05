@@ -110,13 +110,6 @@ export function jellyTintClass(color: unknown, code: string | null): string {
   return JELLY_TINT_CLASSES[asAgentColor(color) ?? autoColor(code)];
 }
 
-/** 아이콘이 없을 때 그릴 이름 첫 글자다. 이름이 없으면 「?」 다. */
-export function initialOf(name: string | null): string {
-  // 이모지처럼 두 코드 단위로 된 글자를 반으로 자르지 않게 코드 포인트로 꺼낸다.
-  const first = name ? Array.from(name.trim())[0] : undefined;
-  return first ?? "?";
-}
-
 /** 할 수 있는 일을 한 줄로 이어 붙인다. 붙은 서비스가 먼저 온다. 없으면 빈 글이다. */
 export function capabilitiesLine(
   capabilities: { connectors?: string[]; skills?: string[] } | undefined,

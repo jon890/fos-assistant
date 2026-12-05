@@ -307,7 +307,7 @@ Hermes 를 올리기 전에 새 판의 tag 로 `node scripts/checks/check-hermes
 
 #### MCP 설정 맞추기와 스킬 색인 캐시 키
 
-바인딩 설치가 재시작 없이 반영되는 것은 두 내부 동작에 기댄다([ADR-20261007 / connector-live-reload](../../../docs/adr/ADR-20261007-connector-live-reload.md)).
+바인딩 설치가 재시작 없이 반영되는 것은 두 내부 동작에 기댄다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
 
 - 공유 gateway 의 housekeeping 에 MCP 설정 맞추기 작업이 있고, 그 작업이 profile 마다 `reconcile_mcp_servers_with_config` 를 부른다
 - 스킬 색인 캐시 키에 `skills.disabled` 에서 읽은 이름이 들어 있다. plugin 이 바꾼 색인 표식이 그 profile 의 색인을 새로 만들게 한다

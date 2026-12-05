@@ -1,7 +1,7 @@
 # 할 일 화면과 옆 패널 없애기 기술 설계
 
 스펙은 [`spec.md`](spec.md)(확인 2026-12-04)다.
-PR1 은 DECISION12 대로 서버(PR1a, 완료한 일 API)와 화면(PR1b)으로 나눴다. PR1a 를 구현했고 화면과 PR2 는 아직이다.
+PR1 은 DECISION12 대로 서버(PR1a, 완료한 일 API)와 화면(PR1b)으로 나눴다. PR1a 와 PR1b 를 구현했고 PR2 는 아직이다.
 이 문서는 PR1(메인 내비게이션의 "할 일" 화면)과 PR2(옆 패널 없애기와 넘기기 원격 화면 옮기기)가 함께 쓴다.
 
 ## 요구사항 연결
@@ -152,7 +152,7 @@ flowchart LR
 | 맡긴 일 | `result`: 끝남이면 결과 답의 첫 문장, 실패면 실패 까닭의 코드, 그만둠이면 비어 있다. `lines[]`: 그 맡긴 일 안에서 한 쓰기의 작업 기록 요약과 결과, 승인한 일의 제목과 대상과 결과. 끝난 시각 순. 맡긴 일이 범위 첫날 전에 시작했으면 범위 앞의 쓰기와 승인도 7일까지 더 앞으로 읽어 담는다 | 첫 문장은 서버가 결과 답(맡긴 일 카드는 `resultExecutionId` 의 답, 일 카드는 `result_delivery` 의 답)의 본문을 풀어 첫 문장만 잘라 준다. 본문 전체를 응답에 넣지 않는다. 코드 블록과 머리글 줄을 건너뛴 첫 글 줄에서 인용, 목록 표시, 강조, 인라인 코드, 링크 기호를 지우고, 줄바꿈이나 뒤에 공백이 오는 마침표, 물음표, 느낌표, `。` 에서 자른다. 120자를 넘으면 120자에서 잘라 말줄임표를 붙인다(`finishedwork.domain.FirstSentence`). 실패 까닭은 실행의 `error_code` 를 주고 화면이 지금 실행 상태 글(`lib/execution-status.ts`)과 같은 대응표로 사람 말로 바꾼다. 대응이 없으면 "끝내지 못했어요". 지금 대응표는 일반 사용자에게 대부분 "실패" 만 주고, 넘기기를 이어 갈 수 없어 끝난 실패는 오류 코드도 없다. 그래서 스펙 DECISION10 의 실패 까닭은 지금 대부분 "끝내지 못했어요" 다. 저장된 사람 말 까닭이 없어 새로 만들지 않는다. 그만둠은 화면이 "그만뒀어요" |
 | 할 일 | `dueAt` | 화면이 기한과 "끝냈어요" 나 "그만뒀어요" 를 보인다 |
 | 승인한 일 | `target`(플러그인 manifest 의 이름, 읽지 못하면 플러그인 id), `acknowledgeNotice`: 결과 모름일 때만 차고 원고 저장이면 `CONTENT_DRAFT`, 그 밖은 `ACTION` | 화면이 "<제목>, <대상>" 과 "했어요", "실패했어요" 를 보인다. 결과 모름은 지금 카드의 안내 상수(`UNKNOWN_ACTION_NOTICE`, 원고 저장은 `content-draft-save-card.tsx` 의 결과 모름 글)를 그대로 쓴다 |
-| 승인 묶음 | 위 칸에 더해 `members[]`: 줄마다 공개 번호, 상태, 대상 이름 | 대상 이름은 서버가 묶음 카드의 줄 이름 규칙(`approval-group.tsx` 의 `itemLabel`, 화면에 보이는 첫 핵심 인자 값)과 같게 만든다. PR1a 는 크기 때문에 이 칸을 늘 null 로 두고 뒤 PR 이 채운다. 인자 JSON 전체는 목록 응답에 넣지 않는다. 두 쪽 규칙은 웹 `approvalArgs` 의 판정을 Java 로 옮기고 같은 입력 표를 두 모듈의 테스트에 두어 맞춘다. 인자 본문이 지워졌으면 "N번째" |
+| 승인 묶음 | 위 칸에 더해 `members[]`: 줄마다 공개 번호, 상태, 대상 이름 | 대상 이름은 서버가 묶음 카드의 줄 이름 규칙(`approval-group.tsx` 의 `itemLabel`, 화면에 보이는 첫 핵심 인자 값)과 같게 만든다. 인자 JSON 전체는 목록 응답에 넣지 않는다. 두 쪽 규칙은 웹 `approvalArgs` 의 판정을 Java(`connector.action.domain.ApprovalItemLabel`)로 옮기고 같은 입력 표(`test/fixtures/approval-item-label.json`)를 두 모듈의 테스트에 두어 맞춘다. 인자는 카드가 받는 가린 값(`ConnectorActionDetails.view` 의 `argsJson`)을 넘긴다. 인자 본문이 지워졌으면 "N번째" |
 | 비서가 한 일 | `target`(작업 기록의 대상 서비스나 사이트) | 화면이 대상과 결과("했어요", "실패했어요", "결과를 모르겠어요")를 보인다 |
 
 맡긴 일의 `lines` 와 묶음의 `members` 가 다섯 줄을 넘으면 화면이 처음 다섯 줄과 "N건 더 보기" 로 접는다.
@@ -182,7 +182,7 @@ flowchart LR
 | --- | --- |
 | `todo-panel.tsx`, `use-todo-panel-control.ts`, `content-draft-history.tsx`, 패널 안 "확인할 일은 대화에 있어요" 와 "지금 할 일이 없어요" | `?todo=open` 과 보관함 대화 넘기기 알림의 진입(지금 `use-todo-panel-control.ts` 의 진입 처리)은 대화 흐름 카드 찾기(`todo-entry-focus.ts`) 옆의 작은 hook 으로 옮긴다. 하는 일은 지금과 같다 |
 | `SidePanelTarget` 의 `TodoPanelTarget` 갈래와 그것을 여닫던 곳(`use-conversation-todo.tsx` 의 `openTodo`, `closePanel`, `entry`, `panel`) | 작업 과정과 결과물 패널의 `SidePanelTarget` 갈래와 Esc 닫기는 그대로다 |
-| 휴대폰 위 막대의 `TopBarSlot` "할 일" 단추, 넓은 화면 `ConversationHeader` 의 `entry` | 위 막대 한 줄(`progressLine`)과 누르면 가는 곳은 그대로다 |
+| 휴대폰 위 막대의 `TopBarSlot` "할 일" 단추, 넓은 화면 `ConversationHeader` 의 `entry` | 위 막대 한 줄(`progressLine`)과 누르면 가는 곳은 그대로다. 개정(2026-12-04, [화면에서 잘 보이는 비서 설계](../assistant-presence/design.md) DECISION2): 기본 대화의 위 막대와 머리 줄은 좌우 3rem 칸의 세 칸 줄이라 단추만 지우고 오른쪽 칸은 남긴다. 오른쪽 칸을 지우려면 왼쪽 칸도 함께 지워야 가운데 비서 묶음이 화면 가운데에 남는다 |
 | `use-room-follow-ups.tsx` 의 패널 절(`section`) | 답 아래 할 일 제안 카드와 받아들인 할 일의 답 아래 줄은 그대로다. 열린 할 일 수는 점 provider 에 계속 알린다 |
 | 없음 | 시트가 탭 바를 숨기는 CSS(`body:has([data-slot="sheet-content"])`)는 작업 과정 패널과 결과물 패널도 쓰므로 남긴다 |
 | 승인 목록의 끝난 저장 기록(`approval-list.tsx` 의 `history`, `finishedJobs`) | 끝난 원고 저장은 PR1 의 완료한 일에 이미 있다. 끝난 원고 job 을 이어 읽던 `useContentDraftJobs` 는 흐름의 원고 카드가 쓰는 부분만 남긴다 |

@@ -53,22 +53,18 @@ test("입력창 아래 줄에 사진 단추와 모델 단계와 보내기가 테
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("비어 있는 기본 대화는 휴대폰 위 막대에 앱 이름을 보이고 넓은 화면 머리 줄에는 비서 이름이 없으며 고르는 목록이 없다", async ({ page }, testInfo) => {
+test("비어 있는 기본 대화는 인사 위에 비서 캐릭터와 이름을 보이고 위 막대와 머리 줄 가운데는 비며 고르는 목록이 없다", async ({ page }, testInfo) => {
   await narrowOnMobile(page, testInfo);
   await page.goto("/");
   await waitForStartComposer(page);
 
-  if (testInfo.project.name === "mobile") {
-    // 검사용 기본 비서는 이름을 지어 두어 위 막대에 그 이름과 얼굴이 보인다(agent-avatar spec DECISION6, DECISION24).
-    await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("브라우저 비서");
-    await expect(page.getByRole("banner").getByTestId("assistant-face")).toBeVisible();
-    // 휴대폰의 기본 대화에는 머리 줄이 없다.
-    await expect(page.getByRole("main").getByTestId("agent-badge")).toBeHidden();
-  } else {
-    // 기본 대화의 머리 줄은 기본 비서의 이름표와 이름을 그리지 않는다(chat-service-connection spec REQ13).
-    await expect(page.getByTestId("conversation-status")).toBeAttached();
-    await expect(page.getByRole("main").getByTitle("브라우저 비서")).toBeHidden();
-  }
+  // 검사용 기본 비서는 이름을 지어 두어 새 대화 캐릭터 아래 그 이름이 보인다(assistant-presence spec REQ5, DECISION21).
+  await expect(page.getByTestId("start-assistant-name")).toHaveText("브라우저 비서");
+  await expect(page.getByTestId("assistant-face")).toHaveCount(0);
+  await expect(page.getByTestId("header-assistant-face")).toHaveCount(0);
+  await expect(page.getByTestId("top-bar-title")).toHaveCount(0);
+  // 기본 대화의 머리 줄은 기본 비서의 이름표를 그리지 않는다(chat-service-connection spec REQ13).
+  await expect(page.getByRole("main").locator(".agent-avatar")).toHaveCount(0);
   await expect(page.getByRole("menuitemradio")).toHaveCount(0);
 });
 
@@ -83,11 +79,14 @@ test("새 대화에서 보내면 기본 비서의 대화가 시작되고 넓은 
   await expect(page.getByTestId("assistant-message").last()).toBeVisible({ timeout: 30_000 });
 
   // 메시지가 있는 기본 대화는 머리 줄에 이름표도 목록을 여는 단추도 없다(app-shell 스펙의 REQ10, chat-service-connection 스펙의 REQ13).
+  // 첫 메시지 뒤 새 대화 캐릭터는 사라지고 위 막대와 머리 줄 가운데에 얼굴과 이름이 나타난다(assistant-presence 스펙 DECISION21).
+  await expect(page.getByTestId("start-assistant")).toHaveCount(0);
   if (testInfo.project.name === "mobile") {
     await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("브라우저 비서");
   } else {
+    await expect(page.getByTestId("header-assistant-name")).toHaveText("브라우저 비서");
     await expect(page.getByRole("main").getByTitle("브라우저 비서")).toBeHidden();
-    await expect(page.getByRole("main").getByTestId("agent-badge")).toBeHidden();
+    await expect(page.getByRole("main").locator(".agent-avatar")).toHaveCount(0);
     await expect(page.getByRole("menuitemradio")).toHaveCount(0);
   }
 });
@@ -175,8 +174,7 @@ test.describe("터치 기기", () => {
   });
 });
 
-test("에이전트 목록을 읽지 못해도 휴대폰 위 막대의 제목이 그대로 있다", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile", "위 막대는 좁은 폭에만 있다");
+test("에이전트 목록을 읽지 못하면 새 대화 화면에 비서 캐릭터 없이 다시 읽기 안내만 있다", async ({ page }, testInfo) => {
   await narrowOnMobile(page, testInfo);
   await page.route("**/api/agents", async (route) => {
     await route.fulfill({ status: 500, body: "{}" });
@@ -184,5 +182,7 @@ test("에이전트 목록을 읽지 못해도 휴대폰 위 막대의 제목이 
   await page.goto("/new");
 
   await expect(page.getByRole("button", { name: "다시 읽기" })).toBeVisible();
-  await expect(page.getByRole("banner").getByTestId("top-bar-title")).toBeVisible();
+  // 쓸 수 없는 비서의 캐릭터를 크게 두지 않는다(assistant-presence spec DECISION19). 새 대화 화면이라 위 막대 가운데도 빈다(DECISION21).
+  await expect(page.getByTestId("start-assistant")).toHaveCount(0);
+  await expect(page.getByTestId("assistant-face")).toHaveCount(0);
 });

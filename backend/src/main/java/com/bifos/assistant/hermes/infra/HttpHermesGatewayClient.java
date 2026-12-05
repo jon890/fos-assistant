@@ -10,7 +10,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 대시보드 plugin 의 {@code GET /api/gateway} 를 부른다(ADR-20261120 / connector-auto-apply).
+ * 대시보드 plugin 의 {@code GET /api/gateway} 를 부른다(ADR-20261204 / connector-apply).
  *
  * <p>404 를 포함한 실패와 모양이 틀린 답은 모두 기동 시각을 모르는 것으로 읽는다. 로그는 부르는 쪽이 상태가 바뀔 때만 남기므로 여기서는
  * 남기지 않는다. 응답 원문과 예외 메시지도 남기지 않는다.

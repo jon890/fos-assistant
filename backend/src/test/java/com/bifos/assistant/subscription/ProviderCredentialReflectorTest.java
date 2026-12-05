@@ -12,6 +12,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import com.bifos.assistant.admin.agent.application.AgentAdminService;
 import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
@@ -46,6 +47,7 @@ import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.CapturedLogs;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -284,19 +286,20 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
-    @DisplayName("개인 구독으로 해석한 뒤 공개됐으면 잠금 안에서 읽은 자격으로 공용 실행 줄을 시작한다")
+    @DisplayName("비공개일 때 읽어 둔 에이전트라도 시작 전에 공개됐으면 잠금 안에서 읽은 자격으로 공용 실행 줄을 시작한다")
     void checksCurrentVisibilityInsideTheExecutionStartLock() {
         saveToken(owner);
         CurrentUser user = userOf(owner);
         ResolvedModelTier personal = new ResolvedModelTier(
             ModelChoice.of("personal-sub-provider", "m1", null), ModelTier.MEDIUM, PROVIDER);
         ResolvedModelTier sharedModel = new ResolvedModelTier(ModelChoice.defaults(), null);
+        // 요청이 비공개일 때 에이전트를 읽었고, 실행을 시작하기 전에 공개됐다.
+        lifecycle.changeVisibility(user, first.code(), AgentVisibility.GROUP);
 
         var started = modelExecutionStart.start(user, first, agent -> {
             if (agent.visibility() == AgentVisibility.GROUP) {
                 return sharedModel;
             }
-            lifecycle.changeVisibility(user, first.code(), AgentVisibility.GROUP);
             return personal;
         }, (agent, model) -> {
             assertThat(agent.visibility()).isEqualTo(AgentVisibility.GROUP);
@@ -369,6 +372,24 @@ class ProviderCredentialReflectorTest {
         reset(profiles);
         reflector.reconcileAll();
         assertThat(store.read(owner).find(PROVIDER)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("대시보드 plugin 이 거절하면 에이전트와 provider, 오류 코드만 경고로 남긴다")
+    void rejectedWriteIsLoggedAsWarningWithoutMessage() {
+        saveToken(owner);
+        doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "secret-bearing message"))
+            .when(profiles).putCredential(first.hermesProfile(), PROVIDER, TOKEN, store.read(owner).find(PROVIDER).orElseThrow().revision());
+
+        try (var logs = CapturedLogs.of(ProviderCredentialReflector.class)) {
+            reflector.reconcileAll();
+
+            assertThat(logs.messages(Level.WARN))
+                .anySatisfy(message -> assertThat(message)
+                    .contains("agent=" + first.id(), "provider=" + PROVIDER, "code=" + ErrorCode.HERMES_UNAVAILABLE));
+            assertThat(logs.messages(Level.WARN)).noneMatch(message -> message.contains("secret-bearing") || message.contains(TOKEN));
+        }
     }
 
 

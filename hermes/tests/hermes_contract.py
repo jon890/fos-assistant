@@ -101,7 +101,7 @@ SYMBOLS = {
     ("hermes_constants", "reset_hermes_home_override"): Call(positional=1),
     ("gateway.control_socket", "reload_gateway_plugins"): Call(
         positional=1, keywords=("profile_home",), returns="Optional[dict[str, Any]]"),
-    # 재시작 감지가 공유 gateway 의 pid 를 정리 없이 읽는다(ADR-20261120 / connector-auto-apply).
+    # 재시작 감지가 공유 gateway 의 pid 를 정리 없이 읽는다(ADR-20261204 / connector-apply).
     ("gateway.status", "get_running_pid"): Call(
         positional=1, keywords=("cleanup_stale",), returns="Optional[int]"),
     # 도구와 실행 공간 설정
@@ -267,7 +267,7 @@ OWN_ROUTES = frozenset({
     ("GET", "/api/model-providers"),
 })
 
-# 바인딩 설치가 재시작 없이 반영되는 데 기대는 지점이다(ADR-20261007 connector-live-reload).
+# 바인딩 설치가 재시작 없이 반영되는 데 기대는 지점이다(ADR-20261204 connector-apply).
 # 공유 gateway 의 housekeeping 이 profile 마다 `mcp_servers` 와 살아 있는 연결을 맞추고,
 # 스킬 색인 캐시 키에 `skills.disabled` 가 들어 있어 plugin 이 바꾼 색인 표식이 그 profile 의 색인을 새로 만들게 한다.
 # 이 지점이 바뀌면 붙인 플러그인이 재시작 전까지 보이지 않는데 Control Plane 은 반영됐다고 판정한다.

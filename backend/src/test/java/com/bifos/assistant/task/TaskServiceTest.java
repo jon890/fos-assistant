@@ -20,7 +20,9 @@ import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.application.dto.TaskInput;
+import com.bifos.assistant.task.application.dto.TaskRunDetail;
 import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
@@ -365,6 +367,30 @@ class TaskServiceTest {
         assertThat(service.runs(owner, taskId, 100)).isEmpty();
         assertCode(() -> service.runs(owner, taskId, 0), ErrorCode.VALIDATION_FAILED);
         assertCode(() -> service.runs(owner, taskId, 101), ErrorCode.VALIDATION_FAILED);
+    }
+
+
+    @Test
+    @DisplayName("발화 기록은 지운 대화의 식별자를 비우고 실행 줄을 남긴다")
+    void hidesDeletedConversationLinkOnRun() {
+        CurrentUser owner = member();
+        Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
+        Task task = service.create(owner, monthly("예약 작업", owner)).task();
+        Conversation conversation = conversations.save(Conversation.startedBy(owner.id(), "옛 대화", agent.id(), NOW));
+        TaskRun run = TaskRun.queued(task.id(), owner.id(), NOW, NOW);
+        run.useConversation(conversation.id());
+        runs.save(run);
+
+        assertThat(service.runs(owner, task.publicId(), 10))
+            .extracting(TaskRunDetail::conversationId).containsExactly(conversation.publicId());
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> conversations.deleteIfActive(conversation.id(), owner.id(), NOW));
+
+        assertThat(service.runs(owner, task.publicId(), 10))
+            .singleElement().satisfies(row -> {
+                assertThat(row.run().id()).isEqualTo(run.id());
+                assertThat(row.conversationId()).isNull();
+            });
     }
 
 

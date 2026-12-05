@@ -13,7 +13,6 @@ import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
-import com.bifos.assistant.chat.conversation.application.dto.ConversationPage;
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
@@ -59,7 +58,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ChatService {
     /** 대화 목록 한 쪽의 상한이다. 웹이 더 크게 요청해도 이만큼만 읽는다. */
-    public static final int MAX_CONVERSATION_PAGE = 100;
 
     /** 다시 전달할 때 남기는 알림 줄이다. 결과마다 알림 줄을 다시 남기지 않고 이 한 줄만 남긴다(ADR-075). */
     static final String RETRY_NOTICE = "맡긴 일의 결과를 다시 전해요";
@@ -242,6 +240,27 @@ public class ChatService {
 
 
     /**
+     * 넘기기 카드에서 일을 그만둔 뒤 비서가 그 대화에서 짧게 마무리 답을 쓰는 turn 을 돌린다. 사용자 메시지를 남기지 않고 {@code text} 는 Hermes 입력에만
+     * 쓴다. 대화 잠금은 부르는 쪽이 쥔다.
+     *
+     * <p>대화의 마지막 줄이 사용자 질문이면(그 질문의 답이 저장되기 전에 실행이 끝났다) 돌리지 않는다. 마무리 답이 그 질문 바로 뒤에 오면 서버와 화면이
+     * 그 답을 질문의 답으로 읽어, 다시 생성이 그만둔 일의 질문을 다시 돌린다. 답 앞이 다른 답이나 알림 줄이면 다시 만들 질문이 없는 답으로 읽는다.
+     *
+     * @return turn 을 돌렸으면 참. 거짓이면 아무것도 남기지 않았다
+     */
+    public boolean runStopReply(CurrentUser owner, Long conversationId, TurnHandle handle, String text, Consumer<ChatEvent> onEvent) {
+        List<ChatMessage> answerable = chatTurnRouting.answerableMessages(conversationId);
+        if (!answerable.isEmpty() && answerable.getLast().role() == MessageRole.USER) {
+            return false;
+        }
+        Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
+        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.StopReply(), onEvent, true, handle);
+        onEvent.accept(ChatTurnCompletion.eventOf(turn));
+        return true;
+    }
+
+
+    /**
      * 쌓인 대기 메시지를 합쳐 사용자 메시지 하나로 turn 을 돌린다(ADR-048).
      *
      * <p>부르는 쪽이 그 대화의 turn 잠금을 이미 잡았다. 잠금을 잡기 전에 읽은 대기 줄은 그 사이 취소되거나 멈췄을 수
@@ -419,17 +438,6 @@ public class ChatService {
     @Transactional(readOnly = true)
     public RunningTurn running(CurrentUser user, Long conversationId) {
         return chatConversationQueries.running(user, conversationId);
-    }
-
-
-    /**
-     * 사용자의 대화를 최근에 바뀐 것부터 한 쪽 읽는다.
-     *
-     * @param cursor 앞 쪽이 돌려준 {@code nextCursor}. 처음이면 null
-     * @param limit 한 쪽의 최대 개수. {@link #MAX_CONVERSATION_PAGE} 를 넘으면 그 값으로 줄인다
-     */
-    public ConversationPage conversationsOf(CurrentUser user, String cursor, int limit) {
-        return chatConversationQueries.conversationsOf(user, cursor, limit);
     }
 
 

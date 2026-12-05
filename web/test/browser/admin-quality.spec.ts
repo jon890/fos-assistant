@@ -39,7 +39,11 @@ async function fakeQuality(
   page: Page,
   evaluation: () => unknown,
   checks: unknown[],
+  outcomes: unknown = { weeks: 8, connectors: [] },
 ): Promise<void> {
+  await page.route("**/api/admin/quality/task-outcomes**", (route) =>
+    route.fulfill({ status: 200, json: outcomes }),
+  );
   await page.route("**/api/admin/quality/evaluation-user", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({ status: 200, json: evaluation() })
@@ -77,6 +81,48 @@ test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 
   await expect(features.nth(1).getByRole("link")).toHaveCount(0);
   // 30일이 지나 링크를 비운 실패 줄은 실행 링크를 그리지 않는다.
   await expect(checks.nth(1).getByTestId("quality-feature").getByRole("link")).toHaveCount(0);
+});
+
+test("맡긴 일 칸은 플러그인마다 주별 일 수, 한 번에 끝난 비율, 일당 token 과 판정 대기 수를 보이고 분모가 없는 주는 「-」 로 보인다", async ({ page }) => {
+  const week = { tasks: 0, oneShot: 0, retried: 0, handedOff: 0, failed: 0, abandoned: 0, undecided: 0 };
+  await fakeQuality(page, () => READY, [FAILED_CHECK], {
+    weeks: 2,
+    connectors: [
+      {
+        connector: "naver-shopping",
+        title: "네이버 쇼핑",
+        version: 1,
+        pending: 3,
+        weeks: [
+          { ...week, weekStart: "2026-11-30", tasks: 5, oneShot: 2, failed: 2, abandoned: 1, oneShotRate: 0.5, tokensPerTask: 12345, playbookVersions: ["deadbeef"] },
+          { ...week, weekStart: "2026-11-23", tasks: 1, abandoned: 1, oneShotRate: null, tokensPerTask: 800 },
+        ],
+      },
+    ],
+  });
+  await page.goto("/admin/quality");
+
+  const section = page.getByRole("region", { name: "맡긴 일이 한 번에 끝난 비율" });
+  const connector = section.getByTestId("task-outcome-connector");
+  await expect(connector.getByRole("heading", { name: "네이버 쇼핑" })).toBeVisible();
+  await expect(connector).toContainText("판정 대기 3건");
+  const weeks = connector.getByTestId("task-outcome-week");
+  await expect(weeks).toHaveCount(2);
+  await expect(weeks.nth(0)).toContainText("2026-11-30 주");
+  await expect(weeks.nth(0)).toContainText("50%");
+  await expect(weeks.nth(0)).toContainText("12,345");
+  await expect(weeks.nth(0)).toContainText("작업 지식 deadbeef");
+  await expect(weeks.nth(1)).not.toContainText("작업 지식");
+  await expect(weeks.nth(1).getByRole("cell", { name: "-", exact: true })).toBeVisible();
+});
+
+test("맡긴 일 판정이 없으면 빈 안내를 보이고, 확인 기록을 읽지 못해도 맡긴 일 칸은 보인다", async ({ page }) => {
+  await fakeQuality(page, () => READY, []);
+  await page.route("**/api/admin/quality/checks", (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto("/admin/quality");
+
+  await expect(page.getByText("불러오지 못했어요", { exact: true })).toBeVisible();
+  await expect(page.getByText("아직 판정한 일이 없어요")).toBeVisible();
 });
 
 test("Control Plane 연결이 끊겨 실패한 확인은 「실패」 대신 「환경 오류」 로 보이고 기능에 그 까닭을 보인다", async ({ page }) => {

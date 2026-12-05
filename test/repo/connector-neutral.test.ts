@@ -31,6 +31,7 @@ const EXCLUDED = new Set([
   "backend/src/main/resources/db/migration/V36__accountbook_connection.sql",
   "backend/src/main/resources/db/migration/V38__connector_connection.sql",
   "backend/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
+  "backend/src/main/resources/quality/bundles/task-knowledge.json",
   "hermes/plugins/dashboard-profile-api/connector_oauth_providers.py",
   "web/src/app/connections/accountbook/page.tsx",
 ]);
@@ -40,7 +41,8 @@ const FORBIDDEN = ["accountbook", "ACCOUNTBOOK_", "fab_", "가계부", "gmail", 
 /** 금지 낱말이 든 파일의 경로를 돌려준다. 읽는 방법을 받아 파일 없이도 시험한다. */
 export function findForbidden(files: readonly string[], read: (file: string) => string): string[] {
   return files.filter((file) => {
-    if (EXCLUDED.has(file)) return false;
+    // 사이트별 요령은 Java 코드 대신 이 리소스에서 읽는다.
+    if (EXCLUDED.has(file) || /^backend\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)) return false;
     const text = read(file).toLowerCase();
     return FORBIDDEN.some((word) => text.includes(word));
   });

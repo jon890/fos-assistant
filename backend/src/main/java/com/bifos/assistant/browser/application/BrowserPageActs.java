@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
+import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.shared.error.ApiException;
@@ -277,6 +278,7 @@ public class BrowserPageActs {
             }
             if (done > 0) {
                 // 앞 단계가 페이지를 옮겨 다음 단계의 화면을 읽지 못했다. 한 것까지 알리고 남은 단계를 멈춘다
+                log.warn("browser page act stopped after step done={} {}", done, CdpFailure.describe(ex));
                 return new PageActResult(PageActStatus.STOPPED, done);
             }
             throw new IllegalStateException("page act failed", ex);

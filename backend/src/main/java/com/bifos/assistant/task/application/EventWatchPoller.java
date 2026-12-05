@@ -206,7 +206,7 @@ public class EventWatchPoller {
     private void wake(EventWatchTarget target, EventWatchState state, ConnectorManifest manifest, CurrentUser owner, List<String> fresh,
         List<EventWatchState.Seen> nowSeen, Instant queriedAt, LocalDate today, Instant now) {
         ConnectorEventWatch watch = manifest.eventWatch();
-        EventBatch batch = new EventBatch(target.bindingId(), manifest.title(), watch.noun(), watch.link(), fresh.size(),
+        EventBatch batch = new EventBatch(target.bindingId(), manifest.id(), manifest.title(), watch.noun(), watch.link(), fresh.size(),
             fresh.stream().limit(properties.maxItemsPerRun()).toList());
         try {
             proactiveChecks.startEvent(owner, target.agentCode(), batch,

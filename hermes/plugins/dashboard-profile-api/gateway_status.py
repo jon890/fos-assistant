@@ -1,4 +1,4 @@
-"""공유 gateway 의 기동 시각을 답한다(ADR-20261120 / connector-auto-apply).
+"""공유 gateway 의 기동 시각을 답한다(ADR-20261204 / connector-apply).
 
 Control Plane 이 재시작 대기 바인딩을 스스로 반영 맞출 때, 대기가 생긴 뒤 gateway 가 다시 떴는지 이 시각으로 본다.
 언제 재시작이 끝났다고 볼지는 Control Plane 이 정하고 이 plugin 은 시각만 읽는다.

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -22,6 +23,8 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RoomResult;
+import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -150,6 +153,9 @@ class ProactiveCheckTurnTest {
     JdbcTemplate jdbc;
 
     @Autowired
+    TrackingBackgroundTasks backgroundTasks;
+
+    @Autowired
     TransactionTemplate transactions;
 
     /** 실제 Hermes 를 부르지 않도록 켜진 toolset 을 대역으로 둔다. */
@@ -256,7 +262,7 @@ class ProactiveCheckTurnTest {
 
 
     @Test
-    @DisplayName("남긴 답은 기본 대화에 요약 줄로 한 번 남고, 알림 줄로 끝난 무소식은 남기지 않는다")
+    @DisplayName("남긴 답은 기본 대화에 결과 메시지로 한 번 남고, 알림 줄로 끝난 무소식은 남기지 않는다")
     void transfersAnswerToRoomOnce() {
         primaries.make(owner, agent);
         stub().willAnswer(command -> answer(findingsBlock(TOPIC_KEY, SOURCE_URL, null)));
@@ -264,11 +270,19 @@ class ProactiveCheckTurnTest {
         runCheck();
 
         Conversation room = rooms.find(owner.id()).orElseThrow();
+        Long rootId = onlyCheck().rootExecutionId();
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).singleElement().satisfies(line -> {
             assertThat(line.role()).isEqualTo(MessageRole.SYSTEM);
-            assertThat(line.content()).as("답 전문이 아니라 결과 블록으로 만든 요약 줄").isEqualTo(
-                "[옮긴 결과] \"커리어\" 이 살펴봤어요 · 확인해 보시는 게 좋겠어요: Kafka 정확히 한 번 처리\n\n"
-                    + "**확인해 보시면 좋을 것**\n- Kafka 정확히 한 번 처리");
+            assertThat(line.content()).as("답 전문이 아니라 결과 블록으로 만든 결과 메시지").startsWith("[결과 메시지] {");
+            RoomResult result = RoomResults.read(line.content()).orElseThrow();
+            assertThat(result.kind()).isEqualTo(RoomResult.CHECK);
+            assertThat(result.agent().code()).isEqualTo(agent.code());
+            assertThat(result.agent().name()).isEqualTo("커리어");
+            assertThat(result.rootExecutionId()).isEqualTo(rootId);
+            assertThat(result.lines()).extracting(RoomResult.Line::type, RoomResult.Line::text)
+                .containsExactly(tuple("FINDING", "Kafka 정확히 한 번 처리"));
+            assertThat(result.lines().getFirst().link().url()).isEqualTo(SOURCE_URL);
+            assertThat(result.detail()).contains("**새로 알릴 것**").doesNotContain("fos-check-result");
         });
 
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\",\"findings\":[]}")));
@@ -1008,8 +1022,22 @@ class ProactiveCheckTurnTest {
     }
 
 
-    /** 그 대화에 도는 turn 이 없어질 때까지 기다린다. 제한 시간을 넘으면 실패한다. */
+    /**
+     * 그 대화에 도는 turn 이 없어질 때까지 기다린 뒤 배경 작업도 끝나기를 기다린다. 결과 메시지는 잠금을 푼 뒤 같은 배경 작업에서 적힌다. 제한
+     * 시간을 넘으면 실패한다.
+     */
     private void awaitIdle(Long conversationId) {
+        awaitTurn(conversationId);
+        try {
+            backgroundTasks.awaitIdle(WAIT_LIMIT);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            fail("기다리는 중에 끊겼다");
+        }
+    }
+
+
+    private void awaitTurn(Long conversationId) {
         long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
         while (turns.markOf(conversationId).running()) {
             if (System.nanoTime() > deadline) {

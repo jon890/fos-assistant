@@ -241,6 +241,15 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     List<UUID> findPublicIdsForTree(@Param("rootId") Long rootId, @Param("status") ActionStatus status);
 
 
+    /** 살펴보기 트리의 실행이 만든 승인 줄 가운데 사람의 답을 기다리는 것의 수다. 주인이 확인한 줄은 세지 않는다. */
+    @Query("""
+            select count(a) from ConnectorAction a
+            where a.status in :statuses and a.acknowledgedAt is null and exists (select e.id from AgentExecution e
+                where e.id = a.originExecutionId and e.userId = a.userId and (e.id = :rootId or e.rootExecutionId = :rootId))
+            """)
+    long countWaitingForTree(@Param("rootId") Long rootId, @Param("statuses") Collection<ActionStatus> statuses);
+
+
     /** 일반 정리 대상인 실행 줄이다. 원고 job 링크가 있는 줄은 job 정리가 끝내므로 뺀다. */
     @Query("""
             select a from ConnectorAction a
@@ -407,6 +416,14 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
     /** 그 연결에 그 상태의 승인 줄이 있는가. */
     boolean existsByUserIdAndConnectorIdAndStatus(Long userId, String connectorId, ActionStatus status);
+
+
+    /** 그 시각 뒤에 만든 그 위험도의 승인 줄이다. 구매 일 판정이 일을 찾는다(task-knowledge 설계 「구매 일 판정(PR1)」). */
+    List<ConnectorAction> findByRiskAndStatusIsNotNullAndCreatedAtGreaterThanEqualOrderByIdAsc(ToolRisk risk, Instant from);
+
+
+    /** 그 대화에서 그 플러그인 도구를 판정한 줄이다. 구매 일 판정이 일의 turn 을 고른다. */
+    List<ConnectorAction> findByConversationIdAndConnectorIdOrderByIdAsc(Long conversationId, String connectorId);
 
 
     /** 그 연결에서 그 에이전트의 실행이 판정한 줄 가운데 그 상태인 것이다. 연결을 에이전트에서 뗄 때 고른다. */

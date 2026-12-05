@@ -35,7 +35,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 ## 요구
 
 **플러그인은 에이전트에게 도구를 쥐어 주는 것이고, 에이전트의 역할을 넓혀 주는 것이다.**
-플러그인은 따로 도는 실행 주체가 아니라 에이전트가 쓰는 외부 서비스의 MCP 도구 묶음이다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
+플러그인은 따로 도는 실행 주체가 아니라 에이전트가 쓰는 외부 서비스의 MCP 도구 묶음이다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
 
 - 사용자는 「외부 서비스 연결」 화면에서 플러그인마다 계정을 한 번 연결한다. 이것이 **연결**이고 사용자와 플러그인마다 하나다
 - 그 연결을 자기 에이전트의 상세에서 붙이고 뗀다. 이것이 **바인딩**이고 에이전트와 연결은 다대다다
@@ -215,13 +215,13 @@ sequenceDiagram
     C-->>W: 204. 다음 실행부터 그 도구가 막힌다
 ```
 
-- 뗀 기록에 없는 새 이름을 더한 붙이기는 공유 gateway 를 재시작하지 않는다. Control Plane 이 반영 예정 시각이 지나면 스스로 확인한다([ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md))
+- 뗀 기록에 없는 새 이름을 더한 붙이기는 공유 gateway 를 재시작하지 않는다. Control Plane 이 반영 예정 시각이 지나면 스스로 확인한다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md))
 - 관리자 「다시 확인」 은 자동 반영이 실패했거나 하루 넘게 끝나지 않은 바인딩에만 쓴다. 자세한 흐름은 「껐다 켜기」, 「재시작 감지」, 「관리자 알림」 이 갖는다
 - 바인딩이 `READY` 가 되기 전의 호출은 판정이 `NOT_READY` 로 막는다. 그 에이전트의 다른 도구는 그대로 돈다
 
 ## 설치와 실패 처리
 
-연결은 에이전트를 만들지 않는다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
+연결은 에이전트를 만들지 않는다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
 연결의 등록, 확인, 해제는 값의 원본인 연결 줄의 암호문 칸을 다루고, 에이전트에 닿는 것은 붙이기와 떼기가 하는 바인딩 설치다.
 재시작 대기는 profile 마다 생기므로 연결이 아니라 바인딩이 갖는다.
 Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 서버 이름을 더하고 빼며, 도구 저장과 스킬 게시는 붙은 플러그인 서버 이름을 함께 보낸다(아래 「대시보드 plugin 계약」).
@@ -271,7 +271,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 붙인 바인딩은 늘 `PENDING` 이다. 답의 `restart_required` 가 참이고 `cycle_available` 이면 재시작 대기 대신 그 서버만 껐다 켜는 단계(`IDLE_WAIT`)로 둔다(아래 「껐다 켜기」). 그 밖에 `restart_required` 나 `plugin_updated` 가 참이면 재시작 대기로 두고 그 시각을 적는다. 둘 다 거짓이고 `reload_pending` 이 참이면 `assistant.connector.binding.apply-delay` 뒤를 반영 예정 시각으로 적는다.
 답의 `skipped_skills`(설치하지 못한 에이전트용 스킬과 까닭)는 바인딩의 `skipped_skills` 에 덮어쓰고 연결 목록 응답의 `skippedSkills` 로 낸다. 칸이 없는 옛 대시보드 plugin 의 답은 빈 목록이고, 설치가 실패하면 옛 기록을 둔다.
 설치 상태 조회(`GET /api/connectors`)도 바인딩한 항목마다 지금 profile 기준의 `skipped_skills` 를 낸다. 정의 어긋남 점검이 설치가 반영된 바인딩에서 그 답으로 기록을 맞춘다. 이름이 겹친 스킬은 설치 판정이 어긋남으로 보지 않아 재설치가 없으므로, 설치 응답만으로는 까닭이 남지 않기 때문이다. 조회 응답에 칸이 없으면 기록을 두고, 빈 목록이면 비운다.
-그 시간을 정한 까닭은 `ConnectorBindingProperties` 의 주석과 [ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md) 가 갖는다.
+그 시간을 정한 까닭은 `ConnectorBindingProperties` 의 주석과 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 가 갖는다.
 
 떼기는 이렇게 갈린다.
 
@@ -318,7 +318,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 
 ### 반영 예정 확인
 
-재시작 없이 반영될 바인딩 설치를 Control Plane 이 스스로 확인한다([ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md)).
+재시작 없이 반영될 바인딩 설치를 Control Plane 이 스스로 확인한다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)).
 `ConnectorBindingApplier.applyDue` 가 `assistant.connector.binding.apply-cron` 마다 예정 시각이 지난 바인딩을 읽고, 바인딩마다 연결 사용자 행, 에이전트 행 차례로 잠근 뒤 다시 읽는다.
 
 | 갈리는 지점 | 처리 |
@@ -351,13 +351,13 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 
 ### 껐다 켜기
 
-이미 있던 서버의 정의나 값이 바뀐 설치와 뗀 이름을 다시 붙인 설치는 공유 gateway 를 재시작하지 않고 그 profile 의 그 서버만 껐다 켠다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)).
+이미 있던 서버의 정의나 값이 바뀐 설치와 뗀 이름을 다시 붙인 설치는 공유 gateway 를 재시작하지 않고 그 profile 의 그 서버만 껐다 켠다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)).
 `ConnectorBindingCycles` 가 반영 예정 확인과 같은 주기에 돈다. `IDLE_WAIT` 바인딩은 주인의 실행이 비거나 `assistant.connector.binding.cycle-idle-max`(10분)가 지나면 끄기 설치를 보내고, `OFF` 바인딩은 `apply-delay` 가 지나면 보통 설치로 켠다. 켠 설치의 반영 예정은 반영 예정 확인이 `READY` 로 만든다.
 단계는 보낸 요청이 아니라 설치의 답이 정하고, 자동 시도가 실패하면 실패 표시를 남기고 다시 집지 않는다. 단계 표와 실패 처리는 [연결 반영 자동화 설계](design.md) 가 갖는다.
 
 ### 재시작 감지
 
-재시작 대기 바인딩은 공유 gateway 가 다시 뜬 것을 Control Plane 이 알아채고 스스로 반영 맞춘다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)). 재시작은 운영의 배포 단계와 정기 작업이 한다.
+재시작 대기 바인딩은 공유 gateway 가 다시 뜬 것을 Control Plane 이 알아채고 스스로 반영 맞춘다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)). 재시작은 운영의 배포 단계와 정기 작업이 한다.
 `ConnectorGatewayRestarts` 가 반영 예정 확인과 같은 주기에 돈다. 실패 표시가 없고 껐다 켜기 단계가 아니며 반영 예정 시각이 없거나 지난 재시작 대기 바인딩이 있을 때만 대시보드 plugin 의 `GET /api/gateway` 로 기동 시각을 읽는다.
 `restart_required_since`(결과 트랜잭션 시각)가 기동 시각보다 2초 넘게 앞선 바인딩마다 잠근 뒤 다시 확인하고 `afterRestart` 로 반영 맞추기를 돌린다. 자동 경로라 실패하면 실패 표시를 남긴다.
 
@@ -370,7 +370,7 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 
 ### 관리자 알림
 
-`ConnectorBindingAlerts` 가 반영 예정 확인과 같은 주기의 마지막에 돈다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)).
+`ConnectorBindingAlerts` 가 반영 예정 확인과 같은 주기의 마지막에 돈다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)).
 `admin_notified_at` 이 빈 `PENDING` 바인딩 가운데 실패 표시가 있거나 `waiting_since` 에서 `assistant.connector.binding.admin-alert-after`(24시간)가 지난 것을 바인딩마다 잠근 뒤 다시 확인하고, 연결 주인의 그룹의 차단되지 않은 관리자마다 `CONNECTOR_REINSTALLED` 알림 한 건을 남긴다. 본문은 「연결 반영 확인」 에서 「다시 확인」 을 누르라고 쓴다.
 자동으로 끝날 대기(껐다 켜기, 재시작 대기, 반영 예정)에는 바로 알리지 않는다. 한 대기에 한 번만 보내고, `READY` 나 사람이 시작한 설치가 두 칸을 비워 새 대기를 처음부터 센다. 칸의 뜻은 [`data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
 
@@ -463,7 +463,7 @@ support POST와 다른 경로는 금융 계수에 넣지 않으며, 독립 loopb
 
 이미 떠 있는 MCP 프로세스는 env 파일이 바뀌어도 옛 값을 쓴다.
 바인딩 설치가 `restart_required`, `plugin_updated`, `reload_pending` 을 돌려받는 조건은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 플러그인 표가 갖는다.
-profile 하나의 MCP 를 다시 붙이는 다른 경로를 쓰지 않는 까닭은 [ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md) 의 「대안 기각」 이 갖는다.
+profile 하나의 MCP 를 다시 붙이는 다른 경로를 쓰지 않는 까닭은 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 의 "대안 기각" 이 갖는다.
 
 - 공유 gateway 재시작은 사용자 요청에서 실행하지 않는다
 - 저장된 대기 값과 설치 응답의 `restart_required`, `plugin_updated` 는 논리 OR 로 누적한다. 도중 호출이 실패해도 앞선 참을 보존한다
@@ -480,11 +480,11 @@ profile 하나의 MCP 를 다시 붙이는 다른 경로를 쓰지 않는 까닭
 Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의 플러그인 경로에 기대는 약속이다.
 경로마다의 요청과 응답, 바인딩 표식은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「dashboard-profile-api 가 여는 것」 과 그 아래 「플러그인」 이 갖는다. 카탈로그를 읽는 쪽은 `HttpHermesConnectorClient` 다.
 
-설치는 일반 에이전트의 profile 에 연결을 붙이는 **바인딩 설치** 하나다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
+설치는 일반 에이전트의 profile 에 연결을 붙이는 **바인딩 설치** 하나다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
 `PUT /api/connectors` 는 `enabled: true` 일 때 `bind: {vault}` 를 반드시 받고, 없거나 모양이 맞지 않으면 400 이다. `enabled: false` 는 `bind` 없이 그 바인딩을 뗀다.
 
 - 원격 플러그인의 `bind.relay_url` 은 그 바인딩의 Control Plane 중계 주소다. plugin 은 값 사본 없이 그 주소를 가리키는 헤더 없는 정의를 쓴다. 중계가 원격 서버에 붙을 주소와 헤더 틀은 카탈로그의 `remote` 로 받는다. 모양과 옮기기의 purge 본문은 plugin README 와 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR3 원격 중계" 가 갖는다
-- `bind.cycle` 은 `"off"` 만 받는다. 답의 `cycle_available`, `cycle_off` 가 없는 옛 응답은 거짓으로 읽는다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)). 뜻은 위 「껐다 켜기」 와 plugin README 가 갖는다
+- `bind.cycle` 은 `"off"` 만 받는다. 답의 `cycle_available`, `cycle_off` 가 없는 옛 응답은 거짓으로 읽는다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)). 뜻은 위 "껐다 켜기" 와 plugin README 가 갖는다
 - `call` 은 `options.tool` 과 `verify.tool` 만 받고 디스크에 쓰지 않는다. 칸 값은 Control Plane 이 넣은 본문의 `values` 에서만 온다
 - `call` 과 `tools` 의 시간 제한과 동시 한도는 `CONNECTOR_CALL_TIMEOUT_SECONDS`, `CONNECTOR_CALL_LIMIT` 이다. 넘거나 차 있으면 기다리지 않고 `unavailable` 이다
 - 카탈로그의 `icon`, `link`, `readme_url`은 Control Plane이 [플러그인 만들기](../../../../connectors/README.md)의 「아이콘과 링크」 규칙으로 다시 검사하고, 어긋난 칸만 null로 읽는다

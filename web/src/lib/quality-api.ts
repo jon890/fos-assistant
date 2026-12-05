@@ -130,6 +130,39 @@ export function fetchQualityExecutionTree(
   });
 }
 
+/** 한 주(서비스 시간대 월요일 시작)에 끝난 구매 일의 값이다. 비율은 그만둠과 판정하지 못한 일을 뺀 분모가 0 이면 null 이다. */
+export type TaskOutcomeWeek = {
+  weekStart: string;
+  tasks: number;
+  oneShot: number;
+  retried: number;
+  handedOff: number;
+  failed: number;
+  abandoned: number;
+  undecided: number;
+  oneShotRate: number | null;
+  tokensPerTask: number | null;
+  playbookVersions?: string[];
+};
+
+/** 사 달라고 맡긴 구매 일의 플러그인별 주간 판정이다. 모든 그룹을 합친 값이고 사용자와 본문은 없다. */
+export type TaskOutcomeReport = {
+  weeks: number;
+  connectors: {
+    connector: string;
+    title: string;
+    version: number;
+    pending: number;
+    weeks: TaskOutcomeWeek[];
+  }[];
+};
+
+export function fetchTaskOutcomes(weeks = 8): Promise<Response> {
+  return fetch(`/api/admin/quality/task-outcomes?weeks=${weeks}`, {
+    cache: "no-store",
+  });
+}
+
 /** 평가 묶음 하나다. 「지금 돌리기」 가 고를 목록이다. */
 export type EvalBundle = {
   id: string;
@@ -228,5 +261,77 @@ export function startQualityEval(
 export function fetchEvalConversation(publicId: string): Promise<Response> {
   return fetch(`/api/admin/quality/conversations/${publicId}/messages`, {
     cache: "no-store",
+  });
+}
+
+/** 관리자가 고를 시나리오 하나다. `stable` 은 하루 한 번 자동 실행의 대상인가이고, 아니면 관리자가 골라야만 돈다. */
+export type ScenarioDefinition = {
+  id: string;
+  title: string;
+  version: number;
+  stepCount: number;
+  stable: boolean;
+};
+
+/** 시나리오 단계 하나의 상태다. `FAILED` 만 제품이 기대와 다르게 동작한 것이고 `ERROR` 와 `INTERRUPTED` 는 아니다. */
+export type ScenarioStepStatus =
+  | "NOT_RUN"
+  | "RUNNING"
+  | "PASSED"
+  | "FAILED"
+  | "TIMED_OUT"
+  | "ERROR"
+  | "INTERRUPTED";
+
+/** 단계 하나다. `expected` 와 `observed` 는 비교한 값의 짧은 요약이고 질문과 답 본문은 없다. 대화를 지웠으면 `conversationPublicId` 는 null 이다. */
+export type ScenarioStep = {
+  id: string;
+  action: "send" | "press";
+  status: ScenarioStepStatus;
+  reason: string | null;
+  expected: string[];
+  observed: string[];
+  startedAt: string | null;
+  finishedAt: string | null;
+  conversationPublicId: string | null;
+};
+
+/** 시나리오 실행 한 번이다. `interrupted` 는 재기동이나 실행 마감으로 끊긴 단계가 있다는 뜻이고 제품 실패와 나눠 본다. */
+export type ScenarioRun = {
+  publicId: string;
+  scenarioId: string;
+  version: number;
+  title: string;
+  trigger: "ADMIN" | "SCHEDULED";
+  status: "RUNNING" | "PASSED" | "FAILED";
+  startedAt: string;
+  finishedAt: string | null;
+  elapsedMs: number | null;
+  interrupted: boolean;
+  steps: ScenarioStep[];
+};
+
+export type ScenarioRunPage = {
+  items: ScenarioRun[];
+  nextCursor: string | null;
+};
+
+export function fetchScenarios(): Promise<Response> {
+  return fetch("/api/admin/quality/scenarios", { cache: "no-store" });
+}
+
+export function fetchScenarioRuns(cursor?: string): Promise<Response> {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+  return fetch(`/api/admin/quality/scenario-runs${query}`, {
+    cache: "no-store",
+  });
+}
+
+/** 시나리오 하나를 시작한다. 새로 시작하면 202, 이미 도는 같은 시나리오면 200 과 그 실행이다. */
+export function startScenarioRun(scenario: string): Promise<Response> {
+  return fetch("/api/admin/quality/scenario-runs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scenario }),
   });
 }

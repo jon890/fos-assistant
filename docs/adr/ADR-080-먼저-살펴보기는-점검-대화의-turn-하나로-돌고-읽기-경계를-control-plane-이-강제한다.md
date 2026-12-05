@@ -57,7 +57,7 @@
   session 이 바뀌어도 지난 결과를 다시 알리지 않도록, 살펴보기마다 최근 보고가 알린 발견의 제목과 원문 주소를 입력에 싣는다.
   한 session 안에서 문맥이 커지는 것은 Hermes 의 압축 교체가 맡는다.
 
-- **대체된 부분**: 「맡길 수 있는 곳은 요청자의 커넥터 에이전트뿐」 은 [ADR-083](ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 이 대체한다. 살펴보기 turn 이 붙은 연결의 도구를 직접 부르고, 커넥터 도구 판정의 살펴보기 경계가 그 호출에 그대로 걸린다. 옛 커넥터 에이전트가 지워질 때까지 그 에이전트에는 이 결정이 그대로 걸린다.
+- **대체된 부분**: "맡길 수 있는 곳은 요청자의 커넥터 에이전트뿐" 은 [ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md) 이 대체한다. 살펴보기 turn 이 붙은 연결의 도구를 직접 부르고, 커넥터 도구 판정의 살펴보기 경계가 그 호출에 그대로 걸린다. 옛 커넥터 에이전트가 지워질 때까지 그 에이전트에는 이 결정이 그대로 걸린다.
 - **맥락**: 지금까지 에이전트는 사용자가 묻거나 스킬을 불러야 움직였다.
   사용자는 에이전트가 자기 맥락을 보고 할 일을 먼저 제시하는 비서를 원한다(#165). 첫 분야는 커리어다.
   `/v1/runs` 는 toolset 을 받지 않고 toolset 은 profile 설정이다([`hermes/docs/contract/settings-api.md`](../../hermes/docs/contract/settings-api.md), [`hermes/docs/contract/settings-api.md`](../../hermes/docs/contract/settings-api.md)).
@@ -84,5 +84,5 @@
   - **목표별 변화 판정.** 매일 깨우기와 미열람 보고 건너뛰기는 ADR-085 에서 구현한다.
     외부 변화는 Control Plane 이 알지 못하므로 `NO_CHANGE` 선행 판정은 목표의 `next_check_after` 가 생기는 다음 단계로 미룬다.
   - **비용과 효과 요약.** 관리자 영역에 살펴보기마다의 트리 비용, 「새로 알릴 것」 하나당 비용, 받아들인 제안 수를 보인다. 받아들인 수는 할 일([ADR-073](ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md)) 줄로 센다
-  - ~~**커넥터 manifest 의 `agent_skills`.**~~ 2026-11-05 에 살펴보기가 스킬을 쓰지 않기로 해 이 단계는 하지 않는다.
+  - **커넥터 manifest 의 `agent_skills`(하지 않음).** 2026-11-05 에 살펴보기가 스킬을 쓰지 않기로 해 이 단계는 하지 않는다.
 - **적용 범위**: `proactive` 패키지, `ChatService` 의 살펴보기 turn, 커넥터 도구 판정, Control Plane MCP, `agent_delegate`. 흐름은 [`docs/features/proactive/proactive/README.md`](../features/proactive/proactive/README.md) 가 갖는다.

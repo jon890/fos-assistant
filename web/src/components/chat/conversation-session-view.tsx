@@ -10,12 +10,12 @@ import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
 import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
-import { ReadOnlyNotice } from "./read-only-notice";
 import { ConversationNotFound } from "./conversation-not-found";
-import { TopBarSlot } from "@/components/shell/chat-chrome";
+import { RoomTopBar, useRoomChrome } from "./live-line";
 import { cn } from "cn";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useJellyFace } from "./use-jelly-face";
+import { useChatPlaceEntry } from "./use-chat-place-entry";
 import { useConversationTodo } from "./use-conversation-todo";
 import { ResultTodosProvider } from "./result-todos";
 import type { Props } from "./conversation-session-view-types";
@@ -87,11 +87,10 @@ export function ConversationSessionView({
   jumpTarget,
 }: Props) {
   const { replyTo, replyRef, setReplyTo } = useReplyTarget();
-  // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
   const assistantName = assistantNameOf(agents);
-  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69). 대화 줄은 기다리지 않는다.
+  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69).
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
     setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));
@@ -121,15 +120,27 @@ export function ConversationSessionView({
     onRetryDelivery: readOnly ? undefined : (id) => void retryDeliveryTurn(id),
     deliveryRetrying: deliveryRetrying || sending,
   });
+  // 「할 일」 화면의 「대화에서 보기」 는 메시지와 카드를 처음 읽은 뒤 그 답과 카드로 간다.
+  useChatPlaceEntry({ ready: !messagesLoading && todo.tasksReady, paging });
   const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
   const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
+  const { presence, line, float, inset } = useRoomChrome({
+    notFound,
+    settling,
+    startScreen,
+    room,
+    todo,
+    live: face.live !== null,
+    activity,
+    conversationId,
+  });
   if (notFound) {
     return <ConversationNotFound />;
   }
   // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워지므로, 앞뒤 형제만 조건부로 그리고 가운데에서 아래로 옮기는 것은 감싸는 요소의 클래스로만 한다.
   return (
-    <section className="relative flex h-full min-h-0 min-w-0">
+    <section className={cn("relative flex h-full min-h-0 min-w-0", inset)}>
       {startScreen ? null : <h1 className="sr-only">대화</h1>}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* 비어 있는 기본 대화도 머리 줄을 둔다. 휴대폰과 목적을 모를 때는 숨기고 기본 대화면 위 막대가 같은 줄과 단추를 보인다. */}
@@ -143,17 +154,11 @@ export function ConversationSessionView({
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
             {...(room
-              ? { room, status: todo.status, assistantName, face: face.look! }
+              ? { room, line, assistantName, face: face.look!, presence, float }
               : {})}
           />
         )}
-        {room ? (
-          <>
-            <TopBarSlot slot="status">{todo.status}</TopBarSlot>
-            <TopBarSlot slot="subtitle">{todo.progress}</TopBarSlot>
-            <TopBarSlot slot="actions">{todo.entry}</TopBarSlot>
-          </>
-        ) : null}
+        {room ? <RoomTopBar line={line} entry={todo.entry} /> : null}
         {startScreen ? null : (
           <ResultTodosProvider value={todo.resultTodos}>
             <MessageList
@@ -290,12 +295,9 @@ export function ConversationSessionView({
           />
           {readOnly ? (
             <>
-              <ReadOnlyNotice
-                canStop={executionId !== null && !stopRequested}
-                onStop={() => {
-                  void stop();
-                }}
-              />
+              <Notice className="mx-auto mb-2 w-full max-w-3xl">
+                이 대화에 메시지를 보낼 수 없어요.
+              </Notice>
             </>
           ) : (
             <>
