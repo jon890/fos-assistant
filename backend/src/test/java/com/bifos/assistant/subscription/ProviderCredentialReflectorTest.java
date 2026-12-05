@@ -286,19 +286,20 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
-    @DisplayName("개인 구독으로 해석한 뒤 공개됐으면 잠금 안에서 읽은 자격으로 공용 실행 줄을 시작한다")
+    @DisplayName("비공개일 때 읽어 둔 에이전트라도 시작 전에 공개됐으면 잠금 안에서 읽은 자격으로 공용 실행 줄을 시작한다")
     void checksCurrentVisibilityInsideTheExecutionStartLock() {
         saveToken(owner);
         CurrentUser user = userOf(owner);
         ResolvedModelTier personal = new ResolvedModelTier(
             ModelChoice.of("personal-sub-provider", "m1", null), ModelTier.MEDIUM, PROVIDER);
         ResolvedModelTier sharedModel = new ResolvedModelTier(ModelChoice.defaults(), null);
+        // 요청이 비공개일 때 에이전트를 읽었고, 실행을 시작하기 전에 공개됐다.
+        lifecycle.changeVisibility(user, first.code(), AgentVisibility.GROUP);
 
         var started = modelExecutionStart.start(user, first, agent -> {
             if (agent.visibility() == AgentVisibility.GROUP) {
                 return sharedModel;
             }
-            lifecycle.changeVisibility(user, first.code(), AgentVisibility.GROUP);
             return personal;
         }, (agent, model) -> {
             assertThat(agent.visibility()).isEqualTo(AgentVisibility.GROUP);

@@ -262,9 +262,14 @@ public class BrowserTabControl {
     /**
      * 격리된 실행 공간을 만들고 그 번호를 돌려준다. 페이지 스크립트가 바꿔 끼운 내장 함수가 사람만 할 요소의 판정을 지우지 못하게 한다.
      *
-     * @throws IllegalStateException 공간을 만들지 못했다
+     * <p>먼저 {@code Inspector.enable} 을 보낸다. 렌더러가 이미 죽은 탭이면 Chrome 이 그 답보다 먼저 {@code Inspector.targetCrashed} 를
+     * 보내므로 연결이 이 명령을 바로 {@link com.bifos.assistant.browser.domain.CdpFailure.Kind#CRASHED} 로 끝낸다. 죽은 탭은 새로 고치기 전까지
+     * 다른 명령에 답하지 않아, 보내지 않으면 명령 시간 초과(10초)까지 기다린다(2026-12-05 로컬 Chrome 으로 확인).
+     *
+     * @throws IllegalStateException 공간을 만들지 못했다. 렌더러가 죽었으면 원인 사슬에 {@code CRASHED} 가 있다
      */
     static long isolatedContext(CdpConnection connection) {
+        connection.send("Inspector.enable", Map.of()).join();
         String frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString("");
         long context = connection.send("Page.createIsolatedWorld", Map.of("frameId", frame, "worldName", "fos-page-read"))
             .join().path("executionContextId").asLong(0);
