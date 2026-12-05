@@ -201,8 +201,10 @@ public class SubtaskRunner {
             return compose(subtask);
         }
         List<String> parts = new ArrayList<>(List.of(waits.resumeInput(subtask.id(), since), asks.resumeInput(subtask, since)));
-        int maxChars = properties.current().stepInputMaxChars();
-        for (AgentExecution resumed : subtaskExecutions.findGrandchildResumesSince(subtask.id(), since)) {
+        List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
+        // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
+        int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, resumes.size()));
+        for (AgentExecution resumed : resumes) {
             String name = agents.findById(resumed.agentId()).map(Agent::name).orElse("맡은 에이전트");
             parts.add(resumed.status() == ExecutionStatus.SUCCEEDED
                 ? GRANDCHILD_RESULT.formatted(name) + "\n" + ExternalData.wrap(WorkViews.clip(nonNull(outputs.open(resumed)), maxChars))

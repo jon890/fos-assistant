@@ -25,6 +25,9 @@ import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -66,6 +69,9 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
 
     @Autowired
     DelegatedTaskCards cards;
+
+    @Autowired
+    SubtaskExecutionRepository subtaskExecutions;
 
     @Autowired
     AgentDelegationService delegations;
@@ -130,6 +136,14 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
         AgentExecution result = executions.findById(row(workId, 0).resultExecutionId()).orElseThrow();
         assertThat(result.parentExecutionId()).as("하위 작업은 자신의 실행으로 끝난다").isEqualTo(origin.id());
         assertThat(messages.count()).isEqualTo(messagesBefore);
+
+        // 제출하기 전에 멈춘 시도는 답을 보지 못했으므로 이어 간 것으로 세지 않는다
+        Instant answeredAt = jdbc.queryForObject("SELECT ask_answered_at FROM agent_execution WHERE id = ?", Timestamp.class, asked.id())
+            .toInstant();
+        Long subtaskId = row(workId, 0).id();
+        assertThat(subtaskExecutions.countStartedInSessionSince(subtaskId, asked.hermesSessionId(), answeredAt)).isEqualTo(1);
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED', submitted_at = NULL WHERE id = ?", resumed.id());
+        assertThat(subtaskExecutions.countStartedInSessionSince(subtaskId, asked.hermesSessionId(), answeredAt)).isZero();
     }
 
 
@@ -243,6 +257,22 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
         assertThat(runsIn(asked.hermesSessionId())).hasSize(2);
         assertThat(row(other, 0).status()).isEqualTo(SubtaskStatus.RUNNING);
         release("[다른일]");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업 아래 도는 실행이 있으면 그 안의 새 실행은 지금처럼 하위 작업 자리를 하나 더 쓴다")
+    void runningSubtaskStillCountsNewDescendant() {
+        AgentExecution origin = originTurn();
+        Long first = create(origin, step(held("[자리1]")));
+        Long second = create(origin, step(held("[자리2]")));
+        eventually(() -> submitted("[자리1]") && submitted("[자리2]"), "둘이 자리 둘을 쥔다");
+
+        assertThat(store.full(dad.id(), row(first, 0).id())).as("도는 실행이 있는 하위 작업 안의 새 실행은 거절된다").isTrue();
+        release("[자리1]");
+        release("[자리2]");
+        eventually(() -> row(first, 0).status() == SubtaskStatus.SUCCEEDED && row(second, 0).status() == SubtaskStatus.SUCCEEDED,
+            "둘이 끝난다");
     }
 
 
