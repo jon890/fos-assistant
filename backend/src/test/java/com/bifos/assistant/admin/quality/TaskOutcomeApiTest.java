@@ -82,12 +82,12 @@ class TaskOutcomeApiTest {
         Instant weekStart = monday.atStartOfDay(SEOUL).toInstant();
         Instant thisWeek = weekStart.plusSeconds(1800);
         Instant lastWeek = weekStart.minusSeconds(1800);
-        outcome(admin.id(), 1, "ONE_SHOT", 100, thisWeek);
+        outcome(admin.id(), 1, "ONE_SHOT", 100, thisWeek, "1234abcd");
         outcome(member.id(), 1, "FAILED", 300, thisWeek);
         outcome(member.id(), 1, "ABANDONED", 50, thisWeek);
         outcome(member.id(), 1, "UNDECIDED", 999, thisWeek);
         outcome(member.id(), 2, "ONE_SHOT", 1, thisWeek);
-        outcome(member.id(), 1, "RETRIED", 70, lastWeek);
+        outcome(member.id(), 1, "RETRIED", 70, lastWeek, "1234abcd");
 
         HttpResponse<String> response = get("/api/v1/admin/quality/task-outcomes?weeks=2&connector=" + connector, admin);
 
@@ -108,6 +108,8 @@ class TaskOutcomeApiTest {
         assertThat(previous.path("weekStart").stringValue()).as("서비스 시간대의 월요일 앞은 지난주다").isEqualTo(monday.minusWeeks(1).toString());
         assertThat(previous.path("retried").asLong()).isEqualTo(1);
         assertThat(previous.path("oneShotRate").asDouble()).isZero();
+        assertThat(previous.path("playbookVersions").get(0).stringValue()).isEqualTo("1234abcd");
+        assertThat(current.path("playbookVersions")).isEmpty();
         assertThat(response.body()).doesNotContain("userId", "groupId", "conversation", admin.email(), member.email(), "관리자", "사용자");
     }
 
@@ -127,9 +129,14 @@ class TaskOutcomeApiTest {
 
 
     private void outcome(Long userId, int version, String kind, long tokens, Instant endedAt) {
+        outcome(userId, version, kind, tokens, endedAt, null);
+    }
+
+
+    private void outcome(Long userId, int version, String kind, long tokens, Instant endedAt, String playbook) {
         long id = NEXT.incrementAndGet();
         String stored = "{\"v\":" + version + ",\"connector\":\"" + connector + "\",\"outcome\":\"" + kind + "\",\"tokens\":" + tokens
-            + ",\"executionCount\":1,\"toolBlocked\":false,\"workaroundDone\":false,\"playbook\":null,\"endedAt\":\"" + endedAt + "\"}";
+            + ",\"executionCount\":1,\"toolBlocked\":false,\"workaroundDone\":false,\"playbook\":" + json.valueToTree(playbook) + ",\"endedAt\":\"" + endedAt + "\"}";
         jdbc.update("""
             insert into agent_execution (id, user_id, conversation_id, profile_name, cost_mode, status, started_at, finished_at,
                 event_observation, latency_ms, task_outcome, task_ended_at)

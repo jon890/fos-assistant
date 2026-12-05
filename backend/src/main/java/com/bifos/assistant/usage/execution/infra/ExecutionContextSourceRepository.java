@@ -44,6 +44,16 @@ public interface ExecutionContextSourceRepository
     List<String> findMemoryRefsLoadedSince(@Param("since") Instant since);
 
 
+    /** 그 일에 포함된 실행에서 작업 지식을 읽은 참조를 읽은 순서대로 낸다. */
+    @Query("select source.sourceRef from ExecutionContextSource source"
+        + " where source.id.executionId in :executionIds and source.source = 'TASK_KNOWLEDGE_READ'"
+        + " order by source.createdAt, source.id.executionId, source.id.position")
+    List<String> taskKnowledgeRefs(@Param("executionIds") Collection<Long> executionIds);
+
+
+    boolean existsByIdExecutionIdAndSourceAndSourceRef(Long executionId, String source, String sourceRef);
+
+
     /** 실행 하나의 마지막 순서다. 줄이 없으면 null 이다. */
     @Query("select max(source.id.position) from ExecutionContextSource source where source.id.executionId = :executionId")
     Integer lastPosition(@Param("executionId") Long executionId);

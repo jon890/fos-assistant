@@ -97,7 +97,7 @@ export async function sheetSplit(
   const cdpUrl = browserUrl(env);
   const tabs = await listTabs(cdpUrl, remaining());
   const own = tabs.find((each) => each.id === tab);
-  if (!own) throw new ToolError("NAVER_SHOPPING_TAB_GONE");
+  if (!own) throw new ToolError("NAVER_SHOPPING_SHEET_TAB_GONE");
   // 이 구매의 탭이 주문서이거나, 그 탭이 연 새 탭 하나가 주문서일 때만 읽는다. 앞선 구매에서 남은 주문서 탭을 이 승인의 결과로 읽지 않는다.
   const opened = tabs.filter(
     (each) =>

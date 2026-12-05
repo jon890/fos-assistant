@@ -9,11 +9,11 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * 「내 브라우저」 도구 호출마다 그 호출이 다룬 사이트(호스트 이름)다(docs/features/browser/agent-browser/design.md 의 「PR4 도구 줄의 사이트 이름」).
+ * 도구 호출이 다룬 호스트나 읽은 작업 지식의 제목을 작업 과정에 붙인다.
  *
  * <p>MCP 도구가 Hermes 의 도구 호출 번호로 적고, 실행 사건을 받는 쪽이 그 호출의 끝 사건에 도구 줄의 {@code detail} 로 붙인다({@link #withSite}).
  * 사건 스트림이 브라우저 도구의 원래 {@code detail} 을 버리므로 이 표에 적힌 사이트만 남는다. 프로세스 안의 표이고 최근
- * {@value #MAX_ENTRIES} 건만 둔다. 전체 주소와 화면 글은 받지 않는다. 부르는 쪽이 호스트만 넘긴다.
+ * {@value #MAX_ENTRIES} 건만 둔다. 전체 주소와 화면 글은 받지 않는다. 작업 지식은 저장소의 사이트와 절 제목만 받는다.
  */
 @Component
 public class BrowserToolSites {
@@ -45,10 +45,10 @@ public class BrowserToolSites {
 
 
     /**
-     * 브라우저 도구의 끝 사건이면 {@code detail} 을 그 실행의 그 호출에 적힌 사이트로 바꾼다. 적힌 것이 없으면 비운다. 다른 사건은 그대로 돌려준다.
+     * 브라우저나 작업 지식 읽기의 끝 사건이면 {@code detail} 을 그 실행의 그 호출에 적힌 사이트로 바꾼다. 적힌 것이 없으면 비운다. 다른 사건은 그대로 돌려준다.
      */
     public RunEvent withSite(Long executionId, RunEvent event) {
-        if (event.kind() != RunEventKind.TOOL_COMPLETED || !WithheldToolContent.browser(event.toolName())) {
+        if (event.kind() != RunEventKind.TOOL_COMPLETED || !(WithheldToolContent.browser(event.toolName()) || WithheldToolContent.taskKnowledgeRead(event.toolName()))) {
             return event;
         }
         return new RunEvent(event.kind(), event.text(), event.toolName(), site(executionId, event.toolCallId()).orElse(null), event.durationMs(),

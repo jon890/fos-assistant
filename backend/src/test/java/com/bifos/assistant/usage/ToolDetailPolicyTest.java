@@ -21,7 +21,7 @@ class ToolDetailPolicyTest {
     @Test
     @DisplayName("ADMIN 역할은 공개하지 않는 도구도 본다")
     void adminSeesEvenNonPublicTools() {
-        assertThat(ToolDetailPolicy.visibleTo(ADMIN, "terminal")).isTrue();
+        assertThat(ToolDetailPolicy.visibleTo(ADMIN, "terminal", true)).isTrue();
     }
 
 
@@ -37,7 +37,7 @@ class ToolDetailPolicyTest {
             "mcp__other__web_search"
         })
     void memberCannotSeeNonPublicTools(String toolName) {
-        assertThat(ToolDetailPolicy.visibleTo(MEMBER, toolName))
+        assertThat(ToolDetailPolicy.visibleTo(MEMBER, toolName, true))
             .as("MEMBER 역할에게 %s 의 detail 을 실으면 안 된다", toolName)
             .isFalse();
     }
@@ -48,7 +48,7 @@ class ToolDetailPolicyTest {
     // 브라우저 도구의 detail 은 사건 스트림이 버리고 서버가 적은 사이트 이름만 남는다(agent-browser 「PR4 도구 줄의 사이트 이름」)
     @ValueSource(strings = {"web_search", "vision_analyze", "browser_page_read", "mcp__fos_assistant__browser_page_screenshot"})
     void memberSeesPublicTools(String toolName) {
-        assertThat(ToolDetailPolicy.visibleTo(MEMBER, toolName))
+        assertThat(ToolDetailPolicy.visibleTo(MEMBER, toolName, true))
             .as("MEMBER 역할에게 %s 의 detail 을 실어야 한다", toolName)
             .isTrue();
     }

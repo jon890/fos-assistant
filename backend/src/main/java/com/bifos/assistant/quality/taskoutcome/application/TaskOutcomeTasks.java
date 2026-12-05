@@ -85,7 +85,7 @@ public class TaskOutcomeTasks {
                 JsonNode outcome = JSON.readTree(stored);
                 if (outcome.path("v").asInt() == TaskOutcomeJudge.VERSION && outcome.path("connector").isString()) {
                     judged.add(new JudgedTask(outcome.path("connector").stringValue(), outcome.path("outcome").stringValue(),
-                        outcome.path("tokens").asLong(), Instant.parse(outcome.path("endedAt").stringValue())));
+                        outcome.path("tokens").asLong(), outcome.path("playbook").stringValue(), Instant.parse(outcome.path("endedAt").stringValue())));
                 }
             } catch (RuntimeException ex) {
                 log.warn("구매 일 판정 글을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
