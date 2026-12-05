@@ -123,3 +123,32 @@ class ProfileApiSessionTest(support.ProfileApiRouteTest):
         response = self.session_provider(profile="default")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.body, {"provider": "p1", "model": "m1"})
+
+    def session_files(self, session="judge-1", profile="owner", **kwargs):
+        return self.request("/api/profiles/%s/sessions/%s/files" % (profile, session), "DELETE",
+                            **{"token": "valid", "full_response": True, **kwargs})
+
+    def test_session_files_removes_only_that_sessions_records_and_dumps(self):
+        """그 session 의 기록 파일과 요청 덤프만 지우고, 이름이 비슷한 다른 session 의 파일은 남긴다."""
+        directory = self.root / "owner" / "sessions"
+        directory.mkdir()
+        own = ["judge-1.json", "judge-1.jsonl", "session_judge-1.json", "request_dump_judge-1_20261204.json"]
+        other = ["judge-10.json", "request_dump_judge-10_1.json", "session_judge-1.json.bak", "judge-1.txt"]
+        for name in own + other:
+            (directory / name).write_text("{}", encoding="utf-8")
+        response = self.session_files()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.body, {"removed": len(own)})
+        self.assertEqual(sorted(path.name for path in directory.iterdir()), sorted(other))
+
+    def test_session_files_is_200_without_a_sessions_directory(self):
+        response = self.session_files()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.body, {"removed": 0})
+
+    def test_session_files_rejects_bad_ids_missing_profiles_and_missing_tokens(self):
+        self.assertEqual(self.session_files("a.b").status_code, 400)
+        self.assertEqual(self.session_files("..").status_code, 400)
+        self.assertEqual(self.session_files(profile="missing").status_code, 404)
+        self.assertEqual(self.session_files(token=None, cookie=True).status_code, 401)
+        self.assertEqual(self.session_files(token="invalid").status_code, 401)

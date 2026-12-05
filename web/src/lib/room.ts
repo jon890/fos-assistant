@@ -1,3 +1,4 @@
+import { splitAnswer } from "./answer-blocks.ts";
 import { isPublicId } from "./conversation-id.ts";
 
 /**
@@ -126,6 +127,23 @@ export function roomResultText(content: string): string | null {
   ];
   const detail = result.detail.trim();
   return detail ? `${rows.join("\n")}\n\n${detail}` : rows.join("\n");
+}
+
+/** 승인 뒤 점검 자리에서 이어진 답에 결과 블록이 없을 때의 결과 메시지 종류다. 줄이 비고 자세히 보기가 답 글이다 */
+export const ROOM_RESULT_CHECK_ANSWER = "CHECK_ANSWER";
+
+/**
+ * 바로 보일 앞부분이다(check-result-message 스펙 DECISION29). `CHECK_ANSWER` 의 자세히 보기에서 첫 선택 카드나 결과 카드 앞까지의
+ * Markdown 이고, 화면이 세 줄 높이로 자른다. 카드로 시작하거나 `CHECK_ANSWER` 가 아니면 빈 글이다.
+ */
+export function roomResultExcerpt(result: RoomResult): string {
+  if (result.kind !== ROOM_RESULT_CHECK_ANSWER) return "";
+  const parts: string[] = [];
+  for (const segment of splitAnswer(result.detail)) {
+    if (segment.kind !== "markdown") break;
+    parts.push(segment.text);
+  }
+  return parts.join("\n").trim();
 }
 
 /** 결과 메시지 줄 끝에 그릴 링크다. 정해진 종류(원문, 연결 화면, 승인, 실행 기록)만 주소를 주고, 모르는 종류와 모양이 틀린 링크는 null 이라 글만 그린다 */

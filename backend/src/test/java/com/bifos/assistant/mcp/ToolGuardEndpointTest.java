@@ -183,6 +183,20 @@ class ToolGuardEndpointTest {
 
 
     @Test
+    @DisplayName("로그인 판단 실행의 session 은 실행 줄이 끝난 뒤에도, 그 압축 교체 session 도 block 이다")
+    void loginJudgeSessionIsBlockedEvenAfterItsRowEnds() throws Exception {
+        String root = "login-judge-" + UUID.randomUUID();
+        AgentExecution judge = running(root, null, null);
+        jdbc.update("UPDATE agent_execution SET login_judge = TRUE WHERE id = ?", judge.id());
+
+        assertBlocked(ask("terminal", root, root), "로그인 화면 판단");
+        jdbc.update("UPDATE agent_execution SET status = 'FAILED' WHERE id = ?", judge.id());
+        assertBlocked(ask("browser_navigate", root, root), "로그인 화면 판단");
+        assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "로그인 화면 판단");
+    }
+
+
+    @Test
     @DisplayName("같은 에이전트의 보통 대화와 그 압축 교체 session 은 allow 이다")
     void normalConversationIsAllowed() throws Exception {
         String root = "fos-" + UUID.randomUUID();

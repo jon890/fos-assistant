@@ -8,7 +8,8 @@ import java.util.List;
  * 「결과 메시지의 저장 모양」 이 갖는다. 본문은 머리 뒤의 이 값의 JSON 이다.
  *
  * @param v 버전 번호. 지금은 {@link #VERSION} 하나다
- * @param kind {@code CHECK}(살펴보기 결과)
+ * @param kind {@code CHECK}(살펴보기 결과와 블록이 있는 승인 뒤 이어진 답), {@code CHECK_ANSWER}(승인 뒤 이어진 답에 블록이 없을 때. 줄이 비고
+ * 자세히 보기가 답 글이다)
  * @param agent 쓸 때의 에이전트 이름표. 에이전트를 지워도 남는다
  * @param lines 바로 보이는 줄의 차례
  * @param rootExecutionId 제안 카드를 붙이는 열쇠. 그 결과를 낸 turn 의 루트 실행 번호다
@@ -21,6 +22,8 @@ public record RoomResult(int v, String kind, Agent agent, List<Line> lines, Long
     public static final int VERSION = 1;
 
     public static final String CHECK = "CHECK";
+
+    public static final String CHECK_ANSWER = "CHECK_ANSWER";
 
     public RoomResult {
         lines = lines == null ? List.of() : List.copyOf(lines);

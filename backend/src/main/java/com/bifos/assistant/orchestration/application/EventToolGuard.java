@@ -7,6 +7,7 @@ import com.bifos.assistant.orchestration.application.dto.ToolGuardAnswer;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -64,6 +65,9 @@ public class EventToolGuard {
     static final Set<String> UNATTENDED_BLOCKED_TOOLS = Set.of("delegate_task", "clarify");
     /** Hermes 의 그림 만들기 도구다. 구독 한도를 쓰므로 사람이 연 실행에서만 부른다. */
     static final String IMAGE_TOOL = "image_generate";
+    /** 로그인 판단 실행의 도구 호출을 막을 때의 글이다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION32). */
+    static final ToolFailureText JUDGE_MESSAGE = ToolFailureText.alternative(
+        "이번 실행은 로그인 화면 판단이라 도구를 쓸 수 없다. 다시 부르지 않는다.", "받은 화면 요약만 보고 JSON 하나로 답한다");
     /** 어느 실행인지 풀지 못해 막을 때의 글이다. */
     static final ToolFailureText UNRESOLVED_MESSAGE = ToolFailureText.askUser("이 도구 호출의 실행 맥락을 확인하지 못해 막았다. 다시 부르지 않는다.");
     /** 셸 명령을 작업 기록에 남기지 못해 막을 때의 글이다(스펙 open-agent-tools DECISION30). */
@@ -76,6 +80,7 @@ public class EventToolGuard {
     private final ProactiveCheckGuard checks;
     private final SessionOwnerResolver owners;
     private final RunWorkLogs shellLogs;
+    private final LoginJudgeExecutions judges;
 
 
     /**
@@ -88,6 +93,10 @@ public class EventToolGuard {
      */
     public ToolGuardAnswer decide(
         String profileName, String rootSessionId, String sessionId, String hermesTool, String toolCallId, ShellArgs args) {
+        // 판단 실행은 실행 줄이 끝난 뒤에도 거절한다. 줄의 상태를 보는 아래 판정보다 먼저 본다
+        if (judges.judgeSession(profileName, rootSessionId, sessionId)) {
+            return blocked(profileName, JUDGE_MESSAGE, "로그인 판단 실행의 session 이다");
+        }
         Call call = new Call(profileName, rootSessionId, sessionId, hermesTool, toolCallId, args);
         Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
         if (binding.isPresent()) {

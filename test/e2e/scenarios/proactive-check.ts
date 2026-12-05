@@ -43,6 +43,8 @@ const TOOL_LIMIT = 3;
 const START_NOTICE = "먼저 살펴보기를 시작했어요";
 /** 기본 대화에 남는 결과 메시지 머리다. `RoomLines.RESULT_HEAD` 와 같아야 한다. */
 const RESULT_HEAD = "[결과 메시지] ";
+/** 결과 메시지 종류다. `RoomResult.CHECK`, `RoomResult.CHECK_ANSWER` 와 같아야 한다. */
+type ResultKind = "CHECK" | "CHECK_ANSWER";
 /** 배포 전에 쓰던 옮긴 줄 머리다. 결과 메시지가 이 줄을 대신하므로 이번 살펴보기 뒤에는 0개여야 한다. */
 const SUMMARY_HEAD = "[옮긴 결과] ";
 /** 실행 입력의 결과물 단락이 점검 자리 식별자를 적는 줄의 머리다. `ArtifactService.agentPreamble` 과 같아야 한다. */
@@ -157,10 +159,11 @@ function lineView(line: unknown, what: string): ResultLineView {
 }
 
 /**
- * 결과 메시지 JSON 을 읽는다. 버전 1, 살펴보기 종류, 에이전트 코드, 루트 실행 번호가 있어야 한다.
+ * 결과 메시지 JSON 을 읽는다. 버전 1, 기대한 종류, 에이전트 코드, 루트 실행 번호가 있어야 한다.
+ * 종류는 살펴보기(`CHECK`)가 기본이고, 승인 뒤 점검 자리에서 이어진 블록 없는 답은 `CHECK_ANSWER` 다.
  * 표시 이름과 아이콘, 색은 앞 시나리오와 에이전트 설정이 정하므로 보지 않는다.
  */
-function resultOf(content: string, what: string): ResultMessage {
+function resultOf(content: string, what: string, kind: ResultKind = "CHECK"): ResultMessage {
   expect(content.startsWith(RESULT_HEAD), `${what}: 결과 메시지 머리가 없다: ${content.slice(0, 80)}`);
   let raw: unknown;
   try {
@@ -172,7 +175,7 @@ function resultOf(content: string, what: string): ResultMessage {
   const value = raw as Record<string, unknown>;
   const agent = value.agent as { code?: unknown } | null;
   expect(
-    value.v === 1 && value.kind === "CHECK" && agent?.code === AGENT
+    value.v === 1 && value.kind === kind && agent?.code === AGENT
       && typeof value.rootExecutionId === "number" && value.rootExecutionId > 0,
     `${what}: 결과 메시지의 머리 값이 다르다: ${content}`,
   );
@@ -293,12 +296,14 @@ async function lastIdOf(context: Context, room: string): Promise<number> {
 }
 
 /** `afterId` 뒤의 결과 메시지와 옮긴 줄을 읽는다. 결과 메시지는 하나이고 옮긴 줄은 없어야 한다. */
-async function oneResult(context: Context, room: string, afterId: number, what: string): Promise<ResultMessage> {
+async function oneResult(
+  context: Context, room: string, afterId: number, what: string, kind: ResultKind = "CHECK",
+): Promise<ResultMessage> {
   const transfers = await contentsAfter(context, room, afterId, SUMMARY_HEAD);
   const added = await contentsAfter(context, room, afterId, RESULT_HEAD);
   expect(transfers.length === 0, `${what}: 기본 대화에 옮긴 결과 줄이 남았다: ${JSON.stringify(transfers)}`);
   expect(added.length === 1, `${what}: 기본 대화에 결과 메시지가 하나 남지 않았다: ${JSON.stringify(added)}`);
-  return resultOf(added[0]!, what);
+  return resultOf(added[0]!, what, kind);
 }
 
 /** 점검 자리가 지워진 뒤 `afterId` 뒤로 결과 메시지 하나만 남았는지 보고 그 값을 돌려준다. */
@@ -312,12 +317,14 @@ async function onlyResult(
 /**
  * 자리가 안 지워지는 살펴보기의 결과 메시지를 기다린다. 상태 조회는 결과 메시지를 적기 전에 끝날 수 있어 기본 대화를 다시 읽는다.
  */
-async function awaitResult(context: Context, room: string, afterId: number, what: string): Promise<ResultMessage> {
+async function awaitResult(
+  context: Context, room: string, afterId: number, what: string, kind: ResultKind = "CHECK",
+): Promise<ResultMessage> {
   const deadline = Date.now() + 10_000;
   let added: string[] = [];
   while (Date.now() < deadline) {
     added = await contentsAfter(context, room, afterId, RESULT_HEAD);
-    if (added.length > 0) return oneResult(context, room, afterId, what);
+    if (added.length > 0) return oneResult(context, room, afterId, what, kind);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   fail(`${what}: 10초 안에 기본 대화에 결과 메시지가 남지 않았다: ${JSON.stringify(added)}`);

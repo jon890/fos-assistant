@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { usePathname } from "next/navigation";
 import {
   createContext,
@@ -125,6 +126,8 @@ function ShellBody({
   const place = placeOf(pathname, inSettingsArea);
   // 기본 대화는 위 막대 가운데에 비서 얼굴과 앱 이름이나 사용자가 지은 비서 이름을 둔다(assistant-presence 스펙 REQ1, DECISION9).
   const face = pathname === "/" || pathname.startsWith("/chat/");
+  // 기본 대화는 위 막대와 본문 위 여백 없이 대화를 화면 맨 위까지 올리고 비서를 그 위에 띄운다(assistant-presence 스펙 DECISION26).
+  const floating = face && float.floating;
   const dots = todoDot ? (["todo"] as const) : [];
 
   return (
@@ -133,7 +136,7 @@ function ShellBody({
         <NavStatus />
         <div className="flex h-full min-h-0 min-w-0 flex-1">
           <PlaceNav variant="rail" current={place} dots={dots} />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             {inSettingsArea ? (
               <SettingsShell ready={wide !== null}>{children}</SettingsShell>
             ) : (
@@ -151,7 +154,10 @@ function ShellBody({
                 <NavPendingBody>
                   <main
                     aria-busy={wide === null}
-                    className="mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5"
+                    className={cn(
+                      "mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5",
+                      floating && "pt-0",
+                    )}
                   >
                     <ScreenTransition>{children}</ScreenTransition>
                   </main>
