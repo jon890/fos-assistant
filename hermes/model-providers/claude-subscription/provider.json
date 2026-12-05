@@ -24,9 +24,10 @@
     "claude_config_dir": "{profileHome}/claude-subscription-login"
   },
   "models": [
-    {"id": "haiku", "label": "Haiku", "efforts": ["low", "medium", "high"]},
-    {"id": "sonnet", "label": "Sonnet", "efforts": ["low", "medium", "high", "max"]},
-    {"id": "opus", "label": "Opus", "efforts": ["low", "medium", "high", "max"]}
+    {"id": "claude-haiku-5-5", "label": "Haiku 5.5", "efforts": ["low", "medium", "high"]},
+    {"id": "claude-sonnet-5-5", "label": "Sonnet 5.5", "efforts": ["low", "medium", "high", "max"]},
+    {"id": "claude-opus-5-5", "label": "Opus 5.5", "efforts": ["low", "medium", "high", "max"]},
+    {"id": "claude-fable-5-2", "label": "Fable 5.2", "efforts": ["low", "medium", "high", "max"]}
   ],
   "pricing": {"provider": "anthropic", "stripSuffixes": ["[1m]"]},
   "tokenReaders": ["anthropic"],
