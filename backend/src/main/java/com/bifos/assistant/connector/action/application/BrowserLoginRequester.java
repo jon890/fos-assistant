@@ -137,7 +137,8 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         if (connect == null) {
             Optional<ConnectorAction> open = openCard(user, origin, tabId, result.site());
             if (open.isPresent()) {
-                relogin.discard(user.id(), result);
+                // 다시 로그인이 남긴 로그인 탭(인증번호 단계 등)은 그 카드가 이어받는다. 카드가 이미 로그인 탭을 가졌으면 adopt 가 닫는다
+                logins.adopt(open.get().publicId(), user.id(), result);
                 touch(open.get());
                 return new ConnectRequested(REQUESTED, open.get().publicId());
             }

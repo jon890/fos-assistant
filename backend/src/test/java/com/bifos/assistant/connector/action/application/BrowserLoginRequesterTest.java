@@ -277,6 +277,24 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("다시 로그인이 남긴 로그인 탭은 같은 사이트의 열린 카드가 이어받는다")
+    void openCardAdoptsLeftLoginTab() {
+        ConnectorAction open = openCard(CONVERSATION, "TAB1");
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
+        Relogin code = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "kakao.com", LoginStep.CODE, null,
+            new LoginTab("LOGIN", "accounts.kakao.com", () -> {
+            }));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(code);
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(logins).adopt(open.publicId(), OWNER.id(), code);
+        verify(relogin, never()).discard(anyLong(), any());
+        verify(actions, never()).saveAndFlush(any());
+    }
+
+
+    @Test
     @DisplayName("같은 대화에 같은 사이트의 열린 로그인 카드가 있으면 실행과 탭이 달라도 새 줄 없이 그 카드를 다시 펼친다")
     void openCardOfSameSiteIsReused() {
         ConnectorAction open = openCard(CONVERSATION, "TAB0");
@@ -290,8 +308,8 @@ class BrowserLoginRequesterTest {
 
         verify(actions, never()).saveAndFlush(any());
         verify(actions).touchHandoff(eq(90L), any());
-        verify(relogin).discard(OWNER.id(), skipped);
-        verify(logins, never()).adopt(any(), anyLong(), any());
+        verify(logins).adopt(open.publicId(), OWNER.id(), skipped);
+        verify(relogin, never()).discard(anyLong(), any());
     }
 
 
