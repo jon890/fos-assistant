@@ -41,7 +41,8 @@ const ACT_FAILED = "처리하지 못했어요. 잠시 뒤 다시 시도해 주�
 const UNDO_CONFLICT =
   "그 뒤에 바뀌어 되돌릴 수 없어요. 기억 화면에서 고쳐 주세요.";
 /** 지우기를 되돌리지 못했을 때의 안내다. 다음 메시지를 보냈거나 24시간이 지나 지우기가 확정됐다. */
-export const FORGET_UNDO_CONFLICT = "다음 메시지를 보낸 뒤라 되돌릴 수 없어요.";
+export const FORGET_UNDO_CONFLICT =
+  "이제는 되돌릴 수 없어요. 다음 메시지를 보냈거나 하루가 지났거나 그 뒤에 바뀌었어요.";
 
 export const readMemoryCaptures = (conversationId: string) =>
   memoryRequest<MemoryCapture[]>(

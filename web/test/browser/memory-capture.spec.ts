@@ -264,7 +264,7 @@ test("되돌릴 수 없는 지우기 기록은 되돌리기 없이 머리 글만
   await expect(page.getByTestId("memory-capture-undo")).toHaveCount(0);
 });
 
-test("지우기를 되돌리지 못하면 다음 메시지를 보낸 뒤라는 안내를 보인다", async ({
+test("지우기를 되돌리지 못하면 이제는 되돌릴 수 없다는 안내를 보인다", async ({
   page,
 }) => {
   await open(page, "지운 기억 기록 검사 셋", [
@@ -287,6 +287,6 @@ test("지우기를 되돌리지 못하면 다음 메시지를 보낸 뒤라는 �
 
   await expect(
     page.getByTestId("memory-captures").getByRole("alert"),
-  ).toContainText("다음 메시지를 보낸 뒤라 되돌릴 수 없어요.",
+  ).toContainText("이제는 되돌릴 수 없어요.",
   );
 });
