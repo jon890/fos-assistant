@@ -380,8 +380,8 @@ public class McpWorkTools {
     private static String stepsDescription(DelegationProperties delegation) {
         long waitSeconds = delegation.delegateWaitMax().toSeconds();
         return "사용자의 일 하나를 하위 작업으로 나눠 다른 에이전트들에게 한 번에 맡긴다. 결과가 하나로 모여야 끝나는 일만 이 도구 한 번으로 맡긴다"
-            + "(예: 「올리브영과 쿠팡 결제 내역을 모아 가계부에 넣어 줘」 는 올리브영 조회, 쿠팡 조회, 가계부에 넣기 세 단계인 일 하나다). "
-            + "따로 보면 되는 독립된 일(예: 「올리브영 결제 내역 보고 쿠팡 주문 내역도 봐 줘」)은 일마다 따로 맡기고, 에이전트 하나에 맡길 일은 agent_delegate 를 쓴다. "
+            + "(예: 두 쇼핑몰의 결제 내역을 모아 한 표로 정리하는 일은 쇼핑몰마다의 조회 둘과 표로 정리하기, 세 단계인 일 하나다). "
+            + "따로 보면 되는 독립된 일(예: 한 쇼핑몰의 결제 내역과 다른 쇼핑몰의 주문 내역을 각각 봐 달라는 일)은 일마다 따로 맡기고, 에이전트 하나에 맡길 일은 agent_delegate 를 쓴다. "
             + "steps 는 1~" + WorkDelegations.MAX_STEPS + "개다. 단계마다 key(이 요청 안의 이름), name(카드에 보일 짧은 이름), agent_code, task 를 넣는다. "
             + "앞 단계의 결과가 필요한 단계는 after 에 그 key 를 넣는다. 앞 단계가 끝나면 그 결과를 받아 저절로 시작하고, 앞 단계가 실패하면 하지 않는다. "
             + "after 가 없는 단계는 함께 돈다. " + WorkDelegations.MAX_STEPS + "개를 넘게 나누지 말고 단계를 더 크게 묶는다. "
