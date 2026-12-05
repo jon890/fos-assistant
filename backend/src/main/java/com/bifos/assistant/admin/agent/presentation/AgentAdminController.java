@@ -6,8 +6,6 @@ import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.AdminAgentView;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.CreateAgentRequest;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.UpdateAgentRequest;
-import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
-import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
@@ -27,8 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class AgentAdminController {
     private final AgentAdminService adminAgents;
     private final CurrentUserProvider currentUser;
-    private final AgentCapabilitiesReader capabilitiesReader;
-    private final PrimaryAgents primaryAgents;
 
 
     @PostMapping
@@ -53,22 +49,20 @@ public class AgentAdminController {
     @GetMapping
     public List<AdminAgentView> list() {
         currentUser.requireAdmin();
-        var listed = adminAgents.list();
-        return AdminAgentView.list(listed, capabilitiesReader.read(listed), primaryAgents.ownersPrimaryIds(listed));
+        return adminAgents.list().stream().map(AdminAgentView::from).toList();
     }
 
 
     @PatchMapping("/{code}")
     public AdminAgentView update(@PathVariable String code, @Valid @RequestBody UpdateAgentRequest request) {
         CurrentUser admin = currentUser.requireAdmin();
-        var updated = adminAgents.update(
+        return AdminAgentView.from(adminAgents.update(
             code,
             new AgentUpdateCommand(
                 request.enabled(),
                 request.visibility(),
                 request.apiBaseUrl(),
                 request.runtime(),
-                admin));
-        return AdminAgentView.updated(updated, primaryAgents.ownersPrimaryIds(List.of(updated)));
+                admin)));
     }
 }

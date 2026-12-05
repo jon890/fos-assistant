@@ -14,6 +14,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.people.application.FirstAdminBootstrap;
 import com.bifos.assistant.people.application.HermesProfileProvisioner;
 import com.bifos.assistant.people.application.PersonRegistrar;
+import com.bifos.assistant.people.application.dto.PersonSnapshot;
 import com.bifos.assistant.people.config.FirstAdminProperties;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
@@ -184,7 +185,7 @@ class FirstAdminBootstrapTest {
         // 뒤 인스턴스가 빈 목록을 읽고 넣기 직전에, 앞 인스턴스가 끝까지 넣는다.
         PersonRegistrar racing = new PersonRegistrar(people, agents, profiles) {
             @Override
-            public AllowedPerson register(String email, String displayName, String hermesProfile) {
+            public PersonSnapshot register(String email, String displayName, String hermesProfile) {
                 earlierResult.add(earlier.bootstrap());
                 return super.register(email, displayName, hermesProfile);
             }
@@ -205,9 +206,9 @@ class FirstAdminBootstrapTest {
     void instanceHittingUniqueConstraintSkips() {
         PersonRegistrar collided = new PersonRegistrar(people, agents, profiles) {
             @Override
-            public AllowedPerson register(String email, String displayName, String hermesProfile) {
+            public PersonSnapshot register(String email, String displayName, String hermesProfile) {
                 people.saveAndFlush(AllowedPerson.of(email, displayName, hermesProfile));
-                return people.saveAndFlush(AllowedPerson.of(email, displayName, "other-" + hermesProfile));
+                return PersonSnapshot.of(people.saveAndFlush(AllowedPerson.of(email, displayName, "other-" + hermesProfile)));
             }
         };
 

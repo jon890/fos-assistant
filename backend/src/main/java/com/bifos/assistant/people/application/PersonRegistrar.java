@@ -1,6 +1,7 @@
 package com.bifos.assistant.people.application;
 
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.people.application.dto.PersonSnapshot;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.error.ApiException;
@@ -37,7 +38,7 @@ public class PersonRegistrar {
      *
      * @throws ApiException 메일 주소나 profile 이름이 이미 쓰이고 있을 때. 이때 Hermes 를 부르지 않는다
      */
-    public AllowedPerson register(String email, String displayName, String hermesProfile) {
+    public PersonSnapshot register(String email, String displayName, String hermesProfile) {
         String normalized = AllowedPerson.normalizeEmail(email);
         if (people.existsByEmail(normalized)) {
             throw new ApiException(ErrorCode.PERSON_EMAIL_TAKEN, "this email is already on the list");
@@ -50,7 +51,7 @@ public class PersonRegistrar {
         } catch (RuntimeException failure) {
             throw rollback(person, failure);
         }
-        return person;
+        return PersonSnapshot.of(person);
     }
 
 

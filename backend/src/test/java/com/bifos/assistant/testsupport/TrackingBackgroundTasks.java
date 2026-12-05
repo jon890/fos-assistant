@@ -19,6 +19,12 @@ public final class TrackingBackgroundTasks implements BackgroundTasks {
     private final VirtualThreadBackgroundTasks production = new VirtualThreadBackgroundTasks();
 
 
+    /** 이 이름으로 만들거나 띄운 작업이 추적에 있는지 본다. 끝난 작업은 {@link #awaitIdle} 이 뺀다. */
+    public boolean named(String name) {
+        return threads.stream().anyMatch(thread -> name.equals(thread.getName()));
+    }
+
+
     @Override
     public Thread start(String name, Runnable task) {
         Thread thread = unstarted(name, task);
