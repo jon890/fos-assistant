@@ -1,7 +1,7 @@
 package com.bifos.assistant.admin.people.presentation;
 
 import com.bifos.assistant.people.application.dto.PersonAccess;
-import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.people.application.dto.PersonSnapshot;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -53,12 +53,12 @@ public final class PeopleAdminDtos {
         }
 
 
-        static PersonView of(AllowedPerson person, boolean joined, Instant lastConversationAt) {
+        static PersonView of(PersonSnapshot person, boolean joined, Instant lastConversationAt) {
             return of(person, joined, lastConversationAt, false);
         }
 
 
-        private static PersonView of(AllowedPerson person, boolean joined, Instant lastConversationAt, boolean evaluation) {
+        private static PersonView of(PersonSnapshot person, boolean joined, Instant lastConversationAt, boolean evaluation) {
             return new PersonView(
                 person.id(),
                 person.email(),

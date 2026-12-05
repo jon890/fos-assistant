@@ -1,8 +1,10 @@
 package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.browser.application.BrowserGatewayTokens;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorLoginRequired;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorVerified;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
@@ -185,7 +187,15 @@ public class ConnectorVerifier {
         if (result == null) {
             return new ConnectorVerified(ConnectorErrors.unavailable(), null);
         }
-        return new ConnectorVerified(result.ok() ? null : ConnectorErrors.of(result.error()), null);
+        if (result.ok()) {
+            // 확인 도구가 로그인 화면에서 멈췄다. 성공으로 읽지 않고 탭과 함께 로그인이 필요하다고 알린다
+            // 로그인으로 이어 갈 수 없는 화면(기기 확인 등)에서 멈춘 결과도 성공이 아니다. 연결을 저장하지 않는다
+            ApiException stopped = ConnectorLoginRequired.of(result.result())
+                .<ApiException>map(login -> login)
+                .orElseGet(() -> ConnectorLoginRequired.stoppedForHuman(result.result()) ? ConnectorErrors.unavailable() : null);
+            return new ConnectorVerified(stopped, null);
+        }
+        return new ConnectorVerified(ConnectorErrors.of(result.error()), null);
     }
 
 

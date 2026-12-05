@@ -33,6 +33,8 @@ export type TaskCardActions = {
   loginCardsOf?: (card: TaskCard) => ReactNode[];
   onOpenHandoff: (handoff: Handoff) => void;
   onDoneHandoff: (handoff: Handoff, action: HandoffAction) => void;
+  /** 그 넘기기 카드 자리에 펼친 원격 화면이다. 펼치지 않았으면 null 이다 */
+  handoffScreenFor: (handoff: Handoff) => ReactNode;
   /** 「결과 보기」 다. 결과 답 자리로 간다 */
   onResult: (card: TaskCard) => void;
   /** 「다시 맡기기」 다. 원래 요청을 입력창에 채운다 */
@@ -217,6 +219,7 @@ export function TaskCardView({
             <HandoffCard
               key={handoff.handoffId}
               handoff={handoff}
+              screen={actions.handoffScreenFor(handoff)}
               onOpen={() => actions.onOpenHandoff(handoff)}
               onDone={(action) => actions.onDoneHandoff(handoff, action)}
             />

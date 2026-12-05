@@ -30,6 +30,12 @@ public interface ServiceConnectRequests {
     String BLOCKED_SITE = "blocked_site";
     /** 맡는 사이트를 판정하지 못했다. 열지 않았다. */
     String UNAVAILABLE = "unavailable";
+    /** 플러그인 연결 칸 카드를 띄웠거나 같은 플러그인의 열린 카드를 다시 펼쳤다. */
+    String CONNECTION_REQUESTED = "connection_requested";
+    /** 그 플러그인은 이미 연결돼 있어 카드 없이 알림 줄만 남겼다. */
+    String ALREADY_CONNECTED = "already_connected";
+    /** 그 번호의 플러그인이 카탈로그에 없다. */
+    String UNKNOWN_CONNECTOR = "unknown_connector";
 
 
     /**
@@ -41,4 +47,13 @@ public interface ServiceConnectRequests {
      * @throws com.bifos.assistant.shared.error.ApiException 브라우저를 켤 수 없거나 사람이 쥐고 있다
      */
     Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean then, boolean start);
+
+
+    /**
+     * 그 플러그인의 연결 칸 카드를 대화에 띄운다. 이미 연결돼 있으면(READY) 카드 없이 알림 줄을 남긴다. 같은 대화에 같은 플러그인의 열린 카드가 있으면 새
+     * 줄 없이 그 카드를 다시 펼치고 {@code then} 은 참으로만 바뀐다. 브라우저를 쓰지 않으므로 스위치를 보지 않는다(스펙 DECISION60).
+     *
+     * @param then 연결과 함께 부탁한 일이 있는가
+     */
+    Map<String, Object> connectPlugin(CurrentUser user, Long originExecutionId, String connectorId, boolean then);
 }

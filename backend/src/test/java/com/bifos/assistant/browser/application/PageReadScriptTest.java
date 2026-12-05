@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -35,7 +36,7 @@ class PageReadScriptTest {
     void keepsOnlyKnownFields() {
         String label = "가".repeat(200);
         PageRead read = PageReadScript.parse(JSON.readTree("""
-            {"result":{"value":{"title":"t","text":"본문","elements":[
+            {"result":{"value":{"url":"https://example.com/","title":"t","text":"본문","elements":[
             {"ref":"e1","kind":"button","label":"%s","human_only":true,"reason":"steal","value":"비밀"},
             {"ref":"e2","kind":"iframe","label":"x"},
             {"ref":"<script>","kind":"link","label":"y"}]}}}
@@ -79,7 +80,7 @@ class PageReadScriptTest {
     @Test
     @DisplayName("본문이 상한보다 길면 자르고 잘렸다고 적는다")
     void clipsLongText() {
-        PageRead read = PageReadScript.parse(JSON.readTree("{\"result\":{\"value\":{\"text\":\"" + "a".repeat(PageReadScript.MAX_TEXT + 5)
+        PageRead read = PageReadScript.parse(JSON.readTree("{\"result\":{\"value\":{\"url\":\"https://a.example.com/\",\"text\":\"" + "a".repeat(PageReadScript.MAX_TEXT + 5)
             + "\",\"elements\":[]}}}"), "example.com");
 
         assertThat(read.text()).hasSize(PageReadScript.MAX_TEXT);
@@ -155,7 +156,7 @@ class PageReadScriptTest {
             rows.append(row(700 + i, "button", "구매하기", "payment"));
         }
         rows.append(row(900, "button", "장바구니", null));
-        PageRead read = read("{\"result\":{\"value\":{\"elements_truncated\":true,\"elements\":[" + rows.substring(0, rows.length() - 1) + "]}}}");
+        PageRead read = read("{\"result\":{\"value\":{\"url\":\"https://a.example.com/\",\"elements_truncated\":true,\"elements\":[" + rows.substring(0, rows.length() - 1) + "]}}}");
 
         assertThat(read.elements()).hasSize(PageReadScript.MAX_ELEMENTS + PageReadScript.MAX_HUMAN_EXTRA);
         assertThat(read.element("e151")).isEmpty();
@@ -173,7 +174,7 @@ class PageReadScriptTest {
     @Test
     @DisplayName("요소 번호는 정한 끝 번호까지 받고 그 뒤는 버린다")
     void acceptsRefsUpToLimit() {
-        PageRead read = read("{\"result\":{\"value\":{\"elements\":[" + row(PageReadScript.MAX_REF, "link", "끝", null)
+        PageRead read = read("{\"result\":{\"value\":{\"url\":\"https://a.example.com/\",\"elements\":[" + row(PageReadScript.MAX_REF, "link", "끝", null)
             + row(PageReadScript.MAX_REF + 1, "link", "넘침", null).replaceAll(",$", "") + "]}}}");
 
         assertThat(read.elements()).extracting(element -> element.get("label")).containsExactly("끝");
@@ -183,6 +184,13 @@ class PageReadScriptTest {
     private static String row(int ref, String kind, String label, String reason) {
         String human = reason == null ? "" : ",\"human_only\":true,\"reason\":\"" + reason + "\"";
         return "{\"ref\":\"e" + ref + "\",\"kind\":\"" + kind + "\",\"label\":\"" + label + "\"" + human + "},";
+    }
+
+
+    @Test
+    @DisplayName("식이 돈 문서의 주소가 없으면 어느 사이트의 글인지 알 수 없어 읽은 것을 버린다")
+    void dropsReadWithoutDocumentUrl() {
+        assertThat(read("{\"result\":{\"value\":{\"text\":\"본문\",\"elements\":[]}}}").status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
     }
 
 

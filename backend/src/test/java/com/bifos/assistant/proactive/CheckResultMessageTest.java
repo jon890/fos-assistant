@@ -183,8 +183,6 @@ class CheckResultMessageTest extends ProactiveTestSupport {
     @Test
     @DisplayName("쓰기를 허용한 살펴보기가 승인 카드 1장을 만들면 승인 줄이 그 점검 자리로 가는 링크를 단다")
     void approvalLine() throws InterruptedException {
-        agent.changeProactiveCheckWritesAllowed(true);
-        agent = agents.save(agent);
         String output = block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"findings\":[]}");
         stub().willAnswer(command -> {
             AgentExecution root = executions.findByUserIdAndRootExecutionIdIsNullOrderByIdDesc(user.id(), PageRequest.of(0, 1))

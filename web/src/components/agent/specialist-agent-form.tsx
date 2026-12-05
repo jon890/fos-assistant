@@ -18,8 +18,8 @@ import {
   type DetachOption,
   type SpecialistAgentResult,
 } from "@/lib/specialist-agent";
-import { AgentAvatar } from "./agent-avatar";
-import { IntroductionPickers } from "./agent-introduction-section";
+import { AgentAvatar } from "@fos/shared/components/agent/agent-avatar.tsx";
+import { IntroductionPickers } from "@fos/shared/components/agent/agent-introduction-section.tsx";
 
 /**
  * 실패 까닭 뒤에 붙인다. 서버는 만들기 뒤 단계가 실패하면 새 에이전트를 지우고 오류를 돌려준다. 지우기마저 실패하면

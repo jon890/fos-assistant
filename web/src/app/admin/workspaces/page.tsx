@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { redirectMemberHome } from "@/lib/me";
-import { AdminWorkspaceList } from "@/components/workspace/admin-workspace-list";
+import { AdminWorkspaceList } from "@fos/admin/components/workspace/admin-workspace-list.tsx";
 
 export const metadata: Metadata = { title: "파일 공간" };
 

@@ -126,6 +126,7 @@ export function BrowserCard({
         {screenOpen && canOpen ? (
           <div
             data-testid="browser-card-screen"
+            data-card-screen=""
             className="fixed inset-0 z-50 space-y-2 overflow-auto bg-background p-3 lg:static lg:bg-transparent lg:p-0"
           >
             <BrowserScreen

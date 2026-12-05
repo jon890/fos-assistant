@@ -40,7 +40,7 @@
 - 수: `count(e)`
 - 최근 세 건: `left join Agent a on a.id = e.agentId` 로 에이전트 이름을 함께 읽고 `order by e.startedAt desc, e.id desc` 로 세 건. 축별 합계가 이미 같은 조인을 쓴다. 질의 결과 record 는 `usage.execution.domain.FailedExecutionRow` 에 둔다. 저장소가 있는 `execution` 하위 기능이 위 하위 기능 `tree` 의 타입을 쓰면 하위 기능 순서 규칙(`SubFeatureOrder`)에 걸린다. 축별 합계의 `CostByAgent` 와 같은 자리다
 
-조건은 웹의 `executionStatusVariant`(`web/src/lib/execution-status.ts`)가 실패 배지를 고르는 규칙과 같다. 도는 중이면 실패로 치지 않고, 상태가 실패이거나 오류 코드가 있으면 실패다. 세는 단위는 실행 기록 목록과 같은 루트 실행이다(`RootExecutionQuery`).
+조건은 웹의 `executionStatusVariant`(`web/packages/shared/src/lib/execution-status.ts`)가 실패 배지를 고르는 규칙과 같다. 도는 중이면 실패로 치지 않고, 상태가 실패이거나 오류 코드가 있으면 실패다. 세는 단위는 실행 기록 목록과 같은 루트 실행이다(`RootExecutionQuery`).
 
 `usage.tree.application` 에 `RootExecutionQuery.recentFailures(Collection<Long> userIds, Instant since, int limit)` 를 더하고 `usage.tree.application.dto.RecentFailures(long total, List<FailedRoot> recent)` 를 낸다. `FailedRoot` 는 `id, userId, agentName, startedAt, errorCode` 이고 `RootExecutionQuery` 가 `FailedExecutionRow` 를 옮겨 만든다. `RootExecutionQuery` 는 클래스에 트랜잭션을 열지 않지만, 이 메서드는 `@Transactional(readOnly = true)` 로 수와 최근 세 건을 한 트랜잭션에서 읽는다. 따로 읽으면 사이에 생긴 실패로 수보다 많은 줄이 보일 수 있다. `userIds` 가 비면 질의하지 않고 0건을 낸다(빈 `in` 절은 데이터베이스마다 다르게 돈다. `idsHavingChildren` 과 같은 까닭).
 
@@ -61,7 +61,7 @@
 | `components/admin/admin-overview.tsx` | 머리와 카드 둘. 카드마다 읽기, 실패, 다시 읽기 상태를 따로 갖는다 |
 | `components/shell/admin-shell.tsx` | 묶음 메뉴와 서랍 |
 
-카드 안의 시각은 `formatWhen`, 에이전트 이름이 없을 때는 `agentLabel`(`web/src/lib/format.ts`)을 쓴다. 실행 기록 표와 같은 함수다. 금액은 `formatAmount` 로 쓴다(요약 탭과 같다).
+카드 안의 시각은 `formatWhen`, 에이전트 이름이 없을 때는 `agentLabel`(`web/packages/shared/src/lib/format.ts`)을 쓴다. 실행 기록 표와 같은 함수다. 금액은 `formatAmount` 로 쓴다(요약 탭과 같다).
 
 ## 실패와 일관성
 

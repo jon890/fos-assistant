@@ -15,6 +15,7 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import {
+  cardStartsCheck,
   cardTakesFields,
   cardUsesButton,
   type ConnectionCardField,
@@ -55,6 +56,7 @@ export function ConnectionCard({
     finished,
     save,
     connect,
+    begin,
     recheck,
     reload,
   } = useConnectionCard(
@@ -160,6 +162,10 @@ export function ConnectionCard({
                 onClick={() => void save()}
               >
                 저장
+              </Button>
+            ) : cardStartsCheck(card) ? (
+              <Button size="sm" disabled={busy} onClick={() => void begin()}>
+                연결하기
               </Button>
             ) : (
               <>

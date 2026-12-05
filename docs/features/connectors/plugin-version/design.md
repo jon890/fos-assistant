@@ -97,9 +97,9 @@ Control Plane 은 플러그인 이름이나 서비스를 모른다(`test/repo/co
 | 자리 | 바뀌는 것 |
 | --- | --- |
 | `web/src/lib/connection-route.ts` 의 `safeSummary` | 세 칸을 타입과 개수를 확인해 복사한다. `changelogUrl` 은 `connectorAppearanceLinkHref` 를 거친다 |
-| `web/src/lib/connection.ts` | `ConnectorSummary` 에 세 칸 |
+| `web/packages/shared/src/lib/connection.ts` | `ConnectorSummary` 에 세 칸 |
 | `web/src/components/connector/connector-catalog.tsx` | 「자세히」 안에 「버전 0.2.0」 줄. `hasCardContent` 가 버전도 본다(REQ4 의 「자세히」 가 생기는 카드) |
-| `web/src/components/connector/connector-identity.tsx` 의 `ConnectorHeading` | 이름 아래에 펼치지 않은 「버전 0.2.0」 줄 |
+| `web/packages/shared/src/components/connector/connector-identity.tsx` 의 `ConnectorHeading` | 이름 아래에 펼치지 않은 "버전 0.2.0" 줄 |
 | 새 `web/src/components/connector/connector-changes.tsx` | 「바뀐 점」 절. 항목마다 버전, 날짜, 줄 목록. 기록 주소가 있으면 절 아래 「전체 기록」 링크를 `ConnectorLink` 처럼 새 탭과 `rel="noopener noreferrer"` 로 연다 |
 | `web/src/app/connections/[id]/page.tsx` | 바뀐 점이 있을 때만 그 절을 그린다 |
 

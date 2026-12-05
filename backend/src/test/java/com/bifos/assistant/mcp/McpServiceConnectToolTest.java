@@ -64,7 +64,7 @@ class McpServiceConnectToolTest {
 
 
     @Test
-    @DisplayName("인자는 url 과 불리언 then 만 받고, 다른 키나 빈 주소는 인자 오류다")
+    @DisplayName("인자는 url 이나 connector_id 하나와 불리언 then 만 받고, 다른 키나 빈 주소는 인자 오류다")
     void parsesArguments() {
         assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"url\":\" https://timetreeapp.com/ \",\"then\":true}")))
             .contains(new ServiceConnectRequest("https://timetreeapp.com/", true));
@@ -73,6 +73,11 @@ class McpServiceConnectToolTest {
         assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"url\":\"\"}"))).isEmpty();
         assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"url\":\"https://a.example/\",\"then\":\"yes\"}"))).isEmpty();
         assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"url\":\"https://a.example/\",\"password\":\"x\"}"))).isEmpty();
+        assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"connector_id\":\" gmail \",\"then\":true}")))
+            .contains(ServiceConnectRequest.ofConnector("gmail", true));
+        assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{}"))).isEmpty();
+        assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"url\":\"https://a.example/\",\"connector_id\":\"gmail\"}"))).isEmpty();
+        assertThat(McpServiceConnectTool.requestOf(JSON.readTree("{\"connector_id\":\"\"}"))).isEmpty();
     }
 
 
@@ -88,16 +93,60 @@ class McpServiceConnectToolTest {
 
 
     @Test
-    @DisplayName("플러그인이 맡는 사이트면 브라우저를 열지 않고 plugin_site 와 번호, 상태, 연결 화면 주소를 준다")
-    void ownedSiteGoesToPlugin() {
+    @DisplayName("플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인의 연결 카드를 청한다")
+    void ownedSiteGoesToPluginCard() {
         when(owners.owner(OWNER, "https://mail.google.com/mail/u/0/"))
             .thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", false, "/connections/gmail")));
+        when(requests.connectPlugin(OWNER, 31L, "gmail", true)).thenReturn(new LinkedHashMap<>(Map.of(
+            "status", ServiceConnectRequests.CONNECTION_REQUESTED, "connector", "gmail", "title", "Gmail")));
 
-        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://mail.google.com/mail/u/0/", false));
+        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://mail.google.com/mail/u/0/", true));
 
-        assertThat(text(result)).contains("plugin_site", "\"connector\":\"gmail\"", "\"connected\":false", "/connections/gmail");
+        assertThat(text(result)).contains("connection_requested", "\"connector\":\"gmail\"", "Gmail");
+        assertThat(result.get("isError")).isEqualTo(false);
         verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
         verify(control, never()).status(any());
+    }
+
+
+    @Test
+    @DisplayName("번호로 부르면 브라우저 스위치를 보지 않고 연결 카드를 청한다")
+    void connectorIdGoesToPluginCard() {
+        when(control.status(OWNER)).thenReturn(AgentControlStatus.USER_OFF);
+        when(requests.connectPlugin(OWNER, 31L, "gmail", false)).thenReturn(new LinkedHashMap<>(Map.of(
+            "status", ServiceConnectRequests.CONNECTION_REQUESTED, "connector", "gmail", "title", "Gmail")));
+
+        Map<String, Object> result = tool.connect(caller, ServiceConnectRequest.ofConnector("gmail", false));
+
+        assertThat(text(result)).contains("connection_requested");
+        verify(control, never()).status(any());
+        verify(owners, never()).owner(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("이미 연결돼 있으면 성공으로 알리고, 없는 번호는 오류로 알린다")
+    void alreadyConnectedAndUnknown() {
+        when(requests.connectPlugin(OWNER, 31L, "gmail", false)).thenReturn(new LinkedHashMap<>(Map.of(
+            "status", ServiceConnectRequests.ALREADY_CONNECTED, "connector", "gmail", "title", "Gmail")));
+        when(requests.connectPlugin(OWNER, 31L, "nope", false)).thenReturn(new LinkedHashMap<>(Map.of("status", ServiceConnectRequests.UNKNOWN_CONNECTOR)));
+
+        Map<String, Object> connected = tool.connect(caller, ServiceConnectRequest.ofConnector("gmail", false));
+        Map<String, Object> unknown = tool.connect(caller, ServiceConnectRequest.ofConnector("nope", false));
+
+        assertThat(text(connected)).contains("already_connected", "이미 연결돼 있다");
+        assertThat(connected.get("isError")).isEqualTo(false);
+        assertThat(text(unknown)).contains("unknown_connector");
+        assertThat(unknown.get("isError")).isEqualTo(true);
+    }
+
+
+    @Test
+    @DisplayName("플러그인 연결 요청이 실패하면 unavailable 이다")
+    void pluginFailure() {
+        when(requests.connectPlugin(OWNER, 31L, "gmail", false)).thenThrow(new IllegalStateException("catalog"));
+
+        assertThat(text(tool.connect(caller, ServiceConnectRequest.ofConnector("gmail", false)))).contains("unavailable");
     }
 
 

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { auth } from "@/auth";
-import { ExecutionDetail } from "@/components/execution/execution-detail";
+import { QualityExecutionDetail } from "@fos/admin/components/admin/quality-execution-detail.tsx";
 import { redirectMemberHome } from "@/lib/me";
 
 export const metadata: Metadata = { title: "품질 · 실행" };
@@ -32,7 +32,7 @@ export default async function QualityExecutionPage({
         <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
         품질
       </Link>
-      <ExecutionDetail executionId={Number(id)} source="quality" />
+      <QualityExecutionDetail executionId={Number(id)} />
     </div>
   );
 }

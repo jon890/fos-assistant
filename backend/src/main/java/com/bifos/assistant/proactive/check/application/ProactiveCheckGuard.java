@@ -87,6 +87,31 @@ public class ProactiveCheckGuard {
     }
 
 
+    /**
+     * 살펴보기 트리에서 그 에이전트에게 맡겨도 되는가. 사건 실행과 처음 채우기 트리는 맡기지 않는다. 아침 브리핑은 {@link
+     * #briefingDelegateAllowed} 를 따른다. 단추와 매일 깨우기 트리는 그 에이전트의 profile 에 도구 판정 plugin 이 있을 때만 맡긴다. 맡은
+     * 실행의 셸 기록과 되묻기 막기를 지키는 장치가 그 plugin 하나이기 때문이다. 설치 상태를 읽지 못하면 맡기지 않는다.
+     */
+    public boolean delegateAllowed(AgentExecution origin, Agent target) {
+        Optional<ProactiveCheck> check = checkOf(origin);
+        if (check.isEmpty()) {
+            return true;
+        }
+        CheckTrigger trigger = check.get().trigger();
+        if (trigger == CheckTrigger.BRIEFING) {
+            return briefingDelegateAllowed(origin, target);
+        }
+        if (trigger == CheckTrigger.EVENT || trigger == CheckTrigger.KNOWLEDGE_SEED) {
+            return false;
+        }
+        try {
+            return installs.readToolGuard(target.hermesProfile());
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+
     /** 그 루트 실행 번호 가운데 아침 브리핑 루트인 것이다. 기억 판정이 「사람이 묻지 않은 turn」 에서 뺀다(spec DECISION50). */
     public Set<Long> briefingRoots(Collection<Long> rootIds) {
         return rootIds.isEmpty() ? Set.of() : Set.copyOf(checks.findRootExecutionIdsByTrigger(rootIds, CheckTrigger.BRIEFING));

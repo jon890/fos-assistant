@@ -10,7 +10,7 @@ import {
   type AgentMemoryChange,
   type AgentMemoryCollection,
   type AgentMemorySetting,
-} from "../../src/lib/agent-memory.ts";
+} from "../../packages/admin/src/lib/agent-memory.ts";
 
 function collection(
   key: string,
