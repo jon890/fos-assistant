@@ -209,6 +209,12 @@ class PluginDeclarationTest(unittest.TestCase):
                          and node.targets[0].id == "SESSION_DB_FILE" for node in tree.body)}
         self.assertEqual({contract.SESSION_DB_FILE}, values)
 
+    def test_session_files_dir_matches(self):
+        values = {_module_constant(tree, "SESSIONS_DIR") for tree in self.trees.values()
+                  if any(isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                         and node.targets[0].id == "SESSIONS_DIR" for node in tree.body)}
+        self.assertEqual({contract.SESSION_FILES_DIR[0]}, values)
+
 
 def _is_type_checking(node):
     test = node.test
@@ -783,6 +789,27 @@ class HermesSourceTest(unittest.TestCase):
                     finally:
                         connection.close()
                     self.assertEqual(set(), set(columns) - found)
+
+    def test_session_files(self):
+        """session 의 기록 파일과 요청 덤프가 profile 홈 아래 같은 폴더에 같은 이름으로 있다. 판단 실행의 기록 지우기가 기댄다."""
+        directory, relative = contract.SESSION_FILES_DIR
+        joins = {node.right.value for node in ast.walk(self.tree(self.root / relative))
+                 if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and isinstance(node.right, ast.Constant)}
+        self.assertIn(directory, joins, "session 정리가 홈 아래 %r 폴더를 쓰지 않는다" % directory)
+        relative, suffixes, snapshot, dump = contract.SESSION_FILES
+        tree = self.tree(self.root / relative)
+        constants = {}
+        for node in tree.body:
+            target = node.target if isinstance(node, ast.AnnAssign) else (node.targets[0] if isinstance(node, ast.Assign) else None)
+            if isinstance(target, ast.Name) and node.value is not None:
+                try:
+                    constants[target.id] = ast.literal_eval(node.value)
+                except ValueError:
+                    continue
+        self.assertEqual(suffixes, constants.get("TRANSCRIPT_SUFFIXES"), "기록 파일의 끝 이름이 바뀌었다")
+        self.assertEqual(dump, constants.get("REQUEST_DUMP_PATTERN"), "요청 덤프 이름이 바뀌었다")
+        formats = {ast.unparse(node) for node in ast.walk(tree) if isinstance(node, ast.JoinedStr)}
+        self.assertTrue(any(snapshot in text for text in formats), "session 사진 파일 이름이 바뀌었다")
 
     def _string_set(self, relative, name):
         """모듈 맨 위에서 `name` 에 담은 집합 글자 값이다. 타입 표기가 있는 대입도 읽는다."""

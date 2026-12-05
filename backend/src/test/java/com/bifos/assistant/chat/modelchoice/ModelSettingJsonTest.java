@@ -57,7 +57,7 @@ class ModelSettingJsonTest {
     @DisplayName("이름이나 개인 구독 범주가 있으면 버전 2 로 쓰고 다시 읽으면 같다")
     void writesVersionTwoWithNewFields() {
         List<ModelSetting.Stop> claude = new ArrayList<>(ModelSetting.emptyTiers());
-        claude.set(0, new ModelSetting.Stop(ModelTier.INSTANT, null, "haiku", "low"));
+        claude.set(0, new ModelSetting.Stop(ModelTier.INSTANT, null, "claude-haiku-5-5", "low"));
         ModelSetting setting = ModelSettingStore.decode(V1)
             .withSharedName("OpenAI")
             .withPersonal("claude-subscription", new ModelSetting.PersonalCategory(true, claude));
@@ -69,6 +69,28 @@ class ModelSettingJsonTest {
         ModelSetting onlyPersonal = setting.withSharedName(null);
         assertThat(ModelSettingStore.decode(encode(onlyPersonal))).isEqualTo(onlyPersonal);
         assertThat(encode(onlyPersonal)).contains("\"version\":2");
+    }
+
+
+    @Test
+    @DisplayName("Claude 구독 범주에 저장된 옛 별칭은 버전 붙은 id 로 읽고 다른 범주와 공용 칸은 바꾸지 않는다")
+    void readsLegacyClaudeAliasesAsVersionedIds() {
+        String tiers = "[{\"tier\":\"INSTANT\",\"provider\":null,\"model\":\"haiku\",\"reasoningEffort\":\"low\"},"
+            + "{\"tier\":\"MEDIUM\",\"provider\":null,\"model\":\"sonnet\",\"reasoningEffort\":\"high\"},"
+            + "{\"tier\":\"HIGH\",\"provider\":null,\"model\":\"opus\",\"reasoningEffort\":\"max\"},"
+            + "{\"tier\":\"EXTRA_HIGH\",\"provider\":null,\"model\":null,\"reasoningEffort\":null},"
+            + "{\"tier\":\"PRO\",\"provider\":null,\"model\":null,\"reasoningEffort\":null}]";
+        String json = "{\"version\":2,\"defaultTier\":null,\"hidden\":[],\"shared\":{\"name\":null,\"tiers\":" + tiers
+            + "},\"personal\":{\"claude-subscription\":{\"enabled\":true,\"tiers\":" + tiers
+            + "},\"other\":{\"enabled\":true,\"tiers\":" + tiers + "}}}";
+
+        ModelSetting setting = ModelSettingStore.decode(json);
+
+        assertThat(setting.personal().get("claude-subscription").tiers())
+            .extracting(ModelSetting.Stop::model)
+            .containsExactly("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", null, null);
+        assertThat(setting.personal().get("other").tiers().getFirst().model()).isEqualTo("haiku");
+        assertThat(setting.stop(ModelTier.HIGH).model()).isEqualTo("opus");
     }
 
 

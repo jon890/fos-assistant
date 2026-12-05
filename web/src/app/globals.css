@@ -222,8 +222,9 @@
   --agent-rose: #f5b3c5;
   --agent-slate-soft: #242832;
   --agent-slate: #c9cfdb;
-  --jelly-fill: #4a2e20;
-  --jelly-deep: #2e1b12;
+  /* 다크 바탕(#1f1a17)과 몸의 대비를 3 넘게 두어 어두운 화면에서도 캐릭터 윤곽이 보인다. 눈과 선(--jelly-ink)과도 대비 3 을 넘는다(assistant-presence 설계 DECISION14). */
+  --jelly-fill: #a8653f;
+  --jelly-deep: #74432b;
   --jelly-ink: #f6ebe1;
   --jelly-shine: #ffffff;
   --jelly-blush: #f2976a;
@@ -482,6 +483,66 @@ html[data-keyboard="open"] [data-start-assistant] {
   /* 흑백에서도 땀방울이 바탕과 구분되게 테두리를 둔다(agent-avatar 스펙 REQ7). */
   stroke: var(--jelly-ink);
   stroke-width: 1.2;
+}
+
+/*
+ * 큰 비서가 떠 있는 위쪽이다(docs/features/chat/assistant-presence/design.md 의 「떠 있는 비서(PR1, 위 막대 없애기로 고침)」).
+ * 위쪽 84px 의 옅은 흐림(veil), 얼굴 뒤 작은 원형 흐림(halo), 이름과 한 줄 알약, 「할 일」 원의 반투명 유리 바탕(glass)이다.
+ * 흐림(backdrop-filter)을 못 쓰는 기기는 바탕색 그러데이션만 남고, 유리 바탕은 뒤의 글이 비치지 않게 더 짙게 둔다.
+ */
+.presence-veil {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--background) 92%, transparent) 0%,
+    color-mix(in oklab, var(--background) 60%, transparent) 50%,
+    transparent 100%
+  );
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, black 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 45%, transparent 100%);
+}
+.presence-halo {
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--background) 55%, transparent) 30%,
+    transparent 68%
+  );
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+  -webkit-mask-image: radial-gradient(circle, black 42%, transparent 70%);
+  mask-image: radial-gradient(circle, black 42%, transparent 70%);
+}
+.presence-glass {
+  background: color-mix(in oklab, var(--card) 62%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
+    var(--float-shadow);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+}
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .presence-veil {
+    background: linear-gradient(
+      to bottom,
+      var(--background) 0%,
+      color-mix(in oklab, var(--background) 80%, transparent) 50%,
+      transparent 100%
+    );
+  }
+  .presence-halo {
+    background: radial-gradient(
+      circle,
+      color-mix(in oklab, var(--background) 85%, transparent) 30%,
+      transparent 68%
+    );
+  }
+  .presence-glass {
+    background: color-mix(in oklab, var(--card) 94%, transparent);
+  }
 }
 
 /*

@@ -15,25 +15,26 @@ import { STILL_FACE, type FaceLook } from "@/lib/jelly-mood";
 /**
  * 위 막대와 머리 줄 가운데 비서 묶음을 보일지다(docs/features/chat/assistant-presence/design.md 의 「묶음을 보일지(PR1)」).
  * `pending` 은 이력을 다 읽기 전이라 가운데를 비운다. `shown` 은 묶음을 보인다. `start` 는 새 대화 화면이라 가운데를 비운다.
- * 묶음은 막대 위에 겹쳐 떠서 어느 값에서나 막대 높이는 같다.
+ * 묶음은 대화 위에 떠서 어느 값에서나 대화 자리는 같다.
  */
 export type ShellPresence = "pending" | "shown" | "start";
 
 /**
- * 겹쳐 뜬 묶음의 모양과 누르는 동작이다(docs/features/chat/assistant-presence/design.md 의 「가운데 묶음(PR1, 겹쳐 띄우기로 고침)」).
- * `compact` 는 대화를 맨 위에서 내려 본 동안이라 이름 알약을 접고 32px 얼굴만 남긴다. `onOpen` 은 얼굴과 이름을 누르면
- * 여는 할 일 화면이다.
+ * 위쪽 배치와 누르는 동작이다(docs/features/chat/assistant-presence/design.md 의 「떠 있는 비서(PR1, 위 막대 없애기로 고침)」).
+ * `floating` 은 기본 대화이거나 아직 목적을 모르는 동안이라, 위 막대를 없애 대화를 화면 맨 위까지 올리고 비서 묶음과 단추를
+ * 그 위에 띄운다. 거짓이면 예전처럼 제목 막대가 대화를 밀어낸다. `onOpen` 은 얼굴과 이름을 누르면 여는 할 일 화면이다.
  */
-export type PresenceFloat = { compact: boolean; onOpen: (() => void) | null };
+export type PresenceFloat = { floating: boolean; onOpen: (() => void) | null };
 
-export const IDLE_FLOAT: PresenceFloat = { compact: false, onOpen: null };
+/** 대화 화면이 알리기 전의 값이다. 대화 경로는 기본 대화로 열리므로 띄운 배치로 시작해 열린 뒤 대화가 밀리지 않는다 */
+export const IDLE_FLOAT: PresenceFloat = { floating: true, onOpen: null };
 
 type ChatChrome = {
   /** 위 막대 비서 얼굴의 모습이다. 기본 대화가 알린다(agent-avatar 설계 DECISION6) */
   setFace?: Dispatch<SetStateAction<FaceLook>>;
   /** 위 막대 가운데 묶음을 보일지다. 대화 화면이 알린다 */
   setPresence?: Dispatch<SetStateAction<ShellPresence>>;
-  /** 위 막대 가운데 묶음의 모양과 누르는 동작이다. 대화 화면이 알린다 */
+  /** 위쪽 배치와 누르는 동작이다. 대화 화면이 알린다 */
   setFloat?: Dispatch<SetStateAction<PresenceFloat>>;
   /** 휴대폰 위 막대의 이름 아래 한 줄 자리와 오른쪽 끝 자리다. 위 막대가 없는 틀이면 null 이다 */
   slots: {
@@ -72,14 +73,14 @@ export function useShellPresence(
   const chrome = useContext(ChatChromeContext);
   const setPresence = chrome?.setPresence;
   const setFloat = chrome?.setFloat;
-  const { compact, onOpen } = float;
+  const { floating, onOpen } = float;
   useLayoutEffect(() => {
     setPresence?.(presence);
   }, [setPresence, presence]);
   useLayoutEffect(() => () => setPresence?.("pending"), [setPresence]);
   useLayoutEffect(() => {
-    setFloat?.({ compact, onOpen });
-  }, [setFloat, compact, onOpen]);
+    setFloat?.({ floating, onOpen });
+  }, [setFloat, floating, onOpen]);
   useLayoutEffect(() => () => setFloat?.(IDLE_FLOAT), [setFloat]);
 }
 

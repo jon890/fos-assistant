@@ -1,0 +1,104 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.application.dto.RunLookup;
+import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+/**
+ * 로그인 판단 실행의 Hermes 기록을 지운다(docs/features/browser/in-chat-login/design.md 의 「실패와 일관성」 의 Hermes 쪽에 남는 판단 기록).
+ *
+ * <p>Hermes 의 session 을 지운 뒤 대시보드 plugin 으로 그 session 의 기록 파일과 요청 덤프를 지운다. 끝난 판단은 바로 한 번 지우고, 끝난 지 1분이
+ * 지난 줄을 기동 1분 뒤와 그 뒤 10분마다 점검이 한 번 더 지운 뒤 지운 때를 적는다. run 이 아직 돌면 다음 점검으로 미룬다. 화면 요약과 답이 Hermes 쪽에 남지 않게 하려는 것이다(스펙 REQ25).
+ * 로그에 session 값을 넣지 않는다. 트랜잭션 밖에서 돈다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class LoginJudgePurge {
+
+    /** 끝난 뒤 이만큼 지난 판단 실행만 점검이 지운다. 멈추라고 보낸 실행이 아직 기록을 쓸 수 있다. */
+    static final Duration SETTLE = Duration.ofMinutes(1);
+    private static final int BATCH = 100;
+
+    private final LoginJudgeExecutions judges;
+    private final AgentExecutionRepository executions;
+    private final AgentService agents;
+    private final AgentRuntimes runtimes;
+    private final HermesSessionFilesClient files;
+    private final Clock clock;
+
+
+    /**
+     * 막 끝난 판단 실행의 Hermes 기록을 바로 지운다. 지운 때는 적지 않는다. Hermes 가 run 이 끝난 뒤에 기록을 더 쓸 수 있어, 끝난 지
+     * {@link #SETTLE} 이 지난 뒤 점검이 한 번 더 지우고 그때 적는다. 던지지 않는다.
+     */
+    public void purgeNow(AgentExecution execution, Agent agent) {
+        delete(execution, agent);
+    }
+
+
+    /** 그 판단 실행의 Hermes 기록을 지우고 다 지웠으면 지운 때를 적는다. 다 지웠으면 참이다. 던지지 않는다. */
+    boolean purge(AgentExecution execution, Agent agent) {
+        if (!delete(execution, agent)) {
+            return false;
+        }
+        judges.markPurged(execution.id());
+        return true;
+    }
+
+
+    private boolean delete(AgentExecution execution, Agent agent) {
+        String session = execution.hermesSessionId();
+        if (session == null) {
+            return true;
+        }
+        // 실행 뒤에 에이전트의 런타임이 바뀌어도 그 실행이 돈 곳에서 지운다
+        RuntimeTarget target = agent.runtimeTargetOf(execution.runtime(), execution.profileName());
+        try {
+            // 멈추라고 보낸 run 이 아직 돌면 기록을 더 쓸 수 있다. 끝난 뒤의 점검으로 미룬다
+            if (execution.hermesRunId() != null && runtimes.of(target).lookupRun(target, execution.hermesRunId()).state() == RunLookup.State.RUNNING) {
+                return false;
+            }
+            runtimes.of(target).deleteSession(target, session);
+            return files.delete(target.unit(), session);
+        } catch (RuntimeException ex) {
+            log.warn("login judge purge failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    /** 끝났는데 기록을 지우지 못한 판단 실행을 다시 지운다. 던지지 않는다. */
+    @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT1M")
+    public void sweep() {
+        int left = 0;
+        try {
+            for (Long id : judges.unpurged(clock.instant().minus(SETTLE), BATCH)) {
+                Optional<AgentExecution> execution = executions.findById(id);
+                Optional<Agent> agent = execution.map(AgentExecution::agentId).flatMap(agents::findById);
+                if (execution.isEmpty() || agent.isEmpty() || !purge(execution.get(), agent.get())) {
+                    left++;
+                }
+            }
+        } catch (RuntimeException ex) {
+            log.warn("login judge purge sweep failed kind={}", ex.getClass().getSimpleName());
+            return;
+        }
+        if (left > 0) {
+            log.warn("login judge purge left={}", left);
+        }
+    }
+}

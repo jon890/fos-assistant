@@ -434,6 +434,7 @@ v2026.9.24 소스에서 확인했다. API server 가 `DELETE /api/sessions/{sess
 | 인증 | 그 profile 의 key 를 `Authorization: Bearer` 로 보낸다. 실행 경로와 같다 |
 
 Control Plane 은 지운 대화를 정리할 때 이 경로를 부른다. 근거는 [ADR-20261008 / conversation-purge](../../../backend/docs/adr/ADR-20261008-conversation-purge.md) 에 있다.
+로그인 판단 실행(in-chat-login 설계 "PR8 판단 호출")은 이 경로 뒤에 `dashboard-profile-api` 의 `DELETE /api/profiles/<이름>/sessions/<session id>/files` 로 남는 기록 파일과 요청 덤프까지 지운다. 파일 이름은 Hermes 소스의 session 정리(`session_retention.remove_session_files`)가 지우는 이름과 같다.
 
 ## 본문 없는 요청 진단
 

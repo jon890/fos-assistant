@@ -79,8 +79,8 @@ function block(source: string, open: number): string {
   throw new Error("괄호의 짝이 없다");
 }
 
-function methodBody(source: string, method: string): string {
-  const match = new RegExp(`\\b${method}\\(\\)\\s*\\{`).exec(source);
+function methodBody(source: string, method: string, params = ""): string {
+  const match = new RegExp(`\\b${method}\\(${params}\\)\\s*\\{`).exec(source);
   assert.ok(match, `${method}() 를 찾지 못했다`);
   return block(source, match.index + match[0].length - 1);
 }
@@ -121,6 +121,15 @@ function controlPlaneTools(): string[] {
     assert.ok(existsSync(join(ROOT, file)), `${call} 의 정의 파일 ${file} 이 없다`);
     const source = read(file);
     const defined = definedNames(methodBody(source, method!), source);
+    assert.ok(defined.length > 0, `${call} 에서 도구 이름을 읽지 못했다`);
+    names.push(...defined);
+  }
+  // 빈 생성 순환을 피하려고 정적 메서드로 낸 정의다(예: `McpWorkTools.definitions(delegation)`). 인자는 설정 값이다
+  for (const [call, type, method] of body.matchAll(/\b(Mcp\w+)\.(\w+)\([^)]*\)/g)) {
+    const file = join(MCP_DIR, `${type}.java`);
+    if (!existsSync(join(ROOT, file))) continue;
+    const source = read(file);
+    const defined = definedNames(methodBody(source, method!, "[^)]*"), source);
     assert.ok(defined.length > 0, `${call} 에서 도구 이름을 읽지 못했다`);
     names.push(...defined);
   }

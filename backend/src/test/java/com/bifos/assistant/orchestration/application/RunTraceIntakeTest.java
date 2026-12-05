@@ -18,6 +18,7 @@ import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
@@ -44,7 +45,8 @@ class RunTraceIntakeTest {
     private final ExecutionConnectorCalls connectorCalls = mock(ExecutionConnectorCalls.class);
     private final ToolTraceWriter writer = mock(ToolTraceWriter.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final RunTraceIntake intake = new RunTraceIntake(bindings, executions, connectorBindings, connectorCalls, writer, events);
+    private final LoginJudgeExecutions judges = mock(LoginJudgeExecutions.class);
+    private final RunTraceIntake intake = new RunTraceIntake(bindings, executions, connectorBindings, connectorCalls, writer, events, judges);
     private final AgentExecution execution = mock(AgentExecution.class);
 
 
@@ -98,6 +100,18 @@ class RunTraceIntakeTest {
         intake.receive(PROFILE, List.of(failed("terminal", "실패", " " + ExecutionEvent.BLOCKED_ERROR_TYPE + " ")));
 
         assertThat(captured().errorType()).isEqualTo("plugin_" + ExecutionEvent.BLOCKED_ERROR_TYPE);
+    }
+
+
+    @Test
+    @DisplayName("로그인 판단 실행의 도구 기록은 실행에 옮기지 않는다")
+    void dropsTracesOfLoginJudgeSessions() {
+        when(judges.judgeSession(eq(PROFILE), eq("root-1"), anyString())).thenReturn(true);
+
+        int accepted = intake.receive(PROFILE, List.of(failed("terminal", "실패", "tool_error")));
+
+        assertThat(accepted).isZero();
+        verify(writer, never()).receive(any(), any(), any());
     }
 
 

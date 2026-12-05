@@ -259,3 +259,96 @@ test("결과 메시지 아래에 그 살펴보기의 제안 카드가 있고, �
   await expect(chip).toContainText("커리어 담당의 결과");
   await expect(chip).not.toContainText("\"lines\"");
 });
+
+/** 승인 뒤 점검 자리에서 이어진 답에 결과 블록이 없을 때의 결과 메시지다(REQ12). 서버가 쓰는 모양과 같다 */
+const checkAnswer = (detail: string) => ({
+  v: 1,
+  kind: "CHECK_ANSWER",
+  agent: { code: "career-helper", name: "커리어 담당", icon: null, color: null },
+  lines: [],
+  rootExecutionId: ROOT + 1,
+  detail,
+});
+
+const LONG_ANSWER = [
+  "승인한 메일을 보냈어요. 받는 사람이 회신하면 다음 살펴보기에서 알려 드릴게요.",
+  "",
+  "보낸 메일에는 면접 일정 변경 요청과 가능한 시간 세 가지를 넣었어요. 상대가 고른 시간이 오면 일정에 넣을지 다시 물어볼게요.",
+  "",
+  "그 사이 새로 온 메일은 없었고, 지원한 회사의 공고도 그대로였어요.",
+  "",
+  "마지막 문장은 자세히 보기에서만 보여요.",
+].join("\n");
+
+const LIST_ANSWER = [
+  "- 보낸 메일: 면접 일정 변경 요청",
+  "- 받는 사람: 채용 담당자",
+  "- 넣은 시간: 화요일 오전, 수요일 오후, 목요일 오전",
+  "- 다음 할 일: 회신이 오면 일정에 넣을지 묻기",
+  "- 목록 끝 문장은 자세히 보기에서만 보여요",
+].join("\n");
+
+const CARD_ANSWER = [
+  "<ask>",
+  "<question>답장도 보낼까요?</question>",
+  "<option>네</option>",
+  "<option>아니요</option>",
+  "</ask>",
+  "",
+  "카드 뒤의 글",
+].join("\n");
+
+test("승인 뒤 이어진 답은 이름표를 단 결과 메시지로 앞부분을 세 줄 높이까지 보이고, 카드로 시작하는 답은 앞부분과 카드를 바로 보이지 않는다", async ({
+  page,
+}, testInfo) => {
+  await signInAsNewPerson(page, testInfo);
+  await page.goto("/");
+  await expect(page).toHaveURL(CONVERSATION_URL);
+  const roomId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const composer = page.getByRole("textbox", { name: "메시지" });
+  await composer.fill("오늘 날씨 어때?");
+  await composer.press("Enter");
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  await page.route(`**/api/chat/conversations/${roomId}/messages/page*`, async (route: Route) => {
+    const response = await route.fetch();
+    const turns = (await response.json()).messages as Record<string, unknown>[];
+    await route.fulfill({
+      response,
+      json: asPage([
+        ...turns,
+        line(turns[0]!, 9_000_000_040, `[결과 메시지] ${JSON.stringify(checkAnswer(LONG_ANSWER))}`),
+        line(turns[0]!, 9_000_000_041, `[결과 메시지] ${JSON.stringify(checkAnswer(LIST_ANSWER))}`),
+        line(turns[0]!, 9_000_000_042, `[결과 메시지] ${JSON.stringify(checkAnswer(CARD_ANSWER))}`),
+      ]),
+    });
+  });
+  await page.reload();
+
+  const results = page.getByTestId("result-message");
+  await expect(results).toHaveCount(3);
+  await expect(page.getByTestId("room-transfer")).toHaveCount(0);
+  await expect(page.getByText("그 대화 열기")).toHaveCount(0);
+
+  for (const index of [0, 1]) {
+    const result = results.nth(index);
+    await expect(result.getByTestId("answer-agent-name")).toHaveText("커리어 담당");
+    await expect(result.getByTestId("result-line")).toHaveCount(0);
+    // 앞부분은 화면 폭으로 접힌 세 줄 높이다. 첫 문단 위 여백 없이 세 줄이 온전히 보인다
+    const excerpt = result.getByTestId("result-excerpt");
+    const { height, lineHeight } = await excerpt.evaluate((element) => ({
+      height: element.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
+    }));
+    expect(height, `앞부분 높이 ${height}px, 줄 높이 ${lineHeight}px`).toBeLessThanOrEqual(lineHeight * 3 + 0.5);
+    expect(height, `앞부분 높이 ${height}px, 줄 높이 ${lineHeight}px`).toBeGreaterThanOrEqual(lineHeight * 2.5);
+    await result.getByTestId("result-detail-toggle").click();
+    await expect(result.getByTestId("result-detail")).toContainText("자세히 보기에서만 보여요");
+  }
+
+  // 카드로 시작하는 답은 바로 보이는 글이 없고, 카드 단추는 자세히 보기 안에만 있다
+  const card = results.nth(2);
+  await expect(card.getByTestId("result-excerpt")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "네" })).toHaveCount(0);
+  await card.getByTestId("result-detail-toggle").click();
+  await expect(card.getByTestId("result-detail")).toContainText("카드 뒤의 글");
+});
