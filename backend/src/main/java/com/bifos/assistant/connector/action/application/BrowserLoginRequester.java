@@ -4,9 +4,12 @@ import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -20,6 +23,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
@@ -33,7 +37,9 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -64,13 +70,16 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     private final TransactionTemplate transactions;
     private final ConnectorActionBodies bodies;
     private final ServiceConnectTabs connectTabs;
+    private final LoginPages pages;
+    private final LoginWaits waits;
 
 
     /**
      * {@inheritDoc}
      *
      * <p>줄을 적기 전에 저장한 로그인으로 다시 로그인한다(in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」 의 에이전트 도구, 설계 DECISION11). 마치면 줄을
-     * 적지 않고 대화에 알림 줄을 남긴 뒤 탭을 새로 고친다. 끝나지 않았으면 줄을 적고 카드가 남은 로그인 탭을 이어받는다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
+     * 적지 않고 대화에 알림 줄을 남긴 뒤 탭을 새로 고친다. 새로 연 탭에 로그인 칸이 없었으면 줄도 알림 줄도 없이 탭만 새로 고친다. 끝나지 않았으면 같은 대화와
+     * 사이트의 열린 카드를 가리키거나, 없으면 줄을 적고 카드가 남은 로그인 탭을 이어받는다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
      */
     @Override
     public String requestLogin(CurrentUser user, Long originExecutionId, String tabId) {
@@ -82,7 +91,9 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         Optional<RememberedConnect> connecting = connectTabs.take(user, originExecutionId, tabId);
         if (connecting.isPresent()) {
             // 사이트 연결이 연 탭에서 비서가 로그인 화면으로 옮겼다. 연결 카드로 적고 연결의 then 을 이어받는다(chat-service-connection 설계 「PR2 연결 도구」 의 3)
-            return requestConnect(user, origin, tabId, connecting.get().site(), connecting.get().then()).status();
+            String status = requestConnect(user, origin, tabId, connecting.get().site(), connecting.get().then()).status();
+            // 다시 로그인하려던 새 탭에 로그인 칸이 없어 탭만 새로 고쳤다. 브라우저 도구는 그 탭을 다시 읽는다
+            return ServiceConnectRequests.NOT_LOGIN_PAGE.equals(status) ? REFRESHED : status;
         }
         String target = ControlPlaneActions.BROWSER_LOGIN + ":" + user.id() + ":" + originExecutionId + ":" + tabId;
         return request(user, origin, tabId, Sha256.hex("fos-control-plane:" + target), ControlPlaneActions.BROWSER_LOGIN, null).status();
@@ -115,7 +126,27 @@ class BrowserLoginRequester implements BrowserLoginRequests {
             relogin.reload(user.id(), tabId);
             return new ConnectRequested(RELOGGED, null);
         }
+        if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {
+            // 같은 주소로 새로 연 탭에 로그인 칸이 없었다. 멈춘 탭을 새로 고쳐 다시 읽게 하고, 로그인됐는지는 모델이 그 화면으로 판단한다
+            relogin.discard(user.id(), result);
+            relogin.reload(user.id(), tabId);
+            if (connect != null) {
+                connectTabs.remember(user.id(), origin.id(), tabId, connect.site(), connect.then());
+                return new ConnectRequested(ServiceConnectRequests.NOT_LOGIN_PAGE, null);
+            }
+            return new ConnectRequested(REFRESHED, null);
+        }
         alerts.blocked(user.id(), result);
+        if (connect == null) {
+            Optional<ConnectorAction> open = openCard(user, origin, tabId, result.site());
+            // 고르는 사이 사람이 카드를 닫았으면 넘기기 시각을 바꾸지 못한다. 그때는 아래에서 새 카드를 만든다(rule-68)
+            if (open.isPresent() && touch(open.get())) {
+                // 다시 로그인이 남긴 로그인 탭(인증번호 단계 등)은 그 카드가 이어받는다. 카드가 이미 로그인 탭을 가졌으면 adopt 가 닫는다
+                logins.adopt(open.get().publicId(), user.id(), result);
+                waitOn(user, tabId, result.site(), open.get().handoff().tab());
+                return new ConnectRequested(REQUESTED, open.get().publicId());
+            }
+        }
         ConnectorAction written;
         try {
             written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, connect));
@@ -125,6 +156,86 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         }
         logins.adopt(written.publicId(), user.id(), result);
         return new ConnectRequested(REQUESTED, written.publicId());
+    }
+
+
+    /**
+     * 그 대화에서 같은 사이트의 열린 로그인 카드다. 이어 간 실행이 같은 로그인 화면을 다시 만나도 카드를 하나로 둔다(in-chat-login 설계 「PR1 에이전트 도구의
+     * 로그인 신호」). 같은 탭이면 바로 맞고, 다른 탭이면 그 카드의 탭을 지금 읽어 등록 도메인이 같을 때만 맞는다. 탭이 없어진 카드는 이어받지 않는다. 어느
+     * 쪽이든 카드가 이미 다른 사이트에 로그인하는 중이면 맞지 않는다. 같은 탭이 그사이 다른 사이트의 로그인 화면으로 옮겨 갔을 때다. 다른 하위 작업의
+     * 카드도 맞지 않는다({@link #sameSubtask}).
+     */
+    private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, String tabId, String knownSite) {
+        List<ConnectorAction> open = actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)
+            .stream().filter(action -> Objects.equals(action.conversationId(), origin.conversationId()))
+            .filter(action -> action.handoff().need() == HandoffNeed.LOGIN && action.handoff().tab() != null)
+            .filter(action -> sameSubtask(action, origin)).toList();
+        if (open.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<String> site = knownSite.isEmpty() ? site(user.id(), tabId) : Optional.of(knownSite);
+        Predicate<ConnectorAction> sameLogin = action -> site.isEmpty()
+            || logins.site(user.id(), action.publicId()).filter(working -> !working.equals(site.get())).isEmpty();
+        Optional<ConnectorAction> sameTab = open.stream().filter(action -> action.handoff().tab().equals(tabId)).filter(sameLogin)
+            .reduce((first, second) -> second);
+        if (sameTab.isPresent() || site.isEmpty()) {
+            return sameTab;
+        }
+        return open.stream().filter(action -> !action.handoff().tab().equals(tabId))
+            .filter(action -> site(user.id(), action.handoff().tab()).filter(site.get()::equals).isPresent()).filter(sameLogin)
+            .reduce((first, second) -> second);
+    }
+
+
+    /**
+     * 카드를 만든 실행과 지금 실행이 같은 하위 작업에 속하는가(둘 다 하위 작업 밖이어도 같다). 하위 작업의 로그인 기다림과 로그인 뒤 다시 깨우기는 카드를
+     * 만든 실행의 하위 작업으로만 찾으므로, 다른 하위 작업의 카드를 이어받으면 지금 하위 작업은 기다리지도 깨어나지도 않는다.
+     */
+    private boolean sameSubtask(ConnectorAction card, AgentExecution origin) {
+        return Objects.equals(card.originExecutionId(), origin.id()) || card.originExecutionId() != null && executions
+            .findById(card.originExecutionId()).filter(cardOrigin -> Objects.equals(cardOrigin.subtaskId(), origin.subtaskId())).isPresent();
+    }
+
+
+    /** 그 탭의 지금 등록 도메인이다. 읽지 못하면 빈 값이다. */
+    private Optional<String> site(Long userId, String tab) {
+        return pages.read(userId, tab).map(page -> LoginSites.site(page.host()).orElse(page.host()));
+    }
+
+
+    /**
+     * 다른 탭의 카드를 이어받았으면 지금 탭과 카드의 탭이 그 사이트의 카드 로그인을 기다리게 둔다. 로그인을 마치면 주소가 그대로인 두 탭을 새로
+     * 고친다({@link LoginWaits}). 카드의 탭도 두는 까닭은, 다시 로그인이 남긴 로그인 탭을 카드가 이어받으면 카드의 멈춘 탭이 지금 탭으로 바뀌기 때문이다.
+     */
+    private void waitOn(CurrentUser user, String tabId, String knownSite, String cardTab) {
+        if (cardTab.equals(tabId)) {
+            return;
+        }
+        Optional<String> site = knownSite.isEmpty() ? site(user.id(), tabId) : Optional.of(knownSite);
+        site.ifPresent(found -> {
+            waits.waitOn(user.id(), found, tabId);
+            waits.waitOn(user.id(), found, cardTab);
+        });
+    }
+
+
+    /**
+     * 이어받은 카드의 넘기기 시각을 새로 적어 웹이 그 카드를 다시 펼치게 한다. 그사이 카드가 닫혔거나 적지 못했으면 거짓이고, 부르는 쪽이 새 카드를
+     * 만든다.
+     */
+    private boolean touch(ConnectorAction card) {
+        try {
+            return Boolean.TRUE.equals(transactions.execute(status -> {
+                if (actions.touchHandoff(card.id(), clock.instant()) != 1) {
+                    return false;
+                }
+                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(card));
+                return true;
+            }));
+        } catch (RuntimeException ex) {
+            log.warn("open login card touch failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
 

@@ -62,7 +62,7 @@ test("남의 대화 번호로 옛 주소를 열면 첫 화면으로 간다", asy
   // 씨 뿌린 에이전트는 모두 TEST_EMAIL 만 쓰는 PRIVATE 라 다른 사용자가 대화를 시작하지 못한다.
   // 이 검사 동안만 그룹에 공개하고 끝나면 되돌린다. identity.spec.ts 가 그룹 공개 에이전트가
   // 정확히 하나라고 가정하고 있고, Playwright 설정의 workers: 1 이 다른 spec 과 겹치지 않게 한다.
-  await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "GROUP", null);
+  await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "GROUP");
   try {
     await setSession(context, { email: "member@example.com", name: "가족 사용자" });
     // 빈 대화라 Hermes 실행이 돌지 않는다. 새 대화는 기본 비서로만 열리므로 그룹 에이전트와의 지난 대화를 만든다(스펙
@@ -74,7 +74,7 @@ test("남의 대화 번호로 옛 주소를 열면 첫 화면으로 간다", asy
     await page.goto(`/c/${number}`);
     await expect(page).toHaveURL(HOME_URL);
   } finally {
-    await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "PRIVATE", TEST_EMAIL);
+    await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "PRIVATE");
   }
 });
 
