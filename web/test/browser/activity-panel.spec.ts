@@ -133,6 +133,17 @@ test("끝난 답의 패널에서 실행 트리를 보고 단추와 Esc 로 닫�
   ).toBeLessThanOrEqual(0);
   if (testInfo.project.name === "desktop") {
     await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
+    // 떠 있는 비서와 「할 일」 원은 대화 열 위에만 있어 패널 머리를 덮지 않는다(assistant-presence 스펙 DECISION26).
+    const panelBox = (await panel.boundingBox())!;
+    const barBox = (await page.getByTestId("header-bar").boundingBox())!;
+    expect(barBox.x + barBox.width).toBeLessThanOrEqual(panelBox.x + 1);
+    const close = panel.getByRole("button", { name: "작업 과정 닫기" });
+    const closeBox = (await close.boundingBox())!;
+    const hitsClose = await close.evaluate(
+      (node, [x, y]) => node.contains(document.elementFromPoint(x, y)),
+      [closeBox.x + closeBox.width / 2, closeBox.y + closeBox.height / 2] as const,
+    );
+    expect(hitsClose).toBe(true);
   } else {
     // 좁은 폭의 패널은 옆에서 밀려 들어온다. 움직이는 동안 측정하면 폭이 390 보다 조금 작게 나오므로 멈춘 뒤에 측정한다.
     await panel.evaluate((element) =>

@@ -30,6 +30,10 @@ test("좁은 화면 위 막대는 한 줄이고 서랍 단추와 새 대화 단�
   await expect(page.getByRole("button", { name: "사이드바 열기" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "새 대화" })).toHaveCount(0);
   if (testInfo.project.name !== "mobile") return;
+  // 기본 대화는 위 막대 없이 비서가 떠 있으므로(assistant-presence 스펙 DECISION26) 제목 막대가 있는 화면에서 한 줄인지 본다.
+  await page.goto("/use-cases");
+  await expect(page.getByRole("button", { name: "사이드바 열기" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "새 대화" })).toHaveCount(0);
   const header = page.locator("header").first();
   await expect(header).toBeVisible();
   await expect(header).toHaveCSS("flex-wrap", "nowrap");
