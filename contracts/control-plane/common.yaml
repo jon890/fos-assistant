@@ -561,9 +561,11 @@ components:
           type: string
         savedAt:
           type: string
+          nullable: true
           format: date-time
         lastUsedAt:
           type: string
+          nullable: true
           format: date-time
         status:
           type: string
@@ -582,6 +584,7 @@ components:
           $ref: '#/components/schemas/LoginMethod'
     LoginMethod:
       type: object
+      nullable: true
       properties:
         kind:
           type: string

@@ -304,11 +304,14 @@ components:
           type: string
         lastError:
           type: string
+          nullable: true
         startedAt:
           type: string
+          nullable: true
           format: date-time
         lastActiveAt:
           type: string
+          nullable: true
           format: date-time
         idleTimeoutSeconds:
           type: integer
