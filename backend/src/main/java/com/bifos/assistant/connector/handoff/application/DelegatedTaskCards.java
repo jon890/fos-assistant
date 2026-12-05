@@ -303,7 +303,7 @@ public class DelegatedTaskCards {
                 lineSources.put(cards.size() - 1, bound.isEmpty() ? anchor : bound.getLast());
             }
         }
-        List<TaskCardView> views = withProgress(cards, lineSources);
+        List<TaskCardView> views = withTitles(withProgress(cards, lineSources), tasks.known);
         List<Card> built = new ArrayList<>();
         for (int i = 0; i < views.size(); i++) {
             TaskStopTarget task = found.get(i);
@@ -313,6 +313,25 @@ public class DelegatedTaskCards {
                 memberLists.get(i)));
         }
         return new Built(built, recheckAt);
+    }
+
+
+    /**
+     * 카드마다 맡길 때 받은 작업 이름을 붙인다. 이름은 카드의 기준 실행 줄에 적혀 있고, 이어 간 turn 은 새 줄을 만들지 않으므로 기준 실행만 읽는다.
+     * 이름이 없으면 카드는 그대로다.
+     */
+    private List<TaskCardView> withTitles(List<TaskCardView> cards, Map<Long, AgentExecution> known) {
+        List<AgentExecution> cardAnchors = cards.stream()
+            .map(card -> known.get(card.taskId()))
+            .filter(Objects::nonNull)
+            .toList();
+        Map<Long, String> titles = progress.titles(cardAnchors);
+        if (titles.isEmpty()) {
+            return cards;
+        }
+        return cards.stream()
+            .map(card -> titles.containsKey(card.taskId()) ? card.withTitle(titles.get(card.taskId())) : card)
+            .toList();
     }
 
 

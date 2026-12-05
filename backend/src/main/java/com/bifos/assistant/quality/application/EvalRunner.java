@@ -454,12 +454,14 @@ class EvalRunner {
         String answer = "";
         List<String> answers = new ArrayList<>();
         List<ToolObservation> tools = new ArrayList<>();
+        List<String> knowledgeRefs = new ArrayList<>();
         for (TurnObservation turn : observation.turns()) {
             if (turn.answer() != null && !turn.answer().isBlank()) {
                 answer = turn.answer();
                 answers.add(turn.answer());
             }
             tools.addAll(turn.tools());
+            knowledgeRefs.addAll(turn.knowledgeRefs());
         }
         List<String> toolNames = tools.stream().map(ToolObservation::toolName).toList();
         List<String> instructions = new ArrayList<>();
@@ -472,7 +474,7 @@ class EvalRunner {
         }
         String cardStatus = lastCard == null ? null
             : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
-        return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools);
+        return new EvalObservation(answer, EvalJudge.completedToolNames(toolNames), instructions, cardStatus, answers, tools, knowledgeRefs);
     }
 
 
