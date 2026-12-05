@@ -7,6 +7,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -43,6 +45,7 @@ import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -76,7 +79,7 @@ class McpBrowserActGrantTest {
         tools = new McpBrowserTabTools(control, tabs, requests, new BrowserSiteBlocks(mock(GroupSettingStore.class),
             mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), acts,
             new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserService.class), mock(BrowserRefusalNotices.class)),
-            mock(BrowserLoginSignal.class), purchase, contexts);
+            mock(BrowserLoginSignal.class), purchase, contexts, mock(TaskKnowledgeTrail.class));
     }
 
 
@@ -129,5 +132,22 @@ class McpBrowserActGrantTest {
 
         when(purchase.act(eq(caller), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
         assertThat(tools.act(caller, "T1", steps).toString()).contains("human_held");
+    }
+
+
+    @Test
+    @DisplayName("탭의 렌더러가 죽어 조작이나 누르기를 마치지 못하면 tab_crashed 로 새 탭에서 다시 열라고 안내한다")
+    void crashedTabIsReportedForActAndClick() {
+        RuntimeException crashed = new IllegalStateException("page act failed",
+            new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Runtime.evaluate")));
+        when(purchase.act(eq(caller), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenReturn(Optional.empty());
+        when(acts.act(eq(7L), eq("T1"), any(), eq(steps), eq(false), eq(log))).thenThrow(crashed);
+        when(acts.click(7L, "T1", "e1")).thenThrow(crashed);
+
+        String act = tools.act(caller, "T1", steps).toString();
+        String click = tools.click(caller, "T1", "e1").toString();
+
+        assertThat(act).contains("tab_crashed", "browser_tab_open", "채우던 값은 저장되지 않고 사라졌다").doesNotContain("act_unavailable");
+        assertThat(click).contains("tab_crashed", "browser_tab_open", "있었다면 사라졌다").doesNotContain("\"unavailable\"");
     }
 }

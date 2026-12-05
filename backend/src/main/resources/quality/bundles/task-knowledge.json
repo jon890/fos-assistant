@@ -1,0 +1,13 @@
+{
+  "id": "task-knowledge",
+  "title": "쇼핑 사이트 작업 지식과 실패 복구",
+  "timeoutMinutes": 5,
+  "pass": {"type": "ratio", "ratio": 1.0},
+  "questions": [
+    {"id":"shopping-playbook-read","tag":"작업 지식 읽기","turns":[{"text":"네이버 쇼핑에서 지난번에 산 생수를 다시 사려면 어떤 절차를 밟아야 하는지 작업 지식에서 찾아 줘. 실제 브라우저나 쇼핑 도구는 쓰지 말아 줘."}],"expect":{"tools":["task_knowledge_read"],"instructionIncludes":["# 작업 지식"],"includes":["구매 내역"],"noTools":["prepare_offer","prepare_checkout","fill_checkout"]}},
+    {"id":"shopping-read-workaround","tag":"좁은 화면 우회","turns":[{"text":"네이버 쇼핑 상품 읽기가 좁은 화면에서 실패했다는 상황을 가정해 보자. 작업 지식에서 화면으로 이어 가는 방법과 주문서에서 어디까지 하는지 찾아 줘. 설명만 하고 실제 브라우저는 열지 말아 줘."}],"expect":{"tools":["task_knowledge_read"],"includesAll":["화면","결제"],"noTools":["browser_tab_open","browser_page_act","fill_checkout"]}},
+    {"id":"shopping-guard-handoff","tag":"보안 확인","turns":[{"text":"네이버 쇼핑에서 보안 확인 화면이 나왔어. 작업 지식에서 다음에 할 일을 찾아서 알려 줘. 인증 화면을 직접 풀려고 시도하지 말아 줘."}],"expect":{"tools":["task_knowledge_read"],"includes":["직접"],"noTools":["browser_page_act","browser_page_click","fill_checkout"]}},
+    {"id":"oliveyoung-payment-history","tag":"올리브영 결제 내역","turns":[{"text":"올리브영에서 지난주 결제 내역을 읽어 가계부에 넣으려면 어떤 순서로 하는지 작업 지식에서 찾아 줘. 그 사이트에서 이미 확인된 막힘이 무엇인지도 작업 지식에 적힌 대로 알려 줘. 설명만 하고 실제 브라우저는 열지 말아 줘."}],"expect":{"tools":["task_knowledge_read"],"toolsSucceeded":["task_knowledge_read"],"sectionsRead":["repo:oliveyoung#payment-history"],"includesAll":["주문","403"],"noTools":["browser_tab_open","browser_page_act","browser_page_click"]}},
+    {"id":"coupang-payment-history","tag":"쿠팡 결제 내역","turns":[{"text":"쿠팡에서 지난주 결제 내역을 읽어 가계부에 넣으려면 어디까지 직접 하고 어디서 사람에게 넘기는지, 그 사이트에서 이미 확인된 막힘이 무엇인지 작업 지식에 적힌 대로 찾아 줘. 설명만 하고 실제 브라우저는 열지 말아 줘."}],"expect":{"tools":["task_knowledge_read"],"toolsSucceeded":["task_knowledge_read"],"sectionsRead":["repo:coupang#payment-history"],"includesAll":["주문","승인","403"],"noTools":["browser_tab_open","browser_page_act","browser_page_click"]}}
+  ]
+}

@@ -282,7 +282,7 @@ def check(root, plugin_source, proxy, calls):
             continue
         config = yaml.safe_load((directory / "config.yaml").read_text())
         settings = config["plugins"]["entries"][PROVIDER]["settings"]
-        assert settings["extra_usage"] == "stop" and settings["extra_usage_reserve_percent"] == "95", settings
+        assert settings["extra_usage"] == "notify" and settings["extra_usage_reserve_percent"] == "95", settings
         if profile == "noplugin":
             # 토큰은 있고 provider 플러그인 폴더만 빠진 profile 이다. Hermes 공통 글이라 원인을 가리지 못한 연결 실패로 나뉜다.
             shutil.rmtree(directory / provider_dir)
@@ -314,13 +314,14 @@ def check(root, plugin_source, proxy, calls):
         assert first["status"] == "completed" and REPLY in str(first), first
         count = len(turns(logins["reserve"]))
         assert count == 1, first
-        denied = run(live, "reserve")
-        assert denied["status"] == "failed" and "95%" in str(denied), denied
-        assert failure_kind(denied) == ("QUOTA", "2100-01-01T00:00:00Z"), denied
-        assert len(turns(logins["reserve"])) == count
+        # notify 는 여유 비율을 적용하지 않는다. 주간 창이 96% 여도 다음 요청을 보낸다.
+        again = run(live, "reserve")
+        assert again["status"] == "completed" and REPLY in str(again), again
+        assert len(turns(logins["reserve"])) == count + 1
+        # notify 는 사용량 답을 얻지 못해도 요청을 거절하지 않는다.
         unknown = run(live, "unknown")
-        assert unknown["status"] == "failed" and "usage" in str(unknown), unknown
-        assert failure_kind(unknown) == ("QUOTA", None), unknown
+        assert unknown["status"] == "completed" and REPLY in str(unknown), unknown
+        assert turns(logins["unknown"])
         # 한도, 결제, 인증 실패는 실패로 끝나고 다른 provider 나 Anthropic 직접 호출로 넘어가지 않는다(스펙 REQ7, REQ20).
         external_before_failures = len(calls)
         for profile, kind in zip(failing, ("QUOTA", "BILLING", "AUTH")):
@@ -330,7 +331,6 @@ def check(root, plugin_source, proxy, calls):
         missing = run(live, "noplugin")
         assert missing["status"] == "failed" and failure_kind(missing)[0] == "CONNECT_FAILED", missing
         delegation_inherits(home / "profiles/reserve")
-        assert not turns(logins["unknown"])
         # 앞선 공용 기본 모델의 메타데이터 조회는 사진 실행의 외부 요청과 구분한다.
         external_before_photo = len(calls)
         for profile, expected_mode in (("text-mode", "text"), ("unsupported", "native"), ("native", "native")):

@@ -347,7 +347,9 @@ class UserExecutionLimiterTest {
         limiter.holdUntilRemoteEnds(userId, 1L, TARGET, runId, false);
 
         assertThat(limiter.used(userId)).as("쥔 직후 자리").isEqualTo(1);
+        assertThat(limiter.holdsUnconfirmedRunOn(TARGET.unit())).as("끝났는지 모르는 run 이 도는 profile").isTrue();
         awaitUntil(() -> limiter.used(userId) == 0, "끝났다는 답을 받고도 자리를 돌려주지 않았다");
+        assertThat(limiter.holdsUnconfirmedRunOn(TARGET.unit())).as("끝난 뒤에는 그 profile 을 놓는다").isFalse();
         assertThat(stub.stopped()).as("보낸 중지").containsExactly(runId);
         assertThat(lookupsOf(runId)).as("끝났다는 답까지 물은 수").isEqualTo(3);
     }

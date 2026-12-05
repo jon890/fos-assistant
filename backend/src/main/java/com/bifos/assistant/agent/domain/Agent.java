@@ -266,20 +266,20 @@ public class Agent extends AuditedEntity {
 
 
     /**
-     * Hermes 가 셸·파일·사진 도구를 돌릴 격리 실행 공간의 주인 키다(ADR-091).
+     * Hermes 가 셸·파일·사진 도구를 돌릴 격리 실행 공간의 주인 키다(ADR-091, ADR-20261203 / open-tool-tiers).
      *
-     * <p>주인이 있으면 {@code u<사용자 번호>} 로 그 사용자의 에이전트들이 한 공간을 나눠 쓴다. 주인이 없는 에이전트는
-     * {@code a<에이전트 번호>} 로 그 에이전트만의 공간을 쓴다. 도구 저장과 스킬 게시가 같은 값을 보내야 하므로
-     * 규칙을 여기 한 곳에 둔다.
+     * <p>주인이 있는 비공개 에이전트는 {@code u<사용자 번호>} 로 그 사용자의 에이전트들이 한 공간을 나눠 쓴다. 그룹 공개 에이전트와
+     * 주인이 없는 에이전트는 {@code a<에이전트 번호>} 로 그 에이전트만의 공간을 쓴다. 여러 사용자가 함께 쓰므로 주인의 파일이 보이면
+     * 안 되기 때문이다. 도구 저장과 스킬 게시가 같은 값을 보내야 하므로 규칙을 여기 한 곳에 둔다.
      */
     public String sandboxOwner() {
-        return sandboxOwner(id, ownerUserId);
+        return sandboxOwner(id, ownerUserId, visibility);
     }
 
 
     /** 엔티티를 읽지 않는 사용자 정리도 같은 실행 공간 주인 키를 쓴다. */
-    public static String sandboxOwner(Long agentId, Long ownerUserId) {
-        return ownerUserId != null ? "u" + ownerUserId : "a" + agentId;
+    public static String sandboxOwner(Long agentId, Long ownerUserId, AgentVisibility visibility) {
+        return ownerUserId != null && visibility == AgentVisibility.PRIVATE ? "u" + ownerUserId : "a" + agentId;
     }
 
 

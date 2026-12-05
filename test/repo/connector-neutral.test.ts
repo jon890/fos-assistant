@@ -19,7 +19,8 @@ const ROOT = join(import.meta.dirname, "../..");
  * 제공자 표는 플러그인 선언이 로그인과 토큰 주소를 정하지 못하게 하려고 대시보드 plugin 이 갖는다(ADR-20261120 connector-oauth).
  * 막는 사이트 목록은 플러그인의 동작이 아니라 범용 브라우저 도구가 지키는 경계다(docs/features/browser/agent-browser/design.md 의 「PR2 막는 사이트」).
  * 로그인 사이트의 이름표는 플러그인 이름이 아니라 로그인 화면의 사이트 이름이고, 모델이 쓴 글로 정하지 않게 한곳에 둔다
- * (docs/features/browser/in-chat-login/design.md 의 설계 DECISION14).
+ * (docs/features/browser/in-chat-login/design.md 의 설계 DECISION14). 로그인 카드의 서비스 색과 아이콘 글자 표도 같은 까닭의 화면 장식이고
+ * 판단에 쓰지 않는다(같은 설계의 DECISION50).
  * 주문 상한 제거 평가의 서비스 이름은 대화에서 해당 기능을 가리키는 문항 데이터다.
  */
 const EXCLUDED = new Set([
@@ -27,10 +28,12 @@ const EXCLUDED = new Set([
   "backend/src/main/resources/browser/financial-domains.json",
   "backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java",
   "backend/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java",
+  "web/src/lib/service-marks.ts",
   "backend/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",
   "backend/src/main/resources/db/migration/V36__accountbook_connection.sql",
   "backend/src/main/resources/db/migration/V38__connector_connection.sql",
   "backend/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
+  "backend/src/main/resources/quality/bundles/task-knowledge.json",
   "hermes/plugins/dashboard-profile-api/connector_oauth_providers.py",
   "web/src/app/connections/accountbook/page.tsx",
 ]);
@@ -40,7 +43,8 @@ const FORBIDDEN = ["accountbook", "ACCOUNTBOOK_", "fab_", "가계부", "gmail", 
 /** 금지 낱말이 든 파일의 경로를 돌려준다. 읽는 방법을 받아 파일 없이도 시험한다. */
 export function findForbidden(files: readonly string[], read: (file: string) => string): string[] {
   return files.filter((file) => {
-    if (EXCLUDED.has(file)) return false;
+    // 사이트별 요령은 Java 코드 대신 이 리소스에서 읽는다.
+    if (EXCLUDED.has(file) || /^backend\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)) return false;
     const text = read(file).toLowerCase();
     return FORBIDDEN.some((word) => text.includes(word));
   });

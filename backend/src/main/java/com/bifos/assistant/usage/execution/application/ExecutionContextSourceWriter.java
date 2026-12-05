@@ -78,11 +78,25 @@ public class ExecutionContextSourceWriter {
 
     /** {@link #append(Long, ContextSourceRef)} 와 같고, 그 줄을 남긴 도구 호출의 id 를 함께 적는다. 모르면 null 이다. */
     public void append(Long executionId, ContextSourceRef ref, String toolCallId) {
+        append(executionId, ref, toolCallId, false);
+    }
+
+
+    /** 같은 출처와 참조는 실행 하나에 한 줄만 둔다. */
+    public void appendOnce(Long executionId, ContextSourceRef ref) {
+        append(executionId, ref, null, true);
+    }
+
+
+    private void append(Long executionId, ContextSourceRef ref, String toolCallId, boolean once) {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager, NEW_TRANSACTION);
         for (int attempt = 1;; attempt++) {
             try {
                 transaction.executeWithoutResult(status -> {
                     Integer last = contextSources.lastPosition(executionId);
+                    if (once && contextSources.existsByIdExecutionIdAndSourceAndSourceRef(executionId, ref.source(), ref.ref())) {
+                        return;
+                    }
                     contextSources.saveAndFlush(ExecutionContextSource.read(
                         executionId,
                         last == null ? 0 : last + 1,
