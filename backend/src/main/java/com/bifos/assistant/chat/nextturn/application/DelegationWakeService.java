@@ -1,6 +1,8 @@
 package com.bifos.assistant.chat.nextturn.application;
 
+import com.bifos.assistant.chat.nextturn.application.dto.CheckSpotAnswer;
 import com.bifos.assistant.chat.nextturn.application.dto.WakeRetryDue;
+import com.bifos.assistant.chat.nextturn.application.port.CheckSpotAnswers;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
@@ -15,6 +17,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -99,6 +102,7 @@ public class DelegationWakeService {
     private final ApplicationEventPublisher events;
     private final BackgroundTasks backgroundTasks;
     private final RoomNotices roomNotices;
+    private final CheckSpotAnswers checkSpotAnswers;
     private final Clock clock = Clock.systemUTC();
     /** 결과를 전하기 전에 자동 turn 이 실패한 대화와 그 시각이다. */
     private final Map<Long, Instant> lastFailures = new ConcurrentHashMap<>();
@@ -122,7 +126,8 @@ public class DelegationWakeService {
         TaskScheduler scheduler,
         ApplicationEventPublisher events,
         BackgroundTasks backgroundTasks,
-        RoomNotices roomNotices) {
+        RoomNotices roomNotices,
+        CheckSpotAnswers checkSpotAnswers) {
         this.properties = properties;
         this.turns = turns;
         this.chat = chat;
@@ -137,6 +142,7 @@ public class DelegationWakeService {
         this.events = events;
         this.backgroundTasks = backgroundTasks;
         this.roomNotices = roomNotices;
+        this.checkSpotAnswers = checkSpotAnswers;
     }
 
 
@@ -298,8 +304,12 @@ public class DelegationWakeService {
 
 
     /**
-     * 보관함 대화(기본 대화가 아닌 대화)의 자동 turn 답을 기본 대화에 옮긴 줄로 다시 적는다(ADR-20261130 / room-results). 멈췄거나 답이
-     * 없으면 적지 않는다. 쓰다 실패해도 답은 그 대화에 남는다.
+     * 기본 대화가 아닌 대화의 자동 turn 답을 기본 대화에 다시 적는다(ADR-20261130 / room-results). 멈췄거나 답이 없으면 적지 않는다. 쓰다
+     * 실패해도 답은 그 대화에 남는다.
+     *
+     * <p>점검 자리({@code CHECK_RUN})의 답은 {@link CheckSpotAnswers} 가 만든 결과 메시지로 적고, 남길 것이 없다고 하면 적지 않는다
+     * (check-result-message 설계 「승인 뒤 이어진 답(PR2)」). 결과 메시지를 만들거나 쓰다 실패하면 로그만 남긴다. 검사하지 않은 블록이 섞인
+     * 답을 옮긴 줄로 내보내지 않는다. 보관함 대화의 답은 옮긴 줄이다.
      */
     private void transferToRoom(CurrentUser owner, Long conversationId, ChatTurn turn) {
         if (turn.cancelled() || turn.assistantText() == null || turn.assistantText().isBlank()) {
@@ -307,10 +317,34 @@ public class DelegationWakeService {
         }
         conversations.findById(conversationId)
             .filter(conversation -> conversation.purpose() != ConversationPurpose.ROOM)
-            .ifPresent(conversation -> roomNotices.transfer(
-                owner.id(),
-                "「" + (conversation.title() == null || conversation.title().isBlank() ? "지난 대화" : conversation.title()) + "」 에 결과가 왔어요",
-                turn.assistantText()));
+            .ifPresent(conversation -> {
+                if (conversation.purpose() == ConversationPurpose.CHECK_RUN) {
+                    checkSpotResult(owner, conversation, turn);
+                    return;
+                }
+                transferLine(owner, conversation, turn);
+            });
+    }
+
+
+    private void checkSpotResult(CurrentUser owner, Conversation spot, ChatTurn turn) {
+        Optional<RoomResult> result;
+        try {
+            result = checkSpotAnswers.resultOf(
+                new CheckSpotAnswer(owner.id(), spot.id(), spot.agentId(), turn.executionId(), turn.assistantText()));
+        } catch (RuntimeException ex) {
+            log.warn("점검 자리의 답을 결과 메시지로 만들지 못했다 conversationId={} error={}", spot.id(), ex.getClass().getSimpleName());
+            return;
+        }
+        result.ifPresent(message -> roomNotices.result(owner.id(), message));
+    }
+
+
+    private void transferLine(CurrentUser owner, Conversation conversation, ChatTurn turn) {
+        roomNotices.transfer(
+            owner.id(),
+            "「" + (conversation.title() == null || conversation.title().isBlank() ? "지난 대화" : conversation.title()) + "」 에 결과가 왔어요",
+            turn.assistantText());
     }
 
 

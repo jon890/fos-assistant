@@ -78,6 +78,10 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     Optional<ProactiveCheck> findByRootExecutionId(Long rootExecutionId);
 
 
+    /** 그 점검 자리에서 돈 살펴보기 줄이다. 점검 자리는 살펴보기 하나의 자리라 보통 하나다. 승인 뒤 이어진 답의 이름표와 판정 기준 시각을 찾는다. */
+    Optional<ProactiveCheck> findFirstByConversationIdOrderByIdDesc(Long conversationId);
+
+
     /** 그 점검 대화의 그 루트 session 으로 보낸 살펴보기 수. session 을 바꿀지 셀 때 쓴다. */
     long countByConversationIdAndHermesRootSessionId(Long conversationId, String hermesRootSessionId);
 
