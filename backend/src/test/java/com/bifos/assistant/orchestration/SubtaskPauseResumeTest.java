@@ -92,7 +92,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         Long workId = create(origin, step(mark));
         DelegatedSubtask running = runningRow(workId);
         Long firstRun = running.currentExecutionId();
-        assertThat(store.recordReport(dad.id(), firstRun, summaryOnly("로그인을 기다려요")).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+        assertThat(views.recordReport(dad.id(), firstRun, summaryOnly("로그인을 기다려요")).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
         UUID handoff = insertAction(firstRun, origin.conversationId(), null, "LOGIN", null, null);
         String resumed = held("로그인을 마쳤어요");
 
@@ -107,8 +107,8 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         }, "이어 간 새 실행이 돈다");
         Long secondRun = row(workId, 0).currentExecutionId();
 
-        assertThat(store.recordReport(dad.id(), firstRun, summaryOnly("옛 실행의 보고")).kind()).isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
-        assertThat(store.recordReport(dad.id(), secondRun, summaryOnly("저장까지 마쳤어요")).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+        assertThat(views.recordReport(dad.id(), firstRun, summaryOnly("옛 실행의 보고")).kind()).isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
+        assertThat(views.recordReport(dad.id(), secondRun, summaryOnly("저장까지 마쳤어요")).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
         assertThat(views.of(dad.id(), origin.conversationId())).singleElement()
             .satisfies(line -> assertThat(line.report().summary()).isEqualTo("저장까지 마쳤어요"));
         release(resumed);

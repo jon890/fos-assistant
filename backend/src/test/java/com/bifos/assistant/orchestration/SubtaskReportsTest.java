@@ -35,7 +35,7 @@ class SubtaskReportsTest extends SubtaskTestSupport {
     void savesMaskedReportAndReplacesIt() {
         DelegatedSubtask row = running("[R1]");
 
-        ReportOutcome first = store.recordReport(dad.id(), row.currentExecutionId(), new SubtaskReport("travel", "원고 v2",
+        ReportOutcome first = views.recordReport(dad.id(), row.currentExecutionId(), new SubtaskReport("travel", "원고 v2",
             "dad.kim@example.com 로 보냈어요", List.of(
                 new Field("헤드라인", "옛 헤드라인", "새 헤드라인", "applied", null, false),
                 new Field("연락처", "old@example.com", "new@example.com", "applied", null, false),
@@ -68,7 +68,7 @@ class SubtaskReportsTest extends SubtaskTestSupport {
         assertThat(report.executionId()).isEqualTo(row.currentExecutionId());
         assertThat(report.reportedAt()).isNotNull();
 
-        store.recordReport(dad.id(), row.currentExecutionId(), summaryOnly("두 번째 보고"));
+        views.recordReport(dad.id(), row.currentExecutionId(), summaryOnly("두 번째 보고"));
 
         assertThat(views.report(subtasks.findById(row.id()).orElseThrow()).orElseThrow().summary()).isEqualTo("두 번째 보고");
     }
@@ -82,11 +82,11 @@ class SubtaskReportsTest extends SubtaskTestSupport {
         jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", row.id(), grandchild.id());
         AgentExecution plainTurn = originTurn();
 
-        assertThat(store.recordReport(dad.id(), grandchild.id(), summaryOnly("손자")).kind())
+        assertThat(views.recordReport(dad.id(), grandchild.id(), summaryOnly("손자")).kind())
             .isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
-        assertThat(store.recordReport(dad.id(), plainTurn.id(), summaryOnly("대화")).kind())
+        assertThat(views.recordReport(dad.id(), plainTurn.id(), summaryOnly("대화")).kind())
             .isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
-        assertThat(store.recordReport(dad.id() + 1000, row.currentExecutionId(), summaryOnly("남")).kind())
+        assertThat(views.recordReport(dad.id() + 1000, row.currentExecutionId(), summaryOnly("남")).kind())
             .isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
         assertThat(subtasks.findById(row.id()).orElseThrow().reportText()).isNull();
     }
@@ -97,9 +97,9 @@ class SubtaskReportsTest extends SubtaskTestSupport {
     void refusesInvalidReports() {
         DelegatedSubtask row = running("[R3]");
 
-        ReportOutcome many = store.recordReport(dad.id(), row.currentExecutionId(), new SubtaskReport(null, null, "끝",
+        ReportOutcome many = views.recordReport(dad.id(), row.currentExecutionId(), new SubtaskReport(null, null, "끝",
             Collections.nCopies(13, new Field("칸", null, null, "applied", null, false)), null, null, null, null));
-        ReportOutcome state = store.recordReport(dad.id(), row.currentExecutionId(), new SubtaskReport(null, null, "끝",
+        ReportOutcome state = views.recordReport(dad.id(), row.currentExecutionId(), new SubtaskReport(null, null, "끝",
             List.of(new Field("칸", null, null, "done", null, false)), null, null, null, null));
 
         assertThat(many.kind()).isEqualTo(ReportOutcome.Kind.INVALID);
@@ -113,9 +113,9 @@ class SubtaskReportsTest extends SubtaskTestSupport {
     @DisplayName("대화로 고쳐 다시 줄 서면 보고가 비고, 사람 손을 마치고 다시 줄 설 때는 남는다")
     void clearsReportOnRequeueAsNewButKeepsItOnResume() {
         DelegatedSubtask redone = running("[R4]");
-        store.recordReport(dad.id(), redone.currentExecutionId(), summaryOnly("고치기 전 보고"));
+        views.recordReport(dad.id(), redone.currentExecutionId(), summaryOnly("고치기 전 보고"));
         DelegatedSubtask resumed = running("[R5]");
-        store.recordReport(dad.id(), resumed.currentExecutionId(), summaryOnly("멈출 때 보고"));
+        views.recordReport(dad.id(), resumed.currentExecutionId(), summaryOnly("멈출 때 보고"));
         release("[R4]");
         release("[R5]");
         eventually(() -> subtasks.findById(redone.id()).orElseThrow().status().terminal()

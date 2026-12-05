@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -32,13 +32,13 @@ public class McpReportTool {
         + "kind 는 일 종류로 profile, resume, shopping, ledger, schedule, research 가운데 고르고 모르면 비운다. "
         + "next_action 은 사람이 이어서 할 단추(label, url), view 는 결과를 보러 갈 사이트(site, url)이고 url 은 https 만 쓴다. 결과 글은 따로 답으로 돌려준다.";
 
-    private final Subtasks subtasks;
+    private final WorkViews works;
 
 
     /** 보고를 저장하고 결과를 돌려준다. */
     public Map<String, Object> report(McpCaller caller, SubtaskReport raw) {
         ReportOutcome outcome = Objects.equals(caller.context().sessionId(), caller.context().rootSessionId())
-            ? subtasks.recordReport(caller.user().id(), caller.executionId(), raw)
+            ? works.recordReport(caller.user().id(), caller.executionId(), raw)
             : ReportOutcome.notSubtask();
         return switch (outcome.kind()) {
             case SAVED -> McpToolService.success("{\"saved\":true}");

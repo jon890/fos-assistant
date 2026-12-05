@@ -4,17 +4,13 @@ import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.purge.application.port.ConversationSubtaskPurge;
-import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
-import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.application.dto.WorkFinished;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
-import com.bifos.assistant.orchestration.config.SubtaskReportProperties;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
@@ -33,7 +29,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -45,7 +40,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * 하위 작업 줄을 저장하고 상태를 옮긴다(docs/features/agent/multi-task-card/design.md 의 「하위 작업 줄」, 「하위 작업의 상태」).
@@ -73,8 +67,6 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     private final DelegatedAsks asks;
     private final ApplicationEventPublisher events;
     private final BrowserTurns browserTurns;
-    private final SubtaskReportProperties reportProperties;
-    private final ObjectMapper json;
     private final Clock clock;
 
 
@@ -98,32 +90,6 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             log.info("같은 요청의 일이 먼저 저장됐다 userId={}", userId);
             return subtasks.findByCreateKey(keyOf(createKey, 0)).map(DelegatedSubtask::workId).orElseThrow(() -> ex);
         }
-    }
-
-
-    /**
-     * 맡은 에이전트의 보고를 검사하고 가려 그 하위 작업의 마지막 보고로 저장한다(docs/features/agent/multi-task-card/design.md 의
-     * 「맡은 에이전트의 결과 보고(PR2)」). 부른 실행이 그 줄의 지금 실행이고 줄이 돌고 있을 때만 저장한다.
-     *
-     * @param executionId 보고를 부른 실행
-     * @param raw 모델이 보낸 값 그대로의 보고
-     */
-    @Transactional
-    public ReportOutcome recordReport(Long userId, Long executionId, SubtaskReport raw) {
-        Long subtaskId = subtaskExecutions.findSubtaskId(executionId);
-        Optional<DelegatedSubtask> row = subtaskId == null ? Optional.empty() : subtasks.findById(subtaskId);
-        if (row.isEmpty() || !row.get().userId().equals(userId) || !executionId.equals(row.get().currentExecutionId())
-            || row.get().status() != SubtaskStatus.RUNNING) {
-            return ReportOutcome.notSubtask();
-        }
-        Optional<String> problem = reportProperties.rules().problem(raw);
-        if (problem.isPresent()) {
-            return ReportOutcome.invalid(problem.get());
-        }
-        String report = json.writeValueAsString(reportProperties.rules().clean(raw).recorded(executionId, clock.instant()));
-        SealedText sealed = texts.sealReport(row.get(), report);
-        return subtasks.recordReport(subtaskId, executionId, sealed.content(), sealed.keyId()) == 1
-            ? ReportOutcome.saved() : ReportOutcome.notSubtask();
     }
 
 
