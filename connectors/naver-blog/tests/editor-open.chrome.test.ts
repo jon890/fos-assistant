@@ -168,11 +168,14 @@ for (const scenario of failures) {
   });
 }
 
-test("문서 제목이 바뀌고 숨은 비밀번호 칸이 있어도 편집 칸이 있으면 글쓰기 화면으로 연다", async () => {
+test("문서 제목이 바뀌고 숨거나 투명한 비밀번호 칸이 있어도 편집 칸이 있으면 글쓰기 화면으로 연다", async () => {
   const page = await tab();
   await page.js(`(() => {document.title='private-account-page-title';
-    const input=document.createElement('input');input.type='password';input.style.display='none';
-    document.body.append(input);})()`);
+    const hidden=document.createElement('input');hidden.type='password';hidden.style.display='none';
+    const clear=document.createElement('input');clear.type='password';clear.style.opacity='0';
+    const wrap=document.createElement('div');wrap.style.opacity='0';
+    const nested=document.createElement('input');nested.type='password';wrap.append(nested);
+    document.body.append(hidden,clear,wrap);})()`);
   expect(await open(page)).toBe("ready");
 });
 

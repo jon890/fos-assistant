@@ -36,8 +36,10 @@ export async function probe(page: EditorPage, attempts: number) {
       frameCandidates += doc.querySelectorAll(${JSON.stringify(TITLE_SELECTOR)}).length;
     } catch { /* 다른 출처의 프레임은 읽지 않는다. */ }
   }
-  const shown = e => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden"; };
+  // 조상까지 투명하거나 숨은 칸은 보이지 않는 것으로 친다. 제목 칸 판정(fieldCandidates)과 같은 기준이다.
+  const shown = e => { const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 &&
+      e.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true}); };
   const password = docs.some(d => [...d.querySelectorAll('input[type=password]')].slice(0, 20).some(shown));
   const writable = docs.some(d => !!d.querySelector('[contenteditable]:not([contenteditable=false])'));
   const page = password ? "login" :
