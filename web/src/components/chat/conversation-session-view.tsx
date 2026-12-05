@@ -124,7 +124,7 @@ export function ConversationSessionView({
   const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
   const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
-  const { presence, line, float, inset } = useRoomChrome({
+  const { line, header, inset } = useRoomChrome({
     notFound,
     settling,
     startScreen,
@@ -141,7 +141,8 @@ export function ConversationSessionView({
   return (
     <section className={cn("relative flex h-full min-h-0 min-w-0", inset)}>
       {startScreen ? null : <h1 className="sr-only">대화</h1>}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* 띄운 머리 줄의 위치 기준이다. 넓은 화면에서 옆 패널을 열어도 대화 열 위에만 떠 패널을 덮지 않는다. */}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* 비어 있는 기본 대화도 머리 줄을 둔다. 휴대폰과 목적을 모를 때는 숨기고 기본 대화면 위 막대가 같은 줄과 단추를 보인다. */}
         {(!startScreen || room) && (
           <ConversationHeader
@@ -151,9 +152,9 @@ export function ConversationSessionView({
             agentName={agentPending ? null : currentAgent?.name}
             progress={todo.progress}
             hideOnMobile={room || currentConversation === undefined}
-            {...(room
-              ? { room, line, assistantName, face: face.look!, presence, float }
-              : {})}
+            {...header}
+            assistantName={assistantName}
+            face={face.look ?? undefined}
           />
         )}
         {room ? <RoomTopBar line={line} /> : null}

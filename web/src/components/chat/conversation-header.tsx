@@ -7,7 +7,7 @@ import type { AgentIdentity } from "@/components/agent/agent-badge";
 import { agentLabel } from "@/lib/format";
 import {
   AssistantPresence,
-  PresenceFade,
+  PresenceVeil,
 } from "@/components/shell/assistant-presence";
 import type {
   PresenceFloat,
@@ -35,7 +35,7 @@ type Props = {
   face?: FaceLook;
   /** 기본 대화의 가운데 묶음을 보일지다. 위 막대와 같은 값이다 */
   presence?: ShellPresence;
-  /** 기본 대화의 가운데 묶음 모양과 누르는 동작이다. 위 막대와 같은 값이다 */
+  /** 기본 대화의 위쪽 배치와 누르는 동작이다. 위 막대와 같은 값이다 */
   float?: PresenceFloat;
 };
 
@@ -48,11 +48,11 @@ export function ConversationHeader(props: Props) {
 }
 
 /**
- * 기본 대화의 머리 줄이다. 예전 높이(45px, 단추 자리 32px 와 아래 여백, 선) 한 줄이다. 오른쪽 끝에 있던 「할 일」 단추는 메인 내비게이션의
- * 「할 일」 곳으로 옮겼고(todo-screen spec REQ6) 그 자리는 높이만 지킨다.
- * 가운데 비서 묶음은 레이아웃 흐름 밖에서 머리 줄 위에 겹쳐 띄워 대화 영역을 밀어내지 않는다
- * (docs/features/chat/assistant-presence/spec.md 의 DECISION25). 좌우에 같은 폭을 비워 묶음의 가운데가 머리 줄 가운데와 같다.
- * 이력을 읽는 동안과 새 대화 화면(`start`)은 묶음을 그리지 않는다(스펙 DECISION21). 높이는 묶음과 상관없이 같다.
+ * 기본 대화의 위쪽이다. 머리 줄 없이 대화가 위 끝까지 올라가고, 위쪽 84px 만 흐림과 바탕색 그러데이션으로 옅게 덮은 위에
+ * 가운데 비서 묶음이 떠 있다(docs/features/chat/assistant-presence/spec.md 의 DECISION26). 오른쪽 위에 떠 있던 「할 일」 단추는
+ * 없앴고 메인 내비게이션의 「할 일」 곳이 대신한다(todo-screen spec REQ6, 사용자 2026-12-05).
+ * 레이아웃 흐름 밖이라 대화 영역을 밀어내지 않고, 묶음이 아닌 곳은 누르기를 대화로 통과시킨다. 좌우에 같은 폭을 비워 묶음의
+ * 가운데가 대화 화면 가운데와 같다. 이력을 읽는 동안과 새 대화 화면(`start`)은 묶음을 그리지 않는다(스펙 DECISION21).
  */
 function RoomHeader({
   hideOnMobile,
@@ -66,27 +66,23 @@ function RoomHeader({
     <div
       data-testid="header-bar"
       className={cn(
-        "relative flex min-w-0 items-center justify-end border-b border-border pb-3",
+        "pointer-events-none absolute inset-x-0 top-0 z-30 h-[84px]",
         hideOnMobile && "max-md:hidden",
       )}
     >
+      {presence === "start" ? null : <PresenceVeil />}
       {presence === "shown" && face ? (
-        <>
-          <PresenceFade className="h-8" />
-          <AssistantPresence
-            data-testid="header-presence"
-            className="absolute inset-x-16 -top-4"
-            look={face}
-            title={assistantName}
-            line={line}
-            compact={float?.compact}
-            onOpen={float?.onOpen}
-            faceTestId="header-assistant-face"
-            titleTestId="header-assistant-name"
-          />
-        </>
+        <AssistantPresence
+          data-testid="header-presence"
+          className="absolute inset-x-16 top-1"
+          look={face}
+          title={assistantName}
+          line={line}
+          onOpen={float?.onOpen}
+          faceTestId="header-assistant-face"
+          titleTestId="header-assistant-name"
+        />
       ) : null}
-      <div aria-hidden="true" className="min-h-8" />
     </div>
   );
 }
