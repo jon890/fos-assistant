@@ -256,6 +256,18 @@ test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연�
   expect(section).toContain("사용자에게 프로필 주소나 저장소 링크를 묻지 않는다.");
 });
 
+test("LinkedIn 반영은 저장을 넘기기 카드로 넘기지 않고 선택 카드로 묻고, 맡겨져 돌면 질문을 결과 끝에 남긴다", () => {
+  // 실측(2026-12-05): 맡긴 지시의 「승인 카드로 요청」 을 따라 커리어 담당이 헤드라인 「저장」 을 handoff_required 로 넘겼다.
+  const connector = readFileSync(join(agentRoot, "career-connector", "SKILL.md"), "utf8");
+  const section = connector.split("## LinkedIn 프로필 반영")[1]?.split("\n## ")[0] ?? "";
+  expect(section).toContain("「저장」 에 `handoff_required` 를 쓰지 않는다.");
+  expect(section).toContain("넘기기 카드는 사용자가 「내 브라우저」 에서 단추를 직접 누르게 하는 것이고 승인 카드가 아니다.");
+  expect(section).toContain("맡긴 지시에 「승인 카드로 요청」 처럼 다른 확인 방법이 적혀 있어도 이 순서를 따른다.");
+  expect(section).toContain("`handoff_required` 없이 부른 「저장」 이 사이트가 사람 몫으로 표시한 단추라");
+  expect(section).toContain("7번의 질문을 결과 끝에 남기고 실행을 끝낸다.");
+  expect(section).toContain("승인 카드나 넘기기 카드를 띄워 대신하지 않는다.");
+});
+
 test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신하지 않는다", () => {
   // 실측(2026-11-23): `collect` 가 죽은 뒤 `finalize` 를 부르고, 그것도 실패하자 웹 검색으로 공고를 찾았다.
   for (const name of agentSkillNames) {
