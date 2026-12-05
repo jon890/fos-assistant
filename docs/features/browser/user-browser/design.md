@@ -170,7 +170,7 @@ state = { phase: "waiting" } | { phase: "watching", base: string } | { phase: "o
 
 넘기지 않는 것:
 
-- 탭을 열지 않는 확인 도구(`check_shopping_login`, `session_status`)의 로그인 없음. 사람이 볼 탭이 없다. 지금처럼 오류다
+- 탭을 열지 않는 확인 도구(`session_status`)의 로그인 없음. 사람이 볼 탭이 없다. 지금처럼 오류다. `check_shopping_login` 은 로그인이 없을 때만 로그인 화면 탭을 열어 로그인 넘기기로 끝낸다
 - 입력 오류, 없음(`NOT_FOUND`), 일시 장애. 사람이 그 화면에서 풀 것이 없다. 탭을 닫는다
 - 전체 제한 시간을 넘긴 실패. 지금처럼 일시 장애다
 - 블로그의 저장 작업(`save_draft`, `overwrite_draft`). 작업 프로세스가 탭을 갖고 결과는 `draft_job` 이 읽으므로 넘길 탭을 서버 프로세스가 모른다. 블로그는 보안 문자와 봇 탐지를 따로 가르지 않는다(로그인 호스트로 넘어간 화면은 모두 로그인이다)
