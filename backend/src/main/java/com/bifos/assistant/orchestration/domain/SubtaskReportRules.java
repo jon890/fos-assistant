@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.domain;
 
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -9,7 +10,7 @@ import java.util.Optional;
  * 맡은 에이전트의 보고를 검사하고 가린다(docs/features/agent/multi-task-card/design.md 의 「맡은 에이전트의 결과 보고(PR2)」).
  *
  * <p>가림은 두 겹이다. 모델이 {@code sensitive} 로 표시한 칸과, 전후 값이 비밀값 규칙이나 개인 식별 값 형식에 걸린 칸은 전과 후를 버린다. 그 밖의 글은
- * 걸린 부분만 가린다(spec DECISION44, DECISION57). 단추 주소는 고칠 수 없으므로 {@code https} 가 아니거나 개인 식별 값, 비밀 이름 값이 있으면 그 단추를
+ * 걸린 부분만 가린다(spec DECISION44, DECISION57). 이름에 계좌나 카드가 든 칸도 전과 후를 버린다. 단추 주소는 고칠 수 없으므로 {@code https} 가 아니거나 개인 식별 값, 비밀 이름 값이 있으면 그 단추를
  * 버린다. 주소에는 긴 글자 규칙을 쓰지 않는다. 문서 주소의 긴 id 가 걸려 정상 단추가 사라지기 때문이다.
  *
  * @param summaryMaxChars 결과 한 줄의 길이 상한
@@ -27,6 +28,9 @@ public record SubtaskReportRules(
 
 
     private static final String ELLIPSIS = "…";
+
+    /** 이름에 이 낱말이 든 칸은 전후 값을 버린다. 붙여 쓴 계좌번호처럼 형식으로 알 수 없는 값을 모델이 표시하지 않았을 때를 막는 안전 경계다. */
+    private static final List<String> SENSITIVE_NAMES = List.of("계좌", "카드");
     private static final String HTTPS = "https://";
 
     /** 다시 불러야 하는 까닭과 고칠 방법이다. 받아도 되면 빈 값이다. */
@@ -65,7 +69,7 @@ public record SubtaskReportRules(
 
 
     private SubtaskReport.Field field(SubtaskReport.Field raw) {
-        boolean sensitive = raw.sensitive() || leaks(raw.before()) || leaks(raw.after());
+        boolean sensitive = raw.sensitive() || namesSensitive(raw.name()) || leaks(raw.before()) || leaks(raw.after());
         return new SubtaskReport.Field(
             hide(raw.name(), fieldNameMaxChars),
             sensitive ? null : clip(trimmed(raw.before()), fieldValueMaxChars),
@@ -90,6 +94,11 @@ public record SubtaskReportRules(
     }
 
 
+    private static boolean namesSensitive(String name) {
+        return name != null && SENSITIVE_NAMES.stream().anyMatch(name::contains);
+    }
+
+
     /** 비밀값 규칙이나 개인 식별 값 형식에 걸리는가. */
     private static boolean leaks(String text) {
         return text != null && (PersonalDataPatterns.found(text) || !ToolDetailRedactor.redactPlain(text).equals(text));
@@ -107,8 +116,8 @@ public record SubtaskReportRules(
         if (text == null || text.length() <= max) {
             return text;
         }
-        int end = max - 1;
-        if (Character.isHighSurrogate(text.charAt(end - 1))) {
+        int end = Math.max(0, max - 1);
+        if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) {
             end--;
         }
         return text.substring(0, end) + ELLIPSIS;

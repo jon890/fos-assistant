@@ -20,7 +20,9 @@ class PersonalDataPatternsTest {
         "9001011234568",
         "4111-1111-1111-1111",
         "4111111111111111",
-        "110-123-456789"})
+        "3782-822463-10005",
+        "110-123-456789",
+        "110 123 456789"})
     @DisplayName("이메일, 전화번호, 주민등록번호, 카드 번호, 계좌번호 형식을 찾는다")
     void findsPersonalData(String text) {
         assertThat(PersonalDataPatterns.found(text)).isTrue();
@@ -37,8 +39,9 @@ class PersonalDataPatternsTest {
         "바코드 8801234567893",
         "4111111111111112",
         "번호 9901012345678901",
+        "붙여 쓴 계좌 110123456789",
         "LinkedIn 헤드라인"})
-    @DisplayName("금액, 날짜, 긴 주문 번호, 바코드, Luhn 이 틀린 숫자, 더 긴 숫자 안의 일부는 찾지 않는다")
+    @DisplayName("금액, 날짜, 긴 주문 번호, 바코드, Luhn 이 틀린 숫자, 더 긴 숫자 안의 일부는 찾지 않는다. 붙여 쓴 계좌번호는 바코드와 구분할 수 없어 형식으로 잡지 않는다")
     void ignoresAmountsDatesAndLongNumbers(String text) {
         assertThat(PersonalDataPatterns.found(text)).isFalse();
     }

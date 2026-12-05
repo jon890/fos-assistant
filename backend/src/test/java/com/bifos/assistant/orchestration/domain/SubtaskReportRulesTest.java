@@ -82,6 +82,29 @@ class SubtaskReportRulesTest {
 
 
     @Test
+    @DisplayName("이름에 계좌나 카드가 든 칸은 붙여 쓴 번호여도 전후를 버린다")
+    void dropsValuesOfAccountAndCardNamedFields() {
+        SubtaskReport cleaned = RULES.clean(report("끝", List.of(
+            field("환불 계좌", null, "110123456789", "applied", false),
+            field("결제 카드", null, "끝자리 1234", "applied", false))));
+
+        assertThat(cleaned.fields()).allSatisfy(field -> {
+            assertThat(field.sensitive()).isTrue();
+            assertThat(field.after()).isNull();
+        });
+    }
+
+
+    @Test
+    @DisplayName("상한이 1 이어도 자르기가 실패하지 않는다")
+    void clipsWithTinyLimit() {
+        SubtaskReportRules tiny = new SubtaskReportRules(1, 1, 1, 1, 1, 1, 2048, 12);
+
+        assertThat(tiny.clean(report("가나다", List.of())).summary()).isEqualTo("…");
+    }
+
+
+    @Test
     @DisplayName("반영하지 않은 칸이 있으면 pending 이다")
     void pendingWhenAnyFieldIsNotApplied() {
         assertThat(report("끝", List.of(field("a", null, null, "applied", false))).pending()).isFalse();

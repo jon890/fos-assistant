@@ -31,10 +31,15 @@ public final class PersonalDataPatterns {
     /** 주민등록번호와 외국인등록번호다. 붙여 쓴 모양은 검증 숫자까지 맞을 때만 잡는다. */
     private static final Pattern RESIDENT = Pattern.compile("(?<!\\d)(\\d{2})(\\d{2})(\\d{2})([- ]?)([1-8])(\\d{6})(?!\\d)");
 
-    private static final Pattern CARD = Pattern.compile("(?<![\\d-])(?:\\d{4}[- ]\\d{4}[- ]\\d{4}[- ]\\d{4}|\\d{15,16})(?![\\d-])");
+    /** 4자리 넷으로 나눈 카드 번호, 4-6-5 로 나눈 15자리 카드 번호, 붙여 쓴 15, 16자리다. Luhn 이 맞을 때만 잡는다. */
+    private static final Pattern CARD = Pattern.compile(
+        "(?<![\\d-])(?:\\d{4}[- ]\\d{4}[- ]\\d{4}[- ]\\d{4}|\\d{4}[- ]\\d{6}[- ]\\d{5}|\\d{15,16})(?![\\d-])");
 
-    /** 하이픈으로 나눈 계좌번호다. 숫자만 10에서 14자리일 때 잡는다. */
-    private static final Pattern ACCOUNT = Pattern.compile("(?<![\\d-])\\d{2,6}(?:-\\d{2,7}){2,3}(?![\\d-])");
+    /**
+     * 하이픈이나 공백 한 가지로 나눈 계좌번호다. 날짜 뒤 시각처럼 섞어 나눈 숫자는 잡지 않는다. 숫자만 10에서 14자리일 때 잡는다. 붙여 쓴 계좌번호는 바코드, 주문 번호와 구분할 수 없어 잡지 않는다. 그 칸은
+     * {@code SubtaskReportRules} 가 칸 이름으로 가린다.
+     */
+    private static final Pattern ACCOUNT = Pattern.compile("(?<![\\d-])\\d{2,6}([- ])\\d{2,7}(?:\\1\\d{2,7}){1,2}(?![\\d-])");
 
     private static final int[] RESIDENT_WEIGHTS = {2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5};
     private static final int ACCOUNT_MIN_DIGITS = 10;
