@@ -78,6 +78,7 @@
     "attention": "proactive",
     "briefing-lines": "proactive",
     "proactive": "proactive",
+    "resume-yesterday": "proactive",
     "schedule": "proactive",
     "spending-review": "proactive",
     "user-needs": "proactive",

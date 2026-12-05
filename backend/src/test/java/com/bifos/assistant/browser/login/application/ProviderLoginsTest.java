@@ -142,7 +142,7 @@ class ProviderLoginsTest {
         SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs);
         steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, screen, fill);
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
-        LoginCards cards = new LoginCards(driver, screen, saved, sites);
+        LoginCards cards = new LoginCards(driver, screen, saved, sites, new LoginWaits(driver, Clock.systemUTC()));
         logins = new BrowserLogins(driver, screen, watcher, saved, cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
             captured = call.getArgument(2);

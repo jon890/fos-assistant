@@ -130,13 +130,28 @@ MCP 서버 이름은 `naver-blog` 다.
 6. 목록 응답을 다시 받아 `autosave_check` 를 만든다
 
 까닭을 구분하지 못한 실패 뒤에는 브라우저의 네이버 로그인 쿠키를 한 번 더 본다. 쿠키가 없으면 `NAVER_BLOG_UNAVAILABLE` 대신 `NAVER_BLOG_LOGIN_REQUIRED` 다. 읽는 도중 세션이 끝나면 목록 응답이 로그인 화면으로 넘어가 모양 오류로만 보이기 때문이다.
-쿠키는 남았는데 서버 쪽 세션만 끝난 경우는 구분하지 못한다. 발행 설정이나 카테고리 목록을 열지 못해 화면 진단을 읽은 실패는 `NAVER_BLOG_EDITOR_CHANGED` 고, 그 밖의 실패는 `NAVER_BLOG_UNAVAILABLE` 이다.
+쿠키는 남았는데 서버 쪽 세션만 끝난 경우는 구분하지 못한다. 글쓰기 화면 대신 예상 밖 화면이 떠 있던 실패는 `NAVER_BLOG_PAGE_CHANGED`(아래 "화면 판정"), 발행 설정이나 카테고리 목록을 열지 못해 화면 진단을 읽은 실패는 `NAVER_BLOG_EDITOR_CHANGED` 고, 그 밖의 실패는 `NAVER_BLOG_UNAVAILABLE` 이다.
+
+### 화면 판정
+
+글쓰기 탭이 어떤 화면인지는 사이트 주소나 문서 제목이 아니라 어느 사이트에나 있는 구조로 나눈다([모델 판단을 구조로 정하는 범위](../../../code-architecture.md#모델-판단을-구조로-정하는-범위)).
+
+| 화면 | 알아보는 구조 | 결과 |
+| --- | --- | --- |
+| 로그인 | 최상위 문서나 같은 출처 프레임에 보이는 비밀번호 칸이 있다 | 편집기 오류 `login_required`. 읽기 도구는 탭을 남긴 로그인 넘기기다 |
+| 글쓰기 | 글을 쓸 수 있는 칸(`contenteditable`)이나 제목 칸, 편집기 객체, 입력 버퍼 프레임이 있다 | 제목 칸이 준비되기를 기다린다 |
+| 예상 밖 | 둘 다 없는 채로 열기 시간(40초)이 끝났다 | 편집기 오류 `editor_failed` 와 진단 `unexpected_page`. 읽기 도구는 탭을 닫고 `NAVER_BLOG_PAGE_CHANGED` 다 |
+
+예상 밖 화면은 글을 읽지 않고 보이는 입력 칸과 글자가 있는지만 보아 `error.screen` 에 담는다. 비밀번호가 아닌 입력 칸이 보이면 `form`(본인 확인, 기기 확인일 수 있다), 글자만 있으면 `notice`(공지, 점검, 오류 안내일 수 있다), 둘 다 없으면 `blank` 다. 무엇을 안내할지는 작업 지식 `naver-blog` 의 `access` 절이 갖는다.
+예상 밖 화면을 사람에게 넘기지 않는 것은 사용자 결정이다(2026-12-05, 사람이 도와야 하는 지점 스펙 DECISION22 를 그대로 둔다). 편집기가 없는 화면이라 자동저장 걱정은 없지만, 블로그는 로그인 화면만 넘긴다.
+
+승인한 글을 편집기에 넣는 선택자(제목 칸, 본문 문단, 사진과 스티커와 장소 단추, 발행 설정의 카테고리와 태그, 저장 단추)는 남긴다. 승인한 내용이 그대로 들어갔는지 대조하는 안전 경계이고, 저장 작업은 비서 없이 돌기 때문이다(사용자 결정 2026-12-05). 화면의 생김새와 조작 차례, 알림 대처는 작업 지식 `naver-blog` playbook 의 `screen-flow`, `blocks`, `handoff` 절에 적는다.
 
 ### 화면 넘기기
 
-읽기 도구(`list_drafts`, `list_categories`, `read_draft`)의 글쓰기 탭이 로그인 화면(캡차, 기기 인증 포함)으로 넘어가면 그 탭을 남기고 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code": "NAVER_BLOG_LOGIN_REQUIRED", "need": "login", "tab"}}` 로 끝난다([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md)). fos-ctx 가 알려 대화에 카드와 알림이 뜬다. 남긴 탭의 id 는 MCP 서버 프로세스 메모리에만 있고 다음 읽기가 새 탭을 열기 전에 닫는다.
+읽기 도구(`list_drafts`, `list_categories`, `read_draft`)의 글쓰기 탭이 로그인 화면(보이는 비밀번호 칸이 있는 화면)으로 넘어가면 그 탭을 남기고 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code": "NAVER_BLOG_LOGIN_REQUIRED", "need": "login", "tab"}}` 로 끝난다([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md)). fos-ctx 가 알려 대화에 카드와 알림이 뜬다. 남긴 탭의 id 는 MCP 서버 프로세스 메모리에만 있고 다음 읽기가 새 탭을 열기 전에 닫는다.
 사람이 「직접 할게요」 로 브라우저를 쥔 동안에는 `NAVER_BLOG_BROWSER_IN_USE` 와 탭을 비울 수 있는 넘기기 `need: "human_browser"` 로 끝난다([ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md)).
-넘기지 않는 것은 탭을 연 적 없는 `session_status`, 탭을 닫은 뒤 쿠키로 가린 로그인 없음, 글이 들어 있는 편집기를 남기게 되는 편집기 실패(`NAVER_BLOG_EDITOR_CHANGED`), 작업 프로세스가 탭을 갖는 저장 작업이다. 흐름과 까닭은 [사람이 도와야 하는 지점 설계](../../browser/user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」 가 갖는다.
+넘기지 않는 것은 탭을 연 적 없는 `session_status`, 탭을 닫은 뒤 쿠키로 가린 로그인 없음, 예상 밖 화면(`NAVER_BLOG_PAGE_CHANGED`), 글이 들어 있는 편집기를 남기게 되는 편집기 실패(`NAVER_BLOG_EDITOR_CHANGED`), 작업 프로세스가 탭을 갖는 저장 작업이다. 흐름과 까닭은 [사람이 도와야 하는 지점 설계](../../browser/user-browser/design.md)의 "PR2 넘기기 어휘 확장과 블로그 넘기기" 가 갖는다.
 
 `autosave_check` 는 읽기 앞뒤 목록을 견준 관측값이다. 뒤 목록을 읽지 못하면 `null` 이다.
 
@@ -436,6 +451,7 @@ CDP 명령 실패와 중단은 기존 오류 문장을 유지하고, 작업 전�
 | `NAVER_BLOG_DRAFT_NOT_FOUND` | `invalid_input` | 그 `draft_id` 의 글이 임시저장 목록에 없다 |
 | `NAVER_BLOG_EDITOR_IN_USE` | `unavailable` | 글쓰기 화면에 「작성 중인 글이 있습니다」 알림이 떠 있거나 새 탭의 편집기에 쓰던 글이 남아 있어 글을 불러오지 않았다 |
 | `NAVER_BLOG_EDITOR_CHANGED` | `unavailable` | 쿠키는 있는데 `list_categories` 가 발행 설정 열기, 카테고리 선택기 누르기, 목록 표시 기다리기 가운데 한 단계에서 실패했다. 네이버 화면이 바뀌었거나 다른 것이 덮고 있을 수 있다. 시간 초과와 중단은 제외한다. 사용자가 카테고리 이름을 말했으면 그 이름으로 `render_draft` 를 이어 가도 된다 |
+| `NAVER_BLOG_PAGE_CHANGED` | `unavailable` | 쿠키는 있는데 읽기 도구의 글쓰기 탭에 비밀번호 칸도 글을 쓸 칸도 없는 화면이 열기 시간 끝까지 떠 있었다. 탭은 닫고, `error.screen` 에 화면 모양(`form`, `notice`, `blank`)을 담는다 |
 | `NAVER_BLOG_LOGIN_REQUIRED` | `credential_rejected` | 브라우저에 네이버 로그인 쿠키가 없다. 읽기 도구가 로그인 화면을 만났거나, 까닭을 모르게 실패한 뒤 쿠키가 없을 때도 이 코드다 |
 | `NAVER_BLOG_BUSY` | `unavailable` | 그 블로그에 돌고 있는 작업이 있다. 새 글 저장, 덮어쓰기, 읽기 도구 모두 이 코드로 거절한다 |
 | `NAVER_BLOG_BROWSER_UNREACHABLE` | `unavailable` | 중계에 닿지 않거나, 브라우저를 켜지 못했다(동시 수가 찼다). 중계가 404, 502, 503 을 주거나 중계 주소가 비었을 때도 이 코드다 |
