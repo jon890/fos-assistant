@@ -3,6 +3,7 @@ package com.bifos.assistant.agent;
 import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
+import com.bifos.assistant.agent.application.AgentRegistrationService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
 import com.bifos.assistant.quality.application.EvaluationUserService;
@@ -49,6 +50,7 @@ import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.application.UserIds;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -104,18 +106,19 @@ class AgentApiBaseUrlUpdateTest {
 
     private final AgentAdminController controller = new AgentAdminController(
         new AgentAdminService(
-            agents,
-            users,
-            lifecycle,
-            endpointProbe,
-            mock(AgentConnectorBindings.class),
-            new AgentRuntimeSetting(new AgentRuntimes(List.of())),
-            mock(EvaluationUserService.class),
-            mock(AgentDefaultToolsets.class),
-            TestAgentProfileChanges.passthrough()),
-        currentUser,
-        mock(AgentCapabilitiesReader.class),
-        mock(PrimaryAgents.class));
+            new AgentRegistrationService(
+                agents,
+                lifecycle,
+                endpointProbe,
+                mock(AgentConnectorBindings.class),
+                new AgentRuntimeSetting(new AgentRuntimes(List.of())),
+                mock(AgentDefaultToolsets.class),
+                TestAgentProfileChanges.passthrough(),
+                new UserIds(users),
+                mock(AgentCapabilitiesReader.class),
+                mock(PrimaryAgents.class)),
+            mock(EvaluationUserService.class)),
+        currentUser);
 
     private Agent agent;
 
