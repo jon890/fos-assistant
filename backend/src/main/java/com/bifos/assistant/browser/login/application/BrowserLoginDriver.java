@@ -112,7 +112,7 @@ public class BrowserLoginDriver {
                 created = targets.create(browser.cdp(), "about:blank").id();
                 guard = loginHold.guard(userId, created);
                 LoginForm form = load(browser, created, url.get());
-                return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard), url.get()));
+                return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard), url.get(), stuckTab));
             } catch (RuntimeException ex) {
                 log.warn("login tab open failed kind={}", ex.getClass().getSimpleName());
                 closeQuietly(browser, created);
