@@ -26,6 +26,7 @@ import {
   requestChain,
   requestRoot,
   type RequestLinks,
+  type ResumeEvent,
 } from "@/lib/request-links";
 import { BrowserCard } from "./browser-card";
 import { RequestCard } from "./request-card";
@@ -54,7 +55,7 @@ export function useBrowserCards({
   activity,
   liveExecutionId,
   handoffs,
-  resumedFrom = [],
+  resumes = [],
   approvals,
   onGivenBack,
 }: {
@@ -67,8 +68,8 @@ export function useBrowserCards({
   liveExecutionId: number | null;
   /** 그 대화의 열린 넘기기다. `originExecutionId` 가 그 넘기기를 띄운 트리의 루트다 */
   handoffs: Handoff[];
-  /** 이 화면에서 「다 했어요」 로 이어 가게 닫은 넘기기를 띄운 실행이다. 그 뒤 처음 보이는 실행을 그 요청 카드에 묶는다 */
-  resumedFrom?: readonly number[];
+  /** 이 화면에서 「다 했어요」 로 닫은 넘기기다. 그 뒤 처음 보이는 실행을 그 넘기기를 띄운 요청 카드에 묶는다 */
+  resumes?: readonly ResumeEvent[];
   approvals: ConnectorAction[];
   /** 카드의 원격 화면에서 「돌려주기」 를 누른 뒤 부른다. 열린 넘기기가 있으면 대화를 이어 간다 */
   onGivenBack?: () => void;
@@ -88,26 +89,23 @@ export function useBrowserCards({
   const live = sending ? liveExecutionId : null;
   // 넘기기를 마친 뒤 이어 간 실행은 처음 요청 카드에 묶는다(chat-service-connection spec DECISION98). 판정은 `@/lib/request-links` 가 갖는다.
   const [links, setLinks] = useState<RequestLinks>(NO_LINKS);
-  const [expired, setExpired] = useState<ReadonlySet<number>>(new Set());
-  const linked = linkRequests(links, turns, live, resumedFrom, expired);
+  const [expired, setExpired] = useState<ReadonlySet<string>>(new Set());
+  const linked = linkRequests(links, turns, live, resumes, expired);
   if (linked.changed) setLinks(linked.links);
   const { follows } = linked.links;
-  const waitingKey = linked.waiting.join(",");
+  const waitingKey = linked.waiting.map((event) => event.key).join(",");
   // 기다리는 시간 안에 이어 간 실행이 보이지 않으면 그 요청 카드를 접는다.
   useEffect(() => {
     if (!waitingKey) return;
     const timer = window.setTimeout(
-      () =>
-        setExpired(
-          (prev) => new Set([...prev, ...waitingKey.split(",").map(Number)]),
-        ),
+      () => setExpired((prev) => new Set([...prev, ...waitingKey.split(",")])),
       RESUME_WAIT_MS,
     );
     return () => window.clearTimeout(timer);
   }, [waitingKey]);
   const rootOf = (executionId: number) => requestRoot(follows, executionId);
   const chainOf = (root: number) => requestChain(follows, root);
-  const awaiting = new Set(linked.waiting);
+  const awaiting = new Set(linked.waiting.map((event) => event.origin));
 
   const usesOf = (executionId: number): ToolUse[] => {
     if (executionId === live)
