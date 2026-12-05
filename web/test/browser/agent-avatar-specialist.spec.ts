@@ -9,7 +9,7 @@ import type { Locator, Page, Route, TestInfo } from "../../node_modules/@playwri
  * 카드 응답을 다시 읽게 할 때는 화면이 앞으로 돌아온 사건(`visibilitychange`)을 보낸다. 휴대폰 폭은 스펙대로 360px 이다.
  */
 
-/** 이모지를 고르지 않은 전문 에이전트다. 배지는 이름 첫 글자다 */
+/** 이모지를 고르지 않은 전문 에이전트다. 배지 없는 색 젤리다(assistant-presence spec DECISION5) */
 const SHOPPING = { code: "shopping", name: "쇼핑 담당", icon: null, color: null };
 const SHOPPER = { code: "shopper", name: "쇼핑 담당", icon: "🛍️", color: "ROSE" };
 const RESULT_MESSAGE_ID = 92_000_001;
@@ -159,9 +159,10 @@ test.describe("움직임을 켠 브라우저", () => {
 
     const inline = page.getByTestId("task-card");
     const jelly = inline.getByTestId("task-avatar");
-    // 도는 도구를 모르면 생각 중이다. 이모지 없는 에이전트는 이름 첫 글자 배지를 단다(스펙 DECISION1).
+    // 도는 도구를 모르면 생각 중이다. 이모지 없는 에이전트는 배지 없는 색 젤리다(assistant-presence spec DECISION5).
     await expectLook(jelly, "thinking", "loop");
-    await expect(inline.getByTestId("agent-avatar-badge")).toHaveText("쇼");
+    await expect(inline.getByTestId("agent-avatar-badge")).toHaveCount(0);
+    await expect(inline.locator(".agent-avatar")).toHaveClass(/jelly-tint-/);
 
     started.open();
     await expectLook(jelly, "browser", "loop");

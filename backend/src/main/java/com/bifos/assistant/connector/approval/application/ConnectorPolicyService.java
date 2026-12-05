@@ -44,6 +44,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.worklog.domain.WorkLogUnavailable;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -109,6 +110,7 @@ public class ConnectorPolicyService {
     private final ConnectorApprovalRows approvalRows;
     private final ConnectorFinancialIntake financial;
     private final ConnectorPaymentContexts paymentContexts;
+    private final TaskKnowledgeTrail taskKnowledgeTrail;
 
 
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 만들고, 검사가 시각을 고정하게 Clock 을 받는 생성자를 따로 둔다.
@@ -128,6 +130,7 @@ public class ConnectorPolicyService {
         ConnectorApprovalRows approvalRows,
         ConnectorFinancialIntake financial,
         ConnectorPaymentContexts paymentContexts,
+        TaskKnowledgeTrail taskKnowledgeTrail,
         PlatformTransactionManager transactionManager) {
         this(
             actions,
@@ -144,6 +147,7 @@ public class ConnectorPolicyService {
             approvalRows,
             financial,
             paymentContexts,
+            taskKnowledgeTrail,
             transactionManager,
             Clock.systemUTC());
     }
@@ -164,6 +168,7 @@ public class ConnectorPolicyService {
         ConnectorApprovalRows approvalRows,
         ConnectorFinancialIntake financial,
         ConnectorPaymentContexts paymentContexts,
+        TaskKnowledgeTrail taskKnowledgeTrail,
         PlatformTransactionManager transactionManager,
         Clock clock) {
         this.actions = actions;
@@ -179,6 +184,7 @@ public class ConnectorPolicyService {
         this.approvalRows = approvalRows;
         this.financial = financial;
         this.paymentContexts = paymentContexts;
+        this.taskKnowledgeTrail = taskKnowledgeTrail;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -336,6 +342,9 @@ public class ConnectorPolicyService {
                 return ConnectorPolicyAnswer.blocked(bindingPendingMessage(binding).text(), ConnectorPolicyAnswer.CONNECTION_NOTE);
             }
             // 결제 넘기기 맥락을 선언한 도구는 허용할 때 그 대화의 마지막 결제 넘기기를 싣는다. 다시 오기(replayed)는 싣지 않는다.
+            if (passed) {
+                taskKnowledgeTrail.visitConnector(origin.id(), connection.connectorId());
+            }
             return paymentContexts.attach(answer(saved), declared, origin, connection.connectorId());
         } catch (DataIntegrityViolationException ex) {
             // 같은 호출이 동시에 와 유니크 제약에 걸렸다. 먼저 저장된 줄의 판정을 그대로 돌려준다.

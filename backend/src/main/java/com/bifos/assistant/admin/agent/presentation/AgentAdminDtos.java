@@ -11,6 +11,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -61,6 +62,8 @@ public final class AgentAdminDtos {
      * @param runtime 이 에이전트의 새 실행이 도는 런타임. 관리자 전용 값이라 사용자 응답에는 넣지 않는다
      * @param connectorRemoved 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록에서만 채우고 생성과 수정 응답은 거짓이다. 어느 플러그인인지는
      * 싣지 않는다. 관리자도 남의 에이전트의 연결은 보지 않는다
+     * @param primary 이 에이전트가 주인의 기본 비서다. 사용자 목록의 {@code primary}(요청자의 기본 비서)와 달리 주인을 기준으로 한다. 관리자
+     * 영역이 다른 사용자의 비서를 살구빛으로 그리고 이모지와 색 고르기를 숨기는 데 쓴다. 만들기 응답은 늘 거짓이다
      */
     public record AdminAgentView(
         Long id,
@@ -78,22 +81,33 @@ public final class AgentAdminDtos {
         String icon,
         String color,
         String runtime,
-        boolean connectorRemoved) {
+        boolean connectorRemoved,
+        boolean primary) {
+        /** 만들기 응답이다. 만들기는 허용 목록이 쥔 profile 을 받지 않으므로 기본 비서가 아니다. */
         static AdminAgentView from(Agent agent) {
-            return from(agent, false);
+            return from(agent, false, false);
         }
 
 
-        /** 관리 목록이다. 할 수 있는 일 가운데 플러그인이 없어졌는지만 쓴다. */
-        static List<AdminAgentView> list(List<Agent> agents, Map<Long, AgentCapabilities> capabilities) {
+        /** 관리 목록이다. 할 수 있는 일 가운데 플러그인이 없어졌는지만 쓴다. {@code primaryIds} 는 주인의 기본 비서인 에이전트의 번호다. */
+        static List<AdminAgentView> list(
+            List<Agent> agents, Map<Long, AgentCapabilities> capabilities, Set<Long> primaryIds) {
             return agents.stream()
                 .map(agent -> from(
-                    agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE).connectorRemoved()))
+                    agent,
+                    capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE).connectorRemoved(),
+                    primaryIds.contains(agent.id())))
                 .toList();
         }
 
 
-        static AdminAgentView from(Agent agent, boolean connectorRemoved) {
+        /** 수정 응답이다. {@code primaryIds} 는 주인의 기본 비서인 에이전트의 번호다. */
+        static AdminAgentView updated(Agent agent, Set<Long> primaryIds) {
+            return from(agent, false, primaryIds.contains(agent.id()));
+        }
+
+
+        static AdminAgentView from(Agent agent, boolean connectorRemoved, boolean primary) {
             return new AdminAgentView(
                 agent.id(),
                 agent.code(),
@@ -110,7 +124,8 @@ public final class AgentAdminDtos {
                 agent.icon(),
                 agent.color() == null ? null : agent.color().name(),
                 agent.runtimeName(),
-                connectorRemoved);
+                connectorRemoved,
+                primary);
         }
     }
 }

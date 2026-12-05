@@ -200,7 +200,7 @@ for (const [name, config, args, approvalArgs, expected] of [
     { product: PLAIN_PRODUCT, noBuyButton: true },
     PLAIN_ARGS,
     PLAIN_ARGS,
-    ["buy_ready.failed", "naver_shopping_checkout_failed"],
+    ["buy_ready.failed", "naver_shopping_buy_button_unreadable"],
   ],
   [
     "claim 뒤 구매하기 단추가 눌리지 않음",
@@ -300,7 +300,7 @@ test("구매 단추 대기 실패에 화면 모양과 크기를 남긴다. 채�
   expect(entry).toEqual({
     tool: "fill_checkout",
     stage: "buy_ready.failed",
-    code: "naver_shopping_checkout_failed",
+    code: "naver_shopping_buy_button_unreadable",
     missing: ["layout_unknown", "viewport_1920x1080"],
     at: expect.stringMatching(RUN_TIME),
     run: runOf(ticket),

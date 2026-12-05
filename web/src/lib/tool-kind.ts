@@ -47,6 +47,7 @@ const KINDS: Record<
     name: "기억",
     tools: [
       "memory_read",
+      "task_knowledge_read",
       "memory_search",
       "memory_remember",
       "memory_link",

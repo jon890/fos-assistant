@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.memory.taskknowledge.application.RepoPlaybooks;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
@@ -29,7 +30,7 @@ class SharedInstructionsComposeTest {
     private static final Pattern HEADING = Pattern.compile("^# (.+)$", Pattern.MULTILINE);
 
     private final GroupSettingStore settings = mock(GroupSettingStore.class);
-    private final SharedInstructions shared = new SharedInstructions(settings);
+    private final SharedInstructions shared = new SharedInstructions(settings, mock(RepoPlaybooks.class));
 
 
     @Test
@@ -69,13 +70,13 @@ class SharedInstructionsComposeTest {
     @DisplayName("대화, 예약 작업, 먼저 살펴보기 범위는 범위에 드는 절을 정해진 순서로 넣는다")
     void sectionsPerScope() {
         List<String> all = List.of(
-            "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "이 서비스의 기능",
+            "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "이 서비스의 기능",
             "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "작업 마무리");
 
         assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION))).isEqualTo(all);
         assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED)))
             .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기").contains(t)).toList());
-        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE))).isEqualTo(all.subList(0, 8));
+        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE))).isEqualTo(all.subList(0, all.indexOf("최신 정보와 출처")));
     }
 
 
@@ -84,7 +85,7 @@ class SharedInstructionsComposeTest {
     void noGroupReadsNothing() {
         String composed = shared.compose(null, InstructionScope.PROACTIVE);
 
-        assertThat(composed).startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).endsWith(ServiceConceptsInstructions.SECTION);
+        assertThat(composed).startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).contains("# 작업 지식").endsWith(ServiceConceptsInstructions.SECTION);
         verify(settings, never()).readByPrefix(any(), anyString());
     }
 

@@ -63,7 +63,6 @@ class ScenarioRunner {
     static final String JUDGE_FAILED = "JUDGE_FAILED";
     /** 뜻 판정 입력의 첫 줄이다. 가짜 Hermes 가 이 표지를 보고 답을 고른다. */
     static final String PROMPT_MARK = "[시나리오 의미 판정]";
-    static final int MAX_REASON_CHARS = 120;
     private static final String INVALID_OUTPUT = "SCENARIO_JUDGE_INVALID";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -294,7 +293,8 @@ class ScenarioRunner {
                     attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
                     return;
                 }
-                attempt.observed.add("meaning=" + (verdict.match() ? "일치" : "다름") + ": " + verdict.reason());
+                // 모델의 설명은 답을 그대로 인용할 수 있어 저장하지 않는다. 결과에는 일치 여부만 남긴다
+                attempt.observed.add("meaning=" + (verdict.match() ? "일치" : "다름"));
                 if (!verdict.match()) {
                     attempt.end(ScenarioStepStatus.FAILED, MEANING);
                 }
@@ -409,16 +409,15 @@ class ScenarioRunner {
             if (!node.path("match").isBoolean()) {
                 return null;
             }
-            String reason = node.path("reason").asString("");
-            return new Verdict(node.path("match").asBoolean(), reason.length() > MAX_REASON_CHARS ? reason.substring(0, MAX_REASON_CHARS) : reason);
+            return new Verdict(node.path("match").asBoolean());
         } catch (JacksonException ex) {
             return null;
         }
     }
 
 
-    /** 뜻 판정 결과다. 근거는 짧게 자른 모델의 설명이다. */
-    private record Verdict(boolean match, String reason) {
+    /** 뜻 판정 결과다. 모델의 설명은 읽지만 저장하지 않는다. */
+    private record Verdict(boolean match) {
     }
 
     /** 판정 모델이 답하지 못했거나 형식이 틀렸다. */

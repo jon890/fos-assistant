@@ -13,7 +13,12 @@ import {
   type SetStateAction,
 } from "react";
 import { AdminShell } from "./admin-shell";
-import { ChatChromeProvider, type ShellPresence } from "./chat-chrome";
+import {
+  ChatChromeProvider,
+  IDLE_FLOAT,
+  type PresenceFloat,
+  type ShellPresence,
+} from "./chat-chrome";
 import { MobileTopBar } from "./mobile-top-bar";
 import { NavPendingBody, NavStatus } from "./nav-pending";
 import { hidesTabBar, placeOf } from "./place-of";
@@ -85,6 +90,7 @@ function ShellBody({
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
   const [faceLook, setFace] = useState<FaceLook>(STILL_FACE);
   const [presence, setPresence] = useState<ShellPresence>("pending");
+  const [float, setFloat] = useState<PresenceFloat>(IDLE_FLOAT);
   useKeyboardViewport();
   // 첫 그림에서 폭을 모르면(null) 준비 중으로 알린다. 배치는 CSS 가 나눈다.
   const wide = useMediaQuery("(min-width: 768px)");
@@ -93,6 +99,7 @@ function ShellBody({
     () => ({
       setFace,
       setPresence,
+      setFloat,
       slots: {
         subtitle: subtitleSlot,
         actions: actionSlot,
@@ -136,6 +143,7 @@ function ShellBody({
                   face={face}
                   faceLook={faceLook}
                   presence={presence}
+                  float={float}
                   onSubtitleSlot={setSubtitleSlot}
                   onActionSlot={setActionSlot}
                 />

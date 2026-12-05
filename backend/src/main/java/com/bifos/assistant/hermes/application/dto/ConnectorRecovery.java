@@ -22,7 +22,9 @@ public enum ConnectorRecovery {
     /** 인자가 맞지 않았다. 인자를 고쳐 새로 승인을 받는다. */
     FIX_INPUT("fix_input"),
     /** 서비스가 잠시 응답하지 않았다. 나중에 다시 시도할지 묻는다. */
-    RETRY_LATER("retry_later");
+    RETRY_LATER("retry_later"),
+    /** 전용 도구 대신 작업 지식을 읽고 안전 경계 안에서 화면 도구로 이어 간다. */
+    WORKAROUND("workaround");
 
 
     private final String word;

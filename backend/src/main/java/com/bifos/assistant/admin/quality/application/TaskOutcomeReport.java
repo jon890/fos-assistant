@@ -48,6 +48,7 @@ public class TaskOutcomeReport {
         LocalDate thisWeek = now.atZone(zone).toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate firstWeek = thisWeek.minusWeeks(weeks - 1L);
         Map<String, Map<LocalDate, Tally>> tallies = new HashMap<>();
+        Map<String, Map<String, LocalDate>> playbookFirstWeeks = new HashMap<>();
         for (JudgedTask judged : tasks.judgedSince(firstWeek.atStartOfDay(zone).toInstant())) {
             if (connector != null && !connector.equals(judged.connector())) {
                 continue;
@@ -55,6 +56,10 @@ public class TaskOutcomeReport {
             LocalDate week = judged.endedAt().atZone(zone).toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             tallies.computeIfAbsent(judged.connector(), key -> new HashMap<>()).computeIfAbsent(week, key -> new Tally())
                 .add(judged.outcome(), judged.tokens());
+            if (judged.playbook() != null) {
+                playbookFirstWeeks.computeIfAbsent(judged.connector(), key -> new HashMap<>())
+                    .merge(judged.playbook(), week, (first, next) -> first.isBefore(next) ? first : next);
+            }
         }
         Map<String, Long> pending = new HashMap<>(tasks.pendingByConnector(now));
         if (connector != null) {
@@ -67,7 +72,10 @@ public class TaskOutcomeReport {
         for (String id : ids) {
             List<TaskOutcomeReportView.Week> rows = new ArrayList<>();
             for (LocalDate week = thisWeek; !week.isBefore(firstWeek); week = week.minusWeeks(1)) {
-                rows.add(tallies.getOrDefault(id, Map.of()).getOrDefault(week, new Tally()).view(week));
+                LocalDate rowWeek = week;
+                List<String> versions = playbookFirstWeeks.getOrDefault(id, Map.of()).entrySet().stream()
+                    .filter(entry -> entry.getValue().equals(rowWeek)).map(Map.Entry::getKey).sorted().toList();
+                rows.add(tallies.getOrDefault(id, Map.of()).getOrDefault(week, new Tally()).view(week, versions));
             }
             connectors.add(new TaskOutcomeReportView.Connector(id, facts.titleOf(id).orElse(id), TaskOutcomeTasks.RULE_VERSION,
                 pending.getOrDefault(id, 0L), List.copyOf(rows)));
@@ -90,14 +98,14 @@ public class TaskOutcomeReport {
         }
 
 
-        TaskOutcomeReportView.Week view(LocalDate week) {
+        TaskOutcomeReportView.Week view(LocalDate week, List<String> playbookVersions) {
             long total = counts.values().stream().mapToLong(Long::longValue).sum();
             long undecided = count(UNDECIDED);
             long rated = total - undecided - count(ABANDONED);
             long decided = total - undecided;
             return new TaskOutcomeReportView.Week(week.toString(), total, count(ONE_SHOT), count("RETRIED"), count("HANDED_OFF"),
                 count("FAILED"), count(ABANDONED), undecided, rated == 0 ? null : (double)count(ONE_SHOT) / rated,
-                decided == 0 ? null : tokens / decided);
+                decided == 0 ? null : tokens / decided, playbookVersions);
         }
 
 

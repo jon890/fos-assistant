@@ -123,7 +123,7 @@ test("상태는 있는데 상품이 없으면 없는 상품, 상태가 없으면
       "https://smartstore.naver.com/a/products/1",
       reader(null).deps,
     ),
-  ).rejects.toMatchObject({ code: "NAVER_SHOPPING_PAGE_CHANGED" });
+  ).rejects.toMatchObject({ code: "NAVER_SHOPPING_PRODUCT_READ_FAILED" });
 });
 
 test("검색은 검색어 하나로 첫 페이지를 한 번 읽고, 목록이 없으면 바뀐 화면이다", async () => {
@@ -137,7 +137,7 @@ test("검색은 검색어 하나로 첫 페이지를 한 번 읽고, 목록이 �
   expect(ok.opened[0]!.expression).toBe(SEARCH_STATE);
   await expect(
     searchProducts(ENV, "물티슈", reader(null).deps),
-  ).rejects.toMatchObject({ code: "NAVER_SHOPPING_PAGE_CHANGED" });
+  ).rejects.toMatchObject({ code: "NAVER_SHOPPING_SEARCH_READ_FAILED" });
 });
 
 test("빈 검색어, 100자를 넘는 검색어, 제어 문자는 탭을 열지 않고 입력 오류다", async () => {
@@ -176,7 +176,7 @@ test("가짜 브라우저로 검색 도구를 끝까지 부르면 결과를 읽�
   expect(browser.http).toContain("GET /json/close/tab-1");
 });
 
-test("가짜 브라우저로 상세를 읽다 칸이 없으면 탭을 남긴 예상 밖 화면 넘기기로 끝난다", async () => {
+test("가짜 브라우저로 상세를 읽다 칸이 없으면 화면 우회 코드로 끝난다", async () => {
   browser = startFakeBrowser({ state: JSON.stringify({ present: false }) });
   await expect(
     productDetail(
@@ -185,12 +185,10 @@ test("가짜 브라우저로 상세를 읽다 칸이 없으면 탭을 남긴 예
       { read: readInTab, tab: { pollMs: 1 } },
     ),
   ).rejects.toMatchObject({
-    code: "NAVER_SHOPPING_PAGE_CHANGED",
-    handoff: { need: "unexpected_page", tab: "tab-1" },
+    code: "NAVER_SHOPPING_PRODUCT_READ_FAILED",
+    handoff: null,
   });
-  expect(browser.http.some((line) => line.includes("/json/close/"))).toBe(
-    false,
-  );
+  expect(browser.http.some((line) => line.includes("/json/close/"))).toBe(true);
 });
 
 /** 판매처 응답을 받아 둔 탭을 흉내 낸다. 고른 주소와 기다린 시간을 기록한다. */
