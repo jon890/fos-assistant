@@ -17,6 +17,7 @@ import {
   PRODUCT_STATE,
   READY_STATE,
 } from "../src/expressions.ts";
+import { VIEWPORT_WIDTH } from "../src/tab.ts";
 
 export const PRODUCT_URL = "https://smartstore.naver.com/shop/products/123";
 export const SHEET_URL =
@@ -323,7 +324,8 @@ export function startFakeShop(config: ShopConfig = {}) {
         const narrow =
           config.responsive === true &&
           (tab.width ?? DEFAULT_WIDTH) < WIDE_FROM;
-        if (!EXPRESSIONS.has(source)) return fail();
+        if (source !== VIEWPORT_WIDTH && !EXPRESSIONS.has(source))
+          return fail();
         const value = (v: unknown): void => reply({ result: { value: v } });
         if (source === READY_STATE) return value("complete");
         if (source === PAGE_PROBE)
@@ -332,6 +334,7 @@ export function startFakeShop(config: ShopConfig = {}) {
             login_form: tab.screen === "login",
             captcha: false,
           });
+        if (source === VIEWPORT_WIDTH) return value(tab.width ?? DEFAULT_WIDTH);
         if (source === PRODUCT_STATE) {
           if (tab.screen !== "product") return value(null);
           const product =

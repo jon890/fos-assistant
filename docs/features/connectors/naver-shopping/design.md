@@ -453,7 +453,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 
 ### 채우기(REQ11, PR3c)
 
-> 2026-12-05 바뀜: 아래 4, 6, 7 단계(구매 단추 대기, "구매하기" 와 상품 구매 층의 옵션, 수량, "바로구매" 누르기)와 그 진단은 지웠다. 그 길은 사이트마다 다른 화면 조작이라 코드에 두지 않고, 에이전트가 화면을 읽고 스킬의 "주문서까지 가는 길" 을 따라 한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위", 사용자 결정 2026-12-05). 채우기는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 주문서 채우기를 둘로 나눈다" 대로 `start` 와 `sheet` 로만 돌고, `NAVER_SHOPPING_CHECKOUT_FAILED` 는 더 내지 않는다. 지금 동작은 [기능 README](README.md) 의 "주문서 준비와 채우기" 가 갖는다. 아래는 그때의 설계 기록이다.
+> 2026-12-05 바뀜: 아래 4, 6, 7 단계(구매 단추 대기, "구매하기" 와 상품 구매 층의 옵션, 수량, "바로구매" 누르기)와 그 진단은 지웠다. 그 길은 사이트마다 다른 화면 조작이라 코드에 두지 않고, 에이전트가 화면을 읽고 작업 지식 playbook 의 화면에서 주문서까지 절(`screen-flow`)을 따라 한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위", 사용자 결정 2026-12-05). 채우기는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 주문서 채우기를 둘로 나눈다" 대로 `start` 와 `sheet` 로만 돌고, `NAVER_SHOPPING_CHECKOUT_FAILED` 는 더 내지 않는다. 지금 동작은 [기능 README](README.md) 의 "주문서 준비와 채우기" 가 갖는다. 아래는 그때의 설계 기록이다.
 
 승인하면 금융 승인이 지금처럼 ticket 을 발급하고 `executeApproved` 를 한 번 부른다. 다시 보내지 않는다. 플러그인의 `fill_checkout` 은 이 순서로 돈다.
 

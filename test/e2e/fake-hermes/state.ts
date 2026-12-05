@@ -81,6 +81,7 @@ export function createFakeHermesState(
   const stoppedRuns: string[] = [];
   const emptyUntilStopped = new Map<string, ServerResponse>();
   let lastSubmittedInstructions: string | undefined;
+  let lastSubmittedOutput: string | undefined;
   let lastSubmittedInput: string | undefined;
   let lastSubmittedImages: { label: string; url: string }[] = [];
   let holdNextConfig = false;
@@ -148,6 +149,7 @@ export function createFakeHermesState(
     stoppedRuns: stoppedRuns as string[],
     emptyUntilStopped,
     lastSubmittedInstructions: lastSubmittedInstructions as string | undefined,
+    lastSubmittedOutput: lastSubmittedOutput as string | undefined,
     lastSubmittedInput: lastSubmittedInput as string | undefined,
     lastSubmittedImages,
     holdNextConfig,
@@ -336,6 +338,8 @@ export type FakeHermes = {
   /** 늦은 자식의 첫 정상 GET을 관찰한 뒤 종료를 해제한다. 먼저 부르면 false다. */
   releaseChildUsage(childSessionId: string): boolean;
   lastSubmittedInstructions(): string | undefined;
+  /** 마지막 실행 요청에 대해 대역이 반환한 답이다. */
+  lastSubmittedOutput(): string | undefined;
   /** 마지막 실행 요청의 입력 글. 목록 입력이면 마지막 항목의 첫 글 파트다. Control Plane 이 사용자가 쓴 글 앞에 덧붙인 것까지 담는다 */
   lastSubmittedInput(): string | undefined;
   /** 마지막 실행 요청의 마지막 항목에 실린 이미지다. 이름표 글과 주소를 파트 순서대로 담는다 */

@@ -14,7 +14,12 @@ import {
 import { compare, hasOption } from "../src/fill-split.ts";
 import { createServer } from "../src/server.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
-import { forgetLeftTabs, readInTab, workInTab } from "../src/tab.ts";
+import {
+  forgetLeftTabs,
+  readInTab,
+  workInTab,
+  type TabOptions,
+} from "../src/tab.ts";
 import {
   approvalEnv,
   PLAIN_PRODUCT,
@@ -32,19 +37,18 @@ afterEach(() => {
   forgetLeftTabs();
 });
 
-const TAB = { pollMs: 1, optionWaitMs: 30, apiWaitMs: 30 };
+const TAB: TabOptions = { pollMs: 1, optionWaitMs: 30, apiWaitMs: 30 };
 const FAST = { work: workInTab, tab: TAB, stepMs: 1, waitMs: 150 };
 
 async function call(
   config: ShopConfig,
   name: string,
   args: Record<string, unknown>,
-  approval?: Record<string, string>,
+  checkoutTab = TAB,
 ) {
   shop = startFakeShop(config);
   const env: Record<string, string | undefined> = {
     [BROWSER_URL_ENV]: shop.url,
-    ...(approval ?? {}),
   };
   const client = new Client({ name: "checkout-test", version: "1.0.0" });
   const [clientTransport, serverTransport] =
@@ -52,7 +56,7 @@ async function call(
   await createServer(env, {
     read: readInTab,
     tab: TAB,
-    checkout: { work: workInTab, tab: TAB },
+    checkout: { work: workInTab, tab: checkoutTab },
     fill: FAST,
   }).connect(serverTransport);
   await client.connect(clientTransport);
@@ -216,7 +220,9 @@ test("기본 배송비를 읽지 못하면 예상 합계를 만들어 승인 카
     { url: PRODUCT_URL, options: [], quantity: 1 },
   );
   expect(isError).toBe(true);
-  expect(body).toEqual({ error: { code: "NAVER_SHOPPING_PAGE_CHANGED" } });
+  expect(body).toMatchObject({
+    error: { code: "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE" },
+  });
 });
 
 for (const [name, options, code] of [
@@ -234,13 +240,14 @@ for (const [name, options, code] of [
   });
 }
 
-test("준비는 드롭다운을 열어도 옵션을 읽지 못하면 OPTIONS_UNKNOWN, 판매 중이 아니면 NOT_BUYABLE 이다", async () => {
+test("준비는 드롭다운을 열어도 옵션을 읽지 못하면 PREPARE_PRICE_UNREADABLE, 판매 중이 아니면 NOT_BUYABLE 이다", async () => {
   let result = await prepare(
     { product: OPTION_PRODUCT },
     { url: PRODUCT_URL, options: ["검정"], quantity: 1 },
   );
-  expect(result.body).toEqual({
-    error: { code: "NAVER_SHOPPING_OPTIONS_UNKNOWN" },
+  expect(result.body).toMatchObject({
+    error: { code: "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE" },
+    message: expect.stringContaining("작업 지식"),
   });
   expect(shop!.count(OPEN_OPTION_LISTS)).toBe(1);
   shop!.stop();
@@ -251,6 +258,28 @@ test("준비는 드롭다운을 열어도 옵션을 읽지 못하면 OPTIONS_UNK
   expect(result.body).toEqual({
     error: { code: "NAVER_SHOPPING_NOT_BUYABLE" },
   });
+});
+
+test("좁은 상품 화면에서 준비가 막히면 폭과 우회 안내만 낸다", async () => {
+  const result = await call(
+    { responsive: true, product: OPTION_PRODUCT },
+    "prepare_checkout",
+    {
+      v: 1,
+      tool: "fill_checkout",
+      args: { url: PRODUCT_URL, options: ["검정"], quantity: 1 },
+    },
+    { ...TAB, wide: false },
+  );
+  expect(result.body).toMatchObject({
+    error: {
+      code: "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE",
+      viewport_width: 780,
+      narrow_layout: true,
+    },
+    message: expect.stringContaining("작업 지식"),
+  });
+  expect(shop!.log.filter((line) => line.kind === "claim")).toHaveLength(0);
 });
 
 test("준비는 스토어가 아닌 주소와 범위를 넘는 수량을 탭 없이 거절한다", async () => {
@@ -737,10 +766,12 @@ test("sheet 는 주문서가 아니면 NOT_SHEET, 주문서의 상품이나 수�
   expect(shop!.log.filter((line) => line.kind === "claim")).toHaveLength(1);
 });
 
-test("sheet 에서 남긴 탭이 사라졌으면 TAB_GONE 이다", async () => {
+test("sheet 에서 남긴 탭이 사라졌으면 SHEET_TAB_GONE 이다", async () => {
   shop = startFakeShop({ product: PLAIN_PRODUCT });
   const gone = await fillAgain(PLAIN_ARGS, sheetOf("TAB9"));
-  expect(gone.body).toEqual({ error: { code: "NAVER_SHOPPING_TAB_GONE" } });
+  expect(gone.body).toEqual({
+    error: { code: "NAVER_SHOPPING_SHEET_TAB_GONE" },
+  });
 });
 
 test("주문서 옵션 글은 승인한 옵션 값을 낱말 경계로 품어야 맞고, L 을 승인했는데 XL 이면 다르다", () => {

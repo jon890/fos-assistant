@@ -327,3 +327,18 @@ export async function closeTab(cdpUrl: string, id: string) {
     () => {},
   );
 }
+
+export const VIEWPORT_WIDTH = "window.innerWidth";
+
+/** 실패가 난 탭의 폭만 읽는다. 화면 요소나 화면 글은 오류에 옮기지 않는다. */
+export async function viewportDetails(page: Page) {
+  const width = await page.evaluate(VIEWPORT_WIDTH).catch(() => null);
+  if (
+    typeof width !== "number" ||
+    !Number.isSafeInteger(width) ||
+    width <= 0 ||
+    width > 100_000
+  )
+    return undefined;
+  return { viewport_width: width, narrow_layout: width <= 1024 };
+}

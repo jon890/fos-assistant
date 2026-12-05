@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SharedInstructionEditor {
 
     private final GroupSettingStore settings;
+    private final SharedInstructions sharedInstructions;
     private final UserDisplayNameService names;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -82,7 +83,7 @@ public class SharedInstructionEditor {
         for (InstructionSections.Section section : InstructionSections.all()) {
             decode(admin.groupId(), section, rows.get(section.key().settingKey()));
         }
-        return SharedInstructions.compose(admin.groupId(), rows, scope);
+        return sharedInstructions.compose(admin.groupId(), rows, scope);
     }
 
 
