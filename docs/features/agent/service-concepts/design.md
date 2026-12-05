@@ -20,7 +20,7 @@
 | REQ10 | PR2. 먼저 살펴보기에서 받는 조건은 `McpController` 가 정한다. 맡긴 실행의 대화는 origin 실행에서 정하고, 에이전트는 기본 비서다 |
 | REQ11 | PR3. 아래 「PR3 할 일과 기억 도구」. `follow_up_propose` 가 `requested` 인자와 실행 출처(`McpFollowUpTools.userDirected`)로 바로 챙기는 줄(`OPEN`)과 제안(`PROPOSED`)을 나눈다. 바로 만드는 일은 `followup` 의 `FollowUpAgentRequests` 가 한다 |
 | REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호나 제목)로 찾아 끝낸다. 바로 끝내는 조건은 REQ11 과 같은 판정이다 |
-| REQ13 | PR3. `memory_forget` 은 지우지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인하면 `MemoryForgetRunner` 가 `memory` 의 `MemoryForgetting` 으로 지운다 |
+| REQ13 | PR3(2026-12-06 대체: 아래 "기억 지우기 승인 카드" 의 대체 줄). `memory_forget` 은 지우지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인하면 `MemoryForgetRunner` 가 `memory` 의 `MemoryForgetting` 으로 지운다 |
 | REQ14 | PR3. 개념 목록의 기억 줄과 할 일 줄이 화면을 설명하고 새 도구를 가리킨다. 평가 세트에 직접 처리 문항을 더한다 |
 | REQ15 | PR4. 아래 「PR4 연결 붙이기 승인 카드」. `connector_attach` 는 붙이지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `ConnectorAttachRequests` 를 `connector.action` 이 구현하고, 승인하면 `ConnectorAttachRunner` 가 화면과 같은 `ConnectorBindingService.bind` 를 부른다 |
 | REQ16 | PR4. `ConnectorAttachRequester` 가 카드를 띄우기 전에 플러그인, 에이전트의 주인과 공개 범위, 연결 상태를 보고 카드 없이 까닭과 링크를 돌려준다. 승인할 때는 화면의 붙이기 검사가 한 번 더 본다 |
@@ -191,6 +191,8 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 할 일 제목은 모델이 쓴 글일 수 있어 목록과 후보를 바깥 글 표지로 감싼다. 세 도구의 인자와 결과는 실행 사건에 남기지 않는다(`HermesRunEventStream`).
 
 ### 기억 지우기 승인 카드
+
+> 2026-12-06 대체: 기억 지우기는 승인 카드 없이 바로 지운다. 지금 계약은 [기억 저장 기준 설계](../../memory/memory-capture-rules/design.md) 의 "바로 지우기와 되돌리기" 와 [기억](../../memory/memory/README.md) 의 "대화에서 기억 지우기" 가 갖는다. 아래는 카드 시절의 기록이고, 지난 카드가 카드로 보이도록 `ControlPlaneActions` 의 정책만 남았다.
 
 `memory_forget` 의 인자는 `memory_id` 하나다. 번호는 지시문의 요약 구역과 색인, `memory_search` 결과에 있다. 대상은 종류가 `MEMORY` 이고 상태가 `ACCEPTED`(알고 있는 것)나 `PROPOSED`(검토할 기억)인 항목이다. 문서와 출처 원문, 거절한 항목, 남의 항목은 없는 기억과 같은 `not_found` 다(스펙 DECISION25). 그룹 기억을 `ADMIN` 이 아닌 사용자가 청하면 카드 없이 `forbidden` 이다.
 

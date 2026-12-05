@@ -6,7 +6,7 @@
 
 비서 지시와 도구 설명이 "기억에서 지워" 를 승인 카드 없이 바로 지우는 동작에 맞고, 배포 뒤 품질 묶음이 그 동작을 확인하며, 현재 규칙 문서가 바뀐 계약을 갖게 한다.
 
-**범위 외**: 웹 화면(phase 04, 05).
+**범위 외**: 웹 화면(phase 04, PR1c).
 
 ## 컨텍스트
 
@@ -75,6 +75,9 @@ cd web && node --test test/unit/tool-label.test.ts
 | `docs/features/agent/service-concepts/spec.md` | 수정 |
 | `docs/features/agent/service-concepts/design.md` | 수정 |
 | `docs/features/memory/memory-capture-rules/README.md` | 수정 |
+| `docs/features/agent/service-concepts/README.md` | 수정 |
+| `docs/features/platform/mcp/README.md` | 수정 |
+| `docs/features/admin/agent-quality/design.md` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/context/ServiceConceptsInstructionsTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/context/ContextAssemblerTest.java` | 수정 |
 | `web/test/unit/tool-label.test.ts` | 수정 |
