@@ -148,8 +148,12 @@ public class LoginFill {
         if (signature == null) {
             return Optional.empty();
         }
+        // 같은 문서여도 앞에 숨은 요소가 끼면 번호가 밀린다. 같은 번호의 서명이 다르면 서명이 하나만 맞는 요소로 옮긴다(설계 DECISION37)
         if (judged.timeOrigin() == digest.timeOrigin()) {
-            return digest.element(n).filter(element -> signature.equals(digest.signatures().get(n)));
+            Optional<LoginScreenDigest.Element> same = digest.element(n).filter(element -> signature.equals(digest.signatures().get(n)));
+            if (same.isPresent()) {
+                return same;
+            }
         }
         return digest.bySignature(signature).flatMap(digest::element);
     }

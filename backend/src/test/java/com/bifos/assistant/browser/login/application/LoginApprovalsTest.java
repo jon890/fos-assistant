@@ -278,6 +278,25 @@ class LoginApprovalsTest {
 
 
     @Test
+    @DisplayName("다시 보내기로 같은 문서의 남은 시간만 다시 차면 앞 판단의 시계를 쓰지 않고 다시 판단해 새 남은 시간을 보인다")
+    void resendRefreshesTimer() {
+        UUID key = UUID.randomUUID();
+        settled(key, approvalDigest(5, RESEND), approvalAnswer(RESEND));
+        now = now.plusSeconds(400);
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).approval().remaining()).isZero();
+        when(elements.press(OWNER, tab, 5, RESEND)).thenReturn(true);
+        when(driver.settle(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
+
+        LoginCardState again = approvals.retry(OWNER, key, STUCK);
+
+        assertThat(again.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(again.approval().remaining()).isEqualTo(299);
+        assertThat(judge.runs).hasSize(2);
+    }
+
+
+    @Test
     @DisplayName("다시 보내는 단추가 없으면 처음 주소로 다시 열어 처음 상태에서 저장값을 넣고, 저장값이 없으면 칸을 보인다")
     void retryRestartsLogin() {
         UUID key = UUID.randomUUID();

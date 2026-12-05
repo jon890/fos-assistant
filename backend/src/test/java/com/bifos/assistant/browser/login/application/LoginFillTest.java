@@ -149,6 +149,23 @@ class LoginFillTest {
 
 
     @Test
+    @DisplayName("판단 뒤 같은 문서의 앞에 요소가 끼어 번호가 밀려도 서명이 하나만 맞는 요소로 옮겨 넣는다")
+    void remapsShiftedElements() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        LoginEntry entry = shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}");
+        elements = List.of(button(0, "button", "닫기", -1), input(1, "text", "아이디"), input(2, "password", "비밀번호"), button(3, "submit", "로그인", 0));
+
+        Optional<Judged> judged = fill.fill(entry, values());
+
+        assertThat(judged).isPresent();
+        assertThat(judged.get().submitted()).isTrue();
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(cdp.sent("Runtime.evaluate")).anyMatch(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"locate\"")
+            && String.valueOf(sent.params().get("expression")).contains("\"n\":3"));
+    }
+
+
+    @Test
     @DisplayName("판단이 고른 제출 단추가 칸과 같은 양식이면 보기 단추가 앞에 있어도 그 단추를 누르고 Enter 를 보내지 않는다")
     void pressesJudgedSubmitButton() {
         elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "button", "보기", 0), button(3, "submit", "로그인", 0));
