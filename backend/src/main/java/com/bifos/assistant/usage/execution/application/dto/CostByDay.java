@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.execution.domain;
+package com.bifos.assistant.usage.execution.application.dto;
 
 import java.time.Instant;
 import java.time.LocalDate;

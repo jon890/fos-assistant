@@ -1,10 +1,10 @@
 package com.bifos.assistant.admin.usage.presentation;
 
 import com.bifos.assistant.usage.summary.application.dto.BreakdownLine;
-import com.bifos.assistant.usage.execution.domain.CostByAgent;
-import com.bifos.assistant.usage.execution.domain.CostByDay;
-import com.bifos.assistant.usage.execution.domain.CostByFingerprint;
-import com.bifos.assistant.usage.execution.domain.CostByModel;
+import com.bifos.assistant.usage.execution.application.dto.CostByAgent;
+import com.bifos.assistant.usage.execution.application.dto.CostByDay;
+import com.bifos.assistant.usage.execution.application.dto.CostByFingerprint;
+import com.bifos.assistant.usage.execution.application.dto.CostByModel;
 import java.util.function.UnaryOperator;
 import java.time.Instant;
 import java.util.List;
