@@ -88,7 +88,9 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         Optional<RememberedConnect> connecting = connectTabs.take(user, originExecutionId, tabId);
         if (connecting.isPresent()) {
             // 사이트 연결이 연 탭에서 비서가 로그인 화면으로 옮겼다. 연결 카드로 적고 연결의 then 을 이어받는다(chat-service-connection 설계 「PR2 연결 도구」 의 3)
-            return requestConnect(user, origin, tabId, connecting.get().site(), connecting.get().then()).status();
+            String status = requestConnect(user, origin, tabId, connecting.get().site(), connecting.get().then()).status();
+            // 다시 로그인하려던 새 탭에 로그인 칸이 없어 탭만 새로 고쳤다. 브라우저 도구는 그 탭을 다시 읽는다
+            return ServiceConnectRequests.NOT_LOGIN_PAGE.equals(status) ? REFRESHED : status;
         }
         String target = ControlPlaneActions.BROWSER_LOGIN + ":" + user.id() + ":" + originExecutionId + ":" + tabId;
         return request(user, origin, tabId, Sha256.hex("fos-control-plane:" + target), ControlPlaneActions.BROWSER_LOGIN, null).status();

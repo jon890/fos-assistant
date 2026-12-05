@@ -262,6 +262,21 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("사이트 연결이 연 탭을 브라우저 도구가 읽다 로그인 칸 없는 새 탭을 만나면 실패가 아니라 refreshed 로 다시 읽게 한다")
+    void connectTabNoLoginScreenRefreshesForTool() {
+        when(connectTabs.take(OWNER, ORIGIN, "TAB1")).thenReturn(Optional.of(new RememberedConnect("kakao.com", true)));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
+            .thenReturn(new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, "kakao.com", LoginStep.UNKNOWN, null, null));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REFRESHED);
+
+        verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(connectTabs).remember(OWNER.id(), ORIGIN, "TAB1", "kakao.com", true);
+        verify(actions, never()).saveAndFlush(any());
+    }
+
+
+    @Test
     @DisplayName("같은 대화에 같은 사이트의 열린 로그인 카드가 있으면 실행과 탭이 달라도 새 줄 없이 그 카드를 다시 펼친다")
     void openCardOfSameSiteIsReused() {
         ConnectorAction open = openCard(CONVERSATION, "TAB0");
