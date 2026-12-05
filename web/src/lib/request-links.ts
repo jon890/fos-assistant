@@ -15,38 +15,45 @@ export type LinkTurn = {
   continuesMessageId?: number | null;
 };
 
+/** 「다 했어요」 로 닫은 넘기기 하나다. `key` 는 넘기기 번호이고 `origin` 은 그 넘기기를 띄운 실행이다. */
+export type ResumeEvent = { key: string; origin: number };
+
 /**
- * `follows` 는 이어 간 실행에서 그 실행을 이어 가게 한 앞 실행으로 가는 연결이다.
- * `after` 는 이어 가게 닫은 실행마다, 닫았을 때 이미 보이던 가장 큰 실행 번호다. 그보다 큰 실행만 이어 간 실행으로 본다.
- * `asked` 는 닫았을 때 그 답 뒤에 이미 있던, 사람이 직접 쓴 메시지 수다. 그보다 늘면 사람이 새 요청을 보낸 것이다.
+ * `follows` 는 이어 간 실행에서 그 실행을 이어 가게 한 앞 실행으로 가는 연결이다. 아래 셋은 닫은 넘기기(`ResumeEvent.key`)마다 둔다.
+ * `after` 는 처음 본 때 이미 보이던 가장 큰 실행 번호다. 그보다 큰 실행만 이어 간 실행으로 본다.
+ * `asked` 는 처음 본 때 그 답 뒤에 이미 있던, 사람이 직접 쓴 메시지 수다. 그보다 늘면 사람이 새 요청을 보낸 것이다.
+ * `used` 는 그 넘기기 뒤에 묶은 실행이다. 같은 실행의 넘기기를 차례로 닫아도 닫을 때마다 하나씩 묶는다.
  */
 export type RequestLinks = {
   follows: ReadonlyMap<number, number>;
-  after: ReadonlyMap<number, number>;
-  asked: ReadonlyMap<number, number>;
+  after: ReadonlyMap<string, number>;
+  asked: ReadonlyMap<string, number>;
+  used: ReadonlyMap<string, number>;
 };
 
 export const NO_LINKS: RequestLinks = {
   follows: new Map(),
   after: new Map(),
   asked: new Map(),
+  used: new Map(),
 };
 
 /**
- * 연결을 새로 판정한다. 서버가 적은 앞 답이 있으면 그 답의 실행에 묶는다. 이어 가게 닫은 실행(`resumedFrom`)은 그 뒤 처음 보이는 더 큰 실행에 묶는다.
+ * 연결을 새로 판정한다. 서버가 적은 앞 답이 있으면 그 답의 실행에 묶는다. 닫은 넘기기마다 그 뒤 처음 보이는 더 큰 실행을 그 넘기기를 띄운 실행에 묶는다.
  * 닫은 뒤 사람이 직접 쓴 메시지가 오면 그 뒤 실행은 새 요청이라 묶지 않고 기다림도 끝낸다. 이어 가는 글은 웹과 서버가 모두 `HANDOFF_OTHERS_KEPT` 로 끝낸다.
- * `waiting` 은 아직 이어 간 실행을 보지 못했고 기다리는 시간이 지나지 않은 실행이다. 연결이 늘었으면 `changed` 가 참이다.
+ * `waiting` 은 아직 이어 간 실행을 보지 못했고 기다리는 시간(`expired`)이 지나지 않은 넘기기다. 기록이 늘었으면 `changed` 가 참이다.
  */
 export function linkRequests(
   links: RequestLinks,
   turns: readonly LinkTurn[],
   live: number | null,
-  resumedFrom: readonly number[],
-  expired: ReadonlySet<number>,
-): { links: RequestLinks; changed: boolean; waiting: number[] } {
+  resumes: readonly ResumeEvent[],
+  expired: ReadonlySet<string>,
+): { links: RequestLinks; changed: boolean; waiting: ResumeEvent[] } {
   const follows = new Map(links.follows);
   const after = new Map(links.after);
   const asked = new Map(links.asked);
+  const used = new Map(links.used);
   const latest = Math.max(
     live ?? 0,
     ...turns.map((turn) =>
@@ -67,33 +74,32 @@ export function linkRequests(
     )
       follows.set(turn.executionId, previous.executionId);
   }
-  for (const origin of resumedFrom) {
-    if (!after.has(origin)) after.set(origin, latest);
-    if (!asked.has(origin)) asked.set(origin, askedAfter(turns, origin));
+  for (const { key, origin } of resumes) {
+    if (!after.has(key)) after.set(key, latest);
+    if (!asked.has(key)) asked.set(key, askedAfter(turns, origin));
   }
-  const askedSince = (origin: number) =>
-    askedAfter(turns, origin) > (asked.get(origin) ?? 0);
-  const followed = () => new Set(follows.values());
-  for (const origin of resumedFrom)
+  const open = ({ key, origin }: ResumeEvent) =>
+    !used.has(key) &&
+    !expired.has(key) &&
+    askedAfter(turns, origin) <= (asked.get(key) ?? 0);
+  for (const event of resumes)
     if (
-      !followed().has(origin) &&
-      !askedSince(origin) &&
-      !expired.has(origin) &&
-      latest > (after.get(origin) ?? latest) &&
+      open(event) &&
+      latest > (after.get(event.key) ?? latest) &&
+      latest !== event.origin &&
       !follows.has(latest)
-    )
-      follows.set(latest, origin);
-  const done = followed();
+    ) {
+      follows.set(latest, event.origin);
+      used.set(event.key, latest);
+    }
   return {
-    links: { follows, after, asked },
+    links: { follows, after, asked, used },
     changed:
       follows.size !== links.follows.size ||
       after.size !== links.after.size ||
-      asked.size !== links.asked.size,
-    waiting: resumedFrom.filter(
-      (origin) =>
-        !done.has(origin) && !expired.has(origin) && !askedSince(origin),
-    ),
+      asked.size !== links.asked.size ||
+      used.size !== links.used.size,
+    waiting: resumes.filter(open),
   };
 }
 
