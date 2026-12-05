@@ -187,6 +187,21 @@ test("마지막 절의 안쪽 제목은 빠지고 기억 구역은 남는다", (
   assert.equal(withoutResponseGuide([wrap, MEMORY_BODY].join("\n\n")), MEMORY_BODY);
 });
 
+test("마지막 절 뒤의 그룹 기억과 개인 기억은 둘 다 남는다", () => {
+  const wrap = "# 작업 마무리\n\n문단";
+  const group = "# 우리 그룹이 함께 아는 것\n\n그룹 내용";
+  const personal = "# 지금 묻는 사람에 대해 아는 것\n\n개인 내용";
+  assert.equal(withoutResponseGuide([wrap, group, personal].join("\n\n")), [group, personal].join("\n\n"));
+});
+
+test("마지막 절 뒤의 질문과 관련된 기억은 남는다", () => {
+  const wrap = "# 작업 마무리\n\n문단";
+  const related = "# 질문과 관련된 기억\n\n관련 내용";
+  const index = "# 더 물어볼 수 있는 것\n\n색인";
+  assert.equal(withoutResponseGuide([wrap, related].join("\n\n")), related);
+  assert.equal(withoutResponseGuide([wrap, related, index].join("\n\n")), [related, index].join("\n\n"));
+});
+
 test("마지막 절 뒤의 제목 없는 글은 남고 하위 제목은 빠진다", () => {
   const answer = "# 답변 형식\n\n## 목록과 표\n\n표 규칙";
   assert.equal(withoutResponseGuide([answer, "제목 없는 후속"].join("\n\n")), "제목 없는 후속");
