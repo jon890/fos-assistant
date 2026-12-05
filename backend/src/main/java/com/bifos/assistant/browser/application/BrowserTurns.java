@@ -215,11 +215,7 @@ public class BrowserTurns {
                     line.holder.loginSince = clock.instant();
                 }
             } else if (line.lapsed.remove(key)) {
-                List<String> rest = new ArrayList<>(line.waiting);
-                rest.remove(key);
-                line.waiting.clear();
-                line.waiting.add(key);
-                line.waiting.addAll(rest);
+                toFront(line, key);
                 granted = promote(line);
                 line.notifyAll();
             }
@@ -252,7 +248,10 @@ public class BrowserTurns {
         synchronized (line) {
             Instant now = clock.instant();
             line.waiting.removeIf(key -> states.get(key) == HolderState.GONE);
+            List<String> loggedIn = line.lapsed.stream().filter(key -> states.get(key) == HolderState.ACTIVE).toList();
             line.lapsed.removeIf(key -> states.getOrDefault(key, HolderState.GONE) != HolderState.LOGIN);
+            // 차례를 놓은 뒤 사람이 원격 화면에서 로그인을 마쳤다. 카드에서 손댄 것과 같이 줄 맨 앞에 선다(스펙 REQ8, DECISION22)
+            loggedIn.reversed().forEach(key -> toFront(line, key));
             line.blocked.removeIf(key -> states.get(key) == HolderState.GONE);
             line.parking.removeIf(key -> states.get(key) == HolderState.GONE);
             if (line.holder != null && states.containsKey(line.holder.key)) {
@@ -260,9 +259,6 @@ public class BrowserTurns {
             }
             granted = promote(line);
             line.notifyAll();
-            if (line.holder == null && line.waiting.isEmpty() && line.lapsed.isEmpty() && line.parking.isEmpty()) {
-                lines.remove(userId, line);
-            }
         }
         granted.ifPresent(next -> publish(userId, next));
     }
@@ -328,6 +324,19 @@ public class BrowserTurns {
                 }
             }
         }
+    }
+
+
+    /** 줄을 잠근 채 부른다. 그 열쇠를 기다리는 줄의 맨 앞(쥔 쪽 뒤)에 세운다. 이미 쥐었으면 그대로다. */
+    private static void toFront(Line line, String key) {
+        if (line.holder != null && line.holder.key.equals(key)) {
+            return;
+        }
+        List<String> rest = new ArrayList<>(line.waiting);
+        rest.remove(key);
+        line.waiting.clear();
+        line.waiting.add(key);
+        line.waiting.addAll(rest);
     }
 
 
@@ -405,6 +414,10 @@ public class BrowserTurns {
     }
 
 
+    /**
+     * 그 사용자의 줄이다. 비어도 맵에서 지우지 않는다. 지우면 줄을 받아 잠그기 전의 실행과 새 줄을 받은 실행이 서로 다른 줄에서 함께 차례를 쥔다. 줄은 사용자마다
+     * 하나라 메모리가 늘지 않는다.
+     */
     private Line line(Long userId) {
         return lines.computeIfAbsent(userId, id -> new Line());
     }

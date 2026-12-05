@@ -22,11 +22,15 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class BrowserTurnsTest {
 
@@ -223,12 +227,69 @@ class BrowserTurnsTest {
         turns.request(USER, "subtask:1", true);
         assertThat(turns.await(USER, "turn:9", Duration.ofMillis(50))).isEqualTo(new BrowserTurnAnswer(false, 1));
 
-        CompletableFuture<BrowserTurnAnswer> waiting = CompletableFuture.supplyAsync(() -> turns.await(USER, "turn:9", Duration.ofSeconds(5)));
+        CompletableFuture<BrowserTurnAnswer> waiting = new CompletableFuture<>();
+        Thread waiter = new Thread(() -> waiting.complete(turns.await(USER, "turn:9", Duration.ofSeconds(5))));
+        waiter.start();
+        awaitParked(waiter);
         states.put("subtask:1", HolderState.GONE);
-        Thread.sleep(50);
         turns.refresh(USER);
 
         assertThat(waiting.get()).isEqualTo(BrowserTurnAnswer.GRANTED);
+    }
+
+
+    @Test
+    @DisplayName("로그인 시간이 지나 차례를 놓은 쪽이 원격 화면에서 로그인을 마치면 다음 훑기에서 줄 맨 앞에 선다")
+    void lapsedLoginFinishedOnScreenJoinsFront() {
+        turns.request(USER, "subtask:1", true);
+        turns.request(USER, "subtask:2", true);
+        turns.request(USER, "subtask:3", true);
+        states.put("subtask:1", HolderState.LOGIN);
+        turns.refresh(USER);
+        clock.advance(Duration.ofMinutes(5));
+        turns.refresh(USER);
+        assertThat(turns.known(USER, "subtask:1")).isFalse();
+
+        states.put("subtask:1", HolderState.ACTIVE);
+        turns.refresh(USER);
+
+        assertThat(turns.usable(USER, "subtask:2")).isTrue();
+        assertThat(turns.ahead(USER, "subtask:1")).contains(1);
+        assertThat(turns.ahead(USER, "subtask:3")).contains(2);
+
+        states.put("subtask:2", HolderState.GONE);
+        turns.refresh(USER);
+        assertThat(turns.usable(USER, "subtask:1")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("한 실행이 줄을 받고 잠그기 전에 빈 줄을 훑어도 다른 실행과 함께 차례를 쥐지 않는다")
+    void refreshBeforeLockDoesNotSplitLine() throws Exception {
+        CountDownLatch looked = new CountDownLatch(1);
+        CountDownLatch proceed = new CountDownLatch(1);
+        ReflectionTestUtils.setField(turns, "lines", new ConcurrentHashMap<Long, Object>() {
+            @Override
+            public Object computeIfAbsent(Long key, Function<? super Long, ?> create) {
+                Object line = super.computeIfAbsent(key, create);
+                if ("first".equals(Thread.currentThread().getName())) {
+                    looked.countDown();
+                    awaitLatch(proceed);
+                }
+                return line;
+            }
+        });
+        CompletableFuture<BrowserTurnAnswer> first = new CompletableFuture<>();
+        Thread firstThread = new Thread(() -> first.complete(turns.request(USER, "turn:1", false)), "first");
+        firstThread.start();
+        awaitLatch(looked);
+
+        turns.refresh(USER);
+        BrowserTurnAnswer second = turns.request(USER, "turn:2", false);
+        proceed.countDown();
+
+        assertThat(second).isEqualTo(BrowserTurnAnswer.GRANTED);
+        assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo(new BrowserTurnAnswer(false, 1));
     }
 
 
@@ -256,5 +317,25 @@ class BrowserTurnsTest {
         assertThat(turns.takeBlocked(USER, "subtask:2")).isFalse();
         assertThat(turns.blocked(USER, "subtask:2")).isFalse();
         assertThat(turns.usable(USER, "subtask:2")).isTrue();
+    }
+
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+
+    /** 기다리는 스레드가 줄에서 깨우기를 기다리는 상태가 될 때까지 기다린다. */
+    private static void awaitParked(Thread thread) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (thread.getState() != Thread.State.TIMED_WAITING) {
+            assertThat(System.nanoTime()).as("기다리는 스레드가 깨우기를 기다린다").isLessThan(deadline);
+            Thread.onSpinWait();
+        }
     }
 }
