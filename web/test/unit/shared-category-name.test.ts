@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sharedCategoryName } from "../../src/lib/provider-label.ts";
+import { sharedCategoryName } from "../../packages/shared/src/lib/provider-label.ts";
 
 test("관리자가 정한 공용 범주 이름이 있으면 그것을 쓴다", () => {
   assert.equal(sharedCategoryName("OpenAI", "openai-codex"), "OpenAI");

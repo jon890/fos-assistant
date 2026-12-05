@@ -138,7 +138,7 @@
   --code-function: #0369a1;
   --code-type: #9f1239;
   --code-comment: #5f6b7a;
-  /* 에이전트 이름표의 색이다. 이름은 backend 의 AgentColor 와 web/src/lib/agent-badge.ts 가 같이 갖는다 */
+  /* 에이전트 이름표의 색이다. 이름은 backend 의 AgentColor 와 공용 패키지의 agent-badge.ts 가 같이 갖는다 */
   --agent-violet-soft: #ece6ff;
   --agent-violet: #4c2fc9;
   --agent-blue-soft: #e3edfd;

@@ -12,7 +12,7 @@
 | REQ2 | PR1 | `TaskService`, `ProactiveScheduleService`, `BriefingSchedules`, `TaskFiring`, `TaskAgentRequests`, `TaskAgentLookup`, `EventWatchService`, `EventWatchPoller`, `DeployCheckRunner` 가 `ServiceTimeProperties.zone()` 으로 다음 실행과 하루를 계산한다. 발화기는 PR1 에서 옛 반복 일정을 거르는 데에도 저장된 시간대를 확인한다 |
 | REQ3 | PR1 | 기동 정리(`TaskRunRecovery`)가 발화기를 열기 전에 시간대가 서비스 시간대와 다른 작업을 서울 기준으로 맞춘다(「옛 작업 정리」). 한 번 실행 작업은 순간(`fire_at`)을 바꾸지 않고, 응답의 `fireAt` 을 서비스 시간대로 바꿔 보여 준다. 고치기의 같은 시각 비교(`TaskService.sameSchedule`)에서 시간대를 뺀다. 새 항목 살펴보기는 상태의 시간대를 읽지 않아 다음 확인부터 서울 날짜로 센다 |
 | REQ4 | PR1 | `ProactiveQuietHours` 가 시간대를 인자로 받지 않고 서비스 시간대로만 판정한다. 매일 깨우기(작업의 시간대), 새 항목 살펴보기(상태의 시간대), 아침 브리핑(`BriefingSchedules.ZONE`)이 같은 판정을 쓴다. 푸시 기기의 `timeZone` 은 판정에 쓰지 않는다 |
-| REQ5 | PR3 | 서버는 `assistant.service-time.zone` 하나, 화면은 `web/src/lib/service-time.ts` 하나만 값을 적는다. 남은 상수와 고정 9시간 차이를 그 둘을 읽게 바꾸고, 저장소 테스트가 다른 자리에 값이 다시 생기지 않게 막는다 |
+| REQ5 | PR3 | 서버는 `assistant.service-time.zone` 하나, 화면은 `web/packages/shared/src/lib/service-time.ts` 하나만 값을 적는다. 남은 상수와 고정 9시간 차이를 그 둘을 읽게 바꾸고, 저장소 테스트가 다른 자리에 값이 다시 생기지 않게 막는다 |
 | REQ6 | PR3 | 상수를 바꾸는 자리마다 결과가 같다. 사용량 날짜별 합계는 질의의 고정 9시간 대신 서버가 서비스 시간대로 날짜를 묶는다. 기존 테스트가 기대값을 고치지 않고 통과하는 것으로 확인한다 |
 | REQ7 | PR1, PR3 | PR1 은 에이전트 작업 도구(`TaskAgentRequests`)와 조회 글(`TaskAgentLookup` 의 「(Asia/Seoul)」)이 작업의 시간대 대신 서비스 시간대를 쓰게 한다. PR3 은 `McpTaskTools` 의 도구 안내 글, `McpFollowUpTools` 의 기한 글, `ProactiveCheckRun` 의 브리핑 지시 「지금 시각 … (Asia/Seoul)」 을 설정 값으로 만든다. 값이 `Asia/Seoul` 이면 글자 하나 다르지 않다 |
 | REQ8 | PR1, PR2 | 스펙 DECISION9 는 REQ8 을 PR2 에 뒀지만, 상태 JSON 칸은 PR1 이 읽기를 멈추는 것과 같은 변경이라 PR1 에 넣는다. PR1 이 `EventWatchState` 의 `timeZone` 칸을 지운다(옛 JSON 의 칸은 읽을 때 버리고 다음 저장 때 빠진다). PR2 가 새 마이그레이션으로 `task.time_zone` 을 지우고 엔티티 필드와 정리기를 지운다 |
@@ -25,7 +25,7 @@
 | `task` | 예약 작업, 매일 깨우기, 아침 브리핑의 다음 실행과 조용한 시간, 새 항목 살펴보기의 하루와 미룬 알림을 서비스 시간대로 계산한다. PR1 의 옛 작업 정리도 맡는다 |
 | `connector.connection` | `EventWatchState` 에서 시간대를 지운다. 상태를 켜고 덮어쓰는 일은 그대로 `ConnectorEventWatches` 가 한다 |
 | `usage`, `admin.usage`, `context`, `chat`, `followup`, `quality`, `mcp`, `proactive.check`, `connector.approval`, `connector.financial`, `connector.action` | (PR3) 클래스마다 둔 `Asia/Seoul` 상수와 고정 9시간을 지우고 주입받은 값을 쓴다. 「오늘만 허락」(`ConnectorActionApproval`), 하루 구매 상한의 날짜(`FinancialOrderLimits`), 브리핑 지시의 지금 시각(`ProactiveCheckRun`), 대화 연결 동작 정리의 날짜(`ConnectorConversationActionPurge`)가 여기 든다. 도메인 객체와 정적 도우미(`GrantPeriod`, `GeneratedImageTitle`, `ResultHeader`, `TaskDtos.ScheduleView.from`)는 `ZoneId` 인자로 받는다. 주석의 `Asia/Seoul` 과 `KST` 는 「서비스 시간대」 로 고친다 |
-| `web/src/lib/service-time.ts` | 화면의 서비스 시간대 이름과 안내 문구, 서울 벽시계와 순간을 바꾸는 도우미를 갖는다 |
+| `web/packages/shared/src/lib/service-time.ts` | 화면의 서비스 시간대 이름과 안내 문구, 서울 벽시계와 순간을 바꾸는 도우미를 갖는다 |
 
 새 모듈이나 새 테이블은 만들지 않는다. 시간대는 업무 기능이 아니라 모든 기능이 함께 읽는 운영 설정이라 `Clock` 과 같은 `shared.config` 에 둔다.
 
@@ -81,7 +81,7 @@ PR3 에서 응답의 호환용 칸을 지운 뒤에도 서버는 요청 본문�
 
 ### 화면
 
-`web/src/lib/service-time.ts` 가 `SERVICE_TIME_ZONE`(`"Asia/Seoul"`), `SERVICE_TIME_ZONE_LABEL`(`"한국 시간"`), 서비스 시간대의 벽시계와 순간을 바꾸는 도우미를 갖는다.
+`web/packages/shared/src/lib/service-time.ts` 가 `SERVICE_TIME_ZONE`(`"Asia/Seoul"`), `SERVICE_TIME_ZONE_LABEL`(`"한국 시간"`), 서비스 시간대의 벽시계와 순간을 바꾸는 도우미를 갖는다.
 PR1 은 `formatWhen` 과 작업 목록의 `formatDateTime` 에 서비스 시간대를 주고, 세 화면의 시간대 상태와 `ScheduleRequest.timeZone`, `ScheduleView.timeZone`, `ProactiveCheckSchedule.timezone`, `EventWatch.timezone` 을 지우고 안내를 붙인다. 안내 글은 「한국 시간 기준」 처럼 칸 아래 보조 글로 둔다.
 PR3 은 `format.ts`, `attention.ts`, 기한과 허락 목록의 `timeZone: "Asia/Seoul"` 을 이 모듈로 바꾼다. `attention.ts` 의 고정 9시간 차이는 `Intl.DateTimeFormat` 으로 서비스 시간대의 차이를 구하는 도우미로 바꾼다. `agent-memory-section.tsx`, `connection-load.ts`, `person-activity.tsx` 의 상수와 `briefing.ts` 의 `timezone` 칸도 고친다. 브라우저 시간대로 날짜를 그리는 사용량 화면의 포매터(`latency-section.tsx`, `breakdown-table.tsx`, `fingerprint-section.tsx`)에도 서비스 시간대를 준다. 서울 브라우저에서는 결과가 같다.
 
@@ -138,13 +138,13 @@ PR3 은 `format.ts`, `attention.ts`, 기한과 허락 목록의 `timeZone: "Asia
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 서비스 전체 시각을 설정 값 하나로 해석하고 작업별 시간대를 없앤다 | architecture | [ADR-20261201 / service-timezone](../../../adr/ADR-20261201-service-timezone.md). 컬럼을 지워 되돌리려면 스키마와 화면, API 를 함께 바꿔야 한다 | `ServiceTimeProperties`, `web/src/lib/service-time.ts` |
+| 서비스 전체 시각을 설정 값 하나로 해석하고 작업별 시간대를 없앤다 | architecture | [ADR-20261201 / service-timezone](../../../adr/ADR-20261201-service-timezone.md). 컬럼을 지워 되돌리려면 스키마와 화면, API 를 함께 바꿔야 한다 | `ServiceTimeProperties`, `web/packages/shared/src/lib/service-time.ts` |
 | 옛 작업을 기동 정리기로 맞춘다 | 필요 없음 | PR2 에서 지우는 한 번짜리 이행이다. 근거는 이 설계의 DECISION4 에 둔다 | 이 설계 |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
 | DECISION1 | 서버 값의 자리 | `shared.config.ServiceTimeProperties`, 키 `assistant.service-time.zone`. 값은 `application.yml` 에만 두고 record 기본값을 두지 않는다. `assistant.task.default-time-zone` 은 PR1 에서 지운다 | 작성자 | 예약 작업만의 설정이 아니라 모든 기능이 읽는다. record 기본값을 두면 값이 두 곳이 된다(스펙 REQ5) |
-| DECISION2 | 화면 값의 자리와 서버 값과의 일치 | `web/src/lib/service-time.ts` 상수. 화면이 서버에 묻지 않는다. 저장소 테스트가 저장소 안의 두 값이 같은지와 다른 자리에 값이 없는지 본다. 그래서 값을 바꾸려면 서버 설정과 화면 상수를 함께 바꿔 배포한다 | 작성자 | 표시 도우미가 동기 함수라 서버 값을 기다리면 모든 화면이 늦게 그려진다. 스펙 DECISION8 로 바꿀 일이 드물다. 운영 설정만 바꾸면 화면과 어긋나므로 ADR 의 「감당할 것」 에 적었다 |
+| DECISION2 | 화면 값의 자리와 서버 값과의 일치 | `web/packages/shared/src/lib/service-time.ts` 상수. 화면이 서버에 묻지 않는다. 저장소 테스트가 저장소 안의 두 값이 같은지와 다른 자리에 값이 없는지 본다. 그래서 값을 바꾸려면 서버 설정과 화면 상수를 함께 바꿔 배포한다 | 작성자 | 표시 도우미가 동기 함수라 서버 값을 기다리면 모든 화면이 늦게 그려진다. 스펙 DECISION8 로 바꿀 일이 드물다. 운영 설정만 바꾸면 화면과 어긋나므로 ADR 의 "감당할 것" 에 적었다 |
 | DECISION3 | 요청에 남은 시간대 칸(스펙 DECISION7) | PR1 부터 「옛 화면의 요청」 규칙을 적용한다. PR3 이후에도 그 절의 제거 조건을 만족할 때까지 검사한다 | 작성자 | 버리면 배포 전에 열어 둔 고치기 화면이 런던 시각을 서울 시각으로 바꿔 저장한다. 서울 작업은 옛 화면도 그대로 저장된다 |
 | DECISION4 | 옛 반복 작업의 다음 실행 다시 계산(스펙 DECISION10) | Flyway 대신 PR1 의 기동 정리기가 발화기를 열기 전에 한다. 발화 대기 작업도 서비스 시간대의 지금 뒤 첫 시각으로 옮기고 시간대와 함께 저장한다. 정리 실패 뒤에도 발화기는 옛 반복 작업을 발화 대상에서 뺀다. PR2 에서 컬럼과 정리기, 발화 검사를 함께 지운다 | 작성자 | 마이그레이션은 설정 값과 cron 계산을 읽지 못해 서울을 다시 적어야 한다. 정리가 끝나기 전에 옛 일정이 발화하면 스펙 DECISION10 을 어긴다 |
 | DECISION5 | 조용한 시간 판정 | `ProactiveQuietHours.quiet(Instant)` 를 시간대 인자 없는 인스턴스 메서드로 바꾸고, 정적 호출을 하던 `EventWatchNotices` 가 빈을 주입받는다. 아침 브리핑, 매일 깨우기, 새 항목 살펴보기가 같이 쓴다 | 작성자 | 판정 기준을 한 곳에 둔다. 지금 정적 메서드가 받는 시간대가 세 기능에서 서로 다르다 |

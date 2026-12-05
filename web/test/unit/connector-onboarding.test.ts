@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AutoSpecialist, BoundAgent } from "../../src/lib/connection.ts";
+import type { AutoSpecialist, BoundAgent } from "../../packages/shared/src/lib/connection.ts";
 import {
   NO_SHELL_MESSAGE,
   boundReadiness,
   connectedNotice,
   specialistLimits,
   startReady,
-} from "../../src/lib/connector-onboarding.ts";
+} from "../../packages/shared/src/lib/connector-onboarding.ts";
 
 function bound(agentCode: string, overrides: Partial<BoundAgent> = {}): BoundAgent {
   return {

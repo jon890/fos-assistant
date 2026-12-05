@@ -18,7 +18,7 @@
 | REQ10 | 메시지가 있는 대화와 대화방은 지금 머리 줄을 `ConversationHeader` 로 옮겨 그대로 그린다. 단추가 아니므로 목록이 열리지 않는다. 위 막대 가운데는 화면이 자리를 차지하지 않으므로 지금처럼 `/` 로 가는 제목 링크다 |
 | REQ11 | 작업 과정 블록(`ActivityBlock`)의 도는 줄이 가장 최근 항목의 종류 아이콘, 지금 문장, 읽어도 되는 대상(검색어, 사진 질문)을 보인다. 글자는 `activity-shimmer` 로 움직이고 움직임 줄이기에서는 멈춘다. 문장이 바뀔 때 낭독기가 읽도록 줄 밖에 `aria-live="polite"` 글을 둔다 |
 | REQ12 | 「깊이 조사」 단추가 main 에 없어 이 PR 은 만들지 않는다. 답변 품질 PR2 가 이 블록의 펼침 시작값과 알약을 더한다 |
-| REQ13 | 끝난 블록의 한 줄을 「쓴 것의 목록」 으로 고른다. 도는 중에는 흘러온 항목으로, 끝난 답은 메시지 조회의 `activity.uses` 로 만든다. 종류 이름은 `web/src/lib/tool-kind.ts` 가 정하고 같은 이름을 한 번만 세어 셋까지 잇는다 |
+| REQ13 | 끝난 블록의 한 줄을 "쓴 것의 목록" 으로 고른다. 도는 중에는 흘러온 항목으로, 끝난 답은 메시지 조회의 `activity.uses` 로 만든다. 종류 이름은 `web/packages/shared/src/lib/tool-kind.ts` 가 정하고 같은 이름을 한 번만 세어 셋까지 연결하는다 |
 | REQ14 | Control Plane 이 플러그인 도구의 등록 이름을 카탈로그 캐시로 서비스 이름과 도구 제목(`connector`)으로 바꿔 스트림 사건, 실행 트리, `activity.uses` 에 붙인다. 화면은 `connector` 가 있으면 그것을, 없으면 지금 문장 표와 종류 표를 쓴다 |
 | REQ15 | 펼친 목록(`ActivityTimeline`), 옆 패널, 실행 하나 화면(`ExecutionEventRow`)이 같은 `toolLabel` 에 `connector` 를 넘긴다. 끝난 줄은 종류 아이콘을, 도는 줄과 실패한 줄은 지금 상태 아이콘을 보인다 |
 | REQ16 | `/now` page 가 머리(「지금 볼 것」)와 새 부품 `NowTabs` 를 그린다. 「할 것」 탭에는 서버가 그린 `NowScreen` 을, 「알림」 탭에는 `NotificationList` 를 둔다. 열린 탭은 주소의 `?tab=notifications` 가 정한다. `/notifications` page 는 `/now?tab=notifications` 로 넘긴다 |

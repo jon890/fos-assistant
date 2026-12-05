@@ -5,13 +5,13 @@ import { join } from "node:path";
 import test from "node:test";
 
 const WEB_SRC = join(import.meta.dirname, "../../src");
+const MEMORY_API = join(import.meta.dirname, "../../packages/shared/src/lib/memory-api.ts");
 
 /** 문서 본문을 다루는 파일이다. 새 파일이 생기면 여기에 더한다. */
 const SECRET_FILES = [
   "app/api/memory-documents/route.ts",
   "app/api/memory-documents/[id]/route.ts",
   "app/api/memory-collections/route.ts",
-  "lib/memory-api.ts",
   "lib/memory-document.ts",
 ];
 
@@ -23,6 +23,7 @@ function sourcesUnder(directory: string): string[] {
 }
 
 const SECRET_SOURCES = [
+  MEMORY_API,
   ...SECRET_FILES.map((file) => join(WEB_SRC, file)),
   ...sourcesUnder(join(WEB_SRC, "components/memory")),
 ];
@@ -40,7 +41,7 @@ test("문서 본문을 브라우저 저장소와 쿠키에 두지 않는다", ()
 });
 
 test("브라우저 코드는 Control Plane 을 직접 부르지 않고 서버 라우트만 부른다", () => {
-  const files = [...sourcesUnder(join(WEB_SRC, "components/memory")), join(WEB_SRC, "lib/memory-api.ts"), join(WEB_SRC, "lib/memory-document.ts")];
+  const files = [...sourcesUnder(join(WEB_SRC, "components/memory")), MEMORY_API, join(WEB_SRC, "lib/memory-document.ts")];
   for (const file of files) {
     const source = readFileSync(file, "utf-8");
     assert.doesNotMatch(source, /CONTROL_PLANE|\/api\/v1\//, file);
