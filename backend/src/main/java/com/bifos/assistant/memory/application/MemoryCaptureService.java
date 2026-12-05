@@ -213,8 +213,9 @@ public class MemoryCaptureService {
         if (capture.undone()) {
             return;
         }
+        // 쓰기 잠금으로 읽어 이 뒤의 되돌리기가 같은 잠긴 줄을 쓰게 한다. 잠금 없이 읽으면 동시에 커밋된 지우기를 옛 값으로 덮는다(rule-68)
         if (!MemoryCaptureKind.forgetting(capture.kind())
-            && memories.findById(capture.memoryId()).filter(row -> row.status() == MemoryStatus.FORGOTTEN).isPresent()) {
+            && memories.findByIdForUpdate(capture.memoryId()).filter(row -> row.status() == MemoryStatus.FORGOTTEN).isPresent()) {
             throw conflict("the memory was forgotten after it was remembered");
         }
         switch (capture.kind()) {
