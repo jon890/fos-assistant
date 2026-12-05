@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
@@ -29,12 +30,13 @@ public class ProviderLogins {
     private final BrowserLoginDriver driver;
     private final ProviderSteps steps;
     private final LoginCards cards;
+    private final SavedLogins savedLogins;
     private final Clock clock;
 
 
     /**
-     * 고른 글({@code label})의 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간 단계를 돌려준다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 연다. 같은 글의
-     * 단추가 없으면 누르지 않고 새 선택지를 돌려준다.
+     * 고른 글({@code label})의 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간 단계를 돌려준다. 카드에 보인 판단이 고른 제공자 단추나 기억한 방식의 글일
+     * 때만 누른다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 연다. 같은 글의 단추가 없으면 누르지 않고 새 선택지를 돌려준다.
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 카드가 닫혔으면 {@code CONVERSATION_NOT_FOUND}, 사람이 쥐고
      * 있으면 {@code BROWSER_HUMAN_HELD}
@@ -53,7 +55,12 @@ public class ProviderLogins {
                 entry.step = LoginStep.UNKNOWN;
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
-            Optional<Judged> pressed = steps.press(entry, label, true);
+            List<LoginMethod.Option> options = LoginJudging.options(entry.shown).stream().map(each -> new LoginMethod.Option(each.name(), each.label()))
+                .toList();
+            Optional<LoginMethod.Option> chosen = options.stream().filter(each -> each.label().equals(label)).findFirst()
+                .or(() -> savedLogins.method(userId, entry.site).filter(known -> label.equals(known.label()))
+                    .map(known -> new LoginMethod.Option(known.name(), known.label())));
+            Optional<Judged> pressed = chosen.flatMap(option -> steps.press(entry, option, options, true));
             if (pressed.isPresent()) {
                 log.info("card provider login step site={} step={}", entry.site, pressed.get().step());
                 return logins.applied(entry, pressed.get());
@@ -64,7 +71,7 @@ public class ProviderLogins {
             entry.step = judged.step();
             LoginCardState state = LoginCards.state(entry, judged.form());
             return judged.form() == null ? state
-                : cards.offer(userId, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), entry.tab.tab(), true);
+                : cards.offer(userId, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), LoginJudging.options(entry.shown), true);
         } finally {
             entry.lock.unlock();
         }

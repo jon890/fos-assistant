@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
@@ -33,7 +34,7 @@ import org.springframework.stereotype.Service;
 public class ProviderRelogin {
 
     private final BrowserLoginDriver driver;
-    private final BrowserLoginScreen screen;
+    private final LoginElements elements;
     private final BrowserSiteBlocks sites;
     private final ProviderSteps steps;
     private final BrowserLogins logins;
@@ -65,7 +66,7 @@ public class ProviderRelogin {
             fill.record(userId, site, SavedLoginEvent.BLOCKED, reason);
             return Relogin.blocked(site, reason, !blockedSite);
         }
-        if (screen.providers(userId, tab).orElse(List.of()).stream().noneMatch(button -> button.label().equals(label))) {
+        if (elements.digest(userId, tab).flatMap(digest -> LoginElements.button(digest, label)).isEmpty()) {
             return missing(userId, site, step);
         }
         started.run();
@@ -86,16 +87,16 @@ public class ProviderRelogin {
             return Relogin.blocked(site, SavedLoginReason.NOT_LOGIN_PAGE, true);
         }
         entry.progress = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        return pressed(entry, label);
+        return pressed(entry, new LoginMethod.Option(target.method().name(), label), target.method().options());
     }
 
 
     /** 새 로그인 탭에서 같은 글의 단추를 누르고 결과대로 기록한다. 끝나지 않았으면 진행 기록을 카드에 넘기려고 맡긴다. */
-    private Relogin pressed(LoginEntry entry, String label) {
+    private Relogin pressed(LoginEntry entry, LoginMethod.Option chosen, List<LoginMethod.Option> options) {
         Long userId = entry.userId;
         Optional<Judged> pressed;
         try {
-            pressed = steps.press(entry, label, true);
+            pressed = steps.press(entry, chosen, options, true);
         } catch (RuntimeException ex) {
             log.warn("provider relogin press failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
             logins.discard(entry);

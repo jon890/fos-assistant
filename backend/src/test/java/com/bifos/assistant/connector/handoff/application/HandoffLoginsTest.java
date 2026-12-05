@@ -60,11 +60,16 @@ class HandoffLoginsTest {
     }
 
 
+    /** 그 로그인 넘기기를 낸 실행이다. 판단이 이 실행의 에이전트 profile 로 돈다. */
+    private static final Long ORIGIN = 41L;
+
+
     private static ConnectorAction action(Long userId, Long conversationId, ActionHandoff handoff) {
         ConnectorAction action = mock(ConnectorAction.class);
         when(action.userId()).thenReturn(userId);
         when(action.conversationId()).thenReturn(conversationId);
         when(action.handoff()).thenReturn(handoff);
+        when(action.originExecutionId()).thenReturn(ORIGIN);
         return action;
     }
 
@@ -75,12 +80,12 @@ class HandoffLoginsTest {
 
 
     @Test
-    @DisplayName("주인의 열린 로그인 넘기기면 그 넘기기의 탭으로 진행 기록을 부른다")
+    @DisplayName("주인의 열린 로그인 넘기기면 그 넘기기의 탭과 넘기기를 낸 실행으로 진행 기록을 부른다")
     void reachesOwnOpenLogin() {
         ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
         LoginCardState state = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of("username", "password"), null, "TAB1");
-        when(logins.view(OWNER.id(), HANDOFF, "TAB1")).thenReturn(state);
+        when(logins.view(OWNER.id(), HANDOFF, "TAB1", ORIGIN)).thenReturn(state);
 
         assertThat(api.view(OWNER, CONVERSATION, HANDOFF)).isEqualTo(state);
     }
@@ -96,7 +101,7 @@ class HandoffLoginsTest {
         LoginCardState state = api.view(OWNER, CONVERSATION, HANDOFF);
         assertThat(state.notice()).isEqualTo("relogging");
         assertThat(state.fields()).isEmpty();
-        verify(logins, never()).view(anyLong(), any(), anyString());
+        verify(logins, never()).view(anyLong(), any(), anyString(), any());
 
         when(gate.enterCard(OWNER.id())).thenReturn(false);
         LoginValues values = values();

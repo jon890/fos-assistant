@@ -16,7 +16,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.login.domain.ProviderButton;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.time.Duration;
 import java.util.HashMap;
@@ -48,7 +48,7 @@ public class ProviderSteps {
     private final BrowserLoginHold loginHold;
     private final BrowserUsage usage;
     private final BrowserLoginDriver driver;
-    private final BrowserLoginScreen screen;
+    private final LoginElements elements;
     private final SavedLoginFill fill;
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
@@ -67,18 +67,21 @@ public class ProviderSteps {
 
 
     /**
-     * 로그인 탭에서 같은 글의 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간다. 같은 글의 단추가 없거나 누르지 못하면 빈 값이고 진행 기록은 그대로다.
+     * 로그인 탭에서 고른 글의 단추 모양 요소가 하나뿐일 때 누르고 계정 로그인 탭을 따라간다. 같은 글의 단추가 없거나 둘 이상이거나 누르지 못하면 빈 값이고
+     * 진행 기록은 그대로다.
      * 누르면 {@link LoginEntry#provider} 를 두고 판정을 돌려준다. 계정 로그인 탭에 쓸 수 있는 계정 사이트 저장값이 있으면 넣는다.
      *
+     * @param chosen 고른 단추의 제공자 이름표와 글
+     * @param options 고를 때 화면에 있던 간편 로그인 단추들. 끝나면 방식과 함께 기록한다
      * @param count 저장값을 넣을 때 계정 사이트 줄의 시도로 세는가. 사람이 「다시 요청」 으로 다시 누를 때는 세지 않는다(스펙 DECISION58)
      */
-    Optional<Judged> press(LoginEntry entry, String label, boolean count) {
+    Optional<Judged> press(LoginEntry entry, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean count) {
         Long userId = entry.userId;
         Optional<RunningBrowser> running = tabs.running(userId);
         Optional<LoginForm> before = driver.inspect(userId, entry.tab.tab());
-        List<ProviderButton> found = screen.providers(userId, entry.tab.tab()).orElse(List.of());
-        Optional<ProviderButton> chosen = found.stream().filter(button -> button.label().equals(label)).findFirst();
-        if (running.isEmpty() || before.isEmpty() || chosen.isEmpty()) {
+        Optional<LoginScreenDigest.Element> button = elements.digest(userId, entry.tab.tab())
+            .flatMap(digest -> LoginElements.button(digest, chosen.label()));
+        if (running.isEmpty() || before.isEmpty() || button.isEmpty()) {
             return Optional.empty();
         }
         RunningBrowser browser = running.get();
@@ -89,11 +92,10 @@ public class ProviderSteps {
             })) {
             events.send("Target.setDiscoverTargets", Map.of("discover", true)).join();
             watch.listen(connector, browser.cdp(), entry.tab.tab());
-            if (!screen.pressProvider(userId, entry.tab, label)) {
+            if (!elements.pressLabel(userId, entry.tab, chosen.label())) {
                 return Optional.empty();
             }
-            entry.provider = new ProviderStage(label, chosen.get().name(),
-                found.stream().map(button -> new LoginMethod.Option(button.name(), button.label())).toList(), before.get().timeOrigin());
+            entry.provider = new ProviderStage(chosen.label(), chosen.name(), options, before.get().timeOrigin());
             log.info("provider login pressed site={}", entry.site);
             return Optional.of(follow(entry, browser, watch, count));
         }
@@ -195,7 +197,7 @@ public class ProviderSteps {
         }
         entry.provider = null;
         entry.progress = driver.progress(entry.userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        return press(entry, stage.label, false);
+        return press(entry, new LoginMethod.Option(stage.name, stage.label), stage.options, false);
     }
 
 
