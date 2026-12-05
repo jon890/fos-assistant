@@ -128,6 +128,8 @@ Control Plane 이 쓰는 애플리케이션 계정과 운영 조회 계정을 �
 
 공통 지침의 절별 최근 20 버전 이력도 절과 1:N 이지만 `group_setting` 의 절별 줄(`INSTRUCTION.<열쇠>`) JSON 에 둔다. 버전 수가 20개로 묶여 줄이 끝없이 늘지 않고, 테이블을 늘리지 않는다는 결정(2026-11-01)을 따랐다([공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) DECISION1).
 
+아침 브리핑이 짚은 멈춘 일도 브리핑 줄과 1:N 이지만 `proactive_check.resume_items` 의 JSON 컬럼에 둔다. 답을 남긴 브리핑만 짚은 것으로 친다는 규칙이 브리핑 줄의 끝 저장과 한 번에 맞고, 항목은 결과 블록 상한(50)으로 묶인다([어제 멈춘 일 설계](../../docs/features/proactive/resume-yesterday/design.md) DECISION1).
+
 ## 마이그레이션 작성 규칙
 
 H2 로 도는 검사를 모두 통과해도 운영 MySQL 에서 실패할 수 있어 아래 규칙을 둔다.
@@ -470,6 +472,7 @@ Hermes 가 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토큰이다
 - `notification_id` 는 기본 대화에 남긴 알림 줄(`SYSTEM`)에만 찬다. 그 알림(`notification.id`)이고, 메시지 응답이 그 알림의 종류와 갈 곳을 붙인다. 외래 키를 두지 않아 알림이 보관 기간으로 지워지면 글만 남는다. 칸은 `V20261105074449__chat_message_notification_id.sql` 이 갖는다. 기본 대화의 옮긴 줄은 칸 없이 본문 머리 `[옮긴 결과]` 와 `[결과 메시지]` 로 알아본다(`RoomLines`). `[결과 메시지]` 줄의 본문은 머리 뒤 버전 번호가 붙은 JSON 이고, 모양은 [살펴보기 결과 메시지 설계](../../docs/features/proactive/check-result-message/design.md) 의 "결과 메시지의 저장 모양" 이 갖는다
 - `reply_message_id`, `reply_attachment_id`, `reply_artifact_id` 는 사용자가 메시지나 그림을 집어 보낸 답장의 사용자 줄에만 찬다. 집은 메시지 줄과, 사진이나 그림 한 장을 집었으면 그 첨부나 그림 행이다. 둘 다 비면 메시지 전체를 집은 것이다. 외래 키를 두지 않는다. 다시 만들기는 질문 줄의 이 칸을 다시 읽는다. 흐름은 [`docs/features/chat/chat-reference/README.md`](../../docs/features/chat/chat-reference/README.md) 가 갖는다. 칸은 `V20261105074442__chat_message_reply.sql` 이 갖는다
 - `sent_parts` 는 대기 줄에서 합쳐 저장한 `USER` 행에만 찬다. 글마다 대기 번호(`pendingId`), 길이(Java `String.length()`, UTF-16 단위), 받은 시각(`sentAt`), 지난 선택 카드의 답이면 가리킨 메시지 번호(`replyMessageId`)를 줄 순서로 담은 `{"version":1,"parts":[...]}` 다. 본문은 글을 빈 줄 하나로 이은 것이라 길이로 다시 자른다. 글 내용이 없어 본문 칸 암호화 대상이 아니다. 저장한 뒤 고치지 않고, 모르는 버전이나 깨진 값은 칸이 없는 것으로 읽는다. 흐름은 [ADR-048](../../docs/adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md) 의 "말풍선 경계 개정" 이 갖는다. 칸은 `V20261201234835__chat_message_sent_parts.sql` 이 갖는다
+- `continues_message_id` 는 로그인이나 연결을 마친 뒤 Control Plane 이 내 메시지 없이 연 이어 가는 turn 의 답(`ASSISTANT`)에만 찬다. 그 넘기기를 낸 실행의 답 메시지 번호이고, 화면이 두 답을 한 답처럼 붙여 그린다. 원래 답이 없으면 비운다. 저장한 뒤 고치지 않고(`updatable = false`) 외래 키를 두지 않는다. 흐름은 [큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "비서의 먼저 로그인(PR4)" 이 갖는다. 칸은 `V20261204150020__chat_message_continues.sql` 이 갖는다
 - `content` 를 `LONGTEXT` 로 못 박는다. 길이를 주지 않은 `@Lob` 문자열을 Hibernate 가 MySQL 에서 `tinytext` 로 기대해 기동이 실패한다
 
 **본문은 저장할 때 암호화한다.** KEK 설정이 있으면 새 메시지를 빈 글로 넣고 같은 트랜잭션에서 암호문으로 고친다.
@@ -693,7 +696,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 - `task_ended_at` 은 그 일이 끝난 시각이고 `endedAt` 과 같다. 관리자 품질 화면의 주별 집계가 이 칸의 색인으로 찾는다
 - 비어 있으면 판정하지 않았거나 구매 일의 첫 turn 이 아니다. 사람이 없는 실행과 평가 전용 사용자의 일은 판정하지 않는다
 
-**`question_message_id` 는 사람이 보낸 turn 의 질문 메시지 번호다.** 새 질문과 다시 생성의 실행에만 있고, 예약 작업, 먼저 살펴보기, 맡긴 일의 결과를 전하는 turn, 맡겨서 도는 실행은 비어 있다.
+**`question_message_id` 는 사람이 보낸 turn 의 질문 메시지 번호다.** 새 질문과 다시 생성의 실행에 있고, 로그인을 마친 뒤 이어 가는 turn 의 실행은 원래 turn 의 질문을 그대로 이어받는다. 예약 작업, 먼저 살펴보기, 맡긴 일의 결과를 전하는 turn, 맡겨서 도는 실행은 비어 있다.
 기억과 지식 문서의 출처 표시(`UNATTENDED`, `EXTERNAL`)를 이 칸으로 정한다([ADR-20261204 / memory-auto-save](../../docs/adr/ADR-20261204-memory-auto-save.md)).
 
 - 비어 있을 때만 `ExecutionQuestionRepository` 의 조건부 update 로 채우고 엔티티 저장에서는 빠진다(`updatable = false`). 칸을 채우지 못해도 turn 은 계속하고, 그 실행이 남긴 기억에는 `UNATTENDED` 표시가 붙는다
@@ -1203,6 +1206,7 @@ action을 지우면 실행 내용도 지운다.
 - `root_execution_id` 는 유일하다. 살펴보기 트리를 나누는 기준이라 실행 줄 하나가 두 살펴보기에 속하지 않게 한다. 실행 줄을 만들기 전에 실패하면 비어 있다
 - `writes_allowed` 는 시작할 때 시작 종류로 정해 옮겨 적는다(`EVENT`, `KNOWLEDGE_SEED` 만 거짓). 에이전트 설정 컬럼 `agent.proactive_check_writes_allowed` 는 코드가 읽지 않는다. 이 이미지가 배포된 것을 확인한 뒤 다음 마이그레이션이 지운다(ADR-20261203)
 - `delegate_agent_ids` 는 브리핑 시작 때 고른 전문 에이전트의 번호 배열이다. 브리핑 도중 서비스 설정이 바뀌어도 이 목록으로 맡기기를 판정한다. 맡길 곳이 없으면 빈 배열이고, 이 컬럼을 두기 전의 브리핑과 다른 계기의 살펴보기는 NULL이다
+- `resume_items` 는 아침 브리핑이 답 맨 앞에 짚은 멈춘 일이다(`{"version":1,"items":[{"id":"r1","stops":[...],"lead","conversationId","work","stoppedAt","resumedAt","released":[]}]}`). 답을 남긴 브리핑 줄에만 있고 번호와 열쇠, 시각만 담아 사용자 글이 없다. 엔티티 저장이 덮지 않게 전용 `UPDATE` 로만 적는다. 다른 줄과 이 컬럼을 두기 전의 브리핑은 NULL이다
 - `report_opened_at` 은 요청자가 「보고 열기」 를 누르거나, 점검 대화를 처음 읽거나, 그 대화에 메시지를 보낸 때 채운다
 - 지운 에이전트를 정리할 때 그 에이전트의 줄을 지운다. 비용은 `agent_execution` 에 남는다. 외래 키로 이 줄을 가리키는 표는 없다
 - `trigger` 는 MySQL 의 예약어라 칸 이름을 `trigger_type` 으로 둔다

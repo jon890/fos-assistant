@@ -254,8 +254,10 @@ public class ChatTurnRunner {
                 chatTurnLifecycle.startCheck(proactive.check(), pending);
             }
             if (streaming) {
+                // 이어 가는 turn 은 이어 간 답의 번호를 함께 보내 흐르는 동안에도 그 답에 붙여 그리게 한다
                 onEvent.accept(ChatEvent.started(
-                    conversation.publicId(), pending.execution().id()));
+                    conversation.publicId(), pending.execution().id(),
+                    chatTurnLifecycle.continuedAnswerId(conversation.id(), intent)));
             }
 
             if (turns.isStopConfirmed(handle)

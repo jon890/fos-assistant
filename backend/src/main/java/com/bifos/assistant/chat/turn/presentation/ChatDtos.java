@@ -113,6 +113,8 @@ public final class ChatDtos {
      * @param nativeResult Hermes 내장 위임 결과 알림 줄이면 그 결과 상태(ADR-20261117 / native-delegation-wake). 아니면 null
      * @param reply 답장으로 보낸 사용자 메시지면 집은 것의 상자(스펙 chat-reference REQ6). 아니면 null
      * @param parts 대기 줄에서 합쳐 저장한 사용자 메시지면 글마다의 대기 번호, 길이, 보낸 시각(instant-bubble 설계). 아니면 null
+     * @param continuesMessageId 로그인이나 연결을 마친 뒤 사용자 메시지 없이 이어 간 답이면 잇는 앞 답의 번호(multi-task-card 설계 「비서의 먼저
+     * 로그인(PR4)」). 화면이 두 답을 한 답으로 이어 그린다. 아니면 null
      */
     public record MessageView(
         Long id,
@@ -138,7 +140,8 @@ public final class ChatDtos {
         NativeResultView nativeResult,
         ReplyView reply,
         RoomNoticeLink notice,
-        List<SentParts.Part> parts) {
+        List<SentParts.Part> parts,
+        Long continuesMessageId) {
     }
 
     /**

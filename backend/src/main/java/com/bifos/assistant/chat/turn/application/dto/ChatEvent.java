@@ -33,6 +33,8 @@ import java.util.UUID;
  * 다른 사건과 플러그인을 찾지 못한 도구는 null
  * @param notice 기본 대화의 알림 줄인 {@code system} 사건이 싣는 그 알림의 종류와 갈 곳. 다른 사건은 null
  * @param parts 대기 글로 연 turn 의 {@code user} 사건이 싣는 글마다의 경계(instant-bubble 설계). 다른 사건은 null
+ * @param continuesMessageId 로그인을 마치고 이어 가는 turn 의 {@code started} 사건이 담는 이어 간 답의 번호(multi-task-card 설계 「비서의 먼저 로그인(PR4)」).
+ * 다른 사건은 null
  */
 public record ChatEvent(
     String type,
@@ -61,7 +63,20 @@ public record ChatEvent(
     NativeResultView nativeResult,
     ConnectorToolName connector,
     RoomNoticeLink notice,
-    List<SentParts.Part> parts) {
+    List<SentParts.Part> parts,
+    Long continuesMessageId) {
+
+    public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
+        Long messageId, Long executionId, String code, String message,
+        String phase, Long durationMs, Boolean failed, String subagentId, String goal, String model,
+        Long inputTokens, Long outputTokens, Boolean alreadyStreamed, Integer streamedPrefixLength, String interimId,
+        DelegationLine delegation, List<DelegationLine> deliveredResults, SteerView steer, NativeResultView nativeResult,
+        ConnectorToolName connector, RoomNoticeLink notice, List<SentParts.Part> parts) {
+        this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
+            failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId,
+            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, null);
+    }
+
 
     public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
         Long messageId, Long executionId, String code, String message,
@@ -125,26 +140,15 @@ public record ChatEvent(
     }
 
 
-    /** 이 turn 의 루트 실행 줄이 만들어졌다. */
-    public static ChatEvent started(UUID conversationId, Long executionId) {
-        return new ChatEvent(
-            "started",
-            null,
-            null,
-            null,
-            conversationId,
-            null,
-            executionId,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null);
+    /**
+     * 이 turn 의 루트 실행 줄이 만들어졌다.
+     *
+     * @param continuesMessageId 로그인을 마치고 이어 가는 turn 이면 이어 간 답의 번호. 다른 turn 은 null
+     */
+    public static ChatEvent started(UUID conversationId, Long executionId, Long continuesMessageId) {
+        return new ChatEvent("started", null, null, null, conversationId, null, executionId, null, null, null, null,
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            continuesMessageId);
     }
 
 

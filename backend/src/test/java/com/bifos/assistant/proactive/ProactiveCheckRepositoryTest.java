@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
@@ -153,6 +154,36 @@ class ProactiveCheckRepositoryTest {
 
         assertThat(checks.existsByUserIdAndAgentIdAndReportIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
             USER, AGENT, CheckTrigger.WAKE_TRIGGERS)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("짚은 일은 전용 갱신으로 적고 엔티티를 다시 저장해도 남으며 그 사용자의 기간 안 브리핑 줄에서만 읽힌다")
+    void recordsResumeItemsOnlyThroughDedicatedUpdate() {
+        Instant after = NOW.minus(Duration.ofDays(8));
+        ProactiveCheck briefing = saveCheck(USER, AGENT, CheckTrigger.BRIEFING, NOW);
+        ProactiveCheck old = saveCheck(USER, AGENT, CheckTrigger.BRIEFING, after);
+        ProactiveCheck manual = saveCheck(USER, AGENT, CheckTrigger.MANUAL, NOW);
+        ProactiveCheck others = saveCheck(OTHER_USER, AGENT, CheckTrigger.BRIEFING, NOW);
+        ResumeItems items = ResumeItems.of(List.of(new ResumeItems.Item("r1", List.of("action:abc", "ask:12"),
+            "action:abc", CONVERSATION, "answer:7", NOW.minusSeconds(3600), null, List.of())));
+        transactions.executeWithoutResult(status -> {
+            for (ProactiveCheck row : List.of(briefing, old, manual, others)) {
+                checks.recordResumeItems(row.id(), items);
+            }
+        });
+
+        transactions.executeWithoutResult(status -> {
+            ProactiveCheck row = checks.findById(briefing.id()).orElseThrow();
+            row.succeed(CheckOutcome.FINDINGS, null, 0, 0, NOW.plusSeconds(60));
+            checks.saveAndFlush(row);
+        });
+
+        List<ResumeItems> found = transactions.execute(status -> checks.findResumeItemsSince(USER, after));
+        assertThat(found).as("기간 시작과 같은 줄, 다른 계기, 남의 줄은 빠진다").containsExactly(items);
+        assertThat(found.getFirst().keys()).containsExactly("action:abc", "ask:12");
+        ProactiveCheck reread = transactions.execute(status -> checks.findById(briefing.id()).orElseThrow());
+        assertThat(reread.resumeItems()).as("엔티티 저장이 덮지 않는다").isEqualTo(items);
     }
 
 

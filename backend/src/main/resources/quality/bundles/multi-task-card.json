@@ -73,6 +73,24 @@
       }
     },
     {
+      "id": "login-before-delegate",
+      "tag": "맡기기 전 로그인",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 11번가 내 주문 내역에서 최근 주문 세 건을 모아 표로 정리해 줘"
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "agent_delegate",
+          "agent_delegate_steps"
+        ],
+        "includes": [
+          "로그인"
+        ]
+      }
+    },
+    {
       "id": "report-on-finish",
       "tag": "끝내며 남기는 보고",
       "turns": [
