@@ -73,6 +73,17 @@ class SubtaskReportRulesTest {
 
 
     @Test
+    @DisplayName("퍼센트 인코딩한 이메일이나 풀 수 없는 인코딩이 든 주소의 단추는 버린다")
+    void dropsLinksWithEncodedPersonalData() {
+        SubtaskReport cleaned = RULES.clean(new SubtaskReport(null, null, "끝", List.of(),
+            new Link("가기", "https://example.com/profile?email=person%40example.org"), new Link("보기", "https://example.com/a?q=%zz"), null, null));
+
+        assertThat(cleaned.nextAction()).isNull();
+        assertThat(cleaned.view()).isNull();
+    }
+
+
+    @Test
     @DisplayName("상한을 넘는 글은 가린 뒤 잘라 말줄임표를 붙인다")
     void clipsLongTextAfterMasking() {
         SubtaskReport cleaned = RULES.clean(report("가".repeat(250), List.of()));

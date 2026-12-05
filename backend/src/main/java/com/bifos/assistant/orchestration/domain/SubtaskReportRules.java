@@ -2,6 +2,8 @@ package com.bifos.assistant.orchestration.domain;
 
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -11,7 +13,7 @@ import java.util.Optional;
  *
  * <p>가림은 두 겹이다. 모델이 {@code sensitive} 로 표시한 칸과, 전후 값이 비밀값 규칙이나 개인 식별 값 형식에 걸린 칸은 전과 후를 버린다. 그 밖의 글은
  * 걸린 부분만 가린다(spec DECISION44, DECISION57). 이름에 계좌나 카드가 든 칸도 전과 후를 버린다. 단추 주소는 고칠 수 없으므로 {@code https} 가 아니거나 개인 식별 값, 비밀 이름 값이 있으면 그 단추를
- * 버린다. 주소에는 긴 글자 규칙을 쓰지 않는다. 문서 주소의 긴 id 가 걸려 정상 단추가 사라지기 때문이다.
+ * 버린다. 퍼센트 인코딩을 푼 주소도 같게 본다. 주소에는 긴 글자 규칙을 쓰지 않는다. 문서 주소의 긴 id 가 걸려 정상 단추가 사라지기 때문이다.
  *
  * @param summaryMaxChars 결과 한 줄의 길이 상한
  * @param basisMaxChars 기준 한 줄의 길이 상한
@@ -88,14 +90,30 @@ public record SubtaskReportRules(
         boolean safe = url.regionMatches(true, 0, HTTPS, 0, HTTPS.length())
             && url.length() <= urlMaxChars
             && url.chars().noneMatch(Character::isWhitespace)
-            && !PersonalDataPatterns.found(url)
-            && !ToolDetailRedactor.namesSecret(url);
+            && revealsNothing(url)
+            && decoded(url).filter(SubtaskReportRules::revealsNothing).isPresent();
         return safe ? new SubtaskReport.Link(hide(raw.label(), labelMaxChars), url) : null;
     }
 
 
     private static boolean namesSensitive(String name) {
         return name != null && SENSITIVE_NAMES.stream().anyMatch(name::contains);
+    }
+
+
+    /** 주소에 개인 식별 값 형식이나 비밀 이름의 값이 없는가. */
+    private static boolean revealsNothing(String url) {
+        return !PersonalDataPatterns.found(url) && !ToolDetailRedactor.namesSecret(url);
+    }
+
+
+    /** 퍼센트 인코딩을 푼 주소다. 인코딩한 이메일({@code %40})도 검사하려는 것이다. 풀지 못하면 빈 값이라 단추를 버린다. */
+    private static Optional<String> decoded(String url) {
+        try {
+            return Optional.of(URLDecoder.decode(url, StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
     }
 
 
