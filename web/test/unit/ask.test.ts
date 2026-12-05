@@ -178,3 +178,54 @@ test("보내는 글에는 이모지를 넣지 않는다", () => {
   const ask = single(' header="메뉴"', ['<option emoji="🍜">국수</option>']);
   assert.equal(formatAnswers(ask, [["국수"]]), "메뉴: 국수");
 });
+
+test("운영에서 본 꼴: 한 줄 question 뒤에 남는 닫는 줄을 같은 카드로 읽는다", () => {
+  const ask = parseAsk(
+    [
+      "<ask>",
+      '<question header="클로드 테스트">어떤 걸 해 볼까요?</question>',
+      '<option emoji="🔍" recommended="true" description="점검">만든 그림 클로드로 점검</option>',
+      '<option emoji="✍️" description="다듬기">지시문 다듬어 다시 만들기</option>',
+      "</question>",
+      "</ask>",
+    ].join("\n"),
+  );
+
+  assert.equal(ask?.questions.length, 1);
+  assert.equal(ask?.questions[0].header, "클로드 테스트");
+  assert.equal(ask?.questions[0].text, "어떤 걸 해 볼까요?");
+  assert.deepEqual(
+    ask?.questions[0].options.map((option) => option.label),
+    ["만든 그림 클로드로 점검", "지시문 다듬어 다시 만들기"],
+  );
+});
+
+test("선택지를 question 안에 넣고 닫는 꼴도 같은 카드로 읽는다", () => {
+  const ask = parseAsk(
+    [
+      "<ask>",
+      '<question header="점심">무엇을 먹을까?',
+      "<option>국밥</option>",
+      "<option>수육</option>",
+      "</question>",
+      '<question multiple="true">곁들일 것은?',
+      "<option>김치</option>",
+      "</question>",
+      "</ask>",
+    ].join("\n"),
+  );
+
+  assert.equal(ask?.questions.length, 2);
+  assert.equal(ask?.questions[0].text, "무엇을 먹을까?");
+  assert.equal(ask?.questions[0].options.length, 2);
+  assert.equal(ask?.questions[1].multiple, true);
+});
+
+test("닫는 줄이 선택지 없이 남거나 두 번이거나 열린 채 끝나면 읽지 않는다", () => {
+  assert.equal(parseAsk("<ask>\n<question>질문</question>\n</question>\n</ask>"), null);
+  assert.equal(
+    parseAsk("<ask>\n<question>질문</question>\n<option>가</option>\n</question>\n</question>\n</ask>"),
+    null,
+  );
+  assert.equal(parseAsk("<ask>\n<question>질문\n<option>가</option>\n</ask>"), null);
+});

@@ -3,33 +3,38 @@ import { cn } from "cn";
 import { AssistantFace } from "./assistant-face";
 import type { FaceLook } from "@/lib/jelly-mood";
 
-/** 떠 있는 판의 바탕이다. 대화가 아래로 지나가도 글이 읽히게 거의 불투명한 바탕과 흐림을 깐다 */
-const PILL =
-  "rounded-full bg-background/90 shadow-sm ring-1 ring-border/60 backdrop-blur-sm";
+/** 떠 있는 알약의 반투명 유리 바탕이다. 흐림과 바탕색은 `globals.css` 의 `.presence-glass` 가 갖는다 */
+const PILL = "presence-glass rounded-full";
 
 /**
- * 겹쳐 뜬 묶음이 막대 아래로 내려온 만큼 대화 첫 줄을 내리는 여백이다(assistant-presence 스펙 DECISION25). 대화 화면에 달면
- * 메시지 스크롤 상자가 위 안쪽 여백에 더한다. 한 줄 알약이 있을 때를 기준으로 고정해 한 줄이 생기고 사라져도 첫 줄이 튀지 않는다.
- * 휴대폰은 묶음 바닥(90px)에 8px 를 더한 98px, 넓은 화면은 묶음 바닥에 8px 를 더한 머리 줄 아래 32px 에 첫 줄이 오도록 맞췄다.
+ * 오른쪽 위에 떠 있는 「할 일」 단추의 반투명 원이다(assistant-presence 스펙 DECISION26). 안에 든 단추가 원을 꽉 채운다.
+ * 안이 비면 원도 숨는다.
  */
-export const PRESENCE_INSET =
-  "[--presence-inset:10px] md:[--presence-inset:20px]";
+export const GLASS_ACTION =
+  "presence-glass pointer-events-auto flex size-11 items-center justify-center rounded-full empty:hidden [&>button]:size-full [&>button]:rounded-full";
 
 /**
- * 위 막대와 넓은 화면 머리 줄 가운데의 비서 묶음이다(docs/features/chat/assistant-presence/spec.md 의 REQ1, REQ3, DECISION25).
- * 44px 얼굴, 얼굴 아래쪽에 4px 겹친 이름 알약, 그 아래 한 줄 알약을 세로로 쌓는다.
+ * 떠 있는 묶음 아래에서 대화 첫 줄이 시작하는 여백이다(assistant-presence 스펙 DECISION26). 대화 화면에 달면 메시지 스크롤 상자가
+ * 위 안쪽 여백(12px)에 더한다. 위 막대가 없어 스크롤 상자는 화면 맨 위에서 시작한다. 묶음은 얼굴 위 끝 4px, 60px 얼굴,
+ * 8px 겹친 26px 이름 알약, 5px 아래 24px 한 줄 알약이라 바닥이 111px 이고, 8px 를 더한 119px 에 첫 줄이 온다.
+ * 한 줄 알약이 있을 때를 기준으로 고정해 한 줄이 생기고 사라져도 첫 줄이 튀지 않는다. 휴대폰과 넓은 화면이 같다.
+ */
+export const PRESENCE_INSET = "[--presence-inset:107px]";
+
+/**
+ * 위쪽에 떠 있는 비서 묶음이다(docs/features/chat/assistant-presence/spec.md 의 REQ1, REQ3, DECISION26).
+ * 60px 얼굴, 얼굴 아래쪽에 8px 겹친 이름 알약, 그 아래 한 줄 알약을 세로로 쌓고 얼굴 뒤에만 작은 원형 흐림을 깐다.
  *
- * <p>묶음은 레이아웃 흐름 밖에서 막대 위에 겹쳐 떠 대화 영역을 밀어내지 않는다. 묶음 자리 가운데 얼굴, 이름, 한 줄이 아닌 빈 곳은
- * 누르기를 아래 대화로 통과시킨다. 한 줄은 그릴 것이 있을 때만 알약이 보인다. 대화를 맨 위에서 내려 본 동안(`compact`)은
- * 이름 알약을 접고 얼굴을 32px 로 줄인다. 한 줄은 접지 않는다. 얼굴과 이름을 누르면 할 일 화면(`onOpen`)을 연다.
- * 얼굴은 읽기 프로그램에 숨기고 이름과 한 줄은 보이는 글이다. 한 줄이 바뀔 때 따로 알리지 않는다(DECISION15).
+ * <p>묶음은 레이아웃 흐름 밖에서 대화 위에 떠 대화 영역을 밀어내지 않는다. 묶음 자리 가운데 얼굴, 이름, 한 줄이 아닌 빈 곳은
+ * 누르기를 아래 대화로 통과시킨다. 한 줄은 그릴 것이 있을 때만 알약이 보인다. 스크롤해도 접지 않고 늘 펼친다.
+ * 얼굴과 이름을 누르면 할 일 화면(`onOpen`)을 연다. 얼굴은 읽기 프로그램에 숨기고 이름과 한 줄은 보이는 글이다.
+ * 한 줄이 바뀔 때 따로 알리지 않는다(DECISION15).
  */
 export function AssistantPresence({
   look,
   title,
   line,
   lineRef,
-  compact = false,
   onOpen = null,
   faceTestId,
   titleTestId,
@@ -43,34 +48,23 @@ export function AssistantPresence({
   line?: ReactNode;
   /** 대화 화면이 `TopBarSlot` 으로 한 줄을 넣을 자리다 */
   lineRef?(node: HTMLElement | null): void;
-  /** 대화를 맨 위에서 내려 본 동안이다. 이름을 접고 얼굴만 작게 남긴다 */
-  compact?: boolean;
   /** 얼굴과 이름을 누르면 여는 할 일 화면이다. null 이면 누를 수 없다 */
   onOpen?: (() => void) | null;
   faceTestId: string;
   titleTestId: string;
-  /** 겹쳐 띄울 자리(`absolute` 와 위치)다. 놓는 막대가 정한다 */
+  /** 띄울 자리(`absolute` 와 위치)다. 놓는 쪽이 정한다 */
   className?: string;
   "data-testid"?: string;
 }) {
   const body = (
     <>
-      <AssistantFace
-        look={look}
-        className={cn(
-          "transition-[width,height] duration-base ease-out",
-          compact ? "size-8" : "size-11",
-        )}
-        data-testid={faceTestId}
-      />
+      <AssistantFace look={look} className="size-15" data-testid={faceTestId} />
       {title === null ? null : (
         <span
           data-testid={titleTestId}
-          data-compact={compact ? "true" : undefined}
           className={cn(
             PILL,
-            "relative -mt-1 block h-[22px] max-w-full min-w-0 truncate px-2.5 text-[13px] leading-[22px] font-medium text-foreground",
-            compact && "sr-only",
+            "relative -mt-2 block h-[26px] max-w-full min-w-0 truncate px-3 text-sm leading-[26px] font-semibold text-foreground",
           )}
         >
           {title}
@@ -86,6 +80,11 @@ export function AssistantPresence({
         className,
       )}
     >
+      {/* 얼굴 뒤에만 까는 작은 원형 흐림이다. 얼굴과 이름이 뒤의 글에 묻히지 않는다 */}
+      <span
+        aria-hidden="true"
+        className="presence-halo absolute -top-[18px] left-1/2 -z-10 size-28 -translate-x-1/2"
+      />
       {onOpen ? (
         <button
           type="button"
@@ -105,7 +104,7 @@ export function AssistantPresence({
         ref={lineRef}
         className={cn(
           PILL,
-          "pointer-events-auto mt-0.5 flex h-5 max-w-full min-w-0 items-center justify-center px-2 text-xs leading-4 empty:hidden",
+          "pointer-events-auto mt-[5px] flex h-6 max-w-full min-w-0 items-center justify-center px-2.5 text-xs leading-4 empty:hidden",
           "[&>*]:max-w-full",
         )}
       >
@@ -116,17 +115,15 @@ export function AssistantPresence({
 }
 
 /**
- * 막대 바로 아래에 까는 그러데이션이다(assistant-presence 스펙 DECISION25). 대화가 묶음 아래로 지나갈 때 막대 쪽부터 바탕색으로
- * 덮다가 대화 첫 줄 자리에서 투명해진다. 높이는 막대 아래에서 대화 첫 줄까지라 놓는 막대가 정한다. 누르기는 통과시킨다.
+ * 위쪽 약 84px 만 옅게 덮는 흐림이다(assistant-presence 스펙 DECISION26). 대화는 화면 맨 위까지 올라가고, 이 자리에서만
+ * 흐림과 바탕색 그러데이션으로 옅어진다. 흐림을 못 쓰는 기기는 바탕색 그러데이션만 남는다(`globals.css` 의 `.presence-veil`).
+ * 누르기는 통과시킨다.
  */
-export function PresenceFade({ className }: { className: string }) {
+export function PresenceVeil() {
   return (
     <div
       aria-hidden="true"
-      className={cn(
-        "pointer-events-none absolute inset-x-0 top-full z-10 bg-linear-to-b from-background from-50% to-transparent",
-        className,
-      )}
+      className="presence-veil pointer-events-none absolute inset-x-0 top-0 h-[84px]"
     />
   );
 }
