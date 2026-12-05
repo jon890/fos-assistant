@@ -33,6 +33,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
@@ -110,6 +111,7 @@ public class McpToolService {
     private final KnowledgeDocuments knowledge;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
+    private final ExecutionProgress executionProgress;
 
 
     public List<Map<String, Object>> tools() {
@@ -279,12 +281,8 @@ public class McpToolService {
     /**
      * 다른 에이전트의 실행을 시작하고 번호를 JSON 글로 돌려준다. 대화 turn 의 루트가 맡기면 {@link DelegationWaiter} 가 상한까지 결과를 기다려 끝난 결과를 함께 돌려준다(ADR-20261121 / delegate-wait). 부모는 요청자를 정한 origin 실행이다. 같은 호출을 알아보는 키는 그 실행의 profile 과 서명한 {@code _fos_ctx} 의 세 값으로 만든다(ADR-032 「{@code delegation_key}」). 거절하면 정해 둔 코드와 한국어 한 줄만 싣는다. {@code withUserMessage} 의 판정과 거절은 {@link SentTextAttachments#handOver} 가 갖는다.
      */
-    public Map<String, Object> delegate(McpCaller caller, String agentCode, String task, boolean withUserMessage) {
-        return delegate(caller, agentCode, task, withUserMessage, true);
-    }
-
-
-    public Map<String, Object> delegate(McpCaller caller, String agentCode, String task, boolean withUserMessage, boolean wait) {
+    public Map<String, Object> delegate(
+        McpCaller caller, String agentCode, String task, boolean withUserMessage, boolean wait, String title) {
         AgentExecution origin = caller.originExecution();
         SentTextHandover sent = withUserMessage
             ? sentTexts.handOver(caller.user().id(), origin.conversationId(), origin.treeRootId(), agentCode, SERVER_FAILURE_NEXT)
@@ -298,6 +296,7 @@ public class McpToolService {
             Failure failure = delegated.failure();
             return jsonFailure(failureBody(failure.name(), delegationFailureMessage(failure)), delegationFailure(failure));
         }
+        executionProgress.recordTitle(delegated.executionId(), caller.user().id(), title);
         DelegationWait waited = wait ? waiter.await(origin, delegated.executionId()) : new DelegationWait(null, false, false);
         if (waited.deliverable()) {
             markDeliveredIfFinished(waited.execution(), origin);
