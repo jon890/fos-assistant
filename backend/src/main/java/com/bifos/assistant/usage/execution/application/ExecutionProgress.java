@@ -36,6 +36,9 @@ public class ExecutionProgress {
     /** 저장하는 안내 한 줄의 최대 글자 수(코드 포인트)다. 넘으면 잘라 끝에 말줄임표를 붙인다. */
     public static final int LINE_LIMIT = 200;
 
+    /** 작업 이름의 최대 글자 수(코드 포인트)다. 4바이트 글자만 30자여도 120바이트라 암호문이 칸 길이 안에 든다. */
+    public static final int TITLE_LIMIT = 30;
+
     /**
      * 저장하는 안내 한 줄의 최대 UTF-8 바이트 수다. 암호문({@code v1.} + IV + base64url)이 칸 길이 1024 안에 들도록 4바이트 글자가 많은
      * 안내는 200자보다 먼저 자른다.
@@ -86,6 +89,51 @@ public class ExecutionProgress {
     }
 
 
+    /**
+     * 맡긴 실행의 작업 이름을 한 번 적는다. 앞뒤 공백을 줄이고 {@link #TITLE_LIMIT} 자에서 자른다. 빈 이름과 주인이 없는 실행은 적지 않는다.
+     * 이미 이름이 있으면 덮지 않는다.
+     *
+     * @return 적었으면 참
+     */
+    @Transactional
+    public boolean recordTitle(Long executionId, Long ownerUserId, String text) {
+        String title = title(text);
+        if (title == null || executionId == null || ownerUserId == null) {
+            return false;
+        }
+        if (!cipher.enabled()) {
+            return progress.recordTitle(executionId, title, null) > 0;
+        }
+        SealedText sealed = cipher.seal(ownerUserId, titleAad(executionId, ownerUserId), title)
+            .orElseThrow(() -> new IllegalStateException("task title encryption is not enabled"));
+        return progress.recordTitle(executionId, sealed.content(), sealed.keyId()) > 0;
+    }
+
+
+    /** 실행마다 적힌 작업 이름이다. 이름이 없거나 풀지 못한 실행은 빠진다. */
+    @Transactional(readOnly = true)
+    public Map<Long, String> titles(Collection<AgentExecution> executions) {
+        Map<Long, AgentExecution> byId = executions.stream()
+            .filter(execution -> execution.id() != null)
+            .collect(Collectors.toMap(AgentExecution::id, Function.identity(), (left, right) -> left));
+        if (byId.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> titles = new HashMap<>();
+        for (ExecutionProgressRow row : progress.findTitles(List.copyOf(byId.keySet()))) {
+            AgentExecution execution = byId.get(row.getExecutionId());
+            if (row.getKeyId() == null) {
+                Optional.ofNullable(row.getLine()).ifPresent(title -> titles.put(row.getExecutionId(), title));
+            } else if (execution != null && execution.userId() != null) {
+                cipher.open(row.getKeyId(), execution.userId(), titleAad(execution.id(), execution.userId()), row.getLine())
+                    .ifPresentOrElse(title -> titles.put(row.getExecutionId(), title),
+                        () -> log.warn("작업 이름을 풀지 못했다 executionId={}", execution.id()));
+            }
+        }
+        return titles;
+    }
+
+
     /** 실행마다 마지막으로 시작한 도구의 이름이다. 도구를 부르지 않은 실행은 빠진다. */
     @Transactional(readOnly = true)
     public Map<Long, String> lastTools(Collection<Long> executionIds) {
@@ -97,6 +145,22 @@ public class ExecutionProgress {
             .filter(row -> row.getToolName() != null)
             .collect(Collectors.toMap(ExecutionLastToolRow::getExecutionId, ExecutionLastToolRow::getToolName,
                 (left, right) -> left));
+    }
+
+
+    /** 작업 이름을 한 줄로 줄이고 {@link #TITLE_LIMIT} 자에서 자른다. 비면 null 이다. */
+    static String title(String text) {
+        if (text == null) {
+            return null;
+        }
+        String line = WHITESPACE.matcher(text).replaceAll(" ").strip();
+        if (line.isEmpty()) {
+            return null;
+        }
+        if (line.codePointCount(0, line.length()) <= TITLE_LIMIT) {
+            return line;
+        }
+        return line.substring(0, line.offsetByCodePoints(0, TITLE_LIMIT)).stripTrailing();
     }
 
 
@@ -138,6 +202,11 @@ public class ExecutionProgress {
             log.warn("중간 안내를 풀지 못했다 executionId={}", execution.id());
         }
         return opened;
+    }
+
+
+    private static String titleAad(Long executionId, Long ownerUserId) {
+        return "agent_execution:" + executionId + ":task_title:user:" + ownerUserId;
     }
 
 

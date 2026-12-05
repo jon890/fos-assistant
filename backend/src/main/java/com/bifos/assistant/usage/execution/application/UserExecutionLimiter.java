@@ -57,6 +57,8 @@ public class UserExecutionLimiter implements InterruptibleWork {
     private final Map<Long, Integer> turnSlots = new ConcurrentHashMap<>();
     private final Set<Long> backgroundConversations = ConcurrentHashMap.newKeySet();
     private final Map<Long, Set<Long>> remoteEndHolds = new ConcurrentHashMap<>();
+    /** 끝났는지 모르는 run 의 실행 번호와 그 run 이 도는 곳의 단위(Hermes profile)다. 실행 공간을 옮겨도 되는지 볼 때 쓴다. */
+    private final Map<Long, String> remoteEndUnits = new ConcurrentHashMap<>();
 
 
     /**
@@ -297,6 +299,7 @@ public class UserExecutionLimiter implements InterruptibleWork {
             if (!remoteEndHolds.computeIfAbsent(userId, id -> new HashSet<>()).add(executionId)) {
                 return;
             }
+            remoteEndUnits.put(executionId, target.unit());
         } finally {
             lock.unlock();
         }
@@ -308,6 +311,15 @@ public class UserExecutionLimiter implements InterruptibleWork {
             log.warn("Hermes 에서 끝났는지 확인할 스레드를 띄우지 못해 사용자 자리를 곧바로 돌려준다 executionId={} runId={}", executionId, runId, ex);
             releaseRemoteEnd(userId, executionId);
         }
+    }
+
+
+    /**
+     * 그 단위(Hermes profile)에서 끝났는지 아직 확인하지 못한 run 이 있는가. 실행 줄은 이미 닫혔어도 원격 run 이 대기열에 남아 있을 수
+     * 있다. {@code remote-end-max-wait} 를 넘겨 포기한 run 은 세지 않는다.
+     */
+    public boolean holdsUnconfirmedRunOn(String unit) {
+        return unit != null && remoteEndUnits.containsValue(unit);
     }
 
 
@@ -408,6 +420,7 @@ public class UserExecutionLimiter implements InterruptibleWork {
                 held.remove(executionId);
                 return held.isEmpty() ? null : held;
             });
+            remoteEndUnits.remove(executionId);
         } finally {
             lock.unlock();
         }

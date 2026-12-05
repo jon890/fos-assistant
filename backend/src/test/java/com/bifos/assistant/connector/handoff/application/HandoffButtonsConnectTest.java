@@ -45,7 +45,7 @@ class HandoffButtonsConnectTest {
     private final CardLoginFinish logins = mock(CardLoginFinish.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class),
         mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
-        mock(HandoffSiteNames.class));
+        mock(HandoffSiteNames.class), mock(HandoffStopReplies.class));
 
 
     private UUID card(boolean then) {

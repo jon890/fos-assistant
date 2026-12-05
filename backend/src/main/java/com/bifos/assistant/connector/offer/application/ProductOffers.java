@@ -139,7 +139,7 @@ public class ProductOffers {
             + (agent.id().equals(conversation.agentId())
                 ? "approval_resume 의 offer 에 그 카드 번호를 넣어 진행한다."
                 : agent.code() + " 에게 agent_delegate 를 wait:false 로 맡기고 짧게 답한다. task 에 카드 번호와 "
-                    + "approval_resume 의 offer 인자로 그 번호를 쓰라는 지시를 넣는다.");
+                    + "approval_resume 의 offer 인자로 그 번호를 쓰라는 지시를 넣는다. title 에는 짧은 작업 이름(예: 상품 이름 두세 글자와 주문)을 준다.");
         String options = priced.labels().isEmpty() ? "" : ", " + String.join(", ", priced.labels());
         String total = NumberFormat.getIntegerInstance(Locale.KOREA).format(priced.totalKrw());
         String text = store + options + ", " + choice.quantity() + "개, " + total + "원으로 주문 진행해 주세요.";
