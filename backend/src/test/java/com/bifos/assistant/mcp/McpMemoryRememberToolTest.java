@@ -481,6 +481,36 @@ class McpMemoryRememberToolTest {
 
 
     @Test
+    @DisplayName("남은 제안을 다른 요약으로 받아들인 것을 되돌리면 제안의 요약과 제안 상태로 돌아가고, 받아들인 뒤 고쳤으면 막는다")
+    void undoLeftoverProposalRestoresSummary() throws Exception {
+        Long proposal = memoryService.proposeUser(currentDad(), "다른 사람", "다른 사람은 홍길동이다", 990_103L).id();
+        String proposedSummary = memories.findById(proposal).orElseThrow().summary();
+        askedInThisTurn();
+        call(remember("다른 사람", "다른 사람은 홍길동이다", null).put("summary", "바꾼 요약"));
+        MemoryCapture accepted = capturesOfDad().getFirst();
+
+        captureService.undo(currentDad(), accepted.id());
+
+        Memory restored = memories.findById(proposal).orElseThrow();
+        assertThat(restored.status()).isEqualTo(MemoryStatus.PROPOSED);
+        assertThat(restored.summary()).isEqualTo(proposedSummary);
+
+        Long other = memoryService.proposeUser(currentDad(), "취미", "등산을 좋아한다", 990_104L).id();
+        String nextRoot = askedInNewRootRun();
+        call(remember("취미", "등산을 좋아한다", null), nextRoot);
+        MemoryCapture second = capturesOfDad().stream()
+            .filter(capture -> capture.memoryId().equals(other))
+            .findFirst()
+            .orElseThrow();
+        memoryService.update(currentDad(), other, "등산과 캠핑을 좋아한다", MemoryRetrieval.ALWAYS);
+
+        assertThatThrownBy(() -> captureService.undo(currentDad(), second.id()))
+            .isInstanceOfSatisfying(ApiException.class,
+                ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MEMORY_REVISION_CONFLICT));
+    }
+
+
+    @Test
     @DisplayName("되돌리기는 이전 revision 의 요약도 되돌린다")
     void undoRestoresSummary() throws Exception {
         askedInThisTurn();

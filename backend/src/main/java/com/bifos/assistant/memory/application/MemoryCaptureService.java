@@ -253,9 +253,6 @@ public class MemoryCaptureService {
         if (found.isEmpty()) {
             return;
         }
-        if (capture.baseRevision() != null && found.get().revision() != capture.baseRevision()) {
-            throw conflict("the memory has changed after it was remembered");
-        }
         if (capture.previousStatus() == MemoryStatus.PROPOSED) {
             Memory memory = found.get();
             if (!Objects.equals(memory.ownerUserId(), user.id()) || memory.scope() != MemoryScope.USER) {
@@ -264,6 +261,7 @@ public class MemoryCaptureService {
             if (memory.status() != MemoryStatus.ACCEPTED) {
                 throw conflict("the memory status has changed after it was remembered");
             }
+            restoreProposalSummary(user, memory, capture.baseRevision());
             memory.restoreProposal(clock.instant());
             Memory restored = memories.save(memory);
             memories.releaseSupersededBy(restored);
@@ -272,8 +270,29 @@ public class MemoryCaptureService {
                 user, restored, FeedbackEventType.DISMISSED, FeedbackActor.USER, clock.instant())
                 .reason(FeedbackLabeler.MEMORY_UNDO));
         } else {
+            if (capture.baseRevision() != null && found.get().revision() != capture.baseRevision()) {
+                throw conflict("the memory has changed after it was remembered");
+            }
             memoryService.delete(user, capture.memoryId());
         }
+    }
+
+
+    /**
+     * 남은 제안을 받아들이며 바꾼 요약을 되돌린다. 기록의 판은 받아들이기 전의 판이다. 판이 그대로면 바꾼 것이 없다. 한 판 늘었고 그 전 판이 제안
+     * 상태면 이 호출이 받아들이기 전에 요약을 바꾼 것이라 그 판의 요약으로 돌린다. 그 밖에는 받아들인 뒤 다시 바뀐 것이라 막는다.
+     */
+    private void restoreProposalSummary(CurrentUser user, Memory memory, Integer base) {
+        if (base == null || memory.revision() == base) {
+            return;
+        }
+        Optional<MemoryRevision> before = memory.revision() == base + 1
+            ? revisions.findById(new MemoryRevisionId(memory.id(), base))
+            : Optional.empty();
+        if (before.isEmpty() || before.get().status() != MemoryStatus.PROPOSED || !before.get().readable()) {
+            throw conflict("the memory has changed after it was remembered");
+        }
+        memoryService.revise(user, memory, before.get().content(), before.get().summary(), before.get().retrieval());
     }
 
 
@@ -337,7 +356,7 @@ public class MemoryCaptureService {
 
 
     /**
-     * 같은 제목과 본문의 줄이 이미 있을 때다. 승인 전의 제안은 요약이 달라도 받아들이고 이번 호출의 요약과 출처 표시를 둔다(설계 DECISION17). 새 항목을 만들지
+     * 같은 제목과 본문의 줄이 이미 있을 때다. 승인 전의 제안은 요약이 달라도 받아들이고 이번 호출의 요약과 출처 표시를 둔다(설계 DECISION17). 기록의 판은 되돌리기가 요약도 돌리도록 받아들이기 전의 판이다. 새 항목을 만들지
      * 않은 결과면 이번 호출의 {@code replaces} 는 모두 대신하지 못한 번호로 알린다(스펙 REQ6). 모델이 합쳤다고 잘못 답하지 않게 한다.
      */
     private MemoryRememberResult existingOutcome(CurrentUser user, Memory existing, MemoryRememberRequest request) {
@@ -345,12 +364,14 @@ public class MemoryCaptureService {
             MemoryRememberOutcome outcome = superseded(existing) ? MemoryRememberOutcome.SUPERSEDED_BEFORE : MemoryRememberOutcome.ALREADY_KNOWN;
             return new MemoryRememberResult(outcome, existing.id(), List.of(), notReplaced(request.replaces(), List.of()));
         }
-        Memory memory = memoryService.accept(user, existing.id());
-        if (request.summary() != null && !request.summary().equals(memory.summary())) {
-            memoryService.revise(user, memory, memory.content(), request.summary(), memory.retrieval());
+        // 요약을 받아들이기 전에 고친다. 그 revision 이 제안 상태로 남아 되돌리기가 이 호출이 바꾼 요약인지 알아본다
+        int base = existing.revision();
+        if (request.summary() != null && !request.summary().equals(existing.summary())) {
+            memoryService.revise(user, existing, existing.content(), request.summary(), existing.retrieval());
         }
+        Memory memory = memoryService.accept(user, existing.id());
         memory.provenance(memory.provenance().with(request.provenance()));
-        record(memory.id(), user, request, MemoryCaptureKind.CREATED, memory.revision(), MemoryStatus.PROPOSED, List.of());
+        record(memory.id(), user, request, MemoryCaptureKind.CREATED, base, MemoryStatus.PROPOSED, List.of());
         // 합치기 번호는 제안 때 기록한 것을 쓴다. 이번 호출의 replaces 가운데 그 밖의 번호는 대신하지 못한 것으로 알린다
         List<Long> replaced = captures.findFirstByMemoryIdAndKindOrderByIdDesc(memory.id(), MemoryCaptureKind.PROPOSED)
             .map(MemoryCapture::replacedMemoryIds)
