@@ -10,6 +10,7 @@ import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.task.config.BriefingResumeProperties;
 import com.bifos.assistant.usage.execution.config.UserExecutionProperties;
 import com.bifos.assistant.usage.pricing.config.PricingProperties;
 import com.bifos.assistant.workspace.config.WorkspaceProperties;
@@ -31,6 +32,12 @@ public class LivePropertiesConfig {
     @Bean
     public LiveProperties<DelegationWakeProperties> delegationWakePropertiesLive(DelegationWakeProperties value) {
         return LiveProperties.fixed(DelegationWakeProperties.class, value);
+    }
+
+
+    @Bean
+    public LiveProperties<BriefingResumeProperties> briefingResumePropertiesLive(BriefingResumeProperties value) {
+        return LiveProperties.fixed(BriefingResumeProperties.class, value);
     }
 
 
