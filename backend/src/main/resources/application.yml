@@ -396,6 +396,15 @@ assistant:
     event-retention: 90d
     # 보관 기간이 지난 지표 사건을 지우는 시각. Control Plane 의 시간대를 따른다
     cleanup-cron: "0 30 4 * * *"
+  browser-turn:
+    # 브라우저 차례를 기다리는 도구 browser_turn_wait 한 번의 상한. 그동안 같은 profile 의 다른 MCP 호출이 뒤에 서므로 짧게 둔다
+    wait-max: 20s
+    # 로그인을 기다리며 브라우저 차례를 쥐는 시간. 로그인 탭과 잠금은 따로 10분까지 남는다
+    login-hold: 5m
+    # 차례를 넘겨받은 대화 쪽 실행이 이 안에 브라우저를 쓰지 않으면 놓는다
+    grant-hold: 1m
+    # 차례를 쥔 쪽과 기다리는 쪽이 아직 살아 있는지 다시 보는 간격
+    sweep-delay: 15s
   browser:
     # 사용자마다 하나씩 두는 브라우저. 꺼져 있으면 아래 운영 값이 비어도 기동하고 상태 조회 말고 모두 503 이다
     enabled: ${ASSISTANT_BROWSER_ENABLED:false}

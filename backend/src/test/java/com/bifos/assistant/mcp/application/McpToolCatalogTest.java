@@ -4,6 +4,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -62,7 +63,8 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class)),
-            new McpServiceConnectTool(null, null, null, null, null, null), new McpTaskKnowledgeRead(null, null, null));
+            new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
+            new McpTaskKnowledgeRead(null, null, null));
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -73,7 +75,7 @@ class McpToolCatalogTest {
                 McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME,
-                McpServiceConnectTool.NAME,
+                McpServiceConnectTool.NAME, McpBrowserTurnWaitTool.NAME,
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
                 McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME);
         assertThat(first).contains(list, record, memory);
@@ -139,7 +141,8 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class)),
-            new McpServiceConnectTool(null, null, null, null, null, null), new McpTaskKnowledgeRead(null, null, null));
+            new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
+            new McpTaskKnowledgeRead(null, null, null));
     }
 
 

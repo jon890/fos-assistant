@@ -96,6 +96,11 @@ public class McpServiceConnectTool {
         if (!status.allowed()) {
             return McpToolService.jsonFailure(access.refusal(caller, status), ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT)));
         }
+        // 주소로 여는 연결은 사용자 브라우저에 탭을 연다. 다른 도구처럼 사용자마다 한 건씩 쓰는 차례를 청한다(multi-task-card 「브라우저 차례(PR3)」)
+        Optional<Map<String, Object>> notYourTurn = access.turn(caller);
+        if (notYourTurn.isPresent()) {
+            return notYourTurn.get();
+        }
         Map<String, Object> body;
         try {
             body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), request.then(), access.canStart(caller));
