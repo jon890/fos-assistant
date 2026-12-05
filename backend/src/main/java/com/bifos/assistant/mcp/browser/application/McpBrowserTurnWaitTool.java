@@ -1,0 +1,66 @@
+package com.bifos.assistant.mcp.browser.application;
+
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 하위 작업이 아닌 실행이 브라우저 차례를 그 답 안에서 기다리는 MCP 도구 {@code browser_turn_wait} 다(docs/features/agent/multi-task-card/design.md 의
+ * 「브라우저 차례(PR3)」, 설계 DECISION12).
+ *
+ * <p>도구 판정은 hook 제한 시간 안에 답해야 해 그 안에서 기다릴 수 없다. 그래서 막는 글이 이 도구를 부르게 하고, 이 도구가 짧은 상한까지 기다린다. 그동안 같은
+ * profile 의 다른 Control Plane MCP 호출이 뒤에 서므로 상한을 짧게 두고 모델이 되풀이해 부른다. 도구 줄에는 앞에 선 수를 붙인다.
+ */
+@Component
+@RequiredArgsConstructor
+public class McpBrowserTurnWaitTool {
+
+    public static final String NAME = "browser_turn_wait";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final BrowserTurnRequests turns;
+    private final BrowserToolSites toolSites;
+
+
+    /** 차례가 오거나 상한이 지날 때까지 기다린다. 하위 작업은 기다리지 않고 멈추라고 답한다. */
+    public Map<String, Object> await(McpCaller caller) {
+        if (caller.originExecution().subtaskId() != null) {
+            return McpToolService.jsonFailure(Map.of("status", "subtask", "message", BrowserTurnRequests.SUBTASK_BLOCKED),
+                ToolFailureText.alternative("subtask", "기다리지 말고 지금 단계에서 멈추고 짧게 끝낸다"));
+        }
+        BrowserTurnAnswer answer = turns.await(caller.originExecution());
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (answer.granted()) {
+            body.put("status", "granted");
+            body.put("message", "브라우저 차례가 왔다. 막혔던 호출을 다시 한다.");
+        } else {
+            toolSites.record(caller.executionId(), caller.context().toolCallId(), answer.ahead() > 0 ? "앞에 " + answer.ahead() + "건" : null);
+            body.put("status", "waiting");
+            body.put("ahead", answer.ahead());
+            body.put("message", "아직 브라우저 차례가 아니다. 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");
+        }
+        return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    public Map<String, Object> definition() {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("additionalProperties", false);
+        schema.put("properties", Map.of());
+        schema.put("required", List.of());
+        return Map.of("name", NAME, "description",
+            "「내 브라우저」 도구나 브라우저를 쓰는 플러그인 도구가 「브라우저 차례가 아니다」 로 막혔을 때만 부른다. 사용자의 브라우저는 하나라 한 건씩 쓴다. "
+                + "차례가 오거나 잠시 지날 때까지 기다린다. status 가 granted 면 막혔던 호출을 다시 하고, waiting 이면 이 도구를 다시 부른다. "
+                + "맡긴 하위 작업 안에서는 부르지 않는다.",
+            "inputSchema", schema);
+    }
+}

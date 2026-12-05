@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.ServiceConnectRequest;
@@ -25,6 +26,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,6 +90,19 @@ class McpServiceConnectToolTest {
 
         assertThat(text(result)).contains("invalid_url");
         assertThat(result.get("isError")).isEqualTo(true);
+        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("주소로 여는 연결은 브라우저 차례가 아니면 탭을 열지 않고 차례가 아니라는 실패로 답한다")
+    void urlConnectWaitsForBrowserTurn() {
+        Map<String, Object> refusal = McpToolService.jsonFailure(Map.of("status", "not_your_turn"), ToolFailureText.alternative("not_your_turn", "기다린다"));
+        when(access.turn(caller)).thenReturn(Optional.of(refusal));
+
+        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false));
+
+        assertThat(result).isSameAs(refusal);
         verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
     }
 

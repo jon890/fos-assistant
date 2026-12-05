@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -30,6 +32,8 @@ public class BrowserLoginHold {
     private final Map<Long, Set<String>> tabs = new ConcurrentHashMap<>();
     /** 브라우저마다 열린 중계 연결을 닫는 함수다. */
     private final Map<Long, Set<Runnable>> relays = new ConcurrentHashMap<>();
+    /** 사용자의 마지막 잠금이 풀리면 부를 함수다. 브라우저 차례 줄이 차례를 쥔 쪽에 다시 알린다. */
+    private final List<Consumer<Long>> releaseListeners = new CopyOnWriteArrayList<>();
 
 
     /** 잠금을 잡고 그 브라우저의 중계 연결을 모두 닫는다. 돌려받은 핸들을 닫으면 놓는다. */
@@ -45,10 +49,26 @@ public class BrowserLoginHold {
         }
         AtomicBoolean released = new AtomicBoolean();
         return () -> {
-            if (released.compareAndSet(false, true)) {
-                holds.computeIfPresent(userId, (id, count) -> count <= 1 ? null : count - 1);
+            if (released.compareAndSet(false, true)
+                && holds.computeIfPresent(userId, (id, count) -> count <= 1 ? null : count - 1) == null) {
+                releaseListeners.forEach(listener -> notifyReleased(listener, userId));
             }
         };
+    }
+
+
+    /** 그 사용자의 마지막 잠금이 풀릴 때 부를 함수를 더한다. 잠금을 놓는 스레드에서 부르므로 오래 걸리는 일을 하지 않는다. */
+    public void onReleased(Consumer<Long> listener) {
+        releaseListeners.add(listener);
+    }
+
+
+    private static void notifyReleased(Consumer<Long> listener, Long userId) {
+        try {
+            listener.accept(userId);
+        } catch (RuntimeException ex) {
+            log.warn("login hold release listener failed userId={} kind={}", userId, ex.getClass().getSimpleName());
+        }
     }
 
 
