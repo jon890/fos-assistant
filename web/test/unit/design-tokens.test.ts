@@ -1,11 +1,12 @@
 // 코드 규칙: rule-56. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
 import test from "node:test";
 
-const WEB_SRC = join(import.meta.dirname, "../../src");
-const GLOBALS_CSS = join(WEB_SRC, "app/globals.css");
+const WEB_ROOT = join(import.meta.dirname, "../..");
+const GLOBALS_CSS = join(WEB_ROOT, "src/app/globals.css");
 
 /**
  * ADR-023 과 ADR-20261203 / warm-palette 의 표가 정한 색 토큰 이름이다.
@@ -172,47 +173,66 @@ test("색 변수 값은 모두 hex 로 적는다", async () => {
   }
 });
 
-test("화면 코드가 토큰 밖의 모서리 값을 쓰지 않는다", async () => {
-  const entries = await readdir(WEB_SRC, { recursive: true, withFileTypes: true });
-  const files = entries
-    .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
-    .map((entry) => join(entry.parentPath, entry.name));
-  assert.notEqual(files.length, 0, "web/src 에서 .ts 와 .tsx 파일을 찾지 못했다");
+const RADIUS_PATTERN = /rounded-3xl|rounded-\[/g;
 
-  const found: string[] = [];
-  for (const file of files) {
-    const lines = (await readFile(file, "utf-8")).split("\n");
-    lines.forEach((line, index) => {
-      for (const match of line.matchAll(/rounded-3xl|rounded-\[/g)) {
-        found.push(`${relative(WEB_SRC, file)}:${index + 1} ${match[0]}`);
-      }
-    });
-  }
+test("화면 코드가 토큰 밖의 모서리 값을 쓰지 않는다", async () => {
+  const found = await findInSources(RADIUS_PATTERN);
   assert.deepEqual(found, [], `토큰 밖의 모서리 값: ${found.join(", ")}`);
 });
 
-/** web/src 의 .ts 와 .tsx 를 줄 단위로 읽어 `pattern` 에 걸린 곳을 `파일:줄 낱말` 로 모은다. `allowed` 는 걸린 낱말과 그 바로 윗줄을 받는다. */
+async function sourceFiles(webRoot: string): Promise<string[]> {
+  const packages = join(webRoot, "packages");
+  const members = await readdir(packages, { withFileTypes: true });
+  const roots = [
+    join(webRoot, "src"),
+    ...members.filter((entry) => entry.isDirectory()).map((entry) => join(packages, entry.name, "src")),
+  ];
+  return (await Promise.all(roots.map(async (root) => {
+    const entries = await readdir(root, { recursive: true, withFileTypes: true });
+    const files = entries
+      .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
+      .map((entry) => join(entry.parentPath, entry.name));
+    assert.notEqual(files.length, 0, `${relative(webRoot, root)} 에서 .ts 와 .tsx 파일을 찾지 못했다`);
+    return files;
+  }))).flat();
+}
+
+/** 앱과 패키지의 TypeScript 소스를 줄 단위로 검사한다. `allowed` 는 걸린 낱말과 그 바로 윗줄을 받는다. */
 async function findInSources(
   pattern: RegExp,
-  allowed: (match: RegExpMatchArray, previousLine: string) => boolean = () => false,
+  {
+    allowed = () => false,
+    webRoot = WEB_ROOT,
+  }: {
+    allowed?: (match: RegExpMatchArray, previousLine: string) => boolean;
+    webRoot?: string;
+  } = {},
 ): Promise<string[]> {
-  const entries = await readdir(WEB_SRC, { recursive: true, withFileTypes: true });
-  const files = entries
-    .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
-    .map((entry) => join(entry.parentPath, entry.name));
-  assert.notEqual(files.length, 0, "web/src 에서 .ts 와 .tsx 파일을 찾지 못했다");
-
   const found: string[] = [];
-  for (const file of files) {
+  for (const file of await sourceFiles(webRoot)) {
     const lines = (await readFile(file, "utf-8")).split("\n");
     lines.forEach((line, index) => {
       for (const match of line.matchAll(pattern)) {
-        if (!allowed(match, lines[index - 1] ?? "")) found.push(`${relative(WEB_SRC, file)}:${index + 1} ${match[0]}`);
+        if (!allowed(match, lines[index - 1] ?? "")) found.push(`${relative(webRoot, file)}:${index + 1} ${match[0]}`);
       }
     });
   }
   return found;
 }
+
+test("웹 패키지에 토큰 밖의 모서리 값이 있으면 경로와 줄을 보고한다", async (t) => {
+  const webRoot = await mkdtemp(join(tmpdir(), "design-tokens-"));
+  t.after(() => rm(webRoot, { recursive: true, force: true }));
+  const packageFiles = ["packages/shared/src/card.tsx", "packages/admin/src/panel.tsx"];
+  for (const file of ["src/page.tsx", ...packageFiles]) {
+    const destination = join(webRoot, file);
+    await mkdir(dirname(destination), { recursive: true });
+    const radius = file.startsWith("packages/") ? "rounded-3xl" : "rounded-md";
+    await writeFile(destination, `export const shape = "${radius}";\n`);
+  }
+  const found = await findInSources(RADIUS_PATTERN, { webRoot });
+  assert.deepEqual(found.sort(), packageFiles.map((file) => `${file}:1 rounded-3xl`).sort());
+});
 
 test("화면 코드가 움직임의 길이를 숫자로 적지 않는다", async () => {
   const found = await findInSources(/duration-(?:100|150|200|300)\b/g);
@@ -222,12 +242,16 @@ test("화면 코드가 움직임의 길이를 숫자로 적지 않는다", async
 test("motion-reduce: 는 끝없이 도는 움직임을 끄고 대체 문장으로 바꾸는 데에만 쓴다", async () => {
   // 줄인 움직임은 globals.css 의 블록 하나가 정한다. 부품은 끝없이 도는 표시를 끄거나 그 자리를 문장으로 바꿀 때만 적는다.
   const allowedTargets = new Set(["animate-none", "hidden", "flex", "inline"]);
-  const found = await findInSources(/motion-reduce:([\w-]+)/g, (match) => allowedTargets.has(match[1]));
+  const found = await findInSources(/motion-reduce:([\w-]+)/g, {
+    allowed: (match) => allowedTargets.has(match[1]),
+  });
   assert.deepEqual(found, [], `motion-reduce: 를 허용하지 않는 곳에 썼다: ${found.join(", ")}`);
 });
 
 test("화면 코드가 까닭 주석 없이 인라인 스타일을 쓰지 않는다", async () => {
   // 값이 이어지는 수라서 클래스로 만들 수 없는 곳만 예외다. 그 줄 바로 위에 까닭을 주석으로 남긴다.
-  const found = await findInSources(/style=\{\{/g, (_match, previousLine) => /^\s*(?:\/\/|\{?\/\*|\*)/.test(previousLine));
+  const found = await findInSources(/style=\{\{/g, {
+    allowed: (_match, previousLine) => /^\s*(?:\/\/|\{?\/\*|\*)/.test(previousLine),
+  });
   assert.deepEqual(found, [], `까닭 주석 없는 인라인 스타일: ${found.join(", ")}`);
 });

@@ -42,13 +42,15 @@ function messageFor(file, specifier) {
 
 export const workspaceImportRule = {
   create(context) {
-    function check(source) {
+    function check(source, mustBeStatic = false) {
       const specifier =
         source?.type === "TemplateLiteral" && source.expressions.length === 0
           ? source.quasis[0].value.cooked
           : source?.value;
-      if (typeof specifier !== "string") return;
-      const message = messageFor(context.filename, specifier);
+      const message =
+        typeof specifier === "string"
+          ? messageFor(context.filename, specifier)
+          : mustBeStatic && "가져올 모듈의 경로는 문자열 리터럴로 적는다.";
       if (message) context.report({ node: source, message });
     }
 
@@ -56,11 +58,11 @@ export const workspaceImportRule = {
       ImportDeclaration: (node) => check(node.source),
       ExportNamedDeclaration: (node) => check(node.source),
       ExportAllDeclaration: (node) => check(node.source),
-      ImportExpression: (node) => check(node.source),
+      ImportExpression: (node) => check(node.source, true),
       TSImportType: (node) => check(node.source),
       TSExternalModuleReference: (node) => check(node.expression),
       "CallExpression[callee.name='require']": (node) =>
-        check(node.arguments[0]),
+        check(node.arguments[0], node.arguments.length > 0),
     };
   },
 };

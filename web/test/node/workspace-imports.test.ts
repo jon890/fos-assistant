@@ -34,6 +34,11 @@ test("상대 경로와 앱 별칭으로도 패키지 경계를 넘을 수 없다
   assert.equal((await errors(sources.adminPackage, 'import "@/lib/format";')).length, 1);
 });
 
+test("계산해서 만든 모듈 경로는 가져올 수 없다", async () => {
+  assert.equal((await errors(sources.shared, 'void import(`@fos/admin/${name}`);')).length, 1);
+  assert.equal((await errors(sources.user, 'require(packageName);')).length, 1);
+});
+
 test("관리자 라우트는 관리자를, 관리자는 공용 패키지를 가져올 수 있다", async () => {
   for (const file of [sources.adminPage, sources.adminRoute]) {
     assert.deepEqual(await errors(file, 'import "@fos/admin/lib/quality-api.ts";'), []);
