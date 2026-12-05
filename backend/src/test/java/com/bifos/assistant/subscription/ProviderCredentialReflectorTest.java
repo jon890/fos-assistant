@@ -217,7 +217,7 @@ class ProviderCredentialReflectorTest {
     void rejectsAccessChangesWhileRunning() {
         saveToken(owner);
         execution(first, ExecutionStatus.RUNNING);
-        AgentUpdateCommand publish = new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null);
+        AgentUpdateCommand publish = new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null);
 
         for (Runnable change : List.<Runnable>of(
             () -> lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP),
@@ -249,7 +249,7 @@ class ProviderCredentialReflectorTest {
 
         Agent published = lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP);
         Agent publishedByAdmin = administration.update(
-            second.code(), new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null));
+            second.code(), new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null));
         lifecycle.delete(userOf(someoneElses.ownerUserId()), someoneElses.code());
 
         assertThat(published.visibility()).isEqualTo(AgentVisibility.GROUP);

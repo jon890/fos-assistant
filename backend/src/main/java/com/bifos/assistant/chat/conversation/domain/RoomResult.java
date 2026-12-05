@@ -45,7 +45,7 @@ public record RoomResult(int v, String kind, Agent agent, List<Line> lines, Long
      * 바로 보이는 줄 하나다. 글은 Control Plane 이 만들고 화면은 평문으로만 그린다.
      *
      * @param type {@code CHECKED}, {@code CHECKED_MORE}, {@code FINDING}, {@code FINDING_MORE}, {@code QUESTION},
-     * {@code QUESTION_MORE}, {@code SOURCE_FAILURE}, {@code APPROVALS}, {@code SUGGESTIONS}
+     * {@code QUESTION_MORE}, {@code SOURCE_FAILURE}, {@code APPROVALS}, {@code SUGGESTIONS}, {@code SHELL}
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Line(String type, String text, Source source, Link link) {
@@ -59,7 +59,7 @@ public record RoomResult(int v, String kind, Agent agent, List<Line> lines, Long
 
     /**
      * 줄 끝의 링크다. {@code kind} 는 {@code ORIGINAL}(원문 {@code url}), {@code CONNECTIONS}(연결 화면),
-     * {@code APPROVAL}(승인 카드가 있는 대화의 공개 번호 {@code conversationId}) 가운데 하나다. 주소는 화면이 종류로 만든다.
+     * {@code APPROVAL}(승인 카드가 있는 대화의 공개 번호 {@code conversationId}), {@code EXECUTION}(이 결과의 루트 실행 기록) 가운데 하나다. 주소는 화면이 종류로 만든다.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Link(String kind, String url, String conversationId) {

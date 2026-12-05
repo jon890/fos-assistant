@@ -1,14 +1,11 @@
 package com.bifos.assistant.task.application;
 
-import com.bifos.assistant.task.config.ProactiveScheduleProperties;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckReadiness;
 import com.bifos.assistant.proactive.check.application.dto.CheckBlocker;
 import com.bifos.assistant.proactive.check.application.dto.CheckBlockerCode;
-import com.bifos.assistant.proactive.check.application.dto.CheckReadiness;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -27,7 +24,6 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -43,8 +39,6 @@ public class ProactiveScheduleService {
 
     private final AgentService agents;
     private final ProactiveCheckReadiness readiness;
-    private final HermesToolsetClient toolsets;
-    private final ProactiveScheduleProperties properties;
     private final TaskRepository tasks;
     private final ProactiveCheckRepository checks;
     private final ServiceTimeProperties serviceTime;
@@ -141,18 +135,7 @@ public class ProactiveScheduleService {
 
 
     private List<CheckBlocker> blockers(Agent agent) {
-        CheckReadiness checked = readiness.check(agent);
-        List<CheckBlocker> blockers = new ArrayList<>(checked.blockers());
-        if (!properties.isolatedExecutionEnabled()) {
-            List<String> unsafe = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()).stream()
-                .filter(ProactiveCheckReadiness.ISOLATION_REQUIRED_TOOLSETS::contains)
-                .sorted()
-                .toList();
-            if (!unsafe.isEmpty()) {
-                blockers.add(new CheckBlocker(CheckBlockerCode.ISOLATED_EXECUTION_REQUIRED, unsafe));
-            }
-        }
-        return List.copyOf(blockers);
+        return List.copyOf(readiness.check(agent).blockers());
     }
 
 

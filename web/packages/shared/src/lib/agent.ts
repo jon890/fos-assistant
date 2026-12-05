@@ -9,8 +9,6 @@ export type AdminAgent = {
   visibility: "PRIVATE" | "GROUP";
   ownerUserId: number | null;
   enabled: boolean;
-  /** 「먼저 살펴보기에 쓰기 도구 허용」. 관리자만 바꾸고 관리자 응답에만 온다(ADR-082) */
-  proactiveCheckWritesAllowed: boolean;
   /** 한 줄 소개, 아이콘, 색. 관리자 영역 상세가 남의 비공개 에이전트의 소개를 이 값으로 그린다 */
   description?: string | null;
   icon?: string | null;

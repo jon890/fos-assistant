@@ -326,7 +326,7 @@ class AgentApiBaseUrlUpdateTest {
     @Test
     @DisplayName("그룹 에이전트를 끄는 요청은 도구를 읽지 않는다")
     void skipsToolReadWhenDisablingGroupAgent() {
-        AdminAgentView view = controller.update("dad", new UpdateAgentRequest(false, AgentVisibility.GROUP, null, null, null));
+        AdminAgentView view = controller.update("dad", new UpdateAgentRequest(false, AgentVisibility.GROUP, null, null));
 
         assertThat(view.enabled()).isFalse();
         verifyNoInteractions(hermesToolsets);
@@ -378,6 +378,6 @@ class AgentApiBaseUrlUpdateTest {
 
 
     private static UpdateAgentRequest request(String apiBaseUrl) {
-        return new UpdateAgentRequest(true, AgentVisibility.GROUP, apiBaseUrl, null, null);
+        return new UpdateAgentRequest(true, AgentVisibility.GROUP, apiBaseUrl, null);
     }
 }

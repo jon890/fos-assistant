@@ -138,7 +138,7 @@ class AgentAdminServiceTest {
         Agent agent = privateAgent(1L);
         when(connectorBindings.hasBindings(agent.id())).thenReturn(true);
 
-        assertThatThrownBy(() -> service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null)))
+        assertThatThrownBy(() -> service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null)))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.AGENT_CONNECTIONS_REQUIRE_PRIVATE);
@@ -155,7 +155,7 @@ class AgentAdminServiceTest {
         Agent agent = privateAgent(1L);
         when(connectorBindings.hasBindings(agent.id())).thenReturn(true);
 
-        Agent updated = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null));
+        Agent updated = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null));
 
         assertThat(updated.enabled()).isFalse();
         assertThat(updated.ownerUserId()).isEqualTo(1L);
@@ -168,7 +168,7 @@ class AgentAdminServiceTest {
     void keepsAccessChangeWithSameOwner() {
         Agent agent = privateAgent(1L);
 
-        Agent saved = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null));
+        Agent saved = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null));
 
         assertThat(saved.enabled()).isFalse();
         assertThat(saved.ownerUserId()).isEqualTo(1L);
@@ -185,7 +185,7 @@ class AgentAdminServiceTest {
         ReflectionTestUtils.setField(agent, "id", 42L);
         agent.changeAccess(true, AgentVisibility.GROUP, 1L);
 
-        service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null));
+        service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null));
 
         verify(lifecycle).requireIdleLeavingAgentSpace(agent, "a42");
         verify(lifecycle, never()).rewriteSandboxForOwner(any(Agent.class), any());
@@ -200,7 +200,7 @@ class AgentAdminServiceTest {
         ReflectionTestUtils.setField(agent, "id", 42L);
         agent.changeAccess(false, AgentVisibility.GROUP, 1L);
 
-        service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null));
+        service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null));
 
         assertThat(agent.enabled()).isTrue();
         verify(lifecycle).rewriteSandbox(agent, "a42");
@@ -214,7 +214,7 @@ class AgentAdminServiceTest {
         Agent agent = privateAgent(1L);
         ReflectionTestUtils.setField(agent, "id", 42L);
 
-        service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null));
+        service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null));
 
         assertThat(agent.sandboxOwner()).isEqualTo("a42");
         verify(lifecycle).requireGroupSafe(API_BASE_URL, "dad-profile");
@@ -314,7 +314,7 @@ class AgentAdminServiceTest {
 
 
     private static AgentUpdateCommand runtimeUpdate(AgentVisibility visibility, String runtime) {
-        return new AgentUpdateCommand(true, visibility, null, null, runtime, ADMIN);
+        return new AgentUpdateCommand(true, visibility, null, runtime, ADMIN);
     }
 
 
@@ -342,7 +342,7 @@ class AgentAdminServiceTest {
 
 
     private static AgentUpdateCommand privateUpdate() {
-        return new AgentUpdateCommand(true, AgentVisibility.PRIVATE, null, null, null, null);
+        return new AgentUpdateCommand(true, AgentVisibility.PRIVATE, null, null, null);
     }
 
 

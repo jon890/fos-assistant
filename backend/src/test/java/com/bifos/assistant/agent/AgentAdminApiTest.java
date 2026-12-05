@@ -11,8 +11,6 @@ import com.bifos.assistant.runtime.application.AgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -56,11 +54,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 관리자가 「먼저 살펴보기에 쓰기 도구 허용」 을 켜고 끄는 길을 실제 역할 판정으로 본다(ADR-082).
+ * 관리자 에이전트 HTTP 를 실제 역할 판정으로 본다. 「먼저 살펴보기에 쓰기 도구 허용」 칸은 스펙 open-agent-tools 가 없앴으므로 응답에 없어야 한다.
  *
  * <p>요청자는 보안 문맥에 넣고 {@link CurrentUserProvider} 는 실제 것을 쓴다. 저장소는 대역이고 모든 값은 합성이다.
  */
-class AgentProactiveCheckWritesAdminTest {
+class AgentAdminApiTest {
 
     private static final String PATH = "/api/v1/admin/agents/career";
     private static final String COLLECTION_PATH = "/api/v1/admin/agents";
@@ -117,24 +115,13 @@ class AgentProactiveCheckWritesAdminTest {
 
 
     @Test
-    @DisplayName("관리자가 켜면 저장되고 칸을 비운 다른 수정은 값을 두며 끄면 다시 거짓이다")
-    void adminTurnsWritesOnKeepsItWhenOmittedAndTurnsItOff() throws Exception {
+    @DisplayName("관리자 수정 응답에는 먼저 살펴보기 쓰기 허용 칸이 없다")
+    void adminViewHasNoWritesField() throws Exception {
         signIn(ADMIN);
-
-        send("{\"enabled\":true,\"visibility\":\"PRIVATE\",\"proactiveCheckWritesAllowed\":true}")
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.proactiveCheckWritesAllowed").value(true));
-        assertThat(agent.proactiveCheckWritesAllowed()).as("켠 뒤의 값").isTrue();
 
         send("{\"enabled\":true,\"visibility\":\"PRIVATE\"}")
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.proactiveCheckWritesAllowed").value(true));
-        assertThat(agent.proactiveCheckWritesAllowed()).as("칸을 비운 수정 뒤의 값").isTrue();
-
-        send("{\"enabled\":true,\"visibility\":\"PRIVATE\",\"proactiveCheckWritesAllowed\":false}")
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.proactiveCheckWritesAllowed").value(false));
-        assertThat(agent.proactiveCheckWritesAllowed()).as("끈 뒤의 값").isFalse();
+            .andExpect(jsonPath("$.proactiveCheckWritesAllowed").doesNotExist());
     }
 
 
@@ -152,20 +139,6 @@ class AgentProactiveCheckWritesAdminTest {
         send("{\"enabled\":true,\"visibility\":\"PRIVATE\"}")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.primary").value(false));
-    }
-
-
-    @Test
-    @DisplayName("MEMBER 가 켜려 하면 403 FORBIDDEN 이고 값이 그대로다")
-    void memberCannotTurnWritesOn() throws Exception {
-        signIn(MEMBER);
-
-        send("{\"enabled\":true,\"visibility\":\"PRIVATE\",\"proactiveCheckWritesAllowed\":true}")
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-
-        assertThat(agent.proactiveCheckWritesAllowed()).isFalse();
-        verify(agents, never()).save(any(Agent.class));
     }
 
 
@@ -209,7 +182,7 @@ class AgentProactiveCheckWritesAdminTest {
             .andExpect(jsonPath("$.credentialScope").value("SHARED_HOUSEHOLD"))
             .andExpect(jsonPath("$.visibility").value("GROUP"))
             .andExpect(jsonPath("$.enabled").value(true))
-            .andExpect(jsonPath("$.proactiveCheckWritesAllowed").value(false))
+            .andExpect(jsonPath("$.proactiveCheckWritesAllowed").doesNotExist())
             .andExpect(jsonPath("$.primary").value(false));
         when(agents.findAll()).thenReturn(List.of(agent));
         // 주인(관리자)의 허용 목록 기본 profile 이 이 에이전트의 profile 이면 주인의 기본 비서다.
