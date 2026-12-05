@@ -21,12 +21,12 @@ paths:
             application/json:
               schema: {}
         4XX:
-          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류).
           content:
             '*/*':
               schema: {}
         5XX:
-          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 200 이 아닌 상태를 내도 그 상태와 본문은 넘기지 않고 본문이 빈 502 로 바꾼다.
           content:
             '*/*':
               schema: {}
@@ -136,12 +136,12 @@ paths:
             application/json:
               schema: {}
         4XX:
-          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류).
           content:
             '*/*':
               schema: {}
         5XX:
-          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 200 이 아닌 상태를 내도 그 상태와 본문은 넘기지 않고 본문이 빈 502 로 바꾼다.
           content:
             '*/*':
               schema: {}
@@ -171,12 +171,12 @@ paths:
             application/json:
               schema: {}
         4XX:
-          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류).
           content:
             '*/*':
               schema: {}
         5XX:
-          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 200 이 아닌 상태를 내도 그 상태와 본문은 넘기지 않고 본문이 빈 502 로 바꾼다.
           content:
             '*/*':
               schema: {}
@@ -206,12 +206,12 @@ paths:
             application/json:
               schema: {}
         4XX:
-          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류). Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          description: 게이트웨이가 직접 거절하면 본문이 비어 있다(화면에서 온 요청, 맞지 않는 표식, 형식 오류).
           content:
             '*/*':
               schema: {}
         5XX:
-          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 낸 오류는 상태와 본문과 미디어 타입을 그대로 넘긴다
+          description: 게이트웨이가 직접 낸 브라우저 쪽 실패는 본문이 비어 있다. Chrome 이 200 이 아닌 상태를 내도 그 상태와 본문은 넘기지 않고 본문이 빈 502 로 바꾼다.
           content:
             '*/*':
               schema: {}
@@ -281,23 +281,23 @@ paths:
                 v:
                   type: integer
                   format: int32
-                  enum:
-                  - 1
+                  minimum: 1
+                  maximum: 1
                 protocol:
-                  type: string
-                  minLength: 1
-                  maxLength: 64
+                  $ref: '#/components/schemas/ConnectorSupportProtocol'
                 bindingId:
                   type: string
-                  pattern: ^[1-9][0-9]{0,18}$
+                  pattern: ^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6][0-9]{0}|9223372036854775807)$
+                  description: 1 이상 Long 최댓값(9223372036854775807) 이하의 10진수 문자열이다
                 connectionId:
                   type: string
-                  pattern: ^[1-9][0-9]{0,18}$
+                  pattern: ^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6][0-9]{0}|9223372036854775807)$
+                  description: 1 이상 Long 최댓값(9223372036854775807) 이하의 10진수 문자열이다
                 connectionUpdatedAt:
                   type: string
                   maxLength: 40
                   pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3}|\.\d{6})?Z$
-                  description: Instant 의 toString 과 같은 정규 형식이고 마이크로초 단위까지만 쓴다
+                  description: Instant 의 toString 과 같은 정규 형식이다. 마이크로초 단위까지만 쓰고, 뒤쪽의 불필요한 0(예 .000Z)과 존재하지 않는 날짜는 거절한다
                 manifestSha256:
                   type: string
                   pattern: ^[0-9a-f]{64}$
@@ -308,10 +308,14 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 64
+                  pattern: \S
+                  description: 공백만 있는 문자열과 제어 문자는 거절한다
                 connectorId:
                   type: string
                   minLength: 1
                   maxLength: 64
+                  pattern: \S
+                  description: 공백만 있는 문자열과 제어 문자는 거절한다
               description: 본문은 4096 바이트까지고 중복 키, 추가 키, 뒤따르는 JSON, 제어 문자를 서버가 거절한다.
   /internal/connector-relay/{token}:
     get:
@@ -366,7 +370,7 @@ paths:
               schema:
                 type: string
         '202':
-          description: 초기화 완료 알림 같은 본문 없는 요청을 받았다
+          description: 결과를 돌려줄 ID 가 없는 알림(초기화 완료 알림 등)을 받았다. 응답에는 본문이 없다
         4XX:
           description: 중계가 직접 거절하면(형식 오류 등) 본문이 비어 있다. 원격 플러그인 서버가 낸 오류는 그 형식 그대로 넘긴다
           content:
@@ -926,6 +930,11 @@ paths:
           description: 브라우저 중계를 쓸 수 없거나 자리가 없다. 본문은 비어 있다
 components:
   schemas:
+    ConnectorSupportProtocol:
+      type: string
+      enum:
+      - approval-claim-v2
+      description: 서버가 받는 프로토콜 이름은 이 값 하나다. 이전 값(approval-claim-v1)은 400 으로 거절한다
     PauseRequest:
       type: object
       properties:

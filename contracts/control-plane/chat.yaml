@@ -4152,8 +4152,12 @@ components:
         connector:
           type: object
           nullable: true
-          allOf:
-          - $ref: common.yaml#/components/schemas/ConnectorToolName
+          description: 플러그인 도구가 아니면 null 이다
+          properties:
+            service:
+              type: string
+            title:
+              type: string
         notice:
           type: object
           additionalProperties: true
