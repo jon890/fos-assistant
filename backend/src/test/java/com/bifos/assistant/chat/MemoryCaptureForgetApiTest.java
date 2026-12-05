@@ -43,6 +43,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -234,8 +235,36 @@ class MemoryCaptureForgetApiTest {
         // 적용된 마이그레이션은 다시 돌지 않으므로 같은 문장을 지금 스키마에 한 번 더 실행해 칸 이름이 맞는지 본다
         String sql = new String(readMigration(), StandardCharsets.UTF_8);
 
-        assertThat(sql).contains("tool_name = 'memory_forget'", "status = 'PENDING'", "SET expires_at = created_at");
+        Instant created = Instant.parse("2026-12-01T00:00:00Z");
+        Instant later = created.plusSeconds(3600);
+        long forgetCard = pendingCard("memory_forget", "PENDING", created, later);
+        long otherCard = pendingCard("memory_remember", "PENDING", created, later);
+        long rejectedForget = pendingCard("memory_forget", "REJECTED", created, later);
+
         jdbc.execute(sql);
+
+        assertThat(expiresAt(forgetCard)).as("기다리던 지우기 카드는 만들 때로 만료된다").isEqualTo(created);
+        assertThat(expiresAt(otherCard)).as("다른 도구의 카드는 그대로다").isEqualTo(later);
+        assertThat(expiresAt(rejectedForget)).as("이미 정한 지우기 카드는 그대로다").isEqualTo(later);
+    }
+
+
+    private long pendingCard(String tool, String status, Instant created, Instant expires) {
+        String key = "forget-api-" + UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO connector_action (public_id, user_id, connector_id, tool_name, hermes_tool, decision, passed, status,
+                origin_execution_id, dedupe_key, args_sha256, expires_at, created_at)
+            VALUES (?, ?, 'fos-assistant', ?, ?, 'NEEDS_APPROVAL', FALSE, ?, ?, ?, 'sha', ?, ?)""",
+            UUID.randomUUID().toString().replace("-", "").substring(0, 16).getBytes(StandardCharsets.US_ASCII),
+            dad.id(), tool, "mcp_fos_assistant_" + tool, status, run.id(), key,
+            Timestamp.from(expires), Timestamp.from(created));
+        Long id = jdbc.queryForObject("SELECT id FROM connector_action WHERE dedupe_key = ?", Long.class, key);
+        return id == null ? 0L : id;
+    }
+
+
+    private Instant expiresAt(long cardId) {
+        return jdbc.queryForObject("SELECT expires_at FROM connector_action WHERE id = ?", Timestamp.class, cardId).toInstant();
     }
 
 
@@ -255,6 +284,7 @@ class MemoryCaptureForgetApiTest {
 
 
     private void clean() {
+        jdbc.update("DELETE FROM connector_action WHERE dedupe_key LIKE 'forget-api-%'");
         captures.deleteAll();
         jdbc.update("DELETE FROM memory_revision");
         memoryRepository.deleteAll();
