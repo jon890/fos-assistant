@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAwaitingApply } from "../../src/lib/binding-poll.ts";
+import { isAwaitingApply } from "../../packages/shared/src/lib/binding-poll.ts";
 
 test("붙이는 중이고 재시작 대기가 아니면 기다리면 바뀐다", () => {
   assert.equal(

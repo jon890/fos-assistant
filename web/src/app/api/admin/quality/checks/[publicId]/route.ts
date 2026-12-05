@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { callControlPlane } from "@/lib/control-plane";
 import { errorResponse } from "@/lib/api-response";
-import { PUBLIC_ID } from "@/lib/quality-api";
+import { PUBLIC_ID } from "@fos/admin/lib/quality-api.ts";
 
 /** 관리자. 확인 한 줄과 기능별 결과다. */
 export async function GET(

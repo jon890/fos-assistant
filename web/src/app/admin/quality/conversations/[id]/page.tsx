@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { QualityEvalConversation } from "@/components/admin/quality-eval-conversation";
+import { QualityEvalConversation } from "@fos/admin/components/admin/quality-eval-conversation.tsx";
 import { redirectMemberHome } from "@/lib/me";
-import { PUBLIC_ID } from "@/lib/quality-api";
+import { PUBLIC_ID } from "@fos/admin/lib/quality-api.ts";
 
 export const metadata: Metadata = { title: "품질 · 평가 대화" };
 

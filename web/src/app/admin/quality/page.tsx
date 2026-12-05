@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { redirectMemberHome } from "@/lib/me";
-import { QualityChecks } from "@/components/admin/quality-checks";
+import { QualityChecks } from "@fos/admin/components/admin/quality-checks.tsx";
 
 export const metadata: Metadata = { title: "품질" };
 
