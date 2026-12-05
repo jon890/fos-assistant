@@ -93,6 +93,8 @@ public class HandoffButtons {
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
             && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
             // 칸이 없는 플러그인의 로그인을 마쳤다. 연결이 쓸 수 있는 상태가 되게 확인 도구를 한 번 더 돈다. 아직 로그인 전이면 아래가 이어 가 비서가 화면을 본다
+            // 로그인 잠금이 남아 있으면 확인 도구의 브라우저 접근이 거절되므로 먼저 로그인 기록을 끝내 탭과 잠금을 놓는다
+            logins.release(handoffId, true);
             reverify(user, ServiceConnectArgs.connectorOf(action));
         }
         Optional<ServiceConnectArgs> connectOnly = ServiceConnectArgs.of(action).filter(args -> !args.then());

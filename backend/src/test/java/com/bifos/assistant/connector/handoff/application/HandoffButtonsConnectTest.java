@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,6 +40,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 /** 연결만 부탁한 사이트 연결 카드의 닫기다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 끝과 이어 가기」). */
 class HandoffButtonsConnectTest {
@@ -157,7 +159,9 @@ class HandoffButtonsConnectTest {
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONNECTED);
 
-        verify(connectionService).register(OWNER, "gmail", Map.of());
+        InOrder order = inOrder(logins, connectionService);
+        order.verify(logins).release(id, true);
+        order.verify(connectionService).register(OWNER, "gmail", Map.of());
     }
 
 
