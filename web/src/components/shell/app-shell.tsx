@@ -34,6 +34,7 @@ import {
 } from "./shell-account";
 import { TodoDotProvider, useTodoDot } from "./todo-dot";
 import { useKeyboardViewport } from "./use-keyboard-viewport";
+import { AdminContext, isAdminArea } from "@/components/admin-view";
 import { NotificationsProvider } from "@/components/notification/notifications-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/components/ui/use-media-query";
@@ -47,18 +48,7 @@ const TitleContext = createContext<Dispatch<
 > | null>(null);
 /** 레이아웃이 한 번 읽은 사용자 이름이다. 화면마다 다시 읽지 않고 여기서 꺼낸다. 읽지 못했으면 null 이다 */
 const DisplayNameContext = createContext<string | null>(null);
-/** 역할이 `ADMIN` 인지다. `useAdminView()` 만 읽는다. 관리자 영역 안인지는 그 훅이 경로로 따로 본다. */
-const AdminContext = createContext(false);
-
-function isAdminArea(pathname: string): boolean {
-  return pathname === "/admin" || pathname.startsWith("/admin/");
-}
-
-/** 관리자 전용 표시를 그릴지 정한다. 역할이 `ADMIN` 이어도 관리자 영역 밖에서는 거짓이다. */
-export function useAdminView(): boolean {
-  const isAdmin = useContext(AdminContext);
-  return isAdminArea(usePathname()) && isAdmin;
-}
+export { useAdminView } from "@/components/admin-view";
 
 export function useShellDisplayName(): string | null {
   return useContext(DisplayNameContext);

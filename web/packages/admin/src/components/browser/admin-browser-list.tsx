@@ -1,21 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Notice } from "@/components/ui/notice";
-import { describeAdminError } from "@/components/error-message";
-import { AdminAgentControl } from "@/components/browser/admin-agent-control";
-import { AdminBlockedSites } from "@/components/browser/admin-blocked-sites";
-import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
-import { formatWhen } from "@/lib/format";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
+import { AdminAgentControl } from "./admin-agent-control.tsx";
+import { AdminBlockedSites } from "./admin-blocked-sites.tsx";
+import { DeleteBrowserDialog } from "@fos/shared/components/browser/delete-browser-dialog.tsx";
+import { browserStatusView } from "@fos/shared/lib/browser-api.ts";
+import { formatWhen } from "@fos/shared/lib/format.ts";
 import {
   adminBrowserAction,
-  browserStatusView,
   fetchAdminBrowsers,
   type AdminBrowser,
-} from "@/lib/browser-api";
+} from "../../lib/browser-api.ts";
 
 /** 목록을 읽는다. 읽지 못하면 `null` 이다. */
 async function readBrowsers(): Promise<AdminBrowser[] | null> {

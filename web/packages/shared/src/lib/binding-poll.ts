@@ -1,4 +1,4 @@
-import type { BindingStatus } from "@/lib/connection";
+import type { BindingStatus } from "./connection.ts";
 
 /**
  * 붙인 바인딩이 `PENDING` 에서 `READY` 로 바뀌기를 기다리며 다시 읽는 간격이다.

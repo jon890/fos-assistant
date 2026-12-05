@@ -2,12 +2,18 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Markdown } from "@/components/chat/markdown";
-import { EmptyState } from "@/components/ui/empty-state";
-import { PageFrame } from "@/components/ui/page-frame";
-import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
-import { formatWhen } from "@/lib/format";
-import { fetchEvalConversation, type EvalMessage } from "@/lib/quality-api";
+import { Markdown } from "@fos/shared/components/chat/markdown.tsx";
+import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
+import { PageFrame } from "@fos/shared/components/ui/page-frame.tsx";
+import {
+  ListSkeleton,
+  LoadFailure,
+} from "@fos/shared/components/ui/page-state.tsx";
+import { formatWhen } from "@fos/shared/lib/format.ts";
+import {
+  fetchEvalConversation,
+  type EvalMessage,
+} from "../../lib/quality-api.ts";
 
 const ROLE: Record<string, string> = {
   USER: "보낸 글",

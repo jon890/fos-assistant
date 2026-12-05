@@ -4,7 +4,7 @@ import {
   readConnectors,
   type ConnectorConnection,
   type ConnectorSummary,
-} from "@/lib/connection";
+} from "./connection.ts";
 
 /** 연결 하나의 화면이 읽은 상태다. */
 export type Loaded =

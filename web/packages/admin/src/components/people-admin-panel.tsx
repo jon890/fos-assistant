@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { PersonForm } from "@/components/admin/person-form";
-import { PersonList } from "@/components/admin/person-list";
-import { describeAdminError } from "@/components/error-message";
-import { Notice } from "@/components/ui/notice";
-import { createPerson, fetchPeople, setPersonEnabled } from "@/lib/people-api";
-import type { Person } from "@/lib/people";
+import { PersonForm } from "./admin/person-form.tsx";
+import { PersonList } from "./admin/person-list.tsx";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import {
+  createPerson,
+  fetchPeople,
+  setPersonEnabled,
+} from "../lib/people-api.ts";
+import type { Person } from "../lib/people.ts";
 
 type Props = { initialPeople: Person[]; initialReadAt: string };
 

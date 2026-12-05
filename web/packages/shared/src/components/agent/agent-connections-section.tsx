@@ -9,17 +9,17 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ConnectorDetailsFold } from "@/components/connector/connector-identity";
-import { useBindingPoll } from "@/components/connector/use-binding-poll";
-import { Notice } from "@/components/ui/notice";
+} from "../ui/alert-dialog.tsx";
+import { Badge } from "../ui/badge.tsx";
+import { Button } from "../ui/button.tsx";
+import { ConnectorDetailsFold } from "../connector/connector-identity.tsx";
+import { useBindingPoll } from "../connector/use-binding-poll.ts";
+import { Notice } from "../ui/notice.tsx";
 import {
   GROUP_VISIBILITY,
   type AdminAgent,
   type AgentToolsView,
-} from "@/lib/agent";
+} from "../../lib/agent.ts";
 import {
   agentConnectionLabel,
   bindAgentConnection,
@@ -27,11 +27,14 @@ import {
   unbindAgentConnection,
   type AgentConnectionBlock,
   type AgentConnectionView,
-} from "@/lib/agent-connection";
+} from "../../lib/agent-connection.ts";
 
-import { isAwaitingApply } from "@/lib/binding-poll";
-import { installedSkills, skippedSkillMessages } from "@/lib/skipped-skill";
-import { boundReadiness } from "@/lib/connector-onboarding";
+import { isAwaitingApply } from "../../lib/binding-poll.ts";
+import {
+  installedSkills,
+  skippedSkillMessages,
+} from "../../lib/skipped-skill.ts";
+import { boundReadiness } from "../../lib/connector-onboarding.ts";
 
 type Props = {
   code: string;

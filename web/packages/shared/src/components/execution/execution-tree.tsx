@@ -1,5 +1,5 @@
 import { ExecutionNode } from "./execution-node";
-import type { ConnectorToolName } from "@/lib/tool-label";
+import type { ConnectorToolName } from "../../lib/tool-label.ts";
 
 /** Hermes 사건을 우리 이름으로 옮겨 적은 값이다. 화면은 Hermes 의 원래 사건 이름을 읽지 않는다. */
 export type ExecutionEventType =

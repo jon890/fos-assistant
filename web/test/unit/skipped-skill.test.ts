@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   installedSkills,
   skippedSkillMessages,
-} from "../../src/lib/skipped-skill.ts";
+} from "../../packages/shared/src/lib/skipped-skill.ts";
 
 const NAME_TAKEN =
   "같은 이름의 스킬이 이미 있어요. 그 스킬의 이름을 바꾸거나 지우면 함께 설치돼요.";

@@ -1,4 +1,4 @@
-import { describeFailure } from "@/components/error-message";
+import { describeFailure } from "../components/error-message.ts";
 
 /** ChatGPT 의 Thinking 슬라이더 칸이다. 이 차례로 그린다(ADR-20261101 / model-setting). */
 export type ModelTierCode =

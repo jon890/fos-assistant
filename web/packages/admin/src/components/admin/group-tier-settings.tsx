@@ -1,21 +1,21 @@
 "use client";
 
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
-import { Notice } from "@/components/ui/notice";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import {
   modelKey,
   getGroupModelCatalog,
   type GroupModelCatalog,
-} from "@/lib/model-settings";
-import { providerLabel } from "@/lib/provider-label";
+} from "../../lib/model-settings.ts";
+import { providerLabel } from "@fos/shared/lib/provider-label.ts";
 import {
   getGroupModelTiers,
   saveGroupTiers,
   type ModelTier,
   type ModelTierCode,
-} from "@/lib/model-tiers";
+} from "@fos/shared/lib/model-tiers.ts";
 import {
   PersonalCategoriesSection,
   SharedNameField,
@@ -24,7 +24,7 @@ import {
   categoryDraftOf,
   readsToken,
   type CategoryDraft,
-} from "@/components/admin/personal-category-settings";
+} from "./personal-category-settings.tsx";
 
 type Load =
   | { status: "loading" }

@@ -1,4 +1,7 @@
-import { serviceLocalDateTime, serviceWallTimeToIso } from "./service-time.ts";
+import {
+  serviceLocalDateTime,
+  serviceWallTimeToIso,
+} from "@fos/shared/lib/service-time.ts";
 /**
  * 지금 화면이 읽는 `GET /api/v1/attention` 응답의 모양과, 그 응답을 화면 글로 바꾸는 순수 함수다.
  *

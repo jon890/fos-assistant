@@ -1,11 +1,11 @@
-import type { SkippedSkill } from "@/lib/skipped-skill";
-import type { ScheduledTaskState } from "@/lib/connection-scheduled-tasks";
-import type { ConnectorRelease } from "@/lib/connection-release";
+import type { SkippedSkill } from "./skipped-skill.ts";
+import type { ScheduledTaskState } from "./connection-scheduled-tasks.ts";
+import type { ConnectorRelease } from "./connection-release.ts";
 import type {
   ConnectionAuth,
   ConnectionOAuthRevoke,
   ConnectorOAuth,
-} from "@/lib/connection-oauth";
+} from "./connection-oauth.ts";
 
 export type ConnectionStatus = "DISCONNECTED" | "PENDING" | "READY";
 

@@ -1,4 +1,4 @@
-import { describeAdminError } from "@/components/error-message";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
 
 /** 평가 시작 결과의 안내 한 줄이다. */
 export type QualityEvalMessage = { error: boolean; text: string };

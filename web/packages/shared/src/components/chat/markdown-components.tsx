@@ -2,7 +2,7 @@
 
 import type { Components } from "react-markdown";
 import { cn } from "cn";
-import { MermaidBlock } from "@/components/ui/mermaid-block";
+import { MermaidBlock } from "../ui/mermaid-block.tsx";
 import { CodeBlock } from "./code-block";
 import { SOURCE_SECTION_CLASS } from "./markdown-plugins";
 

@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { describeError } from "@/components/error-message";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { formatWhen } from "@/lib/format";
+import { describeError } from "../error-message.ts";
+import { Button } from "../ui/button.tsx";
+import { Notice } from "../ui/notice.tsx";
+import { formatWhen } from "../../lib/format.ts";
 import {
   describeBlocker,
   describeLastCheck,
@@ -12,7 +12,7 @@ import {
   START_FAILURES,
   startProactiveCheck,
   type ProactiveCheckStatus,
-} from "@/lib/proactive-check";
+} from "../../lib/proactive-check.ts";
 import { AgentEventWatchSection } from "./agent-event-watch-section";
 import { AgentProactiveScheduleSection } from "./agent-proactive-schedule-section";
 

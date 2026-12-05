@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { ESLint } from "../../node_modules/eslint/lib/api.js";
+
+const eslint = new ESLint({ cwd: fileURLToPath(new URL("../..", import.meta.url)) });
+const sources = {
+  shared: "packages/shared/src/check.ts",
+  user: "src/app/settings/check.ts",
+  adminPage: "src/app/admin/check.ts",
+  adminRoute: "src/app/api/admin/check.ts",
+  adminPackage: "packages/admin/src/check.ts",
+};
+
+async function errors(filePath: string, code: string) {
+  const [result] = await eslint.lintText(code, { filePath });
+  return result.messages.filter(({ ruleId }) => ruleId === "workspace/imports");
+}
+
+test("공용과 사용자 화면은 관리자 패키지 이름과 하위 경로를 쓸 수 없다", async () => {
+  for (const file of [sources.shared, sources.user]) {
+    assert.equal((await errors(file, 'import "@fos/admin";')).length, 1);
+    assert.equal((await errors(file, 'export * from "@fos/admin/lib/quality-api.ts";')).length, 1);
+    assert.equal((await errors(file, 'void import("@fos/admin/lib/quality-api.ts");')).length, 1);
+    assert.equal((await errors(file, 'void import(`@fos/admin/lib/quality-api.ts`);')).length, 1);
+    assert.equal((await errors(file, 'type Admin = import("@fos/admin/lib/quality-api.ts").QualityCheck;')).length, 1);
+  }
+});
+
+test("상대 경로와 앱 별칭으로도 패키지 경계를 넘을 수 없다", async () => {
+  assert.equal((await errors(sources.shared, 'import "../../admin/src/lib/quality-api.ts";')).length, 1);
+  assert.equal((await errors(sources.user, 'import "../../../packages/admin/src/lib/quality-api.ts";')).length, 1);
+  assert.equal((await errors(sources.user, 'import "@/../packages/admin/src/lib/quality-api.ts";')).length, 1);
+  assert.equal((await errors(sources.adminPackage, 'import "@/lib/format";')).length, 1);
+});
+
+test("관리자 라우트는 관리자를, 관리자는 공용 패키지를 가져올 수 있다", async () => {
+  for (const file of [sources.adminPage, sources.adminRoute]) {
+    assert.deepEqual(await errors(file, 'import "@fos/admin/lib/quality-api.ts";'), []);
+  }
+  assert.deepEqual(await errors(sources.adminPackage, 'import "@fos/shared/lib/format.ts";'), []);
+});

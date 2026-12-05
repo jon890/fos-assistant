@@ -10,21 +10,21 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { Switch } from "@/components/ui/switch";
-import { useAdminView } from "@/components/shell/app-shell";
-import { describeError, describeFailure } from "@/components/error-message";
+} from "../ui/alert-dialog.tsx";
+import { Badge } from "../ui/badge.tsx";
+import { Button } from "../ui/button.tsx";
+import { Notice } from "../ui/notice.tsx";
+import { Switch } from "../ui/switch.tsx";
+import { useAdminView } from "../admin-view.ts";
+import { describeError, describeFailure } from "../error-message.ts";
 import {
   deleteSkill,
   fetchAgentSkills,
   setSkillEnabled,
-} from "@/lib/agent-api";
-import { formatWhen } from "@/lib/format";
+} from "../../lib/agent-api.ts";
+import { formatWhen } from "../../lib/format.ts";
 import { SkillPackageUpload } from "./skill-package-upload";
-import type { SkillItemView, SkillListView } from "@/lib/skill";
+import type { SkillItemView, SkillListView } from "../../lib/skill.ts";
 
 type Props = {
   code: string;

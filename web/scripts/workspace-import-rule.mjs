@@ -1,0 +1,66 @@
+import { dirname, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const web = fileURLToPath(new URL("../", import.meta.url));
+const app = resolve(web, "src");
+const packages = resolve(web, "packages");
+const adminPackage = resolve(packages, "admin");
+const adminRoutes = ["app/admin", "app/api/admin"].map((route) =>
+  resolve(app, route),
+);
+
+function includes(directory, file) {
+  const entry = relative(directory, file);
+  return entry !== ".." && !entry.startsWith("../");
+}
+
+function messageFor(file, specifier) {
+  const workspace = includes(packages, file);
+  const alias = specifier.startsWith("@/");
+  if (workspace && alias) return "`@/` 별칭은 앱 코드에서만 쓴다.";
+
+  const adminImport =
+    specifier === "@fos/admin" || specifier.startsWith("@fos/admin/");
+  const mayUseAdmin =
+    includes(adminPackage, file) ||
+    adminRoutes.some((route) => includes(route, file));
+  if (adminImport && !mayUseAdmin)
+    return "관리자 패키지는 관리자 라우트에서만 가져온다.";
+
+  if (!alias && !specifier.startsWith(".")) return;
+  const target = alias
+    ? resolve(app, specifier.slice(2))
+    : resolve(dirname(file), specifier);
+  if (workspace) {
+    const owner = resolve(packages, relative(packages, file).split("/")[0]);
+    if (!includes(owner, target))
+      return "다른 패키지는 패키지 이름으로 가져온다.";
+  } else if (includes(packages, target)) {
+    return "앱에서 패키지 파일을 직접 가리키지 않는다.";
+  }
+}
+
+export const workspaceImportRule = {
+  create(context) {
+    function check(source) {
+      const specifier =
+        source?.type === "TemplateLiteral" && source.expressions.length === 0
+          ? source.quasis[0].value.cooked
+          : source?.value;
+      if (typeof specifier !== "string") return;
+      const message = messageFor(context.filename, specifier);
+      if (message) context.report({ node: source, message });
+    }
+
+    return {
+      ImportDeclaration: (node) => check(node.source),
+      ExportNamedDeclaration: (node) => check(node.source),
+      ExportAllDeclaration: (node) => check(node.source),
+      ImportExpression: (node) => check(node.source),
+      TSImportType: (node) => check(node.source),
+      TSExternalModuleReference: (node) => check(node.expression),
+      "CallExpression[callee.name='require']": (node) =>
+        check(node.arguments[0]),
+    };
+  },
+};

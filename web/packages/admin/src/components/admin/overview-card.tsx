@@ -1,8 +1,13 @@
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@fos/shared/components/ui/card.tsx";
+import { Skeleton } from "@fos/shared/components/ui/skeleton.tsx";
 import type { OverviewRead } from "./use-overview-read";
 
 /**

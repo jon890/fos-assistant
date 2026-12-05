@@ -1,4 +1,4 @@
-import { describeFailure } from "@/components/error-message";
+import { describeFailure } from "@fos/shared/components/error-message.ts";
 
 /** 숨긴 provider 또는 모델 하나다. `model` 이 null 이면 그 provider 전체다 */
 export type HiddenModelEntry = { provider: string; model: string | null };

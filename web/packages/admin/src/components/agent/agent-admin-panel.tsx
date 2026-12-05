@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { AgentForm } from "@/components/admin/agent-form";
-import { AgentList } from "@/components/admin/agent-list";
-import { describeAdminError } from "@/components/error-message";
-import { Notice } from "@/components/ui/notice";
-import { createAdminAgent, fetchAdminAgents } from "@/lib/agent-api";
-import { PRIVATE_VISIBILITY, type AdminAgent } from "@/lib/agent";
+import { AgentForm } from "../admin/agent-form.tsx";
+import { AgentList } from "../admin/agent-list.tsx";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { createAdminAgent, fetchAdminAgents } from "../../lib/agent-api.ts";
+import { PRIVATE_VISIBILITY, type AdminAgent } from "@fos/shared/lib/agent.ts";
 
-export type { AdminAgent } from "@/lib/agent";
+export type { AdminAgent } from "@fos/shared/lib/agent.ts";
 
 type Props = {
   initialAgents: AdminAgent[];

@@ -5,9 +5,9 @@ import {
   formatDuration,
   formatDurationFor,
   formatTokens,
-} from "@/lib/format";
-import { recordedTierLabel } from "@/lib/model-tiers";
-import { executionProviderLabel } from "@/lib/provider-label";
+} from "../../lib/format.ts";
+import { recordedTierLabel } from "../../lib/model-tiers.ts";
+import { executionProviderLabel } from "../../lib/provider-label.ts";
 
 /**
  * 서버가 여덟에서 자르지만(`ExecutionTreeService.MAX_DEPTH`), 화면도 스스로 멈춘다.

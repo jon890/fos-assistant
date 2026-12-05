@@ -1,6 +1,6 @@
 import type { AgentConnectionView } from "@/lib/agent-connection";
 import type { AgentColor } from "@/lib/agent-badge";
-import { connectionCall, type BoundAgent } from "./connection.ts";
+import { connectionCall, type BoundAgent } from "@fos/shared/lib/connection.ts";
 import { withParticle } from "./korean-particle.ts";
 
 /**

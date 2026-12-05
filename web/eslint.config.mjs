@@ -3,6 +3,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { workspaceImportRule } from "./scripts/workspace-import-rule.mjs";
 
 // rule-59: Node 테스트의 런타임 의존이 늘면 아래 목록도 함께 늘린다.
 const NODE_TEST_READ_FILES = [
@@ -11,13 +12,13 @@ const NODE_TEST_READ_FILES = [
   "src/components/chat/activity/activity-state.ts",
   "src/components/chat/activity/activity-summary.ts",
   "src/components/chat/ask-replies.ts",
-  "src/components/chat/markdown-plugins.ts",
+  "packages/shared/src/components/chat/markdown-plugins.ts",
   "src/components/chat/queued-bubbles.ts",
   "src/components/chat/row-memo.ts",
   "src/components/chat/skill-command.ts",
   "src/components/chat/visible-turns.ts",
-  "src/lib/connection-oauth.ts",
-  "src/lib/connector-oauth-admin-api.ts",
+  "packages/shared/src/lib/connection-oauth.ts",
+  "packages/admin/src/lib/connector-oauth-admin-api.ts",
   "src/lib/dev-docs/catalog.ts",
   "src/lib/dev-docs/filter.ts",
   "src/lib/dev-docs/headings.ts",
@@ -26,14 +27,14 @@ const NODE_TEST_READ_FILES = [
   "src/lib/dev-docs/source.ts",
   "src/lib/execution-tree-load.ts",
   "src/lib/handoff-login.ts",
-  "src/lib/markdown-syntax.ts",
-  "src/lib/mermaid.ts",
+  "packages/shared/src/lib/markdown-syntax.ts",
+  "packages/shared/src/lib/mermaid.ts",
   "src/lib/notification.ts",
   "src/lib/push-device.ts",
   "src/lib/push-open.ts",
   "src/lib/usage-api.ts",
   "src/lib/usage-paging.ts",
-  "src/lib/workspace-file.ts",
+  "packages/shared/src/lib/workspace-file.ts",
 ];
 
 export default defineConfig([
@@ -66,7 +67,11 @@ export default defineConfig([
   {
     // rule-55: 화면의 직접 fetch 호출을 검사한다.
     // 화면에서 fetch 를 꼭 써야 하는 파일이 생기면 이 블록의 ignores 에 그 파일과 까닭을 적는다.
-    files: ["src/components/**/*.{ts,tsx}", "src/app/**/*.tsx"],
+    files: [
+      "src/components/**/*.{ts,tsx}",
+      "src/app/**/*.tsx",
+      "packages/*/src/components/**/*.{ts,tsx}",
+    ],
     rules: {
       "no-restricted-globals": [
         "error",
@@ -77,6 +82,12 @@ export default defineConfig([
         },
       ],
     },
+  },
+
+  {
+    files: ["src/**/*.{ts,tsx}", "packages/*/src/**/*.{ts,tsx}"],
+    plugins: { workspace: { rules: { imports: workspaceImportRule } } },
+    rules: { "workspace/imports": "error" },
   },
 
   {
@@ -97,7 +108,7 @@ export default defineConfig([
 
   {
     // rule-42: 실패시키지 않는 경고다.
-    files: ["src/**/*.{ts,tsx}"],
+    files: ["src/**/*.{ts,tsx}", "packages/*/src/**/*.{ts,tsx}"],
     rules: {
       "max-lines-per-function": [
         "warn",

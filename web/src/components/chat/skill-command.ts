@@ -1,5 +1,8 @@
 // node --test 가 이 파일을 직접 읽으므로 `@/` 별칭 대신 확장자를 붙인 상대 경로로 가져온다.
-import { SKILL_NAME_PATTERN, type SkillListView } from "../../lib/skill.ts";
+import {
+  SKILL_NAME_PATTERN,
+  type SkillListView,
+} from "@fos/shared/lib/skill.ts";
 
 /**
  * 스킬 커맨드의 이름 뒤에 올 수 있는 공백이다. Control Plane(Java) 정규식의 `\s` 와 같은 여섯 글자다.

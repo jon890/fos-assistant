@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Input } from "@fos/shared/components/ui/input.tsx";
+import { Label } from "@fos/shared/components/ui/label.tsx";
 import {
   fetchAdminBlockedSites,
   setAdminBlockedSites,
   type BlockedSites,
-} from "@/lib/browser-api";
+} from "../../lib/browser-api.ts";
 
 /**
  * 관리자가 그룹에 막는 사이트를 더하고 지운다. 더한 사이트와 그 아래 주소는 에이전트가 목록에서도 보지 못하고 읽거나 열거나 누르지 않는다.

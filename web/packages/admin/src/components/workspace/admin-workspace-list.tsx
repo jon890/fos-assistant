@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Notice } from "@/components/ui/notice";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import {
   Table,
   TableBody,
@@ -12,13 +12,13 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from "@fos/shared/components/ui/table.tsx";
 import {
   fetchWorkspaceUsage,
   type WorkspaceSpaceUsage,
   type WorkspaceUsageReport,
-} from "@/lib/workspace-api";
-import { formatSize } from "@/lib/workspace-file";
+} from "../../lib/workspace-api.ts";
+import { formatSize } from "@fos/shared/lib/workspace-file.ts";
 
 /** 용량을 읽는다. 읽지 못하면 `null` 이다. */
 async function readUsage(): Promise<WorkspaceUsageReport | null> {

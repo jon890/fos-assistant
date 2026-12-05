@@ -1,8 +1,8 @@
 "use client";
 
-import { Notice } from "@/components/ui/notice";
-import { formatAmount } from "@/lib/format";
-import { readOverviewMonthly } from "@/lib/admin-overview-api";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { formatAmount } from "@fos/shared/lib/format.ts";
+import { readOverviewMonthly } from "../../lib/admin-overview-api.ts";
 import { OverviewCard } from "./overview-card";
 import { useOverviewRead } from "./use-overview-read";
 

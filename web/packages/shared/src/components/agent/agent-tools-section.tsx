@@ -9,21 +9,21 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Notice } from "@/components/ui/notice";
-import { useAdminView } from "@/components/shell/app-shell";
-import { Switch } from "@/components/ui/switch";
-import { describeError } from "@/components/error-message";
+} from "../ui/alert-dialog.tsx";
+import { Button } from "../ui/button.tsx";
+import { Badge } from "../ui/badge.tsx";
+import { Notice } from "../ui/notice.tsx";
+import { useAdminView } from "../admin-view.ts";
+import { Switch } from "../ui/switch.tsx";
+import { describeError } from "../error-message.ts";
 import {
   GROUP_VISIBILITY,
   type AdminAgent,
   type AgentToolsView,
   type ToolsetView,
-} from "@/lib/agent";
-import { fetchAgentTools, saveAgentTools } from "@/lib/agent-api";
-import { toolsetText } from "@/lib/toolset-label";
+} from "../../lib/agent.ts";
+import { fetchAgentTools, saveAgentTools } from "../../lib/agent-api.ts";
+import { toolsetText } from "../../lib/toolset-label.ts";
 
 type ErrorPayload = {
   code: string;

@@ -6,8 +6,8 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+} from "../ui/alert-dialog.tsx";
+import { Button } from "../ui/button.tsx";
 
 type Props = {
   agentName: string;

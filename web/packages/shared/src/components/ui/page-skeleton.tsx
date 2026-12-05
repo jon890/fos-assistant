@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton } from "./skeleton.tsx";
 
 export type PageSkeletonShape =
   "cards" | "list" | "table" | "editor" | "tree" | "chat";

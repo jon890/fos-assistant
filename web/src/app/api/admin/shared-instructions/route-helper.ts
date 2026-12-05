@@ -3,7 +3,7 @@ import { errorResponse } from "@/lib/api-response";
 import { callControlPlane } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { rejectCrossOrigin } from "@/lib/same-origin";
-import { SECTION_KEY } from "@/lib/shared-instructions-api";
+import { SECTION_KEY } from "@fos/admin/lib/shared-instructions-api.ts";
 
 export type SectionRouteContext = { params: Promise<{ key: string }> };
 

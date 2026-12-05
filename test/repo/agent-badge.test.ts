@@ -10,7 +10,7 @@ import {
   autoColor,
   badgeColorClass,
   capabilitiesLine,
-} from "../../web/src/lib/agent-badge.ts";
+} from "../../web/packages/shared/src/lib/agent-badge.ts";
 
 const AGENT_DOMAIN = join(
   import.meta.dirname,

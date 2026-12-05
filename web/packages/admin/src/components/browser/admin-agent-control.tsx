@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Label } from "@fos/shared/components/ui/label.tsx";
+import { Switch } from "@fos/shared/components/ui/switch.tsx";
 import {
   fetchAdminAgentControl,
   setAdminAgentControl,
-} from "@/lib/browser-api";
+} from "../../lib/browser-api.ts";
 
 /**
  * 관리자가 그룹 전체의 에이전트 브라우저 조작을 켜고 끈다. 끄면 사용자가 켜 둔 스위치는 남지만 다음 호출과 기다리는 카드의 실행이 거절된다.

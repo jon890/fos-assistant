@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CopyButton } from "@/components/ui/copy-button";
+import { CopyButton } from "../ui/copy-button.tsx";
 
 type HighlightedToken = {
   content: string;

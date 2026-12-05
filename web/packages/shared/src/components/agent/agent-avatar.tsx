@@ -2,8 +2,8 @@
 
 import { createContext, useContext } from "react";
 import { cn } from "cn";
-import { jellyTintClass } from "@/lib/agent-badge";
-import type { JellyMood, JellyMotion } from "@/lib/jelly-mood";
+import { jellyTintClass } from "../../lib/agent-badge.ts";
+import type { JellyMood, JellyMotion } from "../../lib/jelly-mood.ts";
 import type { AgentIdentity } from "./agent-badge";
 import { AgentJelly } from "./agent-jelly";
 

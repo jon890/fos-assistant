@@ -1,5 +1,5 @@
-import { SERVICE_TIME_ZONE } from "@/lib/service-time";
-import { formatRelative } from "@/lib/format";
+import { SERVICE_TIME_ZONE } from "@fos/shared/lib/service-time.ts";
+import { formatRelative } from "@fos/shared/lib/format.ts";
 
 type Props = {
   value: string | null;

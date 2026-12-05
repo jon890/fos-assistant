@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
-import { Card } from "@/components/ui/card";
+import { Card } from "./card.tsx";
 
 type Props = {
   label: string;
@@ -17,8 +17,12 @@ export function Stat({ label, value, detail, className }: Props) {
   return (
     <Card className={cn("min-w-0 gap-0 px-4", className)}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 break-words text-2xl font-semibold tracking-tight">{value}</dd>
-      {detail ? <p className="mt-1 text-xs text-muted-foreground">{detail}</p> : null}
+      <dd className="mt-1 break-words text-2xl font-semibold tracking-tight">
+        {value}
+      </dd>
+      {detail ? (
+        <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+      ) : null}
     </Card>
   );
 }

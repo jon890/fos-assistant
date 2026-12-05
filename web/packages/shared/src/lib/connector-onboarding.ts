@@ -3,7 +3,7 @@ import type {
   BindingStatus,
   BoundAgent,
   ConnectionStatus,
-} from "@/lib/connection";
+} from "./connection.ts";
 import { skippedSkillMessages, type SkippedSkill } from "./skipped-skill.ts";
 
 /**

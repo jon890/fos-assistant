@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Notice } from "@/components/ui/notice";
-import { Switch } from "@/components/ui/switch";
-import { describeAdminError } from "@/components/error-message";
-import { CONNECTOR_REMOVED_NOTICE, type AdminAgent } from "@/lib/agent";
-import { updateAdminAgent } from "@/lib/agent-api";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Input } from "@fos/shared/components/ui/input.tsx";
+import { Label } from "@fos/shared/components/ui/label.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { Switch } from "@fos/shared/components/ui/switch.tsx";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
+import {
+  CONNECTOR_REMOVED_NOTICE,
+  type AdminAgent,
+} from "@fos/shared/lib/agent.ts";
+import { updateAdminAgent } from "../../lib/agent-api.ts";
 
 type AgentAction = "enabled" | "address" | "writes";
 

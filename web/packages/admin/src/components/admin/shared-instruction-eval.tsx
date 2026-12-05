@@ -2,18 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { QualityEvalStart } from "@/components/admin/quality-eval-start";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { QualityEvalStart } from "./quality-eval-start.tsx";
 import {
   fetchEvalBundles,
   startQualityEval,
   type EvalBundle,
-} from "@/lib/quality-api";
+} from "../../lib/quality-api.ts";
 import {
   startOutcome,
   type QualityEvalMessage,
-} from "@/lib/quality-eval-outcome";
+} from "../../lib/quality-eval-outcome.ts";
 
 const QUALITY_LINK = (
   <Link

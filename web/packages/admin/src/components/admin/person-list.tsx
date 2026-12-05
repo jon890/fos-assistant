@@ -1,7 +1,7 @@
 import * as React from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
 import {
   Table,
   TableBody,
@@ -9,8 +9,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
-import type { Person } from "@/lib/people";
+} from "@fos/shared/components/ui/table.tsx";
+import type { Person } from "../../lib/people.ts";
 import { PersonActivity } from "./person-activity";
 
 type Props = {

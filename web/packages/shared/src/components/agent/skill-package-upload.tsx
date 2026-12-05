@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "../ui/badge.tsx";
+import { Button } from "../ui/button.tsx";
 import {
   Dialog,
   DialogContent,
@@ -10,17 +10,20 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Notice } from "@/components/ui/notice";
-import { describeError, describeFailure } from "@/components/error-message";
-import { previewSkillPackage, uploadSkillPackage } from "@/lib/agent-api";
+} from "../ui/dialog.tsx";
+import { Notice } from "../ui/notice.tsx";
+import { describeError, describeFailure } from "../error-message.ts";
+import {
+  previewSkillPackage,
+  uploadSkillPackage,
+} from "../../lib/agent-api.ts";
 import type {
   SkillPackageChange,
   SkillPackageFileView,
   SkillPackagePreviewView,
   SkillPackageReason,
-} from "@/lib/skill";
-import { formatSize } from "@/lib/workspace-file";
+} from "../../lib/skill.ts";
+import { formatSize } from "../../lib/workspace-file.ts";
 
 const SANDBOX_MESSAGE =
   "이 에이전트는 실행 공간이 없어 스크립트가 든 스킬을 올릴 수 없어요. 도구에서 셸을 켜 주세요.";

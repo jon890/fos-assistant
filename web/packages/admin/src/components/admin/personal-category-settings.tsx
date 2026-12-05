@@ -1,15 +1,15 @@
 "use client";
 
-import { NativeSelect } from "@/components/ui/native-select";
-import { Notice } from "@/components/ui/notice";
+import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import type {
   GroupCategoryChanges,
   GroupModelTiers,
   ModelTier,
   ModelTierCode,
   PersonalCategory,
-} from "@/lib/model-tiers";
-import { sharedCategoryName } from "@/lib/provider-label";
+} from "@fos/shared/lib/model-tiers.ts";
+import { sharedCategoryName } from "@fos/shared/lib/provider-label.ts";
 
 /** 관리자가 고치는 중인 공용 범주 이름과 개인 구독 범주다 */
 export type CategoryDraft = {

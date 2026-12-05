@@ -1,22 +1,22 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@fos/shared/components/ui/button.tsx";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Notice } from "@/components/ui/notice";
-import { readInstructionResult } from "@/components/admin/shared-instruction-editor";
+} from "@fos/shared/components/ui/dialog.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { readInstructionResult } from "./shared-instruction-editor.tsx";
 import {
   fetchSharedInstructionPreview,
   PREVIEW_SCOPES,
   type InstructionScopeCode,
   type SharedInstructionPreview,
-} from "@/lib/shared-instructions-api";
+} from "../../lib/shared-instructions-api.ts";
 
 type Shown =
   | { scope: InstructionScopeCode; preview: SharedInstructionPreview }

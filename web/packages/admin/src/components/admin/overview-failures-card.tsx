@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { agentLabel, formatWhen } from "@/lib/format";
+import { agentLabel, formatWhen } from "@fos/shared/lib/format.ts";
 import {
   readOverviewFailures,
   type OverviewFailureLine,
-} from "@/lib/admin-overview-api";
+} from "../../lib/admin-overview-api.ts";
 import { OverviewCard } from "./overview-card";
 import { useOverviewRead } from "./use-overview-read";
 

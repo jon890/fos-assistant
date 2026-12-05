@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { EmptyState } from "@/components/ui/empty-state";
-import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
+import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
+import {
+  ListSkeleton,
+  LoadFailure,
+} from "@fos/shared/components/ui/page-state.tsx";
 import {
   Table,
   TableBody,
@@ -10,12 +13,12 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from "@fos/shared/components/ui/table.tsx";
 import {
   fetchTaskOutcomes,
   type TaskOutcomeReport,
   type TaskOutcomeWeek,
-} from "@/lib/quality-api";
+} from "../../lib/quality-api.ts";
 
 const NUMBER = new Intl.NumberFormat("ko-KR");
 

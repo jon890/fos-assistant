@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { safeCardOAuthResult } from "../../src/lib/connection-oauth.ts";
+import { safeCardOAuthResult } from "../../packages/shared/src/lib/connection-oauth.ts";
 import {
   cardTakesFields,
   cardUsesButton,

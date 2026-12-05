@@ -1,4 +1,4 @@
-import { serviceLocalDateTime } from "../../../web/src/lib/service-time.ts";
+import { serviceLocalDateTime } from "../../../web/packages/shared/src/lib/service-time.ts";
 /**
  * 예약 작업이 정한 시각에 발화해 작업 주인의 대화를 열고, 쓰기 도구를 승인 카드 없이 실행하는지 본다.
  * 연결을 비공개 에이전트에 붙인 뒤 예약 작업으로 도구를 부른다. 끝에서 작업과 에이전트를 지우고 연결을 해제한다.

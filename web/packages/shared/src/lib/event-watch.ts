@@ -1,7 +1,7 @@
 import {
   describeBlocker,
   type ProactiveCheckBlocker,
-} from "@/lib/proactive-check";
+} from "./proactive-check.ts";
 
 /**
  * 사건 감지를 막는 까닭이다. 사건 실행의 준비 판정이 낸 까닭에 연결 쪽 까닭을 더한다. 켜 둔 도구는 까닭이 아니다.

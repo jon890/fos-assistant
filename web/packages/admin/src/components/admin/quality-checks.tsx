@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Notice } from "@/components/ui/notice";
-import { PageFrame } from "@/components/ui/page-frame";
-import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
-import { describeAdminError } from "@/components/error-message";
-import { EvaluationUserPanel } from "@/components/admin/evaluation-user-panel";
-import { QualityCheckRow } from "@/components/admin/quality-check-row";
-import { QualityEvals } from "@/components/admin/quality-evals";
-import { QualityScenarios } from "@/components/admin/quality/quality-scenarios";
-import { QualityTaskOutcomes } from "@/components/admin/quality-task-outcomes";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { PageFrame } from "@fos/shared/components/ui/page-frame.tsx";
+import {
+  ListSkeleton,
+  LoadFailure,
+} from "@fos/shared/components/ui/page-state.tsx";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
+import { EvaluationUserPanel } from "./evaluation-user-panel.tsx";
+import { QualityCheckRow } from "./quality-check-row.tsx";
+import { QualityEvals } from "./quality-evals.tsx";
+import { QualityScenarios } from "./quality/quality-scenarios.tsx";
+import { QualityTaskOutcomes } from "./quality-task-outcomes.tsx";
 import {
   fetchEvaluationUser,
   fetchQualityChecks,
@@ -20,7 +23,7 @@ import {
   type EvaluationUserStatus,
   type QualityCheck,
   type QualityCheckPage,
-} from "@/lib/quality-api";
+} from "../../lib/quality-api.ts";
 
 /** 도는 확인이 있을 때 목록을 다시 읽는 간격이다. 기능 하나가 보통 1~3분이라 10초면 충분하다. */
 const POLL_MS = 10_000;

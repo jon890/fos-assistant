@@ -3,8 +3,8 @@ import {
   connectionCall,
   type BindingStatus,
   type ConnectionStatus,
-} from "@/lib/connection";
-import type { SkippedSkill } from "@/lib/skipped-skill";
+} from "./connection.ts";
+import type { SkippedSkill } from "./skipped-skill.ts";
 
 /**
  * 에이전트 상세의 「이 에이전트가 쓰는 연결」 한 줄이다.

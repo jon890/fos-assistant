@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { SecretConfirmDialog } from "@/components/admin/secret-confirm-dialog";
-import { formatWhen } from "@/lib/format";
-import { vapidConfirmText, type VapidSecret } from "@/lib/server-secret-api";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Input } from "@fos/shared/components/ui/input.tsx";
+import { SecretConfirmDialog } from "./secret-confirm-dialog.tsx";
+import { formatWhen } from "@fos/shared/lib/format.ts";
+import {
+  vapidConfirmText,
+  type VapidSecret,
+} from "../../lib/server-secret-api.ts";
 
 type Confirming = "regenerate" | "delete" | null;
 

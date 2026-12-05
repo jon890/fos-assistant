@@ -3,8 +3,8 @@
 import { memo, useMemo } from "react";
 import ReactMarkdown, { type Options } from "react-markdown";
 import { cn } from "cn";
-import { normalizeMarkdown } from "@/components/chat/normalize-markdown";
-import { MARKDOWN_SYNTAX_PLUGINS } from "@/lib/markdown-syntax";
+import { normalizeMarkdown } from "./normalize-markdown.ts";
+import { MARKDOWN_SYNTAX_PLUGINS } from "../../lib/markdown-syntax.ts";
 import {
   DENSITY,
   markdownComponents,

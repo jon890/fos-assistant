@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { LineDiffView } from "@/components/admin/line-diff-view";
-import { formatWhen } from "@/lib/format";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { LineDiffView } from "./line-diff-view.tsx";
+import { formatWhen } from "@fos/shared/lib/format.ts";
 import {
   savedByLabel,
   type SharedInstruction,
   type SharedInstructionVersion,
-} from "@/lib/shared-instructions-api";
+} from "../../lib/shared-instructions-api.ts";
 
 type Base = "current" | "default";
 

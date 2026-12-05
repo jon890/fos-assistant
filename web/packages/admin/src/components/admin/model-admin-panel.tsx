@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { GroupTierSettings } from "@/components/admin/group-tier-settings";
-import { ModelHiddenForm } from "@/components/admin/model-hidden-form";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { formatFullTime } from "@/lib/format";
+import { GroupTierSettings } from "./group-tier-settings.tsx";
+import { ModelHiddenForm } from "./model-hidden-form.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { formatFullTime } from "@fos/shared/lib/format.ts";
 import {
   getGroupModelCatalog,
   getHiddenModelCandidates,
@@ -14,7 +14,7 @@ import {
   type CatalogRefreshStatus,
   type GroupModelCatalog,
   type HiddenModelSettings,
-} from "@/lib/model-settings";
+} from "../../lib/model-settings.ts";
 
 type Settings =
   | { status: "loading" }

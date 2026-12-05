@@ -8,8 +8,8 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+} from "../ui/alert-dialog.tsx";
+import { Button } from "../ui/button.tsx";
 
 /** 브라우저 지우기의 확인 창이다. 지우는 동안에는 닫히지 않는다. 저장한 로그인 지우기도 제목만 바꿔 쓴다. */
 export function DeleteBrowserDialog({

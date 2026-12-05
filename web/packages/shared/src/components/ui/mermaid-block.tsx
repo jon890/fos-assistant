@@ -6,8 +6,8 @@ import {
   DialogContent,
   DialogTitle,
   DialogTrigger,
-} from "@/components/ui/dialog";
-import { mermaidRenderId } from "@/lib/mermaid";
+} from "./dialog.tsx";
+import { mermaidRenderId } from "../../lib/mermaid.ts";
 
 type MermaidApi = (typeof import("mermaid"))["default"];
 

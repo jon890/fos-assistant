@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { formatElapsed, formatWhen } from "@/lib/format";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { formatElapsed, formatWhen } from "@fos/shared/lib/format.ts";
 import type {
   ScenarioRun,
   ScenarioStep,
   ScenarioStepStatus,
-} from "@/lib/quality-api";
+} from "../../../lib/quality-api.ts";
 
 type Variant = "success" | "destructive" | "info" | "warning";
 

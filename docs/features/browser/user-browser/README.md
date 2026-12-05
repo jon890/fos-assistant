@@ -4,7 +4,7 @@
 
 사용자마다 하나씩 두는 브라우저를 띄우고 로그인 화면과 중계를 제공하는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/browser/`, `web/src/components/browser/`, `web/src/app/browser/`, `web/src/app/admin/browsers/`, `web/src/lib/browser-api.ts`, `web/src/components/chat/handoff-browser.tsx`, `web/src/components/chat/todo-panel.tsx`, `web/src/components/chat/use-conversation-handoffs.tsx`, `web/src/components/chat/use-conversation-todo.tsx`
+covers: `backend/src/main/java/com/bifos/assistant/browser/`, `web/src/components/browser/`, `web/src/app/browser/`, `web/src/app/admin/browsers/`, `web/packages/shared/src/lib/browser-api.ts`, `web/src/components/chat/handoff-browser.tsx`, `web/src/components/chat/todo-panel.tsx`, `web/src/components/chat/use-conversation-handoffs.tsx`, `web/src/components/chat/use-conversation-todo.tsx`
 
 ## 요구
 

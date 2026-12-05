@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { PageFrame } from "@/components/ui/page-frame";
-import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { PageFrame } from "@fos/shared/components/ui/page-frame.tsx";
+import {
+  ListSkeleton,
+  LoadFailure,
+} from "@fos/shared/components/ui/page-state.tsx";
 import {
   Table,
   TableBody,
@@ -12,10 +15,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
-import { readInstructionResult } from "@/components/admin/shared-instruction-editor";
-import { SharedInstructionPreviewButton } from "@/components/admin/shared-instruction-preview";
-import { formatWhen } from "@/lib/format";
+} from "@fos/shared/components/ui/table.tsx";
+import { readInstructionResult } from "./shared-instruction-editor.tsx";
+import { SharedInstructionPreviewButton } from "./shared-instruction-preview.tsx";
+import { formatWhen } from "@fos/shared/lib/format.ts";
 import {
   fetchSharedInstructions,
   savedByLabel,
@@ -23,7 +26,7 @@ import {
   stateLabel,
   type SharedInstruction,
   type SharedInstructionState,
-} from "@/lib/shared-instructions-api";
+} from "../../lib/shared-instructions-api.ts";
 
 const STATE_VARIANTS: Record<
   SharedInstructionState,

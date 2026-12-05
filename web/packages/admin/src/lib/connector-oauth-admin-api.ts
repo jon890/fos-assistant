@@ -1,7 +1,7 @@
 /** 관리자 「서버 비밀값」 화면의 단추 연결(OAuth) 줄이 주고받는 모양이다. client secret 과 서명 비밀의 원문은 없다. */
 
-import type { SecretUpdatedBy } from "@/lib/server-secret-api";
-import { providerName } from "./connection-oauth.ts";
+import type { SecretUpdatedBy } from "./server-secret-api.ts";
+import { providerName } from "@fos/shared/lib/connection-oauth.ts";
 
 /** OAuth 앱 한 줄이다. GitHub 은 플러그인마다, Google 은 모든 Google 플러그인이 한 줄을 함께 쓴다. */
 export type OAuthAppSecret = {

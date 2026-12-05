@@ -1,4 +1,4 @@
-import { describeFailure } from "@/components/error-message";
+import { describeFailure } from "../components/error-message.ts";
 
 /** 실패하면 사용자에게 보일 문구와 오류 코드를 함께 돌려준다. 코드가 없으면 요청이 닿지 못한 것이다. */
 export type MemoryApiResult<T> =

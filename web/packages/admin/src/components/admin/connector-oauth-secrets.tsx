@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { describeAdminError } from "@/components/error-message";
-import { OAuthAppRow } from "@/components/admin/oauth-app-row";
-import { SecretConfirmDialog } from "@/components/admin/secret-confirm-dialog";
-import { formatWhen } from "@/lib/format";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
+import { OAuthAppRow } from "./oauth-app-row.tsx";
+import { SecretConfirmDialog } from "./secret-confirm-dialog.tsx";
+import { formatWhen } from "@fos/shared/lib/format.ts";
 import {
   clearOAuthApp,
   fetchOAuthApps,
@@ -20,7 +20,7 @@ import {
   type OAuthAppSecrets,
   type OAuthSigningRegenerated,
   type OAuthSigningSecret,
-} from "@/lib/connector-oauth-admin-api";
+} from "../../lib/connector-oauth-admin-api.ts";
 
 async function readJson<T>(call: () => Promise<Response>): Promise<T | null> {
   try {

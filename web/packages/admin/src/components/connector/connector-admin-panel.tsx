@@ -1,22 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@fos/shared/components/ui/card.tsx";
 import {
   confirmAdminConnection,
   readAdminConnections,
   type AdminConnection,
   type ConnectorSummary,
-} from "@/lib/connection";
+} from "@fos/shared/lib/connection.ts";
 
 /** 바인딩 한 줄의 열쇠다. 한 에이전트에 같은 플러그인은 하나만 붙는다. */
 const key = (connection: AdminConnection) =>

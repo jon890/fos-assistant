@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
-import { Notice } from "@/components/ui/notice";
-import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
-import { describeAdminError } from "@/components/error-message";
-import { QualityScenarioRow } from "@/components/admin/quality/quality-scenario-row";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
+import { Label } from "@fos/shared/components/ui/label.tsx";
+import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import {
+  ListSkeleton,
+  LoadFailure,
+} from "@fos/shared/components/ui/page-state.tsx";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
+import { QualityScenarioRow } from "./quality-scenario-row.tsx";
 import {
   fetchScenarioRuns,
   fetchScenarios,
@@ -16,7 +19,7 @@ import {
   type ScenarioDefinition,
   type ScenarioRun,
   type ScenarioRunPage,
-} from "@/lib/quality-api";
+} from "../../../lib/quality-api.ts";
 
 /** 도는 실행이 있을 때 목록을 다시 읽는 간격이다. 단계 하나가 보통 1~5분이라 15초면 충분하다. */
 const POLL_MS = 15_000;

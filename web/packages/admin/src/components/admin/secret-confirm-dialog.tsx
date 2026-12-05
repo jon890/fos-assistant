@@ -8,8 +8,8 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+} from "@fos/shared/components/ui/alert-dialog.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
 
 /** 서버 비밀값을 바꾸거나 지우기 전의 확인 창이다. 처리하는 동안에는 닫히지 않는다. */
 export function SecretConfirmDialog({

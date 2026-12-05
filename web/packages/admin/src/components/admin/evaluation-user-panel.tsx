@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Notice } from "@/components/ui/notice";
-import { describeAdminError } from "@/components/error-message";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Input } from "@fos/shared/components/ui/input.tsx";
+import { Label } from "@fos/shared/components/ui/label.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
 import {
   MISSING_LABELS,
   prepareEvaluationUser,
   type EvaluationUserStatus,
-} from "@/lib/quality-api";
+} from "../../lib/quality-api.ts";
 
 /**
  * 평가 전용 사용자를 준비하는 칸이다. 사용자가 없으면 profile 이름을 받아 처음 만들고, 빠진 것이 있으면 같은 profile 로 다시 채운다.

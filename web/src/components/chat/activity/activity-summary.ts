@@ -1,5 +1,5 @@
 import type { ActivityOutcome, ActivityUse } from "@/lib/tool-kind";
-import { isReadableDetail } from "../../../lib/tool-label.ts";
+import { isReadableDetail } from "@fos/shared/lib/tool-label.ts";
 import {
   activityLabel,
   type ActivityItem,

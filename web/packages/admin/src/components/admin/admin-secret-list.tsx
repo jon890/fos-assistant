@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { describeAdminError } from "@/components/error-message";
-import { SecretConfirmDialog } from "@/components/admin/secret-confirm-dialog";
-import { VapidSecretRow } from "@/components/admin/vapid-secret-row";
-import { ConnectorOAuthSecrets } from "@/components/admin/connector-oauth-secrets";
-import { formatWhen } from "@/lib/format";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
+import { SecretConfirmDialog } from "./secret-confirm-dialog.tsx";
+import { VapidSecretRow } from "./vapid-secret-row.tsx";
+import { ConnectorOAuthSecrets } from "./connector-oauth-secrets.tsx";
+import { formatWhen } from "@fos/shared/lib/format.ts";
 import {
   deleteGatewaySecret,
   deleteVapid,
@@ -20,7 +20,7 @@ import {
   type BrowserGatewaySecret,
   type GatewayRegenerated,
   type ServerSecretOverview,
-} from "@/lib/server-secret-api";
+} from "../../lib/server-secret-api.ts";
 
 /** 상태를 읽는다. 읽지 못하면 `null` 이다. */
 async function readOverview(): Promise<ServerSecretOverview | null> {

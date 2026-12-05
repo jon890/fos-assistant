@@ -1,12 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Notice } from "@/components/ui/notice";
-import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
-import { QualityEvalRow } from "@/components/admin/quality-eval-row";
-import { QualityEvalStart } from "@/components/admin/quality-eval-start";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import {
+  ListSkeleton,
+  LoadFailure,
+} from "@fos/shared/components/ui/page-state.tsx";
+import { QualityEvalRow } from "./quality-eval-row.tsx";
+import { QualityEvalStart } from "./quality-eval-start.tsx";
 import {
   fetchEvalBundles,
   fetchQualityEvals,
@@ -14,11 +17,11 @@ import {
   type EvalBundle,
   type QualityEval,
   type QualityEvalPage,
-} from "@/lib/quality-api";
+} from "../../lib/quality-api.ts";
 import {
   startOutcome,
   type QualityEvalMessage,
-} from "@/lib/quality-eval-outcome";
+} from "../../lib/quality-eval-outcome.ts";
 
 /** 도는 평가가 있을 때 목록을 다시 읽는 간격이다. 문항 하나가 보통 1~5분이라 15초면 충분하다. */
 const POLL_MS = 15_000;

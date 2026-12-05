@@ -1,10 +1,10 @@
-import { describeError } from "@/components/error-message";
-import { formatDuration, subagentLabel } from "@/lib/format";
+import { describeError } from "../error-message.ts";
+import { formatDuration, subagentLabel } from "../../lib/format.ts";
 import {
   isReadableDetail,
   toolLabel,
   type ConnectorToolName,
-} from "@/lib/tool-label";
+} from "../../lib/tool-label.ts";
 
 /** 여러 사건을 합쳐 그리려고 만든 한 줄이다. */
 export type MergedEventRow =

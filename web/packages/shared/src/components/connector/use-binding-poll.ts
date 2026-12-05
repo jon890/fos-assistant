@@ -3,9 +3,9 @@ import {
   BINDING_POLL_LIMIT,
   BINDING_POLL_MS,
   isAwaitingApply,
-} from "@/lib/binding-poll";
-import { readConnection } from "@/lib/connection";
-import type { Loaded } from "@/lib/connection-load";
+} from "../../lib/binding-poll.ts";
+import { readConnection } from "../../lib/connection.ts";
+import type { Loaded } from "../../lib/connection-load.ts";
 
 /**
  * `waiting` 인 동안 일정 간격으로 `refresh` 를 불러 서버가 바꾼 바인딩 상태를 읽는다.

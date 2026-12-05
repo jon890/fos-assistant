@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { formatElapsed, formatWhen } from "@/lib/format";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { formatElapsed, formatWhen } from "@fos/shared/lib/format.ts";
 import {
   FEATURE_LABELS,
   REASON_LABELS,
   type QualityCheck,
   type QualityFeatureResult,
-} from "@/lib/quality-api";
+} from "../../lib/quality-api.ts";
 
 const STATUS: Record<
   QualityCheck["status"],

@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
 import {
   CONNECTOR_REMOVED_NOTICE,
   PRIVATE_VISIBILITY,
   type AdminAgent,
-} from "@/lib/agent";
+} from "@fos/shared/lib/agent.ts";
 
 type Props = {
   agent: AdminAgent;

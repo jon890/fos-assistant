@@ -2,11 +2,11 @@
 
 import { useId, useState } from "react";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Notice } from "@/components/ui/notice";
-import { describeError } from "@/components/error-message";
-import { saveAgentIntroduction } from "@/lib/agent-api";
+import { Button } from "../ui/button.tsx";
+import { Input } from "../ui/input.tsx";
+import { Notice } from "../ui/notice.tsx";
+import { describeError } from "../error-message.ts";
+import { saveAgentIntroduction } from "../../lib/agent-api.ts";
 import {
   AGENT_COLORS,
   AGENT_DESCRIPTION_MAX_CHARS,
@@ -16,8 +16,8 @@ import {
   badgeColorClass,
   capabilitiesLine,
   type AgentColor,
-} from "@/lib/agent-badge";
-import { PRIMARY_AGENT_NAME, type AgentCapabilities } from "@/lib/agent";
+} from "../../lib/agent-badge.ts";
+import { PRIMARY_AGENT_NAME, type AgentCapabilities } from "../../lib/agent.ts";
 import { AgentAvatar } from "./agent-avatar";
 
 /** 상세 「소개」 절이 처음 받는 값이다. 일반 목록이나 관리자 목록의 줄에서 온다. */

@@ -6,9 +6,9 @@ import {
   test,
 } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
-import { BINDING_POLL_MS } from "../../src/lib/binding-poll.ts";
-import type { AgentToolsView } from "../../src/lib/agent.ts";
-import type { CatalogToolset } from "../../src/lib/toolset-catalog.ts";
+import { BINDING_POLL_MS } from "../../packages/shared/src/lib/binding-poll.ts";
+import type { AgentToolsView } from "../../packages/shared/src/lib/agent.ts";
+import type { CatalogToolset } from "../../packages/shared/src/lib/toolset-catalog.ts";
 import type {
   BrowserContext,
   Page,

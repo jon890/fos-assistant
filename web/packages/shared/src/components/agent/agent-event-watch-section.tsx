@@ -2,19 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
-import { describeError } from "@/components/error-message";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Notice } from "@/components/ui/notice";
-import { Switch } from "@/components/ui/switch";
+import { describeError } from "../error-message.ts";
+import { Button } from "../ui/button.tsx";
+import { Label } from "../ui/label.tsx";
+import { Notice } from "../ui/notice.tsx";
+import { Switch } from "../ui/switch.tsx";
 import {
   describeEventWatchBlocker,
   describeEventWatchResult,
   fetchEventWatches,
   saveEventWatch,
   type EventWatch,
-} from "@/lib/event-watch";
-import { formatWhen } from "@/lib/format";
+} from "../../lib/event-watch.ts";
+import { formatWhen } from "../../lib/format.ts";
 
 type ErrorPayload = { code?: string; message?: string };
 

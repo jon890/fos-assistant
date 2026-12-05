@@ -1,6 +1,6 @@
-import { Button } from "@/components/ui/button";
-import { LineDiffView } from "@/components/admin/line-diff-view";
-import type { SharedInstruction } from "@/lib/shared-instructions-api";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { LineDiffView } from "./line-diff-view.tsx";
+import type { SharedInstruction } from "../../lib/shared-instructions-api.ts";
 
 /**
  * 기본값이 바뀐 절의 비교와 고르기다(스펙 REQ11). 고칠 때의 기본값과 지금 기본값, 지금 기본값과 고친 글을 줄 단위로 비교하고

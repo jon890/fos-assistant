@@ -1,5 +1,8 @@
-import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
-import type { AgentMemorySetting } from "@/lib/agent-memory";
+import {
+  memoryRequest,
+  type MemoryApiResult,
+} from "@fos/shared/lib/memory-api.ts";
+import type { AgentMemorySetting } from "./agent-memory.ts";
 
 export function getAgentMemorySetting(
   code: string,

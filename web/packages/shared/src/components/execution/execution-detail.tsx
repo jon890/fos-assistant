@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Badge } from "@/components/ui/badge";
-import { recordedTierLabel } from "@/lib/model-tiers";
-import { useAdminView } from "@/components/shell/app-shell";
+import { Badge } from "../ui/badge.tsx";
+import { recordedTierLabel } from "../../lib/model-tiers.ts";
+import { useAdminView } from "../admin-view.ts";
 import {
   agentLabel,
   formatCost,
@@ -12,11 +12,9 @@ import {
   formatDurationFor,
   formatTokens,
   formatWhen,
-} from "@/lib/format";
-import { executionProviderLabel } from "@/lib/provider-label";
-import { executionStatusVariant } from "@/lib/execution-status";
-import { fetchExecutionTree } from "@/lib/usage-api";
-import { fetchQualityExecutionTree } from "@/lib/quality-api";
+} from "../../lib/format.ts";
+import { executionProviderLabel } from "../../lib/provider-label.ts";
+import { executionStatusVariant } from "../../lib/execution-status.ts";
 import {
   ExecutionTree,
   type ExecutionContextSource,
@@ -148,17 +146,15 @@ function interval(from: string, to: string): string | null {
     : null;
 }
 
-/**
- * 실행 하나의 머리 요약과 트리를 함께 읽고 그린다. 화면을 열 때 한 번만 읽는다.
- *
- * <p>`source` 가 `quality` 면 관리자 품질 화면에서 평가 전용 사용자의 실행을 연다. 없으면 품질 화면으로 돌아간다.
- */
+/** 실행 하나의 머리 요약과 트리를 함께 그린다. 조회 함수는 이 화면을 여는 곳이 정한다. */
 export function ExecutionDetail({
   executionId,
-  source = "own",
+  fetchTree,
+  notFoundHref,
 }: {
   executionId: number;
-  source?: "own" | "quality";
+  fetchTree: (executionId: number) => Promise<Response>;
+  notFoundHref?: string;
 }) {
   const router = useRouter();
   const isAdmin = useAdminView();
@@ -174,10 +170,7 @@ export function ExecutionDetail({
     let cancelled = false;
     const setState = (next: FetchState) =>
       setLoaded({ executionId, state: next });
-    (source === "quality"
-      ? fetchQualityExecutionTree(executionId)
-      : fetchExecutionTree(executionId)
-    )
+    fetchTree(executionId)
       .then(async (response) => {
         if (cancelled) return;
         if (response.status === 404) {
@@ -197,18 +190,12 @@ export function ExecutionDetail({
     return () => {
       cancelled = true;
     };
-  }, [executionId, source]);
+  }, [executionId, fetchTree]);
 
   useEffect(() => {
     if (state.kind === "not-found")
-      router.replace(
-        source === "quality"
-          ? "/admin/quality"
-          : isAdmin
-            ? "/admin/usage"
-            : "/",
-      );
-  }, [state.kind, router, isAdmin, source]);
+      router.replace(notFoundHref ?? (isAdmin ? "/admin/usage" : "/"));
+  }, [state.kind, router, isAdmin, notFoundHref]);
 
   if (state.kind === "loading" || state.kind === "not-found") {
     return <p className="text-sm text-muted-foreground">불러오고 있어요.</p>;

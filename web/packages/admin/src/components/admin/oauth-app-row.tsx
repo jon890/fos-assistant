@@ -1,17 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { SecretConfirmDialog } from "@/components/admin/secret-confirm-dialog";
-import { formatWhen } from "@/lib/format";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Input } from "@fos/shared/components/ui/input.tsx";
+import { SecretConfirmDialog } from "./secret-confirm-dialog.tsx";
+import { formatWhen } from "@fos/shared/lib/format.ts";
 import {
   needsAppSlug,
   oauthAppTitle,
   type OAuthAppInput,
   type OAuthAppSecret,
-} from "@/lib/connector-oauth-admin-api";
+} from "../../lib/connector-oauth-admin-api.ts";
 
 /**
  * OAuth 앱 한 줄이다(단추 연결 스펙 REQ2). client ID 와 App 이름은 원문을, client secret 은 입력됨과 앞부분만 보인다.

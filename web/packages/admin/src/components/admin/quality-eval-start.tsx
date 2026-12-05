@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@fos/shared/components/ui/button.tsx";
 import {
   Dialog,
   DialogContent,
@@ -9,11 +9,14 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
-import { MODEL_TIER_LABELS, type ModelTierCode } from "@/lib/model-tiers";
-import type { EvalBundle } from "@/lib/quality-api";
+} from "@fos/shared/components/ui/dialog.tsx";
+import { Label } from "@fos/shared/components/ui/label.tsx";
+import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
+import {
+  MODEL_TIER_LABELS,
+  type ModelTierCode,
+} from "@fos/shared/lib/model-tiers.ts";
+import type { EvalBundle } from "../../lib/quality-api.ts";
 
 const TIERS = Object.keys(MODEL_TIER_LABELS) as ModelTierCode[];
 

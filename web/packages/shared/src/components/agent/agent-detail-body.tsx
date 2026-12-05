@@ -1,13 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { describeError } from "@/components/error-message";
-import { Notice } from "@/components/ui/notice";
-import { PageFrame } from "@/components/ui/page-frame";
+import { useState, type ReactNode } from "react";
+import { describeError } from "../error-message.ts";
+import { Notice } from "../ui/notice.tsx";
+import { PageFrame } from "../ui/page-frame.tsx";
 import { AgentAccessSection } from "./agent-access-section";
-import { AgentAdminSection } from "./agent-admin-section";
 import { AgentConnectionsSection } from "./agent-connections-section";
-import { AgentMemorySection } from "./agent-memory-section";
 import { AgentProactiveCheckSection } from "./agent-proactive-check-section";
 import { AgentEventWatchSection } from "./agent-event-watch-section";
 import { AgentProactiveScheduleSection } from "./agent-proactive-schedule-section";
@@ -21,20 +19,20 @@ import {
 import {
   CONNECTOR_REMOVED_NOTICE,
   GROUP_VISIBILITY,
-  type AdminAgent,
+  type AgentView,
   type AgentToolsView,
   type PersonaView,
-} from "@/lib/agent";
-import { fetchPersona } from "@/lib/agent-api";
-import type { AgentConnectionsList } from "@/lib/agent-connection";
-import type { ProactiveCheckStatus } from "@/lib/proactive-check";
-import { PAGE_HEADS } from "@/lib/page-head";
-import type { SkillListView } from "@/lib/skill";
+} from "../../lib/agent.ts";
+import { fetchPersona } from "../../lib/agent-api.ts";
+import type { AgentConnectionsList } from "../../lib/agent-connection.ts";
+import type { ProactiveCheckStatus } from "../../lib/proactive-check.ts";
+import { PAGE_HEADS } from "../../lib/page-head.ts";
+import type { SkillListView } from "../../lib/skill.ts";
 
 /** 서버가 읽어 온 값이거나, 읽지 못했을 때 화면에 보일 안내다. */
 export type Loaded<T> = { ok: true; data: T } | { ok: false; message: string };
 
-type Props = {
+export type AgentDetailProps = {
   code: string;
   name: string;
   /** 요청자가 읽을 수 없는 성격이면 null 이다. 관리자가 다른 사람의 비공개 에이전트를 열 때다. */
@@ -47,8 +45,7 @@ type Props = {
   proactiveCheck: Loaded<ProactiveCheckStatus> | null;
   /** 「이 에이전트가 쓰는 연결」 절을 그리지 않으면 null 이다. 주인에게만 그린다. */
   connections?: Loaded<AgentConnectionsList> | null;
-  initialVisibility: AdminAgent["visibility"] | undefined;
-  adminAgent?: AdminAgent;
+  initialVisibility: AgentView["visibility"] | undefined;
   /** 요청자가 이 에이전트의 공개 범위를 바꾸고 지울 수 있으면 참이다. 「공개와 삭제」 절을 그릴지 정한다. */
   canManageAccess: boolean;
   /** 이 에이전트가 요청자의 기본 비서이면 참이다. 「공개와 삭제」 절이 지우기 단추를 감춘다. */
@@ -100,7 +97,7 @@ export function AgentDetailBody({
   proactiveCheck,
   connections = null,
   initialVisibility,
-  adminAgent,
+  renderExtraSections,
   canManageAccess,
   primary = false,
   assistant = false,
@@ -109,7 +106,11 @@ export function AgentDetailBody({
   admin,
   introduction,
   connectorRemoved = false,
-}: Props) {
+}: AgentDetailProps & {
+  renderExtraSections?: (
+    visibility: AgentDetailProps["initialVisibility"],
+  ) => ReactNode;
+}) {
   const [visibility, setVisibility] = useState(initialVisibility);
   // 「소개」 절에서 이름을 바꾸면 제목도 함께 바꾼다.
   const [name, setName] = useState(initialName);
@@ -121,7 +122,7 @@ export function AgentDetailBody({
     initialPersona ? { ok: true, data: initialPersona } : null,
   );
 
-  async function changeVisibility(next: AdminAgent["visibility"]) {
+  async function changeVisibility(next: AgentView["visibility"]) {
     setVisibility(next);
     // 그룹에 공개하면 관리자도 성격을 읽을 수 있다. 비공개로 되돌리면 요청자가 주인이 되므로 그대로 읽힌다.
     if (persona !== null || next !== GROUP_VISIBILITY) return;
@@ -244,10 +245,7 @@ export function AgentDetailBody({
           <AgentEventWatchSection code={code} />
         </section>
       )}
-      {adminAgent ? <AgentMemorySection code={code} /> : null}
-      {adminAgent && visibility ? (
-        <AgentAdminSection initialAgent={adminAgent} visibility={visibility} />
-      ) : null}
+      {renderExtraSections?.(visibility)}
       {canManageAccess && visibility ? (
         <AgentAccessSection
           code={code}

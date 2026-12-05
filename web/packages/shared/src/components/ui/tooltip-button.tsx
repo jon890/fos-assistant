@@ -1,12 +1,8 @@
 "use client";
 
 import { useState, type ComponentProps } from "react";
-import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Button } from "./button.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.tsx";
 
 /** 코드가 초점을 옮기는 동안만 참이다. 그 한 번의 focus 로는 Tooltip 을 열지 않는다 */
 let focusingWithoutTooltip = false;

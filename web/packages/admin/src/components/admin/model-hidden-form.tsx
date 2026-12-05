@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import {
   modelKey,
   sameHiddenEntry,
   saveHiddenModels,
   type HiddenModelSettings,
   type HiddenModelEntry,
-} from "@/lib/model-settings";
-import { knownProviderLabel } from "@/lib/provider-label";
+} from "../../lib/model-settings.ts";
+import { knownProviderLabel } from "@fos/shared/lib/provider-label.ts";
 
 type Props = {
   settings: HiddenModelSettings;

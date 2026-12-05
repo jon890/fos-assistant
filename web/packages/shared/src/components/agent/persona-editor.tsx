@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { Textarea } from "@/components/ui/textarea";
-import { describeError } from "@/components/error-message";
-import type { PersonaView } from "@/lib/agent";
-import { fetchPersona, savePersona } from "@/lib/agent-api";
+import { Button } from "../ui/button.tsx";
+import { Notice } from "../ui/notice.tsx";
+import { Textarea } from "../ui/textarea.tsx";
+import { describeError } from "../error-message.ts";
+import type { PersonaView } from "../../lib/agent.ts";
+import { fetchPersona, savePersona } from "../../lib/agent-api.ts";
 import { PersonaConfirm } from "./persona-confirm";
 
 type Props = {

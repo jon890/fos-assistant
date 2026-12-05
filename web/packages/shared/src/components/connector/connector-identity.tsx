@@ -1,10 +1,10 @@
 import { ExternalLink, Plug } from "lucide-react";
-import { CardDescription, CardTitle } from "@/components/ui/card";
+import { CardDescription, CardTitle } from "../ui/card.tsx";
 import {
   connectorIconSrc,
   connectorAppearanceLinkHref,
   type ConnectorSummary,
-} from "@/lib/connection";
+} from "../../lib/connection.ts";
 import { cn } from "cn";
 
 /** 플러그인 아이콘이다. 값이 없거나 모양이 틀리면 기본 아이콘을 그린다. `<img>` 로만 그려 SVG 안의 스크립트가 돌지 않게 한다. */

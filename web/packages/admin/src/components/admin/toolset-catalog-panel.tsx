@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { Switch } from "@/components/ui/switch";
-import { toolsetText } from "@/lib/toolset-label";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { Switch } from "@fos/shared/components/ui/switch.tsx";
+import { toolsetText } from "@fos/shared/lib/toolset-label.ts";
 import {
   fetchToolsetCatalog,
   saveHiddenToolsets,
   type CatalogToolset,
-} from "@/lib/toolset-catalog";
+} from "../../lib/toolset-catalog.ts";
 
 /** 그룹 전체의 도구 선택 목록을 정한다. 활성 도구를 끄는 일은 에이전트 화면에서 한다. */
 export function ToolsetCatalogPanel() {

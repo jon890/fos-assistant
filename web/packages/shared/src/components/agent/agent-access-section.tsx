@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { VisibilityConfirm } from "@/components/admin/visibility-confirm";
+import { VisibilityConfirm } from "./visibility-confirm.tsx";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -11,17 +11,17 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { describeError, describeFailure } from "@/components/error-message";
+} from "../ui/alert-dialog.tsx";
+import { Badge } from "../ui/badge.tsx";
+import { Button } from "../ui/button.tsx";
+import { Notice } from "../ui/notice.tsx";
+import { describeError, describeFailure } from "../error-message.ts";
 import {
   GROUP_VISIBILITY,
   PRIVATE_VISIBILITY,
   type AdminAgent,
-} from "@/lib/agent";
-import { changeAgentVisibility, deleteAgent } from "@/lib/agent-api";
+} from "../../lib/agent.ts";
+import { changeAgentVisibility, deleteAgent } from "../../lib/agent-api.ts";
 
 type Visibility = AdminAgent["visibility"];
 

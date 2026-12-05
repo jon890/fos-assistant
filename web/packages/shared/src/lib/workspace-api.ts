@@ -1,5 +1,5 @@
 /** 파일 공간의 서버 라우트를 부른다. 실패를 문구로 바꾸는 일은 부르는 쪽이 한다. 응답 모양은 `docs/code-architecture.md` 가 갖는다. */
-import { fileUrl, type WorkspaceEntryKind } from "@/lib/workspace-file";
+import { fileUrl, type WorkspaceEntryKind } from "./workspace-file.ts";
 
 /** 이 공간을 함께 쓰는 에이전트 하나다. `shared` 는 그룹에 공개했는지다. */
 export type WorkspaceAgent = { code: string; name: string; shared: boolean };
@@ -62,25 +62,4 @@ export function deleteWorkspaceEntry(path: string): Promise<Response> {
 /** 미리보기 본문을 받는다. 글과 표처럼 화면이 직접 읽어 그리는 종류에 쓴다. */
 export function fetchWorkspaceFile(path: string): Promise<Response> {
   return fetch(fileUrl(path), { cache: "no-store" });
-}
-
-/** 관리자 용량의 공간 하나다. `name` 은 사용자나 에이전트 이름이고 찾지 못하면 빈 값이다. `partial` 은 일부만 셌는지다. */
-export type WorkspaceSpaceUsage = {
-  kind: "USER" | "AGENT";
-  id: number;
-  name: string | null;
-  bytes: number;
-  entries: number;
-  partial: boolean;
-};
-
-/** `GET /api/admin/workspaces` 의 응답이다. 파일 이름과 경로는 담지 않는다. */
-export type WorkspaceUsageReport = {
-  available: boolean;
-  spaces: WorkspaceSpaceUsage[];
-};
-
-/** 관리자. 실행 공간마다 용량을 읽는다. */
-export function fetchWorkspaceUsage(): Promise<Response> {
-  return fetch("/api/admin/workspaces", { cache: "no-store" });
 }

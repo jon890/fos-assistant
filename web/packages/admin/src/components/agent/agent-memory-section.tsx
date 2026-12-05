@@ -1,10 +1,10 @@
 "use client";
 
-import { SERVICE_TIME_ZONE } from "@/lib/service-time";
+import { SERVICE_TIME_ZONE } from "@fos/shared/lib/service-time.ts";
 import { useEffect, useId, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
+import { Badge } from "@fos/shared/components/ui/badge.tsx";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import {
   changeLabel,
   countedForLabel,
@@ -15,11 +15,11 @@ import {
   type AgentMemoryCollection,
   type AgentMemoryDraft,
   type AgentMemorySetting,
-} from "@/lib/agent-memory";
+} from "../../lib/agent-memory.ts";
 import {
   getAgentMemorySetting,
   saveAgentMemorySetting,
-} from "@/lib/agent-memory-api";
+} from "../../lib/agent-memory-api.ts";
 
 type Props = { code: string };
 

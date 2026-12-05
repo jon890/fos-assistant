@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { cn } from "cn";
-import type { JellyMood, JellyMotion } from "@/lib/jelly-mood";
+import type { JellyMood, JellyMotion } from "../../lib/jelly-mood.ts";
 
 /** 젤리 몸의 윤곽이다. 그라데이션 몸과 얇은 윤곽선이 같은 경로를 쓴다 */
 const BODY =

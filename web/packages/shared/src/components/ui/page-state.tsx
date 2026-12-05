@@ -1,8 +1,8 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "./button.tsx";
+import { Notice } from "./notice.tsx";
+import { Skeleton } from "./skeleton.tsx";
 
 /**
  * 목록을 불러오지 못했을 때의 안내다. 한 줄과 「다시 읽기」 다(docs/features/chat/app-shell/design.md 의 「빈 목록, 실패, 읽는 중」).

@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Notice } from "@/components/ui/notice";
-import { PageFrame } from "@/components/ui/page-frame";
-import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
-import { Textarea } from "@/components/ui/textarea";
-import { describeAdminError } from "@/components/error-message";
-import { LineDiffView } from "@/components/admin/line-diff-view";
-import { SharedInstructionDefaultChange } from "@/components/admin/shared-instruction-default-change";
-import { SharedInstructionEval } from "@/components/admin/shared-instruction-eval";
-import { SharedInstructionHistory } from "@/components/admin/shared-instruction-history";
+import { Button } from "@fos/shared/components/ui/button.tsx";
+import { Label } from "@fos/shared/components/ui/label.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
+import { PageFrame } from "@fos/shared/components/ui/page-frame.tsx";
+import {
+  ListSkeleton,
+  LoadFailure,
+} from "@fos/shared/components/ui/page-state.tsx";
+import { Textarea } from "@fos/shared/components/ui/textarea.tsx";
+import { describeAdminError } from "@fos/shared/components/error-message.ts";
+import { LineDiffView } from "./line-diff-view.tsx";
+import { SharedInstructionDefaultChange } from "./shared-instruction-default-change.tsx";
+import { SharedInstructionEval } from "./shared-instruction-eval.tsx";
+import { SharedInstructionHistory } from "./shared-instruction-history.tsx";
 import {
   changeSharedInstructionDefault,
   fetchSharedInstruction,
@@ -19,7 +22,7 @@ import {
   saveSharedInstruction,
   scopeLabel,
   type SharedInstruction,
-} from "@/lib/shared-instructions-api";
+} from "../../lib/shared-instructions-api.ts";
 
 export type InstructionResult<T> =
   | { ok: true; data: T }

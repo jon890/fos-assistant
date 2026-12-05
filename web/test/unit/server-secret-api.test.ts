@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   regenerateConfirmText,
   reinstallSummary,
-} from "../../src/lib/server-secret-api.ts";
+} from "../../packages/admin/src/lib/server-secret-api.ts";
 
 test("다시 만들기 확인 창은 바인딩 수를 쓰고 수를 모르면 「붙은」 으로 쓴다", () => {
   assert.equal(

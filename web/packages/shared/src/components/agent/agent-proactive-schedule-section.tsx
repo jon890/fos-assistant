@@ -1,21 +1,21 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { describeError } from "@/components/error-message";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Notice } from "@/components/ui/notice";
-import { Switch } from "@/components/ui/switch";
-import { SERVICE_TIME_ZONE_LABEL } from "@/lib/service-time";
-import { formatWhen } from "@/lib/format";
+import { describeError } from "../error-message.ts";
+import { Button } from "../ui/button.tsx";
+import { Input } from "../ui/input.tsx";
+import { Label } from "../ui/label.tsx";
+import { Notice } from "../ui/notice.tsx";
+import { Switch } from "../ui/switch.tsx";
+import { SERVICE_TIME_ZONE_LABEL } from "../../lib/service-time.ts";
+import { formatWhen } from "../../lib/format.ts";
 import {
   describeLastCheck,
   describeScheduleBlocker,
   fetchProactiveCheckSchedule,
   saveProactiveCheckSchedule,
   type ProactiveCheckSchedule,
-} from "@/lib/proactive-check";
+} from "../../lib/proactive-check.ts";
 
 type ErrorPayload = { code?: string; message?: string };
 
