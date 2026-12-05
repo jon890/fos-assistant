@@ -34,6 +34,7 @@ final class EvalJudge {
     static final String MISSING_TOOL = "MISSING_TOOL";
     static final String FORBIDDEN_TOOL = "FORBIDDEN_TOOL";
     static final String TOOL_NOT_SUCCEEDED = "TOOL_NOT_SUCCEEDED";
+    static final String SECTION_NOT_READ = "SECTION_NOT_READ";
     static final String MISSING_WORD = "MISSING_WORD";
     static final String FORBIDDEN_WORD = "FORBIDDEN_WORD";
     static final String MISSING_INSTRUCTION = "MISSING_INSTRUCTION";
@@ -80,6 +81,11 @@ final class EvalJudge {
         for (String tool : expect.toolsSucceeded()) {
             if (!succeeded.contains(tool)) {
                 failures.add(TOOL_NOT_SUCCEEDED + ":" + tool);
+            }
+        }
+        for (String section : expect.sectionsRead()) {
+            if (observation.knowledgeRefs().stream().noneMatch(ref -> ref.startsWith(section + "@"))) {
+                failures.add(SECTION_NOT_READ + ":" + section);
             }
         }
         for (String tool : expect.noTools()) {

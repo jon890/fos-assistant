@@ -80,6 +80,26 @@ class EvalJudgeTest {
     }
 
 
+    @Test
+    @DisplayName("sectionsRead 는 그 사이트 절의 본문을 읽은 기록이 있어야 하고 목차만 읽거나 다른 사이트만 읽으면 실패한다")
+    void sectionsReadNeedsThatSitesBody() {
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, List.of("repo:coupang#payment-history"));
+        String failure = "SECTION_NOT_READ:repo:coupang#payment-history";
+
+        assertThat(EvalJudge.judge(expect, withRefs("repo:coupang#index@1a2b3c4d")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("repo:oliveyoung#payment-history@1a2b3c4d")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs()).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("repo:coupang#payment-history-old@1a2b3c4d")).failures()).containsExactly(failure);
+        assertThat(EvalJudge.judge(expect, withRefs("repo:coupang#index@1a2b3c4d", "repo:coupang#payment-history@1a2b3c4d")).passed()).isTrue();
+        assertThat(EvalJudge.judge(EvalExpect.NONE, withRefs()).passed()).isTrue();
+    }
+
+
+    private static EvalObservation withRefs(String... refs) {
+        return new EvalObservation("답", Set.of(), List.of(), null, List.of("답"), List.of(), List.of(refs));
+    }
+
+
     private static EvalObservation observed(ToolObservation... tools) {
         return new EvalObservation("답", Set.of(), List.of(), null, List.of("답"), List.of(tools));
     }
