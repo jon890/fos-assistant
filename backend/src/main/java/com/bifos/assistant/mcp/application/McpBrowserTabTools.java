@@ -210,7 +210,7 @@ public class McpBrowserTabTools {
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             if (CdpFailure.crashed(ex)) {
-                return cdpFailure(ex, "조작을 마치지 못했다");
+                return McpBrowserActPlan.crashed("조작을 마치지 못했다", true);
             }
             return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", "조작을 어디까지 했는지 화면에서 확인한다."),
                 ToolFailureText.alternative("act_unavailable", "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다"));

@@ -210,18 +210,20 @@ final class McpBrowserActPlan {
 
     /** 도구가 CDP 예외로 끝났을 때의 결과다. 탭 렌더러가 죽었으면 {@code tab_crashed}, 아니면 {@code unavailable} 이다. */
     static Map<String, Object> cdpFailure(Throwable error, String done) {
-        return CdpFailure.crashed(error) ? crashed(done) : unavailable();
+        return CdpFailure.crashed(error) ? crashed(done, false) : unavailable();
     }
 
 
     /**
      * 그 탭의 렌더러가 죽었다(메모리 한도에 걸린 종료가 흔하다). 죽은 탭은 새로 고치기 전까지 명령에 답하지 않으므로 같은 탭을 다시 부르지 않고
      * 새 탭으로 다시 연다.
+     *
+     * @param filling 조작 중이었는가. 조작이면 채우던 값이 사라졌다고 알린다. 읽기와 누르기는 채운 값이 없을 수 있어 단정하지 않는다
      */
-    static Map<String, Object> crashed(String done) {
+    static Map<String, Object> crashed(String done, boolean filling) {
         return McpToolService.jsonFailure(
-            Map.of("status", "tab_crashed", "message", "그 탭의 화면이 멈췄다(브라우저 메모리 부족 등). " + done
-                + ". 그 탭에 채우던 값은 저장되지 않고 사라졌다. 같은 탭은 다시 부르지 않는다."),
+            Map.of("status", "tab_crashed", "message", "그 탭의 화면이 멈췄다(브라우저 메모리 부족 등). " + done + ". "
+                + (filling ? "그 탭에 채우던 값은 저장되지 않고 사라졌다" : "그 탭에 저장하지 않은 값이 있었다면 사라졌다") + ". 같은 탭은 다시 부르지 않는다."),
             ToolFailureText.alternative("tab_crashed",
                 "browser_tabs 로 그 탭의 주소를 보고 browser_tab_close 로 닫은 뒤 browser_tab_open 으로 같은 주소를 새로 열어 다시 읽는다. 새 탭도 멈추면 사용자에게 알린다"));
     }
