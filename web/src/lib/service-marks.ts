@@ -38,70 +38,37 @@ type Entry = {
   ring?: string;
 };
 
+const WHITE = "#ffffff";
+
+/** 표의 한 줄이다. 순서는 사이트, 아이콘 글자, 서비스 색, 그 위 글자 색, 찾을 이름이다. */
+function row(
+  site: string,
+  letter: string,
+  color: string,
+  fg: string,
+  names: string[],
+  more: Pick<Entry, "letterColor" | "ring"> = {},
+): Entry {
+  return { site, letter, color, fg, names, ...more };
+}
+
 // 서비스의 브랜드 색은 테마와 상관없이 같아야 알아본다. 테마 토큰으로 바꿀 수 없어 이 표에만 hex 로 둔다(rule-56 의 예외).
 const ENTRIES: readonly Entry[] = [
-  {
-    site: "naver.com",
-    names: ["네이버", "naver"],
-    color: "#03C75A",
-    fg: "#ffffff",
-    letter: "N",
+  row("naver.com", "N", "#03C75A", WHITE, ["네이버", "naver"], {
     ring: "#03A94D",
-  },
-  {
-    site: "kakao.com",
-    names: ["카카오", "카카오톡", "kakao"],
-    color: "#FEE500",
-    fg: "#191600",
-    letter: "K",
+  }),
+  row("kakao.com", "K", "#FEE500", "#191600", ["카카오", "카카오톡", "kakao"], {
     ring: "#C9B400",
-  },
-  {
-    site: "google.com",
-    names: ["Google", "구글"],
-    color: "#ffffff",
-    fg: "#1f1f1f",
-    letter: "G",
+  }),
+  row("google.com", "G", WHITE, "#1f1f1f", ["Google", "구글"], {
     letterColor: "#4285F4",
-  },
-  {
-    site: "linkedin.com",
-    names: ["LinkedIn", "링크드인"],
-    color: "#0A66C2",
-    fg: "#ffffff",
-    letter: "in",
-  },
-  {
-    site: "wanted.jobs",
-    names: ["원티드", "Wanted"],
-    color: "#3366FF",
-    fg: "#ffffff",
-    letter: "W",
-  },
-  {
-    site: "apple.com",
-    names: ["Apple", "애플"],
-    color: "#000000",
-    fg: "#ffffff",
-    letter: "A",
-  },
-  {
-    site: "facebook.com",
-    names: ["Facebook", "페이스북"],
-    color: "#1877F2",
-    fg: "#ffffff",
-    letter: "f",
-  },
-  {
-    site: "coupang.com",
-    names: ["쿠팡", "Coupang"],
-    color: "#E33B2E",
-    fg: "#ffffff",
-    letter: "C",
-  },
+  }),
+  row("linkedin.com", "in", "#0A66C2", WHITE, ["LinkedIn", "링크드인"]),
+  row("wanted.jobs", "W", "#3366FF", WHITE, ["원티드", "Wanted"]),
+  row("apple.com", "A", "#000000", WHITE, ["Apple", "애플"]),
+  row("facebook.com", "f", "#1877F2", WHITE, ["Facebook", "페이스북"]),
+  row("coupang.com", "C", "#E33B2E", WHITE, ["쿠팡", "Coupang"]),
 ];
-
-const WHITE = "#ffffff";
 
 /** 이름의 첫 글자다. 로마자는 대문자로 바꾼다. 이름이 비었으면 물음표다. */
 export function firstLetter(name: string): string {
