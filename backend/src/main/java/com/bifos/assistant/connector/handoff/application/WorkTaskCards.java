@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.application.BrowserTurns;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.domain.Agent;
@@ -54,6 +57,7 @@ class WorkTaskCards {
     private final AgentService agents;
     private final ExecutionProgress progress;
     private final ConnectorToolNames toolNames;
+    private final BrowserTurns browserTurns;
     private final DelegatedAsks asks;
 
 
@@ -103,13 +107,28 @@ class WorkTaskCards {
                 }
                 continue;
             }
-            cards.add(card(work, rowsBySubtask, asksBySubtask, runById, byWork.get(first.workId()), labels));
+            cards.add(card(userId, work, rowsBySubtask, asksBySubtask, runById, byWork.get(first.workId()), labels));
         }
         return new WorkCardsView(cards, recheckAt);
     }
 
 
+    /** 브라우저 대기 줄의 한 줄을 차례 줄에서 읽은 앞에 선 수로 바꾼다(설계 「브라우저 차례(PR3)」). */
+    private Map<Long, TaskCardProgress> withBrowserWaits(Long userId, Map<Long, SubtaskLineState> lineStates,
+        Map<Long, TaskCardProgress> progress) {
+        Map<Long, TaskCardProgress> lines = new LinkedHashMap<>(progress);
+        lineStates.forEach((subtaskId, lineState) -> {
+            if (lineState == SubtaskLineState.BROWSER_WAIT) {
+                int ahead = browserTurns.ahead(userId, BrowserTurnKeys.subtask(subtaskId)).orElse(0);
+                lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead), null, null));
+            }
+        });
+        return lines;
+    }
+
+
     private TaskCardView card(
+        Long userId,
         List<WorkSubtaskView> work,
         Map<Long, List<TaskActionRow>> rowsBySubtask,
         Map<Long, List<DelegatedAskView>> asksBySubtask,
@@ -135,7 +154,7 @@ class WorkTaskCards {
         boolean summarizing = answered && !receivedByAnswer
             && (delivery == null || delivery.status() == DeliveryStatus.DELIVERING);
         TaskCardState state = WorkCardState.card(lineStates.values(), stopped, summarizing);
-        Map<Long, TaskCardProgress> lineProgress = progressOf(work, lineStates, runById);
+        Map<Long, TaskCardProgress> lineProgress = withBrowserWaits(userId, lineStates, progressOf(work, lineStates, runById));
         List<SubtaskLineView> lines = new ArrayList<>();
         List<UUID> handoffIds = new ArrayList<>();
         List<UUID> approvalIds = new ArrayList<>();
