@@ -46,6 +46,20 @@ class JudgeSlotTest {
 
 
     @Test
+    @DisplayName("다른 지문을 여럿 판단한 뒤 첫 지문으로 돌아와도 다시 판단하지 않는다")
+    void keepsEveryResult() {
+        JudgeSlot slot = new JudgeSlot();
+        for (int i = 0; i < 6; i++) {
+            assertThat(slot.begin("f" + i, T0, false)).isEqualTo(JudgeSlot.Start.STARTED);
+            slot.end("f" + i, failed());
+        }
+
+        assertThat(slot.begin("f0", T0, false)).isEqualTo(JudgeSlot.Start.DONE);
+        assertThat(slot.result("f0")).isPresent();
+    }
+
+
+    @Test
     @DisplayName("한 번에 하나만 돌고, 20번 뒤에는 시작하지 않는다")
     void limitsCalls() {
         JudgeSlot slot = new JudgeSlot();

@@ -4,7 +4,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -19,17 +19,8 @@ final class JudgeSlot {
 
     static final int MAX_CALLS = 20;
     static final Duration STEADY = Duration.ofSeconds(1);
-    private static final int KEEP = 4;
-
-    private final Map<String, Result> results = new LinkedHashMap<>(KEEP + 1, 0.75f, true) {
-        private static final long serialVersionUID = 1L;
-
-
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Result> eldest) {
-            return size() > KEEP;
-        }
-    };
+    /** 지문별 결과다. 결과 하나가 호출 하나라 {@link #MAX_CALLS} 개를 넘지 않고, 진행 기록이 사는 동안 지우지 않아 같은 지문을 다시 부르지 않는다. */
+    private final Map<String, Result> results = new HashMap<>();
     private String running;
     private int calls;
     private String seen;
