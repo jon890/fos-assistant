@@ -91,6 +91,7 @@ final class InstructionSections {
         put(sections, InstructionSectionKey.MEMORY, MemoryInstructions.SECTION, remembering, null, List.of());
         put(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, MemoryInstructions.PERSONAL_KNOWLEDGE, remembering, null, List.of());
         put(sections, InstructionSectionKey.WORK_WRAPUP, MemoryInstructions.WORK_WRAPUP, remembering, null, List.of());
+        put(sections, InstructionSectionKey.TASK_KNOWLEDGE, TaskKnowledgeInstructions.SECTION, ALL, null, List.of("task-knowledge"));
         if (sections.size() != InstructionSectionKey.values().length) {
             throw new IllegalStateException("every instruction section key needs a section");
         }

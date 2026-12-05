@@ -86,6 +86,7 @@ export function startFakeHermes(
           return true;
         },
         lastSubmittedInstructions: () => state.lastSubmittedInstructions,
+        lastSubmittedOutput: () => state.lastSubmittedOutput,
         lastSubmittedInput: () => state.lastSubmittedInput,
         lastSubmittedImages: () => state.lastSubmittedImages,
         modelOptionsCalls: () => state.modelOptionsCalls,

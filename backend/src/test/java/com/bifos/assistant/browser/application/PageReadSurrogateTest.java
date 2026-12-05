@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
@@ -107,7 +108,7 @@ class PageReadSurrogateTest {
         when(control.status(user())).thenReturn(AgentControlStatus.ALLOWED);
         when(tabs.read(7L, "A1")).thenReturn(read);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
-            new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null), mock(BrowserLoginSignal.class), mock(BrowserPurchaseGrant.class), null);
+            new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null), mock(BrowserLoginSignal.class), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class));
     }
 
 

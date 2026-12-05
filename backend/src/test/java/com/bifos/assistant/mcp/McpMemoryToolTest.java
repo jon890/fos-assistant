@@ -203,7 +203,8 @@ class McpMemoryToolTest {
                 "browser_page_click",
                 "browser_page_act",
                 "knowledge_write",
-                "knowledge_archive");
+                "knowledge_archive",
+                "task_knowledge_read");
         JsonNode search = StreamSupport.stream(listed.path("result").path("tools").spliterator(), false)
             .filter(tool -> "memory_search".equals(tool.path("name").asString()))
             .findFirst().orElseThrow();
@@ -625,6 +626,31 @@ class McpMemoryToolTest {
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"id\":"
                 + id + ",\"_fos_ctx\":" + fosCtx + "}}}",
             false);
+    }
+
+
+    @Test
+    @DisplayName("서명한 작업 지식 읽기만 목록과 본문을 돌려주고 버전 참조를 남긴다")
+    void recordsRepoPlaybookReads() throws Exception {
+        String request = """
+            {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_knowledge_read","arguments":%s}}
+            """;
+        String site = "{\"site\":\"https://smartstore.naver.com/store/products/123\"}";
+        assertThat(body(send(dadToken, request.formatted(site), false)).path("result").path("isError").asBoolean()).isTrue();
+        String index = body(mcp(dadToken, request.formatted(site))).at("/result/content/0/text").asString();
+        assertThat(index).contains("<external-data>", "past-purchases", "references/blocks.md").doesNotContain("narrow_layout");
+
+        String section = "{\"site\":\"naver-shopping\",\"section\":\"blocks\"}";
+        String detail = body(mcp(dadToken, request.formatted(section))).at("/result/content/0/text").asString();
+        assertThat(detail).contains("<external-data>", "repo:naver-shopping#blocks", "narrow_layout");
+        assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(dadRun.id()))
+            .filteredOn(row -> row.source().equals("TASK_KNOWLEDGE_READ"))
+            .extracting(ExecutionContextSource::sourceRef)
+            .satisfiesExactly(
+                ref -> assertThat(ref).matches("repo:naver-shopping#index@[0-9a-f]{8}"),
+                ref -> assertThat(ref).matches("repo:naver-shopping#blocks@[0-9a-f]{8}"));
+        assertThat(body(mcp(dadToken, request.formatted("{\"site\":\"naver-shopping\",\"topic\":\"쇼핑\"}")))
+            .at("/error/code").asInt()).isEqualTo(-32602);
     }
 
 

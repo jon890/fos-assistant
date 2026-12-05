@@ -31,8 +31,9 @@ import org.springframework.stereotype.Service;
  * 넘기기 카드의 단추가 그 카드 하나를 닫는다(spec REQ3, REQ4). 닫기는 열린 줄에만 시각을 적는 조건부 갱신이라, 같은 카드를 두 창에서 눌러도
  * 처음 닫은 요청만 단추의 글을 보내라는 답을 받는다(spec DECISION15). 글은 웹이 다음 메시지로 보낸다(설계 DECISION2).
  *
- * <p>「그만할래요」 와 「사지 않을래요」 는 웹이 글을 보내지 않는다. 그 사이트의 일만 그만뒀다는 알림 줄을 여기서 남긴다. 「이 일은 그만할게요」 같은 글을
- * 비서에게 보내면 대화에 함께 있던 다른 일을 멈추라는 뜻으로 읽을 수 있어서다(2026-12-04 운영에서 한 사이트 카드의 그만두기가 다른 에이전트에 맡긴 일을 멈췄다).
+ * <p>「그만할래요」 와 「사지 않을래요」 는 웹이 글을 보내지 않는다. 「이 일은 그만할게요」 같은 글을 비서에게 보내면 대화에 함께 있던 다른 일을 멈추라는
+ * 뜻으로 읽을 수 있어서다(2026-12-04 운영에서 한 사이트 카드의 그만두기가 다른 에이전트에 맡긴 일을 멈췄다). 대신 여기서 사이트 이름과 다른 일은 두라는
+ * 안내로 비서의 마무리 turn 을 연다({@link HandoffStopReplies}). 열지 못하면 그 사이트의 일만 그만뒀다는 알림 줄을 남긴다.
  *
  * <p>「다 했어요」 는 닫기 전에 이어 갈 수 있는지 본다. 남긴 탭이 없어졌거나 연결이 끊겼으면 카드를 닫고 대화에 알림 줄을 남긴 뒤 이어 가지 않는다.
  * 탭 확인은 CDP 를 부르므로 트랜잭션 밖에서 한다. 표는 {@code docs/features/chat/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
@@ -47,7 +48,7 @@ public class HandoffButtons {
 
     static final String TAB_GONE = "화면이 닫혀 이어 갈 수 없어요. 다시 맡겨 주세요.";
     static final String CONNECTION_GONE = "연결이 끊겨 이어 갈 수 없어요. 「외부 서비스 연결」을 확인한 뒤 다시 맡겨 주세요.";
-    /** 그만둔 뒤의 알림 줄 끝 말이다. 대화의 다른 일은 그대로라는 것을 사람과 다음 turn 의 비서에게 함께 알린다. */
+    /** 그만둔 뒤의 알림 줄 끝 말이다. 마무리 turn 을 열지 못했을 때 대화의 다른 일은 그대로라는 것을 사람과 다음 turn 의 비서에게 함께 알린다. */
     static final String OTHERS_KEPT = "다른 일은 그대로 이어 가요.";
 
     private final ConnectorHandoffRepository actions;
@@ -60,6 +61,7 @@ public class HandoffButtons {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final SubtaskScheduler subtasks;
     private final HandoffSiteNames siteNames;
+    private final HandoffStopReplies stopReplies;
 
 
     /**
@@ -117,7 +119,11 @@ public class HandoffButtons {
         }
         String site = siteNames.of(action);
         if (closed == HandoffOutcome.STOPPED) {
-            notice(conversationId, stoppedNotice(site, need));
+            // 이 요청이 처음 닫았으므로 마무리 답은 한 번이다. 비서가 쓰지 못하면 알림 줄이 대신 남는다
+            String stopped = stoppedNotice(site, need);
+            if (!stopReplies.start(user, conversationId, site, need, stopped)) {
+                notice(conversationId, stopped);
+            }
             return HandoffCloseView.of(HandoffCloseResult.STOPPED);
         }
         return new HandoffCloseView(HandoffCloseResult.CONTINUE, site);
