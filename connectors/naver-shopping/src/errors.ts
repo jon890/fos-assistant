@@ -7,7 +7,6 @@ export type ErrorCode =
   | "NAVER_SHOPPING_BROWSER_IN_USE"
   | "NAVER_SHOPPING_LOGIN_REQUIRED"
   | "NAVER_SHOPPING_CAPTCHA"
-  | "NAVER_SHOPPING_DEVICE_CHECK"
   | "NAVER_SHOPPING_NOT_FOUND"
   | "NAVER_SHOPPING_PAGE_CHANGED"
   | "NAVER_SHOPPING_UNAVAILABLE"
@@ -17,13 +16,11 @@ export type ErrorCode =
   | "NAVER_SHOPPING_NOT_BUYABLE"
   | "NAVER_SHOPPING_PRICE_CHANGED"
   | "NAVER_SHOPPING_CLAIM_REJECTED"
-  | "NAVER_SHOPPING_CHECKOUT_FAILED"
   | "NAVER_SHOPPING_TAB_GONE"
   | "NAVER_SHOPPING_SEARCH_READ_FAILED"
   | "NAVER_SHOPPING_PRODUCT_READ_FAILED"
   | "NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE"
   | "NAVER_SHOPPING_START_PRICE_UNREADABLE"
-  | "NAVER_SHOPPING_BUY_BUTTON_UNREADABLE"
   | "NAVER_SHOPPING_SHEET_TAB_GONE";
 
 /**
@@ -32,7 +29,7 @@ export type ErrorCode =
  */
 export type Handoff =
   | {
-      need: "login" | "captcha" | "device_check" | "unexpected_page";
+      need: "login" | "captcha" | "unexpected_page";
       tab: string;
     }
   /** 사람이 브라우저를 쥐어 중계가 거절했다. 탭을 만들기 전이면 탭이 없다(fos-assistant ADR-20261116 / browser-lock). */
@@ -40,10 +37,10 @@ export type Handoff =
 
 /**
  * 승인한 채우기가 사람이 해야 하는 화면에서 claim 전에 멈췄을 때 이어 갈 단계다. Control Plane 은 뜻을 모르고 이어 갈 때 그대로 돌려준다.
- * `product` 는 남긴 탭에서 상품 화면부터 다시 가는 것이다(fos-assistant browser-cowork 설계 「PR4 이어 가기」).
  * `start` 는 나눈 흐름의 첫 단계를 그 탭에서 다시 하는 것이다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」).
+ * 옛 채우기가 내던 `product` 는 더 내지 않고, 받으면 `start` 로 돈다(`fill.ts`).
  */
-export type Resume = { step: "product" | "start" };
+export type Resume = { step: "start" };
 
 /** 코드만 싣는 오류. 중계 주소, 검색어, 화면의 글, 브라우저가 준 원문을 담지 않는다. 넘기기 칸은 어휘와 탭 id 뿐이다. */
 export class ToolError extends Error {
@@ -54,16 +51,6 @@ export class ToolError extends Error {
     readonly details?: { viewport_width: number; narrow_layout: boolean },
   ) {
     super(code);
-  }
-}
-
-/**
- * 채우기가 주문서 단계에서 멈춘 실패다. 결과는 `NAVER_SHOPPING_CHECKOUT_FAILED` 와 같고, 멈춘 지점의 고정 낱말(`reason`)을 진단 줄에만 싣는다.
- * 낱말은 코드가 정한 어휘이고 화면 글을 담지 않는다. 관문(`DIAGNOSTIC_WORD`)에 맞지 않으면 진단 줄에서 버려진다.
- */
-export class StepFailed extends ToolError {
-  constructor(readonly reason: string) {
-    super("NAVER_SHOPPING_CHECKOUT_FAILED");
   }
 }
 
@@ -176,7 +163,7 @@ export function diagnosticCode(error: unknown) {
 /**
  * 표준 오류에 한 줄 JSON 을 남긴다. 모델에게 가는 오류는 코드만 싣는다.
  * 도구 이름, 단계, 찾지 못한 칸 이름, 오류 이름(`diagnosticCode`)만 싣고 주소, 검색어, 화면 글, ticket 은 싣지 않는다.
- * `extra` 는 같은 관문을 지나는 고정 칸이다. 채우기의 실행 시각(`at`), 실행 연결 키(`run`), 멈춘 지점(`reason`)이 쓴다.
+ * `extra` 는 같은 관문을 지나는 고정 칸이다. 채우기의 실행 시각(`at`)과 실행 연결 키(`run`)가 쓴다.
  */
 export function logDiagnostic(
   tool: string,
