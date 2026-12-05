@@ -1,7 +1,8 @@
 /**
- * 탭에서 `Runtime.evaluate` 로 부르는 식과 `Runtime.callFunctionOn` 으로 부르는 함수 선언은 이 파일의 상수뿐이다.
- * 모델이나 인자가 식을 정하지 못한다. 함수 선언이 받는 옵션 글과 수량은 인자 값으로만 넘어간다.
- * 읽기 도구의 누르기는 옵션 드롭다운을 여는 `OPEN_OPTION_LISTS` 하나다(화면의 옵션을 읽는 `PRODUCT_SCREEN_OPTIONS` 는 누르지 않는다). 채우기만 쓰는 식은 `FILL_EXPRESSIONS`, `FILL_FUNCTIONS` 로 따로 묶는다.
+ * 탭에서 `Runtime.evaluate` 로 부르는 식은 이 파일의 상수뿐이다. 모델이나 인자가 식을 정하지 못한다.
+ * 식은 모델이 판단할 재료(상태 JSON 의 칸, 화면 분류 신호)와 안전 경계(주문서 금액과 주문 상품 줄)를 읽는다.
+ * 누르기는 읽기 도구가 옵션 드롭다운을 여는 `OPEN_OPTION_LISTS` 하나다(화면의 옵션을 읽는 `PRODUCT_SCREEN_OPTIONS` 는 누르지 않는다).
+ * 「구매하기」 부터 주문서까지 가는 누르기는 사이트마다 다른 화면 조작이라 두지 않고 비서가 화면 도구로 한다. 채우기만 쓰는 식은 `FILL_EXPRESSIONS` 로 따로 묶는다.
  * 이동, 내리기 식과 결제 단추를 누르는 식은 두지 않는다. 테스트가 탭에 보낸 식이 모두 이 집합 안인지 본다.
  */
 import { CAPTCHA_SELECTOR, PASSWORD_SELECTOR } from "./classify.ts";
@@ -13,7 +14,7 @@ import {
   BUY_AREA,
   PRODUCT_OPTION_BUTTON,
   PRODUCT_STATE_PATH,
-  PURCHASE_LAYER,
+  BUY_LABEL,
   SCREEN_OPTIONS,
 } from "./fields.ts";
 import { STORE_HOSTS } from "./urls.ts";
@@ -210,32 +211,13 @@ export const PURCHASE_HISTORY_STATE = historyState(PURCHASE_HISTORY.item);
  */
 export const PRODUCT_SCREEN_OPTIONS = `(() => { try { if (!${JSON.stringify([...STORE_HOSTS])}.includes(location.hostname.toLowerCase())) return null; const norm = (e) => (e?.textContent ?? "").replace(/\\s+/g, " ").trim(); const read = (area) => { const button = ${JSON.stringify(SCREEN_OPTIONS.button)} + '[data-shp-area-id="' + area + '"]'; const option = ${JSON.stringify(SCREEN_OPTIONS.option)} + '[data-shp-area-id="' + area + '"]'; const groups = []; const seen = new Set(); for (const b of document.querySelectorAll(button)) { let box = b.parentElement; while (box && box !== document.body && box.querySelector(option) === null) box = box.parentElement; let values = []; if (box && box !== document.body) { if (box.querySelectorAll(button).length !== 1) return null; values = [...box.querySelectorAll(option)].map(norm).filter(Boolean); } const group = { name: norm(b), values }; const key = JSON.stringify(group); if (seen.has(key)) continue; seen.add(key); groups.push(group); } return groups; }; return JSON.stringify({ required: read(${JSON.stringify(SCREEN_OPTIONS.requiredArea)}), supplements: read(${JSON.stringify(SCREEN_OPTIONS.supplementArea)}) }); } catch { return null; } })()`;
 
-/** 함수 선언을 부를 대상(페이지의 전역 객체)의 id 를 받는 식. 값을 읽지 않는다. */
-export const GLOBAL_OBJECT = "globalThis";
-
 /** 누르는 식의 머리. 지금 주소가 스마트스토어·브랜드스토어가 아니면 누르지 않는다. 주문서 화면에서는 아무것도 누르지 않는다. */
 const ON_STORE = `if (!${JSON.stringify([...STORE_HOSTS])}.includes(location.hostname.toLowerCase())) return false;`;
 
 /** 보이는 단추 가운데 글(빈칸을 하나로 줄인 것)이 `label` 과 정확히 같은 첫 단추. */
 const BUTTON_BY_LABEL = `(label) => [...document.querySelectorAll("button, a[role=button]")].find((e) => visible(e) && (e.textContent ?? "").replace(/\\s+/g, " ").trim() === label) ?? null`;
 
-/** 「바로구매」 단추가 든 가장 가까운 층. 없으면 문서 전체다. */
-const LAYER_SCOPE = `() => { const b = byLabel(${JSON.stringify(PURCHASE_LAYER.buyNowLabel)}); return (b && b.closest(${JSON.stringify(PURCHASE_LAYER.layer)})) ?? document; }`;
-
-/**
- * 층 안의 옵션 묶음. 보이는 `radioGroup` 가운데 다른 묶음 안에 든 것은 뺀다(가장 바깥 묶음만 옵션 하나다).
- * 2026-11-17 실측: 옵션마다 바깥 묶음 안에 슬라이드용 안쪽 묶음이 같은 자리·같은 크기로 또 있다.
- * `LAYER_OPTION_FORM` 의 수와 `CHOOSE_LAYER_RADIO` 의 `index` 가 이 한 규칙으로 묶음을 고른다.
- */
-const LAYER_GROUPS = `(scope) => { const sel = ${JSON.stringify(PURCHASE_LAYER.radioGroup)}; return [...scope.querySelectorAll(sel)].filter(visible).filter((g) => !(g.parentElement && g.parentElement.closest(sel))); }`;
-
-/**
- * 층 범위의 드롭다운 단추 선택자. 층을 찾았으면 `button` 과 `a[role=button]` 두 꼴을 문서 차례로 함께 보고, 문서 전체면 `button` 만 본다.
- * `opened` 가 참이면 펼쳐진 단추만 본다. 까닭은 `PURCHASE_LAYER.layerOptionButtons` 의 설명이 갖는다.
- */
-const LAYER_LISTS = `(scope, opened) => scope === document ? (opened ? ${JSON.stringify(PURCHASE_LAYER.openedOptionButton)} : ${JSON.stringify(PURCHASE_LAYER.optionButton)}) : (opened ? ${JSON.stringify(PURCHASE_LAYER.layerOpenedOptionButtons)} : ${JSON.stringify(PURCHASE_LAYER.layerOptionButtons)})`;
-
-const HELPERS = `const visible = ${VISIBLE}; const byLabel = ${BUTTON_BY_LABEL}; const layerScope = ${LAYER_SCOPE}; const layerGroups = ${LAYER_GROUPS}; const layerLists = ${LAYER_LISTS};`;
+const HELPERS = `const visible = ${VISIBLE}; const byLabel = ${BUTTON_BY_LABEL};`;
 
 /**
  * 상품 화면의 옵션 드롭다운 단추 하나만 누른다(사용자 결정 2026-11-13). 값을 고르거나 구매하기·장바구니를 누르지 않는다.
@@ -243,43 +225,19 @@ const HELPERS = `const visible = ${VISIBLE}; const byLabel = ${BUTTON_BY_LABEL};
  * 넓은 모양의 필수 옵션 드롭다운(`BUY_AREA.optionButton`, 2026-12-01 실측)이 보이면 그 첫 것을 누른다. 두 벌이 같은 묶음이다.
  * 읽기 도구(`get_product_detail`, `prepare_checkout`)가 부르는 유일한 누르기다. 누르면 참이다.
  */
-export const OPEN_OPTION_LISTS = `(() => { try { ${ON_STORE} ${HELPERS} const area = [...document.querySelectorAll(${JSON.stringify(BUY_AREA.optionButton)})].filter(visible); if (area.length > 0) { area[0].click(); return true; } const selector = ${JSON.stringify(PRODUCT_OPTION_BUTTON)}; const all = [...document.querySelectorAll(selector)].filter(visible); let b = all.length === 1 ? all[0] : null; if (!b && all.length > 1) { const buy = byLabel(${JSON.stringify(PURCHASE_LAYER.buyLabel)}); for (let a = buy?.parentElement; a && a !== document.body; a = a.parentElement) { const inside = [...a.querySelectorAll(selector)].filter(visible); if (inside.length === 0) continue; if (inside.length === 1) b = inside[0]; break; } } if (!b) return false; b.click(); return true; } catch { return false; } })()`;
-
-// 채우기의 대기와 클릭이 같은 화면 요소를 찾는다.
-const BUY_BUTTON = `[...document.querySelectorAll(${JSON.stringify(BUY_AREA.wide)}), ...document.querySelectorAll(${JSON.stringify(BUY_AREA.narrow)})].find(visible)`;
-
-/** 상품 화면의 「구매하기」 를 누른다. 같은 화면에 상품 구매 층이 뜬다(2026-11-13 실측). 장바구니는 누르지 않는다. */
-export const PRESS_BUY = `(() => { try { ${ON_STORE} const visible = ${VISIBLE}; const b = ${BUY_BUTTON}; if (!b) return false; b.click(); return true; } catch { return false; } })()`;
-
-/**
- * 상품 화면에 보이는 「구매하기」 단추가 있는가. 누르지 않는다. 화면이 단추를 그리기를 기다릴 때 쓴다(2026-11-16 실측: 준비 상태 뒤 1초쯤 늦게 그린다).
- * 채우기가 claim 전에 부른다.
- */
-export const BUY_VISIBLE = `(() => { try { ${ON_STORE} const visible = ${VISIBLE}; return Boolean(${BUY_BUTTON}); } catch { return false; } })()`;
+export const OPEN_OPTION_LISTS = `(() => { try { ${ON_STORE} ${HELPERS} const area = [...document.querySelectorAll(${JSON.stringify(BUY_AREA.optionButton)})].filter(visible); if (area.length > 0) { area[0].click(); return true; } const selector = ${JSON.stringify(PRODUCT_OPTION_BUTTON)}; const all = [...document.querySelectorAll(selector)].filter(visible); let b = all.length === 1 ? all[0] : null; if (!b && all.length > 1) { const buy = byLabel(${JSON.stringify(BUY_LABEL)}); for (let a = buy?.parentElement; a && a !== document.body; a = a.parentElement) { const inside = [...a.querySelectorAll(selector)].filter(visible); if (inside.length === 0) continue; if (inside.length === 1) b = inside[0]; break; } } if (!b) return false; b.click(); return true; } catch { return false; } })()`;
 
 /**
  * 상품 읽기가 구매 상자를 그렸는지 본다. 누르지 않는다. 글이 아니라 구매 단추의 `data-shp-area-id`(`BUY_AREA`)로 찾고,
  * 없으면 「구매하기」 글로 찾는다. 좁은 모양의 단추 글은 「구매하기구매하기」 로 읽혀 글로는 놓친다(2026-12-01 실측).
  */
-export const BUY_BOX_DRAWN = `(() => { try { ${ON_STORE} ${HELPERS} return [...document.querySelectorAll(${JSON.stringify(`${BUY_AREA.wide}, ${BUY_AREA.narrow}`)})].some(visible) || byLabel(${JSON.stringify(PURCHASE_LAYER.buyLabel)}) !== null; } catch { return false; } })()`;
+export const BUY_BOX_DRAWN = `(() => { try { ${ON_STORE} ${HELPERS} return [...document.querySelectorAll(${JSON.stringify(`${BUY_AREA.wide}, ${BUY_AREA.narrow}`)})].some(visible) || byLabel(${JSON.stringify(BUY_LABEL)}) !== null; } catch { return false; } })()`;
 
 /**
  * 상품 화면의 모양과 화면 크기. 옵션을 읽지 못했을 때 진단 줄에만 쓴다. 누르지 않고 글을 읽지 않는다.
  * `layout` 은 넓은 모양의 구매 단추가 보이면 `wide`, 좁은 모양의 단추가 보이면 `narrow`, 둘 다 없으면 `null` 이다.
  */
 export const PRODUCT_LAYOUT = `(() => { try { const visible = ${VISIBLE}; const seen = (selector) => [...document.querySelectorAll(selector)].some(visible); return { width: innerWidth, height: innerHeight, layout: seen(${JSON.stringify(BUY_AREA.wide)}) ? "wide" : seen(${JSON.stringify(BUY_AREA.narrow)}) ? "narrow" : null }; } catch { return null; } })()`;
-
-/** 상품 구매 층이 떴는가(보이는 「바로구매」 단추가 있는가). 누르지 않는다. */
-export const LAYER_OPEN = `(() => { try { ${HELPERS} return byLabel(${JSON.stringify(PURCHASE_LAYER.buyNowLabel)}) !== null; } catch { return false; } })()`;
-
-/** 단추가 막혀 있는가(`disabled` 나 `aria-disabled="true"`). */
-const BLOCKED = `(e) => e.disabled === true || e.getAttribute("aria-disabled") === "true"`;
-
-/** 층의 「바로구매」 가 보이고 막혀 있지 않은가. 누르지 않는다. 옵션을 고르기 전에는 막혀 있다(2026-11-17 실측). */
-export const BUY_NOW_ENABLED = `(() => { try { ${ON_STORE} ${HELPERS} const blocked = ${BLOCKED}; const b = byLabel(${JSON.stringify(PURCHASE_LAYER.buyNowLabel)}); return b !== null && !blocked(b); } catch { return false; } })()`;
-
-/** 층의 「바로구매」 를 누른다. 막혀 있으면 누르지 않는다. 이 뒤로는 주문서가 열렸을 수 있다. */
-export const PRESS_BUY_NOW = `(() => { try { ${ON_STORE} ${HELPERS} const blocked = ${BLOCKED}; const b = byLabel(${JSON.stringify(PURCHASE_LAYER.buyNowLabel)}); if (!b || blocked(b)) return false; b.click(); return true; } catch { return false; } })()`;
 
 /**
  * 주문서의 최종 결제 금액을 두 자리에서 읽는다(2026-11-13 실측). 주문서 주소가 아니면 `null` 이다.
@@ -294,84 +252,10 @@ export const ORDER_SHEET_AMOUNT = `(() => { try { if (location.hostname !== ${JS
  */
 export const ORDER_SHEET_ITEMS = `(() => { try { if (location.hostname !== ${JSON.stringify(ORDER_SHEET.host)} || !location.pathname.startsWith(${JSON.stringify(ORDER_SHEET.pathPrefix)})) return null; const norm = (s) => (s ?? "").replace(/\\s+/g, " ").trim().slice(0, 200); return [...document.querySelectorAll(${JSON.stringify(ORDER_SHEET.item)})].slice(0, 5).map((row) => { const href = row.querySelector(${JSON.stringify(ORDER_SHEET.itemLink)})?.getAttribute("href") ?? ""; const id = /\\/products\\/([0-9]{1,20})/.exec(href); const option = row.querySelector(${JSON.stringify(ORDER_SHEET.itemOption)}); const count = /[0-9]{1,3}/.exec(row.querySelector(${JSON.stringify(ORDER_SHEET.itemQuantity)})?.textContent ?? ""); return { product: id ? id[1] : null, options: option ? norm(option.textContent) : null, quantity: count ? Number(count[0]) : null }; }); } catch { return null; } })()`;
 
-/**
- * 층의 옵션 꼴. 층 안의 보이는 가장 바깥 옵션 묶음(`radioGroup`, 겹친 안쪽 묶음은 뺀다) 수와 드롭다운 단추(`optionButton`) 수를 준다. 누르지 않는다.
- * 묶음은 「바로구매」 가 든 층을 찾았을 때만 센다. 상품 화면에 같은 꼴의 칩이 있어도 층 밖의 것을 고르지 않게 하려는 것이다.
- */
-export const LAYER_OPTION_FORM = `(() => { try { ${ON_STORE} ${HELPERS} const scope = layerScope(); const count = (selector) => [...scope.querySelectorAll(selector)].filter(visible).length; return { radios: scope === document ? 0 : layerGroups(scope).length, lists: count(layerLists(scope, false)) }; } catch { return null; } })()`;
-
-/**
- * 층의 모양을 센다. 층 단계가 실패했을 때 진단 줄에만 쓴다. 누르지 않고 글을 읽지 않는다.
- * `scoped` 는 「바로구매」 가 든 층을 찾았는지, `radios` 와 `lists` 는 `LAYER_OPTION_FORM` 과 같은 수, `roleLists` 는 그 가운데
- * `a[role=button]` 꼴 드롭다운 수, `quantities` 는 수량 칸 수, `buyNow` 는 「바로구매」 가 보이고 막혀 있지 않은지다.
- */
-export const LAYER_SHAPE = `(() => { try { ${HELPERS} const blocked = ${BLOCKED}; const scope = layerScope(); const count = (selector) => [...scope.querySelectorAll(selector)].filter(visible).length; const b = byLabel(${JSON.stringify(PURCHASE_LAYER.buyNowLabel)}); return { scoped: scope !== document, radios: scope === document ? 0 : layerGroups(scope).length, lists: count(layerLists(scope, false)), roleLists: count(${JSON.stringify(PURCHASE_LAYER.roleOptionButton)}), quantities: count(${JSON.stringify(PURCHASE_LAYER.quantityInput)}), buyNow: b !== null && !blocked(b), width: innerWidth, height: innerHeight }; } catch { return null; } })()`;
-
-/**
- * 층 안의 `index` 번째(가장 바깥 묶음 기준) 옵션 묶음에서 값이 `label` 과 정확히 같은 칩 하나를 본다. 칩의 값은 글(빈칸을 하나로 줄인 것)이고,
- * 글이 없으면 안의 `img` 의 `alt` 에서 끝의 `true`·`false` 를 뗀 것이다(2026-11-17 실측 「블랙false」. 그 뜻은 재지 않았다).
- * 이미 골라져 있으면(`aria-checked="true"`) `checked`, 아니면 `press` 가 참일 때만 눌러 `pressed`, 거짓이면 `unchecked` 를 준다.
- * 같은 값이 없거나 묶음이나 층이 없으면 `missing`, 둘 이상이면 `ambiguous`, 막혀 있으면 `disabled` 이고 누르지 않는다.
- */
-export const CHOOSE_LAYER_RADIO = `function (index, label, press) { try { ${ON_STORE} ${HELPERS} const blocked = ${BLOCKED}; const scope = layerScope(); if (scope === document) return "missing"; const group = layerGroups(scope)[index]; if (!group) return "missing"; const norm = (s) => (s ?? "").replace(/\\s+/g, " ").trim(); const name = (e) => { const text = norm(e.textContent); if (text) return text; const img = e.querySelector(${JSON.stringify(PURCHASE_LAYER.radioImage)}); return norm(norm(img?.getAttribute("alt")).replace(/(true|false)$/, "")); }; const hits = [...group.querySelectorAll(${JSON.stringify(PURCHASE_LAYER.radio)})].filter(visible).filter((e) => name(e) === label); if (hits.length === 0) return "missing"; if (hits.length > 1) return "ambiguous"; const chip = hits[0]; if (chip.getAttribute("aria-checked") === "true") return "checked"; if (blocked(chip)) return "disabled"; if (press !== true) return "unchecked"; chip.click(); return "pressed"; } catch { return "missing"; } }`;
-
-/**
- * 층 안의 `index` 번째 옵션 드롭다운을 연다. 열었거나 이미 펼쳐져 있으면 참이다.
- * 이미 펼쳐진 드롭다운(`aria-expanded="true"`)은 누르지 않는다. 누르면 펼침과 접힘이 바뀌어 목록이 닫힌다.
- * 2026-12-03 운영 측정(옵션 하나뿐인 상품, 780x493): 구매 층이 목록을 펼친 채(`aria-expanded="true"`) 올라왔고, 한 번 누르면 접혀
- * 값(`role=option`)이 크기 0 으로 남아 값을 찾지 못했다.
- */
-export const OPEN_LAYER_OPTION = `function (index) { try { ${ON_STORE} ${HELPERS} const scope = layerScope(); const b = [...scope.querySelectorAll(layerLists(scope, false))].filter(visible)[index]; if (!b) return false; if (b.getAttribute("aria-expanded") === "true") return true; b.click(); return true; } catch { return false; } }`;
-
-/**
- * 열린 목록의 보이는 값 요소를 찾는 도우미. `{ opened, items }` 를 주고, 펼친 단추의 `aria-controls` 가 가리키는 요소가 없으면 `items` 가 `null` 이다.
- * 목록은 층 안에서 펼친 드롭다운 단추의 `aria-controls` 가 가리키는 요소 안에서 찾는다.
- * 그 단추가 없거나 `aria-controls` 없이 값을 묶음 안에 그리는 드롭다운이면 층 안에서 먼저 찾고,
- * 층 안에 값이 없거나 층을 찾지 못했을 때만 문서 전체를 본다. `a[role=button]` 드롭다운은 값 목록을 묶음 안에 처음부터 둔다(2026-11-29 실측).
- * 층 밖 상품 화면의 드롭다운 값을 고르지 않게 하려는 것이다.
- */
-const LIST_ITEMS = `(scope) => { const opened = scope.querySelector(layerLists(scope, true)); const listId = opened?.getAttribute("aria-controls"); const root = listId ? document.getElementById(listId) : null; if (listId && !root) return { opened, items: null }; const pick = (r) => [...r.querySelectorAll(${JSON.stringify(PURCHASE_LAYER.optionItem)})].filter(visible); let items = pick(root ?? scope); if (!root && scope !== document && items.length === 0) items = pick(document); return { opened, items }; }`;
-
-const LIST_HELPERS = `${HELPERS} const listItems = ${LIST_ITEMS}; const norm = (e) => (e.textContent ?? "").replace(/\\s+/g, " ").trim();`;
-
-/**
- * 열린 목록에서 글이 `label` 과 같은 값 하나를 고른다. 같은 것이 없으면 `label` 뒤에 「 (」 나 「(」 가 이어지는 것(추가 금액 표시)만 본다.
- * 목록을 찾는 곳은 `LIST_ITEMS` 가 정한다. 보이는 값이 하나도 없으면 목록이 접혀 있는 것으로 보고 `closed` 다(접힌 목록도 값 요소는
- * 크기 0 으로 남는다. 2026-12-03 측정). `ok`, `missing`, `closed`, `ambiguous`, `disabled` 가운데 하나를 준다.
- */
-export const CHOOSE_OPTION = `function (label) { try { ${ON_STORE} ${LIST_HELPERS} const { items } = listItems(layerScope()); if (items === null) return "missing"; if (items.length === 0) return "closed"; let hits = items.filter((e) => norm(e) === label); if (hits.length === 0) hits = items.filter((e) => norm(e).startsWith(label + " (") || norm(e).startsWith(label + "(")); if (hits.length === 0) return "missing"; if (hits.length > 1) return "ambiguous"; if (hits[0].getAttribute("aria-disabled") === "true") return "disabled"; hits[0].click(); return "ok"; } catch { return "missing"; } }`;
-
-/**
- * 층 단계가 실패했을 때 드롭다운 목록의 모양을 누르지 않고 센다. `expanded` 는 층 안에 펼친 드롭다운 단추가 있는지, `values` 는
- * `CHOOSE_OPTION` 이 보는 보이는 값 수다. 글은 돌려주지 않는다.
- */
-export const LIST_SHAPE = `(() => { try { ${ON_STORE} ${LIST_HELPERS} const { opened, items } = listItems(layerScope()); return { expanded: opened !== null, values: (items ?? []).length }; } catch { return null; } })()`;
-
-/**
- * 층 안의 수량 칸 하나에 `quantity` 를 넣고 지금 값을 준다. 같으면 넣지 않고 읽기만 한다.
- * 칸이 없으면 `null`, 둘 이상이면 `-1` 이다. React 가 받도록 값 설정자와 `input`, `change` 사건을 쓴다.
- */
-export const SET_QUANTITY = `function (quantity) { try { ${ON_STORE} ${HELPERS} const inputs = [...layerScope().querySelectorAll(${JSON.stringify(PURCHASE_LAYER.quantityInput)})].filter(visible); if (inputs.length === 0) return null; if (inputs.length > 1) return -1; const input = inputs[0]; if (Number(input.value) !== quantity) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, String(quantity)); input.dispatchEvent(new Event("input", { bubbles: true })); input.dispatchEvent(new Event("change", { bubbles: true })); } return Number(input.value); } catch { return null; } }`;
-
-/** 채우기만 부르는 식. */
+/** 채우기만 부르는 식. 주문서를 읽기만 하고 누르지 않는다. */
 export const FILL_EXPRESSIONS = new Set([
-  PRESS_BUY,
-  LAYER_OPEN,
-  LAYER_OPTION_FORM,
-  LAYER_SHAPE,
-  LIST_SHAPE,
-  BUY_NOW_ENABLED,
-  PRESS_BUY_NOW,
   ORDER_SHEET_AMOUNT,
   ORDER_SHEET_ITEMS,
-]);
-
-/** 채우기만 부르는 함수 선언. `Runtime.callFunctionOn` 에 이 글 그대로 싣는다. */
-export const FILL_FUNCTIONS = new Set([
-  CHOOSE_LAYER_RADIO,
-  OPEN_LAYER_OPTION,
-  CHOOSE_OPTION,
-  SET_QUANTITY,
 ]);
 
 /** 읽기 도구와 채우기가 부르는 식 전체. */
@@ -383,21 +267,12 @@ export const EXPRESSIONS = new Set([
   PRODUCT_STATE,
   ORDER_HISTORY_STATE,
   PURCHASE_HISTORY_STATE,
-  GLOBAL_OBJECT,
   OPEN_OPTION_LISTS,
   PRODUCT_SCREEN_OPTIONS,
-  BUY_VISIBLE,
   BUY_BOX_DRAWN,
   PRODUCT_LAYOUT,
   ...FILL_EXPRESSIONS,
 ]);
 
-/** 누르는 식과 함수 선언. 읽기 도구는 이 가운데 `OPEN_OPTION_LISTS` 만 부른다. */
-export const CLICKING = new Set([
-  OPEN_OPTION_LISTS,
-  PRESS_BUY,
-  PRESS_BUY_NOW,
-  CHOOSE_LAYER_RADIO,
-  OPEN_LAYER_OPTION,
-  CHOOSE_OPTION,
-]);
+/** 누르는 식. 옵션 드롭다운 열기 하나뿐이고 읽기 도구가 부른다. 구매하기부터 주문서까지 누르는 것은 비서가 화면 도구로 한다. */
+export const CLICKING = new Set([OPEN_OPTION_LISTS]);

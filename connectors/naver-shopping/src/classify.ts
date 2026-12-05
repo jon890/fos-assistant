@@ -17,6 +17,7 @@ export const PASSWORD_SELECTOR = 'input[type="password"]';
 
 /** 탭에서 읽은 `{href, login_form, captcha}` 로 분류한다. 비밀번호 칸과 캡차가 함께 보이면 로그인이다. */
 export function classifyPage(probe: {
+  href?: unknown;
   login_form?: unknown;
   captcha?: unknown;
 }): PageKind {
