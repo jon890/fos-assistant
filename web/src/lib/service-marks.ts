@@ -21,6 +21,8 @@ export type ServiceMark = {
   letterColor: string;
   /** 바탕이 흰 서비스면 아이콘에 테두리를 두른다 */
   outlined: boolean;
+  /** 입력 칸과 단추의 초점 테두리 색이다. 흰 칸 위에서 보이도록 밝은 서비스 색은 진하게 둔다 */
+  ring: string;
 };
 
 type Entry = {
@@ -32,6 +34,8 @@ type Entry = {
   fg: string;
   letter: string;
   letterColor?: string;
+  /** 서비스 색이 흰 칸 위에서 잘 보이지 않으면 따로 둔 초점 색이다 */
+  ring?: string;
 };
 
 // 서비스의 브랜드 색은 테마와 상관없이 같아야 알아본다. 테마 토큰으로 바꿀 수 없어 이 표에만 hex 로 둔다(rule-56 의 예외).
@@ -42,6 +46,7 @@ const ENTRIES: readonly Entry[] = [
     color: "#03C75A",
     fg: "#ffffff",
     letter: "N",
+    ring: "#03A94D",
   },
   {
     site: "kakao.com",
@@ -49,6 +54,7 @@ const ENTRIES: readonly Entry[] = [
     color: "#FEE500",
     fg: "#191600",
     letter: "K",
+    ring: "#C9B400",
   },
   {
     site: "google.com",
@@ -103,22 +109,35 @@ export function firstLetter(name: string): string {
   return first ? first.toLocaleUpperCase("en-US") : "?";
 }
 
+/** 카드 상태를 아직 읽지 못했을 때의 표시다. 테마 색으로 그렸다가 서비스 색으로 번쩍 바뀌지 않게 중립 색의 빈 아이콘으로 둔다. */
+export const NEUTRAL_MARK: ServiceMark = {
+  color: "var(--muted)",
+  fg: "var(--foreground)",
+  band: "var(--muted)",
+  bandFg: "var(--foreground)",
+  letter: "",
+  letterColor: "var(--muted-foreground)",
+  outlined: false,
+  ring: "var(--ring)",
+};
+
 /**
- * 사이트(등록 도메인)나 이름으로 표시를 찾는다. 사이트가 먼저이고, 없으면 이름이 같은 줄을 찾는다. 둘 다 없으면 테마 색과 이름의 첫 글자다.
- * `name` 은 사이트 이름표나 간편 로그인 이름이다.
+ * 사이트(등록 도메인)나 이름으로 표시를 찾는다. 사이트가 있으면 사이트로만 찾는다. 이름은 페이지 글에서 오므로 표에 없는 사이트가 이름만으로 정해 둔
+ * 서비스의 색을 얻지 못하게, 이름 찾기는 사이트가 없을 때만 한다. 둘 다 없으면 테마 색과 이름의 첫 글자다. `name` 은 사이트 이름표나 간편 로그인
+ * 이름이다.
  */
 export function serviceMark(
   site: string | null | undefined,
   name: string,
 ): ServiceMark {
   const key = name.trim().toLocaleLowerCase("en-US");
-  const entry =
-    ENTRIES.find((row) => site && row.site === site) ??
-    ENTRIES.find(
-      (row) =>
-        key &&
-        row.names.some((alias) => alias.toLocaleLowerCase("en-US") === key),
-    );
+  const entry = site
+    ? ENTRIES.find((row) => row.site === site)
+    : ENTRIES.find(
+        (row) =>
+          key &&
+          row.names.some((alias) => alias.toLocaleLowerCase("en-US") === key),
+      );
   if (!entry)
     return {
       color: "var(--primary)",
@@ -128,15 +147,20 @@ export function serviceMark(
       letter: firstLetter(name || site || ""),
       letterColor: "var(--primary-foreground)",
       outlined: false,
+      ring: "var(--primary)",
     };
+  const outlined = entry.color.toLowerCase() === WHITE;
+  const letterColor = entry.letterColor ?? entry.fg;
   return {
     color: entry.color,
     fg: entry.fg,
     band: entry.color,
     bandFg: entry.fg,
     letter: entry.letter,
-    letterColor: entry.letterColor ?? entry.fg,
-    outlined: entry.color.toLowerCase() === WHITE,
+    letterColor,
+    outlined,
+    // 흰 바탕 서비스는 서비스 색이 흰 칸에서 보이지 않으므로 아이콘 글자 색을 쓴다
+    ring: entry.ring ?? (outlined ? letterColor : entry.color),
   };
 }
 
@@ -147,7 +171,6 @@ export function serviceMarkVars(mark: ServiceMark): Record<string, string> {
     "--mark-fg": mark.fg,
     "--mark-band": mark.band,
     "--mark-band-fg": mark.bandFg,
-    // 흰 바탕 서비스는 초점 테두리가 보이지 않으므로 아이콘 글자 색을 쓴다
-    "--mark-ring": mark.outlined ? mark.letterColor : mark.color,
+    "--mark-ring": mark.ring,
   };
 }

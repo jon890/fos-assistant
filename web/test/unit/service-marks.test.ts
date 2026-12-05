@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  NEUTRAL_MARK,
   firstLetter,
   serviceMark,
   serviceMarkVars,
@@ -39,4 +40,21 @@ test("첫 글자는 빈 이름이면 물음표이고 앞뒤 빈칸을 건너뛴�
   assert.equal(firstLetter(""), "?");
   assert.equal(firstLetter("  모모"), "모");
   assert.equal(firstLetter("zeta"), "Z");
+});
+
+test("사이트가 있는데 표에 없으면 이름이 같아도 정해 둔 서비스의 색을 쓰지 않는다", () => {
+  const mark = serviceMark("naver-login.example", "네이버");
+  assert.equal(mark.color, "var(--primary)");
+  assert.equal(mark.letter, "네");
+});
+
+test("밝은 서비스 색은 흰 칸에서 보이는 초점 색을 따로 쓴다", () => {
+  assert.equal(serviceMarkVars(serviceMark("kakao.com", ""))["--mark-ring"], "#C9B400");
+  assert.equal(serviceMarkVars(serviceMark("naver.com", ""))["--mark-ring"], "#03A94D");
+  assert.equal(serviceMarkVars(serviceMark("linkedin.com", ""))["--mark-ring"], "#0A66C2");
+});
+
+test("읽기 전 표시는 글자 없는 중립 색이다", () => {
+  assert.equal(NEUTRAL_MARK.letter, "");
+  assert.equal(NEUTRAL_MARK.color, "var(--muted)");
 });

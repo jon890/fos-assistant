@@ -151,6 +151,12 @@ export function LoginForm({
           onRetry={login.retryApproval}
         />
       ) : null}
+      {sending ? (
+        // 단추의 도는 표시는 화면 읽기가 알리지 않으므로 보내는 중을 따로 알린다
+        <p className="sr-only" role="status">
+          {reenter ? "저장하는 중이에요" : "로그인하는 중이에요"}
+        </p>
+      ) : null}
       {fields.length > 0 ? (
         <Button
           type="submit"
@@ -211,6 +217,8 @@ function FormNotice({ text }: { text: FormText }) {
   return (
     <p
       data-testid="login-card-text"
+      // 틀린 값은 바로 알리고, 안내는 고칠 때만 읽힌다
+      role={text.tone === "error" ? "alert" : undefined}
       className={
         text.tone === "error"
           ? "text-sm font-semibold text-destructive"
