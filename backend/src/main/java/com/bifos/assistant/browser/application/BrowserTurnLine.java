@@ -17,6 +17,8 @@ final class BrowserTurnLine {
     final Set<String> blocked = new HashSet<>();
     /** 로그인 시간이 지나 차례를 놓은 열쇠다. 사람이 그 카드에서 다시 손대면 줄 맨 앞에 선다 */
     final Set<String> lapsed = new HashSet<>();
+    /** 로그인 카드를 닫고 이어 가는 turn 에 자리를 넘기기를 기다리는 열쇠다. 다시 볼 때 끝난 것으로 보지 않는다 */
+    final Set<String> handingOver = new HashSet<>();
     /** 열쇠마다 마지막으로 청하거나 손댄 차례 번호다 */
     final Map<String, Long> touched = new HashMap<>();
     long changes;

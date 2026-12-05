@@ -18,7 +18,10 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
@@ -54,8 +57,8 @@ class HandoffLoginContinuation implements HeldContinuations {
     private final BackgroundTasks tasks;
     private final DeployIntake intake;
     private final HandoffLoginTurns loginTurns;
-    /** 대화가 바빠 미룬 이어 가기다. 대화마다 하나만 둔다. 같은 대화의 넘기기는 한 번에 하나만 열려 있다. */
-    private final Map<Long, Deferred> deferred = new ConcurrentHashMap<>();
+    /** 대화가 바쁘거나 배포 중이라 미룬 이어 가기다. 같은 대화에서 다른 사이트의 카드가 함께 미뤄질 수 있어 대화마다 미룬 순서대로 둔다. 큐는 맵의 그 칸을 잡고만 고친다. */
+    private final Map<Long, Deque<Deferred>> deferred = new ConcurrentHashMap<>();
 
 
     /** 미룬 이어 가기와 그것이 끝내 열리지 못했을 때 할 일이다. */
@@ -102,15 +105,18 @@ class HandoffLoginContinuation implements HeldContinuations {
         boolean started = false;
         try {
             TurnHandle handle = turns.open(user.id(), conversationId);
+            // 카드를 닫은 뒤 이어 가는 turn 의 루트 실행이 생길 때까지 카드를 띄운 실행의 브라우저 차례 자리를 붙잡는다
+            Optional<String> held = loginTurns.hold(user.id(), continuation.originExecutionId());
             try {
                 if (!continuation.close().getAsBoolean()) {
                     return HandoffCloseResult.ALREADY_CLOSED;
                 }
-                tasks.start("login-continuation-" + conversationId, () -> run(continuation, handle, admission));
+                tasks.start("login-continuation-" + conversationId, () -> run(continuation, handle, admission, held));
                 started = true;
                 return HandoffCloseResult.RESUMED;
             } finally {
                 if (!started) {
+                    held.ifPresent(key -> loginTurns.release(user.id(), key));
                     turns.close(handle);
                 }
             }
@@ -138,7 +144,7 @@ class HandoffLoginContinuation implements HeldContinuations {
             if (!deferrable(ex)) {
                 throw ex;
             }
-            deferred.put(continuation.conversationId(), new Deferred(continuation, onClosed));
+            defer(continuation.conversationId(), new Deferred(continuation, onClosed), false);
             // 넣는 사이에 turn 이 닫혔거나 받지 않기가 풀렸으면 다음 turn 을 정하는 자리가 이미 지나갔다. 도는 turn 이 없으면 한 번 더 연다.
             // 아직 바쁘거나 배포 중이면 start 가 그대로 다시 미룬다
             if (!turns.markOf(continuation.conversationId()).running()) {
@@ -155,26 +161,54 @@ class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
-    /** 미룬 이어 가기가 있으면 연다. 다시 바쁘거나 배포 중이면 다음 차례까지 그대로 둔다. 그 밖의 까닭으로 열지 못하면 카드를 띄우는 일을 부르고 버린다. */
+    /**
+     * 그 대화에 미룬 이어 가기가 있으면 미룬 순서대로 하나를 연다. 남은 것은 그 turn 이 닫힌 뒤 다음 차례에 연다. 그사이 카드가 닫힌 것은 건너뛴다. 다시 바쁘거나
+     * 배포 중이면 맨 앞에 되돌려 다음 차례까지 둔다. 그 밖의 까닭으로 열지 못하면 카드를 띄우는 일을 부르고 다음 것을 본다.
+     */
     @Override
     public boolean start(Long conversationId) {
-        Deferred waiting = deferred.remove(conversationId);
-        if (waiting == null) {
-            return false;
-        }
-        try {
-            return resume(waiting.continuation()) == HandoffCloseResult.RESUMED;
-        } catch (ApiException ex) {
-            if (deferrable(ex)) {
-                deferred.putIfAbsent(conversationId, waiting);
-                return true;
+        for (Deferred waiting = take(conversationId); waiting != null; waiting = take(conversationId)) {
+            try {
+                if (resume(waiting.continuation()) == HandoffCloseResult.RESUMED) {
+                    return true;
+                }
+                continue;
+            } catch (ApiException ex) {
+                if (deferrable(ex)) {
+                    defer(conversationId, waiting, true);
+                    return true;
+                }
+                log.warn("미룬 로그인 뒤 이어 가기를 열지 못했다 conversationId={} code={}", conversationId, ex.code());
+            } catch (RuntimeException ex) {
+                log.warn("미룬 로그인 뒤 이어 가기를 열지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
             }
-            log.warn("미룬 로그인 뒤 이어 가기를 열지 못했다 conversationId={} code={}", conversationId, ex.code());
-        } catch (RuntimeException ex) {
-            log.warn("미룬 로그인 뒤 이어 가기를 열지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
+            waiting.onClosed().run();
         }
-        waiting.onClosed().run();
         return false;
+    }
+
+
+    private void defer(Long conversationId, Deferred waiting, boolean first) {
+        deferred.compute(conversationId, (id, queue) -> {
+            Deque<Deferred> next = queue == null ? new ArrayDeque<>() : queue;
+            if (first) {
+                next.addFirst(waiting);
+            } else {
+                next.addLast(waiting);
+            }
+            return next;
+        });
+    }
+
+
+    /** 그 대화에서 가장 먼저 미룬 이어 가기를 꺼낸다. 비면 칸을 지운다. */
+    private Deferred take(Long conversationId) {
+        Deferred[] taken = new Deferred[1];
+        deferred.computeIfPresent(conversationId, (id, queue) -> {
+            taken[0] = queue.pollFirst();
+            return queue.isEmpty() ? null : queue;
+        });
+        return taken[0];
     }
 
 
@@ -193,7 +227,7 @@ class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
-    private void run(LoginContinuationRequest continuation, TurnHandle handle, Admission admission) {
+    private void run(LoginContinuationRequest continuation, TurnHandle handle, Admission admission, Optional<String> held) {
         Long conversationId = continuation.conversationId();
         try (admission) {
             chat.runContinuation(continuation.user(), conversationId, handle, continuation.text(), continuation.originExecutionId(),
@@ -210,6 +244,8 @@ class HandoffLoginContinuation implements HeldContinuations {
             events.publish(conversationId, ChatEvent.error(code.name(), RESUME_FAILED));
             notices.post(conversationId, RESUME_FAILED);
         } finally {
+            // 넘기기 전에 끝났으면 붙잡은 자리를 놓는다. 이미 넘겼으면 놓을 것이 없다
+            held.ifPresent(key -> loginTurns.release(continuation.user().id(), key));
             turns.close(handle);
         }
     }

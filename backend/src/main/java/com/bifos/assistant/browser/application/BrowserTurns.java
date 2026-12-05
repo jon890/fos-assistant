@@ -260,9 +260,23 @@ public class BrowserTurns {
             line.lapsed.remove(from);
             line.parking.remove(from);
             line.blocked.remove(from);
+            line.handingOver.remove(from);
             line.notifyAll();
         }
         granted.ifPresent(next -> publish(userId, next));
+    }
+
+
+    /** 로그인 카드를 닫고 이어 가는 turn 이 {@link #handOver} 로 물려받을 때까지 자리를 붙잡거나 놓는다. 붙잡은 열쇠는 {@link #refresh} 가 빼지 않는다. */
+    public void holdForHandOver(Long userId, String key, boolean held) {
+        BrowserTurnLine line = line(userId);
+        synchronized (line) {
+            if (!held) {
+                line.handingOver.remove(key);
+            } else if (inLine(line, key)) {
+                line.handingOver.add(key);
+            }
+        }
     }
 
 
@@ -290,8 +304,8 @@ public class BrowserTurns {
         keys.forEach(key -> states.put(key, stateOf(userId, key)));
         Optional<String> granted;
         synchronized (line) {
-            // 묻는 동안 다시 청하거나 손댄 열쇠의 답은 그 전 상태라 버린다. 이어 가 브라우저를 쓰는 열쇠를 옛 GONE 으로 놓지 않는다
-            states.keySet().removeIf(key -> line.touched.getOrDefault(key, 0L) > since);
+            // 묻는 동안 다시 청하거나 손댄 열쇠의 답은 그 전 상태라 버린다. 이어 가 브라우저를 쓰는 열쇠를 옛 GONE 으로 놓지 않는다. 넘기기를 기다리는 열쇠도 둔다
+            states.keySet().removeIf(key -> line.touched.getOrDefault(key, 0L) > since || line.handingOver.contains(key));
             Instant now = clock.instant();
             line.waiting.removeIf(key -> states.get(key) == HolderState.GONE);
             List<String> loggedIn = line.lapsed.stream().filter(key -> states.get(key) == HolderState.ACTIVE).toList();

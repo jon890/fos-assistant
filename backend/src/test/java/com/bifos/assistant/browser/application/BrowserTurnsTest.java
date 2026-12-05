@@ -146,6 +146,44 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("카드를 닫고 이어 가는 turn 이 생기기 전에 줄을 다시 봐도 붙잡은 자리는 기다리던 일에 넘기지 않고 이어 가는 turn 이 물려받는다")
+    void heldTurnSurvivesRefreshUntilHandOver() {
+        turns.request(USER, "turn:1", false);
+        turns.request(USER, "subtask:2", true);
+        turns.holdForHandOver(USER, "turn:1", true);
+        states.put("turn:1", HolderState.GONE);
+        turns.refresh(USER);
+
+        assertThat(turns.usable(USER, "turn:1")).as("붙잡은 동안은 끝난 것으로 보지 않는다").isTrue();
+        assertThat(granted).isEmpty();
+
+        turns.handOver(USER, "turn:1", "turn:5");
+        turns.refresh(USER);
+        assertThat(turns.usable(USER, "turn:5")).isTrue();
+        assertThat(turns.ahead(USER, "subtask:2")).contains(1);
+        assertThat(granted).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이어 가기가 자리를 넘기기 전에 끝나 붙잡은 자리를 놓으면 다시 볼 때 끝난 것으로 빼고 기다리던 일에 넘긴다")
+    void releasedHoldIsSettledOnRefresh() {
+        turns.request(USER, "turn:1", false);
+        turns.request(USER, "subtask:2", true);
+        turns.holdForHandOver(USER, "turn:1", true);
+        turns.holdForHandOver(USER, "turn:7", true);
+        states.put("turn:1", HolderState.GONE);
+
+        turns.holdForHandOver(USER, "turn:1", false);
+        turns.refresh(USER);
+
+        assertThat(turns.known(USER, "turn:1")).isFalse();
+        assertThat(turns.known(USER, "turn:7")).as("줄에 없는 열쇠는 붙잡지 않는다").isFalse();
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:2"));
+    }
+
+
+    @Test
     @DisplayName("기다리는 줄에 선 turn 의 자리는 이어 가는 turn 이 그대로 이어받는다")
     void continuationKeepsWaitingPlace() {
         turns.request(USER, "subtask:1", true);

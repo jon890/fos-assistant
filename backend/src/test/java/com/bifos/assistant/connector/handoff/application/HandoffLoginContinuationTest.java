@@ -87,10 +87,12 @@ class HandoffLoginContinuationTest {
     @DisplayName("실행 자리를 잡고 카드를 한 번 닫은 뒤 같은 대화에서 그 사이트 이름을 붙인 글로 카드가 있던 답을 이어 간다")
     void resumesConversationAfterClosingCard() {
         when(close.getAsBoolean()).thenReturn(true);
+        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of("turn:5"));
 
         assertThat(continuation.resume(login(HandoffNeed.LOGIN))).isEqualTo(HandoffCloseResult.RESUMED);
-        var order = inOrder(turns, close);
+        var order = inOrder(turns, loginTurns, close);
         order.verify(turns).open(OWNER.id(), CONVERSATION_ID);
+        order.verify(loginTurns).hold(OWNER.id(), ORIGIN_ID);
         order.verify(close).getAsBoolean();
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
         verify(tasks).start(anyString(), task.capture());
@@ -105,6 +107,7 @@ class HandoffLoginContinuationTest {
         verify(loginTurns).continued(OWNER.id(), ORIGIN_ID, 42L);
         verify(events).publish(CONVERSATION_ID, started);
         assertThat(admissions).as("이어 가기가 끝나면 배포 입장권을 닫는다").hasValue(0);
+        verify(loginTurns).release(OWNER.id(), "turn:5");
     }
 
 
@@ -166,8 +169,11 @@ class HandoffLoginContinuationTest {
     @Test
     @DisplayName("다른 요청이 먼저 카드를 닫았으면 실행 자리를 놓고 작업을 이어 가지 않는다")
     void releasesSlotWithoutRepeatingClosedCard() {
+        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of("turn:5"));
+
         assertThat(continuation.resume(login(HandoffNeed.LOGIN))).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
         verify(turns).close(handle);
+        verify(loginTurns).release(OWNER.id(), "turn:5");
         assertThat(admissions).as("배포 입장권").hasValue(0);
         verifyNoInteractions(chat, tasks);
     }
@@ -256,6 +262,62 @@ class HandoffLoginContinuationTest {
         verify(announce).run();
         verifyNoInteractions(close);
         assertThat(continuation.conversations()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("같은 대화에서 다른 사이트의 이어 가기가 함께 미뤄지면 덮어쓰지 않고 미룬 순서대로 turn 마다 하나씩 연다")
+    void keepsEveryDeferredContinuationOfConversation() {
+        when(turns.open(OWNER.id(), CONVERSATION_ID))
+            .thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"))
+            .thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"))
+            .thenReturn(handle);
+        when(turns.markOf(CONVERSATION_ID)).thenReturn(new TurnMark(true, null));
+        BooleanSupplier otherClose = mock(BooleanSupplier.class);
+        when(close.getAsBoolean()).thenReturn(true);
+        when(otherClose.getAsBoolean()).thenReturn(true);
+        Runnable announce = mock(Runnable.class);
+        LoginContinuationRequest other = new LoginContinuationRequest(
+            OWNER, CONVERSATION_ID, 6L, HandoffLoginContinuation.doneText("다른 쇼핑", HandoffNeed.LOGIN), otherClose);
+
+        assertThat(continuation.resumeWhenIdle(login(HandoffNeed.LOGIN), announce)).isTrue();
+        assertThat(continuation.resumeWhenIdle(other, announce)).isTrue();
+
+        assertThat(continuation.start(CONVERSATION_ID)).isTrue();
+        verify(close).getAsBoolean();
+        verifyNoInteractions(otherClose);
+        assertThat(continuation.conversations()).as("남은 것은 다음 turn 을 정할 때 연다").containsExactly(CONVERSATION_ID);
+
+        assertThat(continuation.start(CONVERSATION_ID)).isTrue();
+        verify(otherClose).getAsBoolean();
+        assertThat(continuation.conversations()).isEmpty();
+        verifyNoInteractions(announce);
+    }
+
+
+    @Test
+    @DisplayName("미룬 이어 가기 가운데 그사이 카드가 닫힌 것은 건너뛰고 다음 것을 연다")
+    void skipsDeferredContinuationWhoseCardClosed() {
+        when(turns.open(OWNER.id(), CONVERSATION_ID))
+            .thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"))
+            .thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"))
+            .thenReturn(handle);
+        when(turns.markOf(CONVERSATION_ID)).thenReturn(new TurnMark(true, null));
+        BooleanSupplier otherClose = mock(BooleanSupplier.class);
+        when(otherClose.getAsBoolean()).thenReturn(true);
+        Runnable announce = mock(Runnable.class);
+        LoginContinuationRequest other = new LoginContinuationRequest(
+            OWNER, CONVERSATION_ID, 6L, HandoffLoginContinuation.doneText("다른 쇼핑", HandoffNeed.LOGIN), otherClose);
+        continuation.resumeWhenIdle(login(HandoffNeed.LOGIN), announce);
+        continuation.resumeWhenIdle(other, announce);
+
+        assertThat(continuation.start(CONVERSATION_ID)).isTrue();
+
+        verify(close).getAsBoolean();
+        verify(otherClose).getAsBoolean();
+        verify(tasks).start(anyString(), any());
+        assertThat(continuation.conversations()).isEmpty();
+        verifyNoInteractions(announce);
     }
 
 
