@@ -38,10 +38,11 @@ public final class WithheldToolContent {
 
     /**
      * 「내 브라우저」 의 탭 도구다. 결과와 인자에 탭 제목과 주소, 화면 글, 넣을 글, 화면 사진의 캐시 경로가 들어 있다(docs/features/browser/agent-browser/spec.md 의
-     * REQ8). 도구 줄에는 서버가 적은 사이트 이름만 남는다({@code BrowserToolSites}).
+     * REQ8). 도구 줄에는 서버가 적은 사이트 이름만 남는다({@code BrowserToolSites}). {@code browser_turn_wait} 는 탭을 다루지 않지만 같은 줄에 앞에 선
+     * 건수를 적으려고 함께 둔다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」).
      */
     public static final List<String> BROWSER_TOOLS = List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open",
-        "browser_page_act", "browser_page_screenshot", "browser_page_click", "service_connect");
+        "browser_page_act", "browser_page_screenshot", "browser_page_click", "service_connect", "browser_turn_wait");
 
 
     /** 「내 브라우저」 탭 도구인가. */

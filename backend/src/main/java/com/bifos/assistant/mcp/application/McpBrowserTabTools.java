@@ -458,7 +458,7 @@ public class McpBrowserTabTools {
     private Optional<Map<String, Object>> off(McpCaller caller) {
         AgentControlStatus status = control.status(caller.user());
         if (status.allowed()) {
-            return Optional.empty();
+            return access.turn(caller); // 쓸 수 있으면 사용자마다 한 건씩 쓰는 차례를 청한다(multi-task-card 「브라우저 차례(PR3)」)
         }
         return Optional.of(McpToolService.jsonFailure(access.refusal(caller, status), ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT))));
     }

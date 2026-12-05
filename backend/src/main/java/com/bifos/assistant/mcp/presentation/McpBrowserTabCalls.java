@@ -6,6 +6,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import java.util.ArrayList;
@@ -35,15 +36,18 @@ public class McpBrowserTabCalls {
     static final String CLICK = McpBrowserTabTools.CLICK;
     /** 대화에서 부탁한 사이트 연결이다. 사람이 볼 카드를 띄우므로 먼저 살펴보기 트리에서는 받지 않는다({@link #NAMES} 밖). */
     static final String CONNECT = McpServiceConnectTool.NAME;
+    /** 브라우저 차례를 기다린다. 화면을 다루지 않으므로 먼저 살펴보기 트리에서도 받는다. */
+    static final String TURN_WAIT = McpBrowserTurnWaitTool.NAME;
     /**
      * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록, 읽기, 사진은 화면을 바꾸지 않고, 열기, 닫기, 쓰기가 아닌 누르기는 승인
      * 없이 한다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
      */
-    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT, CLICK);
+    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT, CLICK, TURN_WAIT);
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final int MAX_TAB_ID = 64;
     private final McpBrowserTabTools tools;
     private final McpServiceConnectTool connects;
+    private final McpBrowserTurnWaitTool turnWait;
 
 
     Map<String, Object> tabs(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -51,6 +55,14 @@ public class McpBrowserTabCalls {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, tools.list(caller));
+    }
+
+
+    Map<String, Object> turnWait(McpCaller caller, JsonNode id, JsonNode arguments) {
+        if (arguments != null && !arguments.isEmpty()) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        return response(id, turnWait.await(caller));
     }
 
 
