@@ -296,8 +296,8 @@ paths:
                 connectionUpdatedAt:
                   type: string
                   maxLength: 40
-                  pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3}|\.\d{6})?Z$
-                  description: Instant 의 toString 과 같은 정규 형식이다. 마이크로초 단위까지만 쓰고, 뒤쪽의 불필요한 0(예 .000Z)과 존재하지 않는 날짜는 거절한다
+                  pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.(?!000Z)\d{3}|\.\d{3}(?!000Z)\d{3})?Z$
+                  description: Instant 의 toString 과 같은 정규 형식이다. 마이크로초 단위까지만 쓰고 불필요한 소수부(예 .000Z)는 패턴이 거절한다. 달력에 없는 날짜(2월 30일)는 패턴으로 막지 않고 서버가 Instant 로 읽어 toString 과 같은지 확인해 거절한다
                 manifestSha256:
                   type: string
                   pattern: ^[0-9a-f]{64}$
@@ -308,14 +308,14 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 64
-                  pattern: \S
-                  description: 공백만 있는 문자열과 제어 문자는 거절한다
+                  pattern: '^[^\u0000-\u001f\u007f-\u009f]*[^ \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$'
+                  description: 서버는 Java 의 공백(줄바꿈 없는 공백 U+00A0 은 공백이 아니다)만 있는 문자열과 ISO 제어 문자(U+0000 에서 U+001F, U+007F 에서 U+009F)를 거절한다
                 connectorId:
                   type: string
                   minLength: 1
                   maxLength: 64
-                  pattern: \S
-                  description: 공백만 있는 문자열과 제어 문자는 거절한다
+                  pattern: '^[^\u0000-\u001f\u007f-\u009f]*[^ \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$'
+                  description: 서버는 Java 의 공백(줄바꿈 없는 공백 U+00A0 은 공백이 아니다)만 있는 문자열과 ISO 제어 문자(U+0000 에서 U+001F, U+007F 에서 U+009F)를 거절한다
               description: 본문은 4096 바이트까지고 중복 키, 추가 키, 뒤따르는 JSON, 제어 문자를 서버가 거절한다.
   /internal/connector-relay/{token}:
     get:
