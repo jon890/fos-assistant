@@ -314,6 +314,30 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("두 고침이 서로를 기다리게 바꾸면 뒤 고침은 최신 줄로 순환을 보고 거절해 일이 멈춰 남지 않는다")
+    void refusesRedoThatMakesCycleWithEarlierRedo() {
+        AgentExecution origin = originTurn();
+        Long workId = works.create(dad, origin, "cycle", List.of(step("a", held("[C1]"), List.of()), step("b", held("[C2]"), List.of())), null)
+            .workId();
+        Long a = row(workId, 0).id();
+        Long b = row(workId, 1).id();
+
+        WorkCreated first = works.create(dad, origin, "cycle-1",
+            List.of(new WorkStep("a2", "[C1b] 이름", WORKER, "[C1b] 를 한다", List.of(), List.of(b), a)), workId);
+        WorkCreated second = works.create(dad, origin, "cycle-2",
+            List.of(new WorkStep("b2", "[C2b] 이름", WORKER, "[C2b] 를 한다", List.of(), List.of(a), b)), workId);
+
+        assertThat(first.accepted()).as("결과: %s", first).isTrue();
+        assertThat(second.refusal()).isEqualTo(Refusal.INVALID_STEPS);
+        assertThat(second.detail()).contains("순환");
+        assertThat(row(workId, 1).dependsOn()).isEmpty();
+        assertThat(store.name(row(workId, 1))).isEqualTo("[C2] 이름");
+        release("[C1]");
+        release("[C2]");
+    }
+
+
     private static WorkStep redo(String key, String mark, Long subtaskId, List<String> after) {
         return new WorkStep(key, mark + " 이름", WORKER, mark + " 를 한다", new ArrayList<>(after), List.of(), subtaskId);
     }

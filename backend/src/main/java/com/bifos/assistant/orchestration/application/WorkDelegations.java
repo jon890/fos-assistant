@@ -19,7 +19,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -120,7 +119,6 @@ public class WorkDelegations {
                 throw refused(Refusal.TOO_MANY_STEPS,
                     "일 하나의 하위 작업은 " + MAX_STEPS + "개까지다. 하위 작업을 더 크게 묶어 다시 나눈다");
             }
-            requireAcyclic(target, steps);
             Plan plan = planOf(user, steps, order);
             if (target.workId() == null) {
                 Long created = scheduler.create(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news());
@@ -132,12 +130,12 @@ public class WorkDelegations {
             // 다시 줄 선 줄이 옛 넘기기와 승인을 정리하기 전에 시작하면 정리가 새 시도의 것까지 닫는다. 정리가 끝날 때까지 시작을 붙잡는다
             scheduler.holdStart(held);
             try {
-                WorkSaved saved = edit(user.id(), target.workId(), createKey, plan.news(), plan.redoes(), resets);
+                WorkSaved saved = edit(user.id(), target.workId(), createKey, plan.news(), plan.redoes());
                 if (saved.refusal() != null) {
                     throw refused(saved.refusal(), switch (saved.refusal()) {
                         case WORK_FINISHED -> "이 일은 이미 끝났다. work_id 없이 새 일로 맡긴다";
                         case APPROVED_RUNNING -> "고치려는 하위 작업에서 사용자가 승인한 작업이 돌고 있다. 끝난 뒤 다시 부른다";
-                        default -> "그만둔 하위 작업은 고칠 수 없다. agent_status 로 번호를 다시 읽고 새 하위 작업으로 더한다";
+                        default -> "고치는 사이 이 일의 하위 작업이 바뀌었다(그만뒀거나 앞뒤가 순환한다). agent_status 로 번호를 다시 읽고 고친다";
                     });
                 }
                 scheduler.cleanUpStopped(user.id(), saved.stopped());
@@ -288,30 +286,6 @@ public class WorkDelegations {
     }
 
 
-    /** 이 요청이 끝난 뒤의 앞뒤 관계에 순환이 없는지 본다. 이 일의 줄과 이 요청의 줄을 함께 본다. */
-    private static void requireAcyclic(Target target, List<WorkStep> steps) {
-        Map<String, Long> redoOf = new HashMap<>();
-        steps.stream().filter(step -> step.replaces() != null).forEach(step -> redoOf.put(step.key(), step.replaces()));
-        Map<String, List<String>> edges = new HashMap<>();
-        Set<Long> redone = new HashSet<>(redoOf.values());
-        for (DelegatedSubtask row : target.rows()) {
-            if (row.status() != SubtaskStatus.STOPPED && !redone.contains(row.id())) {
-                edges.put("#" + row.id(), row.dependsOn().stream().map(id -> "#" + id).toList());
-            }
-        }
-        for (WorkStep step : steps) {
-            String node = step.replaces() == null ? "key:" + step.key() : "#" + step.replaces();
-            List<String> to = new ArrayList<>();
-            step.afterKeys().forEach(key -> to.add(redoOf.containsKey(key) ? "#" + redoOf.get(key) : "key:" + key));
-            step.afterSubtasks().forEach(id -> to.add("#" + id));
-            edges.put(node, to);
-        }
-        if (SubtaskOrder.hasCycle(edges)) {
-            throw refused(Refusal.INVALID_STEPS, CYCLE);
-        }
-    }
-
-
     /** 다시 하는 줄의 뒤에 이어져 함께 다시 하는 줄이다(스펙 REQ7). 이 요청이 직접 고치는 줄과 그만둔 줄은 뺀다. */
     private static Set<Long> resetsOf(Target target, List<WorkStep> steps) {
         Set<Long> redone = new HashSet<>();
@@ -386,11 +360,10 @@ public class WorkDelegations {
      * 하나라 그 사이 일이 마무리되어 결과 답이 먼저 열리지 않는다. 다시 하는 줄과 그 뒤에 이어지는 줄은 끝났어도 처음 시작처럼 다시 줄 선다. 도는 실행을
      * 멈추고 남은 넘기기와 승인을 정리하는 일은 부르는 쪽이 잠금 밖에서 한다.
      *
-     * @param resets 다시 하는 줄의 뒤에 이어져 함께 다시 하는 줄. 지시는 그대로다
      * @return {@code stopped} 는 정리할 줄(다시 하는 줄과 함께 다시 하는 줄)과 그 가운데 도는 실행이다. 마무리했거나 그만둔 일이면
      * {@code WORK_FINISHED}, 정리할 줄에서 승인한 실행이 돌면 {@code APPROVED_RUNNING} 이고 아무것도 바꾸지 않는다
      */
-    private WorkSaved edit(Long userId, Long workId, String createKey, List<NewSubtask> steps, List<SubtaskRedo> redoes, Collection<Long> resets) {
+    private WorkSaved edit(Long userId, Long workId, String createKey, List<NewSubtask> steps, List<SubtaskRedo> redoes) {
         if (!steps.isEmpty()) {
             Subtasks.requireOrdered(steps);
         }
@@ -406,12 +379,14 @@ public class WorkDelegations {
                     return WorkSaved.refused(Refusal.WORK_FINISHED);
                 }
                 Map<Long, DelegatedSubtask> byId = rows.stream().collect(Collectors.toMap(DelegatedSubtask::id, Function.identity()));
-                if (redoes.stream().anyMatch(redo -> byId.get(redo.subtaskId()).status() == SubtaskStatus.STOPPED)) {
+                // 잠금 밖에서 본 줄은 그사이 다른 고침이 바꿨을 수 있다. 그만둔 줄과 순환을 최신 줄로 다시 본다(rule-68)
+                if (redoes.stream().anyMatch(redo -> byId.get(redo.subtaskId()).status() == SubtaskStatus.STOPPED)
+                    || SubtaskOrder.hasCycle(edgesAfter(rows, steps, redoes))) {
                     return WorkSaved.refused(Refusal.INVALID_STEPS);
                 }
                 Set<Long> touched = new LinkedHashSet<>();
                 redoes.forEach(redo -> touched.add(redo.subtaskId()));
-                touched.addAll(resets);
+                redoes.forEach(redo -> touched.addAll(SubtaskOrder.withDependents(rows, redo.subtaskId())));
                 touched.removeIf(id -> !byId.containsKey(id) || byId.get(id).status() == SubtaskStatus.STOPPED);
                 if (!touched.isEmpty() && waits.lockForStop(userId, touched)) {
                     return WorkSaved.refused(Refusal.APPROVED_RUNNING);
@@ -452,6 +427,30 @@ public class WorkDelegations {
                 .map(row -> new WorkSaved(row.workId(), store.savedIds(createKey, row.workId()), WorkSaved.NONE, null))
                 .orElseThrow(() -> ex);
         }
+    }
+
+
+    /** 이 요청을 저장한 뒤의 앞뒤 관계다. 그만둔 줄은 빼고, 고친 줄은 새 관계로, 새 줄은 {@code new:<순번>} 으로 둔다. */
+    private static Map<String, List<String>> edgesAfter(List<DelegatedSubtask> rows, List<NewSubtask> steps, List<SubtaskRedo> redoes) {
+        Map<String, List<String>> edges = new HashMap<>();
+        Set<Long> redone = new HashSet<>();
+        redoes.forEach(redo -> redone.add(redo.subtaskId()));
+        rows.stream()
+            .filter(row -> row.status() != SubtaskStatus.STOPPED && !redone.contains(row.id()))
+            .forEach(row -> edges.put("#" + row.id(), row.dependsOn().stream().map(id -> "#" + id).toList()));
+        for (int index = 0; index < steps.size(); index++) {
+            edges.put("new:" + index, targets(steps.get(index).after(), steps.get(index).afterExisting()));
+        }
+        redoes.forEach(redo -> edges.put("#" + redo.subtaskId(), targets(redo.afterNew(), redo.afterExisting())));
+        return edges;
+    }
+
+
+    private static List<String> targets(List<Integer> afterNew, List<Long> afterExisting) {
+        List<String> to = new ArrayList<>();
+        afterNew.forEach(index -> to.add("new:" + index));
+        afterExisting.forEach(id -> to.add("#" + id));
+        return to;
     }
 
 
