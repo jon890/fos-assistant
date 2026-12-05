@@ -1,9 +1,14 @@
 ## ADR-20261204 / handoff-panel: 화면 넘기기는 새 창 대신 대화 옆 패널의 "내 브라우저" 탭에서 풀고, 패널은 사람이 열 때만 열린다
 
+- **status**: `superseded`
+
+**전체 대체** (2026-12-05). 현행 결정은 아래에서 확인한다.
+
+- [ADR-20261204 / handoff-in-card](../ADR-20261204-handoff-in-card.md) — 넘기기 원격 화면을 카드 자리에서 펼치는 것과 펼치는 때
+
 - **Date**: 2026-12-04
-- **status**: `accepted`
 - **decision-type**: `architecture`
-- 이전 기록: [ADR-20261112 / handoff-drawer](archive/ADR-20261112-handoff-drawer.md)
+- 이전 기록: [ADR-20261112 / handoff-drawer](ADR-20261112-handoff-drawer.md)
 
 ### 결정
 
@@ -13,14 +18,14 @@
 
 패널의 "다 했어요" 가 패널을 닫고 정해 둔 글을 보낸다. 넘긴 탭의 주소가 바뀌면 끝났는지 묻기만 하고 보내지 않는다.
 
-로그인과 연결 칸의 넘기기는 이 패널이 아니라 그 실행의 답 아래 카드가 맡는다([대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md)).
+로그인과 연결 칸의 넘기기는 이 패널이 아니라 그 실행의 답 아래 카드가 맡는다([대화 안 로그인 설계](../../../../docs/features/browser/in-chat-login/design.md)).
 
 ### 이유와 결과
 
-새 창으로 넘어가 풀고 돌아와 "다 했어요" 를 찾는 사이에 사용자가 할 일을 놓쳤고, 휴대폰에서는 창을 오가기 어려웠다(사용자 2026-11-12). 넘기기의 서버 계약(결과 모양, 닫는 조건)은 [ADR-20261111 / connector-handoff](../../../docs/adr/ADR-20261111-connector-handoff.md) 그대로 두고 사람이 돕는 자리만 바꿨다.
+새 창으로 넘어가 풀고 돌아와 "다 했어요" 를 찾는 사이에 사용자가 할 일을 놓쳤고, 휴대폰에서는 창을 오가기 어려웠다(사용자 2026-11-12). 넘기기의 서버 계약(결과 모양, 닫는 조건)은 [ADR-20261111 / connector-handoff](../../../../docs/adr/ADR-20261111-connector-handoff.md) 그대로 두고 사람이 돕는 자리만 바꿨다.
 
 화면 가운데 모달은 대화와 답을 가려 모델이 쓴 사정을 읽으며 풀 수 없어 기각했다. 패널 전용 화면 부품은 입력 변환과 다시 열기를 두 벌로 갖게 되어, `BrowserScreen` 에 선택 속성만 더했다. 주소가 바뀌면 바로 보내는 안은 2단계 인증처럼 중간에 주소가 바뀌는 화면에서 잘못 이어 가서 기각했다.
 
 대가로 주소가 그대로인 보안 확인은 "다 했어요" 를 직접 눌러야 한다. 같은 대화를 여러 창에서 보면 마지막에 연 창이 화면을 가지고, 밀린 창은 다른 창에서 화면을 열었다고 보인다.
 
-현재 동작은 [사람이 도와야 하는 지점](../../../docs/features/browser/user-browser/README.md) 의 "대화 위 화면" 이 갖고, [패널 화면](../../src/components/chat/handoff-browser.tsx) 과 `web/test/browser/handoff-card.spec.ts` 가 지킨다.
+현재 동작은 [사람이 도와야 하는 지점](../../../../docs/features/browser/user-browser/README.md) 의 "대화 위 화면" 이 갖고, 패널 화면(`handoff-browser.tsx`, 지금은 없다) 과 `web/test/browser/handoff-card.spec.ts` 가 지킨다.

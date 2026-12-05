@@ -1,0 +1,175 @@
+import { expect, test } from "./fixtures.ts";
+import { fakeScreen } from "./fake-screen.ts";
+import { progressLine } from "./helpers.ts";
+import type {
+  Page,
+  Route,
+} from "../../node_modules/@playwright/test/index.js";
+
+const HANDOFF = {
+  handoffId: "0190f5b4-0000-7000-8000-0000000000cc",
+  connectorId: "naver-shopping",
+  connectorTitle: "네이버 쇼핑",
+  need: "DEVICE_CHECK",
+  tab: "ABCDEF0123456789",
+  createdAt: "2026-11-10T00:00:00Z",
+};
+
+function action(index: number, title = "메모 쓰기") {
+  return {
+    actionId: `2f0e0d0c-0b0a-4908-8706-0504030201${String(index).padStart(2, "0")}`,
+    connectorId: "demo-notes",
+    toolName: `write_note_${index}`,
+    title,
+    risk: "WRITE",
+    status: "PENDING",
+    argsJson: JSON.stringify({ title: "장보기" }),
+    resultText: null,
+    errorCode: null,
+    createdAt: "2026-11-10T00:00:00Z",
+    expiresAt: "2026-11-11T00:00:00Z",
+    grantAllowed: true,
+    hiddenArgs: false,
+  };
+}
+
+async function createConversation(page: Page): Promise<string> {
+  const created = await page.request.post("/api/chat", {
+    data: { text: `대화 흐름 진입 ${Date.now()}`, agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  return ((await created.json()) as { conversationId: string }).conversationId;
+}
+
+/** 넘기기와 승인 줄 읽기를 대역한다. `state` 가 바뀌면 다음 읽기가 그 목록을 준다. */
+async function routeTodo(
+  page: Page,
+  conversationId: string,
+  state: { handoffs: unknown[]; actions: unknown[] },
+) {
+  const base = `**/api/chat/conversations/${conversationId}`;
+  await page.route(`${base}/handoffs`, (route: Route) =>
+    route.fulfill({ json: state.handoffs }),
+  );
+  await page.route(`${base}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: state.actions }),
+  );
+  // 카드 단추의 닫기다. 처음 닫은 요청이라 「다 했어요」 는 이어 가는 글을 보내게 답한다.
+  await page.route(`${base}/handoffs/*/close`, (route: Route) =>
+    route.fulfill({
+      json: {
+        result:
+          route.request().postDataJSON()?.outcome === "STOP"
+            ? "STOPPED"
+            : "CONTINUE",
+      },
+    }),
+  );
+}
+
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("승인과 넘기기는 대화 흐름에만 보이고, 대화에 옆 패널과 「할 일」 단추가 없다", async ({
+  page,
+}) => {
+  await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  const state = { handoffs: [HANDOFF] as unknown[], actions: [action(0)] };
+  await routeTodo(page, conversationId, state);
+  await page.goto(`/chat/${conversationId}`);
+
+  // 처음 열 때 이미 있던 승인과 넘기기는 띄운 답이 화면에 없어 대화 맨 아래에 보인다(chat-flow-only spec REQ1).
+  const summary = progressLine(page);
+  const scroll = page.getByTestId("message-scroll");
+  await expect(summary).toHaveText("확인할 일 2건");
+  await expect(scroll.getByTestId("approval-card")).toHaveCount(1);
+  await expect(scroll.getByTestId("handoff-card")).toHaveCount(1);
+  // 휴대폰 위 막대와 넓은 화면 머리 줄에 「할 일」 단추가 없고 옆 패널도 없다(todo-screen spec REQ6).
+  await expect(page.getByTestId("todo-entry")).toHaveCount(0);
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+
+  // 한 줄을 누르면 대화 흐름의 맨 위 카드로 간다(chat-flow-only spec REQ5).
+  await summary.click();
+  await expect(scroll.getByTestId("approval-card")).toBeInViewport();
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+});
+
+test("이 대화의 승인 알림으로 들어오면 대화의 승인 카드로 가고 주소에서 표시를 지운다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  await routeTodo(page, conversationId, { handoffs: [], actions: [action(0)] });
+  await page.goto(`/chat/${conversationId}?todo=open`);
+
+  const card = page.getByTestId("message-scroll").getByTestId("approval-card");
+  await expect(card).toContainText("메모 쓰기");
+  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  await expect(card).toBeInViewport();
+});
+
+test("기다리는 일이 없는 대화에 승인 알림으로 들어오면 대화만 연다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  await routeTodo(page, conversationId, { handoffs: [], actions: [] });
+  await page.goto(`/chat/${conversationId}?todo=open`);
+
+  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  await expect(progressLine(page)).toHaveCount(0);
+});
+
+test("대화 흐름의 넘기기 카드 「다 했어요」 는 사이트 이름을 붙인 정해 둔 글을 보낸다", async ({
+  page,
+}) => {
+  await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  const state = { handoffs: [HANDOFF] as unknown[], actions: [action(0)] };
+  await routeTodo(page, conversationId, state);
+  await page.goto(`/chat/${conversationId}`);
+  const done = page
+    .getByTestId("handoff-card")
+    .getByRole("button", { name: "다 했어요", exact: true });
+  // 카드가 그려진 뒤 다음 읽기에서 빠지게 한다. 먼저 비우면 첫 읽기가 빈 목록을 받아 카드가 그려지지 않는다.
+  await expect(done).toBeVisible();
+  state.handoffs = [];
+  await done.click();
+
+  await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
+    "[네이버 쇼핑] 「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
+  );
+});
+
+test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「사지 않을래요」 를 보이고, 「사지 않을래요」 는 카드만 닫고 글을 보내지 않는다", async ({
+  page,
+}) => {
+  await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  const payment = {
+    ...HANDOFF,
+    need: "PAYMENT",
+    finalAmountKrw: 3300,
+    expectedTotalKrw: 3300,
+  };
+  const state = { handoffs: [payment] as unknown[], actions: [action(0)] };
+  await routeTodo(page, conversationId, state);
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
+  await expect(card.getByRole("button", { name: "결제했어요" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "다 했어요" })).toHaveCount(0);
+  const sent = await page.getByTestId("user-message").count();
+  state.handoffs = [];
+  const closed = page.waitForResponse((response) =>
+    response.url().endsWith("/close"),
+  );
+  await card.getByRole("button", { name: "사지 않을래요" }).click();
+
+  // 그만두는 글은 서버의 알림 줄이 남긴다. 화면은 비서에게 글을 보내지 않는다.
+  expect((await closed).request().postDataJSON()).toEqual({ outcome: "STOP" });
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId("user-message")).toHaveCount(sent);
+});
