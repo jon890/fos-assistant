@@ -12,7 +12,7 @@
 | [ADR-087](ADR-087-같은-도구의-승인-줄은-묶음으로-보이고-상시-허락을-줄-수-있는-줄만-한꺼번에-승인한다.md) | 같은 도구의 승인 줄은 묶음으로 보이고 상시 허락을 줄 수 있는 줄만 한꺼번에 승인한다 | Accepted. ADR-050 의 승인 카드에 화면 쪽 조건을 더한다 |
 | [ADR-20261117 / dev-docs-image](ADR-20261117-dev-docs-image.md) | 개발 문서는 배포 커밋의 문서 폴더를 웹 이미지에 복사해 읽기 전용으로 보인다 | Accepted |
 | [ADR-20261203 / warm-palette](ADR-20261203-warm-palette.md) | 화면 색은 따뜻한 동반자로 바꾸고 주색을 사람 말풍선에도 쓴다 | Accepted |
-| [ADR-20261204 / handoff-in-card](ADR-20261204-handoff-in-card.md) | 화면 넘기기의 원격 화면은 그 넘기기 카드 자리에서 펼치고 한 번에 하나만 펼친다 | Accepted. [ADR-20261111 / connector-handoff](../../../docs/adr/ADR-20261111-connector-handoff.md) 의 카드가 새 창을 여는 부분을 대체한다 |
+| [ADR-20261204 / handoff-in-card](ADR-20261204-handoff-in-card.md) | 화면 넘기기의 원격 화면은 그 넘기기 카드 자리에서 펼치고, 넘기기 화면은 한 번에 하나만 펼친다 | Accepted. [ADR-20261111 / connector-handoff](../../../docs/adr/ADR-20261111-connector-handoff.md) 의 카드가 새 창을 여는 부분을 대체한다 |
 | [ADR-20261204 / motion-tokens](ADR-20261204-motion-tokens.md) | 화면의 움직임은 길이 셋과 곡선 둘의 토큰으로 두고, 줄인 움직임 설정은 한곳의 규칙이 따른다 | Accepted |
 | [ADR-20261204 / no-side-panel](ADR-20261204-no-side-panel.md) | 대화 옆 할 일 패널을 없애고, 일은 대화 흐름에서 하고 할 일과 끝난 일은 메인 내비게이션 "할 일" 화면에서 본다 | Accepted. `connector-policy.md` 의 승인 영역 40% 규칙을 대체한다 |
 | [ADR-20261204 / semantic-colors](ADR-20261204-semantic-colors.md) | 상태는 의미 색과 아이콘을 함께 써서 보이고 색만으로 뜻을 전하지 않는다 | Accepted |
