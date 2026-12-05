@@ -271,8 +271,8 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 
 | 경우 | `output` 에 드는 글 |
 | --- | --- |
-| 여유 비율에 닿아 막음 | `Claude plan limit reached: ...` 와 `The plan limit resets at <UTC ISO 시각>.` |
-| 사용량을 알 수 없어 막음 | `Could not check whether this Claude account is drawing paid extra usage ...` |
+| 여유 비율에 닿아 막음. ask 와 stop 만 해당한다. 지금 선언은 notify 라 실측이 이 글을 만들지 않는다 | `Claude plan limit reached: ...` 와 `The plan limit resets at <UTC ISO 시각>.` |
+| 사용량을 알 수 없어 막음. ask 와 stop 만 해당한다. notify 는 이 조회로 거절하지 않는다 | `Could not check whether this Claude account is drawing paid extra usage ...` |
 | 세션 한도 | `... rate-limited every one of 3 attempts ...` 와 `Provider said: HTTP 429: ...` |
 | 결제 | `Billing or credits exhausted: HTTP 402: ...` |
 | 인증 | `... rejected your sign-in ...` 와 `Provider said: HTTP 401: ...` |
@@ -283,7 +283,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 토큰 없는 profile 의 글은 쓸 수 없음(`UNAVAILABLE`)으로 나눈다. 데이터베이스에 토큰이 있는데 profile 에 아직 쓰이지 않은 경우라 다시 쓰기가 고친다.
 `couldn't connect` 글은 Hermes 공통 `gateway.errors.no_credentials` 안내다. `gateway/run_turn_runner.py` 의 `_resolution_failure_reply` 가 provider 를 만들지 못한 실패를 원인과 상관없이 이 글로 바꾸므로, CLI 없음과 플러그인 없음 말고 다른 로그인 문제도 같은 글이다. 그래서 원인을 가리지 못한 연결 실패(`CONNECT_FAILED`)로 나누고 다시 쓰기와 관리자 알림을 연결하지 않는다.
 
-지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/claude_subscription_live/run.py`)이 한도, 결제, 인증, 쓸 수 없음의 실제 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`tools/delegate_tool_routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
+지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/claude_subscription_live/run.py`)이 한도에 가까워도 요청을 보내고, 사용량 답이 없어도 요청을 보내고, 한도, 결제, 인증, 쓸 수 없음의 실제 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`tools/delegate_tool_routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
 
 ### 대시보드 plugin 이 기대는 내부 지점
 
