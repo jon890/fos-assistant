@@ -61,19 +61,19 @@ export type NotificationEvent = {
 };
 
 /**
- * 알림에서 들어와 화면 넘기기 패널을 열라는 주소 검색어다. 값은 넘기기가 생긴 대화의 번호이고, 번호를 모르는 옛 주소는 `open` 이다.
- * 기본 대화는 자기 넘기기면 「내 브라우저」 탭을, 보관함 대화의 넘기기면 그것이 보이는 「할 일」 탭을 연다(`handoffEntry`).
+ * 알림에서 들어와 화면 넘기기 카드로 가라는 주소 검색어다. 값은 넘기기가 생긴 대화의 번호이고, 번호를 모르는 옛 주소는 `open` 이다.
+ * 기본 대화는 자기 넘기기면 가장 최근 넘기기 카드로 가서 그 자리에 원격 화면을 펼치고, 보관함 대화의 넘기기면 대화 맨 아래 그 대화 줄로 간다(`handoffEntry`).
  */
 export const HANDOFF_ENTRY_PARAM = "handoff";
 export const HANDOFF_ENTRY_OPEN = "open";
-/** 승인 알림에서 들어와 「할 일」 탭을 열라는 주소 검색어다. 값은 `HANDOFF_ENTRY_OPEN` 과 같은 `open` 이다. */
+/** 승인 알림에서 들어와 대화 흐름의 맨 위 카드로 가라는 주소 검색어다. 값은 `HANDOFF_ENTRY_OPEN` 과 같은 `open` 이다. */
 export const TODO_ENTRY_PARAM = "todo";
 
 /**
  * 알림을 누르면 갈 주소다. 갈 곳이 없으면 null 이다.
  *
  * <p>대화가 갈 곳인 알림은 모두 기본 대화(`/`)로 간다(single-chat-ui design DECISION7). 서버의 갈 곳 칸은 원래 대화를 그대로
- * 적어 두지만 그 대화는 보관함에서 읽기만 하고, 승인과 넘기기는 기본 대화의 옆 패널에서 처리한다.
+ * 적어 두지만 그 대화는 보관함에서 읽기만 하고, 승인과 넘기기는 기본 대화의 대화 흐름에서 처리한다.
  */
 export function notificationHref(
   view: Pick<NotificationView, "kind" | "targetType" | "targetId">,
@@ -87,7 +87,7 @@ export function notificationHref(
   if (view.targetType === "ADMIN_MODELS") return "/admin/models";
   if (view.targetType === "SAVED_LOGINS") return "/browser";
   if (view.targetType === "CONVERSATION") {
-    // 화면 넘기기 알림은 「내 브라우저」 탭을, 승인 알림은 「할 일」 탭을 연다. `/` 가 기본 대화 주소로 옮기고 대화 화면이 읽고 지운다.
+    // 화면 넘기기 알림은 그 넘기기 카드로, 승인 알림은 대화 흐름의 맨 위 카드로 간다. `/` 가 기본 대화 주소로 옮기고 대화 화면이 읽고 지운다.
     if (view.kind === "HANDOFF_REQUESTED") {
       const target =
         view.targetId && isPublicId(view.targetId) ? view.targetId : null;

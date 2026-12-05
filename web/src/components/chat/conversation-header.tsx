@@ -7,7 +7,6 @@ import type { AgentIdentity } from "@/components/agent/agent-badge";
 import { agentLabel } from "@/lib/format";
 import {
   AssistantPresence,
-  GLASS_ACTION,
   PresenceVeil,
 } from "@/components/shell/assistant-presence";
 import type {
@@ -24,8 +23,6 @@ type Props = {
   agentName: string | null | undefined;
   /** 이름 아래 위 막대 한 줄이다. 셀 것이 없으면 null 이다 */
   progress: ReactNode;
-  /** 오른쪽 끝의 「할 일」 단추다 */
-  entry: ReactNode;
   /** 기본 대화는 휴대폰에서 머리 줄을 숨기고 위 막대가 같은 줄을 보인다(single-chat-ui spec REQ6) */
   hideOnMobile: boolean;
   /** 기본 대화다. 가운데에 비서 묶음을 둔다(assistant-presence spec REQ3) */
@@ -52,12 +49,12 @@ export function ConversationHeader(props: Props) {
 
 /**
  * 기본 대화의 위쪽이다. 머리 줄 없이 대화가 위 끝까지 올라가고, 위쪽 84px 만 흐림과 바탕색 그러데이션으로 옅게 덮은 위에
- * 가운데 비서 묶음과 오른쪽 위 반투명 원 「할 일」 단추가 떠 있다(docs/features/chat/assistant-presence/spec.md 의 DECISION26).
- * 레이아웃 흐름 밖이라 대화 영역을 밀어내지 않고, 단추와 묶음이 아닌 곳은 누르기를 대화로 통과시킨다. 좌우에 같은 폭을 비워 묶음의
- * 가운데가 대화 화면 가운데와 같다. 이력을 읽는 동안과 새 대화 화면(`start`)은 묶음 없이 단추만 둔다(스펙 DECISION21).
+ * 가운데 비서 묶음이 떠 있다(docs/features/chat/assistant-presence/spec.md 의 DECISION26). 오른쪽 위에 떠 있던 「할 일」 단추는
+ * 없앴고 메인 내비게이션의 「할 일」 곳이 대신한다(todo-screen spec REQ6, 사용자 2026-12-05).
+ * 레이아웃 흐름 밖이라 대화 영역을 밀어내지 않고, 묶음이 아닌 곳은 누르기를 대화로 통과시킨다. 좌우에 같은 폭을 비워 묶음의
+ * 가운데가 대화 화면 가운데와 같다. 이력을 읽는 동안과 새 대화 화면(`start`)은 묶음을 그리지 않는다(스펙 DECISION21).
  */
 function RoomHeader({
-  entry,
   hideOnMobile,
   line = null,
   assistantName = null,
@@ -86,21 +83,17 @@ function RoomHeader({
           titleTestId="header-assistant-name"
         />
       ) : null}
-      <div className={cn(GLASS_ACTION, "absolute top-2 right-0 z-20")}>
-        {entry}
-      </div>
     </div>
   );
 }
 
-/** 기본 대화가 아닌 대화의 머리 줄이다. 그 대화의 이름표와 이름, 이름 아래 맡긴 일 한 줄, 오른쪽 끝 「할 일」 단추를 둔다 */
+/** 기본 대화가 아닌 대화의 머리 줄이다. 그 대화의 이름표와 이름, 이름 아래 맡긴 일 한 줄을 둔다 */
 function AgentHeader({
   answerAgent,
   agentLocked,
   agentMissing,
   agentName,
   progress,
-  entry,
   hideOnMobile,
 }: Props) {
   return (
@@ -148,7 +141,6 @@ function AgentHeader({
           {progress}
         </div>
       </div>
-      {entry}
     </div>
   );
 }

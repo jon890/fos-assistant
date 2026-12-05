@@ -5,7 +5,6 @@ import type { ChatEvent } from "@/lib/chat-event";
 import type { AgentView } from "@/lib/agent";
 import type { TurnStreamText } from "./turn-stream-text";
 import type { PendingAnswer } from "./pending-answer";
-import type { Handoff } from "@/lib/handoff";
 
 export type ErrorPayload = { code: string; message: string };
 
@@ -15,12 +14,8 @@ export type ErrorPayload = { code: string; message: string };
  */
 export type SidePanelTarget =
   | { kind: "activity"; target: ActivityPanelTarget }
-  | { kind: "artifact"; messageId: Turn["id"]; path: string; name: string }
-  | TodoPanelTarget;
+  | { kind: "artifact"; messageId: Turn["id"]; path: string; name: string };
 
-export type TodoPanelTarget =
-  | { kind: "todo"; tab: "todo"; handoff: Handoff | null }
-  | { kind: "todo"; tab: "browser"; handoff: Handoff };
 /** 대화에 지금 도는 turn 이다. 실행 번호가 아직 붙지 않았으면 `running` 이 참이어도 나머지가 null 이다. */
 export type RunningTurn = {
   running: boolean;
