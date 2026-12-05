@@ -61,4 +61,4 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*LoginJud
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgeTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/JudgeSlotTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgmentReaderTest.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgeNoSiteRulesTest.java` | 이름 바꿈(옛 `ProviderNamesTest`) |
+| `backend/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgeNoSiteRulesTest.java` | 신규 (옛 `ProviderNamesTest` 의 이름을 바꿈) |
