@@ -132,6 +132,7 @@
 Control Plane 은 이 정확한 모양을 연결 저장 없이 `CONNECTOR_LOGIN_REQUIRED`(409)로 읽는다. 다른 모양은 성공으로 읽는다.
 카드의 "연결하기" 는 카드 API `POST .../handoffs/{handoffId}/connection/start` 를 부른다. 탭은 브라우저를 거치지 않고 서버가 확인 결과에서 직접 받는다.
 이 API 는 빈 값으로 등록의 확인 도구를 한 번 돌린다. 통과하면 `CONNECTED` 이고, 로그인에서 멈추면 같은 동작 줄을 `need: login` 과 그 탭으로 바꾸고 `LOGIN` 을 돌려준다. 이후 대화는 로그인 카드를 보인다.
+확인 도구가 탭 없이 입력 거절(`credential_rejected`)로 끝나는 칸 없는 플러그인(쿠키만 보는 확인 도구)은 선언한 `owner_browser_login_url` 로 Control Plane 이 탭을 열어 같은 로그인 카드로 바꾼다(2026-12-05 구현 중 결정).
 로그인이 `done` 이면 닫기 API 가 같은 등록을 한 번 더 돌린 뒤 위 표대로 닫는다. 아직 통과하지 못하면 연결 상태는 그대로이고 닫기는 이어 간다.
 
 ### PR2 저장한 로그인 꺼내기 기록

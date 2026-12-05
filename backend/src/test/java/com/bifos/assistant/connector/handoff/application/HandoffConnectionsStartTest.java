@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -20,11 +21,13 @@ import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,8 +41,10 @@ class HandoffConnectionsStartTest {
     private final ConnectorHandoffRepository repository = mock(ConnectorHandoffRepository.class);
     private final ConnectorConnectionService service = mock(ConnectorConnectionService.class);
     private final ConnectorHandoffs handoffs = mock(ConnectorHandoffs.class);
-    private final HandoffConnections connections = new HandoffConnections(repository, mock(ConnectorCatalogCache.class),
-        mock(ConnectionOAuth.class), mock(ConnectorConnectionRepository.class), service, handoffs);
+    private final ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
+    private final BrowserTabControl browserTabs = mock(BrowserTabControl.class);
+    private final HandoffConnections connections = new HandoffConnections(repository, catalog,
+        mock(ConnectionOAuth.class), mock(ConnectorConnectionRepository.class), service, handoffs, browserTabs);
     private final UUID id = UUID.randomUUID();
     private final ConnectorAction action = mock(ConnectorAction.class);
 
@@ -76,6 +81,22 @@ class HandoffConnectionsStartTest {
         assertThat(connections.start(OWNER, 40L, id).result()).isEqualTo(ConnectionStartView.LOGIN);
 
         verify(handoffs).toLogin(action, "TAB9");
+    }
+
+
+    @Test
+    @DisplayName("칸 없는 플러그인의 확인이 입력 거절로 끝나면 선언한 로그인 주소의 탭을 열어 로그인 카드로 바꾼다")
+    void opensLoginTabWhenCheckIsRejected() {
+        ConnectorManifest manifest = mock(ConnectorManifest.class);
+        when(manifest.fields()).thenReturn(List.of());
+        when(manifest.ownerBrowserLoginUrl()).thenReturn("https://login.example.com/");
+        when(catalog.find("shop")).thenReturn(Optional.of(manifest));
+        when(browserTabs.open(7L, "https://login.example.com/", true)).thenReturn(Optional.of("TAB7"));
+        when(service.register(OWNER, "shop", Map.of())).thenThrow(new ApiException(ErrorCode.CONNECTOR_CREDENTIAL_REJECTED, "no"));
+
+        assertThat(connections.start(OWNER, 40L, id).result()).isEqualTo(ConnectionStartView.LOGIN);
+
+        verify(handoffs).toLogin(action, "TAB7");
     }
 
 
