@@ -32,7 +32,6 @@ public class McpReportTool {
         + "kind 는 일 종류로 profile, resume, shopping, ledger, schedule, research 가운데 고르고 모르면 비운다. "
         + "next_action 은 사람이 이어서 할 단추(label, url), view 는 결과를 보러 갈 사이트(site, url)이고 url 은 https 만 쓴다. 결과 글은 따로 답으로 돌려준다.";
 
-
     private final Subtasks subtasks;
 
 

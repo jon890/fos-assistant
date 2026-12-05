@@ -21,6 +21,7 @@ public record SubtaskReport(
     String kind, String basis, String summary, List<Field> fields, Link nextAction, Link view, Long executionId,
     Instant reportedAt) {
 
+
     /** 화면이 아이콘을 고르는 일 종류 코드다(docs/features/agent/multi-task-card/spec.md 의 DECISION39). */
     public static final List<String> KINDS = List.of("profile", "resume", "shopping", "ledger", "schedule", "research");
 
@@ -29,7 +30,6 @@ public record SubtaskReport(
 
     /** 반영한 칸의 상태다. */
     public static final String APPLIED = "applied";
-
 
     public SubtaskReport {
         fields = fields == null ? List.of() : List.copyOf(fields);
@@ -55,7 +55,6 @@ public record SubtaskReport(
      */
     public record Field(String name, String before, String after, String state, String waitLabel, boolean sensitive) {
     }
-
 
     /** 새 탭으로 여는 단추다. 주소는 {@code https} 만 둔다. */
     public record Link(String label, String url) {

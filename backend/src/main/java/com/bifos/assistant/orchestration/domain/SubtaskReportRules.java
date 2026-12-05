@@ -25,9 +25,9 @@ public record SubtaskReportRules(
     int summaryMaxChars, int basisMaxChars, int fieldNameMaxChars, int fieldValueMaxChars, int waitLabelMaxChars,
     int labelMaxChars, int urlMaxChars, int maxFields) {
 
+
     private static final String ELLIPSIS = "…";
     private static final String HTTPS = "https://";
-
 
     /** 다시 불러야 하는 까닭과 고칠 방법이다. 받아도 되면 빈 값이다. */
     public Optional<String> problem(SubtaskReport raw) {
