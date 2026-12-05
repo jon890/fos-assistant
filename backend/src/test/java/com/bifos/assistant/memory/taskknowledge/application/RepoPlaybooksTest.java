@@ -34,6 +34,11 @@ class RepoPlaybooksTest {
         var shopping = playbooks.find("naver-shopping").orElseThrow();
         assertThat(shopping.version()).matches("[0-9a-f]{8}");
         assertThat(shopping.sections()).extracting(RepoPlaybook.Section::key).contains("blocks", "screen-flow", "past-purchases");
+
+        assertThat(playbooks.siteKey("https://blog.naver.com/PostWriteForm.naver")).contains("naver-blog");
+        assertThat(playbooks.sitesForConnector("naver-blog")).containsExactly("naver-blog");
+        assertThat(playbooks.find("naver-blog").orElseThrow().sections()).extracting(RepoPlaybook.Section::key)
+            .contains("overview", "access", "screen-flow", "blocks", "handoff");
     }
 
 
