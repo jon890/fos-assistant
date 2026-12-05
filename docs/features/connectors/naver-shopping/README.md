@@ -134,7 +134,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 1. 앞서 사람에게 넘기며 남긴 탭이 있으면 먼저 닫는다. 그다음 중계의 `/json/new?about:blank` 로 빈 탭을 연다. 그 밖의 기존 탭은 읽지도 바꾸지도 않는다
 2. 대화상자 처리기를 걸고 페이지 사건을 켠다. 화면 크기 1920×1080(배율 1, 모바일 아님)을 걸고 상품 화면이 따로 부르는 요청의 응답 받기를 켠 뒤 그 탭을 주소로 이동시킨다. 우리 탭의 `alert`, `confirm` 은 닫기로 넘긴다. 주문서 채우기 탭도 같은 크기를 건다
 3. `document.readyState` 가 `complete` 가 될 때까지 묻는다
-4. 화면을 분류한다. 로그인(로그인 호스트), 기기 인증(로그인 호스트의 기기 경로), 캡차(보이는 캡차 요소)면 그 탭을 남기고 `isError` 가 없는 결과에 넘기기 칸(`handoff`)을 실어 끝난다. 최종 주소가 네이버(`naver.com` 과 그 하위)가 아니면 읽지 않고 그 탭을 남긴 `NAVER_SHOPPING_PAGE_CHANGED` 넘기기(`unexpected_page`)로 끝난다
+4. 화면을 분류한다. 사이트의 로그인 주소나 경로 규칙은 두지 않고 어느 사이트에나 있는 구조 신호만 본다. 보이는 비밀번호 칸이 있으면 로그인, 보이는 캡차 요소가 있으면 보안 확인이고, 그 탭을 남기고 `isError` 가 없는 결과에 넘기기 칸(`handoff`)을 넣어 끝낸다. 새 기기 확인처럼 두 신호가 없는 사람 화면은 다음 단계에서 기대한 칸을 찾지 못해 예상 밖 화면(`unexpected_page`)으로 넘기고, 어떤 화면인지는 비서가 남긴 탭을 화면 읽기 도구로 읽어 판단한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위"). 최종 주소가 네이버(`naver.com` 과 그 하위)가 아니면 읽지 않고 그 탭을 남긴 `NAVER_SHOPPING_PAGE_CHANGED` 넘기기(`unexpected_page`)로 끝난다
 5. 고정 식 하나로 상태 JSON 을 꺼내 탭을 닫기 전에 플러그인 안에서 결과로 바꾼다. 필수 칸이 비면 그 탭을 남긴 `unexpected_page` 넘기기로 끝난다
 6. 그 밖의 결과는 성공이든 실패든 그 탭을 닫는다. 전체 제한 시간은 45초다
 
@@ -163,7 +163,6 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 | `NAVER_SHOPPING_BROWSER_UNREACHABLE` | `unavailable` | `retry_later` | 중계에 닿지 않거나 비었다 |
 | `NAVER_SHOPPING_LOGIN_REQUIRED` | `credential_rejected` | `reconnect` | 로그인 쿠키가 없거나(`check_shopping_login`, 오류) 로그인 화면으로 넘어갔다(읽기 도구, 넘기기 결과) |
 | `NAVER_SHOPPING_CAPTCHA` | `unavailable` | | 보안 확인 화면이다(넘기기 결과) |
-| `NAVER_SHOPPING_DEVICE_CHECK` | `unavailable` | | 새 기기 확인 화면이다(넘기기 결과) |
 | `NAVER_SHOPPING_NOT_FOUND` | `invalid_input` | | 상품 화면에 상태는 있는데 상품이 없다 |
 | `NAVER_SHOPPING_PAGE_CHANGED` | `unavailable` | | 상태 JSON 이 기대한 모양이 아니거나 최종 주소가 네이버가 아니다(넘기기 결과) |
 | `NAVER_SHOPPING_UNAVAILABLE` | `unavailable` | `retry_later` | 시간 초과와 그 밖의 실패 |
@@ -181,7 +180,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 ## 화면 넘기기
 
-로그인, 캡차, 기기 인증, 예상 밖 화면은 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}` 로 끝난다. Hermes 가 같은 서버의 `isError` 결과를 연속 3회 세면 60초 동안 서버를 막아, 사람이 보안 확인을 풀고 돌아와도 다음 호출이 거절되기 때문이다. `code` 는 위 오류 표의 서버 코드이고 `need` 는 `login`, `captcha`, `device_check`, `unexpected_page`, `human_browser` 가운데 하나이고 `tab` 은 남긴 탭의 id 다. `human_browser` 는 탭을 비울 수 있다([ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md)).
+로그인, 캡차, 예상 밖 화면은 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}` 로 끝난다. Hermes 가 같은 서버의 `isError` 결과를 연속 3회 세면 60초 동안 서버를 막아, 사람이 보안 확인을 풀고 돌아와도 다음 호출이 거절되기 때문이다. `code` 는 위 오류 표의 서버 코드이고 `need` 는 `login`, `captcha`, `unexpected_page`, `human_browser` 가운데 하나이고 `tab` 은 남긴 탭의 id 다. `human_browser` 는 탭을 비울 수 있다([ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md)).
 fos-ctx 가 이 칸을 Control Plane 에 알리면 그 대화에 화면 넘기기 카드와 알림이 생긴다. 카드의 「내 브라우저 열기」 가 그 탭을 대화 위 옆 패널에 띄우고([사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」), 「다 했어요」 가 그 카드를 닫고 다음 메시지를 보내 에이전트가 멈춘 도구를 다시 부른다. 「그만할래요」 는 그 카드를 닫고 그만둔다는 글을 보낸다. 같은 대화에서 다른 질문을 보내도 카드는 남는다. 입력창으로 답했으면 쇼핑 도구의 다음 호출이 넘기기 없이 끝날 때 닫힌다. 규칙은 [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」 가 갖는다.
 남긴 탭의 id 는 MCP 서버 프로세스 메모리에만 있고 다음 탭 열기가 닫는다. 카드가 열려 있거나 그 탭에서 이어 가기를 기다리는 동안은 중계가 닫기를 거절하고, 플러그인은 그 실패를 무시한다. 결과 모양과 흐름은 [설계](design.md)의 「PR2 화면 넘기기(REQ7, REQ8)」, 예상 밖 화면은 [사람이 도와야 하는 지점 설계](../../browser/user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」 가 갖는다.
 

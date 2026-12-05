@@ -416,7 +416,11 @@ export function startFakeShop(config: ShopConfig = {}) {
         const value = (v: unknown): void => reply({ result: { value: v } });
         if (source === READY_STATE) return value("complete");
         if (source === PAGE_PROBE)
-          return value({ href: tab.href, captcha: false });
+          return value({
+            href: tab.href,
+            login_form: tab.screen === "login",
+            captcha: false,
+          });
         if (source === PRODUCT_STATE) {
           if (tab.screen !== "product" && tab.screen !== "layer")
             return value(null);

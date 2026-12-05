@@ -4,7 +4,7 @@
  * 읽기 도구의 누르기는 옵션 드롭다운을 여는 `OPEN_OPTION_LISTS` 하나다(화면의 옵션을 읽는 `PRODUCT_SCREEN_OPTIONS` 는 누르지 않는다). 채우기만 쓰는 식은 `FILL_EXPRESSIONS`, `FILL_FUNCTIONS` 로 따로 묶는다.
  * 이동, 내리기 식과 결제 단추를 누르는 식은 두지 않는다. 테스트가 탭에 보낸 식이 모두 이 집합 안인지 본다.
  */
-import { CAPTCHA_SELECTOR } from "./classify.ts";
+import { CAPTCHA_SELECTOR, PASSWORD_SELECTOR } from "./classify.ts";
 import {
   ORDER_HISTORY,
   ORDER_RAW_MAX,
@@ -34,7 +34,11 @@ export const READY_STATE = "document.readyState";
  */
 const VISIBLE = `(e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; }`;
 
-export const PAGE_PROBE = `(() => { const visible = ${VISIBLE}; return { href: location.href, captcha: [...document.querySelectorAll(${JSON.stringify(CAPTCHA_SELECTOR)})].some(visible) }; })()`;
+/**
+ * 화면 분류의 재료. 주소와 보이는 비밀번호 칸, 보이는 캡차 요소의 있고 없음만 준다. 화면 글은 돌려주지 않는다.
+ * 사이트의 로그인 주소 규칙을 두지 않고 구조 신호로 본다(`classify.ts`).
+ */
+export const PAGE_PROBE = `(() => { const visible = ${VISIBLE}; const seen = (selector) => [...document.querySelectorAll(selector)].some(visible); return { href: location.href, login_form: seen(${JSON.stringify(PASSWORD_SELECTOR)}), captcha: seen(${JSON.stringify(CAPTCHA_SELECTOR)}) }; })()`;
 
 /**
  * App Router 화면(검색, 가격비교)의 조각에서 객체를 꺼내는 식을 만든다(2026-11-13 실측). `__NEXT_DATA__` 는 없고 데이터는

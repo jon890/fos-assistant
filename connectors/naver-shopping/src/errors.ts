@@ -5,7 +5,6 @@ export type ErrorCode =
   | "NAVER_SHOPPING_BROWSER_IN_USE"
   | "NAVER_SHOPPING_LOGIN_REQUIRED"
   | "NAVER_SHOPPING_CAPTCHA"
-  | "NAVER_SHOPPING_DEVICE_CHECK"
   | "NAVER_SHOPPING_NOT_FOUND"
   | "NAVER_SHOPPING_PAGE_CHANGED"
   | "NAVER_SHOPPING_UNAVAILABLE"
@@ -24,7 +23,7 @@ export type ErrorCode =
  */
 export type Handoff =
   | {
-      need: "login" | "captcha" | "device_check" | "unexpected_page";
+      need: "login" | "captcha" | "unexpected_page";
       tab: string;
     }
   /** 사람이 브라우저를 쥐어 중계가 거절했다. 탭을 만들기 전이면 탭이 없다(fos-assistant ADR-20261116 / browser-lock). */

@@ -104,7 +104,6 @@
       "recovery": "reconnect"
     },
     "NAVER_SHOPPING_CAPTCHA": "unavailable",
-    "NAVER_SHOPPING_DEVICE_CHECK": "unavailable",
     "NAVER_SHOPPING_NOT_FOUND": "invalid_input",
     "NAVER_SHOPPING_PAGE_CHANGED": "unavailable",
     "NAVER_SHOPPING_UNAVAILABLE": {

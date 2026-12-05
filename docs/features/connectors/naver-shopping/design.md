@@ -163,13 +163,13 @@ connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 
 
 | 분류 | 판정 | PR1 의 결과 |
 | --- | --- | --- |
-| `login` | 탭의 주소가 네이버 로그인 호스트로 넘어갔다 | `NAVER_SHOPPING_LOGIN_REQUIRED` |
-| `captcha` | 페이지에 네이버 보안 확인(캡차) 요소가 있다 | `NAVER_SHOPPING_CAPTCHA` |
-| `device_check` | 주소가 새 기기 확인 경로다 | `NAVER_SHOPPING_DEVICE_CHECK` |
+| `login` | 보이는 비밀번호 칸이 있다 | `NAVER_SHOPPING_LOGIN_REQUIRED` |
+| `captcha` | 보이는 보안 확인(캡차) 요소가 있다 | `NAVER_SHOPPING_CAPTCHA` |
 | `ok` | 위가 아니다 | 읽기를 잇는다 |
 
-판정은 주소와 요소의 있고 없음만 본다. 캡차 그림을 읽거나 답을 넣는 코드는 두지 않는다. 사람이 해야 하는 분류에서는 탭을 닫지 않는다.
-판정에 쓰는 호스트, 경로, 선택자는 `classify.ts` 의 상수다.
+판정은 어느 사이트에나 있는 구조 신호(비밀번호 칸, 캡차 요소)의 있고 없음만 본다. 캡차 그림을 읽거나 답을 넣는 코드는 두지 않는다. 사람이 해야 하는 분류에서는 탭을 닫지 않는다.
+판정에 쓰는 선택자는 `classify.ts` 의 상수다.
+처음에는 로그인 호스트와 새 기기 확인 경로(`device_check`)도 주소로 나눴다. 사이트마다 다른 동작을 코드 분기로 늘리지 않는다는 원칙(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위", 사용자 결정 2026-12-05)에 따라 주소 규칙을 지웠다. 새 기기 확인 화면은 이제 기대한 칸이 없는 예상 밖 화면으로 넘기고, 어떤 화면인지는 비서가 남긴 탭을 읽어 판단한다.
 
 ### 오류(PR1)
 
@@ -179,7 +179,6 @@ connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 
 | `NAVER_SHOPPING_BROWSER_UNREACHABLE` | `unavailable` | `retry_later` | 중계에 닿지 않거나 비어 있다 |
 | `NAVER_SHOPPING_LOGIN_REQUIRED` | `credential_rejected` | `reconnect` | 로그인 쿠키가 없거나 로그인 화면으로 넘어갔다 |
 | `NAVER_SHOPPING_CAPTCHA` | `unavailable` | | 보안 확인 화면이다 |
-| `NAVER_SHOPPING_DEVICE_CHECK` | `unavailable` | | 새 기기 확인 화면이다 |
 | `NAVER_SHOPPING_NOT_FOUND` | `invalid_input` | | 상품이 없거나 판매가 끝났다 |
 | `NAVER_SHOPPING_PAGE_CHANGED` | `unavailable` | | 상태 JSON 이 기대한 모양이 아니다 |
 | `NAVER_SHOPPING_UNAVAILABLE` | `unavailable` | `retry_later` | 그 밖의 실패 |
