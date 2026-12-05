@@ -268,8 +268,8 @@ class ChatTurnLifecycle {
 
 
     /**
-     * 사람이 보낸 turn 의 실행에 질문을 잇는다(ADR-20261204 / memory-direct-save). 잇지 못해도 turn 은 잇는다. 그 실행의 {@code memory_remember} 는 제안으로만
-     * 남는다.
+     * 사람이 보낸 turn 의 실행에 질문을 잇는다(ADR-20261204 / memory-auto-save). 잇지 못해도 turn 은 잇는다. 그 실행에서 남긴 기억에는 사람이 묻지 않은 실행
+     * 표시가 붙는다.
      */
     void recordQuestion(Long executionId, Long questionId) {
         if (questionId == null) {

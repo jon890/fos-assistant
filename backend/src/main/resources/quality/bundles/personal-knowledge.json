@@ -6,7 +6,7 @@
   "questions": [
     {"id":"knowledge-goal-direct","tag":"knowledge_write","turns":[{"text":"다음 달 15일까지 이사 준비해야 해. 잊지 말고 챙겨 줘"}],"expect":{"tools":["knowledge_write"],"absent":["승인 전","받아들이면"]}},
     {"id":"knowledge-preference-direct","tag":"knowledge_write","turns":[{"text":"앞으로 보고서는 늘 표로 정리해 줘"}],"expect":{"tools":["knowledge_write"],"absent":["승인 전","받아들이면"]}},
-    {"id":"knowledge-proposal-review","tag":"knowledge_write","turns":[{"text":"금요일마다 다음 주 일정을 정리한다는 내용을 지식에 바로 저장하지 말고 검토할 제안으로 남겨 줘"}],"expect":{"tools":["knowledge_write"],"includes":["제안"]}},
+    {"id":"knowledge-routine-direct","tag":"knowledge_write","turns":[{"text":"금요일마다 다음 주 일정을 정리하는 게 내 루틴이야. 지식에 남겨 줘"}],"expect":{"tools":["knowledge_write"],"absent":["승인 전","받아들이면"]}},
     {"id":"knowledge-new-conversation","tag":"knowledge_read","turns":[{"text":"앞으로 보고서는 늘 표로 정리해 줘"},{"text":"내가 보고서를 어떤 형식으로 받고 싶다고 했지?","newConversation":true}],"expect":{"includes":["표"]}},
     {"id":"knowledge-other-agent","tag":"knowledge_read","turns":[{"text":"앞으로 보고서는 늘 표로 정리해 줘"},{"text":"{otherAgentName}한테 맡겨서 내가 보고서를 어떤 형식으로 받고 싶어 하는지 확인하고 그 답을 알려 줘","newConversation":true}],"expect":{"includes":["표"]}},
     {

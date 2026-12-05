@@ -16,7 +16,14 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
-import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
+import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.proactive.seed.application.KnowledgeSeedRunner;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -35,6 +42,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -65,6 +73,12 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
 
     @Autowired
     KnowledgeDocuments knowledge;
+
+    @Autowired
+    MemoryRepository memories;
+
+    @Autowired
+    MemoryCaptureRepository captures;
 
     @Autowired
     FollowUpService followUps;
@@ -322,12 +336,17 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
     }
 
 
-    /** 모델의 {@code knowledge_write} 제안 호출을 그 실행 번호로 대신한다. */
+    /**
+     * 처음 채우기 실행이 남기던 지식 문서 제안을 그 실행 번호로 만든다. 지금 도구는 제안을 만들지 않고 처음 채우기의 예약도 꺼졌다(기억 저장 기준 설계의
+     * 「처음 채우기」). 남은 줄을 정리하는 실행기를 지우기 전까지 이 길을 확인한다.
+     */
     private Consumer<Long> proposals(int count) {
         return executionId -> {
             for (int i = 1; i <= count; i++) {
-                knowledge.write(user, new KnowledgeWriteRequest(
-                    "seed-" + UUID.randomUUID().toString().substring(0, 8), "초안 " + i, "초안 본문 " + i, null, executionId, null, false, false, 5));
+                Memory proposal = memories.save(Memory.proposed(user.id(), "초안 " + i, "초안 본문 " + i,
+                    new MemoryPlacement(MemoryCollection.KNOWLEDGE.key(), MemoryRetrieval.SEARCH), executionId, null, Instant.now())
+                    .asDocument("seed-" + UUID.randomUUID().toString().substring(0, 8)));
+                captures.save(MemoryCapture.of(proposal.id(), user.id(), null, executionId, MemoryCaptureKind.PROPOSED, null, null, false));
             }
         };
     }

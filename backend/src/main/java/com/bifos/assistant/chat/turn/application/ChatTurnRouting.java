@@ -304,7 +304,7 @@ class ChatTurnRouting {
             return regenerate.question() == null ? null : regenerate.question().id();
         }
         if (intent instanceof TurnIntent.LoginContinuation continuation) {
-            // 사람이 마친 카드에서 이어지는 turn 이라 카드를 띄운 turn 의 질문을 잇는다. 질문 없는 실행으로 세지 않는다(ADR-20261204 / memory-direct-save)
+            // 사람이 마친 카드에서 이어지는 turn 이라 카드를 띄운 turn 의 질문을 잇는다. 질문 없는 실행(출처 `UNATTENDED`)으로 세지 않는다(ADR-20261204 / memory-auto-save)
             return continuation.originExecutionId() == null ? null : executionQuestions.messageIdOf(continuation.originExecutionId()).orElse(null);
         }
         if (!(intent instanceof TurnIntent.Fresh fresh)) {
