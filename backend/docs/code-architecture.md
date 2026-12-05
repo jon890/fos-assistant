@@ -92,7 +92,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `SPLIT_FEATURES_HAVE_NO_ROOT_ROLES` | 나눈 기능의 루트에 역할 패키지가 있다 | 얼림 |
 | `SIMPLE_CLASS_NAMES_ARE_UNIQUE` | 운영 클래스의 단순 이름이 겹친다 | 없음 |
 | `ADMIN_PACKAGE_SHAPE`, `FEATURES_DO_NOT_DEPEND_ON_ADMIN` | `admin` 의 패키지 모양, 기능이 `admin` 을 쓴다 | 없음 |
-| `ADMIN_USES_ONLY_FEATURE_APPLICATION` | `admin` 이 기능의 `application`, `application.dto`, `domain.type` 밖을 쓴다 | 얼림 |
+| `ADMIN_USES_ONLY_FEATURE_APPLICATION` | `admin` 이 기능의 `application`, `application.dto`, `domain.type` 밖을 쓴다 | 없음 |
 | `ADMIN_ENDPOINTS_REQUIRE_ADMIN` | `admin` 의 엔드포인트가 `requireAdmin` 을 부르지 않는다 | 없음 |
 | `REQUIRE_ADMIN_ONLY_IN_ADMIN` | `admin` 밖에서 `requireAdmin` 을 부른다 | 얼림 |
 
@@ -237,7 +237,9 @@ profile 스킬 파일과 플러그인 바인딩을 읽는 port는 `agent.applica
 두 요청 record와 `AdminAgentView`는 같은 패키지의 `AgentAdminDtos`가 갖는다.
 변환기는 package-private이며 컨트롤러와 함께 둔다.
 
-이 경계는 공유 lifecycle과 `AgentEndpointProbe`, `agent.domain`과 기존 Repository를 호출한다.
+저장과 실행 공간 키 갱신, 커밋 뒤 기본 도구는 `agent.application.AgentRegistrationService`가 맡는다.
+관리자 서비스는 명령과 평가 사용자 번호만 기능 서비스에 넘긴다.
+기능 서비스의 입력은 `AgentRegistration`, `AgentRevision`이고 반환은 `ManagedAgent`다.
 기본 모델을 맡는 `AgentService`는 기존 `agent.application`에 남는다. 영속 타입은 admin에 두지 않고,
 domain과 infra는 admin을 import하지 않는다.
 각 mapped 메서드는 `CurrentUserProvider.requireAdmin`을 호출하며 HTTP 권한 거절 회귀도 함께 검사한다.

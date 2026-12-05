@@ -1,0 +1,300 @@
+package com.bifos.assistant.orchestration.application;
+
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.crypto.domain.SealedText;
+import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NotificationTarget;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.domain.type.NotificationTargetType;
+import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
+import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
+import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
+import com.bifos.assistant.usage.execution.infra.DelegatedAskRow;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 맡은 실행이 올린 질문을 저장하고 읽는다(docs/features/agent/delegated-ask/design.md 의 「질문의 저장」, 「질문의 상태」, 「멈춤과 이어 가기」).
+ *
+ * <p>질문은 물은 실행 줄의 칸에 둔다. 상태 칸은 없고 답한 시각과 하위 작업 상태로 계산한다. 질문의 기다림은 {@code orchestration} 이 스스로 판정해 넘기기와
+ * 승인의 기다림({@code SubtaskWaits})에 합친다(설계 DECISION3). 사람의 고침으로 줄을 다시 줄 세운 뒤({@code queued_at} 뒤)에 올린 질문만 본다. 그
+ * 앞의 질문은 옛 지시의 것이다.
+ *
+ * <p>글은 사용자 데이터 key 로 암호화하고 AAD 는 {@code agent_execution:<id>:ask:user:<user_id>} 다. 암호화가 꺼져 있으면 평문으로 둔다.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class DelegatedAsks {
+
+    /** 사람이 답한 질문을 다시 실행 입력에 넣을 때 앞에 둔다. */
+    static final String ANSWERED_HEADER = "사람이 질문 카드에 답했다. 답에 맞춰 멈춘 단계부터 이어 간다. 이미 조회한 것은 다시 조회하지 않는다.";
+    /** 답 줄 뒤에 둔다. 앞으로도 쓸 선택인지는 모델이 정한다(스펙 DECISION6, DECISION19). */
+    static final String REMEMBER_HINT = "앞으로도 쓸 선택이라고 보면 개인 맥락 주제 문서로 남기고, 요약 한 줄과 본문에 질문 카드 답에서 넓혀 남긴 것이라고 적고, "
+        + "결과 글에 남긴 것을 알린다. 한 번만 쓸 답이면 남기지 않는다.";
+
+    private final DelegatedAskRepository asks;
+    private final DelegatedSubtaskRepository subtasks;
+    private final AgentExecutionRepository executions;
+    private final ConversationRepository conversations;
+    private final AgentService agents;
+    private final NotificationService notifications;
+    private final TextCipher cipher;
+    private final JsonMapper mapper;
+    private final UserExecutionLimiter limiter;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
+
+
+    /**
+     * 그 실행에 질문을 올리고 알림을 만든다. 질문 저장과 알림 줄이 함께 되거나 함께 안 되도록 부르는 쪽의 트랜잭션에 참여한다.
+     *
+     * @return 올렸다. 이미 질문을 올린 실행이면 거짓
+     * @throws IllegalArgumentException 카드로 그릴 수 없는 질문이다. {@link AskContent#problems} 가 까닭이다
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean open(Long executionId, AskContent content) {
+        List<String> problems = content.problems();
+        if (!problems.isEmpty() || content.hasAnswers()) {
+            throw new IllegalArgumentException("ask is not drawable: " + problems);
+        }
+        AgentExecution execution = executions.findById(executionId).orElseThrow();
+        Instant now = now();
+        Sealed sealed = seal(execution.userId(), executionId, content);
+        if (asks.open(executionId, sealed.text(), sealed.keyId(), now) == 0) {
+            return false;
+        }
+        notifyAsked(execution, content, now);
+        return true;
+    }
+
+
+    /**
+     * 그 하위 작업의 넘기기와 승인 기다림에 질문의 기다림을 합친다. 하위 작업의 실행(자신과 손자) 가운데 열린 질문이 있으면 사람 손을 기다린다. 하위 작업 자신의
+     * 실행이 물었고 {@code since} 뒤에 답했으면 그 답이 넘길 글이다(설계 「멈춤과 이어 가기」). 하위 작업이 끝 상태가 아닐 때 부른다.
+     */
+    SubtaskWaitState merge(DelegatedSubtask subtask, Instant since, SubtaskWaitState base) {
+        List<DelegatedAskRow> rows = current(subtask);
+        if (rows.isEmpty()) {
+            return base;
+        }
+        boolean open = rows.stream().anyMatch(row -> row.getAnsweredAt() == null);
+        String answered = resumeInput(rows, since);
+        List<String> inputs = new ArrayList<>(base.inputs());
+        if (!answered.isEmpty()) {
+            inputs.add(answered);
+        }
+        return new SubtaskWaitState(base.human() || open, base.executing(), inputs);
+    }
+
+
+    /**
+     * 다시 실행할 때 넘길 자기 질문의 답 글이다. 기준 실행({@code since}) 뒤에 답한, 하위 작업 자신의 실행이 물은 질문만 넣는다. 손자의 질문은 손자 이어
+     * 가기가 다룬다.
+     *
+     * @return 넘길 답이 없으면 빈 글
+     */
+    String resumeInput(DelegatedSubtask subtask, Instant since) {
+        return resumeInput(current(subtask), since);
+    }
+
+
+    /** 그 하위 작업의 지금 지시로 올린 질문이다. */
+    private List<DelegatedAskRow> current(DelegatedSubtask subtask) {
+        return asks.findBySubtask(subtask.id()).stream()
+            .filter(row -> !stale(row, subtask.queuedAt()))
+            .toList();
+    }
+
+
+    /**
+     * 그 실행들이 올린 질문을 카드 모양으로 읽는다. 상태는 물은 실행이 속한 하위 작업의 상태로 계산한다. 주어진 줄 밖의 실행과, 고쳐 맡겨 다시 줄 선 줄의 그 앞
+     * 질문은 빠진다.
+     */
+    public List<DelegatedAskView> views(Collection<Long> executionIds, Collection<WorkSubtaskView> lines) {
+        if (executionIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, WorkSubtaskView> byId = lines.stream().collect(Collectors.toMap(WorkSubtaskView::subtaskId, line -> line, (a, b) -> a));
+        List<DelegatedAskView> views = new ArrayList<>();
+        for (DelegatedAskRow row : asks.findByIds(executionIds)) {
+            WorkSubtaskView line = row.getSubtaskId() == null ? null : byId.get(row.getSubtaskId());
+            if (line != null && !stale(row, line.queuedAt())) {
+                content(row).ifPresent(content -> views.add(view(row, content, line.status())));
+            }
+        }
+        return views;
+    }
+
+
+    /** 줄을 고쳐 맡겨 다시 줄 세우기 전에 올린 질문이다. 옛 지시의 것이라 닫힌 것으로 본다. */
+    private static boolean stale(DelegatedAskRow row, Instant queuedAt) {
+        return queuedAt != null && row.getAskedAt().isBefore(queuedAt);
+    }
+
+
+    /** 그 하위 작업의 그 질문이다. 질문이 없거나 그 하위 작업의 실행이 아니면 비어 있다. */
+    public Optional<DelegatedAskRow> find(Long subtaskId, Long askId) {
+        return asks.findBySubtask(subtaskId).stream().filter(row -> row.getExecutionId().equals(askId)).findFirst();
+    }
+
+
+    /** 저장한 질문과 답이다. 풀지 못하거나 대화 정리로 지웠으면 비어 있다. */
+    public Optional<AskContent> content(DelegatedAskRow row) {
+        if (row.getText() == null) {
+            return Optional.empty();
+        }
+        Optional<String> plain = row.getKeyId() == null
+            ? Optional.of(row.getText())
+            : cipher.open(row.getKeyId(), row.getUserId(), aad(row.getExecutionId(), row.getUserId()), row.getText());
+        try {
+            return plain.map(text -> mapper.readValue(text, AskContent.class));
+        } catch (JacksonException ex) {
+            log.warn("질문 글을 읽지 못했다 executionId={}", row.getExecutionId(), ex);
+            return Optional.empty();
+        }
+    }
+
+
+    /**
+     * 답을 적고 알림을 읽음으로 바꾼다. 그만두기와 같은 사용자 잠금의 트랜잭션에서 하위 작업 상태를 본 뒤 적으므로, 그만둔 뒤에는 답이 적히지 않는다. 두 창에서
+     * 함께 답해도 조건부 갱신으로 하나만 적힌다(rule-68). 잠금을 놓기 전에 커밋한다.
+     *
+     * @throws ApiException 그 하위 작업이 끝났거나 고쳐 다시 줄 섰으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
+     */
+    public void answer(Long userId, DelegatedAskRow row, AskContent answered) {
+        limiter.underUserLock(userId, () -> transactions.execute(status -> {
+            DelegatedSubtask subtask = subtasks.findById(row.getSubtaskId()).orElse(null);
+            if (subtask == null || subtask.status().terminal() || stale(row, subtask.queuedAt())) {
+                throw new ApiException(ErrorCode.ASK_CLOSED, "the work of this question has ended");
+            }
+            Sealed sealed = seal(row.getUserId(), row.getExecutionId(), answered);
+            if (asks.answer(row.getExecutionId(), sealed.text(), sealed.keyId(), now()) == 0) {
+                throw new ApiException(ErrorCode.ASK_ALREADY_ANSWERED, "this question is already answered");
+            }
+            notifications.resolve(row.getUserId(), NotificationKind.DELEGATED_QUESTION, sourceOf(row.getExecutionId()));
+            return null;
+        }));
+    }
+
+
+    /**
+     * 닫힌 질문의 알림을 읽음으로 바꾼다. 하위 작업이 끝 상태이면 답하지 않은 모든 질문, 고쳐 맡겨 다시 줄 섰으면 그 앞의 질문이다. 하위 작업을 옮긴 트랜잭션
+     * 안에서 부르거나, 그만두기와 고치기의 정리가 트랜잭션 밖에서 부른다. 여러 번 불러도 같다.
+     */
+    @Transactional
+    public void resolveClosed(Long userId, Long subtaskId) {
+        DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
+        if (subtask == null) {
+            return;
+        }
+        asks.findBySubtask(subtaskId).stream()
+            .filter(row -> row.getAnsweredAt() == null && (subtask.status().terminal() || stale(row, subtask.queuedAt())))
+            .forEach(row -> notifications.resolve(userId, NotificationKind.DELEGATED_QUESTION, sourceOf(row.getExecutionId())));
+    }
+
+
+    /** 질문 알림의 원인 번호다. 실행에 공개 번호가 없어 이름 기반 UUID 로 만든다. */
+    static UUID sourceOf(Long executionId) {
+        return UUID.nameUUIDFromBytes(("delegated-ask:" + executionId).getBytes(StandardCharsets.UTF_8));
+    }
+
+
+    private String resumeInput(List<DelegatedAskRow> rows, Instant since) {
+        StringBuilder lines = new StringBuilder();
+        for (DelegatedAskRow row : rows) {
+            boolean own = !Objects.equals(row.getParentSubtaskId(), row.getSubtaskId());
+            boolean fresh = row.getAnsweredAt() != null && (since == null || row.getAnsweredAt().isAfter(since));
+            if (own && fresh) {
+                content(row).filter(AskContent::hasAnswers).ifPresent(content -> {
+                    for (int index = 0; index < content.questions().size(); index++) {
+                        lines.append('\n').append(content.questions().get(index).title()).append(": ")
+                            .append(String.join(", ", content.answers().get(index)));
+                    }
+                });
+            }
+        }
+        return lines.isEmpty() ? "" : ANSWERED_HEADER + lines + "\n" + REMEMBER_HINT;
+    }
+
+
+    private void notifyAsked(AgentExecution execution, AskContent content, Instant now) {
+        if (execution.conversationId() == null) {
+            return;
+        }
+        conversations.findById(execution.conversationId()).ifPresent(conversation -> {
+            String title = agents.findById(execution.agentId()).map(Agent::name).orElse("맡은 에이전트");
+            notifications.notifyOnce(execution.userId(), NotificationKind.DELEGATED_QUESTION, title,
+                content.questions().getFirst().title(), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
+                sourceOf(execution.id()));
+            asks.markNotified(execution.id(), now);
+        });
+    }
+
+
+    private static DelegatedAskView view(DelegatedAskRow row, AskContent content, SubtaskStatus status) {
+        AskState state = row.getAnsweredAt() != null ? AskState.ANSWERED : status.terminal() ? AskState.CLOSED : AskState.OPEN;
+        AskClosedReason reason = state != AskState.CLOSED ? null
+            : status == SubtaskStatus.STOPPED ? AskClosedReason.STOPPED : AskClosedReason.ENDED;
+        return new DelegatedAskView(row.getExecutionId(), row.getSubtaskId(), row.getAgentId(), content.questions(), state, reason,
+            state == AskState.ANSWERED ? content.answers() : null, row.getAskedAt());
+    }
+
+
+    private Sealed seal(Long userId, Long executionId, AskContent content) {
+        String json = mapper.writeValueAsString(content);
+        if (!cipher.enabled()) {
+            return new Sealed(json, null);
+        }
+        SealedText sealed = cipher.seal(userId, aad(executionId, userId), json)
+            .orElseThrow(() -> new IllegalStateException("ask encryption is not enabled"));
+        return new Sealed(sealed.content(), sealed.keyId());
+    }
+
+
+    private static String aad(Long executionId, Long userId) {
+        return "agent_execution:" + executionId + ":ask:user:" + userId;
+    }
+
+
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
+    }
+
+
+    private record Sealed(String text, Long keyId) {
+    }
+}

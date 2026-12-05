@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activitySummaryLabel, toolKind, type ActivityUse } from "../../src/lib/tool-kind.ts";
+import { activitySummaryLabel, toolKind, type ActivityUse } from "../../packages/shared/src/lib/tool-kind.ts";
 
 const tool = (toolName: string, connector?: { service: string; title: string | null }): ActivityUse => ({
   kind: "TOOL",

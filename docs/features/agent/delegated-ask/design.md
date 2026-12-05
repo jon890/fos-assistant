@@ -27,10 +27,10 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `orchestration` | 질문의 저장과 상태(`DelegatedAsks`, 이름은 plan 이 정한다), 답 받기 API, 일이 아닌 맡기기를 일로 올리기, 하위 작업의 기다림에 질문 더하기, 다음 시도의 대상 고르기와 이어 갈 글 만들기, 질문 알림과 미룬 알림 훑기, 비서 지시에 넣을 기다리는 질문 목록(`chat` port 구현) |
+| `orchestration` | 질문의 저장과 상태(`DelegatedAsks`), 잠금 안의 답 저장, 일이 아닌 맡기기를 일로 올리기, 하위 작업의 기다림에 질문 더하기, 다음 시도의 대상 고르기와 이어 갈 글 만들기, 질문 알림과 미룬 알림 훑기, 비서 지시에 넣을 기다리는 질문 목록(`chat` port 구현) |
 | `usage.execution` | `agent_execution` 의 질문 칸과 그 조건부 update 저장소. 엔티티 저장에서 뺀다. 트리 전달 표시(`markTreeDelivered`)에서 하위 작업 줄을 뺀다 |
 | `mcp` | `ask_user` 도구 정의와 인자 검사, 호출 자격 확인. 기억 쓰기 도구가 올린 일의 실행과 그 결과 답 turn 을 거절한다. 살펴보기 트리 도구 목록은 사건 살펴보기, 브리핑, 처음 채우기가 함께 쓰므로 목록에 더한 뒤 처리기 안에서 브리핑 트리만 받는다. `agent_status` 가 "질문 대기" 를 낸다 |
-| `connector` | 일 카드 조립(`WorkTaskCards`)이 카드와 줄에 질문을 넣고, 카드 조회(`DelegatedTaskCards`)가 하위 작업이 하나인 일도 열린 질문이 있으면 곧바로 카드로 낸다. 승인 실패와 모르는 결과의 이어 갈 글(`ConnectorSubtaskWaits`)을 바꾼다 |
+| `connector` | 답 받기 API(`connector.handoff` 의 `DelegatedAskAnswers`, 일 그만두기 API 와 같은 자리). 일 카드 조립(`WorkTaskCards`)이 카드와 줄에 질문을 넣고, 카드 조회(`DelegatedTaskCards`)가 하위 작업이 하나인 일도 열린 질문이 있으면 곧바로 카드로 낸다. 승인 실패와 모르는 결과의 이어 갈 글(`ConnectorSubtaskWaits`)을 바꾼다 |
 | `chat` | 비서 turn 지시에 기다리는 질문 목록을 넣는 자리와 port. 질문 글은 맡은 에이전트가 만든 글이라 `ExternalData` 로 감싼다 |
 | `proactive` | 브리핑 트리 질문의 알림을 미룰지 묻는 port(`CheckNotificationPolicy`)에 질문용 판정을 더한다 |
 | `task` | 예약 작업의 스킬 맡기기가 질문으로 끝났을 때 발화 닫기, 조용한 시간 판정 구현 |
@@ -212,14 +212,14 @@
 
 ### 답하기
 
-`POST /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer` 를 `orchestration` 의 presentation 에 둔다. `askId` 는 물은 실행 번호다.
+`POST /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer` 를 `connector.handoff` 의 presentation 에 둔다. 일 그만두기 API 와 같은 자리이고, `orchestration.application` 이 클래스 상한(rule-75)에 닿아 있어 PR1 에서 옮겼다. 잠금 안의 저장은 `orchestration` 의 `DelegatedAsks.answer` 가 한다. `askId` 는 물은 실행 번호다.
 
 | 항목 | 값 |
 | --- | --- |
 | 본문 | `answers`: 질문마다 고른 선택지 이름이나 직접 입력한 글의 배열. 화면의 `initialChoices` 와 같은 모양이다 |
 | 검사 | 요청자의 그 대화의 일이고 그 일의 하위 작업 실행의 질문이다(아니면 지금처럼 `CONVERSATION_NOT_FOUND`, rule-49). 모든 질문에 답이 있다. 여러 개 고르기가 아닌 질문은 하나다. 직접 입력 길이는 묻는 문장 상한과 같다 |
 | 저장 | 사용자 잠금 안에서 하위 작업이 끝 상태가 아닌지 보고 `ask_answered_at is null` 조건부 update 로 답을 적고 알림을 읽음으로 바꾼다. 그만두기도 같은 사용자 잠금에서 줄을 바꾸므로 그만둔 뒤 답이 적히지 않는다 |
-| 답 | 성공은 그 질문의 상태(`askId`, `state`, `answers`)다. 화면은 지금 카드 조회로 카드를 다시 읽는다. 카드를 만드는 `WorkTaskCards` 는 `connector`(층 위)라 `orchestration` 이 부르지 않는다. 이미 답했으면 409 와 "이미 답했어요", 끝난 일이면 409 와 닫힘 문구 |
+| 답 | 성공은 그 질문의 상태(`askId`, `state`, `answers`)다. 화면은 지금 카드 조회로 카드를 다시 읽는다. 이미 답했으면 409 와 "이미 답했어요", 끝난 일이면 409 와 닫힘 문구 |
 | 뒤 | 커밋 뒤 `requestResume`. 대화에 메시지를 남기지 않는다 |
 
 답을 바꾸는 API 는 두지 않는다(스펙 DECISION10). 바꾸려면 비서에게 말하고 비서가 큰 작업 카드의 `replaces` 로 다시 맡긴다.

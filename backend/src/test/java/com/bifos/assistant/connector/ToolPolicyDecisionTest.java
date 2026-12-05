@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector;
 
-import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.APPROVAL_ONLY;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.NOT_CHECK;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.READ_ONLY;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -231,55 +230,37 @@ class ToolPolicyDecisionTest {
 
 
     @Test
-    @DisplayName("쓰기를 허용한 살펴보기에서 READ 이고 none 인 도구는 허용한다")
-    void approvalOnlyAllowsReadToolWithoutApproval() {
-        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, READ, false, 2, APPROVAL_ONLY))
-            .isEqualTo(new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE));
-    }
-
-
-    @Test
-    @DisplayName("쓰기를 허용한 살펴보기에서 WRITE 와 required 도구는 상시 허락이 있어도 승인 필요다")
-    void approvalOnlyAsksApprovalForWriteToolEvenWithGrant() {
-        for (boolean granted : new boolean[] {false, true}) {
-            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, granted, 2, APPROVAL_ONLY))
-                .as("상시 허락 %s", granted)
-                .isEqualTo(new ToolPolicyDecision(
-                    ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
-        }
-    }
-
-
-    @Test
-    @DisplayName("쓰기를 허용한 살펴보기에서 READ 와 required 도구나 WRITE 와 none 도구도 승인 필요다")
-    void approvalOnlyAsksApprovalForAnyToolButReadWithoutApproval() {
+    @DisplayName("쓰기를 허용한 살펴보기(읽기 경계 밖)는 WRITE 와 required 도구도 승인 줄 없이 허용한다")
+    void writeAllowedCheckAllowsWriteToolsWithoutApprovalLine() {
         Optional<ToolPolicy> readRequired = Optional.of(new ToolPolicy(ToolRisk.READ, ToolApproval.REQUIRED, null, true));
         Optional<ToolPolicy> writeNone = Optional.of(new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, false));
 
-        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, readRequired, true, 2, APPROVAL_ONLY))
-            .isEqualTo(new ToolPolicyDecision(
-                ActionDecision.NEEDS_APPROVAL, null, ToolRisk.READ, ToolApproval.REQUIRED));
-        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, writeNone, false, 2, APPROVAL_ONLY))
-            .isEqualTo(
-                new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.NONE));
+        for (boolean granted : new boolean[] {false, true}) {
+            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, granted, 2, NOT_CHECK))
+                .as("상시 허락 %s", granted)
+                .isEqualTo(new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
+        }
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, readRequired, true, 2, NOT_CHECK).decision())
+            .isEqualTo(ActionDecision.ALLOWED);
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, writeNone, false, 2, NOT_CHECK).decision())
+            .isEqualTo(ActionDecision.ALLOWED);
     }
 
 
     @Test
-    @DisplayName("쓰기를 허용한 살펴보기에서도 FINANCIAL, PURCHASE 는 RISK_NOT_OPEN 이고 큰 인자는 ARGS_TOO_LARGE 다")
-    void approvalOnlyKeepsRiskAndArgsDenials() {
+    @DisplayName("쓰기를 허용해도 FINANCIAL, PURCHASE 는 RISK_NOT_OPEN 이고 큰 인자는 ARGS_TOO_LARGE 다")
+    void writeAllowedCheckKeepsRiskAndArgsDenials() {
         for (ToolRisk risk : new ToolRisk[] {ToolRisk.FINANCIAL, ToolRisk.PURCHASE}) {
             Optional<ToolPolicy> declared = Optional.of(new ToolPolicy(risk, ToolApproval.ALWAYS, null, false));
 
-            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, true, 2, APPROVAL_ONLY)
+            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, true, 2, NOT_CHECK)
                 .denyReason())
                     .as("위험도 %s", risk)
                     .isEqualTo(ActionDenyReason.RISK_NOT_OPEN);
         }
         assertThat(ToolPolicyDecision.decide(
-            ConnectionStatus.READY, true, 2, WRITE, false, 16 * 1024 + 1, APPROVAL_ONLY)
+            ConnectionStatus.READY, true, 2, WRITE, false, 16 * 1024 + 1, NOT_CHECK)
             .denyReason())
-                .as("승인 줄에 원문으로 둘 수 없는 인자")
                 .isEqualTo(ActionDenyReason.ARGS_TOO_LARGE);
     }
 
@@ -319,9 +300,6 @@ class ToolPolicyDecisionTest {
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, false, true, 2, READ_ONLY))
             .isEqualTo(new ToolPolicyDecision(
                 ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, ToolRisk.WRITE, ToolApproval.REQUIRED));
-        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, false, true, 2, APPROVAL_ONLY))
-            .isEqualTo(new ToolPolicyDecision(
-                ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
     }
 
 

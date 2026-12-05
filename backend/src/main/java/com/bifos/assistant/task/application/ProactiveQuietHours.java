@@ -50,6 +50,12 @@ public class ProactiveQuietHours implements CheckNotificationPolicy {
     }
 
 
+    @Override
+    public boolean unattendedNoticeAllowed(Instant now) {
+        return !quiet(now);
+    }
+
+
     private Optional<Task> scheduleOf(Long userId, Long agentId) {
         return tasks.findByOwnerUserIdAndAgentIdAndKind(userId, agentId, TaskKind.CHECK)
             .filter(task -> !task.archived());

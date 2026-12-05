@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector;
 
-import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.APPROVAL_ONLY;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.NOT_CHECK;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.READ_ONLY;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,8 +69,6 @@ class StandardPluginPolicyTest {
           "DEFAULT_POLICY":
           "tools":{"list_notes":{"risk":"READ","approval":"none"}}}]
         """;
-    private static final ToolPolicyDecision EVERY_CALL = new ToolPolicyDecision(
-        ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
 
     private HttpHermesConnectorClient client;
     private MockRestServiceServer server;
@@ -121,10 +118,7 @@ class StandardPluginPolicyTest {
                         .as("%s granted=%s", manifest.id(), granted)
                         .isEqualTo(allowed);
             }
-            // 쓰기를 허용한 살펴보기도 승인 줄로 보낸다. 읽기 경계의 살펴보기는 승인 줄 없이 거절한다.
-            assertThat(ToolPolicyDecision.decide(
-                ConnectionStatus.READY, true, manifest.schema(), Optional.empty(), false, 2, APPROVAL_ONLY))
-                    .isEqualTo(EVERY_CALL);
+            // 읽기 경계의 살펴보기는 승인 줄 없이 거절한다.
             assertThat(ToolPolicyDecision.decide(
                 ConnectionStatus.READY, true, manifest.schema(), Optional.empty(), false, 2, READ_ONLY).denyReason())
                     .isEqualTo(ActionDenyReason.READ_ONLY_RUN);
@@ -156,10 +150,6 @@ class StandardPluginPolicyTest {
         assertThat(ToolPolicyDecision.decide(
             ConnectionStatus.READY, true, 2, Optional.empty(), true, false, true, 2, NOT_CHECK).denyReason())
                 .isEqualTo(ActionDenyReason.UNDECLARED);
-        // 쓰기를 허용한 살펴보기는 허락과 표시를 보지 않고 승인 줄로 보낸다.
-        assertThat(ToolPolicyDecision.decide(
-            ConnectionStatus.READY, true, manifest.schema(), Optional.empty(), true, false, true, 2, APPROVAL_ONLY))
-                .isEqualTo(EVERY_CALL);
     }
 
 

@@ -4,7 +4,7 @@
 
 관리자가 모든 에이전트 실행에 들어가는 공통 지침을 그룹마다 화면에서 읽고 고치며, 이력과 기본값으로 되돌리는 기능이다.
 
-covers: `docs/features/admin/shared-instructions/spec.md`, `backend/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/SharedInstructionEditor.java`, `backend/src/main/java/com/bifos/assistant/admin/instruction/presentation/SharedInstructionAdminController.java`, `web/src/components/admin/shared-instruction-list.tsx`, `web/src/components/admin/shared-instruction-editor.tsx`
+covers: `docs/features/admin/shared-instructions/spec.md`, `backend/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/SharedInstructionEditor.java`, `backend/src/main/java/com/bifos/assistant/admin/instruction/presentation/SharedInstructionAdminController.java`, `web/packages/admin/src/components/admin/shared-instruction-list.tsx`, `web/packages/admin/src/components/admin/shared-instruction-editor.tsx`
 
 요구와 결정은 스펙 [`shared-instructions/spec.md`](spec.md) 가, 구조와 PR 나눔은 [설계](design.md) 가 갖는다.
 

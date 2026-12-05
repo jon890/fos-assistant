@@ -2,6 +2,7 @@ package com.bifos.assistant.people.application;
 
 import com.bifos.assistant.chat.conversation.application.UserConversationActivity;
 import com.bifos.assistant.people.application.dto.PersonAccess;
+import com.bifos.assistant.people.application.dto.PersonSnapshot;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
@@ -60,7 +61,7 @@ public class PersonAccessService {
                         .max(Instant::compareTo)
                         .orElse(null);
                 boolean evaluation = matchingUsers != null && matchingUsers.stream().anyMatch(AppUser::evaluation);
-                return new PersonAccess(person, matchingUsers != null, lastConversationAt, evaluation);
+                return new PersonAccess(PersonSnapshot.of(person), matchingUsers != null, lastConversationAt, evaluation);
             })
             .toList();
     }
@@ -93,7 +94,7 @@ public class PersonAccessService {
             : activity.lastMessageAt(joined.stream().map(AppUser::id).toList()).values().stream()
                 .max(Instant::compareTo)
                 .orElse(null);
-        return new PersonAccess(saved, !joined.isEmpty(), lastConversationAt, joined.stream().anyMatch(AppUser::evaluation));
+        return new PersonAccess(PersonSnapshot.of(saved), !joined.isEmpty(), lastConversationAt, joined.stream().anyMatch(AppUser::evaluation));
     }
 
 
@@ -145,6 +146,6 @@ public class PersonAccessService {
             : activity.lastMessageAt(joined.stream().map(AppUser::id).toList()).values().stream()
                 .max(Instant::compareTo)
                 .orElse(null);
-        return new PersonAccess(saved, !joined.isEmpty(), lastConversationAt, joined.stream().anyMatch(AppUser::evaluation));
+        return new PersonAccess(PersonSnapshot.of(saved), !joined.isEmpty(), lastConversationAt, joined.stream().anyMatch(AppUser::evaluation));
     }
 }

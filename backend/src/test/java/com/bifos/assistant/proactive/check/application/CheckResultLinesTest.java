@@ -119,7 +119,7 @@ class CheckResultLinesTest {
 
         Built built = build(
             new CheckResultMaterial(fresh, List.of(), List.of(), "자세히"),
-            new CheckResultFacts(List.of(), false, Set.of("https://news.example.test/a"), MAIL_EVENT, 0, 0, null));
+            new CheckResultFacts(List.of(), false, Set.of("https://news.example.test/a"), MAIL_EVENT, 0, 0, null, 0));
 
         List<Line> findings = built.lines().stream().filter(line -> line.type().startsWith("FINDING")).toList();
         assertThat(findings).extracting(Line::type, Line::text).containsExactly(
@@ -160,12 +160,36 @@ class CheckResultLinesTest {
     void suggestionsAndApprovals() {
         Built built = build(
             new CheckResultMaterial(List.of(), List.of(), List.of(), "자세히"),
-            new CheckResultFacts(List.of(), false, Set.of(), null, 2, 1, "spot-public-id"));
+            new CheckResultFacts(List.of(), false, Set.of(), null, 2, 1, "spot-public-id", 0));
 
         assertThat(built.lines()).extracting(Line::type, Line::text).containsExactly(
             tuple("APPROVALS", "승인을 기다리는 일 1건"), tuple("SUGGESTIONS", "할 일 2건을 제안했어요"));
         assertThat(built.lines().getFirst().link().kind()).isEqualTo("APPROVAL");
         assertThat(built.lines().getFirst().link().conversationId()).isEqualTo("spot-public-id");
+    }
+
+
+    @Test
+    @DisplayName("셸 계열 호출이 있으면 마지막에 셸 명령 N개 줄을 실행 기록 링크와 함께 더하고 없으면 더하지 않는다")
+    void shellLineEndsWithExecutionLink() {
+        CheckResultMaterial material = material("무엇을 할까요");
+
+        Built used = build(material, new CheckResultFacts(List.of(), false, Set.of(), null, 0, 0, null, 3));
+        Built unused = build(material, facts(List.of(), false, null));
+
+        assertThat(used.lines()).extracting(Line::type, Line::text).containsExactly(
+            tuple("QUESTION", "무엇을 할까요"), tuple("SHELL", "셸 명령 3개를 실행했어요"));
+        assertThat(used.lines().getLast().link().kind()).isEqualTo("EXECUTION");
+        assertThat(unused.lines()).extracting(Line::type).containsExactly("QUESTION");
+    }
+
+
+    @Test
+    @DisplayName("셸 호출만 있고 다섯 칸이 비면 결과 메시지를 남기지 않는다")
+    void shellAloneLeavesNoResultMessage() {
+        assertThat(CheckResultLines.build(
+            new CheckResultMaterial(List.of(), List.of(), List.of(), "새로 알릴 것은 없어요"),
+            new CheckResultFacts(List.of(), false, Set.of(), null, 0, 0, null, 2))).isEmpty();
     }
 
 
@@ -237,7 +261,7 @@ class CheckResultLinesTest {
 
 
     private static CheckResultFacts facts(List<Plugin> plugins, boolean webRead, EventBatch event) {
-        return new CheckResultFacts(plugins, webRead, Set.of(), event, 0, 0, null);
+        return new CheckResultFacts(plugins, webRead, Set.of(), event, 0, 0, null, 0);
     }
 
 

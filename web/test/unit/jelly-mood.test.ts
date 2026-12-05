@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ActivityItem, ActivityState } from "../../src/components/chat/activity/activity-state.ts";
-import { autoColor, jellyTintClass } from "../../src/lib/agent-badge.ts";
+import { autoColor, jellyTintClass } from "../../packages/shared/src/lib/agent-badge.ts";
 import {
   applyDelegatedTool,
   faceLook,
@@ -11,7 +11,7 @@ import {
   STILL_FACE,
   taskLook,
   type DelegatedTools,
-} from "../../src/lib/jelly-mood.ts";
+} from "../../packages/shared/src/lib/jelly-mood.ts";
 
 // 비서 캐릭터의 상태 고르기(docs/features/chat/agent-avatar/spec.md 의 REQ5, REQ6, DECISION5, DECISION14)를 본다.
 
