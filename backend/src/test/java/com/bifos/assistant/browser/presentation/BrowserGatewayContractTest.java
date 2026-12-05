@@ -56,6 +56,16 @@ class BrowserGatewayContractTest {
 
 
     @Test
+    @DisplayName("계약의 WebSocket 연산에 101 과 426 의 버전 머리가 있다")
+    void declaresUpgradeAndVersionHeader() {
+        var responses = operation().getResponses();
+
+        assertThat(responses).containsKey("101");
+        assertThat(responses.get("426").getHeaders()).containsKey("Sec-WebSocket-Version");
+    }
+
+
+    @Test
     @DisplayName("계약의 WebSocket 주소는 handshake 의 경로 규칙을 통과하고 다른 주소는 통과하지 못한다")
     void pathMatchesHandshakeRule() {
         String id = "0a1b2c3d-1111";
