@@ -1,7 +1,7 @@
 import { CdpSession, httpJson, wsUrlFor } from "./cdp.ts";
 import { classifyPage, humanStepError, naverHost } from "./classify.ts";
 import { ToolError } from "./errors.ts";
-import { GLOBAL_OBJECT, PAGE_PROBE, READY_STATE } from "./expressions.ts";
+import { PAGE_PROBE, READY_STATE } from "./expressions.ts";
 import { watchResponses } from "./responses.ts";
 import { isCatalogSellersApi } from "./catalog-api.ts";
 import { isStoreApi } from "./store-api.ts";
@@ -65,8 +65,6 @@ export type Page = {
   readonly id: string;
   /** 상수 식 하나를 부르고 값을 돌려준다. */
   evaluate(source: string): Promise<unknown>;
-  /** 상수 함수 선언 하나를 인자 값과 함께 부른다. 인자는 값으로만 넘어가 식을 정하지 못한다. */
-  call(declaration: string, args: unknown[]): Promise<unknown>;
   /** 전체 제한 시간에서 남은 밀리초. 넘었으면 일시 장애로 던진다. */
   remaining(): number;
   /** 옵션 드롭다운을 연 뒤 옵션이 실리기를 기다리는 시간. */
@@ -139,28 +137,6 @@ export async function attachPage(
     },
     watchResponses: responses.watch,
     response: responses.response,
-    async call(declaration, args) {
-      // 함수 선언을 부를 대상은 페이지의 전역 객체다. 이동하면 객체 id 가 바뀌어 부를 때마다 새로 받는다.
-      const global = await session.send<{ result?: { objectId?: unknown } }>(
-        "Runtime.evaluate",
-        { expression: GLOBAL_OBJECT },
-        remaining(),
-      );
-      const objectId = global.result?.objectId;
-      if (typeof objectId !== "string")
-        throw new ToolError("NAVER_SHOPPING_UNAVAILABLE");
-      const { result } = await session.send<{ result?: { value?: unknown } }>(
-        "Runtime.callFunctionOn",
-        {
-          functionDeclaration: declaration,
-          objectId,
-          arguments: args.map((value) => ({ value })),
-          returnByValue: true,
-        },
-        remaining(),
-      );
-      return result?.value;
-    },
     navigate: (url) => session.send("Page.navigate", { url }, remaining()),
     remaining,
     optionWaitMs,

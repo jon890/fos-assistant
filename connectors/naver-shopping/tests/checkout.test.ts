@@ -2,22 +2,14 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, expect, test } from "bun:test";
 import {
-  BUY_VISIBLE,
-  CHOOSE_LAYER_RADIO,
-  CHOOSE_OPTION,
   CLICKING,
   EXPRESSIONS,
-  FILL_FUNCTIONS,
-  OPEN_LAYER_OPTION,
   OPEN_OPTION_LISTS,
   ORDER_SHEET_AMOUNT,
   ORDER_SHEET_ITEMS,
   PAGE_PROBE,
-  PRESS_BUY,
-  PRESS_BUY_NOW,
   PRODUCT_STATE,
   READY_STATE,
-  SET_QUANTITY,
 } from "../src/expressions.ts";
 import { compare, hasOption } from "../src/fill-split.ts";
 import { createServer } from "../src/server.ts";
@@ -421,11 +413,6 @@ test("표준옵션 상품의 정보 읽기는 누르지 않고 묶음을 낸다"
 function steps(fake: FakeShop) {
   const names = new Map<string, string>([
     [PRODUCT_STATE, "price"],
-    [PRESS_BUY, "buy"],
-    [OPEN_LAYER_OPTION, "open_option"],
-    [CHOOSE_OPTION, "choose"],
-    [SET_QUANTITY, "quantity"],
-    [PRESS_BUY_NOW, "buy_now"],
     [ORDER_SHEET_AMOUNT, "amount"],
   ]);
   const out: string[] = [];
@@ -441,14 +428,17 @@ function steps(fake: FakeShop) {
   return out;
 }
 
-/** 누르기·입력 명령이 없고 식과 함수 선언이 모두 상수이며, 주문서 화면에서는 준비 상태·화면 분류·금액 읽기만 불렀다. */
+/**
+ * 누르기·입력 명령과 함수 선언 호출이 없고 식이 모두 상수이며, 주문서 화면에서는 준비 상태·화면 분류·금액 읽기만 불렀다.
+ * 주문서까지 가는 누르기는 비서가 화면 도구로 한다. 옵션 없는 상품이라 옵션 드롭다운 열기도 부르지 않는다.
+ */
 function expectSafe(fake: FakeShop) {
   for (const line of fake.cdpLines()) {
     expect(line.method.startsWith("Input.")).toBe(false);
+    expect(line.method).not.toBe("Runtime.callFunctionOn");
     if (line.method === "Runtime.evaluate")
       expect(EXPRESSIONS.has(line.source!)).toBe(true);
-    if (line.method === "Runtime.callFunctionOn")
-      expect(FILL_FUNCTIONS.has(line.source!)).toBe(true);
+    expect(CLICKING.has(line.source ?? "")).toBe(false);
     if (line.screen === "sheet" && line.source !== undefined)
       expect([
         READY_STATE,
@@ -459,309 +449,25 @@ function expectSafe(fake: FakeShop) {
   }
 }
 
-test("채우기는 가격 확인 → claim → 구매하기 → 바로구매 → 주문서 금액 순서로 가고 주문서 탭을 남긴다", async () => {
+test("단계를 적지 않은 옛 요청도 start 처럼 가격을 다시 보고 claim 한 뒤 아무것도 누르지 않고 상품 탭을 넘긴다", async () => {
   const { isError, body } = await fill({ product: PLAIN_PRODUCT }, PLAIN_ARGS);
   expect(isError).toBe(false);
-  expect(body).toEqual({
-    status: "ORDER_SHEET_READY",
-    finalAmountKrw: 3300,
-    tab: "TAB1",
-  });
-  expect(steps(shop!)).toEqual([
-    "price",
-    "claim",
-    "buy",
-    "quantity",
-    "buy_now",
-    "amount",
-  ]);
+  expect(body).toEqual({ status: "NAVIGATE", tab: "TAB1" });
+  expect(steps(shop!)).toEqual(["price", "claim"]);
   expect(shop!.log.filter((line) => line.kind === "claim")).toHaveLength(1);
-  expect(
-    (shop!.log.find((line) => line.kind === "claim") as { body: any }).body,
-  ).toMatchObject({
-    tool: "fill_checkout",
-    scope: {},
-  });
   expect(shop!.tabs.has("TAB1")).toBe(true);
   expectSafe(shop!);
 });
 
-test("채우기는 층에서 옵션을 단계마다 고르고 수량을 맞춘 뒤 바로구매하고, 새 탭의 주문서를 읽고 상품 탭은 닫는다", async () => {
-  const args = {
-    ...PLAIN_ARGS,
-    optionLabels: ["검정", "L"],
-    quantity: 2,
-    expectedTotalKrw: 25000,
-  };
-  const { body } = await fill(
-    {
-      product: OPTION_PRODUCT,
-      productAfterOpen: OPENED_PRODUCT,
-      layerOptions: 2,
-      layerValues: ["검정", "L"],
-      buyNow: "new",
-      amounts: { total: 25000, summary: 25000 },
-    },
-    args,
-  );
-  expect(body).toEqual({
-    status: "ORDER_SHEET_READY",
-    finalAmountKrw: 25000,
-    tab: "TAB2",
-  });
-  expect(steps(shop!)).toEqual([
-    "price",
-    "claim",
-    "buy",
-    "open_option",
-    "choose",
-    "open_option",
-    "choose",
-    "quantity",
-    "buy_now",
-    "amount",
-  ]);
-  const chosen = shop!
-    .cdpLines()
-    .filter((line) => line.source === CHOOSE_OPTION)
-    .map((line) => line.args);
-  expect(chosen).toEqual([["검정"], ["L"]]);
-  expect(shop!.tabs.has("TAB1")).toBe(false);
-  expect(shop!.tabs.has("TAB2")).toBe(true);
-  // 사용자가 쓰던 탭은 읽지도 닫지도 않는다.
-  expect(shop!.tabs.has("USER0")).toBe(true);
-  expect(shop!.cdpLines().some((line) => line.tab === "USER0")).toBe(false);
-  expectSafe(shop!);
-});
-
-test("층 드롭다운의 목록이 접힌 채로 이어지면 한 번만 다시 열고 고른다", async () => {
-  const args = {
-    ...PLAIN_ARGS,
-    optionLabels: ["검정", "L"],
-    quantity: 1,
-    expectedTotalKrw: 14000,
-  };
-  const { body } = await fill(
-    {
-      product: OPTION_PRODUCT,
-      productAfterOpen: OPENED_PRODUCT,
-      layerOptions: 2,
-      layerValues: ["검정", "L"],
-      // 첫 드롭다운은 두 번째 열기에서야 펼쳐진다.
-      layerOpensAfter: 2,
-      amounts: { total: 14000, summary: 14000 },
-    },
-    args,
-  );
-  expect(body).toEqual({
-    status: "ORDER_SHEET_READY",
-    finalAmountKrw: 14000,
-    tab: "TAB1",
-  });
-  const calls = shop!
-    .cdpLines()
-    .filter(
-      (line) =>
-        line.source === OPEN_LAYER_OPTION || line.source === CHOOSE_OPTION,
-    )
-    .map((line) => (line.source === OPEN_LAYER_OPTION ? "open" : "choose"));
-  // 접힌 답이 세 번 이어진 뒤 한 번 다시 열고, 두 번째 드롭다운은 한 번만 연다.
-  expect(calls).toEqual([
-    "open",
-    "choose",
-    "choose",
-    "choose",
-    "open",
-    "choose",
-    "open",
-    "choose",
-  ]);
-  expectSafe(shop!);
-});
-
-test("표준옵션 상품의 채우기는 층에서 색상과 사이즈를 차례로 고르고, 주문서 금액이 승인보다 크면 그 금액을 내고 새 주문서 탭을 닫는다", async () => {
-  const args = {
-    ...PLAIN_ARGS,
-    optionLabels: ["흰색", "L"],
-    quantity: 1,
-    expectedTotalKrw: 13000,
-  };
-  const config: ShopConfig = {
-    product: STANDARD_PRODUCT,
-    layerOptions: 2,
-    layerValues: ["흰색", "L"],
-    buyNow: "new",
-  };
-  let result = await fill(
-    { ...config, amounts: { total: 13000, summary: 13000 } },
-    args,
-  );
-  expect(result.body).toEqual({
-    status: "ORDER_SHEET_READY",
-    finalAmountKrw: 13000,
-    tab: "TAB2",
-  });
-  expect(
-    shop!
-      .cdpLines()
-      .filter((line) => line.source === CHOOSE_OPTION)
-      .map((line) => line.args),
-  ).toEqual([["흰색"], ["L"]]);
-  expect(shop!.count(OPEN_OPTION_LISTS)).toBe(0);
-  expectSafe(shop!);
-  shop!.stop();
-  // 실제로는 추가 금액이 있던 경우. 결과 판정이 승인보다 큰 금액을 넘기지 않도록 플러그인은 주문서 탭을 닫는다.
-  result = await fill(
-    { ...config, amounts: { total: 14000, summary: 14000 } },
-    args,
-  );
-  expect(result.body).toEqual({
-    status: "ORDER_SHEET_READY",
-    finalAmountKrw: 14000,
-    tab: "TAB2",
-  });
-  expect(shop!.tabs.has("TAB2")).toBe(false);
-  expectSafe(shop!);
-});
-
-/** 2026-11-17 실측 꼴의 층: 색상 묶음과 사이즈 묶음의 radio 칩. 드롭다운과 수량 칸이 없다. */
-const RADIO_LAYER: ShopConfig = {
-  product: STANDARD_PRODUCT,
-  layerRadios: [
-    ["검정", "흰색"],
-    ["M", "L"],
-  ],
-  quantityInput: false,
-  buyNow: "new",
-  amounts: { total: 13000, summary: 13000 },
-};
-const RADIO_ARGS = {
-  ...PLAIN_ARGS,
-  optionLabels: ["흰색", "L"],
-  quantity: 1,
-  expectedTotalKrw: 13000,
-};
-const radioCalls = (fake: FakeShop) =>
-  fake
-    .cdpLines()
-    .filter((line) => line.source === CHOOSE_LAYER_RADIO)
-    .map((line) => line.args);
-
-test("층의 옵션이 radio 칩이면 묶음 차례로 같은 값의 칩을 한 번씩 누르고, 골라졌는지 다시 읽은 뒤 바로구매한다", async () => {
-  const { isError, body } = await fill(RADIO_LAYER, RADIO_ARGS);
-  expect(isError).toBe(false);
-  expect(body).toEqual({
-    status: "ORDER_SHEET_READY",
-    finalAmountKrw: 13000,
-    tab: "TAB2",
-  });
-  const calls = radioCalls(shop!);
-  // 누르기는 묶음마다 한 번이다. 나머지는 누르지 않고 읽기만 한다.
-  expect(shop!.radioPresses).toEqual([0, 1]);
-  expect(calls.slice(0, 2)).toEqual([
-    [0, "흰색", true],
-    [0, "흰색", false],
-  ]);
-  expect(calls.at(-2)).toEqual([0, "흰색", false]);
-  expect(calls.at(-1)).toEqual([1, "L", false]);
-  expect(shop!.count(OPEN_LAYER_OPTION)).toBe(0);
-  expect(shop!.count(CHOOSE_OPTION)).toBe(0);
-  expect(shop!.count(PRESS_BUY_NOW)).toBe(1);
-  expectSafe(shop!);
-});
-
-for (const [name, config, expectedPresses] of [
-  [
-    "값이 같은 칩이 없으면",
-    { ...RADIO_LAYER, layerRadios: [["검정"], ["M", "L"]] },
-    [],
-  ],
-  [
-    "값이 같은 칩이 둘이면",
-    {
-      ...RADIO_LAYER,
-      layerRadios: [
-        ["흰색", "흰색"],
-        ["M", "L"],
-      ],
-    },
-    [],
-  ],
-  [
-    "묶음 수가 옵션 글 수와 다르면",
-    { ...RADIO_LAYER, layerRadios: [["흰색"], ["L"], ["추가"]] },
-    [],
-  ],
-  [
-    "칩을 눌러도 골라지지 않으면",
-    { ...RADIO_LAYER, radioStaysUnchecked: true },
-    [0],
-  ],
-  [
-    "고른 뒤에도 바로구매가 막혀 있으면",
-    { ...RADIO_LAYER, buyNowDisabled: true },
-    [0, 1],
-  ],
-] as const) {
-  test(`층의 radio 칩: ${name} 바로구매를 누르지 않고 실패로 끝내며 탭을 닫는다`, async () => {
-    const { isError, body } = await fill(config as ShopConfig, RADIO_ARGS);
-    expect(isError).toBe(true);
-    expect(body).toEqual({ error: { code: "NAVER_SHOPPING_CHECKOUT_FAILED" } });
-    expect(shop!.count(PRESS_BUY_NOW)).toBe(0);
-    // 칩은 묶음마다 많아야 한 번 누르고, 값이 없거나 둘이거나 묶음 수가 다르면 누르지 않는다.
-    expect(shop!.radioPresses).toEqual([...expectedPresses]);
-    expect(shop!.tabs.has("TAB1")).toBe(false);
-    expectSafe(shop!);
-  });
-}
-
-test("「구매하기」 단추를 늦게 그리면 claim 전에 그릴 때까지 기다렸다가 누른다", async () => {
-  const { isError, body } = await fill(
-    { product: PLAIN_PRODUCT, buyButtonAfter: 5 },
-    PLAIN_ARGS,
-  );
-  expect(isError).toBe(false);
-  expect(body.status).toBe("ORDER_SHEET_READY");
-  expect(shop!.count(BUY_VISIBLE)).toBe(6);
-  expect(steps(shop!).slice(0, 3)).toEqual(["price", "claim", "buy"]);
-  // 단추 확인은 모두 claim 앞에서 끝난다.
-  const claimAt = shop!.log.findIndex((line) => line.kind === "claim");
-  const lastCheck = shop!.log.findLastIndex(
-    (line) => line.kind === "cdp" && line.source === BUY_VISIBLE,
-  );
-  expect(lastCheck).toBeLessThan(claimAt);
-  expect(shop!.log.filter((line) => line.kind === "claim")).toHaveLength(1);
-});
-
-test("「구매하기」 단추가 끝내 그려지지 않으면 claim 없이 단추 읽기 오류를 내고 탭을 닫는다", async () => {
-  const { isError, body } = await fill(
-    { product: PLAIN_PRODUCT, buyButtonAfter: Infinity },
-    PLAIN_ARGS,
-  );
-  expect(isError).toBe(true);
-  expect(body).toMatchObject({
-    error: {
-      code: "NAVER_SHOPPING_BUY_BUTTON_UNREADABLE",
-      viewport_width: 1920,
-      narrow_layout: false,
-    },
-    message: expect.stringContaining("다른 길은 3번까지"),
-  });
-  expect(shop!.log.filter((line) => line.kind === "claim")).toHaveLength(0);
-  for (const source of CLICKING) expect(shop!.count(source)).toBe(0);
-  expect(shop!.tabs.has("TAB1")).toBe(false);
-});
-
-test("claim 이 거절되면 구매하기를 누르지 않고 CLAIM_REJECTED 로 끝내며 탭을 닫는다", async () => {
+test("claim 이 거절되면 CLAIM_REJECTED 로 끝내며 탭을 닫는다", async () => {
   const { isError, body } = await fill(
     { product: PLAIN_PRODUCT, claimStatus: 409 },
     PLAIN_ARGS,
   );
   expect(isError).toBe(true);
   expect(body).toEqual({ error: { code: "NAVER_SHOPPING_CLAIM_REJECTED" } });
-  for (const source of [PRESS_BUY, PRESS_BUY_NOW])
-    expect(shop!.count(source)).toBe(0);
   expect(shop!.tabs.has("TAB1")).toBe(false);
+  expectSafe(shop!);
 });
 
 test("다시 계산한 예상 합계가 승인보다 크면 claim 없이 PRICE_CHANGED 다", async () => {
@@ -771,7 +477,6 @@ test("다시 계산한 예상 합계가 승인보다 크면 claim 없이 PRICE_C
   );
   expect(body).toEqual({ error: { code: "NAVER_SHOPPING_PRICE_CHANGED" } });
   expect(shop!.log.some((line) => line.kind === "claim")).toBe(false);
-  expect(shop!.count(PRESS_BUY)).toBe(0);
 });
 
 test("claim 전에 로그인 화면이면 claim 없이 탭을 남긴 넘기기 결과다", async () => {
@@ -787,7 +492,7 @@ test("claim 전에 로그인 화면이면 claim 없이 탭을 남긴 넘기기 �
       need: "login",
       tab: "TAB1",
     },
-    resume: { step: "product" },
+    resume: { step: "start" },
   });
   expect(shop!.log.some((line) => line.kind === "claim")).toBe(false);
 });
@@ -816,7 +521,7 @@ async function fillAgain(args: Record<string, unknown>, resume?: string) {
   };
 }
 
-test("로그아웃 상태면 claim 전에 그 탭을 로그인 화면으로 옮겨 넘기고, 이어 가기는 그 탭에서 주문서까지 간다", async () => {
+test("로그아웃 상태면 claim 전에 그 탭을 로그인 화면으로 옮겨 넘기고, 옛 단계 product 의 이어 가기도 그 탭에서 start 로 돈다", async () => {
   const config: ShopConfig = { product: PLAIN_PRODUCT, loggedIn: false };
   const first = await fill(config, PLAIN_ARGS);
   expect(first.isError).toBe(false);
@@ -827,13 +532,12 @@ test("로그아웃 상태면 claim 전에 그 탭을 로그인 화면으로 옮�
       need: "login",
       tab: "TAB1",
     },
-    resume: { step: "product" },
+    resume: { step: "start" },
   });
   expect(shop!.log.some((line) => line.kind === "claim")).toBe(false);
-  expect(shop!.count(PRESS_BUY)).toBe(0);
   expect(shop!.tabs.get("TAB1")?.screen).toBe("login");
 
-  // 사람이 로그인했다. 같은 승인의 새 ticket 과 남긴 탭으로 다시 부른다.
+  // 사람이 로그인했다. 옛 채우기가 남긴 승인처럼 단계 product 로 다시 부른다.
   config.loggedIn = true;
   const before = shop!.log.length;
   const resumed = await fillAgain(
@@ -841,11 +545,7 @@ test("로그아웃 상태면 claim 전에 그 탭을 로그인 화면으로 옮�
     JSON.stringify({ tab: "TAB1", step: "product" }),
   );
   expect(resumed.isError).toBe(false);
-  expect(resumed.body).toEqual({
-    status: "ORDER_SHEET_READY",
-    finalAmountKrw: 3300,
-    tab: "TAB1",
-  });
+  expect(resumed.body).toEqual({ status: "NAVIGATE", tab: "TAB1" });
   const later = shop!.log.slice(before);
   // 새 탭을 열지 않고 남긴 탭에 붙는다. claim 은 한 번이다.
   expect(
@@ -855,6 +555,7 @@ test("로그아웃 상태면 claim 전에 그 탭을 로그인 화면으로 옮�
   ).toBe(false);
   expect(later.filter((line) => line.kind === "claim")).toHaveLength(1);
   expect(shop!.log.filter((line) => line.kind === "claim")).toHaveLength(1);
+  expectSafe(shop!);
 });
 
 test("이어 가다 다시 로그인 화면이면 같은 탭으로 다시 넘기고 claim 하지 않는다", async () => {
@@ -867,7 +568,7 @@ test("이어 가다 다시 로그인 화면이면 같은 탭으로 다시 넘기
   expect(again.body).toMatchObject({
     status: "HUMAN_ACTION_REQUIRED",
     handoff: { need: "login", tab: "TAB1" },
-    resume: { step: "product" },
+    resume: { step: "start" },
   });
   expect(shop!.log.some((line) => line.kind === "claim")).toBe(false);
 });
@@ -899,75 +600,6 @@ test("이어 갈 탭이 사라졌으면 claim 없이 TAB_GONE 이고, 모양이 
   expect(shop!.log.some((line) => line.kind === "claim")).toBe(false);
 });
 
-test("층에서 옵션을 고르지 못하면 바로구매를 누르지 않고 CHECKOUT_FAILED 로 끝내며 탭을 닫는다", async () => {
-  const { isError, body } = await fill(
-    {
-      product: OPTION_PRODUCT,
-      productAfterOpen: OPENED_PRODUCT,
-      layerOptions: 2,
-      layerValues: ["검정"],
-    },
-    {
-      ...PLAIN_ARGS,
-      optionLabels: ["검정", "L"],
-      quantity: 1,
-      expectedTotalKrw: 14000,
-    },
-  );
-  expect(isError).toBe(true);
-  expect(body).toEqual({ error: { code: "NAVER_SHOPPING_CHECKOUT_FAILED" } });
-  expect(shop!.count(PRESS_BUY_NOW)).toBe(0);
-  expect(shop!.tabs.has("TAB1")).toBe(false);
-});
-
-for (const [name, config] of [
-  ["바로구매 뒤 주문서가 열리지 않음", { buyNow: "nothing" }],
-  ["주문서의 두 금액이 다름", { amounts: { total: 3300, summary: 3400 } }],
-  ["주문서 금액을 읽지 못함", { amounts: { total: null, summary: null } }],
-  ["구매하기 뒤 층도 주문서도 없음", { buy: "nothing" }],
-] as const) {
-  test(`${name}이면 결과를 모르는 것(UNKNOWN)으로 탭을 남기고 다시 누르지 않는다`, async () => {
-    const { isError, body } = await fill(
-      { product: PLAIN_PRODUCT, ...config },
-      PLAIN_ARGS,
-    );
-    expect(isError).toBe(false);
-    expect(body).toEqual({ status: "UNKNOWN", tab: "TAB1" });
-    expect(shop!.count(PRESS_BUY)).toBe(1);
-    expect(shop!.count(PRESS_BUY_NOW)).toBeLessThanOrEqual(1);
-    expect(shop!.log.filter((line) => line.kind === "claim")).toHaveLength(1);
-    expect(shop!.tabs.has("TAB1")).toBe(true);
-    expectSafe(shop!);
-  });
-}
-
-test("구매하기가 주문서로 바로 가도 주문서 금액을 읽는다", async () => {
-  const { body } = await fill(
-    { product: PLAIN_PRODUCT, buy: "sheet-same" },
-    PLAIN_ARGS,
-  );
-  expect(body).toEqual({
-    status: "ORDER_SHEET_READY",
-    finalAmountKrw: 3300,
-    tab: "TAB1",
-  });
-  expect(shop!.count(PRESS_BUY_NOW)).toBe(0);
-  expectSafe(shop!);
-});
-
-test("최종 금액이 승인한 예상 합계보다 크면 금액을 알리고 주문서 탭을 닫는다", async () => {
-  const { body } = await fill(
-    { product: PLAIN_PRODUCT, amounts: { total: 3401, summary: 3401 } },
-    PLAIN_ARGS,
-  );
-  expect(body).toEqual({
-    status: "ORDER_SHEET_READY",
-    finalAmountKrw: 3401,
-    tab: "TAB1",
-  });
-  expect(shop!.tabs.has("TAB1")).toBe(false);
-});
-
 test("실행 원문이 인자와 다르면 탭을 열지 않고 거절하고, 권한은 한 번만 쓴다", async () => {
   const { isError, body, client } = await fill(
     { product: PLAIN_PRODUCT },
@@ -997,80 +629,7 @@ test("서버를 만들면 권한 env 를 지운다", async () => {
   ).toEqual([]);
 });
 
-test("누르기 전부터 바로구매 단추가 보이면 층을 알아볼 수 없어 아무것도 누르지 않고 CHECKOUT_FAILED 다", async () => {
-  const { isError, body } = await fill(
-    { product: PLAIN_PRODUCT, buyNowOnProduct: true },
-    PLAIN_ARGS,
-  );
-  expect(isError).toBe(true);
-  expect(body).toEqual({ error: { code: "NAVER_SHOPPING_CHECKOUT_FAILED" } });
-  for (const source of CLICKING) expect(shop!.count(source)).toBe(0);
-});
-
-test("층에서 실패했어도 그사이 새 탭에 주문서가 열렸으면 UNKNOWN 으로 그 탭을 알린다", async () => {
-  const { isError, body } = await fill(
-    {
-      product: OPTION_PRODUCT,
-      productAfterOpen: OPENED_PRODUCT,
-      sheetOnLayerOption: true,
-      // 드롭다운 하나를 열려고 하면 새 탭에 주문서가 열리고, 고를 값은 없다.
-      layerOptions: 1,
-    },
-    {
-      ...PLAIN_ARGS,
-      optionLabels: ["검정", "L"],
-      quantity: 1,
-      expectedTotalKrw: 14000,
-    },
-  );
-  expect(isError).toBe(false);
-  expect(body).toEqual({ status: "UNKNOWN", tab: "TAB2" });
-  expect(shop!.count(PRESS_BUY_NOW)).toBe(0);
-  expect(shop!.tabs.has("TAB2")).toBe(true);
-});
-
-test("바로구매 뒤 금액 읽기가 CDP 오류로 끝나도 오류가 아니라 UNKNOWN 이다", async () => {
-  const { isError, body } = await fill(
-    { product: PLAIN_PRODUCT, amountError: true },
-    PLAIN_ARGS,
-  );
-  expect(isError).toBe(false);
-  expect(body).toEqual({ status: "UNKNOWN", tab: "TAB1" });
-  expect(shop!.count(PRESS_BUY_NOW)).toBe(1);
-  expect(shop!.tabs.has("TAB1")).toBe(true);
-});
-
-test("새 탭 주문서의 최종 금액이 승인보다 크면 그 주문서 탭과 상품 탭을 모두 닫는다", async () => {
-  const { body } = await fill(
-    {
-      product: PLAIN_PRODUCT,
-      buyNow: "new",
-      amounts: { total: 3401, summary: 3401 },
-    },
-    PLAIN_ARGS,
-  );
-  expect(body).toEqual({
-    status: "ORDER_SHEET_READY",
-    finalAmountKrw: 3401,
-    tab: "TAB2",
-  });
-  expect(shop!.tabs.has("TAB1")).toBe(false);
-  expect(shop!.tabs.has("TAB2")).toBe(false);
-  expect(shop!.tabs.has("USER0")).toBe(true);
-});
-
-test("층 없이 주문서가 바로 열렸는데 옵션이나 수량 2 이상을 승인했으면 금액을 읽지 않고 UNKNOWN 이다", async () => {
-  const { isError, body } = await fill(
-    { product: PLAIN_PRODUCT, buy: "sheet-same" },
-    { ...PLAIN_ARGS, quantity: 2, expectedTotalKrw: 3900 },
-  );
-  expect(isError).toBe(false);
-  expect(body).toEqual({ status: "UNKNOWN", tab: "TAB1" });
-  expect(shop!.count(ORDER_SHEET_AMOUNT)).toBe(0);
-  expect(shop!.tabs.has("TAB1")).toBe(true);
-});
-
-// 나눈 흐름(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」). 새 Control Plane 만 단계를 적어 보낸다.
+// 나눈 흐름(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」). Control Plane 이 단계를 적어 보낸다.
 const START = JSON.stringify({ step: "start" });
 const sheetOf = (tab: string) => JSON.stringify({ tab, step: "sheet" });
 
