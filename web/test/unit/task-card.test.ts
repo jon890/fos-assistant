@@ -6,6 +6,8 @@ import {
   safeTaskStop,
   taskActive,
   taskCardKey,
+  taskCardName,
+  taskElapsedText,
   taskMenu,
   taskProgressLine,
   taskStateText,
@@ -246,4 +248,33 @@ test("카드가 보는 맡긴 실행 번호를 읽고, 옛 응답에 없으면 �
     read.cards.map((card) => card.delegationIds),
     [[11, 12], [13]],
   );
+});
+
+
+test("N분째는 시작 뒤 1분부터 분 단위로, 한 시간부터 시간 단위로 센다", () => {
+  const started = "2026-12-04T00:00:00Z";
+  const at = (seconds: number) => Date.parse(started) + seconds * 1000;
+  assert.equal(taskElapsedText(started, at(59)), null);
+  assert.equal(taskElapsedText(started, at(60)), "1분째");
+  assert.equal(taskElapsedText(started, at(60 * 60 - 1)), "59분째");
+  assert.equal(taskElapsedText(started, at(60 * 60)), "1시간째");
+  assert.equal(taskElapsedText(started, at(-30)), null);
+  assert.equal(taskElapsedText("잘못된 시각", at(600)), null);
+});
+
+test("카드 머리는 작업 이름이 있으면 그것을, 없으면 에이전트 이름으로 보인다", () => {
+  const read = safeTaskCards({
+    cards: [
+      { ...CARD, title: "  두유 주문 " },
+      { ...CARD, taskId: 8, title: "   " },
+      { ...CARD, taskId: 9, title: 3 },
+      { ...CARD, taskId: 10 },
+    ],
+  }).cards;
+  assert.deepEqual(
+    read.map((card) => card.title),
+    ["두유 주문", null, null, null],
+  );
+  assert.equal(taskCardName(read[0], "쇼핑 담당"), "두유 주문");
+  assert.equal(taskCardName(read[1], "쇼핑 담당"), "쇼핑 담당에게 맡긴 일");
 });

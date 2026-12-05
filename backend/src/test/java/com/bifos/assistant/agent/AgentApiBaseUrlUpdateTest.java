@@ -3,6 +3,7 @@ package com.bifos.assistant.agent;
 import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
+import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
 import com.bifos.assistant.quality.application.EvaluationUserService;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -18,6 +19,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.admin.agent.application.AgentAdminService;
@@ -26,6 +28,8 @@ import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.AdminAgentVie
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.CreateAgentRequest;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.UpdateAgentRequest;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
+import com.bifos.assistant.agent.application.AgentSandboxRelocation;
+import com.bifos.assistant.agent.application.port.AgentRunningExecutions;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.port.AgentConnectorDetacher;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
@@ -78,6 +82,15 @@ class AgentApiBaseUrlUpdateTest {
     private final AgentEndpointProbe endpointProbe = mock(AgentEndpointProbe.class);
     private final HermesProfileRunGate runGate = mock(HermesProfileRunGate.class);
 
+    private final AgentDefaultToolsets defaultToolsets = new AgentDefaultToolsets(
+        hermesToolsets,
+        mock(ProfileSkillFiles.class),
+        mock(AgentConnectorBindings.class),
+        mock(BackgroundTasks.class),
+        mock(PeopleProperties.class),
+        agents,
+        mock(TransactionTemplate.class));
+
     /** 그룹 공개 검사는 실제 서비스가 한다. 도구 목록을 읽는 대역만 이 테스트가 정한다. */
     private final AgentLifecycleService lifecycle = new AgentLifecycleService(
         agents,
@@ -92,15 +105,8 @@ class AgentApiBaseUrlUpdateTest {
         mock(ProfileSkillFiles.class),
         mock(AgentConnectorBindings.class),
         mock(AgentConnectorDetacher.class),
-        new AgentDefaultToolsets(
-            hermesToolsets,
-            mock(ProfileSkillFiles.class),
-            mock(AgentConnectorBindings.class),
-            mock(BackgroundTasks.class),
-            mock(PeopleProperties.class),
-            agents,
-            mock(TransactionTemplate.class)),
-        runGate,
+        defaultToolsets,
+        new AgentSandboxRelocation(defaultToolsets, runGate, mock(AgentRunningExecutions.class)),
         mock(TransactionTemplate.class),
         Clock.systemUTC(), mock(AgentProfileChanges.class));
 
@@ -116,7 +122,8 @@ class AgentApiBaseUrlUpdateTest {
             mock(AgentDefaultToolsets.class),
             TestAgentProfileChanges.passthrough()),
         currentUser,
-        mock(AgentCapabilitiesReader.class));
+        mock(AgentCapabilitiesReader.class),
+        mock(PrimaryAgents.class));
 
     private Agent agent;
 
@@ -246,7 +253,7 @@ class AgentApiBaseUrlUpdateTest {
             1L);
         when(agents.findByCode("dad")).thenReturn(Optional.of(agent));
         when(agents.findByCodeForUpdate("dad")).thenAnswer(call -> Optional.of(agent));
-        when(hermesToolsets.readEnabled("http://127.0.0.1:2/p/dad", "dad")).thenReturn(List.of("terminal"));
+        when(hermesToolsets.readEnabled("http://127.0.0.1:2/p/dad", "dad")).thenReturn(List.of("vision"));
 
         assertThatThrownBy(() -> controller.update("dad", request("http://127.0.0.1:2/p/dad")))
             .isInstanceOf(ApiException.class)
@@ -264,7 +271,7 @@ class AgentApiBaseUrlUpdateTest {
     void rejectsPrivateToolsetWhenCreatingGroupAgent() {
         when(agents.findByCode("group")).thenReturn(Optional.empty());
         when(hermesToolsets.readEnabled("http://127.0.0.1:2/p/group", "group-profile"))
-            .thenReturn(List.of("terminal"));
+            .thenReturn(List.of("vision"));
 
         assertThatThrownBy(() -> controller.create(new CreateAgentRequest(
             "group",
@@ -300,8 +307,9 @@ class AgentApiBaseUrlUpdateTest {
             .containsExactly("mom", "http://127.0.0.1:2/p/mom", "PRIVATE", 7L);
         verify(endpointProbe).requireReachable("http://127.0.0.1:2/p/mom/", "mom-profile");
         verify(agents).save(any(Agent.class));
-        // 자기만 보는 에이전트는 도구를 검사하지 않는다. 등록이 Hermes 에 묻는 것은 주소 확인 하나뿐이다.
-        verifyNoInteractions(hermesToolsets);
+        // 자기만 보는 에이전트는 그룹 공개 검사를 하지 않는다. 실행 공간을 맞추려고 켜진 도구를 읽기만 하고, 실행 공간 도구가 꺼져 있어 쓰지 않는다.
+        verify(hermesToolsets).readEnabled("http://127.0.0.1:2/p/mom", "mom-profile");
+        verifyNoMoreInteractions(hermesToolsets);
     }
 
 
@@ -337,7 +345,7 @@ class AgentApiBaseUrlUpdateTest {
     @DisplayName("꺼진 그룹 에이전트를 켜기 전에는 private toolset을 검사한다")
     void checksPrivateToolsetBeforeEnablingDisabledGroupAgent() {
         agent.changeAccess(false, AgentVisibility.GROUP, null);
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
+        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("vision"));
 
         assertThatThrownBy(() -> controller.update("dad", request(null)))
             .isInstanceOf(ApiException.class)

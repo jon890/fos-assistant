@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
@@ -39,6 +41,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
+import java.util.concurrent.CompletionException;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,7 +70,7 @@ class McpBrowserPageReadTest {
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices), loginSignal, mock(BrowserPurchaseGrant.class), null, ownedSites);
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, runFrames, null, new BrowserToolAccess(startPolicy, browsers, notices), loginSignal, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), ownedSites);
     }
 
 
@@ -194,6 +197,19 @@ class McpBrowserPageReadTest {
         assertThat(text(failed)).contains("unavailable").doesNotContain("page read failed");
         assertThat(blocked.get("isError")).isEqualTo(true);
         assertThat(text(blocked)).contains("blocked_site");
+    }
+
+
+    @Test
+    @DisplayName("탭의 렌더러가 죽어 읽지 못하면 unavailable 대신 tab_crashed 로 새 탭에서 다시 열라고 안내한다")
+    void mapsCrashedTab() {
+        when(tabs.read(7L, "A1")).thenThrow(new IllegalStateException("page read failed",
+            new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Inspector.enable"))));
+
+        Map<String, Object> failed = tools.read(caller, "A1");
+
+        assertThat(failed.get("isError")).isEqualTo(true);
+        assertThat(text(failed)).contains("tab_crashed").contains("browser_tab_open").doesNotContain("unavailable");
     }
 
 

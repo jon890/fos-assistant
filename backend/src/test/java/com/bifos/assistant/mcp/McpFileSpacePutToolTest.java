@@ -176,6 +176,25 @@ class McpFileSpacePutToolTest {
 
 
     @Test
+    @DisplayName("그룹 공개일 때 시작한 실행은 에이전트를 비공개로 되돌린 뒤 주인 공간의 파일을 넣지 못한다")
+    void refusesOwnerSpaceAfterGroupAgentTurnsPrivate() throws Exception {
+        Path workspaceRoot = Path.of(workspace.current().root()).toAbsolutePath();
+        Path ownerSpace = Files.createDirectories(workspaceRoot.resolve("u" + mom.id()));
+        Files.writeString(ownerSpace.resolve("diary.md"), "엄마의 일기");
+        Files.writeString(sandbox.resolve("diary.md"), "공용 메모");
+        jdbc.update("UPDATE agent SET visibility = 'PRIVATE' WHERE id = ?", momsAgent.id());
+        try {
+            JsonNode result = put("/workspace/diary.md", null, null);
+
+            assertThat(text(result)).startsWith("파일 공간에 넣지 못했다").contains("NOT_FOUND");
+            assertThat(vault.list(dad.id())).extracting(ArtifactVaultItem::path).doesNotContain("diary.md");
+        } finally {
+            jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", momsAgent.id());
+        }
+    }
+
+
+    @Test
     @DisplayName("작업 폴더의 엑셀을 요청자의 내 파일에 넣고 같은 바이트로 읽힌다. 에이전트 주인의 목록에는 없다")
     void putsWorkspaceFileIntoRequesterVault() throws Exception {
         byte[] xlsx = xlsx(1);

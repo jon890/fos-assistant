@@ -55,12 +55,36 @@ public interface ExecutionProgressRepository extends Repository<AgentExecution, 
     List<ExecutionLastToolRow> findLastTools(@Param("ids") Collection<Long> ids);
 
 
-    /** 그 대화 실행의 중간 안내를 비운다. 트랜잭션은 {@code ConversationExecutionPurge} 가 연다. */
+    /**
+     * 맡긴 실행의 작업 이름을 비어 있을 때만 한 번 적는다. 같은 호출이 다시 와도 앞의 이름을 덮지 않는다.
+     * 트랜잭션은 {@code ExecutionProgress} 가 연다.
+     */
+    @Modifying
+    @Query(
+        value = """
+                update agent_execution set task_title = :title, task_title_key_id = :keyId
+                 where id = :id and task_title is null
+                """,
+        nativeQuery = true)
+    int recordTitle(@Param("id") Long id, @Param("title") String title, @Param("keyId") Long keyId);
+
+
+    /** 그 번호들 가운데 작업 이름이 적힌 실행의 이름이다. 암호문이면 그대로 낸다. */
+    @Query(
+        value = """
+                select id as executionId, task_title as line, task_title_key_id as keyId from agent_execution
+                 where id in (:ids) and task_title is not null
+                """,
+        nativeQuery = true)
+    List<ExecutionProgressRow> findTitles(@Param("ids") Collection<Long> ids);
+
+
+    /** 그 대화 실행의 중간 안내와 작업 이름을 비운다. 트랜잭션은 {@code ConversationExecutionPurge} 가 연다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         value = """
-                update agent_execution set progress_line = null, progress_key_id = null
-                 where conversation_id = :conversationId and progress_line is not null
+                update agent_execution set progress_line = null, progress_key_id = null, task_title = null, task_title_key_id = null
+                 where conversation_id = :conversationId and (progress_line is not null or task_title is not null)
                 """,
         nativeQuery = true)
     int clearOf(@Param("conversationId") Long conversationId);

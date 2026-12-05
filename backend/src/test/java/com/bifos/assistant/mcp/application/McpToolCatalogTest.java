@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -23,6 +24,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class McpToolCatalogTest {
+    @Test
+    @DisplayName("작업 지식 읽기는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
+    void classifiesTaskKnowledgeAsExternalReading() {
+        assertThat(McpCaptureJudge.INTERNAL_TOOLS).doesNotContain(McpTaskKnowledgeRead.NAME);
+    }
+
+
     @Test
     @DisplayName("정의 순서를 유지하고 호출할 때마다 먼저 살펴보기의 현재 대기 상한을 읽는다")
     @SuppressWarnings("unchecked")
@@ -53,8 +61,8 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(BrowserOwnedSites.class)),
-            new McpServiceConnectTool(null, null, null, null, null, null));
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class)),
+            new McpServiceConnectTool(null, null, null, null, null, null), new McpTaskKnowledgeRead(null, null, null));
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -67,7 +75,7 @@ class McpToolCatalogTest {
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME,
                 McpServiceConnectTool.NAME,
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
-                McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE);
+                McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpTaskKnowledgeRead.NAME);
         assertThat(first).contains(list, record, memory);
         assertThat(description(first, McpTaskTools.CREATE)).contains("시각은 Asia/Seoul 기준이고");
         assertThat(description(first, "agent_delegate"))
@@ -128,8 +136,8 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(BrowserOwnedSites.class)),
-            new McpServiceConnectTool(null, null, null, null, null, null));
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class)),
+            new McpServiceConnectTool(null, null, null, null, null, null), new McpTaskKnowledgeRead(null, null, null));
     }
 
 

@@ -1,5 +1,5 @@
 /**
- * 먼저 살펴보기가 웹 도구 사건, 붙은 플러그인 도구의 직접 호출, 결과 블록을 거쳐 기본 대화에 검사한 결과의 요약 줄을 남기는지 전체 흐름으로 본다.
+ * 먼저 살펴보기가 웹 도구 사건, 붙은 플러그인 도구의 직접 호출, 결과 블록을 거쳐 기본 대화에 결과 메시지를 남기는지 전체 흐름으로 본다.
  *
  * <p>살펴보기는 매번 새 점검 자리에서 돌고, 끝나면 그 자리는 지워진다(docs/features/proactive/proactive/README.md 의 「점검 자리」).
  * 시작 응답은 자리 식별자를 주지 않으므로, 도는 동안의 자리는 대역이 받은 입력의 결과물 단락에서 읽는다. 실제 모델이 받는 값과 같다.
@@ -41,7 +41,9 @@ const TOOL_LIMIT_ENV = "ASSISTANT_PROACTIVECHECK_MAXTOOLCALLS";
 const TOOL_LIMIT = 3;
 
 const START_NOTICE = "먼저 살펴보기를 시작했어요";
-/** 기본 대화에 남는 요약 줄의 머리다. `RoomLines.TRANSFER_HEAD` 와 같아야 한다. */
+/** 기본 대화에 남는 결과 메시지 머리다. `RoomLines.RESULT_HEAD` 와 같아야 한다. */
+const RESULT_HEAD = "[결과 메시지] ";
+/** 배포 전에 쓰던 옮긴 줄 머리다. 결과 메시지가 이 줄을 대신하므로 이번 살펴보기 뒤에는 0개여야 한다. */
 const SUMMARY_HEAD = "[옮긴 결과] ";
 /** 실행 입력의 결과물 단락이 점검 자리 식별자를 적는 줄의 머리다. `ArtifactService.agentPreamble` 과 같아야 한다. */
 const SPOT_ID_LINE = "대화 식별자: ";
@@ -89,18 +91,125 @@ function currentFinding(source: { topicKey: string; title: string; sourceUrl: st
   };
 }
 
+/** 결과 메시지에서 시나리오가 대조하는 줄이다. 화면이 평문으로 그리는 글과 아이콘, 링크 종류만 본다. */
+type ResultLineView = {
+  type: string;
+  text: string;
+  source: string | null;
+  link: string | null;
+  url: string | null;
+  conversationId: string | null;
+};
+
+/** 기본 대화에 남은 결과 메시지 하나다. 에이전트 표시 이름은 앞 시나리오가 정하므로 코드만 고정한다. */
+type ResultMessage = {
+  content: string;
+  lines: ResultLineView[];
+  detail: string;
+};
+
+/** 웹 읽기 도구가 한 번이라도 성공했을 때의 확인 줄이다. */
+const WEB_CHECKED: ResultLineView = {
+  type: "CHECKED", text: "웹을 확인했어요", source: "WEB", link: null, url: null, conversationId: null,
+};
+
+/** 원문 주소가 있는 새 발견 줄이다. 대역 도구 사건에 읽은 주소가 없어 아이콘은 일반이다. */
+function findingLine(title: string, url: string): ResultLineView {
+  return { type: "FINDING", text: title, source: "UNKNOWN", link: "ORIGINAL", url, conversationId: null };
+}
+
+/** 블록의 질문 줄이다. */
+function questionLine(text: string): ResultLineView {
+  return { type: "QUESTION", text, source: null, link: null, url: null, conversationId: null };
+}
+
+/** 플러그인 이름을 특정하지 못한 확인하지 못한 출처 줄이다. 링크가 없다. */
+function failureLine(text: string): ResultLineView {
+  return { type: "SOURCE_FAILURE", text, source: "WARNING", link: null, url: null, conversationId: null };
+}
+
+/** 그 트리가 사람을 기다리게 한 승인 줄이다. 링크는 점검 자리의 공개 번호다. */
+function approvalLine(conversationId: string): ResultLineView {
+  return {
+    type: "APPROVALS", text: "승인을 기다리는 일 1건", source: null, link: "APPROVAL", url: null, conversationId,
+  };
+}
+
+/** 저장된 JSON 한 줄을 대조용 값으로 읽는다. 없는 아이콘과 링크는 null 이다. */
+function lineView(line: unknown, what: string): ResultLineView {
+  if (typeof line !== "object" || line === null) fail(`${what}: 결과 줄이 객체가 아니다: ${JSON.stringify(line)}`);
+  const value = line as Record<string, unknown>;
+  if (typeof value.type !== "string" || typeof value.text !== "string") {
+    fail(`${what}: 결과 줄에 type 이나 text 가 없다: ${JSON.stringify(line)}`);
+  }
+  let source: string | null = null;
+  if (value.source != null) {
+    if (typeof value.source !== "object" || typeof (value.source as { kind?: unknown }).kind !== "string") {
+      fail(`${what}: 결과 줄의 source 가 다르다: ${JSON.stringify(line)}`);
+    }
+    source = (value.source as { kind: string }).kind;
+  }
+  let link: string | null = null;
+  let url: string | null = null;
+  let conversationId: string | null = null;
+  if (value.link != null) {
+    if (typeof value.link !== "object" || typeof (value.link as { kind?: unknown }).kind !== "string") {
+      fail(`${what}: 결과 줄의 link 가 다르다: ${JSON.stringify(line)}`);
+    }
+    const linkValue = value.link as { kind: string; url?: unknown; conversationId?: unknown };
+    link = linkValue.kind;
+    url = typeof linkValue.url === "string" ? linkValue.url : null;
+    conversationId = typeof linkValue.conversationId === "string" ? linkValue.conversationId : null;
+  }
+  return { type: value.type, text: value.text, source, link, url, conversationId };
+}
+
 /**
- * 요약 줄이 `"<에이전트 이름>" 이 살펴봤어요 · <칸마다 한 마디>` 첫 줄과 빈 줄 뒤 본문으로 되어 있는지 본다. 에이전트 이름은 앞 시나리오가 정해
- * 따옴표 안은 보지 않는다.
+ * 결과 메시지 JSON 을 읽는다. 버전 1, 살펴보기 종류, 에이전트 코드, 루트 실행 번호가 있어야 한다.
+ * 표시 이름과 아이콘, 색은 앞 시나리오와 에이전트 설정이 정하므로 보지 않는다.
  */
-function expectSummary(summary: string, headlines: string, body: string, what: string): void {
-  const split = summary.indexOf("\n\n");
-  const first = summary.slice(0, split);
+function resultOf(content: string, what: string): ResultMessage {
+  expect(content.startsWith(RESULT_HEAD), `${what}: 결과 메시지 머리가 없다: ${content.slice(0, 80)}`);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(content.slice(RESULT_HEAD.length));
+  } catch (error) {
+    fail(`${what}: 결과 메시지 JSON 을 읽지 못했다: ${error instanceof Error ? error.message : content}`);
+  }
+  if (typeof raw !== "object" || raw === null) fail(`${what}: 결과 메시지가 객체가 아니다: ${content}`);
+  const value = raw as Record<string, unknown>;
+  const agent = value.agent as { code?: unknown } | null;
   expect(
-    first.startsWith(`${SUMMARY_HEAD}"`) && first.endsWith(`" 이 살펴봤어요 · ${headlines}`),
-    `${what}: 요약 줄의 첫 줄이 다르다:\n${summary}`,
+    value.v === 1 && value.kind === "CHECK" && agent?.code === AGENT
+      && typeof value.rootExecutionId === "number" && value.rootExecutionId > 0,
+    `${what}: 결과 메시지의 머리 값이 다르다: ${content}`,
   );
-  expect(summary.slice(split + 2) === body, `${what}: 요약 줄의 본문이 다르다:\n${summary}`);
+  if (!Array.isArray(value.lines)) fail(`${what}: 결과 메시지에 줄 배열이 없다: ${content}`);
+  return {
+    content,
+    lines: value.lines.map((line) => lineView(line, what)),
+    detail: typeof value.detail === "string" ? value.detail : "",
+  };
+}
+
+/** 바로 보이는 줄이 기대한 차례와 같은지 본다. */
+function expectLines(result: ResultMessage, expected: ResultLineView[], what: string): void {
+  expect(
+    JSON.stringify(result.lines) === JSON.stringify(expected),
+    `${what}: 결과 줄이 다르다\n실제: ${JSON.stringify(result.lines)}\n기대: ${JSON.stringify(expected)}`,
+  );
+}
+
+/** `hidden` 이 바로 보이는 줄 글에 없는지, 또는 결과 메시지 전체에 없는지 본다. */
+function expectAbsent(result: ResultMessage, hidden: string, where: "lines" | "all", what: string): void {
+  const text = where === "lines" ? result.lines.map((line) => line.text).join("\n") : result.content;
+  const place = where === "lines" ? "바로 보이는 줄" : "결과 메시지";
+  expect(!text.includes(hidden), `${what}: 「${hidden}」 가 ${place}에 있다:\n${text}`);
+}
+
+/** 자세히 보기에 그 글이 있는지 본다. 바로 보이는 줄에 넣으면 안 되는 모델 글이 여기 남는지를 구분한다. */
+function expectDetailHas(result: ResultMessage, text: string, what: string): void {
+  expect(result.detail.includes(text), `${what}: 자세히 보기에 「${text}」 가 없다:\n${result.detail}`);
 }
 
 async function statusOf(context: Context, token = context.tokens.dad, path = CHECK_PATH): Promise<CheckStatus> {
@@ -161,8 +270,8 @@ async function awaitFinished(
 }
 
 /**
- * 그 점검 자리가 지워져 이력이 404 가 될 때까지 기다린다. 살펴보기는 줄을 적고 요약 줄을 남긴 뒤 잠금을 풀고 자리를 지우므로, 지워졌으면
- * 기본 대화에 남을 것이 모두 남았다.
+ * 그 점검 자리가 지워져 이력이 404 가 될 때까지 기다린다. 살펴보기는 잠금을 푼 뒤 결과 메시지를 적고 그 다음에 자리를 지우므로, 지워졌으면
+ * 기본 대화에 남을 것이 모두 남았다. 열린 승인이 자리를 붙잡으면 지우지 않으니 이 대기를 쓰지 않는다.
  */
 async function awaitSpotClosed(context: Context, spot: string, what: string, token = context.tokens.dad): Promise<void> {
   const deadline = Date.now() + 10_000;
@@ -179,31 +288,56 @@ async function messagesOf(context: Context, conversationId: string, what = "점�
   return await history<Message>(context, conversationId, context.tokens.dad, what);
 }
 
-/** 기본 대화에 `afterId` 뒤로 남은 살펴보기 요약 줄들이다. */
-async function summariesAfter(context: Context, room: string, afterId: number): Promise<string[]> {
+/** 기본 대화에 `afterId` 뒤로 남은, 그 머리로 시작하는 SYSTEM 줄들이다. */
+async function contentsAfter(context: Context, room: string, afterId: number, head: string): Promise<string[]> {
   return (await messagesOf(context, room, "기본 대화 이력"))
-    .filter((message) => message.id > afterId && message.role === "SYSTEM" && message.content.startsWith(SUMMARY_HEAD))
+    .filter((message) => message.id > afterId && message.role === "SYSTEM" && message.content.startsWith(head))
     .map((message) => message.content);
 }
 
-/** 기본 대화의 마지막 메시지 번호다. 그 뒤에 남은 요약 줄만 이번 살펴보기의 것으로 본다. */
+/** 기본 대화의 마지막 메시지 번호다. 그 뒤에 남은 결과 메시지만 이번 살펴보기의 것으로 본다. */
 async function lastIdOf(context: Context, room: string): Promise<number> {
   return (await messagesOf(context, room, "기본 대화 이력")).at(-1)?.id ?? 0;
 }
 
-/** 점검 자리가 지워진 뒤 `afterId` 뒤로 기본 대화에 요약 줄 하나만 남았는지 보고 그 글을 돌려준다. */
-async function onlySummary(context: Context, room: string, afterId: number, spot: string, what: string): Promise<string> {
-  await awaitSpotClosed(context, spot, what);
-  const added = await summariesAfter(context, room, afterId);
-  expect(added.length === 1, `${what}: 기본 대화에 요약 줄이 하나 남지 않았다: ${JSON.stringify(added)}`);
-  return added[0]!;
+/** `afterId` 뒤의 결과 메시지와 옮긴 줄을 읽는다. 결과 메시지는 하나이고 옮긴 줄은 없어야 한다. */
+async function oneResult(context: Context, room: string, afterId: number, what: string): Promise<ResultMessage> {
+  const transfers = await contentsAfter(context, room, afterId, SUMMARY_HEAD);
+  const added = await contentsAfter(context, room, afterId, RESULT_HEAD);
+  expect(transfers.length === 0, `${what}: 기본 대화에 옮긴 결과 줄이 남았다: ${JSON.stringify(transfers)}`);
+  expect(added.length === 1, `${what}: 기본 대화에 결과 메시지가 하나 남지 않았다: ${JSON.stringify(added)}`);
+  return resultOf(added[0]!, what);
 }
 
-/** 점검 자리가 지워진 뒤 `afterId` 뒤로 기본 대화에 요약 줄이 남지 않았는지 본다. */
-async function expectNoSummary(context: Context, room: string, afterId: number, spot: string, what: string): Promise<void> {
+/** 점검 자리가 지워진 뒤 `afterId` 뒤로 결과 메시지 하나만 남았는지 보고 그 값을 돌려준다. */
+async function onlyResult(
+  context: Context, room: string, afterId: number, spot: string, what: string,
+): Promise<ResultMessage> {
   await awaitSpotClosed(context, spot, what);
-  const added = await summariesAfter(context, room, afterId);
-  expect(added.length === 0, `${what}: 기본 대화에 요약 줄이 남았다: ${JSON.stringify(added)}`);
+  return oneResult(context, room, afterId, what);
+}
+
+/**
+ * 자리가 안 지워지는 살펴보기의 결과 메시지를 기다린다. 상태 조회는 결과 메시지를 적기 전에 끝날 수 있어 기본 대화를 다시 읽는다.
+ */
+async function awaitResult(context: Context, room: string, afterId: number, what: string): Promise<ResultMessage> {
+  const deadline = Date.now() + 10_000;
+  let added: string[] = [];
+  while (Date.now() < deadline) {
+    added = await contentsAfter(context, room, afterId, RESULT_HEAD);
+    if (added.length > 0) return oneResult(context, room, afterId, what);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  fail(`${what}: 10초 안에 기본 대화에 결과 메시지가 남지 않았다: ${JSON.stringify(added)}`);
+}
+
+/** 점검 자리가 지워진 뒤 `afterId` 뒤로 결과 메시지와 옮긴 줄이 남지 않았는지 본다. */
+async function expectNoResult(context: Context, room: string, afterId: number, spot: string, what: string): Promise<void> {
+  await awaitSpotClosed(context, spot, what);
+  const transfers = await contentsAfter(context, room, afterId, SUMMARY_HEAD);
+  const added = await contentsAfter(context, room, afterId, RESULT_HEAD);
+  expect(transfers.length === 0, `${what}: 기본 대화에 옮긴 결과 줄이 남았다: ${JSON.stringify(transfers)}`);
+  expect(added.length === 0, `${what}: 기본 대화에 결과 메시지가 남았다: ${JSON.stringify(added)}`);
 }
 
 /** 점검 자리의 SSE 를 열어 받은 사건을 모은다. 응답 머리를 받으면 구독이 걸린 것이다. */
@@ -347,7 +481,7 @@ export const proactiveCheckScenario: Scenario = {
         return (JSON.parse(result.text) as { code: string }).code;
       };
 
-      // 요약 줄을 적는 쪽처럼 기본 대화를 찾고 없으면 만든다. 앞 시나리오가 기본 대화를 열지 않았을 수 있다.
+      // 결과 메시지를 적는 쪽처럼 기본 대화를 찾고 없으면 만든다. 앞 시나리오가 기본 대화를 열지 않았을 수 있다.
       const room = expectStatus(
         await call(context, "/chat/conversations/room", { method: "POST", token: context.tokens.dad }), 200, "기본 대화",
       ).json<{ id: string }>().id;
@@ -453,7 +587,7 @@ export const proactiveCheckScenario: Scenario = {
         ).json<unknown[]>();
         expect(actions.length === 0, `살펴보기 트리에서 승인 줄이 생겼다: ${JSON.stringify(actions)}`);
 
-        step("결과: 놓으면 점검 자리가 지워지고, 기본 대화에 검증된 「새로 알릴 것」 과 질문만 담은 요약 줄 하나가 남는다");
+        step("결과: 놓으면 점검 자리가 지워지고, 기본 대화에 확인 줄과 새 발견, 질문만 담은 결과 메시지 하나가 남는다");
         context.hermes.releaseHeldRun();
         held = false;
         await awaitEvent(firstEvents.events, (event) => event.type === "done", "살펴보기 끝");
@@ -463,16 +597,29 @@ export const proactiveCheckScenario: Scenario = {
       }
       const first = await awaitFinished(context, beforeFirst, "정상 흐름");
       expect(first.status === "SUCCEEDED" && first.outcome === "FINDINGS", `마지막 살펴보기가 SUCCEEDED, FINDINGS 가 아니다: ${JSON.stringify(first)}`);
-      const summary = await onlySummary(context, room, roomBeforeFirst, firstSpot, "정상 흐름");
-      // 원문이 없거나 마감됐거나 오래됐거나 유효한지 모르는 발견은 요약 줄에 오르지 않는다. 모델의 답 글과 결과 블록 원문도 넣지 않는다.
-      expectSummary(
-        summary,
-        `확인해 보시는 게 좋겠어요: ${STUDY.title} · 물어볼 것 1개`,
-        `**확인해 보시면 좋을 것**\n- ${STUDY.title}\n\n**물어보고 싶은 것**\n- 요즘 가장 궁금한 주제가 무엇인가요`,
-        "정상 흐름",
-      );
+      const firstResult = await onlyResult(context, room, roomBeforeFirst, firstSpot, "정상 흐름");
+      // 원문이 없거나 마감됐거나 오래됐거나 유효한지 모르는 발견은 바로 보이는 줄에 오르지 않는다. 모델 요약과 블록 밖 글도 줄에 넣지 않는다.
+      expectLines(firstResult, [
+        WEB_CHECKED,
+        findingLine(STUDY.title, STUDY.sourceUrl),
+        questionLine("요즘 가장 궁금한 주제가 무엇인가요"),
+      ], "정상 흐름");
+      for (const hidden of [
+        "공부 자료 하나를 새로 찾았어요",
+        "출처 없는 주장",
+        "마감된 공고",
+        "오래된 동향",
+        "[링크](https://evil.example) 가 든 제목",
+      ]) {
+        expectAbsent(firstResult, hidden, "lines", "정상 흐름");
+      }
+      expectAbsent(firstResult, "살펴본 결과를 정리했다", "all", "정상 흐름");
+      expectAbsent(firstResult, "<fos-check-result>", "all", "정상 흐름");
+      expectDetailHas(firstResult, "공부 자료 하나를 새로 찾았어요", "정상 흐름");
+      expectDetailHas(firstResult, "출처 없는 주장", "정상 흐름");
+      expectDetailHas(firstResult, "찾은 자료를 읽고 정리하기", "정상 흐름");
 
-      step("저장된 후보가 없을 때: 후보 읽기가 아무것도 주지 않아도 원문이 있는 웹 발견이 요약 줄에 남고, 버전 3의 문제 후보는 그리지 않는다. 자리는 매번 새로 만든다");
+      step("저장된 후보가 없을 때: 후보 읽기가 아무것도 주지 않아도 원문이 있는 웹 발견이 결과 메시지에 남고, 버전 3의 문제 후보는 그리지 않는다. 자리는 매번 새로 만든다");
       context.hermes.setProactiveScript({
         tools: ["web_search", "web_extract"],
         hold: true,
@@ -510,18 +657,16 @@ export const proactiveCheckScenario: Scenario = {
       } finally {
         await secondEvents.close();
       }
-      const webSummary = await onlySummary(context, room, roomBeforeSecond, secondSpot, "후보 없는 살펴보기");
-      expectSummary(
-        webSummary,
-        `확인해 보시는 게 좋겠어요: ${WEB_ONLY.title}`,
-        `**확인해 보시면 좋을 것**\n- ${WEB_ONLY.title}`,
-        "후보 없는 살펴보기",
-      );
-      for (const hidden of [PROBLEM.problem, PROBLEM.problemKey, PROBLEM.expectedBenefit]) {
-        expect(!webSummary.includes(hidden), `요약 줄에 문제 후보의 「${hidden}」 가 그려졌다:\n${webSummary}`);
+      const webResult = await onlyResult(context, room, roomBeforeSecond, secondSpot, "후보 없는 살펴보기");
+      expectLines(webResult, [
+        WEB_CHECKED,
+        findingLine(WEB_ONLY.title, WEB_ONLY.sourceUrl),
+      ], "후보 없는 살펴보기");
+      for (const hidden of [PROBLEM.problem, PROBLEM.problemKey, PROBLEM.expectedBenefit, "살펴본 결과를 정리했다"]) {
+        expectAbsent(webResult, hidden, "all", "후보 없는 살펴보기");
       }
 
-      step("침묵: NOTHING_NEW 면 기본 대화에 요약 줄이 남지 않고, 입력에는 앞선 보고의 받아들인 문제 키가 실린다");
+      step("침묵: NOTHING_NEW 면 기본 대화에 결과 메시지가 남지 않고, 입력에는 앞선 보고의 받아들인 문제 키가 실린다");
       const beforeSilentCheck = (await statusOf(context)).lastCheck;
       const roomBeforeSilent = await lastIdOf(context, room);
       const inputsBeforeSilent = context.hermes.proactiveInputs().length;
@@ -536,9 +681,9 @@ export const proactiveCheckScenario: Scenario = {
         `다음 살펴보기 입력에 받아들인 문제 키가 감싸여 실리지 않았다:\n${silentInput}`,
       );
       expect(silent.status === "SUCCEEDED" && silent.outcome === "NOTHING_NEW", `침묵한 살펴보기의 줄이 다르다: ${JSON.stringify(silent)}`);
-      await expectNoSummary(context, room, roomBeforeSilent, silentSpot, "침묵");
+      await expectNoResult(context, room, roomBeforeSilent, silentSpot, "침묵");
 
-      step("맥락 반영: 다음 살펴보기의 입력에 앞서 알린 발견과 변화 신호가 들어가고, 요약 줄에는 달라진 발견만 오른다");
+      step("맥락 반영: 다음 살펴보기의 입력에 앞서 알린 발견과 변화 신호가 들어가고, 결과 메시지에는 달라진 발견만 오른다");
       // 이 시나리오에서 사람이 기본 대화에 보낸 글이 없으므로 입력의 「그 뒤 사용자 메시지」 는 0개다.
       const beforeContext = (await statusOf(context)).lastCheck;
       const roomBeforeContext = await lastIdOf(context, room);
@@ -575,13 +720,14 @@ export const proactiveCheckScenario: Scenario = {
         recent.indexOf(STUDY.topicKey) > 0 && recent.indexOf(WEB_ONLY.topicKey) > 0,
         `앞서 알린 발견이 <external-data> 안에 있지 않다:\n${contextInput}`,
       );
-      // 이미 알린 공부 자료는 새로 알릴 것이 아니라 요약 줄에 오르지 않는다.
-      expectSummary(
-        await onlySummary(context, room, roomBeforeContext, contextSpot, "맥락 반영"),
-        `확인해 보시는 게 좋겠어요: ${WEB_ONLY.title}`,
-        `**확인해 보시면 좋을 것**\n- ${WEB_ONLY.title}`,
-        "맥락 반영",
-      );
+      // 이미 알린 공부 자료는 새로 알릴 것이 아니라 바로 보이는 줄에 오르지 않는다. 달라진 점은 자세히 보기에 남는다.
+      const contextResult = await onlyResult(context, room, roomBeforeContext, contextSpot, "맥락 반영");
+      expectLines(contextResult, [
+        WEB_CHECKED,
+        findingLine(WEB_ONLY.title, WEB_ONLY.sourceUrl),
+      ], "맥락 반영");
+      expectAbsent(contextResult, STUDY.title, "lines", "맥락 반영");
+      expectDetailHas(contextResult, CHANGE, "맥락 반영");
 
       step("발견 반응: 대화의 발견 목록과 반응 경로가 없다");
       expectStatus(
@@ -662,6 +808,7 @@ export const proactiveCheckScenario: Scenario = {
         output: proactiveOutput({ version: 1, outcome: "NOTHING_NEW", findings: [] }),
       });
       const beforeWrites = (await statusOf(context)).lastCheck;
+      const roomBeforeWrites = await lastIdOf(context, room);
       const inputsBeforeWrites = context.hermes.proactiveInputs().length;
       await startCheck(context);
       held = true;
@@ -689,6 +836,10 @@ export const proactiveCheckScenario: Scenario = {
       context.hermes.releaseHeldRun();
       held = false;
       await awaitFinished(context, beforeWrites, "쓰기 허용 살펴보기");
+      // 열린 승인이 자리를 붙잡아 404 로 끝나지 않는다. 무소식 블록이어도 승인 줄을 결과 메시지로 남긴다.
+      const writesResult = await awaitResult(context, room, roomBeforeWrites, "쓰기 허용 살펴보기");
+      expectLines(writesResult, [WEB_CHECKED, approvalLine(writesSpot)], "쓰기 허용 살펴보기");
+      expectDetailHas(writesResult, "새로 알릴 것은 없어요", "쓰기 허용 살펴보기");
 
       step("쓰기 허용: 열린 승인이 점검 자리를 붙잡고, 사람이 승인하면 플러그인 서버에 한 번 닿고 결과가 그 자리의 다음 turn 으로 온다");
       // 열린 승인이 있는 자리는 정리기가 지우지 않는다. 그래서 끝난 뒤에도 이력을 읽는다.
@@ -731,7 +882,7 @@ export const proactiveCheckScenario: Scenario = {
       );
       expect((await statusOf(context)).available, "쓰기 허용을 되돌린 뒤 살펴볼 수 없다");
 
-      step("연결 해제와 출처 실패: 해제한 뒤 직접 부르면 줄 없이 막히고 sourceFailures 가 요약 줄의 「확인하지 못한 출처」 로 보인다");
+      step("연결 해제와 출처 실패: 해제한 뒤 직접 부르면 줄 없이 막히고 sourceFailures 가 결과 메시지의 확인하지 못한 출처 줄로 보인다");
       expectStatus(await call(context, CONNECTION, { method: "DELETE", token: context.tokens.dad }), 200, "해제");
       setup.forget(DEMO_CONNECTOR.id);
       context.hermes.setProactiveScript({
@@ -758,14 +909,11 @@ export const proactiveCheckScenario: Scenario = {
       context.hermes.releaseHeldRun();
       held = false;
       await awaitFinished(context, beforeDisconnected, "해제 뒤 살펴보기");
-      expectSummary(
-        await onlySummary(context, room, roomBeforeDisconnected, disconnectedSpot, "해제 뒤 살펴보기"),
-        "확인하지 못한 출처 1곳",
-        `**확인하지 못한 출처**\n- ${SOURCE_FAILURE}`,
-        "해제 뒤 살펴보기",
-      );
+      const disconnectedResult = await onlyResult(context, room, roomBeforeDisconnected, disconnectedSpot, "해제 뒤 살펴보기");
+      expectLines(disconnectedResult, [WEB_CHECKED, failureLine(SOURCE_FAILURE)], "해제 뒤 살펴보기");
+      expectDetailHas(disconnectedResult, SOURCE_FAILURE, "해제 뒤 살펴보기");
 
-      step("무소식의 출처 실패: NOTHING_NEW 여도 확인하지 못한 출처를 요약 줄로 남긴다");
+      step("무소식의 출처 실패: NOTHING_NEW 여도 확인하지 못한 출처를 결과 메시지로 남긴다");
       context.hermes.setProactiveScript({
         output: proactiveOutput({ version: 1, outcome: "NOTHING_NEW", findings: [], sourceFailures: [SOURCE_FAILURE] }),
       });
@@ -776,14 +924,13 @@ export const proactiveCheckScenario: Scenario = {
       const nothingNewFailureSpot = await spotOf(context, inputsBeforeNothingNewFailure, "무소식의 출처 실패");
       const nothingNewFailure = await awaitFinished(context, beforeNothingNewFailure, "무소식의 출처 실패");
       expect(nothingNewFailure.outcome === "NOTHING_NEW", "출처 실패가 있는 무소식의 outcome 이 바뀌었다");
-      expectSummary(
-        await onlySummary(context, room, roomBeforeNothingNewFailure, nothingNewFailureSpot, "무소식의 출처 실패"),
-        "확인하지 못한 출처 1곳",
-        `**확인하지 못한 출처**\n- ${SOURCE_FAILURE}`,
+      expectLines(
+        await onlyResult(context, room, roomBeforeNothingNewFailure, nothingNewFailureSpot, "무소식의 출처 실패"),
+        [failureLine(SOURCE_FAILURE)],
         "무소식의 출처 실패",
       );
 
-      step(`상한: max-tool-calls 를 ${TOOL_LIMIT} 으로 두고 넘게 흘리면 멈추고 STOPPED 로 남으며 기본 대화에 요약 줄이 남지 않는다`);
+      step(`상한: max-tool-calls 를 ${TOOL_LIMIT} 으로 두고 넘게 흘리면 멈추고 STOPPED 로 남으며 기본 대화에 결과 메시지가 남지 않는다`);
       process.env[TOOL_LIMIT_ENV] = String(TOOL_LIMIT);
       try {
         await context.restartControlPlane();
@@ -801,7 +948,7 @@ export const proactiveCheckScenario: Scenario = {
         const stopped = await awaitFinished(context, beforeLimitCheck, "도구 호출 상한");
         held = false;
         expect(stopped.status === "STOPPED", `상한에 닿은 살펴보기가 STOPPED 가 아니다: ${JSON.stringify(stopped)}`);
-        await expectNoSummary(context, room, roomBeforeLimit, limitSpot, "도구 호출 상한");
+        await expectNoResult(context, room, roomBeforeLimit, limitSpot, "도구 호출 상한");
       } finally {
         if (held) {
           context.hermes.releaseHeldRun();

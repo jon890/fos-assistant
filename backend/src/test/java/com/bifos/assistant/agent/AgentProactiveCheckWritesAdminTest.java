@@ -2,6 +2,9 @@ package com.bifos.assistant.agent;
 
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
+import com.bifos.assistant.agent.application.PrimaryAgents;
+import com.bifos.assistant.agent.application.port.ReservedProfileNames;
+import java.util.Map;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
 import com.bifos.assistant.quality.application.EvaluationUserService;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -70,6 +73,7 @@ class AgentProactiveCheckWritesAdminTest {
     private static final CurrentUser MEMBER = new CurrentUser(2L, "member@example.com", "사용자", 1L, UserRole.MEMBER);
 
     private final AgentRepository agents = mock(AgentRepository.class);
+    private final ReservedProfileNames reservedProfileNames = mock(ReservedProfileNames.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new AgentAdminController(
         new AgentAdminService(
             agents,
@@ -82,7 +86,8 @@ class AgentProactiveCheckWritesAdminTest {
             mock(AgentDefaultToolsets.class),
             TestAgentProfileChanges.passthrough()),
         new CurrentUserProvider(),
-        mock(AgentCapabilitiesReader.class)))
+        mock(AgentCapabilitiesReader.class),
+        new PrimaryAgents(agents, reservedProfileNames)))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();
 
@@ -130,6 +135,23 @@ class AgentProactiveCheckWritesAdminTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.proactiveCheckWritesAllowed").value(false));
         assertThat(agent.proactiveCheckWritesAllowed()).as("끈 뒤의 값").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("수정 응답은 주인의 허용 목록 profile 을 가리키는 에이전트를 주인의 기본 비서로 알린다")
+    void updateResponseTellsOwnersPrimary() throws Exception {
+        signIn(ADMIN);
+        when(reservedProfileNames.profilesOfUsers(any())).thenReturn(Map.of(ADMIN.id(), "career"));
+
+        send("{\"enabled\":true,\"visibility\":\"PRIVATE\"}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.primary").value(true));
+
+        when(reservedProfileNames.profilesOfUsers(any())).thenReturn(Map.of(ADMIN.id(), "other"));
+        send("{\"enabled\":true,\"visibility\":\"PRIVATE\"}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.primary").value(false));
     }
 
 
@@ -187,12 +209,16 @@ class AgentProactiveCheckWritesAdminTest {
             .andExpect(jsonPath("$.credentialScope").value("SHARED_HOUSEHOLD"))
             .andExpect(jsonPath("$.visibility").value("GROUP"))
             .andExpect(jsonPath("$.enabled").value(true))
-            .andExpect(jsonPath("$.proactiveCheckWritesAllowed").value(false));
+            .andExpect(jsonPath("$.proactiveCheckWritesAllowed").value(false))
+            .andExpect(jsonPath("$.primary").value(false));
         when(agents.findAll()).thenReturn(List.of(agent));
+        // 주인(관리자)의 허용 목록 기본 profile 이 이 에이전트의 profile 이면 주인의 기본 비서다.
+        when(reservedProfileNames.profilesOfUsers(any())).thenReturn(Map.of(ADMIN.id(), "career"));
         mvc.perform(get(COLLECTION_PATH))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].code").value("career"))
-            .andExpect(jsonPath("$[0].visibility").value("PRIVATE"));
+            .andExpect(jsonPath("$[0].visibility").value("PRIVATE"))
+            .andExpect(jsonPath("$[0].primary").value(true));
     }
 
 

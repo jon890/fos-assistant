@@ -30,7 +30,10 @@ test("로그인 쿠키 둘이 있으면 연결됐다고 답하고 탭을 열지 
 });
 
 test("로그인 쿠키가 없으면 로그인 화면 탭을 남기고 login 넘기기로 끝낸다", async () => {
-  browser = startFakeBrowser({ href: "https://nid.naver.com/nidlogin.login" });
+  browser = startFakeBrowser({
+    href: "https://nid.naver.com/nidlogin.login",
+    loginForm: true,
+  });
   browser.cookies.splice(0, 1);
   forgetLeftTabs();
   const client = await connect({ [BROWSER_URL_ENV]: browser.url });
@@ -137,6 +140,7 @@ test("지원하지 않는 정렬은 상품 검색 탭을 열기 전에 거절한
 test("사람이 해야 하는 화면이면 오류가 아닌 결과에 넘기기 칸(code, need, 남긴 탭)을 싣는다", async () => {
   browser = startFakeBrowser({
     href: "https://nid.naver.com/nidlogin.login",
+    loginForm: true,
     state: "[]",
   });
   const client = await connect({ [BROWSER_URL_ENV]: browser.url });

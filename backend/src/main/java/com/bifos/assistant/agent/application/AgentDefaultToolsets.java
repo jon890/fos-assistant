@@ -127,12 +127,18 @@ public class AgentDefaultToolsets {
      * <p>{@link #apply} 와 달리 실행 공간이 없을 때 다른 도구만 켜는 쓰기를 하지 않고, 이미 켜져 있어도 쓴다. 나머지 기본 도구는 첫 로그인 때 이미 정했고,
      * 여기서는 기다리는 이름만 본다. 지금 켜진 원본 조회 도구는 사람의 저장처럼 남긴다.
      *
-     * @param names 켤 도구 이름. 비어 있지 않다
+     * <p>그룹 공개 에이전트와 주인 없는 에이전트는 그룹 공개에서 켤 수 있는 이름(셸 계열)만 에이전트 전용 공간에 켜고, 사진 계열은
+     * 켜지 않는다(ADR-20261203 / open-tool-tiers). 켤 수 있는 이름이 없으면 기다리지 않는다.
+     *
+     * @param pendingNames 기다리는 도구 이름. 비어 있지 않다
      * @throws ApiException Hermes 가 답하지 않았거나 쓴 도구가 켜지지 않았을 때. 다음 차례에 다시 본다
      */
-    public PendingToolsetOutcome enablePending(Agent agent, List<String> names) {
+    public PendingToolsetOutcome enablePending(Agent agent, List<String> pendingNames) {
         // Hermes 에 묻기 전에 정한다. Hermes 가 답하지 않아도 기다리지 않을 에이전트는 빠져야 한다.
-        if (agent.visibility() == AgentVisibility.GROUP || agent.ownerUserId() == null) {
+        List<String> names = agent.visibility() == AgentVisibility.GROUP || agent.ownerUserId() == null
+            ? pendingNames.stream().filter(name -> !AgentToolPolicy.requiresPrivate(name)).toList()
+            : pendingNames;
+        if (names.isEmpty()) {
             return PendingToolsetOutcome.NOT_ALLOWED;
         }
         // 셸 계열만 비밀값 요청 스킬과 함께 켜지 않는다. 그림과 영상 만들기는 스킬과 상관없이 켠다(ADR-20261203 / open-tool-tiers).
@@ -169,9 +175,9 @@ public class AgentDefaultToolsets {
      * 실행 공간 도구가 켜져 있으면 지금 목록 그대로 실행 공간 쓰기로 다시 저장한다(ADR-20261120 / no-local-shell).
      *
      * <p>이미 local 로 켜진 셸을 바로잡는 기동 작업이 부른다. 공개 범위와 올린 스킬로 제외하지 않는다. 그런 에이전트도 이미 셸이
-     * 켜져 있다면 local 로 남아서는 안 되기 때문이다. plugin 이 정책에 없는 profile 이라 거절했고 {@code mayRemoveShell} 이
-     * 참일 때만 실행 공간 도구를 빼고 다시 쓴다. 정책이 없거나 틀린 거절과 Hermes 실패는 그대로 올려 부르는 쪽이 다음에 다시 보게
-     * 한다.
+     * 켜져 있다면 local 로 남아서는 안 되기 때문이다. 그룹 공개 에이전트는 에이전트 전용 공간 키로 다시 쓴다.
+     * plugin 이 정책에 없는 profile 이라 거절했고 {@code mayRemoveShell} 이 참일 때만 실행 공간 도구를 빼고 다시 쓴다. 정책이 없거나
+     * 틀린 거절과 Hermes 실패는 그대로 올려 부르는 쪽이 다음에 다시 보게 한다.
      *
      * @param mayRemoveShell 배포 때 한 번 점검하는 에이전트다. 거짓이면 정책 밖이어도 셸을 끄지 않는다
      * @throws ApiException 정책 밖 거절이 아닌 실패. 아무것도 바꾸지 않았다
@@ -180,10 +186,6 @@ public class AgentDefaultToolsets {
         List<String> desired = sandboxRewriteList(agent);
         if (desired.isEmpty()) {
             return SandboxReapplyOutcome.NOT_NEEDED;
-        }
-        if (mayRemoveShell && agent.visibility() == AgentVisibility.GROUP && agent.ownerUserId() != null) {
-            // 옛 데이터로 셸이 켜진 그룹 공개 에이전트다. 실행 공간이 주인의 것이라 그룹 사용자가 주인의 파일을 본다.
-            return removeShell(agent, desired, "그룹 공개 에이전트의 실행 공간이 주인 공간이라");
         }
         if (writeSandbox(agent.hermesProfile(), desired, agent.sandboxOwner())) {
             return SandboxReapplyOutcome.REWRITTEN;

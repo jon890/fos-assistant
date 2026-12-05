@@ -55,12 +55,25 @@ class FinancialPrepareReplyTest {
             .contains("같은 인자로 다시 부르지 않는다")
             .contains(ConnectorFinancialIntake.recoveryLine(ConnectorRecovery.FIX_INPUT))
             .endsWith(ToolFailureText.NEXT_PREFIX
-                + "플러그인 스킬에 이 오류 코드의 안내가 있으면 그대로 따르고, 없으면 준비하지 못한 까닭으로 오류 코드를 사용자에게 알린다");
+                + "작업 지식이나 플러그인 스킬에서 이 오류 코드의 안내를 찾아 따르고, 없으면 준비하지 못한 까닭을 사용자에게 알린다");
         // 복구 어휘를 선언하지 않은 코드는 코드만 밝힌다.
         assertThat(ConnectorFinancialIntake.rejectedMessage(new FinancialPrepareRejected(FinancialPrepareStage.PREPARE_TOOL,
             new ConnectorErrorDetail("NAVER_SHOPPING_NOT_BUYABLE", Map.of(), null))))
                 .contains("오류 코드: NAVER_SHOPPING_NOT_BUYABLE")
                 .doesNotContain("복구:");
+    }
+
+
+    @Test
+    @DisplayName("준비 거절의 화면 정보는 같은 turn 에 전하고 우회해도 승인을 다시 받는다")
+    void prepareWorkaroundKeepsApproval() {
+        var detail = new ConnectorErrorDetail("NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE",
+            Map.of("viewport_width", 780L, "narrow_layout", true), ConnectorRecovery.WORKAROUND);
+        assertThat(ConnectorFinancialIntake.declaredMessage(detail).text())
+            .contains("NAVER_SHOPPING_PREPARE_PRICE_UNREADABLE", "viewport_width=780", "narrow_layout=true",
+                "3번까지", "새 상품 고르기 카드");
+        assertThat(ConnectorFinancialIntake.rejectedMessage(new FinancialPrepareRejected(FinancialPrepareStage.OWNER, detail)))
+            .doesNotContain("복구:", "viewport_width", detail.code());
     }
 
 

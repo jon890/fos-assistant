@@ -1,5 +1,10 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.runtime.domain.TokenUsage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,6 +106,8 @@ class ConnectorHandoffEndpointTest {
     private static final String TOOL = "mcp__naver_shopping__search_products";
     private static final String CODE = "NAVER_SHOPPING_LOGIN_REQUIRED";
     private static final Instant NOW = Instant.parse("2026-11-10T00:00:00Z");
+    /** 비서의 마무리 답이다. 문구는 모델이 정하므로 검사는 저장과 화면 흐름만 본다. */
+    private static final String CLOSING = "알겠어요. 다음에 필요하면 언제든 말씀하세요.";
 
     @LocalServerPort
     int port;
@@ -155,6 +162,12 @@ class ConnectorHandoffEndpointTest {
 
     @Autowired
     TrackingBackgroundTasks backgroundTasks;
+
+    @Autowired
+    StubHermesRunsClient hermes;
+
+    @Autowired
+    TurnCancellation turns;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private String token;
@@ -543,21 +556,22 @@ class ConnectorHandoffEndpointTest {
         assertThat(handoffs.open(user(), conversation.id())).singleElement()
             .satisfies(card -> assertThat(card.handoffId()).isEqualTo(second));
 
-        String site = handoffs.open(user(), conversation.id()).getFirst().connectorTitle();
+        hermes.willReturn(completed("run-stop-16", CLOSING));
         assertThat(controller.close(conversation.publicId(), second, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
             .isEqualTo(HandoffCloseResult.STOPPED);
         assertThat(handoffs.open(user(), conversation.id())).isEmpty();
         assertThat(jdbc.queryForList("SELECT read_at FROM notification"))
             .extracting(row -> row.get("READ_AT") != null)
             .containsExactly(true, true);
-        assertThat(systemLines()).containsExactly(site + " 일은 그만뒀어요. 다른 일은 그대로 이어 가요.");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(systemLines()).as("비서가 마무리했으므로 알림 줄을 남기지 않는다").isEmpty();
         verify(tabs, never()).close(anyLong(), anyString(), any());
     }
 
 
     @Test
-    @DisplayName("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만 닫고, 그 사이트 이름으로 그만뒀다는 알림 줄만 남기며 비서에게 보낼 글을 만들지 않는다")
-    void stopClosesOnlyThatCardAndNamesItsSite() throws Exception {
+    @DisplayName("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만 닫고, 그 사이트 이름과 다른 일은 두라는 안내로 비서의 마무리 답을 한 번 받으며 사용자 메시지와 알림 줄은 남기지 않는다")
+    void stopClosesOnlyThatCardAndRepliesOnce() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
         UUID stopped = handoffOf("root-25", "call-25", "TAB1", "naver-shopping");
         UUID kept = handoffOf("root-26", "call-26", "TAB2", "naver-blog");
@@ -565,18 +579,87 @@ class ConnectorHandoffEndpointTest {
         Map<UUID, String> sites = handoffs.open(user(), conversation.id()).stream()
             .collect(Collectors.toMap(HandoffView::handoffId, HandoffView::connectorTitle));
         assertThat(sites.get(stopped)).isNotEqualTo(sites.get(kept));
+        hermes.willReturn(completed("run-stop-25", CLOSING));
 
         assertThat(controller.close(conversation.publicId(), stopped, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
             .isEqualTo(HandoffCloseResult.STOPPED);
+        assertThat(controller.close(conversation.publicId(), stopped, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
+            .as("같은 그만두기가 다시 와도 답은 한 번이다").isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
 
         assertThat(handoffs.open(user(), conversation.id())).singleElement()
             .satisfies(card -> assertThat(card.handoffId()).isEqualTo(kept));
-        assertThat(systemLines()).containsExactly(sites.get(stopped) + " 일은 그만뒀어요. 다른 일은 그대로 이어 가요.");
+        assertThat(hermes.received()).singleElement().satisfies(command -> assertThat(command.input())
+            .contains("[" + sites.get(stopped) + "] 사용자가 카드에서 이 일을 그만뒀어요.")
+            .contains("도구를 부르지 마세요")
+            .contains("다른 일은 그대로 두세요.")
+            .doesNotContain(sites.get(kept)));
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
-            .as("그만두기는 사용자 메시지도 turn 도 만들지 않는다")
-            .allSatisfy(message -> assertThat(message.role()).isEqualTo(MessageRole.SYSTEM));
+            .as("사용자 메시지와 알림 줄 없이 비서의 마무리 답 하나만 남는다")
+            .singleElement()
+            .satisfies(message -> {
+                assertThat(message.role()).isEqualTo(MessageRole.ASSISTANT);
+                assertThat(message.content()).isEqualTo(CLOSING);
+            });
         assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE dedupe_key = ?", String.class,
             ConnectorActionKey.of(PROFILE, "root-25", "root-25", "call-25").value())).isEqualTo("STOPPED");
+    }
+
+
+    @Test
+    @DisplayName("마무리 답을 쓰지 못하면 그 사이트의 일만 그만뒀다는 알림 줄을 대신 남긴다")
+    void failedClosingReplyLeavesStoppedNotice() throws Exception {
+        conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
+        UUID stopped = handoffOf("root-27", "call-27", "TAB1", "naver-shopping");
+        asOwner();
+        String site = handoffs.open(user(), conversation.id()).getFirst().connectorTitle();
+        hermes.willFail(new ApiException(ErrorCode.HERMES_RUN_FAILED, "down"));
+
+        assertThat(controller.close(conversation.publicId(), stopped, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
+            .isEqualTo(HandoffCloseResult.STOPPED);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(systemLines()).contains(site + " 일은 그만뒀어요. 다른 일은 그대로 이어 가요.");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .noneSatisfy(message -> assertThat(message.role()).isEqualTo(MessageRole.USER));
+    }
+
+
+    @Test
+    @DisplayName("대화의 마지막 줄이 답 없는 사용자 질문이면 마무리 답이 그 질문의 답으로 읽히지 않게 Hermes 를 부르지 않고 알림 줄만 남긴다")
+    void unansweredQuestionLeavesStoppedNotice() throws Exception {
+        conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
+        messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "카카오에서 예약해 줘", NOW));
+        UUID stopped = handoffOf("root-29", "call-29", "TAB1", "naver-shopping");
+        asOwner();
+        String site = handoffs.open(user(), conversation.id()).getFirst().connectorTitle();
+
+        assertThat(controller.close(conversation.publicId(), stopped, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
+            .isEqualTo(HandoffCloseResult.STOPPED);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(systemLines()).containsExactly(site + " 일은 그만뒀어요. 다른 일은 그대로 이어 가요.");
+        assertThat(hermes.received()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("대화에 도는 turn 이 있어 마무리 답을 열지 못하면 Hermes 를 부르지 않고 알림 줄만 남긴다")
+    void busyConversationLeavesStoppedNotice() throws Exception {
+        conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
+        UUID stopped = handoffOf("root-28", "call-28", "TAB1", "naver-shopping");
+        asOwner();
+        String site = handoffs.open(user(), conversation.id()).getFirst().connectorTitle();
+        TurnHandle running = turns.open(owner.id(), conversation.id());
+        try {
+            assertThat(controller.close(conversation.publicId(), stopped, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
+                .isEqualTo(HandoffCloseResult.STOPPED);
+        } finally {
+            turns.close(running);
+        }
+
+        assertThat(systemLines()).containsExactly(site + " 일은 그만뒀어요. 다른 일은 그대로 이어 가요.");
+        assertThat(hermes.received()).isEmpty();
     }
 
 
@@ -622,7 +705,7 @@ class ConnectorHandoffEndpointTest {
 
     @Test
     @DisplayName("Control Plane 이 낸 로그인 카드는 플러그인 이름이 같아도 사이트 연결의 사이트나 남긴 탭의 주소로 그 사이트를 가리킨다")
-    void controlPlaneLoginCardsNameTheirSites() {
+    void controlPlaneLoginCardsNameTheirSites() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
         doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
         UUID connect = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", true).json(), "TAB9");
@@ -634,9 +717,12 @@ class ConnectorHandoffEndpointTest {
         assertThat(done.result()).isEqualTo(HandoffCloseResult.CONTINUE);
         assertThat(done.siteName()).isEqualTo(LoginSites.name("timetreeapp.com"));
 
+        hermes.willReturn(completed("run-stop-login", CLOSING));
         assertThat(controller.close(conversation.publicId(), login, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
             .isEqualTo(HandoffCloseResult.STOPPED);
-        assertThat(systemLines()).containsExactly(LoginSites.name("naver.com") + " 일은 그만뒀어요. 다른 일은 그대로 이어 가요.");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(hermes.received()).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains("[" + LoginSites.name("naver.com") + "] 사용자가 카드에서 이 일을 그만뒀어요."));
     }
 
 
@@ -725,6 +811,11 @@ class ConnectorHandoffEndpointTest {
 
     private void asOwner() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user(), null));
+    }
+
+
+    private static HermesRunResult completed(String runId, String output) {
+        return HermesRunResult.of(runId, "session", "completed", output, "model", "provider", TokenUsage.empty());
     }
 
 

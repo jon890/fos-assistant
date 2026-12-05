@@ -45,6 +45,6 @@ class FinishedItemsTest {
 
     private static FinishedApproval draft(ActionStatus status, Instant executedAt) {
         return new FinishedApproval(UUID.randomUUID(), ANSWER, ROOM, "naver-blog", "네이버 블로그", "save_draft", "원고 저장", ToolRisk.WRITE,
-            status, executedAt, true);
+            status, executedAt, true, null);
     }
 }

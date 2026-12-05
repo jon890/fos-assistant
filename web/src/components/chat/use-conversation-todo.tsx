@@ -344,6 +344,8 @@ export function useConversationTodo({
     </TooltipButton>
   );
   return {
+    openTodo, // 큰 비서의 얼굴과 이름을 누를 때도 같은 할 일 화면을 연다
+    tasksReady: tasks.ready, // 「대화에서 보기」 진입이 카드로 가기 전에 기다린다
     messageCards: {
       // 기본 대화면 기본 비서 답의 이름을 숨긴다(chat-service-connection spec REQ13).
       room: conversation?.purpose === "ROOM",
@@ -379,8 +381,7 @@ export function useConversationTodo({
     },
     progress,
     entry,
-    /** 결과 메시지 아래에 그릴 할 일 카드다 */
-    resultTodos: followUps.forAnswer,
+    resultTodos: followUps.forAnswer, // 결과 메시지 아래에 그릴 할 일 카드다
     /** 위 막대 "확인할 일" 이 1건 이상이다 */
     needsAction: needsCount(counts) > 0,
     status: browserCards.status,

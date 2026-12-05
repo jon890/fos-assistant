@@ -17,6 +17,8 @@ function run(
     href?: string;
     /** 캡차 선택자에 걸리는 요소. 크기와 visibility 만 흉내 낸다. */
     captchaElements?: { width: number; height: number; hidden?: boolean }[];
+    /** 비밀번호 칸 선택자에 걸리는 요소. */
+    passwordElements?: { width: number; height: number; hidden?: boolean }[];
   },
 ) {
   const document = {
@@ -25,8 +27,12 @@ function run(
       id === "__NEXT_DATA__" && page.nextData !== undefined
         ? { textContent: JSON.stringify(page.nextData) }
         : null,
-    querySelectorAll: () =>
-      (page.captchaElements ?? []).map((e) => ({
+    querySelectorAll: (selector: string) =>
+      (
+        (selector.includes("password")
+          ? page.passwordElements
+          : page.captchaElements) ?? []
+      ).map((e) => ({
         getBoundingClientRect: () => ({ width: e.width, height: e.height }),
         hidden: e.hidden === true,
       })),
@@ -283,11 +289,20 @@ test("상품 식은 상태가 있는지와 상품을 함께 주고, 상태가 �
   expect(run(PRODUCT_STATE, {})).toBeNull();
 });
 
-test("화면 확인 식은 주소와 보이는 캡차 요소의 있고 없음을 준다", () => {
+test("화면 확인 식은 주소와 보이는 비밀번호 칸, 보이는 캡차 요소의 있고 없음을 준다", () => {
   const href = "https://nid.naver.com/nidlogin.login";
   expect(
-    run(PAGE_PROBE, { href, captchaElements: [{ width: 300, height: 200 }] }),
-  ).toEqual({ href, captcha: true });
+    run(PAGE_PROBE, {
+      href,
+      captchaElements: [{ width: 300, height: 200 }],
+      passwordElements: [{ width: 200, height: 30 }],
+    }),
+  ).toEqual({ href, login_form: true, captcha: true });
+  // 숨은 비밀번호 칸만 있으면 로그인 양식이 아니다.
+  expect(
+    run(PAGE_PROBE, { passwordElements: [{ width: 0, height: 0 }] }).login_form,
+  ).toBe(false);
+  expect(run(PAGE_PROBE, {}).login_form).toBe(false);
 });
 
 test("숨은 script#ncaptcha-script 와 숨은 captcha 틀만 있는 정상 화면은 캡차가 아니다", () => {

@@ -270,7 +270,7 @@ class BrowserTabControlTest {
         assertThat(read.elements()).extracting(row -> row.get("ref")).containsExactly("e1", "e2");
         assertThat(read.elements().get(1)).containsEntry("human_only", true).containsEntry("reason", "secret");
         assertThat(ownerCdp.attached).containsExactly("A1");
-        assertThat(ownerCdp.methods()).containsExactly("Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate");
+        assertThat(ownerCdp.methods()).containsExactly("Inspector.enable", "Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate");
         assertThat(ownerCdp.sent("Page.createIsolatedWorld").get(0).params()).containsEntry("frameId", "F1");
         assertThat(ownerCdp.sent("Runtime.evaluate").get(0).params()).containsEntry("returnByValue", true).containsEntry("contextId", 7L);
         assertThat(ownerCdp.closedByUs("A1")).isTrue();
