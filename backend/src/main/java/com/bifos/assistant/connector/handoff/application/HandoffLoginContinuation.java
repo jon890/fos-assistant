@@ -139,8 +139,9 @@ class HandoffLoginContinuation implements HeldContinuations {
                 throw ex;
             }
             deferred.put(continuation.conversationId(), new Deferred(continuation, onClosed));
-            // 넣는 사이에 turn 이 닫혔으면 다음 turn 을 정하는 자리가 이미 지나갔다. 한 번 더 본다. 배포 중이면 받지 않기가 풀릴 때 그 자리가 연다
-            if (ex.code() == ErrorCode.CONVERSATION_BUSY && !turns.markOf(continuation.conversationId()).running()) {
+            // 넣는 사이에 turn 이 닫혔거나 받지 않기가 풀렸으면 다음 turn 을 정하는 자리가 이미 지나갔다. 도는 turn 이 없으면 한 번 더 연다.
+            // 아직 바쁘거나 배포 중이면 start 가 그대로 다시 미룬다
+            if (!turns.markOf(continuation.conversationId()).running()) {
                 start(continuation.conversationId());
             }
             return true;

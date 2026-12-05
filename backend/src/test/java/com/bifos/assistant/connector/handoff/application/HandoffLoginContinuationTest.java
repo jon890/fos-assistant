@@ -204,6 +204,7 @@ class HandoffLoginContinuationTest {
     @DisplayName("배포가 새 실행을 받지 않는 동안 끝난 이어 가기는 미뤘다가 받지 않기가 풀린 뒤 다음 turn 을 정하는 자리가 연다")
     void defersWhileDeployIsDrained() {
         when(intake.admitFollowUp()).thenReturn(Optional.empty());
+        when(turns.markOf(CONVERSATION_ID)).thenReturn(TurnMark.NONE);
         when(close.getAsBoolean()).thenReturn(true);
         Runnable announce = mock(Runnable.class);
 
@@ -216,6 +217,25 @@ class HandoffLoginContinuationTest {
         })));
         assertThat(continuation.start(CONVERSATION_ID)).isTrue();
         verify(close).getAsBoolean();
+        verify(tasks).start(anyString(), any());
+        assertThat(continuation.conversations()).isEmpty();
+        verifyNoInteractions(announce);
+    }
+
+
+    @Test
+    @DisplayName("배포 중이라 거절된 뒤 미루기 전에 받지 않기가 풀려도 미룬 직후 다시 열어 이어 가기를 놓치지 않는다")
+    void startsWhenDeployReopensBeforeDeferral() {
+        when(intake.admitFollowUp())
+            .thenReturn(Optional.empty())
+            .thenReturn(Optional.of(new Admission(() -> {
+            })));
+        when(turns.markOf(CONVERSATION_ID)).thenReturn(TurnMark.NONE);
+        when(close.getAsBoolean()).thenReturn(true);
+        Runnable announce = mock(Runnable.class);
+
+        assertThat(continuation.resumeWhenIdle(login(HandoffNeed.LOGIN), announce)).isTrue();
+
         verify(tasks).start(anyString(), any());
         assertThat(continuation.conversations()).isEmpty();
         verifyNoInteractions(announce);
