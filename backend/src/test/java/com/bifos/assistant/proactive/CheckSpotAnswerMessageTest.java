@@ -109,7 +109,7 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
         Long room = rooms.find(user.id()).orElseThrow().id();
         assertThat(jdbc.queryForObject(
             "SELECT COUNT(*) FROM follow_up WHERE proposed_by_execution_id = ? AND conversation_id = ?", Long.class, autoRoot, room))
-            .as("제안은 기본 대화의 제안이라 결과 메시지 아래 카드로 붙는다").isEqualTo(2L);
+                .as("제안은 기본 대화의 제안이라 결과 메시지 아래 카드로 붙는다").isEqualTo(2L);
     }
 
 
