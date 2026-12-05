@@ -216,9 +216,7 @@ public class McpBrowserTabTools {
 
     /** 그 탭을 읽거나 찍는다. 읽지 못하면 {@code failure} 에 도구 결과를 채우고 {@code null} 이다. 읽으면 그 사이트를 도구 줄에 적는다. */
     private PageRead readPage(McpCaller caller, String tabId, Map<String, Object> failure, boolean screenshot) {
-        Optional<Map<String, Object>> owned = ownedSites.tabRefusal(caller, tabId);
-        if (owned.isPresent()) {
-            failure.putAll(owned.get());
+        if (ownedSites.refuse(caller, tabId, failure)) {
             return null;
         }
         PageRead read;
@@ -235,6 +233,10 @@ public class McpBrowserTabTools {
         } catch (RuntimeException ex) {
             log.warn("browser page read tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             failure.putAll(unavailable());
+            return null;
+        }
+        // 판정과 읽기 사이에 탭이 맡는 사이트로 옮겨졌을 수 있다. 읽은 뒤 주소를 다시 판정해 맞으면 내용을 버린다
+        if (ownedSites.refuse(caller, tabId, failure)) {
             return null;
         }
         Optional<LoginSignal> signal = loginSignal.check(caller, tabId, read);

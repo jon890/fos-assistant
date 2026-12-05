@@ -138,7 +138,11 @@ public class HandoffButtons {
         try {
             connectionService.register(user, connectorId, Map.of());
         } catch (ApiException ex) {
-            // 아직 로그인 전이거나 확인이 실패했다. 연결 상태는 그대로이고 닫기가 이어 간다
+            if (ex.code() != ErrorCode.CONNECTOR_LOGIN_REQUIRED && ex.code() != ErrorCode.CONNECTOR_CREDENTIAL_REJECTED) {
+                // 확인 인프라 장애다. 연결 없이 닫히지 않게 알린다
+                throw ex;
+            }
+            // 아직 로그인 전이다. 연결 상태는 그대로이고 닫기가 이어 간다
             log.info("로그인 뒤 연결 확인이 통과하지 못했다 connector={} code={}", connectorId, ex.code());
         }
     }

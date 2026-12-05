@@ -61,6 +61,14 @@ public class BrowserOwnedSites {
     }
 
 
+    /** 그 탭이 지금 플러그인이 맡는 사이트면 거절을 {@code failure} 에 채우고 참이다. */
+    public boolean refuse(McpCaller caller, String tabId, Map<String, Object> failure) {
+        Optional<Map<String, Object>> owned = tabRefusal(caller, tabId);
+        owned.ifPresent(failure::putAll);
+        return owned.isPresent();
+    }
+
+
     /** 누르기가 링크 목적지를 판정할 때 쓴다. 맡는지 알 수 없으면 맡는 것으로 본다. */
     public Predicate<String> owns(McpCaller caller) {
         return url -> {
