@@ -3,6 +3,7 @@
  *
  * 형식은 Control Plane 이 모든 실행의 공통 지시에 적어 준다(`ResultBlockInstructions`). 두 곳이 같은 형식을 말해야 한다.
  * 결정과 기각한 대안은 ADR-20261203 / result-block 이, 칸과 상한은 warm-companion 설계의 "결과 블록(PR3)" 이 갖는다.
+ * 서버 짝은 backend `AnswerBlocks` 다. 아침 브리핑의 멈춘 일 줄을 고칠 때 같은 규칙으로 읽는다(resume-yesterday 설계 DECISION3).
  *
  * 에이전트의 답은 믿지 않는 글이다(ADR-009). `<ask>` 처럼 정해 둔 모양만 글자로 골라낸다.
  * 합계와 값은 에이전트가 쓴 글자 그대로 보인다. 화면은 더하거나 금액을 해석하지 않는다.

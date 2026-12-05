@@ -5,7 +5,8 @@ import { splitAnswer } from "./answer-blocks.ts";
  * 지난 선택 카드를 열어 두는 규칙이다(open-ask-cards 스펙 DECISION1, DECISION5, DECISION13, DECISION14).
  *
  * <p>카드는 그 카드가 든 답이 저장된 때부터 하루 동안 열려 있다. 답함은 그 답을 가리키거나 바로 뒤에 온 내 글 가운데
- * 카드의 답 꼴("이름표: 고른 답")이 있는지로 정한다.
+ * 카드의 답 꼴("이름표: 고른 답")이 있는지로 정한다. 서버 짝은 backend `AskAnswers` 이고 사례 표 `test/fixtures/ask-answered.json` 을
+ * 두 쪽 테스트가 함께 읽는다.
  */
 
 /** 카드를 열어 두는 시간이다 */
