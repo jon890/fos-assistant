@@ -1,0 +1,58 @@
+package com.bifos.assistant.task.infra;
+
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+/**
+ * 아침 브리핑이 멈춘 일을 모으는 질의다(docs/features/proactive/resume-yesterday/design.md 의 「멈춘 일 모으기」).
+ *
+ * <p>{@code AgentExecutionRepository} 가 파일 길이 상한에 가까워 따로 둔다.
+ */
+public interface BriefingStopQueries extends Repository<AgentExecution, Long> {
+
+    /**
+     * 그 사용자의 대화에서 그 시각 뒤에 만든 판정 줄과 그 시각 뒤에 넘긴 줄이다. 멈춤을 고르고, 실행 트리마다 쓴 플러그인을 알고, 만료 승인 뒤 새 줄이 있는지
+     * 보려고 함께 읽는다.
+     */
+    @Query("select new com.bifos.assistant.task.infra.StopActionRow(a.publicId, a.conversationId, a.originExecutionId,"
+        + " a.connectorId, a.status, a.handoff.need, a.handoff.at, a.handoff.closedAt, a.acknowledgedAt, a.createdAt, a.decidedAt)"
+        + " from ConnectorAction a"
+        + " where a.userId = :userId and a.conversationId is not null and a.originExecutionId is not null"
+        + " and (a.createdAt >= :since or a.handoff.at >= :since)"
+        + " order by a.createdAt, a.id")
+    List<StopActionRow> findActionRows(@Param("userId") Long userId, @Param("since") Instant since);
+
+
+    /**
+     * 그 사용자가 그 시각 뒤에 시작한 실행이 시작한 도구 가운데 이름에 {@code browser} 나 {@code service_connect} 가 든 것이다. 「내 브라우저」 도구인지는
+     * 부르는 쪽이 정확히 가린다.
+     */
+    @Query("select new com.bifos.assistant.task.infra.ToolStartRow(event.executionId, event.toolName, event.calledToolName)"
+        + " from ExecutionEvent event, AgentExecution e"
+        + " where event.executionId = e.id and e.userId = :userId and e.startedAt >= :since and event.eventType = 'TOOL_STARTED'"
+        + " and (event.toolName like '%browser%' or event.toolName like '%service_connect%'"
+        + " or event.calledToolName like '%browser%' or event.calledToolName like '%service_connect%')")
+    List<ToolStartRow> findBrowserToolStarts(@Param("userId") Long userId, @Param("since") Instant since);
+
+
+    List<AgentExecution> findByIdIn(Collection<Long> ids);
+
+
+    /** 그 루트들과 그 아래 실행이다. */
+    List<AgentExecution> findByIdInOrRootExecutionIdIn(Collection<Long> ids, Collection<Long> roots);
+
+
+    /** 그 질문 메시지로 돈 실행이다. */
+    List<AgentExecution> findByQuestionMessageIdIn(Collection<Long> messageIds);
+
+
+    /** 그 사용자가 그 시각 뒤에 올리고 아직 답하지 않은 맡은 에이전트의 질문이 있는 대화다. */
+    @Query("select distinct e.conversationId from AgentExecution e"
+        + " where e.userId = :userId and e.conversationId is not null and e.ask.askedAt >= :since and e.ask.answeredAt is null")
+    List<Long> findOpenQuestionConversations(@Param("userId") Long userId, @Param("since") Instant since);
+}
