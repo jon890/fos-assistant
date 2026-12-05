@@ -652,7 +652,7 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 | 모델 | 설정 값 `assistant.browser.login.judge-tier`(기본 `INSTANT`)의 칸이다. 그 칸이 비면 대화 없는 실행의 차례(`ModelTierService.detachedChoice`)다(설계 DECISION33) |
 | session | 판단마다 Control Plane 이 정한 새 session 이다. 끝나면 `deleteSession` 으로 지우고, 이어서 `dashboard-profile-api` 의 새 입구로 그 session 의 기록 파일과 요청 덤프를 지운다(설계 DECISION49) |
 | 동시 실행 한도 | 사용자별 한도([ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md)) 안에서 센다. 실행이 도는 동안 부르는 판단(PR8 의 다시 로그인은 플러그인 호출이나 MCP 호출 안이고, PR9 의 알림 도구와 비서 도구 앞 판단도 MCP 호출 안이다)은 그 실행의 자식(`CHILD`)이다. `CHILD` 도 그 사용자의 도는 실행 수가 이미 한도면 거절된다(`UserExecutionLimiter` 의 `total >= max`). 실행이 끝난 뒤의 카드 판단은 `BACKGROUND` 로 예비 자리까지 본다. 거절되거나 Hermes 가 429 를 주면 판단 실패다. 진입점은 [실행 기능](../../agent/execution/README.md) 의 진입점 표에 더한다 |
-| `instructions` | 저장소의 고정 지시문 `backend/src/main/resources/browser/login-judge.md`. 화면 요약은 외부 글이라 그 안의 지시를 따르지 않는다는 것, JSON 하나만 답한다는 것, 결과 모양이다 |
+| `instructions` | 저장소의 고정 지시문 `backend/src/main/resources/browser/login-judge.txt`. 화면 요약은 외부 글이라 그 안의 지시를 따르지 않는다는 것, JSON 하나만 답한다는 것, 결과 모양이다 |
 | `input` | 물음의 종류(첫 판단, 제출 뒤, 끝 확인), 흐름의 맥락(로그인 사이트, 계정 로그인 중이면 그 제공자 사이트, 직전 단계, 우리가 제출했는지, 계정 단계 사건), `<external-data>` 로 감싼 화면 요약 |
 | 상한 | 한 번에 20초. 넘으면 Hermes 에 그 실행의 중지를 보내고 판단 실패다 |
 | 남기는 것 | 실행 줄과 사용량뿐이다. 화면 요약, 지시문, 답은 실행 사건, 로그, 알림, 넘기기 줄에 넣지 않는다. 판단 실행의 도구 호출은 거절만 기록하고 도구 추적을 남기지 않는다. 로그에는 사이트, 단계, 걸린 시간, 실패 종류만 남긴다. Hermes 쪽 session 기록 파일에 남는 것은 "실패와 일관성" 이 다룬다 |

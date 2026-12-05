@@ -112,9 +112,9 @@ public class LoginJudge {
 
 
     private static String load() {
-        try (InputStream in = LoginJudge.class.getResourceAsStream("/browser/login-judge.md")) {
+        try (InputStream in = LoginJudge.class.getResourceAsStream("/browser/login-judge.txt")) {
             if (in == null) {
-                throw new IllegalStateException("browser/login-judge.md 가 없다");
+                throw new IllegalStateException("browser/login-judge.txt 가 없다");
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException ex) {
