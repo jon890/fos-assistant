@@ -1,8 +1,6 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import { cn } from "cn";
-import { badgeColorClass, initialOf } from "@/lib/agent-badge";
 
 /** 이름표 하나에 그릴 에이전트다. 대화 줄과 에이전트 목록이 같은 모양으로 넘긴다 */
 export type AgentIdentity = {
@@ -13,37 +11,6 @@ export type AgentIdentity = {
   icon?: string | null;
   color?: string | null;
 };
-
-const SIZES = {
-  sm: "size-6 text-xs",
-  md: "size-8 text-sm",
-} as const;
-
-/** 아이콘이나 이름 첫 글자를 에이전트 색의 원 안에 그린다. 이름은 옆에 따로 적으므로 읽기 프로그램에는 숨긴다 */
-export function AgentBadge({
-  agent,
-  size = "md",
-  className,
-}: {
-  agent: AgentIdentity;
-  size?: keyof typeof SIZES;
-  className?: string;
-}) {
-  return (
-    <span
-      aria-hidden="true"
-      data-testid="agent-badge"
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-full font-semibold",
-        SIZES[size],
-        badgeColorClass(agent.color, agent.code),
-        className,
-      )}
-    >
-      {agent.icon || initialOf(agent.name)}
-    </span>
-  );
-}
 
 /** 대화에 정해진 에이전트가 없을 때 답 줄에 그리는 이름이다 */
 const DEFAULT_ANSWER_AGENT: AgentIdentity = { name: "비서", code: null };

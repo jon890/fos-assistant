@@ -6,7 +6,7 @@
 
 covers: `backend/src/main/java/com/bifos/assistant/quality/application/EvalRunner.java`, `backend/src/main/java/com/bifos/assistant/quality/application/QualityRunSlot.java`, `backend/src/main/java/com/bifos/assistant/quality/application/ScenarioRunner.java`, `backend/src/main/java/com/bifos/assistant/quality/application/EvalService.java`
 
-지금은 관리자가 관리자 API 로 대화와 할 일 카드 시나리오 하나를 골라 돌리고 단계별 결과를 읽을 수 있다. 품질 화면의 시나리오 절, 승인 카드, 외부 서비스, 브리핑, 휴대폰 화면, 하루 한 번 예약과 알림, 모델 호출 집계는 아직 없다.
+지금은 관리자가 관리자 품질 화면의 시나리오 절이나 관리자 API 로 대화와 할 일 카드 시나리오 하나를 골라 돌리고 단계별 결과를 읽을 수 있다. 외부 서비스, 브리핑, 휴대폰 화면, 하루 한 번 예약과 알림, 모델 호출 집계는 아직 없다.
 
 ## 정의 파일
 
@@ -57,3 +57,14 @@ covers: `backend/src/main/java/com/bifos/assistant/quality/application/EvalRunne
 | GET | `/api/v1/admin/quality/scenario-runs/{publicId}` | 실행 하나. 단계마다 상태, 까닭, 기대(`expected`)와 관측(`observed`) 요약, 평가 대화의 공개 번호. `interrupted` 는 끊긴 단계가 있는지다. 없거나 다른 그룹이면 404 `QUALITY_SCENARIO_RUN_NOT_FOUND` |
 
 실패 단계의 대화는 [에이전트 품질](../agent-quality/README.md)의 평가 대화 열기로 본다.
+
+## 품질 화면의 시나리오 절
+
+관리자 "품질" 화면(`/admin/quality`)의 평가 기록 아래에 시나리오 절이 있다. 평가 사용자가 준비돼 있을 때만 보인다.
+
+- 목록에서 시나리오 하나를 고르고 "시나리오 시작" 을 누른다. 도는 시나리오가 있으면 단추를 막고 그 실행으로 가는 길을 보인다. 다른 평가가 돌아 거절되면 그 안내를 보인다.
+- 실행은 최근 순이고 도는 실행이 있으면 15초마다 첫 쪽을 다시 읽는다. 통과하지 못한 실행은 처음부터 펼친다.
+- 펼치면 단계마다 상태, 까닭, 기대와 관측 요약을 보이고, 평가 대화가 남아 있으면 "대화 보기" 로 연다.
+- 결과 이름은 구분해서 보인다. 제품이 기대와 다르게 동작한 `FAILED` 와 `TIMED_OUT` 은 "실패", 서버 재시작이나 실행 마감으로 끊긴 실행은 "끊김", 판정 모델이나 실행기가 멈춘 것뿐이면 "실행 오류"다. 끊긴 실행에는 다시 돌려 확인하라는 안내를 덧붙인다. 끝까지 돌지 못한 실행은 통과로 보이지 않는다.
+
+승인 카드 누르기는 화면 요소가 아니라 시나리오 정의의 `press` 단계가 서버에서 하는 일이다. 이 화면은 그 결과만 보인다.

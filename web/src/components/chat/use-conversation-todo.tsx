@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
+import { useRouter } from "next/navigation";
 import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
@@ -86,6 +93,10 @@ export function useConversationTodo({
   onRetryDelivery?: (deliveryId: number) => void;
   deliveryRetrying?: boolean;
 }) {
+  const router = useRouter();
+  // 옆 패널을 여는 「할 일」 단추는 메인 내비게이션의 「할 일」 곳이 대신한다(todo-screen spec REQ6, DECISION3).
+  const openTodo = useCallback(() => router.push("/todo"), [router]);
+
   const tasks = useConversationTasks(
     conversationId,
     `${refreshKey}:${taskRefresh}`,
@@ -267,6 +278,7 @@ export function useConversationTodo({
     </button>
   ) : null;
   return {
+    openTodo, // 큰 비서의 얼굴과 이름을 누르면 메인 내비게이션의 「할 일」 화면으로 간다
     tasksReady: tasks.ready, // 「대화에서 보기」 진입이 카드로 가기 전에 기다린다
     messageCards: {
       // 기본 대화면 기본 비서 답의 이름을 숨긴다(chat-service-connection spec REQ13).

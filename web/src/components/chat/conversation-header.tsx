@@ -2,10 +2,17 @@
 
 import type { ReactNode } from "react";
 import { cn } from "cn";
-import { AgentBadge, type AgentIdentity } from "@/components/agent/agent-badge";
+import { AgentAvatar } from "@/components/agent/agent-avatar";
+import type { AgentIdentity } from "@/components/agent/agent-badge";
 import { agentLabel } from "@/lib/format";
-import { AssistantPresence } from "@/components/shell/assistant-presence";
-import type { ShellPresence } from "@/components/shell/chat-chrome";
+import {
+  AssistantPresence,
+  PresenceFade,
+} from "@/components/shell/assistant-presence";
+import type {
+  PresenceFloat,
+  ShellPresence,
+} from "@/components/shell/chat-chrome";
 import type { FaceLook } from "@/lib/jelly-mood";
 
 type Props = {
@@ -28,6 +35,8 @@ type Props = {
   face?: FaceLook;
   /** 기본 대화의 가운데 묶음을 보일지다. 위 막대와 같은 값이다 */
   presence?: ShellPresence;
+  /** 기본 대화의 가운데 묶음 모양과 누르는 동작이다. 위 막대와 같은 값이다 */
+  float?: PresenceFloat;
 };
 
 /**
@@ -39,10 +48,11 @@ export function ConversationHeader(props: Props) {
 }
 
 /**
- * 기본 대화의 머리 줄이다. 좌우에 같은 폭의 칸을 둔 세 칸 줄로 가운데에 비서 묶음을 둔다
- * (docs/features/chat/assistant-presence/design.md 의 「가운데 묶음(PR1)」). 좌우 칸은 가운데를 화면 가운데에 두려는 빈 칸이다.
- * 오른쪽 칸에 있던 「할 일」 단추는 메인 내비게이션의 「할 일」 곳으로 옮겼다(todo-screen spec REQ6).
- * 새 대화 화면(`start`)은 가운데를 비우고 지금 높이로 돌아간다(스펙 DECISION21).
+ * 기본 대화의 머리 줄이다. 예전 높이(45px, 단추 자리 32px 와 아래 여백, 선) 한 줄이다. 오른쪽 끝에 있던 「할 일」 단추는 메인 내비게이션의
+ * 「할 일」 곳으로 옮겼고(todo-screen spec REQ6) 그 자리는 높이만 지킨다.
+ * 가운데 비서 묶음은 레이아웃 흐름 밖에서 머리 줄 위에 겹쳐 띄워 대화 영역을 밀어내지 않는다
+ * (docs/features/chat/assistant-presence/spec.md 의 DECISION25). 좌우에 같은 폭을 비워 묶음의 가운데가 머리 줄 가운데와 같다.
+ * 이력을 읽는 동안과 새 대화 화면(`start`)은 묶음을 그리지 않는다(스펙 DECISION21). 높이는 묶음과 상관없이 같다.
  */
 function RoomHeader({
   hideOnMobile,
@@ -50,32 +60,33 @@ function RoomHeader({
   assistantName = null,
   face,
   presence = "pending",
+  float,
 }: Props) {
   return (
     <div
+      data-testid="header-bar"
       className={cn(
-        "grid min-w-0 grid-cols-[3rem_minmax(0,1fr)_3rem] items-center border-b border-border pb-3",
-        // 가운데 묶음(80px)에 아래 여백을 더한 높이로 고정해, 이름이나 한 줄이 없어도 높이가 같다(스펙 REQ2).
-        presence !== "start" && "h-23",
+        "relative flex min-w-0 items-center justify-end border-b border-border pb-3",
         hideOnMobile && "max-md:hidden",
       )}
     >
-      <span aria-hidden="true" />
-      <div
-        data-testid="header-presence"
-        className="flex min-w-0 justify-center"
-      >
-        {presence === "shown" && face ? (
+      {presence === "shown" && face ? (
+        <>
+          <PresenceFade className="h-8" />
           <AssistantPresence
+            data-testid="header-presence"
+            className="absolute inset-x-16 -top-4"
             look={face}
             title={assistantName}
             line={line}
+            compact={float?.compact}
+            onOpen={float?.onOpen}
             faceTestId="header-assistant-face"
             titleTestId="header-assistant-name"
           />
-        ) : null}
-      </div>
-      <span aria-hidden="true" />
+        </>
+      ) : null}
+      <div aria-hidden="true" className="min-h-8" />
     </div>
   );
 }
@@ -103,7 +114,12 @@ function AgentHeader({
         )}
       >
         {/* 좁은 화면의 잠긴 대화는 글자를 숨기고 이름표만 보인다. 이름은 읽기 프로그램에 남긴다(spec 의 DECISION15) */}
-        <AgentBadge agent={answerAgent} size="sm" />
+        <AgentAvatar
+          agent={answerAgent}
+          mood="idle"
+          motion="still"
+          className="size-6"
+        />
         <div className="flex min-h-8 min-w-0 flex-col justify-center">
           {/* 읽는 중에는 이름 칸을 그리지 않는다. 모르는 동안 "등록된 에이전트가 없어요" 가 잠깐 보이지 않게 한다 */}
           {agentName === null ? null : (

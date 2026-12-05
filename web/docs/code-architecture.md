@@ -43,7 +43,7 @@
 | `/tasks/{id}` | 예약 작업 하나. 고치기, 멈추기와 다시 켜기, 지우기, 최근 실행 |
 | `/notifications` | 전의 알림 화면 주소. `/` 로 넘긴다([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md) 의 「화면(알림)」) |
 | `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
-| `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. 「확인 시작」, 「다시 확인」. 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. 「지금 돌리기」 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 평가 사용자가 없거나 덜 준비됐으면 「평가 사용자 준비」 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
+| `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. "확인 시작", "다시 확인". 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 셋째 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
 | `/admin/people` | 사용자 관리 |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
@@ -109,7 +109,7 @@
 
 **키보드가 올라온 동안.** 글 칸에 초점이 있고 보이는 화면(`visualViewport`)이 창보다 120px 넘게 줄었으면 body 를 보이는 화면의 높이와 위치에 고정한다. 아이폰 Safari 는 키보드가 올라와도 창이 줄지 않아, 이렇게 해야 탭 바가 키보드 바로 위에, 입력창이 그 위에 온다. 창이 함께 주는 안드로이드 Chrome 은 조건이 맞지 않아 `interactive-widget=resizes-content` 로 같은 배치가 된다. 판정과 값은 `use-keyboard-viewport.ts`, 고정은 `globals.css` 의 `html[data-keyboard="open"]` 규칙이 갖는다.
 
-**좁은 화면 위 막대는 서랍 단추와 "새 대화" 가 없다.** 제목은 화면이 정한 이름이고 없으면 앱 이름이다. 기본 대화는 비서 이름을 짓기 전(이름이 "비서")이면 제목을 정하지 않아 앱 이름이고, 지었으면 그 이름이다(`lib/agent.ts` 의 `chosenAssistantName`). 기본 대화가 열린 대화 곳은 좌우에 같은 폭의 칸을 둔 세 칸 줄이고, 가운데에 비서 묶음(`shell/assistant-presence.tsx`)을 둔다. 묶음은 44px 비서 얼굴(`shell/assistant-face.tsx`), 그 아래 제목, 그 아래 이름 아래 한 줄 자리다. 얼굴은 비서 젤리 캐릭터(`agent/agent-jelly.tsx`)이고, 기본 대화가 `useShellFace` 로 알린 모습(답의 상태, 확인할 일)으로 움직인다. 묶음을 보일지는 대화 화면이 `useShellPresence` 로 알린다. 이력을 읽는 동안은 높이만 잡고 비우며, 메시지가 없는 새 대화 화면은 묶음 없이 비운다. 넓은 화면 기본 대화 머리 줄도 같은 묶음을 가운데에 둔다. 이름 아래 한 줄은 대화 화면이 브라우저 상태 줄, 답이 도는 동안의 지금 하는 일, 맡긴 일 한 줄 가운데 하나를 골라 이 막대의 자리에 그린다. 오른쪽 칸에 있던 "할 일" 단추는 둘째 곳 "할 일" 로 옮겨 그 칸은 비어 있다([할 일 화면 스펙](../../docs/features/chat/todo-screen/spec.md) REQ6). 대화 머리 줄은 휴대폰에서 숨긴다. 위 막대의 자리는 화면 틀이 갖고 대화 화면이 그 자리에 그린다(`chat-chrome.tsx`).
+**좁은 화면 위 막대는 서랍 단추와 "새 대화" 가 없다.** 제목은 화면이 정한 이름이고 없으면 앱 이름이다. 기본 대화는 비서 이름을 짓기 전(이름이 "비서")이면 제목을 정하지 않아 앱 이름이고, 지었으면 그 이름이다(`lib/agent.ts` 의 `chosenAssistantName`). 막대는 어느 곳에서나 56px 한 줄이다. 기본 대화가 열린 대화 곳은 비서 묶음(`shell/assistant-presence.tsx`)을 레이아웃 흐름 밖에서 막대 가운데 위에 겹쳐 띄워 대화 영역을 밀어내지 않는다. 묶음은 44px 비서 얼굴(`shell/assistant-face.tsx`), 얼굴 아래쪽에 겹친 제목 알약, 줄이 있을 때만 보이는 이름 아래 한 줄 알약이다. 빈 곳은 누르기를 대화로 통과시키고, 얼굴과 제목을 누르면 "할 일" 화면(`/todo`)으로 가며, 대화를 내려 본 동안은 제목을 접어 32px 얼굴만 남긴다. 얼굴은 비서 젤리 캐릭터(`agent/agent-jelly.tsx`)이고, 기본 대화가 `useShellFace` 로 알린 모습(답의 상태, 확인할 일)으로 움직인다. 묶음을 보일지는 대화 화면이 `useShellPresence` 로 알린다. 이력을 읽는 동안과 메시지가 없는 새 대화 화면은 묶음을 그리지 않는다. 넓은 화면 기본 대화 머리 줄도 예전 높이 그대로 같은 묶음을 가운데 위에 겹쳐 띄운다. 이름 아래 한 줄은 대화 화면이 브라우저 상태 줄, 답이 도는 동안의 지금 하는 일, 맡긴 일 한 줄 가운데 하나를 골라 이 막대의 자리에 그린다. 오른쪽 끝에 있던 "할 일" 단추는 둘째 곳 "할 일" 로 옮겼다([할 일 화면 스펙](../../docs/features/chat/todo-screen/spec.md) REQ6). 대화 머리 줄은 휴대폰에서 숨긴다. 위 막대의 자리는 화면 틀이 갖고 대화 화면이 그 자리에 그린다(`chat-chrome.tsx`).
 
 **항목마다 아이콘을 글자 앞이나 위에 둔다.** 아이콘은 `lucide-react` 에서 고르고 낭독기에서는 숨긴다. 이름은 글자가 읽는다.
 
@@ -269,7 +269,7 @@
 | `primary` | 주 단추(한 화면에서 지금 누를 단추 하나)와 사람이 보낸 말풍선. 그 위 글자는 `primary-foreground` 다 |
 | `primary-strong` | 주 단추를 눌렀을 때와 마우스를 올렸을 때 |
 | `primary-soft`, `primary-soft-foreground` | 지금 고른 것의 바탕과 글자(본문 글자색). 골라진 탭과 옆 막대의 알약 |
-| `jelly-*` | 비서 젤리 캐릭터의 몸, 선, 볼 홍조, 땀방울. 캐릭터만 쓰므로 `@theme` 에 두지 않고 `globals.css` 의 젤리 절이 읽는다. 몸 바탕은 `primary-soft` 와 같은 살구빛이다. 전문 에이전트 캐릭터(`agent/agent-avatar.tsx`)는 `jelly-tint-*` class 가 이 토큰을 그 에이전트의 이름표 색(`agent-*`, `agent-*-soft`)으로 덮는다 |
+| `jelly-*` | 비서 젤리 캐릭터의 몸, 선, 볼 홍조, 땀방울. 캐릭터만 쓰므로 `@theme` 에 두지 않고 `globals.css` 의 젤리 절이 읽는다. 몸 바탕은 `primary-soft` 와 같은 살구빛이다. 전문 에이전트 캐릭터(`agent/agent-avatar.tsx`)는 `jelly-tint-*` class 가 이 토큰을 그 에이전트의 이름표 색(`agent-*`, `agent-*-soft`)으로 덮는다. 이름표 자리(맡김 줄, 답 옆, 머리 줄, 에이전트 목록, 설정)도 원 배지가 아니라 움직이지 않는 이 캐릭터다 |
 | `ring` | 초점 테두리 |
 | `signal`, `pill` | 일하는 중을 알리는 청록 점과 작업 과정 알약 |
 | `success`, `warning`, `info`, `destructive` 와 각 `-soft` | 상태를 알리는 배지와 알림 상자. 안내(`info`)는 중립 갈색이다 |

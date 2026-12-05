@@ -13,8 +13,14 @@ import {
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
-import { loginCardText, withRo, type LoginField } from "@/lib/handoff-login";
+import {
+  loginCardText,
+  withRo,
+  type LoginCardState,
+  type LoginField,
+} from "@/lib/handoff-login";
 import { useLoginCard } from "./use-login-card";
+import type { LoginShared } from "./use-login-share";
 
 const noop = () => {};
 
@@ -47,6 +53,7 @@ export function LoginCard({
   jumpFromNotice,
   screenOpen,
   error,
+  shared,
   onScreenChange,
   onDone,
 }: {
@@ -56,6 +63,8 @@ export function LoginCard({
   jumpFromNotice?: boolean;
   screenOpen: boolean;
   error?: string;
+  /** 위쪽이 넘기기 번호별로 들고 있는 카드 상태다. 카드가 지워졌다 새로 그려져도 이어받는다 */
+  shared?: LoginShared;
   onScreenChange: (open: boolean) => void;
   onDone: (handoff: Handoff, action: HandoffAction) => void;
 }) {
@@ -71,8 +80,12 @@ export function LoginCard({
     () => onDone(handoff, done),
     () => onScreenChange(true),
     expanded,
+    shared,
   );
   const { state } = login;
+  // 사람이 할 것이 정해진 단계(휴대폰 승인, 인증번호)면 접힌 카드도 펼쳐 안내를 보인다
+  const waiting = state?.step === "SETTLED" || state?.step === "CODE";
+  if (waiting && !expanded) setExpanded(true);
   const close = () => onScreenChange(false);
 
   useEffect(() => {
@@ -83,9 +96,7 @@ export function LoginCard({
     if (jumpFromNotice) card.current?.scrollIntoView({ block: "nearest" });
   }, [jumpFromNotice]);
 
-  const title = state?.siteName
-    ? `${state.siteName} 로그인이 필요해요`
-    : "로그인이 필요해요";
+  const title = loginCardTitle(state);
   // 승인 시간이 지나면 「로그인을 마쳤어요」 를 가리키는 문구 대신 승인 부분의 「시간이 지났어요」 가 알린다
   const text =
     state && !(login.approval && login.expired) ? loginCardText(state) : null;
@@ -105,6 +116,14 @@ export function LoginCard({
         <p data-testid="login-card-text" className="text-sm">
           {text}
         </p>
+      ) : null}
+      {!screenOpen && login.loadFailure ? (
+        <div className="space-y-2">
+          <Notice variant="error">{login.loadFailure}</Notice>
+          <Button size="sm" variant="outline" onClick={login.reload}>
+            다시 읽기
+          </Button>
+        </div>
       ) : null}
       {screenOpen ? (
         <div
@@ -180,6 +199,14 @@ export function LoginCard({
       )}
     </ChatCardFrame>
   );
+}
+
+/** 카드 제목이다. 사람이 해야 하는 단계면 그 일을 제목으로 쓴다. */
+function loginCardTitle(state: LoginCardState | null): string {
+  const site = state?.siteName ? `${state.siteName} ` : "";
+  if (state?.step === "SETTLED") return `${site}휴대폰에서 승인해 주세요`;
+  if (state?.step === "CODE") return `${site}인증번호를 넣어 주세요`;
+  return `${site}로그인이 필요해요`;
 }
 
 /**
