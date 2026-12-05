@@ -149,6 +149,10 @@ public class KnowledgeDocuments {
                 return KnowledgeResult.of(Outcome.ENCRYPTION_UNAVAILABLE);
             }
             if (request.content().equals(sameKey.get().content())) {
+                // 받아들이면 요청의 제목이 아니라 제안의 제목이 남는다. 그 제목과 본문으로 다시 보고 비밀값이면 제안으로 둔다
+                if (MemorySecrets.present(sameKey.get().title(), sameKey.get().content())) {
+                    return KnowledgeResult.of(Outcome.SECRET_REFUSED);
+                }
                 return acceptProposal(user, request, sameKey.get().id());
             }
             memoryService.delete(user, sameKey.get().id());

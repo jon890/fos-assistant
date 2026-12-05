@@ -363,6 +363,16 @@ class KnowledgeDocumentsTest {
 
 
     @Test
+    @DisplayName("같은 key 의 남은 제안을 받아들일 때는 남을 제안의 제목으로 비밀값을 보고 비밀값이면 제안으로 둔다")
+    void leftoverProposalChecksKeptTitleForSecrets() {
+        Long proposal = leftoverProposal("salary", "급여 계좌", "123456-78-901234", null, MemoryRetrieval.SEARCH);
+
+        assertThat(write("salary", "급여 정보", "123456-78-901234", null).outcome()).isEqualTo(Outcome.SECRET_REFUSED);
+        assertThat(memory(proposal).status()).isEqualTo(MemoryStatus.PROPOSED);
+    }
+
+
+    @Test
     @DisplayName("풀지 못한 같은 key 의 제안은 지우지 않고 암호화를 쓸 수 없다고 답한다")
     void unreadableLeftoverProposalIsKept() {
         // 그 사용자의 데이터 key 로 묶인 줄이어야 깬 제목을 풀지 못한다. 바로 쓴 문서가 그 key 를 만든다
