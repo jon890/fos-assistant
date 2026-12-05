@@ -404,7 +404,7 @@ public class BrowserLogins {
             entry.notice = outcome.notice().orElse(null);
             entry.wipe();
             close(entry, Set.of());
-            cards.reloadStuck(entry.userId, entry.tab);
+            cards.reloadStuck(entry.userId, entry.site, entry.tab);
         }
         log.info("card login finished site={} outcome={}", entry.site, outcome);
     }

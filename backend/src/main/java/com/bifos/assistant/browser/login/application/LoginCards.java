@@ -30,6 +30,7 @@ public class LoginCards {
     private final BrowserLoginScreen screen;
     private final SavedLogins savedLogins;
     private final BrowserSiteBlocks sites;
+    private final LoginWaits waits;
 
 
     /** 진행 기록 없이 멈춘 탭을 판정한 카드다. 아직 제출하지 않은 로그인 화면이면 간편 로그인 선택지를 더한다. */
@@ -47,23 +48,17 @@ public class LoginCards {
 
 
     /**
-     * 로그인을 마친 카드의 멈춘 탭을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인
-     * 화면으로 본다. 저장한 로그인으로 다시 로그인한 뒤의 새로 고침과 같다. 멈춘 탭이 로그인 탭을 열 때의 주소({@code startUrl})에 그대로 있을 때만
-     * 새로 고친다. 그사이 사람이 그 탭에서 다른 화면(결제 등)으로 갔으면 입력을 지우지 않게 두고, 멈춘 탭을 모르거나 없어졌어도 아무것도 하지 않는다.
-     * 던지지 않는다.
+     * 로그인을 마친 카드의 멈춘 탭과 그 사이트의 로그인을 기다리던 탭({@link LoginWaits})을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로
+     * 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인 화면으로 본다. 저장한 로그인으로 다시 로그인한 뒤의 새로 고침과 같다. 멈춘 탭이 로그인 탭을
+     * 열 때의 주소({@code startUrl})에 그대로 있을 때만 새로 고친다. 그사이 사람이 그 탭에서 다른 화면(결제 등)으로 갔으면 입력을 지우지 않게 두고, 멈춘
+     * 탭을 모르거나 없어졌어도 아무것도 하지 않는다. 던지지 않는다.
      */
-    void reloadStuck(Long userId, LoginTab tab) {
-        if (tab == null || tab.stuckTab() == null || tab.startUrl() == null) {
-            return;
+    void reloadStuck(Long userId, String site, LoginTab tab) {
+        String stuck = tab == null ? null : tab.stuckTab();
+        if (stuck != null && tab.startUrl() != null) {
+            waits.reloadAt(userId, stuck, tab.startUrl());
         }
-        try {
-            if (driver.inspect(userId, tab.stuckTab()).filter(form -> tab.startUrl().equals(form.url())).isEmpty()) {
-                return;
-            }
-            driver.reload(userId, tab.stuckTab());
-        } catch (RuntimeException ex) {
-            log.warn("card login stuck tab reload failed kind={}", ex.getClass().getSimpleName());
-        }
+        waits.reload(userId, site, stuck);
     }
 
 

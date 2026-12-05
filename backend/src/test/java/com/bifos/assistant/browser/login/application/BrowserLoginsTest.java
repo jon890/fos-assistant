@@ -124,8 +124,20 @@ class BrowserLoginsTest {
         BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
         when(sites.loginForUser(any())).thenReturn(url -> false);
         when(sites.forUser(any())).thenReturn(url -> false);
-        return new LoginCards(driver, screen, saved, sites);
+        return cards(driver, screen, saved, new LoginWaits(driver, Clock.systemUTC()));
     }
+
+
+    /** 받은 기다리는 탭 기록으로 만든 카드 상태다. */
+    static LoginCards cards(BrowserLoginDriver driver, BrowserLoginScreen screen, SavedLogins saved, LoginWaits waits) {
+        BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
+        when(sites.loginForUser(any())).thenReturn(url -> false);
+        when(sites.forUser(any())).thenReturn(url -> false);
+        return new LoginCards(driver, screen, saved, sites, waits);
+    }
+
+
+    private LoginWaits waits;
 
 
     @BeforeEach
@@ -133,7 +145,8 @@ class BrowserLoginsTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        logins = new BrowserLogins(driver, screen, watcher, saved, cards(driver, screen, saved), passthroughSteps(), clock);
+        waits = new LoginWaits(driver, clock);
+        logins = new BrowserLogins(driver, screen, watcher, saved, cards(driver, screen, saved, waits), passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
@@ -225,6 +238,30 @@ class BrowserLoginsTest {
         assertThat(logins.submit(OWNER, key, STUCK, filled).step()).isEqualTo(LoginStep.DONE);
 
         verify(driver, never()).reload(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("열린 카드를 이어받아 기다리던 다른 탭도 로그인을 마치면 그 주소에 그대로 있을 때만 새로 고친다")
+    void waitingTabsAreReloadedAfterFinish() {
+        UUID key = UUID.randomUUID();
+        LoginTab fromStuck = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(fromStuck));
+        when(driver.inspect(OWNER, "WAIT")).thenReturn(Optional.of(form(LOGIN, 1, "username")));
+        when(driver.inspect(OWNER, "MOVED")).thenReturn(Optional.of(form(LOGIN, 1, "username")),
+            Optional.of(form("https://order.naver.com/checkout", 1, "text")));
+        waits.waitOn(OWNER, "naver.com", "WAIT");
+        waits.waitOn(OWNER, "naver.com", "MOVED");
+        waits.waitOn(OWNER, "naver.com", STUCK);
+        LoginValues filled = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(fromStuck), any(), eq(filled)))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 2), submitted(LoginStep.CREDENTIALS)));
+
+        assertThat(logins.submit(OWNER, key, STUCK, filled).step()).isEqualTo(LoginStep.DONE);
+
+        verify(driver).reload(OWNER, "WAIT");
+        verify(driver, never()).reload(OWNER, "MOVED");
+        verify(driver, times(1)).reload(OWNER, STUCK);
     }
 
 
