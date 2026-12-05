@@ -162,10 +162,27 @@ public class ModelSettingStore {
             if (category == null || category.tiers() == null) {
                 throw new IllegalStateException("stored model setting has an invalid personal category");
             }
-            personal.put(id, new ModelSetting.PersonalCategory(category.enabled(), decodeTiers(category.tiers())));
+            personal.put(id, new ModelSetting.PersonalCategory(category.enabled(), withVersionedModels(id, decodeTiers(category.tiers()))));
         });
         return new ModelSetting(
             decodeTiers(sharedTiers), defaultTier, new HiddenModels(hidden), stored.shared().name(), personal);
+    }
+
+
+    /** Claude 구독 선언이 별칭 대신 버전 붙은 id 를 선언한 뒤에도 옛 별칭 저장값이 새 id 로 돈다. 다음 저장 때 새 id 로 굳는다. */
+    private static final Map<String, String> CLAUDE_ALIASES = Map.of(
+        "opus", "claude-opus-5-5", "sonnet", "claude-sonnet-5-5", "haiku", "claude-haiku-5-5");
+
+
+    private static List<ModelSetting.Stop> withVersionedModels(String categoryId, List<ModelSetting.Stop> tiers) {
+        if (!"claude-subscription".equals(categoryId)) {
+            return tiers;
+        }
+        return tiers.stream()
+            .map(stop -> stop.model() != null && CLAUDE_ALIASES.containsKey(stop.model())
+                ? new ModelSetting.Stop(stop.tier(), stop.provider(), CLAUDE_ALIASES.get(stop.model()), stop.reasoningEffort())
+                : stop)
+            .toList();
     }
 
 

@@ -182,6 +182,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) | 하루 기억 정리는 collection 마다 그 collection 만 기억 도구로 다루는 버리는 session 에서 돈다 | backend, hermes | Accepted. 아직 구현하지 않았다. ADR-053 에 예외를 둔다 |
 | [ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md) | 기억과 개인 지식 문서는 `memory` 테이블 위의 주제 문서 한 꼴로 본다 | backend, frontend | Accepted. 아직 구현하지 않았다. memory-facts, personal-knowledge, memory-supersede 를 개정한다 |
 | [ADR-20261204 / task-knowledge](ADR-20261204-task-knowledge.md) | 작업 지식은 기억 안의 새 collection 과 서비스 공용 범위에 두고 Control Plane 도구로만 읽으며, 개인 작업 지식은 승인 없이 바로 쓴다 | backend, frontend, hermes | Accepted. 아직 구현하지 않았다. ADR-012 와 memory-direct-save 의 바로 저장 판정, ADR-053 의 collection 규칙, memory-encryption 의 암호화, ADR-092 의 복구 어휘를 개정한다 |
+| [ADR-20261205 / admin-module-split](ADR-20261205-admin-module-split.md) | 관리자 코드는 서버 Gradle 모듈과 웹 pnpm 패키지로 나눠 사용자 기능이 부르지 못하게 한다 | 공통 | Accepted. 아직 구현하지 않았다. [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md) 의 `admin` 패키지 규칙을 컴파일 경계로 강화한다 |
 | [ADR-20261205 / no-agent-owner-change](ADR-20261205-no-agent-owner-change.md) | 에이전트의 주인은 바꿀 수 없다 | backend, frontend | Accepted. [ADR-20261203 / open-tool-tiers](ADR-20261203-open-tool-tiers.md) 의 주인 바꾸기를 대체한다 |
 
 ## 보관
