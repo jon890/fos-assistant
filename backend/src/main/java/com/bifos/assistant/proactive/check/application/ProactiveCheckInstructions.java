@@ -156,6 +156,12 @@ class ProactiveCheckInstructions {
         if (!context.guides().isEmpty()) {
             rules.append("\n「플러그인 브리핑 안내」는 각 서비스를 다루는 방법이다. 안내대로 하되 읽기만 한다.");
         }
+        if (!context.stops().isEmpty()) {
+            rules.append("\n「멈춘 일」은 사용자가 시킨 일이 사용자의 확인이나 답을 기다리다 멈춘 것이다. "
+                + "모두 첫 결과 블록의 맨 앞 항목으로 받은 순서대로 넣고, 각 항목의 resume 속성에 받은 번호를 그대로 적는다. "
+                + "항목 이름은 짧은 일 이름으로, note 는 무엇을 기다리다 멈췄는지 한 문장으로 쓴다. "
+                + "그 일을 대신 이어 하거나 그 일로 도구를 부르거나 맡기지 않는다. 이 구역이 있으면 [SILENT]로 답하지 않는다.");
+        }
         if (!context.excluded().isEmpty()) {
             rules.append("\n「브리핑에서 보지 않는 서비스」는 사용자가 뺀 서비스다. "
                 + "읽거나 맡기지 말고, 다른 일을 맡길 때도 그 서비스는 읽지 말라고 적는다.");
