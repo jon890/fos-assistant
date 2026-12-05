@@ -64,7 +64,7 @@ const APPROVAL_CARD = new URL(
 );
 
 test("답변 형식 뒤의 공통 지침을 빼고 Memory 본문을 보존한다", () => {
-  const instructions = [RESPONSE_GUIDE, RESULT_BLOCK_GUIDE, TOOL_CALL_GUIDE, TOOL_FAILURE_GUIDE, APPROVAL_CARD_GUIDE, SERVICE_CONCEPTS_GUIDE, MEMORY_GUIDE, TASK_KNOWLEDGE_GUIDE, MEMORY_BODY].join("\n\n");
+  const instructions = [RESPONSE_GUIDE, RESULT_BLOCK_GUIDE, TOOL_CALL_GUIDE, TOOL_FAILURE_GUIDE, APPROVAL_CARD_GUIDE, TASK_KNOWLEDGE_GUIDE, SERVICE_CONCEPTS_GUIDE, MEMORY_GUIDE, MEMORY_BODY].join("\n\n");
 
   assert.equal(withoutResponseGuide(instructions), MEMORY_BODY);
 });
@@ -80,6 +80,7 @@ test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상�
     [APPROVAL_CARD, "SECTION"],
     [APPROVAL_CARD, "RELOGIN"],
     [APPROVAL_CARD, "CONNECTION_CARD"],
+    [TASK_KNOWLEDGE_INSTRUCTIONS, "SECTION"],
     [SERVICE_CONCEPTS, "SECTION"],
     [CONTEXT_ASSEMBLER, "SEARCH_INSTRUCTIONS"],
     [VERIFY_BEFORE_ANSWER, "SECTION"],
@@ -87,7 +88,6 @@ test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상�
     [MEMORY_INSTRUCTIONS, "SECTION"],
     [MEMORY_INSTRUCTIONS, "PERSONAL_KNOWLEDGE"],
     [MEMORY_INSTRUCTIONS, "WORK_WRAPUP"],
-    [TASK_KNOWLEDGE_INSTRUCTIONS, "SECTION"],
   ];
   const headers = parts.flatMap(([file, name]) => {
     const block = new RegExp(`${name} = """([\\s\\S]*?)"""`).exec(readFileSync(file, "utf8"));
