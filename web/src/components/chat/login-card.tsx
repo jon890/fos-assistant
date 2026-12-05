@@ -19,7 +19,8 @@ import {
   type LoginCardState,
   type LoginField,
 } from "@/lib/handoff-login";
-import { useLoginCard, type LoginShared } from "./use-login-card";
+import { useLoginCard } from "./use-login-card";
+import type { LoginShared } from "./use-login-share";
 
 const noop = () => {};
 
