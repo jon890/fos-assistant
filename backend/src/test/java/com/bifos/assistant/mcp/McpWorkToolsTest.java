@@ -271,6 +271,32 @@ class McpWorkToolsTest {
 
 
     @Test
+    @DisplayName("다른 사용자나 같은 사용자의 다른 대화는 그 일의 work_id 와 subtask_id 를 없는 번호처럼 받아 묻지도 그만두지도 못한다")
+    void otherUserAndOtherConversationCannotReadOrStopWork() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        JsonNode created = result(call("agent_delegate", delegateArguments("운동화를 찾아 줘"), root));
+        long workId = created.path("work_id").asLong();
+        long subtaskId = created.path("subtask_id").asLong();
+        AppUser other = users.save(AppUser.of("work-b@example.com", "나", 1L, UserRole.MEMBER));
+        String otherUserRoot = McpCallSigner.newRoot();
+        turn(other, otherUserRoot);
+        String otherConversationRoot = McpCallSigner.newRoot();
+        turn(otherConversationRoot);
+
+        for (String caller : List.of(otherUserRoot, otherConversationRoot)) {
+            JsonNode status = refusal(call("agent_status", json.createObjectNode().put("work_id", workId), caller));
+            JsonNode stop = refusal(call("agent_stop", json.createObjectNode().put("subtask_id", subtaskId), caller));
+            assertThat(status.path("code").asString()).isEqualTo("NOT_FOUND");
+            assertThat(stop.path("code").asString()).isEqualTo("NOT_FOUND");
+        }
+        assertThat(result(call("agent_status", json.createObjectNode(), otherUserRoot)).path("works")).isEmpty();
+        assertThat(subtasks.findById(subtaskId).orElseThrow().status()).isNotEqualTo(SubtaskStatus.STOPPED);
+    }
+
+
+    @Test
     @DisplayName("replaces 를 준 단계는 새 줄을 더하지 않고 그 하위 작업을 같은 자리에서 다시 한다")
     void replacesRedoesSameLine() throws Exception {
         holdRuns();
@@ -292,9 +318,14 @@ class McpWorkToolsTest {
 
 
     private AgentExecution turn(String root) {
+        return turn(user, root);
+    }
+
+
+    private AgentExecution turn(AppUser owner, String root) {
         Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
-        Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "맡기기", agentId, Instant.now()));
-        return McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
+        Conversation conversation = conversations.save(Conversation.startedBy(owner.id(), "맡기기", agentId, Instant.now()));
+        return McpCallSigner.running(executions, owner.id(), conversation.id(), SHARED, root);
     }
 
 
