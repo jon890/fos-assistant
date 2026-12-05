@@ -15,6 +15,7 @@ import {
   type LoginField,
   type LoginOption,
 } from "@/lib/handoff-login";
+import { useLoginShare, type LoginShared } from "./use-login-share";
 
 /** 휴대폰 승인을 기다리는 동안 다시 읽는 간격이다. */
 const SETTLED_POLL_MS = 2_000;
@@ -23,12 +24,16 @@ const TICK_MS = 1_000;
 /** 끝난 안내를 보인 뒤 카드를 닫기까지의 틈이다. */
 const DONE_DELAY_MS = 1_500;
 
+/** 처음 상태 읽기가 겹침(409)이나 일시 실패로 끝났을 때 다시 읽는 간격과 최대 횟수다. */
+const INITIAL_RETRY_MS = 1_500;
+const INITIAL_RETRY_MAX = 5;
+
 export type LoginValues = Partial<Record<LoginField, string>>;
 
 /**
  * 로그인 카드의 상태를 읽고 값을 제출한다. 처음 그릴 때 한 번 읽고, 휴대폰 승인을 기다리는 동안 2초마다 다시 읽는다. 끝이면 안내를 보인 뒤
- * `onFinished` 를 부르고, 제출 뒤 칸을 알아보지 못하면 원격 화면을 연다. 승인 화면이면 남은 시간을 1초마다 줄여 보이고, 승인을 오래
- * 기다려도 원격 화면은 「화면 보기」 로만 연다(설계 「PR6 승인 화면 읽기」). 화면을 열 때는 서버가 로그인 탭에 제출
+ * `onFinished` 를 부른다. 승인 화면이면 남은 시간을 1초마다 줄여 보인다. 원격 화면은 어느 단계에서도 저절로 열지 않고 사람이 단추를 누를 때만
+ * 연다. 제출 뒤 칸을 알아보지 못해도 카드가 큰 「화면에서 직접 할게요」 를 보일 뿐이다(스펙 DECISION64). 화면을 열 때는 서버가 로그인 탭에 제출
  * 감지를 걸고 그 탭(`screenTab`)을 돌려준다. 화면의 「다 했어요」 는 서버가 받은 값을 저장하거나, 못 받았으면 `reenter` 로 칸을 다시 보인다.
  * 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 단계 표와 「PR2 저장」 이 갖는다.
  */
@@ -38,10 +43,13 @@ export function useLoginCard(
   onFinished: () => void,
   onScreen: () => void,
   expanded: boolean,
+  shared?: LoginShared,
 ) {
-  const [state, setState] = useState<LoginCardState | null>(null);
+  const { state, sending, setState, setSending, sharedRev } =
+    useLoginShare(shared);
   const [values, setValues] = useState<LoginValues>({});
-  const [sending, setSending] = useState(false);
+  const [loadFailure, setLoadFailure] = useState<string | null>(null);
+  const [loadTry, setLoadTry] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const [screenTab, setScreenTab] = useState<string | null>(null);
   const clock = useApprovalClock(state);
@@ -51,6 +59,10 @@ export function useLoginCard(
   const finishTimer = useRef<number | null>(null);
   // 사람이 보낸 요청의 시작과 끝마다 바꾸는 세대다. 그 앞에 시작한 상태 읽기의 응답이 늦게 오면 새 상태를 덮지 않게 버린다(rule-68)
   const generation = useRef(0);
+  // 읽기를 시작한 때의 세대와 제출 번호다. 카드가 다시 그려져도 이어지는 제출 번호까지 같아야 응답을 받는다
+  const [token] = useState(
+    () => () => `${generation.current}:${sharedRev.current}`,
+  );
   const bump = useCallback(() => {
     generation.current += 1;
   }, []);
@@ -81,22 +93,21 @@ export function useLoginCard(
     (next: LoginCardState, submitted: boolean) => {
       setState(next);
       updateClock(next, submitted);
-      // 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다
-      if (
-        next.step === "DONE" &&
-        next.notice !== "reenter" &&
-        !finished.current
-      ) {
-        finished.current = true;
-        finishTimer.current = window.setTimeout(
-          () => latest.current.onFinished(),
-          DONE_DELAY_MS,
-        );
-      }
-      if (next.step === "UNKNOWN" && submitted) openScreen();
     },
-    [openScreen, updateClock],
+    [setState, updateClock],
   );
+
+  // 끝났으면 안내를 보인 뒤 닫는다. 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다.
+  // 카드가 새로 그려져 위쪽에서 끝난 상태를 이어받아도 닫는다
+  const doneState = state?.step === "DONE" && state.notice !== "reenter";
+  useEffect(() => {
+    if (!doneState || finished.current) return;
+    finished.current = true;
+    finishTimer.current = window.setTimeout(
+      () => latest.current.onFinished(),
+      DONE_DELAY_MS,
+    );
+  }, [doneState]);
 
   // 카드가 사라지면 끝난 안내 뒤의 닫기를 보내지 않는다
   useEffect(
@@ -107,17 +118,37 @@ export function useLoginCard(
     [],
   );
 
+  // 처음 읽기가 겹침(`BROWSER_LOGIN_BUSY`)이나 일시 실패면 잠시 뒤 다시 읽고, 몇 번 실패하면 오류와 「다시 읽기」 를 보인다
   useEffect(() => {
     let alive = true;
-    const started = generation.current;
-    void callLoginCard(conversationId, handoffId).then((result) => {
-      if (alive && result.ok && started === generation.current)
-        accept(result.state, false);
-    });
+    let timer: number | null = null;
+    const started = token();
+    const read = (attempt: number) => {
+      void callLoginCard(conversationId, handoffId).then((result) => {
+        if (!alive) return;
+        if (result.ok) {
+          setLoadFailure(null);
+          // 읽기를 시작한 뒤 제출 요청이 있었으면 그 응답이 더 새 것이라 이 읽기의 결과로 덮지 않는다
+          if (started === token()) accept(result.state, false);
+          return;
+        }
+        if (attempt + 1 < INITIAL_RETRY_MAX) {
+          timer = window.setTimeout(() => read(attempt + 1), INITIAL_RETRY_MS);
+          return;
+        }
+        setLoadFailure(result.message);
+      });
+    };
+    read(0);
     return () => {
       alive = false;
+      if (timer !== null) window.clearTimeout(timer);
     };
-  }, [accept, conversationId, handoffId]);
+  }, [accept, conversationId, handoffId, loadTry, token]);
+  const reload = useCallback(() => {
+    setLoadFailure(null);
+    setLoadTry((count) => count + 1);
+  }, []);
 
   const settled = state?.step === "SETTLED";
   useStatePolling(
@@ -125,7 +156,7 @@ export function useLoginCard(
     handoffId,
     settled,
     state?.notice === "relogging",
-    generation,
+    token,
     accept,
   );
 
@@ -192,6 +223,8 @@ export function useLoginCard(
     setValues,
     sending,
     failure,
+    loadFailure: state === null ? loadFailure : null,
+    reload,
     ready,
     settled,
     approval: clock.approval,
@@ -291,38 +324,47 @@ function useApprovalRequests(
 
 /**
  * 휴대폰 승인을 기다리는 동안(`settled`)과 저장한 로그인으로 다시 로그인하는 동안(`relogging`) 2초마다 카드 상태를 다시 읽는다. 읽기를 시작한 뒤
- * 사람의 요청이 있었으면(`generation` 이 바뀌었으면) 그 응답은 버린다.
+ * 사람의 요청이 있었으면(`token` 이 바뀌었으면) 그 응답은 버린다.
  */
 function useStatePolling(
   conversationId: string,
   handoffId: string,
   settled: boolean,
   relogging: boolean,
-  generation: RefObject<number>,
+  token: () => string,
   accept: (next: LoginCardState, submitted: boolean) => void,
 ) {
   useEffect(() => {
     if (!settled) return;
+    let alive = true;
     const timer = window.setInterval(() => {
-      const started = generation.current;
+      const started = token();
       void callLoginCard(conversationId, handoffId).then((result) => {
-        if (result.ok && started === generation.current)
+        if (alive && result.ok && started === token())
           accept(result.state, false);
       });
     }, SETTLED_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [accept, conversationId, generation, handoffId, settled]);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [accept, conversationId, token, handoffId, settled]);
 
   // 저장한 로그인으로 다시 로그인하는 동안은 끝나기를 되풀이해 읽는다. 실패하면 카드가 그 단계로 바뀌고, 마치면 넘기기가 닫혀 카드가 사라진다
   useEffect(() => {
     if (!relogging) return;
+    let alive = true;
     const timer = window.setInterval(() => {
-      const started = generation.current;
+      const started = token();
       void callLoginCard(conversationId, handoffId).then((result) => {
+        if (!alive) return;
         if (!result.ok) window.clearInterval(timer);
-        else if (started === generation.current) accept(result.state, false);
+        else if (started === token()) accept(result.state, false);
       });
     }, SETTLED_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [accept, conversationId, generation, handoffId, relogging]);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [accept, conversationId, token, handoffId, relogging]);
 }

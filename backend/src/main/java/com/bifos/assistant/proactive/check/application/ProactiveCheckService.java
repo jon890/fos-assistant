@@ -11,7 +11,6 @@ import com.bifos.assistant.chat.conversation.application.CheckConversations;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
-import com.bifos.assistant.chat.nextturn.application.RoomNotices;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.purge.application.CheckRunSpots;
@@ -47,7 +46,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -77,7 +75,7 @@ public class ProactiveCheckService {
     private final ChatService chat;
     private final ConversationEventHub hub;
     private final ConversationNotices notices;
-    private final RoomNotices roomNotices;
+    private final CheckResultMessages resultMessages;
     private final ChatMessageRepository messages;
     private final AgentExecutionRepository executions;
     private final ContextAssembler contextAssembler;
@@ -112,7 +110,7 @@ public class ProactiveCheckService {
 
 
     /**
-     * 살펴보기를 새 점검 자리에서 시작한다. 결과는 끝난 뒤 기본 대화의 요약 줄로 남는다.
+     * 살펴보기를 새 점검 자리에서 시작한다. 결과는 끝난 뒤 기본 대화의 결과 메시지로 남는다.
      *
      * <p>잠금을 잡고 살펴보기 줄을 저장한 뒤 가상 스레드에서 turn 을 돌리고 곧바로 돌아온다. 막는 까닭, 같은 에이전트의 도는 살펴보기, 사용자
      * 자리의 거절은 그 전에 예외로 나간다. 자리를 만든 뒤 거절하면 그 자리를 지운다.
@@ -315,16 +313,6 @@ public class ProactiveCheckService {
     }
 
 
-    /** 보고를 연 사용자만 시각을 적는다. 이미 연 보고를 다시 열어도 첫 시각을 보존한다. */
-    @Transactional
-    public void openReport(CurrentUser user, Long checkId) {
-        ProactiveCheck check = checks.findByIdAndUserIdAndReportIsNotNull(checkId, user.id())
-            .orElseThrow(
-                () -> new ApiException(ErrorCode.PROACTIVE_CHECK_NOT_FOUND, "no such proactive check report"));
-        check.openReport(clock.instant());
-    }
-
-
     /** 그 사용자와 에이전트의 단추와 매일 깨우기 보고 가운데 열지 않은 것이 있는가. 사건 실행과 아침 브리핑의 보고는 보지 않는다. */
     private boolean hasUnreadReport(Long userId, Long agentId) {
         return checks.existsByUserIdAndAgentIdAndReportIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
@@ -366,6 +354,10 @@ public class ProactiveCheckService {
                 finish(conversationId, handle, run, returned, failure);
             } finally {
                 turns.close(handle);
+                if (returned) {
+                    // 잠금을 푼 뒤, 자리 정리 전에 적는다. 정리 뒤면 실행 사건의 detail 이 비워진다(check-result-message 설계 DECISION13)
+                    recordQuietly(() -> resultMessages.write(run, conversationId), conversationId);
+                }
                 if (run.check().trigger() != CheckTrigger.BRIEFING) {
                     // 잠금을 푼 뒤에 본다. 승인을 기다리거나 결과를 전하는 turn 이 열렸으면 정리기가 나중에 지운다
                     spots.tryClose(conversationId);
@@ -400,9 +392,6 @@ public class ProactiveCheckService {
             if (run.check().trigger() == CheckTrigger.BRIEFING) {
                 recordQuietly(() -> briefingFinish.answered(run.check()), conversationId);
             }
-            // 남긴 답 대신 결과 블록으로 만든 요약 줄 하나를 기본 대화에 적는다(docs/features/chat/history-removal/design.md)
-            run.summary().ifPresent(summary -> recordQuietly(() -> roomNotices.transfer(
-                run.check().userId(), summary.firstLine(agentName(run.check().agentId())), summary.body()), conversationId));
             if (run.event() != null) {
                 recordQuietly(() -> events.publishEvent(new EventCheckEnded(
                     run.check().userId(), conversationId, run.event(), run.notifyCount(), clock.instant())), conversationId);
@@ -436,11 +425,6 @@ public class ProactiveCheckService {
             recordQuietly(() -> deliveryWriter.markTreeDelivered(rootId, clock.instant()), conversationId);
             recordQuietly(() -> events.publishEvent(new ProactiveCheckEnded(rootId)), conversationId);
         }
-    }
-
-
-    private String agentName(Long agentId) {
-        return agents.findById(agentId).map(Agent::name).orElse(null);
     }
 
 

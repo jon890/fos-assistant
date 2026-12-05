@@ -245,16 +245,9 @@ for (const existing of [false, true]) {
       } finally {
         await hermes.releaseHeldRun();
         if (mode !== "before") {
-          const response = await page.request.get("/api/chat/conversations");
-          expect(response.ok()).toBeTruthy();
-          // 대화 목록은 기본 대화를 빼므로 기본 대화를 따로 더한다. 보낸 글은 기본 대화에 남는다.
           const room = await page.request.get("/api/chat/room");
           const listing = {
-            items: [
-              ...((await response.json()) as { items: Array<{ id: string }> })
-                .items,
-              ...(room.ok() ? [{ id: ((await room.json()) as { id: string }).id }] : []),
-            ],
+            items: room.ok() ? [((await room.json()) as { id: string })] : [],
           };
           await expect
             .poll(async () => {

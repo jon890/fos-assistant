@@ -137,6 +137,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `notification` | 사용자에게 대화 밖에서 알리는 줄의 저장과 읽음 표시, 사용자 단위 SSE, 오래된 줄 정리([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
 | `followup` | 할 일의 저장과 상태 전이, 사람이 쓰는 API, 에이전트의 제안 저장([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
 | `proactive` | 먼저 살펴보기의 시작 전 점검, 점검 대화의 살펴보기 turn, 상한, 결과 계약의 검사와 그리기, 문제 후보의 검사와 저장, 살펴보기 트리 판정([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)) |
+| `finishedwork` | "할 일" 화면의 최근 7일 완료한 일. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/chat/todo-screen/README.md`](../../docs/features/chat/todo-screen/README.md), [ADR-20261204 / finished-work](adr/ADR-20261204-finished-work.md)) |
 | `attention` | 먼저 알리기의 판정과 지금 화면이 읽는 카드. 다른 패키지의 기록을 읽기만 한다([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
 | `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량. 아래 「실행 공간 파일」 |
 | `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 확인 한 번의 기록(`quality_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
@@ -295,13 +296,14 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 저장 enum은 `memory.domain.type`에 남는다. 표와 JPQL 엔티티 이름, 암호화 결합 값과 시각 계약은 유지한다.
 
 `usecase` 는 `connector` 바로 위다. 연결과 바인딩, 카탈로그의 사례를 읽으려고 `connector` 를, 기본 비서와 쓸 수 있는 에이전트를 구분하려고 `agent` 를 쓰고 어느 패키지도 `usecase` 를 부르지 않는다.
-`task` 는 `attention` 바로 아래다. 예약 turn 을 열려고 `chat` 을, 에이전트와 주인을 다시 확인하려고 `agent` 와 `user` 를, 결과를 알리려고 `notification` 을 쓴다. 대화 목록이 작업 이름을 보이려고 `chat` 에 port(`ConversationTaskLabels`)를 두고 `task` 가 구현한다.
+`task` 는 `finishedwork` 바로 아래다. 예약 turn 을 열려고 `chat` 을, 에이전트와 주인을 다시 확인하려고 `agent` 와 `user` 를, 결과를 알리려고 `notification` 을 쓴다. 대화 목록이 작업 이름을 보이려고 `chat` 에 port(`ConversationTaskLabels`)를 두고 `task` 가 구현한다.
 `subscription` 은 `people` 과 `connector` 사이다. 사용자의 개인 구독 토큰을 감싸 두고, 모델 설정(`chat`), provider 선언(`model`), 데이터 key(`crypto`)를 쓴다. 범주 판정이 토큰 상태를 읽는 port(`PersonalCredentials`)는 `chat` 에, 사용자 정리 port 는 `people` 에 두고 `subscription` 이 구현한다.
 `followup` 은 `chat` 바로 위다. 대화 주인을 확인하고 공개 식별자를 얻으려고 `chat` 을 쓰고, 제안 도구(`mcp`)와 먼저 알리기(`attention`)가 `followup` 을 쓴다.
 `browser` 는 `user` 바로 위다. 관리자 목록의 사용자 이름을 읽으려고 `user` 를 쓰고, 사용자를 끈 사건(`shared.auth.UserAccessRevoked`)을 받는다. 플러그인 바인딩이 브라우저 중계를 쓰게 되므로 `connector` 보다 아래에 둔다. 중계가 바인딩 표식의 주인을 찾으려고 `browser` 에 port(`BrowserGrantOwners`)를 두고 `connector` 가 구현한다.
 `notification` 은 `user` 바로 위다. 알림을 만드는 쪽(`connector`, 그 위의 패키지)이 모두 이 패키지를 부르고, 이 패키지는 알림을 받는 사용자 말고 다른 도메인을 모른다.
 `agent` 는 지운 에이전트의 행을 정리할 때 위 패키지 표의 딸린 줄을 직접 지우지 않는다. `agent.application.port`에 port(`AgentPurgeParticipant`)를 두고 `chat`, `proactive`, `connector` 가 구현해, 기다릴지 답하고 자기 표의 줄을 지우거나 비운다([ADR-20261009 / agent-purge](adr/ADR-20261009-agent-purge.md)).
 `people` 은 사용자 정리 때 위 패키지 표의 줄을 직접 지우지 않는다. `people.application.port`에 port(`UserPurgeParticipant`)를 두고 `connector`, `task` 가 구현한다. 아래 패키지의 표는 그 패키지의 정리 빈을 부른다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
+`finishedwork` 는 `attention` 바로 아래다. 끝난 일을 읽으려고 `followup`, `worklog`, `connector`, `usage`, `chat` 의 `application` 을 부르고, 어느 패키지도 `finishedwork` 를 import 하지 않는다.
 `attention` 은 `workspace` 바로 아래다. 먼저 알리기의 후보를 읽으려고 `usage`, `chat`, `agent`, `memory`, `connector`, `followup` 의 `application` 을 부르고, 어느 패키지도 `attention` 을 import 하지 않는다.
 `workspace` 는 `quality` 아래다. 함께 쓰는 에이전트와 관리자 용량의 에이전트 이름을 읽으려고 `agent` 를, 도는 실행 수를 읽으려고 `usage` 를, 관리자 용량의 사용자 이름을 읽으려고 `user` 를 부른다. `admin` 을 뺀 어느 패키지도 `workspace` 를 import 하지 않는다.
 `quality` 는 `workspace` 위다. 사람과 같은 길을 부르므로 그 아래 기능을 쓴다. `admin` 을 뺀 어느 패키지도 `quality` 를 import 하지 않는다.
@@ -320,7 +322,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 ### connector
 
 `connector`는 플러그인 카탈로그와 사용자별 연결의 등록, 확인, 해제와 비밀값을 제외한 상태를 소유한다.
-연결을 에이전트에 붙이고 떼는 바인딩(`agent_connector_binding`)과 관리자 반영 완료도 이 패키지가 갖는다. `ConnectorConnectionService` 가 연결을, `ConnectorBindingService` 가 바인딩을 맡는다([ADR-083](../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
+연결을 에이전트에 붙이고 떼는 바인딩(`agent_connector_binding`)과 관리자 반영 완료도 이 패키지가 갖는다. `ConnectorConnectionService` 가 연결을, `ConnectorBindingService` 가 바인딩을 맡는다([ADR-20261204 / connector-binding](../../docs/adr/ADR-20261204-connector-binding.md)).
 Control Plane 은 서비스별 코드를 갖지 않는다. 연결에 필요한 선언과 원격 서버 주소는 대시보드 카탈로그에서 온다([ADR-20261204 / connector-generic-connection](adr/ADR-20261204-connector-generic-connection.md)).
 OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connector.connection` 의 카탈로그 검사를 재사용한다. Control Plane 은 제공자 이름과 서버 비밀값 줄의 이름 규칙을 안다. 서비스의 로그인·교환·취소 주소는 대시보드가 결정한다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)).
 카탈로그, 도구 호출, 설치, env, MCP probe 는 `hermes`의 `HermesConnectorClient` 가 HTTP로 호출한다.
@@ -354,7 +356,7 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 | `connector.action.domain.ToolPolicyDecision` | 판정 함수. Hermes 와 DB 를 모른다 |
 | `connector.action.domain.ConnectorAction` | 판정 한 줄과 승인 줄. 승인 상태 전이를 갖는다 |
 
-**`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 설치와 확인 호출에 중계 주소를 넣으려고 `browser` 의 `BrowserGatewayTokens` 도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `attention` 은 `connector` 보다 위라 승인 대기를 읽으려고 `connector.action.application` 의 읽기 메서드를 부른다. `task` 는 예약 작업 지우기 승인 카드를 띄우려고 `connector.action.application.ControlPlaneApprovals` 를 부르고, 승인한 뒤의 지우기는 `connector.action.application.port.ControlPlaneActionRunner` 를 `task` 가 구현한다. `mcp` 의 예약 작업 도구는 `mcp.application.port.TaskRequests` 를 `task` 가 구현한다. 기억 지우기 승인 카드는 `mcp.application.port.MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인한 뒤의 지우기도 `connector.action` 의 `MemoryForgetRunner` 가 `memory.application.MemoryForgetting` 을 불러 한다. `memory` 와 `mcp` 는 `connector` 보다 아래 층이라 승인 줄을 직접 만들지 못한다. 연결 붙이기 승인 카드는 `mcp.application.port.ConnectorAttachRequests` 를 `connector.action` 이 구현하고, 승인한 뒤에는 `connector.action` 의 `ConnectorAttachRunner` 가 `connector.connection.application.ConnectorBindingService` 의 붙이기를 승인 트랜잭션 밖에서 부른다.
+**`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 설치와 확인 호출에 중계 주소를 넣으려고 `browser` 의 `BrowserGatewayTokens` 도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `attention` 은 `connector` 보다 위라 승인 대기를 읽으려고 `connector.action.application` 의 읽기 메서드를 부른다. `quality.taskoutcome` 도 `connector` 보다 위라 구매 일의 판정 근거(고른 카드, 위험도 `PURCHASE` 승인 줄, 플러그인 도구 판정 줄)를 읽으려고 `connector.offer.application.PurchaseTaskFacts` 를 부른다. 읽기만 하고 판정은 `quality` 가 한다. `task` 는 예약 작업 지우기 승인 카드를 띄우려고 `connector.action.application.ControlPlaneApprovals` 를 부르고, 승인한 뒤의 지우기는 `connector.action.application.port.ControlPlaneActionRunner` 를 `task` 가 구현한다. `mcp` 의 예약 작업 도구는 `mcp.application.port.TaskRequests` 를 `task` 가 구현한다. 기억 지우기 승인 카드는 `mcp.application.port.MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인한 뒤의 지우기도 `connector.action` 의 `MemoryForgetRunner` 가 `memory.application.MemoryForgetting` 을 불러 한다. `memory` 와 `mcp` 는 `connector` 보다 아래 층이라 승인 줄을 직접 만들지 못한다. 연결 붙이기 승인 카드는 `mcp.application.port.ConnectorAttachRequests` 를 `connector.action` 이 구현하고, 승인한 뒤에는 `connector.action` 의 `ConnectorAttachRunner` 가 `connector.connection.application.ConnectorBindingService` 의 붙이기를 승인 트랜잭션 밖에서 부른다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FREE_OF_CYCLES`
 
 ## 한 번의 대화가 지나는 길

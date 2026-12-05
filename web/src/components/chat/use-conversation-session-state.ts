@@ -11,7 +11,6 @@ import { type ActivityState } from "./activity/activity-state";
 import { EMPTY_PAGES, tailTurns, type PageState } from "@/lib/message-pages";
 import type { Turn } from "./message-bubble";
 import type { OutgoingMessage } from "./composer-attachment-utils";
-import { useConversations } from "@/components/shell/conversations-provider";
 import { useShellDisplayName } from "@/components/shell/app-shell";
 import {
   SidePanelTarget,
@@ -23,8 +22,8 @@ import {
 export function useConversationSessionState({
   initialConversationId,
   conversationId,
+  refresh,
 }: ConversationSessionProps) {
-  const { refresh, replace } = useConversations();
   const displayName = useShellDisplayName();
   const [turns, setTurns] = useState<Turn[]>([]);
   /** 마지막으로 그린 받은 줄이다. 받은 범위를 합칠 때 SSE 로 받은 가장 큰 번호를 읽는다 */
@@ -162,7 +161,6 @@ export function useConversationSessionState({
   }, []);
   return {
     refresh,
-    replace,
     displayName,
     turns,
     setTurns,

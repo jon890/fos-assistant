@@ -219,7 +219,7 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
         self.assertEqual(self.request(PREPARE, "POST", body)[0], 404)
         self.assertEqual(self.request("/api/connectors/%s/call" % base.DEMO, "POST", {"tool": "prepare_order", "values": {}})[0], 400)
 
-    def assert_stage(self, body, status, stage, code="-", recovery=None):
+    def assert_stage(self, body, status, stage, code="-", recovery=None, details=None):
         # 기반 fixture 가 로그를 꺼 두므로 이 호출 동안만 켠다.
         logging.disable(logging.NOTSET)
         try:
@@ -237,6 +237,8 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
             expected = {"ok": False, "error": "unavailable", "stage": stage, "code": code}
             if recovery is not None:
                 expected["recovery"] = recovery
+            if details is not None:
+                expected["details"] = details
             self.assertEqual(answer, expected)
         # 계좌, 인자, 플러그인 오류 문구, profile 의 값은 남기지 않는다.
         for value in ("000007", "demo_ok_0123456789", "거절", json.dumps(body["args"])):
@@ -268,12 +270,15 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
     def test_prepare_rejection_carries_declared_recovery(self):
         # 복구 어휘를 선언한 코드를 더한다. 선언 해시가 바뀌므로 바인딩 guard 도 새 해시로 다시 쓴다.
         self.rewrite("connector.json", lambda value: value["errors"].update(
-            DEMO_STALE={"category": "invalid_input", "recovery": "recheck"}))
+            DEMO_STALE={"category": "unavailable", "recovery": "workaround",
+                        "details": ["viewport_width", "narrow_layout", "label"]}))
         self.manifest = self.plugin._connector_manifest(base.DEMO)
         self.guard["manifestSha256"] = self.manifest["execution_guard_manifest_sha256"]
         self.write_state()
-        (self.connector_root / "prepare-error.json").write_text(json.dumps({"code": "DEMO_STALE"}))
-        self.assert_stage(self.body(), 200, "prepare_tool", "DEMO_STALE", "recheck")
+        (self.connector_root / "prepare-error.json").write_text(json.dumps(
+            {"code": "DEMO_STALE", "viewport_width": 780, "narrow_layout": True, "label": "화면 원문", "unknown": 4}))
+        self.assert_stage(self.body(), 200, "prepare_tool", "DEMO_STALE", "workaround",
+                          {"viewport_width": 780, "narrow_layout": True})
         self.assertEqual(self.claims + self.trades, [])
 
     def test_original_hash_strict_sdk_keys_and_types(self):

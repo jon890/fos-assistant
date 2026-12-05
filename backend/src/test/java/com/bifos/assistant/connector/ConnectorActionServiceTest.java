@@ -462,6 +462,33 @@ class ConnectorActionServiceTest {
 
 
     @Test
+    @DisplayName("트리의 기다리는 승인 수는 PENDING 과 주인이 확인하지 않은 UNKNOWN 만 센다")
+    void waitingCountCountsPendingAndUnacknowledgedUnknown() {
+        UUID pending = ask(WRITE, ARGS).actionId();
+        UUID unknown = ask(WRITE, "{\"text\":\"결과를 모르는 요청\"}").actionId();
+        UUID acknowledged = ask(WRITE, "{\"text\":\"확인한 요청\"}").actionId();
+        UUID rejected = ask(WRITE, "{\"text\":\"거절한 요청\"}").actionId();
+        jdbc.update("UPDATE connector_action SET status = 'UNKNOWN' WHERE id IN (?, ?)", rowId(unknown), rowId(acknowledged));
+        jdbc.update("UPDATE connector_action SET acknowledged_at = ? WHERE id = ?",
+            Timestamp.from(Instant.now()), rowId(acknowledged));
+        jdbc.update("UPDATE connector_action SET status = 'REJECTED' WHERE id = ?", rowId(rejected));
+
+        assertThat(pending).isNotNull();
+        assertThat(reportApprovals.waitingCount(run.id())).isEqualTo(2);
+        assertThat(reportApprovals.waitingCount(null)).isZero();
+    }
+
+
+    private Long rowId(UUID publicId) {
+        return actions.findAll().stream()
+            .filter(action -> action.publicId().equals(publicId))
+            .findFirst()
+            .orElseThrow()
+            .id();
+    }
+
+
+    @Test
     @DisplayName("일반 쓰기 호출은 승인 카드 없이 통과하고 원문 인자를 보관하지 않는다")
     void writeToolRequestIsBlockedAndStoredAsPendingWithArguments() {
         ConnectorPolicyAnswer answer = requestPolicy(WRITE, ARGS);

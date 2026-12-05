@@ -184,7 +184,7 @@ class AttentionServiceTest {
             .containsExactly(tuple("EXECUTION_STATE", "execution:" + failed.id()));
         assertThat(view.nowCount()).isEqualTo(1);
         assertThat(card(view, CardKey.CONTINUE).items())
-            .as("실패 카드에 남은 대화는 이어서 하기에서 빠진다")
+            .as("이어서 하기 후보는 만들지 않는다")
             .isEmpty();
     }
 

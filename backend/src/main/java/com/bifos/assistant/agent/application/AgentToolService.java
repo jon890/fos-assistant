@@ -110,7 +110,7 @@ public class AgentToolService {
         requireOwnerOrAdmin(user, agent);
         List<ToolsetCatalogEntry> catalog = toolsets.readCatalog();
         Map<String, ToolsetCatalogEntry> knownCatalog = catalogByName(catalog);
-        // 붙은 커넥터의 MCP 서버는 내장 toolset 카탈로그에 없다. 그 이름은 정책이 목록 끝에 늘 더한다(ADR-083).
+        // 붙은 커넥터의 MCP 서버는 내장 toolset 카탈로그에 없다. 그 이름은 정책이 목록 끝에 늘 더한다(ADR-20261204 / connector-binding).
         Set<String> connectorServers = connectorBindings.connectorServers(agent.id());
         if (requested != null
             && requested.stream()

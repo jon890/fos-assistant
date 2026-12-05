@@ -156,7 +156,7 @@ public class ConnectorHandoffController {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "outcome is required");
         }
         CurrentUser user = currentUser.require();
-        return new HandoffCloseView(buttons.close(user, conversations.requireOwnId(user, conversationId), handoffId, request.outcome()));
+        return buttons.view(user, conversations.requireOwnId(user, conversationId), handoffId, request.outcome());
     }
 
 

@@ -872,7 +872,7 @@ sequenceDiagram
 
 - 검색어 검사는 `search_products` 의 `checkQuery` 를 그대로 쓴다. 상한 100자가 화면 검색 칸의 상한과 같다
 - 이름은 영어 낱말 셋이고 설명은 영어 요지 문장으로 시작한다(REQ5). 다른 플러그인과 겹치지 않는다
-- 서버 버전을 올린다. 새 도구가 생겨 manifest 가 바뀌므로 배포 뒤 바인딩의 반영 예정이 지금의 흐름으로 다시 맞춰진다([ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md))
+- 서버 버전을 올린다. 새 도구가 생겨 manifest 가 바뀌므로 배포 뒤 바인딩의 반영 예정이 지금의 흐름으로 다시 맞춰진다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md))
 
 ### 화면을 읽는 식
 

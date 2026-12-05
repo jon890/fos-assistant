@@ -32,13 +32,12 @@ export const PAGE_HEADS = {
     description:
       "에이전트가 대화하며 남긴 기억이에요. 받아들인 기억만 다음 대화에 사용해요. 눌러서 내용을 보고 고치거나 지울 수 있어요.",
   },
+  todo: {
+    title: "할 일",
+    description: "챙기는 할 일과 최근 7일 동안 끝난 일이에요.",
+  },
   useCases: {
     title: "사용 사례",
     description: "이런 일을 맡길 수 있어요. 고르면 비서에게 바로 맡겨요.",
-  },
-  history: {
-    title: "지난 대화",
-    description:
-      "지난 대화를 읽기만 할 수 있어요. 이어서 할 일은 비서에게 맡겨요.",
   },
 } as const;

@@ -32,7 +32,7 @@ public class ProactiveCheckController {
     }
 
 
-    /** 살펴보기를 시작하고 곧바로 202 를 준다. 결과는 끝난 뒤 기본 대화의 요약 줄로 남는다. */
+    /** 살펴보기를 시작하고 곧바로 202 를 준다. 결과는 끝난 뒤 기본 대화의 결과 메시지로 남는다. */
     @OpensRun
     @PostMapping("/runs")
     @ResponseStatus(HttpStatus.ACCEPTED)

@@ -165,7 +165,6 @@ class ConversationManageTest {
         ChatTurn turn = chat.send(dad, chat.startEmpty(dad, null).id(), "첫 질문", "manage-dad");
         chat.delete(dad, turn.conversationId());
 
-        assertThat(chat.conversationsOf(dad, null, 100).items()).isEmpty();
         notFound(() -> chat.history(dad, turn.conversationId(), MessageCursor.ALL).messages());
         notFound(() -> chat.send(dad, turn.conversationId(), "이어 보내기", "manage-dad"));
         assertThat(executions.findById(turn.executionId())).isPresent();
@@ -181,7 +180,6 @@ class ConversationManageTest {
 
         notFound(() -> chat.rename(kid, id));
         notFound(() -> chat.delete(kid, id));
-        assertThat(chat.conversationsOf(dad, null, 100).items()).singleElement();
     }
 
 

@@ -18,7 +18,7 @@ export const closeHandoff = (
   handoffId: string,
   outcome: HandoffOutcome,
 ) =>
-  callConnectorApi<{ result: HandoffCloseResult }>(
+  callConnectorApi<{ result: HandoffCloseResult; siteName?: string }>(
     `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/close`,
     { method: "POST", body: { outcome } },
   );

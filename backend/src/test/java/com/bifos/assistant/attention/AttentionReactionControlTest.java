@@ -124,30 +124,6 @@ class AttentionReactionControlTest {
 
 
     @Test
-    @DisplayName("같은 항목이 두 카드에 있어도 카드마다 숨김과 미루기가 서로 독립이다")
-    void keepsControlsIndependentPerCard() {
-        failedConversation();
-        AttentionItem failure = onlyItem(attention.view(dad), CardKey.FAILURES);
-
-        // 같은 대화가 앞선 카드에 있으면 이어서 하기 카드에는 나오지 않는다. 실패 카드에서 숨기면 이어서 하기에 보인다.
-        controls.hide(dad, CardKey.FAILURES, failure.itemKey(), failure.stateKey());
-        assertThat(items(CardKey.FAILURES)).isEmpty();
-        AttentionItem recent = onlyItem(attention.view(dad), CardKey.CONTINUE);
-        assertThat(recent.itemKey()).isEqualTo(failure.itemKey());
-
-        controls.snooze(dad, CardKey.CONTINUE, recent.itemKey(), NOW.plus(Duration.ofHours(3)));
-        assertThat(items(CardKey.FAILURES)).isEmpty();
-        assertThat(items(CardKey.CONTINUE)).isEmpty();
-
-        controls.restore(dad, CardKey.FAILURES, failure.itemKey());
-        assertThat(items(CardKey.FAILURES)).hasSize(1);
-        assertThat(ledger.currentControls(dad.id()))
-            .extracting(record -> record.cardKey() + ":" + record.type())
-            .containsExactlyInAnyOrder("FAILURES:RESTORED", "CONTINUE:POSTPONED");
-    }
-
-
-    @Test
     @DisplayName("숨긴 항목은 상태가 바뀌면 다시 보이고 같은 상태이면 계속 숨는다")
     void showsHiddenItemAgainWhenStateChanges() {
         Conversation conversation = failedConversation();
@@ -278,20 +254,18 @@ class AttentionReactionControlTest {
 
 
     @Test
-    @DisplayName("보관 기간이 지나 정리해도 마지막 숨김은 남고 풀린 사건과 만료된 미루기는 지운다")
+    @DisplayName("보관 기간이 지나 정리해도 마지막 숨김은 남는다")
     void keepsLastHideAfterRetention() {
         failedConversation();
         AttentionItem failure = onlyItem(attention.view(dad), CardKey.FAILURES);
         controls.hide(dad, CardKey.FAILURES, failure.itemKey(), failure.stateKey());
-        AttentionItem recent = onlyItem(attention.view(dad), CardKey.CONTINUE);
-        controls.snooze(dad, CardKey.CONTINUE, recent.itemKey(), NOW.plus(Duration.ofHours(3)));
 
         int deleted = cleaner.clean(NOW.plus(Duration.ofDays(400)));
 
         assertThat(deleted).as("노출 사건 같은 나머지는 지운다").isPositive();
         assertThat(ledger.currentControls(dad.id()))
             .extracting(record -> record.cardKey() + ":" + record.type())
-            .as("숨김은 남고 기한이 지난 미루기는 남지 않는다")
+            .as("숨김은 남는다")
             .containsExactly("FAILURES:DISMISSED");
         assertThat(items(CardKey.FAILURES)).as("정리 뒤에도 숨겨져 있다").isEmpty();
     }

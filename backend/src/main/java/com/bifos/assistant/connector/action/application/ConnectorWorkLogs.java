@@ -14,6 +14,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.KoreanParticles;
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.worklog.domain.WorkLogUnavailable;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
@@ -42,8 +43,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ConnectorWorkLogs {
 
-    /** 승인 카드로 실행한 줄의 키 앞붙임이다. */
-    static final String CARD_PREFIX = "connector-card:";
+    /** 승인 카드로 실행한 줄의 키 앞붙임이다. 완료한 일이 승인한 일과 겹치는 작업 기록 줄을 가릴 때도 읽는다. */
+    public static final String CARD_PREFIX = "connector-card:";
+
+    /** 승인 카드로 한 화면 조작 단계의 키 앞붙임이다. 쓰는 곳은 {@link BrowserPageActRunner} 다. */
+    public static final String BROWSER_CARD_PREFIX = "browser-card:";
 
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
@@ -141,10 +145,9 @@ public class ConnectorWorkLogs {
 
     /** 받침이 있으면 「을」, 없으면 「를」 이다. 한글이 아니면 「을(를)」 이다. */
     static String object(String word) {
-        char last = word.charAt(word.length() - 1);
-        if (last < '가' || last > '힣') {
+        if (!KoreanParticles.endsWithHangul(word)) {
             return "을(를)";
         }
-        return (last - '가') % 28 == 0 ? "를" : "을";
+        return Boolean.TRUE.equals(KoreanParticles.closed(word)) ? "을" : "를";
     }
 }

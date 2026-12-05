@@ -44,6 +44,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.worklog.domain.WorkLogUnavailable;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -64,7 +65,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 찾지 못한 호출은 줄에 적을 사용자와 에이전트를 알 수 없어서이고, 같은 키로 다른 도구나 다른 인자를 보낸 호출은 키가
  * 유니크라 새 줄을 만들 수 없어서다.
  *
- * <p>연결은 그 실행의 에이전트에 붙은 바인딩에서 고른다(ADR-083). 한 에이전트에 연결이 여럿이므로 등록 이름의 서버 앞부분이
+ * <p>연결은 그 실행의 에이전트에 붙은 바인딩에서 고른다(ADR-20261204 / connector-binding). 한 에이전트에 연결이 여럿이므로 등록 이름의 서버 앞부분이
  * 맞는 바인딩 하나를 쓴다.
  *
  * <p>통과로 답하는 것은 판정이 허용일 때뿐이다. 승인이 필요한 호출은 막고 인자 원문과 함께 {@code PENDING} 으로
@@ -82,7 +83,7 @@ public class ConnectorPolicyService {
     private static final ToolFailureText NOT_READY_MESSAGE = ToolFailureText.askUser("이 연결이 준비되지 않아 실행하지 않았다. 사용자에게 외부 서비스 연결에서 연결을 확인하라고 알린다.");
     /**
      * 연결은 쓸 수 있는데 이 에이전트에 붙인 것이 아직 반영되지 않았다. 대개 반영 예정 시각이 지나면 Control Plane 이 스스로
-     * 확인해 풀린다(ADR-20261007 / connector-live-reload). 재시작이 필요한 바인딩은 관리자 반영 완료가 푼다.
+     * 확인해 풀린다(ADR-20261204 / connector-apply). 재시작이 필요한 바인딩은 관리자 반영 완료가 푼다.
      */
     static final ToolFailureText BINDING_PENDING_MESSAGE = ToolFailureText.askUser("이 에이전트에 붙인 연결이 아직 반영되지 않았다. 대개 몇 분 안에 저절로 반영되니 사용자에게 잠시 뒤 다시 시도하라고 알린다.");
     /** 재시작이 필요한 바인딩이다. 저절로 풀리지 않고 관리자 반영 완료가 있어야 풀린다. */
@@ -109,6 +110,7 @@ public class ConnectorPolicyService {
     private final ConnectorApprovalRows approvalRows;
     private final ConnectorFinancialIntake financial;
     private final ConnectorPaymentContexts paymentContexts;
+    private final TaskKnowledgeTrail taskKnowledgeTrail;
 
 
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 만들고, 검사가 시각을 고정하게 Clock 을 받는 생성자를 따로 둔다.
@@ -128,6 +130,7 @@ public class ConnectorPolicyService {
         ConnectorApprovalRows approvalRows,
         ConnectorFinancialIntake financial,
         ConnectorPaymentContexts paymentContexts,
+        TaskKnowledgeTrail taskKnowledgeTrail,
         PlatformTransactionManager transactionManager) {
         this(
             actions,
@@ -144,6 +147,7 @@ public class ConnectorPolicyService {
             approvalRows,
             financial,
             paymentContexts,
+            taskKnowledgeTrail,
             transactionManager,
             Clock.systemUTC());
     }
@@ -164,6 +168,7 @@ public class ConnectorPolicyService {
         ConnectorApprovalRows approvalRows,
         ConnectorFinancialIntake financial,
         ConnectorPaymentContexts paymentContexts,
+        TaskKnowledgeTrail taskKnowledgeTrail,
         PlatformTransactionManager transactionManager,
         Clock clock) {
         this.actions = actions;
@@ -179,6 +184,7 @@ public class ConnectorPolicyService {
         this.approvalRows = approvalRows;
         this.financial = financial;
         this.paymentContexts = paymentContexts;
+        this.taskKnowledgeTrail = taskKnowledgeTrail;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -336,6 +342,9 @@ public class ConnectorPolicyService {
                 return ConnectorPolicyAnswer.blocked(bindingPendingMessage(binding).text(), ConnectorPolicyAnswer.CONNECTION_NOTE);
             }
             // 결제 넘기기 맥락을 선언한 도구는 허용할 때 그 대화의 마지막 결제 넘기기를 싣는다. 다시 오기(replayed)는 싣지 않는다.
+            if (passed) {
+                taskKnowledgeTrail.visitConnector(origin.id(), connection.connectorId());
+            }
             return paymentContexts.attach(answer(saved), declared, origin, connection.connectorId());
         } catch (DataIntegrityViolationException ex) {
             // 같은 호출이 동시에 와 유니크 제약에 걸렸다. 먼저 저장된 줄의 판정을 그대로 돌려준다.

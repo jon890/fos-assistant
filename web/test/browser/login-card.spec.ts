@@ -224,6 +224,12 @@ async function cardWithLogin(
   );
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("assistant-message").last().getByTestId("login-card");
+  // 사람이 할 것이 정해진 단계로 열리면 카드가 저절로 펼쳐진다
+  const waiting = "step" in first && (first.step === "SETTLED" || first.step === "CODE");
+  if (waiting) {
+    await expect(card).toHaveAttribute("data-expanded", "true");
+    return { card, posts, closes };
+  }
   await expect(card).toContainText("네이버 로그인이 필요해요");
   // 대화를 열 때 이미 있던 카드는 접혀 있다
   await expect(card).toHaveAttribute("data-expanded", "false");
@@ -290,7 +296,7 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
   expect(settled.closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("제출 뒤 칸을 알아보지 못하는 화면이면 로그인 탭으로 그 자리에 화면이 열린다", async ({ page }) => {
+test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저절로 열지 않고, 큰 「화면에서 직접 할게요」 를 누르면 로그인 탭으로 그 자리에 연다", async ({ page }) => {
   const fake = await fakeScreen(page);
   const { card } = await cardWithLogin(page, STATE, [
     { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN1" },
@@ -298,6 +304,20 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 로그인 탭으로 
   await card.getByLabel("아이디").fill("fos-test-user");
   await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
   await card.getByRole("button", { name: "로그인" }).click();
+
+  // 스펙 DECISION64: 원격 화면은 사람이 누를 때만 연다
+  const direct = card.getByRole("button", { name: "화면에서 직접 할게요" });
+  await expect(direct).toBeVisible();
+  await expect(card.getByRole("button", { name: "화면 보기" })).toHaveCount(0);
+  await expect(card.getByTestId("login-card-screen")).toHaveCount(0);
+  expect(await fake.opens()).toHaveLength(0);
+  // 카드로 할 수 없는 화면이라 카드 폭을 채우는 기본 단추다
+  const [directWidth, formWidth] = await Promise.all([
+    direct.evaluate((element) => element.getBoundingClientRect().width),
+    card.locator("form").evaluate((element) => element.getBoundingClientRect().width),
+  ]);
+  expect(directWidth).toBe(formWidth);
+  await direct.click();
 
   await expect(card.getByTestId("login-card-screen")).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
@@ -413,11 +433,11 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
     });
   });
 
-  await card.getByRole("button", { name: "화면 보기" }).click();
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
   const screen = card.getByTestId("login-card-screen");
   await expect(card).toContainText("로그인하는 중이에요. 잠시 뒤 다시 해 주세요.");
   await expect(screen).toHaveCount(0);
-  await card.getByRole("button", { name: "화면 보기" }).click();
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
   await fake.push([
@@ -433,6 +453,7 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   await expect(screen).toHaveCount(0);
   await expect(card).toContainText("한 번 더 넣어 주세요");
   await expect(card.getByRole("button", { name: "화면 보기" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "화면에서 직접 할게요" })).toHaveCount(0);
   await card.getByLabel("아이디").fill("fos-test-user");
   await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
   await card.getByRole("button", { name: "저장", exact: true }).click();
@@ -630,3 +651,135 @@ test("기억한 간편 로그인이 있어도 접힌 카드는 고르지 않고,
   expect(methods).toEqual([{ name: "모모", label: "모모로 로그인" }]);
 });
 
+test("펼친 카드가 기억한 간편 로그인을 고른 결과가 칸을 알아보지 못하는 화면이어도 원격 화면을 저절로 열지 않는다", async ({ page }) => {
+  const fake = await fakeScreen(page);
+  const methods: unknown[] = [];
+  await page.route(`**/handoffs/${ID}/login/method`, (route) => {
+    methods.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...STATE, step: "UNKNOWN", fields: [], options: [], method: null, tab: "POP1" } });
+  });
+  const { card } = await cardWithLogin(page, { ...STATE, method: { name: "모모", label: "모모로 로그인" } }, []);
+
+  const direct = card.getByRole("button", { name: "화면에서 직접 할게요" });
+  await expect(direct).toBeVisible();
+  expect(methods).toEqual([{ name: "모모", label: "모모로 로그인" }]);
+  await expect(card.getByTestId("login-card-screen")).toHaveCount(0);
+  expect(await fake.opens()).toHaveLength(0);
+
+  await direct.click();
+  await expect(card.getByTestId("login-card-screen")).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+});
+
+const BUSY = {
+  status: 409,
+  json: { code: "BROWSER_LOGIN_BUSY", message: "a card login is in progress" },
+};
+
+test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가 승인 기다림을 보인다", async ({ page }) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  const events = await routeHandoffEvents(page, conversationId);
+  let origin: number | null = executionId;
+  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route) =>
+    route.fulfill({ json: [{ ...HANDOFF, originExecutionId: origin }] }),
+  );
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  let moved = false;
+  await page.route(`**/handoffs/${ID}/login`, async (route) => {
+    if (route.request().method() === "POST") {
+      await held;
+      return route.fulfill({ json: SETTLED });
+    }
+    if (!moved) return route.fulfill({ json: STATE });
+    // 제출이 잠금을 쥔 동안 새 카드의 처음 읽기는 겹침을 받는다
+    reads += 1;
+    return reads <= 2 ? route.fulfill(BUSY) : route.fulfill({ json: STATE });
+  });
+  await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
+  const card = page.getByTestId("login-card");
+  await card.getByLabel("아이디").fill("fos-test-user");
+  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
+  await card.getByRole("button", { name: "로그인" }).click();
+
+  // 응답이 끝나 카드의 자리가 바뀌어 새로 그려진다
+  moved = true;
+  origin = null;
+  await events.bump();
+  await expect.poll(() => reads).toBeGreaterThan(0);
+  release();
+
+  const next = page.getByTestId("login-card");
+  await expect(next).toContainText("휴대폰에서 승인해 주세요");
+  await expect(next.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
+});
+
+test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 응답의 단계를 덮지 않는다", async ({ page }) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  const events = await routeHandoffEvents(page, conversationId);
+  let origin: number | null = executionId;
+  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route) =>
+    route.fulfill({ json: [{ ...HANDOFF, originExecutionId: origin }] }),
+  );
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  let postFinished = () => {};
+  const postDone = new Promise<void>((resolve) => (postFinished = resolve));
+  let moved = false;
+  await page.route(`**/handoffs/${ID}/login`, async (route) => {
+    if (route.request().method() === "POST") {
+      await held;
+      await route.fulfill({ json: SETTLED });
+      return postFinished();
+    }
+    if (!moved) return route.fulfill({ json: STATE });
+    // 제출이 잠금을 쥔 동안 새 카드의 처음 읽기는 겹침을 받는다
+    reads += 1;
+    // 제출 전 상태를 읽은 응답이 제출 응답보다 늦게 도착한다
+    await postDone;
+    return route.fulfill({ json: STATE });
+  });
+  await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
+  const card = page.getByTestId("login-card");
+  await card.getByLabel("아이디").fill("fos-test-user");
+  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
+  await card.getByRole("button", { name: "로그인" }).click();
+
+  // 응답이 끝나 카드의 자리가 바뀌어 새로 그려진다
+  moved = true;
+  origin = null;
+  await events.bump();
+  await expect.poll(() => reads).toBeGreaterThan(0);
+  release();
+
+  const next = page.getByTestId("login-card");
+  await expect(next).toContainText("휴대폰에서 승인해 주세요");
+  await expect(next.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
+});
+
+test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와 다시 읽기를 보인다", async ({ page }) => {
+  await page.clock.install();
+  let fail = true;
+  const { card } = await cardWithLogin(page, STATE, []);
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    fail ? route.fulfill(BUSY) : route.fulfill({ json: { ...SETTLED } }),
+  );
+  await page.reload();
+  const again = page.getByTestId("login-card");
+  await expect(async () => {
+    await page.clock.runFor(2_000);
+    await expect(again.getByRole("button", { name: "다시 읽기" })).toBeVisible({ timeout: 500 });
+  }).toPass();
+  fail = false;
+  await again.getByRole("button", { name: "다시 읽기" }).click();
+  await expect(again).toContainText("휴대폰에서 승인해 주세요");
+  void card;
+});

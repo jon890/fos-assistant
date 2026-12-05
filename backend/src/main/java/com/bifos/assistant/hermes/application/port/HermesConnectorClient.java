@@ -104,8 +104,8 @@ public interface HermesConnectorClient {
      * @param pluginUpdated 설치가 그 profile 의 hook plugin 파일을 바꿨는가. 떠 있는 gateway 가 옛 코드를 쥐고 있을
      * 수 있다는 뜻이다. 옛 대시보드 plugin 은 이 칸을 내지 않고, 없으면 거짓이다
      * @param reloadPending 바인딩 설치가 재시작 없이 공유 gateway 의 MCP 설정 맞추기 주기에 반영될 것을 바꿨는가
-     * (ADR-20261007 / connector-live-reload). 옛 대시보드 plugin 은 이 칸을 내지 않고, 없으면 거짓이다
-     * @param cycleAvailable 재시작이 필요한 까닭이 그 서버만 껐다 켜서 풀리는 것뿐인가(ADR-20261120 / connector-auto-apply).
+     * (ADR-20261204 / connector-apply). 옛 대시보드 plugin 은 이 칸을 내지 않고, 없으면 거짓이다
+     * @param cycleAvailable 재시작이 필요한 까닭이 그 서버만 껐다 켜서 풀리는 것뿐인가(ADR-20261204 / connector-apply).
      * 옛 대시보드 plugin 은 이 칸을 내지 않고, 없으면 거짓이다
      * @param cycleOff 그 서버가 설정에서 꺼진 채 남았는가. 옛 대시보드 plugin 은 이 칸을 내지 않고, 없으면 거짓이다
      * @param skippedSkills 붙이기가 설치하지 못한 에이전트용 스킬과 까닭(ADR-20261120 / plugin-agent-skills). 떼기와 옛 대시보드
@@ -315,7 +315,7 @@ public interface HermesConnectorClient {
 
 
     /**
-     * {@code cycleOff} 면 설정의 그 서버만 끄는 설치를 보낸다({@code bind.cycle: "off"}, ADR-20261120 / connector-auto-apply).
+     * {@code cycleOff} 면 설정의 그 서버만 끄는 설치를 보낸다({@code bind.cycle: "off"}, ADR-20261204 / connector-apply).
      * 거짓이면 guard 설치와 같다.
      */
     default InstallResult bindConnector(

@@ -180,7 +180,7 @@ async function closeHandoff(
   );
 }
 
-test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답만 돌려준다", async () => {
+test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답과 사이트 이름만 돌려준다", async () => {
   const calls: unknown[] = [];
   const done = await closeHandoff({ outcome: "DONE" }, { result: "CONTINUE" }, calls);
 
@@ -193,6 +193,8 @@ test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답만 �
       init: { method: "POST", body: { outcome: "DONE" } },
     },
   ]);
+  const named = await closeHandoff({ outcome: "DONE" }, { result: "CONTINUE", siteName: " 네이버 ", extra: 1 });
+  assert.deepEqual(await named.json(), { result: "CONTINUE", siteName: "네이버" });
   assert.equal((await closeHandoff({ outcome: "LATER" }, { result: "CONTINUE" })).status, 400);
   assert.equal((await closeHandoff({ outcome: "STOP" }, { result: "MAYBE" })).status, 502);
 });

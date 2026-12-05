@@ -1,0 +1,236 @@
+package com.bifos.assistant.finishedwork.application;
+
+import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.approval.application.dto.FinishedApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
+import com.bifos.assistant.finishedwork.application.dto.ChatPlace;
+import com.bifos.assistant.finishedwork.application.dto.FinishedDetail;
+import com.bifos.assistant.finishedwork.application.dto.FinishedItem;
+import com.bifos.assistant.finishedwork.application.dto.FinishedLine;
+import com.bifos.assistant.finishedwork.application.dto.FinishedMember;
+import com.bifos.assistant.finishedwork.domain.FirstSentence;
+import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
+import com.bifos.assistant.finishedwork.domain.type.FinishedState;
+import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
+import com.bifos.assistant.followup.domain.type.FollowUpStatus;
+import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 원본 기록을 완료한 일 줄로 바꾼다. 규칙은 docs/features/chat/todo-screen/design.md 의 「줄이 되는 것과 되지 않는 것(PR1)」 과 「펼친 내용(PR1)」 이
+ * 갖는다. 한 번의 응답을 만들 때마다 새로 만든다.
+ *
+ * <ul>
+ * <li>카드에 묶인 쓰기와 승인은 그 카드가 범위 안에 끝났고 사람이 있으면 그 맡긴 일 줄의 안 줄이 되고, 끝나지 않았으면 아직 보이지 않는다.
+ * <li>사람이 없는 카드 안의 승인은 따로 승인한 일 줄이고, 그 안의 쓰기는 보이지 않는다(todo-screen 스펙 DECISION21, DECISION24).
+ * <li>승인과 쓰기는 범위 첫 순간보다 앞의 것까지 받는다. 범위 안에 끝난 맡긴 일의 안 줄은 범위 앞의 것도 보이고, 따로 줄은 범위 안에 끝난 것만이다.
+ * <li>승인 카드를 거친 쓰기는 승인한 일 쪽만 줄이다. 작업 기록의 승인 카드 줄은 키 앞붙임으로 뺀다.
+ * </ul>
+ */
+final class FinishedItems {
+    private static final List<String> CARD_PREFIXES = List.of(ConnectorWorkLogs.CARD_PREFIX, ConnectorWorkLogs.BROWSER_CARD_PREFIX);
+
+    private final ZoneId zone;
+    private final Instant from;
+    private final Map<Long, Long> roots;
+    private final Set<Long> attendedRoots;
+    private final Map<Long, ConversationFact> conversations;
+    private final Map<UUID, ConversationFact> conversationsByPublicId;
+    private final Map<String, String> results;
+
+
+    /**
+     * @param roots 실행 번호마다 트리 루트 번호
+     * @param attendedRoots 사람이 있는 루트 번호
+     * @param results 끝난 맡긴 일 카드 열쇠마다 결과 답 본문
+     */
+    FinishedItems(ZoneId zone, Instant from, Map<Long, Long> roots, Set<Long> attendedRoots, Map<Long, ConversationFact> conversations,
+        Map<UUID, ConversationFact> conversationsByPublicId, Map<String, String> results) {
+        this.zone = zone;
+        this.from = from;
+        // 대화 없는 줄은 null 열쇠로 찾는다. 불변 맵은 null 열쇠를 받지 않아 옮겨 담는다.
+        this.roots = new HashMap<>(roots);
+        this.attendedRoots = attendedRoots;
+        this.conversations = new HashMap<>(conversations);
+        this.conversationsByPublicId = new HashMap<>(conversationsByPublicId);
+        this.results = results;
+    }
+
+
+    List<FinishedItem> build(List<FinishedTaskCard> cards, List<ClosedFollowUp> followUps, List<FinishedApproval> approvals,
+        List<SettledWorkLog> writes) {
+        Map<Long, FinishedTaskCard> cardOfExecution = new HashMap<>();
+        Map<UUID, FinishedTaskCard> cardOfAction = new HashMap<>();
+        cards.forEach(card -> {
+            card.executionIds().forEach(id -> cardOfExecution.put(id, card));
+            card.actionIds().forEach(id -> cardOfAction.put(id, card));
+        });
+        Map<String, List<FinishedLine>> lines = new HashMap<>();
+        List<FinishedItem> items = new ArrayList<>();
+        List<FinishedApproval> standalone = new ArrayList<>();
+        for (FinishedApproval approval : approvals) {
+            FinishedTaskCard card = cardOfAction.get(approval.publicId());
+            if (card == null || !attended(card)) {
+                if (!approval.executedAt().isBefore(from)) {
+                    standalone.add(approval);
+                }
+            } else if (shown(card)) {
+                lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(new FinishedLine(FinishedKind.APPROVAL, approval.title(),
+                    approval.pluginName(), stateOf(approval.status()), approval.executedAt()));
+            }
+        }
+        for (SettledWorkLog write : writes) {
+            if (CARD_PREFIXES.stream().anyMatch(write.sourceKey()::startsWith)) {
+                continue;
+            }
+            FinishedTaskCard card = write.executionId() == null ? null : cardOfExecution.get(write.executionId());
+            if (card != null) {
+                if (shown(card)) {
+                    lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(new FinishedLine(FinishedKind.AGENT, write.summary(),
+                        write.target(), FinishedState.valueOf(write.result().name()), write.resultAt()));
+                }
+            } else if (!write.resultAt().isBefore(from)
+                && attended(write.executionId(), conversationsByPublicId.get(write.conversationPublicId()))) {
+                items.add(agent(write));
+            }
+        }
+        cards.stream().filter(this::shown).forEach(card -> items.add(task(card, lines.getOrDefault(card.key(), List.of()))));
+        followUps.forEach(followUp -> items.add(followUp(followUp)));
+        groups(standalone).forEach(group -> items.add(group.size() == 1 ? approval(group.getFirst()) : approvals(group)));
+        items.sort(Comparator.comparing(FinishedItem::finishedAt).reversed().thenComparing(FinishedItem::key));
+        return items;
+    }
+
+
+    private boolean shown(FinishedTaskCard card) {
+        return card.finishedAt() != null && !card.finishedAt().isBefore(from) && attended(card);
+    }
+
+
+    private boolean attended(FinishedTaskCard card) {
+        return attended(card.anchorExecutionId(), conversations.get(card.conversationId()));
+    }
+
+
+    /** 사람이 있는 실행인가. 트리 루트가 사람이 있는 실행이고 점검 대화가 아니어야 한다. 루트를 찾지 못하면 사람이 없다. */
+    private boolean attended(Long executionId, ConversationFact conversation) {
+        Long root = executionId == null ? null : roots.get(executionId);
+        return root != null && attendedRoots.contains(root) && (conversation == null || !conversation.check());
+    }
+
+
+    private FinishedItem task(FinishedTaskCard card, List<FinishedLine> inner) {
+        FinishedState state = switch (card.state()) {
+            case SUCCEEDED -> FinishedState.DONE;
+            case FAILED -> FinishedState.FAILED;
+            default -> FinishedState.DROPPED;
+        };
+        List<FinishedLine> sorted = inner.stream().sorted(Comparator.comparing(FinishedLine::finishedAt)).toList();
+        String result = state == FinishedState.DONE ? FirstSentence.of(results.get(card.key())) : null;
+        ChatPlace chat = null;
+        ConversationFact conversation = conversations.get(card.conversationId());
+        if (conversation != null && conversation.liveRoom() && (card.answerExecutionId() != null || card.anchorMessageId() != null)) {
+            chat = new ChatPlace(conversation.publicId(), card.answerExecutionId(),
+                card.answerExecutionId() == null ? card.anchorMessageId() : null, card.key());
+        }
+        return item(card.key(), FinishedKind.TASK, state, card.finishedAt(), null, card,
+            FinishedDetail.task(result, state == FinishedState.FAILED ? card.errorCode() : null, sorted), chat);
+    }
+
+
+    private FinishedItem followUp(ClosedFollowUp followUp) {
+        FinishedState state = followUp.status() == FollowUpStatus.DONE ? FinishedState.DONE : FinishedState.DROPPED;
+        return item("follow-up:" + followUp.publicId(), FinishedKind.FOLLOW_UP, state, followUp.closedAt(), followUp.title(), null,
+            FinishedDetail.followUp(followUp.dueAt()), place(conversations.get(followUp.conversationId()), followUp.proposedByExecutionId()));
+    }
+
+
+    private FinishedItem approval(FinishedApproval approval) {
+        FinishedState state = stateOf(approval.status());
+        String notice = state != FinishedState.UNKNOWN ? null
+            : approval.contentDraft() ? FinishedDetail.CONTENT_DRAFT_NOTICE : FinishedDetail.ACTION_NOTICE;
+        return item("approval:" + approval.publicId(), FinishedKind.APPROVAL, state, approval.executedAt(), approval.title(), null,
+            FinishedDetail.approval(approval.pluginName(), notice, List.of()),
+            place(conversations.get(approval.conversationId()), approval.originExecutionId()));
+    }
+
+
+    /** 같은 답, 같은 플러그인, 같은 도구의 승인 둘 이상이다(todo-screen 스펙 DECISION22). */
+    private FinishedItem approvals(List<FinishedApproval> group) {
+        FinishedApproval first = group.getFirst();
+        List<FinishedState> states = group.stream().map(approval -> stateOf(approval.status())).toList();
+        FinishedState state = states.contains(FinishedState.FAILED) ? FinishedState.FAILED
+            : states.contains(FinishedState.UNKNOWN) ? FinishedState.UNKNOWN : FinishedState.DONE;
+        Instant finishedAt = group.stream().map(FinishedApproval::executedAt).max(Comparator.naturalOrder()).orElseThrow();
+        List<FinishedMember> members = group.stream()
+            .map(approval -> new FinishedMember(approval.publicId(), stateOf(approval.status()), approval.label()))
+            .toList();
+        return item("approvals:" + first.publicId(), FinishedKind.APPROVAL, state, finishedAt, first.title(), null,
+            FinishedDetail.approval(first.pluginName(), state == FinishedState.UNKNOWN ? FinishedDetail.ACTION_NOTICE : null, members),
+            place(conversations.get(first.conversationId()), first.originExecutionId()));
+    }
+
+
+    private FinishedItem agent(SettledWorkLog write) {
+        return item("log:" + write.publicId(), FinishedKind.AGENT, FinishedState.valueOf(write.result().name()), write.resultAt(),
+            write.summary(), null, FinishedDetail.agent(write.target()),
+            place(conversationsByPublicId.get(write.conversationPublicId()), write.executionId()));
+    }
+
+
+    /**
+     * 실행 순으로 받은 승인을 묶는다. 원고 저장, 금융과 구매, 도구 이름 없는 줄은 대화의 묶음 카드에서도 한 장씩이라 한 줄씩이다(웹
+     * {@code approval-grouping.ts}). 금융 요약은 위험도 {@code FINANCIAL} 인 줄에만 붙으므로 위험도로 같은 줄을 뺀다.
+     */
+    private List<List<FinishedApproval>> groups(List<FinishedApproval> approvals) {
+        Map<String, List<FinishedApproval>> grouped = new LinkedHashMap<>();
+        for (FinishedApproval approval : approvals) {
+            boolean single = approval.contentDraft() || approval.toolName() == null || approval.risk() == ToolRisk.FINANCIAL
+                || approval.risk() == ToolRisk.PURCHASE;
+            String key = single ? approval.publicId().toString()
+                : roots.getOrDefault(approval.originExecutionId(), approval.originExecutionId()) + "\u0000" + approval.connectorId()
+                    + "\u0000" + approval.toolName();
+            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(approval);
+        }
+        return List.copyOf(grouped.values());
+    }
+
+
+    /** 그 실행의 대화가 지우지 않은 기본 대화일 때만 그 답(트리 루트)으로 간다. */
+    private ChatPlace place(ConversationFact conversation, Long executionId) {
+        Long root = executionId == null ? null : roots.get(executionId);
+        if (conversation == null || !conversation.liveRoom() || root == null) {
+            return null;
+        }
+        return new ChatPlace(conversation.publicId(), root, null, null);
+    }
+
+
+    private FinishedItem item(String key, FinishedKind kind, FinishedState state, Instant finishedAt, String title, FinishedTaskCard card,
+        FinishedDetail detail, ChatPlace chat) {
+        return new FinishedItem(key, kind, state, finishedAt, LocalDate.ofInstant(finishedAt, zone), title,
+            card == null ? null : card.agent(), detail, chat);
+    }
+
+
+    private static FinishedState stateOf(ActionStatus status) {
+        return switch (status) {
+            case SUCCEEDED -> FinishedState.DONE;
+            case FAILED -> FinishedState.FAILED;
+            default -> FinishedState.UNKNOWN;
+        };
+    }
+}

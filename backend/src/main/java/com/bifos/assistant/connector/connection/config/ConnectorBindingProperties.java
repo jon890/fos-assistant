@@ -6,14 +6,14 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 바인딩의 반영 예정 확인(ADR-20261007 / connector-live-reload)과 정의 어긋남 점검(ADR-20261009 / connector-install-drift)
+ * 바인딩의 반영 예정 확인(ADR-20261204 / connector-apply)과 정의 어긋남 점검(ADR-20261009 / connector-install-drift)
  * 설정이다.
  *
  * @param applyDelay 재시작 없이 반영될 설치를 보낸 뒤 반영 맞추기를 스스로 돌리기까지 기다리는 시간. 공유 gateway 의 MCP
  * 설정 맞추기 주기(60초) 둘과 연결 시간이다
  * @param driftBatch 정의 어긋남 점검이 한 주기에 설치 상태를 읽는 {@code READY} 바인딩 수의 상한. 예약 작업이 스레드 하나에서
  * 차례로 돌므로 한 주기가 다른 예약 작업을 늦추는 크기를 이 값으로 묶는다
- * @param cycleIdleMax 그 서버만 껐다 켜기 전에 주인의 실행이 비기를 기다리는 최대 시간(ADR-20261120 / connector-auto-apply).
+ * @param cycleIdleMax 그 서버만 껐다 켜기 전에 주인의 실행이 비기를 기다리는 최대 시간(ADR-20261204 / connector-apply).
  * 지나면 실행이 돌아도 끈다. 사용자가 정한 값이다(스펙 DECISION18)
  * @param adminAlertAfter 자동 대기가 이만큼 지나도 {@code READY} 가 되지 않으면 그룹 관리자에게 한 번 알린다. 사용자가 정한 값이다(스펙 DECISION8)
  */

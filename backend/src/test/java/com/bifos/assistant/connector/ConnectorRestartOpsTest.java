@@ -58,7 +58,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 운영 정기 작업이 부르는 재시작 조회를 실제 HTTP 와 보안 필터로 본다(ADR-20261120 / connector-auto-apply, 스펙 REQ5).
+ * 운영 정기 작업이 부르는 재시작 조회를 실제 HTTP 와 보안 필터로 본다(ADR-20261204 / connector-apply, 스펙 REQ5).
  *
  * <p>토큰은 {@code application-test.yml} 의 검사 전용 값이다. 재시작 대기는 {@code plugin_updated} 답으로 만든다.
  */

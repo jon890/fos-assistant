@@ -3,7 +3,11 @@ package com.bifos.assistant.people.application;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.people.infra.UserProfileRow;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -28,5 +32,15 @@ public class AllowedPersonProfileNames implements ReservedProfileNames {
     @Override
     public Optional<String> profileOf(String email) {
         return allowedPeople.findByEmailAndEnabledTrue(AllowedPerson.normalizeEmail(email)).map(AllowedPerson::hermesProfile);
+    }
+
+
+    @Override
+    public Map<Long, String> profilesOfUsers(Collection<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        return allowedPeople.findProfilesOfUsers(userIds).stream()
+            .collect(Collectors.toMap(UserProfileRow::getUserId, UserProfileRow::getProfile));
     }
 }

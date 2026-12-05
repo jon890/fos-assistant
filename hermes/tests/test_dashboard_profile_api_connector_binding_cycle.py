@@ -1,4 +1,4 @@
-"""바인딩 설치가 그 서버만 껐다 켜는 경로를 검사한다(ADR-20261120 connector-auto-apply)."""
+"""바인딩 설치가 그 서버만 껐다 켜는 경로를 검사한다(ADR-20261204 connector-apply)."""
 
 import contextlib
 import json

@@ -2,7 +2,8 @@
 
 - **status**: `accepted`
 - Date: 2026-10-09
-- [ADR-083](ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 의 바인딩 판정과 [ADR-20261007 / connector-live-reload](ADR-20261007-connector-live-reload.md) 의 반영 예정 확인을 보완한다.
+- **사실 갱신(2026-12-04)**: 다시 설치가 재시작 대기가 되면 이제 [ADR-20261204 / connector-apply](ADR-20261204-connector-apply.md) 의 껐다 켜기와 재기동 감지가 사람 없이 반영한다. 아래 "대개 재시작 대기가 된다", "관리자가 공유 gateway 를 재시작할 때까지 쓸 수 없다" 는 이 결정을 정할 때의 사실이다. 관리자 알림은 자동 반영이 실패했거나 오래 남은 대기에만 간다
+- [ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md) 의 바인딩 판정과 [ADR-20261204 / connector-apply](ADR-20261204-connector-apply.md) 의 반영 예정 확인을 보완한다.
 
 ### 결정
 

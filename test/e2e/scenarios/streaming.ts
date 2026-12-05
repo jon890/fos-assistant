@@ -113,7 +113,8 @@ async function assertSaved(context: Parameters<Scenario["run"]>[0], done: ChatEv
   expect(done.conversationId !== undefined, "done 에 대화 번호가 없다");
   const messages = await history<Message>(context, done.conversationId, context.tokens.dad, "스트림 대화 이력 조회");
   const assistant = messages.find((message) => message.id === done.messageId);
-  expect(assistant?.content === expected, `최종 상태의 답이 저장되지 않았다: ${assistant?.content}`);
+  const storedContent = assistant?.content;
+  expect(storedContent === expected, "최종 상태의 답이 대역이 반환한 글과 다르다");
   expect(assistant?.executionId === done.executionId, "저장된 메시지와 실행 기록이 연결되지 않았다");
   if (withActivity) {
     expect(assistant?.activity?.toolCount === 2, "답의 도구 수가 다르다");
@@ -164,9 +165,10 @@ export const streamingScenario: Scenario = {
     expect(done?.type === "done", `마지막 사건이 done 이 아니다: ${JSON.stringify(done)}`);
 
     const streamed = received.filter((item) => item.type === "delta").map((item) => item.text).join("");
-    const saved = `[fake hermes on profile ${DAD_BINDING.profileName}] ${question}`;
+    const saved = context.hermes.lastSubmittedOutput();
+    expect(saved?.endsWith(question) === true, "대역 응답이 사용자가 보낸 글로 끝나지 않는다");
     expect(streamed !== saved, "스트림 조각과 저장할 답이 달라야 검사가 성립한다");
-    await assertSaved(context, done!, saved, true);
+    await assertSaved(context, done!, saved!, true);
 
     step("하위 에이전트의 목표와 모델과 토큰을 중계하고 저장한다");
     const rich = await events(expectStatus(
@@ -274,11 +276,10 @@ export const streamingScenario: Scenario = {
     expect(interrupted.filter((item) => item.type === "delta").length === 1, "중단 전 delta 를 받지 못했다");
     const interruptedDone = interrupted.at(-1);
     expect(interruptedDone?.type === "done", "중단 뒤 최종 상태를 읽어 done 을 보내지 않았다");
-    await assertSaved(
-      context,
-      interruptedDone!,
-      `[fake hermes on profile ${DAD_BINDING.profileName}] 스트림 중단 검사`,
-    );
+    const interruptedOutput = context.hermes.lastSubmittedOutput();
+    expect(interruptedOutput?.endsWith("스트림 중단 검사") === true,
+      "중단된 스트림의 대역 응답이 사용자가 보낸 글로 끝나지 않는다");
+    await assertSaved(context, interruptedDone!, interruptedOutput!);
 
     step("실행 하나를 트리로 조회하면 사건이 순서대로 들어 있다");
     const tree = expectStatus(

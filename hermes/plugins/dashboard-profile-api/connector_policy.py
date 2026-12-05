@@ -34,7 +34,7 @@ from .connector_schema import (
 def _connector_fields(declared) -> list:
     """`assistant.json` 의 `fields` 를 검증한다. 틀리면 예외다.
 
-    빈 목록도 받는다. 값을 받지 않는 일반 MCP 서버가 입력 칸 없이 카탈로그에 오르는 길이다(ADR-083).
+    빈 목록도 받는다. 값을 받지 않는 일반 MCP 서버가 입력 칸 없이 카탈로그에 오르는 길이다(ADR-20261204 / connector-binding).
     """
     if not isinstance(declared, list):
         raise ValueError("fields 는 목록이다")

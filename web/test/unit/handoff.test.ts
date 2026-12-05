@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   HANDOFF_NEEDS,
-  HANDOFF_STOP,
   HANDOFF_TEXT,
   handoffCloseSends,
   handoffActions,
+  handoffDoneText,
   handoffBrowserHref,
   handoffDoneHint,
   giveBackSends,
@@ -16,6 +16,7 @@ import {
   rebaseHandoffWatch,
   safeHandoff,
   safeHandoffClose,
+  safeHandoffCloseSite,
   watchHandoffTab,
   type Handoff,
 } from "../../src/lib/handoff.ts";
@@ -157,13 +158,13 @@ test("같은 카드라도 넘긴 시각이 새로 적히면 다시 펼칠 새 �
 
 test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 다른 카드는 「다 했어요」 와 「그만할래요」 이고 단추마다 닫는 뜻이 있다", () => {
   assert.deepEqual(handoffActions("PAYMENT"), [
-    { label: "결제했어요", text: "「내 브라우저」에서 결제를 마쳤어요. 주문을 확인해 주세요.", outcome: "DONE" },
-    { label: "사지 않을래요", text: "결제하지 않고 그만둘게요. 주문 확인은 하지 않아도 돼요.", outcome: "STOP" },
+    { label: "결제했어요", outcome: "DONE" },
+    { label: "사지 않을래요", outcome: "STOP" },
   ]);
   for (const need of HANDOFF_NEEDS.filter((value) => value !== "PAYMENT")) {
     assert.deepEqual(handoffActions(need), [
-      { label: "다 했어요", text: HANDOFF_TEXT[need].done, outcome: "DONE" },
-      { label: "그만할래요", text: HANDOFF_STOP, outcome: "STOP" },
+      { label: "다 했어요", outcome: "DONE" },
+      { label: "그만할래요", outcome: "STOP" },
     ]);
     assert.equal(handoffDoneHint(need), "마친 뒤 「다 했어요」를, 그만둘 거면 「그만할래요」를 눌러 주세요.");
   }
@@ -171,7 +172,27 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 다�
 });
 
 
-test("닫기 답은 계약 안의 값만 읽고, 처음 닫은 이어 가기와 그만두기만 글을 보낸다", () => {
+test("이어 가는 글은 그 카드의 사이트 이름을 앞에 두고 다른 일은 그대로 두라고 끝낸다", () => {
+  const naver = { ...row, connectorTitle: "네이버 쇼핑", need: "LOGIN" } as Handoff;
+  assert.equal(
+    handoffDoneText(naver),
+    "[네이버 쇼핑] 「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
+  );
+  assert.equal(
+    handoffDoneText({ ...naver, need: "PAYMENT" }),
+    "[네이버 쇼핑] 「내 브라우저」에서 결제를 마쳤어요. 주문을 확인해 주세요. 다른 일은 그대로 두세요.",
+  );
+  for (const need of HANDOFF_NEEDS)
+    assert.ok(handoffDoneText({ ...naver, need }).includes(HANDOFF_TEXT[need].done));
+  // Control Plane 이 낸 로그인 카드는 플러그인 이름이 같아 서버가 준 사이트 이름을 쓴다.
+  assert.ok(handoffDoneText(naver, "네이버").startsWith("[네이버] "));
+  assert.equal(safeHandoffCloseSite({ result: "CONTINUE", siteName: " 네이버 " }), "네이버");
+  assert.equal(safeHandoffCloseSite({ result: "CONTINUE", siteName: " " }), null);
+  assert.equal(safeHandoffCloseSite({ result: "CONTINUE" }), null);
+});
+
+
+test("닫기 답은 계약 안의 값만 읽고, 처음 닫은 이어 가기만 글을 보낸다. 그만두기는 서버의 알림 줄만 남는다", () => {
   assert.equal(safeHandoffClose({ result: "CONTINUE" }), "CONTINUE");
   assert.equal(safeHandoffClose({ result: "RESUMED" }), "RESUMED");
   assert.equal(handoffCloseSends("RESUMED"), false);
@@ -182,7 +203,7 @@ test("닫기 답은 계약 안의 값만 읽고, 처음 닫은 이어 가기와 
   assert.equal(safeHandoffClose([]), null);
   assert.deepEqual(
     (["CONTINUE", "STOPPED", "UNAVAILABLE", "ALREADY_CLOSED"] as const).map(handoffCloseSends),
-    [true, true, false, false],
+    [true, false, false, false],
   );
 });
 
