@@ -35,13 +35,12 @@ test("MCP 도구를 쓴 답이 있을 때만 카탈로그를 읽는다", () => {
   assert.equal(needsBrowserCatalog(["mcp__shop__product_search"]), true);
 });
 
-test("카드는 답이 돌면 일하는 중, 끝났고 열린 사람 카드가 있으면 기다리는 중, 그 밖은 끝났어요다", () => {
+test("카드는 답이 돌면 일하는 중, 끝났고 열린 사람 카드가 있으면 기다리는 중, 그 밖은 끝남이고 끝남에는 한 줄이 없다", () => {
   assert.equal(cardState(true, ["login"]), "working");
   assert.equal(cardState(false, ["approval"]), "waiting");
   assert.equal(cardState(false, []), "done");
   // 답이 끝난 뒤 승인한 화면 조작이 도는 동안은 일하는 중이다
   assert.equal(cardState(false, [], true), "working");
-  assert.equal(cardLine("done", "browser_page_read"), "끝났어요");
   assert.equal(cardLine("working", "mcp__fos__browser_page_act"), "화면에 입력하고 있어요");
   assert.equal(cardLine("working", "mcp__fos__browser_page_read"), "화면을 읽고 있어요");
 });

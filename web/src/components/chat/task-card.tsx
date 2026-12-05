@@ -29,6 +29,8 @@ import { touchTarget } from "./touch-target";
 /** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안의 카드가 쓴다. */
 export type TaskCardActions = {
   handoffsOf: (card: TaskCard) => Handoff[];
+  /** 그 일의 하위 작업이 띄운 로그인과 연결 카드다. 맡긴 답 아래 따로 두지 않고 이 카드 안에 그린다(chat-service-connection spec DECISION100) */
+  loginCardsOf?: (card: TaskCard) => ReactNode[];
   onOpenHandoff: (handoff: Handoff) => void;
   onDoneHandoff: (handoff: Handoff, action: HandoffAction) => void;
   /** 그 넘기기 카드 자리에 펼친 원격 화면이다. 펼치지 않았으면 null 이다 */
@@ -85,6 +87,7 @@ export function TaskCardView({
   const name = taskCardName(card, agent.name);
   const handoffs =
     card.state === "NEEDS_ACTION" ? actions.handoffsOf(card) : [];
+  const logins = folded ? [] : (actions.loginCardsOf?.(card) ?? []);
   const line = folded
     ? null
     : taskProgressLine(
@@ -209,8 +212,9 @@ export function TaskCardView({
           className="mt-1"
         />
       ) : null}
-      {handoffs.length > 0 ? (
+      {handoffs.length > 0 || logins.length > 0 ? (
         <div className="mt-2 flex flex-col gap-2">
+          {logins}
           {handoffs.map((handoff) => (
             <HandoffCard
               key={handoff.handoffId}
