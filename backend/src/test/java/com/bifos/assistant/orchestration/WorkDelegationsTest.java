@@ -415,7 +415,7 @@ class WorkDelegationsTest extends SubtaskTestSupport {
 
 
     private WorkCreated create(CurrentUser user, AgentExecution origin, String key, List<WorkStep> steps, Long workId) {
-        return works.create(user, origin, key, steps, workId, Map.of());
+        return works.create(user, origin, key, steps, workId, null, Map.of());
     }
 
 

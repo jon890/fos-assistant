@@ -158,7 +158,7 @@ class FinishedTaskCardsTest {
         Instant start = FROM.plusSeconds(20_000);
         AgentExecution answer = fixture.root(owner, agent, room, start, start.plusSeconds(5), ExecutionStatus.SUCCEEDED);
         DelegatedSubtask line = subtasks.save(DelegatedSubtask.waiting(null, 0, "finished-" + UUID.randomUUID(), owner.id(), room.id(),
-            answer.id(), null, agent.id(), "검색", "검색해 줘", List.of(), "fos-" + UUID.randomUUID(), start));
+            answer.id(), null, agent.id(), "검색", "검색해 줘", List.of(), "fos-" + UUID.randomUUID(), null, start));
         jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'STOPPED', work_stopped_at = ? WHERE id = ?",
             Timestamp.from(start.plusSeconds(200)), line.id());
         AgentExecution run = fixture.delegation(answer, agent, start.plusSeconds(10), start.plusSeconds(150), ExecutionStatus.CANCELLED);
@@ -195,7 +195,7 @@ class FinishedTaskCardsTest {
         Instant start = FROM.plusSeconds(40_000);
         AgentExecution answer = fixture.root(owner, agent, room, start, start.plusSeconds(5), ExecutionStatus.SUCCEEDED);
         DelegatedSubtask line = subtasks.save(DelegatedSubtask.waiting(null, 0, "finished-" + UUID.randomUUID(), owner.id(), room.id(),
-            answer.id(), null, agent.id(), "검색", "검색해 줘", List.of(), "fos-" + UUID.randomUUID(), start));
+            answer.id(), null, agent.id(), "검색", "검색해 줘", List.of(), "fos-" + UUID.randomUUID(), null, start));
         jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'STOPPED', work_stopped_at = ? WHERE id = ?",
             Timestamp.from(start.plusSeconds(90)), line.id());
 

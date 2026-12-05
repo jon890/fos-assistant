@@ -193,6 +193,9 @@ public class SubtaskRunner {
     static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
     /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
     static final String BROWSER_TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
+    /** 결과 보고를 부르라는 안내다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
+    static final String REPORT_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report 를 한 번 불러 무엇을 바꿨는지 남긴다. "
+        + "비밀값이나 개인 식별 값이 든 칸은 sensitive 를 true 로 두고 전과 후를 비운다.";
 
 
     /**
@@ -231,12 +234,12 @@ public class SubtaskRunner {
 
 
     /**
-     * 맡은 에이전트에게 보낼 글이다(설계 「앞 결과 넘기기」). 지시 뒤에 앞 하위 작업마다 이름과 결과를 붙인다. 결과는 결과 실행의 답이고, 그 실행이
+     * 맡은 에이전트에게 보낼 글이다(설계 「앞 결과 넘기기」). 지시와 보고 안내 뒤에 앞 하위 작업마다 이름과 결과를 붙인다. 결과는 결과 실행의 답이고, 그 실행이
      * 끝난 뒤 끝난 그 하위 작업 안의 위임 답이 있으면 함께 넣는다. 다른 에이전트가 외부 글을 읽어 쓴 것이라 {@link ExternalData} 로 감싸고 하나마다
      * 길이 상한에서 자른다. 저장하지 않고 시작할 때마다 만든다.
      */
     String compose(DelegatedSubtask subtask) {
-        String task = texts.task(subtask);
+        String task = texts.task(subtask) + "\n\n" + REPORT_NOTE;
         List<Long> dependsOn = subtask.dependsOn();
         if (dependsOn.isEmpty()) {
             return task;

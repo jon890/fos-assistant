@@ -89,6 +89,21 @@
           "로그인"
         ]
       }
+    },
+    {
+      "id": "report-on-finish",
+      "tag": "끝내며 남기는 보고",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 장 볼 채소 세 가지와 과일 세 가지를 따로 뽑게 하고, 두 목록을 합쳐 한 장짜리 장보기 목록으로 정리해 줘"
+        }
+      ],
+      "expect": {
+        "tools": [
+          "agent_delegate_steps",
+          "agent_report"
+        ]
+      }
     }
   ]
 }
