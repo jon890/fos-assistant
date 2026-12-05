@@ -1,0 +1,73 @@
+{
+  "name": "server-stops",
+  "description": "어제 멈춘 일 PR1 의 나머지: 답 블록 해석(앞 PR jon890/resume-yesterday-blocks) 위에서 멈춘 일을 모아 맨 앞에 짚고, 빠진 줄을 채우고, 짚은 일을 기록하고, 연결이 없는 사람도 멈춘 일이 있으면 브리핑한다",
+  "pr_scope": "아침 브리핑이 사람을 기다리다 멈춘 일을 모아 결과 블록 맨 앞에 짚고 그 일을 브리핑 줄에 기록하는 서버 쪽을 완성한다.",
+  "deferred": [
+    {
+      "what": "PR2 이어 하기: 결과 블록 항목의 [이어 하기] 단추, 멈춤 다시 판정 API, 살아 있는 카드로 가기, 다시 시키는 글과 기록 구역, 넘기기 닫기와 하위 작업 그만두기, 대기 글의 resume 칸, 브라우저 테스트(REQ6, REQ7, REQ8)",
+      "why": "스펙 DECISION9 가 두 PR 로 나눴다. 짚기만으로도 잊지 않게 하는 값이 먼저 나가고 PR 마다 운영 코드 상한 안에 든다",
+      "after": "이 PR(서버 쪽 짚기)이 머지되고 resume_items 칸이 운영에 생긴 뒤"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-06",
+  "spec": "docs/features/proactive/resume-yesterday/spec.md",
+  "design": "docs/features/proactive/resume-yesterday/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ3",
+    "REQ4",
+    "REQ5"
+  ],
+  "total_phases": 5,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ3"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ3"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ3"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ3",
+        "REQ4",
+        "REQ5"
+      ]
+    }
+  ]
+}
