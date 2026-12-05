@@ -1,7 +1,12 @@
 package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.orchestration.application.dto.DelegationWait;
+import com.bifos.assistant.orchestration.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -11,6 +16,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +34,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>예산은 프로세스 메모리에 둔다. 루트 잠금과 중지 표시처럼 서버 하나를 전제로 한다. 트랜잭션을 걸지 않는다. 기다리는 동안 DB
  * 연결을 쥐지 않고, 다시 읽은 줄이 같은 영속 컨텍스트의 옛 엔티티가 되지 않게 하기 위해서다.
+ *
+ * <p>일을 만든 맡김은 일 단위로 기다린다({@link #awaitWork}). 일 전체가 끝나거나 하위 작업 하나라도 사람 손이나 브라우저 차례를 기다리면 멈춘다
+ * (docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」).
  */
 @Component
 @RequiredArgsConstructor
@@ -42,6 +51,11 @@ public class DelegationWaiter {
     private final LiveProperties<DelegationProperties> properties;
     private final AgentExecutionRepository executions;
     private final Clock clock;
+    private final DelegatedSubtaskRepository subtasks;
+    private final WorkViews views;
+    private final WorkFinisher finisher;
+    private final WorkResultSource works;
+    private final AgentService agents;
 
     /** 기다리지 않았다는 결과다. 부르는 쪽은 지금 응답을 그대로 준다. */
     private static final DelegationWait NOT_WAITED = new DelegationWait(null, false, false);
@@ -83,6 +97,76 @@ public class DelegationWaiter {
         AgentExecution execution = executions.findById(executionId).orElse(null);
         boolean ended = execution != null && execution.status() != ExecutionStatus.RUNNING;
         return new DelegationWait(execution, ended && !turns.isCancelled(rootId), true);
+    }
+
+
+    /**
+     * 맡긴 일의 모든 하위 작업이 끝나거나, 하나라도 사람 손이나 브라우저 차례를 기다리거나, 남은 예산을 다 쓸 때까지 기다린다. 예산은 {@link #await} 와
+     * 같은 루트의 것을 함께 쓴다. 모두 끝났고 중지되지 않았으면 일의 결과를 받아 가서 결과 답 자동 turn 이 열리지 않게 한다(스펙 DECISION25).
+     *
+     * <p>기다리는 동안 일은 {@link WorkFinisher} 가 붙잡아 결과 답을 열지 않는다. 받아 가지 못하고 끝나면 놓으면서 결과 답을 판정한다.
+     *
+     * @param origin 일을 만든 맡긴 답의 실행
+     */
+    public WorkWait awaitWork(AgentExecution origin, Long workId) {
+        Duration max = properties.current().delegateWaitMax();
+        List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
+        if (max.isZero() || rows.isEmpty() || sameProfile(origin, rows)) {
+            // 같은 profile 의 맡은 에이전트는 이 기다림 뒤에 서서 끝날 수 없다(fos-ctx 「호출은 profile 마다 하나씩 나간다」)
+            return new WorkWait(views.lines(rows, 0), false, ended(rows), needsPerson(rows), false);
+        }
+        Long rootId = origin.treeRootId();
+        Instant deadline = clock.instant().plus(remaining(rootId, max));
+        boolean delivered = false;
+        finisher.hold(workId);
+        try {
+            while (!ended(rows) && !needsPerson(rows) && !turns.isCancelled(rootId) && sleepUntil(deadline)) {
+                rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
+            }
+            boolean finished = ended(rows) && rows.getFirst().workFinishedAt() != null;
+            if (finished && !turns.isCancelled(rootId)) {
+                // 조건부 update 다. 0줄이면 다른 쪽이 먼저 받아 가 결과는 따로 온다
+                delivered = works.closeWithoutAnswer(workId) > 0;
+            }
+            int maxChars = properties.current().stepInputMaxChars();
+            return new WorkWait(views.lines(rows, delivered ? maxChars : 0), true, ended(rows), needsPerson(rows), delivered);
+        } finally {
+            finisher.release(workId, delivered);
+        }
+    }
+
+
+    /** 마감 전이면 한 번 쉬고 참이다. 마감이 지났거나 끊겼으면 거짓이다. */
+    private boolean sleepUntil(Instant deadline) {
+        Duration left = Duration.between(clock.instant(), deadline);
+        if (left.isNegative() || left.isZero() || Thread.currentThread().isInterrupted()) {
+            return false;
+        }
+        try {
+            Thread.sleep(left.compareTo(POLL) < 0 ? left : POLL);
+            return true;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+
+    private static boolean ended(List<DelegatedSubtask> rows) {
+        return !rows.isEmpty() && rows.stream().allMatch(row -> row.status().terminal());
+    }
+
+
+    private static boolean needsPerson(List<DelegatedSubtask> rows) {
+        return rows.stream().anyMatch(row -> row.status() == SubtaskStatus.PAUSED || row.status() == SubtaskStatus.BROWSER_WAIT);
+    }
+
+
+    private boolean sameProfile(AgentExecution origin, List<DelegatedSubtask> rows) {
+        return origin.profileName() != null && agents.byIds(rows.stream().map(DelegatedSubtask::agentId).distinct().toList())
+            .values()
+            .stream()
+            .anyMatch(agent -> origin.profileName().equals(agent.hermesProfile()));
     }
 
 

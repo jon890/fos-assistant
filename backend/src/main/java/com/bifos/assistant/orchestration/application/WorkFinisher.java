@@ -7,6 +7,8 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +23,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
  *
  * <p>마무리는 사용자 잠금 안의 트랜잭션에서 일어나므로 커밋 뒤에 가상 스레드에서 한다. 사건을 놓쳐도 1분 훑기가 같은 판정을 다시 한다. 훑기는
  * {@link WorkResultSource#HORIZON} 안에 마무리한 일만 본다.
+ *
+ * <p>맡긴 답이 도구 호출 안에서 기다리는 일({@link #hold})은 마무리해도 결과 답을 열지 않는다. 그 기다림이 결과를 받아 가거나, 받지 못하고 끝나면
+ * {@link #release} 가 이 판정을 다시 한다. 붙잡은 일은 프로세스 메모리에 두므로 서버 한 대 전제다(설계 「맡기는 도구」).
  */
 @Service
 @RequiredArgsConstructor
@@ -33,6 +38,27 @@ public class WorkFinisher {
     private final BackgroundTasks backgroundTasks;
     private final Clock clock;
     private final AtomicBoolean sweeping = new AtomicBoolean();
+    /** 맡긴 답이 기다리는 일 번호다. */
+    private final Set<Long> held = ConcurrentHashMap.newKeySet();
+
+
+    /** 맡긴 답이 이 일을 기다리기 시작한다. 그동안 마무리해도 결과 답을 열지 않는다. */
+    void hold(Long workId) {
+        held.add(workId);
+    }
+
+
+    /**
+     * 기다림을 놓는다. 기다림이 결과를 받아 가지 않았으면 마무리한 일의 결과 답을 이어서 판정한다. 아직 마무리하지 않은 일은 나중의 마무리 사건이 판정한다.
+     *
+     * @param delivered 기다림이 결과를 받아 갔다
+     */
+    void release(Long workId, boolean delivered) {
+        held.remove(workId);
+        if (!delivered) {
+            finish(workId);
+        }
+    }
 
 
     /** 일을 마무리한 트랜잭션이 커밋되면 받는다. 트랜잭션 밖에서 났으면 바로 받는다. */
@@ -79,6 +105,9 @@ public class WorkFinisher {
 
     /** 결과 답이 없는 일이면 전했다고만 적고, 아니면 그 대화를 깨운다. 예외는 로그만 남긴다. */
     void finish(Long workId) {
+        if (held.contains(workId)) {
+            return;
+        }
         try {
             List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
             if (rows.isEmpty() || rows.getFirst().workFinishedAt() == null) {

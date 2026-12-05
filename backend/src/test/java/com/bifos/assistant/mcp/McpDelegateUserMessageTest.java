@@ -184,9 +184,10 @@ class McpDelegateUserMessageTest {
         assertRejected(delegate(root, MINE, "받아 줘", true), "INVALID_INPUT");
         assertThat(executions.countByRootExecutionIdAndDelegationKeyIsNotNull(parent.id())).isZero();
 
-        assertThat(result(delegate(root, MINE, "그냥 맡김", false)).path("status").asString()).isEqualTo("RUNNING");
+        // 사람이 있는 대화의 맡김은 하위 작업 하나인 일이 되고, 가짜 Hermes 가 곧 끝내므로 끝났을 수도 있다.
+        assertThat(result(delegate(root, MINE, "그냥 맡김", false)).path("status").asString()).isIn("RUNNING", "SUCCEEDED");
         ObjectNode plain = json.createObjectNode().put("agent_code", MINE).put("task", "빼고 맡김");
-        assertThat(result(send(toolCall(plain, root))).path("status").asString()).isEqualTo("RUNNING");
+        assertThat(result(send(toolCall(plain, root))).path("status").asString()).isIn("RUNNING", "SUCCEEDED");
         assertThat(attachments.findByConversationIdOrderByIdAsc(conversation.id())).isEmpty();
 
         ObjectNode wrong = json.createObjectNode().put("agent_code", MINE).put("task", "잘못").put("with_user_message", "yes");

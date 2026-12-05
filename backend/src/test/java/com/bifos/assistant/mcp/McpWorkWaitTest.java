@@ -1,0 +1,285 @@
+package com.bifos.assistant.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.mcp.infra.AgentTokenRepository;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 사람이 있는 대화 turn 의 맡긴 답이 일 단위로 기다리는 것을 실제 {@code /mcp} 경계에서 고정한다(docs/features/agent/multi-task-card/design.md 의
+ * 「맡기는 도구」 의 맡긴 답 안의 기다림, 스펙 REQ6, DECISION25).
+ *
+ * <p>상한은 이 검사만 짧게 켠다. 맡긴 실행 하나를 기다리는 길은 {@code McpDelegateWaitTest} 가 본다.
+ */
+@BackendIntegrationTest
+@OverrideProperties("assistant.delegation.delegate-wait-max=3s")
+class McpWorkWaitTest {
+    private static final String SHARED = "work-wait-shared";
+    private static final String TARGET_CODE = "work-wait-target";
+    private static final String SAME_CODE = "work-wait-same";
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    AgentTokenService tokens;
+
+    @Autowired
+    AgentTokenRepository tokenRepository;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    HermesRunsClient hermes;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final CountDownLatch release = new CountDownLatch(1);
+    private AppUser user;
+    private String token;
+
+
+    @BeforeEach
+    void setUp() {
+        stub().reset();
+        stub().willAnswer(McpWorkWaitTest::completed);
+        jdbc.update("DELETE FROM delegated_subtask");
+        McpCallSigner.clearRuns(jdbc, List.of(SHARED, profileOf(TARGET_CODE)));
+        agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
+        agents.findByCode(SAME_CODE).ifPresent(agents::delete);
+        tokenRepository.deleteAll();
+        users.deleteAll();
+        user = users.save(AppUser.of("work-wait-a@example.com", "가", 1L, UserRole.MEMBER));
+        token = tokens.issue(SHARED, "shared").rawToken();
+        agents.save(Agent.of(TARGET_CODE, "쇼핑 담당", profileOf(TARGET_CODE), "http://agent-runtime.test/p/" + TARGET_CODE,
+            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, user.id()));
+        agents.save(Agent.of(SAME_CODE, "같은 profile", SHARED, "http://agent-runtime.test/p/" + SAME_CODE,
+            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, user.id()));
+    }
+
+
+    @AfterEach
+    void releaseHeldRuns() throws Exception {
+        release.countDown();
+        awaitTrue(() -> executions.findAll().stream().noneMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null),
+            "도는 하위 작업 실행이 끝났다");
+    }
+
+
+    @Test
+    @DisplayName("상한 안에 모든 하위 작업이 끝나면 줄마다의 결과를 도구 응답으로 받고 자동 결과 답은 열리지 않는다")
+    void returnsEveryResultWhenWorkEndsWithinLimit() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+
+        JsonNode result = result(call("agent_delegate_steps", stepsArguments(json.createArrayNode()
+            .add(step("a", "조회", "운동화를 찾아 줘", TARGET_CODE))
+            .add(step("b", "정리", "찾은 것을 정리해 줘", TARGET_CODE).set("after", json.createArrayNode().add("a")))), root));
+
+        assertThat(result.path("subtasks")).hasSize(2).allSatisfy(line -> {
+            assertThat(line.path("status").asString()).isEqualTo("SUCCEEDED");
+            assertThat(line.path("output").asString()).contains("맡은 일의 답");
+        });
+        assertThat(result.has("note")).as("받아 간 결과는 따로 오지 않는다").isFalse();
+        long workId = result.path("work_id").asLong();
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).allMatch(row -> row.workFinishedAt() != null);
+        Thread.sleep(500);
+        assertThat(stub().received()).as("자동 결과 답이 Hermes 를 부르지 않는다").hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 사람 손을 기다리면 상한을 다 쓰지 않고 카드에서 확인하라는 note 로 끝낸다")
+    void endsEarlyWhenSubtaskWaitsForPerson() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        Thread.ofVirtual().start(() -> {
+            try {
+                awaitTrue(() -> subtasks.findAll().stream().anyMatch(row -> row.currentExecutionId() != null), "줄이 시작했다");
+                jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED'");
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        long started = System.nanoTime();
+        JsonNode result = result(call("agent_delegate", delegateArguments("로그인이 필요한 일", TARGET_CODE), root));
+
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(2_900));
+        assertThat(result.path("status").asString()).isEqualTo("PAUSED");
+        assertThat(result.path("note").asString()).contains("카드에서 확인");
+        assertThat(result.has("output")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("맡은 에이전트가 맡긴 답과 같은 profile 이면 기다리지 않는다")
+    void doesNotWaitForSameProfile() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+
+        long started = System.nanoTime();
+        JsonNode result = result(call("agent_delegate", delegateArguments("같은 profile 의 일", SAME_CODE), root));
+
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
+        assertThat(result.path("status").asString()).isIn("WAITING", "RUNNING");
+        assertThat(result.has("output")).isFalse();
+    }
+
+
+    private AgentExecution turn(String root) {
+        Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
+        Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "맡기기", agentId, Instant.now()));
+        return McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
+    }
+
+
+    private void holdRuns() {
+        stub().beforeAwait(() -> {
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
+
+    private ObjectNode step(String key, String name, String task, String agentCode) {
+        return json.createObjectNode().put("key", key).put("name", name).put("agent_code", agentCode).put("task", task);
+    }
+
+
+    private ObjectNode stepsArguments(ArrayNode steps) {
+        ObjectNode arguments = json.createObjectNode();
+        arguments.set("steps", steps);
+        return arguments;
+    }
+
+
+    private ObjectNode delegateArguments(String task, String agentCode) {
+        return json.createObjectNode().put("agent_code", agentCode).put("task", task);
+    }
+
+
+    private HttpResponse<String> call(String tool, ObjectNode arguments, String root) throws Exception {
+        return call(tool, arguments, root, "call_" + UUID.randomUUID());
+    }
+
+
+    private HttpResponse<String> call(String tool, ObjectNode arguments, String root, String toolCallId) throws Exception {
+        ObjectNode sent = arguments.deepCopy();
+        sent.set("_fos_ctx", McpCallSigner.context(token, tool, root, root, toolCallId));
+        ObjectNode params = json.createObjectNode();
+        params.put("name", tool);
+        params.set("arguments", sent);
+        ObjectNode request = json.createObjectNode();
+        request.put("jsonrpc", "2.0");
+        request.put("id", 1);
+        request.put("method", "tools/call");
+        request.set("params", params);
+        return client.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(request)))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    }
+
+
+    private JsonNode result(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as("HTTP 상태, 본문: %s", response.body()).isEqualTo(200);
+        JsonNode result = json.readTree(response.body()).path("result");
+        assertThat(result.path("isError").asBoolean()).as("도구 결과: %s", result).isFalse();
+        return json.readTree(result.path("content").get(0).path("text").asString());
+    }
+
+
+    private static void awaitTrue(BooleanSupplier condition, String what) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError(what + " 를 10초 안에 보지 못했다");
+            }
+            Thread.sleep(20);
+        }
+    }
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+
+
+    private static HermesRunResult completed(HermesRunCommand command) {
+        return HermesRunResult.of("run-" + UUID.randomUUID(), command.sessionId(), "completed", "맡은 일의 답: " + command.input(),
+            "example-model", "example-provider", new TokenUsage(3L, 0L, 2L, 5L));
+    }
+
+
+    private static String profileOf(String code) {
+        return "profile-of-" + code;
+    }
+}

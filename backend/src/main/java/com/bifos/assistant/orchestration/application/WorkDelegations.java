@@ -84,7 +84,14 @@ public class WorkDelegations {
 
     /** {@code agent_delegate} 하나를 하위 작업 하나인 일로 만든다. 줄 이름은 지시의 첫 줄이다. */
     public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task) {
-        return create(user, origin, createKey, List.of(new WorkStep("1", WorkStep.nameOf(task, NAME_MAX_CHARS), agentCode, task, List.of(), List.of(), null)), null);
+        return createSingle(user, origin, createKey, agentCode, task, null);
+    }
+
+
+    /** 줄 이름을 {@code title} 로 주는 것만 다르다. 비었으면 지시의 첫 줄이다. */
+    public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task, String title) {
+        String name = WorkStep.nameOf(title == null || title.isBlank() ? task : title, NAME_MAX_CHARS);
+        return create(user, origin, createKey, List.of(new WorkStep("1", name, agentCode, task, List.of(), List.of(), null)), null);
     }
 
 
