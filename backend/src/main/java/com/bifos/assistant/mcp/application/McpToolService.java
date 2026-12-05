@@ -390,9 +390,12 @@ public class McpToolService {
     }
 
 
-    /** 끝난 실행이면 결과를 전했다고 적는다. {@code RUNNING} 은 결과가 아직 없으므로 적지 않는다. */
+    /**
+     * 끝난 실행이면 결과를 전했다고 적는다. {@code RUNNING} 은 결과가 아직 없으므로 적지 않는다. 하위 작업의 실행은 적지 않는다. 그 결과는 일의 결과 답이
+     * 전하고, 적으면 결과 답이 열리지 않는다(docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」).
+     */
     private void markDeliveredIfFinished(AgentExecution execution, AgentExecution receiver) {
-        if (execution.status() != ExecutionStatus.RUNNING) {
+        if (execution.status() != ExecutionStatus.RUNNING && execution.subtaskId() == null) {
             deliveryWriter.markResultReceived(execution.id(), receiver.id(), clock.instant());
         }
     }

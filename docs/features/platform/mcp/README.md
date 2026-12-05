@@ -116,7 +116,7 @@ session이 없는 실행 안에서는 사용자가 걸린 도구를 쓸 수 없�
 
 ### MCP 호출의 요청자를 정할 때
 
-`memory_read`, `memory_search`, `memory_remember`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_status`, `agent_stop`, `follow_up_propose`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `approval_resume`, `file_space_put`가 모두 이 길을 지난다.
+`memory_read`, `memory_search`, `memory_remember`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop`, `follow_up_propose`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `approval_resume`, `file_space_put`가 모두 이 길을 지난다.
 그 호출의 session 에 하위 에이전트 등록이 있으면 등록의 origin 실행을, 없고 session 이 루트와 같으면 그 루트 session 으로 도는 실행 하나를 origin 으로 삼는다. 그 실행의 `user_id` 가 요청자다.
 
 같은 profile 에서 두 사용자의 실행이 함께 돌아도 섞이지 않는다.
@@ -195,7 +195,7 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 | `memory_read` | [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「Memory 본문을 읽는 길」 |
 | `memory_search` | [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「기억 검색의 구현 계약」. 현재 origin의 권한으로 제목과 일반 본문을 관련도 순으로 찾고 검색 오류를 빈 결과로 바꾸지 않는다 |
 | `artifact_write` | 아래 「결과물 쓰기 도구」 |
-| `agent_list`, `agent_delegate`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/README.md) 의 「다른 에이전트에게 맡기기」 |
+| `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/README.md) 의 "다른 에이전트에게 맡기기" |
 | `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/README.md`](../../proactive/attention/README.md) 의 「제안 도구」 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」. 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다 |
 | `memory_forget` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」. 기억 지우기 승인 카드만 띄운다. 결과에 기억의 글이 없다 |
 | `content_draft_write`, `content_draft_read` | [원고 저장 계약](../../chat/content-draft/README.md#mcp와-배치) |

@@ -40,13 +40,15 @@ public interface ExecutionQuestionRepository extends Repository<AgentExecution, 
      *
      * <p>맡긴 일의 결과를 전하는 turn, 예약 작업 turn, 먼저 살펴보기 turn 이 여기 걸린다. 그 입력에 바깥 글이 들어가 같은
      * session 의 이력으로 남는다. 질문을 남기지 못한 실행과 질문 칸이 생기기 전의 실행도 센다. 그 입력에 무엇이 실렸는지
-     * 기록으로 가릴 수 없다(ADR-20261204 / memory-auto-save).
+     * 기록으로 가릴 수 없다(ADR-20261204 / memory-auto-save). 하위 작업의 실행({@code /} 스킬 맡기기의 다시 실행)은 대화 session 이 아닌 자기 session 으로
+     * 돌아 대화 이력에 남지 않으므로 세지 않는다.
      */
     @Query(
         value = """
                 select count(*) from agent_execution
                  where conversation_id = :conversationId
                    and parent_execution_id is null
+                   and subtask_id is null
                    and hermes_run_id is not null
                    and question_message_id is null
                 """,
@@ -63,6 +65,7 @@ public interface ExecutionQuestionRepository extends Repository<AgentExecution, 
                 select id from agent_execution
                  where conversation_id = :conversationId
                    and parent_execution_id is null
+                   and subtask_id is null
                    and hermes_run_id is not null
                    and question_message_id is null
                    and (:since is null or started_at >= :since)

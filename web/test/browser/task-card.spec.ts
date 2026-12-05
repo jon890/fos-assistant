@@ -720,3 +720,33 @@ test("결과 답이 실패한 일 카드에는 「결과 다시 전달」 이 �
   await inline.getByRole("button", { name: "결과 다시 전달" }).click();
   await expect.poll(() => retries).toEqual([`/api/chat/conversations/${conversationId}/deliveries/31/retry`]);
 });
+
+test("`/` 스킬로 맡긴 일 카드는 그 질문 메시지 바로 아래에 보이고 대화 끝에 겹쳐 보이지 않는다", async ({ page }, testInfo) => {
+  const { conversationId } = await createConversation(page, `스킬 일 카드 ${Date.now()}`);
+  const { messages } = (await (
+    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+  ).json()) as { messages: { id: number; role: string }[] };
+  const questionId = messages.find((message) => message.role === "USER")?.id;
+  expect(questionId).toBeTruthy();
+  await routeTasks(page, conversationId, () => [
+    { ...workCard(0, "RUNNING"), answerExecutionId: null, anchorMessageId: questionId },
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline).toHaveCount(1);
+  await expect(inline).toHaveAttribute("data-task-key", "work:77");
+  // 질문 말풍선 뒤, 그 질문의 답 앞이다(스펙 multi-task-card DECISION31).
+  const order = await page.evaluate(() => {
+    const question = document.querySelector('[data-testid="user-message"]');
+    const card = document.querySelector('[data-testid="task-card"]');
+    const answer = document.querySelector('[data-testid="assistant-message"]');
+    if (!question || !card || !answer) return null;
+    return {
+      afterQuestion: Boolean(question.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING),
+      beforeAnswer: Boolean(card.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING),
+    };
+  });
+  expect(order).toEqual({ afterQuestion: true, beforeAnswer: true });
+  await page.screenshot({ path: testInfo.outputPath("warm-skill-work-card.png") });
+});

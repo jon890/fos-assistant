@@ -66,7 +66,8 @@ final class AnswerQualityJudge {
     private static final double OPEN_LINK_RATIO = 0.9;
     private static final String IMAGE_TOOL = "image_generate";
     /** 위임 도구의 Hermes 쪽 이름이다. Control Plane MCP 도구는 이 접두어를 단다. */
-    private static final String DELEGATE_TOOL = "mcp__fos_assistant__agent_delegate";
+    /** 맡기기로 보는 도구다. 여러 단계 일을 나눠 맡기는 도구도 맡긴 것이다. */
+    private static final Set<String> DELEGATE_TOOLS = Set.of("mcp__fos_assistant__agent_delegate", "mcp__fos_assistant__agent_delegate_steps");
 
     /** JavaScript 의 {@code \s} 와 같은 공백의 문자 묶음 안쪽이다. */
     private static final String SP = EvalJudge.SPACE;
@@ -304,7 +305,7 @@ final class AnswerQualityJudge {
 
     /** 위임 도구가 실패 없이 끝난 적이 있는가. 전문 에이전트에게 맡겨야 하는 문항이 본다. */
     static boolean delegated(List<ToolObservation> tools) {
-        return tools.stream().anyMatch(tool -> DELEGATE_TOOL.equals(tool.toolName()) && !tool.failed());
+        return tools.stream().anyMatch(tool -> DELEGATE_TOOLS.contains(tool.toolName()) && !tool.failed());
     }
 
 

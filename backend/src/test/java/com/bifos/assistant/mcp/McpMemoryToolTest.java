@@ -170,6 +170,7 @@ class McpMemoryToolTest {
                 "artifact_write",
                 "agent_list",
                 "agent_delegate",
+                "agent_delegate_steps",
                 "agent_status",
                 "agent_stop",
                 "follow_up_propose",

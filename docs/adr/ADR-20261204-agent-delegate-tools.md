@@ -4,6 +4,7 @@
 - **status**: `accepted`
 - **decision-type**: `architecture`
 - 이전 기록: [ADR-017](archive/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 의 `agent_delegate` 계약, 도구 넷과 한도, 재귀 차단 절. 역할 분담은 [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) 가 갖는다.
+- **개정(2026-12-05)**: 사람이 있는 대화의 맡김은 일(하위 작업 묶음)을 만든다. 도구 `agent_delegate_steps`(하위 작업 목록, `work_id`, `replaces`)를 더하고, `agent_status` 는 `work_id` 나 인자 없이(열린 일 목록), `agent_stop` 은 `subtask_id` 로도 부른다. 하위 작업 실행 안과 사람 없는 실행의 맡김은 아래 표 그대로다. 도구와 인자는 [큰 작업 카드 설계](../features/agent/multi-task-card/design.md) 의 "맡기는 도구" 가 갖는다
 - 함께 읽을 결정: 부모 실행 찾기는 [ADR-031](../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md), 요청자는 [ADR-032](../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md), 결과 전달은 [ADR-040](../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md), 대화 turn 의 기다림은 [ADR-20261121 / delegate-wait](../../backend/docs/adr/ADR-20261121-delegate-wait.md) 가 갖는다.
 
 ### 결정
