@@ -74,6 +74,7 @@ function MessageBubbleRow({
   onReply,
   onJump,
   readMarker = false,
+  continued = false,
 }: {
   turn: Turn;
   conversationId: string | null;
@@ -120,6 +121,8 @@ function MessageBubbleRow({
   onJump?(messageId: number, card?: ReplyQuote): void;
   /** 비서가 읽은 내 말 가운데 가장 최근 것이라 마지막 말풍선 아래에 "읽음" 을 둔다(instant-bubble 스펙 REQ2) */
   readMarker?: boolean;
+  /** 앞 답을 이어 간 답이다(`VisibleTurn.continued`). 이름표와 머리 줄 없이 앞 답에 붙여 그린다 */
+  continued?: boolean;
 }) {
   const user = turn.role === "USER";
   const sentAt = turn.createdAt ? formatWhen(turn.createdAt) : null;
@@ -185,6 +188,7 @@ function MessageBubbleRow({
       data-live-answer={streaming ? "" : undefined}
       agent={answerAgent}
       room={room}
+      continued={continued}
       className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring data-[highlight=true]:bg-accent"
       tabIndex={0}
       header={

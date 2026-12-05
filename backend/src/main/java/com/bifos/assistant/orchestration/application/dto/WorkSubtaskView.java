@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application.dto;
 
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import java.time.Instant;
 import java.util.List;
@@ -9,7 +10,10 @@ import java.util.List;
  *
  * @param name 줄 이름. 풀지 못하면 대신 보일 글이다
  * @param dependsOn 앞 하위 작업 번호
- * @param queuedAt 처음 줄 선 시각. 일의 첫 줄이면 일을 만든 시각이다
+ * @param queuedAt 마지막으로 줄 선 시각. 대화로 고치면 바뀐다
+ * @param createdAt 줄을 만든 시각. 일의 첫 줄이면 일을 만든 시각이다
+ * @param workTitle 비서가 붙인 일 이름. 없거나 풀지 못하면 null
+ * @param report 맡은 에이전트의 마지막 보고. 없거나 읽지 못하면 null
  */
 public record WorkSubtaskView(
     Long subtaskId,
@@ -24,7 +28,10 @@ public record WorkSubtaskView(
     Long currentExecutionId,
     Instant queuedAt,
     Instant workStoppedAt,
-    Instant workFinishedAt) {
+    Instant workFinishedAt,
+    Instant createdAt,
+    String workTitle,
+    SubtaskReport report) {
 
     public WorkSubtaskView {
         dependsOn = List.copyOf(dependsOn);

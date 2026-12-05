@@ -168,7 +168,7 @@ export function useConversationTodo({
     activity,
     liveExecutionId,
     handoffs: handoffs.all,
-    resumedFrom: handoffs.resumedFrom,
+    resumes: handoffs.resumes,
     approvals: approvals.actions,
     onGivenBack: handoffs.givenBack,
   });

@@ -15,6 +15,7 @@ import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
+import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
@@ -56,6 +57,15 @@ class WorkTaskCardsTest {
     private static final String PROFILE = "work-cards-test";
     private static final String TITLE = "일 카드 대화";
     private static final Instant NOW = Instant.parse("2026-12-04T00:00:00Z");
+    private static final String APPLIED_REPORT = """
+        {"kind":"ledger","summary":"가계부를 정리했어요","fields":[
+          {"name":"금액","before":"10,000원","after":"12,800원","state":"applied","sensitive":false},
+          {"name":"이메일","state":"applied","sensitive":true}],
+         "view":{"label":"가계부","url":"https://example.com/ledger"}}
+        """;
+    private static final String WAITING_REPORT = """
+        {"summary":"주문을 기다려요","fields":[{"name":"주문","state":"waiting","waitLabel":"결제 대기","sensitive":false}]}
+        """;
 
     @Autowired
     DelegatedTaskCards tasks;
@@ -265,6 +275,75 @@ class WorkTaskCardsTest {
 
 
     @Test
+    @DisplayName("줄의 보고가 카드 줄에 보이고 가린 칸은 전후가 없다. 끝남인 줄에 반영하지 않은 칸이 남으면 일부 끝남이고 실패한 줄의 보고는 세지 않는다")
+    void reportsOnLinesAndPartial() {
+        List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of()));
+        Long workId = rows.getFirst().workId();
+        jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED', work_finished_at = ? WHERE id = ?", Timestamp.from(NOW), rows.get(0).id());
+        jdbc.update("UPDATE delegated_subtask SET status = 'FAILED', work_finished_at = ? WHERE id = ?", Timestamp.from(NOW), rows.get(1).id());
+        report(rows.get(0), APPLIED_REPORT);
+        report(rows.get(1), WAITING_REPORT);
+        DeliveryAttemptRef attempt = deliveries.openForWork(
+            conversation.id(), List.of(new DeliveryItemRef("WORK", String.valueOf(workId))), null, workId, NOW);
+        deliveries.finish(attempt, DeliveryAttemptStatus.FAILED, "INTERNAL_ERROR");
+
+        TaskCardView card = onlyCard();
+        assertThat(card.state()).isEqualTo(TaskCardState.SUCCEEDED);
+        assertThat(card.partial()).as("실패한 줄의 기다림 칸은 세지 않는다").isFalse();
+        SubtaskReportView shown = card.subtasks().getFirst().report();
+        assertThat(shown.kind()).isEqualTo("ledger");
+        assertThat(shown.summary()).isEqualTo("가계부를 정리했어요");
+        assertThat(shown.view()).isEqualTo(new SubtaskReportView.SiteLink("가계부", "https://example.com/ledger"));
+        assertThat(shown.fields()).extracting(SubtaskReportView.Field::name).containsExactly("금액", "이메일");
+        assertThat(shown.fields().get(0).after()).isEqualTo("12,800원");
+        assertThat(shown.fields().get(1)).satisfies(field -> {
+            assertThat(field.sensitive()).isTrue();
+            assertThat(field.before()).isNull();
+            assertThat(field.after()).isNull();
+        });
+
+        jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED' WHERE id = ?", rows.get(1).id());
+        assertThat(onlyCard().partial()).isTrue();
+
+        report(rows.get(1), APPLIED_REPORT);
+        assertThat(onlyCard().partial()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("둘 이상인 일은 일 이름을 내고 맡긴 시각은 다시 줄 서도 첫 줄을 만든 시각이다. 조작 수는 손자 실행까지 마친 도구 호출을 센다")
+    void workTitleStartedAtAndStepCount() {
+        List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of(0)), "이번 달 가계부 정리");
+        AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
+        running(rows.getFirst(), run);
+        AgentExecution grandchild = execution(run, rows.getFirst(), NOW.minusSeconds(30), NOW.minusSeconds(10), ExecutionStatus.SUCCEEDED);
+        event(run, 1, "TOOL_STARTED");
+        event(run, 2, "TOOL_COMPLETED");
+        event(run, 3, "TOOL_COMPLETED");
+        event(grandchild, 1, "TOOL_COMPLETED");
+        jdbc.update("UPDATE delegated_subtask SET queued_at = ? WHERE work_id = ?", Timestamp.from(NOW.plusSeconds(90)), rows.getFirst().workId());
+
+        TaskCardView card = onlyCard();
+        assertThat(card.workTitle()).isEqualTo("이번 달 가계부 정리");
+        assertThat(card.title()).isNull();
+        assertThat(card.startedAt()).isEqualTo(rows.getFirst().createdAt());
+        assertThat(card.subtasks()).extracting(SubtaskLineView::stepCount).containsExactly(3L, 0L);
+        assertThat(card.subtasks()).extracting(SubtaskLineView::report).containsOnlyNulls();
+        assertThat(card.partial()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("하나인 일은 일 이름이 있어도 내지 않는다")
+    void singleWorkHasNoWorkTitle() {
+        work(1, List.of(List.of()), "두유 주문");
+        clock.advance(Duration.ofSeconds(31));
+
+        assertThat(onlyCard().workTitle()).isNull();
+    }
+
+
+    @Test
     @DisplayName("브라우저 대기 줄의 한 줄은 차례 줄에서 읽은 앞에 선 수다")
     void browserWaitLineShowsAhead() {
         List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of()));
@@ -285,19 +364,37 @@ class WorkTaskCardsTest {
 
     /** 맡긴 답 아래 일 하나를 저장한다. {@code after} 는 줄마다 앞 줄의 순번이다. */
     private List<DelegatedSubtask> work(int size, List<List<Integer>> after) {
+        return work(size, after, null);
+    }
+
+
+    /** 일 이름을 붙여 일 하나를 저장한다. 이름은 암호화하지 않고 넣는다. */
+    private List<DelegatedSubtask> work(int size, List<List<Integer>> after, String workTitle) {
         List<DelegatedSubtask> saved = new ArrayList<>();
         for (int seq = 0; seq < size; seq++) {
             List<Long> dependsOn = after.get(seq).stream().map(index -> saved.get(index).id()).toList();
             Long workId = saved.isEmpty() ? null : saved.getFirst().id();
             DelegatedSubtask row = subtasks.save(DelegatedSubtask.waiting(
                 workId, seq, "work-cards-" + UUID.randomUUID(), owner.id(), conversation.id(), answer.id(), null,
-                agent.id(), "줄 " + seq, "지시 " + seq, dependsOn, "fos-" + UUID.randomUUID(), NOW));
+                agent.id(), "줄 " + seq, "지시 " + seq, dependsOn, "fos-" + UUID.randomUUID(), workTitle, NOW));
             if (workId == null) {
                 jdbc.update("UPDATE delegated_subtask SET work_id = id WHERE id = ?", row.id());
             }
             saved.add(subtasks.findById(row.id()).orElseThrow());
         }
         return saved;
+    }
+
+
+    /** 보고 JSON 을 암호화하지 않고 넣는다. 가림과 암호화를 거치는 길은 {@code McpReportToolTest} 가 본다. */
+    private void report(DelegatedSubtask row, String json) {
+        jdbc.update("UPDATE delegated_subtask SET report_text = ?, report_key_id = NULL WHERE id = ?", json, row.id());
+    }
+
+
+    private void event(AgentExecution run, int sequence, String type) {
+        jdbc.update("INSERT INTO execution_event (execution_id, sequence, event_type, tool_name, occurred_at) VALUES (?, ?, ?, 'browser_click', ?)",
+            run.id(), sequence, type, Timestamp.from(NOW));
     }
 
 
@@ -363,6 +460,7 @@ class WorkTaskCardsTest {
     private void cleanup() {
         jdbc.update("DELETE FROM connector_action WHERE connector_id = 'work-cards'");
         jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
+        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
         jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);

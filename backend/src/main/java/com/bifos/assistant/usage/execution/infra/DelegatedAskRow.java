@@ -25,7 +25,15 @@ public interface DelegatedAskRow {
     Long getParentSubtaskId();
 
 
+    /** 물은 실행의 부모다. 손자 이어 가기가 이 실행을 부모로 둔다. */
+    Long getParentExecutionId();
+
+
     Long getAgentId();
+
+
+    /** 물은 실행의 session 이다. 손자 이어 가기가 이 session 으로 답을 보낸다. */
+    String getHermesSessionId();
 
 
     String getText();

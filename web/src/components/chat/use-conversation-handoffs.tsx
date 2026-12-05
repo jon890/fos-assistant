@@ -109,7 +109,7 @@ export function useConversationHandoffs({
   /** 단추를 누른 넘기기다. 서버가 닫기 전에 다시 누르지 않게 감춘다. 닫기 요청이 실패하면 다시 보인다. */
   const [hidden, setHidden] = useState<Ids | null>(null);
   const resumes = useHandoffResumes(conversationId, attached);
-  const recordResume = resumes.record;
+  const { start: startResume, cancel: cancelResume } = resumes;
   /** 처음 성공한 읽기부터 본 번호다. 여기에 없는 번호가 새 카드다. */
   const seen = useRef<Ids | null>(null);
   const hiddenRef = useRef(hidden);
@@ -243,8 +243,11 @@ export function useConversationHandoffs({
         ids: new Set([...idsFor(previous, conversationId), id]),
       }));
       setScreen((current) => (current === id ? null : current));
+      // 이어 간 실행이 닫기 응답보다 먼저 보일 수 있어 닫기 전에 남기고, 이어 가지 않으면 지운다.
+      if (action.outcome === "DONE") startResume(handoff);
       void closeHandoff(conversationId, id, action.outcome).then((result) => {
         if (!result.ok) {
+          cancelResume(handoff);
           if (inChatHandoff(handoff.need))
             setLoginError({ id, message: result.message });
           setHidden((previous) => {
@@ -256,12 +259,12 @@ export function useConversationHandoffs({
         }
         // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 로그인은 서버가 원래 대화에서 이어 간다.
         const sends = writable && handoffCloseSends(result.data.result);
-        if (sends || result.data.result === "RESUMED") recordResume(handoff);
+        if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);
         if (sends)
           submit(handoffDoneText(handoff, result.data.siteName ?? null));
       });
     },
-    [conversationId, recordResume, submit, writable],
+    [cancelResume, conversationId, startResume, submit, writable],
   );
 
   // 원격 화면의 「돌려주기」 다. 결제 밖의 열린 넘기기가 있을 때만 정해 둔 글을 보낸다(user-browser spec DECISION12, DECISION24).
@@ -359,7 +362,7 @@ export function useConversationHandoffs({
     all: shown,
     loginVersion: logins.map((handoff) => handoff.handoffId).join(","),
     ...loginCardSlots(loginCards, attached, shownAnswers),
-    resumedFrom: resumes.resumedFrom,
+    resumes: resumes.resumes,
     open,
     done,
     /** 그 답 아래에 그릴, 맡긴 일 카드에 묶이지 않은 로그인과 연결 밖의 넘기기 카드다 */

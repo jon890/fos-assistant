@@ -15,6 +15,8 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
@@ -86,6 +88,9 @@ class McpWorkToolsTest {
 
     @Autowired
     HermesRunsClient hermes;
+
+    @Autowired
+    WorkViews views;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -297,16 +302,17 @@ class McpWorkToolsTest {
 
 
     @Test
-    @DisplayName("replaces 를 준 단계는 새 줄을 더하지 않고 그 하위 작업을 같은 자리에서 다시 한다")
+    @DisplayName("replaces 를 준 단계는 새 줄을 더하지 않고 그 하위 작업을 같은 자리에서 다시 한다. 다시 하는 줄의 보고는 비고 일 이름은 그대로다")
     void replacesRedoesSameLine() throws Exception {
         holdRuns();
         String root = McpCallSigner.newRoot();
-        turn(root);
+        AgentExecution origin = turn(root);
         JsonNode created = result(call("agent_delegate_steps", stepsArguments(json.createArrayNode()
             .add(step("a", "조회", "운동화를 찾아 줘"))
-            .add(step("b", "정리", "정리해 줘").set("after", json.createArrayNode().add("a")))), root));
+            .add(step("b", "정리", "정리해 줘").set("after", json.createArrayNode().add("a")))).put("title", "운동화 고르기"), root));
         long workId = created.path("work_id").asLong();
         long first = created.path("subtasks").get(0).path("subtask_id").asLong();
+        jdbc.update("UPDATE delegated_subtask SET report_text = '{\"summary\":\"찾았어요\"}' WHERE id = ?", first);
 
         ObjectNode edited = step("a2", "조회", "흰 운동화만 찾아 줘").put("replaces", first);
         JsonNode replaced = result(call("agent_delegate_steps",
@@ -314,6 +320,30 @@ class McpWorkToolsTest {
 
         assertThat(replaced.path("work_id").asLong()).isEqualTo(workId);
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(2);
+        assertThat(subtasks.findById(first).orElseThrow().reportText()).isNull();
+        assertThat(views.of(user.id(), origin.conversationId())).extracting(WorkSubtaskView::workTitle).containsOnly("운동화 고르기");
+    }
+
+
+    @Test
+    @DisplayName("title 을 준 일은 줄마다 일 이름을 적고 work_id 로 더한 줄도 같은 이름이다. title 이 없는 하나인 일은 이름이 없다")
+    void titleNamesWorkAndAddedLinesShareIt() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        AgentExecution origin = turn(root);
+        long workId = result(call("agent_delegate_steps", stepsArguments(json.createArrayNode()
+            .add(step("a", "조회", "운동화를 찾아 줘"))
+            .add(step("b", "비교", "값을 비교해 줘"))).put("title", "운동화 고르기"), root)).path("work_id").asLong();
+        result(call("agent_delegate_steps", stepsArguments(json.createArrayNode().add(step("c", "정리", "정리해 줘")))
+            .put("work_id", workId).put("title", "다른 이름"), root));
+        String singleRoot = McpCallSigner.newRoot();
+        AgentExecution single = turn(singleRoot);
+        result(call("agent_delegate", delegateArguments("운동화를 찾아 줘"), singleRoot));
+
+        assertThat(views.of(user.id(), origin.conversationId())).hasSize(3)
+            .extracting(WorkSubtaskView::workTitle).containsOnly("운동화 고르기");
+        assertThat(views.of(user.id(), single.conversationId())).singleElement()
+            .satisfies(line -> assertThat(line.workTitle()).isNull());
     }
 
 

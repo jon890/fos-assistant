@@ -19,6 +19,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.application.port.SubtaskSlots;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
@@ -74,16 +75,17 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      *
      * @param createKey 만든 요청의 키. 줄마다 뒤에 {@code :<순번>} 을 붙여 적는다
      * @param originExecutionId 일을 맡긴 답의 실행. 하위 작업 실행의 부모다
+     * @param workTitle 비서가 붙인 일 이름. 없으면 null
      * @return 일 번호
      * @throws IllegalArgumentException 줄이 없거나, 자기 순번 이상을 가리키는 {@code after} 가 있다
      */
     Long save(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
-        List<NewSubtask> steps) {
+        List<NewSubtask> steps, String workTitle) {
         requireOrdered(steps);
         try {
             return transactions.execute(status -> insert(
-                userId, conversationId, originExecutionId, questionMessageId, createKey, steps, now()));
+                userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now()));
         } catch (DataIntegrityViolationException ex) {
             log.info("같은 요청의 일이 먼저 저장됐다 userId={}", userId);
             return subtasks.findByCreateKey(keyOf(createKey, 0)).map(DelegatedSubtask::workId).orElseThrow(() -> ex);
@@ -124,7 +126,11 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     @Override
-    public boolean full(Long userId) {
+    public boolean full(Long userId, Long subtaskId) {
+        if (subtaskId != null && subtaskExecutions.countRunning(subtaskId) == 0
+            && subtasks.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.RUNNING).isPresent()) {
+            return false;
+        }
         return used(userId) >= max();
     }
 
@@ -199,9 +205,13 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 }
                 return false;
             }
+            boolean busy = current.status() == ExecutionStatus.FAILED && ErrorCode.HERMES_BUSY.name().equals(current.errorCode());
+            boolean grandchildResume = !own(current, subtaskId);
             switch (current.status()) {
                 case SUCCEEDED -> {
                     // 사람 손(넘기기, 승인, 맡은 실행의 질문)을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
+                    // 손자 이어 가기가 끝났거나 답을 받고 아직 이어 가지 않은 손자 질문이 있으면 끝내지 않고 다음 시도(남은 손자나 부모)로 다시 줄 선다
+                    // (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
                     SubtaskWaitState state = asks.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt()));
                     if (state.blocked()) {
                         subtasks.pause(subtaskId, subtask.updatedAt(), now);
@@ -216,16 +226,24 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         }
                         return false;
                     }
-                    if (state.resumable()) {
+                    if (state.resumable() || grandchildResume || asks.nextGrandchild(subtask).isPresent()) {
                         subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
                     subtasks.succeed(subtaskId, current.id(), now);
                 }
                 case FAILED -> {
-                    if (ErrorCode.HERMES_BUSY.name().equals(current.errorCode())) {
+                    if (busy) {
                         // Hermes 의 동시 실행 상한에 닿은 것은 실패가 아니다. 앞에 다시 줄 선다(설계 DECISION15).
                         return subtasks.requeue(subtaskId, subtask.updatedAt(), now) == 1;
+                    } else if (grandchildResume) {
+                        // 손자 이어 가기의 실패는 하위 작업의 실패가 아니다. 부모가 다음 시도에서 실패를 입력으로 받는다.
+                        if (asks.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt())).blocked()) {
+                            subtasks.pause(subtaskId, subtask.updatedAt(), now);
+                        } else {
+                            subtasks.requeue(subtaskId, subtask.updatedAt(), now);
+                        }
+                        return false;
                     } else {
                         subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
                         asks.resolveClosed(userId, subtaskId);
@@ -242,6 +260,13 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             settleWorkLocked(subtask.workId(), now);
             return false;
         }));
+    }
+
+
+    /** 하위 작업 자신의 실행이다. 부모가 없거나 부모가 그 하위 작업 밖이다. 아니면 그 안에서 맡긴 실행(손자 이어 가기 포함)이다. */
+    private boolean own(AgentExecution execution, Long subtaskId) {
+        return execution.parentExecutionId() == null
+            || !subtaskId.equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
     }
 
 
@@ -406,20 +431,20 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     private Long insert(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
-        List<NewSubtask> steps, Instant now) {
+        List<NewSubtask> steps, String workTitle, Instant now) {
         var existing = subtasks.findByCreateKey(keyOf(createKey, 0));
         if (existing.isPresent()) {
             return existing.get().workId();
         }
-        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, now)
+        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now)
             .getFirst().id();
     }
 
 
-    /** 줄을 저장한다. {@code workId} 가 비면 첫 줄의 번호가 일 번호다. 순번은 {@code firstSeq} 부터다. */
+    /** 줄을 저장한다. {@code workId} 가 비면 첫 줄의 번호가 일 번호다. 순번은 {@code firstSeq} 부터다. 일 이름은 같은 일의 줄마다 같다. */
     List<DelegatedSubtask> insertRows(
         Long workId, int firstSeq, Long userId, Long conversationId, Long originExecutionId, Long questionMessageId,
-        String createKey, List<NewSubtask> steps, Instant now) {
+        String createKey, List<NewSubtask> steps, String workTitle, Instant now) {
         List<DelegatedSubtask> saved = new ArrayList<>();
         for (int index = 0; index < steps.size(); index++) {
             NewSubtask step = steps.get(index);
@@ -428,7 +453,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             Long rowWorkId = workId != null ? workId : saved.isEmpty() ? null : saved.getFirst().id();
             DelegatedSubtask row = subtasks.saveAndFlush(DelegatedSubtask.waiting(
                 rowWorkId, firstSeq + index, keyOf(createKey, index), userId, conversationId, originExecutionId, questionMessageId,
-                step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), now));
+                step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), workTitle, now));
             if (rowWorkId == null) {
                 row.joinWork(row.id());
             }

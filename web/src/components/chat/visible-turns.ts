@@ -13,6 +13,11 @@ import type { Turn } from "./message-types";
 import { splitByRanges, type PageRange } from "../../lib/message-pages.ts";
 import { isSteerTurn } from "./steer.ts";
 
+/** 아직 저장되지 않고 흐르는 답 줄이다. 저장되기 전의 줄은 임시 문자열 id 를 갖는다 */
+export function isPendingAnswer(turn: Turn): boolean {
+  return typeof turn.id === "string" && turn.id.startsWith("assistant-");
+}
+
 /** 대화 목록에 그릴 줄 하나와 그 줄에 붙는 판 정보다. */
 export type VisibleTurn = {
   turn: Turn;
@@ -28,6 +33,11 @@ export type VisibleTurn = {
   afterSteer?: boolean;
   /** 기본 대화에 turn 잠금 없이 끼어든 옮긴 줄이나 알림 줄이다. 마지막 답 판정에서 뺀다 */
   interjected?: boolean;
+  /**
+   * 로그인을 마친 뒤 이어 간 답이고 바로 앞에 그 앞 답이 보인다. 이름표와 이름 없이 앞 답에 붙여 그린다.
+   * 사이에 낀 알림 줄은 건너뛰고 본다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」)
+   */
+  continued?: boolean;
 };
 
 /**
@@ -124,9 +134,29 @@ export function visibleTurns(
       : { turn };
   });
   return {
-    visible: [...shown, ...pendingVisible],
+    // 흐르는 답도 `started` 에서 받은 이어 간 답 번호로 처음부터 앞 답에 붙인다
+    visible: markContinued([...shown, ...pendingVisible]),
     latestView: isLatestView(folded),
   };
+}
+
+/**
+ * 이어 간 답(`continuesMessageId`)을 앞 답에 붙일지 정한다. 알림 줄을 건너뛴 바로 앞 줄이 그 앞 답일 때만 붙인다.
+ * 사이에 질문이나 다른 답이 끼었거나 앞 답이 다른 판이면 보통 답으로 그린다.
+ */
+function markContinued(lines: VisibleTurn[]): VisibleTurn[] {
+  let previous: VisibleTurn | undefined;
+  return lines.map((line) => {
+    const before = previous;
+    if (line.turn.role !== "SYSTEM") previous = line;
+    const target = line.turn.continuesMessageId;
+    return line.turn.role === "ASSISTANT" &&
+      typeof target === "number" &&
+      before?.turn.role === "ASSISTANT" &&
+      before.turn.id === target
+      ? { ...line, continued: true }
+      : line;
+  });
 }
 
 /** 빈 구간의 위 끝(`after`)과 아래 끝(`before`)의 단위 번호다. */

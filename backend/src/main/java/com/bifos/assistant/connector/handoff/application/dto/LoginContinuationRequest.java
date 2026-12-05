@@ -1,0 +1,16 @@
+package com.bifos.assistant.connector.handoff.application.dto;
+
+import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.function.BooleanSupplier;
+
+/**
+ * 로그인이나 연결을 마친 뒤 사용자 메시지 없이 같은 답을 이어 가는 turn 하나를 여는 데 필요한 것이다.
+ *
+ * @param user 대화 주인
+ * @param conversationId 이어 갈 대화
+ * @param originExecutionId 그 넘기기를 낸 실행. 이어 간 답이 이 실행의 답에 붙는다
+ * @param text Hermes 입력으로만 보내는 정해 둔 글. 사용자 메시지로 저장하지 않는다
+ * @param close 대화 잠금을 잡은 뒤 넘기기를 닫는다. 이미 닫혔으면 거짓이다
+ */
+public record LoginContinuationRequest(CurrentUser user, Long conversationId, Long originExecutionId, String text, BooleanSupplier close) {
+}

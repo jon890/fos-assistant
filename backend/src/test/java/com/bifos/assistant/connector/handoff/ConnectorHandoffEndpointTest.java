@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.chat.turn.application.ConversationEventHub;
+import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -28,6 +30,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
@@ -79,6 +82,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -135,6 +144,15 @@ class ConnectorHandoffEndpointTest {
 
     @Autowired
     ApplicationEventPublisher events;
+
+    @Autowired
+    ConversationEventHub eventHub;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionQuestions questions;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -367,7 +385,7 @@ class ConnectorHandoffEndpointTest {
         stored.connected(stored.fields(), clock.instant().plusSeconds(6), false);
         connectionRows.save(stored);
         assertThat(controller.connection(conversation.publicId(), card.handoffId()).saved()).isTrue();
-        // 이 대화는 기본 대화가 아니라 읽기 전용이므로 서버가 연결을 마쳤다는 글로 이어 간다
+        // 서버가 연결을 마쳤다는 글로 이어 간다
         assertThat(controller.close(conversation.publicId(), card.handoffId(), new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.RESUMED);
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
@@ -540,7 +558,7 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
-    @DisplayName("「다 했어요」 는 그 카드 하나만 닫고 처음 한 번만 이어 가라고 답하며, 「그만할래요」 는 그만뒀다고 답한다")
+    @DisplayName("「다 했어요」 는 그 카드 하나만 닫고 처음 한 번만 서버가 이어 가며, 「그만할래요」 는 그만뒀다고 답한다")
     void buttonClosesOnlyThatCardOnce() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
         connected();
@@ -549,10 +567,13 @@ class ConnectorHandoffEndpointTest {
         UUID second = handoffOf("root-16", "call-16", "TAB2", "naver-blog");
         asOwner();
 
+        hermes.willReturn(completed("run-continue-15", "로그인을 확인했어요."));
         assertThat(controller.close(conversation.publicId(), first, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
-            .isEqualTo(HandoffCloseResult.CONTINUE);
+            .isEqualTo(HandoffCloseResult.RESUMED);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(controller.close(conversation.publicId(), first, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .as("두 번 누름").isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
+        assertThat(hermes.received()).as("이어 가는 turn 은 한 번").hasSize(1);
         assertThat(handoffs.open(user(), conversation.id())).singleElement()
             .satisfies(card -> assertThat(card.handoffId()).isEqualTo(second));
 
@@ -695,7 +716,7 @@ class ConnectorHandoffEndpointTest {
         assertThat(controller.close(conversation.publicId(), only, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.UNAVAILABLE);
         doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
-        // 이 대화는 읽기 전용이라 서버가 같은 대화에서 이어 간다. 쓸 수 있는 대화면 CONTINUE 다
+        // 서버가 같은 대화에서 이어 간다
         assertThat(controller.close(conversation.publicId(), then, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.RESUMED);
 
@@ -713,16 +734,75 @@ class ConnectorHandoffEndpointTest {
         doReturn(Optional.of("https://nid.naver.com/nidlogin.login")).when(tabs).url(anyLong(), eq("TAB8"), any());
         asOwner();
 
+        hermes.willReturn(completed("run-continue-login", "연결을 이어서 할게요."));
         HandoffCloseView done = controller.close(conversation.publicId(), connect, new HandoffCloseRequest(HandoffCloseOutcome.DONE));
-        assertThat(done.result()).isEqualTo(HandoffCloseResult.CONTINUE);
-        assertThat(done.siteName()).isEqualTo(LoginSites.name("timetreeapp.com"));
+        assertThat(done.result()).isEqualTo(HandoffCloseResult.RESUMED);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
 
         hermes.willReturn(completed("run-stop-login", CLOSING));
         assertThat(controller.close(conversation.publicId(), login, new HandoffCloseRequest(HandoffCloseOutcome.STOP)).result())
             .isEqualTo(HandoffCloseResult.STOPPED);
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
-        assertThat(hermes.received()).singleElement()
-            .satisfies(command -> assertThat(command.input()).contains("[" + LoginSites.name("naver.com") + "] 사용자가 카드에서 이 일을 그만뒀어요."));
+        assertThat(hermes.received()).extracting(HermesRunCommand::input).satisfiesExactly(
+            input -> assertThat(input).contains("[" + LoginSites.name("timetreeapp.com") + "] 「내 브라우저」에서 로그인을 마쳤어요."),
+            input -> assertThat(input).contains("[" + LoginSites.name("naver.com") + "] 사용자가 카드에서 이 일을 그만뒀어요."));
+    }
+
+
+    @Test
+    @DisplayName("비서 답의 로그인 카드를 기본 대화에서 마치면 사용자 메시지 없이 같은 session 의 이어 가는 turn 이 돌고 그 답이 카드가 있던 답을 잇는다")
+    void loginDoneContinuesSameAnswerWithoutUserMessage() throws Exception {
+        Conversation room = Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW);
+        // 카드를 띄운 turn 이 쓴 session 이다. 이어 가는 turn 이 같은 session 으로 보낸다
+        room.assignNewSession("session-before-login");
+        conversation = conversations.save(room);
+        doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
+        // 카드를 띄운 turn 과 그 답이다. 로그인 카드 줄의 루트 실행이 그 turn 이고, 그 turn 은 사용자 질문에 묶여 있다
+        ChatMessage asked = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "주문 내역 정리해 줘", NOW));
+        AgentExecution origin = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(conversation.id())
+            .agentId(agent.id())
+            .profileName(PROFILE)
+            .hermesSessionId("session-before-login")
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(NOW)
+            .build());
+        questions.link(origin.id(), asked.id());
+        ChatMessage before = messages.save(ChatMessage.fromAssistant(conversation.id(), "네이버에 로그인해 주세요.", origin.id(), NOW));
+        UUID login = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB8");
+        jdbc.update("UPDATE connector_action SET origin_execution_id = ? WHERE handoff_tab = 'TAB8'", origin.id());
+        doReturn(Optional.of("https://nid.naver.com/nidlogin.login")).when(tabs).url(anyLong(), eq("TAB8"), any());
+        hermes.willReturn(completed("run-continue", "주문 내역을 정리했어요."));
+        asOwner();
+        List<ChatEvent> published = new CopyOnWriteArrayList<>();
+        Runnable unsubscribe = eventHub.subscribe(conversation.id(), published::add);
+
+        assertThat(controller.close(conversation.publicId(), login, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
+            .isEqualTo(HandoffCloseResult.RESUMED);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        unsubscribe.run();
+
+        assertThat(published).filteredOn(event -> ChatEvent.STARTED.equals(event.type())).singleElement()
+            .as("흐르는 동안에도 앞 답에 붙여 그리게 이어 간 답의 번호를 함께 보낸다")
+            .extracting(ChatEvent::continuesMessageId).isEqualTo(before.id());
+
+        assertThat(hermes.received()).singleElement().satisfies(command -> {
+            assertThat(command.input()).contains("[" + LoginSites.name("naver.com") + "] 「내 브라우저」에서 로그인을 마쳤어요.");
+            assertThat(command.sessionId()).as("카드를 띄운 turn 과 같은 session").isEqualTo("session-before-login");
+        });
+        List<ChatMessage> lines = messages.findByConversationIdOrderByIdAsc(conversation.id());
+        assertThat(lines).filteredOn(message -> message.role() == MessageRole.USER).as("내 메시지가 늘지 않는다")
+            .extracting(ChatMessage::id).containsExactly(asked.id());
+        assertThat(lines.getLast()).satisfies(answer -> {
+            assertThat(answer.role()).isEqualTo(MessageRole.ASSISTANT);
+            assertThat(answer.content()).isEqualTo("주문 내역을 정리했어요.");
+            assertThat(answer.continuesMessageId()).isEqualTo(before.id());
+            // 기억 바로 저장(memory_remember)이 사용자 질문이 있는 turn 으로 보게 카드를 띄운 turn 의 질문을 이어받는다
+            assertThat(questions.messageIdOf(answer.executionId())).as("이어 가는 turn 의 질문").contains(asked.id());
+        });
+        assertThat(handoffs.open(user(), conversation.id())).isEmpty();
     }
 
 

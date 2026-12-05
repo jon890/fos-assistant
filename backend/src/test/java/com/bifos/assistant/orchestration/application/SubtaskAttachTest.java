@@ -43,7 +43,7 @@ class SubtaskAttachTest {
         Long userId = NEXT_ID.incrementAndGet();
         DelegatedSubtask row = subtasks.saveAndFlush(DelegatedSubtask.waiting(
             NEXT_ID.incrementAndGet(), 0, "attach-" + UUID.randomUUID(), userId, 1L, 1L, null, 1L, "이름", "지시", List.of(),
-            "fos-" + UUID.randomUUID(), Instant.parse("2026-12-04T00:00:00Z")));
+            "fos-" + UUID.randomUUID(), null, Instant.parse("2026-12-04T00:00:00Z")));
         Long late = execution(userId);
 
         Instant firstAttempt = row.updatedAt();
