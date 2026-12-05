@@ -39,7 +39,7 @@
 
 - `LoginJudgeTest`: 가린 값이 입력에 없고, 지시문과 입력 모양, 실패 답이 빈 값.
 - `JudgeSlotTest`: 같은 지문은 다시 시작하지 않고, 하나만 돌고, 처음 본 지 1초 안이면 시작하지 않고, 20번 뒤 시작하지 않는다.
-- `LoginJudgeNoSiteRulesTest`: `LoginJudge`, `login-judge.md`, `login-screen.js`, `LoginPage` 에 사이트 이름, 도메인 목록, 승인 낱말이 없다(설계의 정적 검사).
+- `LoginJudgeNoSiteRulesTest`(옛 `ProviderNamesTest` 를 넓힌다): `LoginJudge`, `login-judge.md`, `login-screen.js` 와 간편 로그인 코드에 서비스 이름이 없다(설계의 정적 검사).
 - `LoginJudgmentReaderTest`: 단추 쓰임 읽기, 모르는 쓰임은 없음.
 
 ## 검증
@@ -61,4 +61,4 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*LoginJud
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgeTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/JudgeSlotTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgmentReaderTest.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/browser/login/LoginJudgeNoSiteRulesTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/browser/login/application/LoginJudgeNoSiteRulesTest.java` | 이름 바꿈(옛 `ProviderNamesTest`) |

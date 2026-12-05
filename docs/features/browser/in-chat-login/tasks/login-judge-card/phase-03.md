@@ -49,7 +49,7 @@
 
 ### 4. 누르기
 
-`LoginApprovals` 의 단추와 다시 요청, `ProviderSteps.press`, `ProviderLogins`, `ProviderRelogin` 이 판단이나 기억한 글로 고른 요소를 `LoginPage` 로 누른다. `approval`, `providers`, `press` 명령과 `ApprovalScreen`, `ProviderButton` 을 지운다. `ProviderButton.java` 를 읽는 `ProviderNamesTest` 는 `LoginJudge` 와 `login-judge.md` 를 읽게 고친다.
+`LoginApprovals` 의 단추와 다시 요청, `ProviderSteps.press`, `ProviderLogins`, `ProviderRelogin` 이 판단이나 기억한 글로 고른 요소를 `LoginPage` 로 누른다. `approval`, `providers`, `press` 명령과 `ApprovalScreen`, `ProviderButton` 을 지운다. `LoginJudgeNoSiteRulesTest` 의 파일 목록에서 `ProviderButton.java` 를 빼고 새 화면 다루기 서비스를 더하며, `login-screen.js` 에 승인 낱말과 단추 글 모양 규칙(`APPROVE`, `SHAPES`, `GENERAL`)이 없는지 본다.
 
 ### 5. 테스트
 
@@ -58,7 +58,7 @@
 ## 검증
 
 ```bash
-cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests 'com.bifos.assistant.browser.login.*' --tests 'com.bifos.assistant.connector.handoff.*' --tests '*BrowserLoginRequesterTest' --tests '*ProviderNamesTest' --tests '*ArchitectureRules*'
+cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests 'com.bifos.assistant.browser.login.*' --tests 'com.bifos.assistant.connector.handoff.*' --tests '*BrowserLoginRequesterTest' --tests '*LoginJudgeNoSiteRulesTest' --tests '*ArchitectureRules*'
 cd web && pnpm test:browser login-screen-script.spec.ts
 ```
 
