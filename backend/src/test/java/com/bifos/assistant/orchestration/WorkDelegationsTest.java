@@ -338,6 +338,24 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("열린 일에 더할 때의 상한은 저장하는 잠금 안의 최신 줄 수로 본다")
+    void checksStepLimitAgainstLatestRowsWhenAppending() {
+        AgentExecution origin = originTurn();
+        List<WorkStep> seven = IntStream.range(0, 7).mapToObj(index -> step("k" + index, held("[L" + index + "]"), List.of())).toList();
+        Long workId = works.create(dad, origin, "limit", seven, null).workId();
+
+        WorkCreated eighth = works.create(dad, origin, "limit-1", List.of(step("e", held("[L7]"), List.of())), workId);
+        WorkCreated ninth = works.create(dad, origin, "limit-2", List.of(step("f", "[L8]", List.of())), workId);
+
+        assertThat(eighth.accepted()).as("결과: %s", eighth).isTrue();
+        assertThat(ninth.refusal()).isEqualTo(Refusal.TOO_MANY_STEPS);
+        assertThat(ninth.detail()).contains("더 크게 묶어");
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(8);
+        IntStream.range(0, 8).forEach(index -> release("[L" + index + "]"));
+    }
+
+
     private static WorkStep redo(String key, String mark, Long subtaskId, List<String> after) {
         return new WorkStep(key, mark + " 이름", WORKER, mark + " 를 한다", new ArrayList<>(after), List.of(), subtaskId);
     }

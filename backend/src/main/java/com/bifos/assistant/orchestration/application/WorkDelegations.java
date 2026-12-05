@@ -56,6 +56,7 @@ public class WorkDelegations {
     public static final int NAME_MAX_CHARS = 60;
     /** 지시의 길이 상한이다. 대화 메시지 상한과 같다. */
     public static final int TASK_MAX_CHARS = 8000;
+    private static final String TOO_MANY = "일 하나의 하위 작업은 " + MAX_STEPS + "개까지다. 하위 작업을 더 크게 묶어 다시 나눈다";
     private static final String CYCLE = "after 가 서로를 가리켜 순서를 정할 수 없다. 순환을 없애고 다시 부른다";
 
     private final DelegatedSubtaskRepository subtasks;
@@ -113,11 +114,9 @@ public class WorkDelegations {
             List<Integer> order = orderOf(steps);
             Target target = targetOf(user, origin, workId, steps);
             requireReferences(target, steps);
-            long kept = target.rows().stream().filter(row -> row.status() != SubtaskStatus.STOPPED).count();
-            long added = steps.stream().filter(step -> step.replaces() == null).count();
-            if (kept + added > MAX_STEPS) {
-                throw refused(Refusal.TOO_MANY_STEPS,
-                    "일 하나의 하위 작업은 " + MAX_STEPS + "개까지다. 하위 작업을 더 크게 묶어 다시 나눈다");
+            // 열린 일에 더할 때의 개수는 저장하는 잠금 안에서 최신 줄로 본다(rule-68). 겹친 두 요청이 함께 상한을 넘지 않게 한다
+            if (target.workId() == null && steps.size() > MAX_STEPS) {
+                throw refused(Refusal.TOO_MANY_STEPS, TOO_MANY);
             }
             Plan plan = planOf(user, steps, order);
             if (target.workId() == null) {
@@ -135,6 +134,7 @@ public class WorkDelegations {
                     throw refused(saved.refusal(), switch (saved.refusal()) {
                         case WORK_FINISHED -> "이 일은 이미 끝났다. work_id 없이 새 일로 맡긴다";
                         case APPROVED_RUNNING -> "고치려는 하위 작업에서 사용자가 승인한 작업이 돌고 있다. 끝난 뒤 다시 부른다";
+                        case TOO_MANY_STEPS -> TOO_MANY;
                         default -> "고치는 사이 이 일의 하위 작업이 바뀌었다(그만뒀거나 앞뒤가 순환한다). agent_status 로 번호를 다시 읽고 고친다";
                     });
                 }
@@ -383,6 +383,9 @@ public class WorkDelegations {
                 if (redoes.stream().anyMatch(redo -> byId.get(redo.subtaskId()).status() == SubtaskStatus.STOPPED)
                     || SubtaskOrder.hasCycle(edgesAfter(rows, steps, redoes))) {
                     return WorkSaved.refused(Refusal.INVALID_STEPS);
+                }
+                if (rows.stream().filter(row -> row.status() != SubtaskStatus.STOPPED).count() + steps.size() > MAX_STEPS) {
+                    return WorkSaved.refused(Refusal.TOO_MANY_STEPS);
                 }
                 Set<Long> touched = new LinkedHashSet<>();
                 redoes.forEach(redo -> touched.add(redo.subtaskId()));
