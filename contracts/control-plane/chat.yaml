@@ -157,11 +157,17 @@ paths:
           format: int64
       responses:
         '200':
-          description: OK
-          content:
-            application/json:
+          description: 보관 묶음 전체의 zip 이다. 파일 이름은 Content-Disposition 으로 준다
+          headers:
+            Content-Disposition:
+              description: attachment; filename 이다
               schema:
-                $ref: '#/components/schemas/StreamingResponseBody'
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
         4XX:
           description: 요청이 거절됐다
           content:
@@ -188,12 +194,17 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
-          content:
-            application/json:
+          description: 보관본 뿌리 파일의 본문이다. Content-Type 은 그 파일의 형식이다. download=1 이거나 화면에서 열지 않는 형식이면 내려받기로 준다
+          headers:
+            Content-Disposition:
+              description: inline 또는 attachment; filename 이다
               schema:
                 type: string
-                format: byte
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
         4XX:
           description: 요청이 거절됐다
           content:
@@ -221,12 +232,17 @@ paths:
         x-multi-segment: true
       responses:
         '200':
-          description: OK
-          content:
-            application/json:
+          description: 보관본 안 파일 하나의 본문이다. Content-Type 은 그 파일의 형식이다
+          headers:
+            Content-Disposition:
+              description: inline 또는 attachment; filename 이다
               schema:
                 type: string
-                format: byte
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
         4XX:
           description: 요청이 거절됐다
           content:
@@ -457,9 +473,14 @@ paths:
           format: int64
       responses:
         '200':
-          description: OK
+          description: 첨부 파일의 본문이다. Content-Type 은 그 첨부의 형식이다. 문서 형식은 Content-Disposition 으로 내려받게 한다
+          headers:
+            Content-Disposition:
+              description: 문서 형식에만 attachment; filename 이다
+              schema:
+                type: string
           content:
-            application/json:
+            '*/*':
               schema:
                 type: string
                 format: binary
@@ -1036,12 +1057,14 @@ paths:
           format: int64
       responses:
         '200':
-          description: OK
+          description: 그 탭의 보이는 영역 그림이다
           content:
-            application/json:
+            image/jpeg:
               schema:
                 type: string
-                format: byte
+                format: binary
+        '204':
+          description: 항목이 없거나 브라우저가 꺼져 있다. 브라우저를 켜지 않고 본문은 없다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1067,19 +1090,35 @@ paths:
         schema:
           type: string
         x-multi-segment: true
-      - name: requestHeaders
+      - name: If-None-Match
         in: header
-        required: true
+        required: false
         schema:
-          $ref: '#/components/schemas/HttpHeaders'
+          type: string
+      - name: If-Modified-Since
+        in: header
+        required: false
+        schema:
+          type: string
       responses:
         '200':
-          description: OK
+          description: 대화 폴더 안 파일의 본문이다. Content-Type 은 그 파일의 형식이다
+          headers:
+            ETag:
+              description: 파일의 ETag 이다
+              schema:
+                type: string
+            Last-Modified:
+              description: 파일의 수정 시각이다
+              schema:
+                type: string
           content:
-            application/json:
+            '*/*':
               schema:
                 type: string
                 format: binary
+        '304':
+          description: If-None-Match 나 If-Modified-Since 와 같아 본문 없이 답한다
         4XX:
           description: 요청이 거절됐다
           content:
@@ -1262,11 +1301,12 @@ paths:
           type: string
           format: uuid
       requestBody:
+        description: 칸 이름은 username, password, code 다. 본문은 4096 바이트까지고 모르는 칸, 글이 아닌 값, 같은 칸 두 번은 거절한다
         content:
           application/json:
             schema:
-              type: string
-              format: byte
+              $ref: '#/components/schemas/LoginSubmitRequest'
+        required: true
       responses:
         '200':
           description: OK
@@ -1300,11 +1340,12 @@ paths:
           type: string
           format: uuid
       requestBody:
+        description: 본문은 1KB 까지만 받는다
         content:
           application/json:
             schema:
-              type: string
-              format: byte
+              $ref: '#/components/schemas/LoginActionRequest'
+        required: true
       responses:
         '200':
           description: OK
@@ -1370,11 +1411,12 @@ paths:
           type: string
           format: uuid
       requestBody:
+        description: 본문은 1KB 까지만 받는다
         content:
           application/json:
             schema:
-              type: string
-              format: byte
+              $ref: '#/components/schemas/LoginMethodRequest'
+        required: true
       responses:
         '200':
           description: OK
@@ -3684,181 +3726,7 @@ components:
           type: boolean
         inline:
           type: boolean
-    HttpHeaders:
-      type: object
-      properties:
-        accessControlAllowCredentials:
-          type: boolean
-        accessControlAllowHeaders:
-          type: array
-          items:
-            type: string
-        accessControlAllowMethods:
-          type: array
-          items:
-            $ref: '#/components/schemas/HttpMethod'
-        accessControlAllowOrigin:
-          type: string
-        accessControlExposeHeaders:
-          type: array
-          items:
-            type: string
-        accessControlMaxAge:
-          type: integer
-          format: int64
-        accessControlRequestHeaders:
-          type: array
-          items:
-            type: string
-        accessControlRequestMethod:
-          $ref: '#/components/schemas/HttpMethod'
-        contentDisposition:
-          $ref: '#/components/schemas/ContentDisposition'
-        ifUnmodifiedSince:
-          type: integer
-          format: int64
-        acceptLanguage:
-          type: array
-          items:
-            type: object
-            properties:
-              range:
-                type: string
-              weight:
-                type: number
-                format: double
-        basicAuth:
-          type: string
-          writeOnly: true
-        accept:
-          type: array
-          items:
-            $ref: '#/components/schemas/MediaType'
-        acceptPatch:
-          type: array
-          items:
-            $ref: '#/components/schemas/MediaType'
-        acceptCharset:
-          type: array
-          items:
-            type: string
-        allow:
-          type: array
-          items:
-            $ref: '#/components/schemas/HttpMethod'
-          uniqueItems: true
-        bearerAuth:
-          type: string
-          writeOnly: true
-        connection:
-          type: array
-          items:
-            type: string
-        contentLanguage:
-          type: string
-        etag:
-          type: string
-        ifMatch:
-          type: array
-          items:
-            type: string
-        origin:
-          type: string
-        pragma:
-          type: string
-        range:
-          type: array
-          items:
-            $ref: '#/components/schemas/HttpRange'
-        upgrade:
-          type: string
-        vary:
-          type: array
-          items:
-            type: string
-        cacheControl:
-          type: string
-        host:
-          type: object
-          properties:
-            hostString:
-              type: string
-            unresolved:
-              type: boolean
-            address:
-              type: object
-              properties:
-                address:
-                  type: string
-                  format: byte
-                hostAddress:
-                  type: string
-                linkLocalAddress:
-                  type: boolean
-                anyLocalAddress:
-                  type: boolean
-                hostName:
-                  type: string
-                multicastAddress:
-                  type: boolean
-                loopbackAddress:
-                  type: boolean
-                siteLocalAddress:
-                  type: boolean
-                mcglobal:
-                  type: boolean
-                mcnodeLocal:
-                  type: boolean
-                mclinkLocal:
-                  type: boolean
-                mcsiteLocal:
-                  type: boolean
-                mcorgLocal:
-                  type: boolean
-                canonicalHostName:
-                  type: string
-            port:
-              type: integer
-              format: int32
-            hostName:
-              type: string
-        location:
-          type: string
-          format: uri
-        ifNoneMatch:
-          type: array
-          items:
-            type: string
-        acceptLanguageAsLocales:
-          type: array
-          items:
-            type: string
-        expires:
-          type: integer
-          format: int64
-        ifModifiedSince:
-          type: integer
-          format: int64
-        contentType:
-          $ref: '#/components/schemas/MediaType'
-        contentLength:
-          type: integer
-          format: int64
-        empty:
-          type: boolean
-        all:
-          type: object
-          additionalProperties:
-            type: string
-          writeOnly: true
-        lastModified:
-          type: integer
-          format: int64
-        date:
-          type: integer
-          format: int64
     HttpMethod: {}
-    HttpRange: {}
     MediaType:
       type: object
       properties:
@@ -4028,7 +3896,51 @@ components:
           format: int64
         full:
           type: boolean
-    StreamingResponseBody: {}
+    LoginSubmitRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          maxLength: 512
+          description: UTF-8 로 512 바이트까지다
+        password:
+          type: string
+          maxLength: 512
+          description: UTF-8 로 512 바이트까지다
+        code:
+          type: string
+          maxLength: 512
+          description: UTF-8 로 512 바이트까지다
+    LoginActionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - action
+      properties:
+        action:
+          type: string
+          pattern: ^[0-9a-f]{8,64}$
+          description: 카드 응답이 준 단추 번호다
+    LoginMethodRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - label
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: '^[^\u0000-\u001f\u007f-\u009f]*[^ \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$'
+          description: 카드 응답이 준 선택지의 이름이다. 공백만 있거나 제어 문자가 있으면 거절한다
+        label:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: '^[^\u0000-\u001f\u007f-\u009f]*[^ \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$'
+          description: 카드 응답이 준 선택지의 글이다. 공백만 있거나 제어 문자가 있으면 거절한다
     ChatStreamEvent:
       type: object
       required:

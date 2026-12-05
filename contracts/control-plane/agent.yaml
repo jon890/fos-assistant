@@ -764,9 +764,14 @@ paths:
           type: string
       responses:
         '200':
-          description: OK
+          description: 작업 폴더 안 파일의 본문이다. Content-Type 은 그 파일의 형식이다. download=1 이면 내려받기로 준다
+          headers:
+            Content-Disposition:
+              description: inline 또는 attachment; filename 이다
+              schema:
+                type: string
           content:
-            application/json:
+            '*/*':
               schema:
                 type: string
                 format: binary

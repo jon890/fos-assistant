@@ -658,8 +658,8 @@ paths:
           type: string
           format: uuid
       responses:
-        '200':
-          description: OK
+        '204':
+          description: 지웠다. 본문은 없다
         4XX:
           description: 요청이 거절됐다
           content:
