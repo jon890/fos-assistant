@@ -85,7 +85,9 @@ export function toolFailure(error: unknown) {
     content: [
       {
         type: "text" as const,
-        text: JSON.stringify({ error: { code, ...(screen ? { screen } : {}) } }),
+        text: JSON.stringify({
+          error: { code, ...(screen ? { screen } : {}) },
+        }),
       },
     ],
     isError: true,
