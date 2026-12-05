@@ -173,6 +173,7 @@ class McpMemoryToolTest {
                 "agent_delegate_steps",
                 "agent_status",
                 "agent_stop",
+                "agent_report",
                 "follow_up_propose",
                 "list_media_observations",
                 "record_media_observation",

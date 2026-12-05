@@ -142,6 +142,7 @@ const KINDS: Record<
       "agent_list",
       "agent_delegate",
       "agent_delegate_steps",
+      "agent_report",
       "agent_status",
       "agent_stop",
     ],

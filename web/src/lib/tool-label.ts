@@ -219,6 +219,10 @@ const LABELS: Record<string, Label> = {
     running: "일을 나눠 맡기고 있어요",
     done: "일을 나눠 맡겼어요",
   },
+  agent_report: {
+    running: "결과를 정리하고 있어요",
+    done: "결과를 정리했어요",
+  },
   agent_status: {
     running: "맡긴 일을 확인하고 있어요",
     done: "맡긴 일을 확인했어요",
