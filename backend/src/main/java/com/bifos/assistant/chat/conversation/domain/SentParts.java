@@ -82,6 +82,34 @@ public record SentParts(List<Part> parts) {
     }
 
 
+    /**
+     * 글마다 그 글과 가리킨 번호(없으면 null)다. 화면 {@code sentBubbles} 와 같게 본문과 경계가 하나라도 맞지 않으면 빈 목록이고, 부르는
+     * 쪽은 본문 하나로 본다.
+     */
+    public List<PartReply> bubbles(String content) {
+        List<PartReply> bubbles = new ArrayList<>();
+        if (content == null) {
+            return List.of();
+        }
+        int offset = 0;
+        for (int index = 0; index < parts.size(); index++) {
+            Part part = parts.get(index);
+            if (index > 0) {
+                if (!content.startsWith(PendingMessages.SEPARATOR, offset)) {
+                    return List.of();
+                }
+                offset += PendingMessages.SEPARATOR.length();
+            }
+            if (offset + part.length() > content.length()) {
+                return List.of();
+            }
+            bubbles.add(new PartReply(part.replyMessageId(), content.substring(offset, offset + part.length())));
+            offset += part.length();
+        }
+        return offset == content.length() ? bubbles : List.of();
+    }
+
+
     public String encode() {
         List<StoredPart> stored = parts.stream()
             .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId()))

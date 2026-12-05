@@ -1,0 +1,117 @@
+package com.bifos.assistant.chat.reply.application;
+
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.reply.application.dto.OpenAsk;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Ask;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Question;
+import com.bifos.assistant.chat.reply.domain.AskAnswers;
+import com.bifos.assistant.chat.reply.domain.AskAnswers.AskState;
+import com.bifos.assistant.chat.reply.domain.AskAnswers.Bubble;
+import com.bifos.assistant.chat.reply.domain.AskAnswers.Line;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 대화에서 답하지 않은 선택 카드가 든 답을 읽는다(resume-yesterday 설계 "선택 카드의 답함").
+ *
+ * <p>판정은 화면과 같은 {@link AskAnswers} 가 한다. 화면처럼 다시 만든 답의 옛 버전은 보지 않는다. 본문은 판정에 필요한 답과 그 뒤
+ * 글만 푼다.
+ */
+@Service
+@RequiredArgsConstructor
+public class OpenAsks {
+
+    private static final int PLACE_LIMIT = 20;
+    private static final List<MessageRole> OPENERS = List.of(MessageRole.USER, MessageRole.SYSTEM);
+
+    private final ChatMessageRepository messages;
+
+
+    /** 그 실행들이 남긴 답 가운데 카드를 하나라도 답하지 않은 것이다. 답 번호 순이다. */
+    @Transactional(readOnly = true)
+    public List<OpenAsk> of(Long conversationId, Collection<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return List.of();
+        }
+        List<ChatMessage> answers = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(conversationId, executionIds, MessageRole.ASSISTANT);
+        if (answers.isEmpty()) {
+            return List.of();
+        }
+        Long from = answers.getFirst().id();
+        Long start = messages
+            .findFirstByConversationIdAndIdLessThanAndRoleInAndSteerStateIsNullOrderByIdDesc(conversationId, from, OPENERS)
+            .map(ChatMessage::id)
+            .orElse(from);
+        List<ChatMessage> visible = visible(messages.findByConversationIdAndIdGreaterThanEqualOrderByIdAsc(conversationId, start));
+        Map<Long, ChatMessage> byId = new HashMap<>();
+        visible.forEach(message -> byId.put(message.id(), message));
+        Set<Long> answerIds = new HashSet<>();
+        answers.forEach(answer -> answerIds.add(answer.id()));
+
+        List<OpenAsk> open = new ArrayList<>();
+        for (AskState state : AskAnswers.states(visible.stream().map(OpenAsks::line).toList(), answerIds)) {
+            if (state.allAnswered()) {
+                continue;
+            }
+            ChatMessage answer = byId.get(state.messageId());
+            open.add(new OpenAsk(answer.id(), answer.executionId(), answer.createdAt(), place(state),
+                state.nextQuestionId()));
+        }
+        return open;
+    }
+
+
+    /** 화면에 보이는 줄만 남긴다. 다른 줄이 바꾼 버전(다시 만든 답의 옛 버전)을 뺀다. 내 글은 버전이 없다. */
+    private static List<ChatMessage> visible(List<ChatMessage> rows) {
+        Set<Long> replaced = new HashSet<>();
+        rows.forEach(row -> {
+            if (row.replacesMessageId() != null) {
+                replaced.add(row.replacesMessageId());
+            }
+        });
+        return rows.stream().filter(row -> !replaced.contains(row.id())).toList();
+    }
+
+
+    private static Line line(ChatMessage message) {
+        SentParts parts = message.sentParts();
+        List<Bubble> bubbles = parts == null
+            ? List.of()
+            : parts.bubbles(message.content()).stream()
+                .map(part -> new Bubble(part.text(), part.replyMessageId()))
+                .toList();
+        return new Line(message.id(), message.role(), message::content, message.steerState() != null,
+            message.reply() == null ? null : message.reply().messageId(), bubbles);
+    }
+
+
+    /** 답하지 않은 첫 카드의 첫 질문 이름표, 없으면 묻는 문장 앞 20자다. */
+    private static String place(AskState state) {
+        for (int index = 0; index < state.asks().size(); index++) {
+            if (state.answered().get(index)) {
+                continue;
+            }
+            Ask ask = state.asks().get(index);
+            Question question = ask.questions().getFirst();
+            if (question.header() != null) {
+                return question.header();
+            }
+            String text = question.text();
+            return text.codePointCount(0, text.length()) <= PLACE_LIMIT
+                ? text
+                : text.substring(0, text.offsetByCodePoints(0, PLACE_LIMIT));
+        }
+        return "";
+    }
+}

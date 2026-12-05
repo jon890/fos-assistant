@@ -17,7 +17,7 @@
 - 판정 규칙은 앞 PR 의 `com.bifos.assistant.chat.reply.domain.AskAnswers.states(List<Line>, Set<Long>)` 가 갖는다. `Line(id, role, Supplier<String> content, steer, replyMessageId, List<Bubble>)`, `AskState(messageId, asks, answered, nextQuestionId)`
 - 메시지: `ChatMessage`(`conversationId`, `role`, `content` 는 암호화라 읽을 때 푼다, `executionId`, `replacesMessageId`, `steerState`, `replyMessageId`, `sentParts`, `createdAt`), `ChatMessageRepository`
 - 말풍선 경계: `SentParts.replies(content)` 는 가리킨 번호가 있는 글만 낸다. 웹 `sentBubbles` 는 본문과 경계가 어긋나면 본문 하나로 본다
-- 웹 `visibleTurns` 는 답과 내 글 모두 마지막 버전만 그린다(`web/src/lib/message-versions.ts`). 같은 판정을 내려면 서버도 다른 메시지가 바꾼(`replacesMessageId` 로 가리킨) 버전을 모두 뺀다
+- 웹 `visibleTurns` 는 마지막 버전만 그린다(`web/src/lib/message-versions.ts`). 서버에서 버전을 만드는 길은 다시 만든 답(`ChatMessage.regeneratedAnswer`)뿐이라 다른 메시지가 바꾼(`replacesMessageId` 로 가리킨) 답을 뺀다
 
 ## 의도 메모
 
@@ -41,8 +41,8 @@
 
 `@Service`, `@Transactional(readOnly = true) List<OpenAsk> of(Long conversationId, Collection<Long> executionIds)`.
 
-1. 그 실행들의 `ASSISTANT` 답 가운데 가장 이른 것의 번호부터 대화 끝까지 읽는다
-2. 다른 메시지가 바꾼 버전(답과 내 글 모두)을 뺀다
+1. 그 실행들의 `ASSISTANT` 답 가운데 가장 이른 것 앞의 turn 을 여는 줄부터 대화 끝까지 읽는다
+2. 다른 메시지가 바꾼 버전을 뺀다
 3. `AskAnswers.states` 에 줄을 넘긴다. steer 는 `steerState != null`, 말풍선은 `SentParts.bubbles`
 4. 카드 가운데 하나라도 답하지 않은 답만 `OpenAsk` 로 낸다. 실행 번호가 `executionIds` 에 없는 답은 넣지 않는다
 
@@ -52,7 +52,7 @@
 
 - 답하지 않은 카드가 든 답은 나오고 `place` 가 첫 질문 이름표다
 - 바로 다음 내 글이 답 꼴이면 나오지 않는다. 그 글이 합친 행의 나눈 말풍선이어도 같다
-- 다시 만든 답의 옛 버전에만 카드가 있으면 나오지 않는다. 고친 내 글의 옛 버전만 답 꼴이면 답하지 않은 것으로 본다
+- 다시 만든 답의 옛 버전에만 카드가 있으면 나오지 않는다
 - `nextQuestionId` 가 바로 다음 내 글의 번호다
 - 다른 실행의 답은 나오지 않는다
 
