@@ -39,6 +39,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -160,7 +161,8 @@ class BrowserLoginRequester implements BrowserLoginRequests {
 
     /**
      * 그 대화에서 같은 사이트의 열린 로그인 카드다. 이어 간 실행이 같은 로그인 화면을 다시 만나도 카드를 하나로 둔다(in-chat-login 설계 「PR1 에이전트 도구의
-     * 로그인 신호」). 같은 탭이면 바로 맞고, 다른 탭이면 그 카드의 탭을 지금 읽어 등록 도메인이 같을 때만 맞는다. 탭이 없어진 카드는 이어받지 않는다.
+     * 로그인 신호」). 같은 탭이면 바로 맞고, 다른 탭이면 그 카드의 탭을 지금 읽어 등록 도메인이 같을 때만 맞는다. 탭이 없어진 카드는 이어받지 않는다. 어느
+     * 쪽이든 카드가 이미 다른 사이트에 로그인하는 중이면 맞지 않는다. 같은 탭이 그사이 다른 사이트의 로그인 화면으로 옮겨 갔을 때다.
      */
     private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, String tabId, String knownSite) {
         List<ConnectorAction> open = actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)
@@ -169,15 +171,16 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         if (open.isEmpty()) {
             return Optional.empty();
         }
-        Optional<ConnectorAction> sameTab = open.stream().filter(action -> action.handoff().tab().equals(tabId)).reduce((first, second) -> second);
-        if (sameTab.isPresent()) {
+        Optional<String> site = knownSite.isEmpty() ? site(user.id(), tabId) : Optional.of(knownSite);
+        Predicate<ConnectorAction> sameLogin = action -> site.isEmpty()
+            || logins.site(user.id(), action.publicId()).filter(working -> !working.equals(site.get())).isEmpty();
+        Optional<ConnectorAction> sameTab = open.stream().filter(action -> action.handoff().tab().equals(tabId)).filter(sameLogin)
+            .reduce((first, second) -> second);
+        if (sameTab.isPresent() || site.isEmpty()) {
             return sameTab;
         }
-        Optional<String> site = knownSite.isEmpty() ? site(user.id(), tabId) : Optional.of(knownSite);
-        if (site.isEmpty()) {
-            return Optional.empty();
-        }
-        return open.stream().filter(action -> site(user.id(), action.handoff().tab()).filter(site.get()::equals).isPresent())
+        return open.stream().filter(action -> !action.handoff().tab().equals(tabId))
+            .filter(action -> site(user.id(), action.handoff().tab()).filter(site.get()::equals).isPresent()).filter(sameLogin)
             .reduce((first, second) -> second);
     }
 

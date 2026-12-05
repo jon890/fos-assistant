@@ -252,10 +252,7 @@ public class BrowserLogins {
     }
 
 
-    /**
-     * 다시 로그인이 끝나지 않아 남긴 로그인 탭을 그 넘기기의 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」 의 결과 표). 받은 값은 없어 끝나도 저장하지
-     * 않는다. 이미 기록이 있거나 닫힌 넘기기면 탭을 닫는다.
-     */
+    /** 다시 로그인이 남긴 로그인 탭을 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」). 받은 값이 없어 저장하지 않고, 기록이 있거나 닫혔으면 탭을 닫는다. */
     public void adopt(UUID key, Long userId, Relogin result) {
         if (result.tab() == null) {
             return;
@@ -376,6 +373,12 @@ public class BrowserLogins {
     }
 
 
+    /** 그 넘기기의 카드가 로그인하는 사이트다. 진행 기록이 없거나 아직 사이트를 모르면 빈 값이다. 열린 카드를 이어받을지 정할 때 쓴다. */
+    public Optional<String> site(Long userId, UUID key) {
+        return entry(userId, key).map(entry -> entry.site).filter(site -> site != null && !site.isEmpty());
+    }
+
+
     /** 주인의 진행 기록이다. 승인 카드의 단추와 다시 요청({@link LoginApprovals})이 잠근 뒤 쓴다. */
     Optional<LoginEntry> entry(Long userId, UUID key) {
         return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId));
@@ -410,10 +413,7 @@ public class BrowserLogins {
     }
 
 
-    /**
-     * 로그인 탭을 닫고 잠금을 놓는다. 탭이 없어진 것을 확인하지 못하면 칸에 값이 남았을 수 있어 잠금과 탭 지키기를 쥔 채 다음 점검에서 다시 닫는다
-     * (설계 「실패와 일관성」 의 로그인 잠금의 만료).
-     */
+    /** 로그인 탭을 닫고 잠금을 놓는다. 닫힌 것을 확인하지 못하면 칸에 값이 남았을 수 있어 잠금을 쥔 채 다음 점검에서 다시 닫는다(설계 「실패와 일관성」). */
     private void close(LoginEntry entry, Set<String> clear) {
         if (entry.watch != null) {
             entry.watch.run();

@@ -337,6 +337,23 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("같은 탭의 열린 카드라도 그 카드가 다른 사이트에 로그인하는 중이면 새 줄을 적는다")
+    void sameTabCardOfOtherLoginSiteIsNotReused() {
+        ConnectorAction open = openCard(CONVERSATION, "TAB1");
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
+        when(logins.site(OWNER.id(), open.publicId())).thenReturn(Optional.of("kakao.com"));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
+        when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        assertThat(saved.get().toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
+        verify(actions, never()).touchHandoff(anyLong(), any());
+        verify(logins, never()).adopt(eq(open.publicId()), anyLong(), any());
+    }
+
+
+    @Test
     @DisplayName("열린 로그인 카드가 다른 사이트이거나 다른 대화의 것이면 새 줄을 적는다")
     void openCardOfOtherSiteOrConversationIsNotReused() {
         ConnectorAction otherSite = openCard(CONVERSATION, "TAB0");
