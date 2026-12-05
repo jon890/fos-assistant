@@ -154,6 +154,21 @@ class McpDelegateUserMessageTest {
 
 
     @Test
+    @DisplayName("상한 길이의 지시도 원문 파일 안내를 붙여 맡긴다. 상한은 모델이 쓴 지시로만 잰다")
+    void measuresOnlyTheWrittenTask() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root, "붙여 넣은 이력서");
+        String task = "근".repeat(McpToolService.TASK_MAX_CHARS);
+
+        JsonNode delegated = result(delegate(root, MINE, task, true));
+
+        assertThat(delegated.path("status").asString()).isIn("RUNNING", "SUCCEEDED");
+        assertThat(awaitReceived(1)).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains("사용자가 보낸 글의 원문 파일: ").contains(task));
+    }
+
+
+    @Test
     @DisplayName("그룹 공개 에이전트와 다른 사용자의 에이전트로는 첨부를 만들지 않고, 이미 있어도 경로를 넘기지 않고 거절한다")
     void rejectsTargetsThatCannotReceiveAttachments() throws Exception {
         String root = McpCallSigner.newRoot();

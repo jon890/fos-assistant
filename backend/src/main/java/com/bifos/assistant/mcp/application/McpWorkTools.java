@@ -23,6 +23,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,15 +76,15 @@ public class McpWorkTools {
         if (works.kindOf(origin) != WorkOrigin.WORK) {
             return tools.delegate(caller, agentCode, task, withUserMessage, wait, title);
         }
-        String prefix = "";
+        Map<String, String> handovers = Map.of();
         if (withUserMessage) {
             SentTextHandover sent = handOver(caller, agentCode);
             if (!sent.accepted()) {
                 return handoverFailure(sent);
             }
-            prefix = sent.prefix();
+            handovers = Map.of(agentCode, sent.prefix());
         }
-        WorkCreated created = works.createSingle(caller.user(), origin, keyOf(caller), agentCode, prefix + task, title);
+        WorkCreated created = works.createSingle(caller.user(), origin, keyOf(caller), agentCode, task, title, handovers);
         if (!created.accepted()) {
             return refusal(created);
         }
@@ -108,19 +109,20 @@ public class McpWorkTools {
 
     /** 일 하나를 하위 작업으로 나눠 맡기거나, {@code workId} 의 일에 더하거나 고친다. 일을 만드는 실행만 받는다. */
     public Map<String, Object> delegateSteps(McpCaller caller, List<WorkStep> steps, Long workId, boolean withUserMessage) {
-        List<WorkStep> sent = steps;
+        Map<String, String> handovers = new HashMap<>();
         if (withUserMessage && works.kindOf(caller.originExecution()) == WorkOrigin.WORK) {
-            sent = new ArrayList<>();
             for (WorkStep step : steps) {
+                if (handovers.containsKey(step.agentCode())) {
+                    continue;
+                }
                 SentTextHandover handover = handOver(caller, step.agentCode());
                 if (!handover.accepted()) {
                     return handoverFailure(handover);
                 }
-                sent.add(new WorkStep(step.key(), step.name(), step.agentCode(), handover.prefix() + step.task(),
-                    step.afterKeys(), step.afterSubtasks(), step.replaces()));
+                handovers.put(step.agentCode(), handover.prefix());
             }
         }
-        WorkCreated created = works.create(caller.user(), caller.originExecution(), keyOf(caller), sent, workId);
+        WorkCreated created = works.create(caller.user(), caller.originExecution(), keyOf(caller), steps, workId, handovers);
         if (!created.accepted()) {
             return refusal(created);
         }
