@@ -92,7 +92,12 @@ class WorkTaskCards {
             boolean hasRows = work.stream().anyMatch(line -> !rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).isEmpty()
                 || asksBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(DelegatedAskView::open));
             Instant cardAt = first.queuedAt().plus(cardAfter);
-            if (work.size() < 2 && !hasRows && now.isBefore(cardAt)) {
+            // 하나인 일은 30초 안에 성공했으면 카드로 만들지 않는다. 지금 맡긴 일 카드의 기준(slow)과 같다(스펙 DECISION12).
+            // 실패했거나 결과를 다시 전달해야 하면 카드가 그 사실과 다시 전달 단추를 보인다
+            boolean quick = first.workFinishedAt() != null && first.workFinishedAt().isBefore(cardAt)
+                && work.stream().allMatch(line -> line.status() == SubtaskStatus.SUCCEEDED)
+                && (byWork.get(first.workId()) == null || !byWork.get(first.workId()).status().retryable());
+            if (work.size() < 2 && !hasRows && (now.isBefore(cardAt) || quick)) {
                 if (first.workFinishedAt() == null) {
                     recheckAt = recheckAt == null || cardAt.isBefore(recheckAt) ? cardAt : recheckAt;
                 }
@@ -123,8 +128,11 @@ class WorkTaskCards {
             lineStates.put(line.subtaskId(), WorkCardState.line(line.status(), previous, needsAction));
         }
         boolean stopped = first.workStoppedAt() != null;
-        boolean summarizing = first.workFinishedAt() != null && !stopped
-            && work.stream().anyMatch(line -> line.status() == SubtaskStatus.SUCCEEDED)
+        boolean answered = first.workFinishedAt() != null && !stopped
+            && work.stream().anyMatch(line -> line.status() == SubtaskStatus.SUCCEEDED);
+        // 묶음 없이 결과를 전했다고 적힌 일은 맡긴 답이 도구 응답으로 받아 갔다(스펙 DECISION25)
+        boolean receivedByAnswer = answered && delivery == null && receivedInTurn(work, runById);
+        boolean summarizing = answered && !receivedByAnswer
             && (delivery == null || delivery.status() == DeliveryStatus.DELIVERING);
         TaskCardState state = WorkCardState.card(lineStates.values(), stopped, summarizing);
         Map<Long, TaskCardProgress> lineProgress = progressOf(work, lineStates, runById);
@@ -150,9 +158,12 @@ class WorkTaskCards {
             lines.add(new SubtaskLineView(line.subtaskId(), line.name(), AgentLabel.of(labels.get(line.agentId())),
                 lineStates.get(line.subtaskId()), lineProgress.get(line.subtaskId()), handoffs, approvals, lineAsks));
         }
-        Long resultExecutionId = state == TaskCardState.SUCCEEDED && delivery != null && delivery.status() == DeliveryStatus.DELIVERED
-            ? delivery.lastAttemptExecutionId()
-            : null;
+        Long resultExecutionId = state != TaskCardState.SUCCEEDED ? null
+            // 다음 turn 이 고쳐 받아 간 일은 처음 맡긴 답이 아니라 받아 간 답이 결과다
+            : receivedByAnswer ? work.stream().map(line -> runById.get(line.currentExecutionId())).filter(Objects::nonNull)
+                .map(AgentExecution::resultReceivedByExecutionId).filter(Objects::nonNull).findFirst().orElse(first.originExecutionId())
+                : delivery != null && delivery.status() == DeliveryStatus.DELIVERED ? delivery.lastAttemptExecutionId()
+                    : null;
         return new TaskCardView(
             null,
             first.originExecutionId(),
@@ -172,6 +183,15 @@ class WorkTaskCards {
             List.of(),
             null,
             cardAsks);
+    }
+
+
+    /** 끝남인 줄의 결과 실행이 모두 전했다고 적혔는가. 실행 줄을 읽지 못한 줄이 있으면 거짓이다. */
+    private static boolean receivedInTurn(List<WorkSubtaskView> work, Map<Long, AgentExecution> runById) {
+        return work.stream()
+            .filter(line -> line.status() == SubtaskStatus.SUCCEEDED)
+            .map(line -> line.currentExecutionId() == null ? null : runById.get(line.currentExecutionId()))
+            .allMatch(run -> run != null && run.resultDeliveredAt() != null);
     }
 
 

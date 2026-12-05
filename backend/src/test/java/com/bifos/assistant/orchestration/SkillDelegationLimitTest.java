@@ -19,6 +19,7 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.application.SkillDelegations;
 import com.bifos.assistant.orchestration.application.dto.SkillDelegationRun;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -50,7 +51,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * 스킬 맡기기도 사용자 동시 실행 한도(ADR-069)로 센다(docs/features/chat/assistant-hub/spec.md 의 REQ10). 맡긴 실행은 turn 자리를 쥐지 않아
- * 따로 세지 않으면 한 사람이 서버 전체 위임 한도까지 채운다. 한도는 2 다.
+ * 따로 세지 않으면 한 사람이 서버 전체 위임 한도까지 채운다. 한도는 2 다. 대화의 스킬 맡기기는 하위 작업 하나인 일이라 자리가 없으면 거절하지 않고 줄을
+ * 선다(docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」).
  */
 @BackendIntegrationTest
 @SmallExecutionLimit
@@ -95,6 +97,9 @@ class SkillDelegationLimitTest {
     @Autowired
     ExecutionEventRepository executionEvents;
 
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
     private final CountDownLatch careerRelease = new CountDownLatch(1);
     private CurrentUser dad;
 
@@ -133,19 +138,21 @@ class SkillDelegationLimitTest {
 
 
     @Test
-    @DisplayName("도는 스킬 맡기기가 사용자 자리를 차지해 한도를 넘는 다음 맡기기는 USER_BUSY 이고 질문을 남기지 않는다")
-    void countsTowardUserLimit() {
+    @DisplayName("도는 스킬 맡기기로 사용자 자리가 차도 다음 맡기기는 거절하지 않고 질문을 남긴 채 줄을 서며, 한도를 넘겨 시작하지 않는다")
+    void queuesWhenUserLimitIsFull() {
         Long conversationId = chat.openRoom(dad).id();
         delegations.delegate(dad, conversationId, "career", TEXT);
         delegations.delegate(dad, conversationId, "career", TEXT);
         long saved = messages.count();
 
-        assertThatThrownBy(() -> delegations.delegate(dad, conversationId, "career", TEXT))
-            .isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException)ex).code())
-            .isEqualTo(ErrorCode.USER_BUSY);
-        assertThat(messages.count()).isEqualTo(saved);
-        assertThat(executions.findAll()).hasSize(2);
+        var third = delegations.delegate(dad, conversationId, "career", TEXT);
+
+        assertThat(third.executionId()).as("자리가 없어 아직 시작하지 않았다").isNull();
+        assertThat(messages.count()).as("질문은 남는다").isEqualTo(saved + 1);
+        assertThat(subtasks.findAll()).hasSize(3);
+        assertThat(executions.findAll().stream().filter(row -> row.status() == ExecutionStatus.RUNNING))
+            .as("사용자 한도 2 를 넘겨 시작하지 않는다")
+            .hasSizeLessThanOrEqualTo(2);
     }
 
 
@@ -183,6 +190,7 @@ class SkillDelegationLimitTest {
 
 
     private void clean() {
+        subtasks.deleteAll();
         executionEvents.deleteAll();
         executions.deleteAll();
         messages.deleteAll();

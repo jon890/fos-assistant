@@ -172,8 +172,7 @@ tasks.register<Test>("archTest") {
     useJUnitPlatform {
         includeTags("architecture")
     }
-    // ArchUnit 이 가져온 클래스를 검사 클래스 사이에 남겨 두어 함께 돌면 기본 512MB 힙을 넘는다.
-    // 2026-12-05 측정: 클래스마다 따로는 통과하고 전체를 함께 돌리면 heap 부족으로 끝났다. test 와 같은 값을 준다.
+    // 운영과 테스트 클래스를 모두 읽어 기본 힙(512MB)으로는 모자란다. test 태스크와 같은 크기다.
     maxHeapSize = "1g"
 }
 

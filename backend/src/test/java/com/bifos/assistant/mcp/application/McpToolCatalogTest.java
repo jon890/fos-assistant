@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
@@ -60,13 +61,13 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class)),
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpTaskKnowledgeRead(null, null, null));
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
             .doesNotHaveDuplicates()
-            .containsExactly("memory_read", "artifact_write", "agent_list", "agent_delegate", "agent_status",
+            .containsExactly("memory_read", "artifact_write", "agent_list", "agent_delegate", "agent_delegate_steps", "agent_status",
                 "agent_stop", "follow_up_propose", McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD,
                 McpContentDraftTools.WRITE, McpContentDraftTools.READ, McpContentDraftTools.IMAGE, McpContentDraftSnapshots.PREVIEW, McpContentDraftSnapshots.SAVE,
                 McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
@@ -83,9 +84,9 @@ class McpToolCatalogTest {
                 "task 에 확인받는 방법(승인 카드, 넘기기 카드)을 정해 적지 않는다",
                 "그 질문을 선택 카드로 묻고, 답을 받으면 그 답을 붙여 같은 에이전트에게 이어서 맡긴다");
         assertThat(description(first, "agent_status"))
-            .contains("결과는 끝나면 자동으로 전달되므로 기다리려고 반복해서 부르지 않는다. 사용자가 진행 상황을 물을 때 한 번 부른다.")
-            .endsWith("먼저 살펴보기에서는 wait_seconds 로 끝나기를 기다린다(최대 20초).");
-        assertThat(description(catalog.tools(), "agent_status")).endsWith("먼저 살펴보기에서는 wait_seconds 로 끝나기를 기다린다(최대 40초).");
+            .contains("결과는 끝나면 자동으로 전달되므로 기다리려고 반복해서 부르지 않는다. 사용자가 진행 상황을 묻거나 맡긴 일을 고치려 할 때 한 번 부른다.")
+            .endsWith("먼저 살펴보기에서는 execution_id 와 wait_seconds 로 끝나기를 기다린다(최대 20초).");
+        assertThat(description(catalog.tools(), "agent_status")).endsWith("먼저 살펴보기에서는 execution_id 와 wait_seconds 로 끝나기를 기다린다(최대 40초).");
     }
 
 
@@ -100,7 +101,7 @@ class McpToolCatalogTest {
         assertThat(description(catalog.tools(), "agent_delegate")).contains("끝날 때까지 기다리지 않는다.");
         assertThat(description(catalog.tools(), "agent_delegate"))
             .contains("최대 120초까지 결과를 기다려 output 으로 함께 돌려주므로")
-            .contains("status 가 RUNNING 이면 note 를 따른다.");
+            .contains("status 가 끝나지 않은 상태면 note 를 따른다.");
     }
 
 
@@ -137,7 +138,7 @@ class McpToolCatalogTest {
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpKnowledgeTools(null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class)),
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null, null, null, mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), mock(BrowserOwnedSites.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpTaskKnowledgeRead(null, null, null));
     }
 

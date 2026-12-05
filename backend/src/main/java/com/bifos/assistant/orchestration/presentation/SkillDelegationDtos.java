@@ -28,7 +28,7 @@ public final class SkillDelegationDtos {
         @NotBlank @Size(max = 8000) String text) {
     }
 
-    /** 맡긴 대화와 실행이다. 결과는 대화의 깨우기가 따로 전한다. */
+    /** 맡긴 대화와 실행이다. 실행은 줄을 서 아직 시작하지 않았으면 null 이다. 결과는 일의 결과 답이 따로 전한다. */
     public record SkillDelegationResponse(UUID conversationId, Long executionId) {
 
         public static SkillDelegationResponse from(SkillDelegationStarted started) {

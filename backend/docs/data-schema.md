@@ -683,6 +683,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`unattended` 는 사람이 없는 실행인지다.** 예약 작업 turn, 먼저 살펴보기 turn, 사람이 없는 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. turn 을 열어 줄을 만든 직후 Hermes 에 보내기 전에 적고 바꾸지 않는다. 엔티티에 칸이 없고 `AgentExecutionRepository` 의 쿼리로만 읽고 쓴다. 다른 흐름의 엔티티 저장이 이 값을 덮지 않게 한다. 도구 판정이 `attended_only` 도구를 거절할 때 트리 루트 줄의 이 값을 본다([ADR-20261110 / naver-shopping-connector](../../docs/adr/ADR-20261110-naver-shopping-connector.md)).
 `CheckTrigger.unattended()` 와 이름이 같지만 뜻이 다르다. 그 값은 단추로 연 살펴보기(`MANUAL`)를 거짓으로 두고, 이 칸은 살펴보기 turn 을 모두 참으로 둔다. 이 칸이 생기기 전의 줄은 거짓이다.
 
+**`login_judge` 는 로그인 화면 판단 실행인지다.** Control Plane 이 정한 session(`login-judge-` 로 시작)으로 도는 대화 없는 실행이고, 줄을 만든 뒤 Hermes 에 보내기 전에 참으로 적고 바꾸지 않는다. 도구 판정은 이 값이 참인 줄의 session 에서 온 도구 호출을 줄의 상태와 상관없이 거절한다. **`judge_purged_at` 은 그 판단 실행의 Hermes session 과 기록 파일, 요청 덤프를 지운 때다.** 비어 있는 끝난 판단 줄은 점검이 다시 지운다. 두 칸 모두 실행 엔티티에 칸이 없고 같은 테이블의 읽기 전용 모양 `LoginJudgeMark` 와 `LoginJudgeExecutionRepository` 의 쿼리로만 읽고 쓴다. 뜻과 흐름은 [in-chat-login 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 판단 호출" 과 "실패와 일관성" 이 갖는다.
+
 **`task_outcome` 과 `task_ended_at` 은 사 달라고 맡긴 구매 일 하나의 판정이다.** 그 일의 첫 turn 루트 실행 줄에만 있다. 판정 작업(`quality.taskoutcome` 의 `TaskOutcomeJob`)이 일이 끝나고 하루가 지난 뒤 두 칸이 비어 있을 때만 조건부 UPDATE 로 한 번 적고 엔티티 저장은 덮지 않는다(`insertable = false, updatable = false`).
 
 - `task_outcome` 은 JSON 글(`VARCHAR(1024)`)이다. 모양은 `{v, connector, outcome, tokens, executionCount, toolBlocked, workaroundDone, playbook, endedAt}` 이고 뜻과 판정 표는 [작업 지식 설계](../../docs/features/memory/task-knowledge/design.md) 의 "구매 일 판정(PR1)" 이 갖는다. H2 에 JSON 함수가 없어 JSON 타입과 생성 컬럼을 쓰지 않는다

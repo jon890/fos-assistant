@@ -30,7 +30,11 @@ class HandoffSiteNames {
         if (!ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId())) {
             return handoffs.titleOf(action);
         }
-        return ServiceConnectArgs.of(action).map(ServiceConnectArgs::site).filter(site -> !site.isBlank())
+        Optional<ServiceConnectArgs> args = ServiceConnectArgs.of(action);
+        if (args.filter(ServiceConnectArgs::forPlugin).isPresent()) {
+            return handoffs.titleOf(args.get().connector());
+        }
+        return args.map(ServiceConnectArgs::site).filter(site -> !site.isBlank())
             .or(() -> tabSite(action))
             .map(LoginSites::name)
             .orElseGet(() -> handoffs.titleOf(action));
