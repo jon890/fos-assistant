@@ -421,7 +421,7 @@ PR1-3 이 상한에 가까워 plan 이 도구 켜기와 문서를 뗐고, 구현
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | architecture | PR1-1 이 backend ADR 을 새로 쓰고 ADR-20261204 / agent-boundary(옛 ADR-017)의 "workflow engine 이 되지 않는다" 를 부분 대체로 적는다. 스펙 DECISION10 이 비서를 다시 부르지 않고 저절로 시작하기를 골라 생긴 결정이다 | 이 설계의 "차례 정하기", 코드 |
+| Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | architecture | PR1-1 이 backend ADR 을 새로 쓰고 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md)(옛 ADR-017)의 "workflow engine 이 되지 않는다" 를 부분 대체로 적는다. 스펙 DECISION10 이 비서를 다시 부르지 않고 저절로 시작하기를 골라 생긴 결정이다 | 이 설계의 "차례 정하기", 코드 |
 | 맡긴 일의 결과는 일 하나가 모두 끝났을 때 결과 답 하나로 전한다 | architecture | PR1-3 이 [ADR-20261204 / work-result-answer](../../../../backend/docs/adr/ADR-20261204-work-result-answer.md) 를 쓰고 [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 과 ADR-075 를 부분 대체로 적었다. [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 의 부분 대체는 맡긴 답의 기다림을 바꾸는 PR1-5 가 적는다 | 이 설계의 "일 하나의 결과 답" |
 | 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | architecture | PR3 이 ADR 을 새로 쓴다. 판정 자리와 메모리 줄, 짧게 기다리는 도구를 고른 까닭과 같은 profile 호출이 뒤에 서는 위험, 차례(5분)와 로그인 탭(10분)이 따로인 까닭을 남긴다. [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 사람 잠금은 그대로이고 차례 줄 밖이다 | 이 설계의 "브라우저 차례(PR3)" |
 | 비서 답의 로그인을 마치면 사용자 메시지 없이 같은 답이 이어진다 | architecture | 필요 없음. 지금 읽기 전용 대화가 쓰는 서버 이어 가기 길을 모든 대화로 넓히는 것이고 새 경계나 계약을 만들지 않는다 | [대화 안 로그인](../../browser/in-chat-login/README.md) |
