@@ -303,9 +303,7 @@ public class Memory extends CreatedAtEntity {
 
     /** 사람이 화면에서 정한 자동 보관 허락 표시를 적는다. null 이면 지금 값을 그대로 둔다. */
     public Memory withArchivable(Boolean value) {
-        if (value != null) {
-            archivable = value;
-        }
+        archivable = value == null ? archivable : value;
         return this;
     }
 
@@ -322,6 +320,14 @@ public class Memory extends CreatedAtEntity {
     /** 사람이 물린다. 주입되지 않는다. */
     public void reject(Instant at) {
         status = MemoryStatus.REJECTED;
+        updatedAt = at;
+    }
+
+
+    /** 대화의 기억 지우기가 지우기 대기로 바꾸거나 되돌린다. 버전을 올려 앞선 되돌리기와 열어 둔 화면의 쓰기가 버전 검사에 걸린다. */
+    public void changeStatus(MemoryStatus next, Instant at) {
+        status = next;
+        revision += 1;
         updatedAt = at;
     }
 
@@ -458,15 +464,9 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /**
-     * 제안 중복 키를 주인 key 의 HMAC 으로 바꿔 적는다. 비어 있던 줄은 그대로 둔다(ADR-20261103 / memory-sensitivity-removal).
-     *
-     * @param dedupKey 새 키. 같은 키를 이미 다른 줄이 가졌으면 null 로 비운다
-     */
+    /** 제안 중복 키를 주인 key 의 HMAC 으로 바꿔 적는다. 비어 있던 줄은 그대로 둔다. 같은 키를 다른 줄이 가졌으면 null 이다(ADR-20261103 / memory-sensitivity-removal). */
     public void rekeyProposalDedup(String dedupKey) {
-        if (proposalDedupKey != null) {
-            proposalDedupKey = dedupKey;
-        }
+        proposalDedupKey = proposalDedupKey == null ? null : dedupKey;
     }
 
 

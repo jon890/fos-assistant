@@ -59,6 +59,7 @@ public class MemoryCaptureService {
     private final MemoryRevisionRepository revisions;
     private final MemoryCaptureRepository captures;
     private final MemoryReplacements replacements;
+    private final MemoryForgetting forgetting;
     private final DecisionFeedbackRecorder feedback;
     private final Clock clock;
 
@@ -73,7 +74,7 @@ public class MemoryCaptureService {
         if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
             return MemoryRememberResult.of(MemoryRememberOutcome.SECRET_REFUSED);
         }
-        if (captures.countByExecutionId(request.executionId()) >= PER_EXECUTION_MAX) {
+        if (captures.countByExecutionIdAndKindNotIn(request.executionId(), MemoryForgetting.KINDS) >= PER_EXECUTION_MAX) {
             return MemoryRememberResult.of(MemoryRememberOutcome.TOO_MANY);
         }
         if (request.memoryId() != null) {
@@ -103,6 +104,12 @@ public class MemoryCaptureService {
         // 본문을 먼저 읽으면 뒤에 잠가도 관리 중인 옛 값이 남는다. 번호만 찾고 처음 읽을 때 잠근다.
         Optional<Memory> existing = memories.findIdByProposalDedupKey(dedupKey).flatMap(memories::findByIdForUpdate)
             .filter(memory -> dedupKey.equals(memory.proposalDedupKey()));
+        if (existing.isPresent() && existing.get().status() == MemoryStatus.FORGOTTEN) {
+            // 대화에서 지운 같은 글은 지우기를 먼저 확정하고 새로 만든다. 사용자가 다시 기억해 달라고 한 것이다
+            forgetting.settle(existing.get().id());
+            memories.flush();
+            existing = Optional.empty();
+        }
         if (existing.isPresent() && existing.get().status() != MemoryStatus.REJECTED) {
             return existingOutcome(user, existing.get(), request);
         }
@@ -196,10 +203,15 @@ public class MemoryCaptureService {
         if (capture.undone()) {
             return;
         }
+        if (!MemoryCaptureKind.forgetting(capture.kind())
+            && memories.findById(capture.memoryId()).filter(row -> row.status() == MemoryStatus.FORGOTTEN).isPresent()) {
+            throw conflict("the memory was forgotten after it was remembered");
+        }
         switch (capture.kind()) {
             case PROPOSED -> throw conflict("a proposal is decided, not undone");
             case CREATED -> removeCreated(user, capture);
             case UPDATED, ARCHIVED -> restore(user, capture);
+            case FORGOTTEN, FORGOTTEN_PART -> forgetting.undo(user, capture);
         }
         capture.undo(clock.instant());
         captures.save(capture);

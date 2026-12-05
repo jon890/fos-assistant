@@ -12,6 +12,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -89,16 +90,32 @@ class MemoryRevisionWriter {
 
 
     /**
+     * 지금 값을 그 까닭의 revision 으로 남기고 낸다. 대화의 기억 지우기가 지우기 대기, 되돌리기, 확정 때 쓴다.
+     *
+     * @param changedBy 바꾼 사람. 시간 정리처럼 사람이 없으면 null 이다
+     * @param at 남길 시각. 지운 때 표시와 맞추려고 부르는 쪽이 정한다
+     */
+    MemoryRevision record(Long changedBy, Memory memory, MemoryChangeType changeType, Instant at) {
+        return saveRevision(memory, changeType, changedBy, at);
+    }
+
+
+    private void saveRevision(Memory memory, MemoryChangeType changeType, CurrentUser user) {
+        saveRevision(memory, changeType, user.id(), clock.instant());
+    }
+
+
+    /**
      * 지금 값을 revision 으로 남긴다. 지금 줄이 데이터 key 의 암호문이면 같은 AAD 라 그대로 옮긴다. 아직 이관하지 않은 줄이면 revision 은
      * 주인 데이터 key 로 암호화해 남긴다.
      */
-    private void saveRevision(Memory memory, MemoryChangeType changeType, CurrentUser user) {
-        MemoryRevision revision = MemoryRevision.of(memory, changeType, user.id(), null, clock.instant());
+    private MemoryRevision saveRevision(Memory memory, MemoryChangeType changeType, Long changedBy, Instant at) {
+        MemoryRevision revision = MemoryRevision.of(memory, changeType, changedBy, null, at);
         if (memory.dataKeyId() == null && memory.readable()) {
             texts.seal(revision.stored(), memory.title(), memory.content(), memory.storedSummary() == null ? null : memory.summary())
                 .ifPresent(revision::seal);
         }
-        revisions.save(revision);
+        return revisions.save(revision);
     }
 
 

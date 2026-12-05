@@ -116,6 +116,10 @@ public class MemoryRevision implements Persistable<MemoryRevisionId> {
     @Column(name = "changed_at", nullable = false)
     private Instant changedAt;
 
+    /** 대화의 기억 지우기가 이 버전의 값을 지운 때다. 확정되면 제목과 본문이 빈 값이 된다. 지우지 않았으면 null 이다. */
+    @Column(name = "erased_at")
+    private Instant erasedAt;
+
     /** 데이터베이스에 있는 판이다. 읽어 왔거나 방금 넣었을 때 참이 된다. */
     @Transient
     private boolean persisted;
@@ -167,6 +171,12 @@ public class MemoryRevision implements Persistable<MemoryRevisionId> {
     /** 그 revision 의 요약이다. 없거나 풀지 못하면 빈 글이다. */
     public String summary() {
         return opened().map(MemoryText::summary).orElse("");
+    }
+
+
+    /** 지운 값을 확정해 제목과 본문이 빈 값이 된 버전인가. 되돌릴 값이 없다. */
+    public boolean blanked() {
+        return erasedAt != null && storedContent.isEmpty();
     }
 
 

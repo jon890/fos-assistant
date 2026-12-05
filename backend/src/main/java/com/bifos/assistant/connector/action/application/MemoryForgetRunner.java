@@ -42,6 +42,8 @@ class MemoryForgetRunner implements ControlPlaneActionRunner {
             case CHANGED -> ControlPlaneActionOutcome.failed(
                 "「" + title + "」 기억이 그 사이 바뀌어 지우지 않았어요. 지우려면 다시 요청해 주세요");
             case GONE -> ControlPlaneActionOutcome.failed("「" + title + "」 기억이 이미 없거나 지울 수 없어 그대로 뒀어요");
+            // 바로 지우기의 결과는 이 카드 경로가 내지 않는다. 카드 경로는 다음 단계에서 지운다
+            default -> ControlPlaneActionOutcome.failed("「" + title + "」 기억이 이미 없거나 지울 수 없어 그대로 뒀어요");
         };
     }
 }

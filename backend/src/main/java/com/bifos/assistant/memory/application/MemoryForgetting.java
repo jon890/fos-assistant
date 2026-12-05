@@ -1,58 +1,276 @@
 package com.bifos.assistant.memory.application;
 
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryForgetOutcome;
+import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.entity.MemoryRevision;
+import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 에이전트가 청한 기억 지우기의 대상을 정하고, 사용자가 승인하면 지운다(서비스 개념 스펙 REQ13).
+ * 대화의 기억 지우기를 한다. 지운 줄은 바로 지우지 않고 지우기 대기({@code FORGOTTEN})로 두었다가, 같은 대화의 다음 메시지나 24시간 뒤 확정해 줄과
+ * 이력의 값을 지운다. 계약은 {@code docs/features/memory/memory-capture-rules/design.md} 의 「바로 지우기와 되돌리기」 가 갖는다.
  *
- * <p>대상은 기억 화면의 「알고 있는 것」({@code ACCEPTED})과 「검토할 기억」({@code PROPOSED})이다. 문서와 출처 원문은 다루지 않는다
- * (스펙 DECISION25). 권한은 화면의 지우기와 같다. 개인 기억은 주인만, 그룹 기억은 {@code ADMIN} 만 지운다.
+ * <p>대상은 요청자의 쓰는 중 주제 문서다. 받는 조건(사람이 보낸 turn, 질문 원문의 지우라는 말)은 부르는 쪽이 본다. 지우기, 되돌리기, 확정은 그 줄을
+ * 쓰기 잠금으로 읽고 한 트랜잭션에서 버전 기록과 함께 바꾼다. 확정은 다시 불러도 결과가 같다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MemoryForgetting {
+    /** 대화의 지우기 기록 종류다. */
+    public static final Set<MemoryCaptureKind> KINDS = Set.of(MemoryCaptureKind.FORGOTTEN, MemoryCaptureKind.FORGOTTEN_PART);
+    /** 되돌리기 시간이다. 그 안에도 같은 대화에 메시지를 보내면 끝난다(설계 DECISION6). */
+    public static final Duration UNDO_WINDOW = Duration.ofHours(24);
+    /** 메시지 뒤 확정이 훑는 기록의 나이다. 더 오래된 기록은 시간 정리가 이미 확정했다. */
+    private static final Duration SCAN_WINDOW = UNDO_WINDOW.plusHours(1);
+
     private final MemoryRepository memories;
+    private final MemoryRevisionRepository revisions;
+    private final MemoryCaptureRepository captures;
     private final MemoryRevisionWriter revisionWriter;
+    private final MemoryVectorCache vectorCache;
+    private final LaterUserMessages laterMessages;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
 
 
     /**
-     * 지우기를 청할 수 있는 항목을 읽는다. 승인 카드를 띄우기 전에 부른다.
+     * 요청자의 주제 문서 하나를 지운다. 남길 본문이 없으면 통째로 지우기 대기로 바꾸고, 있으면 그 본문과 요약으로 고친다. 두 경우 모두 그 문서의 지금까지 모든
+     * 버전에 지운 때를 적고 지우기 기록을 남긴다.
+     *
+     * @param access 그 실행이 받는 collection. 받지 않는 문서는 지우지 않는다
+     * @param remainingContent 일부만 지울 때 남길 본문. 통째로 지우면 null 이다
+     * @param remainingSummary 일부만 지울 때 남길 요약. null 이면 요약을 비운다. 지운 값이 요약에 남지 않게 한다
+     */
+    @Transactional
+    public MemoryForgetOutcome forget(
+        CurrentUser user,
+        MemoryAccess access,
+        Long memoryId,
+        String remainingContent,
+        String remainingSummary,
+        Long executionId,
+        Long conversationId,
+        boolean externalRead) {
+        Optional<Memory> found = memories.findByIdForUpdate(memoryId).filter(memory -> memory.isReadableBy(user.id(), user.groupId()));
+        if (found.isEmpty() || !topicDocument(found.get())) {
+            return MemoryForgetOutcome.NOT_FOUND;
+        }
+        Memory memory = found.get();
+        if (memory.scope() == MemoryScope.GROUP) {
+            return MemoryForgetOutcome.GROUP;
+        }
+        if (!access.allows(memory.collection())) {
+            return MemoryForgetOutcome.NOT_READABLE;
+        }
+        int base = memory.revision();
+        Instant at = now();
+        MemoryCaptureKind kind;
+        if (remainingContent == null) {
+            List<Long> older = memories.findIdsSupersededByMemory(memory.id());
+            toForgotten(user.id(), memory, at);
+            older.forEach(id -> memories.findByIdForUpdate(id)
+                .filter(row -> row.status() == MemoryStatus.ACCEPTED)
+                .ifPresent(row -> toForgotten(user.id(), row, at)));
+            kind = MemoryCaptureKind.FORGOTTEN;
+        } else {
+            String summary = memory.entryType() == MemoryEntryType.MEMORY && remainingSummary != null ? remainingSummary : "";
+            if (MemorySecrets.present(memory.title(), remainingContent, summary)) {
+                return MemoryForgetOutcome.SECRET_REFUSED;
+            }
+            if (!memory.readable()) {
+                return MemoryForgetOutcome.ENCRYPTION_UNAVAILABLE;
+            }
+            if (remainingContent.equals(memory.content()) && summary.equals(memory.summary())) {
+                return MemoryForgetOutcome.UNCHANGED;
+            }
+            try {
+                revisionWriter.revise(user, memory, remainingContent, summary, memory.retrieval());
+            } catch (ApiException ex) {
+                if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
+                    return MemoryForgetOutcome.ENCRYPTION_UNAVAILABLE;
+                }
+                throw ex;
+            }
+            kind = MemoryCaptureKind.FORGOTTEN_PART;
+        }
+        // 고친 버전의 changed_at 과 같은 시각을 지운 때로 적는다. 되돌리기가 이 시각의 표시만 비운다
+        Instant erasedAt = revisions.findById(new MemoryRevisionId(memory.id(), base)).map(MemoryRevision::changedAt).orElse(at);
+        revisions.markErased(memory.id(), erasedAt);
+        captures.save(MemoryCapture.of(memory.id(), user.id(), conversationId, executionId, kind, base, null, externalRead));
+        log.info("memory forgotten userId={} memoryId={} executionId={} kind={}", user.id(), memory.id(), executionId, kind);
+        return kind == MemoryCaptureKind.FORGOTTEN ? MemoryForgetOutcome.FORGOTTEN : MemoryForgetOutcome.FORGOTTEN_PART;
+    }
+
+
+    /**
+     * 지우기 기록 하나를 되돌린다. 통째로 지운 줄은 다시 쓰는 중으로, 일부 지운 줄은 지우기 전 버전으로 돌리고 이번 지우기의 표시만 비운다. 확정 여부가 아니라
+     * 메시지 시각과 24시간으로 되돌릴 수 있는지 정한다.
+     *
+     * @throws ApiException 되돌리기 시간이 지났거나, 그 뒤에 바뀌었거나, 이미 확정됐으면 MEMORY_REVISION_CONFLICT
+     */
+    @Transactional
+    public void undo(CurrentUser user, MemoryCapture capture) {
+        if (!undoable(capture, clock.instant())) {
+            throw conflict("the forget can no longer be undone");
+        }
+        Memory memory = memories.findByIdForUpdate(capture.memoryId())
+            .filter(row -> row.scope() == MemoryScope.USER && Objects.equals(row.ownerUserId(), user.id()))
+            .orElseThrow(() -> conflict("the forgotten memory is gone for good"));
+        int base = capture.baseRevision();
+        MemoryRevision before = revisions.findById(new MemoryRevisionId(memory.id(), base))
+            .orElseThrow(() -> conflict("the previous revision is missing"));
+        if (memory.revision() != base + 1) {
+            throw conflict(memory.status() == MemoryStatus.FORGOTTEN ? "the forgotten memory has changed" : "the memory has changed after it was forgotten");
+        }
+        Instant at = before.changedAt();
+        if (capture.kind() == MemoryCaptureKind.FORGOTTEN) {
+            if (memory.status() != MemoryStatus.FORGOTTEN) {
+                throw conflict("the memory is not waiting to be forgotten");
+            }
+            List<Long> older = memories.findIdsSupersededByMemory(memory.id());
+            restore(user.id(), memory, at);
+            older.forEach(id -> memories.findByIdForUpdate(id)
+                .filter(row -> row.status() == MemoryStatus.FORGOTTEN)
+                .ifPresent(row -> restore(user.id(), row, at)));
+        } else {
+            if (before.blanked() || !before.readable()) {
+                throw conflict("the previous revision cannot be restored");
+            }
+            revisionWriter.revise(user, memory, before.content(), before.summary(), before.retrieval());
+            revisions.unmarkErased(memory.id(), at);
+        }
+        log.info("memory forget undone userId={} memoryId={} kind={}", user.id(), memory.id(), capture.kind());
+    }
+
+
+    /** 지우기 기록을 아직 되돌릴 수 있는가. 되돌리지 않았고, 24시간 안이고, 같은 대화에 그 뒤 사용자 메시지가 없다. */
+    public boolean undoable(MemoryCapture capture, Instant now) {
+        if (!MemoryCaptureKind.forgetting(capture.kind()) || capture.undone() || capture.createdAt() == null) {
+            return false;
+        }
+        if (!now.isBefore(capture.createdAt().plus(UNDO_WINDOW))) {
+            return false;
+        }
+        return capture.conversationId() == null || !laterMessages.sentAfter(capture.userId(), capture.conversationId(), capture.createdAt());
+    }
+
+
+    /**
+     * 그 기억의 지우기를 확정한다. 지우기 대기 줄이면 값 없는 마지막 버전을 남기고 줄과 함께 대기로 바꾼 옛 대체 줄을 지운다. 그 밖이면 지운 때가 적힌 버전의
+     * 값만 지운다. 다시 불러도 결과가 같고, 부르는 쪽의 트랜잭션이 있으면 그 안에서 돈다.
+     */
+    public void settle(Long memoryId) {
+        transactions.executeWithoutResult(status -> {
+            Optional<Memory> found = memories.findByIdForUpdate(memoryId);
+            if (found.isPresent() && found.get().status() == MemoryStatus.FORGOTTEN) {
+                Instant at = now();
+                for (Long older : memories.findIdsSupersededByMemory(memoryId)) {
+                    memories.findByIdForUpdate(older).filter(row -> row.status() == MemoryStatus.FORGOTTEN).ifPresent(row -> erase(row, at));
+                }
+                erase(memories.findByIdForUpdate(memoryId).orElseThrow(), at);
+                return;
+            }
+            revisions.blankErased(memoryId);
+        });
+    }
+
+
+    /** 그 대화에서 그 사용자의 되돌리지 않은 지우기 가운데 그 뒤 메시지가 있는 것을 확정한다. 사용자 메시지를 저장한 트랜잭션이 끝난 뒤 부른다. */
+    public void settleCaptured(Long userId, Long conversationId) {
+        Instant now = clock.instant();
+        captures.findByUserIdAndConversationIdAndKindInAndUndoneAtIsNullAndCreatedAtAfter(userId, conversationId, KINDS, now.minus(SCAN_WINDOW))
+            .stream()
+            .filter(capture -> !undoable(capture, now))
+            .map(MemoryCapture::memoryId)
+            .distinct()
+            .forEach(this::settleQuietly);
+    }
+
+
+    /**
+     * 한 시간마다 되돌리기 시간이 끝난 지우기를 확정한다. 24시간이 지난 대기 줄과 지운 값이 남은 버전, 그리고 그 뒤 메시지가 있는 지우기다. 메시지를 남기는 경로
+     * 가운데 확정을 부르지 않는 것도 여기서 덮는다.
+     */
+    @Scheduled(cron = "0 17 * * * *")
+    public void settleExpired() {
+        Instant now = clock.instant();
+        Instant before = now.minus(UNDO_WINDOW);
+        Set<Long> ids = new LinkedHashSet<>(memories.findForgottenIdsBefore(before));
+        ids.addAll(revisions.findErasedPendingMemoryIds(before));
+        captures.findByKindInAndUndoneAtIsNullAndCreatedAtAfter(KINDS, now.minus(SCAN_WINDOW)).stream()
+            .filter(capture -> !undoable(capture, now))
+            .map(MemoryCapture::memoryId)
+            .forEach(ids::add);
+        ids.forEach(this::settleQuietly);
+        if (!ids.isEmpty()) {
+            log.info("memory forgets settled count={}", ids.size());
+        }
+    }
+
+
+    /** 그 사용자들의 지우기 대기와 지운 값이 남은 버전을 모두 바로 확정하고 확정한 기억 수를 낸다. 직전 이미지로 되돌리기 전에 관리자가 부른다. */
+    public int settleUsers(Collection<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return 0;
+        }
+        Set<Long> ids = new LinkedHashSet<>(memories.findForgottenIdsOf(userIds));
+        ids.addAll(revisions.findErasedPendingMemoryIdsOf(userIds));
+        ids.forEach(this::settle);
+        return ids.size();
+    }
+
+
+    /**
+     * 승인 카드가 띄울 지우기 대상을 읽는다. 승인 카드 코드와 함께 지운다.
      *
      * @throws ApiException 없거나 남의 것이거나 문서면 MEMORY_NOT_FOUND, 그룹 기억인데 관리자가 아니면 FORBIDDEN
      */
     @Transactional(readOnly = true)
     public Memory target(CurrentUser user, Long id) {
         Memory memory = memories.findById(id).filter(found -> listed(user, found)).orElseThrow(MemoryForgetting::notFound);
-        if (!writable(user, memory)) {
+        if (memory.scope() == MemoryScope.GROUP && !user.isAdmin()) {
             throw new ApiException(ErrorCode.FORBIDDEN, "this action is limited to the group admin");
         }
         return memory;
     }
 
 
-    /**
-     * 승인한 지우기를 한다. 화면의 지우기처럼 마지막 값을 버전으로 남기고 줄을 지운다.
-     *
-     * <p>승인 줄을 잠근 트랜잭션 안에서 돈다. 예외를 내면 그 트랜잭션이 되돌림으로 표시되므로, 그 사이 없어졌거나 권한이 바뀐 항목과
-     * 카드를 띄운 뒤 고친 항목은 결과로 답한다.
-     *
-     * @param expectedRevision 카드에 보인 내용의 버전. 지금 버전과 다르면 사용자가 본 것과 지울 것이 달라 지우지 않는다
-     */
+    /** 승인한 지우기를 한다. 승인 카드 코드와 함께 지운다. */
     @Transactional
     public MemoryForgetOutcome forget(CurrentUser user, Long id, int expectedRevision) {
-        Optional<Memory> found = memories.findByIdForUpdate(id).filter(memory -> listed(user, memory) && writable(user, memory));
+        Optional<Memory> found = memories.findByIdForUpdate(id)
+            .filter(memory -> listed(user, memory) && (memory.scope() != MemoryScope.GROUP || user.isAdmin()));
         if (found.isEmpty()) {
             return MemoryForgetOutcome.GONE;
         }
@@ -69,16 +287,66 @@ public class MemoryForgetting {
     private static boolean listed(CurrentUser user, Memory memory) {
         return memory.isReadableBy(user.id(), user.groupId())
             && memory.entryType() == MemoryEntryType.MEMORY
-            && memory.status() != MemoryStatus.REJECTED;
+            && (memory.status() == MemoryStatus.ACCEPTED || memory.status() == MemoryStatus.PROPOSED);
     }
 
 
-    private static boolean writable(CurrentUser user, Memory memory) {
-        return memory.scope() != MemoryScope.GROUP || user.isAdmin();
+    /** 쓰는 중 주제 문서인가. 기억 항목이거나 문서이고, 받아들였고, 대체되지 않았다. 출처 원문과 제안, 거절, 대기 줄은 아니다. */
+    private static boolean topicDocument(Memory memory) {
+        return memory.status() == MemoryStatus.ACCEPTED
+            && memory.supersededByMemoryId() == null
+            && (memory.entryType() == MemoryEntryType.MEMORY || memory.entryType() == MemoryEntryType.DOCUMENT);
+    }
+
+
+    private void toForgotten(Long userId, Memory memory, Instant at) {
+        revisionWriter.record(userId, memory, MemoryChangeType.FORGOTTEN, at);
+        memory.changeStatus(MemoryStatus.FORGOTTEN, at);
+        memories.saveAndFlush(memory);
+        revisions.markErased(memory.id(), at);
+    }
+
+
+    private void restore(Long userId, Memory memory, Instant at) {
+        revisionWriter.record(userId, memory, MemoryChangeType.UPDATED, now());
+        memory.changeStatus(MemoryStatus.ACCEPTED, now());
+        memories.saveAndFlush(memory);
+        revisions.unmarkErased(memory.id(), at);
+    }
+
+
+    /** 값 없는 마지막 버전을 남기고 줄을 지운다. 벡터는 줄의 칸이라 함께 지워진다. */
+    private void erase(Memory memory, Instant at) {
+        Long id = memory.id();
+        revisionWriter.record(null, memory, MemoryChangeType.DELETED, at);
+        revisions.markErased(id, at);
+        revisions.blankErased(id);
+        vectorCache.evict(id);
+        memories.deleteAllByIds(List.of(id));
+    }
+
+
+    private void settleQuietly(Long memoryId) {
+        try {
+            settle(memoryId);
+        } catch (RuntimeException ex) {
+            log.warn("memory forget settle failed memoryId={} kind={}", memoryId, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 버전 기록의 시각 칸(DATETIME(6))과 같은 정밀도다. 지운 때 표시를 시각으로 다시 찾으므로 저장 전후 값이 같아야 한다. */
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
 
     private static ApiException notFound() {
         return new ApiException(ErrorCode.MEMORY_NOT_FOUND, "no such memory");
+    }
+
+
+    private static ApiException conflict(String message) {
+        return new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, message);
     }
 }

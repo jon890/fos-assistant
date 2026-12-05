@@ -408,7 +408,7 @@ public class MemoryService {
      */
     private Memory requireWritableForUpdate(CurrentUser user, Long id) {
         Memory memory = memories.findByIdForUpdate(id).orElseThrow(MemoryService::notFound);
-        if (!memory.isReadableBy(user.id(), user.groupId())) {
+        if (!memory.isReadableBy(user.id(), user.groupId()) || memory.status() == MemoryStatus.FORGOTTEN) {
             throw notFound();
         }
         requireWritable(user, memory);
@@ -458,7 +458,7 @@ public class MemoryService {
 
     private Memory requireReadable(CurrentUser user, Long id) {
         Memory memory = memories.findById(id).orElseThrow(MemoryService::notFound);
-        if (!memory.isReadableBy(user.id(), user.groupId())) {
+        if (!memory.isReadableBy(user.id(), user.groupId()) || memory.status() == MemoryStatus.FORGOTTEN) {
             throw notFound();
         }
         return memory;
