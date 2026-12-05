@@ -1,0 +1,232 @@
+"use client";
+
+import { Check, ChevronRight, LoaderCircle } from "lucide-react";
+import { useState, type ComponentProps, type ReactNode } from "react";
+import { cn } from "cn";
+import { Input } from "@/components/ui/input";
+import type { ServiceMark } from "@/lib/service-marks";
+import { ServiceIcon } from "./service-icon";
+
+/*
+ * 로그인 카드(시안 B)의 부품이다. 서비스 색은 카드 틀에 둔 CSS 변수(`--mark`, `--mark-band` 등, `serviceMarkVars`)로 읽는다.
+ * 모양은 docs/features/browser/in-chat-login/design.md 의 「로그인 카드 모양(시안 B)」 이 갖는다.
+ */
+
+/** 서비스 색 단추다. 로그인, 확인, 로그인을 마쳤어요처럼 카드의 주 단추에 쓴다. */
+export const BRAND_BUTTON =
+  "h-12 w-full rounded-xl bg-(--mark) text-base font-bold text-(--mark-fg) hover:bg-(--mark) hover:brightness-95 active:bg-(--mark) focus-visible:ring-(--mark-ring)/40";
+
+/** 카드의 큰 보조 단추다. 간편 로그인과 승인 화면의 단추에 쓴다. */
+export const LARGE_OUTLINE =
+  "h-12 w-full justify-start gap-3 rounded-xl border-border bg-card px-4 text-base font-semibold";
+
+/** 흰 바탕 위 아이콘이다. 머리 띠와 접힌 카드처럼 서비스 색 바탕 위에 둔다. */
+function IconTile({
+  mark,
+  className,
+}: {
+  mark: ServiceMark;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "grid size-13 shrink-0 place-items-center rounded-2xl bg-card shadow-sm",
+        className,
+      )}
+    >
+      <ServiceIcon mark={mark} />
+    </span>
+  );
+}
+
+/** 펼친 카드의 머리 띠다. 서비스 색 바탕에 아이콘, 제목, 작은 줄을 둔다. */
+export function LoginBand({
+  mark,
+  title,
+  sub,
+}: {
+  mark: ServiceMark;
+  title: string;
+  sub?: ReactNode;
+}) {
+  return (
+    <div
+      data-testid="login-card-band"
+      className="relative flex items-center gap-3.5 overflow-hidden bg-(--mark-band) px-4 pt-4.5 pb-4 text-(--mark-band-fg)"
+    >
+      <IconTile mark={mark} />
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate text-lg font-bold">{title}</h3>
+        {sub ? <p className="truncate text-sm opacity-90">{sub}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/** 접힌 카드다. 카드 전체가 서비스 색 단추이고 누르면 펼친다. 아래에 작은 「그만할래요」 를 둔다. */
+export function LoginCollapsed({
+  mark,
+  title,
+  sub,
+  stopLabel,
+  onOpen,
+  onStop,
+}: {
+  mark: ServiceMark;
+  title: string;
+  sub: string;
+  stopLabel: string;
+  onOpen: () => void;
+  onStop: () => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        data-testid="login-card-open"
+        className="flex w-full items-center gap-3.5 rounded-2xl bg-(--mark-band) px-4 py-3.5 text-left text-(--mark-band-fg) shadow-sm transition-[filter] duration-fast outline-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-(--mark-ring)/40"
+        onClick={onOpen}
+      >
+        <IconTile mark={mark} className="size-12" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-lg font-bold">{title}</span>
+          <span className="block truncate text-sm opacity-90">{sub}</span>
+        </span>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card/25">
+          <ChevronRight className="size-5" />
+        </span>
+      </button>
+      <div className="flex justify-center">
+        <FootLink onClick={onStop}>{stopLabel}</FootLink>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 카드 한 줄이다. 끝난 카드(`done`)는 왼쪽 서비스 색 줄과 확인 표시를, 저장한 값으로 로그인하는 중(`busy`)은 서비스 색 바탕과 도는 표시를 그린다.
+ */
+export function LoginLine({
+  mark,
+  title,
+  sub,
+  tone,
+  testId,
+}: {
+  mark: ServiceMark;
+  title: string;
+  sub?: string | null;
+  tone: "done" | "busy";
+  testId?: string;
+}) {
+  const busy = tone === "busy";
+  return (
+    <div
+      data-testid={testId}
+      role={busy ? "status" : undefined}
+      className={cn(
+        "relative flex items-center gap-3.5 overflow-hidden rounded-2xl px-4 py-3.5",
+        busy
+          ? "bg-(--mark-band) text-(--mark-band-fg)"
+          : "border border-border bg-card pl-5",
+      )}
+    >
+      {busy ? null : (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 w-1.5 bg-(--mark)"
+        />
+      )}
+      {busy ? (
+        <IconTile mark={mark} className="size-12" />
+      ) : (
+        <ServiceIcon mark={mark} className="size-8" />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-base font-bold">{title}</p>
+        {sub ? (
+          <p
+            data-testid="login-card-text"
+            className={cn(
+              "text-sm",
+              busy ? "opacity-90" : "text-muted-foreground",
+            )}
+          >
+            {sub}
+          </p>
+        ) : null}
+      </div>
+      {busy ? (
+        <LoaderCircle
+          aria-hidden="true"
+          className="size-6 shrink-0 animate-spin motion-reduce:animate-none"
+        />
+      ) : (
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-soft text-success">
+          <Check aria-hidden="true" className="size-4" />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** 카드 맨 아래의 작은 글 단추다. 「화면에서 직접 할게요」 와 「그만할래요」 에 쓴다. */
+export function FootLink({ className, ...props }: ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "rounded-md px-1 py-1.5 text-sm text-muted-foreground underline decoration-muted-foreground/50 underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/** 「또는」 처럼 가운데 글을 둔 나눔 줄이다. */
+export function Divider({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
+      <span className="h-px flex-1 bg-border" />
+      {children}
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  );
+}
+
+/** 카드의 큰 입력 칸이다. 높이 48px 이상, 글자 16px 이상이다(스펙 DECISION93). */
+export function LoginInput({ className, ...props }: ComponentProps<"input">) {
+  return (
+    <Input
+      className={cn(
+        "h-13 rounded-xl border-input bg-background px-4 text-base md:text-base focus-visible:border-(--mark-ring) focus-visible:ring-(--mark-ring)/25",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/** 비밀번호 칸이다. 오른쪽 「보기」 로 넣은 글자를 잠깐 보인다. 저장한 비밀번호를 다시 보이는 것은 아니다(스펙 DECISION8). */
+export function PasswordInput(props: Omit<ComponentProps<"input">, "type">) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <LoginInput
+        {...props}
+        type={shown ? "text" : "password"}
+        className="pr-20"
+      />
+      <button
+        type="button"
+        aria-pressed={shown}
+        className="absolute inset-y-1.5 right-1.5 rounded-lg px-3 text-sm font-semibold text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        onClick={() => setShown((value) => !value)}
+      >
+        {shown ? "숨기기" : "보기"}
+      </button>
+    </div>
+  );
+}

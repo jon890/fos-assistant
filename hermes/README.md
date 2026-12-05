@@ -42,6 +42,8 @@ plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `defaul
 
 `FOS_ASSISTANT_SANDBOX` 는 JSON object 다. 결정은 [ADR-086](../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), Hermes 의 동작은 [실행 공간](docs/contract/sandbox.md) 이 갖는다.
 
+아래의 `<sandbox_owner>` 는 Control Plane 이 도구 저장마다 보내는 실행 공간 주인 키다. 주인이 있는 비공개 에이전트는 `u<사용자 번호>` 로 그 사용자의 에이전트끼리 한 공간을 쓴다. 그룹 공개 에이전트와 주인 없는 에이전트는 `a<에이전트 번호>` 로 그 에이전트만의 공간을 써서, 그룹 사용자가 주인의 파일을 보지 못한다([ADR-20261203 / open-tool-tiers](../docs/adr/ADR-20261203-open-tool-tiers.md)). plugin 은 키의 모양만 검사하고 두 꼴을 구분하지 않는다. 공개 범위나 주인이 바뀌어 키가 달라지면 Control Plane 이 같은 도구 목록을 새 키로 다시 저장하고, plugin 은 `terminal:` 을 새 키로 다시 써서 새 컨테이너를 쓴다.
+
 | 키 | 필수 | 모양 |
 | --- | --- | --- |
 | `image` | 예 | 실행 공간 이미지. `execute_code` 를 쓰려면 python3 가 있어야 한다 |

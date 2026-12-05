@@ -149,7 +149,8 @@ class WorkTaskCards {
             summarizing,
             delivery == null ? null : new DeliveryRef(delivery.id(), delivery.status().name()),
             lines,
-            List.of());
+            List.of(),
+            null);
     }
 
 

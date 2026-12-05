@@ -396,7 +396,7 @@ test("살펴보기 로그인 카드는 기본 대화에 보이고 완료와 그�
   await expect(cards.first()).toBeInViewport();
   // 카드를 펼친 뒤 화면을 연다
   await cards.first().getByRole("button", { name: "로그인하기" }).click();
-  await cards.first().getByRole("button", { name: "화면 보기" }).click();
+  await cards.first().getByRole("button", { name: "화면에서 직접 할게요" }).click();
   await expect.poll(async () => (await fake.opens()).length).toBeGreaterThan(0);
   await cards.first().getByRole("button", { name: "다 했어요" }).click();
   await expect(cards).toHaveCount(1);

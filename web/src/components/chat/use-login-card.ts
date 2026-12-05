@@ -45,8 +45,10 @@ export function useLoginCard(
   expanded: boolean,
   shared?: LoginShared,
 ) {
-  const { state, sending, setState, setSending, sharedRev } =
-    useLoginShare(shared);
+  const { state, sending, setState, setSending, sharedRev } = useLoginShare(
+    handoffId,
+    shared,
+  );
   const [values, setValues] = useState<LoginValues>({});
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);

@@ -488,6 +488,48 @@ function menuOf(page: Page) {
   return page.getByTestId("task-card").getByRole("button", { name: "맡긴 일 메뉴" });
 }
 
+test("카드 머리는 작업 이름과 N분째를 보이고, 1분마다 다시 그리되 서버를 다시 부르지 않으며, 이름이 없으면 에이전트 이름이다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `두유 주문 ${Date.now()}`);
+  const now = Date.parse("2026-12-04T00:10:00Z");
+  // 시계는 대화를 만든 뒤 고정한다. 2분 30초 전에 시작한 카드는 「2분째」 로 보인다.
+  await page.clock.install({ time: now });
+  const startedAt = new Date(now - 150_000).toISOString();
+  let reads = 0;
+  let cards: unknown[] = [
+    card(executionId, "RUNNING", { startedAt, title: "두유 주문" }),
+  ];
+  await page.route(`**/api/chat/conversations/${conversationId}/tasks`, (route: Route) => {
+    reads += 1;
+    return route.fulfill({ json: { cards, recheckAt: null } });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline.getByTestId("task-card-name")).toHaveText("두유 주문");
+  await expect(inline).not.toContainText("쇼핑 담당에게 맡긴 일");
+  await expect(inline.getByTestId("task-card-state")).toHaveText("진행 중");
+  await expect(inline.getByTestId("task-card-elapsed")).toHaveText("2분째");
+  // 휴대폰 폭에서도 머리가 한 줄 안에 들어 카드가 옆으로 넘치지 않는다.
+  const box = await inline.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box && viewport && box.x + box.width <= viewport.width).toBeTruthy();
+
+  const readsBefore = reads;
+  await page.clock.fastForward(60_000);
+  await expect(inline.getByTestId("task-card-elapsed")).toHaveText("3분째");
+  expect(reads).toBe(readsBefore);
+
+  // 이름 없이 맡긴 카드는 지금처럼 에이전트 이름이고, 끝난 카드에는 지난 시간을 보이지 않는다.
+  cards = [card(executionId, "RUNNING", { startedAt })];
+  await page.reload();
+  await expect(inline.getByTestId("task-card-name")).toHaveText("쇼핑 담당에게 맡긴 일");
+  cards = [card(executionId, "SUCCEEDED", { startedAt, title: "두유 주문", resultExecutionId: executionId })];
+  await page.reload();
+  await expect(inline.getByTestId("task-card-name")).toHaveText("두유 주문");
+  await expect(inline.getByTestId("task-card-elapsed")).toHaveCount(0);
+});
+
+
 test("「⋯」 의 그만두기는 진행 중과 확인 필요 카드에만 있고, 「진행 내역 보기」 는 그 일의 작업 과정을 연다", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(page, `메뉴 항목 ${Date.now()}`);
   let state = "RUNNING";

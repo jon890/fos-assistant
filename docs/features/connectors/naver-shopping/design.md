@@ -163,13 +163,13 @@ connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 
 
 | 분류 | 판정 | PR1 의 결과 |
 | --- | --- | --- |
-| `login` | 탭의 주소가 네이버 로그인 호스트로 넘어갔다 | `NAVER_SHOPPING_LOGIN_REQUIRED` |
-| `captcha` | 페이지에 네이버 보안 확인(캡차) 요소가 있다 | `NAVER_SHOPPING_CAPTCHA` |
-| `device_check` | 주소가 새 기기 확인 경로다 | `NAVER_SHOPPING_DEVICE_CHECK` |
+| `login` | 보이는 비밀번호 칸이 있다 | `NAVER_SHOPPING_LOGIN_REQUIRED` |
+| `captcha` | 보이는 보안 확인(캡차) 요소가 있다 | `NAVER_SHOPPING_CAPTCHA` |
 | `ok` | 위가 아니다 | 읽기를 잇는다 |
 
-판정은 주소와 요소의 있고 없음만 본다. 캡차 그림을 읽거나 답을 넣는 코드는 두지 않는다. 사람이 해야 하는 분류에서는 탭을 닫지 않는다.
-판정에 쓰는 호스트, 경로, 선택자는 `classify.ts` 의 상수다.
+판정은 어느 사이트에나 있는 구조 신호(비밀번호 칸, 캡차 요소)의 있고 없음만 본다. 캡차 그림을 읽거나 답을 넣는 코드는 두지 않는다. 사람이 해야 하는 분류에서는 탭을 닫지 않는다.
+판정에 쓰는 선택자는 `classify.ts` 의 상수다.
+처음에는 로그인 호스트와 새 기기 확인 경로(`device_check`)도 주소로 나눴다. 사이트마다 다른 동작을 코드 분기로 늘리지 않는다는 원칙(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위", 사용자 결정 2026-12-05)에 따라 주소 규칙을 지웠다. 새 기기 확인 화면은 이제 기대한 칸이 없는 예상 밖 화면으로 넘기고, 어떤 화면인지는 비서가 남긴 탭을 읽어 판단한다.
 
 ### 오류(PR1)
 
@@ -179,7 +179,6 @@ connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 
 | `NAVER_SHOPPING_BROWSER_UNREACHABLE` | `unavailable` | `retry_later` | 중계에 닿지 않거나 비어 있다 |
 | `NAVER_SHOPPING_LOGIN_REQUIRED` | `credential_rejected` | `reconnect` | 로그인 쿠키가 없거나 로그인 화면으로 넘어갔다 |
 | `NAVER_SHOPPING_CAPTCHA` | `unavailable` | | 보안 확인 화면이다 |
-| `NAVER_SHOPPING_DEVICE_CHECK` | `unavailable` | | 새 기기 확인 화면이다 |
 | `NAVER_SHOPPING_NOT_FOUND` | `invalid_input` | | 상품이 없거나 판매가 끝났다 |
 | `NAVER_SHOPPING_PAGE_CHANGED` | `unavailable` | | 상태 JSON 이 기대한 모양이 아니다 |
 | `NAVER_SHOPPING_UNAVAILABLE` | `unavailable` | `retry_later` | 그 밖의 실패 |
@@ -453,6 +452,8 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 배송지와 결제 수단 칸은 없다(spec DECISION8). 같은 의도 키(`request_key`)는 지금 규칙대로 사용자, 플러그인, 도구와 실행 원문의 글 칸으로 만든다. 같은 상품, 옵션, 수량의 카드가 열려 있으면 새 카드를 만들지 않는다.
 
 ### 채우기(REQ11, PR3c)
+
+> 2026-12-05 바뀜: 아래 4, 6, 7 단계(구매 단추 대기, "구매하기" 와 상품 구매 층의 옵션, 수량, "바로구매" 누르기)와 그 진단은 지웠다. 그 길은 사이트마다 다른 화면 조작이라 코드에 두지 않고, 에이전트가 화면을 읽고 작업 지식 playbook 의 화면에서 주문서까지 절(`screen-flow`)을 따라 한다(docs/code-architecture.md 의 "모델 판단을 구조로 정하는 범위", 사용자 결정 2026-12-05). 채우기는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 주문서 채우기를 둘로 나눈다" 대로 `start` 와 `sheet` 로만 돌고, `NAVER_SHOPPING_CHECKOUT_FAILED` 는 더 내지 않는다. 지금 동작은 [기능 README](README.md) 의 "주문서 준비와 채우기" 가 갖는다. 아래는 그때의 설계 기록이다.
 
 승인하면 금융 승인이 지금처럼 ticket 을 발급하고 `executeApproved` 를 한 번 부른다. 다시 보내지 않는다. 플러그인의 `fill_checkout` 은 이 순서로 돈다.
 

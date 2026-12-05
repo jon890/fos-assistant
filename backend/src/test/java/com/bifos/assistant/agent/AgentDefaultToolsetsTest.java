@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -33,6 +34,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** 기본 도구를 켤 때 셸 계열이 실행 공간 없이 켜지지 않는지 본다. */
 class AgentDefaultToolsetsTest {
@@ -158,15 +160,20 @@ class AgentDefaultToolsetsTest {
 
 
     @Test
-    @DisplayName("그룹 공개 에이전트에는 셸 계열을 켜지 않는다")
+    @DisplayName("그룹 공개 에이전트에는 셸 계열을 에이전트 전용 공간에 켜고 사진 계열은 켜지 않는다")
     void dropsPrivateOnlyToolsetsForGroupAgent() {
         Agent group = agent(AgentVisibility.GROUP);
+        ReflectionTestUtils.setField(group, "id", 9L);
         when(toolsets.readEnabled(group.apiBaseUrl(), group.hermesProfile())).thenReturn(List.of("delegation"));
         when(agents.findByIdForUpdate(any())).thenReturn(Optional.of(group));
 
-        service.apply(group, DEFAULTS);
+        service.apply(group, List.of("web", "terminal", "file", "code_execution", "vision", "image_gen"));
 
-        verify(toolsets).writeApiServer(group.hermesProfile(), List.of("delegation", "web", "fos-assistant"), "u1");
+        verify(toolsets).writeApiServerInSandbox(
+            group.hermesProfile(),
+            List.of("delegation", "web", "terminal", "file", "code_execution", "fos-assistant"),
+            "a9");
+        verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
     }
 
 
@@ -214,15 +221,17 @@ class AgentDefaultToolsetsTest {
 
 
     @Test
-    @DisplayName("만든 뒤 그룹 공개로 바뀐 에이전트에는 잠그고 다시 읽은 공개 범위대로 실행 공간 도구를 켜지 않는다")
+    @DisplayName("만든 뒤 그룹 공개로 바뀐 에이전트에는 잠그고 다시 읽은 공개 범위대로 에이전트 전용 공간에 켠다")
     void appliesToLatestLockedEntity() {
         Agent group = agent(AgentVisibility.GROUP);
+        ReflectionTestUtils.setField(group, "id", 9L);
         when(agents.findByIdForUpdate(any())).thenReturn(Optional.of(group));
 
-        service.apply(agent, DEFAULTS);
+        service.apply(agent, List.of("web", "terminal", "image_gen"));
 
-        verify(toolsets).writeApiServer(group.hermesProfile(), List.of("delegation", "web", "fos-assistant"), group.sandboxOwner());
-        verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
+        verify(toolsets).writeApiServerInSandbox(
+            group.hermesProfile(), List.of("delegation", "web", "terminal", "fos-assistant"), "a9");
+        verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
     }
 
 

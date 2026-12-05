@@ -49,7 +49,7 @@
 | `sheet` | 비서가 `approval_resume` 을 부를 때 | ticket 대조(claim 은 다시 쓰지 않는다), 그 탭이나 그 탭이 연 새 탭이 주문서인지, 주문서의 상품 번호, 옵션 글, 수량, 최종 결제 금액 읽기 | 맞으면 `{status: "ORDER_SHEET_READY", finalAmountKrw, tab}`, 주문서가 아니면 `{status: "NOT_SHEET", tab}`, 상품이나 옵션, 수량이 다르면 `{status: "SHEET_MISMATCH", tab}` |
 
 - 단계는 지금 이어 가기의 `resume.step` 으로 받는다. `ActionWaiting.step` 에 `agent` 를 두고, 플러그인은 `readResume` 으로 `sheet` 를 받는다. 단계 칸은 문자열이라 단계 때문에 바뀌는 스키마는 없다.
-- "구매하기" 와 "바로구매" 를 누르는 식(`PRESS_BUY`, `PRESS_BUY_NOW`, `chooseInLayer`)과 구매 단추 대기는 PR1 에서는 단계 없는 옛 요청을 위해 남기고, 그다음 배포에서 지운다(아래 "배포 순서와 호환"). 로그인 화면에서 멈추는 지금 동작(claim 전, `resume: {step: "product"}`)은 그대로다.
+- "구매하기" 와 "바로구매" 를 누르는 식(`PRESS_BUY`, `PRESS_BUY_NOW`, `chooseInLayer`)과 구매 단추 대기는 PR1 에서는 단계 없는 옛 요청을 위해 남기고, 그다음 배포에서 지운다(아래 "배포 순서와 호환"). 2026-12-05 에 지웠고, 단계 없는 요청과 옛 단계 `product` 도 `start` 로 돈다. 로그인 화면에서 멈추는 지금 동작(claim 전, `resume: {step: "product"}`)은 그대로다.
 - 주문서의 옵션 글과 수량 칸은 아직 재지 않았다(기능 파일 "주문서 준비와 채우기" 의 실측 줄). 구현 PR 이 실제 주문서를 읽기 전용으로 재서 `src/fields.ts` 에 둔다. 읽지 못하면 `SHEET_MISMATCH` 가 아니라 아래 "읽지 못한 칸" 으로 다룬다.
 
 **읽지 못한 칸.** 금액은 지금처럼 읽지 못하면 결과를 모르는 것(`UNKNOWN`)이다. 옵션 글이나 수량만 읽지 못하면 PR1 은 결제 넘기기 카드에 "옵션과 수량은 주문서에서 확인해 주세요" 를 더해 넘긴다. 결제는 사람이 하므로 사람이 화면에서 본다. PR4a 도 같다. PR4b 는 결제수단 카드를 띄우지 않고 결제 단추도 누르지 않으며 같은 넘기기로 사람에게 결제를 맡긴다. 이 갈래의 값은 플러그인 결과 `checked: {options: false}` 같은 칸으로 받는다. 칸 이름은 구현 계획에서 정한다.
