@@ -7,7 +7,7 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.time.Clock;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
@@ -38,13 +38,13 @@ public class WorkFinisher {
     private final BackgroundTasks backgroundTasks;
     private final Clock clock;
     private final AtomicBoolean sweeping = new AtomicBoolean();
-    /** 맡긴 답이 기다리는 일 번호다. */
-    private final Set<Long> held = ConcurrentHashMap.newKeySet();
+    /** 맡긴 답이 기다리는 일 번호와 기다리는 곳의 수다. 같은 일을 두 답이 기다리면 둘 다 놓아야 풀린다. */
+    private final Map<Long, Integer> held = new ConcurrentHashMap<>();
 
 
     /** 맡긴 답이 이 일을 기다리기 시작한다. 그동안 마무리해도 결과 답을 열지 않는다. */
     void hold(Long workId) {
-        held.add(workId);
+        held.merge(workId, 1, Integer::sum);
     }
 
 
@@ -54,7 +54,7 @@ public class WorkFinisher {
      * @param delivered 기다림이 결과를 받아 갔다
      */
     void release(Long workId, boolean delivered) {
-        held.remove(workId);
+        held.computeIfPresent(workId, (id, count) -> count > 1 ? count - 1 : null);
         if (!delivered) {
             finish(workId);
         }
@@ -105,7 +105,7 @@ public class WorkFinisher {
 
     /** 결과 답이 없는 일이면 전했다고만 적고, 아니면 그 대화를 깨운다. 예외는 로그만 남긴다. */
     void finish(Long workId) {
-        if (held.contains(workId)) {
+        if (held.containsKey(workId)) {
             return;
         }
         try {
