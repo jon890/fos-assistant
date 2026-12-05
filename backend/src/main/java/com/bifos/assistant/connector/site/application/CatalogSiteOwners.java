@@ -37,9 +37,20 @@ public class CatalogSiteOwners implements ConnectorSiteOwners {
         return catalog.manifests().stream()
             .filter(manifest -> manifest.ownedSites().stream().anyMatch(site -> LoginSites.belongs(host, site)))
             .findFirst()
-            .map(manifest -> new SiteOwner(manifest.id(), manifest.title(),
-                connections.findByUserIdAndConnectorId(user.id(), manifest.id())
-                    .filter(connection -> connection.status() == ConnectionStatus.READY).isPresent(),
-                "/connections/" + manifest.id()));
+            .map(manifest -> ownerOf(user, manifest));
+    }
+
+
+    @Override
+    public Optional<SiteOwner> byId(CurrentUser user, String connectorId) {
+        return catalog.find(connectorId).map(manifest -> ownerOf(user, manifest));
+    }
+
+
+    private SiteOwner ownerOf(CurrentUser user, ConnectorManifest manifest) {
+        return new SiteOwner(manifest.id(), manifest.title(),
+            connections.findByUserIdAndConnectorId(user.id(), manifest.id())
+                .filter(connection -> connection.status() == ConnectionStatus.READY).isPresent(),
+            "/connections/" + manifest.id());
     }
 }
