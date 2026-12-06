@@ -154,7 +154,7 @@ class BriefingResumeJudgeTest {
         fixture.action(turn, "gmail", "search_mail", "READ", "SUCCEEDED", turn.startedAt().plusSeconds(61), null);
         ChatMessage ask = assistant(room, turn, STORE);
 
-        ResumeVerdict verdict = judge.judge(owner, find(item(turn, "ask:" + ask.id())), turn.startedAt().plusSeconds(3600));
+        ResumeVerdict verdict = judge(find(item(turn, "ask:" + ask.id())), turn.startedAt().plusSeconds(3600));
 
         assertThat(verdict.outcome()).isEqualTo(ResumeOutcome.LIVE);
         assertThat(verdict.target().kind()).isEqualTo("ask");
@@ -253,7 +253,15 @@ class BriefingResumeJudgeTest {
 
 
     private ResumeVerdict judge(ResumeItems.Item item) {
-        return judge.judge(owner, find(item), NOW);
+        return judge(find(item), NOW);
+    }
+
+
+    private ResumeVerdict judge(ResumeFound found, Instant now) {
+        if (found.item().resumedAt() != null) {
+            return ResumeVerdict.of(ResumeOutcome.ALREADY_RUNNING);
+        }
+        return judge.judgeStored(owner, found, now, judge.unresumable(owner, found.item()));
     }
 
 

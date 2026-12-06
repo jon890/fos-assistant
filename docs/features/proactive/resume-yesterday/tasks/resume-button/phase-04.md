@@ -35,6 +35,7 @@
 
 - `ProactiveCheckRepository` 에 `@Lock(PESSIMISTIC_WRITE)` 조회 `Optional<ProactiveCheck> findLockedById(Long id)` 를 더한다. `resume_items` 는 엔티티 칸으로 읽힌다(쓰기만 막혀 있다).
 - `ResumeItems` 에 항목 하나를 바꾼 새 값을 만드는 메서드 `withItem(String id, UnaryOperator<Item> change)` 를 더한다.
+- PR 줄 수를 줄이려고 phase-02 의 `HandoffResumability` 를 지우고, 넘기기를 이어 갈 수 있는지 정하는 `HandoffButtons.blocked` 를 같은 패키지에서 쓰게 package-private 로 연다. `StoppedWorkReads.resumable` 이 그것을 부른다.
 
 ### 2. `BriefingResume`(신규, `task.application`)
 
@@ -53,7 +54,9 @@
 - 멈춘 자리: 대표 멈춤이 승인과 넘기기면 `StoppedWorkReads.place(publicId)`(사이트와 플러그인 선언 이름), 선택 카드면 `선택 카드`, 질문이면 `맡은 에이전트의 질문`.
 - 내 질문 이름: 대표 멈춤의 `Revisit.questionMessageId` 메시지(`AnswerTexts.ofMessages` 로 복호화) 첫 줄 30자(`BriefingStops.firstLine`).
 
-### 4. 멈춘 일 기록 구역
+### 4. 멈춘 일 기록 구역(다음 PR 로 미룸)
+
+PR 줄 수 상한 때문에 이 절은 화면(phase-05)과 함께 다음 PR 로 미뤘다(`index.json` 의 `deferred`). 이 PR 의 API 는 화면이 없어 사람이 부를 길이 없으므로, 기록 없이 다시 시키는 상태가 사용자에게 보이지 않는다. 아래는 다음 PR 이 구현할 내용이다.
 
 - 포트 신규 `backend/src/main/java/com/bifos/assistant/chat/reply/application/port/ResumeRecords.java`: `String sectionOf(Long conversationId, List<ResumeRef> refs)`. 남길 것이 없으면 빈 글.
 - `ReplyInput.section(...)` 에 `List<ResumeRef> resumes` 를 받는 오버로드를 더하고 기존 구역 뒤에 포트의 글을 붙인다. `ChatTurnRunner` 는 `partRepliesOf` 옆에 `resumesOf(intent)`(새 질문은 `fresh.parts().resumes()`, 다시 만들기는 저장된 `sentParts().resumes()`)를 두고 넘긴다.
@@ -70,7 +73,7 @@
 
 ### 6. API
 
-- `BriefingController` 에 `@PostMapping("/resume") ResumeView resume(@Valid @RequestBody ResumeRequest request)`. `ResumeRequest(@NotNull Long messageId, @NotBlank @Pattern("r[0-9]{1,3}") String itemId)`.
+- 같은 경로(`/api/v1/briefing`)의 새 `BriefingResumeController` 에 `@PostMapping("/resume") ResumeView resume(@Valid @RequestBody ResumeRequest request)`. 기존 `BriefingController` 를 직접 만드는 테스트가 있어 생성자를 바꾸지 않는다. `ResumeRequest(@NotNull Long messageId, @NotBlank @Pattern("r[0-9]{1,3}") String itemId)`.
 - `ResumeView(String outcome, UUID conversationId, Boolean defaultChat, TargetView target, PendingQueueView queue)`. `LIVE` 만 `conversationId`, `defaultChat`, `target`(`kind`, `id`, `messageId`, `askIndex`)이 차고 `RESUMED` 만 `queue` 가 찬다.
 
 ### 7. 서버 문서
@@ -82,7 +85,7 @@
 
 ### 8. 테스트
 
-- 신규 `backend/src/test/java/com/bifos/assistant/task/BriefingResumeTest.java`(통합, 가짜 Hermes, phase-03 테스트의 준비 도우미를 공용 도우미로 옮겨 함께 쓴다):
+- 신규 `backend/src/test/java/com/bifos/assistant/task/BriefingResumeTest.java`(통합, 가짜 Hermes, 준비 도우미는 `FinishedWorkFixture` 를 함께 쓴다). 기록 구역을 보는 단언은 기록과 함께 다음 PR 로 간다. 일 카드의 하위 작업 넘기기 그만두기는 phase-02 의 `StoppedWorkReleaseTest` 가 본다:
   - 탭이 사라진 로그인의 일: `RESUMED`, 기본 대화에 사용자 메시지 하나가 생기고 글이 `어제 "<질문 첫 줄>" 하다 <사이트> 로그인에서 멈춘 일 이어서 해 줘` 다. 그 넘기기는 `UNAVAILABLE` 로 닫혔다. 가짜 Hermes 가 받은 입력에 "[멈춘 일 기록]" 과 그 일의 질문 전문이 있다.
   - 선택 카드의 이름표(모델이 쓴 값)와 브리핑 항목 이름이 다시 시키는 글에 없고 기록 구역에만 있다.
   - 같은 항목에 두 요청을 동시에 보내면 사용자 메시지는 하나이고 다른 하나는 `ALREADY_RUNNING` 이다. 두 요청이 모두 판정(1번)을 마친 뒤 잠금(2번)에 들어가게 순서를 강제한다. 공유 spy 인 `StoppedWorkReads` 의 `resumable` 이나 판정 뒤 지점에서 `CountDownLatch` 로 두 스레드를 모은다. 잠금을 빼면 메시지가 둘이 되어 실패해야 한다.
@@ -109,15 +112,15 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew checkstyleMain checksty
 | `backend/src/main/java/com/bifos/assistant/proactive/check/infra/ProactiveCheckRepository.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/proactive/check/domain/ResumeItems.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/task/application/BriefingResume.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/task/application/BriefingResumeRecords.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/task/application/BriefingResumeJudge.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/task/application/BriefingStops.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/task/application/dto/*.java` | 신규/수정 |
-| `backend/src/main/java/com/bifos/assistant/task/presentation/BriefingController.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/task/presentation/BriefingResumeController.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/task/presentation/BriefingResumeDtos.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/chat/reply/application/port/ResumeRecords.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/chat/reply/application/ReplyInput.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/chat/turn/application/ChatTurnRunner.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffButtons.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffResumability.java` | 삭제 |
+| `backend/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffButtonsConnectTest.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/StoppedWorkReads.java` | 수정 |
 | `backend/docs/data-schema.md` | 수정 |
 | `docs/features/proactive/resume-yesterday/design.md` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/testsupport/BackendIntegrationTest.java` | 수정 |

@@ -1,8 +1,10 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -48,13 +50,15 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class HandoffButtons {
 
+    static final String TAB_GONE = "화면이 닫혀 이어 갈 수 없어요. 다시 맡겨 주세요.";
+    static final String CONNECTION_GONE = "연결이 끊겨 이어 갈 수 없어요. 「외부 서비스 연결」을 확인한 뒤 다시 맡겨 주세요.";
     /** 그만둔 뒤의 알림 줄 끝 말이다. 마무리 turn 을 열지 못했을 때 대화의 다른 일은 그대로라는 것을 사람과 다음 turn 의 비서에게 함께 알린다. */
     static final String OTHERS_KEPT = "다른 일은 그대로 이어 가요.";
 
     private final ConnectorHandoffRepository actions;
     private final ConnectorHandoffs handoffs;
     private final ConnectorConnectionRepository connections;
-    private final HandoffResumability resumability;
+    private final BrowserLeftTabs tabs;
     private final ConversationNotices conversations;
     private final HandoffLoginContinuation loginContinuation;
     private final CardLoginFinish logins;
@@ -106,7 +110,7 @@ public class HandoffButtons {
             // 이미 닫혔거나 그사이 이어 할 일이 생겼다. 줄을 다시 읽어 판정한다. 닫혔으면 이미 닫혔다고, then 이 참이 됐으면 지금 닫기 규칙대로 답한다
             return view(user, conversationId, handoffId, outcome);
         }
-        Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? resumability.blocked(action) : Optional.empty();
+        Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
             : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : HandoffOutcome.DONE;
         HandoffNeed need = action.handoff().need();
@@ -199,6 +203,30 @@ public class HandoffButtons {
         } catch (RuntimeException ex) {
             log.warn("넘기기를 닫은 알림 줄을 남기지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
         }
+    }
+
+
+    /** 이어 갈 수 없는 까닭의 알림 줄이다. 이어 갈 수 있으면 비어 있다. 탭 확인이 CDP 를 부르므로 트랜잭션 밖에서 부른다. [이어 하기] 판정({@link StoppedWorkReads})도 쓴다. */
+    Optional<String> blocked(ConnectorAction action) {
+        // 에이전트의 화면 조작은 연결 없이 Control Plane 이 한다
+        boolean connected = ControlPlaneActions.owns(action) || connections.findByUserIdAndConnectorId(action.userId(), action.connectorId())
+            .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED)
+            .isPresent();
+        if (!connected) {
+            return Optional.of(CONNECTION_GONE);
+        }
+        return keepsTab(action) && tabs.gone(action.userId(), action.handoff().tab(), action.handoff().at())
+            ? Optional.of(TAB_GONE) : Optional.empty();
+    }
+
+
+    /**
+     * 이어 가려면 남긴 탭이 있어야 하는 넘기기인가. 결제는 사람이 결제한 뒤 탭을 닫아도 주문 확인을 이어 간다. 사람이 마지막 단계를 마친 화면
+     * 조작도 탭을 닫아도 이어 간다.
+     */
+    private static boolean keepsTab(ConnectorAction action) {
+        HandoffNeed need = action.handoff().need();
+        return action.handoff().tab() != null && need != HandoffNeed.PAYMENT && need != HandoffNeed.TAB_CHECK && need != HandoffNeed.HUMAN_STEP;
     }
 
 

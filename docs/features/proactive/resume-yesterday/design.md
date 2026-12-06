@@ -29,8 +29,8 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 | `proactive.check` `ProactiveCheck`, `ProactiveCheckRun.record` | 답을 남긴 브리핑 줄에 `resume_items` 를 적는다 |
 | `chat` 새 `AnswerBlocks` | 답 글에서 코드 블록 밖의 `<ask>` 와 `<result>` 블록을 찾고, 선택 카드의 질문과 답 꼴, 결과 블록의 모양을 웹과 같은 규칙으로 읽는 서버 쪽 해석. 지금 `ReplyViews` 는 인용 상자용으로 줄을 훑기만 해 이 규칙이 없다. 웹의 `parseResult`, `parseAsk`, `recoverAnswers` 를 Java 로 새로 옮기는 일이다. `ReplyViews` 는 그대로 둔다 |
 | `connector.handoff.application` 새 공개 읽기 `StoppedWorkReads` | `task` 가 부르는 입구. 대화마다 카드 묶음(`DelegatedTaskCards.bundles` 는 패키지 안 메서드라 이 클래스가 읽기 전용 트랜잭션을 열고 부른다), 넘기기를 이어 갈 수 있는지(`HandoffButtons.blocked` 의 판정을 패키지 안 공용 메서드로 꺼내 쓴다), 사이트 이름(`HandoffSiteNames`). 탭과 사이트 이름 판정은 CDP 를 부르므로 트랜잭션 밖에서만 부른다고 머리 주석에 적는다 |
-| `task.application` 새 `BriefingResume`, `task.presentation` `BriefingController`(PR2) | [이어 하기] API. 멈춤을 다시 판정하고, 살아 있는 카드를 돌려주거나 기본 대화에 다시 시키는 turn 을 연다 |
-| `chat.nextturn` 대기 줄(PR2) | 대기 글의 `resume` 칸, 그 글을 보내는 turn 에 "멈춘 일 기록" 구역을 더하는 포트, 그 글을 취소했을 때의 사건. 포트의 구현과 사건 받기는 `task` 가 한다 |
+| `task.application` 새 `BriefingResume`, `task.presentation` 새 `BriefingResumeController`(PR2) | [이어 하기] API. 브리핑 실행 입구 `BriefingController` 와 의존이 달라 따로 둔다. 멈춤을 다시 판정하고, 살아 있는 카드를 돌려주거나 기본 대화에 다시 시키는 turn 을 연다 |
+| `chat.nextturn` 대기 줄(PR2) | 대기 글의 `resume` 칸, 그 글을 취소했을 때의 사건. 그 글을 보내는 turn 에 "멈춘 일 기록" 구역을 더하는 포트는 `chat.reply.application.port.ResumeRecords` 에 둔다. turn 입력을 만드는 `chat.turn` 이 층 순서에서 `nextturn` 을 부를 수 없어서다. 포트의 구현과 사건 받기는 `task` 가 한다 |
 | 웹 `lib/result-block.ts`, 결과 카드, `todo-entry-focus.ts`(PR2) | 항목의 `resume` 속성, [이어 하기] 단추, 누른 결과에 따라 카드로 가기와 알림 문구 |
 
 새 테이블은 없다. 새 컬럼은 `proactive_check.resume_items` 하나다(아래 DECISION1).
@@ -240,7 +240,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
    - 그만두기가 `APPROVED_RUNNING`(승인한 실행이 도는 중)이면 `resumedAt` 을 비우고 `ALREADY_RUNNING` 으로 답한다
 3. 글을 만든다. `<날> "<내 질문 이름>" 하다 <멈춘 자리>에서 멈춘 일 이어서 해 줘`. 내 질문 이름이 없으면 `<날> <멈춘 자리>에서 멈춘 일 이어서 해 줘` 다. 날은 서비스 시간대의 날짜 차이로 "어제", "그저께", 그 밖은 "12월 2일에" 다. 멈춘 자리는 위 "일 하나로 묶기" 표의 다시 시키는 글 칸이다. 일 이름과 선택 카드 이름표처럼 모델이 쓴 값은 글에 넣지 않고 "멈춘 일 기록 구역" 에 `ExternalData` 로 넣는다(DECISION12)
 4. 그 글을 기본 대화의 대기 줄에 넣는다. 대기 글에 `replyMessageId` 처럼 `resume`(브리핑 답 메시지 번호와 항목 번호) 칸을 더한다. 끼워 넣기(steer)는 하지 않는다. 답은 `RESUMED` 와 바뀐 대기 줄이다
-5. 대기 줄이 그 글을 보내면 지금처럼 사용자 메시지로 저장하고 turn 을 돈다. 사람이 보낸 질문이라 `question_message_id` 가 차고, 그 turn 에서 생긴 카드는 새 멈춤이다. 보내는 turn 의 대기 글에 `resume` 이 있으면 아래 "멈춘 일 기록 구역" 을 turn 입력에 더한다. 기록은 보낼 때 만든다. `chat` 이 위층(`task`)을 부르지 않도록 `chat.nextturn` 에 기록을 받는 포트를 두고 `task` 가 구현한다(`orchestration` 의 `SubtaskWaits` 를 `connector` 가 구현하는 것과 같은 꼴). 여러 대기 글을 한 turn 으로 합치면 `resume` 이 있는 글마다 기록을 넣는다
+5. 대기 줄이 그 글을 보내면 지금처럼 사용자 메시지로 저장하고 turn 을 돈다. 사람이 보낸 질문이라 `question_message_id` 가 차고, 그 turn 에서 생긴 카드는 새 멈춤이다. 보내는 turn 의 대기 글에 `resume` 이 있으면 아래 "멈춘 일 기록 구역" 을 turn 입력에 더한다. 기록은 보낼 때 만든다. `chat` 이 위층(`task`)을 부르지 않도록 `chat.reply.application.port` 에 기록을 받는 포트(`ResumeRecords`)를 두고 `task` 가 구현한다(`orchestration` 의 `SubtaskWaits` 를 `connector` 가 구현하는 것과 같은 꼴). 여러 대기 글을 한 turn 으로 합치면 `resume` 이 있는 글마다 기록을 넣는다
 6. 대기 줄에 넣기 전(2번의 닫기와 그만두기)에 실패하면 `resumedAt` 을 비우고 기본 대화에 "멈춘 일을 이어 가지 못했어요. 다시 눌러 주세요" 알림 줄을 남긴다. 대기 줄이 가득 차면(`PENDING_QUEUE_FULL`) `resumedAt` 을 비우고 그 오류를 그대로 돌려준다
 7. 사용자가 대기 말풍선을 취소하면 `chat` 이 그 `resume` 을 담은 사건을 내고 `task` 가 받아 `resumedAt` 을 비운다. `released` 는 남겨 다음 누름이 그 멈춤을 다시 시킬 것으로 센다. 6번의 실패와 대기 줄이 가득 찬 경우도 같다. 다시 누를 수 있다.
    사용자가 답을 멈춰 대기 줄이 멈추면(`ChatTurnStopper`) 다시 시키는 글도 대기 말풍선으로 남는다. 다른 카드 단추의 답과 같은 동작이고, plan 이 그때의 화면 문구를 확인한다. 메시지를 저장한 뒤의 turn 실패는 지금 turn 실패처럼 대화에 남고 표시는 그대로다

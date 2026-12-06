@@ -30,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -43,8 +44,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 브리핑 답의 [이어 하기] 가 짚은 일을 찾고, 그 일의 멈춤마다 지금 상태를 다시 판정한다(docs/features/proactive/resume-yesterday/design.md 의
  * 「이어 하기 API(PR2)」). 살아 있는 카드로 가거나, 다시 시킬 멈춤을 고르거나, 이미 풀린 까닭을 돌려준다.
  *
- * <p>{@link #judge} 는 열린 넘기기를 이어 갈 수 있는지 보려고 CDP 를 부르므로 트랜잭션 밖에서 부른다. 잠금 안에서 다시 볼 때는 같은 판정 결과로
- * {@link #judgeStored} 를 부른다.
+ * <p>{@link #unresumable} 은 열린 넘기기를 이어 갈 수 있는지 보려고 CDP 를 부르므로 트랜잭션 밖에서 부른다. 판정 {@link #judgeStored} 는
+ * 데이터베이스만 읽어, 잠금 안에서 같은 {@code unresumable} 로 다시 부를 수 있다.
  */
 @Service
 @RequiredArgsConstructor
@@ -105,12 +106,28 @@ public class BriefingResumeJudge {
     }
 
 
-    /** 열린 넘기기마다 이어 갈 수 있는지 트랜잭션 밖에서 본 뒤 판정한다. */
-    public ResumeVerdict judge(CurrentUser user, ResumeFound found, Instant now) {
-        if (found.item().resumedAt() != null) {
-            return ResumeVerdict.of(ResumeOutcome.ALREADY_RUNNING);
-        }
-        return judgeStored(user, found, now, unresumable(user, found.item()));
+    /** 그 사용자의 브리핑 답 메시지가 남은 브리핑 줄 번호다. 대기 글을 취소한 사건을 받아 표시를 비울 때 쓴다. */
+    @Transactional(readOnly = true)
+    public Optional<Long> checkIdOf(Long userId, Long messageId) {
+        return messages.findById(messageId)
+            .map(this::firstVersion)
+            .map(ChatMessage::executionId)
+            .flatMap(executionId -> checks.findByUserIdAndTriggerAndRootExecutionId(userId, CheckTrigger.BRIEFING, executionId))
+            .map(ProactiveCheck::id);
+    }
+
+
+    /**
+     * 다시 시키지 않은 열린 넘기기 가운데 지금 이어 갈 수 없는 것의 열쇠다. 연결과 남긴 탭을 보려고 CDP 를 부르므로 트랜잭션 밖에서 부른다. 잠금 안에서 다시 판정할
+     * 때는 이 결과를 그대로 넘긴다.
+     */
+    public Set<String> unresumable(CurrentUser user, ResumeItems.Item item) {
+        List<String> pending = item.stops().stream().filter(key -> !item.released().contains(key)).toList();
+        return works.states(user.id(), actionIds(pending)).stream()
+            .filter(state -> state.need() != null && state.handoffClosedAt() == null)
+            .filter(state -> !works.resumable(state.publicId()))
+            .map(state -> ACTION + state.publicId())
+            .collect(Collectors.toSet());
     }
 
 
@@ -142,10 +159,14 @@ public class BriefingResumeJudge {
             branches.add(branch);
         }
         if (live != null) {
-            return new ResumeVerdict(ResumeOutcome.LIVE, live, List.of());
+            return new ResumeVerdict(ResumeOutcome.LIVE, live, List.of(), null);
         }
         if (!resend.isEmpty()) {
-            return new ResumeVerdict(null, null, resend);
+            Revisit named = ordered(item).stream().map(revisits::get)
+                .filter(revisit -> revisit != null && revisit.questionMessageId() != null)
+                .findFirst()
+                .orElse(null);
+            return new ResumeVerdict(null, null, resend, named);
         }
         return ResumeVerdict.of(branches.contains(Branch.STOPPED) ? ResumeOutcome.STOPPED
             : branches.contains(Branch.FINISHED) ? ResumeOutcome.FINISHED : ResumeOutcome.ALREADY_RUNNING);
@@ -155,16 +176,6 @@ public class BriefingResumeJudge {
     /** 멈춤 열쇠 가운데 승인과 넘기기 줄의 공개 번호다. */
     static List<UUID> actionIds(Collection<String> keys) {
         return keys.stream().filter(key -> key.startsWith(ACTION)).map(key -> UUID.fromString(key.substring(ACTION.length()))).toList();
-    }
-
-
-    private Set<String> unresumable(CurrentUser user, ResumeItems.Item item) {
-        List<String> pending = item.stops().stream().filter(key -> !item.released().contains(key)).toList();
-        return works.states(user.id(), actionIds(pending)).stream()
-            .filter(state -> state.need() != null && state.handoffClosedAt() == null)
-            .filter(state -> !works.resumable(state.publicId()))
-            .map(state -> ACTION + state.publicId())
-            .collect(Collectors.toSet());
     }
 
 
@@ -236,7 +247,7 @@ public class BriefingResumeJudge {
 
 
     /** 다시 만든 답이면 처음 버전까지 따라간다. 브리핑 줄은 첫 버전의 실행이 루트다. */
-    private ChatMessage firstVersion(ChatMessage message) {
+    ChatMessage firstVersion(ChatMessage message) {
         ChatMessage first = message;
         for (int step = 0; step < VERSION_LIMIT && first.replacesMessageId() != null; step++) {
             ChatMessage previous = messages.findById(first.replacesMessageId()).orElse(null);

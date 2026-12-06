@@ -6,10 +6,12 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -77,6 +79,12 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
 
     Optional<ProactiveCheck> findByRootExecutionId(Long rootExecutionId);
+
+
+    /** 줄 하나를 잠가 읽는다. [이어 하기] 가 짚은 일 기록을 고치기 전에 잡는다(rule-68). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from ProactiveCheck c where c.id = :id")
+    Optional<ProactiveCheck> findLockedById(@Param("id") Long id);
 
 
     /** 그 사용자의 그 계기 줄 가운데 그 실행이 루트인 것이다. [이어 하기] 가 브리핑 답에서 브리핑 줄을 찾는다. */

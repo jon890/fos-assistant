@@ -4,9 +4,9 @@
   "pr_scope": "이어 하기 API 와 멈춤 다시 판정, 다시 시키기와 멈춘 일 기록 구역, 탭이 사라진 넘기기 닫기와 하위 작업 그만두기, 대기 글의 resume 칸과 기록 포트와 취소 사건, 웹 resume 속성과 단추와 카드로 가기와 문구, 브라우저 테스트, 기능 README 를 한 PR 로 끝낸다.",
   "deferred": [
     {
-      "what": "웹(phase-05 의 단추, 카드로 가기, 문구와 phase-06 의 브라우저 테스트). 운영 코드 줄 수가 scripts/pr/pr-size.mjs 의 상한에 걸릴 때만 미룬다",
-      "why": "설계 「PR 나눔」 이 PR2 가 넘치면 서버(API, 대기 줄)와 웹을 나누기로 정했다. 서버만 배포돼도 단추가 없어 지금 동작이 깨지지 않는다",
-      "after": "이 PR(서버의 이어 하기 API 와 대기 줄)이 머지됐다"
+      "what": "멈춘 일 기록 구역(phase-04 4절: 포트 ResumeRecords, ReplyInput 과 ChatTurnRunner 의 기록 전달, BriefingResumeRecords), 웹(phase-05 의 단추, 카드로 가기, 문구), phase-06 의 브라우저 테스트와 기능 문서",
+      "why": "운영 코드 줄 수가 scripts/pr/pr-size.mjs 의 상한에 걸렸다. 설계 「PR 나눔」 대로 서버 API 와 대기 줄을 먼저 내고 나머지를 미룬다. 단추가 없어 API 를 사람이 부를 길이 없으므로 기록 없이 다시 시키는 상태가 사용자에게 보이지 않는다",
+      "after": "이 PR(서버의 이어 하기 API, 멈춤 재판정, 표시 쓰기와 대기 줄)이 머지됐다"
     }
   ],
   "status": "pending",
@@ -21,7 +21,7 @@
     "REQ8"
   ],
   "total_phases": 6,
-  "current_phase": 4,
+  "current_phase": 5,
   "phases": [
     {
       "number": 1,

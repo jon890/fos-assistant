@@ -225,7 +225,7 @@ public class BriefingStops {
             }
             // 열린 것으로 나오지 않은 선택 카드와 질문은 답했거나 입력창의 답으로 이어졌다
             keys.stream().filter(key -> !revisits.containsKey(key) && !key.startsWith(ACTION))
-                .forEach(key -> revisits.put(key, new Revisit(key, RevisitState.ANSWERED, null, null, false, null, null)));
+                .forEach(key -> revisits.put(key, new Revisit(key, RevisitState.ANSWERED, null, null, false, null, null, null)));
             return revisits;
         }
 
@@ -235,7 +235,7 @@ public class BriefingStops {
             AgentExecution root = stop.nameRoot() == null ? null : runs.get(stop.nameRoot());
             return new Revisit(stop.key(), state, stop.at(), stop.conversationId(),
                 conversation != null && conversation.purpose() == ConversationPurpose.ROOM, stop.askIndex(),
-                root == null ? null : root.questionMessageId());
+                root == null ? null : root.conversationId(), root == null ? null : root.questionMessageId());
         }
 
 

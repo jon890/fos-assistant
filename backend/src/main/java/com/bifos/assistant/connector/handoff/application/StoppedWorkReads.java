@@ -28,7 +28,7 @@ public class StoppedWorkReads {
     private final ConnectorHandoffRepository actions;
     private final HandoffSiteNames siteNames;
     private final ConnectorHandoffs handoffs;
-    private final HandoffResumability resumability;
+    private final HandoffButtons buttons;
 
 
     /** 그 대화의 맡긴 일 카드와 일 카드마다 판정 줄과 묶인 실행이다. 화면의 카드와 같은 계산이다. */
@@ -55,14 +55,14 @@ public class StoppedWorkReads {
     public boolean resumable(UUID publicId) {
         return actions.findByPublicId(publicId)
             .filter(action -> action.handoff() != null && action.handoff().need() != null && action.handoff().closedAt() == null)
-            .filter(action -> resumability.blocked(action).isEmpty())
+            .filter(action -> buttons.blocked(action).isEmpty())
             .isPresent();
     }
 
 
     /**
-     * 그 판정 줄의 멈춘 자리 글이다. 로그인과 연결 넘기기는 사이트나 서비스 이름을 붙이고, 그 밖의 넘기기는 단계 이름, 승인은 플러그인 이름을 붙인다. 줄이 없으면
-     * 비어 있다.
+     * 그 판정 줄의 멈춘 자리 글이다. 로그인과 연결 넘기기는 사이트나 서비스 이름을 붙이고, 그 밖의 넘기기는 단계 이름, 승인은 플러그인 이름을 붙인다. 넘기기가
+     * 닫힌 승인 줄은 승인 자리다. 줄이 없으면 비어 있다.
      */
     public Optional<String> place(UUID publicId) {
         return actions.findByPublicId(publicId).map(this::place);
@@ -71,7 +71,8 @@ public class StoppedWorkReads {
 
     private String place(ConnectorAction action) {
         HandoffNeed need = action.handoff() == null ? null : action.handoff().need();
-        if (need != null && action.handoff().closedAt() == null) {
+        // 승인 줄이 아닌 넘기기는 닫힌 뒤에도 넘기기 자리다. [이어 하기] 를 다시 누르면 앞에서 닫은 넘기기의 자리를 읽는다
+        if (need != null && (action.handoff().closedAt() == null || action.status() == null)) {
             return switch (need) {
                 case LOGIN -> siteNames.of(action) + " 로그인";
                 case CONNECTION -> siteNames.of(action) + " 연결";
