@@ -7,6 +7,7 @@ import type {
 import type { AskAnswer } from "@/lib/delegated-ask";
 import type { TaskCards, TaskStop } from "@/lib/task-card";
 import type { SubtaskResult } from "@/lib/work-card";
+import type { SubtaskSteps } from "@/lib/work-report";
 
 /** 그 대화의 열린 화면 넘기기를 읽는다. */
 export const readHandoffs = (conversationId: string) =>
@@ -76,4 +77,14 @@ export const answerDelegatedAsk = (
   callConnectorApi<AskAnswer>(
     `/api/chat/conversations/${conversationId}/works/${workId}/asks/${askId}/answer`,
     { method: "POST", body: { answers } },
+  );
+
+/** 큰 작업 카드 줄 하나의 작업 과정(마친 도구 호출)을 읽는다. 「작업 과정 보기」 를 처음 펼칠 때 부른다. */
+export const readSubtaskSteps = (
+  conversationId: string,
+  workId: number,
+  subtaskId: number,
+) =>
+  callConnectorApi<SubtaskSteps>(
+    `/api/chat/conversations/${conversationId}/works/${workId}/subtasks/${subtaskId}/steps`,
   );

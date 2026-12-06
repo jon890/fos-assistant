@@ -10,6 +10,7 @@ import {
   subtaskStateText,
   workCardName,
   workCountText,
+  workStateText,
   type SubtaskLine,
   type SubtaskLineState,
 } from "../../src/lib/work-card.ts";
@@ -25,6 +26,8 @@ function line(subtaskId: number, state: SubtaskLineState, extra: Partial<Subtask
     progress: null,
     handoffIds: [],
     approvalIds: [],
+    report: null,
+    stepCount: 0,
     ...extra,
   };
 }
@@ -72,7 +75,45 @@ test("카드 응답의 줄과 일 이름을 읽고 모양이 틀린 줄은 버�
   }).cards[0];
   assert.deepEqual(old.subtasks, []);
   assert.equal(old.workTitle, null);
+  assert.equal(old.partial, false);
   assert.equal(safeSubtaskLines("x").length, 0);
+  // 보고와 조작 수가 없는 줄은 보고 없는 줄이고 조작 수는 0 이다.
+  assert.equal(cards[0].subtasks[0].report, null);
+  assert.equal(cards[0].subtasks[0].stepCount, 0);
+});
+
+test("줄의 보고와 조작 수, 카드의 일부 끝남을 읽고, 일부 끝남은 끝난 카드에만 「일부 끝남」 이다", () => {
+  const { cards } = safeTaskCards({
+    cards: [
+      {
+        taskId: null,
+        workId: 7,
+        answerExecutionId: 3,
+        state: "SUCCEEDED",
+        startedAt: "2026-12-06T00:00:00Z",
+        partial: true,
+        subtasks: [
+          {
+            subtaskId: 1,
+            name: "LinkedIn 프로필 갱신",
+            state: "SUCCEEDED",
+            report: { kind: "profile", summary: "헤드라인을 바꿨어요", fields: [{ name: "소개", state: "waiting" }] },
+            stepCount: 12,
+          },
+          { subtaskId: 2, name: "모양이 틀린 보고", state: "SUCCEEDED", report: { fields: "x" }, stepCount: -1 },
+        ],
+      },
+    ],
+  });
+  const [card] = cards;
+  assert.equal(card.partial, true);
+  assert.equal(card.subtasks[0].report?.summary, "헤드라인을 바꿨어요");
+  assert.equal(card.subtasks[0].stepCount, 12);
+  assert.equal(card.subtasks[1].report, null);
+  assert.equal(card.subtasks[1].stepCount, 0);
+  assert.equal(workStateText(card), "일부 끝남");
+  assert.equal(workStateText({ state: "SUCCEEDED", partial: false }), "끝났어요");
+  assert.equal(workStateText({ state: "RUNNING", partial: true }), "진행 중");
 });
 
 test("줄 상태마다 스펙 표의 문구를 보인다", () => {

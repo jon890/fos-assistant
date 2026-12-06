@@ -224,7 +224,7 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
-    @DisplayName("저장한 로그인이 있으면 로그인 넘기기를 다시 로그인해 보고, 하지 못하면 relogged 없이 답한 뒤 카드와 알림을 낸다. 옛 fos-ctx 의 알림은 기다리지 않고 뒤에서 한다")
+    @DisplayName("저장한 로그인이 있으면 로그인 넘기기를 다시 로그인해 보고, 하지 못하면 relogged 대신 login_card 로 답한 뒤 카드와 알림을 낸다. 옛 fos-ctx 의 알림은 기다리지 않고 뒤에서 한다")
     void triesReloginBeforeCard() throws Exception {
         savedLogins.save(owner.id(), "naver.com", "nid.naver.com", new LoginCredentials(
             "synthetic-id".getBytes(StandardCharsets.UTF_8), "synthetic-pw".getBytes(StandardCharsets.UTF_8)));
@@ -237,17 +237,37 @@ class ConnectorHandoffEndpointTest {
 
         // 브라우저가 꺼져 있어 다시 로그인하지 못했다. relogin 칸은 서명 밖이라 거절하지 않는다
         assertThat(answer.statusCode()).isEqualTo(200);
-        assertThat(answer.body()).isEqualTo("{}");
+        assertThat(answer.body()).isEqualTo("{\"login_card\":true}");
         assertThat(handoffs.open(user(), conversation.id())).singleElement()
             .satisfies(card -> assertThat(card.need()).isEqualTo(HandoffNeed.LOGIN));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED'", Long.class)).isEqualTo(1);
 
         HttpResponse<String> old = post(McpCallSigner.handoffBody(token, TOOL, "root-31", "root-31", "call-31", CODE, "login", "TAB1"));
-        assertThat(old.body()).isEqualTo("{}");
+        // 옛 fos-ctx 는 모르는 칸을 무시하므로 같은 답이어도 된다(rule-66)
+        assertThat(old.body()).isEqualTo("{\"login_card\":true}");
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(handoffs.open(user(), other.id())).hasSize(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED'", Long.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE handoff_outcome IS NOT NULL", Long.class)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("카드를 띄운 로그인 넘기기만 login_card 로 답한다. 대화 밖 실행의 로그인, 같은 호출을 다시 알린 것, 로그인 밖 넘기기는 빈 답이다")
+    void answersLoginCardOnlyWhenCardShows() throws Exception {
+        insertAction("root-40", "call-40", true, null);
+        insertAction("root-41", "call-41", true, conversation.id());
+        insertAction("root-42", "call-42", true, other.id());
+
+        assertThat(post(McpCallSigner.handoffBody(token, TOOL, "root-40", "root-40", "call-40", CODE, "login", "TAB1")).body())
+            .isEqualTo("{}");
+        assertThat(post(McpCallSigner.handoffBody(token, TOOL, "root-41", "root-41", "call-41", CODE, "login", "TAB1")).body())
+            .isEqualTo("{\"login_card\":true}");
+        assertThat(post(McpCallSigner.handoffBody(token, TOOL, "root-41", "root-41", "call-41", CODE, "login", "TAB1")).body())
+            .isEqualTo("{}");
+        assertThat(post(McpCallSigner.handoffBody(token, TOOL, "root-42", "root-42", "call-42", "DEMO_CAPTCHA", "captcha", "TAB2")).body())
+            .isEqualTo("{}");
+        assertThat(handoffs.open(user(), conversation.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.LOGIN);
     }
 
 

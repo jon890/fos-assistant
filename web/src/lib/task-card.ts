@@ -80,6 +80,8 @@ export type TaskCard = {
   workTitle: string | null;
   /** 일 카드의 질문 카드다(delegated-ask design 「카드 응답」). 화면은 라우트의 값을 그대로 받아 없을 수 있으니 `?? []` 로 꺼낸다 */
   asks?: DelegatedAsk[];
+  /** 끝난 일 카드의 끝남인 줄 보고에 반영하지 않은 칸이 남았다. 머리가 「일부 끝남」 이다 */
+  partial: boolean;
 };
 
 /** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */
@@ -180,7 +182,6 @@ export function withStopped(
           progress: null,
           handoffIds: [],
           summarizing: false,
-          // 그만둔 일의 열린 질문은 닫힘이다. 서버가 다시 읽히기 전에 답할 수 있게 보이지 않는다(delegated-ask 스펙 REQ6).
           asks: closeOpenAsks(card.asks),
           // 큰 작업 카드의 끝나지 않은 줄도 그만둠이다. 접힌 카드를 펼쳐도 옛 넘기기 카드가 보이지 않는다.
           subtasks: card.subtasks.map((line) =>
@@ -387,6 +388,7 @@ function safeTaskCard(value: unknown): TaskCard | null {
         ? row.workTitle.trim()
         : null,
     asks: safeDelegatedAsks(row.asks),
+    partial: row.partial === true,
     delegationIds: Array.isArray(row.delegationIds)
       ? (row.delegationIds as unknown[]).filter(
           (id): id is number => typeof id === "number",

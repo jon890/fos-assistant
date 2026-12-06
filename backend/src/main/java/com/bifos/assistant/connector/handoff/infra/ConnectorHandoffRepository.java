@@ -116,6 +116,10 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     Optional<ConnectorAction> findByPublicId(UUID publicId);
 
 
+    /** 그 사용자의 판정 줄 가운데 공개 번호가 든 것이다. */
+    List<ConnectorAction> findByUserIdAndPublicIdIn(Long userId, Collection<UUID> publicIds);
+
+
     /** 그 단계의 닫히지 않은 넘기기가 있는 사용자다. */
     @Query("""
             select distinct a.userId from ConnectorAction a

@@ -105,6 +105,24 @@ class OpenAsksTest {
 
 
     @Test
+    @DisplayName("카드 둘 가운데 첫 카드만 답한 답은 답하지 않은 둘째 카드의 순번을 준다")
+    void pointsFirstUnansweredCard() {
+        AgentExecution run = run();
+        String twoCards = STORE + "\n<ask>\n<question header=\"날짜\">언제 갈까요?</question>\n"
+            + "<option>오늘</option>\n<option>내일</option>\n</ask>";
+        assistant(run, twoCards);
+        user("가게: 시장");
+
+        List<OpenAsk> open = openAsks.of(room.id(), List.of(run.id()));
+
+        assertThat(open).singleElement().satisfies(ask -> {
+            assertThat(ask.askIndex()).isEqualTo(1);
+            assertThat(ask.place()).isEqualTo("날짜");
+        });
+    }
+
+
+    @Test
     @DisplayName("바로 다음 내 글이나 합친 행의 가리킨 말풍선으로 답한 카드는 나오지 않는다")
     void skipsAnsweredCards() {
         AgentExecution direct = run();

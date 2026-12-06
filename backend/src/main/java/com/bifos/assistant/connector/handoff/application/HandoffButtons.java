@@ -206,8 +206,8 @@ public class HandoffButtons {
     }
 
 
-    /** 이어 갈 수 없는 까닭의 알림 줄이다. 이어 갈 수 있으면 비어 있다. */
-    private Optional<String> blocked(ConnectorAction action) {
+    /** 이어 갈 수 없는 까닭의 알림 줄이다. 이어 갈 수 있으면 비어 있다. 탭 확인이 CDP 를 부르므로 트랜잭션 밖에서 부른다. [이어 하기] 판정({@link StoppedWorkReads})도 쓴다. */
+    Optional<String> blocked(ConnectorAction action) {
         // 에이전트의 화면 조작은 연결 없이 Control Plane 이 한다
         boolean connected = ControlPlaneActions.owns(action) || connections.findByUserIdAndConnectorId(action.userId(), action.connectorId())
             .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED)

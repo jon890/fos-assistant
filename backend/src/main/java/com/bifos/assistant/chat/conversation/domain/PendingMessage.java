@@ -11,9 +11,10 @@ import java.util.Objects;
  * 메시지가 되지 않는다. 보통 글은 null 이다(ADR-20261116 / run-steer)
  * @param steering 도는 실행에 끼워 넣기를 기다리는 중이다. 그동안 보내지도 취소하지도 않는다
  * @param replyMessageId 이 글이 가리킨 메시지 번호. 지난 선택 카드에 한 답이면 그 카드가 든 답이다. 아니면 null 이다(open-ask-cards 설계)
+ * @param resume 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목이다. 아니면 null 이다(resume-yesterday 설계)
  */
 public record PendingMessage(
-    Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId) {
+    Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume) {
 
     public PendingMessage {
         Objects.requireNonNull(id, "id");
@@ -22,13 +23,18 @@ public record PendingMessage(
     }
 
 
+    public PendingMessage(Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId) {
+        this(id, content, createdAt, messageId, steering, replyMessageId, null);
+    }
+
+
     public PendingMessage(Long id, String content, Instant createdAt, Long messageId, boolean steering) {
-        this(id, content, createdAt, messageId, steering, null);
+        this(id, content, createdAt, messageId, steering, null, null);
     }
 
 
     public PendingMessage(Long id, String content, Instant createdAt) {
-        this(id, content, createdAt, null, false, null);
+        this(id, content, createdAt, null, false, null, null);
     }
 
 
@@ -39,6 +45,6 @@ public record PendingMessage(
 
 
     public PendingMessage withSteering(boolean value) {
-        return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId);
+        return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId, resume);
     }
 }
