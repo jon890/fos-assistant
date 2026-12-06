@@ -11,6 +11,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.shared.error.ApiException;
@@ -26,10 +27,13 @@ import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
+import com.bifos.assistant.shared.auth.AuthProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -41,10 +45,13 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -76,6 +83,12 @@ class McpKnowledgeToolTest {
 
     @Autowired
     AppUserRepository users;
+
+    @Autowired
+    AllowedPersonRepository allowedPeople;
+
+    @Autowired
+    AuthProperties auth;
 
     @Autowired
     AgentExecutionRepository executions;
@@ -368,6 +381,66 @@ class McpKnowledgeToolTest {
         assertThat(only().failureCount()).isZero();
         assertThat(taskKnowledge.revisions(owner, row.id())).singleElement()
             .satisfies(revision -> assertThat(revision.content()).isEqualTo(row.content()));
+    }
+
+
+    @Test
+    @DisplayName("개인 요령도 같은 실행에서 지식 문서와 함께 저장 한도를 센다")
+    void sharesCaptureLimitWithKnowledgeDocuments() throws Exception {
+        for (int index = 1; index < MemoryCaptureService.PER_EXECUTION_MAX; index++) {
+            assertThat(text(call("knowledge_write", write("plan-" + index, "계획 " + index, "지식 문서를 남긴다"))))
+                .contains("지식 문서를 남겼다");
+        }
+        var arguments = json.createObjectNode().put("topic", "보고서 자료").put("title", "자료 찾기").put("content", "팀 문서에서 찾는다");
+        assertThat(text(call("task_knowledge_write", arguments))).contains("개인 요령을 남겼다");
+
+        JsonNode blocked = call("task_knowledge_write", arguments.put("topic", "공유 회의록"));
+        assertThat(blocked.path("isError").asBoolean()).isTrue();
+        assertThat(text(blocked)).contains("남길 수 있는 만큼");
+        assertThat(captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id()))
+            .hasSize(MemoryCaptureService.PER_EXECUTION_MAX);
+    }
+
+
+    @Test
+    @DisplayName("같은 그룹의 다른 관리자도 개인 요령의 내용을 읽거나 바꾸지 못한다")
+    void restrictsTaskKnowledgeHttpToItsOwner() throws Exception {
+        String otherEmail = "mcp-task-knowledge-other-" + UUID.randomUUID() + "@example.com";
+        AppUser other = users.save(AppUser.of(otherEmail, "다른 사용자", dad.groupId(), UserRole.ADMIN));
+        AllowedPerson ownerEntry = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "knowledge-owner"));
+        AllowedPerson otherEntry = allowedPeople.save(AllowedPerson.of(other.email(), other.displayName(), "knowledge-other"));
+        try {
+            call("task_knowledge_write",
+                json.createObjectNode().put("topic", "업무 수첩").put("title", "신청 절차").put("content", "자료를 먼저 확인한다"));
+            Memory row = only();
+            String base = "/api/v1/task-knowledge";
+            String item = base + "/" + row.id();
+            String patch = json.writeValueAsString(json.createObjectNode().put("expectedRevision", row.revision()).put("content", "바뀐 내용"));
+
+            assertThat(body(userRequest(dad, "GET", base, null)).at("/0/items/0/id").asLong()).isEqualTo(row.id());
+            assertThat(body(userRequest(other, "GET", base, null)).size()).isZero();
+            assertThat(userRequest(other, "GET", item + "/revisions", null).statusCode()).isEqualTo(404);
+            assertThat(userRequest(other, "PATCH", item, patch).statusCode()).isEqualTo(404);
+            assertThat(userRequest(other, "DELETE", item, null).statusCode()).isEqualTo(404);
+            assertThat(only().content()).isEqualTo(row.content());
+        } finally {
+            allowedPeople.delete(ownerEntry);
+            allowedPeople.delete(otherEntry);
+            users.delete(other);
+        }
+    }
+
+
+    private HttpResponse<String> userRequest(AppUser user, String method, String path, String content) throws Exception {
+        var key = Keys.hmacShaKeyFor(auth.jwtSecret().getBytes(StandardCharsets.UTF_8));
+        var jwt = Jwts.builder().subject(user.email()).signWith(key).compact();
+        var payload = content == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(content);
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Authorization", "Bearer " + jwt)
+            .header("Content-Type", "application/json")
+            .method(method, payload)
+            .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
 
