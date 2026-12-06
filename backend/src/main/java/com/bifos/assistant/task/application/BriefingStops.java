@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
+import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
@@ -189,8 +190,12 @@ public class BriefingStops {
         private final List<Found> found = new ArrayList<>();
         /** 다시 보는 멈춤 열쇠다. 지금은 멈춤이 아닌 승인과 넘기기 줄도 대화와 카드의 까닭을 보려고 넣는다. */
         private Set<String> wanted = Set.of();
+        /** 다시 볼 때 짚은 일의 대화다. 열린 질문이 없어도 그 대화의 카드를 읽어 닫힌 질문의 까닭을 본다. */
+        private Long focus;
         private List<StopActionRow> rows = List.of();
         private Map<Long, Conversation> active = Map.of();
+        /** 답하지 않은 채 하위 작업이 끝난 질문의 열쇠와 그 까닭이다. 다시 볼 때 답함과 구분한다. */
+        private final Map<String, RevisitState> closedQuestions = new HashMap<>();
 
 
         Scan(CurrentUser owner, Instant since) {
@@ -207,6 +212,7 @@ public class BriefingStops {
 
         Map<String, Revisit> revisit(Set<String> keys, Long conversationId) {
             wanted = keys;
+            focus = conversationId;
             scan();
             List<Found> open = found.stream().filter(stop -> wanted.contains(stop.key()) || inWindow(stop))
                 .filter(stop -> state(stop) == RevisitState.OPEN)
@@ -227,10 +233,11 @@ public class BriefingStops {
                 }
                 revisits.put(stop.key(), revisitOf(stop, state));
             }
-            // 열린 것으로 나오지 않은 선택 카드와 질문은 대화가 지워졌거나, 답했거나 입력창의 답으로 이어졌다
+            // 열린 것으로 나오지 않은 선택 카드와 질문은 대화가 지워졌거나, 답하지 않은 채 하위 작업이 끝났거나, 답했거나 입력창의 답으로 이어졌다
             RevisitState unseen = gone(conversationId) ? RevisitState.CONVERSATION_GONE : RevisitState.ANSWERED;
             keys.stream().filter(key -> !revisits.containsKey(key) && !key.startsWith(ACTION))
-                .forEach(key -> revisits.put(key, new Revisit(key, unseen, null, null, false, null, null, null)));
+                .forEach(key -> revisits.put(key, new Revisit(key, unseen == RevisitState.ANSWERED ? closedQuestions.getOrDefault(key, unseen) : unseen,
+                    null, null, false, null, null, null)));
             return revisits;
         }
 
@@ -276,6 +283,9 @@ public class BriefingStops {
                 .collect(Collectors.toSet());
             Set<Long> interest = new HashSet<>(judgedConversations);
             interest.addAll(queries.findOpenQuestionConversations(owner.id(), since));
+            if (focus != null) {
+                interest.add(focus);
+            }
             active = conversations.activeOf(owner, interest);
             active.values().stream().filter(conversation -> !conversation.purpose().isCheck()).forEach(this::cards);
 
@@ -319,6 +329,8 @@ public class BriefingStops {
                 if (bundle.view().taskId() != null) {
                     cardOfRun.put(bundle.view().taskId(), card);
                 }
+                bundle.view().asks().stream().filter(ask -> ask.state() == AskState.CLOSED).forEach(ask -> closedQuestions.put(
+                    "question:" + ask.askId(), ask.closedReason() == AskClosedReason.STOPPED ? RevisitState.CARD_STOPPED : RevisitState.FAILED));
                 List<WorkAskView> open = bundle.view().asks().stream().filter(ask -> ask.state() == AskState.OPEN).toList();
                 load(open.stream().map(WorkAskView::askId).toList());
                 for (WorkAskView ask : open) {
