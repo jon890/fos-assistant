@@ -56,6 +56,62 @@ export function makePlainZip(): Uint8Array {
   return zipSync({ "notes.txt": strToU8("not a word document") });
 }
 
+/**
+ * ZIP64 표시만 있고 ZIP64 추가 필드가 없는 깨진 DOCX 를 만든다.
+ * 중앙 디렉터리의 크기 칸이 0xFFFFFFFF 인데 추가 필드가 비어 있다.
+ * fflate 0.8.2 의 `unzipSync` 는 이 파일에서 끝나지 않았다(CVE-2026-45820).
+ */
+export function makeBrokenZip64(): Uint8Array {
+  const name = strToU8("word/document.xml");
+  const local = new Uint8Array(30 + name.length);
+  const localView = new DataView(local.buffer);
+  localView.setUint32(0, 0x04034b50, true);
+  localView.setUint16(26, name.length, true);
+  local.set(name, 30);
+
+  const central = new Uint8Array(46 + name.length);
+  const centralView = new DataView(central.buffer);
+  centralView.setUint32(0, 0x02014b50, true);
+  centralView.setUint32(20, 0xffffffff, true);
+  centralView.setUint32(24, 0xffffffff, true);
+  centralView.setUint16(28, name.length, true);
+  central.set(name, 46);
+
+  const centralOffset = local.length;
+  const zip64EndOffset = centralOffset + central.length;
+  const zip64End = new Uint8Array(56);
+  const zip64EndView = new DataView(zip64End.buffer);
+  zip64EndView.setUint32(0, 0x06064b50, true);
+  zip64EndView.setBigUint64(4, 44n, true);
+  zip64EndView.setBigUint64(24, 1n, true);
+  zip64EndView.setBigUint64(32, 1n, true);
+  zip64EndView.setBigUint64(40, BigInt(central.length), true);
+  zip64EndView.setBigUint64(48, BigInt(centralOffset), true);
+
+  const locator = new Uint8Array(20);
+  const locatorView = new DataView(locator.buffer);
+  locatorView.setUint32(0, 0x07064b50, true);
+  locatorView.setBigUint64(8, BigInt(zip64EndOffset), true);
+  locatorView.setUint32(16, 1, true);
+
+  const end = new Uint8Array(22);
+  const endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054b50, true);
+  endView.setUint16(8, 0xffff, true);
+  endView.setUint16(10, 0xffff, true);
+  endView.setUint32(12, central.length, true);
+  endView.setUint32(16, 0xffffffff, true);
+
+  const parts = [local, central, zip64End, locator, end];
+  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.length;
+  }
+  return bytes;
+}
+
 export const SAMPLE_DOCX_BLOCKS = [
   paragraph("경력기술서", "Title"),
   paragraph("가상물류 주식회사", "Heading2"),
