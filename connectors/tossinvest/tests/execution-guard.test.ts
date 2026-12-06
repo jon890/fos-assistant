@@ -594,7 +594,7 @@ test("운영 SDK·manifest는 주문과 조건주문의 만들기와 취소만 �
     const mvc = await readFile(
       joinRoot(
         root,
-        "backend/core/src/test/java/com/bifos/assistant/connector/ConnectorExecutionClaimMvcTest.java",
+        "backend/app/src/test/java/com/bifos/assistant/connector/ConnectorExecutionClaimMvcTest.java",
       ),
       "utf8",
     );

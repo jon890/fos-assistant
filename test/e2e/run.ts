@@ -96,12 +96,7 @@ const HEALTH_TIMEOUT_MS = 90_000;
  */
 const PRICING_CATALOG = join(
   ROOT,
-  "backend",
-  "src",
-  "test",
-  "resources",
-  "pricing",
-  "models-dev-sample.json",
+  "backend/core/src/testFixtures/resources/pricing/models-dev-sample.json",
 );
 
 const SCENARIOS: readonly Scenario[] = [
