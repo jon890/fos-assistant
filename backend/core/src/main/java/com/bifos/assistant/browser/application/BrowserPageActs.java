@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import java.util.function.Supplier;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageClick;
@@ -89,6 +90,19 @@ public class BrowserPageActs {
      */
     public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
         String expectedUrl, PageActLog actLog) {
+        return act(userId, tabId, screen, steps, stop, allowHuman, expectedUrl, actLog, List.of());
+    }
+
+
+    /** 검증한 주문서 주소로만 읽기 이동한다. 링크를 눌러 사이트의 클릭 처리기를 실행하지 않는다. */
+    public PageActResult prepareCheckout(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop,
+        String expectedUrl, List<String> checkoutPages, PageActLog actLog) {
+        return act(userId, tabId, screen, steps, stop, false, expectedUrl, actLog, List.copyOf(checkoutPages));
+    }
+
+
+    private PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
+        String expectedUrl, PageActLog actLog, List<String> checkoutPages) {
         Objects.requireNonNull(actLog, "page act log");
         if (holds.held(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
@@ -112,7 +126,7 @@ public class BrowserPageActs {
             if (expectedUrl != null && !expectedUrl.equals(page.get().url())) {
                 return new PageActResult(PageActStatus.SCREEN_CHANGED, 0);
             }
-            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop, allowHuman, actLog), readable);
+            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop, allowHuman, actLog, checkoutPages), readable);
             browsers.touch(userId);
             return result;
         }
@@ -248,7 +262,8 @@ public class BrowserPageActs {
     }
 
     /** 승인 때의 승인 지문과 단계, 끝에 넘길지, 마지막 사람 몫 단추를 누를지, 작업 기록의 맥락이다. 맥락이 없으면 기록하지 않는다. */
-    private record Approved(String screen, List<PageStep> steps, boolean stop, boolean allowHuman, PageActLog actLog) {
+    private record Approved(String screen, List<PageStep> steps, boolean stop, boolean allowHuman, PageActLog actLog,
+        List<String> checkoutPages) {
     }
 
 
@@ -293,7 +308,11 @@ public class BrowserPageActs {
                 if (element.isEmpty() || human && !allowed) {
                     return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
-                Performed performed = performLogged(approved.actLog(), done, now.site(), connection, context, ref.get(), step, element.get(), allowed);
+                var liveElement = element.get();
+                var liveContext = context;
+                Performed performed = performLogged(approved.actLog(), done, now.site(), step, liveElement, () -> approved.checkoutPages().isEmpty() || step.action() != PageStep.Action.CLICK
+                    ? perform(connection, liveContext, ref.get(), step, liveElement, allowed)
+                    : prepareClick(connection, liveContext, ref.get(), liveElement, target -> readable.test(target) && approved.checkoutPages().stream().anyMatch(target::startsWith)));
                 if (performed == Performed.NOT_LOGGED) {
                     return new PageActResult(PageActStatus.NOT_LOGGED, done);
                 }
@@ -325,8 +344,8 @@ public class BrowserPageActs {
      * 작업 기록을 남긴 뒤 단계 하나를 하고 그 결과를 채운다. 기록하지 못하면 하지 않는다(스펙 open-agent-tools DECISION30). 식이 요소를 찾지 못했으면
      * 아무것도 하지 않은 실패이고, 문단 사이에 글이 비었거나 연결이 끊기면 일부가 들어갔을 수 있어 결과를 모른다.
      */
-    private Performed performLogged(PageActLog actLog, int index, String host, CdpConnection connection, long context, String ref, PageStep step,
-        Map<String, Object> element, boolean allowHuman) {
+    private Performed performLogged(PageActLog actLog, int index, String host, PageStep step, Map<String, Object> element,
+        Supplier<Performed> operation) {
         Long logged;
         try {
             logged = logBefore(actLog, index, host, step, element.get("label"));
@@ -335,7 +354,7 @@ public class BrowserPageActs {
         }
         Performed performed;
         try {
-            performed = perform(connection, context, ref, step, element, allowHuman);
+            performed = operation.get();
         } catch (RuntimeException ex) {
             settle(logged, WorkLogResult.UNKNOWN);
             throw ex;
@@ -401,6 +420,23 @@ public class BrowserPageActs {
      * 글의 {@code \n} 은 조각 사이에 문단 나눔({@code insertParagraph})으로 넣는다. 키 사건을 보내지 않아 Enter 로 보내는 편집기도 보내지 않는다.
      * 여러 줄 칸은 글 그대로 한 번에 넣는다. 한 줄 칸의 {@code \n} 은 요청 때 거절했다.
      */
+    private static Performed prepareClick(CdpConnection connection, long context, String ref, Map<String, Object> element,
+        Predicate<String> allowedPage) {
+        if (!Boolean.TRUE.equals(element.get("free_click"))) {
+            return Performed.CHANGED;
+        }
+        if ("link".equals(element.get("kind"))) {
+            if (!(element.get(PageRead.HREF) instanceof String target) || !allowedPage.test(target)) {
+                return Performed.CHANGED;
+            }
+            connection.send("Page.navigate", Map.of("url", target)).join();
+            return Performed.OK;
+        }
+        String command = PageReadScript.command(ref, "click", "button", String.valueOf(element.get("label")), Map.of("free", true));
+        return ok(BrowserTabControl.evaluate(connection, context, command)) ? Performed.OK : Performed.CHANGED;
+    }
+
+
     private static Performed perform(CdpConnection connection, long context, String ref, PageStep step, Map<String, Object> element,
         boolean allowHuman) {
         String kind = String.valueOf(element.get("kind"));

@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.financial.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -16,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -40,6 +42,7 @@ public final class ConnectorExecutionSnapshot {
     public static final String ORDER = "ORDER";
     public static final String CONDITIONAL = "CONDITIONAL";
     /** 주문서 준비다(ADR-20261113 / purchase-checkout). 위험도 {@code PURCHASE} 도구가 받는다. */
+    public static final String PAYMENT = PurchasePaymentSnapshot.KIND;
     public static final String CHECKOUT = ConnectorCheckoutSnapshot.KIND;
     private static final JsonMapper JSON = JsonMapper.builder(JsonFactory.builder()
         .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -86,6 +89,11 @@ public final class ConnectorExecutionSnapshot {
         JsonNode scope = object(scopeJson, 2 * 1024);
         if (ConnectorCheckoutSnapshot.is(summary)) {
             ConnectorCheckoutSnapshot.validate(input, args, summary, scope, operation);
+            return new ConnectorExecutionSnapshot(
+                executionArgsJson, summaryJson, scopeJson, Sha256.hex(executionArgsJson), Sha256.hex(scopeJson), args);
+        }
+        if (PAYMENT.equals(summary.path("kind").stringValue())) {
+            PurchasePaymentSnapshot.validate(input, args, summary, scope, operation);
             return new ConnectorExecutionSnapshot(
                 executionArgsJson, summaryJson, scopeJson, Sha256.hex(executionArgsJson), Sha256.hex(scopeJson), args);
         }
@@ -146,6 +154,9 @@ public final class ConnectorExecutionSnapshot {
         if (ConnectorCheckoutSnapshot.is(summary)) {
             return CHECKOUT;
         }
+        if (PAYMENT.equals(summary.path("kind").stringValue())) {
+            return PAYMENT;
+        }
         return conditional(summary) ? CONDITIONAL : ORDER;
     }
 
@@ -161,6 +172,12 @@ public final class ConnectorExecutionSnapshot {
     public OptionalLong expectedTotalKrw() {
         return CHECKOUT.equals(kind()) ? OptionalLong.of(ConnectorCheckoutSnapshot.expectedTotal(execution))
             : OptionalLong.empty();
+    }
+
+
+    /** 최종 카드에서 봉인한 결제 조건이다. 준비 ticket과는 다른 종류다. */
+    public Optional<PurchasePaymentEvidence> payment() {
+        return PAYMENT.equals(kind()) ? Optional.of(PurchasePaymentSnapshot.read(execution)) : Optional.empty();
     }
 
 
@@ -265,6 +282,9 @@ public final class ConnectorExecutionSnapshot {
         JsonNode summary = object(summaryJson, 8 * 1024);
         if (ConnectorCheckoutSnapshot.is(summary)) {
             return ConnectorCheckoutSnapshot.requestKey(execution, userId, connectorId, tool);
+        }
+        if (PAYMENT.equals(summary.path("kind").stringValue())) {
+            return JSON.writeValueAsString(List.of(userId, connectorId, PAYMENT, execution.get("checkoutRef").stringValue()));
         }
         if (conditional(summary)) {
             return ConnectorConditionalSnapshot.requestKey(execution, userId, connectorId, tool, summary.get("operation").stringValue());

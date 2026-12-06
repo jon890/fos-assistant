@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.domain;
 
+import java.util.Objects;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import jakarta.persistence.Column;
@@ -84,6 +85,12 @@ public class ProductOffer extends CreatedAtEntity {
     @Column(name = "choice", length = 4096)
     private String choice;
 
+    @Column(name = "checkout_draft", columnDefinition = "MEDIUMTEXT")
+    private String sealedCheckoutDraft;
+
+    @Column(name = "checkout_draft_key_id")
+    private Long checkoutDraftKeyId;
+
     @Column(name = "action_id")
     private Long actionId;
 
@@ -109,6 +116,16 @@ public class ProductOffer extends CreatedAtEntity {
     public void seal(String sealed, Long keyId) {
         this.sealedSnapshot = sealed;
         this.snapshotKeyId = keyId;
+    }
+
+
+    /** 상태 변경을 카드 잠금 아래에서 봉인한다. */
+    public void sealCheckoutDraft(String sealed, Long keyId) {
+        if (status != OfferStatus.CHOSEN) {
+            throw new IllegalStateException("product offer is not chosen");
+        }
+        this.sealedCheckoutDraft = sealed;
+        this.checkoutDraftKeyId = keyId;
     }
 
 
@@ -143,6 +160,15 @@ public class ProductOffer extends CreatedAtEntity {
             throw new IllegalStateException("product offer is not awaiting checkout");
         }
         this.actionId = actionId;
+    }
+
+
+    /** 결제 전에 중단된 시도의 기록은 보존하고 새 개정이 승인되기를 기다린다. */
+    public void reopenAfterPaymentChanged(Long previousActionId) {
+        if (status != OfferStatus.CHOSEN || !Objects.equals(actionId, previousActionId)) {
+            throw new IllegalStateException("product offer attempt changed");
+        }
+        this.actionId = null;
     }
 
 

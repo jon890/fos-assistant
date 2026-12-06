@@ -4,12 +4,16 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.OfferView;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ErrorResponse;
 import com.bifos.assistant.shared.web.OpensRun;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +24,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 상품 고르기 카드의 조회와 고르기, 취소다(docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
@@ -47,8 +53,45 @@ public class ProductOfferController {
     /** 본문에 금액을 받지 않는다. 서버가 카드 원문으로 다시 계산한다. */
     @OpensRun
     @PostMapping("/product-offers/{offerId}/choose")
-    public OfferView choose(@PathVariable UUID offerId, @RequestBody OfferChoice choice) {
-        return offers.choose(currentUser.require(), offerId, choice);
+    public OfferView choose(@PathVariable UUID offerId, @RequestBody OfferChoice choice,
+        @RequestHeader(name = "X-Fos-Purchase-Approval", required = false) String purchaseApproval) {
+        var user = currentUser.require();
+        return "1".equals(purchaseApproval) ? offers.choose(user, offerId, choice, true) : offers.choose(user, offerId, choice);
+    }
+
+
+    @OpensRun
+    @PostMapping("/product-offers/{offerId}/purchase-approval")
+    public OfferView decidePurchase(@PathVariable UUID offerId, @RequestBody JsonNode body) {
+        return offers.decidePurchase(currentUser.require(), offerId, purchaseDecision(body));
+    }
+
+
+    private static PurchaseApprovalDecision purchaseDecision(JsonNode body) {
+        if (body == null || !body.isObject() || !Set.of("revision", "decision", "pointsMode", "cardId").containsAll(body.propertyNames())) {
+            throw invalidPurchaseDecision();
+        }
+        var revision = body.path("revision");
+        var decision = body.path("decision");
+        var points = body.path("pointsMode");
+        var card = body.path("cardId");
+        if (!revision.isIntegralNumber() || !revision.canConvertToLong() || revision.longValue() < 1 || !decision.isString()
+            || !points.isMissingNode() && !points.isString()
+            || !card.isMissingNode() && !card.isNull() && (!card.isString() || card.stringValue().length() != 36)) {
+            throw invalidPurchaseDecision();
+        }
+        try {
+            return new PurchaseApprovalDecision(revision.longValue(), PurchaseApprovalDecision.Decision.valueOf(decision.stringValue()),
+                points.isMissingNode() ? null : PointsMode.valueOf(points.stringValue()),
+                card.isString() ? UUID.fromString(card.stringValue()) : null);
+        } catch (IllegalArgumentException ex) {
+            throw invalidPurchaseDecision();
+        }
+    }
+
+
+    private static ApiException invalidPurchaseDecision() {
+        return new ApiException(ErrorCode.VALIDATION_FAILED, "invalid purchase approval request");
     }
 
 

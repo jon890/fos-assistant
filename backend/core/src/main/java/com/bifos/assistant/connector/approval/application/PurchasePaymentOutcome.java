@@ -1,0 +1,79 @@
+package com.bifos.assistant.connector.approval.application;
+
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import tools.jackson.databind.JsonNode;
+
+final class PurchasePaymentOutcome {
+    static final String AUTH = "payment_auth";
+
+
+    private PurchasePaymentOutcome() {
+    }
+
+
+    static void settle(ConnectorAction action, ConnectorActionExecution row, PurchasePaymentEvidence approved,
+        CallResult result, ConnectorActionBodies bodies, Instant now) {
+        JsonNode body = result != null && result.ok() ? result.result() : null;
+        String status = body == null ? null : body.path("status").stringValue();
+        boolean claimed = row.consumedAt() != null;
+        if (claimed && "CONFIRMED".equals(status) && confirmed(body, approved)) {
+            recordConfirmed(action, bodies, now);
+        } else if (claimed && "AUTH_REQUIRED".equals(status)) {
+            row.releaseClaimedTicket();
+            action.awaitHuman(AUTH, Duration.ofMinutes(30), now);
+            action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, approved.tab(), now));
+            bodies.noteHandoff(action, "인증 뒤에 주문이 확인되면 결제 완료로 표시해요.");
+        } else if ("CHANGED".equals(status) && !claimed) {
+            bodies.fail(action, ConnectorCheckoutOutcome.AMOUNT_CHANGED, amounts(body, approved), now);
+        } else if (claimed) {
+            bodies.unknown(action, "결제 결과를 확인하지 못했어요. 열린 탭과 주문 내역을 확인해 주세요.", now);
+            action.handOff(ActionHandoff.open(HandoffNeed.TAB_CHECK, approved.tab(), now));
+        } else {
+            stop(action, approved.tab(), bodies, now);
+        }
+    }
+
+
+    static boolean confirmed(JsonNode result, PurchasePaymentEvidence approved) {
+        return result != null && "CONFIRMED".equals(result.path("status").stringValue())
+            && approved.document().equals(result.path("document").stringValue())
+            && approved.checkoutRef().equals(result.path("checkoutRef").stringValue())
+            && PurchasePaymentEvidence.token(result.path("orderRef").stringValue(), 128);
+    }
+
+
+    static void recordConfirmed(ConnectorAction action, ConnectorActionBodies bodies, Instant now) {
+        bodies.succeed(action, "{\"status\":\"PURCHASE_CONFIRMED\"}", now);
+    }
+
+
+    static void stop(ConnectorAction action, String tab, ConnectorActionBodies bodies, Instant now) {
+        bodies.fail(action, "purchase_unsubmitted", "결제 조건을 확인하지 못해 멈췄어요. 열린 주문서를 확인해 주세요.", now);
+        action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT, tab, now));
+    }
+
+
+    private static String amounts(JsonNode body, PurchasePaymentEvidence approved) {
+        var amount = body.path("orderTotalKrw");
+        var charge = body.path("chargeKrw");
+        if (!amount.isIntegralNumber() || !amount.canConvertToLong() || !PurchasePaymentEvidence.amount(amount.longValue())
+            || !charge.isIntegralNumber() || !charge.canConvertToLong() || !PurchasePaymentEvidence.amount(charge.longValue())
+            || amount.longValue() == approved.orderTotalKrw() && charge.longValue() == approved.chargeKrw()) {
+            return new ConnectorErrorDetail("PURCHASE_CONDITIONS_CHANGED", Map.of(), ConnectorRecovery.RECHECK).toStored();
+        }
+        return new ConnectorErrorDetail("PURCHASE_AMOUNT_CHANGED", Map.of("approved_order_krw", approved.orderTotalKrw(),
+            "current_order_krw", amount.longValue(), "approved_charge_krw", approved.chargeKrw(), "current_charge_krw", charge.longValue()),
+            ConnectorRecovery.RECHECK).toStored();
+    }
+}

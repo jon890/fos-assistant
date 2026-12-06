@@ -27,7 +27,13 @@ public interface PurchaseTabGrants {
      * @param checkoutPages 허락을 두지 않을 주문서 주소의 앞부분
      * @param avoidLabels 허락 안에서도 누르지 않을 단추 이름 낱말
      */
-    record Grant(String productUrl, List<String> optionLabels, int quantity, List<String> checkoutPages, List<String> avoidLabels) {
+    record Grant(String productUrl, List<String> optionLabels, int quantity, List<String> checkoutPages, List<String> avoidLabels,
+        boolean preparation, boolean writable, String document) {
+
+        public Grant(String productUrl, List<String> optionLabels, int quantity, List<String> checkoutPages, List<String> avoidLabels) {
+            this(productUrl, optionLabels, quantity, checkoutPages, avoidLabels, false, true, null);
+        }
+
 
         public Grant {
             optionLabels = List.copyOf(optionLabels);

@@ -14,20 +14,21 @@ import lombok.NoArgsConstructor;
  * 구매 일 하나의 결과와 끝을 정하는 규칙이다(docs/features/memory/task-knowledge/design.md 의 「구매 일 판정(PR1)」 판정 표).
  * 실행 기록에서 모은 사실만 받고 DB 를 읽지 않는다.
  *
- * <p>결제 확인 도구의 결과는 Control Plane 에 남지 않는다. 결제 확인은 결제 넘기기 뒤에만 오므로 결제 넘기기가 열린 것으로 성공을 본다.
+ * <p>최종 승인 뒤 주문이 확인된 결제와 예전 수동 결제 넘기기를 성공으로 본다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TaskOutcomeJudge {
 
     /** 판정 규칙 버전이다. 규칙을 바꾸면 올리고 화면은 같은 버전끼리만 센다. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     static final String PAYMENT = "PAYMENT";
     static final String STUCK = "UNEXPECTED_PAGE";
     static final String STOPPED = "STOPPED";
     static final String SUCCEEDED = "SUCCEEDED";
+    static final String CONFIRMED = "PURCHASE_CONFIRMED";
     static final String REJECTED = "REJECTED";
-    private static final Set<String> ENDED = Set.of("FAILED", REJECTED, "UNKNOWN", "EXPIRED");
+    private static final Set<String> ENDED = Set.of("FAILED", REJECTED, "UNKNOWN", "EXPIRED", CONFIRMED);
 
 
     /**
@@ -39,7 +40,7 @@ public final class TaskOutcomeJudge {
     public static TaskOutcomeKind judge(TaskSignals signals) {
         boolean stuck = STUCK.equals(signals.handoffNeed()) && signals.handoffNote();
         if (PAYMENT.equals(signals.handoffNeed()) && STOPPED.equals(signals.handoffOutcome())
-            || REJECTED.equals(signals.status()) && signals.errorCode() == null) {
+            || REJECTED.equals(signals.status()) && signals.errorCode() == null || "purchase_stopped".equals(signals.errorCode())) {
             return TaskOutcomeKind.ABANDONED;
         }
         if (stuck) {
@@ -57,7 +58,7 @@ public final class TaskOutcomeJudge {
 
     /** 결제 넘기기가 열린 승인 줄인가. */
     public static boolean reachedPayment(String status, String handoffNeed) {
-        return SUCCEEDED.equals(status) && PAYMENT.equals(handoffNeed);
+        return CONFIRMED.equals(status) || SUCCEEDED.equals(status) && PAYMENT.equals(handoffNeed);
     }
 
 

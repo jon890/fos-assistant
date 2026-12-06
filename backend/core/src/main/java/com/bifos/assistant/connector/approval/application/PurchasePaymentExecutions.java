@@ -1,0 +1,273 @@
+package com.bifos.assistant.connector.approval.application;
+
+import java.util.Optional;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
+import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
+import com.bifos.assistant.connector.connection.application.LastPurchaseCard;
+import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.connection.domain.HermesToolName;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionCurrent;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
+import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
+import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
+import com.bifos.assistant.connector.financial.application.FinalPurchaseGate;
+import com.bifos.assistant.connector.financial.application.FinancialDigest;
+import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NotificationTarget;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.domain.type.NotificationTargetType;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 승인 API 에서만 결제 실행을 만들고, 커밋 뒤 기존 claim 경로로 한 번 실행한다. */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PurchasePaymentExecutions {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String SUMMARY = "{\"kind\":\"PAYMENT\",\"operation\":\"CREATE\"}";
+    private final ConnectorActionRepository actions;
+    private final LastPurchaseCard lastCards;
+    private final ConnectorActionExecutionRepository contents;
+    private final ConnectorActionBodies bodies;
+    private final ConnectorFinancialGate financial;
+    private final FinalPurchaseGate gate;
+    private final ConnectorFinancialConflicts conflicts;
+    private final FinancialDigest digest;
+    private final TextCipher cipher;
+    private final AppUserRepository users;
+    private final ConnectorExecutionCurrent current;
+    private final ConnectorExecutionTicket tickets;
+    private final HermesConnectorClient hermes;
+    private final ApplicationEventPublisher events;
+    private final NotificationService notifications;
+    private final ConversationNotices conversations;
+    private final PlatformTransactionManager transactionManager;
+    private final Clock clock;
+
+
+    /** 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ConnectorAction approved(ConnectorBinding binding, AgentExecution origin, String tool, Instant expiresAt,
+        PurchasePaymentEvidence approved) {
+        financial.requireOpen();
+        String raw = JSON.writeValueAsString(approved);
+        Instant now = clock.instant();
+        var action = action(binding, origin, tool, expiresAt, digest.of("args_json", "{}"), now);
+        gate.requireAvailable(action);
+        bodies.sealArgs(action, "{}");
+        var row = ConnectorExecutionSnapshot.capture(action, binding, "CREATE", "[]", raw, SUMMARY, "{}", cipher, now, digest);
+        if (row.contentKeyId() == null || action.argsKeyId() == null) {
+            throw new IllegalStateException("purchase approval encryption unavailable");
+        }
+        conflicts.requireAvailable(row.requestKey(), null);
+        conflicts.requireUnsubmitted(row.requestKey(), null);
+        contents.save(row);
+        action.beginExecution(now);
+        signals().publishAfterCommit(List.of(action));
+        return action;
+    }
+
+
+    /** 직접 결제나 중단은 사용자에게 보일 결과만 남긴다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ConnectorAction ended(ConnectorBinding binding, AgentExecution origin, String tool, Instant expiresAt, String manualTab) {
+        Instant now = clock.instant();
+        var action = action(binding, origin, tool, expiresAt, Sha256.hex("{}"), now);
+        action.beginExecution(now);
+        if (manualTab == null) {
+            bodies.fail(action, "purchase_stopped", "주문을 그만뒀어요.", now);
+        } else {
+            bodies.fail(action, "purchase_manual", "열린 주문서에서 직접 결제해 주세요.", now);
+            action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT, manualTab, now));
+        }
+        signals().publishAfterCommit(List.of(action));
+        return action;
+    }
+
+
+    /** 준비가 막히면 실행 권한 없이 사람이 이어 할 화면만 기록한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ConnectorAction preparationHandoff(ConnectorBinding binding, AgentExecution origin, String tool, HandoffNeed need,
+        String tab, String explanation) {
+        Instant now = clock.instant();
+        var action = ConnectorAction.decided(binding.connection(), binding.agent().id(), origin, HermesToolName.of(binding.mcpServer(), tool),
+            tool, new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE), true,
+            Sha256.hex(UUID.randomUUID().toString()), Sha256.hex("{}"), now);
+        action.handOff(ActionHandoff.open(need, tab, now));
+        actions.saveAndFlush(action);
+        bodies.noteHandoff(action, explanation);
+        notify(action, need);
+        signals().publishAfterCommit(List.of(action));
+        return action;
+    }
+
+
+    private ConnectorAction action(ConnectorBinding binding, AgentExecution origin, String tool, Instant expiresAt, String hash, Instant now) {
+        var action = ConnectorAction.decided(binding.connection(), binding.agent().id(), origin,
+            HermesToolName.of(binding.mcpServer(), tool), tool, new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null,
+                ToolRisk.PURCHASE, ToolApproval.ALWAYS),
+            false, Sha256.hex(UUID.randomUUID().toString()), hash, now);
+        action.awaitApproval(expiresAt);
+        return actions.saveAndFlush(action);
+    }
+
+
+    /** 실행 요청의 응답을 잃어도 재전송하지 않는다. claim 소비 기록이 있으면 결제가 제출됐을 수 있다. */
+    public boolean execute(Long userId, UUID actionId, PurchasePaymentEvidence approved) {
+        CallResult result = send(actionId, approved);
+        return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> {
+            users.findByIdForUpdate(userId).orElseThrow(ConnectorActionDetails::notFound);
+            var action = actions.findByPublicIdForUpdate(actionId).orElseThrow(ConnectorActionDetails::notFound);
+            if (action.status() == ActionStatus.EXECUTING) {
+                var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorActionDetails::notFound);
+                PurchasePaymentOutcome.settle(action, row, approved, result, bodies, clock.instant());
+                if (action.status() == ActionStatus.SUCCEEDED) {
+                    remember(action, row, approved);
+                }
+                if (action.handoff() != null) {
+                    notify(action, action.handoff().need());
+                }
+                signals().publishAfterCommit(List.of(action));
+                return ConnectorCheckoutOutcome.AMOUNT_CHANGED.equals(action.errorCode());
+            }
+            return false;
+        }));
+    }
+
+
+    /** 인증 카드를 닫은 뒤에는 같은 주문의 결과만 읽는다. */
+    public void confirm(Long userId, UUID actionId) {
+        var tx = new TransactionTemplate(transactionManager);
+        var evidence = tx.execute(status -> {
+            var action = actions.findByPublicId(actionId).filter(row -> authentication(row, userId)).orElse(null);
+            return action == null ? null : contents.findById(action.id())
+                .flatMap(row -> ConnectorExecutionSnapshot.open(action, row, cipher, digest).payment()).orElse(null);
+        });
+        if (evidence == null) {
+            return;
+        }
+        var receipt = readReceipt(actionId, evidence);
+        tx.executeWithoutResult(status -> {
+            users.findByIdForUpdate(userId).orElseThrow(ConnectorActionDetails::notFound);
+            var action = actions.findByPublicIdForUpdate(actionId).filter(row -> authentication(row, userId)).orElse(null);
+            if (action == null) {
+                return;
+            }
+            var now = clock.instant();
+            action.resume(now);
+            if (receipt != null && receipt.ok() && PurchasePaymentOutcome.confirmed(receipt.result(), evidence)) {
+                PurchasePaymentOutcome.recordConfirmed(action, bodies, now);
+                contents.findByActionIdForUpdate(action.id()).ifPresent(row -> remember(action, row, evidence));
+            } else {
+                bodies.unknown(action, "주문이 들어갔는지 확인하지 못했어요. 결제 내역을 확인해 주세요.", now);
+                action.handOff(ActionHandoff.open(HandoffNeed.TAB_CHECK, evidence.tab(), now));
+            }
+            actions.reopenDelivery(action.id());
+            signals().publishAfterCommit(List.of(action));
+        });
+    }
+
+
+    private static boolean authentication(ConnectorAction action, Long userId) {
+        return userId.equals(action.userId()) && action.status() == ActionStatus.WAITING && action.waiting() != null
+            && PurchasePaymentOutcome.AUTH.equals(action.waiting().step()) && action.handoff() != null
+            && action.handoff().closedAt() != null
+            && (action.handoff().outcome() == HandoffOutcome.DONE || action.handoff().outcome() == HandoffOutcome.STOPPED);
+    }
+
+
+    private CallResult readReceipt(UUID actionId, PurchasePaymentEvidence evidence) {
+        try {
+            var context = current.readContext(actionId);
+            var manifest = ConnectorManifests.find(hermes, context.connectorId()).orElseThrow();
+            String prepare = manifest.executionGuard().path("purchase_prepare_tool").stringValue();
+            var args = JSON.createObjectNode().put("v", 1).put("stage", "CONFIRM").put("tab", evidence.tab()).put("document", evidence.document()).put("checkoutRef", evidence.checkoutRef());
+            return hermes.prepareOffer(context.profile(), context.connectorId(), HermesToolName.of(context.mcpServer(), prepare), args.toString());
+        } catch (RuntimeException ex) {
+            log.warn("결제 결과 조회 실패 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+
+    private void remember(ConnectorAction action, ConnectorActionExecution row, PurchasePaymentEvidence approved) {
+        lastCards.remember(action.userId(), row.connectionId(), row.connectionUpdatedAt(), action.decidedAt(), approved.cardRef());
+    }
+
+
+    boolean interrupted(ConnectorAction action, ConnectorActionExecution row, Instant now) {
+        if (row == null || action.risk() != ToolRisk.PURCHASE) {
+            return false;
+        }
+        Optional<PurchasePaymentEvidence> payment;
+        try {
+            payment = ConnectorExecutionSnapshot.open(action, row, cipher, digest).payment();
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        payment.ifPresent(evidence -> PurchasePaymentOutcome.settle(action, row, evidence, null, bodies, now));
+        return payment.isPresent();
+    }
+
+
+    private CallResult send(UUID actionId, PurchasePaymentEvidence approved) {
+        try {
+            var context = current.readContext(actionId);
+            String ticket = tickets.issue(actionId);
+            String raw = JSON.writeValueAsString(approved);
+            return hermes.executeApproved(context.profile(), context.connectorId(), context.hermesTool(),
+                new ConnectorApprovedExecution(ticket, raw, Sha256.hex(raw), null));
+        } catch (RuntimeException ex) {
+            log.warn("결제 실행 응답을 확인하지 못했다 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+
+    private void notify(ConnectorAction action, HandoffNeed need) {
+        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(action.userId(),
+            NotificationKind.HANDOFF_REQUESTED, need.title(), "구매를 이어 가려면 열린 화면을 확인해 주세요.",
+            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
+    }
+
+
+    private ConnectorActionSignals signals() {
+        return new ConnectorActionSignals(events, notifications, conversations);
+    }
+}

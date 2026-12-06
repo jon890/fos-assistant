@@ -151,10 +151,21 @@ public class PurchaseTaskFacts {
         Instant settled = Stream.of(action.decidedAt(), action.executedAt(), resumedAt, closedAt)
             .filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
         return new PurchaseTask(action.id(), card, action.userId(), action.conversationId(), originExecutionId, action.connectorId(),
-            startedAt, url, action.status() == null ? null : action.status().name(), action.errorCode(),
+            startedAt, url, status(action), action.errorCode(),
             handoff == null || handoff.need() == null ? null : handoff.need().name(),
             handoff != null && handoff.note() != null, closedAt,
             handoff == null || handoff.outcome() == null ? null : handoff.outcome().name(), settled);
+    }
+
+
+    private static String status(ConnectorAction action) {
+        if (action.status() == null) {
+            return null;
+        }
+        if ("{\"status\":\"PURCHASE_CONFIRMED\"}".equals(action.resultText())) {
+            return "PURCHASE_CONFIRMED";
+        }
+        return action.status().name();
     }
 
 

@@ -1,0 +1,67 @@
+package com.bifos.assistant.connector.offer.application;
+
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
+import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+@Component
+@RequiredArgsConstructor
+class CheckoutPreparationGrants implements PurchasePreparationGrants {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final ProductOfferRepository offers;
+    private final CheckoutDrafts drafts;
+    private final Clock clock;
+
+
+    @Override
+    public boolean active(Long userId) {
+        return offers.existsByUserIdAndSealedCheckoutDraftIsNotNull(userId);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Grant> find(Long userId, Long conversationId, Long rootId, String tabId, String url) {
+        for (ProductOffer offer : offers.findByUserIdAndSealedCheckoutDraftIsNotNullOrderByIdDesc(userId)) {
+            var found = drafts.read(offer);
+            if (found.isEmpty()) {
+                continue;
+            }
+            var draft = found.get();
+            boolean product = tabId.equals(draft.productTab());
+            boolean sheet = (draft.sheet() != null && tabId.equals(draft.sheet().tab()))
+                || (clock.instant().isBefore(draft.expiry()) && draft.checkoutPages().stream().anyMatch(url::startsWith));
+            if (!product && !sheet) {
+                continue;
+            }
+            boolean writable = product && !sheet && !draft.ended() && draft.handoffId() == null && drafts.enabled()
+                && clock.instant().isBefore(draft.expiry()) && Objects.equals(rootId, draft.rootId())
+                && Objects.equals(conversationId, offer.conversationId()) && sameBinding(offer, draft);
+            var choice = JSON.readTree(offer.choice());
+            List<String> options = new ArrayList<>();
+            choice.path("options").forEach(option -> options.add(option.stringValue()));
+            return Optional.of(new Grant(choice.path("url").stringValue(), options, choice.path("quantity").intValue(),
+                draft.checkoutPages(), draft.avoidLabels(), true, writable, draft.productDocument()));
+        }
+        return Optional.empty();
+    }
+
+
+    private boolean sameBinding(ProductOffer offer, CheckoutDraft draft) {
+        try {
+            return CheckoutDrafts.matches(draft, drafts.binding(offer));
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+}

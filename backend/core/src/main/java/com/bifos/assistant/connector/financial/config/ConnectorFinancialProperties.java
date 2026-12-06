@@ -21,11 +21,12 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "assistant.connector.financial")
 public record ConnectorFinancialProperties(
     @DefaultValue List<String> allowedAccounts,
-    @DefaultValue("") String digestKeyFile) {
+    @DefaultValue("") String digestKeyFile,
+    @DefaultValue("false") boolean finalPurchaseEnabled) {
+
 
     private static final String ACCOUNT = "[0-9]{1,19}";
     private static final String EMAIL = "[^\\s:@]+@[^\\s:@]+";
-
 
     /**
      * 형식이 틀린 허용 목록 항목과 두 번 나온 계좌는 기동을 멈춘다.
@@ -43,6 +44,11 @@ public record ConnectorFinancialProperties(
                 throw new IllegalStateException("assistant.connector.financial.allowed-accounts must list each account once");
             }
         }
+    }
+
+
+    public ConnectorFinancialProperties(List<String> allowedAccounts, String digestKeyFile) {
+        this(allowedAccounts, digestKeyFile, false);
     }
 
 

@@ -141,6 +141,80 @@ components:
           type: string
           nullable: true
           format: uuid
+        purchaseApproval:
+          $ref: '#/components/schemas/PurchaseApprovalView'
+    PurchasePointsMode:
+      type: string
+      enum: [ALL, NONE]
+    PurchaseApprovalView:
+      type: object
+      required: [offerId, revision, expiresAt, title, options, quantity, orderTotalKrw, usablePointsKrw, pointChoices, cards, defaultPointsMode, status]
+      properties:
+        offerId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+        expiresAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        quantity:
+          type: integer
+        orderTotalKrw:
+          type: integer
+          format: int64
+        usablePointsKrw:
+          type: integer
+          format: int64
+        pointChoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchasePointChoice'
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseCardChoice'
+        defaultCardId:
+          type: string
+          format: uuid
+          nullable: true
+        defaultPointsMode:
+          $ref: '#/components/schemas/PurchasePointsMode'
+        status:
+          $ref: '#/components/schemas/PurchaseApprovalStatus'
+    PurchasePointChoice:
+      type: object
+      required: [mode, pointsKrw, chargeKrw, enabled]
+      properties:
+        mode:
+          $ref: '#/components/schemas/PurchasePointsMode'
+        pointsKrw:
+          type: integer
+          format: int64
+        chargeKrw:
+          type: integer
+          format: int64
+        enabled:
+          type: boolean
+    PurchaseCardChoice:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+    PurchaseApprovalStatus:
+      type: string
+      enum: [READY, EXECUTING, FINISHED, EXPIRED]
     FollowUpView:
       type: object
       properties:

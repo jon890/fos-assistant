@@ -27,6 +27,7 @@ public class ConnectorExecutionGuard {
         keys.remove("navigation");
         // 상품 고르기 카드 도구도 계약에 넣지 않는다. 카드는 승인 줄이 아니다(purchase-flow 설계 「PR3 상품 고르기 카드」).
         keys.remove("offer_tool");
+        keys.remove("purchase_prepare_tool");
         require(keys.equals(Set.of("protocol", "prepare_tool", "scope_fields", "operations")));
         String protocol = text(node.get("protocol"));
         String prepare = text(node.get("prepare_tool"));
@@ -46,15 +47,25 @@ public class ConnectorExecutionGuard {
         // 주문서 준비 도구는 PURCHASE, 나머지는 FINANCIAL 이다. 한 선언에 두 위험도를 섞지 않는다(ADR-20261113 / purchase-checkout).
         boolean checkout = kinds.containsValue(ConnectorExecutionSnapshot.CHECKOUT);
         for (var entry : declared.entrySet()) {
-            boolean purchase = ConnectorExecutionSnapshot.CHECKOUT.equals(kinds.get(entry.getKey()));
+            boolean payment = ConnectorExecutionSnapshot.PAYMENT.equals(kinds.get(entry.getKey()));
+            boolean purchase = payment || ConnectorExecutionSnapshot.CHECKOUT.equals(kinds.get(entry.getKey()));
             require(purchase == checkout && (!purchase || "CREATE".equals(entry.getValue())));
             ToolRisk risk = purchase ? ToolRisk.PURCHASE : ToolRisk.FINANCIAL;
             require(ConnectorToolPolicies.find(manifest, entry.getKey())
-                .filter(p -> p.risk() == risk && p.approval() == ToolApproval.ALWAYS)
+                .filter(p -> p.risk() == risk && p.approval() == ToolApproval.ALWAYS && (!payment || internal(manifest, entry.getKey())))
                 .isPresent());
         }
         require(!node.has("navigation") || checkout && ConnectorPurchaseNavigation.read(manifest).isPresent());
         require(!node.has("offer_tool") || checkout && offerTool(manifest, node.get("offer_tool"), prepare, declared));
+        require(node.has("purchase_prepare_tool") == kinds.containsValue(ConnectorExecutionSnapshot.PAYMENT));
+        if (node.has("purchase_prepare_tool")) {
+            require(node.has("navigation") && kinds.values().stream().filter(ConnectorExecutionSnapshot.PAYMENT::equals).count() == 1);
+            var read = node.get("purchase_prepare_tool");
+            String tool = text(read);
+            require(offerTool(manifest, read, prepare, declared) && !tool.equals(node.path("offer_tool").stringValue())
+                && internal(manifest, tool)
+                && kinds.containsValue(ConnectorExecutionSnapshot.PAYMENT));
+        }
         JsonNode fields = node.get("scope_fields");
         // 쇼핑 연결에는 계좌 같은 공개 칸이 없어 주문서 준비의 scope 는 비어 있다.
         require(fields.isArray() && fields.isEmpty() == checkout && fields.size() <= 8);
@@ -103,11 +114,16 @@ public class ConnectorExecutionGuard {
             for (var entry : declaredKinds.properties()) {
                 String kind = text(entry.getValue());
                 require(declared.containsKey(entry.getKey()) && Set.of(ConnectorExecutionSnapshot.ORDER,
-                    ConnectorExecutionSnapshot.CONDITIONAL, ConnectorExecutionSnapshot.CHECKOUT).contains(kind));
+                    ConnectorExecutionSnapshot.CONDITIONAL, ConnectorExecutionSnapshot.CHECKOUT, ConnectorExecutionSnapshot.PAYMENT).contains(kind));
                 kinds.put(entry.getKey(), kind);
             }
         }
         return kinds;
+    }
+
+
+    private static boolean internal(ConnectorManifest manifest, String name) {
+        return manifest.tools().stream().anyMatch(tool -> name.equals(tool.name()) && tool.controlPlaneOnly());
     }
 
 

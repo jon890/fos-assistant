@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.financial.application;
 
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionTicketPayload;
+import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.ByteBuffer;
@@ -57,11 +58,23 @@ public class ConnectorExecutionClaimCodec {
         if (!node.has("ticket")) {
             throw error(ErrorCode.UNAUTHENTICATED);
         }
-        keys(node, Set.of("ticket", "tool", "argsSha256", "scope"));
+        boolean payment = node.has("evidence");
+        keys(node, payment ? Set.of("ticket", "tool", "argsSha256", "scope", "evidence")
+            : Set.of("ticket", "tool", "argsSha256", "scope"));
+        var evidence = payment ? parseEvidence(node.get("evidence")) : null;
         String ticket = text(node.get("ticket"), 4096);
         require(ticket.chars().allMatch(c -> c < 128));
         return new ConnectorExecutionClaimInput(
-            ticket, text(node.get("tool"), 128), hash(node.get("argsSha256")), scope(node.get("scope")));
+            ticket, text(node.get("tool"), 128), hash(node.get("argsSha256")), scope(node.get("scope")), evidence);
+    }
+
+
+    private static PurchasePaymentEvidence parseEvidence(JsonNode node) {
+        try {
+            return PurchasePaymentSnapshot.read(node);
+        } catch (IllegalArgumentException ignored) {
+            throw error(ErrorCode.VALIDATION_FAILED);
+        }
     }
 
 
@@ -124,7 +137,9 @@ public class ConnectorExecutionClaimCodec {
                             scopeDepth = depth + 1;
                         }
                         if (token == JsonToken.VALUE_NUMBER_INT || token == JsonToken.VALUE_NUMBER_FLOAT) {
-                            require(parser.getString().matches("[1-9][0-9]*"));
+                            boolean zeroAmount = request && depth == 2 && ("orderTotalKrw".equals(field) || "pointsKrw".equals(field) || "chargeKrw".equals(field))
+                                && "0".equals(parser.getString());
+                            require(zeroAmount || parser.getString().matches("[1-9][0-9]*"));
                         }
                         if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY) {
                             depth++;

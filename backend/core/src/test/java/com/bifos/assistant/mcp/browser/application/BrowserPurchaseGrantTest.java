@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.browser.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
@@ -106,7 +107,7 @@ class BrowserPurchaseGrantTest {
             .thenReturn(new PageActResult(PageActStatus.DONE, 2));
         List<PageStep> steps = List.of(PageStep.click("e1"), PageStep.click("e4"));
 
-        var outcome = new BrowserPurchaseGrant(grants, tabs, acts).act(caller, "T1", READ, steps, false, log).orElseThrow();
+        var outcome = new BrowserPurchaseGrant(grants, mock(PurchasePreparationGrants.class), tabs, acts).act(caller, "T1", READ, steps, false, log).orElseThrow();
 
         assertThat(outcome.refused()).isFalse();
         assertThat(outcome.body()).containsEntry("grant", "purchase").containsEntry("status", "done").containsEntry("done", 2);
