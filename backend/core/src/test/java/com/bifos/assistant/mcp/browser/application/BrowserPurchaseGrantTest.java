@@ -115,6 +115,23 @@ class BrowserPurchaseGrantTest {
     }
 
 
+    @Test
+    @DisplayName("새 주문서 준비는 결제 단추와 주문서의 범용 변경을 막고 같은 문서의 옵션만 받는다")
+    void preparationNeverGrantsPayment() {
+        var preparing = new Grant(PRODUCT, List.of("검정"), 2, GRANT.checkoutPages(), GRANT.avoidLabels(), true, true, READ.document());
+        assertThat(status(BrowserPurchaseGrant.judge(preparing, PRODUCT, READ, List.of(PageStep.click("e4")))))
+            .isEqualTo("purchase_human_only");
+        assertThat(status(BrowserPurchaseGrant.judge(preparing, "https://orders.example.test/sheet/1", READ,
+            List.of(PageStep.select("e2", "검정"))))).isEqualTo("purchase_checkout_page");
+        var changed = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, READ.elements(), false, "OTHER");
+        assertThat(status(BrowserPurchaseGrant.judge(preparing, PRODUCT, changed, List.of(PageStep.select("e2", "검정")))))
+            .isEqualTo("purchase_page_changed");
+        var allowed = BrowserPurchaseGrant.judge(preparing, PRODUCT, READ, List.of(PageStep.select("e2", "검정")));
+        assertThat(status(allowed)).isNull();
+        assertThat(allowed.allowHuman()).isFalse();
+    }
+
+
     private static Object status(PurchaseGrantDecision decision) {
         assertThat(decision.granted()).isTrue();
         return decision.refusal() == null ? null : decision.refusal().get("status");

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;

@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { takeApproval } from "../src/approval.ts";
 import { clickApprovedPayment } from "../src/payment-click.ts";
-import { executePayment, submitApprovedPayment, type PaymentEvidence } from "../src/purchase-payment.ts";
+import {
+  executePayment,
+  submitApprovedPayment,
+  type PaymentEvidence,
+} from "../src/purchase-payment.ts";
 
 const approved: PaymentEvidence = {
   tab: "TAB1",
@@ -55,50 +59,106 @@ function fixture(observed = approved) {
 }
 
 test("최종 승인 권한 없이 직접 결제 도구를 부르면 브라우저 전에 막는다", async () => {
-  await expect(executePayment({}, takeApproval({}), approved)).rejects.toThrow("NAVER_SHOPPING_CLAIM_REJECTED");
+  await expect(executePayment({}, takeApproval({}), approved)).rejects.toThrow(
+    "NAVER_SHOPPING_CLAIM_REJECTED",
+  );
 });
 
 test("포인트와 카드를 적용해 증거를 확인한 뒤 한 번만 누르고 인증을 넘긴다", async () => {
   const { page, claim, steps, clicks } = fixture();
-  expect(await submitApprovedPayment(page, approved, claim, 2, () => 1)).toEqual({ status: "AUTH_REQUIRED" });
+  expect(
+    await submitApprovedPayment(page, approved, claim, 2, () => 1),
+  ).toEqual({ status: "AUTH_REQUIRED" });
   expect(steps).toEqual(["3000:CARD1", "claim", "click"]);
   expect(clicks()).toBe(1);
 });
 
-test.each([-1, 1])("청구액이 같아도 주문 금액이 %i원 바뀌면 claim 전에 멈춘다", async (delta) => {
-  const { page, claim, steps } = fixture({ ...approved, orderTotalKrw: approved.orderTotalKrw + delta, pointsKrw: approved.pointsKrw + delta });
-  expect((await submitApprovedPayment(page, approved, claim, 2, () => 1)).status).toBe("CHANGED");
-  expect(steps).toEqual(["3000:CARD1"]);
-});
+test.each([-1, 1])(
+  "청구액이 같아도 주문 금액이 %i원 바뀌면 claim 전에 멈춘다",
+  async (delta) => {
+    const { page, claim, steps } = fixture({
+      ...approved,
+      orderTotalKrw: approved.orderTotalKrw + delta,
+      pointsKrw: approved.pointsKrw + delta,
+    });
+    expect(
+      (await submitApprovedPayment(page, approved, claim, 2, () => 1)).status,
+    ).toBe("CHANGED");
+    expect(steps).toEqual(["3000:CARD1"]);
+  },
+);
 
-test.each([-1, 1])("주문 금액이 같아도 청구액이 %i원 바뀌면 claim 전에 멈춘다", async (delta) => {
-  const { page, claim, steps } = fixture({ ...approved, chargeKrw: approved.chargeKrw + delta, pointsKrw: approved.pointsKrw - delta });
-  expect((await submitApprovedPayment(page, approved, claim, 2, () => 1)).status).toBe("CHANGED");
-  expect(steps).toEqual(["3000:CARD1"]);
-});
+test.each([-1, 1])(
+  "주문 금액이 같아도 청구액이 %i원 바뀌면 claim 전에 멈춘다",
+  async (delta) => {
+    const { page, claim, steps } = fixture({
+      ...approved,
+      chargeKrw: approved.chargeKrw + delta,
+      pointsKrw: approved.pointsKrw - delta,
+    });
+    expect(
+      (await submitApprovedPayment(page, approved, claim, 2, () => 1)).status,
+    ).toBe("CHANGED");
+    expect(steps).toEqual(["3000:CARD1"]);
+  },
+);
 
 test("다른 탭, 문서, 단추, 카드, 상품, 옵션은 같은 금액이어도 멈춘다", async () => {
-  for (const update of [{ tab: "TAB2" }, { document: "SHEET2" }, { checkoutRef: "DRAFT2" }, { button: "BUTTON2" }, { cardRef: "CARD2" },
-    { product: "123" }, { options: ["다른 맛"] }]) {
+  for (const update of [
+    { tab: "TAB2" },
+    { document: "SHEET2" },
+    { checkoutRef: "DRAFT2" },
+    { button: "BUTTON2" },
+    { cardRef: "CARD2" },
+    { product: "123" },
+    { options: ["다른 맛"] },
+  ]) {
     const { page, claim, clicks } = fixture({ ...approved, ...update });
-    expect((await submitApprovedPayment(page, approved, claim, 2, () => 1)).status).toBe("CHANGED");
+    expect(
+      (await submitApprovedPayment(page, approved, claim, 2, () => 1)).status,
+    ).toBe("CHANGED");
     expect(clicks()).toBe(0);
   }
 });
 
 test("claim 응답을 잃거나 만료되면 누르지 않는다", async () => {
   const { page, steps } = fixture();
-  await expect(submitApprovedPayment(page, approved, async () => { throw new Error("lost"); }, 2, () => 1)).rejects.toThrow("lost");
+  await expect(
+    submitApprovedPayment(
+      page,
+      approved,
+      async () => {
+        throw new Error("lost");
+      },
+      2,
+      () => 1,
+    ),
+  ).rejects.toThrow("lost");
   expect(steps).toEqual(["3000:CARD1"]);
   let now = 1;
-  expect(await submitApprovedPayment(page, approved, async () => { now = 2; }, 2, () => now))
-    .toEqual({ status: "UNKNOWN" });
+  expect(
+    await submitApprovedPayment(
+      page,
+      approved,
+      async () => {
+        now = 2;
+      },
+      2,
+      () => now,
+    ),
+  ).toEqual({ status: "UNKNOWN" });
   expect(steps).toEqual(["3000:CARD1", "3000:CARD1"]);
 });
 
 test("결제 뒤 결과가 불명이면 같은 요청에서 다시 누르지 않는다", async () => {
   const { page, claim, clicks } = fixture();
-  const result = await submitApprovedPayment({ ...page, result: async () => ({ status: "UNKNOWN" }) }, approved, claim, 2, () => 1);
+  const result = await submitApprovedPayment(
+    { ...page, result: async () => ({ status: "UNKNOWN" }) },
+    approved,
+    claim,
+    2,
+    () => 1,
+  );
   expect(result).toEqual({ status: "UNKNOWN" });
   expect(clicks()).toBe(1);
 });
@@ -119,19 +179,67 @@ test("브라우저에서 직전 조건과 단추가 그대로인 경우에만 �
     evaluate: async (source: string) => {
       const browser = { top: null as unknown };
       browser.top = browser;
-      return Function("window", "location", "document", "current", "button", `return ${source}`)(
-        browser, { protocol: "https:", host: "checkout.example.test", pathname: "/sheet/1" }, document, current, button);
+      return Function(
+        "window",
+        "location",
+        "document",
+        "current",
+        "button",
+        `return ${source}`,
+      )(
+        browser,
+        {
+          protocol: "https:",
+          host: "checkout.example.test",
+          pathname: "/sheet/1",
+        },
+        document,
+        current,
+        button,
+      );
     },
   };
   const expression = "() => ({ evidence: current, button })";
   const boundary = { host: "checkout.example.test", pathPrefix: "/sheet/" };
-  expect(await clickApprovedPayment(page, expression, approved, Date.now() + 60_000, boundary)).toBe(false);
+  expect(
+    await clickApprovedPayment(
+      page,
+      expression,
+      approved,
+      Date.now() + 60_000,
+      boundary,
+    ),
+  ).toBe(false);
   current = approved;
-  expect(await clickApprovedPayment(page, expression, approved, Date.now() - 1, boundary)).toBe(false);
+  expect(
+    await clickApprovedPayment(
+      page,
+      expression,
+      approved,
+      Date.now() - 1,
+      boundary,
+    ),
+  ).toBe(false);
   button.disabled = true;
-  expect(await clickApprovedPayment(page, expression, approved, Date.now() + 60_000, boundary)).toBe(false);
+  expect(
+    await clickApprovedPayment(
+      page,
+      expression,
+      approved,
+      Date.now() + 60_000,
+      boundary,
+    ),
+  ).toBe(false);
   button.disabled = false;
   expect(clicks).toBe(0);
-  expect(await clickApprovedPayment(page, expression, approved, Date.now() + 60_000, boundary)).toBe(true);
+  expect(
+    await clickApprovedPayment(
+      page,
+      expression,
+      approved,
+      Date.now() + 60_000,
+      boundary,
+    ),
+  ).toBe(true);
   expect(clicks).toBe(1);
 });

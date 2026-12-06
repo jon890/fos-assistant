@@ -18,7 +18,9 @@ import com.bifos.assistant.connector.financial.application.ConnectorExecutionSna
 import com.bifos.assistant.connector.financial.application.FinalPurchaseGate;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
+import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
+import com.bifos.assistant.connector.offer.application.dto.PurchasePaymentAttempt;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
@@ -228,7 +230,7 @@ class CheckoutDrafts {
             var draft = read(row).orElseThrow(CheckoutDrafts::unavailable);
             var bound = binding(row);
             if (draft.ended() || draft.sheet() == null || !clock.instant().isBefore(draft.expiry()) || !matches(draft, bound)
-                || !Objects.equals(caller.agentId(), bound.agent().id()) || !Objects.equals(caller.treeRootId(), draft.rootId())) {
+                || !Objects.equals(caller.agentId(), bound.agent().id()) || !Objects.equals(caller.conversationId(), row.conversationId())) {
                 throw unavailable();
             }
             var sheet = draft.sheet();
@@ -254,7 +256,7 @@ class CheckoutDrafts {
     }
 
 
-    Started decide(ProductOffer offer, PurchaseApprovalDecision request, String paymentTool) {
+    PurchasePaymentAttempt decide(ProductOffer offer, PurchaseApprovalDecision request, String paymentTool) {
         var draft = read(offer).orElseThrow(CheckoutDrafts::unavailable);
         if (request == null || request.decision() == null || request.revision() != draft.revision() || draft.sheet() == null) {
             throw unavailable();
@@ -286,7 +288,7 @@ class CheckoutDrafts {
         offer.attach(action.id());
         seal(offer, draft.end());
         ProductOfferIntakeService.publishAfterCommit(events, offer);
-        return evidence == null ? null : new Started(offer.publicId(), action.publicId(), evidence);
+        return evidence == null ? null : new PurchasePaymentAttempt(offer.publicId(), action.publicId(), evidence);
     }
 
 
@@ -300,7 +302,12 @@ class CheckoutDrafts {
     }
 
 
-    Tools tools(String connectorId) {
+    String paymentTool(String connectorId) {
+        return tools(connectorId).payment();
+    }
+
+
+    private Tools tools(String connectorId) {
         var manifest = ConnectorManifests.find(hermes, connectorId).orElseThrow(CheckoutDrafts::unavailable);
         var guard = guards.read(manifest);
         String prepare = manifest.executionGuard().path("purchase_prepare_tool").stringValue();
@@ -312,14 +319,14 @@ class CheckoutDrafts {
     }
 
 
-    void execute(Long userId, Started started) {
+    void execute(Long userId, PurchasePaymentAttempt started) {
         if (payments.execute(userId, started.actionId(), started.evidence())) {
             refresh(userId, started);
         }
     }
 
 
-    private void refresh(Long userId, Started started) {
+    private void refresh(Long userId, PurchasePaymentAttempt started) {
         var tx = new TransactionTemplate(transactionManager);
         var input = tx.execute(status -> offers.findByPublicIdAndUserId(started.offerId(), userId).flatMap(offer -> read(offer)
             .filter(draft -> draft.ended() && clock.instant().isBefore(draft.expiry()) && matches(draft, binding(offer)))
@@ -432,10 +439,7 @@ class CheckoutDrafts {
     }
 
 
-    record Started(UUID offerId, UUID actionId, PurchasePaymentEvidence evidence) {
-    }
-
-    record Tools(String prepare, String payment, ConnectorPurchaseNavigation navigation) {
+    private record Tools(String prepare, String payment, ConnectorPurchaseNavigation navigation) {
     }
 
     private record Refresh(CheckoutDraft draft, String connector, String profile, String server, String choice) {

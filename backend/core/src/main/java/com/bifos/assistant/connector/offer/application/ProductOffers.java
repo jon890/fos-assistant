@@ -191,7 +191,7 @@ public class ProductOffers {
         if (!CheckoutDrafts.requested(own)) {
             throw CheckoutDrafts.unavailable();
         }
-        String tool = own.actionId() == null ? drafts.tools(own.connectorId()).payment() : null;
+        String tool = own.actionId() == null ? drafts.paymentTool(own.connectorId()) : null;
         var started = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(user.id()).orElseThrow(CheckoutDrafts::unavailable);
             return drafts.decide(locked(user, offerId), decision, tool);

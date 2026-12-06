@@ -33,11 +33,13 @@ export const paymentFields = {
   chargeKrw: amount,
   cardRef: text.nullable(),
 };
-const paymentEvidence = z.strictObject(paymentFields).refine(
-  (value) =>
-    value.orderTotalKrw === value.pointsKrw + value.chargeKrw &&
-    (value.chargeKrw === 0) === (value.cardRef === null),
-);
+const paymentEvidence = z
+  .strictObject(paymentFields)
+  .refine(
+    (value) =>
+      value.orderTotalKrw === value.pointsKrw + value.chargeKrw &&
+      (value.chargeKrw === 0) === (value.cardRef === null),
+  );
 export type PaymentEvidence = z.infer<typeof paymentEvidence>;
 
 const choice = z.object({ url: z.string().max(400), options, quantity });
@@ -67,18 +69,27 @@ type Sheet = Omit<PaymentEvidence, "pointsKrw" | "chargeKrw" | "cardRef"> & {
   cards: { ref: string; label: string }[];
   lastCardRef?: string;
 };
-type Receipt = { status: "CONFIRMED"; document: string; checkoutRef: string; orderRef: string };
+type Receipt = {
+  status: "CONFIRMED";
+  document: string;
+  checkoutRef: string;
+  orderRef: string;
+};
 
 type PaymentPage = {
   sheet(): Promise<Sheet | null>;
   apply(pointsKrw: number, cardRef: string | null): Promise<boolean>;
   evidence(): Promise<PaymentEvidence | null>;
   submit(approved: PaymentEvidence, expires: number): Promise<boolean>;
-  result(document: string, checkoutRef: string): Promise<Receipt | { status: "AUTH_REQUIRED" | "UNKNOWN" }>;
+  result(
+    document: string,
+    checkoutRef: string,
+  ): Promise<Receipt | { status: "AUTH_REQUIRED" | "UNKNOWN" }>;
 };
 
 function sameOrder(sheet: Sheet, approved: PaymentEvidence) {
-  return sheet.tab === approved.tab &&
+  return (
+    sheet.tab === approved.tab &&
     sheet.document === approved.document &&
     sheet.checkoutRef === approved.checkoutRef &&
     sheet.button === approved.button &&
@@ -86,7 +97,8 @@ function sameOrder(sheet: Sheet, approved: PaymentEvidence) {
     isDeepStrictEqual(sheet.options, approved.options) &&
     sheet.quantity === approved.quantity &&
     sheet.currency === approved.currency &&
-    !sheet.requiresConsent;
+    !sheet.requiresConsent
+  );
 }
 
 /** 결제 페이지 구현이 증거를 읽는 동안에는 결제 권한을 소비하지 않는다. */
@@ -99,32 +111,59 @@ export async function submitApprovedPayment(
 ) {
   const before = await page.sheet();
   if (!before || !sameOrder(before, approved)) return { status: "HANDOFF" };
-  const useAll = approved.pointsKrw === Math.min(before.usablePointsKrw, before.orderTotalKrw);
+  const useAll =
+    approved.pointsKrw ===
+    Math.min(before.usablePointsKrw, before.orderTotalKrw);
   if (before.orderTotalKrw !== approved.orderTotalKrw)
-    return { status: "CHANGED", orderTotalKrw: before.orderTotalKrw,
-      chargeKrw: before.orderTotalKrw - (useAll ? Math.min(before.usablePointsKrw, before.orderTotalKrw) : 0) };
-  if ((approved.pointsKrw > 0 ? !before.allAvailable || !useAll : !before.noneAvailable && !before.allAvailable)
-      || (approved.cardRef !== null && before.cards.filter((card) => card.ref === approved.cardRef).length !== 1)
-      || now() >= expires)
+    return {
+      status: "CHANGED",
+      orderTotalKrw: before.orderTotalKrw,
+      chargeKrw:
+        before.orderTotalKrw -
+        (useAll ? Math.min(before.usablePointsKrw, before.orderTotalKrw) : 0),
+    };
+  if (
+    (approved.pointsKrw > 0
+      ? !before.allAvailable || !useAll
+      : !before.noneAvailable && !before.allAvailable) ||
+    (approved.cardRef !== null &&
+      before.cards.filter((card) => card.ref === approved.cardRef).length !==
+        1) ||
+    now() >= expires
+  )
     return { status: "HANDOFF" };
-  if (!(await page.apply(approved.pointsKrw, approved.cardRef))) return { status: "HANDOFF" };
+  if (!(await page.apply(approved.pointsKrw, approved.cardRef)))
+    return { status: "HANDOFF" };
   const evidence = paymentEvidence.safeParse(await page.evidence());
   if (!evidence.success) return { status: "HANDOFF" };
   if (!isDeepStrictEqual(evidence.data, approved))
-    return { status: "CHANGED", orderTotalKrw: evidence.data.orderTotalKrw, chargeKrw: evidence.data.chargeKrw };
+    return {
+      status: "CHANGED",
+      orderTotalKrw: evidence.data.orderTotalKrw,
+      chargeKrw: evidence.data.chargeKrw,
+    };
   await claim(evidence.data);
-  if (now() >= expires || !(await page.submit(evidence.data, expires))) return { status: "UNKNOWN" };
+  if (now() >= expires || !(await page.submit(evidence.data, expires)))
+    return { status: "UNKNOWN" };
   return await page.result(approved.document, approved.checkoutRef);
 }
 
 /** 이 배포에서 실측을 마친 결제 레이아웃은 비어 있다. 읽을 수 없는 주문서는 열린 탭을 넘긴다. */
 export type PaymentLayout = {
   readSheet(page: Page): Promise<Sheet | null>;
-  apply(page: Page, pointsKrw: number, cardRef: string | null): Promise<boolean>;
+  apply(
+    page: Page,
+    pointsKrw: number,
+    cardRef: string | null,
+  ): Promise<boolean>;
   evidence(page: Page): Promise<PaymentEvidence | null>;
   /** 실제 결제 단추와 그 순간의 증거를 함께 읽는 고정 식이다. */
   readButton: string;
-  result(page: Page, document: string, checkoutRef: string): ReturnType<PaymentPage["result"]>;
+  result(
+    page: Page,
+    document: string,
+    checkoutRef: string,
+  ): ReturnType<PaymentPage["result"]>;
 };
 
 type Tab = Awaited<ReturnType<typeof listTabs>>[number];
@@ -133,25 +172,38 @@ const remaining = (until: number) => () => {
   return until - Date.now();
 };
 
-async function withTab<T>(cdp: string, tab: Tab, deadline: number, run: (page: Page) => Promise<T>) {
+async function withTab<T>(
+  cdp: string,
+  tab: Tab,
+  deadline: number,
+  run: (page: Page) => Promise<T>,
+) {
   const page = await attachPage(cdp, tab, remaining(deadline));
   try {
-    if (!page.evaluateIsolated) throw new Error("purchase browser isolation unavailable");
+    if (!page.evaluateIsolated)
+      throw new Error("purchase browser isolation unavailable");
     return await run({ ...page, evaluate: page.evaluateIsolated });
   } finally {
     page.close();
   }
 }
 
-export async function preparePurchase(env: Env, input: unknown, layout?: PaymentLayout) {
+export async function preparePurchase(
+  env: Env,
+  input: unknown,
+  layout?: PaymentLayout,
+) {
   const request = purchaseRead.parse(input);
   const cdp = browserUrl(env);
   if (request.stage === "START") {
     const product = classifyUrl(request.choice.url);
-    if (product?.kind !== "store" || product.url !== request.choice.url) return { status: "HANDOFF" };
+    if (product?.kind !== "store" || product.url !== request.choice.url)
+      return { status: "HANDOFF" };
     try {
       return await workInTab(cdp, product.url, async (page) => {
-        const raw = await page.evaluate('location.href + "\\n" + String(performance.timeOrigin)');
+        const raw = await page.evaluate(
+          'location.href + "\\n" + String(performance.timeOrigin)',
+        );
         if (typeof raw !== "string") return { status: "HANDOFF" };
         const document = createHash("sha256").update(raw, "utf8").digest("hex");
         page.keep();
@@ -159,7 +211,11 @@ export async function preparePurchase(env: Env, input: unknown, layout?: Payment
       });
     } catch (error) {
       if (error instanceof ToolError && error.handoff)
-        return { status: "HANDOFF", tab: error.handoff.tab, need: error.handoff.need };
+        return {
+          status: "HANDOFF",
+          tab: error.handoff.tab,
+          need: error.handoff.need,
+        };
       throw error;
     }
   }
@@ -168,36 +224,71 @@ export async function preparePurchase(env: Env, input: unknown, layout?: Payment
   if (request.stage === "CONFIRM") {
     const tab = tabs.find((item) => item.id === request.tab);
     if (!layout || !tab) return { status: "UNKNOWN" };
-    const result = await withTab(cdp, tab, deadline, (page) => layout.result(page, request.document, request.checkoutRef));
+    const result = await withTab(cdp, tab, deadline, (page) =>
+      layout.result(page, request.document, request.checkoutRef),
+    );
     return result.status === "CONFIRMED" ? result : { status: "UNKNOWN" };
   }
   const own = tabs.find((item) => item.id === request.productTab);
   if (!own) return { status: "HANDOFF" };
-  const children = tabs.filter((item) => item.openerId === own.id && isOrderSheet(item.url));
-  const tab = isOrderSheet(own.url) ? own : children.length === 1 ? children[0] : undefined;
+  const children = tabs.filter(
+    (item) => item.openerId === own.id && isOrderSheet(item.url),
+  );
+  const tab = isOrderSheet(own.url)
+    ? own
+    : children.length === 1
+      ? children[0]
+      : undefined;
   if (!tab) return { status: "NOT_SHEET", tab: own.id };
   if (!layout) return { status: "HANDOFF", tab: tab.id };
   const sheet = await withTab(cdp, tab, deadline, layout.readSheet);
   const expected = new URL(request.choice.url).pathname.split("/").at(-1);
-  if (!sheet || sheet.tab !== tab.id || sheet.product !== expected ||
-      sheet.quantity !== request.choice.quantity || !isDeepStrictEqual(sheet.options, request.choice.options))
+  if (
+    !sheet ||
+    sheet.tab !== tab.id ||
+    sheet.product !== expected ||
+    sheet.quantity !== request.choice.quantity ||
+    !isDeepStrictEqual(sheet.options, request.choice.options)
+  )
     return { status: "HANDOFF", tab: tab.id };
   return { ...sheet, status: "READY" };
 }
 
-export async function executePayment(env: Env, authority: Authority, input: unknown, layout?: PaymentLayout) {
+export async function executePayment(
+  env: Env,
+  authority: Authority,
+  input: unknown,
+  layout?: PaymentLayout,
+) {
   const approved = paymentEvidence.parse(input);
   const claim = verifyApproval(authority, PAYMENT_TOOL, approved);
   if (!layout) return { status: "HANDOFF" };
   const cdp = browserUrl(env);
   const deadline = Math.min(claim.expiresAt, Date.now() + 15_000);
-  const tab = (await listTabs(cdp, remaining(deadline)())).find((item) => item.id === approved.tab && isOrderSheet(item.url));
+  const tab = (await listTabs(cdp, remaining(deadline)())).find(
+    (item) => item.id === approved.tab && isOrderSheet(item.url),
+  );
   if (!tab) return { status: "HANDOFF" };
-  return await withTab(cdp, tab, deadline, (page) => submitApprovedPayment({
-    sheet: () => layout.readSheet(page),
-    apply: (points, card) => layout.apply(page, points, card),
-    evidence: () => layout.evidence(page),
-    submit: (proof, expires) => clickApprovedPayment(page, layout.readButton, proof, expires, ORDER_SHEET),
-    result: (document, checkoutRef) => layout.result(page, document, checkoutRef),
-  }, approved, claim, claim.expiresAt));
+  return await withTab(cdp, tab, deadline, (page) =>
+    submitApprovedPayment(
+      {
+        sheet: () => layout.readSheet(page),
+        apply: (points, card) => layout.apply(page, points, card),
+        evidence: () => layout.evidence(page),
+        submit: (proof, expires) =>
+          clickApprovedPayment(
+            page,
+            layout.readButton,
+            proof,
+            expires,
+            ORDER_SHEET,
+          ),
+        result: (document, checkoutRef) =>
+          layout.result(page, document, checkoutRef),
+      },
+      approved,
+      claim,
+      claim.expiresAt,
+    ),
+  );
 }

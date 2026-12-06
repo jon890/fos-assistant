@@ -5,10 +5,17 @@ import type { Page } from "./tab.ts";
  * 실측한 레이아웃의 판정 식만 받는다. 식은 현재 문서의 증거와 단추를 같이 찾아야 한다.
  * 같은 브라우저 실행에서 비교하고 누르므로 네트워크를 왕복하는 동안 다른 단추가 들어올 틈이 없다.
  */
-export function clickApprovedPayment(page: Pick<Page, "evaluate">, readButton: string, evidence: PaymentEvidence,
-  expiresAt: number, boundary: { host: string; pathPrefix: string }) {
+export function clickApprovedPayment(
+  page: Pick<Page, "evaluate">,
+  readButton: string,
+  evidence: PaymentEvidence,
+  expiresAt: number,
+  boundary: { host: string; pathPrefix: string },
+) {
   const expected = JSON.stringify(evidence);
-  return page.evaluate(`(() => {
+  return page
+    .evaluate(
+      `(() => {
     if (Date.now() >= ${expiresAt} || window !== window.top || location.protocol !== "https:"
         || location.host !== ${JSON.stringify(boundary.host)}
         || !location.pathname.startsWith(${JSON.stringify(boundary.pathPrefix)})) return false;
@@ -22,5 +29,7 @@ export function clickApprovedPayment(page: Pick<Page, "evaluate">, readButton: s
         || Date.now() >= ${expiresAt}) return false;
     found.button.click();
     return true;
-  })()`).then((result) => result === true);
+  })()`,
+    )
+    .then((result) => result === true);
 }

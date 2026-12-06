@@ -1,7 +1,6 @@
-package com.bifos.assistant.connector.offer.application;
+package com.bifos.assistant.connector.offer.application.dto;
 
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
-import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.CardChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalView.PointsMode;
@@ -13,19 +12,19 @@ import java.util.UUID;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 사용자 데이터 key 로만 읽는 주문서 준비와 카드 개정이다. */
-record CheckoutDraft(long executionId, long rootId, long connectionId, String bindingUpdatedAt, String connectionUpdatedAt,
+public record CheckoutDraft(long executionId, long rootId, long connectionId, String bindingUpdatedAt, String connectionUpdatedAt,
     String startedAt, String productTab, String productDocument, List<String> checkoutPages, List<String> avoidLabels,
     long revision, Sheet sheet, boolean ended, Long handoffId) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    Instant expiry() {
+    public Instant expiry() {
         return Instant.parse(startedAt).plusSeconds(1800);
     }
 
 
-    CheckoutDraft navigated(String tab, String document) {
+    public CheckoutDraft navigated(String tab, String document) {
         if (!PurchasePaymentEvidence.token(tab, 128) || !PurchasePaymentEvidence.token(document, 128)) {
             throw new IllegalArgumentException("invalid product tab");
         }
@@ -33,35 +32,35 @@ record CheckoutDraft(long executionId, long rootId, long connectionId, String bi
     }
 
 
-    CheckoutDraft ready(Sheet observed) {
+    public CheckoutDraft ready(Sheet observed) {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
             checkoutPages, avoidLabels, revision + 1, observed, false, null);
     }
 
 
-    CheckoutDraft end() {
+    public CheckoutDraft end() {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
             checkoutPages, avoidLabels, revision, sheet, true, null);
     }
 
 
-    CheckoutDraft handoff(Long id) {
+    public CheckoutDraft handoff(Long id) {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
             checkoutPages, avoidLabels, revision, sheet, ended, id);
     }
 
 
-    String write() {
+    public String write() {
         return JSON.writeValueAsString(this);
     }
 
 
-    static CheckoutDraft read(String raw) {
+    public static CheckoutDraft read(String raw) {
         return JSON.readValue(raw, CheckoutDraft.class);
     }
 
 
-    PurchaseApprovalView view(UUID offerId, Instant now, boolean executing) {
+    public PurchaseApprovalView view(UUID offerId, Instant now, boolean executing) {
         Status status = ended ? (executing ? Status.EXECUTING : Status.FINISHED) : now.isBefore(expiry()) ? Status.READY : Status.EXPIRED;
         return new PurchaseApprovalView(offerId, revision, expiry(), sheet.title(), sheet.options(), sheet.quantity(), sheet.orderTotalKrw(),
             sheet.usablePointsKrw(), List.of(sheet.points(PointsMode.ALL), sheet.points(PointsMode.NONE)),
@@ -70,10 +69,10 @@ record CheckoutDraft(long executionId, long rootId, long connectionId, String bi
     }
 
 
-    record Sheet(String tab, String document, String checkoutRef, String button, String product, String title, List<String> options, int quantity,
+    public record Sheet(String tab, String document, String checkoutRef, String button, String product, String title, List<String> options, int quantity,
         long orderTotalKrw, long usablePointsKrw, boolean allAvailable, boolean noneAvailable, List<Card> cards,
         UUID defaultCardId, PointsMode defaultPointsMode) {
-        Sheet {
+        public Sheet {
             if (!PurchasePaymentEvidence.text(title, 200) || !PurchasePaymentEvidence.amount(usablePointsKrw)
                 || !PurchasePaymentEvidence.amount(orderTotalKrw) || cards == null || cards.size() > 20
                 || defaultPointsMode == null) {
@@ -97,7 +96,7 @@ record CheckoutDraft(long executionId, long rootId, long connectionId, String bi
         }
 
 
-        Sheet defaults(PointsMode mode, UUID card) {
+        public Sheet defaults(PointsMode mode, UUID card) {
             if (!points(mode).enabled() || card != null && cards.stream().noneMatch(choice -> choice.id().equals(card))) {
                 throw new IllegalArgumentException("purchase choice unavailable");
             }
@@ -106,7 +105,7 @@ record CheckoutDraft(long executionId, long rootId, long connectionId, String bi
         }
 
 
-        PointChoice points(PointsMode mode) {
+        public PointChoice points(PointsMode mode) {
             long points = mode == PointsMode.ALL ? Math.min(orderTotalKrw, usablePointsKrw) : 0;
             long charge = orderTotalKrw - points;
             boolean available = mode == PointsMode.ALL ? allAvailable : noneAvailable;
@@ -114,7 +113,7 @@ record CheckoutDraft(long executionId, long rootId, long connectionId, String bi
         }
 
 
-        PurchasePaymentEvidence approve(PointsMode mode, UUID cardId) {
+        public PurchasePaymentEvidence approve(PointsMode mode, UUID cardId) {
             if (mode == null) {
                 throw new IllegalArgumentException("points mode required");
             }
@@ -129,8 +128,8 @@ record CheckoutDraft(long executionId, long rootId, long connectionId, String bi
         }
     }
 
-    record Card(UUID id, String ref, String label) {
-        Card {
+    public record Card(UUID id, String ref, String label) {
+        public Card {
             if (id == null || !PurchasePaymentEvidence.text(ref, 160) || !PurchasePaymentEvidence.text(label, 80)
                 || label.matches(".*[0-9]{5,}.*")) {
                 throw new IllegalArgumentException("invalid purchase card");

@@ -12,14 +12,13 @@ import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class PurchasePaymentOutcome {
     static final String AUTH = "payment_auth";
-
-
-    private PurchasePaymentOutcome() {
-    }
 
 
     static void settle(ConnectorAction action, ConnectorActionExecution row, PurchasePaymentEvidence approved,

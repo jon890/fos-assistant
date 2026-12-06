@@ -127,14 +127,20 @@ export async function attachPage(
     id: target.id,
     evaluate,
     async evaluateIsolated(expression) {
-      const { frameTree } = await session.send<{ frameTree: { frame: { id: string } } }>(
-        "Page.getFrameTree", {}, remaining(),
-      );
-      const { executionContextId } = await session.send<{ executionContextId: number }>(
-        "Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: "fos-purchase" }, remaining(),
+      const { frameTree } = await session.send<{
+        frameTree: { frame: { id: string } };
+      }>("Page.getFrameTree", {}, remaining());
+      const { executionContextId } = await session.send<{
+        executionContextId: number;
+      }>(
+        "Page.createIsolatedWorld",
+        { frameId: frameTree.frame.id, worldName: "fos-purchase" },
+        remaining(),
       );
       const { result } = await session.send<{ result?: { value?: unknown } }>(
-        "Runtime.evaluate", { expression, contextId: executionContextId, returnByValue: true }, remaining(),
+        "Runtime.evaluate",
+        { expression, contextId: executionContextId, returnByValue: true },
+        remaining(),
       );
       return result?.value;
     },

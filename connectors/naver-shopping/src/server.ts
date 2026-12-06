@@ -206,16 +206,26 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
       },
       annotations: { readOnlyHint: true },
     },
-    (input) => guard(PURCHASE_READ_TOOL, () => preparePurchase(env, input, deps?.paymentLayout)),
+    (input) =>
+      guard(PURCHASE_READ_TOOL, () =>
+        preparePurchase(env, input, deps?.paymentLayout),
+      ),
   );
   server.registerTool(
     PAYMENT_TOOL,
     {
       description: manifest.tools.execute_payment.description,
       inputSchema: paymentFields,
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+      },
     },
-    (input) => guard(PAYMENT_TOOL, () => executePayment(env, authority, input, deps?.paymentLayout)),
+    (input) =>
+      guard(PAYMENT_TOOL, () =>
+        executePayment(env, authority, input, deps?.paymentLayout),
+      ),
   );
   return server;
 }
