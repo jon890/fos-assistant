@@ -59,7 +59,7 @@ class McpToolCatalogTest {
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpMemoryForgetTool(null, null, null, null),
-            new McpKnowledgeTools(null, null, null),
+            new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null));
@@ -127,7 +127,7 @@ class McpToolCatalogTest {
 
     private static McpToolCatalog catalog(LiveProperties<DelegationProperties> properties) {
         return new McpToolCatalog(properties,
-            new McpMemoryRemember(null, null, null),
+            new McpMemoryRemember(null, null, null, null),
             new McpMediaObservationTools(null, null, null, null, null),
             new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null),
@@ -137,7 +137,7 @@ class McpToolCatalogTest {
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpMemoryForgetTool(null, null, null, null),
-            new McpKnowledgeTools(null, null, null),
+            new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
             new McpTaskKnowledgeRead(null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null));

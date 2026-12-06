@@ -453,7 +453,15 @@ class McpMemoryReplacesToolTest {
 
 
     private JsonNode call(ObjectNode arguments) throws Exception {
-        return body(send(signed(arguments))).path("result");
+        // 비슷한 주제로 돌려보내지면 모델처럼 같은 호출을 한 번 더 부른다. 같은 답에서 이미 보인 문서만 걸리면 만든다.
+        // 이 클래스는 저장 규칙을 보므로 비슷한 주제 막기는 McpMemorySimilarTest 가 따로 본다
+        JsonNode result = body(send(signed(arguments))).path("result");
+        return similarFound(result) ? body(send(signed(arguments))).path("result") : result;
+    }
+
+
+    private static boolean similarFound(JsonNode result) {
+        return result.path("content").path(0).path("text").asString().startsWith("status=similar_found");
     }
 
 
