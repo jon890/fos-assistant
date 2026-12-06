@@ -146,6 +146,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     boolean existsByConversationId(Long conversationId);
 
 
+    /** 그 대화에 그 사람이 보낸 그 역할의 메시지가 {@code after} 보다 뒤에 있는가. 기억 지우기의 되돌리기 시간이 쓴다. */
+    boolean existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(
+        Long conversationId, MessageRole role, Long senderUserId, Instant after);
+
+
     /**
      * 기간 안에 요청을 받은 사용자 turn 의 루트 실행에서 첫 반응 시간 집계가 쓰는 칸만 읽는다.
      *

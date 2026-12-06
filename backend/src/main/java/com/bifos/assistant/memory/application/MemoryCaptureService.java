@@ -27,6 +27,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -59,6 +60,7 @@ public class MemoryCaptureService {
     private final MemoryRevisionRepository revisions;
     private final MemoryCaptureRepository captures;
     private final MemoryReplacements replacements;
+    private final MemoryForgetting forgetting;
     private final DecisionFeedbackRecorder feedback;
     private final Clock clock;
 
@@ -73,7 +75,7 @@ public class MemoryCaptureService {
         if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
             return MemoryRememberResult.of(MemoryRememberOutcome.SECRET_REFUSED);
         }
-        if (captures.countByExecutionId(request.executionId()) >= PER_EXECUTION_MAX) {
+        if (captures.countByExecutionIdAndKindNotIn(request.executionId(), MemoryForgetting.KINDS) >= PER_EXECUTION_MAX) {
             return MemoryRememberResult.of(MemoryRememberOutcome.TOO_MANY);
         }
         if (request.memoryId() != null) {
@@ -103,6 +105,12 @@ public class MemoryCaptureService {
         // 본문을 먼저 읽으면 뒤에 잠가도 관리 중인 옛 값이 남는다. 번호만 찾고 처음 읽을 때 잠근다.
         Optional<Memory> existing = memories.findIdByProposalDedupKey(dedupKey).flatMap(memories::findByIdForUpdate)
             .filter(memory -> dedupKey.equals(memory.proposalDedupKey()));
+        if (existing.isPresent() && existing.get().status() == MemoryStatus.FORGOTTEN) {
+            // 대화에서 지운 같은 글은 지우기를 먼저 확정하고 새로 만든다. 사용자가 다시 기억해 달라고 한 것이다
+            forgetting.settle(existing.get().id());
+            memories.flush();
+            existing = Optional.empty();
+        }
         if (existing.isPresent() && existing.get().status() != MemoryStatus.REJECTED) {
             return existingOutcome(user, existing.get(), request);
         }
@@ -158,14 +166,23 @@ public class MemoryCaptureService {
             .flatMap(row -> row.replacedMemoryIds().stream())
             .distinct()
             .toList());
+        Instant now = clock.instant();
         return rows.stream()
-            .filter(row -> byId.containsKey(row.memoryId()))
-            .map(row -> new CapturedMemory(row, byId.get(row.memoryId()), shownReplaced(user, row, byId.get(row.memoryId()))
-                .stream()
-                .filter(titles::containsKey)
-                .map(titles::get)
-                .toList()))
+            .filter(row -> shown(row, byId.get(row.memoryId())))
+            .map(row -> MemoryCaptureKind.forgetting(row.kind())
+                ? new CapturedMemory(row, byId.get(row.memoryId()), List.of(), forgetting.undoable(row, now))
+                : new CapturedMemory(row, byId.get(row.memoryId()), shownReplaced(user, row, byId.get(row.memoryId()))
+                    .stream()
+                    .filter(titles::containsKey)
+                    .map(titles::get)
+                    .toList(), true))
             .toList();
+    }
+
+
+    /** 지우기 기록은 확정되어 줄이 없어도 「지웠어요」 줄로 보인다. 그 밖의 기록은 줄이 있고 지우기 대기가 아닐 때만 보인다. 지운 글이 다시 보이지 않게 한다. */
+    private static boolean shown(MemoryCapture row, Memory memory) {
+        return MemoryCaptureKind.forgetting(row.kind()) || memory != null && memory.status() != MemoryStatus.FORGOTTEN;
     }
 
 
@@ -196,10 +213,16 @@ public class MemoryCaptureService {
         if (capture.undone()) {
             return;
         }
+        // 쓰기 잠금으로 읽어 이 뒤의 되돌리기가 같은 잠긴 줄을 쓰게 한다. 잠금 없이 읽으면 동시에 커밋된 지우기를 옛 값으로 덮는다(rule-68)
+        if (!MemoryCaptureKind.forgetting(capture.kind())
+            && memories.findByIdForUpdate(capture.memoryId()).filter(row -> row.status() == MemoryStatus.FORGOTTEN).isPresent()) {
+            throw conflict("the memory was forgotten after it was remembered");
+        }
         switch (capture.kind()) {
             case PROPOSED -> throw conflict("a proposal is decided, not undone");
             case CREATED -> removeCreated(user, capture);
             case UPDATED, ARCHIVED -> restore(user, capture);
+            case FORGOTTEN, FORGOTTEN_PART -> forgetting.undo(user, capture);
         }
         capture.undo(clock.instant());
         captures.save(capture);

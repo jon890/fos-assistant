@@ -6,7 +6,6 @@ import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.application.port.ConnectorAttachRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorListing;
-import com.bifos.assistant.mcp.application.port.MemoryForgetRequests;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -55,7 +54,7 @@ class McpToolCatalogTest {
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
+            new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),
@@ -132,7 +131,7 @@ class McpToolCatalogTest {
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
+            new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null), new McpBrowserTurnWaitTool(null, null),

@@ -473,11 +473,11 @@ class MemoryEncryptionTest {
             Instant.parse("2026-11-20T00:00:00Z"));
         Memory document = Memory.document(1L, "core", "doc", TITLE, FIRST, Instant.parse("2026-11-20T00:00:00Z"));
 
-        assertThatThrownBy(() -> group.revise(SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
+        assertThatThrownBy(() -> group.revise(group.title(), SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> document.revise(SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
+        assertThatThrownBy(() -> document.revise(document.title(), SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
             .isInstanceOf(IllegalArgumentException.class);
-        group.revise(SECOND, "", null, MemoryRetrieval.SEARCH, null, Instant.now());
+        group.revise(group.title(), SECOND, "", null, MemoryRetrieval.SEARCH, null, Instant.now());
         assertThat(group.summary()).isEmpty();
     }
 

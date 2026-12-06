@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -104,6 +105,21 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     /** 그 사용자의 개인 기억 번호다. 사용자 정리가 딸린 줄을 지우는 데 쓴다(ADR-20261101 / user-purge). */
     @Query("select m.id from Memory m where m.ownerUserId = :userId and m.scope = :scope")
     List<Long> findIdsByOwnerAndScope(@Param("userId") Long userId, @Param("scope") MemoryScope scope);
+
+
+    /** 그 항목을 대신한 것으로 적힌 옛 항목의 번호다. 대화의 기억 지우기가 옛 대체 줄을 함께 지우기 대기로 바꿀 때 쓴다. */
+    @Query(value = "select id from memory where superseded_by_memory_id = :newerId order by id", nativeQuery = true)
+    List<Long> findIdsSupersededByMemory(@Param("newerId") Long newerId);
+
+
+    /** 지우기 대기로 {@code before} 이전에 바뀐 줄의 번호다. 시간 정리가 확정한다. */
+    @Query("select m.id from Memory m where m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.FORGOTTEN and m.updatedAt <= :before")
+    List<Long> findForgottenIdsBefore(@Param("before") Instant before);
+
+
+    /** 그 사용자들이 주인인 지우기 대기 줄의 번호다. 관리자 확정이 쓴다. */
+    @Query("select m.id from Memory m where m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.FORGOTTEN and m.ownerUserId in :userIds")
+    List<Long> findForgottenIdsOf(@Param("userIds") Collection<Long> userIds);
 
 
     /** 사용자 정리 때 그 번호의 기억 항목을 지운다. 지운 행 수를 돌려준다. */

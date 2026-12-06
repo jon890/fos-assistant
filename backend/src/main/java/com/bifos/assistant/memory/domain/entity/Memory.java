@@ -303,9 +303,7 @@ public class Memory extends CreatedAtEntity {
 
     /** 사람이 화면에서 정한 자동 보관 허락 표시를 적는다. null 이면 지금 값을 그대로 둔다. */
     public Memory withArchivable(Boolean value) {
-        if (value != null) {
-            archivable = value;
-        }
+        archivable = value == null ? archivable : value;
         return this;
     }
 
@@ -326,6 +324,14 @@ public class Memory extends CreatedAtEntity {
     }
 
 
+    /** 대화의 기억 지우기가 지우기 대기로 바꾸거나 되돌린다. 버전을 올려 앞선 되돌리기와 열어 둔 화면의 쓰기가 버전 검사에 걸린다. */
+    public void changeStatus(MemoryStatus next, Instant at) {
+        status = next;
+        revision += 1;
+        updatedAt = at;
+    }
+
+
     /** 기존 제안을 받아들인 기록을 되돌린다. 승인 정보도 지워 다시 주입되지 않게 한다. */
     public void restoreProposal(Instant at) {
         status = MemoryStatus.PROPOSED;
@@ -336,13 +342,14 @@ public class Memory extends CreatedAtEntity {
 
 
     /**
-     * 본문과 요약, 꺼내는 방식을 고치고 revision 을 하나 올린다. 풀지 못한 줄은 부르는 쪽이 먼저 거절하고, 고치기 전의 값은 부르는 쪽이
-     * {@link MemoryRevision#of} 로 먼저 남긴다.
+     * 제목과 본문, 요약, 꺼내는 방식을 고치고 revision 을 하나 올린다. 풀지 못한 줄은 부르는 쪽이 먼저 거절하고, 고치기 전의 값은 부르는 쪽이
+     * {@link MemoryRevision#of} 로 먼저 남긴다. 제목은 대화의 기억 지우기만 바꾸고 나머지는 지금 제목을 그대로 준다.
      *
      * @param summary 새 요약. 빈 글이면 요약이 없다
-     * @param sealed 주인 데이터 key 로 암호화한 제목과 새 본문, 새 요약. 암호화가 꺼진 설치면 null 이다
+     * @param sealed 주인 데이터 key 로 암호화한 새 제목과 본문, 요약. 암호화가 꺼진 설치면 null 이다
      */
     public void revise(
+        String title,
         String content,
         String summary,
         SealedMemoryText sealed,
@@ -350,7 +357,6 @@ public class Memory extends CreatedAtEntity {
         String updatedProposalDedupKey,
         Instant at) {
         String newSummary = requireSummary(summary);
-        String title = title();
         // 암호문을 받았으면 저장 필드에 바로 적어 평문이 저장 필드에 놓이는 순간이 없다. 암호화가 꺼진 설치만 평문을 적는다
         this.storedTitle = sealed == null ? title : sealed.title();
         this.storedContent = sealed == null ? content : sealed.content();
@@ -458,15 +464,9 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /**
-     * 제안 중복 키를 주인 key 의 HMAC 으로 바꿔 적는다. 비어 있던 줄은 그대로 둔다(ADR-20261103 / memory-sensitivity-removal).
-     *
-     * @param dedupKey 새 키. 같은 키를 이미 다른 줄이 가졌으면 null 로 비운다
-     */
+    /** 제안 중복 키를 주인 key 의 HMAC 으로 바꿔 적는다. 비어 있던 줄은 그대로 둔다. 같은 키를 다른 줄이 가졌으면 null 이다(ADR-20261103 / memory-sensitivity-removal). */
     public void rekeyProposalDedup(String dedupKey) {
-        if (proposalDedupKey != null) {
-            proposalDedupKey = dedupKey;
-        }
+        proposalDedupKey = proposalDedupKey == null ? null : dedupKey;
     }
 
 

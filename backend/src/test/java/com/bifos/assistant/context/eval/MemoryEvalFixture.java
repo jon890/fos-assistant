@@ -169,6 +169,7 @@ final class MemoryEvalFixture {
                 proposed.reject(at);
                 yield proposed;
             }
+            case FORGOTTEN -> throw new IllegalArgumentException("평가 문항은 지우기 대기 기억을 심지 않는다");
         };
     }
 
