@@ -212,6 +212,36 @@ test("1024px 부터 카드 자리에, 1023px 은 전체 화면으로 펼친다",
   await expect(page.locator("[data-tab-bar]")).toBeHidden();
 });
 
+test("휴대폰 폭 전체 화면에서 원격 화면은 머리 줄과 아래 단추 사이의 남는 높이를 채운다", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "좁은 화면의 전체 화면 동작만 확인한다");
+  await narrowToPhone(page, testInfo.project.name);
+  const fake = await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  await routeHandoffs(page, conversationId, () => [HANDOFF]);
+  await page.goto(`/chat/${conversationId}`);
+  await page
+    .getByTestId("handoff-card")
+    .getByRole("button", { name: "내 브라우저 열기" })
+    .click();
+  const screen = page.getByTestId("handoff-screen");
+  await expect(screen).toBeVisible();
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    ["tabs", tabs("https://nid.example.com/login")],
+  ]);
+  const image = screen.getByRole("img", { name: "내 브라우저 화면" });
+  await expect(image).toBeVisible();
+  const viewport = page.viewportSize()!;
+  // 원격 화면 칸이 화면 높이의 절반을 넘고, 아래 단추는 화면 안에 남는다.
+  const area = (await image.locator("..").boundingBox())!;
+  expect(area.height).toBeGreaterThan(viewport.height / 2);
+  const actions = (await screen.getByTestId("handoff-screen-actions").boundingBox())!;
+  expect(actions.y + actions.height).toBeLessThanOrEqual(viewport.height);
+  expect(area.y + area.height).toBeLessThanOrEqual(actions.y);
+});
+
 test("좁은 화면에서 전체 화면 원격 화면의 Esc 는 화면만 접고 도는 답을 멈추지 않는다", async ({
   page,
   hermes,

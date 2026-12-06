@@ -39,6 +39,7 @@ export function BrowserScreen({
   onReopen,
   conversationId = null,
   onGivenBack,
+  fill = false,
 }: {
   startUrl: string | null;
   startTab?: string | null;
@@ -54,6 +55,8 @@ export function BrowserScreen({
   conversationId?: string | null;
   /** 「돌려주기」 가 성공한 뒤 부른다. 대화 화면이 열린 넘기기가 있으면 글을 보낸다. `/browser` 는 넘기지 않는다. */
   onGivenBack?: () => void;
+  /** 부모 flex 열의 남는 높이를 원격 화면 칸이 채운다. 좁은 폭의 넘기기 전체 화면이 쓴다. */
+  fill?: boolean;
 }) {
   const [address, setAddress] = useState(startUrl ?? "");
   const areaRef = useRef<HTMLDivElement>(null);
@@ -109,6 +112,7 @@ export function BrowserScreen({
       }}
       className={cn(
         "static m-0 max-h-none w-full max-w-none border-0 bg-background p-0 text-foreground",
+        fill && "flex min-h-0 flex-1 flex-col",
         expanded && "fixed inset-0 h-dvh",
       )}
     >
@@ -119,6 +123,7 @@ export function BrowserScreen({
         aria-modal={expanded ? true : undefined}
         className={cn(
           "flex flex-col gap-3 bg-background",
+          fill && "min-h-0 flex-1",
           expanded && "fixed inset-0 z-50 h-dvh w-full overflow-y-auto p-3",
         )}
       >
@@ -163,13 +168,13 @@ export function BrowserScreen({
         <div
           className={cn(
             "flex min-h-0 flex-col gap-2 md:flex-row",
-            expanded && "flex-1",
+            (expanded || fill) && "flex-1",
           )}
         >
           <ScreenFrame
             areaRef={areaRef}
             imgRef={imgRef}
-            expanded={expanded}
+            fill={expanded || fill}
             frame={frame}
             closed={closed !== null}
             pointer={pointer}

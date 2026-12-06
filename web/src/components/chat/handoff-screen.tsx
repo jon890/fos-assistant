@@ -188,6 +188,7 @@ export function HandoffScreen({
         onClose={onClose}
         onTabs={onTabs}
         onReopen={() => setScreenKey((value) => value + 1)}
+        fill={narrow}
       />
       <div className="space-y-2 text-sm">
         {changed ? (
