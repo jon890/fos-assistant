@@ -7,16 +7,17 @@ import { pathToFileURL } from "node:url";
 const MARKER = "<!-- pr-size-finding -->";
 const code = (value) => `<code>${String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\n", " ").replaceAll("\r", " ")}</code>`;
 
+// 크기 경고(경고 기준 초과, 층 섞임)가 있을 때만 지적을 만든다. 경고는 머지를 막지 않는다.
 export function sizeFinding(size) {
-  const production = size.counts.production;
-  if (production <= size.large_threshold || production > size.max_lines) return null;
+  if (!size.warnings?.length) return null;
   const candidates = size.split_candidates
     .filter(candidate => candidate.counts.production > 0 || candidate.kind === "move")
     .slice(0, 3);
   const boundaries = candidates.length
     ? candidates.map(candidate => `- ${candidate.kind}: ${code(candidate.name)} (운영 코드 ${candidate.counts.production}줄)`).join("\n")
     : "- 자동으로 찾은 경계 후보가 없습니다. 변경 목적에 따라 나눌 곳을 확인하세요.";
-  const deleted = size.deleted_lines > 0 ? `\n파일째 삭제 ${size.deleted_lines}줄(상한 제외)\n` : "";
+  const warnings = size.warnings.map(warning => `- ${warning.message}`).join("\n");
+  const deleted = size.deleted_lines > 0 ? `\n파일째 삭제 ${size.deleted_lines}줄(기준 제외)\n` : "";
   return `${MARKER}
 ## 코드 리뷰: PR 크기
 
@@ -24,10 +25,13 @@ export function sizeFinding(size) {
 | --- | --- |
 | 🟡 P3 보통 | 1 |
 
-### 🟡 P3 보통: PR 이 크다
+### 🟡 P3 보통: PR 크기 경고
 
-문제: 운영 코드 변경이 ${production}줄로 큰 PR 기준 ${size.large_threshold}줄을 넘었습니다. 한 번에 검토할 범위가 커져 변경 사이의 회귀를 놓치기 쉽습니다.
-수정: 다음 경계 후보를 참고해 단계별 PR로 나누세요. 후보끼리는 겹칠 수 있으며 독립 PR 확정안은 아닙니다.
+문제: PR 은 줄 수가 아니라 층(backend 기능 PR 다음 web 연동 PR)으로 나눕니다. 이 PR 은 아래 경고에 걸렸습니다.
+
+${warnings}
+
+수정: 다른 층의 변경을 다음 PR 로 나누거나, 나누지 않는 까닭을 PR 본문에 적으세요. 아래 경계 후보를 참고할 수 있습니다. 후보끼리는 겹칠 수 있으며 독립 PR 확정안은 아닙니다.
 
 ${boundaries}
 ${deleted}`;

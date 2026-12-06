@@ -42,6 +42,14 @@ test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무�
   assert.ok(running(["hermes/bundle.sh"]).includes("hermes"));
 });
 
+test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
+  assert.deepEqual(running(["contracts/control-plane/chat.yaml"]), ["backend", "web", "quality"]);
+  assert.deepEqual(running(["contracts/changes/add-field.minor.md"]), ["backend", "web", "quality"]);
+  assert.deepEqual(running(["contracts/.redocly.yaml"]), ["backend", "web", "quality"]);
+  assert.deepEqual(running(["contracts/README.md"]), []);
+  assert.deepEqual(running(["scripts/contracts/changes.ts", "scripts/contracts/changes.test.ts"]), []);
+});
+
 test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌린다", () => {
   assert.deepEqual(running(["connectors/naver-blog/README.md"]), ["hermes"]);
   assert.deepEqual(running([".github/CODEOWNERS"]), ["hermes"]);

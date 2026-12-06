@@ -5,6 +5,7 @@
 | 문서 | 언제 보는지 |
 | --- | --- |
 | [`docs/features/`](../docs/features/) | 기능마다 화면이 누구에게 보이는 것과 그리지 않는 것, 화면에서 하는 일마다 Control Plane 과 주고받는 순서 |
+| [`contracts/README.md`](../contracts/README.md) | Control Plane API 의 계약. 호출하는 API 의 모양을 바꿀 때 계약을 먼저 고친다 |
 | [`web/docs/code-architecture.md`](docs/code-architecture.md) | 화면 목록과 화면 틀, 부품을 두는 자리 |
 | [`web/docs/adr/INDEX.md`](docs/adr/INDEX.md) | 화면에 관한 결정 |
 
