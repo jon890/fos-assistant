@@ -303,6 +303,11 @@ public class MemoryForgetting {
                 row.rekeyProposalDedup(null);
                 toForgotten(user.id(), row, at);
                 forgotten.add(row.id());
+                // 이 줄이 합쳐 대신한 옛 줄도 같은 사실을 담으므로 함께 대기로 둔다. 되돌리기와 확정이 지운 때로 함께 찾는다
+                Instant erasedAt = erasedAtOf(row);
+                supersededChain(row.id()).forEach(older -> memories.findByIdForUpdate(older)
+                    .filter(old -> old.status() == MemoryStatus.ACCEPTED)
+                    .ifPresent(old -> toForgotten(user.id(), old, erasedAt)));
             });
         }
         log.info("memory forgotten by provenance userId={} kind={} count={}", user.id(), kind, forgotten.size());
@@ -328,10 +333,9 @@ public class MemoryForgetting {
                 continue;
             }
             Memory row = found.get();
-            Instant erasedAt = revisions.findById(new MemoryRevisionId(row.id(), row.revision() - 1))
-                .map(MemoryRevision::changedAt)
-                .orElse(row.updatedAt());
+            Instant erasedAt = erasedAtOf(row);
             restore(user.id(), row, erasedAt);
+            supersededChain(row.id()).forEach(older -> forgottenAt(older, erasedAt).ifPresent(old -> restore(user.id(), old, erasedAt)));
             restored.add(row.id());
         }
         // 비웠던 중복 키를 다시 낸다. 에이전트가 남긴 기억만 키를 가졌고, 같은 글의 다른 줄이 그 키를 가졌으면 비운 채 둔다
@@ -366,6 +370,14 @@ public class MemoryForgetting {
         return memory.status() == MemoryStatus.FORGOTTEN
             && captures.findByMemoryIdAndKindAndUndoneAtIsNull(memory.id(), MemoryCaptureKind.FORGOTTEN).stream()
                 .anyMatch(capture -> memory.revision() == capture.baseRevision() + 1);
+    }
+
+
+    /** 지우기 대기로 바꾼 때다. 대기로 바꾸며 남긴 버전의 시각이고, 함께 대기로 둔 옛 줄을 이 시각으로 찾는다. */
+    private Instant erasedAtOf(Memory pending) {
+        return revisions.findById(new MemoryRevisionId(pending.id(), pending.revision() - 1))
+            .map(MemoryRevision::changedAt)
+            .orElse(pending.updatedAt());
     }
 
 

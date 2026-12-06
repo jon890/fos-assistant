@@ -370,7 +370,7 @@ sequenceDiagram
 - 사람이 `/memory` 에서 본문을 고치면(`PATCH /api/v1/memories/{id}`, `PUT /api/v1/memory-documents/{id}`) 비운다. 항상 넣기만 바꾸거나 보관, 되살리기를 하면 그대로다. 대화로 고치거나 되돌려도 그대로다
 - 기억 목록(`GET /api/v1/memories`)과 문서 목록(`GET /api/v1/memory-documents`)은 줄마다 `provenance` 에 표시의 종류, 때, 대화 링크를 낸다. 링크는 `memory` 의 port `ConversationRefs` 로 풀고 `chat` 이 구현한다. 요청자가 주인이고 지우지 않은 대화만 푼다. 대화 화면이 그리는 기본 대화방은 공개 식별자(`conversationId`)를, 대화 화면이 없는 지난 대화는 그 표시의 실행 번호(`executionId`)를 낸다. 남의 대화, 지운 대화, 점검 자리, 대화 밖 실행은 둘 다 비워 표시만 보인다. 한 줄만 돌려주는 응답은 링크를 풀지 않는다
 
-- 출처별 한꺼번에 지우기(`POST /api/v1/memories/forget-by-provenance`, `{kind: EXTERNAL | UNATTENDED}`)는 그 표시가 있는 요청자의 주제 문서(보관한 것과 개인 작업 지식 포함)를 지우기 대기로 바꾸고 번호와 수를 낸다(`MemoryForgetting.forgetByProvenance`). 같은 글을 다시 기억해도 부딪히지 않게 제안 중복 키를 비운다. 기록을 남기지 않으므로 대화 메시지로 확정되지 않고 24시간 뒤 시간 정리가 확정한다. `POST /api/v1/memories/forget-by-provenance/undo` 는 받은 번호 가운데 아직 대기이고 대화의 지우기 기록이 없는 요청자의 줄만 되돌리고 에이전트가 남긴 기억의 중복 키를 다시 낸다. 다른 줄이 그 키를 가졌으면 비운 채 둔다. 화면 단추는 한 목록 화면(PR2c)이 둔다
+- 출처별 한꺼번에 지우기(`POST /api/v1/memories/forget-by-provenance`, `{kind: EXTERNAL | UNATTENDED}`)는 그 표시가 있는 요청자의 주제 문서(보관한 것과 개인 작업 지식 포함)를 지우기 대기로 바꾸고 번호와 수를 낸다(`MemoryForgetting.forgetByProvenance`). 그 문서가 합쳐 대신한 옛 줄도 같은 사실을 담으므로 함께 대기로 두고, 되돌리면 함께 돌아온다. 같은 글을 다시 기억해도 부딪히지 않게 제안 중복 키를 비운다. 기록을 남기지 않으므로 대화 메시지로 확정되지 않고 24시간 뒤 시간 정리가 확정한다. `POST /api/v1/memories/forget-by-provenance/undo` 는 받은 번호 가운데 아직 대기이고, 출처 표시가 있고 합쳐지지 않았고, 지금의 대기를 대화의 지우기가 만들지 않은 요청자의 줄만 되돌리고 에이전트가 남긴 기억의 중복 키를 다시 낸다. 다른 줄이 그 키를 가졌으면 비운 채 둔다. 화면 단추는 한 목록 화면(PR2c)이 둔다
 
 이 판정 뒤에 공통으로 본다.
 

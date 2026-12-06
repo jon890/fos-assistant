@@ -281,4 +281,24 @@ class MemoryProvenanceForgetTest {
         assertThat(forgetting.undoByProvenance(DAD, List.of(plain))).isEmpty();
         assertThat(status(plain)).isEqualTo(MemoryStatus.FORGOTTEN);
     }
+
+
+    @Test
+    @DisplayName("바깥 글 기억을 합친 기억을 출처별로 지우면 합쳐진 옛 기억도 함께 대기가 되고, 되돌리면 옛 기억은 합쳐진 채로 돌아온다")
+    void forgetsSupersededChain() {
+        Long old = remember("면접 날짜", "메일에서 본 면접은 12월 10일", Kind.EXTERNAL);
+        Long merged = captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
+            "면접 일정", "메일에서 본 면접은 12월 10일 오후 2시", null, null, null, EXECUTIONS.incrementAndGet(), conversationId, true, false,
+            List.of(old), marks(Kind.EXTERNAL))).memoryId();
+        assertThat(memories.findById(old).orElseThrow().supersededByMemoryId()).isEqualTo(merged);
+
+        List<Long> ids = forgetting.forgetByProvenance(DAD, Kind.EXTERNAL);
+
+        assertThat(ids).containsExactly(merged);
+        assertThat(status(old)).isEqualTo(MemoryStatus.FORGOTTEN);
+        assertThat(forgetting.undoByProvenance(DAD, ids)).containsExactly(merged);
+        assertThat(status(merged)).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(status(old)).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(memories.findById(old).orElseThrow().supersededByMemoryId()).isEqualTo(merged);
+    }
 }

@@ -182,6 +182,22 @@ class KnowledgeDocumentsTest {
 
 
     @Test
+    @DisplayName("요약이 있는 지식 문서를 사람이 화면에서 고치면 옛 사실이 든 요약을 비우고, 본문이 그대로면 요약도 그대로다")
+    void screenEditClearsSummary() {
+        Long id = knowledge.write(DAD, new KnowledgeWriteRequest("moving", "이사", "이사는 3월 2일", null, EXECUTIONS.incrementAndGet(), 77L,
+            false, List.of(), "3월 2일 이사")).memoryId();
+        assertThat(memory(id).summary()).isEqualTo("3월 2일 이사");
+
+        memories.reviseDocument(DAD, id, "이사는 3월 2일", memory(id).revision());
+        assertThat(memory(id).summary()).isEqualTo("3월 2일 이사");
+
+        memories.reviseDocument(DAD, id, "이사는 3월 9일로 미뤘다", memory(id).revision());
+        assertThat(memory(id).summary()).isEmpty();
+        assertThat(context()).doesNotContain("3월 2일 이사");
+    }
+
+
+    @Test
     @DisplayName("같은 key 의 남은 제안은 본문이 같으면 받아들이고 되돌리면 제안으로 돌아가며, 본문이 다르면 지우고 이번 본문으로 새로 만든다")
     void leftoverProposalWithSameKey() {
         Long same = leftoverProposal("moving", "이사 업체 견적", "견적을 비교한다", null, MemoryRetrieval.SEARCH);
