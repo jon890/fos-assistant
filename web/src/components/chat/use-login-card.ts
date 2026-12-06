@@ -13,8 +13,8 @@ import {
   callLoginStep,
   type LoginCardState,
   type LoginField,
-  type LoginOption,
 } from "@/lib/handoff-login";
+import type { LoginChoice } from "@/lib/handoff-login-steps";
 import { useLoginShare, type LoginShared } from "./use-login-share";
 
 /** 펼친 카드가 끝나지 않은 단계에서 다시 읽는 간격이다. 화면을 읽는 중(`JUDGING`)이면 더 자주 읽는다. */
@@ -252,11 +252,11 @@ export function useLoginCard(
 
 /**
  * 기억한 간편 로그인이면 카드를 펼친 뒤 카드마다 한 번만 고른다. 접힌 카드는 고르지 않아 대화를 열기만 해도 승인 요청이 가지 않는다. 서버가
- * 같은 글의 단추를 못 찾으면 선택지를 돌려준다(설계 「PR7 로그인 방식 저장」).
+ * 그 번호의 단추를 못 찾으면 선택지를 돌려준다(설계 「PR7 로그인 방식 저장」).
  */
 function useRememberedMethod(
   state: LoginCardState | null,
-  chooseProvider: (option: LoginOption) => void,
+  chooseProvider: (option: LoginChoice) => void,
   expanded: boolean,
 ) {
   const remembered = state?.method ?? null;
@@ -313,7 +313,7 @@ function useApprovalRequests(
 ) {
   async function send(
     step: "action" | "retry" | "method",
-    body?: { action: string } | LoginOption,
+    body?: { action: string } | { id: string },
   ) {
     if (sending) return;
     setSending(true);
@@ -329,8 +329,8 @@ function useApprovalRequests(
     pressApproval: (actionId: string) =>
       void send("action", { action: actionId }),
     retryApproval: () => void send("retry"),
-    chooseProvider: (option: LoginOption) =>
-      void send("method", { name: option.name, label: option.label }),
+    chooseProvider: (option: LoginChoice) =>
+      void send("method", { id: option.id }),
   };
 }
 

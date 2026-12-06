@@ -75,8 +75,8 @@ export function LoginCard({
     shared,
   );
   const { state } = login;
-  // 사람이 할 것이 정해진 단계(휴대폰 승인, 인증번호)면 접힌 카드도 펼쳐 안내를 보인다
-  const waiting = state?.step === "SETTLED" || state?.step === "CODE";
+  // 사람이 할 것이 정해진 단계(휴대폰 승인, 인증번호, 보안 질문, 그림 글자)면 접힌 카드도 펼쳐 안내를 보인다
+  const waiting = WAITING_STEPS.includes(state?.step ?? "UNKNOWN");
   if (waiting && !expanded) setExpanded(true);
   const close = () => onScreenChange(false);
 
@@ -155,7 +155,7 @@ export function LoginCard({
       </ChatCardFrame>
     );
 
-  const head = bandText(step, name, siteName, handoff.connectorTitle);
+  const head = bandText(state, name, siteName, handoff.connectorTitle);
   return (
     <ChatCardFrame
       {...frame}
@@ -198,23 +198,32 @@ export function LoginCard({
   );
 }
 
+/** 사람이 할 것이 정해져 접힌 카드도 펼치는 단계다. */
+const WAITING_STEPS: readonly LoginCardState["step"][] = [
+  "SETTLED",
+  "CODE",
+  "QUESTION",
+  "CAPTCHA",
+];
+
 /** 접힌 카드와 한 줄 카드의 틀이다. 테두리와 바탕은 안쪽 부품이 그린다. */
 const BARE = "mt-2 space-y-2 border-0 bg-transparent p-0";
 
 /** 머리 띠의 제목과 작은 줄이다. 사람이 해야 하는 단계면 그 일을 작은 줄로 쓴다. */
 function bandText(
-  step: LoginCardState["step"] | undefined,
+  state: LoginCardState | null,
   name: string,
   siteName: string,
   connectorTitle: string,
 ): { title: string; sub: string } {
+  const step = state?.step;
+  // 단계 안내 문구에서 끝 마침표만 뺀다
+  const sub = (state && loginCardText(state)?.replace(/\.$/, "")) ?? "";
   if (step === "SETTLED")
     return { title: `${name} 휴대폰 승인`, sub: "휴대폰에서 승인해 주세요" };
-  if (step === "CODE")
-    return {
-      title: `${name} 인증번호`,
-      sub: "문자로 받은 인증번호를 넣어 주세요",
-    };
+  if (step === "CODE") return { title: `${name} 인증번호`, sub };
+  if (step === "QUESTION") return { title: `${name} 보안 질문`, sub };
+  if (step === "CAPTCHA") return { title: `${name} 그림 글자 확인`, sub };
   if (step === "NOT_LOGIN")
     return { title: `${name} 로그인`, sub: "로그인 화면을 찾지 못했어요" };
   return {

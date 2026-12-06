@@ -67,4 +67,20 @@ class LoginScreenScriptTest {
         assertThat(LoginScreenScript.located(answer("{\"top\":true,\"ok\":true}")).ok()).isFalse();
         assertThat(LoginScreenScript.located(answer("{\"top\":false,\"ok\":true,\"x\":3,\"y\":4}")).ok()).isFalse();
     }
+
+
+    @Test
+    @DisplayName("그림 위치 답은 최상위 문서이고 그림이며 화면 넓이의 절반보다 작을 때만 자른다")
+    void boxMustBeSmallPicture() {
+        LoginScreenScript.Box box = LoginScreenScript.box(answer(
+            "{\"top\":true,\"ok\":true,\"x\":1,\"y\":2,\"width\":160,\"height\":60,\"viewWidth\":360,\"viewHeight\":640}"));
+
+        assertThat(box).isEqualTo(new LoginScreenScript.Box(true, 1, 2, 160, 60, 360, 640));
+        assertThat(box.small()).isTrue();
+        assertThat(LoginScreenScript.box(answer("{\"top\":true,\"ok\":true,\"x\":0,\"y\":0,\"width\":360,\"height\":320,\"viewWidth\":360,"
+            + "\"viewHeight\":640}")).small()).as("화면의 절반").isFalse();
+        assertThat(LoginScreenScript.box(answer("{\"top\":false,\"ok\":true,\"x\":1,\"y\":2,\"width\":10,\"height\":10,\"viewWidth\":360,"
+            + "\"viewHeight\":640}")).small()).isFalse();
+        assertThat(LoginScreenScript.box(answer("{\"top\":true,\"ok\":false}")).small()).isFalse();
+    }
 }

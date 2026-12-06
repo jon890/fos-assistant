@@ -67,6 +67,12 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         }
 
 
+        /** 그림 요소({@code img}, {@code canvas})인가. 그림 글자 보안문자를 자를 때만 쓴다(설계 「PR8b 카드가 받는 단계 넓히기」). */
+        public boolean image() {
+            return tag.equals("img") || tag.equals("canvas");
+        }
+
+
         /** 비밀번호 칸인가. */
         public boolean password() {
             return tag.equals("input") && type.equals("password");

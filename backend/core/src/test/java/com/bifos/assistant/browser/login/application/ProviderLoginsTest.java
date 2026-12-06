@@ -46,6 +46,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -315,8 +316,14 @@ class ProviderLoginsTest {
 
     /** 카드를 읽어 판단 결과를 보인 뒤 그 글의 간편 로그인 단추를 고른다. */
     private LoginCardState choose(String label) {
-        card();
-        return providers.method(OWNER, KEY, "STUCK", label);
+        return providers.method(OWNER, KEY, "STUCK", idOf(card(), label));
+    }
+
+
+    /** 카드가 보인 선택지나 기억한 방식 가운데 그 글의 번호다. 없으면 어느 선택지도 아닌 번호다. */
+    private static String idOf(LoginCardState state, String label) {
+        return Stream.concat(state.providers().stream(), Stream.ofNullable(state.method())).filter(choice -> choice.label().equals(label))
+            .map(LoginCardState.Choice::id).findFirst().orElse("deadbeef");
     }
 
 
@@ -377,10 +384,10 @@ class ProviderLoginsTest {
         LoginCardState state = card();
 
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
-        assertThat(state.options()).extracting(LoginCardState.Option::name).containsExactly("momo-id.net", "zeta-id.net");
+        assertThat(state.providers()).extracting(LoginCardState.Choice::name).containsExactly("momo-id.net", "zeta-id.net");
 
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
-        assertThat(logins.view(OWNER, KEY, "STUCK").options()).isEmpty();
+        assertThat(logins.view(OWNER, KEY, "STUCK").providers()).isEmpty();
     }
 
 
@@ -390,13 +397,13 @@ class ProviderLoginsTest {
         pages.put("STUCK", page(SITE_LOGIN, List.of(), List.of(LABEL)));
         LoginCardState state = card();
         assertThat(state.fields()).isEmpty();
-        assertThat(state.options()).extracting(LoginCardState.Option::label).containsExactly(LABEL);
+        assertThat(state.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL);
 
         when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("shop.example.com"));
-        assertThat(logins.view(OWNER, KEY, "STUCK").options()).isEmpty();
+        assertThat(logins.view(OWNER, KEY, "STUCK").providers()).isEmpty();
         when(sites.loginForUser(anyLong())).thenReturn(url -> false);
         when(sites.forUser(anyLong())).thenReturn(url -> url.contains("shop.example.com"));
-        assertThat(logins.view(OWNER, KEY, "STUCK").options()).isEmpty();
+        assertThat(logins.view(OWNER, KEY, "STUCK").providers()).isEmpty();
     }
 
 
@@ -561,13 +568,13 @@ class ProviderLoginsTest {
     @DisplayName("이미 단추를 누른 진행 기록에 다시 와도 누르지 않고, 같은 글의 단추가 없으면 누르지 않고 선택지를 돌려준다")
     void pressesOnceAndOnlyExistingLabel() {
         LoginCardState missing = choose("없는로 로그인");
-        assertThat(missing.options()).extracting(LoginCardState.Option::label).containsExactly(LABEL, "Continue with Zeta");
+        assertThat(missing.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
         assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
 
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
-        providers.method(OWNER, KEY, "STUCK", LABEL);
+        providers.method(OWNER, KEY, "STUCK", idOf(missing, LABEL));
         long pressed = providerPresses();
-        LoginCardState again = providers.method(OWNER, KEY, "STUCK", LABEL);
+        LoginCardState again = providers.method(OWNER, KEY, "STUCK", idOf(missing, LABEL));
 
         assertThat(providerPresses()).isEqualTo(pressed);
         assertThat(again.provider()).isNotNull();
@@ -818,14 +825,14 @@ class ProviderLoginsTest {
 
         LoginCardState state = card();
 
-        assertThat(state.method()).isEqualTo(new LoginCardState.Option("모모", LABEL));
-        assertThat(state.options()).isEmpty();
+        assertThat(state.method()).extracting(LoginCardState.Choice::name, LoginCardState.Choice::label).containsExactly("모모", LABEL);
+        assertThat(state.providers()).isEmpty();
         assertThat(state.fields()).containsExactly("username", "password");
 
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
         LoginCardState site = logins.view(OWNER, KEY, "STUCK");
         assertThat(site.method()).isNull();
-        assertThat(site.options()).isEmpty();
+        assertThat(site.providers()).isEmpty();
     }
 
 
@@ -833,19 +840,20 @@ class ProviderLoginsTest {
     @DisplayName("기억한 글의 단추가 화면에 없으면 누르지 않고 선택지를 다시 보이고, 뒤이은 카드 읽기도 기억한 방식 대신 선택지를 보인다")
     void rememberedButtonMissingShowsOptionsAgain() {
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider("없는로 로그인", "없는", List.of())));
-        assertThat(card().method()).isNotNull();
+        LoginCardState remembered = card();
+        assertThat(remembered.method()).isNotNull();
 
-        LoginCardState missing = providers.method(OWNER, KEY, "STUCK", "없는로 로그인");
+        LoginCardState missing = providers.method(OWNER, KEY, "STUCK", remembered.method().id());
 
         assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
         assertThat(missing.method()).isNull();
-        assertThat(missing.options()).extracting(LoginCardState.Option::label).containsExactly(LABEL, "Continue with Zeta");
+        assertThat(missing.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
         // 로그인 탭은 새 화면이라 1초 그대로인 뒤에 판단한다
         assertThat(logins.view(OWNER, KEY, "STUCK").step()).isEqualTo(LoginStep.JUDGING);
         judgeClock.advance(Duration.ofSeconds(1));
         LoginCardState later = logins.view(OWNER, KEY, "STUCK");
         assertThat(later.method()).isNull();
-        assertThat(later.options()).extracting(LoginCardState.Option::label).containsExactly(LABEL, "Continue with Zeta");
+        assertThat(later.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
     }
 
 
@@ -986,7 +994,7 @@ class ProviderLoginsTest {
         LoginCardState again = approvals.retry(OWNER, KEY, "STUCK");
 
         assertThat(again.method()).isNull();
-        assertThat(again.options()).extracting(LoginCardState.Option::label).containsExactly("Continue with Zeta");
+        assertThat(again.providers()).extracting(LoginCardState.Choice::label).containsExactly("Continue with Zeta");
     }
 
 

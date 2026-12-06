@@ -258,8 +258,8 @@ public class ConnectorHandoffController {
 
 
     /**
-     * 카드에서 고른 간편 로그인 단추를 누른다. 본문 {@code {name, label}} 은 카드 응답이 준 선택지이고, 서버가 로그인 탭에서 같은 글의 단추를 다시 찾아 누른다.
-     * 본문은 1KB 까지만 받는다(in-chat-login 설계 「PR7 고른 단추와 새 탭, 팝업」).
+     * 카드에서 고른 간편 로그인 단추를 누른다. 본문 {@code {id}} 는 카드 응답이 준 선택지 번호이고, 서버가 로그인 탭에서 그 번호의 단추를 다시 찾아 누른다.
+     * 본문은 1KB 까지만 받는다(in-chat-login 설계 「PR7 고른 단추와 새 탭, 팝업」, 「PR8 단계와 카드」).
      */
     @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method")
     public LoginCardState loginMethod(@PathVariable UUID conversationId, @PathVariable UUID handoffId, @RequestBody(required = false) byte[] body) {
@@ -276,7 +276,7 @@ public class ConnectorHandoffController {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "login method is invalid");
         }
         CurrentUser user = currentUser.require();
-        return logins.method(user, conversations.requireOwnId(user, conversationId), handoffId, request.label());
+        return logins.method(user, conversations.requireOwnId(user, conversationId), handoffId, request.id());
     }
 
 

@@ -35,6 +35,16 @@ class LoginValuesTest {
 
 
     @Test
+    @DisplayName("보안 질문의 답과 그림 글자도 아는 칸으로 받는다")
+    void readsAnswerAndCaptcha() {
+        LoginValues values = read("{\"answer\":\"초등학교\",\"captcha\":\"XK3P9\"}");
+
+        assertThat(values.fields()).containsExactlyInAnyOrder("answer", "captcha");
+        assertThat(new String(values.get("answer").orElseThrow(), StandardCharsets.UTF_8)).isEqualTo("초등학교");
+    }
+
+
+    @Test
     @DisplayName("모르는 칸, 글이 아닌 값, 같은 칸 두 번, 배열, 상한을 넘는 값은 거절하고 메시지에 본문 조각이 없다")
     void rejectsMalformedBodies() {
         for (String body : new String[] {

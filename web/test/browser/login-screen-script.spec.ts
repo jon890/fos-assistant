@@ -146,3 +146,60 @@ test("보기 단추가 앞에 있어도 판단이 고른 로그인 단추의 좌
     expect(located.x < show.x || located.x > show.x + show.width).toBe(true);
   }
 });
+
+// 1x1 투명 PNG 다. 그림 크기는 width, height 속성이 정한다
+const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+
+test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 이름으로 쓰지 않으며, box 는 같은 문서의 같은 그림에만 문서 기준 좌표를 준다", async ({ page }) => {
+  const small = Array.from({ length: 22 }, (_, i) => `<img src="/img/p${i}.png?v=1" width="80" height="30">`).join("");
+  await page.route("https://login.example.com/**", (route) =>
+    route.request().url().endsWith("/login")
+      ? route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<div style="height:1500px"></div><button>확인</button>
+            <img id="data" src="data:image/png;base64,${DOT.toString("base64")}" width="120" height="40">
+            <img id="blob" width="120" height="40">
+            <img src="/img/huge.png" style="width:3000px;height:3000px"><img src="/img/icon.png" width="16" height="16">${small}`,
+        })
+      : route.fulfill({ contentType: "image/png", body: DOT }),
+  );
+  await page.goto("https://login.example.com/login");
+  await page.evaluate(async () => {
+    const blob = document.getElementById("blob") as HTMLImageElement;
+    blob.src = URL.createObjectURL(await (await fetch("/img/dot.png")).blob());
+    await blob.decode();
+  });
+  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  const pictures = digest.elements.filter((each) => each.n >= 100000);
+
+  expect(pictures.map((each) => [each.n, each.tag, each.label])).toEqual([
+    [100000, "img", ""],
+    [100001, "img", ""],
+    ...Array.from({ length: 18 }, (_, i) => [100004 + i, "img", `p${i}.png`]),
+  ]);
+  expect(JSON.stringify(digest)).not.toMatch(/data:|blob:|base64/);
+
+  const box = (order: Record<string, unknown>) =>
+    page.evaluate(command({ op: "box", origin: digest.timeOrigin, n: 100000, tag: "img", label: "", ...order })) as Promise<{
+      ok: boolean;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }>;
+  const picture = await box({});
+  const placed = await page.evaluate(() => {
+    const rect = document.getElementById("data")!.getBoundingClientRect();
+    return { x: rect.left + window.scrollX, y: rect.top + window.scrollY, scrolled: window.scrollY };
+  });
+  expect(picture.ok).toBe(true);
+  expect(placed.scrolled).toBeGreaterThan(0);
+  expect(picture.x).toBeCloseTo(placed.x, 0);
+  expect(picture.y).toBeCloseTo(placed.y, 0);
+  expect([picture.width, picture.height]).toEqual([120, 40]);
+  expect((await box({ origin: digest.timeOrigin + 1 })).ok).toBe(false);
+  expect((await box({ n: 100004 })).ok).toBe(false);
+  expect((await box({ n: 100004, label: "p0.png" })).ok).toBe(true);
+  const button = digest.elements.find((each) => each.label === "확인");
+  expect((await box({ n: button?.n, tag: "button", label: "확인" })).ok).toBe(false);
+});

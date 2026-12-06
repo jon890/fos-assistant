@@ -17,7 +17,8 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 사람이 로그인 카드에 넣은 칸의 UTF-8 바이트다. 칸 이름은 {@code username}, {@code password}, {@code code} 다. 글로 만들지 않고 바이트로만
+ * 사람이 로그인 카드에 넣은 칸의 UTF-8 바이트다. 칸 이름은 {@code username}, {@code password}, {@code code}, {@code answer}(보안 질문의 답),
+ * {@code captcha}(그림 글자)다. 인증번호와 답, 그림 글자는 제출하는 데 한 번 쓰고 저장 후보에 넣지 않는다(설계 DECISION51). 글로 만들지 않고 바이트로만
  * 건네고, CDP 의 글자 넣기 인자를 만들 때만 글로 바꾼다(스펙 REQ7).
  *
  * <p>{@link #toString()} 은 값을 내지 않는다. 다 쓴 쪽이 {@link #wipe()} 로 지운다.
@@ -26,7 +27,7 @@ public final class LoginValues {
 
     /** 칸 하나의 UTF-8 바이트 상한이다. 저장 상한과 같다. */
     public static final int MAX_VALUE_BYTES = 512;
-    private static final Set<String> FIELDS = Set.of("username", "password", "code");
+    private static final Set<String> FIELDS = Set.of("username", "password", "code", "answer", "captcha");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final Map<String, byte[]> values;
@@ -38,7 +39,7 @@ public final class LoginValues {
 
 
     /**
-     * 카드 API 본문({@code {username?, password?, code?}}, UTF-8 JSON)에서 칸을 바이트로 꺼낸다. 글({@link String})을 만들지 않는다. 모르는 칸,
+     * 카드 API 본문({@code {username?, password?, code?, answer?, captcha?}}, UTF-8 JSON)에서 칸을 바이트로 꺼낸다. 글({@link String})을 만들지 않는다. 모르는 칸,
      * 글이 아닌 값, 같은 칸 두 번, 상한을 넘는 값은 거절한다. 오류 메시지에 본문 조각을 넣지 않는다.
      *
      * @throws ApiException 모양이 틀리면 {@code VALIDATION_FAILED}

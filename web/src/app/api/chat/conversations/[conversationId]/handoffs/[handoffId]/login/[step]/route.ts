@@ -6,7 +6,6 @@ import {
   LOGIN_ACTION_BODY_LIMIT,
   LOGIN_ACTION_ID_PATTERN,
   LOGIN_STEPS,
-  isLoginOption,
   safeLoginCardState,
 } from "@/lib/handoff-login";
 import {
@@ -41,7 +40,7 @@ async function readBody(
 }
 
 /**
- * 본문을 받는 동작이면 정한 모양의 칸만 다시 만들어 돌려준다. 승인 카드 단추(`action`)는 번호 하나, 간편 로그인(`method`)은 이름과 단추 글이다.
+ * 본문을 받는 동작이면 정한 모양의 칸만 다시 만들어 돌려준다. 카드 단추(`action`)는 번호 하나, 간편 로그인(`method`)은 고른 선택지의 번호 하나다.
  * 본문이 없는 동작은 `undefined`, 모양이 틀리면 `null` 이다.
  */
 async function stepBody(
@@ -51,14 +50,10 @@ async function stepBody(
   if (step !== "action" && step !== "method") return undefined;
   const parsed = await readBody(request);
   if (parsed === null) return null;
-  if (step === "action") {
-    const { action } = parsed;
-    return typeof action === "string" && LOGIN_ACTION_ID_PATTERN.test(action)
-      ? { action }
-      : null;
-  }
-  return isLoginOption(parsed)
-    ? { name: parsed.name, label: parsed.label }
+  const key = step === "action" ? "action" : "id";
+  const value = parsed[key];
+  return typeof value === "string" && LOGIN_ACTION_ID_PATTERN.test(value)
+    ? { [key]: value }
     : null;
 }
 

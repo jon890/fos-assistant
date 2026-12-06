@@ -67,24 +67,22 @@ class ConnectorHandoffLoginControllerTest {
 
 
     @Test
-    @DisplayName("간편 로그인 본문은 이름이 단추 글 안에 있고 40자 안이며 제어 문자가 없을 때만 받고, 고른 단추 글을 카드 API 에 넘긴다")
+    @DisplayName("간편 로그인 본문은 정해진 모양의 선택지 번호일 때만 받고, 고른 번호를 카드 API 에 넘긴다")
     void rejectsMalformedMethod() {
         when(currentUser.require()).thenReturn(mock(CurrentUser.class));
         UUID conversation = UUID.randomUUID();
         UUID handoff = UUID.randomUUID();
 
         String pad = "x".repeat(ConnectorHandoffController.MAX_ACTION_BODY);
-        for (String bad : new String[] {null, "{}", "{\"name\":\"모모\"}", "{\"name\":\"모모\",\"label\":\"다른 단추\"}",
-            "{\"name\":\"\",\"label\":\"로그인\"}", "{\"name\":\"모모\",\"label\":\"모모로 로그인" + "x".repeat(40) + "\"}",
-            "{\"name\":\"모모\",\"label\":\"모모로\\n로그인\"}", "not json",
-            "{\"name\":\"모모\",\"label\":\"모모로 로그인\",\"pad\":\"" + pad + "\"}"}) {
+        for (String bad : new String[] {null, "{}", "{\"name\":\"모모\",\"label\":\"모모로 로그인\"}", "{\"id\":\"ABCDEF12\"}", "{\"id\":\"abc\"}",
+            "{\"id\":\"" + "a".repeat(65) + "\"}", "not json", "{\"id\":\"abcdef12\",\"pad\":\"" + pad + "\"}"}) {
             byte[] body = bad == null ? null : bad.getBytes(StandardCharsets.UTF_8);
             assertThatThrownBy(() -> controller.loginMethod(conversation, handoff, body)).as(String.valueOf(bad))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
         }
         verifyNoInteractions(logins);
 
-        controller.loginMethod(conversation, handoff, "{\"name\":\"모모\",\"label\":\"모모로 로그인\"}".getBytes(StandardCharsets.UTF_8));
-        verify(logins).method(any(), any(), eq(handoff), eq("모모로 로그인"));
+        controller.loginMethod(conversation, handoff, "{\"id\":\"abcdef12\"}".getBytes(StandardCharsets.UTF_8));
+        verify(logins).method(any(), any(), eq(handoff), eq("abcdef12"));
     }
 }
