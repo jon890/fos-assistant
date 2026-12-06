@@ -5,6 +5,7 @@
  * 결정과 기각한 대안은 ADR-20261203 / result-block 이, 칸과 상한은 warm-companion 설계의 "결과 블록(PR3)" 이 갖는다.
  * 서버 짝은 backend `AnswerBlocks` 다. 아침 브리핑의 멈춘 일 줄을 고칠 때 같은 규칙으로 읽는다(resume-yesterday 설계 DECISION3).
  * 사례 표 `test/fixtures/result-block.json` 을 두 쪽 테스트가 함께 읽는다.
+ * 항목의 `resume` 속성은 서버가 아침 브리핑의 멈춘 일 줄에 적는 항목 번호다. 화면은 그 줄에 [이어 하기] 단추를 그린다(resume-yesterday 설계 「화면(PR2)」).
  *
  * 에이전트의 답은 믿지 않는 글이다(ADR-009). `<ask>` 처럼 정해 둔 모양만 글자로 골라낸다.
  * 합계와 값은 에이전트가 쓴 글자 그대로 보인다. 화면은 더하거나 금액을 해석하지 않는다.
@@ -16,6 +17,8 @@ export type ResultItem = {
   note: string | null;
   value: string | null;
   emoji: string | null;
+  /** 멈춘 일 줄의 항목 번호(`r` 뒤 숫자). 모양이 다르거나 없으면 null 이다 */
+  resume: string | null;
 };
 export type ResultBlock = {
   title: string;
@@ -39,6 +42,7 @@ export const RESULT_OPEN = /^<result((?:\s+[a-z]+="[^"]*")*)\s*>$/;
 export const RESULT_CLOSE = "</result>";
 
 const ITEM = /^<item((?:\s+[a-z]+="[^"]*")*)\s*>(.*)<\/item>$/;
+const RESUME = /^r[0-9]{1,3}$/;
 const MAX_ITEMS = 50;
 /** 값이 있는 항목이 이 수를 넘으면 접힌 내역으로 그린다 */
 const MAX_RECEIPT_ITEMS = 5;
@@ -73,11 +77,13 @@ export function parseResult(raw: string): ResultBlock | null {
     const itemAttributes = readAttributes(item[1]);
     const value = number(itemAttributes.value);
     if (value === undefined) return null;
+    const resume = itemAttributes.resume ?? "";
     items.push({
       label,
       note: text(itemAttributes.note, TEXT_LIMITS.note),
       value,
       emoji: emojiOf(itemAttributes.emoji),
+      resume: RESUME.test(resume) ? resume : null,
     });
   }
   if (items.length === 0 || items.length > MAX_ITEMS) return null;
