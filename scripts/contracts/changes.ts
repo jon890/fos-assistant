@@ -19,6 +19,7 @@ export const VERSION_BRANCH = "contract-version";
 
 const CHANGE_NAME = /^contracts\/changes\/[a-z0-9._-]+\.(major|minor|patch)\.md$/;
 const RECORD_LINE = /^ {4}\d+\.\d+\.\d+ 은 .+$/;
+const DESCRIPTION_ANCHOR = "  description: |";
 
 type Grade = "major" | "minor" | "patch";
 
@@ -88,13 +89,23 @@ function bumpVersion(version: string, grade: Grade): string {
   return `${major}.${minor}.${patch + 1}`;
 }
 
+/** 조각 본문에서 기록 줄에 넣을 한 줄 문장을 꺼낸다. 비었거나 여러 줄이면 거절한다. */
+export function fragmentSentence(body: string): string {
+  const text = body.trim();
+  if (text === "" || text.includes("\n")) throw new Error("조각 본문은 한 줄 문장이어야 한다.");
+  return text;
+}
+
+function entryHasDescriptionAnchor(entry: string): boolean {
+  return entry.split("\n").some((line) => line.trimEnd() === DESCRIPTION_ANCHOR);
+}
+
 /** 진입 파일에 등급 하나와 기록 문장 하나를 반영한 새 내용을 돌려준다. */
 export function applyEntry(entry: string, grade: Grade, sentence: string): string {
   const current = readVersion(entry);
   if (current === null) throw new Error("info.version 을 찾지 못했다.");
   const next = bumpVersion(current, grade);
-  const text = sentence.trim();
-  if (text === "" || text.includes("\n")) throw new Error("조각 본문은 한 줄 문장이어야 한다.");
+  const text = fragmentSentence(sentence);
   const record = `    ${next} 은 ${text}`;
   if (!RECORD_LINE.test(record)) throw new Error("기록 줄 형식이 아니다.");
 
@@ -111,7 +122,7 @@ export function applyEntry(entry: string, grade: Grade, sentence: string): strin
       versionReplaced = true;
       continue;
     }
-    if (inInfo && !inserted && line.trimEnd() === "  description: |") {
+    if (inInfo && !inserted && line.trimEnd() === DESCRIPTION_ANCHOR) {
       out.push(line.trimEnd());
       out.push(record);
       inserted = true;
@@ -167,9 +178,17 @@ function checkRegular({ base, head }: CheckInput): string[] {
       errors.push(`기존 변경 조각은 지우거나 고칠 수 없다: ${file}`);
     } else if (!CHANGE_NAME.test(file)) {
       errors.push(`조각 이름은 contracts/changes/<이름>.<major|minor|patch>.md 여야 한다: ${file}`);
-    } else if ((head.get(file) ?? "").trim() === "") {
-      errors.push(`조각 본문이 비었다: ${file}`);
+    } else {
+      try {
+        fragmentSentence(head.get(file) ?? "");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        errors.push(`${message}: ${file}`);
+      }
     }
+  }
+  if (!entryHasDescriptionAnchor(headEntry)) {
+    errors.push("진입 파일의 description 자리는 `description: |` 여야 한다.");
   }
   const added = changeFilesChanged.filter((file) => !base.has(file));
   if (contractChanged.length > 0 && added.length === 0) {
@@ -248,6 +267,7 @@ export function readTree(rev: string, cwd?: string): Tree {
 
 /**
  * 조각이 main 의 첫 부모 이력에 들어온 순서다. 오래된 커밋이 앞이다.
+ * 같은 경로가 지워진 뒤 다시 더해지면 가장 최근 추가 커밋을 쓴다.
  * 같은 커밋에 들어온 조각은 경로 이름 순이다.
  */
 export function fragmentOrder(rev: string, files: readonly string[], cwd?: string): string[] {
@@ -257,7 +277,7 @@ export function fragmentOrder(rev: string, files: readonly string[], cwd?: strin
     .filter((sha) => sha !== "");
   const index = new Map(history.map((sha, at) => [sha, at]));
   const placed = files.map((file) => {
-    const log = git(["log", "--first-parent", "--reverse", "--diff-filter=A", "--format=%H", rev, "--", file], cwd).trim();
+    const log = git(["log", "--first-parent", "-1", "--diff-filter=A", "--format=%H", rev, "--", file], cwd).trim();
     const sha = log.split("\n").find((line) => line !== "");
     const at = sha ? index.get(sha) : undefined;
     if (at === undefined) throw new Error(`조각이 첫 부모 이력에 없다: ${file}`);

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { applyTree, check, ENTRY_FILE, fragmentOrder, readRecordLines, readVersion, VERSION_BRANCH, type Tree } from "./changes.ts";
+import { applyTree, check, ENTRY_FILE, fragmentOrder, fragmentSentence, readRecordLines, readVersion, VERSION_BRANCH, type Tree } from "./changes.ts";
 
 const ENTRY = `openapi: 3.0.3
 info:
@@ -69,6 +69,33 @@ test("base 에 있던 조각을 지우거나 고치면 실패한다", () => {
   assert.ok(check({ base, head: removed }).some((error) => /기존 변경 조각/.test(error)));
   const edited = tree({ ...Object.fromEntries(BASE), "contracts/changes/old.patch.md": "바뀐 조각\n" });
   assert.ok(check({ base, head: edited }).some((error) => /기존 변경 조각/.test(error)));
+});
+
+test("여러 줄 조각은 검사와 적용이 같이 거절한다", () => {
+  const file = "contracts/changes/add-x.minor.md";
+  const head = tree({
+    ...Object.fromEntries(BASE),
+    "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
+    [file]: "첫째 문장이다.\n둘째 문장이다.\n",
+  });
+  assert.ok(check({ base: BASE, head }).some((error) => /한 줄/.test(error)));
+  const applicable = tree({ ...Object.fromEntries(BASE), [file]: "첫째 문장이다.\n둘째 문장이다.\n" });
+  assert.throws(() => applyTree(applicable, [file]), /한 줄/);
+  assert.equal(fragmentSentence("  한 줄이다. \n"), "한 줄이다.");
+});
+
+test("description 자리가 바뀌면 검사와 적용이 같이 거절한다", () => {
+  const file = "contracts/changes/add-x.minor.md";
+  const moved = ENTRY.replace("  description: |", "  description: |-");
+  const head = tree({
+    ...Object.fromEntries(BASE),
+    [ENTRY_FILE]: moved,
+    "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
+    [file]: "경로를 더했다.\n",
+  });
+  assert.ok(check({ base: BASE, head }).some((error) => /description/.test(error)));
+  const applicable = tree({ [ENTRY_FILE]: moved, [file]: "경로를 더했다.\n" });
+  assert.throws(() => applyTree(applicable, [file]), /기록 자리/);
 });
 
 test("조각 이름 형식이 틀리면 실패한다", () => {
@@ -203,6 +230,45 @@ test("조각 순서는 main 의 첫 부모 이력에서 들어온 순이다", ()
   const { root, files } = repoWithMergedFragments();
   try {
     assert.deepEqual(fragmentOrder("HEAD", [files[1], files[0]], root), files);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("지워진 조각 이름을 다시 쓰면 가장 최근 추가 순서로 적용한다", () => {
+  const root = mkdtempSync(join(tmpdir(), "contract-reuse-"));
+  const entry = ENTRY.replace("version: 1.0.0", "version: 2.0.0").replace(
+    "    1.0.0 은 지금 코드에서 처음 뽑은 계약이다.",
+    "    2.0.0 은 큰 변경을 넣었다.",
+  );
+  const reused = "contracts/changes/again.minor.md";
+  const fresh = "contracts/changes/fresh.patch.md";
+  try {
+    gitIn(root, ["init", "-q", "-b", "main"]);
+    mkdirSync(join(root, "contracts/control-plane"), { recursive: true });
+    mkdirSync(join(root, "contracts/changes"), { recursive: true });
+    writeFileSync(join(root, ENTRY_FILE), entry);
+    gitIn(root, ["add", "."]);
+    gitIn(root, ["commit", "-q", "-m", "계약"]);
+    const add = (branch: string, file: string, sentence: string) => {
+      gitIn(root, ["checkout", "-q", "-b", branch]);
+      mkdirSync(join(root, "contracts/changes"), { recursive: true });
+      writeFileSync(join(root, file), sentence);
+      gitIn(root, ["add", file]);
+      gitIn(root, ["commit", "-q", "-m", branch]);
+      gitIn(root, ["checkout", "-q", "main"]);
+      gitIn(root, ["merge", "-q", "--no-ff", branch, "-m", `머지 ${branch}`]);
+    };
+    add("old", reused, "옛 기능이다.\n");
+    gitIn(root, ["rm", "-q", reused]);
+    gitIn(root, ["commit", "-q", "-m", "조각 삭제"]);
+    add("fresh", fresh, "설명을 고쳤다.\n");
+    add("reuse", reused, "다시 넣은 기능이다.\n");
+    assert.deepEqual(fragmentOrder("HEAD", [reused, fresh], root), [fresh, reused]);
+    execFileSync(process.execPath, [join(import.meta.dirname, "changes.ts"), "apply"], { cwd: root, encoding: "utf8" });
+    const applied = readFileSync(join(root, ENTRY_FILE), "utf8");
+    assert.equal(readVersion(applied), "2.1.0");
+    assert.equal(readRecordLines(applied)[0], "    2.1.0 은 다시 넣은 기능이다.");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
