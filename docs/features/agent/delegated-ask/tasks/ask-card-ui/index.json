@@ -1,0 +1,51 @@
+{
+  "name": "ask-card-ui",
+  "description": "맡은 에이전트의 질문 카드를 일 카드 안에 그리고 답을 보낸다",
+  "pr_scope": "카드 응답의 asks 를 읽어 일 카드와 하위 작업 줄 안에 질문 카드를 그리고, 답 API 로 답을 보내며, 답한 카드와 닫힌 카드를 누를 수 없게 그린다.",
+  "deferred": [
+    {
+      "what": "PR4 도구 켜기: ask_user 도구와 검사, 맡겨서 도는 실행의 지시 한 줄, 질문 대기 상태 글, 비서 turn 의 기다리는 질문 목록, 승인 실패 글, 블로그 문체 스킬, 품질 묶음",
+      "why": "설계의 PR 나눔 DECISION9. 화면이 질문을 그린 뒤에 도구를 켠다",
+      "after": "이 PR, PR2, 큰 작업 카드 켜기, 기억 저장 기준 PR1"
+    },
+    {
+      "what": "PR5 일이 아닌 맡기기: 예약 작업과 아침 브리핑의 맡기기가 물을 때 부모 없는 일로 올리기와 그 경계",
+      "why": "브리핑과 예약 작업의 경계를 함께 바꿔 따로 본다(설계 DECISION9)",
+      "after": "PR4"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-06",
+  "spec": "docs/features/agent/delegated-ask/spec.md",
+  "design": "docs/features/agent/delegated-ask/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ2",
+    "REQ4",
+    "REQ6"
+  ],
+  "total_phases": 2,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ4",
+        "REQ6"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ4",
+        "REQ6"
+      ]
+    }
+  ]
+}
