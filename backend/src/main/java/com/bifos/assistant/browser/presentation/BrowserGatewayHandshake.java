@@ -45,8 +45,8 @@ public class BrowserGatewayHandshake implements HandshakeInterceptor {
      */
     static final String HUMAN_HELD = BrowserGatewayHandshake.class.getName() + ".humanHeld";
 
-    /** 경로는 풀지 않은 원문으로 본다. 표식은 {@code /} 를 담지 않는다. */
-    private static final Pattern PATH = Pattern.compile("^/internal/browser-gateway/([^/]+)/devtools/(page|browser)/([A-Za-z0-9-]{1,128})$");
+    /** 경로는 풀지 않은 원문으로 본다. 표식은 {@code /} 를 담지 않는다. 계약 테스트가 이 규칙을 읽는다. */
+    static final Pattern PATH = Pattern.compile("^/internal/browser-gateway/([^/]+)/devtools/(page|browser)/([A-Za-z0-9-]{1,128})$");
 
     private final BrowserGateway gateway;
 

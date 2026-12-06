@@ -25,6 +25,7 @@ const NODE_TEST_READ_FILES = [
   "src/lib/attention.ts",
   "src/lib/connection-start.ts",
   "src/lib/connector-icons.ts",
+  "src/lib/delegated-ask.ts",
   "src/lib/delegation.ts",
   "src/lib/dev-docs/catalog.ts",
   "src/lib/dev-docs/filter.ts",

@@ -4,6 +4,7 @@ import type {
   HandoffCloseResult,
   HandoffOutcome,
 } from "@/lib/handoff";
+import type { AskAnswer } from "@/lib/delegated-ask";
 import type { TaskCards, TaskStop } from "@/lib/task-card";
 import type { SubtaskResult } from "@/lib/work-card";
 import type { SubtaskSteps } from "@/lib/work-report";
@@ -64,6 +65,18 @@ export const readSubtaskResult = (
 ) =>
   callConnectorApi<SubtaskResult>(
     `/api/chat/conversations/${conversationId}/works/${workId}/subtasks/${subtaskId}/result`,
+  );
+
+/** 일 카드 안의 질문 카드에 답한다. 답은 물은 실행으로 가고 대화에 메시지를 남기지 않는다(`docs/features/agent/delegated-ask/design.md` 의 「답하기」). */
+export const answerDelegatedAsk = (
+  conversationId: string,
+  workId: number,
+  askId: number,
+  answers: string[][],
+) =>
+  callConnectorApi<AskAnswer>(
+    `/api/chat/conversations/${conversationId}/works/${workId}/asks/${askId}/answer`,
+    { method: "POST", body: { answers } },
   );
 
 /** 큰 작업 카드 줄 하나의 작업 과정(마친 도구 호출)을 읽는다. 「작업 과정 보기」 를 처음 펼칠 때 부른다. */

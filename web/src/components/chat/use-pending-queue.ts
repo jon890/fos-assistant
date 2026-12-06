@@ -33,6 +33,14 @@ export type PendingQueueControl = {
   /** 성공하면 취소한 글을 돌려준다. 입력창에 되돌릴 글이다. 화면이 그 줄을 모르면 빈 글이다 */
   cancel(pendingId: number): Promise<PendingResult<string>>;
   release(): Promise<PendingResult<PendingQueue>>;
+  /**
+   * 응답 안에 이 대화의 대기 줄을 실어 오는 다른 요청이다. 더하기와 같은 방식으로 그 줄을 반영한다. 아침 브리핑의 [이어 하기] 가 다시 시킨 글이
+   * 그렇다(resume-yesterday 설계 「화면(PR2)」). `queueOf` 가 줄을 주지 않으면 대기 줄을 그대로 둔다
+   */
+  adopt<T>(
+    call: () => Promise<PendingResult<T>>,
+    queueOf: (data: T) => PendingQueue | undefined,
+  ): Promise<PendingResult<T>>;
   /** 화면이 아는 대기 글을 바꾼다. 확인 읽기와 행으로 바뀐 글을 정리할 때 쓴다 */
   updateKnown(change: (items: QueuedItem[]) => QueuedItem[]): void;
 };
@@ -124,6 +132,27 @@ export function usePendingQueue(
     return result;
   }
 
+  /**
+   * 시작할 때의 순번을 기억해 두고 순번은 올리지 않는다. 카드로 가기처럼 줄이 오지 않는 결과가 그 사이 나간 대기 줄 읽기의 응답을 버리지 않게 한다.
+   * 줄이 왔을 때 그 사이 시작한 요청(읽기, 취소, 대화 바꾸기)이 없으면 그 줄로 바꾸고 앞서 나간 요청의 응답을 버린다.
+   * 있으면 그 요청이 반영한 줄을 옛 줄로 덮지 않게 방금 더한 글만 배운다.
+   */
+  async function adopt<T>(
+    call: () => Promise<PendingResult<T>>,
+    queueOf: (data: T) => PendingQueue | undefined,
+  ): Promise<PendingResult<T>> {
+    const id = conversationId;
+    const started = latestRequest.current;
+    const result = await call();
+    const data = result.ok ? queueOf(result.data) : undefined;
+    if (id !== null && data) {
+      const latest = started === latestRequest.current;
+      if (latest) latestRequest.current++;
+      receive(id, data, latest);
+    }
+    return result;
+  }
+
   async function cancel(pendingId: number): Promise<PendingResult<string>> {
     if (conversationId === null) {
       return { ok: false, code: "NETWORK", message: "" };
@@ -182,6 +211,7 @@ export function usePendingQueue(
       ),
     cancel,
     release: () => replaceWith(sendPending),
+    adopt,
     updateKnown,
   };
 }

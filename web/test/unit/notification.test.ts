@@ -124,3 +124,19 @@ test("개인 구독 알림은 주인에게는 AI 구독 화면, 관리자에게�
     "/admin/models",
   );
 });
+
+
+test("셸 사용 알림은 실행 기록 화면으로 가고, 번호가 숫자가 아니면 갈 곳이 없다", () => {
+  assert.equal(
+    notificationHref(view({ kind: "SHELL_USED", targetType: "EXECUTION", targetId: "4242" })),
+    "/executions/4242",
+  );
+  assert.equal(
+    notificationHref(view({ kind: "SHELL_USED", targetType: "EXECUTION", targetId: "../x" })),
+    null,
+  );
+  assert.equal(
+    notificationHref(view({ kind: "SHELL_USED", targetType: "EXECUTION", targetId: null })),
+    null,
+  );
+});

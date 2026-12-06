@@ -103,6 +103,11 @@ public class CheckAnswerRenderer {
         }
         addSection(parts, "남은 승인", report.needsApproval());
         addSection(parts, "다음에 볼 것", report.next());
+        if (report.shellCalls() > 0) {
+            // 실행 기록은 요청자의 것만 열리는 화면이라 번호만으로 가리킨다
+            String link = report.executionId() == null ? "" : " ([실행 기록](/executions/" + report.executionId() + "))";
+            parts.add("셸 명령 " + report.shellCalls() + "개를 실행했어요" + link);
+        }
         return String.join("\n\n", parts);
     }
 

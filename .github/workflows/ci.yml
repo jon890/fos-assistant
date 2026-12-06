@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # labeled 는 넣지 않는다. pr-size 가 PR 마다 라벨을 붙여, 넣으면 진행 중인 CI 가 취소되고 다시 돈다.
+    # labeled 는 넣지 않는다. pr-size 가 규모 라벨을 붙이거나 떼면 진행 중인 CI 가 취소되고 다시 돈다.
     # 「검사:전체」 라벨은 붙인 뒤의 다음 push 부터 적용된다.
     types: [opened, synchronize, reopened]
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
@@ -518,6 +518,13 @@ jobs:
         env:
           FEATURE_BASE: ${{ github.event.pull_request.base.sha }}
         run: node scripts/ci/check-feature-covers.mjs "$FEATURE_BASE"
+      # 계약을 바꾼 PR 이 변경 조각을 더했는지, 버전을 직접 올리지 않았는지 본다(contracts/README.md).
+      - name: 계약 변경 조각 검사
+        if: github.event_name == 'pull_request'
+        env:
+          CONTRACT_BASE: ${{ github.event.pull_request.base.sha }}
+          CONTRACT_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: node scripts/contracts/changes.ts check --base "$CONTRACT_BASE" --head HEAD --head-ref "$CONTRACT_HEAD_REF"
 
   # Dependabot 은 bun 의 보안 업데이트를 지원하지 않아, bun.lock 을 쓰는 플러그인 패키지의 취약점은 알려 주는 곳이 없다.
   # 정기 실행과 수동 실행에서만 bun.lock 이 있는 패키지마다 bun audit 을 돌려 high 이상이 있으면 실패로 표시한다.
@@ -696,6 +703,11 @@ jobs:
       - run: cd web && pnpm install --frozen-lockfile
         id: install
         if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true'
+      # 경고도 실패로 본다. 예외는 contracts/.redocly.lint-ignore.yaml 에 까닭과 함께 있다.
+      - name: 계약 lint
+        if: needs.changes.outputs.quality == 'true'
+        working-directory: web
+        run: pnpm contracts:lint
       # 파일 길이 기준 목록도 quality.ts 에서 검사한다.
       - run: node scripts/checks/quality.ts check
         if: needs.changes.outputs.quality == 'true'

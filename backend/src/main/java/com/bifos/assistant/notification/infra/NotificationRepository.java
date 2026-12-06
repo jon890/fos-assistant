@@ -21,13 +21,18 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
 
     /** 그 사용자의 알림을 최근 것부터 첫 쪽만큼 읽는다. 같은 시각이면 번호가 큰 쪽이 앞이다. 개수는 {@code pageable} 이 정한다. */
-    List<Notification> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);
+    @Query("""
+            select n from Notification n
+             where n.userId = :userId and n.deliverAfter is null
+             order by n.createdAt desc, n.id desc
+            """)
+    List<Notification> findByUserIdOrderByCreatedAtDescIdDesc(@Param("userId") Long userId, Pageable pageable);
 
 
     /** {@code (createdAt, id)} 로 정한 자리 바로 다음 줄부터 읽는다. 정렬은 첫 쪽과 같다. */
     @Query("""
             select n from Notification n
-             where n.userId = :userId
+             where n.userId = :userId and n.deliverAfter is null
                and (n.createdAt < :createdAt or (n.createdAt = :createdAt and n.id < :id))
              order by n.createdAt desc, n.id desc
             """)
@@ -38,7 +43,17 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
         Pageable pageable);
 
 
+    /** 미룬 알림도 센다. 사용자에게 보이는 수는 {@link #countByUserIdAndReadAtIsNullAndDeliverAfterIsNull} 이다. */
     long countByUserIdAndReadAtIsNull(Long userId);
+
+
+    /** 미룬 알림은 세지 않는다. */
+    long countByUserIdAndReadAtIsNullAndDeliverAfterIsNull(Long userId);
+
+
+    /** 보낼 시각이 {@code now} 까지 온 미룬 알림의 번호를 오래된 것부터 읽는다. */
+    @Query("select n.id from Notification n where n.deliverAfter is not null and n.deliverAfter <= :now order by n.deliverAfter, n.id")
+    List<Long> findDueIds(@Param("now") Instant now, Pageable pageable);
 
 
     /** 그 사용자에게 그 원인의 그 종류 알림이 읽었는지와 상관없이 이미 있는가. */
@@ -64,7 +79,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
      * @return 바꾼 줄 수
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update Notification n set n.readAt = :now where n.userId = :userId and n.readAt is null")
+    @Query("update Notification n set n.readAt = :now where n.userId = :userId and n.readAt is null and n.deliverAfter is null")
     int markAllRead(@Param("userId") Long userId, @Param("now") Instant now);
 
 

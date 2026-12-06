@@ -18,7 +18,7 @@ public final class NotificationDtos {
      *
      * @param id 알림의 공개 식별자
      * @param targetType 누르면 갈 곳의 종류. 갈 곳이 없으면 null
-     * @param targetId 갈 곳의 공개 식별자. 대화면 대화의 공개 식별자다. 갈 곳이 없으면 null
+     * @param targetId 갈 곳의 공개 식별자. 대화면 대화의 공개 식별자이고, 실행 기록이면 루트 실행 번호다. 목록 화면이거나 갈 곳이 없으면 null
      * @param readAt 읽음으로 표시한 시각. 읽지 않았으면 null
      */
     public record NotificationView(
@@ -27,9 +27,18 @@ public final class NotificationDtos {
         String title,
         String body,
         NotificationTargetType targetType,
-        UUID targetId,
+        String targetId,
         Instant createdAt,
         Instant readAt) {
+
+        /** 대화 같은 곳은 공개 식별자, 실행 기록은 루트 실행 번호의 십진수 글이다. */
+        private static String targetIdOf(Notification notification) {
+            if (notification.targetPublicId() != null) {
+                return notification.targetPublicId().toString();
+            }
+            return notification.targetExecutionId() == null ? null : notification.targetExecutionId().toString();
+        }
+
 
         public static NotificationView from(Notification notification) {
             return new NotificationView(
@@ -38,7 +47,7 @@ public final class NotificationDtos {
                 notification.title(),
                 notification.body(),
                 notification.targetType(),
-                notification.targetPublicId(),
+                targetIdOf(notification),
                 notification.createdAt(),
                 notification.readAt());
         }

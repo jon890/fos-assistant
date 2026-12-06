@@ -58,8 +58,6 @@ dependencies {
     implementation(libs.jjwt.api)
     runtimeOnly(libs.bundles.jwt)
 
-    implementation(libs.springdoc.openapi.starter.webmvc.ui)
-
     implementation(libs.commons.compress)
 
     // 로그인 사이트의 등록 도메인을 공개 접미사 목록으로 정한다(docs/features/browser/in-chat-login/design.md 의 DECISION15).
@@ -72,6 +70,8 @@ dependencies {
 
     testImplementation(libs.bundles.spring.test)
     testImplementation(libs.archunit)
+    // 계약(contracts/)을 읽어 경로와 오류 코드를 코드와 대조한다. 운영 코드는 계약을 읽지 않는다.
+    testImplementation(libs.swagger.parser)
     testRuntimeOnly(libs.junit.platform.launcher)
     testRuntimeOnly(libs.h2.database)
 

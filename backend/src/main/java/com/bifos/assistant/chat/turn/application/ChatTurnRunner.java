@@ -12,6 +12,7 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.reply.application.ReplyInput;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.reply.application.dto.ReplySection;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
@@ -182,7 +183,7 @@ public class ChatTurnRunner {
             }
             // 답장으로 집은 것은 사진 참조 뒤, 질문 앞에 넣고 이미지를 이번 사진과 한 예산으로 함께 넣는다(스펙 chat-reference REQ7)
             // 대기 줄에서 합친 질문은 글마다 가리킨 메시지를 따로 넣는다(open-ask-cards 설계 「실행 입력」)
-            ReplySection reply = replyInput.section(conversation.id(), routed.reply(), partRepliesOf(intent, text));
+            ReplySection reply = replyInput.section(user, conversation.id(), routed.reply(), partRepliesOf(intent, text), resumesOf(intent));
             AgentInput agentInput = attachments.agentInput(
                 conversation.id(), routed.attached(), reply.text() + asked, reply.extras(), reply.labels());
             // 셸·파일 도구가 실행 공간에서 돌면 넣을 파일을 /workspace/ 에 만들게 한다. 결과물 폴더는 실행 공간에 붙어 있지 않다
@@ -423,6 +424,14 @@ public class ChatTurnRunner {
             return regenerate.question().sentParts().replies(regenerate.question().content());
         }
         return List.of();
+    }
+
+
+    /** [이어 하기] 로 보낸 글의 브리핑 답과 항목이다. 꺼내는 자리는 {@link #partRepliesOf} 와 같다(resume-yesterday 설계 「다시 시키기(PR2)」). */
+    static List<ResumeRef> resumesOf(TurnIntent intent) {
+        SentParts parts = intent instanceof TurnIntent.Fresh fresh ? fresh.parts()
+            : intent instanceof TurnIntent.Regenerate regenerate && regenerate.question() != null ? regenerate.question().sentParts() : null;
+        return parts == null ? List.of() : parts.resumes();
     }
 
 

@@ -397,7 +397,8 @@ public class ProactiveCheckService {
             }
             if (run.event() != null) {
                 recordQuietly(() -> events.publishEvent(new EventCheckEnded(
-                    run.check().userId(), conversationId, run.event(), run.notifyCount(), clock.instant())), conversationId);
+                    run.check().userId(), conversationId, run.event(), run.notifyCount(), clock.instant(),
+                    run.shellCalls(), rootId)), conversationId);
             }
         } else if (run.limitStopped() || turns.isStopConfirmed(handle)) {
             log.info("멈춘 살펴보기가 예외로 끝났다 conversationId={}", conversationId, failure);
