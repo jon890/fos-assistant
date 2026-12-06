@@ -133,6 +133,17 @@ public class Notification extends CreatedAtEntity {
     @Column(name = "source_public_id", columnDefinition = "BINARY(16)")
     private UUID sourcePublicId;
 
+    /** 갈 곳이 실행 기록({@code EXECUTION})일 때 그 루트 실행 번호다. 그 밖에는 비운다. 번호로 가리켜도 실행 기록 화면이 요청자의 것만 연다. */
+    @Column(name = "target_execution_id")
+    private Long targetExecutionId;
+
+    /**
+     * 미룬 알림의 보낼 시각이다. 비어 있지 않으면 이 시각이 지나 보내기 전까지 목록, 읽지 않은 수, 웹 푸시, 기본 대화 알림 줄에 나오지 않는다.
+     * 보내면 비운다. {@code DATETIME(6)} 칸에 맞춰 마이크로초까지만 둔다.
+     */
+    @Column(name = "deliver_after")
+    private Instant deliverAfter;
+
     /** 읽음으로 표시한 시각이다. 비면 읽지 않았다. {@code DATETIME(6)} 칸에 맞춰 마이크로초까지만 둔다. */
     @Column(name = "read_at")
     private Instant readAt;
@@ -153,6 +164,7 @@ public class Notification extends CreatedAtEntity {
         if (target != null) {
             notification.targetType = target.type();
             notification.targetPublicId = target.publicId();
+            notification.targetExecutionId = target.executionId();
         }
         return notification;
     }
@@ -235,6 +247,25 @@ public class Notification extends CreatedAtEntity {
     public Notification caused(UUID sourcePublicId) {
         this.sourcePublicId = sourcePublicId;
         return this;
+    }
+
+
+    /** 이 알림을 그 시각까지 미룬다. 저장하기 전에 부른다. */
+    public Notification deferredUntil(Instant when) {
+        this.deliverAfter = when.truncatedTo(ChronoUnit.MICROS);
+        return this;
+    }
+
+
+    /** 미룬 알림을 보낸다. 미루지 않은 줄에는 아무 일도 하지 않는다. */
+    public void release() {
+        this.deliverAfter = null;
+    }
+
+
+    /** 보낼 시각을 기다리는 미룬 알림인가. */
+    public boolean deferred() {
+        return deliverAfter != null;
     }
 
 

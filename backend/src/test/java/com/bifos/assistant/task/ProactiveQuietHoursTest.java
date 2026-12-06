@@ -83,6 +83,19 @@ class ProactiveQuietHoursTest {
     }
 
 
+    @Test
+    @DisplayName("사람 없는 실행의 알림은 조용한 시간 밖이면 지금, 안이면 조용한 시간이 끝나는 7시(서비스 시간대)에 보인다")
+    void unattendedNoticeWaitsForQuietHoursToEnd() {
+        Instant noon = Instant.parse("2026-10-05T03:00:00Z");
+        assertThat(policy().unattendedNoticeAt(noon)).isEqualTo(noon);
+        // 서비스 시간대 23시는 그날 밤이라 다음 날 7시, 새벽 2시는 같은 날 7시다
+        assertThat(policy().unattendedNoticeAt(Instant.parse("2026-10-05T14:00:00Z")))
+            .isEqualTo(Instant.parse("2026-10-05T22:00:00Z"));
+        assertThat(policy().unattendedNoticeAt(Instant.parse("2026-10-05T17:00:00Z")))
+            .isEqualTo(Instant.parse("2026-10-05T22:00:00Z"));
+    }
+
+
     private void quietSchedule() {
         when(checks.checkOf(origin)).thenReturn(Optional.of(scheduled));
         when(scheduled.trigger()).thenReturn(CheckTrigger.SCHEDULED);

@@ -9,7 +9,9 @@ import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -51,8 +53,14 @@ public class ProactiveQuietHours implements CheckNotificationPolicy {
 
 
     @Override
-    public boolean unattendedNoticeAllowed(Instant now) {
-        return !quiet(now);
+    public Instant unattendedNoticeAt(Instant now) {
+        if (!quiet(now)) {
+            return now;
+        }
+        ZonedDateTime local = now.atZone(serviceTime.zone());
+        // 07시 전이면 오늘 07시, 22시 뒤면 내일 07시다
+        LocalDate day = local.toLocalTime().isBefore(QUIET_END) ? local.toLocalDate() : local.toLocalDate().plusDays(1);
+        return day.atTime(QUIET_END).atZone(serviceTime.zone()).toInstant();
     }
 
 

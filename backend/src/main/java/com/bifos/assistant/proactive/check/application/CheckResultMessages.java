@@ -11,6 +11,7 @@ import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts.Plugin;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
@@ -46,7 +47,7 @@ public class CheckResultMessages {
     /** Hermes {@code web} 도구 묶음의 읽기 도구다. 하나라도 성공했으면 웹을 한 곳으로 센다. */
     static final Set<String> WEB_READ_TOOLS = Set.of("web_search", "web_extract");
 
-    static final String SHELL_NOTICE_BODY = "사람이 없는 실행이 실행 공간에서 명령을 실행했어요. 자세한 기록은 사용량의 실행 기록에서 볼 수 있어요";
+    static final String SHELL_NOTICE_BODY = "사람이 없는 실행이 실행 공간에서 명령을 실행했어요. 눌러서 실행 기록을 볼 수 있어요";
 
     private final ExecutionToolOutcomes toolOutcomes;
     private final ConnectorToolNames toolNames;
@@ -91,20 +92,22 @@ public class CheckResultMessages {
 
 
     /**
-     * 결과 메시지가 남지 않은 실행이 셸 계열을 썼으면 쓴 수만 알림 하나로 알린다. 조용한 시간에는 알리지 않는다. 알림에는 갈 곳을 두지 않는다.
-     * 점검 자리는 결과가 없으면 지워지고, 알림 갈 곳에는 실행 기록이 없다. 실행 기록은 사용량 화면에서 찾는다.
+     * 결과 메시지가 남지 않은 실행이 셸 계열을 썼으면 쓴 수와 실행 기록 링크가 있는 알림 하나로 알린다. 조용한 시간이면 알림 줄만 만들어 두고
+     * 조용한 시간이 끝나는 시각에 낸다(스펙 REQ7). 알림의 갈 곳은 그 루트 실행의 실행 기록이다.
      */
     private void notifyShellUse(ProactiveCheckRun run, long shellCalls) {
-        if (shellCalls <= 0 || !policy.unattendedNoticeAllowed(clock.instant())) {
+        if (shellCalls <= 0) {
             return;
         }
-        quietly("셸 사용 알림", run.rootExecutionId(), () -> {
-            transactions.executeWithoutResult(status -> notifications.notify(
+        Long rootId = run.rootExecutionId();
+        quietly("셸 사용 알림", rootId, () -> {
+            transactions.executeWithoutResult(status -> notifications.notifyAt(
                 run.check().userId(),
                 NotificationKind.SHELL_USED,
                 "셸 명령 " + shellCalls + "개를 실행했어요",
                 SHELL_NOTICE_BODY,
-                null));
+                rootId == null ? null : NotificationTarget.execution(rootId),
+                policy.unattendedNoticeAt(clock.instant())));
             return null;
         }, null);
     }

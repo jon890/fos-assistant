@@ -16,6 +16,6 @@ public interface CheckNotificationPolicy {
     boolean briefingPushAllowed(Long userId, Instant now);
 
 
-    /** 지금 사람이 없는 실행의 알림을 내도 되는가. 조용한 시간(22시부터 07시 전)이면 거짓이고 미뤘다가 보내지 않는다. */
-    boolean unattendedNoticeAllowed(Instant now);
+    /** 사람이 없는 실행의 알림을 보일 시각이다. 조용한 시간(22시부터 07시 전)이 아니면 {@code now}, 조용한 시간이면 그 시간이 끝나는 07시(서비스 시간대)다. */
+    Instant unattendedNoticeAt(Instant now);
 }

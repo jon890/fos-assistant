@@ -352,6 +352,8 @@ assistant:
     retention: 90d
     # 보관 기간이 지난 알림을 지우는 시각. Control Plane 의 시간대를 따른다
     cleanup-cron: "0 30 4 * * *"
+    # 조용한 시간에 미룬 알림의 보낼 시각이 됐는지 보는 주기
+    release-cron: "0 * * * * *"
     # 사건이 없는 동안 알림 SSE 에 주석 줄을 보내는 간격. 앞단 프록시가 연결을 끊지 않게 한다
     stream-heartbeat: 20s
   service-time:

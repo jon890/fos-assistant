@@ -153,7 +153,7 @@ class ProactiveCheckResults {
             return new CheckAnswer("", false, true);
         }
         notifyCount = event == null ? 0 : notifiable(judged, event);
-        pendingReport = deps.reportFactory().create(block, judged, problems, executionId);
+        pendingReport = deps.reportFactory().create(block, judged, problems, executionId, check.trigger().unattended());
         String rendered = deps.renderer().render(block, judged, pendingReport);
         material = new CheckResultMaterial(fresh, block.questions(), block.sourceFailures(), rendered);
         return new CheckAnswer(rendered, false, false);

@@ -58,6 +58,7 @@ import com.bifos.assistant.user.application.UserDisplayNameService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -203,6 +204,28 @@ class RoomNoticesTest {
             .andExpect(jsonPath("$.messages[0].notice").exists())
             .andExpect(jsonPath("$.messages[0].notice.kind").doesNotExist())
             .andExpect(jsonPath("$.messages[1].notice.kind").value("TASK_FAILED"));
+    }
+
+
+    @Test
+    @DisplayName("미룬 셸 사용 알림은 보낼 시각 전에는 기본 대화에 줄이 없고, 낸 뒤에 실행 기록으로 가는 줄이 한 번 생긴다")
+    void deferredShellNoticeLineAppearsAfterRelease() throws Exception {
+        Conversation room = rooms.findOrCreate(dad);
+        Instant later = Instant.now().plus(Duration.ofHours(8));
+
+        transactions.executeWithoutResult(status -> notificationService.notifyAt(
+            dad.id(), NotificationKind.SHELL_USED, "셸 명령 3개를 실행했어요", "눌러서 실행 기록을 볼 수 있어요",
+            NotificationTarget.execution(4242L), later));
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).as("보낼 시각 전").isEmpty();
+
+        notificationService.releaseDue(later, 10);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).singleElement().satisfies(line -> {
+            assertThat(line.content()).startsWith("셸 명령 3개를 실행했어요");
+            assertThat(line.notificationId()).isNotNull();
+        });
     }
 
 

@@ -134,6 +134,28 @@ class PushDispatcherTest {
 
 
     @Test
+    @DisplayName("미룬 알림은 보낼 시각 전에는 푸시를 보내지 않고, 시각이 지나 내면 그때 한 번 보낸다")
+    void deferredNotificationPushesOnlyAfterRelease() throws Exception {
+        devices.register(alice, Browser.create("https://fcm.googleapis.com/fcm/send/deferred-1").registration(keys.publicKeyBase64Url()));
+        Instant later = Instant.now().plus(Duration.ofHours(8));
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> notifications.notifyAt(
+            alice.id(), NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", "본문", null, later));
+        background.awaitIdle(WAIT);
+        assertThat(client.sent()).as("보낼 시각 전").isEmpty();
+
+        assertThat(notifications.releaseDue(later.minusSeconds(1), 10)).isZero();
+        assertThat(notifications.releaseDue(later, 10)).isEqualTo(1);
+        background.awaitIdle(WAIT);
+        assertThat(client.sent()).as("낸 뒤").hasSize(1);
+
+        notifications.releaseDue(later.plusSeconds(60), 10);
+        background.awaitIdle(WAIT);
+        assertThat(client.sent()).as("두 번 내지 않는다").hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("410 이면 그 기기를 지우고, 로그에 주소와 키를 남기지 않는다")
     void goneRemovesDevice(CapturedOutput output) throws Exception {
         Browser browser = Browser.create("https://fcm.googleapis.com/fcm/send/gone-1");
