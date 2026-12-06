@@ -266,11 +266,11 @@ paths:
   /api/v1/memory-collections:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-collections'
   /api/v1/task-knowledge:
-    $ref: './task-knowledge.yaml#/paths/~1api~1v1~1task-knowledge'
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge'
   /api/v1/task-knowledge/{id}:
-    $ref: './task-knowledge.yaml#/paths/~1api~1v1~1task-knowledge~1{id}'
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}'
   /api/v1/task-knowledge/{id}/revisions:
-    $ref: './task-knowledge.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1revisions'
+    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1revisions'
   /api/v1/memory-documents:
     $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents'
   /api/v1/memory-documents/{id}:
