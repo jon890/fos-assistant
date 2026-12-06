@@ -103,7 +103,7 @@ class HermesWebResultTest(unittest.TestCase):
         firecrawl = self.source("plugins/web/firecrawl/provider.py")
         for contract_part in ("_FIRECRAWL_CLOUD_API_URL", "class _KeylessFirecrawlClient:",
                               'return self._post("/v2/scrape", payload)', "def _extract_scrape_payload(",
-                              "def _final_url("):
+                              'return metadata.get("url") or requested'):
             self.assertIn(contract_part, firecrawl)
         self.assertIn("def keyless_enabled(", self.source("plugins/web/keyless_mcp.py"))
         self.assertIn("def provider_tier(", self.source("plugins/web/keyless_mcp.py"))
