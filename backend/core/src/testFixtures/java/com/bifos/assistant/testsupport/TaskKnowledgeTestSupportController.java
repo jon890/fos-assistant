@@ -1,9 +1,12 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +38,9 @@ public class TaskKnowledgeTestSupportController {
             .setParameter("id", conversationId).getSingleResult();
         var result = knowledge.write(user, new KnowledgeWriteRequest(knowledge.topicKey(user, request.title()), request.title(),
             request.content(), null, executionId, conversationId, false, List.of()));
+        if (result.outcome() != Outcome.CREATED) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "개인 요령을 준비하지 못했다: " + result.outcome());
+        }
         return Map.of("id", result.memoryId());
     }
 
