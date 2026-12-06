@@ -21,7 +21,7 @@ export type ShellPresence = "pending" | "shown" | "start";
 
 /**
  * 위쪽 배치와 누르는 동작이다(docs/features/chat/assistant-presence/design.md 의 「떠 있는 비서(PR1, 위 막대 없애기로 고침)」).
- * `floating` 은 기본 대화이거나 아직 목적을 모르는 동안이라, 위 막대를 없애 대화를 화면 맨 위까지 올리고 비서 묶음과 단추를
+ * `floating` 은 기본 대화이거나 아직 목적을 모르는 동안이라, 위 막대를 없애 대화를 화면 맨 위까지 올리고 비서 묶음을
  * 그 위에 띄운다. 거짓이면 예전처럼 제목 막대가 대화를 밀어낸다. `onOpen` 은 얼굴과 이름을 누르면 여는 할 일 화면이다.
  */
 export type PresenceFloat = { floating: boolean; onOpen: (() => void) | null };
@@ -36,10 +36,9 @@ type ChatChrome = {
   setPresence?: Dispatch<SetStateAction<ShellPresence>>;
   /** 위쪽 배치와 누르는 동작이다. 대화 화면이 알린다 */
   setFloat?: Dispatch<SetStateAction<PresenceFloat>>;
-  /** 휴대폰 위 막대의 이름 아래 한 줄 자리와 오른쪽 끝 자리다. 위 막대가 없는 틀이면 null 이다 */
+  /** 휴대폰 위 막대의 이름 아래 한 줄 자리다. 위 막대가 없는 틀이면 null 이다 */
   slots: {
     subtitle: HTMLElement | null;
-    actions: HTMLElement | null;
   };
 };
 
@@ -89,7 +88,7 @@ export function TopBarSlot({
   slot,
   children,
 }: {
-  slot: "subtitle" | "actions";
+  slot: "subtitle";
   children: ReactNode;
 }) {
   const target = useContext(ChatChromeContext)?.slots[slot] ?? null;

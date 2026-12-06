@@ -66,7 +66,7 @@ export function PlaceNav({
             key={place.key}
             href={place.href}
             aria-current={selected ? "page" : undefined}
-            // 점은 그림이라 이름에도 알린다. 지금 위 막대 「할 일」 단추와 같은 말이다.
+            // 점은 그림이라 이름에도 알린다.
             aria-label={dot ? `${place.label}, 볼 것이 있어요` : undefined}
             data-dot={dot ? "true" : undefined}
             onClick={(event) => {
