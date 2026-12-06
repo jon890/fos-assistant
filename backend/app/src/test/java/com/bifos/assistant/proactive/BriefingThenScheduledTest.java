@@ -43,6 +43,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -146,34 +148,32 @@ class BriefingThenScheduledTest extends EventWatchTestSupport {
     }
 
 
-    @Test
-    @DisplayName("예약 작업이 맡긴 스킬의 보고는 브리핑을 되풀이하지 않고 맡긴 실행의 셸 횟수와 기록 링크를 보여 준다")
-    void scheduledSkillResultAfterBriefingKeepsOwnResult() throws InterruptedException {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("예약 작업이 맡긴 결과 보고는 브리핑을 되풀이하지 않고, 루트가 먼저 끝났어도 셸 횟수와 기록 링크를 보여 준다")
+    void scheduledDelegationReportShowsShellUse(boolean skillTask) throws InterruptedException {
         stub().willAnswer(command -> answer(BRIEFING));
         fire(briefing, SEVEN);
         Conversation room = rooms.find(user.id()).orElseThrow();
         int before = stub().received().size();
 
-        // 「/커리어 · position-recommender」 예약 작업이 대화 turn 없이 맡긴 실행과 같은 모양이다. 부모가 없고 사람이 없는 실행이다
+        // 스킬 예약은 부모 없는 위임 실행이 결과를 낸다. 일반 예약은 대화 turn 이 먼저 끝난 뒤 자식 실행이 결과를 낸다.
         clock.set(HALF_PAST);
         AgentExecution delegated = executions.save(AgentExecution.builder()
             .userId(user.id())
             .conversationId(room.id())
             .agentId(agent.id())
-            .delegationKey(UUID.randomUUID().toString())
+            .delegationKey(skillTask ? UUID.randomUUID().toString() : null)
             .profileName(agent.hermesProfile())
             .costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.SUCCEEDED)
-            .timing(HALF_PAST, HALF_PAST.plusSeconds(60))
+            .timing(HALF_PAST, HALF_PAST.plusSeconds(skillTask ? 60 : 5))
             .build());
-        delegated.recordOutput("합성 공고 셋");
-        executions.save(delegated);
-        executionMarks.markUnattended(delegated.id());
-        Task task = scheduledTask("/커리어 · position-recommender 이번 주 공고");
+        Task task = scheduledTask(skillTask ? "/커리어 · position-recommender 이번 주 공고" : "이번 주 공고를 맡겨 줘");
         TaskRun run = TaskRun.queued(task.id(), user.id(), HALF_PAST, HALF_PAST);
         run.useConversation(room.id());
         run.start(HALF_PAST);
-        run.succeed(delegated.id(), HALF_PAST.plusSeconds(60));
+        run.succeed(delegated.id(), delegated.finishedAt());
         runs.save(run);
         AgentExecution child = executions.save(AgentExecution.builder()
             .userId(user.id())
@@ -181,6 +181,7 @@ class BriefingThenScheduledTest extends EventWatchTestSupport {
             .agentId(agent.id())
             .parentExecutionId(delegated.id())
             .rootExecutionId(delegated.id())
+            .delegationKey(skillTask ? null : UUID.randomUUID().toString())
             .profileName(agent.hermesProfile())
             .costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.SUCCEEDED)
@@ -191,11 +192,15 @@ class BriefingThenScheduledTest extends EventWatchTestSupport {
             .sequence(1)
             .eventType(ExecutionEventType.TOOL_STARTED)
             .toolName("terminal")
-            .occurredAt(HALF_PAST)
+            .occurredAt(HALF_PAST.plusSeconds(15))
             .build());
+        AgentExecution result = skillTask ? delegated : child;
+        result.recordOutput("합성 공고 셋");
+        executions.save(result);
+        executionMarks.markUnattended(delegated.id());
         stub().willAnswer(command -> answer(TASK_ANSWER));
 
-        publisher.publishEvent(new DelegationFinished(room.id(), delegated.id()));
+        publisher.publishEvent(new DelegationFinished(room.id(), result.id()));
         awaitIdle();
 
         List<HermesRunCommand> sent = stub().received();

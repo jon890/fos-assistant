@@ -2,9 +2,10 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.chat.conversation.application.port.ScheduledTurnExecutions;
 import com.bifos.assistant.task.domain.type.TaskKind;
-import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Service;
 public class ScheduledTurnSource implements ScheduledTurnExecutions {
 
     private final TaskRunRepository runs;
+    private final AgentExecutionRepository executions;
     private final ExecutionToolOutcomes toolOutcomes;
 
 
@@ -61,7 +63,7 @@ public class ScheduledTurnSource implements ScheduledTurnExecutions {
 
 
     private List<Long> reportsAmong(Collection<Long> executionIds) {
-        Set<Long> found = new HashSet<>(runs.findReportExecutionIds(executionIds, TaskKind.TURN, TaskRunStatus.SUCCEEDED));
-        return executionIds.stream().filter(found::contains).toList();
+        List<Long> roots = executions.findAllById(executionIds).stream().map(AgentExecution::treeRootId).distinct().toList();
+        return roots.isEmpty() ? List.of() : runs.findUserTaskExecutionIds(roots, TaskKind.TURN);
     }
 }
