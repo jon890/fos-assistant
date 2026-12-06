@@ -9,6 +9,8 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.application.dto.DelegationWait;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
@@ -21,6 +23,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -64,14 +67,17 @@ public class McpWorkTools {
     static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다. "
         + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
     /** 질문의 상태마다 {@code agent_status} 가 결과 글 대신 보이는 상태 글이다. */
-    static final String ASK_WAITING_LABEL = "질문 대기";
+    private static final String ASK_WAITING_LABEL = "질문 대기";
     private static final Map<AskState, String> ASK_LABELS = Map.of(
         AskState.OPEN, ASK_WAITING_LABEL, AskState.ANSWERED, "답을 받아 이어 가는 중", AskState.CLOSED, "끝남");
     private static final String ASK_OPEN_IN_SUBTASK = "질문 대기. 사람이 카드에서 답하면 그 실행이 이어 가고, 끝난 결과는 이 session 에 다음 입력으로 온다. "
         + "지금 단계에서 멈추고 짧게 끝낸다.";
-    static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다.";
+    private static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다.";
+    private static final String SCHEDULED_ASK_NOTE = "사람이 카드에서 답하면 따로 이어 가고 결과는 따로 전한다. 질문을 답에 되풀이하지 말고 나머지로 답을 마친다.";
     private static final String ASK_ANSWERED = "사람이 카드에서 답해 그 실행이 이어 간다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
     private static final String ASK_CLOSED = "답하지 않은 채 그 일이 끝났다. 물은 실행의 정리 글은 결과가 아니다.";
+    private static final String DELEGATE_RUNNING_NOTE = "아직 끝나지 않았다. 결과는 끝나면 이 대화의 다음 차례에 자동으로 전달된다. "
+        + "이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다.";
 
     private final McpToolService tools;
     private final WorkDelegations works;
@@ -261,7 +267,23 @@ public class McpWorkTools {
         if (lines.stream().anyMatch(line -> line.asking() != null)) {
             return Optional.of(ASKED_NOTE);
         }
-        return Optional.of(waited.needsPerson() ? NEEDS_USER_NOTE : McpToolService.DELEGATE_RUNNING_NOTE);
+        return Optional.of(waited.needsPerson() ? NEEDS_USER_NOTE : DELEGATE_RUNNING_NOTE);
+    }
+
+
+    /** 지금 결과를 전하지 않는 실행은 상태와 다음 행동을 돌려준다. */
+    static Map<String, Object> pendingExecution(DelegationResult delegated, DelegationWait waited, boolean unattended) {
+        Map<String, Object> started = new LinkedHashMap<>();
+        started.put("execution_id", delegated.executionId());
+        ExecutionStatus status = waited.waited() && waited.execution() != null ? waited.execution().status() : delegated.status();
+        started.put("status", status.name());
+        if (waited.asking()) {
+            started.put("ask", ASK_WAITING_LABEL);
+            started.put("note", unattended ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER);
+        } else if (waited.waited() && status == ExecutionStatus.RUNNING) {
+            started.put("note", DELEGATE_RUNNING_NOTE);
+        }
+        return McpToolService.success(JSON.writeValueAsString(started));
     }
 
 
