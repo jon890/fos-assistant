@@ -22,6 +22,7 @@ flowchart TD
   push[BlockedToolLines 가 시작과 실패한 끝 사건을 LiveRunEvents 에 넘긴다]:::cp
   trace[fos-ctx 가 보낸 도구 기록은 걸린 시간만 채운다]:::hermes
   line[작업 과정에 하지 못했어요 줄이 보인다]:::web
+  drop[줄을 넣지 않는다]:::cp
 
   call --> judge
   judge -- 아니오 --> run
@@ -29,7 +30,9 @@ flowchart TD
   card -- 예 --> none
   card -- 아니오 --> find
   find -- 예 --> push --> line
-  find -- 아직 열지 않았다 --> hold --> push
+  find -- 아직 열지 않았다 --> hold
+  hold -- 2분 안에 스트림을 열었다 --> push
+  hold -- 2분 안에 열지 않았거나 실행을 찾지 못했다 --> drop
   push --> trace
 
   classDef web fill:#dbeafe,stroke:#1d4ed8

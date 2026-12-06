@@ -16,7 +16,8 @@ flowchart TD
   guard{AgentService 가 주인이나 ADMIN 인지 본다}:::cp
   profile[Hermes profile 의 SOUL.md, 도구 목록, 스킬 디렉터리에 쓴다]:::hermes
   ask[사용자가 질문하거나 /이름 으로 스킬을 부른다]:::web
-  cmd{맨 앞이 켜진 스킬 이름인가}:::cp
+  cmd{맨 앞이 /이름 인가}:::cp
+  unknown[없거나 꺼진 스킬이면 400 SKILL_COMMAND_UNKNOWN 으로 거절한다]:::cp
   run[부모 에이전트가 답을 만든다]:::hermes
   delegate[agent_delegate 로 다른 에이전트에게 맡긴다]:::hermes
   check{깊이, 동시 한도, 에이전트 접근, 같은 호출을 검사한다}:::cp
@@ -30,7 +31,8 @@ flowchart TD
   edit --> guard
   guard -- 예 --> profile
   ask --> cmd
-  cmd -- 예, 스킬 본문을 붙인다 --> run
+  cmd -- 켜진 스킬, 입력을 skill_view 로 읽으라는 지시로 바꾼다 --> run
+  cmd -- 없거나 꺼진 이름 --> unknown
   cmd -- 아니오 --> run
   run --> delegate --> check
   check -- 넘침, 접근 없음 --> reject --> run
@@ -266,6 +268,8 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 - `agent_status` 의 `wait_seconds` 는 먼저 살펴보기 트리에서만 기다린다. 상한은 `assistant.delegation.status-wait-max` 다. 살펴보기가 끝난 뒤에는 자동 turn 을 열지 않기 때문이다([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md))
 - 물을 수 없는 실행은 까닭을 나누지 않고 모두 `NOT_FOUND` 하나다
 - `agent_status` 와 `agent_stop` 은 run 번호, profile, 토큰 수, 금액을 넣지 않는다. 끝난 상태를 돌려주면 그 실행의 `result_delivered_at` 을 적어 부모를 다시 깨우지 않는다
+
+맡은 에이전트의 실행은 요청자 기준으로 Memory 를 다시 조립해 받는다. 부모 실행의 Memory 를 복사하지 않는다(`ChildExecutionRunner`).
 
 **자식의 답은 대화 이력에 넣지 않는다.** 답은 그 자식 실행 줄의 `output_text` 에 적고, 길이 상한을 넘으면 자르고 잘렸다는 한 줄을 붙인다.
 자식 실행은 자기 줄에 사용량과 비용이 따로 남고 작업 과정과 실행 트리에 보인다.
