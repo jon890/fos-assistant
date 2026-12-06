@@ -9,8 +9,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 로그인 판단에 보이는 화면 요약이다(docs/features/browser/in-chat-login/design.md 의 「PR8 화면 요약」). 입력 칸의 값은 없다. 판단 답의 번호는 이
@@ -27,8 +25,6 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
     /** 넣은 값과 글자가 같은 부분을 바꾸는 글이다. */
     public static final String MASK = "[입력한 값]";
-    /** 이보다 짧은 값은 낱말 한가운데서 가리면 화면 글이 망가져, 앞뒤가 글자나 숫자가 아닐 때만 가린다. */
-    private static final int SHORT_VALUE = 3;
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
 
@@ -168,7 +164,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
     /**
      * 넣은 값과 글자가 같은 부분을 {@link #MASK} 로 바꾼 요약이다(스펙 REQ7). 주소와 링크 주소도 가린다. 빈 값은 보지 않는다. 모델에 보낼 때만 쓰고 지문과 요소
-     * 찾기는 가리기 전 요약으로 한다. 두 글자 이하의 값(짧은 그림 글자 등)은 낱말 단위로 맞을 때만 가린다.
+     * 찾기는 가리기 전 요약으로 한다.
      */
     public LoginScreenDigest masked(List<String> values) {
         // 한 값이 다른 값의 앞부분이면 짧은 값을 먼저 바꿔 긴 값의 나머지가 드러나지 않게 긴 값부터 바꾼다.
@@ -195,8 +191,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     private static String mask(String text, List<String> values) {
         String masked = text;
         for (String value : values) {
-            masked = value.length() >= SHORT_VALUE ? masked.replace(value, MASK)
-                : masked.replaceAll("(?<![\\p{L}\\p{N}])" + Pattern.quote(value) + "(?![\\p{L}\\p{N}])", Matcher.quoteReplacement(MASK));
+            masked = masked.replace(value, MASK);
         }
         return masked;
     }

@@ -86,12 +86,12 @@ class LoginScreenDigestTest {
 
 
     @Test
-    @DisplayName("두 글자 이하의 값은 낱말 단위로 맞을 때만 가려 화면 글이 망가지지 않는다")
-    void masksShortValueOnlyAsWord() {
-        LoginScreenDigest digest = new LoginScreenDigest("https://a.example.com/login", "", 1, List.of(new Text(0, "a7 를 넣었어요. data7 은 다른 글이에요")),
-            List.of(), List.of());
+    @DisplayName("두 글자 아이디가 호칭에 붙어 보여도 가린다")
+    void masksShortValueInsideWord() {
+        LoginScreenDigest digest = new LoginScreenDigest("https://a.example.com/login", "", 1, List.of(new Text(0, "ab님, 다시 로그인해 주세요")), List.of(),
+            List.of());
 
-        assertThat(digest.masked(List.of("a7")).texts().get(0).text()).isEqualTo("[입력한 값] 를 넣었어요. data7 은 다른 글이에요");
+        assertThat(digest.masked(List.of("ab")).texts().get(0).text()).isEqualTo("[입력한 값]님, 다시 로그인해 주세요");
     }
 
 
