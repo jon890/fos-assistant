@@ -122,7 +122,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 
 ### 짚은 일 기록
 
-`proactive_check` 에 컬럼 `resume_items`(JSON, NULL 허용)를 더한다. 브리핑 줄에만 차고, 답을 남긴 브리핑(`outcome = FINDINGS`)일 때 `ProactiveCheckRun.record` 가 줄 저장과 같은 트랜잭션에서 적는다. 실패와 멈춤은 비워 둔다.
+`proactive_check` 에 컬럼 `resume_items`(JSON, NULL 허용)를 더한다. 브리핑 줄에만 차고, 답을 남긴 브리핑(`outcome = FINDINGS`)과 비서가 멈춘 일을 모두 끝난 일로 보고 조용히 끝난 브리핑(`NOTHING_NEW`)일 때 `ProactiveCheckRun.record` 가 줄 저장과 같은 트랜잭션에서 적는다. 비서가 끝났다고 보고 뺀 일도 적는다. 실패와 멈춤은 비워 둔다.
 엔티티는 이 칸을 갱신하지 않는다(`updatable = false` 이거나 매핑하지 않는다). PR1 의 기록과 PR2 의 표시 모두 그 줄의 이 칸만 바꾸는 전용 `UPDATE` 로 적어, 먼저 읽어 둔 브리핑 줄 엔티티가 나중에 저장될 때 표시를 덮지 않게 한다(rule-68, `data-schema.md` 의 "테이블을 추가하는 기준").
 
 ```json
@@ -168,15 +168,16 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 이름 후보와 멈춘 자리에는 사용자의 질문, 모델이 쓴 카드 이름표, 사이트 이름이 들어가 `ExternalData` 로 감싼다(rule-57).
 `ProactiveCheckInstructions.briefing` 은 `stops` 가 있을 때만 아래 뜻의 지시를 더한다. 글은 plan 이 다듬는다.
 
-- "멈춘 일" 은 사용자가 시킨 일이 사람을 기다리다 멈춘 것이다. 모두 결과 블록의 맨 앞 항목으로 넣고, 항목마다 `resume` 속성에 받은 번호를 그대로 적는다
+- "멈춘 일" 은 사용자가 시킨 일이 사람을 기다리다 멈춘 것이다. 입력과 최근 대화로 보아 이미 끝난 일은 넣지 않고 답 끝의 `<resume-done ids="r2 r3"/>` 한 줄로 번호를 알린다(스펙 DECISION19). 나머지는 결과 블록의 맨 앞 항목으로 넣고, 항목마다 `resume` 속성에 받은 번호를 그대로 적는다
 - 이름은 짧은 일 이름, `note` 는 무엇을 기다리다 멈췄는지 한 문장이다
 - 그 일을 대신 이어 하지 않는다. 도구를 부르거나 맡기지 않는다(스펙 범위 밖 "사람이 누르지 않았는데 다시 시작")
-- 이 구역이 있으면 `[SILENT]` 로 답하지 않는다
+- 넣을 멈춘 일이 남아 있으면 `[SILENT]` 로 답하지 않는다. 모두 끝났고 다른 고를 것도 없으면 표시 줄과 `[SILENT]` 만 답한다
 
 ### 답 고치기
 
 `ProactiveCheckResults.briefingAnswer` 가 지금 규칙(빈 답과 `[SILENT]` 의 플러그인 줄 채우기)보다 먼저 `BriefingStopLines.apply(answer, stops)` 를 부른다. 빈 답과 `[SILENT]` 는 아래 4번이 지금 규칙의 플러그인 줄까지 함께 만든다. 모델이 지시를 지켰으면 답은 그대로다.
 
+0. 한 줄 전체가 `<resume-done ids="..."/>` 인 줄을 읽어 입력에 준 번호만 "끝난 일" 로 두고 그 줄을 지운다. 끝난 일은 아래 2번에서 그 번호의 모델 줄을 지우고 3번과 4번에서 채우지 않는다. 모든 멈춘 일이 끝난 일이고 답이 비었거나 `[SILENT]` 면 채우지 않고 멈춘 일이 없는 브리핑 규칙(플러그인 줄 채우기, 없으면 `NOTHING_NEW`)으로 정한다. 그때도 짚은 일은 적는다(스펙 DECISION19)
 1. 답을 줄로 나누고 코드 블록 밖의 결과 블록을 찾는다. 블록이 맞는지는 웹의 `parseResult` 와 같은 규칙(여는 줄 모양, `title`, 항목 줄 모양, 숫자 칸)으로 `AnswerBlocks` 가 본다. 멈춘 일 줄을 둘 블록은 맞는 블록 가운데 첫 줄 목록 모양 블록(값 칸이 있는 항목이 없어 웹 `resultLayout` 이 `lines` 로 그리는 블록)이다. 값이 든 블록에 넣으면 영수증 모양으로 그려져 PR2 의 단추가 없다
 2. 코드 블록 밖의 모든 `<item>` 줄에서 `resume` 속성을 읽는다. 입력에 준 번호면 그 줄을 그 일의 줄로 쓰고 원래 자리에서 뺀다. 모르는 번호면 속성만 지운다. 줄을 뺀 뒤 항목이 0개가 된 블록은 통째로 지운다(웹은 항목 없는 블록을 코드로 보인다)
 3. 둘 블록이 있으면 그 블록의 맨 앞에 멈춘 일 줄을 입력 순서대로 둔다. 모델이 쓴 줄에 값 칸(`value`)이 있으면 그 칸을 지운다. 모델이 쓴 줄이 없거나 이름이 빈 일은 정해 둔 줄 `<item emoji="⏸" note="<멈춘 자리>에서 멈췄어요" resume="r1">이름 후보</item>` 를 쓴다
