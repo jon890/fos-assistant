@@ -182,6 +182,8 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
   await expect(month).toBeVisible();
   await expect(card.getByTestId("ask-submit")).toBeDisabled();
   const turns = await userMessages(page).count();
+  // 360px 폭에서도 세 질문과 이유가 화면 밖으로 넘치지 않는다.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: testInfo.outputPath("delegated-ask-open.png") });
 
   await card.getByRole("radio", { name: /국민카드/ }).check();
@@ -225,7 +227,7 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
   await page.screenshot({ path: testInfo.outputPath("delegated-ask-answered.png") });
 });
 
-test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 보내고, 이미 답한 질문이면 알리고 카드를 다시 읽는다", async ({ page }) => {
+test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 한 번만 보내고, 이미 답한 질문이면 알리고 카드를 다시 읽는다", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(page, `한 줄 질문 ${Date.now()}`);
   const cards = [workCard(executionId, "NEEDS_ACTION", [line(5, "가계부에 넣기", "NEEDS_ACTION", { agent: LEDGER, asks: [ask(51)] })])];
   const reads = await routeTasks(page, conversationId, () => cards);
@@ -240,7 +242,11 @@ test("하위 작업이 하나인 일 카드의 질문은 고르면 바로 보내
   // 질문 하나에 하나만 고르면 누르는 즉시 보낸다. 권장은 미리 눌린 모양이다.
   await expect(card.getByRole("button", { name: /신한카드/ })).toHaveAttribute("aria-pressed", "true");
   const before = reads.count;
-  await card.getByRole("button", { name: /국민카드/ }).click();
+  // 같은 틀에서 두 번 눌러도 답 API 는 한 번만 부른다.
+  await card.getByRole("button", { name: /국민카드/ }).evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
 
   await expect(card.getByTestId("ask-error")).toHaveText("이미 답한 질문이에요.");
   await expect.poll(() => reads.count).toBeGreaterThan(before);

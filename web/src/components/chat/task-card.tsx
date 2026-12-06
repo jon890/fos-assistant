@@ -61,7 +61,7 @@ export type TaskCardActions = {
     card: TaskCard,
     subtaskId: number,
   ) => Promise<SubtaskResult | null>;
-  /** 일 카드 안 질문 카드의 답을 보낸다. 읽기 전용 대화는 주지 않는다(delegated-ask design 「답하기」) */
+  /** 일 카드 안 질문 카드의 답을 보낸다. 그만두기처럼 이어 쓸 수 없는 대화에도 늘 준다. 없으면 질문 카드는 누를 수 없는 모양이다 */
   onAnswerAsk?: (
     card: TaskCard,
     askId: number,
