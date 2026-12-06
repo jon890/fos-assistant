@@ -23,7 +23,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -60,8 +59,7 @@ public class BrowserLogins {
     private final Map<UUID, Instant> closed = new ConcurrentHashMap<>();
     /** 다시 로그인이 카드에 넘기려고 맡긴 진행 기록이다. 로그인 탭 번호가 열쇠이고 {@link #adopt} 나 {@link #dispose} 가 꺼낸다. */
     private final Map<String, LoginEntry> parked = new ConcurrentHashMap<>();
-    /** 닫기를 확인하지 못한 로그인 탭이다. 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
-    private final List<LoginEntry> unclosed = new CopyOnWriteArrayList<>();
+    private final LoginTabCleanup cleanup = new LoginTabCleanup();
 
 
     /** 판단을 부를 실행 없이 카드를 읽는다. 판정 식 카드다. */
@@ -261,19 +259,19 @@ public class BrowserLogins {
         entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
         entry.savedFilled = true;
         if (closed.containsKey(key) || entries.putIfAbsent(key, entry) != null) {
-            close(entry, ALL_FIELDS);
+            cleanup.close(entry, ALL_FIELDS, driver, steps);
             return;
         }
         // 등록하는 사이 카드가 닫혔을 수 있다. 닫기가 이 기록을 보지 못하고 지나갔으면 여기서 회수한다
         if (closed.containsKey(key) && entries.remove(key, entry)) {
-            close(entry, ALL_FIELDS);
+            cleanup.close(entry, ALL_FIELDS, driver, steps);
         }
     }
 
 
     /** 다시 로그인이 카드에 넘기지 않는 로그인 탭을 칸을 비운 뒤 닫는다. 닫힌 것을 확인하지 못하면 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
     public void dispose(Long userId, LoginTab tab) {
-        close(taken(userId, tab), ALL_FIELDS);
+        cleanup.close(taken(userId, tab), ALL_FIELDS, driver, steps);
     }
 
 
@@ -285,7 +283,7 @@ public class BrowserLogins {
 
     /** 다시 로그인이 카드에 넘기지 않는 진행 기록을 로그인 탭과 간편 로그인 팝업까지 칸을 비운 뒤 닫는다. */
     void discard(LoginEntry entry) {
-        close(entry, ALL_FIELDS);
+        cleanup.close(entry, ALL_FIELDS, driver, steps);
     }
 
 
@@ -335,7 +333,7 @@ public class BrowserLogins {
                 finish(entry);
                 return;
             }
-            close(entry, ALL_FIELDS);
+            cleanup.close(entry, ALL_FIELDS, driver, steps);
         } finally {
             entry.wipe();
             entry.lock.unlock();
@@ -366,10 +364,7 @@ public class BrowserLogins {
             }
         });
         closed.values().removeIf(at -> at.isBefore(cutoff));
-        for (LoginEntry entry : unclosed) {
-            unclosed.remove(entry);
-            close(entry, ALL_FIELDS);
-        }
+        cleanup.retry(driver, steps);
     }
 
 
@@ -406,35 +401,10 @@ public class BrowserLogins {
         } finally {
             entry.notice = outcome.notice().orElse(null);
             entry.wipe();
-            close(entry, Set.of());
+            cleanup.close(entry, Set.of(), driver, steps);
             cards.reloadStuck(entry.userId, entry.site, entry.tab);
         }
         log.info("card login finished site={} outcome={}", entry.site, outcome);
-    }
-
-
-    /** 로그인 탭을 닫고 잠금을 놓는다. 닫힌 것을 확인하지 못하면 칸에 값이 남았을 수 있어 잠금을 쥔 채 다음 점검에서 다시 닫는다(설계 「실패와 일관성」). */
-    private void close(LoginEntry entry, Set<String> clear) {
-        if (entry.watch != null) {
-            entry.watch.run();
-            entry.watch = null;
-        }
-        steps.close(entry, clear);
-        if (entry.tab == null) {
-            return;
-        }
-        boolean gone = false;
-        try {
-            gone = driver.close(entry.userId, entry.tab.tab(), clear);
-        } catch (RuntimeException ex) {
-            log.warn("card login tab close failed kind={}", ex.getClass().getSimpleName());
-        }
-        // 닫지 못했거나 찾지 못한 간편 로그인 팝업이 남았으면 다음 점검에서 함께 다시 닫는다
-        if (gone && (entry.provider == null || (entry.provider.popups.isEmpty() && !entry.provider.lateUnchecked))) {
-            entry.tab.release().close();
-        } else {
-            unclosed.add(entry);
-        }
     }
 
 
