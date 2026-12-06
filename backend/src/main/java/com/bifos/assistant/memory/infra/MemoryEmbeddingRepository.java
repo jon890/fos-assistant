@@ -35,6 +35,7 @@ public interface MemoryEmbeddingRepository {
         + " and m.retrieval = com.bifos.assistant.memory.domain.type.MemoryRetrieval.SEARCH"
         + " and m.entryType <> com.bifos.assistant.memory.domain.type.MemoryEntryType.SOURCE"
         + " and m.supersededByMemoryId is null"
+        + MemoryQueries.NOT_TASK_KNOWLEDGE
         + " order by m.id")
     List<Memory> findEmbeddableMemories();
 
@@ -53,6 +54,7 @@ public interface MemoryEmbeddingRepository {
         + " and m.retrieval = com.bifos.assistant.memory.domain.type.MemoryRetrieval.SEARCH"
         + " and m.entryType <> com.bifos.assistant.memory.domain.type.MemoryEntryType.SOURCE"
         + " and m.supersededByMemoryId is null"
+        + MemoryQueries.NOT_TASK_KNOWLEDGE
         + " order by m.id")
     List<Memory> findEmbeddableMemoriesByIds(@Param("ids") Collection<Long> ids);
 

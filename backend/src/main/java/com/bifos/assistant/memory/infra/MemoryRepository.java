@@ -56,12 +56,13 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
 
 
     /** 요약 칸이 아직 이관 전({@code NULL})인 줄의 번호다. 기동 요약 이관({@code MemorySummaryBackfill})이 쓴다. */
-    @Query("select m.id from Memory m where m.storedSummary is null order by m.id")
+    @Query("select m.id from Memory m where m.storedSummary is null" + MemoryQueries.NOT_TASK_KNOWLEDGE + " order by m.id")
     List<Long> findIdsWithPendingSummary();
 
 
     /** 요약 칸이 이관 전이고 이미 데이터 key 의 암호문인 줄의 번호다. 암호화가 켜진 설치의 요약 이관이 쓴다. */
-    @Query("select m.id from Memory m where m.storedSummary is null and m.dataKeyId is not null order by m.id")
+    @Query("select m.id from Memory m where m.storedSummary is null and m.dataKeyId is not null"
+        + MemoryQueries.NOT_TASK_KNOWLEDGE + " order by m.id")
     List<Long> findSealedIdsWithPendingSummary();
 
 
@@ -98,7 +99,7 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         + " and m.supersededByMemoryId is null"
         + " and ((m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER and m.ownerUserId = :userId)"
         + " or (m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.GROUP and m.groupId = :groupId))"
-        + " group by m.collection")
+        + MemoryQueries.NOT_TASK_KNOWLEDGE + " group by m.collection")
     List<MemoryCollectionCount> countLoadableByCollection(@Param("userId") Long userId, @Param("groupId") Long groupId);
 
 

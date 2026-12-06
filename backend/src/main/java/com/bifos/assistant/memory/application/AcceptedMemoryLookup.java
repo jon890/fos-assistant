@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.application;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Collection;
 import java.util.Map;
@@ -32,6 +33,7 @@ public class AcceptedMemoryLookup {
             return Map.of();
         }
         return memories.findAllById(ids).stream()
+            .filter(MemoryQueries::notTaskKnowledge)
             .filter(memory -> memory.status() == MemoryStatus.ACCEPTED && memory.isReadableBy(user.id(), user.groupId()))
             .filter(memory -> memory.supersededByMemoryId() == null)
             .collect(Collectors.toMap(Memory::id, Function.identity()));

@@ -41,9 +41,8 @@ public class McpKnowledgeTools {
     public static final int CONTENT_MAX = 12000;
 
     private static final String WRITE_DESCRIPTION = "사용자의 개인 지식 문서를 남기거나 고친다. 사용자 승인 없이 바로 반영된다. "
-        + "개인 지식은 목표, 마감, 반복하는 일, 진행 중인 일, 모든 일에 걸리는 작업 스타일(예: 「보고서는 표로 정리」), "
-        + "작업 사실(예: 「회사 휴가는 사내 포털에서 신청」)처럼 모든 에이전트가 알고 따라야 할 사용자의 지식이다. "
-        + "새로 알게 된 작업 스타일과 작업 사실은 memory_remember 보다 이 도구로 먼저 남긴다. 남기지 않을 것과 비밀값의 기준은 memory_remember 와 같다. "
+        + "개인 지식은 목표, 마감, 반복하는 일, 진행 중인 일, 모든 일에 걸리는 작업 스타일(예: 「보고서는 표로 정리」)을 담는다. "
+        + "새로 알게 된 작업 스타일은 memory_remember 보다 이 도구로 먼저 남긴다. 남기지 않을 것과 비밀값의 기준은 memory_remember 와 같다. "
         + "새 문서는 document_key(소문자, 숫자, - 로 된 짧은 이름. 예: moving-2027-01)와 title, content 를 준다. "
         + "content 에서 다른 지식 문서를 [[document_key]] 로 가리킬 수 있다. "
         + "이미 있는 지식 문서를 고치면 그 번호를 memory_id 로 주고 고친 전체 본문을 content 에 준다. 이때 document_key 는 주지 않는다. "

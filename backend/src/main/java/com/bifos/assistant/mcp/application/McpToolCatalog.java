@@ -32,6 +32,7 @@ public class McpToolCatalog {
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpTaskKnowledgeRead taskKnowledge;
+    private final McpTaskKnowledgeWrites taskKnowledgeWrites;
 
 
     public List<Map<String, Object>> tools() {
@@ -157,7 +158,7 @@ public class McpToolCatalog {
                         List.of("query")))),
             taskTools.definitions(), followUpTools.definitions(),
             List.of(memoryForget.definition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition()), McpBrowserTabDefinitions.all(),
-            knowledgeTools.definitions(), List.of(taskKnowledge.definition()))
+            knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)
             .map(McpToolCatalog::allowRuntimeContext).toList();
     }

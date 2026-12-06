@@ -37,6 +37,11 @@ public interface MemoryCaptureRepository extends JpaRepository<MemoryCapture, Lo
     Optional<MemoryCapture> findByIdForUpdate(@Param("id") Long id);
 
 
+    /** 사용자가 아직 되돌리지 않은 생성 기록에서 요령을 처음 남긴 대화를 읽는다. */
+    List<MemoryCapture> findByMemoryIdInAndUserIdAndKindAndUndoneAtIsNull(
+        Collection<Long> ids, Long userId, MemoryCaptureKind kind);
+
+
     /** 그 항목을 남긴 마지막 기록 가운데 그 종류의 것이다. 제안을 받아들일 때 그 제안의 합치기 번호를 읽는다. */
     Optional<MemoryCapture> findFirstByMemoryIdAndKindOrderByIdDesc(Long memoryId, MemoryCaptureKind kind);
 

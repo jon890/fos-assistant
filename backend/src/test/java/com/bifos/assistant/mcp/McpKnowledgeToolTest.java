@@ -11,6 +11,9 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
@@ -102,6 +105,9 @@ class McpKnowledgeToolTest {
 
     @Autowired
     KnowledgeDocuments knowledge;
+
+    @Autowired
+    TaskKnowledge taskKnowledge;
 
     @Autowired
     ProactiveCheckRepository checks;
@@ -298,6 +304,69 @@ class McpKnowledgeToolTest {
     private void asked(String text) {
         ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), text, Instant.now()));
         questions.link(run.id(), question.id());
+    }
+
+
+    @Test
+    @DisplayName("작업 요령은 개인 문서로 바로 남고 일반 기억 경로에는 나오지 않는다")
+    void keepsTaskKnowledgeSeparate() throws Exception {
+        events.save(ExecutionEvent.builder().executionId(run.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
+            .toolName("mcp__gmail__read_message").occurredAt(Instant.now()).build());
+        var arguments = json.createObjectNode().put("topic", "회사 휴가").put("title", "휴가 신청").put("content", "사내 포털에서 신청");
+        assertThat(body(send(json.writeValueAsString(request("task_knowledge_write", arguments))))
+            .path("result").path("isError").asBoolean()).isTrue();
+        assertThat(text(call("task_knowledge_write", arguments))).contains("개인 요령을 남겼다");
+        Memory row = only();
+        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+        assertThat(row.collection()).isEqualTo(MemoryCollection.TASK_KNOWLEDGE);
+        assertThat(row.status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(row.provenance().marks()).extracting(Mark::kind).containsExactlyInAnyOrder(Kind.UNATTENDED, Kind.EXTERNAL);
+        assertThat(captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(dad.id(), conversation.id()))
+            .singleElement().extracting(MemoryCapture::memoryId).isEqualTo(row.id());
+        assertThat(text(call("task_knowledge_write", arguments.put("topic", " 회사  휴가 ")))).contains("같은 자리에");
+        assertThat(text(call("task_knowledge_read", json.createObjectNode().put("topic", "찾는 주제")))).contains("휴가 신청").doesNotContain("사내 포털");
+        assertThat(text(call("task_knowledge_read", json.createObjectNode().put("topic", "휴가 신청")))).contains("<external-data>", "사내 포털");
+        assertThat(memoryService.readableBy(owner)).isEmpty();
+        assertThat(memoryService.documentsOf(owner)).isEmpty();
+        assertThat(memories.findEmbeddableMemoriesByIds(List.of(row.id()))).isEmpty();
+        assertThat(call("memory_read", json.createObjectNode().put("id", row.id())).path("isError").asBoolean()).isTrue();
+        assertThat(WithheldToolContent.remembers("mcp__fos_assistant__task_knowledge_write")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("개인 요령이 앞서고 읽은 판에만 사용 결과를 남긴다")
+    void recordsUsageOnlyForReadRevision() throws Exception {
+        var arguments = json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases")
+            .put("title", "구매 내역 요령").put("content", "개인 메뉴에서 먼저 찾는다");
+        call("task_knowledge_write", arguments);
+        Memory row = only();
+        String ref = "memory:" + row.id() + "@r" + row.revision();
+        var outcome = json.createObjectNode().put("outcome", "failed");
+        outcome.putArray("refs").add(ref);
+        call("task_knowledge_result", outcome);
+        assertThat(only().failureCount()).isZero();
+
+        String read = text(call("task_knowledge_read", json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases")));
+        assertThat(read).contains("참고 자료", ref, "repo:naver-shopping#past-purchases");
+        assertThat(read.indexOf(ref)).isLessThan(read.indexOf("repo:naver-shopping#past-purchases"));
+        call("task_knowledge_result", outcome);
+        assertThat(only().failureCount()).isEqualTo(1);
+        call("task_knowledge_result", outcome.put("outcome", "followed"));
+        Memory used = only();
+        assertThat(used.failureCount()).isZero();
+        assertThat(used.lastUsedOn()).isNotNull();
+        assertThat(used.revision()).isEqualTo(row.revision());
+
+        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+        CurrentUser other = new CurrentUser(-1L, "other@example.com", "다른 사용자", dad.groupId(), UserRole.ADMIN);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> taskKnowledge.revisions(other, row.id()))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND));
+        taskKnowledge.revise(owner, row.id(), row.revision(), "새 개인 요령");
+        call("task_knowledge_result", outcome.put("outcome", "failed"));
+        assertThat(only().failureCount()).isZero();
+        assertThat(taskKnowledge.revisions(owner, row.id())).singleElement()
+            .satisfies(revision -> assertThat(revision.content()).isEqualTo(row.content()));
     }
 
 

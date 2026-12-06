@@ -26,6 +26,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -410,6 +411,7 @@ public final class ChatDtos {
         Instant createdAt,
         List<String> replacedTitles,
         boolean document,
+        boolean taskKnowledge,
         String documentKey,
         boolean archive,
         boolean undoable) {
@@ -427,12 +429,13 @@ public final class ChatDtos {
                 capture.kind().name(),
                 memory.status().name(),
                 memory.title(),
-                memory.readable() ? memory.content() : "",
+                memory.readable() && !MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()) ? memory.content() : "",
                 memory.alwaysInject(),
                 capture.externalRead(),
                 capture.createdAt(),
                 captured.replacedTitles(),
                 memory.entryType() == MemoryEntryType.DOCUMENT,
+                MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()),
                 memory.documentKey(),
                 memory.retrieval() == MemoryRetrieval.ARCHIVE,
                 captured.undoable());
@@ -458,6 +461,7 @@ public final class ChatDtos {
                 capture.createdAt(),
                 List.of(),
                 memory != null && memory.entryType() == MemoryEntryType.DOCUMENT,
+                memory != null && MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()),
                 memory == null ? null : memory.documentKey(),
                 false,
                 captured.undoable());

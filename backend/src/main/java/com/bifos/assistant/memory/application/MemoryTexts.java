@@ -147,6 +147,18 @@ public class MemoryTexts implements MemoryTextOpener {
     }
 
 
+    /** 개인 작업 지식의 주제 key 에 쓰는 지문이다. 암호화가 꺼진 설치에서도 같은 주제를 찾을 수 있다. */
+    public String taskTopicFingerprint(Long userId, String topic) {
+        try {
+            return cipher.mac(KeyOwner.user(userId), "memory:task_topic", topic)
+                .map(HexFormat.of()::formatHex)
+                .orElseGet(() -> Sha256.hex(userId + "\u0000" + topic));
+        } catch (IllegalStateException e) {
+            throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "memory encryption key is not available");
+        }
+    }
+
+
     /**
      * 임베딩 지문이다. 모델 이름과 임베딩한 글이 같으면 같은 값이다. 모델을 바꾸면 모든 지문이 달라진다.
      *
