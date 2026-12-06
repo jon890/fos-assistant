@@ -3,6 +3,11 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.turn.application.dto.WaitingAsk;
+import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
+import com.bifos.assistant.orchestration.application.dto.AskOutcome;
+import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -60,7 +65,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class DelegatedAsks {
+public class DelegatedAsks implements WaitingAsksSource {
 
     /** 사람이 답한 질문을 다시 실행 입력에 넣을 때 앞에 둔다. */
     static final String ANSWERED_HEADER = "사람이 질문 카드에 답했다. 답에 맞춰 멈춘 단계부터 이어 간다. 이미 조회한 것은 다시 조회하지 않는다.";
@@ -80,6 +85,108 @@ public class DelegatedAsks {
     private final UserExecutionLimiter limiter;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final AgentDelegationService delegations;
+    private final SubtaskTexts texts;
+
+
+    /**
+     * 맡은 실행 하나가 {@code ask_user} 로 질문을 올린다(설계 「질문 올리기」). 사용자 잠금 안의 한 트랜잭션에서 부른 실행이 물을 수 있는지 다시 보고, 질문과
+     * 알림을 함께 적는다. 그만두기와 답하기가 같은 잠금에서 하위 작업 상태를 바꾸므로 그만둔 줄에는 질문이 생기지 않는다.
+     *
+     * <p>하위 작업 번호가 있는 실행(하위 작업 자신과 그 안에서 맡긴 손자)만 받는다. 일이 아닌 맡기기를 일로 올리는 단계(설계 PR5)가 오기 전까지 그 실행은
+     * {@link AskOutcome#NOT_IN_WORK} 다.
+     *
+     * @param content 모양 검사({@link AskContent#problems})를 지난 질문
+     */
+    public AskOutcome ask(Long userId, Long executionId, AskContent content) {
+        return limiter.underUserLock(userId, () -> transactions.execute(status -> {
+            AgentExecution execution = executions.findById(executionId).orElseThrow();
+            Long subtaskId = subtaskExecutions.findSubtaskId(executionId);
+            if (subtaskId == null) {
+                return execution.delegationKey() == null ? AskOutcome.NOT_DELEGATED : AskOutcome.NOT_IN_WORK;
+            }
+            if (!asks.findByIds(List.of(executionId)).isEmpty()) {
+                return AskOutcome.ALREADY_ASKED;
+            }
+            DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
+            if (subtask == null || subtask.status().terminal() || execution.status() != ExecutionStatus.RUNNING
+                || delegations.runs().stopping(execution)) {
+                return AskOutcome.STOPPING;
+            }
+            boolean childRunning = executions.findByParentExecutionIdInAndDelegationKeyIsNotNullOrderByIdAsc(List.of(executionId))
+                .stream()
+                .anyMatch(child -> child.status() == ExecutionStatus.RUNNING);
+            if (childRunning) {
+                return AskOutcome.CHILDREN_RUNNING;
+            }
+            return open(executionId, content) ? AskOutcome.OPENED : AskOutcome.ALREADY_ASKED;
+        }));
+    }
+
+
+    /**
+     * 그 실행이 올린 질문의 상태다. 질문을 올리지 않은 실행이면 비어 있다. {@code agent_status} 가 결과 글 대신 안내를 줄 때 쓴다(설계 「비서 쪽에 보이는 것」).
+     */
+    public Optional<AskState> stateOf(Long executionId) {
+        List<DelegatedAskRow> rows = asks.findByIds(List.of(executionId));
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        DelegatedAskRow row = rows.getFirst();
+        if (row.getAnsweredAt() != null) {
+            return Optional.of(AskState.ANSWERED);
+        }
+        DelegatedSubtask subtask = row.getSubtaskId() == null ? null : subtasks.findById(row.getSubtaskId()).orElse(null);
+        boolean closed = subtask == null || subtask.status().terminal() || stale(row, subtask.queuedAt());
+        return Optional.of(closed ? AskState.CLOSED : AskState.OPEN);
+    }
+
+
+    /** 그 줄들 가운데 끝 상태가 아닌 줄에 답을 기다리는 질문이 있는가. 일 단위 기다림이 질문이 생기면 바로 풀린다(스펙 DECISION16). */
+    boolean asking(Collection<DelegatedSubtask> rows) {
+        return rows.stream().anyMatch(row -> !openTitles(row).isEmpty());
+    }
+
+
+    /**
+     * 그 줄의 답을 기다리는 질문마다 첫 질문의 이름이다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. 끝 상태인 줄은 빈 목록이다.
+     */
+    List<String> openTitles(DelegatedSubtask row) {
+        if (row.status().terminal()) {
+            return List.of();
+        }
+        return current(row).stream()
+            .filter(ask -> ask.getAnsweredAt() == null)
+            .map(this::content)
+            .flatMap(Optional::stream)
+            .filter(content -> !content.questions().isEmpty())
+            .map(content -> content.questions().getFirst().title())
+            .toList();
+    }
+
+
+    /**
+     * 그 대화에서 답을 기다리는 질문이다. 비서의 대화 turn 지시가 입력창 글이 질문의 답인지 판단하도록 넣는다(스펙 DECISION12). 다른 사용자의 줄은 뺀다.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<WaitingAsk> waiting(Long userId, Long conversationId) {
+        List<WaitingAsk> found = new ArrayList<>();
+        for (DelegatedSubtask row : subtasks.findByConversationIdAndWorkFinishedAtIsNullAndWorkStoppedAtIsNull(conversationId)) {
+            if (!row.userId().equals(userId) || row.status().terminal()) {
+                continue;
+            }
+            for (DelegatedAskRow ask : current(row)) {
+                if (ask.getAnsweredAt() != null) {
+                    continue;
+                }
+                content(ask).ifPresent(content -> found.add(new WaitingAsk(row.workId(), texts.name(row),
+                    agents.findById(ask.getAgentId()).map(Agent::name).orElse("맡은 에이전트"),
+                    content.questions().stream().map(question -> new WaitingAsk.Question(question.header(), question.text())).toList())));
+            }
+        }
+        return found;
+    }
 
 
     /**

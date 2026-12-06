@@ -1,0 +1,354 @@
+package com.bifos.assistant.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.turn.application.dto.WaitingAsk;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.mcp.infra.AgentTokenRepository;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 맡은 에이전트의 질문 카드 도구 {@code ask_user} 를 실제 {@code /mcp} 경계에서 고정한다(docs/features/agent/delegated-ask/design.md 의 「질문
+ * 올리기」, 「비서 쪽에 보이는 것」, 스펙 REQ1, REQ2).
+ *
+ * <p>하위 작업 실행은 대역 Hermes 가 붙잡아 두고, 그 실행의 session 으로 도구를 부른다. 그래서 질문은 실제 호출자 해석과 사용자 잠금을 거쳐 지금 실행에
+ * 저장된다.
+ */
+@BackendIntegrationTest
+class McpAskToolTest {
+    private static final String SHARED = "ask-shared";
+    private static final String TARGET_CODE = "ask-target";
+    private static final String TARGET_PROFILE = "profile-of-" + TARGET_CODE;
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    AgentTokenService tokens;
+
+    @Autowired
+    AgentTokenRepository tokenRepository;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    DelegatedAsks asks;
+
+    @Autowired
+    HermesRunsClient hermes;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final CountDownLatch release = new CountDownLatch(1);
+    private AppUser user;
+    private String sharedToken;
+    private String targetToken;
+
+
+    @BeforeEach
+    void setUp() {
+        stub().reset();
+        stub().willAnswer(McpAskToolTest::completed);
+        stub().beforeAwait(() -> {
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        jdbc.update("DELETE FROM delegated_subtask");
+        jdbc.update("DELETE FROM hermes_session_binding");
+        McpCallSigner.clearRuns(jdbc, List.of(SHARED, TARGET_PROFILE));
+        agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
+        tokenRepository.deleteAll();
+        users.deleteAll();
+        user = users.save(AppUser.of("ask-a@example.com", "가", 1L, UserRole.MEMBER));
+        jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
+        sharedToken = tokens.issue(SHARED, "shared").rawToken();
+        targetToken = tokens.issue(TARGET_PROFILE, "target").rawToken();
+        agents.save(Agent.of(TARGET_CODE, "가계부 담당", TARGET_PROFILE, "http://agent-runtime.test/p/" + TARGET_CODE,
+            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, user.id()));
+    }
+
+
+    @AfterEach
+    void releaseHeldRuns() throws Exception {
+        release.countDown();
+        awaitTrue(() -> executions.findAll().stream().noneMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null),
+            "도는 하위 작업 실행이 끝났다");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업 실행이 물으면 질문과 알림이 남고, 맡긴 답의 조회는 결과 대신 질문 대기를 받으며, 실행이 끝나면 줄이 멈춘다")
+    void subtaskRunAsksAndLinePauses() throws Exception {
+        Line line = runningLine();
+
+        String opened = text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+
+        assertThat(stub().received()).as("맡겨서 도는 실행의 지시가 결과 글 대신 ask_user 로 묻게 한다")
+            .anySatisfy(command -> assertThat(command.instructions()).contains("ask_user 로 묻고"));
+        assertThat(opened).contains("질문을 올렸다");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION'", Long.class,
+            user.id())).isEqualTo(1L);
+        JsonNode status = result(call("agent_status", json.createObjectNode().put("execution_id", line.executionId()), sharedToken,
+            line.root(), line.root()));
+        assertThat(status.path("ask").asString()).isEqualTo("질문 대기");
+        assertThat(status.path("note").asString()).contains("되풀이하지 말고");
+        assertThat(status.has("output")).as("물은 실행의 정리 글은 결과가 아니다").isFalse();
+        JsonNode works = result(call("agent_status", json.createObjectNode(), sharedToken, line.root(), line.root()));
+        JsonNode listed = works.path("works").get(0).path("subtasks").get(0);
+        assertThat(listed.path("ask").asString()).isEqualTo("질문 대기");
+        assertThat(listed.path("questions").asString()).contains("<external-data>", "결제 카드");
+        List<WaitingAsk> waiting = asks.waiting(user.id(), line.conversationId());
+        assertThat(waiting).singleElement().satisfies(ask -> {
+            assertThat(ask.agentName()).isEqualTo("가계부 담당");
+            assertThat(ask.questions()).extracting(WaitingAsk.Question::text).containsExactly("어느 카드 결제만 넣을까요?");
+        });
+        assertThat(asks.waiting(user.id() + 1000, line.conversationId())).as("다른 사용자의 줄은 빠진다").isEmpty();
+
+        release.countDown();
+
+        awaitTrue(() -> subtasks.findById(line.subtaskId()).orElseThrow().status() == SubtaskStatus.PAUSED, "줄이 멈춘다");
+    }
+
+
+    @Test
+    @DisplayName("왜 묻는지, 권장, 권장 이유가 빠지면 고칠 칸을 적어 거절하고 아무것도 저장하지 않으며 모르는 키는 인자 오류다")
+    void invalidCardIsRefusedWithFields() throws Exception {
+        Line line = runningLine();
+        ObjectNode question = json.createObjectNode().put("header", "결제 카드").put("text", "어느 카드 결제만 넣을까요?");
+        question.set("options", json.createArrayNode()
+            .add(json.createObjectNode().put("label", "국민카드"))
+            .add(json.createObjectNode().put("label", "현대카드")));
+        ObjectNode arguments = json.createObjectNode();
+        arguments.set("questions", json.createArrayNode().add(question));
+
+        JsonNode refused = refusal(call("ask_user", arguments, targetToken, line.session(), line.session()));
+        ObjectNode unknown = cardArguments().put("extra", 1);
+        HttpResponse<String> unknownKey = call("ask_user", unknown, targetToken, line.session(), line.session());
+
+        assertThat(refused.path("code").asString()).isEqualTo("INVALID_ASK");
+        assertThat(refused.path("message").asString()).contains("questions[0].why", "questions[0].options[].recommended", "questions[0].reason");
+        assertThat(json.readTree(unknownKey.body()).path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(askedAt(line.executionId())).isNull();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 실행이 돌면, 이미 물었으면, 대화 turn 루트와 내장 하위 에이전트와 일이 아닌 맡기기가 부르면 저장하지 않고 거절한다")
+    void ineligibleCallersAreRefused() throws Exception {
+        Line line = runningLine();
+        String childSession = McpCallSigner.newRoot();
+        AgentExecution child = McpCallSigner.running(executions, user.id(), line.conversationId(), TARGET_PROFILE, childSession);
+        jdbc.update("UPDATE agent_execution SET parent_execution_id = ?, delegation_key = ? WHERE id = ?", line.executionId(),
+            "ask-child-" + UUID.randomUUID(), child.id());
+        String nativeChild = "child-" + UUID.randomUUID();
+        jdbc.update("INSERT INTO hermes_session_binding (profile_name, session_id, user_id, origin_execution_id, root_session_id,"
+            + " parent_session_id, created_at, wake_eligible) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", TARGET_PROFILE, nativeChild, user.id(),
+            line.executionId(), line.session(), line.session(), Timestamp.from(Instant.now()), false);
+        String looseSession = McpCallSigner.newRoot();
+        AgentExecution loose = McpCallSigner.running(executions, user.id(), line.conversationId(), TARGET_PROFILE, looseSession);
+        jdbc.update("UPDATE agent_execution SET delegation_key = ? WHERE id = ?", "ask-loose-" + UUID.randomUUID(), loose.id());
+
+        JsonNode childRunning = refusal(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+        JsonNode byTurn = refusal(call("ask_user", cardArguments(), sharedToken, line.root(), line.root()));
+        JsonNode byNative = refusal(call("ask_user", cardArguments(), targetToken, line.session(), nativeChild));
+        JsonNode byLoose = refusal(call("ask_user", cardArguments(), targetToken, looseSession, looseSession));
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id IN (?, ?)", child.id(), loose.id());
+
+        assertThat(childRunning.path("code").asString()).isEqualTo("CHILDREN_RUNNING");
+        assertThat(byTurn.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(byTurn.path("next").asString()).contains("<ask>");
+        assertThat(byNative.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(byLoose.path("code").asString()).isEqualTo("NOT_YET");
+        assertThat(askedAt(line.executionId())).isNull();
+
+        text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+        JsonNode again = refusal(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+
+        assertThat(again.path("code").asString()).isEqualTo("ALREADY_ASKED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION'", Long.class,
+            user.id())).isEqualTo(1L);
+    }
+
+
+    @Test
+    @DisplayName("그만둔 줄의 실행이 부르면 STOPPING 으로 거절하고 질문을 남기지 않는다")
+    void stoppedLineRefuses() throws Exception {
+        Line line = runningLine();
+        jdbc.update("UPDATE delegated_subtask SET status = 'STOPPED' WHERE id = ?", line.subtaskId());
+
+        JsonNode refused = refusal(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+
+        assertThat(refused.path("code").asString()).isEqualTo("STOPPING");
+        assertThat(askedAt(line.executionId())).isNull();
+    }
+
+
+    /** 결제 카드가 둘인 가계부 일의 질문이다. 왜 묻는지와 권장, 권장 이유를 갖춘다. */
+    private ObjectNode cardArguments() {
+        ObjectNode question = json.createObjectNode().put("header", "결제 카드").put("text", "어느 카드 결제만 넣을까요?")
+            .put("why", "결제 카드가 둘이에요. 가계부에 어느 쪽을 넣을지 정해야 해요").put("reason", "생활비는 국민카드로 내고 있어요");
+        ArrayNode options = json.createArrayNode()
+            .add(json.createObjectNode().put("label", "국민카드").put("recommended", true))
+            .add(json.createObjectNode().put("label", "현대카드"));
+        question.set("options", options);
+        ObjectNode arguments = json.createObjectNode();
+        arguments.set("questions", json.createArrayNode().add(question));
+        return arguments;
+    }
+
+
+    private Timestamp askedAt(Long executionId) {
+        return jdbc.queryForObject("SELECT asked_at FROM agent_execution WHERE id = ?", Timestamp.class, executionId);
+    }
+
+
+    /** 사람 turn 이 {@code agent_delegate} 로 맡긴 하위 작업 하나가 대역 Hermes 에 붙잡혀 도는 줄이다. */
+    private Line runningLine() throws Exception {
+        String root = McpCallSigner.newRoot();
+        Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
+        Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "맡기기", agentId, Instant.now()));
+        McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
+        long workId = result(call("agent_delegate", json.createObjectNode().put("agent_code", TARGET_CODE).put("task", "결제 내역을 가계부에 넣어 줘"),
+            sharedToken, root, root)).path("work_id").asLong();
+        awaitTrue(() -> {
+            DelegatedSubtask line = subtasks.findByWorkIdOrderBySeqAsc(workId).getFirst();
+            return line.status() == SubtaskStatus.RUNNING && line.currentExecutionId() != null
+                && executions.findById(line.currentExecutionId()).map(row -> row.status() == ExecutionStatus.RUNNING).orElse(false);
+        }, "하위 작업이 돈다");
+        DelegatedSubtask line = subtasks.findByWorkIdOrderBySeqAsc(workId).getFirst();
+        return new Line(line.id(), line.currentExecutionId(), line.runtimeSessionId(), root, conversation.id());
+    }
+
+
+    private HttpResponse<String> call(String tool, ObjectNode arguments, String token, String root, String session) throws Exception {
+        ObjectNode sent = arguments.deepCopy();
+        sent.set("_fos_ctx", McpCallSigner.context(token, tool, root, session, "call_" + UUID.randomUUID()));
+        ObjectNode params = json.createObjectNode();
+        params.put("name", tool);
+        params.set("arguments", sent);
+        ObjectNode request = json.createObjectNode();
+        request.put("jsonrpc", "2.0");
+        request.put("id", 1);
+        request.put("method", "tools/call");
+        request.set("params", params);
+        return client.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(request)))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    }
+
+
+    private String text(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as("HTTP 상태, 본문: %s", response.body()).isEqualTo(200);
+        JsonNode result = json.readTree(response.body()).path("result");
+        assertThat(result.path("isError").asBoolean()).as("도구 결과: %s", result).isFalse();
+        return result.path("content").get(0).path("text").asString();
+    }
+
+
+    private JsonNode result(HttpResponse<String> response) {
+        return json.readTree(text(response));
+    }
+
+
+    private JsonNode refusal(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as("HTTP 상태, 본문: %s", response.body()).isEqualTo(200);
+        JsonNode result = json.readTree(response.body()).path("result");
+        assertThat(result.path("isError").asBoolean()).as("도구 결과: %s", result).isTrue();
+        return json.readTree(result.path("content").get(0).path("text").asString());
+    }
+
+
+    private static void awaitTrue(BooleanSupplier condition, String what) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError(what + " 를 10초 안에 보지 못했다");
+            }
+            Thread.sleep(20);
+        }
+    }
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+
+
+    private static HermesRunResult completed(HermesRunCommand command) {
+        return HermesRunResult.of("run-" + UUID.randomUUID(), command.sessionId(), "completed", "지금까지 결제 내역 두 건을 읽었어요",
+            "example-model", "example-provider", new TokenUsage(3L, 0L, 2L, 5L));
+    }
+
+
+    /** 도는 하위 작업 줄과 그 실행, 그 일을 맡긴 대화 turn 의 루트 session 이다. */
+    private record Line(Long subtaskId, Long executionId, String session, String root, Long conversationId) {
+    }
+}

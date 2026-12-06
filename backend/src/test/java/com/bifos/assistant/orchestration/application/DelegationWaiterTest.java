@@ -47,7 +47,8 @@ class DelegationWaiterTest {
         LiveProperties<DelegationProperties> properties = LiveProperties.fixed(DelegationProperties.class,
             new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), waitMax));
         waiter = new DelegationWaiter(delegations, turns, checkGuard, properties, executions, clock, mock(DelegatedSubtaskRepository.class),
-            mock(WorkViews.class), mock(WorkFinisher.class), mock(WorkResultSource.class), mock(AgentService.class));
+            mock(WorkViews.class), mock(WorkFinisher.class), mock(WorkResultSource.class), mock(AgentService.class),
+            mock(DelegatedAsks.class));
     }
 
 

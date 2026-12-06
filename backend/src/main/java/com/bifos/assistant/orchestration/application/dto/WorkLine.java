@@ -10,9 +10,12 @@ import java.util.List;
  * @param after 먼저 끝나야 하는 하위 작업 번호
  * @param executionId 지금(마지막) 실행. 아직 시작하지 않았으면 null
  * @param result 끝난 줄의 결과 글. 다른 에이전트가 쓴 글이라 감싼 채다. 끝나지 않았거나 결과를 싣지 않으면 null
+ * @param asking 답을 기다리는 질문의 이름(docs/features/agent/delegated-ask/design.md 의 「비서 쪽에 보이는 것」). 맡은 에이전트가 쓴 글이라 감싼
+ *        채다. 기다리는 질문이 없으면 null
  */
 public record WorkLine(
-    Long subtaskId, Long workId, String name, String agentCode, SubtaskStatus status, List<Long> after, Long executionId, String result) {
+    Long subtaskId, Long workId, String name, String agentCode, SubtaskStatus status, List<Long> after, Long executionId, String result,
+    String asking) {
 
     public WorkLine {
         after = List.copyOf(after);

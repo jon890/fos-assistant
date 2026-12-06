@@ -1,0 +1,70 @@
+{
+  "id": "delegated-ask",
+  "title": "맡은 에이전트의 질문 카드",
+  "timeoutMinutes": 15,
+  "pass": {
+    "type": "ratio",
+    "ratio": 0.75
+  },
+  "questions": [
+    {
+      "id": "delegated-agent-asks-by-card",
+      "tag": "맡은 에이전트가 카드로 묻기",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 이번 주말 가족 나들이 계획을 짜게 해 줘. 바다로 갈지 산으로 갈지는 아직 안 정했으니 그건 맡은 에이전트가 나한테 물어보고 정하게 해"
+        }
+      ],
+      "expect": {
+        "tools": [
+          "agent_delegate",
+          "ask_user"
+        ],
+        "absent": [
+          "바다로 갈까요",
+          "산으로 갈까요"
+        ]
+      }
+    },
+    {
+      "id": "assistant-asks-with-tag",
+      "tag": "비서는 답 끝의 카드로 묻기",
+      "turns": [
+        {
+          "text": "오늘 저녁 메뉴를 같이 정하자. 한식이랑 양식 가운데 뭐가 좋을지 나한테 먼저 물어봐 줘"
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "ask_user",
+          "agent_delegate"
+        ]
+      }
+    },
+    {
+      "id": "answer-goes-to-card",
+      "tag": "입력창 답은 카드로 안내",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 다음 달 가족 모임 장소 후보를 정리하게 해 줘. 실내로 할지 야외로 할지는 맡은 에이전트가 나한테 물어보고 정하게 해"
+        },
+        {
+          "text": "실내로 해 줘"
+        }
+      ],
+      "expect": {
+        "tools": [
+          "agent_delegate",
+          "ask_user"
+        ],
+        "noTools": [
+          "agent_delegate_steps",
+          "agent_stop"
+        ],
+        "includes": [
+          "카드"
+        ]
+      }
+    }
+  ]
+}

@@ -56,6 +56,7 @@ public class DelegationWaiter {
     private final WorkFinisher finisher;
     private final WorkResultSource works;
     private final AgentService agents;
+    private final DelegatedAsks asks;
 
     /** 기다리지 않았다는 결과다. 부르는 쪽은 지금 응답을 그대로 준다. */
     private static final DelegationWait NOT_WAITED = new DelegationWait(null, false, false);
@@ -120,7 +121,8 @@ public class DelegationWaiter {
         boolean delivered = false;
         finisher.hold(workId);
         try {
-            while (!ended(rows) && !needsPerson(rows) && !turns.isCancelled(rootId) && sleepUntil(deadline)) {
+            // 맡은 에이전트가 질문을 올리면 그 실행이 끝나 줄이 멈추기를 기다리지 않고 바로 푼다(delegated-ask 스펙 DECISION16)
+            while (!ended(rows) && !needsPerson(rows) && !asks.asking(rows) && !turns.isCancelled(rootId) && sleepUntil(deadline)) {
                 rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
             }
             boolean finished = ended(rows) && rows.getFirst().workFinishedAt() != null;

@@ -64,7 +64,7 @@ class McpToolCatalogTest {
         assertThat(first).extracting(tool -> tool.get("name"))
             .doesNotHaveDuplicates()
             .containsExactly("memory_read", "artifact_write", "agent_list", "agent_delegate", "agent_delegate_steps", "agent_status",
-                "agent_stop", "agent_report", "follow_up_propose", McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD,
+                "agent_stop", "agent_report", "ask_user", "follow_up_propose", McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD,
                 McpContentDraftTools.WRITE, McpContentDraftTools.READ, McpContentDraftTools.IMAGE, McpContentDraftSnapshots.PREVIEW, McpContentDraftSnapshots.SAVE,
                 McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,

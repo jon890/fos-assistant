@@ -1,0 +1,115 @@
+package com.bifos.assistant.mcp.application;
+
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.application.dto.AskOutcome;
+import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * 맡은 에이전트가 사람에게 묻는 질문 카드 도구 {@code ask_user} 다(docs/features/agent/delegated-ask/design.md 의 「질문 올리기」). 인자와 결과는 실행
+ * 기록에 남지 않는다({@code WithheldToolContent}).
+ *
+ * <p>Control Plane 은 질문이 카드로 그려질 수 있는 모양과 부른 실행이 물을 수 있는지만 본다. 무엇을 물을지, 기억한 선호로 무엇을 권할지는 모델이 정한다. 모양이
+ * 틀리면 아무것도 저장하지 않고 고칠 칸을 적어 거절해 그 에이전트가 붙여 다시 부르게 한다(스펙 DECISION4, DECISION9).
+ *
+ * <p>하위 작업의 실행이 루트 session 에서 부른 호출만 받는다. Hermes 내장 하위 에이전트는 자기 session 이 하위 작업 실행에 묶여 같은 실행으로 풀리므로, 그
+ * 호출을 받으면 하위 에이전트가 물은 뒤에도 부모가 계속 돈다.
+ */
+@Service
+@RequiredArgsConstructor
+public class McpAskTool {
+
+    public static final String NAME = "ask_user";
+
+    static final String OPENED = "질문을 올렸다. 사람이 카드에서 답하면 이 session 으로 답이 온다. 지금까지 한 것과 남은 것을 짧게 정리하고 이 실행을 끝낸다. "
+        + "결과 글에 질문을 다시 쓰지 않는다.";
+
+    private static final String DESCRIPTION = "다른 에이전트가 맡긴 일을 하는 중에 확실하지 않아 사람이 정해야 하는 것이 생기면 부른다. 결과 글에 질문을 쓰지 않고 이 도구로 묻는다. "
+        + "질문은 그 일의 카드에 질문 카드로 보이고, 부른 뒤에는 지금까지 한 것을 짧게 정리하고 이 실행을 끝낸다. 사람이 답하면 같은 session 으로 답이 와서 멈춘 단계부터 이어 간다. "
+        + "그때 브라우저 화면은 그사이 바뀌었을 수 있으니 다시 열어 확인한다. "
+        + "questions 는 1~" + AskContent.MAX_QUESTIONS + "개다. 질문마다 text(묻는 문장), why(사람이 이 일의 흐름을 보지 않고도 알도록 왜 묻는지 한 줄), "
+        + "header(짧은 이름표, 선택)를 넣는다. 고를 것이 있으면 options(1~" + AskContent.MAX_OPTIONS + "개, label 과 선택 description, emoji)를 주고, "
+        + "권장 선택지 하나에 recommended 를 true 로 두며(multiple 이면 권장 조합 여럿) reason 에 권장 이유를 쓴다. 선택지가 없으면 직접 입력 칸만 보이고 reason 을 넣지 않는다. "
+        + "묻기 전에 관련된 개인 맥락 주제 문서를 읽는다. 기억한 선호가 답을 정해 주는 것처럼 보여도 그 선호가 질문 카드 답에서 넓혀 남긴 것이면 묻고, 그 답을 권장으로 고르며 "
+        + "reason 에 기억에서 왔다고 쓴다(예: 지난번에 가계부에는 국민카드 결제만 넣기로 했어요). 사용자가 대화에서 직접 앞으로도 그렇게 하라고 말해 둔 선호는 묻지 않고 따르며 "
+        + "결과 글에 말씀하신 대로 했다고 적는다. 비밀번호, 인증번호, 카드 번호 같은 비밀값은 묻지 않는다. 그런 값은 로그인 카드나 넘기기를 쓴다. "
+        + "한 실행에서 한 번만 부른다. 맡긴 실행이 아직 돌면 그 실행이 끝나거나 멈춘 뒤 묻는다.";
+
+    private final DelegatedAsks asks;
+
+
+    /** 모양을 검사하고 질문을 올린다. */
+    public Map<String, Object> ask(McpCaller caller, AskContent content) {
+        List<String> problems = content.problems();
+        if (!problems.isEmpty()) {
+            Map<String, Object> body = failureBody("INVALID_ASK", "질문 카드로 그릴 수 없는 곳이 있다: " + String.join(", ", problems));
+            return McpToolService.jsonFailure(body, ToolFailureText.alternative("질문 카드로 그릴 수 없다.", "적힌 칸을 고쳐 ask_user 를 다시 부른다"));
+        }
+        if (!Objects.equals(caller.context().sessionId(), caller.context().rootSessionId())) {
+            return failure("NOT_ALLOWED", "하위 에이전트에서는 묻지 못한다.", "물을 것을 결과로 돌려주고 부모 에이전트가 묻는다");
+        }
+        AskOutcome outcome = asks.ask(caller.user().id(), caller.executionId(), content);
+        return switch (outcome) {
+            case OPENED -> McpToolService.success(OPENED);
+            case NOT_DELEGATED -> failure("NOT_ALLOWED", "이 도구는 맡긴 일을 하는 실행에서만 쓴다.", "대화 답에서는 답 끝의 <ask> 형식으로 묻는다");
+            case NOT_IN_WORK -> failure("NOT_YET", "이 실행에서는 아직 묻지 못한다.", "물을 것을 결과 글에 적고 끝낸다");
+            case STOPPING -> failure("STOPPING", "그만두는 중이거나 끝난 일이다.", "묻지 말고 지금까지 한 것으로 끝낸다");
+            case ALREADY_ASKED -> failure("ALREADY_ASKED", "이미 질문을 올렸다.", "다시 묻지 말고 지금 끝낸다");
+            case CHILDREN_RUNNING -> failure("CHILDREN_RUNNING", "맡긴 실행이 아직 돈다.", "맡긴 실행이 끝나거나 멈춘 뒤 묻는다");
+        };
+    }
+
+
+    private static Map<String, Object> failure(String code, String message, String next) {
+        return McpToolService.jsonFailure(failureBody(code, message), ToolFailureText.alternative(message, next));
+    }
+
+
+    private static Map<String, Object> failureBody(String code, String message) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", code);
+        body.put("message", message);
+        return body;
+    }
+
+
+    /** 도구 정의다. 길이 상한은 질문 카드({@link AskContent})와 같다. */
+    public static Map<String, Object> definition() {
+        Map<String, Object> option = Map.of(
+            "type", "object",
+            "additionalProperties", false,
+            "properties", Map.of(
+                "label", Map.of("type", "string", "minLength", 1, "maxLength", AskContent.MAX_LABEL),
+                "description", Map.of("type", "string", "maxLength", AskContent.MAX_DESCRIPTION),
+                "emoji", Map.of("type", "string"),
+                "recommended", Map.of("type", "boolean")),
+            "required", List.of("label"));
+        Map<String, Object> question = Map.of(
+            "type", "object",
+            "additionalProperties", false,
+            "properties", Map.of(
+                "header", Map.of("type", "string", "maxLength", AskContent.MAX_HEADER),
+                "text", Map.of("type", "string", "minLength", 1, "maxLength", AskContent.MAX_TEXT),
+                "why", Map.of("type", "string", "minLength", 1, "maxLength", AskContent.MAX_TEXT),
+                "multiple", Map.of("type", "boolean"),
+                "options", Map.of("type", "array", "maxItems", AskContent.MAX_OPTIONS, "items", option),
+                "reason", Map.of("type", "string", "maxLength", AskContent.MAX_DESCRIPTION)),
+            "required", List.of("text", "why"));
+        return Map.of(
+            "name", NAME,
+            "description", DESCRIPTION,
+            "inputSchema", Map.of(
+                "type", "object",
+                "additionalProperties", false,
+                "properties", Map.of(
+                    "questions", Map.of("type", "array", "minItems", 1, "maxItems", AskContent.MAX_QUESTIONS, "items", question)),
+                "required", List.of("questions")));
+    }
+}
