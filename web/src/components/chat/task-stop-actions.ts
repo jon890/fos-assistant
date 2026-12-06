@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import {
   readSubtaskResult,
+  readSubtaskSteps,
   stopSubtask,
   stopTask,
   stopWork,
@@ -93,6 +94,15 @@ export function taskStopActions({
     subtaskResult: async (card: TaskCard, subtaskId: number) => {
       if (conversationId === null || card.workId === null) return null;
       const result = await readSubtaskResult(
+        conversationId,
+        card.workId,
+        subtaskId,
+      );
+      return result.ok ? result.data : null;
+    },
+    subtaskSteps: async (card: TaskCard, subtaskId: number) => {
+      if (conversationId === null || card.workId === null) return null;
+      const result = await readSubtaskSteps(
         conversationId,
         card.workId,
         subtaskId,

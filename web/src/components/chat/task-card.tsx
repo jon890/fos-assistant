@@ -25,6 +25,7 @@ import {
   type SubtaskLineState,
   type SubtaskResult,
 } from "@/lib/work-card";
+import type { SubtaskSteps } from "@/lib/work-report";
 import { useDelegatedTools } from "./delegated-tools-context";
 import { DeliveryRetry } from "./delivery-retry";
 import { HandoffCard } from "./handoff-list";
@@ -60,6 +61,11 @@ export type TaskCardActions = {
     card: TaskCard,
     subtaskId: number,
   ) => Promise<SubtaskResult | null>;
+  /** 일 카드 줄의 「작업 과정 보기」 를 처음 펼칠 때 그 줄의 작업 과정을 읽는다. 읽지 못하면 null 이다 */
+  subtaskSteps?: (
+    card: TaskCard,
+    subtaskId: number,
+  ) => Promise<SubtaskSteps | null>;
   /** 일 카드의 결과 답이 실패하거나 멈췄을 때 「결과 다시 전달」 이 부른다. 읽기 전용 대화는 주지 않는다 */
   onRetryDelivery?: (deliveryId: number) => void;
   deliveryRetrying?: boolean;

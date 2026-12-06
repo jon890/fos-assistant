@@ -73,6 +73,8 @@ export type TaskCard = {
   subtasks: SubtaskLine[];
   /** 큰 작업 카드의 일 이름이다. 비서가 붙인 이름이라 평문으로만 그린다. 없으면 null 이다 */
   workTitle: string | null;
+  /** 끝난 일 카드의 끝남인 줄 보고에 반영하지 않은 칸이 남았다. 머리가 「일부 끝남」 이다 */
+  partial: boolean;
 };
 
 /** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */
@@ -371,6 +373,7 @@ function safeTaskCard(value: unknown): TaskCard | null {
       typeof row.workTitle === "string" && row.workTitle.trim() !== ""
         ? row.workTitle.trim()
         : null,
+    partial: row.partial === true,
     delegationIds: Array.isArray(row.delegationIds)
       ? (row.delegationIds as unknown[]).filter(
           (id): id is number => typeof id === "number",
