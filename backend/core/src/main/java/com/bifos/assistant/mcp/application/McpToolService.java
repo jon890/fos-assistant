@@ -87,6 +87,7 @@ public class McpToolService {
     /** 기다려도 끝나지 않은 맡김에 붙이는 지시다. 결과를 짐작한 글과 결과 답이 겹치지 않게 한다. */
     static final String DELEGATE_RUNNING_NOTE = "아직 끝나지 않았다. 결과는 끝나면 이 대화의 다음 차례에 자동으로 전달된다. "
         + "이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다.";
+    private static final String SCHEDULED_ASK_NOTE = "사람이 카드에서 답하면 따로 이어 가고 결과는 따로 전한다. 질문을 답에 되풀이하지 말고 나머지로 답을 마친다.";
 
     /** {@code agent_delegate} 의 {@code task} 길이 상한. 대화 메시지 상한과 같다. */
     public static final int TASK_MAX_CHARS = 8000;
@@ -305,7 +306,7 @@ public class McpToolService {
             return jsonFailure(failureBody(failure.name(), delegationFailureMessage(failure)), delegationFailure(failure));
         }
         executionProgress.recordTitle(delegated.executionId(), caller.user().id(), title);
-        DelegationWait waited = wait ? waiter.await(origin, delegated.executionId()) : new DelegationWait(null, false, false);
+        DelegationWait waited = wait ? waiter.await(origin, delegated.executionId()) : DelegationWait.NOT_WAITED;
         if (waited.deliverable()) {
             markDeliveredIfFinished(waited.execution(), origin);
             return success(JSON.writeValueAsString(statusOf(waited.execution())));
@@ -314,7 +315,10 @@ public class McpToolService {
         started.put("execution_id", delegated.executionId());
         ExecutionStatus status = waited.waited() && waited.execution() != null ? waited.execution().status() : delegated.status();
         started.put("status", status.name());
-        if (waited.waited() && status == ExecutionStatus.RUNNING) {
+        if (waited.asking()) {
+            started.put("ask", McpWorkTools.ASK_WAITING_LABEL);
+            started.put("note", origin.unattended() ? SCHEDULED_ASK_NOTE : McpWorkTools.ASK_OPEN_IN_ANSWER);
+        } else if (waited.waited() && status == ExecutionStatus.RUNNING) {
             started.put("note", DELEGATE_RUNNING_NOTE);
         }
         return success(JSON.writeValueAsString(started));

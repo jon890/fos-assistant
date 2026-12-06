@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -146,24 +147,46 @@ public class DelegatedAsks implements WaitingAsksSource {
 
     /** 그 줄들 가운데 끝 상태가 아닌 줄에 답을 기다리는 질문이 있는가. 일 단위 기다림이 질문이 생기면 바로 풀린다(스펙 DECISION16). */
     boolean asking(Collection<DelegatedSubtask> rows) {
-        return rows.stream().anyMatch(row -> !openTitles(row).isEmpty());
+        return rows.stream().anyMatch(row -> !row.status().terminal() && !openIn(row).isEmpty());
+    }
+
+
+    /** 기다리는 실행과 그 아래 실행이 올린 질문만 확인한다. 같은 하위 작업의 다른 가지는 기다림을 풀지 않는다. */
+    boolean askingUnder(AgentExecution execution) {
+        if (execution == null || execution.subtaskId() == null) {
+            return false;
+        }
+        DelegatedSubtask subtask = subtasks.findById(execution.subtaskId()).orElse(null);
+        if (subtask == null || subtask.status().terminal()) {
+            return false;
+        }
+        List<DelegatedAskRow> open = openIn(subtask);
+        if (open.isEmpty()) {
+            return false;
+        }
+        Set<Long> inside = DelegationRuns.idsUnder(execution.id(), executions.findByRootExecutionId(execution.treeRootId()));
+        return open.stream().anyMatch(row -> inside.contains(row.getExecutionId()));
     }
 
 
     /**
-     * 그 줄의 답을 기다리는 질문마다 첫 질문의 이름이다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. 끝 상태인 줄은 빈 목록이다.
+     * 그 줄에서 답을 기다리는 질문의 이름이다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. 끝 상태인 줄은 빈 목록이다.
      */
     List<String> openTitles(DelegatedSubtask row) {
         if (row.status().terminal()) {
             return List.of();
         }
-        return current(row).stream()
-            .filter(ask -> ask.getAnsweredAt() == null)
+        return openIn(row).stream()
             .map(this::content)
             .flatMap(Optional::stream)
-            .filter(content -> !content.questions().isEmpty())
-            .map(content -> content.questions().getFirst().title())
+            .flatMap(content -> content.questions().stream())
+            .map(AskContent.Question::title)
             .toList();
+    }
+
+
+    private List<DelegatedAskRow> openIn(DelegatedSubtask row) {
+        return current(row).stream().filter(ask -> ask.getAnsweredAt() == null && ask.getText() != null).toList();
     }
 
 

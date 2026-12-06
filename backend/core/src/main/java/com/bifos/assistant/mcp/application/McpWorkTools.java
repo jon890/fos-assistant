@@ -64,11 +64,12 @@ public class McpWorkTools {
     static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다. "
         + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
     /** 질문의 상태마다 {@code agent_status} 가 결과 글 대신 보이는 상태 글이다. */
+    static final String ASK_WAITING_LABEL = "질문 대기";
     private static final Map<AskState, String> ASK_LABELS = Map.of(
-        AskState.OPEN, "질문 대기", AskState.ANSWERED, "답을 받아 이어 가는 중", AskState.CLOSED, "끝남");
+        AskState.OPEN, ASK_WAITING_LABEL, AskState.ANSWERED, "답을 받아 이어 가는 중", AskState.CLOSED, "끝남");
     private static final String ASK_OPEN_IN_SUBTASK = "질문 대기. 사람이 카드에서 답하면 그 실행이 이어 가고, 끝난 결과는 이 session 에 다음 입력으로 온다. "
         + "지금 단계에서 멈추고 짧게 끝낸다.";
-    private static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다.";
+    static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다.";
     private static final String ASK_ANSWERED = "사람이 카드에서 답해 그 실행이 이어 간다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
     private static final String ASK_CLOSED = "답하지 않은 채 그 일이 끝났다. 물은 실행의 정리 글은 결과가 아니다.";
 
@@ -180,7 +181,7 @@ public class McpWorkTools {
     /** 지금 조회의 JSON 글에서 상태 칸을 읽는다. 읽지 못하면 null 이다. */
     @SuppressWarnings("unchecked")
     private static String statusOf(Map<String, Object> result) {
-        List<Map<String, Object>> content = (List<Map<String, Object>>) result.get("content");
+        List<Map<String, Object>> content = (List<Map<String, Object>>)result.get("content");
         return JSON.readTree(String.valueOf(content.getFirst().get("text"))).path("status").asString(null);
     }
 
