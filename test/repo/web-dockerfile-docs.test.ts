@@ -6,24 +6,36 @@ import { join } from "node:path";
 import test from "node:test";
 
 /**
- * 웹 이미지는 추가 빌드 문맥 repo 에서 공개 문서 폴더만 복사한다(web/docs/adr/ADR-20261117-dev-docs-image.md).
- * CI 는 웹 이미지를 만들지 않으므로 복사 원본을 여기서 지킨다. 다른 폴더가 끼면 운영 정보가 화면에 나올 수 있다.
+ * 웹 이미지의 실행 단계는 추가 빌드 문맥 repo 에서 공개 문서 폴더만 복사한다(web/docs/adr/ADR-20261117-dev-docs-image.md).
+ * 다른 폴더가 끼면 운영 정보가 화면에 나올 수 있으므로 단계별 복사 원본을 여기서 확인한다.
  */
 const DOCKERFILE = readFileSync(join(import.meta.dirname, "../../web/Dockerfile"), "utf8");
+const [buildStages, runner] = DOCKERFILE.split(/^FROM\s+\S+\s+AS runner$/m);
 
-test("web Dockerfile 은 repo 문맥에서 모듈과 플러그인의 docs 폴더만 같은 상대 경로로 복사한다", () => {
-  const copies = [...DOCKERFILE.matchAll(/^COPY\s+--from=repo\s+--chmod=755\s+(\S+)\s+(\S+)\s*$/gm)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(copies, [
-    ["docs", "/app/dev-docs/docs"],
-    ["backend/docs", "/app/dev-docs/backend/docs"],
-    ["web/docs", "/app/dev-docs/web/docs"],
-    ["hermes/docs", "/app/dev-docs/hermes/docs"],
-    ["connectors/career/docs", "/app/dev-docs/connectors/career/docs"],
-    ["connectors/gmail/docs", "/app/dev-docs/connectors/gmail/docs"],
-    ["connectors/naver-blog/docs", "/app/dev-docs/connectors/naver-blog/docs"],
-    ["connectors/tossinvest/docs", "/app/dev-docs/connectors/tossinvest/docs"],
-  ]);
-  assert.equal([...DOCKERFILE.matchAll(/--from=repo/g)].length, 8);
+function repoCopies(stage: string) {
+  return stage.split("\n").map((line) => line.trim())
+    .filter((line) => !line.startsWith("#") && /(?:^|\s)--from=repo(?:\s|$)/.test(line));
+}
+
+test("web Dockerfile 의 실행 단계는 repo 문맥에서 공개 문서만 같은 상대 경로로 복사한다", () => {
+  assert.ok(runner, "실행 단계가 있어야 한다");
+  assert.deepEqual(repoCopies(runner), [
+    "docs",
+    "backend/docs",
+    "web/docs",
+    "hermes/docs",
+    "connectors/career/docs",
+    "connectors/gmail/docs",
+    "connectors/naver-blog/docs",
+    "connectors/tossinvest/docs",
+  ].map((source) => `COPY --from=repo --chmod=755 ${source} /app/dev-docs/${source}`));
+});
+
+test("web Dockerfile 은 웹을 빌드하기 전에 repo 문맥에서 계약을 복사한다", () => {
+  const builder = buildStages.split(/^FROM\s+\S+\s+AS builder$/m)[1];
+  assert.ok(builder, "웹 빌드 단계가 있어야 한다");
+  assert.deepEqual(repoCopies(buildStages), ["COPY --from=repo contracts /contracts"]);
+  assert.match(builder, /^COPY --from=repo contracts \/contracts$[\s\S]*^RUN pnpm build$/m);
 });
 
 test("web Dockerfile 은 문서 위치와 배포 커밋을 실행 환경에 둔다", () => {

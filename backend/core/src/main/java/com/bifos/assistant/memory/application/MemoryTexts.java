@@ -57,7 +57,7 @@ public class MemoryTexts implements MemoryTextOpener {
     public Memory insert(Memory memory) {
         if (!sealing()) {
             warnPlainOnce();
-            return memories.saveAndFlush(memory);
+            return MemoryTopicKeys.ensure(memories, memories.saveAndFlush(memory));
         }
         StoredMemoryText where = memory.stored();
         // 넣기 전에 주인 데이터 key 를 쓸 수 있는지 본다. 넣은 뒤에 거절하면 부르는 쪽이 잡았을 때 빈 줄이 남는다
@@ -65,7 +65,8 @@ public class MemoryTexts implements MemoryTextOpener {
         memory.detachForSealing();
         Memory saved = memories.saveAndFlush(memory);
         saved.seal(seal(saved.stored(), saved.title(), saved.content(), saved.summary()).orElseThrow());
-        return saved;
+        // 새 주제 문서는 번호를 얻은 같은 트랜잭션에서 key 를 받는다
+        return MemoryTopicKeys.ensure(memories, saved);
     }
 
 

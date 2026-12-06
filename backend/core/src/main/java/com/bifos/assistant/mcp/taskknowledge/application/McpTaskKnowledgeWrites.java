@@ -102,6 +102,7 @@ public class McpTaskKnowledgeWrites {
                 case CREATED -> McpToolService.success("개인 요령을 남겼다. 번호는 " + saved.memoryId() + " 이다.");
                 case KEY_EXISTS -> McpToolService.success("같은 자리에 개인 요령이 있다. 번호는 " + saved.memoryId() + " 이다.");
                 case TOO_MANY -> McpToolService.failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다."));
+                case KEY_FORGOTTEN -> McpToolService.failure(ToolFailureText.askUser("같은 자리의 개인 요령을 사용자가 방금 지웠다. 되돌릴 수 있게 남겨 두었으니 새로 남기지 않는다."));
                 case SECRET_REFUSED -> McpToolService.success(McpToolService.SECRET_REFUSED);
                 default -> throw new IllegalStateException("unexpected task knowledge write outcome");
             };

@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.domain.entity;
 
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
+import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.MemoryProvenanceConverter;
@@ -245,16 +246,7 @@ public class Memory extends CreatedAtEntity {
     /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-auto-save). */
     public static Memory proposed(Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId,
         String proposalDedupKey, Instant now) {
-        Memory memory = new Memory(
-            MemoryScope.USER,
-            ownerUserId,
-            null,
-            title,
-            content,
-            placement,
-            MemoryStatus.PROPOSED,
-            proposedByExecutionId,
-            now);
+        Memory memory = new Memory(MemoryScope.USER, ownerUserId, null, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
         memory.proposalDedupKey = proposalDedupKey;
         return memory;
     }
@@ -287,10 +279,17 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /** 요약은 개인 범위의 사실만 가진다. 그룹 기억과 문서, 출처 원문은 빈 글만 받는다(스펙 DECISION16). null 은 빈 글이다. */
+    /** 넣은 기억 항목에 주제 key 를 준다. 이름은 {@code MemoryTopicKeys} 가 정한다. */
+    public void assignTopicKey(String key) {
+        this.documentKey = key;
+    }
+
+
+    /** 요약은 개인 범위의 사실과 개인 지식 문서만 가진다. 그룹 기억, 다른 문서, 출처 원문은 빈 글만 받는다. null 은 빈 글이다. */
     private String requireSummary(String summary) {
         String value = summary == null ? "" : summary;
-        if (!value.isEmpty() && (scope != MemoryScope.USER || entryType != MemoryEntryType.MEMORY)) {
+        boolean summarized = entryType == MemoryEntryType.MEMORY || entryType == MemoryEntryType.DOCUMENT && MemoryCollection.KNOWLEDGE.key().equals(collection);
+        if (!value.isEmpty() && (scope != MemoryScope.USER || !summarized)) {
             throw new IllegalArgumentException("only a user memory has a summary");
         }
         return value;

@@ -2,7 +2,7 @@
 // iPhone 미러링 창을 찍고, 아이폰 앱을 짧은 입력으로 조작한다. research-pickle 스킬의 1단계가 쓴다.
 //
 // 사용법: node .claude/skills/research-pickle/scripts/mirror.ts <명령> [인자] [--app <이름>]
-//   see <이름> [--wait <ms>]        잠깐 기다린 뒤 창을 찍어 .omc/previews/<앱>/<이름>.jpg 에 저장한다(기본 800ms)
+//   see <이름> [--wait <ms>]        잠깐 기다린 뒤 창을 찍어 .orch/previews/<앱>/<이름>.jpg 에 저장한다(기본 800ms)
 //   tap <x> <y>                     40ms 만 누른다. 길게 누르기로 잡히지 않는다
 //   wheel <x> <y> <px> <횟수>       픽셀 단위 연속 휠. 음수 px 면 아래 내용으로 넘어간다. -60 을 9회면 대략 한 화면이다
 //   swipe <x1> <y1> <x2> <y2> <ms>  느리게 끈다
@@ -13,7 +13,7 @@
 //   window                          미러링 창의 자리와 크기(point)를 보인다
 //
 // 좌표는 미러링 창 왼쪽 위 기준이고, see 가 저장한 캡처(scale 1)의 픽셀 좌표와 같다.
-// 캡처와 프레임은 저장소 root 의 .omc/previews/<앱>/ 에 둔다. .omc/ 는 git 이 무시한다.
+// 캡처와 프레임은 저장소 root 의 .orch/previews/<앱>/ 에 둔다. 커밋하지 않는 자리다.
 // 입력 명령은 scripts/mirror.swift 를 .omc/cache/research-pickle/mirror 로 컴파일해 부른다. 원본이 바뀌면 다시 컴파일한다.
 // "거의 같은 화면" 은 바로 앞에 남긴 캡처와 mirror.swift diff 의 픽셀 평균 차이가 1 미만인 것이다(위의 상태 막대와 아래 탭 막대는 빼고 비교한다).
 // 실측(2026-12-06): 같은 화면을 시간을 두고 찍으면 0.04 이하, 내용이 다른 화면은 5 이상이었다.
@@ -135,7 +135,7 @@ function main(argv: string[]): number {
   const [command, ...rest] = positional;
   const root = repoRoot();
   const app = nameArg(options.get("app") ?? "pickle", "--app");
-  const previews = join(root, ".omc/previews", app);
+  const previews = join(root, ".orch/previews", app);
 
   switch (command) {
     case "see": {

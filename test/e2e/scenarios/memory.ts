@@ -253,10 +253,10 @@ export const memoryScenario: Scenario = {
       await call(context, "/memories", {
         method: "POST",
         token: context.tokens.dad,
-        body: { scope: "USER", title: "지원 이력", content: `색인으로만 실리는 본문 ${"가".repeat(200)}`, alwaysInject: false },
+        body: { scope: "USER", title: "지원 이력", content: `요약 없이 주제만 실리는 본문 ${"가".repeat(200)}`, alwaysInject: false },
       }),
       200,
-      "색인에만 싣는 개인 Memory 생성",
+      "요약 없이 주제만 요약 구역에 드는 개인 Memory 생성",
     ).json<MemoryView>();
     const userFact = expectStatus(
       await call(context, "/memories", {
@@ -295,12 +295,12 @@ export const memoryScenario: Scenario = {
         "아래는 이 사람에 대해 기억한 것의 요약이다. 요약만으로 답할 수 있으면 그 줄의 상세를 읽는 memory_read 는 부르지 않는다. 상세가 필요하면 줄의 번호로 memory_read 를 불러 읽는다.",
         "일 맡기기, 이직과 경력, 돈과 지출, 여행과 일정처럼 이 사람의 사정이 답을 바꾸는 질문이면 답하기 전에 관련 줄의 상세를 읽는다.",
         "여행, 행사, 구매 계획과 세금 답은 일반론보다 아래 사실(사는 곳, 가족과 아이 나이, 맞벌이 여부, 소득)을 먼저 반영하고, 반영한 사실을 답에 한 줄로 밝힌다. 아래에 없는 사실은 지어내지 않는다.",
-        "진행 중인 일(지원 현황, 예약 같은 것)은 요약에 없으니 memory_search 로 찾는다.",
+        "요약이 없는 줄은 주제만 적었다. 그 상세(지원 현황, 예약 같은 진행 중인 일)가 필요하면 memory_read 로 읽는다.",
       ].join("\n"),
+      `- [${userIndexed.id}] ${userIndexed.title}`,
       `- [${userFact.id}] ${userFact.title}: ${userFact.content}`,
       "# 더 물어볼 수 있는 것",
       "아래는 제목만 적은 것이다. 필요하면 memory_read 도구로 본문을 읽는다.",
-      `- [${userIndexed.id}] ${userIndexed.title}`,
       `- [${groupIndexed.id}] ${groupIndexed.title}`,
     ].join("\n\n");
     const shaped = context.hermes.lastSubmittedInstructions();
@@ -311,7 +311,7 @@ export const memoryScenario: Scenario = {
     );
     expect(
       !shaped.includes(userIndexed.content) && !shaped.includes(groupIndexed.content),
-      "색인에만 싣는 항목의 본문이 instructions 에 들어갔다",
+      "주제만 싣는 항목의 본문이 instructions 에 들어갔다",
     );
     for (const memory of [groupAlways, userAlways, userIndexed, userFact, groupIndexed]) {
       expectStatus(

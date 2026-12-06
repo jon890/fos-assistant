@@ -6,6 +6,8 @@ import com.bifos.assistant.memory.application.dto.MemorySource;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.entity.MemoryRevision;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import jakarta.validation.constraints.NotBlank;
@@ -45,6 +47,10 @@ public final class MemoryDtos {
      * (ADR-20261103 / memory-encryption).
      *
      * <p>{@code provenance} 는 어디서 알았는지의 표시다. 대화 링크는 목록을 조회할 때만 풀고, 한 항목만 돌려주는 응답은 표시만 낸다.
+     *
+     * <p>{@code kind}, {@code state}, {@code key}, {@code summary}, {@code collection}, {@code merge} 는 한 목록으로 그리는 칸이다. 뜻은
+     * {@code docs/features/memory/memory-capture-rules/design.md} 의 「목록, 이력, 보관 API」 가 갖는다. {@code merge} 는 합치기가 들어오기 전이라 늘
+     * null 이다.
      */
     public record MemoryView(
         Long id,
@@ -67,7 +73,13 @@ public final class MemoryDtos {
         boolean unreadable,
         String documentProposal,
         Long proposedDocumentTargetId,
-        List<ProvenanceView> provenance) {
+        List<ProvenanceView> provenance,
+        String kind,
+        String state,
+        String key,
+        String summary,
+        String collection,
+        MergeView merge) {
         static MemoryView from(Memory memory) {
             return from(memory, false, null, null, MemoryProvenanceLinks.unlinked(memory));
         }
@@ -96,7 +108,65 @@ public final class MemoryDtos {
                 !memory.readable(),
                 proposal == null ? null : proposal.kind().name(),
                 proposal == null ? null : proposal.targetId(),
-                ProvenanceView.of(provenance));
+                ProvenanceView.of(provenance),
+                kindOf(memory),
+                memory.retrieval() == MemoryRetrieval.ARCHIVE ? "ARCHIVED" : "ACTIVE",
+                memory.documentKey(),
+                memory.readable() ? memory.summary() : "",
+                memory.collection(),
+                null);
+        }
+
+
+        /** 그룹 기억, 항상 싣는 항목, 주제 문서가 아닌 사람의 문서, 나머지(개인 맥락 주제 문서와 남은 제안) 순으로 정한다. */
+        private static String kindOf(Memory memory) {
+            if (memory.scope() == MemoryScope.GROUP) {
+                return "GROUP";
+            }
+            if (memory.retrieval() == MemoryRetrieval.ALWAYS) {
+                return "ALWAYS";
+            }
+            if (memory.entryType() == MemoryEntryType.DOCUMENT && !MemoryCollection.KNOWLEDGE.key().equals(memory.collection())) {
+                return "DOCUMENT";
+            }
+            return "TOPIC";
+        }
+    }
+
+    /** 출처별 한꺼번에 지우기의 요청이다. 사람이 고르는 표시는 바깥 글과 사람이 묻지 않은 실행 둘이다. */
+    public record ForgetByProvenanceRequest(@NotNull ForgetProvenanceKind kind) {
+    }
+
+    public enum ForgetProvenanceKind {
+        EXTERNAL,
+        UNATTENDED
+    }
+
+    /** 출처별 지우기를 되돌릴 번호다. 지운 응답의 번호를 그대로 준다. */
+    public record UndoForgetByProvenanceRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids) {
+    }
+
+    /** 지우거나 되돌린 번호와 그 수다. */
+    public record ForgetByProvenanceView(List<Long> ids, int count) {
+        static ForgetByProvenanceView of(List<Long> ids) {
+            return new ForgetByProvenanceView(ids, ids.size());
+        }
+    }
+
+    /** 되돌리기 시간 안의 합치기다. 합치기 기록 번호, 합친 수, 되돌릴 수 있는 마지막 때. */
+    public record MergeView(Long captureId, int count, Instant undoableUntil) {
+    }
+
+    /** 버전 하나다. 지운 버전은 제목, 요약, 본문 없이 {@code erased} 와 지운 때만 낸다. {@code reason} 은 적힌 까닭이 없으면 바뀐 종류다. */
+    public record RevisionView(
+        int revision, Instant changedAt, String reason, String title, String summary, String content, boolean erased, Instant erasedAt) {
+        static RevisionView from(MemoryRevision revision) {
+            String reason = revision.reason() == null ? revision.changeType().name() : revision.reason();
+            if (revision.erasedAt() != null) {
+                return new RevisionView(revision.id().revision(), revision.changedAt(), reason, null, null, null, true, revision.erasedAt());
+            }
+            return new RevisionView(revision.id().revision(), revision.changedAt(), reason, revision.title(), revision.summary(),
+                revision.content(), false, null);
         }
     }
 

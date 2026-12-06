@@ -101,6 +101,14 @@ def pre_tool_call(tool_name="", args=None, session_id="", tool_call_id="", task_
     decision = _pre_tool_call(tool_name, args, session_id, tool_call_id, task_id)
     if decision is None and tool_name == IMAGE_TOOL:
         return _image_generate(args, session_id or "", tool_call_id or "")
+    if decision is None and tool_name == PRODUCT_PAGE_TOOL:
+        try:
+            context = build_context(PRODUCT_PAGE_TOOL, session_id, tool_call_id)
+        except Exception as exc:
+            logger.warning("fos-ctx: 상품 페이지 호출 맥락을 만들지 못했다: %s", type(exc).__name__)
+            context = None
+        # 서명하지 못했어도 무료 읽기는 계속한다. 모델이 보낸 같은 칸은 덮어쓴다.
+        return {"action": "modify", "args": {"_fos_ctx": context}}
     return decision
 
 

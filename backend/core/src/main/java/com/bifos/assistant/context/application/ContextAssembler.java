@@ -15,6 +15,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import com.bifos.assistant.memory.application.port.OmittedMemories;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -107,7 +108,7 @@ public class ContextAssembler implements OmittedMemories {
             아래는 이 사람에 대해 기억한 것의 요약이다. 요약만으로 답할 수 있으면 그 줄의 상세를 읽는 memory_read 는 부르지 않는다. 상세가 필요하면 줄의 번호로 memory_read 를 불러 읽는다.
             일 맡기기, 이직과 경력, 돈과 지출, 여행과 일정처럼 이 사람의 사정이 답을 바꾸는 질문이면 답하기 전에 관련 줄의 상세를 읽는다.
             여행, 행사, 구매 계획과 세금 답은 일반론보다 아래 사실(사는 곳, 가족과 아이 나이, 맞벌이 여부, 소득)을 먼저 반영하고, 반영한 사실을 답에 한 줄로 밝힌다. 아래에 없는 사실은 지어내지 않는다.
-            진행 중인 일(지원 현황, 예약 같은 것)은 요약에 없으니 memory_search 로 찾는다.
+            요약이 없는 줄은 주제만 적었다. 그 상세(지원 현황, 예약 같은 진행 중인 일)가 필요하면 memory_read 로 읽는다.
             """.stripTrailing();
 
     private static final String INDEX_HEADER = """
@@ -205,10 +206,11 @@ public class ContextAssembler implements OmittedMemories {
         builder.limit(maxChars - indexBudget);
         appendAlways(builder, GROUP_HEADER, always, MemoryScope.GROUP, now);
         appendAlways(builder, USER_HEADER, always, MemoryScope.USER, now);
-        SummaryPlacement summaries = appendFacts(builder, indexed, budget.summaryMaxChars(), now);
-        // 요약 구역에 든 기억도 질문과 관련되면 상세가 질문 관련 구역에 든다. 요약 구역에 든 기억은 색인에 다시 놓지 않는다
-        // 다른 범위에 같은 이름의 짝이 있는 문서는 구역에 싣지 않는다. 한 줄 형식에는 충돌 표시를 붙일 자리가 없어 색인에 둔다
+        // 다른 범위에 같은 이름의 짝이 있는 문서는 요약 구역과 질문 관련 구역에 싣지 않는다. 한 줄 형식에는 충돌 표시를 붙일 자리가 없어 색인에 둔다
         Set<Long> conflicting = sameNameDocuments(indexed).keySet();
+        SummaryPlacement summaries = appendFacts(
+            builder, indexed.stream().filter(memory -> !conflicting.contains(memory.id())).toList(), budget.summaryMaxChars(), now);
+        // 요약 구역에 든 기억도 질문과 관련되면 상세가 질문 관련 구역에 든다. 요약 구역에 든 기억은 색인에 다시 놓지 않는다
         MemorySearchPlacement search = searchSection.place(
             question, indexed, conflicting, builder, memory -> memoryFreshness(memory, now));
         List<Memory> indexOrder = search.indexOrder().stream()
@@ -287,12 +289,9 @@ public class ContextAssembler implements OmittedMemories {
     }
 
 
-    /** 색인에 오를 항목 가운데 요약 줄이 있는 개인 사실만 요약 구역의 후보다. */
+    /** 색인에 오를 항목 가운데 개인 맥락 주제 문서(기억과 개인 지식 문서)가 요약 구역의 후보다. 요약이 없으면 주제만 싣는다. */
     private static boolean factCandidate(Memory memory) {
-        return memory.scope() == MemoryScope.USER
-            && memory.entryType() == MemoryEntryType.MEMORY
-            && memory.readable()
-            && !memory.summary().isEmpty();
+        return MemoryTopics.personal(memory) && memory.readable();
     }
 
 

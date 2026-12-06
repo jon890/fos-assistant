@@ -14,4 +14,6 @@ Control Plane API 를 저장소 최상위 `contracts/` 의 OpenAPI 스펙으로 
 - CI 의 `quality` 잡이 Redocly lint 를 경고까지 실패로 돌리고, `unit` 잡이 변경 조각을 검사한다(`scripts/contracts/changes.ts check`).
 - main 에 `contracts/changes/` 조각이 들어오면 `contract-version` workflow 가 버전 PR 을 열거나 고친다. App 토큰이 없으면 workflow 가 실패하고 조각은 main 에 남는다.
 - 서버는 API 문서와 Swagger UI 를 내지 않는다.
-- 아직 없는 것: 응답 검사, 웹 타입 생성, Java record 생성. 응답 모양이 빈 곳(`{}`)은 영역 PR 이 채운다.
+- 기억 API 는 MockMvc 로 받은 응답을 계약과 대조한다. 필수 필드가 빠지거나 타입과 null 허용이 다르면 실패하고, 계약에 없는 필드는 경고로 남긴다.
+- 웹은 개발 서버, 빌드, 타입 검사, Node 테스트 전에 계약에서 타입을 만든다. 기억 화면과 기억 API 를 중계하는 웹 라우트가 이 타입을 쓴다.
+- 나머지 영역의 응답 검사와 웹 타입 연결, Java record 생성은 이후 PR 에서 진행한다.

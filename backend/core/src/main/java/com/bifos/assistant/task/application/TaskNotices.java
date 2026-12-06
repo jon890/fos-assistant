@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  * 끝난 발화를 작업 주인에게 알린다.
  *
  * <p>무엇을 언제 알리는지는 {@code docs/features/proactive/schedule/README.md} 의 「알림(예약 작업)」 이, 제목과 까닭 한 줄과 누르면 가는 곳은 이 클래스가 갖는다.
- * 작업의 알림 설정을 지킨다. 알림은 발화의 상태를 바꾸는 트랜잭션 안에서 만들어야 하므로 부르는 쪽 트랜잭션 안에서만 부른다.
+ * 완료와 실패는 작업의 알림 설정을 따른다. 별도 셸 사용 알림은 조용한 시간을 따른다. 두 알림 모두 발화의 상태를 바꾸는 트랜잭션 안에서 만든다.
  */
 @Component
 @RequiredArgsConstructor
@@ -36,6 +36,7 @@ public class TaskNotices {
 
     private final NotificationService notifications;
     private final ConversationPublicIdLookup conversations;
+    private final ProactiveQuietHours quietHours;
 
 
     /**
@@ -45,10 +46,25 @@ public class TaskNotices {
      * @param run 상태를 막 바꾼 발화
      */
     public void announce(Task task, TaskRun run) {
+        announce(task, run, 0);
+    }
+
+
+    void announce(Task task, TaskRun run, long shellCalls) {
         if (task.kind() != TaskKind.TURN) {
             return;
         }
         NotifyPolicy policy = task.notifyPolicy();
+        if (shellCalls > 0 && needsShellNotice(run, policy)) {
+            notifications.notifyAt(
+                task.ownerUserId(),
+                NotificationKind.SHELL_USED,
+                shellLine(shellCalls),
+                "예약 작업이 실행 공간에서 명령을 실행했어요. 눌러서 실행 기록을 볼 수 있어요",
+                NotificationTarget.execution(run.executionId()),
+                quietHours.unattendedNoticeAt(run.finishedAt()));
+            return;
+        }
         if (policy == NotifyPolicy.NEVER) {
             return;
         }
@@ -60,8 +76,8 @@ public class TaskNotices {
                         task.ownerUserId(),
                         NotificationKind.TASK_SUCCEEDED,
                         "「" + task.title() + "」 실행을 마쳤어요",
-                        "",
-                        conversationOrTask(task, run));
+                        shellCalls > 0 ? shellLine(shellCalls) : "",
+                        resultTarget(task, run, shellCalls));
                 }
             }
             case FAILED -> {
@@ -71,8 +87,8 @@ public class TaskNotices {
                         task.ownerUserId(),
                         NotificationKind.TASK_FAILED,
                         "「" + task.title() + "」 실행이 실패했어요",
-                        line,
-                        conversationOrTask(task, run));
+                        shellCalls > 0 ? line + "\n" + shellLine(shellCalls) : line,
+                        resultTarget(task, run, shellCalls));
                 }
             }
             case SKIPPED -> {
@@ -90,6 +106,27 @@ public class TaskNotices {
                 // 기다리는 줄, 도는 줄, 사용자가 중지한 줄은 알리지 않는다.
             }
         }
+    }
+
+
+    /** 결과 답이나 기존 실패 알림에 셸 사용을 표시할 곳이 없으면 셸 알림을 따로 남긴다. */
+    private static boolean needsShellNotice(TaskRun run, NotifyPolicy policy) {
+        return switch (run.status()) {
+            case SUCCEEDED -> run.reason() == TaskRunReason.NOTHING_TO_REPORT;
+            case CANCELLED -> true;
+            case FAILED -> policy == NotifyPolicy.NEVER || !REASON_LINES.containsKey(run.reason());
+            default -> false;
+        };
+    }
+
+
+    private static String shellLine(long shellCalls) {
+        return "셸 명령 " + shellCalls + "개를 실행했어요";
+    }
+
+
+    private NotificationTarget resultTarget(Task task, TaskRun run, long shellCalls) {
+        return shellCalls > 0 ? NotificationTarget.execution(run.executionId()) : conversationOrTask(task, run);
     }
 
 

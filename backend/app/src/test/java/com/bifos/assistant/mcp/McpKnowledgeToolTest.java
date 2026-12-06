@@ -196,7 +196,7 @@ class McpKnowledgeToolTest {
         assertThat(text(call("knowledge_write", json.createObjectNode().put("memory_id", id).put("title", "보고서 형식")
             .put("content", "보고서는 표로, 요약을 맨 위에")))).startsWith("지식 문서를 고쳤다");
         assertThat(only().provenance().marks()).extracting(Mark::kind).containsExactly(Kind.EXTERNAL);
-        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("지식 문서를 보관했다");
+        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("보관했다");
         assertThat(only().status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
     }
@@ -248,7 +248,7 @@ class McpKnowledgeToolTest {
         call("knowledge_write", write("moving", "이사 준비", "다음 달 이사"));
         Long id = only().id();
 
-        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("지식 문서를 보관했다");
+        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("보관했다");
         assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
         JsonNode read = call("memory_read", json.createObjectNode().put("id", id));
         assertThat(read.path("isError").asBoolean()).isTrue();
@@ -508,7 +508,12 @@ class McpKnowledgeToolTest {
 
 
     private JsonNode call(String tool, ObjectNode arguments) throws Exception {
-        return body(send(McpCallSigner.withContext(json.writeValueAsString(request(tool, arguments)), token, root))).path("result");
+        // 비슷한 주제로 돌려보내지면 모델처럼 같은 호출을 한 번 더 부른다. 같은 답에서 이미 보인 문서만 걸리면 만든다.
+        // 이 클래스는 저장 규칙을 보므로 비슷한 주제 막기는 McpMemorySimilarTest 가 따로 본다
+        JsonNode result = body(send(McpCallSigner.withContext(json.writeValueAsString(request(tool, arguments)), token, root))).path("result");
+        return text(result).startsWith("status=similar_found")
+            ? body(send(McpCallSigner.withContext(json.writeValueAsString(request(tool, arguments)), token, root))).path("result")
+            : result;
     }
 
 

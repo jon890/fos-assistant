@@ -8,6 +8,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** 첫 로그인의 기본 도구 설정이 켤 수 있는 이름만 받는지 본다. */
@@ -22,10 +23,12 @@ class PeoplePropertiesTest {
     }
 
 
-    @Test
-    @DisplayName("설정이 없으면 빈 목록이다")
-    void defaultsToEmptyList() {
-        assertThat(new PeopleProperties(null, null, null).defaultToolsets()).isEmpty();
+    @ParameterizedTest
+    @NullAndEmptySource
+    @DisplayName("운영 설정이 없거나 비어 있으면 셸 계열만 기본 도구로 쓴다")
+    void defaultsToShellToolsets(List<String> names) {
+        assertThat(new PeopleProperties(null, null, names).defaultToolsets())
+            .containsExactly("terminal", "file", "code_execution");
     }
 
 

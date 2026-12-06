@@ -11,6 +11,7 @@ import java.util.List;
  * @param memoryId 고칠 문서 번호. 새 문서면 null 이다
  * @param externalRead 그 대화가 바깥 글을 읽었는가. 기록에 남긴다
  * @param provenance 쓰거나 고친 문서에 더할 출처 표시. 없으면 빈 목록이다
+ * @param summary 매 실행의 요약 구역에 들 한 줄 요약. null 이면 새 문서는 빈 글, 고치기는 지금 요약을 둔다
  */
 public record KnowledgeWriteRequest(
     String documentKey,
@@ -20,9 +21,18 @@ public record KnowledgeWriteRequest(
     Long executionId,
     Long conversationId,
     boolean externalRead,
-    List<Mark> provenance) {
+    List<Mark> provenance,
+    String summary) {
 
     public KnowledgeWriteRequest {
         provenance = provenance == null ? List.of() : List.copyOf(provenance);
+    }
+
+
+    /** 요약을 주지 않는 요청이다. 작업 지식 쓰기처럼 요약 칸이 없는 쪽이 쓴다. */
+    public KnowledgeWriteRequest(
+        String documentKey, String title, String content, Long memoryId, Long executionId, Long conversationId, boolean externalRead,
+        List<Mark> provenance) {
+        this(documentKey, title, content, memoryId, executionId, conversationId, externalRead, provenance, null);
     }
 }

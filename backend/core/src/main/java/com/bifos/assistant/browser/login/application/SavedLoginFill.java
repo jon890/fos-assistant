@@ -149,6 +149,10 @@ public class SavedLoginFill {
         WorkLogResult outcome = WorkLogResult.UNKNOWN;
         try {
             Judged last = fillLogged(userId, loginTab, site, executionId, workLog);
+            if (last.step() == LoginStep.DONE && !driver.resumeWork(userId, loginTab)) {
+                // 작업 탭을 읽을 수 있을 때까지 같은 로그인 탭을 카드가 이어받는다.
+                last = new Judged(LoginStep.SETTLED, last.form(), last.progress(), last.submitted());
+            }
             outcome = last.step() == LoginStep.DONE ? WorkLogResult.DONE : WorkLogResult.FAILED;
             return last;
         } finally {
