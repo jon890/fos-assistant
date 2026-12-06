@@ -530,7 +530,10 @@ jobs:
         env:
           CONTRACT_BASE: ${{ github.event.pull_request.base.sha }}
           CONTRACT_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-        run: node scripts/contracts/changes.ts check --base "$CONTRACT_BASE" --head HEAD --head-ref "$CONTRACT_HEAD_REF"
+          CONTRACT_AUTHOR: ${{ github.event.pull_request.user.login }}
+          # 비어 있으면 contract-version 브랜치는 통과하지 못한다. 값은 사람 할 일(design.md)이 정한다.
+          CONTRACT_BOT: ${{ vars.CONTRACT_BOT_LOGIN }}
+        run: node scripts/contracts/changes.ts check --base "$CONTRACT_BASE" --head HEAD --head-ref "$CONTRACT_HEAD_REF" --author "$CONTRACT_AUTHOR" --bot "$CONTRACT_BOT"
 
   # Dependabot 은 bun 의 보안 업데이트를 지원하지 않아, bun.lock 을 쓰는 플러그인 패키지의 취약점은 알려 주는 곳이 없다.
   # 정기 실행과 수동 실행에서만 bun.lock 이 있는 패키지마다 bun audit 을 돌려 high 이상이 있으면 실패로 표시한다.
