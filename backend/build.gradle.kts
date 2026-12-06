@@ -103,7 +103,20 @@ tasks.processTestResources {
  */
 val testForks = 2
 
+/**
+ * 금융 플러그인 왕복 테스트(FinancialConnectorTestBase)는 connectors/tossinvest 의 의존성 폴더를 읽는다.
+ * 워크트리는 원래 저장소의 의존성 폴더를 링크하지 않으므로, 새 워크트리에서는 그 폴더가 없어 테스트가 setup 에서 실패한다.
+ * 폴더가 없을 때만 lockfile 로 설치한다. 이미 있으면(CI 의 backend job 이 먼저 설치한다) 건너뛴다.
+ */
+val tossinvestTestDependencies = tasks.register<Exec>("tossinvestTestDependencies") {
+    description = "금융 플러그인 왕복 테스트가 읽는 tossinvest 의존성이 없으면 lockfile 로 설치한다."
+    val connector = file("../connectors/tossinvest")
+    onlyIf("tossinvest 의존성 폴더가 없다") { !connector.resolve("node_modules").isDirectory }
+    commandLine("bun", "install", "--frozen-lockfile", "--cwd", connector.path)
+}
+
 tasks.test {
+    dependsOn(tossinvestTestDependencies)
     maxParallelForks = testForks
     // mysql 태그는 실제 MySQL 서버가 있어야 돈다. 마이그레이션 검사와 저장소 쿼리 검사가 그 태그이고 mysqlMigrationTest 가 따로 돌린다.
     // model-eval 태그는 실제 모델을 부르는 답 판정이고 memoryJudgeEval 이 따로 돌린다.
