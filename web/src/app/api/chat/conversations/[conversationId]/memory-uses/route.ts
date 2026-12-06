@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isConversationId } from "@/lib/conversation-id";
 
 type Context = { params: Promise<{ conversationId: string }> };
@@ -22,9 +22,13 @@ export async function GET(request: Request, { params }: Context) {
       "실행 번호가 올바르지 않아요.",
       400,
     );
-  const query = executionIds === null ? "" : `?executionIds=${executionIds}`;
-  const result = await callControlPlane(
-    `/api/v1/chat/conversations/${conversationId}/memory-uses${query}`,
+  const result = await callContract(
+    "get",
+    "/api/v1/chat/conversations/{conversationId}/memory-uses",
+    {
+      params: { conversationId },
+      query: { executionIds: executionIds ?? undefined },
+    },
   );
   return result.ok
     ? NextResponse.json(result.data)
