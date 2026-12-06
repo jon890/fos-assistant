@@ -1067,6 +1067,8 @@ components:
           type: string
         message:
           type: string
+          nullable: true
+          description: 막은 까닭이다. 허용 판정이면 null 이다
     SubagentRegistrationResponse:
       type: object
       properties:
@@ -1095,8 +1097,11 @@ components:
           type: string
         message:
           type: string
+          nullable: true
         action_id:
           type: string
+          nullable: true
+          description: 승인 요청을 만든 판정이면 그 승인 번호이고, 승인 요청이 없으면 null 이다
         payment_context:
           $ref: '#/components/schemas/PaymentContextBody'
         credential:

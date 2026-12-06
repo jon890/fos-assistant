@@ -303,8 +303,12 @@ components:
           type: boolean
         displayName:
           type: string
+          nullable: true
+          description: allowed 가 false 면 null 이다
         hermesProfile:
           type: string
+          nullable: true
+          description: allowed 가 false 면 null 이다
     NotificationView:
       type: object
       properties:
