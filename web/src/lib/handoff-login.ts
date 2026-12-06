@@ -1,4 +1,10 @@
 import { HANDOFF_TAB_PATTERN } from "./handoff.ts";
+import {
+  safeStepParts,
+  type LoginCaptcha,
+  type LoginChoice,
+  type LoginCodeRequest,
+} from "./handoff-login-steps.ts";
 
 /**
  * 로그인 카드의 칸 API(`/api/chat/conversations/:id/handoffs/:handoffId/login`)가 돌려주는 상태다.
@@ -8,6 +14,8 @@ export type LoginStep =
   | "CREDENTIALS"
   | "USERNAME"
   | "CODE"
+  | "QUESTION"
+  | "CAPTCHA"
   | "WRONG"
   | "DONE"
   | "SETTLED"
@@ -15,7 +23,8 @@ export type LoginStep =
   | "JUDGING"
   | "NOT_LOGIN";
 
-export type LoginField = "username" | "password" | "code";
+export type LoginField =
+  "username" | "password" | "code" | "answer" | "captcha";
 
 export type LoginNotice =
   | "wrong"
@@ -63,12 +72,6 @@ export type LoginApproval = {
   actions: LoginApprovalAction[];
 };
 
-/** 로그인 화면의 간편 로그인 단추다. `label` 은 화면의 단추 글이고 고르면 서버가 같은 글의 단추를 누른다. */
-export type LoginOption = {
-  name: string;
-  label: string;
-};
-
 /** 고른 간편 로그인으로 넘어간 계정 사이트다. 계정 로그인 칸을 보이는 동안만 있다. */
 export type LoginProvider = {
   site: string;
@@ -87,13 +90,19 @@ export type LoginCardState = {
   /** 승인 화면이면 그 안내와 단추, 아니면 `null` 이다. */
   approval: LoginApproval | null;
   /** 간편 로그인 선택지다. 계약은 `docs/features/browser/in-chat-login/design.md` 의 「PR7 간편 로그인 단추 알아보기」 가 갖는다. */
-  options: LoginOption[];
+  providers: LoginChoice[];
   /** 고른 간편 로그인의 계정 사이트다. 없으면 `null` 이다. */
   provider: LoginProvider | null;
   /** 그 사이트에 기억한 간편 로그인이다. 있으면 선택지 없이 카드마다 한 번 고른다(설계 「PR7 로그인 방식 저장」 의 기억한 방식의 카드). */
-  method: LoginOption | null;
+  method: LoginChoice | null;
   /** `primary` 면 카드로 할 수 없는 화면이라 「화면에서 직접 할게요」 가 큰 주 단추다(설계 「PR8 단계와 카드」). */
   screen: "primary" | "secondary";
+  /** 2단계 인증 화면의 인증번호 요청 단추다. 카드에서 누르면 `action` 으로 그 번호를 보낸다. */
+  codeRequests: LoginCodeRequest[];
+  /** 보안 질문 화면의 질문 글이다. 사이트 화면의 글이라 글자 그대로 그린다. */
+  question: string | null;
+  /** 그림 글자 화면의 그림이다. 없으면 `null` 이다. */
+  captcha: LoginCaptcha | null;
 };
 
 /** 간편 로그인 단추 글과 이름의 글자 상한이다. Control Plane 의 상한과 같다. */
@@ -106,6 +115,8 @@ const STEPS: readonly LoginStep[] = [
   "CREDENTIALS",
   "USERNAME",
   "CODE",
+  "QUESTION",
+  "CAPTCHA",
   "WRONG",
   "DONE",
   "SETTLED",
@@ -116,7 +127,13 @@ const STEPS: readonly LoginStep[] = [
 const USES = Object.keys(BUTTON_USE_NAMES) as LoginButtonUse[];
 /** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const ACTION_LABEL_LENGTH = 80;
-const FIELDS: readonly LoginField[] = ["username", "password", "code"];
+const FIELDS: readonly LoginField[] = [
+  "username",
+  "password",
+  "code",
+  "answer",
+  "captcha",
+];
 const NOTICES: readonly LoginNotice[] = [
   "wrong",
   "saved",
@@ -128,8 +145,8 @@ const NOTICES: readonly LoginNotice[] = [
 
 /**
  * 칸 API 아래의 동작이다. 카드 자리에 원격 화면을 열거나(`screen`), 원격 화면에서 로그인을 마쳤다고 알리거나(`done`), 승인 카드의 단추를
- * 누르거나(`action`, 본문 `{action}`), 시간이 지난 승인을 다시 요청한다(`retry`). `action` 밖에는 본문이 없다.
- * 카드에서 고른 간편 로그인(`method`, 본문 `{name, label}`)은 서버가 같은 글의 단추를 눌러 계정 로그인 화면을 따라간다.
+ * 누르거나(`action`, 본문 `{action}`), 시간이 지난 승인을 다시 요청한다(`retry`). 인증번호 요청 단추와 "다른 그림" 도 `action` 으로 누른다.
+ * 카드에서 고른 간편 로그인(`method`, 본문 `{id}`)은 서버가 그 번호의 단추를 눌러 계정 로그인 화면을 따라간다. 그 밖에는 본문이 없다.
  */
 export const LOGIN_STEPS = [
   "screen",
@@ -195,15 +212,6 @@ function safeApproval(value: unknown): LoginApproval | null | undefined {
   };
 }
 
-/** 간편 로그인 선택지 하나가 계약 안인가. 이름은 판단이 고른 제공자 사이트의 이름표라 단추 글 안에 없어도 된다. */
-export function isLoginOption(value: unknown): value is LoginOption {
-  if (typeof value !== "object" || value === null) return false;
-  const { name, label } = value as Record<string, unknown>;
-  return (
-    isText(name, LOGIN_OPTION_LENGTH) && isText(label, LOGIN_OPTION_LENGTH)
-  );
-}
-
 /** 계정 사이트 칸의 모양을 본다. 없으면 `null`, 계약 밖이면 `undefined` 다. */
 function safeProvider(value: unknown): LoginProvider | null | undefined {
   if (value === undefined || value === null) return null;
@@ -226,9 +234,8 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const tab = row.tab ?? null;
   const notice = row.notice ?? null;
   const approval = safeApproval(row.approval);
-  const options = row.options ?? [];
   const provider = safeProvider(row.provider);
-  const method = row.method ?? null;
+  const parts = safeStepParts(row);
   // 옛 서버는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
   const screen =
     row.screen ??
@@ -239,10 +246,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     (screen !== "primary" && screen !== "secondary") ||
     approval === undefined ||
     provider === undefined ||
-    (method !== null && !isLoginOption(method)) ||
-    !Array.isArray(options) ||
-    options.length > 5 ||
-    !options.every(isLoginOption) ||
+    parts === null ||
     typeof row.site !== "string" ||
     typeof row.siteName !== "string" ||
     !STEPS.includes(row.step as LoginStep) ||
@@ -261,13 +265,9 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     notice: notice as LoginNotice | null,
     tab: tab as string | null,
     approval,
-    options: (options as LoginOption[]).map(({ name, label }) => ({
-      name,
-      label,
-    })),
     provider,
-    method: method === null ? null : { name: method.name, label: method.label },
     screen: screen as LoginCardState["screen"],
+    ...parts,
   };
 }
 
@@ -302,7 +302,7 @@ export function loginCardText(state: LoginCardState): string | null {
   if (state.notice === "relogging")
     return "저장한 로그인 정보로 다시 로그인하고 있어요. 잠시만 기다려 주세요.";
   if (state.notice === "reenter")
-    return "로그인 정보를 저장하려면 방금 넣은 아이디와 비밀번호를 한 번 더 넣어 주세요.";
+    return "다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요?";
   if (state.notice === "wrong" || state.step === "WRONG")
     return "아이디나 비밀번호가 맞지 않아요.";
   if (state.step === "DONE") {
@@ -312,7 +312,15 @@ export function loginCardText(state: LoginCardState): string | null {
       return "지금은 로그인 정보를 저장할 수 없어요.";
     return "로그인했어요.";
   }
-  if (state.step === "CODE") return "문자로 받은 인증번호를 넣어 주세요.";
+  if (state.step === "CODE") {
+    if (!state.fields.includes("code"))
+      return "인증번호를 받을 곳을 골라 주세요.";
+    return state.codeRequests.length > 0
+      ? "받은 인증번호를 넣어 주세요."
+      : "문자로 받은 인증번호를 넣어 주세요.";
+  }
+  if (state.step === "QUESTION") return "화면의 질문에 답해 주세요.";
+  if (state.step === "CAPTCHA") return "그림의 글자를 넣어 주세요.";
   if (state.step === "JUDGING") return "로그인 화면을 읽고 있어요.";
   if (state.step === "NOT_LOGIN")
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
@@ -345,14 +353,14 @@ export function callLoginCard(
 }
 
 /**
- * 칸 API 아래 동작을 부른다. 원격 화면을 열면 돌려준 상태의 `tab` 이 화면으로 열 탭이다. 승인 카드 단추(`action`)는 그 단추 번호를,
- * 간편 로그인(`method`)은 고른 선택지를 본문으로 보낸다.
+ * 칸 API 아래 동작을 부른다. 원격 화면을 열면 돌려준 상태의 `tab` 이 화면으로 열 탭이다. 카드 단추(`action`)는 그 단추 번호를,
+ * 간편 로그인(`method`)은 고른 선택지의 번호를 본문으로 보낸다.
  */
 export function callLoginStep(
   conversationId: string,
   handoffId: string,
   step: LoginStepCall,
-  body?: { action: string } | LoginOption,
+  body?: { action: string } | { id: string },
 ): Promise<LoginCallResult> {
   return loginRequest(
     `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/login/${step}`,

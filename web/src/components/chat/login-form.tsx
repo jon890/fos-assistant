@@ -6,9 +6,9 @@ import { Label } from "@/components/ui/label";
 import {
   withRo,
   type LoginField,
-  type LoginOption,
   type LoginProvider,
 } from "@/lib/handoff-login";
+import type { LoginChoice } from "@/lib/handoff-login-steps";
 import { serviceMark } from "@/lib/service-marks";
 import { ApprovalPanel } from "./approval-panel";
 import {
@@ -19,6 +19,7 @@ import {
   LoginInput,
   PasswordInput,
 } from "./login-card-parts";
+import { isOneTimeOnly, StepFoot, StepHead } from "./login-steps";
 import { ServiceIcon } from "./service-icon";
 import type { useLoginCard } from "./use-login-card";
 
@@ -26,6 +27,8 @@ const FIELD_LABEL: Record<LoginField, string> = {
   username: "아이디",
   password: "비밀번호",
   code: "인증번호",
+  answer: "답",
+  captcha: "그림의 글자",
 };
 
 const FIELD_INPUT: Record<
@@ -35,6 +38,8 @@ const FIELD_INPUT: Record<
   username: { autoComplete: "username", placeholder: "아이디나 이메일" },
   password: { autoComplete: "current-password", placeholder: "비밀번호" },
   code: { autoComplete: "one-time-code", inputMode: "numeric" },
+  answer: { autoComplete: "off" },
+  captcha: { autoComplete: "off" },
 };
 
 /** 단계 안내 글이다. 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
@@ -67,14 +72,16 @@ export function LoginForm({
   // 기억한 간편 로그인은 고르지 않고 바로 간다. 그동안 사이트 칸과 선택지는 숨긴다
   const remembered = state?.method ?? null;
   const fields = remembered ? [] : (state?.fields ?? []);
-  const options = remembered ? [] : (state?.options ?? []);
+  const options = remembered ? [] : (state?.providers ?? []);
   const provider = state?.provider ?? null;
-  const codeOnly = fields.length === 1 && fields[0] === "code";
+  const codeRequests = remembered ? [] : (state?.codeRequests ?? []);
+  const oneTimeOnly = isOneTimeOnly(fields);
   // 카드의 칸으로 할 수 없는 화면이다(서버의 `screen` 이 `primary`). 사람이 원격 화면에서 직접 하도록 큰 단추로 보인다
   const cannot =
     state?.screen === "primary" &&
     fields.length === 0 &&
     options.length === 0 &&
+    codeRequests.length === 0 &&
     !remembered;
   return (
     <form
@@ -113,6 +120,7 @@ export function LoginForm({
       ) : null}
       {fields.map((field) => (
         <div key={field} className="space-y-1.5">
+          <StepHead login={login} field={field} />
           <Label
             htmlFor={`${handoffId}-${field}`}
             className="text-sm font-semibold text-foreground-soft"
@@ -138,11 +146,7 @@ export function LoginForm({
           </p>
         </div>
       ) : null}
-      {codeOnly ? (
-        <p className="text-sm text-muted-foreground">
-          인증번호는 이번 한 번만 쓰고 저장하지 않아요.
-        </p>
-      ) : null}
+      <StepFoot login={login} fields={fields} requests={codeRequests} />
       {settled ? (
         <ApprovalPanel
           approval={approval}
@@ -167,7 +171,7 @@ export function LoginForm({
           loading={sending}
           loadingText={reenter ? "저장하는 중이에요" : "로그인하는 중이에요"}
         >
-          {submitLabel(state?.siteName ?? "", reenter, codeOnly, provider)}
+          {submitLabel(state?.siteName ?? "", reenter, oneTimeOnly, provider)}
         </Button>
       ) : null}
       {(settled && !(approval && expired)) || state?.step === "NOT_LOGIN" ? (
@@ -180,7 +184,7 @@ export function LoginForm({
           {fields.length > 0 ? <Divider>또는</Divider> : null}
           {options.map((option) => (
             <OptionButton
-              key={option.label}
+              key={option.id}
               option={option}
               disabled={sending}
               onClick={() => login.chooseProvider(option)}
@@ -204,11 +208,11 @@ export function LoginForm({
 function submitLabel(
   siteName: string,
   reenter: boolean,
-  codeOnly: boolean,
+  oneTimeOnly: boolean,
   provider: LoginProvider | null,
 ): string {
   if (reenter) return "저장";
-  if (codeOnly) return "확인";
+  if (oneTimeOnly) return "확인";
   if (provider || !siteName) return "로그인";
   return `${withRo(siteName)} 로그인`;
 }
@@ -294,7 +298,7 @@ function FormFoot({
   );
 }
 
-/** 칸 하나다. 비밀번호는 「보기」 가 있는 칸, 인증번호는 큰 칸 하나다(스펙 DECISION95). */
+/** 칸 하나다. 비밀번호와 보안 질문의 답은 「보기」 가 있는 가린 칸, 인증번호는 큰 칸 하나다(스펙 DECISION95). */
 function FieldInput({
   id,
   field,
@@ -317,7 +321,8 @@ function FieldInput({
     onChange: (event: { target: { value: string } }) =>
       onChange(event.target.value),
   };
-  if (field === "password") return <PasswordInput {...common} />;
+  if (field === "password" || field === "answer")
+    return <PasswordInput {...common} />;
   if (field === "code")
     return (
       <LoginInput
@@ -335,7 +340,7 @@ function OptionButton({
   disabled,
   onClick,
 }: {
-  option: LoginOption;
+  option: LoginChoice;
   disabled: boolean;
   onClick: () => void;
 }) {
@@ -359,7 +364,7 @@ function RememberedMethod({
   busy,
   retry,
 }: {
-  option: LoginOption;
+  option: LoginChoice;
   busy: boolean;
   retry: (() => void) | null;
 }) {

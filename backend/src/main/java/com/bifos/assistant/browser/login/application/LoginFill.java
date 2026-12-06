@@ -37,7 +37,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class LoginFill {
 
-    private static final Set<String> CODE_TYPES = Set.of("", "text", "number", "tel");
+    static final Set<String> CODE_TYPES = Set.of("", "text", "number", "tel");
 
     private final BrowserLoginDriver driver;
     private final BrowserSiteBlocks sites;
@@ -83,7 +83,8 @@ public class LoginFill {
         LoginForm.Progress before = entry.progress;
         LoginForm.Progress progress = driver.progress(entry.userId, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
         Judged current = new Judged(form.step(progress), form, progress);
-        Optional<Picks> picks = picks(entry.shown, digest).or(() -> judging.now(entry, digest).flatMap(result -> picks(result, digest)));
+        Optional<Picks> picks = picks(entry.shown, digest, values.fields()).or(() -> judging.now(entry, digest).flatMap(result -> picks(result, digest,
+            values.fields())));
         if (picks.isEmpty() || !picks.get().fields().keySet().equals(values.fields()) || !allowed(entry, tab, digest, picks.get())) {
             return current;
         }
@@ -103,7 +104,9 @@ public class LoginFill {
             clear(connection, filled);
             throw ex;
         }
-        LoginStep submitted = picks.get().fields().containsKey("code") ? LoginStep.CODE : LoginStep.CREDENTIALS;
+        // 아이디나 비밀번호를 넣었으면 계정 제출이고, 한 번 쓰는 값만 넣었으면 2단계 인증 제출이다
+        boolean account = picks.get().fields().containsKey("username") || picks.get().fields().containsKey("password");
+        LoginStep submitted = account ? LoginStep.CREDENTIALS : LoginStep.CODE;
         LoginForm.Progress after = driver.progress(entry.userId, tab.loginHost(), Optional.of(submitted), form.timeOrigin(), picks.get().fields().keySet());
         Judged judged = driver.await(connection, after, form.timeOrigin());
         if (judged.step() != LoginStep.DONE && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
@@ -117,7 +120,7 @@ public class LoginFill {
      * 판단이 고른 칸과 제출 단추를 지금 화면의 요소로 찾는다. 판단한 문서와 같은 문서면 같은 번호의 같은 서명 요소, 주소만 같으면 서명이 하나만 맞는 요소다.
      * 칸 하나라도 찾지 못하면 빈 값이고, 제출 단추는 찾지 못하면 없는 것으로 둔다.
      */
-    private static Optional<Picks> picks(JudgeSlot.Result result, LoginScreenDigest digest) {
+    private static Optional<Picks> picks(JudgeSlot.Result result, LoginScreenDigest digest, Set<String> sent) {
         LoginJudgment judgment = result.judgment();
         if (judgment == null || !judgment.login()) {
             return Optional.empty();
@@ -126,8 +129,16 @@ public class LoginFill {
         if (judgment.stage() == JudgeStage.CREDENTIALS || judgment.stage() == JudgeStage.WRONG) {
             Optional.ofNullable(judgment.username()).ifPresent(n -> chosen.put("username", n));
             Optional.ofNullable(judgment.password()).ifPresent(n -> chosen.put("password", n));
+            // 멈춘 탭에서 판단한 카드는 그림 글자 칸을 보이지 않는다. 카드가 그림 글자를 보냈을 때만 함께 넣는다
+            if (judgment.captcha() != null && sent.contains("captcha") && !chosen.isEmpty()) {
+                chosen.put("captcha", judgment.captcha().field());
+            }
         } else if (judgment.stage() == JudgeStage.CODE && judgment.code() != null) {
             chosen.put("code", judgment.code());
+        } else if (judgment.stage() == JudgeStage.QUESTION && judgment.answer() != null) {
+            chosen.put("answer", judgment.answer());
+        } else if (judgment.stage() == JudgeStage.CAPTCHA && judgment.captcha() != null) {
+            chosen.put("captcha", judgment.captcha().field());
         }
         LoginScreenDigest judged = result.digest();
         if (chosen.isEmpty() || !judged.url().equals(digest.url())) {
@@ -171,11 +182,20 @@ public class LoginFill {
             return switch (field.getKey()) {
                 case "password" -> element.password() && digest.passwords() == 1;
                 case "username" -> element.textInput() && digest.passwords() <= 1;
-                case "code" -> element.tag().equals("input") && CODE_TYPES.contains(element.type()) && entry.progress.submitted().isPresent()
-                    && digest.passwords() == 0;
+                case "code", "answer" -> oneTime(entry, digest, element);
+                // 아이디, 비밀번호와 함께 넣는 그림 글자는 그 칸들의 경계를 따르고, 그림 글자만이면 인증번호와 같은 경계다
+                case "captcha" -> picks.fields().containsKey("password") || picks.fields().containsKey("username")
+                    ? element.tag().equals("input") && CODE_TYPES.contains(element.type())
+                    : oneTime(entry, digest, element);
                 default -> false;
             };
         });
+    }
+
+
+    /** 인증번호, 보안 질문의 답, 그림 글자만 넣는 칸의 경계다. 그 흐름에서 우리가 제출한 뒤이고 보이는 비밀번호 칸이 없는 문서의 글자 칸이다. */
+    private static boolean oneTime(LoginEntry entry, LoginScreenDigest digest, LoginScreenDigest.Element element) {
+        return element.tag().equals("input") && CODE_TYPES.contains(element.type()) && entry.progress.submitted().isPresent() && digest.passwords() == 0;
     }
 
 

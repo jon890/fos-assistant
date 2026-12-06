@@ -48,7 +48,8 @@ final class LoginJudgmentReader {
         USERNAME,
         PASSWORD,
         CODE,
-        PRESS
+        PRESS,
+        IMAGE
     }
 
 
@@ -102,12 +103,22 @@ final class LoginJudgmentReader {
             shown = new LoginJudgment.Consent(screen.texts(consent.path("items"), Integer.MAX_VALUE),
                 screen.optionalElement(consent.path("allow"), Use.PRESS));
         }
+        JsonNode captcha = root.path("captcha");
+        LoginJudgment.Captcha picture = null;
+        if (!captcha.isNull() && !captcha.isMissingNode()) {
+            if (!captcha.isObject()) {
+                throw new Rejected();
+            }
+            picture = new LoginJudgment.Captcha(screen.element(captcha.path("image"), Use.IMAGE), screen.element(captcha.path("field"), Use.CODE),
+                screen.optionalElement(captcha.path("refresh"), Use.PRESS));
+        }
         return new LoginJudgment(true, stage, screen.optionalElement(root.path("username"), Use.USERNAME),
             screen.optionalElement(root.path("password"), Use.PASSWORD), screen.optionalElement(root.path("submit"), Use.PRESS), cut(providers, MAX_PROVIDERS),
             screen.optionalElement(root.path("code"), Use.CODE), screen.elements(root.path("codeRequests"), Use.PRESS, MAX_CODE_REQUESTS),
             screen.texts(root.path("guide"), MAX_GUIDE), seconds(root.path("remainingSeconds")), flag(root.path("expired")),
             buttons(root.path("buttons"), screen), screen.optionalElement(root.path("resend"), Use.PRESS),
-            screen.optionalText(root.path("error")), shown, screen.elements(root.path("accounts"), Use.PRESS, MAX_ACCOUNTS), flag(root.path("blocked")));
+            screen.optionalText(root.path("error")), shown, screen.elements(root.path("accounts"), Use.PRESS, MAX_ACCOUNTS), flag(root.path("blocked")),
+            screen.optionalText(root.path("question")), screen.optionalElement(root.path("answer"), Use.CODE), picture);
     }
 
 
@@ -269,6 +280,7 @@ final class LoginJudgmentReader {
                 case USERNAME -> input && TEXT_INPUTS.contains(element.type());
                 case PASSWORD -> input && element.type().equals("password");
                 case CODE -> input && CODE_INPUTS.contains(element.type());
+                case IMAGE -> element.image();
                 case PRESS -> element.tag().equals("button") || element.tag().equals("a") || (input && BUTTON_INPUTS.contains(element.type()))
                     || element.role().equals("button") || element.role().equals("link");
             };

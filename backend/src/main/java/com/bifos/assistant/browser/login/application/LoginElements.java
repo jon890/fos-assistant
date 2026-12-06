@@ -24,6 +24,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class LoginElements {
 
+    /** 잘라 낸 그림의 base64 글자 상한이다. 넘으면 그림이 아닌 큰 영역으로 보고 보내지 않는다. */
+    static final int MAX_PICTURE = 200_000;
+
     private final BrowserLoginDriver driver;
     private final BrowserHumanHold humans;
     private final BrowserLoginHold loginHold;
@@ -49,6 +52,28 @@ public class LoginElements {
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
             return driver.onTab(userId, tab.tab(), connection -> click(connection, origin, element)).orElse(false);
         }
+    }
+
+
+    /**
+     * 그 문서({@code origin})의 그림 요소를 잘라 PNG data URL 로 돌려준다. 그림 글자 보안문자를 카드 응답에만 보낼 때 쓴다. 문서가 바뀌었거나, 그림이
+     * 아니거나, 화면 넓이의 절반 이상이면 빈 값이다. 그림은 진행 기록과 로그에 두지 않는다(설계 DECISION52).
+     *
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     */
+    public Optional<String> capture(Long userId, String tab, double origin, LoginScreenDigest.Element element) {
+        requireNotHeld(userId);
+        return driver.onTab(userId, tab, connection -> {
+            LoginScreenScript.Box box = LoginScreenScript.box(
+                BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.box(origin, element)));
+            if (!box.small()) {
+                return null;
+            }
+            Map<String, Object> clip = Map.of("x", box.x(), "y", box.y(), "width", box.width(), "height", box.height(), "scale", 1);
+            String data = connection.send("Page.captureScreenshot", Map.of("format", "png", "clip", clip, "captureBeyondViewport", false)).join()
+                .path("data").asString("");
+            return data.isEmpty() || data.length() > MAX_PICTURE ? null : "data:image/png;base64," + data;
+        });
     }
 
 

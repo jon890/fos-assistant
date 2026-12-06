@@ -23,7 +23,8 @@ final class LoginScreenScript {
 
     private static final int MAX_TEXTS = 150;
     private static final int TEXT_LENGTH = 200;
-    private static final int MAX_ELEMENTS = 200;
+    /** 요소 200개와 그림 20개다. */
+    private static final int MAX_ELEMENTS = 220;
     private static final int ELEMENT_LABEL = 80;
     private static final int MAX_FRAMES = 10;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -60,6 +61,12 @@ final class LoginScreenScript {
     /** 같은 문서의 같은 번호와 서명인 입력 칸에 넣은 표시를 남기고 초점을 주는 식이다. */
     static String focus(double origin, LoginScreenDigest.Element element) {
         return command(at("focus", origin, element));
+    }
+
+
+    /** 같은 문서의 같은 번호와 서명인 그림 요소를 화면 안으로 옮기고 문서 기준 좌표와 크기를 돌려주는 식이다. */
+    static String box(double origin, LoginScreenDigest.Element element) {
+        return command(at("box", origin, element));
     }
 
 
@@ -124,6 +131,25 @@ final class LoginScreenScript {
         JsonNode value = LoginFormScript.value(result);
         boolean ok = value.path("top").asBoolean(false) && value.path("ok").asBoolean(false);
         return new Located(ok && value.path("x").isNumber() && value.path("y").isNumber(), value.path("x").asDouble(), value.path("y").asDouble());
+    }
+
+
+    /** 그림 요소의 문서 기준 좌표와 크기, 화면 크기다. 그림이 아니거나 문서가 바뀌었으면 {@code ok} 가 아니다. */
+    record Box(boolean ok, double x, double y, double width, double height, double viewWidth, double viewHeight) {
+
+        /** 화면 넓이의 절반보다 작은 그림인가. 크면 그림이 아닌 화면 전체를 보낼 수 있어 자르지 않는다(설계 DECISION52). */
+        boolean small() {
+            return ok && width > 0 && height > 0 && width * height < viewWidth * viewHeight / 2;
+        }
+    }
+
+
+    /** 그림 위치 식의 답을 읽는다. */
+    static Box box(JsonNode result) {
+        JsonNode value = LoginFormScript.value(result);
+        boolean ok = value.path("top").asBoolean(false) && value.path("ok").asBoolean(false) && value.path("width").isNumber();
+        return new Box(ok, value.path("x").asDouble(), value.path("y").asDouble(), value.path("width").asDouble(), value.path("height").asDouble(),
+            value.path("viewWidth").asDouble(), value.path("viewHeight").asDouble());
     }
 
 

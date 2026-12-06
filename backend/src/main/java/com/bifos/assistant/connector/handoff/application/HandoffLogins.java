@@ -114,10 +114,10 @@ public class HandoffLogins {
 
 
     /** 카드에서 고른 간편 로그인 단추를 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
-    public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String label) {
+    public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String choiceId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
         turns.touched(opened);
-        return card(user, handoffId, () -> providers.method(user.id(), handoffId, opened.handoff().tab(), label));
+        return card(user, handoffId, () -> providers.method(user.id(), handoffId, opened.handoff().tab(), choiceId));
     }
 
 
