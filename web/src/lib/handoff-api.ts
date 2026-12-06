@@ -5,6 +5,7 @@ import type {
   HandoffOutcome,
 } from "@/lib/handoff";
 import type { TaskCards, TaskStop } from "@/lib/task-card";
+import type { SubtaskResult } from "@/lib/work-card";
 
 /** 그 대화의 열린 화면 넘기기를 읽는다. */
 export const readHandoffs = (conversationId: string) =>
@@ -41,4 +42,25 @@ export const stopWork = (conversationId: string, workId: number) =>
   callConnectorApi<TaskStop>(
     `/api/chat/conversations/${conversationId}/works/${workId}/stop`,
     { method: "POST" },
+  );
+
+/** 큰 작업 카드의 줄 하나와 그 뒤에 이어지는 줄을 그만둔다. 답은 `TaskStop` 이고 카드는 그만둔 뒤의 그 일 카드다. */
+export const stopSubtask = (
+  conversationId: string,
+  workId: number,
+  subtaskId: number,
+) =>
+  callConnectorApi<TaskStop>(
+    `/api/chat/conversations/${conversationId}/works/${workId}/subtasks/${subtaskId}/stop`,
+    { method: "POST" },
+  );
+
+/** 큰 작업 카드 줄 하나의 결과 글을 읽는다. 결과가 아직 없으면 글이 null 이다. */
+export const readSubtaskResult = (
+  conversationId: string,
+  workId: number,
+  subtaskId: number,
+) =>
+  callConnectorApi<SubtaskResult>(
+    `/api/chat/conversations/${conversationId}/works/${workId}/subtasks/${subtaskId}/result`,
   );
