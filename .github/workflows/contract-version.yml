@@ -1,0 +1,76 @@
+name: 계약 버전
+
+# main 에 계약 변경 조각이 들어오면 버전 PR 하나로 모은다.
+# 브랜치 contract-version 은 이 봇만 쓰고, 돌 때마다 main 에서 다시 만든다.
+# 설계는 docs/features/platform/api-contracts/design.md 의 버전과 변경 기록 절이 갖는다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "contracts/changes/**"
+      - ".github/workflows/contract-version.yml"
+  workflow_dispatch:
+
+# 쓰기는 App 토큰만 한다. 기본 GITHUB_TOKEN 으로 push 하면 다른 workflow 가 깨우지 않는다.
+permissions:
+  contents: read
+
+# 계약 PR 이 연달아 머지돼도 버전 PR 하나에 모이도록 한 그룹에서 차례로 돈다.
+concurrency:
+  group: contract-version
+  cancel-in-progress: false
+
+jobs:
+  version-pr:
+    name: contract-version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: 남은 조각 확인
+        id: pending
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch -q origin main
+          pending=$(git ls-tree -r --name-only origin/main -- contracts/changes)
+          if [ -n "$pending" ]; then
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+            echo "남은 변경 조각이 없어 버전 PR 을 열지 않는다."
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.pending.outputs.pending == 'true'
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: App 토큰
+        id: app-token
+        if: steps.pending.outputs.pending == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.CONTRACT_BOT_APP_ID }}
+          private-key: ${{ secrets.CONTRACT_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: 조각을 버전 PR 로 반영
+        if: steps.pending.outputs.pending == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          login="${APP_SLUG}[bot]"
+          user_id=$(gh api "users/${login}" --jq .id)
+          git config user.name "$login"
+          git config user.email "${user_id}+${login}@users.noreply.github.com"
+          basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::${basic}"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic ${basic}"
+          bash scripts/contracts/publish-version.sh

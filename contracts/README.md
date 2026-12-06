@@ -71,11 +71,12 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 
 - 계약 버전은 `control-plane/openapi.yaml` 의 `info.version` 이고 MAJOR.MINOR.PATCH 다. 첫 계약은 1.0.0 이다.
 - `info.description` 맨 위에 `X.Y.Z 은 …` 기록 줄이 새것이 위로 쌓인다.
-- PR 은 버전 줄과 기록 줄을 직접 고치지 않는다. 대신 `changes/<이름>.<등급>.md` 를 더한다. 이름은 브랜치 이름에서 `jon890/` 을 뺀 슬러그이고, 본문은 기록 줄 문장이다.
+- PR 은 버전 줄과 기록 줄을 직접 고치지 않는다. 대신 `changes/<이름>.<등급>.md` 를 더한다. 이름은 브랜치 이름에서 `jon890/` 을 뺀 슬러그이고, 본문은 기록 줄에 들어갈 한 줄 문장이다. 진입 파일의 `description: |` 자리는 그대로 둔다.
 - 계약(`control-plane/`)을 바꾼 PR 은 새 조각이 있어야 하고, 조각만 더하고 계약을 바꾸지 않은 PR 은 실패한다. 설명만 바꿔도 조각을 더한다.
 - 조각은 더하기만 한다. 이미 main 에 있는 조각을 지우거나 고치면 실패한다.
 - 검사는 CI 의 `unit` 잡이 `scripts/contracts/changes.ts check` 로 돌린다.
-- 조각을 버전과 기록 줄로 바꾸는 버전 봇은 후속 PR 이 더한다.
+- main 에 조각이 들어오면 `contract-version` workflow 가 조각을 들어온 순서대로 버전과 기록 줄에 반영하고, 조각을 지운 버전 PR 을 연다. 버전 PR 의 head 브랜치는 `contract-version` 이고, 작성자는 저장소 변수 `CONTRACT_BOT_LOGIN` 의 봇 계정이다. 둘 중 하나만 맞으면 실패다.
+- 버전 PR 의 변경은 그 base 에서 `scripts/contracts/changes.ts apply` 를 돌린 결과와 같아야 한다. 계약 본문이나 다른 파일을 함께 바꾸면 실패다.
 
 ### 등급 기준
 
