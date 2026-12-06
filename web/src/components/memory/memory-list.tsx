@@ -13,8 +13,7 @@ import {
 } from "@/lib/memory-document";
 import { DocumentSection } from "./document-section";
 import { MEMORY_MANUAL_CREATE } from "@/lib/memory-features";
-import type { ProvenanceMark } from "@/lib/memory-provenance";
-import type { MemorySourceFields } from "@/lib/memory-source";
+import type { components } from "@/lib/contracts/generated/control-plane";
 import {
   MEMORY_FILTERS,
   MemoryFilterBar,
@@ -30,27 +29,7 @@ import { MemoryReviewSection } from "./memory-review-section";
 import { MemoryTabs, type MemoryTab } from "./memory-tabs";
 import { useMemoryFocus } from "./use-memory-focus";
 
-export type Memory = MemorySourceFields & {
-  id: number;
-  scope: "USER" | "GROUP";
-  ownerUserId: number | null;
-  title: string;
-  /** 풀지 못한 기억은 빈 글이다. */
-  content: string;
-  alwaysInject: boolean;
-  /** 정비가 자동으로 보관해도 된다고 허락한 기억이다. 서버가 보내지 않으면 허락하지 않은 것으로 본다. */
-  archivable?: boolean;
-  documentProposal?: "NEW" | "UPDATE" | "ARCHIVE" | null;
-  proposedDocumentTargetId?: number | null;
-  status: "PROPOSED" | "ACCEPTED" | "REJECTED";
-  /** 서버가 이 줄을 풀지 못했다. 제목은 「읽지 못함」, 본문은 빈 글이다 */
-  unreadable?: boolean;
-  omittedFromContext?: boolean;
-  /** 어디서 알았는지의 표시다. 서버가 보내지 않으면 표시가 없는 것으로 본다. */
-  provenance?: ProvenanceMark[];
-  createdAt?: string;
-  updatedAt?: string;
-};
+export type Memory = components["schemas"]["MemoryView"];
 
 /** 바뀐 시각이 최근인 것부터 둔다. 시각이 없으면 나중에 만든 것부터 둔다. */
 function byRecent(left: Memory, right: Memory): number {
@@ -70,9 +49,9 @@ export function MemoryList({
   initialDocuments,
   collections,
 }: {
-  initialMemories: Memory[];
+  initialMemories: readonly Memory[];
   /** 확인할 정비 후보다. 읽지 못했으면 빈 목록이다. */
-  initialCandidates?: MaintenanceCandidate[];
+  initialCandidates?: readonly MaintenanceCandidate[];
   /** 주소의 `memory` 값이다. 그 줄을 펼치고 스크롤한다. */
   focusMemoryId?: number;
   isAdmin: boolean;
@@ -80,8 +59,8 @@ export function MemoryList({
   /** 서버가 목록을 읽은 시각이다. 서버와 브라우저가 같은 상대 시각을 그리도록 지금 시각 대신 쓴다 */
   readAt: string;
   /** 문서 목록을 읽지 못했으면 문서 탭을 보이지 않는다. */
-  initialDocuments?: MemoryDocument[];
-  collections: MemoryCollectionOption[];
+  initialDocuments?: readonly MemoryDocument[];
+  collections: readonly MemoryCollectionOption[];
 }) {
   const [documents, setDocuments] = useState(initialDocuments);
   const [openDocumentId, setOpenDocumentId] = useState<number | null>(null);
@@ -119,9 +98,11 @@ export function MemoryList({
       fetchMaintenanceCandidates().catch(() => null),
     ]);
     if (candidateResponse?.ok)
-      setCandidates((await candidateResponse.json()) as MaintenanceCandidate[]);
+      setCandidates(
+        (await candidateResponse.json()) as readonly MaintenanceCandidate[],
+      );
     if (response.ok) {
-      const next = (await response.json()) as Memory[];
+      const next = (await response.json()) as readonly Memory[];
       setMemories(next);
       window.dispatchEvent(
         new CustomEvent("memory-proposal-count", {

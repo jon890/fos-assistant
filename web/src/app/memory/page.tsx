@@ -1,15 +1,10 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import {
-  type MemoryCollectionOption,
-  type MemoryDocument,
-} from "@/lib/memory-document";
-import { MemoryList, type Memory } from "@/components/memory/memory-list";
+import { MemoryList } from "@/components/memory/memory-list";
 import { PageFrame } from "@/components/ui/page-frame";
 import { LoadFailure } from "@/components/ui/page-state";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { warnControlPlane } from "@/lib/control-plane-log";
-import type { MaintenanceCandidate } from "@/lib/memory-maintenance-api";
 import { readMe } from "@/lib/me";
 import { PAGE_HEADS } from "@/lib/page-head";
 
@@ -22,13 +17,11 @@ export default async function MemoryPage({
   if (!session?.user?.email) redirect("/signin");
   const { memory } = await searchParams;
   const [result, documents, collections, me, candidates] = await Promise.all([
-    callControlPlane<Memory[]>("/api/v1/memories"),
-    callControlPlane<MemoryDocument[]>("/api/v1/memory-documents"),
-    callControlPlane<MemoryCollectionOption[]>("/api/v1/memory-collections"),
+    callContract("get", "/api/v1/memories"),
+    callContract("get", "/api/v1/memory-documents"),
+    callContract("get", "/api/v1/memory-collections"),
     readMe(),
-    callControlPlane<MaintenanceCandidate[]>(
-      "/api/v1/memory/maintenance-candidates",
-    ),
+    callContract("get", "/api/v1/memory/maintenance-candidates"),
   ]);
   if (!result.ok)
     return (

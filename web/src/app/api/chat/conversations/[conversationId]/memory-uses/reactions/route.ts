@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { isConversationId } from "@/lib/conversation-id";
 import { readJsonBody } from "@/lib/json-body";
 
@@ -21,9 +21,10 @@ export async function POST(request: Request, { params }: Context) {
       400,
     );
   const { executionId, memoryId, reaction } = parsed.body;
-  const result = await callControlPlane(
-    `/api/v1/chat/conversations/${conversationId}/memory-uses/reactions`,
-    { method: "POST", body: { executionId, memoryId, reaction } },
+  const result = await callContract(
+    "post",
+    "/api/v1/chat/conversations/{conversationId}/memory-uses/reactions",
+    { params: { conversationId }, body: { executionId, memoryId, reaction } },
   );
   return result.ok
     ? new NextResponse(null, { status: 204 })
