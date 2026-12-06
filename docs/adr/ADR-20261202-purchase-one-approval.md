@@ -4,11 +4,13 @@
 - Date: 2026-12-02
 - **decision-type**: `architecture`
 - **areas**: `security, connector, browser`
-- **현재 규칙의 원본**: 스펙 [`docs/features/connectors/purchase-flow/spec.md`](../features/connectors/purchase-flow/spec.md)(사용자 확인 2026-12-02)의 DECISION3, DECISION5, DECISION9, DECISION11, 설계 [`design.md`](../features/connectors/purchase-flow/design.md), [네이버 쇼핑 기능 파일](../features/connectors/naver-shopping/README.md)
+- **당시 규칙의 원본**: 스펙 [`docs/features/connectors/purchase-flow/spec.md`](../features/connectors/purchase-flow/spec.md)(사용자 확인 2026-12-02)의 DECISION3, DECISION5, DECISION9, DECISION11, 설계 [`design.md`](../features/connectors/purchase-flow/design.md), [네이버 쇼핑 기능 파일](../features/connectors/naver-shopping/README.md)
 - 개정 2026-12-04: 결제수단은 주문서를 채운 뒤 사람에게 카드로 허락받는다(스펙 DECISION22). 플러그인이 허락한 포인트 금액과 결제수단을 주문서에 넣고 다시 읽어 맞을 때만 결제 단추를 누른다. 승인 금액과 비교하는 값은 포인트를 쓰기 전 주문 금액이다(스펙 DECISION26). 사람이 누르는 것은 판매처 단추, 결제수단, 결제 비밀번호 셋이 된다. 포인트로 전액을 내는 조합은 비밀번호 화면이 뜨지 않을 수 있어 플러그인이 결제 단추를 누르지 않고 사람에게 넘긴다(스펙 DECISION28). "결정" 의 안전 조건 표와 "결과" 가 바뀐다
 - [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) 의 일부를 대체한다(아래 "대체하는 부분"). [ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md) 의 "옮길 순서" 를 따른다
 
 ### 결정
+
+**대체된 부분** [ADR-20261206 / purchase-final-approval](ADR-20261206-purchase-final-approval.md)가 판매처 단추 승인, 주문서 채우기 뒤 별도 결제수단 허락, 금액이 올라갈 때만 중단하는 규칙, 포인트 전액 수동 결제 예외를 대체한다. 화면을 읽은 모델이 길을 찾고, 주문서의 범용 결제와 비밀 입력을 코드가 막는 원칙은 이어서 쓴다. 아래는 이전 결정이다.
 
 **판매처 단추 한 번이 구매 승인이다.** 공통 상품 고르기 카드의 단추를 누르면 그 순간 카드에 골라진 옵션, 수량과 서버가 다시 계산한 예상 합계가 승인 금액이 된다. 따로 뜨던 주문서 승인 카드와 결제 카드는 없다.
 
@@ -26,7 +28,7 @@
 
 ### 대체하는 부분
 
-ADR-20261113 / purchase-checkout 의 아래 결정을 대체한다. 나머지(금융 승인 틀에 위험도 `PURCHASE` 와 주문서 종류 `CHECKOUT` 으로 얹음, 결제 직전 1원 비교, 결과 불명, 사람이 연 대화에서만 시작)는 그대로다.
+[ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) 의 아래 결정을 대체한다. 나머지(금융 승인 틀에 위험도 `PURCHASE` 와 주문서 종류 `CHECKOUT` 으로 얹음, 결제 직전 1원 비교, 결과 불명, 사람이 연 대화에서만 시작)는 그대로다.
 
 - "사람이 매번 승인한 주문서까지만 채운다. 결제 단추는 누르지 않는다" 를 이 결정의 "판매처 단추 한 번" 과 "결제 단추는 플러그인이 누른다" 가 대체한다
 - "승인 카드" 행을 공통 상품 고르기 카드가 대체한다. 카드의 금액은 지금처럼 서버가 상품 화면을 다시 읽은 값이다
@@ -34,13 +36,13 @@ ADR-20261113 / purchase-checkout 의 아래 결정을 대체한다. 나머지(�
 
 ### 맥락
 
-- 2026-12-02 실제 대화에서 플러그인이 정해 둔 순서로 누르는 채우기가 좁은 화면의 "구매하기" 단추를 찾지 못해 멈췄다. 사이트 화면 구조를 코드로 계속 맞추지 않는다는 ADR-20261129 의 방향과 같은 문제다
+- 2026-12-02 실제 대화에서 플러그인이 정해 둔 순서로 누르는 채우기가 좁은 화면의 "구매하기" 단추를 찾지 못해 멈췄다. 사이트 화면 구조를 코드로 계속 맞추지 않는다는 [ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md) 의 방향과 같은 문제다
 - 범용 조작은 "구매하기" 같은 단추를 사람 몫으로 보고 누르지 않으며, 조작마다 승인 카드를 띄운다. 그대로 쓰면 승인 하나에 카드가 여러 번 뜬다
 - 결제는 결제 비밀번호가 사람의 마지막 확인이고, 금액 비교가 코드에 남는다. 사람이 누르는 것이 세 번(주문서 승인, 결제 카드, 비밀번호)에서 두 번(판매처, 비밀번호)으로 준다(스펙 DECISION3). 2026-12-04 개정으로 결제수단 카드가 더해져 다시 셋(판매처, 결제수단, 비밀번호)이다
 
 ### 대안 기각
 
-- **플러그인이 계속 순서대로 누르고 깨질 때마다 선택자를 고친다**: ADR-20261129 가 버린 길이다. 고치는 동안 구매가 멈춘다
+- **플러그인이 계속 순서대로 누르고 깨질 때마다 선택자를 고친다**: [ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md) 가 버린 길이다. 고치는 동안 구매가 멈춘다
 - **비서의 조작마다 승인 카드를 띄운다**: 한 번 승인한 구매에 카드가 여러 번 떠 스펙 DECISION11 을 어긴다
 - **옵션 칩 누르기까지 Control Plane 이 값으로 막는다**: 누르기로 고르는 옵션은 화면 요소만으로 값을 알 수 없다. 주문서에서 플러그인이 맞춰 보는 쪽이 웹 글에 속은 비서도 막는다
 - **결제 카드를 따로 둔다**([대화로 하는 서비스 연결 스펙](../features/connectors/chat-service-connection/spec.md) DECISION73): 판매처 단추 뒤 금액이 같으면 두 번째 승인은 같은 금액을 다시 묻는 것이다. 금액이 크면 어느 쪽이든 멈춘다. 2026-12-04 개정의 결제수단 카드는 금액을 다시 묻는 카드가 아니라 포인트와 결제수단을 고르는 카드이고, 금액 상한은 여전히 판매처 단추가 정한다
