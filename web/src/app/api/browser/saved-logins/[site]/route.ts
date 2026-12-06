@@ -32,7 +32,7 @@ export async function PATCH(request: Request, context: Context) {
   );
 }
 
-/** 그 사이트의 아이디와 비밀번호를 지운다. 스위치와 기록은 남고 바뀐 목록이 온다. */
+/** 그 사이트의 저장한 로그인과 쿠키를 지운다. 바뀐 목록이 온다. */
 export async function DELETE(request: Request, context: Context) {
   const rejected = rejectCrossOrigin(request);
   if (rejected) return rejected;

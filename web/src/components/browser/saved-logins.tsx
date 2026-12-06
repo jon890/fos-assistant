@@ -69,7 +69,13 @@ export function SavedLogins() {
     try {
       const response = await request();
       if (response.ok) setList((await response.json()) as SavedLoginList);
-      else setError(await describeFailure(response));
+      else
+        setError(
+          await describeFailure(response, {
+            BROWSER_LOGIN_BUSY:
+              "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.",
+          }),
+        );
     } catch {
       setError(SEND_FAILED);
     }
@@ -128,7 +134,7 @@ export function SavedLogins() {
       {confirming ? (
         <DeleteBrowserDialog
           title={`${confirming.siteName} 로그인을 지울까요?`}
-          description="아이디와 비밀번호를 지워요. 다음에 로그인이 끊기면 대화에서 다시 로그인해 주세요. 기록은 90일 동안 남아요."
+          description="저장한 로그인 정보를 지우고 비서 브라우저에서 이 사이트의 쿠키를 지워요. 브라우저가 꺼져 있으면 다음에 켤 때 쿠키를 지워요."
           busy={pending === confirming.site}
           onCancel={() => setConfirming(null)}
           onConfirm={() =>

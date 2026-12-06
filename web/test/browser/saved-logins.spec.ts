@@ -188,6 +188,30 @@ test("스위치를 끈 사이트를 지우면 목록에서 빠지고 지운 로�
   await expect(deletedToggle).toBeChecked();
 });
 
+test("로그인 중이라 지우기를 거절하면 이유를 보여 주고 목록은 그대로 둔다", async ({ page }) => {
+  await fakeRoutes(page, {
+    available: true,
+    items: [item("wanted.jobs", "원티드")],
+    deleted: [],
+  });
+  await page.route("**/api/browser/saved-logins/wanted.jobs", (route) =>
+    json(route, { code: "BROWSER_LOGIN_BUSY" }, 409),
+  );
+  await page.goto("/browser");
+
+  const section = page.getByRole("region", { name: "저장한 로그인" });
+  await section.getByRole("button", { name: "원티드 로그인 지우기" }).click();
+  const dialog = page.getByRole("alertdialog");
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "DELETE" && candidate.url().endsWith("/saved-logins/wanted.jobs"),
+  );
+  await dialog.getByRole("button", { name: "지우기" }).click();
+  expect((await response).status()).toBe(409);
+  await expect(section.getByRole("alert")).toHaveText("지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.");
+  await expect(section.getByTestId("saved-login")).toContainText("원티드");
+  await expect(section.getByTestId("deleted-saved-login")).toHaveCount(0);
+});
+
 test("기능이 꺼졌거나 key 를 쓸 수 없으면 안내를 보이고 목록은 그대로 보인다", async ({
   page,
 }) => {
