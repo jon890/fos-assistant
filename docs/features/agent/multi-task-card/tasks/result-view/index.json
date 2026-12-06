@@ -1,0 +1,31 @@
+{
+  "name": "result-view",
+  "description": "큰 작업 카드 PR2-3: 맡은 에이전트의 결과 보고로 그리는 결과 보기 화면",
+  "pr_scope": "일 카드가 줄마다의 결과 보고로 머리의 일부 끝남과 지난 시간, 맨 앞, 바뀐 칸 목록, 행동 단추, 접힌 작업 과정, 줄의 결과 한 줄, 멈춘 줄의 보고 아래 카드를 그리고 함께 고치는 문서를 맞춘다.",
+  "deferred": [
+    {
+      "what": "일 카드 안 질문 카드를 그 줄의 보고 아래 자리에 그린다",
+      "why": "질문 카드 화면은 맡긴 일 질문 PR3 가 만들고, 이 PR 은 그 자리(보고 아래, 넘기기와 승인 앞)만 정한다",
+      "after": "이 PR 과 맡긴 일 질문 PR3 가운데 먼저 머지된 쪽에 맞춰 뒤 PR 이 합친다"
+    },
+    {
+      "what": "다시 돈 줄의 펼침을 표지로 비운다",
+      "why": "카드 응답의 줄에 다시 돌았다는 값(시작 시각이나 실행 번호)이 아직 없다",
+      "after": "서버 줄 응답에 그 값을 더하는 PR"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-06",
+  "spec": "docs/features/agent/multi-task-card/spec.md",
+  "design": "docs/features/agent/multi-task-card/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ11", "REQ12", "REQ13"],
+  "total_phases": 4,
+  "current_phase": 1,
+  "phases": [
+    { "number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ11", "REQ12"] },
+    { "number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ11", "REQ12"] },
+    { "number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ12", "REQ13"] },
+    { "number": 4, "file": "phase-04.md", "execution_profile": "standard", "requirements": ["REQ11", "REQ12", "REQ13"] }
+  ]
+}
