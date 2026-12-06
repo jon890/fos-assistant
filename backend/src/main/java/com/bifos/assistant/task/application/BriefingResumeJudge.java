@@ -72,7 +72,11 @@ public class BriefingResumeJudge {
 
     /** 멈춤 하나를 나눈 갈래다. */
     private enum Branch {
-        LIVE, RESEND, STOPPED, FINISHED, RUNNING
+        LIVE,
+        RESEND,
+        STOPPED,
+        FINISHED,
+        RUNNING
     }
 
 

@@ -341,9 +341,9 @@ class BriefingResumeTest {
 
     private ResumeItems.Item item() {
         return checks.findByUserIdAndTriggerAndRootExecutionId(owner.id(), CheckTrigger.BRIEFING,
-                messages.findByConversationIdOrderByIdAsc(room.id()).stream()
-                    .filter(message -> message.role() == MessageRole.ASSISTANT && message.content().contains(LABEL))
-                    .findFirst().orElseThrow().executionId())
+            messages.findByConversationIdOrderByIdAsc(room.id()).stream()
+                .filter(message -> message.role() == MessageRole.ASSISTANT && message.content().contains(LABEL))
+                .findFirst().orElseThrow().executionId())
             .orElseThrow().resumeItems().items().getFirst();
     }
 

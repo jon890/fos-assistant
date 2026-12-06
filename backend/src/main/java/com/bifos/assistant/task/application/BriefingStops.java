@@ -170,7 +170,9 @@ public class BriefingStops {
 
     /** 일의 마지막 실행 상태다. 실패했으면 그 일의 멈춤이 모두 풀리고, 아직 돌면 선택 카드가 풀린다. */
     private enum WorkRun {
-        FAILED, RUNNING, IDLE
+        FAILED,
+        RUNNING,
+        IDLE
     }
 
     /** 한 번 모으는 동안의 읽은 것이다. 트랜잭션 안에서만 쓴다. */
