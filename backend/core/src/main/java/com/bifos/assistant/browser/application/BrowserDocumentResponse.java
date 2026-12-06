@@ -97,7 +97,12 @@ final class BrowserDocumentResponse {
         while (true) {
             JsonNode chunk = command(connection, "IO.read", Map.of("handle", stream, "size", CHUNK_BYTES));
             String data = chunk.path("data").asString();
-            byte[] decoded = chunk.path("base64Encoded").asBoolean(false) ? Base64.getDecoder().decode(data) : data.getBytes(StandardCharsets.UTF_8);
+            byte[] decoded;
+            try {
+                decoded = chunk.path("base64Encoded").asBoolean(false) ? Base64.getDecoder().decode(data) : data.getBytes(StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalStateException("document stream chunk has invalid encoding");
+            }
             if (decoded.length > MAX_BODY_BYTES - bytes.size()) {
                 throw new IllegalStateException("document body too large");
             }

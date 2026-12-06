@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -127,7 +128,7 @@ class BrowserHtmlReadTest {
 
 
     @Test
-    @DisplayName("꺼진 브라우저와 사람이 쥔 브라우저, 공개 HTTPS가 아닌 주소는 탭을 열지 않는다")
+    @DisplayName("꺼진 브라우저와 사용자가 쥔 브라우저, 공개 HTTPS가 아닌 주소는 탭을 열지 않는다")
     void skipsStoppedHeldAndInvalid() {
         assertThat(subject.read(7L, URL.toString()).outcome()).isEqualTo("unavailable");
         when(tabs.running(7L)).thenReturn(Optional.of(running));
@@ -135,6 +136,25 @@ class BrowserHtmlReadTest {
         assertThat(subject.read(7L, URL.toString()).outcome()).isEqualTo("unavailable");
         assertThat(subject.read(7L, "http://shop.example.com/item").outcome()).isEqualTo("blocked");
         verifyNoInteractions(targets, connector);
+    }
+
+
+    @Test
+    @DisplayName("로그인 잠금이 걸린 브라우저에서는 탭을 열지 않는다")
+    void skipsLoginHold() {
+        when(tabs.running(7L)).thenReturn(Optional.of(running));
+        when(login.held(7L)).thenReturn(true);
+        assertThat(subject.read(7L, URL.toString()).outcome()).isEqualTo("unavailable");
+        verifyNoInteractions(targets, connector);
+    }
+
+
+    @Test
+    @DisplayName("손상된 본문은 읽기 실패로 처리하고 임시 탭을 닫는다")
+    void closesTabAfterMalformedBody() {
+        doReturn(done(Map.of("base64Encoded", true, "eof", true, "data", "invalid!"))).when(connection).send(eq("IO.read"), any());
+        assertThatThrownBy(() -> subject.readInTab(running, URL)).isInstanceOf(IllegalStateException.class);
+        verify(targets).close(CDP, TAB);
     }
 
 

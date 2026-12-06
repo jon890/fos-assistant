@@ -144,6 +144,14 @@ class ProductPageReadersTest(PluginFixture):
                 self.assertEqual(self.read()[1]["provider"], "jina")
         self.assertEqual([call[1] for call in self.calls], [JINA, JINA])
 
+    def test_browser_does_not_run_when_only_one_free_provider_is_configured(self):
+        with patch.dict(os.environ, {self.tool.PROVIDER_SETTING: "jina"}):
+            self.responses.append(TimeoutError(PAGE))
+            result, metric = self.read(CTX)
+        self.assertEqual(result["error_type"], "product_page_jina_timeout")
+        self.assertEqual(metric["attempts"], [{"provider": "jina", "outcome": "timeout"}])
+        self.assertEqual([call[1] for call in self.calls], [JINA])
+
     def test_origin_4xx_ends_the_read_even_if_another_provider_is_configured(self):
         for order, response, code in [("firecrawl,jina", self.firecrawl(status=429), "firecrawl_origin_429"),
                                       ("jina,firecrawl", self.jina(warning=f"Target URL returned error 404: {PAGE}"),
