@@ -40,6 +40,27 @@ class HermesRunEventStreamTest {
 
 
     @Test
+    @DisplayName("기억 지우기 도구는 일반 이름과 MCP 이름의 시작 완료 실패 사건에 인자와 결과를 남기지 않고 오류 글도 남기지 않는다")
+    void hidesMemoryForgetContentInEveryEvent() {
+        var mapper = JsonMapper.builder().build();
+        String marker = "SYNTHETIC_REMAINING_CONTENT_4471";
+        for (String tool : List.of("memory_forget", "mcp__fos_assistant__memory_forget")) {
+            for (String event : List.of("tool.started", "tool.completed", "tool.failed")) {
+                for (String field : List.of("preview", "detail", "result")) {
+                    var root = mapper.createObjectNode().put("event", event).put("tool", tool).put(field, marker);
+                    HermesRunEvent parsed = HermesRunEventStream.toRunEvent(root);
+                    assertThat(parsed.toolName()).isEqualTo(tool);
+                    assertThat(parsed.toString()).doesNotContain(marker);
+                    assertThat(mapper.writeValueAsString(parsed)).doesNotContain(marker);
+                }
+            }
+        }
+        assertThat(WithheldToolContent.remembers("mcp__fos_assistant__memory_forget")).isTrue();
+        assertThat(WithheldToolContent.withholdsErrorText("memory_forget")).isTrue();
+    }
+
+
+    @Test
     @DisplayName("관찰 도구의 모든 사건 본문 칸은 root와 data에서 수집 전에 두 필드를 비운다")
     void suppressesBothObservationFieldsBeforeCreatingRunEvent() {
         var mapper = JsonMapper.builder().build();
@@ -87,6 +108,26 @@ class HermesRunEventStreamTest {
         }
         assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__browser_tabs")).isTrue();
         assertThat(WithheldToolContent.withholdsErrorText("browser_tab_closer")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("맡은 에이전트의 보고 도구와 그 MCP 별칭은 시작과 끝 사건 모두 칸 값을 남기지 않는다")
+    void suppressesReportToolContent() {
+        var mapper = JsonMapper.builder().build();
+        String marker = "dad.kim@example.com";
+        for (String tool : List.of("agent_report", "mcp__fos_assistant__agent_report")) {
+            for (String event : List.of("tool.started", "tool.completed", "tool.failed")) {
+                for (String field : List.of("preview", "detail", "result")) {
+                    var root = mapper.createObjectNode().put("event", event).put("tool", tool).put(field, marker);
+                    HermesRunEvent parsed = HermesRunEventStream.toRunEvent(root, ToolDetailScope.NONE);
+                    assertThat(parsed.detail()).as(tool + " " + event + " " + field).isNull();
+                    assertThat(mapper.writeValueAsString(parsed)).doesNotContain(marker);
+                }
+            }
+        }
+        assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__agent_report")).isTrue();
+        assertThat(WithheldToolContent.withholdsErrorText("agent_reporter")).isFalse();
     }
 
 

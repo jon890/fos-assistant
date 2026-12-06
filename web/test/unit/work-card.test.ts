@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { safeTaskCards, type TaskCard } from "../../src/lib/task-card.ts";
+import {
+  cardNeedsCount,
+  isMultiWork,
+  safeSubtaskLines,
+  safeSubtaskResult,
+  subtaskOpen,
+  subtaskStateText,
+  workCardName,
+  workCountText,
+  workStateText,
+  type SubtaskLine,
+  type SubtaskLineState,
+} from "../../src/lib/work-card.ts";
+
+/** 큰 작업 카드의 줄 값과 셈을 본다(docs/features/agent/multi-task-card/spec.md 의 「요구사항과 인수 조건」 의 줄 상태 표, REQ5, REQ9, DECISION53). */
+
+function line(subtaskId: number, state: SubtaskLineState, extra: Partial<SubtaskLine> = {}): SubtaskLine {
+  return {
+    subtaskId,
+    name: `줄 ${subtaskId}`,
+    agent: null,
+    state,
+    progress: null,
+    handoffIds: [],
+    approvalIds: [],
+    report: null,
+    stepCount: 0,
+    ...extra,
+  };
+}
+
+function card(state: TaskCard["state"], subtasks: SubtaskLine[]): Pick<TaskCard, "state" | "subtasks"> {
+  return { state, subtasks };
+}
+
+test("카드 응답의 줄과 일 이름을 읽고 모양이 틀린 줄은 버린다", () => {
+  const { cards } = safeTaskCards({
+    cards: [
+      {
+        taskId: null,
+        workId: 7,
+        answerExecutionId: 3,
+        state: "RUNNING",
+        startedAt: "2026-12-06T00:00:00Z",
+        workTitle: " 이번 달 가계부 정리 ",
+        subtasks: [
+          {
+            subtaskId: 1,
+            name: "올리브영 조회",
+            agent: { code: "shopping", name: "쇼핑 담당", icon: null, color: null },
+            state: "RUNNING",
+            progress: { text: "결제 내역을 읽고 있어요", toolName: null },
+            handoffIds: ["h1", 3],
+            approvalIds: [],
+          },
+          { subtaskId: 2, name: "쿠팡 조회", state: "MYSTERY" },
+          { name: "번호 없음", state: "QUEUED" },
+        ],
+      },
+    ],
+  });
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].workTitle, "이번 달 가계부 정리");
+  assert.deepEqual(
+    cards[0].subtasks.map((row) => [row.subtaskId, row.name, row.state, row.handoffIds]),
+    [[1, "올리브영 조회", "RUNNING", ["h1"]]],
+  );
+  assert.equal(cards[0].subtasks[0].progress?.text, "결제 내역을 읽고 있어요");
+  // 옛 서버 응답처럼 칸이 없으면 줄은 비고 일 이름은 null 이다.
+  const old = safeTaskCards({
+    cards: [{ taskId: 9, answerExecutionId: 3, state: "RUNNING", startedAt: "2026-12-06T00:00:00Z" }],
+  }).cards[0];
+  assert.deepEqual(old.subtasks, []);
+  assert.equal(old.workTitle, null);
+  assert.equal(old.partial, false);
+  assert.equal(safeSubtaskLines("x").length, 0);
+  // 보고와 조작 수가 없는 줄은 보고 없는 줄이고 조작 수는 0 이다.
+  assert.equal(cards[0].subtasks[0].report, null);
+  assert.equal(cards[0].subtasks[0].stepCount, 0);
+});
+
+test("줄의 보고와 조작 수, 카드의 일부 끝남을 읽고, 일부 끝남은 끝난 카드에만 「일부 끝남」 이다", () => {
+  const { cards } = safeTaskCards({
+    cards: [
+      {
+        taskId: null,
+        workId: 7,
+        answerExecutionId: 3,
+        state: "SUCCEEDED",
+        startedAt: "2026-12-06T00:00:00Z",
+        partial: true,
+        subtasks: [
+          {
+            subtaskId: 1,
+            name: "LinkedIn 프로필 갱신",
+            state: "SUCCEEDED",
+            report: { kind: "profile", summary: "헤드라인을 바꿨어요", fields: [{ name: "소개", state: "waiting" }] },
+            stepCount: 12,
+          },
+          { subtaskId: 2, name: "모양이 틀린 보고", state: "SUCCEEDED", report: { fields: "x" }, stepCount: -1 },
+        ],
+      },
+    ],
+  });
+  const [card] = cards;
+  assert.equal(card.partial, true);
+  assert.equal(card.subtasks[0].report?.summary, "헤드라인을 바꿨어요");
+  assert.equal(card.subtasks[0].stepCount, 12);
+  assert.equal(card.subtasks[1].report, null);
+  assert.equal(card.subtasks[1].stepCount, 0);
+  assert.equal(workStateText(card), "일부 끝남");
+  assert.equal(workStateText({ state: "SUCCEEDED", partial: false }), "끝났어요");
+  assert.equal(workStateText({ state: "RUNNING", partial: true }), "진행 중");
+});
+
+test("줄 상태마다 스펙 표의 문구를 보인다", () => {
+  assert.equal(subtaskStateText(line(1, "RUNNING", { progress: { text: "주문 내역을 읽고 있어요", toolName: null, connector: null } })), "주문 내역을 읽고 있어요");
+  assert.equal(subtaskStateText(line(1, "RUNNING")), "진행 중이에요");
+  assert.equal(subtaskStateText(line(1, "QUEUED")), "차례를 기다려요");
+  assert.equal(subtaskStateText(line(1, "WAITING_PREVIOUS")), "앞 작업을 기다려요");
+  assert.equal(
+    subtaskStateText(line(1, "BROWSER_WAIT", { progress: { text: "브라우저 차례를 기다려요 · 앞에 1건", toolName: null, connector: null } })),
+    "브라우저 차례를 기다려요 · 앞에 1건",
+  );
+  assert.equal(subtaskStateText(line(1, "BROWSER_WAIT")), "브라우저 차례를 기다려요");
+  assert.equal(subtaskStateText(line(1, "NEEDS_ACTION")), "확인이 필요해요");
+  assert.equal(subtaskStateText(line(1, "SUCCEEDED")), "끝났어요");
+  assert.equal(subtaskStateText(line(1, "FAILED")), "실패했어요");
+  assert.equal(subtaskStateText(line(1, "SKIPPED")), "앞 작업이 실패해 하지 않았어요");
+  assert.equal(subtaskStateText(line(1, "STOPPED")), "그만뒀어요");
+  // 그만두기 단추는 끝나지 않은 줄에만 있다(REQ7).
+  assert.deepEqual(
+    (["RUNNING", "QUEUED", "WAITING_PREVIOUS", "BROWSER_WAIT", "NEEDS_ACTION", "SUCCEEDED", "FAILED", "SKIPPED", "STOPPED"] as const).filter(subtaskOpen),
+    ["RUNNING", "QUEUED", "WAITING_PREVIOUS", "BROWSER_WAIT", "NEEDS_ACTION"],
+  );
+});
+
+test("머리 셈은 진행 중이면 끝난 수, 끝난 카드에 실패가 섞였으면 실패와 못 함, 그만둠을 센다", () => {
+  assert.equal(workCountText(card("RUNNING", [line(1, "SUCCEEDED"), line(2, "RUNNING"), line(3, "WAITING_PREVIOUS")])), "3건 가운데 1건 끝남");
+  assert.equal(workCountText(card("RUNNING", [line(1, "FAILED"), line(2, "RUNNING")])), "2건 가운데 0건 끝남, 1건 실패");
+  assert.equal(
+    workCountText(card("SUCCEEDED", [line(1, "SUCCEEDED"), line(2, "SUCCEEDED"), line(3, "FAILED"), line(4, "SKIPPED")])),
+    "4건 중 1건 실패, 1건 못 함",
+  );
+  assert.equal(workCountText(card("STOPPED", [line(1, "SUCCEEDED"), line(2, "STOPPED")])), "2건 중 1건 그만둠");
+  assert.equal(workCountText(card("SUCCEEDED", [line(1, "SUCCEEDED"), line(2, "SUCCEEDED")])), "2건 가운데 2건 끝남");
+  // 줄 그만두기 뒤처럼 진행 중 카드에 그만둠, 못 함이 섞이면 끝남 셈 뒤에 붙인다.
+  assert.equal(
+    workCountText(card("NEEDS_ACTION", [line(1, "SUCCEEDED"), line(2, "STOPPED"), line(3, "NEEDS_ACTION")])),
+    "3건 가운데 1건 끝남, 1건 그만둠",
+  );
+  // 끝남이 하나도 없는 끝난 카드도 실패와 그만둠을 센다.
+  assert.equal(workCountText(card("FAILED", [line(1, "FAILED"), line(2, "FAILED")])), "2건 중 2건 실패");
+  assert.equal(workCountText(card("FAILED", [line(1, "FAILED"), line(2, "SKIPPED")])), "2건 중 1건 실패, 1건 못 함");
+});
+
+test("일 이름이 없으면 「맡긴 일」 이고 줄이 둘 이상인 일 카드만 큰 작업 카드다", () => {
+  assert.equal(workCardName({ workTitle: "이번 달 가계부 정리" }), "이번 달 가계부 정리");
+  assert.equal(workCardName({ workTitle: null }), "맡긴 일");
+  assert.equal(workCardName({ workTitle: "  " }), "맡긴 일");
+  const base = { taskId: null, workId: 7 } as TaskCard;
+  assert.equal(isMultiWork({ ...base, subtasks: [line(1, "RUNNING"), line(2, "QUEUED")] }), true);
+  assert.equal(isMultiWork({ ...base, subtasks: [line(1, "RUNNING")] }), false);
+  assert.equal(isMultiWork({ ...base, workId: null, taskId: 3, subtasks: [line(1, "RUNNING"), line(2, "QUEUED")] }), false);
+});
+
+test("확인할 일은 확인 필요 카드의 확인 필요 줄마다 세고, 줄이 없으면 카드 하나를 한 건으로 센다", () => {
+  assert.equal(cardNeedsCount(card("NEEDS_ACTION", [line(1, "NEEDS_ACTION"), line(2, "NEEDS_ACTION"), line(3, "RUNNING")])), 2);
+  assert.equal(cardNeedsCount(card("NEEDS_ACTION", [])), 1);
+  assert.equal(cardNeedsCount(card("RUNNING", [line(1, "RUNNING")])), 0);
+});
+
+test("줄 결과 답은 번호와 상태가 있어야 하고 글이 없으면 null 이다", () => {
+  assert.deepEqual(safeSubtaskResult({ subtaskId: 1, status: "SUCCEEDED", text: "쿠팡 결제 12건을 찾았어요" }), {
+    subtaskId: 1,
+    status: "SUCCEEDED",
+    text: "쿠팡 결제 12건을 찾았어요",
+  });
+  assert.deepEqual(safeSubtaskResult({ subtaskId: 1, status: "RUNNING", text: null }), { subtaskId: 1, status: "RUNNING", text: null });
+  assert.equal(safeSubtaskResult({ subtaskId: "1", status: "SUCCEEDED" }), null);
+  assert.equal(safeSubtaskResult({ subtaskId: 1, status: "SUCCEEDED", text: 3 }), null);
+});

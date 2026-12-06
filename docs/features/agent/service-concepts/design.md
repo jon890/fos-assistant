@@ -20,7 +20,7 @@
 | REQ10 | PR2. 먼저 살펴보기에서 받는 조건은 `McpController` 가 정한다. 맡긴 실행의 대화는 origin 실행에서 정하고, 에이전트는 기본 비서다 |
 | REQ11 | PR3. 아래 「PR3 할 일과 기억 도구」. `follow_up_propose` 가 `requested` 인자와 실행 출처(`McpFollowUpTools.userDirected`)로 바로 챙기는 줄(`OPEN`)과 제안(`PROPOSED`)을 나눈다. 바로 만드는 일은 `followup` 의 `FollowUpAgentRequests` 가 한다 |
 | REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호나 제목)로 찾아 끝낸다. 바로 끝내는 조건은 REQ11 과 같은 판정이다 |
-| REQ13 | PR3. `memory_forget` 은 지우지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인하면 `MemoryForgetRunner` 가 `memory` 의 `MemoryForgetting` 으로 지운다 |
+| REQ13 | PR3(2026-12-06 대체: 아래 "기억 지우기 승인 카드" 의 대체 줄). `memory_forget` 은 지우지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인하면 `MemoryForgetRunner` 가 `memory` 의 `MemoryForgetting` 으로 지운다 |
 | REQ14 | PR3. 개념 목록의 기억 줄과 할 일 줄이 화면을 설명하고 새 도구를 가리킨다. 평가 세트에 직접 처리 문항을 더한다 |
 | REQ15 | PR4. 아래 「PR4 연결 붙이기 승인 카드」. `connector_attach` 는 붙이지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `ConnectorAttachRequests` 를 `connector.action` 이 구현하고, 승인하면 `ConnectorAttachRunner` 가 화면과 같은 `ConnectorBindingService.bind` 를 부른다 |
 | REQ16 | PR4. `ConnectorAttachRequester` 가 카드를 띄우기 전에 플러그인, 에이전트의 주인과 공개 범위, 연결 상태를 보고 카드 없이 까닭과 링크를 돌려준다. 승인할 때는 화면의 붙이기 검사가 한 번 더 본다 |
@@ -192,6 +192,8 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 ### 기억 지우기 승인 카드
 
+> 2026-12-06 대체: 기억 지우기는 승인 카드 없이 바로 지운다. 지금 계약은 [기억 저장 기준 설계](../../memory/memory-capture-rules/design.md) 의 "바로 지우기와 되돌리기" 와 [기억](../../memory/memory/README.md) 의 "대화에서 기억 지우기" 가 갖는다. 아래는 카드 시절의 기록이고, 지난 카드가 카드로 보이도록 `ControlPlaneActions` 의 정책만 남았다.
+
 `memory_forget` 의 인자는 `memory_id` 하나다. 번호는 지시문의 요약 구역과 색인, `memory_search` 결과에 있다. 대상은 종류가 `MEMORY` 이고 상태가 `ACCEPTED`(알고 있는 것)나 `PROPOSED`(검토할 기억)인 항목이다. 문서와 출처 원문, 거절한 항목, 남의 항목은 없는 기억과 같은 `not_found` 다(스펙 DECISION25). 그룹 기억을 `ADMIN` 이 아닌 사용자가 청하면 카드 없이 `forbidden` 이다.
 
 승인 줄은 PR2 의 Control Plane 승인 줄과 같다(위 「지우기 승인 카드」). 다른 값만 적는다.
@@ -213,7 +215,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | 도구 | 먼저 살펴보기(사건 살펴보기 포함) |
 | --- | --- |
 | `follow_up_propose`, `follow_up_list` | 늘 받는다. 살펴보기 트리의 할 일은 `requested` 와 관계없이 제안이다 |
-| `memory_forget` | 카드만 띄우므로 늘 받는다(스펙 DECISION32) |
+| `memory_forget` | 받지 않는다. 먼저 살펴보기는 기억을 쓰지 않는다([기억 저장 기준 스펙](../../memory/memory-capture-rules/spec.md) DECISION49, ADR-20261204 / memory-auto-save). 처음에는 카드만 띄우므로 늘 받았다(스펙 DECISION32) |
 | `follow_up_done` | 바로 바꾸는 도구라 `writes_allowed` 가 참일 때만 받는다(스펙 REQ10). 받더라도 살펴보기 트리는 바로 바꾸는 실행이 아니라 상태를 바꾸지 않는다 |
 
 ## PR4 연결 붙이기 승인 카드
@@ -283,7 +285,7 @@ PR2 의 Control Plane 승인 줄과 같다(위 「지우기 승인 카드」). �
 - 배포 순서는 없다. Control Plane 만 바뀌고 Hermes 의 MCP 등록은 서버 하나라 도구가 늘어도 등록을 고치지 않는다
 - 평가는 CI 와 배포에서 돌지 않는다. 판정의 단위 테스트만 CI 에서 돈다
 - 배포 직후 첫 먼저 살펴보기는 지침 지문(`instructions_hash`)이 바뀌어 기억 신호를 한 번 「바뀜」 으로 본다(`ProactiveCheckInput`). 지침을 바꾸는 모든 배포와 같고 한 번뿐이라 막지 않는다
-- 대화 화면의 링크는 서비스 안 주소여도 새 탭에서 열린다(`web/src/components/chat/markdown.tsx`). `/new?agent=` 도 새 탭에서 그 에이전트가 골라진 새 대화를 연다. 화면은 바꾸지 않는다
+- 대화 화면의 링크는 서비스 안 주소여도 새 탭에서 열린다(`web/packages/shared/src/components/chat/markdown.tsx`). `/new?agent=` 도 새 탭에서 그 에이전트가 골라진 새 대화를 연다. 화면은 바꾸지 않는다
 
 ## 검증 전략
 

@@ -1,8 +1,5 @@
 package com.bifos.assistant.memory.application;
 
-import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
-import com.bifos.assistant.feedback.domain.type.FeedbackActor;
-import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
 import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
@@ -11,6 +8,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
@@ -26,7 +24,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -42,9 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 모델이 개인 지식 문서를 쓰고 고치고 보관하는 길이다(ADR-20261203 / personal-knowledge). 계약은
  * {@code docs/features/memory/memory/README.md} 의 「지식 문서」 가 갖는다.
  *
- * <p>바로 저장 조건(부르는 쪽 판정)이고 제목과 본문이 민감해 보이지 않으면 바로 쓰고, 아니면 제안으로 남긴다. 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새
- * 문서이고, 받아들이면 {@link MemoryReplacements} 가 key 를 넘긴다. 한 실행의 기록 상한은 기억과 함께 센다. {@code memory_read} 가 덧붙이는 링크 풀이도
- * 갖는다.
+ * <p>출처와 상관없이 바로 쓰고 부르는 쪽이 정한 출처 표시를 더한다(ADR-20261204 / memory-auto-save). 이미 있던 제안은 사람이 화면에서 받아들이면
+ * {@link MemoryReplacements} 가 key 를 넘긴다. 한 실행의 기록 상한은 기억과 함께 센다. {@code memory_read} 가 덧붙이는 링크 풀이도 갖는다.
  */
 @Service
 @Slf4j
@@ -62,21 +58,24 @@ public class KnowledgeDocuments {
     private final MemoryTexts texts;
     private final MemoryRepository memories;
     private final MemoryCaptureRepository captures;
-    private final DecisionFeedbackRecorder feedback;
+    private final MemoryForgetting forgetting;
     private final Clock clock;
 
 
     /** 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. */
     @Transactional
     public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request) {
-        return guarded(request.executionId(), request.captureLimit(), () -> request.memoryId() == null ? create(user, request) : revise(user, request));
+        if (MemorySecrets.present(request.title(), request.content())) {
+            return KnowledgeResult.of(Outcome.SECRET_REFUSED);
+        }
+        return guarded(request.executionId(), () -> request.memoryId() == null ? create(user, request) : revise(user, request));
     }
 
 
-    /** 문서를 보관하거나 보관 제안을 남긴다. */
+    /** 문서를 보관한다. 본문이 바뀌지 않으므로 출처 표시를 더하지 않는다. */
     @Transactional
     public KnowledgeResult archive(CurrentUser user, KnowledgeArchiveRequest request) {
-        return guarded(request.executionId(), MemoryCaptureService.PER_EXECUTION_MAX, () -> {
+        return guarded(request.executionId(), () -> {
             Optional<Memory> found = ownDocument(user, request.memoryId());
             if (found.isEmpty()) {
                 return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
@@ -85,15 +84,10 @@ public class KnowledgeDocuments {
             if (target.retrieval() == MemoryRetrieval.ARCHIVE) {
                 return new KnowledgeResult(Outcome.ALREADY_ARCHIVED, target.id());
             }
-            if (request.direct()) {
-                int base = target.revision();
-                memoryService.revise(user, target, target.content(), "", MemoryRetrieval.ARCHIVE);
-                record(target.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.ARCHIVED, base,
-                    request.externalRead(), List.of());
-                return new KnowledgeResult(Outcome.ARCHIVED, target.id());
-            }
-            return propose(user, target.title(), target.content(), null, MemoryRetrieval.ARCHIVE, "archive:" + target.id() + ":" + target.revision(),
-                target, request.executionId(), request.conversationId(), request.externalRead(), Outcome.ARCHIVE_PROPOSED);
+            int base = target.revision();
+            memoryService.revise(user, target, target.content(), "", MemoryRetrieval.ARCHIVE);
+            record(target.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.ARCHIVED, base, request.externalRead());
+            return new KnowledgeResult(Outcome.ARCHIVED, target.id());
         });
     }
 
@@ -140,22 +134,53 @@ public class KnowledgeDocuments {
     }
 
 
+    /**
+     * 새 문서를 쓴다. 같은 key 의 받아들인 문서가 있으면 그 번호를 알린다. 같은 key 의 남은 제안은 본문이 같으면 받아들이고, 다르면 지우고 이번 본문으로
+     * 새로 만든다(설계 DECISION17). 고쳐 받아들이면 되돌릴 때 제안의 본문을 되살릴 길이 없어서다. 거절한 제안은 key 를 비우므로 같은 key 로 걸리지 않는다.
+     * 같은 key 의 줄은 번호만 찾고 처음 읽을 때 잠근다(rule-68).
+     */
     private KnowledgeResult create(CurrentUser user, KnowledgeWriteRequest request) {
-        Optional<Memory> sameKey = memories.findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(
-            MemoryScope.USER, user.id(), COLLECTION, request.documentKey());
-        if (sameKey.isPresent()) {
-            return new KnowledgeResult(
-                sameKey.get().status() == MemoryStatus.ACCEPTED ? Outcome.KEY_EXISTS : Outcome.ALREADY_PROPOSED, sameKey.get().id());
+        Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), COLLECTION, request.documentKey()).flatMap(memories::findByIdForUpdate);
+        if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.FORGOTTEN) {
+            // 대화에서 지운 같은 key 의 문서는 지우기를 먼저 확정하고 새로 쓴다. 남겨 두면 key 의 유일 제약에 걸린다
+            forgetting.settle(sameKey.get().id());
+            memories.flush();
+            sameKey = Optional.empty();
         }
-        if (direct(request)) {
-            Memory saved = texts.insert(Memory.remembered(user.id(), request.title(), request.content(), placement(MemoryRetrieval.SEARCH),
-                request.executionId(), null, clock.instant()).asDocument(request.documentKey()));
-            record(saved.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED, saved.revision(),
-                request.externalRead(), List.of());
-            return new KnowledgeResult(Outcome.CREATED, saved.id());
+        if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED) {
+            return new KnowledgeResult(Outcome.KEY_EXISTS, sameKey.get().id());
         }
-        return propose(user, request.title(), request.content(), request.documentKey(), MemoryRetrieval.SEARCH, "new:" + request.documentKey(),
-            null, request.executionId(), request.conversationId(), request.externalRead(), Outcome.PROPOSED);
+        if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.PROPOSED) {
+            // 풀지 못한 제안은 본문을 비교할 수 없고, 지운 뒤 새 문서의 암호화가 막히면 제안만 잃는다. 지우기 전에 멈춘다
+            if (!sameKey.get().readable()) {
+                return KnowledgeResult.of(Outcome.ENCRYPTION_UNAVAILABLE);
+            }
+            if (request.content().equals(sameKey.get().content())) {
+                // 받아들이면 요청의 제목이 아니라 제안의 제목이 남는다. 그 제목과 본문으로 다시 보고 비밀값이면 제안으로 둔다
+                if (MemorySecrets.present(sameKey.get().title(), sameKey.get().content())) {
+                    return KnowledgeResult.of(Outcome.SECRET_REFUSED);
+                }
+                return acceptProposal(user, request, sameKey.get().id());
+            }
+            memoryService.delete(user, sameKey.get().id());
+            memories.flush();
+        }
+        Memory created = Memory.remembered(user.id(), request.title(), request.content(), placement(MemoryRetrieval.SEARCH),
+            request.executionId(), null, clock.instant()).asDocument(request.documentKey());
+        created.provenance(created.provenance().with(request.provenance()));
+        Memory saved = texts.insert(created);
+        record(saved.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED, saved.revision(), request.externalRead());
+        return new KnowledgeResult(Outcome.CREATED, saved.id());
+    }
+
+
+    /** 본문이 같은 같은 key 의 제안을 받아들인다. 되돌리면 제안으로 돌아간다. */
+    private KnowledgeResult acceptProposal(CurrentUser user, KnowledgeWriteRequest request, Long proposalId) {
+        Memory accepted = memoryService.accept(user, proposalId);
+        accepted.provenance(accepted.provenance().with(request.provenance()));
+        captures.save(MemoryCapture.of(accepted.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED,
+            accepted.revision(), MemoryStatus.PROPOSED, request.externalRead()));
+        return new KnowledgeResult(Outcome.CREATED, accepted.id());
     }
 
 
@@ -165,47 +190,19 @@ public class KnowledgeDocuments {
             return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
         }
         Memory target = found.get();
+        // 고치기는 지금 제목을 그대로 둔다. 요청의 제목이 아니라 남을 제목과 새 본문을 함께 본다
+        if (MemorySecrets.present(target.title(), request.content())) {
+            return KnowledgeResult.of(Outcome.SECRET_REFUSED);
+        }
         if (request.content().equals(target.content())) {
             return new KnowledgeResult(Outcome.ALREADY_KNOWN, target.id());
         }
-        if (direct(request)) {
-            // 문서의 제목은 그대로 두고 본문만 고친다. 문서 API 의 고치기와 같다(ADR-057)
-            int base = target.revision();
-            memoryService.revise(user, target, request.content(), "", target.retrieval());
-            record(target.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.UPDATED, base,
-                request.externalRead(), List.of());
-            return new KnowledgeResult(Outcome.UPDATED, target.id());
-        }
-        // 보관한 문서를 고치는 제안은 보관한 채로 둔다. 받아들이는 순간 본문 수정이 문서를 되살리지 않게 한다
-        return propose(user, request.title(), request.content(), null, target.retrieval(), "update:" + target.id() + ":" + target.revision(),
-            target, request.executionId(), request.conversationId(), request.externalRead(), Outcome.UPDATE_PROPOSED);
-    }
-
-
-    /**
-     * 새 문서 제안을 남긴다. 같은 제목과 본문, 같은 대상의 제안이 있으면 새로 만들지 않는다. 대상이 있으면 그 문서를 대신할 key 없는 제안이고 기록에 대상의 판을
-     * 남긴다. 받아들일 때 그 사이 대상이 바뀌었으면 막는다({@link MemoryReplacements#requireUnchangedTarget}).
-     *
-     * @param marker 중복 키에 넣는 제안의 종류와 대상. 같은 글의 다른 제안과 섞이지 않게 한다
-     */
-    private KnowledgeResult propose(CurrentUser user, String title, String content, String documentKey, MemoryRetrieval retrieval,
-        String marker, Memory target, Long executionId, Long conversationId, boolean externalRead, Outcome outcome) {
-        String dedupKey = texts.proposalDedupKey(user.id(), title, content + "\u0000knowledge:" + marker);
-        Optional<Memory> existing = memories.findIdByProposalDedupKey(dedupKey).flatMap(memories::findByIdForUpdate)
-            .filter(memory -> dedupKey.equals(memory.proposalDedupKey()));
-        if (existing.isPresent()) {
-            return new KnowledgeResult(switch (existing.get().status()) {
-                case PROPOSED -> Outcome.ALREADY_PROPOSED;
-                case REJECTED -> Outcome.REJECTED_BEFORE;
-                case ACCEPTED -> Outcome.ALREADY_KNOWN;
-            }, existing.get().id());
-        }
-        Memory saved = texts.insert(Memory.proposed(user.id(), title, content, placement(retrieval), executionId, dedupKey, clock.instant())
-            .asDocument(documentKey));
-        record(saved.id(), user, conversationId, executionId, MemoryCaptureKind.PROPOSED, target == null ? null : target.revision(),
-            externalRead, target == null ? List.of() : List.of(target.id()));
-        feedback.record(MemoryProposalFeedback.of(user, saved, FeedbackEventType.SURFACED, FeedbackActor.AGENT, clock.instant()));
-        return new KnowledgeResult(outcome, saved.id());
+        // 문서의 제목은 그대로 두고 본문만 고친다. 문서 API 의 고치기와 같다(ADR-057)
+        int base = target.revision();
+        memoryService.revise(user, target, request.content(), "", target.retrieval());
+        target.provenance(target.provenance().with(request.provenance()));
+        record(target.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.UPDATED, base, request.externalRead());
+        return new KnowledgeResult(Outcome.UPDATED, target.id());
     }
 
 
@@ -247,8 +244,8 @@ public class KnowledgeDocuments {
 
 
     /** 그 실행의 기록이 상한에 닿았으면 쓰지 않고, 주인 데이터 key 를 풀지 못한 거절은 결과로 바꾼다. 다른 오류는 그대로 올린다. */
-    private KnowledgeResult guarded(Long executionId, int captureLimit, Supplier<KnowledgeResult> action) {
-        if (captures.countByExecutionId(executionId) >= captureLimit) {
+    private KnowledgeResult guarded(Long executionId, Supplier<KnowledgeResult> action) {
+        if (captures.countByExecutionIdAndKindNotIn(executionId, MemoryForgetting.KINDS) >= MemoryCaptureService.PER_EXECUTION_MAX) {
             return KnowledgeResult.of(Outcome.TOO_MANY);
         }
         try {
@@ -259,12 +256,6 @@ public class KnowledgeDocuments {
             }
             throw ex;
         }
-    }
-
-
-    /** 바로 저장 조건 6, 7. 모델이 쓴 제목과 본문이 민감해 보이면 제안이다. */
-    private static boolean direct(KnowledgeWriteRequest request) {
-        return request.direct() && !MemorySensitiveHints.suspected(request.title(), request.content(), null);
     }
 
 
@@ -286,8 +277,8 @@ public class KnowledgeDocuments {
 
 
     private void record(Long memoryId, CurrentUser user, Long conversationId, Long executionId, MemoryCaptureKind kind, Integer base,
-        boolean externalRead, List<Long> replaced) {
-        captures.save(MemoryCapture.of(memoryId, user.id(), conversationId, executionId, kind, base, null, externalRead).replacing(replaced));
+        boolean externalRead) {
+        captures.save(MemoryCapture.of(memoryId, user.id(), conversationId, executionId, kind, base, null, externalRead));
         log.info("knowledge captured userId={} memoryId={} executionId={} kind={}", user.id(), memoryId, executionId, kind);
     }
 }

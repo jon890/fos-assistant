@@ -6,12 +6,14 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   decideMemory,
   editMemory,
+  FORGET_UNDO_CONFLICT,
   undoMemoryCapture,
   type MemoryCapture,
 } from "@/lib/memory-capture-api";
 import {
   captureHeadline,
   documentCapture,
+  forgetCapture,
 } from "@/lib/memory-capture-headline";
 
 /** 그리는 줄이다. 거절한 기록은 그리지 않는다. */
@@ -61,7 +63,11 @@ function useCaptureActions(
       setError(null);
     },
     async undo() {
-      if (await run(() => undoMemoryCapture(capture.id))) onChanged(capture.id);
+      const conflict = forgetCapture(capture)
+        ? FORGET_UNDO_CONFLICT
+        : undefined;
+      if (await run(() => undoMemoryCapture(capture.id, conflict)))
+        onChanged(capture.id);
     },
     async reject() {
       if (await run(() => decideMemory(capture.memoryId, "reject")))
@@ -288,9 +294,49 @@ function RememberedLine({
 }
 
 /**
+ * 대화에서 기억을 지운 「지웠어요」 줄이다. 지운 글이 다시 보이지 않게 본문은 없고, 제목은 API 가 줄 때만 보인다. 고치기는 없고, 되돌릴 수
+ * 있는 동안만 되돌리기를 보인다.
+ */
+function ForgottenLine({
+  capture,
+  actions,
+}: {
+  capture: MemoryCapture;
+  actions: Actions;
+}) {
+  const headline = captureHeadline(capture);
+  return (
+    <div
+      data-testid="memory-capture"
+      data-kind={capture.kind}
+      data-status={capture.status}
+      className="text-sm text-muted-foreground"
+    >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="min-w-0 break-words">
+          {capture.title ? `${headline}: ${capture.title}` : headline}
+        </span>
+        {capture.undoable ? (
+          <Button
+            size="xs"
+            variant="link"
+            data-testid="memory-capture-undo"
+            disabled={actions.busy}
+            onClick={() => void actions.undo()}
+          >
+            되돌리기
+          </Button>
+        ) : null}
+      </div>
+      <CaptureError actions={actions} />
+    </div>
+  );
+}
+
+/**
  * 기억 기록 한 줄이다. 모델이 쓴 글이라 제목과 본문을 평문으로만 그린다(ADR-009).
  *
- * <p>항목이 `PROPOSED` 면 제안 카드를, 그 밖이면 「기억했어요」 줄을 보인다.
+ * <p>지우기 기록은 「지웠어요」 줄을, 항목이 `PROPOSED` 면 제안 카드를, 그 밖이면 「기억했어요」 줄을 보인다.
  */
 function MemoryCaptureRow({
   capture,
@@ -300,6 +346,9 @@ function MemoryCaptureRow({
   onChanged(removedId?: number): void;
 }) {
   const actions = useCaptureActions(capture, onChanged);
+  if (forgetCapture(capture)) {
+    return <ForgottenLine capture={capture} actions={actions} />;
+  }
   return capture.status === "PROPOSED" ? (
     <ProposalCard capture={capture} actions={actions} />
   ) : (

@@ -21,15 +21,14 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
-import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -45,12 +44,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 플러그인의 로그인 넘기기를 저장한 로그인으로 다시 로그인한 결과마다 넘기기, 카드, 알림, 대기 메시지가 맞는지 본다(docs/features/browser/in-chat-login/design.md
+ * 플러그인의 로그인 넘기기를 저장한 로그인으로 다시 로그인한 결과마다 넘기기, 카드, 알림, 이어 가는 turn 이 맞는지 본다(docs/features/browser/in-chat-login/design.md
  * 의 「PR3 같은 실행 안에서 이어 가기」, 스펙 REQ4, REQ5). 다시 로그인과 넘기기 저장은 대역이다.
  */
 @DisplayName("플러그인 넘기기의 다시 로그인")
@@ -66,12 +66,11 @@ class HandoffReloginsTest {
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SavedLoginAlerts alerts = mock(SavedLoginAlerts.class);
     private final ConversationNotices notices = mock(ConversationNotices.class);
-    private final PendingMessageService pending = mock(PendingMessageService.class);
     private final HandoffLoginContinuation continuation = mock(HandoffLoginContinuation.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
-    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, pending, continuation, users,
+    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, continuation, users,
         subtaskExecutions, tasks, Clock.systemUTC());
     private ConnectorAction action;
 
@@ -109,7 +108,7 @@ class HandoffReloginsTest {
         verify(notices).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
         verify(handoffs, never()).announce(any());
         verify(handoffs, never()).changed(any());
-        verify(pending, never()).enqueue(any(), any(), anyString());
+        verify(continuation, never()).resumeWhenIdle(any(), any());
         assertThat(relogins.hidden(HANDOFF)).isFalse();
         assertThat(relogins.running(HANDOFF)).isFalse();
     }
@@ -130,16 +129,23 @@ class HandoffReloginsTest {
         verify(handoffs).announce(action);
         verify(handoffs, never()).close(any(), anyBoolean(), any());
         verify(notices, never()).post(anyLong(), anyString());
+        assertThat(relogins.cardShown(action)).as("카드가 떠 있어 fos-ctx 에 login_card 로 답한다").isTrue();
     }
 
 
     @Test
-    @DisplayName("상한을 넘기면 카드를 relogging 으로 띄우고, 뒤에서 마치면 넘기기를 DONE 으로 닫고 정해 둔 글을 대기 메시지로 넣는다")
-    void overLimitContinuesWithPendingMessage() throws Exception {
+    @DisplayName("상한을 넘기면 카드를 relogging 으로 띄우고, 뒤에서 마치면 대기 메시지 없이 카드가 있던 답을 잇는 이어 가는 turn 을 열며 그때 넘기기를 DONE 으로 닫고 알림 줄을 남긴다")
+    void overLimitContinuesWithoutUserMessage() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenAnswer(ignored -> {
             release.await(5, TimeUnit.SECONDS);
             return done();
+        });
+        AtomicReference<LoginContinuationRequest> opened = new AtomicReference<>();
+        when(continuation.resumeWhenIdle(any(), any())).thenAnswer(invocation -> {
+            LoginContinuationRequest got = invocation.getArgument(0);
+            opened.set(got);
+            return got.close().getAsBoolean();
         });
 
         assertThat(relogins.run(action, true, Instant.now().minus(Duration.ofSeconds(30)))).isFalse();
@@ -147,11 +153,16 @@ class HandoffReloginsTest {
         verify(handoffs).changed(action);
         assertThat(relogins.hidden(HANDOFF)).isFalse();
         assertThat(relogins.running(HANDOFF)).isTrue();
+        // 카드는 다시 로그인 중이라는 안내로 떠 있다. 비서는 카드를 가리키고, 뒤에서 마치면 이어 가는 turn 이 온다(설계 PR3 결과 표의 PR8a3 개정)
+        assertThat(relogins.cardShown(action)).isTrue();
         release.countDown();
         tasks.awaitIdle(Duration.ofSeconds(5));
         verify(handoffs).close(action, false, HandoffOutcome.DONE);
-        verify(pending).enqueue(any(CurrentUser.class), eq(CONVERSATION), eq(HandoffRelogins.RELOGGED_MESSAGE));
-        assertThat(HandoffRelogins.RELOGGED_MESSAGE).startsWith("[다시 로그인]");
+        verify(notices).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
+        assertThat(opened.get().conversationId()).isEqualTo(CONVERSATION);
+        assertThat(opened.get().originExecutionId()).as("카드를 띄운 turn 의 답을 잇는다").isEqualTo(11L);
+        assertThat(opened.get().text()).isEqualTo(HandoffRelogins.RELOGGED_MESSAGE).startsWith("[다시 로그인]");
+        verify(handoffs, never()).announce(any());
         assertThat(relogins.running(HANDOFF)).isFalse();
     }
 
@@ -172,8 +183,8 @@ class HandoffReloginsTest {
 
         verify(handoffs).close(action, false, HandoffOutcome.DONE);
         verify(notices).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
-        verify(pending, never()).enqueue(any(), any(), anyString());
-        verify(continuation, never()).resume(any(), any(), any(), any(), any());
+        verify(continuation, never()).resumeWhenIdle(any(), any());
+        verify(continuation, never()).resume(any());
     }
 
 
@@ -221,6 +232,7 @@ class HandoffReloginsTest {
         verify(relogin).discard(OWNER, wrong);
         verify(logins, never()).adopt(any(), any(), any());
         verify(handoffs, never()).announce(any());
+        assertThat(relogins.cardShown(action)).as("닫힌 넘기기는 카드가 없어 login_card 로 답하지 않는다").isFalse();
     }
 
 
@@ -242,11 +254,10 @@ class HandoffReloginsTest {
 
 
     @Test
-    @DisplayName("읽기 전용 대화에서 뒤늦게 마쳤는데 도는 turn 이 있어 이어 가지 못하면 넘기기를 닫지 않고 카드와 알림을 낸다")
-    void readOnlyConversationBusyKeepsCard() throws Exception {
+    @DisplayName("뒤늦게 마쳤는데 이어 가는 turn 을 열 수 없으면(배포 중) 넘기기를 닫지 않고 카드와 알림을 낸다")
+    void continuationRefusedKeepsCard() throws Exception {
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
-        when(continuation.requiresServerResume(any(), eq(CONVERSATION))).thenReturn(true);
-        when(continuation.resume(any(), eq(CONVERSATION), any(), any(), any())).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
+        when(continuation.resumeWhenIdle(any(), any())).thenThrow(new ApiException(ErrorCode.SERVICE_UPDATING, "updating"));
 
         assertThat(relogins.run(action, false, Instant.now())).isFalse();
         tasks.awaitIdle(Duration.ofSeconds(5));
@@ -254,22 +265,24 @@ class HandoffReloginsTest {
         verify(handoffs, never()).close(any(), anyBoolean(), any());
         verify(handoffs).announce(action);
         verify(notices, never()).post(anyLong(), anyString());
-        verify(pending, never()).enqueue(any(), any(), anyString());
     }
 
 
     @Test
-    @DisplayName("뒤늦게 마쳤는데 대기 줄이 가득 차 이어 갈 메시지를 넣지 못하면 넘기기를 닫지 않고 카드와 알림을 낸다")
-    void pendingQueueFullKeepsCard() throws Exception {
+    @DisplayName("대화가 바빠 미룬 이어 가기가 끝내 열리지 못하면 넘기기를 닫지 않고 카드와 알림을 낸다")
+    void deferredContinuationFailureKeepsCard() throws Exception {
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
-        when(pending.enqueue(any(), eq(CONVERSATION), anyString())).thenThrow(new ApiException(ErrorCode.PENDING_QUEUE_FULL, "full"));
+        when(continuation.resumeWhenIdle(any(), any())).thenAnswer(invocation -> {
+            Runnable onClosed = invocation.getArgument(1);
+            onClosed.run();
+            return true;
+        });
 
         assertThat(relogins.run(action, false, Instant.now())).isFalse();
         tasks.awaitIdle(Duration.ofSeconds(5));
 
         verify(handoffs, never()).close(any(), anyBoolean(), any());
         verify(handoffs).announce(action);
-        verify(notices, never()).post(anyLong(), anyString());
     }
 
 

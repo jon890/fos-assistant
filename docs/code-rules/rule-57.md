@@ -15,5 +15,5 @@ HTML 결과물의 격리된 미리보기와 Markdown 본문은 다른 경계다.
 
 ## 이 저장소의 사례
 
-[markdown.tsx](../../web/src/components/chat/markdown.tsx)에서 확인한다.
+[markdown.tsx](../../web/packages/shared/src/components/chat/markdown.tsx)에서 확인한다.
 chat의 markdown 부품은 에이전트 본문을 Markdown으로 렌더한다.

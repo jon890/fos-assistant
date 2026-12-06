@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.infra;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -17,8 +18,17 @@ public interface MemoryCaptureRepository extends JpaRepository<MemoryCapture, Lo
     List<MemoryCapture> findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(Long userId, Long conversationId);
 
 
-    /** 한 실행이 남긴 기록의 수다. 한 실행의 상한을 셀 때 쓴다. */
-    long countByExecutionId(Long executionId);
+    /** 한 실행이 남긴 기록 가운데 그 종류가 아닌 것의 수다. 한 실행의 상한을 셀 때 대화의 지우기 기록을 빼고 센다. */
+    long countByExecutionIdAndKindNotIn(Long executionId, Collection<MemoryCaptureKind> kinds);
+
+
+    /** 한 대화에서 그 사용자가 남긴 그 종류의 되돌리지 않은 기록 가운데 {@code after} 뒤의 것이다. 메시지 뒤 확정이 쓴다. */
+    List<MemoryCapture> findByUserIdAndConversationIdAndKindInAndUndoneAtIsNullAndCreatedAtAfter(
+        Long userId, Long conversationId, Collection<MemoryCaptureKind> kinds, Instant after);
+
+
+    /** 그 종류의 되돌리지 않은 기록 가운데 {@code after} 뒤의 것이다. 시간 정리가 메시지 뒤의 지우기를 찾는다. */
+    List<MemoryCapture> findByKindInAndUndoneAtIsNullAndCreatedAtAfter(Collection<MemoryCaptureKind> kinds, Instant after);
 
 
     /** 되돌리기가 같은 기록을 두 번 처리하지 않게 잠가 읽는다. */

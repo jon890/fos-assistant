@@ -47,6 +47,8 @@ function card(answerExecutionId: number, state: string, extra: Record<string, un
     startedAt: "2026-12-04T00:00:00Z",
     handoffIds: [],
     approvalIds: [],
+    subtasks: [],
+    workTitle: null,
     resultMessageId: null,
     resultExecutionId: null,
     ...extra,

@@ -13,7 +13,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-008](ADR-008-스트리밍은-보여주기용이고-저장은-실행-결과로-한다.md) | 스트리밍은 보여주기용이고 저장은 실행 결과로 한다 | Accepted |
 | [ADR-010](ADR-010-작업-영역을-제거하고-에이전트가-그-자리를-갖는다.md) | 작업 영역을 제거하고 에이전트가 그 자리를 갖는다 | Accepted |
 | [ADR-011](ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md) | 실행은 시작할 때 기록하고 끝날 때 갱신한다 | Accepted. 기동할 때 남은 줄을 `FAILED` 로 정리한다는 부분은 ADR-061 이 대체한다 |
-| [ADR-012](ADR-012-memory-는-사람이-승인한-것만-남는다.md) | Memory 는 사람이 승인한 것만 남는다 | Accepted. 에이전트별 구분을 기각한 부분은 ADR-053 가 대체한다. 사람이 받아들여야 저장된다는 부분은 [ADR-20261204 / memory-direct-save](../../../docs/adr/ADR-20261204-memory-direct-save.md) 이 개정한다. `knowledge` 문서에 직접 말한 사실의 예외를 넓히는 부분은 [ADR-20261203 / personal-knowledge](../../../docs/adr/ADR-20261203-personal-knowledge.md) 가 개정한다. 개인 작업 지식의 예외는 [ADR-20261204 / task-knowledge](../../../docs/adr/ADR-20261204-task-knowledge.md) 가 둔다. 사람 승인 원칙을 없애는 개정은 [ADR-20261204 / memory-auto-save](../../../docs/adr/ADR-20261204-memory-auto-save.md) 가 한다(아직 구현하지 않았다). |
+| [ADR-012](ADR-012-memory-는-사람이-승인한-것만-남는다.md) | Memory 는 사람이 승인한 것만 남는다 | Accepted. 에이전트별 구분을 기각한 부분은 ADR-053 가 대체한다. 사람이 받아들여야 저장된다는 부분은 [ADR-20261204 / memory-direct-save](../../../docs/adr/archive/ADR-20261204-memory-direct-save.md) 이 개정한다. `knowledge` 문서에 직접 말한 사실의 예외를 넓히는 부분은 [ADR-20261203 / personal-knowledge](../../../docs/adr/ADR-20261203-personal-knowledge.md) 가 개정한다. 개인 작업 지식의 예외는 [ADR-20261204 / task-knowledge](../../../docs/adr/ADR-20261204-task-knowledge.md) 가 둔다. 사람 승인 원칙을 없애는 개정은 [ADR-20261204 / memory-auto-save](../../../docs/adr/ADR-20261204-memory-auto-save.md) 가 한다(아직 구현하지 않았다). |
 | [ADR-013](ADR-013-실행-사건은-우리-모델로-정규화해-저장한다.md) | 실행 사건은 우리 모델로 정규화해 저장한다 | Accepted. 사건을 스트림에서 옮겨 적는 경로에 한 번에 받는 경로를 더하는 부분은 ADR-090 가 정한다 |
 | [ADR-014](ADR-014-실제-청구액과-환산액을-나눠-적는다.md) | 실제 청구액과 환산액을 나눠 적는다 | Accepted |
 | [ADR-015](ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md) | Memory 는 항상 넣는 층과 제목만 넣는 층으로 나눠 실행에 주입한다 | Accepted. ADR-003 의 조회 방식을 보완. `always_inject` 칸은 ADR-052 이 `retrieval` 로 넓힌다. 짧은 개인 `SEARCH` 항목의 본문을 싣는 예외는 [ADR-20261008 / memory-facts](../../../docs/adr/ADR-20261008-memory-facts.md) 이 둔다. 색인 층을 질문 관련도로 고르는 것은 [ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) 이 정한다 |
@@ -85,6 +85,8 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 저장 요청마다 불변 revision으로 남긴다 | Accepted |
 | [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | Accepted. ADR-017 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다. 일을 만드는 도구는 아직 켜지 않았다 |
 | [ADR-20261204 / work-result-answer](ADR-20261204-work-result-answer.md) | 맡긴 일의 결과는 일 하나가 모두 끝났을 때 알림 줄 없는 결과 답 하나로 전한다 | Accepted. ADR-040 의 깨우기를 하위 작업에서, ADR-075 의 "묶음은 알림 줄과 함께 생긴다" 를 일 묶음에서 부분 대체한다 |
+| [ADR-20261205 / browser-turn](ADR-20261205-browser-turn.md) | 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | Accepted. ADR-20261204 / subtask-scheduling 의 4자리에 브라우저 대기를 세지 않는 상태를 더한다 |
+| [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 실행은 MCP 도구로 질문을 올리고 실행을 끝내며, 답은 같은 session 의 다시 실행으로 받는다 | Accepted. ADR-026 을 맡은 실행에서 부분 대체한다. 질문 저장과 이어 가기는 구현했고 질문을 올리는 도구는 아직 켜지 않았다 |
 
 ## 보관
 

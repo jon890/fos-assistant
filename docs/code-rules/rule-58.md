@@ -16,7 +16,7 @@ ADMIN 역할이어도 일반 화면에서는 useAdminView가 거짓이다.
 
 ## 이 저장소의 사례
 
-[execution-detail.tsx](../../web/src/components/execution/execution-detail.tsx)에서 확인한다.
+[execution-detail.tsx](../../web/packages/shared/src/components/execution/execution-detail.tsx)에서 확인한다.
 execution-detail은 관리자 영역 여부를 읽어 내부 정보 표시를 정한다.
 
 ## 화면 문구와 제품 용어

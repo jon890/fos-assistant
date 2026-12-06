@@ -59,7 +59,7 @@ PR1 은 운영 코드 상한 때문에 backend(기기 저장과 보내기)와 we
 
 | 묶음 | 들어가는 알림 종류(`NotificationKind`) |
 | --- | --- |
-| 승인과 넘겨받기 | `APPROVAL_REQUESTED`, `APPROVAL_EXPIRED`, `HANDOFF_REQUESTED` |
+| 승인과 넘겨받기 | `APPROVAL_REQUESTED`, `APPROVAL_EXPIRED`, `HANDOFF_REQUESTED`, `DELEGATED_QUESTION` |
 | 예약 작업 | `TASK_SUCCEEDED`, `TASK_FAILED`, `TASK_SKIPPED` |
 | 살펴보기 보고 | `EVENT_CHECK_REPORTED` |
 | 연결 문제 | `EVENT_WATCH_FAILED` |

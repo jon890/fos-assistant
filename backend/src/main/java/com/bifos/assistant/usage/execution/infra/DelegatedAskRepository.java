@@ -1,0 +1,80 @@
+package com.bifos.assistant.usage.execution.infra;
+
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+/**
+ * 실행 줄의 질문 칸({@code ask_text}, {@code ask_key_id}, {@code asked_at}, {@code ask_notified_at}, {@code ask_answered_at})만 다루는
+ * 저장소다(docs/features/agent/delegated-ask/design.md 의 「질문의 저장」).
+ *
+ * <p>엔티티는 칸을 {@code ExecutionAsk} 로 읽기 전용으로만 매핑한다. 실행 줄은 끝날 때 엔티티로 다시 저장되는데, 쓰기까지 매핑하면 그 저장이 답을 덮을 수
+ * 있다(rule-68). 쓰기는 여기 native update 가 칸마다 비었을 때만 한다. 읽기는 JPQL 이라 시각이 DB 종류와 상관없이 {@code Instant} 로 온다.
+ * 트랜잭션은 부르는 쪽이 연다.
+ */
+public interface DelegatedAskRepository extends Repository<AgentExecution, Long> {
+
+    /** 질문을 적는다. 이미 질문을 올린 실행이면 바꾸지 않고 0 이다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update agent_execution set ask_text = :text, ask_key_id = :keyId, asked_at = :at
+            where id = :id and asked_at is null
+            """, nativeQuery = true)
+    int open(@Param("id") Long executionId, @Param("text") String text, @Param("keyId") Long keyId, @Param("at") Instant at);
+
+
+    /** 질문 알림을 만든 시각을 적는다. 이미 적혔으면 0 이다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update agent_execution set ask_notified_at = :at where id = :id and asked_at is not null and ask_notified_at is null",
+        nativeQuery = true)
+    int markNotified(@Param("id") Long executionId, @Param("at") Instant at);
+
+
+    /** 답을 질문 글과 함께 적는다. 질문이 없거나 이미 답했으면 0 이다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update agent_execution set ask_text = :text, ask_key_id = :keyId, ask_answered_at = :at
+            where id = :id and asked_at is not null and ask_answered_at is null and ask_text is not null
+            """, nativeQuery = true)
+    int answer(@Param("id") Long executionId, @Param("text") String text, @Param("keyId") Long keyId, @Param("at") Instant at);
+
+
+    /** 그 하위 작업에 딸린 실행(자신과 그 안에서 맡긴 실행)이 올린 질문이다. 올린 순서다. */
+    @Query(value = """
+            select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
+                   p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
+                   e.hermesSessionId as hermesSessionId, e.ask.text as text, e.ask.keyId as keyId,
+                   e.ask.askedAt as askedAt, e.ask.answeredAt as answeredAt
+            from AgentExecution e left join AgentExecution p on p.id = e.parentExecutionId
+            where e.subtaskId = :subtaskId and e.ask.askedAt is not null
+            order by e.ask.askedAt, e.id
+            """)
+    List<DelegatedAskRow> findBySubtask(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 번호들 가운데 질문을 올린 실행이다. 카드가 읽는다. */
+    @Query(value = """
+            select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
+                   p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
+                   e.hermesSessionId as hermesSessionId, e.ask.text as text, e.ask.keyId as keyId,
+                   e.ask.askedAt as askedAt, e.ask.answeredAt as answeredAt
+            from AgentExecution e left join AgentExecution p on p.id = e.parentExecutionId
+            where e.id in (:ids) and e.ask.askedAt is not null
+            order by e.ask.askedAt, e.id
+            """)
+    List<DelegatedAskRow> findByIds(@Param("ids") Collection<Long> executionIds);
+
+
+    /** 그 대화 실행의 질문 글을 비운다. 시각 칸은 남겨 질문이 있었고 닫혔는지를 센다. 트랜잭션은 {@code ConversationExecutionPurge} 가 연다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update agent_execution set ask_text = null, ask_key_id = null
+            where conversation_id = :conversationId and ask_text is not null
+            """, nativeQuery = true)
+    int clearOf(@Param("conversationId") Long conversationId);
+}

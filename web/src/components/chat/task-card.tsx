@@ -20,15 +20,33 @@ import {
   type TaskCard,
   type TaskCardState,
 } from "@/lib/task-card";
+import {
+  isMultiWork,
+  workStateText,
+  type SubtaskLine,
+  type SubtaskLineState,
+  type SubtaskResult,
+} from "@/lib/work-card";
+import {
+  workElapsedText,
+  type SubtaskSteps,
+  type WorkReport,
+} from "@/lib/work-report";
+import { DelegatedAskCard, type AskAnswerOutcome } from "./delegated-ask-card";
 import { useDelegatedTools } from "./delegated-tools-context";
 import { DeliveryRetry } from "./delivery-retry";
 import { HandoffCard } from "./handoff-list";
 import { TaskCardMenu, type TaskStopOutcome } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
+import { WorkCardView } from "./work-card";
+import { WorkReportSection } from "./work-report-view";
 
 /** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안의 카드가 쓴다. */
 export type TaskCardActions = {
-  handoffsOf: (card: TaskCard) => Handoff[];
+  /** 그 번호의 열린 넘기기다. 카드는 카드의 번호, 큰 작업 카드의 줄은 그 줄의 번호로 부른다 */
+  handoffsOf: (handoffIds: readonly string[]) => Handoff[];
+  /** 그 번호의 넘기기가 띄운 로그인과 연결 카드다. 맡긴 답 아래 따로 두지 않고 카드 안에 그린다(chat-service-connection spec DECISION100) */
+  loginCardsOf?: (handoffIds: readonly string[]) => ReactNode[];
   onOpenHandoff: (handoff: Handoff) => void;
   onDoneHandoff: (handoff: Handoff, action: HandoffAction) => void;
   /** 그 넘기기 카드 자리에 펼친 원격 화면이다. 펼치지 않았으면 null 이다 */
@@ -41,10 +59,54 @@ export type TaskCardActions = {
   onHistory: (card: TaskCard) => void;
   /** 「⋯」 의 「그만두기」 를 확인 창에서 고른 뒤 부른다 */
   onStop: (card: TaskCard) => Promise<TaskStopOutcome>;
+  /** 큰 작업 카드 줄의 「그만두기」 를 확인 창에서 고른 뒤 부른다. 읽기 전용 대화는 주지 않는다 */
+  onStopSubtask?: (
+    card: TaskCard,
+    subtaskId: number,
+  ) => Promise<SubtaskStopOutcome>;
+  /** 큰 작업 카드의 끝난 줄을 펼칠 때 그 줄의 결과 글을 읽는다. 읽지 못하면 null 이다 */
+  subtaskResult?: (
+    card: TaskCard,
+    subtaskId: number,
+  ) => Promise<SubtaskResult | null>;
+  /** 일 카드 줄의 「작업 과정 보기」 를 처음 펼칠 때 그 줄의 작업 과정을 읽는다. 읽지 못하면 null 이다 */
+  subtaskSteps?: (
+    card: TaskCard,
+    subtaskId: number,
+  ) => Promise<SubtaskSteps | null>;
+  /** 일 카드 안 질문 카드의 답을 보낸다. 그만두기처럼 이어 쓸 수 없는 대화에도 늘 준다. 없으면 질문 카드는 누를 수 없는 모양이다 */
+  onAnswerAsk?: (
+    card: TaskCard,
+    askId: number,
+    answers: string[][],
+  ) => Promise<AskAnswerOutcome>;
   /** 일 카드의 결과 답이 실패하거나 멈췄을 때 「결과 다시 전달」 이 부른다. 읽기 전용 대화는 주지 않는다 */
   onRetryDelivery?: (deliveryId: number) => void;
   deliveryRetrying?: boolean;
 };
+
+/** 큰 작업 카드 줄 그만두기의 결과다. 성공이면 그 줄 안에 보일 한 줄(없으면 null)과 그 뒤 줄의 상태, 실패면 확인 창에 보일 글이다 */
+export type SubtaskStopOutcome =
+  | { ok: true; notice: string | null; state: SubtaskLineState }
+  | { ok: false; message: string };
+
+type TaskCardProps = {
+  card: TaskCard;
+  actions: TaskCardActions;
+  renderApproval?: (actionId: string) => ReactNode;
+};
+
+/**
+ * 대화의 맡긴 일 카드다. 하위 작업이 둘 이상인 일 카드는 큰 작업 카드(`WorkCardView`)로, 그 밖은 지금 카드 모양으로 그린다
+ * (multi-task-card spec DECISION12). 한 부품 안에서 가르면 줄이 늘어 모양이 바뀔 때 hook 순서가 바뀌어 부품을 나눈다.
+ */
+export function TaskCardView(props: TaskCardProps) {
+  return isMultiWork(props.card) ? (
+    <WorkCardView {...props} />
+  ) : (
+    <SingleTaskCardView {...props} />
+  );
+}
 
 /**
  * 맡긴 일 카드 하나다. 그 일을 맡긴 답 아래에 한 자리로 있고 상태만 바뀐다(spec REQ5). 끝난 카드와 실패, 그만둔 카드는 한 줄로 접는다.
@@ -54,15 +116,7 @@ export type TaskCardActions = {
  * <p>진행 중이거나 확인 필요인 카드는 머리 아래에 한 줄을 둔다. 맡은 에이전트의 마지막 중간 안내면 「비서 안내」 라벨을 붙이고, 없으면 마지막
  * 도구의 정해 둔 문구다(spec REQ8, DECISION4). 이 줄이 바뀌어도 대화에는 새 줄이 생기지 않는다.
  */
-export function TaskCardView({
-  card,
-  actions,
-  renderApproval,
-}: {
-  card: TaskCard;
-  actions: TaskCardActions;
-  renderApproval?: (actionId: string) => ReactNode;
-}) {
+function SingleTaskCardView({ card, actions, renderApproval }: TaskCardProps) {
   const agent = labelIdentity(card.agent);
   // 맡은 에이전트 캐릭터의 모습이다. 이 화면에서 진행 중을 본 카드만 끝날 때 한 번 움직인다(agent-avatar 스펙 REQ9, DECISION17).
   const sawActive = useLatch(taskActive(card));
@@ -74,17 +128,32 @@ export function TaskCardView({
     text: string;
     state: TaskCardState;
   } | null>(null);
+  // 하위 작업이 하나인 일 카드의 그 줄과 보고다. 보고가 있으면 결과 보기를 그린다(multi-task-card spec REQ11).
+  const work = typeof card.workId === "number";
+  const only = work ? (card.subtasks?.[0] ?? null) : null;
+  // 화면은 라우트가 읽은 값을 그대로 받으므로 칸이 없을 수 있다(TaskCard 의 delegationIds 와 같다).
+  const report = only?.report ?? null;
+  // 보고가 있는 끝난 카드는 접지 않는다. 그만둔 카드는 지금처럼 접는다(multi-task-card spec DECISION46).
   const folded =
-    card.state === "SUCCEEDED" ||
-    card.state === "FAILED" ||
-    card.state === "STOPPED";
+    (card.state === "SUCCEEDED" ||
+      card.state === "FAILED" ||
+      card.state === "STOPPED") &&
+    (report === null || card.state === "STOPPED");
   // 진행 중이거나 확인 필요인 카드는 「N분째」 를 1분마다 다시 그린다. 서버는 다시 부르지 않는다.
   const active = taskActive(card);
   const now = useMinuteClock(active);
-  const elapsed = active ? taskElapsedText(card.startedAt, now) : null;
+  const elapsed = !active
+    ? null
+    : !work
+      ? taskElapsedText(card.startedAt, now)
+      : // 일 카드는 「방금 맡김」 부터 세고, 확인 필요면 지난 시간 대신 상태 글만 보인다(multi-task-card spec DECISION56).
+        card.state === "NEEDS_ACTION"
+        ? null
+        : workElapsedText(card.startedAt, now);
   const name = taskCardName(card, agent.name);
   const handoffs =
-    card.state === "NEEDS_ACTION" ? actions.handoffsOf(card) : [];
+    card.state === "NEEDS_ACTION" ? actions.handoffsOf(card.handoffIds) : [];
+  const logins = folded ? [] : (actions.loginCardsOf?.(card.handoffIds) ?? []);
   const line = folded
     ? null
     : taskProgressLine(
@@ -123,7 +192,7 @@ export function TaskCardView({
           ·
         </span>
         <span data-testid="task-card-state" className="shrink-0 font-medium">
-          {taskStateText(card.state)}
+          {work ? workStateText(card) : taskStateText(card.state)}
         </span>
         {elapsed ? (
           <>
@@ -209,8 +278,28 @@ export function TaskCardView({
           className="mt-1"
         />
       ) : null}
-      {handoffs.length > 0 ? (
+      {only !== null && report !== null ? (
+        <SingleWorkReport
+          card={card}
+          line={only}
+          report={report}
+          folded={folded}
+          actions={actions}
+        />
+      ) : null}
+      {/* 맡은 에이전트의 질문 카드다. 그때까지의 보고 아래에 둔다(multi-task-card spec DECISION42). 접힌 카드에도 그려 답한 답과 그만둔 질문을 보인다(delegated-ask 스펙 REQ4, REQ6) */}
+      {(card.asks ?? []).map((ask) => (
+        <DelegatedAskCard
+          key={ask.askId}
+          card={card}
+          ask={ask}
+          lineAgent={card.agent}
+          actions={actions}
+        />
+      ))}
+      {handoffs.length > 0 || logins.length > 0 ? (
         <div className="mt-2 flex flex-col gap-2">
+          {logins}
           {handoffs.map((handoff) => (
             <HandoffCard
               key={handoff.handoffId}
@@ -232,8 +321,54 @@ export function TaskCardView({
   );
 }
 
+/**
+ * 하위 작업이 하나인 일 카드의 결과 보기다. 그때까지의 보고 아래에 넘기기, 로그인, 승인 카드가 오고(multi-task-card spec DECISION42), 단추는
+ * 그 줄과 카드가 끝났을 때만 있다(DECISION54). 그만둔 카드는 접히고, 펼치면 보고 칸이 단추 없이 보인다(DECISION46).
+ */
+function SingleWorkReport({
+  card,
+  line,
+  report,
+  folded,
+  actions,
+}: {
+  card: TaskCard;
+  line: SubtaskLine;
+  report: WorkReport;
+  folded: boolean;
+  actions: TaskCardActions;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {folded ? (
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          aria-expanded={open}
+          className={cn(touchTarget, "mt-1 px-0")}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? "접기" : "바뀐 내용 보기"}
+        </Button>
+      ) : null}
+      {!folded || open ? (
+        <WorkReportSection
+          card={card}
+          line={line}
+          report={report}
+          lead={line.name}
+          links={line.state === "SUCCEEDED" && card.state === "SUCCEEDED"}
+          actions={actions}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /** 켜 있는 동안 1분마다 지금 시각을 새로 읽는다. 카드의 「N분째」 를 다시 그리려는 것이다 */
-function useMinuteClock(enabled: boolean): number {
+export function useMinuteClock(enabled: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!enabled) return;

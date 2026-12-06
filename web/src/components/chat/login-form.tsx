@@ -37,12 +37,13 @@ const FIELD_INPUT: Record<
   code: { autoComplete: "one-time-code", inputMode: "numeric" },
 };
 
-/** 단계 안내 글이다. 틀린 값과 다시 넣어 달라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
+/** 단계 안내 글이다. 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
 export type FormText = { text: string; tone: "error" | "info" } | null;
 
 /**
  * 단계에 맞는 칸과 단추다. 칸과 간편 로그인 단추를 함께 보이고(스펙 DECISION64), 원격 화면은 맨 아래 작은 「화면에서 직접 할게요」 로 연다.
- * 카드로 할 수 없는 화면(`UNKNOWN`)이면 그 단추가 큰 주 단추가 된다. 원격 화면은 저절로 열지 않는다. 모양은
+ * 카드로 할 수 없는 화면(서버의 `screen` 이 `primary`)이면 그 단추가 큰 주 단추가 된다. 화면을 읽는 동안(`JUDGING`)은 도는 표시를 보인다.
+ * 로그인 화면이 아니라고 본 화면(`NOT_LOGIN`)은 사람이 이미 마쳤을 수 있어 「로그인을 마쳤어요」 도 둔다. 원격 화면은 저절로 열지 않는다. 모양은
  * `docs/features/browser/in-chat-login/design.md` 의 「로그인 카드 모양(시안 B)」 이 갖는다.
  */
 export function LoginForm({
@@ -69,9 +70,9 @@ export function LoginForm({
   const options = remembered ? [] : (state?.options ?? []);
   const provider = state?.provider ?? null;
   const codeOnly = fields.length === 1 && fields[0] === "code";
-  // 카드의 칸으로 할 수 없는 화면이다. 사람이 원격 화면에서 직접 하도록 큰 단추로 보인다
+  // 카드의 칸으로 할 수 없는 화면이다(서버의 `screen` 이 `primary`). 사람이 원격 화면에서 직접 하도록 큰 단추로 보인다
   const cannot =
-    state?.step === "UNKNOWN" &&
+    state?.screen === "primary" &&
     fields.length === 0 &&
     options.length === 0 &&
     !remembered;
@@ -84,6 +85,7 @@ export function LoginForm({
       }}
     >
       <FormNotice text={text} />
+      {state?.step === "JUDGING" ? <JudgingLine /> : null}
       {remembered ? (
         <RememberedMethod
           option={remembered}
@@ -168,7 +170,7 @@ export function LoginForm({
           {submitLabel(state?.siteName ?? "", reenter, codeOnly, provider)}
         </Button>
       ) : null}
-      {settled && !(approval && expired) ? (
+      {(settled && !(approval && expired)) || state?.step === "NOT_LOGIN" ? (
         <Button type="button" className={BRAND_BUTTON} onClick={onFinished}>
           로그인을 마쳤어요
         </Button>
@@ -209,6 +211,23 @@ function submitLabel(
   if (codeOnly) return "확인";
   if (provider || !siteName) return "로그인";
   return `${withRo(siteName)} 로그인`;
+}
+
+/** 서버가 로그인 화면을 읽는 동안의 도는 표시다. */
+function JudgingLine() {
+  return (
+    <p
+      role="status"
+      data-testid="login-card-judging"
+      className="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground"
+    >
+      <LoaderCircle
+        aria-hidden="true"
+        className="size-4 animate-spin motion-reduce:animate-none"
+      />
+      로그인 화면을 읽고 있어요
+    </p>
+  );
 }
 
 /** 칸 위 안내다. 틀린 값은 오류 색으로 쓴다. */

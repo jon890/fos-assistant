@@ -16,6 +16,7 @@ import {
 import { DeleteConfirm } from "./delete-confirm";
 import { DocumentEditor } from "./document-editor";
 import { ExpandableRow } from "./expandable-row";
+import { ProvenanceBadges, ProvenanceList } from "./memory-provenance";
 
 /** 문서 한 줄이다. 누르면 펼치면서 본문을 받아 보이고, 고치거나 지운다. */
 export function DocumentItem({
@@ -112,6 +113,7 @@ export function DocumentItem({
         <>
           <Badge variant="outline">{collectionName}</Badge>
           {document.archived ? <Badge variant="outline">보관됨</Badge> : null}
+          <ProvenanceBadges marks={document.provenance} />
           <span>
             <span aria-hidden>· </span>
             {formatRelative(document.updatedAt, new Date(readAt))}
@@ -158,6 +160,7 @@ export function DocumentItem({
               )}
             </pre>
           ) : null}
+          <ProvenanceList marks={document.provenance} readAt={readAt} />
           <div className="mt-3 flex flex-wrap gap-2">
             {opened?.collection === "knowledge" ? (
               <Button

@@ -28,12 +28,14 @@ public final class MemoryQueries {
     }
 
 
-    /** 목록 API 는 볼 수 있는 기억과 요청자 자신의 지식 문서 제안을 낸다. */
+    /** 목록 API 는 볼 수 있는 기억과 요청자 자신의 지식 문서 제안을 낸다. 지우기 대기 줄은 없는 줄로 보아 내지 않는다. */
     public static Specification<Memory> listedFor(Long userId, Long groupId) {
         return (root, query, builder) -> builder.and(
             readable(root, builder, userId, groupId),
             builder.or(
-                builder.equal(root.get("entryType"), MemoryEntryType.MEMORY),
+                builder.and(
+                    builder.equal(root.get("entryType"), MemoryEntryType.MEMORY),
+                    root.get("status").in(MemoryStatus.ACCEPTED, MemoryStatus.PROPOSED, MemoryStatus.REJECTED)),
                 builder.and(
                     builder.equal(root.get("entryType"), MemoryEntryType.DOCUMENT),
                     builder.equal(root.get("scope"), MemoryScope.USER),

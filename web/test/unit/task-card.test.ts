@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  keepEndedLines,
   originalRequest,
   safeTaskCards,
   safeTaskStop,
@@ -190,7 +191,10 @@ const WORK_CARD = {
   resultExecutionId: null,
   summarizing: true,
   resultDelivery: { deliveryId: 31, status: "FAILED" },
-  subtasks: [{ subtaskId: 1 }, { subtaskId: 2 }],
+  subtasks: [
+    { subtaskId: 1, name: "운동화 찾기", state: "RUNNING", handoffIds: [], approvalIds: [] },
+    { subtaskId: 2, name: "가격 비교", state: "QUEUED", handoffIds: [], approvalIds: [] },
+  ],
 };
 
 test("일 카드는 taskId 가 비어도 workId 로 받고, 두 번호나 두 자리 번호가 모두 없는 카드는 버린다", (t) => {
@@ -277,4 +281,55 @@ test("카드 머리는 작업 이름이 있으면 그것을, 없으면 에이전
   );
   assert.equal(taskCardName(read[0], "쇼핑 담당"), "두유 주문");
   assert.equal(taskCardName(read[1], "쇼핑 담당"), "쇼핑 담당에게 맡긴 일");
+});
+
+test("그만둔 큰 작업 카드는 끝나지 않은 줄만 그만둠으로 바꾸고 그 줄의 넘기기와 한 줄을 비운다", (t) => {
+  t.mock.method(console, "warn", () => {});
+  const card = safeTaskCards({
+    cards: [
+      {
+        ...WORK_CARD,
+        state: "NEEDS_ACTION",
+        subtasks: [
+          { subtaskId: 1, name: "올리브영 조회", state: "SUCCEEDED", handoffIds: [], approvalIds: [] },
+          {
+            subtaskId: 2,
+            name: "쿠팡 조회",
+            state: "NEEDS_ACTION",
+            progress: { text: "로그인을 기다려요", toolName: null },
+            handoffIds: ["h2"],
+            approvalIds: ["a2"],
+          },
+          { subtaskId: 3, name: "가계부에 넣기", state: "WAITING_PREVIOUS", handoffIds: [], approvalIds: [] },
+        ],
+      },
+    ],
+  }).cards[0];
+  const [stopped] = withStopped([card], new Set(["work:7"]));
+  assert.deepEqual(
+    stopped.subtasks.map((line) => [line.state, line.progress, line.handoffIds, line.approvalIds]),
+    [
+      ["SUCCEEDED", null, [], []],
+      ["STOPPED", null, [], ["a2"]],
+      ["STOPPED", null, [], []],
+    ],
+  );
+});
+
+test("줄 그만두기 답이 늦게 와도 화면에서 이미 끝난 줄은 진행 중으로 돌아가지 않는다", (t) => {
+  t.mock.method(console, "warn", () => {});
+  const [shown] = safeTaskCards({ cards: [WORK_CARD] }).cards;
+  const lines = (states: string[]) =>
+    shown.subtasks.map((line, index) => ({ ...line, state: states[index] })) as TaskCard["subtasks"];
+  // 화면은 두 번째 줄을 그만둔 뒤이고, 첫 번째 줄을 그만둔 답이 늦게 와 두 번째 줄을 아직 진행 중으로 읽는다.
+  const kept = keepEndedLines(
+    { ...shown, subtasks: lines(["RUNNING", "STOPPED"]) },
+    { ...shown, summarizing: false, subtasks: lines(["STOPPED", "RUNNING"]) },
+  );
+  assert.deepEqual(
+    kept.subtasks.map((line) => line.state),
+    ["STOPPED", "STOPPED"],
+  );
+  // 줄이 아닌 칸은 답을 따른다.
+  assert.equal(kept.summarizing, false);
 });

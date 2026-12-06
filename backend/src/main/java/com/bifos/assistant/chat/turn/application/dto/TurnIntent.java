@@ -73,6 +73,7 @@ public sealed interface TurnIntent {
             case Scheduled ignored -> false;
             case ProactiveCheck ignored -> false;
             case StopReply ignored -> true;
+            case LoginContinuation ignored -> true;
         };
     }
 
@@ -177,6 +178,17 @@ public sealed interface TurnIntent {
      * 않게 한다(docs/features/chat/mobile-default-chat/design.md 의 「그만둔 뒤의 마무리 답」).
      */
     record StopReply() implements TurnIntent {
+    }
+
+    /**
+     * 비서 turn 이 띄운 로그인이나 연결 카드를 사람이 마쳤거나 저장한 로그인으로 다시 로그인한 뒤 Control Plane 이 연 이어 가는 turn 이다.
+     *
+     * <p>사람이 마친 일에서 이어지므로 대화의 모델로 돈다. 사용자 메시지를 남기지 않고, 답은 카드가 있던 답의 이어짐으로 저장한다
+     * (docs/features/agent/multi-task-card/design.md 의 「비서의 먼저 로그인(PR4)」).
+     *
+     * @param originExecutionId 카드를 띄운 turn 의 루트 실행. 그 실행의 답을 잇는다
+     */
+    record LoginContinuation(Long originExecutionId) implements TurnIntent {
     }
 
 

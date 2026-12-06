@@ -113,12 +113,13 @@ public class SteerService {
     }
 
 
-    /** 끼울 수 있는 turn 이다. 사람이 보낸 질문, 대기 글, 다시 생성, 위임 결과 turn 이고 루트 run 이 있고 아직 정리되지 않았다. */
+    /** 끼울 수 있는 turn 이다. 사람이 보낸 질문, 대기 글, 다시 생성, 위임 결과, 로그인 뒤 이어 가는 turn 이고 루트 run 이 있고 아직 정리되지 않았다. */
     private static boolean steerable(TurnHandle handle) {
         TurnIntent intent = handle.getIntent();
         boolean kind = intent instanceof TurnIntent.Fresh
             || intent instanceof TurnIntent.Regenerate
-            || intent instanceof TurnIntent.DelegationResults;
+            || intent instanceof TurnIntent.DelegationResults
+            || intent instanceof TurnIntent.LoginContinuation;
         return kind && handle.getRootRun() != null && handle.getExecutionId() != null && !handle.steerSettled();
     }
 

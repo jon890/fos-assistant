@@ -83,6 +83,8 @@ export type ChatEvent = {
   notice?: Pick<NotificationView, "kind" | "targetType" | "targetId"> | null;
   /** 대기 글로 연 turn 의 `user` 사건이 싣는 글마다의 경계다(instant-bubble 설계) */
   parts?: SentPart[] | null;
+  /** 로그인을 마치고 이어 가는 turn 의 `started` 사건이 담는 이어 간 답의 번호다(multi-task-card 설계 "비서의 먼저 로그인(PR4)") */
+  continuesMessageId?: number | null;
 };
 
 /** 대기 줄에서 합쳐 저장한 사용자 메시지의 글 하나의 경계다. `ChatDtos.MessageView.parts` 와 `user` 사건이 같은 꼴로 싣는다 */

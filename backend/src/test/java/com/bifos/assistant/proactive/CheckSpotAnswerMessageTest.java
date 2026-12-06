@@ -76,8 +76,6 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
     void prepare() {
         user = newUser();
         agent = primaries.make(user, newAgent(user));
-        agent.changeProactiveCheckWritesAllowed(true);
-        agent = agents.save(agent);
     }
 
 

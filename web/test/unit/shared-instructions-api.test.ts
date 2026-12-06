@@ -5,7 +5,7 @@ import {
   savedByLabel,
   scopeLabel,
   stateLabel,
-} from "../../src/lib/shared-instructions-api.ts";
+} from "../../packages/admin/src/lib/shared-instructions-api.ts";
 
 test("넣는 실행은 스펙 REQ8 의 세 문구로 보인다", () => {
   assert.equal(scopeLabel(["CONVERSATION", "SCHEDULED", "PROACTIVE"]), "모든 실행");

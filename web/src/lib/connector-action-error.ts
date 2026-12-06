@@ -1,5 +1,8 @@
 /** 브라우저와 서버 라우트가 같이 쓰는 오류 문구다. Control Plane 의 오류 원문은 쓰지 않는다. */
 export const CONNECTOR_ACTION_ERROR_MESSAGES: Record<string, string> = {
+  // 맡은 에이전트의 질문 카드 답이다(delegated-ask design 「답하기」).
+  ASK_ALREADY_ANSWERED: "이미 답한 질문이에요.",
+  ASK_CLOSED: "끝난 일이라 답할 수 없어요.",
   CONNECTOR_ACTION_NOT_PENDING: "이미 처리된 요청이에요.",
   CONNECTOR_ACTION_NOT_FOUND: "요청을 찾지 못했어요.",
   CONNECTOR_BROWSER_UNAVAILABLE:

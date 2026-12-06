@@ -279,7 +279,7 @@ class ChatRunEvents {
             }
             executionEvents.save(event);
             pending.counter().advance();
-            eventRecorder.saved(event);
+            eventRecorder.saved(pending.execution(), event);
         } catch (RuntimeException ex) {
             log.warn(
                 "could not record an execution event executionId={}",

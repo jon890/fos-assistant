@@ -1,6 +1,7 @@
 package com.bifos.assistant;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
 import com.bifos.assistant.chat.starter.config.StarterProperties;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
@@ -10,6 +11,7 @@ import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.task.config.BriefingResumeProperties;
 import com.bifos.assistant.usage.execution.config.UserExecutionProperties;
 import com.bifos.assistant.usage.pricing.config.PricingProperties;
 import com.bifos.assistant.workspace.config.WorkspaceProperties;
@@ -31,6 +33,12 @@ public class LivePropertiesConfig {
     @Bean
     public LiveProperties<DelegationWakeProperties> delegationWakePropertiesLive(DelegationWakeProperties value) {
         return LiveProperties.fixed(DelegationWakeProperties.class, value);
+    }
+
+
+    @Bean
+    public LiveProperties<BriefingResumeProperties> briefingResumePropertiesLive(BriefingResumeProperties value) {
+        return LiveProperties.fixed(BriefingResumeProperties.class, value);
     }
 
 
@@ -73,6 +81,12 @@ public class LivePropertiesConfig {
     @Bean
     public LiveProperties<ConnectorFinancialProperties> connectorFinancialPropertiesLive(ConnectorFinancialProperties value) {
         return LiveProperties.fixed(ConnectorFinancialProperties.class, value);
+    }
+
+
+    @Bean
+    public LiveProperties<BrowserTurnProperties> browserTurnPropertiesLive(BrowserTurnProperties value) {
+        return LiveProperties.fixed(BrowserTurnProperties.class, value);
     }
 
 

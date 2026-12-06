@@ -754,7 +754,7 @@ class AgentDelegationServiceTest {
 
 
     @Test
-    @DisplayName("살펴보기 트리에서 일반 에이전트에 맡기면 실행 줄을 만들지 않고 CHECK TARGET 이다")
+    @DisplayName("살펴보기 트리에서 판정 plugin 이 없는 에이전트에 맡기면 실행 줄을 만들지 않고 CHECK TARGET 이다")
     void checkTreeRejectsOrdinaryAgentAsCheckTarget() {
         AgentExecution checkTurn = checkTurn();
 
@@ -792,9 +792,25 @@ class AgentDelegationServiceTest {
         assertThat(unguarded.failure()).isEqualTo(DelegationResult.Failure.CHECK_TARGET);
         assertThat(othersAgent.failure()).as("요청자의 전문 에이전트만 맡는다").isEqualTo(DelegationResult.Failure.CHECK_TARGET);
         assertThat(executions.findByRootExecutionId(briefing.id())).hasSize(MAX_CHECK_DELEGATIONS + 1);
-        assertThat(delegateFrom(checkTurn(), CONNECTOR, "다른 살펴보기 트리").failure())
-            .as("브리핑이 아닌 살펴보기 트리는 그대로다")
+        AgentExecution event = attachCheck(turn("fos-" + UUID.randomUUID()), CheckTrigger.EVENT, check -> {
+        });
+        assertThat(delegateFrom(event, CONNECTOR, "사건 살펴보기 트리").failure())
+            .as("사건 실행은 판정 plugin 이 있어도 맡기지 않는다")
             .isEqualTo(DelegationResult.Failure.CHECK_TARGET);
+    }
+
+
+    @Test
+    @DisplayName("단추 살펴보기 트리는 판정 plugin 이 있는 에이전트에 맡긴다")
+    void checkTreeDelegatesToGuardedAgent() throws Exception {
+        Agent guarded = connectorAgent(CONNECTOR, user.id());
+        when(installs.readToolGuard(guarded.hermesProfile())).thenReturn(true);
+        stub().willAnswer(command -> completed(command, "읽은 결과"));
+        AgentExecution checkTurn = checkTurn();
+
+        DelegationResult accepted = acceptedWithin(Duration.ofSeconds(5), () -> delegateFrom(checkTurn, CONNECTOR, "메일 읽기"));
+
+        assertThat(awaitFinished(accepted.executionId()).status()).isEqualTo(ExecutionStatus.SUCCEEDED);
     }
 
 

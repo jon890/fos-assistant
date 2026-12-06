@@ -1,5 +1,12 @@
 import type { Dispatch, SetStateAction } from "react";
-import { stopTask, stopWork } from "@/lib/handoff-api";
+import {
+  answerDelegatedAsk,
+  readSubtaskResult,
+  readSubtaskSteps,
+  stopSubtask,
+  stopTask,
+  stopWork,
+} from "@/lib/handoff-api";
 import {
   taskActive,
   taskCardKey,
@@ -8,6 +15,8 @@ import {
   type TaskStop,
 } from "@/lib/task-card";
 import type { SidePanelTarget } from "./conversation-session-types";
+import type { AskAnswerOutcome } from "./delegated-ask-card";
+import type { SubtaskStopOutcome } from "./task-card";
 import type { TaskStopOutcome } from "./task-card-menu";
 
 /** 대화 안의 그 카드로 간다. 열쇠는 `taskCardKey` 다. 위 막대 한 줄이 부른다. */
@@ -26,10 +35,13 @@ export function taskStopActions({
   conversationId,
   setPanelTarget,
   applyStop,
+  applyCard,
 }: {
   conversationId: string | null;
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
   applyStop: (key: string, stop: TaskStop) => void;
+  /** 그 열쇠의 카드를 답의 카드로 바꾼다. 카드가 비면 다시 읽기만 한다 */
+  applyCard: (key: string, card: TaskCard | null) => void;
 }) {
   return {
     onHistory: (card: TaskCard) => {
@@ -58,6 +70,65 @@ export function taskStopActions({
         notice: taskStopNotice(result.data.result),
         state: stopped ? "STOPPED" : after.state,
       };
+    },
+    // 큰 작업 카드 줄 하나와 그 뒤 줄만 그만둔다. 카드는 접지 않고 답의 카드로 바꾼다(multi-task-card spec REQ7).
+    onStopSubtask: async (
+      card: TaskCard,
+      subtaskId: number,
+    ): Promise<SubtaskStopOutcome> => {
+      if (conversationId === null || card.workId === null)
+        return { ok: false, message: "대화를 찾지 못했어요." };
+      const result = await stopSubtask(conversationId, card.workId, subtaskId);
+      if (!result.ok) return { ok: false, message: result.message };
+      applyCard(taskCardKey(card), result.data.card);
+      const line = (result.data.card ?? card).subtasks.find(
+        (row) => row.subtaskId === subtaskId,
+      );
+      return {
+        ok: true,
+        notice: taskStopNotice(result.data.result),
+        state:
+          result.data.result === "STOPPED"
+            ? "STOPPED"
+            : (line?.state ?? "STOPPED"),
+      };
+    },
+    // 질문 카드의 답을 보낸다. 대화에 메시지를 남기지 않는다. 성공이든 이미 답했거나 끝난 일이든 카드를 다시 읽어 서버 상태로 맞춘다(delegated-ask design 「답하기」).
+    onAnswerAsk: async (
+      card: TaskCard,
+      askId: number,
+      answers: string[][],
+    ): Promise<AskAnswerOutcome> => {
+      if (conversationId === null || card.workId === null)
+        return { ok: false, message: "대화를 찾지 못했어요." };
+      const result = await answerDelegatedAsk(
+        conversationId,
+        card.workId,
+        askId,
+        answers,
+      );
+      applyCard(taskCardKey(card), null);
+      return result.ok
+        ? { ok: true, answers: result.data.answers }
+        : { ok: false, message: result.message };
+    },
+    subtaskResult: async (card: TaskCard, subtaskId: number) => {
+      if (conversationId === null || card.workId === null) return null;
+      const result = await readSubtaskResult(
+        conversationId,
+        card.workId,
+        subtaskId,
+      );
+      return result.ok ? result.data : null;
+    },
+    subtaskSteps: async (card: TaskCard, subtaskId: number) => {
+      if (conversationId === null || card.workId === null) return null;
+      const result = await readSubtaskSteps(
+        conversationId,
+        card.workId,
+        subtaskId,
+      );
+      return result.ok ? result.data : null;
     },
   };
 }

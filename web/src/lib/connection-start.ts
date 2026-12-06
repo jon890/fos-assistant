@@ -1,5 +1,5 @@
-import type { StartUseCase } from "./connection.ts";
-import type { SkippedSkill } from "./skipped-skill.ts";
+import type { StartUseCase } from "../../packages/shared/src/lib/connection.ts";
+import type { SkippedSkill } from "../../packages/shared/src/lib/skipped-skill.ts";
 
 /**
  * 연결 응답에서 연결 완료 안내의 시작 단추와 셸 안내가 쓰는 칸만 옮긴다(docs/features/connectors/career-evidence/design.md 의

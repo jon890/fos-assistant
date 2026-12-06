@@ -19,6 +19,7 @@ import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.application.dto.AssembledContext;
@@ -267,8 +268,8 @@ class ChatTurnLifecycle {
 
 
     /**
-     * 사람이 보낸 turn 의 실행에 질문을 잇는다(ADR-20261204 / memory-direct-save). 잇지 못해도 turn 은 잇는다. 그 실행의 {@code memory_remember} 는 제안으로만
-     * 남는다.
+     * 사람이 보낸 turn 의 실행에 질문을 잇는다(ADR-20261204 / memory-auto-save). 잇지 못해도 turn 은 잇는다. 그 실행에서 남긴 기억에는 사람이 묻지 않은 실행
+     * 표시가 붙는다.
      */
     void recordQuestion(Long executionId, Long questionId) {
         if (questionId == null) {
@@ -291,7 +292,28 @@ class ChatTurnLifecycle {
                 regenerate.previousAnswer().id(),
                 clock.instant());
         }
-        return ChatMessage.fromAssistant(pending.conversation().id(), answer, executionId, clock.instant());
+        ChatMessage message = ChatMessage.fromAssistant(pending.conversation().id(), answer, executionId, clock.instant());
+        Long continued = continuedAnswerId(pending.conversation().id(), pending.intent());
+        if (continued != null) {
+            message.continuing(continued);
+        }
+        return message;
+    }
+
+
+    /**
+     * 로그인을 마치고 이어 가는 turn 이면 카드가 있던 답의 번호다. {@code started} 사건과 저장하는 답이 같은 번호를 쓴다.
+     *
+     * @return 다른 turn 이거나 그 turn 이 답 없이 끝났으면 null. 그때 이어 간 답은 따로 보인다
+     */
+    Long continuedAnswerId(Long conversationId, TurnIntent intent) {
+        if (!(intent instanceof TurnIntent.LoginContinuation continuation) || continuation.originExecutionId() == null) {
+            return null;
+        }
+        return messages.findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(
+            conversationId, continuation.originExecutionId(), MessageRole.ASSISTANT)
+            .map(ChatMessage::id)
+            .orElse(null);
     }
 
 

@@ -10,6 +10,8 @@ import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
 import com.bifos.assistant.chat.reply.application.ReplyTargets;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -20,6 +22,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
@@ -27,6 +31,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>보내는 것은 {@link NextTurnDispatcher} 가 맡는다. 여기서는 줄을 바꾼 뒤 그 자리를 부르기만 한다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PendingMessageService {
@@ -43,6 +48,7 @@ public class PendingMessageService {
     private final NextTurnDispatcher dispatcher;
     private final SteerService steer;
     private final ReplyTargets replyTargets;
+    private final ApplicationEventPublisher events;
 
     private final Clock clock = Clock.systemUTC();
 
@@ -90,18 +96,35 @@ public class PendingMessageService {
      */
     public PendingQueue enqueue(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId) {
+        return enqueue(user, conversationId, text, steerRequested, replyMessageId, null);
+    }
+
+
+    /**
+     * 아침 브리핑의 [이어 하기] 가 정해 둔 글을 대기 줄에 더한다(resume-yesterday 설계 「다시 시키기(PR2)」). 끼워 넣지 않고 가리킨 메시지도 없다.
+     * 도는 turn 이 없으면 곧바로 보내고, 있으면 대기 말풍선으로 두었다가 그 답이 끝난 뒤 보낸다.
+     *
+     * @throws ApiException 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
+     */
+    public PendingQueue enqueueResume(CurrentUser user, Long conversationId, String text, ResumeRef resume) {
+        return enqueue(user, conversationId, text, false, null, resume);
+    }
+
+
+    private PendingQueue enqueue(
+        CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
         if (replyMessageId != null) {
             replyTargets.resolve(conversation, new ReplyPick(replyMessageId, null, null));
         }
-        boolean wantsSteer = replyMessageId == null && steer.eligible(conversation, text, steerRequested);
+        boolean wantsSteer = replyMessageId == null && resume == null && steer.eligible(conversation, text, steerRequested);
         AtomicReference<Long> steeringId = new AtomicReference<>();
         PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
             if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                 throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
             }
-            PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId);
+            PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume);
             steeringId.set(null);
             if (wantsSteer && queue.isEmpty()) {
                 Long added = appended.items().getLast().id();
@@ -110,6 +133,9 @@ public class PendingMessageService {
             }
             return appended;
         });
+        if (resume != null) {
+            return afterResumeQueued(conversation, changed);
+        }
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
         if (steeringId.get() != null) {
             steer.steer(conversation, steeringId.get(), text, user.id());
@@ -120,10 +146,33 @@ public class PendingMessageService {
     }
 
 
-    /** 대기 메시지 하나를 취소한다. 이미 보내졌거나 없으면 {@code PENDING_MESSAGE_NOT_FOUND} 다. */
+    /**
+     * [이어 하기] 글을 넣은 뒤의 일이다. 글은 이미 줄에 들어갔으므로 여기서 실패해도 오류로 올리지 않는다. 올리면 부른 쪽이 넣기 전 실패로 보고 다시 누르게 해 같은 글이
+     * 두 번 간다(resume-yesterday 설계 「다시 시키기(PR2)」 6번).
+     */
+    private PendingQueue afterResumeQueued(Conversation conversation, PendingMessages changed) {
+        PendingMessage added = changed.items().getLast();
+        try {
+            hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+            dispatcher.tryNext(conversation.id());
+            return queueOf(conversation.id()).withAdded(added);
+        } catch (RuntimeException ex) {
+            log.warn("이어 하기 글을 넣은 뒤 보내기를 시작하지 못했다 conversationId={} kind={}", conversation.id(), ex.getClass().getSimpleName());
+            return PendingQueue.of(changed).withAdded(added);
+        }
+    }
+
+
+    /**
+     * 대기 메시지 하나를 취소한다. 이미 보내졌거나 없으면 {@code PENDING_MESSAGE_NOT_FOUND} 다.
+     *
+     * <p>[이어 하기] 로 넣은 글이면 줄을 바꾼 뒤 {@link PendingResumeCancelled} 를 낸다. 받는 쪽이 실패해도 취소는 그대로다.
+     */
     public void cancel(CurrentUser user, Long conversationId, Long pendingId) {
         Conversation conversation = access.requireOwn(user, conversationId);
+        AtomicReference<ResumeRef> cancelled = new AtomicReference<>();
         pendingMessages.change(conversation.id(), queue -> {
+            cancelled.set(queue.find(pendingId).map(PendingMessage::resume).orElse(null));
             if (!queue.containsAll(List.of(pendingId))) {
                 throw new ApiException(ErrorCode.PENDING_MESSAGE_NOT_FOUND, "no such pending message");
             }
@@ -134,6 +183,13 @@ public class PendingMessageService {
             return queue.without(List.of(pendingId));
         });
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+        if (cancelled.get() != null) {
+            try {
+                events.publishEvent(new PendingResumeCancelled(conversation.id(), user.id(), cancelled.get()));
+            } catch (RuntimeException ex) {
+                log.warn("이어 하기 글을 취소한 사건을 전하지 못했다 conversationId={}", conversation.id(), ex);
+            }
+        }
     }
 
 

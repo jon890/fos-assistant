@@ -190,7 +190,7 @@ public class ChatTurnRunner {
             String input = artifacts.agentPreamble(conversation, sandboxed) + lead + agentInput.text();
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
             AssembledContext context = contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
-            // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-direct-save)
+            // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-auto-save)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
@@ -254,8 +254,10 @@ public class ChatTurnRunner {
                 chatTurnLifecycle.startCheck(proactive.check(), pending);
             }
             if (streaming) {
+                // 이어 가는 turn 은 이어 간 답의 번호를 함께 보내 흐르는 동안에도 그 답에 붙여 그리게 한다
                 onEvent.accept(ChatEvent.started(
-                    conversation.publicId(), pending.execution().id()));
+                    conversation.publicId(), pending.execution().id(),
+                    chatTurnLifecycle.continuedAnswerId(conversation.id(), intent)));
             }
 
             if (turns.isStopConfirmed(handle)

@@ -2,14 +2,17 @@
 
 import { stripMediaPaths } from "@/lib/media-path";
 import { useMemo, useSyncExternalStore } from "react";
-import type { Ask } from "@/lib/ask";
+import { formatAnswers, type Ask } from "@/lib/ask";
 import { answeredFrom, askCardState } from "@/lib/ask-state";
 import { splitAnswer, type AnswerSegment } from "@/lib/answer-blocks";
 import { AskCard } from "./ask-card";
-import { Markdown, type MarkdownDensity } from "./markdown";
+import {
+  Markdown,
+  type MarkdownDensity,
+} from "@fos/shared/components/chat/markdown.tsx";
 import { ResultCard } from "./result-card";
 import type { AnswerReveal, RevealFade, RevealSnapshot } from "./answer-reveal";
-import type { TailFade } from "./reveal-fade";
+import type { TailFade } from "@fos/shared/components/chat/reveal-fade.ts";
 import { useAskExpired } from "./use-ask-expired";
 
 const NOT_REVEALING: RevealSnapshot = { text: "", fades: [] };
@@ -118,7 +121,7 @@ function AskSegment({
       askIndex={askIndex}
       state={askCardState({ answerable, expired, answered })}
       answered={answered}
-      onSubmit={onSubmit}
+      onSubmit={(answers) => onSubmit(formatAnswers(ask, answers))}
     />
   );
 }

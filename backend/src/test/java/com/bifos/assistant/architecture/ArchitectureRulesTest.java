@@ -421,9 +421,9 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("admin 이 기능의 application 밖을 새로 쓰지 않는다")
+    @DisplayName("admin 은 기능의 application 과 application.dto 만 쓴다")
     void adminUsesOnlyFeatureApplication() {
-        FreezingArchRule.freeze(ArchitectureRules.ADMIN_USES_ONLY_FEATURE_APPLICATION).check(MAIN);
+        ArchitectureRules.ADMIN_USES_ONLY_FEATURE_APPLICATION.check(MAIN);
     }
 
 

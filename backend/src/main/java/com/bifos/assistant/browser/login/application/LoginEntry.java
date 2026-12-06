@@ -3,12 +3,17 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.domain.ApprovalScreen;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.ButtonUse;
+import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.util.Sha256;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -31,6 +36,11 @@ final class LoginEntry {
     volatile LoginStep step;
     byte[] username;
     byte[] password;
+    /**
+     * 이 흐름의 탭에 저장값을 넣었다(다시 로그인이 넘긴 기록, 다시 요청, 간편 로그인 계정 탭). 저장값은 넣은 뒤 바로 지워 판단 요약에서 가릴 수 없으므로,
+     * 카드로 받은 값이 없는 동안은 판단하지 않고 판정 식 카드를 둔다(스펙 REQ7).
+     */
+    boolean savedFilled;
     boolean newPassword;
     volatile boolean finished;
     /** 카드가 닫혀 맵에서 빠졌다. 그 뒤에 잠금을 잡은 요청은 새 로그인 탭을 열지 않는다. */
@@ -56,8 +66,16 @@ final class LoginEntry {
     Instant retriedAt;
     /** 카드에 보인 승인 화면 문서의 {@code timeOrigin} 이다. */
     double approvalOrigin;
-    /** 카드에 보인 단추 번호와 그 단추다. 누를 때까지 단추 글만 둔다. */
-    final Map<String, ApprovalScreen.Button> actions = new HashMap<>();
+    /** 카드에 보인 단추 번호와 그 요소다. 누를 때까지 요소의 서명만 두고 안내 글은 두지 않는다. */
+    final Map<String, Pick> actions = new HashMap<>();
+    /** 판단 자리다. 같은 지문은 한 번, 한 번에 하나, 모두 20번까지 판단한다. */
+    final JudgeSlot judges = new JudgeSlot();
+    /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */
+    JudgeSlot.Result shown;
+    /** {@link #shown} 을 읽은 탭이다. */
+    String shownTab;
+    /** 판단을 돌릴 실행이다. 그 로그인 넘기기를 낸 실행이고, 모르면 판단하지 않는다. */
+    Long judgeOrigin;
     /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
     boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
@@ -107,32 +125,72 @@ final class LoginEntry {
     }
 
 
+    /** 카드에 올린 단추 하나다. 판단한 문서({@code origin})의 요소이고, 다시 보내는 단추인지를 함께 둔다. */
+    record Pick(LoginScreenDigest.Element element, double origin, boolean resend) {
+    }
+
+
     /**
-     * 카드에 보일 승인 화면을 정해 돌려준다. 시간이 지나 돌아왔으면 시간 지남만, 승인 화면이면 안내, 남은 초, 단추를, 아니면 null 이다. 단추 번호는
-     * (탭, 문서, 차례, 글)과 이 기록의 임의 값으로 만들어 같은 문서의 같은 단추는 다시 읽어도 같다. 기록에는 단추만 두고 안내 글은 두지 않는다(설계
-     * 「PR6 승인 화면 읽기」).
+     * 판단이 승인 화면이라고 본 결과로 카드에 보일 승인 화면을 정해 돌려준다. 시간이 지나 돌아왔으면 시간 지남만, 승인 화면이 아니면 null 이다. 안내 글은
+     * 요약의 글 덩어리를 100자에서 자르고, 남은 초는 판단한 뒤 지난 시간을 뺀다. 단추 번호는 (탭, 문서, 차례, 글)과 이 기록의 임의 값으로 만들어 같은
+     * 문서의 같은 단추는 다시 읽어도 같다. 로그인 탭이 없으면 누를 곳이 없어 단추를 내지 않는다. 기록에는 요소만 둔다(설계 「PR6 승인 화면 읽기」, 「PR8 단계와 카드」).
      */
-    LoginApproval show(String tab, Optional<ApprovalScreen> read) {
+    LoginApproval approval(String tab, JudgeSlot.Result result, Instant now) {
         actions.clear();
         if (expiredBack) {
             return LoginApproval.expiredOnly();
         }
-        if (read.isEmpty() || !read.get().approval(approvalSeen)) {
+        LoginJudgment judgment = result.judgment();
+        if (judgment == null || !judgment.login() || judgment.stage() != JudgeStage.APPROVAL) {
             return null;
         }
-        ApprovalScreen screen = read.get();
+        LoginScreenDigest digest = result.digest();
         approvalSeen = true;
-        approvalOrigin = screen.timeOrigin();
-        List<LoginApproval.Action> shown = screen.buttons().stream().map(button -> {
-            String id = Sha256.hex16(salt + "\n" + tab + "\n" + screen.timeOrigin() + "\n" + button.n() + "\n" + button.label());
-            actions.put(id, button);
-            return new LoginApproval.Action(id, button.label(), button.resend());
-        }).toList();
-        return new LoginApproval(screen.guide(), screen.remaining(), screen.expired(), shown);
+        approvalOrigin = digest.timeOrigin();
+        List<String> guide = judgment.guide().stream().map(n -> digest.texts().stream().filter(text -> text.n() == n).findFirst())
+            .flatMap(Optional::stream).map(text -> text.text().length() <= 100 ? text.text() : text.text().substring(0, 100)).toList();
+        Integer remaining = judgment.remainingSeconds() == null ? null
+            : (int)Math.max(0, judgment.remainingSeconds() - Duration.between(result.judgedAt(), now).toSeconds());
+        List<LoginApproval.Action> shown = new ArrayList<>();
+        for (LoginJudgment.Button button : judgment.buttons()) {
+            Optional<LoginScreenDigest.Element> element = digest.element(button.n()).filter(found -> pressable(found, digest));
+            if (this.tab == null || element.isEmpty() || element.get().label().isEmpty()) {
+                continue;
+            }
+            boolean resend = button.use() == ButtonUse.RESEND || Integer.valueOf(button.n()).equals(judgment.resend());
+            String id = Sha256.hex16(salt + "\n" + tab + "\n" + digest.timeOrigin() + "\n" + button.n() + "\n" + element.get().label());
+            actions.put(id, new Pick(element.get(), digest.timeOrigin(), resend));
+            shown.add(new LoginApproval.Action(id, element.get().label(), resend, button.use() == null ? null : button.use().name()));
+        }
+        return new LoginApproval(guide, remaining, judgment.expired(), shown);
+    }
+
+
+    /** 승인 화면에서 누를 수 있는 요소인가. 단추 모양이거나 같은 호스트로 가는 링크다. 다른 호스트로 가는 링크는 누르지 않는다. */
+    static boolean pressable(LoginScreenDigest.Element element, LoginScreenDigest digest) {
+        return !element.disabled() && (element.button() || (element.link() && (element.href().isEmpty() || element.href().equals(digest.host()))));
+    }
+
+
+    /** 다시 보내는 단추다. 판단의 {@code resend} 이거나 쓰임이 다시 보내기인 단추이고, 없으면 빈 값이다. */
+    Optional<Pick> resend() {
+        return Optional.ofNullable(shown).filter(result -> result.judgment() != null && result.judgment().login()).flatMap(result -> {
+            LoginJudgment judgment = result.judgment();
+            Integer n = judgment.resend() != null ? judgment.resend()
+                : judgment.buttons().stream().filter(button -> button.use() == ButtonUse.RESEND).map(LoginJudgment.Button::n).findFirst().orElse(null);
+            return result.digest().element(n).filter(element -> pressable(element, result.digest()))
+                .map(element -> new Pick(element, result.digest().timeOrigin(), true));
+        });
     }
 
 
     /** 승인 화면의 기억을 모두 지운다. 사람이 값을 다시 넣었거나 처음부터 다시 할 때다. */
+    /** 저장값을 넣은 흐름이라 판단을 멈춘 동안인가. 카드로 받은 아이디가 있으면 그 값으로 가려 다시 판단한다({@link #savedFilled}). */
+    boolean savedPaused() {
+        return savedFilled && username == null;
+    }
+
+
     void forgetApproval() {
         approvalSeen = false;
         expiredBack = false;

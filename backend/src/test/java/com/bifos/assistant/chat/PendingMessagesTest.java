@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import java.time.Instant;
 import java.util.List;
@@ -13,6 +14,19 @@ import org.junit.jupiter.api.Test;
 /** 대기 줄 값의 steer 칸(말풍선 번호, 끼우는 중)을 본다(ADR-20261116 / run-steer). */
 class PendingMessagesTest {
     private static final Instant NOW = Instant.parse("2026-11-16T00:00:00Z");
+
+
+    @Test
+    @DisplayName("이어 하기로 넣은 글은 합친 질문의 경계에 브리핑 답과 항목을 남기고, 끼우는 중 표시를 바꿔도 지킨다")
+    void resumeTravelsToQuestionParts() {
+        ResumeRef resume = new ResumeRef(88L, "r1");
+        PendingMessages queue = PendingMessages.EMPTY.append("앞 글", NOW).append("이어서 해 줘", NOW, null, resume);
+        PendingMessages steered = queue.withSteering(queue.items().getLast().id(), true);
+
+        assertThat(queue.questionParts().resumes()).containsExactly(resume);
+        assertThat(queue.questionParts().parts().getFirst().resume()).isNull();
+        assertThat(steered.items().getLast().resume()).isEqualTo(resume);
+    }
 
 
     @Test

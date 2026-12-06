@@ -372,7 +372,7 @@ public class ChildRunEvents {
             }
             recording.next++;
             stored = true;
-            eventRecorder.saved(event);
+            eventRecorder.saved(recording.execution, event);
         } catch (RuntimeException ex) {
             log.warn("실행 사건을 남기지 못했다 executionId={}", recording.execution.id(), ex);
             recording.drainIncomplete = true;

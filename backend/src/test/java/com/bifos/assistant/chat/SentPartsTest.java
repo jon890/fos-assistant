@@ -2,6 +2,7 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import java.time.Instant;
 import java.util.List;
@@ -52,6 +53,24 @@ class SentPartsTest {
 
 
     @Test
+    @DisplayName("이어 하기로 보낸 글의 브리핑 답과 항목은 저장했다 같은 값으로 읽히고, 칸이 없거나 깨진 옛 값은 빈 목록이다")
+    void roundTripsResume() {
+        ResumeRef resume = new ResumeRef(88L, "r2");
+        SentParts parts = new SentParts(List.of(
+            new SentParts.Part(1L, 6, Instant.parse("2026-12-03T01:02:03Z"), null, resume),
+            new SentParts.Part(2L, 2, Instant.parse("2026-12-03T01:02:04Z"))));
+
+        assertThat(parts.encode()).containsOnlyOnce("\"resume\":{\"messageId\":88,\"itemId\":\"r2\"}");
+        assertThat(SentParts.decode(parts.encode())).isEqualTo(parts);
+        assertThat(SentParts.decode(parts.encode()).resumes()).containsExactly(resume);
+        assertThat(SentParts.decode(
+            "{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,\"sentAt\":\"2026-12-03T00:00:00Z\"}]}").resumes()).isEmpty();
+        assertThat(SentParts.decode("{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,"
+            + "\"sentAt\":\"2026-12-03T00:00:00Z\",\"resume\":{\"messageId\":88}}]}").resumes()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("모르는 칸이 있어도 읽는다. 앞 이미지가 새 칸을 버리고 읽는 것과 같은 해석이다")
     void ignoresUnknownField() {
         assertThat(SentParts.decode(
@@ -70,5 +89,18 @@ class SentPartsTest {
 
         assertThat(parts.replies("가게: 마트\n\n우산\n\n날짜!")).containsExactly(
             new SentParts.PartReply(42L, "가게: 마트"), new SentParts.PartReply(43L, "날짜!"));
+    }
+
+
+    @Test
+    @DisplayName("말풍선은 모든 글을 가리킨 번호와 함께 내고 본문과 경계가 어긋나면 비운다")
+    void bubblesFollowBoundaries() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        SentParts parts = new SentParts(List.of(new SentParts.Part(1L, 2, at, 42L), new SentParts.Part(2L, 3, at)));
+
+        assertThat(parts.bubbles("안녕\n\n가게요")).containsExactly(
+            new SentParts.PartReply(42L, "안녕"), new SentParts.PartReply(null, "가게요"));
+        assertThat(parts.bubbles("안녕 가게요!")).as("구분자가 없다").isEmpty();
+        assertThat(parts.bubbles("안녕\n\n가게요 더")).as("길이가 남는다").isEmpty();
     }
 }

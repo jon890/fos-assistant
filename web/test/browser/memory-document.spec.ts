@@ -106,6 +106,56 @@ test("긴 문서를 펼쳐도 좁은 화면에서 넘치지 않는다", async ({
   }
 });
 
+test("문서 줄에 출처 표시를 보이고 펼치면 열 수 있는 대화에만 링크를 단다", async ({ page }, testInfo) => {
+  // 가장 좁은 폰 폭에서도 출처 문구가 줄을 넘지 않는지 본다. mobile 프로젝트 폭은 390 이다
+  if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 360, height: 800 });
+  const key = `provenance-${testInfo.project.name}`;
+  const title = `출처 문서 ${testInfo.project.name}`;
+  try {
+    const { id } = await createDocument(page, { documentKey: key, title, content: "평문-표식-4400" });
+    // 서버가 그린 첫 목록은 바꿀 수 없어, 저장 뒤 다시 읽는 목록에 출처 표시를 넣는다.
+    await page.route("**/api/memory-documents", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      const rows = (await response.json()) as { id: number }[];
+      await route.fulfill({
+        response,
+        json: rows.map((row) =>
+          row.id === id
+            ? {
+                ...row,
+                provenance: [
+                  { kind: "EXTERNAL", at: "2026-10-01T00:00:00Z", conversationId: null, executionId: 88 },
+                  { kind: "UNATTENDED", at: "2026-10-01T00:01:00Z", conversationId: null, executionId: null },
+                ],
+              }
+            : row,
+        ),
+      });
+    });
+    await page.goto("/memory");
+    await openDocumentTab(page);
+    await openRow(page, title);
+    const row = memoryRow(page, title);
+    await row.getByRole("button", { name: "고치기" }).click();
+    await row.getByRole("textbox").fill("평문-표식-4401");
+    await row.getByRole("button", { name: "저장" }).click();
+
+    await expect(row.getByTestId("memory-provenance-kind")).toHaveText([
+      "메일이나 웹을 읽은 대화에서 기억함",
+      "사람이 묻지 않은 실행에서 기억함",
+    ]);
+    const marks = row.getByTestId("memory-provenance");
+    await expect(marks).toHaveCount(2);
+    await expect(marks.nth(0).getByRole("link", { name: "실행 기록 보기" })).toHaveAttribute("href", "/executions/88");
+    await expect(marks.nth(1).getByRole("link")).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await cleanupMemories(page, [title]);
+  }
+});
+
 test("문서 목록 응답은 본문을 싣지 않는다", async ({ page }, testInfo) => {
   const key = `list-${testInfo.project.name}`;
   const title = `목록 검사 ${testInfo.project.name}`;

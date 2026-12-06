@@ -6,6 +6,8 @@ RUN npm install -g pnpm@12.25.1
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/admin/package.json ./packages/admin/
+COPY packages/shared/package.json ./packages/shared/
 RUN pnpm install --frozen-lockfile
 
 # Stage 2: build
@@ -15,7 +17,7 @@ FROM node:26.14.0-alpine AS builder
 RUN npm install -g pnpm@12.25.1
 WORKDIR /app
 
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app ./
 COPY . .
 
 ENV NEXT_TELEMETRY_DISABLED=1

@@ -31,8 +31,16 @@ RELOGIN_TIMEOUT = 25.0
 # report_handoff 의 결과다. 알리지 않았으면 빈 글이다.
 REPORTED = "reported"
 RELOGGED = "relogged"
+LOGIN_CARD = "login_card"
 # 다시 로그인한 뒤 모델이 받는 결과 글이다. 공통 실행 지침이 `<external-data>` 밖의 이 머리표를 Control Plane 의 판정으로 읽게 한다.
 RELOGGED_RESULT = "[다시 로그인] 저장한 로그인으로 다시 로그인했다. 같은 도구를 같은 인자로 한 번 더 부른다."
+# Control Plane 이 대화에 로그인 카드를 띄운 뒤 모델이 받는 결과 글이다. 플러그인 글의 「내 브라우저」 안내 대신 그 카드를 가리킨다.
+# 사이트 이름을 넣지 않는다. 카드가 사이트를 보이고, 모델은 부른 도구로 사이트를 안다.
+LOGIN_CARD_RESULT = (
+    "[로그인 카드] 로그인 화면에서 멈춰 이 대화에 그 사이트의 로그인 카드를 띄웠다. 요청한 일은 아직 끝나지 않았고 결과가 없다. "
+    "사용자에게 대화의 로그인 카드에서 로그인해 달라고 짧게 알린다. 「내 브라우저」 에서 로그인한 뒤 알려 달라고 하지 않는다. "
+    "로그인을 마치면 이어 가라는 메시지가 오므로 그 전에는 같은 도구를 다시 부르지 않는다."
+)
 # 화면 입력 `tab` 의 `id` 와 같은 모양이다.
 TAB_RE = re.compile(r"^[A-Za-z0-9]{1,128}$")
 
@@ -86,11 +94,12 @@ def handoff_url() -> str:
 
 
 def report_handoff(tool_name: str, result, session_id, tool_call_id) -> str:
-    """결과에 넘기기 칸이 있으면 한 번 알린다. 알렸으면 `REPORTED`, Control Plane 이 다시 로그인했으면 `RELOGGED`, 아니면 빈 글이다.
+    """결과에 넘기기 칸이 있으면 한 번 알린다. 알렸으면 `REPORTED`, Control Plane 이 다시 로그인했으면 `RELOGGED`,
+    대화에 로그인 카드를 띄웠으면 `LOGIN_CARD`, 아니면 빈 글이다.
 
     실패는 로그만 남기고 결과를 바꾸지 않는다. 카드가 뜨지 않아도 모델은 결과의 안내 글을 받아 사람에게 「내 브라우저」 에서 풀어 달라고 안내한다.
     로그인 넘기기는 `relogin: true` 를 더하고 `RELOGIN_TIMEOUT` 까지 응답을 기다린다. 이 칸은 서명하지 않는다. 옛 Control Plane 은 모르는 칸을
-    무시하고 `{}` 로 답해 지금 동작이다(rule-66).
+    무시하고 `{}` 로 답해 지금 동작이다(rule-66). `login_card` 답도 같다. 옛 Control Plane 은 그 칸을 보내지 않아 결과는 그대로다.
     """
     try:
         found = handoff_of(result) if isinstance(result, str) else None
@@ -121,7 +130,12 @@ def report_handoff(tool_name: str, result, session_id, tool_call_id) -> str:
         if status != 200:
             logger.warning("fos-ctx: 화면 넘기기 알림이 받아지지 않았다: HTTP %d", status)
             return ""
-        return RELOGGED if login and isinstance(answer, dict) and answer.get("relogged") is True else REPORTED
+        if login and isinstance(answer, dict):
+            if answer.get("relogged") is True:
+                return RELOGGED
+            if answer.get("login_card") is True:
+                return LOGIN_CARD
+        return REPORTED
     except Exception as exc:  # noqa: BLE001 - 알리지 못해도 결과는 그대로 간다
         # 예외 본문에 비밀값이 섞일 수 있어 종류만 남긴다.
         logger.warning("fos-ctx: 화면 넘기기를 알리지 못했다: %s", type(exc).__name__)

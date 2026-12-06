@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
+import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
@@ -41,7 +42,8 @@ import org.springframework.stereotype.Service;
  * 탭 확인은 CDP 를 부르므로 트랜잭션 밖에서 한다. 표는 {@code docs/features/chat/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
  *
  * <p>하위 작업 실행의 넘기기는 글을 보내지 않는다. 닫으면 {@code RESUMED} 를 주고 그 하위 작업이 같은 session 으로 이어 간다
- * (docs/features/agent/multi-task-card/design.md 의 「멈춤과 조용한 이어 가기」).
+ * (docs/features/agent/multi-task-card/design.md 의 「멈춤과 조용한 이어 가기」). 비서 turn 의 로그인과 연결 넘기기도 글을 보내지 않는다. 「다 했어요」 면
+ * 서버가 사용자 메시지 없이 같은 답을 이어 가고 {@code RESUMED} 를 준다(같은 설계의 「비서의 먼저 로그인(PR4)」). 그 밖의 넘기기만 {@code CONTINUE} 다.
  */
 @Slf4j
 @Service
@@ -116,10 +118,11 @@ public class HandoffButtons {
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
         }
-        if (closed == HandoffOutcome.DONE && (need == HandoffNeed.LOGIN || need == HandoffNeed.CONNECTION)
-            && loginContinuation.requiresServerResume(user, conversationId)) {
-            String site = siteNames.of(action);
-            return HandoffCloseView.of(loginContinuation.resume(user, conversationId, need, site, () -> handoffs.close(action, false, closed)));
+        if (closed == HandoffOutcome.DONE && (need == HandoffNeed.LOGIN || need == HandoffNeed.CONNECTION)) {
+            // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
+            String text = HandoffLoginContinuation.doneText(siteNames.of(action), need);
+            return HandoffCloseView.of(loginContinuation.resume(new LoginContinuationRequest(
+                user, conversationId, action.originExecutionId(), text, () -> handoffs.close(action, false, closed))));
         }
         if (!handoffs.close(action, false, closed)) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
@@ -203,8 +206,8 @@ public class HandoffButtons {
     }
 
 
-    /** 이어 갈 수 없는 까닭의 알림 줄이다. 이어 갈 수 있으면 비어 있다. */
-    private Optional<String> blocked(ConnectorAction action) {
+    /** 이어 갈 수 없는 까닭의 알림 줄이다. 이어 갈 수 있으면 비어 있다. 탭 확인이 CDP 를 부르므로 트랜잭션 밖에서 부른다. [이어 하기] 판정({@link StoppedWorkReads})도 쓴다. */
+    Optional<String> blocked(ConnectorAction action) {
         // 에이전트의 화면 조작은 연결 없이 Control Plane 이 한다
         boolean connected = ControlPlaneActions.owns(action) || connections.findByUserIdAndConnectorId(action.userId(), action.connectorId())
             .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED)

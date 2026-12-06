@@ -1,0 +1,375 @@
+{
+  "cases": [
+    {
+      "name": "바로 다음 내 글이 답 꼴이면 답했다",
+      "messages": [
+        {
+          "id": 1,
+          "role": "USER",
+          "content": "장 보러 갈래"
+        },
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "가게를 골라 주세요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "가게: 시장"
+        }
+      ],
+      "answered": {
+        "2": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "바로 다음 내 글이 다른 말이면 답하지 않았다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "가게를 골라 주세요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "잠깐만, 다른 거 먼저 하자"
+        }
+      ],
+      "answered": {
+        "2": [
+          false
+        ]
+      }
+    },
+    {
+      "name": "알림 줄을 건너뛴 다음 내 글로 답했다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "가게를 골라 주세요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "SYSTEM",
+          "content": "맡긴 일의 결과가 왔어요."
+        },
+        {
+          "id": 4,
+          "role": "USER",
+          "content": "가게: 마트"
+        }
+      ],
+      "answered": {
+        "2": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "다음 내 글이 steer 면 답 꼴이어도 쓰지 않는다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "가게를 골라 주세요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "가게: 마트",
+          "steer": true
+        }
+      ],
+      "answered": {
+        "2": [
+          false
+        ]
+      }
+    },
+    {
+      "name": "다음 내 글이 다른 답을 가리키면 쓰지 않는다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "<ask>\n<question header=\"날짜\">언제 갈까요?</question>\n<option>토요일</option>\n<option>일요일</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "ASSISTANT",
+          "content": "가게를 골라 주세요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>"
+        },
+        {
+          "id": 4,
+          "role": "USER",
+          "content": "날짜: 토요일",
+          "replyMessageId": 2
+        }
+      ],
+      "answered": {
+        "2": [
+          true
+        ],
+        "3": [
+          false
+        ]
+      }
+    },
+    {
+      "name": "뒤에서 이 답을 가리킨 행 글로 답했다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "가게를 골라 주세요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "딴 얘기"
+        },
+        {
+          "id": 4,
+          "role": "ASSISTANT",
+          "content": "네, 알겠어요."
+        },
+        {
+          "id": 5,
+          "role": "USER",
+          "content": "가게: 시장",
+          "replyMessageId": 2
+        }
+      ],
+      "answered": {
+        "2": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "합친 행의 나눈 말풍선이 이 답을 가리켜 답했다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "가게를 골라 주세요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "다른 얘기"
+        },
+        {
+          "id": 4,
+          "role": "ASSISTANT",
+          "content": "좋아요."
+        },
+        {
+          "id": 5,
+          "role": "USER",
+          "content": "가게: 마트\n\n그리고 우유도 사 와",
+          "parts": [
+            {
+              "length": 6,
+              "replyMessageId": 2
+            },
+            {
+              "length": 11
+            }
+          ]
+        }
+      ],
+      "answered": {
+        "2": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "바로 다음 합친 행의 가리킴 없는 말풍선 하나가 답 꼴이면 답했다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "가게를 골라 주세요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "안녕\n\n가게: 시장",
+          "parts": [
+            {
+              "length": 2
+            },
+            {
+              "length": 6
+            }
+          ]
+        }
+      ],
+      "answered": {
+        "2": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "질문 둘 카드에 한 줄만 쓰면 답하지 않았다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "<ask>\n<question header=\"날짜\">언제 갈까요?</question>\n<option>토요일</option>\n<option>일요일</option>\n<question header=\"인원\">몇 명이 가요?</question>\n<option>둘</option>\n<option>넷</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "날짜: 토요일"
+        }
+      ],
+      "answered": {
+        "2": [
+          false
+        ]
+      }
+    },
+    {
+      "name": "질문 둘 카드에 두 줄을 쓰면 답했다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "<ask>\n<question header=\"날짜\">언제 갈까요?</question>\n<option>토요일</option>\n<option>일요일</option>\n<question header=\"인원\">몇 명이 가요?</question>\n<option>둘</option>\n<option>넷</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "날짜: 토요일\n인원: 넷"
+        }
+      ],
+      "answered": {
+        "2": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "여러 개 고르기와 직접 입력한 값으로 답했다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "<ask>\n<question header=\"재료\" multiple=\"true\">무엇을 넣을까요?</question>\n<option>감자</option>\n<option>양파, 대파</option>\n<option>버섯</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "재료: 감자, 양파, 대파, 버섯 조금"
+        }
+      ],
+      "answered": {
+        "2": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "여러 개 고르기의 끝이 쉼표면 답하지 않았다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "<ask>\n<question header=\"재료\" multiple=\"true\">무엇을 넣을까요?</question>\n<option>감자</option>\n<option>양파, 대파</option>\n<option>버섯</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "재료: 감자, "
+        }
+      ],
+      "answered": {
+        "2": [
+          false
+        ]
+      }
+    },
+    {
+      "name": "선택지를 question 안에 넣은 카드도 답했다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "<ask>\n<question header=\"시간\">몇 시가 좋아요?\n<option>아침</option>\n<option>저녁</option>\n</question>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "시간: 저녁"
+        }
+      ],
+      "answered": {
+        "2": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "코드 블록 안의 ask 는 카드가 아니다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "예시는 이렇게 써요.\n```text\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n</ask>\n```"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "가게: 마트"
+        }
+      ],
+      "answered": {}
+    },
+    {
+      "name": "네 칸 들여쓴 ask 는 카드가 아니다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "들여쓴 예시예요.\n    <ask>\n    <question header=\"가게\">어디서 살까요?</question>\n    <option>마트</option>\n    </ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "가게: 마트"
+        }
+      ],
+      "answered": {}
+    },
+    {
+      "name": "한 답의 두 카드 가운데 하나만 답했다",
+      "messages": [
+        {
+          "id": 2,
+          "role": "ASSISTANT",
+          "content": "<ask>\n<question header=\"날짜\">언제 갈까요?</question>\n<option>토요일</option>\n<option>일요일</option>\n</ask>\n\n그리고 가게도요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>"
+        },
+        {
+          "id": 3,
+          "role": "USER",
+          "content": "가게: 시장"
+        }
+      ],
+      "answered": {
+        "2": [
+          false,
+          true
+        ]
+      }
+    }
+  ]
+}

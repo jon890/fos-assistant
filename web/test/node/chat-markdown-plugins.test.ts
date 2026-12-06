@@ -10,9 +10,9 @@ import {
   rehypeSoftBreaks,
   rehypeSourceSection,
   remarkOpenFence,
-} from "../../src/components/chat/markdown-plugins.ts";
-import { MARKDOWN_SYNTAX_PLUGINS } from "../../src/lib/markdown-syntax.ts";
-import { rehypeRevealFade } from "../../src/components/chat/reveal-fade.ts";
+} from "../../packages/shared/src/components/chat/markdown-plugins.ts";
+import { MARKDOWN_SYNTAX_PLUGINS } from "../../packages/shared/src/lib/markdown-syntax.ts";
+import { rehypeRevealFade } from "../../packages/shared/src/components/chat/reveal-fade.ts";
 
 function render(text: string, streaming = false): string {
   return renderToStaticMarkup(

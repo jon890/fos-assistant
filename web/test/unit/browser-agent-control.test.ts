@@ -1,11 +1,10 @@
+import { setAdminAgentControl, setAdminBlockedSites } from "../../packages/admin/src/lib/browser-api.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
   agentControlSwitch,
-  setAdminAgentControl,
-  setAdminBlockedSites,
   setAgentControl,
-} from "../../src/lib/browser-api.ts";
+} from "../../packages/shared/src/lib/browser-api.ts";
 
 test("관리자가 허용하면 사용자가 켠 값 그대로 보이고 잠그지 않는다", () => {
   assert.deepEqual(agentControlSwitch({ enabled: true, adminAllowed: true }), {

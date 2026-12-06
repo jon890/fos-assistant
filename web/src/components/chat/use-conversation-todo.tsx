@@ -13,6 +13,7 @@ import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
 import { scrollToFlowTodo, useFlowTodoSeek } from "./todo-entry-focus";
 import { taskActive, taskCardKey, type TaskCard } from "@/lib/task-card";
+import { cardNeedsCount } from "@/lib/work-card";
 import { useApprovalList } from "./approval-list";
 import { visibleTurns } from "./visible-turns";
 import type { SidePanelTarget } from "./conversation-session-types";
@@ -168,6 +169,7 @@ export function useConversationTodo({
     activity,
     liveExecutionId,
     handoffs: handoffs.all,
+    resumes: handoffs.resumes,
     approvals: approvals.actions,
     onGivenBack: handoffs.givenBack,
   });
@@ -187,9 +189,10 @@ export function useConversationTodo({
     running: activeTasks
       .filter((card) => card.state === "RUNNING")
       .map(taskCardKey),
-    needing: activeTasks
-      .filter((card) => card.state === "NEEDS_ACTION")
-      .map(taskCardKey),
+    // 큰 작업 카드는 사람 손을 기다리는 하위 작업마다 센다(multi-task-card spec REQ9).
+    needing: activeTasks.flatMap((card) =>
+      Array<string>(cardNeedsCount(card)).fill(taskCardKey(card)),
+    ),
     loose: approvals.count + handoffs.count + elsewhereCount + (ask ? 1 : 0),
   };
   const line = progressLine(counts);
@@ -204,11 +207,11 @@ export function useConversationTodo({
       conversationId,
       setPanelTarget,
       applyStop: tasks.applyStop,
+      applyCard: tasks.applyCard,
     }),
-    handoffsOf: (card) =>
-      handoffs.shown.filter((handoff) =>
-        card.handoffIds.includes(handoff.handoffId),
-      ),
+    handoffsOf: (ids) =>
+      handoffs.shown.filter((handoff) => ids.includes(handoff.handoffId)),
+    loginCardsOf: (ids) => handoffs.attachedLoginCards(ids),
     onOpenHandoff: handoffs.open,
     handoffScreenFor: handoffs.screenFor,
     onDoneHandoff: handoffs.done,
@@ -253,7 +256,6 @@ export function useConversationTodo({
     cards: tasks.cards,
     followUpsFor: followUps.forAnswer,
     approvalsFor: approvals.renderForAnswer,
-    handoffsFor: handoffs.othersFor,
     offersFor: offers.forAnswer,
     taskView,
   });
@@ -282,11 +284,12 @@ export function useConversationTodo({
       renderTasks: tasksFor,
       renderQuestionTasks: (messageId: number | string) =>
         questionTaskCards(tasks.cards, messageId).map(taskView),
-      // 답 안에는 브라우저 카드를 먼저, 그 아래 로그인 카드를 그린다.
-      renderLogins: (executionId: number | null | undefined) => [
-        browserCards.cardFor(executionId),
-        ...handoffs.loginCardsFor(executionId),
-      ],
+      // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).
+      renderLogins: (executionId: number | null | undefined) =>
+        browserCards.cardFor(executionId, (id) => [
+          ...handoffs.loginCardsFor(id),
+          ...handoffs.othersFor(id),
+        ]),
       // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 내부 점검에서 기다리는 카드는 그 아래에 그린다.
       looseCards: [
         ...handoffs.looseLogins,
@@ -309,7 +312,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.resultDelivery?.status ?? ""}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 결과 메시지 아래에 그릴 할 일 카드다 */

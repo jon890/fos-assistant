@@ -169,15 +169,21 @@ class ProactiveCheckResults {
 
     /**
      * 아침 브리핑의 답이다. 결과 블록을 읽지 않고 답을 그대로 보통 답 하나로 남긴다. 앞뒤 공백을 뗀 답이 {@link #SILENT} 와 같거나 비면
-     * 대화와 알림을 남기지 않는다(spec DECISION42).
+     * 대화와 알림을 남기지 않는다(spec DECISION42). 멈춘 일이 있으면 그 줄을 첫 줄 목록 결과 블록 맨 앞에 두고 늘 남긴다.
      */
     CheckAnswer briefingAnswer(String output, BriefingContext context) {
         String answer = output == null ? "" : output.strip();
+        String fallback = context.lines().stream()
+            .flatMap(plugin -> plugin.lines().stream().filter(line -> !line.reference())
+                .map(line -> plugin.title() + ": " + line.text()))
+            .collect(Collectors.joining("\n"));
+        if (!context.stops().isEmpty()) {
+            // 멈춘 일은 빈 답이어도 남긴다. 다시 만들기는 결과 전달 turn 만 빼므로 드물게 다음 버전이 생길 수 있어, 이어 하기는
+            // 이 첫 버전에서 항목을 찾는다(resume-yesterday 설계 "답 고치기").
+            outcome = CheckOutcome.FINDINGS;
+            return new CheckAnswer(BriefingStopLines.apply(output, context.stops(), fallback), false, false);
+        }
         if (answer.isEmpty() || SILENT.equals(answer)) {
-            String fallback = context.lines().stream()
-                .flatMap(plugin -> plugin.lines().stream().filter(line -> !line.reference())
-                    .map(line -> plugin.title() + ": " + line.text()))
-                .collect(Collectors.joining("\n"));
             if (fallback.isEmpty()) {
                 outcome = CheckOutcome.NOTHING_NEW;
                 return new CheckAnswer("", false, true);

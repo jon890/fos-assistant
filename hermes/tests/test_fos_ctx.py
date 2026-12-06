@@ -1664,9 +1664,35 @@ class HandoffReportTest(PluginFixture):
         self.assertTrue(self.plugin.RELOGGED_RESULT.startswith("[다시 로그인]"))
         self.assertIs(self.requests[0]["body"]["relogin"], True)
 
+    def test_login_card_answer_replaces_result_without_wrapping(self):
+        """로그인 넘기기에 Control Plane 이 대화에 로그인 카드를 띄웠다고 답하면 결과를 감싸지 않은 `[로그인 카드]` 글로 바꾼다.
+
+        플러그인 글의 「내 브라우저」 안내가 모델에게 가지 않는다. 다시 로그인했다는 답이 함께 오면 그쪽이 먼저다.
+        """
+        self.answer = b'{"login_card": true}'
+        changed = self.transform("mcp__demo__write_note", self.HANDOFF_RESULT)
+        self.assertEqual(changed, self.plugin.LOGIN_CARD_RESULT)
+        self.assertTrue(changed.startswith("[로그인 카드]"))
+        self.assertIn("로그인 카드에서 로그인", changed)
+        self.assertNotIn("<external-data>", changed)
+        self.answer = b'{"relogged": true, "login_card": true}'
+        self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.plugin.RELOGGED_RESULT)
+        # 옛 설치 profile 도 같은 글로 바꾼다
+        (pathlib.Path(self.tmp.name) / ".fos-connector-tools.json").write_text(json.dumps(TOOL_MAP), encoding="utf-8")
+        self.answer = b'{"login_card": true}'
+        self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.plugin.LOGIN_CARD_RESULT)
+
+    def test_login_card_answer_is_ignored_for_other_needs(self):
+        """로그인 밖 넘기기는 카드를 띄웠다는 답이 와도 결과를 바꾸지 않는다."""
+        self.answer = b'{"login_card": true}'
+        result = json.dumps({"status": "HUMAN_ACTION_REQUIRED", "message": "m",
+                             "handoff": {"code": "DEMO_CAPTCHA", "need": "captcha", "tab": "TAB1"}})
+        self.assertEqual(self.transform("mcp__demo__write_note", result), self.wrapped(result))
+
     def test_login_handoff_without_relogged_answer_keeps_result(self):
-        """다시 로그인하지 않았다는 답(`{}`)이나 다른 값이면 결과는 평소처럼 감싼다."""
-        for answer in (b"{}", b'{"relogged": false}', b'{"relogged": "true"}'):
+        """다시 로그인하지 않았고 카드도 띄우지 않았다는 답(`{}`)이나 다른 값이면 결과는 평소처럼 감싼다."""
+        for answer in (b"{}", b'{"relogged": false}', b'{"relogged": "true"}', b'{"login_card": false}',
+                       b'{"login_card": "true"}'):
             with self.subTest(answer=answer):
                 self.answer = answer
                 self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.wrapped(self.HANDOFF_RESULT))

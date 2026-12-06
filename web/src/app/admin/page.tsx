@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AdminOverview } from "@/components/admin/admin-overview";
+import { AdminOverview } from "@fos/admin/components/admin/admin-overview.tsx";
 
 export const metadata: Metadata = { title: "요약" };
 

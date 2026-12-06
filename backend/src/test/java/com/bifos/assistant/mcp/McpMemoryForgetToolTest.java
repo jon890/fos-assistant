@@ -4,19 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -24,6 +23,7 @@ import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
@@ -47,13 +47,14 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 실제 HTTP 경계에서 기억 지우기 승인 카드의 계약을 확인한다(스펙 service-concepts REQ13, REQ17, REQ18). 계약은
- * {@code docs/features/agent/service-concepts/design.md} 의 「PR3 할 일과 기억 도구」 가 갖는다.
+ * 실제 HTTP 경계에서 대화의 기억 지우기가 승인 카드 없이 지우고, 사람이 직접 지우라고 한 turn 에서만 지우는지 확인한다
+ * (docs/features/memory/memory-capture-rules/spec.md 의 REQ4, REQ6).
  */
 @BackendIntegrationTest
 class McpMemoryForgetToolTest {
     private static final String PROFILE = "mcp-memory-forget";
     private static final String TOOL = "memory_forget";
+    private static final String NOT_ASKED = "직접 기억을 지우라고 한 요청에서만 지운다";
 
     @LocalServerPort
     int port;
@@ -66,6 +67,9 @@ class McpMemoryForgetToolTest {
 
     @Autowired
     AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionQuestions questions;
 
     @Autowired
     AgentRepository agents;
@@ -83,7 +87,7 @@ class McpMemoryForgetToolTest {
     MemoryRepository memoryRepository;
 
     @Autowired
-    ConnectorActionService actionService;
+    MemoryCaptureRepository captures;
 
     @Autowired
     ConnectorActionRepository actions;
@@ -126,152 +130,146 @@ class McpMemoryForgetToolTest {
 
 
     @Test
-    @DisplayName("지우기 도구는 지우지 않고 내용이 보이는 승인 카드를 띄우며, 승인하면 기억이 사라져 다음 실행에 들지 않는다")
-    void forgetsAfterApproval() throws Exception {
+    @DisplayName("사용자가 지우라고 하면 카드 없이 지우기 대기로 바꾸고, 결과에 내용이 없으며 다음 실행에 들지 않는다")
+    void forgetsWithoutCard() throws Exception {
         Memory memory = memories.create(current(dad), MemoryScope.USER, "회사 이야기", "아빠는 4471 회사에 다닌다", true);
+        asked(dad, "회사 이야기 기억에서 지워 줘");
 
         JsonNode result = call(memory.id());
 
         assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).contains("approval_requested", "아직 지우지 않았다").doesNotContain("회사");
-        assertThat(memoryRepository.findById(memory.id())).isPresent();
-        ConnectorAction card = actions.findAll().getFirst();
-        assertThat(ControlPlaneActions.owns(card)).isTrue();
-        assertThat(card.status()).isEqualTo(ActionStatus.PENDING);
-        assertThat(card.conversationId()).isEqualTo(conversation.id());
-        var view = actionService.listForConversation(current(dad), conversation.id()).getFirst();
-        assertThat(view.title()).isEqualTo("기억 지우기");
-        assertThat(view.argsJson()).contains("회사 이야기", "아빠는 4471 회사에 다닌다");
-        assertThat(view.grantAllowed()).isFalse();
-
-        var approved = actionService.approve(current(dad), card.publicId(), null, false);
-
-        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(memoryRepository.findById(memory.id())).isEmpty();
+        assertThat(text(result)).contains("지웠다").doesNotContain("회사", "승인 카드에서");
+        assertThat(actions.findAll()).isEmpty();
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
         assertThat(memories.readableBy(current(dad))).isEmpty();
         assertThat(memories.alwaysInjectedFor(current(dad), memories.accessOf(agent.id()))).isEmpty();
-        assertThat(actionService.undeliveredResults(conversation.id())).isEmpty();
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
-            .filteredOn(message -> message.role() == MessageRole.SYSTEM)
-            .extracting(message -> message.content())
-            .containsExactly("「회사 이야기」 기억을 지웠어요");
+        assertThat(captures.findAll()).singleElement().satisfies(capture -> {
+            assertThat(capture.kind()).isEqualTo(MemoryCaptureKind.FORGOTTEN);
+            assertThat(capture.conversationId()).isEqualTo(conversation.id());
+            assertThat(capture.executionId()).isEqualTo(run.id());
+        });
     }
 
 
     @Test
-    @DisplayName("거절하면 기억은 그대로이고, 검토할 기억도 승인 카드로 지운다")
-    void keepsMemoryWhenRejectedAndForgetsProposal() throws Exception {
-        Memory kept = memories.create(current(dad), MemoryScope.USER, "남길 기억", "본문", false);
-        Memory proposal = memories.proposeUser(current(dad), "검토할 기억", "제안 본문", run.id());
+    @DisplayName("남길 본문을 주면 그 본문만 남기고 지우며, 남길 본문의 비밀값은 받지 않는다")
+    void forgetsPart() throws Exception {
+        Memory memory = memories.create(current(dad), MemoryScope.USER, "음식", "매운 음식을 못 먹고 해산물을 좋아한다", false);
+        asked(dad, "매운 음식 얘기는 기억에서 빼 줘");
 
-        call(kept.id());
-        actionService.reject(current(dad), actions.findAll().getFirst().publicId());
-        assertThat(memoryRepository.findById(kept.id())).isPresent();
+        JsonNode secret = send(json.createObjectNode().put("memory_id", memory.id()).put("remaining_content", "카드 4111-1111-1111-1111"));
+        assertThat(text(secret)).startsWith("status=secret_refused.");
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().content()).isEqualTo("매운 음식을 못 먹고 해산물을 좋아한다");
 
-        JsonNode result = call(proposal.id());
+        JsonNode result = send(json.createObjectNode().put("memory_id", memory.id()).put("remaining_content", "해산물을 좋아한다"));
+
         assertThat(isError(result)).as(text(result)).isFalse();
-        ConnectorAction card = actions.findAll().stream()
-            .filter(action -> action.status() == ActionStatus.PENDING).findFirst().orElseThrow();
-        actionService.approve(current(dad), card.publicId(), null, false);
-
-        assertThat(memoryRepository.findById(proposal.id())).isEmpty();
-        assertThat(memoryRepository.findById(kept.id())).isPresent();
+        Memory revised = memoryRepository.findById(memory.id()).orElseThrow();
+        assertThat(revised.status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(revised.content()).isEqualTo("해산물을 좋아한다");
+        assertThat(captures.findAll()).singleElement().satisfies(capture -> assertThat(capture.kind()).isEqualTo(MemoryCaptureKind.FORGOTTEN_PART));
     }
 
 
     @Test
-    @DisplayName("MEMBER 역할 사용자가 그룹 기억을 지워 달라고 하면 카드 없이 까닭을 돌려준다")
-    void refusesGroupMemoryForMember() throws Exception {
+    @DisplayName("남길 제목을 주면 제목도 고치고, 남길 본문 없이 제목만 주면 지우지 않는다")
+    void forgetsPartWithTitle() throws Exception {
+        Memory memory = memories.create(current(dad), MemoryScope.USER, "땅콩 알레르기", "땅콩 알레르기가 있고 해산물을 좋아한다", false);
+        asked(dad, "알레르기 얘기는 기억에서 빼 줘");
+
+        JsonNode titleOnly = send(json.createObjectNode().put("memory_id", memory.id()).put("remaining_title", "음식"));
+        assertThat(isError(titleOnly)).isTrue();
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().title()).isEqualTo("땅콩 알레르기");
+
+        JsonNode result = send(json.createObjectNode().put("memory_id", memory.id())
+            .put("remaining_title", "음식").put("remaining_content", "해산물을 좋아한다"));
+
+        assertThat(isError(result)).as(text(result)).isFalse();
+        Memory revised = memoryRepository.findById(memory.id()).orElseThrow();
+        assertThat(revised.title()).isEqualTo("음식");
+        assertThat(revised.content()).isEqualTo("해산물을 좋아한다");
+    }
+
+
+    @Test
+    @DisplayName("질문에 지우라는 말이 없거나, 사람의 질문이 없는 루트이거나, 맡긴 실행이면 지우지 않는다")
+    void refusesWithoutHumanAsk() throws Exception {
+        Memory memory = memories.create(current(dad), MemoryScope.USER, "회사 이야기", "본문", false);
+
+        JsonNode unasked = call(memory.id());
+        assertThat(isError(unasked)).isTrue();
+        assertThat(text(unasked)).contains(NOT_ASKED);
+
+        asked(dad, "오늘 날씨 알려 줘");
+        assertThat(text(call(memory.id()))).contains(NOT_ASKED);
+
+        AgentExecution parent = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+        jdbc.update("UPDATE agent_execution SET parent_execution_id = ? WHERE id = ?", parent.id(), run.id());
+        asked(dad, "회사 이야기 기억에서 지워 줘");
+        assertThat(text(call(memory.id()))).contains(NOT_ASKED);
+
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(captures.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("관리자가 청해도 그룹 기억은 지우지 않고 /memory 의 관리자에게 안내한다")
+    void refusesGroupMemory() throws Exception {
         Memory group = memories.create(current(admin), MemoryScope.GROUP, "그룹 규칙", "그룹 본문", false);
+        jdbc.update("UPDATE app_user SET role = 'ADMIN' WHERE id = ?", dad.id());
+        asked(dad, "그룹 규칙 기억 지워");
 
         JsonNode result = call(group.id());
 
         assertThat(isError(result)).isTrue();
-        assertThat(text(result)).contains("forbidden", "관리자만").doesNotContain("그룹 규칙");
-        assertThat(actions.findAll()).isEmpty();
-        assertThat(memoryRepository.findById(group.id())).isPresent();
+        assertThat(text(result)).contains("/memory", "관리자").doesNotContain("그룹 규칙");
+        assertThat(memoryRepository.findById(group.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
     }
 
 
     @Test
-    @DisplayName("카드를 띄운 뒤 기억을 고치면 승인해도 지우지 않고 다시 요청하라고 알리며, 다시 부르면 새 카드가 뜬다")
-    void keepsMemoryRevisedAfterCard() throws Exception {
-        Memory memory = memories.create(current(dad), MemoryScope.USER, "회사 이야기", "틀린 본문", false);
-        call(memory.id());
-        ConnectorAction card = actions.findAll().getFirst();
-        memories.update(current(dad), memory.id(), "고친 본문", false, null);
-
-        var approved = actionService.approve(current(dad), card.publicId(), null, false);
-
-        assertThat(approved.status()).isEqualTo(ActionStatus.FAILED);
-        assertThat(memoryRepository.findById(memory.id())).isPresent();
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
-            .filteredOn(message -> message.role() == MessageRole.SYSTEM)
-            .extracting(message -> message.content())
-            .containsExactly("「회사 이야기」 기억이 그 사이 바뀌어 지우지 않았어요. 지우려면 다시 요청해 주세요");
-
-        JsonNode again = call(memory.id());
-        assertThat(isError(again)).as(text(again)).isFalse();
-        assertThat(actionService.listForConversation(current(dad), conversation.id()))
-            .filteredOn(view -> view.status() == ActionStatus.PENDING)
-            .singleElement()
-            .satisfies(view -> assertThat(view.argsJson()).contains("고친 본문"));
-    }
-
-
-    @Test
-    @DisplayName("카드를 띄운 뒤 관리자가 아니게 된 사용자가 승인하면 그룹 기억은 그대로이고 실패로 끝난다")
-    void rechecksGroupPermissionAtApproval() throws Exception {
-        Memory group = memories.create(current(admin), MemoryScope.GROUP, "그룹 규칙", "그룹 본문", false);
-        jdbc.update("UPDATE app_user SET role = 'ADMIN' WHERE id = ?", dad.id());
-        dad = users.findById(dad.id()).orElseThrow();
-        assertThat(isError(call(group.id()))).isFalse();
-        ConnectorAction card = actions.findAll().getFirst();
-        CurrentUser demoted = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), UserRole.MEMBER);
-
-        var approved = actionService.approve(demoted, card.publicId(), null, false);
-
-        assertThat(approved.status()).isEqualTo(ActionStatus.FAILED);
-        assertThat(memoryRepository.findById(group.id())).isPresent();
-    }
-
-
-    @Test
-    @DisplayName("다른 사용자의 기억과 문서는 없는 기억과 같은 결과이고 카드가 없으며, 스키마 밖 인자는 인자 오류다")
-    void treatsOthersMemoryAndDocumentAsMissing() throws Exception {
+    @DisplayName("다른 사용자의 기억은 없는 기억과 같은 결과이고, 스키마 밖 인자는 인자 오류다")
+    void treatsOthersMemoryAsMissing() throws Exception {
         Memory others = memories.create(current(admin), MemoryScope.USER, "관리자의 기억", "남의 본문", false);
-        Memory document = memories.createDocument(current(dad), "core", "note", "문서", "문서 본문");
+        asked(dad, "그 기억 지워 줘");
 
         JsonNode missing = call(999_999_999L);
 
         assertThat(isError(missing)).isTrue();
-        assertThat(text(missing)).contains("not_found");
+        assertThat(text(missing)).contains("찾지 못했다");
         assertThat(text(call(others.id()))).isEqualTo(text(missing));
-        assertThat(text(call(document.id()))).isEqualTo(text(missing));
-        assertThat(actions.findAll()).isEmpty();
+        assertThat(memoryRepository.findById(others.id())).isPresent();
         assertThat(send(json.createObjectNode()).has("error")).isTrue();
         assertThat(send(json.createObjectNode().put("memory_id", "7")).has("error")).isTrue();
         assertThat(send(json.createObjectNode().put("memory_id", 7).put("title", "회사")).has("error")).isTrue();
+        assertThat(send(json.createObjectNode().put("memory_id", 7).put("remaining_content", 3)).has("error")).isTrue();
     }
 
 
     @Test
-    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 지우기 카드는 띄우고 기억은 그대로다")
-    void checkTreeRaisesCardWithoutWrites() throws Exception {
+    @DisplayName("먼저 살펴보기는 기억을 지우지 않는다")
+    void checkTreeDoesNotForget() throws Exception {
         Memory memory = memories.create(current(dad), MemoryScope.USER, "살펴보기 기억", "본문", false);
+        asked(dad, "그 기억 지워 줘");
         ProactiveCheck check = ProactiveCheck.started(dad.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         try {
             JsonNode result = call(memory.id());
 
-            assertThat(isError(result)).as(text(result)).isFalse();
-            assertThat(actions.findAll()).singleElement()
-                .satisfies(card -> assertThat(card.status()).isEqualTo(ActionStatus.PENDING));
-            assertThat(memoryRepository.findById(memory.id())).isPresent();
+            assertThat(isError(result)).isTrue();
+            assertThat(text(result)).startsWith("먼저 살펴보기는 기억을 쓰지 않는다.");
+            assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
         } finally {
             checks.delete(saved);
         }
+    }
+
+
+    private void asked(AppUser user, String question) {
+        ChatMessage saved = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), question, Instant.now()));
+        questions.link(run.id(), saved.id());
     }
 
 
@@ -301,7 +299,10 @@ class McpMemoryForgetToolTest {
 
     private void clean() {
         actions.deleteAll();
+        captures.deleteAll();
+        jdbc.update("DELETE FROM memory_revision");
         memoryRepository.deleteAll();
+        jdbc.update("UPDATE agent_execution SET parent_execution_id = NULL WHERE profile_name = ?", PROFILE);
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = '기억 대화')");
         jdbc.update("DELETE FROM conversation WHERE title = '기억 대화'");
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));

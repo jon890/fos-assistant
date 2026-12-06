@@ -37,6 +37,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionStepRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.ByteArrayInputStream;
@@ -46,6 +47,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +55,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 지운 대화의 본문을 실제로 지우는지 확인한다. 일정을 기다리지 않고 직접 부른다. */
 @BackendIntegrationTest
@@ -104,6 +107,12 @@ class ConversationPurgerTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ExecutionStepRepository steps;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     MediaObservationService observationService;
@@ -188,6 +197,26 @@ class ConversationPurgerTest {
         assertThat(purged.title()).isEmpty();
         assertThat(purged.hermesSessionId()).isNull();
         assertThat(deletedSessionIds()).contains(filled.sessionId());
+    }
+
+
+    @Test
+    @DisplayName("지운 대화의 사건 줄에는 조작 목적을 새로 적지 않고, 이미 적힌 목적은 정리가 비운다")
+    void purgeClearsToolPurposes() throws Exception {
+        Filled filled = filledConversation(ExecutionStatus.SUCCEEDED);
+        Long written = completedTool(filled.executionId(), 2);
+        Long late = completedTool(filled.executionId(), 3);
+        assertThat(recordPurpose(written)).isEqualTo(1);
+        conversationWriter.deleteIfActive(filled.conversationId(), owner.id(), NOW.minusSeconds(60));
+
+        assertThat(recordPurpose(late)).as("지운 대화의 줄에는 늦게 온 목적을 적지 않는다").isZero();
+        purger.purgeDue(NOW);
+
+        for (Long id : List.of(written, late)) {
+            Map<String, Object> row = jdbc.queryForMap("SELECT purpose_text, purpose_key_id FROM execution_event WHERE id = ?", id);
+            assertThat(row.get("purpose_text")).as(row.toString()).isNull();
+            assertThat(row.get("purpose_key_id")).as(row.toString()).isNull();
+        }
     }
 
 
@@ -383,6 +412,23 @@ class ConversationPurgerTest {
         Filled filled = new Filled(conversation.id(), execution.id(), sessionId, attachment);
         created.add(filled);
         return filled;
+    }
+
+
+    private Long completedTool(Long executionId, int sequence) {
+        return events.save(ExecutionEvent.builder()
+            .executionId(executionId)
+            .sequence(sequence)
+            .eventType(ExecutionEventType.TOOL_COMPLETED)
+            .toolName("mcp__fos_ctx__browser_tab_open")
+            .toolCallId("call-" + sequence)
+            .occurredAt(NOW)
+            .build()).id();
+    }
+
+
+    private int recordPurpose(Long eventId) {
+        return transactions.execute(status -> steps.recordPurpose(eventId, "프로필 열기", 7L));
     }
 
 

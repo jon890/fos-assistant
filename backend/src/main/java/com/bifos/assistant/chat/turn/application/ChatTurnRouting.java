@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
+import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.reply.application.ReplyTargets;
@@ -22,6 +23,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -66,6 +68,8 @@ class ChatTurnRouting {
     private final ConversationEntry entry;
     private final RoomConversations rooms;
     private final ResultDeliveryReads deliveryReads;
+    private final MemoryForgetting forgetting;
+    private final ExecutionQuestions executionQuestions;
 
 
     /**
@@ -301,12 +305,17 @@ class ChatTurnRouting {
         if (intent instanceof TurnIntent.Regenerate regenerate) {
             return regenerate.question() == null ? null : regenerate.question().id();
         }
+        if (intent instanceof TurnIntent.LoginContinuation continuation) {
+            // 사람이 마친 카드에서 이어지는 turn 이라 카드를 띄운 turn 의 질문을 잇는다. 질문 없는 실행(출처 `UNATTENDED`)으로 세지 않는다(ADR-20261204 / memory-auto-save)
+            return continuation.originExecutionId() == null ? null : executionQuestions.messageIdOf(continuation.originExecutionId()).orElse(null);
+        }
         if (!(intent instanceof TurnIntent.Fresh fresh)) {
             return null;
         }
         if (fresh.savedQuestionId() != null) {
             conversationWriter.resetAutoTurns(conversation.id());
             conversationWriter.showInList(conversation.id());
+            settleForgets(user, conversation);
             return fresh.savedQuestionId();
         }
         List<Long> pendingIds = fresh.pendingIds();
@@ -342,6 +351,9 @@ class ChatTurnRouting {
             }
             return saved;
         });
+        if (question != null) {
+            settleForgets(user, conversation);
+        }
         if (!carriedIds.isEmpty()) {
             steerLedger.announce(conversation, carriedIds);
         }
@@ -356,6 +368,16 @@ class ChatTurnRouting {
         }
         // 새 메시지 없이 말풍선만 보낸 turn 은 첫 말풍선이 질문이다.
         return question != null ? question.id() : carriedIds.getFirst();
+    }
+
+
+    /** 다음 메시지를 저장했으니 이 대화에서 지운 기억을 확정한다. 확정이 실패해도 turn 을 막지 않고, 한 시간마다 도는 확정이 다시 본다. */
+    private void settleForgets(CurrentUser user, Conversation conversation) {
+        try {
+            forgetting.settleCaptured(user.id(), conversation.id());
+        } catch (RuntimeException ex) {
+            log.warn("memory forget settle failed conversationId={} kind={}", conversation.id(), ex.getClass().getSimpleName());
+        }
     }
 
 

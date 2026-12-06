@@ -7,7 +7,7 @@
 설계와 옮기는 순서는 [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 이 갖는다.
 가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 코드와 화면에서 지웠다. 그 테이블은 지웠다.
 
-covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/main/java/com/bifos/assistant/task/`, `web/src/components/agent/agent-proactive-*`, `web/src/app/admin/agents/[code]/`, `web/src/lib/proactive-check.ts`
+covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/main/java/com/bifos/assistant/task/`, `web/packages/shared/src/components/agent/agent-proactive-*`, `web/src/app/admin/agents/[code]/`, `web/packages/shared/src/lib/proactive-check.ts`
 
 ## 요구
 
@@ -164,8 +164,9 @@ sequenceDiagram
 꺼진 일정은 Hermes 가 복구돼도 발화하지 않으며, 이미 대기 중인 발화도 시작 단계에서 작업 상태를 다시 확인한다.
 
 발화 직전에 요청자의 권한, 에이전트 사용 가능 여부, 켜진 도구와 격리 준비를 다시 검사한다.
-`terminal`, `file`, `code_execution` 도구가 켜져 있고 `assistant.proactive-check.isolated-execution-enabled` 가 거짓이면 켜기 저장과 발화를 거절한다. 관리자 쓰기 도구 허용만으로 통과하지 못한다.
-이 설정은 전역이다. [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)의 실행 공간을 셸 계열 도구가 켜진 profile 모두에 운영에서 확인한 뒤에만 켜고, 일부만 격리했으면 기본값 `false` 를 유지한다. 절차는 `fos-home-infra` 가 갖는다.
+셸 계열(`terminal`, `file`, `code_execution`), 위임, 되묻기 도구가 켜져 있어도 시작을 막지 않는다. 막는 toolset 은 `cronjob` 하나다. 격리 실행 공간 설정(`isolated-execution-enabled`)과 `ISOLATED_EXECUTION_REQUIRED` 막음 사유는 없앴다.
+사람이 없는 실행이 셸 계열을 쓰면 실행 기록에 남고, 살펴보기 결과에 셸을 썼다는 줄을 더한다. 결과 메시지를 남기지 않는 실행이어도 셸을 썼으면 "셸 사용" 알림 하나를 보낸다(조용한 시간에는 보내지 않는다).
+위임은 Control Plane 의 `agent_delegate` 만 맡기기 상한 안에서 받고 Hermes 내장 위임(`delegate_task`)과 되묻기(`clarify`)는 사람 없는 실행에서 막는다.
 
 예약 실행에서 검사를 통과한 새 발견, 질문, 출처 장애가 모두 없으면 모델이 `FINDINGS` 로 답했어도 무소식으로 다룬다.
 대화 답과 무소식 알림 줄, 보고를 남기지 않는다. 그래서 이미 알린 발견의 되풀이가 다음 날 깨우기를 `UNREAD_REPORT` 로 막지 않는다. 같은 블록의 제안은 저장한다.
@@ -180,8 +181,8 @@ sequenceDiagram
 - **확인은 모델 없이 돈다.** `EventWatchPoller` 가 `assistant.event-watch.check-cron`(기본 15분)마다 사건 감지를 켠 바인딩을 차례로 본다. 대시보드 plugin 의 `events` 경로가 그 profile 의 연결 값으로 플러그인의 `event_watch` 조회 도구를 부르고 식별자, 받은 시각, 라벨만 돌려준다. 새 항목이 없으면 살펴보기 줄과 실행 줄을 만들지 않고 바인딩 줄의 상태만 덮어쓴다
 - **같은 항목으로 두 번 깨우지 않는다.** 확인 지점은 결과를 다 쓴 마지막 조회를 시작한 Control Plane 의 시각이다. 다음 조회는 지점보다 `overlap`(30분) 앞부터 받고, 그 구간에서 이미 본 식별자를 뺀다. 메일의 `Date` 머리는 보낸 사람이 쓰는 값이라 지점으로 쓰지 않는다. 처음 켜면 지점은 켠 시각이다
 - **새 항목이 있으면 `EVENT` 살펴보기 하나를 연다.** 사용자의 메인 에이전트에서 돈다. 입력의 「새 사건」 절에 원천 이름, 새 항목 수, 식별자와 원문 링크를 `<external-data>` 로 싣는다(20개까지). 지시는 사건 실행 규칙(`ProactiveCheckInstructions.EVENT_RULES`)을 더하고, 쓸 수 있는 도구를 적는다. 알릴 항목은 결과 블록의 `findings` 한 칸씩이고 `topicKey` 가 항목 식별자다. 지점과 이미 본 식별자는 살펴보기 줄과 같은 트랜잭션에서 옮긴다
-- **사건 실행은 늘 읽기 경계다.** 에이전트의 쓰기 허용과 상관없이 `writes_allowed` 를 거짓으로 적는다. 준비 판정(`ProactiveCheckReadiness.checkEvent`)은 설정 꺼짐만 보고 켜 둔 toolset 으로 막지 않는다
-- **사건 실행 트리의 위험한 도구 호출은 막는다.** fos-ctx 의 `pre_tool_call` 이 안전 목록(`web`, `vision`, `todo`, `skills` 의 읽기 도구와 도구 찾기) 밖의 도구 호출마다 Control Plane 의 `POST /internal/hermes/tool-guard` 에 묻는다. `EventToolGuard` 가 자식 등록, 루트에서 도는 실행, 점검 자리나 옛 점검 대화의 session, 그 profile 에서 도는 사건 살펴보기 순으로 보고 사건 실행 트리이거나 풀지 못하면 막는다. 위임, 셸, 프로세스, 파일, 코드 실행, 원격 연결(`manage_connections`), 로컬 경로의 사진 읽기가 막힌다. 보통 대화에서는 같은 도구가 그대로 돈다. 순서와 예외는 [설계](design.md) 의 "사건 실행의 도구 판정" 과 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 "도구 판정" 이 갖는다
+- **사건 실행은 늘 읽기 경계다.** `writes_allowed` 를 시작 종류로 정해 거짓으로 적는다(에이전트 설정은 없앴다). 셸 계열은 받고 플러그인 쓰기는 읽기 경계로 거절하며, 쓰고 싶은 일은 제안으로만 남긴다. 준비 판정(`ProactiveCheckReadiness.checkEvent`)은 설정 꺼짐만 보고 켜 둔 toolset 으로 막지 않는다
+- **사건 실행 트리의 위험한 도구 호출은 막는다.** fos-ctx 의 `pre_tool_call` 이 안전 목록(`web`, `vision`, `todo`, `skills` 의 읽기 도구와 도구 찾기) 밖의 도구 호출마다 Control Plane 의 `POST /internal/hermes/tool-guard` 에 묻는다. `EventToolGuard` 가 자식 등록, 루트에서 도는 실행, 점검 자리나 옛 점검 대화의 session, 그 profile 에서 도는 사건 살펴보기 순으로 보고 사건 실행 트리이거나 풀지 못하면 막는다. 위임, 되묻기, 원격 연결(`manage_connections`), 로컬 경로의 사진 읽기가 막힌다. 셸, 프로세스, 파일, 코드 실행은 받는다. 보통 대화에서는 같은 도구가 그대로 돈다. 순서와 예외는 [설계](design.md) 의 "사건 실행의 도구 판정" 과 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 "도구 판정" 이 갖는다
 - **판정 plugin 이 없거나 gateway 가 옛 판을 쥐었을 수 있으면 깨우지 않는다.** 깨울 때마다 그 바인딩의 설치 상태를 읽어 `tool_guard` 와 `policy_hook` 을 요구하고, 그 에이전트의 바인딩 가운데 gateway 재시작을 기다리는 것이 없어야 한다. 아니면 `BLOCKED` 로 적고 지점을 둔다
 - **바쁘거나 막히면 지점을 옮기지 않는다.** 사용자에게 도는 turn 이 있거나 같은 에이전트의 살펴보기가 돌면 `BUSY`, 바인딩, 연결, 에이전트, 도구 조건이 맞지 않으면 `BLOCKED` 로 적고 다음 확인에서 같은 항목을 다시 받는다. 읽지 않은 보고로는 건너뛰지 않는다
 - **하루 상한이 둘이다.** 바인딩마다 서비스 시간대의 하루에 `max-runs-per-day`(12) 번까지 깨운다. 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`)은 예약 작업의 발화와 사건 실행을 함께 센다. 상한에 닿으면 조회하지 않고 지점을 둔다. 모델 없이 끝난 확인은 어느 상한에도 들지 않는다
@@ -199,14 +200,16 @@ sequenceDiagram
 - **일정은 사용자마다 `task` 줄 하나다(`kind = BRIEFING`).** 기본은 켜짐 07:00(서비스 시간대), 놓친 시각은 `SKIP` 이다. 생성 열 `briefing_owner_user_id` 의 유일 색인이 사용자마다 하나를 지킨다. `BriefingSchedules.ensure` 가 첫 로그인(커밋 뒤 백그라운드)과 Control Plane 기동 직후에(`assistant.task.briefing-auto-create`) 줄이 없는 사용자에게만 만든다. 평가 전용 사용자, 허용 목록에서 꺼진 사용자, 기본 비서가 없는 사용자는 만들지 않는다. 끈 줄(`PAUSED`)은 다시 켜지 않는다. 설정은 `GET`·`PUT /api/v1/briefing`(`enabled`, `time` 은 `HH:mm`)과 설정의 「아침 브리핑」 화면이다. 예약 작업 목록과 작업 수 상한에 들지 않는다
 - **서비스마다 끌 수 있다.** 「아침 브리핑」 설정에 준비된 연결이 표시된다. 각 스위치는 `PUT /api/v1/briefing/connectors/{connectorId}`로 따로 저장된다. 브리핑을 끈 상태에서도 바꿀 수 있다. 연결을 끊었다 다시 이어도 선택이 남는다
 - **하루 발화 상한에 들지 않는다.** 브리핑 발화는 상한 판정을 받지 않고, 예약 작업과 사건 실행의 하루 셈에서도 빠진다
-- **발화하면 Hermes 를 부르기 전에 셋을 본다(`BriefingTargets`).** 기본 비서가 없으면 `AGENT_UNAVAILABLE`, 기본 비서 profile 에 fos-ctx 판정 plugin(`tool_guard`)과 정책 hook 이 없거나 읽지 못하거나 살펴보기를 설정으로 껐으면 `BLOCKED`, 맡길 수 있는 전문 에이전트와 플러그인 줄이 모두 없으면 `NO_CONNECTIONS` 로 발화를 건너뛴다. 건너뛰면 대화와 알림을 남기지 않는다. 시작 전 toolset 점검은 하지 않고 설정 꺼짐(`DISABLED`)만 본다
+- **발화하면 Hermes 를 부르기 전에 셋을 본다(`BriefingTargets`).** 기본 비서가 없으면 `AGENT_UNAVAILABLE`, 기본 비서 profile 에 fos-ctx 판정 plugin(`tool_guard`)과 정책 hook 이 없거나 읽지 못하거나 살펴보기를 설정으로 껐으면 `BLOCKED`, 맡길 수 있는 전문 에이전트, 플러그인 줄, 멈춘 일이 모두 없으면 `NO_CONNECTIONS` 로 발화를 건너뛴다. 맡길 곳도 켜진 연결도 없어도 멈춘 일이 있으면 브리핑을 연다. 멈춘 일은 바쁨 판정 뒤에 모으고, 모으지 못하면 로그만 남기고 멈춘 일 없이 연다. 건너뛰면 대화와 알림을 남기지 않는다. 시작 전 toolset 점검은 하지 않고 설정 꺼짐(`DISABLED`)만 본다
 - **기본 대화에서 기본 비서의 turn 하나로 돈다.** 사용자 실행 한 자리를 남기는 백그라운드 자리를 쓴다. 기본 대화에 도는 turn 이 있으면 발화가 `QUEUED` 로 남아 그 답이 끝난 뒤 돈다. 읽지 않은 보고로 건너뛰지 않는다. 기본 대화의 session 을 살펴보기 수로 바꾸지 않고, 날을 넘겼으면 대화방의 날 바뀜 요약을 먼저 받고 그 요약 단락을 입력 앞에 붙인다
-- **지시와 입력.** 켜진 연결이 기본 비서나 맡길 수 있는 전문 에이전트에 붙어 있으면 선언된 줄 도구를 시작 전에 차례로 부른다. 줄과 안내, 브리핑에서 뺀 서비스는 해당하는 구역이 있을 때만 입력과 지시에 더한다. 맡길 수 있는 전문 에이전트는 시작 때 고른 목록으로 고정한다
+- **지시와 입력.** 켜진 연결이 기본 비서나 맡길 수 있는 전문 에이전트에 붙어 있으면 선언된 줄 도구를 시작 전에 차례로 부른다. 줄과 안내, 브리핑에서 뺀 서비스, 멈춘 일은 해당하는 구역이 있을 때만 입력과 지시에 더한다. 멈춘 일은 사용자가 시킨 일이 7일 안에 승인, 넘기기, 선택 카드, 맡은 에이전트의 질문에서 멈춘 것이고 `BriefingStops` 가 일 하나로 묶어 50건까지 넣는다([어제 멈춘 일 짚기](../resume-yesterday/README.md)). 맡길 수 있는 전문 에이전트는 시작 때 고른 목록으로 고정한다
 - **경계.** `writes_allowed` 를 참으로 적어 플러그인 쓰기는 승인 카드가 되고 `DESTRUCTIVE`·`FINANCIAL` 은 거절이다. 승인 카드 없이 바로 바꾸는 Control Plane 도구(`task_create`, `task_update`, `task_set_state`, `follow_up_done`)는 받지 않는다(`ProactiveCheck.directWritesAllowed`). 안전 목록 밖의 도구는 사건 실행처럼 `EventToolGuard` 가 막는다. 브리핑 루트와 맡은 전문 에이전트의 session 이 같은 트리로 풀린다. 브리핑 트리에서만 살펴보기 트리의 맡기기 거절을 푼다. 맡을 에이전트가 요청자가 주인인 기본 비서가 아닌 에이전트이고 그 profile 에 판정 plugin 과 정책 hook 이 있어야 한다(`ProactiveCheckGuard.briefingDelegateAllowed`). 맡긴 결과는 `agent_status` 의 `wait_seconds` 로 기다린다
 - **상한이 없다.** 살펴보기의 시간, 도구 호출, 맡기기 상한을 받지 않는다. 사람이 없는 실행의 Hermes 시간 한도와 사용자 동시 실행 한도, 루트당 동시 위임 한도만 걸린다(spec DECISION39)
 - **답 모양.** 짧은 인사 한 줄 뒤에 고른 것을 결과 블록(`<result>`) 하나에 중요한 순서로 담는다. 항목은 값 없이 이모지, 이름, 왜 지금 봐야 하는지 한 문장이라 화면이 줄 목록 카드로 그린다(`ProactiveCheckInstructions.BRIEFING_RULES`, [따뜻한 동반자 스펙](../../chat/warm-companion/spec.md) DECISION19). Control Plane 이 참고 표시 없는 줄로 만드는 답은 글 목록이다
 - **결과.** 답이 비거나 `[SILENT]`이면 참고 표시가 없는 줄로 답을 만든다. 그런 줄도 없으면 대화와 알림을 남기지 않는다. 모델이 답했으면 그 답을 그대로 남긴다. 답 조각은 흘리지 않는다. 처음 답을 남긴 브리핑 뒤에는 「아침 브리핑은 설정의 「아침 브리핑」 에서 시각을 바꾸거나 끌 수 있어요」 알림 줄을 하나 더 남긴다. 답을 남긴 시각이 Asia/Seoul 22시~07시 전이 아니면 알림 `MORNING_BRIEFING`(「아침 브리핑」, 「오늘 아침 브리핑이 도착했어요」, 갈 곳은 기본 대화)을 만들고 웹 푸시가 따라간다. 미뤘다가 보내지 않는다. 브리핑 트리가 조용한 시간에 만든 승인 알림도 만들지 않는다(`CheckNotificationPolicy`). 실패와 중지는 알림 줄 하나다
-- **기억 판정.** 바로 저장 판정의 조건 5 가 브리핑 루트 실행을 세지 않는다. 바깥 글 판정(조건 4)은 브리핑을 빼지 않아, 브리핑이 메일을 읽은 날은 그날 기억이 제안 카드다. 기본 대화의 조건 4 는 지금 session 만 보므로 다음 날은 다시 바로 저장된다([기억](../../memory/memory/README.md) 의 「바로 저장 판정」)
+- **멈춘 일 줄.** 멈춘 일을 넣은 날은 모델의 답을 그대로 두지 않고, 그 일의 줄을 첫 결과 블록 맨 앞에 두고 빠진 줄을 채운다(`BriefingStopLines`). 그렇게 답을 남긴 브리핑 줄의 `resume_items` 에 짚은 일의 열쇠를 적어 다음 날 다시 넣지 않는다
+- **설정.** `assistant.task.briefing-resume.enabled`(기본 켜짐)를 끄면 멈춘 일을 모으지 않고 연결이 없는 사람은 지금처럼 건너뛴다. `assistant.task.briefing-resume.window`(기본 7일)가 모으는 기간이다
+- **기억 판정.** 기억의 출처 표시는 브리핑 루트 실행을 사람의 질문 없는 실행으로 세지 않는다. 바깥 글 조건은 브리핑을 빼지 않아, 브리핑이 메일을 읽은 날은 그날 남긴 기억에 바깥 글 표시가 붙는다. 기본 대화는 지금 session 만 보므로 다음 날은 다시 붙지 않는다([기억](../../memory/memory/README.md) 의 "출처 표시")
 
 ### 시작 전 점검
 

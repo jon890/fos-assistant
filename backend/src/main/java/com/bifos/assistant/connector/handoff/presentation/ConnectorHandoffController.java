@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
@@ -35,6 +36,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -88,10 +90,15 @@ public class ConnectorHandoffController {
         JsonNode node = read(body);
         // relogin 칸은 서명하지 않는다. 바꿔 보내도 기다리는 시간만 달라진다(in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」)
         boolean wait = node.path("relogin").asBoolean(false);
-        return handoffs.record(mcp.profileName(), ConnectorHandoffRequest.verify(node, mcp.tokenHash()))
-            .filter(action -> relogins.run(action, wait, received))
-            .<Map<String, Object>>map(action -> Map.of("relogged", true))
-            .orElseGet(Map::of);
+        Optional<ConnectorAction> login = handoffs.record(mcp.profileName(), ConnectorHandoffRequest.verify(node, mcp.tokenHash()));
+        if (login.isEmpty()) {
+            return Map.of();
+        }
+        if (relogins.run(login.get(), wait, received)) {
+            return Map.of("relogged", true);
+        }
+        // 대화에 로그인 카드가 떴으면 fos-ctx 가 결과를 그 카드를 가리키는 글로 바꾼다. 옛 fos-ctx 는 모르는 칸을 무시한다(rule-66)
+        return relogins.cardShown(login.get()) ? Map.of("login_card", true) : Map.of();
     }
 
 

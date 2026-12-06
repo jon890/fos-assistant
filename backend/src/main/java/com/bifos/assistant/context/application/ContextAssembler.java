@@ -132,7 +132,7 @@ public class ContextAssembler implements OmittedMemories {
 
     /**
      * 모든 에이전트 실행에 요청자 그룹의 공통 지침({@link SharedInstructions})을 넣고 그 뒤에 이 실행의 기억 글을 붙인다. 절마다 넣는 실행은 절 목록이
-     * 정한다. 대화 실행은 검색과 출처 절과 확인 절을, {@code memory_remember} 를 받는 실행은 기억 절을 더 받는다(ADR-20261204 / memory-direct-save).
+     * 정한다. 대화 실행은 검색과 출처 절과 확인 절을, {@code memory_remember} 를 받는 실행은 기억 절을 더 받는다(ADR-20261204 / memory-auto-save).
      *
      * @param user 실행을 요청한 사용자. 그 그룹이 고친 절이 기본값 대신 들어간다
      * @param scope 실행을 여는 쪽이 정한 범위다. 먼저 살펴보기는 기억 지침도 받지 않는다

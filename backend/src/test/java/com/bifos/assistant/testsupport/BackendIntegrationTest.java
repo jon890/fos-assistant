@@ -1,5 +1,7 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
@@ -141,6 +143,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         SkillCommandCatalog.class,
         SkillService.class,
         SkillStore.class,
+        StoppedWorkReads.class,
+        StoppedWorkRelease.class,
         TurnCancellation.class,
         UserExecutionLimiter.class,
         VapidKeys.class

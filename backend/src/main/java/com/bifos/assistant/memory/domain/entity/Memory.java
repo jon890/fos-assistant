@@ -2,6 +2,8 @@ package com.bifos.assistant.memory.domain.entity;
 
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.MemoryProvenance;
+import com.bifos.assistant.memory.domain.MemoryProvenanceConverter;
 import com.bifos.assistant.memory.domain.MemoryText;
 import com.bifos.assistant.memory.domain.MemoryTextOpener;
 import com.bifos.assistant.memory.domain.SealedMemoryText;
@@ -11,6 +13,7 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -28,6 +31,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Memory 한 줄이다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 「memory」 가 갖는다(ADR-052).
@@ -146,20 +151,20 @@ public class Memory extends CreatedAtEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /**
-     * 이 항목을 대신한 새 항목의 번호다(ADR-20261202 / table-drop-steps). 비어 있지 않으면 어디에도 실리지 않는다. 엔티티는 이 칸을 읽기만 하고
-     * 쓰지 않는다. 칸을 채우고 비우는 일은 저장소의 전용 쿼리({@code supersede}, {@code clearSupersededBy})가 한다.
-     */
+    /** 이 항목을 대신한 새 항목의 번호다(ADR-20261202 / table-drop-steps). 엔티티는 읽기만 하고 저장소의 전용 쿼리가 채우고 비운다. */
     @Column(name = "superseded_by_memory_id", insertable = false, updatable = false)
     private Long supersededByMemoryId;
 
-    /**
-     * 정비 루프가 이 항목을 자동 보관해도 되는가(ADR-20261015 / memory-maintenance). 기본은 거짓이다. 거짓이면 변하지 않는 사실이거나 모르는
-     * 것으로 보고 자동 보관하지 않는다. 항목의 종류를 나누는 칸이 아니다.
-     */
+    /** 정비 루프가 이 항목을 자동 보관해도 되는가(ADR-20261015 / memory-maintenance). 기본은 거짓이고 항목의 종류를 나누는 칸이 아니다. */
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean archivable;
+
+    /** 어디서 알았는지의 표시다. 실행에 넣지 않는다. 더하고 비우는 규칙은 부르는 쪽이 {@link MemoryProvenance} 로 정한다. */
+    @Convert(converter = MemoryProvenanceConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "provenance", columnDefinition = "JSON")
+    private MemoryProvenance provenance = MemoryProvenance.NONE;
 
 
     private Memory(
@@ -235,15 +240,9 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-direct-save). */
-    public static Memory proposed(
-        Long ownerUserId,
-        String title,
-        String content,
-        MemoryPlacement placement,
-        Long proposedByExecutionId,
-        String proposalDedupKey,
-        Instant now) {
+    /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-auto-save). */
+    public static Memory proposed(Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId,
+        String proposalDedupKey, Instant now) {
         Memory memory = new Memory(
             MemoryScope.USER,
             ownerUserId,
@@ -260,8 +259,8 @@ public class Memory extends CreatedAtEntity {
 
 
     /**
-     * 사용자가 대화에서 직접 말해 바로 저장한 개인 항목이다(ADR-20261204 / memory-direct-save). 그 말을 승인으로 보아 곧 ACCEPTED 이고 승인한 사람은
-     * 주인이다.
+     * 에이전트가 바로 저장한 개인 항목이다(ADR-20261204 / memory-auto-save). 사람 승인 없이 곧 ACCEPTED 이고 승인한 사람 칸에는
+     * 주인을 둔다.
      */
     public static Memory remembered(
         Long ownerUserId,
@@ -304,9 +303,7 @@ public class Memory extends CreatedAtEntity {
 
     /** 사람이 화면에서 정한 자동 보관 허락 표시를 적는다. null 이면 지금 값을 그대로 둔다. */
     public Memory withArchivable(Boolean value) {
-        if (value != null) {
-            archivable = value;
-        }
+        archivable = value == null ? archivable : value;
         return this;
     }
 
@@ -327,6 +324,14 @@ public class Memory extends CreatedAtEntity {
     }
 
 
+    /** 대화의 기억 지우기가 지우기 대기로 바꾸거나 되돌린다. 버전을 올려 앞선 되돌리기와 열어 둔 화면의 쓰기가 버전 검사에 걸린다. */
+    public void changeStatus(MemoryStatus next, Instant at) {
+        status = next;
+        revision += 1;
+        updatedAt = at;
+    }
+
+
     /** 기존 제안을 받아들인 기록을 되돌린다. 승인 정보도 지워 다시 주입되지 않게 한다. */
     public void restoreProposal(Instant at) {
         status = MemoryStatus.PROPOSED;
@@ -337,13 +342,14 @@ public class Memory extends CreatedAtEntity {
 
 
     /**
-     * 본문과 요약, 꺼내는 방식을 고치고 revision 을 하나 올린다. 풀지 못한 줄은 부르는 쪽이 먼저 거절하고, 고치기 전의 값은 부르는 쪽이
-     * {@link MemoryRevision#of} 로 먼저 남긴다.
+     * 제목과 본문, 요약, 꺼내는 방식을 고치고 revision 을 하나 올린다. 풀지 못한 줄은 부르는 쪽이 먼저 거절하고, 고치기 전의 값은 부르는 쪽이
+     * {@link MemoryRevision#of} 로 먼저 남긴다. 제목은 대화의 기억 지우기만 바꾸고 나머지는 지금 제목을 그대로 준다.
      *
      * @param summary 새 요약. 빈 글이면 요약이 없다
-     * @param sealed 주인 데이터 key 로 암호화한 제목과 새 본문, 새 요약. 암호화가 꺼진 설치면 null 이다
+     * @param sealed 주인 데이터 key 로 암호화한 새 제목과 본문, 요약. 암호화가 꺼진 설치면 null 이다
      */
     public void revise(
+        String title,
         String content,
         String summary,
         SealedMemoryText sealed,
@@ -351,7 +357,6 @@ public class Memory extends CreatedAtEntity {
         String updatedProposalDedupKey,
         Instant at) {
         String newSummary = requireSummary(summary);
-        String title = title();
         // 암호문을 받았으면 저장 필드에 바로 적어 평문이 저장 필드에 놓이는 순간이 없다. 암호화가 꺼진 설치만 평문을 적는다
         this.storedTitle = sealed == null ? title : sealed.title();
         this.storedContent = sealed == null ? content : sealed.content();
@@ -365,6 +370,13 @@ public class Memory extends CreatedAtEntity {
         }
         this.revision += 1;
         this.updatedAt = at;
+    }
+
+
+    /** 출처 표시를 바꾸고 이 항목을 낸다. 더하고 비우는 규칙은 부르는 쪽이 {@link MemoryProvenance} 로 정한다. */
+    public Memory provenance(MemoryProvenance value) {
+        this.provenance = value;
+        return this;
     }
 
 
@@ -452,15 +464,9 @@ public class Memory extends CreatedAtEntity {
     }
 
 
-    /**
-     * 제안 중복 키를 주인 key 의 HMAC 으로 바꿔 적는다. 비어 있던 줄은 그대로 둔다(ADR-20261103 / memory-sensitivity-removal).
-     *
-     * @param dedupKey 새 키. 같은 키를 이미 다른 줄이 가졌으면 null 로 비운다
-     */
+    /** 제안 중복 키를 주인 key 의 HMAC 으로 바꿔 적는다. 비어 있던 줄은 그대로 둔다. 같은 키를 다른 줄이 가졌으면 null 이다(ADR-20261103 / memory-sensitivity-removal). */
     public void rekeyProposalDedup(String dedupKey) {
-        if (proposalDedupKey != null) {
-            proposalDedupKey = dedupKey;
-        }
+        proposalDedupKey = proposalDedupKey == null ? null : dedupKey;
     }
 
 

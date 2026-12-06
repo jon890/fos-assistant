@@ -57,7 +57,10 @@ export function activeAskAnswer(
 export type ProgressCounts = {
   /** 진행 중인 맡긴 일 카드의 열쇠(`taskCardKey`)다 */
   running: readonly string[];
-  /** 확인 필요인 맡긴 일 카드의 열쇠다 */
+  /**
+   * 확인 필요인 맡긴 일 카드의 열쇠다. 큰 작업 카드는 사람 손을 기다리는 하위 작업마다 그 카드 열쇠를 한 번씩 넣는다
+   * (multi-task-card spec REQ9, DECISION16)
+   */
   needing: readonly string[];
   /** 카드에 딸리지 않은 묻는 카드, 넘기기, 승인과 다른 대화에서 기다리는 승인과 넘기기의 수다 */
   loose: number;
@@ -72,7 +75,8 @@ export function needsCount(counts: ProgressCounts): number {
  * 위 막대 한 줄이다(single-chat-ui spec REQ6, DECISION25, DECISION45). 확인 필요가 있으면 「확인할 일 N건」, 없고 진행 중이
  * 있으면 「맡긴 일 N건 진행 중」 이다. 둘 다 없으면 null 이다.
  *
- * <p>`card` 는 누르면 갈 카드다. 셈이 1건이고 그것이 이 대화의 카드면 그 카드, 아니면 null 이고 옆 패널을 연다.
+ * <p>`card` 는 누르면 갈 카드다. 센 것이 모두 이 대화의 한 카드(확인 필요 줄이 여럿인 큰 작업 카드 포함)면 그 카드, 아니면 null 이고 옆
+ * 패널을 연다.
  */
 export function progressLine(
   counts: ProgressCounts,
@@ -81,7 +85,10 @@ export function progressLine(
   if (needs > 0)
     return {
       text: `확인할 일 ${needs}건`,
-      card: needs === 1 && counts.loose === 0 ? counts.needing[0] : null,
+      card:
+        counts.loose === 0 && new Set(counts.needing).size === 1
+          ? counts.needing[0]
+          : null,
     };
   const running = counts.running.length;
   if (running === 0) return null;

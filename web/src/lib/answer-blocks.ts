@@ -3,6 +3,8 @@
  *
  * 블록마다의 파서는 각자 파일(`ask.ts`, `result-block.ts`)에 있다. 이 파일은 블록이 어디서 열리고 닫히는지만 본다.
  * 블록은 쓴 순서대로 그 자리에 조각으로 남는다.
+ * 서버 짝은 backend `AnswerBlocks` 이고 사례 표 `test/fixtures/ask-answered.json`, `test/fixtures/result-block.json` 을 두 쪽 테스트가
+ * 함께 읽는다.
  */
 import { ASK_CLOSE, ASK_OPEN, parseAsk, type Ask } from "./ask.ts";
 import { asCodeBlock } from "./block-text.ts";

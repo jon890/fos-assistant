@@ -19,7 +19,7 @@ primary는 주 단추, 선택, 초점과 사람이 보낸 말풍선에만 쓴다
 
 ## 이 저장소의 사례
 
-[notice.tsx](../../web/src/components/ui/notice.tsx)에서 확인한다.
+[notice.tsx](../../web/packages/shared/src/components/ui/notice.tsx)에서 확인한다.
 Notice는 안내와 오류 상자를 의미 색으로 그리는 공통 부품이다.
 
 토큰은 globals.css의 @theme에 선언하고 Tailwind 클래스로 쓴다.

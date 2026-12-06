@@ -18,7 +18,7 @@
 ## 지금 구조
 
 - 에이전트 행(`agent`)은 `code`, `name`, profile, 공개 범위, 주인을 갖는다. 소개, 아이콘, 색 칸이 없다([`data-schema.md`](../../../../backend/docs/data-schema.md) 「agent」). 주인이 이름을 바꾸는 경로도 없다. 관리자 수정(`AgentAdminDtos.UpdateAgentRequest`)도 이름을 받지 않는다.
-- `GET /api/v1/agents` 의 `AgentView` 는 `code`, `name`, `visibility`, `acceptsAttachments`, `editable`, `ownedByMe` 다(`AgentDtos`). 화면 타입은 `web/src/lib/agent.ts` 의 `AgentView` 다.
+- `GET /api/v1/agents` 의 `AgentView` 는 `code`, `name`, `visibility`, `acceptsAttachments`, `editable`, `ownedByMe` 다(`AgentDtos`). 화면 타입은 `web/packages/shared/src/lib/agent.ts` 의 `AgentView` 다.
 - `agent_list` 는 `McpToolService.listAgents` 가 `AgentDelegationService.list` 의 에이전트를 `code`, `name` 으로만 낸다.
 - 답 말풍선 `AssistantRow`(`web/src/components/chat/message-bubble.tsx`)가 「비」 머리글자와 「비서」 이름을 고정으로 그린다. 대화 머리의 에이전트 이름은 잠긴 대화의 좁은 화면에서 숨는다(`conversation-session-view.tsx`).
 - 지금은 한 대화의 `ASSISTANT` 답을 모두 그 대화의 에이전트가 쓴다. 대화의 에이전트는 바뀌지 않는다(`docs/features/chat/chat/README.md` 「요구」).
@@ -63,9 +63,9 @@ PR1 의 책임이다.
 | `mcp.application.McpToolService` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `McpToolCatalog` 의 설명을 고친다 |
 | `people.application.FirstAgentCreator` | 새 첫 에이전트를 「비서」 와 고정 소개로 만든다 |
 | `web/src/app/globals.css` | 색 여덟의 밝은 화면·어두운 화면 토큰 쌍([rule-56](../../../code-rules/rule-56.md)) |
-| `web/src/lib/agent-badge.ts` | 색 목록과 토큰 class 대응, 자동 색, 머리글자. 서버 목록과 같은 값을 갖는다 |
-| `web/src/components/agent/agent-badge.tsx` | 아이콘이나 머리글자를 색 원 안에 그리는 부품 하나와, 답 줄에 그 대화의 에이전트를 알리는 context(`AnswerAgentProvider`). 답 말풍선과 기다림 줄이 같은 값을 props 를 거치지 않고 읽는다 |
-| `web/src/components/agent/agent-introduction-section.tsx` | 상세의 「소개」 절. 이름, 소개, 아이콘, 색을 고치고 고칠 수 없는 사람에게는 읽기만 보인다 |
+| `web/packages/shared/src/lib/agent-badge.ts` | 색 목록과 토큰 class 대응, 자동 색, 머리글자. 서버 목록과 같은 값을 갖는다 |
+| `web/packages/shared/src/components/agent/agent-badge.tsx` | 아이콘이나 머리글자를 색 원 안에 그리는 부품 하나와, 답 줄에 그 대화의 에이전트를 알리는 context(`AnswerAgentProvider`). 답 말풍선과 기다림 줄이 같은 값을 props 를 거치지 않고 읽는다 |
+| `web/packages/shared/src/components/agent/agent-introduction-section.tsx` | 상세의 "소개" 절. 이름, 소개, 아이콘, 색을 고치고 고칠 수 없는 사람에게는 읽기만 보인다 |
 
 상세 화면의 「소개」 절은 일반 상세와 관리자 영역 상세가 같은 부품과 같은 쓰기 경로를 쓴다. 읽는 값만 관리자 영역은 `AdminAgentView` 에서 온다.
 
@@ -604,7 +604,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 4. 성공하고 답이 비어 있지 않으면 실행 줄을 끝내고, 알림 줄을 남긴 뒤 두 session 칸을 바꾼다. 요약 글은 4,000자에서 자른다
 5. 실패(Hermes 실패, 빈 답, 모델 설정 해석 실패, `USER_BUSY`, 예외)면 실행 줄을 그 오류로 끝내고(줄이 생겼으면) 경고 로그만 남긴다. turn 은 옛 session 으로 그대로 잇는다
 
-요약 실행을 대화 실행으로 두지 않는다. 대화에 질문 없는 루트 실행이 하나라도 있으면 그 대화의 `memory_remember` 바로 저장이 늘 제안으로 내려간다([`memory.md`](../../memory/memory/README.md) 의 「바로 저장 판정」 5). 대화방은 매일 요약하므로 그렇게 두면 대화방에서 바로 저장이 사라진다.
+요약 실행을 대화 실행으로 두지 않는다. 대화에 질문 없는 루트 실행이 하나라도 있으면 그 대화의 `memory_remember` 바로 저장이 늘 제안으로 내려간다(2026-12-04 뒤로는 바깥 글 표시가 붙는다. [`memory.md`](../../memory/memory/README.md) 의 "출처 표시"). 대화방은 매일 요약하므로 그렇게 두면 대화방에서 바로 저장이 사라진다.
 
 요약 실행은 turn 잠금을 쥔 채 돈다. 같은 대화에 다른 turn 이 끼지 않아 요약이 두 번 돌지 않는다. 그동안 보낸 글은 지금처럼 대기 메시지가 된다. 요약 중에는 중지 단추가 실행을 멈추지 못한다. 실행 줄이 아직 turn 에 붙지 않았기 때문이고, Hermes 대기 상한(`run-timeout`)이 시간을 묶는다. 요약이 거듭 실패해도 미루지 않고 다음 메시지에서 다시 한다(spec DECISION25). 그때는 turn 도 같은 Hermes 로 돌아 함께 늦거나 실패한다.
 

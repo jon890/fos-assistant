@@ -3,8 +3,11 @@ import type {
   ExecutionTreeNode,
   ExecutionTreeResponse,
 } from "@/components/execution/execution-tree";
-import { subagentLabel } from "../../../lib/format.ts";
-import { toolLabel, type ConnectorToolName } from "../../../lib/tool-label.ts";
+import { subagentLabel } from "../../../../packages/shared/src/lib/format.ts";
+import {
+  toolLabel,
+  type ConnectorToolName,
+} from "../../../../packages/shared/src/lib/tool-label.ts";
 import { interimKey } from "../turn-stream-text.ts";
 import {
   applyDelegationActivity,
@@ -53,6 +56,8 @@ export type ActivityState = {
   items: ActivityItem[];
   startedAt: number;
   endedAt: number | null;
+  /** 로그인을 마치고 이어 가는 turn 이면 이어 간 답의 번호다. 답이 오기 전의 기다림 줄도 그 답에 붙여 그린다 */
+  continuesMessageId?: number | null;
 };
 
 /** 항목이 화면에 보이는 문장이다. 도구는 그리는 때 정해 도는 중과 끝남의 말이 다르다. */

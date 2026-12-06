@@ -76,6 +76,17 @@ test("위 막대 한 줄은 확인 필요를 먼저, 없으면 진행 중을 센
   });
 });
 
+test("큰 작업 카드 하나의 확인 필요 줄 둘은 「확인할 일 2건」 이고 누르면 그 카드로 간다", () => {
+  // multi-task-card spec REQ9: 확인할 일은 사람 손을 기다리는 하위 작업마다 센다.
+  assert.deepEqual(progressLine({ running: [], needing: ["work:3", "work:3"], loose: 0 }), {
+    text: "확인할 일 2건",
+    card: "work:3",
+  });
+  // 다른 카드나 카드 밖의 것이 섞이면 한 카드로 가지 않는다.
+  assert.equal(progressLine({ running: [], needing: ["work:3", "task:4"], loose: 0 })?.card, null);
+  assert.equal(progressLine({ running: [], needing: ["work:3", "work:3"], loose: 1 })?.card, null);
+});
+
 test("카드에 딸리지 않은 기다리는 것은 확인 필요로 세고 옆 패널로 보낸다", () => {
   assert.deepEqual(progressLine({ running: [], needing: [], loose: 1 }), {
     text: "확인할 일 1건",

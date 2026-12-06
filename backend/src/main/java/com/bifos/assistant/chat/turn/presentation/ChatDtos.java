@@ -26,8 +26,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -113,6 +115,8 @@ public final class ChatDtos {
      * @param nativeResult Hermes 내장 위임 결과 알림 줄이면 그 결과 상태(ADR-20261117 / native-delegation-wake). 아니면 null
      * @param reply 답장으로 보낸 사용자 메시지면 집은 것의 상자(스펙 chat-reference REQ6). 아니면 null
      * @param parts 대기 줄에서 합쳐 저장한 사용자 메시지면 글마다의 대기 번호, 길이, 보낸 시각(instant-bubble 설계). 아니면 null
+     * @param continuesMessageId 로그인이나 연결을 마친 뒤 사용자 메시지 없이 이어 간 답이면 잇는 앞 답의 번호(multi-task-card 설계 「비서의 먼저
+     * 로그인(PR4)」). 화면이 두 답을 한 답으로 이어 그린다. 아니면 null
      */
     public record MessageView(
         Long id,
@@ -138,7 +142,8 @@ public final class ChatDtos {
         NativeResultView nativeResult,
         ReplyView reply,
         RoomNoticeLink notice,
-        List<SentParts.Part> parts) {
+        List<SentParts.Part> parts,
+        Long continuesMessageId) {
     }
 
     /**
@@ -385,7 +390,7 @@ public final class ChatDtos {
     }
 
     /**
-     * 대화의 답 아래에 그릴 기억 기록 하나다(ADR-20261204 / memory-direct-save).
+     * 대화의 답 아래에 그릴 기억 기록 하나다(ADR-20261204 / memory-auto-save).
      * <p>{@code kind} 는 {@code CREATED}, {@code UPDATED}, {@code PROPOSED}, {@code ARCHIVED} 이고 {@code status} 는 항목의 지금 승인 상태다. 풀지
      * 못한 항목은 본문을 싣지 않는다. {@code replacedTitles} 는 합치기에서 대신한(제안이면 대신할) 옛 기억 가운데 요청자가 지금 읽을 수 있는 것의
      * 제목이고 합치기가 아니면 빈 배열이다. {@code document} 는 개인 지식 문서의 기록이고, {@code archive} 는 그 항목이 보관(제안이면 보관 제안)이다
@@ -406,10 +411,14 @@ public final class ChatDtos {
         List<String> replacedTitles,
         boolean document,
         String documentKey,
-        boolean archive) {
+        boolean archive,
+        boolean undoable) {
         static MemoryCaptureView from(CapturedMemory captured, Long answerExecutionId) {
             var capture = captured.capture();
             var memory = captured.memory();
+            if (MemoryCaptureKind.forgetting(capture.kind())) {
+                return forgotten(captured, answerExecutionId);
+            }
             return new MemoryCaptureView(
                 capture.id(),
                 memory.id(),
@@ -425,7 +434,33 @@ public final class ChatDtos {
                 captured.replacedTitles(),
                 memory.entryType() == MemoryEntryType.DOCUMENT,
                 memory.documentKey(),
-                memory.retrieval() == MemoryRetrieval.ARCHIVE);
+                memory.retrieval() == MemoryRetrieval.ARCHIVE,
+                captured.undoable());
+        }
+
+
+        /** 지우기 기록은 본문을 내지 않는다. 제목은 줄이 남아 있을 때만 내고, 통째 지운 줄이나 확정해 없는 줄은 상태가 {@code FORGOTTEN} 이다. */
+        private static MemoryCaptureView forgotten(CapturedMemory captured, Long answerExecutionId) {
+            var capture = captured.capture();
+            var memory = captured.memory();
+            boolean present = memory != null && memory.readable();
+            return new MemoryCaptureView(
+                capture.id(),
+                capture.memoryId(),
+                capture.executionId(),
+                answerExecutionId,
+                capture.kind().name(),
+                memory == null ? MemoryStatus.FORGOTTEN.name() : memory.status().name(),
+                present ? memory.title() : "",
+                "",
+                false,
+                capture.externalRead(),
+                capture.createdAt(),
+                List.of(),
+                memory != null && memory.entryType() == MemoryEntryType.DOCUMENT,
+                memory == null ? null : memory.documentKey(),
+                false,
+                captured.undoable());
         }
     }
 

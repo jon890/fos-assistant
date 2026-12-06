@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MemoryCapture } from "../../src/lib/memory-capture-api.ts";
-import { captureHeadline, documentCapture } from "../../src/lib/memory-capture-headline.ts";
+import { captureHeadline, documentCapture, forgetCapture } from "../../src/lib/memory-capture-headline.ts";
 
 const capture = (overrides: Partial<MemoryCapture>): MemoryCapture => ({
   id: 1,
@@ -42,4 +42,12 @@ test("지식 문서 제안은 새 문서, 대신하기, 보관을 나누어 알�
     captureHeadline(capture({ ...proposal, documentKey: null, archive: true, replacedTitles: ["이사 준비"] })),
     "받아들이면 보관해요",
   );
+});
+
+test("대화에서 지운 기록은 지웠어요 문구로 보이고 지식 문서여도 같다", () => {
+  assert.equal(captureHeadline(capture({ kind: "FORGOTTEN", status: "FORGOTTEN" })), "지웠어요");
+  assert.equal(captureHeadline(capture({ kind: "FORGOTTEN_PART" })), "기억 일부를 지웠어요");
+  assert.equal(captureHeadline(capture({ kind: "FORGOTTEN", status: "FORGOTTEN", document: true })), "지웠어요");
+  assert.equal(forgetCapture(capture({ kind: "FORGOTTEN" })), true);
+  assert.equal(forgetCapture(capture({ kind: "CREATED" })), false);
 });

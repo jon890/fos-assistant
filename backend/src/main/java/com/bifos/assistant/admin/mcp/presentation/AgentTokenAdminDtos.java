@@ -1,7 +1,7 @@
 package com.bifos.assistant.admin.mcp.presentation;
 
+import com.bifos.assistant.mcp.application.dto.AgentTokenView;
 import com.bifos.assistant.mcp.application.dto.IssuedToken;
-import com.bifos.assistant.mcp.domain.AgentToken;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -29,7 +29,7 @@ public final class AgentTokenAdminDtos {
 
     public record TokenResponse(
         Long id, String profileName, String label, Instant createdAt, Instant lastUsedAt, Instant revokedAt) {
-        static TokenResponse from(AgentToken token) {
+        static TokenResponse from(AgentTokenView token) {
             return new TokenResponse(
                 token.id(),
                 token.profileName(),

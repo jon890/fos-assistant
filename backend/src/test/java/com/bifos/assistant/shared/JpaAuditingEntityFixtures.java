@@ -98,7 +98,7 @@ final class JpaAuditingEntityFixtures {
         add(entityManager, rows, ServerSecret.named("audit-" + user.id()));
         add(entityManager, rows, HermesSessionBinding.of(unique, unique, execution, "root", "parent"));
         add(entityManager, rows, DelegatedSubtask.waiting(1L, 0, unique, user.id(), conversation.id(), execution.id(), null,
-            agent.id(), "이름", "지시", List.of(), "fos-" + unique, BUSINESS));
+            agent.id(), "이름", "지시", List.of(), "fos-" + unique, null, BUSINESS));
         add(entityManager, rows, ExecutionContextSource.of(execution.id(), 0, "MEMORY", "memory:" + memory.id(), "FULL", "FRESH"));
         add(entityManager, rows, Notification.of(user.id(), NotificationKind.TASK_SUCCEEDED, "알림", "본문", null));
         add(entityManager, rows, QualityRun.start(user.groupId(), QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, user.id(), BUSINESS));

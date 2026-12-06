@@ -10,6 +10,9 @@ import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.MemoryVectorCache;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import com.bifos.assistant.memory.application.MemoryTexts;
+import com.bifos.assistant.memory.domain.MemoryProvenance;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
+import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
@@ -289,7 +292,7 @@ class MemoryServiceTest {
             transactions.executeWithoutResult(status -> {
                 Memory held = repository.findByIdForUpdate(proposed.id()).orElseThrow();
                 revisionRepository.save(MemoryRevision.of(held, MemoryChangeType.UPDATED, ADMIN.id(), null, NOW));
-                held.revise("고친 내용", held.summary(), null, MemoryRetrieval.SEARCH, null, NOW);
+                held.revise(held.title(), "고친 내용", held.summary(), null, MemoryRetrieval.SEARCH, null, NOW);
                 locked.countDown();
                 // 승인 쪽이 읽기에 닿을 틈을 준다. 잠금이 있으면 이 커밋 뒤에야 읽는다.
                 LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(500));
@@ -424,6 +427,21 @@ class MemoryServiceTest {
         Memory edited = memories.update(ADMIN, memory.id(), "고친 본문", false, null);
         assertThat(edited.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
         assertThat(edited.alwaysInject()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사람이 화면에서 본문을 고치면 출처 표시가 사라지고 항상 넣기만 바꾸면 남는다")
+    void screenEditClearsProvenanceOnlyWhenTextChanges() {
+        Memory memory = memories.create(ADMIN, MemoryScope.USER, "면접", "면접은 12월 10일", false);
+        Mark external = new Mark(Kind.EXTERNAL, 7L, 1L, NOW);
+        repository.save(repository.findById(memory.id()).orElseThrow().provenance(new MemoryProvenance(List.of(external))));
+
+        memories.update(ADMIN, memory.id(), "면접은 12월 10일", true, null);
+        assertThat(repository.findById(memory.id()).orElseThrow().provenance().marks()).containsExactly(external);
+
+        memories.update(ADMIN, memory.id(), "면접은 12월 11일", true, null);
+        assertThat(repository.findById(memory.id()).orElseThrow().provenance().isEmpty()).isTrue();
     }
 
 

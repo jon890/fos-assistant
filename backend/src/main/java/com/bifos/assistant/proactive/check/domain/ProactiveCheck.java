@@ -91,8 +91,7 @@ public class ProactiveCheck {
     private int delegations;
 
     /**
-     * 시작할 때 옮겨 적은 그 에이전트의 「먼저 살펴보기에 쓰기 도구 허용」 이다(ADR-082). 이 살펴보기의 경계는 에이전트 칸이 아니라
-     * 이 값이 정한다. 도중에 에이전트 설정을 바꿔도 한 살펴보기 안에서 경계가 바뀌지 않게 하기 위해서다.
+     * 시작할 때 시작 종류로 정한 쓰기 허용 값이다. 사건 감지와 처음 채우기만 거짓이다. 한 살펴보기 안에서 경계가 바뀌지 않도록 줄에 적어 둔다.
      */
     @Column(name = "writes_allowed", nullable = false, updatable = false)
     private boolean writesAllowed;
@@ -107,6 +106,12 @@ public class ProactiveCheck {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "report_json", columnDefinition = "JSON")
     private CheckReport report;
+
+    /** 아침 브리핑이 짚은 멈춘 일이다. 엔티티 저장이 덮지 않게 읽기만 하고 저장소의 전용 갱신으로 적는다. */
+    @Convert(converter = ResumeItemsJsonConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "resume_items", columnDefinition = "JSON", insertable = false, updatable = false)
+    private ResumeItems resumeItems;
 
     /** 모델을 부르지 않고 끝난 까닭이다. */
     @Enumerated(EnumType.STRING)
@@ -137,8 +142,8 @@ public class ProactiveCheck {
 
 
     /**
-     * 서비스 데이터를 바로 바꾸는 Control Plane 도구(예약 작업, 할 일 끝내기)를 받는가. 쓰기 도구를 허용한 살펴보기만 받는다. 아침 브리핑은 쓰기를
-     * 승인 카드로만 보내므로 받지 않는다(spec single-chat-ui REQ12).
+     * 서비스 데이터를 바로 바꾸는 Control Plane 도구(예약 작업, 할 일 끝내기)를 받는가. 쓰기를 허용한 살펴보기만 받는다. 아침 브리핑은 쓰기를
+     * 제안으로만 남기므로 받지 않는다(spec open-agent-tools REQ11).
      */
     public boolean directWritesAllowed() {
         return writesAllowed && trigger != CheckTrigger.BRIEFING;
@@ -150,7 +155,7 @@ public class ProactiveCheck {
     }
 
 
-    /** @param writesAllowed 시작하는 지금 그 에이전트의 「먼저 살펴보기에 쓰기 도구 허용」 값 */
+    /** @param writesAllowed 시작 종류로 정한 쓰기 허용 값 */
     public static ProactiveCheck started(
         Long userId, Long agentId, Long conversationId, CheckTrigger trigger, boolean writesAllowed, Instant now) {
         return new ProactiveCheck(userId, agentId, conversationId, trigger, writesAllowed, now);

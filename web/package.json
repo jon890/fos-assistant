@@ -21,6 +21,8 @@
     "contracts:lint": "redocly lint --config ../contracts/.redocly.yaml ../contracts/control-plane/openapi.yaml"
   },
   "dependencies": {
+    "@fos/admin": "workspace:*",
+    "@fos/shared": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
     "github-slugger": "^2.0.0",

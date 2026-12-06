@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { connectorLabel, isReadableDetail, toolLabel } from "../../src/lib/tool-label.ts";
+import { connectorLabel, isReadableDetail, toolLabel } from "../../packages/shared/src/lib/tool-label.ts";
 
 test("terminal 은 도는 중에 「작업하고 있어요」, 끝나면 「작업을 했어요」 다", () => {
   assert.equal(toolLabel("terminal", true), "작업하고 있어요");
@@ -119,6 +119,14 @@ test("memory_search 는 이름을 보여주지 않고 기억을 찾는 말로 �
   }
 });
 
+test("memory_forget 은 승인 카드 없이 지우는 말로 보인다", () => {
+  for (const name of ["memory_forget", "mcp__fos_assistant__memory_forget"]) {
+    assert.equal(toolLabel(name, true), "기억을 지우고 있어요");
+    assert.equal(toolLabel(name, false), "기억 지우기를 마쳤어요");
+    assert.doesNotMatch(toolLabel(name, false), /승인/);
+  }
+});
+
 test("원고 저장 요청 도구는 저장했다고 말하지 않고 승인을 요청했다고 보인다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__content_draft_preview", false),
@@ -176,6 +184,15 @@ test("브라우저 도구는 사진 보기를 사람 말로 보이고 서버가 
   assert.equal(isReadableDetail("browser_tab_open"), true);
   assert.equal(isReadableDetail("browser_page_click"), true);
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_exec"), false);
+});
+
+test("브라우저 차례 기다리기는 사람 말로 보이고 앞에 선 건수를 줄에 보인다", () => {
+  assert.equal(
+    toolLabel("mcp__fos_assistant__browser_turn_wait", true),
+    "브라우저 차례를 기다리고 있어요",
+  );
+  assert.equal(toolLabel("browser_turn_wait", false), "브라우저 차례를 기다렸어요");
+  assert.equal(isReadableDetail("mcp__fos_assistant__browser_turn_wait"), true);
 });
 
 test("지식 문서 도구는 바로 남긴 것과 제안 모두에 맞는 말로 보인다", () => {
