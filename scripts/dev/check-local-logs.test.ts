@@ -23,10 +23,10 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   writeFileSync(join(checks, "check-plugin-versions.ts"), "process.exit(0);\n");
   writeFileSync(join(checks, "quality.ts"),
     `process.stdout.write(${JSON.stringify(stdout)});\nconsole.error("stderr-output");\nprocess.exit(${fail ? 1 : 0});\n`);
-  for (const command of ["node", "git", "pnpm"]) {
+  for (const command of ["node", "git", "pnpm", "python3"]) {
     writeFileSync(join(bin, command), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   }
-  // 비교 기준을 구하지 못하면 모든 단계가 돌아 구조 규칙 검사도 부른다.
+  // 비교 기준을 구하지 못하면 경로 조건 단계와 구조 검사도 부른다.
   mkdirSync(join(directory, "backend"), { recursive: true });
   writeFileSync(join(directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   const run = (args = ["--fast"], env: Record<string, string> = {}) => spawnSync(process.execPath, [join(dev, "check-local.ts"), ...args], {
