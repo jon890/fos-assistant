@@ -191,7 +191,6 @@ public class MemoryService {
     }
 
 
-    /** memory_read 가 범위와 collection 을 확인한 뒤 읽을 수 있는 버전인가. */
     public boolean readableByTool(Memory memory, MemoryAccess access) {
         return MemoryQueries.notTaskKnowledge(memory) && memory.status() == MemoryStatus.ACCEPTED
             && memory.retrieval() == MemoryRetrieval.SEARCH
