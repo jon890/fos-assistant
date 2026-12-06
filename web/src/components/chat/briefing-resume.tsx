@@ -11,12 +11,15 @@ import { Button } from "@/components/ui/button";
 import { describeError } from "@/components/error-message";
 import {
   RESUME_FAILED,
+  resumeBriefing,
   resumeNotice,
   type ResumeResult,
 } from "@/lib/briefing-resume";
 import type { PendingResult } from "@/lib/pending-messages";
-import type { ReplyQuote } from "./ask-replies";
+import { ResultTodosProvider } from "./result-todos";
 import { scrollToFlowTodo } from "./todo-entry-focus";
+import type { PendingQueueControl } from "./use-pending-queue";
+import type { MessagePaging } from "./use-message-pages";
 
 export type ResumeBriefing = (
   messageId: number,
@@ -26,53 +29,70 @@ export type ResumeBriefing = (
 const BriefingResumeContext = createContext<ResumeBriefing | null>(null);
 
 /**
- * 아침 브리핑 답의 [이어 하기] 를 결과 카드에 넘긴다(resume-yesterday 설계 「화면(PR2)」). 메시지 목록의 속성을 늘리지 않으려고 context 로 넘긴다.
- * 기본 대화를 쓸 수 있을 때만 값을 준다. 값이 없으면 `resume` 속성이 있어도 단추를 그리지 않는다.
+ * 메시지 목록의 답 줄에 넘기는 두 값이다. 결과 메시지 아래 할 일 카드(`ResultTodosProvider`)와 아침 브리핑의 [이어 하기] 다
+ * (resume-yesterday 설계 「화면(PR2)」). 메시지 목록의 속성을 늘리지 않으려고 context 로 넘긴다. `resume` 이 없으면 `resume` 속성이 있어도
+ * 단추를 그리지 않는다.
  */
-export function BriefingResumeProvider({
-  value,
+export function AnswerRowContexts({
+  todos,
+  resume,
   children,
 }: {
-  value: ResumeBriefing | null;
+  todos: Parameters<typeof ResultTodosProvider>[0]["value"];
+  resume: ResumeBriefing | null;
   children: ReactNode;
 }) {
   return (
-    <BriefingResumeContext.Provider value={value}>
-      {children}
-    </BriefingResumeContext.Provider>
+    <ResultTodosProvider value={todos}>
+      <BriefingResumeContext.Provider value={resume}>
+        {children}
+      </BriefingResumeContext.Provider>
+    </ResultTodosProvider>
   );
 }
 
 /**
- * 살아 있는 카드로 간다. 기본 대화 밖이면 "다른 대화에서 기다리는 것" 의 그 대화 줄로, 선택 카드는 원래 답을 열어 그 카드로 간다.
- * 승인은 그 카드로 스크롤만 하고 결정하지 않는다(resume-yesterday 스펙 REQ6).
+ * [이어 하기] 를 부르는 함수다. 아침 브리핑의 멈춘 일 줄은 기본 대화를 쓸 수 있을 때만 이어 하므로 `enabled` 가 거짓이면 null 이다.
+ * 다시 시켰으면 응답의 대기 줄로 대기 말풍선을 바꾸고(지난 선택 카드의 답을 대기 줄에 넣을 때와 같은 길), 살아 있는 카드면 그 카드로 간다.
+ */
+export function useResumeBriefing(
+  enabled: boolean,
+  pending: PendingQueueControl,
+  paging: MessagePaging,
+): ResumeBriefing | null {
+  if (!enabled) return null;
+  return async (messageId, itemId) => {
+    const result = await pending.adopt(
+      () => resumeBriefing(messageId, itemId),
+      (data) => data.queue,
+    );
+    if (result.ok)
+      goToLiveCard(result.data, (id) => {
+        void paging.openMessage({ messageId: id }).then((loaded) => {
+          if (loaded) paging.jumpTo(id);
+        });
+      });
+    return result;
+  };
+}
+
+/**
+ * 살아 있는 카드로 간다. 기본 대화 밖이면 "다른 대화에서 기다리는 것" 의 그 대화 줄로, 선택 카드는 받지 않은 앞 기록이어도 그 카드가 든 답을 열어
+ * 간다. 승인은 그 카드로 스크롤만 하고 결정하지 않는다(resume-yesterday 스펙 REQ6).
  */
 export function goToLiveCard(
   result: ResumeResult,
-  conversationId: string | null,
-  jumpTo: (messageId: number, card?: ReplyQuote) => void,
+  openAnswer: (messageId: number) => void,
 ): void {
+  // 화면에 메시지 목록은 기본 대화 하나뿐이라 대화 번호 없이 찾는다.
+  const conversationId = null;
   const target = result.target;
   if (result.outcome !== "LIVE" || !target) return;
   if (result.defaultChat === false && result.conversationId) {
     scrollToFlowTodo(conversationId, { elsewhere: result.conversationId });
-    return;
-  }
-  if (target.kind === "ask" && target.messageId !== null) {
-    jumpTo(target.messageId, {
-      view: {
-        messageId: target.messageId,
-        role: "ASSISTANT",
-        excerpt: "",
-        available: true,
-        images: [],
-      },
-      askIndex: target.askIndex,
-      text: "",
-    });
-    return;
-  }
-  if (target.kind === "approval" && target.id !== null) {
+  } else if (target.kind === "ask" && target.messageId !== null) {
+    openAnswer(target.messageId);
+  } else if (target.kind === "approval" && target.id !== null) {
     scrollToFlowTodo(conversationId, { approval: target.id });
   } else if (target.kind === "handoff" && target.id !== null) {
     scrollToFlowTodo(conversationId, { handoff: target.id });
