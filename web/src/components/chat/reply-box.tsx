@@ -35,7 +35,8 @@ export function ReplyPreview({
         {reply.role === "ASSISTANT" ? "비서의 답" : "내 메시지"}
       </span>
       {reply.excerpt ? (
-        <span className="line-clamp-2 whitespace-pre-wrap break-words text-xs">
+        // 상자가 `items-start` 라 글이 내용 폭을 쓴다. 띄어쓰기 없는 긴 낱말도 상자 폭 안에서 줄을 바꾸게 폭을 막고 아무 곳에서나 끊는다.
+        <span className="line-clamp-2 max-w-full whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">
           {reply.excerpt}
         </span>
       ) : null}
