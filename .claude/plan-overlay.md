@@ -6,7 +6,7 @@
 | 값 | 값 |
 | --- | --- |
 | 파일 길이 상한 | `500` |
-| 파일 길이 대상 | `backend/src/main/**/*.java` |
+| 파일 길이 대상 | `backend/core/src/main/**/*.java`, `backend/admin/src/main/**/*.java`, `backend/app/src/main/**/*.java` |
 
 ## 저장소 배치
 
