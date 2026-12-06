@@ -30,6 +30,7 @@ covers: `web/src/components/chat/use-conversation-todo.tsx`, `web/src/components
 승인 알림(`?todo=open`)과 살펴보기의 넘기기 알림(`?handoff=<다른 대화 번호>`)으로 들어오면 메시지와 카드를 다 읽은 뒤 맨 위 카드로 간다(`use-flow-entry.ts`). 기본 대화 자신의 넘기기 알림은 가장 최근 넘기기 카드로 가서 원격 화면을 펼친다([사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면").
 
 찾는 카드는 승인 카드, 넘기기 카드, 진행 중이거나 확인 필요인 맡긴 일 카드, 답을 기다리는 질문 카드, 살펴보기에서 기다리는 카드다. 표시는 `data-approvals-in-flow` 와 `data-flow-todo` 다.
+대상 카드 하나로 갈 수도 있다(`scrollToFlowTodo` 의 대상). 넘기기 카드는 `data-handoff-open`, 승인 카드는 `data-approval-open`(묶음 안 카드와 맡긴 일 카드 안 카드 포함), 다른 대화에서 기다리는 것은 그 대화 줄이다. 아침 브리핑의 [이어 하기] 가 살아 있는 승인과 넘기기, 다른 대화의 줄로 갈 때 쓴다([어제 멈춘 일 짚기](../../proactive/resume-yesterday/README.md)).
 카드로 간 뒤에는 아래에 카드가 더 그려져도 목록이 맨 아래로 내려가지 않는다. 사람이 다시 맨 아래로 내리면 새 글을 따라간다.
 
 ## 옆 패널이 없다
