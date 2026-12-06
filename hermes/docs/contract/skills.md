@@ -146,7 +146,7 @@ Control Plane 이 "`skill_view` 로 읽고 따르라"는 입력으로 바꿔 보
 이름 규칙이 점을 받으므로 이름 중간에서 잘린 값도 규칙에는 맞는다.
 그래서 이름 부분이 `...` 로 끝나면 잘린 것으로 보고 버린다.
 파일 경로 쪽만 잘린 `이름 → 경로...` 는 이름이 온전하므로 받는다.
-Control Plane 은 도구 내용을 가리기 전에 이 미리보기에서 이름을 꺼낸다([Runs API 계약](../../../docs/features/agent/execution/README.md#도구-내용-가리기)).
+Control Plane 은 도구 내용을 가리기 전에 이 미리보기에서 이름을 꺼낸다([Runs API 계약](../../../docs/features/agent/execution/flow.md#도구-내용-가리기)).
 
 #### 스킬 목록을 얻는 곳
 

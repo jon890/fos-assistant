@@ -35,4 +35,4 @@
 
 - 얻는 것: 한 사용자의 브라우저를 한 번에 한 일만 쓴다. 기다리는 하위 작업은 자리를 비워 다른 일이 돈다. 카드 줄에 `브라우저 차례를 기다려요 · 앞에 N건` 이, 작업 과정의 끝난 기다림 줄에 앞에 선 수가 보인다
 - 감당할 것: 줄이 JVM 메모리에 있어 서버가 한 대여야 한다(ADR-069 와 같은 전제). `browser_turn_wait` 가 기다리는 20초 동안 같은 profile 의 MCP 호출이 늦다. 모델이 막는 글을 따르지 않고 계속 부르면 같은 막힘을 되풀이한다. 사람이 승인해 도는 플러그인 실행은 사람이 누른 것이라 차례를 청하지 않는다
-- 확인 방법: 줄의 단위 테스트(`BrowserTurnsTest`), 하위 작업의 브라우저 대기와 이어 가기 통합 테스트(`SubtaskBrowserTurnTest`), 기다리는 도구의 단위 테스트(`McpBrowserTurnWaitToolTest`)
+- 확인 방법: 줄의 단위 테스트(`BrowserTurnsTest`), 하위 작업의 브라우저 대기와 이어 가기 통합 테스트(`SubtaskBrowserTurnTest`), 차례 판정의 쿼리와 대화 답의 줄 서기, 기동 뒤 줄 다시 세우기 통합 테스트(`BrowserTurnFlowTest`), 기다리는 도구의 단위 테스트(`McpBrowserTurnWaitToolTest`)
