@@ -1,0 +1,46 @@
+{
+  "name": "pr3-memory",
+  "description": "응답 검사와 웹 타입 생성을 기억 영역에 적용한다.",
+  "pr_scope": "기억 영역 응답 검사, 웹 타입 생성과 배포 빌드 연결",
+  "deferred": [
+    {
+      "what": "다른 영역의 응답 검사와 웹 타입 전환",
+      "why": "영역별로 검증한다",
+      "after": "PR3 머지"
+    },
+    {
+      "what": "영역별 Java record 생성",
+      "why": "설계의 2단계 작업이다",
+      "after": "모든 영역의 첫 적용 완료"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-06",
+  "spec": "docs/features/platform/api-contracts/spec.md",
+  "design": "docs/features/platform/api-contracts/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ3",
+    "REQ4"
+  ],
+  "total_phases": 2,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ3"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ4"
+      ]
+    }
+  ]
+}
