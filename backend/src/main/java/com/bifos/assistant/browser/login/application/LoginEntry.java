@@ -133,7 +133,7 @@ final class LoginEntry {
     /**
      * 판단이 승인 화면이라고 본 결과로 카드에 보일 승인 화면을 정해 돌려준다. 시간이 지나 돌아왔으면 시간 지남만, 승인 화면이 아니면 null 이다. 안내 글은
      * 요약의 글 덩어리를 100자에서 자르고, 남은 초는 판단한 뒤 지난 시간을 뺀다. 단추 번호는 (탭, 문서, 차례, 글)과 이 기록의 임의 값으로 만들어 같은
-     * 문서의 같은 단추는 다시 읽어도 같다. 기록에는 요소만 두고 안내 글은 두지 않는다(설계 「PR6 승인 화면 읽기」, 「PR8 단계와 카드」).
+     * 문서의 같은 단추는 다시 읽어도 같다. 로그인 탭이 없으면 누를 곳이 없어 단추를 내지 않는다. 기록에는 요소만 둔다(설계 「PR6 승인 화면 읽기」, 「PR8 단계와 카드」).
      */
     LoginApproval approval(String tab, JudgeSlot.Result result, Instant now) {
         actions.clear();
@@ -154,7 +154,7 @@ final class LoginEntry {
         List<LoginApproval.Action> shown = new ArrayList<>();
         for (LoginJudgment.Button button : judgment.buttons()) {
             Optional<LoginScreenDigest.Element> element = digest.element(button.n()).filter(found -> pressable(found, digest));
-            if (element.isEmpty() || element.get().label().isEmpty()) {
+            if (this.tab == null || element.isEmpty() || element.get().label().isEmpty()) {
                 continue;
             }
             boolean resend = button.use() == ButtonUse.RESEND || Integer.valueOf(button.n()).equals(judgment.resend());

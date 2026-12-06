@@ -880,6 +880,23 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("넘겨받은 멈춘 탭이 이미 승인 화면이면 로그인 탭이 없어 누를 수 없는 단추는 내지 않고 안내만 보인다")
+    void stuckApprovalOffersNoButtons() {
+        when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(approvalDigest(5)));
+        judge.answer.set(APPROVAL_ANSWER);
+        UUID key = UUID.randomUUID();
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+
+        LoginCardState state = logins.view(OWNER, key, STUCK, ORIGIN);
+
+        assertThat(state.approval().guide()).containsExactly(GUIDE);
+        assertThat(state.approval().actions()).isEmpty();
+        verify(driver, never()).open(anyLong(), anyString());
+    }
+
+
+    @Test
     @DisplayName("판단이 로그인 화면이 아니라고 보면 NOT_LOGIN, 판단이 실패하면 UNKNOWN 이고 둘 다 화면 단추가 크다")
     void notLoginAndFailureAskForScreen() {
         LoginScreenDigest page = new LoginScreenDigest(LOGIN, "", 1, List.of(new LoginScreenDigest.Text(0, "주문 내역")), List.of(), List.of());
