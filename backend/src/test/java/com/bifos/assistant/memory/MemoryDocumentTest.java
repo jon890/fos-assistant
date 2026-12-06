@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.infra.MemoryRepository;
@@ -62,6 +63,9 @@ class MemoryDocumentTest {
     MemorySources sources;
 
     @Autowired
+    MemoryProvenanceLinks provenanceLinks;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
@@ -72,7 +76,7 @@ class MemoryDocumentTest {
     void setUp() {
         revisionRepository.deleteAll();
         repository.deleteAll();
-        controller = new MemoryDocumentController(memories, currentUser, knowledge);
+        controller = new MemoryDocumentController(memories, currentUser, knowledge, provenanceLinks);
         as(DAD);
     }
 
@@ -234,7 +238,7 @@ class MemoryDocumentTest {
     @DisplayName("문서는 Memory 목록에 나오지 않는다")
     void documentIsNotListedAsMemory() {
         Long id = createDocument().id();
-        MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge);
+        MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks);
 
         assertThat(memoryController.readable()).extracting(MemoryView::id).doesNotContain(id);
     }
