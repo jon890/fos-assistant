@@ -12,10 +12,14 @@ import test from "node:test";
 const DOCKERFILE = readFileSync(join(import.meta.dirname, "../../web/Dockerfile"), "utf8");
 const [buildStages, runner] = DOCKERFILE.split(/^FROM\s+\S+\s+AS runner$/m);
 
+function repoCopies(stage: string) {
+  return stage.split("\n").map((line) => line.trim())
+    .filter((line) => !line.startsWith("#") && /(?:^|\s)--from=repo(?:\s|$)/.test(line));
+}
+
 test("web Dockerfile 의 실행 단계는 repo 문맥에서 공개 문서만 같은 상대 경로로 복사한다", () => {
   assert.ok(runner, "실행 단계가 있어야 한다");
-  const copies = [...runner.matchAll(/^COPY\s+--from=repo[^\S\n]+(.+)$/gm)].map((m) => m[1].trim());
-  assert.deepEqual(copies, [
+  assert.deepEqual(repoCopies(runner), [
     "docs",
     "backend/docs",
     "web/docs",
@@ -24,16 +28,13 @@ test("web Dockerfile 의 실행 단계는 repo 문맥에서 공개 문서만 같
     "connectors/gmail/docs",
     "connectors/naver-blog/docs",
     "connectors/tossinvest/docs",
-  ].map((source) => `--chmod=755 ${source} /app/dev-docs/${source}`));
+  ].map((source) => `COPY --from=repo --chmod=755 ${source} /app/dev-docs/${source}`));
 });
 
 test("web Dockerfile 은 웹을 빌드하기 전에 repo 문맥에서 계약을 복사한다", () => {
   const builder = buildStages.split(/^FROM\s+\S+\s+AS builder$/m)[1];
   assert.ok(builder, "웹 빌드 단계가 있어야 한다");
-  assert.deepEqual(
-    [...buildStages.matchAll(/^COPY\s+--from=repo[^\S\n]+(.+)$/gm)].map((m) => m[1].trim()),
-    ["contracts /contracts"],
-  );
+  assert.deepEqual(repoCopies(buildStages), ["COPY --from=repo contracts /contracts"]);
   assert.match(builder, /^COPY --from=repo contracts \/contracts$[\s\S]*^RUN pnpm build$/m);
 });
 
