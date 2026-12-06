@@ -11,6 +11,7 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.turn.application.dto.DelegatedSkillCommand;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
@@ -420,7 +421,8 @@ public class TaskRunStarter {
             // 기본 비서에만 붙은 배포 전 연결은 사람이 보낸 스킬 커맨드와 같은 길로 선언한 스킬을 부른다
             String question = route == null ? prepared.instruction() : "/" + route.skill() + " " + prepared.instruction();
             ChatTurn turn = chat.runScheduledTurn(
-                prepared.owner(), conversationId, handle, notice, question, prepared.tier(), suffix, onEvent);
+                prepared.owner(), conversationId, handle, question,
+                new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null), onEvent);
             finisher.finishSafely(runId, turn.executionId(), turn.assistantText(), turn.cancelled(), false);
         } catch (ApiException ex) {
             log.warn("예약 작업의 turn 이 실패했다 taskRunId={} code={}", runId, ex.code(), ex);

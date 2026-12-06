@@ -6,9 +6,11 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
+import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ class TaskRunFinisher {
     private final TaskRepository tasks;
     private final ChatMessageRepository messages;
     private final TaskNotices notices;
+    private final ExecutionToolOutcomes toolOutcomes;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -37,7 +40,7 @@ class TaskRunFinisher {
      * 도는 줄의 결과를 적고 알린다. 적지 못해도 예외를 올리지 않는다. 그 줄은 {@code RUNNING} 으로 남아 다음 기동의 정리가
      * 닫는다.
      *
-     * <p>답 전체가 {@link #NOTHING_TO_REPORT} 면 「보고할 것 없음」 으로 닫는다. 기본 대화는 숨기지 않는다. 화면이 그 묶음을 한 줄로
+     * <p>답 전체가 {@link TaskRunStarter#NOTHING_TO_REPORT} 면 「보고할 것 없음」 으로 닫는다. 기본 대화는 숨기지 않는다. 화면이 그 묶음을 한 줄로
      * 접는다.
      *
      * @param answer turn 의 마지막 답 글. 실패했거나 답이 없으면 null
@@ -51,16 +54,20 @@ class TaskRunFinisher {
                 }
                 Instant now = clock.instant();
                 Task task = tasks.findById(run.taskId()).orElseThrow();
+                long shellCalls = executionId != null && task.kind() == TaskKind.TURN && task.connectorOrigin() == null
+                    ? toolOutcomes.shellCalls(executionId) : 0;
+                boolean silent = answer != null && TaskRunStarter.NOTHING_TO_REPORT.equals(answer.strip());
+                boolean emptyAnswer = answer == null || answer.isBlank();
                 if (failed) {
                     run.fail(TaskRunReason.FAILED, executionId, now);
                 } else if (cancelled) {
                     run.cancel(executionId, now);
-                } else if (answer != null && TaskRunStarter.NOTHING_TO_REPORT.equals(answer.strip())) {
+                } else if (silent || (shellCalls > 0 && emptyAnswer)) {
                     run.succeedQuietly(executionId, now);
                 } else {
                     run.succeed(executionId, now);
                 }
-                notices.announce(task, run);
+                notices.announce(task, run, shellCalls);
             });
         } catch (RuntimeException ex) {
             log.warn("예약 작업의 발화 결과를 적지 못했다 taskRunId={}", runId, ex);
