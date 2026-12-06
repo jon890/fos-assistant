@@ -72,7 +72,8 @@ public class DelegatedAsks implements WaitingAsksSource {
     /** 사람이 답한 질문을 다시 실행 입력에 넣을 때 앞에 둔다. */
     static final String ANSWERED_HEADER = "사람이 질문 카드에 답했다. 답에 맞춰 멈춘 단계부터 이어 간다. 이미 조회한 것은 다시 조회하지 않는다.";
     /** 답 줄 뒤에 둔다. 앞으로도 쓸 선택인지는 모델이 정한다(스펙 DECISION6, DECISION19). */
-    static final String REMEMBER_HINT = "앞으로도 쓸 선택이라고 보면 개인 맥락 주제 문서로 남기고, 요약 한 줄과 본문에 질문 카드 답에서 넓혀 남긴 것이라고 적고, "
+    static final String REMEMBER_HINT = "앞으로도 쓸 선택이라고 보면 개인 맥락 주제 문서로 남긴다. 본문과 요약 한 줄에 질문 카드 답에서 넓혀 남긴 것이라고 적는다. "
+        + "별도 요약 칸이 없는 문서는 요약에 쓰일 제목과 본문에 ‘질문 카드에서 고름’이라고 적는다. "
         + "결과 글에 남긴 것을 알린다. 한 번만 쓸 답이면 남기지 않는다.";
 
     private final DelegatedAskRepository asks;

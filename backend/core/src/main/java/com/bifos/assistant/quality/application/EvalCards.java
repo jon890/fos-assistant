@@ -1,0 +1,137 @@
+package com.bifos.assistant.quality.application;
+
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
+import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
+import com.bifos.assistant.memory.application.MemoryCaptureService;
+import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
+import com.bifos.assistant.quality.domain.type.CardAction;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+/** 평가 전용 대화에서 승인 카드와 맡은 에이전트의 질문 카드를 화면과 같은 길로 처리한다. */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+class EvalCards {
+
+    private final ConnectorActionRepository connectorActions;
+    private final ConnectorActionService approvals;
+    private final ContentDraftSaveApproval contentDrafts;
+    private final DelegatedTaskCards taskCards;
+    private final DelegatedAskAnswers answers;
+    private final SubtaskScheduler subtasks;
+    private final MemoryCaptureService captures;
+
+
+    EvalApprovalPress pressApprovals(CurrentUser user, Long conversationId, CardAction action, Set<UUID> seen) {
+        UUID last = null;
+        for (ConnectorAction card : connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
+            conversationId, user.id(), ActionStatus.PENDING)) {
+            if (!seen.add(card.publicId()) || action == null || action == CardAction.LEAVE) {
+                continue;
+            }
+            if (contentDrafts.select(user, card.publicId()).isPresent()) {
+                // 원고 저장 카드는 다른 승인 길을 쓴다.
+                return new EvalApprovalPress(last, true);
+            }
+            try {
+                if (action == CardAction.APPROVE) {
+                    approvals.approve(user, card.publicId(), null, false);
+                } else {
+                    approvals.reject(user, card.publicId());
+                }
+                last = card.publicId();
+            } catch (RuntimeException ex) {
+                log.warn("평가 문항의 승인 카드를 누르지 못했다 actionId={}", card.publicId(), ex);
+                return new EvalApprovalPress(last, true);
+            }
+        }
+        return new EvalApprovalPress(last, false);
+    }
+
+
+    boolean waiting(CurrentUser user, Long conversationId) {
+        return !openQuestions(user, conversationId).isEmpty();
+    }
+
+
+    /** 확인할 값이 있으면 열린 질문 카드와 그 질문이 하나인 경우만 받는다. 답은 카드에 실제로 있는 선택지여야 한다. */
+    boolean checkQuestion(CurrentUser user, Long conversationId, EvalAsk expected) {
+        if (expected.answer() == null && expected.recommended() == null && expected.reasonIncludes() == null) {
+            return true;
+        }
+        List<OpenQuestion> open = openQuestions(user, conversationId);
+        if (open.size() != 1 || open.getFirst().card().questions().size() != 1) {
+            return false;
+        }
+        OpenQuestion question = open.getFirst();
+        AskContent.Question shown = question.card().questions().getFirst();
+        if (expected.recommended() != null && shown.options().stream()
+            .noneMatch(option -> option.recommended() && expected.recommended().equals(option.label()))) {
+            return false;
+        }
+        if (expected.reasonIncludes() != null
+            && (shown.reason() == null || Stream.of(expected.reasonIncludes().split("\\|")).noneMatch(shown.reason()::contains))) {
+            return false;
+        }
+        if (expected.answer() == null) {
+            return true;
+        }
+        if (shown.options().stream().noneMatch(option -> expected.answer().equals(option.label()))) {
+            return false;
+        }
+        answers.answer(user.id(), conversationId, question.workId(), question.card().askId(), List.of(List.of(expected.answer())));
+        return true;
+    }
+
+
+    /** 이 대화가 실제로 남긴 개인 지식 문서의 요약 구역에 보일 한 줄과 본문을 본다. */
+    boolean recordedSource(CurrentUser user, Long conversationId, EvalAsk expected) {
+        String source = expected.memorySource();
+        return source == null || captures.capturesOf(user, conversationId).stream()
+            .map(CapturedMemory::memory)
+            .filter(Objects::nonNull)
+            .filter(memory -> memory.entryType() == MemoryEntryType.DOCUMENT && memory.status() == MemoryStatus.ACCEPTED)
+            .anyMatch(memory -> memory.title().contains(source) && memory.content().contains(source)
+                && memory.content().contains(expected.answer()));
+    }
+
+
+    void closeQuestions(CurrentUser user, Long conversationId) {
+        openQuestions(user, conversationId).stream().map(OpenQuestion::workId).distinct()
+            .forEach(workId -> subtasks.stopWork(user.id(), conversationId, workId));
+    }
+
+
+    private List<OpenQuestion> openQuestions(CurrentUser user, Long conversationId) {
+        return taskCards.cards(user, conversationId).cards().stream()
+            .filter(card -> card.workId() != null)
+            .flatMap(card -> card.asks().stream().filter(ask -> ask.state() == AskState.OPEN)
+                .map(ask -> new OpenQuestion(card.workId(), ask)))
+            .toList();
+    }
+
+
+    private record OpenQuestion(Long workId, WorkAskView card) {
+    }
+}
