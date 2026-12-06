@@ -181,7 +181,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("서버가 다시 떠 차례 줄이 비면 훑기가 브라우저 대기 하위 작업을 멈춘 순서로 다시 세워 앞 줄부터 차례대로 이어 간다")
+    @DisplayName("서버가 다시 떠 차례 줄이 비면 훑기가 브라우저 대기 하위 작업을 순번이 아니라 멈춘 순서로 다시 세워 먼저 멈춘 쪽부터 이어 간다")
     void sweepRebuildsLineAfterRestart() {
         AgentExecution origin = originTurn();
         String first = held("다시앞");
@@ -195,10 +195,12 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         assertThat(requests.refusal(execution(holder))).isEmpty();
         assertThat(requests.refusal(execution(middle))).isPresent();
         assertThat(requests.refusal(execution(last))).isPresent();
-        release(second);
-        eventually(() -> row(workId, 1).status() == SubtaskStatus.BROWSER_WAIT, "가운데 하위 작업이 먼저 브라우저 대기로 멈춘다");
+        // 순번과 번호가 뒤인 하위 작업을 먼저 멈추게 해, 다시 세우는 순서가 순번이 아니라 멈춘 순서인지 본다
         release(third);
-        eventually(() -> row(workId, 2).status() == SubtaskStatus.BROWSER_WAIT, "뒤 하위 작업이 다음에 브라우저 대기로 멈춘다");
+        eventually(() -> row(workId, 2).status() == SubtaskStatus.BROWSER_WAIT, "뒤 하위 작업이 먼저 브라우저 대기로 멈춘다");
+        release(second);
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.BROWSER_WAIT, "가운데 하위 작업이 다음에 브라우저 대기로 멈춘다");
+        assertThat(row(workId, 2).pausedAt()).isBefore(row(workId, 1).pausedAt());
 
         // 서버가 다시 뜬 것처럼 JVM 메모리의 줄만 비운다. 차례를 쥐었던 하위 작업은 다시 떴으면 기동 정리가 끝내므로 줄에 돌아오지 않는다
         lines().remove(dad.id());
@@ -213,7 +215,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         int lastResume = received.indexOf(subtaskRuns(last).getLast());
         assertThat(subtaskRuns(middle).getLast().input()).isEqualTo(TURN_RESUME);
         assertThat(subtaskRuns(last).getLast().input()).isEqualTo(TURN_RESUME);
-        assertThat(middleResume).as("먼저 멈춘 하위 작업이 먼저 이어 간다").isLessThan(lastResume);
+        assertThat(lastResume).as("순번이 뒤라도 먼저 멈춘 하위 작업이 먼저 이어 간다").isLessThan(middleResume);
         release(first);
     }
 
