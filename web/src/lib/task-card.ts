@@ -6,7 +6,11 @@ import type { AgentLabel } from "./delegation.ts";
 import { keepValidRows } from "../../packages/shared/src/lib/control-plane-log.ts";
 import { isConversationId } from "./conversation-id.ts";
 import { safeProgress, type TaskProgress } from "./task-progress.ts";
-import { safeSubtaskLines, type SubtaskLine } from "./work-card.ts";
+import {
+  safeSubtaskLines,
+  subtaskOpen,
+  type SubtaskLine,
+} from "./work-card.ts";
 
 export {
   taskProgressLine,
@@ -154,7 +158,8 @@ export function taskStopNotice(result: TaskStopResult): string | null {
 }
 
 /**
- * 그만둔 번호의 카드를 화면에 그릴 모양으로 바꾼다. 서버가 아직 진행 중이나 확인 필요로 읽어도 그만둔 카드로 접는다. 서버가 끝남이나 실패로 읽으면 그 값을 따른다
+ * 그만둔 번호의 카드를 화면에 그릴 모양으로 바꾼다. 서버가 아직 진행 중이나 확인 필요로 읽어도 그만둔 카드로 접고, 큰 작업 카드의 끝나지 않은 줄도
+ * 그만둠으로 둔다. 서버가 끝남이나 실패로 읽으면 그 값을 따른다
  */
 export function withStopped(
   cards: readonly TaskCard[],
@@ -168,6 +173,12 @@ export function withStopped(
           progress: null,
           handoffIds: [],
           summarizing: false,
+          // 큰 작업 카드의 끝나지 않은 줄도 그만둠이다. 접힌 카드를 펼쳐도 옛 넘기기 카드가 보이지 않는다.
+          subtasks: card.subtasks.map((line) =>
+            subtaskOpen(line.state)
+              ? { ...line, state: "STOPPED", progress: null, handoffIds: [] }
+              : line,
+          ),
         }
       : card,
   );

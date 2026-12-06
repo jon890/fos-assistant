@@ -207,12 +207,11 @@ export function useConversationTodo({
       conversationId,
       setPanelTarget,
       applyStop: tasks.applyStop,
+      applyCard: tasks.applyCard,
     }),
-    handoffsOf: (card) =>
-      handoffs.shown.filter((handoff) =>
-        card.handoffIds.includes(handoff.handoffId),
-      ),
-    loginCardsOf: (card) => handoffs.attachedLoginCards(card.handoffIds),
+    handoffsOf: (ids) =>
+      handoffs.shown.filter((handoff) => ids.includes(handoff.handoffId)),
+    loginCardsOf: (ids) => handoffs.attachedLoginCards(ids),
     onOpenHandoff: handoffs.open,
     handoffScreenFor: handoffs.screenFor,
     onDoneHandoff: handoffs.done,
@@ -313,7 +312,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.resultDelivery?.status ?? ""}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 결과 메시지 아래에 그릴 할 일 카드다 */

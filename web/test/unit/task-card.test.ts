@@ -281,3 +281,36 @@ test("카드 머리는 작업 이름이 있으면 그것을, 없으면 에이전
   assert.equal(taskCardName(read[0], "쇼핑 담당"), "두유 주문");
   assert.equal(taskCardName(read[1], "쇼핑 담당"), "쇼핑 담당에게 맡긴 일");
 });
+
+test("그만둔 큰 작업 카드는 끝나지 않은 줄만 그만둠으로 바꾸고 그 줄의 넘기기와 한 줄을 비운다", (t) => {
+  t.mock.method(console, "warn", () => {});
+  const card = safeTaskCards({
+    cards: [
+      {
+        ...WORK_CARD,
+        state: "NEEDS_ACTION",
+        subtasks: [
+          { subtaskId: 1, name: "올리브영 조회", state: "SUCCEEDED", handoffIds: [], approvalIds: [] },
+          {
+            subtaskId: 2,
+            name: "쿠팡 조회",
+            state: "NEEDS_ACTION",
+            progress: { text: "로그인을 기다려요", toolName: null },
+            handoffIds: ["h2"],
+            approvalIds: ["a2"],
+          },
+          { subtaskId: 3, name: "가계부에 넣기", state: "WAITING_PREVIOUS", handoffIds: [], approvalIds: [] },
+        ],
+      },
+    ],
+  }).cards[0];
+  const [stopped] = withStopped([card], new Set(["work:7"]));
+  assert.deepEqual(
+    stopped.subtasks.map((line) => [line.state, line.progress, line.handoffIds, line.approvalIds]),
+    [
+      ["SUCCEEDED", null, [], []],
+      ["STOPPED", null, [], ["a2"]],
+      ["STOPPED", null, [], []],
+    ],
+  );
+});

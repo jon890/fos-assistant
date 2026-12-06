@@ -645,7 +645,10 @@ test("그만둔 카드에 딸린 거절된 승인은 접힌 카드 안에 거절
   await expect(inline.getByTestId("approval-reject")).toHaveCount(0);
 });
 
-/** 일 카드(multi-task-card 설계 「카드 응답」)다. 맡긴 일 카드 번호(`taskId`)는 비고 일 번호(`workId`)로 가리킨다. */
+/**
+ * 하위 작업이 하나인 일 카드(multi-task-card 설계 「카드 응답」)다. 맡긴 일 카드 번호(`taskId`)는 비고 일 번호(`workId`)로 가리킨다. 하위 작업이
+ * 둘 이상인 큰 작업 카드는 `work-card.spec.ts` 가 본다.
+ */
 function workCard(answerExecutionId: number, state: string, extra = {}) {
   return {
     ...card(answerExecutionId, state),
@@ -655,14 +658,13 @@ function workCard(answerExecutionId: number, state: string, extra = {}) {
     summarizing: false,
     resultDelivery: null,
     subtasks: [
-      { subtaskId: 1, title: "운동화 찾기", status: "RUNNING" },
-      { subtaskId: 2, title: "가격 비교", status: "WAITING" },
+      { subtaskId: 1, name: "운동화 찾기", agent: SHOPPING, state: "RUNNING", progress: null, handoffIds: [], approvalIds: [] },
     ],
     ...extra,
   };
 }
 
-test("하위 작업 둘인 일 카드는 맡긴 답 아래 지금 카드 모양으로 보이고, 그만두기는 일 그만두기 경로를 부른다", async ({ page }, testInfo) => {
+test("하위 작업 하나인 일 카드는 맡긴 답 아래 지금 카드 모양으로 보이고, 그만두기는 일 그만두기 경로를 부른다", async ({ page }, testInfo) => {
   const { conversationId, executionId } = await createConversation(page, `일 카드 ${Date.now()}`);
   await routeTasks(page, conversationId, () => [workCard(executionId, "RUNNING")]);
   const workStops: string[] = [];
