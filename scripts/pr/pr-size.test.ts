@@ -51,7 +51,7 @@ test("시험과 문서는 별도로 표시하고 운영 코드만 경고 기준�
 test("경고 기준 초과와 층 섞임을 경고로만 판정한다", () => {
   assert.ok(Number.isSafeInteger(LAYER_MIX_LINES) && LAYER_MIX_LINES > 0);
   assert.ok(Number.isSafeInteger(MAX_LINES) && MAX_LINES > LAYER_MIX_LINES);
-  const codes = (production: number, layers?: { backend: number; web: number }) =>
+  const codes = (production: number, layers?: { server: number; web: number }) =>
     classify(production, layers).warnings.map((warning: { code: string }) => warning.code);
   assert.deepEqual(classify(0), { large: false, warnings: [] });
   assert.deepEqual(classify(MAX_LINES), { large: false, warnings: [] });
@@ -59,9 +59,9 @@ test("경고 기준 초과와 층 섞임을 경고로만 판정한다", () => {
   assert.deepEqual(codes(MAX_LINES + 1), ["over_limit"]);
   assert.match(classify(MAX_LINES + 1).warnings[0].message, /PR 본문에 까닭/);
   // 한쪽이 작은 연결이면 층 섞임이 아니다.
-  assert.deepEqual(codes(MAX_LINES, { backend: MAX_LINES - LAYER_MIX_LINES, web: LAYER_MIX_LINES }), []);
-  assert.deepEqual(codes(2 * LAYER_MIX_LINES + 2, { backend: LAYER_MIX_LINES + 1, web: LAYER_MIX_LINES + 1 }), ["layer_mix"]);
-  assert.deepEqual(codes(MAX_LINES + 1, { backend: MAX_LINES - LAYER_MIX_LINES, web: LAYER_MIX_LINES + 1 }), ["over_limit", "layer_mix"]);
+  assert.deepEqual(codes(MAX_LINES, { server: MAX_LINES - LAYER_MIX_LINES, web: LAYER_MIX_LINES }), []);
+  assert.deepEqual(codes(2 * LAYER_MIX_LINES + 2, { server: LAYER_MIX_LINES + 1, web: LAYER_MIX_LINES + 1 }), ["layer_mix"]);
+  assert.deepEqual(codes(MAX_LINES + 1, { server: MAX_LINES - LAYER_MIX_LINES, web: LAYER_MIX_LINES + 1 }), ["over_limit", "layer_mix"]);
 });
 
 test("잘못된 numstat는 조용히 통과시키지 않는다", () => {
@@ -92,7 +92,7 @@ test("공통 조상부터 세므로 base의 새 변경은 포함하지 않고 �
     assert.deepEqual(compare("HEAD", head, cwd), { production: 2, tests: 2000, docs: 2000, ignored: 2000 });
     const result = spawnSync("node", [SCRIPT, "HEAD", head], { cwd, encoding: "utf8", env: CLI_ENV });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /운영 코드 2줄\(backend 0줄, web 0줄\), 시험 2000줄, 문서 2000줄/);
+    assert.match(result.stdout, /운영 코드 2줄\(서버 쪽 0줄, web 0줄\), 시험 2000줄, 문서 2000줄/);
     git("checkout", "--detach", head);
     writeFileSync(join(cwd, "large.ts"), "change\n".repeat(MAX_LINES));
     git("add", "."); git("commit", "-qm", "large");
@@ -154,7 +154,7 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
     assert.equal(json.max_lines, MAX_LINES);
     assert.equal(json.layer_mix_lines, LAYER_MIX_LINES);
     assert.equal(json.total_lines, Object.values(json.counts).reduce((sum: number, value: any) => sum + value, 0));
-    assert.deepEqual(json.layers, { backend: MAX_LINES + 1, web: 1 });
+    assert.deepEqual(json.layers, { server: MAX_LINES + 1, web: 1 });
     assert.equal(json.large, true);
     assert.deepEqual(json.warnings.map((warning: any) => warning.code), ["over_limit"]);
     const phase = json.split_candidates.find((c: any) => c.name === "tasks/plan-test/phase-01.md");
@@ -213,7 +213,7 @@ test("실제 git diff 에서 파일째 삭제와 남는 파일 안의 삭제를 
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
-test("실제 git diff 에서 backend 와 web 의 운영 코드만 층으로 세어 섞임을 경고한다", () => {
+test("실제 git diff 에서 서버 쪽(backend, hermes, connectors)과 web 의 운영 코드만 층으로 세어 섞임을 경고한다", () => {
   const cwd = mkdtempSync(join(tmpdir(), "pr-size-layers-"));
   const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
   const put = (file: string, lines: number) => {
@@ -225,22 +225,25 @@ test("실제 git diff 에서 backend 와 web 의 운영 코드만 층으로 세�
     put("README.md", 1);
     git("add", "."); git("commit", "-qm", "initial");
     const base = git("rev-parse", "HEAD");
-    put("backend/src/main/java/com/bifos/assistant/chat/App.java", LAYER_MIX_LINES + 1);
+    // Hermes 와 플러그인은 backend 와 함께 서버 쪽으로 센다.
+    put("backend/src/main/java/com/bifos/assistant/chat/App.java", 100);
+    put("hermes/plugins/a.py", 100);
+    put("connectors/sample/src/index.ts", LAYER_MIX_LINES + 1 - 200);
     put("web/src/app/page.tsx", LAYER_MIX_LINES);
-    // 시험, 문서, Hermes 는 층 섞임에 넣지 않는다.
+    // 테스트, 문서, 층 밖 경로는 층 섞임에 넣지 않는다.
     put("web/src/app/page.test.tsx", 1000);
     put("web/docs/guide.md", 1000);
-    put("hermes/plugins/a.py", 1000);
+    put("scripts/tool.mjs", 1000);
     git("add", "."); git("commit", "-qm", "small-link");
     const small = report(base, "HEAD", cwd);
-    assert.deepEqual(small.layers, { backend: LAYER_MIX_LINES + 1, web: LAYER_MIX_LINES });
+    assert.deepEqual(small.layers, { server: LAYER_MIX_LINES + 1, web: LAYER_MIX_LINES });
     assert.deepEqual(small.warnings, []);
     put("web/src/app/page.tsx", LAYER_MIX_LINES + 1);
     git("add", "."); git("commit", "-qm", "mixed");
     const mixed = spawnSync("node", [SCRIPT, base], { cwd, encoding: "utf8", env: CLI_ENV });
     assert.equal(mixed.status, 0, mixed.stderr);
-    assert.match(mixed.stdout, new RegExp(`backend ${LAYER_MIX_LINES + 1}줄, web ${LAYER_MIX_LINES + 1}줄`));
-    assert.match(mixed.stdout, /경고: backend 운영 코드 \d+줄과 web 운영 코드 \d+줄을 함께 바꿨습니다/);
+    assert.ok(mixed.stdout.includes(`서버 쪽 ${LAYER_MIX_LINES + 1}줄, web ${LAYER_MIX_LINES + 1}줄`), mixed.stdout);
+    assert.match(mixed.stdout, /경고: 서버 쪽\(backend, hermes, connectors\) 운영 코드 \d+줄과 web 운영 코드 \d+줄을 함께 바꿨습니다/);
     assert.match(mixed.stdout, /나눌 경계 후보/);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });

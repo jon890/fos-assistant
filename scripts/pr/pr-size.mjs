@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 // 수치와 제외 규칙은 이 파일에서 관리한다.
 // 운영 코드 변경 줄의 경고 기준이다. 넘으면 경고하고 PR 본문에 까닭을 적게 한다.
 export const MAX_LINES = 3000;
-// backend 와 web 의 운영 코드가 둘 다 이 값을 넘으면 층이 섞인 것으로 본다.
+// 서버 쪽(backend, hermes, connectors)과 web 의 운영 코드가 둘 다 이 값을 넘으면 층이 섞인 것으로 본다.
 // 타입이나 라우트 하나 같은 작은 연결은 이 값 아래에 든다.
 export const LAYER_MIX_LINES = 300;
 
@@ -74,24 +74,27 @@ function sumDeleted(changes) {
   return changes.filter(isExcludedDeletion).reduce((sum, change) => sum + change.changed, 0);
 }
 
-// 층은 경로의 맨 앞 폴더다. Hermes 와 플러그인은 backend PR 에 붙일 수 있어 층 섞임에 넣지 않는다.
+// 층은 경로의 맨 앞 폴더로 정한다. Hermes 플러그인과 profile, 플러그인(connectors)은 기능의 backend PR 에 붙일 수 있어 서버 쪽으로 센다.
+// 그 밖의 경로(scripts, .github 등)는 어느 층에도 넣지 않는다.
+const LAYER_OF = { backend: "server", hermes: "server", connectors: "server", web: "web" };
+
 function sumLayers(changes) {
-  const layers = { backend: 0, web: 0 };
+  const layers = { server: 0, web: 0 };
   for (const change of changes) {
     if (change.kind !== "production" || isExcludedDeletion(change)) continue;
-    const layer = change.files.at(-1).split("/")[0];
-    if (layer in layers) layers[layer] += change.changed;
+    const layer = LAYER_OF[change.files.at(-1).split("/")[0]];
+    if (layer) layers[layer] += change.changed;
   }
   return layers;
 }
 
 // 경고 목록을 돌려준다. 비어 있으면 경고가 없다. 어느 경고도 머지를 막지 않는다.
-export function classify(production, layers = { backend: 0, web: 0 }) {
+export function classify(production, layers = { server: 0, web: 0 }) {
   const warnings = [];
   if (production > MAX_LINES) warnings.push({ code: "over_limit",
     message: `운영 코드 변경이 ${production}줄로 경고 기준 ${MAX_LINES}줄을 넘었습니다. 한 층(backend 기능 또는 web 연동)만 담았는지 확인하고, 나누지 않으면 PR 본문에 까닭을 적으세요.` });
-  if (Math.min(layers.backend, layers.web) > LAYER_MIX_LINES) warnings.push({ code: "layer_mix",
-    message: `backend 운영 코드 ${layers.backend}줄과 web 운영 코드 ${layers.web}줄을 함께 바꿨습니다(둘 다 ${LAYER_MIX_LINES}줄 초과). backend 기능 PR 과 web 연동 PR 로 나누거나, 나누지 않으면 PR 본문에 까닭을 적으세요.` });
+  if (Math.min(layers.server, layers.web) > LAYER_MIX_LINES) warnings.push({ code: "layer_mix",
+    message: `서버 쪽(backend, hermes, connectors) 운영 코드 ${layers.server}줄과 web 운영 코드 ${layers.web}줄을 함께 바꿨습니다(둘 다 ${LAYER_MIX_LINES}줄 초과). backend 기능 PR 과 web 연동 PR 로 나누거나, 나누지 않으면 PR 본문에 까닭을 적으세요.` });
   return { large: production > MAX_LINES, warnings };
 }
 
@@ -179,7 +182,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!base) throw new Error("사용법: node scripts/pr/pr-size.mjs <base> [head] [--json]");
   const verdict = report(base, head);
   const result = verdict.counts;
-  const summary = `PR 변경: 운영 코드 ${result.production}줄(backend ${verdict.layers.backend}줄, web ${verdict.layers.web}줄), 시험 ${result.tests}줄, 문서 ${result.docs}줄 (생성 파일 제외 ${result.ignored}줄), 운영 코드 경고 기준 ${MAX_LINES}줄, 파일째 삭제 ${verdict.deleted_lines}줄(기준 제외), ${verdict.warnings.length ? `경고 ${verdict.warnings.length}건` : "경고 없음"}`;
+  const summary = `PR 변경: 운영 코드 ${result.production}줄(서버 쪽 ${verdict.layers.server}줄, web ${verdict.layers.web}줄), 시험 ${result.tests}줄, 문서 ${result.docs}줄 (생성 파일 제외 ${result.ignored}줄), 운영 코드 경고 기준 ${MAX_LINES}줄, 파일째 삭제 ${verdict.deleted_lines}줄(기준 제외), ${verdict.warnings.length ? `경고 ${verdict.warnings.length}건` : "경고 없음"}`;
   const candidates = verdict.split_candidates.map(candidate =>
     `- ${candidate.kind}: ${candidate.name} (운영 코드 ${candidate.counts.production}줄, 파일 ${candidate.files.length}개)`);
   const detail = [summary, ...verdict.warnings.map(warning => `경고: ${warning.message}`),

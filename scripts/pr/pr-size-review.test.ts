@@ -4,7 +4,7 @@ import { LAYER_MIX_LINES, MAX_LINES, classify } from "./pr-size.mjs";
 import { publishSizeReview, sizeFinding } from "./pr-size-review.mjs";
 
 const candidate = (kind = "area", name = "web", production = 100) => ({ kind, name, counts: { production } });
-const size = (production, split_candidates = [], layers = { backend: 0, web: 0 }) => ({
+const size = (production, split_candidates = [], layers = { server: 0, web: 0 }) => ({
   counts: { production }, layers, max_lines: MAX_LINES, ...classify(production, layers), split_candidates,
 });
 // 경고 기준을 넘은 크기다. 경고가 있는 크기의 대표로 쓴다.
@@ -17,9 +17,9 @@ test("경고가 없으면 게시하지 않고 경고 기준 초과나 층 섞임
   assert.ok(over.includes(`운영 코드 변경이 ${OVER}줄`));
   assert.match(over, /PR 본문에 적으세요/);
   const mix = LAYER_MIX_LINES + 1;
-  const mixed = sizeFinding(size(2 * mix, [], { backend: mix, web: mix }));
+  const mixed = sizeFinding(size(2 * mix, [], { server: mix, web: mix }));
   assert.match(mixed, /🟡 P3 보통: PR 크기 경고/);
-  assert.ok(mixed.includes(`backend 운영 코드 ${mix}줄과 web 운영 코드 ${mix}줄`));
+  assert.ok(mixed.includes(`서버 쪽(backend, hermes, connectors) 운영 코드 ${mix}줄과 web 운영 코드 ${mix}줄`));
   assert.ok(!mixed.includes("경고 기준"));
 });
 

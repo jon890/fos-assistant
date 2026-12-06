@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Claude Code 의 PostToolUse hook 이다. Bash 로 git commit 을 한 뒤 PR 운영 코드 줄 수와 층 섞임을 재고,
-// 경고 기준에 가깝거나 backend 와 web 을 함께 크게 바꾸면 다른 층의 남은 일을 다음 PR 로 미루라는 안내를 에이전트에게 보인다.
+// 경고 기준에 가깝거나 서버 쪽(backend, hermes, connectors)과 web 을 함께 크게 바꾸면 다른 층의 남은 일을 다음 PR 로 미루라는 안내를 에이전트에게 보인다.
 // 기준과 세는 규칙은 pr-size.mjs 가 갖는다. 이 스크립트는 그 --json 결과만 읽는다.
 // commit 을 막지 않는다. 무엇이 실패해도 아무것도 내지 않고 0 으로 끝난다.
 // 설정은 저장소 root 의 .claude/settings.json 에 있다.
@@ -30,7 +30,7 @@ export function advice(size) {
   if (!near && !mixed) return null;
   const lines = [];
   if (near) lines.push(`PR 운영 코드 변경이 ${production}줄로 경고 기준 ${max}줄의 ${Math.round(WARN_RATIO * 100)}% 이상이다(scripts/pr/pr-size.mjs 기준).`);
-  if (mixed) lines.push(`backend 운영 코드 ${size.layers.backend}줄과 web 운영 코드 ${size.layers.web}줄을 함께 바꿨다. PR 은 backend 기능 PR 다음에 web 연동 PR 로 나눈다(AGENTS.md 「머지는 PR 로 한다」).`);
+  if (mixed) lines.push(`서버 쪽(backend, hermes, connectors) 운영 코드 ${size.layers.server}줄과 web 운영 코드 ${size.layers.web}줄을 함께 바꿨다. PR 은 backend 기능 PR 다음에 web 연동 PR 로 나눈다(AGENTS.md 「머지는 PR 로 한다」).`);
   lines.push("이 PR 이 한 층만 담는지 확인한다. 다른 층의 남은 phase 는 이 PR 에 넣지 말고 계획서 deferred 와 PR 본문 「남은 범위」 로 미루고 코디네이터에게 status 로 알린다. 확인받은 스펙의 PR 단위 안에서 미루는 것이라 사용자에게 묻지 않는다.");
   if (production > max || mixed) lines.push("막지는 않는다. 같은 층의 일이라 나누지 않으면 PR 본문에 까닭을 적는다.");
   return lines.join("\n");

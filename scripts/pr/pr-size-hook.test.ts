@@ -14,7 +14,7 @@ const WARN_AT = Math.ceil(MAX_LINES * WARN_RATIO);
 const ENV = { ...process.env };
 for (const key of ["GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "GITHUB_ACTIONS", "GH_REPO"]) delete ENV[key];
 // pr-size.mjs --json 과 같은 모양의 결과를 만든다.
-const size = (production: number, layers = { backend: 0, web: 0 }) =>
+const size = (production: number, layers = { server: 0, web: 0 }) =>
   ({ counts: { production }, layers, max_lines: MAX_LINES, ...classify(production, layers) });
 
 test("git commit 이 든 명령만 잡는다", () => {
@@ -45,11 +45,11 @@ test("경고 기준의 80% 부터 층을 확인하라고 안내하고, 넘거나
   assert.doesNotMatch(over, /규모:예외|결정 블록/);
 });
 
-test("줄 수가 적어도 backend 와 web 을 함께 크게 바꾸면 층을 나누라고 안내한다", () => {
+test("줄 수가 적어도 서버 쪽과 web 을 함께 크게 바꾸면 층을 나누라고 안내한다", () => {
   const mix = LAYER_MIX_LINES + 1;
-  assert.equal(advice(size(mix + LAYER_MIX_LINES, { backend: mix, web: LAYER_MIX_LINES })), null);
-  const mixed = advice(size(2 * mix, { backend: mix, web: mix })) ?? "";
-  assert.match(mixed, new RegExp(`backend 운영 코드 ${mix}줄과 web 운영 코드 ${mix}줄`));
+  assert.equal(advice(size(mix + LAYER_MIX_LINES, { server: mix, web: LAYER_MIX_LINES })), null);
+  const mixed = advice(size(2 * mix, { server: mix, web: mix })) ?? "";
+  assert.match(mixed, new RegExp(`서버 쪽\\(backend, hermes, connectors\\) 운영 코드 ${mix}줄과 web 운영 코드 ${mix}줄`));
   assert.match(mixed, /web 연동 PR/);
   assert.match(mixed, /PR 본문에 까닭/);
   assert.doesNotMatch(mixed, /80%/);
