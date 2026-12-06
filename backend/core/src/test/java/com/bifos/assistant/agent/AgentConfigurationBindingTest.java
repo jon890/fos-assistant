@@ -28,7 +28,7 @@ class AgentConfigurationBindingTest {
 
 
     @Test
-    @DisplayName("첫 에이전트 비용 방식과 계정 범위와 도구를 바인딩한다")
+    @DisplayName("첫 에이전트의 명시 설정을 읽고 목록에 빠진 셸 계열을 채운다")
     void bindsExplicitFirstAgentValues() {
         Binder binder = binder(Map.of(
             "assistant.people.default-cost-mode", "API",
@@ -38,7 +38,7 @@ class AgentConfigurationBindingTest {
         PeopleProperties properties = binder.bind("assistant.people", PeopleProperties.class).get();
         assertThat(properties.defaultCostMode()).isEqualTo(CostMode.API);
         assertThat(properties.defaultCredentialScope()).isEqualTo(CredentialScope.DEDICATED);
-        assertThat(properties.defaultToolsets()).containsExactly("web", "terminal");
+        assertThat(properties.defaultToolsets()).containsExactly("web", "terminal", "file", "code_execution");
     }
 
 
@@ -52,7 +52,7 @@ class AgentConfigurationBindingTest {
         assertThat(agents.purgeAfter()).isEqualTo(Duration.ofDays(7));
         assertThat(people.defaultCostMode()).isEqualTo(CostMode.SUBSCRIPTION);
         assertThat(people.defaultCredentialScope()).isEqualTo(CredentialScope.SHARED_HOUSEHOLD);
-        assertThat(people.defaultToolsets()).isEmpty();
+        assertThat(people.defaultToolsets()).containsExactly("terminal", "file", "code_execution");
     }
 
 
