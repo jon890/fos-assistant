@@ -40,6 +40,7 @@ description: |
 - **맥 부하를 줄인다.** 미러링 캡처와 입력은 맥을 많이 쓴다. 조사하는 동안 돌고 있는 worker 를 둘 이하로 줄여 달라고 사용자에게 먼저 알린다.
 - **권한.** 맥의 손쉬운 사용 권한이 `Orca` 와 `Orca Computer Use` 둘 다 켜져 있어야 입력이 들어간다. 입력이 안 먹으면 이것부터 본다.
 - **미러링 창.** iPhone 미러링 창이 지금 데스크톱 공간에 떠 있어야 한다. 다른 공간에 있으면 입력이 거절된다.
+- **사용자가 맥과 아이폰을 쓰지 않는 시간에 돌린다(예: 밤).** 입력할 때마다 미러링 창이 앞으로 나와 사용자의 작업을 가로채고, 아이폰을 직접 쓰면 미러링이 끊긴다. `mirroir-mcp doctor` 의 "window records (your front app stays in front)" 항목은 이 macOS 가 앞 앱을 두고 입력하는 방식을 지원한다는 뜻일 뿐이다. 2026-12-06 실측에서는 그 항목이 통과했는데도 입력 때 창이 앞으로 나왔다.
 
 ```bash
 # cwd: 저장소 root
@@ -49,7 +50,7 @@ node "$M" window
 
 ### 화면 읽기와 누르기
 
-도구는 `scripts/mirror.ts` 하나다. 명령과 인자는 그 파일 머리 주석(인자 없이 실행하면 보인다)이 갖는다.
+화면 찍기와 누르기는 `scripts/mirror.ts` 가 한다. 휠로 안 넘어가는 화면만 아래 "넘기기와 긴 목록" 의 `scripts/mirroir.ts` 를 쓴다. 명령과 인자는 그 파일 머리 주석(인자 없이 실행하면 보인다)이 갖는다.
 `orca computer` 의 click, drag, scroll 은 쓰지 않는다. 누르는 시간이 길어 아이폰이 길게 누르기로 받고(앱에 따라 공유 창이 뜬다), scroll 은 한 번에 12px 정도만 움직이기 때문이다.
 
 한 번 누를 때마다 이 순서를 지킨다.
@@ -82,7 +83,35 @@ node "$M" see "$NAME-after"
 목록과 상세 화면은 `wheel` 로 넘긴다. 음수 px 면 아래 내용으로 넘어가고, 60px 를 9회 보내면 대략 한 화면이다.
 `flick` 은 쓰지 않는다. Pickle 채팅과 목록에서 움직이지 않았다.
 
-휠과 쓸기 모두 반응하지 않는 화면(Pickle 기본 채팅 목록이 그랬다)은 사용자에게 아래 두 방법 가운데 하나를 부탁한다.
+**휠이 반응하지 않는 화면(Pickle 기본 채팅이 그랬다)은 `scripts/mirroir.ts` 로 넘긴다.** 이 도구는 공개 도구 [mirroir-mcp](https://github.com/jfarcand/mirroir-mcp)를 `npx -y mirroir-mcp` 로 받아 자기 자식 프로세스로만 띄운다. Claude 설정에 MCP 서버로 등록하지 않는다. 명령과 인자는 그 파일 머리 주석이 갖고, 앱마다의 쓸기 좌표와 글자 영역은 앱 reference 가 갖는다.
+
+긴 대화는 **글자로 모으는 것이 기본이다.** `text` 는 화면마다 OCR 글자만 저장하므로 이미지를 읽는 것보다 토큰이 크게 준다. 화면 하나에 약 2초 걸린다.
+
+- 한 번에 화면 반 장쯤 넘긴다. 한 장 가까이 넘기면 중간 내용이 빠졌다(2026-12-06 실측).
+- 앞 화면의 가장자리 줄이 다음 화면에 없으면 빠진 곳이다. 도구가 반 걸음 되돌려 그 자리만 다시 읽고, 그래도 겹치지 않으면 `all.txt` 에 표시를 넣는다. 표시가 남은 자리는 그 근처로 가서 다시 모은다.
+- 이미지는 화면 구조가 중요한 몇 곳(카드 모양, 단추 배치)만 `see` 로 찍는다.
+
+```bash
+# cwd: 저장소 root. 값은 앱 reference 의 "채팅 넘기기" 절에서 읽는다
+R=.claude/skills/research-pickle/scripts/mirroir.ts
+MAX_SCREENS=200; SWIPE="205,235,560"; AREA="160,760"
+node "$R" text "$MAX_SCREENS" --swipe "$SWIPE" --area "$AREA"
+```
+
+**녹화 방식(확인 전 후보).** 녹화를 켠 채 멈추지 않고 쓸어 올린 뒤(`record`), `mirror.ts frames` 로 바뀐 프레임만 뽑고 `mirroir.ts ocr` 로 글자를 얻는다. 화면마다 OCR 을 기다리지 않아 더 빠를 것으로 보지만 아직 돌려 보지 않았다. 다음 전체 수집 때 `text` 와 같은 구간을 함께 돌려 빠진 줄이 없는지 비교하고, 되면 기본 방법으로 바꾸고 이 절을 고친다.
+
+```bash
+# cwd: 저장소 root. MOV 는 record 가 마지막에 보인 녹화 파일, FRAMES 는 frames 가 보인 폴더다
+R=.claude/skills/research-pickle/scripts/mirroir.ts
+M=.claude/skills/research-pickle/scripts/mirror.ts
+SWIPES=60; SWIPE="205,235,560"
+node "$R" record "$SWIPES" --swipe "$SWIPE"
+MOV=""; FRAMES=""
+if [ -f "$MOV" ]; then node "$M" frames "$MOV" --fps 2; fi
+if [ -d "$FRAMES" ]; then node "$R" ocr "$FRAMES"; fi
+```
+
+mirroir-mcp 로도 넘어가지 않으면 사용자에게 아래 두 방법 가운데 하나를 부탁한다.
 
 - **사용자가 넘기는 동안 자동 캡처.** `loop` 를 켜 두고 사용자가 트랙패드로 천천히 넘긴다. 2초마다 찍고, 거의 같은 화면은 지운다.
 - **아이폰 화면 녹화.** 사용자가 아이폰에서 화면을 녹화해 맥으로 보내 주면 `frames` 로 프레임을 뽑는다.
@@ -98,17 +127,13 @@ if [ -f "$VIDEO" ]; then node "$M" frames "$VIDEO"; fi
 
 ### 캡처와 메모 다루기
 
-- 캡처는 `.omc/previews/<앱>/` 에 쌓인다. git 이 무시하는 자리라 커밋되지 않지만, 개인 정보가 찍힌 캡처(채팅 내용, 연락처, 금액, 주소)는 메모를 적은 뒤 바로 지운다.
+- 캡처와 글자 파일은 `.omc/previews/<앱>/` 에 쌓인다. git 이 무시하는 자리라 커밋되지 않지만, 개인 정보가 담긴 것(채팅 캡처와 채팅 글자 폴더, 연락처, 금액, 주소)은 메모를 적은 뒤 바로 지운다.
 - 조사 메모는 `.omc/previews/<앱>/notes.md` 에 적는다. 기능 하나에 한 줄씩, 무엇을 하는지와 출처(캡처 이름이나 공개 자료 주소), 사실인지 추정인지를 붙인다. 개인 화면에서 본 값은 옮기지 않고 "일정 카드에 날짜와 장소가 보인다" 처럼 구조만 적는다.
 
 ### 공개 자료
 
 앱 reference 의 "공개 자료" 절에 있는 출처부터 본다. 공식 도움말, 보안 페이지, 보도, 사용 후기 순서로 넓힌다.
 출처마다 주소와 확인한 날짜를 메모에 남긴다. 출처에 적힌 것은 사실, 사용자 후기는 후기, 내가 미루어 본 것은 추정으로 나눠 적는다.
-
-### 참고 도구
-
-[mirroir-mcp](https://github.com/jfarcand/mirroir-mcp)는 iPhone 미러링을 MCP 로 조작하는 공개 도구다. 이 스킬의 도구로 안 되는 조작이 반복되면 참고한다. 설치할지는 사용자가 정한다. 묻지 않고 설치하지 않는다.
 
 ## 2. 비교 보고서
 
