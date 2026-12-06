@@ -139,7 +139,7 @@ export function fastPlan(files: string[] | null, all = false): FastPlan {
   if (!quality) skipped.push("quality (CI 의 quality job 입력이 바뀌지 않음)");
   const tests = targeted.filter(test => {
     const changed = FAST_TEST_PATHS[test].some(prefix => files.some(file => file.startsWith(prefix)));
-    if (!changed) skipped.push(`${test} (검사 대상 경로가 바뀌지 않음)`);
+    if (!changed) skipped.push(`${test}: 변경이 없어 건너뛴다.`);
     return changed;
   });
   return { web, gradle, quality, tests, skipped };
@@ -328,7 +328,9 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
   console.log(`임시 로그(성공 시 삭제, 실패 시 보존): ${logDir}`);
   if (fast) {
     warnUntrackedDocs();
-    const plan = fastPlan(all ? null : changedSinceBase(), all);
+    const files = all ? null : changedSinceBase();
+    if (!all && files === null) console.log("알림: 비교 기준을 구할 수 없어 빠른 검사를 모두 돌린다.");
+    const plan = fastPlan(files, all);
     if (plan.skipped.length > 0) {
       console.log("바뀐 경로로 건너뛰는 단계(모두 돌리려면 --fast --all):");
       for (const reason of plan.skipped) console.log(`  ${reason}`);
