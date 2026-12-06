@@ -10,12 +10,7 @@ import {
 
 /** 일 종류 코드다. 서버의 `SubtaskReport.KINDS` 와 같다. 모르는 값은 서버가 버려 null 로 온다(spec DECISION39) */
 export type WorkKind =
-  | "profile"
-  | "resume"
-  | "shopping"
-  | "ledger"
-  | "schedule"
-  | "research";
+  "profile" | "resume" | "shopping" | "ledger" | "schedule" | "research";
 
 const KINDS: readonly WorkKind[] = [
   "profile",
