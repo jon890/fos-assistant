@@ -190,8 +190,6 @@ subprojects {
         add("implementation", catalog.jjwt.api)
         add("runtimeOnly", catalog.bundles.jwt)
 
-        add("implementation", catalog.springdoc.openapi.starter.webmvc.ui)
-
         add("implementation", catalog.commons.compress)
 
         // 로그인 사이트의 등록 도메인을 공개 접미사 목록으로 정한다(docs/features/browser/in-chat-login/design.md 의 DECISION15).
@@ -436,6 +434,8 @@ project(":core") {
         add("testFixturesCompileOnly", catalog.lombok)
         add("testFixturesAnnotationProcessor", catalog.lombok)
         add("testFixturesImplementation", catalog.bundles.spring.test)
+        // 계약(contracts/)을 읽어 경로와 오류 코드를 코드와 대조한다. 운영 코드는 계약을 읽지 않는다.
+        add("testFixturesApi", catalog.swagger.parser)
         add("testImplementation", testFixtures(project()))
     }
     configurations.named("testFixturesCompileOnly") {

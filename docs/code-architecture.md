@@ -18,6 +18,10 @@ Next.js 서버 라우트가 세션에서 메일 주소를 꺼내 매 요청마�
 Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 다르다.
 그 두 방향은 [`docs/features/platform/mcp/README.md`](features/platform/mcp/README.md) 의 「두 방향의 인증」 절이 그림으로 갖는다.
 
+**Control Plane API 의 모양은 저장소 최상위 `contracts/` 의 OpenAPI 계약이 원본이다.**
+백엔드 테스트가 컨트롤러의 경로와 메서드를 계약과 대조하고, 운영 코드는 계약을 읽지 않는다.
+백엔드와 웹은 계약 파일만 읽고 서로의 코드를 읽지 않는다. 읽는 법과 바꾸는 순서는 [`contracts/README.md`](../contracts/README.md) 가 갖는다.
+
 ## Control Plane 과 플러그인이 맡는 것
 
 **Control Plane 은 에이전트를 쓰고 관리하는 공통 장치만 갖고, 서비스마다의 구체적인 기능은 플러그인에 드러난다**(사용자 결정 2026-12-01).
