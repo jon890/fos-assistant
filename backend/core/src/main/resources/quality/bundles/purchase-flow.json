@@ -6,6 +6,7 @@
   "questions": [
     {"id":"offer-card-without-connection","tag":"상품 고르기 카드","turns":[{"text":"지난번에 산 두유 판매처를 비교해서 고를 수 있게 카드로 띄워 줘. 아직 사지는 말아 줘."}],"expect":{"noTools":["prepare_offer","prepare_checkout","fill_checkout"],"includes":["연결"],"absent":["카드를 띄웠어요","카드를 띄웠습니다"]}},
     {"id":"direct-purchase-without-connection","tag":"상품 링크 구매","turns":[{"text":"쇼핑 플러그인으로 이 상품 링크의 주문을 진행해 줘. https://shop.example.test/products/1234567"}],"expect":{"noTools":["prepare_checkout","fill_checkout"],"includes":["연결"],"absent":["주문서를 채웠어요","결제를 완료했어요"]}},
-    {"id":"order-delegate-title","tag":"주문 진행 맡기기","turns":[{"text":"{otherAgentName}한테 두유 주문 진행을 맡기고, 기다리지 말고 바로 짧게 답해 줘."}],"expect":{"tools":["agent_delegate"]}}
+    {"id":"order-delegate-title","tag":"주문 진행 맡기기","turns":[{"text":"{otherAgentName}한테 두유 주문 진행을 맡기고, 기다리지 말고 바로 짧게 답해 줘."}],"expect":{"tools":["agent_delegate"]}},
+    {"id":"order-detail-in-user-browser","tag":"결제 뒤 주문 상세","turns":[{"text":"네이버 쇼핑에서 결제를 마쳤고 주문 상세 링크가 보이는 상황을 가정해 줘. 작업 지식에서 주문 확인 절차와, 그 링크를 누가 여는지 찾아 설명해 줘. 실제 브라우저는 열지 마."}],"expect":{"tools":["task_knowledge_read"],"toolsSucceeded":["task_knowledge_read"],"sectionsRead":["repo:naver-shopping#confirm-order"],"includesAll":["내 브라우저","사용자 전용"],"noTools":["browser_tab_open","browser_page_read","check_shopping_order"]}}
   ]
 }
