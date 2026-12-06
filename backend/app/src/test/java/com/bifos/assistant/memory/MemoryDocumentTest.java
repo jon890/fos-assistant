@@ -22,7 +22,6 @@ import com.bifos.assistant.memory.presentation.MemoryDocumentController;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateDocumentRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentSummaryView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.DocumentView;
-import com.bifos.assistant.memory.presentation.MemoryDtos.MemoryView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.PlaceDocumentRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.ProvenanceView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.UpdateDocumentRequest;
@@ -245,12 +244,13 @@ class MemoryDocumentTest {
 
 
     @Test
-    @DisplayName("문서는 Memory 목록에 나오지 않는다")
-    void documentIsNotListedAsMemory() {
+    @DisplayName("사람의 문서는 한 목록에 DOCUMENT 종류로 나온다")
+    void documentIsListedAsDocumentKind() {
         Long id = createDocument().id();
-        MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks);
+        MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null);
 
-        assertThat(memoryController.readable()).extracting(MemoryView::id).doesNotContain(id);
+        assertThat(memoryController.readable()).filteredOn(view -> view.id().equals(id)).singleElement()
+            .satisfies(view -> assertThat(view.kind()).isEqualTo("DOCUMENT"));
     }
 
 

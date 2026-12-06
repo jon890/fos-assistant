@@ -16,6 +16,8 @@ public enum ContextSource {
     MEMORY_INDEX,
     /** memory_read 로 본문을 읽은 항목. 조립이 아니라 도구 처리가 실행 기록에 덧붙인다. */
     MEMORY_READ,
+    /** 새 주제를 만들려던 쓰기에 비슷한 주제로 제목만 보인 항목. 도구 처리가 실행 기록에 덧붙인다. */
+    MEMORY_SIMILAR,
     /** 끝난 위임 실행의 결과. */
     DELEGATION_RESULT,
     /** 승인한 커넥터 동작의 결과. */

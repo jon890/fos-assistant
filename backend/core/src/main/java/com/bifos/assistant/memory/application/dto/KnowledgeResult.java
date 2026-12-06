@@ -29,6 +29,8 @@ public record KnowledgeResult(Outcome outcome, Long memoryId) {
         ALREADY_ARCHIVED,
         /** 이 실행이 남길 수 있는 기록 수를 넘었다. */
         TOO_MANY,
+        /** 같은 key 의 문서가 출처별 지우기로 지우기 대기 중이다. 되돌릴 수 있게 남겨 두므로 다른 key 를 쓴다. */
+        KEY_FORGOTTEN,
         /** 제목이나 본문에 비밀값이 있어 쓰지 않았다. 기록 상한에 세지 않는다(ADR-20261204 / memory-auto-save). */
         SECRET_REFUSED,
         /** 주인 데이터 key 를 풀지 못했다. */

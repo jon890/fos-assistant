@@ -149,7 +149,7 @@ class MemoryEncryptionTest {
     private List<MemoryView> listOf(CurrentUser user) {
         CurrentUserProvider currentUser = Mockito.mock(CurrentUserProvider.class);
         Mockito.when(currentUser.require()).thenReturn(user);
-        return new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks).readable();
+        return new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null).readable();
     }
 
 

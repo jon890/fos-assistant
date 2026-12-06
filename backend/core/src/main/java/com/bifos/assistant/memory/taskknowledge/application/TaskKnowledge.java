@@ -109,7 +109,10 @@ public class TaskKnowledge {
             return KnowledgeResult.of(Outcome.TOO_MANY);
         }
         if (same.isPresent()) {
-            forgetting.settle(same.get().id());
+            // 출처별 지우기의 대기는 24시간 되돌리기를 지키려고 확정하지 않는다. 대화에서 지운 것만 먼저 확정하고 새로 쓴다
+            if (!forgetting.settleIfCaptured(same.get().id())) {
+                return KnowledgeResult.of(Outcome.KEY_FORGOTTEN);
+            }
             memories.flush();
         }
         Memory created = Memory.remembered(user.id(), request.title(), request.content(),

@@ -33,6 +33,8 @@ public class ExecutionMemoryRefs {
     private static final String MEMORY_REF_PREFIX = "memory:";
     private static final String INLINE = "INLINE";
     private static final Set<String> READ_SOURCES = Set.of("MEMORY_READ");
+    /** 비슷한 주제 막기가 돌려보내며 보인 문서의 줄이다. {@code ContextSource.MEMORY_SIMILAR} 와 같은 이름이다. */
+    public static final String SIMILAR_SOURCE = "MEMORY_SIMILAR";
 
     private final ExecutionContextSourceRepository contextSources;
     private final AgentExecutionRepository executions;
@@ -68,6 +70,20 @@ public class ExecutionMemoryRefs {
         readByExecution.forEach((executionId, reads) -> reads.forEach((memoryId, calls) -> refs.add(
             new ExecutionMemoryRef(executionId, agentIds.get(executionId), memoryId, List.copyOf(calls)))));
         return refs;
+    }
+
+
+    /**
+     * 그 실행에서 비슷한 주제로 이미 보인 기억의 번호다. 비슷한 주제 막기가 같은 답에서 같은 문서로 다시 돌려보내지 않게 한다
+     * (docs/features/memory/memory-capture-rules/design.md 의 「비슷한 주제 막기(PR2)」).
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> similarShown(Long executionId) {
+        return contextSources.findByIdExecutionIdOrderByIdPositionAsc(executionId).stream()
+            .filter(source -> SIMILAR_SOURCE.equals(source.source()))
+            .map(source -> memoryIdOf(source.sourceRef()))
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
     }
 
 

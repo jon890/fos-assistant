@@ -65,7 +65,7 @@ class MemoryControllerTest {
     @BeforeEach
     void setUp() {
         repository.deleteAll();
-        controller = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks);
+        controller = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null);
         when(currentUser.require()).thenReturn(ADMIN);
     }
 
