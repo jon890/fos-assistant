@@ -16,8 +16,8 @@ export function DocumentSection({
   onToggle,
   onChanged,
 }: {
-  documents: MemoryDocument[];
-  collections: MemoryCollectionOption[];
+  documents: readonly MemoryDocument[];
+  collections: readonly MemoryCollectionOption[];
   readAt: string;
   openId: number | null;
   onToggle(id: number): void;

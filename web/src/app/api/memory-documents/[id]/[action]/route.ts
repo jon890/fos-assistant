@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 
 export async function POST(
@@ -16,10 +16,11 @@ export async function POST(
     );
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
-  const result = await callControlPlane(
-    `/api/v1/memory-documents/${id}/${action}`,
+  const result = await callContract(
+    "post",
+    `/api/v1/memory-documents/{id}/${action}`,
     {
-      method: "POST",
+      params: { id },
       body: parsed.body,
     },
   );

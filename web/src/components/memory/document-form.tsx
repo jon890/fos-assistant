@@ -15,7 +15,7 @@ export function DocumentForm({
   collections,
   onCreated,
 }: {
-  collections: MemoryCollectionOption[];
+  collections: readonly MemoryCollectionOption[];
   onCreated(): Promise<void>;
 }) {
   const [collection, setCollection] = useState("");

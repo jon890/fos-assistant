@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { callControlPlane } from "@/lib/control-plane";
+import { callContract } from "@/lib/control-plane";
+import type { ControlPlaneResult } from "@/lib/control-plane-result";
+import type { MemoryDocumentDetail } from "@/lib/memory-document";
 import { readJsonBody } from "@/lib/json-body";
 
 async function idOf(context: {
@@ -19,7 +21,7 @@ function invalid() {
 }
 
 /** 본문이 실리므로 어떤 캐시에도 남기지 않는다. */
-function response(result: Awaited<ReturnType<typeof callControlPlane>>) {
+function response(result: ControlPlaneResult<MemoryDocumentDetail>) {
   if (!result.ok)
     return errorResponse(result.code, result.message, result.status);
   return NextResponse.json(result.data, {
@@ -34,7 +36,11 @@ export async function GET(
   const id = await idOf(context);
   return id === null
     ? invalid()
-    : response(await callControlPlane(`/api/v1/memory-documents/${id}`));
+    : response(
+        await callContract("get", "/api/v1/memory-documents/{id}", {
+          params: { id },
+        }),
+      );
 }
 
 export async function PUT(
@@ -46,8 +52,8 @@ export async function PUT(
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
   return response(
-    await callControlPlane(`/api/v1/memory-documents/${id}`, {
-      method: "PUT",
+    await callContract("put", "/api/v1/memory-documents/{id}", {
+      params: { id },
       body: parsed.body,
     }),
   );
