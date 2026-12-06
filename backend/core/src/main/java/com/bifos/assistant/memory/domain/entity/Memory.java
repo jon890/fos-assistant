@@ -285,6 +285,12 @@ public class Memory extends CreatedAtEntity {
     }
 
 
+    /** 합치기에서 새 문서가 이 문서의 key 를 넘겨받기 전에 비운다. 되돌리면 돌려받는다. */
+    public void clearTopicKey() {
+        this.documentKey = null;
+    }
+
+
     /** 요약은 개인 범위의 사실과 개인 지식 문서만 가진다. 그룹 기억, 다른 문서, 출처 원문은 빈 글만 받는다. null 은 빈 글이다. */
     private String requireSummary(String summary) {
         String value = summary == null ? "" : summary;

@@ -985,8 +985,8 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("대체한 새 기억이 되돌리기로 제안에 돌아가면 대신한 칸이 비워져 옛 기억이 다시 실린다")
-    void clearsSupersedeWhenUndoingAcceptance() throws Exception {
+    @DisplayName("받아들인 제안을 되돌려 제안으로 돌아가도 이 기능 전에 대신한 옛 기억은 다시 쓰이지 않는다. 옛 대체 줄은 하루 정리가 지운다")
+    void keepsSupersedeWhenUndoingAcceptance() throws Exception {
         Memory old = memoryService.create(currentDad(), MemoryScope.USER, "사는 곳", "서울에 산다", false);
         Long fresh = memoryService.proposeUser(currentDad(), "이사한 곳", "부산에 산다", 990_104L).id();
         askedInThisTurn("나 부산에 살아");
@@ -1001,7 +1001,7 @@ class McpMemoryRememberToolTest {
         captureService.undo(currentDad(), accepted.id());
 
         assertThat(memories.findById(fresh).orElseThrow().status()).isEqualTo(MemoryStatus.PROPOSED);
-        assertThat(MemorySupersedeRows.supersededBy(jdbc, old.id())).as("되돌린 새 기억이 옛 기억을 가리지 않는다").isNull();
+        assertThat(MemorySupersedeRows.supersededBy(jdbc, old.id())).isEqualTo(fresh);
     }
 
 
@@ -1152,7 +1152,7 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("대화의 기록 목록은 되돌린 기록을 빼고, 새로 만든 항목을 되돌리면 그 항목을 지운다")
+    @DisplayName("대화의 기록 목록은 되돌린 기록과 남은 제안의 기록을 빼고, 새로 만든 항목을 되돌리면 그 항목을 지운다. 제안 기록은 되돌리지 못한다")
     void listsAndUndoesCreatedCapture() throws Exception {
         askedInThisTurn();
         call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"));
@@ -1162,17 +1162,15 @@ class McpMemoryRememberToolTest {
         List<CapturedMemory> listed = captureService.capturesOf(currentDad(), conversation.id());
         assertThat(listed)
             .extracting(captured -> captured.capture().kind())
-            .containsExactly(MemoryCaptureKind.CREATED, MemoryCaptureKind.PROPOSED);
+            .containsExactly(MemoryCaptureKind.CREATED);
 
         CapturedMemory created = listed.getFirst();
         captureService.undo(currentDad(), created.capture().id());
 
         assertThat(memories.findById(created.memory().id())).isEmpty();
-        assertThat(captureService.capturesOf(currentDad(), conversation.id()))
-            .extracting(captured -> captured.capture().kind())
-            .containsExactly(MemoryCaptureKind.PROPOSED);
-        CapturedMemory proposal = captureService.capturesOf(currentDad(), conversation.id()).getFirst();
-        assertThatThrownBy(() -> captureService.undo(currentDad(), proposal.capture().id()))
+        assertThat(captureService.capturesOf(currentDad(), conversation.id())).isEmpty();
+        MemoryCapture proposal = capturesOfDad().stream().filter(capture -> capture.kind() == MemoryCaptureKind.PROPOSED).findFirst().orElseThrow();
+        assertThatThrownBy(() -> captureService.undo(currentDad(), proposal.id()))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MEMORY_REVISION_CONFLICT));
     }

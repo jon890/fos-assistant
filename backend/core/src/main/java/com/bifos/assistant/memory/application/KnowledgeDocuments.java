@@ -25,6 +25,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -40,8 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 모델이 개인 지식 문서를 쓰고 고치고 보관하는 길이다(ADR-20261203 / personal-knowledge). 계약은
  * {@code docs/features/memory/memory/README.md} 의 「지식 문서」 가 갖는다.
  *
- * <p>출처와 상관없이 바로 쓰고 부르는 쪽이 정한 출처 표시를 더한다(ADR-20261204 / memory-auto-save). 이미 있던 제안은 사람이 화면에서 받아들이면
- * {@link MemoryReplacements} 가 key 를 넘긴다. 한 실행의 기록 상한은 기억과 함께 센다. {@code memory_read} 가 덧붙이는 링크 풀이도 갖는다.
+ * <p>출처와 상관없이 바로 쓰고 부르는 쪽이 정한 출처 표시를 더한다(ADR-20261204 / memory-auto-save). {@code replaces} 로 옛 문서를 합치면
+ * {@link MemoryMerges} 가 옛 문서를 지우기 대기로 두고 key 를 넘겨받는다. 한 실행의 기록 상한은 기억과 함께 센다. {@code memory_read} 가 덧붙이는 링크 풀이도 갖는다.
  */
 @Service
 @Slf4j
@@ -62,6 +63,7 @@ public class KnowledgeDocuments {
     private final MemoryCaptureLimit limit;
     private final MemoryForgetting forgetting;
     private final MemoryArchiving archiving;
+    private final MemoryMerges merges;
     private final Clock clock;
 
 
@@ -155,7 +157,11 @@ public class KnowledgeDocuments {
             memories.flush();
             sameKey = Optional.empty();
         }
-        if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED) {
+        // 같은 key 의 쓰는 중 문서를 합쳐 대신하면 새 문서가 그 key 를 넘겨받는다. 넣기 전에 옛 key 를 비워 유일 제약에 걸리지 않게 한다
+        MemoryAccess access = MemoryAccess.of(Set.of(COLLECTION));
+        Optional<Long> keyHolder = sameKey.filter(found -> found.status() == MemoryStatus.ACCEPTED)
+            .flatMap(found -> merges.releaseKey(user, access, request.replaces(), request.documentKey(), COLLECTION));
+        if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED && keyHolder.isEmpty()) {
             return new KnowledgeResult(Outcome.KEY_EXISTS, sameKey.get().id());
         }
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.PROPOSED) {
@@ -178,8 +184,14 @@ public class KnowledgeDocuments {
             .fillSummary(request.summary() == null ? "" : request.summary(), null);
         created.provenance(created.provenance().with(request.provenance()));
         Memory saved = texts.insert(created);
-        record(saved.id(), user, request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED, saved.revision(), request.externalRead());
-        return new KnowledgeResult(Outcome.CREATED, saved.id());
+        // 합친 옛 문서는 지우기 대기가 되고 새 문서가 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35)
+        List<Long> replaced = merges.merge(user, access, saved, request.replaces(), keyHolder.orElse(null));
+        captures.save(MemoryCapture.of(saved.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED,
+            saved.revision(), null, request.externalRead()).replacing(replaced));
+        log.info("knowledge captured userId={} memoryId={} executionId={} kind={} replaced={}", user.id(), saved.id(), request.executionId(),
+            MemoryCaptureKind.CREATED, replaced);
+        List<Long> notReplaced = request.replaces().stream().distinct().filter(id -> !replaced.contains(id)).toList();
+        return new KnowledgeResult(Outcome.CREATED, saved.id(), replaced, notReplaced);
     }
 
 

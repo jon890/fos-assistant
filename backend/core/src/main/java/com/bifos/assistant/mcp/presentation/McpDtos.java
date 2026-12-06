@@ -347,7 +347,7 @@ public final class McpDtos {
         }
 
 
-        private static List<Long> replaces(JsonNode value) {
+        static List<Long> replaces(JsonNode value) {
             if (value == null || value.isNull()) {
                 return List.of();
             }

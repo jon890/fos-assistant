@@ -61,7 +61,7 @@ public class MemoryCaptureService {
     private final MemoryRevisionRepository revisions;
     private final MemoryCaptureRepository captures;
     private final MemoryCaptureLimit limit;
-    private final MemoryReplacements replacements;
+    private final MemoryMerges merges;
     private final MemoryForgetting forgetting;
     private final DecisionFeedbackRecorder feedback;
     private final Clock clock;
@@ -124,9 +124,8 @@ public class MemoryCaptureService {
         created.provenance(created.provenance().with(request.provenance()));
         // key 를 풀지 못하면 줄을 넣기 전에 거절된다
         Memory saved = texts.insert(created);
-        List<Long> replaced = replacements.supersede(user, access, saved.id(), request.replaces());
-        // 합친 새 기억은 옛 기억들의 출처 표시를 이어받는다(스펙 DECISION35)
-        memories.findAllById(replaced).forEach(old -> saved.provenance(saved.provenance().with(old.provenance().marks())));
+        // 합친 옛 기억은 지우기 대기가 되고 새 기억이 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35)
+        List<Long> replaced = merges.merge(user, access, saved, request.replaces(), null);
         record(saved.id(), user, request, MemoryCaptureKind.CREATED, saved.revision(), null, replaced);
         return new MemoryRememberResult(MemoryRememberOutcome.REMEMBERED, saved.id(), replaced, notReplaced(request.replaces(), replaced));
     }
@@ -152,7 +151,10 @@ public class MemoryCaptureService {
      * @param conversationId 요청자의 대화임을 부르는 쪽이 확인한 번호
      */
     public List<CapturedMemory> capturesOf(CurrentUser user, Long conversationId) {
-        List<MemoryCapture> rows = captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(user.id(), conversationId);
+        // 남은 제안의 기록은 그리지 않는다. 받아들이기와 거절이 없어졌고 하루 정리가 그 제안을 처리한다
+        List<MemoryCapture> rows = captures.findByUserIdAndConversationIdAndUndoneAtIsNullOrderByIdAsc(user.id(), conversationId).stream()
+            .filter(row -> row.kind() != MemoryCaptureKind.PROPOSED)
+            .toList();
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -164,7 +166,7 @@ public class MemoryCaptureService {
             .stream()
             .filter(memory -> memory.isReadableBy(user.id(), user.groupId()))
             .collect(Collectors.toMap(Memory::id, Function.identity()));
-        Map<Long, String> titles = replacements.titlesOf(user, rows.stream()
+        Map<Long, String> titles = merges.titlesOf(user, rows.stream()
             .flatMap(row -> row.replacedMemoryIds().stream())
             .distinct()
             .toList());
@@ -173,11 +175,11 @@ public class MemoryCaptureService {
             .filter(row -> shown(row, byId.get(row.memoryId())))
             .map(row -> MemoryCaptureKind.forgetting(row.kind())
                 ? new CapturedMemory(row, byId.get(row.memoryId()), List.of(), forgetting.undoable(row, now))
-                : new CapturedMemory(row, byId.get(row.memoryId()), shownReplaced(user, row, byId.get(row.memoryId()))
+                : new CapturedMemory(row, byId.get(row.memoryId()), row.replacedMemoryIds()
                     .stream()
                     .filter(titles::containsKey)
                     .map(titles::get)
-                    .toList(), captureUndoable(row, byId.get(row.memoryId()))))
+                    .toList(), MemoryMerges.isMerge(row) ? merges.undoable(row, now) : captureUndoable(row, byId.get(row.memoryId()))))
             .toList();
     }
 
@@ -190,18 +192,6 @@ public class MemoryCaptureService {
     /** 지우기 기록은 확정되어 줄이 없어도 「지웠어요」 줄로 보인다. 그 밖의 기록은 줄이 있고 지우기 대기가 아닐 때만 보인다. 지운 글이 다시 보이지 않게 한다. */
     private static boolean shown(MemoryCapture row, Memory memory) {
         return MemoryCaptureKind.forgetting(row.kind()) || memory != null && memory.status() != MemoryStatus.FORGOTTEN;
-    }
-
-
-    /**
-     * 기록 줄에 보일 대신한 번호다. 아직 받아들이지 않은 제안은 받아들일 때 다시 판정하므로, 그 사이 다른 합치기로 대체되거나 바뀐 기억은 빼고 지금 대신할 수
-     * 있는 번호만 보인다.
-     */
-    private List<Long> shownReplaced(CurrentUser user, MemoryCapture row, Memory memory) {
-        if (row.replacedMemoryIds().isEmpty() || memory.status() != MemoryStatus.PROPOSED) {
-            return row.replacedMemoryIds();
-        }
-        return replacements.stillReplaceable(user, memory, row.replacedMemoryIds());
     }
 
 
@@ -227,7 +217,13 @@ public class MemoryCaptureService {
         }
         switch (capture.kind()) {
             case PROPOSED -> throw conflict("a proposal is decided, not undone");
-            case CREATED -> removeCreated(user, capture);
+            case CREATED -> {
+                if (MemoryMerges.isMerge(capture)) {
+                    merges.undo(user, capture);
+                } else {
+                    removeCreated(user, capture);
+                }
+            }
             case UPDATED, ARCHIVED -> restore(user, capture);
             case FORGOTTEN, FORGOTTEN_PART -> forgetting.undo(user, capture);
         }
@@ -294,7 +290,6 @@ public class MemoryCaptureService {
             restoreProposalSummary(user, memory, capture.baseRevision());
             memory.restoreProposal(clock.instant());
             Memory restored = memories.save(memory);
-            memories.releaseSupersededBy(restored);
             // 받아들임을 무른 것이다. 첫 반응은 그대로 두고, 오래 가는 선호로 읽히지 않게 사용자의 마지막 결정을 남긴다.
             feedback.record(MemoryProposalFeedback.of(
                 user, restored, FeedbackEventType.DISMISSED, FeedbackActor.USER, clock.instant())
@@ -408,11 +403,8 @@ public class MemoryCaptureService {
         Memory memory = memoryService.accept(user, existing.id());
         memory.provenance(memory.provenance().with(request.provenance()));
         record(memory.id(), user, request, MemoryCaptureKind.CREATED, base, MemoryStatus.PROPOSED, List.of());
-        // 합치기 번호는 제안 때 기록한 것을 쓴다. 이번 호출의 replaces 가운데 그 밖의 번호는 대신하지 못한 것으로 알린다
-        List<Long> replaced = captures.findFirstByMemoryIdAndKindOrderByIdDesc(memory.id(), MemoryCaptureKind.PROPOSED)
-            .map(MemoryCapture::replacedMemoryIds)
-            .orElse(List.of());
-        return new MemoryRememberResult(MemoryRememberOutcome.REMEMBERED, memory.id(), replaced, notReplaced(request.replaces(), replaced));
+        // 제안을 받아들인 저장은 합치지 않는다. 이번 호출의 replaces 는 모두 대신하지 못한 번호로 알린다
+        return new MemoryRememberResult(MemoryRememberOutcome.REMEMBERED, memory.id(), List.of(), notReplaced(request.replaces(), List.of()));
     }
 
 

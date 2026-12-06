@@ -43,6 +43,8 @@ public class McpKnowledgeTools {
     public static final int TITLE_MAX = 200;
     /** 본문 길이 상한이다. 문서 API 와 같다. */
     public static final int CONTENT_MAX = 12000;
+    /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. {@code memory_remember} 와 같다. */
+    public static final int REPLACES_MAX = 10;
 
     private static final String WRITE_DESCRIPTION = "사용자의 개인 지식 문서를 남기거나 고친다. 사용자 승인 없이 바로 반영된다. "
         + "개인 지식은 목표, 마감, 반복하는 일, 진행 중인 일, 모든 일에 걸리는 작업 스타일(예: 「보고서는 표로 정리」)을 담는다. "
@@ -51,6 +53,8 @@ public class McpKnowledgeTools {
         + "summary 에는 매 대화에 늘 보일 한 줄 요약을 200자까지 쓴다(예: 「1월 15일 이사, 짐 정리 중」). 고칠 때 주지 않으면 지금 요약을 둔다. "
         + "content 에서 다른 지식 문서나 기억을 [[document_key]] 로 가리킬 수 있다. "
         + "이미 있는 지식 문서를 고치면 그 번호를 memory_id 로 주고 고친 전체 본문을 content 에 준다. 이때 document_key 는 주지 않는다. "
+        + "같은 주제의 지식 문서 여럿을 하나로 합치려면 새 문서를 만들며 옛 문서 번호를 replaces 에 준다. 옛 문서는 지워지고 새 문서가 대신한다. "
+        + "옛 문서의 document_key 를 그대로 쓰면 새 문서가 그 key 를 넘겨받는다. "
         + "새 문서를 만들려는데 비슷한 주제가 이미 있으면 status=similar_found 와 그 번호가 돌아온다. 같은 주제면 그 번호로 고치고, 다른 주제면 같은 호출을 다시 부른다. "
         + "한 번의 답에서 기억과 합쳐 3개까지 남긴다. 결과 글대로 사용자에게 알린다.";
     private static final String ARCHIVE_DESCRIPTION = "끝난 일이나 더 쓰지 않을 개인 지식 문서나 기억을 보관한다(예: 사용자가 「이사 끝났어」 라고 하면 이사 준비 문서). "
@@ -69,6 +73,8 @@ public class McpKnowledgeTools {
         writeProperties.put("content", Map.of("type", "string", "minLength", 1, "maxLength", CONTENT_MAX));
         writeProperties.put("summary", Map.of("type", "string", "maxLength", Memory.SUMMARY_MAX));
         writeProperties.put("memory_id", Map.of("type", "integer"));
+        writeProperties.put("replaces", Map.of(
+            "type", "array", "items", Map.of("type", "integer"), "minItems", 1, "maxItems", REPLACES_MAX, "uniqueItems", true));
         return List.of(
             Map.of("name", WRITE, "description", WRITE_DESCRIPTION, "inputSchema", Map.of(
                 "type", "object", "additionalProperties", false, "properties", writeProperties, "required", List.of("title", "content"))),
@@ -81,8 +87,11 @@ public class McpKnowledgeTools {
 
     /**
      * 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. 인자 모양은 부르는 쪽이 봤다. 새 문서는 key 가 있고 고치기는 key 가 없다.
+     *
+     * @param replaces 새 문서가 합쳐 대신할 옛 문서 번호. 합치기가 아니면 빈 목록이다
      */
-    public Map<String, Object> write(McpCaller caller, String documentKey, String title, String content, String summary, Long memoryId) {
+    public Map<String, Object> write(
+        McpCaller caller, String documentKey, String title, String content, String summary, Long memoryId, List<Long> replaces) {
         AgentExecution origin = caller.originExecution();
         String strippedTitle = title.strip();
         String strippedContent = content.strip();
@@ -96,8 +105,8 @@ public class McpKnowledgeTools {
         if (memoryId == null && MemoryTopics.reservedKey(documentKey)) {
             return failure(ToolFailureText.alternative("memory- 로 시작하는 document_key 는 기억 몫이다.", "다른 document_key 로 다시 부른다"));
         }
-        // 새 문서면 비슷한 주제가 있는지 먼저 본다. 기억과 지식 문서를 함께 본다
-        if (memoryId == null) {
+        // 새 문서면 비슷한 주제가 있는지 먼저 본다. 기억과 지식 문서를 함께 본다. 합치기는 이미 대상을 골랐으므로 보지 않는다(스펙 DECISION15)
+        if (memoryId == null && replaces.isEmpty()) {
             Optional<Map<String, Object>> similar = similarTopics.refuse(
                 caller, memories.accessOf(origin.agentId()), strippedTitle, strippedSummary, strippedContent);
             if (similar.isPresent()) {
@@ -109,7 +118,7 @@ public class McpKnowledgeTools {
         try {
             result = knowledge.write(caller.user(), new KnowledgeWriteRequest(
                 documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
-                source.marks(), strippedSummary));
+                source.marks(), strippedSummary, replaces));
         } catch (DataIntegrityViolationException ex) {
             // 같은 key 를 두 호출이 함께 넣으면 유일 색인이 막고 트랜잭션은 되돌려졌다. 같은 key 의 문서가 있다고 답한다
             return failure(ToolFailureText.alternative("같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다"));
@@ -132,7 +141,8 @@ public class McpKnowledgeTools {
     /** 결과마다의 글과 {@code isError} 다. */
     private static Map<String, Object> resultOf(KnowledgeResult result) {
         return switch (result.outcome()) {
-            case CREATED -> success("지식 문서를 남겼다. 번호는 " + result.memoryId() + " 이다. 사용자 화면에 「지식에 남겼어요」 와 되돌리기가 보인다. 답에서 짧게 알린다.");
+            case CREATED -> success("지식 문서를 남겼다. 번호는 " + result.memoryId() + " 이다. 사용자 화면에 「지식에 남겼어요」 와 되돌리기가 보인다. 답에서 짧게 알린다."
+                + replacedText(result));
             case UPDATED -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
             case ARCHIVED -> success("보관했다. 이제 어느 실행에도 들어가지 않는다. 사용자 화면에 「보관했어요」 와 되돌리기가 보인다. 답에서 보관했다고 알린다.");
             case ALREADY_KNOWN -> success("이미 같은 내용이 있다. 새로 남기지 않았다.");
@@ -147,6 +157,24 @@ public class McpKnowledgeTools {
             case SECRET_REFUSED -> success(McpToolService.SECRET_REFUSED);
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다."));
         };
+    }
+
+
+    /** 합치기 결과를 결과 글 끝에 붙인다. 대신하지 못한 번호는 까닭 없이 번호만 알린다. 합치기가 아니면 빈 글이다. */
+    private static String replacedText(KnowledgeResult result) {
+        StringBuilder text = new StringBuilder();
+        if (!result.replaced().isEmpty()) {
+            text.append(" 옛 문서(번호 ").append(joined(result.replaced())).append(")를 합쳐 대신했다.");
+        }
+        if (!result.notReplaced().isEmpty()) {
+            text.append(" 대신하지 못함: ").append(joined(result.notReplaced())).append('.');
+        }
+        return text.toString();
+    }
+
+
+    private static String joined(List<Long> ids) {
+        return String.join(", ", ids.stream().map(String::valueOf).toList());
     }
 
 

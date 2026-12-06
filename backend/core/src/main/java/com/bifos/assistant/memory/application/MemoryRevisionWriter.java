@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.SealedMemoryText;
 import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -13,6 +14,8 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -74,6 +77,17 @@ class MemoryRevisionWriter {
      * @param summary 새 요약. 빈 글이면 요약을 지운다
      */
     Memory revise(CurrentUser user, Memory memory, String title, String content, String summary, MemoryRetrieval retrieval) {
+        return revise(user.id(), memory, title, content, summary, retrieval, null);
+    }
+
+
+    /**
+     * 사람 없이 고친다. 합친 옛 문서의 {@code [[key]]} 를 고칠 때와 하루 정리의 코드 단계가 쓴다.
+     *
+     * @param changedBy 바꾼 사람. 시간 정리처럼 사람이 없으면 null 이다
+     * @param reason 고치기 전 값을 남기는 버전의 바뀐 까닭. 없으면 null 이다
+     */
+    Memory revise(Long changedBy, Memory memory, String title, String content, String summary, MemoryRetrieval retrieval, String reason) {
         requirePlaceable(retrieval);
         if (!memory.readable()) {
             // 풀지 못한 줄은 제목도 모른다. 덮어쓰면 제목을 잃는다
@@ -85,20 +99,55 @@ class MemoryRevisionWriter {
         String dedupKey = memory.proposalDedupKey() == null
             ? null
             : texts.proposalDedupKey(memory.ownerUserId(), title, content);
-        saveRevision(memory, MemoryChangeType.UPDATED, user);
+        saveRevision(memory, MemoryChangeType.UPDATED, changedBy, reason, clock.instant());
         memory.revise(title, content, summary, sealed.orElse(null), retrieval, dedupKey, clock.instant());
         return memories.save(memory);
     }
 
 
     /**
-     * 지우기 전에 마지막 값을 버전으로 남기고, 그 항목이 대신한 옛 항목을 다시 싣게 칸을 비운다. 외래 키가 없어 서비스가 같은 트랜잭션에서 비운다.
-     * 벡터는 항목 줄의 칸이라 줄과 함께 지워진다.
+     * 지우기 전에 마지막 값을 버전으로 남긴다. 벡터는 항목 줄의 칸이라 줄과 함께 지워진다. 그 항목이 대신한 옛 항목은 다시 싣지 않고 부르는 쪽이 함께 지운다
+     * ({@link MemoryMerges#eraseReplacedBy}).
      */
     void beforeDelete(CurrentUser user, Memory memory) {
         saveRevision(memory, MemoryChangeType.DELETED, user);
-        memories.releaseSupersededBy(memory);
         vectorCache.evict(memory.id());
+    }
+
+
+    /**
+     * 줄을 지우기 대기({@code FORGOTTEN})로 바꾼다. 지금 값을 그 시각의 버전으로 남기고 버전 번호를 올리며, 지금까지의 모든 버전에 지운 때를 적는다. 대화의 지우기,
+     * 출처별 지우기, 합치기가 쓴다.
+     *
+     * @param reason 대기 버전의 바뀐 까닭. 합친 옛 문서면 {@code merged:<새 번호>} 이고 그 밖은 null 이다
+     */
+    void toPending(Long userId, Memory memory, Instant at, String reason) {
+        saveRevision(memory, MemoryChangeType.FORGOTTEN, userId, reason, at);
+        memory.changeStatus(MemoryStatus.FORGOTTEN, at);
+        memories.saveAndFlush(memory);
+        revisions.markErased(memory.id(), at);
+    }
+
+
+    /** 지우기 대기 줄을 다시 쓰는 중으로 돌리고, 그 시각에 적은 지운 때만 비운다. */
+    void restorePending(Long userId, Memory memory, Instant at) {
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        saveRevision(memory, MemoryChangeType.UPDATED, userId, null, now);
+        memory.changeStatus(MemoryStatus.ACCEPTED, now);
+        memories.saveAndFlush(memory);
+        revisions.unmarkErased(memory.id(), at);
+    }
+
+
+    /** 값 없는 마지막 버전을 남기고 줄을 지운다. 모든 버전의 값과 주제 이름을 지운다. 벡터는 줄의 칸이라 함께 지워진다. */
+    void erase(Memory memory, Instant at, String reason) {
+        Long id = memory.id();
+        saveRevision(memory, MemoryChangeType.DELETED, null, reason, at);
+        revisions.markErased(id, at);
+        revisions.blankErased(id);
+        revisions.clearDocumentKeys(id);
+        vectorCache.evict(id);
+        memories.deleteAllByIds(List.of(id));
     }
 
 
@@ -109,12 +158,12 @@ class MemoryRevisionWriter {
      * @param at 남길 시각. 지운 때 표시와 맞추려고 부르는 쪽이 정한다
      */
     MemoryRevision record(Long changedBy, Memory memory, MemoryChangeType changeType, Instant at) {
-        return saveRevision(memory, changeType, changedBy, at);
+        return saveRevision(memory, changeType, changedBy, null, at);
     }
 
 
     private void saveRevision(Memory memory, MemoryChangeType changeType, CurrentUser user) {
-        saveRevision(memory, changeType, user.id(), clock.instant());
+        saveRevision(memory, changeType, user.id(), null, clock.instant());
     }
 
 
@@ -122,8 +171,8 @@ class MemoryRevisionWriter {
      * 지금 값을 revision 으로 남긴다. 지금 줄이 데이터 key 의 암호문이면 같은 AAD 라 그대로 옮긴다. 아직 이관하지 않은 줄이면 revision 은
      * 주인 데이터 key 로 암호화해 남긴다.
      */
-    private MemoryRevision saveRevision(Memory memory, MemoryChangeType changeType, Long changedBy, Instant at) {
-        MemoryRevision revision = MemoryRevision.of(memory, changeType, changedBy, null, at);
+    private MemoryRevision saveRevision(Memory memory, MemoryChangeType changeType, Long changedBy, String reason, Instant at) {
+        MemoryRevision revision = MemoryRevision.of(memory, changeType, changedBy, reason, at);
         if (memory.dataKeyId() == null && memory.readable()) {
             texts.seal(revision.stored(), memory.title(), memory.content(), memory.storedSummary() == null ? null : memory.summary())
                 .ifPresent(revision::seal);

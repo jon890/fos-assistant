@@ -1,11 +1,26 @@
 package com.bifos.assistant.memory.application.dto;
 
+import java.util.List;
+
 /**
  * 지식 문서 쓰기나 보관 한 번의 결과와 그 문서 번호다. 도구 결과 글은 {@code McpKnowledgeTools} 가 갖는다.
  *
  * @param memoryId 만들거나 고치거나 이미 있던 문서의 번호. 저장하지 않은 결과면 null 이다
+ * @param replaced 합쳐 지우기 대기로 둔 옛 문서 번호
+ * @param notReplaced 요청한 번호 가운데 대신하지 못한 것
  */
-public record KnowledgeResult(Outcome outcome, Long memoryId) {
+public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replaced, List<Long> notReplaced) {
+
+    public KnowledgeResult {
+        replaced = replaced == null ? List.of() : List.copyOf(replaced);
+        notReplaced = notReplaced == null ? List.of() : List.copyOf(notReplaced);
+    }
+
+
+    public KnowledgeResult(Outcome outcome, Long memoryId) {
+        this(outcome, memoryId, List.of(), List.of());
+    }
+
 
     public static KnowledgeResult of(Outcome outcome) {
         return new KnowledgeResult(outcome, null);
