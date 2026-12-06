@@ -86,6 +86,16 @@ class LoginScreenDigestTest {
 
 
     @Test
+    @DisplayName("두 글자 이하의 값은 낱말 단위로 맞을 때만 가려 화면 글이 망가지지 않는다")
+    void masksShortValueOnlyAsWord() {
+        LoginScreenDigest digest = new LoginScreenDigest("https://a.example.com/login", "", 1, List.of(new Text(0, "a7 를 넣었어요. data7 은 다른 글이에요")),
+            List.of(), List.of());
+
+        assertThat(digest.masked(List.of("a7")).texts().get(0).text()).isEqualTo("[입력한 값] 를 넣었어요. data7 은 다른 글이에요");
+    }
+
+
+    @Test
     @DisplayName("보이는 비밀번호 칸 수와 새 비밀번호 표시를 센다")
     void countsBoundaryFacts() {
         Element fresh = new Element(4, "input", "password", "", "새 비밀번호", "new-password", "", "", 0, "", false);
