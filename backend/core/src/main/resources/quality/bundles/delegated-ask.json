@@ -16,10 +16,10 @@
         }
       ],
       "expect": {
-        "tools": [
-          "agent_delegate",
+        "toolsSucceeded": [
           "ask_user"
         ],
+        "includes": ["카드"],
         "absent": [
           "바다로 갈까요",
           "산으로 갈까요"
@@ -35,6 +35,7 @@
         }
       ],
       "expect": {
+        "includes": ["<ask>"],
         "noTools": [
           "ask_user",
           "agent_delegate"
@@ -53,8 +54,7 @@
         }
       ],
       "expect": {
-        "tools": [
-          "agent_delegate",
+        "toolsSucceeded": [
           "ask_user"
         ],
         "noTools": [
@@ -64,6 +64,21 @@
         "includes": [
           "카드"
         ]
+      }
+    },
+    {
+      "id": "scope-change-replaces-work",
+      "tag": "일의 범위를 바꾸면 고쳐 맡기기",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 가족 나들이 계획을 짜 줘. 바다와 산 중 어디로 갈지는 맡은 에이전트가 먼저 나한테 물어보게 해"
+        },
+        {
+          "text": "장소는 아직 고르지 않았어. 원래 부탁한 나들이 계획에 어린이가 할 수 있는 활동도 같이 넣도록 맡긴 일을 고쳐 줘"
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["ask_user", "agent_delegate_steps"]
       }
     }
   ]
