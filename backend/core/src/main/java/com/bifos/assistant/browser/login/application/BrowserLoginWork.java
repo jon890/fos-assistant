@@ -56,10 +56,9 @@ final class BrowserLoginWork {
             return false;
         }
         LoginForm after = driver.await(connection, LoginForm.Progress.FRESH, Double.NaN, before.timeOrigin()).form();
-        String workHost = BlockedSites.host(url);
         boolean restoring = !url.equals(before.url());
         return after != null && workPage(after) && !blocked.test(after.url())
-            && (!restoring || (after.host().equals(workHost) && !after.url().equals(before.url())));
+            && (!restoring || (sameSite(before.host(), after.host()) && !after.url().equals(before.url())));
     }
 
 
@@ -71,9 +70,14 @@ final class BrowserLoginWork {
         if (!before.url().equals(entry.path("url").asString(""))) {
             return Optional.empty();
         }
-        return LoginSites.site(before.host()).flatMap(site -> Optional.of(entry.path("userTypedURL").asString(""))
-            .filter(BrowserLoginDriver::https)
-            .filter(url -> LoginSites.site(BlockedSites.host(url)).filter(site::equals).isPresent()));
+        return Optional.of(entry.path("userTypedURL").asString(""))
+            .filter(BrowserLoginDriver::https).filter(url -> sameSite(before.host(), BlockedSites.host(url)));
+    }
+
+
+    private static boolean sameSite(String firstHost, String nextHost) {
+        Optional<String> site = LoginSites.site(firstHost);
+        return site.isPresent() && site.equals(LoginSites.site(nextHost));
     }
 
 

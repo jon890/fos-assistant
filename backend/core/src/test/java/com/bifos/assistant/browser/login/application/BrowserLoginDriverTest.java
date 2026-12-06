@@ -52,6 +52,8 @@ import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -233,6 +235,20 @@ class BrowserLoginDriverTest {
         assertThat(driver.resumeWork(OWNER, loginTab)).isFalse();
         assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals("STUCK") && sent.method().equals("Page.navigate"))
             .extracting(sent -> sent.params().get("url")).containsExactly(LOGIN);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"https://www.naver.com/orders,true", "https://orders.example.com/orders,false", LOGIN + ",false"})
+    @DisplayName("작업 주소가 같은 등록 도메인의 다른 호스트로 이어져도 로그인 주소로 돌아오지 않았으면 완료한다")
+    void verifiesRestoredWorkDestination(String destination, boolean expected) {
+        String workUrl = "https://naver.com/orders";
+        cdp.responses.put("Page.getNavigationHistory", JSON.writeValueAsString(Map.of("currentIndex", 0,
+            "entries", List.of(Map.of("url", LOGIN, "userTypedURL", workUrl)))));
+        onNavigate = url -> workUrl.equals(url) ? page(destination) : page(LOGIN, "username", "password");
+        LoginTab loginTab = open();
+
+        assertThat(driver.resumeWork(OWNER, loginTab)).isEqualTo(expected);
     }
 
 
