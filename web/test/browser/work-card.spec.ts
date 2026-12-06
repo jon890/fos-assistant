@@ -57,6 +57,8 @@ type Line = {
   progress: { text: string | null; toolName: string | null } | null;
   handoffIds: string[];
   approvalIds: string[];
+  report?: unknown;
+  stepCount?: number;
 };
 
 function line(subtaskId: number, name: string, state: string, extra: Partial<Line> = {}): Line {
@@ -434,4 +436,124 @@ test("결과를 정리하는 동안 머리 아래 한 줄이 보이고, 끝난 �
   await page.reload();
   await inline.getByRole("button", { name: "결과 다시 전달" }).click();
   await expect.poll(() => retries).toEqual([`/api/chat/conversations/${conversationId}/deliveries/41/retry`]);
+});
+
+/** REQ13 의 가계부 일 보고들이다. 쿠팡 조회는 칸 없이 결과 한 줄만, 가계부에 넣기는 저장을 기다리는 칸이 남았다. */
+const OLIVE_REPORT = {
+  kind: "ledger",
+  basis: "12월 결제",
+  summary: "올리브영 결제 3건을 찾았어요",
+  fields: [],
+  nextAction: null,
+  view: null,
+};
+const COUPANG_REPORT = { ...OLIVE_REPORT, summary: "쿠팡 결제 12건을 찾았어요" };
+const LEDGER_REPORT = {
+  kind: "ledger",
+  basis: "이번 달 가계부",
+  summary: "15건 가운데 14건을 넣었어요. 1건은 저장을 기다려요",
+  fields: [
+    { name: "식비", before: "120,000원", after: "132,800원", state: "applied", waitLabel: null, sensitive: false },
+    { name: "생활용품", before: null, after: null, state: "waiting", waitLabel: "저장 기다림", sensitive: false },
+  ],
+  nextAction: { label: "가계부 저장하러 가기", url: "https://ledger.example/edit" },
+  view: { site: "가계부", url: "https://ledger.example" },
+};
+
+test("보고가 있는 줄은 아이콘과 결과 한 줄을 보이고, 펼치면 칸 목록이며 확인 필요 줄은 펼쳐져 보고 아래 넘기기 카드가 있다", async ({ page }, testInfo) => {
+  await fakeScreen(page);
+  const { conversationId, executionId } = await createConversation(page, `보고 가계부 ${Date.now()}`);
+  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route: Route) => route.fulfill({ json: [HANDOFF] }));
+  const results = await routeResult(page, conversationId, () => ({ status: 200, json: { subtaskId: 1, status: "SUCCEEDED", text: "결과" } }));
+  await routeTasks(page, conversationId, () => [
+    workCard(executionId, "NEEDS_ACTION", [
+      line(1, "올리브영 조회", "SUCCEEDED", { report: OLIVE_REPORT, stepCount: 4 }),
+      line(2, "쿠팡 조회", "NEEDS_ACTION", { report: COUPANG_REPORT, handoffIds: [HANDOFF.handoffId], stepCount: 2 }),
+      line(3, "가계부에 넣기", "WAITING_PREVIOUS", { agent: LEDGER }),
+    ]),
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline.getByTestId("task-card-name")).toHaveText("이번 달 가계부 정리");
+  await expect(inline.getByTestId("work-card-count")).toHaveText("3건 가운데 1건 끝남");
+  // 확인 필요인 카드는 지난 시간 대신 상태 글만 보인다(DECISION56).
+  await expect(inline.getByTestId("task-card-elapsed")).toHaveCount(0);
+  const olive = row(inline, "올리브영 조회");
+  await expect(olive.getByTestId("work-kind-icon")).toHaveAttribute("data-kind", "ledger");
+  // 끝난 줄은 결과 한 줄이 상태 문구 자리를 쓴다.
+  await expect(olive.getByTestId("work-subtask-summary")).toHaveText("올리브영 결제 3건을 찾았어요");
+  await expect(olive.getByTestId("work-subtask-state")).toHaveCount(0);
+  await expect(olive.getByTestId("work-report")).toHaveCount(0);
+  // 확인 필요인 줄은 상태 문구와 결과 한 줄이 함께 보이고 펼쳐져 있으며, 넘기기 카드가 보고 아래에 있다.
+  const coupang = row(inline, "쿠팡 조회");
+  await expect(coupang.getByTestId("work-subtask-state")).toHaveText("확인이 필요해요");
+  await expect(coupang.getByTestId("work-subtask-summary")).toHaveText("쿠팡 결제 12건을 찾았어요");
+  await expect(coupang.getByTestId("work-report")).toBeVisible();
+  await expect(coupang.getByRole("button", { name: "쿠팡 조회", exact: true })).toHaveAttribute("aria-expanded", "true");
+  const handoff = coupang.getByRole("button", { name: "내 브라우저 열기" });
+  await expect(handoff).toBeVisible();
+  const reportBox = await coupang.getByTestId("work-report").boundingBox();
+  const handoffBox = await handoff.boundingBox();
+  expect(reportBox && handoffBox && handoffBox.y > reportBox.y).toBeTruthy();
+  // 보고가 아직 없는 줄은 지금처럼 상태 문구만 보인다.
+  await expect(row(inline, "가계부에 넣기").getByTestId("work-kind-icon")).toHaveCount(0);
+  await expect(row(inline, "가계부에 넣기").getByTestId("work-subtask-state")).toHaveText("앞 작업을 기다려요");
+  await page.screenshot({ path: testInfo.outputPath("work-card-report-needs.png"), fullPage: true });
+
+  // 끝난 줄을 펼치면 결과 글 대신 보고(부제, 작업 과정)를 보이고 결과 글을 읽지 않는다.
+  await olive.getByRole("button", { name: "올리브영 조회" }).click();
+  await expect(olive.getByTestId("work-report-basis")).toHaveText("12월 결제");
+  await expect(olive.getByRole("button", { name: "작업 과정 보기(조작 4번)" })).toBeVisible();
+  expect(results).toEqual([]);
+});
+
+test("끝난 카드는 보고가 있으면 접히지 않고, 저장을 기다리는 칸과 다음 할 일 단추가 있는 줄은 펼쳐져 있다", async ({ page }, testInfo) => {
+  const { conversationId, executionId } = await createConversation(page, `끝난 보고 가계부 ${Date.now()}`);
+  let cards: unknown[] = [
+    workCard(
+      executionId,
+      "SUCCEEDED",
+      [
+        line(1, "올리브영 조회", "SUCCEEDED", { report: OLIVE_REPORT }),
+        line(2, "쿠팡 조회", "SUCCEEDED", { report: COUPANG_REPORT }),
+        line(3, "가계부에 넣기", "SUCCEEDED", { agent: LEDGER, report: LEDGER_REPORT, stepCount: 9 }),
+      ],
+      { partial: true, resultExecutionId: executionId },
+    ),
+  ];
+  await routeTasks(page, conversationId, () => cards);
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline.getByTestId("task-card-state")).toHaveText("일부 끝남");
+  await expect(inline.getByTestId("work-card-count")).toHaveText("3건 가운데 3건 끝남");
+  await expect(inline.getByRole("button", { name: "작업 목록 보기" })).toHaveCount(0);
+  await expect(inline.getByTestId("work-subtask")).toHaveCount(3);
+  const ledger = row(inline, "가계부에 넣기");
+  await expect(ledger.getByTestId("work-report-field-pill")).toHaveText(["반영함", "저장 기다림"]);
+  await expect(ledger.getByTestId("work-report-field").first().locator("del")).toHaveText("120,000원");
+  await expect(ledger.getByRole("link", { name: "가계부 저장하러 가기" })).toHaveAttribute("href", "https://ledger.example/edit");
+  await expect(ledger.getByRole("link", { name: "가계부에서 보기" })).toHaveAttribute("target", "_blank");
+  // 반영하지 않은 칸이 없는 줄은 접혀 있다.
+  await expect(row(inline, "올리브영 조회").getByTestId("work-report")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("work-card-report-ended.png"), fullPage: true });
+
+  // 카드 머리로 그만둔 카드는 보고가 있어도 접히고, 펼치면 끝난 줄의 보고가 단추 없이 보인다(DECISION46, DECISION54).
+  cards = [
+    workCard(executionId, "STOPPED", [
+      line(1, "올리브영 조회", "SUCCEEDED", { report: OLIVE_REPORT }),
+      line(2, "쿠팡 조회", "STOPPED"),
+      line(3, "가계부에 넣기", "STOPPED", { agent: LEDGER, report: LEDGER_REPORT }),
+    ]),
+  ];
+  await page.reload();
+  await expect(inline.getByTestId("task-card-state")).toHaveText("그만뒀어요");
+  await expect(inline.getByTestId("work-subtask")).toHaveCount(0);
+  await inline.getByRole("button", { name: "작업 목록 보기" }).click();
+  const stopped = row(inline, "가계부에 넣기");
+  await expect(stopped.getByTestId("work-subtask-state")).toHaveText("그만뒀어요");
+  await stopped.getByRole("button", { name: "가계부에 넣기" }).click();
+  await expect(stopped.getByTestId("work-report-field")).toHaveCount(2);
+  await expect(stopped.getByTestId("work-report-links")).toHaveCount(0);
 });

@@ -47,6 +47,7 @@ const NODE_TEST_READ_FILES = [
   "src/lib/usage-api.ts",
   "src/lib/usage-paging.ts",
   "src/lib/work-card.ts",
+  "src/lib/work-report.ts",
 ];
 
 export default defineConfig([
