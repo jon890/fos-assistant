@@ -13,6 +13,7 @@ import {
 } from "@/lib/memory-document";
 import { DocumentSection } from "./document-section";
 import { MEMORY_MANUAL_CREATE } from "@/lib/memory-features";
+import type { ProvenanceMark } from "@/lib/memory-provenance";
 import type { MemorySourceFields } from "@/lib/memory-source";
 import {
   MEMORY_FILTERS,
@@ -45,6 +46,8 @@ export type Memory = MemorySourceFields & {
   /** 서버가 이 줄을 풀지 못했다. 제목은 「읽지 못함」, 본문은 빈 글이다 */
   unreadable?: boolean;
   omittedFromContext?: boolean;
+  /** 어디서 알았는지의 표시다. 서버가 보내지 않으면 표시가 없는 것으로 본다. */
+  provenance?: ProvenanceMark[];
   createdAt?: string;
   updatedAt?: string;
 };
