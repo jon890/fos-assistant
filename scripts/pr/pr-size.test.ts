@@ -36,7 +36,7 @@ test("생성 파일만 제외하고 소스와 직접 관리하는 설정은 센�
 });
 
 test("시험과 문서는 별도로 표시하고 운영 코드만 상한에 넣는다", () => {
-  const tests = ["backend/src/test/java/A.java", "web/src/a.test.ts", "web/src/a.spec.tsx", "hermes/tests/a.py", "connectors/sample/tests/a.ts", "test/e2e/a.ts", "e2e/a.ts"];
+  const tests = ["backend/src/test/java/A.java", "backend/core/src/testFixtures/java/A.java", "backend/core/src/testFixtures/resources/a.json", "web/src/a.test.ts", "web/src/a.spec.tsx", "hermes/tests/a.py", "connectors/sample/tests/a.ts", "test/e2e/a.ts", "e2e/a.ts"];
   const docs = ["docs/adr/INDEX.md", "AGENTS.md", "hermes/README.md", "docs/contract.json"];
   const production = ["backend/core/src/main/java/A.java", "web/src/app.ts", "hermes/plugins/a.py", "scripts/check.sh", ".github/workflows/ci.yml", "backend/build.gradle.kts"];
   for (const file of tests) assert.equal(category(file), "tests", file);
@@ -46,6 +46,7 @@ test("시험과 문서는 별도로 표시하고 운영 코드만 상한에 넣�
   assert.deepEqual(counts, { production: LARGE_THRESHOLD, tests: 6000, docs: 7000, ignored: 0 });
   assert.deepEqual(classify(counts.production), { large: false, pass: true });
   assert.deepEqual(countChanges("1\t2\t\0scripts/check.sh\0test/check.sh\0"), { production: 3, tests: 0, docs: 0, ignored: 0 });
+  assert.deepEqual(countChanges(`${MAX_LINES + 1}\t0\tbackend/core/src/testFixtures/java/A.java\0`), { production: 0, tests: MAX_LINES + 1, docs: 0, ignored: 0 });
 });
 
 test("현재 정책의 경계와 예외 라벨을 판정한다", () => {
