@@ -521,6 +521,8 @@ paths:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1generated-image'
   /internal/hermes/image-source:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1image-source'
+  /internal/hermes/quality-model-calls:
+    $ref: './internal.yaml#/paths/~1internal~1hermes~1quality-model-calls'
   /internal/hermes/run-trace:
     $ref: './internal.yaml#/paths/~1internal~1hermes~1run-trace'
   /internal/hermes/session-bindings/subagent:
