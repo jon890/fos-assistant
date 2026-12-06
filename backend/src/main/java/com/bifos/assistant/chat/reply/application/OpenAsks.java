@@ -66,7 +66,7 @@ public class OpenAsks {
             }
             ChatMessage answer = byId.get(state.messageId());
             open.add(new OpenAsk(answer.id(), answer.executionId(), answer.createdAt(), place(state),
-                state.nextQuestionId()));
+                firstOpen(state), state.nextQuestionId()));
         }
         return open;
     }
@@ -93,6 +93,12 @@ public class OpenAsks {
                 .toList();
         return new Line(message.id(), message.role(), message::content, message.steerState() != null,
             message.reply() == null ? null : message.reply().messageId(), bubbles);
+    }
+
+
+    /** 답하지 않은 첫 카드의 순번이다. */
+    private static int firstOpen(AskState state) {
+        return Math.max(0, state.answered().indexOf(false));
     }
 
 

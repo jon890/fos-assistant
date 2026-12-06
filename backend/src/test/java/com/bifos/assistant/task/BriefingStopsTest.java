@@ -31,11 +31,14 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.task.application.dto.Revisit;
+import com.bifos.assistant.task.application.dto.RevisitState;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -261,6 +264,27 @@ class BriefingStopsTest {
             assertThat(stop.work()).isEqualTo("answer:" + answer.id());
             assertThat(stop.stoppedAt()).isEqualTo(asked);
         });
+    }
+
+
+    @Test
+    @DisplayName("다시 볼 때 답하지 않은 채 하위 작업을 그만둔 질문은 카드 그만둠, 실패한 질문은 실패이고 답함으로 보지 않는다")
+    void revisitsClosedQuestions() {
+        AgentExecution answer = turn(room, "가계부 정리해 줘");
+        AgentExecution stopped = workRun(answer, "카드 내역 정리", "STOPPED");
+        AgentExecution failed = workRun(answer, "통장 내역 정리", "FAILED");
+        for (AgentExecution run : List.of(stopped, failed)) {
+            transactions.executeWithoutResult(status -> asks.open(run.id(), AskContent.of(List.of(
+                new AskContent.Question("카드", "어느 카드부터 볼까요?", "정리 순서를 정하려고요", false,
+                    List.of(new AskContent.Option("신용", null, null, true), new AskContent.Option("체크", null, null, false)), "더 자주 써요")))));
+            jdbc.update("UPDATE agent_execution SET asked_at = ? WHERE id = ?", Timestamp.from(run.startedAt().plusSeconds(5)), run.id());
+        }
+
+        Map<String, Revisit> revisits = briefingStops.revisit(owner, List.of("question:" + stopped.id(), "question:" + failed.id()),
+            NOW.minus(WINDOW), room.id());
+
+        assertThat(revisits.get("question:" + stopped.id()).state()).isEqualTo(RevisitState.CARD_STOPPED);
+        assertThat(revisits.get("question:" + failed.id()).state()).isEqualTo(RevisitState.FAILED);
     }
 
 

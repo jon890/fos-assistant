@@ -58,6 +58,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
 import org.springframework.data.domain.PageRequest;
 
 /**
@@ -67,6 +71,7 @@ import org.springframework.data.domain.PageRequest;
  * 단언한다. 남은 대기 행은 다른 검사 문맥의 기동 확인이 turn 으로 보내므로 앞뒤에서 비운다.
  */
 @BackendIntegrationTest
+@RecordApplicationEvents
 class PendingMessageServiceTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
@@ -126,6 +131,9 @@ class PendingMessageServiceTest {
 
     @Autowired
     HermesRunsClient hermes;
+
+    @Autowired
+    ApplicationEvents applicationEvents;
 
     private CurrentUser dad;
     private Agent chief;
@@ -270,6 +278,32 @@ class PendingMessageServiceTest {
             .content())
                 .isEqualTo("남길 글");
         assertThatCode(() -> pending.cancel(dad, conversation.id(), cancelledId), ErrorCode.PENDING_MESSAGE_NOT_FOUND);
+    }
+
+
+    @Test
+    @DisplayName("이어 하기 글은 끼우지 않고 대기 줄에 들어가며, 취소하면 그 브리핑 답과 항목을 담은 사건이 한 번 나온다")
+    void cancellingResumeTextPublishesEvent() {
+        ResumeRef resume = new ResumeRef(88L, "r1");
+        TurnHandle running = turns.open(dad.id(), conversation.id());
+        try {
+            PendingQueue queued = pending.enqueueResume(dad, conversation.id(), "어제 멈춘 일 이어서 해 줘", resume);
+            PendingQueue plain = pending.enqueue(dad, conversation.id(), "보통 글");
+            PendingMessage added = queued.items().getFirst();
+            assertThat(added.resume()).isEqualTo(resume);
+            assertThat(added.steering()).isFalse();
+
+            pending.cancel(dad, conversation.id(), plain.items().getLast().id());
+            assertThat(applicationEvents.stream(PendingResumeCancelled.class)).isEmpty();
+            pending.cancel(dad, conversation.id(), added.id());
+        } finally {
+            turns.close(running);
+        }
+        awaitIdle(conversation.id());
+
+        assertThat(applicationEvents.stream(PendingResumeCancelled.class))
+            .containsExactly(new PendingResumeCancelled(conversation.id(), dad.id(), resume));
+        assertThat(stub().received()).isEmpty();
     }
 
 

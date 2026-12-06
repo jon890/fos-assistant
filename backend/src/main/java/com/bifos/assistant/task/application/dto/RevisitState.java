@@ -1,0 +1,21 @@
+package com.bifos.assistant.task.application.dto;
+
+/** [이어 하기] 를 누른 때 다시 본 멈춤 하나의 상태다(resume-yesterday 설계 「이어 하기 API(PR2)」). */
+public enum RevisitState {
+    /** 아직 멈춤이다. 승인과 넘기기는 그 줄의 지금 상태로 더 판정한다. */
+    OPEN,
+    /** 대화를 지웠다. */
+    CONVERSATION_GONE,
+    /** 그 일 카드를 그만뒀다. */
+    CARD_STOPPED,
+    /** 그 일의 마지막 실행이 실패했다. */
+    FAILED,
+    /** 그 일이 아직 돈다. 선택 카드에만 붙는다. */
+    RUNNING,
+    /** 만료된 승인 뒤 같은 일에 새 판정 줄이 생겼다. */
+    EXPIRED_CONTINUED,
+    /** 선택 카드나 질문에 답했거나 입력창의 답으로 이어졌다. */
+    ANSWERED,
+    /** 사람이 없는 트리(예약 실행 같은 것)의 멈춤이다. */
+    UNATTENDED
+}

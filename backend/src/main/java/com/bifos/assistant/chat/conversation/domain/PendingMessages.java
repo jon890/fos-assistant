@@ -83,7 +83,7 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     public SentParts questionParts() {
         List<SentParts.Part> parts = items.stream()
             .filter(item -> !item.carried())
-            .map(item -> new SentParts.Part(item.id(), item.content().length(), item.createdAt(), item.replyMessageId()))
+            .map(item -> new SentParts.Part(item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume()))
             .toList();
         return parts.isEmpty() ? null : new SentParts(parts);
     }
@@ -130,8 +130,14 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
     /** {@link #append(String, Instant)} 와 같고, 글이 가리킨 메시지 번호를 함께 둔다. 없으면 null 이다. */
     public PendingMessages append(String content, Instant now, Long replyMessageId) {
+        return append(content, now, replyMessageId, null);
+    }
+
+
+    /** {@link #append(String, Instant, Long)} 와 같고, 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목을 함께 둔다. */
+    public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume) {
         List<PendingMessage> next = new ArrayList<>(items);
-        next.add(new PendingMessage(nextId(now), content, now, null, false, replyMessageId));
+        next.add(new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume));
         return new PendingMessages(held, next);
     }
 

@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -42,12 +43,18 @@ public record SentParts(List<Part> parts) {
      * @param length 그 글의 UTF-16 길이({@code String.length()})
      * @param sentAt 서버가 그 글을 받은 시각
      * @param replyMessageId 그 글이 가리킨 메시지 번호. 지난 선택 카드에 한 답이면 그 카드가 든 답이다. 아니면 null 이다
+     * @param resume 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목이다. 아니면 null 이다(resume-yesterday 설계)
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId) {
+    public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume) {
+
+        public Part(long pendingId, int length, Instant sentAt, Long replyMessageId) {
+            this(pendingId, length, sentAt, replyMessageId, null);
+        }
+
 
         public Part(long pendingId, int length, Instant sentAt) {
-            this(pendingId, length, sentAt, null);
+            this(pendingId, length, sentAt, null, null);
         }
     }
 
@@ -110,9 +117,15 @@ public record SentParts(List<Part> parts) {
     }
 
 
+    /** [이어 하기] 로 보낸 글의 브리핑 답과 항목이다. 줄 순서다. */
+    public List<ResumeRef> resumes() {
+        return parts.stream().map(Part::resume).filter(Objects::nonNull).toList();
+    }
+
+
     public String encode() {
         List<StoredPart> stored = parts.stream()
-            .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId()))
+            .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume()))
             .toList();
         return JSON.writeValueAsString(new Stored(VERSION, stored));
     }
@@ -130,7 +143,8 @@ public record SentParts(List<Part> parts) {
                 return null;
             }
             return new SentParts(stored.parts().stream()
-                .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId()))
+                .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId(),
+                    ResumeRef.readable(part.resume())))
                 .toList());
         } catch (JacksonException | DateTimeParseException ex) {
             return null;
@@ -143,7 +157,7 @@ public record SentParts(List<Part> parts) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId) {
+    private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId, ResumeRef resume) {
 
         boolean incomplete() {
             return pendingId == null || length == null || length < 0 || sentAt == null;

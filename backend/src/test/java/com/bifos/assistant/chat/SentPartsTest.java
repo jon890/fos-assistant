@@ -2,6 +2,7 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import java.time.Instant;
 import java.util.List;
@@ -48,6 +49,24 @@ class SentPartsTest {
 
         assertThat(parts.encode()).contains("\"replyMessageId\":42").containsOnlyOnce("replyMessageId");
         assertThat(SentParts.decode(parts.encode())).isEqualTo(parts);
+    }
+
+
+    @Test
+    @DisplayName("이어 하기로 보낸 글의 브리핑 답과 항목은 저장했다 같은 값으로 읽히고, 칸이 없거나 깨진 옛 값은 빈 목록이다")
+    void roundTripsResume() {
+        ResumeRef resume = new ResumeRef(88L, "r2");
+        SentParts parts = new SentParts(List.of(
+            new SentParts.Part(1L, 6, Instant.parse("2026-12-03T01:02:03Z"), null, resume),
+            new SentParts.Part(2L, 2, Instant.parse("2026-12-03T01:02:04Z"))));
+
+        assertThat(parts.encode()).containsOnlyOnce("\"resume\":{\"messageId\":88,\"itemId\":\"r2\"}");
+        assertThat(SentParts.decode(parts.encode())).isEqualTo(parts);
+        assertThat(SentParts.decode(parts.encode()).resumes()).containsExactly(resume);
+        assertThat(SentParts.decode(
+            "{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,\"sentAt\":\"2026-12-03T00:00:00Z\"}]}").resumes()).isEmpty();
+        assertThat(SentParts.decode("{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,"
+            + "\"sentAt\":\"2026-12-03T00:00:00Z\",\"resume\":{\"messageId\":88}}]}").resumes()).isEmpty();
     }
 
 
