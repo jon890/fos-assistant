@@ -1,6 +1,6 @@
 # rule-9
 
-에이전트 정리 실행과 port·결과는 소유 경계를 지킨다.
+에이전트 정리 실행과 port와 결과는 소유 경계를 지킨다.
 
 검사: [AGENT_PURGE_CONTRACT_PLACEMENT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 

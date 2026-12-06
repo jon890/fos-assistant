@@ -1,6 +1,6 @@
 # rule-87
 
-엔티티에 Lombok @Data·@Setter·@EqualsAndHashCode·@ToString을 붙이지 않는다.
+엔티티에 Lombok @Data, @Setter, @EqualsAndHashCode, @ToString을 붙이지 않는다.
 
 검사: [소스 선언 검사](../../backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRules.java)
 

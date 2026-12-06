@@ -1,6 +1,6 @@
 # rule-7
 
-관리자 서비스·명령은 지정된 소유 경계에 둔다.
+관리자 서비스와 명령은 지정된 소유 경계에 둔다.
 
 검사: [AGENT_ADMIN_APPLICATION_PLACEMENT](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 

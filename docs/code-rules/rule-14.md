@@ -1,6 +1,6 @@
 # rule-14
 
-Jackson 2 core·databind를 쓰지 않는다.
+Jackson 2 core와 databind를 쓰지 않는다.
 
 검사: [NO_JACKSON_2_DATABIND](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 

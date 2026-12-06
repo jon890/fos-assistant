@@ -1,6 +1,6 @@
 # rule-25
 
-서비스·infra의 중첩 구현 타입은 private으로 둔다.
+서비스와 infra의 중첩 구현 타입은 private으로 둔다.
 
 검사: [SERVICES_DO_NOT_EXPOSE_NESTED_TYPES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
