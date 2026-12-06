@@ -24,8 +24,9 @@
 //   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.
 //   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 //   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
-//   경로 판정과 분류 검사 모두 origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 추적하지 않은 파일도 포함한다.
-//   비교 기준이 없으면 분류 검사를 돌리고, 경로 판정은 모든 단계를 돈다. 바뀐 것이 없으면 분류 검사는 건너뛰고 경로 판정은 모든 단계를 돈다.
+//   평가 묶음이 바뀌면 EvalBundlesTest, profile 설치 코드나 fos-ctx 가 바뀌면 Hermes 설치 대조 테스트를 추가로 돌린다.
+//   경로는 origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 이름 변경 전후 경로와 추적하지 않은 파일도 포함한다.
+//   비교 기준이 없으면 모든 단계를 돌린다. 바뀐 파일이 없으면 특정 경로에 한정된 테스트만 건너뛴다.
 //   나머지 backend 테스트, MySQL, 웹 빌드, 커넥터, Hermes 는 PR CI 가 확인한다.
 //   브라우저 shard 와 e2e 는 PR CI 도 「검사:전체」 라벨이 있을 때만 돌고, 6시간마다 도는 main 정기 실행이 확인한다.
 //   금융 대역을 실행하지 않는 --fast 에서는 tossinvest 의존성을 설치하지 않는다.
@@ -47,9 +48,8 @@ import { classify } from "../ci/ci-paths.mjs";
 const ROOT = resolve(dirname(process.argv[1] ?? fileURLToPath(import.meta.url)), "../..");
 
 // CI 의 hermes job 과 같은 버전이어야 한다. 다른 버전이 깔려 있으면 맞춰 설치한 뒤 검사한다.
-const HERMES_MCP_VERSION = "2.0.0";
-const HERMES_PYYAML_VERSION = "6.0.3";
-const HERMES_PILLOW_VERSION = "12.3.0";
+const HERMES_YAML_REQUIREMENT = "PyYAML==6.0.3";
+const HERMES_REQUIREMENTS = ["mcp==2.0.0", HERMES_YAML_REQUIREMENT, "Pillow==12.3.0"];
 
 /** 단계 하나가 할 일. 출력은 받은 fd(단계 로그)로 보내고 종료 코드를 돌려준다. */
 type Action = (out: number) => number;
@@ -108,15 +108,27 @@ export function tail(log: string, count = 40): string {
   return lines.slice(-count).join("\n") + (ends ? "\n" : "");
 }
 
+const FAST_TEST_PATHS = {
+  "purge-classification": [
+    "backend/core/src/main/resources/db/migration/",
+    "backend/core/src/main/java/db/migration/",
+    "backend/core/src/testFixtures/resources/purge/",
+  ],
+  "eval-bundles": ["backend/core/src/main/resources/quality/bundles/"],
+  "profile-install": ["hermes/plugins/dashboard-profile-api/", "hermes/plugins/fos-ctx/"],
+};
+type FastTest = keyof typeof FAST_TEST_PATHS;
+
 /** --fast 가 바뀐 경로로 정한 단계별 실행 여부와, 건너뛴 단계의 까닭. */
-export type FastPlan = { web: boolean; gradle: boolean; quality: boolean; skipped: string[] };
+export type FastPlan = { web: boolean; gradle: boolean; quality: boolean; tests: FastTest[]; skipped: string[] };
 
 /**
- * 바뀐 파일 목록으로 --fast 의 단계를 고른다. files 가 null(비교 기준 없음)이거나 비면 모두 돈다.
- * 판정은 CI 의 classify 를 그대로 쓴다. CI 가 돌리지 않을 검사를 로컬에서도 기다리지 않게 하려는 것이다.
+ * 웹과 품질 단계는 CI 의 classify 를 쓴다. 특정 경로에 한정된 테스트는 각 입력 경로로 고른다.
+ * 비교 기준이 없거나 --all 이면 경로와 관계없이 모두 돌린다.
  */
 export function fastPlan(files: string[] | null, all = false): FastPlan {
-  if (all || files === null) return { web: true, gradle: true, quality: true, skipped: [] };
+  const targeted = Object.keys(FAST_TEST_PATHS) as FastTest[];
+  if (all || files === null) return { web: true, gradle: true, quality: true, tests: targeted, skipped: [] };
   const result = classify(files);
   const web = result.web.run;
   const quality = result.quality.run;
@@ -125,7 +137,12 @@ export function fastPlan(files: string[] | null, all = false): FastPlan {
   if (!web) skipped.push("web-install, web-typecheck, web-test, 품질의 ESLint 와 Prettier (CI 의 web job 입력이 바뀌지 않음)");
   if (!gradle) skipped.push("arch-test, 품질의 Gradle 검사 (CI 의 backend 와 quality job 입력이 함께 바뀌지 않음)");
   if (!quality) skipped.push("quality (CI 의 quality job 입력이 바뀌지 않음)");
-  return { web, gradle, quality, skipped };
+  const tests = targeted.filter(test => {
+    const changed = FAST_TEST_PATHS[test].some(prefix => files.some(file => file.startsWith(prefix)));
+    if (!changed) skipped.push(`${test} (검사 대상 경로가 바뀌지 않음)`);
+    return changed;
+  });
+  return { web, gradle, quality, tests, skipped };
 }
 
 /** origin/main 과의 공통 조상부터 작업 트리까지 바뀐 파일과 추적하지 않은 파일. 비교 기준을 구하지 못하면 null. */
@@ -240,24 +257,6 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     return run("node", ["scripts/pr/pr-size.mjs", "origin/main", "HEAD"], { cwd: ROOT }, out);
   };
 
-  function checkPurgeClassification(): void {
-    const inputs = ["backend/core/src/main/resources/db/migration/", "backend/core/src/main/java/db/migration/", "backend/core/src/testFixtures/resources/purge/"];
-    const base = capture("git", ["-C", ROOT, "merge-base", "origin/main", "HEAD"]);
-    if (base.status === 0) {
-      const changed = capture("git", ["-C", ROOT, "diff", "--name-only", base.stdout.trim(), "--", ...inputs]);
-      if (changed.status !== 0) throw new StepFailed("purge-classification");
-      const untracked = capture("git", ["-C", ROOT, "ls-files", "--others", "--exclude-standard", "--", ...inputs]);
-      if (untracked.status !== 0) throw new StepFailed("purge-classification");
-      if (changed.stdout.trim() === "" && untracked.stdout.trim() === "") {
-        console.log("purge-classification: 변경이 없어 건너뛴다.");
-        return;
-      }
-    } else {
-      console.log("알림: 비교 기준을 구할 수 없어 purge 분류 검사를 돌린다.");
-    }
-    step("purge-classification", cmd("./gradlew", ["test", "--tests", "*PurgeClassificationTest"], join(ROOT, "backend")));
-  }
-
   // 브라우저 빌드와 개발 서버가 남긴 검증 파일에는 지워진 라우트가 있을 수 있다.
   const checkWebTypes: Action = out => chain(
     () => { for (const types of [".next/types", ".next/dev/types"]) rmSync(join(web, types), { recursive: true, force: true }); return 0; },
@@ -276,15 +275,15 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     },
   }, out);
 
-  const checkHermes: Action = out => {
-    const versions = [HERMES_MCP_VERSION, HERMES_PYYAML_VERSION, HERMES_PILLOW_VERSION];
-    const probe = spawnSync("python3", ["-", ...versions], {
+  const checkHermes = (requirements: string[], ...args: string[]): Action => out => {
+    const probe = spawnSync("python3", ["-", ...requirements], {
       cwd: ROOT,
       input: [
         "import importlib.metadata as metadata",
         "import sys",
         "",
-        'for name, wanted in (("mcp", sys.argv[1]), ("PyYAML", sys.argv[2]), ("Pillow", sys.argv[3])):',
+        "for requirement in sys.argv[1:]:",
+        '    name, wanted = requirement.split("==")',
         "    try:",
         "        if metadata.version(name) != wanted:",
         "            sys.exit(1)",
@@ -295,11 +294,15 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
       stdio: ["pipe", out, out],
     });
     if (probe.error || probe.status !== 0) {
-      const installed = run("python3", ["-m", "pip", "install",
-        `mcp==${HERMES_MCP_VERSION}`, `PyYAML==${HERMES_PYYAML_VERSION}`, `Pillow==${HERMES_PILLOW_VERSION}`], { cwd: ROOT }, out);
-      if (installed !== 0) return 1;
+      const installed = run("python3", ["-m", "pip", "install", ...requirements], { cwd: ROOT }, out);
+      if (installed !== 0) return installed;
     }
-    return run("python3", ["-m", "unittest", "discover", "-s", "hermes/tests"], { cwd: ROOT }, out);
+    return run("python3", ["-m", "unittest", "discover", "-s", "hermes/tests", ...args], { cwd: ROOT }, out);
+  };
+  const fastTests: Record<FastTest, Action> = {
+    "purge-classification": cmd("./gradlew", ["test", "--tests", "*PurgeClassificationTest"], join(ROOT, "backend")),
+    "eval-bundles": cmd("./gradlew", [":core:test", "--tests", "*EvalBundlesTest"], join(ROOT, "backend")),
+    "profile-install": checkHermes([HERMES_YAML_REQUIREMENT], "-p", "test_dashboard_profile_api_connector_install_plugin.py"),
   };
 
   const fileLength = cmd("node", [join(ROOT, "scripts/checks/check-file-length.mjs")]);
@@ -340,7 +343,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
     }
     step("migration-versions", cmd("node", ["scripts/checks/check-migration-versions.mjs", "--check-comments"], ROOT));
     step("plugin-versions", script("scripts/checks/check-plugin-versions.ts", "origin/main"));
-    checkPurgeClassification();
+    for (const name of plan.tests) step(name, fastTests[name]);
     if (plan.web) {
       step("web-typecheck", checkWebTypes);
       step("web-test", webTest);
@@ -378,7 +381,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
   step("e2e", cmd("node", ["test/e2e/run.ts"], ROOT));
   step("unit", unit);
   step("connectors", script("scripts/checks/check-connectors.ts"));
-  step("hermes", checkHermes);
+  step("hermes", checkHermes(HERMES_REQUIREMENTS));
   step("public-safe", publicSafe);
   step("quality", quality);
   console.log("모두 통과했다");
