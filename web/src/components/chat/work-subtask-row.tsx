@@ -15,6 +15,7 @@ import {
   type SubtaskLineState,
 } from "@/lib/work-card";
 import type { Handoff } from "@/lib/handoff";
+import { DelegatedAskCard } from "./delegated-ask-card";
 import { HandoffCard } from "./handoff-list";
 import type { TaskCardActions } from "./task-card";
 import { touchTarget } from "./touch-target";
@@ -77,6 +78,7 @@ export function WorkSubtaskRow({
   // 끝남인 줄은 결과 한 줄이 상태 문구 자리를 쓰고, 그 밖의 줄은 상태 문구 아래에 결과 한 줄을 둔다.
   const summary = report?.summary ?? null;
   const summaryFirst = line.state === "SUCCEEDED" && summary !== null;
+  const asks = line.asks ?? [];
 
   return (
     <li
@@ -162,6 +164,20 @@ export function WorkSubtaskRow({
         </div>
       ) : expandable && expanded && result !== null ? (
         <SubtaskResultBody view={result} />
+      ) : null}
+      {/* 이 줄의 맡은 에이전트와 그 아래 맡긴 실행이 올린 질문 카드다. 보고 아래, 넘기기 앞에 두고 답한 카드와 닫힌 카드도 남긴다(DECISION42) */}
+      {asks.length > 0 ? (
+        <div className="pl-7">
+          {asks.map((ask) => (
+            <DelegatedAskCard
+              key={ask.askId}
+              card={card}
+              ask={ask}
+              lineAgent={line.agent}
+              actions={actions}
+            />
+          ))}
+        </div>
       ) : null}
       {/* 넘기기, 로그인, 승인 카드는 그때까지의 보고 아래에 둔다(DECISION42). 일 카드 안 질문 카드도 이 자리, 넘기기 앞에 온다 */}
       <RowWaits

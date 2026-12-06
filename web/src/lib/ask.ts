@@ -21,15 +21,19 @@ export type AskQuestion = {
   text: string;
   multiple: boolean;
   options: AskOption[];
+  /** 왜 묻는지 한 줄이다. 맡은 에이전트의 질문 카드에만 있다(delegated-ask 스펙 DECISION4) */
+  why?: string | null;
+  /** 권장 선택지의 이유다. 맡은 에이전트의 질문 카드에서 선택지가 있는 질문에만 있다 */
+  reason?: string | null;
 };
 export type Ask = { questions: AskQuestion[] };
 
 export const MAX_QUESTIONS = 4;
 export const MAX_OPTIONS = 6;
-const MAX_HEADER = 40;
-const MAX_TEXT = 400;
-const MAX_LABEL = 120;
-const MAX_DESCRIPTION = 240;
+export const MAX_HEADER = 40;
+export const MAX_TEXT = 400;
+export const MAX_LABEL = 120;
+export const MAX_DESCRIPTION = 240;
 
 export const ASK_OPEN = "<ask>";
 export const ASK_CLOSE = "</ask>";
