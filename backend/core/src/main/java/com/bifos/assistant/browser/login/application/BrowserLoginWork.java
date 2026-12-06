@@ -1,9 +1,15 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.CdpConnection;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletionException;
+import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,5 +36,48 @@ final class BrowserLoginWork {
             }
         }
         return false;
+    }
+
+
+    static boolean resume(BrowserLoginDriver driver, CdpConnection connection, LoginTab tab, Predicate<String> blocked) {
+        LoginForm before = BrowserLoginDriver.read(connection);
+        if (!tab.startUrl().equals(before.url())) {
+            // 사람이 다른 화면으로 옮겼으면 입력을 지우지 않는다.
+            return workPage(before) && !blocked.test(before.url());
+        }
+        String url = originalWorkUrl(connection, before).orElse(before.url());
+        if (!BrowserLoginDriver.https(url) || blocked.test(url)) {
+            return false;
+        }
+        connection.send("Network.setCacheDisabled", Map.of("cacheDisabled", true)).join();
+        connection.send("Network.setBypassServiceWorker", Map.of("bypass", true)).join();
+        JsonNode navigation = connection.send("Page.navigate", Map.of("url", url)).join();
+        if (navigation.has("errorText")) {
+            return false;
+        }
+        LoginForm after = driver.await(connection, LoginForm.Progress.FRESH, Double.NaN, before.timeOrigin()).form();
+        String workHost = BlockedSites.host(url);
+        boolean restoring = !url.equals(before.url());
+        return after != null && workPage(after) && !blocked.test(after.url())
+            && (!restoring || (after.host().equals(workHost) && !after.url().equals(before.url())));
+    }
+
+
+    /** 로그인 리디렉션 전 주소는 같은 사이트의 현재 탐색 기록에서만 꺼낸다. 주소의 쿼리를 해석하지 않는다. */
+    private static Optional<String> originalWorkUrl(CdpConnection connection, LoginForm before) {
+        JsonNode history = connection.send("Page.getNavigationHistory", Map.of()).join();
+        int index = history.path("currentIndex").asInt(-1);
+        JsonNode entry = history.path("entries").path(index);
+        if (!before.url().equals(entry.path("url").asString(""))) {
+            return Optional.empty();
+        }
+        return LoginSites.site(before.host()).flatMap(site -> Optional.of(entry.path("userTypedURL").asString(""))
+            .filter(BrowserLoginDriver::https)
+            .filter(url -> LoginSites.site(BlockedSites.host(url)).filter(site::equals).isPresent()));
+    }
+
+
+    private static boolean workPage(LoginForm form) {
+        return BrowserLoginDriver.https(form.url()) && !form.newPassword() && form.count("password") == 0 && form.count("code") == 0 && !LoginPages.asks(form);
     }
 }

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -10,9 +11,12 @@ import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserTurns;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.Judged;
@@ -20,6 +24,13 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestClock;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -32,12 +43,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -62,6 +77,7 @@ class BrowserLoginDriverTest {
     private final Map<String, Page> pages = new ConcurrentHashMap<>();
     /** 제출하면 그 탭의 화면을 바꾸는 규칙이다. */
     private volatile UnaryOperator<Page> onSubmit = UnaryOperator.identity();
+    private Function<String, Page> onNavigate = url -> copy(pages.get("STUCK"), url);
     /** 탭마다 넣은 글자다. */
     private final Map<String, List<String>> typed = new ConcurrentHashMap<>();
     private final AtomicInteger origins = new AtomicInteger(1000);
@@ -111,6 +127,7 @@ class BrowserLoginDriverTest {
     void setUp() {
         BrowserTabControl tabs = runningTabs();
         when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("bank.example"));
+        when(sites.forUser(anyLong())).thenReturn(url -> false);
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage(), agentTabs);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
@@ -132,7 +149,7 @@ class BrowserLoginDriverTest {
         FakeCdp.Sent last = cdp.sent.getLast();
         Page now = pages.get(last.targetId());
         switch (last.method()) {
-            case "Page.navigate" -> pages.put(last.targetId(), copy(pages.get("STUCK"), String.valueOf(last.params().get("url"))));
+            case "Page.navigate" -> pages.put(last.targetId(), onNavigate.apply(String.valueOf(last.params().get("url"))));
             case "Input.insertText" -> {
                 heldWhileTyping.add(agentTabs.held(11L, last.targetId()));
                 typed.computeIfAbsent(last.targetId(), id -> new ArrayList<>()).add(String.valueOf(last.params().get("text")));
@@ -147,6 +164,75 @@ class BrowserLoginDriverTest {
             default -> {
             }
         }
+    }
+
+
+    @Test
+    @DisplayName("차례가 지난 뒤에도 승인 전에는 로그인 탭을 지키고 승인 뒤 원래 작업 탭에서 이어 간다")
+    void resumesWorkAfterTurnHoldLapses() {
+        String workUrl = "https://pay.naver.com/orders";
+        AtomicBoolean approved = new AtomicBoolean();
+        onSubmit = page -> page(LOGIN);
+        onNavigate = url -> approved.get() && workUrl.equals(url) ? page(workUrl) : page(LOGIN, "username", "password");
+        cdp.responses.put("Page.getNavigationHistory", JSON.writeValueAsString(Map.of("currentIndex", 0,
+            "entries", List.of(Map.of("url", LOGIN, "userTypedURL", workUrl)))));
+        TestClock clock = new TestClock();
+        clock.set(Instant.parse("2026-12-06T00:00:00Z"));
+        Duration hold = Duration.ofMinutes(5);
+        BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), hold, Duration.ofMinutes(1), Duration.ofSeconds(15));
+        BrowserTurns turns = new BrowserTurns(loginHold, (userId, key) -> HolderState.LOGIN, mock(ApplicationEventPublisher.class),
+            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
+        assertThat(turns.request(OWNER, "turn:1", false).granted()).isTrue();
+        LoginTab loginTab = open();
+        Judged waiting = driver.fill(OWNER, loginTab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
+        SavedLogins saved = mock(SavedLogins.class);
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved);
+        BrowserLogins logins = new BrowserLogins(driver, mock(LoginJudging.class), mock(LoginFill.class), mock(LoginSubmitWatch.class), saved,
+            cards, BrowserLoginsTest.passthroughSteps(), clock);
+        UUID key = UUID.randomUUID();
+        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", waiting.step(),
+            waiting.progress(), loginTab));
+        turns.refresh(OWNER);
+        clock.advance(hold.plusSeconds(1));
+        turns.refresh(OWNER);
+        logins.expire();
+
+        assertThat(turns.known(OWNER, "turn:1")).isFalse();
+        CardLoginFinish finish = new CardLoginFinish(logins);
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, key))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThat(logins.entry(OWNER, key).orElseThrow().tab).isSameAs(loginTab);
+        assertThat(cdp.closed).isEmpty();
+        assertThat(loginHold.guarded(OWNER)).containsExactly(loginTab.tab());
+
+        approved.set(true);
+        pages.put(loginTab.tab(), page(workUrl));
+        finish.confirmApproval(OWNER, key);
+        logins.end(key, true);
+        turns.handOver(OWNER, "turn:1", "turn:2");
+
+        assertThat(driver.inspect(OWNER, "STUCK")).get().satisfies(form -> {
+            assertThat(form.url()).isEqualTo(workUrl);
+            assertThat(form.hasLoginFields()).isFalse();
+        });
+        assertThat(cdp.closed).containsExactly(loginTab.tab());
+        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(turns.usable(OWNER, "turn:2")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다른 등록 도메인의 탐색 기록은 따라가지 않고 작업 탭에 로그인 화면이 남으면 거짓을 돌려준다")
+    void doesNotRestoreUnrelatedAddress() {
+        String otherUrl = "https://other.example.com/orders";
+        cdp.responses.put("Page.getNavigationHistory", JSON.writeValueAsString(Map.of("currentIndex", 0,
+            "entries", List.of(Map.of("url", LOGIN, "userTypedURL", otherUrl)))));
+        LoginTab loginTab = open();
+
+        assertThat(driver.resumeWork(OWNER, loginTab)).isFalse();
+        assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals("STUCK") && sent.method().equals("Page.navigate"))
+            .extracting(sent -> sent.params().get("url")).containsExactly(LOGIN);
     }
 
 
