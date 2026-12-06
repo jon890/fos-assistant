@@ -1,5 +1,10 @@
 // research-pickle 스킬의 mirroir.ts 가 화면 글자를 꺼내고, 빠진 곳을 찾고, 화면을 잇는 규칙을 본다. 실제 미러링은 부르지 않는다.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { mergeScreens, overlaps, screenLines } from "../../.claude/skills/research-pickle/scripts/mirroir.ts";
 
@@ -42,4 +47,30 @@ test("위로 넘기며 모은 화면은 예전 것부터 겹친 줄을 지워 �
     "셋째 메시지입니다",
     "넷째 메시지입니다",
   ]);
+});
+
+test("같은 응답이 되풀이돼도 연속으로 겹친 구간으로 이어 대화를 빠뜨리지 않는다", () => {
+  const screens = [
+    ["질문", "확인했습니다", "새 질문", "확인했습니다", "다음 답변"],
+    ["앞선 내용", "질문", "확인했습니다"],
+  ];
+  assert.deepEqual(mergeScreens(screens, new Set(), true), ["앞선 내용", "질문", "확인했습니다", "새 질문", "확인했습니다", "다음 답변"]);
+});
+
+test("새 화면 맨 위의 잘린 말풍선 한 줄은 건너뛰고 잇는다", () => {
+  const screens = [
+    ["잘린 줄", "둘째 메시지입니다", "셋째 메시지입니다"],
+    ["첫째 메시지입니다", "둘째 메시지입니다"],
+  ];
+  assert.deepEqual(mergeScreens(screens, new Set(), true), ["첫째 메시지입니다", "둘째 메시지입니다", "셋째 메시지입니다"]);
+});
+
+test("mirroir-mcp 가 응답 없이 끝나면 도구가 오류와 종료 코드 1 로 끝난다", () => {
+  const bin = mkdtempSync(join(tmpdir(), "fake-npx-"));
+  writeFileSync(join(bin, "npx"), "#!/bin/sh\nsleep 0.2\nexit 1\n");
+  chmodSync(join(bin, "npx"), 0o755);
+  const script = fileURLToPath(new URL("../../.claude/skills/research-pickle/scripts/mirroir.ts", import.meta.url));
+  const result = spawnSync(process.execPath, [script, "call", "status", "{}"], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /응답 없이 끝났다/);
 });

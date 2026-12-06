@@ -5,7 +5,7 @@
 //   call <도구> <JSON 인자> [<도구> <JSON 인자> ...]
 //       mirroir-mcp 도구를 한 프로세스 안에서 차례로 부르고 글자 응답을 보인다. 이미지는 [image] 로만 표시한다
 //   text <최대 화면 수> --swipe <x>,<시작 y>,<끝 y> --area <위 y>,<아래 y> [--duration <ms>] [--settle <ms>]
-//       화면 글자를 OCR 로 읽고 쓸기를 되풀이한다. 화면마다 글자만 .omc/previews/<앱>/text-<시각>/NNNN.txt 에 두고,
+//       화면 글자를 OCR 로 읽고 쓸기를 되풀이한다. 화면마다 글자만 .orch/previews/<앱>/text-<시각>/NNNN.txt 에 두고,
 //       겹친 줄을 지워 이은 글을 all.txt 에 둔다. --area 밖의 글자(위 머리 막대, 아래 입력 막대)는 빼고 비교한다
 //       같은 화면이 3번 이어지면 끝에 닿은 것으로 보고 멈춘다(기본 duration 280, settle 250)
 //   record <쓸기 횟수> --swipe <x>,<시작 y>,<끝 y> [--duration <ms>] [--gap <ms>]
@@ -47,6 +47,13 @@ class Mirroir {
     // 홈 아래 저장소에서 띄우면 npx 가 저장소의 package.json 을 읽으므로 임시 폴더에서 띄운다
     this.child = spawn("npx", ["-y", "mirroir-mcp", "--dangerously-skip-permissions"], { cwd: "/tmp", stdio: ["pipe", "pipe", "pipe"] });
     this.child.stderr.resume();
+    // 자식이 응답 없이 죽으면 기다리던 요청을 모두 실패시킨다. 그러지 않으면 결과 없이 종료 코드 0 으로 끝난다
+    const failAll = (reason: string) => {
+      for (const settle of [...this.waiting.values()]) settle({ error: { message: reason } });
+    };
+    this.child.on("error", (error) => failAll(`mirroir-mcp 를 띄우지 못했다: ${error.message}`));
+    this.child.on("close", (code, signal) => failAll(`mirroir-mcp 가 응답 없이 끝났다(종료 코드 ${code ?? signal})`));
+    this.child.stdin.on("error", (error) => failAll(`mirroir-mcp 에 요청을 보내지 못했다: ${error.message}`));
     createInterface({ input: this.child.stdout }).on("line", (line) => {
       let message: { id?: number; result?: unknown; error?: { message?: string } };
       try {
@@ -166,6 +173,29 @@ export function overlaps(previous: string[], current: string[], towardTop: boole
   return current.some((line) => norm(line) === edge);
 }
 
+/** 이어 붙일 때 새 화면 맨 위에서 건너뛸 수 있는 줄 수. 가장자리에 잘린 말풍선을 OCR 이 다르게 읽은 경우다. */
+const EDGE_SKIP = 2;
+
+/**
+ * 앞서 이은 글의 끝 구간과 새 화면의 앞 구간이 연속으로 같은 가장 긴 길이를 찾고, 새 화면에서 이어 붙일 첫 줄 번호를 돌려준다.
+ * 한 줄만 찾으면 "확인했습니다" 같은 반복 응답이 뒤쪽 줄과 맞아 대화가 조용히 빠진다. 겹침이 없으면 -1 이다.
+ */
+export function overlapEnd(merged: string[], lines: string[]): number {
+  const tail = merged.map(norm);
+  const head = lines.map(norm);
+  let best = { length: 0, end: -1 };
+  for (let skip = 0; skip <= EDGE_SKIP && skip < head.length; skip++) {
+    for (let length = Math.min(tail.length, head.length - skip); length > best.length; length--) {
+      const same = Array.from({ length }, (_, k) => tail[tail.length - length + k] === head[skip + k]).every(Boolean);
+      if (same) {
+        best = { length, end: skip + length };
+        break;
+      }
+    }
+  }
+  return best.end;
+}
+
 /**
  * 화면들을 읽는 순서(위쪽이 먼저)로 놓고, 앞 화면과 겹친 줄을 지워 잇는다.
  * screens 는 수집 순서이고 towardTop 이면 뒤집어 예전 내용이 먼저 오게 한다.
@@ -182,9 +212,8 @@ export function mergeScreens(screens: string[][], gapsAfter: Set<number>, toward
     }
     // 수집 순서로 index-1 과 index 사이(위로 넘기면 index 와 index+1 사이)가 빠졌는지 본다
     const gap = towardTop ? gapsAfter.has(index) : gapsAfter.has(index - 1);
-    const lastLine = merged.length ? norm(merged[merged.length - 1]) : "";
-    const at = gap ? -1 : lines.map(norm).lastIndexOf(lastLine);
-    if (at >= 0) merged.push(...lines.slice(at + 1));
+    const keep = gap ? -1 : overlapEnd(merged, lines);
+    if (keep >= 0) merged.push(...lines.slice(keep));
     else merged.push(GAP_MARK, ...lines);
   }
   return merged;
@@ -294,7 +323,7 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     if (command === "text") {
-      const dir = join(repoRoot(), ".omc/previews", app, `text-${stamp()}`);
+      const dir = join(repoRoot(), ".orch/previews", app, `text-${stamp()}`);
       return await collectText(mirroir, dir, count, swipe, area, duration, numberArg(options.get("settle") ?? "250", "--settle"));
     }
     return await record(mirroir, count, swipe, duration, numberArg(options.get("gap") ?? "400", "--gap"));
