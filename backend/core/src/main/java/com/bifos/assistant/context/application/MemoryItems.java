@@ -52,7 +52,8 @@ final class MemoryItems {
 
     /** 요약 구역의 한 줄이다. 번호를 남겨 바뀐 사실을 {@code memory_id} 로 고치게 한다. */
     static String summaryLine(Memory memory) {
-        return "- [" + memory.id() + "] " + oneLine(memory.title()) + ": " + oneLine(memory.summary());
+        String head = "- [" + memory.id() + "] " + oneLine(memory.title());
+        return memory.summary().isEmpty() ? head : head + ": " + oneLine(memory.summary());
     }
 
 

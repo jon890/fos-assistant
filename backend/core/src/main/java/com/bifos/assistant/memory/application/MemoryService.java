@@ -100,7 +100,7 @@ public class MemoryService {
     /** 문서를 바로 승인하고 검색 대상으로 둔다(ADR-057). */
     @Transactional
     public Memory createDocument(CurrentUser user, String collection, String documentKey, String title, String content) {
-        if (documentKey == null || !DOCUMENT_KEY.matcher(documentKey).matches()) {
+        if (documentKey == null || !DOCUMENT_KEY.matcher(documentKey).matches() || MemoryTopicKeys.reserved(documentKey)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a document key is invalid");
         }
         if (collectionsFor(user).stream().noneMatch(candidate -> candidate.key().equals(collection))) {
@@ -263,7 +263,7 @@ public class MemoryService {
         }
         Instant now = clock.instant();
         memory.accept(user.id(), now);
-        Memory accepted = memories.save(memory);
+        Memory accepted = MemoryTopicKeys.ensure(memories, memories.save(memory));
         if (proposal) {
             // 합치기 제안이면 받아들이는 지금 옛 기억을 대신한다(docs/features/memory/memory/spec.md 의 REQ6)
             replacements.onProposalAccepted(user, accepted.id());

@@ -75,6 +75,24 @@ public final class MemoryQueries {
     }
 
 
+    /** 그 사용자의 쓰는 중(보관 아님)인 개인 맥락 주제 문서 가운데 그 collection 의 것이다. 꼴은 {@link com.bifos.assistant.memory.domain.MemoryTopics#personal} 과 같다. */
+    public static Specification<Memory> activePersonalTopics(Long userId, Set<String> collections) {
+        return (root, query, builder) -> builder.and(
+            builder.equal(root.get("scope"), MemoryScope.USER),
+            builder.equal(root.get("ownerUserId"), userId),
+            builder.equal(root.get("status"), MemoryStatus.ACCEPTED),
+            builder.isNull(root.get("supersededByMemoryId")),
+            builder.notEqual(root.get("retrieval"), MemoryRetrieval.ARCHIVE),
+            notTaskKnowledge(root, builder),
+            builder.or(
+                builder.equal(root.get("entryType"), MemoryEntryType.MEMORY),
+                builder.and(
+                    builder.equal(root.get("entryType"), MemoryEntryType.DOCUMENT),
+                    builder.equal(root.get("collection"), MemoryCollection.KNOWLEDGE.key()))),
+            root.get("collection").in(collections));
+    }
+
+
     static final String NOT_TASK_KNOWLEDGE = " and m.collection <> '" + MemoryCollection.TASK_KNOWLEDGE + "'";
 
 

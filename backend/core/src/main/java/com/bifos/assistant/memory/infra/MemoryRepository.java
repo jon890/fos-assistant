@@ -41,6 +41,10 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         @Param("ownerUserId") Long ownerUserId, @Param("collection") String collection, @Param("documentKey") String documentKey);
 
 
+    /** 그 주인의 그 key 를 가진 줄이다. key 는 collection 마다 유일하므로 여럿일 수 있다. {@code [[key]]} 풀이가 쓴다. */
+    List<Memory> findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope scope, Long ownerUserId, String documentKey);
+
+
     List<Memory> findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
         MemoryScope scope, Long ownerUserId, MemoryEntryType entryType);
 

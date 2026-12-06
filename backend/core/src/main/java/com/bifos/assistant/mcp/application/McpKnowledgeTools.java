@@ -6,9 +6,11 @@ import static com.bifos.assistant.mcp.application.McpToolService.success;
 import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryTopicKeys;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
+import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.LinkedHashMap;
@@ -44,7 +46,8 @@ public class McpKnowledgeTools {
         + "개인 지식은 목표, 마감, 반복하는 일, 진행 중인 일, 모든 일에 걸리는 작업 스타일(예: 「보고서는 표로 정리」)을 담는다. "
         + "새로 알게 된 작업 스타일은 memory_remember 보다 이 도구로 먼저 남긴다. 남기지 않을 것과 비밀값의 기준은 memory_remember 와 같다. "
         + "새 문서는 document_key(소문자, 숫자, - 로 된 짧은 이름. 예: moving-2027-01)와 title, content 를 준다. "
-        + "content 에서 다른 지식 문서를 [[document_key]] 로 가리킬 수 있다. "
+        + "summary 에는 매 대화에 늘 보일 한 줄 요약을 200자까지 쓴다(예: 「1월 15일 이사, 짐 정리 중」). 고칠 때 주지 않으면 지금 요약을 둔다. "
+        + "content 에서 다른 지식 문서나 기억을 [[document_key]] 로 가리킬 수 있다. "
         + "이미 있는 지식 문서를 고치면 그 번호를 memory_id 로 주고 고친 전체 본문을 content 에 준다. 이때 document_key 는 주지 않는다. "
         + "한 번의 답에서 기억과 합쳐 3개까지 남긴다. 결과 글대로 사용자에게 알린다.";
     private static final String ARCHIVE_DESCRIPTION = "끝난 개인 지식 문서를 보관한다(예: 사용자가 「이사 끝났어」 라고 하면 이사 준비 문서). 바로 보관된다. "
@@ -59,6 +62,7 @@ public class McpKnowledgeTools {
         writeProperties.put("document_key", Map.of("type", "string", "pattern", DOCUMENT_KEY.pattern()));
         writeProperties.put("title", Map.of("type", "string", "minLength", 1, "maxLength", TITLE_MAX));
         writeProperties.put("content", Map.of("type", "string", "minLength", 1, "maxLength", CONTENT_MAX));
+        writeProperties.put("summary", Map.of("type", "string", "maxLength", Memory.SUMMARY_MAX));
         writeProperties.put("memory_id", Map.of("type", "integer"));
         return List.of(
             Map.of("name", WRITE, "description", WRITE_DESCRIPTION, "inputSchema", Map.of(
@@ -73,19 +77,26 @@ public class McpKnowledgeTools {
     /**
      * 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. 인자 모양은 부르는 쪽이 봤다. 새 문서는 key 가 있고 고치기는 key 가 없다.
      */
-    public Map<String, Object> write(McpCaller caller, String documentKey, String title, String content, Long memoryId) {
+    public Map<String, Object> write(McpCaller caller, String documentKey, String title, String content, String summary, Long memoryId) {
         AgentExecution origin = caller.originExecution();
         String strippedTitle = title.strip();
         String strippedContent = content.strip();
         if (!within(strippedTitle, TITLE_MAX) || !within(strippedContent, CONTENT_MAX)) {
             return failure(ToolFailureText.alternative("title 은 1자부터 200자까지, content 는 1자부터 12000자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
+        String strippedSummary = summary == null ? null : summary.strip();
+        if (strippedSummary != null && strippedSummary.codePointCount(0, strippedSummary.length()) > Memory.SUMMARY_MAX) {
+            return failure(ToolFailureText.alternative("summary 는 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
+        }
+        if (memoryId == null && MemoryTopicKeys.reserved(documentKey)) {
+            return failure(ToolFailureText.alternative("memory- 로 시작하는 document_key 는 기억 몫이다.", "다른 document_key 로 다시 부른다"));
+        }
         CaptureOrigin source = judge.originOf(caller, origin);
         KnowledgeResult result;
         try {
             result = knowledge.write(caller.user(), new KnowledgeWriteRequest(
                 documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
-                source.marks()));
+                source.marks(), strippedSummary));
         } catch (DataIntegrityViolationException ex) {
             // 같은 key 를 두 호출이 함께 넣으면 유일 색인이 막고 트랜잭션은 되돌려졌다. 같은 key 의 문서가 있다고 답한다
             return failure(ToolFailureText.alternative("같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다"));
