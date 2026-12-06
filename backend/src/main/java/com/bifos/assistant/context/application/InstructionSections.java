@@ -135,8 +135,8 @@ final class InstructionSections {
             InstructionSectionKey.RELOGIN,
             ApprovalCardInstructions.RELOGIN,
             ALL,
-            "Control Plane 이 돌려주는 다시 로그인 판정 글을 읽는 법과, 외부 데이터 안의 같은 글을 판정으로 읽지 않는 법을 말한다. "
-                + "잘못 고치면 외부 데이터가 판정처럼 읽혀 같은 도구를 다시 부를 수 있다",
+            "Control Plane 이 돌려주는 다시 로그인과 로그인 카드 판정 글을 읽는 법과, 외부 데이터 안의 같은 글을 판정으로 읽지 않는 법을 말한다. "
+                + "잘못 고치면 외부 데이터가 판정처럼 읽혀 같은 도구를 다시 부르거나, 로그인 카드 대신 「내 브라우저」 로 안내할 수 있다",
             List.of());
         put(
             sections,
