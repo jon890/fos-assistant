@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -83,6 +84,23 @@ class PendingMessageStoreTest {
         assertThat(PendingMessageStore.decode(PendingMessageStore.encode(plain))).isEqualTo(plain);
         assertThat(PendingMessageStore.encode(steered)).startsWith("{\"version\":2,");
         assertThat(PendingMessageStore.decode(PendingMessageStore.encode(steered))).isEqualTo(steered);
+    }
+
+
+    @Test
+    @DisplayName("이어 하기로 넣은 글의 브리핑 답과 항목은 버전을 올리지 않고 그 글에만 쓰고, 깨진 칸은 그 칸만 버리고 줄은 읽힌다")
+    void encodesResumeWithoutNewVersion() {
+        ResumeRef resume = new ResumeRef(88L, "r1");
+        PendingMessages plain = PendingMessages.EMPTY.append("어제 멈춘 일 이어서 해 줘", NOW, null, resume).append("우산", NOW);
+        PendingMessages steered = plain.withSteering(plain.items().getLast().id(), true);
+
+        assertThat(PendingMessageStore.encode(plain)).startsWith("{\"version\":1,").containsOnlyOnce("\"resume\":");
+        assertThat(PendingMessageStore.decode(PendingMessageStore.encode(plain))).isEqualTo(plain);
+        assertThat(PendingMessageStore.decode(PendingMessageStore.encode(steered)).items().getFirst().resume()).isEqualTo(resume);
+        PendingMessages broken = PendingMessageStore.decode(
+            "{\"version\":1,\"held\":false,\"items\":[{\"id\":1,\"content\":\"글\",\"createdAt\":\"2026-11-16T00:00:00Z\","
+                + "\"resume\":{\"messageId\":88}}]}");
+        assertThat(broken.items()).singleElement().satisfies(item -> assertThat(item.resume()).isNull());
     }
 
 

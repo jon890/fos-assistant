@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.conversation.application;
 
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -124,14 +125,14 @@ public class PendingMessageStore {
         boolean steer = queue.items().stream().anyMatch(item -> item.carried() || item.steering());
         if (!steer) {
             List<StoredItem> items = queue.items().stream()
-                .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId()))
+                .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId(), item.resume()))
                 .toList();
             return JSON.writeValueAsString(new Stored(VERSION, queue.held(), items));
         }
         List<StoredSteerItem> items = queue.items().stream()
             .map(item -> new StoredSteerItem(
                 item.id(), item.content(), item.createdAt().toString(), item.messageId(), item.steering() ? true : null,
-                item.replyMessageId()))
+                item.replyMessageId(), item.resume()))
             .toList();
         return JSON.writeValueAsString(new StoredSteer(STEER_VERSION, queue.held(), items));
     }
@@ -169,7 +170,8 @@ public class PendingMessageStore {
                     Instant.parse(item.createdAt()),
                     stored.version() == STEER_VERSION ? item.messageId() : null,
                     stored.version() == STEER_VERSION && Boolean.TRUE.equals(item.steering()),
-                    item.replyMessageId()))
+                    item.replyMessageId(),
+                    ResumeRef.readable(item.resume())))
                 .toList();
             return new PendingMessages(stored.held(), items);
         } catch (DateTimeParseException ex) {
@@ -183,7 +185,7 @@ public class PendingMessageStore {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record StoredItem(Long id, String content, String createdAt, Long replyMessageId) {
+    private record StoredItem(Long id, String content, String createdAt, Long replyMessageId, ResumeRef resume) {
     }
 
     /** 버전 2 의 모양이다. 버전 1 도 이 모양으로 읽고 steer 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */
@@ -193,7 +195,7 @@ public class PendingMessageStore {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredSteerItem(
-        Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId) {
+        Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId, ResumeRef resume) {
 
         boolean incomplete() {
             return id == null || content == null || createdAt == null;
