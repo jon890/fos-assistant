@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - **개정(2026-12-03, 사용자 결정)**: 조용한 시간에 미뤄 07시 뒤 내던 묶음 알림을 없앤다. 그 시간에 알릴 것은 다음 아침 브리핑의 입력으로 넘긴다. 바인딩마다 하루 12번과 사용자의 하루 발화 상한 위에 무인 살펴보기 전체의 하루 3번 알림 상한이 함께 걸리고, 사람 대화의 turn 이 도는 동안은 바쁨으로 다룬다. 결정은 [ADR-20261203 / unattended-check-pacing](../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md) 가 갖는다(아직 구현하지 않았다)
-- **개정(2026-12-03)**: 바깥 사건 실행에서 셸 계열을 막지 않는다. 플러그인 쓰기를 막는 읽기 경계와 제안만 하는 결과는 그대로다([ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md), 아직 구현하지 않았다).
+- **개정(2026-12-03)**: 바깥 사건 실행에서 셸 계열을 막지 않는다. 플러그인 쓰기를 막는 읽기 경계와 제안만 하는 결과는 그대로다([ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md)).
 - **아침 브리핑 예외(2026-11-30)**: 아래 사건 실행의 도구 판정은 「사건 실행은 점검 대화에서만 돈다」 를 전제로 했다. 기본 대화에서 도는 아침 브리핑 트리(계기 `BRIEFING`)도 같은 판정을 받는다. 루트 session 에서 도는 실행이 브리핑 turn 이거나 등록된 자식이 브리핑 트리에 속하면 막고, 그 profile 에서 브리핑이 도는 동안 풀지 못한 session 도 막는다. 결정은 [ADR-20261130 / morning-briefing](ADR-20261130-morning-briefing.md) 가 갖는다
 - Date: 2026-11-05
 - 스펙은 [`docs/features/proactive/proactive/spec.md`](../features/proactive/proactive/spec.md)(사용자 확인 2026-11-05), 설계는 [`design.md`](../features/proactive/proactive/design.md) 가 갖는다.
