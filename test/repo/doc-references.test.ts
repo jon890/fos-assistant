@@ -136,8 +136,8 @@ export function duplicateHeadings(markdown: string): string[] {
   return [...counts].filter(([, count]) => count > 1).map(([heading]) => heading);
 }
 
-/** 기능 폴더의 지금 동작 문서다. 같은 헤딩이 되풀이되면 안 된다. */
-const FEATURE_README = /^docs\/features\/[^/]+\/[^/]+\/README\.md$/;
+/** 기능 폴더의 지금 동작 문서와 흐름 문서, `docs/flows/` 의 여정 문서다. 같은 헤딩이 되풀이되면 안 된다. */
+const FEATURE_README = /^docs\/(?:features\/[^/]+\/[^/]+\/(?:README|flow)|flows\/[^/]+)\.md$/;
 
 /** 같은 헤딩이 되풀이되면 안 되는 문서 디렉터리다. 하위 디렉터리는 따로 적는다. */
 const UNIQUE_HEADING_DIRECTORIES = [
@@ -250,7 +250,7 @@ test("hermes 와 connectors 아래 디렉터리의 README.md 도 읽는다", () 
 
 test("한 문서 안에 같은 헤딩이 두 번 나오지 않는다", async () => {
   const problems: string[] = [];
-  const featureReadmes = trackedWorktreeFiles(REPO_ROOT, ["docs/features/*/*/README.md"]).filter((file) => FEATURE_README.test(file));
+  const featureReadmes = trackedWorktreeFiles(REPO_ROOT, ["docs/features/*/*/README.md", "docs/features/*/*/flow.md", "docs/flows/*.md"]).filter((file) => FEATURE_README.test(file));
   for (const directory of UNIQUE_HEADING_DIRECTORIES) {
     const files = trackedWorktreeFiles(REPO_ROOT, [`${directory}/*.md`])
       .filter((file) => file.split("/").length === directory.split("/").length + 1);

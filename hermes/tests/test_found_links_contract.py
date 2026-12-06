@@ -110,6 +110,14 @@ class HermesWebResultTest(unittest.TestCase):
         self.assertIn("is_async: bool", self.source("hermes_cli/plugins_context.py"))
         self.assertIn("registry.get_tool_names_for_toolset(name)", self.source("toolsets.py"))
 
+    def test_product_reader_receives_context_added_by_pre_tool_hook(self):
+        """상품 읽기는 스키마 밖에 있는 서명 맥락과 원래 주소를 함께 받는다."""
+        for name in ("modify_merge", "closed_schema"):
+            relative, text = contract.CONNECTOR_CREDENTIAL_POINTS[name]
+            self.assertIn(text, self.source(relative))
+        self.assertIn("function_args = modified_args", self.source("model_tools.py"))
+        self.assertIn("_run_async(entry.handler(args, **kwargs))", self.source("tools/registry.py"))
+
     def test_unknown_plugin_toolset_is_enabled_by_default(self):
         """plugin toolset 은 그 platform 의 `known_plugin_toolsets` 에 없으면 허용 목록과 상관없이 켜진다.
 

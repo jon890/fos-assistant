@@ -42,6 +42,7 @@ const SCAN_DIRS = [
 export function limitFor(file) {
   if (MODULE_DOC.test(file)) return 1000;
   if (FEATURE_DOC.test(file)) return 500;
+  if (file.startsWith("web/src/lib/contracts/generated/")) return null;
   const parts = file.split("/");
   if (parts.some((part) => SKIP_DIRS.has(part)) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) return null;
   if (/^backend\/(?:src|(?:core|admin|app)\/src)\/main\/.*\.java$/.test(file)) return 500;

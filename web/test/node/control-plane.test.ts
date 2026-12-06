@@ -11,6 +11,15 @@ import * as controlPlaneResult from "../../packages/shared/src/lib/control-plane
 type ControlPlane = {
   isSignInAllowed: (email: string) => Promise<boolean>;
   callControlPlane: (path: string) => Promise<unknown>;
+  callContract: (
+    method: string,
+    template: string,
+    options: {
+      params?: Record<string, string | number>;
+      query?: Record<string, string>;
+      body?: unknown;
+    },
+  ) => Promise<unknown>;
   forwardControlPlane: (
     path: string,
     init: { method: string; body?: ReadableStream<Uint8Array> | null },
@@ -60,10 +69,27 @@ async function loadControlPlane(
     process: { env },
     TextEncoder,
     Headers,
+    URLSearchParams,
     JSON,
   });
   return module.exports as ControlPlane;
 }
+
+test("계약 경로의 변수를 인코딩하고 기존 Control Plane 호출로 성공 응답을 읽는다", async (t) => {
+  const { calls } = stubFetch(t, async () => Response.json([]));
+  const { callContract } = await loadControlPlane(ENV);
+
+  const result = await callContract("get", "/api/v1/chat/conversations/{conversationId}/memory-uses", {
+    params: { conversationId: "a/b" },
+    query: { executionIds: "1,2" },
+  });
+
+  const url = new URL(calls[0].url);
+  assert.equal(url.pathname, "/api/v1/chat/conversations/a%2Fb/memory-uses");
+  assert.equal(url.searchParams.get("executionIds"), "1,2");
+  assert.equal(calls[0].init?.method, "GET");
+  assert.deepEqual(result, { ok: true, status: 200, data: [] });
+});
 
 function stubFetch(
   t: test.TestContext,
