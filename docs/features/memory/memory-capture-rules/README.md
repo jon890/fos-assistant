@@ -2,24 +2,24 @@
 
 상태: 일부 구현
 
-covers: `docs/features/memory/memory-capture-rules/spec.md`, `backend/src/main/java/com/bifos/assistant/memory/domain/MemoryProvenance.java`, `backend/src/main/java/com/bifos/assistant/memory/domain/MemorySecrets.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java`, `backend/src/main/java/com/bifos/assistant/memory/domain/MemoryForgetIntent.java`, `backend/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java`
+covers: `docs/features/memory/memory-capture-rules/spec.md`, `backend/src/main/java/com/bifos/assistant/memory/domain/MemoryProvenance.java`, `backend/src/main/java/com/bifos/assistant/memory/domain/MemorySecrets.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java`, `backend/src/main/java/com/bifos/assistant/memory/domain/MemoryForgetIntent.java`, `backend/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java`, `backend/src/main/java/com/bifos/assistant/memory/application/MemoryProvenanceLinks.java`
 
 비서가 대화에서 기억과 개인 지식을 남길 때 정말 다시 쓰일 것만 남기도록 저장 기준을 강화하고, 사람의 승인 없이 주제별로 저장하고 고쳐 쓰며 자동으로 정리하게 하는 기능이다. 요구와 결정은 [스펙](spec.md), 구현 구조는 [설계](design.md) 가 갖는다.
 
 ## 지금 동작
 
-설계의 PR1 을 운영 코드 줄 상한 때문에 셋으로 나눴다. PR1a 와 PR1b 를 구현했다.
+설계의 PR1 을 운영 코드 줄 상한 때문에 셋으로 나눴다. 셋 모두 구현했다.
 
 | PR | 담는 것 | 상태 |
 | --- | --- | --- |
 | PR1a | 바로 저장과 출처 표시의 저장, 비밀값 막기, 먼저 살펴보기와 처음 채우기의 쓰기 막기, 저장 기준 지시와 도구 설명, 블로그 문체 스킬의 선택 카드, 품질 묶음 | 구현됨 |
 | PR1b | "기억에서 지워" 바로 지우기와 되돌리기, 이력 값 지우기, 지우기 승인 카드 없애기, 답 아래 "지웠어요" 줄 | 구현됨 |
-| PR1c | `/memory` 의 출처 표시와 대화 링크 | 아직 |
+| PR1c | `/memory` 의 출처 표시와 대화 링크 | 구현됨 |
 | PR2 | 주제 문서 한 꼴, 비슷한 주제 막기, 하루 정리 | 아직 |
 | PR3 | 자동 보관 | 아직 |
 
 - `memory_remember`, `knowledge_write`, `knowledge_archive` 는 바깥 글을 읽은 대화, 사람의 질문 없는 실행, 부정이 어긋나 보이는 글, 민감한 주제에서도 바로 저장한다. 제안을 새로 만들지 않는다. 규칙은 [기억](../memory/README.md) 의 "에이전트가 기억을 남기는 길" 이 갖는다
-- 어디서 알았는지는 `memory.provenance` 에 남는다. 판정과 규칙은 같은 문서의 "출처 표시" 가 갖는다. 화면에는 아직 보이지 않는다
+- 어디서 알았는지는 `memory.provenance` 에 남고 `/memory` 의 기억과 문서 줄에 보인다. 요청자가 열 수 있는 대화에만 링크를 단다. 판정과 규칙은 같은 문서의 "출처 표시", 화면은 "기억 화면" 이 갖는다
 - 신분번호, 계좌와 카드 번호, 비밀번호와 PIN 은 요청해도 저장하지 않는다(`MemorySecrets`)
 - 사용자가 직접 "기억에서 지워", "잊어 줘" 라고 하면 `memory_forget` 이 승인 카드 없이 지운다. 같은 대화의 다음 메시지 전이고 24시간 안이면 답 아래 "지웠어요" 줄에서 되돌리고, 그 뒤 확정하면 이력의 값까지 지운다. 규칙은 [기억](../memory/README.md) 의 "대화에서 기억 지우기" 가 갖는다
 - 먼저 살펴보기와 처음 채우기 트리는 기억 쓰기 도구를 받지 않는다

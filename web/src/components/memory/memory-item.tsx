@@ -10,6 +10,7 @@ import { DeleteConfirm } from "./delete-confirm";
 import { ExpandableRow } from "./expandable-row";
 import { MemoryEditForm } from "./memory-edit-form";
 import { MemoryMeta } from "./memory-meta";
+import { ProvenanceList } from "./memory-provenance";
 import type { Memory } from "./memory-list";
 
 /** 받아들인 기억 한 줄이다. 누르면 펼쳐 본문을 보이고 고치거나 지운다. */
@@ -112,6 +113,7 @@ export function MemoryItem({
               </span>
             ) : null}
           </div>
+          <ProvenanceList marks={memory.provenance} readAt={readAt} />
           {canEdit ? (
             <div className="mt-3 flex gap-2">
               {editable ? (

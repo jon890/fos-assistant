@@ -1,10 +1,12 @@
 package com.bifos.assistant.memory.presentation;
 
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
 import com.bifos.assistant.memory.application.port.OmittedMemories;
 import com.bifos.assistant.memory.application.dto.MemorySource;
+import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.presentation.MemoryDtos.CreateMemoryRequest;
 import com.bifos.assistant.memory.presentation.MemoryDtos.MemoryView;
@@ -34,6 +36,7 @@ public class MemoryController {
     private final MemorySources sources;
     private final CurrentUserProvider currentUser;
     private final KnowledgeDocuments knowledge;
+    private final MemoryProvenanceLinks provenance;
 
 
     /**
@@ -43,6 +46,7 @@ public class MemoryController {
      * 하나가 실리지 않는 것을 쓴 사람이 알 길이 없다. 대화 화면에는 끼우지 않고 이 목록에서만 보인다.
      *
      * <p>에이전트가 남긴 항목에는 남긴 에이전트를 함께 보낸다. 사용자가 무엇을 에이전트가 기억했는지 검토하는 데 쓴다.
+     * 출처 표시에는 요청자가 열 수 있는 대화의 링크를 단다.
      */
     @GetMapping
     public List<MemoryView> readable() {
@@ -50,8 +54,10 @@ public class MemoryController {
         Set<Long> omitted = omittedMemories.omittedFor(user);
         List<Memory> readable = memories.readableBy(user);
         Map<Long, MemorySource> bySource = sources.of(user, readable);
+        Map<Long, List<ProvenanceLink>> byProvenance = provenance.of(user, readable);
         return readable.stream()
-            .map(memory -> MemoryView.from(memory, omitted.contains(memory.id()), bySource.get(memory.id()), knowledge.proposalOf(memory)))
+            .map(memory -> MemoryView.from(
+                memory, omitted.contains(memory.id()), bySource.get(memory.id()), knowledge.proposalOf(memory), byProvenance.get(memory.id())))
             .toList();
     }
 

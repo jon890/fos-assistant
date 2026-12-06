@@ -211,6 +211,60 @@ test("에이전트가 남긴 기억에 남긴 에이전트를 보이고 따로 �
   await expectNoHorizontalOverflow(page);
 });
 
+test("출처 표시를 줄에 보이고 펼치면 열 수 있는 대화에만 링크를 단다", async ({
+  page,
+}, testInfo) => {
+  // 긴 출처 문구가 가장 좁은 폰 폭에서도 줄을 넘지 않는지 본다. mobile 프로젝트 폭은 390 이다
+  if (testInfo.project.name === "mobile") {
+    await page.setViewportSize({ width: 360, height: 800 });
+  }
+  await showStubMemories(page, () => [
+    stub(950, "바깥 글에서 온 기억", {
+      provenance: [
+        {
+          kind: "EXTERNAL",
+          at: "2026-10-01T00:00:00Z",
+          conversationId: "0b6f2d1e-5a4c-4f7e-9d3b-2c1a0e9f8d7c",
+          executionId: null,
+        },
+        {
+          kind: "UNATTENDED",
+          at: "2026-10-01T00:01:00Z",
+          conversationId: null,
+          executionId: 77,
+        },
+        {
+          kind: "EXTERNAL",
+          at: "2026-10-01T00:02:00Z",
+          conversationId: null,
+          executionId: null,
+        },
+      ],
+    }),
+    stub(951, "직접 말한 기억"),
+  ]);
+  const marked = memoryRow(page, "바깥 글에서 온 기억");
+  await expect(marked.getByTestId("memory-provenance-kind")).toHaveText([
+    "메일이나 웹을 읽은 대화에서 기억함",
+    "사람이 묻지 않은 실행에서 기억함",
+  ]);
+  await expect(
+    memoryRow(page, "직접 말한 기억").getByTestId("memory-provenance-kind"),
+  ).toHaveCount(0);
+
+  await openRow(page, "바깥 글에서 온 기억");
+  const marks = marked.getByTestId("memory-provenance");
+  await expect(marks).toHaveCount(3);
+  await expect(
+    marks.nth(0).getByRole("link", { name: "대화 보기" }),
+  ).toHaveAttribute("href", "/chat/0b6f2d1e-5a4c-4f7e-9d3b-2c1a0e9f8d7c");
+  await expect(
+    marks.nth(1).getByRole("link", { name: "실행 기록 보기" }),
+  ).toHaveAttribute("href", "/executions/77");
+  await expect(marks.nth(2).getByRole("link")).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+});
+
 test("제안을 열어 받아들이면 목록과 머리의 미처리 수가 함께 갱신된다", async ({
   page,
 }) => {
