@@ -133,6 +133,9 @@ public class PendingMessageService {
             }
             return appended;
         });
+        if (resume != null) {
+            return afterResumeQueued(conversation, changed);
+        }
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
         if (steeringId.get() != null) {
             steer.steer(conversation, steeringId.get(), text, user.id());
@@ -140,6 +143,23 @@ public class PendingMessageService {
         dispatcher.tryNext(conversation.id());
         // 다시 읽은 줄에서는 그 글이 이미 다음 turn 으로 빠졌을 수 있다. 화면이 방금 보낸 글을 놓치지 않게 따로 담는다.
         return queueOf(conversation.id()).withAdded(changed.items().getLast());
+    }
+
+
+    /**
+     * [이어 하기] 글을 넣은 뒤의 일이다. 글은 이미 줄에 들어갔으므로 여기서 실패해도 오류로 올리지 않는다. 올리면 부른 쪽이 넣기 전 실패로 보고 다시 누르게 해 같은 글이
+     * 두 번 간다(resume-yesterday 설계 「다시 시키기(PR2)」 6번).
+     */
+    private PendingQueue afterResumeQueued(Conversation conversation, PendingMessages changed) {
+        PendingMessage added = changed.items().getLast();
+        try {
+            hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
+            dispatcher.tryNext(conversation.id());
+            return queueOf(conversation.id()).withAdded(added);
+        } catch (RuntimeException ex) {
+            log.warn("이어 하기 글을 넣은 뒤 보내기를 시작하지 못했다 conversationId={} kind={}", conversation.id(), ex.getClass().getSimpleName());
+            return PendingQueue.of(changed).withAdded(added);
+        }
     }
 
 

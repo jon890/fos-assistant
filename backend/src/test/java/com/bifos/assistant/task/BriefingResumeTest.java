@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 
@@ -13,14 +15,18 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
+import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -122,6 +128,9 @@ class BriefingResumeTest {
 
     @Autowired
     StoppedWorkRelease releases;
+
+    @Autowired
+    ConversationEventHub hub;
 
     @Autowired
     BriefingStops briefingStops;
@@ -275,6 +284,8 @@ class BriefingResumeTest {
 
         assertCode(() -> resume.resume(owner, work.answerId(), "r1"), ErrorCode.INTERNAL_ERROR);
         assertThat(item().resumedAt()).isNull();
+        assertThat(item().released()).as("놓지 못한 넘기기는 놓은 것으로 적지 않는다").isEmpty();
+        assertThat(outcome(work.handoff())).isNull();
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).extracting(ChatMessage::content).contains("멈춘 일을 이어 가지 못했어요. 다시 눌러 주세요");
 
         reset(releases);
@@ -283,6 +294,70 @@ class BriefingResumeTest {
         }
         assertCode(() -> resume.resume(owner, work.answerId(), "r1"), ErrorCode.PENDING_QUEUE_FULL);
         assertThat(item().resumedAt()).isNull();
+        assertThat(item().released()).as("넣기 전에 실패해도 닫은 넘기기는 남긴다").containsExactly("action:" + work.handoff());
+        assertThat(outcome(work.handoff())).isEqualTo("UNAVAILABLE");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업 그만두기를 거절당하면 넘기기를 연 채 표시를 비우고, 다시 누르면 그 넘기기를 닫고 다시 시킨다")
+    void refusedReleaseRetriesHandoff() {
+        Work work = login();
+        doReturn(StopReleaseResult.APPROVED_RUNNING).when(releases).release(any(), any());
+        try {
+            assertThat(resume.resume(owner, work.answerId(), "r1").outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
+        } finally {
+            reset(releases);
+        }
+        assertThat(item().resumedAt()).isNull();
+        assertThat(item().released()).isEmpty();
+        assertThat(outcome(work.handoff())).isNull();
+        assertThat(userTexts()).containsExactly(QUESTION);
+
+        assertThat(resume.resume(owner, work.answerId(), "r1").outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        awaitIdle();
+
+        assertThat(outcome(work.handoff())).isEqualTo("UNAVAILABLE");
+        assertThat(item().released()).containsExactly("action:" + work.handoff());
+        assertThat(userTexts()).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("글을 대기 줄에 넣은 뒤 보내기를 알리다 실패해도 표시를 두고 다시 시켰다고 답하며 실패 알림 줄을 남기지 않는다")
+    void failureAfterQueuedKeepsMark() {
+        Work work = login();
+        PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
+        doThrow(new IllegalStateException("알리기 실패")).when(hub).publish(any(), argThat(event -> event != null && "pending".equals(event.type())));
+        ResumeAnswer answer;
+        try {
+            answer = resume.resume(owner, work.answerId(), "r1");
+        } finally {
+            reset(hub);
+        }
+
+        assertThat(answer.outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        assertThat(answer.queue().added().content()).contains("멈춘 일 이어서 해 줘");
+        assertThat(item().resumedAt()).isNotNull();
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).extracting(ChatMessage::content)
+            .doesNotContain("멈춘 일을 이어 가지 못했어요. 다시 눌러 주세요");
+    }
+
+
+    @Test
+    @DisplayName("멈춘 일의 질문이 이어 하기로 보낸 글이면 다시 시키는 글에 그 질문 이름을 겹쳐 넣지 않는다")
+    void resentQuestionDropsName() {
+        AgentExecution turn = turn(yesterday);
+        ChatMessage resent = messages.save(ChatMessage.fromUser(room.id(), owner.id(), "그저께 \"두유 주문해 줘\" 하다 선택 카드에서 멈춘 일 이어서 해 줘",
+            yesterday).withSentParts(new SentParts(List.of(new SentParts.Part(1L, 10, yesterday, null, new ResumeRef(1L, "r1"))))));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", resent.id(), turn.id());
+        UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+        Long answerId = briefing("action:" + handoff, executions.findById(turn.id()).orElseThrow());
+
+        assertThat(resume.resume(owner, answerId, "r1").outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        awaitIdle();
+
+        assertThat(userTexts().getLast()).isEqualTo("어제 naver-shopping 로그인에서 멈춘 일 이어서 해 줘");
     }
 
 

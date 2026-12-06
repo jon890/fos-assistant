@@ -246,7 +246,7 @@ public class BriefingResumeJudge {
             return new ResumeTarget("ask", null, Long.valueOf(key.substring(ASK.length())), revisit.askIndex(), revisit.conversationId(),
                 defaultChat);
         }
-        return new ResumeTarget("question", null, null, null, revisit.conversationId(), defaultChat);
+        return new ResumeTarget("question", key.substring(QUESTION.length()), null, null, revisit.conversationId(), defaultChat);
     }
 
 

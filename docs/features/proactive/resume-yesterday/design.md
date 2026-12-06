@@ -226,22 +226,22 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 | 지운 대화의 멈춤 | | | 그만둠 |
 | 항목의 `released` 에 든 멈춤 | | 늘(그 닫힘과 그만둠은 다시 시키려고 이 기능이 한 것이다) | |
 
-`LIVE` 의 답은 `{ outcome, conversationId(공개 번호), defaultChat, target }` 이고 `target` 은 `{ kind: "approval" | "handoff" | "ask" | "question", id, messageId, askIndex }` 가운데 그 종류의 칸이다. 승인 결정은 하지 않는다. 승인은 그 카드의 단추로만 한다(스펙 REQ6).
+`LIVE` 의 답은 `{ outcome, conversationId(공개 번호), defaultChat, target }` 이고 `target` 은 `{ kind: "approval" | "handoff" | "ask" | "question", id, messageId, askIndex }` 가운데 그 종류의 칸이다. 질문 카드의 `id` 는 `question:` 열쇠 뒤의 번호다. 승인 결정은 하지 않는다. 승인은 그 카드의 단추로만 한다(스펙 REQ6).
 잠금 밖에서 판정한 뒤 누르기 전까지 상태가 바뀌는 경우(그사이 로그인을 마쳤다)는 다음 누름이 다시 판정한다.
 
 ### 다시 시키기(PR2)
 
 다시 시키는 글은 지금 지난 선택 카드의 답처럼 기본 대화의 대기 줄(`PendingMessageService.enqueue`)로 보낸다. 대기 줄은 저장한 뒤 도는 turn 이 없으면 곧바로 보내고, 있으면 대기 말풍선으로 두었다가 그 답이 끝난 뒤 보낸다(DECISION9). 그래서 비서가 답하는 중에 눌러도 다른 카드 단추와 똑같이 움직인다.
 
-1. 짧은 트랜잭션에서 브리핑 줄을 잠근다(`select ... for update`). `resumedAt` 이 있으면 `ALREADY_RUNNING` 이다. 멈춤의 DB 상태(승인 상태, 넘기기 닫힘, 선택 카드 답함)를 다시 읽어 풀렸으면 그 까닭으로 답한다. 아니면 `resumedAt` 과 2번에서 닫거나 그만둘 멈춤의 열쇠(`released`)를 적고 커밋한다. `resume_items` 는 엔티티 저장이 아니라 그 줄의 이 칸만 바꾸는 전용 `UPDATE` 로 적는다(아래 "짚은 일 기록")
+1. 짧은 트랜잭션에서 브리핑 줄을 잠근다(`select ... for update`). `resumedAt` 이 있으면 `ALREADY_RUNNING` 이다. 멈춤의 DB 상태(승인 상태, 넘기기 닫힘, 선택 카드 답함)를 다시 읽어 풀렸으면 그 까닭으로 답한다. 아니면 `resumedAt` 을 적고 커밋한다. 2번에서 닫거나 그만두는 데 성공한 멈춤의 열쇠(`released`)는 성공한 뒤 같은 잠금과 전용 `UPDATE` 로 더한다. 놓지 못한 열쇠는 적지 않아 다시 누르면 그 넘기기를 다시 닫으려 한다. `resume_items` 는 엔티티 저장이 아니라 그 줄의 이 칸만 바꾸는 전용 `UPDATE` 로 적는다(아래 "짚은 일 기록")
 2. 풀리지 않은 열린 넘기기를 닫는다. 다시 시킨 turn 이 같은 사이트의 로그인을 만나면 옛 카드를 다시 펼치지 않고 새 카드를 만들어, 다음 날 새 멈춤으로 짚히게 한다(스펙 REQ3, DECISION18)
    - 맡긴 일 카드와 바로 부른 turn 의 넘기기는 `UNAVAILABLE` 로 닫는다(`handoffs.close` 의 조건부 update). 지금 "다 했어요" 를 탭이 사라진 뒤 누른 것과 같아, 맡긴 일 카드는 실패로 바뀐다(`TaskCardStates`). 그 카드를 이어 갈 실행은 없다
    - 하위 작업 실행의 넘기기는 닫지 않고 그 하위 작업을 그만둔다(`subtasks.stopSubtask`, 넘기기 카드의 "그만할래요" 와 같은 길). `UNAVAILABLE` 로 닫으면 하위 작업이 "마무리하라" 는 입력으로 깨어나 원래 대화에서 같은 일을 마무리하고, 기본 대화의 새 turn 과 같은 일을 두 번 하게 된다(`ConnectorSubtaskWaits`). 그 일 카드의 그 하위 작업은 그만둠으로 보인다
    - 그만두기가 `APPROVED_RUNNING`(승인한 실행이 도는 중)이면 `resumedAt` 을 비우고 `ALREADY_RUNNING` 으로 답한다
-3. 글을 만든다. `<날> "<내 질문 이름>" 하다 <멈춘 자리>에서 멈춘 일 이어서 해 줘`. 내 질문 이름이 없으면 `<날> <멈춘 자리>에서 멈춘 일 이어서 해 줘` 다. 날은 서비스 시간대의 날짜 차이로 "어제", "그저께", 그 밖은 "12월 2일에" 다. 멈춘 자리는 위 "일 하나로 묶기" 표의 다시 시키는 글 칸이다. 일 이름과 선택 카드 이름표처럼 모델이 쓴 값은 글에 넣지 않고 "멈춘 일 기록 구역" 에 `ExternalData` 로 넣는다(DECISION12)
+3. 글을 만든다. `<날> "<내 질문 이름>" 하다 <멈춘 자리>에서 멈춘 일 이어서 해 줘`. 내 질문 이름이 없거나 그 질문이 [이어 하기] 로 보낸 글이면(이름이 겹치지 않게) `<날> <멈춘 자리>에서 멈춘 일 이어서 해 줘` 다. 날은 서비스 시간대의 날짜 차이로 "어제", "그저께", 그 밖은 "12월 2일에" 다. 멈춘 자리는 위 "일 하나로 묶기" 표의 다시 시키는 글 칸이다. 일 이름과 선택 카드 이름표처럼 모델이 쓴 값은 글에 넣지 않고 "멈춘 일 기록 구역" 에 `ExternalData` 로 넣는다(DECISION12)
 4. 그 글을 기본 대화의 대기 줄에 넣는다. 대기 글에 `replyMessageId` 처럼 `resume`(브리핑 답 메시지 번호와 항목 번호) 칸을 더한다. 끼워 넣기(steer)는 하지 않는다. 답은 `RESUMED` 와 바뀐 대기 줄이다
 5. 대기 줄이 그 글을 보내면 지금처럼 사용자 메시지로 저장하고 turn 을 돈다. 사람이 보낸 질문이라 `question_message_id` 가 차고, 그 turn 에서 생긴 카드는 새 멈춤이다. 보내는 turn 의 대기 글에 `resume` 이 있으면 아래 "멈춘 일 기록 구역" 을 turn 입력에 더한다. 기록은 보낼 때 만든다. `chat` 이 위층(`task`)을 부르지 않도록 `chat.reply.application.port` 에 기록을 받는 포트(`ResumeRecords`)를 두고 `task` 가 구현한다(`orchestration` 의 `SubtaskWaits` 를 `connector` 가 구현하는 것과 같은 꼴). 여러 대기 글을 한 turn 으로 합치면 `resume` 이 있는 글마다 기록을 넣는다
-6. 대기 줄에 넣기 전(2번의 닫기와 그만두기)에 실패하면 `resumedAt` 을 비우고 기본 대화에 "멈춘 일을 이어 가지 못했어요. 다시 눌러 주세요" 알림 줄을 남긴다. 대기 줄이 가득 차면(`PENDING_QUEUE_FULL`) `resumedAt` 을 비우고 그 오류를 그대로 돌려준다
+6. 대기 줄에 넣기 전(2번의 닫기와 그만두기)에 실패하면 `resumedAt` 을 비우고 기본 대화에 "멈춘 일을 이어 가지 못했어요. 다시 눌러 주세요" 알림 줄을 남긴다. 대기 줄이 가득 차면(`PENDING_QUEUE_FULL`) `resumedAt` 을 비우고 그 오류를 그대로 돌려준다. 글을 넣은 뒤 보내기를 시작하다 실패하면 글은 이미 줄에 있으므로 표시를 두고 `RESUMED` 로 답한다
 7. 사용자가 대기 말풍선을 취소하면 `chat` 이 그 `resume` 을 담은 사건을 내고 `task` 가 받아 `resumedAt` 을 비운다. `released` 는 남겨 다음 누름이 그 멈춤을 다시 시킬 것으로 센다. 6번의 실패와 대기 줄이 가득 찬 경우도 같다. 다시 누를 수 있다.
    사용자가 답을 멈춰 대기 줄이 멈추면(`ChatTurnStopper`) 다시 시키는 글도 대기 말풍선으로 남는다. 다른 카드 단추의 답과 같은 동작이고, plan 이 그때의 화면 문구를 확인한다. 메시지를 저장한 뒤의 turn 실패는 지금 turn 실패처럼 대화에 남고 표시는 그대로다
 
