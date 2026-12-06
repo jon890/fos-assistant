@@ -315,8 +315,7 @@ public class BrowserLogins {
 
 
     /**
-     * 카드가 닫혔다. 사람이 「로그인을 마쳤어요」 로 닫았고 휴대폰 승인을 기다리던 로그인이면 끝난 것으로 보고 저장한다. 넣은 칸을 비우고 로그인
-     * 탭을 닫은 뒤 잠금을 놓는다. 기록이 없으면 아무것도 하지 않는다. 진행 중인 요청이 있으면 끝나기를 기다린다.
+     * 진행 중인 요청이 끝나면 칸을 비우고 탭을 닫은 뒤 잠금을 놓는다. 사람이 휴대폰 승인 대기에서 「로그인을 마쳤어요」로 닫으면 저장한다.
      *
      * @param done 사람이 끝냈다고 닫았는가
      */
@@ -431,6 +430,9 @@ public class BrowserLogins {
         }
         // 닫지 못했거나 찾지 못한 간편 로그인 팝업이 남았으면 다음 점검에서 함께 다시 닫는다
         if (gone && (entry.provider == null || (entry.provider.popups.isEmpty() && !entry.provider.lateUnchecked))) {
+            if (entry.provider != null && entry.provider.account != null) {
+                entry.provider.account.release().close();
+            }
             entry.tab.release().close();
         } else {
             unclosed.add(entry);

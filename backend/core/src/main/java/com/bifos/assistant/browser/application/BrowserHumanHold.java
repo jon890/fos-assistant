@@ -39,6 +39,7 @@ public class BrowserHumanHold {
     private final BrowserAgentTabs agentTabs;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
+    private final BrowserLoginHold loginHold;
     /** 브라우저마다 열린 중계 연결을 닫는 함수다. */
     private final Map<Long, Set<Runnable>> relays = new ConcurrentHashMap<>();
     /** 사용자마다 회수한 대화의 공개 번호다. 대화 밖에서 회수했으면 없다. */
@@ -53,6 +54,14 @@ public class BrowserHumanHold {
      * 도는 중이면 {@code BROWSER_APPROVAL_RUNNING}
      */
     public void takeOver(Long userId, String origin) {
+        loginHold.exclusive(userId, () -> {
+            takeOverExclusive(userId, origin);
+            return null;
+        });
+    }
+
+
+    private void takeOverExclusive(Long userId, String origin) {
         UserBrowser browser = owned(userId);
         if (heldNow(browser)) {
             return;

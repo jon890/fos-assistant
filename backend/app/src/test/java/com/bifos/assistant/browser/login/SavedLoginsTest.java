@@ -3,8 +3,12 @@ package com.bifos.assistant.browser.login;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.UserBrowserPurge;
+import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.login.application.BrowserSiteCookies;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -70,6 +74,18 @@ class SavedLoginsTest {
 
     @Autowired
     SavedLoginWorkLogs workLogs;
+
+    @Autowired
+    UserBrowserRepository browsers;
+
+    @Autowired
+    BrowserRuntime runtime;
+
+    @Autowired
+    BrowserLoginHold loginHold;
+
+    @Autowired
+    BrowserSiteCookies cookies;
 
     @Autowired
     BrowserSavedLoginRepository repository;
@@ -207,9 +223,10 @@ class SavedLoginsTest {
     void refusesWithoutEncryptionOrSetting() {
         Long owner = user();
         SavedLogins off = new SavedLogins(
-            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs);
+            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs, browsers, runtime, loginHold, cookies);
         SavedLogins noKek = new SavedLogins(
-            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs);
+            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            browsers, runtime, loginHold, cookies);
 
         assertThat(off.available()).isFalse();
         assertThat(off.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
@@ -226,7 +243,8 @@ class SavedLoginsTest {
     void keyFailureLeavesNoRowAndListStillWorks() {
         Long owner = user();
         SavedLogins brokenKey = new SavedLogins(
-            new SavedLoginProperties(true), new BrokenKeyCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs);
+            new SavedLoginProperties(true), new BrokenKeyCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            browsers, runtime, loginHold, cookies);
         assertThat(brokenKey.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
             .isEqualTo(SaveOutcome.UNAVAILABLE);
         assertThat(repository.findByUserIdOrderBySiteAsc(owner)).isEmpty();
@@ -234,7 +252,8 @@ class SavedLoginsTest {
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
         savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials(USERNAME, PASSWORD));
         SavedLogins noKek = new SavedLogins(
-            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs);
+            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            browsers, runtime, loginHold, cookies);
         SavedLoginList list = noKek.list(owner);
         assertThat(list.available()).isFalse();
         assertThat(list.items()).extracting(SavedLoginList.Item::username).containsOnly("");

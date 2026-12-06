@@ -1,0 +1,86 @@
+package com.bifos.assistant.browser.login.application;
+
+import com.bifos.assistant.browser.domain.CdpConnection;
+import com.bifos.assistant.browser.domain.CdpConnector;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+
+/** 사용자의 Chrome 프로필에서 그 사이트의 쿠키를 지운다. 쿠키 값은 저장하거나 기록하지 않는다. */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class BrowserSiteCookies {
+
+    private final CdpConnector connector;
+
+
+    void clear(URI endpoint, String site) {
+        try (CdpConnection browser = connector.connectBrowser(endpoint, event -> {
+        }, () -> {
+        })) {
+            List<Map<String, Object>> matching = cookies(browser, site);
+            if (!matching.isEmpty()) {
+                delete(endpoint, browser, matching);
+            }
+        }
+    }
+
+
+    private static List<Map<String, Object>> cookies(CdpConnection browser, String site) {
+        JsonNode cookies = browser.send("Storage.getCookies", Map.of()).join().path("cookies");
+        if (!cookies.isArray()) {
+            throw new IllegalStateException("CDP did not return cookies");
+        }
+        List<Map<String, Object>> matching = new ArrayList<>();
+        for (JsonNode cookie : cookies) {
+            if (!LoginSites.cookieDomain(site, cookie.path("domain").asString(""))) {
+                continue;
+            }
+            Map<String, Object> params = new HashMap<>(Map.of(
+                "name", cookie.required("name").asString(),
+                "domain", cookie.required("domain").asString(),
+                "path", cookie.required("path").asString()));
+            if (cookie.path("partitionKeyOpaque").asBoolean(false)) {
+                throw new IllegalStateException("CDP cannot identify the cookie partition for deletion");
+            }
+            if (cookie.hasNonNull("partitionKey")) {
+                params.put("partitionKey", cookie.get("partitionKey"));
+            }
+            matching.add(params);
+        }
+        return matching;
+    }
+
+
+    /** 목록을 읽은 기본 프로필에 빈 탭을 열어 삭제 명령을 보낸다. 다른 프로필의 탭은 쓰지 않는다. */
+    private void delete(URI endpoint, CdpConnection browser, List<Map<String, Object>> matching) {
+        String targetId = browser.send("Target.createTarget", Map.of("url", "about:blank", "background", true)).join()
+            .required("targetId").asString();
+        try (CdpConnection tab = connector.connect(endpoint, targetId, event -> {
+        }, () -> {
+        })) {
+            for (Map<String, Object> params : matching) {
+                tab.send("Network.deleteCookies", params).join();
+            }
+        } finally {
+            closeTemporaryTab(browser, targetId);
+        }
+    }
+
+
+    private static void closeTemporaryTab(CdpConnection browser, String targetId) {
+        try {
+            browser.send("Target.closeTarget", Map.of("targetId", targetId)).join();
+        } catch (RuntimeException ex) {
+            log.warn("쿠키를 지우려고 연 빈 탭을 닫지 못했다 kind={}", ex.getClass().getSimpleName());
+        }
+    }
+}

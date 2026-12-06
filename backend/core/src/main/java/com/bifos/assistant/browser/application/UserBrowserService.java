@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
+import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -67,6 +68,8 @@ public class UserBrowserService {
     private final ReentrantLock startLock = new ReentrantLock();
     private final BrowserActivityTracker activity;
     private final BrowserHumanHold holds;
+    private final BrowserLoginHold loginHold;
+    private final BrowserStartupCookies startupCookies;
     /** 중계가 다른 전이를 기다리는 동안 쉬는 함수다. 시험이 바꿔 끼워 그 사이에 줄을 바꾼다. */
     Consumer<Duration> sleeper = UserBrowserService::sleep;
 
@@ -308,10 +311,9 @@ public class UserBrowserService {
             removeLeftovers(browser.profileKey());
             containerId = runtime.create(browser.profileKey());
             runtime.start(containerId);
-            Optional<String> notReady = awaitReady(browser.id(), containerId);
+            Optional<String> notReady = awaitReady(browser, containerId);
             if (notReady.isEmpty()) {
-                browser.markRunning(containerId, clock.instant());
-                return UserBrowserSnapshot.of(save(browser));
+                return UserBrowserSnapshot.of(browser);
             }
             failure = notReady.get();
         } catch (ApiException ex) {
@@ -331,12 +333,7 @@ public class UserBrowserService {
     }
 
 
-    /**
-     * 프로필은 한 번에 한 컨테이너만 쓴다. 그 키의 남은 컨테이너를 만들기 전에 지운다.
-     *
-     * <p>이미지는 시작할 때 Chrome 의 프로필 잠금 파일을 지운다. 남은 컨테이너가 돌고 있으면 두 Chrome 이 한 프로필을 함께 쓰게 된다. 실패한
-     * 켜기에서 지우지 못한 컨테이너는 번호 없이 남아 상태 맞추기가 지울 때까지 돈다. 지우지 못하면 켜기를 멈춘다.
-     */
+    /** 두 Chrome 이 같은 프로필을 쓰지 않도록 남은 컨테이너를 먼저 지운다. 지우지 못하면 켜기를 멈춘다. */
     private void removeLeftovers(String profileKey) {
         for (RuntimeContainer container : runtime.list()) {
             if (profileKey.equals(container.profileKey())) {
@@ -346,20 +343,24 @@ public class UserBrowserService {
     }
 
 
-    /** CDP 가 답하면 비어 있고, 답하지 않으면 실패 코드다. 컨테이너가 끝났으면 시간을 다 기다리지 않는다. */
-    private Optional<String> awaitReady(Long browserId, String containerId) {
+    /** CDP 가 답하면 대기 쿠키를 지우고 브라우저를 열어 준다. 컨테이너가 끝났으면 시간을 다 기다리지 않는다. */
+    private Optional<String> awaitReady(UserBrowser browser, String containerId) {
         Instant deadline = clock.instant().plus(properties.current().startTimeout());
         while (true) {
             Optional<URI> address = runtime.cdpAddress(containerId);
             if (address.isPresent() && cdp.ready(address.get())) {
-                return Optional.empty();
+                return loginHold.exclusive(browser.userId(), () -> {
+                    startupCookies.clearPending(browser.userId(), address.get());
+                    browser.markRunning(containerId, clock.instant());
+                    save(browser);
+                    return Optional.empty();
+                });
             }
             if (address.isEmpty()) {
                 // 끝난 컨테이너는 망 주소가 비어 있다. 종료 코드만 남기고 Chrome 의 출력은 남기지 않는다
                 OptionalInt exit = runtime.exitCode(containerId);
                 if (exit.isPresent()) {
-                    log.warn(
-                        "user browser container exited during start id={} exitCode={}", browserId, exit.getAsInt());
+                    log.warn("user browser container exited during start id={} exitCode={}", browser.id(), exit.getAsInt());
                     return Optional.of(START_EXITED);
                 }
             }
@@ -379,8 +380,10 @@ public class UserBrowserService {
         // 화면이 먼저 닫혀야 멈춘 브라우저에 붙은 화면이 남지 않는다
         screens.close(browser.id());
         activity.clear(browser.userId());
-        browser.beginStop(clock.instant());
-        UserBrowser stopping = save(browser);
+        UserBrowser stopping = loginHold.exclusive(browser.userId(), () -> {
+            browser.beginStop(clock.instant());
+            return save(browser);
+        });
         try {
             if (stopping.containerId() != null) {
                 runtime.stop(stopping.containerId());

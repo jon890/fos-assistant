@@ -7,7 +7,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.login.application.BrowserSiteCookies;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -60,6 +64,18 @@ class SavedLoginControllerTest {
 
     @Autowired
     SavedLoginWorkLogs workLogs;
+
+    @Autowired
+    UserBrowserRepository browsers;
+
+    @Autowired
+    BrowserRuntime runtime;
+
+    @Autowired
+    BrowserLoginHold loginHold;
+
+    @Autowired
+    BrowserSiteCookies cookies;
 
     @Autowired
     BrowserSavedLoginRepository repository;
@@ -229,7 +245,8 @@ class SavedLoginControllerTest {
         save(owner, "naver.com", "nid.naver.com", "kid-id");
         signIn(owner);
         MockMvc mvc = mvc(new SavedLogins(
-            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs));
+            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), workLogs,
+            browsers, runtime, loginHold, cookies));
 
         mvc.perform(get("/api/v1/browser/saved-logins"))
             .andExpect(status().isOk())

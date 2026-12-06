@@ -73,6 +73,9 @@ public class BrowserSavedLogin {
     @Column(name = "login_method", length = 1000)
     private String loginMethod;
 
+    @Column(name = "cookie_clear_pending", nullable = false)
+    private boolean cookieClearPending;
+
     @Column(name = "history", nullable = false, columnDefinition = "MEDIUMTEXT")
     private String history;
 
@@ -142,6 +145,11 @@ public class BrowserSavedLogin {
     /** 로그인 방식을 지운다. 다음 로그인에 다시 선택지가 보인다. */
     public void clearMethod() {
         this.loginMethod = null;
+    }
+
+
+    public void changeCookieClearPending(boolean pending) {
+        this.cookieClearPending = pending;
     }
 
 
