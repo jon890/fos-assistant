@@ -229,7 +229,7 @@ function checks(logDir: string, fast: boolean, all: boolean, skipBrowser: boolea
   };
 
   function checkPurgeClassification(): void {
-    const inputs = ["backend/src/main/resources/db/migration/", "backend/src/main/java/db/migration/", "backend/src/test/resources/purge/"];
+    const inputs = ["backend/core/src/main/resources/db/migration/", "backend/core/src/main/java/db/migration/", "backend/core/src/testFixtures/resources/purge/"];
     const base = capture("git", ["-C", ROOT, "merge-base", "origin/main", "HEAD"]);
     if (base.status === 0) {
       const changed = capture("git", ["-C", ROOT, "diff", "--name-only", base.stdout.trim(), "--", ...inputs]);

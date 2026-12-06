@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - **decision-type**: `architecture`
 - Date: 2026-12-02
-- **현재 규칙의 원본**: 순서는 [`TopLevelPackageOrder.java`](../../src/test/java/com/bifos/assistant/architecture/TopLevelPackageOrder.java) 가, 까닭과 예외는 [rule-3](../../../docs/code-rules/rule-3.md) 과 [rule-4](../../../docs/code-rules/rule-4.md) 가, 패키지마다 자리를 둔 까닭은 [`backend/docs/code-architecture.md`](../code-architecture.md) 의 "최상위 패키지의 층 순서" 가 갖는다
+- **현재 규칙의 원본**: 순서는 [`TopLevelPackageOrder.java`](../../app/src/test/java/com/bifos/assistant/architecture/TopLevelPackageOrder.java) 가, 까닭과 예외는 [rule-3](../../../docs/code-rules/rule-3.md) 과 [rule-4](../../../docs/code-rules/rule-4.md) 가, 패키지마다 자리를 둔 까닭은 [`backend/docs/code-architecture.md`](../code-architecture.md) 의 "최상위 패키지의 층 순서" 가 갖는다
 - **결정**: backend 의 최상위 패키지를 아래에서 위로 한 방향 순서에 둔다. 위 패키지는 아래 패키지를 쓰고, 아래 패키지는 위 패키지를 import 하지 않는다. `shared` 는 이 순서 밖이고 어느 도메인 패키지도 쓰지 않는다. 순서를 거꾸로 가는 의존은 타입을 아래로 옮기기, 아래 패키지에 port 를 두고 위 패키지가 구현하기, 조율을 위 패키지의 서비스로 옮기기 가운데 하나로 끊는다
 - **옮겨 온 곳**: [ADR-068](archive/ADR-068-최상위-패키지는-한-방향-층-순서를-따르고-거꾸로-가는-의존은-port-나-이동으로-끊는다.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록은 원본에 남는다
 

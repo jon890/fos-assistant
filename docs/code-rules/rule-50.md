@@ -2,7 +2,7 @@
 
 엔티티와 Flyway를 같이 바꾸고 적용된 마이그레이션은 수정하지 않는다.
 
-검사: [MySQL 마이그레이션](../../backend/src/test/java/com/bifos/assistant/MysqlMigrationTest.java), [적용 파일 불변](../../test/repo/migration-immutable.test.ts), [마이그레이션 버전](../../scripts/checks/check-migration-versions.mjs), [리뷰](../../AGENTS.md)
+검사: [MySQL 마이그레이션](../../backend/app/src/test/java/com/bifos/assistant/MysqlMigrationTest.java), [적용 파일 불변](../../test/repo/migration-immutable.test.ts), [마이그레이션 버전](../../scripts/checks/check-migration-versions.mjs), [리뷰](../../AGENTS.md)
 
 ## 까닭
 
@@ -17,7 +17,7 @@ Lob 문자열의 길이는 columnDefinition으로 정한다.
 
 ## 이 저장소의 사례
 
-[MysqlMigrationTest.java](../../backend/src/test/java/com/bifos/assistant/MysqlMigrationTest.java)에서 확인한다.
+[MysqlMigrationTest.java](../../backend/app/src/test/java/com/bifos/assistant/MysqlMigrationTest.java)에서 확인한다.
 MysqlMigrationTest가 Flyway 스키마와 엔티티를 실제 MySQL에서 대조한다.
 
 책임과 실행 절차는 [data-schema.md](../../backend/docs/data-schema.md)에서 이어 읽는다.

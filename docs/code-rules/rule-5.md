@@ -2,7 +2,7 @@
 
 기능 안의 층은 허용된 방향으로만 의존한다.
 
-검사: [LAYER_DIRECTION](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [LAYER_DIRECTION](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -16,7 +16,7 @@ infra는 port와 dto를 쓸 수 있고 application의 빈은 쓰지 않는다. �
 
 ## 이 저장소의 사례
 
-[AgentAdminService.java](../../backend/src/main/java/com/bifos/assistant/admin/agent/application/AgentAdminService.java)에서 확인한다.
+[AgentAdminService.java](../../backend/admin/src/main/java/com/bifos/assistant/admin/agent/application/AgentAdminService.java)에서 확인한다.
 AgentAdminService가 관리자 업무의 서비스 경계를 맡고 컨트롤러가 이를 호출한다.
 
 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)에서 이어 읽는다.

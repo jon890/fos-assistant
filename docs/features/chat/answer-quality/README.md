@@ -4,7 +4,7 @@
 
 최신 정보를 검색해 확인하고 출처를 붙여 답하게 하는 지침과, 답변 품질을 운영에서 재는 평가를 다룬다.
 
-covers: `backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/src/main/resources/quality/bundles/answer-quality.json`
+covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/core/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/core/src/main/resources/quality/bundles/answer-quality.json`
 
 요구와 결정은 스펙 [`answer-quality/spec.md`](spec.md), 구조는 설계 [`answer-quality/design.md`](design.md)가 갖는다.
 지금은 지침과 평가까지 들어갔다. 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하기로 했다. 출처 문항이 기준에 아직 모자라 PR1 은 끝나지 않았고, 「깊이 조사」 와 조사 진행 표시, 맥락과 기억은 뒤 PR 이 한다.
@@ -103,8 +103,8 @@ Control Plane 의 평가 실행기가 평가 전용 사용자로 돌리고 판�
 
 | 묶음 | 갖는 것 |
 | --- | --- |
-| `backend/src/main/resources/quality/bundles/answer-quality.json` | 「답변 품질」 묶음. 문항마다 범주(`tag`), 보낼 차례, 통과를 보는 방식(`expect.check`), 사람 비교 대상인지(`keepConversation`) |
-| `backend/src/main/resources/quality/bundles/answer-hard.json` | 「어려운 답변」 묶음. 여러 단계 조사, 조건이 많은 계획, 변화 추적, 모호한 질문, 맡기기, 긴 답 구조를 묻고 모든 문항이 사람 비교다 |
+| `backend/core/src/main/resources/quality/bundles/answer-quality.json` | "답변 품질" 묶음. 문항마다 범주(`tag`), 보낼 차례, 통과를 보는 방식(`expect.check`), 사람 비교 대상인지(`keepConversation`) |
+| `backend/core/src/main/resources/quality/bundles/answer-hard.json` | "어려운 답변" 묶음. 여러 단계 조사, 조건이 많은 계획, 변화 추적, 모호한 질문, 맡기기, 긴 답 구조를 묻고 모든 문항이 사람 비교다 |
 
 판정 규칙은 `AnswerQualityJudge` 이고 네트워크를 쓰지 않는 순수 함수다. `AnswerQualityJudgeTest` 가 검사한다. 범주와 사람 비교 문항의 고른 배치는 `test/repo/quality-bundles.test.ts` 가 본다.
 문항은 개인 사정이 없는 일반 질문이다. 날짜에 따라 정답이 바뀌므로 정답 글자를 심지 않는다.

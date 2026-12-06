@@ -2,7 +2,7 @@
 
 실행 중 설정 record는 LiveProperties로 읽는다.
 
-검사: [LIVE_SETTINGS_ONLY_THROUGH_LIVE_PROPERTIES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [LIVE_SETTINGS_ONLY_THROUGH_LIVE_PROPERTIES](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -15,5 +15,5 @@ LivePropertiesConfig와 기동 때 설정을 견주는 ProactiveCheckProperties�
 
 ## 이 저장소의 사례
 
-[LivePropertiesConfig.java](../../backend/src/main/java/com/bifos/assistant/LivePropertiesConfig.java)에서 확인한다.
+[LivePropertiesConfig.java](../../backend/core/src/main/java/com/bifos/assistant/LivePropertiesConfig.java)에서 확인한다.
 LivePropertiesConfig가 실행 중 바뀔 설정 record를 LiveProperties로 제공한다.

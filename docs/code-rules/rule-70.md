@@ -2,7 +2,7 @@
 
 application 직하에는 Spring 빈만 둔다.
 
-검사: [APPLICATION_ROOT_HOLDS_ONLY_BEANS](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [APPLICATION_ROOT_HOLDS_ONLY_BEANS](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -16,7 +16,7 @@ application 직하에는 Spring 빈만 둔다.
 
 ## 이 저장소의 사례
 
-[PackageLayoutRulesTest.java](../../backend/src/test/java/com/bifos/assistant/architecture/PackageLayoutRulesTest.java)에서 확인한다.
+[PackageLayoutRulesTest.java](../../backend/app/src/test/java/com/bifos/assistant/architecture/PackageLayoutRulesTest.java)에서 확인한다.
 PackageLayoutRulesTest의 fixture가 통과하는 소스와 위반하는 소스, 옮길 곳을 알리는 메시지를 보인다.
 
 결정과 근거는 [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md)가, 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)가 갖는다.

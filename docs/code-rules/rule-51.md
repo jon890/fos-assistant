@@ -2,7 +2,7 @@
 
 저장소 쿼리는 실제 MySQL에서도 실행한다.
 
-검사: [MySQL 저장소 쿼리](../../backend/src/test/java/com/bifos/assistant/RepositoryQueryMysqlTest.java), [리뷰](../../AGENTS.md)
+검사: [MySQL 저장소 쿼리](../../backend/app/src/test/java/com/bifos/assistant/RepositoryQueryMysqlTest.java), [리뷰](../../AGENTS.md)
 
 ## 까닭
 
@@ -16,7 +16,7 @@ Specification·EntityManager·JdbcTemplate 등 동적 쿼리는 RepositoryQueryM
 
 ## 이 저장소의 사례
 
-[RepositoryQuerySweep.java](../../backend/src/test/java/com/bifos/assistant/testsupport/RepositoryQuerySweep.java)에서 확인한다.
+[RepositoryQuerySweep.java](../../backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/RepositoryQuerySweep.java)에서 확인한다.
 RepositoryQuerySweep는 저장소 메서드를 실행할 인자를 준비한다.
 
 책임과 실행 절차는 [data-schema.md](../../backend/docs/data-schema.md)에서 이어 읽는다.

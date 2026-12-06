@@ -20,7 +20,7 @@ test("web 단위 테스트만 바꾸면 품질 단계도 건너뛴다", () => {
 });
 
 test("backend 만 바꾸면 웹 단계를 건너뛰고 구조 규칙과 Gradle 품질 검사를 돈다", () => {
-  const plan = fastPlan(["backend/src/main/java/com/bifos/assistant/A.java"]);
+  const plan = fastPlan(["backend/core/src/main/java/com/bifos/assistant/A.java"]);
   assert.deepEqual({ web: plan.web, gradle: plan.gradle, quality: plan.quality }, { web: false, gradle: true, quality: true });
 });
 

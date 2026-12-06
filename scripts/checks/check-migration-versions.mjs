@@ -6,24 +6,36 @@ import { readdirSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { missingMigrationComments } from "./migration-comments.mjs";
 
-const directory = "backend/src/main/resources/db/migration";
+const directory = "backend/core/src/main/resources/db/migration";
+const legacyDirectory = "backend/src/main/resources/db/migration";
 const args = process.argv.slice(2);
 const checkComments = args.includes("--check-comments");
 const [base = "origin/main"] = args.filter((arg) => arg !== "--check-comments");
 
+function migrationRelative(file) {
+  const normalized = String(file).replaceAll("\\", "/");
+  const marker = "db/migration/";
+  const index = normalized.lastIndexOf(marker);
+  return index < 0 ? normalized : normalized.slice(index + marker.length);
+}
+
+function listed(revision, dir) {
+  return execFileSync("git", ["ls-tree", "-r", "--name-only", "-z", revision, "--", dir], {
+    encoding: "utf8",
+  }).split("\0").filter(Boolean);
+}
+
 try {
-  const existing = new Set(
-    execFileSync("git", ["ls-tree", "-r", "--name-only", "-z", base, "--", directory], {
-      encoding: "utf8",
-    }).split("\0"),
-  );
+  // 기준 커밋은 이동 전 경로를, 작업 트리는 core 경로를 쓴다. 비교 키는 db/migration 아래 상대 경로다.
+  const existing = new Set([...listed(base, directory), ...listed(base, legacyDirectory)].map(migrationRelative));
   const files = readdirSync(resolve(directory), { recursive: true })
-    .filter((name) => name.endsWith(".sql"))
-    .map((name) => `${directory}/${name}`);
+    .map((name) => String(name).replaceAll("\\", "/"))
+    .filter((name) => name.endsWith(".sql"));
   const versions = new Map();
   const errors = [];
   const latest = Date.now() + 24 * 60 * 60 * 1000;
-  for (const file of files) {
+  for (const relativeName of files) {
+    const file = `${directory}/${relativeName}`;
     const name = basename(file);
     const version = /^V(.+?)__/.exec(name)?.[1];
     if (version && /^\d+(?:[._]\d+)*$/.test(version)) {
@@ -34,7 +46,7 @@ try {
       if (versions.has(key)) errors.push(`버전 중복: ${versions.get(key)}, ${file}`);
       else versions.set(key, file);
     }
-    if (existing.has(file)) continue;
+    if (existing.has(relativeName)) continue;
     const match = /^V([1-9]\d{13})__.+\.sql$/.exec(name);
     if (!match) {
       errors.push(`새 파일은 V<YYYYMMDDHHMMSS>__<설명>.sql 형식이어야 한다: ${file}`);

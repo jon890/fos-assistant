@@ -4,7 +4,7 @@
 
 운영 Hermes 를 새 버전으로 올릴 때 Control Plane 과 Hermes 에 설치하는 plugin 이 함께 맞춰야 하는 계약을 다룬다.
 
-covers: `hermes/tests/hermes_contract.py`, `scripts/checks/check-hermes-contract.ts`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesSessionRuns.java`, `backend/src/main/java/com/bifos/assistant/usage/execution/application/LostRunRelease.java`
+covers: `hermes/tests/hermes_contract.py`, `scripts/checks/check-hermes-contract.ts`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesSessionRuns.java`, `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/LostRunRelease.java`
 
 지금 연동 기준 버전은 `hermes/tests/hermes_contract.py` 의 `HERMES_VERSION` 과 `HERMES_COMMIT` 이 갖는다.
 버전마다 달라지는 Hermes 의 동작은 [`hermes/docs/contract/upgrade.md`](../../../../hermes/docs/contract/upgrade.md#hermes-를-올릴-때) 의 "Hermes 를 올릴 때" 가 갖는다.
@@ -14,7 +14,7 @@ v0.23.2 로 올리는 변경의 요구와 결정은 스펙 [`hermes-upgrade/spec
 
 ## 현재 실행 조회
 
-Hermes 의 상태와 사건 이름은 `backend/src/main/java/com/bifos/assistant/hermes/infra/` 가 옮긴다. application 은 Hermes 문자열을 보지 않는다.
+Hermes 의 상태와 사건 이름은 `backend/core/src/main/java/com/bifos/assistant/hermes/infra/` 가 옮긴다. application 은 Hermes 문자열을 보지 않는다.
 
 - `queued` 는 도는 것으로, `unknown` 은 해제한 뒤 잃은 실행으로 읽는다. 잃은 turn 은 `REMOTE_RUN_LOST` 로 실패하고 화면 문구는 연결 실패와 같다
 - 조회에 없는 `error`, `pending_steer`, `runtime` 은 끝 사건으로 채우고, 얻지 못하면 끼운 글을 「전달됐는지 확인 못 함」 으로 둔다

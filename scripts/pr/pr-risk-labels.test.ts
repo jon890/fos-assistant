@@ -10,6 +10,9 @@ test("SQL과 Java 마이그레이션 및 COMMENT 리소스에는 마이그레이
     "backend/src/main/resources/db/migration/V1__fixture.sql",
     "backend/src/main/java/db/migration/V20261016075220__SchemaComments.java",
     "backend/src/main/resources/db/comments/V20261016075220.tsv",
+    "backend/core/src/main/resources/db/migration/V1__fixture.sql",
+    "backend/core/src/main/java/db/migration/V20261016075220__SchemaComments.java",
+    "backend/core/src/main/resources/db/comments/V20261016075220.tsv",
   ]) {
     assert.deepEqual(labelsFor(path), ["위험:마이그레이션"]);
   }
@@ -37,6 +40,8 @@ test("Hermes 계약에 닿는 hermes 파일은 Hermes 연동 라벨만 붙는다
     "scripts/checks/check-hermes-contract.ts",
     "backend/src/main/java/com/bifos/assistant/hermes/infra/X.java",
     "backend/src/test/java/com/bifos/assistant/testsupport/HermesWire.java",
+    "backend/core/src/main/java/com/bifos/assistant/hermes/infra/X.java",
+    "backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/HermesWire.java",
   ]) {
     assert.deepEqual(labelsFor(path), ["위험:Hermes연동"], path);
   }
@@ -87,6 +92,7 @@ test("토스 커넥터와 backend 금융 경로에는 금융 위험 라벨이 �
   assert.ok(toss.includes("위험:금융"), `라벨: ${toss.join(",")}`);
   const backend = labelsFor("backend/src/main/java/com/bifos/assistant/connector/financial/domain/Order.java");
   assert.deepEqual(backend, ["위험:금융"]);
+  assert.deepEqual(labelsFor("backend/core/src/main/java/com/bifos/assistant/connector/financial/domain/Order.java"), ["위험:금융"]);
   for (const name of [
     "approval/application/ConnectorFinancialApproval.java",
     "approval/application/FinancialLimitChanges.java",

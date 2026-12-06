@@ -4,7 +4,7 @@
 
 정한 시각에 사용자의 권한으로 에이전트를 돌리는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/task/`, `backend/src/main/java/com/bifos/assistant/chat/**/ScheduledTurn*`, `web/src/components/task/`, `web/src/app/tasks/`, `web/src/lib/task-api.ts`
+covers: `backend/core/src/main/java/com/bifos/assistant/task/`, `backend/core/src/main/java/com/bifos/assistant/chat/**/ScheduledTurn*`, `web/src/components/task/`, `web/src/app/tasks/`, `web/src/lib/task-api.ts`
 
 ## 요구
 

@@ -439,7 +439,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 ### 기반 주석
 
 Spring 컨텍스트가 필요한 검사는 `@SpringBootTest` 대신 `@BackendIntegrationTest` 를 단다.
-주석과 대역은 `backend/src/test/java/com/bifos/assistant/testsupport/` 에 있다.
+주석과 대역은 `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/` 에 있다.
 
 ```java
 @BackendIntegrationTest
@@ -552,7 +552,7 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 
 ### 구조 규칙의 기준 파일
 
-`backend/config/archunit/store/` 의 기준 파일이 지금 있는 위반을 얼려 둔다. 기준의 뜻은 [ADR-042](../../docs/adr/ADR-042-코드-품질-규칙은-도구-설정이-갖고-기존-위반은-기준-파일에-둔다.md) 가 갖는다.
+`backend/app/config/archunit/store/` 의 기준 파일이 지금 있는 위반을 얼려 둔다. 기준의 뜻은 [ADR-042](../../docs/adr/ADR-042-코드-품질-규칙은-도구-설정이-갖고-기존-위반은-기준-파일에-둔다.md) 가 갖는다.
 `stored.rules` 가 규칙의 `as(...)` 설명과 기준 파일 이름을 잇는다.
 설명을 바꾸면 기준이 새 규칙으로 옮겨지지 않으므로, 설명을 바꿀 때는 그 규칙을 다시 얼린다.
 

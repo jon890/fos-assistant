@@ -2,7 +2,7 @@
 
 orchestration은 ChatService에 의존하지 않는다.
 
-검사: [ORCHESTRATION_DOES_NOT_CALL_CHAT_SERVICE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [ORCHESTRATION_DOES_NOT_CALL_CHAT_SERVICE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 

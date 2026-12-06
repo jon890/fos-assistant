@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import test from "node:test";
 
 const script = resolve(import.meta.dirname, "./check-migration-versions.mjs");
-const directory = "backend/src/main/resources/db/migration";
+const directory = "backend/core/src/main/resources/db/migration";
 
 function check(added: string[], existing = ["V80__old.sql"], sql?: string) {
   const root = mkdtempSync(join(tmpdir(), "migration-versions-"));

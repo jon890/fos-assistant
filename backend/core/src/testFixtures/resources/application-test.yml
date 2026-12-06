@@ -1,0 +1,218 @@
+spring:
+  datasource:
+    # 기본 lock timeout 2초로는 같은 에이전트에 스킬 저장을 동시에 거는 검사에서 둘째가 잠금을 기다리다 끊긴다
+    url: jdbc:h2:mem:assistant;MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+    properties:
+      # Hibernate 가 기동할 때만 읽는다. 검사마다 켜면 컨텍스트가 갈라지므로 늘 켜 둔다. 질의 수는 UsageControllerTest 가 센다
+      hibernate.generate_statistics: true
+      # 엔티티가 매핑하지 않는 기억 벡터 칸과 찾은 주소의 해시 칸을 만든다
+      hibernate.hbm2ddl.import_files: memory-embedding-columns.sql,conversation-found-link-hashes-column.sql
+  flyway:
+    enabled: false
+    out-of-order: true
+
+# 아래 build/<프로젝트>/test-* 디렉터리는 Gradle 이 테스트 JVM 마다 주는 org.gradle.test.worker 번호를 이름에 넣는다.
+# 프로젝트 이름은 모듈이 같은 번호를 써도 디렉터리가 겹치지 않게 한다. Gradle 밖에서는 local 이다.
+# maxParallelForks 로 JVM 이 둘 이상 돌 때 한 JVM 이 쓰거나 지운 파일을 다른 JVM 이 보지 않게 하려는 것이다.
+# Gradle 밖(IDE 등)에서 돌리면 번호가 없어 0 이다.
+assistant:
+  agents:
+    # 검사가 뜰 때마다 지운 에이전트의 정리가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    purge-cron: "-"
+    # 검사가 뜰 때마다 기다리는 기본 도구 켜기가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    pending-toolsets-cron: "-"
+    # 검사가 뜰 때마다 Hermes 를 부르지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    sandbox-sweep-on-start: false
+  subscription:
+    # 검사가 뜰 때마다 Hermes 를 부르지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    reconcile-cron: "-"
+    reconcile-on-start: false
+    expiry-cron: "-"
+  people:
+    # 검사가 뜰 때마다 사용자 정리가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    purge-cron: "-"
+  usage:
+    reconcile-cron: "-"
+  pricing:
+    sync:
+      # 검사가 뜰 때마다 바깥 가격표를 받지 않게 끈다. 검사는 그 메서드를 직접 부른다
+      cron: "-"
+  chat:
+    # 검사가 뜰 때마다 지운 대화의 정리가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    purge-cron: "-"
+    # steer 를 보는 검사가 함께 쓰도록 켠다. 화면이 표시를 싣지 않은 요청은 그대로 대기열로 가므로 다른 검사에 닿지 않는다.
+    # 꺼진 동작은 SteerServiceTest 가 설정을 끈 서비스로 본다
+    steer:
+      enabled: true
+  data-encryption:
+    # 운영 값이 아니다. 검사 전용 KEK 파일이다
+    kek-file: core/src/testFixtures/resources/data-encryption/test-kek.keys
+    active-kek-id: test-kek-1
+    # 검사가 뜰 때마다 옛 줄 배치가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    backfill-cron: "-"
+  push:
+    retry-delays: 10ms,20ms
+    retry-after-max: 50ms
+  memory:
+    embedding:
+      # 주소를 비워 임베딩을 끈다. 켜는 검사는 가짜 클라이언트와 설정을 따로 준다
+      base-url: ""
+      model: ""
+      # 채우는 작업이 검사 도중 스스로 돌지 않게 한다. 검사는 refreshOnce 를 직접 부른다
+      refresh-delay: 1h
+    maintenance:
+      # 검사가 뜰 때마다 정비 작업이 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+      cron: "-"
+  starters:
+    # 추천 실행이 대역 Hermes 의 받은 명령과 응답 큐를 함께 써 다른 검사의 단언을 흔든다.
+    # 추천을 보는 검사만 켠다
+    enabled: false
+  delegation-wake:
+    # 자동 turn 이 다른 스레드에서 대역 Hermes 와 메시지를 함께 써 위임을 끝까지 돌리는 검사의 단언을 흔든다.
+    # 깨우기를 보는 검사만 켠다
+    enabled: false
+  delegation:
+    # 맡긴 뒤 바로 RUNNING 을 기대하는 검사를 지금 동작으로 둔다. 기다림은 그 검사가 값을 바꿔 본다
+    delegate-wait-max: 0s
+    # 하위 작업 훑기가 검사 도중 스스로 돌아 다른 검사의 줄을 시작하지 않게 한다. 검사는 sweepOnce 를 직접 부른다
+    subtask-sweep-delay: 1h
+  native-delegation:
+    # 훑기가 검사 도중 스스로 돌아 다른 검사의 대화에 알림 줄을 남기지 않게 한다. 검사는 sweepOnce 를 직접 부른다
+    sweep-delay: 1h
+  deploy-intake:
+    # 운영 값이 아니다. 받지 않기 운영 요청 검사 전용 토큰이다
+    token: test-deploy-token
+    # 검사는 tick 을 직접 부른다. 일정이 고정 시계 사이에 끼지 않게 길게 둔다
+    tick-interval: 1h
+  restart-reconcile:
+    # 다른 검사가 남긴 RUNNING 줄에 백그라운드 스레드가 붙어 그 검사의 단언을 흔든다.
+    # 검사는 잡기와 묻기를 직접 부른다
+    enabled: false
+  user-execution:
+    # 같은 H2 를 쓰는 다른 검사가 남긴 RUNNING 줄과 나란히 도는 turn 이 한도에 걸리지 않게 올린다.
+    # 한도 자체는 UserExecutionLimiterTest 와 한도를 보는 검사가 작은 값으로 본다
+    max-running: 1000
+  connector:
+    max-concurrent-calls: 1
+    # 검사는 같은 사용자로 짧은 시간에 여러 번 부른다. 제한 자체는 ConnectorCallLimiterTest 가 본다
+    calls-per-minute: 1000
+    financial:
+      # 운영 값이 아니다. 검사 전용 금융 해시 key 파일이다
+      digest-key-file: core/src/testFixtures/resources/financial/test-digest.key
+    policy:
+      # 검사가 뜰 때마다 만료 정리가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+      expire-cron: "-"
+      # 검사들이 컨텍스트를 함께 쓰므로 앞 검사가 읽은 커넥터 카탈로그와 읽기 실패가 다음 검사에 남지 않게 한다.
+      # 캐시는 실제 시각으로 잰다. 앞 단계의 카탈로그를 지나가게 하려는 검사는 2ms 를 기다린다. 보관 시간 자체는 ConnectorCatalogCacheTest 가 본다
+      catalog-ttl: 1ms
+      catalog-failure-ttl: 1ms
+    secrets:
+      # 연결 값 옮기기는 검사에서 직접 부른다. 실제 일정은 검사 중인 연결에 끼어들 수 있다.
+      migrate-cron: "-"
+    binding:
+      # 검사가 뜰 때마다 반영 예정 확인이 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+      apply-cron: "-"
+      # 정의 어긋남 점검도 끈다. 검사는 resyncDrifted 를 직접 부른다
+      drift-cron: "-"
+    oauth:
+      # 예약 갱신도 끈다. 검사는 refreshDue 를 직접 부른다
+      refresh-cron: "-"
+    ops:
+      # 운영 값이 아니다. 재시작 조회 검사 전용 토큰이다
+      token: test-ops-token
+  runtime:
+    acp:
+      # 가짜 런타임(FakeAcpAgent)으로 ACP 구현을 띄운다. 명령은 실제로 실행하지 않는다
+      enabled: true
+      runtimes:
+        acp:
+          command: fake-runtime
+          cwd: /work/{unit}
+          model: test-runtime-model
+          provider: test-runtime-provider
+  proactive-check:
+    # 아래 hermes.run-timeout(1s) 보다 짧아야 기동한다. 살펴보기 turn 을 돌리는 검사는 두 값을 함께 올린다
+    max-duration: 500ms
+  auth:
+    jwt-secret: test-secret-test-secret-test-secret-test-secret
+  attachment:
+    root: build/${fos.test.project:local}/test-attachments-${org.gradle.test.worker:0}
+    # 검사는 이 경로를 열지 않고 Hermes 로 간 입력에 적힌 글자만 본다
+    agent-root: /agent-side/attachments
+    # 검사가 뜰 때마다 지우는 일이 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    cleanup-cron: "-"
+  notification:
+    # 검사가 뜰 때마다 지우는 일이 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    cleanup-cron: "-"
+    release-cron: "-"
+  attention:
+    # 검사가 뜰 때마다 지우는 일이 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    cleanup-cron: "-"
+  decision-feedback:
+    # 검사가 뜰 때마다 지우는 일이 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    cleanup-cron: "-"
+  task:
+    # 검사가 뜰 때마다 발화기가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    dispatch-cron: "-"
+    # 검사가 뜰 때와 첫 로그인마다 아침 브리핑 줄을 만들지 않게 끈다. 사용자를 지우는 검사가 브리핑 줄에 막히지 않게 한다. 검사는 그 메서드를 직접 부른다
+    briefing-auto-create: false
+    # 검사가 뜰 때마다 플러그인 정기 작업의 매일 돌기가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    connector-task-sweep-cron: "-"
+  event-watch:
+    # 검사가 뜰 때마다 사건 감지 확인이 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
+    check-cron: "-"
+  artifact:
+    root: build/${fos.test.project:local}/test-artifacts-${org.gradle.test.worker:0}
+    # 검사는 이 경로를 열지 않고 Hermes 로 간 입력에 적힌 글자만 본다
+    agent-root: /agent-side/artifacts
+    link-image:
+      # 테스트의 바깥 웹은 대역이라 금지 목록 없이 받는다
+      allow-without-blocklist: true
+  artifact-vault:
+    # 검사가 뜰 때마다 자동 보관 훑기가 함께 돌지 않게 늦춘다. 검사는 그 메서드를 직접 부른다
+    auto-retry-delay: 1h
+  skill:
+    root: build/${fos.test.project:local}/test-skills-${org.gradle.test.worker:0}
+    # 검사가 게시된 경로에 적힌 글자를 실제 디렉터리와 견주므로 두 루트를 같게 둔다
+    agent-root: build/${fos.test.project:local}/test-skills-${org.gradle.test.worker:0}
+  browser:
+    # 기능을 켜는 검사가 이 값을 덮는다. 주소와 경로는 실재하지 않는 시험 값이다
+    enabled: false
+    proxy-url: https://browser-proxy.example.test
+    image: example/browser:test
+    network: example-browser
+    cdp-port: 9999
+    profile-root: build/${fos.test.project:local}/test-browser-profiles-${org.gradle.test.worker:0}
+    profile-host-root: /example/browser-profiles
+    profile-mount: /example/profile
+    memory-mb: 512
+    cpu: 1
+    pids-limit: 256
+    shm-mb: 128
+  sandbox-workspace:
+    # 시험 기본값은 꺼짐이다. 파일 공간 검사는 임시 디렉터리로 서비스를 직접 만든다
+    root: ""
+    delete-socket: ""
+  quality:
+    cleanup-cron: "-"
+    task-outcome:
+      cron: "-"
+    poll-interval: 10ms
+hermes:
+  profile-key-dir: build/${fos.test.project:local}/test-hermes-keys-${org.gradle.test.worker:0}
+  # 실재하지 않는 주소다. 이 값으로 대시보드를 부르는 테스트가 없고, 부르면 닿지 못해 실패한다
+  dashboard-base-url: https://hermes-dashboard.example.com
+  dashboard-token: test-dashboard-token
+  # 실재하지 않는 주소다. 이 값으로 Hermes 를 부르는 테스트는 대역으로 바꿔 끼운다
+  shared-listener-base-url: https://hermes-listener.example.com
+  poll-interval: 10ms
+  run-timeout: 1s
+  # 맡긴 실행과 예약 turn 의 한도도 짧게 둔다. run-timeout 을 올리는 검사는 이 값이 함께 올라간다(짧으면 run-timeout 으로 올린다)
+  background-run-timeout: 1s

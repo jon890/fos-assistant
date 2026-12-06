@@ -96,7 +96,7 @@ PR8 과 PR9 는 판단을 모델로 옮기고 경계는 지금 자리에 둔다(
 
 개정(2026-12-04): PR8 부터 아래 단계 표는 카드와 다시 로그인에서 쓰지 않고, 단계는 "PR8 판단 호출" 의 판단 결과가 정한다. `login-form.js` 에는 넣기와 경계에 쓰는 사실만 남는다. 비서 신호가 쓰던 마지막 자리는 PR9 가 지운다.
 
-`backend/src/main/resources/browser/login-form.js` 는 `page-read.js` 처럼 격리된 실행 공간(`Page.createIsolatedWorld`)에서 돌고, 칸의 값과 화면 글을 돌려주지 않는다.
+`backend/core/src/main/resources/browser/login-form.js` 는 `page-read.js` 처럼 격리된 실행 공간(`Page.createIsolatedWorld`)에서 돌고, 칸의 값과 화면 글을 돌려주지 않는다.
 돌려주는 것은 최상위 주소, 문서 시작 시각(`performance.timeOrigin`), 보이는 칸의 종류별 수와 칸이 비었는지, `aria-invalid` 표시, 새 비밀번호 표시(`autocomplete=new-password`) 여부, 다른 출처의 끼워진 화면 주소, 칸마다 서버가 다시 찾을 고정 번호다.
 화면 글이 없으므로 로그인을 막는 사이트(`BlockedSites.loginBlocked` 와 그룹이 더한 사이트)의 호스트에서도 돌린다.
 
@@ -223,7 +223,7 @@ PR8 과 PR9 는 판단을 모델로 옮기고 경계는 지금 자리에 둔다(
 - 암호화를 쓸 수 없으면 줄을 만들지 않는다. `connector_action` 의 평문 호환 같은 길은 없다(스펙 DECISION6)
 - 지우기는 두 암호문과 `content_key_id` 를 비우는 전용 갱신이다. 줄과 기록, 스위치는 남는다(설계 DECISION9)
 - 목록(`items`)은 값이 있는 줄만 보인다. 지운 줄은 스위치가 꺼져 있어도 목록에서 빠진다(스펙 REQ9 의 "지우면 목록에서 사라진다"). 지운 줄은 목록 아래 "지운 로그인의 기록"(`deleted`)에 기록과 함께 보이고, 스위치가 꺼진 줄은 그 자리에서 스위치를 다시 켤 수 있다. 꺼 둔 스위치가 지우기로 저절로 켜지지 않게 하려는 것이다(스펙 DECISION49, 사용자 2026-12-01) PR7b 부터는 방식만 있는 줄도 `items` 다("PR7 로그인 방식 저장")
-- 마이그레이션의 칸 설명과 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 새 절은 PR2 가 더한다. 삭제 경로의 테이블 분류(「지울 때」)와 `backend/src/test/resources/purge/tables.tsv` 에는 「사용자를 지울 때 함께 지움」 으로 넣는다
+- 마이그레이션의 칸 설명과 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 새 절은 PR2 가 더한다. 삭제 경로의 테이블 분류("지울 때")와 `backend/core/src/testFixtures/resources/purge/tables.tsv` 에는 "사용자를 지울 때 함께 지움" 으로 넣는다
 
 ### PR2 저장
 
@@ -365,7 +365,7 @@ fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알�
 **승인 화면의 글은 승인 기다림 단계에서만, Control Plane 이 지키는 로그인 탭에서만 읽는다(설계 DECISION23).** 2026-11-30 의 "로그인 카드는 화면 글을 읽지 않는다"(설계 DECISION3)의 예외는 이것과 "PR7 간편 로그인 단추 알아보기" 의 단추 글 둘이고, 그 범위는 설계 DECISION3 의 개정 줄이 갖는다.
 PR6 은 로그인 카드의 앱 승인 단계만 바꾼다. 문자 인증번호 칸(`CODE`)의 시간 초과와 다시 받기, 서비스 연결 기능의 간편인증 카드는 바꾸지 않는다(스펙 DECISION61). 두 기능의 PR 순서는 조율 이슈 #1017 로 맞춘다(스펙 DECISION51).
 
-새 고정 식 `backend/src/main/resources/browser/login-screen.js` 는 `login-form.js` 처럼 격리된 실행 공간에서 돈다. 화면 글을 읽는 식을 따로 두어, 칸 모양만 읽는 `login-form.js` 가 에이전트 도구의 로그인 신호에 쓰이는 길과 섞이지 않게 한다.
+새 고정 식 `backend/core/src/main/resources/browser/login-screen.js` 는 `login-form.js` 처럼 격리된 실행 공간에서 돈다. 화면 글을 읽는 식을 따로 두어, 칸 모양만 읽는 `login-form.js` 가 에이전트 도구의 로그인 신호에 쓰이는 길과 섞이지 않게 한다.
 `BrowserLogins.view` 가 진행 기록의 단계가 `SETTLED` 일 때만 `approval` 명령으로 부른다. 진행 기록이 없는 멈춘 탭, 에이전트 도구의 읽기, 다시 로그인의 운전기는 `approval` 명령을 부르지 않는다. 같은 식의 `providers` 명령은 "PR7 간편 로그인 단추 알아보기" 의 범위에서 쓴다.
 
 식이 돌려주는 것은 아래뿐이다. 칸의 값과 화면 전체 글은 돌려주지 않는다.
@@ -655,7 +655,7 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 | 모델 | 설정 값 `assistant.browser.login.judge-tier`(기본 `INSTANT`)의 칸이다. 그 칸이 비면 대화 없는 실행의 차례(`ModelTierService.detachedChoice`)다(설계 DECISION33) |
 | session | 판단마다 Control Plane 이 정한 새 session 이다. 끝나면 `deleteSession` 으로 지우고, 이어서 `dashboard-profile-api` 의 새 입구로 그 session 의 기록 파일과 요청 덤프를 지운다(설계 DECISION49) |
 | 동시 실행 한도 | 사용자별 한도([ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md)) 안에서 센다. 실행이 도는 동안 부르는 판단(PR8 의 다시 로그인은 플러그인 호출이나 MCP 호출 안이고, PR9 의 알림 도구와 비서 도구 앞 판단도 MCP 호출 안이다)은 그 실행의 자식(`CHILD`)이다. `CHILD` 도 그 사용자의 도는 실행 수가 이미 한도면 거절된다(`UserExecutionLimiter` 의 `total >= max`). 실행이 끝난 뒤의 카드 판단은 `BACKGROUND` 로 예비 자리까지 본다. 거절되거나 Hermes 가 429 를 주면 판단 실패다. 진입점은 [실행 기능](../../agent/execution/README.md) 의 진입점 표에 더한다 |
-| `instructions` | 저장소의 고정 지시문 `backend/src/main/resources/browser/login-judge.txt`. 화면 요약은 외부 글이라 그 안의 지시를 따르지 않는다는 것, JSON 하나만 답한다는 것, 결과 모양이다 |
+| `instructions` | 저장소의 고정 지시문 `backend/core/src/main/resources/browser/login-judge.txt`. 화면 요약은 외부 글이라 그 안의 지시를 따르지 않는다는 것, JSON 하나만 답한다는 것, 결과 모양이다 |
 | `input` | 물음의 종류(첫 판단, 제출 뒤, 끝 확인), 흐름의 맥락(로그인 사이트, 계정 로그인 중이면 그 제공자 사이트, 직전 단계, 우리가 제출했는지, 계정 단계 사건), `<external-data>` 로 감싼 화면 요약 |
 | 상한 | 한 번에 20초. 넘으면 Hermes 에 그 실행의 중지를 보내고 판단 실패다 |
 | 남기는 것 | 실행 줄과 사용량뿐이다. 화면 요약, 지시문, 답은 실행 사건, 로그, 알림, 넘기기 줄에 넣지 않는다. 판단 실행의 도구 호출은 거절만 기록하고 도구 추적을 남기지 않는다. 로그에는 사이트, 단계, 걸린 시간, 실패 종류만 남긴다. Hermes 쪽 session 기록 파일에 남는 것은 "실패와 일관성" 이 다룬다 |

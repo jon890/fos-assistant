@@ -5,7 +5,7 @@
 배포가 비서가 하던 일을 끊지 않게 하고 배포를 5분 안에 끝내는 기능이다. 합의한 요구와 결정은 [스펙](spec.md)이, 구조와 경계는 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 앱 쪽 계약은 구현했다. 운영 배포가 이 계약을 부르는 절차는 운영 저장소가 아직 갖추지 않았다.
 
-covers: `backend/src/main/java/com/bifos/assistant/deploy/`, `backend/src/main/java/com/bifos/assistant/shared/web/SseShutdown.java`, `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/NextTurnDispatcher.java`, `backend/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java`, `web/src/lib/control-plane.ts`
+covers: `backend/core/src/main/java/com/bifos/assistant/deploy/`, `backend/core/src/main/java/com/bifos/assistant/shared/web/SseShutdown.java`, `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/NextTurnDispatcher.java`, `backend/core/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java`, `web/src/lib/control-plane.ts`
 
 ## 받지 않기
 

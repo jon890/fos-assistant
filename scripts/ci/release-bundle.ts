@@ -8,8 +8,8 @@
 // 이 스크립트는 그 묶음이 같은 commit 으로 만들어졌는지 확인하고 나머지 자리를 채운다.
 //
 //   /hermes-bundle/            hermes/bundle.sh --keep-placeholder 의 결과. MCP 주소는 홈서버가 채운다
-//   /migrations/sql/           backend/src/main/resources/db/migration 의 파일 그대로
-//   /migrations/java/          backend/src/main/java/db/migration 의 파일 그대로
+//   /migrations/sql/           backend/core/src/main/resources/db/migration 의 파일 그대로
+//   /migrations/java/          backend/core/src/main/java/db/migration 의 파일 그대로
 //   /schema/data-schema.md     backend/docs/data-schema.md
 //   /release.json              commit, backend_digest, web_digest, gateway_inputs
 //
@@ -29,12 +29,12 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export const GATEWAY_INPUT_PATHS = [
   "hermes/plugins",
   "connectors",
-  "backend/src/main/java/com/bifos/assistant/mcp",
+  "backend/core/src/main/java/com/bifos/assistant/mcp",
 ];
 
 export const MIGRATION_SOURCES = {
-  sql: "backend/src/main/resources/db/migration",
-  java: "backend/src/main/java/db/migration",
+  sql: "backend/core/src/main/resources/db/migration",
+  java: "backend/core/src/main/java/db/migration",
 };
 export const SCHEMA_DOC = "backend/docs/data-schema.md";
 

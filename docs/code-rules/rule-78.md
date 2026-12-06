@@ -2,7 +2,7 @@
 
 운영 클래스의 단순 이름은 겹치지 않는다.
 
-검사: [SIMPLE_CLASS_NAMES_ARE_UNIQUE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [SIMPLE_CLASS_NAMES_ARE_UNIQUE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -15,7 +15,7 @@
 
 ## 이 저장소의 사례
 
-[ClassNameViolationLineMatcher.java](../../backend/src/test/java/com/bifos/assistant/architecture/ClassNameViolationLineMatcher.java)에서 확인한다.
+[ClassNameViolationLineMatcher.java](../../backend/app/src/test/java/com/bifos/assistant/architecture/ClassNameViolationLineMatcher.java)에서 확인한다.
 ClassNameViolationLineMatcher가 이 유일성에 기대어 패키지를 지우고 줄을 견준다.
 
 결정과 근거는 [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md)가, 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)가 갖는다.

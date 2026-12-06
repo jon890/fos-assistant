@@ -2,7 +2,7 @@
 
 운영 코드에 필드 주입을 두지 않는다.
 
-검사: [소스 선언 검사](../../backend/src/test/java/com/bifos/assistant/architecture/SourceCodeRules.java)
+검사: [소스 선언 검사](../../backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRules.java)
 
 ## 까닭
 
@@ -16,4 +16,4 @@
 
 ## 이 저장소의 사례
 
-[소스 검사 fixture는 필드 주입을 거절하고 생성자·파라미터·메서드 주입을 허용한다.](../../backend/src/test/java/com/bifos/assistant/architecture/SourceCodeRulesTest.java)
+[소스 검사 fixture는 필드 주입을 거절하고 생성자·파라미터·메서드 주입을 허용한다.](../../backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRulesTest.java)

@@ -11,7 +11,7 @@ const SKILL = readFileSync(
 );
 const PLAYBOOK = readFileSync(
   new URL(
-    "../../../backend/src/main/resources/playbooks/naver-shopping/PLAYBOOK.md",
+    "../../../backend/core/src/main/resources/playbooks/naver-shopping/PLAYBOOK.md",
     import.meta.url,
   ),
   "utf8",

@@ -322,7 +322,7 @@ class HermesSourceTest(unittest.TestCase):
                      "json": json, "suppress": suppress, "time": SimpleNamespace(time=lambda: 1.0)}
         exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), namespace)
         fixture = pathlib.Path(__file__).resolve().parents[2] / (
-            "backend/src/test/resources/hermes/%s/events.sse" % contract.HERMES_VERSION)
+            "backend/core/src/testFixtures/resources/hermes/%s/events.sse" % contract.HERMES_VERSION)
         samples = {event["event"]: event for line in fixture.read_text().splitlines()
                    if line.startswith("data:") for event in [json.loads(line[5:])]}
         emitted = []
@@ -352,7 +352,7 @@ class HermesSourceTest(unittest.TestCase):
     def test_shared_wire_covers_terminal_and_approval_fields(self):
         """완료와 승인 표본의 필수 칸도 상류 소스의 호출과 사전에서 꺼내 대조한다."""
         fixture = pathlib.Path(__file__).resolve().parents[2] / (
-            "backend/src/test/resources/hermes/%s/events.sse" % contract.HERMES_VERSION)
+            "backend/core/src/testFixtures/resources/hermes/%s/events.sse" % contract.HERMES_VERSION)
         samples = {event["event"]: event for line in fixture.read_text().splitlines()
                    if line.startswith("data:") for event in [json.loads(line[5:])]}
         runs = self.tree(self.root / "gateway/platforms/api_server_runs.py")

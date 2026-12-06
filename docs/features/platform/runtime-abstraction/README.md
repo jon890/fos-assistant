@@ -4,7 +4,7 @@
 
 Control Plane 이 Agent Runtime 을 부르는 실행 경계를 port 로 모아, Hermes 에서 다른 Agent Runtime 으로 언제든 갈아탈 수 있게 하는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/runtime/`, `backend/src/main/java/com/bifos/assistant/acp/`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentRuntimeSetting.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesAgentRuntime.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventKinds.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunOutcomes.java`
+covers: `backend/core/src/main/java/com/bifos/assistant/runtime/`, `backend/core/src/main/java/com/bifos/assistant/acp/`, `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentRuntimeSetting.java`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesAgentRuntime.java`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventKinds.java`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesRunOutcomes.java`
 
 실행 port 는 `runtime` 패키지의 중립 계약(`AgentRuntime`)이고 구현은 둘이다. Hermes 구현(`HermesAgentRuntime`)과 ACP 구현(`acp` 패키지의 `AcpAgentRuntime`, 종류 값 `ACP`)이다. ACP 구현은 어느 제품에도 묶이지 않고, 어느 런타임을 띄울지는 서버 설정의 명령이 정한다. 실행을 부르는 곳은 `AgentRuntimes` 로 대상의 런타임 구현을 골라 부르고, 런타임 종류로 분기하지 않는다(설계의 「port 규약」).
 에이전트마다 런타임 칸(`agent.runtime`)을 갖고 기본은 Hermes 다. 운영 에이전트는 모두 Hermes 이고 붙여 둔 다른 런타임은 없다(스펙 DECISION25). 관리자만 관리자 API 로 바꾸며, 관리자 자신이나 평가 전용 사용자가 주인인 비공개 에이전트만 바꿀 수 있다. ACP 런타임 전체는 서버 설정으로 켜고 기본은 꺼짐이다. 관리자 화면에는 런타임을 고르는 자리를 두지 않는다(설계 DECISION20).

@@ -2,7 +2,7 @@
 
 admin은 하위 기능 아래에 application, application.dto, presentation만 둔다.
 
-검사: [ADMIN_PACKAGE_SHAPE](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
+검사: [ADMIN_PACKAGE_SHAPE](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)
 
 ## 까닭
 
@@ -15,7 +15,7 @@ admin은 기능의 application을 부르는 얇은 층이다. 엔티티와 저�
 
 ## 이 저장소의 사례
 
-[PackageLayoutRulesTest.java](../../backend/src/test/java/com/bifos/assistant/architecture/PackageLayoutRulesTest.java)에서 확인한다.
+[PackageLayoutRulesTest.java](../../backend/app/src/test/java/com/bifos/assistant/architecture/PackageLayoutRulesTest.java)에서 확인한다.
 PackageLayoutRulesTest의 fixture가 허용된 패키지는 통과시키고 infra와 domain과 루트의 클래스를 거절하는 것을 보인다.
 
 결정과 근거는 [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md)가, 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)가 갖는다.

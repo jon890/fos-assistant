@@ -1,7 +1,7 @@
 # 저장 모델
 
 Control Plane 의 표에서 칸 이름과 타입으로 알 수 없는 칸의 뜻을 갖는다. 표는 주제별로 아래 절에 나눠 적는다.
-MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-migration.ts` 의 이미지가 갖는다. 표와 칸, 타입, 색인(index)은 마이그레이션 `backend/src/main/resources/db/migration/` 이 소유하고, 상태 값은 엔티티의 enum 이 갖는다.
+MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-migration.ts` 의 이미지가 갖는다. 표와 칸, 타입, 색인(index)은 마이그레이션 `backend/core/src/main/resources/db/migration/` 이 소유하고, 상태 값은 엔티티의 enum 이 갖는다.
 이 문서는 비었을 때의 뜻, 유일 제약과 FK 를 두거나 두지 않는 까닭, 지울 때 함께 지워지는 것처럼 코드만으로 알 수 없는 것만 적는다.
 
 비밀값은 어느 표에도 넣지 않는다. 어디에 두는지는 [`docs/code-architecture.md`](../../docs/code-architecture.md) 의 「비밀값을 두는 곳」 이 갖는다.
@@ -174,7 +174,7 @@ MySQL 의 DDL 은 되돌려지지 않는다.
 이미 적용된 설명을 고칠 때도 새 마이그레이션을 만든다.
 
 기존 스키마의 설명은 Java 마이그레이션 `V20261016075220__SchemaComments`와
-전용 리소스 `backend/src/main/resources/db/comments/V20261016075220.tsv`가 추가한다.
+전용 리소스 `backend/core/src/main/resources/db/comments/V20261016075220.tsv`가 추가한다.
 리소스의 각 줄은 테이블, 컬럼, 설명을 탭으로 구분하고 컬럼이 `*`이면 테이블 설명이다.
 리소스도 Flyway 체크섬에 포함하므로 적용한 뒤 수정하지 않는다.
 운영 배포 뒤 `test/repo/migration-checksums.json`에 `comments/파일명.tsv`와 SHA-256을 등록한다.
@@ -236,7 +236,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 실행 줄과 사건 줄은 본문 없이 남는다. 사용량 화면은 지운 대화의 실행도 센다. 돈은 이미 나갔다.
 무엇을 언제 지우고 무엇을 기다리는지는 [ADR-20261008 / conversation-purge](adr/ADR-20261008-conversation-purge.md) 가 갖는다.
 
-관리자가 끈 사용자를 「정리 예약」 하면 30일 뒤 사용자 정리(`UserPurger`)가 그 사용자의 데이터를 지운다. 표마다 무엇을 지우고 남기는지는 [ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md) 와 `backend/src/test/resources/purge/tables.tsv` 가 갖는다.
+관리자가 끈 사용자를 "정리 예약" 하면 30일 뒤 사용자 정리(`UserPurger`)가 그 사용자의 데이터를 지운다. 표마다 무엇을 지우고 남기는지는 [ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md) 와 `backend/core/src/testFixtures/resources/purge/tables.tsv` 가 갖는다.
 페르소나는 이 데이터베이스에 없다. 본문은 그 profile 의 `SOUL.md` 가 갖는다([ADR-019](adr/ADR-019-페르소나는-hermes-가-갖고-control-plane-은-화면만-준다.md)).
 
 첨부는 보관 기간이 지나면 파일만 지우고 `deleted_at` 을 적는다. 행은 대화를 지운 뒤 정리 작업이 지운다.
@@ -264,7 +264,7 @@ Memory 는 줄을 지운다. 화면에서 지우면 마지막 값을 `memory_rev
 
 ### 삭제 경로의 테이블 분류와 검사
 
-모든 테이블의 소유 범위와 삭제 경로별 기대값은 [`purge/tables.tsv`](../src/test/resources/purge/tables.tsv)가 갖는다.
+모든 테이블의 소유 범위와 삭제 경로별 기대값은 [`purge/tables.tsv`](../core/src/testFixtures/resources/purge/tables.tsv)가 갖는다.
 주된 소유 범위는 `USER`, `CONVERSATION`, `AGENT`, `GLOBAL`이다.
 각 삭제 경로의 기대값과 여러 범위·FK 없는 연결의 보존 근거도 같은 행에 적는다.
 `flyway_schema_history`는 Flyway 내부 이력이라 분류에서 뺀다.
@@ -273,7 +273,7 @@ Memory 는 줄을 지운다. 화면에서 지우면 마지막 값을 `memory_rev
 `SCRUB`은 본문·session 제거, `DETACH`는 에이전트나 지운 점검의 참조 해제다.
 `GONE`은 원고 생성 상태를 바꾸고 재생에 쓰는 참조를 비우는 계약이다.
 
-새 테이블을 더하면 분류와 [`purge/fixture.sql`](../src/test/resources/purge/fixture.sql)의 데이터를 함께 더한다.
+새 테이블을 더하면 분류와 [`purge/fixture.sql`](../core/src/testFixtures/resources/purge/fixture.sql)의 데이터를 함께 더한다.
 `PurgeClassificationTest`는 Flyway가 만든 전체 스키마와 분류를 대조한다.
 분류 없이 테이블을 추가했을 때 실패 메시지가 수정할 파일과 테이블 이름을 알려주는지도 확인한다.
 

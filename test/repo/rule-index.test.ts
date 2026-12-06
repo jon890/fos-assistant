@@ -5,7 +5,7 @@ import test from "node:test";
 
 const ROOT = join(import.meta.dirname, "../..");
 const DIRECTORY = "docs/code-rules";
-const ARCHITECTURE = "backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java";
+const ARCHITECTURE = "backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java";
 
 interface RuleRow {
   number: number;

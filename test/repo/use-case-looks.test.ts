@@ -11,7 +11,7 @@ import test from "node:test";
 import { USE_CASE_CATEGORIES, USE_CASE_ICONS } from "../../web/src/lib/use-cases.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
-const GENERAL = "backend/src/main/resources/use-cases/general.json";
+const GENERAL = "backend/core/src/main/resources/use-cases/general.json";
 
 type Declared = { id: string; category?: unknown; icon?: unknown };
 

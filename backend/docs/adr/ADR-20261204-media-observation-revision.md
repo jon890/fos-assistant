@@ -13,4 +13,4 @@
 
 최신 한 줄을 덮으면 사용자의 정정과 이전 요청의 응답이 사라진다. 별도 요청 테이블로 완료 결과를 재사용하는 방식은 쓰지 않는 저장 경로와 경합 검사를 남겼다. 요청과 revision을 한 줄로 두어 재시도를 처리하고, 새 UUID라면 분석 결과가 같아도 revision을 하나 더 만든다.
 
-현재 원본은 [관찰 저장](../../src/main/java/com/bifos/assistant/chat/attachment/application/MediaObservationService.java)과 [관찰의 유일 제약](../../src/main/java/com/bifos/assistant/chat/attachment/domain/MediaObservation.java)에 있다.
+현재 원본은 [관찰 저장](../../core/src/main/java/com/bifos/assistant/chat/attachment/application/MediaObservationService.java)과 [관찰의 유일 제약](../../core/src/main/java/com/bifos/assistant/chat/attachment/domain/MediaObservation.java)에 있다.

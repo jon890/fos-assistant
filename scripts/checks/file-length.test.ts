@@ -31,7 +31,7 @@ test("전체 줄 수는 빈 줄과 주석을 포함하고 마지막 개행을 �
 });
 
 test("언어별 범위와 시험 및 생성물 제외를 판정한다", () => {
-  for (const file of ["backend/src/main/java/App.java", "backend/src/main/resources/db/migration/App.java"]) assert.equal(limitFor(file), 500);
+  for (const file of ["backend/src/main/java/App.java", "backend/src/main/resources/db/migration/App.java", "backend/core/src/main/java/App.java", "backend/admin/src/main/java/App.java", "backend/app/src/main/java/App.java"]) assert.equal(limitFor(file), 500);
   for (const file of ["web/src/page.tsx", "web/src/a.ts", "web/packages/shared/src/a.tsx", "web/packages/admin/src/a.ts", "connectors/demo/src/server.ts", "scripts/tool.ts", "scripts/tool.mjs", "hermes/plugins/demo/__init__.py", "connectors/demo/scripts/tool.py"]) assert.equal(limitFor(file), 400);
   for (const file of ["backend/src/test/java/App.java", "test/helper.ts", "web/src/a.test.ts", "web/src/a.spec.tsx", "hermes/tests/helper.py", "hermes/plugins/test_demo.py", "hermes/plugins/demo_test.py", "connectors/demo/tests/helper.py", "hermes/plugins/demo/dist/a.py", "scripts/bundle/tool.mjs", "scripts/node_modules/tool/index.mjs", "connectors/demo/scripts/build.ts", "web/out/page.tsx"]) assert.equal(limitFor(file), null, file);
 });
