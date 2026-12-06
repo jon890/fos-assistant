@@ -164,6 +164,21 @@ async function testSupport(
   });
 }
 
+/** 가짜 Hermes 가 남긴 개인 요령을 실제 기억 화면에서 읽을 수 있게 준비한다. */
+export async function seedTaskKnowledge(
+  email: string,
+  conversationId: string,
+  title: string,
+  content: string,
+): Promise<number> {
+  const result = await testSupport(email, "POST", "task-knowledge", { conversationId, title, content });
+  if (!result.ok) {
+    throw new Error(`개인 요령을 준비하지 못했다: ${result.status} ${await result.text()}`);
+  }
+  return ((await result.json()) as { id: number }).id;
+}
+
+
 /**
  * 그 사용자의 기본 비서를 그 에이전트로 둔다. 검사 사용자는 허용 목록 없이 들어와 기본 비서가 없고, 새 대화는 기본 비서로만
  * 열린다(docs/features/chat/assistant-hub/spec.md 의 REQ4).

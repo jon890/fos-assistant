@@ -1,4 +1,6 @@
 import { expect, test } from "./fixtures.ts";
+import { TEST_EMAIL } from "./settings.ts";
+import { clickAndWaitForResponse, seedTaskKnowledge } from "./helpers.ts";
 import type {
   Page,
   Route,
@@ -289,4 +291,34 @@ test("지우기를 되돌리지 못하면 이제는 되돌릴 수 없다는 안�
     page.getByTestId("memory-captures").getByRole("alert"),
   ).toContainText("이제는 되돌릴 수 없어요.",
   );
+});
+
+test("대화의 요령 줄에서 작업 지식을 열고 수정 이력을 확인한다", async ({ page }, testInfo) => {
+  const { conversationId } = await createConversation(page, "개인 요령 검사");
+  // 밀리초를 10진수로 쓰면 13자리 카드 번호로 판정되는 경우가 있다.
+  const title = `휴가 신청 ${testInfo.project.name} ${Date.now().toString(36)}`;
+  const id = await seedTaskKnowledge(TEST_EMAIL, conversationId, title, "사내 포털에서 신청한다.");
+  try {
+    await page.goto(`/chat/${conversationId}`);
+    const capture = page.getByTestId("memory-capture").filter({ hasText: title });
+    await expect(capture).toContainText(`${title} 요령을 남겼어요`);
+    await expect(capture).not.toContainText("사내 포털에서 신청한다.");
+    await expect(capture.getByRole("button", { name: "되돌리기" })).toBeVisible();
+    await capture.getByRole("link", { name: "작업 지식에서 보기" }).click();
+    await expect(page.getByRole("link", { name: "작업 지식", exact: true })).toHaveAttribute("aria-current", "page");
+    const item = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: title, exact: true }) });
+    await expect(item.getByText("사내 포털에서 신청한다.")).toBeVisible();
+    await item.getByRole("button", { name: "고치기" }).click();
+    await item.getByRole("textbox", { name: "요령 내용" }).fill("사내 포털의 근태 메뉴에서 신청한다.");
+    await clickAndWaitForResponse(page, item.getByRole("button", { name: "저장" }), "PATCH", new RegExp(`^/api/task-knowledge/${id}$`));
+    await expect(item.getByText("사내 포털의 근태 메뉴에서 신청한다.")).toBeVisible();
+    await item.getByRole("button", { name: "이력 보기" }).click();
+    await item.getByText(/버전 1/).click();
+    await expect(item.getByText("사내 포털에서 신청한다.")).toBeVisible();
+    await page.getByRole("link", { name: "나에 대한 것" }).click();
+    await expect(page.getByRole("link", { name: "나에 대한 것" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("button", { name: title, exact: true })).toHaveCount(0);
+  } finally {
+    await page.request.delete(`/api/task-knowledge/${id}`);
+  }
 });

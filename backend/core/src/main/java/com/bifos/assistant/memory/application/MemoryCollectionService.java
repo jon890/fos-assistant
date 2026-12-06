@@ -74,6 +74,7 @@ public class MemoryCollectionService {
             }
         }
         return stored.collections().stream()
+            .filter(collection -> !MemoryCollection.TASK_KNOWLEDGE.equals(collection.key()))
             .map(collection -> new MemoryCollection(collection.key(), collection.name()))
             .toList();
     }

@@ -208,7 +208,9 @@ class McpMemoryToolTest {
                 "browser_page_act",
                 "knowledge_write",
                 "knowledge_archive",
-                "task_knowledge_read");
+                "task_knowledge_read",
+                "task_knowledge_write",
+                "task_knowledge_result");
         JsonNode search = StreamSupport.stream(listed.path("result").path("tools").spliterator(), false)
             .filter(tool -> "memory_search".equals(tool.path("name").asString()))
             .findFirst().orElseThrow();

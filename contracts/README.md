@@ -33,7 +33,7 @@ Control Plane API 의 요청과 응답 모양을 적은 OpenAPI 3.0.3 계약이�
 | `agents`, `workspace`, `work-log` | `agent` |
 | `agents/{}/proactive-check`, `agents/{}/event-watches`, `attention`, `briefing`, `follow-ups`, `tasks` | `proactive` |
 | `chat`, `artifact-vault`, `finished-work`, `use-cases` | `chat` |
-| `chat/conversations/{}/memory-uses`, `memories`, `memory`, `memory-captures`, `memory-collections`, `memory-documents` | `memory` |
+| `chat/conversations/{}/memory-uses`, `memories`, `memory`, `memory-captures`, `memory-collections`, `memory-documents`, `task-knowledge` | `memory` |
 | `connections`, `connector-actions`, `connector-grants`, `connectors`, `product-offers` | `connectors` |
 | `browser` | `browser` |
 | `notifications`, `push`, `signin`, `me` | `platform` |

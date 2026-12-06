@@ -153,7 +153,7 @@ class ExecutionContextSourceTest {
             null, null, new ExecutionContextSnapshot(10L, null, null, 0));
         var writer = new ExecutionContextSourceWriter(contextSources, transactionManager);
         var playbooks = new RepoPlaybooks(new PathMatchingResourcePatternResolver());
-        var trail = new TaskKnowledgeTrail(playbooks, writer);
+        var trail = new TaskKnowledgeTrail(playbooks, writer, null, null);
         trail.visitHost(execution.id(), "smartstore.naver.com");
         trail.visitConnector(execution.id(), "naver-shopping");
         trail.visitHost(execution.id(), "orders.pay.naver.com");
